@@ -85,6 +85,7 @@ describe('localStorage IndexedDB 镜像 (lsMirror)', () => {
         localStorage.setItem('sullyos_update_user_spaces_v1_seen', '1');
         localStorage.setItem('sullyos_update_20261216_desktop_pet_seen', '1');
         localStorage.setItem('sullyos_update_20261221_christmas_seen', '1');
+        localStorage.setItem('sullyos_update_20261224_christmas_moment_seen', '1');
         localStorage.setItem('sullyos_disclaimer_accepted', '1700000000000');
 
         await snapshotLocalStorageMirror();
@@ -114,6 +115,7 @@ describe('localStorage IndexedDB 镜像 (lsMirror)', () => {
         expect(localStorage.getItem('sullyos_update_user_spaces_v1_seen')).toBe('1');
         expect(localStorage.getItem('sullyos_update_20261216_desktop_pet_seen')).toBe('1');
         expect(localStorage.getItem('sullyos_update_20261221_christmas_seen')).toBe('1');
+        expect(localStorage.getItem('sullyos_update_20261224_christmas_moment_seen')).toBe('1');
     });
 
     it('记忆宫殿水位线在 localStorage 被清后从 IndexedDB mp_hwm_v1_* 批量自愈', async () => {

@@ -1,7 +1,7 @@
-import { isKanataChristmas } from './vrWorld/christmasCalendar';
+import { isChristmasMomentLaunchWindow, isKanataChristmas } from './vrWorld/christmasCalendar';
 import { packageHas } from './iosPackage';
 import { RELEASE_CHANNEL } from './releaseChannel';
-import { CHRISTMAS_UPDATE_KEY, AMSG_RECENT_UPDATE_KEY, GAME_NIGHT_UPDATE_KEY, HELP_STICKERS_UPDATE_KEY, PET_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY } from './novemberNotices';
+import { CHRISTMAS_MOMENT_LAUNCH_KEY, CHRISTMAS_UPDATE_KEY, AMSG_RECENT_UPDATE_KEY, GAME_NIGHT_UPDATE_KEY, HELP_STICKERS_UPDATE_KEY, PET_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY } from './novemberNotices';
 
 /**
  * 启动公告队列的顺序和已读判断。启动时要同步判断有没有公告，弹窗本身
@@ -9,6 +9,8 @@ import { CHRISTMAS_UPDATE_KEY, AMSG_RECENT_UPDATE_KEY, GAME_NIGHT_UPDATE_KEY, HE
  * Only current announcements are eligible, even on a fresh installation.
  */
 export const UPDATE_QUEUE_KEYS: readonly string[] = [
+    // 12.24–12.25 圣诞限定时光首登提醒优先展示，单次启动只弹一条。
+    CHRISTMAS_MOMENT_LAUNCH_KEY,
     // 圣诞预热季只占一轮启动，未读月度信和常规公告留到下一次。
     CHRISTMAS_UPDATE_KEY,
     ...(packageHas('tipping') ? [SULLY_SUPPORT_NOTICE_KEY] : []),
@@ -27,18 +29,22 @@ export const isUpdateSeen = (key: string): boolean => {
     }
 };
 
-const eligible = (key: string) => key !== CHRISTMAS_UPDATE_KEY || isKanataChristmas();
+const eligible = (key: string) => {
+    if (key === CHRISTMAS_MOMENT_LAUNCH_KEY) return isChristmasMomentLaunchWindow();
+    if (key === CHRISTMAS_UPDATE_KEY) return isKanataChristmas();
+    return true;
+};
 export const isNoticePending = (key: string) => !isUpdateSeen(key) && eligible(key);
 export const supportsDialog = () => typeof HTMLDialogElement !== 'undefined' && typeof HTMLDialogElement.prototype.showModal === 'function';
 export const shouldShowUpdateNotification = (): boolean => supportsDialog() && UPDATE_QUEUE_KEYS.some(isNoticePending);
 
 /**
  * 新装设备首次确认使用说明时调用：版本公告是给老用户看的更新说明，新用户不弹。
- * 月度信（打赏报告与感谢名单）不是更新说明，新用户也照常收到，所以不记已读。
+ * 月度信（打赏报告与感谢名单）和 12.24–12.25 圣诞限定时光提醒不是版本说明，新用户也照常收到，所以不记已读。
  */
 export const markUpdateNotificationsSeen = (): void => {
     for (const key of UPDATE_QUEUE_KEYS) {
-        if (key === SULLY_SUPPORT_NOTICE_KEY || !eligible(key)) continue;
+        if (key === SULLY_SUPPORT_NOTICE_KEY || key === CHRISTMAS_MOMENT_LAUNCH_KEY || !eligible(key)) continue;
         try { localStorage.setItem(key, '1'); } catch { /* 写不进去最多多弹一次 */ }
     }
 };

@@ -1,0 +1,105 @@
+/* A single, readable object per stop. The exit remains at the thumb while the object scrolls. */
+.ww-work{
+    --ink:#3e3228;--accent:#943433;--label:#1f5c52;--rule:#85613c73;--sheet:#fff1d5;--edge:#deb477;
+    --grain:repeating-linear-gradient(9deg,#492f0a04 0 1px,transparent 1px 3px),repeating-linear-gradient(92deg,#6b480908 0 1px,transparent 1px 4px);
+    display:flex;flex-direction:column;width:100%;min-width:0;flex:none;gap:12px;text-align:left;overflow-wrap:anywhere;
+    scroll-margin-top:8px;isolation:isolate;
+}
+.ww-work:focus{outline:none}
+.ww-work p,.ww-work h4,.ww-work h2,.ww-work figure{margin:0}
+.ww-work p,.ww-copy{font-size:1rem;line-height:1.87;letter-spacing:.016em;white-space:pre-line;text-wrap:pretty}
+.ww-work p+p{margin-top:.65em}
+.ww-work .ww-intro{padding-inline:2px;line-height:1.8}
+.ww-work .ww-hint{margin:0;font-size:.88rem;line-height:1.55;color:#ead6b2;text-align:center}
+.ww-sheet{
+    border-radius:4px;color:var(--ink);background:var(--grain),linear-gradient(92deg,#88612c26,transparent 6%,transparent 96%,#88612c26),var(--sheet);
+    box-shadow:inset 0 0 0 3px var(--sheet),inset 0 0 0 4px var(--edge),0 2px 0 #be9058,0 5px 0 #ece0c5,0 14px 26px #08112859;
+    padding:0 clamp(14px,4.6vw,28px) 12px;position:relative;
+}
+.ww-work .ww-sheet header{
+    padding:24px 0 18px;display:grid;place-items:center;text-align:center;gap:6px;color:var(--label);
+    font:600 .84rem/1.55 "Songti SC",serif;letter-spacing:.09em
+}
+.ww-work .ww-sheet h2{font-weight:700;color:var(--accent);letter-spacing:.045em;font-size:clamp(1.25rem,5.8vw,1.75rem)}
+.ww-sheet header span:first-child{display:flex;gap:.7em;align-items:center;justify-content:center}
+.ww-sheet header span:first-child::before,.ww-sheet header span:first-child::after{content:'✦';font-size:.8em}
+.ww-sheet h4{color:var(--label);font-weight:700;letter-spacing:.055em;font-size:1rem;line-height:1.6;margin-bottom:.45rem}
+.ww-sheet p+h4,.ww-sheet .ww-reply+h4{margin-top:1em}
+.ww-block,.ww-post{position:relative;padding:18px 1px;border-top:1px dashed var(--rule)}
+.ww-work .ww-art{display:block;width:100%;overflow:hidden;border-radius:5px;box-shadow:0 2px 5px #321b0a38}
+.ww-work .ww-art svg{width:100%;height:auto;display:block;pointer-events:none}
+.ww-work .ww-art+p{margin-top:1em}
+.ww-price{display:flex;align-items:baseline;justify-content:space-between;column-gap:.5em;flex-wrap:wrap;padding:14px 0;color:var(--accent);font-size:.9em}
+.ww-price strong{font-size:1.2em}
+.ww-price span:last-child{letter-spacing:.04em;color:#976112}
+.ww-post{border-top:3px double var(--rule)}
+.ww-reply{padding:.8em 1em;margin-top:.65em;background:#8a5c2511;border-inline-start:3px solid var(--edge)}
+.ww-reply h4{font-size:.89rem;color:var(--accent)}
+.ww-work .ww-warning>h4,.ww-work .ww-erratum{color:var(--accent)}
+.ww-work .ww-warning del{opacity:.75;text-decoration-color:var(--accent);text-decoration-thickness:1.5px}
+.ww-work .ww-erratum{border-top:2px solid var(--accent);margin-top:.8em;padding-top:.7em}
+.ww-work .ww-erratum b{display:inline-block;border:2px solid var(--accent);padding:.12em .55em;rotate:-3deg;margin:0 0 .6em;font-size:.85rem}
+.ww-work .ww-inline,.ww-choices button,.ww-sitter button{
+    display:block;cursor:pointer;padding:.5em .75em;font-weight:600;color:var(--label);min-height:44px;background:transparent;border:1px solid var(--rule);border-radius:5px;font-size:.91rem
+}
+.ww-work .ww-inline{margin-top:1em;width:100%;border-color:var(--accent);color:var(--accent);background:#fff8e67a}
+.ww-work .ww-inline:hover,.ww-work .ww-inline[aria-pressed=true]{background:var(--accent);color:#fff9ed}
+.ww-work .ww-inline:focus-visible,.ww-work .ww-sheet :where(button,input):focus-visible{outline:3px solid var(--label);outline-offset:3px}
+.ww-work .ww-end{font-size:.79rem;letter-spacing:.1em;color:var(--label);text-align:center;margin-top:8px;padding:14px;border-top:3px double var(--rule)}
+.ww-work[data-work=shop] .ww-sheet::before{content:'';position:absolute;left:4px;top:4px;right:4px;height:6px;background:repeating-linear-gradient(-46deg,#ac3e38 0 10px,#ffedc4 10px 20px,#21574c 20px 30px,#ffedc4 30px 40px)}
+.ww-work[data-work=cinema]{--ink:#e4e9ed;--label:#efd9b1;--accent:#ffdea1;--rule:#8fb2c27d;--sheet:#122c40;--edge:#688b97}
+.ww-work[data-work=cinema] .ww-sheet{box-shadow:inset 0 0 0 3px var(--sheet),inset 0 0 0 4px var(--edge),0 8px 22px #0713229c}
+.ww-work[data-work=cinema] .ww-reply{background:#b9d4e111}
+.ww-work .ww-roll{display:grid;gap:1rem;margin:0 0 1rem}
+.ww-work .ww-roll button{appearance:none;padding:0 0 .8em;color:inherit;background:#071d2e;border:1px solid #6b8d9f;border-radius:6px;text-align:left;scroll-margin-block:100px}
+.ww-work .ww-roll button[aria-pressed=true]{border-color:#ffdb94;box-shadow:0 0 0 1px #ffdb94}
+.ww-work .ww-roll .ww-art{border-radius:5px 5px 0 0}
+.ww-work .ww-cut{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;color:#f5d8a1;font-size:.9rem}
+.ww-work .ww-cut b{font-size:.86rem;padding:1px .65em;border:1px solid #9b8969;border-radius:12px}
+.ww-work .ww-roll button[aria-pressed=true] .ww-cut b{background:#ffde9d;color:#142a3a}
+.ww-work .ww-copy{display:block;padding-inline:12px}
+.ww-work .ww-outtake{border-inline:5px dotted #c3d4d5ac;padding-inline:12px;background:#0a1a2b42}
+.ww-work[data-work=awards]{--sheet:#fff0c9;--label:#69421c;--accent:#8c3233}
+.ww-prize{border:3px double var(--accent);padding:14px;background:#fcf4dc}
+.ww-prize h4{text-align:center;color:var(--accent)}
+.ww-work[data-work=portrait]{--sheet:#f8f1df;--accent:#7e4d3b;--label:#31485d}
+.ww-work .ww-sitter{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:center}
+.ww-work .ww-sitter svg,.ww-work .ww-pair svg{display:block;width:100%;height:auto}
+.ww-work .ww-sitter button{display:flex;align-items:center;justify-content:space-between;width:100%;font-size:.83rem;border:none;border-bottom:1px dashed var(--rule);padding:.4em .1em}
+.ww-work .ww-sitter button span{font-size:.76rem;font-weight:400}
+.ww-work .ww-pair{display:flex;align-items:center;margin:16px 0 20px;text-align:center;font-size:.92rem}
+.ww-work .ww-pair figure{rotate:-3deg;flex:1;min-width:0;padding:4px;background:#fffaf2;box-shadow:0 4px 6px #3c2b152b}
+.ww-work .ww-pair figure+figure{rotate:3deg}
+.ww-work .ww-choices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:12px 0}
+.ww-work .ww-choices button{padding:0 2px;font-size:.85rem}
+.ww-work .ww-choices button[aria-pressed=true]{background:var(--label);color:#fff8e7}
+.ww-work[data-work=theatre]{--sheet:#ffecd6;--label:#792837;--accent:#772339}
+.ww-work[data-work=theatre] header{border-bottom:2px solid #a0885d;background:repeating-linear-gradient(90deg,#80262c,#571625 18px,#862831 34px);color:#ffe0ab}
+.ww-work[data-work=theatre] header h2{color:#fff2d4}
+.ww-work .ww-lines .ww-art{margin:12px 0}
+.ww-work .ww-lines p[role=status]{font-size:1.1em;color:var(--label);text-align:center;padding-block:1em}
+.ww-work input{display:block;width:100%;min-width:0;min-height:44px;padding:6px 10px;margin:6px 0;border:1px solid #866845;background:#fffbf0;color:#37291a;font-size:1rem;border-radius:5px}
+.ww-work input::placeholder{color:#756755}
+.ww-foot{position:sticky;bottom:0;z-index:3;background:linear-gradient(transparent,#122038 14px,#122038 100%);padding:16px 0 max(8px,env(safe-area-inset-bottom));width:100%;text-align:center}
+.ww-foot>.wn-btn{width:100%}
+.ww-primary,.ww-edit{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px}
+.ww-edit label{grid-column:1/-1;padding:.45em .4em 0}
+.ww-foot .wn-btn.sub{font-size:.9rem}
+.ww-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;margin-bottom:9px;gap:8px}
+.ww-tools button{border:1px solid #d8b98e77;color:#f5e8d8;font-size:.89rem;line-height:1.5;padding:4px;min-height:44px;border-radius:8px;background:#213453}
+.ww-work .ww-sheet button:active,.ww-work .ww-tools button:active{translate:0 1px}
+.ww-work :where(button,input){scroll-margin-block:108px}
+.ww-work .six-stall{padding:0;margin:0}
+.ww-work .six-stall>p.six-stall-event{font-size:.95rem}
+@media(max-width:350px){
+    .ww-sheet{padding-inline:12px}
+    .ww-work .ww-hint{font-size:.82rem}
+    .ww-work .ww-copy,.ww-work p{font-size:.955rem}
+    .ww-work .ww-sitter button span{display:none}
+    .ww-work .ww-sitter button{justify-content:center}
+}
+@media(max-height:470px){
+    .ww-foot{padding-block:12px 3px}
+    .ww-work .ww-art{max-height:38dvh;}
+    .ww-work .ww-art svg{max-height:38dvh}
+}

@@ -1,0 +1,92 @@
+.sm-lobby {
+    --paper:#fcf8f1;--text:#372c30;--muted:#746368;--line:#e6dcd2;--field:#fffefa;--accent:#8e3747;--pale:#f8e8de;
+    background:var(--paper);color:var(--text);color-scheme:light;
+    display:flex;flex-flow:column;height:100%;width:100%;min-height:0;overflow:hidden;isolation:isolate;
+    padding:var(--chrome-top,var(--safe-top,env(safe-area-inset-top,0px))) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);
+    font:400 1rem/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+}
+.sm-lobby *,.sm-lobby{box-sizing:border-box}
+.sm-lobby :is(h1,h2,p){margin:0}
+.sm-lobby button,.sm-lobby input,.sm-lobby select{color:inherit;font:inherit;border:none;background:none;padding:0;min-width:0}
+.sm-lobby button,.sm-lobby select{cursor:pointer;touch-action:manipulation}
+.sm-lobby button{transition:opacity .15s,background-color .15s}
+.sm-lobby button:active{opacity:.72}
+.sm-lobby button:focus-visible,.sm-groups:focus-within,.sm-search:focus-within{outline:2px solid var(--accent);outline-offset:-2px}
+.sm-lobby [data-kind=christmas],.sm-lobby[data-kind=christmas]{--tint:#204a44;--ink:#fff6dc;--sky:#3b776e;--accent:#276455;--pale:#e0eee7}
+.sm-lobby [data-kind=qixi],.sm-lobby[data-kind=qixi]{--tint:#e8e2f7;--ink:#473c6a;--sky:#685898;--accent:#62508a;--pale:#eee9f9}
+.sm-lobby [data-kind=tiny],.sm-lobby[data-kind=tiny]{--tint:#f9e0df;--ink:#813b4b;--sky:#ea9b91;--accent:#8d3944;--pale:#f9e8e5}
+.sm-lobby [data-kind=white],.sm-lobby[data-kind=white]{--tint:#f8e9c7;--ink:#694125;--sky:#e9b365;--accent:#734528;--pale:#f5ead3}
+.sm-lobby [data-kind=valentine],.sm-lobby[data-kind=valentine]{--tint:#f6d4ca;--ink:#82383c;--sky:#c95362;--accent:#903f4a;--pale:#f7dede}
+.sm-header{position:relative;display:flex;align-items:center;justify-content:center;min-height:56px;flex:none}
+.sm-header h1{font-weight:650;letter-spacing:.04em;font-size:1.04rem;outline:0;margin:0 54px;text-align:center}
+.sm-header button{height:48px;width:48px;display:grid;place-items:center;position:absolute;left:6px;border-radius:50%}
+.sm-header svg{height:24px;width:24px}
+.sm-deck,.sm-rows,.sm-none{min-height:0;flex:1 1 0;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;-ms-overflow-style:none}
+.sm-deck::-webkit-scrollbar,.sm-rows::-webkit-scrollbar,.sm-none::-webkit-scrollbar{display:none;width:0;height:0}
+.sm-deck{padding:10px clamp(14px,4vw,28px) max(22px,env(safe-area-inset-bottom))}
+.sm-cards{max-width:930px;margin:auto;display:grid;gap:15px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
+.sm-lobby .sm-invite{
+    position:relative;isolation:isolate;background:var(--tint);color:var(--ink);text-align:left;border-radius:22px;
+    display:flex;flex-direction:column;align-items:start;gap:5px;overflow:hidden;padding:20px clamp(16px,4.6vw,26px);
+}
+.sm-stamp{display:block;pointer-events:none;transform:rotate(8deg);filter:drop-shadow(1px 3px 1px #341b101c)}
+.sm-invite .sm-stamp{position:absolute;width:29%;max-width:115px;right:5%;top:50%;transform:translateY(-50%) rotate(8deg);z-index:-1}
+.sm-invite :is(strong,.sm-caption){max-width:65%}
+.sm-invite .sm-date{display:flex;align-items:center;gap:9px;font-size:min(.78rem,3.4vw);line-height:1.45;letter-spacing:.04em;font-weight:600;white-space:nowrap;margin-bottom:3px}
+.sm-date span:first-child{font-family:Georgia,serif;font-variant-numeric:tabular-nums}
+.sm-invite[data-kind=christmas] .sm-stamp{top:55%}
+.sm-state{border-radius:6px;padding:2px 7px;border:1px solid currentColor;font-size:.94em}
+.sm-state[data-live=true]{color:#5b3622;border-color:#ffdf9e;background:#ffdf9e}
+.sm-state[data-live=true]:before{content:'';display:inline-block;width:5px;height:5px;margin:0 5px 2px 0;border-radius:50%;background:currentColor}
+.sm-invite strong{font:700 clamp(1rem,4.9vw,1.35rem)/1.45 "Songti SC",STSong,Georgia,serif;text-wrap:balance}
+.sm-caption{font-size:.835rem;line-height:1.68;text-wrap:pretty}
+.sm-choose{display:flex;align-items:center;gap:6px;margin-top:auto;padding-top:10px;font-size:.875rem;font-weight:650;flex-wrap:wrap}
+.sm-choose small{font-weight:450;font-size:.75rem;border-left:1px solid currentColor;padding-left:10px;margin-left:5px;line-height:1.25}
+.sm-choose svg{width:17px}
+.sm-picker{flex:1;min-height:0;display:flex;flex-flow:column;width:min(100%,680px);margin:auto;padding:0 clamp(14px,4.6vw,28px) max(8px,env(safe-area-inset-bottom))}
+.sm-intro{position:relative;min-height:76px;display:flex;align-items:center;color:var(--accent)}
+.sm-intro h2{font:700 1.65rem/1.4 "Songti SC",STSong,Georgia,serif;letter-spacing:.07em}
+.sm-intro .sm-stamp{position:absolute;right:4px;bottom:9px;width:64px}
+.sm-tools,.sm-tabs,.sm-search,.sm-groups,.sm-row button{display:flex;align-items:center}
+.sm-tools{gap:9px;margin:4px 0 1px}
+.sm-search,.sm-groups{gap:8px;border:1px solid var(--line);background:var(--field);border-radius:14px;color:var(--muted);min-height:48px}
+.sm-search{padding-left:13px;flex:1;min-width:0}
+.sm-search svg,.sm-groups svg,.sm-row svg{flex:none}
+.sm-search input{flex:1;color:var(--text);min-height:46px;outline:none;width:100%}
+.sm-search input::placeholder{opacity:1;color:var(--muted);font-size:.9375rem}
+.sm-search button{display:grid;place-items:center;min-height:46px;min-width:44px}
+.sm-groups{position:relative;max-width:37%;color:var(--text);font-size:.875rem;gap:5px;padding:0 10px}
+.sm-groups span,.sm-identity>*{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.sm-groups svg:last-of-type{width:15px}
+.sm-groups select{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px}
+.sm-groups[data-filtered=true]{background:var(--pale);color:var(--accent)}
+.sm-tabs{gap:24px;border-bottom:1px solid var(--line);color:var(--muted);flex:none}
+.sm-tabs button{min-height:52px;font-size:.9375rem;position:relative}
+.sm-tabs span{font-size:.8125rem;font-variant-numeric:tabular-nums}
+.sm-tabs button[aria-pressed=true]{font-weight:650;color:var(--accent)}
+.sm-tabs button[aria-pressed=true]:after{content:'';position:absolute;bottom:0;height:3px;border-radius:4px;background:currentColor;left:0;right:0}
+.sm-announce{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+.sm-rows{position:relative;--row:max(72px,4.65rem);overflow-anchor:none}
+.sm-row,.sm-ruler{position:absolute;height:var(--row);left:0;right:0}
+.sm-ruler{visibility:hidden;pointer-events:none}
+.sm-row button{height:100%;width:100%;gap:12px;padding:0 5px;text-align:left;user-select:none;-webkit-touch-callout:none;touch-action:pan-y pinch-zoom;border-bottom:1px solid var(--line)}
+.sm-row button[data-last=true],.sm-row button:active{background:var(--pale)}
+.sm-row svg{color:var(--muted);width:16px}
+.sm-face{width:46px;height:46px;flex:none;border-radius:50%;object-fit:cover;background:var(--pale);color:var(--accent);display:grid;place-items:center;overflow:hidden;font-size:1.22rem;pointer-events:none}
+.sm-identity{min-width:0;flex:1}
+.sm-identity b{font-weight:600}
+.sm-identity small,.sm-hint{color:var(--muted);font-size:.8125rem}
+.sm-record{flex:none;font-size:.75rem;color:var(--accent);font-weight:600}
+.sm-record:before{content:'';display:inline-block;vertical-align:middle;border-radius:50%;width:6px;height:6px;background:currentColor;margin-right:5px}
+.sm-hint{text-align:center;padding:9px 0 4px}
+.sm-none{padding:clamp(20px,10vh,72px) 10px 0;text-align:center;color:var(--muted)}
+.sm-none button{min-height:48px;color:var(--accent);font-weight:650;text-decoration:underline;text-underline-offset:5px}
+@media(max-height:570px){.sm-intro,.sm-hint{display:none}.sm-header{min-height:48px}.sm-tabs button{min-height:44px}}
+@media(max-width:360px){.sm-groups svg:first-child{display:none}.sm-row button{gap:8px}.sm-choose small{display:none}.sm-header h1{font-size:min(1.04rem,7vw)}.sm-search input::placeholder{font-size:min(.9375rem,4.75vw)}.sm-invite .sm-date{font-size:12px;gap:6px}.sm-state{padding:2px 5px}.sm-invite[data-kind=christmas] .sm-stamp{top:57%}}
+@media(min-width:740px){.sm-invite{min-height:190px}}
+@media(hover:hover){.sm-lobby .sm-invite:hover{filter:brightness(.97)}.sm-row button:hover{background:var(--pale)}}
+@media(prefers-reduced-motion:reduce){.sm-lobby button{transition:none}}
+@media(prefers-color-scheme:dark){
+    .sm-lobby{color-scheme:dark;--paper:#222325;--field:#303235;--line:#484749;--text:#fff8eb;--muted:#cec1b9}
+    .sm-lobby[data-kind]{--accent:#ffdb9b;--pale:#403731}
+}

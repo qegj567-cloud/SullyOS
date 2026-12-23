@@ -1,0 +1,139 @@
+.xmas-vigil *{box-sizing:border-box}
+.xmas-vigil button{font-family:inherit;touch-action:manipulation}
+.xmas-vigil button:focus-visible{outline:2px solid #ffdca2;outline-offset:3px}
+.xn-play,.xn-end{position:absolute;z-index:12;inset:calc(76px + var(--safe-top,0px)) 0 calc(8px + var(--safe-bottom,0px));width:min(88%,368px);margin:auto;display:flex;flex-direction:column;justify-content:safe center;gap:clamp(8px,1.7vh,18px);color:#fff4db;line-height:1.48;--serif:"Songti SC","STSong","SimSun",serif}
+.xn-head,.xn-meters,.xn-actions{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.xn-head{font-size:13px;letter-spacing:.14em;text-shadow:0 1px 4px #081321}
+.xn-head span+span{font-variant-numeric:tabular-nums;letter-spacing:.05em;color:#e4c793}
+.xn-meters>div{flex:1;font-size:13px;white-space:nowrap;text-shadow:0 1px 3px #0a172a}
+.xn-meters svg{fill:#f1ba78;width:16px;display:inline-block;vertical-align:-3px;margin-right:4px}
+.xn-meters>div:nth-child(2) svg{fill:#fa9f91}
+.xn-meters>div:nth-child(3) svg{fill:#a5dae1}
+.xn-meters em{color:#ffdc96;font-size:.9em;font-style:normal;margin-left:4px}
+.xn-meters i,.xn-meters i span{display:block;border-radius:6px;height:4px}
+.xn-meters i{margin-top:6px;background:#ffffff35}
+.xn-meters i span{background:#f4c585;transition:width .16s ease}
+.xn-meters>div:nth-child(2) i span{background:#fa9f91}
+.xn-meters>div:nth-child(3) i span{background:#a5dae1}
+.xn-deck{position:relative;isolation:isolate;margin:0 4px 5px}
+.xn-deck:before,.xn-deck:after{content:'';position:absolute;inset:4px 0 -3px;border-radius:14px;transform:rotate(2.5deg);background:#94755a;border:1px solid #ead0a0;box-shadow:0 8px 32px #0004;z-index:-1}
+.xn-deck:after{transform:rotate(-2deg);background:#bdac8d}
+.xn-paper{position:relative;background:radial-gradient(ellipse at 55% 38%,#fffaf0,#f6ecd8 68%,#e8d6b4);border:1px solid #fff0cc;outline:1px solid #b8965c88;outline-offset:-9px;border-radius:14px;box-shadow:0 10px 28px #010b1859,inset 0 0 28px #a4793c21;color:#17323c;padding:clamp(18px,3vh,32px) clamp(20px,6vw,31px);text-align:center;transition:transform .22s ease-out,opacity .23s}
+.xn-play .xn-paper{touch-action:none;cursor:grab}
+.xn-play .xn-paper:active{cursor:grabbing}
+.xn-paper:before,.xn-paper:after{content:'✦';position:absolute;font-size:12px;color:#b19760;top:11px;left:15px}
+.xn-paper:after{left:auto;right:15px}
+.xn-print{height:clamp(88px,18vh,152px)}
+.xn-print>svg{display:block;width:100%;height:100%}
+.xn-paper h2{font:700 clamp(21px,3.2vh,27px)/1.35 var(--serif);letter-spacing:.07em;margin:6px 0 10px}
+.xn-paper p{font:500 clamp(14px,2vh,16px)/1.72 var(--serif);text-align:left;margin:0;min-height:5.2em;overflow-wrap:anywhere}
+.xn-paper blockquote{border-top:1px solid #c2a47288;padding:10px 0 0;margin:12px 0 0;text-align:left;font-size:13px;line-height:1.6;color:#734a35;min-height:4.1em;overflow-wrap:anywhere}
+.xn-paper strong{display:inline-block;vertical-align:bottom;max-width:7em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#8a3b29}
+.xn-choice{position:absolute;left:50%;top:22%;translate:-50% -50%;background:#1b383cfa;white-space:nowrap;color:#fff2cc;border:1px solid #ffe1aa;box-shadow:0 4px 10px #08203055;border-radius:6px;padding:9px 15px;pointer-events:none;font-size:15px}
+.xn-actions button,.xn-album button:not(.xmas-vigil__primary-btn){flex:1;cursor:pointer;border-radius:10px;font-size:14px;min-height:46px;color:#faeacc;background:#13273eeb;border:1px solid #f6deb062}
+.xn-actions button.is-active,.xn-actions button:hover{border-color:#ffd88d;color:#ffe4ac;background:#283b4e}
+.xn-actions button:disabled,.xn-album button:disabled{opacity:.53;cursor:default}
+.xn-play small,.xn-end small{font-size:12px;letter-spacing:.03em;text-align:center;text-shadow:0 1px 5px #000}
+.xn-end small{color:#965336;text-shadow:none;display:block;margin-top:8px;letter-spacing:.18em}
+.xn-album{max-height:88%;overflow:auto}
+.xn-album h2{font-size:21px;margin:0 0 8px}
+.xn-album h3,.xn-album p{font-size:13px;font-weight:400;margin:12px 0;line-height:1.6}
+.xn-album p{color:#c0cee0}
+.xn-album h3{color:#edcc8d}
+.xn-album button:not(.xmas-vigil__primary-btn){font-size:12px;padding:6px;width:49%;margin-right:1%;min-height:38px}
+.xn-album button.xmas-vigil__primary-btn{margin-top:12px}
+.xn-cost{position:absolute;top:calc(54px + var(--safe-top,0px));left:0;right:0;z-index:21;display:flex;justify-content:center;gap:6px;align-items:center;text-align:center;pointer-events:none;font-size:11px;color:#ffe6b4;text-shadow:0 1px 4px black}
+.xn-cost button,.xn-link{appearance:none;pointer-events:auto;background:transparent;border:0;color:#f2d293;font-size:12px;cursor:pointer;text-decoration:underline;text-underline-offset:4px;padding:7px}
+.xn-cost button{padding:6px 8px;background:#192332ce;border-radius:6px}
+.xn-cost + .xmas-vigil__gesture-hint{top:calc(95px + var(--safe-top,0px))}
+.xmas-vigil:is([data-stage=post],[data-stage=ending]) .xmas-vigil__canvas{filter:brightness(.56)}
+.xmas-vigil:is([data-stage=post],[data-stage=ending]){overflow-y:auto}
+.xn-cover-meta{color:#f1ce94;letter-spacing:.27em;font-size:11px;font-family:Georgia,serif;margin:0 0 15px}
+.xmas-vigil .xmas-vigil__cover{display:block;padding:0;text-align:center}
+.xmas-vigil .xmas-vigil__cover-panel{margin:0 auto;max-width:none;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;padding:clamp(90px,16vh,185px) 18px calc(14px + var(--safe-bottom,0px));border:0;background:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;border-radius:0}
+.xmas-vigil .xmas-vigil__title{font:600 clamp(34px,10vw,62px)/1.35 "Songti SC","STSong","SimSun",serif;color:#ffefd1;letter-spacing:.13em;text-shadow:0 3px 15px #071424}
+.xmas-vigil .xmas-vigil__lead{max-width:94vw;margin-top:12px;font-size:clamp(13px,2vh,16px);color:#f7efde;letter-spacing:.06em;text-shadow:0 2px 5px #071424}
+.xmas-vigil .xmas-vigil__cover-actions{width:min(90%,310px);margin-top:auto;gap:5px}
+.xmas-vigil .xmas-vigil__primary-btn{min-height:45px;background:#edd29b;color:#382412;letter-spacing:.05em;box-shadow:0 1px 16px #e3ad572b}
+.xmas-vigil .xmas-vigil__keepsake-spots{height:100%;inset:0}
+.xmas-vigil .xmas-vigil__keepsake-btn{top:calc(64% - 24px);bottom:auto;width:27%;max-width:140px;min-height:80px;padding:48px 2px 4px;border-radius:8px;border:none;background:linear-gradient(transparent 40%,#112034dc 65%);font-size:12px;white-space:normal;overflow-wrap:anywhere;animation:none;line-height:1.3}
+.xmas-vigil .xmas-vigil__keepsake-btn.is-read{opacity:.85}
+.xmas-vigil .xmas-vigil__char-pill{max-width:36vw;min-width:0}
+.xmas-vigil__char-pill>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xmas-vigil__char-fallback{flex-shrink:0}
+.xmas-vigil .xmas-vigil__ambient-whisper{position:absolute;bottom:calc(100% + 124px);max-width:82%;border-radius:15px;font-size:13px}
+.xmas-vigil .xmas-vigil__saved-seal{padding:4px 6px;font-size:10px}
+.xmas-vigil .xmas-vigil__vigil-row button{padding:10px 4px;font-size:12px}
+.xmas-vigil .xmas-vigil__dialogue-box,.xmas-vigil .xmas-vigil__prayer-sheet{max-height:45vh;overflow:auto}
+.xmas-vigil .xmas-vigil__confirm-card{max-height:88vh;overflow-y:auto}
+.xn-skip{font-size:13px;color:#ebd5af;background:#142033d9;border:1px solid #fcdfa433;padding:11px 22px;border-radius:12px;pointer-events:auto;cursor:pointer}
+@media(max-height:735px){
+.xn-play,.xn-end{gap:9px;inset-block-start:calc(82px + var(--safe-top,0px))}
+.xn-print{height:clamp(66px,14vh,102px)}
+.xn-paper{padding:16px 22px}
+.xn-paper h2{font-size:20px;margin:3px 0 6px}
+.xn-paper p{font-size:14px;line-height:1.55;min-height:0}
+.xn-paper blockquote{margin-top:6px;padding-top:6px;min-height:0;font-size:12px}
+.xn-actions button{min-height:41px;font-size:13px}
+.xmas-vigil .xmas-vigil__primary-btn{padding:9px 12px;min-height:41px}
+.xmas-vigil .xmas-vigil__bottom-stage{padding:0 10px calc(8px + var(--safe-bottom,0px))}
+.xmas-vigil .xmas-vigil__prayer-sheet{padding:10px 12px}
+.xmas-vigil .xmas-vigil__prayer-invite{margin-bottom:6px}
+.xmas-vigil .xmas-vigil__vigil-dock{gap:5px}
+.xmas-vigil .xmas-vigil__cover-panel{padding-top:16vh;padding-bottom:6px}
+}
+@media(max-width:360px){.xn-actions button{font-size:12px}.xn-meters>div{font-size:12px}.xmas-vigil .xmas-vigil__topbar{padding-inline:8px}.xmas-vigil .xmas-vigil__char-pill{max-width:30vw}}
+@media(max-height:520px){.xmas-vigil .xmas-vigil__cover-panel{padding-top:65px}.xn-cover-meta,.xmas-vigil .xmas-vigil__lead{display:none}.xn-head{display:none}.xn-play,.xn-end{min-height:450px;padding-bottom:10px}.xmas-vigil .xmas-vigil__title{font-size:30px}}
+@media(prefers-reduced-motion:reduce){.xn-paper,.xn-meters i span{transition:none}}
+
+/* 夜蓝印刷、拱券、邮戳和留白 */
+.xmas-vigil{--night:#10162d;--ivory:#f3efde;--gilt:#ddc998;--ice:#b9cbed;--song:"Songti SC","STSong","SimSun",serif}
+.xmas-vigil__topbar-right>.xmas-vigil__icon-btn,.xmas-vigil .xmas-vigil__char-pill,.xmas-vigil .xmas-vigil__exit-btn,.xmas-vigil .xmas-vigil__saved-seal{background:transparent;border:none;backdrop-filter:none;-webkit-backdrop-filter:none;color:#e5e9fa;text-shadow:0 1px 6px #10142b}
+.xmas-vigil .xmas-vigil__char-fallback,.xmas-vigil .xmas-vigil__char-avatar{border-radius:0;background:#1a3066;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);width:28px;height:28px;font:16px Georgia,serif;color:#f4da9c}
+.xmas-vigil .xmas-vigil__char-avatar{object-fit:cover}
+.xmas-vigil .xmas-vigil__saved-seal{padding:3px;color:var(--gilt)}
+.xmas-vigil .xmas-vigil__char-pill{padding:0}
+.xmas-vigil .xmas-vigil__exit-btn{padding:0 4px}
+.xmas-vigil .xmas-vigil__lead{font-family:var(--song);letter-spacing:.09em;color:#f1f2fb}
+.xmas-vigil .xmas-vigil__title{text-shadow:0 0 18px #7b9ace99,0 1px 4px #020615;color:#fff9e9}
+.xmas-vigil .xmas-vigil__primary-btn,.xn-actions button,.xmas-vigil .xmas-vigil__submit-prayer-btn,.xn-skip{border-radius:0;border:0;clip-path:polygon(0 10px,10px 0,calc(100% - 10px) 0,100% 10px,100% calc(100% - 10px),calc(100% - 10px) 100%,10px 100%,0 calc(100% - 10px));background:linear-gradient(105deg,#d0be98,#f5ebd0,#d5c7a7);color:#182347;box-shadow:inset 0 0 0 3px #e3d1a9,inset 0 0 0 4px #957d4d;font-family:var(--song);font-weight:600}
+.xmas-vigil .xmas-vigil__primary-btn:hover,.xmas-vigil .xn-actions button:hover,.xmas-vigil .xn-actions button.is-active{background:#f4ecd9;color:#102559}
+.xmas-vigil .xmas-vigil__ghost-btn,.xmas-vigil .xmas-vigil__prayer-input,.xmas-vigil .xmas-vigil__clear-stroke-btn,.xmas-vigil .xmas-vigil__gesture-pill,.xmas-vigil .xmas-vigil__keepsake-btn,.xmas-vigil .xmas-vigil__ambient-whisper{border-radius:3px}
+.xmas-vigil .xmas-vigil__cover-actions{width:min(73%,300px)}
+.xmas-vigil .xn-link{color:#d7d7e4;letter-spacing:.07em;text-decoration:none}
+.xmas-vigil .xn-link:before,.xmas-vigil .xn-link:after{content:'✧';color:var(--gilt);margin:0 8px}
+.xmas-vigil .xmas-vigil__dialogue-box,.xmas-vigil .xmas-vigil__prayer-sheet,.xmas-vigil .xmas-vigil__confirm-card{background:#101935f7;border-radius:2px;border:1px solid #d3c091ad;outline:1px solid #d8c48a55;outline-offset:-6px;padding-inline:20px}
+.xmas-vigil .xmas-vigil__dialogue-text{font:16px/1.7 var(--song);color:#fffaf2}
+.xmas-vigil .xmas-vigil__dialogue-box{background:linear-gradient(115deg,#f8f7f2,#d7dfef);color:#162240;outline-color:#a48a58a8}
+.xmas-vigil .xmas-vigil__dialogue-box :is(.xmas-vigil__dialogue-text,.xmas-vigil__speaker){color:#142246}
+.xmas-vigil .xmas-vigil__dialogue-box :is(.xmas-vigil__dialogue-next,.xmas-vigil__memory-tag){color:#4e5e82}
+.xn-head{color:#eee5d4;font:14px var(--song)}
+.xn-head:before{content:'✧';color:#dfcfac}
+.xn-head span:first-child{margin-right:auto}
+.xn-meters svg{fill:#e4cb92}.xn-meters>div:nth-child(2) svg{fill:#c3bcdf}.xn-meters>div:nth-child(3) svg{fill:#a9c8f5}
+.xn-meters>div:nth-child(2) i span{background:#c3bcdf}.xn-meters>div:nth-child(3) i span{background:#a9c8f5}
+.xn-meters i,.xn-meters i span{border-radius:0;height:3px}
+.xn-paper{--inset:clamp(20px,6vw,31px);--raise:clamp(18px,3vh,32px);overflow:hidden;padding:var(--raise) var(--inset) 20px;background:radial-gradient(ellipse at 50% 20%,#fdfbf4,#f1f1ef 70%,#d3dbea);border-color:#e4d5b6;outline-offset:-7px;outline-color:#b59860a6;box-shadow:0 4px 16px #040c3099,0 -3px 17px #87a5f545;border-radius:6px;color:#182443}
+.xn-deck:before,.xn-deck:after{border-radius:6px;background:#111935;border:1px solid #c8b995;outline:1px solid #dbc8976b;outline-offset:-5px}
+.xn-deck:after{background:#25418b}
+.xn-paper:before,.xn-paper:after{top:auto;bottom:3px;color:#a38a58;font-size:10px}
+.xn-print{position:relative;margin:calc(-1 * var(--raise)) calc(-1 * var(--inset)) 14px;height:clamp(140px,23vh,199px);border-bottom:2px solid #d0bb86;background:#1b3168}
+.xn-print>svg{position:absolute;inset:0;display:block}
+.xn-print>svg:not(.xn-arch){inset:auto 0 3%;width:87%;margin:0 auto;height:73%;filter:drop-shadow(0 5px 4px #3546793d)}
+.xn-print:after{content:'';position:absolute;inset:0;pointer-events:none;opacity:.22;background-image:repeating-radial-gradient(ellipse at 25% 90%,transparent 0,transparent 1px,#f8eece55 1.5px,transparent 2.2px);mix-blend-mode:screen}
+.xn-paper h2{color:#162954;font-size:clamp(20px,2.9vh,25px);margin:8px 0 12px}
+.xn-paper p{color:#182746}
+.xn-paper blockquote{color:#344975;min-height:3.4em;border-color:#beb296}
+.xn-paper strong{color:#223d78}
+.xn-choice{top:25%;border-radius:0;background:#121e42eb}
+.xn-end small{color:#796744}
+.xn-actions button{font-weight:500;background:#18274ded;box-shadow:inset 0 0 0 1px #d9ca9b,inset 0 0 0 4px #172445,inset 0 0 0 5px #b9c5e530;color:#fff1cc}
+.xn-album .xn-stamp{width:40px;height:40px;flex:0 0 auto;color:#8093b6}
+.xn-album .xn-stamp.is-lit{color:#ffe1a6;background:#2c4e99;border-radius:50%}
+.xn-album h3{display:flex;gap:10px;align-items:center;font-size:12px}
+.xn-album button:not(.xmas-vigil__primary-btn){border-radius:0;background:#1c2a51}
+.xn-album h2{font:22px var(--song);color:#fee8b8}
+.xn-album h2 small{color:#aec0dc;font:14px Georgia,serif}
+@media(max-height:735px){.xn-paper{--raise:16px;--inset:22px;padding-bottom:15px}.xn-print{height:clamp(106px,19vh,140px);margin-bottom:8px}.xn-paper h2{margin:5px 0 7px}.xn-paper p{line-height:1.55}.xn-paper blockquote{min-height:0}.xn-head{font-size:12px}.xn-play small{font-size:11px}}
+@media(min-width:740px){.xn-play,.xn-end{width:min(395px,55vh)}.xn-print{height:min(23vh,208px)}}
+@media (max-height:600px) and (min-width:740px){.xn-play,.xn-end{width:360px}}

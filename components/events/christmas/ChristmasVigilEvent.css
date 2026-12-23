@@ -1,0 +1,638 @@
+.xmas-vigil {
+    position: fixed;
+    inset: 0;
+    z-index: 9997;
+    overflow: hidden;
+    background: #080d17;
+    color: #f3ece0;
+    font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+    color-scheme: dark;
+}
+
+.xmas-vigil ::selection {
+    background: rgba(244, 205, 138, 0.32);
+    color: #fff8ec;
+}
+
+.xmas-vigil__canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+}
+
+/* Top bar */
+.xmas-vigil__topbar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: calc(12px + var(--safe-top, 0px)) 16px 10px;
+    pointer-events: none;
+}
+
+.xmas-vigil__topbar-left,
+.xmas-vigil__topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    pointer-events: auto;
+}
+
+.xmas-vigil__char-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 12px 5px 6px;
+    border-radius: 999px;
+    background: rgba(12, 20, 34, 0.74);
+    border: 1px solid rgba(220, 232, 248, 0.18);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    color: #f3ece0;
+    font-size: 12.5px;
+    font-weight: 500;
+}
+
+[data-reduced-blur] .xmas-vigil__char-pill,
+[data-reduced-blur] .xmas-vigil__icon-btn,
+[data-reduced-blur] .xmas-vigil__exit-btn,
+[data-reduced-blur] .xmas-vigil__dialogue-box,
+[data-reduced-blur] .xmas-vigil__prayer-sheet,
+[data-reduced-blur] .xmas-vigil__cover-panel,
+[data-reduced-blur] .xmas-vigil__confirm-card {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: rgba(12, 19, 32, 0.94) !important;
+}
+
+.xmas-vigil__char-avatar {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 1px solid rgba(244, 214, 160, 0.45);
+}
+
+.xmas-vigil__char-fallback {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(244, 205, 138, 0.2);
+    color: #f7deb0;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.xmas-vigil__saved-seal {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: rgba(20, 30, 46, 0.76);
+    border: 1px solid rgba(245, 211, 148, 0.28);
+    color: #efd7a7;
+    font-size: 11.5px;
+    letter-spacing: 0.02em;
+    animation: xmasFadeRise 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.xmas-vigil__saved-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #f5cd84;
+    box-shadow: 0 0 8px rgba(245, 205, 132, 0.75);
+}
+
+.xmas-vigil__icon-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: 1px solid rgba(219, 231, 247, 0.2);
+    background: rgba(12, 20, 34, 0.72);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    color: #dce6f4;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease;
+}
+
+.xmas-vigil__icon-btn > svg {
+    width: 17px;
+    height: 17px;
+}
+
+.xmas-vigil__icon-btn:active,
+.xmas-vigil__exit-btn:active {
+    transform: scale(0.94);
+}
+
+.xmas-vigil__icon-btn:focus-visible,
+.xmas-vigil__exit-btn:focus-visible,
+.xmas-vigil__primary-btn:focus-visible,
+.xmas-vigil__ghost-btn:focus-visible,
+.xmas-vigil__prayer-input:focus-visible {
+    outline: 2px solid #f2c97d;
+    outline-offset: 2px;
+}
+
+.xmas-vigil__exit-btn {
+    height: 36px;
+    padding: 0 13px;
+    border-radius: 999px;
+    border: 1px solid rgba(219, 231, 247, 0.2);
+    background: rgba(12, 20, 34, 0.72);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    color: #dce6f4;
+    font-size: 12.5px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+}
+
+/* Cover / Loading Stage */
+.xmas-vigil__cover {
+    position: absolute;
+    inset: 0;
+    z-index: 15;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: calc(68px + var(--safe-top, 0px)) 22px calc(28px + var(--safe-bottom, 0px));
+    pointer-events: none;
+}
+
+.xmas-vigil__cover-panel {
+    pointer-events: auto;
+    max-width: 400px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 26px 24px 24px;
+    border-radius: 16px;
+    background: rgba(11, 18, 31, 0.78);
+    border: 1px solid rgba(224, 235, 250, 0.2);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 18px 44px rgba(3, 7, 15, 0.52);
+    animation: xmasFadeRise 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.xmas-vigil__title {
+    margin: 0;
+    font-family: "Noto Serif SC", "Songti SC", "STSong", serif;
+    font-size: 30px;
+    line-height: 1.24;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    color: #f8f1e4;
+}
+
+.xmas-vigil__lead {
+    margin: 14px 0 0;
+    font-size: 14px;
+    line-height: 1.75;
+    color: #ccd7e8;
+}
+
+.xmas-vigil__seasons {
+    margin-top: 16px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: rgba(244, 208, 146, 0.08);
+    border: 1px solid rgba(244, 208, 146, 0.2);
+}
+
+.xmas-vigil__seasons-caption {
+    margin: 0 0 6px;
+    font-size: 11.5px;
+    color: #ebd3a7;
+}
+
+.xmas-vigil__seasons-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.xmas-vigil__seasons-tags > span {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(244, 208, 146, 0.13);
+    color: #f6e7c9;
+}
+
+.xmas-vigil__cover-actions {
+    margin-top: 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.xmas-vigil__primary-btn {
+    width: 100%;
+    padding: 13px 18px;
+    border-radius: 12px;
+    border: 1px solid rgba(252, 224, 173, 0.45);
+    background: #e9c27d;
+    color: #17130d;
+    font-size: 14.5px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    box-shadow: 0 8px 22px rgba(233, 194, 125, 0.22);
+    transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms ease;
+}
+
+.xmas-vigil__primary-btn:hover {
+    background: #f0cc8c;
+}
+
+.xmas-vigil__primary-btn:active {
+    transform: scale(0.98);
+}
+
+.xmas-vigil__primary-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.xmas-vigil__ghost-btn {
+    width: 100%;
+    padding: 11px 16px;
+    border-radius: 12px;
+    border: 1px solid rgba(214, 227, 245, 0.2);
+    background: rgba(214, 227, 245, 0.07);
+    color: #d6e1f0;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    transition: background-color 160ms ease, transform 160ms ease;
+}
+
+.xmas-vigil__ghost-btn:hover {
+    background: rgba(214, 227, 245, 0.12);
+}
+
+.xmas-vigil__ghost-btn:active {
+    transform: scale(0.98);
+}
+
+/* Tactile instruction whisper (floating softly in upper-mid glass) */
+.xmas-vigil__gesture-hint {
+    position: absolute;
+    top: calc(64px + var(--safe-top, 0px));
+    left: 20px;
+    right: 20px;
+    z-index: 12;
+    text-align: center;
+    pointer-events: none;
+    animation: xmasFadeRise 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.xmas-vigil__gesture-pill {
+    display: inline-block;
+    max-width: 332px;
+    padding: 7px 15px;
+    border-radius: 999px;
+    background: rgba(11, 18, 30, 0.66);
+    border: 1px solid rgba(224, 235, 250, 0.18);
+    color: #dbe5f3;
+    font-size: 12.5px;
+    line-height: 1.5;
+    letter-spacing: 0.02em;
+}
+
+/* Keepsake interactive hotspots over the sill */
+.xmas-vigil__keepsake-spots {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 24%;
+    height: 118px;
+    z-index: 11;
+    pointer-events: none;
+}
+
+.xmas-vigil__keepsake-btn {
+    position: absolute;
+    bottom: 4px;
+    transform: translateX(-50%);
+    padding: 6px 11px;
+    border-radius: 999px;
+    border: 1px solid rgba(246, 214, 154, 0.38);
+    background: rgba(16, 23, 36, 0.84);
+    color: #f6e7c8;
+    font-size: 12px;
+    white-space: nowrap;
+    cursor: pointer;
+    pointer-events: auto;
+    box-shadow: 0 6px 16px rgba(4, 8, 16, 0.45);
+    animation: xmasFadeRise 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.xmas-vigil__keepsake-btn.is-read {
+    border-color: rgba(212, 226, 244, 0.22);
+    color: #b9c8dc;
+    background: rgba(13, 20, 33, 0.68);
+}
+
+/* Dialogue overlay card at bottom */
+.xmas-vigil__bottom-stage {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 16;
+    padding: 0 16px calc(18px + var(--safe-bottom, 0px));
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.xmas-vigil__dialogue-box {
+    pointer-events: auto;
+    width: 100%;
+    max-width: 400px;
+    padding: 16px 18px 15px;
+    border-radius: 16px;
+    background: rgba(10, 17, 29, 0.82);
+    border: 1px solid rgba(224, 235, 250, 0.2);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 14px 36px rgba(3, 6, 14, 0.5);
+    cursor: pointer;
+    animation: xmasFadeRise 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.xmas-vigil__dialogue-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 7px;
+}
+
+.xmas-vigil__speaker {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #f1ce8c;
+    letter-spacing: 0.02em;
+}
+
+.xmas-vigil__memory-tag {
+    font-size: 11px;
+    color: #a9bbd4;
+    max-width: 68%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.xmas-vigil__dialogue-text {
+    margin: 0;
+    font-family: "Noto Serif SC", "Songti SC", "PingFang SC", serif;
+    font-size: 15px;
+    line-height: 1.72;
+    color: #f5efe4;
+}
+
+.xmas-vigil__dialogue-next {
+    margin-top: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    font-size: 11.5px;
+    color: #aabbd3;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Act 3 Prayer composer */
+.xmas-vigil__prayer-sheet {
+    pointer-events: auto;
+    width: 100%;
+    max-width: 400px;
+    padding: 15px 16px 14px;
+    border-radius: 16px;
+    background: rgba(11, 18, 31, 0.84);
+    border: 1px solid rgba(224, 235, 250, 0.22);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 16px 38px rgba(3, 6, 14, 0.52);
+    animation: xmasFadeRise 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.xmas-vigil__prayer-invite {
+    margin: 0 0 10px;
+    font-size: 13px;
+    line-height: 1.62;
+    color: #d7e1ef;
+}
+
+.xmas-vigil__prayer-input-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.xmas-vigil__prayer-input {
+    flex: 1;
+    min-width: 0;
+    height: 42px;
+    padding: 0 13px;
+    border-radius: 11px;
+    border: 1px solid rgba(220, 232, 248, 0.24);
+    background: rgba(6, 11, 20, 0.72);
+    color: #f6efe2;
+    caret-color: #f3c87b;
+    font-size: 16px; /* >=16px prevents iOS Safari zoom on focus */
+}
+
+.xmas-vigil__prayer-input::placeholder {
+    color: #8fa2be;
+    font-size: 13px;
+}
+
+.xmas-vigil__prayer-actions {
+    margin-top: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.xmas-vigil__clear-stroke-btn {
+    padding: 8px 11px;
+    border-radius: 10px;
+    border: 1px solid rgba(214, 227, 245, 0.18);
+    background: transparent;
+    color: #b8c8de;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.xmas-vigil__submit-prayer-btn {
+    flex: 1;
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: 1px solid rgba(250, 220, 168, 0.45);
+    background: #e9c27d;
+    color: #17130d;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.xmas-vigil__submit-prayer-btn:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
+/* Act 4 Open-ended Vigil ambient whisper & gentle footer */
+.xmas-vigil__ambient-whisper {
+    pointer-events: none;
+    max-width: 340px;
+    margin-bottom: 14px;
+    padding: 9px 16px;
+    border-radius: 999px;
+    background: rgba(11, 18, 30, 0.72);
+    border: 1px solid rgba(244, 212, 152, 0.22);
+    color: #f3eadc;
+    font-family: "Noto Serif SC", "Songti SC", serif;
+    font-size: 13.5px;
+    line-height: 1.55;
+    text-align: center;
+    animation: xmasFadeRise 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.xmas-vigil__vigil-dock {
+    pointer-events: auto;
+    width: 100%;
+    max-width: 400px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    animation: xmasFadeRise 540ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.xmas-vigil__vigil-note {
+    margin: 0 0 2px;
+    text-align: center;
+    font-size: 11.5px;
+    color: #a9bbd3;
+    letter-spacing: 0.02em;
+}
+
+.xmas-vigil__vigil-row {
+    display: flex;
+    gap: 8px;
+}
+
+.xmas-vigil__vigil-row > button {
+    flex: 1;
+}
+
+/* API Confirmation Modal */
+.xmas-vigil__modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    background: rgba(4, 8, 15, 0.68);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+
+.xmas-vigil__confirm-card {
+    width: 100%;
+    max-width: 340px;
+    padding: 22px 20px 18px;
+    border-radius: 16px;
+    background: rgba(13, 21, 35, 0.94);
+    border: 1px solid rgba(224, 235, 250, 0.22);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 20px 48px rgba(0, 0, 0, 0.56);
+    color: #f3ece0;
+}
+
+.xmas-vigil__confirm-title {
+    margin: 0;
+    font-family: "Noto Serif SC", "Songti SC", serif;
+    font-size: 18px;
+    font-weight: 600;
+    color: #f7efe2;
+}
+
+.xmas-vigil__confirm-desc {
+    margin: 10px 0 0;
+    font-size: 13px;
+    line-height: 1.68;
+    color: #c6d3e6;
+}
+
+.xmas-vigil__confirm-actions {
+    margin-top: 18px;
+    display: flex;
+    gap: 10px;
+}
+
+.xmas-vigil__confirm-actions > button {
+    flex: 1;
+}
+
+@keyframes xmasFadeRise {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .xmas-vigil__saved-seal,
+    .xmas-vigil__cover-panel,
+    .xmas-vigil__gesture-hint,
+    .xmas-vigil__keepsake-btn,
+    .xmas-vigil__dialogue-box,
+    .xmas-vigil__prayer-sheet,
+    .xmas-vigil__ambient-whisper,
+    .xmas-vigil__vigil-dock {
+        animation: none !important;
+    }
+}

@@ -1,0 +1,244 @@
+/* The glass is the room. The two square plates have the same centre crop,
+   controlled by glassView. Only the live stages use this full-bleed layout. */
+.wn-root[data-immersive=true]>.wn-room {
+    --gutter:max(14px,env(safe-area-inset-left),env(safe-area-inset-right));
+    --top-shade:clamp(204px,32dvh,350px);
+    --base-shade:clamp(196px,29dvh,310px);
+    width:100%;
+    max-width:none;
+    padding-inline:var(--gutter);
+    background:#1b2d58;
+    box-shadow:none;
+    overflow:hidden;
+    isolation:isolate;
+}
+.wn-root[data-immersive=true]>.wn-room>.wn-scroll {
+    display:flex;
+    flex-direction:column;
+    min-height:0;
+    overflow:visible;
+}
+.wn-root[data-immersive=true] .wn-scroll>.wn-main {
+    flex:1;
+    min-height:0;
+    align-items:center;
+    gap:7px;
+    padding:clamp(0px,1.2dvh,12px) 0 max(14px,env(safe-area-inset-bottom));
+}
+.wn-root[data-immersive=true] .wn-scroll>.wn-main>* {
+    margin:0;
+    max-width:100%;
+}
+.wn-root[data-immersive=true] .wn-scroll>.wn-main>.wn-frame {
+    position:static;
+    isolation:auto;
+    margin-top:auto;
+    width:100%;
+}
+.wn-root[data-immersive=true] .wn-scroll .wp-pane {container-type:normal}
+.wn-root[data-immersive=true] .wn-scroll :is(.wn-scene,.wp-glass) {
+    position:absolute;
+    inset:0;
+    translate:none;
+    margin:0;
+    width:100%;height:100%;
+    overflow:hidden;
+    aspect-ratio:auto;
+    border-radius:0;
+    box-shadow:none;
+}
+.wn-root[data-immersive=true] .wn-scroll .wn-scene {z-index:-1}
+.wn-root[data-immersive=true] .wn-scroll .wp-glass {z-index:1}
+.wn-root[data-immersive=true] .wn-scroll :is(.wn-scene,.wp-glass)>:is(img,canvas) {
+    object-fit:cover;
+    object-position:50% 50%;
+    border-radius:0;box-shadow:none;
+}
+.wn-root[data-immersive=true] .wn-scroll .wn-flurry {border-radius:0}
+.wn-root[data-immersive=true] .wn-scroll .wn-trim {display:none}
+
+/* A pair of soft shadows behind the lettering, with no opaque side panels. */
+.wn-root[data-immersive=true]>.wn-room::after {
+    content:"";
+    pointer-events:none;
+    position:absolute;inset:0;
+    z-index:2;
+    background:
+        linear-gradient(#0c193af7,#142853b3 45%,#2134614a 74%,transparent) top/100% var(--top-shade) no-repeat,
+        linear-gradient(0deg,#06132afc,#11234bc7 49%,#12294542 76%,transparent) bottom/100% var(--base-shade) no-repeat;
+    transition:opacity .3s ease;
+}
+.wn-root[data-immersive=true] .wn-nav,
+.wn-root[data-immersive=true] .wn-scroll>.wn-main>:not(.wn-frame),
+.wn-root[data-immersive=true] .wn-scroll :is(.wp-tools,.wp-first) {
+    position:relative;
+    z-index:3;
+    pointer-events:none;
+    transition:opacity .3s ease;
+}
+.wn-root[data-immersive=true] :is(.wn-scroll,.wn-nav) :is(button,input) {pointer-events:auto}
+.wn-root[data-immersive=true] :is(.wn-cost,.wn-flash) {
+    position:relative;
+    z-index:4;
+    align-self:center;
+    width:min(100%,600px);
+    border-radius:9px;
+}
+.wn-root[data-immersive=true] .wn-nav {
+    margin:3px auto 0;
+    width:min(100%,900px);
+    border:0;
+    text-shadow:0 1px 6px #102349;
+}
+.wn-root[data-immersive=true] .wn-nav button {color:#f7eddb}
+.wn-root[data-immersive=true] .wn-nav time {color:#ffdc99;font-size:1.13rem}
+.wn-root[data-immersive=true] .wn-brand {
+    gap:.45em;
+    padding-top:clamp(6px,4dvh,58px);
+    text-shadow:0 1px 8px #041332da;
+}
+.wn-root[data-immersive=true] .wn-brand h1 {
+    font-size:clamp(2.1rem,5.2dvh,3.4rem);
+    text-shadow:0 2px 12px #17305f,0 0 32px #ffe7b962;
+}
+.wn-root[data-immersive=true] .wn-brand div {font-size:1rem;letter-spacing:.08em}
+.wn-root[data-immersive=true] .wn-scroll h2 {
+    font-size:1.22rem;
+    text-shadow:0 1px 12px #172e54;
+}
+.wn-caption {
+    width:min(100%,32rem);
+    max-height:clamp(3.5rem,15dvh,8.8rem);
+    overflow-y:auto;
+    overscroll-behavior:contain;
+    scrollbar-width:thin;
+    scrollbar-color:#ffdf96a8 transparent;
+    color:#fff8e6;
+    text-shadow:0 1px 3px #0b1838,0 0 10px #102348b5;
+}
+.wn-caption .wn-words {
+    font-size:.955rem;
+    line-height:1.72;
+    text-align:center;
+    text-wrap:pretty;
+}
+.wn-caption .wn-words p+p{margin-top:.25em}
+.wn-root[data-immersive=true] .wn-scroll>.wn-main>.wn-caption[data-scroll=true] {
+    pointer-events:auto;
+    background:#0b1d3e85;
+    border-radius:8px;
+    padding:6px 10px;
+}
+.wn-root[data-immersive=true] .wp-glass .wp-handle {
+    right:max(9px,env(safe-area-inset-right));
+    bottom:29%;
+    padding:6px;
+    gap:2px;
+}
+.wn-root[data-immersive=true] .wp-hint {
+    bottom:24%;font-size:.97rem;
+    letter-spacing:.16em;
+    background:radial-gradient(ellipse,#f2f8ff99,transparent 71%);
+}
+.wn-root[data-immersive=true][data-stage=fog] .wp-hint {bottom:19%}
+.wn-root[data-immersive=true] .wp-first {
+    margin:0 auto clamp(8px,3dvh,35px);
+}
+.wn-root[data-immersive=true] .wp-first button {
+    min-height:46px;
+    color:#ffefcb;
+    font-size:.97rem;
+}
+.wn-root[data-immersive=true] .wp-first .wp-visit,
+.wn-root[data-immersive=true] .wn-scroll .wn-actions .primary {
+    background:linear-gradient(125deg,#ffedc6,#e6bf84);
+    color:#3a2a22;
+    text-shadow:none;
+    box-shadow:inset 0 0 0 3px #93602a24,0 3px 14px #0b1c345c;
+    border:1px solid #ffe6c1;
+    border-radius:22px;
+    letter-spacing:.055em;
+    min-height:44px;
+}
+.wn-root[data-immersive=true] .wn-scroll :is(.wn-line,.wn-actions) {
+    width:min(100%,385px);
+    gap:5px;
+}
+.wn-root[data-immersive=true] .wn-scroll .wn-btn {
+    padding:7px 10px;
+    min-height:40px;
+    font-size:.92rem;
+    border-radius:22px;
+}
+.wn-root[data-immersive=true] .wn-scroll .wn-btn.sub {background:#0b2141b3}
+.wn-root[data-immersive=true] .wn-scroll .wp-tools {
+    margin-top:0;
+    width:min(100%,450px);
+    max-width:none;
+    color:#fff5db;
+    text-shadow:0 1px 6px #0b163c;
+}
+.wn-root[data-immersive=true] .wp-tools button {
+    padding-inline:6px;
+    color:#f2f6ff;
+    text-shadow:0 1px 3px #07152b,0 0 8px #10214f;
+}
+.wn-root[data-immersive=true] .wp-tools .wp-tray {
+    background:#0f2043ef;
+    box-shadow:0 3px 14px #07122147;
+    border:1px solid #d7be8f52;
+    margin-block:2px 4px;
+    padding:2px;
+    pointer-events:auto;
+}
+.wn-root[data-immersive=true] .wp-tools .wp-tray button {padding-inline:2px}
+.wn-root[data-immersive=true] .wp-turn button:not(:disabled) {color:#ffe3a8}
+.wn-root[data-immersive=true] .wp-tools [data-ink=undo]:disabled {opacity:.66}
+.wn-root[data-immersive=true] .wp-tools .wp-rail {
+    border-bottom:1px solid #fee1ae52;
+    margin-bottom:3px;
+}
+.wn-root[data-immersive=true][data-hands=true]>.wn-room::after {opacity:.14;transition-duration:.17s}
+.wn-root[data-immersive=true][data-hands=true] .wn-nav,
+.wn-root[data-immersive=true][data-hands=true] .wn-scroll>.wn-main>:not(.wn-frame),
+.wn-root[data-immersive=true][data-hands=true] .wp-pane[data-drawing=true] :is(.wp-tools,.wp-first,.wp-handle) {
+    opacity:0;
+    transition:opacity .14s;
+}
+.wn-root[data-immersive=true][data-hands=true] :is(.wn-nav,.wn-scroll) button {pointer-events:none}
+@media (max-width:375px) {
+    .wn-root[data-immersive=true] .wp-palette svg {display:none}
+    .wn-root[data-immersive=true] .wp-tools button {padding-inline:4px;font-size:.81rem}
+    .wn-root[data-immersive=true] .wp-rail {gap:1px}
+}
+@media (max-height:680px) {
+    .wn-root[data-immersive=true] .wn-scroll>.wn-main {gap:4px;padding-block:0 max(6px,env(safe-area-inset-bottom))}
+    .wn-root[data-immersive=true] .wn-brand {padding-top:1dvh}
+    .wn-root[data-immersive=true] .wn-scroll h2 {font-size:1rem}
+    .wn-root[data-immersive=true] .wn-caption .wn-words {font-size:.86rem;line-height:1.52}
+    .wn-root[data-immersive=true] .wn-scroll .wn-btn {padding-block:5px;min-height:36px}
+    .wn-root[data-immersive=true] .wp-tools .wp-rail>button {min-height:38px}
+}
+@media (max-height:510px) and (orientation:landscape) {
+    .wn-root[data-immersive=true]>.wn-room {--top-shade:125px;--base-shade:134px}
+    .wn-root[data-immersive=true] .wn-scroll>.wn-main {align-items:flex-start;gap:3px}
+    .wn-root[data-immersive=true] .wn-scroll>.wn-main>.wn-brand {text-align:left;padding-top:0;gap:3px}
+    .wn-root[data-immersive=true] .wn-brand h1 {margin:0;font-size:1.6rem}
+    .wn-root[data-immersive=true] .wn-brand div {font-size:.86rem}
+    .wn-root[data-immersive=true] .wn-nav {margin:0 auto}
+    .wn-root[data-immersive=true] .wn-nav button {min-height:34px}
+    .wn-root[data-immersive=true] .wn-caption {max-height:18dvh}
+    .wn-root[data-immersive=true] .wn-caption .wn-words{text-align:left}
+    .wn-root[data-immersive=true] .wp-first {margin-bottom:0}
+    .wn-root[data-immersive=true] .wp-hint {bottom:31%;font-size:.84rem}
+    .wn-root[data-immersive=true][data-stage=fog] .wp-hint {bottom:22%}
+    .wn-root[data-immersive=true] .wn-scroll :is(.wn-line,.wn-actions) {align-self:center}
+    .wn-root[data-immersive=true] .wn-scroll .wn-actions:has([data-act=dry]) {grid-template-columns:1fr 1fr}
+    .wn-root[data-immersive=true] .wp-tools .wp-tray {margin:0;padding:0}
+}
+
+/* Keep the entire window within reach while a tool tray is open. */
+.wn-root[data-immersive=true] .wn-scroll>.wn-main:has(.wp-tools:not([data-drawer=closed]))>.wn-caption {
+    visibility:hidden;
+    pointer-events:none;
+}

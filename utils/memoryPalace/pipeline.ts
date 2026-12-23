@@ -77,7 +77,8 @@ import { getReceiptIdsInRange } from './recallReceipts';
 import { vectorizeAndStore, checkModelConsistency, rebuildAllVectors, type VectorBatchCommit } from './vectorStore';
 import { buildLinks, strengthenCoActivated } from './links';
 import { hybridSearch } from './hybridSearch';
-import { getEmbeddings } from './embedding';
+import { getEmbeddingConfig, getEmbeddings } from './embedding';
+export { getEmbeddingConfig };
 import { canSearchRemote } from './vectorSearch';
 import { spreadActivation } from './activation';
 import { applyPriming, checkRumination } from './priming';
@@ -1187,27 +1188,6 @@ export async function retrieveMemories(
  * @param queryHint 可选，App 自定义检索词（如场景描述、游戏叙事）。
  *                  传了就直接用这个检索，不走 getLastTurnMessages。
  */
-/**
- * 获取全局记忆宫殿 embedding 配置。
- * 优先使用全局配置（localStorage），如果没有则回退到角色级别配置。
- */
-export function getEmbeddingConfig(charEmbeddingConfig?: any): EmbeddingConfig | null {
-    try {
-        const raw = localStorage.getItem('os_memory_palace_config');
-        if (raw) {
-            const global = JSON.parse(raw);
-            if (global.embedding?.baseUrl && global.embedding?.apiKey) {
-                return global.embedding as EmbeddingConfig;
-            }
-        }
-    } catch {}
-    // 回退到角色级别（兼容旧数据）
-    if (charEmbeddingConfig?.baseUrl && charEmbeddingConfig?.apiKey) {
-        return charEmbeddingConfig as EmbeddingConfig;
-    }
-    return null;
-}
-
 export async function injectMemoryPalace(
     char: { memoryPalaceEnabled?: boolean; embeddingConfig?: any; activeBuffs?: any[]; personalityStyle?: string; ruminationTendency?: number; interactionAccommodation?: CharacterAccommodationPolicy; id: string; name?: string; memoryPalaceInjection?: string; roomPlatesInjection?: string },
     recentMessages?: Message[],
