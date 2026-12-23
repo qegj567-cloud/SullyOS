@@ -142,6 +142,8 @@ export async function describeImageWithVisionApi(
       // 识图的上限是写死的，设置里调不了：自己报，用短版文案
       __sullyAllowEmptyOutput: true,
       ...(callMeta.purpose === '测试连接' ? { __sullyAutoRetries: 0 } : {}),
+      // 表情识图失败会按名称发送，不影响这一轮：照记日志，不亮「查看报错」
+      ...(callMeta.purpose === '表情识图' ? { __sullyShownInPlace: true } : {}),
     } as SafeFetchInit, 0, 60_000, callMeta);
     if (isEmptyCompletionAtOutputLimit(data)) throw createOutputLimitError({ maxTokens: MIN_FIXED_OUTPUT_TOKENS, fixed: true });
 

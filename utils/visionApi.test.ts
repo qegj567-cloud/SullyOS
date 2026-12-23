@@ -169,6 +169,8 @@ describe('逐张识图遇到服务商一直忙', () => {
     const rows = [1, 2, 3].map(sticker);
     expect(await materializeVisionDescriptions(rows, config, undefined, true)).toEqual(rows);
     expect(fetch).toHaveBeenCalledTimes(3);
+    // 按名称发送就是兜底，不亮「查看报错」
+    expect((fetch.mock.calls as unknown[][]).every(([, init]) => (init as { __sullyShownInPlace?: boolean }).__sullyShownInPlace)).toBe(true);
     // 后面还有普通图片：照旧让这一轮报错，但不再发请求
     fetch.mockClear();
     await expect(materializeVisionDescriptions([sticker(1), message(2)], config, undefined, true)).rejects.toMatchObject({ httpStatus: 503 });
