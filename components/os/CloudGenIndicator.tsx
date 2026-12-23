@@ -126,7 +126,7 @@ const CloudGenIndicator: React.FC = () => {
                     if (start && !start.swiped && start.y - e.clientY > SWIPE_UP_PX) { start.swiped = true; collapse(); }
                 }}
                 aria-label={ready ? pill.label : `${pill.label}，上滑收起`}
-                className={`pointer-events-auto flex items-center gap-2.5 rounded-full active:scale-95 shadow-[0_8px_30px_rgba(0,0,0,0.5)] border transition-[transform,opacity] duration-300 ${ready ? 'animate-notif-pop px-5 py-3' : 'animate-fade-in px-4 py-2.5'} ${leaving ? '-translate-y-[160%] opacity-0' : ''}`}
+                data-pill="cloud" className={`pointer-events-auto flex items-center gap-2.5 rounded-full active:scale-95 shadow-[0_8px_30px_rgba(0,0,0,0.5)] border transition-[transform,opacity] duration-300 ${ready ? 'animate-notif-pop px-5 py-3' : 'animate-fade-in px-4 py-2.5'} ${leaving ? '-translate-y-[160%] opacity-0' : ''} sully-pill`}
                 style={{
                     touchAction: 'none',
                     ...(ready
@@ -134,9 +134,9 @@ const CloudGenIndicator: React.FC = () => {
                         : { background: 'rgba(20,34,32,0.94)', borderColor: 'rgba(167,226,206,0.3)' }),
                 }}>
                 {ready
-                    ? <CalendarCheck size={16} weight="fill" className="text-[#10231d]" />
-                    : <span className="w-3.5 h-3.5 border-2 border-[#a7e2ce]/40 border-t-[#a7e2ce] rounded-full animate-spin" />}
-                <span className={`text-[12px] font-semibold ${ready ? 'text-[#10231d]' : 'text-white/85'}`}>{pill.label}</span>
+                    ? <CalendarCheck size={16} weight="fill" className="text-[#10231d] sully-pill-icon" />
+                    : <span className="w-3.5 h-3.5 border-2 border-[#a7e2ce]/40 border-t-[#a7e2ce] rounded-full animate-spin sully-pill-icon" />}
+                <span className={`text-[12px] font-semibold ${ready ? 'text-[#10231d]' : 'text-white/85'} sully-pill-title`}>{pill.label}</span>
                 {ready && <CaretRight size={13} weight="bold" className="text-[#10231d]/80" />}
             </button>
         </div>

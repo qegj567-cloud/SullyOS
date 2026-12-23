@@ -69,10 +69,10 @@ const InstantChatRouteNotice: React.FC<{ charId: string }> = ({ charId }) => {
     if (!notice) return null;
 
     return (
-        <div className="flex items-center gap-2 px-4 py-1.5 bg-amber-50 border-b border-amber-200/70 text-[11px] text-amber-800">
+        <div data-chat-strip="route" className="flex items-center gap-2 px-4 py-1.5 bg-amber-50 border-b border-amber-200/70 text-[11px] text-amber-800 sully-chat-strip">
             <span className="inline-block w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
-            <span className="font-bold shrink-0">{notice.title}</span>
-            <span className="opacity-70 truncate">· {notice.hint}</span>
+            <span className="font-bold shrink-0 sully-chat-strip-title">{notice.title}</span>
+            <span className="opacity-70 truncate sully-chat-strip-desc">· {notice.hint}</span>
         </div>
     );
 };

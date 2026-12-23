@@ -3,7 +3,7 @@
 import {HIDDEN_APP_NAMES,INSTALLED_APPS} from '../constants';
 import {CHAT_PREVIEW_SCENES} from './chatPreviewFixtures';
 import {describeProfileClass} from './chatProfileAppearance';
-import {CHAT_ACTIONS,describeChatClass} from './chatWhitebox';
+import {CHAT_ACTIONS,CHAT_DIALOGS,CHAT_DIALOG_ITEMS,CHAT_STRIPS,PILLS,SELECTION_ACTIONS,describeChatClass} from './chatWhitebox';
 import {compactCssImages} from './cssImagePlaceholders';
 import {getInstalledCustomAppsSnapshot} from './customApps/installed';
 import {describeJournalClass} from './journalAppearance';
@@ -45,13 +45,53 @@ export function describeCardKind(kind:string,variant=''):string|undefined{
   return name&&(name.endsWith('卡片')?name:`${name}卡片`);
 }
 
+const labelIn=(labels:Record<string,string>,id:string)=>Object.prototype.hasOwnProperty.call(labels,id)?labels[id]:undefined;
+const TOAST_LABELS:Record<string,string>={success:'成功',error:'失败',info:'普通'};
+/** 弹窗、提示条、胶囊在各处共用一套部件名，用外框上的标识收窄到点到的那一个。 */
+const FRAMES=[
+  {names:/^sully-chat-(?:dialog(?:-|$)|generation$)/,part:/^弹窗/,attribute:'data-chat-dialog',root:'sully-chat-dialog',where:(id:string)=>labelIn(CHAT_DIALOGS,id)&&`「${labelIn(CHAT_DIALOGS,id)}」弹窗`},
+  {names:/^sully-chat-strip(?:-|$)/,part:/^聊天提示条/,attribute:'data-chat-strip',root:'sully-chat-strip',where:(id:string)=>labelIn(CHAT_STRIPS,id)&&`「${labelIn(CHAT_STRIPS,id)}」提示条`},
+  {names:/^sully-pill(?:-|$)/,part:/^状态胶囊/,attribute:'data-pill',root:'sully-pill',where:(id:string)=>labelIn(PILLS,id)&&`「${labelIn(PILLS,id)}」胶囊`},
+  {names:/^sully-toast(?:-|$)/,part:/^浮动提示/,attribute:'data-toast',root:'sully-toast',where:(id:string)=>labelIn(TOAST_LABELS,id)&&`${labelIn(TOAST_LABELS,id)}提示`},
+];
+function narrowInFrame(element:Element,name:string,label:string){
+  const frame=FRAMES.find(item=>item.names.test(name)),host=frame&&element.closest(`[${frame.attribute}]`);
+  const id=host?.getAttribute(frame!.attribute)||'',where=frame?.where(id);
+  if(!frame||!host||!where)return null;
+  const within=`[${frame.attribute}="${id}"]`,scope=`.${frame.root}${within}`,only=`仅${where}`;
+  // 遮罩和弹窗整体是并列的两个元素，标识各带一份
+  const candidates:PickCandidate[]=[host===element?{selector:`.${name}${within}`,label:name===frame.root?only:`${only}的${label.replace(frame.part,'')}`}
+    :{selector:`${scope} .${name}`,label:`${only}的${label.replace(frame.part,'')}`}];
+  // 菜单里每个按钮不同类，图标跟着所在的按钮走
+  const item=/^sully-chat-dialog-(?:item(?:-title|-desc)?|icon)$/.test(name)?element.closest('[data-chat-dialog-item]'):null;
+  const itemLabel=item&&labelIn(CHAT_DIALOG_ITEMS,item.getAttribute('data-chat-dialog-item')||'');
+  if(item&&itemLabel){
+    const own=`[data-chat-dialog-item="${item.getAttribute('data-chat-dialog-item')}"]`;
+    candidates.push(item===element?{selector:`${scope} .${name}${own}`,label:`仅「${itemLabel}」按钮`}:{selector:`${scope} ${own} .${name}`,label:`仅「${itemLabel}」按钮的${label.replace(/^弹窗(?:条目)?/,'')}`});
+  }else if(element.getAttribute('data-selected')==='true')candidates.push({selector:`${scope} .${name}[data-selected="true"]`,label:`${only}中选中的${label.replace(frame.part,'')}`});
+  return {candidates};
+}
+
 const CHAT_NAMES:PickNameSource={
   describe:describeChatClass,
   rank:name=>/-(?:group-first|group-last|tail-visible|tail-hidden|module)$/.test(name)?0
     // 通用卡片名在各种卡片间共用，元素另有专属名字时用专属的
     :/^sully-chat-card(?:-|$)/.test(name)?1:2,
   narrow(element,name,label){
+    const framed=narrowInFrame(element,name,label);
+    if(framed)return framed;
     const candidates:PickCandidate[]=[];
+    if(name==='sully-chat-selection-action'){
+      const id=element.getAttribute('data-selection-action')||'',own=labelIn(SELECTION_ACTIONS,id);
+      return {candidates:own?[{selector:`.${name}[data-selection-action="${id}"]`,label:`仅「${own}」按钮`}]:[]};
+    }
+    if(name==='sully-chat-selection-check'&&element.getAttribute('data-selected')==='true')return {candidates:[{selector:`.${name}[data-selected="true"]`,label:'仅已勾选的圆圈'}]};
+    if(/^sully-chat-forward-/.test(name)){
+      const row=element.closest('.sully-chat-forward-message'),role=row?.getAttribute('data-role');
+      if(!row||(role!=='user'&&role!=='assistant'))return {candidates:[]};
+      const side=`.sully-chat-forward-message[data-role="${role}"]`,who=role==='user'?'用户':'对方';// 展开页里另一侧可能是多个角色
+      return {candidates:[{selector:row===element?side:`${side} .${name}`,label:`仅${who}一侧的${label}`}]};
+    }
     const button=/^sully-chat-(?:action(?:-icon|-label)?|badge-dot)$/.test(name)?element.closest('[data-chat-action]'):null;
     const action=button?.getAttribute('data-chat-action')||'';
     if(button&&Object.prototype.hasOwnProperty.call(CHAT_ACTIONS,action)){
@@ -163,10 +203,11 @@ function rectHas(element:Element,{x,y}:{x:number;y:number}){
  * 给这类元素登记新名字时一起加进来；有测试按源码核对。
  */
 export const TAP_THROUGH_NAMES=['sully-chat-avatar-frame','sully-chat-timestamp-slot','sully-chat-avatar-timestamp','sully-emoji-thumb','sully-chat-card-badge',
+  'sully-chat-token','sully-chat-task-badge','sully-toast','sully-pill',
   'sully-statusbar','sully-launcher-dots','sully-launcher-dot','sully-launcher-sticker','sully-app-icon-image','sully-app-icon-badge',
   'sully-mini-player-state','sully-mini-player-cover','sully-statusbar-model-badge'];
-/** 系统界面里的只在能写它们的编辑器里放行：状态栏盖在各应用顶栏上方，从白框出发时放行会挡住顶栏。 */
-export const tapThroughNames=(scope:PickScope)=>TAP_THROUGH_NAMES.filter(name=>!describeSystemClass(name)||scope.test(`.${name}`));
+/** 盖在应用上面的只在能写它们的编辑器里放行：状态栏盖在各应用顶栏上方，从白框出发时放行会挡住顶栏；提示和胶囊反过来，只对白框放行。 */
+export const tapThroughNames=(scope:PickScope)=>TAP_THROUGH_NAMES.filter(name=>!describeSystemClass(name)&&!/^sully-(?:toast|pill)$/.test(name)||scope.test(`.${name}`));
 /** 放行之后，被它们盖住的元素（头像框下面的头像图片）反而点不到了，由此取得。 */
 export function pickUnder(tapped:Element,{x,y}:{x:number;y:number}):Element|null{
   if(!TAP_THROUGH_NAMES.some(name=>tapped.classList.contains(name)))return null;

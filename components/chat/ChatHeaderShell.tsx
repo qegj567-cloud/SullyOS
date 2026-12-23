@@ -355,12 +355,12 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
                 </div>
             )}
             {isEmotionEvaluating && (
-                <div className={`text-[9px] px-1.5 py-0.5 rounded-md font-semibold border animate-pulse ${isDarkHeader ? 'bg-violet-500/15 text-violet-200 border-violet-400/20' : isPixelHeader ? 'bg-[#fff7ed] text-[#8f674a] border-[#8f674a]/20' : 'bg-violet-50/95 text-violet-500 border-violet-200'}`}>
+                <div className={`text-[9px] px-1.5 py-0.5 rounded-md font-semibold border animate-pulse ${isDarkHeader ? 'bg-violet-500/15 text-violet-200 border-violet-400/20' : isPixelHeader ? 'bg-[#fff7ed] text-[#8f674a] border-[#8f674a]/20' : 'bg-violet-50/95 text-violet-500 border-violet-200'} sully-chat-task-badge`}>
                     情绪分析中
                 </div>
             )}
             {isMemoryPalaceProcessing && (
-                <div className={`text-[9px] px-1.5 py-0.5 rounded-md font-semibold border animate-pulse ${isDarkHeader ? 'bg-indigo-500/15 text-indigo-200 border-indigo-400/20' : isPixelHeader ? 'bg-[#f5f3ff] text-[#4338ca] border-[#4338ca]/20' : 'bg-indigo-50/95 text-indigo-600 border-indigo-200'}`}>
+                <div className={`text-[9px] px-1.5 py-0.5 rounded-md font-semibold border animate-pulse ${isDarkHeader ? 'bg-indigo-500/15 text-indigo-200 border-indigo-400/20' : isPixelHeader ? 'bg-[#f5f3ff] text-[#4338ca] border-[#4338ca]/20' : 'bg-indigo-50/95 text-indigo-600 border-indigo-200'} sully-chat-task-badge`}>
                     {memoryPalaceStatusText || '记忆整理中'}
                 </div>
             )}
@@ -395,7 +395,7 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
                         </div>
                     )}
                     {isEmotionEvaluating && (
-                        <div className={`text-[9px] px-1.5 py-0.5 rounded-md font-semibold border animate-pulse ${isDarkHeader ? 'bg-violet-500/15 text-violet-200 border-violet-400/20' : isPixelHeader ? 'bg-[#fff7ed] text-[#8f674a] border-[#8f674a]/20' : 'bg-violet-50 text-violet-500 border-violet-200'}`}>
+                        <div className={`text-[9px] px-1.5 py-0.5 rounded-md font-semibold border animate-pulse ${isDarkHeader ? 'bg-violet-500/15 text-violet-200 border-violet-400/20' : isPixelHeader ? 'bg-[#fff7ed] text-[#8f674a] border-[#8f674a]/20' : 'bg-violet-50 text-violet-500 border-violet-200'} sully-chat-task-badge`}>
                             情绪分析中
                         </div>
                     )}
@@ -474,9 +474,9 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
             )}
 
             {isBuffListExpanded && hiddenBuffCount > 0 && (
-                <div ref={buffPanelRef} className="absolute top-full left-4 right-4 mt-1 bg-white text-slate-800 rounded-xl shadow-lg border border-slate-200 p-3 z-40">
-                    <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">全部状态</div>
-                    <div className="max-h-36 overflow-y-auto pr-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <div ref={buffPanelRef} data-chat-dialog="buff-list" className="absolute top-full left-4 right-4 mt-1 bg-white text-slate-800 rounded-xl shadow-lg border border-slate-200 p-3 z-40 sully-chat-dialog">
+                    <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2 sully-chat-dialog-title">全部状态</div>
+                    <div className="max-h-36 overflow-y-auto pr-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sully-chat-dialog-body">
                         <div className="flex flex-wrap gap-1.5">
                             {buffs.map((buff) => (
                                 <button
@@ -488,7 +488,7 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
                                     onMouseDown={(e) => { if (e.button === 0) handleLongPressStart(buff); }}
                                     onMouseUp={handleLongPressEnd}
                                     onMouseLeave={handleLongPressEnd}
-                                    className="text-[10px] px-2 py-1 rounded-lg font-bold border cursor-pointer transition-colors select-none"
+                                    className="text-[10px] px-2 py-1 rounded-lg font-bold border cursor-pointer transition-colors select-none sully-chat-dialog-item"
                                     style={buffChipStyle(buff)}
                                 >
                                     {buff.emoji ? `${buff.emoji} ` : ''}
@@ -501,54 +501,54 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
             )}
 
             {openBuff && (
-                <div ref={cardRef} className="absolute top-full left-4 right-4 mt-1 bg-white text-slate-800 rounded-xl shadow-lg border border-slate-200 p-3 z-50">
-                    <div className="flex items-center justify-between mb-1">
+                <div ref={cardRef} data-chat-dialog="buff-detail" className="absolute top-full left-4 right-4 mt-1 bg-white text-slate-800 rounded-xl shadow-lg border border-slate-200 p-3 z-50 sully-chat-dialog">
+                    <div className="flex items-center justify-between mb-1 sully-chat-dialog-header">
                         <div className="flex items-center gap-2">
-                            <span className="text-sm font-bold" style={{ color: openBuff.color || '#db2777' }}>
+                            <span className="text-sm font-bold sully-chat-dialog-title" style={{ color: openBuff.color || '#db2777' }}>
                                 {openBuff.emoji ? `${openBuff.emoji} ` : ''}
                                 {openBuff.label}
                             </span>
-                            <div className="text-xs font-bold tracking-wide" style={{ color: openBuff.color || '#db2777' }}>
+                            <div className="text-xs font-bold tracking-wide sully-chat-dialog-badge" style={{ color: openBuff.color || '#db2777' }}>
                                 {intensityDots(openBuff.intensity)}{' '}
                                 {normalizeIntensity(openBuff.intensity) === 1 ? '轻微' : normalizeIntensity(openBuff.intensity) === 2 ? '中等' : '强烈'}
                             </div>
                         </div>
-                        <button onClick={() => setOpenBuff(null)} className="text-slate-300 hover:text-slate-500 text-lg leading-none px-1">
+                        <button onClick={() => setOpenBuff(null)} className="text-slate-300 hover:text-slate-500 text-lg leading-none px-1 sully-chat-dialog-close">
                             {'\u00d7'}
                         </button>
                     </div>
                     {openBuff.description ? (
-                        <p className="text-sm text-slate-600 leading-relaxed">{openBuff.description}</p>
+                        <p className="text-sm text-slate-600 leading-relaxed sully-chat-dialog-desc">{openBuff.description}</p>
                     ) : (
-                        <p className="text-xs text-slate-400 italic">暂无详情</p>
+                        <p className="text-xs text-slate-400 italic sully-chat-dialog-note">暂无详情</p>
                     )}
                 </div>
             )}
 
             {confirmDeleteBuff && typeof document !== 'undefined' && createPortal(
-                <div className="fixed inset-0 bg-black/40 z-[100]" onClick={() => setConfirmDeleteBuff(null)}>
-                    <div className="absolute left-1/2 top-1/2 w-[min(88vw,360px)] -translate-x-1/2 -translate-y-1/2 rounded-3xl border border-white/40 bg-white/95 text-slate-800 p-5 shadow-2xl shadow-slate-900/25" onClick={(e) => e.stopPropagation()}>
-                        <div className="text-center mb-4">
-                            <div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-rose-100 to-red-100 text-xl shadow-inner">
+                <div data-chat-dialog="delete-buff" className="fixed inset-0 bg-black/40 z-[100] sully-chat-dialog-backdrop" onClick={() => setConfirmDeleteBuff(null)}>
+                    <div data-chat-dialog="delete-buff" className="absolute left-1/2 top-1/2 w-[min(88vw,360px)] -translate-x-1/2 -translate-y-1/2 rounded-3xl border border-white/40 bg-white/95 text-slate-800 p-5 shadow-2xl shadow-slate-900/25 sully-chat-dialog" onClick={(e) => e.stopPropagation()}>
+                        <div className="text-center mb-4 sully-chat-dialog-header">
+                            <div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-rose-100 to-red-100 text-xl shadow-inner sully-chat-dialog-icon">
                                 {confirmDeleteBuff.emoji || '🗑'}
                             </div>
-                            <div className="font-bold text-slate-800 text-sm">删除情绪状态</div>
-                            <div className="text-xs text-slate-500 mt-1 leading-relaxed">
+                            <div className="font-bold text-slate-800 text-sm sully-chat-dialog-title">删除情绪状态</div>
+                            <div className="text-xs text-slate-500 mt-1 leading-relaxed sully-chat-dialog-desc">
                                 确定要删除“{confirmDeleteBuff.label}”吗？
                                 <br />
                                 对应的提示也会一起移除。
                             </div>
                         </div>
-                        <div className="flex gap-2.5">
+                        <div className="flex gap-2.5 sully-chat-dialog-footer">
                             <button
                                 onClick={() => setConfirmDeleteBuff(null)}
-                                className="flex-1 py-2.5 text-sm font-semibold text-slate-600 bg-slate-100 rounded-2xl hover:bg-slate-200 transition-colors"
+                                className="flex-1 py-2.5 text-sm font-semibold text-slate-600 bg-slate-100 rounded-2xl hover:bg-slate-200 transition-colors sully-chat-dialog-secondary"
                             >
                                 取消
                             </button>
                             <button
                                 onClick={handleConfirmDelete}
-                                className="flex-1 py-2.5 text-sm font-semibold text-white bg-gradient-to-r from-rose-500 to-red-500 rounded-2xl hover:from-rose-600 hover:to-red-600 shadow-lg shadow-red-200/80 transition-all"
+                                className="flex-1 py-2.5 text-sm font-semibold text-white bg-gradient-to-r from-rose-500 to-red-500 rounded-2xl hover:from-rose-600 hover:to-red-600 shadow-lg shadow-red-200/80 transition-all sully-chat-dialog-danger"
                             >
                                 删除
                             </button>

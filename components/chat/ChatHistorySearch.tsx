@@ -9,6 +9,7 @@ import { formatRangeTimestamp, loadRangeMessagePage } from '../../utils/memoryPa
 import { searchTerms } from '../../utils/textSearch';
 import BackButton from '../os/BackButton';
 import SearchField from '../os/SearchField';
+import { FIELD_CLASS } from '../os/fieldStyles';
 import SearchHighlight from '../os/SearchHighlight';
 import Switch from '../os/Switch';
 
@@ -99,40 +100,40 @@ export default function ChatHistorySearch({ scene, charId, groupId, userName, na
     const loadMore = () => { void load(rows[rows.length - 1].id); };
     const stale = found.query !== query || found.fuzzy !== fuzzy;
     return (
-        <section role="dialog" aria-label="查找聊天记录" className="absolute inset-0 z-[110] flex flex-col bg-slate-50 text-slate-800 [color-scheme:light]" style={hidden ? { visibility: 'hidden' } : undefined}>
-            <header data-statusbar-tone={hidden ? undefined : 'dark'} className="shrink-0 border-b border-slate-200 bg-white px-4 pb-1" style={{ paddingTop: 'var(--chrome-top)' }}>
+        <section role="dialog" aria-label="查找聊天记录" data-chat-dialog="history-search" className="absolute inset-0 z-[110] flex flex-col bg-slate-50 text-slate-800 [color-scheme:light] sully-chat-dialog" style={hidden ? { visibility: 'hidden' } : undefined}>
+            <header data-statusbar-tone={hidden ? undefined : 'dark'} className="shrink-0 border-b border-slate-200 bg-white px-4 pb-1 sully-chat-dialog-header" style={{ paddingTop: 'var(--chrome-top)' }}>
                 <div className="flex h-14 items-center">
-                    <BackButton onClick={onClose} className="text-slate-600" />
-                    <h1 className="text-lg font-medium text-slate-700">查找聊天记录</h1>
+                    <BackButton onClick={onClose} className="text-slate-600 sully-chat-dialog-close" />
+                    <h1 className="text-lg font-medium text-slate-700 sully-chat-dialog-title">查找聊天记录</h1>
                 </div>
-                <SearchField autoFocus value={query} onChange={setQuery} aria-label="搜索聊天内容或日期" placeholder="搜索聊天内容或日期" />
-                <label className="mt-1 flex min-h-[44px] items-center justify-between text-sm text-slate-600">模糊匹配
-                    <Switch checked={fuzzy} onChange={next => { setFuzzy(next); saveChatInputPreferences({ ...loadChatInputPreferences(), fuzzyHistorySearch: next }); }} aria-label="模糊匹配" />
+                <SearchField inputClassName={`${FIELD_CLASS} sully-chat-dialog-input`} autoFocus value={query} onChange={setQuery} aria-label="搜索聊天内容或日期" placeholder="搜索聊天内容或日期" />
+                <label className="mt-1 flex min-h-[44px] items-center justify-between text-sm text-slate-600 sully-chat-dialog-item">模糊匹配
+                    <Switch className="sully-chat-dialog-switch" checked={fuzzy} onChange={next => { setFuzzy(next); saveChatInputPreferences({ ...loadChatInputPreferences(), fuzzyHistorySearch: next }); }} aria-label="模糊匹配" />
                 </label>
             </header>
-            <div ref={listRef} aria-busy={status === 'loading'} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-3" style={{ paddingBottom: 'calc(var(--safe-bottom, 0px) + 1rem)' }}>
+            <div ref={listRef} aria-busy={status === 'loading'} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-3 sully-chat-dialog-body" style={{ paddingBottom: 'calc(var(--safe-bottom, 0px) + 1rem)' }}>
                 <ul className="space-y-2">
                     {rows.map(message => (
-                        <li key={message.id} className="rounded-2xl bg-white p-3 shadow-sm">
+                        <li key={message.id} className="rounded-2xl bg-white p-3 shadow-sm sully-chat-dialog-item">
                             <div className="flex items-center gap-2 text-xs text-slate-500">
-                                <span className="min-w-0 truncate font-bold text-slate-700">{message.role === 'user' ? '我' : message.role === 'system' ? '系统' : nameOf(message)}</span>
-                                <time className="shrink-0">{formatRangeTimestamp(message.timestamp)}</time>
+                                <span className="min-w-0 truncate font-bold text-slate-700 sully-chat-dialog-item-title">{message.role === 'user' ? '我' : message.role === 'system' ? '系统' : nameOf(message)}</span>
+                                <time className="shrink-0 sully-chat-dialog-time">{formatRangeTimestamp(message.timestamp)}</time>
                                 {!groupId && <button type="button" aria-label={`复制楼层 ${formatChatFloor(message.id)}`} onClick={() => void copyFloor(message.id)}
-                                    className="relative ml-auto shrink-0 rounded-lg bg-slate-100 px-2 py-1 tabular-nums text-slate-600 before:absolute before:-inset-2 before:content-['']">{formatChatFloor(message.id)}</button>}
+                                    className="relative ml-auto shrink-0 rounded-lg bg-slate-100 px-2 py-1 tabular-nums text-slate-600 before:absolute before:-inset-2 before:content-[''] sully-chat-dialog-action">{formatChatFloor(message.id)}</button>}
                             </div>
-                            <button type="button" onClick={() => void jump(message.id)} className="mt-1.5 block w-full text-left text-sm leading-6 text-slate-800">
+                            <button type="button" onClick={() => void jump(message.id)} className="mt-1.5 block w-full text-left text-sm leading-6 text-slate-800 sully-chat-dialog-item-desc">
                                 <span className="line-clamp-3 [overflow-wrap:anywhere]"><SearchHighlight text={message.content} query={found.query} fuzzy={found.fuzzy} /></span>
                             </button>
                         </li>
                     ))}
                 </ul>
                 {status === 'failed'
-                    ? <div role="alert" className="py-6 text-center text-sm text-slate-600">读取聊天记录失败
-                        <button type="button" onClick={() => stale || !rows.length ? void load() : loadMore()} className="ml-3 min-h-[44px] font-bold text-primary-text">重试</button>
+                    ? <div role="alert" className="py-6 text-center text-sm text-slate-600 sully-chat-dialog-note">读取聊天记录失败
+                        <button type="button" onClick={() => stale || !rows.length ? void load() : loadMore()} className="ml-3 min-h-[44px] font-bold text-primary-text sully-chat-dialog-action">重试</button>
                     </div>
-                    : status === 'loading' ? <p role="status" className="py-6 text-center text-sm text-slate-500">正在查找…</p>
-                    : active && !stale && !rows.length ? <p role="status" className="py-6 text-center text-sm text-slate-500">未找到匹配的消息</p>
-                    : found.hasMore && <button type="button" onClick={loadMore} className="block min-h-[44px] w-full text-center text-sm font-bold text-primary-text">加载更多</button>}
+                    : status === 'loading' ? <p role="status" className="py-6 text-center text-sm text-slate-500 sully-chat-dialog-note">正在查找…</p>
+                    : active && !stale && !rows.length ? <p role="status" className="py-6 text-center text-sm text-slate-500 sully-chat-dialog-note">未找到匹配的消息</p>
+                    : found.hasMore && <button type="button" onClick={loadMore} className="block min-h-[44px] w-full text-center text-sm font-bold text-primary-text sully-chat-dialog-action">加载更多</button>}
             </div>
         </section>
     );

@@ -143,8 +143,38 @@ it('lists every registered name whose element lets taps through',()=>{
   found.delete('sully-chat-timestamp');// 与 sully-chat-avatar-timestamp 在同一个元素上，已放行
   found.delete('sully-launcher-glow');// 铺满整个桌面，放行后点哪里都是它
   found.delete('sully-floating-ball');// 只是定位用的外层，里面的球和面板各自接点按
-  for(const name of ['sully-launcher-dot','sully-launcher-sticker'])found.add(name);// 从上一层继承，或写在内联样式里
+  for(const name of ['sully-launcher-dot','sully-launcher-sticker','sully-chat-token','sully-chat-task-badge','sully-toast','sully-pill'])found.add(name);// 从上一层继承，或写在内联样式里
   expect([...found].sort()).toEqual([...TAP_THROUGH_NAMES].sort());
+});
+it('narrows dialogs, pills and strips to the tapped one',()=>{
+  document.body.innerHTML=`<div id="back" class="sully-chat-dialog-backdrop" data-chat-dialog="message-options"></div>
+    <div id="card" class="sully-chat-dialog" data-chat-dialog="message-options"><h3 id="title" class="text-lg sully-chat-dialog-title">消息操作</h3>
+      <button id="delete" class="sully-chat-dialog-item" data-chat-dialog-item="delete"><svg id="icon" class="sully-chat-dialog-icon"></svg>删除消息</button>
+      <button id="chosen" class="sully-chat-dialog-choice" data-selected="true">甲</button></div>
+    <div id="pill" class="sully-pill" data-pill="memory"><span id="pill-note" class="sully-pill-note">第 2 批</span></div>
+    <div class="sully-toast" data-toast="error"><span id="toast" class="sully-toast-text">失败</span></div>
+    <button id="forward" class="sully-chat-selection-action" data-selection-action="forward">转发</button>
+    <div class="sully-chat-forward-message" data-role="user"><p id="bubble" class="sully-chat-forward-bubble">在</p></div>`;
+  const card='.sully-chat-dialog[data-chat-dialog="message-options"]';
+  const last=(id:string)=>resolvePick(document.getElementById(id)!,whitebox).candidates.at(-1);
+  expect(last('back')).toEqual({selector:'.sully-chat-dialog-backdrop[data-chat-dialog="message-options"]',label:'仅「消息操作」弹窗的遮罩'});
+  expect(last('card')).toEqual({selector:card,label:'仅「消息操作」弹窗'});
+  expect(resolvePick(document.getElementById('title')!,whitebox).candidates).toEqual([{selector:'.sully-chat-dialog-title',label:'所有弹窗标题'},{selector:`${card} .sully-chat-dialog-title`,label:'仅「消息操作」弹窗的标题'}]);
+  expect(last('delete')).toEqual({selector:`${card} .sully-chat-dialog-item[data-chat-dialog-item="delete"]`,label:'仅「删除」按钮'});
+  expect(last('icon')).toEqual({selector:`${card} [data-chat-dialog-item="delete"] .sully-chat-dialog-icon`,label:'仅「删除」按钮的图标'});
+  expect(last('chosen')).toEqual({selector:`${card} .sully-chat-dialog-choice[data-selected="true"]`,label:'仅「消息操作」弹窗中选中的选项'});
+  expect(last('pill')).toEqual({selector:'.sully-pill[data-pill="memory"]',label:'仅「记忆整理」胶囊'});
+  expect(last('pill-note')?.selector).toBe('.sully-pill[data-pill="memory"] .sully-pill-note');
+  expect(last('toast')).toEqual({selector:'.sully-toast[data-toast="error"] .sully-toast-text',label:'仅失败提示的文字'});
+  expect(last('forward')).toEqual({selector:'.sully-chat-selection-action[data-selection-action="forward"]',label:'仅「转发」按钮'});
+  expect(last('bubble')).toEqual({selector:'.sully-chat-forward-message[data-role="user"] .sully-chat-forward-bubble',label:'仅用户一侧的转发记录气泡'});
+  // 给出的每条都选得中点到的元素，最窄的一条只选中它；弹窗归白框，不归气泡
+  for(const id of ['back','card','title','delete','icon','chosen','pill','pill-note','toast','forward','bubble']){
+    const element=document.getElementById(id)!;
+    for(const item of resolvePick(element,whitebox).candidates)expect([...document.querySelectorAll(item.selector)],item.selector).toContain(element);
+    expect([...document.querySelectorAll(last(id)!.selector)],id).toEqual([element]);
+    expect(resolvePick(element,bubbles).candidates,id).toEqual([]);
+  }
 });
 it('offers what a decoration covers when the same place is tapped again',()=>{
   document.body.innerHTML='<div class="sully-chat-message-user"><div class="sully-chat-avatar-wrap"><img class="sully-chat-message-avatar-img"><img class="sully-chat-avatar-frame"></div></div>';
@@ -205,5 +235,8 @@ it('releases system overlays only for editors that can write them',()=>{
   // 状态栏盖在聊天顶栏上方，从白框出发时放行会挡住顶栏
   expect(tapThroughNames(whitebox)).not.toContain('sully-statusbar');
   expect(tapThroughNames(whitebox)).toContain('sully-chat-avatar-frame');
-  expect(tapThroughNames(system)).toEqual(TAP_THROUGH_NAMES);
+  expect(tapThroughNames(system)).toEqual(TAP_THROUGH_NAMES.filter(name=>!['sully-toast','sully-pill'].includes(name)));
+  // 提示和胶囊只有白框写得了，其他编辑器放行只会挡住下面的元素
+  expect(tapThroughNames(whitebox)).toEqual(expect.arrayContaining(['sully-toast','sully-pill']));
+  expect(tapThroughNames(bubbles)).not.toContain('sully-toast');
 });
