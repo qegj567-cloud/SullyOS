@@ -27,7 +27,7 @@ function safeExcerpt(raw: unknown): string {
     return safeWindowText(text, MAX_TEXT);
 }
 
-/** 在句末标点后切开，标点留在前一句。不用后行断言：旧版 iOS Safari 不认 (?<=)，整个模块会解析失败。 */
+/** 在句末标点后切开，标点留在前一句。不用后行断言：iOS 16.4 以前的 Safari 不认 (?<=)，执行到就抛错，回忆选材随之中断。 */
 export function sentences(text: string): string[] {
     return text.match(/[^。！？；]*[。！？；]|[^。！？；]+/g) ?? [''];
 }
