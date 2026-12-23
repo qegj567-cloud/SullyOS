@@ -1,7 +1,7 @@
-import { plainChatText } from '../../utils/chatPlainText';
 import React, { useEffect, useRef, useState } from 'react';
 import type { CharacterProfile, Message } from '../../types';
 import Modal, { MODAL_DANGER_BUTTON_CLASS } from '../os/Modal';
+import SearchField from '../os/SearchField';
 import SecretNote from './SecretNote';
 import { formatRangeTimestamp, loadRangeMessagePage } from '../../utils/memoryPalace/rangeMessagePage';
 import { CHAT_CLEANUP_CONFIRMATION, deleteChatHistoryCleanup, prepareChatHistoryCleanup, type ChatCleanupPlan } from '../../utils/chatHistoryCleanup';
@@ -50,7 +50,7 @@ export default function ChatHistoryCleanupModal({ character, onClose, onDeleted,
         const controller = new AbortController();
         setLoading(true);
         const timer = setTimeout(() => {
-            void loadRangeMessagePage(character.id, { ...cursor, query, includeEmpty: true, signal: controller.signal, groupId })
+            void loadRangeMessagePage(character.id, { ...cursor, query, includeEmpty: true, signal: controller.signal, groupId, namesOf: message => ({ char: group ? group.nameOf(message.charId) : character.name, user: '你' }) })
                 .then(page => {
                     if (controller.signal.aborted) return;
                     setRows(page.messages);
@@ -58,6 +58,7 @@ export default function ChatHistoryCleanupModal({ character, onClose, onDeleted,
                     setHasNewer(cursor.beforeId !== undefined || (cursor.afterId !== undefined && page.hasMore));
                 }).catch(reason => {
                     if (controller.signal.aborted) return;
+                    console.warn('[ChatHistoryCleanup] 读取聊天记录失败', reason);
                     setRows([]); setHasOlder(false); setHasNewer(false);
                     setError(`读取失败：${reason?.message || reason}`);
                 }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
@@ -143,7 +144,7 @@ export default function ChatHistoryCleanupModal({ character, onClose, onDeleted,
                             <button type='button' disabled={preparing} onClick={() => { setStart(null); setEnd(null); }}>重选</button>
                         </div>
                     </div>
-                    <input aria-label='搜索聊天内容或日期' placeholder='搜索内容或日期，如 生日 / 2026-03' value={query} disabled={preparing} onChange={event => { setQuery(event.target.value); setCursor({}); }} className='w-full rounded-xl border border-slate-200 p-3' />
+                    <SearchField aria-label='搜索聊天内容或日期' placeholder='搜索内容或日期，如 生日 / 2026-03' value={query} disabled={preparing} onChange={value => { setQuery(value); setCursor({}); }} inputClassName='w-full rounded-xl border border-slate-200 p-3' />
                     <p className='text-slate-500'>起止之间的全部记录都会选中，搜索仅用于定位。</p>
                     <div className='flex items-center justify-between gap-2'>
                         <button type='button' disabled={preparing || loading || !hasOlder || !rows.length} onClick={() => setCursor({ beforeId: rows[0].id })} className='rounded-lg border px-3 py-2 disabled:opacity-30'>更早</button>
@@ -152,13 +153,13 @@ export default function ChatHistoryCleanupModal({ character, onClose, onDeleted,
                     </div>
                     {!loading && rows.map(message => <div key={message.id} className={`rounded-xl border p-3 space-y-2 ${start && end && message.id >= Math.min(start.id, end.id) && message.id <= Math.max(start.id, end.id) ? 'border-red-200 bg-red-50' : 'border-slate-200'}`}>
                         <div className='text-[10px] text-slate-400'>{message.role === 'user' ? '你' : message.role === 'assistant' ? (group ? group.nameOf(message.charId) : character.name) : '系统'} · {sourceLabel(message)} · {formatRangeTimestamp(message.timestamp)}</div>
-                        {message.type === 'secret_note' ? <SecretNote text={message.content}/> : <p className='whitespace-pre-wrap break-normal [overflow-wrap:anywhere] leading-relaxed'>{plainChatText(message.content)}</p>}
+                        {message.type === 'secret_note' ? <SecretNote text={message.content}/> : <p className='whitespace-pre-wrap break-normal [overflow-wrap:anywhere] leading-relaxed'>{message.content}</p>}
                         <div className='flex gap-4 text-violet-700'>
                             <button type='button' disabled={preparing} onClick={() => setStart(message)}>{start?.id === message.id ? '已设为起点' : '设为起点'}</button>
                             <button type='button' disabled={preparing} onClick={() => setEnd(message)}>{end?.id === message.id ? '已设为终点' : '设为终点'}</button>
                         </div>
                     </div>)}
-                    {!loading && !rows.length && <p className='text-center py-4'>{query ? '未找到匹配的记录' : '暂无聊天记录'}</p>}
+                    {!loading && !rows.length && <p className='text-center py-4'>{query.trim() ? '未找到匹配的消息' : '暂无聊天记录'}</p>}
                 </>}
                 {error && <p role='alert' className='rounded-xl bg-red-50 p-3 text-red-700'>{error}</p>}
             </div>

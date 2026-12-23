@@ -170,3 +170,19 @@ it('allows the same local original to be resubmitted after withdrawal',async()=>
   expect(ui.host.querySelector('article .beauty-status')?.textContent).toBe('人工审核中');
  }finally{await ui.close();}
 });
+it('查找投稿：确认候选词的回车不搜，单独按回车才按框里的词搜一次',async()=>{
+ const ui=await mount(async()=>pack());
+ mocks.request.mockResolvedValue({submissions:[],offset:0,total:0,pageSize:12,nextOffset:null});
+ try{
+  await ui.click('我的提交');mocks.request.mockClear();
+  const input=ui.host.querySelector<HTMLInputElement>('[aria-label="查找作品"]')!;
+  await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,'月光');input.dispatchEvent(new Event('input',{bubbles:true}));});
+  const enter=(init:KeyboardEventInit)=>act(async()=>{input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true,...init}));});
+  await enter({isComposing:true});await enter({keyCode:229});
+  expect(mocks.request).not.toHaveBeenCalled();
+  await enter({});
+  expect(mocks.request).toHaveBeenCalledTimes(1);
+  expect(mocks.request.mock.calls[0][0]).toContain('q='+encodeURIComponent('月光'));
+  expect(ui.host.textContent).toContain('未找到匹配的作品');
+ }finally{await ui.close();}
+});

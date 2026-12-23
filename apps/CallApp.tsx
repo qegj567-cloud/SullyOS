@@ -8,7 +8,7 @@ import { resolveCharacterUser } from '../utils/userPersona';
 import { resolveDialogueApi } from '../utils/characterApi';
 import { loadCharacterContextMessages } from '../utils/chatContextRange';
 import { canAnalyzeVoiceSource, isVoiceAudioPriming, primeVoiceAudio, voicePlaybackErrorMessage } from '../utils/voicePlayback';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Microphone, Keyboard, SpeakerHigh, SpeakerSlash, PhoneDisconnect, Translate, Gear, Clock, CaretLeft, CaretRight, Phone, VideoCamera, VideoCameraSlash, Cube, FolderOpen, FileZip, Moon, Sun, Check, ArrowsClockwise } from '@phosphor-icons/react';
 import { useOS } from '../context/OSContext';
 import { resolveAuxiliaryApi } from '../utils/apiSlots';
@@ -142,6 +142,11 @@ import VoiceFavoriteActionSheet from '../components/voice/VoiceFavoriteActionShe
 import StreamingVoiceBar from '../components/voice/StreamingVoiceBar';
 import { useStreamingVoice } from '../hooks/useStreamingVoice';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
+import { useKeptScroll } from '../hooks/useKeptScroll';
+import SearchField from '../components/os/SearchField';
+import SearchHighlight from '../components/os/SearchHighlight';
+import { matchesSearch } from '../utils/textSearch';
+import { findHitLine } from '../utils/searchHighlight';
 import { IncrementalCallSpeech } from '../utils/incrementalCallSpeech';
 import { streamElevenLabsSpeech, type StreamedVoice } from '../utils/elevenLabsStream';
 import { getVoiceFavorite, removeVoiceFavorite, saveVoiceFavorite } from '../utils/voiceFavorites';
@@ -177,6 +182,7 @@ type CallRecord = {
   mode?: CallMode;
   transcript: CallBubble[];
 };
+const CALL_RECORD_PAGE = 30;
 const VIDEO_CALL_LAYOUT_KEY = 'sully-call-video-layout-v1';
 const FAKE_USER_CAMERA_IMAGE_KEY = 'sully-call-fake-camera-image-v1';
 const USER_CAMERA_PREVIEW_SIZE_KEY = 'sully-call-camera-preview-size-v1';
@@ -966,6 +972,42 @@ const CallApp: React.FC = () => {
     }).finally(() => setMemoryPalaceStatus(''));
   };
   const recordDetail = useMemo(() => callRecords.find(r => r.id === recordDetailId) || null, [callRecords, recordDetailId]);
+  const [recordSearch, setRecordSearch] = useState('');
+  const [recordLimit, setRecordLimit] = useState(CALL_RECORD_PAGE);
+  // 从搜索结果进详情时要滚到并描边的那句话
+  const [recordHitId, setRecordHitId] = useState('');
+  const recordScroll = useKeptScroll(viewMode === 'history');
+  const changeRecordSearch = (next: string) => {
+    setRecordSearch(next);
+    setRecordLimit(CALL_RECORD_PAGE);
+    recordScroll.scrollToTop();
+  };
+  const deferredRecordSearch = useDeferredValue(recordSearch).trim();
+  const searchingRecords = !!deferredRecordSearch;
+  // 每句话先清洗成界面上看到的文字，换关键词时不重复清洗
+  const recordLines = useMemo(() => searchingRecords ? callRecords.map(record => record.transcript.map(item => {
+    if (item.role === 'user') return item.text;
+    const { display, voiceText } = extractVoiceTag(item.text);
+    return `${stripCallTextFormatting(stripTtsMarkupForDisplay(display, apiConfig))} ${stripTtsMarkupForDisplay(voiceText, apiConfig)}`.trim();
+  })) : [], [searchingRecords, callRecords, apiConfig]);
+  const listedRecords = useMemo(() => {
+    if (!deferredRecordSearch) return callRecords.map(record => ({ record, hit: null }));
+    return callRecords.flatMap((record, index) => {
+      const lines = recordLines[index] || [];
+      if (!matchesSearch([record.characterName, ...lines].join(' '), deferredRecordSearch)) return [];
+      const at = findHitLine(lines, deferredRecordSearch);
+      return [{ record, hit: at < 0 ? null : { item: record.transcript[at], text: lines[at] } }];
+    });
+  }, [callRecords, recordLines, deferredRecordSearch]);
+  const openRecord = (record: CallRecord, hitId = '') => {
+    setRecordDetailId(record.id);
+    setRecordHitId(hitId);
+    setViewMode('record-detail');
+  };
+  useEffect(() => {
+    if (viewMode !== 'record-detail' || !recordHitId) return;
+    document.querySelector(`[data-call-line="${CSS.escape(recordHitId)}"]`)?.scrollIntoView({ block: 'center' });
+  }, [viewMode, recordHitId]);
   useEffect(() => {
     try { localStorage.setItem('sully-call-mode-v1', callMode); } catch { /* localStorage may be unavailable */ }
   }, [callMode]);
@@ -1566,6 +1608,7 @@ const CallApp: React.FC = () => {
     }
     clearSuspendedCall();
     resetCurrentCall();
+    changeRecordSearch('');
     setViewMode('history');
     setShowHangupConfirm(false);
     addToast('通话记录已保存', 'success');
@@ -2651,6 +2694,7 @@ ${sentencePlan}`;
   const displayCallState: CallState = isAudioPlaying ? 'speaking' : callState;
   useEffect(() => {
     loadCallRecords(selectedCharId);
+    changeRecordSearch('');
   }, [selectedCharId]);
   const handleDeleteRecord = async (record: CallRecord) => {
     setDeleteConfirmRecord(record);
@@ -3300,14 +3344,19 @@ ${sentencePlan}`;
           <h1 className="text-lg font-medium">通话记录</h1>
           <button onClick={() => setViewMode('role-select')} className="text-sm font-medium" style={{ color: accentColor }}>新通话</button>
         </div>
-        <div className="mt-4 flex-1 overflow-y-auto space-y-3">
+        {(callRecords.length > 10 || recordSearch) && (
+          <SearchField value={recordSearch} onChange={changeRecordSearch} aria-label="搜索通话记录" placeholder="搜索通话记录" className="mt-4 shrink-0"
+            inputClassName="min-h-[44px] rounded-2xl border border-white/10 bg-white/[0.06] text-sm text-white outline-none placeholder:text-white/35 focus-visible:border-white/25" />
+        )}
+        <div {...recordScroll.listProps} className="mt-4 flex-1 overflow-y-auto space-y-3">
+          {!!callRecords.length && !listedRecords.length && <p className="py-10 text-center text-sm text-white/55">未找到匹配的通话记录</p>}
           {!callRecords.length && (
             <div className="flex flex-col items-center justify-center py-10 text-center">
               <p className="text-base text-white/45">暂无通话记录</p>
               <p className="text-sm text-white/35 mt-1">每一通电话都会留在这里</p>
             </div>
           )}
-          {callRecords.map(record => {
+          {listedRecords.slice(0, recordLimit).map(({ record, hit }) => {
             const turnCount = record.transcript.filter(t => t.role === 'user').length;
             const keepsake = summarizeKeepsakeLine(record.transcript, record.characterName);
             // 和角色列表一样优先用角色当前头像；角色删了或没设头像才退回名字首字
@@ -3315,11 +3364,11 @@ ${sentencePlan}`;
             return (
             // 外层用 div 模拟按钮：里面还有「删除」按钮，button 套 button 是非法嵌套
             <div key={record.id} role="button" tabIndex={0}
-              onClick={() => { setRecordDetailId(record.id); setViewMode('record-detail'); }}
+              onClick={() => openRecord(record, hit?.item.id)}
               onKeyDown={(e) => {
                 if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
                 e.preventDefault();
-                setRecordDetailId(record.id); setViewMode('record-detail');
+                openRecord(record, hit?.item.id);
               }}
               className="w-full cursor-pointer rounded-2xl border border-white/10 bg-white/[0.04] backdrop-blur-md p-4 text-left transition hover:bg-white/[0.08]">
               <div className="flex items-center gap-3">
@@ -3330,10 +3379,15 @@ ${sentencePlan}`;
                 </div>
                 <button onClick={(e) => { e.stopPropagation(); handleDeleteRecord(record); }} className="text-xs px-2 py-1 rounded-lg text-white/35 transition hover:text-rose-300">删除</button>
               </div>
-              <div className="text-xs text-white/60 mt-2.5 italic leading-relaxed line-clamp-2">{keepsake}</div>
+              {hit
+                ? <div className="text-xs text-white/70 mt-2.5 leading-relaxed line-clamp-2">{hit.item.role === 'user' ? '你' : record.characterName}：<SearchHighlight snippet text={hit.text} query={deferredRecordSearch} /></div>
+                : <div className="text-xs text-white/60 mt-2.5 italic leading-relaxed line-clamp-2">{keepsake}</div>}
               <div className="text-[10px] text-white/30 mt-1.5">{record.createdAt}</div>
             </div>
           );})}
+          {listedRecords.length > recordLimit && (
+            <button onClick={() => setRecordLimit(limit => limit + CALL_RECORD_PAGE)} className="w-full min-h-[44px] rounded-2xl border border-white/15 bg-white/[0.04] text-sm text-white/80">加载更多</button>
+          )}
         </div>
 
         {/* Delete confirm overlay */}
@@ -3369,6 +3423,7 @@ ${sentencePlan}`;
           {recordDetail.transcript.map(item => (
             <div
               key={item.id}
+              data-call-line={item.id}
               onContextMenu={(event) => {
                 if (item.role !== 'assistant') return;
                 event.preventDefault();
@@ -3396,7 +3451,7 @@ ${sentencePlan}`;
                 if (longPressTimerRef.current) window.clearTimeout(longPressTimerRef.current);
                 longPressTimerRef.current = null;
               }}
-              className={`rounded-2xl px-3.5 py-2.5 border border-white/10 backdrop-blur-md ${item.role === 'user' ? 'bg-white/[0.07] ml-6' : 'bg-white/[0.03] mr-6'}`}
+              className={`rounded-2xl px-3.5 py-2.5 border border-white/10 backdrop-blur-md ${item.role === 'user' ? 'bg-white/[0.07] ml-6' : 'bg-white/[0.03] mr-6'} ${item.id === recordHitId ? 'ring-2 ring-inset ring-amber-400' : ''}`}
             >
               <div className="text-[10px] text-white/45">{item.role === 'user' ? '你' : recordDetail.characterName} · {item.time}</div>
               {item.role === 'user' && <CallSnapshotImage imageRef={item.cameraSnapshotRef} expired={item.cameraSnapshotExpired} />}

@@ -7,6 +7,8 @@ import { avatarDecorationImageStyle } from '../../utils/anniversaryGifts';
 
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { ArrowsOutSimple, CursorClick, MagnifyingGlass } from '@phosphor-icons/react';
+import { matchesSearch } from '../../utils/textSearch';
+import SearchField from '../os/SearchField';
 import { useOS } from '../../context/OSContext';
 import { ChatTheme, BubbleStyle } from '../../types';
 import { processImage } from '../../utils/file';
@@ -1273,10 +1275,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
     };
 
     const parsedBgColor = parseColorValue(activeStyle.backgroundColor);
-    const visibleSavedThemes = useMemo(() => {
-        const query = themeLibrarySearch.trim().toLowerCase();
-        return query ? customThemes.filter(theme => (theme.name || '').toLowerCase().includes(query)) : customThemes;
-    }, [customThemes, themeLibrarySearch]);
+    const visibleSavedThemes = useMemo(() => customThemes.filter(theme => matchesSearch(theme.name || '', themeLibrarySearch)), [customThemes, themeLibrarySearch]);
 
     return (
         <div className="h-full w-full bg-slate-50 text-slate-800 flex flex-col font-light relative">
@@ -1336,8 +1335,8 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                 )}
                 {isThemeLibraryOpen && (customThemes.length > 0 ? (
                     <div className="mt-3">
-                        {customThemes.length > 6 && (
-                            <input value={themeLibrarySearch} onChange={e => setThemeLibrarySearch(e.target.value)} placeholder="搜索我的气泡…" className="w-full mb-2.5 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 outline-none focus:border-indigo-300" />
+                        {(customThemes.length > 6 || themeLibrarySearch) && (
+                            <SearchField value={themeLibrarySearch} onChange={setThemeLibrarySearch} aria-label="搜索我的气泡" placeholder="搜索我的气泡" className="mb-2.5" inputClassName="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 outline-none focus:border-indigo-300" />
                         )}
                         <div className="grid grid-cols-2 gap-2 max-h-[42vh] overflow-y-auto no-scrollbar pb-1">
                         {visibleSavedThemes.map((theme: ChatTheme) => (
@@ -1357,7 +1356,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                             </div>
                         ))}
                         </div>
-                        {visibleSavedThemes.length === 0 && <div className="py-4 text-center text-[10px] text-slate-400">未找到「{themeLibrarySearch.trim()}」</div>}
+                        {visibleSavedThemes.length === 0 && <div className="py-4 text-center text-[10px] text-slate-400">未找到匹配的气泡</div>}
                     </div>
                 ) : (
                     <div className="mt-3 rounded-2xl border border-dashed border-slate-200 px-3 py-2.5 text-[11px] text-slate-400">

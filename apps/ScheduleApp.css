@@ -657,7 +657,7 @@
     margin: 0 0 14px;
 }
 
-.tc-filters button {
+.tc-filters > button {
     min-height: 31px;
     padding: 0 12px;
     border-radius: 999px;
@@ -668,9 +668,9 @@
     border: 1px solid var(--tc-line);
     position: relative;
 }
-.tc-filters button::after { content: ""; position: absolute; inset: -4px 0; }
-.tc-filters button:hover { color: var(--tc-ink); border-color: var(--tc-accent-border); }
-.tc-filters button[aria-pressed="true"] {
+.tc-filters > button::after { content: ""; position: absolute; inset: -4px 0; }
+.tc-filters > button:hover { color: var(--tc-ink); border-color: var(--tc-accent-border); }
+.tc-filters > button[aria-pressed="true"] {
     background: var(--tc-accent);
     border-color: var(--tc-accent);
     color: var(--tc-button-ink);
@@ -721,7 +721,7 @@
     line-height: 1.5;
     overflow-wrap: anywhere;
 }
-.tc-error button {
+:is(.tc-error, .tc-empty) button {
     margin-left: 8px;
     color: var(--tc-accent);
     text-decoration: underline;
@@ -1846,10 +1846,11 @@
     color: var(--tc-ink);
     background: var(--tc-card);
 }
-.tc-chronicle-card .tc-search {
+.tc-chronicle-card .tc-search-field {
     width: 100%;
-    max-width: none;
     margin: 10px 0 4px;
+}
+.tc-chronicle-card .tc-search {
     background: var(--tc-field);
 }
 
@@ -1936,9 +1937,9 @@
 
 .tc-keepsakes .tc-row { content-visibility: auto; contain-intrinsic-size: auto 124px; }
 
+.tc-search-field { width: min(100%, 190px); }
 .tc-search {
     min-width: 0;
-    width: min(100%, 190px);
     min-height: 32px;
     padding: 4px 11px;
     border-radius: 999px;

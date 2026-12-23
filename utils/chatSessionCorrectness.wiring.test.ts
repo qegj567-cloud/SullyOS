@@ -53,7 +53,7 @@ describe('私聊 / 群聊会话归属与连点', () => {
         const rounds = between(group, 'const triggerDirector = async', '// --- Renderers ---');
         expect(rounds).not.toContain('refresh: () => refreshMessages(');
         expect(rounds.match(/refresh: \(\) => notifyGroupMessagesSaved\(/g)?.length).toBe(2);
-        expect(group).toContain('useEffect(() => subscribeGroupMessages(groupId => refreshMessagesRef.current(groupId)), []);');
+        expect(group).toContain('useEffect(() => subscribeGroupMessages(groupId => refreshMessagesRef.current(groupId, true)), []);');
         // 从群列表点回同一个群也要重读库
         expect(group).toContain('if (activeGroup && view === \'chat\') {');
         expect(group).toContain('}, [activeGroup, view]);');

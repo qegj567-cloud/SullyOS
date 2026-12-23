@@ -8,6 +8,8 @@ import {trackHomeShortcut} from '../../utils/homeShortcutAnalytics';
 import {assignHomeShortcut, homeShortcutApps, homeShortcutById, isShortcutSkin, type ShortcutSkin} from '../../utils/homeShortcuts';
 import {useDisabledApps} from '../../utils/disabledApps';
 import {useModalOpenMarker} from '../../utils/modalOpenMarker';
+import {matchesSearch} from '../../utils/textSearch';
+import SearchField from './SearchField';
 import TokenImg from './TokenImg';
 import './homeShortcuts.css';
 
@@ -150,6 +152,9 @@ const aliases: Partial<Record<AppID, string>> = {
   [AppID.Chat]: '聊天 消息 私聊', [AppID.Social]: '社交 动态', [AppID.Game]: '游戏 跑团',
 };
 
+export const matchesAppSearch = (app: AppConfig, query: string) =>
+  matchesSearch(`${app.name} ${app.id} ${aliases[app.id] ?? ''}`, query);
+
 function ShortcutPicker({selection, close}: {selection: Selection; close: () => void}) {
   const {theme, updateTheme, customIcons, addToast} = useOS();
   const {skin, slot, app, fallback, button} = selection;
@@ -157,10 +162,8 @@ function ShortcutPicker({selection, close}: {selection: Selection; close: () => 
   const backdrop = useRef(false);
   const [query, setQuery] = useState('');
   const [saving, setSaving] = useState(false);
-  const search = query.trim().toLowerCase();
   const disabledApps = useDisabledApps();
-  const items = homeShortcutApps.filter(item => !disabledApps.has(item.id) &&
-    [item.name, item.id, aliases[item.id]].some(text => text?.toLowerCase().includes(search)));
+  const items = homeShortcutApps.filter(item => !disabledApps.has(item.id) && matchesAppSearch(item, query));
 
   useModalOpenMarker(true);
   useLocalBackHandler(() => { if (!saving) close(); return true; }, 40);
@@ -200,10 +203,9 @@ function ShortcutPicker({selection, close}: {selection: Selection; close: () => 
     </header>
     <label>
       <MagnifyingGlass size={19}/>
-      <input type="search" placeholder="搜索应用" aria-label="搜索应用" value={query}
-        onChange={e => setQuery(e.target.value)}/>
+      <SearchField icon={false} className="flex-1 -mr-3.5" inputClassName="" placeholder="搜索应用" aria-label="搜索应用" value={query} onChange={setQuery}/>
     </label>
-    <div className="home-shortcut-options" key={search}>
+    <div className="home-shortcut-options" key={query.trim()}>
       {items.map(item => <button type="button" key={item.id} aria-pressed={app.id === item.id} disabled={saving}
         onClick={() => void choose(item.id)}>
         <span aria-hidden="true">{shortcutIcon(item, customIcons?.[item.id])}
@@ -211,7 +213,7 @@ function ShortcutPicker({selection, close}: {selection: Selection; close: () => 
         </span>
         {item.name}
       </button>)}
-      {!items.length && <p role="status">未找到该应用</p>}
+      {!items.length && <p role="status">未找到匹配的应用</p>}
     </div>
     <footer><button type="button" disabled={saving || app.id === fallback.id} onClick={() => void choose(fallback.id)}>
       <ArrowCounterClockwise size={17}/>恢复默认 · {fallback.name}

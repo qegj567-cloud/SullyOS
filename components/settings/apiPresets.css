@@ -12,9 +12,9 @@
 .api-preset-heading > span, .api-preset-help { font-size: 12px; line-height: 1.6; color: var(--preset-muted); }
 .api-preset-help { margin: 4px 0 12px; }
 .api-preset-filter, .api-preset-search { display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--preset-muted); }
-.api-preset-filter select, .api-preset-search input, .api-preset-search button { flex: 1; min-width: 0; min-height: 44px; border: 1px solid var(--preset-line); border-radius: 16px; padding: 10px 16px; background: #fff; color: #1e293b; font-size: 14px; color-scheme: light; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); }
+.api-preset-filter select, .api-preset-search input, .api-preset-search > button { flex: 1; min-width: 0; min-height: 44px; border: 1px solid var(--preset-line); border-radius: 16px; padding: 10px 16px; background: #fff; color: #1e293b; font-size: 14px; color-scheme: light; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); }
 .api-preset-search input:focus { outline: none; border-color: var(--primary-text, var(--preset-accent)); box-shadow: 0 0 0 0.5px var(--primary-text, var(--preset-accent)); }
-.api-preset-search button { text-align: left; color: var(--preset-muted); cursor: pointer; }
+.api-preset-search > button { text-align: left; color: var(--preset-muted); cursor: pointer; }
 .api-preset-search { margin-top: 8px; }
 .api-preset-scroll { max-height: 240px; overflow-y: auto; overscroll-behavior-y: contain; margin-top: 12px; padding: 3px; scrollbar-width: thin; }
 .api-preset-grid { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
@@ -50,8 +50,10 @@
 .api-preset-sheet header button { min-height: 44px; min-width: 44px; color: var(--preset-muted); font-size: 13px; cursor: pointer; }
 .api-preset-tools { display: flex; gap: 8px; flex: none; margin-bottom: 12px; }
 .api-preset-tools .api-preset-search { flex: 1; min-width: 0; margin: 0; }
-.api-preset-tools .api-preset-filter { width: 116px; flex: none; }
-.api-preset-tools input, .api-preset-tools select, .api-preset-search button { width: 100%; min-height: 44px; }
+/* 放大镜和清空键跟随这里的颜色，用浅灰会看不清 */
+.api-preset-search .search-field { color: #1e293b; }
+.api-preset-tools .api-preset-filter { width: 132px; flex: none; }
+.api-preset-tools input, .api-preset-tools select, .api-preset-search > button { width: 100%; min-height: 44px; }
 .api-preset-results { min-height: 0; flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 3px; }
 .api-preset-row + .api-preset-row { border-top: 1px solid var(--preset-line); }
 .api-preset-row .api-preset-option { display: flex; justify-content: space-between; width: 100%; min-height: 44px; padding: 10px 8px; border: 0; border-radius: 6px; }

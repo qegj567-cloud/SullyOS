@@ -9,7 +9,9 @@ import { SULLY_HELP_DESK_AVATAR } from '../utils/sullyIdentity';
 import { HelpImageError, helpFileAccept, readHelpFile, type HelpAttachment } from '../utils/sullyHelpAttachments';
 import { migrateDataUrlToRef } from '../utils/blobRef';
 import { useChatViewportAnchor } from '../utils/useChatViewportAnchor';
+import { matchesSearch } from '../utils/textSearch';
 import { HelpAttachmentView, HelpStickerPicker } from './SullyHelpAttachments';
+import SearchField from './os/SearchField';
 import './SullyHelpDesk.css';
 
 const categories = { app: '具体 App', system: '跨 App 系统', community: '社区规则' } as const;
@@ -216,7 +218,7 @@ export function SullyHelpDesk({ knowledge }: { knowledge: ReturnType<typeof buil
         return list;
     }, [rows]);
     const catalogMatches = helpDeskCatalog.filter(page => filter.trim()
-        ? (helpTopicLabel(page.title) + ' ' + page.areas.map(a => a.label).join(' ')).toLowerCase().includes(filter.trim().toLowerCase())
+        ? matchesSearch(helpTopicLabel(page.title) + ' ' + page.areas.map(a => a.label).join(' '), filter)
         : page.category === category);
     const welcome = <div className={'s11-welcome' + (topic ? ' s11-topic' : '') + (thread.length ? ' s11-compact' : '')} aria-label="当前咨询">
         <div><span>{topic ? 'Sully-11 · 当前正在咨询' : thread.length ? 'Sully-11 · 当前咨询' : '糯米机答疑'}</span>
@@ -239,14 +241,14 @@ export function SullyHelpDesk({ knowledge }: { knowledge: ReturnType<typeof buil
         {panel ? <div className="s11-scroll s11-sheet">
             <h2>{panel === 'catalog' ? '功能目录' : '最近咨询'}</h2>
             {panel === 'catalog' ? <>
-                <label className="s11-search"><MagnifyingGlass /><input aria-label="搜索功能目录" value={filter} onChange={e => setFilter(e.target.value)} placeholder="搜索 App、开关或玩法" /></label>
+                <label className="s11-search"><MagnifyingGlass /><SearchField className="flex-1" inputClassName="" icon={false} aria-label="搜索功能目录" value={filter} onChange={setFilter} placeholder="搜索 App、开关或玩法" /></label>
                 {filter.trim() ? <p>全部目录中找到 {catalogMatches.length} 个主题</p> : <div className="s11-tabs" role="group" aria-label="目录分类">{(Object.keys(categories) as (keyof typeof categories)[]).map(k =>
                     <button key={k} aria-pressed={category === k} onClick={() => { setCategory(k); setFilter(''); }}>{categories[k]}</button>)}</div>}
                 <button className="s11-row" onClick={() => choose(automaticScope)}><Compass /><span>说不准，帮我找入口</span><CaretRight /></button>
                 {catalogMatches.map(page => <button className="s11-catalog-row" key={page.title} onClick={() => choose({ category: page.category, topic: page.title })}>
                     <span><strong>{helpTopicLabel(page.title)}</strong><small>{page.areas.map(a => a.label).join(' · ')}</small></span><em>{page.areas.length} 区</em><CaretRight />
                 </button>)}
-                {!catalogMatches.length && <p>目录中未找到该词，可选择「帮我找入口」直接提问。</p>}
+                {!catalogMatches.length && <p>未找到匹配的主题，可选择「帮我找入口」直接提问。</p>}
             </> : <>
                 <p>20 分钟没有互动或开启新咨询后归档。点开记录可以续聊，11 号仅读取该段咨询最近 {HELP_HISTORY_LIMIT} 条。</p>
                 {historyThreads.map(row => <button key={row.id} className="s11-catalog-row" onClick={() => {

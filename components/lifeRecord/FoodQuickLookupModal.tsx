@@ -22,6 +22,7 @@ import {
 import { processImage } from '../../utils/file';
 import { useImagePicker } from '../../hooks/useImagePicker';
 import { useHorizontalDragScroll } from '../../hooks/useHorizontalDragScroll';
+import SearchField from '../os/SearchField';
 import ImageSendConfirm from './ImageSendConfirm';
 import { FourPointStar, LifeIcons, OrnateFanCard } from './OrnatePrimitives';
 
@@ -567,14 +568,13 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                     ) : (
                         /* ═══ Tab 2: 内置中式常见食物速查库 ═══ */
                         <>
-                            <div className="flex items-center gap-2">
-                                <input
-                                    value={searchQuery}
-                                    onChange={e => setSearchQuery(e.target.value)}
-                                    placeholder="搜索常见食物（如：茶叶蛋、豆浆、螺蛳粉、双吉、生椰拿铁…）"
-                                    className="lf-ruled-input flex-1 min-w-0"
-                                />
-                            </div>
+                            <SearchField
+                                value={searchQuery}
+                                onChange={setSearchQuery}
+                                aria-label="搜索常见食物"
+                                placeholder="搜索食物，如茶叶蛋、豆浆、螺蛳粉"
+                                inputClassName="lf-ruled-input"
+                            />
 
                             {/* 分类横滑条（支持鼠标左键按住拖拽滑动） */}
                             <div {...catDragProps} className="lf-drag-strip flex items-center gap-1.5 py-1">
@@ -668,7 +668,11 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                                 })}
                                 {quickFoods.length === 0 && (
                                     <div className="py-6 text-center text-xs italic" style={{ color: 'var(--lf-faint)' }}>
-                                        未找到同名常见食物，可返回上一层填写名称并使用「AI 估算」
+                                        未找到匹配的食物，可返回上一层填写名称并使用「AI 估算」
+                                        {searchQuery.trim() && category !== 'all' && (
+                                            <button type="button" className="mt-2 block mx-auto px-2 py-1 not-italic underline"
+                                                onClick={() => setCategory('all')}>显示全部</button>
+                                        )}
                                     </div>
                                 )}
                             </div>

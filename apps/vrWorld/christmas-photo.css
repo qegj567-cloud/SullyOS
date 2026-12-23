@@ -52,7 +52,8 @@ dialog.k-photo {
 .k-photo-grid button[aria-pressed=true], .k-photo-guests button[aria-pressed=true] { background: #f8e9ce; color: var(--pine); font-weight: bold; }
 .k-photo-panel p, .k-photo-result p { text-align: center; color: #dfded4; font-size: 12px; margin: 9px 0 0; }
 .k-photo-guest-title { justify-content: space-between; margin-bottom: 10px; font-size: 12px; }
-.k-photo-guest-title input { width: 38%; background: #fff9ed; color: #234431; padding: 6px; border-radius: 5px; border: none; }
+.k-photo-guest-title .search-field { width: 38%; color: #234431; }
+.k-photo-guest-title input { background: #fff9ed; padding: 6px; border-radius: 5px; border: none; }
 .k-photo-guests { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .k-photo-guests button { padding: 5px 9px; justify-content: flex-start; min-height: 52px; }
 .k-photo-guests img, .k-photo-guests button span { width: 34px; height: 34px; object-fit: contain; border-radius: 50%; background: #fff8ee22; display: grid; place-items: center; }

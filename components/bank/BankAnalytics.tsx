@@ -8,6 +8,11 @@ import { shareOrDownloadFile } from '../../utils/shareExport';
 import { formatMoney, roundMoney, sumMoney } from '../../utils/format';
 import { DB } from '../../utils/db';
 import { formatLedgerCsv, isExpense, ledgerTotals } from '../../utils/bankLedger';
+import { matchesSearch } from '../../utils/textSearch';
+import SearchField from '../os/SearchField';
+import SearchHighlight from '../os/SearchHighlight';
+
+const LIST_PAGE = 50;
 
 interface Props {
     transactions: BankTransaction[];
@@ -38,6 +43,9 @@ const BankAnalytics: React.FC<Props> = ({ transactions, goals, currency, onDelet
     const [isAnalyzing, setIsAnalyzing] = useState(false);
     const [categorizedTx, setCategorizedTx] = useState<Record<string, string>>({});
     const [aiSummary, setAiSummary] = useState<string>('');
+    const [search, setSearch] = useState('');
+    const [listLimit, setListLimit] = useState(LIST_PAGE);
+    useEffect(() => setListLimit(LIST_PAGE), [viewMode, selectedMonth, search]);
 
     // Get date ranges
     const today = getLocalDateKey();
@@ -113,6 +121,12 @@ const BankAnalytics: React.FC<Props> = ({ transactions, goals, currency, onDelet
         if (/书|课|学习|培训|教育/.test(lower)) return 'education';
         return 'other';
     }
+
+    // 搜索只筛下面的明细，上方的合计、分类、导出仍按所选范围的全部记录
+    const listedTx = useMemo(() => search.trim() ? filteredTx.filter(tx => {
+        const cat = CATEGORIES[categorizedTx[tx.id] || guessCategory(tx.note)] || CATEGORIES.other;
+        return matchesSearch(`${tx.note} ${isExpense(tx) ? cat.label : '收入'} ${formatMoney(tx.amount)}`, search);
+    }) : filteredTx, [filteredTx, categorizedTx, search]);
 
     // AI categorization and summary
     const analyzeWithAI = async () => {
@@ -346,7 +360,16 @@ ${txList}
 
                     <button disabled={exportBusy || !filteredTx.length} className="text-xs text-[var(--ink)] mb-3 disabled:opacity-40" onClick={() => void handleExportCSV('current')}>导出当前范围 CSV</button>
                     {exportError && <p role="alert" className="text-xs text-red-600">{exportError}</p>}
-                    {filteredTx.length === 0 ? (
+                    {(transactions.length > 10 || search) && (
+                        <SearchField value={search} onChange={setSearch} aria-label="搜索收支明细" placeholder="搜索备注、分类或金额"
+                            className="mb-3 text-[var(--ink)]" inputClassName="min-h-[44px] rounded-xl bg-[var(--inset)] text-sm text-[var(--ink)] outline-none placeholder:text-[var(--ink)] placeholder:opacity-60" />
+                    )}
+                    {search.trim() && listedTx.length === 0 ? (
+                        <div className="py-10 text-center text-sm text-[var(--ink)]">
+                            未找到匹配的记录
+                            {viewMode !== 'all' && <button type="button" className="mx-auto mt-2 block min-h-[44px] px-4 text-xs font-bold underline" onClick={() => setViewMode('all')}>显示全部</button>}
+                        </div>
+                    ) : filteredTx.length === 0 ? (
                         <div className="text-center py-12">
                             <div className="mb-3 opacity-40"><Tray className="w-16 h-16 mx-auto" weight="duotone" /></div>
                             <div className="text-sm text-[var(--ink)]">
@@ -355,8 +378,9 @@ ${txList}
                             <div className="text-xs text-[var(--ink)] mt-1">点击右上角开始记账</div>
                         </div>
                     ) : (
-                        <div className="space-y-3 max-h-[400px] overflow-y-auto no-scrollbar">
-                            {filteredTx.map(tx => {
+                        // key 带上筛选条件：换了条件就从头看起
+                        <div key={`${viewMode}|${selectedMonth}|${search}`} className="space-y-3 max-h-[400px] overflow-y-auto no-scrollbar">
+                            {listedTx.slice(0, listLimit).map(tx => {
                                 const cat = CATEGORIES[categorizedTx[tx.id] || guessCategory(tx.note)] || CATEGORIES.other;
                                 return (
                                     <div key={tx.id} className="flex items-center justify-between p-3 rounded-2xl bg-[var(--inset)] hover:bg-[var(--inset)] transition-colors group relative">
@@ -365,7 +389,7 @@ ${txList}
                                                 <cat.icon className="w-6 h-6" weight="duotone" />
                                             </div>
                                             <div>
-                                                <div className="font-bold text-[var(--ink)] text-sm">{tx.note}</div>
+                                                <div className="font-bold text-[var(--ink)] text-sm"><SearchHighlight text={tx.note} query={search} /></div>
                                                 <div className="text-[10px] text-[var(--ink)] flex items-center gap-2">
                                                     <span>{tx.dateStr} {new Date(tx.timestamp).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</span>
                                                     <span className="px-1.5 py-0.5 bg-[var(--paper)] rounded text-[9px]" style={{ color: cat.color }}>{isExpense(tx) ? cat.label : '收入'}</span>
@@ -384,6 +408,9 @@ ${txList}
                                     </div>
                                 );
                             })}
+                            {listedTx.length > listLimit && (
+                                <button type="button" onClick={() => setListLimit(limit => limit + LIST_PAGE)} className="w-full min-h-[44px] rounded-2xl bg-[var(--inset)] text-xs font-bold text-[var(--ink)]">加载更多</button>
+                            )}
                         </div>
                     )}
                 </div>

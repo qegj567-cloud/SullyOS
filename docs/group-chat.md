@@ -313,7 +313,11 @@
 长按消息 → 多选后，底部和私聊一样有「合并收藏」「转发」「删除」。长按菜单里有「收藏聊天消息 / 收藏图片」。
 
 - **收藏**：存在同一份收藏索引里（`assets` 表的 `content_favorites_index_v1`，[`utils/contentFavorites.ts`](../utils/contentFavorites.ts)）。群聊收藏多两个可选字段：`groupId`（来自哪个群）和 `senderName`（单条收藏的发言人）；`charName` 存群名，`charId` 是原消息的发言人编号。群里的图片收藏在 `source: 'chat'` 引用上带 `groupId`。合并收藏用 `saveGroupConversationContentFavorite`，只收这个群的消息，每条记发言人名。旧收藏没有这些字段，读法不变。
-- **收藏页**：收藏页仍然从私聊打开。群聊收藏标题显示「群名 · 发言人」，合并收藏标「群聊 · N 条」。点「跳回原聊天」时打开群聊 App 并进入那个群，消息窗口一直取到这条消息，滚到它并高亮约 2 秒。私聊里群消息被 `isVisibleChatMessage` 过滤，所以不能跳到私聊。家园小手机里的聊天不跳转，只提示去正式聊天查看。
+- **收藏页**：收藏页仍然从私聊打开。群聊收藏标题显示「群名 · 发言人」，合并收藏标「群聊 · N 条」。点「跳回原聊天」时打开群聊 App 并进入那个群，以这条消息为中心取一段，滚到它并高亮约 2 秒，见「跳到旧消息」。私聊里群消息被 `isVisibleChatMessage` 过滤，所以不能跳到私聊。家园小手机里的聊天不跳转，只提示去正式聊天查看。
+- **跳到旧消息**：从收藏或「群设置 → 聊天记录 → 查找聊天记录」跳来时，只挂目标前后各 25 条，滑到边缘再各续载 30 条，和私聊共用 [`hooks/useChatHistoryWindow.ts`](../hooks/useChatHistoryWindow.ts)。`messages` 此时是整段记录，界面按窗口切片；几千条气泡一次挂上去会卡住。
+  - 浏览期间不自动贴底。回复途中的落库通知只读末尾一截，由 `mergeRecentMessages` 接在后面；窗口下方还有没挂上的消息时，不画流式预览和「正在输入」。
+  - 发消息、清理、清空、导入记录、换群、回群列表都会离开窗口。改群设置和后台成盒会换新的群对象，不离开。
+  - 查找页跳走后只是隐藏，「返回搜索结果」和系统返回（局部返回层级 30）都回到原来的列表。从私聊收藏页跳来的跨了应用，不提供返回收藏。
 - **备份**：收藏索引整份随备份走。纯文字备份的 `contentFavoritesIndex`、整合备份的 `assets` 表、单用户与全部用户导出、迁入为独立用户都原样带上新字段。迁入时 `groupId` 不改编号，因为群编号本来就不重映射；`charId` 照旧按角色映射。
 - **转发**：去处和私聊一样，是某个角色的私聊；候选是全部角色，选角色的弹窗是共用的 [`ForwardTargetModal`](../components/chat/ForwardTargetModal.tsx)。转发卡数据多两项：`fromGroupName`（群名）和每条消息的 `senderName`（发言人）。`fromCharName` 也填群名，没认这两项的旧读法仍能读出来源。转发卡（`MessageItem` 的 `ForwardCard`）有 `fromGroupName` 时标题写「群聊「群名」的聊天记录」，展开后按每条的发言人显示；进模型上下文的文本由 `formatChatForwardForContext`（[`utils/chatPrompts.ts`](../utils/chatPrompts.ts)）生成，同样按发言人逐行写。私聊转发没有这两项，显示和上下文文本都和以前一样。
 - 转发卡不经过气泡渲染，正文里的语音标签、停顿标记和双语标记会原样露出来，所以群聊在转发时就把文字正文换成纯文本（[`utils/chatPlainText.ts`](../utils/chatPlainText.ts)），卡片预览、展开页和进模型上下文的文本都读这一份。收藏页显示正文时用同一个函数，收藏里存的仍是原正文。

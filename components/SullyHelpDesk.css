@@ -51,7 +51,11 @@
 .s11-sheet h2 { font-size: 22px; font-weight: 700; margin: 0 0 10px; }
 .s11-sheet p, .s11-note { color: var(--muted); font-size: 12px; line-height: 1.6; }
 .s11-search { display: flex; align-items: center; gap: 8px; border-radius: 12px; background: #efedf3; padding: 8px 11px; }
-.s11-search input { min-width: 0; flex: 1; font-size: 16px; background: transparent; }
+.s11-search input { min-width: 0; font-size: 16px; background: transparent; }
+.s11-search .search-field > button.search-field-clear { top: -8px; bottom: -8px; }
+/* 聚焦描边画在外框上，把放大镜和清空键一起框住 */
+.s11 .s11-search input:focus-visible { outline: 0; }
+.s11-search:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .s11-tabs { display: flex; gap: 12px; border-bottom: 1px solid var(--line); margin: 8px 0; }
 .s11-tabs button { min-height: 40px; font-size: 13px; color: var(--muted); border-bottom: 2px solid transparent; }
 .s11-tabs button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); font-weight: 650; }

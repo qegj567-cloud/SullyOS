@@ -1,6 +1,6 @@
 import { loadCharacterContextMessages } from '../utils/chatContextRange';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useDeferredValue } from 'react';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { CharacterProfile, DiaryEntry, StickerData, DiaryPage, MemoryFragment, type JournalAppearance } from '../types';
@@ -22,6 +22,11 @@ import JournalAppearanceButton, { JournalAppearanceStyle } from '../components/j
 import JournalThemeArtwork from '../components/journal/JournalThemeArtwork';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import BackButton from '../components/os/BackButton';
+import SearchField from '../components/os/SearchField';
+import SearchHighlight from '../components/os/SearchHighlight';
+import { useKeptScroll } from '../hooks/useKeptScroll';
+import { matchesSearch } from '../utils/textSearch';
+import { findHitLine } from '../utils/searchHighlight';
 import { twemojiUrl } from '../utils/twemoji';
 import paperFibers from '../assets/textures/paper-fibers.png';
 
@@ -59,6 +64,8 @@ const salvageDiaryText = (raw: string): string => {
         return m[1].replace(/\\n/g, '\n').replace(/\\"/g, '"').replace(/\\\\/g, '\\');
     }
 };
+
+const DIARY_PAGE = 30;
 
 // HELPER: Get local date string YYYY-MM-DD
 const getLocalDateStr = () => {
@@ -101,6 +108,24 @@ const JournalApp: React.FC = () => {
     const currentEntryIdRef = useRef<string | null>(null);
     currentEntryIdRef.current = currentEntry?.id ?? null;
 
+
+    const [diarySearch, setDiarySearch] = useState('');
+    const [diaryLimit, setDiaryLimit] = useState(DIARY_PAGE);
+    const diaryScroll = useKeptScroll(mode === 'calendar');
+    const changeDiarySearch = (next: string) => {
+        setDiarySearch(next);
+        setDiaryLimit(DIARY_PAGE);
+        diaryScroll.scrollToTop();
+    };
+    useEffect(() => { changeDiarySearch(''); }, [selectedChar?.id]);
+    const deferredDiarySearch = useDeferredValue(diarySearch).trim();
+    const listedDiaries = useMemo(() => {
+        if (!deferredDiarySearch) return diaries.map(diary => ({ diary, hitPage: -1 }));
+        // 依次是用户和角色的正文，hitPage 是命中处所在的那页
+        return diaries.map(diary => ({ diary, pages: [diary.userPage.text, diary.charPage?.text || ''] }))
+            .filter(({ pages }) => matchesSearch(pages.join(' '), deferredDiarySearch))
+            .map(({ diary, pages }) => ({ diary, hitPage: findHitLine(pages, deferredDiarySearch) }));
+    }, [diaries, deferredDiarySearch]);
 
     // Editor State
     const [isThinking, setIsThinking] = useState(false);
@@ -1028,21 +1053,35 @@ ${charPart}
                     </div>
                 </div>
 
-                <div className="sully-journal-calendar-list flex-1 overflow-y-auto p-5 pb-20 no-scrollbar">
+                <div {...diaryScroll.listProps} className="sully-journal-calendar-list flex-1 overflow-y-auto p-5 pb-20 no-scrollbar">
                     <button onClick={() => openEntry(getLocalDateStr())} className="sully-journal-new-entry w-full py-5 mb-8 border-2 border-dashed border-amber-200 rounded-2xl text-amber-500 font-bold flex items-center justify-center gap-2 hover:bg-amber-50 active:scale-95 transition-all">
                         <span className="text-xl">+</span> 写今天的日记
                     </button>
                     
+                    {/* 部分主题把这一层的 div 排成两列，所以搜索框和按钮另放一个 div 并占满整行 */}
+                    {(diaries.length > 10 || diarySearch) && (
+                        <div className="mb-4">
+                            <SearchField value={diarySearch} onChange={changeDiarySearch} aria-label="搜索日记" placeholder="搜索日记" className="col-span-full" />
+                            {deferredDiarySearch && !listedDiaries.length && <p className="col-span-full py-10 text-center text-sm text-slate-500">未找到匹配的日记</p>}
+                        </div>
+                    )}
                     <div className="space-y-4">
-                        {diaries.map(d => (
-                            <div key={d.id} onClick={() => openEntry(d.date)} className="sully-journal-entry flex items-center gap-4 p-4 rounded-2xl bg-white border border-slate-100 shadow-sm active:scale-95 transition-all hover:shadow-md cursor-pointer relative overflow-hidden group">
+                        {listedDiaries.slice(0, diaryLimit).map(({ diary: d, hitPage }) => (
+                            <div key={d.id} onClick={() => { openEntry(d.date); if (hitPage >= 0) setActiveTab(hitPage === 0 ? 'user' : 'char'); }} className="sully-journal-entry flex items-center gap-4 p-4 rounded-2xl bg-white border border-slate-100 shadow-sm active:scale-95 transition-all hover:shadow-md cursor-pointer relative overflow-hidden group">
                                 <div className="sully-journal-entry-accent absolute left-0 top-0 bottom-0 w-1 bg-amber-400"></div>
                                 <div className="sully-journal-entry-date w-14 h-14 bg-amber-50 rounded-xl flex flex-col items-center justify-center text-amber-800 shrink-0 border border-amber-100">
                                     <span className="text-[10px] font-bold opacity-60">{d.date.split('-')[1]}月</span>
                                     <span className="text-xl font-bold leading-none">{d.date.split('-')[2]}</span>
                                 </div>
                                 <div className="flex-1 min-w-0">
-                                    <p className="sully-journal-entry-text text-sm text-slate-700 truncate font-medium">{d.userPage.text || '(空)'}</p>
+                                    {hitPage >= 0 ? (
+                                        <p className="sully-journal-entry-text text-sm text-slate-700 line-clamp-2 font-medium">
+                                            {hitPage === 1 && `${selectedChar.name}：`}
+                                            <SearchHighlight snippet text={hitPage === 0 ? d.userPage.text : d.charPage!.text} query={deferredDiarySearch} />
+                                        </p>
+                                    ) : (
+                                        <p className="sully-journal-entry-text text-sm text-slate-700 truncate font-medium">{d.userPage.text || '(空)'}</p>
+                                    )}
                                     <div className="flex justify-between items-center mt-1">
                                         <p className="sully-journal-entry-year text-xs text-slate-400 font-mono">{d.date.split('-')[0]}</p>
                                         <div className="sully-journal-entry-badges flex gap-2">
@@ -1069,6 +1108,11 @@ ${charPart}
                             </div>
                         ))}
                     </div>
+                    {listedDiaries.length > diaryLimit && (
+                        <div className="mt-4">
+                            <button type="button" onClick={() => setDiaryLimit(limit => limit + DIARY_PAGE)} className="col-span-full w-full min-h-[44px] rounded-2xl border border-slate-100 bg-white text-sm font-medium text-slate-600 shadow-sm">加载更多</button>
+                        </div>
+                    )}
                 </div>
 
                 {confirmDialog}

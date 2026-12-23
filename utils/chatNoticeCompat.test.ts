@@ -4,6 +4,7 @@ import {renderToStaticMarkup} from 'react-dom/server';
 import {readFileSync} from 'node:fs';
 import {afterEach, describe, expect, it} from 'vitest';
 import {renderChatDecorationSample} from '../components/chat/ChatDecorationSample';
+import {ChatHistoryEdge} from '../components/chat/ChatHistoryWindowBar';
 import ChatRuntimeStyle from '../components/chat/ChatRuntimeStyle';
 
 // Selectors used by published whiteboxes, including escaped arbitrary values.
@@ -12,7 +13,9 @@ const oldHistory = String.raw`.sully-chat-root .px-4.py-2.bg-white\/50.backdrop-
 const oldSystem = String.raw`.flex.items-center.gap-1\.5.bg-slate-200\/40.backdrop-blur-md.text-slate-500.px-3.py-1.rounded-full.shadow-sm.border.border-white\/20`;
 const sample = (scene: string, css = '') => renderChatDecorationSample({format:'sullyos-chat-decoration',version:1,name:'兼容测试',parts:{css}}, scene);
 const chatSource = readFileSync('apps/Chat.tsx', 'utf8');
-const historyClasses = [...chatSource.matchAll(/className="(sully-chat-history-load[^"]+)"/g)].map(match => match[1]);
+// 前后续载的两个按钮由私聊和群聊共用的组件画
+const historyEdges = (['older', 'newer'] as const).map(direction => renderToStaticMarkup(React.createElement(ChatHistoryEdge, {direction, hasMore: true, onExtend: () => {}}))).join('');
+const historyClasses = [...(chatSource + historyEdges).matchAll(/class(?:Name)?="(sully-chat-history-load[^"]+)"/g)].map(match => match[1]);
 
 afterEach(() => { document.body.innerHTML = ''; document.head.innerHTML = ''; });
 

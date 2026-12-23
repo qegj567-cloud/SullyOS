@@ -14,6 +14,7 @@ import { DB } from '../../utils/db';
 import { resolveDialogueApi } from '../../utils/characterApi';
 import { measureStickerStorage, moveStickers, newPersonalGroup, stickerBytes as bytes } from '../../utils/emojiLibrary';
 import { trackEvent } from '../../utils/analytics';
+import { matchesSearch } from '../../utils/textSearch';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import EmojiImage from './EmojiImage';
 import EmojiExportDialog from './EmojiExportDialog';
@@ -23,6 +24,7 @@ import StickerPicker from './StickerPicker';
 import { GROUP_FILTER_UNGROUPED, sortCharacterGroups } from '../character/CharacterGroupFilter';
 import StickerNames from './StickerNames';
 import Checkbox from '../os/Checkbox';
+import SearchField from '../os/SearchField';
 import Switch from '../os/Switch';
 import './StickerLibrary.css';
 
@@ -95,7 +97,7 @@ export default function StickerLibrary({
             emojis.filter(
                 (row) =>
                     (!group || (row.categoryId || 'default') === group) &&
-                    row.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())
+                    matchesSearch(row.name, query)
             ),
         [emojis, group, query]
     );
@@ -288,13 +290,17 @@ export default function StickerLibrary({
                                 <section className="st-content">
                                     <div className="st-search">
                                         <MagnifyingGlass />
-                                        <input
+                                        <SearchField
+                                            className="flex-1"
+                                            inputClassName=""
+                                            icon={false}
                                             placeholder="搜索表情名称"
                                             aria-label="搜索表情名称"
                                             value={query}
-                                            onChange={(e) => {
-                                                setQuery(e.target.value);
+                                            onChange={(next) => {
+                                                setQuery(next);
                                                 setPage(0);
+                                                // 批量删除只提示张数，看不见的表情留在选中里会被一起删掉
                                                 setSelected(new Set());
                                             }}
                                         />
@@ -333,8 +339,9 @@ export default function StickerLibrary({
                                     )}
                                     {!results.length && (
                                         <p className="st-empty">
-                                            {query ? '未找到该名称的表情' : '该分组暂无表情'}
-                                            {!query && <button onClick={beginImport}>导入图片</button>}
+                                            {query.trim() ? '未找到匹配的表情' : '该分组暂无表情'}
+                                            {!query.trim() && <button onClick={beginImport}>导入图片</button>}
+                                            {query.trim() && group && <button onClick={() => chooseGroup('')}>显示全部</button>}
                                         </p>
                                     )}
                                     <div className="st-grid">

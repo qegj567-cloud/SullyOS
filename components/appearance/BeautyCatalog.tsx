@@ -11,6 +11,8 @@ import {useModalOpenMarker} from '../../utils/modalOpenMarker';
 import {validateDecoration} from '../../utils/chatDecoration';
 import BeautyPresetPreview from '../share/BeautyPresetPreview';
 import Checkbox from '../os/Checkbox';
+import SearchField from '../os/SearchField';
+import {matchesSearch} from '../../utils/textSearch';
 import {BEAUTY_CHECKBOX_CLASS} from '../share/BeautyShareContents';
 import './BeautyWardrobe.css';
 import './BeautyCatalog.css';
@@ -85,21 +87,21 @@ export default function BeautyCatalog({onBack,onReceive,initialCategory='all'}:{
   // Paging scrolls the whole page back to its top; aligning the list itself would tuck it under the sticky header.
   const pageTop=useRef<HTMLDivElement>(null);
   useEffect(()=>{pageTop.current?.querySelector('.wardrobe-categories [aria-pressed="true"]')?.scrollIntoView?.({block:'nearest',inline:'center'});},[category]);
-  useLocalBackHandler(()=>{if(search){setSearch(false);setQuery('');}else onBack();return true;}, 30);
+  const closeSearch=()=>{setSearch(false);if(query){setQuery('');setPage(0);}};
+  useLocalBackHandler(()=>{if(search)closeSearch();else onBack();return true;}, 30);
   useEffect(()=>{let alive=true;setLoading(true);setError('');loadBeautyCatalog().then(c=>{if(alive)setEntries(shuffleCatalog(c.entries.filter(e=>belongsInBeautyLibrary(e.categories as BeautyCategory[],'chat'))));}).catch(e=>{if(alive)setError(e instanceof Error?e.message:'装扮库加载失败');}).finally(()=>{if(alive)setLoading(false);});return()=>{alive=false;};},[attempt]);
-  const needle=query.trim().toLocaleLowerCase();
-  const filtered=entries.filter(e=>(category==='all'||e.categories.includes(category))&&`${e.metadata.name}\n${e.metadata.credit}`.toLocaleLowerCase().includes(needle));
+  const filtered=entries.filter(e=>(category==='all'||e.categories.includes(category))&&matchesSearch(`${e.metadata.name} ${e.metadata.credit}`,query));
   const pages=Math.max(1,Math.ceil(filtered.length/12)),current=Math.min(page,pages-1);
   return <div className="beauty-wardrobe beauty-catalog" ref={pageTop}>
-    <div className="wardrobe-navigation"><header className="wardrobe-topline"><button className="wardrobe-back" aria-label="返回聊天装扮" onClick={onBack}>‹</button><h2>装扮库 <small>测试版</small></h2><div className="wardrobe-header-actions"><button aria-label="搜索装扮库" onClick={()=>setSearch(v=>!v)}><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg></button></div></header>
+    <div className="wardrobe-navigation"><header className="wardrobe-topline"><button className="wardrobe-back" aria-label="返回聊天装扮" onClick={onBack}>‹</button><h2>装扮库 <small>测试版</small></h2><div className="wardrobe-header-actions"><button aria-label="搜索装扮库" aria-expanded={search} onClick={()=>search?closeSearch():setSearch(true)}><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg></button></div></header>
       <OverflowRow role="navigation" className="wardrobe-categories" aria-label="装扮库分类">{BEAUTY_CATEGORIES.filter(([id])=>id==='all'||(id!=='chat'&&belongsInBeautyLibrary([id],'chat'))).map(([id,label])=><button key={id} aria-pressed={category===id} onClick={()=>{setCategory(id);setPage(0);}}>{label}</button>)}</OverflowRow>
     </div>
     <div className="wardrobe-content">
-      {search&&<input autoFocus className="wardrobe-search" aria-label="搜索作品或作者" placeholder="搜索作品名或作者" value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}/>}
+      {search&&<SearchField autoFocus inputClassName="wardrobe-search" aria-label="搜索作品或作者" placeholder="搜索作品名或作者" value={query} onChange={next=>{setQuery(next);setPage(0);}}/>}
       <div className="wardrobe-list-caption"><h3>发现装扮</h3><span>{filtered.length} 款 <button disabled={loading} onClick={()=>{setPage(0);setAttempt(v=>v+1);}}>刷新目录</button> <button onClick={()=>{setEntries(v=>shuffleCatalog(v));setPage(0);}}>换一批</button></span></div>
       {loading?<p role="status">正在打开装扮库…</p>:error?<div role="alert"><p>{error}</p><button onClick={()=>setAttempt(v=>v+1)}>重试</button></div>:<>
         <div className="wardrobe-grid">{filtered.slice(current*12,current*12+12).map(entry=><article className="wardrobe-item" key={entry.code}><button className="wardrobe-tile" aria-label={'预览 '+entry.metadata.name} onClick={()=>setSelected(entry)}><div className="wardrobe-cover"><img loading="lazy" decoding="async" src={BEAUTY_CATALOG_URL+'/'+entry.cover} alt={entry.metadata.name} onError={e=>{e.currentTarget.style.visibility='hidden';}}/></div><strong>{entry.metadata.name}</strong><span className="wardrobe-credit">{entry.metadata.credit}</span></button></article>)}</div>
-        {!filtered.length&&<div className="wardrobe-empty"><span>✧</span><h3>{needle?'未找到相关装扮':'暂无公开装扮'}</h3><p>{needle?'请尝试其他作品名或作者。':'经作者同意公开且审核通过的作品将显示在此处。'}</p></div>}
+        {!filtered.length&&<div className="wardrobe-empty"><span>✧</span><h3>{query.trim()?'未找到匹配的装扮':'暂无公开装扮'}</h3><p>{query.trim()?'请尝试其他作品名或作者。':'经作者同意公开且审核通过的作品将显示在此处。'}</p>{query.trim()&&category!=='all'&&<button onClick={()=>setCategory('all')}>显示全部</button>}</div>}
         {pages>1&&<nav className="wardrobe-pagination" aria-label="装扮库分页"><button disabled={current===0} onClick={()=>{setPage(current-1);pageTop.current?.scrollIntoView({block:'start'});}}>上一页</button><span>{current+1} / {pages}</span><button disabled={current+1===pages} onClick={()=>{setPage(current+1);pageTop.current?.scrollIntoView({block:'start'});}}>下一页</button></nav>}
       </>}
     </div>

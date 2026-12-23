@@ -97,6 +97,8 @@ import { appShortcutLaunch } from '../utils/appShortcutLaunch';
 import ForwardTargetModal from '../components/chat/ForwardTargetModal';
 import ChatModals from '../components/chat/ChatModals';
 import ChatHistoryCleanupModal from '../components/chat/ChatHistoryCleanupModal';
+import ChatHistorySearch from '../components/chat/ChatHistorySearch';
+import { ChatHistoryEdge, ChatHistoryReturnBar } from '../components/chat/ChatHistoryWindowBar';
 import type { ChatCleanupPlan } from '../utils/chatHistoryCleanup';
 import Modal from '../components/os/Modal';
 import MemoryContextSelfCheck from '../components/chat/MemoryContextSelfCheck';
@@ -161,11 +163,9 @@ import {
     resolveContextRangeMode,
     type ContextRangeMode,
 } from '../utils/chatContextRange';
-import {
-    createChatHistoryWindow,
-    expandChatHistoryWindow,
-    type ChatHistoryWindowRange,
-} from '../utils/chatHistoryWindow';
+import { mergeRecentMessages } from '../utils/chatHistoryWindow';
+import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
+import { useChatHistoryWindow, type JumpSourcePage } from '../hooks/useChatHistoryWindow';
 import type { CollaborationTransferMessage } from '../features/collaboration/types';
 import type { CollaborationInstallableArtifact } from '../features/collaboration/types';
 import {
@@ -183,8 +183,6 @@ import { resolveWorldbookCategoryMeta, upsertMountedWorldbooks } from '../utils/
 
 const CollaborationWindow = React.lazy(() => import('../features/collaboration/CollaborationWindow'));
 
-const HISTORY_WINDOW_RADIUS = 25;
-const HISTORY_WINDOW_BATCH_SIZE = 30;
 
 /** 即时对话那一轮回复「推送陆续到齐」的宽限时间，也就是自动合成的补扫窗口有多长（见下面的 auto-TTS effect）。 */
 const INSTANT_VOICE_SCAN_WINDOW_MS = 30_000;
@@ -226,13 +224,35 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const [instantChatPending, setInstantChatPending] = useState(false);
     const [totalMsgCount, setTotalMsgCount] = useState(0);
     const [visibleCount, setVisibleCount] = useState(30);
-    const [windowedFocusMsgId, setWindowedFocusMsgId] = useState<number | null>(null);
-    const [historyWindowRange, setHistoryWindowRange] = useState<ChatHistoryWindowRange | null>(null);
-    const [flashMsgId, setFlashMsgId] = useState<number | null>(null);
+    const scrollRef = useRef<HTMLDivElement>(null);
+    const historyWindow = useChatHistoryWindow(scrollRef);
+    const browsingHistory = historyWindow.range !== null;
+    // 查找页、收藏页跳到原消息后留在原处隐藏着，「返回」时关键词、结果和滚动位置都还在。
+    const [searchPage, setSearchPage] = useState<JumpSourcePage>('closed');
+    const [favoritesPage, setFavoritesPage] = useState<JumpSourcePage>('closed');
+    /** 离开旧消息窗口：两个等着返回的页面一起关掉。 */
+    const closeHistoryWindow = useCallback(() => {
+        historyWindow.close();
+        setSearchPage('closed');
+        setFavoritesPage('closed');
+    }, [historyWindow.close]);
     // 角色切换/进入时的缓入开关：先 false（透明），下一帧转 true，靠 CSS transition 平滑淡入。
     // 初值 false 让首次打开也是淡入、且不会有"先显示再变透明"的闪烁。
     // 角色切换「登场」过场是否显示。切换/进入角色时由 useLayoutEffect 在绘制前置真，覆盖住加载、避免闪到新聊天。
     const [showEntry, setShowEntry] = useState(false);
+    // hideBeforeMessageId 不在视觉层过滤：用户依旧能往上翻到旧消息，只是 LLM 拉不到。
+    // 真正想从聊天记录里抹掉，应该走"删除"。
+    const chatDisplayMessages = useMemo(
+        () => messages.filter(message => isVisibleChatMessage(message, !!char?.hideSystemLogs)),
+        [messages, char?.id, char?.hideSystemLogs],
+    );
+    useEffect(() => { historyWindow.syncTotal(chatDisplayMessages.length); }, [chatDisplayMessages.length, historyWindow.syncTotal]);
+    const displayMessages = useMemo(
+        () => historyWindow.range
+            ? chatDisplayMessages.slice(historyWindow.range.start, historyWindow.range.end)
+            : chatDisplayMessages.slice(-visibleCount),
+        [chatDisplayMessages, visibleCount, historyWindow.range],
+    );
     const draft = useChatDraft(activeCharacterId);
     const setInput = draft.set;
     const [showPanel, setShowPanel] = useState<'none' | 'actions' | 'emojis' | 'chars' | 'voice'>('none');
@@ -242,7 +262,6 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const [memoryRepairOpen, setMemoryRepairOpen] = useState(false);
     const [profileCharacterId, setProfileCharacterId] = useState<string | null>(null);
     const [profileTabOnOpen, setProfileTabOnOpen] = useState<'当前' | '日程'>('当前');
-    const [favoritesOpen, setFavoritesOpen] = useState(false);
     // 「选择元素」从本角色的装扮页出发，选完回来重新打开它；草稿由装扮页各层自己取回
     const pickRound = usePickReopen(AppID.Chat, origin => !homePhone && origin.characterId === wardrobeCharacter?.id, () => {
         setShowPanel('none'); setProfileCharacterId(null); setDecorationTab('library'); setModalType('chrome-css');
@@ -257,7 +276,6 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const [stickerManager, setStickerManager] = useState<{startImport?:string}|null>(null);
     const [newEmojiName, setNewEmojiName] = useState(''); // 表情包重命名输入框
 
-    const scrollRef = useRef<HTMLDivElement>(null);
     const lastMsgIdRef = useRef<number | null>(null);
     // 最新图片在移动端异步解码后会把消息列表继续向下撑开。记录这一条，等真实高度
     // 确定后再补一次贴底；用户一旦主动向上翻，就清掉它，绝不抢滚动位置。
@@ -265,12 +283,6 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const scrollThrottleRef = useRef(0);
     const visibleCountRef = useRef(30);
     const pendingFavoriteJumpRef = useRef<{ charId: string; messageId: number } | null>(null);
-    const historyWindowRangeRef = useRef<ChatHistoryWindowRange | null>(null);
-    const historyWindowTotalRef = useRef(0);
-    const historyWindowLoadingRef = useRef(false);
-    const historyPrependAnchorRef = useRef<{ scrollHeight: number; scrollTop: number } | null>(null);
-    const historyJumpUnlockTimerRef = useRef<number | null>(null);
-    const historyWindowScrollEnabledRef = useRef(false);
     const activeCharIdRef = useRef(activeCharacterId);
     // 流式预览接棒过的正式消息在当前会话内始终跳过入场动画，避免后续 DB 刷新时动画类又被加回来。
     const streamPreviewHandoverIdsRef = useRef<ReadonlySet<number>>(new Set());
@@ -527,8 +539,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     // chat-gen-reply-arrived bump lastMsgTimestamp，切回该角色时自然取回。
     const setMessagesFromGen = useCallback((msgs: Message[]) => {
         if (msgs.some(m => m.charId && m.charId !== activeCharIdRef.current)) return;
-        setMessages(msgs);
-    }, []);
+        setMessages(prev => historyWindow.isOpen() ? mergeRecentMessages(prev, msgs) : msgs);
+    }, [historyWindow.isOpen]);
 
     // 生成途中每落一条气泡都要刷新界面：只读画得出来的那一截，不每次整读 200 条。
     const loadRefreshMessages = useCallback((charId: string) => readChatRefreshTail(
@@ -1053,7 +1065,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         if (!messages.length) return;
         const map = voiceDataMap;
         const checkedEmpty = voiceCheckedEmptyRef.current;
-        const toFetch = pickVoiceHydrationTargets(messages, id => !!map[id], checkedEmpty);
+        // 翻旧消息时 messages 是整段记录，只查窗口里的，免得逐条读完上万条
+        const toFetch = pickVoiceHydrationTargets(browsingHistory ? displayMessages : messages, id => !!map[id], checkedEmpty);
         if (!toFetch.length) return;
         let cancelled = false;
         (async () => {
@@ -1121,7 +1134,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             setVoiceDataMap(prev => ({ ...updates, ...prev }));
         })();
         return () => { cancelled = true; };
-    }, [messages]);
+    }, [messages, historyWindow.range]);
 
     // The archive can remove an item while this chat stays mounted. Keep the
     // long-press menu's 收藏/取消收藏 label in sync without touching audio data.
@@ -1170,6 +1183,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         };
     }, [activeCharacterId]);
 
+    // 翻旧消息时整段记录都在列表里，刷新也按整段取
+    const HISTORY_FULL_COUNT = 999999;
     // How many messages to load per batch (initial load + each "load more" click)
     const LOAD_BATCH_SIZE = 30;
 
@@ -1193,7 +1208,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             // 即说明该角色的单聊消息已全部在手，此时把总数钳到实际可展示的条数。
             const exhausted = recent.length < fetchLimit;
             setTotalMsgCount(exhausted ? chatScopeMsgs.length : totalCount);
-            setMessages(chatScopeMsgs.slice(-requestedVisibleCount));
+            const shown = chatScopeMsgs.slice(-requestedVisibleCount);
+            // 跳转前就发出的读取可能在跳转后才回来，它只有末尾一截
+            setMessages(prev => historyWindow.isOpen() && requestedVisibleCount < HISTORY_FULL_COUNT ? mergeRecentMessages(prev, shown) : shown);
         };
         try {
             const { messages: recent, totalCount } = await DB.getRecentMessagesWithCount(activeCharacterId, fetchLimit, accept);
@@ -1272,18 +1289,11 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             setRetainRecentForVectorize(false);
             setVectorizeResult(null);
             setShowingTargetIds(new Set());
-            setWindowedFocusMsgId(null);
-            setHistoryWindowRange(null);
-            historyWindowRangeRef.current = null;
-            historyWindowTotalRef.current = 0;
-            historyWindowLoadingRef.current = false;
-            historyPrependAnchorRef.current = null;
-            historyWindowScrollEnabledRef.current = false;
-            if (historyJumpUnlockTimerRef.current) {
-                window.clearTimeout(historyJumpUnlockTimerRef.current);
-                historyJumpUnlockTimerRef.current = null;
-            }
-            setFlashMsgId(null);
+            // 从收藏跳到另一位角色的聊天时，收藏页要留着等返回
+            const keepFavorites = pendingFavoriteJumpRef.current?.charId === activeCharacterId;
+            historyWindow.close();
+            setSearchPage('closed');
+            if (!keepFavorites) setFavoritesPage('closed');
         }
     }, [activeCharacterId]);
 
@@ -1376,7 +1386,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     setAllHistoryMessages(allMsgs);
                     setHistoryLoadedFor(activeCharacterId);
                 }
-            }).catch(() => {
+            }).catch(error => {
+                console.warn('[Chat] 读取原文范围失败', error);
                 if (current) {
                     setAllHistoryMessages([]);
                     addToast('读取聊天记录失败，请重新打开原文范围。', 'error');
@@ -1431,7 +1442,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         if (!activeCharacterId || (activeApp !== AppID.Chat && !homePhone)) return;
         return subscribePageForeground(() => {
             setInstantChatPending(!!getInstantChatPending(activeCharacterId));
-            if (!historyWindowRangeRef.current) void reloadMessages(visibleCountRef.current);
+            if (!historyWindow.isOpen()) void reloadMessages(visibleCountRef.current);
         });
     }, [activeCharacterId, activeApp, homePhone, reloadMessages]);
 
@@ -1464,7 +1475,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         // not when loading older history or updating existing messages in-place.
         // windowed 模式下用户在翻旧消息，不要被新消息打断滚走。
         if (currentLastId !== lastMsgIdRef.current) {
-            if (windowedFocusMsgId === null) {
+            if (!browsingHistory) {
                 pendingMediaAutoScrollIdRef.current = currentLastId;
                 scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
             } else {
@@ -1472,78 +1483,37 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             }
             lastMsgIdRef.current = currentLastId;
         }
-    }, [messages, activeCharacterId, selectionMode, windowedFocusMsgId]);
+    }, [messages, activeCharacterId, selectionMode, browsingHistory]);
 
-    useChatViewportAnchor(scrollRef, activeCharacterId, !!char && !selectionMode && windowedFocusMsgId === null);
-
-    const extendHistoryWindow = useCallback((direction: 'older' | 'newer') => {
-        const scroller = scrollRef.current;
-        const range = historyWindowRangeRef.current;
-        if (!scroller || !range || historyWindowLoadingRef.current) return;
-
-        const nextRange = expandChatHistoryWindow(
-            range,
-            historyWindowTotalRef.current,
-            direction,
-            HISTORY_WINDOW_BATCH_SIZE,
-        );
-        if (nextRange.start === range.start && nextRange.end === range.end) return;
-
-        historyWindowLoadingRef.current = true;
-        if (direction === 'older') {
-            // 前插消息会把当前内容整体向下顶；记录原高度，提交 DOM 后补偿差值，
-            // 用户看到的位置就不会突然跳走。
-            historyPrependAnchorRef.current = {
-                scrollHeight: scroller.scrollHeight,
-                scrollTop: scroller.scrollTop,
-            };
-        }
-        historyWindowRangeRef.current = nextRange;
-        setHistoryWindowRange(nextRange);
-    }, []);
-
-    useLayoutEffect(() => {
-        if (!historyWindowRange) return;
-        const anchor = historyPrependAnchorRef.current;
-        const scroller = scrollRef.current;
-        if (anchor && scroller) {
-            scroller.scrollTop = anchor.scrollTop + (scroller.scrollHeight - anchor.scrollHeight);
-        }
-        historyPrependAnchorRef.current = null;
-        historyWindowLoadingRef.current = false;
-    }, [historyWindowRange]);
+    useChatViewportAnchor(scrollRef, activeCharacterId, !!char && !selectionMode && !browsingHistory);
 
     const handleChatScroll = useCallback(() => {
         const scroller = scrollRef.current;
         if (!scroller) return;
         const distanceFromBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
         if (distanceFromBottom > 96) pendingMediaAutoScrollIdRef.current = null;
-
-        if (historyWindowScrollEnabledRef.current && historyWindowRangeRef.current) {
-            if (scroller.scrollTop <= 96) extendHistoryWindow('older');
-            else if (distanceFromBottom <= 96) extendHistoryWindow('newer');
-        }
-    }, [extendHistoryWindow]);
+        historyWindow.handleScroll();
+    }, [historyWindow.handleScroll]);
 
     const handleMessageMediaLoad = useCallback((messageId: number) => {
-        if (windowedFocusMsgId !== null || pendingMediaAutoScrollIdRef.current !== messageId) return;
+        if (browsingHistory || pendingMediaAutoScrollIdRef.current !== messageId) return;
         requestAnimationFrame(() => {
             if (pendingMediaAutoScrollIdRef.current !== messageId) return;
             const scroller = scrollRef.current;
             if (scroller) scroller.scrollTop = scroller.scrollHeight;
             pendingMediaAutoScrollIdRef.current = null;
         });
-    }, [windowedFocusMsgId]);
+    }, [browsingHistory]);
 
     useEffect(() => {
-        if (isTyping && scrollRef.current && !selectionMode && windowedFocusMsgId === null) {
+        if (isTyping && scrollRef.current && !selectionMode && !browsingHistory) {
             const now = Date.now();
             if (now - scrollThrottleRef.current > 150) {
                 scrollThrottleRef.current = now;
                 scrollRef.current.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
             }
         }
-    }, [messages, isTyping, streamingBubbles, streamingThinking, inboxStatus, recallStatus, searchStatus, diaryStatus, selectionMode, windowedFocusMsgId]);
+    }, [messages, isTyping, streamingBubbles, streamingThinking, inboxStatus, recallStatus, searchStatus, diaryStatus, selectionMode, browsingHistory]);
 
     // 白框提示音：当 char 新发的消息成为会话最后一条时播放一次（用户自己/历史/翻旧消息都不响）。
     // 声音配置编码在白框 CSS 注释里（角色 chromeCustomCss 覆盖全局 chatChromeCustomCss），随白框分享一起走。
@@ -1601,15 +1571,10 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         const type = customType || 'text';
 
         // 发消息隐含"回到当前聊天"——退出 windowed 旧消息浏览模式
-        if (windowedFocusMsgId !== null) {
-            setWindowedFocusMsgId(null);
-            setHistoryWindowRange(null);
-            historyWindowRangeRef.current = null;
-            historyWindowTotalRef.current = 0;
-            historyWindowScrollEnabledRef.current = false;
+        if (historyWindow.isOpen()) {
+            closeHistoryWindow();
             visibleCountRef.current = LOAD_BATCH_SIZE;
             setVisibleCount(LOAD_BATCH_SIZE);
-            setFlashMsgId(null);
         }
 
         // 用户手打"麦请求"三个字 → 等价于点击麦克风按钮 (拉起麦当劳菜单)
@@ -2071,7 +2036,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             case 'export-chat': setShowPanel('none'); setRecordManagerOpen(true); break;
             case 'collaboration': setShowPanel('none'); setCollaborationOpen(true); break;
             case 'memory-link': openCalibration(); break;
-            case 'favorites': setShowPanel('none'); setFavoritesOpen(true); break;
+            case 'favorites': setShowPanel('none'); setFavoritesPage('open'); break;
             case 'transfer': setModalType('transfer'); break;
             case 'poke': handleSendText('[戳一戳]', 'interaction'); break;
             case 'archive': setModalType(char?.memoryPalaceEnabled ? 'archive-legacy-warning' : 'archive-settings'); break;
@@ -2226,7 +2191,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             metadata: { fromMcdMiniApp: true },
         } as any);
         const recent = await DB.getRecentMessagesByCharId(char.id, 200);
-        setMessages(recent);
+        setMessagesFromGen(recent);
         triggerAI(recent);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [char, isTyping, triggerAI]);
@@ -2318,7 +2283,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             metadata: { fromLuckinMiniApp: true },
         } as any);
         const recent = await DB.getRecentMessagesByCharId(char.id, 200);
-        setMessages(recent);
+        setMessagesFromGen(recent);
         triggerAI(recent);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [char, isTyping, triggerAI]);
@@ -2557,7 +2522,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             const { charId, count } = (event as CustomEvent).detail;
             if (charId === activeCharacterId && (activeApp === AppID.Chat || homePhone)) {
                 addToast('已签收 ' + count + ' 张专属表情', 'success');
-                if (!historyWindowRangeRef.current) void reloadMessages(visibleCountRef.current);
+                if (!historyWindow.isOpen()) void reloadMessages(visibleCountRef.current);
             }
             void loadEmojiData().catch(() => addToast('请重新打开表情栏查看新表情', 'info'));
             markEmojiLibraryChanged();
@@ -2722,7 +2687,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             htmlModeCustomPrompt: settingsHtmlModeCustomPrompt,
         } as any);
         setInputPreferences(settingsInputPreferences);
-        saveChatInputPreferences(settingsInputPreferences);
+        // 模糊匹配在查找页里改，设置面板的草稿可能是改之前的
+        saveChatInputPreferences({ ...settingsInputPreferences, fuzzyHistorySearch: loadChatInputPreferences().fuzzyHistorySearch });
         setModalType('none');
         addToast('设置已保存', 'success');
     };
@@ -2778,8 +2744,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         setSelectedMessage(null);
         setSelectedMsgIds(new Set());
         setSelectedThinkingMsgIds(new Set());
-        setHistoryWindowRange(null);
-        historyWindowRangeRef.current = null;
+        closeHistoryWindow();
         setVisibleCount(LOAD_BATCH_SIZE);
         visibleCountRef.current = LOAD_BATCH_SIZE;
         await reloadMessages(LOAD_BATCH_SIZE);
@@ -2969,50 +2934,32 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
     // 跳转到旧消息：先定位到目标周围的小窗口，再在用户滑到窗口边缘时按批次
     // 向前/向后扩展。这样既不会首次挂载整段超长 DOM，也不会把用户锁死在 51 条里。
-    const handleJumpToMessageInChat = async (messageId: number) => {
-        if (!activeCharacterId) return;
+    const handleJumpToMessageInChat = async (messageId: number): Promise<boolean> => {
+        if (!activeCharacterId) return false;
         setModalType('none');
         const requestCharId = activeCharacterId;
-        const LARGE = 999999;
-        visibleCountRef.current = LARGE;
-        setVisibleCount(LARGE);
-        const allMsgs = await DB.getMessagesByCharId(requestCharId, true);
-        if (activeCharIdRef.current !== requestCharId) return;
+        let allMsgs: Message[];
+        try {
+            allMsgs = await DB.getMessagesByCharId(requestCharId, true);
+        } catch (error) {
+            console.warn('[Chat] 跳转到旧消息时读取聊天记录失败', error);
+            addToast('读取聊天记录失败，请重试', 'error');
+            return false;
+        }
+        if (activeCharIdRef.current !== requestCharId) return false;
         const browseableMessages = allMsgs.filter(message => isVisibleChatMessage(message, !!char?.hideSystemLogs));
         const targetIndex = browseableMessages.findIndex(message => message.id === messageId);
         if (targetIndex < 0) {
-            visibleCountRef.current = LOAD_BATCH_SIZE;
-            setVisibleCount(LOAD_BATCH_SIZE);
             addToast('该记录当前未显示在聊天界面中', 'info');
-            await reloadMessages(LOAD_BATCH_SIZE);
-            return;
+            return false;
         }
-
-        const nextRange = createChatHistoryWindow(
-            browseableMessages.length,
-            targetIndex,
-            HISTORY_WINDOW_RADIUS,
-        );
+        visibleCountRef.current = HISTORY_FULL_COUNT;
+        setVisibleCount(HISTORY_FULL_COUNT);
         setMessages(allMsgs);
         setTotalMsgCount(browseableMessages.length);
-        historyWindowTotalRef.current = browseableMessages.length;
-        historyWindowRangeRef.current = nextRange;
-        historyWindowScrollEnabledRef.current = false;
-        setHistoryWindowRange(nextRange);
-        setWindowedFocusMsgId(messageId);
-        setFlashMsgId(messageId);
-        // 等窗口节点挂上 DOM 再定位；定位动画结束后才开放边缘续载，避免滚动动画
-        // 自己触发 onScroll，提前改动窗口。
-        requestAnimationFrame(() => requestAnimationFrame(() => {
-            const el = document.getElementById(`chat-msg-${messageId}`);
-            el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            if (historyJumpUnlockTimerRef.current) window.clearTimeout(historyJumpUnlockTimerRef.current);
-            historyJumpUnlockTimerRef.current = window.setTimeout(() => {
-                historyWindowScrollEnabledRef.current = true;
-                historyJumpUnlockTimerRef.current = null;
-            }, 450);
-        }));
-        window.setTimeout(() => setFlashMsgId(null), 2200);
+        setShowPanel('none');
+        historyWindow.open(messageId, targetIndex, browseableMessages.length, () => document.getElementById(`chat-msg-${messageId}`));
+        return true;
     };
 
     const refreshContentFavoriteIds = useCallback(async () => {
@@ -3051,19 +2998,20 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     };
 
     const handleOpenFavoriteMessage = (charId: string, messageId: number, groupId?: string) => {
-        setFavoritesOpen(false);
         if (groupId) {
+            setFavoritesPage('closed');
             if (homePhone) { addToast('该收藏来自群聊，可在正式聊天中查看原对话', 'info'); return; }
             appShortcutLaunch.request({ appId: AppID.GroupChat, resourceId: groupId, messageId });
             openApp(AppID.GroupChat);
             return;
         }
         if (activeCharIdRef.current === charId) {
-            void handleJumpToMessageInChat(messageId);
+            void handleJumpToMessageInChat(messageId).then(jumped => { if (jumped) { setSearchPage('closed'); setFavoritesPage('away'); } });
             return;
         }
-        if(homePhone){addToast('该收藏来自另一位角色，可在正式聊天中查看原对话','info');return;}
+        if(homePhone){setFavoritesPage('closed');addToast('该收藏来自另一位角色，可在正式聊天中查看原对话','info');return;}
         pendingFavoriteJumpRef.current = { charId, messageId };
+        setFavoritesPage('away');
         setActiveCharacterId(charId);
     };
 
@@ -3071,25 +3019,19 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         const pending = pendingFavoriteJumpRef.current;
         if (!pending || pending.charId !== activeCharacterId) return;
         pendingFavoriteJumpRef.current = null;
-        const timer = window.setTimeout(() => void handleJumpToMessageInChat(pending.messageId), 0);
+        const timer = window.setTimeout(() => void handleJumpToMessageInChat(pending.messageId).then(jumped => { if (!jumped) setFavoritesPage('closed'); }), 0);
         return () => window.clearTimeout(timer);
     // handleJumpToMessageInChat intentionally uses the freshly rendered character state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [activeCharacterId]);
 
+    // 刚从查找页或收藏页跳来时，系统返回先回到那一页
+    const returnToJumpSource = () => { if (searchPage === 'away') setSearchPage('open'); else setFavoritesPage('open'); };
+    useLocalBackHandler(() => { returnToJumpSource(); return true; }, 30,
+        browsingHistory && (searchPage === 'away' || favoritesPage === 'away') && modalType === 'none' && showPanel === 'none' && !selectionMode);
+
     const handleBackToCurrent = async () => {
-        setWindowedFocusMsgId(null);
-        setHistoryWindowRange(null);
-        historyWindowRangeRef.current = null;
-        historyWindowTotalRef.current = 0;
-        historyWindowLoadingRef.current = false;
-        historyPrependAnchorRef.current = null;
-        historyWindowScrollEnabledRef.current = false;
-        if (historyJumpUnlockTimerRef.current) {
-            window.clearTimeout(historyJumpUnlockTimerRef.current);
-            historyJumpUnlockTimerRef.current = null;
-        }
-        setFlashMsgId(null);
+        closeHistoryWindow();
         visibleCountRef.current = LOAD_BATCH_SIZE;
         setVisibleCount(LOAD_BATCH_SIZE);
         await reloadMessages(LOAD_BATCH_SIZE);
@@ -3815,37 +3757,6 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             : `世界书已保存到世界书库，共 ${books.length} 条`;
     }, [addCharacter, addCustomTheme, addWorldbook, characters, openAppManagerToInstall, osTheme, saveAppearancePreset, updateCharacter, updateTheme, worldbooks]);
 
-    // hideBeforeMessageId 不在视觉层过滤：用户依旧能往上翻到旧消息，只是 LLM 拉不到。
-    // 真正想从聊天记录里抹掉，应该走"删除"。
-    // 旧消息定位模式仍然维护一个有限 DOM 窗口，但窗口会随着上下滚动持续扩展。
-    const chatDisplayMessages = useMemo(
-        () => messages.filter(message => isVisibleChatMessage(message, !!char?.hideSystemLogs)),
-        [messages, char?.id, char?.hideSystemLogs],
-    );
-
-    useEffect(() => {
-        if (windowedFocusMsgId !== null) historyWindowTotalRef.current = chatDisplayMessages.length;
-    }, [chatDisplayMessages.length, windowedFocusMsgId]);
-
-    const displayMessages = useMemo(() => {
-        if (windowedFocusMsgId !== null) {
-            if (historyWindowRange) {
-                return chatDisplayMessages.slice(
-                    Math.max(0, historyWindowRange.start),
-                    Math.min(chatDisplayMessages.length, historyWindowRange.end),
-                );
-            }
-            const idx = chatDisplayMessages.findIndex(m => m.id === windowedFocusMsgId);
-            if (idx >= 0) {
-                return chatDisplayMessages.slice(
-                    Math.max(0, idx - HISTORY_WINDOW_RADIUS),
-                    Math.min(chatDisplayMessages.length, idx + HISTORY_WINDOW_RADIUS + 1),
-                );
-            }
-        }
-        return chatDisplayMessages.slice(-visibleCount);
-    }, [chatDisplayMessages, visibleCount, windowedFocusMsgId, historyWindowRange]);
-
     // 预览整组交接前，不把同一批逐条落库的正式气泡再画一遍。
     // 仅处理本轮已匹配的 ID；旧回复、未预览的卡片和二次回复仍正常显示。
     // 只依赖「有没有预览」：预览每 60ms 长一次，依赖整个气泡数组会让整条消息列表和下游的分段跟着重算。
@@ -3875,8 +3786,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     }, [activeCharacterId, renderedMessageIds, streamingBubbles]);
 
     const collapsedCount = Math.max(0, totalMsgCount - displayMessages.length);
-    const hasOlderHistoryWindow = windowedFocusMsgId !== null && !!historyWindowRange && historyWindowRange.start > 0;
-    const hasNewerHistoryWindow = windowedFocusMsgId !== null && !!historyWindowRange && historyWindowRange.end < chatDisplayMessages.length;
+    const hasOlderHistoryWindow = !!historyWindow.range && historyWindow.range.start > 0;
+    // 窗口下方还有没挂上的新消息时，正在生成的预览不接在旧消息后面
+    const hasNewerHistoryWindow = !!historyWindow.range && historyWindow.range.end < chatDisplayMessages.length;
 
     // ── 新消息进入动画 ──────────────────────────────────────────────
     // 只让「刚追加的最新消息」（自己发的 / AI 回的）整条淡入一次。
@@ -3969,7 +3881,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         active: (activeApp === AppID.Chat || !!homePhone) && !!char,
         draft,
         blocked: showPanel !== 'none' || modalType !== 'none'
-            || selectionMode || isSummarizing || collaborationOpen || memoryRepairOpen || profileOpen || favoritesOpen
+            || selectionMode || isSummarizing || collaborationOpen || memoryRepairOpen || profileOpen || favoritesPage === 'open' || searchPage === 'open'
             || showActiveMsg2Modal || showAwayMessageModal || showThinkingChainModal
             || mcdAppOpen || luckinAppOpen || showForwardModal,
         generating: isTyping || instantChatPending,
@@ -3986,7 +3898,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     // 顶栏颜色的全部来源变了才换新令牌，ChatHeader 借它重新实测状态栏字色
     const headerToneProbeKey = useMemo(() => ({}), [osTheme, char?.chromeCustomCss, activeTheme.customCss, chatFineTuneCss, resolvedChatBackground]);
     const selectedAvatarFrameCss=useMemo(()=>avatarFrameLayer([osTheme.chatChromeCustomCss,char?.chromeCustomCss].filter(Boolean).join('\n')),[osTheme.chatChromeCustomCss,char?.chromeCustomCss]);
-    const tailProfileGesture = useChatTailProfileGesture(char?.id, !selectionMode && !profileOpen && modalType === 'none' && showPanel === 'none' && windowedFocusMsgId === null && messages.length > 0, openCharacterProfile, autoReply.inputFocused);
+    const tailProfileGesture = useChatTailProfileGesture(char?.id, !selectionMode && !profileOpen && modalType === 'none' && showPanel === 'none' && !browsingHistory && messages.length > 0, openCharacterProfile, autoReply.inputFocused);
     const locatingChat = isTyping || instantChatPending;
     React.useEffect(() => {
         if (!locatingChat && char?.id) clearLocationPin(char.id);
@@ -4219,15 +4131,12 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             <StreamingVoiceBar state={streamingVoice.state} onStop={stopStreamingVoice} />
             <div ref={scrollRef} {...tailProfileGesture} onScroll={handleChatScroll} onClick={() => setShowPanel('none')} className="sully-chat-messages flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain pt-6 pb-6 no-scrollbar" style={{ backgroundImage: activeTheme.type === 'custom' && activeTheme.user.backgroundImage ? 'none' : undefined }}>
                 <ChatSubtitleLayer enabled={translationEnabled && translationExpanded && translationStyle === 'subtitle'} settings={subtitleSettings}>
-                {windowedFocusMsgId !== null && (
-                    <div className="sticky top-0 z-20 flex justify-center pb-2 pointer-events-none">
-                        <button onClick={handleBackToCurrent} className="pointer-events-auto px-4 py-2 bg-primary-fill text-on-primary rounded-full text-xs font-bold shadow-lg active:scale-95 transition-transform flex items-center gap-1.5">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.2} stroke="currentColor" className="w-3.5 h-3.5"><path strokeLinecap="round" strokeLinejoin="round" d="M19.5 13.5 12 21m0 0-7.5-7.5M12 21V3" /></svg>
-                            回到当前聊天
-                        </button>
-                    </div>
+                {browsingHistory && (
+                    <ChatHistoryReturnBar onBackToCurrent={handleBackToCurrent}
+                        returnLabel={searchPage === 'away' ? '返回搜索结果' : favoritesPage === 'away' ? '返回收藏' : undefined}
+                        onReturn={returnToJumpSource} />
                 )}
-                {collapsedCount > 0 && windowedFocusMsgId === null && (
+                {collapsedCount > 0 && !browsingHistory && (
                     <div className="flex justify-center mb-6">
                         <button onClick={async () => {
                             const nextVisibleCount = visibleCount + LOAD_BATCH_SIZE;
@@ -4237,27 +4146,14 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                         }} className="sully-chat-history-load px-4 py-2 bg-white/60 bg-white/50 backdrop-blur-sm rounded-full text-xs text-slate-500 shadow-sm border border-white hover:bg-white transition-colors">加载历史消息 ({collapsedCount})</button>
                     </div>
                 )}
-                {windowedFocusMsgId !== null && (
-                    <div className="flex justify-center mb-4 px-4">
-                        {hasOlderHistoryWindow ? (
-                            <button
-                                onClick={() => extendHistoryWindow('older')}
-                                className="sully-chat-history-load sully-chat-history-older px-3 py-1.5 bg-white/60 backdrop-blur-sm rounded-full text-[11px] text-slate-500 shadow-sm border border-white hover:bg-white transition-colors"
-                            >
-                                向上滑动查看更早消息
-                            </button>
-                        ) : (
-                            <span className="text-[11px] text-slate-400">已到最早一条消息</span>
-                        )}
-                    </div>
-                )}
+                {browsingHistory && <ChatHistoryEdge direction="older" hasMore={hasOlderHistoryWindow} onExtend={historyWindow.extend} />}
 
                 <ChatMessageRows
                     messages={renderedMessages}
                     charId={char.id}
                     locationMessageId={locationMessageId}
                     hideToolTrace={!!osTheme.chatHideToolTrace}
-                    flashMsgId={flashMsgId}
+                    flashMsgId={historyWindow.flashMsgId}
                     animatingIds={animatingIds}
                     setAnimatingIds={setAnimatingIds}
                     handoverIds={streamPreviewHandoverIdsRef.current}
@@ -4301,23 +4197,10 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     onRestoreLibraryCard={restoreLibraryCard}
                     thinkingChainOptions={thinkingChainOptions}
                 />
-                {windowedFocusMsgId !== null && (
-                    <div className="flex justify-center mt-2 mb-4 px-4">
-                        {hasNewerHistoryWindow ? (
-                            <button
-                                onClick={() => extendHistoryWindow('newer')}
-                                className="sully-chat-history-load sully-chat-history-newer px-3 py-1.5 bg-white/60 backdrop-blur-sm rounded-full text-[11px] text-slate-500 shadow-sm border border-white hover:bg-white transition-colors"
-                            >
-                                向下滑动查看较新消息
-                            </button>
-                        ) : (
-                            <span className="text-[11px] text-slate-400">已到当前最新消息</span>
-                        )}
-                    </div>
-                )}
+                {browsingHistory && <ChatHistoryEdge direction="newer" hasMore={hasNewerHistoryWindow} onExtend={historyWindow.extend} />}
 
                 {/* 渠道确实发送 reasoning 增量时，先用正式心象卡实时展示；落库后同帧交给正式消息。 */}
-                {streamingThinking && !selectionMode && (
+                {streamingThinking && !selectionMode && !hasNewerHistoryWindow && (
                     <div className="group flex items-end justify-start relative px-3 mb-1.5 animate-fade-in">
                         <div className="relative max-w-[72%] min-w-0 ml-12">
                             <ThinkingChainBlock
@@ -4333,7 +4216,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 {/* 流式预览直接复用正式 MessageItem：气泡变体、主题背景图/装饰、头像框、
                     grouped/every_message、消息间距、时间戳、Markdown 与所有自定义 CSS 天然一致。
                     整轮落库完成后一起交接，已登记接棒 id 的正式消息首帧不再重播 fade-in。 */}
-                {streamingBubbles.length > 0 && !selectionMode && (
+                {streamingBubbles.length > 0 && !selectionMode && !hasNewerHistoryWindow && (
                     <>
                         {streamingBubbles.map((bubble, i) => (
                             <div key={`stream-preview-${i}`} data-stream-preview={i} className="transition-all duration-300">
@@ -4375,7 +4258,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     </>
                 )}
                 {/* instantChatPending：这一轮在云端跑，本机可以关页面，指示灯靠落盘记录活着。 */}
-                {(isTyping || instantChatPending || recallStatus || searchStatus || diaryStatus) && !selectionMode && (
+                {(isTyping || instantChatPending || recallStatus || searchStatus || diaryStatus) && !selectionMode && !hasNewerHistoryWindow && (
                     <div className="flex items-end gap-3 px-3 mb-6 animate-fade-in">
                         <button type="button" onClick={openCharacterProfile} aria-label={`查看${char.name}的角色名片`} className="shrink-0"><TokenImg value={char.avatar} className={chatPendingAvatarClass} /></button>
                         <div className="bg-white px-4 py-3 rounded-2xl shadow-sm">
@@ -4642,6 +4525,15 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 </div>
             )}
 
+            {searchPage !== 'closed' && <ChatHistorySearch key={`history-search:${char.id}`} scene="私聊" charId={char.id} userName={userProfile.name}
+                nameOf={() => chatCharacterDisplayName(char)}
+                accept={message => isVisibleChatMessage(message, !!char.hideSystemLogs)}
+                hidden={searchPage === 'away'} onClose={() => setSearchPage('closed')}
+                onJump={async messageId => {
+                    const jumped = await handleJumpToMessageInChat(messageId);
+                    if (jumped) { setSearchPage('away'); setFavoritesPage('closed'); }
+                    return jumped;
+                }} />}
             {showHistoryCleanup && <ChatHistoryCleanupModal key={`history-cleanup:${char.id}`} character={char} onClose={() => setShowHistoryCleanup(false)} onDeleted={handleHistoryCleanupDone} />}
             {stickerManager && <StickerLibrary key={`sticker-library-${char.id}`} emojis={emojis} groups={categories} characters={characters} characterId={char.id}
                 api={apiConfig} startImport={stickerManager.startImport} onClose={()=>setStickerManager(null)}
@@ -4693,6 +4585,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
                 onTransfer={() => { if(parseFloat(transferAmt) > 0) handleSendText(`[转账]`, 'transfer', { amount: transferAmt, note: transferNote.trim() || undefined, status: 'pending' }); setTransferNote(''); setModalType('none'); }}
                 onSaveSettings={saveSettings}
+                onOpenHistorySearch={() => { setModalType('none'); setSearchPage('open'); }}
                 onOpenHistoryCleanup={() => { setModalType('none'); setShowHistoryCleanup(true); }} onArchive={handleFullArchive}
                 onCreatePrompt={createNewPrompt} onEditPrompt={editSelectedPrompt} onSavePrompt={handleSavePrompt} onDeletePrompt={handleDeletePrompt}
                 onSetHistoryStart={handleSetHistoryStart} onRestoreAdaptiveContext={restoreAdaptiveContext} onJumpToMessageInChat={handleJumpToMessageInChat} onEnterSelectionMode={handleEnterSelectionMode}
@@ -5045,10 +4938,11 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 />
             )}
 
-            {favoritesOpen && (
+            {favoritesPage !== 'closed' && (
                 <FavoritesPortal
                     inline={!!homePhone}
-                    onClose={() => setFavoritesOpen(false)}
+                    hidden={favoritesPage === 'away'}
+                    onClose={() => setFavoritesPage('closed')}
                     onJumpToMessage={handleOpenFavoriteMessage}
                 />
             )}

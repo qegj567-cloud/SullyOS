@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { isVisibleChatMessage } from '../chatMessageVisibility';
 import { DB, openDB } from '../db';
 import { loadRangeMessageContents, loadRangeMessagePage } from './rangeMessagePage';
 
@@ -49,5 +50,40 @@ describe('手动总结按页读取', () => {
         const cleanup = await loadRangeMessagePage('range-empty', { includeEmpty: true });
         expect(cleanup.messages.map(message => message.id)).toEqual([empty, text]);
         expect(cleanup.messages[0].content).toBe('[空消息]');
+    });
+
+    it('命中在长消息后半段时给出命中处附近的一段', async () => {
+        await DB.saveMessage({ charId: 'range-snippet', role: 'user', type: 'text', content: '前'.repeat(500) + '生日' + '后'.repeat(500) });
+        const [hit] = (await loadRangeMessagePage('range-snippet', { query: '生日' })).messages;
+        expect(hit.content).toContain('前生日后');
+        expect(hit.content.length).toBeLessThanOrEqual(160);
+    });
+
+    it('清理弹窗没有关键词时列出图片和卡片，查找页只列有可搜文字的', async () => {
+        const save = (type: any, content: string, metadata?: any) => DB.saveMessage({ charId: 'range-cards', role: 'user', type, content, metadata });
+        const image = await save('image', 'blobref:img-1');
+        const card = await save('life_card', '{"module":"exercise"}');
+        const text = await save('text', '去看海');
+        const cleanup = await loadRangeMessagePage('range-cards', { includeEmpty: true });
+        expect(cleanup.messages.map(m => [m.id, m.content])).toEqual([[image, '[图片]'], [card, '[卡片]'], [text, '去看海']]);
+        const today = `${new Date().getMonth() + 1}/${new Date().getDate()}`;
+        expect((await loadRangeMessagePage('range-cards', { query: today, includeEmpty: true })).messages).toHaveLength(3);
+        expect((await loadRangeMessagePage('range-cards', { query: today, searchableOnly: true })).messages.map(m => m.id)).toEqual([text]);
+        for (const query of ['img', 'module', 'blobref']) expect((await loadRangeMessagePage('range-cards', { query, includeEmpty: true })).messages).toEqual([]);
+    });
+
+    it('聊天界面不显示的消息和秘密小纸条不出现在查找结果里', async () => {
+        const save = (type: any, metadata?: any) => DB.saveMessage({ charId: 'range-visible', role: 'assistant', type, content: '去看海', metadata });
+        const chat = await save('text');
+        await save('text', { source: 'date' }); await save('text', { source: 'call' }); await save('text', { source: 'home' }); await save('secret_note');
+        const page = await loadRangeMessagePage('range-visible', { query: '看海', searchableOnly: true, accept: m => isVisibleChatMessage(m) });
+        expect(page.messages.map(m => m.id)).toEqual([chat]);
+    });
+
+    it('按群查找时保留各自的发言人，不混进成员的私聊', async () => {
+        const hit = await DB.saveMessage({ charId: 'range-member', groupId: 'range-group', role: 'assistant', type: 'text', content: '去看海' });
+        await DB.saveMessage({ charId: 'range-member', role: 'assistant', type: 'text', content: '去看海' });
+        const page = await loadRangeMessagePage('', { groupId: 'range-group', query: '看海', searchableOnly: true });
+        expect(page.messages.map(m => [m.id, m.charId])).toEqual([[hit, 'range-member']]);
     });
 });

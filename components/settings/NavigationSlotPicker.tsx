@@ -1,10 +1,12 @@
 import React, { useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, CaretRight, MagnifyingGlass, X } from '@phosphor-icons/react';
+import { ArrowLeft, CaretRight, X } from '@phosphor-icons/react';
 import TokenImg from '../os/TokenImg';
 import { Icons } from '../../constants';
 import { AppID } from '../../types';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
-import { normalizeShortcutSearchText, shortcutSearchTerms, NAVIGATION_SLOT_APPS, ROOM_SHORTCUT_MODES, APP_SHORTCUT_ENTRIES, RESOURCE_SHORTCUT_APPS, hasShortcutChildren, getShortcutEntry, type NavigationShortcut, type ShortcutCharacter, type ShortcutWorld, type ShortcutResources } from '../../utils/navigationShortcuts';
+import { NAVIGATION_SLOT_APPS, ROOM_SHORTCUT_MODES, APP_SHORTCUT_ENTRIES, RESOURCE_SHORTCUT_APPS, hasShortcutChildren, getShortcutEntry, type NavigationShortcut, type ShortcutCharacter, type ShortcutWorld, type ShortcutResources } from '../../utils/navigationShortcuts';
+import SearchField from '../os/SearchField';
+import { normalizeSearchText, searchTerms } from '../../utils/textSearch';
 import './NavigationSlotPicker.css';
 import { setNavigationPickerOpen } from '../../utils/navigationBall';
 import { isAppDisabled } from '../../utils/disabledApps';
@@ -140,9 +142,9 @@ export default function NavigationSlotPicker({ slot, characters, loadWorlds, res
       detail: appId === AppID.Chat ? '进入与 ta 的聊天' : `打开 ta 的${modeName || appName}`,
       onChoose: () => onSelect({ appId, roomTab, ...(entryId ? { entryId } : {}), characterId: character.id, targetName: character.name }) }));
   }, [appId, roomTab, entryId, characters, worlds, resources, onSelect]);
-  const searchKeys = useMemo(() => options.map(option => normalizeShortcutSearchText(`${option.name} ${option.detail} ${option.id} ${option.aliases || ''}`)), [options]);
+  const searchKeys = useMemo(() => options.map(option => normalizeSearchText(`${option.name} ${option.detail} ${option.id} ${option.aliases || ''}`)), [options]);
   const filtered = useMemo(() => {
-    const terms = shortcutSearchTerms(deferredQuery);
+    const terms = searchTerms(deferredQuery);
     return terms.length ? options.filter((_, index) => terms.every(term => searchKeys[index].includes(term))) : options;
   }, [options, searchKeys, deferredQuery]);
   return <div className="navigation-picker-overlay" onClickCapture={event => {
@@ -156,10 +158,9 @@ export default function NavigationSlotPicker({ slot, characters, loadWorlds, res
         <div><small>槽位 {slot + 1}</small><h3 id={titleId}>{!appId ? '选择快捷入口' : isRoomMode ? '选择小屋分区' : isAppMode ? '选择 App 分区' : isWorld ? '选择家园世界' : isResource ? '选择具体内容' : '选择角色'}</h3></div>
         <button type="button" aria-label="关闭快捷入口选择" onClick={onClose}><X size={20} /></button></header>
       {appId && <p className="navigation-picker-path">{[appName, modeName].filter(Boolean).join(' / ')}</p>}
-      <label className="navigation-picker-search"><MagnifyingGlass size={18} aria-hidden="true" />
-        <input ref={search} type="search" enterKeyHint="done" onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); dismissSearch(); } }} value={query} aria-label="搜索快捷入口" placeholder={stage === 'apps' ? '搜索 App 名称' : isWorld ? '搜索世界名称' : stage === 'modes' ? '搜索分区' : isResource ? '搜索内容名称' : '搜索角色名称'} onChange={event => setQuery(event.target.value)} />
-        {query && <button type="button" aria-label="清空搜索" onClick={() => { setQuery(''); search.current?.focus(); }}><X size={16} /></button>}
-      </label>
+      <SearchField ref={search} className="navigation-picker-search" inputClassName="" value={query} onChange={setQuery} aria-label="搜索快捷入口"
+        placeholder={stage === 'apps' ? '搜索 App 名称' : isWorld ? '搜索世界名称' : stage === 'modes' ? '搜索分区' : isResource ? '搜索内容名称' : '搜索角色名称'}
+        onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) panel.current?.focus({ preventScroll: true }); }} />
       {appId && <button type="button" className="navigation-picker-main-entry" onClick={() => onSelect(entry?.target === 'characters' ? { appId } : destination())}>{isAppMode && entry ? `使用「${entry.name}」面板` : `仅打开${entry?.target === 'characters' ? appName : modeName || appName}${stage === 'modes' || entry?.target === 'characters' ? '首页' : '列表'}`}<CaretRight size={16} /></button>}
       <p className="navigation-picker-count" role="status">{worldStatus === 'loading' && isWorld ? '正在读取世界列表…' : `${filtered.length} 个${stage === 'apps' ? 'App' : stage === 'modes' ? '分区' : isWorld ? '世界' : isResource ? '内容' : '角色'}`}</p>
       {isWorld && worldStatus === 'error' ? <div className="navigation-picker-empty">读取失败，未更改槽位。<button type="button" onClick={() => setRetry(value => value + 1)}>重试</button></div>

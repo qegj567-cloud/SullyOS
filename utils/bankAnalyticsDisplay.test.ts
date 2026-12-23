@@ -36,3 +36,25 @@ it('shows an always-visible delete button for each ledger row', async () => {
     await act(async () => buttons[0].click());
     expect(deleted).toEqual(['a']);
 });
+
+it('搜索只筛明细，合计不变；所选范围没有结果时可以切到全部', async () => {
+    const many: BankTransaction[] = Array.from({length: 60}, (_, i) => ({id: `t${i}`, amount: 1, note: i ? `午饭${i}` : '旧相机', category: 'food', dateStr: i ? today : '2020-01-01', timestamp: Date.now()}));
+    await act(async () => root.render(React.createElement(BankAnalytics, {transactions: many, goals: [], currency: '¥', onDeleteTx: () => {}})));
+    const rows = () => host.querySelectorAll('button[aria-label="删除此记录"]').length;
+    const click = async (label: string) => act(async () => { [...host.querySelectorAll('button')].find(b => b.textContent === label)!.click(); });
+    expect(rows()).toBe(50);
+    await click('加载更多');
+    expect(rows()).toBe(59);
+
+    const input = host.querySelector<HTMLInputElement>('input[aria-label="搜索收支明细"]')!;
+    await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '相机');
+        input.dispatchEvent(new Event('input', {bubbles: true}));
+    });
+    expect(rows()).toBe(0);
+    expect(host.textContent).toContain('未找到匹配的记录');
+    expect(host.textContent).toContain('共 59 笔');
+    await click('显示全部');
+    expect(rows()).toBe(1);
+    expect(host.textContent).toContain('共 60 笔');
+});

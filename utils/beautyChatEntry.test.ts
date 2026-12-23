@@ -72,6 +72,11 @@ it('keeps the same catalog search and page through a failed claim and two succes
   expect((await readLibraryDecorations()).map(p=>p.name).sort()).toEqual(cards.map(card=>card.querySelector('strong')!.textContent).sort());
   expect(mocks.update).not.toHaveBeenCalled();
   expect(loadBeautyCatalog).toHaveBeenCalledTimes(1);
+  // 收起搜索就恢复完整列表，不留下看不见的筛选
+  await act(async()=>Simulate.change(search,{target:{value:'月光 13'}} as any));
+  expect(host.querySelectorAll('.wardrobe-tile')).toHaveLength(1);
+  await click(host.querySelector('[aria-label="搜索装扮库"]')!);
+  expect(host.querySelectorAll('.wardrobe-tile')).toHaveLength(12);
   await click(host.querySelector('[aria-label="返回聊天装扮"]')!);
   expect(host.querySelector('h2')?.textContent).toBe('聊天装扮');
  }finally{

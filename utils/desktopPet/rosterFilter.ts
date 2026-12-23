@@ -3,12 +3,9 @@ import {filterCharactersByGroup, GROUP_FILTER_ALL} from '../../components/charac
 import {characterRemark} from '../characterRemark';
 import type {PetState} from './state';
 import {isSelfPet} from './self';
+import {normalizeSearchText, searchTerms} from '../textSearch';
 
 export type RosterFilterTab = 'all' | 'active' | 'vector' | 'recent';
-
-export function normalizeRosterQuery(query: string): string {
-    return (query || '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
-}
 
 export function hasVectorCostume(char: Pick<CharacterProfile, 'chibiStudio'>): boolean {
     return Boolean(char.chibiStudio?.vectorPet?.project);
@@ -22,7 +19,7 @@ export function filterPetRoster(
 ): CharacterProfile[] {
     const groupId = options.groupId || GROUP_FILTER_ALL;
     const tab = options.tab || 'all';
-    const tokens = normalizeRosterQuery(options.query || '').split(' ').filter(Boolean);
+    const tokens = searchTerms(options.query || '');
 
     let pool = filterCharactersByGroup(characters, groups, groupId);
 
@@ -44,7 +41,7 @@ export function filterPetRoster(
 
     if (tokens.length > 0) {
         pool = pool.filter(c => {
-            const hay = normalizeRosterQuery([c.name, isSelfPet(c.id)?'自己 我 本人':characterRemark(c.description)].join(' '));
+            const hay = normalizeSearchText([c.name, isSelfPet(c.id)?'自己 我 本人':characterRemark(c.description)].join(' '));
             return tokens.every(tok => hay.includes(tok));
         });
     }

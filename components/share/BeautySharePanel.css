@@ -42,7 +42,10 @@
 .beauty-share-panel article{padding:22px 0;margin:0;border-top:1px solid #dce4dd;animation:beauty-reveal .18s ease-out}
 .beauty-share-panel article>strong{font-size:16px;font-weight:600}.beauty-item-meta{font-size:11px;color:#728278;display:flex;gap:10px;align-items:center}
 .beauty-status{display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;background:#e9edeb;color:#52685b}.beauty-status.is-approved{background:#e3eee6;color:#326143}.beauty-status.is-rejected{background:#f5e8df;color:#8c5940}
-.beauty-list-tools{display:grid;grid-template-columns:110px 1fr;gap:12px}.beauty-list-tools label{margin-bottom:0}.beauty-list-count{font-size:11px;align-self:center;margin-left:auto;color:#7a887e}
+.beauty-list-tools{display:grid;grid-template-columns:110px 1fr;gap:12px}.beauty-list-tools label{margin-bottom:0}.beauty-list-tools .search-field{margin-top:5px}
+/* 面板的通用输入框和按钮样式优先级更高，会盖掉放大镜和清空键的位置。 */
+.beauty-share-panel .search-field>.search-field-input:not([type=checkbox]){margin-top:0;padding-inline:2.5rem}.beauty-share-panel .search-field>.search-field-clear:not(:disabled){min-height:0;margin:0;padding:0;border:0;background:none;transform:none}
+.beauty-list-count{font-size:11px;align-self:center;margin-left:auto;color:#7a887e}
 .beauty-pagination{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:18px;border-top:1px solid #dce4dd;font-size:11px;color:#6c7d72}
 .beauty-empty{padding:32px 4px;color:#7a887e}.beauty-delete-confirm{padding:12px;background:#f7eee8;border-radius:12px;margin-top:12px}
 .beauty-share-terms{border:0;background:#f0f4ef;padding:18px;border-radius:14px;font-size:12px}.beauty-share-terms>strong{font-size:17px;display:block;margin-bottom:12px}

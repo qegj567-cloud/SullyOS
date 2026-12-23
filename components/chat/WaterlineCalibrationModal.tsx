@@ -4,7 +4,9 @@ import { trackEvent } from '../../utils/analytics';
 import { getReliableMemoryPalaceHighWaterMark } from '../../utils/memoryPalace/highWaterMark';
 import { formatRangeTimestamp } from '../../utils/memoryPalace/rangeMessagePage';
 import { calibrateWaterline, loadCalibrationMemories, WaterlineBusyError, WaterlineChangedError, type CalibrationMemory } from '../../utils/memoryPalace/waterlineCalibration';
+import { createChatMessageMatcher, readableChatMessageText as preview, searchableChatMessageText } from '../../utils/chatMessageSearch';
 import Modal from '../os/Modal';
+import SearchField from '../os/SearchField';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 
 interface Props {
@@ -13,13 +15,6 @@ interface Props {
     messages: Message[];
     onClose: () => void;
     onSaved: () => void;
-}
-
-function preview(message: Message) {
-    if (message.type === 'image') return '[图片]';
-    if (message.type === 'emoji') return '[表情]';
-    if (message.content?.startsWith('data:')) return '[媒体]';
-    return message.content || '[' + message.type + ']';
 }
 
 export default function WaterlineCalibrationModal({ charId, name, messages, onClose, onSaved }: Props) {
@@ -52,9 +47,8 @@ export default function WaterlineCalibrationModal({ charId, name, messages, onCl
         m.charId === charId && !m.groupId && m.id > hwm
     ).sort((a, b) => a.id - b.id), [charId, hwm, messages]);
     const matches = useMemo(() => {
-        const needle = query.trim().toLocaleLowerCase();
-        return (needle ? pending.filter(m => formatRangeTimestamp(m.timestamp).includes(needle) ||
-            preview(m).toLocaleLowerCase().includes(needle)) : pending.slice()).reverse();
+        const matchesQuery = createChatMessageMatcher(query);
+        return (query.trim() ? pending.filter(m => matchesQuery(searchableChatMessageText(m), m.timestamp)) : pending.slice()).reverse();
     }, [pending, query]);
     const through = selected ? pending.findIndex(m => m.id === selected.id) + 1 : 0;
     const describe = (m: Message) => formatRangeTimestamp(m.timestamp) + ' · ' +
@@ -123,14 +117,14 @@ export default function WaterlineCalibrationModal({ charId, name, messages, onCl
             </section> : <section className="space-y-2">
                 <h4 className="font-bold">选择最后一条已整理的聊天消息</h4>
                 <p className="text-xs">请对照上方的日期和内容选点。确认后，自动整理从下一条开始，仍按原档位触发。</p>
-                <input value={query} onChange={e => { setQuery(e.target.value); setPage(0); }} aria-label="查找聊天日期或原文"
-                    placeholder="查找日期或原文" className="w-full rounded-xl bg-slate-50 text-slate-800 border px-3 py-2"/>
+                <SearchField value={query} onChange={value => { setQuery(value); setPage(0); }} aria-label="搜索聊天日期或原文"
+                    placeholder="搜索日期或原文" inputClassName="w-full rounded-xl bg-slate-50 text-slate-800 border px-3 py-2"/>
                 {matches.slice(page * 25, (page + 1) * 25).map(m => <button type="button" key={m.id} onClick={() => setSelected(m)}
                     className="w-full rounded-xl border bg-white text-left px-3 py-2">
                     <span className="block text-xs text-slate-500">{describe(m)}</span>
                     <span className="line-clamp-2 break-words">{preview(m).slice(0, 200)}</span>
                 </button>)}
-                {!matches.length && <p>{pending.length ? '未找到匹配的消息。' : '当前水位之后暂无聊天消息。'}</p>}
+                {!matches.length && <p>{pending.length ? '未找到匹配的消息' : '当前水位之后暂无聊天消息。'}</p>}
                 {matches.length > 25 && <div className="flex justify-between items-center text-xs">
                     <button disabled={page === 0} className="p-2 disabled:opacity-40" onClick={() => setPage(page - 1)}>较新一页</button>
                     <span>{page + 1} / {Math.ceil(matches.length / 25)}</span>
