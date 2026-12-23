@@ -26,6 +26,8 @@ import {
 import { EventBoxDB, MemoryCommitConflictError, MemoryNodeDB } from './db';
 import type { LightLLMConfig } from './pipeline';
 import type { ApiCallMeta } from '../apiCallLog';
+import { readCloudGenPending } from '../cloudGen/pending';
+import { getCloudGenJob } from '../cloudGen/registry';
 import { vectorizeAndStore } from './vectorStore';
 import { bulkSetArchived } from './supabaseVector';
 import { safeFetchJson, extractContent, extractJson } from '../safeApi';
@@ -571,6 +573,12 @@ function createSummaryNode(box: EventBox, result: CompressionLLMResult, now: num
     };
 }
 
+/** 手动在本机整合之前：云端正有压缩在跑或排队时，把这个盒子的撤掉。 */
+async function cancelInCloud(box: EventBox): Promise<void> {
+    if (!readCloudGenPending('memory-compress', box.charId) && !getCloudGenJob(box.charId, 'memory-compress')) return;
+    (await import('./compressionCloud')).cancelCloudCompression(box);
+}
+
 export interface RegenerateEventBoxSummaryResult {
     box: EventBox;
     summary: MemoryNode;
@@ -595,7 +603,7 @@ export async function regenerateEventBoxSummary(
     remoteVectorConfig?: RemoteVectorConfig,
 ): Promise<RegenerateEventBoxSummaryResult> {
     const box = await EventBoxDB.getById(boxId);
-    if (box) (await import('./compressionCloud')).cancelCloudCompression(box);
+    if (box) await cancelInCloud(box);
     return withEventBoxCompressionLock(boxId, () => regenerateEventBoxSummaryUnlocked(
         boxId, llmConfig, embeddingConfig, charName, userName, remoteVectorConfig,
     ));
@@ -784,13 +792,13 @@ export async function maybeCompressEventBoxes(
         try {
             const touched = await EventBoxDB.getById(id);
             if (!touched || touched.liveMemoryIds.length < EVENT_BOX_COMPRESSION_THRESHOLD) { skipped++; continue; }
-            // 这一块加载不到（发版后的旧页面）时照常在本机压
-            const inCloud = await import('./compressionCloud').catch(error => console.warn('🗜️ [Compression] 云端压缩加载失败，在本机压', error));
-            if (cloud && inCloud) {
-                const handed = await inCloud.compressBoxInCloud(touched, llmConfig, charName, userName);
-                cloudJobId ??= handed.jobId;
-                if (handed.route !== 'local') { skipped++; continue; }
-            } else if (!automatic) inCloud?.cancelCloudCompression(touched);
+            if (cloud) {
+                // 这一块加载不到（发版后的旧页面）时照常在本机压
+                const inCloud = await import('./compressionCloud').catch(error => console.warn('🗜️ [Compression] 云端压缩加载失败，在本机压', error));
+                const handed = await inCloud?.compressBoxInCloud(touched, llmConfig, charName, userName);
+                cloudJobId ??= handed?.jobId;
+                if (handed && handed.route !== 'local') { skipped++; continue; }
+            } else if (!automatic) await cancelInCloud(touched);
             const ok = await withEventBoxCompressionLock(id, async () => {
                 const box = await EventBoxDB.getById(id);
                 if (!box || box.liveMemoryIds.length < EVENT_BOX_COMPRESSION_THRESHOLD) return false;

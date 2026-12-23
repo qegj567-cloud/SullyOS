@@ -25,6 +25,7 @@ import {
     type CompressionLLMResult,
 } from './eventBoxCompression';
 import { submitMemoryRequest } from './cloudWork';
+import { isStillBusy } from '../requestFailure';
 import { readMaintenanceSettings } from './maintenanceMode';
 import { getEmbeddingConfig, lockMemoryForTurnRevision, resolveMemoryPalaceLlm, type LightLLMConfig } from './pipeline';
 import { enforceSummaryLengthBudget } from './summaryLengthBudget';
@@ -327,7 +328,9 @@ async function submitNextBox(charId: string): Promise<void> {
         const stuck = getCloudGenJob(charId, PURPOSE);
         if (!await releaseCloudGenSlot(charId, PURPOSE)) return;
         if (readState(charId).result) return; // 点名时刚落地，它自己会接着往下走
-        if (stuck?.status === 'running' && isCloudGenJobDone(stuck.jobId)) {
+        if (readState(charId).queue[0]?.boxId !== next.boxId) continue; // 点名时收到了失败，队列可能已经清掉
+        // 撤掉的登记随之消失；点名时才收到失败结果的，登记还在、标着 failed，那种不重来，与平常的失败相同
+        if (stuck?.status === 'running' && isCloudGenJobDone(stuck.jobId) && !getCloudGenJobById(stuck.jobId)) {
             const lost = contextOf(stuck)!;
             // 撤掉的是二次压缩：第一次的完整正文已经付过钱，拿它落库。否则那个盒子重新排队
             if (lost.draft) stashCompressionResult(null, undefined, stuck);
@@ -341,7 +344,10 @@ async function submitNextBox(charId: string): Promise<void> {
         if (!char?.memoryPalaceEnabled) return clearCloudGenPending(PURPOSE, charId);
         const route = await submitBox(next, llm);
         if (route === 'busy') return;
-        if (route === 'local' && embeddingConfig) await maybeCompressEventBoxes([next.boxId], llm, embeddingConfig, next.charName, next.userName, { automatic: true, cloud: false });
+        if (route === 'local' && embeddingConfig) {
+            const { error } = await maybeCompressEventBoxes([next.boxId], llm, embeddingConfig, next.charName, next.userName, { automatic: true, cloud: false });
+            if (isStillBusy(error)) return dropQueuedCompression(charId);
+        }
         const state = readState(charId);
         writeState(charId, { ...state, queue: state.queue.filter(item => item.boxId !== next.boxId) });
         if (route === 'cloud') return;

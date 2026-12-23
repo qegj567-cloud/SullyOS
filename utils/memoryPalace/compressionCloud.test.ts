@@ -14,7 +14,7 @@ vi.mock('../activeMsgClient', () => ({
 vi.mock('./roomPlates', () => ({ isPlateRoom: (room: string) => room === 'bedroom', updatePlateFromBoxSummary: h.plate }));
 
 import { readCloudGenPending } from '../cloudGen/pending';
-import { getCloudGenJob, isCloudGenJobDone, markCloudGenJobFailed, putCloudGenJob, removeCloudGenJob } from '../cloudGen/registry';
+import { getCloudGenJob, isCloudGenJobDone, markCloudGenJobDone, markCloudGenJobFailed, putCloudGenJob, removeCloudGenJob } from '../cloudGen/registry';
 import { lander } from '../cloudGen/landers/memoryCompress';
 import type { CloudGenSubmitInput } from '../cloudGen/types';
 import { DB } from '../db';
@@ -252,6 +252,35 @@ describe('落库', () => {
         expect(isCloudGenJobDone(stuck.jobId)).toBe(true);
         expect((job()!.context as any).box.id).toBe(b.id);
         expect(pending()?.queue.map(item => item.boxId)).toEqual([a.id]);
+    });
+
+    it('在飞超过 20 分钟、点名时收到的是失败：按平常的失败算，那个盒子不重交', async () => {
+        const [a, b] = [await seedBox('a'), await seedBox('b')];
+        await auto(a, b);
+        const stuck = job()!;
+        putCloudGenJob({ ...stuck, submittedAt: Date.now() - 21 * 60_000 });
+        h.getRemoteTaskStatus.mockImplementationOnce(async () => {
+            // 账本送来的失败结果：先标失败、再记底账（results.ts 的 failJob）
+            markCloudGenJobFailed(stuck.jobId, { code: 'invalid-output', message: '截断' });
+            markCloudGenJobDone(stuck.jobId);
+            throw new Error('已经收过');
+        });
+        await resumeCloudCompression(charId);
+        expect((submitted(1).context as any).box.id).toBe(b.id);
+        expect(pending()).toBeNull();
+    });
+
+    it('排队的盒子转本机压时服务商一直忙：停下，其余的不再各撞一次', async () => {
+        const boxes = [await seedBox('a'), await seedBox('b'), await seedBox('c'), await seedBox('d')];
+        await auto(...boxes);
+        goLocal();
+        const busy = Object.assign(new Error('HTTP 429'), { httpStatus: 429 });
+        const local = vi.spyOn(safeApi, 'safeFetchJson').mockRejectedValue(busy);
+        await land(reply(summaryOf('a 的总结')));
+        await vi.waitFor(() => expect(pending()).toBeNull());
+        await settled();
+        expect(local).toHaveBeenCalledTimes(1);
+        expect(await EventBoxDB.getById(boxes[3].id)).toEqual(boxes[3]);
     });
 
     it.each<[string, (box: EventBox) => Promise<unknown>]>([
