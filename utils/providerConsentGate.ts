@@ -50,3 +50,10 @@ export async function waitForProviderConsent(url: string, signal?: AbortSignal |
  * 认不到错误对象本身，所以按 ProviderConsentDeclinedError 的文字认，两边一致由测试核对。
  */
 export const mentionsProviderConsentDeclined = (text: string): boolean => /未同意向 \S+ 发送内容/.test(text);
+
+/**
+ * 从报错文字里取出「未同意」那一句，给界面当提示用；不是这类报错时返回 null。
+ * 聊天用它把「用户自己选了不同意」和真正的发送失败分开：前者只提示一句，不留系统消息、不弹报错。
+ */
+export const providerConsentDeclinedNotice = (text: string): string | null =>
+    text.match(/未同意向 \S+ 发送内容(?:，可在设置中更改)?/)?.[0] ?? null;

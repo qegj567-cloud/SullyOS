@@ -22,7 +22,7 @@ import {
     registerProviderConsentWithdrawHandler,
     resetProviderConsentForTest,
 } from './providerConsent';
-import { mentionsProviderConsentDeclined, sendsContentToProvider, waitForProviderConsent } from './providerConsentGate';
+import { mentionsProviderConsentDeclined, providerConsentDeclinedNotice, sendsContentToProvider, waitForProviderConsent } from './providerConsentGate';
 import { isApiRequestCaptureArmed, setApiRequestCaptureArmed } from './apiCallLog';
 import { DB } from './db';
 import { isSharedSpaceKey } from './userSpaces';
@@ -193,6 +193,21 @@ describe('全局 fetch 出口', () => {
     it('识别文字与错误本身的文字一致', () => {
         expect(mentionsProviderConsentDeclined(new ProviderConsentDeclinedError('b.test:8443').message)).toBe(true);
         expect(mentionsProviderConsentDeclined('Failed to fetch')).toBe(false);
+    });
+
+    it('从包过一层的报错里取出给用户看的那一句', () => {
+        const message = new ProviderConsentDeclinedError('b.test:8443').message;
+        expect(providerConsentDeclinedNotice(`[回复处理失败: ${message}]`)).toBe(message);
+        expect(providerConsentDeclinedNotice('Failed to fetch')).toBeNull();
+    });
+
+    it('私聊两条路都把「不同意」当提示处理，不存成系统消息', async () => {
+        // 系统消息会进后续请求的上下文；两条路各自的报错分支都要先认出这一类。
+        const { readFileSync } = await import('node:fs');
+        const source = readFileSync(`${process.cwd()}/hooks/useChatAI.ts`, 'utf8');
+        const branches = source.split('= providerConsentDeclinedNotice(').slice(1);
+        expect(branches).toHaveLength(2);
+        for (const branch of branches) expect(branch.slice(0, 300)).toContain("addToast(declinedNotice, 'info')");
     });
 });
 
