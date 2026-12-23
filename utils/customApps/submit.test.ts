@@ -121,6 +121,17 @@ describe('凭证', () => {
     expect(readCustomAppSubmitSession()).toMatchObject({ credential: CREDENTIAL, name: '小明' });
     expect(readPendingDiscordLogin()).toBeNull();
   });
+
+  it('登录成了、凭证却存不下或读不懂：明说失败、记下原因，不当成还在等', async () => {
+    const done = { status: 'done', credential: CREDENTIAL, expiresAt: Date.now() + 1000 };
+    vi.stubGlobal('fetch', vi.fn(async () => reply(200, { ...done, credential: 'x' })));
+    expect(await checkDiscordLogin('id')).toBe('failed');
+    vi.stubGlobal('fetch', vi.fn(async () => reply(200, done)));
+    vi.stubGlobal('localStorage', { setItem: () => { throw new DOMException('满了', 'QuotaExceededError'); } });
+    expect(await checkDiscordLogin('id')).toBe('failed');
+    expect(logged).toHaveBeenCalledTimes(2);
+    expect(logged.mock.calls.flat().map(String).join(' ')).not.toContain(CREDENTIAL);
+  });
 });
 
 describe('上传和提交', () => {

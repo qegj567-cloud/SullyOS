@@ -4,6 +4,7 @@
 import React, { Suspense, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { getRelayDeploymentSource } from '../../utils/amsgRelay';
+import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import type { CustomAppSubmitEntryPoint } from '../../utils/customAppAnalytics';
 import type { CustomAppPackage } from '../../utils/customApps/types';
 import { packageHas } from '../../utils/iosPackage';
@@ -27,11 +28,14 @@ interface Props {
 const CustomAppSubmitEntry: React.FC<Props> = ({ from, getPackage, onClosed, children }) => {
   const [allowed, setAllowed] = useState(false);
   const [opened, setOpened] = useState<{ pkg?: CustomAppPackage } | null>(null);
+  const close = () => { setOpened(null); onClosed?.(); };
   useEffect(() => {
     let alive = true;
     void canSubmitCustomApps().then((ok) => { if (alive) setAllowed(ok); });
     return () => { alive = false; };
   }, []);
+  // 送审页自己登记的在这之上（60）；它还在下载时，返回不能落到下面的页面
+  useLocalBackHandler(() => { close(); return true; }, 59, opened !== null);
   if (!allowed) return null;
   return (
     <>
@@ -41,7 +45,7 @@ const CustomAppSubmitEntry: React.FC<Props> = ({ from, getPackage, onClosed, chi
       {opened && createPortal(
         <div className="absolute inset-0 isolate z-40">
           <Suspense fallback={<div className="grid h-full place-items-center bg-slate-50 text-sm text-slate-500">正在加载…</div>}>
-            <CustomAppSubmitCenter from={from} initialPackage={opened.pkg} onClose={() => { setOpened(null); onClosed?.(); }} />
+            <CustomAppSubmitCenter from={from} initialPackage={opened.pkg} onClose={close} />
           </Suspense>
         </div>,
         document.querySelector('[data-sully-foreground-app]') ?? document.body,

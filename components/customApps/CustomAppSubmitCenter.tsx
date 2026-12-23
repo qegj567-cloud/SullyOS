@@ -22,7 +22,7 @@ import Switch from '../os/Switch';
 import { CALLOUT_DANGER_CLASS, CALLOUT_INFO_CLASS, CALLOUT_WARNING_CLASS, CARD_CLASS, CARD_HEADER_CLASS, CARD_META_CLASS, CARD_TITLE_CLASS, FIELD_CLASS, INLINE_BUTTON_CLASS, ROW_CLASS, ROW_SUB_CLASS, ROW_TITLE_CLASS } from '../os/fieldStyles';
 import CustomAppFlagBadges from './CustomAppFlagBadges';
 import { customAppInitial } from './CustomAppIcon';
-import { CustomAppPackageForm, CustomAppScreenshotsForm, submitErrorText, type SubmitPageContext } from './CustomAppSubmitForm';
+import { CustomAppPackageForm, CustomAppScreenshotsForm, SUBMIT_BOTTOM_STYLE, submitErrorText, type SubmitPageContext } from './CustomAppSubmitForm';
 import CustomAppSubmitIdentityPage from './CustomAppSubmitIdentity';
 
 const STATUS: Record<CustomAppSubmissionStatus, { label: string; className: string }> = {
@@ -135,7 +135,7 @@ const HomePage: React.FC<{
 
 // ---- 一个过审的 App ----
 
-const AppPage: React.FC<{ ctx: SubmitPageContext; app: MyCustomApp; onOpen: (page: Page) => void; onChanged: () => Promise<void>; onDeleted: () => void }> = ({ ctx, app, onOpen, onChanged, onDeleted }) => {
+const AppPage: React.FC<{ ctx: SubmitPageContext; app: MyCustomApp; reloadError: string; onOpen: (page: Page) => void; onChanged: () => Promise<void>; onDeleted: () => void }> = ({ ctx, app, reloadError, onOpen, onChanged, onDeleted }) => {
   const { addToast } = useOS();
   const [busy, setBusy] = useState<CustomAppManageAction | null>(null);
   const [error, setError] = useState('');
@@ -180,7 +180,7 @@ const AppPage: React.FC<{ ctx: SubmitPageContext; app: MyCustomApp; onOpen: (pag
     await run(next ? 'auto-on' : 'auto-off', () => setCustomAppAutoPublish(ctx.credential, app.appId, next), next ? '已开启自动发布' : '已关闭自动发布');
   };
   const publish = async () => {
-    if (await ctx.requestConfirm({ title: '发布到论坛？', message: '将在官方 Discord 社区的论坛中公开此 App 的简介、宣传图与安装链接。', confirmText: '发布', variant: 'info' })) {
+    if (await ctx.requestConfirm({ title: '发布到论坛？', message: '将在官方 Discord 社区的论坛中公开此 App 的简介、更新内容、宣传图与安装链接。', confirmText: '发布', variant: 'info' })) {
       await run('publish', () => publishCustomApp(ctx.credential, app.appId), '已发布到论坛');
     }
   };
@@ -189,8 +189,8 @@ const AppPage: React.FC<{ ctx: SubmitPageContext; app: MyCustomApp; onOpen: (pag
       title: `删除「${app.name}」？`,
       // 撤销过的版本后端留着原来的撤销原因，删除后仍在列表里
       message: app.revoked
-        ? '将清除此 App 的宣传图、展示设置和论坛帖子的内容，无法恢复。审核撤销记录会保留，此 App 仍显示在列表中。'
-        : '所有版本将停止提供下载，安装链接失效，并从应用市场移除；已安装此 App 的用户会收到审核已撤销的提示。删除后无法恢复，重新上架需更换版本号再次送审。',
+        ? '所有版本的安装链接均将失效，已安装此 App 的用户会收到审核已撤销的提示；宣传图、展示设置和论坛帖子的内容将清除，无法恢复。审核撤销记录会保留，此 App 仍显示在列表中。'
+        : '所有版本将停止提供下载，安装链接失效，并从应用市场移除；论坛帖子的内容将清除，已安装此 App 的用户会收到审核已撤销的提示。删除后无法恢复，重新上架需更换版本号再次送审。',
       confirmText: '删除',
     })) return;
     await run('delete', async () => {
@@ -221,7 +221,7 @@ const AppPage: React.FC<{ ctx: SubmitPageContext; app: MyCustomApp; onOpen: (pag
         </div>
       </section>
       {app.revoked && <p className={CALLOUT_WARNING_CLASS}>{`最新版本的审核已撤销，修改后请更换版本号重新送审。${app.revokeReason ? `\n撤销原因：${app.revokeReason}` : ''}`}</p>}
-      {error && <p role="alert" className={CALLOUT_DANGER_CLASS}>{error}</p>}
+      {(error || reloadError) && <p role="alert" className={CALLOUT_DANGER_CLASS}>{error || reloadError}</p>}
       <button type="button" onClick={() => onOpen({ kind: 'package', appId: app.appId })} className={MODAL_PRIMARY_BUTTON_CLASS}>送审新版本</button>
       <section className={CARD_CLASS}>
         <div className={ROW_CLASS}>
@@ -271,12 +271,16 @@ const DescriptionPage: React.FC<{ ctx: SubmitPageContext; app: MyCustomApp; init
   const max = ctx.overview?.limits.description ?? 300;
   const length = countCharacters(text);
   const changed = text.trim() !== app.description.trim();
+  // 没等到回音：可能已经送达
+  const [uncertain, setUncertain] = useState(false);
   useEffect(() => {
-    ctx.setLeaveGuard(changed && !busy
-      ? () => ctx.requestConfirm({ title: '放弃填写的内容？', message: '内容尚未提交，离开后不会保留。', confirmText: '放弃', variant: 'warning' })
-      : null);
+    ctx.setLeaveGuard(!changed ? null : async () => await ctx.requestConfirm(busy || uncertain
+      ? { title: '离开此页面？', message: `${busy ? '提交将继续进行，结果可在送审记录中查看。' : '此次提交可能已送达，请在送审记录中确认。'}填写的内容不会保留。`, confirmText: '离开', cancelText: '留在此页', variant: 'warning' }
+      : { title: '放弃填写的内容？', message: '内容尚未提交，离开后不会保留。', confirmText: '放弃', variant: 'warning' })
+      // 问的时候已经有结果的不再离开：失败的留下来看原因，成功的已经回到首页
+      && (!busy || busyRef.current));
     return () => ctx.setLeaveGuard(null);
-  }, [changed, busy]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [changed, busy, uncertain]); // eslint-disable-line react-hooks/exhaustive-deps
   const submit = async () => {
     if (busyRef.current) return;
     busyRef.current = true;
@@ -286,14 +290,16 @@ const DescriptionPage: React.FC<{ ctx: SubmitPageContext; app: MyCustomApp; init
     try {
       await submitCustomAppDescription(ctx.credential, app.appId, text.trim());
       trackCustomAppSubmission('description', 'done');
-      if (alive.current) ctx.onSubmitted();
+      ctx.onSubmitted(alive.current);
     } catch (caught) {
       const code = caught instanceof CustomAppSubmitError ? caught.code : undefined;
       trackCustomAppSubmission('description', 'failed', code);
-      if (!alive.current) return;
-      if (isCredentialError(caught)) ctx.onCredentialLost(caught);
       // 改简介没有凭单，后端分不出是不是重复提交
-      else setError(`${submitErrorText(caught)}${code === 'timeout' || code === 'network' || code === 'bad_response' ? '\n重新提交前，请先在送审记录中确认此次是否已送达。' : ''}`);
+      const unsure = code === 'timeout' || code === 'network' || code === 'bad_response';
+      if (!alive.current) { ctx.onLateFailure(caught, unsure); return; }
+      setUncertain(unsure);
+      if (isCredentialError(caught)) ctx.onCredentialLost(caught);
+      else setError(`${submitErrorText(caught)}${unsure ? '\n重新提交前，请先在送审记录中确认此次是否已送达。' : ''}`);
     } finally {
       busyRef.current = false;
       if (alive.current) setBusy(false);
@@ -308,7 +314,7 @@ const DescriptionPage: React.FC<{ ctx: SubmitPageContext; app: MyCustomApp; init
         </section>
         <p className={CALLOUT_INFO_CLASS}>审核通过后生效，并公开显示。不占用每日送审次数。</p>
       </div>
-      <div className="shrink-0 border-t border-slate-100 bg-white p-4">
+      <div className="shrink-0 border-t border-slate-100 bg-white p-4" style={SUBMIT_BOTTOM_STYLE}>
         {error && <p role="alert" className={`${CALLOUT_DANGER_CLASS} mb-3`}>{error}</p>}
         <button type="button" onClick={() => void submit()} disabled={busy || !changed || length === 0 || length > max} className={MODAL_PRIMARY_BUTTON_CLASS}>{busy ? '正在提交…' : '提交审核'}</button>
       </div>
@@ -339,6 +345,9 @@ const CustomAppSubmitCenter: React.FC<{ from: CustomAppSubmitEntryPoint; initial
   const discordLoginRef = useRef(false);
   // 同时拉了两次时只用后一次的结果
   const loadRef = useRef(0);
+  // 离开表单之后才有结果的提交，按那时的身份刷新
+  const identityRef = useRef(identity);
+  identityRef.current = identity;
 
   /** 登录失效而本机存着中转令牌时直接换用令牌；否则请用户重新确认身份。 */
   const onCredentialLost = async (caught: unknown) => {
@@ -414,11 +423,14 @@ const CustomAppSubmitCenter: React.FC<{ from: CustomAppSubmitEntryPoint; initial
 
   const logout = () => {
     if (!identity) return;
+    loadRef.current += 1; // 还在路上的刷新作废，别把退出的账号写回来
     void logoutCustomAppSubmit(identity.credential);
     setIdentity(null);
     setOverview(null);
     void enter();
   };
+
+  const reloadLate = () => { if (alive.current && identityRef.current) void reload(identityRef.current); };
 
   const app = 'appId' in page ? overview?.apps.find((item) => item.appId === page.appId) : undefined;
   const ctx: SubmitPageContext | null = identity && {
@@ -428,7 +440,14 @@ const CustomAppSubmitCenter: React.FC<{ from: CustomAppSubmitEntryPoint; initial
     addToast,
     onCredentialLost: (caught) => void onCredentialLost(caught),
     setLeaveGuard: (guard) => { guardRef.current = guard; },
-    onSubmitted: () => { guardRef.current = null; addToast('已提交审核', 'success'); goHome(); },
+    onSubmitted: (stillHere) => {
+      addToast('已提交审核', 'success');
+      if (stillHere) { guardRef.current = null; goHome(); } else reloadLate();
+    },
+    onLateFailure: (caught, uncertain) => {
+      addToast(uncertain ? '未能确认提交结果，请查看送审记录' : `送审未完成：${submitErrorText(caught)}`, 'error');
+      reloadLate();
+    },
     // 说不清送没送达时来看记录：真没送达就得重填，先说清楚
     onHome: () => void requestConfirm({ title: '前往送审记录？', message: '如记录中没有此次送审，需重新填写并提交。填写的内容不会保留。', confirmText: '前往', variant: 'warning' })
       .then((yes) => { if (yes) { guardRef.current = null; goHome(); } }),
@@ -445,11 +464,24 @@ const CustomAppSubmitCenter: React.FC<{ from: CustomAppSubmitEntryPoint; initial
 
   const renderPage = () => {
     if (!ctx || !identity) return null;
-    if (page.kind === 'package') return <CustomAppPackageForm ctx={ctx} initialPackage={page.pkg} appId={page.appId} initialNotes={page.notes} />;
+    if (page.kind === 'package') {
+      return (
+        <>
+          {/* 从「App 制作」直接进来时还没拉过进度：拉不到也能填，但要说明，账号被限制之类的原因也在这里 */}
+          {!overview && error && (
+            <div className="shrink-0 px-4 pt-4">
+              <p role="alert" className={CALLOUT_DANGER_CLASS}>{error}</p>
+              <button type="button" onClick={() => void reload(identity)} disabled={loading} className={`${INLINE_BUTTON_CLASS} mt-2`}>重试</button>
+            </div>
+          )}
+          <CustomAppPackageForm ctx={ctx} initialPackage={page.pkg} appId={page.appId} initialNotes={page.notes} />
+        </>
+      );
+    }
     if (!overview) return error ? failed : spinner;
     if (page.kind === 'home') {
       return (
-        <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3" style={SUBMIT_BOTTOM_STYLE}>
           {error && <p role="alert" className={CALLOUT_DANGER_CLASS}>{error}</p>}
           <HomePage identity={identity} overview={overview} onOpen={setPage} onLogout={logout} />
         </div>
@@ -459,8 +491,9 @@ const CustomAppSubmitCenter: React.FC<{ from: CustomAppSubmitEntryPoint; initial
     if (page.kind === 'screenshots') return <CustomAppScreenshotsForm ctx={ctx} app={app} />;
     if (page.kind === 'description') return <DescriptionPage ctx={ctx} app={app} initialText={page.text} />;
     return (
-      <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
-        <AppPage ctx={ctx} app={app} onOpen={setPage} onChanged={() => reload(identity)} onDeleted={() => setPage({ kind: 'home' })} />
+      <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3" style={SUBMIT_BOTTOM_STYLE}>
+        {/* 删除要等一阵，这期间可能已经去了别的页面，那边填着的内容不能清掉 */}
+        <AppPage ctx={ctx} app={app} reloadError={error} onOpen={setPage} onChanged={() => reload(identity)} onDeleted={() => setPage((now) => (now.kind === 'app' && now.appId === app.appId ? { kind: 'home' } : now))} />
       </div>
     );
   };

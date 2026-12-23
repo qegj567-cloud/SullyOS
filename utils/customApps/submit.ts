@@ -34,7 +34,7 @@ type LocalFailure = 'network' | 'timeout' | 'bad_response';
 const LOCAL_MESSAGES: Record<LocalFailure, string> = {
   network: '网络连接失败，请检查网络后重试',
   timeout: '服务长时间未响应，请稍后重试',
-  bad_response: '服务返回的内容有误，请稍后重试',
+  bad_response: '服务异常，请稍后重试',
 };
 
 export class CustomAppSubmitError extends Error {
@@ -68,11 +68,18 @@ function logSubmitFailure(action: string, error: CustomAppSubmitError, status = 
   else console.warn(label, error.cause ?? '');
 }
 
+/** 请求成功、但内容不是约定的形状。 */
+function unreadable(action: string): CustomAppSubmitError {
+  const error = localError('bad_response');
+  logSubmitFailure(action, error);
+  return error;
+}
+
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 
 /** 报错的响应体一律是 { error, message }；不是这个形状的按读不懂处理。 */
-function failureFrom(body: unknown): CustomAppSubmitError {
-  if (!isRecord(body) || typeof body.error !== 'string') return localError('bad_response');
+function failureFrom(body: unknown, cause?: unknown): CustomAppSubmitError {
+  if (!isRecord(body) || typeof body.error !== 'string') return localError('bad_response', cause);
   const message = typeof body.message === 'string' && body.message.trim() ? body.message.trim().slice(0, 500) : LOCAL_MESSAGES.bad_response;
   return new CustomAppSubmitError(body.error, message, { fingerprint: body.fingerprint });
 }
@@ -157,7 +164,8 @@ export async function resolveCustomAppSubmitIdentity(): Promise<CustomAppSubmitI
 export async function fetchCustomAppSubmitConfig(): Promise<{ discordLogin: boolean } | null> {
   try {
     const body = await requestJson('读取开放状态', `${CUSTOM_APP_REVIEW_URL}/submit/config`);
-    return body.v === 1 ? { discordLogin: body.discordLogin === true } : null;
+    if (body.v !== 1) { console.warn('[customApps submit] 开放状态的版本不认识'); return null; }
+    return { discordLogin: body.discordLogin === true };
   } catch {
     return null; // 原因已记日志；对用户都是暂时不能用
   }
@@ -181,15 +189,16 @@ export async function startDiscordLogin(): Promise<PendingDiscordLogin> {
   const { loginId, loginUrl, code, expiresAt } = await requestJson('发起登录', `${CUSTOM_APP_REVIEW_URL}/login/start`, { method: 'POST' });
   // 地址会放进链接里，只收网址
   if (typeof loginId !== 'string' || typeof loginUrl !== 'string' || !/^https?:\/\//.test(loginUrl) || typeof code !== 'string' || typeof expiresAt !== 'number') {
-    throw localError('bad_response');
+    throw unreadable('发起登录');
   }
   const pending = { loginId, loginUrl, code, expiresAt };
-  sessionStorage.setItem(PENDING_LOGIN_KEY, JSON.stringify(pending));
+  // 存不下只是离开这一页之后接不上
+  try { sessionStorage.setItem(PENDING_LOGIN_KEY, JSON.stringify(pending)); } catch (error) { console.warn('[customApps submit] 登录编号没存下', error); }
   return pending;
 }
 
-/** 问一次登录结果。登录成功时凭证已经存好；done、denied、expired 之后登录编号作废。 */
-export async function checkDiscordLogin(loginId: string): Promise<'pending' | 'done' | 'denied' | 'expired'> {
+/** 问一次登录结果。done 时凭证已经存好；failed 是登录成了、凭证却读不懂或存不下。除 pending 外登录编号都作废。 */
+export async function checkDiscordLogin(loginId: string): Promise<'pending' | 'done' | 'denied' | 'expired' | 'failed'> {
   const body = await requestJson(POLL_ACTION, `${CUSTOM_APP_REVIEW_URL}/login/result`, postJson({ loginId }));
   if (body.status === 'denied' || body.status === 'expired') {
     clearPendingDiscordLogin();
@@ -199,9 +208,15 @@ export async function checkDiscordLogin(loginId: string): Promise<'pending' | 'd
   const { credential, expiresAt, user } = body;
   // 结果只给一次，形状不对也不能再问
   clearPendingDiscordLogin();
-  if (typeof credential !== 'string' || !SESSION_PATTERN.test(credential) || typeof expiresAt !== 'number') throw localError('bad_response');
+  if (typeof credential !== 'string' || !SESSION_PATTERN.test(credential) || typeof expiresAt !== 'number') {
+    unreadable('读取登录凭证');
+    return 'failed';
+  }
   const session: CustomAppSubmitSession = { credential, expiresAt, name: isRecord(user) && typeof user.name === 'string' ? user.name : '' };
-  localStorage.setItem(CUSTOM_APP_SUBMIT_SESSION_KEY, JSON.stringify(session));
+  try { localStorage.setItem(CUSTOM_APP_SUBMIT_SESSION_KEY, JSON.stringify(session)); } catch (error) {
+    logShownInPlace('[customApps submit] 登录凭证没存下', error);
+    return 'failed';
+  }
   return 'done';
 }
 
@@ -276,7 +291,7 @@ const STATUSES: readonly unknown[] = ['pending', 'approved', 'rejected', 'supers
 /** 认不出的条目跳过，不连累整页。 */
 export function parseCustomAppSubmitOverview(body: Record<string, unknown>): CustomAppSubmitOverview {
   const { today, limits, apps, submissions } = body;
-  if (!isRecord(today) || !Array.isArray(apps) || !Array.isArray(submissions)) throw localError('bad_response');
+  if (!isRecord(today) || !Array.isArray(apps) || !Array.isArray(submissions)) throw unreadable('overview');
   const cap = isRecord(limits) ? limits : {};
   return {
     today: { used: count(today.used, 0), limit: count(today.limit, 6) },
@@ -338,7 +353,7 @@ function putFile(url: string, blob: Blob, signal: AbortSignal, onProgress: (sent
       if (xhr.status === 200) { onProgress(blob.size); settle(); return; }
       let body: unknown;
       try { body = JSON.parse(xhr.responseText); } catch { /* 不是 JSON 时按读不懂处理 */ }
-      settle(failureFrom(body));
+      settle(failureFrom(body, new Error(`HTTP ${xhr.status}`)));
     };
     xhr.onerror = () => settle(localError('network'));
     xhr.onabort = () => settle(stalled ? localError('timeout') : signal.reason);
@@ -379,7 +394,7 @@ export async function runCustomAppUploadJob(credential: string, job: CustomAppUp
     onProgress({ phase: 'uploading', percent: 0 });
     if (!job.ticket) {
       const { uploadId, uploadUrl } = await callApps(credential, 'upload', { kind: job.kind, screenshots: job.screenshots.length }, undefined, signal);
-      if (typeof uploadId !== 'string' || typeof uploadUrl !== 'string') throw localError('bad_response');
+      if (typeof uploadId !== 'string' || typeof uploadUrl !== 'string') throw unreadable('upload');
       job.ticket = { uploadId, uploadUrl, done: new Set() };
     }
     const { uploadId, uploadUrl, done } = job.ticket;

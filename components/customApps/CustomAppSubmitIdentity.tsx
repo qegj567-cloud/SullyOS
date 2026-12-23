@@ -7,6 +7,7 @@ import { isRelayTokenWellFormed } from '../../utils/amsgRelay';
 import { trackCustomAppSubmitLogin } from '../../utils/customAppAnalytics';
 import { checkDiscordLogin, clearPendingDiscordLogin, readPendingDiscordLogin, startDiscordLogin, type PendingDiscordLogin } from '../../utils/customApps/submit';
 import { ApiSecretInput } from '../settings/ApiInput';
+import { SUBMIT_BOTTOM_STYLE } from './CustomAppSubmitForm';
 import { MODAL_PRIMARY_BUTTON_CLASS, MODAL_SECONDARY_BUTTON_CLASS } from '../os/Modal';
 import { CALLOUT_DANGER_CLASS, CARD_CLASS, CARD_TITLE_CLASS, FIELD_CLASS, FIELD_HELP_CLASS } from '../os/fieldStyles';
 
@@ -30,6 +31,7 @@ const DiscordLogin: React.FC<{ onReady: () => void }> = ({ onReady }) => {
         if (stopped) return;
         if (status === 'done') { stopped = true; trackCustomAppSubmitLogin('done'); onReady(); return; }
         if (status === 'denied') { trackCustomAppSubmitLogin('denied'); stop('已在登录页取消登录。'); return; }
+        if (status === 'failed') { trackCustomAppSubmitLogin('failed'); stop('登录信息保存失败，请重新登录。'); return; }
         if (status === 'expired' || Date.now() > pending.expiresAt) { trackCustomAppSubmitLogin('expired'); stop('登录已过期，请重新登录。'); }
       } catch {
         // 一次没问到（刚切回来还没联网）不算失败，下一次接着问；到期就停。原因已记日志
@@ -101,7 +103,7 @@ const CustomAppSubmitIdentity: React.FC<{ discordLogin: boolean; reason?: string
     }
   };
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
+    <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3" style={SUBMIT_BOTTOM_STYLE}>
       {reason && <p role="alert" className={CALLOUT_DANGER_CLASS}>{reason}</p>}
       <p className="px-1 text-sm text-slate-600">送审前需确认你在官方 Discord 社区的账号。</p>
       {discordLogin && <DiscordLogin onReady={onReady} />}

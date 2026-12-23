@@ -31,11 +31,16 @@ export interface SubmitPageContext {
   onCredentialLost(error: unknown): void;
   /** 登记「离开前要不要问」；返回 false 就留在这一页。 */
   setLeaveGuard(guard: (() => Promise<boolean>) | null): void;
-  /** 提交成功，回到首页并刷新。 */
-  onSubmitted(): void;
+  /** 提交成功：还在这一页的回到首页，已经离开的只刷新。 */
+  onSubmitted(stillHere: boolean): void;
+  /** 离开之后才失败的，用提示条说；说不清送没送达的不能说成没送成。 */
+  onLateFailure(error: unknown, uncertain: boolean): void;
   /** 回首页看结果。 */
   onHome(): void;
 }
+
+/** 底部操作栏和滚动区的下边距：让开系统的底部安全区。 */
+export const SUBMIT_BOTTOM_STYLE: React.CSSProperties = { paddingBottom: 'calc(var(--safe-bottom, 0px) + 1rem)' };
 
 export const submitErrorText = (error: unknown): string => (error instanceof Error && error.message ? error.message : '操作失败，请重试');
 
@@ -68,7 +73,7 @@ function useUploadRun(ctx: SubmitPageContext) {
       await runCustomAppUploadJob(latest.current.credential, current, own.signal, update);
       trackCustomAppSubmission(current.kind, 'done');
       update({ phase: 'idle' });
-      if (alive.current) latest.current.onSubmitted();
+      latest.current.onSubmitted(alive.current);
     } catch (error) {
       if (own.signal.aborted) {
         trackCustomAppSubmission(current.kind, 'cancelled');
@@ -78,8 +83,7 @@ function useUploadRun(ctx: SubmitPageContext) {
       trackCustomAppSubmission(current.kind, 'failed', error instanceof CustomAppSubmitError ? error.code : undefined);
       if (!(error instanceof CustomAppSubmitError)) console.warn('[customApps submit] 提交失败', error);
       update({ phase: 'failed', error, uncertain: !!current.uncertain });
-      // 已经离开这一页的，原处没有地方写，用提示条说
-      if (!alive.current) latest.current.addToast(`送审未完成：${submitErrorText(error)}`, 'error');
+      if (!alive.current) latest.current.onLateFailure(error, !!current.uncertain);
       else if (isCredentialError(error)) latest.current.onCredentialLost(error);
     } finally {
       controller.current = null;
@@ -90,6 +94,7 @@ function useUploadRun(ctx: SubmitPageContext) {
     phase,
     start,
     cancel: () => controller.current?.abort(),
+    isUncertain: () => !!job.current?.uncertain,
     // 正在跑的、说不清收没收下的不能换凭单
     reset: () => { if (controller.current || job.current?.uncertain) return; job.current = null; if (phase.current === 'failed') update({ phase: 'idle' }); },
   };
@@ -103,16 +108,17 @@ function useLeaveGuard(ctx: SubmitPageContext, upload: UploadRun, dirty: boolean
     const ask = async () => {
       if (phase.current === 'uploading') {
         if (!await ctx.requestConfirm({ title: '取消上传？', message: '文件尚未上传完成，离开后此次送审将取消。', confirmText: '取消上传', cancelText: '继续上传', variant: 'warning' })) return false;
-        // 问的时候上传没有停，可能已经传完、开始提交了，这时取消不了
-        if ((phase.current as Run['phase']) !== 'committing') return true;
-        ctx.addToast('文件已上传完成，正在提交', 'info');
-        return false;
+        // 问的时候上传没有停：可能已经开始提交、取消不了，也可能已经有了结果，留下来看
+        const now = phase.current as Run['phase'];
+        if (now === 'committing') ctx.addToast('文件已上传完成，正在提交', 'info');
+        return now === 'uploading';
       }
       if (phase.current === 'committing') {
         const yes = await ctx.requestConfirm({ title: '离开此页面？', message: '提交将继续进行，结果可在送审记录中查看。填写的内容不会保留。', confirmText: '离开', cancelText: '留在此页', variant: 'warning' });
-        // 问的时候已经失败的，留下来看原因
-        return yes && (phase.current as Run['phase']) !== 'failed';
+        // 问的时候已经有结果的不再离开：失败的留下来看原因，成功的已经回到首页
+        return yes && (phase.current as Run['phase']) === 'committing';
       }
+      if (upload.isUncertain()) return ctx.requestConfirm({ title: '离开此页面？', message: '此次提交可能已送达，请在送审记录中确认。填写的内容不会保留。', confirmText: '离开', variant: 'warning' });
       return ctx.requestConfirm({ title: '放弃填写的内容？', message: '内容尚未提交，离开后不会保留。', confirmText: '放弃', variant: 'warning' });
     };
     ctx.setLeaveGuard(dirty ? ask : null);
@@ -121,14 +127,14 @@ function useLeaveGuard(ctx: SubmitPageContext, upload: UploadRun, dirty: boolean
 }
 
 /** 底部：提交按钮、上传进度、失败原因与重试，同一时间只有一种。 */
-const RunFooter: React.FC<{ upload: UploadRun; label: string; disabled: boolean; hint?: string; onSubmit: () => void; onRetry: () => void; onHome: () => void }> = ({ upload, label, disabled, hint, onSubmit, onRetry, onHome }) => {
+const RunFooter: React.FC<{ upload: UploadRun; label: string; disabled: boolean; reading: boolean; hint?: string; onSubmit: () => void; onRetry: () => void; onHome: () => void }> = ({ upload, label, disabled, reading, hint, onSubmit, onRetry, onHome }) => {
   const { run } = upload;
   const error = run.phase === 'failed' ? run.error : null;
   const fingerprint = error instanceof CustomAppSubmitError ? error.fingerprint : undefined;
   const [copied, setCopied] = useState('');
   const copy = (value: string) => void (navigator.clipboard?.writeText(value) ?? Promise.reject()).then(() => setCopied('已复制安装链接'), () => setCopied('复制失败'));
   return (
-    <div className="shrink-0 border-t border-slate-100 bg-white p-4">
+    <div className="shrink-0 border-t border-slate-100 bg-white p-4" style={SUBMIT_BOTTOM_STYLE}>
       {run.phase === 'uploading' ? (
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
@@ -140,7 +146,7 @@ const RunFooter: React.FC<{ upload: UploadRun; label: string; disabled: boolean;
           <button type="button" onClick={upload.cancel} className={INLINE_BUTTON_CLASS}>取消</button>
         </div>
       ) : run.phase === 'committing' ? (
-        <p role="status" className="py-3.5 text-center text-sm font-semibold text-slate-700">正在提交，约需一两分钟</p>
+        <p role="status" className="py-3.5 text-center text-sm font-semibold text-slate-700">正在提交，可能需要几分钟</p>
       ) : run.phase === 'failed' ? (
         <>
           <p role="alert" className={CALLOUT_DANGER_CLASS}>
@@ -151,7 +157,7 @@ const RunFooter: React.FC<{ upload: UploadRun; label: string; disabled: boolean;
             {run.uncertain && <button type="button" onClick={onHome} className={MODAL_SECONDARY_BUTTON_CLASS}>查看送审记录</button>}
             {fingerprint
               ? <button type="button" onClick={() => copy(customAppInstallLink(fingerprint))} className={MODAL_PRIMARY_BUTTON_CLASS}>复制安装链接</button>
-              : <button type="button" onClick={onRetry} className={MODAL_PRIMARY_BUTTON_CLASS}>重试</button>}
+              : <button type="button" onClick={onRetry} disabled={reading} className={MODAL_PRIMARY_BUTTON_CLASS}>重试</button>}
           </div>
           {copied && <p role="status" className="mt-2 text-center text-xs text-slate-500">{copied}</p>}
         </>
@@ -298,7 +304,8 @@ export const CustomAppPackageForm: React.FC<{
       title: '提交审核？',
       message: <span className="block space-y-2 text-left">
         <span className="block">App 包（含源码）和宣传图将交由审核人查看。</span>
-        <span className="block">审核通过后，任何人均可凭链接下载此 App，更新内容将公开显示。</span>
+        <span className="block">审核通过后，任何人均可凭链接下载此 App，宣传图和更新内容将公开显示。</span>
+        {existing?.autoPublish && <span className="block">此版本审核通过后，将自动发布到官方 Discord 社区的论坛。</span>}
         {pendingVersion && <span className="block">正在审核的 {pendingVersion.version} 版将自动作废。</span>}
       </span>,
       confirmText: '提交',
@@ -354,7 +361,7 @@ export const CustomAppPackageForm: React.FC<{
           {!!existing?.screenshots.length && <p className={`${FIELD_HELP_CLASS} !mx-0`}>不添加时沿用现有的 {existing.screenshots.length} 张；添加后，审核通过时整组替换。</p>}
         </section>
       </div>
-      <RunFooter upload={upload} label="提交审核" disabled={!picked || notesTooLong || reading || readingShot || quotaFull} hint={quotaFull ? `今日送审次数已用完（每日 ${overview!.today.limit} 次）` : undefined}
+      <RunFooter upload={upload} label="提交审核" disabled={!picked || notesTooLong || reading || readingShot || quotaFull} reading={reading || readingShot} hint={quotaFull ? `今日送审次数已用完（每日 ${overview!.today.limit} 次）` : undefined}
         onSubmit={() => void submit()} onRetry={start} onHome={ctx.onHome} />
     </>
   );
@@ -377,7 +384,7 @@ export const CustomAppScreenshotsForm: React.FC<{ ctx: SubmitPageContext; app: M
         </section>
         <p className={CALLOUT_INFO_CLASS}>审核通过后整组替换现有宣传图，并公开显示。不占用每日送审次数。</p>
       </div>
-      <RunFooter upload={upload} label="提交审核" disabled={shots.length === 0 || reading} onSubmit={start} onRetry={start} onHome={ctx.onHome} />
+      <RunFooter upload={upload} label="提交审核" disabled={shots.length === 0 || reading} reading={reading} onSubmit={start} onRetry={start} onHome={ctx.onHome} />
     </>
   );
 };
