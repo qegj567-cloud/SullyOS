@@ -251,7 +251,7 @@ const ScopedGenerationStatus: React.FC<{ genKey: string; onRetry: () => void }> 
     <GenerationStatus generation={useGeneration(genKey)} onRetry={onRetry} layout="inline" tone="dark" />;
 
 const SubAppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-    <div className="absolute inset-0 w-full h-full flex flex-col z-[60] overflow-hidden text-white"
+    <div className="sully-side-inset absolute inset-0 w-full h-full flex flex-col z-[60] overflow-hidden text-white"
         style={{ background: 'radial-gradient(140% 90% at 50% 0%, #15171d 0%, #0a0b0f 70%)' }}>
         {children}
     </div>
@@ -2846,7 +2846,7 @@ ${olderText}
                     ? <em key={i} style={{ color: t.sub, opacity: 0.8 }}>{p}</em>
                     : <span key={i}>{p}</span>);
         return (
-            <div className="absolute inset-0 w-full h-full flex flex-col z-[60] overflow-hidden"
+            <div className="sully-side-inset absolute inset-0 w-full h-full flex flex-col z-[60] overflow-hidden"
                 style={{ background: t.bg, color: t.text, fontFamily: t.font }}>
                 {/* 顶部留白：让开安全区和 SullyOS 状态栏，不自己画时间电量 */}
                 <div className="shrink-0" data-statusbar-tone={t.dark ? 'light' : undefined} style={{ height: 'calc(var(--chrome-top) + 0.5rem)' }} />
@@ -3162,7 +3162,7 @@ ${olderText}
 
                 {/* 资料抽屉：点头像/… 滑出，备注 / 了解 / 好感 / 绑定 / 关系操作都在这里 */}
                 {showProfile && (
-                    <div className="absolute inset-0 z-[80] flex flex-col justify-end">
+                    <div className="sully-side-inset absolute inset-0 z-[80] flex flex-col justify-end">
                         <div className="absolute inset-0 bg-black/55 animate-fade-in" onClick={closeProfile} />
                         <div className="relative max-h-[90%] overflow-y-auto no-scrollbar rounded-t-[28px] border-t border-white/[0.1] px-5 pt-3 pb-9 animate-slide-up space-y-3.5"
                             style={{ background: 'radial-gradient(120% 80% at 50% 0%, #1a1d27 0%, #101218 70%)' }}>
@@ -3636,7 +3636,7 @@ ${olderText}
         };
 
         return (
-            <div className="absolute inset-0 flex flex-col z-0 overflow-hidden bg-[#070809]">
+            <div className="sully-side-inset absolute inset-0 flex flex-col z-0 overflow-hidden bg-[#070809]">
                 {/* Cinematic background */}
                 <div className="absolute inset-0 pointer-events-none"
                     style={{ background: 'radial-gradient(120% 80% at 50% 0%, #1a1d2b 0%, #0a0c12 55%, #060709 100%)' }} />
@@ -3667,7 +3667,7 @@ ${olderText}
                 )}
 
                 {/* Floating glass nav */}
-                <nav className="absolute bottom-4 left-1/2 -translate-x-1/2 w-[90%] z-40">
+                <nav className="absolute bottom-4 left-1/2 -translate-x-1/2 w-[90%] max-w-[calc(100%-var(--safe-left,0px)-var(--safe-right,0px)-1rem)] z-40">
                     <div className="bg-white/[0.06] backdrop-blur-2xl rounded-[26px] border border-white/[0.1] shadow-[0_8px_40px_rgba(0,0,0,0.5)] flex justify-around items-center px-3 py-2.5">
                         <button onClick={() => setActiveAppId('call')} className="flex items-center justify-center text-white/70 p-2.5 hover:text-white rounded-2xl transition active:scale-90">
                             <Phone size={22} weight="light" />
@@ -3702,7 +3702,7 @@ ${olderText}
     // ============================================================
     if (view === 'select') {
         return (
-            <div className="absolute inset-0 flex flex-col overflow-hidden text-white"
+            <div className="sully-side-inset absolute inset-0 flex flex-col overflow-hidden text-white"
                 style={{ background: 'radial-gradient(120% 80% at 50% 0%, #161826 0%, #0a0b10 60%)' }}>
                 <StatusStrip />
                 <div className="h-14 flex items-center justify-between px-4 shrink-0">

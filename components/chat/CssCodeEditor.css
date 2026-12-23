@@ -468,7 +468,7 @@
     .css-code-dialog[open] {
         inset: 0;
         margin: auto;
-        width: min(920px, calc(100vw - 48px));
+        width: min(920px, calc(100vw - max(48px, 2 * max(var(--safe-left, 0px), var(--safe-right, 0px)))));
         height: min(86dvh, 820px);
         border: 1px solid var(--css-border);
         border-radius: 18px;

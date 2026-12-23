@@ -44,7 +44,7 @@ const NPCEditorPanel: React.FC<{
 
     return (
         <div
-            className="absolute inset-0 z-50 flex items-end justify-center"
+            className="sully-side-inset absolute inset-0 z-50 flex items-end justify-center"
             style={{ background: 'rgba(0,0,0,0.34)' }}
             onClick={event => { if (event.target === event.currentTarget) onClose(); }}
         >

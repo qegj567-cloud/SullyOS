@@ -1,5 +1,5 @@
 .sar-module-monitor-layer{position:absolute;inset:0;pointer-events:none;z-index:56;overflow:hidden}
-.sar-module-monitor{position:absolute;top:max(142px,calc(var(--standalone-safe-area-top,0px) + 108px));left:12px;width:min(296px,calc(100% - 24px));max-height:calc(100% - 160px);display:flex;flex-direction:column;pointer-events:auto;color:#d9e9e5;background:#172c2c;border:1px solid #55746d;box-shadow:0 8px 22px #0003;border-radius:5px;overflow:hidden;font-family:system-ui,sans-serif}
+.sar-module-monitor{position:absolute;top:max(142px,calc(var(--standalone-safe-area-top,0px) + 108px));left:max(12px,var(--safe-left,0px));width:min(296px,calc(100% - 24px));max-height:calc(100% - 160px);display:flex;flex-direction:column;pointer-events:auto;color:#d9e9e5;background:#172c2c;border:1px solid #55746d;box-shadow:0 8px 22px #0003;border-radius:5px;overflow:hidden;font-family:system-ui,sans-serif}
 .sar-module-monitor[data-expanded=false]{width:auto;max-width:calc(100% - 24px)}
 .sar-module-monitor-owners{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;font-size:11px}
 .sar-module-monitor-handle>svg,.sar-module-monitor-handle>strong,.sar-module-monitor-count{flex-shrink:0}

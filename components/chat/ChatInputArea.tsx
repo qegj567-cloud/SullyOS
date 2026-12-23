@@ -741,7 +741,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
         {/* 辅助提示保持在输入栏外，避免改变社区 CSS 的 > div:first-child / nth-child 目标。 */}
             {suggestedEmojis.length > 0 && (
                 <div ref={suggestionsRef} role="region" aria-label="表情包联想"
-                    className={`sully-chat-emoji-suggestions sully-emoji-suggestions shrink-0 relative z-40 border-b px-4 pb-2 pt-2 ${shellClass} ${isDiscordStyle ? 'border-white/10 bg-slate-900 text-slate-300' : isPixelStyle ? 'border-[#8f674a]/20 text-[#8f674a]' : 'border-slate-100 text-slate-500'}`}>
+                    className={`sully-side-bleed sully-chat-emoji-suggestions sully-emoji-suggestions shrink-0 relative z-40 border-b px-4 pb-2 pt-2 ${shellClass} ${isDiscordStyle ? 'border-white/10 bg-slate-900 text-slate-300' : isPixelStyle ? 'border-[#8f674a]/20 text-[#8f674a]' : 'border-slate-100 text-slate-500'}`}>
                     <div className="flex items-center justify-between gap-2">
                         <span className="text-[10px]">表情联想 · 点击发送</span>
                         <button type="button" aria-label="收起表情联想" onClick={() => setDismissedSuggestionInput(input)}
@@ -766,14 +766,14 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                 </div>
             )}
             {autoReplySeconds !== null && !selectionMode && (
-                <div className={`sully-chat-auto-reply shrink-0 relative z-40 flex min-h-10 items-center justify-center gap-1 px-4 text-xs text-slate-500 ${shellClass}`}>
+                <div className={`sully-side-bleed sully-chat-auto-reply shrink-0 relative z-40 flex min-h-10 items-center justify-center gap-1 px-4 text-xs text-slate-500 ${shellClass}`}>
                     <span role="status">即将回复 · {autoReplySeconds} 秒</span>
                     <button type="button" onClick={onCancelAutoReply} className="min-h-11 px-3 font-bold text-primary" aria-label="取消自动回复">取消</button>
                 </div>
             )}
-        <div ref={inputBarRef} className={`sully-chat-inputbar ${shellClass} ${!isDiscordStyle && !isPixelStyle ? 'text-slate-800' : ''} pb-safe shrink-0 z-40 relative`}>
+        <div ref={inputBarRef} className={`sully-chat-inputbar sully-side-bleed ${shellClass} ${!isDiscordStyle && !isPixelStyle ? 'text-slate-800' : ''} pb-safe shrink-0 z-40 relative`}>
             {selectionMode ? (
-                <div className={`p-3 flex gap-2 ${isPixelStyle ? 'bg-[#f3e7d6]' : isDiscordStyle ? (reducedBlur ? 'bg-slate-900/95' : 'bg-slate-900/60 backdrop-blur-md') : (reducedBlur ? 'bg-white/95' : 'bg-white/50 backdrop-blur-md')} sully-chat-selection-actions`}>
+                <div className={`sully-side-bleed p-3 flex gap-2 ${isPixelStyle ? 'bg-[#f3e7d6]' : isDiscordStyle ? (reducedBlur ? 'bg-slate-900/95' : 'bg-slate-900/60 backdrop-blur-md') : (reducedBlur ? 'bg-white/95' : 'bg-white/50 backdrop-blur-md')} sully-chat-selection-actions`}>
                     {onFavoriteSelected && <button type="button" onClick={onFavoriteSelected} disabled={!favoriteSelectedCount}
                         data-selection-action="favorite" className="flex-1 min-w-0 py-3 text-xs font-bold rounded-xl bg-amber-100 text-amber-900 disabled:opacity-40 flex flex-col items-center justify-center gap-1 sully-chat-selection-action">
                         <Star size={18} weight="bold" />合并收藏 ({favoriteSelectedCount})
@@ -861,7 +861,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
             {/* Panels — always mounted, height transitions for smooth open/close */}
             {!selectionMode && (
                 <div
-                    className={`sully-chat-panel ${panelClass} overflow-hidden relative z-0 flex flex-col will-change-[max-height] transition-[max-height] duration-200 ease-out`}
+                    className={`sully-side-bleed sully-chat-panel ${panelClass} overflow-hidden relative z-0 flex flex-col will-change-[max-height] transition-[max-height] duration-200 ease-out`}
                     style={{ maxHeight: showPanel !== 'none' && showPanel !== 'voice' ? '18rem' : '0px' }}
                 >
 

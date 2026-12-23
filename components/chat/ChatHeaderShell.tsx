@@ -412,7 +412,7 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
     return (
         <div className="shrink-0 z-30 sticky top-0">
         {/* header 主体：sully-chat-header 钩子背景从 y=0 铺起、paddingTop 让出 chrome-top，刘海段即顶栏自己的背景（无缝，和其余 App 统一）；内容垂直居中 */}
-        <div className={`sully-chat-header ${headerDensityClass} flex items-center relative ${headerToneClass}`} ref={headerRef} data-statusbar-tone={statusBarTone} style={headerSafeStyle}>
+        <div className={`sully-chat-header sully-side-bleed ${headerDensityClass} flex items-center relative ${headerToneClass}`} ref={headerRef} data-statusbar-tone={statusBarTone} style={headerSafeStyle}>
             {/* 动森彩蛋：顶栏右下角纯色松树剪影（z-[-1] 在内容之下，不挡按钮）。塞在 header 主体内而非外层 spacer，否则会飘到刘海上 */}
             {acnh && !selectionMode && (
                 <svg viewBox="0 0 140 46" className="absolute right-2 bottom-[5px] h-9 w-auto pointer-events-none" style={{ zIndex: -1, opacity: 0.9 }} fill="#76b48f" aria-hidden>

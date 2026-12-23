@@ -108,3 +108,22 @@
 @media (prefers-reduced-motion:reduce) {
   .companion-cat-chrome *, .companion-cat-chrome *::before, .companion-cat-chrome *::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; }
 }
+
+/* 横着的手机：左右避开刘海（底栏的底色仍铺满），底栏给最低高度，上面几块按顶部和底栏重新定位，互不重叠。 */
+html[data-sully-short] .companion-cat-chrome{left:var(--safe-left,0px);right:var(--safe-right,0px)}
+html[data-sully-short] .cat-paw-dock{left:calc(-1*var(--safe-left,0px));right:calc(-1*var(--safe-right,0px));height:calc(56px + var(--safe-bottom,0px));padding-left:max(0px,var(--safe-left,0px));padding-right:max(0px,var(--safe-right,0px))}
+html[data-sully-short] .cat-night-header{top:calc(var(--chrome-top,0px) + 6px);height:46px}
+html[data-sully-short] .cat-identity{gap:12px}
+html[data-sully-short] .cat-identity-mark{width:42px}
+html[data-sully-short] .cat-identity-copy strong{margin-top:3px;font-size:22px}
+html[data-sully-short] .cat-ear-tools{top:calc(var(--chrome-top,0px) + 68px);gap:6px}
+html[data-sully-short] .cat-ear-tools button{width:108px;gap:8px;padding:7px 16px}
+html[data-sully-short] .cat-paw-rail{top:calc(var(--chrome-top,0px) + 64px);gap:10px}
+html[data-sully-short] .cat-paw-rail button{width:58px}
+html[data-sully-short] .cat-paw-rail strong{margin-top:-8px}
+html[data-sully-short] .cat-current-route{bottom:calc(68px + var(--safe-bottom,0px));width:min(56%,380px);height:50px;gap:14px;padding:4px 18px}
+html[data-sully-short] .cat-route-paw{width:32px}
+html[data-sully-short] .cat-route-copy{line-height:1.2}
+html[data-sully-short] .cat-route-copy :is(strong,em){margin-top:2px}
+html[data-sully-short] .cat-menu-paw>span{width:58px;translate:0 -18px}
+html[data-sully-short] .cat-menu-paw strong{margin-top:-17px;line-height:1.2}

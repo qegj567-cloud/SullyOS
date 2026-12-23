@@ -15,3 +15,9 @@
 .image-crop-actions button{flex:1;min-height:48px;border:0;border-radius:14px;background:#ffffff24;color:#fff;font-size:15px;font-weight:600}
 .image-crop-actions button.is-primary{background:var(--primary-fill);color:var(--on-primary)}
 .image-crop-actions button:disabled{opacity:.45}
+/* 横着的手机只有三四百像素高：取消按钮浮在画面上，缩放条和按钮并成一行，高度都让给画框 */
+html[data-sully-short] .fullscreen-layer>header:has(+.image-crop-area){position:absolute;z-index:1;top:0;left:0}
+html[data-sully-short] .image-crop-frame{width:min(86vw,420px,calc((100dvh - var(--safe-bottom,0px) - 96px)*var(--crop-aspect)))}
+html[data-sully-short] .fullscreen-layer>.image-crop-actions{flex-direction:row;align-items:center;gap:20px;max-width:none;padding-bottom:calc(var(--safe-bottom,0px) + 8px)}
+html[data-sully-short] .image-crop-actions>:first-child{flex:1}
+html[data-sully-short] .image-crop-actions>div button{flex:none;padding:0 28px}

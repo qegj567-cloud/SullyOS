@@ -129,7 +129,7 @@ export const RoutineIntervalPlayer: React.FC<RoutineIntervalPlayerProps> = ({
         <div
             role="dialog"
             aria-label={`正在跟练：${routine.title}`}
-            className="absolute inset-0 z-[120] flex flex-col justify-between p-4 select-none overflow-y-auto"
+            className="absolute inset-0 z-[120] flex flex-col justify-between p-4 pl-[max(1rem,var(--safe-left,0px))] pr-[max(1rem,var(--safe-right,0px))] select-none overflow-y-auto"
             style={{
                 background: 'linear-gradient(180deg, var(--lf-desk-top) 0%, var(--lf-desk-bot) 100%)',
                 color: 'var(--lf-ink)',

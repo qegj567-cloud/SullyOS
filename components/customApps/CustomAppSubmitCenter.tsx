@@ -318,7 +318,7 @@ const DescriptionPage: React.FC<{ ctx: SubmitPageContext; app: MyCustomApp; init
         </section>
         <p className={CALLOUT_INFO_CLASS}>审核通过后生效，并公开显示。不占用每日送审次数。</p>
       </div>
-      <div className="shrink-0 border-t border-slate-100 bg-white p-4" style={SUBMIT_BOTTOM_STYLE}>
+      <div className="sully-side-bleed shrink-0 border-t border-slate-100 bg-white p-4" style={SUBMIT_BOTTOM_STYLE}>
         {error && <p role="alert" className={`${CALLOUT_DANGER_CLASS} mb-3`}>{error}</p>}
         <button type="button" onClick={() => void submit()} disabled={busy || !changed || length === 0 || length > max} className={MODAL_PRIMARY_BUTTON_CLASS}>{busy ? '正在提交…' : '提交审核'}</button>
       </div>
@@ -515,8 +515,8 @@ const CustomAppSubmitCenter: React.FC<{
   };
 
   return (
-    <div className="absolute inset-0 flex flex-col bg-slate-50 text-slate-800" role="region" aria-label="应用内送审">
-      <div className="z-10 shrink-0 border-b border-slate-100/60 bg-white/80 backdrop-blur-xl" style={{ paddingTop: 'var(--chrome-top)' }}>
+    <div className="sully-side-inset absolute inset-0 flex flex-col bg-slate-50 text-slate-800" role="region" aria-label="应用内送审">
+      <div className="sully-side-bleed z-10 shrink-0 border-b border-slate-100/60 bg-white/80 backdrop-blur-xl" style={{ paddingTop: 'var(--chrome-top)' }}>
         <div className="flex h-14 items-center gap-2 px-4">
           <BackButton onClick={back} className="text-slate-600" />
           <h1 className="min-w-0 flex-1 truncate text-lg font-semibold tracking-tight text-slate-800">{gate.status === 'ready' ? TITLE[page.kind] : '我的送审'}</h1>

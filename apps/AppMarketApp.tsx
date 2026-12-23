@@ -155,7 +155,7 @@ const AppMarketApp: React.FC = () => {
         />
       </div>
       {stack.map((item, index) => item.kind === 'detail' && (
-        <div key={index} className={`absolute inset-0 ${item === page ? '' : 'invisible'}`}>
+        <div key={index} className={`sully-side-inset absolute inset-0 ${item === page ? '' : 'invisible'}`}>
           <AppMarketDetail
             entry={catalog?.apps.find((entry) => entry.appId === item.entry.appId) ?? item.entry}
             entries={[...(plain ?? []), ...(showSensitive ? sensitive : [])]}
@@ -166,8 +166,8 @@ const AppMarketApp: React.FC = () => {
         </div>
       ))}
       {page?.kind === 'install' && (
-        <div className="absolute inset-0 flex flex-col bg-slate-50">
-          <div className="z-10 shrink-0 border-b border-slate-100 bg-white" style={{ paddingTop: 'var(--chrome-top)' }}>
+        <div className="sully-side-inset absolute inset-0 flex flex-col bg-slate-50">
+          <div className="sully-side-bleed z-10 shrink-0 border-b border-slate-100 bg-white" style={{ paddingTop: 'var(--chrome-top)' }}>
             <div className="flex h-12 items-center gap-2 px-4">
               <BackButton onClick={back} className="text-slate-600" />
               <h1 className="min-w-0 flex-1 truncate text-lg font-semibold tracking-tight text-slate-800">安装 App</h1>

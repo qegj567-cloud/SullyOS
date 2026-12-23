@@ -93,7 +93,7 @@ export const MarketPage = React.forwardRef<HTMLDivElement, { title: string; coll
   const [collapsed, setCollapsed] = useState(false);
   return (
     <div className="flex h-full w-full flex-col bg-slate-50">
-      <div className={`z-10 shrink-0 border-b transition-colors ${collapsed ? 'border-slate-100 bg-white' : 'border-transparent'}`} style={{ paddingTop: 'var(--chrome-top)' }}>
+      <div className={`sully-side-bleed z-10 shrink-0 border-b transition-colors ${collapsed ? 'border-slate-100 bg-white' : 'border-transparent'}`} style={{ paddingTop: 'var(--chrome-top)' }}>
         <div className="flex h-12 items-center gap-2 px-4">
           <BackButton onClick={onBack} className="text-slate-600" />
           <p aria-hidden="true" className={`min-w-0 flex-1 truncate text-base font-semibold text-slate-800 transition-opacity ${collapsed ? '' : 'opacity-0'}`}>{title}</p>

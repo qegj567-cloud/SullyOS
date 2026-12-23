@@ -13,8 +13,8 @@ import { trackEvent } from '../../utils/analytics';
 import { trackQuickPreset } from '../../utils/apiSlotAnalytics';
 import { describeNavigationShortcut, type SettingsShortcutId, type NavigationShortcut, type ShortcutCharacter } from '../../utils/navigationShortcuts';
 import { launchNavigationShortcut } from '../../utils/navigationShortcutLaunch';
-import { clampBubblePos, resolveSafeTopInset } from '../../utils/floatingBallBounds';
-import { isIOSStandaloneWebApp, readSafeAreaInsets } from '../../utils/iosStandalone';
+import { clampBubblePos } from '../../utils/floatingBallBounds';
+import { readOverlaySafeInsets } from '../../utils/iosStandalone';
 
 const POSITION_KEY = NAVIGATION_BALL_POSITION_KEY;
 const SIZE = 44;
@@ -27,14 +27,10 @@ function readPosition(): Position | null {
   return null;
 }
 function measure(parent: HTMLElement) {
-  const rect = parent.getBoundingClientRect(), style = getComputedStyle(parent), safe = readSafeAreaInsets();
-  const top = resolveSafeTopInset({
-    standaloneSafeTop: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--standalone-safe-area-top')) || 0,
-    probedSafeTop: safe.top, isIOSStandalone: isIOSStandaloneWebApp(),
-  });
+  const rect = parent.getBoundingClientRect(), style = getComputedStyle(parent), safe = readOverlaySafeInsets();
   return { rect, bounds: { parentW: rect.width, parentH: rect.height, bubble: SIZE,
-    insetTop: Math.max(parseFloat(style.paddingTop) || 0, top),
-    insetBottom: Math.max(parseFloat(style.paddingBottom) || 0, safe.bottom) } };
+    insetTop: Math.max(parseFloat(style.paddingTop) || 0, safe.top),
+    insetBottom: Math.max(parseFloat(style.paddingBottom) || 0, safe.bottom), insetLeft: safe.left, insetRight: safe.right } };
 }
 type NavigationActions = {
   onBack: () => void; onHome: () => void; onApi: () => void;

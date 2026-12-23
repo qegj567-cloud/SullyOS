@@ -390,7 +390,7 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
                 .memory-action-quiet { color: #eee4ff; background: rgba(255,255,255,.055); border-color: rgba(255,255,255,.08); }
                 .memory-action-primary:active, .memory-action-quiet:active { transform: scale(.98); }
                 .memory-top {
-                    position: fixed; inset: max(14px, env(safe-area-inset-top)) 16px auto; z-index: 8;
+                    position: fixed; inset: max(14px, env(safe-area-inset-top)) max(16px, var(--safe-right, 0px)) auto max(16px, var(--safe-left, 0px)); z-index: 8;
                     display: flex; justify-content: space-between; align-items: center; pointer-events: none;
                 }
                 .memory-top button { pointer-events: auto; }
@@ -399,7 +399,7 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
                     color: #eee5fb; border: 1px solid rgba(255,255,255,.1); background: rgba(14,13,22,.58); backdrop-filter: blur(18px);
                 }
                 .memory-settings {
-                    position: fixed; right: 16px; top: 64px; z-index: 12; width: 230px; padding: 14px;
+                    position: fixed; right: max(16px, var(--safe-right, 0px)); top: 64px; z-index: 12; width: 230px; padding: 14px;
                     border: 1px solid rgba(255,255,255,.1); border-radius: 16px; background: rgba(23,20,34,.94);
                     box-shadow: 0 18px 54px rgba(0,0,0,.4); font: 13px/1.5 ui-sans-serif, system-ui;
                 }

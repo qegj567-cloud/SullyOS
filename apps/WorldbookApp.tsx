@@ -826,7 +826,7 @@ const WorldbookApp: React.FC = () => {
     if (isEditing) {
         return (
             <div className="h-full w-full bg-[#f5f6fa] flex flex-col font-sans animate-fade-in">
-                <div className="bg-white/90 backdrop-blur-xl border-b border-slate-200/70 shrink-0 z-20" style={{ paddingTop: 'var(--chrome-top)' }}>
+                <div className="sully-side-bleed bg-white/90 backdrop-blur-xl border-b border-slate-200/70 shrink-0 z-20" style={{ paddingTop: 'var(--chrome-top)' }}>
                     <div className="h-16 max-w-2xl mx-auto w-full flex items-center justify-between px-5">
                         <button disabled={savingEntry} onClick={() => { abandonDocument(); setIsEditing(false); }} className="px-3 py-2 -ml-3 rounded-xl text-slate-500 font-semibold text-sm hover:bg-slate-100 active:scale-95 transition-all">取消</button>
                         <div className="text-center">
@@ -1122,7 +1122,7 @@ const WorldbookApp: React.FC = () => {
         <div className="wb-library h-full w-full relative overflow-hidden font-sans flex flex-col">
             {confirmDialog}
             <input ref={importRef} type="file" accept=".json,.png,.txt,.docx,application/json,image/png,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" className="hidden" onChange={handleImport} />
-            <header className="wb-nav" style={{ paddingTop: 'var(--chrome-top)' }}>
+            <header className="wb-nav sully-side-bleed" style={{ paddingTop: 'var(--chrome-top)' }}>
                 <div className="wb-width wb-nav-inner">
                     <BackButton onClick={closeApp} className="wb-back" />
                     <h1>世界书</h1>

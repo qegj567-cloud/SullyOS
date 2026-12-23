@@ -73,7 +73,7 @@ const AgeSignalGate: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     const page = phase === 'pending' ? 'asking' : phase;
     const { zh, en } = NOTICES[page];
     return (
-        <main className="fixed inset-0 z-[10000] overflow-y-auto overscroll-contain bg-white text-slate-700 [color-scheme:light] dark:bg-slate-950 dark:text-slate-300 dark:[color-scheme:dark]">
+        <main className="sully-side-inset fixed inset-0 z-[10000] overflow-y-auto overscroll-contain bg-white text-slate-700 [color-scheme:light] dark:bg-slate-950 dark:text-slate-300 dark:[color-scheme:dark]">
             <div
                 className="mx-auto flex min-h-full max-w-md flex-col px-6"
                 style={{ paddingTop: 'calc(var(--safe-top, 0px) + 4rem)', paddingBottom: 'calc(var(--safe-bottom, 0px) + 1.5rem)' }}

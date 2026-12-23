@@ -438,7 +438,7 @@ const AppManagerApp: React.FC = () => {
   return (
     <div className="h-full w-full bg-slate-50 flex flex-col relative">
       <input ref={fileRef} type="file" accept=".zip,application/zip" className="hidden" onChange={(event) => void importFile(event.target.files?.[0])} />
-      <div className="bg-white/80 backdrop-blur-xl border-b border-slate-100/60 shrink-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
+      <div className="sully-side-bleed bg-white/80 backdrop-blur-xl border-b border-slate-100/60 shrink-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
         <div className="h-14 flex items-center gap-2 px-4">
           <BackButton onClick={page.kind === 'list' ? closeApp : toList} className="text-slate-600" />
           <h1 className="flex-1 min-w-0 truncate text-lg font-semibold text-slate-800 tracking-tight">{title}</h1>
@@ -473,7 +473,7 @@ const BuiltinAppManager: React.FC = () => {
   const { closeApp } = useOS();
   return (
     <div className="h-full w-full bg-slate-50 flex flex-col relative">
-      <div className="bg-white/80 backdrop-blur-xl border-b border-slate-100/60 shrink-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
+      <div className="sully-side-bleed bg-white/80 backdrop-blur-xl border-b border-slate-100/60 shrink-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
         <div className="h-14 flex items-center gap-2 px-4">
           <BackButton onClick={closeApp} className="text-slate-600" />
           <h1 className="flex-1 min-w-0 truncate text-lg font-semibold text-slate-800 tracking-tight">应用管理</h1>

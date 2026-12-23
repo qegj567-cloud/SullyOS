@@ -101,7 +101,7 @@ const StoryVectorMemoryPanel: React.FC<Props> = ({ entry, onBack }) => {
     };
 
     return <div className='h-full w-full flex flex-col bg-stone-100 text-slate-800'>
-        <header className='story-safe-header shrink-0 border-b border-slate-200 bg-stone-100/95 backdrop-blur z-10'>
+        <header className='sully-side-bleed story-safe-header shrink-0 border-b border-slate-200 bg-stone-100/95 backdrop-blur z-10'>
             <div className='h-16 px-4 flex items-center gap-3'>
                 <button onClick={onBack} className='w-9 h-9 rounded-full grid place-items-center'><ArrowLeft size={20} /></button>
                 <div className='min-w-0 flex-1'><div className='text-[9px] uppercase tracking-[.22em] font-bold text-violet-500'>Vector archive</div><h1 className='font-semibold truncate'>{entry.title}</h1></div>

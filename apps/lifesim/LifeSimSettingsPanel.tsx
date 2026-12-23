@@ -48,7 +48,7 @@ const LifeSimSettingsPanel: React.FC<{
 
     return (
         <div
-            className="absolute inset-0 z-40 flex items-end justify-center"
+            className="sully-side-inset absolute inset-0 z-40 flex items-end justify-center"
             style={{ background: 'rgba(0,0,0,0.3)' }}
             onClick={event => { if (event.target === event.currentTarget) onClose(); }}
         >

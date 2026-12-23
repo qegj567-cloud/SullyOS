@@ -20,3 +20,9 @@
 @keyframes companion-wardrobe-in { from { opacity:0; transform:translateX(24px) } to { opacity:1; transform:translateX(0) } }
 @keyframes companion-wardrobe-tip-in { from { opacity:0; transform:translateY(-5px) } to { opacity:1; transform:translateY(0) } }
 @media (prefers-reduced-motion:reduce) { .companion-wardrobe-layer * { animation-duration:.01ms !important; transition-duration:.01ms !important; } }
+
+/* 抽屉贴着右边：横屏时内容让开右侧刘海；矮屏放不下固定的头尾，改成整个抽屉一起滚动。 */
+.companion-wardrobe-drawer { padding-right:var(--safe-right,0px); }
+html[data-sully-short] .companion-wardrobe-drawer { overflow-y:auto; }
+html[data-sully-short] .companion-wardrobe-drawer > * { flex:none; }
+html[data-sully-short] .companion-wardrobe-empty { min-height:0; }

@@ -236,7 +236,7 @@ const XhsStockApp: React.FC = () => {
             />
 
             {/* Header */}
-            <div className="bg-white/80 backdrop-blur-xl border-b border-slate-100/60 shrink-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
+            <div className="sully-side-bleed bg-white/80 backdrop-blur-xl border-b border-slate-100/60 shrink-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
                 <div className="h-14 flex items-center px-4">
                     <BackButton onClick={view === 'add' ? () => setView('list') : closeApp} className="text-slate-600" />
                     <h1 className="text-lg font-semibold text-slate-800 ml-2 tracking-tight">

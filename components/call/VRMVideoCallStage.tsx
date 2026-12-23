@@ -638,13 +638,13 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
         </div>
       )}
 
-      {!companionMode && <div className="absolute left-3 top-3 z-30 flex items-center gap-2 rounded-full border border-white/10 bg-black/35 px-3 py-1.5 backdrop-blur-md">
+      {!companionMode && <div className="absolute left-[max(0.75rem,var(--safe-left,0px))] top-3 z-30 flex items-center gap-2 rounded-full border border-white/10 bg-black/35 px-3 py-1.5 backdrop-blur-md">
         <span className={`h-1.5 w-1.5 rounded-full ${motionState === 'speaking' ? 'animate-pulse' : ''}`} style={{ background: accentColor, boxShadow: `0 0 8px ${accentColor}` }} />
         <span className="text-[10px] tracking-[0.14em] text-white/65">{stateLabel(motionState)}</span>
       </div>}
 
       {!companionMode && hasRenderableModel && !modelLoading && calibratingFace && (
-        <div className="absolute inset-x-3 top-12 z-40 rounded-2xl border border-amber-200/25 bg-black/55 px-3 py-2 backdrop-blur-md">
+        <div className="absolute left-[max(0.75rem,var(--safe-left,0px))] right-[max(0.75rem,var(--safe-right,0px))] top-12 z-40 rounded-2xl border border-amber-200/25 bg-black/55 px-3 py-2 backdrop-blur-md">
           <div className="text-[10px] leading-relaxed text-amber-100/90">
             {rolePlacement ? '双指移动或缩放，将' : '拖动或缩放，将'}<b>脸</b>置于画面中心，再保存锚点。
           </div>
@@ -665,7 +665,7 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
       )}
 
       {!companionMode && hasRenderableAvatar && !modelLoading && !calibratingFace && (
-        <div className="absolute right-3 top-3 z-40 flex flex-col items-end">
+        <div className="absolute right-[max(0.75rem,var(--safe-right,0px))] top-3 z-40 flex flex-col items-end">
           <button
             onClick={() => setStageToolsOpen(open => !open)}
             className={`flex h-9 w-9 items-center justify-center rounded-full border backdrop-blur-md transition active:scale-90 ${stageToolsOpen ? 'border-white/20 bg-white/15 text-white' : 'border-white/10 bg-black/35 text-white/65'}`}
@@ -749,7 +749,7 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
       )}
 
       {!companionMode && actionChipsOpen && model?.format === 'live2d' && model.actions.some(action => action.permission !== 'blocked' && !action.wardrobe) && (
-        <div className="absolute inset-x-3 bottom-3 z-30 flex items-center gap-1.5">
+        <div className="absolute left-[max(0.75rem,var(--safe-left,0px))] right-[max(0.75rem,var(--safe-right,0px))] bottom-3 z-30 flex items-center gap-1.5">
           <button
             onClick={toggleActionChips}
             className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/10 bg-black/40 text-white/55 backdrop-blur-md active:scale-95"
@@ -774,7 +774,7 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
       )}
 
       {modelError && (
-        <div className="absolute inset-x-3 bottom-3 z-40 flex items-center gap-2 rounded-xl border border-rose-300/20 bg-rose-950/80 px-3 py-2 text-[10px] text-rose-100 backdrop-blur-md">
+        <div className={`absolute ${companionMode ? 'inset-x-3' : 'left-[max(0.75rem,var(--safe-left,0px))] right-[max(0.75rem,var(--safe-right,0px))]'} bottom-3 z-40 flex items-center gap-2 rounded-xl border border-rose-300/20 bg-rose-950/80 px-3 py-2 text-[10px] text-rose-100 backdrop-blur-md`}>
           <WarningCircle size={14} weight="fill" className="shrink-0" />
           <span className="line-clamp-2">{modelError}</span>
         </div>

@@ -101,7 +101,7 @@ const StoryTheaterEditor: React.FC<Props> = ({ initial, characters, user, masks,
     };
 
     return <div className='h-full w-full flex flex-col bg-stone-100 text-slate-800'>
-        <header className='story-safe-header shrink-0 border-b border-slate-200'>
+        <header className='sully-side-bleed story-safe-header shrink-0 border-b border-slate-200'>
             <div className='h-16 px-4 flex items-center gap-3'>
                 <button aria-label='返回' onClick={onCancel} className='w-9 h-9 rounded-full grid place-items-center'><ArrowLeft size={20} /></button>
                 <div><div className='text-[9px] tracking-[.24em] uppercase font-bold text-violet-500'>Story setup</div><div className='font-semibold'>{initial.title ? '调整剧情沙盒' : '新增剧情'}</div></div>

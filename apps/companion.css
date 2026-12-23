@@ -24,13 +24,13 @@
   display: flex; flex-direction: column; color: #30263b; background: #f6f3fb;
 }
 .companion-picker > header {
-  flex: none; display: flex; align-items: center; gap: 8px; padding: max(8px,env(safe-area-inset-top)) 12px 4px;
+  flex: none; display: flex; align-items: center; gap: 8px; padding: max(8px,env(safe-area-inset-top)) max(12px,var(--safe-right,0px)) 4px max(12px,var(--safe-left,0px));
   color: #64586d; font-size: 14px;
 }
 .companion-picker header button {
   display: grid; place-items: center; width: 44px; height: 44px; background: transparent; color: inherit; border: 0;
 }
-.companion-picker main { flex: 1; min-height: 0; overflow: auto; padding: 0 22px max(24px,env(safe-area-inset-bottom)); }
+.companion-picker main { flex: 1; min-height: 0; overflow: auto; padding: 0 max(22px,var(--safe-right,0px)) max(24px,env(safe-area-inset-bottom)) max(22px,var(--safe-left,0px)); }
 .companion-picker main > * { width: 100%; max-width: 34rem; margin-inline: auto; }
 .companion-picker h1 { margin-block: clamp(16px,5cqh,44px) 20px; font: 650 27px/1.35 "Noto Serif SC","Songti SC",serif; }
 .companion-picker ul { list-style: none; padding: 0; margin-block: 12px 0; border-top: 1px solid #d9cfdf; }
@@ -62,7 +62,7 @@
 .companion-archive :disabled, .companion-actions button:disabled { opacity: .5; }
 @media (hover: hover) { .companion-partner:hover { background: #eee9f5; } }
 .companion-partner:active { background: #f1dfef; }
-.companion-header, .companion-sheet > header { display: flex; align-items: center; justify-content: space-between; flex: none; padding: 6px 10px; }
+.companion-header, .companion-sheet > header { display: flex; align-items: center; justify-content: space-between; flex: none; padding: 6px max(10px,var(--safe-right,0px)) 6px max(10px,var(--safe-left,0px)); }
 .companion-header button, .companion-sheet > header button, .companion-icon { width: 44px; height: 44px; display: grid; place-items: center; border: 0; color: inherit; background: transparent; }
 .companion-title { text-align: center; min-width: 0; }
 .companion-title strong { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 16px; font-weight: 600; }
@@ -96,22 +96,22 @@
 .companion-stage[data-layout=columns] video { left: 50%; width: 50%; }
 .companion-stage[data-layout=pip][data-camera-main=false] video,
 .companion-stage[data-layout=pip][data-camera-main=true] .companion-role-pane {
-  inset: auto 10px 10px auto; width: 33%; height: 33%; z-index: 1;
+  inset: auto max(10px,var(--safe-right,0px)) 10px auto; width: 33%; height: 33%; z-index: 1;
   background: #25202e; box-shadow: 0 0 0 1px #ffffff52; border-radius: 10px;
 }
 .companion-lenses, .companion-retry { z-index: 3; }
 .companion-stage[data-vision=analyzing]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 2px #7be2ae; pointer-events: none; z-index: 2; }
-.companion-lenses { position: absolute; top: 8px; right: 8px; display: flex; align-items: center; border-radius: 24px; background: #17111ed9; color: #fff; }
+.companion-lenses { position: absolute; top: 8px; right: max(8px,var(--safe-right,0px)); display: flex; align-items: center; border-radius: 24px; background: #17111ed9; color: #fff; }
 .companion-lenses button { min-height: 44px; display: inline-flex; align-items: center; gap: 5px; padding: 0 12px; border-radius: inherit; color: inherit; background: transparent; border: 0; }
 .companion-lenses span, .companion-scene-status { font-size: 12px; }
 .companion-lenses button[aria-pressed=true] svg { color: #edbfdf; }
-.companion-scene-status { position: absolute; top: 56px; right: 8px; padding: 4px 9px; border-radius: 12px; color: white; background: #17111ecc; pointer-events: none; }
+.companion-scene-status { position: absolute; top: 56px; right: max(8px,var(--safe-right,0px)); padding: 4px 9px; border-radius: 12px; color: white; background: #17111ecc; pointer-events: none; }
 .companion-lens-off, .companion-no-partner, .companion-call-avatar { position: absolute; inset: 0; margin: 0; display: flex; align-items: center; justify-content: center; }
 .companion-lens-off { flex-direction: column; gap: 8px; font-size: 12px; color: #cfc5d6; }
 .companion-call-avatar :is(img,span) { width: min(32%, 110px); aspect-ratio: 1; object-fit: cover; border-radius: 50%; }
 .companion-call-avatar span { display: grid; place-items: center; background: #55475f; font-size: 32px; }
 .companion-chibi { width: 100%; height: 100%; object-fit: contain; }
-.companion-retry { position: absolute; right: 8px; top: 56px; color: #ffe8c6; background: #342b21; border: 0; border-radius: 7px; padding: 8px; font-size: 12px; }
+.companion-retry { position: absolute; right: max(8px,var(--safe-right,0px)); top: 56px; color: #ffe8c6; background: #342b21; border: 0; border-radius: 7px; padding: 8px; font-size: 12px; }
 .companion-caption {
   grid-area: 2 / 1; align-self: end; justify-self: center; z-index: 1; pointer-events: none;
   max-width: min(90%,38rem); margin-bottom: clamp(10px,2.2cqh,24px);
@@ -122,13 +122,13 @@
 }
 .companion-caption p { margin: 0; font-size: clamp(17px,4.8cqw,23px); line-height: 1.38; }
 .companion-caption .companion-subtitle { margin: 3px 0 0; color: #fff4ff; font-size: clamp(14px,3.6cqw,18px); font-weight: 600; line-height: 1.32; }
-.companion-stage[data-layout=pip] ~ .companion-caption { justify-self: stretch; max-width: none; margin-inline: 10px calc(33% + 18px); }
+.companion-stage[data-layout=pip] ~ .companion-caption { justify-self: stretch; max-width: none; margin-inline: max(10px,var(--safe-left,0px)) calc(33% + 8px + max(10px,var(--safe-right,0px))); }
 @container (max-height: 520px) {
   .companion-caption { margin-bottom: 5px; }
   .companion-caption p { font-size: 17px; }
   .companion-caption .companion-subtitle { font-size: 14px; }
 }
-.companion-controls { flex: none; padding: 8px 14px max(6px,env(safe-area-inset-bottom)); }
+.companion-controls { flex: none; padding: 8px max(14px,var(--safe-right,0px)) max(6px,env(safe-area-inset-bottom)) max(14px,var(--safe-left,0px)); }
 .companion-controls form { padding: 0 3px 0 14px; display: flex; align-items: center; border: 1px solid #847589; border-radius: 24px; background: #17131dd9; }
 .companion-controls form input { min-width: 0; flex: 1; color: #fff; background: transparent; border: 0; }
 .companion-controls form input::placeholder { color: #cfc5d6; }
@@ -150,7 +150,7 @@
 .companion-sheet { display: flex; flex-direction: column; }
 .companion-sheet > header { justify-content: flex-start; gap: 5px; border-bottom: 1px solid #d9cfdf; }
 .companion-sheet h2 { font-size: 18px; font-weight: 600; margin: 0; }
-.companion-sheet-content { overflow: auto; overscroll-behavior: contain; padding: 6px 20px max(24px,env(safe-area-inset-bottom)); }
+.companion-sheet-content { overflow: auto; overscroll-behavior: contain; padding: 6px max(20px,var(--safe-right,0px)) max(24px,env(safe-area-inset-bottom)) max(20px,var(--safe-left,0px)); }
 .companion-sheet section { padding: 15px 0; border-bottom: 1px solid #d9cfdf; }
 .companion-sheet h3 { margin: 0 0 7px; font-size: 13px; font-weight: 650; color: #64586d; }
 .companion-sheet p,.companion-sheet small { font-size: 12px; line-height: 1.65; color: #64586d; }
@@ -198,7 +198,9 @@
 .companion-head-tools { display: flex; align-items: center; justify-self: end; }
 .companion-header .companion-log-entry { display: flex; gap: 3px; justify-content: center; width: auto; min-width: 48px; font-size: 12px; }
 .companion-subtitle, .companion-sheet .companion-log-translation { color: #cfc5d6; font-size: 12px; }
-.companion-scrim { position: absolute; z-index: 6; inset: 0; display: grid; place-items: center; padding: 12px; background: #17111e88; }
+.companion-scrim { position: absolute; z-index: 6; inset: 0; display: grid; place-items: center; padding: 12px max(12px,var(--safe-right,0px)) 12px max(12px,var(--safe-left,0px)); background: #17111e88; }
+/* 遮罩已经让出左右刘海，里面的面板不再让第二次。 */
+:is(.companion-scrim, .companion-tools-scrim) > .companion-sheet { --safe-left: 0px; --safe-right: 0px; }
 .companion-scrim .companion-sheet { position: relative; inset: auto; width: 100%; max-width: 520px; max-height: 84%; min-height: min(240px, 82%); border-radius: 18px; box-shadow: 0 12px 44px #17111e60; overflow: hidden; }
 .companion-scrim .companion-sheet-content { padding: 4px 17px 16px; }
 .companion-log-line p { margin: 4px 0; color: #30263b; font-size: 14px; overflow-wrap: anywhere; }
@@ -218,7 +220,7 @@
   --menu-tint: #f1dfef;
   --menu-display: "Noto Serif SC", "Songti SC", SimSun, serif;
   position: absolute; inset: 0; z-index: 6; display: flex; align-items: flex-end; justify-content: center;
-  padding: 8px 8px max(8px,env(safe-area-inset-bottom)); background: rgb(23 17 30 / 28%); box-sizing: border-box;
+  padding: 8px max(8px,var(--safe-right,0px)) max(8px,env(safe-area-inset-bottom)) max(8px,var(--safe-left,0px)); background: rgb(23 17 30 / 28%); box-sizing: border-box;
 }
 .companion-tools-scrim .companion-sheet {
   position: relative; inset: auto; width: 100%; max-width: 460px; max-height: 92%; overflow: hidden;
@@ -322,7 +324,7 @@
 }
 .companion-tools-scrim :is(.companion-tool-row,.companion-tool-advanced,header button):active { background-color: var(--menu-tint); }
 @container (min-width: 620px) {
-  .companion-tools-scrim { justify-content: flex-end; padding: 16px; }
+  .companion-tools-scrim { justify-content: flex-end; padding: 16px max(16px,var(--safe-right,0px)) 16px max(16px,var(--safe-left,0px)); }
   .companion-tools-scrim .companion-sheet { width: min(44%,430px); max-height: 100%; }
 }
 @media (forced-colors: active) {

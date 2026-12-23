@@ -1073,7 +1073,7 @@ const DateSession: React.FC<DateSessionProps> = ({
 
     return (
         <div className={`h-full w-full relative bg-black overflow-hidden font-sans select-none ${decoratedReading ? 'meeting-reading' : ''}`} data-reading-preset={readingStyle.id} data-statusbar-tone={(isNovelMode && lightReading) || showSettings ? undefined : 'light'} onPointerDownCapture={() => { if (voiceEnabled && apiConfig.ttsProvider === 'elevenlabs') streamingVoice.prime(); }} onClick={handleScreenClick}><style>{readingCss}</style>
-            <div className="absolute inset-x-0 bottom-28 z-[105] pointer-events-auto">
+            <div className="sully-side-inset absolute inset-x-0 bottom-28 z-[105] pointer-events-auto">
                 <StreamingVoiceBar state={streamingVoice.state} onStop={stopDateStream} />
             </div>
             
@@ -1084,7 +1084,7 @@ const DateSession: React.FC<DateSessionProps> = ({
             ></div>
 
             {/* 菜单 / 输入上下叠在最右列，不压住阅读模式批量操作栏。 */}
-            <div className="absolute top-0 right-0 p-4 pt-12 z-[100] flex flex-col items-end gap-2 pointer-events-auto">
+            <div className="absolute top-0 right-0 p-4 pt-12 pr-[max(1rem,var(--safe-right,0px))] z-[100] flex flex-col items-end gap-2 pointer-events-auto">
                 <div className="flex items-start gap-3">
                     <div className="flex flex-col gap-2">
                         <button aria-label={showMenu ? '收起见面菜单' : '打开见面菜单'} onClick={(e) => { e.stopPropagation(); setShowMenu(prev => !prev); setShowVoiceLangPicker(false); }} className={`w-10 h-10 rounded-full flex items-center justify-center border transition-all shadow-lg active:scale-95 ${showMenu ? 'bg-white text-black border-white' : 'bg-black/30 backdrop-blur-md border-white/20 text-white hover:bg-white/20'}`}>
@@ -1196,7 +1196,7 @@ const DateSession: React.FC<DateSessionProps> = ({
 
             {/* 观测协议 OBSERVE — 立绘模式悬浮 HUD（左上角，独立查看可放大） */}
             {observeEnabled && !isNovelMode && hasObservation(observation) && (
-                <div className="absolute top-0 left-0 p-4 pt-12 z-[90] pointer-events-none">
+                <div className="absolute top-0 left-0 p-4 pt-12 pl-[max(1rem,var(--safe-left,0px))] z-[90] pointer-events-none">
                     <div className="pointer-events-auto">
                         <ObserveHUD observation={observation!} variant="hud" charName={char.name} config={char.dateObserve} />
                     </div>
@@ -1205,7 +1205,7 @@ const DateSession: React.FC<DateSessionProps> = ({
 
             {/* Novel Mode View */}
             {isNovelMode && (
-                <div ref={novelScrollRef} onScroll={onReadingScroll} style={{ overflowAnchor: 'none', paddingBottom: readingBottom }} className={`meeting-reading-page absolute inset-0 z-20 overflow-y-auto no-scrollbar pt-24 pb-32 px-8 mask-image-gradient overscroll-contain ${lightReading ? 'bg-[#faf8f5]' : 'bg-black/90 backdrop-blur-sm'}`} onClick={(e) => { e.stopPropagation(); if (showMenu) { setShowMenu(false); setShowVoiceLangPicker(false); return; } setShowInputBox(true); }}>
+                <div ref={novelScrollRef} onScroll={onReadingScroll} style={{ overflowAnchor: 'none', paddingBottom: readingBottom }} className={`meeting-reading-page absolute inset-0 z-20 overflow-y-auto no-scrollbar pt-24 pb-32 pl-[max(2rem,var(--safe-left,0px))] pr-[max(2rem,var(--safe-right,0px))] mask-image-gradient overscroll-contain ${lightReading ? 'bg-[#faf8f5]' : 'bg-black/90 backdrop-blur-sm'}`} onClick={(e) => { e.stopPropagation(); if (showMenu) { setShowMenu(false); setShowVoiceLangPicker(false); return; } setShowInputBox(true); }}>
                     <div ref={novelContentRef} className="min-h-full flex flex-col justify-end">
                         {voiceEnabled && apiConfig.ttsProvider === 'elevenlabs' && <button className="self-center mb-4 rounded-full border border-emerald-300/40 bg-white/90 px-4 py-2 text-xs text-emerald-800" onClick={event => {
                             event.stopPropagation(); stopDateStream();

@@ -358,7 +358,7 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
         const at = images.findIndex(img => img.id === selectedImage.id);
         const album = at < 0 ? [selectedImage] : images;
         return <ImageStage images={album.map(img => ({ sources: [img.url], name: '相册照片' }))} index={Math.max(0, at)} onIndexChange={next => handleImageClick(album[next])}>{view => (
-        <div className="flex flex-col h-full bg-black relative animate-fade-in">
+        <div className="sully-side-bleed flex flex-col h-full bg-black relative animate-fade-in">
             {/* Header */}
             <div className="absolute top-0 left-0 w-full p-4 flex justify-between items-start z-50 pointer-events-none" data-statusbar-tone="light" style={{ paddingTop: 'max(1rem, var(--chrome-top))' }}>
                 <BackButton onClick={() => setView('grid')} variant="solid" className="pointer-events-auto" />
@@ -385,7 +385,7 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
             <div className="flex-1 min-h-0 w-full flex bg-black relative overflow-hidden">{view.stage}</div>
 
             {/* Review & Context Section */}
-            <div className="flex flex-col shrink-0 min-h-0 max-h-[60%] w-full bg-[#161616] border-t border-white/10 z-40 pb-safe">
+            <div className="sully-side-bleed flex flex-col shrink-0 min-h-0 max-h-[60%] bg-[#161616] border-t border-white/10 z-40 pb-safe">
                 {selectedImage.review ? (
                     <div className="flex flex-col min-h-0 p-4 animate-slide-up">
                         <div role="region" aria-label="照片点评" tabIndex={0} className="flex items-start gap-3 min-h-0 overflow-y-auto overscroll-contain touch-pan-y">
@@ -473,7 +473,7 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
 
             {/* Header */}
             {view !== 'detail' && (
-                <div className="bg-white/80 backdrop-blur-xl border-b border-slate-100/60 shrink-0 z-10 sticky top-0" style={{ paddingTop: 'var(--chrome-top)' }}>
+                <div className="sully-side-bleed bg-white/80 backdrop-blur-xl border-b border-slate-100/60 shrink-0 z-10 sticky top-0" style={{ paddingTop: 'var(--chrome-top)' }}>
                     <div className="h-16 flex items-center px-4">
                         <BackButton onClick={handleBack} className="text-slate-600" />
                         <h1 className="text-lg font-semibold text-slate-800 ml-2 tracking-tight">

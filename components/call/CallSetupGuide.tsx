@@ -201,7 +201,7 @@ const CallSetupGuide: React.FC<CallSetupGuideProps> = ({
         aria-modal="true"
         aria-labelledby="call-setup-guide-title"
         tabIndex={-1}
-        className="relative max-h-[88%] w-full overflow-hidden rounded-t-[2.25rem] border-t outline-none"
+        className="sully-side-inset relative max-h-[88%] w-full overflow-hidden rounded-t-[2.25rem] border-t outline-none"
         style={{ color: ink, background: panel, borderColor: line, paddingBottom: 'max(1rem, var(--safe-bottom))' }}
         onClick={event => event.stopPropagation()}
       >

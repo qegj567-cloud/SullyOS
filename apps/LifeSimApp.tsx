@@ -900,7 +900,7 @@ const LifeSimApp: React.FC = () => {
             `}</style>
 
             {/* ── 顶部状态栏 (retro taskbar) ── */}
-            <div className="flex-shrink-0" style={{
+            <div className="sully-side-bleed flex-shrink-0" style={{
                 background: `linear-gradient(180deg, ${pal.titlebar}ee, ${pal.accent}dd)`,
                 paddingTop: topSafePadding,
                 borderBottom: `2px solid ${pal.accent}`,
@@ -987,7 +987,7 @@ const LifeSimApp: React.FC = () => {
 
             {/* ── Festival banner (compact) ── */}
             {(todayFestival || festivalAnnounce) && (
-                <div className="flex-shrink-0 text-center py-1 px-2" style={{
+                <div className="sully-side-bleed flex-shrink-0 text-center py-1 px-2" style={{
                     background: `linear-gradient(90deg, ${pal.titlebar}cc, ${pal.accent}cc)`,
                     fontSize: 10, fontWeight: 700, color: 'white', letterSpacing: '0.05em',
                 }}>

@@ -31,7 +31,7 @@ const ICON_PATH: Record<ConfirmVariant, string> = {
 };
 
 const ConfirmIcon: React.FC<{ variant: ConfirmVariant }> = ({ variant }) => (
-    <div className={`w-12 h-12 mx-auto mb-3.5 rounded-full flex items-center justify-center shrink-0 ${ICON_TONE[variant]}`}>
+    <div className={`w-12 h-12 short:w-10 short:h-10 mx-auto mb-3.5 short:mb-2 rounded-full flex items-center justify-center shrink-0 ${ICON_TONE[variant]}`}>
         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-6 h-6" aria-hidden="true">
             <path strokeLinecap="round" strokeLinejoin="round" d={ICON_PATH[variant]} />
         </svg>
@@ -49,14 +49,14 @@ export const ConfirmDialogCard: React.FC<{
     actions: React.ReactNode;
 }> = ({ title, variant, children, actions }) => (
     // 限高 + 正文内滚：长提醒在小屏上也看得到底部按钮
-    <div className="sully-confirm sully-system-ui relative bg-white text-slate-800 rounded-3xl shadow-2xl w-full max-w-[300px] max-h-full flex flex-col overflow-hidden px-5 pt-6 pb-5 text-center animate-pop-in transform transition-all">
+    <div className="sully-confirm sully-system-ui relative bg-white text-slate-800 rounded-3xl shadow-2xl w-full max-w-[300px] short:max-w-[440px] max-h-full flex flex-col overflow-hidden px-5 pt-6 pb-5 short:pt-5 short:pb-4 text-center animate-pop-in transform transition-all">
         <div className="min-h-0 overflow-y-auto">
             <ConfirmIcon variant={variant} />
             <h3 className="sully-confirm-title text-lg font-bold text-slate-800 leading-6 mb-1.5">{title}</h3>
             <div className="sully-confirm-desc text-sm text-slate-500 leading-relaxed">{children}</div>
         </div>
         {/* 按钮等宽并排；个别长文案在半宽里放不下时在按钮内折行，不撑出卡片 */}
-        <div className="sully-confirm-actions shrink-0 mt-5 grid grid-flow-col auto-cols-fr gap-2.5 [&>button]:whitespace-normal">
+        <div className="sully-confirm-actions shrink-0 mt-5 short:mt-4 grid grid-flow-col auto-cols-fr gap-2.5 [&>button]:whitespace-normal">
             {actions}
         </div>
     </div>
@@ -153,7 +153,7 @@ const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             onClick={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
             onPointerDown={(e) => e.stopPropagation()}
-            className="fixed inset-0 z-[100] flex items-center justify-center p-4 animate-fade-in"
+            className="fixed inset-0 z-[100] flex items-center justify-center p-4 short:pb-[max(1rem,var(--safe-bottom,0px))] animate-fade-in"
             style={{ zIndex }}
         >
             <div className="absolute inset-0 bg-black/40 transition-opacity" onClick={onCancel}></div>

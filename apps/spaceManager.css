@@ -49,7 +49,7 @@
 .sp-note svg{flex:none}
 .sp-root footer{padding:10px 16px calc(10px + var(--safe-bottom,0px));background:#fff;border-top:1px solid #e9e5f5;font-size:13px}
 .sp-root footer span{margin-left:auto;color:var(--sp-muted);margin-right:4px}
-.sp-detail{position:absolute;inset:0;background:#fbfaff;z-index:3;display:flex;flex-direction:column;padding:var(--chrome-top,0px) 0 var(--safe-bottom,0px);overflow-y:auto}
+.sp-detail{position:absolute;inset:0;background:#fbfaff;z-index:3;display:flex;flex-direction:column;padding:var(--chrome-top,0px) var(--safe-right,0px) var(--safe-bottom,0px) var(--safe-left,0px);overflow-y:auto}
 .sp-large{flex:1;min-height:125px;margin:10px 16px}
 .sp-large img{object-fit:contain}
 .sp-lost{background:radial-gradient(ellipse at center,#eeebfb 0%,#fcfbff 80%);border:1px dashed #cbc1ef;max-height:38vh;margin-block:auto}

@@ -297,7 +297,7 @@ const PixelHomeView: React.FC<Props> = ({ charId, charName, charAvatar, userName
       {/* 顶部导航（潜行模式下隐藏，由 MemoryDiveMode 自带头部）。
           顶栏和页签沿用记忆宫殿的浅色样式，切到「像素家园」时头部不跟着换皮；深色只留给下面的像素画面 */}
       {viewMode !== 'dive' && <div
-        className="shrink-0 flex items-center justify-between px-4 pb-2 bg-[#faf5ff]"
+        className="sully-side-bleed shrink-0 flex items-center justify-between px-4 pb-2 bg-[#faf5ff]"
         style={{ paddingTop: 'max(3rem, var(--chrome-top))' }}
       >
         <BackButton
@@ -323,10 +323,10 @@ const PixelHomeView: React.FC<Props> = ({ charId, charName, charAvatar, userName
         </span>
         <div className="w-8" />
       </div>}
-      {viewMode === 'map' && navigation && <div className="shrink-0 px-4 pb-1 bg-[#faf5ff]">{navigation}</div>}
+      {viewMode === 'map' && navigation && <div className="sully-side-bleed shrink-0 px-4 pb-1 bg-[#faf5ff]">{navigation}</div>}
 
-      {/* 主内容区 */}
-      <div className="flex-1 overflow-hidden relative">
+      {/* 主内容区：地图、房间和潜行的画面铺到屏幕边，它们自己让开左右刘海 */}
+      <div className={`flex-1 overflow-hidden relative -ml-[var(--safe-left,0px)] -mr-[var(--safe-right,0px)] ${viewMode === 'map' || viewMode === 'room' || viewMode === 'dive' ? '' : 'sully-side-inset'}`}>
         {viewMode === 'map' && (
           <PixelHomeMap homeState={homeState} assets={assets}
             charSprite={pixelCharSprite || charAvatar} userName={userName} onEnterRoom={handleEnterRoom}
@@ -376,7 +376,7 @@ const PixelHomeView: React.FC<Props> = ({ charId, charName, charAvatar, userName
 
       {/* 底部工具栏 */}
       {viewMode === 'map' && (
-        <div className="shrink-0 bg-slate-800/90 backdrop-blur-sm border-t border-slate-700/50" style={{ paddingBottom: 'var(--safe-bottom, 0px)' }}>
+        <div className="sully-side-bleed shrink-0 bg-slate-800/90 backdrop-blur-sm border-t border-slate-700/50" style={{ paddingBottom: 'var(--safe-bottom, 0px)' }}>
           <div className="flex items-center justify-around px-4 py-2">
             <BottomTab label="家园" active onClick={() => setViewMode('map')} />
             <BottomTab label="🌀潜行" onClick={handleEnterDive} />

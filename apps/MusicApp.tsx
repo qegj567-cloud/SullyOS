@@ -178,7 +178,7 @@ const MusicApp: React.FC = () => {
 
   // ════════════════ 搜索页 ════════════════
   const renderSearch = () => (
-    <div className="flex flex-col h-full relative"
+    <div className="sully-side-inset flex flex-col h-full relative"
       style={{ background: `linear-gradient(180deg, #ffffff 0%, ${C.bg} 50%, ${C.bgDeep} 100%)` }}>
       <BokehBg />
       <MizuHeader
@@ -295,7 +295,7 @@ const MusicApp: React.FC = () => {
   const renderPlayer = () => {
     if (!current) return null;
     return (
-      <div className="flex flex-col h-full relative"
+      <div className="sully-side-inset flex flex-col h-full relative"
         style={{ background: `linear-gradient(180deg, #ffffff 0%, ${C.bg} 60%, ${C.bgDeep} 100%)` }}>
         <BokehBg />
         <MizuHeader title="正在播放" onBack={() => setView(neteaseOn ? 'search' : 'local')} />
@@ -493,7 +493,7 @@ const MusicApp: React.FC = () => {
     };
     const followsCentral = !cfg.workerUrl.trim();
     return (
-      <div className="flex flex-col h-full relative"
+      <div className="sully-side-inset flex flex-col h-full relative"
         style={{ background: `linear-gradient(180deg, #ffffff 0%, ${C.bg} 50%, ${C.bgDeep} 100%)` }}>
         <BokehBg />
         <MizuHeader title="设置" onBack={() => setView('search')} />
@@ -646,7 +646,8 @@ const MusicApp: React.FC = () => {
   };
 
   return (
-    <div className="absolute inset-0 overflow-hidden">
+    // 左右边距由各页自己加，背景渐变才能铺到屏幕边
+    <div className="absolute inset-0 px-0 overflow-hidden">
       {neteaseOn && view === 'search' && renderSearch()}
       {view === 'player' && renderPlayer()}
       {neteaseOn && view === 'settings' && renderSettings()}
@@ -706,11 +707,11 @@ const MusicApp: React.FC = () => {
         };
 
         return (
-          <div className="absolute inset-0 z-50 flex flex-col"
+          <div className="sully-side-inset absolute inset-0 z-50 flex flex-col"
             style={{ background: `linear-gradient(180deg, #ffffff 0%, ${C.bg} 60%, ${C.bgDeep} 100%)` }}>
             <BokehBg />
             {/* Header */}
-            <div className="relative z-10 shizuku-glass-strong"
+            <div className="sully-side-bleed relative z-10 shizuku-glass-strong"
               style={{ borderBottom: `1px solid rgba(255,255,255,0.3)`, paddingTop: 'var(--chrome-top)' }}>
               <div className="flex items-center justify-between h-12 px-4">
                 <button onClick={() => setShowLyricSync(false)} className="text-[11px] px-2 py-1 rounded-full" style={{ color: C.muted }}>取消</button>

@@ -1,7 +1,7 @@
 .subtitle-settings-page { position: fixed; inset: 0; width: 100%; height: var(--app-visible-height, 100dvh); max-width: none; max-height: 100dvh; margin: 0; padding: 0; border: 0; background: #f7f7f9; color: #30343c; font-family: system-ui, 'PingFang SC', sans-serif; }
 .subtitle-settings-page[open] { display: flex; flex-direction: column; animation: subtitle-settings-enter 140ms ease-out; }
 .subtitle-settings-page::backdrop { background: #f7f7f9; }
-.subtitle-settings-header { flex: none; padding: calc(var(--chrome-top, var(--safe-top, 0px)) + 8px) 16px 8px; display: grid; grid-template-columns: 74px 1fr 74px; align-items: center; border-bottom: 1px solid #e8e8ed; background: #fdfdfd; }
+.subtitle-settings-header { flex: none; padding: calc(var(--chrome-top, var(--safe-top, 0px)) + 8px) max(16px, var(--safe-right, 0px)) 8px max(16px, var(--safe-left, 0px)); display: grid; grid-template-columns: 74px 1fr 74px; align-items: center; border-bottom: 1px solid #e8e8ed; background: #fdfdfd; }
 .subtitle-settings-header h2 { font-size: 15px; font-weight: 600; margin: 0; text-align: center; }
 .subtitle-settings-header button { display: flex; gap: 4px; align-items: center; min-height: 44px; color: #696078; font-size: 13px; background: transparent; border: 0; padding: 0; cursor: pointer; }
 .subtitle-settings-header button span { font-size: 30px; line-height: 1; font-weight: 300; }

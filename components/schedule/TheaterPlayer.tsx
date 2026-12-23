@@ -128,7 +128,7 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
         <dialog ref={dialog} aria-label="日程小剧场" className="m-0 w-full h-full max-w-none max-h-none p-0 border-0"
             onCancel={event => { event.preventDefault(); onClose(); }}>
         <div
-            className="fixed inset-0 z-[120] flex flex-col overflow-hidden text-white"
+            className="sully-side-inset fixed inset-0 z-[120] flex flex-col overflow-hidden text-white"
             style={{ background: `radial-gradient(130% 90% at 50% -5%, hsl(${HUE},42%,15%), hsl(${HUE},48%,7%) 62%, #050409)` }}
         >
             {/* 背景：角色看板图做底，重压暗 + 紫，营造「赛博后台」氛围 */}

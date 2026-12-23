@@ -348,3 +348,9 @@ HTML 卡片仍在独立 iframe 沙盒中；白框控制其外层和排版，不�
 ### 剧情放映厅的阅读美化
 
 制作器在 `.meeting-reading` 下展示角色摘要 `.meeting-story-summary`、底栏 `.meeting-story-footer`、备注 `.meeting-story-note`、输入框容器 `.meeting-story-composer` 和输入文字 `.meeting-story-input`。统一底色时在根上设置 `--meeting-paper`，卡片和底栏默认跟随纸色。用 `--meeting-story-bar`、`--meeting-story-card`、`--meeting-story-line` 单独调整底色或边线，标签、说明与输入字号分别用 `--meeting-story-label-size`、`--meeting-story-meta-size`、`--meeting-story-input-size`。在单个容器上重设变量即可局部覆盖。校验、预览与安装沿用剧情美化包格式。
+
+## 横屏的左右让位
+
+手机横过来、左右有刘海时，`.sully-chat-root` 的左右内边距由应用接管（`components/chat/chatSideInset.css`，盖过作品里写的左右 `padding`），保证顶栏按钮和输入栏不落进刘海区；背景照旧铺满。没有左右安全区时（竖屏、电脑、没有刘海的机型）不生效，作品写的内边距照常。
+
+默认外观下顶栏和输入栏的底色铺回屏幕边。聊天写过白框时根节点带 `data-sully-own-chrome`，这两条栏留在内移后的范围里，边框、外边距和宽度全按作品来，不叠加铺底。`data-sully-*` 和 `.sully-side-*` 是应用内部用的，作品里不要依赖。

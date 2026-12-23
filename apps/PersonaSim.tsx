@@ -1017,7 +1017,7 @@ const AppView: React.FC<{ app: NonNullable<Beat['app']>; char: CharacterProfile 
 // ============================================================
 const Shell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     return (
-    <div className="absolute inset-0 z-[80] flex flex-col overflow-hidden text-white" data-statusbar-tone="light" style={{ background: '#07080c' }}>
+    <div className="sully-side-inset absolute inset-0 z-[80] flex flex-col overflow-hidden text-white" data-statusbar-tone="light" style={{ background: '#07080c' }}>
         <div className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(130% 80% at 50% 0%, #1a1726 0%, #0a0b12 60%, #07080c 100%)' }} />
         <div className="absolute inset-0 pointer-events-none" style={{ background: 'linear-gradient(to bottom, rgba(7,8,12,0.4), rgba(7,8,12,0.2) 40%, rgba(7,8,12,0.9))' }} />
         <div className="relative z-10 flex flex-col flex-1 min-h-0">{children}</div>

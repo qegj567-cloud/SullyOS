@@ -150,7 +150,7 @@ export default function SpaceManager(){
     };
     const changePage=(by:number)=>{setPage(currentPage+by);top();};
     return <div className={'sp-root '+(!data || busy?'sp-welcome':'sp-results')}>
-        <header><BackButton onClick={back} className="text-slate-600"/>
+        <header className="sully-side-bleed"><BackButton onClick={back} className="text-slate-600"/>
             <b>空间管家</b>
             <button aria-label="重新扫描" disabled={!data || !!busy} onClick={()=>void refresh()}>{data&&!busy&&<ArrowClockwise size={21}/>}</button>
         </header>
@@ -201,7 +201,7 @@ export default function SpaceManager(){
                 </article>)}</div>:<div className="sp-empty"><ShieldCheck size={36}/>{photos.length?'此范围暂无符合条件的图片':'当前用户暂无可显示的本机图片'}</div>}
                 {rows.length>36&&<div className="sp-pages"><button disabled={!currentPage} onClick={()=>changePage(-1)}>上一页</button>{currentPage+1} / {Math.ceil(rows.length/36)}<button disabled={(currentPage+1)*36>=rows.length} onClick={()=>changePage(1)}>下一页</button></div>}
             </div></div>
-            <footer>
+            <footer className="sully-side-bleed">
                 <button className="sp-link" disabled={!eligible.length} onClick={()=>{const next=new Set(selected);eligible.forEach(p=>full?next.delete(p.id):next.add(p.id));setSelected(next);}}>{eligible.length>0&&full?'取消本页':'全选本页'}</button>
                 <span aria-live="polite">已选 {chosen.length} 项</span>
                 <button className="sp-primary" disabled={!chosen.length} onClick={()=>void remove()}><Trash size={17}/>清理</button>

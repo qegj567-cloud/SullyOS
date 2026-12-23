@@ -132,7 +132,7 @@ const GameHeader: React.FC<{
     affinity?: number | null;
     charAvatar?: string;
 }> = ({ title, subtitle, onBack, affinity, charAvatar }) => (
-    <div className="shrink-0 relative">
+    <div className="sully-side-bleed shrink-0 relative">
         {/* Decorative spiral dots */}
         <div className="absolute left-1 top-0 bottom-0 flex flex-col items-center justify-center gap-1.5 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
             {[0, 1, 2, 3, 4].map(i => (
@@ -1157,7 +1157,7 @@ const GuidebookApp: React.FC = () => {
         return (
             <GameFrame>
                 {/* Cinematic header - no standard GameHeader */}
-                <div className="shrink-0 relative overflow-hidden" data-statusbar-tone="light" style={{ background: 'linear-gradient(135deg, rgba(30,20,40,0.85) 0%, rgba(60,30,50,0.7) 50%, rgba(40,20,50,0.85) 100%)', paddingTop: 'var(--chrome-top)' }}>
+                <div className="sully-side-bleed shrink-0 relative overflow-hidden" data-statusbar-tone="light" style={{ background: 'linear-gradient(135deg, rgba(30,20,40,0.85) 0%, rgba(60,30,50,0.7) 50%, rgba(40,20,50,0.85) 100%)', paddingTop: 'var(--chrome-top)' }}>
                     <div className="absolute inset-0 opacity-10" style={{ backgroundImage: 'repeating-linear-gradient(90deg, transparent, transparent 3px, rgba(255,255,255,0.03) 3px, rgba(255,255,255,0.03) 4px)' }} />
                     <div className="flex items-center gap-3 px-4 py-3 relative z-10">
                         <BackButton onClick={closeApp} className="text-white/70" />
@@ -1392,7 +1392,7 @@ const GuidebookApp: React.FC = () => {
         return (
             <GameFrame>
                 {/* Cinematic header matching lobby style */}
-                <div className="shrink-0 relative overflow-hidden" data-statusbar-tone="light" style={{ background: 'linear-gradient(135deg, rgba(30,20,40,0.85) 0%, rgba(60,30,50,0.7) 50%, rgba(40,20,50,0.85) 100%)', paddingTop: 'var(--chrome-top)' }}>
+                <div className="sully-side-bleed shrink-0 relative overflow-hidden" data-statusbar-tone="light" style={{ background: 'linear-gradient(135deg, rgba(30,20,40,0.85) 0%, rgba(60,30,50,0.7) 50%, rgba(40,20,50,0.85) 100%)', paddingTop: 'var(--chrome-top)' }}>
                     <div className="absolute inset-0 opacity-10" style={{ backgroundImage: 'repeating-linear-gradient(90deg, transparent, transparent 3px, rgba(255,255,255,0.03) 3px, rgba(255,255,255,0.03) 4px)' }} />
                     <div className="flex items-center gap-3 px-4 py-3 relative z-10">
                         <BackButton onClick={backToLobby} className="text-white/70" />

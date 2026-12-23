@@ -211,7 +211,7 @@ const XhsFreeRoamApp: React.FC = () => {
         if (!showCharPicker) return null;
         return (
             <div className="fixed inset-0 z-50 bg-black/30" onClick={() => setShowCharPicker(false)}>
-                <div className="absolute top-14 left-4 right-4 bg-white rounded-2xl shadow-xl border border-slate-100 overflow-hidden animate-fade-in" onClick={e => e.stopPropagation()}>
+                <div className="absolute top-14 left-[max(1rem,var(--safe-left,0px))] right-[max(1rem,var(--safe-right,0px))] bg-white rounded-2xl shadow-xl border border-slate-100 overflow-hidden animate-fade-in" onClick={e => e.stopPropagation()}>
                     <div className="p-3 border-b border-slate-50">
                         <p className="text-xs font-bold text-slate-400">选择角色</p>
                         {/* 分组筛选（没建分组时不渲染），白底下拉走浅色 */}
@@ -250,7 +250,7 @@ const XhsFreeRoamApp: React.FC = () => {
     if (characters.length === 0) {
         return (
             <div className="h-full flex flex-col bg-gradient-to-b from-rose-50 to-white">
-                <div className="flex items-center px-4 py-3 border-b border-slate-100" style={{ paddingTop: 'max(0.75rem, var(--chrome-top))' }}>
+                <div className="sully-side-bleed flex items-center px-4 py-3 border-b border-slate-100" style={{ paddingTop: 'max(0.75rem, var(--chrome-top))' }}>
                     <BackButton onClick={closeApp} className="text-slate-600" />
                     <h1 className="text-base font-bold text-slate-800 ml-1">自由活动</h1>
                 </div>
@@ -673,7 +673,7 @@ const XhsFreeRoamApp: React.FC = () => {
     return (
         <div className="h-full flex flex-col bg-gradient-to-b from-rose-50 to-white">
             {/* Header */}
-            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 shrink-0" style={{ paddingTop: 'max(0.75rem, var(--chrome-top))' }}>
+            <div className="sully-side-bleed flex items-center justify-between px-4 py-3 border-b border-slate-100 shrink-0" style={{ paddingTop: 'max(0.75rem, var(--chrome-top))' }}>
                 <div className="flex items-center gap-2">
                     <BackButton onClick={closeApp} className="text-slate-600" />
                     {/* Character selector */}
@@ -723,7 +723,7 @@ const XhsFreeRoamApp: React.FC = () => {
             )}
 
             {!isRunning && (
-                <div className="shrink-0 flex border-b border-slate-100 bg-white px-4">
+                <div className="sully-side-bleed shrink-0 flex border-b border-slate-100 bg-white px-4">
                     <button
                         onClick={() => setViewMode('profile')}
                         className={`flex-1 py-3 flex items-center justify-center gap-1.5 text-xs font-medium border-b-2 transition-colors ${viewMode === 'profile' ? 'text-rose-500 border-rose-400' : 'text-slate-400 border-transparent'}`}
@@ -745,7 +745,7 @@ const XhsFreeRoamApp: React.FC = () => {
             {isRunning ? renderLivePanel() : viewMode === 'profile' ? renderProfile() : renderHistory()}
 
             {/* Bottom action area */}
-            <div className="shrink-0 px-4 pb-5 pt-3 border-t border-slate-100 bg-white/80 backdrop-blur-sm">
+            <div className="sully-side-bleed shrink-0 px-4 pb-5 pt-3 border-t border-slate-100 bg-white/80 backdrop-blur-sm">
                 {!isRunning && roamCharId === char?.id && <GenerationStatus generation={generation} onRetry={handleStart} className="mb-3" text={{ lead: '自由活动已中断，完成的部分已保留。' }} />}
                 <button
                     onClick={isRunning ? generation.stop : handleStart}

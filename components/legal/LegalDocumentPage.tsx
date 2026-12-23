@@ -33,7 +33,7 @@ const renderItems = (list: LegalList) => list.items.map((item, i) => <li key={i}
 export const MarkdownDocumentPage: React.FC<{ title: string; source: string; onBack?: () => void; action?: React.ReactNode }> = ({ title, source, onBack, action }) => {
     const blocks = useMemo(() => parseLegalMarkdown(source), [source]);
     return (
-        <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-[10000] flex flex-col bg-white text-slate-700 [color-scheme:light]">
+        <div role="dialog" aria-modal="true" aria-label={title} className="sully-side-inset fixed inset-0 z-[10000] flex flex-col bg-white text-slate-700 [color-scheme:light]">
             <header className="shrink-0 border-b border-slate-200" style={{ paddingTop: 'var(--safe-top, 0px)' }}>
                 <div className="relative flex h-12 items-center justify-center px-12">
                     {onBack && (

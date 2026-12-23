@@ -52,4 +52,8 @@ describe('furniture-local action menus',()=>{
    if(x===width-2)expect(layout.side).toBe('left');
   }
  });
+ it('keeps the arc out of the landscape notch areas',()=>{
+  for(const x of [0,842]){const layout=interactionArcLayout({x,y:388,width:844,height:390,count:4,insetLeft:59,insetRight:59});
+   expect(layout.left).toBeGreaterThanOrEqual(59);expect(layout.left+layout.width).toBeLessThanOrEqual(844-59);}
+ });
 });

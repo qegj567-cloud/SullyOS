@@ -12,7 +12,8 @@ export default function Home3DEntry({onDefinitionChange, beforeEnter, onFigures,
   const saved = isHomeDefinition(definition) ? definition : undefined;
   if (!saved || editing) return <HomeDefinitionForm style={formStyle} value={saved} recommendSchedule={!isScheduleFeatureOn(props.character)} onBack={() => saved ? setEditing(false) : props.onBack()} onSave={value => {onDefinitionChange(value); setEditing(false);}} />;
   if (beforeEnter) return <>{beforeEnter}</>;
-  return <div className="relative h-full w-full">
+  // 3D 画面铺到屏幕边，横屏左右刘海由各控件自己让开
+  return <div className="relative h-full w-full px-0">
     <Home3DView {...props} onDefinition={()=>setEditing(true)} onFigures={onFigures}/>
   </div>;
 }

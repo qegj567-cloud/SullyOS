@@ -564,13 +564,13 @@ ${chapterText.substring(0, 200000)}
     };
 
     return (
-        <div className={`h-full w-full flex flex-col font-serif ${activeTheme.bg} transition-colors duration-500 relative`}>
+        <div className={`sully-side-inset h-full w-full flex flex-col font-serif ${activeTheme.bg} transition-colors duration-500 relative`}>
             {confirmDialog}
 
             {/* Header */}
             {/* Removed 'sticky top-0' to fix layout overlap. It is now a standard flex child. */}
             <div
-                className={`flex flex-col border-b border-black/5 shrink-0 z-20 backdrop-blur-md ${activeTheme.bg}/90 transition-all`}
+                className={`sully-side-bleed flex flex-col border-b border-black/5 shrink-0 z-20 backdrop-blur-md ${activeTheme.bg}/90 transition-all`}
                 data-statusbar-tone={activeTheme.id === 'midnight' ? 'light' : undefined}
                 style={{ paddingTop: 'var(--chrome-top)' }}
             >
@@ -603,7 +603,7 @@ ${chapterText.substring(0, 200000)}
             </div>
 
             {/* Style Bar (Non-sticky to prevent overlap) */}
-            <div className={`z-10 ${activeTheme.bg}/95 backdrop-blur-md border-b border-black/5 shadow-sm`}>
+            <div className={`sully-side-bleed z-10 ${activeTheme.bg}/95 backdrop-blur-md border-b border-black/5 shadow-sm`}>
                 <div className="px-4 py-2 flex items-center justify-between">
                     <div className="flex items-center gap-3 overflow-x-auto no-scrollbar flex-1 mr-4">
                         <div className="flex items-center gap-2 shrink-0">
@@ -676,7 +676,7 @@ ${chapterText.substring(0, 200000)}
             </div>
 
             {/* Input */}
-            <div className={`absolute bottom-0 w-full bg-white/95 backdrop-blur-xl border-t border-slate-200 z-30 transition-transform duration-300 font-sans shadow-[0_-5px_20px_rgba(0,0,0,0.05)] pb-safe`}>
+            <div className={`absolute bottom-0 left-0 w-full pl-[var(--safe-left,0px)] pr-[var(--safe-right,0px)] bg-white/95 backdrop-blur-xl border-t border-slate-200 z-30 transition-transform duration-300 font-sans shadow-[0_-5px_20px_rgba(0,0,0,0.05)] pb-safe`}>
                 <div className="flex gap-2 px-4 py-2 text-xs border-b border-slate-100 overflow-x-auto no-scrollbar">
                     <button onClick={() => setGenOptions({...genOptions, write: !genOptions.write})} className={`px-3 py-1.5 rounded-full text-xs font-bold border flex items-center gap-1.5 ${genOptions.write ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-500 border-slate-200'}`}>续写正文</button>
                     <button onClick={() => setGenOptions({...genOptions, comment: !genOptions.comment})} className={`px-3 py-1.5 rounded-full text-xs font-bold border flex items-center gap-1.5 ${genOptions.comment ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-500 border-slate-200'}`}>角色吐槽</button>
