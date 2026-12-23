@@ -127,6 +127,7 @@ import { DISCARD_TRACE_STORAGE, startStepTrace, type StepTraceWriter } from '../
 import { INSTALLED_APPS, HIDDEN_APP_NAMES, DOCK_APPS, DEV_ONLY_APP_IDS, isAppInPackage } from '../constants';
 import { isAnalyticsRequestUrl, trackDiaryEvent, trackEvent, shouldReportSnapshot, trackDataScaleOnce, trackCurrentAppearanceOnce, trackContractSettingsOnce, trackCurrentCharSettingsOnce, trackCurrentFeaturesOnce, trackCurrentSARFeaturesOnce } from '../utils/analytics';
 import { loadChatInputPreferences, saveChatInputPreferences } from '../utils/chatInputPreferences';
+import { isAppDisabled } from '../utils/disabledApps';
 import { isUsageReminderEnabled, setUsageReminderEnabled } from '../utils/usageReminder';
 import { collectContractAppearance, collectAppearance, collectSpecialHome, collectCharSettings, collectDataScale, collectFeatureFlagsAsync, collectSARFeatureFlags } from '../utils/analyticsSnapshot';
 import { parseSparkRetention, readSparkRetention, saveSparkRetention, SPARK_RETENTION_KEY } from '../utils/sparkRetention';
@@ -2949,6 +2950,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
       // 「彼方」自主登入 —— 独立调度，复用同一批 refs 拿最新状态
       const runVR = async (charId: string, room?: string, letterId?: string, manual?: boolean, sarActivity?: VRSARActivity) => {
+          // 停用期间只跳过、不撤调度：调度器在回调前已记下这次到期，重新启用后按间隔继续，不会补跑
+          if (isAppDisabled(AppID.VRWorld)) return;
           const char = charactersRef.current.find(c => c.id === charId);
           // 调度表里还排着队，角色却已经不接入了（或者压根被删了）：这条调度不该继续存在。
           // 就地撤掉并留一行记录 —— 不撤的话它会一直空转，而空转是完全静默的，

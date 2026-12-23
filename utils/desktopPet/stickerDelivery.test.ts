@@ -2,6 +2,8 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import JSZip from 'jszip';
 import { DB, openDB } from '../db';
 import { getBlobForRef } from '../blobRef';
+import { AppID } from '../../types';
+import { writeDisabledApps } from '../disabledApps';
 import { ChatPrompts } from '../chatPrompts';
 import { commitSpaceRows } from '../userSpaceData';
 import { saveUserSpaces } from '../userSpaces';
@@ -203,4 +205,12 @@ it('待收卡经文字＋媒体或全量备份还原仍可签收，补图不覆�
     const installed = (await DB.getEmojis())[0];
     expect((await getBlobForRef(installed.url))?.size).toBe(png.size);
     expect(await (await getBlobForRef(installed.chibiSource!.projectRef))!.text()).toEqual(await project.text());
+});
+
+it('桌宠停用期间不提起也不签收，礼物留到重新启用后的下一次回复', async () => {
+    await deliverStickerPack(a, [heart], options);
+    writeDisabledApps([AppID.DesktopPet]);
+    expect(await prepareStickerDelivery(a.id)).toBeUndefined();
+    writeDisabledApps([]);
+    expect((await prepareStickerDelivery(a.id))?.packIds).toHaveLength(1);
 });

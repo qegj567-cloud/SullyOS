@@ -1,6 +1,7 @@
 import { resolveCharTimeZone, socialReadingClock } from './timezone';
 import {FRIEND_POST_TEXT_LIMIT, FRIEND_COMMENT_TEXT_LIMIT} from './friendFeedLimits';
-import type {CharacterProfile, UserProfile} from '../types';
+import {AppID, type CharacterProfile, type UserProfile} from '../types';
+import {isAppDisabled} from './disabledApps';
 import type {ApiCallMeta} from './apiCallLog';
 import type {CustomAppWriteEffect, CustomAppWriteOrigin} from './customApps/types';
 import {DB, openDB} from './db';
@@ -95,6 +96,8 @@ export async function prepareFriendFeedEmotionTask(
 ): Promise<{id: string; prompt: string; npcOnly?: FriendNpcOnlyRound; publicDiscussion?: boolean; commentPhotos?: FriendCommentPhotos;
     /** 只对着一条动态的请求（接话、刷新评论）才有：这条动态是自定义 App 发的，调用记录里标出是哪个 App 的哪个入口引出来的。 */
     callSource?: ApiCallMeta['initiatedBy']} | undefined> {
+    // 停用后所有入口都拿不到任务，也不去同步微博评论（docs/builtin-app-toggle.md）。
+    if (isAppDisabled(AppID.FriendFeed)) return;
     if (forceJobId && source !== 'immediate') return;
     if (!forceJobId && source === 'emotion' && random() >= FRIEND_FEED_BROWSE_PROBABILITY) return;
     // Only the selected character's readable candidates may be hydrated. No extra LLM request.
@@ -357,11 +360,13 @@ export async function landFriendFeedEmotionAction(charId: string, action: unknow
     const landed = await transact(charId, (feed, state, char, tx, characters, user) => {
         const request = state.requests.find(r => r.id === row.requestId);
         if (!request) return reject('本次生成任务已结束，请重新刷新');
-        if(!request.identityStamp||request.identityStamp!==friendGraphStamp(feed)) {
+        // 停用前发出的请求晚到时一并丢弃，并释放它占着的接话和通知
+        const disabled=isAppDisabled(AppID.FriendFeed);
+        if(disabled||!request.identityStamp||request.identityStamp!==friendGraphStamp(feed)) {
             state.requests=state.requests.filter(r=>r.id!==request.id);
             for(const job of feed.replyJobs||[])if(job.lease?.id===request.id)delete job.lease;
             for(const notice of feed.notices||[])if(notice.lease?.id===request.id)delete notice.lease;
-            return reject('生成期间账号或关系设置发生变化，请重新刷新');
+            return reject(disabled?'哔哔已停用，内容未保存':'生成期间账号或关系设置发生变化，请重新刷新');
         }
         if (source && ((request.source && request.source !== source) || (source === 'emotion' && request.jobId))) return false;
         if (['refresh','comments'].includes(request.source||'') && (!request.refreshLeaseId || feed.refreshLease?.id !== request.refreshLeaseId || feed.refreshLease.until <= Date.now())) return reject('本次刷新已过期或被其他窗口替换，请重新刷新');

@@ -3,7 +3,8 @@ import { resolveCharTimeZone } from '../timezone';
 import { resolveDialogueApi } from '../characterApi';
 import { acquireCharacterModule, consumeCharacterModule, characterModuleAllowance, characterModuleCount } from './sarCharacterCommerce';
 import { rollSARActivity, sarActivityPool } from './activityChoices';
-import type { VRSARActivity } from '../../types';
+import { AppID, type VRSARActivity } from '../../types';
+import { isAppDisabled } from '../disabledApps';
 import { newSARPurchaseId } from './sarCommerce';
 import { applyKanataTitle, extractKanataTitle } from './kanataTitle';
 import { loadCharacterContextMessages } from '../chatContextRange';
@@ -432,7 +433,7 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
             guestbook = await DB.getVRGuestbook();
             let hotTopics: string[] = [];
             try {
-                const snap: any = await DB.getLatestHotNewsSnapshot();
+                const snap: any = isAppDisabled(AppID.HotNews) ? null : await DB.getLatestHotNewsSnapshot();
                 const items: any[] = snap?.items || snap?.list || [];
                 hotTopics = items.map(it => it?.title || it?.name || it?.desc).filter(Boolean);
             } catch { /* 热点拉不到就不聊 */ }
@@ -445,7 +446,7 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
             // 写新信时可借的新闻热点（让"分享新闻/锐评热点"这类信有真实素材，否则模型只能瞎编）
             let poHotTopics: string[] = [];
             try {
-                const snap: any = await DB.getLatestHotNewsSnapshot();
+                const snap: any = isAppDisabled(AppID.HotNews) ? null : await DB.getLatestHotNewsSnapshot();
                 const items: any[] = snap?.items || snap?.list || [];
                 poHotTopics = items.map(it => it?.title || it?.name || it?.desc).filter(Boolean);
             } catch { /* 热点拉不到就不聊 */ }

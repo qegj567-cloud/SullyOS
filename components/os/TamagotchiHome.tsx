@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState, useRef, useCallback } from 'react';
 import { useOS } from '../../context/OSContext';
 import { INSTALLED_APPS, Icons } from '../../constants';
+import { useDisabledApps } from '../../utils/disabledApps';
 import { createPortal } from 'react-dom';
 import { AppID, CharacterProfile, RoomItem, DailySchedule, ScheduleSlot } from '../../types';
 import { DB } from '../../utils/db';
@@ -655,7 +656,7 @@ const WorldPortals = React.memo<{ onHome: () => void; onDream: () => void }>(({ 
         { key: 'home', label: '家园', en: 'HOME', icon: ICON.door, onClick: onHome },
         { key: 'kanata', label: kanata.app.name, en: kanata.replaced ? 'APP' : 'KANATA', icon: kanata.replaced ? kanata.icon : <Icons.VRWorld className="w-full h-full" /> },
         { key: 'dream', label: '梦境', en: 'DREAM', icon: ICON.moon, onClick: onDream },
-    ];
+    ].filter(p => p.key !== 'kanata' || !kanata.props.hidden);
     return (
         <div className="absolute right-3 z-[35] flex flex-col items-center" style={{ top: 'calc(var(--chrome-top, var(--safe-top, 0px)) + 10rem)' }}>
             {portals.map((p, i) => (
@@ -1054,9 +1055,10 @@ const TamagotchiHome: React.FC = () => {
         }
     }, [char, schedule, userProfile, apiConfig]);
 
+    const disabledApps = useDisabledApps();
     const drawerApps = useMemo(
-        () => INSTALLED_APPS.filter(a => a.id !== AppID.CharCreatorDev || devDebugVisible),
-        [devDebugVisible]
+        () => INSTALLED_APPS.filter(a => (a.id !== AppID.CharCreatorDev || devDebugVisible) && !disabledApps.has(a.id)),
+        [devDebugVisible, disabledApps]
     );
 
     const overlayOpen = drawerOpen || paletteOpen || scrollOpen || phoneOpen || theater;

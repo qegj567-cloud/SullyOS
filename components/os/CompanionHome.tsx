@@ -21,6 +21,7 @@ import { useOS } from '../../context/OSContext';
 import { useHomeShortcuts, type HomeShortcut } from './HomeShortcuts';
 import { AppID, type AvatarTouchRegion, type CompanionStartupSettings, type CompanionTouchReaction, type CompanionTouchSettings, type DailySchedule } from '../../types';
 import { Icons, INSTALLED_APPS } from '../../constants';
+import { useDisabledApps } from '../../utils/disabledApps';
 import VRMVideoCallStage from '../call/VRMVideoCallStage';
 import { ScheduleFullscreenViewer } from '../schedule/ScheduleHomeWidget';
 import type { AvatarMotionState } from '../call/VRMAvatarCanvas';
@@ -386,6 +387,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
     unreadMessages,
   } = useOS();
   const shortcut = useHomeShortcuts();
+  const disabledApps = useDisabledApps();
   const hasUnread = useMemo(() => Object.values(unreadMessages).some(count => count > 0), [unreadMessages]);
   const character = useMemo(
     () => characters.find(item => item.id === activeCharacterId) || characters[0] || null,
@@ -3442,7 +3444,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
             </div>
             <div className="max-h-[calc(52vh-3.4rem)] overflow-y-auto px-3 py-3 no-scrollbar">
               <div className="grid grid-cols-4 gap-x-2 gap-y-3">
-                {COMPANION_STAR_APPS.map(item => {
+                {COMPANION_STAR_APPS.filter(item => !disabledApps.has(item.id)).map(item => {
                   const Icon = Icons[item.icon];
                   return (
                     <button

@@ -3,10 +3,11 @@
 // 过没过审只看包的指纹在审核名单里的状态（docs/custom-apps.md「审核」），列表页和安装页打开时各拉一次名单。
 // 包从四条路进安装页：选文件、协同工作做的、用安装链接下载的过审包、在「浏览 App」里点的（docs/custom-apps.md「安装的几条路」）。
 // iOS 包只装得了、跑得了过审的 App：没有「导入 App 包」和开发文档，从备份带来的未审 App 能看、能导出、能卸载，不能打开。
+// 内置应用的停用和启用也在这里，见 docs/builtin-app-toggle.md。
 // 敏感标签不存进已装记录，显示时拿指纹对本机存的名单现查。iOS 包里带标的记作未审，同样变淡、打不开，行上显示标签而不是「未经审核」。
 import React, { useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
-import { CaretRight, CircleNotch, DownloadSimple, GlobeHemisphereWest, LinkSimple, PencilSimple, Storefront } from '@phosphor-icons/react';
+import { CaretRight, CircleNotch, DownloadSimple, GlobeHemisphereWest, LinkSimple, PencilSimple, SquaresFour, Storefront } from '@phosphor-icons/react';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { formatBytes } from '../utils/format';
@@ -50,6 +51,7 @@ import { readStoredCustomAppReviewList } from '../utils/customApps/reviewList';
 import { refreshCustomAppReview } from '../utils/customApps/reviewSync';
 import { CustomAppInstallRefusedError, canOpenCustomApp, reviewSourceOf } from '../utils/customApps/installed';
 import { packageHas } from '../utils/iosPackage';
+import BuiltinAppList from '../components/settings/BuiltinAppList';
 import CustomAppNetworkProxy from '../components/customApps/CustomAppNetworkProxy';
 import CustomAppCatalog from '../components/customApps/CustomAppCatalog';
 import CustomAppFlagBadges from '../components/customApps/CustomAppFlagBadges';
@@ -63,6 +65,7 @@ type Page = { kind: 'list' }
   | { kind: 'detail'; id: string }
   // 浏览 App；selected 是正在看的那一个
   | { kind: 'catalog'; selected?: CustomAppCatalogEntry }
+  | { kind: 'builtin' }
   | { kind: 'proxy' };
 
 const card = 'rounded-2xl bg-white border border-slate-100 p-4';
@@ -471,6 +474,7 @@ const AppManagerApp: React.FC = () => {
   const title = page.kind === 'install' ? '安装 App'
     : page.kind === 'detail' ? (detailApp?.name ?? '应用详情')
     : page.kind === 'catalog' ? (page.selected?.name ?? '浏览 App')
+    : page.kind === 'builtin' ? '内置应用'
     : page.kind === 'proxy' ? '联网代理'
     : '应用管理';
 
@@ -481,6 +485,10 @@ const AppManagerApp: React.FC = () => {
       <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-2">
         <button onClick={() => setPage({ kind: 'catalog' })} className={rowButton}>
           <span className="flex items-center gap-2 font-semibold"><Storefront size={18} className="text-primary" /> 浏览 App</span>
+          <CaretRight size={16} className="text-slate-400" />
+        </button>
+        <button onClick={() => setPage({ kind: 'builtin' })} className={rowButton}>
+          <span className="flex items-center gap-2 font-semibold"><SquaresFour size={18} className="text-primary" /> 内置应用</span>
           <CaretRight size={16} className="text-slate-400" />
         </button>
         {!loaded ? (
@@ -556,6 +564,7 @@ const AppManagerApp: React.FC = () => {
         />
       );
     }
+    if (page.kind === 'builtin') return <BuiltinAppList />;
     if (page.kind === 'proxy') return <CustomAppNetworkProxy />;
     if (page.kind === 'detail') {
       if (detailApp) return <DetailPage key={detailApp.id} app={detailApp} onViewSource={() => void viewInstalledSource(detailApp.id)} onUninstalled={toList} />;

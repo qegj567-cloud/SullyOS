@@ -1012,6 +1012,21 @@ iOS 安装包里没有小红书图库，桌面上也没有这个 App；网页版
 ### 标签与筛选
 点标签筛出对应素材 → 点图片查看大图，可左右滑动 → 核对或移除图片。图库提供待用素材，添加到图库不会发布帖子；发布活动走自由活动。
 
+## 内置应用 | 停用应用 | 启用应用 | 隐藏应用 | 关闭应用 | 图标不见了 | 此应用已停用
+能力：停用和启用自带的应用
+核对：[builtin-app-toggle.md](builtin-app-toggle.md)、[BuiltinAppList.tsx](../components/settings/BuiltinAppList.tsx)
+
+### 停用与启用
+桌面打开「应用管理」→「内置应用」→ 切换应用的开关。停用后图标、桌面组件和快捷入口隐藏，后台活动停止，内容和设置保留。重新启用后图标优先回到原位。
+可停用：哔哔、彼方、随行桌宠、Spark、自习室、TRPG、笔友会、写歌、热点、攻略本、都市人生、交换日记、特别时光。没有列出的应用不能停用。
+图标不见了，或显示「此应用已停用」→ 在这里重新启用。
+
+### 停用的影响
+哔哔：不再自动浏览、发帖和评论，已有动态和卡片保留。打开过一次哔哔后才会有自动浏览。
+彼方：不再定时登入，聊天里不再提供彼方设定；接入设置保留，生效中的 SAR 模块暂停，剩余轮数不扣。
+随行桌宠：从屏幕收起，出勤阵容保留，待收的专属表情在重新启用后送达。
+热点：不影响「实时感知」里的新闻，两者分开设置。
+
 ## 应用管理 | 自定义 App | 第三方 App | 小应用 | 导入 App | 做一个 App | 写一个 App | App 制作 | 开发文档 | App 包 | 安装 App | 卸载 App | 未经审核 | 存储配额 | 查看源码 | 授权 | 收回授权 | 读取记忆 | 读取纪念日 | 调模型 | 一直弹窗 | 次数用完 | 全屏 | 退出全屏 | 写入 | 写入记录 | App 往聊天里发消息 | App 写记忆宫殿 | 聊天里的打开按钮 | 供角色使用 | App 的快捷方式 | App 的状态 | 角色在聊天里用 App | 撤销写入 | 让 AI 判断 | 不再询问 | 举报 App | 过审 | 审核已撤销 | 导出 App 数据 | 链接安装 | 安装链接 | 分享 App | 导出 App 包 | 浏览 App | 找 App | 应用商店 | 敏感内容 | 显示敏感内容 | 选取图片 | 识图 | 语音合成 | 角色朗读 | App 的声音 | 不再提醒 | App 的桌面组件 | App 联网 | App 能连哪里 | 收回主机 | App 的密钥 | 联网代理 | 代理 URL | 代理密钥 | 部署代理
 能力：浏览过审的 App 并安装、导入 App 包装到桌面、让角色在协同工作里做一个 App、下载开发文档给别的 AI 写 App、更新、换图标、停用、卸载、存储配额、清空 App 数据、查看源码、挑角色与授权确认（挑角色连同挂载的世界书、读取记忆、读取纪念日）、收回授权、调模型确认胶囊、每次询问、调模型每日上限、选取图片弹窗、识图与语音合成的确认和各自的次数上限、收回识图与语音合成的不再提醒、App 播放的声音、召回记忆每日上限、状态栏调模型指示、全屏运行、写入确认框（含世界书条目挂给角色、存进记忆宫殿）、私聊里 App 消息下的「打开」按钮、「供角色使用」（角色在私聊和群聊里发起 App 的快捷方式、读到 App 的状态）、App 跳到角色私聊、让 AI 判断写入内容、写入记录与撤销、自动写入每日上限、收回写入的不再询问、举报 App、过审标记、审核被撤销时的提示与导出 App 数据、用安装链接装过审的 App、分享 App（复制安装链接、导出 App 包）、敏感内容标签与浏览页折叠、安装页和详情页列出 App 带的桌面组件、过审 App 的联网确认、查看 App 登记的联网地址、收回允许连接的主机、填改删 App 的密钥、联网代理与一键部署（网页版）
 核对：[AppManagerApp.tsx](../apps/AppManagerApp.tsx)、[安装列表](../utils/customApps/installed.ts)、[运行页](../apps/CustomAppRunner.tsx)、[授权与上限规则](../utils/customApps/hostApi.ts)、[授权、调模型与密钥设置](../components/customApps/CustomAppGrants.tsx)、[联网代理](../components/customApps/CustomAppNetworkProxy.tsx)、[联网代理的部署](../utils/customApps/proxyDeploy.ts)、[调模型胶囊](../components/customApps/CustomAppModelPill.tsx)、[写入确认框与选图弹窗](../components/customApps/CustomAppPromptLayer.tsx)、[选图的处理](../utils/customApps/imagePick.ts)、[宿主播放声音](../utils/customApps/hostAudio.ts)、[次数上限的默认值](../utils/customApps/limits.ts)、[私聊里的打开按钮](../components/customApps/CustomAppChatOpenButton.tsx)、[供角色使用的规则](../utils/customApps/shortcuts.ts)、[写入记录](../components/customApps/CustomAppWriteLog.tsx)、[撤不回的说明](../utils/customApps/writeLog.ts)、[举报面板](../components/customApps/CustomAppReportPanel.tsx)、[举报发出的内容](../utils/customApps/report.ts)、[App 的桌面组件](../utils/customApps/widgets.ts)、[审核名单比对](../utils/customApps/reviewSync.ts)、[撤销审核提示](../components/customApps/CustomAppRevokedNotice.tsx)、[链接安装](../utils/customApps/installLink.ts)、[链接安装弹窗](../components/customApps/CustomAppLinkInstall.tsx)、[浏览 App](../components/customApps/CustomAppCatalog.tsx)、[浏览页目录](../utils/customApps/catalog.ts)、[iOS 包的闸](../utils/iosPackage.ts)、[导出 App 包](../utils/customApps/packageExport.ts)、[制作器](../features/collaboration/makers.ts)、[开发文档](../utils/customApps/devGuide.ts)、[custom-apps.md](custom-apps.md)

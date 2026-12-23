@@ -6,6 +6,7 @@ import {useLocalBackHandler} from '../../hooks/useLocalBackHandler';
 import {AppID, type AppConfig} from '../../types';
 import {trackHomeShortcut} from '../../utils/homeShortcutAnalytics';
 import {assignHomeShortcut, homeShortcutApps, homeShortcutById, isShortcutSkin, type ShortcutSkin} from '../../utils/homeShortcuts';
+import {useDisabledApps} from '../../utils/disabledApps';
 import {useModalOpenMarker} from '../../utils/modalOpenMarker';
 import TokenImg from './TokenImg';
 import './homeShortcuts.css';
@@ -30,15 +31,18 @@ export function useHomeShortcutOpen() {
 export function useHomeShortcuts(): ShortcutFactory {
   const interactions = useContext(Shortcuts);
   const {theme, openApp, customIcons} = useOS();
+  const disabledApps = useDisabledApps();
   return (slot, fallback, onOpen) => {
     const original = homeShortcutById.get(fallback)!;
     const saved = isShortcutSkin(theme.skin) ? theme.homeShortcuts?.[theme.skin]?.[slot] : undefined;
-    const app = (saved && homeShortcutById.get(saved)) || original;
+    // 换上来的应用停用后先退回这个位置原来的应用；原来的也停用了就不显示这个位置。
+    const app = (saved && !disabledApps.has(saved) && homeShortcutById.get(saved)) || original;
     const open = () => (onOpen ?? openApp)(app.id);
     return {
       id: app.id, app, replaced: app.id !== fallback, icon: shortcutIcon(app, customIcons?.[app.id]),
       // Isolated theme previews can show the same icon without mounting a picker.
-      props: interactions?.(slot, app, original, open) ?? {type:'button', 'data-home-shortcut':slot, onClick:open},
+      props: {...(interactions?.(slot, app, original, open) ?? {type:'button', 'data-home-shortcut':slot, onClick:open}),
+        ...(disabledApps.has(app.id) ? {hidden: true} : {})},
     };
   };
 }
@@ -154,7 +158,8 @@ function ShortcutPicker({selection, close}: {selection: Selection; close: () => 
   const [query, setQuery] = useState('');
   const [saving, setSaving] = useState(false);
   const search = query.trim().toLowerCase();
-  const items = homeShortcutApps.filter(item =>
+  const disabledApps = useDisabledApps();
+  const items = homeShortcutApps.filter(item => !disabledApps.has(item.id) &&
     [item.name, item.id, aliases[item.id]].some(text => text?.toLowerCase().includes(search)));
 
   useModalOpenMarker(true);

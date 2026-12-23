@@ -74,7 +74,7 @@ const documents = new Set([
     // 内容、模板和活动进度。vr_fishing_market_v1 由 marketStore 单独核对迁入。
     'chat_archive_prompts', 'character_refine_prompts', 'study_tutor_presets',
     'os_pending_diary_writes', 'os_dream_collection', 'world_custom_styles',
-    'os_char_groups_expanded', 'os_app_lock_settings_v1', 'os_app_locks_v1', 'spark_char_handles',
+    'os_char_groups_expanded', 'os_app_lock_settings_v1', 'os_app_locks_v1', 'os_disabled_apps_v1', 'spark_char_handles',
     'vr_sar_club_state_v1', 'vr_sar_simulations_v1', 'vr_sar_gacha_state_v1',
     'vr_sar_module_shop_v1', 'vr_sar_club_v1', 'vr_sar_gacha_v1',
     'vr_po_base', 'vr_po_admin_token', 'signal_my_authorship', 'signal_my_lines', 'signal_whisper',

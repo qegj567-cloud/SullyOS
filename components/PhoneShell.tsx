@@ -168,6 +168,8 @@ import { isAndroidDevice, isIOSStandaloneWebApp, resolveStatusBarMode } from '..
 import { canHideShellBackdropWhenSettled, useReducedBlur } from '../utils/blurPolicy';
 import AppErrorBoundary from './os/AppErrorBoundary';
 import AppLockScreen from './os/AppLockScreen';
+import AppDisabledScreen from './os/AppDisabledScreen';
+import { useDisabledApps } from '../utils/disabledApps';
 import { findAppLock, useAppLocks } from '../utils/appLock';
 import GlobalMiniPlayer from './os/GlobalMiniPlayer';
 import NavigationBall from './os/NavigationBall';
@@ -466,6 +468,7 @@ const PhoneShell: React.FC = () => {
   const deploymentNotice = useDeploymentNotice();
   const [settledApp, setSettledApp] = useState<AppID>(activeApp);
   const appLocks = useAppLocks();
+  const disabledApps = useDisabledApps();
   // 通话 App 卸载时不会挂起正在打的电话。进来时没锁的那一次就不再中途换成遮罩页，否则通话直接丢；下次进来再拦。
   const callOpenedUnlockedRef = useRef(false);
 
@@ -1052,6 +1055,8 @@ const PhoneShell: React.FC = () => {
   const renderApp = () => {
     const now = Date.now();
     const appLock = findAppLock(appLocks, 'app', activeApp, now);
+    // 和应用锁一样拦在渲染处：通知点击、公告跳转不都经过 openApp
+    if (disabledApps.has(activeApp)) return <AppDisabledScreen />;
     if (activeApp !== AppID.Call) callOpenedUnlockedRef.current = false;
     else if (!appLock) callOpenedUnlockedRef.current = true;
     if (appLock && !callOpenedUnlockedRef.current) return <AppLockScreen lock={appLock} />;
@@ -1244,12 +1249,12 @@ const PhoneShell: React.FC = () => {
           <OptionalOverlayBoundary><ElementPickerSlot /></OptionalOverlayBoundary>
           <ScheduleAppearanceHost />
           {petLayer}
-          {isDataLoaded && !isLocked && (
+          {isDataLoaded && !isLocked && !disabledApps.has(AppID.FriendFeed) && (
             <OptionalOverlayBoundary>
               <FriendFeedNotification />
             </OptionalOverlayBoundary>
           )}
-          {!isLocked && <SARModuleMonitor />}
+          {!isLocked && !disabledApps.has(AppID.VRWorld) && <SARModuleMonitor />}
 
           {/* Overlays: 人格模拟生成全局指示条 */}
           <PersonaSimIndicator />

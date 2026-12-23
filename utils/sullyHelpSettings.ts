@@ -39,6 +39,8 @@ import { IS_IOS_PACKAGE } from './iosPackage';
 import { readAppleHealthSettings } from './appleHealth';
 import { resolveDateLeaveDelayMinutes } from './dateLeaveReminder';
 import { activeAppLocks, readAppLockSettings, readAppLocks } from './appLock';
+import { isAppDisabled } from './disabledApps';
+import { INSTALLED_APPS } from '../constants';
 import { isDecisionApiReady, isDecisionUseEnabled } from './decisionApi';
 import { getInstalledCustomAppsSnapshot } from './customApps/installed';
 import { activeCustomAppProxy } from './customApps/networkProxy';
@@ -205,6 +207,8 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             允许上锁的角色数: os.characters ? os.characters.filter(c => c.appLockEnabled === true).length : '未能读取',
             正在生效的锁数: activeAppLocks(readAppLocks(), Date.now()).length,
         },
+        // 应用管理 → 内置应用。「图标不见了」「角色不去彼方了」先看是不是停用了。
+        已停用的内置应用: INSTALLED_APPS.filter(app => isAppDisabled(app.id)).map(app => app.name),
         // 应用管理 → 自定义 App。
         自定义App: customAppSummary(),
         主动消息全局: globalPush ? {

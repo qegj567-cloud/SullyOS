@@ -63,6 +63,7 @@ import { IS_IOS_PACKAGE } from './iosPackage';
 import { appleHealthUsage } from './appleHealth';
 import { autoBackupSnapshotValue, readAutoBackupState } from './autoBackupState';
 import { readAppLockSettings } from './appLock';
+import { readDisabledApps } from './disabledApps';
 import { fishS3DirectionsActive, isFishS3Model, resolveFishModel } from './fishAudioTts';
 import { sparkRetentionSnapshotValue } from './sparkRetention';
 import { relaySnapshotValue } from './proxyRelayAnalytics';
@@ -623,6 +624,12 @@ export function cloudGenSnapshotValue(global: FeatureSources['amsg2Global']): st
  * 纯函数 + 直接读 localStorage 两种来源都有：能同步读到的（MCP、点单、QQ 桥、
  * 自习室）在这里自己读，OSContext 只需要传它 state 里那几份。
  */
+/** 停用了几个内置应用（docs/builtin-app-toggle.md），只报档位，没停用的不带后缀。 */
+const disabledAppsSuffix = (): string => {
+    const count = readDisabledApps().size;
+    return count ? `·停用内置${bucketFewCount(count)}` : '';
+};
+
 /**
  * 应用锁的配置漏斗。可锁名单和角色开关两边都有才锁得了东西，卡在哪一边要修的引导不同，所以不压成开 / 关。
  * 「可主动上锁」只算两个开关都开着的角色：主动开关在总开关关着时不起作用。
@@ -796,7 +803,8 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
 
         // ── 自定义 App ──
         // 只报个数的档位，装了哪些 App 是隐私。
-        自定义App数: bucketFewCount(src.customAppCount) + customAppChatUseSuffix(),
+        // 停用了内置应用的，个数档位接在同一格后面（`0·停用内置1`），快照没有余量另占一格；没停用的不带后缀。
+        自定义App数: bucketFewCount(src.customAppCount) + customAppChatUseSuffix() + disabledAppsSuffix(),
         ...customAppNoAskFlag(),
     };
 }

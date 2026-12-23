@@ -16,6 +16,7 @@ import { trackEvent } from '../utils/analytics';
 import { keepHiddenEntries, launcherOrderForSave } from '../utils/packageHiddenEntries';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
+import { useDisabledApps } from '../utils/disabledApps';
 import { canOpenCustomApp, useInstalledCustomApps } from '../utils/customApps/installed';
 import { customAppWidgetKinds } from '../utils/customApps/widgets';
 import { refreshCustomAppReview } from '../utils/customApps/reviewSync';
@@ -37,6 +38,7 @@ import {
     launcherWidgetAddAnalytics,
     layoutAppOrder,
     layoutPageCount,
+    layoutBaseForSave,
     mergeLayoutForSave,
     dragPreview,
     moveAppFromDock,
@@ -298,14 +300,17 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
     if (needsReviewCheck) void refreshCustomAppReview().catch(() => {});
   }, [needsReviewCheck]);
   const customAppIcons = useMemo(() => new Map(customApps.map(app => [app.config.id as string, app.icon])), [customApps]);
+  const disabledApps = useDisabledApps();
   // 桌面上能出现的全部 App（网格加底栏）
-  const allAppIds = useMemo(() => board ? [] : [
+  const allAppIdsWithDisabled = useMemo(() => board ? [] : [
       ...INSTALLED_APPS
           // 「捏脸·开发」这类开发用 App 仅在开发模式（右下角开发徽标可见或手动解锁时）显示
           .filter(app => !DEV_ONLY_APP_IDS.has(app.id) || devDebugVisible)
           .map(app => app.id as string),
       ...customApps.map(app => app.config.id as string),
   ], [board,devDebugVisible, customApps]);
+  // 停用的内置应用不画，格子原样留在布局里，重新启用后优先回原位
+  const allAppIds = useMemo(() => allAppIdsWithDisabled.filter(id => !disabledApps.has(id)), [allAppIdsWithDisabled, disabledApps]);
   // 底栏的存储值（可含这里看不见的 App）。整理期间以本地这份为准，退出后再跟主题对齐
   const [dockSaved, setDockSaved] = useState<readonly string[] | undefined>(() => theme.launcherDockOrder);
   useEffect(() => {
@@ -318,7 +323,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
   const gridAppIds = useMemo(() => allAppIds.filter(id => !dockIds.includes(id)), [allAppIds, dockIds]);
   const appById = useMemo(() => new Map([...INSTALLED_APPS, ...customApps.map(app => app.config)].map(app => [app.id as string, app])), [customApps]);
 
-  const widgetKinds = useMemo(() => launcherWidgetKinds(theme, appWidgetKinds), [theme.launcherCustomWidgets, appWidgetKinds]); // eslint-disable-line react-hooks/exhaustive-deps
+  const widgetKinds = useMemo(() => launcherWidgetKinds(theme, appWidgetKinds), [theme.launcherCustomWidgets, appWidgetKinds, disabledApps]); // eslint-disable-line react-hooks/exhaustive-deps
   // 当前看得见的网格条目。mergeLayoutForSave 用同一份判断哪些条目「这里看不见、要原样留在存储里」
   const availableIds = useMemo(
       () => [...availableLauncherWidgets(theme, appWidgetKinds), ...normalizeAppOrder(theme.launcherAppOrder, gridAppIds)],
@@ -497,7 +502,10 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
    * 分两次写会有「实例已经在主题里、布局里还没它」的中间态，归一化会先把它补到别处。
    */
   const saveLayout = (layout: LauncherLayout, { compact = false, extra = {}, available = availableIds }: { compact?: boolean; extra?: Partial<OSTheme>; available?: readonly string[] } = {}) => {
-      const stored = theme.launcherLayouts?.[orientation];
+      const dockWithDisabled = resolveDockApps(dockSaved, DOCK_APPS, allAppIdsWithDisabled);
+      const stored = disabledApps.size
+          ? layoutBaseForSave(theme, orientation, allAppIdsWithDisabled.filter(id => !dockWithDisabled.includes(id)), appWidgetKinds)
+          : theme.launcherLayouts?.[orientation];
       // compact：退出整理时去空页。要对「合并了看不见条目之后」的结果整体去，看不见的条目才会跟邻居一起前移
       const saved = compact
           ? finalizeLayoutForSave(layout, stored, available, orientation, widgetKinds)

@@ -67,6 +67,8 @@ import { freshFamiliarity } from './vrWorld/sarFamiliarity/storageTypes';
 import { USER_LOCATION_STORAGE_KEY } from './userLocationPrivacy';
 import { REDUCED_BLUR_PREF_KEY } from './blurPolicy';
 import { APP_LOCK_SETTINGS_KEY } from './appLock';
+import { DISABLED_APPS_KEY } from './disabledApps';
+import { AppID } from '../types';
 import { NAV_APPEARANCE_KEY, NAV_ENABLED_KEY } from './floatingSettings';
 import { DB } from './db';
 
@@ -954,6 +956,14 @@ describe('快照事件的属性宽度', () => {
         } finally {
             installedApps.snapshot = { apps: [], loaded: false };
         }
+    });
+
+    it('停用的内置应用只报个数档位，接在自定义 App 数后面，不占新的一格', () => {
+        const before = collectFeatureFlags(poisonedSources());
+        localStorage.setItem(DISABLED_APPS_KEY, JSON.stringify([AppID.Study, AppID.VRWorld, POISON.url]));
+        const after = collectFeatureFlags(poisonedSources());
+        expect(Object.keys(after)).toEqual(Object.keys(before));
+        expect(after.自定义App数).toBe(`${before.自定义App数}·停用内置2-3`);
     });
 
     it('当前功能启用按整份上报量算，连同最后合进来的桌宠各格', async () => {

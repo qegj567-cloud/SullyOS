@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useOS } from '../../context/OSContext';
 import { Icons, INSTALLED_APPS } from '../../constants';
+import { useDisabledApps } from '../../utils/disabledApps';
 import { AppID, CharacterProfile } from '../../types';
 import { DB } from '../../utils/db';
 import { isChatPreviewMessage } from '../../utils/chatMessageVisibility';
@@ -288,9 +289,10 @@ const MobileGameHome: React.FC = () => {
     // 时钟卡角色：优先彼方 chibi 小贴纸（透明立绘），没有就头像融合
     const chibi = widgetChar ? getChibi(widgetChar) : null;
 
+    const disabledApps = useDisabledApps();
     const drawerApps = useMemo(
-        () => INSTALLED_APPS.filter(a => a.id !== AppID.CharCreatorDev || devDebugVisible),
-        [devDebugVisible]
+        () => INSTALLED_APPS.filter(a => (a.id !== AppID.CharCreatorDev || devDebugVisible) && !disabledApps.has(a.id)),
+        [devDebugVisible, disabledApps]
     );
 
     // 货币大卡

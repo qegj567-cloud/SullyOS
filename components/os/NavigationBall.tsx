@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useOS } from '../../context/OSContext';
 import { useNavigationBallAppearance } from '../../utils/navigationBallAppearance';
+import { isAppDisabled } from '../../utils/disabledApps';
 import NavigationBallFace from './NavigationBallFace';
 import { NAVIGATION_SLOT_APPS, NAVIGATION_BALL_POSITION_KEY, subscribeNavigationBallPositionReset, useNavigationBallEnabled, useNavigationBallSlots, useNavigationPickerOpen } from '../../utils/navigationBall';
 import { Icons } from '../../constants';
@@ -97,7 +98,8 @@ export function DraggableNavigationBall({ onBack, onHome, onApi, onShortcut, onC
   const panelLeft = (parentSize.width - panelWidth) / 2 - (position?.x || 0);
   const panelTop = parentSize.top + 12 + Math.max(0, (availableHeight - panelHeight) / 2) - (position?.y || 0);
   const slotButton = (index: number) => {
-    const shortcut = slots[index];
+    // 指向停用应用的槽位当作空的，保存的设置不动。面板展开时才读名单，平时重绘不碰存储
+    const shortcut = slots[index] && isAppDisabled(slots[index]!.appId) ? null : slots[index];
     const app = NAVIGATION_SLOT_APPS.find(item => item.id === shortcut?.appId);
     const label = describeNavigationShortcut(shortcut, characters);
     const Icon = app ? Icons[app.icon] || GearSix : Plus;
