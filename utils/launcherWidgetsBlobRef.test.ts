@@ -17,6 +17,7 @@ const launcherWidgetSources = readdirSync(launcherWidgetDir, { recursive: true, 
   .filter(file => file.endsWith('.tsx'))
   .map(file => readFileSync(path.join(launcherWidgetDir, file), 'utf8'));
 const imageWidgetsSource = readFileSync(path.join(launcherWidgetDir, 'builtin/ImageWidgets.tsx'), 'utf8');
+const photoWidgetSource = readFileSync(path.join(launcherWidgetDir, 'widgets/PhotoWidget.tsx'), 'utf8');
 const widgetRegistrySource = readFileSync(path.join(launcherWidgetDir, 'widgetRegistry.tsx'), 'utf8');
 const appearanceSource = readFileSync(path.resolve(__dirname, '../apps/Appearance.tsx'), 'utf8');
 const osContextSource = readFileSync(path.resolve(__dirname, '../context/OSContext.tsx'), 'utf8');
@@ -56,13 +57,16 @@ describe('桌面小组件图的 blobref 读写路径', () => {
     expect(widgetRegistrySource).toContain("imageTR: decorImageWidget('tr', true),");
     expect(widgetRegistrySource).toContain("imageWide: decorImageWidget('wide', false),");
     expect(widgetRegistrySource).not.toContain('SquareImageWidget');
-    // 照片组件（每个实例一张图，config.image）也在下面的裸 <img> 计数范围里
+    // 照片组件（每个实例一张图，config.image）也在下面的 <img> 计数范围里
     expect(widgetRegistrySource).toContain('photo: PhotoWidget,');
-    // 桌面上唯一的裸 <img> 是自由贴纸（内容是 data: / http，不是令牌）：Launcher.tsx 和 components/launcher/ 下所有组件合起来只有这一处
+    // Launcher.tsx 和 components/launcher/ 下所有组件合起来只有两处 <img>：
+    // 自由贴纸（内容是 data: / http，不是令牌）、照片组件（令牌先经 useLauncherImage 换成地址）
     expect(launcherWidgetSources.length).toBeGreaterThan(0);
     const bareImgCount = [launcherSource, ...launcherWidgetSources].reduce((count, source) => count + (source.match(/<img\b/g) || []).length, 0);
-    expect(bareImgCount).toBe(1);
+    expect(bareImgCount).toBe(2);
     expect(launcherSource).toContain('src={deco.content}');
+    expect(photoWidgetSource).toContain('const { src } = useLauncherImage(image);');
+    expect(photoWidgetSource).toContain('<img src={src} ');
   });
 
   it('外观设置页的槽位缩略图与 DIY 预览都走 TokenImg', () => {
