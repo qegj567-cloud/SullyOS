@@ -85,6 +85,7 @@ export const WORLDBOOK_SCENE_CATEGORIES = [
             { id: 'apps.vrChipNote', label: '彼方·芯片随笔' },
             { id: 'apps.worldHome', label: '家园' },
             { id: 'apps.memoryDive', label: '记忆潜行' },
+            { id: 'apps.christmas', label: '特别时光·圣诞' },
             { id: 'apps.like520', label: '特别时光·520' },
             { id: 'apps.qixi', label: '特别时光·七夕' },
             { id: 'apps.valentine', label: '特别时光·情人节' },

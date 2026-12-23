@@ -6,7 +6,7 @@ import { AppID } from '../types';
 import { markUpdateNotificationsSeen, shouldShowUpdateNotification } from './updateNoticeQueue';
 import { UpdateNotificationController, UPDATE_POPUP_PROGRESS } from '../components/UpdateNotificationEvent';
 import { ChristmasUpdatePopup } from '../components/os/ChristmasUpdatePopup';
-import { CHRISTMAS_UPDATE_KEY, PET_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY } from './novemberNotices';
+import { CHRISTMAS_MOMENT_LAUNCH_KEY, CHRISTMAS_UPDATE_KEY, PET_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY } from './novemberNotices';
 import { appShortcutLaunch } from './appShortcutLaunch';
 import { handleLocalBack } from './localBackHandlers';
 import { createSpaceStorage } from './userSpaces';
@@ -62,6 +62,9 @@ it('按设备日期限时展示，错过活动不补弹，首装和切换用户�
     vi.setSystemTime(new Date(2026,11,24));
     markUpdateNotificationsSeen();
     expect(createSpaceStorage(localStorage,'u_other').getItem(CHRISTMAS_UPDATE_KEY)).toBe('1');
+    // 12.24–12.25 的限定时光提醒对新装设备仍保留未读，标完后队列才空。
+    expect(localStorage.getItem(CHRISTMAS_MOMENT_LAUNCH_KEY)).toBeNull();
+    localStorage.setItem(CHRISTMAS_MOMENT_LAUNCH_KEY,'1');
     expect(shouldShowUpdateNotification()).toBe(false);
 });
 

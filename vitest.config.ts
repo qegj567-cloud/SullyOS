@@ -13,6 +13,8 @@ export default defineConfig({
     include: [
       'utils/**/*.test.ts',
       'utils/contractActivity.test.tsx',
+      'components/events/christmas/window/**/*.test.ts',
+      'components/events/christmas/fifth/**/*.test.ts',
       'worker/**/*.test.ts',
       'scripts/**/*.test.ts',
       // 3D 小人模型与动作的检查，命名沿用美术目录的 -qa

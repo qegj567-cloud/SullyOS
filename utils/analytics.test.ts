@@ -15,6 +15,46 @@ const WEBSITE_ID = '00000000-0000-0000-0000-000000000000';
 const NOTICE_KEY = 'sullyos_notice_analytics_v1';
 const DISCLAIMER_KEY = 'sullyos_disclaimer_accepted';
 
+describe('圣诞特别时光的统计边界', () => {
+    const read = (file: string) => readFileSync(path.resolve(__dirname, '../components/events/christmas', file), 'utf8');
+    const calls = (file: string) => (read(file).match(/trackEvent\([^)]*\)/g) ?? []).map(call => call.replace(/\s/g, '')).sort();
+    const actions = ['停止圣诞约会生成', '完成圣诞约会', '圣诞约会带回私聊', '导出圣诞约会记录']
+        .map(name => "trackEvent('" + name + "')");
+
+    it('第五分钟仅以角色生成出发，暂离、返回、失败和重试只计次数，私人回答、画作和接话不进统计', () => {
+        expect(calls('fifth/FifthSession.tsx')).toEqual([
+            "trackEvent('进入圣诞约会',{模式:'角色生成',进度:saved?'继续':'新局'})",
+            "trackEvent('暂离圣诞约会')", "trackEvent('返回圣诞约会')",
+            "trackEvent('圣诞约会生成失败')", "trackEvent('重试圣诞约会生成')",
+            "trackEvent('删除圣诞约会记录')", ...actions,
+        ].sort());
+        for (const file of ['Finale.tsx', 'Duet.tsx', 'Shops.tsx', 'StageShops.tsx', 'CompanyScene.tsx', 'MarketCompany.tsx', 'Bazaar.tsx', 'keepsakes.ts']) {
+            expect(read('fifth/' + file)).not.toContain('trackEvent');
+        }
+    });
+
+    it('旧约会不附带路线、礼物、选项或结局', () => {
+        const legacyActions = [...actions, "trackEvent('圣诞约会生成回落')"];
+        expect(calls('window/WindowSession.tsx')).toEqual([
+            "trackEvent('进入圣诞约会',{模式:asModel?'角色生成':'离线约会',进度:saved?'继续':'新局'})",
+            "trackEvent('删除圣诞约会记录')", ...legacyActions,
+        ].sort());
+        expect(calls('ChristmasDateSession.tsx')).toEqual([
+            "trackEvent('进入圣诞约会',{模式:online?'角色生成':'离线约会',进度:held?'继续':'新局'})", ...legacyActions,
+        ].sort());
+    });
+
+    it('守夜只报模式和祈愿方式，不上传祈愿正文、笔迹或回音', () => {
+        expect(calls('ChristmasVigilEvent.tsx')).toEqual([
+            "trackEvent('进入圣诞特别活动',{模式:online&&apiReady?'模型生成':'离线守夜'})",
+            "trackEvent('进入圣诞特别活动',{模式:'重看记录'})",
+            "trackEvent('进入圣诞特别活动',{模式:'直达守夜窗'})",
+            "trackEvent('完成圣诞特别活动守夜',{模式:bundle.source==='llm'?'模型记忆':'基础守夜',祈愿方式:payload.card.userPrayerText?'写字留痕':payload.card.userDrewFrost?'无言指痕':'静坐留白',})",
+            "trackEvent('圣诞守夜带着记录回私聊')", "trackEvent('导出圣诞守夜霜窗明信片')",
+        ].sort());
+    });
+});
+
 it('Live2D 校准只统计进入、实际保存和固定的识别结果', () => {
     const panel = readFileSync(path.resolve(__dirname, '../components/call/Live2DTouchCalibration.tsx'), 'utf8');
     expect(panel.match(/trackEvent\([^)]*\)/g)?.sort()).toEqual([

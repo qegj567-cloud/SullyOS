@@ -1,0 +1,83 @@
+.f5-reindeer[data-state] {
+    --f5r-accent: #c75448;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: max-content;
+    max-width: 100%;
+    min-width: 0;
+    height: 40px;
+    min-height: 40px;
+    flex-shrink: 0;
+    box-sizing: border-box;
+    margin: 0 auto;
+    padding: 0 15px 0 3px;
+    border: 1px solid #fff9ec;
+    border-radius: 999px;
+    background: #fff3da;
+    color: #714036;
+    box-shadow: inset 0 0 0 1px #e9bc8766, 0 2px 7px #47223626;
+    font: 700 clamp(12px, 3.5vw, 14px)/1.25 var(--fm-round, "PingFang SC", "Microsoft YaHei", sans-serif);
+    letter-spacing: .035em;
+    text-align: center;
+    white-space: nowrap;
+    user-select: none;
+    pointer-events: none;
+}
+.f5-reindeer[data-state=done] { --f5r-accent: #407d63; background: #f2f8df; color: #345f4b }
+.f5-reindeer[data-state=failed], .f5-reindeer[data-state=interrupted] { --f5r-accent: #be443c; background: #ffeddf; color: #8e3938 }
+button.f5-reindeer[data-state] { padding-right: 8px; pointer-events: auto; cursor: pointer; touch-action: manipulation; appearance: none }
+button.f5-reindeer:focus-visible { outline: 2px solid var(--f5r-accent); outline-offset: 2px }
+button.f5-reindeer:active { box-shadow: inset 0 1px 6px #73321e33 }
+.f5-reindeer > span { flex: none; max-width: calc(100% - 42px); overflow: hidden; text-overflow: ellipsis }
+button.f5-reindeer > span { max-width: calc(100% - 67px) }
+.f5r-arrow { width: 17px; height: 17px; margin-left: 8px; flex: none; color: var(--f5r-accent) }
+.f5r-art { width: 68px; height: 38px; min-width: 42px; flex: 0 1 auto }
+.f5r-far { --f5r-delay: -.17s }
+.f5r-fore { transform-origin: 47px 30px; --f5r-dir: -1 }
+.f5r-hind { transform-origin: 33px 30px; --f5r-dir: 1 }
+.f5r-far .f5r-fore { transform: rotate(33deg) }
+.f5r-far .f5r-hind { transform: rotate(-33deg) }
+.f5r-head { transform-origin: 49px 23px }
+.f5r-tail { transform-origin: 30px 28px }
+.f5r-scarf { transform-origin: 46px 23px }
+.f5r-shadow { transform-origin: 40px 41px }
+
+@media (prefers-reduced-motion: no-preference) {
+    .f5-reindeer[data-state=loading] {
+        --f5r-run: .72s ease-in-out infinite;
+    }
+    .f5-reindeer[data-state=loading] .f5r-leap { animation: f5r-leap var(--f5r-run) }
+    .f5-reindeer[data-state=loading] :is(.f5r-fore, .f5r-hind) { animation: f5r-stride var(--f5r-run) var(--f5r-delay, 0s) }
+    .f5-reindeer[data-state=loading] .f5r-head { animation: f5r-nod var(--f5r-run) }
+    .f5-reindeer[data-state=loading] .f5r-tail { animation: f5r-flick var(--f5r-run) }
+    .f5-reindeer[data-state=loading] .f5r-scarf { animation: f5r-wave var(--f5r-run) }
+    .f5-reindeer[data-state=loading] .f5r-shadow { animation: f5r-shadow var(--f5r-run) }
+    .f5-reindeer[data-state=loading] .f5r-powder { animation: f5r-powder var(--f5r-run) }
+}
+@keyframes f5r-leap {
+    0%, 100% { transform: translate(-1px, 0) }
+    19% { transform: translate(-1.5px, 1px) }
+    58% { transform: translate(1.5px, -3px) }
+}
+@keyframes f5r-stride {
+    0%, 100% { transform: rotate(calc(-33deg * var(--f5r-dir))) }
+    21% { transform: rotate(0) }
+    55% { transform: rotate(calc(49deg * var(--f5r-dir))) }
+}
+@keyframes f5r-nod { 20% { transform: rotate(7deg) } 65% { transform: rotate(-5deg) } }
+@keyframes f5r-flick { 33% { transform: rotate(27deg) } 78% { transform: rotate(-10deg) } }
+@keyframes f5r-wave { 26% { transform: rotate(10deg) } 70% { transform: rotate(-6deg) } }
+@keyframes f5r-shadow { 58% { transform: scaleX(.65); opacity: .55 } }
+@keyframes f5r-powder {
+    0%, 20% { transform: translate(5px, 1px); opacity: 0 }
+    40% { opacity: 1 }
+    100% { transform: translate(-9px, -7px); opacity: 0 }
+}
+[data-fifth-ribbon] > .f5-reindeer[data-state]{margin:0;max-width:calc(100% - 62px);flex-shrink:1}
+[data-fifth-ribbon] > .f5-reindeer:only-child{max-width:100%}
+[data-fifth-ribbon] > button[data-act]:focus-visible{outline:2px solid #fff8df;outline-offset:1px;box-shadow:0 0 0 4px #713a34!important}
+/* 前台还要放得下重试和暂离。窄屏先收小驯鹿，保留失败提示。 */
+[data-fifth-ribbon=failed] div.f5-reindeer[data-state]{padding-right:9px;letter-spacing:0}
+[data-fifth-ribbon=failed] div.f5-reindeer .f5r-art{min-width:30px}
+[data-fifth-ribbon=failed] div.f5-reindeer > span{max-width:calc(100% - 30px)}

@@ -53,6 +53,7 @@ import { customAppCardImageUrls } from '../../utils/htmlCardDocument';
 import LuckinCard from './LuckinCard';
 import LuckinCheckoutCard from './LuckinCheckoutCard';
 import QixiEventCardView from './QixiEventCard';
+import ChristmasEventCardView from './ChristmasEventCard';
 
 import {SERIF, resolveThinkingChainStyle, type ThinkingChainStyleId, type ThinkingChainStyleSpec} from '../../utils/psycheAppearance';
 export {THINKING_CHAIN_PRESETS,resolveThinkingChainStyle} from '../../utils/psycheAppearance';
@@ -3074,6 +3075,13 @@ const MessageItem = React.memo(({
 
         if (scoreData?.type === 'qixi_event_card') {
             return commonLayout(<QixiEventCardView card={scoreData} timestamp={m.timestamp} interactionProps={interactionProps} />);
+        }
+
+        if (scoreData?.type === 'christmas_event_card') {
+            const replay = !selectionMode && !m.groupId && m.role === 'assistant' && m.metadata?.christmasEventCard === true
+                && scoreData.runId && m.metadata.christmasRunId === scoreData.runId
+                ? { charId: m.charId, portal: renderChatOverlayPortal } : undefined;
+            return commonLayout(<ChristmasEventCardView card={scoreData} timestamp={m.timestamp} interactionProps={interactionProps} replay={replay} />);
         }
 
         // Guidebook End Card

@@ -1,0 +1,331 @@
+.sully-chat-card[data-card-variant="christmas_event_card"] {
+    --sully-card-background: transparent !important;
+    --sully-card-border: 0 solid transparent !important;
+    --sully-card-shadow: none !important;
+    --sully-card-radius: 0 !important;
+}
+
+.sully-chat-card[data-card-variant="christmas_event_card"] > .sully-chat-card-surface {
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    overflow: visible !important;
+}
+
+.xmas-chat-card {
+    position: relative;
+    width: min(304px, 78vw);
+    border-radius: 16px;
+    overflow: hidden;
+    background: linear-gradient(175deg, #0d1524 0%, #142033 56%, #1a2434 100%);
+    color: #f2ece1;
+    border: 1px solid rgba(218, 229, 245, 0.22);
+    box-shadow: 0 12px 28px rgba(7, 11, 20, 0.36);
+    font-family: "Noto Serif SC", "Songti SC", "PingFang SC", serif;
+    text-align: left;
+}
+
+.xmas-chat-card__pane {
+    display: block;
+    width: 100%;
+    height: 92px;
+    background: radial-gradient(ellipse at 50% 88%, rgba(247, 204, 134, 0.16), transparent 68%);
+}
+
+.xmas-chat-card__body {
+    padding: 12px 16px 14px;
+}
+
+.xmas-chat-card__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.xmas-chat-card__title {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: #f6efe2;
+}
+
+.xmas-chat-card__date {
+    font-family: "PingFang SC", system-ui, sans-serif;
+    font-size: 11px;
+    color: #aebed6;
+    font-variant-numeric: tabular-nums;
+}
+
+.xmas-chat-card__frost-exchange {
+    border-radius: 12px;
+    padding: 10px 12px;
+    background: rgba(226, 236, 250, 0.07);
+    border: 1px solid rgba(226, 236, 250, 0.14);
+}
+
+.xmas-chat-card__trace {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.xmas-chat-card__who {
+    font-family: "PingFang SC", system-ui, sans-serif;
+    font-size: 10.5px;
+    color: #b7c7de;
+    letter-spacing: 0.03em;
+}
+
+.xmas-chat-card__line {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.55;
+    color: #f3ece0;
+}
+
+.xmas-chat-card__divider {
+    height: 1px;
+    margin: 8px 0;
+    background: rgba(222, 233, 248, 0.12);
+}
+
+.xmas-chat-card__echo-word {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: #f8d99b;
+}
+
+.xmas-chat-card__echo-sub {
+    margin: 2px 0 0;
+    font-family: "PingFang SC", system-ui, sans-serif;
+    font-size: 12px;
+    line-height: 1.55;
+    color: #d2ddec;
+}
+
+.xmas-chat-card__keepsakes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+}
+
+.xmas-chat-card__keepsakes > span {
+    font-family: "PingFang SC", system-ui, sans-serif;
+    font-size: 11px;
+    line-height: 1.3;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(246, 214, 156, 0.11);
+    border: 1px solid rgba(246, 214, 156, 0.24);
+    color: #ebd6b0;
+}
+
+.xmas-chat-card__footer {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(216, 228, 245, 0.11);
+    font-family: "PingFang SC", system-ui, sans-serif;
+    font-size: 10.5px;
+    color: #9fb1cc;
+}
+
+/* A two-person souvenir ticket kept flat and static for smooth chat scrolling. */
+.xmas-chat-card.xmas-fifth {
+    box-sizing: border-box;
+    width: min(300px, 76vw);
+    border-radius: 16px;
+    background: #fcf2de;
+    border: 1px solid #dcc5a0;
+    color: #352b28;
+    box-shadow: 0 3px 10px rgba(42, 26, 18, 0.1);
+    overflow-wrap: anywhere;
+    contain: layout style paint;
+}
+
+.xmas-fifth > .fv-tree {
+    display: block;
+    box-sizing: border-box;
+    width: calc(100% - 16px);
+    height: auto;
+    margin: 8px 8px 0;
+    border: 1px solid #d8c29e;
+    border-radius: 10px;
+    box-shadow: none;
+}
+
+.xmas-fifth__body {
+    padding: 12px 15px 14px;
+}
+
+.xmas-fifth__heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.xmas-fifth__heading h4 {
+    margin: 0;
+    font: 700 20px/1.25 "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
+    letter-spacing: 0.1em;
+    color: #8a2d36;
+}
+
+.xmas-fifth__badge {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #fffaf0;
+    border: 1px solid #d5ba92;
+    font: 600 10.5px/1.35 "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    letter-spacing: 0.03em;
+    color: #7a4629;
+}
+
+.xmas-fifth__meta-row {
+    margin-top: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.xmas-fifth__meta {
+    min-width: 0;
+    flex: 1;
+}
+
+.xmas-fifth__names {
+    margin: 0;
+    font: 600 14px/1.45 "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    color: #223544;
+}
+
+.xmas-fifth__amp {
+    margin: 0 5px;
+    font-family: "Noto Serif SC", "Songti SC", Georgia, serif;
+    font-size: 12px;
+    color: #9b5d3a;
+}
+
+.xmas-fifth__time {
+    margin: 3px 0 0;
+    font: 500 11.5px/1.45 "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    color: #7c4b2e;
+    text-wrap: balance;
+}
+
+.xmas-fifth__stamp {
+    flex: none;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: #fff9ec;
+    border: 3px double #b14a51;
+    color: #9c333b;
+    font: 700 9.5px/1.15 Georgia, "Times New Roman", serif;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+    pointer-events: none;
+}
+
+.xmas-fifth__stamp small {
+    margin-top: 1px;
+    font: 700 8px/1.1 Georgia, "Times New Roman", serif;
+    letter-spacing: 0.04em;
+}
+
+.xmas-fifth__route {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    row-gap: 5px;
+    margin: 10px 0 0;
+    padding: 9px 0 0;
+    border-top: 1px solid #e4cfa9;
+    list-style: none;
+}
+
+.xmas-fifth__route li {
+    display: inline-flex;
+    align-items: center;
+    font: 500 12px/1.45 "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    color: #544236;
+}
+
+.xmas-fifth__route li:not(:last-child)::after {
+    content: "›";
+    margin: 0 6px;
+    color: #b88454;
+    font-size: 13px;
+    line-height: 1;
+}
+
+.xmas-fifth__route li.is-cafe {
+    color: #764226;
+    font-weight: 600;
+}
+
+.xmas-fifth__route li.is-finale {
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: #1e3554;
+    color: #ffebb8;
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+}
+
+.xmas-fifth__open {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 44px;
+    gap: 7px;
+    border: 0;
+    border-top: 1px dashed #c8ac8c;
+    background: #f5e5c4;
+    font: 700 13.5px/1.4 "Noto Serif SC", "Songti SC", "PingFang SC", serif;
+    letter-spacing: 0.14em;
+    color: #822831;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.xmas-fifth__open:active {
+    background: #ebd5ab;
+}
+
+.xmas-fifth__open:focus-visible {
+    outline: 2px solid #8a2d36;
+    outline-offset: -4px;
+}
+
+.xmas-fifth-replay {
+    position:fixed;
+    inset:0;
+    z-index:900;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    overflow:hidden;
+    background:#262338;
+    color:#fff4dc;
+    text-align:center;
+    color-scheme:dark;
+    font:15px/1.7 system-ui,sans-serif;
+}
+.xmas-fifth-replay > button { min-height:48px; margin-top:12px; padding:0 20px; border-radius:24px; background:#fff4dc; color:#262338; }

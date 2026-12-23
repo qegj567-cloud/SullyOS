@@ -4,11 +4,12 @@ import { AppID } from '../types';
 import { requestSettingsFocus } from '../utils/settingsNavigation';
 import { appShortcutLaunch } from '../utils/appShortcutLaunch';
 import { SULLY_HELP_DESK_ID } from '../utils/sullyIdentity';
-import { CHRISTMAS_UPDATE_KEY, AMSG_RECENT_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY, HELP_STICKERS_UPDATE_KEY, GAME_NIGHT_UPDATE_KEY, PET_UPDATE_KEY } from '../utils/novemberNotices';
+import { CHRISTMAS_MOMENT_LAUNCH_KEY, CHRISTMAS_UPDATE_KEY, AMSG_RECENT_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY, HELP_STICKERS_UPDATE_KEY, GAME_NIGHT_UPDATE_KEY, PET_UPDATE_KEY } from '../utils/novemberNotices';
 import { AmsgRecentUpdatePopup, SullySupportNotice, HelpStickersUpdatePopup } from './os/NovemberUpdatePopups';
 import { GameNightUpdatePopup } from './os/GameNightUpdatePopup';
 import { DesktopPetUpdatePopup } from './os/DesktopPetUpdatePopup';
 import { trackEvent } from '../utils/analytics';
+import { ChristmasMomentPopup } from './os/ChristmasMomentPopup';
 import { ChristmasUpdatePopup } from './os/ChristmasUpdatePopup';
 import { UpdateDialogExit } from './os/useUpdateDialog';
 import { UPDATE_QUEUE_KEYS, isNoticePending, supportsDialog } from '../utils/updateNoticeQueue';
@@ -84,6 +85,16 @@ const DesktopPetAnnouncement: React.FC<UpdatePopupProps> = ({ onExit }) => {
     }} />;
 };
 
+const ChristmasMomentAnnouncement: React.FC<UpdatePopupProps> = ({ onExit }) => {
+    const { openApp } = useOS();
+    const visit = React.useCallback(() => {
+        onExit();
+        appShortcutLaunch.request({ appId: AppID.SpecialMoments, entryId: 'christmas' });
+        openApp(AppID.SpecialMoments);
+    }, [onExit, openApp]);
+    return <ChristmasMomentPopup onDone={onExit} onVisit={visit} />;
+};
+
 const ChristmasAnnouncement: React.FC<UpdatePopupProps> = ({ onExit }) => {
     const { openApp } = useOS();
     const visit = React.useCallback(() => {
@@ -111,6 +122,7 @@ const SullySupportAnnouncement: React.FC<UpdatePopupProps> = ({ onExit }) => {
 
 // 顺序和哪些公告参与由 utils/updateNoticeQueue.ts 决定，这里只管每条怎么画。
 const RENDERERS: Record<string, React.FC<UpdatePopupProps>> = {
+    [CHRISTMAS_MOMENT_LAUNCH_KEY]: ChristmasMomentAnnouncement,
     [CHRISTMAS_UPDATE_KEY]: ChristmasAnnouncement,
     [SULLY_SUPPORT_NOTICE_KEY]: SullySupportAnnouncement,
     [PET_UPDATE_KEY]: DesktopPetAnnouncement,
