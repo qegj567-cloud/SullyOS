@@ -13,6 +13,7 @@ const { reiClient } = vi.hoisted(() => ({
   reiClient: {
     init: vi.fn(),
     putClientState: vi.fn(),
+    syncClientState(entries: any): any { return this.putClientState(entries); },
     getClientState: vi.fn(),
     getCapabilities: vi.fn(),
     putLlmCredentials: vi.fn(),
@@ -168,6 +169,7 @@ describe('clearNamespaceValuesOrThrow（删角色）', () => {
   const fakeClient = (entries: unknown[]) => ({
     getClientState: vi.fn().mockResolvedValue({ success: true, data: { entries } }),
     putClientState: vi.fn().mockResolvedValue({ success: true }),
+    syncClientState(entries: any): any { return this.putClientState(entries); },
     getKnownServerFeatures: () => null,
   });
   const ROWS = [

@@ -353,7 +353,11 @@ it('很少变的状态只带哈希：首轮补发一次，之后命中，内容�
   scenario.char.memories[0].summary = '又改了一次';
   world.requests.length = 0;
   await sync();
-  expect(puts().map((p) => p.state.entries.map((entry: any) => entry.key))).toEqual([['limits', 'fire_pack', 'tool_pack'], ['tool_pack']]);
+  // 第二趟整批再发一次，只有 tool_pack 换成完整内容；第一趟刚写进去的 fire_pack 只带哈希。
+  expect(puts().map((p) => p.state.entries.map((entry: any) => [entry.key, entry.value !== undefined]))).toEqual([
+    [['limits', true], ['fire_pack', true], ['tool_pack', false]],
+    [['limits', true], ['fire_pack', false], ['tool_pack', true]],
+  ]);
   expect(await unpackStateValue((await world.readState(namespace, 'tool_pack'))!)).toContain('又改了一次');
   world.db.close();
 }, 60_000);

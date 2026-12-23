@@ -124,7 +124,7 @@
 - 取云端状态里的一两个键时带上 key（`readClientStateValue`）。角色的命名空间里有几十到上百 KB 的 `fire_pack`，整个拉只留给真要全部键的地方：清空命名空间、空壳清理、时钟对齐。2026-10-19 之前的 Worker 不认 key 参数，会照旧回整个命名空间，所以拿到结果后仍按 key 再挑一次。
 - 同一台 Worker、同一份凭据的 `/config-check` 和 `/cron-trigger`，冷启动和打开设置页时 5 秒内发出的合用一次请求（`readWorkerEndpoint`，调用方逐处传 `share`）。连接流程、更新后核对版本、用户点刷新、发消息路上的重探、收到救援推送后的查询每次都真去问，并让之前合用的那份作废；Worker 更新成功、重新连接、切换后台任务开关之后也作废。没问到答案的不留。合用的请求不带任何一方的超时，谁等不及只是自己先走。
 - 上行和加密响应都先压缩再加密，再用 HTTP gzip 抵掉信封 base64 的膨胀，由 `@rei-standard/amsg-client` 按 Worker 的特性位自动决定。特性位在每次握手时问一次 `/capabilities`，连同 Worker 地址存进全局配置（`workerFeatures`），下次冷启动第一条消息就能压；换了地址不沿用。存着的比 Worker 实际支持的新时（Worker 退回了旧版），请求会被回「读不懂请求体」，客户端不压缩重发一次并作废存着的那份；这类错误都在动手之前返回，重发不会建两条任务。聊天图片的信封不压，理由写在 `uploadChatBlob` 里。Worker 包装层内部转发也不压，省 CPU。
-- 很少变又够大的状态（`tool_pack`、`tool_config`，4 KB 起）先只发内容哈希，云端说对不上的再补发完整内容。普通同步收在 `putCloudClientState` 一处，上层看不出分了几趟；即时对话由包装层先核对，见[即时对话契约](../plans/amsg2-instant-chat-contract.md#上行去重)。本机不记「传过什么」，有没有只听云端的。这两份的序列化必须同样内容得到同样字符串，不能带时间戳，纯 JS 兜底压缩也因此固定 gzip 头里的时间。
+- 很少变又够大的状态（`tool_pack`、`tool_config`，4 KB 起）先只发内容哈希，云端说对不上的再补发完整内容。普通同步收在 `putCloudClientState` 一处，上层看不出分了几趟：分趟由 SDK 的 `syncClientState` 负责，这里只用 `shouldHash` 指定哪几个键先发哈希；要补发时整批再发一次，第一趟刚写进去的 `fire_pack` 改成只带哈希，不会上传第二遍。即时对话由包装层先核对，见[即时对话契约](../plans/amsg2-instant-chat-contract.md#上行去重)。本机不记「传过什么」，有没有只听云端的。这两份的序列化必须同样内容得到同样字符串，不能带时间戳，纯 JS 兜底压缩也因此固定 gzip 头里的时间。
 - 即时对话的一包里不重复带同一段内容：定时模板引用 `chat.messages` 里已有的行，情绪评估提示词和 `fire_pack` 里那份相同时任务里不带。写法和版本门槛见[即时对话契约](../plans/amsg2-instant-chat-contract.md#上行去重)。
 - 只看任务状态时给 `GET /message` 带 `includeMetadata=false`，不把任务 metadata 里几十 KB 的情绪评估提示词拉下来。要从 metadata 再分类的那处不带。
 - 启动时补刷任务行，云端那一行从上次写成功后没动过、要写的内容也没变，就不再写。判据是云端的更新时刻加写入内容（`utils/amsgTaskRefreshMarks.ts`），对不上一律照写。用户亲手保存的那条路不看它。

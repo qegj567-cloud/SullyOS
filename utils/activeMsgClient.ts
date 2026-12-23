@@ -1977,7 +1977,7 @@ type ClientStateWrite = Awaited<ReturnType<ReiClient['putClientState']>>;
 
 /**
  * 所有 client_state 写入的咽喉。支持哈希条目的 Worker 上，很少变的大条目先只发内容哈希，
- * 云端说对不上的再补发完整内容；返回值合并成一次写入的样子，调用方不用知道分了几趟。
+ * 云端说对不上的再补发完整内容（SDK 的 syncClientState），调用方不用知道分了几趟。
  * 本机不记「传过什么」：云端那份可能被别的入口改过或清过，有没有只听云端的。
  * 补发那趟没成就按整批失败算，调用方照旧整批重试（条件写，重复写同一份无害）。
  */
@@ -1985,34 +1985,16 @@ const putCloudClientState = async (
   client: ReiClient,
   entries: Array<{ namespace: string; key: string; value: string | null; updatedAt: number; owner?: { type: string; id: string; label?: string } }>,
 ): Promise<ClientStateWrite> => {
-  const full = entries.map(entry => stampCloudWrite(client, entry));
-  if (!client.getKnownServerFeatures()?.includes('client-state-value-hash')) return client.putClientState(full);
-
-  const probe = await Promise.all(full.map(withValueHash));
-  const first = await client.putClientState(probe);
-  if (first?.success !== true) return first;
-  const data = first.data ?? {};
-  // Worker 退回旧版后不认哈希条目，会逐条拒掉：同样补发，并把过期的特性位作废。
-  const unsupported = (data.rejected ?? []).filter((item: any) => item.code === 'INVALID_STATE_VALUE' && probe[item.index] !== full[item.index]);
-  if (unsupported.length > 0) await forgetWorkerFeatures(client);
-  const required = new Set([...(data.valueRequired ?? []), ...unsupported].map(stateEntryId));
-  const resend = full.flatMap((entry, index) => (probe[index] !== entry && required.has(stateEntryId(entry)) ? [index] : []));
-  if (resend.length === 0) return first;
-
-  const second = await client.putClientState(resend.map((index) => full[index]));
-  if (second?.success !== true) return second;
-  const merged: Record<string, any> = { ...data };
-  delete merged.valueRequired;
-  for (const count of ['upserted', 'skipped', 'deleted', 'unknown'] as const) {
-    if (second.data?.[count] !== undefined) merged[count] = (merged[count] ?? 0) + second.data[count];
+  const hadFeatures = client.getKnownServerFeatures() !== null;
+  try {
+    return await client.syncClientState(entries.map(entry => stampCloudWrite(client, entry)), {
+      minHashBytes: MIN_HASHED_STATE_BYTES,
+      shouldHash: (entry) => RARELY_CHANGED_STATE_KEYS.has(entry.key),
+    });
+  } finally {
+    // SDK 发现 Worker 退回了旧版时只清自己手上的特性位，存在全局配置里的那份要一起作废。
+    if (hadFeatures && client.getKnownServerFeatures() === null) await forgetWorkerFeatures(client);
   }
-  merged.skippedEntries = [...(data.skippedEntries ?? []), ...(second.data?.skippedEntries ?? [])];
-  // 序号换算回调用方给的那一批；第一趟里因为不认哈希被拒的已经补发过了。
-  merged.rejected = [
-    ...(data.rejected ?? []).filter((item: any) => !unsupported.includes(item)),
-    ...(second.data?.rejected ?? []).map((item: any) => ({ ...item, index: resend[item.index] })),
-  ];
-  return { ...first, data: merged };
 };
 
 /**
