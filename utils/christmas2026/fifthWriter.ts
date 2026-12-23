@@ -100,10 +100,11 @@ export async function nightRequest({char,user,globalApi}:WriterInput,slot:number
     const brief=shopBatch&&limit<(schedule.first===1?5200:3600)?
         '\n本轮输出较短，覆盖以上字数建议。请把所有店合计压到 '+Math.max(160,Math.floor(limit*.36))+' 字内。按指定顺序写齐外层字段，各店优先写齐主体及同行对话。先省略附加节目，再精简篇幅。接话即使只有几句，也要让人听出你在回应哪一句，各自说出一个新细节。':'';
     const recent=(part==='opening'||part==='letter')&&context?.recent.length
-        ?'最近的私聊节选，仅供辨认平时的相处和语气，不是待回复的消息。\n'+JSON.stringify(context.recent)+'\n\n':'';
+        ?(part==='letter'?'最近的私聊节选（过往对话）':'最近的私聊节选，仅供辨认平时的相处和语气，不是待回复的消息。')+'\n'+JSON.stringify(context.recent)+'\n\n':'';
     const body=typeof data==='string'?data:JSON.stringify(data);
     const messages=await ContextBuilder.buildCharacterRequest({
         char:actor,user:context?user:{name:user.name,bio:'',avatar:''},scene:'apps.christmas',includeDetailedMemories:!!context,
+        groupOptions:part==='letter'?{headerOverride:'【写信人与收信人】'}:undefined,
         layout:{deferVolatile:!context,skipAntiFiller:true,omitEmptyMemoryBank:true},timeOptions:{skipTimeAwareness:true,skipUserHoliday:true},
         instructions:(part==='letter'?'':rules+'\n')+task+brief+facePrompt(faceKeys(dateCast(char)),part),
     },[{role:'user',content:recent+body}]);
