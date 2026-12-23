@@ -1923,7 +1923,10 @@ var ALL_CREDENTIAL_PURPOSES = [
   "gen-date",
   "gen-memory-extract",
   "gen-memory-compress",
-  "gen-memory-digest"
+  "gen-memory-digest",
+  "gen-friend-feed",
+  "gen-friend-reply",
+  "gen-check-phone"
 ];
 var CHAR_CRED_ID_PATTERN = new RegExp(`^char:(.+)/(${ALL_CREDENTIAL_PURPOSES.join("|")})$`);
 var parseCharCredId = (credId) => {
@@ -2223,10 +2226,22 @@ var cloudGenDateReplyKey = (charId) => `${DATE_REPLY_KEY_PREFIX}${charId}`;
 var readCloudGenDateReplyCharId = (key) => key?.startsWith(DATE_REPLY_KEY_PREFIX) ? key.slice(DATE_REPLY_KEY_PREFIX.length) || null : null;
 var CLOUD_GEN_PURPOSE_META_KEY = "amsgCloudGenPurpose";
 var CLOUD_GEN_TOTAL_TIMEOUT_MS = 6e5;
-var CLOUD_GEN_PURPOSES = ["schedule", "persona-sim", "dream", "date", "memory-extract", "memory-compress", "memory-digest"];
+var CLOUD_GEN_PURPOSES = [
+  "schedule",
+  "persona-sim",
+  "dream",
+  "date",
+  "memory-extract",
+  "memory-compress",
+  "memory-digest",
+  "friend-feed",
+  "friend-reply",
+  "check-phone"
+];
 var isCloudGenPurpose = (value) => typeof value === "string" && CLOUD_GEN_PURPOSES.includes(value);
 var INTERACTIVE_PURPOSES = ["date"];
-var isInteractiveCloudGenPurpose = (purpose) => INTERACTIVE_PURPOSES.includes(purpose);
+var WAITED_IN_PLACE_PURPOSES = [...INTERACTIVE_PURPOSES, "friend-feed", "friend-reply", "check-phone"];
+var isWaitedInPlaceCloudGenPurpose = (purpose) => WAITED_IN_PLACE_PURPOSES.includes(purpose);
 var cloudGenSerializeKey = (charId, purpose) => `${charId}#${CLOUD_GEN_KIND}#${purpose}`;
 var isRole = (value) => value === "system" || value === "user" || value === "assistant";
 var isContentPart = (value) => {
@@ -16384,7 +16399,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 }
 
 // utils/amsgBundleVersion.ts
-var AMSG_BUNDLE_VERSION = "2026-12-24.2";
+var AMSG_BUNDLE_VERSION = "2026-12-24.3";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {
@@ -17029,7 +17044,7 @@ var completionNotification = (job) => {
     show: "always",
     title: job.notify.title,
     body: job.notify.body,
-    ...isInteractiveCloudGenPurpose(job.purpose) ? { tag: `amsg-cloud-gen-${job.purpose}-${job.charId}`, silent: NOTIFICATION_SILENT_WHEN_VISIBLE, renotify: true } : {}
+    ...isWaitedInPlaceCloudGenPurpose(job.purpose) ? { tag: `amsg-cloud-gen-${job.purpose}-${job.charId}`, silent: NOTIFICATION_SILENT_WHEN_VISIBLE, renotify: true } : {}
   };
 };
 var cloudGenHandler = {

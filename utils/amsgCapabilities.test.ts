@@ -2,14 +2,15 @@
 //   1. 总开关关掉时所有行都是红叉，不能有绿勾残留（用户会以为还在发）。
 //   2. 没开的能力是灰色「没开」，不能因为 Worker 连不上就变红（会误以为自己开过）。
 //   3. 开着的能力在 Worker 连不上 / 通知没登记 / 定时暂停时变红，并写出原因。
-//   4. 日程 / 人格模拟 / 梦境 / 见面的云端生成：不靠定时触发；只有开了「完成时通知」才看推送；
+//   4. 日程 / 人格模拟 / 梦境 / 见面 / 哔哔 / 查手机的云端生成：不靠定时触发；只有开了「完成时通知」才看推送；
 //      Worker 不认识代跑时标红（交不上去），这条比通知没开优先。
 import { describe, expect, it } from 'vitest';
+import { CLOUD_GEN_VISIBLE_PURPOSES } from './cloudGen/types';
 import { buildAmsgCapabilityRows, type AmsgCapabilityInput } from './amsgCapabilities';
 
 const healthy: AmsgCapabilityInput = {
   enabled: true, worker: 'ok', push: 'ok', cronPaused: false, instantOn: true, instantBlocked: '',
-  cloudGenOn: ['schedule', 'persona-sim', 'dream', 'date'], cloudGenNotify: true, cloudGenSupport: 'supported',
+  cloudGenOn: [...CLOUD_GEN_VISIBLE_PURPOSES], cloudGenNotify: true, cloudGenSupport: 'supported',
   scheduleChars: 2, awayChars: 1, dateChars: 1, mcpServers: 1,
 };
 const states = (input: AmsgCapabilityInput) => Object.fromEntries(buildAmsgCapabilityRows(input).map(row => [row.id, row.state]));
@@ -65,10 +66,10 @@ describe('buildAmsgCapabilityRows', () => {
     const rows = buildAmsgCapabilityRows(healthy);
     expect(rows.find(row => row.id === 'instant')?.label).toBe('私聊云端生成');
     expect(rows.map(row => row.id).slice(3, 5)).toEqual(['instant', 'cloudGen']);
-    expect(rows.find(row => row.id === 'cloudGen')?.label).toBe('云端生成（日程 / 人格模拟 / 梦境 / 见面）');
+    expect(rows.find(row => row.id === 'cloudGen')?.label).toBe('云端生成（日程 / 人格模拟 / 梦境 / 见面 / 哔哔 / 查手机）');
   });
 
-  describe('云端生成（日程 / 人格模拟 / 梦境 / 见面）', () => {
+  describe('云端生成（日程 / 人格模拟 / 梦境 / 见面 / 哔哔 / 查手机）', () => {
     const cloudGen = (input: Partial<AmsgCapabilityInput>) => buildAmsgCapabilityRows({ ...healthy, ...input }).find(row => row.id === 'cloudGen')!;
 
     it('都关是灰色；部分开写出开了哪几项，全开不写；后台用途不算在内', () => {

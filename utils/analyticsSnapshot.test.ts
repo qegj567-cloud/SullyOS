@@ -418,12 +418,11 @@ describe('当前功能启用 · 三态不能塌成两态', () => {
         expect(collectFeatureFlags(poisonedSources({ amsg2Global: { ...connected, enabled: false } })).云端生成).toBe('关');
     });
 
-    it('见面的云端生成单占一格，取值与上面每一项的那个字相同', () => {
+    it('见面、哔哔、查手机合占一格，写法与上面那格相同', () => {
         const connected = { workerUrl: 'https://w.example', initializedAt: 1 };
-        const of = (amsg2Global: object) => collectFeatureFlags(poisonedSources({ amsg2Global } as never)).见面云端生成;
-        expect(of(connected)).toBe('通'); // 缺省云端生成开、完成时通知
-        expect(of({ ...connected, cloudGen: { date: { notify: false } } })).toBe('开');
-        expect(of({ ...connected, cloudGen: { date: { enabled: false } } })).toBe('关');
+        const of = (amsg2Global: object) => collectFeatureFlags(poisonedSources({ amsg2Global } as never)).其他云端生成;
+        expect(of(connected)).toBe('见通 刷通 接通 机通'); // 缺省云端生成开、完成时通知
+        expect(of({ ...connected, cloudGen: { date: { notify: false }, 'friend-reply': { enabled: false } } })).toBe('见开 刷通 接关 机通');
         expect(of({ ...connected, enabled: false })).toBe('关');
         expect(of({ workerUrl: 'https://w.example' })).toBe('关');
     });
@@ -963,7 +962,7 @@ describe('快照事件的属性宽度', () => {
         // iOS 包多「连续使用提醒」和「自动备份」两格，比网页宽两格（iOS 包装得上过审的自定义 App，那两格也报）。这一组没有留余量，再加先腾格子。
         // 47：鱼声 S3 表演指引默认开，主动关掉的比例要靠这一格当分母，没有可腾的格子，加一格。
         // 加「大陆连接优化」时腾掉了「同行保持亮屏」（18 天里 6500 多个会话全是「开」），总数不变。
-        // 48：见面的云端生成单占一格，「云端生成」那一格的字数已放不下第四项。
+        // 48：见面、哔哔、查手机的云端生成合占一格，「云端生成」那一格的字数已放不下第四项。
         installedApps.snapshot = { apps: [], loaded: true };
         try {
             expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(48);

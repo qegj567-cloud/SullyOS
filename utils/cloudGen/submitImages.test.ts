@@ -37,7 +37,7 @@ import { forgetAllCredIds } from '../amsgLlmCredentials';
 import { CHAT_ASSEMBLED_BUDGET_BYTES, CHAT_BLOB_NAMESPACE, CHAT_BLOB_PART_BYTES, CHAT_BLOB_TOUCH_OLDER_THAN_MS } from '../amsgChatBlobs';
 import { unpackStateValue } from '../amsgFirePack';
 import { CLOUD_GEN_NAMESPACE, CLOUD_GEN_PURPOSES, parseCloudGenJobInput } from '../amsgCloudGenJob';
-import { getCloudGenJob } from './registry';
+import { getCloudGenJob, putCloudGenJob } from './registry';
 import { trySubmitCloudGeneration } from './submit';
 
 const MB = 1024 * 1024;
@@ -135,6 +135,20 @@ describe('带图片的代跑', () => {
     expect(requests.filter((r) => /client-state|schedule/.test(r))).toEqual([
       'POST /client-state/presence', 'PUT /client-state', 'POST /schedule-message',
     ]);
+  });
+
+  it('补传期间同一角色同一功能的另一件先登记了：传完返回 busy，不顶掉它', async () => {
+    presenceReply = (keys) => present(keys);
+    uploadReply = () => {
+      putCloudGenJob({
+        jobId: 'other', purpose: 'date', charId: 'c1', charName: '小满', uuid: 'u-other',
+        submittedAt: Date.now(), snapshotAt: Date.now(), status: 'running', notify: false, context: null,
+      });
+      return { status: 200, body: { success: true, data: { upserted: 1 } } };
+    };
+    expect(await submit([imageMessage(image('A'))])).toEqual({ route: 'busy', jobId: 'other' });
+    expect(getCloudGenJob('c1', 'date')?.jobId).toBe('other');
+    expect(requests).not.toContain('POST /schedule-message');
   });
 
   it('调用记录不带图片本体', async () => {

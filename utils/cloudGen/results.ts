@@ -16,6 +16,7 @@ import {
   cloudGenJobLeftPage,
   getCloudGenJobById,
   isCloudGenJobDone,
+  landingCloudGenJobs,
   markCloudGenJobDone,
   markCloudGenJobFailed,
   removeCloudGenJob,
@@ -24,12 +25,6 @@ import {
 import { CLOUD_GEN_PURPOSE_META, type CloudGenResponse, type CloudGenResultInfo } from './types';
 
 const HEADER = '[cloud-gen]';
-
-/**
- * 同一个 job 正在落地时，另一条腿送来的同一份先不收（不销账，下次再来时底账已经记上）。
- * 全局分发队列超时只放行不取消，没有这道闸两份会并行落地。
- */
-const landing = new Set<string>();
 
 const settleLog = (jobId: string, ok: boolean, usage?: CloudGenUsage) => settleCloudApiCall({
   id: cloudApiCallLogId(jobId),
@@ -64,8 +59,9 @@ export const applyCloudGenResult = async (payload: unknown, context?: AmsgResult
   }
   const { jobId, purpose } = result;
   if (isCloudGenJobDone(jobId)) return true;
-  if (landing.has(jobId)) return false;
-  landing.add(jobId);
+  // 正在落地的先不收（不销账），下次再来时底账已经记上
+  if (landingCloudGenJobs.has(jobId)) return false;
+  landingCloudGenJobs.add(jobId);
   try {
     const record = getCloudGenJobById(jobId);
     const info: CloudGenResultInfo = {
@@ -135,6 +131,6 @@ export const applyCloudGenResult = async (payload: unknown, context?: AmsgResult
     console.warn(`${HEADER} ${purpose} 结果没落成（账没销，下次再来）`, error);
     return false;
   } finally {
-    landing.delete(jobId);
+    landingCloudGenJobs.delete(jobId);
   }
 };

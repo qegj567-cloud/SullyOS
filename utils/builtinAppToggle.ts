@@ -1,6 +1,7 @@
 import { AppID } from '../types';
 import { trackEvent } from './analytics';
 import { DISABLEABLE_APP_IDS, readDisabledApps, writeDisabledApps } from './disabledApps';
+import { cancelCloudGenJob, listCloudGenJobs } from './cloudGen/registry';
 import { mutateFriendFeed } from './friendFeed';
 
 /** 上报用的固定名字，不从应用清单取：清单里的名字将来可能变成用户能改的。 */
@@ -28,6 +29,10 @@ export async function setBuiltinAppEnabled(id: string, enabled: boolean): Promis
     const latest = new Set(readDisabledApps());
     if (enabled) latest.delete(id); else latest.add(id);
     writeDisabledApps([...latest]);
+    if (!enabled && id === AppID.FriendFeed) {
+        // 正在云端跑的刷新和接话反正不会落库，取消掉，免得停用后还弹一条完成通知
+        for (const job of listCloudGenJobs()) if (job.purpose === 'friend-feed' || job.purpose === 'friend-reply') void cancelCloudGenJob(job.jobId);
+    }
     const app = ANALYTICS_NAMES[id];
     if (app) trackEvent('切换内置应用', { 应用: app, 状态: enabled ? '启用' : '停用' });
 }

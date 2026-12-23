@@ -13,6 +13,9 @@ const LOADERS: Record<CloudGenPurpose, () => Promise<{ lander: CloudGenLander }>
   'memory-extract': () => import('./memoryExtract'),
   'memory-compress': () => import('./memoryCompress'),
   'memory-digest': () => import('./memoryDigest'),
+  'friend-feed': () => import('./friendFeed'),
+  'friend-reply': () => import('./friendFeed'),
+  'check-phone': () => import('./checkPhone'),
 };
 
 export const loadCloudGenLander = async (purpose: CloudGenPurpose): Promise<CloudGenLander> =>

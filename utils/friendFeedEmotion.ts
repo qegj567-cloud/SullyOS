@@ -190,7 +190,9 @@ export async function prepareFriendFeedEmotionTask(
         const canPost = !identityOnly&&source!=='comments' && !job && (source === 'refresh' ? refreshKind === 'self' : !feed.posts.some(p => !p.synced && p.authorId === charId && now - p.createdAt < RESERVATION_TIME));
         const fingerprint = JSON.stringify([identityStamp,source, refreshKind, circle.id, style, circleStyle, settings.npcPrompt, settings.npcEnabled, circle.realContentEnabled, settings.identities[charId], job?.id,
             candidates.map(p => [p.id, p.text,p.imageCards, p.comments.map(c => c.id),recentSourceComments(p)]),identityEvidence,identityRecall]);
-        if (state.requests.some(r => r.fingerprint === fingerprint && now - r.createdAt < RESERVATION_TIME)) return;
+        // 上一次刷新被打断时留下的请求不挡这一次：它的占用标记已经换了，结果不会再发布
+        if (state.requests.some(r => r.fingerprint === fingerprint && now - r.createdAt < RESERVATION_TIME
+            && (!r.refreshLeaseId || r.refreshLeaseId === feed.refreshLease?.id))) return;
         const id = createLocalId();
         const manual=source==='refresh'||source==='comments';
         const npcAllowed = settings.npcEnabled && char.phoneState?.allowFictionalContacts!==false;

@@ -968,7 +968,7 @@ describe('主动消息 2.0 引导与面板', () => {
     expect(button('人格模拟云端生成')?.getAttribute('aria-checked')).toBe('true');
     expect(button('见面云端生成')?.getAttribute('aria-checked')).toBe('true');
     expect(button('见面完成时通知')?.getAttribute('aria-checked')).toBe('true');
-    expect(host.textContent).toContain('云端生成（日程 / 人格模拟 / 梦境 / 见面）');
+    expect(host.textContent).toContain('云端生成（日程 / 人格模拟 / 梦境 / 见面 / 哔哔 / 查手机）');
     // 后台用途没有开关，用户看不到。
     expect(host.textContent).not.toContain('记忆提取');
     expect(host.textContent).not.toContain('即时对话总开关');

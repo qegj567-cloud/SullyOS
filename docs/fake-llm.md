@@ -154,6 +154,8 @@ API 设置里地址指到假模型，模型填 `fake/<场景名>`。模型名会
 | 日程生成（本地或云端代跑） | 全局主对话 API 原值，不看角色独立 API | `apps/Chat.tsx` → `utils/scheduleGenerator.ts` |
 | 人格模拟（本地或云端代跑） | 查手机的独立 API，没设用全局主对话 API | `apps/CheckPhone.tsx`、`utils/checkPhoneApi.ts` |
 | 梦境（本地或云端代跑） | 全局主对话 API 原值 | `apps/DreamTheater.tsx` |
+| 哔哔刷新、接话（本地或云端代跑） | 哔哔自己的 API 设置，没设用角色独立 API，再没有用全局主对话 API | `utils/friendFeedApi.ts` |
+| 查手机刷新 App 数据（本地或云端代跑） | 查手机的独立 API，没设用全局主对话 API | `apps/CheckPhone.tsx`、`utils/checkPhoneApi.ts` |
 | 见面的对话和重掷回复（本地或云端代跑）、见面开场（本地） | 角色独立 API，没设用全局主对话 API | `apps/DateApp.tsx`、`utils/dateCloudGen.ts` |
 
 所以：调试面板一键换的是全局主对话 API。设了独立 API 的角色、单独配了情绪副 API / 记忆宫殿副 API / 查手机 API 的链路，仍然走原来那套真 API。面板会列出用独立 API 的角色。

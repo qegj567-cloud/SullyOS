@@ -11,6 +11,10 @@ import TokenImg from '../components/os/TokenImg';
 import { safeFetchJson, extractContent, extractJson } from '../utils/safeApi';
 import { getGenerationState, runGeneration } from '../utils/generationRuns';
 import { useGeneration } from '../hooks/useGeneration';
+import { useCloudGenResume } from '../hooks/useCloudGenResume';
+import { runCloudGeneration } from '../utils/cloudGen/run';
+import { slimPhoneContacts, type CheckPhoneCloudContext } from '../utils/cloudGen/landers/checkPhone';
+import { landPhoneAppGeneration, syncLandedPhoneGeneration } from '../utils/phoneAppGeneration';
 import GenerationStatus from '../components/os/GenerationStatus';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
 import {
@@ -401,6 +405,19 @@ const CheckPhone: React.FC = () => {
     const aiGen = useGeneration(sessionKey(targetChar?.id, selectedAiSessionId));
     const cardGen = useGeneration(phoneKey(targetChar?.id, `card:${aiCardView}`));
 
+    // 关掉页面之前交给云端的那几份：在跑的接回原来的 App 里，失败的写明原因
+    useCloudGenResume(['check-phone'], ({ charId, context }) => {
+        const { type, label } = (context ?? {}) as Partial<CheckPhoneCloudContext>;
+        return type ? {
+            key: phoneKey(charId, type), label: label ?? '正在生成手机应用数据',
+            onDone: done => {
+                const { message } = done as CheckPhoneCloudContext;
+                void syncLandedPhoneGeneration(charId, type).catch(e => console.warn('[CheckPhone] 云端结果没能读回内存', e));
+                if (message) addToast(message, 'success');
+            },
+        } : null;
+    });
+
     // 二次确认弹窗：所有删除/移除/清空都先走这里
     const { requestConfirm, confirmDialog } = useConfirmDialog();
     useModalOpenMarker(showContactModal);
@@ -757,6 +774,7 @@ const CheckPhone: React.FC = () => {
 
         const saved = await runGeneration(genKey, `正在${label}`, async gen => {
             if (!effectiveApiConfig.apiKey) throw new Error(NO_API);
+            const snapshotAt = Date.now();
             await injectMemoryPalace(targetChar);
             const msgs = await loadCharacterContextMessages(targetChar);
             const lastMsg = msgs[msgs.length - 1];
@@ -773,7 +791,6 @@ const CheckPhone: React.FC = () => {
 
             // 真假甄别用：神经链接里真实存在的其他角色名单
             const rosterChars = characters.filter(c => c.id !== targetChar.id);
-            const roster = rosterChars.map(c => ({ id: c.id, name: c.name }));
             // 给每个真实角色附一段「扫一眼设定」+ 机主与 TA 的已知关系，让关系判定有据可依、别瞎编
             const myContacts = targetChar.phoneState?.contacts || [];
             const briefOf = (ch: CharacterProfile) => (ch.socialProfile?.bio || ch.description || ch.systemPrompt || '')
@@ -878,103 +895,28 @@ ${realCharRule}
                     social: '生成朋友圈动态',
                 } as Record<string, string>)[type] || '生成手机应用数据';
 
+            const messages = await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.checkPhone' }, [{ role: "user", content: fullPrompt }]);
+            const params = { temperature: 0.8 };
+            const meta = { appId: 'checkphone', appName: '查手机', charId: targetChar.id, charName: targetChar.name, purpose: purposeLabel };
+            // 交上了就等落地函数写完（cloudGen/landers/checkPhone.ts），页面关掉也不断；没交上照旧在本机生成
+            const cloud = await runCloudGeneration<CheckPhoneCloudContext>({
+                purpose: 'check-phone', char: targetChar, messages, params, apiMeta: meta, snapshotAt,
+                api: { baseUrl: effectiveApiConfig.baseUrl, apiKey: effectiveApiConfig.apiKey, model: effectiveApiConfig.model, apiType: effectiveApiConfig.apiType },
+                context: { type, logPrefix, label: `正在${label}`, ...(type === 'contacts' ? { contacts: slimPhoneContacts(targetChar.phoneState?.contacts) } : {}) } satisfies CheckPhoneCloudContext,
+                notifyCopy: { title: `${targetChar.name}的手机`, body: `「${logPrefix}」已更新` },
+            }, gen, other => (other as CheckPhoneCloudContext | null)?.type === type);
+            if (cloud.route === 'cloud') {
+                await syncLandedPhoneGeneration(targetChar.id, type);
+                return cloud.context.message;
+            }
+
             const data = await safeFetchJson(`${effectiveApiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${effectiveApiConfig.apiKey}` },
-                body: JSON.stringify({
-                    model: effectiveApiConfig.model,
-                    messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.checkPhone' }, [{ role: "user", content: fullPrompt }])),
-                    temperature: 0.8
-                }),
+                body: JSON.stringify({ model: effectiveApiConfig.model, messages, ...params }),
                 signal: gen.signal,
-            }, 0, 0, {
-                appId: 'checkphone',
-                appName: '查手机',
-                charId: targetChar.id,
-                charName: targetChar.name,
-                purpose: purposeLabel,
-            });
-            // extractContent + extractJson：兼容 Claude 返回格式（正文在 reasoning_content、
-            // 包 ```json 代码块、夹散文、尾逗号、内层未转义引号…），裸 JSON.parse 解不出来会丢空。
-            const content = extractContent(data);
-            const json = extractJson(content);
-            if (!Array.isArray(json)) throw new Error('模型返回的内容格式有误。请重试。');
-
-            const newRecordsToAdd: PhoneEvidence[] = [];
-
-            // 人际关系：累积本轮甄别出的联系人（chat / contacts 两种生成都会喂这里）
-            let contactsAcc: PhoneContact[] = [...(targetChar.phoneState?.contacts || [])];
-            const isContactBearing = type === 'chat' || type === 'contacts';
-            // 关掉虚构联系人又没有认识的真实角色时，提示词要求返回空数组；其他情况的空数组是没生成出来
-            if (!json.length && !(isContactBearing && !allowFictional)) throw new Error('模型未返回内容。请重试。');
-
-            for (const item of json) {
-                if (!item || typeof item !== 'object') continue;
-                const recordTitle = phoneFieldToText(item.title, PHONE_EVIDENCE_UNTITLED);
-                const recordDetail = phoneFieldToText(item.detail, '...');
-                const recordValue = phoneFieldToText(item.value);
-
-                // ---- 真假甄别 + 联系人 upsert ----
-                let contactId: string | undefined;
-                if (isContactBearing) {
-                    // 名字可能带「(身份)」后缀，剥出纯名字
-                    const pureName = recordTitle.replace(/[（(].*?[）)]/g, '').trim() || recordTitle;
-                    // 人际关系里不收录用户自己：机主的社交圈不该把 user 当成一个联系人
-                    if (isUserName(pureName)) { await new Promise(r => setTimeout(r, 5)); continue; }
-                    const linkedId = item.kind === 'real'
-                        ? (matchRealChar(item.linkedName || pureName, roster) || matchRealChar(pureName, roster))
-                        : matchRealChar(pureName, roster); // npc 也兜底匹配一次，防 LLM 漏标
-                    const kind: PhoneContact['kind'] = linkedId ? 'real' : 'npc';
-                    // 约束开启时丢弃所有非真实角色，确保 TA 只和神经链接里的角色来往
-                    if (!allowFictional && !linkedId) {
-                        await new Promise(r => setTimeout(r, 10));
-                        continue;
-                    }
-                    // 真实角色统一用「原名」当联系人名（稳定去重 + 显示靠 identity 做备注名）；
-                    // 已有该真人的联系人则复用其名字，避免同一真人因别名生成出两条。
-                    const realChar = linkedId ? characters.find(c => c.id === linkedId) : undefined;
-                    const existingByLink = linkedId ? contactsAcc.find(c => c.linkedCharId === linkedId) : undefined;
-                    const contactName = existingByLink?.name || realChar?.name || pureName;
-                    contactsAcc = upsertContact(contactsAcc, {
-                        name: contactName,
-                        identity: item.identity,
-                        kind,
-                        linkedCharId: linkedId,
-                        avatar: linkedId ? realChar?.avatar : undefined,
-                        affinity: typeof item.affinity === 'number' ? item.affinity : undefined,
-                        note: type === 'contacts' ? recordDetail : undefined,
-                        lastInteraction: Date.now(),
-                    });
-                    contactId = contactsAcc.find(c => (linkedId && c.linkedCharId === linkedId) || normName(c.name) === normName(contactName))?.id;
-                }
-
-                // contacts 模式只建联系人，不落聊天卡片/记录
-                if (type === 'contacts') {
-                    await new Promise(r => setTimeout(r, 30));
-                    continue;
-                }
-
-                newRecordsToAdd.push({
-                    id: `rec-${Date.now()}-${Math.random()}`,
-                    type: type,
-                    title: recordTitle,
-                    detail: recordDetail,
-                    value: recordValue || undefined,
-                    timestamp: Date.now(),
-                    contactId,
-                });
-
-                await new Promise(r => setTimeout(r, 50));
-            }
-
-            // Phone records and their chat cards commit together, even after this page unmounts.
-            gen.commit();
-            await DB.savePhoneGeneration(targetChar.id, {
-                records: newRecordsToAdd,
-                ...(isContactBearing ? { contacts: contactsAcc, baseContacts: targetChar.phoneState?.contacts || [] } : {}),
-            }, logPrefix);
-
-            return type === 'contacts' ? `已扫描 ${contactsAcc.length} 位联系人` : `已刷新 ${newRecordsToAdd.length} 条数据`;
+            }, 0, 0, meta);
+            return landPhoneAppGeneration(data, targetChar, characters, userProfile?.name, { type, logPrefix, baseContacts: targetChar.phoneState?.contacts || [] }, () => gen.commit());
         });
         if (saved) addToast(saved, 'success');
     };

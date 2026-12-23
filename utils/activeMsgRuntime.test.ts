@@ -68,7 +68,7 @@ import { amsgStateNamespace } from './amsgFirePack';
 import { CHAT_GEN_EVENTS } from './chatGenEvents';
 import { DB } from './db';
 import type { ActiveMsg2TaskRecord } from '../types';
-import { CLOUD_GEN_JOBS_KEY, CLOUD_GEN_STALE_MS, putCloudGenJob } from './cloudGen/registry';
+import { CLOUD_GEN_JOBS_KEY, CLOUD_GEN_STALE_MS, getCloudGenJobById, putCloudGenJob } from './cloudGen/registry';
 import type { CloudGenJobRecord } from './cloudGen/types';
 import { readAllInstantTraces } from './instantTraceLog';
 import {
@@ -3321,6 +3321,23 @@ describe('上线补收不看有没有在等回复（走真库）', () => {
 
       await expect(sweepCloudGenOutbox()).resolves.toBe(false);
       expect(list).not.toHaveBeenCalled();
+    }, 20000);
+
+    it('等待期间关了总开关：不拉账本，在飞的当场收成失败，界面不会一直转', async () => {
+      await ActiveMsgStore.saveGlobalConfig({ enabled: false });
+      try {
+        const list = vi.spyOn(ActiveMsgClient, 'listOutboxEntries').mockResolvedValue([]);
+        const cancel = vi.spyOn(ActiveMsgClient, 'cancelTask').mockResolvedValue({ uuid: 'x', alreadyGone: false });
+        vi.spyOn(ActiveMsgClient, 'clearClientStateValue').mockResolvedValue(undefined);
+        const job = cloudGenJob(Date.now(), 'check-phone'); // 刚交出去的也算，不等下一次拉账本的时间
+        putCloudGenJob(job);
+        await expect(sweepCloudGenOutbox()).resolves.toBe(false);
+        expect(getCloudGenJobById(job.jobId)).toMatchObject({ status: 'failed', error: { code: 'amsg2-off' } });
+        await vi.waitFor(() => expect(cancel).toHaveBeenCalledWith(job.uuid, expect.objectContaining({ allowWhenDisabled: true })));
+        expect(list).not.toHaveBeenCalled();
+      } finally {
+        await ActiveMsgStore.saveGlobalConfig({ enabled: true });
+      }
     }, 20000);
 
     it('超过 20 分钟的，拉完账本再点名', async () => {

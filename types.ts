@@ -587,7 +587,7 @@ export interface ActiveMsg2GlobalConfig {
   instantChatEnabled?: boolean;
   /**
    * 云端生成（本机拼、云端代跑）按功能的两个开关。缺省时：「云端生成」都开；
-   * 「完成时通知」人格模拟、梦境、见面开，日程关。取值统一走 utils/cloudGen/settings.ts。
+   * 「完成时通知」日程关，其余开。取值统一走 utils/cloudGen/settings.ts。
    */
   cloudGen?: Partial<Record<import('./utils/amsgCloudGenJob').CloudGenPurpose, { enabled?: boolean; notify?: boolean }>>;
   /**

@@ -24,6 +24,7 @@ import {
   buildCloudGenJobInput,
   cloudGenJobKey,
   isCloudGenMessage,
+  isWaitedInPlaceCloudGenPurpose,
 } from '../amsgCloudGenJob';
 import { buildCharGenCredRow } from '../amsgLlmCredentials';
 import { ensureProviderConsent } from '../providerConsent';
@@ -36,6 +37,7 @@ import {
   removeCloudGenJob,
   sweepStaleCloudGenJobs,
   updateCloudGenJob,
+  whileSubmittingCloudGen,
 } from './registry';
 import { getCloudGenFeatureSwitches } from './settings';
 import {
@@ -112,7 +114,7 @@ export async function trySubmitCloudGeneration(input: CloudGenSubmitInput): Prom
 
   const { ActiveMsgClient, mayHaveCreatedBackgroundJob, resolveChatMessagesForUpload } = await import('../activeMsgClient');
   let support: Awaited<ReturnType<typeof ActiveMsgClient.probeCloudGenSupportDetailed>>;
-  if (!CLOUD_GEN_PURPOSE_META[purpose].interactive) {
+  if (!isWaitedInPlaceCloudGenPurpose(purpose)) {
     support = await ActiveMsgClient.probeCloudGenSupportDetailed(purpose);
   } else if (Date.now() - interactiveProbeTimedOutAt < INTERACTIVE_PROBE_BACKOFF_MS) {
     support = 'unknown';
@@ -130,8 +132,12 @@ export async function trySubmitCloudGeneration(input: CloudGenSubmitInput): Prom
     });
   }
   if (support === 'unsupported') return local('worker-unsupported');
-  const existing = getCloudGenJob(char.id, purpose);
-  if (existing?.status === 'running') return { route: 'busy', jobId: existing.jobId };
+  const occupied = (): CloudGenSubmitOutcome | null => {
+    const existing = getCloudGenJob(char.id, purpose);
+    return existing?.status === 'running' ? { route: 'busy', jobId: existing.jobId } : null;
+  };
+  const busy = occupied();
+  if (busy) return busy;
   if (support === 'unknown') return local('worker-unreachable');
 
   let messages = (await resolveChatMessagesForUpload(input.messages)) as CloudGenMessage[];
@@ -145,7 +151,7 @@ export async function trySubmitCloudGeneration(input: CloudGenSubmitInput): Prom
     messages = packed.messages;
     const { blobs } = packed;
     if (blobs.size > 0) {
-      // 排在登记之前：补传可能要几十秒，登记过的那份会被点名兜底当成任务丢了。
+      // 排在登记之前：补传可能要几十秒，期间页面被杀的话，登记会让界面等着一份从来没建成的任务。
       try {
         await ActiveMsgClient.ensureChatBlobs(blobs, input.signal);
       } catch (error) {
@@ -167,6 +173,9 @@ export async function trySubmitCloudGeneration(input: CloudGenSubmitInput): Prom
 
   // 前面几步（问 Worker、补传图片）期间停止的这一轮不能再登记：同一角色同一功能只留一条，会顶掉用户随后发起的下一轮。
   input.signal?.throwIfAborted();
+  // 上面那次在飞判断之后又等过网络（带图时可能几十秒），别的一件可能已经先登记。再看一次，到登记之间不能有 await。
+  const taken = occupied();
+  if (taken) return taken;
 
   // 登记和调用记录都在发请求之前落下：请求到了、答复丢了的那种，这是唯一的痕迹。
   putCloudGenJob({
@@ -190,7 +199,7 @@ export async function trySubmitCloudGeneration(input: CloudGenSubmitInput): Prom
 
   let dispatch: string | undefined;
   try {
-    ({ dispatch } = await ActiveMsgClient.scheduleBackgroundJob({
+    ({ dispatch } = await whileSubmittingCloudGen(jobId, () => ActiveMsgClient.scheduleBackgroundJob({
       kind: CLOUD_GEN_KIND,
       charId: char.id,
       charName: char.name,
@@ -207,10 +216,11 @@ export async function trySubmitCloudGeneration(input: CloudGenSubmitInput): Prom
       forceCredUpload: true,
       metadata: { [CLOUD_GEN_PURPOSE_META_KEY]: purpose },
       ...request,
-    }));
+    })));
   } catch (error) {
     if (mayHaveCreatedBackgroundJob(error)) {
-      // 不知道交没交上：按交上了处理，本机不再生成一份。真没交上的，点名会在 20 分钟后标失败。
+      // 不知道交没交上：按交上了处理，本机不再生成一份。真没交上的，点名会标失败（用户在原处等的半分钟后，其余 20 分钟后）。
+      updateCloudGenJob(jobId, { unansweredAt: Date.now() });
       console.warn(`${HEADER} ${purpose} 交任务没等到答复，按已交出处理`, error);
       trackCloudGenOutcome(purpose, 'submitted');
       return { route: 'cloud', jobId };
@@ -223,10 +233,12 @@ export async function trySubmitCloudGeneration(input: CloudGenSubmitInput): Prom
     // 起跳器没叫醒，只能等 cron，而用户可能关着后台任务。页面此刻开着，本机生成是诚实的退路：
     // 撤掉任务和输入，免得 cron 之后又跑一遍。
     console.warn(`${HEADER} ${purpose} 任务没能立刻开跑（${dispatch ?? '未知'}），撤回后在本机生成`);
+    // 先撤登记：撤云端那两步没有超时，登记还在的话会被点名当成丢失
+    const outcome = rollBack('kick-failed');
     await ActiveMsgClient.cancelTask(uuid).catch((error) => console.warn(`${HEADER} 撤回任务失败`, error));
     await ActiveMsgClient.clearClientStateValue(CLOUD_GEN_NAMESPACE, cloudGenJobKey(jobId))
       .catch((error) => console.warn(`${HEADER} 撤回输入失败（等 TTL 兜底）`, error));
-    return rollBack('kick-failed');
+    return outcome;
   }
 
   updateCloudGenJob(jobId, { acceptedAt: Date.now() });

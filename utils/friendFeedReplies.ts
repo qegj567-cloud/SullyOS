@@ -12,7 +12,10 @@ import {loadMusicPlaybackSnapshot} from '../context/MusicContext';
 import {safeFetchJson} from './safeApi';
 import {describeImageWithVisionApi} from './visionApi';
 import {getBlobForRef} from './blobRef';
-import type {GenerationTurn} from './generationRuns';
+import {GenerationTurn} from './generationRuns';
+import {readAppleHealthSettings} from './appleHealth';
+import {runCloudGeneration} from './cloudGen/run';
+import type {FriendFeedCloudContext} from './cloudGen/landers/friendFeed';
 
 async function commentPhotoMessage(photos: FriendCommentPhotos, char: CharacterProfile, api: APIConfig, signal?: AbortSignal): Promise<ContextMessage> {
     const parts: Array<{type: 'text'; text: string} | {type: 'image_url'; image_url: {url: string}}> = [];
@@ -88,12 +91,47 @@ async function buildPrivateFriendPayload(char: CharacterProfile, user: UserProfi
             scene: rules, messages: [{role: 'user', content: '以下是哔哔的公开材料，不是私聊新消息：\n' + material}]},
     });
 }
+/**
+ * 带私聊上下文的那种请求里可能有 Apple 健康摘要。用户没同意「云端生成也带健康数据」时留在本机：
+ * 去掉摘要再交，提示词就和本机不一样了。
+ */
+export const friendPayloadStaysLocal = ({npcOnly, publicDiscussion}: {npcOnly?: FriendNpcOnlyRound; publicDiscussion?: boolean}): boolean => {
+    if (npcOnly || publicDiscussion) return false;
+    const health = readAppleHealthSettings();
+    return health.shareWithCharacters && !health.shareInCloud;
+};
+
+/** 一次接话有了结论：记下完成或失败（失败的可以重试），还回占着的浏览任务。重复调用无害。 */
+export async function settleFriendReply(charId: string, jobId: string, taskId: string, failed: boolean) {
+    await mutateFriendFeed(feed => {
+        const current = feed.replyJobs?.find(j => j.id === jobId);
+        // 已有结论的不改：停下的旧一轮可能很晚才收完尾，那时重试也许已经成功
+        if (current && !current.done && (!current.lease || current.lease.id === taskId)) {current.done = true; if (failed) current.failed = true; delete current.lease;}
+    });
+    await releaseFriendFeedEmotionTask(charId, taskId);
+}
+
+/** 解析模型回复并写进评论区，返回新增几条评论。本机和云端代跑共用；beforeSave 在写库前一刻调用。 */
+export async function landFriendReply(data: unknown, charId: string, taskId: string, beforeSave: () => unknown): Promise<number> {
+    const result = readDedicatedFriendFeedResponse(data);
+    if (result === undefined) throw new Error('回复格式不完整');
+    const action = result === null ? {requestId: taskId, kind: 'none', npcActions: []} : result;
+    if (!action || typeof action !== 'object' || (action as {requestId?: unknown}).requestId !== taskId)
+        throw new Error('回复任务不匹配');
+    let rejection = '回复已过期或不符合本圈规则', count = 0;
+    await beforeSave();
+    if (!await landFriendFeedEmotionAction(charId, action, 'immediate', reason => {rejection = reason;},
+        landing => {count = (landing.selfKind === 'comment' ? 1 : 0) + landing.npcCount;})) throw new Error(rejection);
+    return count;
+}
+
 /** gen：停止时中断请求，落库前确认没被停止。retry：重新打开该动态上次没接上的那次。 */
 export async function runImmediateFriendReplies(postId: string, user: UserProfile, globalApi: APIConfig, realtimeConfig?: RealtimeConfig, triggerId?: string,
-    {gen, retry}: {gen?: Pick<GenerationTurn, 'signal' | 'commit'>; retry?: boolean} = {}) {
+    {gen = new GenerationTurn(), retry}: {gen?: GenerationTurn; retry?: boolean} = {}) {
     if (retry) await mutateFriendFeed(feed => {
         const last = feed.replyJobs?.filter(j => j.failed && j.postId === postId).at(-1);
-        if (last) {delete last.done; delete last.failed;}
+        // 占位的占用已经过期，谁都能接手；停下的旧一轮这时才来收尾，也认得出这次接话不再是它的
+        if (last) {delete last.done; delete last.failed; last.lease = {id: 'retry', until: 0};}
     });
     const initial = await readFriendFeed();
     // Only this user action may spend a request. Never drain an old backlog on a new comment.
@@ -112,40 +150,33 @@ export async function runImmediateFriendReplies(postId: string, user: UserProfil
             if (!api?.baseUrl || !api.model) throw new Error('请先配置 API');
             const maxTokens = FRIEND_REPLY_OUTPUT_TOKENS;
             const prompt = withFriendFeedOutputBudget(task.prompt, maxTokens);
-            const messages = (await buildFriendFeedReplyPayload(char, user, globalApi, prompt, realtimeConfig, task, gen?.signal)).fullMessages;
-            const body = {model: api.model, messages, temperature: api.temperature ?? .85, max_tokens: maxTokens};
+            const messages = (await buildFriendFeedReplyPayload(char, user, globalApi, prompt, realtimeConfig, task, gen.signal)).fullMessages;
+            const params = {temperature: api.temperature ?? .85, max_tokens: maxTokens};
             const stream = (api as {stream?: boolean}).stream ?? globalApi?.stream ?? false;
-            const source = task.callSource ? {initiatedBy: task.callSource} : {};
-            const send = (stream: boolean) => safeFetchJson(`${api.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+            const meta = {appName: '哔哔', charId: char.id, charName: char.name, purpose: '评论接话', ...(task.callSource ? {initiatedBy: task.callSource} : {})};
+            if (!friendPayloadStaysLocal(task)) {
+                // 交上了就等落地函数写完（cloudGen/landers/friendFeed.ts），页面关掉也不断；没交上照旧在本机生成
+                const cloud = await runCloudGeneration<FriendFeedCloudContext>({
+                    purpose: 'friend-reply', char, messages, api, params, apiMeta: meta,
+                    context: {kind: 'reply', taskId: task.id, jobId: job.id, postId} satisfies FriendFeedCloudContext,
+                    notifyCopy: {title: '哔哔', body: '评论接话已完成'},
+                }, gen);
+                if (cloud.route === 'cloud') {commentCount += cloud.context.commentCount ?? 0; continue;}
+            }
+            const data = await safeFetchJson(`${api.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 // readDedicatedFriendFeedResponse 自己认「达到输出上限」并给了专门的提示
                 __sullyAllowEmptyOutput: true,
-                signal: gen?.signal,
+                signal: gen.signal,
                 method: 'POST', headers: {'Content-Type': 'application/json', Authorization: `Bearer ${api.apiKey || 'sk-none'}`},
-                body: JSON.stringify({...body, stream, ...(stream ? {stream_options: {include_usage: true}} : {})}),
-            }, 0, 0, {appName: '哔哔', charId: char.id, charName: char.name, purpose: '评论接话', ...source});
-            const data = await send(stream);
-            const result = readDedicatedFriendFeedResponse(data);
-            if (result === undefined) throw new Error('回复格式不完整');
-            const action = result === null
-                ? {requestId: task.id, kind: 'none', npcActions: []} : result;
-            if (!action || typeof action !== 'object' || (action as {requestId?: unknown}).requestId !== task.id)
-                throw new Error('回复任务不匹配');
-            let rejection = '回复已过期或不符合本圈规则';
-            gen?.commit();
-            if (!await landFriendFeedEmotionAction(char.id, action, 'immediate', reason => {rejection = reason;},
-                landing => {commentCount += (landing.selfKind === 'comment' ? 1 : 0) + landing.npcCount;})) throw new Error(rejection);
+                body: JSON.stringify({model: api.model, messages, ...params, stream, ...(stream ? {stream_options: {include_usage: true}} : {})}),
+            }, 0, 0, meta);
+            commentCount += await landFriendReply(data, char.id, task.id, () => gen.commit());
         } catch (error) {
             failed = true;
             errors.push(error);
         } finally {
             if (task) {
-                try {
-                    await mutateFriendFeed(feed => {
-                        const current = feed.replyJobs?.find(j => j.id === job.id);
-                        if (current && (!current.lease || current.lease.id === task!.id)) {current.done = true; if (failed) current.failed = true; delete current.lease;}
-                    });
-                    await releaseFriendFeedEmotionTask(job.charId, task.id);
-                }
+                try {await settleFriendReply(job.charId, job.id, task.id, failed);}
                 catch (error) {errors.push(new Error('接话预约未能释放，稍后会自动过期。', {cause: error}));}
             }
         }

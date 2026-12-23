@@ -188,6 +188,7 @@ describe('purgeCharCloudState', () => {
         'char:char-1/chat', 'char:char-1/instant', 'char:char-1/emotion', 'char:char-1/memory',
         'char:char-1/gen-schedule', 'char:char-1/gen-persona-sim', 'char:char-1/gen-dream',
         'char:char-1/gen-date', 'char:char-1/gen-memory-extract', 'char:char-1/gen-memory-compress', 'char:char-1/gen-memory-digest',
+        'char:char-1/gen-friend-feed', 'char:char-1/gen-friend-reply', 'char:char-1/gen-check-phone',
       ],
     });
     expect(ActiveMsgClient.cancelTask).toHaveBeenCalledWith('u-plate');
@@ -256,8 +257,8 @@ describe('删角色时撤掉在飞的云端生成', () => {
     putCloudGenJob(running());
     await purgeCharCloudState(charWith({ enabled: true }));
 
-    expect(ActiveMsgClient.cancelTask).toHaveBeenCalledWith('u-gen');
-    expect(ActiveMsgClient.clearClientStateValue).toHaveBeenCalledWith('amsg:cloud-gen', 'gen:gen-1');
+    expect(ActiveMsgClient.cancelTask).toHaveBeenCalledWith('u-gen', { allowWhenDisabled: true });
+    expect(ActiveMsgClient.clearClientStateValue).toHaveBeenCalledWith('amsg:cloud-gen', 'gen:gen-1', { allowWhenDisabled: true });
     expect(listCloudGenJobs()).toEqual([]);
   });
 

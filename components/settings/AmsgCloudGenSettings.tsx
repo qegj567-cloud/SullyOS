@@ -39,7 +39,7 @@ const Switch = ({ id, label, checked, disabled, onClick }: { id?: string; label:
   <span id={id} className="inline-flex"><OsSwitch size="sm" checked={checked} aria-label={label} disabled={disabled} onChange={onClick} /></span>;
 
 /**
- * 「云端生成」按功能的开关列表：私聊一个开关；日程、人格模拟、梦境、见面各有「云端生成」和「完成时通知」。
+ * 「云端生成」按功能的开关列表：私聊一个开关；其余功能各有「云端生成」和「完成时通知」。
  * 功能关着时「完成时通知」置灰但保留原值，重新打开还是原来的选择。
  */
 export default function AmsgCloudGenSettings({ prefix, instantOn, instantDisabled, onToggleInstant, cloudGen, disabled, onChangeCloudGen }: Props) {

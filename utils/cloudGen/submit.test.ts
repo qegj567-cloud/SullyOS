@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
   maybeCreated: false,
   /** 探测一直不回来（Worker 连不通时的样子）。 */
   probeHangs: false,
+  probeGate: null as Promise<void> | null,
   probeCalls: 0,
   recordCloudApiCall: vi.fn(),
   settleCloudApiCall: vi.fn(),
@@ -28,6 +29,7 @@ vi.mock('../activeMsgClient', () => ({
   ActiveMsgClient: {
     probeCloudGenSupportDetailed: async (purpose: string) => {
       h.probeCalls++;
+      await h.probeGate;
       if (h.probeHangs) await new Promise(() => {});
       return h.knownPurposes && !h.knownPurposes.includes(purpose) ? 'unsupported' : h.support;
     },
@@ -47,7 +49,7 @@ vi.mock('../apiCallLog', () => ({
 vi.mock('../analytics', () => ({ trackEvent: h.trackEvent }));
 
 import { resetInteractiveProbeBackoffForTesting, trySubmitCloudGeneration } from './submit';
-import { getCloudGenJob, getCloudGenJobById, isCloudGenJobDone, putCloudGenJob } from './registry';
+import { getCloudGenJob, getCloudGenJobById, isCloudGenJobDone, isCloudGenJobStale, putCloudGenJob, sweepStaleCloudGenJobs } from './registry';
 import { bucketCloudGenElapsed, buildCloudGenAnalytics, trackCloudGenSwitch } from './analytics';
 import { CLOUD_GEN_NAMESPACE } from '../amsgCloudGenJob';
 
@@ -71,11 +73,13 @@ beforeEach(() => {
   h.knownPurposes = null;
   h.maybeCreated = false;
   h.probeHangs = false;
+  h.probeGate = null;
   h.probeCalls = 0;
   resetInteractiveProbeBackoffForTesting();
   h.schedule.mockReset().mockResolvedValue({ uuid: 'ignored', dispatch: 'kicked' });
   h.cancelTask.mockClear();
   h.clearClientStateValue.mockClear();
+  h.getRemoteTaskStatus.mockReset().mockResolvedValue({ state: 'pending' });
   h.recordCloudApiCall.mockClear();
   h.settleCloudApiCall.mockClear();
   h.trackEvent.mockClear();
@@ -128,6 +132,22 @@ describe('门的顺序', () => {
     h.support = 'unknown';
     expect(await trySubmitCloudGeneration(input())).toEqual({ route: 'busy', jobId: 'old-job' });
     expect(h.schedule).not.toHaveBeenCalled();
+  });
+
+  it('两件事同时过门：先登记的那份留着，后到的返回 busy', async () => {
+    let answer!: () => void;
+    h.probeGate = new Promise<void>((resolve) => { answer = resolve; });
+    const turns = [];
+    for (const type of ['call', 'order']) {
+      turns.push(trySubmitCloudGeneration(input({ purpose: 'check-phone', context: { type } })));
+      await vi.waitFor(() => expect(h.probeCalls).toBe(turns.length));
+    }
+    answer();
+    const [first, second] = await Promise.all(turns);
+    expect(first.route).toBe('cloud');
+    expect(second).toEqual({ route: 'busy', jobId: (first as { jobId: string }).jobId });
+    expect(getCloudGenJob('c1', 'check-phone')).toMatchObject({ status: 'running', context: { type: 'call' } });
+    expect(h.schedule).toHaveBeenCalledTimes(1);
   });
 
   it('问不到 Worker 且没有在飞的 → 本机', async () => {
@@ -234,6 +254,66 @@ describe('交出去', () => {
     const outcome = await trySubmitCloudGeneration(input());
     expect(outcome.route).toBe('cloud');
     expect(getCloudGenJobById((outcome as { jobId: string }).jobId)?.status).toBe('running');
+  });
+
+  it('交任务的请求走了半分钟以上还没回来：不去点名；返回之后照常', async () => {
+    vi.stubGlobal('navigator', {}); // 不支持浏览器锁时，本页的也认得出来
+    vi.useFakeTimers();
+    try {
+      let reply!: () => void;
+      h.schedule.mockImplementation(() => new Promise((resolve) => { reply = () => resolve({ uuid: 'ignored', dispatch: 'kicked' }); }));
+      h.getRemoteTaskStatus.mockResolvedValue({ state: 'gone' });
+      const turn = trySubmitCloudGeneration(input({ purpose: 'check-phone' }));
+      await vi.waitFor(() => expect(h.schedule).toHaveBeenCalled());
+      await vi.advanceTimersByTimeAsync(40_000);
+      await sweepStaleCloudGenJobs();
+      expect(h.getRemoteTaskStatus).not.toHaveBeenCalled();
+      expect(getCloudGenJob('c1', 'check-phone')?.status).toBe('running');
+      reply();
+      expect((await turn).route).toBe('cloud');
+      expect(getCloudGenJob('c1', 'check-phone')).toMatchObject({ status: 'running', acceptedAt: expect.any(Number) });
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
+  it('另一个标签页正在交任务：靠它持有的锁认出来，同样不点名；那一页没了就照常点名', async () => {
+    const held: Array<{ name: string }> = [];
+    vi.stubGlobal('navigator', { locks: {
+      request: async (name: string, run: () => unknown) => { held.push({ name }); await run(); held.pop(); },
+      query: async () => ({ held }),
+    } });
+    vi.resetModules();
+    const otherTab = await import('./registry'); // 另一份模块实例：内存不共用，只共用 localStorage 和浏览器锁
+    let sent!: () => void;
+    const submitting = otherTab.whileSubmittingCloudGen('theirs', () => new Promise<void>((resolve) => { sent = resolve; }));
+    putCloudGenJob(running({ jobId: 'theirs', purpose: 'check-phone', submittedAt: Date.now() - 31_000 }));
+    await sweepStaleCloudGenJobs();
+    expect(h.getRemoteTaskStatus).not.toHaveBeenCalled();
+    sent();
+    await submitting;
+    await sweepStaleCloudGenJobs();
+    expect(h.getRemoteTaskStatus).toHaveBeenCalledWith('u-old');
+    vi.unstubAllGlobals();
+  });
+
+  it('传了很久才断、没等到答复：从断开那一刻起再等半分钟才去问', async () => {
+    vi.useFakeTimers();
+    try {
+      h.maybeCreated = true;
+      h.schedule.mockImplementation(() => new Promise((_, reject) => { setTimeout(() => reject(new Error('断网')), 40_000); }));
+      const turn = trySubmitCloudGeneration(input({ purpose: 'check-phone' }));
+      await vi.waitFor(() => expect(h.schedule).toHaveBeenCalled());
+      await vi.advanceTimersByTimeAsync(40_000);
+      expect((await turn).route).toBe('cloud');
+      const record = () => getCloudGenJob('c1', 'check-phone')!;
+      expect(isCloudGenJobStale(record())).toBe(false);
+      await vi.advanceTimersByTimeAsync(31_000);
+      expect(isCloudGenJobStale(record())).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('起跳器没叫醒 → 撤任务、撤输入、转本机，漏网结果也不再落地', async () => {
