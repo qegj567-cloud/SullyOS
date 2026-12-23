@@ -131,8 +131,12 @@ export async function trySubmitCloudGeneration(input: CloudGenSubmitInput): Prom
     });
   }
   if (support === 'unsupported') return local('worker-unsupported');
-  const existing = getCloudGenJob(char.id, purpose);
-  if (existing?.status === 'running') return { route: 'busy', jobId: existing.jobId };
+  const occupied = (): CloudGenSubmitOutcome | null => {
+    const existing = getCloudGenJob(char.id, purpose);
+    return existing?.status === 'running' ? { route: 'busy', jobId: existing.jobId } : null;
+  };
+  const busy = occupied();
+  if (busy) return busy;
   if (support === 'unknown') return local('worker-unreachable');
 
   let messages = (await resolveChatMessagesForUpload(input.messages)) as CloudGenMessage[];
@@ -168,6 +172,9 @@ export async function trySubmitCloudGeneration(input: CloudGenSubmitInput): Prom
 
   // 前面几步（问 Worker、补传图片）期间停止的这一轮不能再登记：同一角色同一功能只留一条，会顶掉用户随后发起的下一轮。
   input.signal?.throwIfAborted();
+  // 上面那次在飞判断之后又等过网络（带图时可能几十秒），别的一件可能已经先登记。再看一次，到登记之间不能有 await。
+  const taken = occupied();
+  if (taken) return taken;
 
   // 登记和调用记录都在发请求之前落下：请求到了、答复丢了的那种，这是唯一的痕迹。
   putCloudGenJob({

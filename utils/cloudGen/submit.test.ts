@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
   maybeCreated: false,
   /** 探测一直不回来（Worker 连不通时的样子）。 */
   probeHangs: false,
+  probeGate: null as Promise<void> | null,
   probeCalls: 0,
   recordCloudApiCall: vi.fn(),
   settleCloudApiCall: vi.fn(),
@@ -28,6 +29,7 @@ vi.mock('../activeMsgClient', () => ({
   ActiveMsgClient: {
     probeCloudGenSupportDetailed: async (purpose: string) => {
       h.probeCalls++;
+      await h.probeGate;
       if (h.probeHangs) await new Promise(() => {});
       return h.knownPurposes && !h.knownPurposes.includes(purpose) ? 'unsupported' : h.support;
     },
@@ -71,6 +73,7 @@ beforeEach(() => {
   h.knownPurposes = null;
   h.maybeCreated = false;
   h.probeHangs = false;
+  h.probeGate = null;
   h.probeCalls = 0;
   resetInteractiveProbeBackoffForTesting();
   h.schedule.mockReset().mockResolvedValue({ uuid: 'ignored', dispatch: 'kicked' });
@@ -128,6 +131,22 @@ describe('门的顺序', () => {
     h.support = 'unknown';
     expect(await trySubmitCloudGeneration(input())).toEqual({ route: 'busy', jobId: 'old-job' });
     expect(h.schedule).not.toHaveBeenCalled();
+  });
+
+  it('两件事同时过门：先登记的那份留着，后到的返回 busy', async () => {
+    let answer!: () => void;
+    h.probeGate = new Promise<void>((resolve) => { answer = resolve; });
+    const turns = [];
+    for (const type of ['call', 'order']) {
+      turns.push(trySubmitCloudGeneration(input({ purpose: 'check-phone', context: { type } })));
+      await vi.waitFor(() => expect(h.probeCalls).toBe(turns.length));
+    }
+    answer();
+    const [first, second] = await Promise.all(turns);
+    expect(first.route).toBe('cloud');
+    expect(second).toEqual({ route: 'busy', jobId: (first as { jobId: string }).jobId });
+    expect(getCloudGenJob('c1', 'check-phone')).toMatchObject({ status: 'running', context: { type: 'call' } });
+    expect(h.schedule).toHaveBeenCalledTimes(1);
   });
 
   it('问不到 Worker 且没有在飞的 → 本机', async () => {
