@@ -152,8 +152,8 @@ const readSavedAvatars = (): Record<string, string> => {
 };
 
 const renderNotificationAvatar = async (avatar: string): Promise<string> => {
-  const [{ isBlobRef, getBlobForRef }, { toSquarePngDataUrl }] = await Promise.all([import('./blobRef'), import('./iconRaster')]);
-  const source = isBlobRef(avatar) ? await getBlobForRef(avatar) : avatar;
+  const [{ isBlobRef, getBlobForRef }, { toSquarePngDataUrl }, { resolveBuiltinSullyAssetUrl }] = await Promise.all([import('./blobRef'), import('./iconRaster'), import('./builtinSullyAssets')]);
+  const source = isBlobRef(avatar) ? await getBlobForRef(avatar) : resolveBuiltinSullyAssetUrl(avatar) ?? avatar;
   if (!source) throw new Error('未找到头像图片');
   return (await toSquarePngDataUrl(source, NOTIFICATION_AVATAR_SIZE)).replace(/^data:image\/png;base64,/, '');
 };

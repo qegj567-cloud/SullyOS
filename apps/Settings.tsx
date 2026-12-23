@@ -100,6 +100,7 @@ import {
 import { flushAmsg2AfterReenable, setAmsg2GlobalEnabled } from '../utils/amsgGlobalSwitch';
 import VersionInfo from '../components/settings/VersionInfo';
 import LegalAboutLinks from '../components/legal/LegalAboutLinks';
+import { SelfHarmHelpSection } from '../components/chat/SelfHarmNoticeCard';
 import Amsg2RescueGuidePage from '../components/Amsg2RescueGuidePage';
 import { createPortal } from 'react-dom';
 import DevDebugAboutRow from '../components/settings/DevDebugAboutRow';
@@ -3267,6 +3268,18 @@ const Settings: React.FC = () => {
             </div>
         </SettingsSection>}
 
+        {/* 求助提示只在 iOS 安装包里有，见 docs/in-use-notices.md */}
+        {IS_IOS_PACKAGE && <SettingsSection
+            title="心理援助"
+            icon={
+                <div className="p-2 bg-slate-100 rounded-xl text-slate-600">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12Z" /></svg>
+                </div>
+            }
+        >
+            <SelfHarmHelpSection />
+        </SettingsSection>}
+
         {/* 发送前同意只在 iOS 安装包里生效，见 docs/in-use-notices.md */}
         {IS_IOS_PACKAGE && <SettingsSection
             title="模型服务商"
@@ -3316,6 +3329,10 @@ const Settings: React.FC = () => {
                     关闭后立即停止发送，下次启动起不再连接统计服务器。如需核实，可在网页版按 F12 打开 Network 面板，
                     每个请求的内容均可在{IS_IOS_PACKAGE ? '此设备上' : '你自己的浏览器中'}查看；安装包发送的是同一套事件。
                 </p>
+                {IS_IOS_PACKAGE && <p className="text-xs text-slate-500 leading-relaxed">
+                    例外：在美国地区的 App Store 正式版中，求助卡片出现的次数不受此开关控制，每次出现均会上报，
+                    内容仅为「出现了一次」。美国部分州的法律要求统计并公布此次数。
+                </p>}
             </div>
         </SettingsSection>
         )}

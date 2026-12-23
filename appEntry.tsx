@@ -23,12 +23,18 @@ import { IS_IOS_PACKAGE } from './utils/iosPackage';
 import { RELEASE_CHANNEL, watchCanaryBootHealth } from './utils/releaseChannel';
 import { legalDocFromSearch, needsLegalConsent } from './utils/legalConsent';
 import LegalConsentGate from './components/legal/LegalConsentGate';
+import AgeSignalGate from './components/legal/AgeSignalGate';
 import LegalDocumentPage from './components/legal/LegalDocumentPage';
+import { ageCleared } from './utils/ageSignal';
+import { startupStoreRegions } from './utils/storeRegion';
 
 // 首次启动确认页：在其余启动代码之前同步判定，老设备直接放行（docs/legal-consent.md）。
-// 网址直达协议正文（?legal=privacy / ?legal=terms）时只显示正文，不启动应用的后台服务。
+// 网址直达协议正文（?legal=privacy / terms / crisis / crisis-en）时只显示正文，不启动应用的后台服务。
 const legalDocFromUrl = legalDocFromSearch(window.location.search);
 const legalConsentNeeded = !legalDocFromUrl && needsLegalConsent();
+// iOS 包启动时要按商店地区决定是否确认年龄（docs/age-signal.md）。同意过隐私政策的设备现在就开始读，不挡后面的启动；
+// 还没同意的不读，确认页通过后由 AgeSignalGate 发起。
+if (IS_IOS_PACKAGE && !legalDocFromUrl && !legalConsentNeeded) void startupStoreRegions();
 
 const startApp = () => {
   // Prepare storage and the SW in parallel. Only background writers wait for both;
@@ -42,9 +48,11 @@ const startApp = () => {
   });
   void databaseReady.catch(cancelUserSpaceTransition);
   void databaseReady.then(releaseDatabaseDiagnosticPersistence, releaseDatabaseDiagnosticPersistence);
+  // 应用没通过年龄确认就不会挂载，这时不收件：界面的监听和调模型前的同意检查都还没装上。
+  const receiveReady = Promise.all([databaseReady, ageCleared]);
   // 等本地库和空间目录恢复再收件，不依赖浏览器 SW，也不误消费其他空间的结果。
   if (import.meta.env.VITE_AMSG_NATIVE_PUSH === 'true' && Capacitor.isNativePlatform()) {
-    void databaseReady.then(async () => {
+    void receiveReady.then(async () => {
       if (Capacitor.getPlatform() === 'android') {
         const { initUnifiedPushRuntime } = await import('./utils/unifiedPushRuntime');
         await initUnifiedPushRuntime();
@@ -58,12 +66,12 @@ const startApp = () => {
     // iPhone 网页内核没有 navigator.vibrate，接到原生触感上。
     void import('./utils/iosHaptics').then(({ installIosHaptics }) => installIosHaptics());
     // iOS 安装包的系统推送走 APNs（docs/ios-native-push.md），收件同样要等本地库就绪。
-    void databaseReady
+    void receiveReady
       .then(async () => (await import('./utils/iosNativePush')).initIosNativePush())
       .catch(() => console.warn('iOS 推送暂未启动：本地存储或原生桥未就绪'));
   }
   const keepAliveReady = KeepAlive.init();
-  Promise.all([databaseReady, keepAliveReady]).then(() => {
+  Promise.all([receiveReady, keepAliveReady]).then(() => {
     recordDatabaseOpen('background-ready');
     // Resume 「彼方」 autonomous-login schedules
     VRScheduler.resume();
@@ -101,7 +109,7 @@ const root = ReactDOM.createRoot(rootElement);
 root.render(
   <React.StrictMode>
     {databaseReady
-      ? <LegalConsentGate needed={legalConsentNeeded}><DatabaseGuard readiness={databaseReady}><App /></DatabaseGuard></LegalConsentGate>
+      ? <LegalConsentGate needed={legalConsentNeeded}><AgeSignalGate><DatabaseGuard readiness={databaseReady}><App /></DatabaseGuard></AgeSignalGate></LegalConsentGate>
       : <LegalDocumentPage doc={legalDocFromUrl!} />}
   </React.StrictMode>
 );

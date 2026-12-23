@@ -22,6 +22,7 @@ import { findEmojiSuggestions } from '../../utils/emojiSuggestions';
 import { useEmojiThumbnailCache } from '../../utils/useEmojiThumbnailCache';
 import { useReducedBlur } from '../../utils/blurPolicy';
 import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
+import { useAiReplyLabel } from '../../hooks/useAiReplyLabel';
 
 const EMOJI_PAGE_SIZE = 40;
 const ACTION_PAGE_SIZE = 8;
@@ -137,6 +138,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
     const [emojiRevision, setEmojiRevision] = useState(0);
     const refreshThumbnails = React.useCallback(() => setEmojiRevision(n => n + 1), []);
     useEffect(() => setCameraOpen(false), [activeCharacterId]);
+    const aiReplyLabel = useAiReplyLabel();
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const inputBarRef = useRef<HTMLDivElement>(null);
     const actionsButtonRef = useRef<HTMLButtonElement>(null);
@@ -809,7 +811,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                             autoCapitalize="sentences"
                             className={`sully-chat-textarea flex-1 min-w-0 bg-transparent px-4 py-3 ${useIOSStandaloneInputFix ? 'text-[16px]' : 'text-[15px]'} resize-none max-h-24 no-scrollbar ${isDiscordStyle ? 'text-white placeholder:text-slate-500' : isPixelStyle ? 'text-[#6a4c35] placeholder:text-[#9b8677]' : 'placeholder:text-slate-400'}`}
                             // iOS 包输入框用 16px 字号，占位文字只放 AI 标识这一句，窄屏也能单行放下。
-                            placeholder={IS_IOS_PACKAGE ? '回复由 AI 生成' : '发消息'}
+                            placeholder={IS_IOS_PACKAGE ? aiReplyLabel : '发消息'}
                             style={{ height: 'auto' }}
                         />
                         {!compactHome && onToggleVoice && !voiceInMenuOnly && <button type="button" aria-label="语音输入" aria-haspopup="dialog" aria-expanded={showPanel === 'voice'} onClick={onToggleVoice}

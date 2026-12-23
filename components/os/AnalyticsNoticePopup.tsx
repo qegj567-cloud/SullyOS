@@ -1,4 +1,5 @@
 import React from 'react';
+import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
 
 /**
  * 使用统计的首次告知弹窗，排在免责弹窗之后，只弹一次。给谁看、点完之后发生什么，
@@ -35,6 +36,10 @@ const AnalyticsNoticePopup: React.FC<{ onAnswer: (participate: boolean) => void 
         <p className="text-[12px] text-slate-500 leading-relaxed">
           之后可随时在「设置 → 使用统计」中关闭，不影响任何功能。
         </p>
+        {IS_IOS_PACKAGE && <p className="text-[12px] text-slate-500 leading-relaxed">
+          例外：在美国地区的 App Store 正式版中，求助卡片出现的次数按当地法律要求统计，不受此项选择控制，
+          上报内容仅为「出现了一次」。
+        </p>}
       </div>
 
       <div className="px-6 pb-7 pt-2 space-y-2">

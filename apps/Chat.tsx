@@ -78,7 +78,7 @@ import ChatInputArea from '../components/chat/ChatInputArea';
 import ConfirmDialog from '../components/os/ConfirmDialog';
 import Checkbox from '../components/os/Checkbox';
 import SelfHarmNoticeCard from '../components/chat/SelfHarmNoticeCard';
-import { dismissSelfHarmNotice, isSelfHarmNoticeDismissed, matchesSelfHarmIntent } from '../utils/selfHarmNotice';
+import { useSelfHarmNotice } from '../hooks/useSelfHarmNotice';
 import { IS_IOS_PACKAGE } from '../utils/iosPackage';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { claimLargeImageRoundNotice, LARGE_IMAGE_ROUND_NOTICE } from '../utils/chatImageBudget';
@@ -368,7 +368,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const [showAwayMessageModal, setShowAwayMessageModal] = useState(false);
     const [showThinkingChainModal, setShowThinkingChainModal] = useState(false);
     const { requestConfirm, confirmDialog } = useConfirmDialog();
-    const [showSelfHarmNotice, setShowSelfHarmNotice] = useState(false);
+    const selfHarmNotice = useSelfHarmNotice();
 
     // Archive Prompts State
     const [archivePrompts, setArchivePrompts] = useState<{id: string, name: string, content: string}[]>(DEFAULT_ARCHIVE_PROMPTS);
@@ -1857,8 +1857,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     };
 
     const handleSendText = async (customContent?: string, customType?: MessageType, metadata?: any, recording?: Blob) => {
-        // 只在 iOS 安装包里生效。只看用户在输入框里亲手打的字；只在本机判断，结果不进记录、不发给模型、不埋点。
-        if (IS_IOS_PACKAGE && customContent === undefined && customType === undefined && !isSelfHarmNoticeDismissed() && matchesSelfHarmIntent(draft.read())) setShowSelfHarmNotice(true);
+        // 只在 iOS 安装包里生效。只看用户在输入框里亲手打的字；只在本机判断，原文和结果不进记录、不发给模型。
+        if (IS_IOS_PACKAGE && customContent === undefined && customType === undefined) void selfHarmNotice.check(draft.read());
         const finish = autoReply.beginSend(char?.id || null);
         try {
             const sent = await sendText(customContent, customType, metadata, recording);
@@ -3935,6 +3935,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const sendVoiceRef = useRef<(text: string, blob?: Blob) => Promise<void>>(async () => {});
     sendVoiceRef.current = async (text, blob) => {
         if (!char || activeCharIdRef.current !== char.id) throw new Error('对话已切换');
+        // 语音面板里不录音、直接打字发出的，也是亲手打的字；录音转写的文字不看，转写错了会误判
+        if (IS_IOS_PACKAGE && !blob) void selfHarmNotice.check(text);
         await handleSendText(text, 'text', { userVoice: blob ? 'recorded' : 'typed' }, blob);
         if (activeCharIdRef.current === char.id) setShowPanel('none');
     };
@@ -4636,7 +4638,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 onConfirm={() => answerLinkCard(false)} onCancel={() => answerLinkCard(true)} />
             {recordManagerOpen && char && <ChatRecordManager owner={{ id: char.id }} name={char.name} onClose={() => setRecordManagerOpen(false)} onImported={() => { void reloadMessages(visibleCountRef.current); }} />}
             {confirmDialog}
-            {showSelfHarmNotice && <SelfHarmNoticeCard onClose={() => { dismissSelfHarmNotice(); setShowSelfHarmNotice(false); }} />}
+            {IS_IOS_PACKAGE && <SelfHarmNoticeCard view={selfHarmNotice.view} listRef={scrollRef} onExpand={selfHarmNotice.expand} onClose={selfHarmNotice.close} />}
             <ChatModals
                 compactHome={!!homePhone}
                 modalType={modalType} setModalType={setModalType}

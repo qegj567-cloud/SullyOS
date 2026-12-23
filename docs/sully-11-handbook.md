@@ -191,9 +191,10 @@ a 语音失败 → 页面标明「语音失败，正文已展示」，保留 a �
 聊天 → 点击角色头像 → 当前页。长按心声可编辑或删除；长按任一情绪可修改名称、说明和强度，或确认删除该条。保存同步到下一轮模型使用的情绪描述；删掉最后一条情绪后情绪描述为空，独立心声仍保留。后续正常情绪评估可以产生新状态。若编辑期间该条被新评估更新，会提示重新打开，避免旧草稿覆盖新结果。
 
 ### 心理援助热线卡片与输入框的 AI 标识
-在私聊输入框亲手打字发出明确的轻生或自伤说法（如「我想死」「不想活了」「我割腕了」）→ 聊天顶栏下方出现一张卡片，列出心理援助热线 12356 和急救电话 120，并提示不在中国大陆时联系当地的急救电话或心理援助热线。口头禅和夸张说法（如「笑死」「累死了」）、否定和反问、说别人的话，以及引号、括号里的内容都不会触发；表情、图片、转账等不参与判断。
-判断只在本机进行。卡片不进聊天记录、不发给模型、不改动发出的消息、不计入使用统计，消息照常发送、角色照常回复。点卡片右上角的 × 关闭后，这次运行期间不再出现，刷新或重开应用后恢复。这张卡片没有开关。只有 iOS 安装包会出现这张卡片。
-iOS 安装包里，私聊和群聊输入框的占位文字是「回复由 AI 生成」，所有内置输入栏样式都一样；网页版和安卓包是「Message」。自定义美化改了输入框外观时，这句可能被隐藏。
+在私聊输入框（或语音面板的文字框）亲手打字发出明确的轻生或自伤说法（如「我想死」「不想活了」「我割腕了」）→ 聊天顶栏下方出现一张卡片，列出当前地区的心理援助热线和急救电话。没有明确意图、但在倾诉绝望的说法（如「活着没意思」）→ 商店地区是美国的同样出这张卡片；其他地区只出一行「如需心理援助，可查看求助热线」，点开是同一张卡片，每次打开应用最多出现一次。口头禅和夸张说法（如「笑死」「累死了」「这作业写得想死」）、否定和反问、说别人的话，以及引号、括号里的内容都不会触发；录音、表情、图片、转账等不参与判断。
+热线按 App Store 商店地区显示，读不到时按系统地区。地区不对 → 在卡片底部「显示地区」里改，设置里的「心理援助」会一起变。没有收录热线的地区只写联系当地急救电话或心理援助热线，并给国际求助热线目录的链接。
+判断只在本机进行。卡片不进聊天记录、不发给模型、不改动发出的消息，消息照常发送、角色照常回复。点右上角的 × 关闭后：商店地区是美国的，前两次关闭后再说到会立即再出现，之后每次间隔逐渐变长，最长 2 小时，7 天没有出现过就重新算；其他地区这次运行期间不再出现，重开应用后恢复。换「显示地区」不改变关闭后的规则。美国区从 App Store 下载的正式版会上报卡片出现的次数，内容只有「出现了一次」；这一项按当地法律要求统计，不受设置里「使用统计」开关控制，其他统计照旧受开关控制。这张卡片没有开关。只有 iOS 安装包有。
+iOS 安装包里，私聊和群聊输入框的占位文字是「回复由 AI 生成」（App Store 商店地区是韩国时显示为韩语「AI가 생성한 답변」），所有内置输入栏样式都一样；网页版和安卓包是「Message」。自定义美化改了输入框外观时，这句可能被隐藏。
 
 ## 接口排查 | API | 红色弹窗 | 不回 | 401 | 403 | 429 | 余额 | 超时 | 模型列表 | 白屏 | 连接失败
 能力：报错自检、模型权限、限流、超时、按用途查错
@@ -485,7 +486,7 @@ iOS 安装包里，私聊和群聊输入框的占位文字是「回复由 AI 生
 「＋ → 聊天装扮」有布局、声音、白框三页。布局页改的是全局默认，没单独调过布局的私聊会一起变；声音和白框只对本群。点「看效果」收起面板看群聊，点「返回装扮」回来。群聊背景用全局聊天背景图：在私聊「＋ → 聊天装扮」切到「全局默认」→「背景」设置，群里不能单独换。
 
 ### 群聊里的心理援助热线卡片
-iOS 安装包里，在群聊输入框打出明确的轻生或自伤意图，聊天上方会出现热线卡片，规则和私聊相同。关掉后这次打开期间私聊和群聊都不再弹。
+iOS 安装包里，在群聊输入框打出明确的轻生或自伤意图，聊天上方会出现热线卡片，规则和私聊相同，在哪边关掉都算。
 
 ## 小小窝 | 小屋 | 家具 | 装修 | 拜访 | 3D | 立绘
 能力：生成房间、装修立绘、3D 拜访、邀请串门、家园拍照与相纸文字
@@ -765,7 +766,7 @@ iOS 安装包里没有微博接入，哔哔设置里没有「微博与真实内�
 核对：[StudyApp.tsx](../apps/StudyApp.tsx)、[studyQuizGrading.ts](../utils/studyQuizGrading.ts)
 
 ### 导入教材与 OCR
-选助教 → 从该角色书架选课，或导入 PDF 教材 → 提取正文 → 课程设置 → 开始生成。扫描件只有图片、提不出足够文字 → 先做 OCR 文字识别，再导入有文本层的 PDF。
+选助教 → 从该角色书架选课，或导入 PDF 教材 → 提取正文 → 课程设置 → 开始生成。提示「无法读取此 PDF 的文字」→ 多为扫描件，先做 OCR 文字识别，再导入有文本层的 PDF。提示「PDF 字体数据加载失败」→ 检查网络后重新导入。
 
 ### 章节课堂
 开课 → 用章节目录进入一章，向助教提问；已有章节可重看，要重讲可重新生成当前章，学完再进入下一章。
@@ -1032,6 +1033,7 @@ iOS 安装包里没有小红书图库，桌面上也没有这个 App；网页版
 核对：[AppManagerApp.tsx](../apps/AppManagerApp.tsx)、[安装列表](../utils/customApps/installed.ts)、[运行页](../apps/CustomAppRunner.tsx)、[授权与上限规则](../utils/customApps/hostApi.ts)、[授权、调模型与密钥设置](../components/customApps/CustomAppGrants.tsx)、[联网代理](../components/customApps/CustomAppNetworkProxy.tsx)、[联网代理的部署](../utils/customApps/proxyDeploy.ts)、[调模型胶囊](../components/customApps/CustomAppModelPill.tsx)、[写入确认框与选图弹窗](../components/customApps/CustomAppPromptLayer.tsx)、[选图的处理](../utils/customApps/imagePick.ts)、[宿主播放声音](../utils/customApps/hostAudio.ts)、[次数上限的默认值](../utils/customApps/limits.ts)、[私聊里的打开按钮](../components/customApps/CustomAppChatOpenButton.tsx)、[供角色使用的规则](../utils/customApps/shortcuts.ts)、[写入记录](../components/customApps/CustomAppWriteLog.tsx)、[撤不回的说明](../utils/customApps/writeLog.ts)、[举报面板](../components/customApps/CustomAppReportPanel.tsx)、[举报发出的内容](../utils/customApps/report.ts)、[App 的桌面组件](../utils/customApps/widgets.ts)、[审核名单比对](../utils/customApps/reviewSync.ts)、[撤销审核提示](../components/customApps/CustomAppRevokedNotice.tsx)、[链接安装](../utils/customApps/installLink.ts)、[链接安装弹窗](../components/customApps/CustomAppLinkInstall.tsx)、[浏览 App](../components/customApps/CustomAppCatalog.tsx)、[浏览页目录](../utils/customApps/catalog.ts)、[iOS 包的闸](../utils/iosPackage.ts)、[导出 App 包](../utils/customApps/packageExport.ts)、[制作器](../features/collaboration/makers.ts)、[开发文档](../utils/customApps/devGuide.ts)、[custom-apps.md](custom-apps.md)
 
 ### 导入与安装
+App Store 下载的 iOS 版不支持自定义 App：应用管理里只有「内置应用」的开关，点安装链接会提示「此版本不支持自定义应用」，设置摘要的「自定义App」写的也是这一句。从备份带来的 App 桌面上不显示，它的组件显示「应用不可用」，数据保留，备份导回网页版、安卓版或 TestFlight 版照常能用。下文说的 iOS 安装包都指 TestFlight 版。
 桌面打开「应用管理」→ 右上角「导入 App 包」→ 选别人发来的 .zip 文件 → 安装页核对名字、作者、版本、描述和「所需权限」→ 点「安装」。装好后默认桌面上多一个图标，排在第一个空位，点它就能用，长按可以和别的图标一样拖动。包不合规时会直接提示哪里不对（比如缺 manifest.json、app.js 有语法错误、超过 20 MB），照提示找做包的人改。提示「此 App 需要更新版本的应用才能安装」是包用到了这个版本还没有的功能，先更新 SullyOS（iOS 安装包等新版本）再装。
 iOS 安装包里没有「导入 App 包」，只能装过审的 App：从「浏览 App」或安装链接装。
 已经装过同一个 App 时，安装页顶部提示「将替换已安装的…（旧版本 → 新版本），它的数据会保留」，按钮变成「更新」；更新后数据、停用状态、存储配额和调模型的次数上限都保留，之前给过的授权全部清空，用到时重新问。
@@ -1250,8 +1252,8 @@ iOS 安装包里没有美化投稿：分享方式里没有「码分享」，也�
 ### 显示异常
 换装后看不清字或输入框被挡 → 先在受影响的角色上检查背景、换回默认部件对照。使用全体白框还原前核对范围，它影响所有角色。
 
-## 设置 | 决策模型 | 备份 | 自动备份 | 导出 | 导入备份 | 导出不带密钥 | 使用情况 | 存储用量 | 存储空间 | 代理 | canary | 抢先体验 | 测试版 | 使用提醒 | 模型服务商 | 发送前同意 | 撤回同意 | 隐私政策 | 用户协议 | 应用锁 | 被锁 | 锁住 | 打不开 | 解锁 | 一键解除 | 调试工具 | 大陆连接优化 | 中转 | 中转令牌 | 连不上
-能力：测试模型连接、复制或删除 API 预设、换模型、决策模型、API 调用记录、备份恢复、iOS 安装包的自动备份、使用情况与存储用量、MCP 接入、加入或退出 canary、连续使用提醒、iOS 安装包里向模型服务商发送前的同意与撤回、隐私政策与用户协议、联系邮箱、首次启动确认页、应用锁的可锁名单与一键解除、被锁时怎么办、iOS 安装包打开调试工具
+## 设置 | 决策模型 | 备份 | 自动备份 | 导出 | 导入备份 | 导出不带密钥 | 使用情况 | 存储用量 | 存储空间 | 代理 | canary | 抢先体验 | 测试版 | 使用提醒 | 心理援助 | 求助热线 | 模型服务商 | 发送前同意 | 撤回同意 | 隐私政策 | 用户协议 | 应用锁 | 被锁 | 锁住 | 打不开 | 解锁 | 一键解除 | 调试工具 | 大陆连接优化 | 中转 | 中转令牌 | 连不上
+能力：测试模型连接、复制或删除 API 预设、换模型、决策模型、API 调用记录、备份恢复、iOS 安装包的自动备份、使用情况与存储用量、MCP 接入、加入或退出 canary、连续使用提醒、iOS 安装包里的心理援助热线、iOS 安装包里向模型服务商发送前的同意与撤回、隐私政策与用户协议、联系邮箱、首次启动确认页、应用锁的可锁名单与一键解除、被锁时怎么办、iOS 安装包打开调试工具
 核对：[Settings.tsx](../apps/Settings.tsx)、[大陆连接优化](../components/settings/RelaySettings.tsx)、[amsg2-relay.md](amsg2-relay.md)、[decision-model.md](decision-model.md)、[auto-backup.md](auto-backup.md)、[自动备份设置](../components/settings/AutoBackupSettings.tsx)、[UsageStatsPage.tsx](../components/settings/UsageStatsPage.tsx)、[year-review.md](year-review.md)、[storage-usage.md](storage-usage.md)、[app-lock.md](app-lock.md)、[应用锁设置](../components/settings/AppLockSettingsSection.tsx)、[遮罩页](../components/os/AppLockScreen.tsx)、[mcp-user-guide.md](mcp-user-guide.md)、[taskTrace.ts](../utils/taskTrace.ts)、[canary-channel.md](canary-channel.md)、[in-use-notices.md](in-use-notices.md)、[usageReminder.ts](../utils/usageReminder.ts)、[UsageReminder.tsx](../components/os/UsageReminder.tsx)、[legal-consent.md](legal-consent.md)、[LegalAboutLinks.tsx](../components/legal/LegalAboutLinks.tsx)、[DevDebugAboutRow.tsx](../components/settings/DevDebugAboutRow.tsx)、[LegalConsentGate.tsx](../components/legal/LegalConsentGate.tsx)
 
 ### 大陆连接优化（中转）
@@ -1333,6 +1335,9 @@ canary 打不开 → 连续两次没启动成功会自动回到正式版，并�
 
 ### 连续使用提醒
 只有 iOS 安装包有这一项，网页版和安卓包的设置里没有。设置 →「使用提醒」→「连续使用提醒」，默认开启。应用在前台连续使用每满 2 小时弹一次「已连续使用 2 小时，建议适当休息。」，点「知道了」关掉，回到原来的界面。切到别的应用、锁屏或关掉满 15 分钟算休息过，重新计时；不足 15 分钟的离开既不计时也不清零。计时只在内存里，刷新或重开应用从零算。关掉开关就不再弹，重新打开后从零算起。开关按用户空间保存，随个人备份。设置摘要里的「连续使用提醒」就是当前开关状态。
+
+### 心理援助热线
+只有 iOS 安装包有这一项。设置 →「心理援助」，随时能看到当前地区的心理援助热线和急救电话，号码可以直接点，有官网的热线带「官网」链接。地区不对 → 在「显示地区」里改，选「自动」就跟随 App Store 商店地区。点「功能说明」看这项功能怎么判断、有哪些局限、各地区给哪些热线，右上角可切换英文。聊天里什么时候会自动出现，见聊天区的「心理援助热线卡片」。
 
 ### 向模型服务商发送前的同意
 只有 iOS 安装包有这一项。第一次把内容发给某家模型服务商（对话与识图、记忆的向量化和重排、决策模型）之前，会弹出确认卡「向模型服务商发送内容」，写明发送的内容和目标域名，点「同意」后才发出；每家只问一次，换一家重新问。点「不同意」时这一次不发送，提示「未同意向 xxx 发送内容，可在设置中更改」，这次打开期间不再询问，重开应用后再发送时会再问。设置 →「模型服务商」列出已同意的服务商和同意日期，点「撤回」后不再向这家发送；拒绝或撤回过的显示「未同意」，点「同意」即可恢复。开着主动消息 2.0 时，撤回（或拒绝一家已用于主动消息的服务商）会把云端存的模型凭据整套删除，仍然同意的服务商会自动重新上传；以前建的、自带凭据的云端任务不受影响，要在主动消息的任务列表里取消；提示云端凭据未能删除时，到主动消息设置的「数据管理」里点「清空云端数据」。同意记录只存在本机，不随备份走。

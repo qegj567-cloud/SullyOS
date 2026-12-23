@@ -77,6 +77,41 @@ it('does not interfere with selection or a history-search window, and resets on 
     resizeTo(700); expect(top).toBe(250);
 });
 
+// iOS 的 WebKit 会在尺寸变化约 30ms 后把旧的滚动位置写回来，并派发 scroll
+const settled = async (writeBack: () => void) => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+    try { writeBack(); await vi.advanceTimersByTimeAsync(600); } finally { vi.useRealTimers(); }
+};
+const writeBack = (value: number) => { top = value; scroller.dispatchEvent(new Event('scroll')); };
+
+it('WebKit 把滚动位置写回旧值时，贴底的会话补回底部，之后仍算贴底', async () => {
+    await render();
+    await settled(() => { resizeTo(360); expect(top).toBe(1640); writeBack(1300); });
+    expect(top).toBe(1640);
+    resizeTo(500); expect(top).toBe(1500);
+});
+
+it('列表变高后停在超出范围的位置时收回来；上翻历史的位置不动', async () => {
+    height = 360; top = 1640; await render();
+    await settled(() => { resizeTo(700); writeBack(1640); });
+    expect(top).toBe(1300);
+    scroll(800);
+    await settled(() => { resizeTo(360); writeBack(800); });
+    expect(top).toBe(800);
+});
+
+it('刚发消息滚到底、scroll 事件还没派发就变矮，也按贴底处理', async () => {
+    await render(); scroll(450);
+    await settled(() => { top = 1640; resizeTo(360); writeBack(1300); });
+    expect(top).toBe(1640);
+});
+
+it('补位期间用户开始滚动就放手', async () => {
+    await render();
+    await settled(() => { resizeTo(360); scroller.dispatchEvent(new Event('touchstart')); writeBack(900); });
+    expect(top).toBe(900);
+});
+
 it('ignores a temporary zero-height hidden container', async () => {
     await render(); resizeTo(0); expect(top).toBe(1300);
     resizeTo(350); expect(top).toBe(1650);

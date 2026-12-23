@@ -1,4 +1,5 @@
 import ChatRecordManager from '../components/chat/ChatRecordManager';
+import { twemojiUrl } from '../utils/twemoji';
 import { plainChatText } from '../utils/chatPlainText';
 import { putImageBlobDeduped, useBlobRefUrl } from '../utils/blobRef';
 import { imageFailure } from '../hooks/useImagePicker';
@@ -53,7 +54,7 @@ import type { ChatCleanupPlan } from '../utils/chatHistoryCleanup';
 import ChatLayoutSettings from '../components/chat/ChatLayoutSettings';
 import ForwardTargetModal from '../components/chat/ForwardTargetModal';
 import SelfHarmNoticeCard from '../components/chat/SelfHarmNoticeCard';
-import { dismissSelfHarmNotice, isSelfHarmNoticeDismissed, matchesSelfHarmIntent } from '../utils/selfHarmNotice';
+import { useSelfHarmNotice } from '../hooks/useSelfHarmNotice';
 import { IS_IOS_PACKAGE } from '../utils/iosPackage';
 import { getDailyScheduleForChar } from '../utils/dailySchedule';
 import { isScheduleFeatureOn } from '../utils/scheduleFeature';
@@ -181,8 +182,6 @@ import {
     planGroupTopicBatch,
 } from '../utils/groupChat/topicBoxes';
 
-const TWEMOJI_BASE = 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72';
-const twemojiUrl = (codepoint: string) => `${TWEMOJI_BASE}/${codepoint}.png`;
 
 // 复用 Chat.tsx 的高颜值样式逻辑，但针对群聊微调
 const PRESET_THEME_GROUP: ChatTheme = {
@@ -322,7 +321,7 @@ const GroupChat: React.FC = () => {
         setView('chat'); setShowPanel('none'); setDecorationCollapsed(false); setModalType('chrome-css');
     });
     const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
-    const [showSelfHarmNotice, setShowSelfHarmNotice] = useState(false);
+    const selfHarmNotice = useSelfHarmNotice();
     useEffect(() => { setVoiceDialogueLines(null); }, [activeGroup?.id, view]);
 
     // Data State
@@ -2464,9 +2463,9 @@ const GroupChat: React.FC = () => {
                 showPanel={showPanel}
                 setShowPanel={setShowPanel}
                 onSend={() => {
-                    // 只在 iOS 安装包里生效，规则同私聊：只看输入框里亲手打的字，本机判断，不进记录、不发给模型、不埋点。
+                    // 只在 iOS 安装包里生效，规则同私聊：只看输入框里亲手打的字，本机判断，不进记录、不发给模型。
                     const input = draft.read();
-                    if (IS_IOS_PACKAGE && !isSelfHarmNoticeDismissed() && matchesSelfHarmIntent(input)) setShowSelfHarmNotice(true);
+                    if (IS_IOS_PACKAGE) void selfHarmNotice.check(input);
                     void handleSendMessage(input);
                 }}
                 onGenerate={() => { void triggerGroupAI(); }}
@@ -3107,7 +3106,7 @@ const GroupChat: React.FC = () => {
                 onClose={() => setProfileMemberId(null)} />}
             {groupAvatarPicker.element}
             {confirmDialog}
-            {showSelfHarmNotice && <SelfHarmNoticeCard onClose={() => { dismissSelfHarmNotice(); setShowSelfHarmNotice(false); }} />}
+            {IS_IOS_PACKAGE && <SelfHarmNoticeCard view={selfHarmNotice.view} listRef={scrollRef} onExpand={selfHarmNotice.expand} onClose={selfHarmNotice.close} />}
         </div>
     );
 };
