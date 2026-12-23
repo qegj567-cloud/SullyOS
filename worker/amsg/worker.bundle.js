@@ -2319,7 +2319,7 @@ function pickStaleStoppedReplyKeys(rows, nowMs = Date.now(), protectKey) {
   return [...stale];
 }
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4.1.0_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-R2CRPRKR.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4.1.1_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-R2CRPRKR.mjs
 var CLEANUP_BATCH_LIMIT = 100;
 var UPDATABLE_COLUMNS = /* @__PURE__ */ new Set([
   "user_id",
@@ -3623,7 +3623,7 @@ function stringifyDecisionForError(value) {
   }
 }
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4.1.0_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-KBDFBQFR.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4.1.1_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-5HOEJWE6.mjs
 var DAY_MS2 = 24 * 60 * 60 * 1e3;
 var MAX_LISTED_SKIPPED_OCCURRENCES = 32;
 var MAX_ADJUST_STEPS = 32;
@@ -4865,11 +4865,12 @@ function storedStateBytes(value) {
   const sliceCount = splitStateValue(value).length;
   return buildChunkedRootValue(sliceCount).length + 2 * bytes + sliceCount * ENCRYPTED_ROW_OVERHEAD;
 }
-function findOversizeQuotaNamespaces(entries, limits) {
+function findOversizeQuotaNamespaces(entries, limits, hitBytes = /* @__PURE__ */ new Map()) {
   const totals = /* @__PURE__ */ new Map();
   for (const entry of entries) {
-    if (typeof entry.value !== "string" || !limits.has(entry.namespace)) continue;
-    totals.set(entry.namespace, (totals.get(entry.namespace) || 0) + storedStateBytes(entry.value));
+    if (!limits.has(entry.namespace)) continue;
+    const bytes = typeof entry.value === "string" ? storedStateBytes(entry.value) : hitBytes.get(entry) || 0;
+    totals.set(entry.namespace, (totals.get(entry.namespace) || 0) + bytes);
   }
   const oversize = /* @__PURE__ */ new Map();
   for (const [namespace, storedBytes] of totals) {
@@ -4877,6 +4878,20 @@ function findOversizeQuotaNamespaces(entries, limits) {
     if (storedBytes > maxStoredBytes) oversize.set(namespace, { storedBytes, maxStoredBytes });
   }
   return oversize;
+}
+async function readHitBytes({ db, userId, hits, limits }) {
+  const limited = [...hits.keys()].filter((entry) => limits.has(entry.namespace));
+  if (limited.length === 0 || typeof db.getClientStateUsage !== "function") return /* @__PURE__ */ new Map();
+  const namespaces = [...new Set(limited.map((entry) => entry.namespace))];
+  const usage = await db.getClientStateUsage(userId, namespaces.map((namespace) => ({
+    namespace,
+    chunkNamespace: chunkNamespaceFor(namespace)
+  })));
+  const stored = new Map(namespaces.map((namespace, i) => [
+    namespace,
+    new Map((usage[i] || []).map((root) => [root.key, root.storedBytes]))
+  ]));
+  return new Map(limited.map((entry) => [entry, stored.get(entry.namespace).get(entry.key) || 0]));
 }
 async function enforceClientStateQuota({ db, userId, limits, protectedKeys }) {
   if (protectedKeys.size === 0) return 0;
@@ -4920,7 +4935,15 @@ async function writeClientStateEntries({ db, userId, userKey, entries: allEntrie
   const nowFn = typeof now === "function" ? now : Date.now;
   const at = nowFn();
   const { hits, skippedEntries, valueRequired } = await matchHashEntries({ db, userId, userKey, entries: allEntries, at });
-  const entries = allEntries.filter((entry) => !isHashOnlyEntry(entry) || hits.has(entry));
+  const limits = planClientStateQuota(quota);
+  const oversize = findOversizeQuotaNamespaces(allEntries, limits, await readHitBytes({ db, userId, hits, limits }));
+  const overQuota = [];
+  const entries = allEntries.filter((entry) => {
+    if (isHashOnlyEntry(entry) && !hits.has(entry)) return false;
+    const over = entry.value === null ? void 0 : oversize.get(entry.namespace);
+    if (over) overQuota.push({ entry, ...over });
+    return !over;
+  });
   const tagValues = db.clientStateValueHash === true;
   const physicalRows = [];
   const cleanups = [];
@@ -5003,7 +5026,8 @@ async function writeClientStateEntries({ db, userId, userKey, entries: allEntrie
       skipped: skippedEntries.length,
       deleted: 0,
       skippedEntries,
-      ...valueRequired.length > 0 ? { valueRequired } : {}
+      ...valueRequired.length > 0 ? { valueRequired } : {},
+      ...overQuota.length > 0 ? { overQuota } : {}
     };
   }
   const result = await db.upsertClientState(userId, physicalRows, cleanups, at);
@@ -5039,7 +5063,6 @@ async function writeClientStateEntries({ db, userId, userKey, entries: allEntrie
       deleted++;
     }
   }
-  const limits = planClientStateQuota(quota);
   const protectedKeys = /* @__PURE__ */ new Map();
   for (const entry of entries) {
     if (entry.value === null || !limits.has(entry.namespace)) continue;
@@ -5060,7 +5083,8 @@ async function writeClientStateEntries({ db, userId, userKey, entries: allEntrie
     ...unknown > 0 ? { unknown } : {},
     ...evicted > 0 ? { evicted } : {},
     ...unchanged > 0 ? { unchanged } : {},
-    ...valueRequired.length > 0 ? { valueRequired } : {}
+    ...valueRequired.length > 0 ? { valueRequired } : {},
+    ...overQuota.length > 0 ? { overQuota } : {}
   };
 }
 async function sha256Hex(bytes) {
@@ -11348,7 +11372,7 @@ function createClientStateHandler(ctx) {
       return err3(400, "TOO_MANY_STATE_ENTRIES", `\u5355\u6B21\u6700\u591A ${MAX_STATE_ENTRIES_PER_REQUEST} \u6761`, { count: entries.length });
     }
     const maxValueBytes = Number.isInteger(ctx.maxStateValueBytes) && ctx.maxStateValueBytes > 0 ? ctx.maxStateValueBytes : DEFAULT_MAX_STATE_VALUE_BYTES;
-    const valid = [];
+    const accepted = /* @__PURE__ */ new Map();
     const rejected = [];
     for (let i = 0; i < entries.length; i++) {
       const rejection = validateEntry(entries[i], i, maxValueBytes);
@@ -11357,37 +11381,30 @@ function createClientStateHandler(ctx) {
       } else {
         const entry = entries[i];
         const guard = entry.version ?? entry.builtAt;
-        valid.push({ index: i, entry: guard !== void 0 ? { ...entry, version: guard } : entry });
+        accepted.set(guard !== void 0 ? { ...entry, version: guard } : entry, i);
       }
     }
-    const quotaLimits = planClientStateQuota(ctx.clientStateQuota);
-    const oversize = findOversizeQuotaNamespaces(valid.map((item) => item.entry), quotaLimits);
-    const accepted = [];
-    for (const { index, entry } of valid) {
-      const over = typeof entry.value === "string" ? oversize.get(entry.namespace) : void 0;
-      if (over) {
-        rejected.push(rejectEntry(
-          entry,
-          index,
-          "STATE_QUOTA_EXCEEDED",
-          `entries[${index}]\uFF1A\u8FD9\u6279\u5199\u8FDB\u547D\u540D\u7A7A\u95F4 ${entry.namespace} \u7684\u5185\u5BB9\u5408\u8BA1\u8D85\u8FC7\u5B83\u7684\u5B58\u50A8\u914D\u989D`,
-          over
-        ));
-      } else {
-        accepted.push(entry);
-      }
-    }
-    rejected.sort((a, b) => a.index - b.index);
     if (typeof db.upsertClientState !== "function") {
       return err3(501, "CLIENT_STATE_NOT_SUPPORTED", "\u5F53\u524D\u6570\u636E\u5E93\u9002\u914D\u5668\u4E0D\u652F\u6301 client_state");
     }
-    const { upserted, skipped, deleted, evicted, skippedEntries, unknown, unchanged, valueRequired } = await writeClientStateEntries({
+    const { upserted, skipped, deleted, evicted, skippedEntries, unknown, unchanged, valueRequired, overQuota = [] } = await writeClientStateEntries({
       db,
       userId,
       userKey,
-      entries: accepted,
+      entries: [...accepted.keys()],
       quota: ctx.clientStateQuota
     });
+    for (const { entry, ...over } of overQuota) {
+      const index = accepted.get(entry);
+      rejected.push(rejectEntry(
+        entry,
+        index,
+        "STATE_QUOTA_EXCEEDED",
+        `entries[${index}]\uFF1A\u8FD9\u6279\u5199\u8FDB\u547D\u540D\u7A7A\u95F4 ${entry.namespace} \u7684\u5185\u5BB9\u5408\u8BA1\u8D85\u8FC7\u5B83\u7684\u5B58\u50A8\u914D\u989D`,
+        over
+      ));
+    }
+    rejected.sort((a, b) => a.index - b.index);
     const data = { upserted, skipped };
     if (unknown > 0) data.unknown = unknown;
     if (deleted > 0) data.deleted = deleted;
@@ -11540,7 +11557,7 @@ function createClientStateNamespacesHandler(ctx) {
   }
   return { GET };
 }
-var SERVER_VERSION = true ? "4.1.0" : "0.0.0-dev";
+var SERVER_VERSION = true ? "4.1.1" : "0.0.0-dev";
 var SERVER_FEATURES = Object.freeze([
   "client-state",
   "client-state-chunking",
