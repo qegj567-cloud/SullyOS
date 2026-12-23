@@ -1,5 +1,9 @@
-import { describe, it, expect } from 'vitest';
-import { stripSensitiveCardFields, CARD_STRIPPED_FIELDS } from './characterCard';
+import { describe, it, expect, vi } from 'vitest';
+import {
+  adoptCardBackgrounds, CARD_BACKGROUND_KEYS, CARD_STRIPPED_FIELDS, cleanCardBackground, embedCardBackgrounds, externalImageHost, stripSensitiveCardFields,
+} from './characterCard';
+import { getBlobForRef, isBlobRef, putImageBlob } from './blobRef';
+import { COMPANION_BG_PRESETS } from './companionBackgrounds';
 import { exportDecorationMedia } from './decorationMediaBackup';
 
 describe('stripSensitiveCardFields', () => {
@@ -121,4 +125,84 @@ it('角色分享卡剥离挂载世界书上的个人分组名与整书静音状�
 it('聊天装扮清单里的每个字段都不随角色卡分享', () => {
   // 白框 CSS 剥掉、只留归属标记，会让收卡人的全局白框对这个角色失效，所以要整套一起剥
   for (const key of Object.keys(exportDecorationMedia({} as any).values)) expect(CARD_STRIPPED_FIELDS, key).toContain(key);
+});
+
+describe('可以勾选保留的背景与场景', () => {
+  const PNG = 'data:image/png;base64,iVBORw0KGgo=';
+  const stored = async (type = 'image/png') => putImageBlob(new Blob([new Uint8Array([1, 2, 3])], { type }));
+
+  it('默认全部剥离，只保留勾选的项；不在名单里的字段传了也不保留', () => {
+    const card = Object.fromEntries([...CARD_STRIPPED_FIELDS.map(key => [key, 'x']), ['name', '小明']]);
+    expect(stripSensitiveCardFields(card)).toEqual({ name: '小明' });
+    expect(stripSensitiveCardFields(card, ['chatBackground', 'companionThemeColor'])).toEqual({ name: '小明', chatBackground: 'x', companionThemeColor: 'x' });
+    expect(stripSensitiveCardFields(card, CARD_STRIPPED_FIELDS)).toEqual({ name: '小明', ...Object.fromEntries(CARD_BACKGROUND_KEYS.map(key => [key, 'x'])) });
+    expect(stripSensitiveCardFields(card, ['chromeCustomCss', 'dialogueApi', 'chatWhiteboxBackground', 'toString'])).toEqual({ name: '小明' });
+  });
+
+  it('认得的写法原样通过', () => {
+    for (const value of [PNG, 'data:image/jpeg;base64,/9j/4AAQ', 'https://example.com/a.png?x=1&y=2', 'http://example.com/a.png']) {
+      for (const key of CARD_BACKGROUND_KEYS) expect(cleanCardBackground(key, value)).toBe(key === 'companionThemeColor' ? undefined : value);
+    }
+    for (const { id } of COMPANION_BG_PRESETS) {
+      expect(cleanCardBackground('companionBackground', `preset:${id}`)).toBe(`preset:${id}`);
+      expect(cleanCardBackground('chatBackground', `preset:${id}`)).toBeUndefined();
+    }
+    expect(cleanCardBackground('companionThemeColor', '#1a2B3c')).toBe('#1a2B3c');
+  });
+
+  it.each([
+    ['别人本机的图片编号', 'blobref:b_x'], ['SVG', 'data:image/svg+xml;base64,PHN2Zz4='], ['SVG 文本', 'data:image/svg+xml,<svg/>'],
+    ['网页', 'data:text/html;base64,PGI+'], ['base64 后夹带内容', 'data:image/png;base64,AAAA) , url(https://x.example/a'], ['残缺的 base64', 'data:image/png;base64,AAAAA'],
+    ['空图片', 'data:image/png;base64,'], ['带引号的地址', 'https://x.example/a".png'], ['带括号的地址', 'https://x.example/a),url(https://y.example/b'],
+    ['带换行的地址', 'https://x.example/a\n.png'], ['带反斜杠的地址', 'https://x.example/a\\29'], ['写坏的地址', 'https://'], ['脚本地址', 'javascript:alert(1)'],
+    ['站内路径', '/assets/a.png'], ['临时地址', 'blob:https://x.example/1'], ['渐变', 'linear-gradient(red,blue)'], ['不存在的场景', 'preset:none'],
+    ['空串', ''], ['数字', 1], ['对象', { image: PNG }], ['数组', [PNG]], ['空值', null],
+  ])('不收%s', (_name, value) => {
+    for (const key of CARD_BACKGROUND_KEYS) expect(cleanCardBackground(key, value), key).toBeUndefined();
+  });
+
+  it('主题色只收 #rrggbb', () => {
+    for (const value of ['#fff', 'red', '#11223344', '#112233;color:red', '#11223g', ' #112233', '#112233\n']) expect(cleanCardBackground('companionThemeColor', value), value).toBeUndefined();
+  });
+
+  it('只取外部图片的域名', () => {
+    expect(externalImageHost('https://user:pw@img.example.com:8080/a?b=c')).toBe('img.example.com');
+    for (const value of [PNG, 'preset:galaxy', 'https://', undefined]) expect(externalImageHost(value)).toBe('');
+  });
+
+  it('导出时本机图片内嵌，外链、场景和主题色不变，带括号的地址转义后仍能导入', async () => {
+    const card: Record<string, any> = { chatBackground: await stored(), dateBackground: 'https://example.com/a.png', videoCallBackground: 'https://example.com/a (1).png', companionBackground: 'preset:galaxy', companionThemeColor: '#112233' };
+    const keys = CARD_BACKGROUND_KEYS.filter(key => card[key]);
+    expect(await embedCardBackgrounds(card, keys)).toEqual([]);
+    expect(card).toEqual({ chatBackground: 'data:image/png;base64,AQID', dateBackground: 'https://example.com/a.png', videoCallBackground: 'https://example.com/a%20%281%29.png', companionBackground: 'preset:galaxy', companionThemeColor: '#112233' });
+    for (const key of keys) expect(cleanCardBackground(key, card[key]), key).toBe(card[key]);
+  });
+
+  it('导出时丢失的图片和 SVG 跳过并留下日志，其余照常', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const card: Record<string, any> = { chatBackground: 'blobref:b_missing', dateBackground: await stored('image/svg+xml'), videoCallBackground: PNG };
+    expect(await embedCardBackgrounds(card, ['chatBackground', 'dateBackground', 'videoCallBackground'])).toEqual(['聊天背景', '见面背景']);
+    expect(card).toEqual({ videoCallBackground: PNG });
+    expect(warn.mock.calls.map(call => [call[0], (call[1] as Error).message])).toEqual([
+      ['[角色卡] chatBackground 未能随卡导出', '本机图片已丢失'], ['[角色卡] dateBackground 未能随卡导出', '图片格式不支持随角色卡导出'],
+    ]);
+    warn.mockRestore();
+  });
+
+  it('导入时内嵌图片存进本机，每个字段各有自己的编号，外链不变', async () => {
+    const card: Record<string, any> = { videoCallBackground: PNG, companionBackground: PNG, dateBackground: 'https://example.com/a.png' };
+    await adoptCardBackgrounds(card, ['videoCallBackground', 'companionBackground', 'dateBackground']);
+    expect(isBlobRef(card.videoCallBackground)).toBe(true);
+    expect((await getBlobForRef(card.videoCallBackground))?.type).toBe('image/png');
+    expect(isBlobRef(card.companionBackground)).toBe(true);
+    expect(card.companionBackground).not.toBe(card.videoCallBackground);
+    expect(card.dateBackground).toBe('https://example.com/a.png');
+  });
+
+  it('导入时存不下图片要报出是哪一项和原因', async () => {
+    const { DB } = await import('./db');
+    const put = vi.spyOn(DB, 'putBlobAsset' as any).mockRejectedValue(new Error('空间不足'));
+    await expect(adoptCardBackgrounds({ chatBackground: PNG }, ['chatBackground'])).rejects.toMatchObject({ message: expect.stringContaining('聊天背景'), cause: { message: '空间不足' } });
+    put.mockRestore();
+  });
 });

@@ -1031,7 +1031,7 @@ const DateSession: React.FC<DateSessionProps> = ({
             {/* Background Layer */}
             <div 
                 className={`absolute inset-0 bg-cover bg-center transition-opacity duration-300 motion-reduce:transition-none ${isNovelMode ? 'opacity-30' : 'opacity-80'}`}
-                style={{ backgroundImage: bgImageUrl ? `url(${bgImageUrl})` : 'none' }}
+                style={{ backgroundImage: bgImageUrl ? `url(${JSON.stringify(bgImageUrl)})` : 'none' }}
             ></div>
 
             {/* 菜单 / 输入上下叠在最右列，不压住阅读模式批量操作栏。 */}

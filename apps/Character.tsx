@@ -51,7 +51,8 @@ import {
     shouldPromptDisableAmsg2OnTimeAwarenessOff,
 } from '../utils/amsg2TimeAwarenessGate';
 import { buildWorldbookCatalog, resolveWorldbookCategoryMeta, toMountedWorldbook, WORLDBOOK_DEFAULT_CATEGORY, type WorldbookPackage } from '../utils/worldbook';
-import { stripSensitiveCardFields } from '../utils/characterCard';
+import { adoptCardBackgrounds, CARD_BACKGROUND_KEYS, cleanCardBackground, embedCardBackgrounds, stripSensitiveCardFields } from '../utils/characterCard';
+import { useCardBackgroundsDialog } from '../components/character/CardBackgroundsDialog';
 import { shareOrDownloadFile } from '../utils/shareExport';
 import { readShareText } from '../utils/pngShare';
 import { confirmExportSafety } from '../utils/exportGuard';
@@ -122,6 +123,7 @@ const CharacterCard: React.FC<{
 const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacterId }) => {
   const { closeApp, openApp, characters, activeCharacterId, setActiveCharacterId, addCharacter, updateCharacter, deleteCharacter, characterGroups, createCharacterGroup, renameCharacterGroup, deleteCharacterGroup, apiConfig, addToast, userProfile, worldbooks, addWorldbook } = useOS();
   const { requestConfirm, confirmDialog } = useConfirmDialog();
+  const { pickCardBackgrounds, cardBackgroundsDialog } = useCardBackgroundsDialog();
   const launchIntent = profileCharacterId ? null : characterLaunch.peek();
   const [view, setView] = useState<'list' | 'detail'>(() => profileCharacterId || launchIntent ? 'detail' : 'list');
   const [charPage, setCharPage] = useState(0); // 角色列表分页（每页 6 个，仅未建分组时）
@@ -1123,7 +1125,12 @@ ${isInitialGeneration ? `
 
   const handleExportCard = async () => {
       if (!formData) return;
-      
+
+      // 设置过背景与场景的角色先让作者勾选要带上的项；关掉弹窗就是不导出
+      const offered = CARD_BACKGROUND_KEYS.filter(key => formData[key]);
+      const picked = offered.length ? await pickCardBackgrounds('export', formData, offered) : [];
+      if (!picked) return;
+
       const {
           id, memories, refinedMemories, activeMemoryMonths, impression, guidebookInsights,
           ...rest
@@ -1131,7 +1138,7 @@ ${isInitialGeneration ? `
 
       // 只导出「角色」本身：凭据 / 美化 / 语言偏好 / 运行时状态一律剥离，
       // 绝不把发卡人的 API 密钥等私密字段打包进卡里。清单见 utils/characterCard.ts。
-      const cardProps = stripSensitiveCardFields(rest);
+      const cardProps = stripSensitiveCardFields(rest, picked);
 
       const exportData: CharacterExportData = {
           ...cardProps,
@@ -1149,6 +1156,7 @@ ${isInitialGeneration ? `
           typeof structuredClone === 'function'
               ? structuredClone(exportData)
               : JSON.parse(JSON.stringify(exportData));
+      const skipped = await embedCardBackgrounds(portableData, picked);
       try {
           await resolveBlobRefsDeep(portableData);
       } catch {
@@ -1156,7 +1164,7 @@ ${isInitialGeneration ? `
           return;
       }
 
-      trackEvent('导出角色卡');
+      trackEvent('导出角色卡', { 背景与场景: !offered.length ? '未设置' : picked.length > skipped.length ? '带了' : '没带' });
 
       const json = JSON.stringify(portableData, null, 2);
       const fileName = `${formData.name || 'Character'}_Card.json`;
@@ -1170,7 +1178,8 @@ ${isInitialGeneration ? `
               shareTitle: '导出角色卡',
           });
           if (result === 'cancelled') return;
-          addToast(result === 'shared' ? '已打开角色卡分享面板' : '角色卡已生成并导出', 'success');
+          const skippedNote = skipped.length ? `，以下内容无法导出，未包含在内：${skipped.join('、')}` : '';
+          addToast(`${result === 'shared' ? '已打开角色卡分享面板' : '角色卡已生成并导出'}${skippedNote}`, skipped.length ? 'info' : 'success');
       } catch (error: any) { addToast(error?.message || '角色卡导出失败', 'error'); }
   };
 
@@ -1190,7 +1199,12 @@ ${isInitialGeneration ? `
           // 导入侧同样剥离凭据 / 美化 / 语言 / 运行时状态：即便对方给的是旧版
           // 角色卡（把 API 密钥等私密字段一起打包了），也不会被写进本地角色，
           // 不会用发卡人的 key / 主题 / 语言偏好覆盖你自己的。清单见 utils/characterCard.ts。
-          const safeData = stripSensitiveCardFields(data);
+          // 卡里带有背景与场景时由用户勾选要采用的项，值不合格的当作没带。
+          const offered = CARD_BACKGROUND_KEYS.filter(key => cleanCardBackground(key, data[key]));
+          const picked = offered.length ? await pickCardBackgrounds('import', data, offered) : [];
+          if (!picked) return;
+          const safeData = stripSensitiveCardFields(data, picked);
+          await adoptCardBackgrounds(safeData, picked);
 
           // Sync mounted worldbooks into the global worldbook app so they
           // appear under their original category (or the character's name
@@ -1234,7 +1248,7 @@ ${isInitialGeneration ? `
           } as CharacterProfile;
 
           await DB.saveCharacter(newChar);
-          trackEvent('导入角色卡');
+          trackEvent('导入角色卡', { 背景与场景: !offered.length ? '卡里没有' : picked.length ? '采用了' : '未采用' });
           // 不要调用 addCharacter()——它不是"刷新"，而是真的新建一个空白
           // "New Character" 并写进 DB，reload 后就会多出一张空白卡。
           // 导入的角色已经存进了 DB（上一行），reload 时 OSContext 会从
@@ -2318,6 +2332,7 @@ ${isInitialGeneration ? `
         </Modal>
         {avatarPicker.element}
         {confirmDialog}
+        {cardBackgroundsDialog}
     </div>
   );
 };
