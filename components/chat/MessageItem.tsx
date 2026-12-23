@@ -570,28 +570,28 @@ const ForwardCard: React.FC<{
 
             {/* Expanded Full-screen Overlay */}
             {expanded && renderChatOverlayPortal(
-                <div className="fixed inset-0 z-[100] bg-slate-50 text-slate-800 flex flex-col animate-fade-in" style={{ paddingBottom: 'var(--safe-bottom)' }} onClick={(e) => e.stopPropagation()}>
+                <div data-chat-dialog="forward-records" className="fixed inset-0 z-[100] bg-slate-50 text-slate-800 flex flex-col animate-fade-in sully-chat-dialog" style={{ paddingBottom: 'var(--safe-bottom)' }} onClick={(e) => e.stopPropagation()}>
                     {/* Header */}
-                    <div className="pt-[calc(var(--safe-top)+0.75rem)] pb-3 px-4 bg-white border-b border-slate-100 shrink-0 flex items-center gap-3">
-                        <button onClick={() => setExpanded(false)} className="p-2 -ml-2 rounded-full hover:bg-slate-100 text-slate-600">
+                    <div className="pt-[calc(var(--safe-top)+0.75rem)] pb-3 px-4 bg-white border-b border-slate-100 shrink-0 flex items-center gap-3 sully-chat-dialog-header">
+                        <button onClick={() => setExpanded(false)} className="p-2 -ml-2 rounded-full hover:bg-slate-100 text-slate-600 sully-chat-dialog-close">
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
                         </button>
                         <div className="flex-1 min-w-0">
-                            <div className="text-sm font-bold text-slate-700 truncate">{title}</div>
-                            <div className="text-[10px] text-slate-400">共 {forwardData.count || 0} 条消息</div>
+                            <div className="text-sm font-bold text-slate-700 truncate sully-chat-dialog-title">{title}</div>
+                            <div className="text-[10px] text-slate-400 sully-chat-dialog-note">共 {forwardData.count || 0} 条消息</div>
                         </div>
                     </div>
 
                     {/* Messages List */}
-                    <div className="flex-1 overflow-y-auto p-4 space-y-3">
+                    <div className="flex-1 overflow-y-auto p-4 space-y-3 sully-chat-dialog-body">
                         {(forwardData.messages || []).map((msg: any, i: number) => {
                             const isUser = msg.role === 'user';
                             const senderName = msg.senderName || (isUser ? forwardData.fromUserName : forwardData.fromCharName);
                             return (
-                                <div key={i} className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
+                                <div key={i} data-role={isUser ? 'user' : 'assistant'} className={`flex ${isUser ? 'justify-end' : 'justify-start'} sully-chat-forward-message`}>
                                     <div className={`max-w-[80%] ${isUser ? 'items-end' : 'items-start'} flex flex-col`}>
-                                        <div className="text-[10px] text-slate-400 mb-1 px-1">{senderName} {msg.timestamp ? formatTime(msg.timestamp) : ''}</div>
-                                        <div className={`px-4 py-2.5 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap break-normal [overflow-wrap:anywhere] ${isUser ? 'bg-primary-fill text-on-primary rounded-br-sm' : 'bg-white text-slate-700 rounded-bl-sm shadow-sm border border-slate-100'}`}>
+                                        <div className="text-[10px] text-slate-400 mb-1 px-1 sully-chat-forward-sender">{senderName} {msg.timestamp ? formatTime(msg.timestamp) : ''}</div>
+                                        <div className={`px-4 py-2.5 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap break-normal [overflow-wrap:anywhere] ${isUser ? 'bg-primary-fill text-on-primary rounded-br-sm' : 'bg-white text-slate-700 rounded-bl-sm shadow-sm border border-slate-100'} sully-chat-forward-bubble`}>
                                             {msg.type === 'image' ? (msg.content ? <ChatImage value={msg.content} inMessage={false} selectionMode={false} className="max-w-[200px] rounded-xl" /> : <span className="italic opacity-60">[图片已丢失]</span>) :
                                              msg.type === 'emoji' ? (msg.content ? <EmojiImage value={msg.content} className="max-w-[100px]" /> : <span className="italic opacity-60">[表情已丢失]</span>) :
                                              msg.content}
@@ -1538,7 +1538,7 @@ const MessageItem = React.memo(({
     if (m.type === 'friend_feed_card' && m.metadata?.friendFeedComment) {
         return <div className={`w-full relative ${selectionMode ? 'pl-8' : ''}`} {...interactionProps}>
             {selectionMode && <button type="button" aria-label="选择好友圈记录" aria-pressed={isSelected}
-                className="absolute left-1 top-2 text-xs" onClick={event => {event.stopPropagation(); onToggleSelect(m.id);}}>
+                data-selected={isSelected || undefined} className="absolute left-1 top-2 text-xs sully-chat-selection-check" onClick={event => {event.stopPropagation(); onToggleSelect(m.id);}}>
                 {isSelected ? '☑' : '□'}
             </button>}
             <FriendFeedNote note={m.metadata.friendFeedComment}/>
@@ -1558,7 +1558,7 @@ const MessageItem = React.memo(({
                     <div className={`flex items-center w-full ${selectionMode ? 'pl-8' : ''} animate-fade-in relative transition-[padding] duration-300`}>
                         {selectionMode && (
                             <div className="absolute left-2 top-1/2 -translate-y-1/2 cursor-pointer z-20" onClick={() => onToggleSelect(m.id)}>
-                                <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${isSelected ? 'bg-primary-fill border-primary-fill' : 'border-slate-300 bg-white/80'}`}>
+                                <div data-selected={isSelected || undefined} className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${isSelected ? 'bg-primary-fill border-primary-fill' : 'border-slate-300 bg-white/80'} sully-chat-selection-check`}>
                                     {isSelected && <svg className="w-3 h-3 text-on-primary" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>}
                                 </div>
                             </div>
@@ -1582,7 +1582,7 @@ const MessageItem = React.memo(({
                     <div className={`flex items-center w-full ${selectionMode ? 'pl-8' : ''} animate-fade-in relative transition-[padding] duration-300`}>
                         {selectionMode && (
                             <div className="absolute left-2 top-1/2 -translate-y-1/2 cursor-pointer z-20" onClick={() => onToggleSelect(m.id)}>
-                                <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${isSelected ? 'bg-primary-fill border-primary-fill' : 'border-slate-300 bg-white/80'}`}>
+                                <div data-selected={isSelected || undefined} className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${isSelected ? 'bg-primary-fill border-primary-fill' : 'border-slate-300 bg-white/80'} sully-chat-selection-check`}>
                                     {isSelected && <svg className="w-3 h-3 text-on-primary" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>}
                                 </div>
                             </div>
@@ -1649,7 +1649,7 @@ const MessageItem = React.memo(({
                     <div className={`flex items-center w-full ${selectionMode ? 'pl-8' : ''} animate-fade-in relative transition-[padding] duration-300`}>
                         {selectionMode && (
                             <div className="absolute left-2 top-1/2 -translate-y-1/2 cursor-pointer z-20" onClick={() => onToggleSelect(m.id)}>
-                                <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${isSelected ? 'bg-primary-fill border-primary-fill' : 'border-slate-300 bg-white/80'}`}>
+                                <div data-selected={isSelected || undefined} className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${isSelected ? 'bg-primary-fill border-primary-fill' : 'border-slate-300 bg-white/80'} sully-chat-selection-check`}>
                                     {isSelected && <svg className="w-3 h-3 text-on-primary" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>}
                                 </div>
                             </div>
@@ -1717,7 +1717,7 @@ const MessageItem = React.memo(({
                 <div className={`flex items-center w-full ${selectionMode ? 'pl-8' : ''} animate-fade-in relative transition-[padding] duration-300`}>
                     {selectionMode && (
                         <div className="absolute left-2 top-1/2 -translate-y-1/2 cursor-pointer z-20" onClick={() => onToggleSelect(m.id)}>
-                            <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${isSelected ? 'bg-primary-fill border-primary-fill' : 'border-slate-300 bg-white/80'}`}>
+                            <div data-selected={isSelected || undefined} className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${isSelected ? 'bg-primary-fill border-primary-fill' : 'border-slate-300 bg-white/80'} sully-chat-selection-check`}>
                                 {isSelected && <svg className="w-3 h-3 text-on-primary" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>}
                             </div>
                         </div>
@@ -1744,7 +1744,7 @@ const MessageItem = React.memo(({
             <div className={`flex items-center w-full ${selectionMode ? 'pl-8' : ''} animate-fade-in relative transition-[padding] duration-300`}>
                 {selectionMode && (
                     <div className="absolute left-2 top-1/2 -translate-y-1/2 cursor-pointer z-20" onClick={() => onToggleSelect(m.id)}>
-                        <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${isSelected ? 'bg-primary-fill border-primary-fill' : 'border-slate-300 bg-white/80'}`}>
+                        <div data-selected={isSelected || undefined} className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${isSelected ? 'bg-primary-fill border-primary-fill' : 'border-slate-300 bg-white/80'} sully-chat-selection-check`}>
                             {isSelected && <svg className="w-3 h-3 text-on-primary" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>}
                         </div>
                     </div>
@@ -1769,7 +1769,7 @@ const MessageItem = React.memo(({
                 <div className={`flex flex-col items-center ${marginBottom} w-full animate-fade-in relative transition-[padding] duration-300 ${selectionMode ? 'pl-8' : ''}`}>
                     {selectionMode && (
                         <div className="absolute left-2 top-1/2 -translate-y-1/2 cursor-pointer z-20" onClick={() => onToggleSelect(m.id)}>
-                            <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${isSelected ? 'bg-primary-fill border-primary-fill' : 'border-slate-300 bg-white/80'}`}>
+                            <div data-selected={isSelected || undefined} className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${isSelected ? 'bg-primary-fill border-primary-fill' : 'border-slate-300 bg-white/80'} sully-chat-selection-check`}>
                                 {isSelected && <svg className="w-3 h-3 text-on-primary" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>}
                             </div>
                         </div>
@@ -1808,7 +1808,7 @@ const MessageItem = React.memo(({
                     className="absolute left-0 top-3 cursor-pointer z-20 pointer-events-auto"
                     onClick={(e) => { e.stopPropagation(); onToggleThinkingSelect(m.id); }}
                 >
-                    <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${isThinkingSelected ? 'bg-primary-fill border-primary-fill' : 'border-slate-300 bg-white/80'}`}>
+                    <div data-selected={isThinkingSelected || undefined} className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${isThinkingSelected ? 'bg-primary-fill border-primary-fill' : 'border-slate-300 bg-white/80'} sully-chat-selection-check`}>
                         {isThinkingSelected && <svg className="w-3 h-3 text-on-primary" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>}
                     </div>
                 </div>
@@ -1860,7 +1860,7 @@ const MessageItem = React.memo(({
             } as React.CSSProperties}>
                 {selectionMode && (
                     <div className="absolute left-3 top-1/2 -translate-y-1/2 cursor-pointer z-20" onClick={() => onToggleSelect(m.id)}>
-                        <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${isSelected ? 'bg-primary-fill border-primary-fill' : 'border-slate-300 bg-white/80'}`}>
+                        <div data-selected={isSelected || undefined} className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${isSelected ? 'bg-primary-fill border-primary-fill' : 'border-slate-300 bg-white/80'} sully-chat-selection-check`}>
                             {isSelected && <svg className="w-3 h-3 text-on-primary" fill="none" viewBox="0 0 24 24" strokeWidth={3} stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>}
                         </div>
                     </div>

@@ -440,7 +440,7 @@ const TOAST_MARK_PATH = { success: 'm4.5 12.75 6 6 9-13.5', error: 'M6 18 18 6M6
 
 // 提示条开头的圆形标记：成功打勾、失败打叉、普通提示是一个 i
 const ToastMark: React.FC<{ type: keyof typeof TOAST_MARK_TONE }> = ({ type }) => (
-  <span aria-hidden="true" className={`w-6 h-6 shrink-0 rounded-full flex items-center justify-center ${TOAST_MARK_TONE[type]}`}>
+  <span aria-hidden="true" className={`w-6 h-6 shrink-0 rounded-full flex items-center justify-center ${TOAST_MARK_TONE[type]} sully-toast-icon`}>
     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={3.5} stroke="currentColor" className="w-[13px] h-[13px]">
       <path strokeLinecap="round" strokeLinejoin="round" d={TOAST_MARK_PATH[type]} />
     </svg>
@@ -453,9 +453,9 @@ const ToastStack: React.FC = () => {
   return (
     <div data-sully-top-notice={toasts.length > 0 || undefined} className="absolute top-12 left-0 w-full flex flex-col items-center gap-2 pointer-events-none z-[60]">
         {toasts.map(toast => (
-           <div key={toast.id} className="animate-fade-in inline-flex items-center gap-2.5 w-max max-w-[min(85vw,320px)] pl-2 pr-4 py-2 rounded-[22px] bg-white/95 shadow-xl ring-1 ring-black/5">
+           <div key={toast.id} data-toast={toast.type} className="animate-fade-in inline-flex items-center gap-2.5 w-max max-w-[min(85vw,320px)] pl-2 pr-4 py-2 rounded-[22px] bg-white/95 shadow-xl ring-1 ring-black/5 sully-toast">
                <ToastMark type={toast.type} />
-               <span className="min-w-0 text-left text-[13px] leading-5 font-bold text-slate-800 whitespace-normal break-words [overflow-wrap:anywhere]">{toast.message}</span>
+               <span className="min-w-0 text-left text-[13px] leading-5 font-bold text-slate-800 whitespace-normal break-words [overflow-wrap:anywhere] sully-toast-text">{toast.message}</span>
            </div>
         ))}
      </div>

@@ -3,6 +3,7 @@ import React from 'react';
 import { FloatingSettingsContext } from '../../utils/settingsNavigation';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { useModalOpenMarker } from '../../utils/modalOpenMarker';
+import type { ChatDialogId } from '../../utils/chatWhitebox';
 
 // 内容区底部还有没露出来的内容时，用这一截渐隐提示还能往下滚
 const MORE_BELOW_MASK = 'linear-gradient(to bottom, #000 calc(100% - 2rem), transparent)';
@@ -22,9 +23,11 @@ interface ModalProps {
     footer?: React.ReactNode;
     className?: string;
     scrollFade?: boolean;
+    /** 聊天里的弹窗传自己的标识，各部件带上供白框定位的类名；别的应用不传，白框样式不在那里加载 */
+    chatDialog?: ChatDialogId;
 }
 
-const Modal: React.FC<ModalProps> = ({ isOpen, title, onClose, children, footer, className = '', scrollFade = true }) => {
+const Modal: React.FC<ModalProps> = ({ isOpen, title, onClose, children, footer, className = '', scrollFade = true, chatDialog }) => {
     const floating = React.useContext(FloatingSettingsContext);
     useLocalBackHandler(() => { onClose(); return true; }, 40, isOpen && !!floating);
     useModalOpenMarker(isOpen);
@@ -45,19 +48,20 @@ const Modal: React.FC<ModalProps> = ({ isOpen, title, onClose, children, footer,
         return () => observer.disconnect();
     }, [isOpen, scrollFade, updateMoreBelow]);
     if (!isOpen) return null;
+    const named = (name: string) => chatDialog ? ` ${name}` : '';
 
     return (
         <div role="dialog" aria-modal="true" className={`fixed inset-0 z-[100] flex items-center justify-center p-6 animate-fade-in ${className}`} style={{ paddingTop: 'calc(var(--safe-top, 0px) + 1rem)', paddingBottom: 'calc(var(--safe-bottom, 0px) + 1rem)', maxHeight: 'var(--visual-viewport-height, 100dvh)' }}>
-            <div className="absolute inset-0 bg-black/40" onClick={onClose} />
-            <div className="relative w-full max-w-[340px] max-h-full flex flex-col min-h-0 p-5 bg-white text-slate-800 rounded-3xl shadow-2xl overflow-hidden">
-                <div className="flex items-start justify-between gap-3 shrink-0">
-                    <h3 className="mt-1 min-w-0 text-lg font-bold text-slate-800">{title}</h3>
+            <div data-chat-dialog={chatDialog} className={`absolute inset-0 bg-black/40${named('sully-chat-dialog-backdrop')}`} onClick={onClose} />
+            <div data-chat-dialog={chatDialog} className={`relative w-full max-w-[340px] max-h-full flex flex-col min-h-0 p-5 bg-white text-slate-800 rounded-3xl shadow-2xl overflow-hidden${named('sully-chat-dialog')}`}>
+                <div className={`flex items-start justify-between gap-3 shrink-0${named('sully-chat-dialog-header')}`}>
+                    <h3 className={`mt-1 min-w-0 text-lg font-bold text-slate-800${named('sully-chat-dialog-title')}`}>{title}</h3>
                     {/* 右上角的叉是弹窗唯一的退出口；伪元素把可点范围扩到 44px */}
                     <button
                         type="button"
                         onClick={onClose}
                         aria-label="关闭"
-                        className="relative w-8 h-8 shrink-0 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center before:absolute before:-inset-1.5 before:content-[''] focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                        className={`relative w-8 h-8 shrink-0 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center before:absolute before:-inset-1.5 before:content-[''] focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary${named('sully-chat-dialog-close')}`}
                     >
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.2} stroke="currentColor" className="w-3.5 h-3.5" aria-hidden="true">
                             <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
@@ -68,13 +72,13 @@ const Modal: React.FC<ModalProps> = ({ isOpen, title, onClose, children, footer,
                     ref={bodyRef}
                     onScroll={scrollFade ? updateMoreBelow : undefined}
                     // 四周留几像素给输入框的描边和阴影：滚动区会裁掉贴边的描边
-                    className="mt-2 -mx-1.5 px-1.5 pt-1 pb-1.5 -mb-1.5 min-h-0 max-h-[60vh] overflow-y-auto overscroll-contain no-scrollbar"
+                    className={`mt-2 -mx-1.5 px-1.5 pt-1 pb-1.5 -mb-1.5 min-h-0 max-h-[60vh] overflow-y-auto overscroll-contain no-scrollbar${named('sully-chat-dialog-body')}`}
                     style={scrollFade && moreBelow ? { maskImage: MORE_BELOW_MASK, WebkitMaskImage: MORE_BELOW_MASK } : undefined}
                 >
                     {/* 包一层给 ResizeObserver 盯内容高度，内容变长时渐隐跟着出现 */}
                     <div>{children}</div>
                 </div>
-                {footer && <div className="mt-4 flex gap-3 shrink-0">{footer}</div>}
+                {footer && <div className={`mt-4 flex gap-3 shrink-0${named('sully-chat-dialog-footer')}`}>{footer}</div>}
             </div>
         </div>
     );

@@ -11,9 +11,9 @@ export default function ThinkingTranslationSettings({ value, dialogueApi, preset
     onAddPreset?: (name: string, api: DialogueApiConfig) => void;
 }) {
     return (
-        <section className="thinking-translation-settings">
+        <section className="thinking-translation-settings sully-chat-dialog-section">
             <div className="thinking-setting-heading mb-2">
-                <h3>翻译 API</h3>
+                <h3 className="sully-chat-dialog-section-title">翻译 API</h3>
             </div>
             <ApiSlotEditor
                 slotName="心象翻译"

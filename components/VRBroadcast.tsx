@@ -50,7 +50,7 @@ const VRBroadcast: React.FC = () => {
             <style>{`@keyframes vrbcin{from{opacity:0;transform:translateY(-14px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
                      @keyframes vrbcshimmer{0%{background-position:-120% 0}100%{background-position:220% 0}}
                      @keyframes vrbctwinkle{0%,100%{opacity:.35;transform:scale(.85)}50%{opacity:1;transform:scale(1.1)}}`}</style>
-            <div className="relative flex items-center gap-2.5 pl-3 pr-3.5 py-1.5 rounded-full overflow-hidden backdrop-blur-xl"
+            <div data-pill="vr" className="relative flex items-center gap-2.5 pl-3 pr-3.5 py-1.5 rounded-full overflow-hidden backdrop-blur-xl sully-pill"
                 style={{
                     animation: 'vrbcin .45s cubic-bezier(.2,.9,.3,1.2)',
                     background: 'linear-gradient(100deg, rgba(22,28,46,.82), rgba(14,18,30,.82))',
@@ -63,12 +63,12 @@ const VRBroadcast: React.FC = () => {
                     backgroundSize: '220% 100%',
                     animation: 'vrbcshimmer 3s linear infinite',
                 }} />
-                <span className="relative text-[12px] opacity-80" style={{ filter: 'drop-shadow(0 0 5px rgba(180,195,255,.6))' }}>✦</span>
-                <span className="relative text-[11px] tracking-[0.04em] text-white/90 whitespace-nowrap font-light">
+                <span className="relative text-[12px] opacity-80 sully-pill-icon" style={{ filter: 'drop-shadow(0 0 5px rgba(180,195,255,.6))' }}>✦</span>
+                <span className="relative text-[11px] tracking-[0.04em] text-white/90 whitespace-nowrap font-light sully-pill-title">
                     <span className="text-amber-200/90 font-normal">{cur.charName}</span>{extra} 正漫游于彼方 · {room.name}
                     {cur.novelTitle ? ` 读《${cur.novelTitle}》` : ''}
                 </span>
-                <span className="relative flex gap-1">
+                <span className="relative flex gap-1 sully-pill-dots">
                     {[0, 1, 2].map(i => (
                         <span key={i} className="w-1 h-1 rounded-full bg-indigo-100/80"
                             style={{ animation: 'vrbctwinkle 1.4s infinite', animationDelay: `${i * 0.25}s` }} />

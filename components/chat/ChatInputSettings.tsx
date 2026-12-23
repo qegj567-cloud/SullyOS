@@ -14,7 +14,7 @@ const ChatInputSettings: React.FC<ChatInputSettingsProps> = ({ value, onChange, 
     const [openHelp, setOpenHelp] = useState<keyof ChatInputPreferences | null>(null);
     return (
         <div className="space-y-1">
-            <p className="mb-2 text-[10px] text-slate-400">{scope === 'group' ? '以下设置与私聊共用' : '发送方式和表情联想与群聊共用，语音键和链接设置用于私聊'}</p>
+            <p className="mb-2 text-[10px] text-slate-400 sully-chat-dialog-note">{scope === 'group' ? '以下设置与私聊共用' : '发送方式和表情联想与群聊共用，语音键和链接设置用于私聊'}</p>
             {([
                 {
                     key: 'sendButtonGenerates',
@@ -51,10 +51,10 @@ const ChatInputSettings: React.FC<ChatInputSettingsProps> = ({ value, onChange, 
             ] as const).filter(item => scope === 'private' || !['voiceInMenuOnly', 'linkCards', 'xhsCards'].includes(item.key)).map(({ key, label, help }) => (
                 <div key={key}>
                     <div className="flex items-center gap-1">
-                        <div className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-3 text-xs font-bold text-slate-600">
-                            <span>{label}</span>
+                        <div className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-3 text-xs font-bold text-slate-600 sully-chat-dialog-item">
+                            <span className="sully-chat-dialog-item-title">{label}</span>
                             <Switch
-                                size="sm"
+                                size="sm" className="sully-chat-dialog-switch"
                                 aria-label={label}
                                 checked={key === 'linkCards' || key === 'xhsCards' ? value[key] !== false : value[key] === true}
                                 onChange={next => onChange({ ...value, [key]: next })}
@@ -66,12 +66,12 @@ const ChatInputSettings: React.FC<ChatInputSettingsProps> = ({ value, onChange, 
                             aria-expanded={openHelp === key}
                             aria-controls={`chat-input-help-${key}`}
                             onClick={() => setOpenHelp(openHelp === key ? null : key)}
-                            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-slate-100 ${openHelp === key ? 'text-primary' : 'text-slate-400'}`}
+                            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-slate-100 ${openHelp === key ? 'text-primary' : 'text-slate-400'} sully-chat-dialog-action`}
                         >
                             <Question size={18} weight="bold" />
                         </button>
                     </div>
-                    <p id={`chat-input-help-${key}`} hidden={openHelp !== key} className="rounded-xl bg-slate-50 px-3 py-2 text-[11px] leading-relaxed text-slate-500">{help}</p>
+                    <p id={`chat-input-help-${key}`} hidden={openHelp !== key} className="rounded-xl bg-slate-50 px-3 py-2 text-[11px] leading-relaxed text-slate-500 sully-chat-dialog-callout">{help}</p>
                 </div>
             ))}
         </div>
