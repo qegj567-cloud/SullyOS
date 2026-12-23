@@ -9,42 +9,13 @@ import {
     CUSTOM_APP_CONTENT_FLAGS, FINGERPRINT_PATTERN, REVOKE_REASON_MAX_LENGTH, customAppFingerprint, normalizeCustomAppContentFlags,
     type CustomAppContentFlag,
 } from '../../../utils/customApps/review';
+import {
+    DAY_MS, SCREENSHOT_MAX_BYTES, SCREENSHOT_MAX_COUNT, SCREENSHOT_TYPES, readLimited, sha256Hex,
+    type Database, type Deps, type Env, type Statement,
+} from './common';
+import { UPLOAD_TTL_MS, handleSubmitRequest, pruneSubmitData, randomId, uploadKey } from './submit';
 
-// ─── 绑定（只声明用到的部分，不依赖 @cloudflare/workers-types） ───
-
-export interface Statement {
-    bind(...values: unknown[]): Statement;
-    first<T>(): Promise<T | null>;
-    all<T>(): Promise<{ results: T[] }>;
-    run(): Promise<unknown>;
-}
-
-export interface Database {
-    prepare(query: string): Statement;
-    /** 每条语句一个结果，带 RETURNING 或 SELECT 的语句行在 results 里。 */
-    batch(statements: Statement[]): Promise<Array<{ results?: unknown[] }>>;
-}
-
-export interface PackageBucket {
-    put(key: string, value: Uint8Array, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
-    get(key: string): Promise<{ body: ReadableStream; size: number; httpMetadata?: { contentType?: string } } | null>;
-    head(key: string): Promise<unknown | null>;
-    /** R2 一次最多删 1000 个键。 */
-    delete(keys: string | string[]): Promise<void>;
-}
-
-export interface Env {
-    DB: Database;
-    PACKAGES: PackageBucket;
-    /** 审核机器人（中转服务器）用的管理密钥，`wrangler secret put` 设置。 */
-    ADMIN_TOKEN?: string;
-    /** 安装链接指向的站点。 */
-    SITE_URL?: string;
-}
-
-export interface Deps {
-    fetch: (url: string, init: RequestInit) => Promise<Response>;
-}
+export type { Database, Deps, Env, PackageBucket, Statement } from './common';
 
 // ─── 名单 ───
 
@@ -244,6 +215,7 @@ async function storeIcon(env: Env, fingerprint: string, pkg: CustomAppPackage): 
 
 // ─── 管理接口 ───
 
+/** 报错的 error 是给人看的中文；机器人要按原因分情况的另带 code，代号见中转的 `_apps` 接口。 */
 const json = (status: number, body: unknown) =>
     new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
 
@@ -347,43 +319,83 @@ async function download(url: string, deps: Deps, limit = PACKAGE_DOWNLOAD): Prom
         await res.body?.cancel();
         return json(502, { error: `${limit.what}下载失败（HTTP ${res.status}）` });
     }
-    if (Number(res.headers.get('content-length')) > limit.maxBytes) {
-        await res.body?.cancel();
-        return tooLarge();
-    }
-    const reader = res.body?.getReader();
-    if (!reader) return new Uint8Array(0);
-    const chunks: Uint8Array[] = [];
-    let length = 0;
     try {
-        for (;;) {
-            const { value, done } = await reader.read();
-            if (done) break;
-            length += value.length;
-            if (length > limit.maxBytes) {
-                await reader.cancel();
-                return tooLarge();
-            }
-            chunks.push(value);
-        }
+        const bytes = await readLimited(res, limit.maxBytes);
+        return bytes === 'too_large' ? tooLarge() : bytes;
     } catch {
         return json(502, { error: `${limit.what}下载中断` });
     }
-    const bytes = new Uint8Array(length);
-    let offset = 0;
-    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
-    return bytes;
 }
 
-async function sha256Hex(data: string | Uint8Array<ArrayBuffer>): Promise<string> {
-    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', typeof data === 'string' ? new TextEncoder().encode(data) : data));
-    return [...digest].map(byte => byte.toString(16).padStart(2, '0')).join('');
+// ─── 送审的文件从哪取 ───
+
+type Bytes = Uint8Array<ArrayBuffer>;
+
+/** 一次送审的文件：Discord 消息上的附件，或作者在应用里直接上传的一组。 */
+interface Files {
+    package: () => Promise<Bytes | Response>;
+    /** 排第 index 张的截图。 */
+    screenshot: (index: number, limit: DownloadLimit) => Promise<Bytes | Response>;
+    screenshots: number;
+    upload: Upload | null;
 }
 
-/** 下载附件、校验包、算指纹。approve 和 inspect 共用；不合规时返回要回给机器人的响应。 */
-async function fetchPackage(body: Record<string, unknown>, deps: Deps) {
-    const url = attachmentUrl(body.attachmentUrl);
-    const downloaded = await download(url, deps);
+interface Upload { id: string; view_key: string; kind: string; screenshots: number; files: string | null }
+
+/**
+ * 请求里带 uploadId 的取应用里上传的那组，要求是这个作者自己的；否则取 attachmentUrl、screenshotUrls 两处 Discord 附件。
+ * 待审的文件最多放到送审记录清掉为止，取不到回 404，机器人据此让作者重新上传。
+ */
+async function filesOf(body: Record<string, unknown>, kind: 'package' | 'screenshots', env: Env, deps: Deps): Promise<Files | Response> {
+    if (body.uploadId === undefined || body.uploadId === null) {
+        const urls = screenshotUrls(body.screenshotUrls);
+        const packageUrl = kind === 'package' ? attachmentUrl(body.attachmentUrl) : '';
+        return {
+            package: () => download(packageUrl, deps),
+            screenshot: (index, limit) => download(urls[index], deps, limit),
+            screenshots: urls.length,
+            upload: null,
+        };
+    }
+    const upload = typeof body.uploadId === 'string' ? await env.DB.prepare(`
+        SELECT id, view_key, kind, screenshots, files FROM uploads u
+        WHERE id = ? AND author_discord_id = ? AND kind = ? AND (created_at >= ? OR EXISTS (SELECT 1 FROM submissions s WHERE s.upload_id = u.id))
+    `).bind(body.uploadId, discordId(body.authorId), kind, Date.now() - UPLOAD_TTL_MS).first<Upload>() : null;
+    if (!upload) return json(404, { code: 'upload_expired', error: '上传已过期，请重新提交' });
+    const load = async (name: string, what: string) => {
+        const object = await env.PACKAGES.get(uploadKey(upload.id, name));
+        return object ? new Uint8Array(await new Response(object.body).arrayBuffer()) : json(404, { code: 'upload_expired', error: `${what}尚未上传完成` });
+    };
+    return {
+        package: () => load('package', 'App 包'),
+        screenshot: (index, limit) => load(`shot-${index + 1}`, limit.what),
+        screenshots: upload.screenshots,
+        upload,
+    };
+}
+
+/**
+ * 核对应用里上传的这组文件就是审过的那组。提交时（lock）记下各文件的哈希，从此不能再传；
+ * 审核人点通过时重算一遍，对不上就不放行：作者可能赶在锁定的瞬间又传了一份。Discord 附件不会变，不用核对。
+ */
+async function settleUpload(env: Env, files: Files, hashes: string[], lock: boolean): Promise<Response | null> {
+    if (!files.upload) return null;
+    const text = JSON.stringify(hashes);
+    if (lock) await env.DB.prepare('UPDATE uploads SET files = ? WHERE id = ? AND files IS NULL').bind(text, files.upload.id).run();
+    const row = await env.DB.prepare('SELECT files FROM uploads WHERE id = ?').bind(files.upload.id).first<{ files: string | null }>();
+    return row?.files === text ? null : json(409, { code: 'upload_changed', error: '文件与送审时的不一致，请重新上传' });
+}
+
+/** 给机器人转到审核频道用的：文件在哪看、多大。地址里的编号不给作者。 */
+const uploadInfo = (upload: Upload, packageBytes: number | null, shots: Screenshot[]) => ({
+    view: `/uploads/view/${upload.view_key}`,
+    packageBytes,
+    screenshots: shots.map(shot => ({ bytes: shot.bytes.byteLength, contentType: shot.contentType })),
+});
+
+/** 取包、校验、算指纹。approve 和 inspect 共用；不合规时返回要回给机器人的响应。 */
+async function fetchPackage(files: Files) {
+    const downloaded = await files.package();
     if (downloaded instanceof Response) return downloaded;
     let pkg: Awaited<ReturnType<typeof readCustomAppPackage>>;
     try {
@@ -397,10 +409,6 @@ async function fetchPackage(body: Record<string, unknown>, deps: Deps) {
 
 // ─── 截图 ───
 
-const SCREENSHOT_MAX_COUNT = 4;
-const SCREENSHOT_MAX_BYTES = 5 * 1024 * 1024;
-const SCREENSHOT_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
-
 interface Screenshot { sha256: string; contentType: string; bytes: Uint8Array<ArrayBuffer> }
 
 /** 请求里的截图地址，缺省当没传；每个都只认 Discord 附件。张数在下载前另查，和图片本身的问题一样回 422。 */
@@ -410,13 +418,13 @@ function screenshotUrls(value: unknown): string[] {
     return value.map(attachmentUrl);
 }
 
-/** 逐张下载并按文件头核对格式（不看扩展名和对方给的 content-type）。不合规时返回要回给机器人的响应，报错写明第几张。 */
-async function fetchScreenshots(urls: string[], deps: Deps): Promise<Screenshot[] | Response> {
-    if (urls.length > SCREENSHOT_MAX_COUNT) return json(422, { error: `截图最多 ${SCREENSHOT_MAX_COUNT} 张，本次有 ${urls.length} 张` });
+/** 逐张取来并按文件头核对格式（不看扩展名和对方给的 content-type）。不合规时返回要回给机器人的响应，报错写明第几张。 */
+async function fetchScreenshots(files: Files): Promise<Screenshot[] | Response> {
+    if (files.screenshots > SCREENSHOT_MAX_COUNT) return json(422, { error: `截图最多 ${SCREENSHOT_MAX_COUNT} 张，本次有 ${files.screenshots} 张` });
     const shots: Screenshot[] = [];
-    for (const [index, url] of urls.entries()) {
+    for (let index = 0; index < files.screenshots; index++) {
         const what = `第 ${index + 1} 张截图`;
-        const bytes = await download(url, deps, {
+        const bytes = await files.screenshot(index, {
             what, maxBytes: SCREENSHOT_MAX_BYTES, tooLargeStatus: 422, tooLarge: `${what}超过 ${SCREENSHOT_MAX_BYTES / 1024 / 1024} MB`,
         });
         if (bytes instanceof Response) return bytes;
@@ -481,13 +489,16 @@ async function currentScreenshots(env: Env, appId: string, authorId: string | nu
 /** 只验包、算指纹，不存包也不写登记：审核人点通过之前先看这个包是什么、同一个 app id 以前谁送过。 */
 async function handleInspect(request: Request, env: Env, deps: Deps): Promise<Response> {
     const body = await readJson(request);
-    const urls = screenshotUrls(body.screenshotUrls);
-    const fetched = await fetchPackage(body, deps);
+    const files = await filesOf(body, 'package', env, deps);
+    if (files instanceof Response) return files;
+    const fetched = await fetchPackage(files);
     if (fetched instanceof Response) return fetched;
-    // 截图只校验不存：待审的图留在审核频道的消息上，通过时再下载一次
-    const shots = await fetchScreenshots(urls, deps);
+    // 截图只校验不存：待审的图留在审核频道的消息上（或上传的那组里），通过时再取一次
+    const shots = await fetchScreenshots(files);
     if (shots instanceof Response) return shots;
-    const { pkg: { manifest }, fingerprint } = fetched;
+    const { downloaded, pkg: { manifest, code }, fingerprint } = fetched;
+    const changed = await settleUpload(env, files, [await sha256Hex(downloaded), ...shots.map(shot => shot.sha256)], true);
+    if (changed) return changed;
     const current = await env.DB.prepare('SELECT status, content_flags FROM apps WHERE fingerprint = ?').bind(fingerprint)
         .first<{ status: string; content_flags: string }>();
     const { results: sameApp } = await env.DB.prepare(`
@@ -505,6 +516,11 @@ async function handleInspect(request: Request, env: Env, deps: Deps): Promise<Re
         // 这个包已登记时的标签，没登记过是空数组
         contentFlags: current ? parseFlags(current.content_flags) : [],
         sameApp: sameApp.map(row => ({ ...row, contentFlags: parseFlags(row.contentFlags) })),
+        ...(files.upload ? {
+            upload: uploadInfo(files.upload, downloaded.byteLength, shots),
+            // Discord 附件由机器人自己读包拼审核消息；应用里上传的不经过它，这里读好给它
+            package: { manifest, zip: downloaded.byteLength, code: new TextEncoder().encode(code).byteLength, menu: /sully-menu|sullyMenu/.test(code) },
+        } : {}),
     });
 }
 
@@ -529,11 +545,12 @@ async function handleApprove(request: Request, env: Env, deps: Deps): Promise<Re
     const body = await readJson(request);
     const reviewerId = discordId(body.reviewerId);
     const authorId = body.authorId === undefined || body.authorId === null ? null : discordId(body.authorId);
-    const urls = screenshotUrls(body.screenshotUrls);
+    const files = await filesOf(body, 'package', env, deps);
+    if (files instanceof Response) return files;
     // 缺省是普通全平台过审；重新通过同一个包时按这次给的整组覆盖
     const flags = body.contentFlags === undefined || body.contentFlags === null ? [] : contentFlagsOf(body.contentFlags);
 
-    const fetched = await fetchPackage(body, deps);
+    const fetched = await fetchPackage(files);
     if (fetched instanceof Response) return fetched;
     const { downloaded, pkg, fingerprint } = fetched;
     const codeSha256 = await sha256Hex(pkg.code);
@@ -553,8 +570,10 @@ async function handleApprove(request: Request, env: Env, deps: Deps): Promise<Re
     const effectiveAuthor = previous?.author_discord_id ?? authorId ?? null;
 
     // 截图按 App 标识 + 作者归属，没有作者就没处挂，忽略；没附图就沿用这组原有的。先校验完，不合规整次不登记
-    const shots = effectiveAuthor && urls.length > 0 ? await fetchScreenshots(urls, deps) : [];
+    const shots = effectiveAuthor && files.screenshots > 0 ? await fetchScreenshots(files) : [];
     if (shots instanceof Response) return shots;
+    const changed = await settleUpload(env, files, [await sha256Hex(downloaded), ...shots.map(shot => shot.sha256)], false);
+    if (changed) return changed;
 
     // R2 和 D1 没有跨服务的事务：先存包、图标和截图再登记。登记失败时删掉刚存的，免得留下没登记的对象。
     // 之前就过审的包，旧对象已被这次的同指纹内容覆盖，仍然对得上登记，不能删；截图可能别的组也在用，只删没人引用的
@@ -728,7 +747,7 @@ async function handleSetConsent(request: Request, env: Env): Promise<Response> {
         SELECT name, status FROM apps WHERE app_id = ? AND author_discord_id = ?
         ORDER BY approved_at DESC, fingerprint LIMIT 1
     `).bind(appId, authorId).first<{ name: string; status: string }>();
-    if (!latest) return json(404, { error: '未找到该作者登记的此 App' });
+    if (!latest) return json(404, { code: 'app_not_found', error: '未找到该作者登记的此 App' });
     await env.DB.batch([
         body.public
             ? env.DB.prepare('INSERT INTO app_consents (app_id, author_discord_id, consented_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING')
@@ -746,7 +765,7 @@ async function handleSetAutoPublish(request: Request, env: Env): Promise<Respons
     const { appId, authorId } = ownerOf(body);
     if (typeof body.autoPublish !== 'boolean') throw new BadRequest('autoPublish 应是 true 或 false');
     const latest = await latestVersion(env, appId, authorId);
-    if (!latest) return json(404, { error: '未找到该作者登记的此 App' });
+    if (!latest) return json(404, { code: 'app_not_found', error: '未找到该作者登记的此 App' });
     await env.DB.prepare(body.autoPublish
         ? 'INSERT INTO app_auto_publish (app_id, author_discord_id) VALUES (?, ?) ON CONFLICT DO NOTHING'
         : 'DELETE FROM app_auto_publish WHERE app_id = ? AND author_discord_id = ?').bind(appId, authorId).run();
@@ -869,8 +888,8 @@ const latestVersion = (env: Env, appId: string, authorId: string) => env.DB.prep
 /** 改截图、简介的前提：这个人登记过这个标识（别人改不了），最新版本没被撤销。不满足时返回要回给机器人的响应。 */
 async function editableVersion(env: Env, appId: string, authorId: string, what: string): Promise<LatestVersion | Response> {
     const latest = await latestVersion(env, appId, authorId);
-    if (!latest) return json(404, { error: '未找到该作者登记的此 App' });
-    if (latest.status !== 'reviewed') return json(409, { error: `该 App 最新版本的审核已撤销，无法${what}` });
+    if (!latest) return json(404, { code: 'app_not_found', error: '未找到该作者登记的此 App' });
+    if (latest.status !== 'reviewed') return json(409, { code: 'app_revoked', error: `该 App 最新版本的审核已撤销，无法${what}` });
     return latest;
 }
 
@@ -903,17 +922,22 @@ async function editedAppInfo(env: Env, appId: string, authorId: string): Promise
 async function handleScreenshots(request: Request, env: Env, deps: Deps): Promise<Response> {
     const body = await readJson(request);
     const { appId, authorId } = ownerOf(body);
-    const urls = screenshotUrls(body.screenshotUrls);
-    if (urls.length === 0) throw new BadRequest('至少需要一张截图');
+    const files = await filesOf(body, 'screenshots', env, deps);
+    if (files instanceof Response) return files;
+    if (files.screenshots === 0) throw new BadRequest('至少需要一张截图');
     if (typeof body.apply !== 'boolean') throw new BadRequest('apply 应是 true 或 false');
     if (body.apply) discordId(body.reviewerId);
 
     const latest = await editableVersion(env, appId, authorId, '更新截图');
     if (latest instanceof Response) return latest;
 
-    const shots = await fetchScreenshots(urls, deps);
+    const shots = await fetchScreenshots(files);
     if (shots instanceof Response) return shots;
-    if (!body.apply) return json(200, { appId, name: latest.name, count: shots.length });
+    const changed = await settleUpload(env, files, shots.map(shot => shot.sha256), !body.apply);
+    if (changed) return changed;
+    if (!body.apply) {
+        return json(200, { appId, name: latest.name, count: shots.length, ...(files.upload ? { upload: uploadInfo(files.upload, null, shots) } : {}) });
+    }
 
     try {
         await storeScreenshots(env, shots);
@@ -972,7 +996,7 @@ async function handleDeleteApp(request: Request, env: Env): Promise<Response> {
     const { results: versions } = await env.DB.prepare(`
         SELECT fingerprint, name, post_url FROM apps WHERE app_id = ? AND author_discord_id = ? ORDER BY approved_at DESC, fingerprint
     `).bind(appId, authorId).all<{ fingerprint: string; name: string; post_url: string | null }>();
-    if (versions.length === 0) return json(404, { error: '未找到该作者登记的此 App' });
+    if (versions.length === 0) return json(404, { code: 'app_not_found', error: '未找到该作者登记的此 App' });
 
     const owned = (query: string) => env.DB.prepare(query).bind(appId, authorId);
     const [updated, removedShots] = await env.DB.batch([
@@ -1058,12 +1082,11 @@ async function handleLookup(url: URL, env: Env): Promise<Response> {
 
 const SUBMISSION_KINDS = ['package', 'screenshots', 'description'];
 const SUBMISSION_DECISIONS = ['approved', 'rejected'];
-const DAY_MS = 86_400_000;
 const SUBMISSION_KEEP_DAYS = 90;
 /** 每天的送审次数按北京时间切日。 */
 const BEIJING_OFFSET_MS = 8 * 3_600_000;
 
-const SUBMISSION_COLUMNS = 'kind, app_id AS appId, name, version, notes, decision';
+const SUBMISSION_COLUMNS = 'kind, app_id AS appId, name, version, notes, decision, upload_id AS uploadId';
 
 /** 可空的短文字：名字、版本、更新内容。都是作者写的，只当文本存。 */
 function optionalText(value: unknown, maxLength: number): string | null {
@@ -1072,14 +1095,16 @@ function optionalText(value: unknown, maxLength: number): string | null {
     return value;
 }
 
-/** message：这条送审的记录，没有是 null。author：这个人今天（北京时间）送了几个包，更新截图、改简介不算。 */
+/** message、upload：这条送审的记录（按审核消息或上传凭单找），没有是 null。author：这个人今天（北京时间）送了几个包，更新截图、改简介不算。 */
 async function handleSubmissionState(url: URL, env: Env): Promise<Response> {
     const message = url.searchParams.get('message');
+    const upload = url.searchParams.get('upload');
     const author = url.searchParams.get('author');
     const dayStart = Math.floor((Date.now() + BEIJING_OFFSET_MS) / DAY_MS) * DAY_MS - BEIJING_OFFSET_MS;
     return json(200, {
-        submission: message === null ? null
-            : await env.DB.prepare(`SELECT ${SUBMISSION_COLUMNS} FROM submissions WHERE message_id = ?`).bind(discordId(message)).first(),
+        submission: message !== null
+            ? await env.DB.prepare(`SELECT ${SUBMISSION_COLUMNS} FROM submissions WHERE message_id = ?`).bind(discordId(message)).first()
+            : upload !== null ? await env.DB.prepare(`SELECT ${SUBMISSION_COLUMNS} FROM submissions WHERE upload_id = ? AND author_discord_id = ?`).bind(upload, author).first() : null,
         today: author === null ? 0 : (await env.DB.prepare(`
             SELECT COUNT(*) AS n FROM submissions WHERE author_discord_id = ? AND created_at >= ? AND kind = 'package'
         `).bind(discordId(author), dayStart).first<{ n: number }>())!.n,
@@ -1099,31 +1124,77 @@ async function handleSubmissionAdd(request: Request, env: Env): Promise<Response
     const keep = Array.isArray(body.keep) ? body.keep.map(discordId) : [];
     const [, superseded] = await env.DB.batch([
         env.DB.prepare(`
-            INSERT INTO submissions (message_id, kind, author_discord_id, app_id, name, version, fingerprint, notes, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO submissions (message_id, kind, author_discord_id, app_id, name, version, fingerprint, notes, created_at, upload_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).bind(messageId, body.kind, authorId, appId, optionalText(body.name, 100), optionalText(body.version, 100), fingerprint,
-            optionalText(body.notes, 500), Date.now()),
+            optionalText(body.notes, 500), Date.now(), optionalText(body.uploadId, 32)),
         ...(body.kind === 'package' ? [env.DB.prepare(`
-            UPDATE submissions SET decision = 'superseded'
+            UPDATE submissions SET decision = 'superseded', decided_at = ?
             WHERE author_discord_id = ? AND app_id = ? AND kind = 'package' AND decision IS NULL
               AND message_id NOT IN (SELECT value FROM json_each(?))
             RETURNING message_id AS messageId
-        `).bind(authorId, appId, JSON.stringify([...keep, messageId]))] : []),
+        `).bind(Date.now(), authorId, appId, JSON.stringify([...keep, messageId]))] : []),
     ]);
     return json(200, { superseded: ((superseded?.results ?? []) as Array<{ messageId: string }>).map(row => row.messageId) });
 }
 
-/** 记下处理结果。同一条只有第一次生效，claimed 说明是不是这一次；没有记录的消息也能认领。 */
+/** 记下处理结果，和给作者看的话（note：退回原因或通过时的附言）。同一条只有第一次生效，claimed 说明是不是这一次；没有记录的消息也能认领。 */
 async function handleSubmissionDecide(request: Request, env: Env): Promise<Response> {
     const body = await readJson(request);
     const messageId = discordId(body.messageId);
     if (typeof body.decision !== 'string' || !SUBMISSION_DECISIONS.includes(body.decision)) throw new BadRequest('decision 不合规');
+    const now = Date.now();
     const submission = await env.DB.prepare(`
-        INSERT INTO submissions (message_id, decision, created_at) VALUES (?, ?, ?)
-        ON CONFLICT (message_id) DO UPDATE SET decision = excluded.decision WHERE submissions.decision IS NULL
+        INSERT INTO submissions (message_id, decision, created_at, decided_at, review_note) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT (message_id) DO UPDATE SET decision = excluded.decision, decided_at = excluded.decided_at, review_note = excluded.review_note
+            WHERE submissions.decision IS NULL
         RETURNING ${SUBMISSION_COLUMNS}
-    `).bind(messageId, body.decision, Date.now()).first();
+    `).bind(messageId, body.decision, now, now, optionalText(body.note, 500)).first();
     return json(200, { claimed: submission !== null, submission });
+}
+
+/** 一个作者最近的送审，新的在前，应用里「我的送审」用。 */
+async function handleSubmissionHistory(url: URL, env: Env): Promise<Response> {
+    const { results } = await env.DB.prepare(`
+        SELECT message_id AS id, kind, app_id AS appId, name, version, fingerprint, COALESCE(decision, 'pending') AS status,
+               review_note AS note, notes AS text, created_at AS createdAt, decided_at AS decidedAt
+        FROM submissions WHERE author_discord_id = ? ORDER BY created_at DESC LIMIT 20
+    `).bind(discordId(url.searchParams.get('author'))).all();
+    return json(200, { submissions: results });
+}
+
+/** 一个人一天最多要多少张上传凭单：送审另有次数限制，这个只防有人拿它往存储里堆东西。 */
+const UPLOADS_PER_DAY = 40;
+
+/** 发一张上传凭单，作者凭它把文件直接传到这个 Worker，不经过中转机。 */
+async function handleUploadCreate(request: Request, env: Env): Promise<Response> {
+    const body = await readJson(request);
+    const authorId = discordId(body.authorId);
+    const { kind, screenshots } = body;
+    if (kind !== 'package' && kind !== 'screenshots') throw new BadRequest('kind 不合规');
+    if (!Number.isInteger(screenshots) || (screenshots as number) < (kind === 'package' ? 0 : 1) || (screenshots as number) > SCREENSHOT_MAX_COUNT) {
+        throw new BadRequest(`截图最多 ${SCREENSHOT_MAX_COUNT} 张`);
+    }
+    const now = Date.now();
+    const id = randomId();
+    // 查次数和发凭单放在一条语句里，同时来的请求不会一起越过上限
+    const row = await env.DB.prepare(`
+        INSERT INTO uploads (id, view_key, author_discord_id, kind, screenshots, created_at)
+        SELECT ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM uploads WHERE author_discord_id = ? AND created_at >= ?) < ${UPLOADS_PER_DAY}
+        RETURNING id
+    `).bind(id, randomId(), authorId, kind, screenshots, now, authorId, now - DAY_MS).first();
+    if (!row) return json(429, { code: 'rate_limited', error: '上传次数过多，请明天再试' });
+    return json(200, { uploadId: id, expiresAt: now + UPLOAD_TTL_MS });
+}
+
+/** 送审凭证是谁的；失效、过期都是 null。end 为 true 时顺便作废（退出登录）。 */
+async function handleSession(request: Request, env: Env): Promise<Response> {
+    const body = await readJson(request);
+    const hash = await sha256Hex(typeof body.credential === 'string' ? body.credential : '');
+    const row = await env.DB.prepare(body.end === true
+        ? 'DELETE FROM sessions WHERE token_hash = ? RETURNING discord_id, expires_at'
+        : 'SELECT discord_id, expires_at FROM sessions WHERE token_hash = ?').bind(hash).first<{ discord_id: string; expires_at: number }>();
+    return json(200, { authorId: row && row.expires_at > Date.now() ? row.discord_id : null });
 }
 
 /** 定时任务：处理过的送审记录到期删掉。没处理的留着，审核人隔多久点按钮都要认得出来。 */
@@ -1151,6 +1222,9 @@ async function handleAdmin(request: Request, url: URL, env: Env, deps: Deps): Pr
         '/admin/description': ['POST', () => handleDescription(request, env)],
         '/admin/delete-app': ['POST', () => handleDeleteApp(request, env)],
         '/admin/submissions': ['GET', () => handleSubmissionState(url, env)],
+        '/admin/submissions/history': ['GET', () => handleSubmissionHistory(url, env)],
+        '/admin/uploads/create': ['POST', () => handleUploadCreate(request, env)],
+        '/admin/session': ['POST', () => handleSession(request, env)],
         '/admin/submissions/add': ['POST', () => handleSubmissionAdd(request, env)],
         '/admin/submissions/decide': ['POST', () => handleSubmissionDecide(request, env)],
         '/admin/lookup': ['GET', () => handleLookup(url, env)],
@@ -1172,6 +1246,8 @@ async function handleAdmin(request: Request, url: URL, env: Env, deps: Deps): Pr
 export async function handleRequest(request: Request, env: Env, deps: Deps): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/admin/')) return handleAdmin(request, url, env, deps);
+    const submit = await handleSubmitRequest(request, url, env, deps);
+    if (submit) return submit;
 
     const packageMatch = PACKAGE_PATH.exec(url.pathname);
     const iconMatch = ICON_PATH.exec(url.pathname);
@@ -1195,5 +1271,8 @@ export async function handleRequest(request: Request, env: Env, deps: Deps): Pro
 export default {
     // fetch 要包一层：把全局 fetch 挂到对象上再调用，Workers 会报 Illegal invocation。
     fetch: (request: Request, env: Env) => handleRequest(request, env, { fetch: (url, init) => fetch(url, init) }),
-    scheduled: (_event: unknown, env: Env) => pruneSubmissions(env),
+    scheduled: async (_event: unknown, env: Env) => {
+        await pruneSubmissions(env);
+        await pruneSubmitData(env); // 上传的文件跟着送审记录走，要排在后面
+    },
 };
