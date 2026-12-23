@@ -4,6 +4,7 @@ import type {StoryTheaterEntry,StoryTheaterMask} from '../../../types';
 import {useOS} from '../../../context/OSContext';
 import {resolveStoryTheaterMask} from '../../../utils/storyTheater';
 import {convertStoryArchiveToMemory,storyMemoryDate} from '../../../utils/storyTheaterMemoryConversion';
+import {storySummaryBoxes} from '../../../utils/storySummaryBoxes';
 import {resolveMemoryPalaceLlm} from '../../../utils/memoryPalace/pipeline';
 import {shareOrDownloadFile} from '../../../utils/shareExport';
 import {StoryAppearanceButton} from './StoryTheaterTheme';
@@ -21,7 +22,7 @@ export default function StoryArchivePanel({entry,masks,onBack,onUpdated}:{entry:
  const [regeneratingId,setRegeneratingId]=useState<string|null>(null);
  const [unpackingId,setUnpackingId]=useState<string|null>(null);
  const running=useRef(false);
- const boxes=useMemo(()=>entry.archives.filter(a=>a.strategy==='summary'),[entry.archives]);
+ const boxes=useMemo(()=>storySummaryBoxes(entry.archives),[entry.archives]);
  const latestUnpackable=useMemo(()=>getLatestUnpackableStoryArchive(entry),[entry]);
  const char=actors.find(c=>c.id===charId);
  const available=boxes.filter(box=>!box.memoryConversions?.[charId]);
@@ -32,20 +33,22 @@ export default function StoryArchivePanel({entry,masks,onBack,onUpdated}:{entry:
   if(running.current)return;
   const target=boxes.find(b=>b.id===id);
   if(!target)return;
+  const batch=entry.archives.find(archive=>archive.id===target.batchId);
+  if(!batch)return;
   const boxNumber=boxes.indexOf(target)+1;
   const ok=await requestConfirm({
-   title:`拆开事件盒 ${boxNumber}？`,
-   message:buildUnpackStoryArchiveConfirmMessage(entry,target,actors),
+   title:target.reviewItemId?'拆开这一批事件盒？':`拆开事件盒 ${boxNumber}？`,
+   message:buildUnpackStoryArchiveConfirmMessage(entry,batch,actors),
    confirmText:'拆开还原',
    variant:'warning',
   });
   if(!ok||running.current)return;
   running.current=true;setBusy(true);setUnpackingId(id);setError('');setStatus('正在拆开事件盒并还原正文…');
   try{
-   const result=await unpackLatestStoryArchive(entry.id,id);
+   const result=await unpackLatestStoryArchive(entry.id,target.batchId);
    onUpdated(result.entry);
-   setSelected(current=>current.filter(x=>x!==id));
-   setStatus(`事件盒 ${boxNumber} 已拆开，${result.restoredCount} 层原文已恢复为普通正文。`);
+   setSelected(current=>current.filter(x=>!boxes.some(box=>box.id===x&&box.batchId===target.batchId)));
+   setStatus(`${target.reviewItemId?'这一批事件盒':`事件盒 ${boxNumber}`}已拆开，${result.restoredCount} 层原文已恢复为普通正文。`);
    trackEvent('拆开剧情事件盒',{入口:'事件盒页',结果:'成功'});
    addToast('事件盒已拆开，原文已恢复为普通楼层','success');
   }catch(e:any){
@@ -115,16 +118,17 @@ export default function StoryArchivePanel({entry,masks,onBack,onUpdated}:{entry:
     <div className='divide-y divide-slate-200'>{boxes.map((box,index)=>{
      const receipt=box.memoryConversions?.[charId],checked=selected.includes(box.id);
      const isLastSummary=index===boxes.length-1;
-     const canUnpack=latestUnpackable?.archive.id===box.id;
+     const canUnpack=isLastSummary&&latestUnpackable?.archive.id===box.batchId;
      const blockedByVector=isLastSummary&&!canUnpack&&entry.archives[entry.archives.length-1]?.strategy==='vector';
      return <section key={box.id} className='py-4 space-y-3'>
       <label className='flex gap-3 items-start cursor-pointer'><input type='checkbox' aria-label={`选择事件盒 ${index+1}`} checked={checked} disabled={busy} onChange={()=>toggle(box.id)} className='mt-1 accent-violet-600'/><span><strong className='text-sm'>事件盒 {index+1}</strong><span className='block mt-1 text-[11px] text-slate-500'>{box.messageCount} 条原文{receipt?` · 已转化给 ${char?.name} · ${receipt.date} · ${receipt.memoryIds.length} 条记忆${receipt.skipped?`，去重跳过 ${receipt.skipped} 条`:''}`:''}</span></span></label>
       <details className='ml-6'><summary className='cursor-pointer text-xs text-violet-700 py-2'>查看摘要</summary><p className='whitespace-pre-wrap text-sm leading-7'>{box.summary||'暂无摘要，可从原文重新总结。'}</p></details>
       <div className='ml-6'>
        <div className='flex flex-wrap items-center gap-2'>
-        <button disabled={busy} onClick={()=>void regenerate(box.id)} aria-label={`重新总结事件盒 ${index+1}`} className='min-h-[44px] px-3 rounded-xl border border-violet-200 text-violet-700 inline-flex items-center gap-2 text-xs disabled:opacity-30'>{regeneratingId===box.id?<SpinnerGap size={15} className='animate-spin'/>:<ArrowClockwise size={15}/>} {regeneratingId===box.id?'正在重新总结…':'重新总结'}</button>
-        {canUnpack&&<button disabled={busy} onClick={()=>void unpack(box.id)} aria-label={`拆开事件盒 ${index+1}`} className='min-h-[44px] px-3 rounded-xl border border-slate-300 bg-white text-slate-700 inline-flex items-center gap-2 text-xs disabled:opacity-30'>{unpackingId===box.id?<SpinnerGap size={15} className='animate-spin'/>:<Archive size={15}/>} {unpackingId===box.id?'正在拆开…':'拆开事件盒'}</button>}
+        {!box.reviewItemId && <button disabled={busy} onClick={()=>void regenerate(box.id)} aria-label={`重新总结事件盒 ${index+1}`} className='min-h-[44px] px-3 rounded-xl border border-violet-200 text-violet-700 inline-flex items-center gap-2 text-xs disabled:opacity-30'>{regeneratingId===box.id?<SpinnerGap size={15} className='animate-spin'/>:<ArrowClockwise size={15}/>} {regeneratingId===box.id?'正在重新总结…':'重新总结'}</button>}
+        {canUnpack&&<button disabled={busy} onClick={()=>void unpack(box.id)} aria-label={box.reviewItemId?'拆开本批事件盒':`拆开事件盒 ${index+1}`} className='min-h-[44px] px-3 rounded-xl border border-slate-300 bg-white text-slate-700 inline-flex items-center gap-2 text-xs disabled:opacity-30'>{unpackingId===box.id?<SpinnerGap size={15} className='animate-spin'/>:<Archive size={15}/>} {unpackingId===box.id?'正在拆开…':box.reviewItemId?'拆开本批事件盒':'拆开事件盒'}</button>}
        </div>
+       {canUnpack&&box.reviewItemId&&<p className='mt-2 text-[11px] leading-5 text-slate-500'>同时确认的事件盒分别导出或转化，拆开时一起恢复原文。</p>}
        {blockedByVector&&<p className='mt-2 text-[11px] leading-5 text-slate-500'>后面还有一批独立向量归档，拆开会让时间线中间空一段，当前无法拆开。</p>}
        {!!Object.keys(box.memoryConversions||{}).length&&<p className='mt-2 text-[11px] leading-5 text-slate-500'>只更新本剧情的摘要；已转为角色记忆的内容需到神经链接或记忆宫殿单独修改。</p>}
       </div>

@@ -112,6 +112,7 @@ export interface StepTrace {
     facts: Record<string, string | number>;
 }
 const STEP_KINDS = {
+    storyFork: { key: 'sullyos_notice_story_fork_progress_v1', title: '上次剧情分支创建中断', source: '虚构剧场', advice: '回到虚构剧场的时间轴查看分支。未保存的分支可以从原楼层重新创建。' },
     pictureScan: { key: 'sullyos_notice_picture_scan_progress_v1', title: '上次图片扫描中断', source: '空间管家', advice: '扫描只查看本机图片。可以重新打开空间管家扫描。' },
     pictureClean: { key: 'sullyos_notice_picture_clean_progress_v1', title: '上次图片清理中断', source: '空间管家', advice: '重新扫描，核对已处理的位置。已确认并完成的清理不会自动撤销。' },
     singleExport: { key: 'sullyos_notice_single_export_progress_v1', title: '上次备份导出没有完成', source: '备份导出', advice: IS_IOS_PACKAGE ? '可能是导出途中 App 被系统关掉了。请把下方技术详情里的这条日志复制发给开发者，再导出一次前建议先重新打开 App。' : '可能是导出途中页面被系统关掉了。请把下方技术详情里的这条日志复制发给开发者，再导出一次前建议先刷新页面。' },

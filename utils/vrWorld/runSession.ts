@@ -41,6 +41,7 @@ import { PostOffice } from './postOffice';
 import { Signal, SignalState, recordMyLine, getMyRecentLines, takeSignalWhisper } from './signal';
 import { getReadingWindow, getBookmark, buildAnnotation } from './novel';
 import { annotationExcerpt } from './libraryAnnotations';
+import { annotationSource, libraryReadingText, readingPreview } from './libraryCard';
 import { novelReadingMode, readableNovels } from './library';
 import {
     buildVRSystemAddendum, buildLibraryRoomTurn, parseVROutput,
@@ -359,7 +360,7 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
         let roomTurn: string;
         let novel: VRWorldNovel | null = null;
         let win: ReturnType<typeof getReadingWindow> | null = null;
-        let allAnn: Awaited<ReturnType<typeof DB.getVRAnnotations>> = [];
+        let windowAnn: Awaited<ReturnType<typeof DB.getVRAnnotations>> = [];
         let pickable: CharPlaylistSong[] = [];
         let guestbook: VRGuestbookState | null = null;
         let poTarget: VRLetter | null = null;
@@ -409,8 +410,8 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
             if (!novel) return { ok: false, room: 'library', reason: 'no-readable-novel' };
             const bm = getBookmark(char.vrState?.novelBookmarks, novel.id);
             win = getReadingWindow(novel, bm >= novel.segments.length ? 0 : bm);
-            allAnn = await DB.getVRAnnotations(novel.id);
-            const windowAnn = allAnn.filter(a => a.segIdx >= win!.from && a.segIdx < win!.to);
+            const allAnn = await DB.getVRAnnotations(novel.id);
+            windowAnn = allAnn.filter(a => a.novelId === novel!.id && a.segIdx >= win!.from && a.segIdx < win!.to);
             roomTurn = buildLibraryRoomTurn(novel, win, windowAnn, char.id, char.name);
             recallExtra.push(`小说《${novel.title}》`);
             windowAnn.forEach(a => { if (a.authorId !== char.id) recallNames.add(a.authorName); });
@@ -655,23 +656,19 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
         if (room.id === 'library') {
             // === 图书馆：落批注 + 推书签 ===
             const parsed = parseVROutput(aiContent);
-            const label2id = new Map<string, string>();
-            for (const a of allAnn) label2id.set(a.id.slice(-4), a.id);
             const savedIds: string[] = [];
             const savedExcerpts: string[] = [];
-            const savedRefs: { id: string; segIdx: number; text: string }[] = [];
-            let written = 0;
+            const savedRefs: NonNullable<VRCardMeta['annotationRefs']> = [];
             for (const pa of parsed.annotations) {
-                if (pa.segIdx < win!.from || pa.segIdx >= win!.to) continue;
-                const targetId = pa.refLabel ? label2id.get(pa.refLabel) : undefined;
+                const segment = win!.segments.find(s => s.idx === pa.segIdx);
+                if (!segment) continue;
+                const targets = pa.refLabel ? windowAnn.filter(a => a.segIdx === pa.segIdx && a.id.slice(-4) === pa.refLabel) : [];
+                const targetId = targets.length === 1 ? targets[0].id : undefined;
                 const ann = buildAnnotation({ novelId: novel!.id, segIdx: pa.segIdx, authorId: char.id, authorName: char.name, content: pa.content, targetAnnotationId: targetId });
                 await DB.saveVRAnnotation(ann);
-                label2id.set(ann.id.slice(-4), ann.id);
-                const ex = annotationExcerpt(pa.content);
                 savedIds.push(ann.id);
-                savedExcerpts.push(ex);
-                savedRefs.push({ id: ann.id, segIdx: pa.segIdx, text: ex });
-                written += 1;
+                savedExcerpts.push(annotationExcerpt(pa.content));
+                savedRefs.push({ id: ann.id, segIdx: pa.segIdx, text: readingPreview(pa.content, 200), ...annotationSource(segment.text, pa.sourceQuote) });
             }
             const nextBookmark = win!.reachedEnd ? novel!.segments.length : win!.to;
             await updateCharacter(char.id, {
@@ -683,10 +680,14 @@ async function runVRSessionUnlocked(deps: VRSessionDeps): Promise<VRSessionResul
                     lastActiveAt: Date.now(),
                 },
             });
-            activity = parsed.activity || `读了《${novel!.title}》第 ${win!.from + 1}~${win!.to} 段${written ? `，留下了 ${written} 条批注` : '，安静读完没多说什么'}。`;
-            cardLines = [`「彼方 · ${room.name}」`, nameLine(char.name, activity)];
-            if (savedExcerpts.length) { cardLines.push('批注：'); for (const ex of savedExcerpts) cardLines.push(`· ${ex}`); }
-            meta = { vrCard: true, room: 'library', activity, novelId: novel!.id, novelTitle: novel!.title, segRange: [win!.from, win!.to], annotationIds: savedIds, annotationExcerpts: savedExcerpts, annotationRefs: savedRefs };
+            activity = parsed.activity || (savedIds.length ? `读完后留下了 ${savedIds.length} 条批注。` : '安静地读完了这几页。');
+            meta = {
+                vrCard: true, room: 'library', activity, novelId: novel!.id, novelTitle: novel!.title,
+                segRange: [win!.from, win!.to], readingTotalSegments: novel!.segments.length,
+                ...(parsed.readingSummary ? { readingSummary: readingPreview(parsed.readingSummary, 180) } : { readingExcerpt: readingPreview(win!.segments[0]?.text || '', 120) }),
+                annotationIds: savedIds, annotationExcerpts: savedExcerpts, annotationRefs: savedRefs,
+            };
+            cardLines = [libraryReadingText(meta)];
         } else if (room.id === 'music') {
             // === 听歌房：点歌进队列 + 乐评 + 推进循环队列 ===
             const parsed = parseMusicOutput(aiContent);

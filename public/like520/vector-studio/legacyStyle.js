@@ -167,6 +167,7 @@ export function restorePrevious(project,key){
       result[field]=structuredClone(old[field]);
     }
     result.hairGradientStrength=old.hairGradientStrength ?? (old.version===18?35:undefined);
+    result.hairGradientColor=old.hairGradientColor;
     result.hairBase=false;
     result.rearHairLight=old.rearHairLight===true;
   }

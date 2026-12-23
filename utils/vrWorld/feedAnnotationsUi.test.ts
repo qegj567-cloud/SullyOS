@@ -3,7 +3,9 @@ import React, { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { VRFeedAnnotations } from '../../apps/vrWorld/VRFeedAnnotations';
-import type { VRCardMeta } from '../../types';
+import type { Message, VRCardMeta } from '../../types';
+import MessageItem from '../../components/chat/MessageItem';
+import { PRESET_THEMES } from '../../components/chat/ChatConstants';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 let container: HTMLDivElement;
@@ -46,4 +48,27 @@ it('仅存摘要的旧动态可展开，少于四条时直接显示全部', () =
     act(() => root.render(createElement(VRFeedAnnotations, { meta: { ...meta, annotationExcerpts: ['一', '二', '三'] }, onJump })));
     expect(container.textContent).toBe('一二三');
     expect(container.querySelector('button')).toBeNull();
+});
+
+it('私聊旧卡可点击补回原文，补回后同段原文与感想出现在同一条批注下', () => {
+    const legacy: Message = {
+        id: 81, charId: 'reader', role: 'assistant', type: 'vr_card', timestamp: 100, content: '读完了',
+        metadata: { vrCard:true, room:'library', novelId:'novel', novelTitle:'镜子', segRange:[3,4], activity:'翻书', annotationExcerpts:['像我'] },
+    };
+    const repaired = { ...legacy, metadata: { ...legacy.metadata, readingTotalSegments:9, readingExcerpt:'毛茸茸的爪子',
+        annotationRefs:[{id:'a', segIdx:3, text:'像我', segmentExcerpt:'毛茸茸的爪子'}] } };
+    const paint = (msg: Message) => root.render(createElement(MessageItem, {
+        msg, activeTheme:PRESET_THEMES.default, charName:'读者', charAvatar:'', userAvatar:'',
+        onLongPress:vi.fn(), onReply:vi.fn(), onToggleSelect:vi.fn(), isFirstInGroup:true, isLastInGroup:true,
+        selectionMode:false, isSelected:false, onRestoreLibraryCard:restore,
+    }));
+    const restore = vi.fn(() => paint(repaired));
+    act(() => paint(legacy));
+    const button = [...container.querySelectorAll('button')].find(b => b.textContent === '从书库补回已读原文')!;
+    act(() => button.click());
+    expect(restore).toHaveBeenCalledWith(legacy);
+    expect(container.textContent).toContain('第 4 段 / 共 9 段');
+    expect(container.textContent).toContain('已读片段节选');
+    expect(container.querySelector('blockquote')?.parentElement?.textContent).toContain('第 4 段 · 同段节选毛茸茸的爪子TA 的批注　像我');
+    expect(container.textContent).not.toMatch(/从书库补回|原文摘句|本段梗概/);
 });

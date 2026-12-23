@@ -952,6 +952,7 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                     if (isOpaqueStore(store)) await mapOpaqueRow(store, row, async field => { await checkPacked(field); return field; });
                     else if (!plain) await checkPacked(row);
                     if (store === 'characters') { charIds!.push(row.id); remap?.noteCharacter(row.id); }
+                    if (store === 'story_theaters') remap?.noteStory(row);
                     if (store === 'memory_nodes' || store === 'memory_vectors') remap?.noteMemory(row);
                 }
             }

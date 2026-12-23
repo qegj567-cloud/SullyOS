@@ -8,7 +8,7 @@ import {ROOM_HALF} from './dimensions.js';
 export function createGuestLife(get){
  const tasks=new Map(),outcomes=new Map();
  const key=s=>s?`${s.roomId}:${s.itemId}:${s.seatId}`:'';
- const reserved=(s,except)=>{const c=get();return key(c.seat)===key(s)||c.entries.some(e=>e.id!==except&&key(e.parkedSeat)===key(s))||[...tasks].some(([id,t])=>id!==except&&t.seat&&key(t.seat)===key(s));};
+ const reserved=(s,except)=>{const c=get();return c.main?.id!==except&&key(c.seat)===key(s)||c.entries.some(e=>e.id!==except&&key(e.parkedSeat)===key(s))||[...tasks].some(([id,t])=>id!==except&&t.seat&&key(t.seat)===key(s));};
  const entry=id=>get().entries.find(e=>e.id===id&&e.id!=='user'&&e.id!==get().ownerId);
  const free=(point,id)=>{const c=get();return [...c.entries.filter(e=>e.id!==id&&e.group.visible),...(c.main?[c.main]:[])].every(e=>Math.hypot(e.group.position.x-point[0],e.group.position.z-point[2])>Math.max(.65,((e.width||1)+(entry(id)?.width||1))*.4))&&[...tasks].every(([other,t])=>other===id||!t.destination||Math.hypot(t.destination[0]-point[0],t.destination[2]-point[2])>.8);};
  function cancel(id){const t=tasks.get(id),e=entry(id);if(e&&t?.seat&&e.parkedSeat){if(t.roomId===get().room.id)e.group.position.fromArray(t.front);e.parkedSeat=null;e.parkedPose=null;}tasks.delete(id);}

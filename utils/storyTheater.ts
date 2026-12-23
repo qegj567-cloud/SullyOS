@@ -18,6 +18,7 @@ import { shareOrDownloadFile } from './shareExport';
 import { isOutputLimitReason } from './outputLimit';
 import { IS_IOS_PACKAGE } from './iosPackage';
 import { hasReliableMessageTimestamp } from './storyTheaterTimeline';
+import { storyFloorDate } from './storyChronology';
 
 export type StoryApiRole = 'system' | 'user' | 'assistant';
 export function hasStoryTheaterParticipant(entry: StoryTheaterEntry, characters: CharacterProfile[]): boolean {
@@ -148,7 +149,7 @@ const formatStoryExportTime = (timestamp: number): string => {
 
 /** 把一条剧情的完整中央线程导出为便于长期保存与检索的纯文字原文。 */
 export const formatStoryTheaterExport = (
-    entry: Pick<StoryTheaterEntry, 'title' | 'premise' | 'writesToCharacterMemory'>,
+    entry: Pick<StoryTheaterEntry, 'title' | 'premise' | 'writesToCharacterMemory' | 'branch'>,
     identityName: string,
     actorNames: string[],
     messages: Message[],
@@ -163,12 +164,18 @@ export const formatStoryTheaterExport = (
         `角色：${actorNames.filter(Boolean).join('、') || '暂无'}`,
         `导出时间：${formatStoryExportTime(exportedAt)}`,
     ];
+    if (!entry.writesToCharacterMemory && entry.branch) {
+        lines.push(`分支：${entry.branch.name}（分岔于第 ${entry.branch.forkFloor} 层）`);
+        if (entry.branch.storyDate) lines.push(`分支起始剧情时间：${entry.branch.storyDate}`);
+    }
     if (entry.premise.trim()) lines.push(`剧情简介：${entry.premise.trim()}`);
     lines.push('', '===== 完整原文 =====');
 
     for (const message of [...messages].sort((a, b) => a.id - b.id)) {
         const speaker = message.role === 'user' ? userLabel : message.role === 'assistant' ? '剧场正文' : '系统';
-        lines.push('', `[${formatStoryExportTime(message.timestamp)}] ${speaker}`, message.content?.trim() || '（无内容）');
+        lines.push('', `[${formatStoryExportTime(message.timestamp)}] ${speaker}`);
+        if (!entry.writesToCharacterMemory && storyFloorDate(message)) lines.push(`剧情时间：${storyFloorDate(message)}`);
+        lines.push(message.content?.trim() || '（无内容）');
     }
     return `\uFEFF${lines.join('\n')}`;
 };
@@ -202,6 +209,7 @@ export const createStoryTheaterDraft = (now: number = Date.now()): StoryTheaterE
 
 /** 老数据/手改 JSON 的温和补全；不改变已经选择的沙盒开关。 */
 export const normalizeStoryTheater = (entry: StoryTheaterEntry): StoryTheaterEntry => {
+    const writesToCharacterMemory = !entry.branch && entry.writesToCharacterMemory === true;
     const archiveAfter = Math.round(clampNumber(entry.archiveAfter, 2, 200, 40));
     const archiveKeepRecent = Math.round(clampNumber(entry.archiveKeepRecent, 1, Math.max(1, archiveAfter - 1), Math.min(5, archiveAfter - 1)));
     return {
@@ -209,15 +217,15 @@ export const normalizeStoryTheater = (entry: StoryTheaterEntry): StoryTheaterEnt
         title: String(entry.title || '未命名剧情'),
         premise: String(entry.premise || ''),
         openingMode: entry.openingMode === 'assistant' ? 'assistant' : 'user',
-        mask: entry.writesToCharacterMemory ? { type: 'user' } : entry.mask?.type === 'character' && entry.mask.id
+        mask: writesToCharacterMemory ? { type: 'user' } : entry.mask?.type === 'character' && entry.mask.id
             ? { type: 'character', id: entry.mask.id }
             : entry.mask?.type === 'custom' && entry.mask.id
                 ? { type: 'custom', id: entry.mask.id }
                 : { type: 'user' },
         characterIds: Array.isArray(entry.characterIds) ? entry.characterIds.filter(Boolean) : [],
-        writesToCharacterMemory: entry.writesToCharacterMemory === true,
+        writesToCharacterMemory,
         characterMemoryDates: entry.characterMemoryDates || {},
-        carryCharacterMemory: entry.writesToCharacterMemory ? true : entry.carryCharacterMemory === true,
+        carryCharacterMemory: writesToCharacterMemory ? true : entry.carryCharacterMemory === true,
         characterContextLimits: entry.characterContextLimits || {},
         archiveAfter,
         archiveKeepRecent,
@@ -1433,10 +1441,14 @@ export const formatActorRecentMessages = (
     return `### ${char.name} 最近携带的专属原文上下文（${messages.length} 条）\n以下记录只属于「${char.name}」与原互动对象「${originalUser}」，不得并入其他角色的经历。${identityReminder}\n${rows.join('\n')}`;
 };
 
-export const buildStoryHistory = (messages: Message[]): StoryApiMessage[] => messages
+export const buildStoryHistory = (messages: Message[], includeStoryDates = false): StoryApiMessage[] => messages
     .filter(message => !message.metadata?.theaterArchived && message.role !== 'system')
     .sort((a, b) => a.timestamp - b.timestamp)
-    .map(message => ({ role: message.role as StoryApiRole, content: String(message.content || '') }));
+    .map(message => {
+        const date = includeStoryDates && storyFloorDate(message);
+        const text = String(message.content || '');
+        return { role: message.role as StoryApiRole, content: date ? `【剧情时间：${date}】\n${text}` : text };
+    });
 
 /** 仅当最后一条剧场消息是尚未得到回复的用户推进时，提供中断续跑输入。 */
 export const getPendingStoryRetryInput = (messages: Message[]): string => {

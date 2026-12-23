@@ -24,7 +24,7 @@ export function tonesFor(input){
   return bodyPalettes.get(base);
 }
 
-export function mobileWorkbench({portrait,colorInputs,paintPieces,paintHair,gradientOnly,choices,caption,onColorUnavailable}){
+export function mobileWorkbench({portrait,colorInputs,paintPieces,paintHair,gradientOnly,choices,caption,onColorUnavailable,makePickButton}){
   const controls=document.querySelector('aside');
   enableMouseScroll(controls);
   guardTouchSliders(controls);
@@ -58,6 +58,8 @@ export function mobileWorkbench({portrait,colorInputs,paintPieces,paintHair,grad
     return button;
   }
   const swatches=panel.querySelector('.paint-swatches');
+  const pick=makePickButton('当前部件颜色',color=>apply(color,'change'));
+  pick.id='pickPaintColor';pick.hidden=true;panel.after(pick);
   let currentColors;
   function showColors(colors){
     if(currentColors===colors)return;
@@ -100,8 +102,8 @@ export function mobileWorkbench({portrait,colorInputs,paintPieces,paintHair,grad
     if(!portrait.matches){
       // A phone keyboard can shrink the iframe into the landscape layout.
       // Hiding the active input here would dismiss the keyboard immediately.
-      if(matchMedia('(max-width:760px)').matches && panel.querySelector('.mix-fields input:focus'))return;
-      colorTab.disabled=false;panel.hidden=true;pair.hidden=true;palette.close();return;
+      if(matchMedia('(max-width:760px)').matches && panel.querySelector('.mix-fields input:focus,#gradientHex:focus'))return;
+      colorTab.disabled=false;panel.hidden=true;pick.hidden=true;pair.hidden=true;palette.close();return;
     }
     inputs=colorInputs();
     document.getElementById('partCaption').textContent=caption();
@@ -111,6 +113,7 @@ export function mobileWorkbench({portrait,colorInputs,paintPieces,paintHair,grad
     if(mode==='color' && !inputs.length && !only){onColorUnavailable();return;}
     const enteringColor=panel.hidden && mode==='color';
     panel.hidden=mode!=='color';
+    pick.hidden=panel.hidden || only || !inputs.length;
     if(enteringColor)panel.scrollTop=0;
     panel.classList.toggle('gradient-only',only);
     toggle.hidden=!gradients.childElementCount;

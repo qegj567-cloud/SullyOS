@@ -754,6 +754,16 @@ body.hair-workspace #categories button{padding-inline:3px;white-space:nowrap}
 #hairLightHex{width:100%;max-width:100px;min-width:0;padding:5px;border:1px solid var(--trim,var(--line));border-radius:8px;color:inherit;background:var(--paper,var(--surface));font:14px monospace;text-align:center}
 #hairLightTools #hairLightReset{font-size:12px;padding:4px 8px;min-height:32px}
 #hairLightOpacity,#gradientStrength{width:100%;min-width:0;height:34px;margin:0;accent-color:var(--strong,var(--accent));touch-action:pan-y}
+#figurePanel .part-color-field{display:inline-flex;align-items:center;gap:4px;max-width:100%}
+#gradientColorRow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0;font-size:13px}
+#gradientColorRow label{margin:0}
+#gradientColorRow button,#pickPaintColor,.part-eyedropper{min-height:34px;padding:0 8px}
+#gradientColor{width:34px;height:34px;padding:2px}
+#gradientHex{box-sizing:border-box;width:77px;height:34px;padding:3px 5px;font:12px ui-monospace,monospace}
+#pickPartHint:not([hidden]){position:absolute;pointer-events:auto;z-index:20;left:50%;top:6px;transform:translateX(-50%);white-space:nowrap;background:#24374b;color:white;border:1px solid #fff;border-radius:18px;padding:5px 14px;min-height:34px}
+#stage.picking-part-color,#stage.picking-part-color *{cursor:crosshair!important}
+#stage.picking-part-color [data-preview-character] :is(path,ellipse,circle,polygon,rect,line,polyline,image){pointer-events:visiblePainted!important}
+#stage.picking-part-color :is([data-handles],[data-edit-overlay],[data-figure-tools]){visibility:hidden!important}
 #gradientStrengthRow{display:flex;align-items:center;gap:7px;font-size:13px;margin:5px 0;flex-wrap:wrap}
 #gradientStrengthRow label{margin:0}
 #gradientStrengthRow input{flex:1 1 68px}

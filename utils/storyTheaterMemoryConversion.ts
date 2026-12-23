@@ -1,6 +1,7 @@
 import type {CharacterProfile,Message,StoryTheaterArchive,StoryTheaterEntry} from '../types';
 import {DB,openDB} from './db';
 import {parseLocalDateKey} from './localDate';
+import {storySummaryBoxes} from './storySummaryBoxes';
 import {extractMemoriesFromBuffer} from './memoryPalace/extraction';
 import {buildAutoArchiveFragments,mergePalaceFragmentsIntoMemories,type LightLLMConfig} from './memoryPalace/pipeline';
 import {vectorizeAndStore} from './memoryPalace/vectorStore';
@@ -56,7 +57,7 @@ export async function commitStoryMemoryConversion(snapshot:StoryTheaterEntry,arc
    if(--pending)return;
    try{
     const fresh=storyRead.result as StoryTheaterEntry|undefined,character=charRead.result as CharacterProfile|undefined;
-    const source=fresh?.archives.find(a=>a.id===archive.id);
+    const source=fresh && storySummaryBoxes(fresh.archives).find(box=>box.id===archive.id);
     if(!fresh||!source||!character||!fresh.characterIds.includes(char.id))throw new Error('剧情、事件盒或接收角色已变更，请重新打开后再试');
     if(source.memoryConversions?.[char.id])throw new Error('这个事件盒已经转化给该角色，无需重复操作');
     if(sourceKey(fresh,source)!==sourceKey(snapshot,archive)||!!character.memoryPalaceEnabled!==palace)throw new Error('来源或角色记忆设置已变更，本次未保存，请重试');
@@ -67,7 +68,13 @@ export async function commitStoryMemoryConversion(snapshot:StoryTheaterEntry,arc
      tx.objectStore('memory_vectors').put({...vector,vector:new Uint8Array(floats.buffer.slice(floats.byteOffset,floats.byteOffset+floats.byteLength))});
     }
     if(fragments.length)tx.objectStore('characters').put({...character,memories:mergePalaceFragmentsIntoMemories(character.memories??[],fragments)});
-    entry={...fresh,archives:fresh.archives.map(a=>a.id===archive.id?{...a,memoryConversions:{...a.memoryConversions,[char.id]:receipt}}:a),updatedAt:receipt.convertedAt};
+    const archives=fresh.archives.map(batch=>{
+     if(batch.id!==source.batchId)return batch;
+     if(!source.reviewItemId)return {...batch,memoryConversions:{...batch.memoryConversions,[char.id]:receipt}};
+     return {...batch,reviewItems:batch.reviewItems!.map(item=>item.id===source.reviewItemId
+      ?{...item,memoryConversions:{...item.memoryConversions,[char.id]:receipt}}:item)};
+    });
+    entry={...fresh,archives,updatedAt:receipt.convertedAt};
     tx.objectStore('story_theaters').put(entry);
    }catch(error){failure=error;tx.abort();}
   };
@@ -89,7 +96,7 @@ export async function convertStoryArchiveToMemory(options:{
  running.add(key);
  try{
   const [stories,char]=await Promise.all([DB.getStoryTheaters(),DB.getCharacter(charId)]);
-  const entry=stories.find(e=>e.id===entryId),archive=entry?.archives.find(a=>a.id===archiveId);
+  const entry=stories.find(e=>e.id===entryId),archive=entry && storySummaryBoxes(entry.archives).find(box=>box.id===archiveId);
   if(!entry||!archive||!char||!entry.characterIds.includes(charId))throw new Error('找不到剧情事件盒或接收角色');
   if(archive.memoryConversions?.[charId])return {entry,receipt:archive.memoryConversions[charId],alreadyConverted:true};
   const messages=storyArchiveExtractionMessages(archive,charId,date);

@@ -31,6 +31,29 @@ try {
     assert(await page.getByLabel('同时展开', { exact: true }).isChecked());
     assert.equal(await page.locator('[data-chat-subtitle]').count(), 0);
     assert.equal(fontRequests.length, 0, 'default bubble mode does not download the subtitle font');
+    const bubbleTheme = await page.addStyleTag({ content: '.sully-bubble-ai .select-text div, .sully-bubble-ai strong { font-family: serif !important }' });
+    const original = page.getByText('Аааа, опять?!', { exact: true }).first();
+    const translation = page.getByText('啊啊啊，又来了？！', { exact: true }).first();
+    const family = el => getComputedStyle(el).fontFamily;
+    assert.equal(await original.evaluate(family), 'serif');
+    const appearance = await page.addStyleTag({ content: await page.evaluate(() => window.subtitleQA.appearanceFontCss('/assets/fonts/subtitle-rounded-bold.woff2')) });
+    assert(await page.evaluate(async () => (await document.fonts.load('16px CustomUserFont', '今天')).length > 0));
+    for (const line of [original, translation, page.locator('.sully-chat-prose strong').first()]) {
+        assert.match(await line.evaluate(family), /CustomUserFont/, 'appearance font wins on actual original and translated paragraphs');
+    }
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('DOM.enable');
+    await cdp.send('CSS.enable');
+    const { root } = await cdp.send('DOM.getDocument');
+    for (const selector of ['.sully-chat-prose > div:first-child', '.sully-chat-prose > div:last-child > div:last-child']) {
+        const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '[data-example="1"] ' + selector });
+        const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
+        assert(fonts.some(font => font.isCustomFont && font.glyphCount > 0), 'webfont actually paints glyphs in ' + selector);
+    }
+    await cdp.detach();
+    await appearance.evaluate(el => { el.textContent = window.subtitleQA.appearanceFontCss(); });
+    assert.equal(await translation.evaluate(family), 'serif', 'reset restores the bubble theme');
+    await bubbleTheme.evaluate(el => el.remove());
     await page.getByLabel('外挂字幕', { exact: true }).check();
     assert(await page.evaluate(async () => (await document.fonts.load('700 16px "Sully Subtitle Rounded"', '今天去海边散步')).length > 0), 'bundled rounded font loads');
     await checkAnchors();

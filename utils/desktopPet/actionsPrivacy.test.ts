@@ -105,6 +105,9 @@ it('全局 Roll 只记录随机造型的成功或失败，拒绝角色名、素�
 
 it('造型室组合仅统计套用范围，丢弃素材名、颜色、预设编号和未知消息',()=>{
     vi.mocked(trackEvent).mockClear();
+    recordStudioAction('pick-part-color',{x:10,y:24});
+    recordStudioAction('set-gradient-color','#123456');
+    recordStudioAction('pick-part-color:部件名称');
     recordStudioAction('preset-hair','私人素材.svg');
     recordStudioAction('preset-front','#ff7621');
     recordStudioAction('preset-back','back2_03');
@@ -114,6 +117,8 @@ it('造型室组合仅统计套用范围，丢弃素材名、颜色、预设编�
     recordStudioAction(['preset-front']);
     recordStudioAction('constructor');
     expect(vi.mocked(trackEvent).mock.calls).toEqual([
+        ['随行桌宠互动',{动作:'从部件吸色'}],
+        ['随行桌宠互动',{动作:'自定发片渐变色'}],
         ['随行桌宠互动',{动作:'套用整套发型'}],
         ['随行桌宠互动',{动作:'套用前发组合'}],
         ['随行桌宠互动',{动作:'套用后发组合'}],
