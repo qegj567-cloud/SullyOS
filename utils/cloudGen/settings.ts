@@ -1,6 +1,6 @@
 /**
  * 云端生成按功能的开关（存在主动消息 2.0 全局配置的 `cloudGen` 上，随备份走）。
- * 缺省值见 CLOUD_GEN_PURPOSE_META。
+ * 缺省值见 CLOUD_GEN_PURPOSE_META。标了 silent 的功能没有开关，存着的值也不看。
  */
 
 import type { ActiveMsg2GlobalConfig } from '../../types';
@@ -18,6 +18,7 @@ export const resolveCloudGenFeatureSwitches = (
   config: Pick<ActiveMsg2GlobalConfig, 'cloudGen'> | null | undefined,
   purpose: CloudGenPurpose,
 ): CloudGenFeatureSwitches => {
+  if (CLOUD_GEN_PURPOSE_META[purpose].silent) return { enabled: true, notify: false };
   const saved = config?.cloudGen?.[purpose];
   return {
     enabled: saved?.enabled ?? true,

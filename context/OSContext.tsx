@@ -165,6 +165,8 @@ import { isViewingChatWith } from '../utils/appLockChatVisibility';
 import { runLocalAwayMessages } from '../utils/awayMessage';
 import { LIFE_REMINDER_INPUTS_CHANGED, LifeReminderSyncError, syncLifeReminders } from '../utils/lifeReminders';
 import { parseLifeReminderTarget } from '../utils/lifeReminderCore';
+import { parseDateReplyTarget } from '../utils/dateReplyTarget';
+import { useSuspendedDate } from '../hooks/useSuspendedDate';
 import { appShortcutLaunch } from '../utils/appShortcutLaunch';
 import { isAmsg2EnabledForChar } from '../utils/amsg2Tasks';
 import { mergePalaceFragmentsIntoMemories } from '../utils/memoryPalace/pipeline';
@@ -174,6 +176,7 @@ import {
   repairMissingAutoArchiveMemories,
   type MemoryAutoArchiveSyncDetail,
 } from '../utils/memoryPalace/autoArchive';
+import { dropCloudExtraction, MEMORY_EXTRACTION_STORED_EVENT } from '../utils/memoryPalace/extractionCloud';
 import { ActiveMsgClient } from '../utils/activeMsgClient';
 import { resolveCharTimeZone } from '../utils/timezone';
 import { ActiveMsgStore, backupHasBackendConnection, exportAmsg2GlobalConfig } from '../utils/activeMsgStore';
@@ -590,7 +593,7 @@ interface OSContextType {
   resumeCall: () => void;
   clearSuspendedCall: () => void;
 
-  // 见面挂起：对话中途走开时见面留在内存里，回到见面原样恢复（见 docs/date-leave-reminder.md）
+  // 见面挂起：对话中途走开时见面留在内存里，回到见面原样恢复；等云端回复的那场页面重开后也在（见 docs/date-leave-reminder.md）
   suspendedDate: SuspendedDate | null;
   suspendDate: (info: SuspendedDate) => void;
   resumeDate: () => void;
@@ -1156,9 +1159,6 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
   // Call Suspend
   const [suspendedCall, setSuspendedCall] = useState<{ charId: string; charName: string; charAvatar?: string; startedAt: number; bubbles?: any[]; sessionId?: string; elapsedSeconds?: number; voiceLang?: string; pendingAvatarTouches?: AvatarTouchRecord[] } | null>(null);
-  const [suspendedDate, setSuspendedDate] = useState<SuspendedDate | null>(null);
-  const suspendedDateRef = useRef(suspendedDate);
-  suspendedDateRef.current = suspendedDate;
   // 聊天「见面」按钮 → 见面：记录目标角色，DateApp 挂载后消费一次并自动进入见面
   const [dateAutoStartCharId, setDateAutoStartCharId] = useState<string | null>(null);
   const [activeCustomAppId, setActiveCustomAppId] = useState<string | null>(null);
@@ -2705,8 +2705,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           openingNotification = true;
           try {
               const { routeCharacterNotification } = await import('../utils/userSpaceNavigation');
-              const result = await routeCharacterNotification(charId);
-              if (result === 'current') {
+              const dateCharId = parseDateReplyTarget(charId);
+              const result = await routeCharacterNotification(dateCharId ?? charId, charId);
+              if (result === 'current' && dateCharId) openDateReply(dateCharId);
+              else if (result === 'current') {
                   setActiveApp(AppID.Chat);
                   setActiveCharacterId(charId);
               } else if (result === 'missing') addToast('该通知对应的角色已不在本机', 'info');
@@ -2859,6 +2861,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           addToast(`${charName || '角色'}正在整理记忆${count ? `（${count} 条对话）` : ''}…`, 'info');
       };
 
+      // 云端代跑的提取在后台入库，没有调用方按进度弹完成提示，由这里补上同一句。
+      const palaceStoredHandler = (e: Event) => {
+          addToast(`记忆整理完成！新增 ${((e as CustomEvent).detail as { stored: number }).stored} 条记忆`, 'success');
+      };
+
       const toolConfigConflictHandler = () => {
           addToast('云端工具配置已有更新，本次修改尚未同步。请到实时感知或 MCP 设置核对后重新保存。', 'error');
       };
@@ -2902,6 +2909,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       window.addEventListener(CHAT_GEN_EVENTS.replyEnd, chatReplyEndHandler);
       window.addEventListener(CHAT_GEN_EVENTS.emotionFailed, emotionFailHandler);
       window.addEventListener('memory-palace-processing', palaceProcessingHandler);
+      window.addEventListener(MEMORY_EXTRACTION_STORED_EVENT, palaceStoredHandler);
       document.addEventListener('visibilitychange', onVisible);
       return () => {
           window.removeEventListener('active-msg-received', handler);
@@ -2920,6 +2928,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           window.removeEventListener(CHAT_GEN_EVENTS.replyEnd, chatReplyEndHandler);
           window.removeEventListener(CHAT_GEN_EVENTS.emotionFailed, emotionFailHandler);
           window.removeEventListener('memory-palace-processing', palaceProcessingHandler);
+          window.removeEventListener(MEMORY_EXTRACTION_STORED_EVENT, palaceStoredHandler);
           document.removeEventListener('visibilitychange', onVisible);
       };
   }, [sendProactiveNativeNotification]);
@@ -2927,6 +2936,14 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   // Refs to avoid stale closures in scheduler callbacks
   const charactersRef = useRef(characters);
   charactersRef.current = characters;
+
+  // 见面挂起。排在离开后消息的检查之前：还原出来的那场也算挂起中，不补离开后消息。
+  const { suspendedDate, suspendedDateRef, suspendDate, takeSuspendedDate, openDateReply } = useSuspendedDate({
+      isDataLoaded, charactersRef,
+      isDateAppOpen: () => activeAppRef.current === AppID.Date,
+      openDate: () => openApp(AppID.Date),
+      notify: message => addToast(message, 'info'),
+  });
 
   // 同步 charId → 角色名 注册表，让 utils 层（群聊背景注入等）能标出真实发言人名。
   useEffect(() => {
@@ -3920,6 +3937,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
             console.error('[Home3D MemoryPalace] 后台处理失败', error);
             addToast('家园记忆整理失败', 'error');
           });
+          if (before?.memoryPalaceEnabled && !target.memoryPalaceEnabled) dropCloudExtraction(id);
           markAmsgStateDirty({ char: target, userProfile, groups, realtimeConfig });
           const oldHomeEvents=new Map(homeRecords(before?.home3D).map(record=>[record.id,record]));
           const nextHomeEvents=homeRecords(target.home3D);
@@ -6443,18 +6461,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const resumeCall = () => {
     setActiveApp(AppID.Call);
   };
-  // 挂起由 DateApp 卸载时调用，不负责导航：用户已经在去别处的路上了。
-  const suspendDate = (info: SuspendedDate) => {
-    suspendedDateRef.current = info;
-    setSuspendedDate(info);
-  };
   const resumeDate = () => openApp(AppID.Date);
-  const takeSuspendedDate = () => {
-    const taken = suspendedDateRef.current;
-    suspendedDateRef.current = null;
-    setSuspendedDate(null);
-    return taken;
-  };
   const clearSuspendedCall = () => {
     setSuspendedCall(null);
   };

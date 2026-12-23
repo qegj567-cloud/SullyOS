@@ -7,12 +7,12 @@
  *   busy   同一角色同一功能已有一份在云端跑。不交、也别在本机再生成一份。
  *
  * 门的顺序照门牌整理（plateCloudGate）：这套 API 配齐 → 2.0 开着 → 这个功能的云端生成开着
- * → Worker 认识代跑 → 没有在飞的。Worker「问不到」时先看在飞：网络抖一下不等于路断，
+ * → Worker 认识这个功能的代跑 → 没有在飞的。Worker「问不到」时先看在飞：网络抖一下不等于路断，
  * 手上那份多半还在跑，这时转本机就是同一件事做两遍。
  *
  * 与本机请求一致：消息原样、模型名原样；本机 fetch 出口会做的两项改写（Claude 温度封顶、
- * 弃用采样参数的模型摘掉温度）在这里照做一遍，图片令牌同样还原。Anthropic 原生协议由
- * Worker 的出口转换。仍然不同的两处登记在 docs/amsg2-overview.md 的有意差异表里。
+ * 弃用采样参数的模型摘掉温度）在这里照做一遍，图片令牌同样还原。大图按内容哈希另存，任务里只带
+ * 引用，Worker 到点填回（见 docs/amsg2-chat-blobs.md）。Anthropic 原生协议由 Worker 的出口转换。仍然不同的两处登记在 docs/amsg2-overview.md 的有意差异表里。
  */
 
 import { cloudApiCallLogId, recordCloudApiCall, settleCloudApiCall } from '../apiCallLog';
@@ -23,6 +23,7 @@ import {
   type CloudGenMessage,
   buildCloudGenJobInput,
   cloudGenJobKey,
+  isCloudGenMessage,
 } from '../amsgCloudGenJob';
 import { buildCharGenCredRow } from '../amsgLlmCredentials';
 import { ensureProviderConsent } from '../providerConsent';
@@ -46,8 +47,17 @@ import {
 
 const HEADER = '[cloud-gen]';
 
-const isTextMessage = (m: { role: string; content: unknown }): m is CloudGenMessage =>
-  (m.role === 'system' || m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string';
+/**
+ * 用户在原处等的功能，问 Worker 能力最多等这么久。Worker 连不通时这个请求会一直挂到浏览器自己超时，
+ * 而「问不到」不记缓存，每一轮都要重来；本机本来几秒就能开始生成。
+ */
+const INTERACTIVE_PROBE_TIMEOUT_MS = 4_000;
+/** 等不到答案之后这么久内不再问，直接在本机生成。 */
+const INTERACTIVE_PROBE_BACKOFF_MS = 60_000;
+let interactiveProbeTimedOutAt = 0;
+
+/** 只给单测用。 */
+export const resetInteractiveProbeBackoffForTesting = (): void => { interactiveProbeTimedOutAt = 0; };
 
 /**
  * 按本机 fetch 出口的规则整理请求体，拆成上游认的三块：温度、输出上限、其余字段。
@@ -85,8 +95,8 @@ export async function trySubmitCloudGeneration(input: CloudGenSubmitInput): Prom
   const switches = await getCloudGenFeatureSwitches(purpose);
   if (!switches.enabled) return local('feature-off');
 
-  if (!input.messages.length || !input.messages.every(isTextMessage)) {
-    console.warn(`${HEADER} ${purpose} 的消息里有非纯文本内容，这次在本机生成`);
+  if (!input.messages.length || !input.messages.every(isCloudGenMessage)) {
+    console.warn(`${HEADER} ${purpose} 的消息里有文本和图片以外的内容，这次在本机生成`);
     return local('unsupported-content');
   }
 
@@ -101,13 +111,51 @@ export async function trySubmitCloudGeneration(input: CloudGenSubmitInput): Prom
   await sweepStaleCloudGenJobs().catch(() => {});
 
   const { ActiveMsgClient, mayHaveCreatedBackgroundJob, resolveChatMessagesForUpload } = await import('../activeMsgClient');
-  const support = await ActiveMsgClient.probeCloudGenSupportDetailed();
+  let support: Awaited<ReturnType<typeof ActiveMsgClient.probeCloudGenSupportDetailed>>;
+  if (!CLOUD_GEN_PURPOSE_META[purpose].interactive) {
+    support = await ActiveMsgClient.probeCloudGenSupportDetailed(purpose);
+  } else if (Date.now() - interactiveProbeTimedOutAt < INTERACTIVE_PROBE_BACKOFF_MS) {
+    support = 'unknown';
+  } else {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    support = await Promise.race([
+      ActiveMsgClient.probeCloudGenSupportDetailed(purpose),
+      new Promise<'timeout'>((resolve) => { timer = setTimeout(() => resolve('timeout'), INTERACTIVE_PROBE_TIMEOUT_MS); }),
+    ]).then((outcome) => {
+      clearTimeout(timer);
+      if (outcome !== 'timeout') return outcome;
+      interactiveProbeTimedOutAt = Date.now();
+      console.warn(`${HEADER} ${purpose} 问 Worker 能力超过 ${INTERACTIVE_PROBE_TIMEOUT_MS / 1000} 秒没有答复，接下来一分钟在本机生成`);
+      return 'unknown' as const;
+    });
+  }
   if (support === 'unsupported') return local('worker-unsupported');
   const existing = getCloudGenJob(char.id, purpose);
   if (existing?.status === 'running') return { route: 'busy', jobId: existing.jobId };
   if (support === 'unknown') return local('worker-unreachable');
 
-  const messages = (await resolveChatMessagesForUpload(input.messages)) as CloudGenMessage[];
+  let messages = (await resolveChatMessagesForUpload(input.messages)) as CloudGenMessage[];
+  if (messages.some((m) => typeof m.content !== 'string')) {
+    const { packCloudGenMessages } = await import('../activeMsgClient');
+    const packed = await packCloudGenMessages(messages);
+    if (!packed) {
+      console.warn(`${HEADER} ${purpose} 带图的请求超过体积上限，这次在本机生成`);
+      return local('content-too-large');
+    }
+    messages = packed.messages;
+    const { blobs } = packed;
+    if (blobs.size > 0) {
+      // 排在登记之前：补传可能要几十秒，登记过的那份会被点名兜底当成任务丢了。
+      try {
+        await ActiveMsgClient.ensureChatBlobs(blobs, input.signal);
+      } catch (error) {
+        input.signal?.throwIfAborted();
+        const megabytes = ([...blobs.values()].reduce((sum, part) => sum + part.length, 0) / 1024 / 1024).toFixed(1);
+        console.warn(`${HEADER} ${purpose} 的图片没能备齐（共 ${blobs.size} 段、约 ${megabytes} MB），这次在本机生成`, error);
+        return local('submit-failed');
+      }
+    }
+  }
   const request = buildCloudGenRequestParams(input.api.model, input.params);
   const notifyCopy = switches.notify
     ? (input.notifyCopy ?? { title: char.name, body: `${CLOUD_GEN_PURPOSE_META[purpose].label}已生成` })
@@ -117,6 +165,9 @@ export async function trySubmitCloudGeneration(input: CloudGenSubmitInput): Prom
   const now = Date.now();
   const logId = cloudApiCallLogId(jobId);
 
+  // 前面几步（问 Worker、补传图片）期间停止的这一轮不能再登记：同一角色同一功能只留一条，会顶掉用户随后发起的下一轮。
+  input.signal?.throwIfAborted();
+
   // 登记和调用记录都在发请求之前落下：请求到了、答复丢了的那种，这是唯一的痕迹。
   putCloudGenJob({
     jobId, purpose, charId: char.id, charName: char.name, uuid,
@@ -125,7 +176,7 @@ export async function trySubmitCloudGeneration(input: CloudGenSubmitInput): Prom
   });
   recordCloudApiCall({
     id: logId, route: 'cloud-generation', baseUrl: input.api.baseUrl, model: input.api.model,
-    messages, meta: input.apiMeta,
+    messages: input.messages, meta: input.apiMeta,
   });
 
   // 这次确定没在云端跑：撤掉登记，调用记录标成已顶替（本机那次另记一笔），
@@ -147,7 +198,10 @@ export async function trySubmitCloudGeneration(input: CloudGenSubmitInput): Prom
       jobKey: cloudGenJobKey(jobId),
       jobId,
       uuid,
-      jobInput: buildCloudGenJobInput({ jobId, purpose, charId: char.id, charName: char.name, messages, notify: notifyCopy }),
+      jobInput: buildCloudGenJobInput({
+        jobId, purpose, charId: char.id, charName: char.name, messages, notify: notifyCopy,
+        ...(input.dateRerollReplaces ? { dateRerollReplaces: input.dateRerollReplaces } : {}),
+      }),
       credRow,
       // 每次都覆盖云端那行：本机记的「上次传过什么」靠不住（别的入口、别的设备会改云端那行）。
       forceCredUpload: true,

@@ -9,7 +9,7 @@
 
 import type { ApiCallMeta } from '../apiCallLog';
 import type { LlmApiType } from '../llmEndpoint';
-import type { CloudGenPurpose } from '../amsgCloudGenJob';
+import { CLOUD_GEN_PURPOSES, isInteractiveCloudGenPurpose, type CloudGenPurpose } from '../amsgCloudGenJob';
 
 export type { CloudGenPurpose } from '../amsgCloudGenJob';
 export { CLOUD_GEN_PURPOSES, isCloudGenPurpose } from '../amsgCloudGenJob';
@@ -30,15 +30,31 @@ export const isCloudGenStorageKey = (key: string): boolean =>
   key === CLOUD_GEN_JOBS_KEY || key === CLOUD_GEN_DONE_KEY || key === CLOUD_GEN_HINT_OFF_KEY
   || key.startsWith(CLOUD_GEN_PENDING_PREFIX);
 
-/**
- * 每个功能的名字和「完成时通知」的默认值。用户主动发起的默认通知，自动触发的（日程）默认不通知。
- * 「云端生成」开关三个都默认开。
- */
-export const CLOUD_GEN_PURPOSE_META: Record<CloudGenPurpose, { label: '日程' | '人格模拟' | '梦境'; defaultNotify: boolean }> = {
+export interface CloudGenPurposeMeta {
+  label: '日程' | '人格模拟' | '梦境' | '见面' | '记忆提取';
+  /** 「完成时通知」的默认值。用户主动发起的默认通知，自动触发的（日程）默认不通知。 */
+  defaultNotify: boolean;
+  /** 用户在原处等结果：不弹顶部小条，前台拉账本更勤。名单在 amsgCloudGenJob.ts，Worker 也用。 */
+  interactive?: true;
+  /** 后台整理，用户不在场：不进设置清单、不通知、不弹小条，只跟随 2.0 总开关。 */
+  silent?: true;
+}
+
+const PURPOSE_META: Record<CloudGenPurpose, Omit<CloudGenPurposeMeta, 'interactive'>> = {
   schedule: { label: '日程', defaultNotify: false },
   'persona-sim': { label: '人格模拟', defaultNotify: true },
   dream: { label: '梦境', defaultNotify: true },
+  date: { label: '见面', defaultNotify: true },
+  'memory-extract': { label: '记忆提取', defaultNotify: false, silent: true },
 };
+
+/** 每个功能的名字、通知默认值和性质。「云端生成」开关一律默认开。 */
+export const CLOUD_GEN_PURPOSE_META = Object.fromEntries(CLOUD_GEN_PURPOSES.map((purpose) => [
+  purpose, { ...PURPOSE_META[purpose], ...(isInteractiveCloudGenPurpose(purpose) ? { interactive: true } : {}) },
+])) as Record<CloudGenPurpose, CloudGenPurposeMeta>;
+
+/** 用户在设置里看得到、能单独开关的功能。 */
+export const CLOUD_GEN_VISIBLE_PURPOSES = CLOUD_GEN_PURPOSES.filter((purpose) => !CLOUD_GEN_PURPOSE_META[purpose].silent);
 
 /** 在飞登记表里的一条。持久化在 localStorage，关掉页面重开还在。 */
 export interface CloudGenJobRecord {
@@ -121,7 +137,7 @@ export interface CloudGenLander {
 export interface CloudGenSubmitInput {
   purpose: CloudGenPurpose;
   char: { id: string; name: string };
-  /** 本机这次会 POST 给 /chat/completions 的 messages，原样。只收纯文本。 */
+  /** 本机这次会 POST 给 /chat/completions 的 messages，原样。收纯文本和图片分段，图片可以还是 `blobref` 令牌。 */
   messages: Array<{ role: string; content: unknown }>;
   /** 本机请求体里除 model / messages 之外的字段，原样（temperature、max_tokens、思考参数等）。 */
   params: { temperature?: number; max_tokens?: number } & Record<string, unknown>;
@@ -133,8 +149,15 @@ export interface CloudGenSubmitInput {
   apiMeta: ApiCallMeta;
   /** 完成通知的文案；不给就用「角色名 · 功能名好了」。 */
   notifyCopy?: { title: string; body: string };
+  /** 只有见面重掷给：被换掉的那条回复在库里的正文。 */
+  dateRerollReplaces?: string;
   /** 入口读数据快照的时刻；不给就取交任务这一刻。 */
   snapshotAt?: number;
+  /**
+   * 用户能停止的功能给上：带图时补传可能要几十秒，中断后剩下的不再传、不登记、不交任务，抛出中断原因。
+   * 任务交出去之后的停止用 cancelCloudGenJob。
+   */
+  signal?: AbortSignal;
 }
 
 /**
@@ -142,15 +165,16 @@ export interface CloudGenSubmitInput {
  *   no-credentials      这套 API 没配齐
  *   amsg2-off           没开主动消息 2.0（或没填 Worker）
  *   feature-off         这个功能的「云端生成」关着
- *   worker-unsupported  Worker 太旧，不认识代跑
+ *   worker-unsupported  Worker 太旧，不认识代跑或不认识这个功能
  *   worker-unreachable  这一刻问不到 Worker
- *   unsupported-content 消息里有非纯文本内容
- *   submit-failed       交任务时确定失败（服务端拒了、上传输入失败）
+ *   unsupported-content 消息里有文本和图片以外的内容
+ *   content-too-large   带图的请求超过体积上限（与即时对话同值，见 amsgChatBlobs.ts）
+ *   submit-failed       交任务时确定失败（服务端拒了、上传输入失败、图片查缺或补传失败）
  *   kick-failed         任务建了但没能立刻开跑，已撤回
  */
 export type CloudGenLocalReason =
   | 'no-credentials' | 'amsg2-off' | 'feature-off' | 'worker-unsupported' | 'worker-unreachable'
-  | 'unsupported-content' | 'submit-failed' | 'kick-failed';
+  | 'unsupported-content' | 'content-too-large' | 'submit-failed' | 'kick-failed';
 
 export type CloudGenSubmitOutcome =
   | { route: 'cloud'; jobId: string }

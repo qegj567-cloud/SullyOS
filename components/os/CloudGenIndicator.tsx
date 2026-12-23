@@ -25,13 +25,15 @@ export const pickCloudGenPill = (
     records: CloudGenJobRecord[],
     hintOff: (purpose: CloudGenPurpose) => boolean,
 ): CloudGenPill | null => {
+    // 用户在原处等的（见面）和后台整理（记忆提取）不进这颗胶囊。
+    const shown = records.filter(({ purpose }) => !CLOUD_GEN_PURPOSE_META[purpose].interactive && !CLOUD_GEN_PURPOSE_META[purpose].silent);
     // 「不再提醒」连「好了 · 进入」一起藏：日程在本机生成时本来就没有这颗胶囊，选了不再提醒还冒出来就是打扰。
-    const landed = records
+    const landed = shown
         .filter((r) => r.status === 'landed' && !OWN_READY_PILL_PURPOSES.has(r.purpose) && !hintOff(r.purpose))
         .sort((a, b) => (b.settledAt ?? 0) - (a.settledAt ?? 0))[0];
     if (landed) return { kind: 'landed', label: `${CLOUD_GEN_PURPOSE_META[landed.purpose].label}已完成 · 进入`, record: landed };
     // 上传那几秒里切走照样会断，所以没有 acceptedAt 的不提示「可以切出去」。
-    const running = records.filter((r) => r.status === 'running' && r.acceptedAt && !hintOff(r.purpose));
+    const running = shown.filter((r) => r.status === 'running' && r.acceptedAt && !hintOff(r.purpose));
     if (running.length === 0) return null;
     const purposes = [...new Set(running.map((r) => r.purpose))];
     const count = purposes.length === 1 && running.length > 1 ? ` ×${running.length}` : '';

@@ -288,3 +288,21 @@ export const settleSarModuleAfterCloudReply = async (input: SarCloudSettleInput)
     }
     return result;
 };
+
+/**
+ * 见面一轮云端回复落库后的 SAR 收尾。见面的用户外显是整段一条，直接写到本轮用户消息上；
+ * 事件快照和推进回合与即时对话相同。不抛错。
+ */
+export const settleMeetingSarAfterCloudReply = async (input: {
+    charId: string;
+    snapshot: AmsgSarModuleSnapshot;
+    userSurface?: string;
+}): Promise<void> => {
+    const { charId, snapshot, userSurface } = input;
+    const meta = snapshot.user && userSurface ? createSARModuleSurfaceMeta(snapshot.user, userSurface) : undefined;
+    if (meta && snapshot.userMessageId) {
+        await DB.updateMessageMetadata(snapshot.userMessageId, previous => ({ ...(previous || {}), sarModuleSurface: meta }))
+            .catch(error => console.warn(`${LOG_PREFIX} 见面用户外显写回失败`, { messageId: snapshot.userMessageId, error }));
+    }
+    await settleSarModuleAfterCloudReply({ charId, snapshot });
+};

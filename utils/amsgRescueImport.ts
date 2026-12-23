@@ -13,6 +13,7 @@ import { AMSG2_INSTANT_STUB_TEMPLATE, AMSG_SLOT_SELF_LOG, TEMPLATE_IMAGE_PLACEHO
 import { expandFirePackTemplate } from './amsgTemplateParts';
 import { withoutThinkingModelSuffix } from './dialogueLlmParams';
 import { CONTEXT_RANGE_POLICY_VERSION, DEFAULT_MANUAL_CONTEXT_LIMIT } from './chatContextRange';
+import { parseDateReplyTarget } from './dateReplyTarget';
 import { generateAvatar } from './defaultAvatar';
 import { isAnthropicEndpoint } from './llmEndpoint';
 import { wallClockToTimestamp } from './timezone';
@@ -278,7 +279,8 @@ const collectSources = (file: AnyRecord): Map<string, CharSources> => {
         for (const row of tables.message_outbox ?? []) {
             const value = decodedValue(row, 'payload');
             const charId = value?.metadata?.charId;
-            if (!charId) continue;
+            // 见面云端回复的结果在这一格放的是通知去处，不是角色编号，也不带聊天正文
+            if (!charId || parseDateReplyTarget(String(charId))) continue;
             const sources = get(String(charId));
             if (isHttpUrl(value.avatarUrl)) sources.avatarUrl = value.avatarUrl;
             if (value.contactName) sources.labels.push(String(value.contactName));

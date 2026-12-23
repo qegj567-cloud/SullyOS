@@ -3260,9 +3260,9 @@ describe('上线补收不看有没有在等回复（走真库）', () => {
 
   // 云端生成的结果靠推送回来；推送丢了、页面又一直开着时，只能靠这一跳自己去账本拉。
   describe('云端生成在等结果时的前台补收', () => {
-    const cloudGenJob = (submittedAt: number): CloudGenJobRecord => ({
+    const cloudGenJob = (submittedAt: number, purpose: CloudGenJobRecord['purpose'] = 'dream'): CloudGenJobRecord => ({
       jobId: `job-${submittedAt}`,
-      purpose: 'dream',
+      purpose,
       charId: 'char-cloud-gen-poll',
       charName: '小明',
       uuid: `uuid-${submittedAt}`,
@@ -3284,6 +3284,22 @@ describe('上线补收不看有没有在等回复（走真库）', () => {
       await expect(sweepCloudGenOutbox(t0 + 3_000)).resolves.toBe(false);
       await expect(sweepCloudGenOutbox(t0 + CLOUD_GEN_FOREGROUND_DRAIN_INTERVAL_MS + 100)).resolves.toBe(true);
       expect(list).toHaveBeenCalledTimes(2);
+    }, 20000);
+
+    it('用户在原处等的（见面）：交出 5 秒后每 3 秒拉一次；超过 20 分钟退回每 60 秒', async () => {
+      const list = vi.spyOn(ActiveMsgClient, 'listOutboxEntries').mockResolvedValue([]);
+      vi.spyOn(ActiveMsgClient, 'getRemoteTaskStatus').mockResolvedValue({ state: 'pending' } as any);
+      const t0 = Date.now();
+      putCloudGenJob(cloudGenJob(t0 - 4_000, 'date'));
+      await expect(sweepCloudGenOutbox(t0)).resolves.toBe(false);
+      await expect(sweepCloudGenOutbox(t0 + 1_100)).resolves.toBe(true);
+      await expect(sweepCloudGenOutbox(t0 + 2_000)).resolves.toBe(false);
+      await expect(sweepCloudGenOutbox(t0 + 6_000)).resolves.toBe(true);
+      expect(list).toHaveBeenCalledTimes(2);
+
+      putCloudGenJob(cloudGenJob(t0 - CLOUD_GEN_STALE_MS, 'date'));
+      await expect(sweepCloudGenOutbox(t0 + 12_000)).resolves.toBe(false);
+      await expect(sweepCloudGenOutbox(t0 + CLOUD_GEN_FOREGROUND_DRAIN_INTERVAL_MS + 10_000)).resolves.toBe(true);
     }, 20000);
 
     it('没有在等的、刚交出不到一分钟的、已经落地的，都不拉', async () => {

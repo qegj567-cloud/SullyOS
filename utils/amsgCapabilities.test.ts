@@ -2,14 +2,14 @@
 //   1. 总开关关掉时所有行都是红叉，不能有绿勾残留（用户会以为还在发）。
 //   2. 没开的能力是灰色「没开」，不能因为 Worker 连不上就变红（会误以为自己开过）。
 //   3. 开着的能力在 Worker 连不上 / 通知没登记 / 定时暂停时变红，并写出原因。
-//   4. 日程 / 人格模拟 / 梦境的云端生成：不靠定时触发；只有开了「完成时通知」才看推送；
+//   4. 日程 / 人格模拟 / 梦境 / 见面的云端生成：不靠定时触发；只有开了「完成时通知」才看推送；
 //      Worker 不认识代跑时标红（交不上去），这条比通知没开优先。
 import { describe, expect, it } from 'vitest';
 import { buildAmsgCapabilityRows, type AmsgCapabilityInput } from './amsgCapabilities';
 
 const healthy: AmsgCapabilityInput = {
   enabled: true, worker: 'ok', push: 'ok', cronPaused: false, instantOn: true, instantBlocked: '',
-  cloudGenOn: ['schedule', 'persona-sim', 'dream'], cloudGenNotify: true, cloudGenSupport: 'supported',
+  cloudGenOn: ['schedule', 'persona-sim', 'dream', 'date'], cloudGenNotify: true, cloudGenSupport: 'supported',
   scheduleChars: 2, awayChars: 1, dateChars: 1, mcpServers: 1,
 };
 const states = (input: AmsgCapabilityInput) => Object.fromEntries(buildAmsgCapabilityRows(input).map(row => [row.id, row.state]));
@@ -65,16 +65,18 @@ describe('buildAmsgCapabilityRows', () => {
     const rows = buildAmsgCapabilityRows(healthy);
     expect(rows.find(row => row.id === 'instant')?.label).toBe('私聊云端生成');
     expect(rows.map(row => row.id).slice(3, 5)).toEqual(['instant', 'cloudGen']);
-    expect(rows.find(row => row.id === 'cloudGen')?.label).toBe('云端生成（日程 / 人格模拟 / 梦境）');
+    expect(rows.find(row => row.id === 'cloudGen')?.label).toBe('云端生成（日程 / 人格模拟 / 梦境 / 见面）');
   });
 
-  describe('云端生成（日程 / 人格模拟 / 梦境）', () => {
+  describe('云端生成（日程 / 人格模拟 / 梦境 / 见面）', () => {
     const cloudGen = (input: Partial<AmsgCapabilityInput>) => buildAmsgCapabilityRows({ ...healthy, ...input }).find(row => row.id === 'cloudGen')!;
 
-    it('三项都关是灰色；部分开写出开了哪几项，全开不写', () => {
+    it('都关是灰色；部分开写出开了哪几项，全开不写；后台用途不算在内', () => {
       expect(cloudGen({ cloudGenOn: [] })).toMatchObject({ state: 'off', note: '均在本机生成' });
       expect(cloudGen({ cloudGenOn: ['dream', 'schedule'] })).toMatchObject({ state: 'ok', note: '已开启：日程 / 梦境' });
       expect(cloudGen({}).note).toBe('');
+      expect(cloudGen({ cloudGenOn: ['dream', 'memory-extract'] }).note).toBe('已开启：梦境');
+      expect(cloudGen({ cloudGenOn: ['memory-extract'] }).state).toBe('off');
     });
 
     it('不靠定时触发：暂停后台任务照常是绿勾', () => {

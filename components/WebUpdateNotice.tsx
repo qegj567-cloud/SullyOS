@@ -4,6 +4,7 @@ import { useOS } from '../context/OSContext';
 import { useOSStatus } from '../context/osStatus';
 import { UPDATE_READY_MESSAGE, webUpdateSession } from '../utils/webUpdateSession';
 import { RELEASE_CHANNEL } from '../utils/releaseChannel';
+import { isDateLostOnReload } from '../utils/dateCloudScene';
 import { CanaryBird } from './CanaryBird';
 import './WebUpdateNotice.css';
 
@@ -13,7 +14,7 @@ export default function WebUpdateNotice() {
   const sysBusy = useOSStatus(s => s.sysOperation.status === 'processing');
   const [confirming, setConfirming] = useState(false);
   useEffect(() => {
-    webUpdateSession.setBlocked(sysBusy || Boolean(suspendedCall) || Boolean(suspendedDate) || activeApp === 'call');
+    webUpdateSession.setBlocked(sysBusy || Boolean(suspendedCall) || isDateLostOnReload(suspendedDate) || activeApp === 'call');
     return () => webUpdateSession.setBlocked(false);
   }, [sysBusy, suspendedCall, suspendedDate, activeApp]);
   if (!state.available || state.dismissed) return null;

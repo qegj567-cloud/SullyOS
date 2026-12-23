@@ -339,7 +339,7 @@ export const SCENARIOS: Record<string, ScenarioDef> = {
     }])),
     'multi-part': { describe: '多句、多段、空行、--- 分隔、长短混合，切出多条气泡和推送', build: ctx => reply(ctx, MULTI_PART) },
     delay: {
-        describe: '先等一段时间再回多句回复；等待期间吐保活字节。例：delay-30s、delay-6m（超过云端 5 分钟上限）',
+        describe: '先等一段时间再回多句回复；等待期间吐保活字节。例：delay-30s、delay-6m（超过定时主动消息的 4 分钟总时长）、delay-11m（超过即时对话和云端生成的 10 分钟上限）',
         param: /^delay-(\d+(?:ms|s|m))$/, examples: ['delay-10s', 'delay-6m'],
         build: (ctx, p) => reply(ctx, MULTI_PART, { delayMs: parseDuration(p, 10_000) }),
     },

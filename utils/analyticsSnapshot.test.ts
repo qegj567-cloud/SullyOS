@@ -418,6 +418,16 @@ describe('当前功能启用 · 三态不能塌成两态', () => {
         expect(collectFeatureFlags(poisonedSources({ amsg2Global: { ...connected, enabled: false } })).云端生成).toBe('关');
     });
 
+    it('见面的云端生成单占一格，取值与上面每一项的那个字相同', () => {
+        const connected = { workerUrl: 'https://w.example', initializedAt: 1 };
+        const of = (amsg2Global: object) => collectFeatureFlags(poisonedSources({ amsg2Global } as never)).见面云端生成;
+        expect(of(connected)).toBe('通'); // 缺省云端生成开、完成时通知
+        expect(of({ ...connected, cloudGen: { date: { notify: false } } })).toBe('开');
+        expect(of({ ...connected, cloudGen: { date: { enabled: false } } })).toBe('关');
+        expect(of({ ...connected, enabled: false })).toBe('关');
+        expect(of({ workerUrl: 'https://w.example' })).toBe('关');
+    });
+
     it('「即时对话」那格只看私聊，不随日程等功能的云端生成开关变', () => {
         const flags = collectFeatureFlags(poisonedSources({
             amsg2Global: {
@@ -953,9 +963,10 @@ describe('快照事件的属性宽度', () => {
         // iOS 包多「连续使用提醒」和「自动备份」两格，比网页宽两格（iOS 包装得上过审的自定义 App，那两格也报）。这一组没有留余量，再加先腾格子。
         // 47：鱼声 S3 表演指引默认开，主动关掉的比例要靠这一格当分母，没有可腾的格子，加一格。
         // 加「大陆连接优化」时腾掉了「同行保持亮屏」（18 天里 6500 多个会话全是「开」），总数不变。
+        // 48：见面的云端生成单占一格，「云端生成」那一格的字数已放不下第四项。
         installedApps.snapshot = { apps: [], loaded: true };
         try {
-            expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(47);
+            expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(48);
         } finally {
             installedApps.snapshot = { apps: [], loaded: false };
         }
@@ -970,15 +981,15 @@ describe('快照事件的属性宽度', () => {
     });
 
     it('当前功能启用按整份上报量算，连同最后合进来的桌宠各格', async () => {
-        // 57 / iOS 包 59：桌宠的格子在异步收集的最后一步才合进来，只量同步那部分会漏掉它们。
+        // 58 / iOS 包 60：桌宠的格子在异步收集的最后一步才合进来，只量同步那部分会漏掉它们。
         const { customAppCount: _count, vrIndependentApi: _vr, amsg2Global: _amsg2, collaborationUsage: _collab, ...src } = poisonedSources();
         installedApps.snapshot = { apps: [], loaded: true };
         try {
             const web = await collectFeatureFlagsAsync(src);
             expect(web).toHaveProperty('桌宠启用');
-            expect(Object.keys(web).length).toBeLessThanOrEqual(57);
+            expect(Object.keys(web).length).toBeLessThanOrEqual(58);
             ios.on = true;
-            expect(Object.keys(await collectFeatureFlagsAsync(src)).length).toBeLessThanOrEqual(59);
+            expect(Object.keys(await collectFeatureFlagsAsync(src)).length).toBeLessThanOrEqual(60);
         } finally {
             ios.on = false;
             installedApps.snapshot = { apps: [], loaded: false };
@@ -1113,7 +1124,7 @@ it('自动备份只在 iOS 安装包里上报，只报写死的组合，iOS 包�
         localStorage.setItem('sullyos_auto_backup_v1', JSON.stringify({ enabled: false }));
         expect(collectFeatureFlags(poisonedSources()).自动备份).toBe('关');
         installedApps.snapshot = { apps: [], loaded: true };
-        expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(47 + 2);
+        expect(Object.keys(collectFeatureFlags(poisonedSources())).length).toBeLessThanOrEqual(48 + 2);
     } finally {
         localStorage.removeItem('sullyos_auto_backup_v1');
         ios.on = false;

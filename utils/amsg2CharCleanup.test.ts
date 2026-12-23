@@ -66,6 +66,8 @@ describe('purgeCharCloudState', () => {
     const result = await purgeCharCloudState(charWith({ enabled: true, tasks: [] }));
     expect(clearMock()).toHaveBeenCalledWith('char-1');
     expect(result).toEqual({ status: 'cleared', keys: ['fire_pack', 'tool_pack'] });
+    // 最近一条见面云端回复不在角色命名空间里，要单独清
+    expect(ActiveMsgClient.clearClientStateValue).toHaveBeenCalledWith('amsg:cloud-gen', 'date-reply:char-1');
   });
 
   it('没有待触发任务了也照清（fire_pack 按角色存，任务发完它还在云端）', async () => {
@@ -180,7 +182,7 @@ describe('purgeCharCloudState', () => {
       .resolves.toEqual({ status: 'cleared', keys: [] });
   });
 
-  it('默认走全量清单：每种用途的凭据全删（含云端生成那三行）、在飞的门牌整理也撤', async () => {
+  it('默认走全量清单：每种用途的凭据全删（含云端生成各功能那几行）、在飞的门牌整理也撤', async () => {
     inFlight.current = { jobId: 'job-1', at: Date.now(), snapshotAt: Date.now(), uuid: 'u-plate' };
     await purgeCharCloudState(charWith({ enabled: true }));
 
@@ -188,6 +190,7 @@ describe('purgeCharCloudState', () => {
       credIds: [
         'char:char-1/chat', 'char:char-1/instant', 'char:char-1/emotion', 'char:char-1/memory',
         'char:char-1/gen-schedule', 'char:char-1/gen-persona-sim', 'char:char-1/gen-dream',
+        'char:char-1/gen-date', 'char:char-1/gen-memory-extract',
       ],
     });
     expect(ActiveMsgClient.cancelTask).toHaveBeenCalledWith('u-plate');

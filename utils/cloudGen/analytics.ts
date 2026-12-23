@@ -39,6 +39,7 @@ const LOCAL_REASON_LABELS: Partial<Record<CloudGenLocalReason, string>> = {
   'worker-unsupported': 'Worker太旧',
   'worker-unreachable': '连不上Worker',
   'unsupported-content': '内容不支持',
+  'content-too-large': '内容过大',
   'submit-failed': '提交失败',
   'kick-failed': '没能开跑',
 };
@@ -79,7 +80,7 @@ export const bucketCloudGenElapsed = (ms?: number): string => {
   return '5分钟以上';
 };
 
-// 单次模型调用撞上上游 5 分钟上限时，Worker 收尾记成 llm-timeout；点名兜底那条路拿不到这个码，
+// 单次模型调用撞上上游 10 分钟上限时，Worker 收尾记成 llm-timeout；点名兜底那条路拿不到这个码，
 // 只有上游任务行里的 generation-failed 加报错文字，所以再看一眼文字。文字只进这个布尔判断。
 const isTimeoutMessage = (message: unknown): boolean =>
   typeof message === 'string' && /\btime(?:d)?\s?out\b/i.test(message);

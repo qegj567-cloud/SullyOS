@@ -45,6 +45,16 @@ describe('pickCloudGenPill', () => {
     ], noneOff)).toBeNull();
   });
 
+  it('见面（在原处等）和记忆提取（后台）不弹在飞提示，也没有「已完成 · 进入」', () => {
+    for (const purpose of ['date', 'memory-extract'] as const) {
+      expect(pickCloudGenPill([job({ jobId: 'r', purpose, acceptedAt: 1 })], noneOff)).toBeNull();
+      expect(pickCloudGenPill([job({ jobId: 'l', purpose, status: 'landed', settledAt: 2 })], noneOff)).toBeNull();
+    }
+    expect(pickCloudGenPill([
+      job({ jobId: 's', acceptedAt: 1 }), job({ jobId: 'd', purpose: 'date', acceptedAt: 1 }),
+    ], noneOff)).toMatchObject({ label: '云端生成 · 日程', jobIds: ['s'] });
+  });
+
   it('在飞的提示三个功能共用一颗，几个功能同时在跑就并列写出来', () => {
     expect(pickCloudGenPill([job({ jobId: 'p', purpose: 'persona-sim', acceptedAt: 1 })], noneOff)?.label).toBe('云端生成 · 人格模拟');
     expect(pickCloudGenPill([

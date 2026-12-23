@@ -21,7 +21,7 @@ import { INSTANT_TOTAL_TIMEOUT_MS } from '../worker/amsg/src/instantChat';
 type GenKind = 'reply' | 'emotion';
 interface GenEntry { kind: GenKind; charId: string; charName: string; startedAt: number; ttlMs: number; }
 
-// 兜底过期的默认档：主回复对齐 instant 300s 超时 + 本地重试余量；情绪评估按本地评估的量级给。
+// 兜底过期的默认档：主回复只管本机直连那条路（即时对话的待收条目用下面的 INSTANT_PENDING_TTL_MS）；情绪评估按本地评估的量级给。
 //
 // 派发方可以用 detail.ttlMs 单条覆盖，上云的情绪评估就是这么干的：同一个「正在感受」
 // 在本地是几秒钟的事，交给自己那台 worker 的即时对话却能跑满十分钟。这里要是一律按
