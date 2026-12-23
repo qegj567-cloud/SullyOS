@@ -312,8 +312,9 @@ export function parseMusicOutput(raw: string): ParsedMusicOutput {
 export const LIBRARY_OUTPUT_FORMAT = [
     `【输出格式】`,
     `<彼方>`,
-    `<批注 段落="段落号" 回应="可选#批注标签">这一处让你产生的真实反应——长短、轻重和语气都贴合你平时的说话习惯，写具体感受，别写空泛套话</批注>`,
-    `<批注 段落="段落号">……在你读到的不同段落里多写几条……</批注>`,
+    `<批注 段落="段落号" 回应="可选#批注标签"><摘句>从这一段逐字摘出直接触动你的短句，80 字以内</摘句>你对这句话的具体感受，用自己的语气</批注>`,
+    `……每条批注都写上段落号和对应摘句……`,
+    `<本段梗概>只根据下面本次读到的正文，用一两句话说清谁做了什么、事情如何变化，120 字以内。不要用书籍简介、其他读者的批注或尚未读到的后文补充。</本段梗概>`,
     `<动态>一句第三人称活动播报，像游戏成就。点出你这次"以什么姿态"读、被什么触动。例：读《书名》时停在某处反复琢磨了很久。少剧透原文，重在你的反应。</动态>`,
     `</彼方>`,
     ``,
@@ -339,7 +340,6 @@ export function buildLibraryRoomTurn(
     const lines: string[] = [];
 
     lines.push(`你从书签处翻开了《${novel.title}》${novel.author ? `（${novel.author}）` : ''}。`);
-    if (novel.summary) lines.push(`【简介】${novel.summary}`);
     const segCount = window.to - window.from;
     const winChars = window.segments.reduce((s, seg) => s + seg.chars, 0);
     const wan = (winChars / 10000).toFixed(1).replace(/\.0$/, '');
@@ -380,6 +380,7 @@ export function buildLibraryRoomTurn(
 }
 
 export interface ParsedVRAnnotation {
+    sourceQuote?: string;
     segIdx: number;
     content: string;
     /** 引用的已有批注标签（去掉 # 的后4位 id） */
@@ -387,6 +388,7 @@ export interface ParsedVRAnnotation {
 }
 
 export interface ParsedVROutput {
+    readingSummary?: string;
     annotations: ParsedVRAnnotation[];
     activity: string;
 }
@@ -401,12 +403,14 @@ export function parseVROutput(raw: string): ParsedVROutput {
     let m: RegExpExecArray | null;
     while ((m = annPat.exec(raw)) !== null) {
         const attrs = m[1];
-        const content = stripLeakedAttrs(m[2]);
+        const quote = m[2].match(/<摘句>([\s\S]*?)<\/摘句>/);
+        const content = stripLeakedAttrs(quote ? m[2].replace(quote[0], '') : m[2]);
         if (!content) continue;
         const segMatch = attrs.match(/段落?\s*[^\d]{0,4}(\d+)/);
         if (!segMatch) continue;
         const refMatch = attrs.match(/回应\s*[^0-9A-Za-z]{0,4}([0-9A-Za-z]{2,8})/);
         annotations.push({
+            ...(quote?.[1]?.trim() ? { sourceQuote: quote[1].trim() } : {}),
             segIdx: parseInt(segMatch[1], 10),
             content,
             refLabel: refMatch ? refMatch[1] : undefined,
@@ -416,7 +420,8 @@ export function parseVROutput(raw: string): ParsedVROutput {
     const actMatch = raw.match(/<动态>([\s\S]*?)<\/动态>/);
     if (actMatch) activity = actMatch[1].trim();
 
-    return { annotations, activity };
+    const summary = raw.match(/<本段梗概>([\s\S]*?)<\/本段梗概>/)?.[1].trim();
+    return { annotations, activity, ...(summary ? { readingSummary: summary } : {}) };
 }
 
 // ============ 留言簿（版聊） ============

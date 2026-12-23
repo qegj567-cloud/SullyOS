@@ -1,5 +1,6 @@
-import type { CharacterProfile, Message, VRCardMeta, VRNovelAnnotation } from '../../types';
+import type { CharacterProfile, Message, VRCardMeta, VRNovelAnnotation, VRWorldNovel } from '../../types';
 import { VR_DEFAULT_INTERVAL_MIN } from './constants';
+import { annotationSource, libraryReadingText, readingPreview } from './libraryCard';
 
 export const VR_ANNOTATIONS_UPDATED = 'vr-annotations-updated';
 export const VR_BOOKMARKS_UPDATED = 'vr-bookmarks-updated';
@@ -32,6 +33,44 @@ export function isLibraryVRCard(message: Message | undefined | null): message is
     return Boolean(meta && meta.room === 'library' && meta.novelId && !meta.userBoardPost);
 }
 
+/** An explicit repair of one historical visit. Never attach a similarly worded note from a reread. */
+export function restoreLibraryCardSources(card: Message, book: VRWorldNovel | undefined, notes: VRNovelAnnotation[]): Message | null {
+    if (!isLibraryVRCard(card) || !book || card.metadata.novelId !== book.id || card.role !== 'assistant' || card.groupId) return null;
+    const meta = card.metadata;
+    const range = meta.segRange;
+    if (!Array.isArray(range) || !Array.isArray(book.segments) || (meta.novelTitle && meta.novelTitle !== book.title)) return null;
+    const [from, to] = range;
+    if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to <= from || to > book.segments.length) return null;
+    const segments = book.segments.slice(from, to);
+    if (segments.some((s, i) => s?.idx !== from + i || typeof s.text !== 'string')) return null;
+    const own = notes.filter(n => n?.novelId === book.id && n.authorId === card.charId && typeof n.content === 'string' && Number.isInteger(n.segIdx) && n.segIdx >= from && n.segIdx < to);
+    const ids = meta.annotationIds, refs = meta.annotationRefs, excerpts = meta.annotationExcerpts;
+    if ([ids, refs, excerpts].some(list => list != null && !Array.isArray(list))) return null;
+    const count = Math.max(ids?.length || 0, refs?.length || 0, excerpts?.length || 0);
+    if (!count && /\n批注：\s*\n\s*·/.test(card.content)) return null;
+    const restored: NonNullable<VRCardMeta['annotationRefs']> = [];
+    const used = new Set<string>();
+    for (let i = 0; i < count; i++) {
+        const ref = refs?.[i], id = ids?.[i] || ref?.id;
+        if (ids?.[i] && ref?.id && ids[i] !== ref.id) return null;
+        const matches = own.filter(n => {
+            if (used.has(n.id) || (ref && ref.segIdx !== n.segIdx)) return false;
+            if (id) return n.id === id;
+            return Math.abs(card.timestamp - n.createdAt) <= LEGACY_CARD_TIME_WINDOW_MS
+                && (ref?.text || excerpts?.[i]) === annotationExcerpt(n.content);
+        });
+        if (matches.length !== 1) return null;
+        const note = matches[0];
+        used.add(note.id);
+        restored.push({ id: note.id, segIdx: note.segIdx, text: readingPreview(note.content, 200), ...annotationSource(book.segments[note.segIdx].text) });
+    }
+    const metadata: VRCardMeta = {
+        ...meta, novelTitle: book.title, readingTotalSegments: book.segments.length, readingExcerpt: readingPreview(segments[0].text, 120),
+        annotationRefs: restored, annotationIds: [...used], annotationExcerpts: restored.map(ref => annotationExcerpt(ref.text)),
+    };
+    return { ...card, metadata, content: libraryReadingText(metadata) };
+}
+
 /**
  * 在书内修改或删除单条批注时，把同一轮动态卡片（私聊与彼方首页共用）的摘要与正文同步掉，
  * 避免聊天上下文里继续留着改之前的 OOC 原话。
@@ -61,25 +100,19 @@ export function syncAnnotationToLibraryCard(
         const nextIds = nextExcerpt === null
             ? meta.annotationIds.filter((id: string) => id !== before.id)
             : meta.annotationIds;
-        const nextRefs = nextExcerpt === null
+        const updatedText = nextContent !== null && meta.readingTotalSegments !== undefined ? readingPreview(nextContent, 200) : nextExcerpt;
+        const nextRefs = updatedText === null
             ? (refIdx >= 0 ? prevRefs.filter((_, i) => i !== refIdx) : prevRefs)
-            : (refIdx >= 0 ? prevRefs.map((r, i) => i === refIdx ? { ...r, id: before.id, text: nextExcerpt } : r) : prevRefs);
+            : (refIdx >= 0 ? prevRefs.map((r, i) => i === refIdx ? { ...r, id: before.id, text: updatedText } : r) : prevRefs);
         const nextExcerpts = prevRefs.length > 0
-            ? nextRefs.map(r => r.text)
+            ? nextRefs.map(r => annotationExcerpt(r.text))
             : nextExcerpt === null
                 ? prevExcerpts.filter((_, i) => i !== idIdx)
                 : prevExcerpts.map((ex, i) => i === idIdx ? nextExcerpt : ex);
 
-        return {
-            ...message,
-            content: rebuildLibraryCardContent(message.content, nextExcerpts),
-            metadata: {
-                ...meta,
-                annotationIds: nextIds,
-                annotationRefs: nextRefs,
-                annotationExcerpts: nextExcerpts,
-            },
-        };
+        const metadata = { ...meta, annotationIds: nextIds, annotationRefs: nextRefs, annotationExcerpts: nextExcerpts };
+        const content = meta.readingTotalSegments !== undefined ? libraryReadingText(metadata) : rebuildLibraryCardContent(message.content, nextExcerpts);
+        return { ...message, metadata, content };
     }
 
     // 兼容未写入 annotationIds 的旧卡片

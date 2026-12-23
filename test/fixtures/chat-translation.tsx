@@ -10,13 +10,14 @@ import { PRESET_THEMES } from '../../components/chat/ChatConstants';
 import type { Message } from '../../types';
 import { DB } from '../../utils/db';
 import { handleLocalBack } from '../../utils/localBackHandlers';
-Object.assign(window, { subtitleQA: { DB, handleLocalBack } });
+import { appearanceFontCss } from '../../utils/fontLibrary';
+Object.assign(window, { subtitleQA: { DB, handleLocalBack, appearanceFontCss } });
 
 const noop = () => {};
 const avatar = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" rx="18" fill="#b7cbdc"/><text x="32" y="44" text-anchor="middle" font-size="38">☺</text></svg>')}`;
 const examples = [
     ['今日は海のそばを歩いてきたよ。\n**風が気持ちよかった。**', '今天去海边散了会儿步，风吹过来的时候很舒服。'],
-    ['よかったら、今度は一緒に行こう。', '下次有空的话，我们一起去吧。'],
+    ['Аааа, опять?!', '啊啊啊，又来了？！'],
     ['うん。', '好呀，我已经开始期待下次见面了。'],
 ];
 function App() {

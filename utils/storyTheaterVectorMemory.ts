@@ -1,9 +1,32 @@
 import type { EmbeddingConfig, MemoryNode, RemoteVectorConfig } from './memoryPalace/types';
+import type { StoryArchiveReviewItem, StoryTheaterArchive } from '../types';
 import { MemoryNodeDB } from './memoryPalace/db';
 import { deleteMemoryNode } from './memoryPalace/deleteMemoryNode';
 import { updateStoredMemoryNode } from './memoryPalace/vectorStore';
 import { deleteVector as deleteRemoteVector } from './memoryPalace/supabaseVector';
 import { storyTheaterThreadId } from './storyTheater';
+
+const storyDateHeading = '剧情时间：';
+
+/** Keep the editable date in the indexed text so recall and the timeline always read the same event. */
+export function storyVectorReviewContent(item: StoryArchiveReviewItem): string {
+    return item.storyDate ? storyDateHeading + item.storyDate.replace(/[\r\n]+/g, ' ') + '\n' + item.content : item.content;
+}
+
+/** The caller supplies only nodes from the selected branch. Missing/deleted nodes are omitted. */
+export function storyVectorTimelineItems(archive: StoryTheaterArchive, nodes: ReadonlyMap<string, MemoryNode>): StoryArchiveReviewItem[] {
+    if (archive.strategy !== 'vector') return [];
+    const result: StoryArchiveReviewItem[] = [];
+    for (const id of archive.memoryNodeIds || []) {
+        const node = nodes.get(id);
+        if (!node) continue;
+        const split = node.content.startsWith(storyDateHeading) ? node.content.indexOf('\n') : -1;
+        result.push(split < 0 ? { id, storyDate: '', content: node.content } : {
+            id, storyDate: node.content.slice(storyDateHeading.length, split).trim(), content: node.content.slice(split + 1),
+        });
+    }
+    return result;
+}
 
 function assertStoryPartition(entryId: string, node: MemoryNode | undefined): MemoryNode {
     if (!node) throw new Error('这条剧情记忆已经不存在了');

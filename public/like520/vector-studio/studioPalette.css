@@ -1,8 +1,7 @@
 /* Phone-only palette. The host supplies day/night variables in the pet embed;
    the standalone editor uses its own surface, ink and accent. */
-#studioPaletteSwitch { display:none }
+#studioPaletteSwitch,#pickPaintColor { display:none }
 @media(max-width:760px) and (min-height:511px){
-  body[data-workspace-mode=color] aside #panelResize { padding-right:138px }
   body[data-workspace-mode=color] aside #studioPaletteSwitch:not([hidden]) {
     display:flex; align-items:center; justify-content:center; gap:8px;
     position:absolute; bottom:calc(var(--edit-height) - 44px); right:9px; z-index:4;
@@ -22,6 +21,16 @@
     --tint:var(--wash,var(--surface-soft)); --chosen:var(--selected,var(--accent-soft));
     --on-strong:var(--contrast,#fff);
     padding:3px 12px 8px; scrollbar-width:thin;
+  }
+  body[data-workspace-mode=color] aside #panelResize { padding-right:190px }
+  body[data-workspace-mode=color] aside #pickPaintColor:not([hidden]) {
+    position:absolute; right:112px; bottom:calc(var(--edit-height) - 44px); z-index:4;
+    display:flex; align-items:center; gap:4px; min-height:44px; padding:4px 7px 0;
+    color:var(--accent-ink); background:none; border:0; box-shadow:none; pointer-events:auto;
+  }
+  #pickPaintColor::before {
+    content:''; width:15px; height:15px; background:currentColor;
+    clip-path:polygon(65% 2%,98% 35%,88% 45%,81% 38%,39% 81%,12% 94%,6% 88%,19% 61%,62% 19%,55% 12%,65% 2%,69% 27%,29% 67%,24% 76%,33% 72%,74% 32%);
   }
   #mobileColors .studio-paint-context {
     display:flex; align-items:center; gap:8px; min-height:44px; margin:0 0 4px;
@@ -71,11 +80,16 @@
 }
 /* Keep the same inputs visible while the keyboard reduces the iframe height. */
 @media(max-width:760px) and (height < 511px){
-  #mobileColors[data-mixing=true]:not([hidden]):focus-within {
+  #mobileColors[data-mixing=true]:not([hidden]):focus-within,
+  #mobileColors:not([hidden]):has(#gradientHex:focus) {
     display:block; position:absolute; inset:auto 0 0; z-index:5; pointer-events:auto;
     height:min(220px,100%); padding:8px 12px; overflow:auto; overscroll-behavior:contain;
     background:var(--surface); --tint:var(--wash,var(--surface-soft));
   }
+}
+@media(max-width:760px) and (height < 511px){
+  #mobileColors:has(#gradientHex:focus) > :not(#paintGradients),
+  #mobileColors:has(#gradientHex:focus) #hairGradientTools > :not(#gradientColorRow){display:none}
 }
 @media(max-width:760px){
   #mobileColors[data-mixing=true] > :not(#studioMixer) { display:none }

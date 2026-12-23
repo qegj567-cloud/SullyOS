@@ -6,6 +6,7 @@ import {MemoryNodeDB,MemoryVectorDB} from './memoryPalace/db';
 import {extractMemoriesFromBuffer} from './memoryPalace/extraction';
 import {getEmbeddings} from './memoryPalace/embedding';
 import {convertStoryArchiveToMemory,storyArchiveExtractionMessages,storyMemoryDate} from './storyTheaterMemoryConversion';
+import {storySummaryBoxes,storyArchiveRecipientIds} from './storySummaryBoxes';
 import {getLocalDateKey} from './localDate';
 import {mergePalaceFragmentsIntoMemories} from './memoryPalace/pipeline';
 vi.mock('./memoryPalace/extraction',()=>({extractMemoriesFromBuffer:vi.fn()}));
@@ -23,6 +24,26 @@ beforeEach(async()=>{
  vi.mocked(getEmbeddings).mockResolvedValue([new Float32Array([1,0])]);
 });
 describe('story box → character memory',()=>{
+ it('转化只取选中的校对事件，回执不占用同批另一盒',async()=>{
+  char.memoryPalaceEnabled=false;
+  await DB.saveCharacter(char);
+  entry.archives[0].reviewItems=[{id:'a',content:'交还信物。',storyDate:'登基前夕'},{id:'b',content:'前往海岛。',storyDate:'四年后'}];
+  await DB.saveStoryTheater(entry);
+  const convertBox=(archiveId:string)=>convertStoryArchiveToMemory({entryId:entry.id,archiveId,charId:char.id,date:'2025-02-03',identityName:'小雨',userName:'用户',llm,embedding});
+  const [first,second]=storySummaryBoxes(entry.archives);
+  await expect(convertBox('box')).rejects.toThrow('找不到');
+  const result=await convertBox(first.id);
+  const text=vi.mocked(extractMemoriesFromBuffer).mock.calls[0][0].map(row=>row.content).join('');
+  expect(text).toContain('【登基前夕】交还信物。');
+  expect(text).not.toContain('海岛');
+  const projected=storySummaryBoxes(result.entry.archives);
+  expect(projected[0].memoryConversions?.[char.id]).toBeDefined();
+  expect(projected[1].memoryConversions).toBeUndefined();
+  expect(storyArchiveRecipientIds(result.entry.archives[0])).toEqual([char.id]);
+  expect((await convertBox(first.id)).alreadyConverted).toBe(true);
+  expect((await convertBox(second.id)).alreadyConverted).toBe(false);
+  expect(extractMemoriesFromBuffer).toHaveBeenCalledTimes(2);
+ });
  it('requires an explicit valid date and passes every character of a long summary to extraction',async()=>{
   for(const date of ['','2025-02-30','nonsense'])expect(()=>storyMemoryDate(date)).toThrow();
   const summary='开头'+ '甲😀'.repeat(1500)+'最后的承诺';
