@@ -14,8 +14,8 @@ const relative = (rect: DOMRect, point: Point) => ({
     y: (point.y - rect.top) / rect.height * 100 - 50,
 });
 
-/** Both cameras use frame percentages. Only the Christmas camera opts into pinch and wheel zoom. */
-export function useSARPhotoDrag(stage: RefObject<HTMLElement | null>, move: (id: string, x: number, y: number) => void,
+/** 单指拖动、双指与滚轮缩放，坐标是画框的百分比。彼方两台相机、看大图和裁剪共用；传入 transform 才开启缩放。 */
+export function useFrameGesture(stage: RefObject<HTMLElement | null>, move: (id: string, x: number, y: number) => void,
     transform?: Transform) {
     const drag = useRef<Drag | null>(null);
     const zoom = useRef(transform);

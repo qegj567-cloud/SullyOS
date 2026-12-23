@@ -88,6 +88,7 @@
 .s11-media { margin: 0; min-width: 0; }
 .s11-media img { max-width: 100%; max-height: 180px; object-fit: contain; border-radius: 6px; }
 .s11-bubble .s11-media.image img { width: 170px; height: 150px; }
+.s11 .s11-media button { display: block; padding: 0; cursor: zoom-in; }
 .s11-media.sticker img { width: 68px; height: 68px; }
 .s11-media figcaption { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
 .s11-pending { justify-content: space-between; padding: 5px 10px; border-left: 3px solid #a38abb; background: #f6f2f9; }

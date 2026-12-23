@@ -14,6 +14,8 @@ import { loadCharacterContextMessages } from '../utils/chatContextRange';
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useOS } from '../context/OSContext';
+import { useImagePicker } from '../hooks/useImagePicker';
+import { processImage } from '../utils/file';
 import { DB } from '../utils/db';
 import { ContextBuilder } from '../utils/context';
 import { safeResponseJson, extractContent } from '../utils/safeApi';
@@ -1052,14 +1054,7 @@ ${answerSummary}
         setCustomImage(createDefaultCustomImage(src));
     };
 
-    const handleFileUpload = (file: File) => {
-        const reader = new FileReader();
-        reader.onload = (e) => {
-            const base64 = e.target?.result as string;
-            if (base64) addCustomImage(base64);
-        };
-        reader.readAsDataURL(file);
-    };
+    const photoPicker = useImagePicker('白色情人节明信片', async file => addCustomImage(await processImage(file)));
 
     // ============================================================
     // 下载/分享辅助：原生强制系统分享，移动 Web 优先文件分享，桌面 Web 才下载。
@@ -1749,15 +1744,15 @@ ${answerSummary}
 
                     {/* 上传 / URL 输入 */}
                     <div className="flex gap-2">
-                        <label className="flex-1 py-3 text-center text-xs rounded-2xl border border-rose-200 text-rose-600 bg-white cursor-pointer active:bg-rose-50">
+                        {photoPicker.input}
+                        <button
+                            type="button"
+                            disabled={photoPicker.reading}
+                            onClick={photoPicker.open}
+                            className="flex-1 py-3 text-center text-xs rounded-2xl border border-rose-200 text-rose-600 bg-white active:bg-rose-50"
+                        >
                             {customImage ? '更换照片' : '上传照片'}
-                            <input
-                                type="file"
-                                accept="image/*"
-                                className="hidden"
-                                onChange={e => { if (e.target.files?.[0]) handleFileUpload(e.target.files[0]); }}
-                            />
-                        </label>
+                        </button>
                         <button
                             onClick={() => setShowUrlInput(v => !v)}
                             className="flex-1 py-3 text-center text-xs rounded-2xl border border-rose-200 text-rose-600 bg-white active:bg-rose-50"

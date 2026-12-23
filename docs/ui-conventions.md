@@ -51,6 +51,8 @@
 | 卡片里的小节标题 | `fieldStyles.ts` 的 `SECTION_HEADING_CLASS` | 小号加字距的输入框标签样式 |
 | 单行 / 多行输入框、下拉框（系统页） | `components/os/fieldStyles.ts` 的 `FIELD_CLASS`，上方标签用 `FIELD_LABEL_CLASS`，说明文字用 `FIELD_HELP_CLASS` | 每处自己写一套边框、底色和字号 |
 | 数字输入 | `inputMode="decimal"` 的文本框，或隐藏原生上下箭头 | 露出浏览器自带调节箭头的 `type="number"` |
+| 选一张图片 | `hooks/useImagePicker.tsx` 的 `useImagePicker`：选完清值、忙碌时不重复打开、失败提示一次并记日志；头像、图标用 `components/os/ImageCropDialog.tsx` 的 `useCropPicker`，见 [`image-picking.md`](./image-picking.md) | 每处手写 `<input type="file">` 加处理函数 |
+| 看大图 | `components/os/ImageViewer.tsx` 的 `useImageViewer`；自带操作的页面用同文件的 `ImageStage` | 自己写预览层 |
 | 横向可滑的一排（页签栏、筛选条、工具条） | `components/os/OverflowRow.tsx`：放不下时被截的那头渐隐并出箭头 | 隐藏了滚动条的裸 `overflow-x-auto` |
 
 再补几条：

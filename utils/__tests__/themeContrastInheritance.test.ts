@@ -350,11 +350,12 @@ describe('theme contrast & style inheritance boundaries', () => {
     expect(groupRootCloseBeforeBoundary).toBeGreaterThan(groupInputIdx);
     expect(groupBoundaryIdx).toBeGreaterThan(groupRootCloseBeforeBoundary);
     expect(groupVoiceIdx).toBeGreaterThan(groupBoundaryIdx);
-    // 群消息经共用的 MessageItem 渲染；大图预览由其中 ChatImage 内的 ImageViewer 打开，它自己 portal 到 body，不受 .sully-chat-root 装扮影响
+    // 群消息经共用的 MessageItem 渲染；大图预览由其中 ChatImage 打开公共的 ImageViewer，它经 FullscreenLayer portal 到 body，不受 .sully-chat-root 装扮影响
     expect(groupSource).toContain('<MessageItem');
     expect(groupSource).not.toContain('GroupMessageItem');
     expect(readRepo('components/chat/MessageItem.tsx')).toContain('<ChatImage');
-    expect(readRepo('components/chat/ChatImage.tsx')).toMatch(/createPortal\([\s\S]*document\.body\)/);
+    expect(readRepo('components/os/ImageViewer.tsx')).toContain('<FullscreenLayer');
+    expect(readRepo('components/os/FullscreenLayer.tsx')).toMatch(/createPortal\([\s\S]*document\.body\)/);
 
     const messageItemSource = readRepo('components/chat/MessageItem.tsx');
     expect(messageItemSource).toContain('sully-chat-transfer-dialog w-full max-w-[320px] bg-white text-slate-800');

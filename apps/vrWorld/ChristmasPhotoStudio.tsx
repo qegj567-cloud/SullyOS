@@ -13,7 +13,7 @@ import { useKanataSeason } from './KanataSeason';
 import { SARDialogueWindow } from './SARDialogueWindow';
 import { DinoIcon } from './dinosaur/DinoIcon';
 import { ChristmasPhotoPrint } from './ChristmasPhotoPrint';
-import { useSARPhotoDrag } from './useSARPhotoDrag';
+import { useFrameGesture } from '../../hooks/useFrameGesture';
 import { backgroundArt, backgroundSize, capturePhoto, drawPhoto, loadPhotoArt,
     locations, sources, type Person } from './christmasPhotoFrame';
 import { arrange, constrain, frame, fullFrame, initialView, maxZoom, poseWidth, transformView,
@@ -88,7 +88,7 @@ export function ChristmasCamera({user, characters, onClose, onEdit, paused, back
         setPoses(prev => prev.map(p => p.id === id ? constrain({...p, ...patch}) : p));
     const size = background && backgroundSize(background);
     const interactive = visible && !paused && !busy && line < 0 && ready && !!size && !backgroundError && !assetError;
-    const drag = useSARPhotoDrag(stage, (id, x, y) => edit(id, {x, y}), interactive && size ? (scale, from, to) => {
+    const drag = useFrameGesture(stage, (id, x, y) => edit(id, {x, y}), interactive && size ? (scale, from, to) => {
         select('background');
         setView(prev => transformView(prev, size, prev.zoom * scale, from, to));
     } : undefined);

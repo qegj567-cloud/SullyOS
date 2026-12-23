@@ -82,7 +82,13 @@ const TrackerSection: React.FC<Props> = ({ tracker, onAddToast }) => {
         const entry: TrackerEntry = existing
             ? { ...existing, values, updatedAt: now }
             : { id: `te-${tracker.id}-${openDate}-${now}`, trackerId: tracker.id, date: openDate, values, createdAt: now, updatedAt: now };
-        await DB.saveTrackerEntry(entry);
+        try {
+            await DB.saveTrackerEntry(entry);
+        } catch (error) {
+            console.warn('[handbook] 打卡记录保存失败', error);
+            onAddToast?.('打卡记录保存失败，请重试', 'error');
+            return;
+        }
         await refresh();
         setOpenDate(null);
         onAddToast?.(existing ? '更新好啦 ♡' : '记下啦 ♡', 'success');
@@ -92,7 +98,13 @@ const TrackerSection: React.FC<Props> = ({ tracker, onAddToast }) => {
         if (!openDate) return;
         const existing = entryByDate[openDate];
         if (!existing) return;
-        await DB.deleteTrackerEntry(existing.id);
+        try {
+            await DB.deleteTrackerEntry(existing.id);
+        } catch (error) {
+            console.warn('[handbook] 打卡记录删除失败', error);
+            onAddToast?.('打卡记录删除失败，请重试', 'error');
+            return;
+        }
         await refresh();
         setOpenDate(null);
         onAddToast?.('已撕掉这天 ♡', 'info');

@@ -592,6 +592,10 @@ it('selects, removes and publishes local photos without text, then finds the pos
         Object.defineProperty(input,'files',{configurable:true,value:[new File(['one'],'one.jpg',{type:'image/jpeg'}),new File(['two'],'two.jpg',{type:'image/jpeg'})]});
         await act(async()=>{input.dispatchEvent(new Event('change',{bubbles:true}));await new Promise(r=>setTimeout(r,20));});
         expect(host.querySelectorAll('.ff-compose-thumbnails img')).toHaveLength(2);
+        await act(async()=>{host.querySelectorAll<HTMLButtonElement>('.ff-compose-view')[1].click();});
+        expect(document.querySelector('dialog')?.textContent).toContain('2 / 2');
+        await act(async()=>{document.querySelector<HTMLButtonElement>('dialog [aria-label="关闭图片预览"]')!.click();});
+        expect(URL.revokeObjectURL).toHaveBeenCalledTimes(2);
         await click(host,'移除配图 1');expect(host.querySelector('textarea')?.required).toBe(false);
         await click(host,'发布动态');
         await act(async()=>{await vi.waitFor(async()=>expect((await readFriendFeed()).posts).toHaveLength(1));});
@@ -606,10 +610,13 @@ it('opens ordered photo previews, changes images and handles local back before l
     const images=['one','two'].map(id=>({url:`https://wx1.sinaimg.cn/large/${id}.jpg`,thumbnail:`https://wx1.sinaimg.cn/bmiddle/${id}.jpg`}));
     const host=await render(React.createElement(FriendFeedImages,{images}));
     const thumbnails=host.querySelectorAll('img');expect(thumbnails).toHaveLength(2);
+    const viewing=()=>document.querySelector('dialog[open] [data-current] img')?.getAttribute('src');
     expect(thumbnails[0].getAttribute('loading')).toBe('lazy');expect(thumbnails[0].getAttribute('referrerpolicy')).toBe('no-referrer');
-    await click(host,'查看配图 1，共 2 张');expect(host.querySelector('dialog[open] img')?.getAttribute('src')).toBe(images[0].url);
-    await click(host,'下一张配图');expect(host.querySelector('dialog[open] img')?.getAttribute('src')).toBe(images[1].url);
-    await act(async()=>{expect(handleLocalBack()).toBe(true);});expect(host.querySelector('dialog')).toBeNull();
+    await click(host,'查看配图 1，共 2 张');expect(viewing()).toBe(images[0].url);
+    await act(async()=>{document.querySelector('dialog [data-current] img')!.dispatchEvent(new Event('error'));});
+    expect(viewing()).toContain('/weibo-image?url='+encodeURIComponent(images[0].url));
+    await act(async()=>{document.querySelector<HTMLButtonElement>('dialog [aria-label="下一张"]')!.click();});expect(viewing()).toBe(images[1].url);
+    await act(async()=>{expect(handleLocalBack()).toBe(true);});expect(document.querySelector('dialog')).toBeNull();
     await act(async()=>{thumbnails[0].dispatchEvent(new Event('error'));});expect(thumbnails[0].getAttribute('src')).toContain('/weibo-image?url=');
     await act(async()=>{thumbnails[0].dispatchEvent(new Event('error'));});expect(host.textContent).toContain('图片暂时无法加载');
     await act(async()=>{setProxyWorkerUrl('https://my-proxy.test');});

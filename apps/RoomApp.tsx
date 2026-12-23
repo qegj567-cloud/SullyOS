@@ -9,6 +9,7 @@ import ScheduleCard from '../components/schedule/ScheduleCard';
 import { ContextBuilder } from '../utils/context';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
 import { processImageToBlob } from '../utils/file';
+import { imageFailure } from '../hooks/useImagePicker';
 import { putImageBlob, useBlobRefUrl, isBlobRef, migrateDataUrlToRef, resolveBlobRefsDeep } from '../utils/blobRef';
 import { sampleImageTopTone, type StatusBarTone } from '../utils/statusBarToneProbe';
 import TokenImg from '../components/os/TokenImg';
@@ -1204,6 +1205,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
     };
     const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>, target: 'wall' | 'floor' | 'actor' | 'custom_item') => { 
         const file = e.target.files?.[0]; 
+        e.target.value = '';
         if (file) { 
             try {
                 // Force high quality for custom item uploads
@@ -1224,8 +1226,8 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                 if (target === 'custom_item') {
                     setCustomItemImage(ref);
                 }
-            } catch (err: any) {
-                addToast(err.message, 'error'); 
+            } catch (err) {
+                addToast(imageFailure('小屋图片', err, file), 'error');
             } 
         } 
     };
@@ -1430,7 +1432,10 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                     visibility: 'public',
                     itemType: 'furniture',
                 });
-            } catch { failed++; }
+            } catch (err) {
+                console.warn('[room] 批量导入素材失败', { type: file.type, size: file.size }, err);
+                failed++;
+            }
         }
         if (imported.length) await persistAssets([...allCustomAssets, ...imported]);
         addToast(

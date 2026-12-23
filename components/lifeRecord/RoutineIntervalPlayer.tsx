@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { WorkoutRoutine } from '../../types';
 import { formatSecondsClock, getMoveThumbs } from '../../utils/videoRoutineExtractor';
 import TokenImg from '../os/TokenImg';
+import { useImageViewer } from '../os/ImageViewer';
 import { CompassStarIcon, FourPointStar, WaxSealStamp } from './OrnatePrimitives';
 
 export interface RoutineIntervalPlayerProps {
@@ -65,6 +66,7 @@ export const RoutineIntervalPlayer: React.FC<RoutineIntervalPlayerProps> = ({
     const [soundOn, setSoundOn] = useState(true);
     const [finished, setFinished] = useState(false);
     const startedAtRef = useRef(Date.now());
+    const { show, viewer } = useImageViewer();
 
     useEffect(() => {
         if (!running || finished) return;
@@ -103,6 +105,7 @@ export const RoutineIntervalPlayer: React.FC<RoutineIntervalPlayerProps> = ({
     const current = moves[index] || moves[0];
     const currentThumbs = getMoveThumbs(current);
     const nextMove = moves[index + 1];
+    const viewThumb = (at: number) => show(currentThumbs.map(value => ({ sources: [value], name: current.name })), at);
     const progressPct = current?.durationSec
         ? Math.min(100, Math.max(0, ((current.durationSec - secondsLeft) / current.durationSec) * 100))
         : 0;
@@ -194,26 +197,32 @@ export const RoutineIntervalPlayer: React.FC<RoutineIntervalPlayerProps> = ({
 
                         {/* 1 张大图 / 2~4 张分步动作记忆宫格 */}
                         {currentThumbs.length === 1 && (
-                            <div
-                                className="w-52 h-36 rounded-2xl overflow-hidden p-1 bg-white"
+                            <button
+                                type="button"
+                                aria-label="查看大图"
+                                onClick={() => viewThumb(0)}
+                                className="w-52 h-36 rounded-2xl overflow-hidden p-1 bg-white cursor-zoom-in"
                                 style={{ border: '1px solid var(--lf-rule-strong)', boxShadow: 'var(--lf-card-shadow)' }}
                             >
                                 <TokenImg value={currentThumbs[0]} alt={current.name} className="w-full h-full object-cover rounded-xl" />
-                            </div>
+                            </button>
                         )}
                         {currentThumbs.length >= 2 && (
                             <div className="grid grid-cols-2 gap-2 w-full max-w-[300px]">
                                 {currentThumbs.map((ref, ti) => (
-                                    <div
+                                    <button
+                                        type="button"
                                         key={`${ref}-${ti}`}
-                                        className="relative h-24 rounded-xl overflow-hidden p-0.5 bg-white"
+                                        aria-label={`查看大图，步骤 ${ti + 1}`}
+                                        onClick={() => viewThumb(ti)}
+                                        className="relative h-24 rounded-xl overflow-hidden p-0.5 bg-white cursor-zoom-in"
                                         style={{ border: '1px solid var(--lf-rule-strong)' }}
                                     >
                                         <TokenImg value={ref} alt={`${current.name} 步骤${ti + 1}`} className="w-full h-full object-cover rounded-[10px]" />
                                         <span className="absolute top-1 left-1.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-black/50 text-white tabular-nums">
                                             步骤 {ti + 1}
                                         </span>
-                                    </div>
+                                    </button>
                                 ))}
                             </div>
                         )}
@@ -303,6 +312,7 @@ export const RoutineIntervalPlayer: React.FC<RoutineIntervalPlayerProps> = ({
                     {finished ? '✦ 记入今日锻炼并退出' : '提前完成并记入打卡 ✓'}
                 </button>
             </div>
+            {viewer}
         </div>
     );
 };

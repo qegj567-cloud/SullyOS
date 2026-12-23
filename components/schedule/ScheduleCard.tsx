@@ -12,6 +12,8 @@ import ScheduleTheaterButton from './ScheduleTheaterButton';
 import {homePositionLabel} from '../../utils/homeSchedule';
 
 import { putImageBlob } from '../../utils/blobRef';
+import { imageFailure } from '../../hooks/useImagePicker';
+import { processImageToBlob } from '../../utils/file';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 
 interface ScheduleCardProps {
@@ -141,8 +143,10 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
         setCoverUploadError('');
         try {
             // Store original pixels once; each day's schedule keeps a durable token.
-            await onCoverImageChange(await putImageBlob(file));
-        } catch { setCoverUploadError('头图保存失败，请重试'); }
+            await onCoverImageChange(await putImageBlob(await processImageToBlob(file, { skipCompression: true })));
+        } catch (error) {
+            setCoverUploadError(imageFailure('日程头图', error, file));
+        }
     };
 
     const chosenPalette = resolveScheduleCardPalette(

@@ -33,6 +33,7 @@ import { useChatDecorationViewport, useChatViewportAnchor } from '../utils/useCh
 import { hasDecorationMotion } from '../utils/chatDecorationViewport';
 import { AppID, CharacterProfile, Message, MessageType, MemoryFragment, Emoji, EmojiCategory, DailySchedule, ScheduleSlot } from '../types';
 import { processImageToBlob } from '../utils/file';
+import { imageFailure } from '../hooks/useImagePicker';
 import { safeResponseJson, extractContent } from '../utils/safeApi';
 import { isOutputLimitReason, outputLimitShortMessage, readFinishReason } from '../utils/outputLimit';
 import { buildChatFineTuneCss, mergeChatFineTune } from '../utils/chatFineTuneCss';
@@ -2668,8 +2669,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             const ref = await putImageBlob(blob);
             updateCharacter(char.id, { chatBackground: ref });
             addToast('聊天背景已更新', 'success');
-        } catch(err: any) {
-            addToast(err.message, 'error');
+        } catch (err) {
+            addToast(imageFailure('聊天背景', err, file), 'error');
         }
     };
 

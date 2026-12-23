@@ -29,6 +29,12 @@ describe('桌面小组件图的 blobref 读写路径', () => {
     expect(appearanceSource).not.toContain('const dataUrl = await processImage(file, { maxWidth: maxW, quality: 0.9 });');
   });
 
+  it('选完图清空输入框，同一张图可以再选', () => {
+    for (const handler of ['handleWallpaperUpload', 'handleLockWallpaperUpload', 'handleWidgetUpload', 'handleDecoUpload']) {
+      expect(appearanceSource).toMatch(new RegExp(`${handler}\\(e\\.target\\.files\\[0\\]\\);\\s*(\\}\\s*)?e\\.target\\.value = ''`));
+    }
+  });
+
   it('压缩口径没变：各槽位的 maxWidth 原样保留，也没顺手加 skipCompression', () => {
     expect(appearanceSource).toContain(
       "const maxW = activeWidgetSlot === 'wide' ? 800 : 500;",

@@ -23,8 +23,8 @@ import { loadCharacterContextMessages } from '../utils/chatContextRange';
 import { dialogueMaxTokens, resolveDialogueApi } from '../utils/characterApi';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
 import { safeFetchJson, extractContent } from '../utils/safeApi';
-import { processImage } from '../utils/file';
-import { isBlobRef } from '../utils/blobRef';
+import { useCropPicker } from '../components/os/ImageCropDialog';
+import { blobToDataUrl, isBlobRef } from '../utils/blobRef';
 import Modal from '../components/os/Modal';
 import TokenImg from '../components/os/TokenImg';
 import { Cake, ChartBar, ClipboardText, Storefront, CaretLeft, Plus } from '@phosphor-icons/react';
@@ -167,7 +167,6 @@ export default function BankApp() {
 
     // Staff Edit Form
     const [editingStaff, setEditingStaff] = useState<ShopStaff | null>(null);
-    const staffImageInputRef = useRef<HTMLInputElement>(null);
 
     const owners = new Set(characters.map((char) => char.id));
     const pendingCards = (state.shop.patisserieStudio?.dailyZines || [])
@@ -321,16 +320,11 @@ export default function BankApp() {
         }));
         setShowStaffEdit(false);
     };
-    const handleStaffImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (file && editingStaff && !editingStaff.inHouseCat && !editingStaff.recruitRarity)
-            try {
-                const avatar = await processImage(file);
-                setEditingStaff({ ...editingStaff, avatar, showMochi: false });
-            } catch {
-                addToast('图片读取失败', 'error');
-            }
-    };
+    const staffImageTargetRef = useRef<string | null>(null);
+    const staffImagePicker = useCropPicker('店员头像', async blob => {
+        const avatar = await blobToDataUrl(blob);
+        setEditingStaff((prev) => (prev && prev.id === staffImageTargetRef.current ? { ...prev, avatar, showMochi: false } : prev));
+    });
     const studio = state.shop.patisserieStudio;
     const layout = studio?.layoutMode || 'editorial';
     const toggleLayout = async () => {
@@ -1020,11 +1014,11 @@ export default function BankApp() {
                                         ? 'group cursor-pointer'
                                         : ''
                                 }`}
-                                onClick={() =>
-                                    !editingStaff.inHouseCat &&
-                                    !editingStaff.recruitRarity &&
-                                    staffImageInputRef.current?.click()
-                                }
+                                onClick={() => {
+                                    if (editingStaff.inHouseCat || editingStaff.recruitRarity) return;
+                                    staffImageTargetRef.current = editingStaff.id;
+                                    staffImagePicker.open();
+                                }}
                             >
                                 {/* 店员头像可能是图床直链 / base64 / blobref 令牌，三种都算图；其余当团子立绘显示。 */}
                                 {!editingStaff.inHouseCat &&
@@ -1041,20 +1035,11 @@ export default function BankApp() {
                                     <StaffPortrait staff={editingStaff} />
                                 )}
                                 {!editingStaff.inHouseCat && !editingStaff.recruitRarity && (
-                                    <>
-                                        <div className="absolute inset-0 bg-black/30 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                                            <span className="text-white text-xs font-bold bg-black/40 px-2 py-1 rounded-lg">
-                                                上传图
-                                            </span>
-                                        </div>
-                                        <input
-                                            type="file"
-                                            ref={staffImageInputRef}
-                                            className="hidden"
-                                            accept="image/*"
-                                            onChange={handleStaffImageUpload}
-                                        />
-                                    </>
+                                    <div className="absolute inset-0 bg-black/30 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                                        <span className="text-white text-xs font-bold bg-black/40 px-2 py-1 rounded-lg">
+                                            上传图
+                                        </span>
+                                    </div>
                                 )}
                             </div>
                             <div className="flex-1 space-y-3">
@@ -1114,6 +1099,7 @@ export default function BankApp() {
                     </p>
                 </div>
             </Modal>
+            {staffImagePicker.element}
             {confirmDialog}
         </div>
     );

@@ -1888,45 +1888,45 @@ describe('气泡主题导出：分享文件里不能留令牌', () => {
 describe('头像上传：新存进去的就是令牌', () => {
     // 存量迁移只管库里已经躺着的那些。写端要是没接上，用户每传一张新头像就又落一份 base64，
     // 一键优化跑完照样长回来，而界面上一点区别都看不出来。真渲染一遍这几个界面代价太大，
-    // 这里用源码锚：四个上传点里哪个漏了 migrateDataUrlToRef，这组就红。
+    // 这里用源码锚：四个上传点里哪个没存令牌、或没等写库结果就报成功，这组就红。
     const readSrc = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
-    /** 截出某个 handler 的函数体（到最近的一处收尾 `};` 为止；各文件缩进不同，2/4 空格都认）。 */
+    /** 截出某个 handler 的函数体（到最近的一处收尾 `};` 或 `});` / `}, {` 为止；各文件缩进不同，2/4 空格都认）。 */
     function handlerBody(src: string, decl: string): string {
         const start = src.indexOf(decl);
         expect(start).toBeGreaterThan(-1);
-        const ends = ['\n  };', '\n    };'].map(m => src.indexOf(m, start)).filter(i => i > start);
+        const ends = ['\n  };', '\n    };', '\n  });', '\n    });', '\n    }, {'].map(m => src.indexOf(m, start)).filter(i => i > start);
         expect(ends.length).toBeGreaterThan(0);
         return src.slice(start, Math.min(...ends));
     }
 
     it('角色头像（角色资料页）', () => {
-        const body = handlerBody(readSrc('../apps/Character.tsx'), 'const handleFileChange');
-        expect(body).toMatch(/const avatar = await migrateDataUrlToRef\(processedBase64\)/);
-        expect(body).toMatch(/updateCharacter\(editingId, \{ avatar \}\)/);
+        const body = handlerBody(readSrc('../apps/Character.tsx'), 'const avatarPicker');
+        expect(body).toMatch(/const \{ token: avatar \} = await putImageBlobDeduped\(blob\)/);
+        expect(body).toMatch(/await updateCharacter\(targetId, \{ avatar \}\)/);
     });
 
     it('我的整体头像（个人档案）', () => {
-        const body = handlerBody(readSrc('../apps/UserApp.tsx'), 'const handleAvatarChange');
-        expect(body).toMatch(/const avatar = await migrateDataUrlToRef\(base64\)/);
-        expect(body).toMatch(/updateUserProfile\(\{ avatar \}\)/);
+        const body = handlerBody(readSrc('../apps/UserApp.tsx'), 'const avatarPicker');
+        expect(body).toMatch(/const \{ token: avatar \} = await putImageBlobDeduped\(blob\)/);
+        expect(body).toMatch(/await updateUserProfile\(\{ avatar \}\)/);
     });
 
     it('群头像（群聊设置）', () => {
-        const body = handlerBody(readSrc('../apps/GroupChat.tsx'), 'const handleGroupAvatarUpload');
-        expect(body).toMatch(/await migrateDataUrlToRef\(/);
-        // 内存那份和落库那份必须是同一个值，否则退出重进会读回令牌、当前界面还挂着 base64
-        expect(body).not.toMatch(/avatar: base64/);
+        const body = handlerBody(readSrc('../apps/GroupChat.tsx'), 'const groupAvatarPicker');
+        expect(body).toMatch(/const \{ token: avatar \} = await putImageBlobDeduped\(blob\)/);
+        // 内存那份和落库那份必须是同一个值，且只写给打开选图时的那个群
+        expect(body).toMatch(/await updateGroup\(targetId, \{ avatar \}\)/);
+        expect(body).toMatch(/prev\?\.id === targetId \? \{ \.\.\.prev, avatar \} : prev/);
     });
 
     it('分角色聊天头像：本地上传转令牌，图床外链那条路不碰', () => {
         const src = readSrc('../components/user/PerCharAvatarPicker.tsx');
-        const upload = handlerBody(src, 'const handleUpload');
-        expect(upload).toMatch(/setOverride\(editingId, await migrateDataUrlToRef\(/);
-        expect(upload).not.toMatch(/setOverride\(editingId, base64\)/);
+        const upload = handlerBody(src, 'const uploadPicker');
+        expect(upload).toMatch(/await setOverride\(targetId, \(await putImageBlobDeduped\(blob\)\)\.token\)/);
         // 外链只是个 http 地址，本机没有它的二进制，转不了也不该转
         const applyUrl = handlerBody(src, 'const applyUrl');
-        expect(applyUrl).not.toMatch(/migrateDataUrlToRef/);
+        expect(applyUrl).not.toMatch(/putImageBlob|migrateDataUrlToRef/);
     });
 });
 

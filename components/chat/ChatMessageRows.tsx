@@ -3,6 +3,7 @@ import type { Message } from '../../types';
 import type { ChatSendProgress } from '../../utils/chatSendProgress';
 import { computeTimeSegmentStarts, startsNewMessageGroup } from '../../utils/chatMessageGrouping';
 import { formatAmsgToolTrace } from '../../utils/amsgToolTrace';
+import { ChatImageGroup } from './ChatImage';
 import MessageItem from './MessageItem';
 
 type ItemProps = React.ComponentProps<typeof MessageItem>;
@@ -39,7 +40,7 @@ export default memo(function ChatMessageRows({
     const timeSegmentStarts = useMemo(() => computeTimeSegmentStarts(messages, segmentByDay), [messages, segmentByDay]);
     const dayStarts = useMemo(() => computeTimeSegmentStarts(messages, true), [messages]);
 
-    return messages.map((m, i) => {
+    return <ChatImageGroup messages={messages}>{messages.map((m, i) => {
         const prevMessage = i > 0 ? messages[i - 1] : null;
         const nextMessage = i < messages.length - 1 ? messages[i + 1] : null;
         const breaksWithPrevious = startsNewMessageGroup(prevMessage, m);
@@ -91,5 +92,5 @@ export default memo(function ChatMessageRows({
                 />
             </div>
         );
-    });
+    })}</ChatImageGroup>;
 });

@@ -54,6 +54,8 @@ import {
   type AvatarStageFraming,
 } from '../../utils/avatarPerformance';
 import { deleteBlobRef, deleteBlobRefIfUnreferenced, isBlobRef, putImageBlob, useBlobRefUrl } from '../../utils/blobRef';
+import { imageFailure } from '../../hooks/useImagePicker';
+import { processImageToBlob } from '../../utils/file';
 import TokenImg from './TokenImg';
 import { hslToHex, hueFromGradient, hueFromImage, normalizeHue, rgbToHsl } from '../../utils/dominantHue';
 import { characterHasVoice } from '../../utils/ttsRouter';
@@ -1339,10 +1341,10 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
           addToast('图片超过 20 MB，请压缩后再用作背景', 'error');
           return;
         }
-        await applyCompanionBackground(await putImageBlob(file), true);
+        await applyCompanionBackground(await putImageBlob(await processImageToBlob(file, { skipCompression: true })), true);
         addToast('桌面背景已更新', 'success');
       } catch (error: any) {
-        addToast(error?.message || '背景导入失败', 'error');
+        addToast(imageFailure('陪伴背景', error, file), 'error');
       } finally {
         removeInput();
       }

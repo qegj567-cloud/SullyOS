@@ -1,6 +1,7 @@
 import ChatRecordManager from '../components/chat/ChatRecordManager';
 import { plainChatText } from '../utils/chatPlainText';
 import { putImageBlobDeduped, useBlobRefUrl } from '../utils/blobRef';
+import { imageFailure } from '../hooks/useImagePicker';
 import { useChatNotificationSound } from '../hooks/useChatNotificationSound';
 import ChatRuntimeStyle from '../components/chat/ChatRuntimeStyle';
 import { resolveDialogueApi } from '../utils/characterApi';
@@ -15,6 +16,8 @@ import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { Message, GroupProfile, GroupNpc, ScheduleSlot, CharacterProfile, MessageType, ChatTheme, EmojiCategory, Emoji, DailySchedule } from '../types';
 import MessageItem, { ThinkingChainBlock } from '../components/chat/MessageItem';
+import { ChatImageGroup } from '../components/chat/ChatImage';
+import { useCropPicker } from '../components/os/ImageCropDialog';
 import { renderGroupMessageBody } from '../components/chat/GroupMessageBody';
 import GroupTopicDate from '../components/chat/GroupTopicDate';
 import GroupMiniGames from '../components/chat/GroupMiniGames';
@@ -355,7 +358,6 @@ const GroupChat: React.FC = () => {
     // Refs
     const scrollRef = useRef<HTMLDivElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
-    const groupAvatarInputRef = useRef<HTMLInputElement>(null);
     // 流式预览按群各存一份；交接截止 id 也跟着所属的群走，不会把别的群的新消息藏掉。
     const [streamPreviews, setStreamPreviews] = useState<SessionKeyedState<GroupStreamPreview>>({});
     const streamPreview = (activeGroup && streamPreviews[activeGroup.id]) || null;
@@ -814,22 +816,18 @@ const GroupChat: React.FC = () => {
         addToast(finalizedNpcs.renamed ? `群信息已更新，${finalizedNpcs.renamed} 位重名的群友已自动改名` : '群信息已更新', 'success');
     };
 
-    const handleGroupAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (!file || !activeGroup) return;
-        try {
-            const base64 = await processImage(file);
-            // 群头像存令牌，二进制单独躺在 blob_assets 里；转不动时原样还回 data URL，图不会丢
-            const avatar = await migrateDataUrlToRef(base64);
-            // 走 context 的 updateGroup：同步内存 groups + DB，
-            // 否则只改了本地 activeGroup，退出回列表/再次进群会读回旧头像（恢复默认）
-            await updateGroup(activeGroup.id, { avatar });
-            setActiveGroup({ ...activeGroup, avatar });
-            addToast('群头像已修改', 'success');
-        } catch (err: any) {
-            addToast('图片处理失败', 'error');
-        }
-    };
+    // 裁剪期间可能从通知切到别的群，存给打开选图时的那个
+    const groupAvatarTargetRef = useRef<string | null>(null);
+    const groupAvatarPicker = useCropPicker('群头像', async blob => {
+        const targetId = groupAvatarTargetRef.current;
+        if (!targetId) return;
+        const { token: avatar } = await putImageBlobDeduped(blob);
+        // 走 context 的 updateGroup：同步内存 groups + DB，
+        // 否则只改了本地 activeGroup，退出回列表/再次进群会读回旧头像（恢复默认）
+        await updateGroup(targetId, { avatar });
+        setActiveGroup(prev => prev?.id === targetId ? { ...prev, avatar } : prev);
+        addToast('群头像已修改', 'success');
+    });
 
     const toggleMemberSelection = (id: string) => {
         const next = new Set(selectedMembers);
@@ -994,7 +992,7 @@ const GroupChat: React.FC = () => {
             // 不 await 弹窗：等用户点掉期间不该一直挂着发送暂停。
             if (await claimLargeImageRoundNotice([...messages, { role: 'user', type: 'image', content }])) void requestConfirm(LARGE_IMAGE_ROUND_NOTICE);
         } catch (err) {
-            addToast('图片发送失败', 'error');
+            addToast(imageFailure('群聊图片', err, file), 'error');
         } finally {
             // 实际发送由 handleSendMessage 标记；这里仅覆盖图片处理期间的等待。
             finishImage(false);
@@ -2326,7 +2324,7 @@ const GroupChat: React.FC = () => {
                         </button>
                     </div>
                 )}
-                {renderedMessages.map((m, i) => {
+                <ChatImageGroup messages={renderedMessages}>{renderedMessages.map((m, i) => {
                     const isUser = m.role === 'user';
                     const char = characters.find(c => c.id === m.charId);
                     const prevMessage = i > 0 ? renderedMessages[i - 1] : null;
@@ -2385,7 +2383,7 @@ const GroupChat: React.FC = () => {
                             onPlayVoice={!isUser && (voiceData || voiceReadyMembers.has(m.charId)) ? groupVoice.onPlayVoice : undefined}
                         />
                     );
-                })}
+                })}</ChatImageGroup>
                 {/* 流式预览：心象卡与临时气泡，落库后整轮换成正式消息。 */}
                 {streamPreview && !selectionMode && streamPreview.thinking && (() => {
                     const psycheOptions = memberPsycheOptions.get(streamPreview.thinking.charId);
@@ -2601,11 +2599,10 @@ const GroupChat: React.FC = () => {
                 <div className="space-y-6">
                     {/* Header Info */}
                     <div className="flex justify-center">
-                        <div onClick={() => groupAvatarInputRef.current?.click()} className="w-24 h-24 rounded-3xl bg-slate-100 border-2 border-dashed border-slate-300 flex items-center justify-center cursor-pointer overflow-hidden relative group hover:border-primary/50">
+                        <div onClick={() => { groupAvatarTargetRef.current = activeGroup?.id ?? null; groupAvatarPicker.open(); }} className="w-24 h-24 rounded-3xl bg-slate-100 border-2 border-dashed border-slate-300 flex items-center justify-center cursor-pointer overflow-hidden relative group hover:border-primary/50">
                             {activeGroup?.avatar ? <TokenImg value={activeGroup.avatar} className="w-full h-full object-cover opacity-90 group-hover:opacity-100" /> : <span className="text-xs text-slate-400 font-bold">更换头像</span>}
                             <div className="absolute inset-0 bg-black/20 hidden group-hover:flex items-center justify-center text-white"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 0 0-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.774 48.774 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316Z" /><path strokeLinecap="round" strokeLinejoin="round" d="M16.5 12.75a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0ZM18.75 10.5h.008v.008h-.008V10.5Z" /></svg></div>
                         </div>
-                        <input type="file" ref={groupAvatarInputRef} className="hidden" accept="image/*" onChange={handleGroupAvatarUpload} />
                     </div>
                     <div>
                         <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 block">群名称</label>
@@ -3108,6 +3105,7 @@ const GroupChat: React.FC = () => {
                 customCss={(profileMember.chatProfileAppearance ?? osTheme.chatProfileAppearance)?.customCss}
                 schedule={profileSchedule?.charId === profileMember.id ? profileSchedule : null}
                 onClose={() => setProfileMemberId(null)} />}
+            {groupAvatarPicker.element}
             {confirmDialog}
             {showSelfHarmNotice && <SelfHarmNoticeCard onClose={() => { dismissSelfHarmNotice(); setShowSelfHarmNotice(false); }} />}
         </div>

@@ -20,7 +20,9 @@ import {
     parseNutritionLabelWithAi,
 } from '../../utils/lifeAiParser';
 import { processImage } from '../../utils/file';
+import { useImagePicker } from '../../hooks/useImagePicker';
 import { useHorizontalDragScroll } from '../../hooks/useHorizontalDragScroll';
+import ImageSendConfirm from './ImageSendConfirm';
 import { FourPointStar, LifeIcons, OrnateFanCard } from './OrnatePrimitives';
 
 export interface FoodQuickLookupModalProps {
@@ -63,11 +65,12 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
     const [notFoundCode, setNotFoundCode] = useState<string | null>(null);
     const [amount, setAmount] = useState<string>('100');
     const [cameraActive, setCameraActive] = useState(false);
+    // 没能靠条码查到商品的包装照片，等用户确认后识图
+    const [labelPhoto, setLabelPhoto] = useState<{ file: File; code: string | null } | null>(null);
 
     const videoRef = useRef<HTMLVideoElement | null>(null);
     const streamRef = useRef<MediaStream | null>(null);
     const scanTimerRef = useRef<number | null>(null);
-    const labelFileRef = useRef<HTMLInputElement | null>(null);
 
     // ─── 常见中式食物库状态 ───
     const [searchQuery, setSearchQuery] = useState('');
@@ -154,7 +157,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
 
     const startLiveCameraScan = async () => {
         if (!canLiveScan) {
-            labelFileRef.current?.click();
+            labelPicker.open();
             return;
         }
         try {
@@ -186,12 +189,9 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
         }
     };
 
-    const handlePackagePhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        e.target.value = '';
-        if (!file) return;
-
-        setBusyMsg('正在识读照片中的条码或营养成分表…');
+    const labelPicker = useImagePicker('食品包装照片', async file => {
+        setLabelPhoto(null);
+        setBusyMsg('正在识读照片中的条码…');
         try {
             // 第一步：先尝试本机原生条码解码（不耗 Token）
             const localCode = await detectBarcodeFromFile(file);
@@ -200,21 +200,32 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                 const cached = settings?.barcodeFoodCache?.[localCode];
                 if (cached) {
                     applyFoundItem(cached);
-                    setBusyMsg(null);
                     addToast(`已从本机记录读取：${cached.name}`, 'success');
                     return;
                 }
-                const offHit = await lookupOpenFoodFacts(localCode).catch(() => null);
+                const offHit = await lookupOpenFoodFacts(localCode).catch(error => {
+                    console.warn('[life-record] 公开条码库查询失败，改用识图', error);
+                    return null;
+                });
                 if (offHit) {
                     applyFoundItem(offHit);
-                    await cacheBarcodeItem(offHit);
-                    setBusyMsg(null);
+                    await cacheBarcodeItem(offHit).catch(error => { throw new Error('条码记录未保存，请重试', { cause: error }); });
                     addToast(`扫码同步成功：${offHit.name}`, 'success');
                     return;
                 }
             }
 
-            // 第二步：未收录国货或拍的是背面《营养成分表（千焦 kJ / NRV%）》，直接走视觉解析并缓存
+            // 第二步：未收录国货或拍的是背面《营养成分表（千焦 kJ / NRV%）》，确认后走视觉解析并缓存
+            setLabelPhoto({ file, code: localCode });
+        } finally {
+            setBusyMsg(null);
+        }
+    });
+
+    const recognizeLabel = async ({ file, code: localCode }: { file: File; code: string | null }) => {
+        setLabelPhoto(null);
+        setBusyMsg('正在识读营养成分表…');
+        try {
             const base64 = await processImage(file);
             const parsed = await parseNutritionLabelWithAi({
                 imageUrl: base64,
@@ -240,6 +251,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
             }
             addToast(`已识读营养表：${item.name}${finalCode ? '（已记住该条码）' : ''}`, 'success');
         } catch (err: any) {
+            console.warn('[life-record] 营养成分表识读失败', err);
             addToast(err?.message || '包装照片识读失败，请靠近营养表重试', 'error');
         } finally {
             setBusyMsg(null);
@@ -316,6 +328,8 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                 onClick={e => e.stopPropagation()}
                 className="lf-ticket-plaque w-full max-w-[390px] max-h-[88%] flex flex-col overflow-hidden rounded-2xl"
             >
+                {labelPicker.input}
+                {labelPhoto && <ImageSendConfirm file={labelPhoto.file} title="包装照片" onSend={() => void recognizeLabel(labelPhoto)} onReplace={labelPicker.open} onClose={() => setLabelPhoto(null)} />}
                 {/* 顶栏 */}
                 <div className="flex items-center justify-between gap-2 pb-2.5 border-b" style={{ borderColor: 'var(--lf-rule)' }}>
                     <div className="flex items-center gap-1.5">
@@ -375,19 +389,12 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                                 <button
                                     type="button"
                                     disabled={!!busyMsg}
-                                    onClick={() => labelFileRef.current?.click()}
+                                    onClick={() => labelPicker.open()}
                                     className="py-2 px-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 lf-btn-brass disabled:opacity-50"
                                 >
                                     {LifeIcons.camera('currentColor')}
                                     <span>拍包装 / 营养表</span>
                                 </button>
-                                <input
-                                    ref={labelFileRef}
-                                    type="file"
-                                    accept="image/*"
-                                    className="hidden"
-                                    onChange={handlePackagePhoto}
-                                />
                             </div>
 
                             {cameraActive && (
@@ -437,7 +444,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                                     </div>
                                     <button
                                         type="button"
-                                        onClick={() => labelFileRef.current?.click()}
+                                        onClick={() => labelPicker.open()}
                                         className="w-full py-2 rounded-xl text-xs font-bold lf-btn-primary"
                                     >
                                         拍摄背面「营养成分表」，自动提取并绑定条码

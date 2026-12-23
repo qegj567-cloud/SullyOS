@@ -42,6 +42,7 @@ import { cleanBubbleText, hasVisibleBubbleText, hasVisibleCharacter } from '../.
 import TokenImg from '../os/TokenImg';
 import EmojiImage from './EmojiImage';
 import ChatImage from './ChatImage';
+import { useImageViewer } from '../os/ImageViewer';
 import { SARSpeechSwitch } from '../sar/SARSpeechSwitch';
 import McdCard from './McdCard';
 import HtmlCard from './HtmlCard';
@@ -586,7 +587,7 @@ const ForwardCard: React.FC<{
                                     <div className={`max-w-[80%] ${isUser ? 'items-end' : 'items-start'} flex flex-col`}>
                                         <div className="text-[10px] text-slate-400 mb-1 px-1">{senderName} {msg.timestamp ? formatTime(msg.timestamp) : ''}</div>
                                         <div className={`px-4 py-2.5 rounded-2xl text-sm leading-relaxed whitespace-pre-wrap break-normal [overflow-wrap:anywhere] ${isUser ? 'bg-primary-fill text-on-primary rounded-br-sm' : 'bg-white text-slate-700 rounded-bl-sm shadow-sm border border-slate-100'}`}>
-                                            {msg.type === 'image' ? (msg.content ? <TokenImg value={msg.content} className="max-w-[200px] rounded-xl" /> : <span className="italic opacity-60">[图片已丢失]</span>) :
+                                            {msg.type === 'image' ? (msg.content ? <ChatImage value={msg.content} inMessage={false} selectionMode={false} className="max-w-[200px] rounded-xl" /> : <span className="italic opacity-60">[图片已丢失]</span>) :
                                              msg.type === 'emoji' ? (msg.content ? <EmojiImage value={msg.content} className="max-w-[100px]" /> : <span className="italic opacity-60">[表情已丢失]</span>) :
                                              msg.content}
                                         </div>
@@ -864,6 +865,7 @@ const TransferCard: React.FC<{
 
 const Like520ChatCard: React.FC<{ data: any }> = ({ data }) => {
     const [open, setOpen] = useState(false);
+    const { show, viewer } = useImageViewer();
     const cardRef = useRef<HTMLDivElement | null>(null);
     const stop = (e: React.MouseEvent | React.TouchEvent) => e.stopPropagation();
     const dateStr = (() => {
@@ -1049,10 +1051,9 @@ const Like520ChatCard: React.FC<{ data: any }> = ({ data }) => {
                         </div>
 
                         {data.photoDataUrl ? (
-                            <>
+                            <button type="button" aria-label="查看大图" className="block w-full cursor-zoom-in" onClick={() => show([{ sources: [data.photoDataUrl], name: '合照' }])}>
                                 <TokenImg value={data.photoDataUrl} alt="合照" draggable={false} style={{ width: '100%', display: 'block', borderRadius: 8, boxShadow: '0 8px 20px rgba(122,46,58,0.2), 0 0 0 1px rgba(184,146,63,0.4)' }} />
-                                <div style={{ fontSize: 10, fontStyle: 'italic', color: '#9D7585', textAlign: 'center', marginTop: 4, fontFamily: '"Cormorant Garamond", serif', letterSpacing: 2 }}>长按图片保存到相册</div>
-                            </>
+                            </button>
                         ) : null}
 
                         <div style={{
@@ -1081,6 +1082,7 @@ const Like520ChatCard: React.FC<{ data: any }> = ({ data }) => {
                 </div>,
                 cardRef.current
             )}
+            {viewer}
         </>
     );
 };
@@ -3347,6 +3349,7 @@ const MessageItem = React.memo(({
                 {m.content ? (
                     <ChatImage
                         value={m.content}
+                        messageId={m.id}
                         inMessage={!!onMediaLoad}
                         selectionMode={selectionMode}
                         eager={isLatestMessage}

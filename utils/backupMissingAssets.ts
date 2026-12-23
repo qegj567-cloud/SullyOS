@@ -26,6 +26,7 @@ const names: Record<string, string> = {
     characters: '角色', user_profile: '个人档案', messages: '聊天记录', themes: '聊天装扮',
     emojis: '表情包', gallery: '相册', journal_stickers: '日记贴纸', cc_custom_parts: '捏人自绘部件',
     assets: '应用素材', collab_assets: '协同工作附件', collab_messages: '协同工作消息',
+    tracker_entries: '手账打卡', story_theater_masks: '剧场人物',
     daily_schedule: '日程', bank_data: '银行', local: '本地设置',
     avatar: '头像', perCharAvatars: '角色专属用户头像', sprites: '立绘', chibi: 'Chibi',
     chibiStudio: '手办柜', home3D: '3D 家园', vrState: '彼方', like520: '520 形象', room: '小小窝', vr: '彼方形象',

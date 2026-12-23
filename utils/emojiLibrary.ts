@@ -7,7 +7,7 @@ import { cachedEmojiOriginal, isRemoteEmoji, probeEmojiBlob, stickerLink } from 
 import { createLocalId } from './localId';
 import { safeFetchJson, extractContent, extractJson } from './safeApi';
 import { emojiExtension, packManifest } from './emojiExport';
-import { processImageToBlob } from './file';
+import { isAnimatedPng, processImageToBlob } from './file';
 import { normalizeLlmBaseUrl } from './llmEndpoint';
 
 export type ImportSticker = { name: string; group: string } & (
@@ -104,18 +104,6 @@ export async function openStickerFiles(files: File[]): Promise<StickerFiles> {
     }
 }
 
-/** APNG declares acTL before its first IDAT; skip animations and unfamiliar containers. */
-async function isStaticPng(blob: Blob) {
-    const header = new DataView(await blob.slice(0, 256 * 1024).arrayBuffer());
-    for (let offset = 8; offset + 8 <= header.byteLength;) {
-        const type = header.getUint32(offset + 4);
-        if (type === 0x6163544c) return false; // acTL
-        if (type === 0x49444154) return true;  // IDAT
-        offset += 12 + header.getUint32(offset);
-    }
-    return false;
-}
-
 export async function prepareStickerImport(item: ImportSticker) {
     if (item.url !== undefined) return { hash: item.url, size: 0, compact: undefined };
     const blob = await item.read();
@@ -123,7 +111,7 @@ export async function prepareStickerImport(item: ImportSticker) {
     const original = { hash, size: blob.size, compact: undefined };
     if (item.fromPack || blob.size <= 96 * 1024) return original;
     const ext = await emojiExtension(blob);
-    if (ext !== 'jpg' && ext !== 'bmp' && !(ext === 'png' && await isStaticPng(blob))) return original;
+    if (ext !== 'jpg' && ext !== 'bmp' && !(ext === 'png' && await isAnimatedPng(blob) === false)) return original;
     const compact = await processImageToBlob(blob, { maxWidth: 768, quality: 0.82, outputType: 'image/webp' }).catch(() => null);
     if (!compact || compact.type !== 'image/webp' || !compact.size || compact.size >= blob.size) return original;
     return { hash, size: blob.size, compact: { blob: compact, hash: await hashBlob(compact) } };

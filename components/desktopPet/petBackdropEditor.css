@@ -39,7 +39,7 @@
     border-radius: 14px;
     font: inherit;
 }
-.pet-tide-editor canvas, .pet-tide-editor button.pte-empty {
+.pet-tide-editor .pte-photo, .pet-tide-editor button.pte-empty {
     display: flex;
     align-self: center;
     width: var(--pte-width);
@@ -47,19 +47,13 @@
     aspect-ratio: 390 / 540;
     background: var(--tide-soft);
     border-radius: 16px;
+    object-fit: cover;
 }
 .pet-tide-editor button.pte-empty {
     flex-direction: column;
     gap: 10px;
     color: var(--tide-accent);
 }
-.pet-tide-editor canvas {
-    cursor: grab;
-    touch-action: none;
-    user-select: none;
-    -webkit-touch-callout: none;
-}
-.pet-tide-editor canvas:active { cursor: grabbing; }
 .pet-tide-editor :focus-visible { outline: 2px solid var(--tide-accent); outline-offset: 1px; }
 .pet-tide-editor p {
     margin: 0;
@@ -68,33 +62,6 @@
     font-size: 12px;
 }
 .pet-tide-editor p[role="alert"] { color: var(--tide-ink); }
-.pet-tide-editor label {
-    display: grid;
-    grid-template-columns: auto 1fr 46px;
-    align-items: center;
-    gap: 12px;
-    padding: 0 4px;
-}
-.pet-tide-editor label input[type="range"] {
-    width: 100%;
-    min-width: 0;
-    margin: 0;
-    height: 44px;
-    accent-color: var(--tide-accent);
-    cursor: pointer;
-}
-.pet-tide-editor output {
-    font-variant-numeric: tabular-nums;
-    color: var(--tide-muted);
-    text-align: right;
-}
-.pet-tide-editor .pte-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pet-tide-editor .pte-actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
 .pet-tide-editor .pte-actions button { background: var(--tide-soft); }
-.pet-tide-editor button.pte-apply {
-    min-height: 48px;
-    font-weight: 700;
-    letter-spacing: .08em;
-    color: var(--tide-paper);
-    background: var(--tide-accent);
-}
 .pet-tide-editor button:disabled { opacity: .48; }

@@ -23,6 +23,8 @@ import { safeResponseJson, extractJson, extractContent } from '../utils/safeApi'
 import { MIN_FIXED_OUTPUT_TOKENS } from '../utils/outputLimit';
 import { DB } from '../utils/db';
 import { putImageBlob, useBlobRefUrl, resolveRefToDataUrl } from '../utils/blobRef';
+import { imageFailure } from '../hooks/useImagePicker';
+import { processImageToBlob } from '../utils/file';
 import {
     synthesizeSong,
     buildAceStepTags,
@@ -1569,14 +1571,14 @@ const SongwritingApp: React.FC = () => {
             return;
         }
         try {
-            const coverImage = await putImageBlob(file);
+            const coverImage = await putImageBlob(await processImageToBlob(file, { skipCompression: true }));
             const updated = { ...activeSong, coverImage };
             setActiveSong(updated);
             await updateSong(updated.id, { coverImage });
             setCoverMode('upload');
             addToast('封面已保存至歌词本', 'success');
-        } catch {
-            addToast('封面保存失败', 'error');
+        } catch (error) {
+            addToast(imageFailure('歌曲封面', error, file), 'error');
         }
     };
 

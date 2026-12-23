@@ -4,8 +4,8 @@ import type { CharacterProfile, GroupNpc } from '../../types';
 import { useOS } from '../../context/OSContext';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import TokenImg from '../os/TokenImg';
-import { processImage } from '../../utils/file';
-import { migrateDataUrlToRef } from '../../utils/blobRef';
+import { useCropPicker } from '../os/ImageCropDialog';
+import { putImageBlobDeduped } from '../../utils/blobRef';
 import { safeFetchJson } from '../../utils/safeApi';
 import { isRunnableLlmApi, resolveGlobalMainApi } from '../../utils/apiSlots';
 import { readAssistantMessage } from '../../utils/assistantThinking';
@@ -49,24 +49,16 @@ export default function GroupNpcEditor({ npcs, onChange, groupName, members }: {
         mountedRef.current = true;
         return () => { mountedRef.current = false; generationRef.current?.abort(); };
     }, []);
-    const avatarInputRef = useRef<HTMLInputElement>(null);
     const avatarTargetRef = useRef<string | null>(null);
 
-    // 和群头像同一条路：压缩成 data URL，再存成令牌（转不动时原样留 data URL，图不会丢）。
     // 换图不删旧图：令牌可能和别处共用，没人引用的交给孤儿清理。
-    const handleAvatarFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
+    const avatarPicker = useCropPicker('群友头像', async blob => {
         const targetId = avatarTargetRef.current;
-        e.target.value = '';
-        if (!file || !targetId) return;
-        try {
-            const avatar = await migrateDataUrlToRef(await processImage(file));
-            // 处理期间编辑器关掉了：草稿可能已经换成别的群，不再写入
-            if (mountedRef.current) patch(targetId, { avatar });
-        } catch {
-            addToast('图片处理失败', 'error');
-        }
-    };
+        if (!targetId) return;
+        const { token: avatar } = await putImageBlobDeduped(blob);
+        // 处理期间编辑器关掉了：草稿可能已经换成别的群，不再写入
+        if (mountedRef.current) patch(targetId, { avatar });
+    }, { round: true });
 
     const active = npcs.filter(npc => !npc.removedAt);
     const remaining = GROUP_NPC_MAX_ACTIVE - active.length;
@@ -152,7 +144,7 @@ export default function GroupNpcEditor({ npcs, onChange, groupName, members }: {
                             <div key={npc.id} className="flex gap-2.5 rounded-xl border border-slate-200 bg-slate-50/60 p-2.5">
                                 <div className="relative h-9 w-9 shrink-0">
                                     <button type="button" aria-label={`更换${npc.name || '群友'}的头像`}
-                                        onClick={() => { avatarTargetRef.current = npc.id; avatarInputRef.current?.click(); }}
+                                        onClick={() => { avatarTargetRef.current = npc.id; avatarPicker.open(); }}
                                         className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full text-sm font-bold text-white" style={{ backgroundColor: avatar.color }}>
                                         {npc.avatar ? <TokenImg value={npc.avatar} alt="" className="h-full w-full object-cover" /> : avatar.letter}
                                     </button>
@@ -202,7 +194,7 @@ export default function GroupNpcEditor({ npcs, onChange, groupName, members }: {
                     </button>
                 </div>
             </div>
-            <input ref={avatarInputRef} type="file" accept="image/*" className="hidden" onChange={e => void handleAvatarFile(e)} />
+            {avatarPicker.element}
             {confirmDialog}
         </div>
     );

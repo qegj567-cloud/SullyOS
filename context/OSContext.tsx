@@ -201,6 +201,7 @@ import { exportLuckinLocal } from '../utils/luckinMcpClient';
 import { exportMcdLocal } from '../utils/mcdMcpClient';
 import { exportMcpLocal } from '../utils/mcpClient';
 import { exportHome3DLocal } from '../utils/home3DBackup';
+import { isPhotoMediaStore, photoMediaRow } from '../utils/photoMediaRows';
 import { exportDesktopSkinLocal } from '../utils/desktopSkinBackup';
 import {
   assertSupportedSullyBackup,
@@ -4861,7 +4862,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               // media_only now includes themes/assets for complete media backup
               storesToProcess = ['gallery', 'emojis', 'emoji_categories', 'journal_stickers', 'user_profile', 'characters', 'messages', 'themes', 'assets', 'bank_data',
                   'pixel_home_assets', 'pixel_home_layouts', 'daily_schedule', 'cc_custom_parts',
-                  'custom_apps'];
+                  'custom_apps', 'tracker_entries', 'story_theater_masks'];
           }
 
           // 旧安装可能还未打开相关 App，先走原迁移，后续沿用已有的媒体分离与密钥过滤。
@@ -5320,6 +5321,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               if (arrayField) {
                   const field = storeName === 'characters' && mode === 'media_only' ? 'mediaAssets'
                       : storeName === 'custom_apps' && mode === 'media_only' ? 'customAppIcons'
+                      : storeName === 'tracker_entries' && mode === 'media_only' ? 'trackerPhotos'
+                      : storeName === 'story_theater_masks' && mode === 'media_only' ? 'storyMaskAvatars'
                       : storeName === 'assets' && mode === 'text_only' ? 'activityTextAssets' : arrayField;
                   prewrittenStores[field] = await streamBackupArrayStore(zip, storeName, field, {
                       scan: graphSnapshot?.scan,
@@ -5404,6 +5407,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                           if (mode === 'media_only' && storeName === 'custom_apps') {
                               // 用户换过图标的再带上包里原图标的留底（packageIcon），没换过的没有这个字段。
                               return item.icon ? processObject({ id: item.id, icon: item.icon, packageIcon: item.packageIcon }, `custom_apps[${index}](id=${String(item.id).slice(0, 80)})`) : undefined;
+                          }
+                          if (mode === 'media_only' && isPhotoMediaStore(storeName)) {
+                              const media = photoMediaRow(storeName, item);
+                              return media && processObject(media, `${storeName}[${index}](id=${String(item.id).slice(0, 80)})`);
                           }
                           if (noImageStores.has(storeName) || (storeName === 'messages' && isPlainBackupMessage(item, mode === 'text_only'))) return item;
                           if (mode === 'text_only') return stripTextOnlyMedia(item);

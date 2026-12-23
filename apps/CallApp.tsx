@@ -103,6 +103,8 @@ import {
   type AvatarTouchRecord,
 } from '../utils/avatarTouch';
 import { dataUrlToBlob, deleteBlobRef, isBlobRef, putImageBlob, useBlobRefUrl } from '../utils/blobRef';
+import { imageFailure } from '../hooks/useImagePicker';
+import { processImageToBlob } from '../utils/file';
 import TokenImg from '../components/os/TokenImg';
 import BackButton from '../components/os/BackButton';
 import { CALL_LIGHT_THEME_CSS } from '../components/call/callLightTheme';
@@ -736,7 +738,7 @@ const CallApp: React.FC = () => {
           addToast('静态画面超过 12 MB，请更换较小的图片', 'error');
           return;
         }
-        const nextRef = await putImageBlob(file);
+        const nextRef = await putImageBlob(await processImageToBlob(file, { skipCompression: true }));
         const previous = fakeUserCameraRef;
         setFakeUserCameraRef(nextRef);
         if (activate) {
@@ -748,7 +750,7 @@ const CallApp: React.FC = () => {
         if (previous && previous !== nextRef) await deleteBlobRef(previous);
         addToast(activate ? '虚拟摄像头已启用；此图片仅用于画面，不会发送给角色' : '虚拟摄像头已准备，确认接通后启用', 'success');
       } catch (error: any) {
-        addToast(error?.message || '静态画面导入失败', 'error');
+        addToast(imageFailure('虚拟摄像头画面', error, file), 'error');
       } finally {
         removeInput();
       }
@@ -2896,11 +2898,11 @@ ${sentencePlan}`;
           addToast('图片超过 20 MB，请压缩后再用作背景', 'error');
           return;
         }
-        await applyStageBackground(await putImageBlob(file));
+        await applyStageBackground(await putImageBlob(await processImageToBlob(file, { skipCompression: true })));
         setShowBgPicker(false);
         addToast('视频背景已更新', 'success');
       } catch (error: any) {
-        addToast(error?.message || '背景导入失败', 'error');
+        addToast(imageFailure('视频背景', error, file), 'error');
       } finally {
         removeInput();
       }

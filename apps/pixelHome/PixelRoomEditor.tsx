@@ -15,6 +15,8 @@ import { ROOM_SLOTS, ROOM_META, ROOM_SIZES } from './roomTemplates';
 import { PixelLayoutDB } from './pixelHomeDb';
 import { MemoryNodeDB } from '../../utils/memoryPalace/db';
 import { processImage } from '../../utils/file';
+import { useOS } from '../../context/OSContext';
+import { imageFailure } from '../../hooks/useImagePicker';
 import { pixelizeImage, removeBackground } from '../../utils/pixelizer';
 import { trackEvent } from '../../utils/analytics';
 import TokenImg from '../../components/os/TokenImg';
@@ -83,6 +85,7 @@ function isRugAsset(f: PlacedFurniture, assets: PixelAsset[]): boolean {
 
 const PixelRoomEditor: React.FC<Props> = ({ charId, charName, charSprite, userName, roomId, layout, assets, onUpdate, onOpenLibrary }) => {
   const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
+  const { addToast } = useOS();
   const [furniture, setFurniture] = useState<PlacedFurniture[]>(layout.furniture);
   const [wallColor, setWallColor] = useState(layout.wallColor);
   const [floorColor, setFloorColor] = useState(layout.floorColor);
@@ -577,9 +580,9 @@ const PixelRoomEditor: React.FC<Props> = ({ charId, charName, charSprite, userNa
       });
       setTextureUseOriginal(false);
     } catch (err) {
-      console.error('Texture upload failed:', err);
+      addToast(imageFailure('像素墙纸或地砖', err, file), 'error');
     }
-  }, []);
+  }, [addToast]);
 
   // 确认应用纹理
   const applyTexture = useCallback(() => {

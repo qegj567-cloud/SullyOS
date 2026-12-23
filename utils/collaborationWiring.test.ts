@@ -1,3 +1,4 @@
+import { isCollaborationImageFile } from '../features/collaboration/files';
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -317,6 +318,19 @@ describe('collaboration sidecar wiring', () => {
     expect(windowSource).toContain('collab-safe-header');
     expect(themeSource).toContain('var(--safe-top,0px)');
     expect(themeSource).toContain('height:calc(4rem + var(--safe-top,0px))');
+  });
+
+  it('图片附件先看图、不直接分享下载；临时地址会回收；SVG 等仍走原来的路', () => {
+    const windowSource = read('features/collaboration/CollaborationWindow.tsx');
+    const start = windowSource.indexOf('const openAttachment');
+    const open = windowSource.slice(start, windowSource.indexOf('const deleteLibraryFile', start));
+    const view = open.indexOf('if (isPicture(attachment)) {');
+    expect(view).toBeGreaterThan(open.indexOf("attachment.kind === 'installable'"));
+    expect(open.slice(view, open.indexOf('shareOrDownloadBlob('))).toMatch(/viewPicture\(blob[\s\S]*return;/);
+    expect(windowSource).toContain('URL.revokeObjectURL(viewingPicture.url)');
+    expect(windowSource).toContain('<PendingPicture blob={item.blob}');
+    expect(isCollaborationImageFile({ name: '', type: 'image/png' })).toBe(true);
+    expect(isCollaborationImageFile({ name: '', type: 'image/svg+xml' })).toBe(false);
   });
 
   it('uses a searchable five-per-page role picker instead of a clipped native select', () => {

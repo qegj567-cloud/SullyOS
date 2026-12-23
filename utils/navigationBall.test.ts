@@ -20,6 +20,13 @@ const state = vi.hoisted(() => ({
 const sync = vi.hoisted(() => vi.fn());
 vi.mock('./amsgStateSync', () => ({ syncAmsgLlmCredentials: sync }));
 vi.mock('../context/OSContext', () => ({ useOS: () => state }));
+// 裁剪本身另测，这里点一下就交出成品
+vi.mock('../components/os/ImageCropDialog', async original => ({
+  ...await original<typeof import('../components/os/ImageCropDialog')>(),
+  default: ({ onDone, onClose }: { onDone: (blob: Blob) => void; onClose: () => void }) => React.createElement('button', {
+    onClick: () => { onDone(new Blob(['cropped'], { type: 'image/jpeg' })); onClose(); },
+  }, '裁剪完成'),
+}));
 vi.mock('./iosStandalone', () => ({ isIOSStandaloneWebApp: () => false, readSafeAreaInsets: () => ({ top: 20, bottom: 24 }) }));
 let root: Root, host: HTMLDivElement;
 let resize: () => void;
@@ -106,10 +113,14 @@ it('改色失焦后、传图完成后同步预览和悬浮球，换图取消、�
   const upload = async () => {
     Object.defineProperty(input, 'files', { value: [file], configurable: true });
     await act(async () => { Simulate.change(input); });
+    // 裁剪层盖在最上面，换图确认要等它关掉
+    expect(byText('更换')).toBeUndefined();
+    await click(byText('裁剪完成'));
+    expect(byText('裁剪完成')).toBeUndefined();
   };
   await upload();
   await vi.waitFor(() => expect(host.querySelectorAll('.navigation-ball-face img')).toHaveLength(2));
-  expect(encode).toHaveBeenCalledWith(file, expect.objectContaining({ maxWidth: 144, flattenGif: true }));
+  expect(encode).toHaveBeenCalledWith(expect.objectContaining({ type: 'image/jpeg' }), expect.objectContaining({ maxWidth: 144, flattenGif: true }));
   expect(face().querySelector('img')?.draggable).toBe(false);
   const saved = { color: '#ffffff', image: 'data:image/webp;base64,QUJD' };
   expect(readNavigationBallAppearance()).toEqual(saved);
@@ -122,8 +133,11 @@ it('改色失焦后、传图完成后同步预览和悬浮球，换图取消、�
   await vi.waitFor(() => expect(byText('取消')).toBeTruthy());
   await click(byText('取消'));
   expect(readNavigationBallAppearance()).toEqual(saved);
-  encode.mockRejectedValueOnce(new Error('private.png'));
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const failure = new Error('decode');
+  encode.mockRejectedValueOnce(failure);
   await upload();
+  expect(warn).toHaveBeenCalledWith(expect.any(String), failure);
   expect(host.querySelector('[role=alert]')?.textContent).toContain('无法读取');
   expect(readNavigationBallAppearance()).toEqual(saved);
   await click(byText('移除图片'));

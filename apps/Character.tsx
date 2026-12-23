@@ -17,7 +17,7 @@ import SegmentedControl from '../components/os/SegmentedControl';
 import { FIELD_CLASS, FIELD_LABEL_CLASS, FIELD_HELP_CLASS } from '../components/os/fieldStyles';
 import BackButton from '../components/os/BackButton';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
-import { processImage } from '../utils/file';
+import { useCropPicker } from '../components/os/ImageCropDialog';
 import { DB } from '../utils/db';
 import { ContextBuilder } from '../utils/context';
 import { buildSARMemoryBoundaryInstruction, formatMessageWithTime, formatMessageForPrompt } from '../utils/messageFormat';
@@ -33,7 +33,7 @@ import { MemoryNodeDB } from '../utils/memoryPalace/db';
 import ChibiStudio, { ChibiShelfPanel } from '../components/character/ChibiStudio';
 import TokenImg from '../components/os/TokenImg';
 import OverflowRow from '../components/os/OverflowRow';
-import { resolveBlobRefsDeep, migrateDataUrlToRef } from '../utils/blobRef';
+import { resolveBlobRefsDeep, putImageBlobDeduped } from '../utils/blobRef';
 import { characterLaunch } from '../utils/characterLaunch';
 import { safeFetchJson, extractContent } from '../utils/safeApi';
 import { isOutputLimitError, isTruncatedCompletionAtOutputLimit, outputLimitIncompleteMessage, outputLimitShortMessage } from '../utils/outputLimit';
@@ -152,7 +152,6 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
   const archiveMemories = useLinkedArchives(formData?.id, formData?.memories, !profileCharacterId && linkedMemoryEnabled);
   const { memoryPalaceConfig, remoteVectorConfig } = useOS();
   const [expandedMountedBookIds, setExpandedMountedBookIds] = useState<Set<string>>(new Set());
-  const [isCompressing, setIsCompressing] = useState(false);
   // 头像 URL 输入的 draft, 不逐字 commit 到 formData.avatar —— 否则每输入一个字符,
   // 所有引用 char.avatar 的 <img> 都会拿到不完整字符串当相对路径请求根目录,
   // 导致打字时疯狂 GET / 和满屏破图. 失焦 / 回车才校验 + commit.
@@ -177,7 +176,6 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
       apply();
       return characterLaunch.subscribe(apply);
   }, [characters, profileCharacterId]);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const cardImportRef = useRef<HTMLInputElement>(null);
   
   // Race Condition Guards
@@ -532,25 +530,16 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
       handleChange('activeMemoryMonths', next);
   };
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0];
-      if (file) {
-          try {
-              setIsCompressing(true);
-              const processedBase64 = await processImage(file);
-              // 头像存令牌，二进制单独躺在 blob_assets 里（省掉 base64 那 ~33% 的膨胀）。
-              // 同一张图之前存过就复用它的令牌；转不动时原样还回这条 data URL，图不会丢。
-              const avatar = await migrateDataUrlToRef(processedBase64);
-              // 写库失败的提示由 updateCharacter 自己给，这里只在真存上了才报成功
-              if (editingId) updateCharacter(editingId, { avatar }).then(() => addToast('头像上传成功', 'success')); // 失败不在这里接，全局会提示「角色资料保存失败」
-          } catch (error: any) {
-              addToast(error.message || '图片处理失败', 'error');
-          } finally {
-              setIsCompressing(false);
-              if (fileInputRef.current) fileInputRef.current.value = '';
-          }
-      }
-  };
+  // 裁剪期间可能从外部换到别的角色，存给打开选图时的那位
+  const avatarTargetRef = useRef<string | null>(null);
+  const avatarPicker = useCropPicker('角色头像', async blob => {
+      const targetId = avatarTargetRef.current;
+      if (!targetId) return;
+      // 头像存令牌，二进制单独躺在 blob_assets 里；同一张图之前存过就复用它的令牌
+      const { token: avatar } = await putImageBlobDeduped(blob);
+      await updateCharacter(targetId, { avatar });
+      addToast('头像上传成功', 'success');
+  });
   
   const handleRefineMonth = async (year: string, month: string, rawText: string, formattedPrompt?: string) => {
       if (!apiConfig.apiKey) { addToast('请先配置 API Key', 'error'); return; }
@@ -1419,9 +1408,8 @@ ${isInitialGeneration ? `
                    {detailTab === 'identity' && (
                        <div className="space-y-6 animate-fade-in">
                            <div className="flex items-center gap-5">
-                               <div className="relative group cursor-pointer w-24 h-24 shrink-0" onClick={() => fileInputRef.current?.click()}>
-                                   <div className="w-full h-full rounded-[2rem] shadow-md bg-white border-4 border-white overflow-hidden relative"><TokenImg value={formData.avatar} className={`w-full h-full object-cover ${isCompressing ? 'opacity-50 blur-sm' : ''}`} alt="A" /></div>
-                                   <input type="file" ref={fileInputRef} className="hidden" accept="image/*" onChange={handleFileChange} />
+                               <div className="relative group cursor-pointer w-24 h-24 shrink-0" onClick={() => { avatarTargetRef.current = formData.id; avatarPicker.open(); }}>
+                                   <div className="w-full h-full rounded-[2rem] shadow-md bg-white border-4 border-white overflow-hidden relative"><TokenImg value={formData.avatar} className="w-full h-full object-cover" alt="A" /></div>
                                </div>
                                <div className="min-w-0 flex-1 space-y-3">
                                    <input value={formData.name} onChange={(e) => handleChange('name', e.target.value)} className="w-full bg-transparent py-1 text-xl font-medium text-slate-800 border-b border-slate-200" placeholder="名称" />
@@ -2328,6 +2316,7 @@ ${isInitialGeneration ? `
                 </p>
             </div>
         </Modal>
+        {avatarPicker.element}
         {confirmDialog}
     </div>
   );

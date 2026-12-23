@@ -29,6 +29,7 @@ import { trackCustomAppGuideDownload, trackCustomAppIconChanged, trackCustomAppI
 import { CUSTOM_APP_DEV_GUIDE_DOWNLOAD } from '../utils/customApps/devGuide';
 import { shareOrDownloadBlob } from '../utils/shareExport';
 import { processImage } from '../utils/file';
+import { useCropPicker } from '../components/os/ImageCropDialog';
 import CustomAppIcon from '../components/customApps/CustomAppIcon';
 import CustomAppPermissions from '../components/customApps/CustomAppPermissions';
 import CustomAppWidgetList from '../components/customApps/CustomAppWidgetList';
@@ -186,18 +187,11 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
     try { await action(); return true; } catch (error) { console.warn(`[customApps] ${failure}，应用 ${app.id}`, error); addToast(failure, 'error'); return false; }
   };
 
-  const iconInputRef = useRef<HTMLInputElement>(null);
-  const pickIcon = async (file: File | undefined) => {
-    if (iconInputRef.current) iconInputRef.current.value = '';
-    if (!file) return;
-    try {
-      // 图标只有一格大，256 够用；动图不经压缩，过大的由 setCustomAppIcon 拒掉。
-      await setCustomAppIcon(app.id, await processImage(file, { maxWidth: 256 }));
-      trackCustomAppIconChanged(false);
-    } catch (error) {
-      addToast(error instanceof Error && error.message ? error.message : '图标更换失败，请稍后再试', 'error');
-    }
-  };
+  const iconPicker = useCropPicker('自定义应用图标', async file => {
+    // 图标只有一格大，256 够用；动图不经压缩，过大的由 setCustomAppIcon 拒掉。
+    await setCustomAppIcon(app.id, await processImage(file, { maxWidth: 256 }));
+    trackCustomAppIconChanged(false);
+  }, { skipTransparent: true });
   const resetIcon = async () => {
     if (await run(() => resetCustomAppIcon(app.id), '修改失败，请稍后再试')) trackCustomAppIconChanged(true);
   };
@@ -278,7 +272,7 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
         version={app.version}
         unreviewed={app.source === 'file' && flags.length === 0}
         flags={flags}
-        onIconClick={() => iconInputRef.current?.click()}
+        onIconClick={iconPicker.open}
         note={app.iconCustomized && (
           <button onClick={() => void resetIcon()} className="mt-1 text-xs font-bold text-slate-400 active:opacity-60">恢复原图标</button>
         )}
@@ -293,7 +287,7 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
       </AppHeading>
       <Description text={app.description} />
 
-      <input ref={iconInputRef} type="file" accept="image/*" className="hidden" onChange={(event) => void pickIcon(event.target.files?.[0])} />
+      {iconPicker.element}
 
       <section className={card}>
         <h2 className={sectionTitle}>存储</h2>

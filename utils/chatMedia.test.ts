@@ -201,8 +201,8 @@ describe('聊天历史的图片加载', () => {
         await act(async () => resolve(new Blob(['original'])));
         const url = list.querySelector('img')!.src;
         expect(create).toHaveBeenCalledTimes(1);
-        expect(document.querySelector('.chat-image-viewer img')?.getAttribute('src')).toBe(url);
-        await act(async () => document.querySelector<HTMLButtonElement>('.chat-image-viewer [aria-label="保存图片"]')!.click());
+        expect(document.querySelector('.fullscreen-layer img')?.getAttribute('src')).toBe(url);
+        await act(async () => document.querySelector<HTMLButtonElement>('.fullscreen-layer [aria-label="保存图片"]')!.click());
         expect(fetchBlobForShare).toHaveBeenCalledWith(url, 'image/png', expect.objectContaining({__sullyHandlesFailure:true}));
         expect(shareOrDownloadBlob).toHaveBeenCalledWith(expect.objectContaining({fileName:'聊天图片.png',preferDownloadOnWeb:true}));
         expect(getBlobForRef).toHaveBeenCalledTimes(1);

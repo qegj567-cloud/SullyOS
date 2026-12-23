@@ -1,0 +1,12 @@
+.image-stage{position:relative;flex:1;min-height:0;width:100%;overflow:hidden}
+.image-stage-frame{position:absolute;inset:0;touch-action:none;user-select:none;-webkit-user-select:none}
+.image-stage-slide,.image-stage-slide>div{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.image-stage[data-settle] .image-stage-slide,.image-stage[data-settle] .image-stage-slide>div{transition:transform .22s ease-out}
+/* 全局样式会关掉图片的长按菜单，看图时放开，手机上可以长按保存 */
+.image-stage-slide img{display:block;max-width:100%;max-height:100%;object-fit:contain;-webkit-touch-callout:default!important;pointer-events:auto!important;cursor:zoom-in}
+.image-stage-note{display:flex;flex-direction:column;align-items:center;gap:8px;font-size:14px;color:#ffffffb3}
+.image-stage-note.is-loading{position:absolute}
+.image-stage-note a{text-decoration:underline}
+.image-stage-turn{position:absolute;top:50%;width:40px;height:40px;margin-top:-20px;display:none;align-items:center;justify-content:center;border:0;border-radius:50%;background:#ffffff26;color:#fff}
+@media (hover:hover){.image-stage-turn{display:flex}}
+@media (prefers-reduced-motion:reduce){.image-stage[data-settle] .image-stage-slide,.image-stage[data-settle] .image-stage-slide>div{transition:none}}

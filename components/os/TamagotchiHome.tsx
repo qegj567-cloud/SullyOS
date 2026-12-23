@@ -15,6 +15,7 @@ import AppIcon from './AppIcon';
 import { useHomeShortcuts, type HomeShortcut } from './HomeShortcuts';
 import TokenImg from './TokenImg';
 import { useBlobRefUrl, putImageBlob } from '../../utils/blobRef';
+import { imageFailure } from '../../hooks/useImagePicker';
 import { processImageToBlob } from '../../utils/file';
 import { hueFromImage, hueFromGradient } from '../../utils/dominantHue';
 import { FURNITURE_ICONS } from '../../utils/furnitureIcons';
@@ -821,8 +822,8 @@ const TamagotchiHome: React.FC = () => {
             setBoardImg(ref);
             try { localStorage.setItem(`tama_board_img_${charId}`, ref); } catch { /* 存不进也能用到刷新前 */ }
             addToast('看板图已更新 ✦', 'success');
-        } catch (err: any) {
-            addToast(err?.message || '图片处理失败', 'error');
+        } catch (err) {
+            addToast(imageFailure('看板图', err, file), 'error');
         }
     }, [addToast, char?.id]);
     const clearBoardImg = useCallback(async () => {

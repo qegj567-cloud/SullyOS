@@ -4,9 +4,9 @@
  * 图存在这个实例的 config.image（blobref 令牌，图本身在图片池里），不放进 theme.launcherWidgets 槽位表：
  * 应用外观预设时那张表只认 tl / tr / wide / dsq 四个固定槽位，多出来的键会被丢掉；写 IndexedDB 时也只落这四个槽位。
  */
-import React, { useRef, useState } from 'react';
+import React, { useRef } from 'react';
 import { ImageSquare } from '@phosphor-icons/react';
-import { useOS } from '../../../context/OSContext';
+import { useImagePicker } from '../../../hooks/useImagePicker';
 import { useLauncherImage } from '../../os/launcherImages';
 import { processImageToBlob } from '../../../utils/file';
 import { putImageBlob } from '../../../utils/blobRef';
@@ -21,34 +21,14 @@ export async function savePhotoWidgetImage(file: File): Promise<string> {
     return putImageBlob(blob);
 }
 
-/**
- * 选图用的隐藏文件输入框和打开它的函数。返回的 input 要一直挂着、不放进条件分支：
- * 系统选图器回来时节点要是已经卸载，选的图就收不到了（见 docs/navigation.md 聊天选图那段）。
- */
 export function usePhotoPicker(onPicked: (token: string) => void) {
-    const { addToast } = useOS();
-    const inputRef = useRef<HTMLInputElement>(null);
-    const [reading,setReading] = useState(false);
-    const onPickedRef = useRef(onPicked);
-    onPickedRef.current = onPicked;
-    const handleChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        // 清掉选择，同一张图之后还能再选
-        e.target.value = '';
-        if (!file) return;
-        setReading(true);
-        try {
-            const token = await savePhotoWidgetImage(file);
-            onPickedRef.current(token);
-        } catch (err) {
-            addToast(err instanceof Error && err.message ? err.message : '图片读取失败，请更换图片', 'error');
-        } finally { setReading(false); }
-    };
-    return {
-        reading,
-        open: () => { if (!reading) inputRef.current?.click(); },
-        input: <input ref={inputRef} type="file" accept="image/*" className="hidden" tabIndex={-1} aria-hidden="true" onChange={handleChange} />,
-    };
+    // 压缩和存图要一会儿，回来时用最新的回调
+    const latest = useRef(onPicked);
+    latest.current = onPicked;
+    return useImagePicker('组件照片', async file => {
+        const token = await savePhotoWidgetImage(file);
+        latest.current(token);
+    });
 }
 
 const PhotoWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing, staticPreview, onSettings, onConfigChange }) => {

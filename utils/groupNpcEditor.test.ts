@@ -3,16 +3,15 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ toast: vi.fn(), track: vi.fn(), fetch: vi.fn(), processImage: vi.fn(), toRef: vi.fn() }));
+const mocks = vi.hoisted(() => ({ toast: vi.fn(), track: vi.fn(), fetch: vi.fn(), compress: vi.fn(), store: vi.fn() }));
 vi.mock('../context/OSContext', () => ({ useOS: () => ({
     apiConfig: { baseUrl: 'https://example.invalid/v1', model: 'm' }, userProfile: { name: '小明' }, addToast: mocks.toast,
 }) }));
 vi.mock('./apiSlots', () => ({ resolveGlobalMainApi: (api: unknown) => api, isRunnableLlmApi: () => true }));
 vi.mock('./safeApi', () => ({ safeFetchJson: mocks.fetch }));
 vi.mock('./analytics', () => ({ trackEvent: mocks.track }));
-// 头像走群头像同一条路：processImage 压缩 → migrateDataUrlToRef 存成令牌
-vi.mock('./file', () => ({ processImage: mocks.processImage }));
-vi.mock('./blobRef', async importOriginal => ({ ...(await importOriginal<typeof import('./blobRef')>()), migrateDataUrlToRef: mocks.toRef }));
+vi.mock('./file', () => ({ processImageToBlob: mocks.compress, isAnimatedImage: async () => false }));
+vi.mock('./blobRef', async importOriginal => ({ ...(await importOriginal<typeof import('./blobRef')>()), putImageBlobDeduped: mocks.store }));
 import GroupNpcEditor from '../components/chat/GroupNpcEditor';
 
 const reply = (content: string) => ({ choices: [{ message: { content }, finish_reason: 'stop' }] });
@@ -68,18 +67,51 @@ describe('群友头像', () => {
     const npc = { id: 'npc_a', name: '阿杰', persona: '', createdAt: 1 };
     const applied = () => onChange.mock.calls.at(-1)![0]([npc])[0];
 
-    it('点头像选图：和群头像同一条路压缩并存成令牌', async () => {
-        mocks.processImage.mockResolvedValueOnce('data:image/jpeg;base64,AAA');
-        mocks.toRef.mockResolvedValueOnce('blobref:b_npc');
+    const pick = async () => {
+        vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:pick', revokeObjectURL: () => {} }));
         await render([npc]);
         await act(async () => (host.querySelector('[aria-label="更换阿杰的头像"]') as HTMLButtonElement).click());
         const input = host.querySelector('input[type="file"]') as HTMLInputElement;
         const file = new File(['x'], 'a.png', { type: 'image/png' });
         Object.defineProperty(input, 'files', { value: [file], configurable: true });
         await act(async () => input.dispatchEvent(new Event('change', { bubbles: true })));
-        expect(mocks.processImage).toHaveBeenCalledWith(file);
-        expect(mocks.toRef).toHaveBeenCalledWith('data:image/jpeg;base64,AAA');
+        const photo = document.querySelector('dialog img') as HTMLImageElement;
+        Object.defineProperties(photo, { naturalWidth: { value: 400 }, naturalHeight: { value: 300 } });
+        await act(async () => photo.dispatchEvent(new Event('load')));
+        return file;
+    };
+    const keepOriginal = () => act(async () => Array.from(document.querySelectorAll<HTMLButtonElement>('dialog button')).find(b => b.textContent === '使用原图')!.click());
+
+    it('选图后先进裁剪页，确认后才把成品存成令牌写进草稿', async () => {
+        const product = new Blob(['small'], { type: 'image/jpeg' });
+        mocks.compress.mockResolvedValueOnce(product);
+        mocks.store.mockResolvedValueOnce({ token: 'blobref:b_npc', reused: false });
+        const file = await pick();
+        expect(mocks.store).not.toHaveBeenCalled();
+        expect(onChange).not.toHaveBeenCalled();
+        await keepOriginal();
+        expect(mocks.compress).toHaveBeenCalledWith(file);
+        expect(mocks.store).toHaveBeenCalledWith(product);
         expect(applied().avatar).toBe('blobref:b_npc');
+        expect(document.querySelector('dialog')).toBeNull();
+        await act(async () => root.unmount());
+    });
+
+    it('保存失败时裁剪页留着并显示原因，可以直接再试', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const failure = Object.assign(new Error('quota'), { name: 'QuotaExceededError' });
+        mocks.compress.mockResolvedValue(new Blob(['small']));
+        mocks.store.mockRejectedValueOnce(failure).mockResolvedValueOnce({ token: 'blobref:b_npc', reused: false });
+        await pick();
+        await keepOriginal();
+        expect(document.querySelector('dialog [role="alert"]')!.textContent).toBe('存储空间不足，图片未保存');
+        expect(warn.mock.calls.at(-1)).toContain(failure);
+        expect(onChange).not.toHaveBeenCalled();
+        expect(mocks.toast).not.toHaveBeenCalled();
+        await keepOriginal();
+        expect(applied().avatar).toBe('blobref:b_npc');
+        expect(document.querySelector('dialog')).toBeNull();
+        warn.mockRestore();
         await act(async () => root.unmount());
     });
 

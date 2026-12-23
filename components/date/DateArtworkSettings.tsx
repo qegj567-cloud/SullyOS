@@ -4,6 +4,7 @@ import type { CharacterProfile } from '../../types';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { processImageToBlob } from '../../utils/file';
+import { imageFailure } from '../../hooks/useImagePicker';
 import { putImageBlob } from '../../utils/blobRef';
 import Modal from '../os/Modal';
 import TokenImg from '../os/TokenImg';
@@ -80,7 +81,7 @@ export default function DateArtworkSettings({ char }: { char: CharacterProfile }
         try {
             const blob = await processImageToBlob(file, destination.kind === 'sprite' ? undefined : { skipCompression: true });
             saveImage(destination, await putImageBlob(blob));
-        } catch (cause) { setError(cause instanceof Error ? cause.message : '图片上传失败，请重试'); }
+        } catch (cause) { setError(imageFailure('见面图片', cause, file)); }
         finally { setBusy(false); if (fileInput.current) fileInput.current.value = ''; }
     };
     const saveUrl = () => {

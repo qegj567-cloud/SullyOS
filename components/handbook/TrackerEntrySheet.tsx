@@ -7,17 +7,22 @@
  *   options → 横排 pill 按钮(可带 emoji)
  *   text    → 单行 textarea
  *   boolean → 开关
- *   photo   → 文件 → base64 缩略
+ *   photo   → 压缩后存进图片池，字段里放令牌(旧记录是 base64,照常显示)
  *
  * 这一个组件覆盖所有 tracker 的输入需求,不必每加一个 tracker 写一个 sheet
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Tracker, TrackerEntry, TrackerField } from '../../types';
 import { PAPER_TONES, SERIF_STACK, CUTE_STACK, WashiTape } from './paper';
 import { HeartSticker, StarSticker } from './stickers';
 import { Trash, X, FloppyDisk } from '@phosphor-icons/react';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
+import { useImagePicker } from '../../hooks/useImagePicker';
+import { useImageViewer } from '../os/ImageViewer';
+import TokenImg from '../os/TokenImg';
+import { putImageBlob } from '../../utils/blobRef';
+import { processImageToBlob } from '../../utils/file';
 
 interface Props {
     visible: boolean;
@@ -39,9 +44,16 @@ const TrackerEntrySheet: React.FC<Props> = ({
         setValues(existingEntry?.values || {});
     }, [existingEntry, visible]);
 
-    if (!visible) return null;
-
     const setField = (key: string, v: any) => setValues(prev => ({ ...prev, [key]: v }));
+
+    const photoField = useRef('');
+    const photoPicker = useImagePicker('手账打卡照片', async file => {
+        const key = photoField.current;
+        setField(key, await putImageBlob(await processImageToBlob(file)));
+    });
+    const { show: showPhoto, viewer: photoViewer } = useImageViewer();
+
+    if (!visible) return null;
 
     const renderField = (field: TrackerField) => {
         const v = values[field.key];
@@ -181,33 +193,30 @@ const TrackerEntrySheet: React.FC<Props> = ({
                 );
             case 'photo':
                 return (
-                    <label
-                        className="flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer"
+                    <div
+                        className="flex items-center gap-3 px-3 py-2 rounded-lg"
                         style={{
                             background: 'rgba(253,246,231,0.6)',
                             border: `1.5px dashed ${PAPER_TONES.spine}`,
                         }}
                     >
-                        <input
-                            type="file"
-                            accept="image/*"
-                            className="hidden"
-                            onChange={async e => {
-                                const file = e.target.files?.[0];
-                                if (!file) return;
-                                const reader = new FileReader();
-                                reader.onload = ev => setField(field.key, ev.target?.result);
-                                reader.readAsDataURL(file);
-                            }}
-                        />
-                        {v
-                            ? <img src={v} alt="" className="w-16 h-16 rounded object-cover" />
-                            : <div className="w-16 h-16 flex items-center justify-center text-2xl" style={{ color: PAPER_TONES.inkFaint }}>📷</div>
-                        }
-                        <span className="text-[12px]" style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}>
-                            {v ? '换一张' : '拍摄或选择照片'}
-                        </span>
-                    </label>
+                        {v && (
+                            <button type="button" aria-label="查看大图" className="shrink-0" onClick={() => showPhoto([{ sources: [v], name: tracker.name }])}>
+                                <TokenImg value={v} alt="" className="w-16 h-16 rounded object-cover" />
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            disabled={photoPicker.reading}
+                            onClick={() => { photoField.current = field.key; photoPicker.open(); }}
+                            className="flex flex-1 items-center gap-3 self-stretch text-left"
+                        >
+                            {!v && <span className="w-16 h-16 flex items-center justify-center text-2xl" style={{ color: PAPER_TONES.inkFaint }}>📷</span>}
+                            <span className="text-[12px]" style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}>
+                                {photoPicker.reading && photoField.current === field.key ? '处理中…' : v ? '换一张' : '拍摄或选择照片'}
+                            </span>
+                        </button>
+                    </div>
                 );
         }
     };
@@ -216,7 +225,8 @@ const TrackerEntrySheet: React.FC<Props> = ({
         onSave(values);
     };
 
-    return (
+    return (<>
+        {photoPicker.input}
         <div
             className="absolute inset-0 z-50 flex items-end justify-center"
             style={{ background: 'rgba(122,90,114,0.4)', backdropFilter: 'blur(6px)' }}
@@ -315,7 +325,8 @@ const TrackerEntrySheet: React.FC<Props> = ({
                     </button>
                     <button
                         onClick={handleSave}
-                        className="flex-1 flex items-center justify-center gap-2 py-3 rounded-full text-[13px] font-bold active:scale-95 transition"
+                        disabled={photoPicker.reading}
+                        className="flex-1 flex items-center justify-center gap-2 py-3 rounded-full text-[13px] font-bold active:scale-95 transition disabled:opacity-60"
                         style={{
                             ...CUTE_STACK,
                             background: `linear-gradient(135deg, ${tracker.color} 0%, ${PAPER_TONES.accentBlush} 100%)`,
@@ -330,7 +341,8 @@ const TrackerEntrySheet: React.FC<Props> = ({
             </div>
             {confirmDialog}
         </div>
-    );
+        {photoViewer}
+    </>);
 };
 
 export default TrackerEntrySheet;

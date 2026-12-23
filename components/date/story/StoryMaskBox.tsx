@@ -1,9 +1,12 @@
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { ArrowLeft, FloppyDisk, Plus, Trash, UserCircle } from '@phosphor-icons/react';
 import type { CharacterProfile, StoryTheaterMask, StoryTheaterMaskSelection, UserProfile } from '../../../types';
 import { createStoryTheaterMaskDraft } from '../../../utils/storyTheater';
 import TokenImg from '../../os/TokenImg';
+import { useCropPicker } from '../../os/ImageCropDialog';
+import { useOS } from '../../../context/OSContext';
 import { useConfirmDialog } from '../../../hooks/useConfirmDialog';
+import { putImageBlob } from '../../../utils/blobRef';
 
 interface Props {
     user: UserProfile;
@@ -21,8 +24,9 @@ const StoryMaskBox: React.FC<Props> = ({ user, characters, masks, selected, onSe
     const [draft, setDraft] = useState<StoryTheaterMask | null>(null);
     const [saving, setSaving] = useState(false);
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
-    const imageInput = useRef<HTMLInputElement>(null);
+    const { addToast } = useOS();
     const patch = (updates: Partial<StoryTheaterMask>) => setDraft(current => current ? { ...current, ...updates, updatedAt: Date.now() } : current);
+    const avatarPicker = useCropPicker('剧场人物', async blob => patch({ avatar: await putImageBlob(blob) }), { round: true });
 
     const save = async () => {
         if (!draft?.name.trim()) return;
@@ -32,6 +36,9 @@ const StoryMaskBox: React.FC<Props> = ({ user, characters, masks, selected, onSe
             await onSave(next);
             onSelect({ type: 'custom', id: next.id });
             setDraft(next);
+        } catch (error) {
+            console.warn('[story-mask] 原创人物保存失败', error);
+            addToast('原创人物保存失败，请重试', 'error');
         } finally { setSaving(false); }
     };
 
@@ -76,16 +83,16 @@ const StoryMaskBox: React.FC<Props> = ({ user, characters, masks, selected, onSe
                 {draft && <section className='mt-8 pt-6 border-t border-slate-200'>
                     <div className='flex items-center justify-between'><div><div className='text-[9px] tracking-[.2em] uppercase font-bold text-violet-500'>Custom mask</div><h2 className='text-lg font-semibold'>{masks.some(mask => mask.id === draft.id) ? '编辑原创人物' : '新建原创人物'}</h2></div>{masks.some(mask => mask.id === draft.id) && <button onClick={async () => { const target = draft; const ok = await requestConfirm({ title: `删除原创人物「${target.name.trim() || '未命名'}」？`, message: '删除后该身份将从面具箱移除，无法恢复（已开始的剧情仍保留既有文本）。', confirmText: '确认删除', variant: 'danger' }); if (!ok) return; await onDelete(target); if (selected.type === 'custom' && selected.id === target.id) onSelect({ type: 'user' }); setDraft(null); }} className='w-9 h-9 rounded-full grid place-items-center text-rose-500'><Trash size={17} /></button>}</div>
                     <div className='mt-4 grid grid-cols-[72px_1fr] gap-4 items-start'>
-                        <button onClick={() => imageInput.current?.click()} className='w-[72px] h-[72px] rounded-full overflow-hidden bg-white border border-slate-200 grid place-items-center'>{draft.avatar ? <TokenImg value={draft.avatar} alt='' className='w-full h-full object-cover' /> : <UserCircle size={36} className='text-slate-300' />}</button>
+                        <button type='button' onClick={avatarPicker.open} disabled={avatarPicker.reading} aria-label='人物头像' className='w-[72px] h-[72px] rounded-full overflow-hidden bg-white border border-slate-200 grid place-items-center'>{draft.avatar ? <TokenImg value={draft.avatar} alt='' className='w-full h-full object-cover' /> : <UserCircle size={36} className='text-slate-300' />}</button>
                         <div className='space-y-3'><input value={draft.name} onChange={event => patch({ name: event.target.value })} placeholder='人物名字' className='w-full px-3 py-2.5 rounded-xl bg-white border border-slate-200 text-sm outline-none' /><input value={draft.description} onChange={event => patch({ description: event.target.value })} placeholder='身份、外貌、与其他人的关系' className='w-full px-3 py-2.5 rounded-xl bg-white border border-slate-200 text-xs outline-none' /></div>
                     </div>
-                    <input ref={imageInput} type='file' accept='image/*' className='hidden' onChange={event => { const file = event.target.files?.[0]; event.currentTarget.value = ''; if (!file) return; const reader = new FileReader(); reader.onload = () => patch({ avatar: String(reader.result || '') }); reader.readAsDataURL(file); }} />
                     <label className='block mt-4'><span className='text-[10px] font-bold text-slate-500'>核心性格与行动边界</span><textarea value={draft.coreInstruction || ''} onChange={event => patch({ coreInstruction: event.target.value })} className='mt-1 w-full min-h-28 p-3 rounded-xl bg-white border border-slate-200 text-xs leading-6 resize-y outline-none' placeholder='这个人通常怎样判断、说话和行动？' /></label>
                     <label className='block mt-4'><span className='text-[10px] font-bold text-slate-500'>所属世界观</span><textarea value={draft.worldview || ''} onChange={event => patch({ worldview: event.target.value })} className='mt-1 w-full min-h-24 p-3 rounded-xl bg-white border border-slate-200 text-xs leading-6 resize-y outline-none' placeholder='时代、身份背景、特殊规则……' /></label>
                     <button onClick={save} disabled={saving || !draft.name.trim()} className='mt-5 w-full py-3.5 rounded-2xl bg-slate-900 text-white text-xs font-bold flex items-center justify-center gap-2 disabled:opacity-30'><FloppyDisk size={15} />{saving ? '保存中' : '保存并佩戴'}</button>
                 </section>}
             </div>
         </main>
+        {avatarPicker.element}
         {confirmDialog}
     </div>;
 };
