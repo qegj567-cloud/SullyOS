@@ -212,7 +212,8 @@ const REQUIRED_WORKER_VERSION = '4.0.0-next.5';
 // 4.0.0 是 next.9 的正式版，代码没有变化。
 // 4.1.0 加了传输压缩、不带 metadata 的任务查询和「状态没变只传哈希」。前两样按特性位自动启用，即时对话的
 // 去重由 bundle 版本把关，旧部署上照原来的写法传，门槛不抬。
-const WORKER_VERSION_LAG_ACK = '4.1.0';
+// 4.1.1 只改「只带哈希的条目怎么算进存储上限」。设了上限的只有聊天图片池，图片每次都传完整内容，用不上，门槛不抬。
+const WORKER_VERSION_LAG_ACK = '4.1.1';
 
 /** 手动部署的图文教程，收在「曾使用过或正在使用 → 手动部署」页里，点开才出现。 */
 const MANUAL_SETUP_TUTORIAL_URL = 'https://discord.com/channels/1487742660314923100/1533520151784460449';

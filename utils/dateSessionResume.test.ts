@@ -11,6 +11,7 @@ vi.mock('../context/OSContext', () => ({ useOS: () => ({
 }) }));
 vi.mock('../components/date/DateSettings', () => ({ default: () => null }));
 import DateSession, { rebuildDateState } from '../components/date/DateSession';
+import { announceLlmRetry, bindLlmRetryNotice } from './llmRetryNotice';
 
 const OLD_REPLY = '[normal] 第一句。\n[normal] 第二句。\n[normal] 第三句。';
 const row = (id: number, content: string) => ({
@@ -24,12 +25,12 @@ document.body.append(host);
 let root = createRoot(host);
 afterEach(async () => { await act(async () => root.unmount()); root = createRoot(host); });
 
-const mount = async (messages: any[], snapshotRef: React.MutableRefObject<DateState | null>, initialState: DateState) => {
+const mount = async (messages: any[], snapshotRef: React.MutableRefObject<DateState | null>, initialState: DateState, extra: object = {}) => {
     const props = {
         char: { id: 'c', name: '角色', avatar: '' }, userProfile: { name: '用户' }, encounterId: 'e', peekStatus: '',
         onSendMessage: async () => '', onReroll: async () => '', onExit: () => {}, onEditMessage: () => {},
         onDeleteMessage: () => {}, onDeleteMessages: async () => {}, onSettings: () => {},
-        initialState, snapshotRef,
+        initialState, snapshotRef, ...extra,
     };
     await act(async () => root.render(React.createElement(DateSession, { ...props, messages } as any)));
     return (next: any[]) => act(async () => root.render(React.createElement(DateSession, { ...props, messages: next } as any)));
@@ -111,4 +112,18 @@ it('等的是重掷：失败后重试仍是重掷', async () => {
     await mountRestored(Promise.reject(new Error('云端超时')), 'reroll', [userRow(1), row(2, OLD_REPLY)], { onReroll });
     await act(async () => { button('重试')!.click(); });
     expect(onReroll).toHaveBeenCalledOnce();
+});
+
+it('等回复期间自动重试：提示写在停止按钮那一条里，等完收起', async () => {
+    const { signal } = new AbortController();
+    bindLlmRetryNotice(signal, 'date:c');
+    await mount([], { current: null }, restoredAtSecondLine(), { pendingTurn: new Promise(() => {}), onStopGeneration: () => true });
+    const stop = () => host.querySelector('button[aria-label="停止生成"]')!;
+    expect(stop().textContent).toBe('停止生成');
+    let done!: () => void;
+    await act(async () => { done = announceLlmRetry(signal, 1); });
+    expect(stop().textContent).toBe('服务繁忙，正在重试（1/2）停止生成');
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('服务繁忙，正在重试（1/2）');
+    await act(async () => done());
+    expect(stop().textContent).toBe('停止生成');
 });

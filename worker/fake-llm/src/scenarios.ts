@@ -29,6 +29,8 @@ export interface ReplyPlan {
     charsPerPiece?: number;
     promptTokens: number;
     completionTokens: number;
+    /** 同一份请求前几次先回 503，次数记在 index.ts。 */
+    busyFirst?: number;
 }
 
 export type Plan =
@@ -365,6 +367,7 @@ export const SCENARIOS: Record<string, ScenarioDef> = {
             return openAiError(status, `Upstream returned ${status} (fake-llm).`, 'server_error', `fake_${status}`);
         },
     },
+    'busy-twice': { describe: '同一份请求前两次回 503，第三次正常回复（测自动重试）', build: ctx => reply(ctx, BASIC_LINES(ctx).join('\n'), { busyFirst: 2 }) },
     hang: {
         describe: '连响应头都不回，默认 30 分钟后才断。例：hang-90s',
         param: /^hang-(\d+(?:ms|s|m))$/, examples: ['hang'],
@@ -409,7 +412,7 @@ export function listModelIds(): string[] {
         if (def.param) ids.push(...(def.examples ?? []));
         else ids.push(name);
     }
-    ids.push('error-500@emotion', 'bad-json@emotion', 'delay-6m@emotion');
+    ids.push('error-500@emotion', 'bad-json@emotion', 'delay-6m@emotion', 'busy-twice@emotion');
     return ids.map(id => MODEL_PREFIX + id);
 }
 

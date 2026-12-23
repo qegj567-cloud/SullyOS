@@ -245,6 +245,19 @@ describe('神经链接：记忆页的几种生成', () => {
         expect(latest().memories.filter(item => item.date >= '2026-03-02').map(item => item.summary).sort()).toEqual(['三日总结', '二日总结', '四日总结']);
     }, 12_000);
 
+    it('批量总结：服务商一直忙时停下，后面的日期一起记为未完成', async () => {
+        chatDays([2, 3, 4]);
+        await open();
+        vi.mocked(safeFetchJson).mockResolvedValueOnce(completion('二日总结'))
+            .mockRejectedValue(Object.assign(new Error('API Error 503: overloaded'), { httpStatus: 503 }));
+        await startBatch();
+        await act(async () => { await vi.waitFor(() => expect(getGenerationState(batchKey).status).toBe('failed'), { timeout: 4000 }); });
+        expect(safeFetchJson).toHaveBeenCalledTimes(2);
+        expect(failed(batchKey)).toContain('未完成：2026-03-03、2026-03-04');
+        expect(failed(batchKey)).toContain('服务商繁忙');
+        expect(recallRunInput(batchKey)).toMatchObject({ dates: ['2026-03-03', '2026-03-04'] });
+    }, 12_000);
+
     it('批量总结：停止后已完成的留着，离开再回来能看到进度，继续时只跑剩下的', async () => {
         chatDays([2, 3, 4]);
         await open();

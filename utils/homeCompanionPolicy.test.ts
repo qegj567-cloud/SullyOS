@@ -4,7 +4,7 @@ import {quietCompanion} from './homeCompanion';
 const mocks=vi.hoisted(()=>({read:vi.fn(),save:vi.fn(),plates:vi.fn()}));
 vi.mock('./db',()=>({DB:{getAssetRaw:mocks.read,saveAssetRaw:mocks.save}}));
 vi.mock('./memoryPalace/db',()=>({RoomPlateDB:{getByCharId:mocks.plates}}));
-vi.mock('./safeApi',()=>({safeResponseJson:(r:Response)=>r.json()}));
+vi.mock('./safeApi',()=>({safeFetchJson:async(url:string,init:any)=>(await fetch(url,init)).json()}));
 const char={id:'c',name:'C',memoryPalaceEnabled:true} as any,user={name:'U'} as any,api={baseUrl:'https://example.test/v1',model:'fake',apiKey:'test'} as any;
 const policy={approach:.8,follow:.4,sit:.6,warmth:.9};
 let fetcher:ReturnType<typeof vi.fn>;

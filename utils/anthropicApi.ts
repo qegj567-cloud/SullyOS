@@ -135,7 +135,7 @@ const formatAnthropicErrorPayload = (err: any, fallback: string): string => {
     return msg || type || fallback;
 };
 
-/** 流里的错误事件只带类型，换回官方文档里对应的状态码，界面才说得出是 Key、额度还是限流。 */
+/** 流里的错误事件、200 里装着的整包错误都只带类型，换回官方文档里对应的状态码，界面才说得出是 Key、额度还是限流。 */
 const STREAM_ERROR_STATUS: Record<string, number | undefined> = {
     invalid_request_error: 400, authentication_error: 401, billing_error: 402, permission_error: 403, not_found_error: 404,
     request_too_large: 413, rate_limit_error: 429, api_error: 500, timeout_error: 504, overloaded_error: 529,
@@ -157,7 +157,7 @@ export function fromAnthropicMessage(message: any): any {
 function convertAnthropicStream(response: Response): Response {
     const reader = response.body!.getReader();
     const decoder = new TextDecoder(), encoder = new TextEncoder();
-    let pending = '', eventData: string[] = [], stopped = false, id = '', model = '', usage: any = {}, emitted = 0;
+    let pending = '', eventData: string[] = [], stopped = false, id = '', model = '', usage: any = {}, emitted = 0, hadOutput = false;
     const toolIndices = new Map<number,number>(); const thinking = new Map<number,Block>();
     const blocks = new Map<number,Block>(), toolJson = new Map<number,string>();
     const emitEvent = (controller: ReadableStreamDefaultController<Uint8Array>) => {
@@ -167,7 +167,7 @@ function convertAnthropicStream(response: Response): Response {
         if (event.type === 'error') {
             throw Object.assign(
                 Error(`API Error: ${formatAnthropicErrorPayload(event.error, 'Anthropic 流式错误')}`),
-                { __sullyUpstreamStreamError: true, httpStatus: STREAM_ERROR_STATUS[event.error?.type] },
+                { __sullyUpstreamStreamError: true, httpStatus: STREAM_ERROR_STATUS[event.error?.type], __sullyHadOutput: hadOutput },
             );
         }
         let delta: any = {}, end: string | null = null;
@@ -196,6 +196,7 @@ function convertAnthropicStream(response: Response): Response {
         }
         if (Object.keys(delta).length || stopped || event.type === 'message_delta') {
             emitted++;
+            hadOutput ||= !!(delta.content || delta.reasoning_content || delta.tool_calls);
             const {__stop_reason,...reportedUsage}=usage;
             controller.enqueue(encoder.encode(`data: ${JSON.stringify({id,model,object:'chat.completion.chunk',choices:[{index:0,delta,finish_reason:end}],usage:anthropicUsage(reportedUsage)})}\n\n`));
         }
@@ -269,7 +270,7 @@ export async function fetchLlm(resource: RequestInfo | URL, init?: LlmRequestIni
         });
     }
     if (message?.type === 'error' || (message?.error && !message?.content)) {
-        const syntheticStatus = 502;
+        const syntheticStatus = STREAM_ERROR_STATUS[message.error?.type] ?? 502;
         if (info) info.status = syntheticStatus;
         return new Response(rawText, {
             status: syntheticStatus,

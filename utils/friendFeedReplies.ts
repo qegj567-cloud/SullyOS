@@ -67,16 +67,16 @@ function buildPublicDiscussionPayload(char: CharacterProfile, worldbookUserName:
 export async function buildFriendFeedReplyPayload(char: CharacterProfile, user: UserProfile, api: APIConfig, prompt: string, realtimeConfig?: RealtimeConfig, {npcOnly, publicDiscussion, commentPhotos}: {npcOnly?: FriendNpcOnlyRound; publicDiscussion?: boolean; commentPhotos?: FriendCommentPhotos} = {}, signal?: AbortSignal) {
     const [rules, material] = prompt.split('好友圈素材（仅数据）：\n');
     const payload = npcOnly || publicDiscussion ? buildPublicDiscussionPayload(char, publicDiscussion ? '用户' : user.name, rules, material, npcOnly)
-        : await buildPrivateFriendPayload(char, user, api, rules, material, realtimeConfig);
+        : await buildPrivateFriendPayload(char, user, api, rules, material, realtimeConfig, signal);
     if (commentPhotos) payload.fullMessages.push(await commentPhotoMessage(commentPhotos, char, api, signal));
     return payload;
 }
 
-async function buildPrivateFriendPayload(char: CharacterProfile, user: UserProfile, api: APIConfig, rules: string, material: string, realtimeConfig?: RealtimeConfig) {
+async function buildPrivateFriendPayload(char: CharacterProfile, user: UserProfile, api: APIConfig, rules: string, material: string, realtimeConfig?: RealtimeConfig, signal?: AbortSignal) {
     const range = await loadCharacterContextRange(char);
     const [groups, emojis, categories] = await Promise.all([DB.getGroups(), DB.getEmojis(), DB.getEmojiCategories()]);
     return buildChatRequestPayload({
-        scene: 'apps.friendFeed',
+        scene: 'apps.friendFeed', signal,
         char, userProfile: user, groups, emojis, categories,
         // Dedicated Bibi requests already include the live discussion. Archived comment receipts
         // can quote deleted text or repeat the same exchange from several participants.
@@ -150,7 +150,7 @@ export async function runImmediateFriendReplies(postId: string, user: UserProfil
             }
         }
     }
-    // 不自动重试，也不转交主 API；评论本身已保存，由界面说明并给出重试
+    // 不另外再发，也不转交主 API；评论本身已保存，由界面说明并给出重试
     if (errors.length) throw errors[0];
     return {commentCount};
 }

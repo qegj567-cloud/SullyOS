@@ -26,6 +26,7 @@ import { MemoryNodeDB, RoomPlateDB, loadOrCreatePlate, mutatePlate } from './db'
 import type { LightLLMConfig } from './pipeline';
 import { safeFetchJson } from '../safeApi';
 import { describeOutputLimit } from '../outputLimit';
+import { isStillBusy } from '../requestFailure';
 import { throwIfAborted } from '../abortSignal';
 import { getLocalDateKey } from '../localDate';
 import { isExplicitEmptyArray } from './jsonUtils';
@@ -587,6 +588,7 @@ export async function bootstrapPlatesFromHistory(
             attempted.add(i);
             nextBatch = Math.max(nextBatch, i + 1);
             failures.push({ batch: i, reason: e?.message || String(e), cause: e });
+            if (isStillBusy(e)) break; // 服务商一直忙：没轮到的批次留给下次续传
             continue;
         }
         // 判过"该不该上门牌"的历史节点打标退场：不再进后续消化的送审候选，

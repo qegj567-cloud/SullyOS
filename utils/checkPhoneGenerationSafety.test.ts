@@ -73,7 +73,7 @@ beforeEach(async () => {
     failUpdate = '';
     vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise<Response>(resolve => calls.push({
         resolve: content => resolve(Response.json({ choices: [{ message: { content } }] })),
-        fail: () => resolve(new Response('busy', { status: 503 })),
+        fail: () => resolve(new Response('busy', { status: 504 })),
     })));
     mocks.useOS.mockImplementation(() => ({
         characters, activeCharacterId: 'a', characterGroups: [], apiPresets: [],

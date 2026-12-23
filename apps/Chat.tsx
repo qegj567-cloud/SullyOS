@@ -11,6 +11,7 @@ import { subscribePageForeground } from '../utils/pageForeground';
 import {homePhoneAppearance,HOME_PHONE_BUBBLES} from './room3d/homePhoneAppearance';
 
 import { publishReplyDisplay, stopReplyRuns } from '../utils/chatReplyCancellation';
+import { usePetChatView } from '../utils/desktopPet/chatActivity';
 import { stopInstantChat } from '../utils/amsgInstantChat';
 import {resolvePsycheAppearance} from '../utils/psycheAppearance';
 import { readThinkingTranslation, translateThinkingMessage } from '../utils/thinkingTranslation';
@@ -47,6 +48,7 @@ import { getCloudGenJob } from '../utils/cloudGen/registry';
 import { isScheduleFeatureOn, isScheduleGeneratingFor, requestDailySchedule, SCHEDULE_LANDED_EVENT, subscribeScheduleGenerating, type ScheduleLandedEventDetail } from '../utils/scheduleGenerator';
 import { CONTRACT_APPOINTMENTS_CHANGED } from '../utils/contractAppointments';
 import { editDailyScheduleSlot, getDailyScheduleForChar } from '../utils/dailySchedule';
+import { useLlmRetryNotice } from '../hooks/useLlmRetryNotice';
 import { useLocalDateKey } from '../hooks/useLocalDateKey';
 import { resolveCharTimeZone } from '../utils/timezone';
 import { generateSlotTheater, isSameSlot, theaterGenerationKey, withLatestTheater } from '../utils/theaterGenerator';
@@ -615,6 +617,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         updateCharacter,
         updateUserProfile,
     });
+    const retryNotice = useLlmRetryNotice(`chat:${char?.id}`);
     const isTypingRef = useRef(isTyping);
     isTypingRef.current = isTyping;
 
@@ -3732,6 +3735,14 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         }
         return null;
     }, [renderedMessages]);
+    usePetChatView(
+        activeApp === AppID.Chat && !homePhone && !liveTrial && !profileOpen && !selectionMode && modalType === 'none'
+            && !browsingHistory && activeCharacterId === char?.id
+            ? activeCharacterId : undefined,
+        isTyping || (instantChatPending && activeCharIdRef.current === activeCharacterId),
+        lastNonSystemRenderedMessage && lastNonSystemRenderedMessage.charId === activeCharacterId && isModelReply(lastNonSystemRenderedMessage)
+            ? lastNonSystemRenderedMessage.id : undefined,
+    );
 
     const sendProgressInList = useMemo(() => sendProgress?.messageId != null
         && renderedMessages.some(message => message.id === sendProgress.messageId && message.role === 'user'),
@@ -4221,7 +4232,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     <div className="flex items-end gap-3 px-3 mb-6 animate-fade-in">
                         <button type="button" onClick={openCharacterProfile} aria-label={`查看${char.name}的角色名片`} className="shrink-0"><TokenImg value={char.avatar} className={chatPendingAvatarClass} /></button>
                         <div className="bg-white px-4 py-3 rounded-2xl shadow-sm">
-                            {inboxStatus ? (
+                            {retryNotice ? (
+                                <div role="status" className="text-xs text-slate-500 font-medium">{retryNotice}</div>
+                            ) : inboxStatus ? (
                                 <div role="status" className="flex items-center gap-2 text-xs text-slate-500 font-medium">
                                     <span className="h-3 w-3 shrink-0 rounded-full border-2 border-slate-300 border-t-slate-500 animate-spin" aria-hidden="true" />
                                     {inboxStatus}

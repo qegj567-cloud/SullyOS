@@ -55,7 +55,7 @@ it('刷新失败保留原来的页面并提示；刷新成功才换掉', async (
     await answer(0, page('第一版'));
     await act(async () => button('刷新')!.click());
     expect(host.textContent).toContain('第一版');
-    await answer(1, new Response('busy', { status: 503 }));
+    await answer(1, new Response('busy', { status: 504 }));
     expect(host.textContent).toContain('第一版');
     expect(host.querySelector('[role=alert]')).not.toBeNull();
     expect(toast).not.toHaveBeenCalled();

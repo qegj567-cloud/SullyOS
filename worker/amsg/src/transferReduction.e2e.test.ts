@@ -1,11 +1,12 @@
 /**
  * 上行去重与压缩的端到端回归：真前端打包、真上游、真加密、真 SQLite。
  *
- * 钉三件事：
+ * 钉四件事：
  *   1. 省流量的写法（模板引用聊天内容、情绪评估提示词只留一份、很少变的状态只带哈希、信封压缩）
  *      不改变发给模型的任何一个字节，和旧写法跑出来的请求体逐字节相同；
  *   2. 云端说缺什么就补什么：哈希没命中补完整内容，图和状态两种 409 先后出现也各自补得上；
- *   3. 记着的特性位比 Worker 实际支持的新时，自己发的请求能退回不压缩，任务不会建两条。
+ *   3. 记着的特性位比 Worker 实际支持的新时，自己发的请求能退回不压缩，任务不会建两条；
+ *   4. 一次请求查库的次数不超过免费套餐的上限，清空云端时在途的同步不会把内容补回去；分批失败时每批的原因都留得下来。
  */
 import { afterEach, expect, it, vi } from 'vitest';
 import { createRequire } from 'node:module';
@@ -14,7 +15,7 @@ import { ReiClient } from '@rei-standard/amsg-client';
 import { gunzipSync } from 'node:zlib';
 import { createD1Adapter, decryptFromStorage, deriveUserEncryptionKey } from '@rei-standard/amsg-server/cloudflare';
 import worker, { InstantTickDO } from './index';
-import { ActiveMsgClient, buildEmotionEvalPrompt } from '../../../utils/activeMsgClient';
+import { ActiveMsgClient, buildEmotionEvalPrompt, holdCloudWrites } from '../../../utils/activeMsgClient';
 import { ActiveMsgStore } from '../../../utils/activeMsgStore';
 import { AMSG_BUNDLE_VERSION } from '../../../utils/amsgBundleVersion';
 import { amsgStateNamespace, unpackStateValue } from '../../../utils/amsgFirePack';
@@ -32,12 +33,15 @@ afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(
 
 const createSqliteD1 = () => {
   const db = new DatabaseSync(':memory:');
+  /** 查了几次库。和 D1 同一个算法：一次 batch 算一次，不管里面几条语句。 */
+  const queries = { count: 0 };
   const statement = (sql: string, params: unknown[] = []): any => ({
     sql,
     bind: (...values: unknown[]) => statement(sql, values.map((v) => (v === undefined ? null : v))),
-    first: async () => db.prepare(sql).get(...params) ?? null,
-    all: async () => ({ results: db.prepare(sql).all(...params), success: true, meta: {} }),
+    first: async () => { queries.count += 1; return db.prepare(sql).get(...params) ?? null; },
+    all: async () => { queries.count += 1; return { results: db.prepare(sql).all(...params), success: true, meta: {} }; },
     run: async () => {
+      queries.count += 1;
       const info = db.prepare(sql).run(...params);
       return { success: true, meta: { changes: Number(info.changes), last_row_id: Number(info.lastInsertRowid) } };
     },
@@ -45,12 +49,14 @@ const createSqliteD1 = () => {
   const d1: any = {
     prepare: (sql: string) => statement(sql),
     batch: async (statements: any[]) => {
+      const before = queries.count;
       const results = [];
       for (const item of statements) results.push(/^\s*(SELECT|WITH)\b/i.test(item.sql) ? await item.all() : await item.run());
+      queries.count = before + 1;
       return results;
     },
   };
-  return { d1, db };
+  return { d1, db, queries };
 };
 
 /** 一份固定的中文「随机」文本：不重复，压缩率接近真实内容，两次跑出来一样。 */
@@ -88,7 +94,7 @@ interface SeenRequest { method: string; path: string; bytes: number; status: num
 const boot = async (options: { reportVersion?: string } = {}) => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
-  const { d1, db } = createSqliteD1();
+  const { d1, db, queries } = createSqliteD1();
   await createD1Adapter(d1).initSchema();
   const vapid = require_('web-push').generateVAPIDKeys();
   const env: any = {
@@ -196,7 +202,7 @@ const boot = async (options: { reportVersion?: string } = {}) => {
     return JSON.parse(await unpackStateValue(envelope.packedFirePack));
   };
   const taskCount = () => Number((db.prepare('SELECT COUNT(*) AS n FROM scheduled_messages').get() as { n: number }).n);
-  return { db, env, raw, requests, modelBodies, legacy, capabilities, fireInstant, readState, storedInput, taskCount };
+  return { db, queries, env, raw, requests, modelBodies, legacy, capabilities, fireInstant, readState, storedInput, taskCount };
 };
 
 type Scenario = Awaited<ReturnType<typeof makeScenario>>;
@@ -353,7 +359,11 @@ it('很少变的状态只带哈希：首轮补发一次，之后命中，内容�
   scenario.char.memories[0].summary = '又改了一次';
   world.requests.length = 0;
   await sync();
-  expect(puts().map((p) => p.state.entries.map((entry: any) => entry.key))).toEqual([['limits', 'fire_pack', 'tool_pack'], ['tool_pack']]);
+  // 第二趟整批再发一次，只有 tool_pack 换成完整内容；第一趟刚写进去的 fire_pack 只带哈希。
+  expect(puts().map((p) => p.state.entries.map((entry: any) => [entry.key, entry.value !== undefined]))).toEqual([
+    [['limits', true], ['fire_pack', true], ['tool_pack', false]],
+    [['limits', true], ['fire_pack', false], ['tool_pack', true]],
+  ]);
   expect(await unpackStateValue((await world.readState(namespace, 'tool_pack'))!)).toContain('又改了一次');
   world.db.close();
 }, 60_000);
@@ -416,5 +426,135 @@ it('表里缺内容哈希列、又没有 cron 来补：第一次没命中时就�
   };
   expect(await statuses()).toEqual([409, 202]);
   expect(await statuses()).toEqual([202]);
+  world.db.close();
+}, 60_000);
+
+const syncAll = (scenarios: Scenario[]) => ActiveMsgClient.syncCharFirePacks(scenarios.map(({ char, user, realtime }) => ({
+  char, config: char.activeMsg2Config, userProfile: user, groups: [], realtimeConfig: realtime,
+})));
+const statePuts = (requests: SeenRequest[]) => requests.filter((r) => r.method === 'PUT' && r.path === '/client-state');
+
+it('角色多、要补发、要删很多行、凭据多时，每个请求查库都不超过免费套餐的 50 次', async () => {
+  const world = await boot();
+  const scenarios: Scenario[] = [];
+  for (let i = 0; i < 9; i += 1) scenarios.push(await makeScenario(`char-transfer-many-${i}`));
+  await syncAll(scenarios);
+  for (const { char } of scenarios) char.memories[0].summary = '改过的总结';
+
+  // 批与批同时发，查询会混在一起数不清；排成一个接一个，逐个请求记数。
+  const direct = globalThis.fetch;
+  const perRequest: number[] = [];
+  let tail: Promise<unknown> = Promise.resolve();
+  vi.stubGlobal('fetch', (input: any, init?: any) => {
+    const run = tail.then(async () => {
+      world.queries.count = 0;
+      const response = await direct(input, init);
+      perRequest.push(world.queries.count);
+      return response;
+    });
+    tail = run.catch(() => {});
+    return run;
+  });
+  world.requests.length = 0;
+  await syncAll(scenarios);
+  expect(statePuts(world.requests).length).toBeGreaterThan(1);
+  for (const { char } of scenarios) {
+    expect(await unpackStateValue((await world.readState(amsgStateNamespace(char.id), 'tool_pack'))!)).toContain('改过的总结');
+  }
+
+  const charId = scenarios[0].char.id;
+  for (let i = 0; i < 30; i += 1) await ActiveMsgClient.writeClientStateValue(amsgStateNamespace(charId), `reasoning:${i}`, '想法');
+  expect((await ActiveMsgClient.clearCharClientState(charId)).length).toBeGreaterThanOrEqual(30);
+  expect(world.db.prepare('SELECT COUNT(*) AS n FROM client_state WHERE namespace = ?').get(amsgStateNamespace(charId))).toEqual({ n: 0 });
+
+  // 9 个角色各 3 条凭据。
+  const credRows = scenarios.flatMap(({ char }) => ['chat', 'emotion', 'memory'].map((slot) => ({
+    credId: `char:${char.id}/${slot}`, value: { apiUrl: 'https://llm.test/v1', apiKey: 'sk-main', primaryModel: 'main-model' },
+  })));
+  expect(await ActiveMsgClient.putLlmCredentials(credRows, { force: true })).toBe(27);
+  expect(world.db.prepare('SELECT COUNT(*) AS n FROM llm_credentials').get()).toEqual({ n: 27 });
+
+  expect(Math.max(...perRequest)).toBeGreaterThan(20); // 真的数到了
+  expect(Math.max(...perRequest)).toBeLessThanOrEqual(50);
+  world.db.close();
+}, 60_000);
+
+it('首发和补发之间点了清空：等补发写完再清，清完云端没有角色上下文', async () => {
+  const world = await boot();
+  const scenario = await makeScenario('char-transfer-wipe');
+  const direct = globalThis.fetch;
+  let clearing: Promise<unknown> | undefined;
+  vi.stubGlobal('fetch', async (input: any, init?: any) => {
+    const response = await direct(input, init);
+    // 云端还没有 tool_pack，首发必然要补发：趁它的回执还没交回去时清空。
+    if (!clearing && statePuts(world.requests).length === 1) {
+      clearing = ActiveMsgClient.clearClientState(undefined, { restoreToolConfig: false });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    return response;
+  });
+  world.requests.length = 0;
+  await syncAll([scenario]);
+  await clearing;
+
+  expect(world.requests.filter((r) => r.path === '/client-state' && r.method !== 'GET').map((r) => r.method)).toEqual(['PUT', 'PUT', 'DELETE']);
+  expect(world.db.prepare('SELECT COUNT(*) AS n FROM client_state').get()).toEqual({ n: 0 });
+  // 清完就恢复，下一次聊天照常同步。
+  await syncAll([scenario]);
+  expect(await world.readState(amsgStateNamespace(scenario.char.id), 'fire_pack')).toMatch(/^gz1:/);
+  world.db.close();
+}, 60_000);
+
+it('凭据分批登记到一半点了清空：后面的批次不再发，清完云端没有凭据', async () => {
+  const world = await boot();
+  const rows = Array.from({ length: 27 }, (_, i) => ({
+    credId: `char:char-wipe-${i}/chat`, value: { apiUrl: 'https://llm.test/v1', apiKey: 'sk-main', primaryModel: 'main-model' },
+  }));
+  const credRequests = () => world.requests.filter((r) => r.path === '/llm-credentials').map((r) => r.method);
+  const storedCount = () => (world.db.prepare('SELECT COUNT(*) AS n FROM llm_credentials').get() as { n: number }).n;
+  const direct = globalThis.fetch;
+  let clearing: Promise<unknown> | undefined;
+  vi.stubGlobal('fetch', async (input: any, init?: any) => {
+    const response = await direct(input, init);
+    // 第一批的回执还没交回去时清空。
+    if (!clearing && credRequests().length === 1) {
+      clearing = ActiveMsgClient.deleteLlmCredentials({ all: true });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    return response;
+  });
+  world.requests.length = 0;
+  await expect(ActiveMsgClient.putLlmCredentials(rows, { force: true })).rejects.toThrow('正在清空云端数据');
+  await clearing;
+  expect(credRequests()).toEqual(['PUT', 'DELETE']);
+  expect(storedCount()).toBe(0);
+
+  // 「重置全部数据」整段暂停：凭据同样写不上去，恢复后照常。
+  const release = holdCloudWrites();
+  await expect(ActiveMsgClient.putLlmCredentials(rows, { force: true })).rejects.toThrow('正在清空云端数据');
+  expect(storedCount()).toBe(0);
+  release();
+  await ActiveMsgClient.putLlmCredentials(rows, { force: true });
+  expect(storedCount()).toBe(27);
+  world.db.close();
+}, 60_000);
+
+it('几批同时失败：等各批都有结果再报错，每批的原因都进日志', async () => {
+  const world = await boot();
+  const scenarios: Scenario[] = [];
+  for (let i = 0; i < 9; i += 1) scenarios.push(await makeScenario(`char-transfer-fail-${i}`));
+  const direct = globalThis.fetch;
+  let failed = 0;
+  vi.stubGlobal('fetch', async (input: any, init?: any) => {
+    const request = input instanceof Request ? input : new Request(input, init);
+    if (request.method !== 'PUT' || !request.url.endsWith('/client-state')) return direct(request);
+    failed += 1;
+    throw new Error(`断网 ${failed}`);
+  });
+  vi.mocked(console.warn).mockClear();
+  await expect(syncAll(scenarios)).rejects.toThrow(/断网/);
+  expect(failed).toBe(3);
+  const logged = vi.mocked(console.warn).mock.calls.filter(([head]) => String(head).includes('批上传失败'));
+  expect(logged.map(([, , reason]) => (reason as Error).message).sort()).toEqual(['断网 1', '断网 2', '断网 3']);
   world.db.close();
 }, 60_000);

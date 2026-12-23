@@ -17,7 +17,7 @@ import TokenImg from '../components/os/TokenImg';
 import Modal, { MODAL_DANGER_BUTTON_CLASS, MODAL_PRIMARY_BUTTON_CLASS, MODAL_SECONDARY_BUTTON_CLASS, MODAL_DANGER_SOFT_BUTTON_CLASS } from '../components/os/Modal';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { safeFetchJson, extractJson, extractContent } from '../utils/safeApi';
-import { useGeneration } from '../hooks/useGeneration';
+import { generationText, useGeneration } from '../hooks/useGeneration';
 import GenerationStatus from '../components/os/GenerationStatus';
 import { getGenerationState, type GenerationTurn } from '../utils/generationRuns';
 import { throwIfAborted } from '../utils/abortSignal';
@@ -450,12 +450,13 @@ const RoomApp: React.FC = () => {
     const isInitializing = generation.running;
     useEffect(() => {
         if (!isInitializing) return;
-        const loadingTexts = [generation.label, "正在整理思绪...", "正在擦拭家具...", "正在生成全部物品记忆..."];
+        const loadingTexts = [generationText(generation), "正在整理思绪...", "正在擦拭家具...", "正在生成全部物品记忆..."];
         let textIdx = 0;
         setInitStatusText(loadingTexts[0]);
+        if (generation.notice) return; // 等重试时停在这句，不轮换
         const textInterval = setInterval(() => setInitStatusText(loadingTexts[++textIdx % loadingTexts.length]), 1200);
         return () => clearInterval(textInterval);
-    }, [isInitializing, generation.label]);
+    }, [isInitializing, generation.label, generation.notice]);
 
     // chibi 立绘 / 墙 / 地板都可能是 blobref 令牌，先解析成可直接渲染的 url（objectURL / http / data）。
     // ⚠️ 这三个是 hook，必须放在 select/home3D 的 early-return **之前**无条件调用——

@@ -16,6 +16,7 @@ const { reiClient } = vi.hoisted(() => ({
   reiClient: {
     init: vi.fn(),
     putClientState: vi.fn(),
+    syncClientState(entries: any): any { return this.putClientState(entries); },
     getClientState: vi.fn(),
     getCapabilities: vi.fn(),
     putLlmCredentials: vi.fn(),

@@ -7,7 +7,7 @@ import { useOS } from '../context/OSContext';
 import { CharacterProfile, GuidebookSession, GuidebookRound, GuidebookOption } from '../types';
 import { extractContent, extractJson } from '../utils/safeApi';
 import { requestCompletion } from '../utils/chatCompletion';
-import { useGeneration } from '../hooks/useGeneration';
+import { generationText, useGeneration } from '../hooks/useGeneration';
 import GenerationStatus from '../components/os/GenerationStatus';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
 import {
@@ -1695,7 +1695,7 @@ const GuidebookApp: React.FC = () => {
                 {playGen.running && (
                     <div className="flex items-center gap-2 text-xs" style={{ color: 'rgba(140,125,130,0.7)' }}>
                         <div className="w-4 h-4 rounded-full animate-spin" style={{ border: '2px solid rgba(200,185,190,0.3)', borderTopColor: '#b8909a' }} />
-                        <span role="status">{playGen.label}...</span>
+                        <span role="status">{playGen.notice ? generationText(playGen) : `${playGen.label}...`}</span>
                         <button onClick={playGen.stop} disabled={!playGen.canStop} className="ml-auto min-h-[40px] rounded-xl bg-white/70 px-4 text-xs font-bold active:scale-95 transition-transform disabled:invisible" style={{ color: '#8b7a7e', border: '1px solid rgba(200,185,190,0.3)' }}>停止</button>
                     </div>
                 )}

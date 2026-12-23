@@ -1,4 +1,5 @@
 import { DB } from './db';
+import { bindLlmRetryNotice } from './llmRetryNotice';
 
 const STOPPED_KEY = 'chat_stopped_reply_uuids_v1';
 export const MAX_STOPPED_REPLY_UUIDS = 200;
@@ -51,6 +52,7 @@ export class ReplyRun {
     private assistantIds = new Set<number>();
     private sealed = false;
     get hasAssistantMessage(): boolean { return this.assistantIds.size > 0 && !this.signal.aborted; }
+    get lastAssistantId(): number | undefined { return this.hasAssistantMessage ? Array.from(this.assistantIds).at(-1) : undefined; }
     private stoppedDisplay?: Display;
     private settling?: Promise<void>;
     private completed = false;
@@ -59,7 +61,9 @@ export class ReplyRun {
     markCompleted(): void {this.completed = true;}
     private readonly localTurnId = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
     /** replacing：重新生成的一轮。旧回复还在，停止或失败时这一轮说出来的话都不留。 */
-    constructor(readonly charId: string, readonly uuid?: string, private readonly replacing = false) {}
+    constructor(readonly charId: string, readonly uuid?: string, private readonly replacing = false) {
+        bindLlmRetryNotice(this.signal, `chat:${charId}`);
+    }
 
     check = (): void => {
         if (isReplyStopped(this.uuid) && !this.signal.aborted) this.stop();

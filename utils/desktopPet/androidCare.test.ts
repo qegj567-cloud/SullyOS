@@ -62,7 +62,7 @@ it('从桌面沿用当前行囊独自旅行，回程写一张卡，重复结算�
     expect(androidCare(s,char.id)).toMatchObject({price,voyage:false});
     await DB.saveAsset(PET_STATE_KEY,JSON.stringify(s));
     const away=await runAndroidCare(char,command('travel',0,price),()=>true);
-    expect(away).toMatchObject({voyage:true,coins:s.coins-price,energy:85});
+    expect(away).toMatchObject({voyage:true,studying:false,coins:s.coins-price,energy:85});
     const departing=await stored();
     const out=departing.pets[char.id].outing!;
     expect(out).toMatchObject({kind:'travel',ends:away?.ends});
@@ -127,7 +127,7 @@ it('完成课程后解锁工作，插曲只在半程可选一次，工资只结�
     const out=p.outing!;
     out.event=true;
     const view=androidCare(s,char.id);
-    expect(view).toMatchObject({task:job.name,choiceAt:halfway(out),choices:job.options,voyage:false});
+    expect(view).toMatchObject({task:job.name,choiceAt:halfway(out),choices:job.options,voyage:false,studying:true});
     expect(JSON.stringify(view)).not.toMatch(/private|私人/);
     expect(()=>applyCare(s,char,command('choice',1))).toThrow('插曲');
     now.mockReturnValue(halfway(out));
@@ -141,6 +141,14 @@ it('完成课程后解锁工作，插曲只在半程可选一次，工资只结�
     settle(s,out.ends);
     expect(s.coins).toBe(paid);
     expect(s.journal.at(-1)?.lines[0].text).toContain(job.options[1]);
+});
+
+it.each(['work','study','stroll'] as const)('旧任务 %s 只在打工、学习期间播放敲电脑',kind=>{
+    const s=initial();
+    startTask(s,char,kind);
+    expect(androidCare(s,char.id)?.studying).toBe(kind!=='stroll');
+    settle(s,s.pets[char.id].task!.ends);
+    expect(androidCare(s,char.id)?.studying).toBe(false);
 });
 
 it.each(['旧任务','学习','旅行'])('%s期间不重复出门或扣费',kind=>{

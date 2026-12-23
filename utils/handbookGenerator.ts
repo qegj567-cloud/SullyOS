@@ -19,7 +19,7 @@ import {
 } from '../types';
 import { DB } from './db';
 import { loadCharacterContextMessages } from './chatContextRange';
-import { safeResponseJson, extractJson } from './safeApi';
+import { safeFetchJson, extractJson } from './safeApi';
 import { ContextBuilder } from './context';
 import { getLocalDayRange } from './localDate';
 import { injectMemoryPalace } from './memoryPalace/pipeline';
@@ -461,7 +461,7 @@ ${transcriptParts.join('\n\n')}
     const soleChar = activeChars.length === 1 ? activeChars[0] : undefined;
 
     try {
-        const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+        const data = await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
             body: JSON.stringify({
@@ -470,18 +470,13 @@ ${transcriptParts.join('\n\n')}
                 temperature: 0.8,
                 max_tokens: 12000,
             }),
-            __sullyMeta: {
-                appId: 'handbook',
-                appName: '手账',
-                ...(soleChar ? { charId: soleChar.charId, charName: soleChar.charName } : {}),
-                purpose: '日记手账生成',
-            },
-        } as RequestInit);
-        if (!response.ok) {
-            console.error('[Handbook/UserDiary] API error:', response.status);
-            return { page: null, placements: [], totalUserMsgs, perChar };
-        }
-        const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
+            __sullyFixedOutputLimit: true,
+        }, 0, 0, {
+            appId: 'handbook',
+            appName: '手账',
+            ...(soleChar ? { charId: soleChar.charId, charName: soleChar.charName } : {}),
+            purpose: '日记手账生成',
+        });
         let raw: string = data.choices?.[0]?.message?.content || '';
         raw = raw.trim();
         if (raw.length < 4) return { page: null, placements: [], totalUserMsgs, perChar };
@@ -714,7 +709,7 @@ text 里允许少量 markdown 语法,渲染时会变成对应的视觉效果:
 直接输出 JSON 数组。`;
 
     try {
-        const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+        const data = await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
             body: JSON.stringify({
@@ -723,19 +718,14 @@ text 里允许少量 markdown 语法,渲染时会变成对应的视觉效果:
                 temperature: 0.85,
                 max_tokens: 12000,
             }),
-            __sullyMeta: {
-                appId: 'handbook',
-                appName: '手账',
-                charId: char.id,
-                charName: char.name,
-                purpose: '生活流手账生成',
-            },
-        } as RequestInit);
-        if (!response.ok) {
-            console.error('[Handbook/Lifestream] API error:', response.status, char.name);
-            return { page: null, placements: [] };
-        }
-        const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
+            __sullyFixedOutputLimit: true,
+        }, 0, 0, {
+            appId: 'handbook',
+            appName: '手账',
+            charId: char.id,
+            charName: char.name,
+            purpose: '生活流手账生成',
+        });
         let raw: string = data.choices?.[0]?.message?.content || '';
         raw = raw.trim();
         if (raw.length < 4) return { page: null, placements: [] };

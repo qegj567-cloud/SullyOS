@@ -25,7 +25,6 @@ import {
     hasStoryTheaterParticipant,
     dedupeTheaterWorldbooks,
     describeEmptyStoryCompletion,
-    describeStoryApiError,
     getStoryPresetPromptGroups,
     getActiveStoryMiniTheaterPrompt,
     getPendingStoryRetryInput,
@@ -49,13 +48,6 @@ import {
 } from './storyTheater';
 
 describe('剧情接口报错诊断', () => {
-    it('保留上游 400 的具体原因', () => {
-        expect(describeStoryApiError(400, { error: { message: 'context_length_exceeded: maximum 32768' } }))
-            .toBe('API Error 400：context_length_exceeded: maximum 32768');
-        expect(describeStoryApiError(400, { error: '最后一条消息必须是 user' }))
-            .toBe('API Error 400：最后一条消息必须是 user');
-    });
-
     it('只在上游明确拒绝末条角色时建议 400 兼容模式', () => {
         expect(isStoryUserLastCompatibilityError('API Error 400: final message role must be user')).toBe(true);
         expect(isStoryUserLastCompatibilityError('API Error 400：最后一条消息必须是 user')).toBe(true);

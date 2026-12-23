@@ -1,5 +1,5 @@
 import { throwIfAborted } from '../abortSignal';
-import { logShownInPlace } from '../requestFailure';
+import { isStillBusy, logShownInPlace } from '../requestFailure';
 import { isChatConversationEntry } from './trace';
 
 import { readMaintenanceSettings } from './maintenanceMode';
@@ -2053,8 +2053,14 @@ async function extractAndStoreMemories(
             } catch (e: any) {
                 throwIfAborted(llmConfig.signal);
                 if (storyCommit) throw new Error(`剧情记忆提取失败（第 ${ci + 1}/${chunks.length} 批）：${e?.message || e}`);
-                console.warn(`🏰 [Pipeline] batch ${ci + 1} 提取失败: ${e.message}（继续下一批）`);
-                batchResults.push({ index: ci + 1, total: chunks.length, extracted: 0, ok: false, error: e.message, cause: e });
+                // 有一批失败就整次作废的，和服务商一直忙的，都不再为后面的批次花钱：一起记为失败，下次重试
+                const halt = requireAllBatches || isStillBusy(e);
+                console.warn(`🏰 [Pipeline] batch ${ci + 1} 提取失败: ${e.message}（${halt ? '其余批次不再请求' : '继续下一批'}）`);
+                const last = halt ? chunks.length : ci + 1;
+                for (let index = ci + 1; index <= last; index++) {
+                    batchResults.push({ index, total: chunks.length, extracted: 0, ok: false, error: e.message, cause: e });
+                }
+                if (halt) break;
             }
         }
 

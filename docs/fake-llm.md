@@ -94,6 +94,7 @@ API 设置里地址指到假模型，模型填 `fake/<场景名>`。模型名会
 | `thinking-only` | 只有思考、正文为空，App 应当按空回复处理（见 [`thinking-response.md`](./thinking-response.md)） |
 | `thinking-limit` | 思考把输出上限用光：只有思考、正文为空，`finish_reason: "length"`。App 应当说明是输出上限太小，云端定时消息的面板、即时对话的聊天说明和失败推送也一样（见 [`api-call-log.md`](./api-call-log.md)「达到输出上限且没有正文」） |
 | `error-<状态码>` | 返回这个 HTTP 状态码和 OpenAI 形状的错误体；`error-429` 带 `Retry-After: 1` |
+| `busy-twice` | 同一份请求前两次回 503，第三次正常回复，用来看自动重试（规则见 [`api-call-log.md`](./api-call-log.md)「自动重试」和 [`amsg2-overview.md`](./amsg2-overview.md)「失败后的重试」）。按请求体认同一份，成功后从头算；次数只记在内存里，部署到 Cloudflare 后重试可能落到不同实例、多失败几次，本地起的不会；演示模式下把模型名改成 `fake/busy-twice` 也能用。想看一直失败用 `error-503` |
 | `hang`、`hang-<时长>` | 连响应头都不回，默认 30 分钟后才断（回 504） |
 | `error-body` | HTTP 200，但 body 是 `{"error":{…}}`；流式时是一帧 `data: {"error":…}` |
 | `empty` | 结构正常，正文是空字符串 |

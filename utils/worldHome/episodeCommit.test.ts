@@ -37,6 +37,21 @@ afterEach(() => { vi.restoreAllMocks(); });
 const cardsOf = async (charId: string, worldId: string) => (await DB.getMessagesByCharId(charId, true)).filter(m => (m.metadata as any)?.worldId === worldId);
 
 describe('演绎写回', () => {
+    it('服务商一直忙：停在这名角色，已演完的保存，其余记为待补，NPC 不再请求', async () => {
+        const w = mkWorld('busy', { npcs: [{ id: 'n', name: '店主', persona: '' } as any] });
+        await DB.saveWorld(w);
+        const busy = Object.assign(new Error('API Error 503: overloaded'), { httpStatus: 503 });
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        answer(() => { throw busy; });
+        expect(await runWorldEpisode(deps(w))).toMatchObject({ ok: false, reason: 'all-beats-failed', error: busy });
+        expect(safeFetchJson).toHaveBeenCalledTimes(1);
+
+        answer(() => beat('甲的一天'), () => { throw busy; });
+        const result = await runWorldEpisode(deps(w));
+        expect(safeFetchJson).toHaveBeenCalledTimes(2);
+        expect(result).toMatchObject({ ok: true, episode: { failedCharIds: ['b'] }, issue: { kind: 'beats', error: busy } });
+    });
+
     it('等待期间的心声、伏笔、私信和世界设置都保留，本轮产出照常并入', async () => {
         const w = mkWorld('concurrent', {
             seeds: [seed('s1', 'a', 'pending'), seed('s2', 'b', 'pending')],

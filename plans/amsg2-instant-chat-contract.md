@@ -342,8 +342,10 @@ fire 时的处理规则：
 
 ## 失败路径
 
-- 即时对话的生成失败**不自动重试**，不按 API 的 HTTP 状态或供应商错误码枚举。
-  Worker 通过 `amsg-server 2.6.0-next.31+` 的正式配置 `maxGenerationRetries(task)` 对 instant 返回 `0`，
+- 服务商还没接单的失败（429、503、529，以及 10 秒内返回的 500、502）在同一次触发里短重试，
+  隔 2～3.2 秒、5～8 秒，最多再发 2 次；规则和本机共用 `utils/llmRetry.ts`，见总纲「失败后的重试」。
+  等待期间停止回复或到了总超时就不再发。短重试之后仍失败、或不属于这几种的失败，本轮直接结束，
+  **不进分钟级重试**：Worker 通过 `amsg-server 2.6.0-next.31+` 的正式配置 `maxGenerationRetries(task)` 对 instant 返回 `0`，
   其他任务返回 `undefined` 沿用默认值。上游在 `onBeforeFire` 前解析策略，因此
   读取上下文失败也会直接结束本轮。`amsgFireSettled` 只在上游报告 `willRetry: false`
   且内容未入箱时写失败原因、发 error push，状态轮询负责兜底，不再修改错误对象。

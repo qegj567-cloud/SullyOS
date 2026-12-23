@@ -1,3 +1,5 @@
+import { watchLlmRetry } from '../llmRetryNotice';
+
 export type CompanionPhase = 'quick' | 'full';
 export const COMPANION_STAGES = {
   quick_request: '短回复 a · 模型请求',
@@ -29,6 +31,8 @@ export interface CompanionDebugTurn {
   id: number; input: string; origin: number; end?: number; status: Status; quickEnabled: boolean;
   stages: Partial<Record<CompanionStage, CompanionSpan>>;
   requests: Partial<Record<CompanionPhase, CompanionDebugRequest>>;
+  /** 正在等自动重试时的那句话，等完为空串。 */
+  retryNotice?: string;
   delivery: Partial<Record<CompanionPhase, { mode?: 'audio' | 'text'; end?: number; failed?: boolean }>>;
 }
 
@@ -63,7 +67,10 @@ export class CompanionDebugStore {
 export class CompanionTurnTrace {
   private abort = () => this.finish('cancelled');
   constructor(private turn: CompanionDebugTurn, private signal: AbortSignal, private now: () => number,
-    private publish: (turn: CompanionDebugTurn) => void) { signal.addEventListener('abort', this.abort, { once: true }); }
+    private publish: (turn: CompanionDebugTurn) => void) {
+    signal.addEventListener('abort', this.abort, { once: true });
+    watchLlmRetry(signal, notice => this.update(next => { next.retryNotice = notice; }));
+  }
   private elapsed() { return Math.max(0, this.now() - this.turn.origin); }
   private update(edit: (turn: CompanionDebugTurn) => void) {
     if (this.turn.status !== 'running') return;

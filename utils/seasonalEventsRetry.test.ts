@@ -26,7 +26,7 @@ import { WhiteDaySession } from '../components/WhiteDayEvent';
 import { DB } from './db';
 import { dismissGeneration } from './generationRuns';
 
-const failed = () => new Response('{}', { status: 500 });
+const failed = () => new Response('{}', { status: 504 });
 const reply = (content: string) => new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200 });
 const settle = () => act(async () => { await new Promise(done => setTimeout(done, 20)); });
 const click = async (text: string) => {

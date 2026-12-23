@@ -4,7 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import GenerationStatus, { type GenerationStatusProps } from '../components/os/GenerationStatus';
-import { useGeneration, type Generation } from '../hooks/useGeneration';
+import { announceLlmRetry } from './llmRetryNotice';
+import { generationText, useGeneration, type Generation } from '../hooks/useGeneration';
 import { describeGenerationError, dismissGeneration, getGenerationState, runGeneration, stopGeneration, type GenerationOutcome, type GenerationTurn } from './generationRuns';
 import { createOutputLimitError } from './outputLimit';
 import { ProviderConsentDeclinedError } from './providerConsent';
@@ -207,6 +208,20 @@ describe('界面', () => {
         act(() => button('停止').click());
         expect(host.textContent).toBe('');
         expect(settled.mock.calls).toEqual([['stopped']]);
+    });
+
+    it.each(['block', 'inline'] as const)('等自动重试时进度仍在前面且不截断，等完只剩进度（%s）', async layout => {
+        mount({ layout });
+        let turn!: GenerationTurn;
+        await start(gen => { turn = gen; gen.progress('正在总结 2026-12-19（2 / 6）'); return never(); });
+        const lines = () => [...host.querySelectorAll('[role="status"] span')];
+        let done!: () => void;
+        act(() => { done = announceLlmRetry(turn.signal, 1); });
+        expect(lines().map(line => line.textContent)).toEqual(['正在总结 2026-12-19（2 / 6）', '服务繁忙，正在重试（1/2）']);
+        expect(lines().some(line => line.classList.contains('truncate'))).toBe(false);
+        expect(generationText(generation)).toBe('正在总结 2026-12-19（2 / 6） · 服务繁忙，正在重试（1/2）');
+        act(() => done());
+        expect(lines().map(line => line.textContent)).toEqual(['正在总结 2026-12-19（2 / 6）']);
     });
 
     it('静态渲染（聊天美化预览）也能用，读到当前状态', () => {

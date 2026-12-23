@@ -1,12 +1,15 @@
 import { fallbackLifeReminder, fireLifeReminder, readLifeReminderId, type LifeReminderFire } from './lifeReminderFire';
 import { INSTANT_INPUT_NAMESPACE, INSTANT_INPUT_TTL_DAYS, parseInstantInputEnvelope, parseInstantInputRef } from './instantInput';
 import { installAnthropicFetch } from '../../../utils/anthropicApi';
+import { getFireLlmRetry, installLlmRetryFetch, sendOnce, trackFireLlm } from './llmRetryFetch';
 import { isMonthlyRecallEnabled, stripDisabledMonthlyRecall } from '../../../utils/monthlyRecall';
 import { INSTANT_API_CALLS_RESULT_KIND, makeModelCall, modelCallCauses, type AmsgModelCall, type AmsgCallCause } from '../../../utils/amsgApiCallRecords';
 
 // Stateless endpoint adapter also covers the upstream SDK's private LLM transport.
 // No request/tenant credentials are retained in the isolate.
 installAnthropicFetch(false);
+// 必须装在它外面，见 llmRetryFetch.ts。
+installLlmRetryFetch();
 import { resolveSullyCloudOwnership } from './cloudDataOwnership';
 import { pickStaleStoppedReplyKeys, reconcileStoppedReplies, stoppedReplyKey } from '../../../utils/amsgStoppedReply';
 /**
@@ -329,6 +332,8 @@ interface FireCtx {
     contactName?: string;
     recurrenceType?: string;
     nextSendAt?: string | null;
+    /** 上游的分钟级重试已经排到第几轮，第一轮是 0。 */
+    retryCount?: number;
     metadata?: Record<string, unknown>;
     taskInput?: { firePack?: unknown; packedFirePack?: unknown; firePackRef?: unknown; firePackUpdatedAt?: unknown } | null;
     /**
@@ -632,6 +637,16 @@ interface FireStash {
   nextCallCauses?: AmsgCallCause[];
   modelCallsReceiptSent?: boolean;
 }
+
+/** 自动重发之前的那几次失败，按次补进即时对话的逐次调用记录（客户端最多收 32 条，给正式的几轮留出位置）。 */
+const recordRetriedCalls = (stash: FireStash, scratch: Record<string, unknown> | undefined): void => {
+  const retry = getFireLlmRetry(scratch);
+  const calls = stash.modelCalls ?? (stash.modelCalls = []);
+  while (retry && retry.recorded < retry.failed.length && calls.length < 20) {
+    const { at, status } = retry.failed[retry.recorded++];
+    calls.push(makeModelCall({ index: calls.length + 1, completedAt: at, causes: stash.nextCallCauses ?? [], ok: false, status }));
+  }
+};
 
 const getFireStash = (scratch: Record<string, unknown> | undefined): FireStash | undefined =>
   scratch?.fire as FireStash | undefined;
@@ -1210,6 +1225,10 @@ export const amsgFireSettled = async (
     readState?: FireCtx['readState'];
   },
 ): Promise<void> => {
+  // 上游一轮只数一次，自动重发之前的那几次在这里补上：同样发出去过。
+  if (typeof info.llmCalls === 'number') {
+    info = { ...info, llmCalls: info.llmCalls + (getFireLlmRetry(info.scratch)?.failed.length ?? 0) };
+  }
   if (await settleReproduction(info)) return;
   // 代跑任务：删输入、没送出成功结果的补一条失败结果（见 cloudGenFire.ts）。
   if (await settleCloudGenFire(info)) return;
@@ -1236,11 +1255,12 @@ export const amsgFireSettled = async (
   // 走可靠结果箱补收；不把「工具失败」或「推送失败」冒充一次新的模型请求。
   // 取消后的 emitResult 仍受 SDK 租约约束，禁止写入时只能保留未知，不绕过门禁。
   if (stash.instant && stash.taskUuid && !committed && !stash.modelCallsReceiptSent) {
+    recordRetriedCalls(stash, info.scratch);
     const calls = stash.modelCalls ?? (stash.modelCalls = []);
     const attempted = typeof info.llmCalls === 'number' && Number.isInteger(info.llmCalls)
       ? Math.min(info.llmCalls, 32) : calls.length;
     while (calls.length < attempted) {
-      const status = (info.error as { llmStatus?: unknown } | null)?.llmStatus;
+      const status = getFireLlmRetry(info.scratch)?.quotaStatus ?? (info.error as { llmStatus?: unknown } | null)?.llmStatus;
       calls.push(makeModelCall({ index: calls.length + 1, completedAt: Date.now(), causes: stash.nextCallCauses ?? [], ok: false,
         ...(typeof status === 'number' ? { status } : {}),
       }));
@@ -2960,10 +2980,12 @@ export const amsgHooks = {
           console.warn('[amsg:emotion] 定时触发取不到副 API 凭据，这一轮不评估');
           return { raw: null, error: null };
         }
-        return runAmsgEmotionEval(
+        const evaluate = () => runAmsgEmotionEval(
           spec, evalApi, [{ role: 'system', content: prompt }],
           toolPack.charName || ctx.task.contactName || '角色', undefined, ctx.signal,
         );
+        // 评估和正文一样，第二轮起只发一次。
+        return ctx.task.retryCount ? sendOnce(evaluate) : evaluate();
       })();
     }
     return {
@@ -3020,6 +3042,7 @@ export const amsgHooks = {
     const roundRawUsage = (ctx as { usage?: Record<string, unknown> | null }).usage
       ?? ((ctx.llmResponse as { usage?: Record<string, unknown> | null } | null)?.usage);
     if (stash.instant) {
+      recordRetriedCalls(stash, ctx.scratch);
       const calls = stash.modelCalls ?? (stash.modelCalls = []);
       calls.push(makeModelCall({ index: calls.length + 1, completedAt: Date.now(), causes: stash.nextCallCauses ?? [],
         ok: true, usage: roundRawUsage, response: ctx.llmResponse }));
@@ -3640,10 +3663,11 @@ export const buildWorkerConfig = (env: Env) => {
     // 满血 fire-time hooks（onBeforeFire 现场填槽 + onLLMOutput 分类 +
     // executeToolCalls 服务端工具循环）；总超时用库默认 240s，轮数由 onBeforeFire 按
     // 是否接入 MCP 返回 5 / 12；即时对话再把总超时抬到 INSTANT_TOTAL_TIMEOUT_MS。
-    hooks: amsgHooks,
+    hooks: { ...amsgHooks, onBeforeFire: async (ctx: FireCtx) => trackFireLlm(ctx, await amsgHooks.onBeforeFire(ctx)) },
     leaseHeartbeatMs: 1000,
     // 用户主动触发的即时对话：生成失败本轮就结束，由用户决定是否重发。
     // 代跑同理：失败结果当场送回客户端，由用户或下次触发重来，不靠 cron 捞重试。
+    // 服务繁忙这类失败已经在同一次触发里短重试过（llmRetryFetch.ts），这里管的是之后的分钟级重试。
     // 策略由上游在 onBeforeFire 前解析，读取上下文失败也覆盖；整批入箱后仍可补推原文。
     maxGenerationRetries: (task: { metadata?: Record<string, unknown> | null }) => {
       const kind = readTaskKind(task.metadata);

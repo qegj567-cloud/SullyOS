@@ -3,6 +3,7 @@
  * 叶子文件：safeApi 会打进 Worker bundle，这里不引用浏览器专属的东西。
  */
 import type { ErrorAdvice } from './errorSelfCheck';
+import { isOutOfQuota } from './llmRetry';
 
 /** 对话请求抛出的错误上可能带的字段。 */
 export interface RequestFailure {
@@ -10,6 +11,10 @@ export interface RequestFailure {
     httpStatus?: number;
     /** 拦截器按 API 配置归因得到的说明。带着它表示这次失败已经写进「查看报错」。 */
     advice?: ErrorAdvice;
+    /** safeFetchJson 这次调用一共发了几次对话请求。 */
+    sends?: number;
+    /** 服务商没有开始生成（按 utils/llmRetry.ts）：次数没用完的话，再发不会重复计费。 */
+    notStarted?: boolean;
 }
 
 export function annotateFailure(error: unknown, failure: RequestFailure): void {
@@ -17,6 +22,8 @@ export function annotateFailure(error: unknown, failure: RequestFailure): void {
     try {
         if (failure.httpStatus) (error as RequestFailure).httpStatus ??= failure.httpStatus;
         if (failure.advice) (error as RequestFailure).advice ??= failure.advice;
+        if (failure.sends) (error as RequestFailure).sends ??= failure.sends;
+        if (failure.notStarted) (error as RequestFailure).notStarted ??= true;
     } catch { /* 冻结的错误对象写不进字段：退回按文字归因 */ }
 }
 
@@ -33,6 +40,34 @@ const explainers = new WeakMap<Response, FailureExplainer>();
 export const setFailureExplainer = (response: Response, explain: FailureExplainer): void => { explainers.set(response, explain); };
 export const explainFailure: (response: Response, error: unknown, httpStatus?: number) => ErrorAdvice | undefined =
     (response, error, httpStatus) => explainers.get(response)?.(error, httpStatus);
+
+// ---- 自动重试 ----
+
+/** 自动重试用尽，服务商仍然忙。批量任务遇到它就停下，其余的记为未完成：接着跑，每一项都要再白试几次。 */
+export function isStillBusy(error: unknown): boolean {
+    const outer = (error ?? {}) as RequestFailure & { message?: string; cause?: RequestFailure & { message?: string } };
+    const failed = outer.httpStatus ? outer : outer.cause;
+    return [429, 503, 529].includes(failed?.httpStatus as number) && !isOutOfQuota(String(failed?.message ?? ''));
+}
+
+/**
+ * safeFetchJson 每次发对话请求都带一张。要不要自动再发只由它判断（utils/llmRetry.ts），拦截器写日志前等这个结果：
+ * 会自动再发的那次失败只静默记日志。
+ */
+export interface RetryTicket {
+    willRetry: Promise<boolean>;
+    /** 拦截器填的实际发出时刻，不含 iOS 上等用户同意的时间。 */
+    startedAt?: number;
+}
+/** __sullyRetryHandled：已经由 safeFetchJson 负责重试，Worker 的全局 fetch 包装看到它就不再叠一层。 */
+export type RetryTicketInit = RequestInit & { __sullyRetryTicket?: RetryTicket; __sullyRetryHandled?: true };
+
+/** 200 响应里带错误、合成出来的失败响应：出过内容，或状态码不是服务商给的，都不能当成「没接单」自动再发。 */
+const notRetryable = new WeakSet<Response>();
+export const markNotRetryable = (response: Response): Response => { notRetryable.add(response); return response; };
+// 后一种是 utils/anthropicApi.ts 给 200 里的整包错误换状态码时认不出类型，填的 502
+export const isNotRetryable = (response: Response): boolean =>
+    notRetryable.has(response) || response.status === 502 && response.statusText === 'Anthropic Upstream Error';
 
 // ---- 原处已提示 ----
 

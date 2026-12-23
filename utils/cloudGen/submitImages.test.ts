@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   rei: {
     init: vi.fn(), putClientState: vi.fn(), putLlmCredentials: vi.fn(), getCapabilities: vi.fn(), encryptPayload: vi.fn(),
     getKnownServerFeatures: (): string[] | null => null, setServerFeatures: () => {},
+    syncClientState(entries: any): any { return this.putClientState(entries); },
   },
   recordCloudApiCall: vi.fn(),
   trackEvent: vi.fn(),

@@ -303,7 +303,7 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
         const prepared = await prepare('vision',()=>materializeVisionDescriptions(
             [...uniqueMessages.values()],
             input.visionApiConfig,
-            { ...visionAppMeta, charId: char.id, charName: char.name, purpose: '识图' }, stickerVision,
+            { ...visionAppMeta, charId: char.id, charName: char.name, purpose: '识图' }, stickerVision, input.signal,
         ));
         const preparedById = new Map(prepared.map(message => [message.id, message]));
         historyMsgsForPrompt = selectedHistory.map(message => preparedById.get(message.id) || message);

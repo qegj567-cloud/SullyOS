@@ -57,6 +57,6 @@ describe('local home life',()=>{
   expect((await generateHomeReply(args)).text).toContain('休息');
   expect(fetch.mock.calls[0][0]).toBe('https://api.example/v1/chat/completions');
   const body=JSON.parse(fetch.mock.calls[0][1].body);expect(JSON.stringify(body.messages)).toContain('范围内聊天');expect(body.messages.filter((m:any)=>m.role==='user').at(-1).content).toContain('刚才在做什么');expect(body.messages.at(-1).role).toBe('system');
-  fetch.mockResolvedValue(new Response('',{status:503}));await expect(generateHomeReply(args)).rejects.toThrow('503');
+  fetch.mockResolvedValue(new Response('',{status:504}));await expect(generateHomeReply(args)).rejects.toThrow('504');
  });
 });

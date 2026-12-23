@@ -110,7 +110,7 @@ it('提交回合失败后离开再回来，选项和原因都在，可直接重�
     root = createRoot(host); await mount(); await openArchive();
     expect(host.textContent).toContain('选项2');
     await click(button('提交本回合'));
-    answer(new Response('{}', { status: 500 })); await settle();
+    answer(new Response('{}', { status: 504 })); await settle();
     await act(async () => root.unmount()); root = createRoot(host); await mount(); await openArchive();
     expect(host.querySelector('[role=alert]')?.textContent).toContain('请求失败');
     await click(button('重试'));

@@ -43,7 +43,7 @@ describe.each([
     ['../apps/Chat.tsx', '__sullyAllowEmptyOutput: true'],
     ['../apps/PersonaSim.tsx', '__sullyAllowEmptyOutput: true'],
     ['../apps/Character.tsx', '__sullyAllowEmptyOutput: true'],
-    ['../components/date/story/StoryTheaterSession.tsx', 'allowEmptyAtOutputLimit: true'],
+    ['../components/date/story/StoryTheaterSession.tsx', '__sullyAllowEmptyOutput: true'],
 ])('%s', (path, flag) => {
     it('保留放行声明', () => {
         expect(read(path)).toContain(flag);

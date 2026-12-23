@@ -7,6 +7,7 @@
  * 旧数据不删不改。
  */
 
+import { isStillBusy } from '../requestFailure';
 import type { MemoryFragment } from '../../types';
 import type { MemoryNode, MemoryRoom, EmbeddingConfig } from './types';
 import type { LightLLMConfig } from './pipeline';
@@ -382,7 +383,7 @@ export async function migrateOldMemories(
     const remaining: string[] = [];
     const { signal } = llmConfig;
     // 向量存不进去时后面的批次也存不进去，不再白花提取的请求，直接记成失败等重试
-    let vectorError: unknown;
+    let haltError: unknown;
 
     for (let i = 0; i < filteredChunks.length; i++) {
         const { key: chunkKey, logs: allChunkLogs } = filteredChunks[i];
@@ -408,9 +409,9 @@ export async function migrateOldMemories(
             // 选的可以是整个时段，也可以是其中一批（重试失败批次）
             if (selectedMonths?.length && !wholeChunk && !picked.includes(currentLabel)) continue;
             if (signal?.aborted) { remaining.push(currentLabel); continue; }
-            if (vectorError) {
+            if (haltError) {
                 batches++;
-                failures.push({ label: currentLabel, reason: String((vectorError as Error)?.message ?? vectorError), cause: vectorError });
+                failures.push({ label: currentLabel, reason: String((haltError as Error)?.message ?? haltError), cause: haltError });
                 continue;
             }
             onProgress?.({ phase: 'extracting', current: i + 1, total, currentMonth: currentLabel });
@@ -447,8 +448,9 @@ export async function migrateOldMemories(
             extraction = await extractMonthMemories(
                 currentLabel, dailyLogs, charId, charName, charContext || '', llmConfig, userName, relatedRefs, );
         } catch (err: any) {
-            // 一批失败不影响其余时段，原因留给界面
+            // 一批失败不影响其余时段，原因留给界面；服务商一直忙时其余的不再试
             if (signal?.aborted) { remaining.push(currentLabel); continue; }
+            if (isStillBusy(err)) haltError = err;
             failures.push({ label: currentLabel, reason: err?.message || String(err), cause: err });
             continue;
         }
@@ -497,7 +499,7 @@ export async function migrateOldMemories(
         } catch (err: any) {
             if (signal?.aborted) { remaining.push(currentLabel); continue; }
             console.warn(`🏰 [Migration] ${currentLabel} 向量化失败:`, err);
-            vectorError = err;
+            haltError = err;
             failures.push({ label: currentLabel, reason: err?.message || String(err), cause: err });
             continue;
         }
@@ -574,7 +576,7 @@ export async function migrateOldMemories(
 
     // 停止后仍走完下面的本地收尾（关联、巩固），已迁移的记忆才是完整的；只有事件盒压缩要请求模型，会自己跳过
     // 5) EventBox 压缩：所有 chunk 处理完后统一扫一遍触达的 box
-    if (allTouchedBoxIds.size > 0) {
+    if (allTouchedBoxIds.size > 0 && !isStillBusy(haltError)) {
         console.log(`🗜️ [Migration] 开始压缩 ${allTouchedBoxIds.size} 个被触达的事件盒...`);
         try {
             await maybeCompressEventBoxes(allTouchedBoxIds, llmConfig, embeddingConfig, charName, userName);

@@ -1,5 +1,7 @@
 import GenerationStatus from '../components/os/GenerationStatus';
 import { describeGenerationError } from '../utils/generationRuns';
+import { bindLlmRetryNotice } from '../utils/llmRetryNotice';
+import { throwIfAborted } from '../utils/abortSignal';
 import { logShownInPlace } from '../utils/requestFailure';
 import { STOP_TAP_GRACE_MS } from '../utils/groupChat/roundRegistry';
 import type { ErrorAdvice } from '../utils/errorSelfCheck';
@@ -146,6 +148,7 @@ import {
 import VoiceFavoriteActionSheet from '../components/voice/VoiceFavoriteActionSheet';
 import StreamingVoiceBar from '../components/voice/StreamingVoiceBar';
 import { useStreamingVoice } from '../hooks/useStreamingVoice';
+import { useLlmRetryNotice } from '../hooks/useLlmRetryNotice';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
 import { useKeptScroll } from '../hooks/useKeptScroll';
 import SearchField from '../components/os/SearchField';
@@ -901,6 +904,7 @@ const CallApp: React.FC = () => {
   // VRM 模型的自定义表情名（加载时由画布回传），喂给基础版主模型或高质量导演。
   const vrmExpressionsRef = useRef<string[]>([]);
   const selectedChar = useMemo(() => characters.find(c => c.id === selectedCharId) || null, [characters, selectedCharId]);
+  const retryNotice = useLlmRetryNotice(`call:${selectedChar?.id}`);
   const userProfile = useMemo(() => selectedChar ? resolveCharacterUser(baseUserProfile, selectedChar) : baseUserProfile, [baseUserProfile, selectedChar]);
   const roleCamera = useRoleCamera(selectedChar, next => {
     if (selectedChar) updateCharacter(selectedChar.id, current => ({
@@ -1697,6 +1701,8 @@ const CallApp: React.FC = () => {
       .join('');
   };
 
+  /** 预热表演人格的请求：挂断、停止等回复时中断。 */
+  const performancePersonaAbortRef = useRef<AbortController | null>(null);
   const ensureVideoPerformancePersona = async (character: CharacterProfile): Promise<string | null> => {
     const persisted = character.videoCallPerformancePersona?.trim();
     if (persisted) {
@@ -1712,6 +1718,8 @@ const CallApp: React.FC = () => {
     // for this call and can be retried next time the user opens the app.
     if (performancePersonaAttemptedRef.current.has(character.id)) return null;
     performancePersonaAttemptedRef.current.add(character.id);
+    const abort = new AbortController();
+    performancePersonaAbortRef.current = abort;
 
     const task = (async (): Promise<string | null> => {
 
@@ -1726,7 +1734,7 @@ const CallApp: React.FC = () => {
           coreContext: '',
         });
         const data = await safeFetchJson(`${baseUrl}/chat/completions`, {
-          method: 'POST',
+          method: 'POST', signal: abort.signal,
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${directorApi.apiKey || 'sk-none'}` },
           body: JSON.stringify({
             model: directorApi.model,
@@ -1736,6 +1744,7 @@ const CallApp: React.FC = () => {
             stream: false,
           }),
           __sullyFixedOutputLimit: true,
+          __sullyAutoRetries: 0, // 理由同「视频动作排练」
         }, 1, 30_000, {
           appName: '电话',
           charId: character.id,
@@ -1751,6 +1760,7 @@ const CallApp: React.FC = () => {
         });
         return persona;
       } catch (error: any) {
+        if (abort.signal.aborted) { performancePersonaAttemptedRef.current.delete(character.id); return null; } // 不算试过，下次再生成
         console.warn('[call] performance persona warmup failed; using local fallback:', error?.message || error);
         return null;
       } finally {
@@ -1767,6 +1777,7 @@ const CallApp: React.FC = () => {
     if (viewMode !== 'in-call' || callMode !== 'video') return;
     if (!selectedChar || roleCamera.view !== 'model' || selectedChar.videoCallPerformanceQuality !== 'high') return;
     void ensureVideoPerformancePersona(selectedChar);
+    return () => { performancePersonaAbortRef.current?.abort(); };
   }, [viewMode, callMode, selectedChar?.id, selectedChar?.videoCallPerformanceQuality, roleCamera.view]);
 
   const requestHighQualityPerformance = async (
@@ -1777,6 +1788,7 @@ const CallApp: React.FC = () => {
       kind?: 'motion' | 'expression' | 'params';
       tags?: string[];
     }>,
+    signal: AbortSignal,
   ): Promise<AvatarPerformanceCue[] | null> => {
     if (!selectedChar || callMode !== 'video') return null;
     const directorApi = resolvePerformanceDirectorApi(selectedChar);
@@ -1784,6 +1796,7 @@ const CallApp: React.FC = () => {
     if (!baseUrl) return null;
     const personality = await ensureVideoPerformancePersona(selectedChar)
       || buildLocalPerformancePersona(selectedChar);
+    throwIfAborted(signal);
     const normalizedReply = sanitizeAssistantOutput(replyText);
     const voiceCopy = extractVoiceTag(normalizedReply);
     const spokenText = (voiceCopy.display || voiceCopy.voiceText || normalizedReply).trim();
@@ -1806,7 +1819,7 @@ const CallApp: React.FC = () => {
 
 ${sentencePlan}`;
     const data = await safeFetchJson(`${baseUrl}/chat/completions`, {
-      method: 'POST',
+      method: 'POST', signal,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${directorApi.apiKey || 'sk-none'}` },
       body: JSON.stringify({
         model: directorApi.model,
@@ -1816,6 +1829,8 @@ ${sentencePlan}`;
         stream: false,
       }),
       __sullyFixedOutputLimit: true,
+      // 台词已经写好、正等着说出来：失败就用本机动作，不为重试多等几秒
+      __sullyAutoRetries: 0,
     }, 1, 30_000, {
       appName: '电话',
       charId: selectedChar.id,
@@ -1845,6 +1860,7 @@ ${sentencePlan}`;
     callTextAbortRef.current?.abort();
     const textAbort = new AbortController();
     callTextAbortRef.current = textAbort;
+    bindLlmRetryNotice(textAbort.signal, `call:${selectedChar?.id}`);
     replyStartedAtRef.current = Date.now();
     setReplyPending(true);
     setReplyFailure(null);
@@ -1951,7 +1967,6 @@ ${sentencePlan}`;
       } : undefined);
       let chatData: any;
       try {
-        // safeFetchJson never retries billable chat completions automatically.
         // An explicitly rejected vision input may make one text-only attempt below.
         chatData = await sendChatRequest(
           requestMessages,
@@ -1992,7 +2007,7 @@ ${sentencePlan}`;
       if (!liveSpeech && parsed.performanceCues?.length) pendingCueScheduleRef.current = { cues: parsed.performanceCues, fallbackMs: estimateSpeechMs(parsed.text) };
       if (highQualityPerformance) {
         try {
-          const cues = await requestHighQualityPerformance(parsed.text, allowedModelActions);
+          const cues = await requestHighQualityPerformance(parsed.text, allowedModelActions, textAbort.signal);
           if (textAbort.signal.aborted) throw new DOMException('通话已停止', 'AbortError');
           if (cues?.length) {
             pendingCueScheduleRef.current = { cues, fallbackMs: estimateSpeechMs(parsed.text) };
@@ -2715,6 +2730,7 @@ ${sentencePlan}`;
   const stopWaitingReply = () => {
     if (Date.now() - replyStartedAtRef.current < STOP_TAP_GRACE_MS) return;
     callTextAbortRef.current?.abort();
+    performancePersonaAbortRef.current?.abort();
     setReplyPending(false);
     setCallState('listening');
     setShowInputPanel(true); // 停在一半时，输入栏里写着怎么继续
@@ -3947,7 +3963,7 @@ ${sentencePlan}`;
       )}
       <StreamingVoiceBar state={streamingVoice.state} onStop={pauseAudio} />
       <GenerationStatus tone={lightTheme ? 'light' : 'dark'} layout="inline" className="mx-4 mb-2 shrink-0"
-        generation={{ running: replyPending, label: `${selectedChar?.name || '对方'}正在想`, failure: sendingBusy ? null : replyFailure?.failure ?? null, stop: stopWaitingReply, dismiss: () => setReplyFailure(null) }}
+        generation={{ running: replyPending, notice: retryNotice, label: `${selectedChar?.name || '对方'}正在想`, failure: sendingBusy ? null : replyFailure?.failure ?? null, stop: stopWaitingReply, dismiss: () => setReplyFailure(null) }}
         onRetry={() => {
           const retry = replyFailure?.retry;
           if (retry === 'turn') void handleTurn(true);

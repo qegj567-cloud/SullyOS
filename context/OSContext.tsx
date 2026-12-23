@@ -98,7 +98,7 @@ import { allowsAutomaticVR } from '../utils/vrWorld/participation';
 import { logVRApiCall } from '../utils/vrWorld/vrApi';
 import { VR_DEFAULT_INTERVAL_MIN } from '../utils/vrWorld/constants';
 import { WorldScheduler, toTickEntries } from '../utils/worldHome/scheduler';
-import { extractSseStreamError, isChatCompletionUrl, isSseResponseText, safeFetchJson } from '../utils/safeApi';
+import { extractSseStreamError, readOkBodyError, isChatCompletionUrl, isSseResponseText, safeFetchJson } from '../utils/safeApi';
 import { captureApiRequestOnce, getApiCallAmbientContext, recordApiCall, setApiCallAmbientContext, updateApiRequestCaptureUsage } from '../utils/apiCallLog';
 import { beginLocalGen, endLocalGen } from '../utils/localGenInterruption';
 import { isUserLocationLookupUrl } from '../utils/userLocationPrivacy';
@@ -125,7 +125,7 @@ import {
   shouldProbeReachability,
   type ReceivedResponseHeadersInfo,
 } from '../utils/networkFailureDiagnosis';
-import { annotateFailure, isShownInPlace, setFailureExplainer, SHOWN_IN_PLACE } from '../utils/requestFailure';
+import { annotateFailure, isShownInPlace, setFailureExplainer, SHOWN_IN_PLACE, type RetryTicketInit } from '../utils/requestFailure';
 import { buildIdentityErrorAdvice, captureCallerHint, extractCallerHint, formatDiagnosticTimestamp, identifyNetworkRequestSource, readCompactBuildString, redactRelayTokensInText, sanitizeUrlForLog, setDiagnosticAmsgWorkerUrl } from '../utils/networkRequestSource';
 import { collectStartupTraceReports } from '../utils/taskTraceReport';
 import { DISCARD_TRACE_STORAGE, startStepTrace, type StepTraceWriter } from '../utils/taskTrace';
@@ -177,7 +177,7 @@ import {
   type MemoryAutoArchiveSyncDetail,
 } from '../utils/memoryPalace/autoArchive';
 import { dropCloudExtraction, MEMORY_EXTRACTION_STORED_EVENT } from '../utils/memoryPalace/extractionCloud';
-import { ActiveMsgClient } from '../utils/activeMsgClient';
+import { ActiveMsgClient, holdCloudWrites } from '../utils/activeMsgClient';
 import { resolveCharTimeZone } from '../utils/timezone';
 import { ActiveMsgStore, backupHasBackendConnection, exportAmsg2GlobalConfig } from '../utils/activeMsgStore';
 import { exportSubtitleSettings } from '../utils/chatTranslationStyle';
@@ -1370,6 +1370,13 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           };
           // 界面会在原处写明这次失败：日志照记，但不亮状态栏（docs/dev-debug.md「原处已提示」）
           const shownInPlace = () => isShownInPlace(config);
+          const retryTicket = (config as RetryTicketInit | undefined)?.__sullyRetryTicket;
+          // 会自动再发的那次失败只静默记日志。要不要再发由 safeFetchJson 判断，这里等它的结果，不另判一遍
+          const reportFailure = (entry: SystemLog) => {
+              const push = () => setSystemLogs(prev => [entry, ...prev.slice(0, 49)]); // Keep last 50
+              if (!retryTicket) push();
+              else void retryTicket.willRetry.then(willRetry => { if (willRetry) entry.silent = true; push(); });
+          };
           const method = ((config as RequestInit | undefined)?.method
               || (typeof Request !== 'undefined' && resource instanceof Request ? resource.method : 'GET'))
               .toUpperCase();
@@ -1384,6 +1391,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
           // 等用户答复的时间不算进请求耗时，所以从这里开始计时
           const fetchStartedAt = Date.now();
+          if (retryTicket) retryTicket.startedAt = fetchStartedAt;
           // 失败诊断要按发起时刻去 Resource Timing 里认领本次那条记录，而 entry.startTime 跟
           // performance.now() 同一条时间轴、跟 Date.now() 不是——两者不能混用，详见
           // utils/networkFailureDiagnosis.ts 的 readResourceTimingHint。
@@ -1480,9 +1488,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               };
 
               // /chat/completions 是可能已经开始计费的请求。拿到任何 HTTP 响应后都不在
-              // 兼容层静默重发：中转站可能在返回错误前已经把任务交给上游，重发会让用户
+              // 这里重发：中转站可能在返回错误前已经把任务交给上游，重发会让用户
               // 只看到一条调用记录却被扣两到三次。已知模型的采样参数仍在发送前清理；
-              // 未知兼容问题和流式 4xx 原样交给调用方，由用户明确决定是否重试。
+              // 未知兼容问题和流式 4xx 原样交给调用方。服务繁忙时的自动重试在 safeFetchJson 里，每次各记一条。
               // 流式升级的响应归一化：SSE 攒齐拼回标准 chat.completion JSON——
               // 调用方（safeResponseJson / res.json() 均可）拿到与升级前等价的响应。
               if (streamUpgraded && response.ok) {
@@ -1513,15 +1521,14 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                       usageClone.text().then((t) => {
                           endLocalGen(localGen);
                           const durationMs = Date.now() - fetchStartedAt;
-                          const inStreamErr = ok && isSseResponseText(t, response.headers.get('content-type'))
-                              ? extractSseStreamError(t)
-                              : null;
+                          let parsed: any = undefined;
+                          try { parsed = JSON.parse(t); } catch { /* 流式/非 JSON：把原始文本交给 recordApiCall 的 SSE 兜底解析 */ }
+                          const inStreamErr = !ok ? null
+                              : isSseResponseText(t, response.headers.get('content-type')) ? extractSseStreamError(t) : readOkBodyError(parsed);
                           const effectiveOk = ok && !inStreamErr;
                           const effectiveStatus = inStreamErr?.status || (inStreamErr ? 502 : status);
                           // 一定要等正文完整读完且无流内错误帧再记成功；200 响应头后发 error 帧或断流不能当成功对照。
                           if (effectiveOk) recentSuccessfulFetches.set(requestComparisonKey, { timestamp: Date.now(), status });
-                          let parsed: any = undefined;
-                          try { parsed = JSON.parse(t); } catch { /* 流式/非 JSON：把原始文本交给 recordApiCall 的 SSE 兜底解析 */ }
                           updateApiRequestCaptureUsage({ captureId: apiRequestCaptureId, ok: effectiveOk, response: parsed, responseText: parsed === undefined ? t : undefined });
                           recordApiCall({ requestId, url: urlStr, body, status: effectiveStatus, ok: effectiveOk, response: parsed, responseText: parsed === undefined ? t : undefined, meta, durationMs });
                           if (inStreamErr && !shouldSkipFailure(effectiveStatus) && !isAnalyticsRequestUrl(urlStr)) {
@@ -1544,7 +1551,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                                   advice: routeAdvice,
                                   silent: shownInPlace() || undefined,
                               });
-                              setSystemLogs(prev => [httpLog, ...prev.slice(0, 49)]);
+                              reportFailure(httpLog);
                           }
                       }).catch((streamErr) => {
                           endLocalGen(localGen, streamErr);
@@ -1579,7 +1586,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                                       advice: routeAdvice,
                                       silent: shownInPlace() || undefined,
                                   });
-                                  setSystemLogs(prev => [httpLog, ...prev.slice(0, 49)]);
+                                  reportFailure(httpLog);
                               } else {
                                   const visibilityAtEnd = typeof document !== 'undefined' ? document.visibilityState : undefined;
                                   const { log, kind } = buildFetchFailureSystemLog({
@@ -1676,7 +1683,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                               advice: routeAdvice,
                               silent: shownInPlace() || undefined,
                           });
-                          setSystemLogs(prev => [httpLog, ...prev.slice(0, 49)]); // Keep last 50
+                          reportFailure(httpLog);
                       } catch {
                           const routeAdvice = requestErrorAdvice(
                               routesAtStart,
@@ -1710,7 +1717,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                               silent: shownInPlace() || undefined,
                           });
                           if (isChatCompletion) setFailureExplainer(response, () => adviseCaller(response.status, '', response.url));
-                          setSystemLogs(prev => [httpLog, ...prev.slice(0, 49)]);
+                          reportFailure(httpLog);
                       }
                   }
               }
@@ -6389,9 +6396,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
    * 一批根本没东西可清的人堵在门口）。
    */
   const resetSystem = async (options?: { force?: boolean }): Promise<ResetSystemResult> => {
+    // 清完云端到页面刷新之间也不能再同步：用户标识随后就删，这时传上去的内容用户再也清不掉。
+    const releaseCloudWrites = holdCloudWrites();
     try {
       const cleanup = await wipeAmsgCloudDataForReset();
       if (!options?.force && cleanup.status === 'failed') {
+        releaseCloudWrites();
         return { status: 'cloud-cleanup-failed', workerUrl: cleanup.workerUrl, detail: cleanup.detail };
       }
       await (await import('../utils/userSpaceData')).resetAllUserSpaces();
@@ -6400,6 +6410,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       window.location.reload();
       return { status: 'done' };
     } catch (e) {
+      releaseCloudWrites();
       console.error(e);
       addToast(IS_IOS_PACKAGE ? '重置失败，可删除 App 后重新安装以清空数据' : '重置失败，请手动清除浏览器数据', 'error');
       return { status: 'failed' };

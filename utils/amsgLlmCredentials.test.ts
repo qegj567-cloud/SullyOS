@@ -185,11 +185,11 @@ describe('指纹门控', () => {
 });
 
 describe('批量切片', () => {
-  it('按上游单批上限切开（一次 PUT 最多 100 条）', () => {
-    const rows = Array.from({ length: 205 }, (_, i) => ({
+  it('按单批上限切开（一次 PUT 最多 20 条）', () => {
+    const rows = Array.from({ length: 45 }, (_, i) => ({
       credId: `char:c${i}/chat`,
       value: { apiUrl: 'u', apiKey: 'k', primaryModel: 'm' },
     }));
-    expect(chunkCredRows(rows).map((batch) => batch.length)).toEqual([100, 100, 5]);
+    expect(chunkCredRows(rows).map((batch) => batch.length)).toEqual([20, 20, 5]);
   });
 });
