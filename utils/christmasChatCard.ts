@@ -163,12 +163,20 @@ export const createChristmasChatMessagePair = (
     ] as const;
 };
 
+// 票根和祝福可能在上下文的不同窗口内。沿用旧消息标记，不改聊天中显示的原文。
+export function christmasWishTag(msg: { type?: string; metadata?: { source?: string; christmasEvent?: boolean; isReturnMessage?: boolean } }) {
+    const meta = msg.metadata;
+    return msg.type === 'text' && meta?.source === 'christmas' && meta.christmasEvent && meta.isReturnMessage
+        ? '[圣诞特别时光·当时的祝福，不能据此推断现实日期或线下见面]'
+        : '';
+}
+
 export const formatChristmasEventCardForContext = (
     card: ChristmasEventChatCard,
     perspective: 'char' | 'archive' = 'archive',
 ): string => {
     const charLabel = perspective === 'char' ? '你' : card.charName;
-    if (isFifthCard(card)) return `[2026圣诞特别时光·第五分钟] ${dateSummary(card, charLabel)}`;
+    if (isFifthCard(card)) return `[2026圣诞特别时光·第五分钟] ${dateSummary(card, charLabel)}（背景：平安夜是市集时间，消息时间仅表示票根带回私聊的时间。如何同行、能否见面或接触依双方原有设定和实际经历而定，票根本身不代表线下见过面。）`;
     if (card.dateEdition) {
         const lines = dateSpeech(card.echoLines);
         const said = lines.length ? `${charLabel}当时说过${lines.map(line => `「${line}」`).join('、')}。` : '';
@@ -200,7 +208,7 @@ export function isFifthCard(card: Partial<ChristmasEventChatCard>) {
 function dateSummary(card: ChristmasEventChatCard, speaker: string): string {
     if (isFifthCard(card)) {
         const stops = card.dateChoices?.length ? `逛过${card.dateChoices.join('、')}，` : '';
-        return `${speaker}和${card.userName}在「特别时光」里一起过了平安夜，${stops}最后在街角咖啡馆一起看了烟花。`;
+        return `${speaker}和${card.userName}一起逛了「怪奇圣诞夜市」，${stops}最后一幕是街角咖啡馆的零点烟花。`;
     }
     const route = card.dateChoices?.length ? `这一路，${card.userName}选了${card.dateChoices.map(s => `「${s}」`).join('、')}。` : '';
     const last = card.dateLastChoice ? `最后的选择是「${card.dateLastChoice}」。` : '';

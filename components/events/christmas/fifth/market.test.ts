@@ -60,6 +60,34 @@ it.each([false,true])('夜市只显示对应场景的来稿，台词缺失仍能
     act(()=>root.render(h(Market,{...props,t,last:'cinema'})));
     expect(host.querySelector('.fm-remark')).toBeNull();
 });
+it('逐店收好纪念品才亮出下一站，已收可回看，第五件之前不能提前去咖啡馆',()=>{
+    const route=['shop','portrait','cinema','awards','theatre'] as const;
+    const props={pair,visit:vi.fn(),rest:vi.fn(),ticket:vi.fn()};
+    const t=makeNight('lane',true,false);
+    for(let i=0;i<=route.length;i++){
+        t.visited=route.slice(0,i);
+        props.visit.mockClear();
+        act(()=>root.render(h(Market,{...props,t})));
+        const doors=Array.from(host.querySelectorAll<HTMLButtonElement>('.fm-alley button'));
+        expect(doors).toHaveLength(6);
+        expect(doors.filter(b=>b.hasAttribute('aria-current'))).toEqual([doors[i]]);
+        expect(doors[i].querySelector('.fm-next')!.textContent).toBe(i?'下一站':'第一站');
+        expect(doors.map(b=>b.disabled)).toEqual(doors.map((_,index)=>index>i));
+        act(()=>doors.forEach(b=>b.click()));
+        expect(props.visit.mock.calls.flat()).toEqual([...route,'cafe'].slice(0,i+1));
+    }
+});
+it('旧存档里跳过的第一家是下一站，已收的店、路灯和双人票仍可用',()=>{
+    const t=makeNight('lane',true,false);
+    t.visited=['theatre','shop','cinema'];
+    const props={pair,t,visit:vi.fn(),rest:vi.fn(),ticket:vi.fn()};
+    act(()=>root.render(h(Market,props)));
+    expect(host.querySelector('[aria-current=step]')?.getAttribute('data-act')).toBe('visit-portrait');
+    act(()=>host.querySelectorAll<HTMLButtonElement>('button').forEach(b=>b.click()));
+    expect(props.visit.mock.calls.flat()).toEqual(['shop','portrait','cinema','theatre']);
+    expect(props.rest).toHaveBeenCalledOnce();
+    expect(props.ticket).toHaveBeenCalledOnce();
+});
 it('路灯下没有来稿时保留立绘和返回，不显示空对话或本地台词',()=>{
     const onBack=vi.fn();
     act(()=>root.render(h(Company.Provider,{value:pair},h(Pause,{pair,onBack}))));

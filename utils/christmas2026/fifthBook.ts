@@ -22,6 +22,22 @@ export type Night = {
 };
 export type Album = { version:1; active?:Night; past:Night[] };
 
+// 只按实际收下的纪念品开门。旧票可能乱序，已逛过的店仍能回去。
+export function nextStop(visited: readonly Place[]): Place|'cafe' {
+    return places.find(p=>!visited.includes(p)) ?? 'cafe';
+}
+
+export function canVisit(visited: readonly Place[], place: Place|'cafe'): boolean {
+    return place===nextStop(visited) || (place!=='cafe' && visited.includes(place));
+}
+
+// 旧版可以直接去咖啡馆。继续时只改入口，保留那封信、礼物和调用进度。
+// 已经在画窗或看结局的旧进度继续播放，收藏回看不受路线影响。
+export function resumeNightRoute(n:Night):Night {
+    if(!['cafe','unwrap','letter'].includes(n.stage) || nextStop(n.visited)==='cafe')return n;
+    return {...n, stage:'street', exchanged:n.exchanged || n.stage!=='cafe'};
+}
+
 // 记录本身已经按用户空间、角色分开。迁入独立用户时角色 id 会变，不能将它混入身份键。
 // 按 UTF-16 码元逐个处理，玩家昵称只差一个 emoji 的后半个码元也能分开。
 export function fifthLaneOf(char: CharacterProfile, user: UserProfile): string {

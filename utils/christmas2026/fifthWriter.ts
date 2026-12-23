@@ -11,7 +11,7 @@ import { recallForLetter, type LetterExtras } from './fifthRecall';
 import { allocate, batchTask, casting, exchangeOf, letterPage, letterTask, scheduleFor, midnightTask, readLetter, readMidnight, rules, sections, spoken, yearLetterLimit, type Section } from './fifthScript';
 import {nightFields} from './fifthResponse';
 import { parseShop, places, type Place } from '../../components/events/christmas/fifth/catalog';
-import type { Night } from './fifthBook';
+import { canVisit, type Night } from './fifthBook';
 import {dateCast,faceKeys,facePrompt,quips,voiceTrack,type Faces,type FaceLine} from './fifthFaces';
 
 export type WriterInput = {
@@ -142,7 +142,7 @@ export class NightWriter {
         if(slot===1&&t.memory&&!t.plan)return true;
         if(slot===first&&!t.opening)return true;
         if(slot===letter)return !t.parcel;
-        if(slot===window)return !t.midnight;
+        if(slot===window)return !t.midnight && (t.stage!=='street'||canVisit(t.visited,'cafe'));
         return batches[slot-first]?.some(p=>!t.shops[p])??false;
     }
     retry(slot:number){
@@ -230,7 +230,7 @@ export class NightWriter {
             return;
         }
         const queue:number[]=[];
-        if((atWindow||t.exchanged)&&!t.midnight&&free(window))queue.push(window);
+        if((atWindow||(t.exchanged&&canVisit(t.visited,'cafe')))&&!t.midnight&&free(window))queue.push(window);
         const background=batches.slice(1).map((_,i)=>first+1+i);
         if(visiting&&!background.some(s=>this.active.has(s))){
             const next=background.find(s=>free(s)&&batches[s-first].some(k=>!t.shops[k]));

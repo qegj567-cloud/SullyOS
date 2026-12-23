@@ -1,5 +1,5 @@
 import React,{useLayoutEffect,useRef,useState} from 'react';
-import type {Night} from '../../../../utils/christmas2026/fifthBook';
+import {canVisit,nextStop,type Night} from '../../../../utils/christmas2026/fifthBook';
 import type {Exchange,Retort} from '../../../../utils/christmas2026/fifthScript';
 import {AsideLine,DialogueLines,Portrait,type Pair} from './CompanyScene';
 import type {Place} from './catalog';
@@ -81,7 +81,8 @@ export function Market({pair,t,last,glow,visit,rest,ticket}:{pair:Pair;t:Night;l
         fly.style.setProperty('--from-y',(source.top+source.height*.38-dest.top-dest.height/2)+'px');
     },[glow]);
     const quote=(last?t.chats?.[last]?.outside:t.greeting)?.trim();
-    return <section ref={frame} className="fm-market" data-complete={t.visited.length===5} data-festival={glow?.all||false}>
+    const next=nextStop(t.visited);
+    return <section ref={frame} className="fm-market" data-complete={next==='cafe'} data-festival={glow?.all||false}>
         <div className="fm-city"><Vista place="cafe"/></div>
         <header><h2>怪奇圣诞夜市</h2></header>
         <Garland visited={t.visited} glow={glow}/>
@@ -96,10 +97,12 @@ export function Market({pair,t,last,glow,visit,rest,ticket}:{pair:Pair;t:Night;l
             </svg>
             {doors.map(p=>{
                 const coffee=p==='cafe',seen=!coffee&&t.visited.includes(p);
-                return <button key={p} data-act={coffee?'cafe':'visit-'+p} onClick={()=>visit(p)}
+                return <button key={p} type="button" data-act={coffee?'cafe':'visit-'+p} onClick={()=>visit(p)}
+                    disabled={!canVisit(t.visited,p)} aria-current={next===p?'step':undefined}
                     className={glow?.place===p?'fm-depart':''} data-visited={seen} data-coffee={coffee}>
                     <House place={p}/>
                     <b>{coffee?'街角咖啡馆':placeNames[p]}</b>
+                    {next===p&&<span className="fm-next">{t.visited.length?'下一站':'第一站'}</span>}
                     {seen&&<span className="fm-pin" aria-label="纪念品已收藏"><Charm place={p}/></span>}
                 </button>;
             })}

@@ -6,7 +6,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ChristmasEventCard from '../../components/chat/ChristmasEventCard';
 import type { CharacterProfile, UserProfile } from '../../types';
-import { formatChristmasEventCardForContext, makeWindowCard, tryParseChristmasEventChatCard } from '../christmasChatCard';
+import { createChristmasChatMessagePair, formatChristmasEventCardForContext, makeWindowCard, tryParseChristmasEventChatCard } from '../christmasChatCard';
+import { ChatPrompts } from '../chatPrompts';
+import { normalizeMessageContent } from '../messageFormat';
 import { DB } from '../db';
 import { handleLocalBack } from '../localBackHandlers';
 import { resolveCharacterUser } from '../userPersona';
@@ -32,10 +34,40 @@ describe('第五分钟 · 送回私聊的双人票', () => {
         expect(parsed.summary).toContain('圣诞百货、人类观察研究所、雪夜电影院、广场颁奖台、街头木偶剧场');
         const markup = renderToStaticMarkup(createElement(ChristmasEventCard, {card: parsed}));
         expect(markup).toContain('data-edition="fifth-minute"');
+        expect(markup).toContain('平安夜　·　23:55 → 00:00');
+        expect(markup).not.toMatch(/商场|活动说明|市集时间/);
+        expect(markup).toContain('圣诞夜市');
         expect(markup).toContain('零点烟花');
         expect(markup).not.toMatch(/重温这晚|选了|最后的选择/);
         expect(route('none', []).summary).toContain('街角咖啡馆');
         expect(route('none', []).summary).not.toMatch(/选择|逛过/);
+    });
+
+    it('节后带回旧票根，真实消息时间保留，私聊和归档单独读祝福也知道来源', () => {
+        const sent = Date.UTC(2027, 0, 9, 8);
+        const [stub, blessing] = createChristmasChatMessagePair('role', {...route('winter'), summary:'刚刚一起过了平安夜'}, '圣诞快乐。', sent);
+        const ticket = {...stub, id:1};
+        const wish = {...blessing, id:2};
+        const card = tryParseChristmasEventChatCard(JSON.parse(ticket.content))!;
+        expect(card.timestamp).toBe(sent);
+        expect(wish.timestamp).toBe(sent + 1);
+        const char: CharacterProfile = {id:'role', name:'甲', memories:[], avatar:'', description:'', systemPrompt:'隔着时空通信'};
+        const user: UserProfile = {name:'乙', avatar:'', bio:''};
+        const history = (message: typeof ticket | typeof wish) =>
+            ChatPrompts.buildMessageHistory([message], 10, char, user, []).apiMessages[0].content;
+        for (const text of [history(ticket), normalizeMessageContent(ticket,'甲','乙'),formatChristmasEventCardForContext(card)]) {
+            expect(text).toContain('一起逛了「怪奇圣诞夜市」');
+            expect(text).toContain('平安夜是市集时间');
+            expect(text).toContain('票根本身不代表线下见过面');
+            expect(text).not.toContain('刚刚一起过了平安夜');
+        }
+        for (const text of [history(wish), normalizeMessageContent(wish,'甲','乙')]) {
+            expect(text).toContain('当时的祝福');
+            expect(text).toContain('圣诞快乐。');
+        }
+        expect(wish.content).toBe('圣诞快乐。');
+        const plain = {...wish, metadata:{...wish.metadata, isReturnMessage:false}};
+        expect(normalizeMessageContent(plain,'甲','乙')).toBe(wish.content);
     });
 
     it('写卡后中断，连续点两次重试只补祝福。再寄一场不会覆盖原来的卡和祝福', async () => {

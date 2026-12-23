@@ -160,7 +160,8 @@
 .xmas-fifth__heading { display:flex; align-items:baseline; justify-content:space-between; gap:8px; flex-wrap:wrap; }
 .xmas-fifth__heading h4 { margin:0; font: bold 20px/1.5 "Songti SC",SimSun,serif; letter-spacing:.09em; color:#8e3637; }
 .xmas-fifth__heading span { font: 600 12px/1.5 system-ui,sans-serif; letter-spacing:.04em; color:#875638; }
-.xmas-fifth__names { margin: 4px 0 10px; font: 600 14px/1.6 system-ui,sans-serif; color:#2c4350; }
+.xmas-fifth__names { margin: 4px 0 0; font: 600 14px/1.6 system-ui,sans-serif; color:#2c4350; }
+.xmas-fifth__time { margin: 2px 0 10px; font: 500 12px/1.6 system-ui,sans-serif; font-variant-numeric:tabular-nums; color:#875638; text-wrap:balance; }
 .xmas-fifth ol { display:flex; flex-wrap:wrap; align-items:baseline; padding:0; margin:0; list-style:none; font:13px/1.75 system-ui,sans-serif; color:#605445; }
 .xmas-fifth li:not(:last-child)::after { content:""; display:inline-block; width:5px; height:5px; vertical-align:middle; margin:-2px 8px 0; border-radius:50%; background:#bb7b52; }
 .xmas-fifth__open {

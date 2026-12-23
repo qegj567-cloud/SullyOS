@@ -65,9 +65,10 @@ export function FifthChatPostcard({ card, replay, interactionProps }: {
             <div className="xmas-fifth__body">
                 <div className="xmas-fifth__heading">
                     <h4>第五分钟</h4>
-                    <span>12 · 24　/　双人票</span>
+                    <span>圣诞夜市　/　双人票</span>
                 </div>
                 <p className="xmas-fifth__names">{card.userName}　与　{card.charName}</p>
+                <p className="xmas-fifth__time">平安夜　·　23:55 → 00:00</p>
                 <ol aria-label="平安夜的路线">
                     {card.dateChoices?.map((stop,i) => <li key={i}>{stop}</li>)}
                     <li>街角咖啡馆</li>

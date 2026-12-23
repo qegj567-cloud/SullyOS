@@ -107,6 +107,17 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
         g.writer.enter();g.writer.enter();await idle(g);
         expect(request).toHaveBeenCalledTimes(4);
         expect(g.get().attempted).toEqual([1,2,3,4]);
+        for (let i=0; i<4; i++) {
+            const system=payload(i).messages[0].content;
+            expect(system).toContain('你们是这座夜市的来客');
+            expect(system).toContain('不交代谁操办');
+            expect(system).not.toContain('商场');
+            expect(system).toContain('市集时间');
+            expect(system).toContain('原有的世界设定、关系和联络方式');
+            expect(system).toContain('能见面就自然相见');
+            expect(system).toContain('隔着屏幕或时空');
+            expect(system).not.toMatch(/并肩逛街|只有当面才想|两人并肩在同一扇|看到对方出了会儿神/);
+        }
         expect(g.get().midnight?.wish).toBe(results.wish);
         expect(dataAt(3).gift).toBe('礼物专用关键词');
         expect(dataAt(3).onStreet[0].kept).toBe('电饭锅小票');
@@ -114,6 +125,21 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
         expect(request.mock.calls.map(([,opts])=>(opts as any).__sullyMeta.purpose)).toEqual([
             '第五分钟·开场与百货、研究所','第五分钟·电影院、颁奖台与木偶戏','第五分钟·私人回信','第五分钟·礼物与窗边闲话',
         ]);
+    });
+    it('补逛旧票时保留提前写完的信，直到五家收齐才继续窗边请求',async()=>{
+        const g=game(false);
+        g.update({exchanged:true,gift:'旧礼物',stage:'street'});
+        g.writer.enter(); await idle(g);
+        expect(request).toHaveBeenCalledTimes(3);
+        const parcel=g.get().parcel;
+        expect(parcel?.letter).toBe(results.letter);
+        g.report.mockClear();
+        g.update({visited:[...places],stage:'unwrap'});
+        g.writer.enter(); await idle(g);
+        expect(request).toHaveBeenCalledTimes(4);
+        expect(dataAt(3).onStreet).toHaveLength(5);
+        expect(dataAt(3).gift).toBe('旧礼物');
+        expect(g.get().parcel).toBe(parcel);
     });
     it('选材与百货写完后截断，后台照常写信，读档重试只发研究所的一句创作点子',async()=>{
         const content=JSON.stringify({plan:scenes,opening:results.opening,shop:results.shop}).slice(0,-1)+',"portrait":{"title":"半截';

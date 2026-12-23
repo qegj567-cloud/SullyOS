@@ -13,7 +13,7 @@ import { DB, openSpaceDB } from '../db';
 import { exportUserSpaces, importUserSpaces } from '../userSpaceBackup';
 import { cloneCharacterForSpace, commitSpaceRows, readSpaceStore } from '../userSpaceData';
 import { saveUserSpaces } from '../userSpaces';
-import { fifthLaneOf, finishNight, makeNight, readAlbum, readSavedNight, saveAlbum, type Album, type Night } from './fifthBook';
+import { canVisit, fifthLaneOf, finishNight, makeNight, nextStop, readAlbum, readSavedNight, resumeNightRoute, saveAlbum, type Album, type Night } from './fifthBook';
 import { createChristmasFallbackBundle } from './prompts';
 import { completedChristmasRecord, readChristmasReplay } from './records';
 
@@ -55,6 +55,33 @@ function fixture() {
 }
 
 describe('第五分钟 · 角色存档与回看', () => {
+    it('旧版跳到咖啡馆或读信的进度先补齐缺的店，仍保留原稿、礼物、笔迹和请求次数',()=>{
+        const {active} = fixture();
+        for(const stage of ['cafe','unwrap','letter'] as const){
+            const old:Night={...active,stage,visited:['cinema','shop'],items:{cinema:'电影票',shop:'收据'},exchanged:stage!=='cafe'};
+            const record=saveAlbum(undefined,lane,{...empty,active:old});
+            const next=resumeNightRoute(readAlbum(record,lane).active!);
+            expect(next).toEqual({...old,stage:'street'});
+            expect(nextStop(next.visited)).toBe('portrait');
+            expect(canVisit(next.visited,'cinema')).toBe(true);
+            expect(canVisit(next.visited,'cafe')).toBe(false);
+            expect(resumeNightRoute({...old,visited:[...places]}).stage).toBe(stage);
+            expect(old.stage).toBe(stage);
+        }
+    });
+
+    it('画窗和结局不断档，旧收藏即使没有纪念品也能按票根重读',()=>{
+        const {active}=fixture();
+        for(const stage of ['draw','count','black','return','fireworks','album'] as const){
+            const old={...active,stage,visited:[],items:{}};
+            expect(resumeNightRoute(old)).toBe(old);
+            if(stage==='album'){
+                const record=saveAlbum(undefined,lane,{...empty,past:[old]});
+                expect(readSavedNight(record,lane,old.id)?.parcel).toEqual(active.parcel);
+            }
+        }
+    });
+
     it('分享角色卡与跨空间继承角色不带走旧身份的来信、笔迹或未完成进度', () => {
         const { character, album } = fixture();
         expect(stripSensitiveCardFields(character).specialMomentRecords).toBeUndefined();

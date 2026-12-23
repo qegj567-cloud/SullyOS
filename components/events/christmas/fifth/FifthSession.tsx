@@ -3,7 +3,7 @@ import type {SpecialMomentRecord} from '../../../../types';
 import {trackEvent} from '../../../../utils/analytics';
 import {makeWindowCard} from '../../../../utils/christmasChatCard';
 import {NightWriter,readyForNight,type WriterInput} from '../../../../utils/christmas2026/fifthWriter';
-import {finishNight,makeNight,readAlbum,readSavedNight,type Album,type Night} from '../../../../utils/christmas2026/fifthBook';
+import {canVisit,finishNight,makeNight,nextStop,readAlbum,readSavedNight,resumeNightRoute,type Album,type Night} from '../../../../utils/christmas2026/fifthBook';
 import {useChristmasSoundscape} from '../ChristmasSoundscape';
 import {printLetter} from './keepsakes';
 import {places,placeNames,type Place} from './catalog';
@@ -141,7 +141,7 @@ export function FifthSession(props:Props) {
     function start(saved?:Night){
         if(!preview && (!ready || saved && (!saved.modelOnly||!saved.online)))return;
         cut();
-        const next=saved?{...saved,stopped:false}:preview?.()||makeNight(lane,true,memory);
+        const next=saved?{...resumeNightRoute(saved),stopped:false}:preview?.()||makeNight(lane,true,memory);
         music.unlock();music.triggerKeepsakeGlow(0);
         wrap(next.gift);popup(null);
         persist({...book.current,active:next});play(true);
@@ -159,16 +159,21 @@ export function FifthSession(props:Props) {
         }
     }
     function enter(p:Place){
+        const active=book.current.active;
+        if(!page && (active?.stage!=='street'||!canVisit(active.visited,p)))return;
         illuminate(undefined);
         music.triggerKeepsakeGlow(places.indexOf(p));
         if(!page&&!book.current.active?.shops[p])writer.current?.enter();
         pick(p);
     }
     function collect(p:Place,souvenir:string){
-        if(!page&&t){
-            patch({visited:t.visited.includes(p)?t.visited:[...t.visited,p],items:{...t.items,[p]:souvenir.slice(0,240)}});
-            const fresh=!t.visited.includes(p);
-            const all=fresh&&t.visited.length===4;
+        if(!page){
+            const active=book.current.active;
+            if(active?.stage!=='street'||selected!==p||!active.shops[p]||!canVisit(active.visited,p))return;
+            const fresh=!active.visited.includes(p);
+            const visited=fresh?[...active.visited,p]:active.visited;
+            patch({visited,items:{...active.items,[p]:souvenir.slice(0,240)}});
+            const all=fresh&&nextStop(visited)==='cafe';
             illuminate({place:p,fresh,all});
             if(all)music.triggerPrayerEcho();
             else music.triggerKeepsakeGlow(places.indexOf(p));
@@ -188,19 +193,19 @@ export function FifthSession(props:Props) {
         }
     }
     function cafe(){
-        if(t?.stage!=='street')return;
+        if(page||t?.stage!=='street'||!canVisit(t.visited,'cafe'))return;
         illuminate(undefined);
         patch({stage:t.exchanged?'unwrap':'cafe'});
         writer.current?.enter();
         music.triggerCandleHarmony();
     }
     function give(){
-        if(!t||t.stage!=='cafe')return;
+        if(page||t?.stage!=='cafe'||!canVisit(t.visited,'cafe'))return;
         patch({stage:'unwrap',exchanged:true,gift:gift.trim()});
         writer.current?.enter();music.triggerPrayerEcho();
     }
     function read(){
-        if(!t?.parcel)return;
+        if(page||t?.stage!=='unwrap'||!t.parcel||!canVisit(t.visited,'cafe'))return;
         patch({stage:'letter'});
         music.triggerKeepsakeGlow(1);
     }
@@ -274,7 +279,7 @@ export function FifthSession(props:Props) {
         <div className="fv-cover-actions">
             <p>{current?'你的双人票还在。':'平安夜 · 怪奇圣诞夜市'}</p>
             <small>{me+'　×　'+name+(demo?'　/　设计预览':'')}</small>
-            {current?btn('resume','继续上次的约会',()=>demo?start(current):popup('saved')):
+            {current?btn('resume','继续逛夜市',()=>demo?start(current):popup('saved')):
                 btn('start','拆开邀请函',()=>demo?start():popup('new'))}
             <div className="fv-links">
                 {current&&btn('new','重新开始',()=>popup('replace'),'link')}
@@ -298,12 +303,12 @@ export function FifthSession(props:Props) {
                 {btn('new-online','重新开始',()=>popup('replace'))}</>:ready?<>{note}{current.memory&&authorization}
                 {btn('resume-online','同意继续调用模型',()=>start(current))}</>:setup}
             {current.memory&&btn('revoke','撤回本局回忆授权',()=>popup('revoke'),'link')}</>;
-        else if(panel==='replace')body=<><h2>换一张双人票？</h2><p>重新开始会覆盖这场未完成的约会，收藏过的场次不受影响。</p>
+        else if(panel==='replace')body=<><h2>换一张双人票？</h2><p>重新开始会覆盖本场夜市进度，收藏过的场次不受影响。</p>
             {btn('replace','确认重新开始',()=>demo?start():popup('new'))}</>;
         else if(panel==='delete'||panel==='revoke'){
             const all=panel==='delete';
             body=<><h2>{all?'删除第五分钟记录？':'撤回回忆授权？'}</h2>
-                <p>{all?'将移除这个身份与角色的《第五分钟》进度、所有信件与画作。私聊消息和旧版记录保留。':'停止后续请求，清除这次未完成的约会。已收藏的往期场次保留。'}</p>
+                <p>{all?'将移除这个身份与角色的《第五分钟》进度、所有信件与画作。私聊消息和旧版记录保留。':'停止后续请求，清除本场夜市进度。已收藏的往期场次保留。'}</p>
                 {btn('confirm-delete','确认并移除',()=>{home();persist({version:1,past:all?[]:album.past});trackEvent('删除圣诞约会记录');})}</>;
         }else if(panel==='new')body=<><h2>今晚，和{name}同行</h2>
             {ready?<>{note}
@@ -412,7 +417,7 @@ export function FifthSession(props:Props) {
                 waitingForMidnight={!midnight&&!missing(blocked)&&!t.stopped}
                 onRetryMidnight={!midnight&&(t.stopped||missing(blocked))?()=>askRetry(blocked):undefined} phase={phase} drawing={t.drawing}
                 onDraw={drawing=>patch({drawing})} onPhase={advance} muted={music.muted} onMute={music.toggleMute}
-                onExit={page?()=>screen(undefined):phase==='draw'?()=>patch({stage:'unwrap',exchanged:true}):home} onFinish={finish}/>:
+                onExit={page?()=>screen(undefined):phase==='draw'?()=>patch({stage:canVisit(t.visited,'cafe')?'unwrap':'street',exchanged:true}):home} onFinish={finish}/>:
             <>
                 {!shop&&<Village/>}
                 {t&&!shop&&<div className="fv-nav">

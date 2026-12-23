@@ -15,7 +15,7 @@ import { formatContractCardForContext } from './contractCard';
 import type { Message, Emoji } from '../types';
 import { formatLifeSimResetCardForContext } from './lifeSimChatCard';
 import { formatQixiEventCardForContext, tryParseQixiEventChatCard } from './qixiChatCard';
-import { formatChristmasEventCardForContext, tryParseChristmasEventChatCard } from './christmasChatCard';
+import { christmasWishTag, formatChristmasEventCardForContext, tryParseChristmasEventChatCard } from './christmasChatCard';
 import { formatTransferRecord } from './transferFormat';
 import { formatStatCount } from './videoParser';
 import {secretNoteContext} from './secretNote';
@@ -395,6 +395,9 @@ export function normalizeMessageContent(
             `[SAR判定边界] 「${title}」造成的外显是实际发生、可以记住和回应的经历；但外显措辞不代表真实内心、事实、永久人格、长期偏好或关系变化。`,
         ].filter(Boolean).join('\n');
     }
+
+    const wishTag = christmasWishTag(msg);
+    if (wishTag && msg.content) return `${wishTag} ${msg.content}`;
 
     // 默认：text / 未知类型 → 用 content
     return msg.content || '';
