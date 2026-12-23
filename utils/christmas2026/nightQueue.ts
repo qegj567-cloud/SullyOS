@@ -1,4 +1,5 @@
 import type { APIConfig, CharacterProfile, UserProfile } from '../../types';
+import { splitInlineThinking } from '../assistantThinking';
 import { resolveDialogueApi } from '../characterApi';
 import { ContextBuilder } from '../context';
 import { extractJson, safeFetchJson } from '../safeApi';
@@ -82,7 +83,7 @@ ${path.length ? '已经走过的片段：'+describePath(path) : '还在选路，
         purpose: '圣诞邮路·' + jobs[chapter-1],
     }, {});
     const raw = result?.choices?.[0]?.message?.content;
-    const data = typeof raw === 'string' ? extractJson(raw.replace(/<think(?:ing)?>[\s\S]*?<\/think(?:ing)?>/gi, '')) : null;
+    const data = typeof raw === 'string' ? extractJson(splitInlineThinking(raw).content) : null;
     const lines: Readings = {};
     for (const { id } of cards) {
         const line = typeof data?.[id] === 'string' ? data[id].trim().replace(/\s+/g, ' ') : '';

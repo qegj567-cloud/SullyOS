@@ -44,6 +44,10 @@ describe('圣诞约会的输出只修格式，不代写分支', () => {
         expect(result.cards[0].lines).toEqual(value.cards[0].lines);
         expect(result.cards[1].choices).toEqual(value.cards[1].choices);
         expect(JSON.stringify(result)).not.toMatch(/内部|不应显示/);
+        for (const tag of ['thinking mode="x"', 'thought', 'analysis', 'reasoning', 'reasoning_content']) {
+            expect(parseDateChapter(`<${tag}>{"cards":[]}</${tag.split(' ')[0]}>\n${json}`)).toEqual(result);
+        }
+        expect(parseDateChapter(`<analysis>不写 <think> 标签</analysis>${json}`)).toEqual(result);
         const cardsOnly = JSON.stringify({ cards: value.cards });
         expect(parseDateChapter(cardsOnly, plan).plan).toBe(plan);
         expect(() => parseDateChapter(cardsOnly)).toThrow();
