@@ -90,7 +90,7 @@
 
 **`@import` 为什么要问**：它加载的是对方服务器上的样式，审核通过后作者仍能更换内容，分享码的 SHA-256 只管包内文件。外链图片只能换图，不询问。
 
-**入口**：导入装扮（分享码、直接 CSS、旧版白框合集、文件、图片）、装扮库的领取和试用、更新已领取的作品、外观预设的导入和更新、白框编辑器的 TXT 和导出码导入、气泡主题文件、交换日记编辑器的 CSS 导入、协同工作安装作品、角色卡里的名片和见面样式。新增导入入口时，在第一处写入之前 `await` `confirmImportedCss` / `confirmImportedDecorations` / `confirmImportedAppearance`；没通过抛 `BeautyImportRejectedError`，提示里可能带作品的选择器，只给用户看、不写进日志；取消抛 `BeautyImportCancelledError`。并登记进 `utils/importedCssGate.test.ts` 末尾的清单。外观预设里的系统样式有自己的校验（[`system-style.md`](./system-style.md)），不在这里重复。
+**入口**：导入装扮（分享码、直接 CSS、旧版白框合集、文件、图片）、装扮库的领取和试用、更新已领取的作品、外观预设的导入和更新、白框编辑器的 TXT 和导出码导入、气泡主题文件、交换日记编辑器的 CSS 导入、协同工作安装作品。角色卡不带美化：导出时不写出，导入时丢弃（清单见 `utils/characterCard.ts`），所以不经过这项检查。新增导入入口时，在第一处写入之前 `await` `confirmImportedCss` / `confirmImportedDecorations` / `confirmImportedAppearance`；没通过抛 `BeautyImportRejectedError`，提示里可能带作品的选择器，只给用户看、不写进日志；取消抛 `BeautyImportCancelledError`。并登记进 `utils/importedCssGate.test.ts` 末尾的清单。外观预设里的系统样式有自己的校验（[`system-style.md`](./system-style.md)），不在这里重复。
 
 **测试**：`utils/importedCssCheck.test.ts` 逐条钉住绕过写法和正常写法，并让仓库内置的全部预设和样例过一遍；有内置样例被拒时改检查，不改样例。`utils/importedCssGate.test.ts` 覆盖询问、取消不留副本和各入口。
 

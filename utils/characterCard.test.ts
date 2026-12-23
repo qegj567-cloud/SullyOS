@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { stripSensitiveCardFields, CARD_STRIPPED_FIELDS } from './characterCard';
+import { exportDecorationMedia } from './decorationMediaBackup';
 
 describe('stripSensitiveCardFields', () => {
   it('剥离所有内嵌 API 密钥（导出绝不泄漏凭据）', () => {
@@ -115,4 +116,9 @@ it('角色分享卡剥离挂载世界书上的个人分组名与整书静音状�
     { id: 'w1', title: '背景', content: '正文', category: '世界观A', disable: false },
     { id: 'w2', title: '分割线', content: '---', category: '世界观A', disable: true },
   ]);
+});
+
+it('聊天装扮清单里的每个字段都不随角色卡分享', () => {
+  // 白框 CSS 剥掉、只留归属标记，会让收卡人的全局白框对这个角色失效，所以要整套一起剥
+  for (const key of Object.keys(exportDecorationMedia({} as any).values)) expect(CARD_STRIPPED_FIELDS, key).toContain(key);
 });

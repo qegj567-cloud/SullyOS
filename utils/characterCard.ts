@@ -12,7 +12,8 @@ import { CharacterProfile } from '../types';
  *
  * 分四类：
  *  1) 凭据：任何内嵌 API key 的配置对象，整体剔除（emotion buff / 向量 / 主动消息副 API）。
- *  2) 美化：主题、白框 CSS、气泡、背景、提示音、思考链样式——接收方用自己的。
+ *  2) 美化：主题、白框 CSS、气泡、背景、提示音、思考链、名片和见面样式——接收方用自己的。
+ *     聊天装扮的字段以 utils/decorationMediaBackup.ts 的清单为准，那边加了字段这里要跟着加（有测试）。
  *  3) 语言：各处语音语言 / 开关偏好——接收方的本地偏好，不该被卡覆盖。
  *  4) 运行时状态：buff、宫殿注入、见面/小屋存档、查手机数据等发卡人当下状态残留。
  */
@@ -33,7 +34,11 @@ export const CARD_STRIPPED_FIELDS = [
   'embeddedTheme',           // CharacterExportData 上的内嵌主题（导入侧一并剥离）
   'bubbleStyle',
   'chatFineTune',            // 聊天装扮（细节微调的角色级覆盖）：发卡人的界面偏好，接收方用自己的
+  'chatAppearance',
   'chromeCustomCss',
+  'chatDecorationCssIsolated', // 白框的归属标记：白框 CSS 不带，只带标记会让收卡人的全局白框对这个角色失效
+  'chatIndependentParts',
+  'chatFollowWhiteboxParts',
   'chatSound',
   'chatSoundBound',
   'chatBackground',
@@ -41,6 +46,13 @@ export const CARD_STRIPPED_FIELDS = [
   'dateBackground',
   'dateEntryBackground',
   'dateAvatarOnly',
+  'dateAppearance',
+  'dateLightReading',
+  'dateReadingShowAvatars',
+  'chatProfileAppearance',
+  'videoCallBackground',
+  'companionBackground',
+  'companionThemeColor',
   'thinkingChainStyle',
   'thinkingChainCustomColors',
   'thinkingChainCustomPrompt',

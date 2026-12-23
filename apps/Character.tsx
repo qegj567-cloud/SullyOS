@@ -52,7 +52,6 @@ import {
 } from '../utils/amsg2TimeAwarenessGate';
 import { buildWorldbookCatalog, resolveWorldbookCategoryMeta, toMountedWorldbook, WORLDBOOK_DEFAULT_CATEGORY, type WorldbookPackage } from '../utils/worldbook';
 import { stripSensitiveCardFields } from '../utils/characterCard';
-import { BeautyImportRejectedError, confirmImportedCss } from '../utils/importedCssGate';
 import { shareOrDownloadFile } from '../utils/shareExport';
 import { readShareText } from '../utils/pngShare';
 import { confirmExportSafety } from '../utils/exportGuard';
@@ -1203,11 +1202,6 @@ ${isInitialGeneration ? `
           // 角色卡（把 API 密钥等私密字段一起打包了），也不会被写进本地角色，
           // 不会用发卡人的 key / 主题 / 语言偏好覆盖你自己的。清单见 utils/characterCard.ts。
           const safeData = stripSensitiveCardFields(data);
-          // 名片和见面界面的样式会随卡带进来，写入世界书和角色之前先检查
-          await confirmImportedCss([
-              { category: 'profile', css: safeData.chatProfileAppearance?.customCss },
-              { category: 'date', css: safeData.dateAppearance?.customCss },
-          ]);
 
           // Sync mounted worldbooks into the global worldbook app so they
           // appear under their original category (or the character's name
@@ -1262,9 +1256,6 @@ ${isInitialGeneration ? `
           addToast(`角色 ${newChar.name} 导入成功${wbToastSuffix}`, 'success');
 
       } catch (err: any) {
-          if (err?.name === 'AbortError') { addToast(err.message, 'info'); return; }
-          // 样式没通过检查不是故障，不进「查看报错」；原因已由检查记过日志
-          if (err instanceof BeautyImportRejectedError) { addToast(err.message, 'error'); return; }
           console.error(err);
           addToast(err.message || '导入失败', 'error');
       } finally {

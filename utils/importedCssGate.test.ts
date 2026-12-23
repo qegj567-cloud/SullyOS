@@ -254,7 +254,6 @@ it('每个导入入口都在写入之前经过关口', () => {
         ['components/chat/ChromeCssEditor.tsx', 'const importPresetCode = ', 'commitCustom('],
         ['components/journal/JournalAppearanceEditor.tsx', 'const importCss = ', 'setDraft('],
         ['apps/Chat.tsx', 'const handleCollaborationInstall = ', 'await addCustomTheme('],
-        ['apps/Character.tsx', 'const handleImportCard = ', 'await addWorldbook('],
         // 必须等结果：漏写 await 时调用还在，写入却不会被拦住
     ]) expect(between(file, start, write), `${file}: ${start}`).toMatch(/await (?:\(await import\([^)]*\)\)\.)?confirmImported(?:Css|Decorations|Appearance)\(|confirmImportedCss\([^;]*\)\s*\.then\(/);
 });
