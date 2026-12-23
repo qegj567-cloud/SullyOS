@@ -22,6 +22,10 @@ import {
 import { processImage } from '../../utils/file';
 import { useImagePicker } from '../../hooks/useImagePicker';
 import { useHorizontalDragScroll } from '../../hooks/useHorizontalDragScroll';
+import { useGeneration } from '../../hooks/useGeneration';
+import { DB } from '../../utils/db';
+import GenerationStatus from '../os/GenerationStatus';
+import SearchField from '../os/SearchField';
 import ImageSendConfirm from './ImageSendConfirm';
 import { FourPointStar, LifeIcons, OrnateFanCard } from './OrnatePrimitives';
 
@@ -44,6 +48,11 @@ export interface FoodQuickLookupModalProps {
 }
 
 const MAX_BARCODE_CACHE = 150;
+export const LABEL_GENERATION = 'life-record:label';
+type LabelPhoto = { file: File; code: string | null };
+/** 放在模块里：识读期间关掉弹窗或离开，再打开时仍能看到结果、重试原来的照片。 */
+let lastPhoto: LabelPhoto | undefined;
+let lastResult: BarcodeFoodItem | undefined;
 
 export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
     initialTab,
@@ -52,21 +61,22 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
     settings,
     apiConfig,
     onSaveSettings,
-    onClose,
+    onClose: closeModal,
     onLogFood,
     addToast,
 }) => {
+    const onClose = () => { lastResult = undefined; closeModal(); };
     const [tab, setTab] = useState<'barcode' | 'quickdb'>(initialTab);
 
     // ─── 条码同步状态 ───
-    const [barcodeInput, setBarcodeInput] = useState('');
+    const [barcodeInput, setBarcodeInput] = useState(lastResult?.barcode ?? '');
     const [busyMsg, setBusyMsg] = useState<string | null>(null);
-    const [matchedItem, setMatchedItem] = useState<BarcodeFoodItem | null>(null);
+    const [matchedItem, setMatchedItem] = useState<BarcodeFoodItem | null>(lastResult ?? null);
     const [notFoundCode, setNotFoundCode] = useState<string | null>(null);
-    const [amount, setAmount] = useState<string>('100');
+    const [amount, setAmount] = useState<string>(String(lastResult?.defaultAmount ?? 100));
     const [cameraActive, setCameraActive] = useState(false);
     // 没能靠条码查到商品的包装照片，等用户确认后识图
-    const [labelPhoto, setLabelPhoto] = useState<{ file: File; code: string | null } | null>(null);
+    const [labelPhoto, setLabelPhoto] = useState<LabelPhoto | null>(null);
 
     const videoRef = useRef<HTMLVideoElement | null>(null);
     const streamRef = useRef<MediaStream | null>(null);
@@ -99,7 +109,8 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
 
     const cacheBarcodeItem = async (item: BarcodeFoodItem) => {
         if (!item.barcode) return;
-        const prev = settings?.barcodeFoodCache || {};
+        // 识读可能在弹窗关闭后才完成，以库里最新的为准
+        const prev = (await DB.getLifeRecordSettings())?.barcodeFoodCache || {};
         const merged: Record<string, BarcodeFoodItem> = {
             ...prev,
             [item.barcode]: item,
@@ -222,19 +233,31 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
         }
     });
 
-    const recognizeLabel = async ({ file, code: localCode }: { file: File; code: string | null }) => {
+    const generation = useGeneration(LABEL_GENERATION, {
+        onSettled: outcome => {
+            if (outcome === 'done' && lastResult) {
+                applyFoundItem(lastResult);
+                if (lastResult.barcode) setBarcodeInput(lastResult.barcode);
+            }
+            if (outcome === 'stopped') setLabelPhoto(lastPhoto ?? null); // 回到预览，可重新识读或更换图片
+        },
+    });
+
+    const recognizeLabel = async (photo: LabelPhoto) => {
         setLabelPhoto(null);
-        setBusyMsg('正在识读营养成分表…');
-        try {
-            const base64 = await processImage(file);
+        lastPhoto = photo;
+        const typedCode = normalizeBarcode(barcodeInput);
+        const item = await generation.run('正在识读营养成分表', async gen => {
+            const imageUrl = await gen.wait(processImage(photo.file));
             const parsed = await parseNutritionLabelWithAi({
-                imageUrl: base64,
-                barcodeHint: localCode || normalizeBarcode(barcodeInput) || undefined,
+                imageUrl,
+                barcodeHint: photo.code || typedCode || undefined,
                 apiConfig,
+                signal: gen.signal,
             });
-            const finalCode = parsed.barcode || localCode || normalizeBarcode(barcodeInput) || '';
-            const item: BarcodeFoodItem = {
-                barcode: finalCode,
+            gen.commit();
+            const found: BarcodeFoodItem = {
+                barcode: parsed.barcode || photo.code || typedCode || '',
                 name: parsed.name,
                 brand: parsed.brand,
                 basis: parsed.basis,
@@ -244,19 +267,19 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                 source: 'ai_label',
                 updatedAt: Date.now(),
             };
-            applyFoundItem(item);
-            if (finalCode) {
-                setBarcodeInput(finalCode);
-                await cacheBarcodeItem(item);
-            }
-            addToast(`已识读营养表：${item.name}${finalCode ? '（已记住该条码）' : ''}`, 'success');
-        } catch (err: any) {
-            console.warn('[life-record] 营养成分表识读失败', err);
-            addToast(err?.message || '包装照片识读失败，请靠近营养表重试', 'error');
-        } finally {
-            setBusyMsg(null);
+            lastResult = found;
+            return found;
+        });
+        if (!item?.barcode) return;
+        try {
+            await cacheBarcodeItem(item);
+            addToast(`已识读营养表：${item.name}（已记住该条码）`, 'success');
+        } catch (err) {
+            console.warn('[life-record] 条码记录保存失败', err);
+            addToast('条码记录未保存，请重试', 'error');
         }
     };
+    const busy = !!busyMsg || generation.running;
 
     const scaledMatchedMetrics = useMemo(() => {
         if (!matchedItem) return {};
@@ -379,7 +402,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                             <div className="grid grid-cols-2 gap-2">
                                 <button
                                     type="button"
-                                    disabled={!!busyMsg}
+                                    disabled={busy}
                                     onClick={() => cameraActive ? stopCamera() : void startLiveCameraScan()}
                                     className="py-2 px-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 lf-btn-primary disabled:opacity-50"
                                 >
@@ -388,7 +411,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                                 </button>
                                 <button
                                     type="button"
-                                    disabled={!!busyMsg}
+                                    disabled={busy}
                                     onClick={() => labelPicker.open()}
                                     className="py-2 px-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 lf-btn-brass disabled:opacity-50"
                                 >
@@ -419,7 +442,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                                 />
                                 <button
                                     type="button"
-                                    disabled={!!busyMsg || !barcodeInput.trim()}
+                                    disabled={busy || !barcodeInput.trim()}
                                     onClick={() => void queryBarcode(barcodeInput)}
                                     className="px-3.5 py-1.5 rounded-xl text-xs font-bold lf-btn-brass shrink-0 disabled:opacity-45"
                                 >
@@ -433,8 +456,11 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                                 </div>
                             )}
 
+                            <GenerationStatus generation={generation} layout="inline"
+                                onRetry={lastPhoto && (() => void recognizeLabel(lastPhoto!))} />
+
                             {/* 未收录国货一键拍营养表引导 */}
-                            {notFoundCode && !busyMsg && (
+                            {notFoundCode && !busy && (
                                 <OrnateFanCard alt className="space-y-2">
                                     <div className="text-xs font-bold" style={{ color: 'var(--lf-crimson)' }}>
                                         公开库暂未收录条码 {notFoundCode}
@@ -567,14 +593,13 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                     ) : (
                         /* ═══ Tab 2: 内置中式常见食物速查库 ═══ */
                         <>
-                            <div className="flex items-center gap-2">
-                                <input
-                                    value={searchQuery}
-                                    onChange={e => setSearchQuery(e.target.value)}
-                                    placeholder="搜索常见食物（如：茶叶蛋、豆浆、螺蛳粉、双吉、生椰拿铁…）"
-                                    className="lf-ruled-input flex-1 min-w-0"
-                                />
-                            </div>
+                            <SearchField
+                                value={searchQuery}
+                                onChange={setSearchQuery}
+                                aria-label="搜索常见食物"
+                                placeholder="搜索食物，如茶叶蛋、豆浆、螺蛳粉"
+                                inputClassName="lf-ruled-input"
+                            />
 
                             {/* 分类横滑条（支持鼠标左键按住拖拽滑动） */}
                             <div {...catDragProps} className="lf-drag-strip flex items-center gap-1.5 py-1">
@@ -668,7 +693,11 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                                 })}
                                 {quickFoods.length === 0 && (
                                     <div className="py-6 text-center text-xs italic" style={{ color: 'var(--lf-faint)' }}>
-                                        未找到同名常见食物，可返回上一层填写名称并使用「AI 估算」
+                                        未找到匹配的食物，可返回上一层填写名称并使用「AI 估算」
+                                        {searchQuery.trim() && category !== 'all' && (
+                                            <button type="button" className="mt-2 block mx-auto px-2 py-1 not-italic underline"
+                                                onClick={() => setCategory('all')}>显示全部</button>
+                                        )}
                                     </div>
                                 )}
                             </div>

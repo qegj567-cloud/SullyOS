@@ -505,6 +505,17 @@ SW 跑在自己的 context，没法直接访问 page 的 `localStorage` / `appen
 - **取消、`AbortError`、远程图片或图床取不到而界面已有兜底的**：不进错误池。界面自己提示失败的取图请求带 `__sullyHandlesFailure`（例如聊天大图的「保存图片」）；`shareOrDownloadBlob` 同理传 `handlesFailure: true`，分享出错只记 warn、照常抛给调用方。
 - **用户没同意向模型服务商发送内容**（iOS 安装包的发送前同意）：请求没有发出去，是用户的选择。`console.error` 的捕获处和未处理拒绝处按报错文字认出这一类，改记 `console.warn`；`showError` 照常弹窗说明原因，不写日志。见 [`in-use-notices.md`](./in-use-notices.md#没同意不算故障)。
 
+#### 原处已提示
+
+发起请求的界面会在原处写明失败原因时，日志照记（带 `silent`，能在「查看报错」里回看和复制），但不亮状态栏的报错胶囊，同一次失败只提示一处。标记在 `utils/requestFailure.ts`：
+
+- 经 `utils/generationRuns.ts`（`useGeneration`）发起的，把 `gen.signal` 传给请求即可，拦截器按 signal 认出来。任务里抛出的非请求错误（格式解析失败等）由它带着原始错误记一条；请求失败拦截器已经记过，不重复。用户点了停止的不记。
+- 自己新建 `AbortController` 转发停止的，signal 换了就认不出来，要把标记带过去：`markSignalShownInPlace(controller.signal)`，或在请求上写 `__sullyShownInPlace: isShownInPlace({ signal })`。标记在失败那一刻才读，一轮请求被自动和手动共用时，手动那处接进来再标、离开时撤掉（日程生成就是这样）。
+- 没用它的调用点，在请求参数上挂 `__sullyShownInPlace: true`；非请求错误用 `logShownInPlace(说明, error)` 代替 `console.error`。
+- 只有确实在原处显示了失败的才能挂，否则用户什么也看不到。界面不显示、有兜底的，仍用 `__sullyHandlesFailure` 或 `console.warn`。
+
+拦截器按 API 配置归因得到的说明会带给调用方：`safeFetchJson` 抛的错误上有 `advice`（标题和建议），服务商给了状态码的还有 `httpStatus`，界面用 `describeGenerationError` 取。没拿到响应的（断网、超时）直接写在错误对象上；拿到响应之后才失败的，拦截器随响应登记一个归因函数，读正文的一方失败时再取，所以换了响应对象（`clone()`、重新 `new Response`）就取不到。各状态码的建议在 `errorSelfCheck.ts` 的 `httpStatusAction`。
+
 同一类写入按谁发起分开处理：Spark 刷新存帖失败，Spark 里手动刷新的进错误池，桌面组件的刷新（多是后台自动跑）只记 warn；彼方会话引擎、家园引擎按需加载失败，后台调度只记 warn、下次到点再试，用户手动登入、观测、重演的弹一句提示。
 
 删除、清空这类用户亲手的操作要等库里写完再报成功、改界面，失败只弹一条失败提示（Spark 删帖与清空推荐流、捏人器删自定义部件、一起写小说生成或保存创作档案）。

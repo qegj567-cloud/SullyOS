@@ -22,7 +22,7 @@ import { buildWriteJudgeMessages } from '../../../../utils/customApps/writeJudge
 import { suggestStickerNames } from '../../../../utils/emojiLibrary';
 import { groupLive2DTouchElements } from '../../../../utils/live2dTouchClassifier';
 import { generateLive2DMotion, Live2DMotionClarification, type AuthoringParameter } from '../../../../utils/live2dMotionAuthoring';
-import { detectPersonalityStyle, runCognitiveDigestion } from '../../../../utils/memoryPalace/digestion';
+import { detectPersonalityStyle, runCognitiveDigestion, savePersonalityMemory } from '../../../../utils/memoryPalace/digestion';
 import { DigestReportDB, MemoryNodeDB, RoomPlateDB, loadOrCreatePlate, mutatePlate } from '../../../../utils/memoryPalace/db';
 import { extractExternalMemoryText } from '../../../../utils/memoryPalace/externalMemory';
 import { loadRecallRepairSnapshot, diagnoseRecallIssue } from '../../../../utils/memoryPalace/memoryRepair';
@@ -822,7 +822,8 @@ describe('记忆宫殿', () => {
         const seen = [];
         for (const persona of ['冷静的侦探，讲逻辑', '写诗的人', '跑船多年的老板', '爱撒娇']) seen.push(await detectPersonalityStyle('demo-style', '阿白', persona, DEMO_API));
         expect(seen.map(s => s.style)).toEqual(['analytical', 'imagery', 'narrative', 'emotional']);
-        // 存成的那条记忆里，标记落在最后，不夹在句子中间
+        // 用户确认后存成的那条记忆里，标记落在最后，不夹在句子中间
+        for (const result of seen) await savePersonalityMemory('demo-style', result);
         const saved = (await MemoryNodeDB.getByCharId('demo-style')).map(n => n.content);
         expect(saved.length).toBeGreaterThan(0);
         saved.forEach(content => expect(content).toMatch(/^我审视了自己，[^（]*。（演示内容）$/));

@@ -10,6 +10,8 @@ import {useModalOpenMarker} from '../../utils/modalOpenMarker';
 import {validateDecoration} from '../../utils/chatDecoration';
 import BeautyPresetPreview from '../share/BeautyPresetPreview';
 import type { BeautySource } from '../share/BeautySharePanel';
+import SearchField from '../os/SearchField';
+import { matchesSearch } from '../../utils/textSearch';
 import './BeautyWardrobe.css';
 import { BeautyRepoBadge } from '../share/BeautyRepoInvitation';
 import {readDecorationOrigin,originLabel,canEditDecoration,type DecorationOrigin} from '../../utils/decorationLibrary';
@@ -133,16 +135,16 @@ export default function BeautyWardrobe({ entries, getUsage, onApply,onEdit,onExp
   useEffect(() => { if (!searchOpen) { setQuery(''); setPage(0); } }, [searchOpen]);
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<{ entry: WardrobeEntry; loaded?: Loaded }>();
-  const filtered = entries.filter(entry => entry.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  const filtered = entries.filter(entry => matchesSearch(entry.name, query));
   const pages = Math.max(1, Math.ceil(filtered.length / 12));
   const current = Math.min(page, pages - 1);
   const list = useRef<HTMLDivElement>(null);
   const turnPage = (value: number) => { setPage(value); list.current?.scrollIntoView({ block: 'start' }); };
   return <div ref={list} className="wardrobe-library">
-    {searchOpen && <input autoFocus className="wardrobe-search" aria-label="查找本机装扮" placeholder="搜索已收藏的装扮" value={query} onChange={e => { setQuery(e.target.value); setPage(0); }}/ >}
+    {searchOpen && <SearchField autoFocus inputClassName="wardrobe-search" aria-label="查找本机装扮" placeholder="搜索已收藏的装扮" value={query} onChange={next => { setQuery(next); setPage(0); }}/>}
     <div className="wardrobe-list-caption"><h3>{title}</h3><span>本机 · {filtered.length} 款</span></div>
     <div className="wardrobe-grid">{filtered.slice(current * 12, current * 12 + 12).map(entry => <WardrobeTile updateHints={updateHints} getUsage={getUsage} key={entry.id} entry={entry} onEdit={onEdit} onShare={onShare} onDelete={onDelete} onUpdate={onUpdate} onOpen={(item, loaded) => setSelected({ entry: item, loaded })}/>)}</div>
-    {!filtered.length && <div className="wardrobe-empty"><span>✧</span><h3>{query ? '未找到相关装扮' : '暂无收藏的装扮'}</h3><p>{query ? '请尝试其他名称。' : '保存预设、导入文件或使用分享码领取后，可在此预览和应用。'}</p></div>}
+    {!filtered.length && <div className="wardrobe-empty"><span>✧</span><h3>{query.trim() ? '未找到匹配的装扮' : '暂无收藏的装扮'}</h3><p>{query.trim() ? '请尝试其他名称。' : '保存预设、导入文件或使用分享码领取后，可在此预览和应用。'}</p></div>}
     {pages > 1 && <nav className="wardrobe-pagination" aria-label="本机装扮分页"><button disabled={current === 0} onClick={() => turnPage(current - 1)}>上一页</button><span>{current + 1} / {pages}</span><button disabled={current + 1 === pages} onClick={() => turnPage(current + 1)}>下一页</button></nav>}
     {selected && <WardrobeDetail updateHints={updateHints} entry={selected.entry} initial={selected.loaded} onClose={() => setSelected(undefined)} onApply={onApply} onEdit={onEdit} onExport={onExport} onShare={onShare} onDelete={onDelete} onUpdate={onUpdate}/>}
   </div>;

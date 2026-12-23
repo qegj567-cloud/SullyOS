@@ -732,6 +732,7 @@ export const requestAvatarTouchReactionPack = async (options: {
   reactionsPerZone?: number;
   voiceLanguage?: string;
   outputMode?: AvatarTouchPackOutputMode;
+  signal?: AbortSignal;
 }): Promise<AvatarTouchReactionPack> => {
 
   const {
@@ -801,6 +802,7 @@ export const requestAvatarTouchReactionPack = async (options: {
       max_tokens: 4800,
       stream: false,
     }),
+    signal: options.signal,
     __sullyFixedOutputLimit: true,
   // A complete pack can contain dozens of lines plus translations and
   // performance data.  The previous 60s wall-clock timeout also kept ticking
@@ -821,7 +823,7 @@ export const requestAvatarTouchReactionPack = async (options: {
     const details = incompleteZones
       .map(zone => `${avatarTouchZoneLabel(zone)} ${(pack[zone]?.length || 0)}/${boundedReactionCount}`)
       .join('、');
-    throw new Error(`模型回复不完整：${details}。本次未保存，未自动重试`);
+    throw new Error(`模型回复不完整：${details}。本次未保存，请重试`);
   }
   selectedZones.forEach(zone => { pack[zone] = pack[zone]!.slice(0, boundedReactionCount); });
   return pack;

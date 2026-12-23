@@ -1,3 +1,5 @@
+import { generationErrorText } from '../../utils/generationErrorText';
+import { logShownInPlace, markSignalShownInPlace, readFailureAdvice } from '../../utils/requestFailure';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { ArrowLeft, Play, Robot, SlidersHorizontal } from '@phosphor-icons/react';
 import type { APIConfig, AuthoredLive2DMotion } from '../../types';
@@ -67,6 +69,7 @@ export function useLive2DMotionAuthor(
     const followUp = draft.clarification;
     const mode: Mode = previous ? '修订' : '新建';
     const controller = new AbortController();
+    markSignalShownInPlace(controller.signal);
     active.current = { controller, mode }; setBusy(true); setProblem('');
     try {
       const { name, motion } = await generateLive2DMotion({ request: draft.text.trim(), previous,
@@ -91,7 +94,8 @@ export function useLive2DMotionAuthor(
         trackEvent('生成 Live2D AI 动作', { 方式: mode, 结果: '待补充' });
         return;
       }
-      setProblem(error instanceof Error ? error.message : '生成失败，可以修改描述后重试。');
+      if (!readFailureAdvice(error)) logShownInPlace('[Live2D] 制作动作失败', error);
+      setProblem(generationErrorText(error) || '生成失败，可以修改描述后重试。');
       trackEvent('生成 Live2D AI 动作', { 方式: mode, 结果: '失败' });
     } finally {
       if (active.current?.controller === controller) { active.current = null; setBusy(false); }

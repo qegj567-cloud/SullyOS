@@ -19,23 +19,20 @@ export const isSARActivityOccupant = (char: Pick<CharacterProfile,'vrState'>): b
         ['cabinet','module-shop','fishing','market','garden'].includes(state.sarActivity||'');
 };
 
-/** 一轮生成期间用户可能切换接入方式；保存活动结果不能恢复会话开始时的旧开关。 */
-export const withLatestVRParticipation = (current: CharacterProfile, patch: Partial<CharacterProfile>): Partial<CharacterProfile> => {
-    if (!patch.vrState) return patch;
+/** 一轮生成期间角色设置可能变动；只写入这次活动产生的足迹，其余一律以最新的角色为准。 */
+export const withLatestVRParticipation = (current: CharacterProfile, patch: { vrState: Partial<VRWorldCharState> }) => {
+    const { currentRoom, sarActivity, lastActiveAt, lastNovelId, novelBookmarks } = patch.vrState;
+    const latest = current.vrState;
     return {
-        ...patch,
         vrState: {
-            ...patch.vrState,
-            title: current.vrState?.title,
-            titleRevision: current.vrState?.titleRevision,
-            novelReadingMode: current.vrState?.novelReadingMode,
-            preferredNovelIds: current.vrState?.preferredNovelIds,
-            preferredNovelCategoryIds: current.vrState?.preferredNovelCategoryIds,
-            excludedAutoRooms: current.vrState?.excludedAutoRooms,
-            excludedAutoSARActivities: current.vrState?.excludedAutoSARActivities,
-            enabled: current.vrState?.enabled ?? false,
-            activityMode: current.vrState?.activityMode,
-            intervalMinutes: current.vrState?.intervalMinutes || VR_DEFAULT_INTERVAL_MIN,
+            ...latest,
+            enabled: latest?.enabled ?? false,
+            intervalMinutes: latest?.intervalMinutes || VR_DEFAULT_INTERVAL_MIN,
+            ...(currentRoom && { currentRoom }),
+            ...(sarActivity && { sarActivity }),
+            ...(lastActiveAt && { lastActiveAt }),
+            ...(lastNovelId && { lastNovelId }),
+            ...(novelBookmarks && { novelBookmarks: { ...latest?.novelBookmarks, ...novelBookmarks } }),
         },
     };
 };

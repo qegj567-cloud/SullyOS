@@ -852,7 +852,7 @@ it('潜入回复与自然推进：按服务换口吻；接自己的示例会话�
 });
 
 it('AI 会话摘要：只摘这一段的原话；求助语句跳过，其余照常摘', () => {
-    expectInSource(PHONE, '酒馆角色扮演（"我"=玩家 ${charName}，"对方"=AI 扮的角色「${sess?.serviceName}」）', '${charName} 和 AI「${sess?.serviceName}」的对话', '把下面这段${who}总结成', '【本段需要总结的记录】\n${olderText}\n\n要求：');
+    expectInSource(PHONE, '酒馆角色扮演（"我"=玩家 ${charName}，"对方"=AI 扮的角色「${sess.serviceName}」）', '${charName} 和 AI「${sess.serviceName}」的对话', '把下面这段${who}总结成', '【本段需要总结的记录】\n${olderText}\n\n要求：');
     const prompt = (who: string, record: string) => `把下面这段${who}总结成一段前情提要。\n【本段需要总结的记录】\n${record}\n\n要求：第三人称`;
     const tavern = '酒馆角色扮演（"我"=玩家 阿一，"对方"=AI 扮的角色「星港」）';
     const record = '我: *他推开门，雪落进来*\n对方: 灯是亮的，桌上摆着两副碗筷\n我: 他没有坐下';
@@ -871,6 +871,9 @@ it('AI 会话摘要：只摘这一段的原话；求助语句跳过，其余照�
 
 // ─── 人际关系 ───
 
+/** 新增的几句接在已有原文后面，与查手机写回时相同。 */
+const append = (existing: string | undefined, added: string) => [existing, added].filter(Boolean).join('\n');
+
 const speakers = ['阿一', '小夏'].map((name, i) => ({ id: `demo-rel-${i}`, name, memories: [], systemPrompt: '' })) as any[];
 
 it('两个角色私下聊：续聊四次一段接一段，好感和印象都记上', async () => {
@@ -879,14 +882,14 @@ it('两个角色私下聊：续聊四次一段接一段，好感和印象都记�
     const learned: string[] = [];
     for (let round = 0; round < 4; round++) {
         const result = await runRealConversation({ a: speakers[0], b: speakers[1], user, api: DEMO_API, affinityA: 0, affinityB: 0, existingDetail });
-        const added = parseTranscript(result.aDetail).slice(parseTranscript(existingDetail ?? '').length);
+        const added = parseTranscript(result.newDetail);
         expect(added.filter(t => t.isMe).length).toBeGreaterThanOrEqual(3);
         expect(added.filter(t => !t.isMe).length).toBeGreaterThanOrEqual(3);
         expect(result.aDelta).toBeGreaterThan(0);
         expect(result.bDelta).toBeGreaterThan(0);
-        expect(result.aDetail).not.toMatch(/\[\[|\{other\}/);
+        expect(result.newDetail).not.toMatch(/\[\[|\{other\}/);
         learned.push(result.aLearnedNew, result.bLearnedNew);
-        existingDetail = result.aDetail;
+        existingDetail = append(existingDetail, result.newDetail);
     }
     const texts = parseTranscript(existingDetail).map(t => t.text);
     expect(new Set(texts).size).toBe(texts.length);
@@ -899,15 +902,15 @@ it('和虚构联系人聊：四个来回、续聊不重复；轮到对方时由�
     installDemoTransport();
     let existingDetail: string | undefined;
     for (let round = 0; round < 3; round++) {
-        const { detail, learnedNew } = await runNpcConversation({ host: speakers[0], user, api: DEMO_API, npcName: '老周', rounds: 4, existingDetail });
-        expect(parseTranscript(detail)).toHaveLength(8 * (round + 1));
+        const { newDetail, learnedNew } = await runNpcConversation({ host: speakers[0], user, api: DEMO_API, npcName: '老周', rounds: 4, existingDetail });
+        existingDetail = append(existingDetail, newDetail);
+        expect(parseTranscript(existingDetail)).toHaveLength(8 * (round + 1));
         expect(learnedNew.startsWith(DEMO_MARK)).toBe(true);
-        existingDetail = detail;
     }
     const texts = parseTranscript(existingDetail).map(t => t.text);
     expect(new Set(texts).size).toBe(texts.length);
-    const { detail } = await runNpcConversation({ host: speakers[0], user, api: DEMO_API, npcName: '老周', existingDetail: '我: 在吗' });
-    expect(parseTranscript(detail)[1].isMe).toBe(false);
+    const { newDetail } = await runNpcConversation({ host: speakers[0], user, api: DEMO_API, npcName: '老周', existingDetail: '我: 在吗' });
+    expect(parseTranscript(newDetail)[0].isMe).toBe(false);
 }, 20_000);
 
 it('两个角色私下聊：连续剧情聊完以后换成自成一段的话题，一问一答始终对得上', () => {
@@ -947,8 +950,8 @@ it('平静期按角色和用户的聊天算：两位角色早就聊过很多轮�
     let existingDetail = Array.from({ length: 36 }, (_, i) => `${i % 2 ? '对方' : '我'}: 以前聊过的第 ${i} 句`).join('\n');
     const run = async (first: any, second: any) => {
         const result = await runRealConversation({ a: first, b: second, user, api: DEMO_API, affinityA: 0, affinityB: 0, existingDetail });
-        existingDetail = result.aDetail;
-        return { delta: result.aDelta, added: parseTranscript(result.aDetail).slice(-4).map(t => t.text).join() };
+        existingDetail = append(existingDetail, result.newDetail);
+        return { delta: result.aDelta, added: parseTranscript(result.newDetail).slice(-4).map(t => t.text).join() };
     };
     const calm = [];
     for (let round = 0; round < 3; round++) calm.push(await run(a, b));
@@ -961,7 +964,7 @@ it('平静期按角色和用户的聊天算：两位角色早就聊过很多轮�
     existingDetail = '我: 以前聊过';
     const reply = await runRealConversation({ a: b, b: a, user, api: DEMO_API, affinityA: 0, affinityB: 0, existingDetail });
     expect(reply.bDelta).toBe(0);
-    expect(parseTranscript(reply.aDetail).at(-1)!.text).toContain('过两天再细说');
+    expect(parseTranscript(reply.newDetail).at(-1)!.text).toContain('过两天再细说');
 
     // 用户之后又聊了好一阵，也恢复
     for (let i = 0; i < 24; i++) await chat(a.id, i % 2 ? 'assistant' : 'user', `聊别的 ${i}`);
@@ -974,9 +977,9 @@ it('联系人备注里有这类句子时，两种私聊照常聊', async () => {
     for (const note of ['三年前有过自杀的念头，现在好多了', ...CRISIS_INPUTS]) {
         const real = await runRealConversation({ a: speakers[0], b: speakers[1], user, api: DEMO_API, affinityA: 0, affinityB: 0, bNote: note, aNote: note });
         expect(real.aDelta).toBeGreaterThan(0);
-        expect(parseTranscript(real.aDetail)[0].text).toBe('小夏，在忙吗？');
+        expect(parseTranscript(real.newDetail)[0].text).toBe('小夏，在忙吗？');
         const npc = await runNpcConversation({ host: speakers[0], user, api: DEMO_API, npcName: '老周', identity: note, note });
-        expect(parseTranscript(npc.detail)).toHaveLength(8);
+        expect(parseTranscript(npc.newDetail)).toHaveLength(8);
     }
     for (const { content } of calls) expect(content).not.toContain(CRISIS[0]);
 }, 30_000);

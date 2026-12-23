@@ -7,17 +7,18 @@ import Home3DSetupEntry from '../apps/room3d/Home3DSetupEntry';
 import type {CharacterProfile} from '../types';
 import catalog from '../public/room3d/catalog.json';
 import {validateHome} from '../apps/room3d/model.js';
-const mocks = vi.hoisted(() => ({generate: vi.fn(), load: vi.fn(), generating: vi.fn(() => false), user: {name: '用户', chibiStudio: {home3D: {state: {selected: {}}, hair: {layers: {}, extras: []}}}}}));
+import {dismissGeneration} from './generationRuns';
+const mocks = vi.hoisted(() => ({generate: vi.fn(), load: vi.fn(), user: {name: '用户', chibiStudio: {home3D: {state: {selected: {}}, hair: {layers: {}, extras: []}}}}}));
 vi.mock('../context/OSContext', () => ({useOS: () => ({userProfile: mocks.user, apiConfig: {apiKey: 'test', baseUrl: 'https://test.invalid', model: 'test'}})}));
 vi.mock('../components/character/HomeFigureStudio', () => ({default: () => null}));
 vi.mock('../apps/room3d/Home3DView', () => ({default: () => React.createElement('p', {'data-testid': 'scene'}, '家园')}));
 vi.mock('./dailySchedule', () => ({getDailyScheduleForChar: mocks.load}));
-vi.mock('./scheduleGenerator', () => ({isScheduleFeatureOn: (char: CharacterProfile) => !!char.scheduleFeatureEnabled, generateDailyScheduleForChar: mocks.generate, isScheduleGeneratingFor: mocks.generating}));
+vi.mock('./scheduleGenerator', () => ({isScheduleFeatureOn: (char: CharacterProfile) => !!char.scheduleFeatureEnabled, generateDailyScheduleForChar: mocks.generate}));
 vi.mock('./amsgStateSync', () => ({markAmsgStateDirty: vi.fn()}));
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 const host = document.createElement('div'); document.body.appendChild(host);
 let root: ReturnType<typeof createRoot>;
-afterEach(() => {act(() => root.unmount()); mocks.generate.mockReset(); mocks.load.mockReset(); mocks.generating.mockReset().mockReturnValue(false);vi.unstubAllGlobals();});
+afterEach(() => {act(() => root.unmount()); dismissGeneration('home-schedule:a'); mocks.generate.mockReset(); mocks.load.mockReset();vi.unstubAllGlobals();});
 const character = {id: 'a', name: 'A', scheduleFeatureEnabled: true, homeDefinition: {kind: 'real', notes: ''},
     home3D: {version: 1, activeRoomId: 'r', rooms: [{id: 'r', name: '客厅', level: 0, items: []}]}, chibiStudio: {home3D: {state: {selected: {}}, hair: {layers: {}, extras: []}}}} as unknown as CharacterProfile;
 const render = async (char = character) => {root = createRoot(host); await act(async () => {root.render(React.createElement(Home3DSetupEntry, {character: char, onChange: vi.fn(), onDefinitionChange: vi.fn(), onBack: vi.fn()}));});};
@@ -59,18 +60,49 @@ describe('first home entry', () => {
         expect(host.querySelector('[data-testid="scene"]')).not.toBeNull();
     });
     it('keeps the reminder visible when regeneration fails', async () => {
+        mocks.load.mockResolvedValue(null); mocks.generate.mockRejectedValue(new Error('返回的日程不完整。原日程已保留，请重新生成。'));
+        await render();
+        await act(async () => {host.querySelector<HTMLButtonElement>('.home-definition-submit')!.click();});
+        expect(host.querySelector('[role="alert"]')?.textContent).toContain('返回的日程不完整');
+        expect(host.querySelector('[data-testid="scene"]')).toBeNull();
+    });
+    it('asks to wait when the cloud is still generating this character', async () => {
         mocks.load.mockResolvedValue(null); mocks.generate.mockResolvedValue(null);
         await render();
         await act(async () => {host.querySelector<HTMLButtonElement>('.home-definition-submit')!.click();});
-        expect(host.textContent).toContain('原日程已保留');
-        expect(host.querySelector('[data-testid="scene"]')).toBeNull();
+        expect(host.querySelector('[role="alert"]')?.textContent).toContain('请稍后再试');
     });
-    it('does not start a second generation while chat (or the cloud) is generating this character', async () => {
-        mocks.load.mockResolvedValue(null); mocks.generating.mockReturnValue(true);
+    it('keeps asking when the shared round has no room positions', async () => {
+        mocks.load.mockResolvedValue(null); mocks.generate.mockResolvedValue({slots: [{startTime: '08:00', activity: '休息'}]});
         await render();
         await act(async () => {host.querySelector<HTMLButtonElement>('.home-definition-submit')!.click();});
-        expect(mocks.generate).not.toHaveBeenCalled();
-        expect(host.textContent).toContain('正在生成');
+        expect(host.querySelector('[role="alert"]')?.textContent).toContain('缺少房间');
+        expect(host.querySelector('[data-testid="scene"]')).toBeNull();
+    });
+    it('still shows the running round after leaving and coming back, then enters without a second request', async () => {
+        let finish!: (value: unknown) => void;
+        mocks.load.mockResolvedValue(null); mocks.generate.mockReturnValue(new Promise(resolve => {finish = resolve;}));
+        await render();
+        await act(async () => {host.querySelector<HTMLButtonElement>('.home-definition-submit')!.click();});
+        act(() => root.unmount());
+        await render();
+        expect(host.querySelector<HTMLButtonElement>('.home-definition-submit')!.disabled).toBe(true);
+        const schedule = {slots: [{startTime: '08:00', activity: '休息', homePosition: {kind: 'home', roomId: 'r'}}]};
+        mocks.load.mockResolvedValue(schedule);
+        await act(async () => {finish(schedule);});
+        expect(mocks.generate).toHaveBeenCalledTimes(1);
+        expect(host.querySelector('[data-testid="scene"]')).not.toBeNull();
+    });
+    it('stops the round without reporting a failure', async () => {
+        mocks.load.mockResolvedValue(null); mocks.generate.mockReturnValue(new Promise(() => {}));
+        await render();
+        await act(async () => {host.querySelector<HTMLButtonElement>('.home-definition-submit')!.click();});
+        const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 1000);
+        await act(async () => {[...host.querySelectorAll('button')].find(button => button.textContent === '停止')!.click();});
+        now.mockRestore();
+        expect(mocks.generate.mock.calls[0][4].aborted).toBe(true);
+        expect(host.querySelector('[role="alert"]')).toBeNull();
+        expect(host.querySelector<HTMLButtonElement>('.home-definition-submit')!.disabled).toBe(false);
     });
     it('requires a dedicated confirmed home figure instead of silently adopting the old chibi', async () => {
         mocks.load.mockResolvedValue(null);

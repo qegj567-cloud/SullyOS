@@ -62,7 +62,10 @@ import {FriendFeedNote} from './FriendFeedNote';
 import { ChatTranslationText } from './ChatSubtitleLayer';
 import type { ChatTranslationStyle } from '../../utils/chatTranslationStyle';
 import FriendFeedShareCard from './FriendFeedShareCard';
+import { DB } from '../../utils/db';
 import ThinkingActionsMenu from './ThinkingActionsMenu';
+import VoiceTranslationStatus from './VoiceTranslationStatus';
+import { useGeneration } from '../../hooks/useGeneration';
 import { readThinkingTranslation, thinkingTranslationPairs, type ThinkingTranslation } from '../../utils/thinkingTranslation';
 // 心象卡片的「破格」装饰：溢出卡片边框的风格化元素。
 // 必须渲染在卡片（overflow-hidden）的兄弟层、且父容器 relative + 不裁剪，才能真的探出边框。
@@ -174,16 +177,26 @@ export const ThinkingChainBlock: React.FC<{
     customColors?: { bg?: string; accent?: string; text?: string };
     onOpenSettings?: () => void;
     translation?: ThinkingTranslation;
-    onTranslate?: () => Promise<ThinkingTranslation>;
-}> = ({ chain, styleId, customColors, onOpenSettings, initiallyExpanded=false, translation, onTranslate }) => {
+    onTranslate?: (signal: AbortSignal) => Promise<ThinkingTranslation>;
+    /** 翻译按消息记状态，离开聊天再回来还看得到。 */
+    messageId?: number;
+}> = ({ chain, styleId, customColors, onOpenSettings, initiallyExpanded=false, translation, onTranslate, messageId }) => {
     const [expanded, setExpanded] = useState(initiallyExpanded);
     const [actionsOpen, setActionsOpen] = useState(false);
     const [result, setResult] = useState<ThinkingTranslation>();
     const [translationView, setTranslationView] = useState<'translation' | 'original' | 'parallel'>('translation');
-    const [translating, setTranslating] = useState(false);
-    const [translationError, setTranslationError] = useState('');
+    const translationRun = useGeneration('chat:psyche-translation:' + (messageId ?? 'preview'), {
+        // 发起翻译的可能是已经卸载的那份页面，译文一律回库里取
+        onSettled: outcome => {
+            if (outcome !== 'done' || messageId === undefined) return;
+            void DB.getMessageById(messageId).then(saved => {
+                const next = saved?.metadata?.thinkingChainTranslation as ThinkingTranslation | undefined;
+                if (alive.current && readThinkingTranslation(latestChain.current, next)) { setResult(next); setTranslationView('translation'); }
+            }).catch(error => console.warn('[Psyche] 译文已保存，重新读取失败', error));
+        },
+    });
+    const translating = translationRun.running;
     const alive = useRef(true);
-    const translationBusy = useRef(false);
     const [copyState, setCopyState] = useState<'idle' | 'ready' | 'ok' | 'error'>('idle');
     const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -218,7 +231,6 @@ export const ThinkingChainBlock: React.FC<{
             if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
         };
     }, []);
-    useEffect(() => { setTranslationError(''); setTranslating(false); translationBusy.current = false; }, [trimmed]);
     useEffect(() => { if (!actionsOpen) suppressNextClickRef.current = false; }, [actionsOpen]);
 
     if (!trimmed) return null;
@@ -315,18 +327,7 @@ export const ThinkingChainBlock: React.FC<{
     const translate = async () => {
         setActionsOpen(false); setExpanded(true);
         if (translatedText) { setTranslationView(translationView === 'original' ? 'translation' : 'original'); return; }
-        if (!onTranslate || translationBusy.current) return;
-        const source = trimmed;
-        translationBusy.current = true;
-        setTranslating(true); setTranslationError('');
-        try {
-            const translated = await onTranslate();
-            if (alive.current && latestChain.current === source) { setResult(translated); setTranslationView('translation'); }
-        } catch (error) {
-            if (alive.current && latestChain.current === source) setTranslationError(error instanceof Error ? error.message : '翻译失败，请重试。');
-        } finally {
-            if (alive.current && latestChain.current === source) { setTranslating(false); translationBusy.current = false; }
-        }
+        if (onTranslate) await translationRun.run('翻译中', gen => onTranslate(gen.signal));
     };
 
     const handleClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -498,10 +499,10 @@ export const ThinkingChainBlock: React.FC<{
                             </div>)}</div> : displayedText}
                         </div>
                         {(onTranslate || translatedText) && <div className="sully-psyche-translation-tools" style={{ color: spec.subtext }} onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
-                            {translating ? <span role="status">翻译中…</span> : translatedText ? <div className="sully-psyche-view-switch" role="group" aria-label="心象显示方式">
+                            {translating ? <><span role="status">翻译中…</span>{translationRun.canStop && <button type="button" style={{ minHeight: 40, minWidth: 40 }} onClick={translationRun.stop}><span>停止</span></button>}</> : translatedText ? <div className="sully-psyche-view-switch" role="group" aria-label="心象显示方式">
                                 {([['translation', '译文'], ['original', '原文'], ['parallel', '中英对照']] as const).map(([mode, label]) => <button key={mode} type="button" aria-pressed={translationView === mode} onClick={() => setTranslationView(mode)}>{label}</button>)}
                             </div> : <span>长按可复制或翻译</span>}
-                            {translationError && <span role="alert" className="sully-psyche-translation-error">{translationError}</span>}
+                            {translationRun.failure && <span role="alert" className="sully-psyche-translation-error" style={{ color: spec.text }}>{translationRun.failure.title}{translationRun.failure.action ? '。' + translationRun.failure.action : ''}{' '}<button type="button" style={{ minHeight: 40, minWidth: 40 }} onClick={() => { void translate(); }}><span>重试</span></button></span>}
                         </div>}
                     </div>
                 )}
@@ -1260,7 +1261,7 @@ interface MessageItemProps {
         styleId?: ThinkingChainStyleId;
         customColors?: { bg?: string; accent?: string; text?: string };
         onOpenSettings?: () => void;
-        onTranslate?: (message: Message) => Promise<ThinkingTranslation>;
+        onTranslate?: (message: Message, signal: AbortSignal) => Promise<ThinkingTranslation>;
     };
     /** 群聊：挂在消息行上的气泡主题作用域类，让每位成员的气泡工坊 CSS 只作用于自己的消息。私聊不传。 */
     themeScopeClass?: string;
@@ -1819,7 +1820,8 @@ const MessageItem = React.memo(({
                     customColors={thinkingChainOptions?.customColors}
                     onOpenSettings={thinkingChainOptions?.onOpenSettings}
                     translation={m.metadata?.thinkingChainTranslation}
-                    onTranslate={thinkingChainOptions?.onTranslate ? () => thinkingChainOptions.onTranslate!(m) : undefined}
+                    messageId={m.id}
+                    onTranslate={thinkingChainOptions?.onTranslate ? signal => thinkingChainOptions.onTranslate!(m, signal) : undefined}
                 />
             </div>
         </div>
@@ -1925,6 +1927,7 @@ const MessageItem = React.memo(({
                         </div>
                     )}
                     {/* 这一轮最后那次输出被输出上限截断（见 utils/outputLimit.ts）。多选时同工具胶囊一样让位。 */}
+                    {!isUser && m.type === 'text' && onPlayVoice && !selectionMode && <VoiceTranslationStatus messageId={m.id} onRetry={voiceData?.url ? undefined : () => onPlayVoice(m.id)} />}
                     {m.metadata?.outputLimitTruncated === true && !selectionMode && <OutputLimitNote hint={outputLimitTruncatedHint()} />}
                     {/* 自定义 App 写进私聊的消息，入口登记了 openButton 才画（docs/custom-apps.md「写入」）。界面按钮，不是正文；多选时让位。 */}
                     {!selectionMode && isCustomAppMessage(m) && m.metadata?.initiatedBy && <CustomAppChatOpenButton origin={m.metadata.initiatedBy} />}

@@ -54,7 +54,7 @@ it('结课日记：只记给谁讲完了哪一章', () => {
         expect(content).toContain('小明');
         expect(content).not.toMatch(/点头|松了一口气|想通/);
     }
-    expectInSource('apps/StudyApp.tsx', 'Action: Just finished teaching "${updatedChapters[activeCourse.currentChapterIndex].title}" to ${userProfile.name}.');
+    expectInSource('apps/StudyApp.tsx', 'Action: Just finished teaching "${finished.title}" to ${userProfile.name}.');
 });
 
 const recapPrompt = (record: string) => `你是一位擅长写小说的记录者。\n【本段需要总结的剧情记录】\n${record}\n\n要求：\n1. 用第三人称叙述`;
@@ -117,7 +117,7 @@ it('账单点评：每条备注原样归类，类别都是界面认识的，占�
         expect(result.summary).toContain('本周');
         expect(result.summary).toContain('86%');
     }
-    expectInSource('components/bank/BankAnalytics.tsx', '分析以下消费记录：', '`- ${tx.note}: ${currency}${formatMoney(tx.amount)}`', '用轻松的语气评价${periodLabel}的消费习惯', 'if (result.categories[tx.note])');
+    expectInSource('components/bank/BankAnalytics.tsx', '分析以下消费记录：', '`- ${tx.note}: ${currency}${formatMoney(tx.amount)}`', '用轻松的语气评价${periodLabel}的消费习惯', 'result.categories?.[tx.note]');
 });
 
 it('账单点评：只有一笔、或者几笔一样大时，不说和账本对不上的话', () => {
@@ -297,7 +297,7 @@ it('测验点评逐题对号；错题追问带上题目和答案', () => {
     expect(new Set(answers).size).toBe(3);
     for (const answer of answers) for (const part of ['为什么不是圆？', '___是直线', '**答案是 法线**', '你当时写的是「圆」']) expect(answer).toContain(part);
     expectInSource('apps/StudyApp.tsx',
-        'You just gave ${userProfile.name} a quiz on "${quizSession.chapterTitle}".\nThey scored ${score}/${gradedQuestions.length} (',
+        'You just gave ${userProfile.name} a quiz on "${quiz.chapterTitle}".\nThey scored ${score}/${gradedQuestions.length} (',
         '\\n   用户答案: ${q.userAnswer || \'(未作答)\'}\\n   正确答案: ${q.answer}',
         '### Quiz Results:\n${resultsText}\n\n### Your Review', 'a specific question they got ${', '**User\'s follow-up question**: "${userQ}"\n\nAnswer in character');
 });
@@ -879,7 +879,7 @@ it('写歌讨论：灵感、讨论、点评各用各的格式，三套轮换', (
     expect(lines).toHaveLength(4);
     const filled = song({ lines: lines.map((content, i) => ({ id: `${i}`, authorId: 'c1', content, section: 'chorus' })) });
     for (const line of songAsk('inspiration', '求灵感', 'chorus', 0, filled).example_lines) expect(lines).not.toContain(line);
-    expectInSource('apps/SongwritingApp.tsx', '【请求类型】: inspiration', '【请求类型】: discussion', '【请求类型】: feedback');
+    expectInSource('apps/SongwritingApp.tsx', '【请求类型】: discussion');
 });
 
 it('合作填词：每个模板从头填到尾，一句一句不重复，字数在建议范围内', () => {

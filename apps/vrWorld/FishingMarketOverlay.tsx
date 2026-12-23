@@ -1,5 +1,9 @@
 import { MarketResponseDetails } from './MarketResponseDetails';
 import { MarketNPCReplyError } from '../../utils/vrWorld/marketNPCSession';
+import { visitError } from '../../utils/vrWorld/visitRuns';
+import { useGeneration } from '../../hooks/useGeneration';
+import GenerationStatus from '../../components/os/GenerationStatus';
+import type { GenerationTurn } from '../../utils/generationRuns';
 import { sarNpcContentEnabled } from '../../utils/vrWorld/sarNpcPreference';
 import { acknowledgeSARUpdateNotice, hasReadSARUpdateNotice } from '../../utils/vrWorld/sarUpdateNotices';
 import { SARUpdateDialogue } from './SARUpdateDialogue';
@@ -47,20 +51,11 @@ interface Props {
     characters:CharacterProfile[]; userProfile:UserProfile; realtimeConfig?:RealtimeConfig;
     addToast?:(message:string,type?:any)=>void; onClose:()=>void;
     onOpenGarden?:()=>void;
-    onCharacterTrip:(char:CharacterProfile,mode:'fishing'|'market')=>Promise<{ok:boolean;reason?:string;activity?:string;detail?:string}>;
+    onCharacterTrip:(char:CharacterProfile,mode:'fishing'|'market',gen:GenerationTurn)=>Promise<{ok:boolean;reason?:string;activity?:string;detail?:string}>;
 }
-function tripError(result:{reason?:string;detail?:string}) {
-    switch (result.reason) {
-        case 'busy': return '角色正在进行另一项活动。';
-        case 'no-api': return '请先配置角色或彼方 API。';
-        case 'empty': return '模型未返回可用的正文。';
-        case 'truncated': return '模型回复被截断，请检查 API 输出上限。';
-        case 'fishing-format': return '回复缺少有效的鱼获去向或反应。';
-        case 'market-format': return '回复未给出完整的布告板动作。';
-        case 'fishing-settlement': return result.detail || '鱼获结算未完成。';
-        default: return '本次活动未完成，请查看彼方调用记录。';
-    }
-}
+/** 最近一次来访：离开再回来时，状态写在哪里、重试谁都靠它。 */
+type MarketVisit={kind:'refresh'}|{kind:'trip';mode:'fishing'|'market';charId:string};
+let lastVisit:MarketVisit={kind:'refresh'};
 export const FishingMarketOverlay:React.FC<Props> = ({initialEntry='water',apiConfig,characters,userProfile,realtimeConfig,addToast,onClose,onOpenGarden,onCharacterTrip}) => {
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
     const actors=useMemo(()=>listMarketActors(userProfile,characters),[userProfile.name,characters]);
@@ -80,11 +75,9 @@ export const FishingMarketOverlay:React.FC<Props> = ({initialEntry='water',apiCo
     useLayoutEffect(()=>{if(mainRef.current)mainRef.current.scrollTop=scrollPositions.current[tab]||0;},[tab]);
     const [viewer,setViewer]=useState('user');
     const [busy,setBusy]=useState(false);
-    const refreshInFlight = useRef(false);
     const [refreshNotice, setRefreshNotice] = useState('');
-    const [trip,setTrip]=useState<string|null>(null);
     const tripResultRef=useRef<HTMLDivElement>(null);
-    const [tripChar,setTripChar]=useState('');
+    const [tripChar,setTripChar]=useState(()=>lastVisit.kind==='trip'?lastVisit.charId:'');
     const [selectedCatch,setSelectedCatch]=useState<FishingCatch|null>(null);
     const [saleReceipt,setSaleReceipt]=useState<AivenFishSale|null>(null);
     const saleInFlight=useRef(false);
@@ -133,30 +126,32 @@ export const FishingMarketOverlay:React.FC<Props> = ({initialEntry='water',apiCo
             setSelectedCatch(null);setSaleReceipt(receipt!);
         }catch(e){report(e);}finally{saleInFlight.current=false;setBusy(false);}
     };
-    const npcAbort=useRef<AbortController|null>(null);
-    useEffect(()=>()=>npcAbort.current?.abort(),[]);
+    // 一次只接待一批来访：水域、布告板的邀请和刷新共用一个状态
+    const visiting=useGeneration('vr:market',{onSettled:refresh});
+    const trip=visiting.running;
     const refreshVisitors = async () => {
-        if (refreshInFlight.current || busy || trip) return;
-        refreshInFlight.current = true; setBusy(true); setError(''); setFailedResponse(undefined); setRefreshNotice('');
-        try {
+        if (busy || trip) return;
+        lastVisit={kind:'refresh'};
+        setError(''); setFailedResponse(undefined); setRefreshNotice('');
+        const notice = await visiting.run('有人正在看最近的便笺', async gen => {
             const visitor = rollMarketVisitor(characters,Math.random,sarNpcContentEnabled());
             if (visitor) {
-                setRefreshNotice(visitor.name + '正在看看布告板…');
-                const result = await onCharacterTrip(visitor, 'market');
-                if (!result.ok) throw new Error(tripError(result));
-                refresh();
-                setRefreshNotice(result.activity || (visitor.name + '来过了。'));
-            } else {
-                setRefreshNotice('路人正在看看最近的便笺…');
-                const controller=new AbortController();npcAbort.current=controller;
-                const result=await runMarketNPCSession(apiConfig,controller.signal);
-                setState(result.state);
-                await flushMarketReceipts(characters);
-                setRefreshNotice(result.visitors.map(v=>v.name).join('、')+'来过了。'+(result.skipped.length?'有 '+result.skipped.length+' 项行动因便笺或余额变化未执行。':''));
+                gen.progress(visitor.name + '正在看看布告板');
+                const result = await onCharacterTrip(visitor, 'market', gen);
+                if (!result.ok) throw visitError(result);
+                return result.activity || (visitor.name + '来过了。');
             }
-            setNow(Date.now());
-        } catch (cause) { setRefreshNotice(''); setFailedResponse(cause instanceof MarketNPCReplyError ? cause.responseText : undefined); report(cause); }
-        finally { npcAbort.current=null;refreshInFlight.current = false; setBusy(false); }
+            gen.progress('路人正在看看最近的便笺');
+            try {
+                const result=await runMarketNPCSession(apiConfig,gen.signal,()=>gen.commit());
+                await flushMarketReceipts(characters);
+                return result.visitors.map(v=>v.name).join('、')+'来过了。'+(result.skipped.length?'有 '+result.skipped.length+' 项行动因便笺或余额变化未执行。':'');
+            } catch (cause) {
+                if (cause instanceof MarketNPCReplyError && !gen.signal.aborted) setFailedResponse(cause.responseText);
+                throw cause;
+            }
+        });
+        if (notice) { setRefreshNotice(notice); setNow(Date.now()); }
     };
     const onCaught=async(c:FishingCatch)=>{await commit(s=>addCatchToState(s,c));};
     const beginPost=(mode:Compose,catchId='')=>{
@@ -174,21 +169,23 @@ export const FishingMarketOverlay:React.FC<Props> = ({initialEntry='water',apiCo
         return createRequest(s,user,compose==='item'?species?.id:undefined,compose==='item'?species!.name:draft.label,
             price,draft.body,Date.now(),compose==='tip'?'tip':compose==='item'?'item':'favor',draft.alias);
     },()=>{setCompose(null);scrollPositions.current.board=0;setTab('board');if(mainRef.current)mainRef.current.scrollTop=0;});
-    const runTrip=async(mode:'fishing'|'market')=>{
-        const char=characters.find(c=>c.id===tripChar);if(!char||trip||busy||refreshInFlight.current)return;
-        refreshInFlight.current=true;
-        setTrip(char.id);setError('');setRefreshNotice('');
-        try {
-            const result = await onCharacterTrip(char,mode);
-            if (!result.ok) {
-                const pending = mode === 'fishing' && pendingFishingTrip(readFishingMarketView(),char.id);
-                throw new Error(tripError(result) + (pending ? ' 鱼获已暂存，可以继续处理这一竿。' : ''));
-            }
-            refresh();
-            if (mode === 'market') setRefreshNotice(result.activity || (char.name + '来过了。'));
-        }
-        catch(e){report(e);}finally{refreshInFlight.current=false;setTrip(null);if(mode==='fishing')requestAnimationFrame(()=>tripResultRef.current?.scrollIntoView({block:'nearest',behavior:'smooth'}));}
+    const runTrip=async(mode:'fishing'|'market',charId=tripChar)=>{
+        const char=characters.find(c=>c.id===charId);if(!char||trip||busy)return;
+        lastVisit={kind:'trip',mode,charId};
+        setTripChar(charId);setError('');setRefreshNotice('');
+        const activity=await visiting.run(mode==='fishing'?`${char.name} 正在水边`:`${char.name}正在看看布告板`,async gen=>{
+            const result=await onCharacterTrip(char,mode,gen);
+            if(!result.ok)throw visitError(result);
+            return result.activity||(char.name+'来过了。');
+        });
+        if(activity&&mode==='market')setRefreshNotice(activity);
+        if(mode==='fishing')requestAnimationFrame(()=>tripResultRef.current?.scrollIntoView({block:'nearest',behavior:'smooth'}));
     };
+    /** 写在发起的地方：水域的写在水域，布告板的邀请和刷新写在布告板。 */
+    const visitStatus=(mode:'fishing'|'market')=>(mode==='fishing')===(lastVisit.kind==='trip'&&lastVisit.mode==='fishing')&&
+        <GenerationStatus generation={visiting} layout="inline" tone="dark" className="mt-2"
+            text={mode==='fishing'&&pendingTrip&&!trip?{lead:'鱼获已暂存，可以继续处理这一竿。'}:undefined}
+            onRetry={()=>void(lastVisit.kind==='trip'?runTrip(lastVisit.mode,lastVisit.charId):refreshVisitors())}/>;
     useEffect(()=>{
         if(tab==='water'&&weather)return;
         const target=window as Window & {render_game_to_text?:()=>string;advanceTime?:(ms:number)=>void};
@@ -240,7 +237,8 @@ export const FishingMarketOverlay:React.FC<Props> = ({initialEntry='water',apiCo
         <div className="mb-2 text-[13px]">{mode==='fishing'?'角色自己的闲暇':'一起逛逛'}</div>
         <p className="fish-note mb-3">{mode==='fishing'?`由 TA 决定保留、放生或交给${sarNpcContentEnabled()?'艾文':'回收站'}，使用一次模型调用。`:'让 TA 自己决定看看、交易，或留一句话。每次邀请使用一次模型调用。'}</p>
         <select className="fish-input" aria-label={mode==='fishing'?'选择去水域的角色':'选择逛布告板的角色'} value={tripChar} onChange={e=>setTripChar(e.target.value)}><option value="">选择已接入彼方的角色</option>{characters.filter(c=>c.vrState?.enabled).map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select>
-        <button disabled={!tripChar||!!trip||busy} className="fish-action mt-2 w-full" onClick={()=>void runTrip(mode)}>{trip?'活动进行中…':mode==='fishing'?(pendingTrip?'继续处理这一竿':'让 TA 去钓鱼'):'让 TA 逛布告板'}</button>
+        <button disabled={!tripChar||trip||busy} className="fish-action mt-2 w-full" onClick={()=>void runTrip(mode)}>{trip?'活动进行中…':mode==='fishing'?(pendingTrip?'继续处理这一竿':'让 TA 去钓鱼'):'让 TA 逛布告板'}</button>
+        {visitStatus(mode)}
         {mode==='market'&&refreshNotice&&<p role="status" className="board-refresh-notice">{refreshNotice}</p>}
         {mode==='fishing'&&latestTrip&&<div ref={tripResultRef} className="mt-3 rounded-xl bg-white/5 p-3" aria-live="polite">
             <div className="text-[13px]">{speciesById(latestTrip.catch.speciesId)?.name} · {latestTrip.catch.sizeCm} cm · {'✦'.repeat(latestTrip.catch.quality)}</div>
@@ -279,7 +277,7 @@ export const FishingMarketOverlay:React.FC<Props> = ({initialEntry='water',apiCo
         <main ref={mainRef} className={`min-h-0 flex-1 overflow-y-auto vr-reader-scroll ${tab==='water'?'fishing-water-main':atWater?'px-4 pt-4':'board-content'}`} style={tab==='water'?undefined:{paddingBottom:'calc(var(--safe-bottom) + 1.5rem)'}}>
             <div className={tab==='water'?'fishing-water-content':'mx-auto w-full max-w-[560px]'}>
                 {error&&<p role="alert" className="mb-3 rounded-lg bg-amber-200/10 px-3 py-2 text-[12px] leading-6 text-amber-100">{error}</p>}
-            {tab==='board' && failedResponse && <MarketResponseDetails text={failedResponse} />}
+            {tab==='board' && failedResponse && visiting.failure && <MarketResponseDetails text={failedResponse} />}
                 {tab==='water'&&<>
                     {weather?<FishingGame weather={weather} onCast={()=>rollFishingCatch(user,weather)} onCaught={onCaught} onOpenCollection={()=>{goTo('catalog');setViewer('user');}}/>:<div className="grid flex-1 place-items-center fish-note">水面正在醒来……</div>}
                     <details className="fishing-companions"><summary>角色钓鱼<CaretRight size={14}/></summary>{characterTripControls('fishing')}</details>
@@ -318,7 +316,8 @@ export const FishingMarketOverlay:React.FC<Props> = ({initialEntry='water',apiCo
                     })}</div>
                 </>}
                 {tab==='board'&&<>
-                    <div className="board-refresh-row"><p className="board-dateline">{new Date(now).toLocaleDateString('zh-CN',{month:'long',day:'numeric'})} · 最近的便笺</p><div className="board-refresh-actions"><button type="button" disabled={busy || !!trip} onClick={()=>goTo('visit')}>指定角色</button><button type="button" disabled={busy || !!trip} onClick={() => void refreshVisitors()} aria-label="刷新布告板"><ArrowsClockwise size={16}/>{refreshInFlight.current ? '来访中…' : '刷新'}</button></div></div>
+                    <div className="board-refresh-row"><p className="board-dateline">{new Date(now).toLocaleDateString('zh-CN',{month:'long',day:'numeric'})} · 最近的便笺</p><div className="board-refresh-actions"><button type="button" disabled={busy || trip} onClick={()=>goTo('visit')}>指定角色</button><button type="button" disabled={busy || trip} onClick={() => void refreshVisitors()} aria-label="刷新布告板"><ArrowsClockwise size={16}/>{trip ? '来访中…' : '刷新'}</button></div></div>
+                    {visitStatus('market')}
                     {refreshNotice && <p className="board-refresh-notice" role="status">{refreshNotice}</p>}
                     <div className="board-notes">{posts.map(postRow)}</div>
                     {!posts.length&&<div className="board-empty"><PencilSimple size={28} weight="light" aria-hidden/><p>还没有便笺</p><span>写点什么，留给路过的朋友。</span></div>}

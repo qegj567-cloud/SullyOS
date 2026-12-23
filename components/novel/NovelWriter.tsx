@@ -13,7 +13,10 @@ import BackButton from '../os/BackButton';
 import { useConfirmDialog, type ConfirmRequestOptions } from '../../hooks/useConfirmDialog';
 import { useOS } from '../../context/OSContext';
 import { readAssistantMessage } from '../../utils/assistantThinking';
-import { safeResponseJson } from '../../utils/safeApi';
+import { requestCompletion } from '../../utils/chatCompletion';
+import { getGenerationState } from '../../utils/generationRuns';
+import { useGeneration } from '../../hooks/useGeneration';
+import GenerationStatus from '../os/GenerationStatus';
 import { DB, type NovelUpdate } from '../../utils/db';
 import { PencilSimple } from '@phosphor-icons/react';
 import { injectMemoryPalace } from '../../utils/memoryPalace/pipeline';
@@ -23,6 +26,21 @@ import TokenImg from '../os/TokenImg';
 import OverflowRow from '../os/OverflowRow';
 import { useSegmentMenuGesture } from './useSegmentMenuGesture';
 
+/** 一次续写请求，留着供重试。用户那段写进书稿后（userSaved）以书稿里的为准：改过用新的，删掉的不带、也不写回。 */
+interface WriteRequest {
+    charId: string;
+    userPrompt: string;
+    options: GenerationOptions;
+    userSegment?: NovelSegment;
+    userSaved?: boolean;
+    /** 重新生成时要换掉的旧段落，新段落到手后才替换 */
+    replaceIds?: ReadonlySet<string>;
+}
+// 按书稿留在模块里：离开写作页后请求照常跑，回来仍能重试、仍能看到还没归档的总结
+const lastWrites = new Map<string, WriteRequest>();
+/** tailId：总结时本章的最后一段，对不上说明之后又有改动；edited：用户手动改过，不自动重新生成 */
+const summaryDrafts = new Map<string, { text: string; tailId?: string; edited?: boolean }>();
+
 interface NovelWriterProps {
     activeBook: NovelBook;
     updateNovel: (id: string, updates: NovelUpdate) => Promise<void>;
@@ -30,7 +48,7 @@ interface NovelWriterProps {
     userProfile: UserProfile;
     apiConfig: any;
     onBack: () => void;
-    updateCharacter: (id: string, updates: Partial<CharacterProfile>) => void | Promise<void>;
+    updateCharacter: (id: string, updates: Partial<CharacterProfile> | ((prev: CharacterProfile) => Partial<CharacterProfile>)) => void | Promise<void>;
     collaborators: CharacterProfile[];
     setTargetCharId: (id: string) => void;
     targetCharId: string | null;
@@ -55,8 +73,6 @@ interface PersonaPanelProps {
     char: CharacterProfile;
     userProfile: UserProfile;
     targetCharId: string | null;
-    isTyping: boolean;
-    setIsTyping: (v: boolean) => void;
     requestConfirm: (req: ConfirmRequestOptions) => Promise<boolean>;
     addToast: (msg: string, type: 'success' | 'error' | 'info') => void;
     apiConfig: any;
@@ -64,12 +80,17 @@ interface PersonaPanelProps {
 }
 
 const PersonaPanel: React.FC<PersonaPanelProps> = ({
-    char, userProfile, targetCharId, isTyping, setIsTyping, requestConfirm, addToast, apiConfig, updateCharacter
+    char, userProfile, targetCharId, requestConfirm, addToast, apiConfig, updateCharacter
 }) => {
     const rawPersona = char.writerPersona || analyzeWriterPersonaSimple(char);
     const sections = parsePersonaMarkdown(rawPersona);
     const [isEditing, setIsEditing] = useState(false);
     const [draft, setDraft] = useState('');
+    const analysis = useGeneration(`novel:persona:${char.id}`);
+    const analyze = async () => {
+        const persona = await analysis.run('正在分析写作风格', gen => generateWriterPersonaDeep(char, userProfile, apiConfig, updateCharacter, true, gen));
+        if (persona) addToast('风格已更新', 'success');
+    };
 
     // 切换共创者时退出编辑，避免草稿写进另一个角色
     useEffect(() => { setIsEditing(false); }, [char.id]);
@@ -109,8 +130,9 @@ const PersonaPanel: React.FC<PersonaPanelProps> = ({
                     <PersonaSections sections={sections} />
                 }
             </div>
+            <GenerationStatus generation={analysis} onRetry={() => { void analyze(); }} layout="inline" className="mx-4 mb-2" />
             <div className="px-4 py-3 border-t border-slate-100 bg-white/80 flex gap-2">
-                <button onClick={() => { setDraft(rawPersona); setIsEditing(true); }} disabled={isTyping} className="flex-1 bg-white border border-slate-200 text-slate-600 py-2.5 rounded-xl text-sm font-bold transition-all active:scale-95 hover:bg-slate-50 disabled:opacity-50">手动编辑</button>
+                <button onClick={() => { setDraft(rawPersona); setIsEditing(true); }} disabled={analysis.running} className="flex-1 bg-white border border-slate-200 text-slate-600 py-2.5 rounded-xl text-sm font-bold transition-all active:scale-95 hover:bg-slate-50 disabled:opacity-50">手动编辑</button>
                 <button onClick={async () => {
                     if(!targetCharId) return; 
                     const confirmed = await requestConfirm({
@@ -120,18 +142,9 @@ const PersonaPanel: React.FC<PersonaPanelProps> = ({
                         confirmText: '重新生成',
                     });
                     if (!confirmed) return;
-                    addToast('正在分析...', 'info'); 
-                    setIsTyping(true); 
-                    try { 
-                        await generateWriterPersonaDeep(char, userProfile, apiConfig, updateCharacter, true); 
-                        addToast('风格已更新', 'success'); 
-                    } catch (e) { 
-                        addToast(e instanceof Error ? e.message : '分析失败，请重试', 'error');
-                    } finally { 
-                        setIsTyping(false); 
-                    } 
-                }} disabled={isTyping} className="flex-1 bg-gradient-to-r from-indigo-500 to-purple-500 hover:from-indigo-600 hover:to-purple-600 text-white py-2.5 rounded-xl text-sm font-bold transition-all flex items-center justify-center gap-2 shadow-sm disabled:opacity-50">
-                    {isTyping ? <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div> : <>深度分析写作风格</>}
+                    void analyze();
+                }} disabled={analysis.running} className="flex-1 bg-gradient-to-r from-indigo-500 to-purple-500 hover:from-indigo-600 hover:to-purple-600 text-white py-2.5 rounded-xl text-sm font-bold transition-all flex items-center justify-center gap-2 shadow-sm disabled:opacity-50">
+                    深度分析写作风格
                 </button>
             </div>
         </div>
@@ -149,7 +162,8 @@ const NovelWriter: React.FC<NovelWriterProps> = ({
     // State
     const [genOptions, setGenOptions] = useState<GenerationOptions>({ write: true, comment: false, analyze: false });
     const [inputText, setInputText] = useState('');
-    const [isTyping, setIsTyping] = useState(false);
+    const writing = useGeneration(`novel:write:${activeBook.id}`);
+    const isTyping = writing.running;
     const segments = activeBook.segments;
     const [lastTokenUsage, setLastTokenUsage] = useState<number | null>(null);
     const [isStyleExpanded, setIsStyleExpanded] = useState(false);
@@ -164,8 +178,16 @@ const NovelWriter: React.FC<NovelWriterProps> = ({
     
     // Summary States
     const [showSummaryModal, setShowSummaryModal] = useState(false);
-    const [summaryContent, setSummaryContent] = useState('');
-    const [isGeneratingSummary, setIsGeneratingSummary] = useState(false);
+    const [summaryContent, setSummaryText] = useState(summaryDrafts.get(activeBook.id)?.text ?? '');
+    const setSummaryContent = (text: string) => {
+        setSummaryText(text);
+        if (text) summaryDrafts.set(activeBook.id, { tailId: segments[segments.length - 1]?.id, ...summaryDrafts.get(activeBook.id), text, edited: true });
+        else summaryDrafts.delete(activeBook.id);
+    };
+    const summaryGen = useGeneration(`novel:summary:${activeBook.id}`, {
+        onSettled: outcome => { if (outcome === 'done') setSummaryText(summaryDrafts.get(activeBook.id)?.text ?? ''); },
+    });
+    const [isArchiving, setIsArchiving] = useState(false);
     const [showHistoryModal, setShowHistoryModal] = useState(false);
     const [readingChapterIndex, setReadingChapterIndex] = useState<number | null>(null);
 
@@ -182,7 +204,7 @@ const NovelWriter: React.FC<NovelWriterProps> = ({
         if (scrollRef.current && !isEditModalOpen) {
             scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
         }
-    }, [segments.length, isTyping, isEditModalOpen]);
+    }, [segments.length, isTyping, !!writing.failure, isEditModalOpen]);
 
     const chapterCount = useMemo(() => segments.filter(s => s.focus === 'chapter_summary').length + 1, [segments]);
     const targetChar = characters.find(c => c.id === targetCharId);
@@ -222,9 +244,16 @@ const NovelWriter: React.FC<NovelWriterProps> = ({
     // --- Actions ---
 
     // 在最新正文上追加或修改目标段落，续写返回时不覆盖等待期间的手动编辑。
-    const saveSegments = async (edit: (current: NovelSegment[]) => NovelSegment[]) => {
+    const saveBook = async (edit: (current: NovelSegment[]) => NovelSegment[]) => {
         try {
             await updateNovel(activeBook.id, book => ({ segments: edit(book.segments) }));
+        } catch (error) {
+            throw new Error('正文保存失败。请重试。', { cause: error });
+        }
+    };
+    const saveSegments = async (edit: (current: NovelSegment[]) => NovelSegment[]) => {
+        try {
+            await saveBook(edit);
             return true;
         } catch (error) {
             console.warn('[Novel] 正文保存失败', error);
@@ -233,12 +262,25 @@ const NovelWriter: React.FC<NovelWriterProps> = ({
         }
     };
 
-    const runGeneration = async (char: CharacterProfile, userPrompt: string, contextSegments: NovelSegment[]) => {
-
-        setIsTyping(true);
+    const runWriting = async (request: WriteRequest) => {
+        if (getGenerationState(`novel:write:${activeBook.id}`).status === 'running') return;
+        const { options, userSegment, replaceIds = new Set<string>() } = request;
+        const char = characters.find(c => c.id === request.charId);
+        if (!char) { addToast('该角色已不存在，请重新选择', 'error'); return; }
+        lastWrites.set(activeBook.id, request);
+        const isRetry = !!request.userSaved;
+        const userPrompt = isRetry ? segments.find(s => s.id === userSegment?.id)?.content ?? '' : request.userPrompt;
         setLastTokenUsage(null);
 
-        try {
+        const usage = await writing.run('正在写作', async gen => {
+            if (userSegment && !isRetry) {
+                await saveBook(current => [...current, userSegment]);
+                request.userSaved = true;
+                setInputText(current => current === userPrompt ? '' : current);
+            }
+            const contextSegments = segments.filter(s => !replaceIds.has(s.id));
+            if (userSegment && !isRetry) contextSegments.push(userSegment);
+
             const allSummaries = contextSegments.filter(s => s.focus === 'chapter_summary');
             let currentChapterStart = 0;
             if (allSummaries.length > 0) {
@@ -261,7 +303,7 @@ const NovelWriter: React.FC<NovelWriterProps> = ({
                 storyContext += `\n[${authorName}]: ${s.content}\n`;
             });
 
-            const prompt = await buildPrompt(char, userProfile, activeBook, userPrompt, storyContext, genOptions, contextSegments, characters);
+            const prompt = await buildPrompt(char, userProfile, activeBook, userPrompt, storyContext, options, contextSegments, characters);
             // Sampling is a writing-task default, not inferred from the user's personality.
             const temperature = 0.85;
 
@@ -269,69 +311,51 @@ const NovelWriter: React.FC<NovelWriterProps> = ({
             const recallChar = { ...char, memoryPalaceInjection: '', roomPlatesInjection: '' };
             await injectMemoryPalace(recallChar, undefined, activeBook.title, userProfile.name);
 
-            const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
-                body: JSON.stringify({ model: apiConfig.model, messages: (await ContextBuilder.buildCharacterRequest({ scene: 'apps.novel', char: recallChar, user: userProfile }, [{ role: "user", content: prompt }])), temperature, max_tokens: 8000 }),
-                __sullyMeta: {
-                    appId: 'novel',
-                    appName: '一起写小说',
-                    charId: char.id,
-                    charName: char.name,
-                    purpose: '小说共写生成',
-                },
-            } as RequestInit);
+            const data = await requestCompletion(apiConfig, {
+                messages: (await ContextBuilder.buildCharacterRequest({ scene: 'apps.novel', char: recallChar, user: userProfile }, [{ role: "user", content: prompt }])), temperature, max_tokens: 8000,
+            }, { appId: 'novel', appName: '一起写小说', charId: char.id, charName: char.name, purpose: '小说共写生成' }, gen.signal);
+            let content = readAssistantMessage(data.choices?.[0]?.message).content.trim();
+            if (!content) throw new Error('模型未返回正文。请重试，或更换模型。');
+            const originalRaw = content; 
+            content = content.replace(/```json\n?/g, '').replace(/```\n?/g, '');
+            const jsonMatch = content.match(/\{[\s\S]*\}/);
+            if (jsonMatch) content = jsonMatch[0];
+            
+            let res;
+            try { res = JSON.parse(content); } catch (e) { res = { writer: { content: originalRaw } }; }
 
-            if (response.ok) {
-                const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
-                if (data.usage?.total_tokens) setLastTokenUsage(data.usage.total_tokens);
+            const newAiSegments: NovelSegment[] = [];
+            const baseTime = Date.now();
 
-                let content = readAssistantMessage(data.choices?.[0]?.message).content.trim();
-                if (!content) throw new Error('模型未返回正文');
-                const originalRaw = content; 
-                content = content.replace(/```json\n?/g, '').replace(/```\n?/g, '');
-                const jsonMatch = content.match(/\{[\s\S]*\}/);
-                if (jsonMatch) content = jsonMatch[0];
-                
-                let res;
-                try { res = JSON.parse(content); } catch (e) { res = { writer: { content: originalRaw } }; }
+            if (res.analysis && (res.analysis.critique || res.analysis.reaction)) {
+                newAiSegments.push({ id: `seg-${baseTime}-a`, role: 'analyst', type: 'analysis', authorId: char.id, content: res.analysis.critique || JSON.stringify(res.analysis), focus: res.analysis.focus, meta: { reaction: res.analysis.reaction }, timestamp: baseTime + 1 });
+            }
+            if (res.writer && res.writer.content) {
+                newAiSegments.push({ id: `seg-${baseTime}-w`, role: 'writer', type: 'story', authorId: char.id, content: res.writer.content, meta: { ...(res.meta || {}), technique: res.writer.technique, mood: res.writer.mood }, timestamp: baseTime + 2 });
+            }
+            if (res.comment && res.comment.content) {
+                newAiSegments.push({ id: `seg-${baseTime}-c`, role: 'commenter', type: 'discussion', authorId: char.id, content: res.comment.content, timestamp: baseTime + 3 });
+            }
 
-                const newAiSegments: NovelSegment[] = [];
-                const baseTime = Date.now();
-
-                if (res.analysis && (res.analysis.critique || res.analysis.reaction)) {
-                    newAiSegments.push({ id: `seg-${baseTime}-a`, role: 'analyst', type: 'analysis', authorId: char.id, content: res.analysis.critique || JSON.stringify(res.analysis), focus: res.analysis.focus, meta: { reaction: res.analysis.reaction }, timestamp: baseTime + 1 });
-                }
-                if (res.writer && res.writer.content) {
-                    newAiSegments.push({ id: `seg-${baseTime}-w`, role: 'writer', type: 'story', authorId: char.id, content: res.writer.content, meta: { ...(res.meta || {}), technique: res.writer.technique, mood: res.writer.mood }, timestamp: baseTime + 2 });
-                }
-                if (res.comment && res.comment.content) {
-                    newAiSegments.push({ id: `seg-${baseTime}-c`, role: 'commenter', type: 'discussion', authorId: char.id, content: res.comment.content, timestamp: baseTime + 3 });
-                }
-
-                if (newAiSegments.length) await saveSegments(current => [...current, ...newAiSegments]);
-            } else { throw new Error(`API Error: ${response.status}`); }
-        } catch (e: any) { addToast('请求失败: ' + e.message, 'error'); } finally { setIsTyping(false); }
+            if (!newAiSegments.length) throw new Error('模型返回的内容格式有误。请重试，或更换模型。');
+            gen.commit();
+            await saveBook(current => {
+                const at = current.findIndex(s => replaceIds.has(s.id));
+                const kept = current.filter(s => !replaceIds.has(s.id));
+                return at < 0 ? [...kept, ...newAiSegments] : [...kept.slice(0, at), ...newAiSegments, ...kept.slice(at)];
+            });
+            return data.usage?.total_tokens as number | undefined;
+        });
+        if (usage) setLastTokenUsage(usage);
     };
 
     const handleSend = async () => {
         if (!targetCharId) { addToast('请先选择一个角色', 'error'); return; }
-        const selectedChar = characters.find(c => c.id === targetCharId);
-        if (!selectedChar) return;
-
-        let currentSegments = segments;
-        if (inputText.trim()) {
-            const userSegment: NovelSegment = { id: `seg-${Date.now()}`, role: 'writer', type: 'story', authorId: 'user', content: inputText, timestamp: Date.now() };
-            currentSegments = [...segments, userSegment];
-            setIsTyping(true);
-            if (!await saveSegments(current => [...current, userSegment])) {
-                setIsTyping(false);
-                return;
-            }
-        }
-        const userPrompt = inputText;
-        setInputText(current => current === userPrompt ? '' : current);
-        await runGeneration(selectedChar, userPrompt, currentSegments);
+        const text = inputText.trim();
+        await runWriting({
+            charId: targetCharId, userPrompt: inputText, options: genOptions,
+            userSegment: text ? { id: `seg-${Date.now()}`, role: 'writer', type: 'story', authorId: 'user', content: inputText, timestamp: Date.now() } : undefined,
+        });
     };
 
     const handleReroll = async () => {
@@ -348,19 +372,12 @@ const NovelWriter: React.FC<NovelWriterProps> = ({
         if (deletedCount === 0) { addToast('暂无可重随的 AI 内容', 'info'); return; }
         const confirmed = await requestConfirm({
             title: '重新生成最后一段？',
-            message: `将删除末尾的 ${deletedCount} 段 AI 内容，并让 ${selectedChar.name} 重新生成。`,
+            message: `${selectedChar.name} 将重新生成，新内容会替换末尾的 ${deletedCount} 段 AI 内容。`,
             confirmText: '重新生成',
             variant: 'warning',
         });
         if (!confirmed) return;
-        const removed = new Set(segments.slice(newSegments.length).map(s => s.id));
-        setIsTyping(true);
-        if (!await saveSegments(current => current.filter(s => !removed.has(s.id)))) {
-            setIsTyping(false);
-            return;
-        }
-        addToast('正在重随...', 'info');
-        void runGeneration(selectedChar, "", newSegments);
+        void runWriting({ charId: selectedChar.id, userPrompt: '', options: genOptions, replaceIds: new Set(segments.slice(newSegments.length).map(s => s.id)) });
     };
 
     const handleEditSegment = (seg: NovelSegment) => {
@@ -388,33 +405,42 @@ const NovelWriter: React.FC<NovelWriterProps> = ({
     };
 
     // Chapter Summary Logic
-    const handleGenerateChapterSummary = async () => {
-        setIsGeneratingSummary(true);
+    const summaryOutdated = !!summaryContent && summaryDrafts.get(activeBook.id)?.tailId !== segments[segments.length - 1]?.id;
+    const openChapterSummary = () => {
         setShowSummaryModal(true);
-        setSummaryContent('正在回顾本章节内容...');
-        try {
-            let startIndex = 0;
-            let lastSummaryIdx = -1;
-            for (let i = segments.length - 1; i >= 0; i--) {
-                if (segments[i].focus === 'chapter_summary') { lastSummaryIdx = i; break; }
-            }
-            if (lastSummaryIdx !== -1) startIndex = lastSummaryIdx + 1;
-            
-            const currentChapterSegs = segments.slice(startIndex).filter(s => s.type === 'story' || s.role === 'writer');
-            const chapterText = currentChapterSegs.map(s => s.content).join('\n\n');
+        const draft = summaryDrafts.get(activeBook.id);
+        if (!summaryGen.failure && (!summaryContent || (summaryOutdated && !draft?.edited))) void generateChapterSummary();
+    };
 
-            if (!chapterText.trim()) {
-                setSummaryContent('本章内容不足，无法生成总结。');
-                setIsGeneratingSummary(false);
-                return;
-            }
+    const regenerateChapterSummary = async () => {
+        if (summaryContent.trim() && !await requestConfirm({
+            title: '重新生成章节总结？',
+            message: '生成成功后，将替换当前的总结内容。',
+            confirmText: '重新生成',
+            variant: 'warning',
+        })) return;
+        void generateChapterSummary();
+    };
 
-            const existingSummaries = segments.filter(s => s.focus === 'chapter_summary');
-            const prevSummaryContext = existingSummaries.length > 0
-                ? `\n### 前章摘要参考（保持一致性）\n${existingSummaries.map((s, i) => `第${i+1}章：${s.content.substring(0, 300)}`).join('\n')}\n`
-                : '';
+    const generateChapterSummary = () => summaryGen.run('正在回顾本章节内容', async gen => {
+        let startIndex = 0;
+        let lastSummaryIdx = -1;
+        for (let i = segments.length - 1; i >= 0; i--) {
+            if (segments[i].focus === 'chapter_summary') { lastSummaryIdx = i; break; }
+        }
+        if (lastSummaryIdx !== -1) startIndex = lastSummaryIdx + 1;
+        
+        const currentChapterSegs = segments.slice(startIndex).filter(s => s.type === 'story' || s.role === 'writer');
+        const chapterText = currentChapterSegs.map(s => s.content).join('\n\n');
 
-            const prompt = `### 任务：章节归档总结
+        if (!chapterText.trim()) throw new Error('本章内容不足，无法生成总结。');
+
+        const existingSummaries = segments.filter(s => s.focus === 'chapter_summary');
+        const prevSummaryContext = existingSummaries.length > 0
+            ? `\n### 前章摘要参考（保持一致性）\n${existingSummaries.map((s, i) => `第${i+1}章：${s.content.substring(0, 300)}`).join('\n')}\n`
+            : '';
+
+        const prompt = `### 任务：章节归档总结
 小说：《${activeBook.title}》
 世界观：${activeBook.worldSetting || '未设定'}
 ${prevSummaryContext}
@@ -432,47 +458,48 @@ ${chapterText.substring(0, 200000)}
 6. **写作格式**：使用清晰的结构化格式（可以分段或使用标记），让后续章节的AI仅凭此总结就能无缝衔接创作。
 
 请直接输出总结内容，不需要JSON格式。`;
-            const summaryChar = targetChar || (collaborators.length === 1 ? collaborators[0] : undefined);
-            const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
-                body: JSON.stringify({ model: apiConfig.model, messages: [{ role: "user", content: prompt }] }),
-                __sullyMeta: {
-                    appId: 'novel',
-                    appName: '一起写小说',
-                    ...(summaryChar ? { charId: summaryChar.id, charName: summaryChar.name } : {}),
-                    purpose: '小说章节总结',
-                },
-            } as RequestInit);
-
-            if (response.ok) {
-                const data = await safeResponseJson(response);
-                setSummaryContent(readAssistantMessage(data.choices?.[0]?.message).content.trim() || '生成失败，请重试。');
-            } else { setSummaryContent('生成失败，请重试。'); }
-        } catch (e: any) { setSummaryContent(`错误: ${e.message}`); } finally { setIsGeneratingSummary(false); }
-    };
+        const summaryChar = targetChar || (collaborators.length === 1 ? collaborators[0] : undefined);
+        const data = await requestCompletion(apiConfig, { messages: [{ role: "user", content: prompt }] }, {
+            appId: 'novel',
+            appName: '一起写小说',
+            ...(summaryChar ? { charId: summaryChar.id, charName: summaryChar.name } : {}),
+            purpose: '小说章节总结',
+        }, gen.signal);
+        const summary = readAssistantMessage(data.choices?.[0]?.message).content.trim();
+        if (!summary) throw new Error('模型未返回正文。请重试，或更换模型。');
+        gen.commit();
+        summaryDrafts.set(activeBook.id, { text: summary, tailId: segments[segments.length - 1]?.id });
+    });
 
     const confirmChapterSummary = async () => {
+        if (!summaryContent.trim()) return;
         const summarySeg: NovelSegment = { id: `seg-summary-${Date.now()}`, role: 'analyst', type: 'analysis', authorId: 'system', content: summaryContent, focus: 'chapter_summary', timestamp: Date.now(), meta: { reaction: '本章结束', suggestion: '新章节开始' } };
-        setIsGeneratingSummary(true);
+        setIsArchiving(true);
         const saved = await saveSegments(current => [...current, summarySeg]);
-        setIsGeneratingSummary(false);
+        setIsArchiving(false);
         if (!saved) return;
         
         const currentDate = getLocalDateKey();
         const chapterNum = chapterCount;
         const collabNames = collaborators.map(c => c.name).join('、');
 
+        const memoryWrites: Promise<void>[] = [];
         for (const cId of activeBook.collaboratorIds) {
             const char = characters.find(c => c.id === cId);
             if (char) {
                 const memory = { id: `mem-${Date.now()}-${Math.random()}`, date: currentDate, summary: `与${collabNames}一起为《${activeBook.title}》创作了第${chapterNum}章，已完成归档。`, mood: 'creative' };
-                updateCharacter(char.id, { memories: [...(char.memories || []), memory] });
+                memoryWrites.push(Promise.resolve(updateCharacter(char.id, prev => ({ memories: [...(prev.memories || []), memory] }))));
             }
         }
         setShowSummaryModal(false);
         setSummaryContent('');
-        addToast('章节已归档，记忆已同步', 'success');
+        try {
+            await Promise.all(memoryWrites);
+            addToast('章节已归档，记忆已同步', 'success');
+        } catch (error) {
+            console.warn('[Novel] 章节归档写入角色记忆失败', error);
+            addToast('章节已归档，角色记忆保存失败', 'error');
+        }
     };
 
     // --- 历史章节多选 → 转发到聊天 ---
@@ -561,7 +588,7 @@ ${chapterText.substring(0, 200000)}
                     </button>
                     <div className="flex items-center gap-1">
                         <button onClick={() => setShowHistoryModal(true)} className={`p-2 rounded-full hover:bg-black/5 transition-colors ${activeTheme.text}`} title="历史章节"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M12 6.042A8.967 8.967 0 0 0 6 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 0 1 6 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 0 1 6-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0 0 18 18a8.967 8.967 0 0 0-6 2.292m0-14.25v14.25" /></svg></button>
-                        <button onClick={handleGenerateChapterSummary} disabled={isTyping} className={`p-2 rounded-full hover:bg-black/5 transition-colors ${activeTheme.text}`} title="结束本章"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 0 0 2.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 0 0-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 0 0 .75-.75 2.25 2.25 0 0 0-.1-.664m-5.8 0A2.251 2.251 0 0 1 13.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25ZM6.75 12h.008v.008H6.75V12Zm0 3h.008v.008H6.75V15Zm0 3h.008v.008H6.75V18Z" /></svg></button>
+                        <button onClick={openChapterSummary} disabled={isTyping} className={`p-2 rounded-full hover:bg-black/5 transition-colors ${activeTheme.text}`} title="结束本章"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 0 0 2.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 0 0-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 0 0 .75-.75 2.25 2.25 0 0 0-.1-.664m-5.8 0A2.251 2.251 0 0 1 13.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25ZM6.75 12h.008v.008H6.75V12Zm0 3h.008v.008H6.75V15Zm0 3h.008v.008H6.75V18Z" /></svg></button>
                     </div>
                 </div>
                 <OverflowRow className="px-4 pb-3 flex gap-3 overflow-x-auto no-scrollbar" arrowClassName={activeTheme.id === 'midnight' ? 'text-white/70' : undefined}>
@@ -600,8 +627,6 @@ ${chapterText.substring(0, 200000)}
                         char={targetChar} 
                         userProfile={userProfile}
                         targetCharId={targetCharId}
-                        isTyping={isTyping}
-                        setIsTyping={setIsTyping}
                         requestConfirm={requestConfirm}
                         addToast={addToast}
                         apiConfig={apiConfig}
@@ -646,7 +671,8 @@ ${chapterText.substring(0, 200000)}
                     );
                     return null;
                 })}
-                {isTyping && <div className="flex justify-center py-4"><div className="flex gap-2"><div className={`w-2 h-2 rounded-full ${activeTheme.button} animate-bounce`}></div><div className={`w-2 h-2 rounded-full ${activeTheme.button} animate-bounce delay-75`}></div><div className={`w-2 h-2 rounded-full ${activeTheme.button} animate-bounce delay-150`}></div></div></div>}
+                {isTyping && <div className="flex items-center justify-center gap-4 py-4"><div className="flex gap-2"><div className={`w-2 h-2 rounded-full ${activeTheme.button} animate-bounce`}></div><div className={`w-2 h-2 rounded-full ${activeTheme.button} animate-bounce delay-75`}></div><div className={`w-2 h-2 rounded-full ${activeTheme.button} animate-bounce delay-150`}></div></div><button onClick={writing.stop} disabled={!writing.canStop} className="min-h-[40px] rounded-xl bg-white px-4 font-sans text-xs font-bold text-slate-600 shadow-sm ring-1 ring-slate-200 disabled:invisible">停止</button></div>}
+                {writing.failure && <GenerationStatus generation={writing} onRetry={() => { const last = lastWrites.get(activeBook.id); if (last) void runWriting(last); }} className="font-sans" />}
             </div>
 
             {/* Input */}
@@ -679,8 +705,11 @@ ${chapterText.substring(0, 200000)}
             <Modal isOpen={isEditModalOpen} title="编辑段落" onClose={() => setIsEditModalOpen(false)} footer={<button onClick={saveSegmentEdit} className="w-full py-3 bg-slate-800 text-white font-bold rounded-2xl">保存</button>}>
                 <textarea value={editSegmentContent} onChange={e => setEditSegmentContent(e.target.value)} className="w-full h-48 bg-slate-100 rounded-xl p-3 text-sm resize-none focus:outline-none leading-relaxed" />
             </Modal>
-            <Modal isOpen={showSummaryModal} title="章节总结" onClose={() => setShowSummaryModal(false)} footer={isGeneratingSummary ? <div className="w-full py-3 bg-slate-100 text-slate-500 font-bold rounded-2xl text-center">AI生成中...</div> : <button onClick={confirmChapterSummary} className="w-full py-3 bg-indigo-500 text-white font-bold rounded-2xl shadow-lg">确认归档并开启新章</button>}>
-                <textarea value={summaryContent} onChange={e => setSummaryContent(e.target.value)} className="w-full h-64 bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm resize-none focus:outline-none leading-relaxed" placeholder="总结生成中..." />
+            <Modal isOpen={showSummaryModal} title="章节总结" onClose={() => setShowSummaryModal(false)} footer={<button onClick={confirmChapterSummary} disabled={summaryGen.running || isArchiving || !summaryContent.trim()} className="w-full py-3 bg-indigo-500 text-white font-bold rounded-2xl shadow-lg disabled:opacity-40">确认归档并开启新章</button>}>
+                <GenerationStatus generation={summaryGen} onRetry={() => { void generateChapterSummary(); }} layout="inline" className="mb-2" />
+                {summaryOutdated && !summaryGen.running && <p className="mb-2 text-xs text-amber-700">此总结生成后，本章已有改动。</p>}
+                <textarea value={summaryContent} onChange={e => setSummaryContent(e.target.value)} readOnly={summaryGen.running} className="w-full h-64 bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm resize-none focus:outline-none leading-relaxed" placeholder="章节总结" />
+                {!summaryGen.running && !summaryGen.failure && <button onClick={() => { void regenerateChapterSummary(); }} className="mt-1 min-h-[40px] px-1 text-xs font-bold text-indigo-600">{summaryContent ? '重新生成' : '生成总结'}</button>}
             </Modal>
             <Modal isOpen={showHistoryModal} title="历史章节" onClose={() => { setShowHistoryModal(false); setSelectedChapterIds(new Set()); }}>
                 {historicalSummaries.length > 0 && (

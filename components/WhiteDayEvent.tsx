@@ -18,7 +18,13 @@ import { useImagePicker } from '../hooks/useImagePicker';
 import { processImage } from '../utils/file';
 import { DB } from '../utils/db';
 import { ContextBuilder } from '../utils/context';
-import { safeResponseJson, extractContent } from '../utils/safeApi';
+import { safeFetchJson, extractContent } from '../utils/safeApi';
+import { useGeneration } from '../hooks/useGeneration';
+import { getGenerationState } from '../utils/generationRuns';
+import { throwIfAborted } from '../utils/abortSignal';
+import type { RequestFailure } from '../utils/requestFailure';
+import { createLocalId } from '../utils/localId';
+import GenerationStatus from './os/GenerationStatus';
 import { CharacterProfile } from '../types';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
 import { shareOrDownloadBlob } from '../utils/shareExport';
@@ -447,6 +453,7 @@ export const WhiteDaySession: React.FC<WhiteDaySessionProps> = ({ charId, onClos
     // 如果已有完成记录，直接进入查看结果界面
     const getInitialPhase = (): Phase => {
         if (!charId) return 'select';
+        if (getGenerationState(`whiteday:${charId}:review`).status === 'running') return 'loading_review';
         const char = characters.find(c => c.id === charId);
         if (char?.specialMomentRecords?.[WHITEDAY_RECORD_KEY]) return 'view_result';
         return 'loading_quiz';
@@ -486,7 +493,24 @@ export const WhiteDaySession: React.FC<WhiteDaySessionProps> = ({ charId, onClos
     const [exportedBase64, setExportedBase64] = useState<string>('');
     const [isSendingToRoom, setIsSendingToRoom] = useState(false);
 
-    const [errorMsg, setErrorMsg] = useState('');
+    // 题目和巧克力点评只在这一页里，离开就停；评阅会存进记录，离开后照常完成，回来能看到
+    const [visitId] = useState(createLocalId);
+    const recordOrSelect = (): Phase => char?.specialMomentRecords?.[WHITEDAY_RECORD_KEY] ? 'view_result' : 'select';
+    const quizRun = useGeneration(`whiteday:${visitId}:quiz`, {
+        onSettled: outcome => { if (outcome === 'stopped') setPhase(recordOrSelect()); },
+    });
+    const commentRun = useGeneration(`whiteday:${visitId}:comment`, {
+        onSettled: outcome => { if (outcome !== 'done') setPhase('decorate'); },
+    });
+    const reviewRun = useGeneration(`whiteday:${selectedCharId}:review`, {
+        onSettled: outcome => {
+            if (outcome !== 'done') setPhase(quizData ? 'quiz' : recordOrSelect());
+            else if (!quizData) setPhase('view_result');
+        },
+    });
+    const leaveRef = useRef(() => {});
+    leaveRef.current = () => { quizRun.stop(); commentRun.stop(); };
+    useEffect(() => () => leaveRef.current(), []);
 
     // 立绘配置（同步自 char.spriteConfig，可在对话界面调整）
     const [localSpriteScale, setLocalSpriteScale] = useState(1.0);
@@ -517,7 +541,7 @@ export const WhiteDaySession: React.FC<WhiteDaySessionProps> = ({ charId, onClos
     const confirmRestartQuiz = async () => {
         const ok = await requestConfirm({
             title: '重新答题并换一套题目？',
-            message: '将清除当前的答题、评价与已保存的白色情人节明信片记录，并重新出题。',
+            message: '将重新出题。新一次答题评阅完成后，会替换已保存的答题、评价与明信片记录。',
             confirmText: '确认重答',
             variant: 'danger',
         });
@@ -529,15 +553,7 @@ export const WhiteDaySession: React.FC<WhiteDaySessionProps> = ({ charId, onClos
         setCustomImage(null);
         setCommentLines([]);
         setExportedBase64('');
-        setErrorMsg('');
-        // 清除角色已有记录（重新开始）
-        if (char) {
-            const prev = char.specialMomentRecords || {};
-            const updated = { ...prev };
-            delete updated[WHITEDAY_RECORD_KEY];
-            updateCharacter(char.id, { specialMomentRecords: updated });
-        }
-        try { localStorage.removeItem(WHITEDAY_COMPLETED_KEY); } catch { /* */ }
+        // 旧记录留到新一次评阅完成时才替换，出题失败或中途离开都还能查看
         setPhase('loading_quiz');
     };
 
@@ -632,14 +648,11 @@ export const WhiteDaySession: React.FC<WhiteDaySessionProps> = ({ charId, onClos
     // API 调用 1：生成题目
     // ============================================================
     const generateQuiz = async (cId: string) => {
-
-        const c = characters.find(ch => ch.id === cId);
-        if (!c || !apiConfig) {
-            setErrorMsg('未找到角色，或 API 未配置');
-            setPhase('select');
-            return;
-        }
-        try {
+        reviewRun.dismiss(); // 上一套题的评阅失败不带到新题目里
+        const quiz = await quizRun.run('生成题目中…', async gen => {
+            const c = characters.find(ch => ch.id === cId);
+            if (!c) throw new Error('未找到该角色。请重新选择。');
+            if (!apiConfig?.baseUrl) throw new Error('尚未配置 API。请在「设置」中填写后重试。');
             const msgs = await loadCharacterContextMessages(c);
             const recentMsgs = msgs
                 .map(m => `${m.role}: ${m.type === 'image' ? '[图片]' : m.content}`)
@@ -708,7 +721,7 @@ export const WhiteDaySession: React.FC<WhiteDaySessionProps> = ({ charId, onClos
   ]
 }`;
 
-            const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+            const data = await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
                 body: JSON.stringify({
@@ -718,30 +731,19 @@ export const WhiteDaySession: React.FC<WhiteDaySessionProps> = ({ charId, onClos
                     ])),
                     temperature: 0.85,
                 }),
-                __sullyMeta: {
-                    appId: 'special-moments',
-                    appName: '白色情人节',
-                    charId: c.id,
-                    charName: c.name,
-                    purpose: '默契问答出题',
-                },
-            } as RequestInit);
-
-            if (!response.ok) throw new Error(`API 错误: ${response.status}`);
-            const data = await safeResponseJson(response);
+                signal: gen.signal,
+            }, 0, 0, { appId: 'special-moments', appName: '白色情人节', charId: c.id, charName: c.name, purpose: '默契问答出题' });
             const content = extractContent(data);
-            if (!content) throw new Error('AI 返回为空');
+            if (!content) throw new Error('模型返回内容为空。请重试。');
 
             const parsed = extractJSON(content) as WhiteDayQuizData;
-            if (!parsed?.questions || parsed.questions.length === 0) throw new Error('题目解析失败，请重试');
-
-            setQuizData(parsed);
-            setUserAnswers(new Array(parsed.questions.length).fill(-1));
-            setPhase('quiz');
-        } catch (e: any) {
-            console.error('Quiz generation failed:', e);
-            setErrorMsg(e.message || '生成题目失败');
-        }
+            if (!parsed?.questions || parsed.questions.length === 0) throw new Error('题目的格式有误。请重试。');
+            return parsed;
+        });
+        if (!quiz) return;
+        setQuizData(quiz);
+        setUserAnswers(new Array(quiz.questions.length).fill(-1));
+        setPhase('quiz');
     };
 
     // ============================================================
@@ -790,7 +792,7 @@ export const WhiteDaySession: React.FC<WhiteDaySessionProps> = ({ charId, onClos
 
         if (!char || !quizData || !apiConfig) return;
         setPhase('loading_review');
-        try {
+        const review = await reviewRun.run('评阅中…', async gen => {
             await injectMemoryPalace(char, undefined, '白色情人节 回顾我们的关系');
             const characterContextInput = { char, user: userProfile, includeDetailedMemories: true };
 
@@ -844,7 +846,7 @@ ${answerSummary}
   "chocolateDialogue": "（仅当 finalScore >= ${QUIZ_PASS_SCORE} 时填写）告诉 ${userProfile.name} 巧克力做好了，可以去装饰啦！"
 }`;
 
-            const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+            const data = await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
                 body: JSON.stringify({
@@ -854,54 +856,40 @@ ${answerSummary}
                     ])),
                     temperature: 0.82,
                 }),
-                __sullyMeta: {
-                    appId: 'special-moments',
-                    appName: '白色情人节',
-                    charId: char.id,
-                    charName: char.name,
-                    purpose: '默契答卷批改',
-                },
-            } as RequestInit);
-
-            if (!response.ok) throw new Error(`API 错误: ${response.status}`);
-            const data = await safeResponseJson(response);
+                signal: gen.signal,
+            }, 0, 0, { appId: 'special-moments', appName: '白色情人节', charId: char.id, charName: char.name, purpose: '默契答卷批改' });
             const content = extractContent(data);
-            if (!content) throw new Error('AI 返回为空');
+            if (!content) throw new Error('模型返回内容为空。请重试。');
 
             const parsed = extractJSON(content) as WhiteDayReviewData;
-            if (!parsed?.reviews) throw new Error('评阅结果解析失败');
-
-            setReviewData(parsed);
-            setReviewLineIndex(0);
-            setPhase('reviewing');
+            if (!parsed?.reviews) throw new Error('评阅结果的格式有误。请重试。');
+            gen.commit();
             // 异步发送测验结果卡片到聊天，不阻塞流程
             sendQuizCardToChat(parsed, quizData.questions, userAnswers);
             // 保存测验数据到角色记录（不含明信片图片，export 时再更新）
-            if (char) {
-                const prev = char.specialMomentRecords || {};
-                updateCharacter(char.id, {
-                    specialMomentRecords: {
-                        ...prev,
-                        [WHITEDAY_RECORD_KEY]: {
-                            content: JSON.stringify({
-                                score: parsed.finalScore,
-                                quizData: quizData,
-                                userAnswers: userAnswers,
-                                reviewData: parsed,
-                            }),
-                            timestamp: Date.now(),
-                            source: 'generated',
-                        },
+            updateCharacter(char.id, prev => ({
+                specialMomentRecords: {
+                    ...(prev.specialMomentRecords || {}),
+                    [WHITEDAY_RECORD_KEY]: {
+                        content: JSON.stringify({
+                            score: parsed.finalScore,
+                            quizData: quizData,
+                            userAnswers: userAnswers,
+                            reviewData: parsed,
+                        }),
+                        timestamp: Date.now(),
+                        source: 'generated',
                     },
-                });
-            }
+                },
+            }));
             // 标记为已完成，避免重新打开 App 时再次弹出活动弹窗
             try { localStorage.setItem(WHITEDAY_COMPLETED_KEY, Date.now().toString()); } catch { /* */ }
-        } catch (e: any) {
-            console.error('Review generation failed:', e);
-            setErrorMsg(e.message || '评阅失败，请重试');
-            setPhase('quiz');
-        }
+            return parsed;
+        });
+        if (!review) return;
+        setReviewData(review);
+        setReviewLineIndex(0);
+        setPhase('reviewing');
     };
 
     // ============================================================
@@ -910,16 +898,18 @@ ${answerSummary}
     const generateComment = async () => {
 
         if (!char || !apiConfig || !canvasRef.current) return;
-        try {
+        const canvasElement = canvasRef.current;
+        const lines = await commentRun.run('截图发给 TA 看…', async gen => {
             // 截图必须在 setPhase 之前完成，否则元素会被卸载导致 html2canvas 报错
             const mod = await import('html2canvas');
             const html2canvas = mod.default;
-            const canvas = await html2canvas(canvasRef.current, {
+            const canvas = await html2canvas(canvasElement, {
                 backgroundColor: null,
                 scale: 2,
                 useCORS: true,
                 logging: false,
             });
+            throwIfAborted(gen.signal);
             const imageBase64 = canvas.toDataURL('image/png');
             setPhase('loading_comment');
 
@@ -936,55 +926,28 @@ ${answerSummary}
 [emotion] "你说的话"
 [emotion] 动作或表情描述`;
 
-            const endpoint = `${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`;
-            const headers = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` };
-            const commentMeta = {
-                appId: 'special-moments',
-                appName: '白色情人节',
-                charId: char.id,
-                charName: char.name,
-                purpose: '手作巧克力点评',
-            };
-            let response = await fetch(endpoint, {
+            const ask = async (content: unknown) => safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST',
-                headers,
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
                 body: JSON.stringify({
                     model: apiConfig.model,
-                    messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.whiteDay' }, [
-                        {
-                            role: 'user',
-                            content: [
-                                { type: 'text', text: prompt },
-                                { type: 'image_url', image_url: { url: imageBase64 } },
-                            ],
-                        },
-                    ])),
+                    messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.whiteDay' }, [{ role: 'user', content }])),
                     temperature: 0.88,
                 }),
-                __sullyMeta: commentMeta,
-            } as RequestInit);
+                signal: gen.signal,
+            }, 0, 0, { appId: 'special-moments', appName: '白色情人节', charId: char.id, charName: char.name, purpose: '手作巧克力点评' });
 
-            // 模型不支持视觉时降级为纯文字评价
-            if (!response.ok && (response.status === 400 || response.status === 422)) {
-                const fallbackPrompt = `你和 ${userProfile.name} 一起做了一块白色情人节巧克力（主要是你做的，${userProfile.name} 帮忙装饰了照片）。请用你的性格评价一下你们的作品——可以说说一起做的感受，也可以调皮地调侃。\n\n**仅限使用以下情绪标签**: ${availableEmotions.join(', ')}\n\n输出格式（每行一个节拍，2-4行）：\n[emotion] "你说的话"\n[emotion] 动作或表情描述`;
-                response = await fetch(endpoint, {
-                    method: 'POST',
-                    headers,
-                    body: JSON.stringify({
-                        model: apiConfig.model,
-                        messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.whiteDay' }, [
-                            { role: 'user', content: fallbackPrompt },
-                        ])),
-                        temperature: 0.88,
-                    }),
-                    __sullyMeta: commentMeta,
-                } as RequestInit);
-            }
-
-            if (!response.ok) throw new Error(`API 错误: ${response.status}`);
-            const data = await safeResponseJson(response);
+            const data = await ask([
+                { type: 'text', text: prompt },
+                { type: 'image_url', image_url: { url: imageBase64 } },
+            ]).catch(error => {
+                // 模型不支持视觉时降级为纯文字评价
+                if (![400, 422].includes((error as RequestFailure).httpStatus ?? 0)) throw error;
+                console.warn('[白色情人节] 模型不收图片，改为纯文字点评', error);
+                return ask(`你和 ${userProfile.name} 一起做了一块白色情人节巧克力（主要是你做的，${userProfile.name} 帮忙装饰了照片）。请用你的性格评价一下你们的作品——可以说说一起做的感受，也可以调皮地调侃。\n\n**仅限使用以下情绪标签**: ${availableEmotions.join(', ')}\n\n输出格式（每行一个节拍，2-4行）：\n[emotion] "你说的话"\n[emotion] 动作或表情描述`);
+            });
             const content = extractContent(data);
-            if (!content) throw new Error('AI 返回为空');
+            if (!content) throw new Error('模型返回内容为空。请重试。');
 
             // 解析情绪行
             const parsed: { text: string; emotion: string }[] = [];
@@ -1000,14 +963,12 @@ ${answerSummary}
             }
             if (parsed.length === 0) parsed.push({ emotion: 'happy', text: content });
 
-            setCommentLines(parsed);
-            setCommentLineIndex(0);
-            setPhase('commenting');
-        } catch (e: any) {
-            console.error('Comment generation failed:', e);
-            addToast('评价生成失败（需要支持视觉功能的模型）', 'error');
-            setPhase('decorate');
-        }
+            return parsed;
+        });
+        if (!lines) return;
+        setCommentLines(lines);
+        setCommentLineIndex(0);
+        setPhase('commenting');
     };
 
     // ============================================================
@@ -1319,8 +1280,7 @@ ${answerSummary}
 
             if (apiConfig) {
                 try {
-                    const endpoint = `${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`;
-                    const resp = await fetch(endpoint, {
+                    const text = extractContent(await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
                         body: JSON.stringify({
@@ -1334,25 +1294,15 @@ ${answerSummary}
                             }],
                             temperature: 0.7,
                         }),
-                        __sullyMeta: {
-                            appId: 'special-moments',
-                            appName: '白色情人节',
-                            charId: char.id,
-                            charName: char.name,
-                            purpose: '巧克力摆件生成',
-                        },
-                    } as RequestInit);
-                    if (resp.ok) {
-                        const text = extractContent(await safeResponseJson(resp));
-                        const jsonMatch = text.match(/\{[\s\S]*?\}/);
-                        if (jsonMatch) {
-                            const parsed = JSON.parse(jsonMatch[0]);
-                            if (parsed.name) itemName = parsed.name;
-                            if (parsed.desc) itemDesc = parsed.desc;
-                        }
+                    }, 0, 0, { appId: 'special-moments', appName: '白色情人节', charId: char.id, charName: char.name, purpose: '巧克力摆件生成' }));
+                    const jsonMatch = text.match(/\{[\s\S]*?\}/);
+                    if (jsonMatch) {
+                        const parsed = JSON.parse(jsonMatch[0]);
+                        if (parsed.name) itemName = parsed.name;
+                        if (parsed.desc) itemDesc = parsed.desc;
                     }
-                } catch {
-                    // AI 失败时使用默认值
+                } catch (e) {
+                    console.warn('[白色情人节] 摆件名称生成失败，使用默认名称', e);
                 }
             }
 
@@ -1377,10 +1327,12 @@ ${answerSummary}
                 const existing: any[] = raw ? JSON.parse(raw) : [];
                 existing.push(newAsset);
                 await DB.saveAsset('room_custom_assets_list', JSON.stringify(existing));
-            } catch { /* 写入失败不阻塞 */ }
+            } catch (e) {
+                // 不阻塞摆放：小屋里那一件不依赖家具库
+                console.error('[白色情人节] 摆件存入家具库失败', e);
+            }
 
             // 2. 同时摆放到当前房间
-            const currentItems = char.roomConfig?.items || [];
             const newItem = {
                 id: `whiteday_choco_${Date.now()}`,
                 name: itemName,
@@ -1393,12 +1345,13 @@ ${answerSummary}
                 isInteractive: true,
                 descriptionPrompt: itemDesc,
             };
-            updateCharacter(char.id, {
+            // 起名要等一次请求，期间用户可能去小屋挪过家具
+            updateCharacter(char.id, prev => ({
                 roomConfig: {
-                    ...(char.roomConfig || { items: [] }),
-                    items: [...currentItems, newItem],
+                    ...(prev.roomConfig || { items: [] }),
+                    items: [...(prev.roomConfig?.items || []), newItem],
                 },
-            });
+            }));
             addToast(`已发送至 ${char.name} 的小屋！`, 'success');
         } catch {
             addToast('发送失败', 'error');
@@ -1452,21 +1405,20 @@ ${answerSummary}
 
     // 加载中
     if (phase === 'loading_quiz' || phase === 'loading_review' || phase === 'loading_comment') {
-        const loadingText =
-            phase === 'loading_quiz' ? '生成题目中…' :
-            phase === 'loading_review' ? '评阅中…' : '截图发给 TA 看…';
+        const leaveQuiz = () => { quizRun.dismiss(); setPhase(recordOrSelect()); };
+        const run = phase === 'loading_quiz' ? quizRun : phase === 'loading_review' ? reviewRun : commentRun;
         return (
-            <div className="fixed inset-0 z-[9997] bg-gradient-to-b from-amber-50 to-white flex flex-col items-center justify-center gap-4">
-                <div className="w-12 h-12 rounded-full border-4 border-amber-300 border-t-amber-600 animate-spin" />
-                <p className="text-sm text-amber-700">{loadingText}</p>
-                {errorMsg && (
-                    <div className="mt-4 px-6 text-center">
-                        <p className="text-red-500 text-sm mb-3">{errorMsg}</p>
-                        <button onClick={() => { setErrorMsg(''); setPhase('select'); }} className="px-6 py-2 rounded-full bg-amber-500 text-white text-sm">
-                            返回
-                        </button>
-                    </div>
+            <div className="fixed inset-0 z-[9997] bg-gradient-to-b from-amber-50 to-white flex flex-col items-center justify-center gap-4 px-6">
+                {quizRun.failure && phase === 'loading_quiz' ? (
+                    <GenerationStatus generation={{ ...quizRun, dismiss: leaveQuiz }} onRetry={() => void generateQuiz(selectedCharId)} className="w-full max-w-sm" />
+                ) : (
+                    <>
+                        <div className="w-12 h-12 rounded-full border-4 border-amber-300 border-t-amber-600 animate-spin" />
+                        <p role="status" className="text-sm text-amber-700">{run.label}</p>
+                        <button onClick={run.stop} disabled={run.canStop === false} className="disabled:invisible min-h-[40px] px-6 rounded-full bg-amber-500 text-white text-sm font-bold active:scale-95 transition-transform">停止</button>
+                    </>
                 )}
+                <button onClick={quizRun.failure ? leaveQuiz : onClose} className="min-h-[40px] px-6 text-sm text-amber-700">返回</button>
             </div>
         );
     }
@@ -1487,7 +1439,7 @@ ${answerSummary}
                     <div className="w-10" />
                 </div>
 
-                <div className="flex-1 overflow-y-auto p-4 pb-24">
+                <div className={`flex-1 overflow-y-auto p-4 ${reviewRun.failure ? 'pb-64' : 'pb-24'}`}>
                     {/* 角色开场白 */}
                     {quizData?.intro && (
                         <div className="mb-5 flex items-start gap-3 bg-amber-50 rounded-2xl p-4 border border-amber-100">
@@ -1532,6 +1484,7 @@ ${answerSummary}
                 </div>
 
                 <div className="absolute bottom-0 left-0 right-0 px-4 pb-8 pt-3 bg-white/90 backdrop-blur-sm border-t border-amber-50">
+                    <GenerationStatus generation={reviewRun} onRetry={() => void generateReview()} className="mb-3" />
                     <button
                         onClick={generateReview}
                         disabled={!allAnswered}
@@ -1799,9 +1752,11 @@ ${answerSummary}
                     )}
 
                     {/* 听听角色评价 */}
+                    {commentRun.failure && <GenerationStatus generation={commentRun} onRetry={() => void generateComment()} />}
                     <button
                         onClick={generateComment}
-                        className="w-full py-2.5 rounded-2xl border border-rose-200 text-rose-500 text-xs bg-white active:bg-rose-50"
+                        disabled={commentRun.running}
+                        className="w-full py-2.5 rounded-2xl border border-rose-200 text-rose-500 text-xs bg-white active:bg-rose-50 disabled:opacity-60"
                     >
                         听听 {char?.name} 怎么评价这块巧克力 👀
                     </button>
@@ -2079,7 +2034,6 @@ ${answerSummary}
                                 setCustomImage(null);
                                 setCommentLines([]);
                                 setExportedBase64('');
-                                setErrorMsg('');
                                 // 清除旧明信片记录，但保留 quiz 内容，等重新导出时再写回
                                 if (char) {
                                     const prev = char.specialMomentRecords || {};

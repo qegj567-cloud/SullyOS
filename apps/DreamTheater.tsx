@@ -11,6 +11,9 @@ import { isDevDebugAvailable } from '../utils/devDebug';
 import { useDreamSimFor, dreamSimStore } from '../utils/dreamSimStore';
 import { DREAM_REQUEST_PARAMS, dreamApiMeta, fetchDreamScript } from '../utils/dreamScript';
 import { trySubmitCloudGeneration } from '../utils/cloudGen/submit';
+import { useGeneration } from '../hooks/useGeneration';
+import GenerationStatus from '../components/os/GenerationStatus';
+import { getGenerationState } from '../utils/generationRuns';
 import sweet from '../assets/dream-box/sweet.webp';
 import nightmare from '../assets/dream-box/nightmare.webp';
 import flower from '../assets/dream-box/flower.webp';
@@ -545,7 +548,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
     const [collection, setCollection] = useState<DreamCollection>(() => loadCollection());
     const [boxReveal, setBoxReveal] = useState<{ archetype: DreamArchetype; isNew: boolean; count: number } | null>(null);
     const savedRef = useRef(false);
-    /** 正在播的那场云端梦（jobId）。本机生成的为 null。 */
+    /** 正在播的那场还没看完的梦（「还没看的梦」里的编号）。只在内存里的为 null。 */
     const playingCloudJobRef = useRef<string | null>(null);
     const scrollRef = useRef<HTMLDivElement | null>(null);
     // 长按检测（梦的残页删除）：计时 + 已触发标记（防止松手时又触发 replay）
@@ -562,6 +565,10 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
     const isDeepSleep = script?.archetype === 'deepsleep';
 
     const dreamSim = useDreamSimFor(char.id);
+    // 本机直连那一段的停止和失败；交云端的不经过它
+    const generation = useGeneration(`dream:${char.id}`);
+    const mountedRef = useRef(true);
+    useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
 
     // ----- generate（后台进行：生成期间用户可离开小屋，好了全局提示 + 深链回来）-----
     const start = useCallback(async (opts?: { override?: boolean }) => {
@@ -605,18 +612,31 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                 return { route: 'local' };
             });
             if (outcome.route !== 'local') { dreamSimStore.clear(cid); return; }
-            const s = await fetchDreamScript(apiConfig, char, messages);
-            dreamSimStore.set({ status: 'ready', charId: cid, charName: cname, script: s });
+            const s = await generation.run('正在生成梦境', async gen => {
+                const result = await fetchDreamScript(apiConfig, char, messages, gen.signal);
+                gen.commit();
+                return result;
+            });
+            if (!s) {
+                if (getGenerationState(`dream:${cid}`).status !== 'failed') { dreamSimStore.clear(cid); return; } // 用户停止
+                dreamSimStore.set({ status: 'error', charId: cid, charName: cname });
+                // 停在剧场的在原处看原因；去了别处的在等通知，说一声
+                if (!mountedRef.current) addToast('梦没能成形，可回到剧场查看原因', 'error');
+                return;
+            }
+            // 生成期间角色已删除：不再留下这场梦
+            if (!(await DB.getCharacter(cid))) { dreamSimStore.clear(cid); return; }
+            dreamSimStore.finish(cid, cname, s);
             addToast('梦已成形', 'success');
         } catch (e) {
             console.error('dream gen failed', e);
             dreamSimStore.set({ status: 'error', charId: cid, charName: cname });
             addToast('梦没能成形，请重试', 'error');
         }
-    }, [apiConfig, char, userProfile, addToast, forcedArchetype]);
+    }, [apiConfig, char, userProfile, addToast, forcedArchetype, generation.run]);
 
     // ----- consume：把全局生成结果落到本地播放（含深链回来后的首次消费）-----
-    // 本机的在内存里，取走即清；云端的在「还没看的梦」里，只是借出来播，看完或确认放弃才收走
+    // 做好的梦在「还没看的梦」里，只是借出来播，看完或确认放弃才收走
     // （见 persist 与 handlePlayExit），中途刷新、被杀下次从头再播。
     useEffect(() => {
         const taken = dreamSimStore.consume(char.id);
@@ -632,11 +652,13 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
             if (taken.cloudJobId) addToast('梦没能成形，请重试', 'error');
         } else if (dreamSim.status === 'loading') {
             setPhase(p => (p === 'idle' || p === 'error') ? 'loading' : p);
+        } else if (dreamSim.status === 'idle') {
+            setPhase(p => p === 'loading' ? 'idle' : p); // 用户停止了
         }
     }, [dreamSim, char.id, addToast]);
     useEffect(() => () => dreamSimStore.release(char.id), [char.id]);
 
-    /** 借出来播的那场云端梦收走：看完已写进梦境记录，或用户确认放弃。 */
+    /** 借出来播的那场梦收走：看完已写进梦境记录，或用户确认放弃。 */
     const settleCloudDream = useCallback(() => {
         const jobId = playingCloudJobRef.current;
         if (!jobId) return;
@@ -809,9 +831,10 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                         看完，TA 不会记得，但你会。
                     </p>
 
-                    {phase === 'error' && (
-                        <div className="mt-5 text-[12px] text-rose-300/80">梦没能成形…… 再试一次？</div>
-                    )}
+                    {generation.failure
+                        ? <GenerationStatus generation={generation} onRetry={() => start({ override: true })} tone="dark" className="mt-5 w-full max-w-[280px]"
+                            text={{ lead: '梦没能成形……', retry: '再试一次' }} />
+                        : phase === 'error' && <div className="mt-5 text-[12px] text-rose-300/80">梦没能成形…… 再试一次？</div>}
 
                     <button onClick={() => start()}
                         className="mt-9 w-full max-w-[280px] py-3.5 rounded-2xl text-[13px] font-semibold flex items-center justify-center gap-2 active:scale-[0.99] transition"
@@ -1044,6 +1067,9 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                     <button onClick={onExit} className="mt-2 px-5 py-2.5 rounded-xl text-[12px] text-white/70 bg-white/[0.06] border border-white/[0.08] active:scale-95 transition">
                         先离开 · 好了通知我
                     </button>
+                    {generation.running && generation.canStop && (
+                        <button onClick={generation.stop} className="min-h-[40px] px-5 text-[12px] text-white/50 active:scale-95 transition">停止</button>
+                    )}
                     <p className="text-[10px] text-white/30 leading-relaxed">梦在后台继续编织，<br />成形后顶部会出现提示，点一下就能回来。</p>
                 </div>
             </Shell>

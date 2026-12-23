@@ -8,14 +8,19 @@ import Modal, { MODAL_DANGER_SOFT_BUTTON_CLASS } from '../components/os/Modal';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { useModalOpenMarker } from '../utils/modalOpenMarker';
 import TokenImg from '../components/os/TokenImg';
-import { safeResponseJson, extractContent, extractJson } from '../utils/safeApi';
+import { safeFetchJson, extractContent, extractJson } from '../utils/safeApi';
+import { getGenerationState, runGeneration } from '../utils/generationRuns';
+import { useGeneration } from '../hooks/useGeneration';
+import GenerationStatus from '../components/os/GenerationStatus';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
 import {
     runRealConversation, runNpcConversation, upsertContact, matchRealChar,
     clampAffinity, normName, flipTranscript, parseTranscript, serializeTurns, appendLearned,
     topicText, summarizeConversation, applyRealConversationToPhoneState,
+    isConversationWith, latestConversationDetail, dropSummarizedTurns,
 } from '../utils/relationshipChat';
-import PersonaSim, { LifeLog, generatePersonaScript } from './PersonaSim';
+import PersonaSim, { LifeLog, generatePersonaScript, personaSimKey } from './PersonaSim';
+import type { PhoneStateStep } from '../utils/phoneGeneration';
 import { usePersonaSim, usePersonaSimDeepLink, personaSimStore } from '../utils/personaSimStore';
 import { createPersonaSimLog, getPersonaSimBeatIndex } from '../utils/personaSimLog';
 import { getLastInnerState } from '../utils/emotionApply';
@@ -187,22 +192,59 @@ const TermHeader: React.FC<{ title: string; sub?: string; accent: string; onBack
         </div>
     );
 
-const RefreshFab: React.FC<{ onClick: () => void; label: string; accent: string; loading?: boolean }> =
-    ({ onClick, label, accent, loading }) => (
-        <div className="absolute bottom-7 w-full flex justify-center pointer-events-none z-30">
-            <button
-                disabled={loading}
-                onClick={onClick}
-                className="pointer-events-auto px-6 py-3 rounded-full font-semibold text-[12px] flex items-center gap-2 active:scale-95 transition shadow-[0_8px_30px_rgba(0,0,0,0.5)] text-white border border-white/10"
-                style={{ background: `linear-gradient(135deg, ${accent}, ${accent}cc)` }}
-            >
-                {loading
-                    ? <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    : <ArrowsClockwise size={15} weight="bold" />}
-                {loading ? '同步中…' : label}
-            </button>
-        </div>
-    );
+// 生成状态的 key：按角色和内容分开，几个页签可以同时各自生成
+const NO_API = '尚未配置 API。请在设置中填写后重试。';
+const phoneKey = (charId: string | undefined, part: string) => `checkphone:${charId ?? 'none'}:${part}`;
+const sessionKey = (charId: string | undefined, sessionId: string | null) => phoneKey(charId, `session:${sessionId}`);
+/** 真实角色互聊写进双方手机，从哪一方发起都算同一段，不能同时生成两份。 */
+const talkKey = (charId: string | undefined, c: PhoneContact | null) => c?.kind === 'real' && c.linkedCharId
+    ? `checkphone:talk:${[charId, c.linkedCharId].sort().join(':')}` : phoneKey(charId, `contact:${c?.id}`);
+
+/** 前情提要、话题盒总结在后台自动触发，每轮对话后检查一次。失败后隔这么多轮再试，免得每轮多花一次请求。 */
+const AUTO_SUMMARY_RETRY_ROUNDS = 10;
+/** 还要跳过几轮；正在总结的是 Infinity。只在内存里。 */
+const autoSummaryWait = new Map<string, number>();
+/** 这一轮能不能总结。能就占住，结束时由 endAutoSummary 放开。 */
+const beginAutoSummary = (key: string): boolean => {
+    const wait = autoSummaryWait.get(key) ?? 0;
+    autoSummaryWait.set(key, wait > 0 ? wait - 1 : Infinity);
+    return wait <= 0;
+};
+const endAutoSummary = (key: string, ok: boolean) => { autoSummaryWait.set(key, ok ? 0 : AUTO_SUMMARY_RETRY_ROUNDS - 1); };
+/** 点了发送但没能写进会话的那句，按会话存着，重试时仍发送它。 */
+const unsentAiLines = new Map<string, string>();
+
+/** 列表里那一行的生成状态，回到列表也看得出哪段还在生成。 */
+const GenBadge: React.FC<{ genKey: string }> = ({ genKey }) => {
+    const { running, failure } = useGeneration(genKey);
+    if (!running && !failure) return null;
+    return <span className={`text-[10px] shrink-0 ${failure ? 'text-rose-300' : 'text-white/60'}`}>{failure ? '生成失败' : '生成中'}</span>;
+};
+
+const FLOATING_STATUS = 'pointer-events-auto w-full max-w-sm !bg-[#22252d] border border-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.5)]';
+/** 生成中或失败时占住按钮的位置，显示停止或重试；空闲时是刷新按钮。 */
+const RefreshFab: React.FC<{ genKey: string; onClick: () => void; label: string; accent: string }> =
+    ({ genKey, onClick, label, accent }) => {
+        const generation = useGeneration(genKey);
+        return (
+            <div className="absolute bottom-7 inset-x-0 px-4 flex justify-center pointer-events-none z-30">
+                {generation.running || generation.failure
+                    ? <GenerationStatus generation={generation} onRetry={onClick} layout="inline" tone="dark" className={FLOATING_STATUS} />
+                    : <button
+                        onClick={onClick}
+                        className="pointer-events-auto px-6 py-3 rounded-full font-semibold text-[12px] flex items-center gap-2 active:scale-95 transition shadow-[0_8px_30px_rgba(0,0,0,0.5)] text-white border border-white/10"
+                        style={{ background: `linear-gradient(135deg, ${accent}, ${accent}cc)` }}
+                    >
+                        <ArrowsClockwise size={15} weight="bold" />
+                        {label}
+                    </button>}
+            </div>
+        );
+    };
+
+/** 不在当前弹窗里也要看得到的一项生成（如关掉角色卡之后）。空闲时不占位。 */
+const ScopedGenerationStatus: React.FC<{ genKey: string; onRetry: () => void }> = ({ genKey, onRetry }) =>
+    <GenerationStatus generation={useGeneration(genKey)} onRetry={onRetry} layout="inline" tone="dark" />;
 
 const SubAppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
     <div className="absolute inset-0 w-full h-full flex flex-col z-[60] overflow-hidden text-white"
@@ -258,7 +300,6 @@ const CheckPhone: React.FC = () => {
     // activeAppId: 'home' | 'chat_detail' | 'app_id'
     const [activeAppId, setActiveAppId] = useState<string>('home');
     const [targetChar, setTargetChar] = useState<CharacterProfile | null>(null);
-    const [isLoading, setIsLoading] = useState(false);
     const [page, setPage] = useState(0); // 0 = home, 1 = custom apps
     const [selectPage, setSelectPage] = useState(0); // Target Device 选人界面的翻页（每页 6 人）
     const [selectGroupId, setSelectGroupId] = useState(GROUP_FILTER_ALL); // 选人界面的分组筛选
@@ -325,8 +366,11 @@ const CheckPhone: React.FC = () => {
     // 智能体 App State（「TA 的小手机」偷看）
     const [aiService, setAiService] = useState<AiServiceKind>('assistant'); // 智能体首页当前选中的服务 tab
     const [selectedAiSessionId, setSelectedAiSessionId] = useState<string | null>(null);
+    // 生成结束时核对用户此刻停在哪个角色、哪一页；离开查手机后为空
+    const viewingRef = useRef({ charId: '', appId: '' });
+    viewingRef.current = { charId: targetChar?.id ?? '', appId: activeAppId };
+    useEffect(() => () => { viewingRef.current = { charId: '', appId: '' }; }, []);
     const [aiInput, setAiInput] = useState('');
-    const [aiSending, setAiSending] = useState(false);
     const [aiArchiveOpen, setAiArchiveOpen] = useState(false); // 展开已折叠的早期原文
     // 长按编辑/删除：动作菜单 + 编辑弹窗
     const [aiMenu, setAiMenu] = useState<{ kind: 'session' | 'card'; id: string } | null>(null);
@@ -351,6 +395,11 @@ const CheckPhone: React.FC = () => {
     const sim = usePersonaSim(targetChar?.id ?? '');
     const simDeepLink = usePersonaSimDeepLink();
     const [showInner, setShowInner] = useState(false);
+
+    // 当前打开的联系人对话、智能体会话、角色卡各自的生成状态；离开再回来照常显示
+    const talkGen = useGeneration(talkKey(targetChar?.id, selectedContact));
+    const aiGen = useGeneration(sessionKey(targetChar?.id, selectedAiSessionId));
+    const cardGen = useGeneration(phoneKey(targetChar?.id, `card:${aiCardView}`));
 
     // 二次确认弹窗：所有删除/移除/清空都先走这里
     const { requestConfirm, confirmDialog } = useConfirmDialog();
@@ -463,7 +512,7 @@ const CheckPhone: React.FC = () => {
             const container = contactEndRef.current.parentElement;
             if (container) container.scrollTop = container.scrollHeight;
         }
-    }, [activeAppId, selectedContact?.id, selectedContactRecordDetail, isLoading]);
+    }, [activeAppId, selectedContact?.id, selectedContactRecordDetail, talkGen.running]);
 
     // 智能体会话：续写 / 进入时滚到底
     useEffect(() => {
@@ -471,7 +520,7 @@ const CheckPhone: React.FC = () => {
             const container = chatEndRef.current.parentElement;
             if (container) container.scrollTop = container.scrollHeight;
         }
-    }, [selectedAiSession?.transcript, aiSending, activeAppId]);
+    }, [selectedAiSession?.transcript, aiGen.running, activeAppId]);
 
     const handleSelectChar = (c: CharacterProfile) => {
         setTargetChar(c);
@@ -500,18 +549,18 @@ const CheckPhone: React.FC = () => {
     const toggleSendToChat = () => {
         if (!targetChar) return;
         const next = !(targetChar.phoneState?.sendToChat !== false);
-        updateCharacter(targetChar.id, {
-            phoneState: { ...targetChar.phoneState, records: targetChar.phoneState?.records || [], sendToChat: next },
-        });
+        updateCharacter(targetChar.id, (cur) => ({
+            phoneState: { ...cur.phoneState, records: cur.phoneState?.records || [], sendToChat: next },
+        }));
         addToast(next ? '已开启 · 查手机内容会同步到私聊' : '已关闭 · 查手机内容仅本地可见', 'info');
     };
 
     // 打开 Messages：把已读时间戳推到现在 → 清掉未读红点
     const openChat = () => {
         if (targetChar) {
-            updateCharacter(targetChar.id, {
-                phoneState: { ...targetChar.phoneState, records: targetChar.phoneState?.records || [], chatReadAt: Date.now() },
-            });
+            updateCharacter(targetChar.id, (cur) => ({
+                phoneState: { ...cur.phoneState, records: cur.phoneState?.records || [], chatReadAt: Date.now() },
+            }));
         }
         setActiveAppId('chat');
     };
@@ -542,10 +591,9 @@ const CheckPhone: React.FC = () => {
     const handleDeleteRecord = async (record: PhoneEvidence) => {
         if (!targetChar) return;
 
-        const newRecords = (targetChar.phoneState?.records || []).filter(r => r.id !== record.id);
-        updateCharacter(targetChar.id, {
-            phoneState: { ...targetChar.phoneState, records: newRecords }
-        });
+        updateCharacter(targetChar.id, (cur) => ({
+            phoneState: { ...cur.phoneState, records: (cur.phoneState?.records || []).filter(r => r.id !== record.id) },
+        }));
 
         if (record.systemMessageId) {
             await DB.deleteMessage(record.systemMessageId);
@@ -579,9 +627,9 @@ const CheckPhone: React.FC = () => {
         for (const r of chats) {
             if (r.systemMessageId) await DB.deleteMessage(r.systemMessageId);
         }
-        updateCharacter(targetChar.id, {
-            phoneState: { ...targetChar.phoneState, records: all.filter(r => r.type !== 'chat') },
-        });
+        updateCharacter(targetChar.id, (cur) => ({
+            phoneState: { ...cur.phoneState, records: (cur.phoneState?.records || []).filter(r => r.type !== 'chat') },
+        }));
         setSelectedChatRecord(null);
         setActiveAppId('chat');
         addToast('已清空全部聊天记录', 'success');
@@ -697,17 +745,18 @@ const CheckPhone: React.FC = () => {
     // --- Core Generation Logic ---
     const handleGenerate = async (type: string, customPrompt?: string, layout?: LayoutId) => {
 
-        if (!targetChar || !effectiveApiConfig.apiKey) {
-            addToast('配置错误', 'error');
-            return;
-        }
-        setIsLoading(true);
+        if (!targetChar) return;
+        const genKey = phoneKey(targetChar.id, type);
+        if (getGenerationState(genKey).status === 'running') return;
+        const label = customPrompt ? `刷新「${customApps.find(a => a.id === type)?.name || type}」`
+            : ({ contacts: '扫描通讯录', call: '生成通话记录', order: '生成购物订单', delivery: '生成外卖记录', social: '生成朋友圈动态' } as Record<string, string>)[type] || '生成手机应用数据';
         // 只上报内置 App 的固定类型；自定义 App 的 id 是用户造的，一律归成 custom
         trackEvent('刷新生成手机 App 数据', {
             appType: ['call', 'order', 'delivery', 'social', 'contacts'].includes(type) ? type : 'custom',
         });
 
-        try {
+        const saved = await runGeneration(genKey, `正在${label}`, async gen => {
+            if (!effectiveApiConfig.apiKey) throw new Error(NO_API);
             await injectMemoryPalace(targetChar);
             const msgs = await loadCharacterContextMessages(targetChar);
             const lastMsg = msgs[msgs.length - 1];
@@ -829,7 +878,7 @@ ${realCharRule}
                     social: '生成朋友圈动态',
                 } as Record<string, string>)[type] || '生成手机应用数据';
 
-            const response = await fetch(`${effectiveApiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+            const data = await safeFetchJson(`${effectiveApiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${effectiveApiConfig.apiKey}` },
                 body: JSON.stringify({
@@ -837,107 +886,97 @@ ${realCharRule}
                     messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.checkPhone' }, [{ role: "user", content: fullPrompt }])),
                     temperature: 0.8
                 }),
-                __sullyMeta: {
-                    appId: 'checkphone',
-                    appName: '查手机',
-                    charId: targetChar.id,
-                    charName: targetChar.name,
-                    purpose: purposeLabel,
-                },
-            } as RequestInit);
-
-            if (!response.ok) throw new Error('API Error');
-            const data = await safeResponseJson(response);
+                signal: gen.signal,
+            }, 0, 0, {
+                appId: 'checkphone',
+                appName: '查手机',
+                charId: targetChar.id,
+                charName: targetChar.name,
+                purpose: purposeLabel,
+            });
             // extractContent + extractJson：兼容 Claude 返回格式（正文在 reasoning_content、
             // 包 ```json 代码块、夹散文、尾逗号、内层未转义引号…），裸 JSON.parse 解不出来会丢空。
             const content = extractContent(data);
-            const json = extractJson(content) || [];
+            const json = extractJson(content);
+            if (!Array.isArray(json)) throw new Error('模型返回的内容格式有误。请重试。');
 
             const newRecordsToAdd: PhoneEvidence[] = [];
 
             // 人际关系：累积本轮甄别出的联系人（chat / contacts 两种生成都会喂这里）
             let contactsAcc: PhoneContact[] = [...(targetChar.phoneState?.contacts || [])];
             const isContactBearing = type === 'chat' || type === 'contacts';
+            // 关掉虚构联系人又没有认识的真实角色时，提示词要求返回空数组；其他情况的空数组是没生成出来
+            if (!json.length && !(isContactBearing && !allowFictional)) throw new Error('模型未返回内容。请重试。');
 
-            if (Array.isArray(json)) {
-                for (const item of json) {
-                    if (!item || typeof item !== 'object') continue;
-                    const recordTitle = phoneFieldToText(item.title, PHONE_EVIDENCE_UNTITLED);
-                    const recordDetail = phoneFieldToText(item.detail, '...');
-                    const recordValue = phoneFieldToText(item.value);
+            for (const item of json) {
+                if (!item || typeof item !== 'object') continue;
+                const recordTitle = phoneFieldToText(item.title, PHONE_EVIDENCE_UNTITLED);
+                const recordDetail = phoneFieldToText(item.detail, '...');
+                const recordValue = phoneFieldToText(item.value);
 
-                    // ---- 真假甄别 + 联系人 upsert ----
-                    let contactId: string | undefined;
-                    if (isContactBearing) {
-                        // 名字可能带「(身份)」后缀，剥出纯名字
-                        const pureName = recordTitle.replace(/[（(].*?[）)]/g, '').trim() || recordTitle;
-                        // 人际关系里不收录用户自己：机主的社交圈不该把 user 当成一个联系人
-                        if (isUserName(pureName)) { await new Promise(r => setTimeout(r, 5)); continue; }
-                        const linkedId = item.kind === 'real'
-                            ? (matchRealChar(item.linkedName || pureName, roster) || matchRealChar(pureName, roster))
-                            : matchRealChar(pureName, roster); // npc 也兜底匹配一次，防 LLM 漏标
-                        const kind: PhoneContact['kind'] = linkedId ? 'real' : 'npc';
-                        // 约束开启时丢弃所有非真实角色，确保 TA 只和神经链接里的角色来往
-                        if (!allowFictional && !linkedId) {
-                            await new Promise(r => setTimeout(r, 10));
-                            continue;
-                        }
-                        // 真实角色统一用「原名」当联系人名（稳定去重 + 显示靠 identity 做备注名）；
-                        // 已有该真人的联系人则复用其名字，避免同一真人因别名生成出两条。
-                        const realChar = linkedId ? characters.find(c => c.id === linkedId) : undefined;
-                        const existingByLink = linkedId ? contactsAcc.find(c => c.linkedCharId === linkedId) : undefined;
-                        const contactName = existingByLink?.name || realChar?.name || pureName;
-                        contactsAcc = upsertContact(contactsAcc, {
-                            name: contactName,
-                            identity: item.identity,
-                            kind,
-                            linkedCharId: linkedId,
-                            avatar: linkedId ? realChar?.avatar : undefined,
-                            affinity: typeof item.affinity === 'number' ? item.affinity : undefined,
-                            note: type === 'contacts' ? recordDetail : undefined,
-                            lastInteraction: Date.now(),
-                        });
-                        contactId = contactsAcc.find(c => (linkedId && c.linkedCharId === linkedId) || normName(c.name) === normName(contactName))?.id;
-                    }
-
-                    // contacts 模式只建联系人，不落聊天卡片/记录
-                    if (type === 'contacts') {
-                        await new Promise(r => setTimeout(r, 30));
+                // ---- 真假甄别 + 联系人 upsert ----
+                let contactId: string | undefined;
+                if (isContactBearing) {
+                    // 名字可能带「(身份)」后缀，剥出纯名字
+                    const pureName = recordTitle.replace(/[（(].*?[）)]/g, '').trim() || recordTitle;
+                    // 人际关系里不收录用户自己：机主的社交圈不该把 user 当成一个联系人
+                    if (isUserName(pureName)) { await new Promise(r => setTimeout(r, 5)); continue; }
+                    const linkedId = item.kind === 'real'
+                        ? (matchRealChar(item.linkedName || pureName, roster) || matchRealChar(pureName, roster))
+                        : matchRealChar(pureName, roster); // npc 也兜底匹配一次，防 LLM 漏标
+                    const kind: PhoneContact['kind'] = linkedId ? 'real' : 'npc';
+                    // 约束开启时丢弃所有非真实角色，确保 TA 只和神经链接里的角色来往
+                    if (!allowFictional && !linkedId) {
+                        await new Promise(r => setTimeout(r, 10));
                         continue;
                     }
-
-                    newRecordsToAdd.push({
-                        id: `rec-${Date.now()}-${Math.random()}`,
-                        type: type,
-                        title: recordTitle,
-                        detail: recordDetail,
-                        value: recordValue || undefined,
-                        timestamp: Date.now(),
-                        contactId,
+                    // 真实角色统一用「原名」当联系人名（稳定去重 + 显示靠 identity 做备注名）；
+                    // 已有该真人的联系人则复用其名字，避免同一真人因别名生成出两条。
+                    const realChar = linkedId ? characters.find(c => c.id === linkedId) : undefined;
+                    const existingByLink = linkedId ? contactsAcc.find(c => c.linkedCharId === linkedId) : undefined;
+                    const contactName = existingByLink?.name || realChar?.name || pureName;
+                    contactsAcc = upsertContact(contactsAcc, {
+                        name: contactName,
+                        identity: item.identity,
+                        kind,
+                        linkedCharId: linkedId,
+                        avatar: linkedId ? realChar?.avatar : undefined,
+                        affinity: typeof item.affinity === 'number' ? item.affinity : undefined,
+                        note: type === 'contacts' ? recordDetail : undefined,
+                        lastInteraction: Date.now(),
                     });
-
-                    await new Promise(r => setTimeout(r, 50));
+                    contactId = contactsAcc.find(c => (linkedId && c.linkedCharId === linkedId) || normName(c.name) === normName(contactName))?.id;
                 }
+
+                // contacts 模式只建联系人，不落聊天卡片/记录
+                if (type === 'contacts') {
+                    await new Promise(r => setTimeout(r, 30));
+                    continue;
+                }
+
+                newRecordsToAdd.push({
+                    id: `rec-${Date.now()}-${Math.random()}`,
+                    type: type,
+                    title: recordTitle,
+                    detail: recordDetail,
+                    value: recordValue || undefined,
+                    timestamp: Date.now(),
+                    contactId,
+                });
+
+                await new Promise(r => setTimeout(r, 50));
             }
 
             // Phone records and their chat cards commit together, even after this page unmounts.
+            gen.commit();
             await DB.savePhoneGeneration(targetChar.id, {
                 records: newRecordsToAdd,
                 ...(isContactBearing ? { contacts: contactsAcc, baseContacts: targetChar.phoneState?.contacts || [] } : {}),
             }, logPrefix);
 
-            if (type === 'contacts') {
-                addToast(`已扫描 ${contactsAcc.length} 位联系人`, 'success');
-            } else {
-                addToast(`已刷新 ${newRecordsToAdd.length} 条数据`, 'success');
-            }
-
-        } catch (e: any) {
-            console.error(e);
-            addToast(e?.message || '生成或保存失败，请重试', 'error');
-        } finally {
-            setIsLoading(false);
-        }
+            return type === 'contacts' ? `已扫描 ${contactsAcc.length} 位联系人` : `已刷新 ${newRecordsToAdd.length} 条数据`;
+        });
+        if (saved) addToast(saved, 'success');
     };
 
     // 注：旧的「续写聊天 / 拱火」(handleContinueChat) 已移除 —— Messages 现在是只读归档，
@@ -948,25 +987,24 @@ ${realCharRule}
     // ============================================================
 
     // 裸 LLM 调用（智能体生成 / 互动续写共用）
-    const callLLM = async (prompt: string, temperature = 0.85, withCharacter = true, purpose = '查手机AI生成'): Promise<string> => {
+    const callLLM = async (prompt: string, temperature = 0.85, withCharacter = true, purpose = '查手机AI生成', signal?: AbortSignal): Promise<string> => {
+        if (!effectiveApiConfig.apiKey) throw new Error(NO_API);
         const recent = withCharacter && targetChar ? await loadCharacterContextMessages(targetChar) : [];
         const messages = withCharacter && targetChar ? (await ContextBuilder.buildCharacterRequest({
             scene: 'apps.checkPhone',
             char: targetChar, user: userProfile, timeOptions: { lastInteractionTs: recent[recent.length - 1]?.timestamp },
         }, [{ role: 'user', content: prompt }])) : [{ role: 'user', content: prompt }];
-        const response = await fetch(`${effectiveApiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+        const data = await safeFetchJson(`${effectiveApiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${effectiveApiConfig.apiKey}` },
             body: JSON.stringify({ model: effectiveApiConfig.model, messages, temperature }),
-            __sullyMeta: {
-                appId: 'checkphone',
-                appName: '查手机',
-                ...(targetChar ? { charId: targetChar.id, charName: targetChar.name } : {}),
-                purpose,
-            },
-        } as RequestInit);
-        if (!response.ok) throw new Error('API Error');
-        const data = await safeResponseJson(response);
+            signal,
+        }, 0, 0, {
+            appId: 'checkphone',
+            appName: '查手机',
+            ...(targetChar ? { charId: targetChar.id, charName: targetChar.name } : {}),
+            purpose,
+        });
         // 用 extractContent 而非裸读 message.content：兼容 Claude/思考类模型把正文放在
         // reasoning_content、或正文里夹 <think> 块的情况，否则前端拿到空串（"后台出字前端没内容"）。
         return extractContent(data);
@@ -986,15 +1024,15 @@ ${realCharRule}
 
     // 生成：偷看机主在某个 AI 服务里的使用记录
     const handleGenerateAiAgent = async (service: AiServiceKind) => {
-
-        if (!targetChar || !effectiveApiConfig.apiKey) { addToast('配置错误', 'error'); return; }
-        setIsLoading(true);
+        if (!targetChar) return;
+        const genKey = phoneKey(targetChar.id, `ai:${service}`);
+        if (getGenerationState(genKey).status === 'running') return;
         trackEvent('偷看 AI 助手使用记录', { service });
-        try {
+        const svcName = AI_SERVICES.find(s => s.id === service)?.name || 'AI';
+        const count = await runGeneration(genKey, `正在生成${svcName}的使用记录`, async gen => {
             const { recentMsgs } = await buildAiContext(targetChar);
             const userName = userProfile?.name || '用户';
             const pushToChat = targetChar.phoneState?.sendToChat !== false;
-            const svcName = AI_SERVICES.find(s => s.id === service)?.name || 'AI';
 
             let task = '';
             if (service === 'assistant') {
@@ -1048,7 +1086,7 @@ ${AI_VENDOR_LORE}
 
             const fullPrompt = `\n\n### [Recent Chat Context]\n${recentMsgs}\n\n### [Task]\n${task}\n请结合「当前时间 / 距离上次联系」和人设，让内容贴合你近期的真实状态。只输出 JSON，不要解释。`;
 
-            const content = await callLLM(fullPrompt, 0.85, true, '生成TA的AI会话');
+            const content = await callLLM(fullPrompt, 0.85, true, '生成TA的AI会话', gen.signal);
             const now = Date.now();
             const rid = () => Math.random().toString(36).slice(2, 8);
             const newSessions: AiSession[] = [];
@@ -1086,7 +1124,21 @@ ${AI_VENDOR_LORE}
                 }
             }
 
-            if (!newSessions.length) { addToast('未获取到内容，请重试', 'error'); return; }
+            if (!newSessions.length) throw new Error('模型返回的内容格式有误。请重试。');
+            gen.commit();
+
+            // 先保存会话再发卡片：发卡失败时会话还在。
+            await updateCharacter(targetChar.id, (cur) => ({
+                phoneState: {
+                    ...cur.phoneState,
+                    records: cur.phoneState?.records || [],
+                    aiAgent: {
+                        sessions: [...newSessions, ...(cur.phoneState?.aiAgent?.sessions || [])],
+                        // 已有的卡放前面、原位不动，新卡追加到后面——刷新永不顶掉旧卡
+                        cards: [...(cur.phoneState?.aiAgent?.cards || []), ...newCards],
+                    },
+                },
+            }));
 
             // 漏风：跟随查手机全局 sendToChat —— 开则往私聊塞一张卡片。
             // 措辞同样是「你自己手机上的 AI 记录」，第二人称，不暗示用户在偷看。
@@ -1102,25 +1154,9 @@ ${AI_VENDOR_LORE}
                     } as any);
                 }
             }
-
-            updateCharacter(targetChar.id, (cur) => ({
-                phoneState: {
-                    ...cur.phoneState,
-                    records: cur.phoneState?.records || [],
-                    aiAgent: {
-                        sessions: [...newSessions, ...(cur.phoneState?.aiAgent?.sessions || [])],
-                        // 已有的卡放前面、原位不动，新卡追加到后面——刷新永不顶掉旧卡
-                        cards: [...(cur.phoneState?.aiAgent?.cards || []), ...newCards],
-                    },
-                },
-            }));
-            addToast(`偷看到 ${newSessions.length} 段 AI 对话`, 'success');
-        } catch (e) {
-            console.error(e);
-            addToast('生成失败，请重试', 'error');
-        } finally {
-            setIsLoading(false);
-        }
+            return newSessions.length;
+        });
+        if (count) addToast(`偷看到 ${count} 段 AI 对话`, 'success');
     };
 
     // 已折叠剧情的「前情提要」拼成 prompt 衔接块
@@ -1128,18 +1164,46 @@ ${AI_VENDOR_LORE}
         ? `\n\n【前情提要（已折叠的早期剧情，仅供衔接，别重复）】\n${s.summaries.map((x, i) => `${i + 1}. ${x.content}`).join('\n')}`
         : '';
 
-    // 函数式合并：只动指定会话
+    // 生成结果的保存：先在一个事务里写库，写上了再用同样的改法更新内存。updateCharacter 是先改内存再写库，
+    // 写库失败时内存里已经有了新内容，界面却说未保存，重试会叠出第二份；涉及两个角色时还会只写成一边。
+    const commitPhoneStates = async (steps: PhoneStateStep[]): Promise<boolean> => {
+        if (!await DB.updatePhoneStates(steps)) return false;
+        for (const { charId, change } of steps) {
+            try {
+                await updateCharacter(charId, (cur) => {
+                    const phoneState = change(cur.phoneState);
+                    return phoneState ? { phoneState } : {};
+                });
+            } catch (e) {
+                // 库里已经有这份内容，内存也已更新，不算失败
+                console.warn('[CheckPhone] 更新内存后再次写库失败', e);
+            }
+        }
+        return true;
+    };
+
+    const withAiSession = (state: CharacterProfile['phoneState'], sessionId: string, patch: (s: AiSession) => AiSession): NonNullable<CharacterProfile['phoneState']> => ({
+        ...state, records: state?.records || [],
+        aiAgent: {
+            cards: state?.aiAgent?.cards || [],
+            sessions: (state?.aiAgent?.sessions || []).map(s => s.id === sessionId ? patch(normalizePhoneAiSession(s)) : s),
+        },
+    });
+    // 用户手动编辑：函数式合并，只动指定会话
     const patchAiSession = (sessionId: string, patch: (s: AiSession) => AiSession) => {
         if (!targetChar) return;
-        updateCharacter(targetChar.id, (cur) => ({
-            phoneState: {
-                ...cur.phoneState, records: cur.phoneState?.records || [],
-                aiAgent: {
-                    cards: cur.phoneState?.aiAgent?.cards || [],
-                    sessions: (cur.phoneState?.aiAgent?.sessions || []).map(s => s.id === sessionId ? patch(normalizePhoneAiSession(s)) : s),
-                },
-            },
-        }));
+        updateCharacter(targetChar.id, (cur) => ({ phoneState: withAiSession(cur.phoneState, sessionId, patch) }));
+    };
+    // 生成途中的写入。返回写入后的会话；会话已被删除时返回 undefined，调用方不再发卡或总结。
+    const commitAiSession = async (sessionId: string, patch: (s: AiSession) => AiSession): Promise<AiSession | undefined> => {
+        if (!targetChar) return undefined;
+        let patched: AiSession | undefined;
+        const saved = await commitPhoneStates([{ charId: targetChar.id, change: (state) => {
+            patched = undefined;
+            const next = withAiSession(state, sessionId, s => (patched = patch(s)));
+            return patched ? next : null;
+        } }]);
+        return saved ? patched : undefined;
     };
 
     // 漏风：跟随全局 sendToChat，往私聊补一张痕迹卡（措辞第二人称，不暗示用户偷看）。
@@ -1159,56 +1223,84 @@ ${AI_VENDOR_LORE}
     };
 
     // 长会话自动总结（参考 TRPG）：超 AI_SUMMARY_THRESHOLD 条就把旧剧情压成前情提要、折叠归档原文
-    const maybeSummarizeSession = async (sessionId: string, latestTranscript: string) => {
+    const maybeSummarizeSession = async (sess: AiSession) => {
         if (!targetChar) return;
-        const lines = parseTranscript(latestTranscript);
+        const lines = parseTranscript(sess.transcript);
         if (lines.length < AI_SUMMARY_THRESHOLD) return;
         const older = lines.slice(0, lines.length - AI_KEEP_RECENT);
-        const recent = lines.slice(lines.length - AI_KEEP_RECENT);
         if (older.length < 10) return;
         const olderText = serializeTurns(older);
-        const sess = (characters.find(c => c.id === targetChar.id) || targetChar).phoneState?.aiAgent?.sessions?.find(s => s.id === sessionId);
+        if (!beginAutoSummary(sess.id)) return;
         try {
-            const prevRecap = (sess?.summaries || []).map((x, i) => `【第${i + 1}段】${x.content}`).join('\n');
-            const who = sess?.service === 'tavern'
-                ? `酒馆角色扮演（"我"=玩家 ${charName}，"对方"=AI 扮的角色「${sess?.serviceName}」）`
-                : `${charName} 和 AI「${sess?.serviceName}」的对话`;
+            const prevRecap = (sess.summaries || []).map((x, i) => `【第${i + 1}段】${x.content}`).join('\n');
+            const who = sess.service === 'tavern'
+                ? `酒馆角色扮演（"我"=玩家 ${charName}，"对方"=AI 扮的角色「${sess.serviceName}」）`
+                : `${charName} 和 AI「${sess.serviceName}」的对话`;
             const prompt = `你是擅长写小说的记录者。把下面这段${who}总结成一段连贯、生动、像小说梗概的「前情提要」。
 ${prevRecap ? `\n【已有前情（仅供衔接，别重复）】\n${prevRecap}\n` : ''}
 【本段需要总结的记录】
 ${olderText}
 
 要求：第三人称，含起因→经过→结果，重点写人物关系/情绪的变化与暴露的心事，200~350 字，文笔流畅，不要分点、不要"总结如下"开场白。直接输出正文：`;
-            let summaryText = (await callLLM(prompt, 0.7, false, 'AI会话摘要')).trim();
-            if (!summaryText) summaryText = '（这段剧情继续推进了）';
+            const summaryText = (await callLLM(prompt, 0.7, false, 'AI会话摘要')).trim();
+            // 没有总结就不折叠，原文留在上下文里
+            if (!summaryText) throw new Error('模型未返回总结。');
             const now = Date.now();
-            patchAiSession(sessionId, (s) => ({
-                ...s,
-                transcript: serializeTurns(recent),
-                archived: [s.archived, olderText].filter(Boolean).join('\n'),
-                summaries: [...(s.summaries || []), { id: `sum-${now}`, content: summaryText, createdAt: now }],
-            }));
-            addToast('早期剧情已折叠成前情提要', 'info');
-        } catch (e) { console.error('ai summary failed', e); }
+            let folded = false;
+            await commitAiSession(sess.id, (s) => {
+                const recent = dropSummarizedTurns(s.transcript, older);
+                folded = recent !== null;
+                if (recent === null) return s;
+                return {
+                    ...s,
+                    transcript: recent,
+                    archived: [s.archived, olderText].filter(Boolean).join('\n'),
+                    summaries: [...(s.summaries || []), { id: `sum-${now}`, content: summaryText, createdAt: now }],
+                };
+            });
+            endAutoSummary(sess.id, true);
+            if (folded) addToast('早期剧情已折叠成前情提要', 'info');
+        } catch (e) { endAutoSummary(sess.id, false); console.warn('ai summary failed', e); }
     };
 
-    // 互动续写：assistant/claude = 你替机主问、AI 答；tavern = 你以卡片身份回、机主本色反应
-    const handleAiSend = async () => {
-
-        const session = selectedAiSession;
+    const handleAiSend = () => {
         const text = aiInput.trim();
-        if (!session || !text || !targetChar || !effectiveApiConfig.apiKey) return;
-        const isTavern = session.service === 'tavern';
-        setAiSending(true);
-        setAiInput('');
-        try {
+        if (!selectedAiSession || !text || aiGen.running) return;
+        void requestAiReply(selectedAiSession, text);
+    };
+    // 不输入，让会话接着往下走：末尾是你发的那句（还没等到回应，或上次失败、停止）就让 TA 回应，否则续写完整一轮。
+    const continueAiSession = (session: AiSession) => {
+        const last = parseTranscript(session.transcript).slice(-1)[0];
+        void (last && !last.isMe ? requestAiReply(session) : handleAiAutoContinue(session));
+    };
+    const retryAiSession = (session: AiSession) => {
+        const unsent = unsentAiLines.get(sessionKey(targetChar?.id, session.id));
+        if (unsent) void requestAiReply(session, unsent);
+        else continueAiSession(session);
+    };
+
+    // 互动续写：assistant/claude = 你替机主问、AI 答；tavern = 你以卡片身份回、机主本色反应。
+    // newText 是这次刚输入的一句，先写进会话再请求；不传表示回应会话末尾已有的那句，不重复写入。
+    const requestAiReply = async (current: AiSession, newText?: string) => {
+        if (!targetChar) return;
+        const isTavern = current.service === 'tavern';
+        const saved = await aiGen.run('正在生成 TA 的回复', async gen => {
             // 潜入永远是「你扮 AI/卡（对方），LLM 演 char（我）」——三个服务统一
             const myPrefix: string = '对方';   // 你输入的这一行（你扮 AI / 卡）
             const replyPrefix: string = '我';  // LLM 续写的那一行（char 本人）
+            // 发出去就是发出去了：先把你这条立刻落库显示，再等对方回。存下来之前输入框不清空
+            let session: AiSession | undefined = current;
+            if (newText) {
+                const unsentKey = sessionKey(targetChar.id, current.id);
+                unsentAiLines.set(unsentKey, newText);
+                session = await commitAiSession(current.id, (s) => ({ ...s, transcript: `${s.transcript}\n${myPrefix}: ${newText}`, updatedAt: Date.now() }));
+                unsentAiLines.delete(unsentKey);
+                setAiInput(cur => cur.trim() === newText ? '' : cur);
+            }
+            if (!session) return undefined;
+            const transcript = session.transcript;
+            const text = newText ?? parseTranscript(transcript).slice(-1)[0].text;
             const recap = recapOf(session);
-            // 发出去就是发出去了：先把你这条立刻落库显示，再等对方回
-            const transcript = `${session.transcript}\n${myPrefix}: ${text}`;
-            patchAiSession(session.id, (s) => ({ ...s, transcript, updatedAt: Date.now() }));
 
             let prompt = '';
             if (isTavern) {
@@ -1234,31 +1326,22 @@ ${olderText}
                 prompt = `\n\n你（${charName}）正在用手机和 ${aiDesc} 聊天。下面是对话（"我:"=你本人，"对方:"=那个 AI）。AI 刚回了最新一段，请以你的本色人设续写 "我:" 的下一句——你对它这句话的真实反应 / 追问 / 倾诉，贴合你的处境与心事。可以满意、可以失望、可以怼它答非所问、可以顺着深聊，别一味客气。别太长。只输出正文，不要前缀、不要解释。${recap}\n\n${transcript}`;
             }
 
-            let reply = (await callLLM(prompt, 0.85, true, 'TA的AI助手回复')).trim();
+            let reply = (await callLLM(prompt, 0.85, true, 'TA的AI助手回复', gen.signal)).trim();
             reply = reply.replace(/^(我|对方|Me|Them|AI|助手)\s*[:：]\s*/i, '').trim();
-            if (!reply) { addToast('对方没有回应，请重试', 'error'); return; }
-            const full = `${transcript}\n${replyPrefix}: ${reply}`;
-            const now = Date.now();
-            patchAiSession(session.id, (s) => ({ ...s, transcript: full, updatedAt: now }));
-            await syncAiCardToChat(session, [{ isMe: myPrefix === '我', text }, { isMe: replyPrefix === '我', text: reply }]);
-            await maybeSummarizeSession(session.id, full);
-        } catch (e) {
-            console.error(e);
-            addToast('发送失败', 'error');
-            setAiInput(text);
-        } finally {
-            setAiSending(false);
-        }
+            if (!reply) throw new Error('模型未返回回复。请重试。');
+            gen.commit();
+            const saved = await commitAiSession(session.id, (s) => ({ ...s, transcript: `${s.transcript}\n${replyPrefix}: ${reply}`, updatedAt: Date.now() }));
+            if (saved) await syncAiCardToChat(session, [{ isMe: myPrefix === '我', text }, { isMe: replyPrefix === '我', text: reply }]);
+            return saved;
+        });
+        if (saved) void maybeSummarizeSession(saved);
     };
 
     // 自然推进：不用 user 开口，让 LLM 接着剧情自己往下写一轮（双方都由 AI 演）
-    const handleAiAutoContinue = async () => {
-
-        const session = selectedAiSession;
-        if (!session || !targetChar || !effectiveApiConfig.apiKey || aiSending) return;
+    const handleAiAutoContinue = async (session: AiSession) => {
+        if (!targetChar) return;
         const isTavern = session.service === 'tavern';
-        setAiSending(true);
-        try {
+        const saved = await aiGen.run('正在续写一轮', async gen => {
             const recap = recapOf(session);
             const lastIsMe = parseTranscript(session.transcript).slice(-1)[0]?.isMe ?? false;
             let prompt = '';
@@ -1276,20 +1359,15 @@ ${olderText}
                 prompt = `你在还原「${charName}」和 AI「${session.serviceName}」的对话（"我:"=用户 ${charName}，"对方:"=AI）。${persona}
 **替玩家跑一个完整回合（一来一回）**：承接最后一段——最后通常是"我:"(${charName} 刚发出、还没被回)，那就先"对方:"按那家口吻作答、再"我:"追问 / 倾诉一句（暴露 TA 的处境或心事）。**整段必须以 "我:"(${charName})收尾**（停在等 AI 回的地方）。**每行带 "我:"/"对方:" 前缀**，不要解释。${recap}\n\n${session.transcript}`;
             }
-            let out = (await callLLM(prompt, 0.85, true, 'TA的AI会话续写')).trim().replace(/```/g, '').trim();
+            let out = (await callLLM(prompt, 0.85, true, 'TA的AI会话续写', gen.signal)).trim().replace(/```/g, '').trim();
+            if (!out) throw new Error('模型未返回续写内容。请重试。');
+            gen.commit();
             if (!/^(我|对方|Me|Them)\s*[:：]/m.test(out)) out = `${lastIsMe ? '对方' : '我'}: ${out}`;
-            if (!out.trim()) { addToast('续写失败，请重试', 'error'); return; }
-            const transcript = `${session.transcript}\n${out}`;
-            const now = Date.now();
-            patchAiSession(session.id, (s) => ({ ...s, transcript, updatedAt: now }));
-            await syncAiCardToChat(session, parseTranscript(transcript).slice(-2));
-            await maybeSummarizeSession(session.id, transcript);
-        } catch (e) {
-            console.error(e);
-            addToast('续写失败', 'error');
-        } finally {
-            setAiSending(false);
-        }
+            const saved = await commitAiSession(session.id, (s) => ({ ...s, transcript: `${s.transcript}\n${out}`, updatedAt: Date.now() }));
+            if (saved) await syncAiCardToChat(session, parseTranscript(saved.transcript).slice(-2));
+            return saved;
+        });
+        if (saved) void maybeSummarizeSession(saved);
     };
 
     const handleDeleteAiSession = (id: string) => {
@@ -1393,11 +1471,11 @@ ${olderText}
 
     // 用指定的卡开一局：生成一段以这张卡为对手的酒馆剧情（卡片本身不新增、不顶掉）
     const handlePlayCard = async (card: TavernCard) => {
-
-        if (!targetChar || !effectiveApiConfig.apiKey) { addToast('配置错误', 'error'); return; }
-        setIsLoading(true);
+        if (!targetChar) return;
+        const genKey = phoneKey(targetChar.id, `card:${card.id}`);
+        if (getGenerationState(genKey).status === 'running') return;
         trackEvent('用角色卡开一局');
-        try {
+        const played = await runGeneration(genKey, `正在生成「${card.name}」的一局`, async gen => {
             const { recentMsgs } = await buildAiContext(targetChar);
             const task = `你（${charName}）在玩"酒馆"AI 角色扮演（沉浸式长剧情、像和 AI 合写小说）。这次的对手是你的角色卡「${card.name}」${card.kind === 'world' ? '（大型世界卡）' : ''}：
 人设/设定：${card.persona || '（自行发挥，贴合卡名）'}${card.scenario ? `\n初始场景：${card.scenario}` : ''}
@@ -1405,15 +1483,16 @@ ${olderText}
 **transcript 写法**：长剧情小说体，第三人称叙事 + 引号对白，动作/神态/心理用 *星号*；"我:" = 你(玩家 ${charName}) 敲进输入框的 RP，"对方:" = AI 扮的「${card.name}」，交替推进，4-6 轮，首轮"对方:"当开场白、**整段以 "我:"(玩家)收尾**（停在等对方回应处）。**"我:"括号外只写故事里所扮角色的动作/对白，不要写你现实里的身体反应（盯屏幕/扔手机/吃东西等）；（全角括号内）= 越过角色直接跟皮下 AI 本体说话（骂它/OOC 提醒/指导怎么演/指出哪段不对）。**
 返回 JSON：{ "title": "剧情标题(12字内)", "transcript": "我: ...\\n对方: ..." }`;
             const fullPrompt = `\n\n### [Recent Chat Context]\n${recentMsgs}\n\n### [Task]\n${task}\n只输出 JSON，不要解释。`;
-            const content = await callLLM(fullPrompt, 0.85, true, '酒馆角色卡开场');
+            const content = await callLLM(fullPrompt, 0.85, true, '酒馆角色卡开场', gen.signal);
             const obj: any = extractJson(content) || {};
-            if (!obj.transcript) { addToast('生成失败，请重试', 'error'); return; }
+            if (!obj.transcript) throw new Error('模型返回的内容格式有误。请重试。');
+            gen.commit();
             const now = Date.now();
             const sess: AiSession = normalizePhoneAiSession({
                 id: `ai-${now}-${Math.random().toString(36).slice(2, 6)}`, service: 'tavern',
                 serviceName: card.name, title: obj.title || `与${card.name}的一局`, transcript: obj.transcript, cardId: card.id, updatedAt: now,
             });
-            updateCharacter(targetChar.id, (cur) => ({
+            await updateCharacter(targetChar.id, (cur) => ({
                 phoneState: {
                     ...cur.phoneState, records: cur.phoneState?.records || [],
                     aiAgent: {
@@ -1423,12 +1502,17 @@ ${olderText}
                 },
             }));
             await syncAiCardToChat(sess, parseTranscript(sess.transcript));
-            setAiCardView(null);
-            setSelectedAiSessionId(sess.id);
-            setActiveAppId('ai_session');
-        } catch (e) {
-            console.error(e); addToast('生成失败', 'error');
-        } finally { setIsLoading(false); }
+            return sess;
+        });
+        if (!played) return;
+        // 等待期间换了角色或离开智能体页，就不把画面拉过去
+        if (viewingRef.current.charId !== targetChar.id || viewingRef.current.appId !== 'aiagent') {
+            addToast(`已生成「${played.title}」`, 'success');
+            return;
+        }
+        setAiCardView(null);
+        setSelectedAiSessionId(played.id);
+        setActiveAppId('ai_session');
     };
 
     // ============================================================
@@ -1688,42 +1772,48 @@ ${olderText}
         trackEvent('手动添加一位联系人', { contactKind: ncKind });
     };
 
-    // 给某个机主侧落一段真实对话：更新好感/状态 + 写 chat 记录 + （机主开了同步才）镜像进私聊 + 自动加删友播报
-    const commitConversationSide = async (
-        owner: CharacterProfile, partnerName: string, partnerCharId: string,
-        detail: string, delta: number, partnerNote?: string, learnedNew?: string, previousIdentity?: string, newIdentity?: string,
+    // 对话已落库后刷新私聊卡片：先删这段对话上一张卡，私聊里只留最新完整的一张。
+    const syncConversationCard = async (ownerId: string, record: PhoneEvidence, broadcast = '') => {
+        try {
+            if (record.systemMessageId) await DB.deleteMessage(record.systemMessageId);
+            await DB.syncPhoneEvidenceToChat(ownerId, record.id, '聊天软件');
+            // 自动加删友播报：进机主与用户的私聊
+            if (broadcast) await DB.saveMessage({ charId: ownerId, role: 'assistant', type: 'text', content: broadcast } as any);
+        } catch (e) {
+            console.error('[CheckPhone] 对话卡片同步失败', e);
+            addToast('对话已保存，未能同步到私聊', 'error');
+        }
+    };
+
+    // 某个机主那侧的一段真实对话：更新好感/状态、写 chat 记录。detailOf 拿到落库那一刻的最新原文，返回要保存的完整原文。
+    // 联系人或对话在等待期间被删时不写，saved() 为 undefined。
+    const conversationStep = (
+        ownerId: string,
+        started: { contactId?: string; name: string; hadRecord: boolean },
+        detailOf: (latest: string) => string | undefined,
+        result: { partnerCharId: string; delta: number; learnedNew: string; previousIdentity?: string; newIdentity?: string },
     ) => {
         const timestamp = Date.now();
-        const result = {
-            partnerName, partnerCharId, detail, delta, partnerNote, learnedNew, previousIdentity, newIdentity,
-            timestamp, recordId: `rec-${timestamp}-${Math.random()}`,
+        const recordId = `rec-${timestamp}-${Math.random()}`;
+        let saved: { record: PhoneEvidence; contact: PhoneContact; broadcast: string; sendToChat: boolean } | undefined;
+        const change: PhoneStateStep['change'] = (state) => {
+            saved = undefined;
+            const latest = latestConversationDetail(state, started);
+            const detail = latest === null ? undefined : detailOf(latest);
+            if (detail === undefined) return null;
+            const { phoneState, broadcast } = applyRealConversationToPhoneState(state, { ...result, partnerName: started.name, detail, timestamp, recordId });
+            const contact = phoneState.contacts!.find(c => c.linkedCharId === result.partnerCharId || normName(c.name) === normName(started.name))!;
+            saved = {
+                record: phoneState.records.find(r => isConversationWith(r, contact.id, contact.name))!,
+                contact, broadcast, sendToChat: phoneState.sendToChat !== false,
+            };
+            return phoneState;
         };
-        const contact = owner.phoneState?.contacts?.find(c => c.linkedCharId === partnerCharId || normName(c.name) === normName(partnerName));
-        const existing = owner.phoneState?.records?.find(r => r.type === 'chat'
-            && ((contact && r.contactId === contact.id) || (!r.contactId && normName(r.title) === normName(partnerName))));
-        const ownerSendToChat = owner.phoneState?.sendToChat !== false;
-        let msgId: number | undefined;
-        if (ownerSendToChat) {
-            // 续写时先删掉这段对话上一张卡，私聊里只留一张最新完整的（不再 AB / ABC 堆叠）
-            if (existing?.systemMessageId) await DB.deleteMessage(existing.systemMessageId);
-            msgId = await DB.saveMessage({
-                charId: owner.id, role: 'assistant', type: 'phone_card',
-                content: `[你手机的聊天软件] 你和「${partnerName}」的对话：${detail.replace(/\n/g, ' ')}`,
-                metadata: { phoneCard: { app: '聊天软件', kind: 'chat', title: partnerName, detail } },
-            } as any);
-        }
-        // 自动加删友播报：进机主与用户的私聊（同样受 sendToChat 控制）
-        const { broadcast } = applyRealConversationToPhoneState(owner.phoneState, result);
-        if (broadcast && ownerSendToChat) {
-            await DB.saveMessage({ charId: owner.id, role: 'assistant', type: 'text', content: broadcast } as any);
-        }
-        updateCharacter(owner.id, (cur) => ({
-            phoneState: applyRealConversationToPhoneState(cur.phoneState, { ...result, systemMessageId: msgId }).phoneState,
-        }));
+        return { charId: ownerId, change, saved: () => saved };
     };
 
     // 聊满 100 条触发总结：把待归档的每 100 条原文，A/B 各自第一人称浓缩成一条话题盒记忆，推进水位线。
-    // 原文仍留在 record.detail（用户能看），只是不再进上下文。
+    // 原文仍留在 record.detail（用户能看），只是不再进上下文。双方的总结都拿到才推进，失败时原文留在上下文，下次再归档。
     const ARCHIVE_EVERY = 100;
     const maybeArchiveConversation = async (aContact: PhoneContact, b: CharacterProfile, aFull: string) => {
         if (!targetChar) return;
@@ -1732,51 +1822,70 @@ ${olderText}
         let mark = startMark;
         const aTopics: ConvTopic[] = [];
         const bTopics: ConvTopic[] = [];
+        if (aLines.length - mark < ARCHIVE_EVERY) return;
+        const waitKey = talkKey(targetChar.id, aContact);
+        if (!beginAutoSummary(waitKey)) return;
+        let failed = false;
         while (aLines.length - mark >= ARCHIVE_EVERY) {
             const aChunk = serializeTurns(aLines.slice(mark, mark + ARCHIVE_EVERY));
             const bChunk = flipTranscript(aChunk);
-            const [aSum, bSum] = await Promise.all([
-                summarizeConversation({ api: effectiveApiConfig as any, speakerId: targetChar.id, speakerName: targetChar.name, otherName: b.name, transcript: aChunk }),
-                summarizeConversation({ api: effectiveApiConfig as any, speakerId: b.id, speakerName: b.name, otherName: targetChar.name, transcript: bChunk }),
-            ]);
-            const ts = Date.now();
-            const mk = () => `tp-${ts}-${Math.random().toString(36).slice(2, 7)}`;
-            if (aSum) aTopics.push({ id: mk(), text: aSum, createdAt: ts, span: ARCHIVE_EVERY });
-            if (bSum) bTopics.push({ id: mk(), text: bSum, createdAt: ts, span: ARCHIVE_EVERY });
+            try {
+                const [aSum, bSum] = await Promise.all([
+                    summarizeConversation({ api: effectiveApiConfig as any, speakerId: targetChar.id, speakerName: targetChar.name, otherName: b.name, transcript: aChunk }),
+                    summarizeConversation({ api: effectiveApiConfig as any, speakerId: b.id, speakerName: b.name, otherName: targetChar.name, transcript: bChunk }),
+                ]);
+                const ts = Date.now();
+                const mk = () => `tp-${ts}-${Math.random().toString(36).slice(2, 7)}`;
+                aTopics.push({ id: mk(), text: aSum, createdAt: ts, span: ARCHIVE_EVERY });
+                bTopics.push({ id: mk(), text: bSum, createdAt: ts, span: ARCHIVE_EVERY });
+            } catch (e) {
+                console.warn('[CheckPhone] 话题盒总结失败，原文保留在上下文中', e);
+                failed = true;
+                break;
+            }
             mark += ARCHIVE_EVERY;
         }
-        if (mark === startMark) return; // 没满 100，不归档
-        updateCharacter(targetChar.id, (cur) => ({
-            phoneState: {
-                ...cur.phoneState, records: cur.phoneState?.records || [],
-                contacts: (cur.phoneState?.contacts || []).map(c => c.id === aContact.id
-                    ? { ...c, topicBox: [...(c.topicBox || []), ...aTopics], archivedThru: mark } : c),
-            },
-        }));
-        updateCharacter(b.id, (cur) => ({
-            phoneState: {
-                ...cur.phoneState, records: cur.phoneState?.records || [],
-                contacts: (cur.phoneState?.contacts || []).map(c => (c.linkedCharId === targetChar.id || normName(c.name) === normName(targetChar.name))
-                    ? { ...c, topicBox: [...(c.topicBox || []), ...bTopics], archivedThru: mark } : c),
-            },
-        }));
+        endAutoSummary(waitKey, !failed);
+        if (mark === startMark) return; // 总结失败，不归档
+        const withTopics = (state: CharacterProfile['phoneState'], isPartner: (c: PhoneContact) => boolean, topics: ConvTopic[]) => ({
+            ...state, records: state?.records || [],
+            contacts: (state?.contacts || []).map(c => isPartner(c) ? { ...c, topicBox: [...(c.topicBox || []), ...topics], archivedThru: mark } : c),
+        });
+        try {
+            const archived = await commitPhoneStates([
+                { charId: targetChar.id, change: (state) => {
+                    const contact = (state?.contacts || []).find(c => c.id === aContact.id);
+                    const record = (state?.records || []).find(r => isConversationWith(r, aContact.id, aContact.name));
+                    // 总结期间这段原文或归档位置变了，水位线就对不上，本次作废
+                    if (!contact || (contact.archivedThru ?? 0) !== startMark || dropSummarizedTurns(record?.detail, aLines.slice(0, mark)) === null) return null;
+                    return withTopics(state, c => c.id === aContact.id, aTopics);
+                } },
+                { charId: b.id, change: (state) => withTopics(state, c => c.linkedCharId === targetChar.id || normName(c.name) === normName(targetChar.name), bTopics) },
+            ]);
+            if (!archived) return;
+        } catch (e) {
+            endAutoSummary(waitKey, false);
+            console.warn('[CheckPhone] 话题盒归档写库失败，原文保留在上下文中', e);
+            return;
+        }
         addToast(`已将较早的 ${mark} 条聊天归档为话题记忆`, 'info');
     };
 
     // P1：真角色双向对话（A 发 B 回，双 LLM，镜像到 B）
     const handleRealConversation = async (contact: PhoneContact) => {
-        if (!targetChar || !effectiveApiConfig.apiKey) { addToast('请先配置 API', 'error'); return; }
+        if (!targetChar) return;
         const b = characters.find(c => c.id === contact.linkedCharId);
         if (!b) { addToast('该联系人未绑定真实角色', 'error'); return; }
-        setIsLoading(true);
+        if (talkGen.running) return;
         trackEvent('生成一段与联系人的对话', { contactKind: 'real' });
-        try {
-            const existing = (targetChar.phoneState?.records || []).find(r => r.type === 'chat' && (r.contactId === contact.id || normName(r.title) === normName(contact.name)));
+        const outcome = await talkGen.run('正在生成双方对话', async gen => {
+            if (!effectiveApiConfig.apiKey) throw new Error(NO_API);
+            const existing = (targetChar.phoneState?.records || []).find(r => isConversationWith(r, contact.id, contact.name));
             const bToA = (b.phoneState?.contacts || []).find(c => c.linkedCharId === targetChar.id || normName(c.name) === normName(targetChar.name));
+            const bHadRecord = (b.phoneState?.records || []).some(r => isConversationWith(r, bToA?.id, targetChar.name));
             // 上下文压缩：归档过的原文(0~archivedThru)不再进上下文，只喂「话题盒总结 + 近段原文」。
             const aAllLines = parseTranscript(existing?.detail || '');
             const aArchived = Math.min(contact.archivedThru ?? 0, aAllLines.length);
-            const archivedALines = aAllLines.slice(0, aArchived);            // 留着给用户看的原文
             const recentDetail = serializeTurns(aAllLines.slice(aArchived));  // 喂上下文的近段
             const result = await runRealConversation({
                 a: targetChar, b, user: userProfile, api: effectiveApiConfig as any,
@@ -1787,70 +1896,80 @@ ${olderText}
                 aNote: bToA?.note, bNote: contact.note,
                 bLearned: contact.learned, aLearned: bToA?.learned,
                 aSummary: topicText(contact.topicBox), bSummary: topicText(bToA?.topicBox),
+                signal: gen.signal,
             });
-            if (!result.aDetail.trim()) { addToast('对方没有回应…', 'error'); return; }
-            // 把归档段拼回去，存「完整原文」给用户看（上下文用的是压缩版，互不影响）
-            const aFull = serializeTurns([...archivedALines, ...parseTranscript(result.aDetail)]);
-            const bFull = flipTranscript(aFull);
-            // A 学到的写进 A 对 B 的了解；B 学到的写进 B 对 A 的了解。
-            // 两位机主各自决定对方的备注名。
-            await commitConversationSide(targetChar, contact.name, b.id, aFull, result.aDelta, contact.note, result.aLearnedNew, contact.identity, result.aNewIdentity);
-            await commitConversationSide(b, targetChar.name, targetChar.id, bFull, result.bDelta, bToA?.note, result.bLearnedNew, bToA?.identity, result.bNewIdentity);
-            // 聊满 100 条 → 各自第一人称总结归档进话题盒
-            await maybeArchiveConversation(contact, b, aFull);
-            addToast(`${targetChar.name} 和 ${b.name} 聊了一会儿`, 'success');
-        } catch (e) {
-            console.error(e);
-            addToast('真实对话生成失败', 'error');
-        } finally {
-            setIsLoading(false);
-        }
+            gen.commit();
+            // A 学到的写进 A 对 B 的了解；B 学到的写进 B 对 A 的了解。两位机主各自决定对方的备注名。
+            // 存「完整原文」给用户看（上下文用的是压缩版，互不影响）；B 那份由 A 落库后的完整原文翻转而来，两边一致。
+            const aSide = conversationStep(targetChar.id,
+                { contactId: contact.id, name: contact.name, hadRecord: !!existing },
+                latest => [latest, result.newDetail].filter(Boolean).join('\n'),
+                { partnerCharId: b.id, delta: result.aDelta, learnedNew: result.aLearnedNew, previousIdentity: contact.identity, newIdentity: result.aNewIdentity });
+            const bSide = conversationStep(b.id,
+                { contactId: bToA?.id, name: targetChar.name, hadRecord: bHadRecord },
+                () => { const a = aSide.saved(); return a && flipTranscript(a.record.detail); },
+                { partnerCharId: targetChar.id, delta: result.bDelta, learnedNew: result.bLearnedNew, previousIdentity: bToA?.identity, newIdentity: result.bNewIdentity });
+            // 双方一起成败：只写成一边会让两部手机对不上，重试还会在一边叠出第二段
+            await commitPhoneStates([aSide, bSide]);
+            for (const side of [aSide, bSide]) {
+                const saved = side.saved();
+                if (saved?.sendToChat) await syncConversationCard(side.charId, saved.record, saved.broadcast);
+            }
+            const aSaved = aSide.saved();
+            if (!aSaved) return 'dropped' as const;
+            return aSaved;
+        });
+        if (!outcome) return;
+        if (outcome === 'dropped') { addToast('对话已被删除，本次内容未保存', 'info'); return; }
+        addToast(`${targetChar.name} 和 ${b.name} 聊了一会儿`, 'success');
+        // 聊满 100 条 → 各自第一人称总结归档进话题盒（后台进行，不占着对话）
+        void maybeArchiveConversation(outcome.contact, b, outcome.record.detail);
     };
 
     // 与虚构 NPC 的对话（机主脑补，单 LLM，纯虚构、不镜像）
     const handleNpcConversation = async (contact: PhoneContact) => {
-        if (!targetChar || !effectiveApiConfig.apiKey) { addToast('请先配置 API', 'error'); return; }
-        setIsLoading(true);
+        if (!targetChar || talkGen.running) return;
         trackEvent('生成一段与联系人的对话', { contactKind: 'npc' });
-        try {
-            const existing = (targetChar.phoneState?.records || []).find(r => r.type === 'chat' && (r.contactId === contact.id || normName(r.title) === normName(contact.name)));
-            const { detail, learnedNew } = await runNpcConversation({
+        const outcome = await talkGen.run('正在生成对话', async gen => {
+            if (!effectiveApiConfig.apiKey) throw new Error(NO_API);
+            const existing = (targetChar.phoneState?.records || []).find(r => isConversationWith(r, contact.id, contact.name));
+            const { newDetail, learnedNew } = await runNpcConversation({
                 host: targetChar, user: userProfile, api: effectiveApiConfig as any,
                 npcName: contact.name, identity: contact.identity, note: contact.note,
                 learned: contact.learned, rounds: 4, existingDetail: existing?.detail,
+                signal: gen.signal,
             });
-            if (!detail.trim()) { addToast('对方没有回应', 'error'); return; }
+            gen.commit();
             const now = Date.now();
+            const recordId = `rec-${now}-${Math.random()}`;
+            let saved: { record: PhoneEvidence; sendToChat: boolean } | undefined;
+            await commitPhoneStates([{ charId: targetChar.id, change: (state) => {
+                saved = undefined;
+                const latest = latestConversationDetail(state, { contactId: contact.id, name: contact.name, hadRecord: !!existing });
+                if (latest === null) return null;
+                const recs = state?.records || [];
+                const previous = recs.find(r => isConversationWith(r, contact.id, contact.name));
+                const record: PhoneEvidence = {
+                    ...(previous || { id: recordId, type: 'chat', title: contact.name, contactId: contact.id }),
+                    detail: [latest, newDetail].filter(Boolean).join('\n'), timestamp: now,
+                };
+                saved = { record, sendToChat: state?.sendToChat !== false };
+                return {
+                    ...state,
+                    records: previous ? recs.map(r => r.id === previous.id ? record : r) : [...recs, record],
+                    // 把这次脑补出来的新设定累积进该 NPC 的「了解」，保持下次一致
+                    contacts: (state?.contacts || []).map(c => c.id === contact.id && learnedNew
+                        ? { ...c, learned: appendLearned(c.learned, learnedNew) } : c),
+                };
+            } }]);
+            if (!saved) return 'dropped' as const;
             // 同步到私聊：和真人对话一致，落一张 phone_card（受 sendToChat 控制）。
-            // 续写时先删掉上一张卡片再发新的，避免同一段对话越堆越多。
-            const pushToChat = targetChar.phoneState?.sendToChat !== false;
-            let msgId: number | undefined;
-            if (pushToChat) {
-                if (existing?.systemMessageId) await DB.deleteMessage(existing.systemMessageId);
-                msgId = await DB.saveMessage({
-                    charId: targetChar.id, role: 'assistant', type: 'phone_card',
-                    content: `[你手机的聊天软件] 你和「${contact.name}」的对话：${detail.replace(/\n/g, ' ')}`,
-                    metadata: { phoneCard: { app: '聊天软件', kind: 'chat', title: contact.name, detail } },
-                } as any);
-            }
-            updateCharacter(targetChar.id, (cur) => {
-                const recs = cur.phoneState?.records || [];
-                const next = existing
-                    ? recs.map(r => r.id === existing.id ? { ...r, detail, timestamp: now, systemMessageId: msgId ?? r.systemMessageId } : r)
-                    : [...recs, { id: `rec-${now}-${Math.random()}`, type: 'chat', title: contact.name, detail, timestamp: now, contactId: contact.id, systemMessageId: msgId }];
-                // 把这次脑补出来的新设定累积进该 NPC 的「了解」，保持下次一致
-                const contactsNext = learnedNew
-                    ? (cur.phoneState?.contacts || []).map(c => c.id === contact.id ? { ...c, learned: appendLearned(c.learned, learnedNew) } : c)
-                    : cur.phoneState?.contacts;
-                return { phoneState: { ...cur.phoneState, records: next, ...(contactsNext ? { contacts: contactsNext } : {}) } };
-            });
-            addToast(pushToChat ? '偷看到一段对话 · 已同步私聊' : '偷看到一段对话', 'success');
-        } catch (e) {
-            console.error(e);
-            addToast('对话生成失败', 'error');
-        } finally {
-            setIsLoading(false);
-        }
+            if (saved.sendToChat) await syncConversationCard(targetChar.id, saved.record);
+            return saved.sendToChat ? '偷看到一段对话 · 已同步私聊' : '偷看到一段对话';
+        });
+        if (!outcome) return;
+        if (outcome === 'dropped') addToast('对话已被删除，本次内容未保存', 'info');
+        else addToast(outcome, 'success');
     };
 
     // 清空某联系人的这段对话（生成错位/不满意时一键抹掉重来）。
@@ -1973,7 +2092,23 @@ ${olderText}
         try {
             const generated = await generatePersonaScript({
                 char: targetChar, userProfile, apiConfig: effectiveApiConfig as any, mode: m, theme: t, userPresence: presence, tone,
+                runLocal: task => runGeneration(personaSimKey(cid), '正在编排演出', async gen => {
+                    const script = await task(gen.signal);
+                    gen.commit();
+                    return script;
+                }),
             });
+            if (generated === undefined) {
+                if (getGenerationState(personaSimKey(cid)).status !== 'failed') {
+                    // 用户停止：本机这一格若已让给别的角色就不动
+                    if (personaSimStore.get().charId === cid) personaSimStore.reset();
+                    return;
+                }
+                personaSimStore.set({ status: 'error', mode: m, theme: t, presence, tone, charId: cid, charName: cname });
+                // 停在演出页的在原处看原因；去了别处的在等通知，说一声
+                if (viewingRef.current.charId !== cid || viewingRef.current.appId !== 'persona') addToast(`「${cname}」的演出未能生成，可打开人格模拟查看原因`, 'error');
+                return;
+            }
             if (!generated) {
                 // 交给云端了（或这个角色已有一份在云端跑）：进度改由代跑登记表驱动，让出本机这一格。
                 if (personaSimStore.get().charId === cid) personaSimStore.reset();
@@ -1990,7 +2125,7 @@ ${olderText}
             addToast('演出已就绪', 'success');
         } catch (e) {
             console.error(e);
-            personaSimStore.set({ status: 'error', mode: m, theme: t, charId: cid, charName: cname });
+            personaSimStore.set({ status: 'error', mode: m, theme: t, presence, tone, charId: cid, charName: cname });
             addToast('演出生成失败，请重试', 'error');
         }
     };
@@ -2379,7 +2514,7 @@ ${olderText}
         return (
             <SubAppShell>
                 <TermHeader title="通话" sub="最近通话" accent={accent} onBack={() => setActiveAppId('home')} />
-                <div className="flex-1 overflow-y-auto px-4 pt-2 no-scrollbar pb-28 overscroll-contain space-y-2">
+                <div className="flex-1 overflow-y-auto px-4 pt-2 no-scrollbar pb-40 overscroll-contain space-y-2">
                     {list.length === 0 && <EmptyState text="暂无通话记录" />}
                     {list.map(r => {
                         const isMissed = r.value?.includes('未接') || r.value?.includes('Missed');
@@ -2406,7 +2541,7 @@ ${olderText}
                         );
                     })}
                 </div>
-                <RefreshFab onClick={() => handleGenerate('call')} label="刷新通话" accent={accent} loading={isLoading} />
+                <RefreshFab onClick={() => handleGenerate('call')} label="刷新通话" accent={accent} genKey={phoneKey(targetChar?.id, 'call')} />
             </SubAppShell>
         );
     };
@@ -2429,7 +2564,7 @@ ${olderText}
                         </div>
                     </div>
                 </div>
-                <div className="flex-1 overflow-y-auto px-4 pt-1 no-scrollbar pb-28 overscroll-contain space-y-3">
+                <div className="flex-1 overflow-y-auto px-4 pt-1 no-scrollbar pb-40 overscroll-contain space-y-3">
                     {list.length === 0 && <EmptyState text="暂无订单" />}
                     {list.map(r => (
                         <div key={r.id} {...evidenceEntryProps(r, 'taobao')}
@@ -2450,7 +2585,7 @@ ${olderText}
                         </div>
                     ))}
                 </div>
-                <RefreshFab onClick={() => handleGenerate('order')} label="刷新订单" accent={accent} loading={isLoading} />
+                <RefreshFab onClick={() => handleGenerate('order')} label="刷新订单" accent={accent} genKey={phoneKey(targetChar?.id, 'order')} />
             </SubAppShell>
         );
     };
@@ -2462,7 +2597,7 @@ ${olderText}
             <SubAppShell>
                 <TermHeader title="外卖" sub="最近订单" accent={accent} onBack={() => setActiveAppId('home')}
                     right={<Hamburger size={20} weight="fill" style={{ color: accent }} />} />
-                <div className="flex-1 overflow-y-auto px-4 pt-2 no-scrollbar pb-28 overscroll-contain space-y-3">
+                <div className="flex-1 overflow-y-auto px-4 pt-2 no-scrollbar pb-40 overscroll-contain space-y-3">
                     {list.length === 0 && <EmptyState text="暂无外卖记录" />}
                     {list.map(r => (
                         <div key={r.id} {...evidenceEntryProps(r, 'waimai')}
@@ -2485,7 +2620,7 @@ ${olderText}
                         </div>
                     ))}
                 </div>
-                <RefreshFab onClick={() => handleGenerate('delivery')} label="刷新外卖" accent={accent} loading={isLoading} />
+                <RefreshFab onClick={() => handleGenerate('delivery')} label="刷新外卖" accent={accent} genKey={phoneKey(targetChar?.id, 'delivery')} />
             </SubAppShell>
         );
     };
@@ -2497,7 +2632,7 @@ ${olderText}
             <SubAppShell>
                 <TermHeader title="朋友圈" sub="动态" accent={accent} onBack={() => setActiveAppId('home')}
                     right={<ImagesSquare size={20} weight="fill" style={{ color: accent }} />} />
-                <div className="flex-1 overflow-y-auto px-4 pt-2 no-scrollbar pb-28 overscroll-contain space-y-3">
+                <div className="flex-1 overflow-y-auto px-4 pt-2 no-scrollbar pb-40 overscroll-contain space-y-3">
                     {list.length === 0 && <EmptyState text="暂无动态" />}
                     {list.map(r => (
                         <div key={r.id} {...evidenceEntryProps(r, 'social')}
@@ -2521,7 +2656,7 @@ ${olderText}
                         </div>
                     ))}
                 </div>
-                <RefreshFab onClick={() => handleGenerate('social')} label="刷新动态" accent={accent} loading={isLoading} />
+                <RefreshFab onClick={() => handleGenerate('social')} label="刷新动态" accent={accent} genKey={phoneKey(targetChar?.id, 'social')} />
             </SubAppShell>
         );
     };
@@ -2574,7 +2709,7 @@ ${olderText}
                         <CaretRight size={11} weight="bold" className="shrink-0" />
                     </button>
                 </div>
-                <div className="flex-1 overflow-y-auto px-4 pt-2 space-y-2.5 no-scrollbar pb-28 overscroll-contain">
+                <div className="flex-1 overflow-y-auto px-4 pt-2 space-y-2.5 no-scrollbar pb-40 overscroll-contain">
                     {list.length === 0 && <EmptyState text="暂无联系人 · 请扫描通讯录" />}
                     {list.map(c => {
                         const badge = kindBadge(c);
@@ -2608,6 +2743,7 @@ ${olderText}
                                         <span className="flex items-center gap-1 text-[9px] px-1.5 py-0.5 rounded-full shrink-0" style={{ color: badge.color, background: `${badge.color}1f` }}>{badge.icon}{badge.label}</span>
                                         {c.status === 'deleted' && <span className="text-[9px] text-rose-300/80 shrink-0">已删</span>}
                                         {c.status === 'blocked' && <span className="text-[9px] text-rose-300/80 shrink-0">已拉黑</span>}
+                                        <GenBadge genKey={talkKey(targetChar?.id, c)} />
                                     </div>
                                     <div className="text-[11px] text-white/40 truncate mt-0.5">{c.note || c.identity || '—'}</div>
                                     <div className="flex items-center gap-2 mt-1.5">
@@ -2638,7 +2774,7 @@ ${olderText}
                         </button>
                     </div>
                 ) : (
-                    <RefreshFab onClick={() => handleGenerate('contacts')} label="扫描通讯录" accent={accent} loading={isLoading} />
+                    <RefreshFab onClick={() => handleGenerate('contacts')} label="扫描通讯录" accent={accent} genKey={phoneKey(targetChar?.id, 'contacts')} />
                 )}
             </SubAppShell>
         );
@@ -2669,7 +2805,7 @@ ${olderText}
                         );
                     })}
                 </div>
-                <div className="flex-1 overflow-y-auto px-4 pt-1 no-scrollbar pb-28 overscroll-contain space-y-2.5">
+                <div className="flex-1 overflow-y-auto px-4 pt-1 no-scrollbar pb-40 overscroll-contain space-y-2.5">
                     <div className="text-[11px] text-white/45 px-1 pb-0.5">{svc.tagline}</div>
                     {/* 酒馆角色卡橱窗（点击看 TA 玩这张 / 长按编辑删除 / ＋自己加一张） */}
                     {aiService === 'tavern' && (
@@ -2697,6 +2833,7 @@ ${olderText}
                             </button>
                         </div>
                     )}
+                    {aiService === 'tavern' && aiCards.map(c => <ScopedGenerationStatus key={c.id} genKey={phoneKey(targetChar?.id, `card:${c.id}`)} onRetry={() => handlePlayCard(c)} />)}
                     {list.length === 0 && <EmptyState text={`还没偷看到 TA 用「${svc.name}」`} />}
                     {list.map(s => {
                         const lines = parseTranscript(s.transcript);
@@ -2715,6 +2852,7 @@ ${olderText}
                                 <div className="flex-1 min-w-0">
                                     <div className="flex items-center justify-between gap-2">
                                         <div className="font-semibold text-[13.5px] text-white/95 truncate">{s.title}</div>
+                                        <GenBadge genKey={sessionKey(targetChar?.id, s.id)} />
                                         <span className="text-[10px] text-white/30 tabular-nums shrink-0">{fmtClock(s.updatedAt)}</span>
                                     </div>
                                     <div className="text-[10.5px] text-white/40 mt-0.5">{s.serviceName} · {lines.length} 条</div>
@@ -2726,7 +2864,7 @@ ${olderText}
                         );
                     })}
                 </div>
-                <RefreshFab onClick={() => handleGenerateAiAgent(aiService)} label={`偷看 TA 的${svc.name}`} accent={svc.accent} loading={isLoading} />
+                <RefreshFab onClick={() => handleGenerateAiAgent(aiService)} label={`偷看 TA 的${svc.name}`} accent={svc.accent} genKey={phoneKey(targetChar?.id, `ai:${aiService}`)} />
             </SubAppShell>
         );
     };
@@ -2915,7 +3053,7 @@ ${olderText}
                             </div>
                         );
                     })}
-                    {aiSending && (
+                    {aiGen.running && (
                         <div className="flex justify-start items-center gap-2">
                             <div className="w-8 h-8 rounded-full flex items-center justify-center shrink-0" style={{ background: aiAvatarBg, border: `1px solid ${hairline}` }}>
                                 {partnerEmoji || <VendorMark vkey={t.key} label={t.label} accent={t.key === 'gpt' ? '#fff' : t.accent} size={17} />}
@@ -2931,11 +3069,13 @@ ${olderText}
                 </div>
                 {/* 自然推进：不用开口，让剧情自己往下走一轮 */}
                 <div className="shrink-0 w-full px-3 pt-2" style={{ borderTop: `1px solid ${hairline}` }}>
-                    <button onClick={handleAiAutoContinue} disabled={aiSending}
+                    {aiGen.running || aiGen.failure
+                        ? <GenerationStatus generation={aiGen} onRetry={() => retryAiSession(s)} layout="inline" tone={t.dark ? 'dark' : 'light'} />
+                        : <button onClick={() => continueAiSession(s)}
                         className="w-full py-2 rounded-xl text-[12px] font-semibold flex items-center justify-center gap-1.5 active:scale-[0.99] transition disabled:opacity-40"
                         style={{ background: `${t.accent}1a`, border: `1px dashed ${t.accent}66`, color: t.accent }}>
                         <Sparkle size={14} weight="fill" /> {isTavern ? '让剧情自己往下走一轮' : '让 TA 接着问下去'}
-                    </button>
+                    </button>}
                 </div>
                 {/* 互动输入：替 TA 问 / 潜入对戏（回车换行，点按钮发送） */}
                 <div className="shrink-0 w-full px-3 pt-2 flex items-end gap-2"
@@ -2944,10 +3084,10 @@ ${olderText}
                         rows={1} placeholder={inputHint}
                         className="flex-1 resize-none rounded-2xl px-3.5 py-2.5 text-[13px] max-h-24 no-scrollbar focus:outline-none"
                         style={{ background: inputBg, color: t.text, border: `1px solid ${hairline}` }} />
-                    <button onClick={handleAiSend} disabled={aiSending || !aiInput.trim()}
+                    <button onClick={handleAiSend} disabled={aiGen.running || !aiInput.trim()} aria-label="发送"
                         className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 disabled:opacity-30 active:scale-90 transition"
                         style={{ background: t.accent, color: '#fff' }}>
-                        {aiSending ? <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <PaperPlaneTilt size={17} weight="fill" />}
+                        <PaperPlaneTilt size={17} weight="fill" />
                     </button>
                 </div>
             </div>
@@ -2997,7 +3137,7 @@ ${olderText}
 
                 {/* 聊天主体 */}
                 <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3 no-scrollbar overscroll-contain min-h-0">
-                    {parsed.length === 0 && !isLoading && (
+                    {parsed.length === 0 && !talkGen.running && (
                         <div className="flex flex-col items-center justify-center h-full gap-2.5 text-white/30">
                             <ChatCircleDots size={42} weight="light" />
                             <span className="text-[12px] tracking-wide">{isReal ? '还没聊过 · 在下面发起对话' : '还没偷看过 · 下面偷看一段'}</span>
@@ -3031,7 +3171,7 @@ ${olderText}
                             {m.isMe && <TokenImg value={targetChar.avatar} alt="" className="w-7 h-7 rounded-xl object-cover shrink-0" />}
                         </div>
                     );})}
-                    {isLoading && (
+                    {talkGen.running && (
                         <div className="flex justify-center py-3">
                             <div className="flex gap-1.5">
                                 <div className="w-2 h-2 rounded-full animate-dot-pulse" style={{ background: accent }} />
@@ -3059,14 +3199,17 @@ ${olderText}
                                 <Trash size={16} weight="bold" /> 删除选中 {selectedMsgIdx.length || ''}
                             </button>
                         </div>
+                    ) : talkGen.running || talkGen.failure ? (
+                        <GenerationStatus generation={talkGen} onRetry={() => (isReal ? handleRealConversation(c) : handleNpcConversation(c))}
+                            layout="inline" tone="dark" text={{ lead: '本次对话未保存。' }} />
                     ) : isReal ? (
-                        <button onClick={() => handleRealConversation(c)} disabled={isLoading}
+                        <button onClick={() => handleRealConversation(c)}
                             className="w-full py-3 rounded-2xl text-[13px] font-semibold text-white active:scale-[0.99] transition flex items-center justify-center gap-2"
                             style={{ background: `linear-gradient(135deg, ${accent}, ${accent}bb)` }}>
                             <PaperPlaneTilt size={16} weight="fill" /> {rec ? '继续真实对话（双方同步）' : '发起真实对话（A 发 B 回）'}
                         </button>
                     ) : (
-                        <button onClick={() => handleNpcConversation(c)} disabled={isLoading}
+                        <button onClick={() => handleNpcConversation(c)}
                             className="w-full py-3 rounded-2xl text-[13px] font-semibold text-white/90 bg-white/[0.06] border border-white/[0.08] active:scale-[0.99] transition flex items-center justify-center gap-2">
                             <ChatCircleDots size={16} weight="fill" /> {rec ? '偷看后续对话' : '偷看对话'}
                         </button>
@@ -3335,11 +3478,11 @@ ${olderText}
             <SubAppShell>
                 <TermHeader title={app.name} sub={layoutMeta?.name || '自定义 App'} accent={accent} onBack={() => setActiveAppId('home')}
                     right={<button onClick={() => openCustomAppEditor(app)} className="px-3 py-2 text-xs" aria-label={`编辑${app.name}`}>编辑</button>} />
-                <div className="flex-1 overflow-y-auto px-4 pt-2 no-scrollbar pb-28 overscroll-contain space-y-3">
+                <div className="flex-1 overflow-y-auto px-4 pt-2 no-scrollbar pb-40 overscroll-contain space-y-3">
                     {list.length === 0 && <EmptyState text="暂无数据" />}
                     {list.map((r, idx) => renderCustomItem(r, idx, list.length, accent, layout, app))}
                 </div>
-                <RefreshFab onClick={() => handleGenerate(app.id, app.prompt, layout)} label="刷新数据" accent={accent} loading={isLoading} />
+                <RefreshFab onClick={() => handleGenerate(app.id, app.prompt, layout)} label="刷新数据" accent={accent} genKey={phoneKey(targetChar?.id, app.id)} />
             </SubAppShell>
         );
     };
@@ -3885,8 +4028,10 @@ ${olderText}
                 const plays = aiSessions.filter(s => s.service === 'tavern' && s.cardId === c.id).sort((a, b) => b.updatedAt - a.updatedAt);
                 return (
                     <Modal isOpen={true} title={c.kind === 'world' ? '世界卡' : '角色卡'} onClose={() => setAiCardView(null)}
-                        footer={<button onClick={() => handlePlayCard(c)} disabled={isLoading}
-                            className="w-full py-3 bg-rose-500 text-white font-bold rounded-2xl disabled:opacity-50">{isLoading ? '生成中…' : '用这张卡开一局'}</button>}>
+                        footer={cardGen.running || cardGen.failure
+                            ? <GenerationStatus generation={cardGen} onRetry={() => handlePlayCard(c)} layout="inline" className="w-full" />
+                            : <button onClick={() => handlePlayCard(c)}
+                                className="w-full py-3 bg-rose-500 text-white font-bold rounded-2xl">用这张卡开一局</button>}>
                         <div className="space-y-3">
                             <div className="flex items-start gap-3">
                                 <div className="text-3xl shrink-0">{c.emoji}</div>

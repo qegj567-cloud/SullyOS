@@ -1,5 +1,6 @@
 import type { APIConfig, WorkoutMove, WorkoutRoutine } from '../types';
 import { migrateDataUrlToRef } from './blobRef';
+import { throwIfAborted } from './abortSignal';
 import { callLifeAiCompletion, extractLooseJson } from './lifeAiParser';
 
 const makeRoutineId = () => `routine-${Date.now()}-${Math.floor(Math.random() * 1e4)}`;
@@ -194,6 +195,7 @@ export async function extractWorkoutRoutineFromVideo(opts: {
     saveThumbnails?: boolean;
     apiConfig: APIConfig;
     onStage?: (stage: string) => void;
+    signal?: AbortSignal;
 }): Promise<WorkoutRoutine> {
     const fallbackTitle = (opts.titleHint || opts.file.name.replace(/\.[^.]+$/, '') || '跟练动作单').trim();
     const objectUrl = URL.createObjectURL(opts.file);
@@ -223,6 +225,7 @@ export async function extractWorkoutRoutineFromVideo(opts: {
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 
             for (let i = 0; i < batch.length; i++) {
+                throwIfAborted(opts.signal);
                 const t = batch[i];
                 await seekVideoFrame(video, t);
                 const c = i % cols;
@@ -265,6 +268,7 @@ ${opts.titleHint ? `用户备注标题：${opts.titleHint}\n` : `视频文件名
 }`;
 
         const raw = await callLifeAiCompletion({
+            signal: opts.signal,
             apiConfig: opts.apiConfig,
             needsVision: true,
             purpose: '跟练视频拆解',
@@ -283,6 +287,7 @@ ${opts.titleHint ? `用户备注标题：${opts.titleHint}\n` : `视频文件名
         if (opts.saveThumbnails !== false) {
             opts.onStage?.('正在保存精简动作参考小图…');
             for (let i = 0; i < routine.moves.length; i++) {
+                throwIfAborted(opts.signal);
                 const move = routine.moves[i];
                 if (move.isRest) continue;
                 const atSec = moveTimestamps[i];
@@ -312,6 +317,7 @@ export async function extractWorkoutRoutineFromText(opts: {
     rawText: string;
     titleHint?: string;
     apiConfig: APIConfig;
+    signal?: AbortSignal;
 }): Promise<WorkoutRoutine> {
     const text = opts.rawText.trim();
     if (!text) throw new Error('请先输入或粘贴跟练动作说明（例如「开合跳45秒、深蹲40秒、休息15秒…」）');
@@ -330,6 +336,7 @@ ${text}
 }`;
 
     const raw = await callLifeAiCompletion({
+        signal: opts.signal,
         apiConfig: opts.apiConfig,
         needsVision: false,
         purpose: '跟练文本整理',

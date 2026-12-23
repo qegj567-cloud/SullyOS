@@ -9,6 +9,8 @@ import { waitForPalaceRequest, readMaintenanceSettings } from './maintenanceMode
 import { formatApiErrorPayload } from '../safeApi';
 import { summarizeHtmlErrorBody } from '../networkFailureDiagnosis';
 import type { EmbeddingConfig } from './types';
+import { throwIfAborted } from '../abortSignal';
+import { isShownInPlace, logShownInPlace } from '../requestFailure';
 
 // ─── 核心 API 调用 ────────────────────────────────────
 
@@ -81,15 +83,19 @@ export async function getEmbeddings(texts: string[], config: EmbeddingConfig): P
     const results: Float32Array[] = [];
     // 每次并行跑 MAX_CONCURRENCY 个块；块间顺序、块内顺序都严格保持
     for (let i = 0; i < chunks.length; i += MAX_CONCURRENCY) {
+        throwIfAborted(config.signal);
         const window = chunks.slice(i, i + MAX_CONCURRENCY);
         const windowResults = await Promise.all(
             window.map(chunk => callEmbeddingAPI(chunk, config)),
         ).catch(error => {
+            throwIfAborted(config.signal); // 用户停止不是失败，不进「查看报错」
             let host = '';
             try { host = new URL(config.baseUrl).hostname; } catch { /* nonstandard endpoint */ }
             const isSilicon = /^(?:ai|api)\.siliconflow\.(?:cn|com)$/.test(host);
             const tag = isSilicon ? '[记忆宫殿·硅基流动]' : `[Embedding] (${host || config.baseUrl} · model=${config.model})`;
-            console.error(tag, error);
+            // 带停止信号的是用户点的，原因写在原处；后台的才点亮「查看报错」
+            if (config.signal) logShownInPlace(tag, error);
+            else console.error(tag, error);
             throw error;
         });
         // Promise.all 保序：windowResults[j] 对应 window[j]，按序展开
@@ -133,13 +139,17 @@ async function callEmbeddingAPI(
         body.dimensions = config.dimensions;
     }
 
-    await waitForPalaceRequest();
+    await waitForPalaceRequest(config.signal);
+    throwIfAborted(config.signal);
     const controller = new AbortController();
+    const forwardStop = () => controller.abort(config.signal?.reason);
+    config.signal?.addEventListener('abort', forwardStop, { once: true });
     const timeout = setTimeout(() => controller.abort(), 180_000);
     try {
         const response = await fetch(url, {
             method: 'POST',
             signal: controller.signal,
+            __sullyShownInPlace: isShownInPlace({ signal: config.signal }),
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${config.apiKey}`,
@@ -204,6 +214,7 @@ async function callEmbeddingAPI(
         return vectors;
 
     } catch (err: any) {
+        throwIfAborted(config.signal);
         if (controller.signal.aborted) throw new Error('Embedding 请求超时，请检查连接后重试');
         const status: number | undefined = err?.status;
         // 参数类 4xx 重试同样的请求不会变好；网络错误 / 5xx / 429 才值得重试一次
@@ -237,6 +248,7 @@ async function callEmbeddingAPI(
         }
         throw err;
     } finally {
+        config.signal?.removeEventListener('abort', forwardStop);
         clearTimeout(timeout);
     }
 }

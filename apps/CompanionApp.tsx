@@ -601,6 +601,9 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
             {error.message}{cameraSettingLink('摄像头来源')}选择设备。
             {error.suggestVts && <>使用 VTS 时，请先开启虚拟输出，再选择{cameraSettingLink('VTubeStudioCam')}。</>}
           </> : <>{error.message} <button type="button" className="companion-error-action" onClick={() => error.setting === 'stt' ? openSettings('stt', speechProvider) : openService('dialogue')}>{error.setting === 'stt' ? '语音识别设置' : '对话模型设置'}</button></>}</span>
+          {typeof error === 'string' && error.startsWith('回复失败') && session.current?.unanswered && <button type="button" className="companion-error-action" onClick={() => {
+            setError(''); primeVoice(); void session.current?.retryUnanswered(quickEnabled);
+          }}>重试</button>}
           <button type="button" className="companion-error-close" aria-label="关闭提示" onClick={() => setError('')}>×</button>
         </div>}
         {partial && <div className="companion-partial">{partial}</div>}

@@ -28,6 +28,7 @@ import type { LightLLMConfig } from './pipeline';
 import { vectorizeAndStore } from './vectorStore';
 import { bulkSetArchived } from './supabaseVector';
 import { safeFetchJson, extractContent, extractJson } from '../safeApi';
+import { throwIfAborted } from '../abortSignal';
 import { isOutputLimitReason, readFinishReason } from '../outputLimit';
 import { enforceSummaryLengthBudget } from './summaryLengthBudget';
 import { buildSARMemoryBoundaryInstruction } from '../messageFormat';
@@ -158,6 +159,9 @@ async function callCompressionLLM(
     llmConfig: LightLLMConfig,
     charName: string,
     userName: string | undefined,
+    /** 手动整合传入：请求失败的原因要在界面上说明，不另外点亮「查看报错」 */
+    /** responded：模型已经回了内容，只是不完整、不能用 */
+    onRequestError?: (error: unknown, responded: boolean) => void,
 ): Promise<CompressionLLMResult | null> {
     const userLabel = userName || '用户';
 
@@ -218,11 +222,13 @@ ${sarMemoryBoundary ? `\n${sarMemoryBoundary}` : ''}
 
     const userMsg = `${oldSummaryBlock}\n${livesText}`;
 
+    let responded = false;
     try {
         const data = await safeFetchJson(
             `${llmConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`,
             {
                 method: 'POST',
+                signal: llmConfig.signal,
                 // 下面自己认「达到输出上限」并给了专门的处理
                 __sullyAllowEmptyOutput: true,
                 headers: {
@@ -243,6 +249,7 @@ ${sarMemoryBoundary ? `\n${sarMemoryBoundary}` : ''}
             2, 120_000, { appId: 'memorypalace', appName: '记忆宫殿', charId: box.charId, charName, purpose: '事件压缩' }
         );
 
+        responded = true;
         if (isOutputLimitReason(readFinishReason(data)) || data?.choices?.[0]?.finish_reason === 'content_filter') {
             throw new Error('整合回忆输出未完成，原内容已保留');
         }
@@ -294,6 +301,12 @@ ${sarMemoryBoundary ? `\n${sarMemoryBoundary}` : ''}
             mood: typeof parsed.mood === 'string' && parsed.mood.trim() ? parsed.mood.trim() : 'neutral',
         };
     } catch (err: any) {
+        if (llmConfig.signal?.aborted) return null; // 用户停止：活节点保留，下次触发再压缩
+        if (onRequestError) {
+            console.warn('🗜️ [Compression] LLM 调用失败', err);
+            onRequestError(err, responded);
+            return null;
+        }
         console.error(`🗜️ [Compression] LLM 调用失败: ${err?.message || err}`);
         return null;
     }
@@ -320,6 +333,7 @@ async function recompressSummary(
             `${llmConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`,
             {
                 method: 'POST',
+                signal: llmConfig.signal,
                 // 下面自己认「达到输出上限」并给了专门的处理
                 __sullyAllowEmptyOutput: true,
                 headers: {
@@ -375,7 +389,12 @@ async function compressEventBox(
     console.log(`🗜️ [Compression] 开始压缩 ${box.id} "${box.name}"（${liveNodes.length} 条活节点，第 ${box.compressionCount + 1} 次压缩）`);
 
     // 3. LLM 整合
-    const result = await callCompressionLLM(box, oldSummaryContent, liveNodes, llmConfig, charName, userName);
+    // 分步维护是用户点的，请求失败的原因要在弹窗里说明；后台自动压缩照旧自己记日志
+    let requestError: unknown;
+    const result = await callCompressionLLM(box, oldSummaryContent, liveNodes, llmConfig, charName, userName,
+        llmConfig.deferPlateMaintenance ? error => { requestError = error; } : undefined);
+    if (requestError) throw requestError;
+    if (!result && llmConfig.signal?.aborted) return false;
     if (!result) {
         console.error(`🗜️ [Compression] ${box.id} "${box.name}" LLM 失败，跳过本次压缩 — 活节点 ${liveNodes.length} 条仍未归档，summary 未生成/未向量化`);
         return false;
@@ -554,9 +573,13 @@ async function regenerateEventBoxSummaryUnlocked(
         .sort((a, b) => effectiveNodeEventTime(a) - effectiveNodeEventTime(b));
     if (sourceNodes.length === 0) throw new Error('盒内没有可用于重新整合的原始记忆');
 
-    // 输出结构失败或出现典型推理泄漏时自动重试一次。两次都失败则保持旧总结不动。
+    // 模型回了内容但不能用（结构不对、没写完、混入推理过程）时再要一次，两次都不行则保持旧总结不动。
+    // 请求本身报错不再发第二次：服务商可能已经计费，原因写在原处由用户决定重试。
     let result: CompressionLLMResult | null = null;
+    let requestError: unknown;
     for (let attempt = 1; attempt <= 2; attempt += 1) {
+        throwIfAborted(llmConfig.signal);
+        requestError = undefined;
         const candidate = await callCompressionLLM(
             box,
             null, // 关键：绝不把旧 summary 当原料
@@ -564,6 +587,10 @@ async function regenerateEventBoxSummaryUnlocked(
             llmConfig,
             charName,
             userName,
+            (error, responded) => {
+                if (!responded) throw error;
+                requestError = error;
+            },
         );
         if (candidate && !hasSummaryReasoningLeak(candidate.content)) {
             result = candidate;
@@ -573,8 +600,10 @@ async function regenerateEventBoxSummaryUnlocked(
             console.error(`🧹 [Compression] ${box.id} 第 ${attempt} 次重新整合混入推理过程，已拒绝保存`);
         }
     }
+    throwIfAborted(llmConfig.signal);
     if (!result) {
-        throw new Error('副 API 两次均未返回有效的整合回忆，原内容已保留');
+        // 请求本身失败（密钥、额度、超时…）和回复不能用分开说
+        throw requestError ?? new Error('副 API 两次均未返回有效的整合回忆。原内容已保留，请重试或更换模型。');
     }
 
     const now = Date.now();
@@ -627,6 +656,7 @@ async function regenerateEventBoxSummaryUnlocked(
         remoteCfg,
         { skipDedup: true, commit: async entries => {
             if (entries.length !== 1) throw new Error('整合回忆向量不完整，原内容已保留');
+            throwIfAborted(llmConfig.signal);
             committed = await EventBoxDB.commitRegeneration(
                 box, sourceNodes, entries[0], result.name, now, undefined,
                 box.liveMemoryIds.filter(id => !sourceIdSet.has(id)),
@@ -677,11 +707,13 @@ export async function maybeCompressEventBoxes(
     embeddingConfig: EmbeddingConfig,
     charName: string,
     userName?: string,
-): Promise<{ compressed: number; skipped: number }> {
+): Promise<{ compressed: number; skipped: number; /** 最后一次失败的原始错误 */ error?: unknown }> {
     let compressed = 0;
     let skipped = 0;
+    let error: unknown;
 
     for (const id of boxIds) {
+        if (llmConfig.signal?.aborted) break;
         try {
             const ok = await withEventBoxCompressionLock(id, async () => {
                 const box = await EventBoxDB.getById(id);
@@ -691,8 +723,11 @@ export async function maybeCompressEventBoxes(
             if (ok) compressed++;
             else skipped++;
         } catch (e: any) {
+            if (llmConfig.signal?.aborted) break; // 用户停止不是失败
+            error = e;
             // 整合期间原料被改是正常的并发，盒子原样保留、下轮再压，不点亮报错胶囊
             if (e instanceof MemoryCommitConflictError) console.warn(`🗜️ [Compression] ${id} 本轮作废，下轮再试: ${e.message}`);
+            else if (llmConfig.deferPlateMaintenance) console.warn(`🗜️ [Compression] ${id} 压缩未完成`, e);
             else console.error(`🗜️ [Compression] ${id} 压缩异常: ${e?.message}`);
             skipped++;
         }
@@ -701,7 +736,7 @@ export async function maybeCompressEventBoxes(
     if (compressed > 0) {
         console.log(`🗜️ [Compression] 本轮完成：压缩 ${compressed} 个 box，跳过 ${skipped} 个`);
     }
-    return { compressed, skipped };
+    return { compressed, skipped, error };
 }
 
 /**

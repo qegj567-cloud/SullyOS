@@ -88,6 +88,10 @@ describe('本机与云端共用一份校验', () => {
             .rejects.toThrow('演出生成被截断');
         const body = JSON.parse(String(fetchSpy.mock.calls[0][1]?.body));
         expect(body).toEqual({ model: 'm', messages: h.messages, temperature: 0.98, max_tokens: 24000 });
+        // 达到上限且正文为空：公共层放行，仍由这里报同一句
+        fetchSpy.mockResolvedValue(new Response(JSON.stringify(response('', 'length')), { status: 200 }));
+        await expect(generatePersonaScript({ char: char(), userProfile: { name: '用户' } as any, apiConfig, mode: 'event', theme: '雨天' }))
+            .rejects.toThrow('演出生成被截断');
         fetchSpy.mockRestore();
     });
 });

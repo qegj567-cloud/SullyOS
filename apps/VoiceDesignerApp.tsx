@@ -8,6 +8,8 @@ import { formatUnknownError } from '../utils/errorSelfCheck';
 import { minimaxFetch } from '../utils/minimaxEndpoint';
 import { getCachedTts, saveCachedTts } from '../utils/ttsCache';
 import { trackEvent } from '../utils/analytics';
+import { matchesSearch } from '../utils/textSearch';
+import SearchField from '../components/os/SearchField';
 import { buildMiniMaxTtsCacheKey, buildMiniMaxTtsPayload, getMiniMaxParamVersion, type MiniMaxParamVersion } from '../utils/minimaxTts';
 
 const DEFAULT_MODEL = 'speech-2.8-hd';
@@ -411,11 +413,11 @@ const VoiceDesignerEditor: React.FC = () => {
     addToast(`已将声音应用到「${selectedChar.name}」`, 'success');
   };
 
-  const filteredVoices = useMemo(() => {
-    if (!voiceSearch.trim()) return availableVoices.slice(0, 100);
-    const q = voiceSearch.toLowerCase();
-    return availableVoices.filter(v => (v.voice_id || '').toLowerCase().includes(q) || (v.voice_name || '').toLowerCase().includes(q)).slice(0, 100);
-  }, [availableVoices, voiceSearch]);
+  const matchedVoices = useMemo(
+    () => availableVoices.filter(v => matchesSearch(`${v.voice_name || ''} ${v.voice_id || ''}`, voiceSearch)),
+    [availableVoices, voiceSearch],
+  );
+  const filteredVoices = matchedVoices.slice(0, 100);
 
   // ── Slider component ──
   const Slider: React.FC<{
@@ -690,9 +692,9 @@ const VoiceDesignerEditor: React.FC = () => {
               <button onClick={() => setShowVoicePicker(false)} className="text-xs px-3 py-1 bg-slate-100 rounded-full">关闭</button>
             </div>
             <div className="px-4 pt-3 shrink-0">
-              <input value={voiceSearch} onChange={e => setVoiceSearch(e.target.value)}
-                className="w-full bg-slate-50 rounded-xl px-3 py-2 text-xs border border-slate-200"
-                placeholder="搜索音色名或 ID..." />
+              <SearchField value={voiceSearch} onChange={setVoiceSearch}
+                className="text-slate-700" inputClassName="bg-slate-50 rounded-xl px-3 py-2 text-xs border border-slate-200"
+                aria-label="搜索音色" placeholder="搜索音色名或 ID" />
             </div>
             <div className="flex-1 overflow-y-auto p-4 space-y-1">
               {filteredVoices.map(v => (
@@ -705,6 +707,11 @@ const VoiceDesignerEditor: React.FC = () => {
                   <div className="text-[10px] text-slate-400 truncate">{v.voice_id}</div>
                 </button>
               ))}
+              {matchedVoices.length > filteredVoices.length && (
+                <div className="text-center text-xs text-slate-500 py-1">
+                  共 {matchedVoices.length} 个{voiceSearch.trim() ? '匹配的' : ''}音色，仅显示前 {filteredVoices.length} 个，请输入更多内容缩小范围。
+                </div>
+              )}
               {filteredVoices.length === 0 && (
                 <div className="text-center py-8 text-slate-300 text-xs">
                   {availableVoices.length === 0 ? '请先加载音色库' : '未找到匹配的音色'}

@@ -3,7 +3,7 @@ import { resolveDialogueApi } from '../utils/characterApi';
 import { useDateMessageHistory } from '../utils/useDateMessageHistory';
 import { loadCharacterContextMessages } from '../utils/chatContextRange';
 
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo, useDeferredValue } from 'react';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { CharacterProfile, Message, AppID, DateState, DateExperienceConfig } from '../types';
@@ -13,9 +13,11 @@ import { processNewMessagesWithAutoArchive } from '../utils/memoryPalace/autoArc
 import { hasRunnableMemoryPalaceLlm, resolveMemoryPalaceLlm, type PipelineResult } from '../utils/memoryPalace/pipeline';
 import { incrementDigestRound, runCognitiveDigestion } from '../utils/memoryPalace';
 import { getRoomLabel } from '../utils/memoryPalace/types';
-import { safeResponseJson, extractContent, formatApiErrorPayload } from '../utils/safeApi';
+import { safeFetchJson, extractContent, type SafeFetchInit } from '../utils/safeApi';
 import { isTruncatedCompletionAtOutputLimit, outputLimitTruncatedNote } from '../utils/outputLimit';
-import { formatUnknownError } from '../utils/errorSelfCheck';
+import type { ErrorAdvice } from '../utils/errorSelfCheck';
+import { describeGenerationError } from '../utils/generationRuns';
+import GenerationStatus from '../components/os/GenerationStatus';
 import Modal, { MODAL_PRIMARY_BUTTON_CLASS } from '../components/os/Modal';
 import TokenImg from '../components/os/TokenImg';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
@@ -65,6 +67,9 @@ import {
     type DateHistorySortOrder,
     type DateHistoryView,
 } from '../utils/dateHistory';
+import { dateHistoryText, filterDateHistoryGroups } from '../utils/dateHistorySearch';
+import SearchField from '../components/os/SearchField';
+import SearchHighlight from '../components/os/SearchHighlight';
 
 const DateApp: React.FC = () => {
     const { closeApp, openApp, characters, activeCharacterId, setActiveCharacterId, apiConfig, addToast, updateCharacter, updateUserProfile, virtualTime, userProfile, memoryPalaceConfig, dateAutoStartCharId, consumeDateAutoStart, characterGroups, groups, realtimeConfig, suspendedDate, suspendDate, takeSuspendedDate } = useOS();
@@ -142,6 +147,7 @@ const DateApp: React.FC = () => {
 
     const [peekStatus, setPeekStatus] = useState<string>(resumed?.peekStatus ?? '');
     const [peekLoading, setPeekLoading] = useState(false);
+    const [peekFailure, setPeekFailure] = useState<ErrorAdvice | null>(null);
     const [peekChoices, setPeekChoices] = useState<DateActionChoice[]>([]);
     
     // History State
@@ -151,6 +157,13 @@ const DateApp: React.FC = () => {
     const [historyMonth, setHistoryMonth] = useState('');
     const [historyDay, setHistoryDay] = useState('');
     const [expandedHistory, setExpandedHistory] = useState<Set<string>>(new Set());
+    const [historySearch, setHistorySearch] = useState('');
+    const deferredHistorySearch = useDeferredValue(historySearch).trim();
+    const HISTORY_PAGE = 30;
+    const [historyLimit, setHistoryLimit] = useState(HISTORY_PAGE);
+    const historyListRef = useRef<HTMLDivElement>(null);
+    // 点了搜索结果里的一句话，等那一组展开后滚过去
+    const historyJumpRef = useRef<number | null>(null);
     const historyRequestRef = useRef(0);
     useEffect(() => () => { historyRequestRef.current++; }, []);
     const [historyBusy, setHistoryBusy] = useState(false);
@@ -192,10 +205,19 @@ const DateApp: React.FC = () => {
         [historyMessages, historyView, historySortOrder],
     );
     const historyMonths = useMemo(() => [...new Set(historyMessages.map(message => getLocalDateKey(new Date(message.timestamp)).slice(0, 7)))].sort().reverse(), [historyMessages]);
-    const visibleHistoryGroups = useMemo(() => historyGroups.filter(group => (!historyMonth && !historyDay) || group.messages.some(message => {
-        const day = getLocalDateKey(new Date(message.timestamp));
-        return (!historyMonth || day.startsWith(historyMonth)) && (!historyDay || day === historyDay);
-    })), [historyGroups, historyMonth, historyDay]);
+    const visibleHistoryGroups = useMemo(
+        () => filterDateHistoryGroups(historyGroups, { month: historyMonth, day: historyDay, query: deferredHistorySearch }),
+        [historyGroups, historyMonth, historyDay, deferredHistorySearch],
+    );
+    useEffect(() => {
+        setHistoryLimit(HISTORY_PAGE);
+        if (historyListRef.current) historyListRef.current.scrollTop = 0;
+    }, [historyMonth, historyDay, historyView, historySortOrder, deferredHistorySearch]);
+    useEffect(() => {
+        if (historyJumpRef.current === null) return;
+        historyListRef.current?.querySelector(`[data-history-message="${historyJumpRef.current}"]`)?.scrollIntoView({ block: 'center' });
+        historyJumpRef.current = null;
+    }, [expandedHistory]);
 
     // 见面消息和普通聊天共用同一份历史，也就是主动消息 2.0 云端快照（fire_pack）的素材。
     // 每次落库 / 删改后打一次脏：中途杀 App 时这一场见面就不会在云端整个丢掉，删改过的
@@ -350,10 +372,11 @@ const DateApp: React.FC = () => {
         const { signal, purpose } = generation;
         throwIfAborted(signal);
         const dialogueApi = resolveDialogueApi(apiConfig, speaker);
-        const response = await generation.wait(fetch(`${dialogueApi.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+        const data = await generation.wait(safeFetchJson(`${dialogueApi.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
             method: 'POST',
             signal,
             __sullyHandlesFailure: () => signal.aborted,
+            __sullyShownInPlace: true,
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${dialogueApi.apiKey}` },
             body: JSON.stringify({
                 model: dialogueApi.model,
@@ -365,13 +388,9 @@ const DateApp: React.FC = () => {
                 max_tokens: 8000,
                 stream: dialogueApi.stream ?? false,
             }),
-            __sullyMeta: { appId: 'date', appName: '见面', charId: speaker?.id, charName: speaker?.name, purpose },
-        } as RequestInit));
-        // 上限写死在这里，用户调不了：没写出正文时报短版文案
-        const data = await generation.wait(safeResponseJson(response, undefined, { fixedOutputLimit: true }));
-        if (!response.ok) {
-            throw new Error(`API Error ${response.status}: ${formatApiErrorPayload(data, response.status)}`);
-        }
+            // 上限写死在这里，用户调不了：没写出正文时报短版文案
+            __sullyFixedOutputLimit: true,
+        } as SafeFetchInit, 0, 0, { appId: 'date', appName: '见面', charId: speaker?.id, charName: speaker?.name, purpose }));
         // 思考型渠道会把正文塞进 reasoning_content、content 留空——直接取 content
         // 会拿到空串且不报错：感知页黑屏卡死（无按钮可退），会话里则落库空消息。
         const content = extractContent(data);
@@ -470,9 +489,7 @@ const DateApp: React.FC = () => {
         setActiveCharacterId(c.id);
         setMode('peek');
         setPeekLoading(true);
-        setPeekChoices([]);
-        setPeekStatus('');
-        setHasSavedOpening(false);
+        setPeekFailure(null);
         trackEvent('进入见面感知页');
 
         try {
@@ -494,12 +511,14 @@ const DateApp: React.FC = () => {
                 openingMode: selectedOpening,
             }));
             const { body: content, choices } = await callLLM(messages, resolveDialogueApi(apiConfig, c).temperature ?? 0.85, c, generation);
-            if (requestId === peekRequestRef.current) { setPeekStatus(content); setPeekChoices(choices); }
+            // 重新感知时已有的开场未必存过库，新开场到手才替换
+            if (requestId === peekRequestRef.current) { setPeekStatus(content); setPeekChoices(choices); setHasSavedOpening(false); }
 
         } catch (e: any) {
             if (generation.signal.aborted) return;
             generation.finish(false);
-            if (requestId === peekRequestRef.current) addToast(`开场生成失败：${formatUnknownError(e, '请求异常')}`, 'error');
+            console.warn('[date] 开场生成失败', e);
+            if (requestId === peekRequestRef.current) setPeekFailure(describeGenerationError(e));
         } finally {
             if (peekGeneration.current === generation) peekGeneration.current = null;
             if (requestId === peekRequestRef.current) setPeekLoading(false);
@@ -695,9 +714,9 @@ const DateApp: React.FC = () => {
                 useVisionDescriptions: apiConfig.visionApi?.enabled === true,
             }));
             const { body: content, choices } = await callLLM(messages, Math.max(resolveDialogueApi(apiConfig, char).temperature ?? 0.85, 0.9), char, generation);
-            // 生成成功后才动库：先删旧开场、再带 isOpening 落新开场，请求失败时原剧情不丢
-            await DB.deleteMessage(lastMsg.id);
+            // 新开场带 isOpening 落库后才删旧的：请求或写库失败时原剧情不丢
             await DB.saveMessage({ charId: char.id, role: 'assistant', type: 'text', content, metadata: { ...lastMsg.metadata, source: 'date', isOpening: true, dateActionChoices: choices } });
+            await DB.deleteMessage(lastMsg.id);
             markDateTurnDirty(char);
             trackEvent('重掷见面回复', { 目标: '开场白' });
             // 阅读模式空会话时顶部渲染的开场 & 退出快照里的 peekStatus 同步成新开场
@@ -746,9 +765,9 @@ const DateApp: React.FC = () => {
             ? createSARModuleSurfaceMeta(sarPlan.character, parsed.assistantSurface)
             : undefined;
 
-        // 生成成功后才删旧回复：以前先删后调 API，请求一失败上一条剧情就永久消失
-        await DB.deleteMessage(lastMsg.id);
+        // 新回复落库后才删旧的：请求或写库失败时原剧情不丢
         await DB.saveMessage({ charId: char.id, role: 'assistant', type: 'text', content: parsed.canonical, metadata: { source: 'date', dateEncounterId: currentEncounterId, dateActionChoices: choices, ...(assistantSurface ? { sarModuleSurface: assistantSurface } : {}) } });
+        await DB.deleteMessage(lastMsg.id);
         markDateTurnDirty(char);
         trackEvent('重掷见面回复', { 目标: '回复' });
 
@@ -867,7 +886,7 @@ const DateApp: React.FC = () => {
         const request = ++historyRequestRef.current;
         setActiveCharacterId(c.id);
         setMode('history'); setHistoryMessages([]); setHistoryBusy(true);
-        setHistoryMonth(''); setHistoryDay(''); setExpandedHistory(new Set());
+        setHistoryMonth(''); setHistoryDay(''); setHistorySearch(''); setExpandedHistory(new Set());
         try {
         // 见面历史按 source=date 独立读取，不受聊天侧记忆宫殿高水位影响。
         const msgs = await DB.getRecentMessagesByCharIdAndSource(c.id, 'date', Number.MAX_SAFE_INTEGER);
@@ -1143,9 +1162,10 @@ const DateApp: React.FC = () => {
                     <label className="text-xs text-slate-500">定位日期 <input aria-label="定位见面日期" type="date" className="p-2 rounded-lg bg-slate-100 max-w-40" value={historyDay} onChange={e => { setHistoryDay(e.target.value); setHistoryMonth(''); setHistoryView('date'); }}/></label>
                     {(historyMonth || historyDay) && <button className="text-xs text-blue-500" onClick={() => {setHistoryMonth('');setHistoryDay('');}}>显示全部</button>}
                     <span className="text-xs text-slate-400">{historyBusy ? '正在读取记录…' : `${visibleGroups.length} 组 · 点击日期展开正文`}</span>
+                    {(historyMessages.length > 10 || historySearch) && <SearchField value={historySearch} onChange={setHistorySearch} aria-label="搜索见面记录" placeholder="搜索见面记录" className="basis-full" />}
                 </div>
-                <div className="flex-1 overflow-y-auto p-4 space-y-6 pb-20">
-                    {visibleGroups.length === 0 ? <div className="flex flex-col items-center justify-center h-64 text-slate-400 gap-2"><BookOpen size={48} className="opacity-50" /><span className="text-xs">{historyBusy ? '正在读取见面记录…' : '此范围暂无见面记录'}</span></div> : visibleGroups.map((group) => (
+                <div ref={historyListRef} className="flex-1 overflow-y-auto p-4 space-y-6 pb-20">
+                    {visibleGroups.length === 0 ? <div className="flex flex-col items-center justify-center h-64 text-slate-400 gap-2"><BookOpen size={48} className="opacity-50" /><span className="text-xs">{historyBusy ? '正在读取见面记录…' : deferredHistorySearch ? '未找到匹配的见面记录' : '此范围暂无见面记录'}</span>{!!deferredHistorySearch && (historyMonth || historyDay) && <button className="min-h-[44px] px-4 text-xs text-blue-500" onClick={() => {setHistoryMonth('');setHistoryDay('');}}>显示全部</button>}</div> : visibleGroups.slice(0, historyLimit).map(({ group, hits }) => (
                         <div key={group.id} className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
                             <div className="bg-slate-50 px-4 py-3 border-b border-slate-100 flex gap-3 justify-between items-center">
                                 <button className="min-w-0 flex-1 text-left" aria-expanded={expandedHistory.has(group.id)} onClick={() => setExpandedHistory(old => { const next = new Set(old); next.has(group.id) ? next.delete(group.id) : next.add(group.id); return next; })}>
@@ -1157,7 +1177,7 @@ const DateApp: React.FC = () => {
                                         {historyView === 'encounter'
                                             ? (group.hasOpeningAnchor ? '一次完整见面' : '旧记录 · 按日期兼容整理')
                                             : (group.encounterCount > 0 ? `${group.encounterCount} 次见面` : '旧记录')}
-                                        {' · '}{group.messages.length} 句
+                                        {' · '}{group.messages.length} 句{hits.length > 0 && ` · ${hits.length} 句匹配`}
                                     </div>
                                 </button>
                                 <button
@@ -1169,12 +1189,23 @@ const DateApp: React.FC = () => {
                                     className="shrink-0 text-[11px] font-bold text-blue-500 bg-blue-50 px-3 py-1.5 rounded-full disabled:opacity-40"
                                 >导出{historyView === 'encounter' ? '本次' : '当天'}</button>
                             </div>
+                            {hits.length > 0 && !expandedHistory.has(group.id) && <div className="px-4 py-2">
+                                {hits.slice(0, 3).map(hit => (
+                                    <button key={hit.id} className="flex w-full min-h-[44px] items-start gap-2 py-2 text-left text-xs leading-5 text-slate-600" onClick={() => { historyJumpRef.current = hit.id; setExpandedHistory(old => new Set(old).add(group.id)); }}>
+                                        <span className="shrink-0 text-slate-400">{formatDateHistoryTime(hit.timestamp)}</span>
+                                        <span className="min-w-0 flex-1 line-clamp-2">{hit.role === 'user' ? '我' : char.name}：<SearchHighlight snippet text={dateHistoryText(hit)} query={deferredHistorySearch} /></span>
+                                    </button>
+                                ))}
+                                {hits.length > 3 && <div className="pb-1 text-[11px] text-slate-400">共 {hits.length} 句匹配，仅显示前 3 句</div>}
+                            </div>}
                             {expandedHistory.has(group.id) && <div className="p-4 space-y-4">
                                 {group.messages.map(m => {
-                                    const text = stripDateVoiceTranslations(m.content || '').replace(/\[.*?\]/g, '').trim();
+                                    const text = dateHistoryText(m);
+                                    const shown = <SearchHighlight text={text} query={deferredHistorySearch} />;
                                     return (
                                         <div
                                             key={m.id}
+                                            data-history-message={m.id}
                                             className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'} select-none`}
                                             onTouchStart={(e) => handleHistoryLongPressStart(m, e)}
                                             onTouchEnd={handleHistoryLongPressEnd}
@@ -1185,7 +1216,7 @@ const DateApp: React.FC = () => {
                                             onContextMenu={(e) => { e.preventDefault(); setHistoryMenuMsg(m); setHistoryMenuPos({ x: e.clientX, y: e.clientY }); }}
                                         >
                                             <div className={`max-w-[90%] text-sm leading-relaxed whitespace-pre-wrap ${m.role === 'user' ? 'text-slate-500 text-right italic' : 'text-slate-800'}`}>
-                                                {m.role === 'user' ? <span className="bg-slate-100 px-3 py-2 rounded-xl rounded-tr-none inline-block">{text}</span> : <span>{text || '(无内容)'}</span>}
+                                                {m.role === 'user' ? <span className="bg-slate-100 px-3 py-2 rounded-xl rounded-tr-none inline-block">{shown}</span> : <span>{text ? shown : '(无内容)'}</span>}
                                             </div>
                                             <div className="text-[9px] text-slate-300 mt-1 px-1">{formatDateHistoryTime(m.timestamp)}</div>
                                         </div>
@@ -1194,6 +1225,7 @@ const DateApp: React.FC = () => {
                             </div>}
                         </div>
                     ))}
+                    {visibleGroups.length > historyLimit && <button className="w-full min-h-[44px] rounded-2xl border border-slate-200 bg-white text-sm font-medium text-slate-600" onClick={() => setHistoryLimit(limit => limit + HISTORY_PAGE)}>加载更多</button>}
                 </div>
 
                 {/* Long-press context menu */}
@@ -1261,6 +1293,9 @@ const DateApp: React.FC = () => {
     if (mode === 'peek') {
         const opening = extractObservation(peekStatus, { lenient: char.dateObserve?.enabled === true, custom: char.dateObserve?.custom });
         const openingBody = stripDateVoiceTranslations(opening.rest);
+        // 重试就是下方的「重新感知」，这里只写原因
+        const peekFailureBlock = <GenerationStatus tone="dark" className="mx-8 mb-4 max-w-sm self-center"
+            generation={{ running: false, label: '', failure: peekFailure, stop: () => {}, dismiss: () => setPeekFailure(null) }} />;
         return (
             <div className="h-full w-full bg-black relative flex flex-col font-sans overflow-hidden" data-statusbar-tone="light">
                 <button onClick={handleBack} className="absolute top-12 left-5 z-20 p-3 text-neutral-400" aria-label="返回"><CaretLeft size={22} /></button>
@@ -1277,18 +1312,19 @@ const DateApp: React.FC = () => {
                             if (!peekGeneration.current?.stop('停止')) return;
                             peekRequestRef.current++;
                             setPeekLoading(false);
-                            setMode('entry');
+                            if (!peekStatus) setMode('entry');
                         }}><span aria-hidden="true" className="w-2.5 h-2.5 rounded-sm bg-current" />停止生成</button>
                     </div>
                 )}
                 {!peekLoading && peekStatus && (
                     <div className="flex-1 min-h-0 flex flex-col px-8 pb-10 z-10 animate-fade-in">
                         <div className="flex-1 overflow-y-auto no-scrollbar mb-8 mask-image-gradient pt-8"><div className="min-h-full flex flex-col justify-center">{char.dateObserve?.enabled && hasObservation(opening.observation) && <div className="mb-6"><ObserveHUD observation={opening.observation} variant="card" charName={char.name} config={char.dateObserve} /></div>}<p className="text-neutral-300 text-[15px] leading-8 tracking-wide text-justify font-light whitespace-pre-wrap">{openingBody}</p></div></div>
+                        {peekFailureBlock}
                         <div className="shrink-0 flex flex-col items-center gap-6">
                              <div className="w-full flex gap-3">
                                  {/* 修改这里：调用 handleEnterSession 确保开场白被保存 */}
                                   <button onClick={handleEnterSession} className="flex-1 h-14 bg-white text-black rounded-full font-bold tracking-[0.1em] text-sm shadow-[0_0_20px_rgba(255,255,255,0.1)] active:scale-95 transition-transform hover:bg-neutral-200">{openingMode === 'invite' ? '见到 TA' : '走过去'}</button>
-                                 <button onClick={() => { trackEvent('重新感知一次角色状态'); startPeek(char); }} className="w-14 h-14 bg-neutral-800 text-white rounded-full flex items-center justify-center border border-neutral-700 shadow-lg active:scale-90 transition-transform"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg></button>
+                                 <button aria-label="重新感知" onClick={() => { trackEvent('重新感知一次角色状态'); startPeek(char); }} className="w-14 h-14 bg-neutral-800 text-white rounded-full flex items-center justify-center border border-neutral-700 shadow-lg active:scale-90 transition-transform"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg></button>
                              </div>
                              <div className="flex flex-col items-center gap-3 text-[10px] text-neutral-600 font-medium tracking-wider"><button onClick={() => { setPreviousMode('peek'); setMode('settings'); trackEvent('打开见面设置面板', { from: 'peek' }); }} className="hover:text-neutral-400 transition-colors">布置场景 / 设定立绘</button><button onClick={handleBack} className="hover:text-neutral-400 transition-colors">悄悄离开</button></div>
                         </div>
@@ -1299,6 +1335,7 @@ const DateApp: React.FC = () => {
                 {!peekLoading && !peekStatus && (
                     <div className="flex-1 flex flex-col items-center justify-center gap-8 -mt-20 z-10 animate-fade-in">
                         <p className="text-sm font-light text-neutral-500 italic tracking-widest">未能感知到 {char.name} 的状态</p>
+                        {peekFailureBlock}
                         <button onClick={() => { trackEvent('重新感知一次角色状态'); startPeek(char); }} className="h-12 px-10 bg-white text-black rounded-full font-bold tracking-[0.1em] text-sm active:scale-95 transition-transform hover:bg-neutral-200">重新感知</button>
                         <button onClick={handleBack} className="text-[10px] text-neutral-600 font-medium tracking-wider hover:text-neutral-400 transition-colors">悄悄离开</button>
                     </div>

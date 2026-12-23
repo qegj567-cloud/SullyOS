@@ -32,6 +32,9 @@ import { VRNovelReader } from './vrWorld/VRNovelReader';
 import { VRFeedAnnotations } from './vrWorld/VRFeedAnnotations';
 import { VR_ANNOTATIONS_UPDATED } from '../utils/vrWorld/libraryAnnotations';
 import { VRActivityPicker, VRActivityRestrictions } from './vrWorld/VRActivityPicker';
+import { requestVisit, retryVisit, vrVisitKey } from '../utils/vrWorld/visitRuns';
+import { useGeneration } from '../hooks/useGeneration';
+import GenerationStatus from '../components/os/GenerationStatus';
 import type { VRSARActivity } from '../types';
 import { gardenResidents } from '../utils/vrWorld/dinosaurGarden';
 import { readFishingMarketState } from '../utils/vrWorld/fishingMarket';
@@ -748,16 +751,16 @@ const VRWorldApp: React.FC = () => {
                     onClose={() => { setShowSarModuleShop(false); setSarModuleTargetCharId(null); }}
                 />
             )}
-            {showFishingMarket==='garden' && userProfile && <React.Suspense fallback={<div className="fixed inset-0 z-[390] grid place-items-center bg-[#f2eee3] text-[#65785c]">箱庭正在打开…</div>}><DinosaurGarden npcEnabled={sarState.npcPreference === 'show'} userProfile={userProfile} characters={characters} onClose={()=>setShowFishingMarket(null)} onCharacterTrip={async char=>{
-                const {runVRSession}=await import('../utils/vrWorld/runSession');return runVRSession({char,characters,userProfile,groups,apiConfig,realtimeConfig,memoryPalaceConfig,updateCharacter,updateUserProfile,forcedRoom:'sar',forcedSARActivity:'garden',manual:true});
+            {showFishingMarket==='garden' && userProfile && <React.Suspense fallback={<div className="fixed inset-0 z-[390] grid place-items-center bg-[#f2eee3] text-[#65785c]">箱庭正在打开…</div>}><DinosaurGarden npcEnabled={sarState.npcPreference === 'show'} userProfile={userProfile} characters={characters} onClose={()=>setShowFishingMarket(null)} onCharacterTrip={async (char,gen)=>{
+                const {runVRSession}=await import('../utils/vrWorld/runSession');return runVRSession({char,characters,userProfile,groups,apiConfig,realtimeConfig,memoryPalaceConfig,updateCharacter,updateUserProfile,forcedRoom:'sar',forcedSARActivity:'garden',manual:true,gen});
             }}/></React.Suspense>}
             {showFishingMarket && showFishingMarket!=='garden' && userProfile && (
                 <FishingMarketOverlay apiConfig={apiConfig} key={showFishingMarket} initialEntry={showFishingMarket} characters={characters} userProfile={userProfile} realtimeConfig={realtimeConfig}
                     addToast={addToast} onClose={() => setShowFishingMarket(null)} onOpenGarden={()=>setShowFishingMarket('garden')}
-                    onCharacterTrip={async (char, mode) => {
+                    onCharacterTrip={async (char, mode, gen) => {
                         const { runVRSession } = await import('../utils/vrWorld/runSession');
                         return runVRSession({ char, characters, userProfile, groups, apiConfig, realtimeConfig, memoryPalaceConfig,
-                            updateCharacter, updateUserProfile, forcedRoom: 'sar', forcedSARActivity: mode, manual: true });
+                            updateCharacter, updateUserProfile, forcedRoom: 'sar', forcedSARActivity: mode, manual: true, gen });
                     }} />
             )}
             {incomingSarModule && (() => {
@@ -814,14 +817,15 @@ const VRWorldApp: React.FC = () => {
                 <ChibiEditor char={chibiEditChar}
                     onClose={() => { setChibiEditChar(null); setPendingEnable(null); }}
                     onSave={(chibi) => {
-                        updateCharacter(chibiEditChar.id, { vrState: { ...(chibiEditChar.vrState || { enabled: false, intervalMinutes: VR_DEFAULT_INTERVAL_MIN }), chibi } });
+                        // 编辑期间角色可能刚结束一次活动，书签和足迹以最新的为准
+                        updateCharacter(chibiEditChar.id, latest => ({ vrState: { ...(latest.vrState || { enabled: false, intervalMinutes: VR_DEFAULT_INTERVAL_MIN }), chibi } }));
                         const wasPending = pendingEnable === chibiEditChar.id;
                         const charSnap = chibiEditChar;
                         setChibiEditChar(null);
                         if (wasPending) {
                             setPendingEnable(null);
-                            const vrState = { ...joinVRState(charSnap.vrState), chibi };
-                            updateCharacter(charSnap.id, { vrState });
+                            const vrState = joinVRState(charSnap.vrState);
+                            updateCharacter(charSnap.id, latest => ({ vrState: { ...joinVRState(latest.vrState), chibi } }));
                             if (allowsAutomaticVR(vrState)) VRScheduler.start(charSnap.id, vrState.intervalMinutes);
                             else VRScheduler.stop(charSnap.id);
                             addToast?.(`${charSnap.name} 已接入彼方`, 'success');
@@ -1309,8 +1313,11 @@ const HelpModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 };
 
 // 来信行（长按弹出：指定角色回 / 亲自回 / 删除）
-const InboxLetterRow: React.FC<{ l: VRLetter; onMenu: (l: VRLetter) => void; onLike: (l: VRLetter) => void; onDislike: (l: VRLetter) => void }> = ({ l, onMenu, onLike, onDislike }) => {
-    const { pressing, handlers } = useLongPress(() => onMenu(l), 500);
+const InboxLetterRow: React.FC<{ l: VRLetter; onMenu: (l: VRLetter) => void; onLike: (l: VRLetter) => void; onDislike: (l: VRLetter) => void; onSettled: () => void }> = ({ l, onMenu, onLike, onDislike, onSettled }) => {
+    const key = vrVisitKey({ charId: '', letterId: l.id });
+    const reply = useGeneration(key, { onSettled });
+    // 已经有人去回这封信时不再指派第二个
+    const { pressing, handlers } = useLongPress(() => { if (!reply.running) onMenu(l); }, 500);
     const stop = (e: React.SyntheticEvent) => e.stopPropagation();
     return (
         <div {...handlers} className={`rounded-lg p-2 mb-1.5 text-[11px] text-white/80 leading-snug transition-transform ${pressing ? 'scale-[0.97]' : ''}`}
@@ -1321,8 +1328,9 @@ const InboxLetterRow: React.FC<{ l: VRLetter; onMenu: (l: VRLetter) => void; onL
                 <span className="text-white/30">阅 {l.views ?? 0}</span>
                 <button onPointerDown={stop} onClick={e => { stop(e); onLike(l); }} className={`transition-colors ${l.myVote === 1 ? 'text-amber-300 font-semibold' : 'text-white/40'}`}>赞 {l.likes ?? 0}</button>
                 <button onPointerDown={stop} onClick={e => { stop(e); onDislike(l); }} className={`transition-colors ${l.myVote === -1 ? 'text-red-300 font-semibold' : 'text-white/40'}`} title="踩即举报">踩 {l.dislikes ?? 0}</button>
-                <span className="ml-auto text-white/25 text-[9px]">长按回信</span>
+                {!reply.running && <span className="ml-auto text-white/25 text-[9px]">长按回信</span>}
             </div>
+            <div onPointerDown={stop}><GenerationStatus generation={reply} onRetry={() => retryVisit(key)} layout="inline" tone="dark" className="mt-1.5" /></div>
         </div>
     );
 };
@@ -1828,10 +1836,12 @@ export const PostOfficePanel: React.FC<{ addToast?: (m: string, t?: any) => void
                 if (rs.length > before || l.status === 'sent') {
                     if (l.status === 'sent') newlyArchived++;
                     addedReplies += Math.max(0, rs.length - before);
-                    updates.push({ ...l, status: 'archived', repliesReceived: rs.map(x => ({ pen: x.pen, content: x.content, createdAt: x.created_at })) });
+                    const repliesReceived = rs.map(x => ({ pen: x.pen, content: x.content, createdAt: x.created_at }));
+                    // 收取期间角色可能刚读完并封存，封存后的信不再改动
+                    const updated = await DB.updateVRLetter(l.id, latest => latest.status === 'sealed' ? null : { ...latest, status: 'archived', repliesReceived });
+                    if (updated) updates.push(updated);
                 }
             }
-            if (updates.length) await DB.saveVRLetters(updates);
             await load();
             addToast?.(updates.length
                 ? `收到回复（${newlyArchived ? `${newlyArchived} 封新留档` : '已更新'}${addedReplies ? ` · 新增 ${addedReplies} 条` : ''}），等角色去邮局读`
@@ -1853,12 +1863,9 @@ export const PostOfficePanel: React.FC<{ addToast?: (m: string, t?: any) => void
     // 指定某角色去邮局回这封来信（走 LLM）
     const assignReply = (charId: string) => {
         if (!assignFor) return;
-        VRScheduler.triggerNow(charId, 'postoffice', assignFor.id);
-        const cname = enabledChars.find(c => c.id === charId)?.name;
-        addToast?.(`${cname ?? '角色'} 正在去邮局回这封信…`, 'info');
+        requestVisit({ charId, room: 'postoffice', letterId: assignFor.id });
         trackEvent('指定角色去邮局回这封来信');
         setAssignFor(null);
-        setTimeout(() => void load(), 5000);
     };
     // 用户亲自回信（不调用 LLM），排入"待发送的回信"
     const saveManualReply = async (pen: string, content: string) => {
@@ -1881,7 +1888,7 @@ export const PostOfficePanel: React.FC<{ addToast?: (m: string, t?: any) => void
             const r = await PostOffice.vote(l.remoteLetterId, vote);
             trackEvent('给陌生来信点赞或举报', { vote: vote === 1 ? 'like' : vote === -1 ? 'report' : 'cancel' });
             if (r.deleted) { await DB.deleteVRLetter(l.id); await load(); addToast?.('该信件举报次数已达上限，已移除', 'info'); return; }
-            await DB.saveVRLetter({ ...l, likes: r.likes, dislikes: r.dislikes, myVote: vote }); await load();
+            await DB.updateVRLetter(l.id, latest => ({ ...latest, likes: r.likes, dislikes: r.dislikes, myVote: vote })); await load();
         } catch (e: any) { addToast?.('操作失败：' + (e?.message || '请检查网络'), 'error'); }
     };
     const onLike = (l: VRLetter) => void doVote(l, l.myVote === 1 ? 0 : 1);
@@ -2037,7 +2044,7 @@ export const PostOfficePanel: React.FC<{ addToast?: (m: string, t?: any) => void
                         inboxWaiting.length === 0 ? <p className="text-[10.5px] text-white/35 leading-relaxed">点上方「刷新收件箱」捞陌生人寄来的信。收到后长按某封，指定角色去回、或你亲自回。</p> : (
                             <>
                                 <p className="text-[9.5px] text-white/35 mb-1.5 leading-snug">陌生人寄来的信。等角色逛到邮局会自己回，也可以<b className="text-sky-200/80">长按某封信</b>，指定角色去回、或你亲自回。</p>
-                                <PagedList items={inboxWaiting} perPage={7} render={l => <InboxLetterRow key={l.id} l={l} onMenu={setInboxMenu} onLike={onLike} onDislike={onDislike} />} />
+                                <PagedList items={inboxWaiting} perPage={7} render={l => <InboxLetterRow key={l.id} l={l} onMenu={setInboxMenu} onLike={onLike} onDislike={onDislike} onSettled={load} />} />
                             </>
                         )
                     )}
@@ -3719,6 +3726,21 @@ function formatActivityInterval(minutes: number): string {
     return minutes >= 60 ? `${formatHours(minutes)} 小时` : `${minutes} 分钟`;
 }
 
+/** 邀请角色去逛一次：平时是按钮，逛的时候能停，没逛成写明原因。自动活动不在这里显示。 */
+const VisitControls: React.FC<{ charId: string; onPick: () => void; onSettled: () => void }> = ({ charId, onPick, onSettled }) => {
+    const key = vrVisitKey({ charId });
+    const visit = useGeneration(key, { onSettled });
+    return (
+        <>
+            {!visit.running && <button onClick={onPick}
+                className="mt-2.5 text-[11px] text-amber-200 font-semibold flex items-center gap-1 active:opacity-70">
+                <Play size={12} weight="fill" /> 让 TA 现在去逛一次
+            </button>}
+            <GenerationStatus generation={visit} onRetry={() => retryVisit(key)} layout="inline" tone="dark" className="mt-2.5" />
+        </>
+    );
+};
+
 const SettingsView: React.FC<{
     characters: CharacterProfile[];
     updateCharacter: ReturnType<typeof useOS>['updateCharacter'];
@@ -3753,9 +3775,7 @@ const SettingsView: React.FC<{
                 return;
             }
         }
-        VRScheduler.triggerNow(pickFor.id, room, undefined, sarActivity);
-        addToast?.(`${pickFor.name} 正在登入彼方…`, 'info');
-        setTimeout(onReload, 4000);
+        requestVisit({ charId: pickFor.id, room, sarActivity });
         setPickFor(null);
     };
 
@@ -3846,10 +3866,7 @@ const SettingsView: React.FC<{
                                         </button>
                                     ))}
                                 </div>}
-                                <button onClick={() => setPickFor(char)}
-                                    className="mt-2.5 text-[11px] text-amber-200 font-semibold flex items-center gap-1 active:opacity-70">
-                                    <Play size={12} weight="fill" /> 让 TA 现在去逛一次
-                                </button>
+                                <VisitControls charId={char.id} onPick={() => setPickFor(char)} onSettled={onReload} />
                             </>
                         )}
                         <VRActivityRestrictions char={char} onChange={change => {

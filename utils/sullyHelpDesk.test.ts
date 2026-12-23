@@ -391,6 +391,60 @@ it('opens from chat, looks up missing areas once, and resumes the same local que
     }
 });
 
+it('回复期间能停、能翻目录；离开后照常写回，失败写明原因可重试', async () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    let root = createRoot(host);
+    const button = (text: string) => [...host.querySelectorAll('button')].find(b => b.textContent?.includes(text) || b.getAttribute('aria-label') === text)!;
+    const pause = (ms = 40) => act(() => new Promise(resolve => setTimeout(resolve, ms)));
+    const click = async (text: string) => { expect(button(text), text).toBeDefined(); await act(async () => button(text).click()); await pause(); };
+    const mount = async () => { await act(async () => root.render(React.createElement(FAQApp))); await pause(); await click('问 Sully-11'); };
+    let finish!: (text: string) => void;
+    let fail!: (error: Error) => void;
+    vi.mocked(safeFetchJson).mockReset().mockImplementation((_url, init: any) => new Promise((resolve, reject) => {
+        finish = text => resolve({ choices: [{ message: { content: text } }] });
+        fail = reject;
+        init.signal.addEventListener('abort', () => reject(init.signal.reason));
+    }));
+    const contents = async () => (await loadHelpHistory()).map(row => row.content);
+    try {
+        await DB.deleteAsset('sully-11-history-v1');
+        localStorage.removeItem('sully-11-current-consultation');
+        await mount();
+        await act(async () => {
+            const field = host.querySelector<HTMLTextAreaElement>('textarea')!;
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, '闪电在哪？');
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        await click('发送文字');
+        await click('生成回复');
+        await pause(520);
+        await click('停止');
+        expect(vi.mocked(safeFetchJson).mock.calls[0][1]!.signal!.aborted).toBe(true);
+        expect(host.querySelector('[role="alert"]')).toBeNull();
+
+        await click('生成回复');
+        await act(async () => fail(new TypeError('Failed to fetch')));
+        await pause();
+        expect(host.querySelector('[role="alert"]')?.textContent).toContain('API 请求失败');
+        await click('重试');
+        await click('功能目录');
+        expect(host.querySelector('.s11-sheet')).not.toBeNull();
+        await act(async () => root.unmount());
+        root = createRoot(host);
+        await mount();
+        expect(button('停止')).toBeDefined();
+        await act(async () => finish('在右下角。'));
+        await pause();
+        expect(host.querySelector('.s11-turn.assistant')?.textContent).toBe('在右下角。');
+        expect(await contents()).toEqual(['闪电在哪？', '在右下角。']);
+    } finally {
+        await act(async () => root.unmount());
+        await DB.deleteAsset('sully-11-history-v1');
+        host.remove();
+    }
+});
+
 it('retains local history after 200 and rejects a duplicate or outdated response', async () => {
     await DB.deleteAsset('sully-11-history-v1');
     const record = (n: number): HelpRecord => ({ id: String(n), role: 'user', content: '消息 ' + n, scope: automaticScope, characterId: 'a' });

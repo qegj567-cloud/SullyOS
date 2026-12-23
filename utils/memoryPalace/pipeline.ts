@@ -1,3 +1,5 @@
+import { throwIfAborted } from '../abortSignal';
+import { logShownInPlace } from '../requestFailure';
 import { isChatConversationEntry } from './trace';
 
 import { readMaintenanceSettings } from './maintenanceMode';
@@ -147,6 +149,8 @@ import {
 export interface LightLLMConfig {
     /** Manual wizard: compression must not start another plate request. */
     deferPlateMaintenance?: boolean;
+    /** 本次运行的停止信号，请求都带上它；不随配置保存 */
+    signal?: AbortSignal;
     baseUrl: string;
     apiKey: string;
     model: string;
@@ -1685,7 +1689,7 @@ export async function ingestDiaryToPalace(
     }
 
     const remoteConfig = getRemoteVectorConfig();
-    const result = await vectorizeAndStore(extracted.memories, embeddingConfig, remoteConfig);
+    const result = await vectorizeAndStore(extracted.memories, { ...embeddingConfig, signal: lightLLMConfig!.signal }, remoteConfig);
     console.log(`🏰 [DiaryIngest] 日记 ${dateStr} 入宫：提取 ${extracted.memories.length} 条，存储 ${result.stored}，去重跳过 ${result.skipped}`);
     return {
         status: 'done',
@@ -1803,7 +1807,8 @@ export interface PipelineResult {
     /** 本轮 pipeline 从缓冲区取出处理的消息条数（caller 用于进度展示） */
     processedMessages?: number;
     memories: { content: string; room: string; importance: number; mood: string; tags: string[] }[];
-    batches: { index: number; total: number; extracted: number; ok: boolean; error?: string }[];
+    /** cause 是原始错误，界面用它换成原因说明 */
+    batches: { index: number; total: number; extracted: number; ok: boolean; error?: string; cause?: unknown }[];
     /**
      * 自动归档建议（供 React 层调用 updateCharacter 应用到 char.memories + hideBeforeMessageId）。
      * null = 本轮没产出新记忆或没更新水位线，caller 不需要做任何事。
@@ -1819,12 +1824,17 @@ export interface PipelineResult {
      * caller 看到这个字段就应当提示"聊天还不够，继续聊"，而不是报"LLM 提取失败"。
      */
     skipReason?: 'lock' | 'hot_zone' | 'threshold' | 'manual';
+    /** 入库之后收到停止信号：本次结果完整有效，照常写回，调用方不要再开下一轮 */
+    stopped?: true;
 }
 
 /** 构造一个"软跳过"结果，统一 caller 的分支处理 */
 function makeSkipResult(reason: 'lock' | 'hot_zone' | 'threshold' | 'manual'): PipelineResult {
     return { stored: 0, skipped: 0, memories: [], batches: [], skipReason: reason };
 }
+
+/** 每批送去提取的消息条数：一次喂太多，模型会偷懒只提取几条 */
+const EXTRACT_CHUNK_MESSAGES = 250;
 
 /** extractAndStoreMemories 的产出：供 caller 决定是否更新水位线 / 跑副作用 */
 interface ExtractCoreResult {
@@ -1954,14 +1964,15 @@ async function extractAndStoreMemories(
 
         // 7. LLM 提取记忆 — 大缓冲区分批处理（每批 ~250 条消息）
         //    避免一次喂太多消息导致 LLM 偷懒只提取几条
-        const CHUNK_SIZE = 250;
         const chunks: Message[][] = [];
-        for (let i = 0; i < toProcess.length; i += CHUNK_SIZE) {
-            chunks.push(toProcess.slice(i, i + CHUNK_SIZE));
+        for (let i = 0; i < toProcess.length; i += EXTRACT_CHUNK_MESSAGES) {
+            chunks.push(toProcess.slice(i, i + EXTRACT_CHUNK_MESSAGES));
         }
 
-        console.log(`🏰 [Pipeline] 开始提取记忆：${toProcess.length} 条消息，分 ${chunks.length} 批（每批 ~${CHUNK_SIZE} 条）`);
+        console.log(`🏰 [Pipeline] 开始提取记忆：${toProcess.length} 条消息，分 ${chunks.length} 批（每批 ~${EXTRACT_CHUNK_MESSAGES} 条）`);
 
+        // 开头的关联检索自己吞错误，停止要在这里认出来
+        throwIfAborted(llmConfig.signal);
         const allMemories: import('./types').MemoryNode[] = [];
         const allCrossTimeLinks: { newMemoryId: string; existingMemoryId: string }[] = [];
         const allEventBoxHints: import('./extraction').EventBoxHint[] = [];
@@ -1971,7 +1982,7 @@ async function extractAndStoreMemories(
 
         for (let ci = 0; ci < chunks.length; ci++) {
             const chunk = chunks[ci];
-            onProgress?.(`正在提取记忆 (${ci + 1}/${chunks.length})...`);
+            onProgress?.(chunks.length > 1 ? `正在提取记忆（${ci + 1} / ${chunks.length}）` : '正在提取记忆');
             console.log(`🏰 [Pipeline] 调用 LLM 提取 batch ${ci + 1}/${chunks.length}（${chunk.length} 条消息 → ${llmConfig.model}）`);
 
             try {
@@ -1985,9 +1996,10 @@ async function extractAndStoreMemories(
                 extractionResult.unpinIds.forEach(id => allUnpinIds.add(id));
                 batchResults.push({ index: ci + 1, total: chunks.length, extracted: extractionResult.memories.length, ok: true });
             } catch (e: any) {
+                throwIfAborted(llmConfig.signal);
                 if (storyCommit) throw new Error(`剧情记忆提取失败（第 ${ci + 1}/${chunks.length} 批）：${e?.message || e}`);
                 console.warn(`🏰 [Pipeline] batch ${ci + 1} 提取失败: ${e.message}（继续下一批）`);
-                batchResults.push({ index: ci + 1, total: chunks.length, extracted: 0, ok: false, error: e.message });
+                batchResults.push({ index: ci + 1, total: chunks.length, extracted: 0, ok: false, error: e.message, cause: e });
             }
         }
 
@@ -2010,14 +2022,17 @@ async function extractAndStoreMemories(
             .map(id => allCharNodes.find(n => n.id === id))
             .filter((node): node is NonNullable<typeof node> => Boolean(node))
             .map(node => ({ snapshot: node, patch: { pinnedUntil: null } })));
-        if (!storyCommit && allUnpinIds.size > 0) {
+        // 摘便利贴放在记忆入库之后：向量化失败或用户停止时这一批整个不写
+        const unpinAfterStore = async () => {
+            if (storyCommit || allUnpinIds.size === 0) return;
             await unpin();
             console.log(`📌 [Pipeline] 摘除 ${allUnpinIds.size} 条便利贴`);
-        }
+        };
 
         const memories = allMemories;
 
         if (memories.length === 0) {
+            await unpinAfterStore();
             console.warn(`🏰 [Pipeline] 所有批次共提取 0 条记忆（${toProcess.length} 条消息），不更新高水位，下次重试`);
             return { stored: 0, skipped: 0, memories: [], batches: batchResults, crossTimeLinks: allCrossTimeLinks, eventBoxHints: allEventBoxHints, corrections: allCorrections };
         }
@@ -2040,7 +2055,7 @@ async function extractAndStoreMemories(
 
         // 8. 向量化（Embedding API，按批次）。向量化失败 → stored=0，caller 据此决定不更新水位。
         console.log(`🏰 [Pipeline] 开始向量化 ${memories.length} 条记忆...`);
-        onProgress?.(`正在向量化 ${memories.length} 条记忆...`);
+        onProgress?.(`正在向量化 ${memories.length} 条记忆`);
         let committingStory = false;
         const vectorResult = await vectorizeAndStore(memories, embeddingConfig, getRemoteVectorConfig(), {
             skipDedup,
@@ -2054,6 +2069,8 @@ async function extractAndStoreMemories(
             const stage = committingStory ? '本机归档未完成' : 'Embedding 向量化失败';
             throw new Error(`${stage}：${error?.message || error}`);
         });
+        // 记忆已经入库，这一步再失败也不能往外抛：水位线不推进的话，同一批消息下次会重复入库
+        await unpinAfterStore().catch(error => console.warn('📌 [Pipeline] 便利贴摘除失败（不影响已保存记忆）', error));
         if (storyCommit) {
             // Source edits or a failed archive transaction must also leave existing memories alone.
             try {
@@ -2216,6 +2233,15 @@ export interface ProcessNewMessagesOptions {
     drainBuffer?: boolean;
     /** 任一 LLM 提取批次失败时整轮不写向量、不推进水位线。 */
     requireAllBatches?: boolean;
+    /**
+     * 停止信号。一次调用的全部提取批次成功后才一起入库，没有只落一部分的情况：
+     * - 入库前停止：中断请求，不写库、不推进水位线，抛出 signal 的 reason（默认 AbortError）；
+     * - 入库之后才停止：照常返回结果并带 stopped，水位线推进到哪、autoArchive 就给到哪，
+     *   只省掉还没做的事件盒压缩与门牌整理。
+     */
+    signal?: AbortSignal;
+    /** 出错返回 null 时把原始错误交出来，由界面在原处说明；传了它就不再点亮「查看报错」 */
+    onError?: (error: unknown) => void;
     /** 测试或刚完成设置写入时可显式覆盖；常规路径会按 charId 从 IndexedDB 读取。 */
     waterline?: MemoryPalaceWaterlineConfig;
 }
@@ -2233,6 +2259,8 @@ export async function processNewMessages(
     onProgress?: (stage: string) => void,
     options: ProcessNewMessagesOptions = {},
 ): Promise<PipelineResult | null> {
+    const { signal } = options;
+    throwIfAborted(signal);
     if (!force && !options.manualMaintenanceStep && readMaintenanceSettings().enabled) return makeSkipResult('manual');
     // 并发锁：同一角色同时只能跑一次
     if (processingLocks.has(charId)) {
@@ -2339,14 +2367,15 @@ export async function processNewMessages(
                 }));
             }
         } catch { /* 非浏览器环境（测试）无 window */ }
-        onProgress?.(`正在整理 ${toProcess.length} 条对话...`);
+        onProgress?.(`正在整理 ${toProcess.length} 条对话`);
 
         // 5–8. 构建上下文 → LLM 提取 → 向量化（共用 extractAndStoreMemories）。
         //       skipDedup=true：聊天总结里"上周担心工作 / 这周担心工作"cosine 完全可能 > 0.9
         //       但是两件不同时间的事，cosine 去重会精准误杀；而 high-water-mark 已保证
         //       消息不会被重复处理，去重在这条路径上收益小、误伤大。
         const core = await extractAndStoreMemories(
-            toProcess, charId, charName, embeddingConfig, llmConfig, userName, onProgress, true,
+            toProcess, charId, charName, signal ? { ...embeddingConfig, signal } : embeddingConfig,
+            signal ? { ...llmConfig, signal } : llmConfig, userName, onProgress, true,
             true, // A failed batch must never be hidden by another batch's successful waterline advance.
         );
 
@@ -2401,17 +2430,29 @@ export async function processNewMessages(
         // 10–11. 建链 / EventBox / 纠正 / 巩固（共用 applyMemorySideEffects）
         await applyMemorySideEffects(
             charId, charName, core.memories, core.crossTimeLinks, core.eventBoxHints, core.corrections,
-            embeddingConfig, llmConfig, userName,
+            embeddingConfig, signal ? { ...llmConfig, signal } : llmConfig, userName,
         );
 
-        return pipelineResult;
+        return signal?.aborted ? { ...pipelineResult, stopped: true } : pipelineResult;
 
     } catch (err: any) {
-        console.error(`❌ [Pipeline] processNewMessages 失败 (charId=${charId}):`, err);
+        throwIfAborted(signal);
+        if (options.onError) {
+            logShownInPlace(`❌ [Pipeline] processNewMessages 失败 (charId=${charId})`, err);
+            options.onError(err);
+        } else console.error(`❌ [Pipeline] processNewMessages 失败 (charId=${charId}):`, err);
         return null;
     } finally {
         processingLocks.delete(charId);
     }
+}
+
+/** 失败批次对应的消息段（与 extractAndStoreMemories 的分批同口径） */
+function failedMessageRanges(messages: Message[], batches: PipelineResult['batches']): { from: number; to: number }[] {
+    return batches.filter(batch => !batch.ok).map(batch => {
+        const chunk = messages.slice((batch.index - 1) * EXTRACT_CHUNK_MESSAGES, batch.index * EXTRACT_CHUNK_MESSAGES);
+        return { from: chunk[0].id, to: chunk[chunk.length - 1].id };
+    });
 }
 
 /** 手动区间总结的结果 */
@@ -2428,10 +2469,14 @@ export interface RangeProcessResult {
      * 失败/空跑原因：
      * - 'lock'        该角色已有处理任务在跑（自动总结或另一次手动总结）
      * - 'empty'       选定区间没有可处理的语义消息
-     * - 'no_memories' LLM 一条记忆都没提取出来
-     * - 其它字符串    异常信息
+     * - 'no_memories' 各批都成功，但一条记忆都没提取出来
+     * - 其它字符串    异常信息，含各批提取失败的原因
      */
     error?: 'lock' | 'empty' | 'no_memories' | string;
+    /** error 是异常信息时的原始错误 */
+    cause?: unknown;
+    /** 提取失败的消息段，重试只跑它们 */
+    failedRanges?: { from: number; to: number }[];
 }
 
 /** 外部文本搬家到记忆宫殿的结果。 */
@@ -2445,6 +2490,8 @@ export interface ExternalMemoryImportResult {
     links: number;
     batches: import('./externalMemory').ExternalMemoryBatchResult[];
     error?: 'lock' | 'empty' | 'no_memories' | string;
+    /** error 是异常信息时的原始错误；某一批清洗失败时见 batches */
+    cause?: unknown;
 }
 
 /**
@@ -2509,14 +2556,14 @@ export async function importExternalMemoryText(
         try {
             const consistency = await checkModelConsistency(charId, embeddingConfig.model);
             if (consistency === 'mismatch') {
-                onProgress?.('检测到向量模型已更换，正在重建已有向量…');
+                onProgress?.('检测到向量模型已更换，正在重建已有向量');
                 await rebuildAllVectors(charId, embeddingConfig, getRemoteVectorConfig());
             }
         } catch (error: any) {
             console.warn(`🏰 [ExternalImport] 模型一致性检查失败（继续导入）: ${error?.message || error}`);
         }
 
-        onProgress?.(`正在生成 ${extraction.memories.length} 条向量记忆…`);
+        onProgress?.(`正在生成 ${extraction.memories.length} 条向量记忆`);
         const vectorResult = await vectorizeAndStore(
             extraction.memories,
             embeddingConfig,
@@ -2531,10 +2578,10 @@ export async function importExternalMemoryText(
 
         // 神经链接桥接只依赖真正写入的同批节点；先生成，避免可选关联步骤失败时丢掉双写。
         const archiveFragments = buildAutoArchiveFragments(justStored, 0)?.fragments || [];
-        onProgress?.(`正在建立 ${justStored.length} 条记忆的宫殿内部关联…`);
+        onProgress?.(`正在建立 ${justStored.length} 条记忆的宫殿内部关联`);
         let links: Awaited<ReturnType<typeof buildLinks>> = [];
         try {
-            links = await buildLinks(justStored, existingBefore, llmConfig);
+            links = await buildLinks(justStored, existingBefore, llmConfig.signal?.aborted ? null : llmConfig);
         } catch (error: any) {
             console.warn(`🏰 [ExternalImport] 建立关联失败，记忆与神经链接双写仍继续: ${error?.message || error}`);
         }
@@ -2557,7 +2604,9 @@ export async function importExternalMemoryText(
             batches: extraction.batches,
         };
     } catch (error: any) {
-        console.error(`❌ [ExternalImport] ${charName} 外部记忆导入失败:`, error);
+        throwIfAborted(llmConfig.signal);
+        // 原因随返回值交给界面在原处说明
+        console.warn('❌ [ExternalImport] 外部记忆导入失败:', error);
         return {
             stored: 0,
             skipped: 0,
@@ -2566,6 +2615,7 @@ export async function importExternalMemoryText(
             links: 0,
             batches: [],
             error: error?.message || String(error),
+            cause: error,
         };
     } finally {
         processingLocks.delete(charId);
@@ -2620,7 +2670,7 @@ export async function processMessageRange(
         }
 
         console.log(`🏰 [Pipeline] 手动区间总结开始：${toProcess.length} 条消息（id ${toProcess[0].id} ~ ${toProcess[toProcess.length - 1].id}），不碰水位线`);
-        onProgress?.(`正在整理 ${toProcess.length} 条对话...`);
+        onProgress?.(`正在整理 ${toProcess.length} 条对话`);
 
         // 提取 + 向量化（去重开启）
         const core = await extractAndStoreMemories(
@@ -2628,13 +2678,19 @@ export async function processMessageRange(
         );
 
         if (core.memories.length === 0) {
-            return { stored: 0, skipped: 0, processedMessages: toProcess.length, memories: [], batches: core.batches, error: 'no_memories' };
+            // 有批次请求失败时要报失败，不能说成这段对话没有可记的内容
+            const failed = core.batches.filter(batch => !batch.ok);
+            const error = failed.length ? `${failed.length}/${core.batches.length} 批提取失败：${failed[0].error || '未知错误'}` : 'no_memories';
+            return {
+                stored: 0, skipped: 0, processedMessages: toProcess.length, memories: [], batches: core.batches,
+                error, cause: failed[0]?.cause, failedRanges: failedMessageRanges(toProcess, core.batches),
+            };
         }
 
         // 关键：不更新水位线、不做自动归档。只跑入库后的副作用。
         await applyMemorySideEffects(
             charId, charName, core.memories, core.crossTimeLinks, core.eventBoxHints, core.corrections,
-            embeddingConfig, llmConfig, userName,
+            { ...embeddingConfig, signal: undefined }, llmConfig, userName, // 记忆已入库，后续只省模型请求
         );
 
         console.log(`✅ [Pipeline] 手动区间总结完成：新增 ${core.stored} 条，去重跳过 ${core.skipped} 条（水位线未改动）`);
@@ -2651,10 +2707,13 @@ export async function processMessageRange(
                 memoryNodeIds: core.memories.map(node => node.id),
             } : {}),
             batches: core.batches,
+            failedRanges: failedMessageRanges(toProcess, core.batches),
         };
     } catch (err: any) {
-        console.error(`❌ [Pipeline] processMessageRange 失败 (charId=${charId}):`, err);
-        return { stored: 0, skipped: 0, processedMessages: 0, memories: [], batches: [], error: err?.message || String(err || '未知错误') };
+        throwIfAborted(llmConfig.signal);
+        // 原因随返回值交给界面在原处说明
+        console.warn(`❌ [Pipeline] processMessageRange 失败 (charId=${charId}):`, err);
+        return { stored: 0, skipped: 0, processedMessages: 0, memories: [], batches: [], error: err?.message || String(err || '未知错误'), cause: err };
     } finally {
         processingLocks.delete(charId);
     }

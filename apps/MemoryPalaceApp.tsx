@@ -22,6 +22,8 @@ import { useFirstUseGuideStep, GUIDE_SULLY_ID } from '../utils/firstUseGuide';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import { useOS } from '../context/OSContext';
 import BackButton from '../components/os/BackButton';
+import SearchField from '../components/os/SearchField';
+import { memorySearchSummary, useMemorySearch } from '../hooks/useMemorySearch';
 import Switch from '../components/os/Switch';
 import {
     MemoryRoom, MemoryNode, ROOM_CONFIGS, ROOM_LABELS, getRoomLabel,
@@ -29,6 +31,7 @@ import {
     migrateOldMemories, runCognitiveDigestion, AUTO_DIGEST_ROUNDS, getDigestRoundCount,
     getAvailableMonths, getAvailableChunks,
     detectPersonalityStyle,
+    savePersonalityMemory,
     manuallyBindMemories, removeMemoryFromBox, unbindAllLiveMemories,
     reviveArchivedMemory,
     wipeAllMemoryPalace,
@@ -46,7 +49,8 @@ import {
     syncLinkedArchiveFragmentDates,
     batchUpdateMemoryDates,
 } from '../utils/memoryPalace';
-import type { Anticipation, MigrationProgress, DigestResult, MemoryLink, EventBox, DigestReport, PartialDateDraft } from '../utils/memoryPalace';
+import type { RangeProcessResult } from '../utils/memoryPalace/pipeline';
+import type { Anticipation, MigrationProgress, DigestResult, MemoryLink, EventBox, DigestReport, PartialDateDraft, PersonalityStyle } from '../utils/memoryPalace';
 import { confirmExportSafety } from '../utils/exportGuard';
 import type { CharacterAccommodationPolicy, CharacterProfile, MemoryPalaceWaterlinePreset, Message } from '../types';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
@@ -61,6 +65,12 @@ import {
     getRangeSelectionHint,
 } from '../utils/memoryPalace/rangeSelection';
 import { trackEvent } from '../utils/analytics';
+import { writeBackToCharacter } from '../utils/characterWriteBack';
+import { runGeneration, type GenerationOutcome } from '../utils/generationRuns';
+import { failureText, memoryRunKey, partialFailure, recallRunInput, rememberRunInput } from '../utils/memoryRuns';
+import { useGeneration, type Generation } from '../hooks/useGeneration';
+import { useRunInputs } from '../hooks/useRunInputs';
+import GenerationStatus from '../components/os/GenerationStatus';
 import { saveMemoryPalaceExport } from '../utils/memoryPalace/saveExport';
 import {
     EXTERNAL_MEMORY_MAX_CHARS,
@@ -543,6 +553,24 @@ const StatusMessage: React.FC<{ msg: string | null | undefined; style?: React.CS
     );
 };
 
+const migrationLabel = ({ phase, current, total, currentMonth }: MigrationProgress): string => ({
+    grouping: '正在按月分组',
+    extracting: `正在提取 ${currentMonth ?? ''}，第 ${current} / ${total} 个时段`,
+    vectorizing: `正在向量化 ${currentMonth ?? ''}，第 ${current} / ${total} 个时段`,
+    linking: '正在建立记忆关联',
+    done: '正在收尾',
+})[phase];
+
+/** 列表里每一项各有自己的生成状态，hook 不能写在循环里，用它包一层 */
+const RunState: React.FC<{
+    runKey: string;
+    onSettled?: (outcome: GenerationOutcome) => void;
+    children: (run: Generation) => React.ReactNode;
+}> = ({ runKey, onSettled, children }) => <>{children(useGeneration(runKey, { onSettled }))}</>;
+
+/** 历史同步停在半路的记号：角色卡片据此给出「继续」 */
+const historySyncPendingKey = (charId: string) => `${memoryRunKey.historySync(charId)}:pending`;
+
 const ROOM_COLORS: Record<MemoryRoom, string> = {
     living_room: '#22c55e',
     bedroom: '#ec4899',
@@ -554,6 +582,10 @@ const ROOM_COLORS: Record<MemoryRoom, string> = {
 };
 
 // ─── 通用样式 ─────────────────────────────────────────
+
+/** 搜索结果最多显示的条数；总数另外写明。 */
+const GLOBAL_SEARCH_LIMIT = 20;
+const LINK_SEARCH_LIMIT = 8;
 
 const inputClass = "w-full bg-white/50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm font-mono text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-1 focus:ring-violet-300 transition-all";
 const labelClass = "text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5 block pl-1";
@@ -774,6 +806,49 @@ export default function MemoryPalaceApp() {
     const [selectGroupId, setSelectGroupId] = useState(GROUP_FILTER_ALL); // 选角色页的分组筛选
 
     const [view, setView] = useState<'picker' | 'palace' | 'pixelHome' | 'room' | 'memory' | 'settings' | 'globalSettings' | 'all' | 'boxes'>(() => guideStep === 1 ? 'globalSettings' : 'picker');
+
+    // ─── 生成状态：按角色记在模块里，离开页面再回来仍可见、可停 ───
+    useRunInputs();
+    const refreshStats = () => { void loadStats(); };
+    const digestRun = useGeneration(memoryRunKey.digest(char?.id || ''), {
+        onSettled: () => {
+            refreshStats();
+            // 消化日志面板开着的话，刷新出刚落的这条报告
+            if (char && digestReports !== null) {
+                void DigestReportDB.getByCharId(char.id).then(setDigestReports, error => console.warn('[记忆宫殿] 消化日志刷新失败', error));
+            }
+        },
+    });
+    const platesRun = useGeneration(memoryRunKey.plates(char?.id || ''));
+    const migrateRun = useGeneration(memoryRunKey.migrate(char?.id || ''), { onSettled: refreshStats });
+    const rangeRun = useGeneration(memoryRunKey.chatRange(char?.id || ''), { onSettled: refreshStats });
+    const externalRun = useGeneration(memoryRunKey.externalImport(char?.id || ''), {
+        onSettled: refreshStats,
+    });
+    // 没导入成功的原文跟着角色留着，回来能直接重试；写入成功时这份会清掉，输入框跟着清空
+    // （入库后才点停止的也算写入成功，留着会被再导入一遍）
+    const pendingImport = recallRunInput<string>(memoryRunKey.externalImport(char?.id || ''));
+    const shownImport = useRef(pendingImport);
+    useEffect(() => {
+        const previous = shownImport.current;
+        shownImport.current = pendingImport;
+        if (pendingImport) setExternalMemoryText(pendingImport);
+        else if (previous) setExternalMemoryText(text => text.trim() === previous ? '' : text);
+    }, [char?.id, pendingImport]);
+    /** 成功结果和「请先配置」这类说明，同样按状态键留着，写在各自的按钮上方 */
+    const setNote = (key: string, text: string | null) => { rememberRunInput(`${key}:note`, text ?? undefined); };
+    const retryRange = () => void runRangeSummary(recallRunInput(memoryRunKey.chatRange(char?.id || '')));
+    // 停止后还要把已迁移的记忆建好关联才算收尾，这期间不能开新一轮，否则旧的会把过时的剩余批次写回来
+    const migrationWrapping = !migrateRun.running && !!recallRunInput(`${memoryRunKey.migrate(char?.id || '')}:active`);
+    const migrationRest = recallRunInput<string[]>(`${memoryRunKey.migrate(char?.id || '')}:rest`);
+    const renderRun = (run: Generation, key: string, onRetry: () => void, className = 'mb-2') => {
+        const text = recallRunInput<string>(`${key}:note`);
+        const tone = text?.startsWith('[ok]') ? '#16a34a' : text?.startsWith('[err]') ? '#dc2626' : text?.startsWith('[warn]') ? '#d97706' : '#6b7280';
+        return <>
+            {text && !run.running && <div className={className} style={{ fontSize: 12, color: tone }}><StatusMessage msg={text} /></div>}
+            <GenerationStatus layout="inline" className={className} generation={run} onRetry={onRetry} />
+        </>;
+    };
     useEffect(() => {
         const reveal = () => {
             if (guideStep === 1) setView('globalSettings');
@@ -811,12 +886,8 @@ export default function MemoryPalaceApp() {
     const [boxNameDraft, setBoxNameDraft] = useState('');
     const [boxTagsDraft, setBoxTagsDraft] = useState('');
     const [savingBox, setSavingBox] = useState(false);
-    const [regeneratingBoxId, setRegeneratingBoxId] = useState<string | null>(null);
 
     // 迁移状态
-    const [migrating, setMigrating] = useState(false);
-    const [migrationProgress, setMigrationProgress] = useState<MigrationProgress | null>(null);
-    const [migrationResult, setMigrationResult] = useState<string | null>(null);
 
     // 月份选择（导入旧记忆）
     const [availableMonths, setAvailableMonths] = useState<string[]>([]);
@@ -829,15 +900,13 @@ export default function MemoryPalaceApp() {
     const [rangeModalOpen, setRangeModalOpen] = useState(false);
     const [rangeMessages, setRangeMessages] = useState<Message[]>([]);
     const [rangeLoading, setRangeLoading] = useState(false);
+    const [rangeFailed, setRangeFailed] = useState(false);
     const [rangeQuery, setRangeQuery] = useState('');
     const [rangePage, setRangePage] = useState(0); // 当前页（0 起）
     const [rangeStartId, setRangeStartId] = useState<number | null>(null);
     const [rangeEndId, setRangeEndId] = useState<number | null>(null);
     // 点一条消息先进入"待确认"，弹出[设为起点/设为终点]，避免误触
     const [rangePendingId, setRangePendingId] = useState<number | null>(null);
-    const [rangeRunning, setRangeRunning] = useState(false);
-    const [rangeProgress, setRangeProgress] = useState('');
-    const [rangeResult, setRangeResult] = useState<string | null>(null);
     const [rangeCursor, setRangeCursor] = useState<{ beforeId?: number; afterId?: number }>({});
     const [rangeHasOlder, setRangeHasOlder] = useState(false);
     const [rangeHasNewer, setRangeHasNewer] = useState(false);
@@ -845,6 +914,7 @@ export default function MemoryPalaceApp() {
         if (!rangeModalOpen || !char) { setRangeMessages([]); return; }
         const controller = new AbortController();
         setRangeLoading(true);
+        setRangeFailed(false);
         setRangePendingId(null);
         const timer = setTimeout(() => {
             void loadRangeMessagePage(char.id, { ...rangeCursor, query: rangeQuery, limit: RANGE_PAGE_SIZE, signal: controller.signal })
@@ -855,7 +925,9 @@ export default function MemoryPalaceApp() {
                     setRangeHasNewer(rangeCursor.beforeId !== undefined || (rangeCursor.afterId !== undefined && result.hasMore));
                 }).catch(error => {
                     if (controller.signal.aborted) return;
+                    console.warn('[MemoryPalace] 手动总结选范围时读取聊天记录失败', error);
                     setRangeMessages([]);
+                    setRangeFailed(true);
                     setRangeHasOlder(false);
                     setRangeHasNewer(false);
                     addToast('加载聊天记录失败：' + (error?.message || error), 'error');
@@ -864,7 +936,7 @@ export default function MemoryPalaceApp() {
         return () => { clearTimeout(timer); controller.abort(); };
     }, [rangeModalOpen, char?.id, rangeCursor, rangeQuery]);
     // 完成后的结果弹窗（逐条列出新增记忆，和水位线总结一致）
-    const [rangeResultData, setRangeResultData] = useState<import('../utils/memoryPalace/pipeline').RangeProcessResult | null>(null);
+    const [rangeResultData, setRangeResultData] = useState<RangeProcessResult | null>(null);
 
     // 全部记忆视图与列表滚动位置保持
     const [allNodes, setAllNodes] = useState<MemoryNode[]>([]);
@@ -893,51 +965,49 @@ export default function MemoryPalaceApp() {
         }
     }, [view, selectedRoom]);
 
-    // 认知消化状态
-    const [digesting, setDigesting] = useState(false);
-    const [digestResult, setDigestResult] = useState<string | null>(null);
     // 消化日志：null=未打开；[]=打开但没有记录
     const [digestReports, setDigestReports] = useState<DigestReport[] | null>(null);
     const [expandedReportId, setExpandedReportId] = useState<string | null>(null);
     useEffect(() => { setDigestReports(null); setExpandedReportId(null); }, [char?.id]);
     // 门牌历史回填（老用户把积压立牌）
-    const [bootstrapping, setBootstrapping] = useState(false);
-    const [bootstrapStatus, setBootstrapStatus] = useState<string | null>(null);
 
     const handleBootstrapPlates = async () => {
-        if (!char || bootstrapping) return;
+        if (!char || platesRun.running) return;
         const lightApi = resolveMemoryPalaceLlm(memoryPalaceConfig.lightLLM, apiConfig);
+        const key = memoryRunKey.plates(char.id);
         if (!hasRunnableMemoryPalaceLlm(lightApi)) {
-            setBootstrapStatus('[err]请先在设置中配置主 API 或在记忆宫殿设置中配置副 API');
+            setNote(key, '[err]请先在设置中配置主 API 或在记忆宫殿设置中配置副 API');
             return;
         }
-        setBootstrapping(true);
-        setBootstrapStatus(null);
+        setNote(key, null);
         trackEvent('整理历史记忆到门牌');
-        try {
+        await platesRun.run('正在读取历史记忆', async gen => {
             // 每按一次只清一小段（断点续传）：上千条记忆的用户不会被一长串批次吓到，
             // 也随时可以停——进度存在本地，下次按继续
             const MANUAL_BATCHES_PER_PRESS = 5;
-            const result = await bootstrapPlatesFromHistory(char.id, char.name, userProfile?.name, lightApi, {
-                startBatch: getBootstrapResume(char.id),
+            const result = await bootstrapPlatesFromHistory(char.id, char.name, userProfile?.name, { ...lightApi, signal: gen.signal }, {
+                ...getBootstrapResume(char.id),
                 maxBatches: MANUAL_BATCHES_PER_PRESS,
-                onProgress: (done, total) => setBootstrapStatus(`正在整理第 ${done}/${total} 批历史记忆…（请留在本页）`),
+                onProgress: (batch, total) => gen.progress(`正在整理第 ${batch} 批历史记忆，共 ${total} 批`),
             });
-            if (result.totalLines === 0) {
-                setBootstrapStatus('记忆宫殿中暂无可整理到门牌的历史记忆');
-            } else if (result.complete) {
+            // 停在半路也要记进度，已整理的批次不再重来
+            if (result.complete) {
                 markPlateBootstrapDone(char.id);
                 clearBootstrapResume(char.id);
-                setBootstrapStatus(`[ok]历史记忆已全部整理（共 ${result.neededBatches} 批），更新 ${result.updated.length} 块门牌，可前往神经链接「门牌」页查看`);
-            } else {
-                setBootstrapResume(char.id, result.nextBatch);
-                setBootstrapStatus(`[ok]本次整理了 ${result.batches} 批（总进度 ${result.nextBatch}/${result.neededBatches}），更新 ${result.updated.length} 块门牌。再次点击可继续`);
+            } else if (result.totalLines > 0) {
+                setBootstrapResume(char.id, result.nextBatch, result.failedBatches);
             }
-        } catch (err: any) {
-            setBootstrapStatus(`[err]整理失败：${err?.message || err}（请重试，已整理的部分不会重复计入）`);
-        } finally {
-            setBootstrapping(false);
-        }
+            const progress = `总进度 ${result.nextBatch - result.failedBatches.length}/${result.neededBatches}`;
+            if (result.failures.length > 0) {
+                throw partialFailure({ done: result.batches, failed: result.failures.length, unit: '批', error: result.failures[0].cause });
+            }
+            if (gen.signal.aborted && result.batches === 0) return;
+            setNote(key, result.totalLines === 0
+                ? '记忆宫殿中暂无可整理到门牌的历史记忆'
+                : result.complete
+                    ? `[ok]历史记忆已全部整理（共 ${result.neededBatches} 批），更新 ${result.updated.length} 块门牌，可前往神经链接「门牌」页查看`
+                    : `[ok]本次整理了 ${result.batches} 批（${progress}），更新 ${result.updated.length} 块门牌。再次点击可继续`);
+        });
     };
 
 
@@ -957,9 +1027,6 @@ export default function MemoryPalaceApp() {
     const importInputRef = React.useRef<HTMLInputElement>(null);
     // 从其它应用搬来的原始文本：同一次清洗结果双写向量宫殿与神经链接角色档案。
     const [externalMemoryText, setExternalMemoryText] = useState('');
-    const [externalImporting, setExternalImporting] = useState(false);
-    const [externalImportProgress, setExternalImportProgress] = useState('');
-    const [externalImportResult, setExternalImportResult] = useState<string | null>(null);
     const externalLengthInfo = useMemo(
         () => getExternalMemoryLengthInfo(externalMemoryText),
         [externalMemoryText],
@@ -971,16 +1038,13 @@ export default function MemoryPalaceApp() {
     const [loadingLinks, setLoadingLinks] = useState(false);
     const [showLinkSearch, setShowLinkSearch] = useState(false);
     const [linkSearchQuery, setLinkSearchQuery] = useState('');
-    const [linkSearchResults, setLinkSearchResults] = useState<MemoryNode[]>([]);
+    const linkSearch = useMemorySearch(char?.id, linkSearchQuery);
 
     // 全局搜索状态
     const [globalSearchQuery, setGlobalSearchQuery] = useState('');
-    const [globalSearchResults, setGlobalSearchResults] = useState<MemoryNode[]>([]);
-    const globalSearchTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+    const { results: globalSearchResults, setResults: setGlobalSearchResults, status: globalSearchStatus } = useMemorySearch(char?.id, globalSearchQuery);
 
     // 全自动记忆（自动归档）catch-up 状态：按角色 id 分别记录
-    const [autoArchiveSyncingId, setAutoArchiveSyncingId] = useState<string | null>(null);
-    const [autoArchiveSyncProgress, setAutoArchiveSyncProgress] = useState('');
     const [waterlineEditorCharId, setWaterlineEditorCharId] = useState<string | null>(null);
 
     // 全自动记忆的历史消息同步确认弹窗（替代原生 confirm）
@@ -1097,10 +1161,27 @@ export default function MemoryPalaceApp() {
     }, []);
 
     // 人格风格 + 反刍倾向 检测
-    const [detectingPersonality, setDetectingPersonality] = useState(false);
-    const [pendingPersonality, setPendingPersonality] = useState<{ style: string; ruminationTendency: number; reasoning: string } | null>(null);
-    // pendingPersonality 绑定到产生它的角色 id，防止切角色后把旧结果应用到新角色
-    const [pendingPersonalityCharId, setPendingPersonalityCharId] = useState<string | null>(null);
+    // 结果要等用户确认，跟状态键一起留在模块里：等待期间离开页面，回来仍能确认
+    const personalityKey = memoryRunKey.personality(char?.id || '');
+    const personalityRun = useGeneration(personalityKey);
+    const pendingPersonality = recallRunInput<{ style: PersonalityStyle; ruminationTendency: number; reasoning: string }>(personalityKey);
+    const clearPendingPersonality = () => { rememberRunInput(personalityKey, undefined); };
+    const detectPersonality = (target: CharacterProfile) => {
+        const key = memoryRunKey.personality(target.id);
+        const llm = resolveMemoryPalaceLlm(memoryPalaceConfig.lightLLM, apiConfig);
+        const persona = [target.systemPrompt || '', target.worldview || ''].filter(Boolean).join('\n');
+        return runGeneration(key, '正在分析性格特征', async gen => {
+            try {
+                const result = await detectPersonalityStyle(target.id, target.name, persona, { ...llm, signal: gen.signal });
+                gen.commit();
+                rememberRunInput(key, result);
+            } catch (error) {
+                // 失败或停止后不再自动检测，避免每次进来都调一次模型；设置里可手动评估
+                localStorage.setItem(`mp_personality_tried_${target.id}`, '1');
+                throw error;
+            }
+        });
+    };
     // 统一解析宫殿副 API（留空时自动回退主 API，绑定预设时实时取最新快照）
     const resolvedPalaceLlm = useMemo(
         () => resolveMemoryPalaceLlm(memoryPalaceConfig?.lightLLM, apiConfig),
@@ -1109,14 +1190,6 @@ export default function MemoryPalaceApp() {
     const resolvedPalaceLlmUrl = resolvedPalaceLlm.baseUrl?.trim() || '';
     const resolvedPalaceLlmKey = resolvedPalaceLlm.apiKey || '';
     const resolvedPalaceLlmModel = resolvedPalaceLlm.model?.trim() || '';
-
-    // 切换角色时清掉上一个角色遗留的待确认结果
-    useEffect(() => {
-        if (pendingPersonalityCharId && pendingPersonalityCharId !== char?.id) {
-            setPendingPersonality(null);
-            setPendingPersonalityCharId(null);
-        }
-    }, [char?.id, pendingPersonalityCharId]);
 
     useEffect(() => {
         if (!char || (char as any).personalityStyle) return;
@@ -1128,59 +1201,21 @@ export default function MemoryPalaceApp() {
         if (localStorage.getItem(skipKey)) return;
         if (!resolvedPalaceLlmUrl || !resolvedPalaceLlmModel) return;
 
-        // 切换角色时，丢弃旧角色尚未返回的检测结果，避免把 A 的人格应用到 B
-        let cancelled = false;
-        const detectingCharId = char.id;
-
-        setDetectingPersonality(true);
-        const persona = [char.systemPrompt || '', char.worldview || ''].filter(Boolean).join('\n');
-        detectPersonalityStyle(detectingCharId, char.name, persona, {
-            baseUrl: resolvedPalaceLlmUrl,
-            apiKey: resolvedPalaceLlmKey,
-            model: resolvedPalaceLlmModel,
-        })
-            .then(result => {
-                if (cancelled) return;
-                setPendingPersonality(result);
-                setPendingPersonalityCharId(detectingCharId);
-            })
-            .catch(e => {
-                if (cancelled) return;
-                console.warn('🎭 性格检测失败:', e.message);
-                // 标记已尝试，避免重复弹窗；用户可在设置里手动调整
-                localStorage.setItem(skipKey, '1');
-            })
-            .finally(() => {
-                if (!cancelled) setDetectingPersonality(false);
-            });
-
-        return () => { cancelled = true; };
+        if (pendingPersonality || personalityRun.failure) return;
+        void detectPersonality(char);
         // 依赖用原始字符串字段，避免配置对象每次新引用都重跑
     }, [char?.id, (char as any)?.personalityStyle, view, resolvedPalaceLlmUrl, resolvedPalaceLlmKey, resolvedPalaceLlmModel]);
 
-    // 手动触发 AI 评估（认知参数设置区的按钮）。和自动检测共用 detecting/pending
-    // 两个状态，所以结果同样走"分析中 → 确认"两屏流程。副 API 没配时退回主 API。
+    // 手动触发 AI 评估（认知参数设置区的按钮）。和自动检测共用一个状态键，
+    // 所以结果同样走"分析中 → 确认"两屏流程。副 API 没配时退回主 API。
     const manualDetectPersonality = () => {
-        if (!char || detectingPersonality) return;
-        const llm = resolveMemoryPalaceLlm(memoryPalaceConfig.lightLLM, apiConfig);
-        if (!hasRunnableMemoryPalaceLlm(llm)) {
+        if (!char || personalityRun.running) return;
+        if (!hasRunnableMemoryPalaceLlm(resolveMemoryPalaceLlm(memoryPalaceConfig.lightLLM, apiConfig))) {
             addToast('请先在设置中配置主 API 或在记忆宫殿设置中配置副 API', 'error');
             return;
         }
-        const detectingCharId = char.id;
-        const persona = [char.systemPrompt || '', char.worldview || ''].filter(Boolean).join('\n');
-        setDetectingPersonality(true);
         trackEvent('评估角色认知参数');
-        detectPersonalityStyle(detectingCharId, char.name, persona, llm)
-            .then(result => {
-                setPendingPersonality(result);
-                setPendingPersonalityCharId(detectingCharId);
-            })
-            .catch(e => {
-                console.warn('🎭 手动性格评估失败:', e?.message || e);
-                addToast(`评估失败：${e?.message || e}`, 'error');
-            })
-            .finally(() => setDetectingPersonality(false));
+        void detectPersonality(char);
     };
 
     // 判断是否已配置（使用全局配置）
@@ -1405,8 +1440,8 @@ export default function MemoryPalaceApp() {
      * 用盒内全部 archived + live 原始节点重新生成 summary。
      * 数据层保证 Embedding 成功后才覆盖旧正文；这里负责确认、忙碌态和刷新 UI。
      */
-    const handleRegenerateBoxSummary = async (box: EventBox) => {
-        if (!char || regeneratingBoxId) return;
+    const handleRegenerateBoxSummary = async (box: EventBox, confirmed = false) => {
+        if (!char) return;
         const lightApi = resolveMemoryPalaceLlm(memoryPalaceConfig.lightLLM, apiConfig);
         const embedding = memoryPalaceConfig.embedding;
         if (!hasRunnableMemoryPalaceLlm(lightApi)) {
@@ -1426,7 +1461,7 @@ export default function MemoryPalaceApp() {
             addToast('盒内没有可用于重新整合的原始记忆', 'error');
             return;
         }
-        const confirmed = await requestConfirm({
+        if (!confirmed && !await requestConfirm({
             title: `重新整合「${box.name || '未命名事件'}」？`,
             message: (
                 <span className="whitespace-pre-line">
@@ -1435,43 +1470,30 @@ export default function MemoryPalaceApp() {
             ),
             confirmText: '重新整合',
             variant: 'warning',
-        });
-        if (!confirmed) return;
+        })) return;
 
-        setRegeneratingBoxId(box.id);
-        try {
+        await runGeneration(memoryRunKey.eventBox(box.id), '正在重新整合回忆', async gen => {
             const result = await regenerateEventBoxSummary(
-                box.id,
-                lightApi,
-                embedding,
-                char.name,
-                userProfile?.name,
-                remoteVectorConfig,
-                );
-
-            const fresh = result.box;
-            const live = (await Promise.all(
-                fresh.liveMemoryIds.map(id => MemoryNodeDB.getById(id)),
-            )).filter((node): node is MemoryNode => Boolean(node));
-            const archived = (await Promise.all(
-                fresh.archivedMemoryIds.map(id => MemoryNodeDB.getById(id)),
-            )).filter((node): node is MemoryNode => Boolean(node));
-            setBoxMembers(prev => ({
-                ...prev,
-                [fresh.id]: { summary: result.summary, live, archived },
-            }));
-
-            const boxes = await EventBoxDB.getByCharId(char.id);
-            boxes.sort((a, b) => b.updatedAt - a.updatedAt);
-            setAllBoxes(boxes);
-            setSelectedNode(prev => prev?.id === result.summary.id ? result.summary : prev);
-            await loadStats();
+                box.id, { ...lightApi, signal: gen.signal }, embedding, char.name, userProfile?.name, remoteVectorConfig,
+            );
             addToast(`已重新整合并归档 ${result.sourceCount} 条原始记忆，语义向量已更新`, 'success');
-        } catch (e: any) {
-            addToast(`重新整合失败：${e?.message || e}`, 'error');
-        } finally {
-            setRegeneratingBoxId(null);
-        }
+        });
+    };
+
+    /** 重新整合结束后按库里最新的刷新这个盒子；发起时的页面可能已经离开过 */
+    const refreshRegeneratedBox = async (boxId: string, charId: string) => {
+        const fresh = await EventBoxDB.getById(boxId);
+        if (!fresh) return;
+        const load = async (ids: string[]) => (await Promise.all(ids.map(id => MemoryNodeDB.getById(id))))
+            .filter((node): node is MemoryNode => Boolean(node));
+        const [[summary = null], live, archived] = await Promise.all([
+            load(fresh.summaryNodeId ? [fresh.summaryNodeId] : []), load(fresh.liveMemoryIds), load(fresh.archivedMemoryIds),
+        ]);
+        setBoxMembers(prev => ({ ...prev, [fresh.id]: { summary, live, archived } }));
+        const boxes = await EventBoxDB.getByCharId(charId);
+        setAllBoxes(boxes.sort((a, b) => b.updatedAt - a.updatedAt));
+        setSelectedNode(prev => summary && prev?.id === summary.id ? summary : prev);
+        await loadStats();
     };
 
     /** 一键移出某 box 的所有活节点（应急出口：压缩连续失败导致活池堆到几十条时用）。
@@ -1700,10 +1722,10 @@ export default function MemoryPalaceApp() {
             );
             const updated = result.node;
             syncUpdatedNodesInLists([updated]);
-            const nextLinkedMemories = syncLinkedArchiveFragmentDates(char.memories, [updated]);
-            if (nextLinkedMemories) {
-                updateCharacter(char.id, { memories: nextLinkedMemories });
-            }
+            updateCharacter(char.id, latest => {
+                const memories = syncLinkedArchiveFragmentDates(latest.memories, [updated]);
+                return memories ? { memories } : {};
+            });
             setEditDateDraft(EMPTY_PARTIAL_DATE_DRAFT);
             setEditing(false);
             addToast(
@@ -1912,6 +1934,7 @@ export default function MemoryPalaceApp() {
         if (!target) return;
 
         if (!on) {
+            rememberRunInput(historySyncPendingKey(charId), undefined);
             updateCharacter(charId, {
                 autoArchiveEnabled: false,
                 contextRangeMode: 'manual',
@@ -2014,73 +2037,25 @@ export default function MemoryPalaceApp() {
     };
 
     // 全自动记忆：用户点「立即同步历史消息」后跑的循环逻辑
-    const runAutoArchiveCatchUp = async (params: {
-        charId: string;
-        charName: string;
-        unprocessedCount: number;
-        mpEmb: any;
-        mpLLM: any;
-    }) => {
-        const { charId, charName, unprocessedCount, mpEmb, mpLLM } = params;
-        const target = characters.find(c => c.id === charId);
-        if (!target) return;
-
-        const {
-            getMemoryPalaceHighWaterMark,
-            getMemoryPalaceUnprocessedBufferCount,
-            processNewMessages,
-            mergePalaceFragmentsIntoMemories,
-        } = await import('../utils/memoryPalace/pipeline');
-
-        setAutoArchiveSyncingId(charId);
-        setAutoArchiveSyncProgress(`准备中... (${unprocessedCount} 条)`);
-        try {
-            const MAX_ROUNDS = 50;
-            let accumulatedMemories = (target as any).memories ? [...(target as any).memories] : [];
-            let latestHideBefore = (target as any).hideBeforeMessageId;
-            let totalProcessed = 0;
-
-            for (let round = 1; round <= MAX_ROUNDS; round++) {
-                const curHwm = getMemoryPalaceHighWaterMark(charId);
-                // 用 pipeline 的真实缓冲区口径（排除该角色档位的热区），避免把热区
-                // 当未同步反复重试——下面的 force=true 调用其实也只会处理缓冲区，
-                // 用同一口径循环才能正确收敛。
-                const remaining = await getMemoryPalaceUnprocessedBufferCount(charId);
-                if (remaining < 10) break;
-                setAutoArchiveSyncProgress(`第 ${round} 轮：剩余 ${remaining} 条`);
-
-                // processNewMessages 忽略首个参数（内部直接从 DB 加载），传 [] 即可
-                const result = await processNewMessages([], charId, charName, mpEmb, mpLLM, userProfile.name, true);
-
-                // 软跳过：缓冲区没到阈值 / 热区还没被挤出 / 已有任务在跑 —— 不是 palace 失败
-                if (result?.skipReason) {
-                    if (result.skipReason !== 'lock') {
-                        addToast('当前聊天不足以触发总结，请继续聊天', 'info');
-                    }
-                    break;
-                }
-
-                if (result?.autoArchive) {
-                    accumulatedMemories = mergePalaceFragmentsIntoMemories(accumulatedMemories, result.autoArchive.fragments);
-                    latestHideBefore = result.autoArchive.hideBeforeMessageId;
-                }
-
-                const newHwm = getMemoryPalaceHighWaterMark(charId);
-                if (newHwm <= curHwm) {
-                    addToast('同步中断：记忆宫殿处理失败，请检查副 API 配置', 'error');
-                    break;
-                }
-                totalProcessed += result?.processedMessages || 0;
-            }
-
-            updateCharacter(charId, { memories: accumulatedMemories, hideBeforeMessageId: latestHideBefore } as any);
-            addToast(`历史消息同步完成，处理了 ${totalProcessed} 条消息`, 'success');
-        } catch (e: any) {
-            addToast(`同步失败：${e?.message || '未知错误'}（开关保持开启，后续会按常规进度处理）`, 'error');
-        } finally {
-            setAutoArchiveSyncingId(null);
-            setAutoArchiveSyncProgress('');
-        }
+    const syncHistory = (charId: string, charName: string) => {
+        const embedding = memoryPalaceConfig?.embedding;
+        const llm = resolveMemoryPalaceLlm(memoryPalaceConfig?.lightLLM, apiConfig);
+        const pendingKey = historySyncPendingKey(charId);
+        rememberRunInput(pendingKey, true);
+        return runGeneration(memoryRunKey.historySync(charId), '正在同步历史消息', async gen => {
+            const { syncHistoryToMemory } = await import('../utils/memoryPalace/historySync');
+            const { status, processed, cause } = await syncHistoryToMemory({
+                charId, charName, embedding, llm, userName: userProfile.name, signal: gen.signal,
+                onRound: (round, remaining) => gen.progress(`正在同步第 ${round} 轮，剩余 ${remaining} 条`),
+            });
+            const kept = processed ? `已同步 ${processed} 条消息` : '';
+            if (status === 'done') addToast(`历史消息同步完成，处理了 ${processed} 条消息`, 'success');
+            else if (status === 'insufficient') addToast('当前聊天不足以触发总结，请继续聊天', 'info');
+            else if (status === 'stopped') addToast('角色已删除或全自动记忆已关闭，同步已停止', 'info');
+            else if (status === 'busy') throw new Error(`该角色有其他记忆任务正在运行。${kept ? `${kept}，` : ''}请稍后重试。`);
+            else if (status === 'failed') throw new Error(`历史消息同步中断。${kept ? `${kept}，其余未处理。` : ''}原因：${failureText(cause)}`);
+            if (status !== 'cancelled') rememberRunInput(pendingKey, undefined);
+        });
     };
 
     const flushRemoteVectorDraft = (draft: { url: string; key: string }) => {
@@ -2218,9 +2193,7 @@ export default function MemoryPalaceApp() {
         trackEvent('打开手动区间总结面板');
         setRangeModalOpen(true);
         setRangeLoading(true);
-        setRangeResult(null);
         setRangeResultData(null);
-        setRangeProgress('');
         setRangeStartId(null);
         setRangeEndId(null);
         setRangePendingId(null);
@@ -2241,10 +2214,10 @@ export default function MemoryPalaceApp() {
         setRangePendingId(null);
     };
 
-    // 跑一次区间总结：调 processMessageRange，全程不碰水位线
-    const runRangeSummary = async () => {
-        if (!char || rangeRunning) return;
-        if (rangeStartId == null || rangeEndId == null) {
+    // 跑一次区间总结：调 processMessageRange，全程不碰水位线。retry：只补上次失败的那几段
+    const runRangeSummary = async (retry?: { from: number; to: number }[]) => {
+        if (!char || rangeRun.running) return;
+        if (!retry && (rangeStartId == null || rangeEndId == null)) {
             addToast('请先选择起点和终点', 'info');
             return;
         }
@@ -2259,119 +2232,147 @@ export default function MemoryPalaceApp() {
             return;
         }
 
-        const lo = Math.min(rangeStartId, rangeEndId);
-        const hi = Math.max(rangeStartId, rangeEndId);
-
-        setRangeRunning(true);
-        setRangeResult(null);
-        setRangeProgress('准备中...');
+        const ranges = retry ?? [{ from: Math.min(rangeStartId!, rangeEndId!), to: Math.max(rangeStartId!, rangeEndId!) }];
+        const key = memoryRunKey.chatRange(char.id);
+        setNote(key, null);
+        rememberRunInput(key, ranges);
         trackEvent('运行手动区间总结');
-        try {
+        const result = await rangeRun.run('正在读取聊天记录', async gen => {
             const { processMessageRange } = await import('../utils/memoryPalace/pipeline');
-            const r = await processMessageRange(
-                char.id, char.name, emb, llm, lo, hi, userProfile?.name || '',
-                (s) => setRangeProgress(s),
-            );
-            if (r.error === 'lock') {
-                setRangeResult('[err]有其它记忆任务正在运行，请稍后再试');
-            } else if (r.error === 'empty') {
-                setRangeResult('[err]选定区间没有可处理的消息');
-            } else if (r.error === 'no_memories') {
-                setRangeResult('[warn]该段对话未提取到新记忆（可能内容过于零散，或记忆已存在）');
-            } else if (r.error) {
-                setRangeResult(`[err]总结失败：${r.error}`);
-            } else {
-                setRangeResult(`[ok]完成！新增 ${r.stored} 条记忆${r.skipped > 0 ? `，${r.skipped} 条因重复跳过` : ''}（处理了 ${r.processedMessages} 条消息，未改动水位线）`);
-                // 弹出"记忆整理完成"结果弹窗（逐条列出新增内容，和水位线总结一致）
-                setRangeResultData(r);
-                // 复位选择，避免误点再跑同一段
-                setRangeStartId(null);
-                setRangeEndId(null);
-                setRangePendingId(null);
+            const total = { stored: 0, skipped: 0, processedMessages: 0, memories: [], batches: [] } as RangeProcessResult;
+            const failedRanges: { from: number; to: number }[] = [];
+            for (const range of ranges) {
+                const r = await processMessageRange(
+                    char.id, char.name, { ...emb, signal: gen.signal }, { ...llm, signal: gen.signal }, range.from, range.to, userProfile?.name || '',
+                    stage => gen.progress(stage),
+                );
+                if (r.error === 'lock') throw new Error('该角色有其他记忆任务正在运行。请稍后再试。');
+                if (r.error === 'empty') throw new Error('选定区间没有可处理的消息。请重新选择。');
+                if (r.error && r.error !== 'no_memories' && r.batches.length === 0) throw r.cause ?? new Error(r.error);
+                total.stored += r.stored;
+                total.skipped += r.skipped;
+                total.processedMessages += r.processedMessages;
+                total.memories.push(...r.memories);
+                total.batches.push(...r.batches);
+                failedRanges.push(...r.failedRanges ?? []);
+                rememberRunInput(key, [...failedRanges, ...ranges.slice(ranges.indexOf(range) + 1)]);
             }
-            loadStats();
-        } catch (e: any) {
-            setRangeResult(`[err]总结失败：${e?.message || e}`);
-        } finally {
-            setRangeRunning(false);
-            setRangeProgress('');
+            const failed = total.batches.filter(batch => !batch.ok);
+            if (total.memories.length > 0) {
+                setNote(key, `[ok]新增 ${total.stored} 条记忆${total.skipped > 0 ? `，${total.skipped} 条因重复跳过` : ''}（处理了 ${total.processedMessages} 条消息，未改动水位线）`);
+                // 弹出"记忆整理完成"结果弹窗（逐条列出新增内容，和水位线总结一致）
+                setRangeResultData(total);
+            } else if (failed.length === 0) {
+                setNote(key, '[warn]该段对话未提取到新记忆（可能内容过于零散，或记忆已存在）');
+            }
+            if (failed.length > 0) {
+                throw partialFailure({ done: total.batches.length - failed.length, failed: failed.length, unit: '批', error: failed[0].cause ?? failed[0].error });
+            }
+            rememberRunInput(key, undefined);
+            return total;
+        });
+        // 复位选择，避免误点再跑同一段
+        if (result?.memories.length) {
+            setRangeStartId(null);
+            setRangeEndId(null);
+            setRangePendingId(null);
         }
     };
 
-    const handleMigrate = async () => {
-        if (!char || migrating) return;
+    /** retry：只补上次失败的那几批 */
+    const handleMigrate = async (retry?: string[]) => {
+        if (!char || migrateRun.running || migrationWrapping) return;
+        const key = memoryRunKey.migrate(char.id);
         trackEvent('迁移旧记忆到记忆宫殿');
         const emb = memoryPalaceConfig.embedding;
         if (!emb?.baseUrl || !emb?.apiKey) {
-            setMigrationResult('[err]请先配置 Embedding API');
+            setNote(key, '[err]请先配置 Embedding API');
             return;
         }
 
         const oldMemories = char.memories || [];
         if (oldMemories.length === 0) {
-            setMigrationResult('暂无可迁移的旧记忆');
+            setNote(key, '暂无可迁移的旧记忆');
             return;
         }
 
         const lightApi = resolveMemoryPalaceLlm(memoryPalaceConfig.lightLLM, apiConfig);
         if (!hasRunnableMemoryPalaceLlm(lightApi)) {
-            setMigrationResult('[err]请先在设置中配置主 API 或在记忆宫殿设置中配置副 API');
+            setNote(key, '[err]请先在设置中配置主 API 或在记忆宫殿设置中配置副 API');
             return;
         }
 
-        setMigrating(true);
-        setMigrationResult(null);
-
-        try {
-
-            const charContext = (await ContextBuilder.buildCoreContext(char, userProfile, false, undefined, undefined, { worldbookScene: 'memory.palace' }));
-            // selectedMonths 现在存的是分块 key（如 "2026-03 上旬"）
-            const monthsToProcess = selectedMonths.size > 0 ? Array.from(selectedMonths) : undefined;
+        setNote(key, null);
+        rememberRunInput(`${key}:rest`, undefined);
+        // 存的是分块 key（如 "2026-03 上旬"），重试时是其中失败的那几批
+        const selection = retry ?? (selectedMonths.size > 0 ? Array.from(selectedMonths) : undefined);
+        rememberRunInput(key, selection);
+        rememberRunInput(`${key}:active`, true);
+        await migrateRun.run('正在准备迁移', async gen => {
+            try {
+            const charContext = await ContextBuilder.buildCoreContext(char, userProfile, false, undefined, undefined, { worldbookScene: 'memory.palace' });
             const result = await migrateOldMemories(
                 char.id,
                 char.name,
                 oldMemories,
                 char.refinedMemories,
-                lightApi,
-                emb,
-                (p) => setMigrationProgress(p),
+                { ...lightApi, signal: gen.signal },
+                { ...emb, signal: gen.signal },
+                p => gen.progress(migrationLabel(p)),
                 charContext,
-                monthsToProcess,
+                selection,
                 userProfile?.name,
                 remoteVectorConfig,
             );
-            setMigrationResult(`[ok]迁移完成：${result.months} 个月 → ${result.migrated} 条记忆，${result.skipped} 条去重跳过`);
-            loadStats(); // 刷新数据
-        } catch (err: any) {
-            setMigrationResult(`[err]迁移失败：${err.message}`);
-        } finally {
-            setMigrating(false);
-            setMigrationProgress(null);
-        }
+            const { failures, remaining } = result;
+            const migrated = `${result.migrated} 条记忆，${result.skipped} 条去重跳过`;
+            if (gen.signal.aborted) {
+                rememberRunInput(`${key}:rest`, [...failures.map(item => item.label), ...remaining]);
+                setNote(key, result.batches > failures.length + 1 || result.migrated ? `[ok]停止前新增 ${migrated}` : null);
+                return;
+            }
+            if (result.batches === 0) {
+                setNote(key, '[warn]所选时段已没有旧记忆，请重新选择');
+                rememberRunInput(key, undefined);
+                return;
+            }
+            if (failures.length === 0) {
+                setNote(key, `[ok]迁移完成：新增 ${migrated}`);
+                rememberRunInput(key, undefined);
+                return;
+            }
+            if (failures.length < result.batches) setNote(key, `[ok]已完成的部分新增 ${migrated}`);
+            rememberRunInput(key, failures.map(item => item.label));
+            throw partialFailure({
+                done: result.batches - failures.length, failed: failures.length, unit: '批',
+                error: failures[0].cause, which: failures.map(item => item.label),
+            });
+            } finally {
+                rememberRunInput(`${key}:active`, undefined);
+            }
+        });
     };
 
     const handleDigest = async () => {
-        if (!char || digesting) return;
+        if (!char || digestRun.running) return;
+        const key = memoryRunKey.digest(char.id);
         trackEvent('手动触发认知消化');
         const lightApi = resolveMemoryPalaceLlm(memoryPalaceConfig.lightLLM, apiConfig);
         if (!hasRunnableMemoryPalaceLlm(lightApi)) {
-            setDigestResult('[err]请先在设置中配置主 API 或在记忆宫殿设置中配置副 API');
+            setNote(key, '[err]请先在设置中配置主 API 或在记忆宫殿设置中配置副 API');
             return;
         }
 
-        setDigesting(true);
-        setDigestResult(null);
-
-        try {
+        setNote(key, null);
+        await digestRun.run('正在审视记忆', async gen => {
             const persona = [char.systemPrompt || '', char.worldview || ''].filter(Boolean).join('\n');
             const embApi = memoryPalaceConfig.embedding;
             const result = await runCognitiveDigestion(
-                char.id, char.name, persona, lightApi, true, userProfile?.name, embApi,
-                (stage) => setDigestResult(stage), // 审视→回填续传→整理门牌, 逐阶段刷给用户看
+                char.id, char.name, persona, { ...lightApi, signal: gen.signal }, true, userProfile?.name, embApi,
+                stage => gen.progress(stage), // 审视→回填续传→整理门牌, 逐阶段刷给用户看
             );
-            if (!result) {
-                setDigestResult('暂无需要消化的内容');
-            } else {
+            if (!result) throw new Error('该角色的消化已在进行中。请稍后在消化日志中查看结果。');
+            {
                 // 自我领悟的归宿已改为 self_room 门牌（digestion 内部提交），
                 // 不再追加 char.selfInsights；这里只做结果摘要展示
                 const parts: string[] = [];
@@ -2392,18 +2393,9 @@ export default function MemoryPalaceApp() {
                 // 才动。手动消化时用户刚盯着「正在整理门牌…」一路看到这里，不说这一句的话
                 // 他看到的就是整理阶段一闪而过、门牌纹丝不动，跟没跑过一模一样。
                 if (result.plateCloudPending) parts.push('门牌整理正在云端进行，结果将在几分钟后更新');
-                setDigestResult(parts.length > 0 ? `[ok]${parts.join('，')}` : '没有变化');
+                setNote(key, parts.length > 0 ? `[ok]${parts.join('，')}` : '没有变化');
             }
-            loadStats();
-            // 消化日志面板开着的话，刷新出刚落的这条报告
-            if (digestReports !== null) {
-                try { setDigestReports(await DigestReportDB.getByCharId(char.id)); } catch { /* ignore */ }
-            }
-        } catch (err: any) {
-            setDigestResult(`[err]消化失败：${formatUnknownError(err, '未知错误')}`);
-        } finally {
-            setDigesting(false);
-        }
+        });
     };
 
     /** 彻底删除一条记忆：问清日度档案备份怎么处理后交给 deleteMemoryNode */
@@ -2432,10 +2424,10 @@ export default function MemoryPalaceApp() {
         try {
             const updatedNodes = await batchUpdateMemoryDates(selectedIds, patch, remoteVectorConfig);
             syncUpdatedNodesInLists(updatedNodes);
-            const nextLinkedMemories = syncLinkedArchiveFragmentDates(char.memories, updatedNodes);
-            if (nextLinkedMemories) {
-                updateCharacter(char.id, { memories: nextLinkedMemories });
-            }
+            updateCharacter(char.id, latest => {
+                const memories = syncLinkedArchiveFragmentDates(latest.memories, updatedNodes);
+                return memories ? { memories } : {};
+            });
             addToast(`已修改 ${updatedNodes.length} 条记忆的日期`, 'success');
             resetSelectionState(false);
             loadStats();
@@ -2659,32 +2651,32 @@ export default function MemoryPalaceApp() {
 
     /** 外部原始文本 → 保真清洗 → 向量宫殿 + 神经链接传统档案双写。 */
     const handleExternalMemoryImport = async () => {
-        if (!char || externalImporting) return;
+        if (!char || externalRun.running) return;
+        const key = memoryRunKey.externalImport(char.id);
         const text = externalMemoryText.trim();
         if (!text) {
-            setExternalImportResult('[err]请先粘贴待导入的记忆文本');
+            setNote(key, '[err]请先粘贴待导入的记忆文本');
             return;
         }
         if (externalLengthInfo.overLimit) {
-            setExternalImportResult(`[err]${getExternalMemoryOverLimitMessage(externalMemoryText)}`);
+            setNote(key, `[err]${getExternalMemoryOverLimitMessage(externalMemoryText)}`);
             return;
         }
         const emb = memoryPalaceConfig.embedding;
         const llm = resolveMemoryPalaceLlm(memoryPalaceConfig.lightLLM, apiConfig);
         if (!emb?.baseUrl || !emb?.apiKey || !emb?.model) {
-            setExternalImportResult('[err]请先在记忆宫殿设置中配置 Embedding API');
+            setNote(key, '[err]请先在记忆宫殿设置中配置 Embedding API');
             return;
         }
         if (!hasRunnableMemoryPalaceLlm(llm)) {
-            setExternalImportResult('[err]请先在设置中配置主 API 或在记忆宫殿设置中配置副 API');
+            setNote(key, '[err]请先在设置中配置主 API 或在记忆宫殿设置中配置副 API');
             return;
         }
 
         const target = { id: char.id, name: char.name };
-        setExternalImporting(true);
-        setExternalImportResult(null);
-        setExternalImportProgress('准备导入：仅整理时间和结构，不压缩内容…');
-        try {
+        setNote(key, null);
+        await externalRun.run('正在准备导入', async gen => {
+            rememberRunInput(key, text);
             const {
                 importExternalMemoryText,
                 mergePalaceFragmentsIntoMemories,
@@ -2693,41 +2685,29 @@ export default function MemoryPalaceApp() {
                 text,
                 target.id,
                 target.name,
-                emb,
-                llm,
+                { ...emb, signal: gen.signal },
+                { ...llm, signal: gen.signal },
                 userProfile?.name || '',
-                stage => setExternalImportProgress(stage),
+                stage => gen.progress(stage),
             );
-            if (result.error === 'lock') {
-                setExternalImportResult('[err]该角色已有其它记忆任务正在运行，请稍后再试');
-            } else if (result.error === 'no_memories') {
-                setExternalImportResult('[warn]未整理出可导入的记忆，请检查原文或副 API 的返回内容');
-            } else if (result.error) {
-                setExternalImportResult(`[err]导入失败：${result.error}`);
-            } else {
-                // 与全自动总结水位线共用同一个桥接器：把本次真正写入向量库的
-                // 同一批节点按日期合并进角色 memories。外部导入没有消息 ID，
-                // 因此只双写记忆，不推进 hideBeforeMessageId / 聊天水位线。
-                setExternalImportProgress(`正在将同一批记忆同步至【${target.name}】的神经链接档案…`);
-                const latestMemories = characters.find(c => c.id === target.id)?.memories || [];
-                const mergedMemories = mergePalaceFragmentsIntoMemories(
-                    latestMemories,
-                    result.archiveFragments,
-                );
-                updateCharacter(target.id, { memories: mergedMemories });
-                setExternalImportResult(
-                    `[ok]已导入至【${target.name}】：${result.stored} 条向量记忆；同一批内容已同步至神经链接档案`
-                    + (result.skipped ? `，${result.skipped} 条重复内容已跳过` : ''),
-                );
-                setExternalMemoryText('');
-                await loadStats();
-            }
-        } catch (error: any) {
-            setExternalImportResult(`[err]导入失败：${error?.message || error}`);
-        } finally {
-            setExternalImporting(false);
-            setExternalImportProgress('');
-        }
+            if (result.error === 'lock') throw new Error('该角色有其他记忆任务正在运行。请稍后再试。');
+            if (result.error === 'no_memories') throw new Error('未整理出可导入的记忆。请检查原文内容。');
+            const failedBatch = result.batches.find(batch => !batch.ok);
+            if (failedBatch) throw new Error(`第 ${failedBatch.index} / ${failedBatch.total} 批清洗失败，本次未写入任何记忆。原因：${failureText(failedBatch.cause)}`);
+            if (result.error) throw result.cause ?? new Error(result.error);
+            // 向量已经入库，这时才点停止也要把同一批写进档案，否则宫殿里有、神经链接里没有。
+            // 与全自动总结水位线共用同一个桥接器：把本次真正写入向量库的同一批节点按日期合并进角色 memories。
+            // 外部导入没有消息 ID，因此只双写记忆，不推进 hideBeforeMessageId / 聊天水位线。
+            gen.progress('正在同步至神经链接档案');
+            const found = await writeBackToCharacter(updateCharacter, target.id, latest => ({
+                memories: mergePalaceFragmentsIntoMemories(latest.memories || [], result.archiveFragments),
+            }));
+            setNote(key, !found ? '[warn]角色已删除，神经链接档案未写入' :
+                `[ok]已导入至【${target.name}】：${result.stored} 条向量记忆；同一批内容已同步至神经链接档案`
+                + (result.skipped ? `，${result.skipped} 条重复内容已跳过` : ''),
+            );
+            rememberRunInput(key, undefined);
+        });
     };
 
     const handleClearMigrated = async () => {
@@ -2739,7 +2719,7 @@ export default function MemoryPalaceApp() {
             for (const node of migrated) {
                 if (!await deleteMemory(node.id)) break;
             }
-            setMigrationResult(`已清除 ${migrated.length} 条迁移数据`);
+            setNote(memoryRunKey.migrate(char.id), `已清除 ${migrated.length} 条迁移数据`);
             loadStats();
         } finally {
             setDeleting(false);
@@ -2907,11 +2887,12 @@ export default function MemoryPalaceApp() {
                             const isActive = c.id === activeCharacterId;
                             const palaceOn = !!(c as any).memoryPalaceEnabled;
                             const autoOn = !!(c as any).autoArchiveEnabled;
-                            const syncing = autoArchiveSyncingId === c.id;
 
                             return (
+                                <RunState key={c.id} runKey={memoryRunKey.historySync(c.id)}>{syncRun => {
+                                const syncing = syncRun.running;
+                                return (
                                 <div
-                                    key={c.id}
                                     style={{
                                         position: 'relative',
                                         borderRadius: 22,
@@ -3119,9 +3100,7 @@ export default function MemoryPalaceApp() {
                                                                 overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                                                             }}
                                                         >
-                                                            {syncing
-                                                                ? autoArchiveSyncProgress || '同步中…'
-                                                                : '自动归档 · 推进水位线 · 隐藏已总结'}
+                                                            自动归档 · 推进水位线 · 隐藏已总结
                                                         </div>
                                                     </div>
                                                 </div>
@@ -3163,6 +3142,15 @@ export default function MemoryPalaceApp() {
                                                     />
                                                 </label>
                                             </div>
+                                            <div onClick={e => e.stopPropagation()}>
+                                                <GenerationStatus layout="inline" generation={syncRun} onRetry={() => void syncHistory(c.id, c.name)} />
+                                                {palaceOn && autoOn && !syncing && !syncRun.failure && recallRunInput<boolean>(historySyncPendingKey(c.id)) && (
+                                                    <div className="flex items-center gap-2.5 rounded-2xl bg-slate-50 px-3 py-1.5 text-[13px] text-slate-600">
+                                                        <span className="min-w-0 flex-1">历史消息尚未同步完成</span>
+                                                        <button type="button" onClick={() => void syncHistory(c.id, c.name)} className="min-h-[40px] shrink-0 rounded-xl bg-white px-3.5 font-bold text-slate-700 ring-1 ring-slate-200 active:scale-95">继续</button>
+                                                    </div>
+                                                )}
+                                            </div>
 
                                             {palaceOn && autoOn && (
                                                 <MemoryWaterlineEditor
@@ -3181,6 +3169,7 @@ export default function MemoryPalaceApp() {
                                         </div>
                                     </div>
                                 </div>
+                                ); }}</RunState>
                             );
                         })}
                     </div>
@@ -3299,13 +3288,7 @@ export default function MemoryPalaceApp() {
                                     onClick={() => {
                                         const conf = autoArchiveConfirm;
                                         setAutoArchiveConfirm(null);
-                                        runAutoArchiveCatchUp({
-                                            charId: conf.charId,
-                                            charName: conf.charName,
-                                            unprocessedCount: conf.unprocessedCount,
-                                            mpEmb: conf.mpEmb,
-                                            mpLLM: conf.mpLLM,
-                                        });
+                                        void syncHistory(conf.charId, conf.charName);
                                     }}
                                     style={{
                                         padding: '13px 0', borderRadius: 16,
@@ -3417,7 +3400,7 @@ export default function MemoryPalaceApp() {
         v <= 0.5 ? '偶尔会想起旧事' :
         v <= 0.8 ? '敏感，容易纠结旧事' : '执念很深，难以释怀';
 
-    if (char && detectingPersonality && view !== 'globalSettings') {
+    if (char && personalityRun.running && view !== 'globalSettings') {
         return (
             <div style={{ paddingLeft: 32, paddingRight: 32, paddingBottom: 32, paddingTop: SAFE_PAD_TOP, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 300 }}>
                 <div style={{ marginBottom: 16, color: '#7c3aed', animation: 'pulse 2s ease-in-out infinite', display: 'inline-flex' }}>
@@ -3428,6 +3411,10 @@ export default function MemoryPalaceApp() {
                 </div>
                 <div style={{ fontSize: 12, color: '#9ca3af', textAlign: 'center', lineHeight: 1.6 }}>
                     根据角色人设和已有记忆<br />判断认知风格与反刍倾向
+                </div>
+                <div style={{ display: 'flex', gap: 10, marginTop: 20 }}>
+                    <button onClick={() => setView('picker')} style={{ minHeight: 40, padding: '0 18px', borderRadius: 12, border: 'none', background: 'transparent', fontSize: 13, fontWeight: 600, color: '#6b7280', cursor: 'pointer' }}>返回</button>
+                    <button onClick={personalityRun.stop} disabled={!personalityRun.canStop} style={{ minHeight: 40, padding: '0 18px', borderRadius: 12, border: '1px solid #ddd6fe', background: 'white', fontSize: 13, fontWeight: 700, color: '#7c3aed', cursor: 'pointer' }}>停止</button>
                 </div>
             </div>
         );
@@ -3482,20 +3469,14 @@ export default function MemoryPalaceApp() {
                 <div style={{ display: 'flex', gap: 10, marginTop: 20, width: '100%', maxWidth: 320 }}>
                     <button
                         onClick={() => {
-                            // 防御：只把结果应用到产生它的角色
-                            if (pendingPersonalityCharId && pendingPersonalityCharId !== char.id) {
-                                setPendingPersonality(null);
-                                setPendingPersonalityCharId(null);
-                                return;
-                            }
                             updateCharacter(char.id, {
                                 personalityStyle: pendingPersonality.style,
                                 ruminationTendency: pendingPersonality.ruminationTendency,
                             } as any);
+                            void savePersonalityMemory(char.id, pendingPersonality).catch(error => console.warn('🎭 自我认知记忆保存失败', error));
                             // 标记已定过人格，之后永不自动重测
                             try { localStorage.setItem(`mp_personality_tried_${char.id}`, '1'); } catch {}
-                            setPendingPersonality(null);
-                            setPendingPersonalityCharId(null);
+                            clearPendingPersonality();
                         }}
                         style={{
                             flex: 1, padding: '12px 0', borderRadius: 12, border: 'none',
@@ -3507,20 +3488,13 @@ export default function MemoryPalaceApp() {
                     </button>
                     <button
                         onClick={() => {
-                            // 防御：只把跳过写到产生结果的角色
-                            if (pendingPersonalityCharId && pendingPersonalityCharId !== char.id) {
-                                setPendingPersonality(null);
-                                setPendingPersonalityCharId(null);
-                                return;
-                            }
                             // 用默认值，让用户后续在认知参数里改
                             updateCharacter(char.id, {
                                 personalityStyle: 'emotional',
                                 ruminationTendency: 0.3,
                             } as any);
                             try { localStorage.setItem(`mp_personality_tried_${char.id}`, '1'); } catch {}
-                            setPendingPersonality(null);
-                            setPendingPersonalityCharId(null);
+                            clearPendingPersonality();
                         }}
                         style={{
                             padding: '12px 16px', borderRadius: 12, border: '1px solid #e5e7eb',
@@ -4340,17 +4314,17 @@ export default function MemoryPalaceApp() {
                         </div>
                         <button
                             onClick={manualDetectPersonality}
-                            disabled={detectingPersonality}
+                            disabled={personalityRun.running}
                             style={{
                                 width: '100%', padding: '10px 0', borderRadius: 10,
                                 border: '1px solid #ddd6fe', background: '#f5f3ff',
                                 fontSize: 12, fontWeight: 700, color: '#7c3aed',
-                                cursor: detectingPersonality ? 'wait' : 'pointer',
-                                opacity: detectingPersonality ? 0.6 : 1,
+                                cursor: 'pointer',
                             }}
                         >
-                            {detectingPersonality ? '评估中…' : 'AI 评估认知参数'}
+                            AI 评估认知参数
                         </button>
+                        <GenerationStatus layout="inline" generation={personalityRun} onRetry={manualDetectPersonality} />
                         <div style={{ fontSize: 10, color: '#b0b0b0', lineHeight: 1.5 }}>
                             认知风格影响记忆联想偏好，反刍倾向影响想起旧事的概率。
                             可手动调整，也可让 AI 根据人设评估（结果需确认后才生效）。
@@ -4416,16 +4390,12 @@ export default function MemoryPalaceApp() {
                         <span>手动总结与向量化</span>
                     </div>
                     <div style={{ fontSize: 11, color: '#6b7280', marginBottom: 12, lineHeight: 1.6 }}>
-                        从聊天记录中选择一段对话（手动指定<b>起点</b>和<b>终点</b>，支持模糊搜索），单独执行一次总结 + 向量化。
+                        从聊天记录中选择一段对话（手动指定<b>起点</b>和<b>终点</b>，支持搜索），单独执行一次总结 + 向量化。
                         适用于连续总结失败、不确定向量化是否成功的情况，是一种<b>保底手段</b>。
                         该操作<b>不会改动水位线</b>，与全自动记忆互不干扰，重复总结同一段也不会产生重复记忆（已开启去重）。
                     </div>
 
-                    {rangeResult && (
-                        <div style={{ fontSize: 12, marginBottom: 8, color: rangeResult.startsWith('[ok]') ? '#16a34a' : rangeResult.startsWith('[warn]') ? '#d97706' : '#dc2626' }}>
-                            <StatusMessage msg={rangeResult} />
-                        </div>
-                    )}
+                    {!rangeModalOpen && renderRun(rangeRun, memoryRunKey.chatRange(char.id), retryRange)}
 
                     <button
                         onClick={openRangeModal}
@@ -4473,7 +4443,7 @@ export default function MemoryPalaceApp() {
                                 background: 'rgba(31,17,71,0.45)',
                                 animation: 'fade-in 0.2s ease-out',
                             }}
-                            onClick={() => { if (!rangeRunning) setRangeModalOpen(false); }}
+                            onClick={() => setRangeModalOpen(false)}
                         >
                             <div
                                 onClick={e => e.stopPropagation()}
@@ -4492,29 +4462,27 @@ export default function MemoryPalaceApp() {
                                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
                                         <div style={{ fontSize: 15, fontWeight: 800, color: '#1f1147' }}>手动总结与向量化</div>
                                         <button
-                                            onClick={() => { if (!rangeRunning) setRangeModalOpen(false); }}
-                                            style={{ border: 'none', background: 'transparent', cursor: rangeRunning ? 'not-allowed' : 'pointer', color: '#94a3b8', padding: 4 }}
+                                            onClick={() => setRangeModalOpen(false)}
+                                            aria-label="关闭"
+                                            style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: '#94a3b8', padding: 12, margin: -8 }}
                                         >
                                             <Icon name="x" size={18} />
                                         </button>
                                     </div>
                                     <div style={{ fontSize: 11, color: '#7c3aed' }}>{char.name} · 点击一条消息，再选择「设为起点 / 终点」</div>
 
-                                    {/* 模糊搜索 */}
-                                    <div style={{ marginTop: 10, position: 'relative' }}>
-                                        <span style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }}>
-                                            <Icon name="search" size={14} />
-                                        </span>
-                                        <input
-                                            value={rangeQuery}
-                                            onChange={e => { setRangeQuery(e.target.value); setRangePage(0); setRangeCursor({}); }}
-                                            placeholder="模糊搜索内容或日期（如 生日 / 2026-03）"
-                                            style={{
-                                                width: '100%', padding: '8px 10px 8px 30px', borderRadius: 10,
-                                                border: '1px solid #e2e8f0', fontSize: 12, outline: 'none', boxSizing: 'border-box',
-                                            }}
-                                        />
-                                    </div>
+                                    <SearchField
+                                        className="mt-2.5"
+                                        inputClassName=""
+                                        value={rangeQuery}
+                                        onChange={query => { setRangeQuery(query); setRangePage(0); setRangeCursor({}); }}
+                                        aria-label="搜索聊天记录"
+                                        placeholder="搜索内容或日期（如 2026-03）"
+                                        style={{
+                                            paddingTop: 8, paddingBottom: 8, borderRadius: 10,
+                                            border: '1px solid #e2e8f0', fontSize: 12, outline: 'none', boxSizing: 'border-box',
+                                        }}
+                                    />
                                 </div>
 
                                 {/* 消息列表 */}
@@ -4527,7 +4495,7 @@ export default function MemoryPalaceApp() {
                                     )}
                                     {!rangeLoading && shown.length === 0 && (
                                         <div style={{ textAlign: 'center', color: '#94a3b8', fontSize: 12, padding: 24 }}>
-                                            {rangeQuery ? '未找到匹配的消息' : '暂无聊天记录'}
+                                            {rangeFailed ? '聊天记录读取失败，请稍后重试' : rangeQuery.trim() ? '未找到匹配的消息' : '暂无聊天记录'}
                                         </div>
                                     )}
                                     {!rangeLoading && (rangeHasOlder || rangeHasNewer) && (
@@ -4568,9 +4536,9 @@ export default function MemoryPalaceApp() {
                                         return (
                                             <div
                                                 key={m.id}
-                                                onClick={() => { if (!rangeRunning) onTapRangeMessage(m.id); }}
+                                                onClick={() => { if (!rangeRun.running) onTapRangeMessage(m.id); }}
                                                 style={{
-                                                    padding: '8px 10px', marginBottom: 4, borderRadius: 10, cursor: rangeRunning ? 'default' : 'pointer',
+                                                    padding: '8px 10px', marginBottom: 4, borderRadius: 10, cursor: rangeRun.running ? 'default' : 'pointer',
                                                     background: isEndpoint ? '#ede9fe' : isPending ? '#faf5ff' : inRange ? '#f5f3ff' : '#fff',
                                                     border: isPending ? '1.5px solid #c4b5fd' : isEndpoint ? '1.5px solid #7c3aed' : inRange ? '1px solid #ddd6fe' : '1px solid #f1f5f9',
                                                 }}
@@ -4622,41 +4590,34 @@ export default function MemoryPalaceApp() {
 
                                 {/* 底部操作 */}
                                 <div style={{ borderTop: '1px solid #f1f5f9', padding: '10px 14px 14px' }}>
-                                    {rangeRunning && rangeProgress && (
-                                        <div style={{ fontSize: 11, color: '#7c3aed', marginBottom: 8, textAlign: 'center' }}>{rangeProgress}</div>
-                                    )}
-                                    {!rangeRunning && rangeResult && (
-                                        <div style={{ fontSize: 12, marginBottom: 8, color: rangeResult.startsWith('[ok]') ? '#16a34a' : rangeResult.startsWith('[warn]') ? '#d97706' : '#dc2626' }}>
-                                            <StatusMessage msg={rangeResult} />
-                                        </div>
-                                    )}
+                                    {renderRun(rangeRun, memoryRunKey.chatRange(char.id), retryRange)}
                                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
                                         <span style={{ fontSize: 11, color: '#64748b' }}>
                                             {bothSet ? '已选区间（包含起点与终点）' : getRangeSelectionHint(rangeStartId, rangeEndId, 0)}
                                         </span>
                                         <button
                                             onClick={() => { setRangeStartId(null); setRangeEndId(null); }}
-                                            disabled={rangeRunning || !hasEndpoint}
+                                            disabled={rangeRun.running || !hasEndpoint}
                                             style={{
-                                                fontSize: 11, fontWeight: 600, color: (rangeRunning || !hasEndpoint) ? '#cbd5e1' : '#dc2626',
+                                                fontSize: 11, fontWeight: 600, color: (rangeRun.running || !hasEndpoint) ? '#cbd5e1' : '#dc2626',
                                                 background: 'transparent', border: 'none',
-                                                cursor: (rangeRunning || !hasEndpoint) ? 'not-allowed' : 'pointer',
+                                                cursor: (rangeRun.running || !hasEndpoint) ? 'not-allowed' : 'pointer',
                                             }}
                                         >
                                             清除选择
                                         </button>
                                     </div>
                                     <button
-                                        onClick={runRangeSummary}
-                                        disabled={rangeRunning || !bothSet}
+                                        onClick={() => void runRangeSummary()}
+                                        disabled={rangeRun.running || !bothSet}
                                         style={{
                                             width: '100%', padding: '11px 0', borderRadius: 12,
                                             border: 'none', fontWeight: 700, fontSize: 13, color: 'white',
-                                            background: (rangeRunning || !bothSet) ? '#cbd5e1' : '#7c3aed',
-                                            cursor: (rangeRunning || !bothSet) ? 'not-allowed' : 'pointer',
+                                            background: (rangeRun.running || !bothSet) ? '#cbd5e1' : '#7c3aed',
+                                            cursor: (rangeRun.running || !bothSet) ? 'not-allowed' : 'pointer',
                                         }}
                                     >
-                                        {rangeRunning ? '总结中…请保持应用打开' : '开始总结 + 向量化'}
+                                        {rangeRun.running ? '正在总结' : '开始总结 + 向量化'}
                                     </button>
                                 </div>
                             </div>
@@ -4856,34 +4817,27 @@ export default function MemoryPalaceApp() {
                         </div>
                     )}
 
-                    {migrationProgress && (
-                        <div style={{ fontSize: 11, color: '#92400e', marginBottom: 8 }}>
-                            {migrationProgress.phase === 'grouping' && `按月分组中...`}
-                            {migrationProgress.phase === 'extracting' && `LLM 提取中... ${migrationProgress.currentMonth || ''} (${migrationProgress.current}/${migrationProgress.total} 块)`}
-                            {migrationProgress.phase === 'vectorizing' && `Embedding 向量化中... ${migrationProgress.current}/${migrationProgress.total} 条`}
-                            {migrationProgress.phase === 'linking' && `建立记忆关联中...`}
-                            {migrationProgress.phase === 'done' && `完成`}
-                        </div>
-                    )}
-
-                    {migrationResult && (
-                        <div style={{ fontSize: 12, marginBottom: 8, color: migrationResult.startsWith('[ok]') ? '#16a34a' : '#dc2626' }}>
-                            <StatusMessage msg={migrationResult} />
+                    {renderRun(migrateRun, memoryRunKey.migrate(char.id), () => void handleMigrate(recallRunInput(memoryRunKey.migrate(char.id))))}
+                    {migrationWrapping && <div role="status" className="mb-2 text-[13px] text-slate-600">已停止，正在收尾</div>}
+                    {!migrateRun.running && !migrationWrapping && !migrateRun.failure && migrationRest && (
+                        <div className="mb-2 flex items-center gap-2 rounded-2xl bg-white/70 py-1.5 pl-3 pr-1.5">
+                            <p className="min-w-0 flex-1 text-[13px] leading-5 text-slate-600">上次停止时还有 {migrationRest.length} 批未迁移</p>
+                            <button onClick={() => void handleMigrate(migrationRest)} className="min-h-[40px] shrink-0 rounded-xl bg-white px-3.5 text-[13px] font-bold text-slate-700 ring-1 ring-slate-200 active:scale-95 transition-transform">继续</button>
                         </div>
                     )}
 
                     <button
-                        onClick={handleMigrate}
-                        disabled={migrating || !hasEmbeddingConfig}
+                        onClick={() => void handleMigrate()}
+                        disabled={migrateRun.running || migrationWrapping || !hasEmbeddingConfig}
                         style={{
                             width: '100%', padding: '10px 0', borderRadius: 12,
                             border: 'none', fontWeight: 700, fontSize: 13,
                             color: 'white',
-                            background: migrating ? '#d4d4d4' : !hasEmbeddingConfig ? '#cbd5e1' : '#f59e0b',
-                            cursor: migrating || !hasEmbeddingConfig ? 'not-allowed' : 'pointer',
+                            background: migrateRun.running ? '#d4d4d4' : !hasEmbeddingConfig ? '#cbd5e1' : '#f59e0b',
+                            cursor: migrateRun.running || !hasEmbeddingConfig ? 'not-allowed' : 'pointer',
                         }}
                     >
-                        {migrating ? '迁移中...' : !hasEmbeddingConfig ? '请先配置 Embedding API' : selectedMonths.size > 0 ? `开始迁移（${selectedMonths.size} 个分块）` : '开始迁移（全部）'}
+                        {migrateRun.running ? '正在迁移' : !hasEmbeddingConfig ? '请先配置 Embedding API' : selectedMonths.size > 0 ? `开始迁移（${selectedMonths.size} 个分块）` : '开始迁移（全部）'}
                     </button>
 
                     <button
@@ -4931,45 +4885,37 @@ export default function MemoryPalaceApp() {
                             : !hasEmbeddingConfig && <div style={{ color: '#92400e' }}>自动消化需要先配置 Embedding API。</div>}
                     </div>
 
-                    {digestResult && (
-                        <div style={{ fontSize: 12, marginBottom: 8, color: digestResult.startsWith('[ok]') ? '#16a34a' : digestResult.startsWith('[err]') ? '#dc2626' : '#6b7280' }}>
-                            <StatusMessage msg={digestResult} />
-                        </div>
-                    )}
+                    {renderRun(digestRun, memoryRunKey.digest(char.id), () => void handleDigest())}
 
                     <button
                         onClick={handleDigest}
-                        disabled={digesting}
+                        disabled={digestRun.running}
                         style={{
                             width: '100%', padding: '10px 0', borderRadius: 12,
                             border: 'none', fontWeight: 700, fontSize: 13,
                             color: 'white',
-                            background: digesting ? '#d4d4d4' : '#16a34a',
-                            cursor: digesting ? 'not-allowed' : 'pointer',
+                            background: digestRun.running ? '#d4d4d4' : '#16a34a',
+                            cursor: digestRun.running ? 'not-allowed' : 'pointer',
                         }}
                     >
-                        {digesting ? `${char.name}正在静静地回想…` : '手动触发消化'}
+                        {digestRun.running ? `${char.name}正在静静地回想…` : '手动触发消化'}
                     </button>
 
                     {/* 门牌历史回填：老用户的积压不该白攒——分批扫全部历史立牌 */}
-                    {bootstrapStatus && (
-                        <div style={{ fontSize: 12, marginTop: 8, color: bootstrapStatus.startsWith('[ok]') ? '#7c3aed' : bootstrapStatus.startsWith('[err]') ? '#dc2626' : '#6b7280' }}>
-                            <StatusMessage msg={bootstrapStatus} />
-                        </div>
-                    )}
+                    {renderRun(platesRun, memoryRunKey.plates(char.id), () => void handleBootstrapPlates(), 'mt-2')}
                     <button
                         onClick={handleBootstrapPlates}
-                        disabled={bootstrapping}
+                        disabled={platesRun.running}
                         style={{
                             width: '100%', marginTop: 8, padding: '8px 0',
                             borderRadius: 10, border: '1px solid #ddd6fe',
                             fontSize: 12, fontWeight: 600,
                             color: '#7c3aed', background: 'white',
-                            cursor: bootstrapping ? 'not-allowed' : 'pointer',
-                            opacity: bootstrapping ? 0.6 : 1,
+                            cursor: platesRun.running ? 'not-allowed' : 'pointer',
+                            opacity: platesRun.running ? 0.6 : 1,
                         }}
                     >
-                        {bootstrapping ? '正在整理…' : '整理历史记忆到门牌（每次一小段，可分多次）'}
+                        {platesRun.running ? '正在整理' : '整理历史记忆到门牌（每次一小段，可分多次）'}
                     </button>
 
                     {/* 消化日志：每次消化到底审视了什么、改了什么、往门牌提交了什么 */}
@@ -5128,7 +5074,7 @@ export default function MemoryPalaceApp() {
                         <textarea
                             value={externalMemoryText}
                             onChange={event => setExternalMemoryText(event.target.value)}
-                            disabled={externalImporting}
+                            disabled={externalRun.running}
                             placeholder="粘贴从其它应用、设备或记忆系统带来的原始文字…"
                             style={{
                                 width: '100%',
@@ -5136,7 +5082,7 @@ export default function MemoryPalaceApp() {
                                 resize: 'vertical',
                                 borderRadius: 12,
                                 border: '1px solid #bfdbfe',
-                                background: externalImporting ? '#f8fafc' : 'white',
+                                background: externalRun.running ? '#f8fafc' : 'white',
                                 color: '#334155',
                                 fontSize: 12,
                                 lineHeight: 1.65,
@@ -5190,25 +5136,10 @@ export default function MemoryPalaceApp() {
                                 <div><b>中途失败怎么办？</b> 清洗阶段任一批格式不完整或疑似删减，整次都不会入库，输入框会保留原文；系统会先自动重试一次。</div>
                             </div>
                         </details>
-                        {externalImportProgress && (
-                            <div style={{ fontSize: 11, color: '#2563eb', marginBottom: 8 }}>
-                                {externalImportProgress}
-                            </div>
-                        )}
-                        {externalImportResult && (
-                            <div style={{
-                                fontSize: 12,
-                                marginBottom: 8,
-                                color: externalImportResult.startsWith('[err]')
-                                    ? '#dc2626'
-                                    : externalImportResult.startsWith('[warn]') ? '#d97706' : '#16a34a',
-                            }}>
-                                <StatusMessage msg={externalImportResult} />
-                            </div>
-                        )}
+                        {renderRun(externalRun, memoryRunKey.externalImport(char.id), () => void handleExternalMemoryImport())}
                         <button
                             onClick={handleExternalMemoryImport}
-                            disabled={externalImporting || !externalMemoryText.trim() || externalLengthInfo.overLimit}
+                            disabled={externalRun.running || !externalMemoryText.trim() || externalLengthInfo.overLimit}
                             style={{
                                 width: '100%',
                                 padding: '10px 0',
@@ -5217,12 +5148,12 @@ export default function MemoryPalaceApp() {
                                 fontWeight: 700,
                                 fontSize: 13,
                                 color: 'white',
-                                background: externalImporting || !externalMemoryText.trim() || externalLengthInfo.overLimit ? '#cbd5e1' : '#4f46e5',
-                                cursor: externalImporting || !externalMemoryText.trim() || externalLengthInfo.overLimit ? 'not-allowed' : 'pointer',
+                                background: externalRun.running || !externalMemoryText.trim() || externalLengthInfo.overLimit ? '#cbd5e1' : '#4f46e5',
+                                cursor: externalRun.running || !externalMemoryText.trim() || externalLengthInfo.overLimit ? 'not-allowed' : 'pointer',
                             }}
                         >
-                            {externalImporting
-                                ? '正在清洗并生成向量…'
+                            {externalRun.running
+                                ? '正在导入'
                                 : externalLengthInfo.overLimit ? '请按建议分批后再导入' : '开始清洗并导入'}
                         </button>
                     </div>
@@ -5351,6 +5282,7 @@ export default function MemoryPalaceApp() {
                 onScroll={e => { scrollPositionsRef.current.palace = e.currentTarget.scrollTop; }}
                 style={{ paddingLeft: 16, paddingRight: 16, paddingBottom: 16, paddingTop: SAFE_PAD_TOP, maxHeight: '100%', overflowY: 'auto' }}
             >
+                <GenerationStatus layout="inline" className="mb-3" generation={personalityRun} onRetry={manualDetectPersonality} text={{ lead: '性格分析未完成' }} />
                 {/* 标题 + 返回 + 设置 */}
                 <div style={{ textAlign: 'center', marginBottom: 20, position: 'relative' }}>
                     {/* 返回（到选角界面）按钮 */}
@@ -5414,39 +5346,19 @@ export default function MemoryPalaceApp() {
 
                     <CharacterHomePages onChange={setView} />
                     {/* 全局搜索 */}
-                    <div style={{ marginTop: 12, textAlign: 'left', position: 'relative' }}>
-                        <span style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: '#9ca3af', display: 'inline-flex', pointerEvents: 'none' }}>
-                            <Icon name="search" size={14} />
-                        </span>
-                        <input
-                            type="text"
-                            value={globalSearchQuery}
-                            onChange={(e) => {
-                                const q = e.target.value;
-                                setGlobalSearchQuery(q);
-                                if (globalSearchTimerRef.current) clearTimeout(globalSearchTimerRef.current);
-                                if (q.trim().length < 2) { setGlobalSearchResults([]); return; }
-                                globalSearchTimerRef.current = setTimeout(async () => {
-                                    const allNodes = await MemoryNodeDB.getByCharId(char!.id);
-                                    const keywords = q.trim().toLowerCase().split(/\s+/);
-                                    const filtered = allNodes
-                                        .filter(n => {
-                                            const text = (n.content + ' ' + n.tags.join(' ') + ' ' + n.mood).toLowerCase();
-                                            return keywords.every(kw => text.includes(kw));
-                                        })
-                                        .sort((a, b) => b.importance - a.importance)
-                                        .slice(0, 20);
-                                    setGlobalSearchResults(filtered);
-                                }, 300);
-                            }}
-                            placeholder="搜索记忆（关键词、标签、情绪...）"
-                            style={{
-                                width: '100%', padding: '10px 14px 10px 34px', borderRadius: 12,
-                                border: '1px solid #e5e7eb', background: '#f9fafb',
-                                fontSize: 13, outline: 'none', boxSizing: 'border-box',
-                            }}
-                        />
-                    </div>
+                    <SearchField
+                        className="mt-3 text-left"
+                        inputClassName=""
+                        value={globalSearchQuery}
+                        onChange={setGlobalSearchQuery}
+                        aria-label="搜索记忆"
+                        placeholder="搜索记忆、标签或情绪"
+                        style={{
+                            paddingTop: 10, paddingBottom: 10, borderRadius: 12,
+                            border: '1px solid #e5e7eb', background: '#f9fafb',
+                            fontSize: 13, outline: 'none', boxSizing: 'border-box',
+                        }}
+                    />
 
                     {/* 角色切换面板 */}
                     {showCharPicker && (
@@ -5545,14 +5457,12 @@ export default function MemoryPalaceApp() {
                 )}
 
                 {/* 搜索结果 or 七个房间 */}
-                {globalSearchQuery.trim().length >= 2 ? (
+                {globalSearchQuery.trim() ? (
                     <div style={{ marginBottom: 20 }}>
                         <div style={{ fontSize: 12, color: '#9ca3af', marginBottom: 8 }}>
-                            {globalSearchResults.length > 0
-                                ? `找到 ${globalSearchResults.length} 条记忆`
-                                : '未找到匹配的记忆'}
+                            {memorySearchSummary(globalSearchStatus, globalSearchResults.length, GLOBAL_SEARCH_LIMIT)}
                         </div>
-                        {globalSearchResults.map(node => {
+                        {globalSearchResults.slice(0, GLOBAL_SEARCH_LIMIT).map(node => {
                             const color = ROOM_COLORS[node.room];
                             return (
                                 <div
@@ -6141,31 +6051,34 @@ export default function MemoryPalaceApp() {
                                 {expanded && members && (
                                     <div style={{ padding: '0 12px 12px', borderTop: '1px solid #e0e7ff' }}>
                                         {(members.live.length > 0 || members.archived.length > 0) && (
+                                            <RunState runKey={memoryRunKey.eventBox(box.id)} onSettled={() => {
+                                                void refreshRegeneratedBox(box.id, box.charId).catch(error => console.warn('[记忆宫殿] 事件盒刷新失败', error));
+                                            }}>{run => (
                                             <div style={{
                                                 marginTop: 10, padding: '9px 10px', borderRadius: 8,
                                                 border: '1px solid #c7d2fe', background: '#eef2ff',
-                                                display: 'flex', alignItems: 'center', gap: 10,
                                             }}>
-                                                <div style={{ flex: 1, minWidth: 0, fontSize: 10, lineHeight: 1.45, color: '#6366f1' }}>
-                                                    从全部 {members.live.length + members.archived.length} 条原始记忆重做总结，并重新生成语义向量
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                                    <div style={{ flex: 1, minWidth: 0, fontSize: 10, lineHeight: 1.45, color: '#6366f1' }}>
+                                                        从全部 {members.live.length + members.archived.length} 条原始记忆重做总结，并重新生成语义向量
+                                                    </div>
+                                                    {!run.running && <button
+                                                        onClick={(e) => { e.stopPropagation(); void handleRegenerateBoxSummary(box); }}
+                                                        title="不使用旧整合回忆，重新读取全部归档和活节点"
+                                                        style={{
+                                                            display: 'inline-flex', alignItems: 'center', gap: 4,
+                                                            flexShrink: 0, padding: '5px 9px', borderRadius: 7,
+                                                            border: '1px solid #a5b4fc', background: '#fff',
+                                                            color: '#4f46e5', fontSize: 10, fontWeight: 700, cursor: 'pointer',
+                                                        }}
+                                                    >
+                                                        <Icon name="refresh" size={11} />
+                                                        <span>重新整合</span>
+                                                    </button>}
                                                 </div>
-                                                <button
-                                                    onClick={(e) => { e.stopPropagation(); handleRegenerateBoxSummary(box); }}
-                                                    disabled={regeneratingBoxId !== null}
-                                                    title="不使用旧整合回忆，重新读取全部归档和活节点"
-                                                    style={{
-                                                        display: 'inline-flex', alignItems: 'center', gap: 4,
-                                                        flexShrink: 0, padding: '5px 9px', borderRadius: 7,
-                                                        border: '1px solid #a5b4fc', background: '#fff',
-                                                        color: '#4f46e5', fontSize: 10, fontWeight: 700,
-                                                        cursor: regeneratingBoxId !== null ? 'wait' : 'pointer',
-                                                        opacity: regeneratingBoxId !== null && regeneratingBoxId !== box.id ? 0.5 : 1,
-                                                    }}
-                                                >
-                                                    <Icon name="refresh" size={11} />
-                                                    <span>{regeneratingBoxId === box.id ? '重新整合中…' : '重新整合'}</span>
-                                                </button>
+                                                <GenerationStatus layout="inline" className="mt-2" generation={run} onRetry={() => void handleRegenerateBoxSummary(box, true)} />
                                             </div>
+                                            )}</RunState>
                                         )}
                                         {members.summary && (
                                             <div
@@ -6374,6 +6287,7 @@ export default function MemoryPalaceApp() {
     // ─── 单条记忆详情 ────────────────────────────────
 
     if (view === 'memory' && selectedNode) {
+        const linkCandidates = linkSearch.results.filter(n => n.id !== selectedNode.id && !n.archived);
         const roomColor = ROOM_COLORS[editing ? editRoom : selectedNode.room];
         const MOODS = ['happy', 'sad', 'angry', 'anxious', 'tender', 'peaceful', 'excited', 'nostalgic', 'frustrated', 'hopeful', 'lonely', 'grateful'];
 
@@ -6547,7 +6461,7 @@ export default function MemoryPalaceApp() {
                                         <span>关联事件{linkedMemories.length > 0 ? `（${linkedMemories.length}）` : ''}</span>
                                     </div>
                                     <button
-                                        onClick={() => { setShowLinkSearch(!showLinkSearch); setLinkSearchQuery(''); setLinkSearchResults([]); }}
+                                        onClick={() => { setShowLinkSearch(!showLinkSearch); setLinkSearchQuery(''); }}
                                         style={{
                                             fontSize: 10, fontWeight: 600, padding: '3px 10px', borderRadius: 6,
                                             border: '1px solid #e0e7ff', background: showLinkSearch ? '#e0e7ff' : 'white',
@@ -6561,29 +6475,21 @@ export default function MemoryPalaceApp() {
                                 {/* 搜索添加关联 */}
                                 {showLinkSearch && (
                                     <div style={{ marginBottom: 10, padding: 10, borderRadius: 10, border: '1px solid #e0e7ff', background: '#faf9ff' }}>
-                                        <input
-                                            type="text"
+                                        <SearchField
+                                            className="mb-1.5"
+                                            inputClassName={inputClass}
                                             value={linkSearchQuery}
-                                            onChange={async (e) => {
-                                                const q = e.target.value;
-                                                setLinkSearchQuery(q);
-                                                if (q.trim().length < 2) { setLinkSearchResults([]); return; }
-                                                // 在当前角色的所有记忆中搜索关键词
-                                                const allNodes = await MemoryNodeDB.getByCharId(char!.id);
-                                                const filtered = allNodes
-                                                    .filter(n => n.id !== selectedNode.id && !n.archived && (
-                                                        n.content.includes(q.trim()) ||
-                                                        n.tags.some(t => t.includes(q.trim()))
-                                                    ))
-                                                    .sort((a, b) => b.importance - a.importance)
-                                                    .slice(0, 8);
-                                                setLinkSearchResults(filtered);
-                                            }}
-                                            placeholder="输入关键词搜索记忆..."
-                                            className={inputClass}
-                                            style={{ fontSize: 12, marginBottom: 6 }}
+                                            onChange={setLinkSearchQuery}
+                                            aria-label="搜索要关联的记忆"
+                                            placeholder="搜索记忆"
+                                            style={{ fontSize: 12 }}
                                         />
-                                        {linkSearchResults.map(node => {
+                                        {linkSearchQuery.trim() && (
+                                            <div style={{ fontSize: 11, color: '#9ca3af', textAlign: 'center', padding: linkCandidates.length > 0 ? '0 8px 6px' : 8 }}>
+                                                {memorySearchSummary(linkSearch.status, linkCandidates.length, LINK_SEARCH_LIMIT)}
+                                            </div>
+                                        )}
+                                        {linkCandidates.slice(0, LINK_SEARCH_LIMIT).map(node => {
                                             const alreadyLinked = linkedMemories.some(l => l.node.id === node.id);
                                             return (
                                                 <div key={node.id} style={{
@@ -6624,11 +6530,6 @@ export default function MemoryPalaceApp() {
                                                 </div>
                                             );
                                         })}
-                                        {linkSearchQuery.trim().length >= 2 && linkSearchResults.length === 0 && (
-                                            <div style={{ fontSize: 11, color: '#9ca3af', textAlign: 'center', padding: 8 }}>
-                                                未找到匹配的记忆
-                                            </div>
-                                        )}
                                     </div>
                                 )}
 

@@ -21,6 +21,7 @@ import {
     type GalleryPage,
     type LauncherCellMetrics,
 } from '../../utils/launcherWidgetGallery';
+import SearchField from '../os/SearchField';
 import { CustomWidgetManager } from './CustomWidgetManager';
 import { LauncherWidgetCssEditor } from './WidgetCustomCss';
 import { GalleryAppIcon } from './gallery/GalleryAppIcon';
@@ -119,6 +120,8 @@ function GalleryHome({ apps, metrics, onOpenApp, onOpenExtra }: {
     onOpenExtra: (key: ExtraKey) => void;
 }) {
     const [query, setQuery] = useState('');
+    // 框里有没有字，组字期间也算；query 要等组字结束才变，只看它的话居中的占位字会盖在拼音上
+    const [typed, setTyped] = useState(false);
     const gridRef = useRef<HTMLDivElement>(null);
     const gridSize = useElementSize(gridRef);
     const recommended = useMemo(() => recommendedGalleryPages(apps), [apps]);
@@ -132,16 +135,18 @@ function GalleryHome({ apps, metrics, onOpenApp, onOpenExtra }: {
             <div className="shrink-0 pt-[13px] pb-3" style={{ paddingInline: SIDE }}>
                 {/* 空着时放大镜和占位字一起居中；输入后放大镜挪到左边 */}
                 <label className="relative h-[38px] flex items-center rounded-full bg-[color:var(--wg-fill)] text-[17px]">
-                    <input
-                        type="search"
+                    <SearchField
+                        icon={false}
                         value={query}
-                        onChange={e => setQuery(e.target.value)}
+                        onInput={e => setTyped(e.currentTarget.value !== '')}
+                        onChange={value => { setTyped(value !== ''); setQuery(value); }}
                         aria-label="搜索组件"
-                        className={`w-full h-full bg-transparent outline-none pr-4 ${searching ? 'pl-10' : 'pl-4'}`}
+                        className="flex-1"
+                        inputClassName={`h-[38px] bg-transparent outline-none ${typed ? 'pl-10' : 'pl-4'}`}
                     />
-                    <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 flex items-center gap-1.5 text-[color:var(--wg-muted)] ${searching ? 'left-3.5' : 'inset-x-0 justify-center'}`}>
+                    <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 flex items-center gap-1.5 text-[color:var(--wg-muted)] ${typed ? 'left-3.5' : 'inset-x-0 justify-center'}`}>
                         <MagnifyingGlass className="w-[18px] h-[18px] shrink-0" weight="bold" />
-                        {!searching && '搜索组件'}
+                        {!typed && '搜索组件'}
                     </span>
                 </label>
             </div>
@@ -161,7 +166,7 @@ function GalleryHome({ apps, metrics, onOpenApp, onOpenExtra }: {
                     </div>
                 )}
                 {searching && results.length === 0 && (
-                    <p className="py-10 text-center text-[15px] text-[color:var(--wg-muted)]">未找到相关组件</p>
+                    <p className="py-10 text-center text-[15px] text-[color:var(--wg-muted)]">未找到匹配的组件</p>
                 )}
                 {results.length > 0 && (
                     <div style={{ marginInline: -SIDE }}>

@@ -1,7 +1,9 @@
 import React, { lazy, Suspense, useMemo, useState } from 'react';
 import type { CharacterGroup, CharacterProfile, UserProfile } from '../../../types';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../../character/CharacterGroupFilter';
+import SearchField from '../../os/SearchField';
 import TokenImg from '../../os/TokenImg';
+import { matchesSearch } from '../../../utils/textSearch';
 
 const PortraitCreator = lazy(async () => {
     const { CreatorIframe, sullyPresets } = await import('../../Like520Event');
@@ -50,7 +52,7 @@ export function ReceiptCastEditor({ owners, cast, step, setStep, onApply }: {
     const characters = owners.characters ?? [];
     const groups = owners.characterGroups ?? [];
     const visible = new Set(filterCharactersByGroup(characters, groups, group)
-        .filter(c => c.name.toLowerCase().includes(query.trim().toLowerCase())).map(c => 'char-'+c.id));
+        .filter(c => matchesSearch(c.name, query)).map(c => 'char-'+c.id));
     function toggle(id: string) {
         setIds(prev => prev.includes(id) ? prev.filter(v => v !== id) : prev.length < 5 ? [...prev,id] : prev);
     }
@@ -79,9 +81,10 @@ export function ReceiptCastEditor({ owners, cast, step, setStep, onApply }: {
             <h3>我自己</h3>{memberButton(people[0])}
             <h3>我的角色</h3>
             {characters.length > 1 && <CharacterGroupFilterBar className="receipt-group-filter" characters={characters} groups={groups} value={group} onChange={setGroup} />}
-            {characters.length > 5 && <input aria-label="搜索角色名" placeholder="搜索角色名" value={query} onChange={e => setQuery(e.target.value)} />}
+            {characters.length > 5 && <SearchField className="my-2" inputClassName="" aria-label="搜索角色" placeholder="搜索角色" value={query} onChange={setQuery} />}
             {people.filter(p => visible.has(p.id)).map(memberButton)}
-            {!visible.size && <p>{characters.length ? '暂无符合条件的角色。' : '当前用户空间暂无角色，可以拍摄单人照。'}</p>}
+            {!visible.size && <p>{!characters.length ? '当前用户空间暂无角色，可以拍摄单人照。' : query.trim() ? '未找到匹配的角色' : '暂无符合条件的角色。'}
+                {query.trim() && group !== GROUP_FILTER_ALL && <button type="button" className="ml-2 min-h-[44px] underline" onClick={() => setGroup(GROUP_FILTER_ALL)}>显示全部</button>}</p>}
         </> : <>
             <p>{missing.length ? missing.map(p => p.name).join('、')+' 暂无合影形象，请先创建。' : '请为每位成员选择合影形象。'}</p>
             {selected.map(p => <section className="receipt-look" key={p.id}>

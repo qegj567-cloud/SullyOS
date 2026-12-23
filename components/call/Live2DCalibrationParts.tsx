@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { CaretDown, CaretRight, Robot } from '@phosphor-icons/react';
 import type { Live2DTouchElement } from '../../types';
 import { avatarTouchPartLabel, partForTouchZone, type AvatarTouchPart } from '../../utils/avatarTouch';
+import { matchesSearch } from '../../utils/textSearch';
+import SearchField from '../os/SearchField';
 import type { useLive2DTouchCalibration } from './Live2DTouchCalibration';
 
 type Calibration = ReturnType<typeof useLive2DTouchCalibration>;
@@ -19,10 +21,10 @@ function Pager({ page, count, change, label }: { page: number; count: number; ch
 
 function useElementSearch(elements: readonly Live2DTouchElement[]) {
   const [query, setQuery] = useState(''), [requestedPage, setPage] = useState(0);
-  const matched = useMemo(() => {
-    const text = query.trim().toLowerCase();
-    return text ? elements.filter(e => [e.name, e.parentName, e.id].some(value => value?.toLowerCase().includes(text))) : elements;
-  }, [elements, query]);
+  const matched = useMemo(
+    () => elements.filter(e => matchesSearch(`${e.name || ''} ${e.parentName || ''} ${e.id}`, query)),
+    [elements, query],
+  );
   const page = Math.min(requestedPage, Math.max(0, Math.ceil(matched.length / PAGE_SIZE) - 1));
   return {
     query, search: (value: string) => { setQuery(value); setPage(0); },
@@ -31,8 +33,7 @@ function useElementSearch(elements: readonly Live2DTouchElement[]) {
 }
 
 function ElementSearch({ label, value, change }: { label: string; value: string; change: (text: string) => void }) {
-  return <input className="live2d-calibration__search" type="search" aria-label={label} placeholder={label}
-    value={value} onChange={e => change(e.target.value)} />;
+  return <SearchField inputClassName="live2d-calibration__search" aria-label={label} placeholder={label} value={value} onChange={change} />;
 }
 
 function SinglePart({ c, options }: { c: Calibration; options: React.ReactNode }) {
@@ -126,6 +127,7 @@ export function Live2DCalibrationParts({ c, options, probeLabel }: { c: Calibrat
       <button type="button" onClick={classify} disabled={c.busy || !c.groupCandidates.length}>
         <Robot size={15} aria-hidden />{c.busy ? '正在归纳…' : confirmRegroup ? '确认重新归纳' : c.classified ? '重新归纳分组' : 'AI 归纳分组'}
       </button>
+      {c.busy && <button type="button" onClick={c.cancelClassify}>停止</button>}
       {confirmRegroup && <button type="button" aria-label="取消重新归纳" onClick={() => setConfirmRegroup(false)}>取消</button>}
       <button type="button" className="live2d-calibration__disclose" aria-expanded={singleOpen} onClick={() => setSingleOpen(!singleOpen)}>
         单件修正<CaretDown size={12} aria-hidden />

@@ -32,8 +32,9 @@ import { PLATE_ROOMS } from './types';
 import { fulfillAnticipation, disappointAnticipation, createAnticipation } from './anticipation';
 import { vectorizeAndStore } from './vectorStore';
 import { safeFetchJson } from '../safeApi';
+import { throwIfAborted } from '../abortSignal';
 import { describeOutputLimit } from '../outputLimit';
-import { safeParseJsonArray } from './jsonUtils';
+import { isExplicitEmptyArray, safeParseJsonArray } from './jsonUtils';
 
 /** 从 localStorage 读取远程向量配置（与 pipeline.ts 同一份来源） */
 function getRemoteVectorConfig(): RemoteVectorConfig | undefined {
@@ -366,6 +367,7 @@ ${material.recentEpisodes.length > 0 ? `
             `${llmConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`,
             {
                 method: 'POST',
+                signal: llmConfig.signal,
                 headers: {
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${llmConfig.apiKey || 'sk-none'}`,
@@ -387,6 +389,10 @@ ${material.recentEpisodes.length > 0 ? `
 
         const reply = data.choices?.[0]?.message?.content || '';
         const parsed = safeParseJsonArray(reply);
+        // 回复解析不出来不等于「没有变化」：当成没变化的话，送审的记忆会全部标成已整理、不再送审
+        if (parsed.length === 0 && !isExplicitEmptyArray(reply)) {
+            throw new Error(`模型未返回有效的审视结果${describeOutputLimit(data)}。请重试，或更换模型。`);
+        }
 
         const validActions = ['resolve', 'deepen', 'fade', 'fulfill', 'disappoint', 'internalize', 'synthesize_user', 'self_insight', 'self_confuse', 'worry', 'aspire', 'distill', 'keep'];
 
@@ -433,7 +439,7 @@ ${material.recentEpisodes.length > 0 ? `
         });
 
     } catch (err: any) {
-        console.warn('⚡ [Digest] LLM call failed:', err?.message || err);
+        console.warn('⚡ [Digest] LLM call failed:', err);
         throw err;
     }
 }
@@ -783,8 +789,9 @@ async function executeActions(
         const voided = edits.size - intactIds.size;
         if (voided > 0) console.log(`🧠 [Digest] ${voided} 条记忆在消化期间被删除或修改，本轮结果作废、留待下轮`);
     } catch (e: any) {
-        // 整笔回滚：这轮一条都没写，送审候选下轮会重新送审，无害
-        console.warn(`🧠 [Digest] 消化结果写回失败（下轮会重新送审）: ${e?.message || e}`);
+        // 整笔回滚：这轮一条都没写，送审候选下轮会重新送审。往上抛，免得当成「没有变化」并推进消化时间
+        console.warn(`🧠 [Digest] 消化结果写回失败（下轮会重新送审）`, e);
+        throw e;
     }
     for (const { sourceId, run } of followUps) {
         if (!intactIds.has(sourceId)) continue;
@@ -950,17 +957,18 @@ export async function runCognitiveDigestion(
 
     // LLM 统一消化：失败时不能把送审候选误标成 digestedAt（当作“看过了”永久退场），
     // 手动触发直接向上抛错展示失败原因，后台自动触发则静默结束等待下一个 50 轮周期。
-    onProgress?.('正在审视记忆…');
-    let actions: Awaited<ReturnType<typeof callDigestLLM>>;
+    onProgress?.('正在审视记忆');
+    let executed: Awaited<ReturnType<typeof executeActions>>;
     try {
-        actions = await callDigestLLM(charId, charName, charPersona, material, llmConfig, userName);
+        const actions = await callDigestLLM(charId, charName, charPersona, material, llmConfig, userName);
+        throwIfAborted(llmConfig.signal); // 停止后不写回；开始写回以后就把这一轮做完
+        // 执行动作：状态机改现有节点；概括类产出汇集为门牌蒸馏候选
+        executed = await executeActions(actions, charId, material);
     } catch (err) {
         if (manualTrigger) throw err;
         return null;
     }
-
-    // 执行动作：状态机改现有节点；概括类产出汇集为门牌蒸馏候选
-    const { result, plateSubmissions } = await executeActions(actions, charId, material);
+    const { result, plateSubmissions } = executed;
 
     // 向量化本次新建的节点 + 任何历史遗留的孤儿节点
     if (embeddingConfig) await vectorizeOrphanedNodes(charId, embeddingConfig);
@@ -973,7 +981,7 @@ export async function runCognitiveDigestion(
     // 「本次提交的候选未合并进门牌」，而它其实正在用户自己的 Worker 上跑，几分钟后就落地。
     let platesCloudPending = false;
     try {
-        onProgress?.('正在整理门牌…');
+        onProgress?.('正在整理门牌');
         const { consolidateAllPlates } = await import('./roomPlates');
         // sinceTs = 上次消化时间：门牌原料以"这段时间的新增"优先，老节点只留少量高分锚点
         const consolidated = await consolidateAllPlates(charId, charName, userName, llmConfig, plateSubmissions, getLastDigestTs(charId));
@@ -1016,10 +1024,38 @@ export async function runCognitiveDigestion(
 // ─── 人格风格自动推断 ────────────────────────────────
 
 const VALID_STYLES: PersonalityStyle[] = ['emotional', 'narrative', 'imagery', 'analytical'];
+const PERSONALITY_LABELS: Record<PersonalityStyle, string> = {
+    emotional: '情感型', narrative: '叙事型', imagery: '意象型', analytical: '分析型',
+};
+
+/** 用户确认评估结果后，把它作为角色的自我认知写进 self_room。 */
+export async function savePersonalityMemory(
+    charId: string,
+    { style, ruminationTendency, reasoning }: { style: PersonalityStyle; ruminationTendency: number; reasoning: string },
+): Promise<void> {
+    const now = Date.now();
+    await MemoryNodeDB.save({
+        id: `mn_${now}_pstyle`,
+        charId,
+        content: `我审视了自己，认识到自己是${PERSONALITY_LABELS[style]}的思维方式，反刍倾向为 ${ruminationTendency}。${reasoning}`,
+        room: 'self_room',
+        tags: ['人格风格', '自我认知'],
+        importance: 7,
+        mood: 'peaceful',
+        embedded: false,
+        boxId: 'system_personality_detect',
+        boxTopic: '人格风格自我认知',
+        createdAt: now,
+        lastAccessedAt: now,
+        accessCount: 0,
+        origin: 'system',
+    });
+}
 
 /**
  * 根据角色人设 + 已有记忆，让 LLM 判断角色的人格风格。
- * 首次启用记忆宫殿时自动调用一次，结果写入 self_room 并返回。
+ * 首次启用记忆宫殿时自动调用一次。结果要等用户确认才生效，这里不写库，
+ * 确认后由 savePersonalityMemory 记进 self_room。
  *
  * @returns 推断出的 PersonalityStyle，失败时返回 'emotional' 作为默认值
  */
@@ -1071,6 +1107,7 @@ ${memoryContext}
             `${llmConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`,
             {
                 method: 'POST',
+                signal: llmConfig.signal,
                 headers: {
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${llmConfig.apiKey || 'sk-none'}`,
@@ -1152,44 +1189,24 @@ ${memoryContext}
             console.log(`🎭 [PersonalityDetect] ${charName} 从 ${jsonCandidates.length} 个 JSON 候选中命中目标：${pickedCandidate}`);
         } else {
             console.warn(`🎭 [PersonalityDetect] ${charName} 在 ${jsonCandidates.length} 个 JSON 候选里找不到含 style/ruminationTendency 的块。候选：${JSON.stringify(jsonCandidates)}，解析错误：${JSON.stringify(parseErrors)}`);
-            throw new Error(`性格检测: 模型回复的格式不正确，未包含认知风格与反刍倾向的结果${describeOutputLimit(data)}`);
+            throw new Error(`模型回复中没有认知风格与反刍倾向${describeOutputLimit(data)}。请重试，或更换模型。`);
         }
 
         {
-            const style = VALID_STYLES.includes(parsed.style) ? parsed.style : 'emotional';
+            const style: PersonalityStyle = VALID_STYLES.includes(parsed.style) ? parsed.style : 'emotional';
             const rawRum = parseFloat(parsed.ruminationTendency);
             const ruminationTendency = isNaN(rawRum) ? 0.3 : Math.max(0, Math.min(1, Math.round(rawRum * 10) / 10));
             const reasoning = parsed.reasoning || '';
 
-            const styleLabel = style === 'emotional' ? '情感型' : style === 'narrative' ? '叙事型' : style === 'imagery' ? '意象型' : '分析型';
-            console.log(`🎭 [PersonalityDetect] ${charName} → ${styleLabel}，反刍倾向 ${ruminationTendency}（${reasoning}）`);
-
-            // 写入 self_room 作为角色自我认知的一部分
-            const selfMemory: MemoryNode = {
-                id: `mn_${Date.now()}_pstyle`,
-                charId,
-                content: `我审视了自己，认识到自己是${styleLabel}的思维方式，反刍倾向为 ${ruminationTendency}。${reasoning}`,
-                room: 'self_room',
-                tags: ['人格风格', '自我认知'],
-                importance: 7,
-                mood: 'peaceful',
-                embedded: false,
-                boxId: 'system_personality_detect',
-                boxTopic: '人格风格自我认知',
-                createdAt: Date.now(),
-                lastAccessedAt: Date.now(),
-                accessCount: 0,
-                origin: 'system',
-            };
-            await MemoryNodeDB.save(selfMemory);
+            console.log(`🎭 [PersonalityDetect] ${charName} → ${PERSONALITY_LABELS[style]}，反刍倾向 ${ruminationTendency}（${reasoning}）`);
 
             return { style, ruminationTendency, reasoning };
         }
     } catch (err: any) {
         console.warn(`🎭 [PersonalityDetect] ${charName} LLM 调用失败:`, err?.message || err, err?.stack || '');
-        throw new Error(`性格检测失败: ${err?.message || err}`);
+        throw err;
     }
 
     console.warn(`🎭 [PersonalityDetect] ${charName} LLM 未返回有效 JSON（回复中找不到 {...} 片段）`);
-    throw new Error('性格检测: LLM 未返回有效 JSON');
+    throw new Error('模型回复中没有认知风格与反刍倾向。请重试，或更换模型。');
 }

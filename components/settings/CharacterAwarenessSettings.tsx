@@ -1,13 +1,14 @@
 import React, {useState} from 'react';
-import {MagnifyingGlass, MapPin, PencilSimple} from '@phosphor-icons/react';
+import {MapPin, PencilSimple} from '@phosphor-icons/react';
 import type {CharacterProfile} from '../../types';
 import {isImageValue, useBlobRefUrl} from '../../utils/blobRef';
 import SegmentedControl from '../os/SegmentedControl';
 import Checkbox from '../os/Checkbox';
+import SearchField from '../os/SearchField';
+import {matchesSearch} from '../../utils/textSearch';
 import './characterAwarenessSettings.css';
 
 type Character = Pick<CharacterProfile, 'id'|'name'|'avatar'>;
-const searchable = (value: string) => value.normalize('NFKC').toLocaleLowerCase();
 function Avatar({character}: {character: Character}) {
     const url = useBlobRefUrl(isImageValue(character.avatar) ? character.avatar : undefined);
     const [failed, setFailed] = useState<string>();
@@ -17,11 +18,10 @@ function Avatar({character}: {character: Character}) {
 }
 function CharacterList({characters, children}: {characters: Character[]; children: (char: Character)=>React.ReactNode}) {
     const [query, setQuery] = useState(''), [limit, setLimit] = useState(40);
-    const words = searchable(query).trim().split(/\s+/).filter(Boolean);
-    const filtered = characters.filter(c=>words.every(word=>searchable(c.name).includes(word)));
-    return <><label className="ca-search"><MagnifyingGlass size={17}/><input type="search" aria-label="搜索角色" placeholder="搜索角色名字" value={query} onChange={e=>{setQuery(e.target.value);setLimit(40);}}/></label>
+    const filtered = characters.filter(c=>matchesSearch(c.name,query));
+    return <><SearchField className="ca-search" inputClassName="" aria-label="搜索角色" placeholder="搜索角色" value={query} onChange={value=>{setQuery(value);setLimit(40);}}/>
         <div className="ca-list">{filtered.slice(0,limit).map(c=><React.Fragment key={c.id}>{children(c)}</React.Fragment>)}</div>
-        {!filtered.length&&<p className="ca-empty">{characters.length?'未找到匹配的角色，请更换关键词。':'添加角色后，可在此处设置。'}</p>}
+        {!filtered.length&&<p className="ca-empty">{characters.length?'未找到匹配的角色':'添加角色后，可在此处设置。'}</p>}
         {filtered.length>limit&&<button type="button" className="ca-more" onClick={()=>setLimit(v=>v+40)}>显示更多角色（还有 {filtered.length-limit} 位）</button>}</>;
 }
 

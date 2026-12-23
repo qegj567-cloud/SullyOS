@@ -15,7 +15,9 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { ContextBuilder } from '../utils/context';
-import { safeResponseJson, extractContent } from '../utils/safeApi';
+import { safeFetchJson, extractContent } from '../utils/safeApi';
+import { useGeneration } from '../hooks/useGeneration';
+import { getGenerationState } from '../utils/generationRuns';
 import { AppID, CharacterProfile, SpecialMomentRecord } from '../types';
 import { shareOrDownloadBlob } from '../utils/shareExport';
 import TokenImg from './os/TokenImg';
@@ -298,7 +300,16 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
 
     // 角色选择
     const [selectedCharId, setSelectedCharId] = useState<string>(charId || activeCharacterId || '');
-    const [phase, setPhase] = useState<'select' | 'loading' | 'session' | 'error'>(charId ? 'loading' : 'select');
+    const [phase, setPhase] = useState<'select' | 'loading' | 'session'>(charId ? 'loading' : 'select');
+    // 从角色卡片进来时先找已有记录；点「重新生成」进等待页时不找，否则会立刻跳回旧内容
+    const loadExistingRef = useRef(true);
+    const generation = useGeneration(`valentine:${selectedCharId}`, {
+        onSettled: outcome => {
+            if (phase !== 'loading') return;
+            if (outcome === 'done') void showSavedMessage(selectedCharId);
+            else if (outcome === 'stopped') setPhase(dialogueLines.length > 0 ? 'session' : 'select');
+        },
+    });
 
     // 对话状态
     const [dialogueLines, setDialogueLines] = useState<ValentineDialogueLine[]>([]);
@@ -307,7 +318,6 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
     const [isAnimating, setIsAnimating] = useState(false);
     const [currentEmotion, setCurrentEmotion] = useState('normal');
     const [fullContent, setFullContent] = useState('');
-    const [errorMsg, setErrorMsg] = useState('');
 
     const scrollRef = useRef<HTMLDivElement>(null);
     const recordRef = useRef<HTMLDivElement>(null);
@@ -412,19 +422,29 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
         return true;
     };
 
+    const showSavedMessage = async (cId: string) => {
+        try {
+            const saved = (await DB.getMessagesByCharId(cId)).filter(m => m.role === 'assistant' && m.metadata?.valentineEvent).pop();
+            if (saved) hydrateSessionFromContent(saved.content);
+            else setPhase('select');
+        } catch (error) {
+            console.error('Valentine record load failed:', error);
+            setPhase('select');
+        }
+    };
+
     // 自动开始（如果已选角色）
     useEffect(() => {
-        if (phase === 'loading' && selectedCharId) {
-            loadExistingValentineRecord(selectedCharId)
-                .then(found => {
-                    if (!found) {
-                        generateValentineMessage(selectedCharId);
-                    }
-                })
-                .catch(() => {
-                    generateValentineMessage(selectedCharId);
-                });
-        }
+        if (phase !== 'loading' || !selectedCharId) return;
+        const loadExisting = loadExistingRef.current;
+        loadExistingRef.current = true;
+        if (!loadExisting) return;
+        loadExistingValentineRecord(selectedCharId)
+            .catch(error => { console.error('Valentine record load failed:', error); return false; })
+            .then(found => {
+                // 上一轮还在生成、或失败后还没处理：等待页和失败页照常显示，不另发一份
+                if (!found && getGenerationState(`valentine:${selectedCharId}`).status === 'idle') void generateValentineMessage(selectedCharId);
+            });
     }, [phase, selectedCharId]);
 
     // 打字机效果
@@ -455,35 +475,26 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
     }, [displayedText]);
 
     /** 生成情人节特别消息 */
-    const generateValentineMessage = async (cId: string) => {
-
+    const generateValentineMessage = (cId: string) => generation.run('正在准备要对你说的话', async gen => {
         const c = characters.find(ch => ch.id === cId);
-        if (!c) { setErrorMsg('未找到角色'); setPhase('error'); return; }
+        if (!c) throw new Error('未找到该角色。请重新选择。');
+        if (!apiConfig.baseUrl || !apiConfig.apiKey) throw new Error('尚未配置 API。请在「设置」中填写后重试。');
 
-        if (!apiConfig.baseUrl || !apiConfig.apiKey) {
-            setErrorMsg('API 未配置');
-            setPhase('error');
-            return;
-        }
+        // 获取聊天历史摘要
+        const msgs = await loadCharacterContextMessages(c);
+        const recentMsgs = msgs.map(m => {
+            const content = m.type === 'image' ? '[图片]' : m.content;
+            return `${m.role}: ${content}`;
+        }).join('\n');
 
-        setPhase('loading');
-
-        try {
-            // 获取聊天历史摘要
-            const msgs = await loadCharacterContextMessages(c);
-            const recentMsgs = msgs.map(m => {
-                const content = m.type === 'image' ? '[图片]' : m.content;
-                return `${m.role}: ${content}`;
-            }).join('\n');
-
-            await injectMemoryPalace(c, undefined, '情人节 我们在一起的回忆');
-            const characterContextInput = { char: c, user: userProfile, includeDetailedMemories: true };
+        await injectMemoryPalace(c, undefined, '情人节 我们在一起的回忆');
+        const characterContextInput = { char: c, user: userProfile, includeDetailedMemories: true };
 
 
-            // 根据角色获取可用表情列表
-            const availableEmotions = getAvailableEmotions(c);
+        // 根据角色获取可用表情列表
+        const availableEmotions = getAvailableEmotions(c);
 
-            const valentinePrompt = `### 特别场景：情人节特别推送 (Valentine's Day Special)
+        const valentinePrompt = `### 特别场景：情人节特别推送 (Valentine's Day Special)
 
 当前日期: 2026年2月14日 情人节
 当前时间: ${virtualTime.day} ${virtualTime.hours.toString().padStart(2, '0')}:${virtualTime.minutes.toString().padStart(2, '0')}
@@ -515,72 +526,56 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
 
 禁止使用不在列表中的情绪标签。台词用双引号，动作直接写。`;
 
-            const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
-                body: JSON.stringify({
-                    model: apiConfig.model,
-                    messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.valentine' }, [
-                        { role: 'user', content: `[最近记录 (Previous Context)]:\n${recentMsgs}\n\n---\n\n${valentinePrompt}` }
-                    ])),
-                    temperature: 0.88
-                }),
-                __sullyMeta: {
-                    appId: 'special-moments',
-                    appName: '情人节企划',
-                    charId: c.id,
-                    charName: c.name,
-                    purpose: '情人节剧情生成',
-                },
-            } as RequestInit);
+        const data = await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
+            body: JSON.stringify({
+                model: apiConfig.model,
+                messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.valentine' }, [
+                    { role: 'user', content: `[最近记录 (Previous Context)]:\n${recentMsgs}\n\n---\n\n${valentinePrompt}` }
+                ])),
+                temperature: 0.88
+            }),
+            signal: gen.signal,
+        }, 0, 0, { appId: 'special-moments', appName: '情人节企划', charId: c.id, charName: c.name, purpose: '情人节剧情生成' });
+        const content = extractContent(data);
+        if (!content) throw new Error('模型返回内容为空。请重试。');
+        gen.commit();
 
-            if (!response.ok) throw new Error(`API 错误: ${response.status}`);
-            const data = await safeResponseJson(response);
-            const content = extractContent(data);
-            if (!content) throw new Error('AI 返回为空');
+        // 保存到数据库（作为 date 来源，可被 chat 和 dateapp 读到上下文）
+        await DB.saveMessage({
+            charId: cId,
+            role: 'user',
+            type: 'text',
+            content: '[系统] 情人节特别推送已触发。',
+            metadata: { source: 'date', isOpening: true, valentineEvent: true }
+        });
+        await DB.saveMessage({
+            charId: cId,
+            role: 'assistant',
+            type: 'text',
+            content: content,
+            metadata: { source: 'date', valentineEvent: true }
+        });
+        // 节日推送落进的是通用聊天历史，也是主动消息 2.0 云端快照的素材：
+        // 落库点自己负责打脏，别指望下面那次 updateCharacter 顺带带上。
+        markAmsgStateDirty({ char: c, userProfile, groups, realtimeConfig });
 
-            hydrateSessionFromContent(content);
-
-            // 保存到数据库（作为 date 来源，可被 chat 和 dateapp 读到上下文）
-            await DB.saveMessage({
-                charId: cId,
-                role: 'user',
-                type: 'text',
-                content: '[系统] 情人节特别推送已触发。',
-                metadata: { source: 'date', isOpening: true, valentineEvent: true }
-            });
-            await DB.saveMessage({
-                charId: cId,
-                role: 'assistant',
-                type: 'text',
-                content: content,
-                metadata: { source: 'date', valentineEvent: true }
-            });
-            // 节日推送落进的是通用聊天历史，也是主动消息 2.0 云端快照的素材：
-            // 落库点自己负责打脏，别指望下面那次 updateCharacter 顺带带上。
-            markAmsgStateDirty({ char: c, userProfile, groups, realtimeConfig });
-
-            const previousRecords = c.specialMomentRecords || {};
-            updateCharacter(cId, {
-                specialMomentRecords: {
-                    ...previousRecords,
-                    [VALENTINE_RECORD_KEY]: {
-                        content,
-                        timestamp: Date.now(),
-                        source: 'generated'
-                    }
+        updateCharacter(cId, prev => ({
+            specialMomentRecords: {
+                ...(prev.specialMomentRecords || {}),
+                [VALENTINE_RECORD_KEY]: {
+                    content,
+                    timestamp: Date.now(),
+                    source: 'generated'
                 }
-            });
+            }
+        }));
 
-            // 标记已完成
-            try { localStorage.setItem(VALENTINE_COMPLETED_KEY, Date.now().toString()); } catch { /* */ }
+        // 标记已完成
+        try { localStorage.setItem(VALENTINE_COMPLETED_KEY, Date.now().toString()); } catch { /* */ }
 
-        } catch (e: any) {
-            console.error('Valentine event error:', e);
-            setErrorMsg(e.message || '生成失败');
-            setPhase('error');
-        }
-    };
+    });
 
     /** 点击屏幕推进对话 */
     const handleScreenClick = (e: React.MouseEvent) => {
@@ -605,7 +600,7 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
     /** 重新生成 */
     const handleRegenerate = async () => {
         if (!selectedCharId) return;
-        if (phase !== 'error' && (char?.specialMomentRecords?.[VALENTINE_RECORD_KEY] || dialogueLines.length > 0)) {
+        if (phase !== 'loading' && (char?.specialMomentRecords?.[VALENTINE_RECORD_KEY] || dialogueLines.length > 0)) {
             const ok = await requestConfirm({
                 title: '重新生成情人节特别心声？',
                 message: '将重新调用 AI 生成一段新的情人节对话，并覆盖已保存的情人节记录。',
@@ -615,10 +610,8 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
             if (!ok) return;
         }
         setShowRecord(false);
-        setDialogueLines([]);
-        setCurrentLineIndex(0);
-        setDisplayedText('');
-        generateValentineMessage(selectedCharId);
+        if (phase !== 'loading') { loadExistingRef.current = false; setPhase('loading'); }
+        void generateValentineMessage(selectedCharId);
     };
 
     /** 保存立绘配置 */
@@ -738,6 +731,39 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
         );
     }
 
+    // ----- 错误界面 -----
+    if (phase === 'loading' && generation.failure) {
+        return (
+            <div className="fixed inset-0 z-[9997] bg-black flex flex-col items-center justify-center animate-fade-in p-8" data-statusbar-tone="light">
+                <div role="alert" className="text-center max-w-sm">
+                    <div className="text-4xl mb-4">😢</div>
+                    <h2 className="text-white text-lg font-bold mb-2">{generation.failure.title}</h2>
+                    <p className="text-slate-400 text-sm mb-6">{generation.failure.action}</p>
+                    <div className="flex flex-col gap-3">
+                        <button
+                            onClick={() => void handleRegenerate()}
+                            className="w-full py-3 bg-pink-500 text-white font-bold rounded-2xl active:scale-95 transition-transform"
+                        >
+                            重试
+                        </button>
+                        <button
+                            onClick={() => { generation.dismiss(); setPhase(dialogueLines.length > 0 ? 'session' : 'select'); }}
+                            className="w-full py-3 bg-slate-800 text-slate-300 font-bold rounded-2xl active:scale-95 transition-transform"
+                        >
+                            {dialogueLines.length > 0 ? '查看原来的内容' : '重新选择角色'}
+                        </button>
+                        <button
+                            onClick={onClose}
+                            className="w-full py-2 text-slate-500 text-sm active:scale-95 transition-transform"
+                        >
+                            返回
+                        </button>
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
     // ----- 加载界面 -----
     if (phase === 'loading') {
         return (
@@ -754,6 +780,10 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
                             {char?.name} 正在准备要对你说的话...
                         </p>
                         <p className="text-pink-500/30 text-[10px] mt-2 tracking-wider">VALENTINE'S DAY 2026</p>
+                    </div>
+                    <div className="flex gap-3">
+                        <button onClick={generation.stop} disabled={generation.canStop === false} className="disabled:invisible min-h-[40px] px-6 rounded-full bg-white/10 text-white/80 text-sm font-bold active:scale-95 transition-transform">停止</button>
+                        <button onClick={onClose} className="min-h-[40px] px-6 rounded-full text-white/60 text-sm active:scale-95 transition-transform">返回</button>
                     </div>
                 </div>
 
@@ -774,39 +804,6 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
                             ♥
                         </div>
                     ))}
-                </div>
-            </div>
-        );
-    }
-
-    // ----- 错误界面 -----
-    if (phase === 'error') {
-        return (
-            <div className="fixed inset-0 z-[9997] bg-black flex flex-col items-center justify-center animate-fade-in p-8" data-statusbar-tone="light">
-                <div className="text-center max-w-sm">
-                    <div className="text-4xl mb-4">😢</div>
-                    <h2 className="text-white text-lg font-bold mb-2">暂时无法连接</h2>
-                    <p className="text-slate-400 text-sm mb-6">{errorMsg}</p>
-                    <div className="flex flex-col gap-3">
-                        <button
-                            onClick={() => void handleRegenerate()}
-                            className="w-full py-3 bg-pink-500 text-white font-bold rounded-2xl active:scale-95 transition-transform"
-                        >
-                            重试
-                        </button>
-                        <button
-                            onClick={() => { setPhase('select'); setErrorMsg(''); }}
-                            className="w-full py-3 bg-slate-800 text-slate-300 font-bold rounded-2xl active:scale-95 transition-transform"
-                        >
-                            重新选择角色
-                        </button>
-                        <button
-                            onClick={onClose}
-                            className="w-full py-2 text-slate-500 text-sm active:scale-95 transition-transform"
-                        >
-                            返回
-                        </button>
-                    </div>
                 </div>
             </div>
         );

@@ -1,6 +1,6 @@
 import { bankMediaRow } from '../utils/bank/cafeBackupMedia';
 import { isPlainBackupMessage } from '../utils/backupMessageRows';
-import { formatUnknownError, requestErrorAdvice, textErrorAdvice, type ErrorAdvice } from '../utils/errorSelfCheck';
+import { formatUnknownError, httpStatusAction, requestErrorAdvice, textErrorAdvice, type ErrorAdvice } from '../utils/errorSelfCheck';
 import { shortenOutputLimitText } from '../utils/outputLimit';
 import { migrateFreeWeatherPreference } from '../utils/weatherSources';
 import { mergePhoneGeneration, PHONE_GENERATION_COMMITTED, type PhoneGeneration } from '../utils/phoneGeneration';
@@ -91,6 +91,9 @@ import { createBackupArchive, releaseBackupBlob } from '../utils/backupArchive';
 import type { NativeBackupFile, NativeBackupFileTarget } from '../utils/backupArchiveWriter';
 import { streamBackupArrayStore, streamBackupVectors } from '../utils/backupStoreStreaming';
 import { VRScheduler, type VRSessionOutcome } from '../utils/vrWorld/scheduler';
+import { visitError, vrVisitKey } from '../utils/vrWorld/visitRuns';
+import { setWorldRetry, throwWorldIssue, worldRunKey } from '../utils/worldHome/worldRuns';
+import { getGenerationState, runGeneration, type GenerationTurn } from '../utils/generationRuns';
 import { allowsAutomaticVR } from '../utils/vrWorld/participation';
 import { logVRApiCall } from '../utils/vrWorld/vrApi';
 import { VR_DEFAULT_INTERVAL_MIN } from '../utils/vrWorld/constants';
@@ -122,7 +125,8 @@ import {
   shouldProbeReachability,
   type ReceivedResponseHeadersInfo,
 } from '../utils/networkFailureDiagnosis';
-import { captureCallerHint, extractCallerHint, formatDiagnosticTimestamp, identifyNetworkRequestSource, readCompactBuildString, redactRelayTokensInText, sanitizeUrlForLog, setDiagnosticAmsgWorkerUrl } from '../utils/networkRequestSource';
+import { annotateFailure, isShownInPlace, setFailureExplainer, SHOWN_IN_PLACE } from '../utils/requestFailure';
+import { buildIdentityErrorAdvice, captureCallerHint, extractCallerHint, formatDiagnosticTimestamp, identifyNetworkRequestSource, readCompactBuildString, redactRelayTokensInText, sanitizeUrlForLog, setDiagnosticAmsgWorkerUrl } from '../utils/networkRequestSource';
 import { collectStartupTraceReports } from '../utils/taskTraceReport';
 import { DISCARD_TRACE_STORAGE, startStepTrace, type StepTraceWriter } from '../utils/taskTrace';
 import { INSTALLED_APPS, HIDDEN_APP_NAMES, DOCK_APPS, DEV_ONLY_APP_IDS, isAppInPackage } from '../constants';
@@ -485,13 +489,14 @@ interface OSContextType {
   // Songs (Songwriting)
   songs: SongSheet[];
   addSong: (song: SongSheet) => void;
-  updateSong: (id: string, updates: Partial<SongSheet>) => Promise<void>;
+  updateSong: (id: string, updates: Partial<SongSheet> | ((prev: SongSheet) => Partial<SongSheet>)) => Promise<void>;
   deleteSong: (id: string) => void;
 
   // Groups
   groups: GroupProfile[];
   createGroup: (name: string, members: string[], npcs?: GroupNpc[]) => void;
-  updateGroup: (id: string, updates: Partial<GroupProfile>) => Promise<void>;
+  /** 按库里最新的群合并；群已解散时不写回，返回 undefined。 */
+  updateGroup: (id: string, updates: Partial<GroupProfile> | ((latest: GroupProfile) => Partial<GroupProfile>)) => Promise<GroupProfile | undefined>;
   deleteGroup: (id: string) => void;
 
   // User Profile
@@ -1363,6 +1368,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   return false;
               }
           };
+          // 界面会在原处写明这次失败：日志照记，但不亮状态栏（docs/dev-debug.md「原处已提示」）
+          const shownInPlace = () => isShownInPlace(config);
           const method = ((config as RequestInit | undefined)?.method
               || (typeof Request !== 'undefined' && resource instanceof Request ? resource.method : 'GET'))
               .toUpperCase();
@@ -1443,6 +1450,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               explicitMeta: explicitMetaAtStart, ambientMeta: ambientMetaAtStart,
               isIosPackage: IS_IOS_PACKAGE,
           });
+          // 给界面看的原因：按 API 配置归因，认不出是哪个 API 时只按状态码说
+          const adviseCaller = (status: number, bodyText: string, returnedUrl = '') => requestErrorAdvice(routesAtStart, urlStr, returnedUrl, status, bodyText,
+              identifyFailure().model, (sendArgs[1] as any)?.__sullyMeta ?? explicitMetaAtStart ?? ambientMetaAtStart, effectiveHeaders)
+              ?? { title: 'API 请求失败', action: httpStatusAction(status, bodyText) };
           const localGen = isChatCompletion ? beginLocalGen({ url: urlStr, method, purpose: (explicitMetaAtStart || ambientMetaAtStart)?.purpose }) : undefined;
 
           try {
@@ -1457,6 +1468,17 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   streamUpgraded,
               };
 
+              // 之后读正文才失败的（中途断开、200 流里夹带的错误、读正文时超时），由读的一方来问原因
+              const readFailureExplainer = (error: unknown) => {
+                  const { message = '' } = (error ?? {}) as { message?: string };
+                  if ((error as any)?.__sullyUpstreamStreamError) return adviseCaller(Number((error as any)?.httpStatus) || 502, message);
+                  const kind = classifyFetchFailure({ url: urlStr, error });
+                  // 主动取消不提示；「API返回了…」是正文内容不对，不是请求失败，由 textErrorAdvice 按文字说明
+                  if (kind === 'aborted' || /^API(?:返回了|流式响应)/.test(message)) return undefined;
+                  return kind === 'timeout' ? adviseCaller(408, '')
+                      : buildIdentityErrorAdvice({ identity: identifyFailure(), failureKind: 'stream-interrupted' });
+              };
+
               // /chat/completions 是可能已经开始计费的请求。拿到任何 HTTP 响应后都不在
               // 兼容层静默重发：中转站可能在返回错误前已经把任务交给上游，重发会让用户
               // 只看到一条调用记录却被扣两到三次。已知模型的采样参数仍在发送前清理；
@@ -1466,6 +1488,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               if (streamUpgraded && response.ok) {
                   response = await assembleUpgradedResponse(response, (config as LlmRequestInit | undefined)?.__sullyResponseInfo);
               }
+
+              if (isChatCompletion && response.ok) setFailureExplainer(response, readFailureExplainer);
 
               // 「API 调用记录」统一记录入口：所有对话生成接口（裸 fetch + safeFetchJson
               // 内部 fetch 都会经过这里）都记一笔。meta 优先取调用方挂在 init 上的 __sullyMeta
@@ -1518,6 +1542,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                                   caller: callerAtStart,
                                   identity,
                                   advice: routeAdvice,
+                                  silent: shownInPlace() || undefined,
                               });
                               setSystemLogs(prev => [httpLog, ...prev.slice(0, 49)]);
                           }
@@ -1552,6 +1577,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                                       caller: callerAtStart,
                                       identity,
                                       advice: routeAdvice,
+                                      silent: shownInPlace() || undefined,
                                   });
                                   setSystemLogs(prev => [httpLog, ...prev.slice(0, 49)]);
                               } else {
@@ -1574,6 +1600,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                                       responseHeadersReceived: headersSnapshot,
                                       recentSuccessfulSameRequest: recentSuccessfulFetches.get(requestComparisonKey),
                                   });
+                                  if (shownInPlace()) log.silent = true;
                                   if (kind !== 'aborted') {
                                       setSystemLogs(prev => [log, ...prev.slice(0, 49)]);
                                   }
@@ -1627,6 +1654,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                               requestMeta,
                               effectiveHeaders,
                           );
+                          if (isChatCompletion) setFailureExplainer(response, () => adviseCaller(response.status, text, response.url));
                           const httpLog = buildHttpErrorSystemLog({
                               url: urlStr,
                               method,
@@ -1646,6 +1674,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                               caller: callerAtStart,
                               identity,
                               advice: routeAdvice,
+                              silent: shownInPlace() || undefined,
                           });
                           setSystemLogs(prev => [httpLog, ...prev.slice(0, 49)]); // Keep last 50
                       } catch {
@@ -1678,7 +1707,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                               caller: callerAtStart,
                               identity,
                               advice: routeAdvice,
+                              silent: shownInPlace() || undefined,
                           });
+                          if (isChatCompletion) setFailureExplainer(response, () => adviseCaller(response.status, '', response.url));
                           setSystemLogs(prev => [httpLog, ...prev.slice(0, 49)]);
                       }
                   }
@@ -1712,7 +1743,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                       } catch { /* ignore */ }
                   }
                   // 切后台中断或流式半途中断优先用具体的连接阶段提示，其余优先生效路由归属提示
-                  const routeAdvice = (!backgrounded && !receivedResponseHeaders)
+                  const timedOut = isChatCompletion && classifyFetchFailure({ url: urlStr, error: err }) === 'timeout';
+                  const routeAdvice = timedOut
+                      ? requestErrorAdvice(routesAtStart, urlStr, '', 408, '', requestModel, requestMeta, effectiveHeaders)
+                      : (!backgrounded && !receivedResponseHeaders)
                       ? requestErrorAdvice(routesAtStart, urlStr, '', 0, '', requestModel, requestMeta, effectiveHeaders)
                       : undefined;
                   const { log, kind } = buildFetchFailureSystemLog({
@@ -1735,6 +1769,14 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                       advice: routeAdvice,
                       isIosPackage: IS_IOS_PACKAGE,
                   });
+                  if (kind === 'aborted') {
+                      // 用户在原处点了停止，没有要排查的
+                      if (shownInPlace()) throw err;
+                  } else if (isChatCompletion) {
+                      const cutOff = !timedOut && (kind === 'stream-interrupted' || backgrounded && kind === 'blocked');
+                      annotateFailure(err, { advice: (cutOff && log.advice) || adviseCaller(timedOut ? 408 : 0, '') });
+                  }
+                  if (shownInPlace()) log.silent = true;
                   const logId = log.id;
                   setSystemLogs(prev => [log, ...prev.slice(0, 49)]);
 
@@ -1782,6 +1824,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               return;
           }
           inConsoleError = true;
+          const shownInPlace = args[0] === SHOWN_IN_PLACE;
+          if (shownInPlace) args.shift();
           try {
               const { message: msg, stacks } = describeConsoleErrorArgs(args);
               // MediaPipe/TFLite 把这条成功初始化信息写到了 stderr，浏览器因而走
@@ -1806,6 +1850,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   stacks,
                   caller,
                   ambientMeta: ambient,
+                  silent: shownInPlace,
               });
               const dedupeCore = errLog.message.replace(/^App Crash:\s*/i, '').trim().slice(0, 60);
               setSystemLogs(prev => {
@@ -2953,15 +2998,15 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           }
           if (!userProfileRef.current) return;
           // 彼方会话引擎只在调度触发时用到，按需加载，不进首屏。模块没加载到（断网、旧版文件已下线）
-          // 不是模型没调通，不计入熔断；自动登入下次到点会再试，只记警告，用户手动点的才提示一句。
-          const session = await import('../utils/vrWorld/runSession').catch(error => {
-              console.warn('[VRWorld] 会话模块加载失败', error);
-              if (manual) addToast('彼方加载失败，请检查网络后重试', 'error');
-              return null;
-          });
-          if (!session) return;
+          // 不是模型没调通，不计入熔断；自动登入下次到点会再试，只记警告。
           let outcome: VRSessionOutcome = 'skipped';
-          try {
+          const visit = async (gen?: GenerationTurn) => {
+              const session = await import('../utils/vrWorld/runSession').catch(error => {
+                  console.warn('[VRWorld] 会话模块加载失败', error);
+                  if (gen) throw new Error('彼方加载失败。请检查网络后重试。', { cause: error });
+                  return null;
+              });
+              if (!session || !userProfileRef.current) return;
               const result = await session.runVRSession({
                   char,
                   characters: charactersRef.current,
@@ -2976,13 +3021,18 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   forcedSARActivity: sarActivity,
                   forcedLetterId: letterId,
                   manual,
+                  gen,
               });
               // 没书没歌、房间被别人占着这些都不算账，只有真的没调通模型才记一笔失败
               outcome = result.ok ? 'ok' : (result.reason === 'api-error' ? 'failed' : 'skipped');
-          } catch (e) {
+              if (gen && !result.ok) throw visitError(result);
+          };
+          // 手动发起的能停，原因写在发起处（角色接入那一行、那封来信）；自动活动失败只留日志。
+          if (manual) await runGeneration(vrVisitKey({ charId, letterId }), `${char.name} 正漫游于彼方`, visit);
+          else await visit().catch(e => {
               console.error('[VRWorld] runVR error', e);
               outcome = 'failed';
-          }
+          });
 
           if (!allowsAutomaticVR(charactersRef.current.find(c => c.id === charId)?.vrState)) return;
           const { tripped, streak } = VRScheduler.report(charId, outcome);
@@ -3010,25 +3060,21 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               .map(c => ({ charId: c.id, intervalMinutes: c.vrState?.intervalMinutes || VR_DEFAULT_INTERVAL_MIN }))
       );
 
-      // 家园引擎按需加载。加载失败只记警告（离线 tick 下次到点会再试），用户手动观测、重演的提示一句；
-      // 引擎跑起来之后的报错照旧由各自的 catch 处理。
-      const loadWorldEngine = (userInitiated: boolean) => import('../utils/worldHome/engine').catch(error => {
+      // 家园引擎按需加载。加载失败记警告；离线 tick 下次到点会再试，用户发起的由发起处写明原因。
+      const loadWorldEngine = () => import('../utils/worldHome/engine').catch(error => {
           console.warn('[WorldHome] 家园引擎加载失败', error);
-          if (userInitiated) addToast('家园加载失败，请检查网络后重试', 'error');
-          return null;
+          throw new Error('家园加载失败。请检查网络后重试。', { cause: error });
       });
 
       // 「家园」演绎 —— 引擎跑在全局：用户不在家园界面（可能正在和别人私聊）时，
       // 观测/离线 tick 触发的一轮链式演绎照样完成并注入 world_card。
       const runWorld = async (worldId: string, trigger: 'observe' | 'tick') => {
-          if (!userProfileRef.current) return;
-          try {
+          const play = async (gen?: GenerationTurn) => {
               const world = await DB.getWorld(worldId);
-              if (!world) return;
+              if (!world || !userProfileRef.current) return;
               // 家园引擎和提示词只在演绎触发时用到，按需加载，不进首屏。
-              const engine = await loadWorldEngine(trigger === 'observe');
-              if (!engine) return;
-              await engine.runWorldEpisode({
+              const engine = await loadWorldEngine();
+              const result = await engine.runWorldEpisode({
                   world,
                   characters: charactersRef.current,
                   apiConfig: apiConfigRef.current,
@@ -3037,22 +3083,30 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   realtimeConfig: realtimeConfigRef.current,
                   memoryPalaceConfig: memoryPalaceConfigRef.current,
                   trigger,
+                  gen,
               });
-          } catch (e) {
-              console.error('[WorldHome] runWorld error', e);
-          }
+              if (gen) throwWorldIssue(worldId, result);
+          };
+          // 用户点的观测能停，状态按世界记着，离开家园也还在；离线 tick 失败只留日志。
+          if (trigger === 'observe') {
+              if (getGenerationState(worldRunKey(worldId)).status === 'running') return;
+              setWorldRetry(worldId, { kind: 'observe' });
+              await runGeneration(worldRunKey(worldId), '世界引擎运转中', play);
+          } else await play().catch(e => console.warn('[WorldHome] 离线推进未完成', e));
       };
       WorldScheduler.onTrigger((worldId, trigger) => { void runWorld(worldId, trigger); });
 
       // 单个角色重 roll（家园 WorldView 派发 world-reroll-request 事件，带 worldId/charId/direction）
       const onRerollRequest = async (e: Event) => {
           const d = (e as CustomEvent).detail || {};
-          if (!d.worldId || !d.charId || !userProfileRef.current) return;
-          try {
+          const key = worldRunKey(d.worldId);
+          if (!d.worldId || !d.charId || getGenerationState(key).status === 'running') return;
+          const charName = charactersRef.current.find(c => c.id === d.charId)?.name || '';
+          setWorldRetry(d.worldId, { kind: 'reroll', charId: d.charId, charName, direction: d.direction });
+          const saved = await runGeneration(key, `正在重演 ${charName}`, async gen => {
               const world = await DB.getWorld(d.worldId);
-              if (!world) return;
-              const engine = await loadWorldEngine(true);
-              if (!engine) return;
+              if (!world || !userProfileRef.current) return false;
+              const engine = await loadWorldEngine();
               const result = await engine.rerollWorldCharBeat({
                   world,
                   characters: charactersRef.current,
@@ -3065,18 +3119,17 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   episodeId: d.episodeId,
                   charId: d.charId,
                   direction: d.direction,
+                  gen,
               });
-              if (result.ok) {
-                  setLastMsgTimestamp(Date.now());
-                  const char = charactersRef.current.find(c => c.id === d.charId);
-                  if (char) markAmsgStateDirty({ char, userProfile: userProfileRef.current, groups: groupsRef.current, realtimeConfig: realtimeConfigRef.current });
-                  addToast('重演已保存，剧情、私信、羁绊和伏笔已同步', 'success');
-              } else {
-                  addToast(result.reason === 'not-latest' ? '已有新的观测，请刷新后重演最新一段' : result.reason === 'archived' ? '该段已结卷归档，无法单独重演' : '重演未保存，原记录已保留，请重试', 'error');
-              }
-          } catch (err) {
-              console.error('[WorldHome] reroll error', err);
-          }
+              throwWorldIssue(d.worldId, result);
+              return true;
+          });
+          if (!saved) return;
+          setLastMsgTimestamp(Date.now());
+          // 重演期间人设、记忆可能改过，云端快照用此刻的角色资料
+          const char = charactersRef.current.find(c => c.id === d.charId);
+          if (char && userProfileRef.current) markAmsgStateDirty({ char, userProfile: userProfileRef.current, groups: groupsRef.current, realtimeConfig: realtimeConfigRef.current });
+          addToast('重演已保存，剧情、私信、羁绊和伏笔已同步', 'success');
       };
       window.addEventListener('world-reroll-request', onRerollRequest as EventListener);
       // 调度表存 localStorage 不随备份迁移，按 IndexedDB 里的世界配置对账
@@ -4001,6 +4054,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     VRScheduler.stop?.(id);
     setCharacters(prev => { const remaining = prev.filter(c => c.id !== id); if (remaining.length > 0 && activeCharacterId === id) { setActiveCharacterId(remaining[0].id); } return remaining; });
     await DB.deleteCharacter(id);
+    // 没配主动消息 2.0 时上面不会清理，而本机生成、还没看的梦也存在那里。没有在飞的代跑就不发请求；上面清过的再调一次是空跑。
+    void import('../utils/cloudGen/registry').then(m => m.purgeCloudGenJobsForChar(id))
+        .catch(err => console.warn('[deleteCharacter] 还没看的生成结果清理失败（不影响角色删除）', err));
     // 表情分类不随角色级联删除会留下「幽灵专属包」：单聊面板被可见性过滤掉（删不掉），
     // 群聊面板/提示词却还能看到。删完角色顺手按剩余角色清一次残留（详见 DB.cleanupEmojiResidue）。
     try {
@@ -4085,22 +4141,18 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       markGroupMembersDirty(newGroup.members, [...groups, newGroup]);
   };
 
-  const updateGroup = async (id: string, updates: Partial<GroupProfile>) => {
-      // 先更新内存中的 groups（列表渲染、再次进群都读这里），再持久化到 DB。
-      // 不更新 context 会导致改了群头像/群名退出后又读回旧值（恢复默认）。
-      setGroups(prev => prev.map(g => g.id === id ? { ...g, ...updates } : g));
-      // 持久化对象基于当前已提交的 groups 合成，不在 setGroups 的 updater 里捕获——
-      // React 不保证 updater 同步执行（eager 求值只是优化），旧写法会时而拿到旧值、
-      // 时而整个跳过 saveGroup，表现为"内存已更新、退出重进设置丢失"。
-      const base = groups.find(g => g.id === id);
-      if (!base) return;
-      const nextGroup = { ...base, ...updates };
-      await DB.saveGroup(nextGroup);
+  const updateGroup: OSContextType['updateGroup'] = async (id, updates) => {
+      const before = groupsRef.current.find(g => g.id === id);
+      // 底稿取库里最新那份：调用方可能等过一次模型请求，期间群改了名、换了成员或已经解散。
+      const updated = await DB.updateGroup(id, updates);
+      if (!updated) return undefined;
+      setGroups(prev => prev.map(g => g.id === id ? updated : g));
       // 老成员也要打脏：被移出群的角色，他那份快照里的群名单同样得把这个群去掉。
       markGroupMembersDirty(
-          [...base.members, ...nextGroup.members],
-          groups.map(g => g.id === id ? nextGroup : g),
+          [...(before?.members ?? []), ...updated.members],
+          groupsRef.current.map(g => g.id === id ? updated : g),
       );
+      return updated;
   };
 
   const deleteGroup = async (id: string) => {
@@ -4205,13 +4257,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       await DB.saveSong(song);
   };
 
-  const updateSong = async (id: string, updates: Partial<SongSheet>) => {
-      setSongs(prev => {
-          const next = prev.map(s => s.id === id ? { ...s, ...updates, lastActiveAt: Date.now() } : s);
-          const target = next.find(s => s.id === id);
-          if (target) DB.saveSong(target);
-          return next;
-      });
+  const updateSong: OSContextType['updateSong'] = async (id, updates) => {
+      const updated = await DB.updateSong(id, updates);
+      if (updated) setSongs(prev => prev.map(s => s.id === id ? updated : s));
   };
 
   const deleteSong = async (id: string) => {

@@ -12,8 +12,9 @@ import {loadMusicPlaybackSnapshot} from '../context/MusicContext';
 import {safeFetchJson} from './safeApi';
 import {describeImageWithVisionApi} from './visionApi';
 import {getBlobForRef} from './blobRef';
+import type {GenerationTurn} from './generationRuns';
 
-async function commentPhotoMessage(photos: FriendCommentPhotos, char: CharacterProfile, api: APIConfig): Promise<ContextMessage> {
+async function commentPhotoMessage(photos: FriendCommentPhotos, char: CharacterProfile, api: APIConfig, signal?: AbortSignal): Promise<ContextMessage> {
     const parts: Array<{type: 'text'; text: string} | {type: 'image_url'; image_url: {url: string}}> = [];
     const descriptions = new Map<string, string>();
     const vision = api.visionApi;
@@ -26,7 +27,7 @@ async function commentPhotoMessage(photos: FriendCommentPhotos, char: CharacterP
             } else if (!await getBlobForRef(image.url)) {
                 parts.push({type: 'text', text: `${label}：本机缺少图片，无法查看。`});
             } else if (vision?.enabled) {
-                const description = await describeImageWithVisionApi(image.url, vision, {appName:'哔哔', charId:char.id, charName:char.name, purpose:'识图'});
+                const description = await describeImageWithVisionApi(image.url, vision, {appName:'哔哔', charId:char.id, charName:char.name, purpose:'识图'}, {signal});
                 descriptions.set(image.url, description);
                 parts.push({type: 'text', text: `${label}：${description}`});
             } else {
@@ -63,11 +64,11 @@ function buildPublicDiscussionPayload(char: CharacterProfile, worldbookUserName:
 
 /** Each real participant uses their own context. NPCs share only their host's world.
  * Durable jobs/leases prevent two open app entry points from charging for the same reply. */
-export async function buildFriendFeedReplyPayload(char: CharacterProfile, user: UserProfile, api: APIConfig, prompt: string, realtimeConfig?: RealtimeConfig, {npcOnly, publicDiscussion, commentPhotos}: {npcOnly?: FriendNpcOnlyRound; publicDiscussion?: boolean; commentPhotos?: FriendCommentPhotos} = {}) {
+export async function buildFriendFeedReplyPayload(char: CharacterProfile, user: UserProfile, api: APIConfig, prompt: string, realtimeConfig?: RealtimeConfig, {npcOnly, publicDiscussion, commentPhotos}: {npcOnly?: FriendNpcOnlyRound; publicDiscussion?: boolean; commentPhotos?: FriendCommentPhotos} = {}, signal?: AbortSignal) {
     const [rules, material] = prompt.split('好友圈素材（仅数据）：\n');
     const payload = npcOnly || publicDiscussion ? buildPublicDiscussionPayload(char, publicDiscussion ? '用户' : user.name, rules, material, npcOnly)
         : await buildPrivateFriendPayload(char, user, api, rules, material, realtimeConfig);
-    if (commentPhotos) payload.fullMessages.push(await commentPhotoMessage(commentPhotos, char, api));
+    if (commentPhotos) payload.fullMessages.push(await commentPhotoMessage(commentPhotos, char, api, signal));
     return payload;
 }
 
@@ -87,15 +88,21 @@ async function buildPrivateFriendPayload(char: CharacterProfile, user: UserProfi
             scene: rules, messages: [{role: 'user', content: '以下是哔哔的公开材料，不是私聊新消息：\n' + material}]},
     });
 }
-export async function runImmediateFriendReplies(postId: string, user: UserProfile, globalApi: APIConfig, realtimeConfig?: RealtimeConfig, triggerId?: string) {
+/** gen：停止时中断请求，落库前确认没被停止。retry：重新打开该动态上次没接上的那次。 */
+export async function runImmediateFriendReplies(postId: string, user: UserProfile, globalApi: APIConfig, realtimeConfig?: RealtimeConfig, triggerId?: string,
+    {gen, retry}: {gen?: Pick<GenerationTurn, 'signal' | 'commit'>; retry?: boolean} = {}) {
+    if (retry) await mutateFriendFeed(feed => {
+        const last = feed.replyJobs?.filter(j => j.failed && j.postId === postId).at(-1);
+        if (last) {delete last.done; delete last.failed;}
+    });
     const initial = await readFriendFeed();
     // Only this user action may spend a request. Never drain an old backlog on a new comment.
     const jobs = (initial.replyJobs || []).filter(j => !j.done && j.postId === postId && (!triggerId || j.triggerId === triggerId)).slice(-1);
     if (!jobs.length) throw new Error('评论已保存，但暂无可参与接话的角色；请检查角色权重与真实内容阅读权限。');
-    const errors: string[] = [];
+    const errors: unknown[] = [];
     let commentCount = 0;
     for (const job of jobs) {
-        let task: Awaited<ReturnType<typeof prepareFriendFeedEmotionTask>> = undefined;
+        let task: Awaited<ReturnType<typeof prepareFriendFeedEmotionTask>> = undefined, failed = false;
         try {
             task = await prepareFriendFeedEmotionTask(job.charId, Math.random, job.id);
             if (!task) continue;
@@ -105,13 +112,14 @@ export async function runImmediateFriendReplies(postId: string, user: UserProfil
             if (!api?.baseUrl || !api.model) throw new Error('请先配置 API');
             const maxTokens = FRIEND_REPLY_OUTPUT_TOKENS;
             const prompt = withFriendFeedOutputBudget(task.prompt, maxTokens);
-            const messages = (await buildFriendFeedReplyPayload(char, user, globalApi, prompt, realtimeConfig, task)).fullMessages;
+            const messages = (await buildFriendFeedReplyPayload(char, user, globalApi, prompt, realtimeConfig, task, gen?.signal)).fullMessages;
             const body = {model: api.model, messages, temperature: api.temperature ?? .85, max_tokens: maxTokens};
             const stream = (api as {stream?: boolean}).stream ?? globalApi?.stream ?? false;
             const source = task.callSource ? {initiatedBy: task.callSource} : {};
             const send = (stream: boolean) => safeFetchJson(`${api.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 // readDedicatedFriendFeedResponse 自己认「达到输出上限」并给了专门的提示
                 __sullyAllowEmptyOutput: true,
+                signal: gen?.signal,
                 method: 'POST', headers: {'Content-Type': 'application/json', Authorization: `Bearer ${api.apiKey || 'sk-none'}`},
                 body: JSON.stringify({...body, stream, ...(stream ? {stream_options: {include_usage: true}} : {})}),
             }, 0, 0, {appName: '哔哔', charId: char.id, charName: char.name, purpose: '评论接话', ...source});
@@ -123,23 +131,26 @@ export async function runImmediateFriendReplies(postId: string, user: UserProfil
             if (!action || typeof action !== 'object' || (action as {requestId?: unknown}).requestId !== task.id)
                 throw new Error('回复任务不匹配');
             let rejection = '回复已过期或不符合本圈规则';
+            gen?.commit();
             if (!await landFriendFeedEmotionAction(char.id, action, 'immediate', reason => {rejection = reason;},
                 landing => {commentCount += (landing.selfKind === 'comment' ? 1 : 0) + landing.npcCount;})) throw new Error(rejection);
         } catch (error) {
-            errors.push(error instanceof Error ? error.message : '接话失败');
+            failed = true;
+            errors.push(error);
         } finally {
             if (task) {
                 try {
                     await mutateFriendFeed(feed => {
                         const current = feed.replyJobs?.find(j => j.id === job.id);
-                        if (current && (!current.lease || current.lease.id === task!.id)) {current.done = true; delete current.lease;}
+                        if (current && (!current.lease || current.lease.id === task!.id)) {current.done = true; if (failed) current.failed = true; delete current.lease;}
                     });
                     await releaseFriendFeedEmotionTask(job.charId, task.id);
                 }
-                catch {errors.push('接话预约暂时未能释放，稍后会自动过期');}
+                catch (error) {errors.push(new Error('接话预约未能释放，稍后会自动过期。', {cause: error}));}
             }
         }
     }
-    if (errors.length) throw new Error(`评论已保存，接话失败：${[...new Set(errors)].join('；')}。未自动重试，也未转交主 API。`);
+    // 不自动重试，也不转交主 API；评论本身已保存，由界面说明并给出重试
+    if (errors.length) throw errors[0];
     return {commentCount};
 }

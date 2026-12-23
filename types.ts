@@ -2211,6 +2211,8 @@ export interface VRActorNote {
     attitude?: string;
     /** 是否配合（由 attitude 推导：抵触/拒演 = false） */
     cooperative: boolean;
+    /** 没有取得这名演员的意见；note 是界面占位，不写进聊天、不交给导演，也不随演出保存 */
+    failed?: boolean;
 }
 
 /** 最终演出脚本的一拍（台词气泡 / 旁白 / 上场 / 下场）。 */
@@ -2390,6 +2392,8 @@ export interface SongSheet {
     createdAt: number;
     lastActiveAt: number;
     completedAt?: number;
+    /** 搭档的完稿评语，生成后随歌保存，收录弹窗里显示 */
+    completionReview?: string;
     arrangement?: SongArrangement;
     audio?: SongAudio;
     // Custom style prompt — when set, overrides the preset/genre/mood-derived tags.

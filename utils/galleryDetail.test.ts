@@ -12,7 +12,7 @@ vi.mock('../context/OSContext', () => ({ useOS: () => os }));
 vi.mock('./analytics', () => ({ trackEvent: vi.fn() }));
 vi.mock('./appShortcutLaunch', () => ({ useAppShortcut: vi.fn() }));
 vi.mock('./db', () => ({ DB: { getGalleryImages: mocks.images, updateGalleryImageReview: mocks.saveReview, deleteGalleryImage: mocks.remove } }));
-vi.mock('./safeApi', () => ({ safeResponseJson: async () => ({ choices: [{ message: { content: '很好看' } }] }) }));
+vi.mock('./safeApi', () => ({ safeFetchJson: async (...args: unknown[]) => { await mocks.respond(...args); return { choices: [{ message: { content: '很好看' } }] }; } }));
 vi.mock('./shareExport', () => ({ fetchBlobForShare: vi.fn(async () => new Blob(['x'], { type: 'image/png' })), shareOrDownloadBlob: vi.fn(async () => 'downloaded') }));
 vi.mock('./contentFavorites', () => ({
     CONTENT_FAVORITES_CHANGED_EVENT: 'content-changed', makeImageContentFavoriteId: (url: string) => url,
@@ -27,7 +27,6 @@ const shown = () => host.querySelector<HTMLImageElement>('[data-current] img')?.
 
 beforeEach(async () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-    vi.stubGlobal('fetch', mocks.respond);
     mocks.favorite.mockResolvedValue(null);
     mocks.images.mockImplementation(async () => [3, 2, 1].map(n => ({ id: `p${n}`, charId: 'c', url: url(`p${n}`), timestamp: n, savedDate: `2026-01-0${n}` })));
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
@@ -54,9 +53,9 @@ it('点评期间翻到别的照片，结果写回发起的那张，不把画面�
     let finish!: (value: unknown) => void;
     mocks.respond.mockReturnValue(new Promise(resolve => { finish = resolve; }));
     await press('让 TA 点评照片');
-    expect(button('正在思考')).toBeDefined();
+    expect(button('停止')).toBeDefined();
     await press('下一张');
-    expect(button('正在思考')).toBeUndefined();
+    expect(button('停止')).toBeUndefined();
     await act(async () => { finish({ ok: true }); });
     expect(mocks.saveReview).toHaveBeenCalledWith('p3', '很好看');
     expect(shown()).toBe(url('p2'));

@@ -10,13 +10,19 @@ import {cardKey,postcardNote,type Card} from './raising';
 import {travelLetter} from './travelLetter';
 import {changePets} from './store';
 import {petEvent} from './actions';
+import {describeGenerationError} from '../generationRuns';
+import {logShownInPlace} from '../requestFailure';
 
 export type LetterPart='both'|'note'|'story';
 type LetterContext={
     characters:CharacterProfile[];userProfile:UserProfile;apiConfig:APIConfig;apiPresets:ApiPreset[];realtimeConfig?:RealtimeConfig;
 };
 class LetterError extends Error {}
-export const letterError=(error:unknown)=>error instanceof LetterError?error.message:'未能完成写信，请检查对话 API 后重试。';
+export function letterError(error:unknown){
+    if(error instanceof LetterError)return error.message;
+    const advice=describeGenerationError(error);
+    return advice?`未能完成写信。${advice.title}。${advice.action}`:'写信已中断，请重试。';
+}
 
 function prose(value:unknown,limit:number){
     const text=typeof value==='string'?value.trim():'';
@@ -86,7 +92,7 @@ ${part==='note'?'用一句话捎回两只桌宠之间一件可爱的小事，已
             '我平常如何称呼对方、分享趣事，我的兴趣和说话习惯');
         if(signal.aborted)return 'skipped';
         const data=await safeFetchJson(config.baseUrl.replace(/\/+$/,'')+'/chat/completions',{
-            method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+config.apiKey},signal,
+            method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+config.apiKey},signal,__sullyShownInPlace:true,
             body:JSON.stringify({model:config.model,messages,stream:!!config.stream,max_tokens:dialogueMaxTokens(config)}),
         },0,90000,{appId:AppID.DesktopPet,appName:'随行桌宠',...(!self&&{charId:lead.id,charName:lead.name}),purpose:'旅行来信'});
         if(signal.aborted)return 'skipped';
@@ -114,6 +120,7 @@ ${part==='note'?'用一句话捎回两只桌宠之间一件可爱的小事，已
     }catch(error){
         if(signal.aborted)return 'skipped';
         petEvent('来信失败');
+        logShownInPlace('[桌宠] 写信失败',error);
         throw error;
     }
 }

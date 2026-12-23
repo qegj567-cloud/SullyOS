@@ -15,6 +15,8 @@ import { useOS } from '../../context/OSContext';
 import { useMusic, musicApi, toHttps, Song } from '../../context/MusicContext';
 import { CharacterProfile, CharPlaylist, CharPlaylistSong } from '../../types';
 import { CharMusicPersona } from '../../utils/charMusicPersona';
+import { useGeneration } from '../../hooks/useGeneration';
+import GenerationStatus from '../../components/os/GenerationStatus';
 import { computeCurrentListening } from '../../utils/charMusicSchedule';
 import { removeSongsFromPlaylist } from '../../utils/charPlaylistEdit';
 import { DB } from '../../utils/db';
@@ -80,7 +82,6 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
   const char = useMemo(() => characters.find(c => c.id === charId), [characters, charId]);
   const charDateKey = useLocalDateKey(resolveCharTimeZone(char));
 
-  const [initializing, setInitializing] = useState(false);
   const [expandedPl, setExpandedPl] = useState<string | null>(null);
   const [fillingPl, setFillingPl] = useState<string | null>(null);
 
@@ -169,43 +170,34 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
     return () => { cancelled = true; };
   }, [char?.id, char?.customTimezoneEnabled, char?.customTimezone, initialized, charDateKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const doInitialize = useCallback(async () => {
-    if (!char || initializing) return;
-    setInitializing(true);
-    try {
-      const newProfile = await CharMusicPersona.initialize(char, userProfile, apiConfig);
-      updateCharacter(char.id, { musicProfile: newProfile });
-      addToast(`${char.name} 的音乐角落已开启`, 'success');
-      trackEvent('生成角色的音乐人格');
-    } catch (e: any) {
-      addToast(`初始化失败：${e.message || '未知错误'}`, 'error');
-    } finally {
-      setInitializing(false);
-    }
-  }, [char, initializing, userProfile, apiConfig, updateCharacter, addToast]);
+  // 成功才替换旧档案；离开页面照常写完
+  const personaGen = useGeneration(`music:persona:${charId}`);
+  const initializing = personaGen.running;
+  const generatePersona = async () => {
+    if (!char) return;
+    const regenerating = initialized;
+    const done = await personaGen.run(regenerating ? '重新敲门中' : '敲门中', async gen => {
+      const newProfile = await CharMusicPersona.initialize(char, userProfile, apiConfig, gen.signal);
+      gen.commit();
+      await updateCharacter(char.id, { musicProfile: newProfile });
+      return true;
+    });
+    if (!done) return;
+    addToast(regenerating ? `${char.name} 的音乐人格已重新生成` : `${char.name} 的音乐角落已开启`, 'success');
+    trackEvent(regenerating ? '重新生成角色的音乐人格' : '生成角色的音乐人格');
+  };
 
   /** 清掉旧档案重新走一次 LLM —— 给旧版保底生成的"告五人"账号用。 */
-  const doRegenerate = useCallback(async () => {
+  const doRegenerate = async () => {
     if (!char || initializing) return;
     const ok = await requestConfirm({
       title: '重新生成音乐人格？',
-      message: `将清空 ${char.name} 现有的音乐人格，并由 LLM 重新生成。歌单中已填入的歌曲也会丢失。`,
+      message: `生成成功后，将替换 ${char.name} 现有的音乐人格，歌单中已填入的歌曲也会一并清除。`,
       confirmText: '重新生成',
       variant: 'warning',
     });
-    if (!ok) return;
-    setInitializing(true);
-    try {
-      const newProfile = await CharMusicPersona.initialize(char, userProfile, apiConfig);
-      updateCharacter(char.id, { musicProfile: newProfile });
-      addToast(`${char.name} 的音乐人格已重新生成`, 'success');
-      trackEvent('重新生成角色的音乐人格');
-    } catch (e: any) {
-      addToast(`重新生成失败：${e.message || '未知错误'}`, 'error');
-    } finally {
-      setInitializing(false);
-    }
-  }, [char, initializing, requestConfirm, userProfile, apiConfig, updateCharacter, addToast]);
+    if (ok) await generatePersona();
+  };
 
   const togglePlaylist = (plId: string) => {
     setExpandedPl(prev => (prev === plId ? null : plId));
@@ -423,13 +415,14 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
               点开后会生成 ta 的曲风偏好、偏爱艺人和 3 个概念歌单（仅一次 LLM 调用）
             </div>
             <button
-              onClick={doInitialize}
+              onClick={() => { void generatePersona(); }}
               disabled={initializing}
               className="w-full py-2.5 rounded-xl text-xs text-white tracking-wider transition-all disabled:opacity-60"
               style={{ background: `linear-gradient(135deg, ${C.primary}, ${C.accent})`, boxShadow: `0 3px 18px ${C.glow}30` }}
             >
-              {initializing ? '敲门中…' : '敲敲门 · 生成音乐人格'}
+              敲敲门 · 生成音乐人格
             </button>
+            <GenerationStatus generation={personaGen} onRetry={() => { void generatePersona(); }} layout="inline" className="mt-2 text-left" />
           </div>
         )}
 
@@ -711,8 +704,9 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
                 }}
                 title="清空后重新生成。"
               >
-                {initializing ? '重新敲门中…' : '重新生成音乐人格'}
+                重新生成音乐人格
               </button>
+              <GenerationStatus generation={personaGen} onRetry={() => { void generatePersona(); }} layout="inline" className="mt-2" />
             </div>
           </div>
         )}

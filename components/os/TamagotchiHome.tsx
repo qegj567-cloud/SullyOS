@@ -9,7 +9,9 @@ import { isChatPreviewMessage } from '../../utils/chatMessageVisibility';
 import { chatPreviewText } from '../../utils/chatPreviewText';
 import { getLastInnerState } from '../../utils/emotionApply';
 import { getFlowNarrativeKey } from '../../utils/scheduleInjection';
-import { generateSlotTheater } from '../../utils/theaterGenerator';
+import { generateSlotTheater, isSameSlot, theaterGenerationKey, withLatestTheater } from '../../utils/theaterGenerator';
+import { getGenerationState, runGeneration } from '../../utils/generationRuns';
+import { useGeneration } from '../../hooks/useGeneration';
 import { roomLaunch } from '../../utils/roomLaunch';
 import TheaterPlayer from '../schedule/TheaterPlayer';
 import AppIcon from './AppIcon';
@@ -849,8 +851,16 @@ const TamagotchiHome: React.FC = () => {
         if (char) try { localStorage.setItem(`tama_board_fg_${char.id}`, v); } catch { /* ignore */ }
     }, [char?.id]);
     // 日程详细演绎（小剧场）：点纸卷里「偷看此刻」时生成并播放
-    const [theater, setTheater] = useState<{ schedule: DailySchedule; slotIndex: number } | null>(null);
-    const [theaterGenerating, setTheaterGenerating] = useState(false);
+    const [theater, setTheater] = useState<ScheduleSlot | null>(null);
+    const refreshSchedule = () => {
+        if (!char) return;
+        const { id } = char;
+        getDailyScheduleForChar(char).then(latest => setSchedule(previous => previous?.charId === id ? latest : previous))
+            .catch(error => console.warn('[Gotchi] 日程刷新失败', error));
+    };
+    const theaterGeneration = useGeneration(schedule && theater ? theaterGenerationKey(schedule, theater) : 'schedule-theater:none', { onSettled: refreshSchedule });
+    const shownTheater = theater && (schedule?.slots.find(s => isSameSlot(s, theater)) ?? theater);
+    const theaterSlot = shownTheater && schedule ? withLatestTheater(schedule, shownTheater) : shownTheater;
     const [devDebugVisible, setDevDebugVisible] = useState(() => isDevDebugAvailable());
     useEffect(() => subscribeDevDebugAvailability(setDevDebugVisible), []);
 
@@ -1041,19 +1051,17 @@ const TamagotchiHome: React.FC = () => {
     }, [characters, char, setActiveCharacterId]);
 
     // 日程详细演绎（小剧场）：偷看某个时段，调 API 生成一段角色行为演出。
-    const runTheater = useCallback(async (slotIndex: number, force = false) => {
-        if (!char || !schedule) return;
-        setTheater({ schedule, slotIndex });
+    const runTheater = useCallback((slot: ScheduleSlot | undefined, force = false) => {
+        if (!char || !schedule || !slot) return;
+        setTheater(slot);
         setScrollOpen(false);
-        setTheaterGenerating(true);
-        try {
-            const updated = await generateSlotTheater(char, userProfile, schedule, slotIndex, apiConfig, force);
-            if (updated) { setSchedule(updated); setTheater({ schedule: updated, slotIndex }); }
-        } catch (e) {
-            console.warn('[Gotchi] theater gen failed:', e);
-        } finally {
-            setTheaterGenerating(false);
-        }
+        const key = theaterGenerationKey(schedule, slot);
+        // 已有演出直接放；正在生成或上次失败的，先看那一轮的状态
+        if (!force && (slot.theater?.lines.length || getGenerationState(key).status !== 'idle')) return;
+        void runGeneration(key, `正在窥视${char.name}`, async gen => {
+            const index = schedule.slots.findIndex(s => isSameSlot(s, slot));
+            if (!await generateSlotTheater(char, userProfile, schedule, index, apiConfig, force, gen.signal)) throw new Error('日程已更新。请关闭后重新选择时段。');
+        });
     }, [char, schedule, userProfile, apiConfig]);
 
     const disabledApps = useDisabledApps();
@@ -1214,7 +1222,7 @@ const TamagotchiHome: React.FC = () => {
                     <input type="color" ref={boardColorRef} className="hidden" value={boardFg} onChange={onBoardColor} />
                     <CeilingCharms />
                     <HangingSign text={signText} onTap={() => setScrollOpen(true)} />
-                    {scrollOpen && <DayScroll slots={scrollSlots} onPeek={runTheater} onClose={() => setScrollOpen(false)} />}
+                    {scrollOpen && <DayScroll slots={scrollSlots} onPeek={i => runTheater(schedule?.slots[i])} onClose={() => setScrollOpen(false)} />}
 
                     {/* 右侧世界之门：家园 / 像素家园 / 梦境 */}
                     <WorldPortals onHome={openHomeland} onDream={openDream} />
@@ -1278,13 +1286,13 @@ const TamagotchiHome: React.FC = () => {
             )}
 
             {/* ===== 日程详细演绎（小剧场）：偷看某个时段，调 API 演一段角色行为 ===== */}
-            {theater && char && createPortal(
+            {theaterSlot && char && createPortal(
                 <TheaterPlayer
                     character={char}
-                    slot={theater.schedule.slots[theater.slotIndex] || null}
-                    lines={theater.schedule.slots[theater.slotIndex]?.theater?.lines || null}
-                    isGenerating={theaterGenerating}
-                    onReplay={() => runTheater(theater.slotIndex, true)}
+                    slot={theaterSlot}
+                    lines={theaterSlot.theater?.lines || null}
+                    generation={theaterGeneration}
+                    onReplay={() => runTheater(theaterSlot, true)}
                     onClose={() => setTheater(null)}
                 />,
                 document.body,

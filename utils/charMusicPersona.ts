@@ -14,36 +14,23 @@
 
 import { APIConfig, CharacterProfile, CharMusicProfile, CharPlaylist, UserProfile } from '../types';
 import { ContextBuilder } from './context';
-import { extractContent, safeResponseJson } from './safeApi';
+import { requestCompletion } from './chatCompletion';
+import { extractContent } from './safeApi';
 
-const callLlm = async (api: APIConfig, sys: string, user: string, char: CharacterProfile): Promise<string> => {
-    const baseUrl = api.baseUrl.replace(/\/+$/, '');
-    const resp = await fetch(`${baseUrl}/chat/completions`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${api.apiKey || 'sk-none'}`,
-        },
-        body: JSON.stringify({
-            model: api.model,
-            messages: [
-                { role: 'system', content: sys },
-                { role: 'user', content: user },
-            ],
-            temperature: 0.8,
-            // 之前没设 max_tokens，有的 provider 默认只给 512，JSON 直接被截断 →
-            // extractJson 失败 → 旧逻辑 fallback 到"告五人/陈绮贞"。
-            // 8000 和项目里其它 prompt 一档，给 thinking 模型 / 话多的模型留足空间。
-            max_tokens: 8000,
-            stream: false,
-        }),
+const callLlm = async (api: APIConfig, sys: string, user: string, char: CharacterProfile, signal?: AbortSignal): Promise<string> =>
+    extractContent(await requestCompletion(api, {
+        messages: [
+            { role: 'system', content: sys },
+            { role: 'user', content: user },
+        ],
+        temperature: 0.8,
+        // 之前没设 max_tokens，有的 provider 默认只给 512，JSON 直接被截断 →
+        // extractJson 失败 → 旧逻辑 fallback 到"告五人/陈绮贞"。
+        // 8000 和项目里其它 prompt 一档，给 thinking 模型 / 话多的模型留足空间。
+        max_tokens: 8000,
+        stream: false,
         // API 调用记录标签：音乐人格生成是后台任务，不标会被兜底成「用户当时打开的 App」
-        __sullyMeta: { appId: 'music', appName: '音乐', charId: char.id, charName: char.name, purpose: '音乐人格生成' },
-    } as RequestInit);
-    if (!resp.ok) throw new Error(`LLM ${resp.status}`);
-    const j = await safeResponseJson(resp, undefined, { fixedOutputLimit: true });
-    return extractContent(j);
-};
+    }, { appId: 'music', appName: '音乐', charId: char.id, charName: char.name, purpose: '音乐人格生成' }, signal));
 
 /**
  * 鲁棒的 JSON 提取器：
@@ -224,17 +211,15 @@ export const CharMusicPersona = {
         char: CharacterProfile,
         userProfile: UserProfile,
         apiConfig: APIConfig,
+        signal?: AbortSignal,
     ): Promise<CharMusicProfile> {
         const now = Date.now();
 
-        if (!apiConfig.baseUrl || !apiConfig.model) {
-            throw new Error('未配置 API（地址或模型为空）');
-        }
 
         const { sys, usr } = (await buildPersonaPrompt(char, userProfile));
-        const rawText = await callLlm(apiConfig, sys, usr, char);
+        const rawText = await callLlm(apiConfig, sys, usr, char, signal);
         if (!rawText || !rawText.trim()) {
-            throw new Error('LLM 返回为空');
+            throw new Error('模型未返回正文。请重试，或更换模型。');
         }
 
         // 解析：结构化 parse 优先；不行就 scavenge（逐字段正则抠）
@@ -280,13 +265,13 @@ export const CharMusicPersona = {
 
         // 关键字段一律不许"找补" —— 没艺人就等于没品味，直接报错让用户重试
         if (artists.length === 0) {
-            throw new Error('LLM 未返回可用的艺人信息，可能是返回格式有误');
+            throw new Error('模型返回的内容中没有艺人信息。请重试，或更换模型。');
         }
         if (genres.length === 0) {
-            throw new Error('LLM 未返回曲风标签');
+            throw new Error('模型返回的内容中没有曲风标签。请重试，或更换模型。');
         }
         if (playlists.length === 0) {
-            throw new Error('LLM 未返回歌单概念');
+            throw new Error('模型返回的内容中没有歌单。请重试，或更换模型。');
         }
 
         return {

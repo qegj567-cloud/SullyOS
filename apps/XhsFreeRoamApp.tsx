@@ -1,10 +1,12 @@
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useSyncExternalStore } from 'react';
 import { twemojiUrl } from '../utils/twemoji';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { XhsActivityRecord, XhsOwnedPost } from '../types';
-import { XhsFreeRoamEngine, FreeRoamCallbacks } from '../utils/xhsFreeRoam';
+import { FREE_ROAM_KEY, getFreeRoamProgress, subscribeFreeRoamProgress, trackFreeRoam, XhsFreeRoamEngine } from '../utils/xhsFreeRoam';
+import { useGeneration } from '../hooks/useGeneration';
+import GenerationStatus from '../components/os/GenerationStatus';
 import { XhsMcpClient, extractNotesFromMcpData, normalizeNote } from '../utils/xhsMcpClient';
 import { collectOwnedPostsFromActivities } from '../utils/xhsFreeRoamOwnership';
 import ConfirmDialog from '../components/os/ConfirmDialog';
@@ -50,10 +52,15 @@ const RESULT_COLORS: Record<string, string> = {
 const XhsFreeRoamApp: React.FC = () => {
     const { closeApp, addToast, characters, activeCharacterId, apiConfig, realtimeConfig, userProfile, characterGroups } = useOS();
 
+    // 活动状态和过程存在模块里：离开再回来接着显示，也还能停
+    const generation = useGeneration(FREE_ROAM_KEY);
+    const isRunning = generation.running;
+    const { charId: roamCharId, status, thinking, activities: liveActivities } = useSyncExternalStore(subscribeFreeRoamProgress, getFreeRoamProgress);
+
     // Character selector — default to activeCharacterId, but user can switch
-    const [selectedCharId, setSelectedCharId] = useState<string>(activeCharacterId || characters[0]?.id || '');
+    const [selectedCharId, setSelectedCharId] = useState<string>((isRunning || generation.failure ? roamCharId : '') || activeCharacterId || characters[0]?.id || '');
     useAppShortcut(ShortcutAppID.XhsFreeRoam, intent => {
-        if (intent.characterId) setSelectedCharId(intent.characterId);
+        if (intent.characterId && !isRunning) setSelectedCharId(intent.characterId);
         setShowCharPicker(false); setViewMode('profile');
     });
     const [showCharPicker, setShowCharPicker] = useState(false);
@@ -65,10 +72,6 @@ const XhsFreeRoamApp: React.FC = () => {
     const [activities, setActivities] = useState<XhsActivityRecord[]>([]);
     const [ownedPosts, setOwnedPosts] = useState<XhsOwnedPost[]>([]);
     const [viewMode, setViewMode] = useState<'profile' | 'activity'>('profile');
-    const [isRunning, setIsRunning] = useState(false);
-    const [status, setStatus] = useState('');
-    const [thinking, setThinking] = useState('');
-    const [liveActivities, setLiveActivities] = useState<XhsActivityRecord[]>([]);
     const [mcpStatus, setMcpStatus] = useState<'unknown' | 'connected' | 'error'>('unknown');
     const [showDetail, setShowDetail] = useState<XhsActivityRecord | null>(null);
     const [showOwnedPost, setShowOwnedPost] = useState<XhsOwnedPost | null>(null);
@@ -102,7 +105,8 @@ const XhsFreeRoamApp: React.FC = () => {
         setOwnedPosts([...storedPosts, ...migrated].sort((a, b) => b.publishedAt - a.publishedAt));
     }, [char]);
 
-    useEffect(() => { loadActivities(); }, [loadActivities]);
+    // 每完成一步就重读，停止后才返回的那一步也能显示出来
+    useEffect(() => { loadActivities(); }, [loadActivities, liveActivities]);
 
     // Auto-scroll during activity
     useEffect(() => {
@@ -122,50 +126,10 @@ const XhsFreeRoamApp: React.FC = () => {
     // Start free roam
     const handleStart = async () => {
         if (!char || isRunning) return;
-        if (!mcpEnabled || !mcpUrl) {
-            addToast('请先在设置中配置小红书 MCP Server', 'error');
-            return;
-        }
-        if (!apiConfig.baseUrl) {
-            addToast('请先在设置中配置 API', 'error');
-            return;
-        }
-
-        setIsRunning(true);
-        setStatus('启动中...');
-        setThinking('');
-        setLiveActivities([]);
         trackEvent('开始角色自由活动');
-
-        const callbacks: FreeRoamCallbacks = {
-            onStatus: (s) => setStatus(s),
-            onThinking: (t) => setThinking(t),
-            onActivity: (a) => setLiveActivities(prev => [...prev, a]),
-            onComplete: (session) => {
-                setStatus(`活动结束: ${session.summary || '完成'}`);
-                setIsRunning(false);
-                loadActivities();
-                addToast(`${char.name}的自由活动已结束`, 'success');
-            },
-            onError: (err) => {
-                setStatus(`出错: ${err}`);
-                setIsRunning(false);
-                addToast(`自由活动失败: ${err}`, 'error');
-            },
-        };
-
-        try {
-            await XhsFreeRoamEngine.run(
-                char,
-                userProfile,
-                apiConfig,
-                realtimeConfig || {} as any,
-                callbacks,
-            );
-        } catch (e: any) {
-            setStatus(`异常: ${e.message}`);
-            setIsRunning(false);
-        }
+        const session = await generation.run('正在自由活动', gen =>
+            XhsFreeRoamEngine.run(char, userProfile, apiConfig, realtimeConfig || {} as any, trackFreeRoam(char.id, gen.signal), gen.signal));
+        if (session) addToast(`${char.name}的自由活动已结束`, 'success');
     };
 
     const handleClearHistory = () => {
@@ -782,12 +746,13 @@ const XhsFreeRoamApp: React.FC = () => {
 
             {/* Bottom action area */}
             <div className="shrink-0 px-4 pb-5 pt-3 border-t border-slate-100 bg-white/80 backdrop-blur-sm">
+                {!isRunning && roamCharId === char?.id && <GenerationStatus generation={generation} onRetry={handleStart} className="mb-3" text={{ lead: '自由活动已中断，完成的部分已保留。' }} />}
                 <button
-                    onClick={handleStart}
-                    disabled={isRunning || !mcpEnabled || !char}
+                    onClick={isRunning ? generation.stop : handleStart}
+                    disabled={!isRunning && (!mcpEnabled || !char)}
                     className={`w-full py-3.5 rounded-2xl font-bold text-sm shadow-lg transition-all active:scale-[0.97]
                         ${isRunning
-                            ? 'bg-slate-100 text-slate-400 shadow-none cursor-wait'
+                            ? 'bg-slate-100 text-slate-600 shadow-none'
                             : (!mcpEnabled || !char)
                                 ? 'bg-slate-100 text-slate-300 shadow-none cursor-not-allowed'
                                 : 'bg-gradient-to-r from-rose-400 to-red-500 text-white shadow-rose-200'
@@ -796,7 +761,7 @@ const XhsFreeRoamApp: React.FC = () => {
                     {isRunning ? (
                         <span className="flex items-center justify-center gap-2">
                             <div className="w-4 h-4 border-2 border-slate-300 border-t-transparent rounded-full animate-spin" />
-                            活动中...
+                            活动中 · 停止
                         </span>
                     ) : (
                         <span className="flex items-center justify-center gap-2">

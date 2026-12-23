@@ -25,6 +25,10 @@ import { PLATE_ROOMS, PLATE_TITLES } from './types';
 import { MemoryNodeDB, RoomPlateDB, loadOrCreatePlate, mutatePlate } from './db';
 import type { LightLLMConfig } from './pipeline';
 import { safeFetchJson } from '../safeApi';
+import { describeOutputLimit } from '../outputLimit';
+import { throwIfAborted } from '../abortSignal';
+import { getLocalDateKey } from '../localDate';
+import { isExplicitEmptyArray } from './jsonUtils';
 import {
     PLATE_LLM_MAX_TOKENS,
     PLATE_LLM_TEMPERATURE,
@@ -78,6 +82,7 @@ async function callPlateLLM(
         `${llmConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`,
         {
             method: 'POST',
+            signal: llmConfig.signal,
             headers: {
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${llmConfig.apiKey || 'sk-none'}`,
@@ -97,7 +102,13 @@ async function callPlateLLM(
         2, PLATE_LLM_TIMEOUT_MS, { appId: 'memorypalace', appName: '记忆宫殿', charId, charName, purpose: '门牌整理' }
     );
 
-    return parsePlateLlmReply(data.choices?.[0]?.message?.content || '');
+    const reply: string = data.choices?.[0]?.message?.content || '';
+    const items = parsePlateLlmReply(reply);
+    // 「没有可立牌的内容」是正常结果，回复解析不出来是失败，两者都会得到空列表
+    if (items.length === 0 && !isExplicitEmptyArray(reply)) {
+        throw new Error(`模型未返回有效的门牌内容${describeOutputLimit(data)}。请重试，或更换模型。`);
+    }
+    return items;
 }
 
 /**
@@ -157,7 +168,10 @@ async function consolidatePlates(
     llmConfig: LightLLMConfig,
     prioritySubmissions?: Partial<Record<PlateRoom, string[]>>,
     preferCloud = false,
-    /** 本地整理结果落库前最后核对一次原料还算数（回填用：期间源记忆被删或被改就整批不写）；回 false 则不写 */
+    /**
+     * 历史回填专用：结果落库前最后核对一次原料还算数（期间源记忆被删或被改就整批不写）。
+     * 回填按批记进度，传了它就把请求失败、回复无效、原料有改动都抛给调用方，由调用方留着这批重试。
+     */
     beforeWrite?: () => Promise<boolean>,
 ): Promise<{ updated: PlateRoom[]; cloudPending?: boolean }> {
     const rooms = materials.map(m => m.room);
@@ -208,7 +222,7 @@ async function consolidatePlates(
     try {
         items = await callPlateLLM(charId, charName, userName, plates, materials, llmConfig, identityContext);
     } catch (e: any) {
-        if (llmConfig.deferPlateMaintenance) throw e;
+        if (llmConfig.deferPlateMaintenance || beforeWrite) throw e;
         console.warn(`🚪 [RoomPlate] LLM 整理调用失败: ${e?.message || e}`);
     }
     if (items.length === 0) {
@@ -220,9 +234,9 @@ async function consolidatePlates(
         return withRescued([]);
     }
 
-    if (beforeWrite && !(await beforeWrite())) {
-        console.warn(`🚪 [RoomPlate] 整理期间原料记忆被删除或修改，本次结果不写入门牌`);
-        return withRescued([]);
+    if (beforeWrite) {
+        if (!(await beforeWrite())) throw new Error('整理期间有记忆被删除或修改');
+        throwIfAborted(llmConfig.signal);
     }
 
     const now = Date.now();
@@ -478,6 +492,9 @@ export function collectBootstrapLines(
  *   - 手动：记忆宫殿 App「从历史记忆重建门牌」按钮（全量批次 + 进度回调）
  *
  * 幂等性：合并语义天然幂等——重复回填同样的历史，条目被去重/合并而非翻倍。
+ *
+ * 某一批失败（请求失败、回复无效、原料在期间有改动）不影响后面的批次，也不算已整理：
+ * 源记忆不打消化标记，批次号留在返回的 failedBatches 里，下次经 retryBatches 传回来先跑。
  */
 export async function bootstrapPlatesFromHistory(
     charId: string,
@@ -490,10 +507,24 @@ export async function bootstrapPlatesFromHistory(
         minLines?: number;
         /** 断点续传：从第几批开始（0 起）。历史近似 append-only + 稳定排序，批次边界跨次稳定 */
         startBatch?: number;
+        /** 之前失败、还没补上的批次号，排在 startBatch 之前重试 */
+        retryBatches?: number[];
         /** 进度回调：done/total 都是全量口径（绝对批次序号 / 总批数） */
         onProgress?: (done: number, total: number) => void;
     } = {},
-): Promise<{ updated: PlateRoom[]; batches: number; totalLines: number; neededBatches: number; nextBatch: number; complete: boolean }> {
+): Promise<{
+    updated: PlateRoom[];
+    /** 本次整理成功的批数 */
+    batches: number;
+    totalLines: number;
+    neededBatches: number;
+    nextBatch: number;
+    /** 本次失败的批次与原因 */
+    failures: { batch: number; reason: string; cause: unknown }[];
+    /** 还欠着的批次：本次失败的，加上之前失败、这次没轮到的 */
+    failedBatches: number[];
+    complete: boolean;
+}> {
     const allNodes = await MemoryNodeDB.getByCharId(charId);
     const byRoom = new Map<PlateRoom, MemoryNode[]>();
     let totalLines = 0;
@@ -506,30 +537,40 @@ export async function bootstrapPlatesFromHistory(
         totalLines += kept.length;
     }
     if (totalLines === 0 || totalLines < (options.minLines ?? 0)) {
-        return { updated: [], batches: 0, totalLines, neededBatches: 0, nextBatch: 0, complete: false };
+        return { updated: [], batches: 0, totalLines, neededBatches: 0, nextBatch: 0, failures: [], failedBatches: [], complete: false };
     }
 
     const neededBatches = Math.max(
         ...PLATE_ROOMS.map(r => Math.ceil((byRoom.get(r)!.length) / BOOTSTRAP_LINES_PER_BATCH)),
     );
     const startBatch = Math.max(0, Math.min(options.startBatch ?? 0, neededBatches));
-    const endBatch = Math.min(neededBatches, startBatch + (options.maxBatches ?? neededBatches));
-    if (startBatch > 0 || endBatch < neededBatches) {
-        console.log(`🚪 [Bootstrap] 本次跑第 ${startBatch + 1}~${endBatch} 批（共 ${neededBatches} 批）——没跑完的部分下次续传`);
+    const owed = [...new Set(options.retryBatches ?? [])].filter(i => i < startBatch).sort((a, b) => a - b);
+    const queue = [...owed, ...Array.from({ length: neededBatches - startBatch }, (_, k) => startBatch + k)]
+        .slice(0, options.maxBatches);
+    if (queue.length < neededBatches) {
+        console.log(`🚪 [Bootstrap] 本次跑第 ${queue.map(i => i + 1).join('、')} 批（共 ${neededBatches} 批）——没跑完的部分下次续传`);
     }
 
     const fmtLine = (n: MemoryNode) => n.content.replace(/\s+/g, ' ').trim().slice(0, MATERIAL_LINE_MAX_CHARS);
     const updatedSet = new Set<PlateRoom>();
     let ran = 0;
     let nextBatch = startBatch;
-    for (let i = startBatch; i < endBatch; i++) {
+    const failures: { batch: number; reason: string; cause: unknown }[] = [];
+    /** 停止时没轮到的欠账也要留着 */
+    const attempted = new Set<number>();
+    for (const i of queue) {
+        if (llmConfig.signal?.aborted) break;
         const batchNodes = PLATE_ROOMS.flatMap(room =>
             byRoom.get(room)!.slice(i * BOOTSTRAP_LINES_PER_BATCH, (i + 1) * BOOTSTRAP_LINES_PER_BATCH));
-        if (batchNodes.length === 0) { nextBatch = i + 1; continue; }
+        if (batchNodes.length === 0) { attempted.add(i); nextBatch = Math.max(nextBatch, i + 1); continue; }
+        // 补跑的批次比门牌上已有的认知更早，得告诉模型，不然它会按「新材料」把后来的事实改回去
+        const olderNote = i < startBatch
+            ? [`（说明：以下是较早的经历，截至 ${getLocalDateKey(new Date(Math.max(...batchNodes.map(n => n.createdAt))))}，早于现有条目的部分来源。与现有条目矛盾时保留现有条目，只补充缺少的认知）`]
+            : [];
         const materials: PlateMaterial[] = PLATE_ROOMS.map(room => ({
             room,
             lines: byRoom.get(room)!.slice(i * BOOTSTRAP_LINES_PER_BATCH, (i + 1) * BOOTSTRAP_LINES_PER_BATCH).map(fmtLine),
-        }));
+        })).map(material => material.lines.length ? { ...material, lines: [...olderNote, ...material.lines] } : material);
         // 进度在批次**开始**时上报：慢批次跑着的时候用户看到的是"正在第 N 批"，
         // 而不是上一批的旧数字挂着像死机（LLM 调用已有 120s/次硬超时兜底）
         options.onProgress?.(i + 1, neededBatches);
@@ -541,34 +582,43 @@ export async function bootstrapPlatesFromHistory(
             const { updated } = await consolidatePlates(charId, charName, userName || '用户', materials, llmConfig, undefined, false, batchIntact);
             updated.forEach(r => updatedSet.add(r));
         } catch (e: any) {
-            console.warn(`🚪 [Bootstrap] 第 ${i + 1}/${neededBatches} 批整理失败（继续下一批）: ${e?.message || e}`);
+            if (llmConfig.signal?.aborted) break;
+            console.warn(`🚪 [Bootstrap] 第 ${i + 1}/${neededBatches} 批整理失败（继续下一批）`, e);
+            attempted.add(i);
+            nextBatch = Math.max(nextBatch, i + 1);
+            failures.push({ batch: i, reason: e?.message || String(e), cause: e });
+            continue;
         }
         // 判过"该不该上门牌"的历史节点打标退场：不再进后续消化的送审候选，
-        // 也和续传指针语义一致（该批不会再被扫）。与批次成败无关——resume 同样跳过失败批。
+        // 也和续传指针语义一致（该批不会再被扫）。失败的批次要重试，不打标。
         // 期间被删的不复活、被改过的不打标（留在消化的送审候选里），其余只改 digestedAt。
         const seenAt = Date.now();
         try {
             await MemoryNodeDB.commitGuarded(batchNodes.filter(n => !n.digestedAt)
                 .map(snapshot => ({ snapshot, patch: { digestedAt: seenAt } })));
         } catch { /* 打标失败无害，最多下轮多看一眼 */ }
+        attempted.add(i);
+        nextBatch = Math.max(nextBatch, i + 1);
         ran++;
-        nextBatch = i + 1;
     }
-    const complete = nextBatch >= neededBatches;
-    console.log(`🚪 [Bootstrap] 本次 ${ran} 批 / 进度 ${nextBatch}/${neededBatches}${complete ? '（已还清）' : ''} → 更新 ${[...updatedSet].length} 块门牌`);
-    return { updated: [...updatedSet], batches: ran, totalLines, neededBatches, nextBatch, complete };
+    const failedBatches = [...failures.map(f => f.batch), ...owed.filter(i => !attempted.has(i))].sort((a, b) => a - b);
+    const complete = nextBatch >= neededBatches && failedBatches.length === 0;
+    console.log(`🚪 [Bootstrap] 本次成功 ${ran} 批、失败 ${failures.length} 批 / 进度 ${nextBatch}/${neededBatches}${complete ? '（已还清）' : ''} → 更新 ${[...updatedSet].length} 块门牌`);
+    return { updated: [...updatedSet], batches: ran, totalLines, neededBatches, nextBatch, failures, failedBatches, complete };
 }
 
 // 回填进度（断点续传）：跑一半关页面/自动限批没跑完时，从这里接着还
 const BOOTSTRAP_PROGRESS_KEY = (charId: string) => `mp_plateBootstrapBatch_${charId}`;
-export function getBootstrapResume(charId: string): number {
+/** 存成「续传起点,失败批次,失败批次…」：第一个数就是原来的进度，只存过进度的旧值照样能读 */
+export function getBootstrapResume(charId: string): { startBatch: number; retryBatches: number[] } {
     try {
-        const v = parseInt(localStorage.getItem(BOOTSTRAP_PROGRESS_KEY(charId)) || '0', 10);
-        return isNaN(v) || v < 0 ? 0 : v;
-    } catch { return 0; }
+        const [startBatch = 0, ...retryBatches] = (localStorage.getItem(BOOTSTRAP_PROGRESS_KEY(charId)) || '0')
+            .split(',').map(Number).filter(n => Number.isInteger(n) && n >= 0);
+        return { startBatch, retryBatches };
+    } catch { return { startBatch: 0, retryBatches: [] }; }
 }
-export function setBootstrapResume(charId: string, nextBatch: number): void {
-    try { localStorage.setItem(BOOTSTRAP_PROGRESS_KEY(charId), String(nextBatch)); } catch {}
+export function setBootstrapResume(charId: string, nextBatch: number, failedBatches: number[] = []): void {
+    try { localStorage.setItem(BOOTSTRAP_PROGRESS_KEY(charId), [nextBatch, ...failedBatches].join(',')); } catch {}
 }
 export function clearBootstrapResume(charId: string): void {
     try { localStorage.removeItem(BOOTSTRAP_PROGRESS_KEY(charId)); } catch {}

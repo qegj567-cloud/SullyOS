@@ -38,7 +38,7 @@ it('最近聊天里带着求助的话时，活动照常进行', () => {
 describe('情人节', () => {
     const FILE = 'components/ValentineEvent.tsx';
     const ask = (availableEmotions: string[], turn = 0) => {
-        const prompt = promptFrom(FILE, 'const valentinePrompt = `', 'const response = await fetch', 'valentinePrompt', {
+        const prompt = promptFrom(FILE, 'const valentinePrompt = `', 'const data = await safeFetchJson', 'valentinePrompt', {
             userProfile: user, availableEmotions, virtualTime: { day: '周六', hours: 20, minutes: 14 },
         });
         return askDemo('情人节剧情生成', `[最近记录 (Previous Context)]:\nuser: 在吗\n\n---\n\n${prompt}`, { turn }).content;
@@ -73,9 +73,9 @@ describe('情人节', () => {
 describe('白色情人节：出题 → 批改 → 点评 → 摆件', () => {
     const FILE = 'components/WhiteDayEvent.tsx';
     const vars = { userProfile: user, char: { name: '阿一' }, availableEmotions: EMOTIONS, QUIZ_PASS_SCORE: 5, QUIZ_TOTAL: 7 };
-    const quizOf = (turn: number) => extractJSON(askDemo('默契问答出题', promptFrom(FILE, 'const prompt = `### 特别活动：白色情人节默契测验', 'const response = await fetch', 'prompt', vars), { turn }).content);
+    const quizOf = (turn: number) => extractJSON(askDemo('默契问答出题', promptFrom(FILE, 'const prompt = `### 特别活动：白色情人节默契测验', 'const data = await safeFetchJson', 'prompt', vars), { turn }).content);
     const review = (quizData: any, userAnswers: number[], turn = 0) => extractJSON(askDemo('默契答卷批改',
-        promptFrom(FILE, 'const answerSummary =', 'const response = await fetch', 'prompt', { ...vars, quizData, userAnswers }), { turn }).content);
+        promptFrom(FILE, 'const answerSummary =', 'const data = await safeFetchJson', 'prompt', { ...vars, quizData, userAnswers }), { turn }).content);
     /** 与 generateComment 里的拆行写法相同。 */
     const commentLines = (content: string) => content.split('\n').map(line => {
         const match = line.trim().match(/^\[(\w+)\]\s*(.+)$/)!;
@@ -139,8 +139,8 @@ describe('白色情人节：出题 → 批改 → 点评 → 摆件', () => {
     it('点评两种请求都写明不识别图片，三套轮换', () => {
         expectInSource(FILE, 'line.match(/^\\[(\\w+)\\]\\s*(.+)$/)');
         const prompts = [
-            promptFrom(FILE, 'const prompt = `这是你和', 'const endpoint', 'prompt', vars),
-            promptFrom(FILE, 'const fallbackPrompt = `', 'response = await fetch', 'fallbackPrompt', vars),
+            promptFrom(FILE, 'const prompt = `这是你和', 'const ask =', 'prompt', vars),
+            promptFrom(FILE, 'return ask(`你和', '});', 'ask()', vars, 'const ask = text => text; '),
         ];
         const seen = new Set<string>();
         for (const prompt of prompts) for (const turn of [0, 1, 2]) {

@@ -12,6 +12,8 @@ import type {PetState} from '../../utils/desktopPet/state';
 import {activities,memories,corpusFields,cleanLines,lineLimit,memoryField,recentExperiences,type Corpus} from '../../utils/desktopPet/localReactions';
 import {petEvent} from '../../utils/desktopPet/actions';
 import {isSelfPet} from '../../utils/desktopPet/self';
+import {describeGenerationError} from '../../utils/generationRuns';
+import {logShownInPlace} from '../../utils/requestFailure';
 
 
 const keys=Object.keys(corpusFields);
@@ -80,8 +82,9 @@ export default function VoiceWorkshop({char,state,close}:{char:CharacterProfile;
         }catch(e){
             if(!request.signal.aborted){
                 petEvent('语料生成失败');
-                const text=(e as Error).message||'';
-                fail(/^(请先|语料不完整|模型输出被截断)/.test(text)?text:'生成未完成，原稿已保留。请检查模型配置与网络。');
+                logShownInPlace('[桌宠] 语料生成失败',e);
+                const advice=describeGenerationError(e);
+                fail(advice?`${advice.title}。${advice.action}原稿已保留。`:'生成已中断，原稿已保留。');
             }
         }finally{if(control.current===request){control.current=null;setPhase(null);}}
     }

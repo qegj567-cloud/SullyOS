@@ -3,7 +3,9 @@ import type { CompanionStartupSettings, CompanionTouchSettings } from '../types'
 import {
   activateCompanionStartupPreset,
   activateCompanionTouchPreset,
+  attachCompanionTouchVoice,
   collectCompanionVoiceAssetIds,
+  removeCompanionTouchPreset,
   saveCompanionStartupPreset,
   saveCompanionTouchPreset,
 } from './companionPresets';
@@ -67,5 +69,34 @@ describe('Live2D companion presets', () => {
       'companion-touch-voice:first',
       'companion-touch-voice:second',
     ]);
+  });
+});
+
+describe('触摸语音逐条并入预设', () => {
+  const reactions = { head: [
+    { id: 'head-1', text: '嗯？', performance: performance('neutral', 'idle') },
+    { id: 'head-2', text: '别闹。', performance: performance('happy', 'wave') },
+  ] };
+  const voiced = (id: string) => ({ ...reactions.head[0], id, voiceAssetId: `companion-touch-voice:${id}`, voiceText: '嗯？' });
+  const saved = () => saveCompanionTouchPreset(emptySettings(), { enabledZones: ['head'], reactions, voiceEnabled: true, voiceGeneratedCount: 0 }, '摸头', { now: 10, id: 'touch-a' }).settings;
+
+  it('只改对应的一条，正在使用的反馈包同步更新', () => {
+    const first = attachCompanionTouchVoice(saved(), 'touch-a', 'head', voiced('head-2'))!;
+    const both = attachCompanionTouchVoice(first, 'touch-a', 'head', voiced('head-1'))!;
+    expect(first.touchPresets![0].reactions.head!.map(item => item.voiceAssetId)).toEqual([undefined, 'companion-touch-voice:head-2']);
+    expect(first.reactions.head![1]).toMatchObject({ text: '别闹。', voiceAssetId: 'companion-touch-voice:head-2' });
+    expect([both.voiceGeneratedCount, both.touchPresets![0].voiceGeneratedCount]).toEqual([2, 2]);
+  });
+
+  it('等待期间已换用其他预设：当前反馈包不动，语音仍记在原预设', () => {
+    const switched = saveCompanionTouchPreset(saved(), { enabledZones: ['hand'], reactions: {}, voiceEnabled: false }, '牵手', { now: 20, id: 'touch-b' }).settings;
+    const next = attachCompanionTouchVoice(switched, 'touch-a', 'head', voiced('head-1'))!;
+    expect(next.reactions).toEqual(switched.reactions);
+    expect(next.touchPresets![0].reactions.head![0].voiceAssetId).toBe('companion-touch-voice:head-1');
+  });
+
+  it('预设已删除时不写回', () => {
+    expect(attachCompanionTouchVoice(removeCompanionTouchPreset(saved(), 'touch-a'), 'touch-a', 'head', voiced('head-1'))).toBeNull();
+    expect(attachCompanionTouchVoice(undefined, 'touch-a', 'head', voiced('head-1'))).toBeNull();
   });
 });

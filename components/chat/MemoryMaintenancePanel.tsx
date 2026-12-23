@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import type { APIConfig, CharacterProfile } from '../../types';
 import Switch from '../os/Switch';
+import GenerationStatus from '../os/GenerationStatus';
+import { useGeneration } from '../../hooks/useGeneration';
+import { memoryRunKey, recallRunInput, rememberRunInput } from '../../utils/memoryRuns';
 import type { MemoryPalaceGlobalConfig } from '../../context/OSContext';
 import { processNewMessagesWithAutoArchive } from '../../utils/memoryPalace/autoArchive';
 import { EventBoxDB } from '../../utils/memoryPalace/db';
@@ -9,7 +12,6 @@ import { EVENT_BOX_COMPRESSION_THRESHOLD } from '../../utils/memoryPalace/types'
 import { maybeCompressEventBoxes } from '../../utils/memoryPalace/eventBoxCompression';
 import { consolidateAllPlates } from '../../utils/memoryPalace/roomPlates';
 
-const running = new Set<string>();
 const labels = ['提取记忆', '压缩事件盒', '整理门牌', '本轮完成'];
 function readStep(id: string): number {
     try { return Math.max(0, Math.min(3, Number(localStorage.getItem('mp_manualStep_' + id)) || 0)); } catch { return 0; }
@@ -20,42 +22,46 @@ export default function MemoryMaintenancePanel({ config, update, char, userName,
 }) {
     const [open, setOpen] = useState(false);
     const [step, setStep] = useState(() => readStep(char?.id || ''));
-    const [busy, setBusy] = useState(false);
-    const [message, setMessage] = useState('');
+    const key = memoryRunKey.maintenance(char?.id || '');
+    const [message, setMessage] = useState<string>(() => recallRunInput(key) ?? '');
+    const generation = useGeneration(key, { onSettled: () => { setStep(readStep(char?.id || '')); setMessage(recallRunInput(key) ?? ''); } });
+    const busy = generation.running;
     const advance = (next: number) => { localStorage.setItem('mp_manualStep_' + char!.id, String(next)); setStep(next); };
     const run = async () => {
-        if (!char || running.has(char.id) || !config.manualMaintenance) return;
+        if (!char || busy || !config.manualMaintenance) return;
         if (!char.memoryPalaceEnabled) { setMessage('请先为该角色开启记忆宫殿。'); return; }
         const resolvedLlm = resolveMemoryPalaceLlm(config.lightLLM, apiConfig);
-        const llm = { ...resolvedLlm, deferPlateMaintenance: true };
-        const emb = config.embedding;
         if (!hasRunnableMemoryPalaceLlm(resolvedLlm)) { setMessage('请先在设置中配置主 API 或在记忆宫殿设置中配置副 API。'); return; }
-        if (!emb?.baseUrl || !emb?.apiKey) { setMessage('请先在全局配置中填写 Embedding API。'); return; }
-        running.add(char.id); setBusy(true); setMessage('正在处理，请保持页面打开；请求间隔内会等待…');
-        try {
+        if (!config.embedding?.baseUrl || !config.embedding?.apiKey) { setMessage('请先在全局配置中填写 Embedding API。'); return; }
+        setMessage('');
+        rememberRunInput(key, undefined);
+        const done = (next: number, text: string) => { localStorage.setItem('mp_manualStep_' + char.id, String(next)); rememberRunInput(key, text); };
+        await generation.run(`正在${labels[step]}`, async gen => {
+            const llm = { ...resolvedLlm, deferPlateMaintenance: true, signal: gen.signal };
+            const emb = config.embedding;
             if (step === 0) {
-                const result = await processNewMessagesWithAutoArchive([], char.id, char.name, emb, llm, userName, false, setMessage, { manualMaintenanceStep: true, requireAllBatches: true });
-                if (!result || result.batches.some(batch => !batch.ok)) throw new Error('提取未完成，请稍后重试；原文仍保留。');
-                if (result.skipReason === 'lock') throw new Error('已有提取任务运行，请稍后再试。');
-                setMessage(result.skipReason ? '原文尚未达到整理阈值，可继续检查已有事件盒。' : result.stored ? '记忆已提取并保存。下一步仅压缩一个达到条件的事件盒。' : '本批未提取到新记忆，原文仍保留。可继续检查已有事件盒。');
-                advance(1);
+                let thrown: unknown;
+                const result = await processNewMessagesWithAutoArchive([], char.id, char.name, emb, llm, userName, false, stage => gen.progress(stage), { manualMaintenanceStep: true, requireAllBatches: true, signal: gen.signal, onError: error => { thrown = error; } });
+                const failed = result?.batches.find(batch => !batch.ok);
+                if (failed) throw failed.cause ?? new Error(failed.error);
+                if (!result) throw thrown ?? new Error('提取未完成，原文仍保留。请稍后重试。');
+                if (result.skipReason === 'lock') throw new Error('已有提取任务正在运行。请稍后再试。');
+                done(1, result.skipReason ? '原文尚未达到整理阈值，可继续检查已有事件盒。' : result.stored ? '记忆已提取并保存。下一步仅压缩一个达到条件的事件盒。' : '本批未提取到新记忆，原文仍保留。可继续检查已有事件盒。');
             } else if (step === 1) {
                 const boxes = await EventBoxDB.getByCharId(char.id);
                 const eligible = boxes.filter(box => box.liveMemoryIds.length >= EVENT_BOX_COMPRESSION_THRESHOLD);
-                if (!eligible.length) { advance(2); setMessage('暂无待压缩的事件盒。下一步整理门牌。'); }
+                if (!eligible.length) done(2, '暂无待压缩的事件盒。下一步整理门牌。');
                 else {
                     const result = await maybeCompressEventBoxes([eligible[0].id], llm, emb, char.name, userName);
-                    if (!result.compressed) throw new Error('该事件盒未完成压缩，请稍后重试；不会自动进入门牌整理。');
+                    if (!result.compressed) throw result.error ?? new Error('该事件盒未完成压缩。原内容已保留，请稍后重试。');
                     const remaining = (await EventBoxDB.getByCharId(char.id)).filter(box => box.liveMemoryIds.length >= EVENT_BOX_COMPRESSION_THRESHOLD).length;
-                    if (!remaining) advance(2);
-                    setMessage('已压缩 1 个事件盒。' + (remaining ? '还有 ' + remaining + ' 个，点击下一步继续压缩。' : '下一步整理门牌。'));
+                    done(remaining ? 1 : 2, '已压缩 1 个事件盒。' + (remaining ? '还有 ' + remaining + ' 个，点击下一步继续压缩。' : '下一步整理门牌。'));
                 }
             } else if (step === 2) {
                 const result = await consolidateAllPlates(char.id, char.name, userName, llm);
-                advance(3); setMessage('本轮完成，更新了 ' + result.updated.length + ' 块门牌。');
+                done(3, '本轮完成，更新了 ' + result.updated.length + ' 块门牌。');
             }
-        } catch (error: any) { setMessage(error?.message || '本步失败，请稍后重试。'); }
-        finally { running.delete(char.id); setBusy(false); }
+        });
     };
     return <details style={{ marginTop: 24, fontSize: 12, color: '#64748b' }}>
         <summary style={{ cursor: 'pointer' }}>低频维护 · API 有频率限制时使用</summary>
@@ -73,10 +79,11 @@ export default function MemoryMaintenancePanel({ config, update, char, userName,
             <div style={{ background: 'white', color: '#334155', padding: 24, borderRadius: 20, maxWidth: 360, width: '100%' }}>
                 <h3>{char.name} · {labels[step]}</h3>
                 <p>提取记忆 → 逐盒压缩 → 整理门牌。每次点击仅推进当前步骤，完成后暂停。认知消化仍可在原入口单独手动运行。</p>
-                <p role="status" style={{ whiteSpace: 'pre-wrap' }}>{message || '请点击下一步开始。关闭弹窗会保留步骤。'}</p>
+                {!busy && !generation.failure && <p role="status" style={{ whiteSpace: 'pre-wrap' }}>{message || '请点击下一步开始。关闭弹窗会保留步骤。'}</p>}
+                <GenerationStatus layout="inline" className="mb-3" generation={generation} onRetry={() => void run()} />
                 <div style={{ display: 'flex', gap: 12 }}>
-                    <button disabled={busy} onClick={() => setOpen(false)}>稍后继续</button>
-                    {step === 3 ? <button disabled={busy} onClick={() => { advance(0); setMessage('准备开始下一轮。'); }}>新一轮</button> : <button disabled={busy} onClick={run}>{busy ? '处理 / 等待中…' : '下一步'}</button>}
+                    <button style={{ minHeight: 40 }} onClick={() => setOpen(false)}>{busy ? '关闭' : '稍后继续'}</button>
+                    {step === 3 ? <button disabled={busy} onClick={() => { advance(0); setMessage('准备开始下一轮。'); }}>新一轮</button> : <button style={{ minHeight: 40 }} disabled={busy} onClick={() => void run()}>下一步</button>}
                 </div>
             </div>
         </div>}

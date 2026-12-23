@@ -177,7 +177,8 @@ it.each(['missing','offline','busy'] as const)('refreshes real Weibo independent
     vi.mocked(safeFetchJson).mockRejectedValue(new Error('API offline'));
     const result=await refreshFriendFeed(user,mode==='missing'?{} as APIConfig:api,undefined,undefined,()=>0);
     expect(syncWeibo).toHaveBeenCalledWith('public','following');expect(result.message).toContain('已读取 1 条微博');
-    expect(result.warnings.join('；')).toContain('角色 API');
+    if(mode==='busy')expect(result.warnings.join('；')).toContain('角色 API');
+    else expect(String(result.error)).toContain(mode==='missing'?'配置独立 API':'API offline');
     expect((await readFriendFeed()).posts.map(p=>p.text)).toEqual(['真实微博已读取']);
     if(mode==='busy'){expect(safeFetchJson).not.toHaveBeenCalled();expect((await readFriendFeed()).refreshLease?.id).toBe('pending-ai');}
     else expect((await readFriendFeed()).refreshLease).toBeUndefined();

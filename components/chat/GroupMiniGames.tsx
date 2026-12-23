@@ -15,9 +15,11 @@ import type { APIConfig, CharacterProfile, GroupProfile, UserProfile } from '../
 import { trackGroupGame } from '../../utils/groupChat/gameAnalytics';
 import { createGroupGameModel } from '../../utils/groupChat/gameModel';
 import {
-    addGameStroke, createGameRound, GAME_USER_ID, revealGameRound, submitGameChoice,
+    addGameStroke, createGameRound, GAME_USER_ID, newGameDraft, revealGameRound, submitGameChoice,
     type GameKind, type GameMember, type GameRound,
 } from '../../utils/groupChat/gameRounds';
+import { describeGenerationError } from '../../utils/generationRuns';
+import { logShownInPlace, readFailureAdvice } from '../../utils/requestFailure';
 import './GroupMiniGames.css';
 
 interface Props {
@@ -41,10 +43,10 @@ const busyText: Record<Task, string> = {
     reveal: '正在揭晓谜底…', publish: '正在发送战报…',
 };
 const failureText: Record<Task, string> = {
-    start: '本局准备失败，请检查对话 API 或重试。',
-    submit: '未能收齐答案。你的选择已保留，请重试。',
+    start: '本局准备失败。已收到的答案会保留，重试时仅询问尚未作答的成员。',
+    submit: '未能收齐答案，你的选择已保留。',
     hint: '本次未收到新笔画。可以重试，也可以直接猜测。',
-    reveal: '暂时无法揭晓，请重试。',
+    reveal: '暂时无法揭晓。',
     publish: '战报未能写入群聊。请重试。',
 };
 
@@ -130,7 +132,7 @@ function GameTable({ group, characters, user, apiConfig, onPublish, onClose }: P
     const [choice, setChoice] = useState('');
     const [published, setPublished] = useState(false);
     const [busy, setBusy] = useState<Task | null>(null);
-    const [error, setError] = useState<{ task: Task; message: string; retry: () => void } | null>(null);
+    const [error, setError] = useState<{ task: Task; message: string; reason?: string; retry: () => void } | null>(null);
     const boardHistory = useRef<Record<GameKind, { count: number; topics: string[]; lastHost?: string }>>({
         avoid: { count: 0, topics: [] }, know: { count: 0, topics: [] }, draw: { count: 0, topics: [] },
     });
@@ -196,14 +198,13 @@ function GameTable({ group, characters, user, apiConfig, onPublish, onClose }: P
             } catch (cause) {
                 if (current.signal.aborted) return;
                 const detail = cause instanceof Error ? cause.message : '';
-                current.abort(); // Stop outstanding member requests when another participant's reply fails.
+                if (!readFailureAdvice(cause)) logShownInPlace(`[群聊小游戏] ${task} 失败`, cause);
                 const badSketch = task === 'hint' || (game === 'draw' && detail.startsWith('画手没有交出'));
                 let message = failureText[task];
-                if (detail.includes('请配置该角色或设置中的对话 API')) message = '缺少对话 API 地址或模型。请先检查角色或系统的对话设置。';
-                else if (/\b(?:401|403)\b/.test(detail) && task !== 'publish') message = '模型拒绝了请求。请检查对话 API 密钥和模型权限。';
-                else if (badSketch) message = task === 'start' ? '未能生成可显示的草图，请让画手重试。' : failureText.hint;
+                const advice = badSketch || task === 'publish' ? null : describeGenerationError(cause);
+                if (badSketch) message = task === 'start' ? '未能生成可显示的草图，请让画手重试。' : failureText.hint;
                 trackGroupGame(game, 'error', task === 'publish' ? 'storage' : badSketch ? 'drawing' : 'model');
-                setError({ task, message, retry: () => run(game, task, work, apply, true) });
+                setError({ task, message, ...(advice ? { reason: `${advice.title}。${advice.action}` } : {}), retry: () => run(game, task, work, apply, true) });
             } finally {
                 if (controller.current === current) {
                     controller.current = null;
@@ -211,6 +212,14 @@ function GameTable({ group, characters, user, apiConfig, onPublish, onClose }: P
                 }
             }
         })();
+    }
+
+    /** 停止本次等待：开局回到选人页，其余留在当前局面，已选的答案不动。 */
+    function stop() {
+        controller.current?.abort();
+        controller.current = null;
+        if (busy === 'start') setSetup(true);
+        setBusy(null);
     }
 
     function chooseGame(game: GameKind) {
@@ -221,9 +230,10 @@ function GameTable({ group, characters, user, apiConfig, onPublish, onClose }: P
     function start(game: GameKind, hostId?: string) {
         if (!members.length || controller.current) return;
         const history = boardHistory.current[game];
+        const draft = newGameDraft();
         setSetup(false); setRound(null); setChoice(''); setPublished(false); setRoundNumber(history.count + 1);
         run(game, 'start', signal => createGameRound({
-            kind: game, members, userName, hostId, roundIndex: history.count, previousTopics: history.topics, model, signal,
+            kind: game, members, userName, hostId, roundIndex: history.count, previousTopics: history.topics, model, signal, draft,
         }), next => {
             history.count++;
             history.lastHost = next.hostId || undefined;
@@ -364,8 +374,9 @@ function GameTable({ group, characters, user, apiConfig, onPublish, onClose }: P
                             <button type="button" className="gg-secondary" disabled={!!busy} onClick={() => start(round.kind, nextHost(round.kind))}>再来一局</button>
                         </div>}
                     </>}
-                    {busy && <p className="gg-status" role="status">{busyText[busy]}</p>}
-                    {error && <div className="gg-error" role="alert"><p>{error.message}</p><button type="button" onClick={error.retry}>重试</button></div>}
+                    {busy && <div className="gg-status"><p role="status">{busyText[busy]}</p>
+                        {busy !== 'publish' && <button type="button" onClick={stop}>停止</button>}</div>}
+                    {error && <div className="gg-error" role="alert"><div><p>{error.message}</p>{error.reason && <p>{error.reason}</p>}</div><button type="button" onClick={error.retry}>重试</button></div>}
                 </div>
             </div>
         </dialog>

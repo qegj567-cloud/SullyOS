@@ -1,3 +1,5 @@
+import GenerationStatus from '../../os/GenerationStatus';
+import { useGeneration } from '../../../hooks/useGeneration';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, DownloadSimple, LockSimple, UploadSimple, UserCircle } from '@phosphor-icons/react';
 import { DB } from '../../../utils/db';
@@ -16,7 +18,9 @@ interface Props {
     modeLocked?: boolean;
     presets: StoryTheaterPreset[];
     onCancel: () => void;
-    onManualArchive: (entry: StoryTheaterEntry) => Promise<StoryTheaterEntry>;
+    onManualArchive: (entry: StoryTheaterEntry, signal: AbortSignal) => Promise<void>;
+    /** 总结落库后用最新的剧情刷新；发起它的可能是离开前的那份页面。 */
+    onArchived: (entry: StoryTheaterEntry) => void;
     onSave: (entry: StoryTheaterEntry) => Promise<void> | void;
     onImportPreset: (file: File) => Promise<StoryTheaterPreset | null>;
     onEditPreset: (preset: StoryTheaterPreset, draft: StoryTheaterEntry) => void;
@@ -25,11 +29,16 @@ interface Props {
 
 const Toggle: React.FC<{ value: boolean; onChange: (value: boolean) => void; label?: string }> = ({ value, onChange, label }) => <button type='button' aria-label={label} aria-pressed={value} onClick={() => onChange(!value)} className={`w-11 h-6 shrink-0 rounded-full p-1 transition-colors ${value ? 'bg-violet-600' : 'bg-slate-200'}`}><span className={`block w-4 h-4 rounded-full bg-white transition-transform ${value ? 'translate-x-5' : ''}`} /></button>;
 
-const StoryTheaterEditor: React.FC<Props> = ({ initial, characters, user, masks, maskLocked, modeLocked, presets, onCancel, onSave, onManualArchive, onImportPreset, onEditPreset, onOpenMaskBox }) => {
+const StoryTheaterEditor: React.FC<Props> = ({ initial, characters, user, masks, maskLocked, modeLocked, presets, onCancel, onSave, onManualArchive, onArchived, onImportPreset, onEditPreset, onOpenMaskBox }) => {
     const [draft, setDraft] = useState<StoryTheaterEntry>({ ...initial });
     const [saving, setSaving] = useState(false);
-    const [summarizing, setSummarizing] = useState(false);
-    const summaryLock = useRef(false);
+    const summary = useGeneration(`story-archive:manual:${initial.id}`, { onSettled: outcome => {
+        if (outcome === 'done') void DB.getStoryTheaters().then(rows => {
+            const latest = rows.find(row => row.id === initial.id);
+            if (latest) { setDraft(latest); onArchived(latest); }
+        }).catch(error => console.warn('[StoryTheater] 总结后刷新失败', error));
+    } });
+    const summarizing = summary.running;
     const [summaryError, setSummaryError] = useState('');
     const [pendingLayers, setPendingLayers] = useState<number | null>(null);
     const [hasCompleteReply, setHasCompleteReply] = useState(false);
@@ -43,12 +52,8 @@ const StoryTheaterEditor: React.FC<Props> = ({ initial, characters, user, masks,
         }).catch(() => { if (!cancelled) setSummaryError('剧情读取失败，请重新打开'); });
         return () => { cancelled = true; };
     }, [initial.id, initial.updatedAt]);
-    const summarize = async () => {
-        if (summaryLock.current || saving) return;
-        summaryLock.current = true; setSummarizing(true); setSummaryError('');
-        try { setDraft(await onManualArchive(draft)); setPendingLayers(0); }
-        catch (error) { setSummaryError(error instanceof Error ? error.message : '总结失败，原文已保留'); }
-        finally { summaryLock.current = false; setSummarizing(false); }
+    const summarize = () => {
+        if (!saving) void summary.run('正在总结', gen => onManualArchive(draft, gen.signal));
     };
     const fileInput = useRef<HTMLInputElement>(null);
     const titleInput = useRef<HTMLInputElement>(null);
@@ -87,7 +92,7 @@ const StoryTheaterEditor: React.FC<Props> = ({ initial, characters, user, masks,
         return { actor: estimateStoryTokens(actorText), book: estimateStoryTokens(bookText), preset: estimateStoryTokens(presetText), archive: estimateStoryTokens(archiveText) };
     }, [actors, books, draft, effectivePreset, resolvedMask]);
     const save = async () => {
-        if (summaryLock.current || saving || !draft.title.trim() || !canStart) return;
+        if (summarizing || saving || !draft.title.trim() || !canStart) return;
         setSaving(true);
         const archiveAfter = Math.max(2, Math.min(200, Number(draft.archiveAfter) || 40));
         const archiveKeepRecent = Math.max(1, Math.min(archiveAfter - 1, Number(draft.archiveKeepRecent) || 5));
@@ -98,11 +103,12 @@ const StoryTheaterEditor: React.FC<Props> = ({ initial, characters, user, masks,
     return <div className='h-full w-full flex flex-col bg-stone-100 text-slate-800'>
         <header className='story-safe-header shrink-0 border-b border-slate-200'>
             <div className='h-16 px-4 flex items-center gap-3'>
-                <button disabled={summarizing} onClick={onCancel} className='w-9 h-9 rounded-full grid place-items-center'><ArrowLeft size={20} /></button>
+                <button aria-label='返回' onClick={onCancel} className='w-9 h-9 rounded-full grid place-items-center'><ArrowLeft size={20} /></button>
                 <div><div className='text-[9px] tracking-[.24em] uppercase font-bold text-violet-500'>Story setup</div><div className='font-semibold'>{initial.title ? '调整剧情沙盒' : '新增剧情'}</div></div>
                 <button onClick={save} disabled={saving || summarizing || !draft.title.trim() || !canStart} className='ml-auto h-9 px-4 rounded-full bg-slate-900 text-white text-xs font-bold disabled:opacity-30'>{saving ? '保存中' : '保存并进入'}</button>
             </div>
         </header>
+        {summary.running && <GenerationStatus generation={summary} layout='inline' className='mx-5 mt-3 shrink-0' />}
         <main className='story-page-scroll flex-1 overflow-y-auto px-5 py-6 pb-28'><fieldset disabled={summarizing} className='min-w-0 max-w-2xl mx-auto space-y-8'>
             <section>
                 <div className='text-[9px] tracking-[.22em] uppercase font-bold text-violet-500'>01 / Story</div>
@@ -144,8 +150,9 @@ const StoryTheaterEditor: React.FC<Props> = ({ initial, characters, user, masks,
                     {draft.archiveMode === 'manual' ? <div className='space-y-3'>
                         <p className='text-[10px] leading-5 text-slate-500'>由你决定何时结束一段剧情。点击后，将全部未归档内容（含最新回复）总结为事件盒，原文保留，不写入角色正常记忆。此模式不会自动归档。</p>
                         <p className='text-xs text-slate-600'>{pendingLayers === null ? '正在读取剧情…' : pendingLayers + ' 层未归档'}（一条输入或回复算一层）</p>
-                        <button onClick={() => void summarize()} disabled={summarizing || saving || !pendingLayers || !hasCompleteReply || !draft.title.trim()} className='w-full py-3 rounded-xl bg-violet-600 text-white text-xs font-bold disabled:opacity-40'>{summarizing ? '正在总结…' : '手动总结'}</button>
+                        <button onClick={summarize} disabled={summarizing || saving || !pendingLayers || !hasCompleteReply || !draft.title.trim()} className='w-full py-3 rounded-xl bg-violet-600 text-white text-xs font-bold disabled:opacity-40'>手动总结</button>
                         {!!pendingLayers && !hasCompleteReply && <p className='text-[10px] text-slate-500'>请先完成本轮回复，再总结。</p>}
+                        {summary.failure && <GenerationStatus generation={summary} onRetry={summarize} />}
                         {summaryError && <p role='alert' className='text-xs text-red-600'>{summaryError}</p>}
                     </div> : <>
                     <div className='grid grid-cols-2 gap-3'>

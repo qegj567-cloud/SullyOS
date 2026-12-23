@@ -9,6 +9,8 @@ import type { Message } from '../../types';
 import type { MemoryEntity, MemoryNode, MemoryRoom } from './types';
 import type { LightLLMConfig } from './pipeline';
 import { extractContent, safeFetchJson } from '../safeApi';
+import { throwIfAborted } from '../abortSignal';
+import { SHOWN_IN_PLACE } from '../requestFailure';
 import { parseCompleteExternalMemoryReply } from './externalMemory';
 import { isOutputLimitReason, readFinishReason } from '../outputLimit';
 import { resolvePresetName } from '../apiCallLog';
@@ -579,6 +581,7 @@ ${fictionalDates ? '如果原文只有操作指令、没有任何剧情发生，
         const data = await safeFetchJson(
             `${llmConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`,
             {
+                signal: llmConfig.signal,
                 __sullyResponseInfo: responseInfo,
                 __sullyTimeoutIncludesBody: !!fictionalDates,
                 // 下面自己认「达到输出上限」并给了专门的处理
@@ -673,7 +676,11 @@ ${fictionalDates ? '如果原文只有操作指令、没有任何剧情发生，
         return { memories, crossTimeLinks, eventBoxHints, unpinIds, corrections };
 
     } catch (err) {
-        console.error(extractionFailureReport(llmConfig, responseInfo, messages.length, charName, err));
+        throwIfAborted(llmConfig.signal); // 用户停止不是失败，不进「查看报错」
+        const report = extractionFailureReport(llmConfig, responseInfo, messages.length, charName, err);
+        // 带停止信号的是用户点的，原因写在原处；后台自动整理的才点亮「查看报错」
+        if (llmConfig.signal) console.error(SHOWN_IN_PLACE, report);
+        else console.error(report);
         throw err;
     }
 }

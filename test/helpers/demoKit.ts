@@ -115,12 +115,13 @@ export const expectInSource = (file: string, ...snippets: string[]): void => {
 /** 用途名当参数传、不写成 `purpose:` 的几处。新增这种写法时在这里登记。 */
 const POSITIONAL: Array<[file: string, call: RegExp]> = [
     ['apps/GameApp.tsx', /fetchGameAPI\([^\n]*?'([^'\n]+)'\)/g],
-    ['apps/CheckPhone.tsx', /callLLM\([^\n]*?, '([^'\n]+)'\)/g],
+    ['apps/CheckPhone.tsx', /callLLM\([^\n]*?, '([^'\n]+)'(?:, gen\.signal)?\)/g],
+    ['apps/StudyApp.tsx', /requestChat\('([^'\n]+)'/g],
     ['apps/CheckPhone.tsx', /^\s+(?:chat|contacts|call|order|delivery|social): '([^'\n]+)',$/gm],
     ['apps/CheckPhone.tsx', /\)\[type\] \|\| '([^'\n]+)'/g],
     ['apps/CheckPhone.tsx', /`(生成自定义应用·)\$/g],
     ['apps/DateApp.tsx', /(?:startTurn|new MeetingGeneration)\(([^\n]*'[^\n]*)/g],
-    ['apps/CallApp.tsx', /('视频通话·[^'\n]+'|'语音通话')/g],
+    ['apps/CallApp.tsx', /('视频通话·[^'\n]+'|'(?:语音|视频)通话')/g],
     ['components/date/story/StoryTheaterSession.tsx', /('(?:重随)?剧情见面[^'\n]*')/g],
     ['utils/customApps/writeJudge.ts', /WRITE_JUDGE_PURPOSE = '([^'\n]+)'/g],
     ['utils/groupChat/gameModel.ts', /complete\(api, member, '([^'\n]+)'/g],
@@ -150,7 +151,7 @@ const WITHOUT_PURPOSE: Record<string, string> = {
 const OTHER_PURPOSES = new Set(['persona-sim', 'schedule', 'dream', '—']);
 
 /** 只看会发模型请求的文件；统计、表单里也有叫 purpose 的字段。 */
-const SENDS_MODEL_REQUEST = /chat\/completions|safeFetchJson|fetchLlm|__sullyMeta|ApiCallMeta|runLocalProactiveTurn|describeImageWithVisionApi|callLifeAiCompletion/;
+const SENDS_MODEL_REQUEST = /chat\/completions|safeFetchJson|requestCompletion|fetchLlm|__sullyMeta|ApiCallMeta|runLocalProactiveTurn|describeImageWithVisionApi|callLifeAiCompletion/;
 
 /**
  * 源码里的 purpose → 出现的文件。拼进变量的只留变量前面的部分并以 `*` 结尾（`演绎 · ${世界名}` → `演绎 · *`）。

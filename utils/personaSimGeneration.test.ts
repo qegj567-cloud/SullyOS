@@ -7,11 +7,13 @@ import { AppID, type CharacterProfile, type SimScript } from '../types';
 import { appShortcutLaunch } from './appShortcutLaunch';
 import { personaSimStore } from './personaSimStore';
 import { DB } from './db';
+import { getGenerationState, stopGeneration } from './generationRuns';
 
 const mocks = vi.hoisted(() => ({ useOS: vi.fn(), generate: vi.fn() }));
 vi.mock('../context/OSContext', () => ({ useOS: mocks.useOS }));
 vi.mock('../apps/PersonaSim', () => ({
     generatePersonaScript: mocks.generate,
+    personaSimKey: (id: string) => `personasim:${id}`,
     default: ({ onStart, sim }: any) => React.createElement('button', {
         onClick: () => onStart('daily', '雨天'),
     }, `生成小剧场 · ${sim.status}`),
@@ -97,4 +99,26 @@ it('切到另一角色的小剧场时，生成结果只归档给原角色，通�
     expect(characters.find(char => char.id === 'a')?.phoneState?.simLogs).toHaveLength(1);
     expect(characters.find(char => char.id === 'b')?.phoneState?.simLogs).toBeUndefined();
     expect(host.textContent).toContain('生成小剧场 · idle');
+});
+
+it('本机生成可以停止：中断请求、不归档；失败时留着原因和这次的内容，供重试', async () => {
+    let signal: AbortSignal | undefined;
+    mocks.generate.mockImplementation(({ runLocal }: any) => runLocal((s: AbortSignal) => { signal = s; return new Promise(() => {}); }));
+    await openPersona('a');
+    const click = () => act(async () => host.querySelector<HTMLButtonElement>('button')!.click());
+    await click();
+    expect(getGenerationState('personasim:a').status).toBe('running');
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 1000);
+    await act(async () => { stopGeneration('personasim:a'); });
+    clock.mockRestore();
+    expect(signal!.aborted).toBe(true);
+    expect(personaSimStore.get().status).toBe('idle');
+
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.generate.mockImplementation(({ runLocal }: any) => runLocal(async () => { throw new Error('演出内容不完整。请重试。'); }));
+    await click();
+    expect(getGenerationState('personasim:a')).toMatchObject({ status: 'failed', failure: { title: '演出内容不完整' } });
+    expect(personaSimStore.get()).toMatchObject({ status: 'error', mode: 'daily', theme: '雨天', presence: 'default', tone: 'mix' });
+    expect(characters.find(char => char.id === 'a')?.phoneState?.simLogs).toBeUndefined();
 });

@@ -22,7 +22,7 @@ vi.mock('./apiCallLog', async (importOriginal) => ({
 import { applyCloudGenResult } from './cloudGen/results';
 import { setCloudGenHintOff } from './cloudGen/hint';
 import { readCloudGenPending, writeCloudGenPending } from './cloudGen/pending';
-import { getCloudGenJobById, markCloudGenJobFailed, putCloudGenJob } from './cloudGen/registry';
+import { getCloudGenJobById, markCloudGenJobFailed, purgeCloudGenJobsForChar, putCloudGenJob } from './cloudGen/registry';
 import { lander } from './cloudGen/landers/dream';
 import { DREAM_REQUEST_PARAMS, fetchDreamScript } from './dreamScript';
 import { dreamSimStore } from './dreamSimStore';
@@ -106,7 +106,7 @@ describe('本机与云端共用同一份校验', () => {
 
   it('DreamTheater 的本机路径和交云端用的是同一份 messages 与参数', () => {
     const source = readFileSync(fileURLToPath(new URL('../apps/DreamTheater.tsx', import.meta.url)), 'utf8');
-    expect(source).toContain('fetchDreamScript(apiConfig, char, messages)');
+    expect(source).toContain('fetchDreamScript(apiConfig, char, messages, gen.signal)');
     expect(source).toMatch(/trySubmitCloudGeneration\(\{[\s\S]*?messages, params: DREAM_REQUEST_PARAMS/);
     expect(source).not.toMatch(/parseDream\(|message\.content/);
   });
@@ -198,6 +198,51 @@ describe('云端结果落进还没看的梦', () => {
     expect(dreamSimStore.getFor('c1').status).toBe('error');
     expect(dreamSimStore.consume('c1')).toMatchObject({ status: 'error', cloudJobId: 'job-1' });
     expect(getCloudGenJobById('job-1')).toBeNull();
+  });
+});
+
+describe('本机生成的梦也先存进还没看的梦', () => {
+  it('打开没看完就离开或刷新都还在，看完才收走', async () => {
+    dreamSimStore.set({ status: 'loading', charId: 'c1', charName: '小明' });
+    dreamSimStore.finish('c1', '小明', SCRIPT as any);
+    expect(dreamSimStore.get()).toMatchObject({ status: 'ready', charId: 'c1' });
+
+    const taken = dreamSimStore.consume('c1');
+    expect(taken).toMatchObject({ status: 'ready', script: SCRIPT });
+    expect(dreamSimStore.get().status).toBe('idle'); // 正在看
+    dreamSimStore.release('c1');                     // 没看完就离开
+    expect(dreamSimStore.get()).toMatchObject({ status: 'ready', charId: 'c1' });
+
+    vi.resetModules(); // 模拟刷新
+    const { dreamSimStore: fresh } = await import('./dreamSimStore');
+    expect(fresh.get()).toMatchObject({ status: 'ready', charId: 'c1', charName: '小明' });
+    const again = fresh.consume('c1');
+    expect(again).toEqual(taken); // 同一份：剧场据此认出正在播，不从头再播
+    fresh.settle('c1', again!.cloudJobId!);
+    expect(fresh.consume('c1')).toBeNull();
+    expect(fresh.get().status).toBe('idle');
+  });
+
+  it('删除角色后，还没看的梦和指示条一并消失', async () => {
+    dreamSimStore.finish('c1', '小明', SCRIPT as any);
+    expect(dreamSimStore.get().status).toBe('ready');
+    await purgeCloudGenJobsForChar('c1');
+    expect(dreamSimStore.get().status).toBe('idle');
+  });
+
+  it('本机存储写不进去：这场梦仍留在内存里可看', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const store = vi.spyOn(Object.getPrototypeOf(localStorage), 'setItem').mockImplementation(() => { throw new Error('满了'); });
+    try {
+      dreamSimStore.finish('c1', '小明', SCRIPT as any);
+      expect(dreamSimStore.consume('c1')).toMatchObject({ status: 'ready', script: SCRIPT });
+    } finally { store.mockRestore(); }
+  });
+
+  it('DreamTheater 生成好就保存，不只放在内存里', () => {
+    const source = readFileSync(fileURLToPath(new URL('../apps/DreamTheater.tsx', import.meta.url)), 'utf8');
+    expect(source).toContain('dreamSimStore.finish(cid, cname, s)');
+    expect(source).not.toMatch(/dreamSimStore\.set\(\{ status: 'ready'/);
   });
 });
 

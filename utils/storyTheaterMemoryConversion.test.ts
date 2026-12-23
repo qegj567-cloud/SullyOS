@@ -81,6 +81,14 @@ describe('story box → character memory',()=>{
   expect((await DB.getStoryTheaters()).find(e=>e.id===entry.id)!.archives[0].memoryConversions).toBeUndefined();
   await expect(call()).resolves.toMatchObject({alreadyConverted:false});
  });
+ it('向量化期间停止：请求带着停止信号，记忆和回执都不写入',async()=>{
+  const controller=new AbortController();
+  vi.mocked(getEmbeddings).mockImplementationOnce(async()=>{controller.abort();return [new Float32Array([1,0])];});
+  await expect(convertStoryArchiveToMemory({entryId:entry.id,archiveId:entry.archives[0].id,charId:char.id,date:'2025-02-03',identityName:'小雨',userName:'用户',llm,embedding,signal:controller.signal})).rejects.toMatchObject({name:'AbortError'});
+  expect(vi.mocked(getEmbeddings).mock.calls.at(-1)![1].signal).toBe(controller.signal);
+  expect(await MemoryNodeDB.getById(node().id)).toBeUndefined();
+  expect((await DB.getStoryTheaters()).find(e=>e.id===entry.id)!.archives[0].memoryConversions).toBeUndefined();
+ });
  it('rejects stale sources while retaining concurrent changes to the character and other boxes',async()=>{
   vi.mocked(getEmbeddings).mockImplementationOnce(async()=>{
    await DB.saveStoryTheater({...entry,archives:[{...entry.archives[0],summary:'已改写'}]});return [new Float32Array([1,0])];

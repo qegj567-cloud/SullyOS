@@ -12,6 +12,20 @@
 
 外卖、购物、自定义 App 等单次生成，以及联系人扫描，统一使用 `DB.savePhoneGeneration`。基于数据库中的最新角色合并本次增量，将手机记录和对应私聊卡片放在同一事务中提交；提交成功后通过 `phone-generation-committed` 同步 OS 内存，再提示成功。离开查手机页面不取消保存，结果始终归属于发起生成的角色。角色已删除时拒绝保存；失败全部回滚，避免聊天已有新卡片但手机仍是旧记录。`sendToChat` 以提交时的设置为准；联系人备注、话题盒和生成期间新增的记录不能被旧快照覆盖。回归见 `utils/phoneGeneration.test.ts`。
 
+联系人对话和智能体会话要在已有原文后面续写，规则如下：
+
+- **接在最新原文后面。** 生成只产出新增的几句（`newDetail`），保存时取最新原文再拼上。等待期间编辑、删除的消息以用户改后的为准。
+- **联系人或对话在等待期间被删，本次内容不保存**，也不往私聊发卡，提示「对话已被删除，本次内容未保存」（`latestConversationDetail` 返回 null）。智能体会话被删时同样不写、不发卡。
+- **先写库，再更新内存。** 对话、会话和归档都经 `commitPhoneStates`：`DB.updatePhoneStates` 在一个事务里写完涉及的角色，写上了才用同样的改法更新内存。真实角色互聊的双方一起成败，写库失败时两边都不变，界面说的「未保存」与实际一致，重试不会叠出第二段。用户手动编辑仍走 `updateCharacter`。
+- **先保存对话，再发私聊卡片。** 卡片经 `DB.syncPhoneEvidenceToChat` 写入；卡片失败时对话仍在，可在记录里补同步。
+- **请求失败或没有正文，整段作废。** 引擎直接抛错，双方手机、好感、卡片都不变，界面提示失败。真实角色互聊中任何一方失败都算失败，不保留只有一方说话的半段。
+- **智能体会话先保存用户输入的那句再请求。** 存下来之后才清空输入框，没存上时重试仍发送这句（`unsentAiLines`）。请求失败或停止后那句仍在会话末尾，重试和「接着往下走」都只请求回应，不重复写入。
+- **前情提要和话题盒总结在后台进行**，不占着会话。失败后隔 10 轮再试（`autoSummaryWait`，仅在内存中计数），期间原文留在上下文里。
+
+生成状态用 `useGeneration`（[`ui-conventions.md`](./ui-conventions.md) 第六节），按角色和内容分开记：每个页签、每个智能体分类、每张角色卡、每段会话、每段联系人对话各一个 key，可以同时各自生成。真实角色互聊的 key 由双方 id 组成，从哪一方的手机进去都是同一段，不能同时生成两份。通讯录和会话列表上会标出「生成中」「生成失败」。
+
+单次生成没有解析出任何条目时按失败提示，不显示「已刷新 0 条」。回归见 `utils/checkPhoneGenerationSafety.test.ts`。
+
 ## 删除私聊卡片后的补同步
 
 记录详情和长按菜单均可「检查并补同步到私聊」，不因旧 `systemMessageId` 永久禁用。私聊卡片仍在时提示已存在；卡片已删时允许再次补发，没有终身次数限制。手动补发是显式操作，不受自动 `sendToChat` 开关限制。
@@ -50,7 +64,7 @@
 |---|---|---|
 | **联系人骨架** | 联系人模型 + 生成时注入真实角色名单做 **real/npc 甄别** + 通讯录 UI（好感条 / 备注 / 手动加删拉黑 / 虚构约束开关）+ 扫描通讯录 | `CheckPhone.handleGenerate('chat'\|'contacts')`、`renderContactsList` / `renderContactDetail` |
 | **虚构约束** | `allowFictionalContacts` 关掉后，生成只取真实角色、丢弃所有 NPC —— TA 只和神经链接里的角色来往 | `CheckPhone.toggleAllowFictional`、`handleGenerate` 的 `fictionRule` |
-| **真角色双向对话** | **双 LLM**：A 用 A 的 context 发、B 用 **B 自己的 context + 记忆宫殿(query=A 名) + B 的 contextLimit** 回。默认 **1 个往返 = A 发 1 次 + B 回 1 次 = 正好 2 次 LLM 调用**（`rounds` 可调）。好感变化折进各自回复末尾的 `[[Δ:+N]]`，解析后剥掉，**不再额外调用**。镜像进 B 的 `records`；**B 私聊仅当 B 自己 `sendToChat !== false`** 才写。好感 -100..100，跌破 -60 角色自动删友、升过 +60 自动加回，变动播报进机主私聊 | `utils/relationshipChat.ts:runRealConversation`、`CheckPhone.handleRealConversation` / `commitConversationSide` |
+| **真角色双向对话** | **双 LLM**：A 用 A 的 context 发、B 用 **B 自己的 context + 记忆宫殿(query=A 名) + B 的 contextLimit** 回。默认 **1 个往返 = A 发 1 次 + B 回 1 次 = 正好 2 次 LLM 调用**（`rounds` 可调）。好感变化折进各自回复末尾的 `[[Δ:+N]]`，解析后剥掉，**不再额外调用**。镜像进 B 的 `records`；**B 私聊仅当 B 自己 `sendToChat !== false`** 才写。好感 -100..100，跌破 -60 角色自动删友、升过 +60 自动加回，变动播报进机主私聊 | `utils/relationshipChat.ts:runRealConversation`、`CheckPhone.handleRealConversation` / `conversationStep` |
 | **虚构 NPC 对话** | 机主按人设脑补出不存在的人，单 LLM 分饰两角生成聊天脚本（不镜像、不涉及真实角色） | `utils/relationshipChat.ts:runNpcConversation`、`CheckPhone.handleNpcConversation` |
 | **用户删好友 → char 知情** | 用户在查手机里手动删好友/拉黑时，往机主私聊落一张 **`phone_card` 关系变动卡片**（`kind:'relationship'`，💔/🚫）：聊天里渲染成卡片、`content` 又带进角色上下文，让角色察觉「是用户干的」。角色自身的好感驱动增删则照常自发发生 | `CheckPhone.handleSetContactStatus`、`MessageItem.tsx` phone_card `relationship` 分支 |
 | **真实时间感知** | 当前真实日期/星期/时段/时间统一在 `ContextBuilder.buildCoreContext` 注入，受 `char.timeAwarenessEnabled` 控制（**默认开**）。所有走 buildCoreContext 的路径（私聊/查手机/人际关系/通话/约会…）都有时间观念；关掉则全部不注入。同一段里还跟着一句分寸框定：时间是背景，话题聊到哪儿由对话本身决定（这句话在 `utils/timeFramingNote.ts`，即时对话在云端补时间时引的是同一份）。跟着一起收的还有另外两块会报钟点的注入：天气块的 `includeTime`、日程块的 `includeClock`，免得关掉之后钟从旁边漏出去。主动消息的排程清单不收——那是角色自己排的待办，看不见就会重复排同一件事 | `utils/context.ts` buildCoreContext「当前时间」块 |
@@ -84,10 +98,10 @@ A 发起 / NPC 推进的 prompt 里给了一份**具体动机清单**（好奇�
 
 真人 A↔B 私聊会越聊越长，原文整段重喂会撑爆上下文。机制：
 
-- **触发**：每聊满 `ARCHIVE_EVERY = 100` 条（气泡/行，非轮），`maybeArchiveConversation` 把待归档的那 100 条原文，**A、B 各自第一人称**浓缩成一条 `ConvTopic`（`summarizeConversation`，各一次 LLM），分别进各自 `topicBox`，`archivedThru += 100`。
+- **触发**：每聊满 `ARCHIVE_EVERY = 100` 条（气泡/行，非轮），`maybeArchiveConversation` 把待归档的那 100 条原文，**A、B 各自第一人称**浓缩成一条 `ConvTopic`（`summarizeConversation`，各一次 LLM），分别进各自 `topicBox`，`archivedThru += 100`。两边的总结都拿到才写入并推进；任何一边失败就都不写，这 100 条留在上下文里，隔几轮再归档。总结期间这段原文被删改过，本次归档也作废。
 - **上下文**：之后喂给 `runRealConversation` 的不再是整段原文，而是 `existingDetail = 近段未归档原文`（`record.detail` 在 `archivedThru` 之后的部分）+ `aSummary/bSummary = topicText(该侧 topicBox)`。即 **A 拿到「a 的话题盒 + 近段」，B 拿到「b 的话题盒 + 近段」**。
-- **原文不丢**：完整脚本仍整段存 `record.detail`（`handleRealConversation` 把归档段 `archivedALines` 拼回 `result.aDetail` 再落库），聊天界面照常翻看；归档只影响**进上下文**的部分。
-- **镜像一致**：A 存完整 `aFull` 后 `bFull = flipTranscript(aFull)` 给 B，两边原文一致；`archivedThru` 双方同步推进。
+- **原文不丢**：完整脚本仍整段存 `record.detail`（落库时把 `result.newDetail` 接在最新的完整原文后面），聊天界面照常翻看；归档只影响**进上下文**的部分。
+- **镜像一致**：B 那份由 A 落库后的完整原文经 `flipTranscript` 翻转而来，两边原文一致；`archivedThru` 双方同步推进。
 - **用户可改**：话题盒在资料抽屉「备注」下面，**长按某条记忆 → 改写 / 删除**（`topicEdit` + `Modal`）。删一条 = 角色忘掉那段总结（原文仍在，但不再进上下文）。`topicText` 进上下文时默认只取最近 10 条防膨胀。
 - **优雅降级**：不满 100 条时 `archivedThru=0`、`topicBox` 空 → `existingDetail=整段`、无总结块，行为与历史完全一致。
 - **NPC 暂未接**：`runNpcConversation` 仍喂整段（单视角），后续可同法接入。
@@ -118,7 +132,7 @@ A 发起 / NPC 推进的 prompt 里给了一份**具体动机清单**（好奇�
 
 ## 注意
 
-- `runRealConversation` 续写**只喂近段未归档原文**（`existingDetail=recentDetail`）+ 话题盒总结；`handleRealConversation` 落库前把归档段 `archivedALines` 拼回去，整段替换 `record.detail`（**存的是完整原文**，进上下文的才是压缩版）。
+- `runRealConversation` 续写**只喂近段未归档原文**（`existingDetail=recentDetail`）+ 话题盒总结；落库时把新增的几句接在最新的 `record.detail` 后面（**存的是完整原文**，进上下文的才是压缩版）。
 - `runRealConversation` 同时把好感 `[[Δ]]` / 了解 `[[了解:]]` 折进各自回复解析；总结归档是**另一步**（`maybeArchiveConversation` 在落库后按 100 条触发，单独 LLM）。
 - 镜像写入对方 B 用的也是 `updateCharacter(b.id, …)`（函数式合并），不会覆盖 B 的 simLogs。
 - 好感变化由 A/B 各自在回复末尾用 `[[Δ:+N]]`（-20~20）带出，`extract()` 解析并剥掉标记 —— 不另开 LLM 调用；模型没给则 delta=0。`[[了解:…]]` 同理（同一次解析里一起抠出）。

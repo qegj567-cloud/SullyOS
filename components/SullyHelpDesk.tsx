@@ -9,7 +9,11 @@ import { SULLY_HELP_DESK_AVATAR } from '../utils/sullyIdentity';
 import { HelpImageError, helpFileAccept, readHelpFile, type HelpAttachment } from '../utils/sullyHelpAttachments';
 import { migrateDataUrlToRef } from '../utils/blobRef';
 import { useChatViewportAnchor } from '../utils/useChatViewportAnchor';
+import { matchesSearch } from '../utils/textSearch';
 import { HelpAttachmentView, HelpStickerPicker } from './SullyHelpAttachments';
+import { useGeneration } from '../hooks/useGeneration';
+import GenerationStatus from './os/GenerationStatus';
+import SearchField from './os/SearchField';
 import './SullyHelpDesk.css';
 
 const categories = { app: '具体 App', system: '跨 App 系统', community: '社区规则' } as const;
@@ -46,9 +50,7 @@ export function SullyHelpDesk({ knowledge }: { knowledge: ReturnType<typeof buil
     const fileInput = useRef<HTMLInputElement>(null);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
-    const [stage, setStage] = useState('');
     const [attempt, setAttempt] = useState(0);
-    const request = useRef<AbortController | null>(null);
     const working = useRef(false);
     const alive = useRef(false);
     const log = useRef<HTMLDivElement>(null);
@@ -58,6 +60,14 @@ export function SullyHelpDesk({ knowledge }: { knowledge: ReturnType<typeof buil
         ?? os.characters.find(c => c.id === os.activeCharacterId) ?? os.characters[0];
     const thread = useMemo(() => rows.filter(row => recordConsultation(row) === session.id && sameHelpThread(row, scope, charId)), [rows, session.id, scope, charId]);
     const last = thread[thread.length - 1];
+    // 每段咨询各跑各的：回复期间可以翻目录、看别的咨询或离开，答复写回原来那段
+    const generation = useGeneration(['sully-help', session.id, scope.category, scope.topic, charId].join(':'), {
+        onSettled: outcome => {
+            loadHelpHistory().then(saved => { if (alive.current) setRows(saved); }).catch(cause => console.warn('[使用帮助] 咨询记录重读失败', cause));
+            if (outcome === 'done') activate({ ...session, lastActive: Date.now() });
+        },
+    });
+    const generating = generation.running;
     const pendingImages = useMemo(() => {
         const recent = thread.slice(-HELP_HISTORY_LIMIT);
         return recent.slice(recent.map(row => row.role).lastIndexOf('assistant') + 1).some(row => row.attachment?.kind === 'image' && row.attachment.url);
@@ -89,22 +99,21 @@ export function SullyHelpDesk({ knowledge }: { knowledge: ReturnType<typeof buil
         return () => {
             alive.current = false;
             current = false;
-            request.current?.abort();
             window.removeEventListener('focus', refresh);
         };
     }, [attempt]);
 
     useEffect(() => {
-        if (!ready || busy || !rows.some(row => recordConsultation(row) === session.id)) return;
+        if (!ready || busy || generating || !rows.some(row => recordConsultation(row) === session.id)) return;
         const expire = () => { if (Date.now() - session.lastActive >= CONSULTATION_IDLE_MS) startNew(false); };
         const timer = window.setTimeout(expire, Math.max(0, session.lastActive + CONSULTATION_IDLE_MS - Date.now()));
         window.addEventListener('focus', expire);
         return () => { window.clearTimeout(timer); window.removeEventListener('focus', expire); };
-    }, [session, ready, busy, rows]);
+    }, [session, ready, busy, generating, rows]);
 
     useEffect(() => {
         if (!panel && log.current) log.current.scrollTop = last ? log.current.scrollHeight : 0;
-    }, [panel, last?.id, stage]);
+    }, [panel, last?.id, generation.label, generation.failure]);
 
     function choose(next: HelpDeskScope, characterId?: string) {
         setVisibleCount(50);
@@ -147,60 +156,63 @@ export function SullyHelpDesk({ knowledge }: { knowledge: ReturnType<typeof buil
             if (alive.current) setBusy(false);
         }
     }
-    async function run(generate: boolean, textOnly = false) {
+    const makeRecord = (role: HelpRecord['role'], content: string, consultationId: string): HelpRecord => ({
+        id: Array.from(crypto.getRandomValues(new Uint32Array(4)), word => word.toString(16).padStart(8, '0')).join(''),
+        scope, characterId: charId, role, content, consultationId, sentAt: Date.now(),
+    });
+    async function send() {
         const question = draft.trim();
-        if (!ready || working.current || (generate ? !configured || last?.role !== 'user' : !question && !attachment)) return;
-        const expired = Date.now() - session.lastActive >= CONSULTATION_IDLE_MS;
-        if (expired && generate) { startNew(false); return; }
-        const active = expired ? newConsultation() : { ...session, lastActive: Date.now() };
+        if (!ready || working.current || generating || (!question && !attachment)) return;
+        const active = Date.now() - session.lastActive >= CONSULTATION_IDLE_MS ? newConsultation() : { ...session, lastActive: Date.now() };
         activate(active);
         working.current = true;
         setBusy(true);
         setError('');
         setImageFailed(false);
         setStickers(false);
-        const controller = new AbortController();
-        request.current = controller;
+        generation.dismiss();
         try {
-            const makeRecord = (role: HelpRecord['role'], content: string): HelpRecord => ({
-                id: Array.from(crypto.getRandomValues(new Uint32Array(4)), word => word.toString(16).padStart(8, '0')).join(''),
-                scope, characterId: charId, role, content, consultationId: active.id, sentAt: Date.now(),
-            });
-            if (!generate) {
-                const record = makeRecord('user', question);
-                if (attachment) record.attachment = attachment.kind !== 'file' && attachment.url.startsWith('data:image/')
-                    ? { ...attachment, url: await migrateDataUrlToRef(attachment.url) } : attachment;
-                const saved = await appendHelpRecord(record);
-                if (attachment?.kind === 'file') trackEvent('发送客服附件', { 类型: '文件' });
-                else if (attachment?.kind === 'image') trackEvent('发送客服附件', { 类型: '图片' });
-                else if (attachment?.kind === 'sticker') trackEvent('发送客服附件', { 类型: '表情包' });
-                if (alive.current) { setRows(saved); setDraft(''); setAttachment(undefined); }
-                return;
-            }
-            const saved = await loadHelpHistory();
-            if (controller.signal.aborted) return;
-            setRows(saved);
-            const turns = saved.filter(row => recordConsultation(row) === active.id).slice(-HELP_HISTORY_LIMIT).filter(row => sameHelpThread(row, scope, charId));
-            const pending = turns[turns.length - 1];
-            if (pending?.role !== 'user') return;
-            setStage('11 号在翻手册…');
-            const settings = scope.category === 'community' ? null : await readHelpDeskSettings(os, char);
-            if (controller.signal.aborted) return;
-            const answer = await askSullyHelpDesk(os.apiConfig, knowledge, turns, settings, controller.signal, scope,
-                titles => { if (!controller.signal.aborted && titles.length) setStage('正在查 ' + titles.join('、')); }, textOnly);
-            if (controller.signal.aborted) return;
-            const updated = await appendHelpRecord(makeRecord('assistant', answer), pending.id);
-            if (alive.current) { setRows(updated); activate({ ...active, lastActive: Date.now() }); }
+            const record = makeRecord('user', question, active.id);
+            if (attachment) record.attachment = attachment.kind !== 'file' && attachment.url.startsWith('data:image/')
+                ? { ...attachment, url: await migrateDataUrlToRef(attachment.url) } : attachment;
+            const saved = await appendHelpRecord(record);
+            if (attachment?.kind === 'file') trackEvent('发送客服附件', { 类型: '文件' });
+            else if (attachment?.kind === 'image') trackEvent('发送客服附件', { 类型: '图片' });
+            else if (attachment?.kind === 'sticker') trackEvent('发送客服附件', { 类型: '表情包' });
+            if (alive.current) { setRows(saved); setDraft(''); setAttachment(undefined); }
         } catch (cause) {
-            if (alive.current && !controller.signal.aborted) {
-                setError(cause instanceof Error ? cause.message : '本次未完成，请重试。');
-                setImageFailed(cause instanceof HelpImageError);
-            }
+            console.warn('[使用帮助] 问题写入失败', cause);
+            if (alive.current) setError('问题未能保存，请重试。');
         } finally {
             working.current = false;
-            request.current = null;
-            if (alive.current) { setStage(''); setBusy(false); }
+            if (alive.current) setBusy(false);
         }
+    }
+    async function generate(textOnly = false) {
+        if (!ready || working.current || !configured || last?.role !== 'user') return;
+        if (Date.now() - session.lastActive >= CONSULTATION_IDLE_MS) { startNew(false); return; }
+        activate({ ...session, lastActive: Date.now() });
+        setError('');
+        setImageFailed(false);
+        setStickers(false);
+        await generation.run('11 号在翻手册…', async gen => {
+            const saved = await loadHelpHistory();
+            const turns = saved.filter(row => recordConsultation(row) === session.id).slice(-HELP_HISTORY_LIMIT).filter(row => sameHelpThread(row, scope, charId));
+            const pending = turns[turns.length - 1];
+            if (pending?.role !== 'user') return;
+            const settings = scope.category === 'community' ? null : await readHelpDeskSettings(os, char);
+            try {
+                const answer = await askSullyHelpDesk(os.apiConfig, knowledge, turns, settings, gen.signal, scope,
+                    titles => { if (titles.length) gen.progress('正在查 ' + titles.join('、')); }, textOnly);
+                gen.commit();
+                const record = makeRecord('assistant', answer, session.id);
+                const updated = await appendHelpRecord(record, pending.id);
+                if (!updated.some(row => row.id === record.id)) throw new Error('这段咨询已有新的内容。请重新生成。');
+            } catch (cause) {
+                if (cause instanceof HelpImageError && !gen.signal.aborted) setImageFailed(true);
+                throw cause;
+            }
+        });
     }
 
     const historyThreads = useMemo(() => {
@@ -216,7 +228,7 @@ export function SullyHelpDesk({ knowledge }: { knowledge: ReturnType<typeof buil
         return list;
     }, [rows]);
     const catalogMatches = helpDeskCatalog.filter(page => filter.trim()
-        ? (helpTopicLabel(page.title) + ' ' + page.areas.map(a => a.label).join(' ')).toLowerCase().includes(filter.trim().toLowerCase())
+        ? matchesSearch(helpTopicLabel(page.title) + ' ' + page.areas.map(a => a.label).join(' '), filter)
         : page.category === category);
     const welcome = <div className={'s11-welcome' + (topic ? ' s11-topic' : '') + (thread.length ? ' s11-compact' : '')} aria-label="当前咨询">
         <div><span>{topic ? 'Sully-11 · 当前正在咨询' : thread.length ? 'Sully-11 · 当前咨询' : '糯米机答疑'}</span>
@@ -239,14 +251,14 @@ export function SullyHelpDesk({ knowledge }: { knowledge: ReturnType<typeof buil
         {panel ? <div className="s11-scroll s11-sheet">
             <h2>{panel === 'catalog' ? '功能目录' : '最近咨询'}</h2>
             {panel === 'catalog' ? <>
-                <label className="s11-search"><MagnifyingGlass /><input aria-label="搜索功能目录" value={filter} onChange={e => setFilter(e.target.value)} placeholder="搜索 App、开关或玩法" /></label>
+                <label className="s11-search"><MagnifyingGlass /><SearchField className="flex-1" inputClassName="" icon={false} aria-label="搜索功能目录" value={filter} onChange={setFilter} placeholder="搜索 App、开关或玩法" /></label>
                 {filter.trim() ? <p>全部目录中找到 {catalogMatches.length} 个主题</p> : <div className="s11-tabs" role="group" aria-label="目录分类">{(Object.keys(categories) as (keyof typeof categories)[]).map(k =>
                     <button key={k} aria-pressed={category === k} onClick={() => { setCategory(k); setFilter(''); }}>{categories[k]}</button>)}</div>}
                 <button className="s11-row" onClick={() => choose(automaticScope)}><Compass /><span>说不准，帮我找入口</span><CaretRight /></button>
                 {catalogMatches.map(page => <button className="s11-catalog-row" key={page.title} onClick={() => choose({ category: page.category, topic: page.title })}>
                     <span><strong>{helpTopicLabel(page.title)}</strong><small>{page.areas.map(a => a.label).join(' · ')}</small></span><em>{page.areas.length} 区</em><CaretRight />
                 </button>)}
-                {!catalogMatches.length && <p>目录中未找到该词，可选择「帮我找入口」直接提问。</p>}
+                {!catalogMatches.length && <p>未找到匹配的主题，可选择「帮我找入口」直接提问。</p>}
             </> : <>
                 <p>20 分钟没有互动或开启新咨询后归档。点开记录可以续聊，11 号仅读取该段咨询最近 {HELP_HISTORY_LIMIT} 条。</p>
                 {historyThreads.map(row => <button key={row.id} className="s11-catalog-row" onClick={() => {
@@ -274,10 +286,11 @@ export function SullyHelpDesk({ knowledge }: { knowledge: ReturnType<typeof buil
                         {row.content && <p>{row.content}</p>}
                     </div>
                 </div>)}
-                {stage && <p role="status" className="s11-note">{stage}</p>}
+                <GenerationStatus generation={generation} layout="inline" onRetry={() => void generate()} />
+                {imageFailed && generation.failure && <button type="button" className="s11-row" onClick={() => void generate(true)}><span>仅用文字回复</span></button>}
             </div>
-            <form className="s11-dock" onSubmit={e => { e.preventDefault(); void run(false); }}>
-                {error && <div role="alert" className="s11-error">{error} {!ready && <button type="button" onClick={() => setAttempt(n => n + 1)}>重新读取</button>}{imageFailed && <button type="button" disabled={busy} onClick={() => void run(true, true)}>仅用文字回复</button>}</div>}
+            <form className="s11-dock" onSubmit={e => { e.preventDefault(); void send(); }}>
+                {error && <div role="alert" className="s11-error">{error} {!ready && <button type="button" onClick={() => setAttempt(n => n + 1)}>重新读取</button>}</div>}
                 <input type="file" ref={fileInput} hidden accept={helpFileAccept} aria-label="选择附件" onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; void selectFile(file); }} />
                 {stickers && <HelpStickerPicker onClose={() => setStickers(false)} onPick={item => { setAttachment(item); setStickers(false); setError(''); }} />}
                 {attachment && <div className="s11-pending"><HelpAttachmentView item={attachment} /><button type="button" disabled={busy} aria-label="移除待发附件" onClick={() => setAttachment(undefined)}><X /></button></div>}
@@ -308,8 +321,8 @@ export function SullyHelpDesk({ knowledge }: { knowledge: ReturnType<typeof buil
                             e.preventDefault();
                             if (!e.repeat) e.currentTarget.form?.requestSubmit();
                         }} />
-                    <button className="s11-send" type="submit" aria-label={attachment ? '发送附件' : '发送文字'} title="发送消息" disabled={busy || !ready || (!draft.trim() && !attachment)}><PaperPlaneTilt weight="fill" /></button>
-                    <button className="s11-generate" type="button" aria-label="生成回复" title="让 11 号回复已发送的消息" disabled={busy || !ready || !configured || last?.role !== 'user'} onClick={() => void run(true)}><Lightning weight="fill" /></button>
+                    <button className="s11-send" type="submit" aria-label={attachment ? '发送附件' : '发送文字'} title="发送消息" disabled={busy || generating || !ready || (!draft.trim() && !attachment)}><PaperPlaneTilt weight="fill" /></button>
+                    <button className="s11-generate" type="button" aria-label="生成回复" title="让 11 号回复已发送的消息" disabled={busy || generating || !ready || !configured || last?.role !== 'user'} onClick={() => void generate()}><Lightning weight="fill" /></button>
                 </div>
                 <p className="s11-disclosure">{!configured ? '生成前请在设置中配置对话 API' : last?.role === 'user'
                     ? '点击闪电回复时，你的 API 会收到相关对话、附件、手册和' + (scope.category === 'community' ? '社区规则。' : '设置摘要。')

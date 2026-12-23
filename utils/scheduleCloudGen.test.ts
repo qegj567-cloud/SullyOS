@@ -9,6 +9,7 @@ import {
     requestDailySchedule,
     SCHEDULE_RETRY_BACKOFF_MS,
 } from './scheduleGenerator';
+import { getContractActivities, hideContractActivity, scheduleActivityKey } from './contractActivity';
 import { putCloudGenJob } from './cloudGen/registry';
 import { lander } from './cloudGen/landers/schedule';
 import { HOME_VISITS_KEY, readHomeVisits } from './homeVisits';
@@ -17,6 +18,7 @@ import type { CloudGenJobRecord, CloudGenResponse, CloudGenSubmitInput } from '.
 const mocks = vi.hoisted(() => ({ submit: vi.fn(), markDirty: vi.fn() }));
 vi.mock('./memoryPalace/pipeline', () => ({ injectMemoryPalace: vi.fn() }));
 vi.mock('./chatContextRange', () => ({ loadCharacterContextRange: async () => ({ messages: [] }) }));
+import { isShownInPlace, markSignalShownInPlace } from './requestFailure';
 vi.mock('./cloudGen/submit', () => ({ trySubmitCloudGeneration: mocks.submit }));
 vi.mock('./amsgStateSync', () => ({ markAmsgStateDirty: mocks.markDirty }));
 vi.mock('./activeMsgRuntime', () => ({ loadRealtimeConfigFromLocalStorage: () => undefined }));
@@ -247,6 +249,10 @@ describe('生成闸门按角色', () => {
         await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
         expect(isScheduleGeneratingFor(a.id)).toBe(true);
         expect(isScheduleGeneratingFor(b.id)).toBe(false);
+        expect(getContractActivities()).toContain('正在生成角色日程');
+        const panelClosed = hideContractActivity(scheduleActivityKey(a.id)); // 日程面板里已写着，胶囊收起
+        expect(getContractActivities()).not.toContain('正在生成角色日程');
+        panelClosed();
         expect(await requestDailySchedule(a, user, config, true)).toBeNull();
         expect(mocks.submit).toHaveBeenCalledTimes(1);
 
@@ -268,6 +274,98 @@ describe('生成闸门按角色', () => {
         expect(mocks.submit).not.toHaveBeenCalled();
         expect(fetch).not.toHaveBeenCalled();
     });
+
+    it.each([['家园补全日程', generateDailyScheduleForChar], ['聊天页', requestDailySchedule]] as const)('%s 先开始：另一边不再发请求，补全日程拿到同一轮的结果', async (_label, start) => {
+        let release!: () => void;
+        const fetch = vi.fn().mockImplementation(() => new Promise<Response>(resolve => {
+            release = () => resolve(new Response(JSON.stringify(reply(PAYLOAD))));
+        }));
+        vi.stubGlobal('fetch', fetch);
+        const char = makeChar(`gate-join-${start.name}`);
+        const first = start(char, user, config, true);
+        await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+        expect(isScheduleGeneratingFor(char.id)).toBe(true);
+        const joined = generateDailyScheduleForChar(char, user, config, true);
+        expect(await requestDailySchedule(char, user, config, true)).toBeNull();
+        release();
+        expect((await joined)?.slots).toHaveLength(3);
+        expect(await joined).toBe(await first);
+        expect(fetch).toHaveBeenCalledTimes(1);
+        expect(isScheduleGeneratingFor(char.id)).toBe(false);
+    });
+
+    it('停止：请求中断、不写库、不进退避、立即可以再发起；还有别处在等同一轮时只有停止的那处离开', async () => {
+        const pending: Array<{ signal: AbortSignal; release: () => void }> = [];
+        const fetch = vi.fn().mockImplementation((_url, init: RequestInit) => new Promise<Response>((resolve, reject) => {
+            const signal = init.signal!;
+            signal.addEventListener('abort', () => reject(signal.reason));
+            pending.push({ signal, release: () => resolve(new Response(JSON.stringify(reply(PAYLOAD)))) });
+        }));
+        vi.stubGlobal('fetch', fetch);
+        const char = makeChar('gate-stop');
+        const chat = new AbortController(), home = new AbortController();
+
+        const alone = requestDailySchedule(char, user, config, true, chat.signal);
+        await vi.waitFor(() => expect(pending).toHaveLength(1));
+        chat.abort();
+        await expect(alone).rejects.toMatchObject({ name: 'AbortError' });
+        expect(pending[0].signal.aborted).toBe(true);
+        expect(isScheduleGeneratingFor(char.id)).toBe(false);
+        expect(isScheduleRetryBackedOff(char.id, getScheduleDateKey(char))).toBe(false);
+        expect(await DB.getDailySchedule(char.id, getScheduleDateKey(char))).toBeNull();
+
+        const first = requestDailySchedule(char, user, config, true, home.signal);
+        await vi.waitFor(() => expect(pending).toHaveLength(2));
+        const second = generateDailyScheduleForChar(char, user, config, true, new AbortController().signal);
+        home.abort();
+        await expect(first).rejects.toMatchObject({ name: 'AbortError' });
+        expect(pending[1].signal.aborted).toBe(false);
+        pending[1].release();
+        expect((await second)?.slots).toHaveLength(3);
+        expect(await DB.getDailySchedule(char.id, getScheduleDateKey(char))).not.toBeNull();
+    });
+
+    it('原处已提示：用户发起的那一轮标上，自动生成的不标；中途接进来的标上，只剩自动那处时撤掉', async () => {
+        const signals: AbortSignal[] = [];
+        vi.stubGlobal('fetch', vi.fn().mockImplementation((_url, init: RequestInit) => new Promise<Response>((_, reject) => {
+            init.signal!.addEventListener('abort', () => reject(init.signal!.reason));
+            signals.push(init.signal!);
+        })));
+        const marked = (signal: AbortSignal) => isShownInPlace({ signal });
+        const userRun = () => { const controller = new AbortController(); markSignalShownInPlace(controller.signal); return controller; };
+
+        // 停止那一刻仍带标记，拦截器才不会记一条「请求已取消」
+        const manual = userRun();
+        const alone = requestDailySchedule(makeChar('shown-manual'), user, config, true, manual.signal);
+        await vi.waitFor(() => expect(signals).toHaveLength(1));
+        expect(marked(signals[0])).toBe(true);
+        let atAbort: boolean | undefined;
+        signals[0].addEventListener('abort', () => { atAbort = marked(signals[0]); });
+        manual.abort();
+        await expect(alone).rejects.toMatchObject({ name: 'AbortError' });
+        expect([atAbort, marked(signals[0])]).toEqual([true, true]);
+
+        const char = makeChar('shown-auto');
+        void requestDailySchedule(char, user, config, false);
+        await vi.waitFor(() => expect(signals).toHaveLength(2));
+        expect(marked(signals[1])).toBe(false);
+        const home = userRun();
+        const joined = generateDailyScheduleForChar(char, user, config, true, home.signal);
+        await vi.waitFor(() => expect(marked(signals[1])).toBe(true));
+        home.abort();
+        await expect(joined).rejects.toMatchObject({ name: 'AbortError' });
+        expect(signals[1].aborted).toBe(false);
+        expect(marked(signals[1])).toBe(false);
+    });
+
+    it('云端有一份在飞：家园补全日程也不在本机另发', async () => {
+        const char = makeChar('gate-cloud-home');
+        putCloudGenJob(record(char.id, { date: getScheduleDateKey(char), force: false, homePrompt: false }));
+        const fetch = okFetch();
+        vi.stubGlobal('fetch', fetch);
+        expect(await generateDailyScheduleForChar(char, user, config, true)).toBeNull();
+        expect(fetch).not.toHaveBeenCalled();
+    });
 });
 
 describe('失败退避', () => {
@@ -279,7 +377,7 @@ describe('失败退避', () => {
         expect(fetch).toHaveBeenCalledTimes(1);
         await requestDailySchedule(char, user, config, false);
         expect(fetch).toHaveBeenCalledTimes(1);
-        await requestDailySchedule(char, user, config, true);
+        await expect(requestDailySchedule(char, user, config, true)).rejects.toMatchObject({ httpStatus: 500 });
         expect(fetch).toHaveBeenCalledTimes(2);
         vi.setSystemTime(Date.now() + SCHEDULE_RETRY_BACKOFF_MS + 1000);
         await requestDailySchedule(char, user, config, false);

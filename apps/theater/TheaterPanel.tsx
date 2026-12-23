@@ -9,13 +9,15 @@
  * → 并发收集演员意见 → 【召唤导演】(注入各演员本色，防 OOC)整合最终本 → chibi 大舞台演出
  * → 收录【历史舞台剧】+ 回发各参演角色聊天。
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useOS } from '../../context/OSContext';
 import { X, CaretLeft, CaretRight, Plus, Trash, Sparkle, Play, FilmSlate, UploadSimple, DownloadSimple } from '@phosphor-icons/react';
 import { DB } from '../../utils/db';
 import { SCRIPT_TEMPLATE } from '../../utils/vrWorld/constants';
 import { WRITING_PRESETS, type WritingPreset } from '../../utils/vrWorld/presets';
-import { resolveTheaterApi, generateScript, polishScript, collectActorNotes, charActorCount, runDirector, type TheaterCtx } from '../../utils/vrWorld/theater';
+import { useGeneration, type Generation } from '../../hooks/useGeneration';
+import GenerationStatus from '../../components/os/GenerationStatus';
+import { resolveTheaterApi, generateScript, polishScript, collectActorNotes, arrangeNotes, charActorCount, runDirector, type TheaterCtx } from '../../utils/vrWorld/theater';
 import { rollNpcChibi, randomNpcName } from '../../utils/vrWorld/npcRoll';
 import { getChibi } from '../../utils/vrWorld/chibi';
 import TokenImg from '../../components/os/TokenImg';
@@ -95,6 +97,25 @@ function parseUploadedScript(text: string, fallbackTitle: string): { title: stri
 
 type View = 'list' | 'script' | 'stage' | 'play';
 
+/** 每出戏排到哪了：离开剧院再回来接着排，上演后清掉。 */
+interface StageDraft { assign: Record<string, VRCastAssign>; mode: VRStageMode; notes: VRActorNote[]; ready: boolean; userReq: string; }
+const EMPTY_STAGE: StageDraft = { assign: {}, mode: 'per-role', notes: [], ready: false, userReq: '' };
+const stageDrafts = new Map<string, StageDraft>();
+/** 代写、润色弹窗里填的内容，失败或离开后回来还在。 */
+let writeDraft = { brief: '', presetKey: '', presetPrompt: '' };
+const polishDrafts = new Map<string, { presetKey: string; presetPrompt: string; extra: string }>();
+
+const requireApi = async (apiConfig: any) => {
+    const api = await resolveTheaterApi(apiConfig);
+    if (!api) throw new Error('尚未配置可用的 API。请在彼方「API」或设置中配置后重试。');
+    return api;
+};
+/** 演员的反应写进各自的私聊；等待期间已删除的角色不写。 */
+const saveActorCard = async (charId: string, activity: string, content: string, behavior?: string) => {
+    if (!await DB.getCharacter(charId)) return;
+    await DB.saveMessage({ charId, role: 'assistant', type: 'vr_card', content: `「彼方 · 剧院」${content}`, metadata: { vrCard: true, room: 'theater', activity, ...(behavior ? { behavior } : {}) } } as any);
+};
+
 const TheaterPanel: React.FC<{ addToast?: (m: string, t?: any) => void }> = ({ addToast }) => {
     const { characters, userProfile, groups, apiConfig } = useOS();
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
@@ -124,6 +145,37 @@ const TheaterPanel: React.FC<{ addToast?: (m: string, t?: any) => void }> = ({ a
     const totalPages = Math.max(1, Math.ceil(scripts.length / PER));
     const shown = scripts.slice(page * PER, page * PER + PER);
     const playMode = view === 'play';
+    // 生成结束时人可能已经换了标签或剧本，只有还停在这出戏的编排页才跳到回放
+    const stagingId = useRef<string | null>(null);
+    stagingId.current = view === 'stage' ? cur?.id ?? null : null;
+    const onPolished = async (id: string) => {
+        const latest = await DB.getVRScripts();
+        setScripts(latest);
+        const polished = latest.find(script => script.id === id);
+        if (polished) setCur(prev => prev?.id === id ? polished : prev);
+    };
+    const onStaged = async (scriptId: string) => {
+        const latest = await DB.getVRStagedPlays();
+        setPlays(latest);
+        const play = latest.find(item => item.scriptId === scriptId);
+        if (!play) return;
+        if (stagingId.current === scriptId) { setCurPlay(play); setView('play'); }
+        else addToast?.(`《${play.title}》已收进历史舞台剧`, 'success');
+    };
+    const writing = useGeneration('theater:write', { onSettled: outcome => { if (outcome === 'done') void reload(); } });
+    const write = async () => {
+        const { brief, presetPrompt } = writeDraft;
+        const title = await writing.run('编剧正在写这出戏', async gen => {
+            const p = await generateScript(brief.trim() || '自由发挥，写一出有意思的短剧', await requireApi(apiConfig), presetPrompt || undefined, gen.signal);
+            gen.commit();
+            await DB.saveVRScript({ id: tid('scr'), title: p.title, logline: p.logline, roles: p.roles, body: p.body, authorId: 'llm', authorName: 'AI 编剧', source: 'llm', createdAt: Date.now() });
+            return p.title;
+        });
+        if (!title) return;
+        writeDraft = { brief: '', presetKey: '', presetPrompt: '' };
+        setLlmOpen(false);
+        addToast?.(`写好了《${title}》`, 'success');
+    };
 
     return (
         <>
@@ -157,6 +209,7 @@ const TheaterPanel: React.FC<{ addToast?: (m: string, t?: any) => void }> = ({ a
                                 <TButton size="sm" icon={<Sparkle size={13} weight="bold" />} onClick={() => setLlmOpen(true)}>AI 代写</TButton>
                                 <UploadButton onParsed={async (p) => { const s: VRScript = { id: tid('scr'), ...p, authorId: 'user', authorName: userProfile?.name || '我', source: 'upload', createdAt: Date.now() }; await DB.saveVRScript(s); await reload(); addToast?.(`已收录《${s.title}》`, 'success'); }} />
                             </div>
+                            {!llmOpen && <GenerationStatus generation={writing} onRetry={() => void write()} layout="inline" tone="dark" className="mb-3" />}
                             {scripts.length === 0 ? (
                                 <p style={{ fontSize: 12, color: TH.sub, textAlign: 'center', padding: '44px 0', lineHeight: 1.9 }}>戏单还空着。<br />让角色逛进剧院写一出，或你自己投一稿。</p>
                             ) : (
@@ -204,13 +257,13 @@ const TheaterPanel: React.FC<{ addToast?: (m: string, t?: any) => void }> = ({ a
                     )}
 
                     {view === 'script' && cur && <ScriptView script={cur} onBack={() => setView('list')} onStage={() => setView('stage')} onDelete={async () => { const target = cur; const ok = await requestConfirm({ title: `删除剧本《${target.title}》？`, message: '删除后无法恢复（已上演的历史舞台剧演出会保留）。', confirmText: '确认删除', variant: 'danger' }); if (!ok) return; await DB.deleteVRScript(target.id); await reload(); setView('list'); addToast?.('已删除', 'success'); }} />}
-                    {view === 'stage' && cur && <StageView script={cur} ctx={ctx} apiConfig={apiConfig} addToast={addToast} onBack={() => setView('list')} onPolished={(body) => setCur({ ...cur, body })} onStaged={async (play) => { await DB.saveVRStagedPlay(play); await reload(); setCurPlay(play); setView('play'); }} />}
+                    {view === 'stage' && cur && <StageView key={cur.id} script={cur} ctx={ctx} apiConfig={apiConfig} addToast={addToast} onBack={() => setView('list')} onPolished={onPolished} onStaged={onStaged} />}
                     {view === 'play' && curPlay && <PlaybackView play={curPlay} characters={characters} onBack={() => { setView('list'); setTab('history'); }} onDelete={async () => { await DB.deleteVRStagedPlay(curPlay.id); await reload(); setView('list'); setTab('history'); addToast?.('已删除这场演出', 'success'); }} />}
                 </div>
             </div>
 
             <WriteScriptModal open={writeOpen} onClose={() => setWriteOpen(false)} onSave={async (p) => { const s: VRScript = { id: tid('scr'), ...p, authorId: 'user', authorName: userProfile?.name || '我', source: 'user', createdAt: Date.now() }; await DB.saveVRScript(s); await reload(); setWriteOpen(false); addToast?.(`已投稿《${s.title}》`, 'success'); }} />
-            <LLMScriptModal open={llmOpen} onClose={() => setLlmOpen(false)} apiConfig={apiConfig} addToast={addToast} onSaved={async () => { await reload(); setLlmOpen(false); }} />
+            {llmOpen && <LLMScriptModal onClose={() => setLlmOpen(false)} writing={writing} onWrite={() => void write()} />}
             {confirmDialog}
         </>
     );
@@ -232,21 +285,36 @@ const ScriptView: React.FC<{ script: VRScript; onBack: () => void; onStage: () =
 );
 
 // ============ 编排 ============
-const StageView: React.FC<{ script: VRScript; ctx: TheaterCtx; apiConfig: any; addToast?: (m: string, t?: any) => void; onBack: () => void; onPolished: (body: string) => void; onStaged: (play: VRStagedPlay) => void }> = ({ script, ctx, apiConfig, addToast, onBack, onPolished, onStaged }) => {
-    const [step, setStep] = useState<'cast' | 'notes'>('cast');
-    const [assign, setAssign] = useState<Record<string, VRCastAssign>>({});
-    const [mode, setMode] = useState<VRStageMode>('per-role');
-    const [busy, setBusy] = useState('');
-    const [notes, setNotes] = useState<VRActorNote[]>([]);
+const StageView: React.FC<{ script: VRScript; ctx: TheaterCtx; apiConfig: any; addToast?: (m: string, t?: any) => void; onBack: () => void; onPolished: (scriptId: string) => Promise<void>; onStaged: (scriptId: string) => Promise<void> }> = ({ script, ctx, apiConfig, addToast, onBack, onPolished, onStaged }) => {
+    const [draft, setDraft] = useState<StageDraft>(() => stageDrafts.get(script.id) ?? EMPTY_STAGE);
+    // 收意见时人可能不在这一页，草稿以 stageDrafts 为准，界面跟着它
+    const updateDraft = (change: (prev: StageDraft) => Partial<StageDraft>) => {
+        const prev = stageDrafts.get(script.id) ?? EMPTY_STAGE;
+        const next = { ...prev, ...change(prev) };
+        stageDrafts.set(script.id, next);
+        setDraft(next);
+    };
+    const { assign, mode, userReq } = draft;
+    const setAssign = (change: (prev: StageDraft['assign']) => StageDraft['assign']) => updateDraft(prev => ({ assign: change(prev.assign) }));
     const [polishOpen, setPolishOpen] = useState(false);
     const [rolling, setRolling] = useState('');
     const [npcEdit, setNpcEdit] = useState<{ roleName: string } | null>(null);
-    const [userReq, setUserReq] = useState('');
+    const mounted = useRef(true);
+    useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+    const reading = useGeneration(`theater:notes:${script.id}`, { onSettled: () => setDraft(stageDrafts.get(script.id) ?? EMPTY_STAGE) });
+    const directing = useGeneration(`theater:director:${script.id}`, { onSettled: outcome => { if (outcome === 'done') void onStaged(script.id); } });
+    const polishing = useGeneration(`theater:polish:${script.id}`, { onSettled: outcome => {
+        if (outcome !== 'done') return;
+        setDraft(stageDrafts.get(script.id) ?? EMPTY_STAGE);
+        void onPolished(script.id);
+    } });
 
     const charOpts = useMemo(() => [{ key: '', label: '— 选演员 —' }, ...ctx.characters.map(c => ({ key: c.id, label: c.name }))], [ctx.characters]);
     const cast = useMemo(() => script.roles.map(r => assign[r.name]).filter(Boolean) as VRCastAssign[], [assign, script.roles]);
     const allCast = cast.length === script.roles.length && script.roles.length > 0;
     const charCount = charActorCount(cast);
+    const notes = useMemo(() => arrangeNotes(cast, draft.notes), [cast, draft.notes]);
+    const missing = notes.filter(n => n.failed && ctx.characters.some(c => c.id === n.actorId));
 
     const setChar = (role: VRPlayRole, charId: string) => {
         if (!charId) { setAssign(a => { const n = { ...a }; delete n[role.name]; return n; }); return; }
@@ -274,42 +342,48 @@ const StageView: React.FC<{ script: VRScript; ctx: TheaterCtx; apiConfig: any; a
     };
     const applyNpcChibi = (roleName: string, img: string) => setAssign(a => a[roleName] ? { ...a, [roleName]: { ...a[roleName], npcChibi: img } } : a);
 
+    /** 收集意见。已经收到的不再请求，所以失败和停止后再点就是只补缺的几位。 */
     const runStaging = async () => {
-        const api = await resolveTheaterApi(apiConfig);
-        if (!api) { addToast?.('未配置 API，请前往「API」标签填写', 'error'); return; }
-        setBusy(mode === 'two-call' ? '演员们在读剧本（固定生成2段）…' : `${charCount} 位演员在各自读剧本…`);
-        try {
-            const result = await collectActorNotes(script, cast, mode, ctx, api);
-            setNotes(result); setStep('notes');
-            for (const n of result) {
-                if (n.actorId.startsWith('npc')) continue;
-                const act = !n.cooperative ? `对舞台剧《${script.title}》有点抵触，觉得：${n.note}` : n.lines ? `把自己在《${script.title}》里的戏份改成了自己的演法，觉得：${n.note}` : `读了舞台剧《${script.title}》，觉得：${n.note}`;
-                await DB.saveMessage({ charId: n.actorId, role: 'assistant', type: 'vr_card', content: `「彼方 · 剧院」${n.actorName}${act}`, metadata: { vrCard: true, room: 'theater', activity: act, behavior: n.lines } } as any);
-            }
-        } catch (e: any) { addToast?.('编排失败：' + (e?.message || '请检查网络或 API'), 'error'); }
-        finally { setBusy(''); }
+        const { notes: received } = stageDrafts.get(script.id) ?? EMPTY_STAGE;
+        // 重新选角后没有换人时，意见已经齐了
+        if (missing.length === 0 && charCount > 0) { updateDraft(() => ({ ready: true })); return; }
+        await reading.run(mode === 'two-call' ? '演员们在读剧本' : `${missing.length} 位演员在各自读剧本`, async gen => {
+            let count = 0;
+            await collectActorNotes(script, cast, mode, ctx, await requireApi(apiConfig), {
+                received, signal: gen.signal,
+                onNote: async note => {
+                    updateDraft(prev => ({ notes: [...prev.notes, note], ready: true }));
+                    if (mode !== 'two-call') gen.progress(`${++count} / ${missing.length} 位演员读完了剧本`);
+                    const act = !note.cooperative ? `对舞台剧《${script.title}》有点抵触，觉得：${note.note}` : note.lines ? `把自己在《${script.title}》里的戏份改成了自己的演法，觉得：${note.note}` : `读了舞台剧《${script.title}》，觉得：${note.note}`;
+                    await saveActorCard(note.actorId, act, `${note.actorName}${act}`, note.lines);
+                },
+            });
+            gen.commit();
+            updateDraft(() => ({ ready: true }));
+        });
     };
 
     const summonDirector = async () => {
-        const api = await resolveTheaterApi(apiConfig);
-        if (!api) { addToast?.('未配置 API', 'error'); return; }
-        setBusy('导演在整合最终本…');
-        try {
-            const d = await runDirector(script, cast, notes, ctx, api, userReq.trim() || undefined);
-            const play: VRStagedPlay = { id: tid('play'), scriptId: script.id, title: script.title, logline: script.logline, cast, notes, stage: d.stage, reviews: d.reviews, rating: d.rating, createdAt: Date.now() };
-            const castNames = cast.map(c => c.actorName).join('、');
-            for (const c of cast) { if (c.isNpc) continue; const act = `参演的舞台剧《${script.title}》落幕了（演员：${castNames}）。综评 ${d.rating}`; await DB.saveMessage({ charId: c.actorId, role: 'assistant', type: 'vr_card', content: `「彼方 · 剧院」${act}`, metadata: { vrCard: true, room: 'theater', activity: act } } as any); }
-            onStaged(play);
-        } catch (e: any) { addToast?.('导演罢工了：' + (e?.message || '检查网络/API'), 'error'); }
-        finally { setBusy(''); }
+        const done = await directing.run('导演在整合最终本', async gen => {
+            const received = notes.filter(n => !n.failed);
+            const d = await runDirector(script, cast, received, ctx, await requireApi(apiConfig), userReq.trim() || undefined, gen.signal);
+            gen.commit();
+            const play: VRStagedPlay = { id: tid('play'), scriptId: script.id, title: script.title, logline: script.logline, cast, notes: received, stage: d.stage, reviews: d.reviews, rating: d.rating, createdAt: Date.now() };
+            // 演出先存好，再告诉演员落幕
+            await DB.saveVRStagedPlay(play);
+            stageDrafts.delete(script.id);
+            const act = `参演的舞台剧《${script.title}》落幕了（演员：${cast.map(c => c.actorName).join('、')}）。综评 ${d.rating}`;
+            for (const c of cast) {
+                if (!c.isNpc) await saveActorCard(c.actorId, act, act).catch(e => console.warn('[Theater] 落幕卡片写入失败', e));
+            }
+            return true;
+        });
+        // 人还在这一页时由 onSettled 翻到回放；已经走开的在这里提示一句
+        if (done && !mounted.current) void onStaged(script.id);
     };
 
-    if (busy) return (
-        <div style={{ padding: '64px 0', textAlign: 'center' }}>
-            <div className="inline-block animate-spin rounded-full" style={{ height: 28, width: 28, border: `3px solid ${TH.line}`, borderTopColor: TH.gold, marginBottom: 12 }} />
-            <p style={{ fontSize: 12, color: TH.sub }}>{busy}</p>
-        </div>
-    );
+    const running = reading.running ? reading : directing.running ? directing : null;
+    const step = draft.ready ? 'notes' : 'cast';
 
     return (
         <div>
@@ -318,12 +392,15 @@ const StageView: React.FC<{ script: VRScript; ctx: TheaterCtx; apiConfig: any; a
                 <span style={{ fontSize: 14, fontWeight: 800, color: TH.text, fontFamily: SERIF }} className="truncate">编排《{script.title}》</span>
             </div>
 
-            {step === 'cast' && (
+            {running && <GenerationStatus generation={running} tone="dark" />}
+
+            {!running && step === 'cast' && (
                 <>
                     <div className="flex items-center justify-between mb-2">
                         <span style={{ fontSize: 11, letterSpacing: '.12em', color: TH.goldSoft, fontFamily: SERIF }}>选 角</span>
                         <TButton size="sm" icon={<Sparkle size={12} />} onClick={() => setPolishOpen(true)}>润色剧本</TButton>
                     </div>
+                    {!polishOpen && <GenerationStatus generation={polishing} onRetry={() => setPolishOpen(true)} layout="inline" tone="dark" className="mb-2" />}
                     <div className="space-y-2 mb-3">
                         {script.roles.map(r => {
                             const a = assign[r.name];
@@ -356,31 +433,39 @@ const StageView: React.FC<{ script: VRScript; ctx: TheaterCtx; apiConfig: any; a
                     <div className="grid grid-cols-2 gap-2 mb-2">
                         {([['per-role', '逐角色', '每位角色各生成一段（精准、贴人设）'], ['two-call', '固定两次', '1 次搞定全部演员（省，但可能 OOC）']] as const).map(([m, t, d]) => {
                             const on = mode === m;
-                            return <button key={m} onClick={() => setMode(m)} style={{ borderRadius: 12, padding: 10, textAlign: 'left', background: on ? 'rgba(216,178,113,.12)' : TH.bg2, border: `1px solid ${on ? TH.gold : TH.line}` }}>
+                            return <button key={m} onClick={() => updateDraft(() => ({ mode: m }))} style={{ borderRadius: 12, padding: 10, textAlign: 'left', background: on ? 'rgba(216,178,113,.12)' : TH.bg2, border: `1px solid ${on ? TH.gold : TH.line}` }}>
                                 <div style={{ fontSize: 11.5, fontWeight: 800, color: on ? TH.gold : TH.text }}>{t}</div>
                                 <div style={{ fontSize: 9, color: TH.sub, lineHeight: 1.45, marginTop: 3 }}>{d}</div>
                             </button>;
                         })}
                     </div>
-                    <p style={{ fontSize: 9.5, color: TH.sub, marginBottom: 8, textAlign: 'center' }}>本次大约要生成 <b style={{ color: TH.gold }}>{mode === 'two-call' ? (charCount > 0 ? 2 : 1) : charCount + 1}</b> 段{mode === 'per-role' ? `（${charCount} 角色 + 1 导演；NPC 不计）` : '（演员 1 段 + 导演 1 段）'}</p>
-                    <TButton variant="primary" block disabled={!allCast} onClick={runStaging}>{allCast ? '开始编排 →' : '先给每个角色选演员'}</TButton>
+                    <p style={{ fontSize: 9.5, color: TH.sub, marginBottom: 8, textAlign: 'center' }}>本次大约要生成 <b style={{ color: TH.gold }}>{mode === 'two-call' ? (missing.length > 0 ? 2 : 1) : missing.length + 1}</b> 段{mode === 'per-role' ? `（${missing.length ? `${missing.length} 角色 + ` : ''}1 导演；NPC 不计）` : `（${missing.length ? '演员 1 段 + ' : ''}导演 1 段）`}</p>
+                    <TButton variant="primary" block disabled={!allCast || polishing.running} onClick={() => void runStaging()}>{polishing.running ? '等润色完成' : allCast ? '开始编排 →' : '先给每个角色选演员'}</TButton>
+                    <GenerationStatus generation={reading} onRetry={allCast ? () => void runStaging() : undefined} tone="dark" className="mt-3" />
                 </>
             )}
 
-            {step === 'notes' && (
+            {!running && step === 'notes' && (
                 <>
-                    <div style={{ fontSize: 11, letterSpacing: '.12em', color: TH.goldSoft, fontFamily: SERIF, marginBottom: 8 }}>演员就位 · 各自的演法</div>
+                    <div className="flex items-center justify-between mb-2">
+                        <div style={{ fontSize: 11, letterSpacing: '.12em', color: TH.goldSoft, fontFamily: SERIF }}>演员就位 · 各自的演法</div>
+                        <TButton size="sm" onClick={() => { reading.dismiss(); updateDraft(() => ({ ready: false })); }}>重新选角</TButton>
+                    </div>
                     <div className="space-y-2 mb-3">{notes.map((n, i) => <ActorNoteCard key={i} note={n} cast={cast} characters={ctx.characters} />)}</div>
+                    {reading.failure
+                        ? <GenerationStatus generation={reading} onRetry={() => void runStaging()} layout="inline" tone="dark" className="mb-3" text={{ retry: '补读' }} />
+                        : missing.length > 0 && <div style={{ marginBottom: 12 }}><TButton block onClick={() => void runStaging()}>请{missing.map(n => n.actorName).join('、')}再读一遍剧本</TButton></div>}
                     <div style={{ ...cardStyle, marginBottom: 12 }}>
                         <div style={{ fontSize: 11, fontWeight: 800, color: TH.gold, marginBottom: 4 }}>🎬 你想看的（导演必须满足 · 最高优先级）</div>
                         <div style={{ fontSize: 9.5, color: TH.sub, marginBottom: 6, lineHeight: 1.5 }}>写下你一定要看到的情节/名场面/台词。导演不能删，演员若不情愿也只会棒读/敷衍，但照样得演。</div>
-                        <textarea value={userReq} onChange={e => setUserReq(e.target.value)} rows={2} placeholder="可空。例：必须有一段两人对跳的舞 / 一定要让 XX 说出那句台词" style={taStyle} />
+                        <textarea value={userReq} onChange={e => updateDraft(() => ({ userReq: e.target.value }))} rows={2} placeholder="可空。例：必须有一段两人对跳的舞 / 一定要让 XX 说出那句台词" style={taStyle} />
                     </div>
-                    <TButton variant="primary" block icon={<FilmSlate size={14} weight="fill" />} onClick={summonDirector}>召唤导演 · 整合最终本</TButton>
+                    <TButton variant="primary" block icon={<FilmSlate size={14} weight="fill" />} onClick={() => void summonDirector()}>召唤导演 · 整合最终本</TButton>
+                    <GenerationStatus generation={directing} onRetry={() => void summonDirector()} tone="dark" className="mt-3" text={{ lead: '导演罢工了。' }} />
                 </>
             )}
 
-            <PolishModal open={polishOpen} onClose={() => setPolishOpen(false)} apiConfig={apiConfig} body={script.body} addToast={addToast} onPolished={(body) => { onPolished(body); setPolishOpen(false); addToast?.('润色好啦', 'success'); }} />
+            {polishOpen && <PolishModal onClose={() => setPolishOpen(false)} apiConfig={apiConfig} script={script} polishing={polishing} onDone={() => { setPolishOpen(false); addToast?.('润色好啦', 'success'); }} />}
 
             {/* NPC 捏脸器：roll 得不满意就进来自己捏 */}
             {npcEdit && (() => {
@@ -678,44 +763,51 @@ const WriteScriptModal: React.FC<{ open: boolean; onClose: () => void; onSave: (
 };
 
 // ============ 弹窗：LLM 代写（可选风格） ============
-const LLMScriptModal: React.FC<{ open: boolean; onClose: () => void; apiConfig: any; addToast?: (m: string, t?: any) => void; onSaved: () => void }> = ({ open, onClose, apiConfig, addToast, onSaved }) => {
-    const [brief, setBrief] = useState(''); const [presetKey, setPresetKey] = useState(''); const [presetPrompt, setPresetPrompt] = useState(''); const [busy, setBusy] = useState(false);
-    const gen = async () => {
-        const api = await resolveTheaterApi(apiConfig);
-        if (!api) { addToast?.('未配置 API', 'error'); return; }
-        setBusy(true);
-        try { const p = await generateScript(brief.trim() || '自由发挥，写一出有意思的短剧', api, presetPrompt || undefined); const s: VRScript = { id: tid('scr'), title: p.title, logline: p.logline, roles: p.roles, body: p.body, authorId: 'llm', authorName: 'AI 编剧', source: 'llm', createdAt: Date.now() }; await DB.saveVRScript(s); addToast?.(`写好了《${s.title}》`, 'success'); setBrief(''); setPresetKey(''); setPresetPrompt(''); onSaved(); }
-        catch (e: any) { addToast?.('代写失败：' + (e?.message || ''), 'error'); }
-        finally { setBusy(false); }
-    };
+const LLMScriptModal: React.FC<{ onClose: () => void; writing: Generation; onWrite: () => void }> = ({ onClose, writing, onWrite }) => {
+    const [draft, setDraft] = useState(writeDraft);
+    const update = (change: Partial<typeof writeDraft>) => { writeDraft = { ...writeDraft, ...change }; setDraft(writeDraft); };
     return (
-        <TModal open={open} title="AI 代写" width={360} onClose={busy ? undefined : onClose} maskClosable={!busy} footer={<div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}><TButton onClick={onClose} disabled={busy}>取消</TButton><TButton variant="primary" disabled={busy} onClick={gen}>{busy ? '写作中…' : '写'}</TButton></div>}>
+        <TModal open title="AI 代写" width={360} onClose={onClose} footer={<div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}><TButton onClick={onClose}>{writing.running ? '先去别处' : '取消'}</TButton><TButton variant="primary" disabled={writing.running} onClick={onWrite}>{writing.running ? '写作中…' : '写'}</TButton></div>}>
             <div style={{ maxHeight: '52vh', overflowY: 'auto' }}>
-                <PresetChips value={presetKey} onChange={(k, pr) => { setPresetKey(k); setPresetPrompt(pr); }} />
+                <PresetChips value={draft.presetKey} onChange={(presetKey, presetPrompt) => update({ presetKey, presetPrompt })} />
                 <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6, color: TH.text }}>主题 / 脑洞（可空）</div>
-                <textarea value={brief} onChange={e => setBrief(e.target.value)} rows={3} placeholder="如：两个困在电梯里的陌生人" style={taStyle} />
+                <textarea value={draft.brief} onChange={e => update({ brief: e.target.value })} rows={3} placeholder="如：两个困在电梯里的陌生人" style={taStyle} />
             </div>
+            <GenerationStatus generation={writing} onRetry={onWrite} layout="inline" tone="dark" className="mt-3" />
         </TModal>
     );
 };
 
 // ============ 弹窗：润色 ============
-const PolishModal: React.FC<{ open: boolean; onClose: () => void; apiConfig: any; body: string; addToast?: (m: string, t?: any) => void; onPolished: (body: string) => void }> = ({ open, onClose, apiConfig, body, addToast, onPolished }) => {
-    const [presetKey, setPresetKey] = useState(''); const [presetPrompt, setPresetPrompt] = useState(''); const [extra, setExtra] = useState(''); const [busy, setBusy] = useState(false);
-    const run = async () => {
-        const api = await resolveTheaterApi(apiConfig);
-        if (!api) { addToast?.('未配置 API', 'error'); return; }
-        setBusy(true);
-        try { const p = await polishScript(body, presetPrompt, extra, api); onPolished(p.body); }
-        catch (e: any) { addToast?.('润色失败：' + (e?.message || ''), 'error'); }
-        finally { setBusy(false); }
+const PolishModal: React.FC<{ onClose: () => void; apiConfig: any; script: VRScript; polishing: Generation; onDone: () => void }> = ({ onClose, apiConfig, script, polishing, onDone }) => {
+    const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
+    const [draft, setDraft] = useState(() => polishDrafts.get(script.id) ?? { presetKey: '', presetPrompt: '', extra: '' });
+    const update = (change: Partial<typeof draft>) => { const next = { ...draft, ...change }; polishDrafts.set(script.id, next); setDraft(next); };
+    const polish = async () => {
+        const done = await polishing.run('正在润色这出戏', async gen => {
+            const p = await polishScript(script.body, draft.presetPrompt, draft.extra, await requireApi(apiConfig), gen.signal);
+            gen.commit();
+            if (!await DB.updateVRScript(script.id, latest => ({ ...latest, body: p.body }))) throw new Error('剧本已删除，润色稿未保存。');
+            // 演员看的是旧稿，意见作废，选角保留
+            const staged = stageDrafts.get(script.id);
+            if (staged) stageDrafts.set(script.id, { ...staged, notes: [], ready: false });
+            return true;
+        });
+        if (!done) return;
+        polishDrafts.delete(script.id);
+        onDone();
+    };
+    const confirmPolish = async () => {
+        if (await requestConfirm({ title: '润色剧本？', message: '润色完成后将替换当前剧本正文，原文无法恢复。', confirmText: '润色', variant: 'warning' })) void polish();
     };
     return (
-        <TModal open={open} title="润色剧本" width={360} onClose={busy ? undefined : onClose} maskClosable={!busy} footer={<div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}><TButton onClick={onClose} disabled={busy}>取消</TButton><TButton variant="primary" disabled={busy} onClick={run}>{busy ? '润色中…' : '润色'}</TButton></div>}>
+        <TModal open title="润色剧本" width={360} onClose={onClose} footer={<div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}><TButton onClick={onClose}>{polishing.running ? '先去别处' : '取消'}</TButton><TButton variant="primary" disabled={polishing.running} onClick={() => void confirmPolish()}>{polishing.running ? '润色中…' : '润色'}</TButton></div>}>
             <div style={{ maxHeight: '52vh', overflowY: 'auto' }}>
-                <PresetChips value={presetKey} onChange={(k, pr) => { setPresetKey(k); setPresetPrompt(pr); }} />
-                <TInput value={extra} onChange={e => setExtra(e.target.value)} placeholder="额外要求（可空）" />
+                <PresetChips value={draft.presetKey} onChange={(presetKey, presetPrompt) => update({ presetKey, presetPrompt })} />
+                <TInput value={draft.extra} onChange={e => update({ extra: e.target.value })} placeholder="额外要求（可空）" />
             </div>
+            <GenerationStatus generation={polishing} onRetry={() => void polish()} layout="inline" tone="dark" className="mt-3" />
+            <div style={{ display: 'contents' }} onClick={e => e.stopPropagation()}>{confirmDialog}</div>
         </TModal>
     );
 };

@@ -50,6 +50,7 @@
 | 设置分区卡片与卡片里的行 | `fieldStyles.ts` 的 `CARD_CLASS`（卡片）、`CARD_HEADER_CLASS` + `CARD_TITLE_CLASS`（卡片头，标题在卡片里面）、`ROW_CLASS` + `ROW_TITLE_CLASS` / `ROW_SUB_CLASS`（行）、`INLINE_BUTTON_CLASS`（行内小按钮）、`CALLOUT_*_CLASS`（浅底提示块）；进入下一级的行尾用 `CaretRight` | 裸放在页面底色上的设置行、卡片里再套描边小框、用「→」「>」文字当箭头 |
 | 卡片里的小节标题 | `fieldStyles.ts` 的 `SECTION_HEADING_CLASS` | 小号加字距的输入框标签样式 |
 | 单行 / 多行输入框、下拉框（系统页） | `components/os/fieldStyles.ts` 的 `FIELD_CLASS`，上方标签用 `FIELD_LABEL_CLASS`，说明文字用 `FIELD_HELP_CLASS` | 每处自己写一套边框、底色和字号 |
+| 搜索框 | `components/os/SearchField.tsx`，匹配用 `utils/textSearch.ts` 的 `matchesSearch`，见本节「搜索」 | 手写 `<input>` 加 `toLowerCase().includes()` |
 | 数字输入 | `inputMode="decimal"` 的文本框，或隐藏原生上下箭头 | 露出浏览器自带调节箭头的 `type="number"` |
 | 选一张图片 | `hooks/useImagePicker.tsx` 的 `useImagePicker`：选完清值、忙碌时不重复打开、失败提示一次并记日志；头像、图标用 `components/os/ImageCropDialog.tsx` 的 `useCropPicker`，见 [`image-picking.md`](./image-picking.md) | 每处手写 `<input type="file">` 加处理函数 |
 | 看大图 | `components/os/ImageViewer.tsx` 的 `useImageViewer`；自带操作的页面用同文件的 `ImageStage` | 自己写预览层 |
@@ -66,6 +67,18 @@
 7. **面板头部的淡主题色底。** 「标题 + 统计数字、下面一大块内容」的面板（MCP 工具服务器、API 调用记录）头部铺一层很淡的主题色底，一眼分清头部和内容；普通设置分区卡片已有标题行隔开，不加。
 8. **必填项没填好就标红。** 点保存时把所有没填好的必填项一次标出来：输入框加 `aria-invalid`，`FIELD_CLASS` 会把描边变红；缺什么用红字写在主按钮正上方（表单长了要滚动，写在表单末尾会看不到）。改好一项就撤掉那一项的红框。参考 `components/settings/ApiPresetEditorModal.tsx`。
 9. **别的 App 的组件放进设置页，换成系统样式。** 同行的视频理解设置、语音测试在设置页里用系统的输入框、下拉框和按钮，不带同行自己的紫色；`CompanionApiTest` 传 `look="system"`。
+
+### 搜索
+
+- **匹配**：忽略大小写和全半角、去首尾空格，空格隔开的多个词都要命中，每个词按连续子串。默认不用按字符顺序的模糊匹配，隔得很远的几个字凑巧都在也会命中，短词的结果会乱；查找聊天记录提供「模糊匹配」开关，默认关。例外：CSS 代码（空格有意义）、3D 家具（短名字缩写）、记忆校准（带打分的缺字匹配）。
+- **输入框**：一律用 `SearchField`。它负责放大镜、清空键、回车只收键盘；输入法组字期间不通知外面，列表不会按半截拼音跳动。主题应用用 `inputClassName` 传自己的样式。
+- **占位文字**写「搜索 + 对象」，不写匹配原理；主题应用保留自己的口吻。
+- **什么时候出现**：列表超过 10 项才显示搜索框。
+- **没搜到**写「未找到匹配的 X」，和「暂无 X」分开；同时选着分类时给「显示全部」，点了回到全部分类、保留关键词。
+- **只显示前 N 条时写明总数**，照 `apps/Character.tsx` 挂载世界书的写法。
+- **改词回到第一页并滚回顶部**；打开结果再返回时，词、页码和滚动位置还在。
+- **搜内容的结果**显示日期和命中处附近的片段并高亮，点一下跳到原处，能返回结果列表。
+- **取数**：要读库的搜索延迟 200～300 毫秒、可取消、丢弃过期结果；内存里的列表直接过滤，很长时配 `useDeferredValue`。
 
 ## 四、弹窗
 
@@ -96,5 +109,24 @@
 
 1. **没配置也要看得出它是什么。** 桌面组件、卡片在没数据、没配置时，照样画出完整样式（用示例数据、调淡），再叠一行提示去哪里配置；不能只剩一个标题和一个横杠。
 2. **图片加载失败用自己的兜底。** 头像、封面、表情、图床图片加载失败或地址为空时，显示项目自己画的占位（首字母头像、纯色封面、灰色贴纸），不能露出浏览器的裂图图标，也不能把 `alt` 文字露出来。`src` 为空时干脆不渲染 `<img>`。用 `TokenImg` 显示、没有合适占位的图（如立绘）加 `hideOnError`。
-3. **生成有失败态。** 依赖模型生成的区块要区分「还没生成」「生成中」「失败了」三种状态，失败时给重试入口。不能所有非成功情况都显示「生成中…」。
+3. **生成有失败态。** 依赖模型生成的区块要区分「还没生成」「生成中」「失败了」三种状态，失败时给重试入口。不能所有非成功情况都显示「生成中…」。用户点了生成要等模型的地方，统一用 [`hooks/useGeneration.ts`](../hooks/useGeneration.ts) 管状态、[`components/os/GenerationStatus.tsx`](../components/os/GenerationStatus.tsx) 显示：
+
+   ```tsx
+   const generation = useGeneration(`checkphone:${char.id}:order`, { onSettled: () => void reload() });
+   const generate = () => generation.run('正在生成购物订单', async gen => {
+       const data = await safeFetchJson(url, { method: 'POST', headers, body, signal: gen.signal }, 0, 0, meta);
+       const orders = parseOrders(extractContent(data));
+       if (!orders) throw new Error('模型返回的内容格式有误。请重新生成。');
+       gen.commit(); // 之后开始写库，不能再停
+       await saveOrders(orders);
+   });
+   <GenerationStatus generation={generation} onRetry={generate} />
+   ```
+
+   - **能停。** 停止后请求中断，不算失败、不提示、不写入结果，原有内容保留。写库之前调 `gen.commit()`，已经停止时它会抛出，后面的写入不执行。刚发起 0.5 秒内的停止不算，防双击误触。
+   - **离开页面照常跑。** 状态按 key 存在模块里，离开再回来仍显示生成中、仍能停，失败原因也还在。结果由 `onSettled` 通知当前挂着的页面重新读库，不靠发起时那份页面的闭包。同一个 key 同时只跑一轮，连点不重发。切换用户空间会重新加载页面，状态随之清空。
+   - **多步任务写出进度。** 每一步调一次 `gen.progress('正在总结第 2 / 7 天')`，离开再回来看到的也是当前这一步。读屏会念出每次更新，所以按步更新一句短话，不按字数或百分比刷新。
+   - **失败写在原处，只写一处。** 写明原因和下一步，配重试；不再弹提示条，也不 `console.error`。原始错误照样进日志，见 [`dev-debug.md`](./dev-debug.md#原处已提示)。原因由 `describeGenerationError` 统一给出：任务里抛的中文说明原样显示（第一句是标题），英文原始报错不显示。
+   - **重试用原来的输入。** 失败后用户的输入仍在，重试不重复写入用户消息。不自动重发：服务商可能已经计费。
+   - 外观：默认单独占一块，`layout="inline"` 是一行；深色背景用 `tone="dark"`；有主题的 App 用 `text`、`className` 和 `run` 的第一个参数换成自己的口吻和样式，行为不另写。自己管状态的页面照 `GenerationView` 的形状传一份，也能用这个区块。
 4. **空状态在同一个 App 里长一个样。** 同一 App 的几个页签，空状态的图标、字号、配色一致；文字要看得清，不能用接近底色的浅色。

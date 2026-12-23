@@ -18,6 +18,9 @@ import {
   UploadSimple,
 } from '@phosphor-icons/react';
 import { useOS } from '../../context/OSContext';
+import { useGeneration } from '../../hooks/useGeneration';
+import { throwIfAborted } from '../../utils/abortSignal';
+import GenerationStatus from './GenerationStatus';
 import { useHomeShortcuts, type HomeShortcut } from './HomeShortcuts';
 import { AppID, type AvatarTouchRegion, type CompanionStartupSettings, type CompanionTouchReaction, type CompanionTouchSettings, type DailySchedule } from '../../types';
 import { Icons, INSTALLED_APPS } from '../../constants';
@@ -138,7 +141,9 @@ import { trackEvent } from '../../utils/analytics';
 import {
   activateCompanionStartupPreset,
   activateCompanionTouchPreset,
+  attachCompanionTouchVoice,
   collectCompanionVoiceAssetIds,
+  makePresetId,
   removeCompanionStartupPreset,
   removeCompanionTouchPreset,
   saveCompanionStartupPreset,
@@ -233,6 +238,9 @@ const STARTUP_FACE_LABELS: Record<string, string> = {
   wink: '眨眼', grin: '咧嘴', pout: '撅嘴', blush: '脸红', 'eyes-closed': '闭眼',
   'smile-eyes': '笑眼', 'brow-up': '挑眉', 'brow-sad': '忧眉', 'brow-angry': '压眉',
 };
+/** 编排好还没存进预设的动作，按角色放在模块里：离开桌面再回来、重新打开设置时放回草稿。 */
+const directedDrafts = new Map<string, { line: string; translation: string; voiceLanguage: string; text: string; cues: AvatarPerformanceCue[] }>();
+
 const compactCompanionHudText = (value: string | undefined, fallback: string, limit = 54): string => {
   const clean = (value || '')
     .replace(/\[[^\]]*\]/g, '')
@@ -419,7 +427,6 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
   const [wardrobeTrigger, setWardrobeTrigger] = useState<Live2DActionTrigger | null>(null);
   const [wardrobeImportBusy, setWardrobeImportBusy] = useState(false);
   const [wardrobeLive2DSettings, setWardrobeLive2DSettings] = useState<Live2DAvatarConfig | null>(null);
-  const [touchGenerating, setTouchGenerating] = useState(false);
   const [touchGenerateVoice, setTouchGenerateVoice] = useState(false);
   const [startupEnabled, setStartupEnabled] = useState(false);
   const [startupSettingsExpanded, setStartupSettingsExpanded] = useState(false);
@@ -432,7 +439,6 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
   const [startupPerformanceCueText, setStartupPerformanceCueText] = useState('');
   const [startupPerformanceCueIndex, setStartupPerformanceCueIndex] = useState(0);
   const [startupPerformanceCuePhase, setStartupPerformanceCuePhase] = useState<'start' | 'end'>('start');
-  const [startupActionGenerating, setStartupActionGenerating] = useState(false);
   const [startupVoiceGenerating, setStartupVoiceGenerating] = useState(false);
   const [startupPresetName, setStartupPresetName] = useState('');
   const [touchPresetName, setTouchPresetName] = useState('');
@@ -442,8 +448,12 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
   const [stageCurtainPhase, setStageCurtainPhase] = useState<CompanionStageCurtainPhase>(() => (
     !staticCompanionActive && character?.videoAvatar ? 'covered' : 'hidden'
   ));
-  const [touchVoiceProgress, setTouchVoiceProgress] = useState<{ completed: number; total: number } | null>(null);
-  const settingsGenerating = startupActionGenerating || startupVoiceGenerating || touchGenerating;
+  // 反馈包和动作编排在后台跑，不锁设置；只有开场语音会整份替换开场草稿，合成期间锁住这些输入
+  const settingsGenerating = startupVoiceGenerating;
+  const touchGeneration = useGeneration(`companion:touch-pack:${character?.id}`);
+  const directorGeneration = useGeneration(`companion:direct:${character?.id}`, {
+    onSettled: outcome => { if (outcome === 'done') applyDirectedCues(false); },
+  });
   const [touchDraftZones, setTouchDraftZones] = useState<AvatarTouchZone[]>(DEFAULT_COMPANION_TOUCH_ZONES);
   const [vrmExpressions, setVrmExpressions] = useState<string[]>([]);
   const [editing, setEditing] = useState(false);
@@ -728,8 +738,6 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
     if (touchDialogueTimerRef.current !== null) window.clearTimeout(touchDialogueTimerRef.current);
     performanceCueTimersRef.current.forEach(timer => window.clearTimeout(timer));
     performanceCueTimersRef.current = [];
-    setTouchGenerating(false);
-    setTouchVoiceProgress(null);
     setTouchGenerateVoice(Boolean(character?.companionTouchSettings?.voiceEnabled));
     setTouchVoiceLanguage(character?.companionTouchSettings?.voiceLanguage || '');
     const activeStartupPreset = character?.companionTouchSettings?.startupPresets?.find(
@@ -751,7 +759,6 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
     setStartupPerformanceCues((startup?.performanceCues || []) as AvatarPerformanceCue[]);
     setStartupPerformanceCueText(startup?.performanceCueText || '');
     setStartupPerformanceCueIndex(0);
-    setStartupActionGenerating(false);
     setStartupVoiceGenerating(false);
     const shouldPrepareStartup = Boolean(character && !companionStartupPlayedThisSession.has(character.id));
     setStartupHeadLocked(shouldPrepareStartup);
@@ -1307,7 +1314,9 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
     setStartupPerformanceCues((startup?.performanceCues || []) as AvatarPerformanceCue[]);
     setStartupPerformanceCueText(startup?.performanceCueText || '');
     setStartupPerformanceCueIndex(0);
-    setTouchVoiceProgress(null);
+    applyDirectedCues(true);
+    // 编排的进度、失败原因和结果都在开场那一栏里，有就展开
+    if (directorGeneration.running || directorGeneration.failure || character && directedDrafts.has(character.id)) setStartupSettingsExpanded(true);
     setTouchSettingsOpen(true);
   };
 
@@ -1320,11 +1329,44 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
     ));
   };
 
-  const companionTouchSettingsBase = (): CompanionTouchSettings => ({
-    enabledZones: character?.companionTouchSettings?.enabledZones || DEFAULT_COMPANION_TOUCH_ZONES,
-    reactions: character?.companionTouchSettings?.reactions || {},
-    ...character?.companionTouchSettings,
+  const companionTouchSettingsBase = (settings = character?.companionTouchSettings): CompanionTouchSettings => ({
+    enabledZones: settings?.enabledZones || DEFAULT_COMPANION_TOUCH_ZONES,
+    reactions: settings?.reactions || {},
+    ...settings,
   });
+
+  /** 编排结果只进草稿；重新打开设置（restoreLine）时，连同当时的台词一起放回来。 */
+  function applyDirectedCues(restoreLine: boolean) {
+    const directed = character && directedDrafts.get(character.id);
+    if (!directed) return;
+    if (restoreLine) {
+      setStartupLine(directed.line);
+      setStartupTranslation(directed.translation);
+      setStartupVoiceLanguage(directed.voiceLanguage);
+    }
+    setStartupPerformanceCues(directed.cues);
+    setStartupPerformanceCueText(directed.text);
+    setStartupPerformanceCueIndex(0);
+    setStartupPerformanceCuePhase('start');
+    setStartupPerformance(directed.cues[0].direction);
+    setSelectedStartupPresetId('');
+  }
+
+  /** 生成结束时用：在角色最新的设置上修改，离开桌面或换了角色也照常写回发起时的角色。角色已删除时返回 false。 */
+  const mergeCompanionTouchSettings = async (
+    characterId: string,
+    change: (before: CompanionTouchSettings) => CompanionTouchSettings,
+  ) => {
+    let before: CompanionTouchSettings | undefined;
+    let after: CompanionTouchSettings | undefined;
+    await updateCharacter(characterId, previous => {
+      before = companionTouchSettingsBase(previous.companionTouchSettings);
+      after = change(before);
+      return { companionTouchSettings: after };
+    });
+    cleanupUnreferencedCompanionVoices(before, after);
+    return Boolean(after);
+  };
 
   const cleanupUnreferencedCompanionVoices = (
     before: CompanionTouchSettings | undefined,
@@ -1341,6 +1383,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
   };
 
   const loadStartupDraft = (startup?: CompanionStartupSettings) => {
+    if (character) directedDrafts.delete(character.id);
     setStartupEnabled(Boolean(startup?.enabled));
     setStartupLine(startup?.line || '');
     setStartupTranslation(startup?.translation || '');
@@ -1547,6 +1590,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
       startupPresetName,
     );
     updateCharacter(character.id, { companionTouchSettings: saved.settings });
+    directedDrafts.delete(character.id);
     setStartupLine(startup.line);
     setStartupTranslation(startup.translation || '');
     setStartupPerformance(normalizeCompanionStartupPerformance(startup.performance));
@@ -1593,7 +1637,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
   };
 
   const generateStartupPerformancePack = async () => {
-    if (!character || settingsGenerating) return;
+    if (!character || directorGeneration.running) return;
     const originalText = normalizeCompanionDialogue(startupLine, character.name);
     const translation = normalizeCompanionDialogue(startupTranslation, character.name);
     if (!originalText) {
@@ -1604,43 +1648,33 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
       addToast(`请填写 ${voiceLanguageLabel(startupVoiceLanguage)} 语音译文`, 'error');
       return;
     }
-    const requestToken = ++requestTokenRef.current;
-    busyRef.current = true;
-    setStartupActionGenerating(true);
-    try {
+    const cues = await directorGeneration.run('动作导演正在编排', async gen => {
       const directed = await requestCompanionPerformanceCues({
         character,
         apiConfig,
         line: originalText,
         translation,
         modelActions,
+        signal: gen.signal,
       });
-      if (!mountedRef.current || requestToken !== requestTokenRef.current) return;
-      const cues = directed.map(cue => ({
-        at: cue.at,
-        direction: normalizeCompanionStartupPerformance(cue.direction),
-        endDirection: cue.endDirection
-          ? normalizeCompanionStartupPerformance(cue.endDirection)
-          : undefined,
-        holdMs: cue.holdMs,
-      }));
-      setStartupPerformanceCues(cues);
-      setStartupPerformanceCueText(companionPerformanceCueText(originalText, translation));
-      setStartupPerformanceCueIndex(0);
-      setStartupPerformanceCuePhase('start');
-      setStartupPerformance(cues[0].direction);
-      setSelectedStartupPresetId('');
-      addToast(`已按台词编排 ${cues.length} 个动作拍点；点击“保存为新预设”后永久复用`, 'success');
-    } catch (error: any) {
-      if (!mountedRef.current || requestToken !== requestTokenRef.current) return;
-      console.warn('[companion] startup performance direction failed:', error);
-      addToast(error?.message || '开场动作编排失败；未保存，也不会重试', 'error');
-    } finally {
-      if (requestToken === requestTokenRef.current) {
-        busyRef.current = false;
-        setStartupActionGenerating(false);
-      }
-    }
+      gen.commit();
+      directedDrafts.set(character.id, {
+        line: startupLine,
+        translation: startupTranslation,
+        voiceLanguage: startupVoiceLanguage,
+        text: companionPerformanceCueText(originalText, translation),
+        cues: directed.map(cue => ({
+          at: cue.at,
+          direction: normalizeCompanionStartupPerformance(cue.direction),
+          endDirection: cue.endDirection
+            ? normalizeCompanionStartupPerformance(cue.endDirection)
+            : undefined,
+          holdMs: cue.holdMs,
+        })),
+      });
+      return directed;
+    });
+    if (cues) addToast(`已按台词编排 ${cues.length} 个动作拍点；点击“保存为新预设”后永久复用`, 'success');
   };
 
   const generateStartupVoicePack = async () => {
@@ -1681,7 +1715,6 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
         character,
         apiConfig,
       });
-      if (!mountedRef.current || requestToken !== requestTokenRef.current) return;
       const startup: CompanionStartupSettings = {
         ...makeStartupSettings(),
         line: originalText,
@@ -1691,20 +1724,17 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
         ...voice,
         updatedAt: Date.now(),
       };
-      const before = companionTouchSettingsBase();
-      const after: CompanionTouchSettings = {
-        ...before,
-        startup,
-        activeStartupPresetId: undefined,
-      };
-      updateCharacter(character.id, { companionTouchSettings: after });
-      cleanupUnreferencedCompanionVoices(before, after);
-      setStartupLine(originalText);
-      setStartupTranslation(translation);
-      setSelectedStartupPresetId('');
+      if (!await mergeCompanionTouchSettings(character.id, before => ({ ...before, startup, activeStartupPresetId: undefined }))) {
+        await deleteCompanionVoiceBlob(voice.voiceAssetId!);
+        return;
+      }
+      if (mountedRef.current && requestToken === requestTokenRef.current) {
+        setStartupLine(originalText);
+        setStartupTranslation(translation);
+        setSelectedStartupPresetId('');
+      }
       addToast('开场语音包已生成并永久保存在本地；保存为预设后可随时切换', 'success');
     } catch (error: any) {
-      if (!mountedRef.current || requestToken !== requestTokenRef.current) return;
       console.warn('[companion] startup voice pack generation failed:', error);
       addToast(error?.message || '开场语音包生成失败', 'error');
     } finally {
@@ -1716,7 +1746,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
   };
 
   const generateTouchReactionPack = async () => {
-    if (!character || settingsGenerating) return;
+    if (!character || touchGeneration.running) return;
     if (!touchDraftZones.length) {
       addToast('请至少选择一个可触摸部位', 'error');
       return;
@@ -1725,14 +1755,10 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
       addToast('该角色尚未配置可用音色，请先取消勾选语音，或前往语音设置配置', 'error');
       return;
     }
-    const requestToken = ++requestTokenRef.current;
-    busyRef.current = true;
-    setTouchGenerating(true);
-    setTouchVoiceProgress(null);
-    setMotionState('thinking');
-    setLine(null);
-    try {
-      let reactions = await requestAvatarTouchReactionPack({
+    const requestToken = requestTokenRef.current;
+    const isCurrent = () => mountedRef.current && requestToken === requestTokenRef.current;
+    await touchGeneration.run(`正在生成${touchPackContentLabel}`, async gen => {
+      const reactions = await requestAvatarTouchReactionPack({
         character,
         user: userProfile,
         apiConfig,
@@ -1742,47 +1768,64 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
         outputMode: activeCompanionSource === 'upload'
           ? 'text'
           : activeCompanionSource === 'date' ? 'expression' : 'full',
+        signal: gen.signal,
       });
-      if (!mountedRef.current || requestToken !== requestTokenRef.current) return;
+      throwIfAborted(gen.signal);
+
+      // 台词到手先存成预设，语音随后逐条并入：语音合成要几分钟，中途离开或刷新都不丢已完成的部分。
+      const now = Date.now();
+      const presetId = makePresetId('touch', now);
+      let presetName = '';
+      const stored = await mergeCompanionTouchSettings(character.id, before => {
+        const saved = saveCompanionTouchPreset(before, {
+          enabledZones: touchDraftZones,
+          reactions,
+          voiceLanguage: touchVoiceLanguage,
+          voiceEnabled: touchGenerateVoice,
+          voiceGeneratedCount: 0,
+          generatedAt: now,
+        }, touchPresetName, { now, id: presetId });
+        presetName = saved.preset.name;
+        return saved.settings;
+      });
+      if (!stored) return;
+      if (isCurrent()) {
+        setSelectedTouchPresetId(presetId);
+        setTouchPresetName(presetName);
+        touchCursorRef.current = {};
+      }
 
       let voiceGenerated = 0;
       let voiceTotal = 0;
       let voiceFailures = 0;
       if (touchGenerateVoice) {
         voiceTotal = Object.values(reactions).reduce((total, items) => total + (items?.length || 0), 0);
-        setTouchVoiceProgress({ completed: 0, total: voiceTotal });
+        gen.progress(`正在合成本地语音 0/${voiceTotal}`);
         const voiceResult = await generateAvatarTouchVoicePack({
           reactions,
           character,
           apiConfig,
           voiceLanguage: touchVoiceLanguage,
-          onProgress: (completed, total) => {
-            if (mountedRef.current && requestToken === requestTokenRef.current) {
-              setTouchVoiceProgress({ completed, total });
-            }
+          signal: gen.signal,
+          onProgress: (completed, total) => gen.progress(`正在合成本地语音 ${completed}/${total}`),
+          onVoice: (zone, reaction) => {
+            void updateCharacter(character.id, previous => {
+              const settings = attachCompanionTouchVoice(previous.companionTouchSettings, presetId, zone, reaction);
+              if (settings) return { companionTouchSettings: settings };
+              // 预设已被删除，这条语音不会再有引用
+              if (reaction.voiceAssetId) void deleteCompanionVoiceBlob(reaction.voiceAssetId).catch(error => {
+                console.warn('[companion] unused preset voice cleanup skipped:', error);
+              });
+              return {};
+            });
           },
         });
-        if (!mountedRef.current || requestToken !== requestTokenRef.current) return;
-        reactions = voiceResult.reactions;
         voiceGenerated = voiceResult.generated;
         voiceTotal = voiceResult.total;
         voiceFailures = voiceResult.failures.length;
       }
 
-      const before = companionTouchSettingsBase();
-      const saved = saveCompanionTouchPreset(before, {
-        enabledZones: touchDraftZones,
-        reactions,
-        voiceLanguage: touchVoiceLanguage,
-        voiceEnabled: touchGenerateVoice,
-        voiceGeneratedCount: voiceGenerated,
-        generatedAt: Date.now(),
-      }, touchPresetName);
-      updateCharacter(character.id, { companionTouchSettings: saved.settings });
-      cleanupUnreferencedCompanionVoices(before, saved.settings);
-      setSelectedTouchPresetId(saved.preset.id);
-      setTouchPresetName(saved.preset.name);
-      touchCursorRef.current = {};
+      throwIfAborted(gen.signal);
       trackEvent('生成桌面触碰反馈', {
         形象: activeCompanionSource === 'upload'
           ? '图片 / GIF'
@@ -1790,23 +1833,11 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
         语音: touchGenerateVoice,
       });
       const voiceSummary = touchGenerateVoice ? ` · 本地语音 ${voiceGenerated}/${voiceTotal}` : '';
-      addToast(`已保存新的触摸预设「${saved.preset.name}」${voiceSummary}`, 'success');
+      addToast(`已保存新的触摸预设「${presetName}」${voiceSummary}`, 'success');
       if (voiceFailures) {
         addToast(`${voiceFailures} 条语音未能保存，触摸时仅播放动作与台词，不会临时调用 TTS`, 'info');
       }
-    } catch (error: any) {
-      if (!mountedRef.current || requestToken !== requestTokenRef.current) return;
-      console.warn('[companion] touch reaction pack failed:', error);
-      addToast(error?.message || '触摸反馈包生成失败', 'error');
-    } finally {
-      if (requestToken === requestTokenRef.current) {
-        busyRef.current = false;
-        setTouchGenerating(false);
-        setTouchVoiceProgress(null);
-        setMotionState('idle');
-        setPerformance(DEFAULT_AVATAR_PERFORMANCE);
-      }
-    }
+    });
   };
 
   const playPersistedCompanionVoice = async (
@@ -1883,7 +1914,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
   };
 
   const respondToTouch = (hit: AvatarTouchHit, force = false) => {
-    if (!character || touchGenerating || editingRef.current) return;
+    if (!character || editingRef.current) return;
     clearCompanionPerformanceCues();
     setStartupHeadLocked(false);
     const now = Date.now();
@@ -2758,7 +2789,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
       {touchSettingsOpen && !editing && (
         <div
           className="absolute inset-0 z-[70] flex items-end bg-black/45 backdrop-blur-[2px]"
-          onClick={() => { if (!settingsGenerating) setTouchSettingsOpen(false); }}
+          onClick={() => setTouchSettingsOpen(false)}
           data-testid="companion-touch-settings"
         >
           <section
@@ -2779,7 +2810,6 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
               </div>
               <button
                 onClick={() => setTouchSettingsOpen(false)}
-                disabled={settingsGenerating}
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/20 bg-white/[0.06] text-white/70 disabled:opacity-30"
                 aria-label="关闭触摸设置"
               ><Check size={15} /></button>
@@ -2928,19 +2958,18 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
               <button
                 type="button"
                 data-testid="companion-generate-startup-performance"
-                disabled={settingsGenerating || !startupLine.trim() || Boolean(startupVoiceLanguage && !startupTranslation.trim())}
+                disabled={settingsGenerating || directorGeneration.running || !startupLine.trim() || Boolean(startupVoiceLanguage && !startupTranslation.trim())}
                 onClick={() => { void generateStartupPerformancePack(); }}
                 className="mt-2 flex w-full items-center justify-center gap-1.5 border border-white/14 bg-white/[0.035] py-2 text-[9px] font-medium text-white/78 transition active:scale-[.98] disabled:opacity-35"
               >
                 <Sparkle size={12} style={{ color: uiTint }} />
-                {startupActionGenerating
-                  ? '动作导演正在编排（仅请求一次）…'
-                  : startupCuesMatchDraft
-                    ? `重新编排动作 · 当前 ${startupPerformanceCues.length} 拍`
-                    : '让动作导演按台词编排'}
+                {startupCuesMatchDraft
+                  ? `重新编排动作 · 当前 ${startupPerformanceCues.length} 拍`
+                  : '让动作导演按台词编排'}
               </button>
+              <GenerationStatus generation={directorGeneration} layout="inline" tone="dark" className="mt-2" onRetry={() => void generateStartupPerformancePack()} />
               <div className="mt-1 text-center text-[7px] leading-relaxed text-white/30">
-                每次仅请求一次模型，为每句话生成一个动作；失败后不会重试，也不会使用替代动作。锁定头部仅禁止头部转动，表情、手臂、身体与专属动作照常演出。
+                每次仅请求一次模型，为每句话生成一个动作；失败时不会使用替代动作。锁定头部仅禁止头部转动，表情、手臂、身体与专属动作照常演出。
               </div>
 
               {startupCuesMatchDraft && (
@@ -3335,19 +3364,16 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
               每次生成都会保存为新预设；旧反馈包和它引用的本地语音不会被覆盖。
             </div>
 
+            <GenerationStatus generation={touchGeneration} layout="inline" tone="dark" className="mt-4" onRetry={() => void generateTouchReactionPack()} />
             <button
               onClick={() => { void generateTouchReactionPack(); }}
-              disabled={settingsGenerating || !touchDraftZones.length}
+              disabled={touchGeneration.running || !touchDraftZones.length}
               data-testid="companion-generate-touch-pack"
               className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-[12px] font-semibold tracking-wide text-[#171126] shadow-lg transition active:scale-[.98] disabled:opacity-45"
               style={{ background: `linear-gradient(110deg, ${uiTint}, #ffd8ef 58%, #ffffff)` }}
             >
               <Sparkle size={15} weight="fill" />
-              {touchGenerating
-                ? touchVoiceProgress
-                  ? `正在合成本地语音 ${touchVoiceProgress.completed}/${touchVoiceProgress.total}…`
-                  : `正在生成${touchPackContentLabel}…`
-                : '生成并保存新预设'}
+              生成并保存新预设
             </button>
             <div className="mt-2 text-center text-[8px] tracking-wide text-white/30">
               {savedTouchSettings?.generatedAt

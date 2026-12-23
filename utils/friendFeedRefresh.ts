@@ -13,6 +13,8 @@ import {buildFriendFeedReplyPayload} from './friendFeedReplies';
 import {resolveFriendFeedApi} from './friendFeedApi';
 import {safeFetchJson} from './safeApi';
 import {packageHas} from './iosPackage';
+import {throwIfAborted} from './abortSignal';
+import type {GenerationTurn} from './generationRuns';
 
 /** Independent from model configuration and the AI generation lease. */
 export async function refreshFriendWeibo(onStatus:(status:string)=>void=()=>{}) {
@@ -42,11 +44,14 @@ export async function refreshFriendWeibo(onStatus:(status:string)=>void=()=>{}) 
 
 /** Manual refresh: imported content becomes visible before a single character request begins. */
 export async function refreshFriendFeed(user: UserProfile, globalApi: APIConfig, realtimeConfig?: RealtimeConfig,
-    onStatus: (status: string) => void = () => {}, random = Math.random, commentPostId?: string) {
+    onStatus: (status: string) => void = () => {}, random = Math.random, commentPostId?: string, gen?: Pick<GenerationTurn, 'signal' | 'commit'>):
+    /** error：微博已同步但角色那一步失败，微博结果照常返回 */
+    Promise<{warnings: string[]; message: string; error?: unknown}> {
     const source=commentPostId?'comments':'refresh';
     const lease = createLocalId(), warnings: string[] = [];
     const weibo=commentPostId?undefined:await refreshFriendWeibo(onStatus);
     if(weibo)warnings.push(...weibo.warnings);
+    throwIfAborted(gen?.signal);
     let acquired=false;
     await mutateFriendFeed(feed => {
         if (feed.refreshLease && feed.refreshLease.until > Date.now()) {
@@ -85,10 +90,11 @@ export async function refreshFriendFeed(user: UserProfile, globalApi: APIConfig,
         if (!task) return {warnings, message: '已刷新，该角色刚刚参与过，请稍后再试'};
         const maxTokens = commentPostId ? FRIEND_REPLY_OUTPUT_TOKENS : FRIEND_FEED_OUTPUT_TOKENS;
         const prompt = withFriendFeedOutputBudget(task.prompt, maxTokens);
-        const messages = (await buildFriendFeedReplyPayload(char, user, globalApi, prompt, realtimeConfig, task)).fullMessages;
+        const messages = (await buildFriendFeedReplyPayload(char, user, globalApi, prompt, realtimeConfig, task, gen?.signal)).fullMessages;
         const data = await safeFetchJson(`${api.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
             // readDedicatedFriendFeedResponse 自己认「达到输出上限」并给了专门的提示
             __sullyAllowEmptyOutput: true,
+            signal: gen?.signal,
             method: 'POST', headers: {'Content-Type': 'application/json', Authorization: `Bearer ${api.apiKey || 'sk-none'}`},
             body: JSON.stringify({model: api.model, messages, temperature: api.temperature ?? .85, max_tokens: maxTokens, stream: api.stream ?? false,
                 ...(api.stream ? {stream_options: {include_usage: true}} : {})}),
@@ -98,14 +104,14 @@ export async function refreshFriendFeed(user: UserProfile, globalApi: APIConfig,
         const action = result === null ? {requestId: task.id, kind: 'none'} : result;
         if (!action || typeof action !== 'object' || (action as {requestId?: string}).requestId !== task.id)
             throw Error('动态生成任务不匹配，请重试');
+        gen?.commit();
         let rejection='模型返回的动作不符合本轮要求，内容未保存', landing={selfKind:'none',npcCount:0,skipped:0};
         if (!await landFriendFeedEmotionAction(charId, action, source,reason=>{rejection=reason;},result=>{landing=result;})) throw Error('内容未发布：'+rejection);
         const skipped=landing.skipped?`（${landing.skipped} 条不符合本轮要求，已略过）`:'';
         return {warnings, message: (landing.selfKind === 'none' && !landing.npcCount ? '刷新完成，本次朋友们暂无新回应' : commentPostId?'新评论已送达':'新动态已送达')+skipped};
     } catch(e) {
-        if(!weibo?.attempted)throw e;
-        warnings.push('角色 API：'+(e instanceof Error?e.message:'生成失败'));
-        return {warnings,message:weibo.message};
+        if(!weibo?.attempted||gen?.signal.aborted)throw e;
+        return {warnings,message:weibo.message,error:e};
     } finally {
         try {if (task) await releaseFriendFeedEmotionTask(charId, task.id);}
         finally {await mutateFriendFeed(feed => {if (feed.refreshLease?.id === lease) delete feed.refreshLease;});}

@@ -1,7 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { CharacterGroup, CharacterProfile } from '../../types';
 import Modal from '../os/Modal';
+import SearchField from '../os/SearchField';
 import TokenImg from '../os/TokenImg';
+import { characterRemark } from '../../utils/characterRemark';
+import { matchesSearch } from '../../utils/textSearch';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../character/CharacterGroupFilter';
 
 interface Props {
@@ -17,11 +20,15 @@ interface Props {
 /** 私聊和群聊共用的「转发聊天记录」选角色弹窗。 */
 export default function ForwardTargetModal({ isOpen, onClose, candidates, characterGroups, selectedCount, onPick }: Props) {
     const [groupId, setGroupId] = useState(GROUP_FILTER_ALL);
-    const forwardChars = filterCharactersByGroup(candidates, characterGroups, groupId);
+    const [query, setQuery] = useState('');
+    useEffect(() => { if (!isOpen) setQuery(''); }, [isOpen]);
+    const forwardChars = filterCharactersByGroup(candidates, characterGroups, groupId)
+        .filter(c => matchesSearch(`${c.name} ${characterRemark(c.description)}`, query));
     return (
         <Modal isOpen={isOpen} title="转发聊天记录" onClose={onClose}>
             <div className="space-y-2 max-h-64 overflow-y-auto">
                 <p className="text-xs text-slate-400 mb-3">选择要转发给的角色 (已选 {selectedCount} 条消息)</p>
+                {(candidates.length > 10 || query) && <SearchField value={query} onChange={setQuery} aria-label="搜索会话" placeholder="搜索会话" />}
                 <CharacterGroupFilterBar characters={candidates} groups={characterGroups} value={groupId} onChange={setGroupId} className="mb-2 -mx-1 px-1" />
                 {forwardChars.map(c => (
                     <button
@@ -38,7 +45,10 @@ export default function ForwardTargetModal({ isOpen, onClose, candidates, charac
                     </button>
                 ))}
                 {forwardChars.length === 0 && (
-                    <div className="text-center text-xs text-slate-400 py-8">{candidates.length === 0 ? '暂无其他可转发的角色' : '该分组下暂无角色'}</div>
+                    <div className="text-center text-xs text-slate-400 py-8">
+                        {candidates.length === 0 ? '暂无其他可转发的角色' : query.trim() ? '未找到匹配的会话' : '该分组下暂无角色'}
+                        {query.trim() && groupId !== GROUP_FILTER_ALL && <button type="button" onClick={() => setGroupId(GROUP_FILTER_ALL)} className="block mx-auto mt-2 px-3 py-2 font-medium text-primary-text">显示全部</button>}
+                    </div>
                 )}
             </div>
         </Modal>

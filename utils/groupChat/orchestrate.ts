@@ -1,5 +1,6 @@
 // 轮询模式的整轮编排：成员并行写草稿 → 一次编排排成时间线（顺带写群友的话）→ 被点名的成员依次补改 → 按序播放。
 // 纯函数，设计见 docs/group-chat.md「轮询模式」。
+import { describeGenerationError } from '../generationRuns';
 import type { GroupNpc, Message } from '../../types';
 import { splitInlineThinking } from '../assistantThinking';
 import { isOutputLimitError, outputLimitIncompleteMessage, outputLimitShortMessage, outputLimitTruncatedNote } from '../outputLimit';
@@ -598,7 +599,7 @@ export function roundFailureTone(error: unknown): 'soft' | 'explicit' {
 }
 
 /**
- * 失败原因放进提示条的那半句。输出上限分两种说：回复写到一半被截断（编排解析不出来时抛的就是这种）说截断，
+ * 失败原因的那半句，英文原始报错换成中文说明。输出上限分两种说：回复写到一半被截断（编排解析不出来时抛的就是这种）说截断，
  * 一个字没写出来说没写出回复。
  */
 export function describeRoundError(error: unknown): string {
@@ -607,7 +608,8 @@ export function describeRoundError(error: unknown): string {
             ? outputLimitIncompleteMessage(error.fixedLimit)
             : outputLimitShortMessage(error.fixedLimit);
     }
-    return String((error as Error)?.message || error);
+    const advice = describeGenerationError(error);
+    return advice ? [advice.title, advice.action].filter(Boolean).join('。') : '请求已中断';
 }
 
 /** 一轮只弹一条提示，几段用「；」接起来；每段末尾自带的句号去掉，免得接成「。；」。 */

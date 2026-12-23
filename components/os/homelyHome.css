@@ -137,7 +137,7 @@
 .homely-scene .homely-chat .home-chat-compose button{width:44px;flex:none}
 .homely-chat-collapse{display:block;transform:rotate(-90deg);font-size:24px}
 .homely-launcher .homely-apps-launch{width:44px;height:44px;min-height:44px}
-.homely-app-search{display:block;width:100%;box-sizing:border-box;padding:12px 14px;margin:0 0 20px;border:1px solid var(--animal-border-color);border-radius:16px;background:var(--animal-bg-color);color:var(--animal-text-color);font:inherit;font-size:16px}
+.homely-app-search{display:block;width:100%;box-sizing:border-box;padding:12px 14px;border:1px solid var(--animal-border-color);border-radius:16px;background:var(--animal-bg-color);color:var(--animal-text-color);font:inherit;font-size:16px}
 .homely-search-empty{padding:20px 0;text-align:center;font-size:13px;color:var(--animal-text-color-secondary)}
 .homely-heading .homely-schedule p{font-size:13px}.homely-schedule small{font-size:11px}
 .homely-scene .home-chat-compose>button,.homely-empty button{color:var(--homely-button-ink,var(--animal-text-color))}

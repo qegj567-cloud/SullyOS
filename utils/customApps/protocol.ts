@@ -151,14 +151,15 @@ export type HostErrorCode = (typeof HOST_ERROR_CODES)[number];
 
 /** 宿主接口的实现用它报错，短码原样回给 App。 */
 export class HostApiError extends Error {
-  constructor(public readonly code: HostErrorCode) {
-    super(code);
+  /** cause 是给宿主界面写明原因用的原始错误，不送进 App：App 只收到 code。 */
+  constructor(public readonly code: HostErrorCode, options?: { cause?: unknown }) {
+    super(code, options);
   }
 }
 
 /** 模型回了空正文、结束原因是达到输出上限（带思考的模型常见：上限全花在了思考上）。对 App 是 output_limit。 */
 export class ModelOutputTruncatedError extends HostApiError {
-  constructor() {
-    super('output_limit');
+  constructor(options?: { cause?: unknown }) {
+    super('output_limit', options);
   }
 }

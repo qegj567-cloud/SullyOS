@@ -9,7 +9,11 @@ import { putImageBlobDeduped } from '../../utils/blobRef';
 import { safeFetchJson } from '../../utils/safeApi';
 import { isRunnableLlmApi, resolveGlobalMainApi } from '../../utils/apiSlots';
 import { readAssistantMessage } from '../../utils/assistantThinking';
-import { isOutputLimitError, isTruncatedCompletionAtOutputLimit, outputLimitIncompleteMessage, outputLimitShortMessage } from '../../utils/outputLimit';
+import { isTruncatedCompletionAtOutputLimit, outputLimitIncompleteMessage } from '../../utils/outputLimit';
+import { describeGenerationError } from '../../utils/generationRuns';
+import { logShownInPlace, readFailureAdvice } from '../../utils/requestFailure';
+import type { ErrorAdvice } from '../../utils/errorSelfCheck';
+import GenerationStatus from '../os/GenerationStatus';
 import { trackEvent } from '../../utils/analytics';
 import { chatCharacterDisplayName } from '../../utils/characterRemark';
 import { buildGroupLlmParams } from '../../utils/groupChat/requestPipeline';
@@ -42,6 +46,7 @@ export default function GroupNpcEditor({ npcs, onChange, groupName, members }: {
     const [count, setCount] = useState(3);
     const [direction, setDirection] = useState('');
     const [generating, setGenerating] = useState(false);
+    const [failure, setFailure] = useState<ErrorAdvice | null>(null);
     // 编辑器卸载（弹窗关掉、换了群）时撤掉还在跑的生成：迟到的结果不能塞进别的群的草稿
     const generationRef = useRef<AbortController | null>(null);
     const mountedRef = useRef(true);
@@ -78,7 +83,7 @@ export default function GroupNpcEditor({ npcs, onChange, groupName, members }: {
     const generate = async () => {
         const api = resolveGlobalMainApi(apiConfig);
         if (!isRunnableLlmApi(api)) {
-            addToast('请先在设置中填写 API', 'error');
+            setFailure({ title: '尚未配置 API', action: '请在「设置」中填写 API 地址和模型。' });
             return;
         }
         const want = Math.min(count, remaining);
@@ -87,6 +92,7 @@ export default function GroupNpcEditor({ npcs, onChange, groupName, members }: {
         const controller = new AbortController();
         generationRef.current = controller;
         setGenerating(true);
+        setFailure(null);
         try {
             const existingNames = active.map(npc => npc.name.trim()).filter(Boolean);
             const taken = new Set([
@@ -106,6 +112,7 @@ export default function GroupNpcEditor({ npcs, onChange, groupName, members }: {
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${api.apiKey || 'sk-none'}` },
                 body: JSON.stringify({ ...buildGroupLlmParams(api, 'director'), messages: [{ role: 'user', content: prompt }] }),
                 signal: controller.signal,
+                __sullyShownInPlace: true,
             }, 0, 0, { appId: 'groupchat', appName: '群聊', purpose: '生成群友' });
             if (controller.signal.aborted) return;
             const parsed = parseGeneratedGroupNpcs(readAssistantMessage(data.choices?.[0]?.message).content);
@@ -113,9 +120,9 @@ export default function GroupNpcEditor({ npcs, onChange, groupName, members }: {
             if (!fresh.length) {
                 trackEvent('生成群友', { mode, result: 'empty' });
                 // 被截断导致解析不出来时直接说原因，「请重试」没用
-                addToast(parsed.length
-                    ? '生成的群友均与现有成员重名，请更换方向后重试'
-                    : isTruncatedCompletionAtOutputLimit(data) ? outputLimitIncompleteMessage() : '未能生成群友，请重试', 'info');
+                setFailure(describeGenerationError(new Error(parsed.length
+                    ? '生成的群友均与现有成员重名。请更换方向后重试。'
+                    : isTruncatedCompletionAtOutputLimit(data) ? outputLimitIncompleteMessage() : '模型返回的内容格式有误。请重新生成。')));
                 return;
             }
             onChange(prev => [...prev, ...fresh.map(item => createGroupNpc(item.name, item.persona))]);
@@ -123,11 +130,11 @@ export default function GroupNpcEditor({ npcs, onChange, groupName, members }: {
             const duplicated = parsed.filter(item => taken.has(item.name)).length;
             if (duplicated) addToast(`已跳过 ${duplicated} 位重名的群友`, 'info');
         } catch (error: any) {
-            // 编辑器已经关掉：这次生成作废，不提示也不计数
+            // 点了停止或编辑器已经关掉：这次生成作废，不提示也不计数
             if (controller.signal.aborted) return;
-            console.error('[GroupChat] 生成群友失败', error);
+            if (!readFailureAdvice(error)) logShownInPlace('[GroupChat] 生成群友失败', error);
             trackEvent('生成群友', { mode, result: 'failed' });
-            addToast(isOutputLimitError(error) ? outputLimitShortMessage(error.fixedLimit) : `生成群友失败：${error?.message || error}`, 'error');
+            setFailure(describeGenerationError(error));
         } finally {
             if (generationRef.current === controller) generationRef.current = null;
             if (!controller.signal.aborted) setGenerating(false);
@@ -191,10 +198,14 @@ export default function GroupNpcEditor({ npcs, onChange, groupName, members }: {
                         </button>
                         <button type="button" disabled={remaining <= 0 || generating} onClick={() => void generate()}
                             className="rounded-lg bg-primary-fill px-3 py-1.5 text-[11px] font-bold text-on-primary disabled:opacity-40">
-                            {generating ? '生成中…' : '生成'}
+                            生成
                         </button>
                     </div>
                 </div>
+                <GenerationStatus layout="inline" onRetry={() => void generate()} generation={{
+                    running: generating, label: '正在生成群友', failure, dismiss: () => setFailure(null),
+                    stop: () => { generationRef.current?.abort(); setGenerating(false); },
+                }} />
             </div>
             {avatarPicker.element}
             {confirmDialog}

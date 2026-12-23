@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DB } from '../../../../utils/db';
-import { collectActorNotes, generateScript, polishScript, runDirector } from '../../../../utils/vrWorld/theater';
+import { arrangeNotes, collectActorNotes, generateScript, polishScript, runDirector } from '../../../../utils/vrWorld/theater';
 import { runVRSession } from '../../../../utils/vrWorld/runSession';
 import { ORDINARY_ACTIVITIES, SAR_ACTIVITIES } from '../../../../utils/vrWorld/activityChoices';
 import { buildNovel, buildAnnotation } from '../../../../utils/vrWorld/novel';
@@ -52,6 +52,7 @@ afterEach(() => { vi.unstubAllGlobals(); });
 
 /** 从「角色接入 → 让 ta 现在去逛一次」进来的那条路：提示词、解析、落库、动态卡都是应用自己的。 */
 async function visit(forcedRoom: string, forcedSARActivity?: string, char = one) {
+    await DB.saveCharacter(char);
     const saveUser = vi.fn();
     const result = await runVRSession({
         char, characters: [one, two], apiConfig: DEMO_API, userProfile: user, groups: [], manual: true,
@@ -406,7 +407,9 @@ async function rehearse(play: { title: string; logline: string; roles: { name: s
     const characters = play.roles.map((_, i) => ({ id: `actor${i}`, name: `演员${'甲乙丙丁戊'[i]}`, systemPrompt: '认真' }));
     const actors = play.roles.map((role, i) => ({ roleName: role.name, actorId: characters[i].id, actorName: characters[i].name, isNpc: false }));
     const theater = { characters, userProfile: user, groups: [], emojis: [], categories: [] } as any;
-    const notes = await collectActorNotes({ ...script(play.body), ...play }, actors, mode, theater, DEMO_API);
+    const received: any[] = [];
+    await collectActorNotes({ ...script(play.body), ...play }, actors, mode, theater, DEMO_API, { onNote: note => { received.push(note); } });
+    const notes = arrangeNotes(actors, received);
     expect(notes).toHaveLength(actors.length);
     for (const note of notes) {
         expectClean(note.note);

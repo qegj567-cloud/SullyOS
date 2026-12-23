@@ -31,6 +31,7 @@ vi.mock('../hooks/useConfirmDialog', () => ({ useConfirmDialog: () => ({ request
 vi.mock('../components/schedule/SystemAlarmDialog', () => ({ default: () => null }));
 
 import ScheduleApp from '../apps/ScheduleApp';
+import { dismissGeneration } from './generationRuns';
 let host: HTMLDivElement, root: Root, fetcher: ReturnType<typeof vi.fn>;
 const status = () => document.querySelector('[role=status]')?.textContent;
 const button = (label: string) => {
@@ -57,6 +58,7 @@ const event: Anniversary = { id: 'event', title: '纪念日测试', date: '2099-
 const task: Task = { id: 'todo', title: '读书', supervisorId: 'role', tone: 'strict', deadline: '2099-12-21', isCompleted: false, createdAt: 42 };
 beforeEach(() => {
     vi.resetAllMocks();
+    dismissGeneration('time-contract:anniversary:event');
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     fetcher = vi.fn();
     vi.stubGlobal('fetch', fetcher);
@@ -115,6 +117,21 @@ it('regeneration cancellation is free; failure retains the old comment and enabl
     expect(status()).toBeUndefined();
     expect(button('听小梨再说一句：纪念日测试').disabled).toBe(false);
     expect(m.track).toHaveBeenCalledWith('生成纪念日留言失败');
+});
+
+it('stopping aborts the request, keeps the old comment and reports nothing', async () => {
+    m.events[0].aiThought = '原有留言';
+    fetcher.mockImplementationOnce(() => new Promise(() => {}));
+    await mount(); await click('纪念日'); await click('听小梨再说一句：纪念日测试');
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 1000);
+    await click('停止');
+    now.mockRestore();
+    expect(fetcher.mock.calls[0][1].signal.aborted).toBe(true);
+    expect(m.thought).not.toHaveBeenCalled();
+    expect(m.toast).not.toHaveBeenCalled();
+    expect(host.querySelector('[role=alert]')).toBeNull();
+    expect(status()).toBeUndefined();
+    expect(host.textContent).toContain('原有留言');
 });
 
 it('missing role hides the entire invitation without making a request', async () => {

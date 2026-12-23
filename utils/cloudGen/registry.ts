@@ -221,7 +221,8 @@ export const purgeCloudGenJobsForChar = async (charId: string): Promise<void> =>
   const { clearCloudGenPending } = await import('./pending');
   for (const purpose of CLOUD_GEN_PURPOSES) clearCloudGenPending(purpose, charId);
   const records = readAll().filter((r) => r.charId === charId);
-  if (records.length === 0) return;
+  // 本机生成的结果没有登记记录，也要让界面知道刚清掉的那份没了
+  if (records.length === 0) { notify(); return; }
   writeAll(readAll().filter((r) => r.charId !== charId));
   const running = records.filter((r) => r.status === 'running');
   if (running.length === 0) return;

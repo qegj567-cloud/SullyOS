@@ -2,7 +2,9 @@ import React, { useMemo, useRef, useState } from 'react';
 import { useOS } from '../../context/OSContext';
 import { putImageBlobDeduped } from '../../utils/blobRef';
 import { useCropPicker } from '../os/ImageCropDialog';
+import SearchField from '../os/SearchField';
 import TokenImg from '../os/TokenImg';
+import { matchesSearch } from '../../utils/textSearch';
 import CharacterUserPersonaEditor from '../character/CharacterUserPersonaEditor';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 
@@ -41,10 +43,7 @@ const PerCharAvatarPicker: React.FC = () => {
     const uploadTargetRef = useRef<string | null>(null);
     useLocalBackHandler(() => { setEditingId(null); return true; }, 30, editingId !== null);
 
-    const filtered = useMemo(() => {
-        const q = query.trim().toLowerCase();
-        return q ? characters.filter(c => c.name.toLowerCase().includes(q)) : characters;
-    }, [characters, query]);
+    const filtered = useMemo(() => characters.filter(c => matchesSearch(c.name, query)), [characters, query]);
 
     const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
     const safePage = Math.min(page, pageCount - 1);
@@ -121,16 +120,18 @@ const PerCharAvatarPicker: React.FC = () => {
             </p>
 
             {characters.length > PAGE_SIZE && (
-                <input
+                <SearchField
                     value={query}
-                    onChange={(e) => { setQuery(e.target.value); setPage(0); }}
-                    placeholder="搜索角色…"
-                    className="w-full mb-3 bg-slate-50 focus:bg-white border border-slate-100 focus:border-primary/30 rounded-2xl px-4 py-2 text-xs text-slate-700 outline-none transition-all placeholder:text-slate-300"
+                    onChange={(value) => { setQuery(value); setPage(0); }}
+                    aria-label="搜索角色"
+                    placeholder="搜索角色"
+                    className="mb-3 text-slate-700"
+                    inputClassName="bg-slate-50 focus:bg-white border border-slate-100 focus:border-primary/30 rounded-2xl px-4 py-2 text-xs text-slate-700 outline-none transition-all placeholder:text-slate-400"
                 />
             )}
 
             {filtered.length === 0 ? (
-                <div className="py-8 text-center text-[11px] text-slate-300">未找到该名称的角色</div>
+                <div className="py-8 text-center text-[11px] text-slate-500">未找到匹配的角色</div>
             ) : (
                 <div
                     onTouchStart={(e) => { swipeStartX.current = e.touches[0]?.clientX ?? null; }}

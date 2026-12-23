@@ -31,6 +31,7 @@ dialog.pet-closet {
 .pc-sources svg { flex:none; font-size:17px }
 .pc-sources input { min-width:0; width:100%; height:34px; font-size:14px; color:var(--ink) }
 .pc-sources input:focus-visible { outline:none }
+.pc-sources .search-field { color:var(--ink) }
 .pc-filters { gap:2px; padding:7px 9px 8px 14px; font-size:13px }
 .pc-filters nav { flex:1; display:flex; gap:6px; overflow:auto; scrollbar-width:none; overscroll-behavior:contain }
 .pc-filters nav::-webkit-scrollbar { display:none }

@@ -14,6 +14,8 @@ import type { HolidayTalk } from '../../utils/vrWorld/kanataHolidayScenes';
 import { KanataHolidayDialogue } from './KanataHolidayDialogue';
 import { ChristmasTicket } from './ChristmasTicket';
 import TokenImg from '../../components/os/TokenImg';
+import SearchField from '../../components/os/SearchField';
+import { matchesSearch } from '../../utils/textSearch';
 import { ChristmasPhotoPrint } from './ChristmasPhotoPrint';
 import { CHRISTMAS_COSTUMES } from '../../utils/vrWorld/kanataChristmas';
 import { ChristmasOutfit } from './KanataOutfits';
@@ -71,7 +73,7 @@ export function SARCollectionView({ market, owner, actors, onOwnerChange, onClos
         if (!npcEnabled) setReplay(null);
     }, [category, !!current, npcEnabled]);
     const selected = entries.find(item => item.id === selectedId);
-    const matches = entries.filter(item => item.category === category && (filter === 'all' || item.collected === (filter === 'collected')) && `${item.title} ${item.tag} ${item.season || ''} ${item.halloweenHat ? '万圣帽 万圣节帽子' : ''} ${item.christmasHat ? '圣诞帽 圣诞节帽子' : ''}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+    const matches = entries.filter(item => item.category === category && (filter === 'all' || item.collected === (filter === 'collected')) && matchesSearch(`${item.title} ${item.tag} ${item.season || ''} ${item.halloweenHat ? '万圣帽 万圣节帽子' : ''} ${item.christmasHat ? '圣诞帽 圣诞节帽子' : ''}`, query));
     const pageSize = category === 'christmas' ? 15 : PAGE_SIZE;
     const pages = Math.max(1, Math.ceil(matches.length / pageSize)), currentPage = Math.min(page, pages - 1);
     const shown = matches.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
@@ -128,10 +130,10 @@ export function SARCollectionView({ market, owner, actors, onOwnerChange, onClos
             </> : <>
                 <div className="sar-collection-category-progress"><strong>{current?.collected}<small> / {current?.total} 种已收录</small></strong>{category === 'chip' && <span>变体 {chipProgress('变体芯片')} · 故事 {chipProgress('故事芯片')}</span>}</div>
                 {category === 'chip' && owner.id !== 'user' && <p className="sar-hub-muted">角色短篇演绎使用的临时芯片不计入永久收集。</p>}
-                <div className="sar-collection-controls"><label><MagnifyingGlass size={16}/><input aria-label="搜索图鉴" placeholder={category === 'fish' ? '搜名称、帽子、冬季或稀有度' : '找一找…'} value={query} onChange={event => setQuery(event.target.value)}/></label><select aria-label="图鉴收录状态" value={filter} onChange={event => setFilter(event.target.value as typeof filter)}><option value="all">全部</option><option value="collected">已收录</option><option value="missing">未收录</option></select></div>
+                <div className="sar-collection-controls"><label><MagnifyingGlass size={16}/><SearchField icon={false} className="flex-1 self-stretch" inputClassName="h-full" aria-label="搜索图鉴" placeholder={category === 'fish' ? '搜名称、帽子、冬季或稀有度' : '找一找…'} value={query} onChange={setQuery}/></label><select aria-label="图鉴收录状态" value={filter} onChange={event => setFilter(event.target.value as typeof filter)}><option value="all">全部</option><option value="collected">已收录</option><option value="missing">未收录</option></select></div>
                 {shown.length ? <div className="sar-hub-items">{shown.map(entry => <button type="button" key={entry.id} className={`sar-hub-item sar-collection-item ${entry.collected ? 'is-collected' : 'is-missing'}`} onClick={() => setSelectedId(entry.id)} aria-label={`${entry.title} · ${entry.collected ? '已收录' : '尚未收录'}`}>
                     <span className={`sar-hub-item-art is-${entry.category}`}><CollectionArt entry={entry} size={35} npcEnabled={npcEnabled}/>{entry.collected && <Check className="sar-collection-tick" size={14}/>}</span><strong>{entry.title}</strong><small>{entry.category === 'fish' ? [entry.season ? '冬季' : '', entry.tag].filter(Boolean).join(' · ') : entry.collected ? '已收录' : '尚未收录'}</small>
-                </button>)}</div> : <p className="sar-collection-no-results">{query ? '未找到匹配的条目。' : filter === 'missing' ? '这一类已经集齐了。' : '还没有收录这类物品。'}</p>}
+                </button>)}</div> : <p className="sar-collection-no-results">{query.trim() ? '未找到匹配的条目。' : filter === 'missing' ? '这一类已经集齐了。' : '还没有收录这类物品。'}</p>}
                 {pages > 1 && <nav className="sar-collection-pages" aria-label="图鉴翻页"><button type="button" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)} aria-label="上一页图鉴"><CaretLeft size={16}/></button><span>{currentPage + 1} / {pages}</span><button type="button" disabled={currentPage === pages - 1} onClick={() => setPage(currentPage + 1)} aria-label="下一页图鉴"><CaretRight size={16}/></button></nav>}
             </>}
         </main></> }

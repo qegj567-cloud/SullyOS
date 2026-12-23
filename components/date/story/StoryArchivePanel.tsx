@@ -10,6 +10,10 @@ import {shareOrDownloadFile} from '../../../utils/shareExport';
 import {StoryAppearanceButton} from './StoryTheaterTheme';
 import {buildUnpackStoryArchiveConfirmMessage,getLatestUnpackableStoryArchive,regenerateStoryArchiveSummary,unpackLatestStoryArchive} from '../../../utils/storyTheaterArchive';
 import {trackEvent} from '../../../utils/analytics';
+import {throwIfAborted} from '../../../utils/abortSignal';
+import {DB} from '../../../utils/db';
+import {useGeneration} from '../../../hooks/useGeneration';
+import GenerationStatus from '../../os/GenerationStatus';
 import {useConfirmDialog} from '../../../hooks/useConfirmDialog';
 
 export default function StoryArchivePanel({entry,masks,onBack,onUpdated}:{entry:StoryTheaterEntry;masks:StoryTheaterMask[];onBack:()=>void;onUpdated:(entry:StoryTheaterEntry)=>void}){
@@ -18,10 +22,18 @@ export default function StoryArchivePanel({entry,masks,onBack,onUpdated}:{entry:
  const actors=characters.filter(char=>entry.characterIds.includes(char.id));
  const [charId,setCharId]=useState(actors[0]?.id??'');
  const [selected,setSelected]=useState<string[]>([]),[dates,setDates]=useState<Record<string,string>>({});
- const [busy,setBusy]=useState(false),[status,setStatus]=useState(''),[error,setError]=useState('');
+ const [unpacking,setBusy]=useState(false),[status,setStatus]=useState(''),[error,setError]=useState('');
  const [regeneratingId,setRegeneratingId]=useState<string|null>(null);
+ const [lastAction,setLastAction]=useState<{regenerate?:string}|null>(null);
+ const [completedNote,setCompletedNote]=useState('');
+ const generation=useGeneration(`story-archive:${entry.id}`,{onSettled:()=>{
+  // 发起它的可能是离开前的那份页面；多个事件盒停在中途时，已完成的也要显示出来
+  void DB.getStoryTheaters().then(rows=>{const latest=rows.find(row=>row.id===entry.id);if(latest)onUpdated(latest);})
+   .catch(error=>console.warn('[StoryTheater] 事件盒刷新失败',error));
+ }});
  const [unpackingId,setUnpackingId]=useState<string|null>(null);
  const running=useRef(false);
+ const busy=unpacking||generation.running;
  const boxes=useMemo(()=>storySummaryBoxes(entry.archives),[entry.archives]);
  const latestUnpackable=useMemo(()=>getLatestUnpackableStoryArchive(entry),[entry]);
  const char=actors.find(c=>c.id===charId);
@@ -30,7 +42,7 @@ export default function StoryArchivePanel({entry,masks,onBack,onUpdated}:{entry:
  const dateValid=(date?:string)=>{try{storyMemoryDate(date??'');return true;}catch{return false;}};
  const toggle=(id:string)=>setSelected(current=>current.includes(id)?current.filter(x=>x!==id):[...current,id]);
  const unpack=async(id:string)=>{
-  if(running.current)return;
+  if(running.current||generation.running)return;
   const target=boxes.find(b=>b.id===id);
   if(!target)return;
   const batch=entry.archives.find(archive=>archive.id===target.batchId);
@@ -57,42 +69,43 @@ export default function StoryArchivePanel({entry,masks,onBack,onUpdated}:{entry:
    setStatus('');
   }finally{running.current=false;setBusy(false);setUnpackingId(null);}
  };
- const regenerate=async(id:string)=>{
-  if(running.current)return;
+ const regenerate=async(id:string,confirmed=false)=>{
+  if(busy)return;
   const target=boxes.find(b=>b.id===id);
-  if(target?.summary?.trim()){
+  if(target?.summary?.trim()&&!confirmed){
    const ok=await requestConfirm({
     title:`重新总结事件盒 ${boxes.indexOf(target)+1}？`,
     message:'将从该事件盒的原文重新提炼摘要，成功后会替换当前摘要并消耗一次 API 调用（失败时保留原内容）。',
     confirmText:'重新总结',
     variant:'warning',
    });
-   if(!ok||running.current)return;
+   if(!ok)return;
   }
-  running.current=true;setBusy(true);setRegeneratingId(id);setError('');setStatus('正在从该事件盒的原文重新总结…');
-  try{
-   const updated=await regenerateStoryArchiveSummary(entry.id,id,apiConfig);
-   onUpdated(updated);setStatus('事件盒已重新总结，续写将使用新摘要。');addToast('事件盒已重新总结','success');
-  }catch(e:any){setError(e?.message||'重新总结失败，旧摘要已保留，请重试');setStatus('');}
-  finally{running.current=false;setBusy(false);setRegeneratingId(null);}
+  setRegeneratingId(id);setLastAction({regenerate:id});setError('');setStatus('');setCompletedNote('');
+  const updated=await generation.run('正在从该事件盒的原文重新总结',gen=>regenerateStoryArchiveSummary(entry.id,id,apiConfig,gen.signal));
+  setRegeneratingId(null);
+  if(!updated)return;
+  onUpdated(updated);setStatus('事件盒已重新总结，续写将使用新摘要。');addToast('事件盒已重新总结','success');
  };
  const convert=async()=>{
-  if(running.current||!char||!chosen.length)return;
+  if(busy||!char||!chosen.length)return;
   if(chosen.some(box=>!dateValid(dates[box.id]))){setError('请为每个选中的事件盒填写记忆日期');return;}
-  running.current=true;setBusy(true);setError('');
+  setLastAction({});setError('');setStatus('');setCompletedNote('');
   let completed=0;
-  try{
+  const done=await generation.run('正在转化为角色记忆',async gen=>{
    const llm=resolveMemoryPalaceLlm(memoryPalaceConfig?.lightLLM,apiConfig);
    const identity=resolveStoryTheaterMask(entry.mask,userProfile,characters,masks);
    for(const box of chosen){
-    const result=await convertStoryArchiveToMemory({entryId:entry.id,archiveId:box.id,charId:char.id,date:dates[box.id],userName:userProfile.name||'用户',identityName:identity.name,llm,embedding:memoryPalaceConfig.embedding,remote:remoteVectorConfig,onProgress:text=>setStatus(`${completed+1}/${chosen.length} · ${text}`)});
+    throwIfAborted(gen.signal);
+    const result=await convertStoryArchiveToMemory({entryId:entry.id,archiveId:box.id,charId:char.id,date:dates[box.id],userName:userProfile.name||'用户',identityName:identity.name,llm,embedding:memoryPalaceConfig.embedding,remote:remoteVectorConfig,signal:gen.signal,onProgress:text=>gen.progress(`${completed+1}/${chosen.length} · ${text}`)});
     onUpdated(result.entry);completed++;
     setSelected(current=>current.filter(id=>id!==box.id));
    }
-   setStatus(`已完成 ${completed} 个事件盒；可以在${char.memoryPalaceEnabled?'记忆宫殿和神经链接':'神经链接'}查看。`);
-   addToast('所选事件盒已转化为角色记忆','success');
-  }catch(e:any){setError(`${completed?`已完成 ${completed} 个，未完成的仍保留选中。`:''}${e?.message||'转化失败，请重试'}`);setStatus('');}
-  finally{running.current=false;setBusy(false);}
+   return true;
+  });
+  if(!done){if(completed)setCompletedNote(`已完成 ${completed} 个，未完成的仍保留选中。`);return;}
+  setStatus(`已完成 ${completed} 个事件盒；可以在${char.memoryPalaceEnabled?'记忆宫殿和神经链接':'神经链接'}查看。`);
+  addToast('所选事件盒已转化为角色记忆','success');
  };
  const exportSelected=async()=>{
   const rows=boxes.filter(b=>selected.includes(b.id));if(!rows.length)return;
@@ -103,7 +116,7 @@ export default function StoryArchivePanel({entry,masks,onBack,onUpdated}:{entry:
  };
  return <div className='h-full w-full flex flex-col bg-stone-100 text-slate-800'>
   <header className='story-safe-header shrink-0 border-b border-slate-200'><div className='h-16 px-4 flex items-center gap-3'>
-   <button disabled={busy} onClick={onBack} aria-label='返回剧情' className='w-9 h-9 grid place-items-center disabled:opacity-30'><ArrowLeft size={20}/></button>
+   <button disabled={unpacking} onClick={onBack} aria-label='返回剧情' className='w-9 h-9 grid place-items-center disabled:opacity-30'><ArrowLeft size={20}/></button>
    <div className='min-w-0 flex-1'><div className='text-[9px] tracking-[.2em] text-violet-500'>剧情事件盒</div><h1 className='font-semibold truncate'>{entry.title}</h1></div><StoryAppearanceButton/>
   </div></header>
   <main className='story-page-scroll flex-1 overflow-y-auto px-5 py-6'><div className='max-w-2xl mx-auto space-y-5'>
@@ -136,12 +149,14 @@ export default function StoryArchivePanel({entry,masks,onBack,onUpdated}:{entry:
      </section>;
     })}</div>
    </>}
+   <GenerationStatus generation={generation} text={{lead:completedNote||undefined}}
+    onRetry={lastAction?()=>void(lastAction.regenerate?regenerate(lastAction.regenerate,true):convert()):undefined}/>
    {error&&<p role='alert' className='text-xs leading-6 text-rose-600'>{error}</p>}
    {status&&<p role='status' className='flex gap-2 text-xs leading-6 text-violet-700'>{busy&&<SpinnerGap size={16} className='shrink-0 animate-spin mt-1'/>}{status}</p>}
   </div></main>
   {!!boxes.length&&<footer className='shrink-0 px-5 pt-3 pb-[max(16px,env(safe-area-inset-bottom))] border-t border-slate-200 flex gap-3'>
    <button disabled={busy||!selected.length} onClick={()=>void exportSelected()} className='min-h-[44px] px-4 rounded-xl border border-slate-300 flex items-center gap-2 text-xs disabled:opacity-30'><DownloadSimple size={17}/>导出选中</button>
-   <button disabled={busy||!char||!chosen.length||chosen.some(box=>!dateValid(dates[box.id]))} onClick={()=>void convert()} className='min-h-[44px] flex-1 px-4 rounded-xl bg-violet-700 text-white text-xs font-semibold disabled:opacity-30'>{busy?(regeneratingId?'正在重新总结…':unpackingId?'正在拆开…':'正在转化…'):`一键转为记忆${chosen.length?`（${chosen.length} 个）`:''}`}</button>
+   <button disabled={busy||!char||!chosen.length||chosen.some(box=>!dateValid(dates[box.id]))} onClick={()=>void convert()} className='min-h-[44px] flex-1 px-4 rounded-xl bg-violet-700 text-white text-xs font-semibold disabled:opacity-30'>{unpacking?'正在拆开…':`一键转为记忆${chosen.length?`（${chosen.length} 个）`:''}`}</button>
   </footer>}
   {confirmDialog}
  </div>;

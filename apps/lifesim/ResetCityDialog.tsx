@@ -1,20 +1,23 @@
 import React from 'react';
 import { WarningCircle, X } from '@phosphor-icons/react';
 import { trackEvent } from '../../utils/analytics';
+import type { GenerationView } from '../../hooks/useGeneration';
+import GenerationStatus from '../../components/os/GenerationStatus';
 
 const ResetCityDialog: React.FC<{
     participantCount: number;
     mainPlotCount: number;
-    processing: boolean;
+    generation: GenerationView;
     onCancel: () => void;
     onArchiveAndReset: () => void;
     onDirectReset: () => void;
-}> = ({ participantCount, mainPlotCount, processing, onCancel, onArchiveAndReset, onDirectReset }) => {
+}> = ({ participantCount, mainPlotCount, generation, onCancel, onArchiveAndReset, onDirectReset }) => {
+    const processing = generation.running;
     return (
         <div
             className="absolute inset-0 z-50 flex items-center justify-center px-4"
             style={{ background: 'rgba(0,0,0,0.35)' }}
-            onClick={event => { if (event.target === event.currentTarget && !processing) onCancel(); }}
+            onClick={event => { if (event.target === event.currentTarget) onCancel(); }}
         >
             <div
                 className="retro-window w-full"
@@ -27,24 +30,22 @@ const ResetCityDialog: React.FC<{
                     <span className="flex items-center gap-1">
                         <WarningCircle size={11} weight="fill" /> reset-city.exe
                     </span>
-                    {!processing && (
-                        <button
-                            onClick={onCancel}
-                            style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                width: 18,
-                                height: 18,
-                                borderRadius: 3,
-                                background: 'rgba(255,255,255,0.15)',
-                                border: '1px solid rgba(255,255,255,0.25)',
-                                color: 'white',
-                            }}
-                        >
-                            <X size={10} weight="bold" />
-                        </button>
-                    )}
+                    <button
+                        onClick={onCancel}
+                        style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            width: 18,
+                            height: 18,
+                            borderRadius: 3,
+                            background: 'rgba(255,255,255,0.15)',
+                            border: '1px solid rgba(255,255,255,0.25)',
+                            color: 'white',
+                        }}
+                    >
+                        <X size={10} weight="bold" />
+                    </button>
                 </div>
 
                 <div style={{ padding: 12 }}>
@@ -63,13 +64,13 @@ const ResetCityDialog: React.FC<{
                 </div>
 
                 <div style={{ padding: '0 12px 12px' }} className="space-y-2">
+                    <GenerationStatus generation={generation} onRetry={onArchiveAndReset} layout="inline" />
                     <button
                         onClick={onCancel}
-                        disabled={processing}
                         className="retro-btn w-full"
-                        style={{ padding: '7px 12px', opacity: processing ? 0.6 : 1 }}
+                        style={{ padding: '7px 12px' }}
                     >
-                        取消
+                        {processing ? '关闭' : '取消'}
                     </button>
                     <button
                         onClick={() => { onArchiveAndReset(); trackEvent('重置城市', { mode: 'archive' }); }}
@@ -77,7 +78,7 @@ const ResetCityDialog: React.FC<{
                         className="retro-btn retro-btn-primary w-full"
                         style={{ padding: '7px 12px', opacity: processing ? 0.6 : 1 }}
                     >
-                        {processing ? '正在生成小结...' : '确定'}
+                        确定
                     </button>
                     <button
                         onClick={() => { onDirectReset(); trackEvent('重置城市', { mode: 'direct' }); }}

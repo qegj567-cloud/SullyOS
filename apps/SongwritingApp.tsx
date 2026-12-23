@@ -19,7 +19,11 @@ import {
     type LyricStyleCategory,
 } from '../utils/songPrompts';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
-import { safeResponseJson, extractJson, extractContent } from '../utils/safeApi';
+import { extractJson, extractContent } from '../utils/safeApi';
+import { requestCompletion } from '../utils/chatCompletion';
+import type { GenerationOutcome } from '../utils/generationRuns';
+import { useGeneration } from '../hooks/useGeneration';
+import GenerationStatus from '../components/os/GenerationStatus';
 import { MIN_FIXED_OUTPUT_TOKENS } from '../utils/outputLimit';
 import { DB } from '../utils/db';
 import { putImageBlob, useBlobRefUrl, resolveRefToDataUrl } from '../utils/blobRef';
@@ -49,7 +53,7 @@ import TokenImg from '../components/os/TokenImg';
 import BackButton from '../components/os/BackButton';
 import {
     Check, PencilSimple,
-    Sparkle as SparkleP, Butterfly, Feather, Lightning, MicrophoneStage,
+    Sparkle as SparkleP, Stop as StopIcon, Butterfly, Feather, Lightning, MicrophoneStage,
     MusicNotes, Wind, Cookie, UsersThree, Heart, Diamond, MusicNoteSimple,
     HeartStraight, UploadSimple, ChatCircleDots, BookOpenText, ArrowsClockwise,
     Plus, Trash,
@@ -185,6 +189,14 @@ const buildLyricSlots = (song: SongSheet): LyricSlot[] => {
 
 // --- Main App ---
 
+// 按歌曲留在模块里，离开写作页再回来仍能重试、仍能看到结果
+/** 最近一次讨论说的那条；saved 之后以歌曲里的为准，用户删掉的不再写回 */
+const discussComments = new Map<string, { comment: SongComment; saved?: boolean }>();
+/** 最近一次让搭档写的是哪一句，text 是当时那句的内容 */
+const lineSlots = new Map<string, LyricSlot & { text: string }>();
+/** 写好但还没用来出歌的风格描述 */
+const promptDrafts = new Map<string, string>();
+
 const SongwritingApp: React.FC = () => {
     const { closeApp, openApp, songs, addSong, updateSong, deleteSong, characters, apiConfig, addToast, userProfile, characterGroups } = useOS();
     const { addLocalSong, removeLocalSong, localAlbumSongs, playSong, current: currentMusicSong, markRegenerating } = useMusic();
@@ -222,7 +234,6 @@ const SongwritingApp: React.FC = () => {
     // Write View State
     const [inputText, setInputText] = useState('');
     const [currentSection, setCurrentSection] = useState<SongLine['section']>('verse');
-    const [isTyping, setIsTyping] = useState(false);
     const [lastTokenUsage, setLastTokenUsage] = useState<number | null>(null);
     const [showStructureGuide, setShowStructureGuide] = useState(false);
     const [showLyricStylePicker, setShowLyricStylePicker] = useState(false);
@@ -230,7 +241,6 @@ const SongwritingApp: React.FC = () => {
     const [expandedFeedbackIds, setExpandedFeedbackIds] = useState<Record<string, boolean>>({});
     const [workMode, setWorkMode] = useState<'notebook' | 'chat'>('notebook');
     const [lineDrafts, setLineDrafts] = useState<Record<number, string>>({});
-    const [generatingSlotIndex, setGeneratingSlotIndex] = useState<number | null>(null);
 
     // Pending candidate lines (not yet committed to song)
     const [pendingLines, setPendingLines] = useState<SongLine[]>([]);
@@ -238,8 +248,6 @@ const SongwritingApp: React.FC = () => {
     // Modals
     const { requestConfirm, confirmDialog: confirmHookDialog } = useConfirmDialog({ portal: true });
     const [showPreviewModal, setShowPreviewModal] = useState(false);
-    const [completionReview, setCompletionReview] = useState('');
-    const [isCompleting, setIsCompleting] = useState(false);
     const [showShareModal, setShowShareModal] = useState(false);
     const [shareGroupId, setShareGroupId] = useState(GROUP_FILTER_ALL); // 分享乐谱弹窗的分组筛选（书架/预览两处共用同一弹窗语义）
     const [shareTargetCharId, setShareTargetCharId] = useState('');
@@ -258,7 +266,6 @@ const SongwritingApp: React.FC = () => {
     const [showCustomPrompt, setShowCustomPrompt] = useState(false);
     const [promptGuidance, setPromptGuidance] = useState('');
     const [promptDraft, setPromptDraft] = useState('');
-    const [isAiWritingPrompt, setIsAiWritingPrompt] = useState(false);
     // Active music provider for the modal — defaults to whichever key the user has,
     // preferring free MiniMax over paid ACE-Step. Saved per song via SongSheet.musicProvider.
     const [provider, setProvider] = useState<MusicProvider>('minimax-free');
@@ -280,6 +287,32 @@ const SongwritingApp: React.FC = () => {
     const scrollRef = useRef<HTMLDivElement>(null);
     const coverUploadRef = useRef<HTMLInputElement>(null);
     const uploadedCoverUrl = useBlobRefUrl(activeSong?.coverImage);
+
+    // 模型返回时用来判断写作页是否还停在发起时的那首歌
+    const activeSongIdRef = useRef<string | undefined>(undefined);
+    activeSongIdRef.current = activeSong?.id;
+    /** 界面和库里各自按最新的歌曲合并改动。patch 会各调用一次，编号和时间要在外面先取好。 */
+    const patchSong = useCallback(async (id: string, patch: (song: SongSheet) => Partial<SongSheet>) => {
+        setActiveSong(prev => prev?.id === id ? { ...prev, ...patch(prev) } : prev);
+        await updateSong(id, patch);
+    }, [updateSong]);
+
+    // 各处生成按歌曲分开，离开写作页照常跑。结果由任务写库；结束时重新读库，发起它的可能是离开前的那份页面
+    const songId = activeSong?.id ?? '';
+    const refreshSong = async () => {
+        const latest = (await DB.getAllSongs()).find(s => s.id === songId);
+        if (latest) setActiveSong(prev => prev?.id === songId ? latest : prev);
+    };
+    const onSettled = (outcome: GenerationOutcome) => { if (outcome === 'done') void refreshSong(); };
+    const discussGen = useGeneration(`song:discuss:${songId}`, { onSettled });
+    const isTyping = discussGen.running;
+    const lineGen = useGeneration(`song:line:${songId}`, { onSettled });
+    /** 正在写、或上次没写成的是第几句 */
+    const lineSlotIndex = lineGen.running || lineGen.failure ? lineSlots.get(songId)?.index ?? null : null;
+    const reviewGen = useGeneration(`song:review:${songId}`, { onSettled });
+    const promptGen = useGeneration(`song:prompt:${songId}`, {
+        onSettled: outcome => { const draft = promptDrafts.get(songId); if (outcome === 'done' && draft) setPromptDraft(draft); },
+    });
 
     // Long press for mobile delete
     const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -449,40 +482,19 @@ const SongwritingApp: React.FC = () => {
 
     // --- AI Interaction ---
 
-    const handleSendToAI = async (userMessage: string, addAsLine: boolean = false, requestedType?: 'inspiration' | 'discussion' | 'feedback') => {
-
-        if (!activeSong || !collaborator) return;
-        setIsTyping(true);
+    /** 找搭档讨论。comment 是用户说的那条，按编号只写入一次，失败后用同一条重试。 */
+    const discuss = async (request: { comment: SongComment; saved?: boolean }) => {
+        if (!activeSong || !collaborator || discussGen.running) return;
+        const { comment, saved } = request;
+        if (saved && !activeSong.comments.some(c => c.id === comment.id)) { discussGen.dismiss(); return; }
+        discussComments.set(activeSong.id, request);
         setLastTokenUsage(null);
+        const userMessage = comment.content;
+        const updatedSong = { ...activeSong, comments: [...activeSong.comments.filter(c => c.id !== comment.id), comment] };
 
-        let updatedSong = { ...activeSong };
-        const requestTime = Date.now();
-
-        // If user wrote lyrics, add as a pending candidate (not committed yet)
-        if (addAsLine && userMessage.trim()) {
-            const newLine: SongLine = {
-                id: `line-${Date.now()}`,
-                authorId: 'user',
-                content: userMessage.trim(),
-                section: currentSection,
-                timestamp: Date.now(),
-            };
-            setPendingLines(prev => [...prev, newLine]);
-        } else if (userMessage.trim()) {
-            // Discussion is a real, persistent conversation, but it never mutates lyrics.
-            const userComment: SongComment = {
-                id: `chat-user-${requestTime}`,
-                authorId: 'user',
-                type: 'reaction',
-                content: userMessage.trim(),
-                timestamp: requestTime,
-            };
-            updatedSong = { ...updatedSong, comments: [...updatedSong.comments, userComment] };
-            setActiveSong(updatedSong);
-            await updateSong(updatedSong.id, { comments: updatedSong.comments });
-        }
-
-        try {
+        const usage = await discussGen.run('正在回复', async gen => {
+            await patchSong(updatedSong.id, song => saved || song.comments.some(c => c.id === comment.id) ? {} : { comments: [...song.comments, comment] });
+            request.saved = true;
             // Fetch recent 200 messages for context
             const recentMessages = await loadCharacterContextMessages(collaborator);
             const msgContext = recentMessages.map(m => ({
@@ -492,15 +504,8 @@ const SongwritingApp: React.FC = () => {
 
             await injectMemoryPalace(collaborator, undefined, `${updatedSong.title || ''} ${userMessage}`.trim() || undefined);
             const systemPrompt = (await SongPrompts.buildMentorSystemPrompt(collaborator, userProfile, updatedSong, msgContext));
-            let userPrompt = SongPrompts.buildUserMessage(updatedSong, userMessage, currentSection);
-            if (requestedType) {
-                const typeHints: Record<string, string> = {
-                    inspiration: '\n\n【请求类型】: inspiration — 请用 inspiration 格式回复，提供示范歌词和创作技巧解释。',
-                    discussion: '\n\n【请求类型】: discussion — 请用 discussion 格式回复，讨论创作方向和结构，不要提供示范歌词。',
-                    feedback: '\n\n【请求类型】: feedback — 请用 feedback 格式回复，评价用户写的歌词。',
-                };
-                userPrompt += typeHints[requestedType] || '';
-            }
+            const userPrompt = SongPrompts.buildUserMessage(updatedSong, userMessage, currentSection)
+                + '\n\n【请求类型】: discussion — 请用 discussion 格式回复，讨论创作方向和结构，不要提供示范歌词。';
 
             // Build messages array with recent chat context
             const apiMessages: { role: string; content: string }[] = [
@@ -520,188 +525,156 @@ const SongwritingApp: React.FC = () => {
 
             apiMessages.push({ role: 'user', content: userPrompt });
 
-            const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
-                body: JSON.stringify({ model: apiConfig.model, messages: (await ContextBuilder.buildCharacterRequest({ scene: 'apps.songwriting', char: collaborator, user: userProfile }, apiMessages)), temperature: 0.8, max_tokens: MIN_FIXED_OUTPUT_TOKENS }),
-                __sullyMeta: {
-                    appId: 'songwriting',
-                    appName: '写歌',
-                    charId: collaborator.id,
-                    charName: collaborator.name,
-                    purpose: '写歌创作讨论',
-                },
-            } as RequestInit);
+            const data = await requestCompletion(apiConfig, {
+                messages: (await ContextBuilder.buildCharacterRequest({ scene: 'apps.songwriting', char: collaborator, user: userProfile }, apiMessages)),
+                temperature: 0.8,
+                max_tokens: MIN_FIXED_OUTPUT_TOKENS,
+            }, { appId: 'songwriting', appName: '写歌', charId: collaborator.id, charName: collaborator.name, purpose: '写歌创作讨论' }, gen.signal);
 
-            if (response.ok) {
-                const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
-                if (data.usage?.total_tokens) setLastTokenUsage(data.usage.total_tokens);
+            const rawContent = extractContent(data);
+            if (!rawContent) throw new Error('模型未返回正文。请重试，或更换模型。');
+            const parsed = extractJson(rawContent);
 
-                const rawContent = extractContent(data);
-                if (!rawContent) throw new Error('模型未返回正文');
-                const parsed = extractJson(rawContent);
+            const newComments: SongComment[] = [];
+            const baseTime = Date.now();
 
-                const newComments: SongComment[] = [];
-                const baseTime = Date.now();
-
-                if (parsed) {
-                    // Add reaction as a comment
-                    if (parsed.reaction) {
-                        newComments.push({
-                            id: `cmt-${baseTime}-r`,
-                            authorId: collaborator.id,
-                            type: 'reaction',
-                            content: parsed.reaction,
-                            timestamp: baseTime,
-                        });
-                    }
-
-                    // Type-specific handling
-                    if (parsed.type === 'feedback') {
-                        if (parsed.feedback) {
-                            newComments.push({
-                                id: `cmt-${baseTime}-f`,
-                                authorId: collaborator.id,
-                                type: 'suggestion',
-                                content: parsed.feedback,
-                                timestamp: baseTime + 1,
-                            });
-                        }
-                        if (parsed.teaching) {
-                            newComments.push({
-                                id: `cmt-${baseTime}-t`,
-                                authorId: collaborator.id,
-                                type: 'teaching',
-                                content: parsed.teaching,
-                                timestamp: baseTime + 2,
-                            });
-                        }
-                        if (parsed.suggestion) {
-                            newComments.push({
-                                id: `cmt-${baseTime}-s`,
-                                authorId: collaborator.id,
-                                type: 'guidance',
-                                content: parsed.suggestion,
-                                timestamp: baseTime + 3,
-                            });
-                        }
-                        if (parsed.encouragement) {
-                            newComments.push({
-                                id: `cmt-${baseTime}-e`,
-                                authorId: collaborator.id,
-                                type: 'praise',
-                                content: parsed.encouragement,
-                                timestamp: baseTime + 4,
-                            });
-                        }
-                    } else if (parsed.type === 'inspiration') {
-                        if (parsed.example_lines && Array.isArray(parsed.example_lines)) {
-                            const exampleCandidates: SongLine[] = [];
-                            for (let i = 0; i < parsed.example_lines.length; i++) {
-                                exampleCandidates.push({
-                                    id: `line-${baseTime}-ex${i}`,
-                                    authorId: collaborator.id,
-                                    content: parsed.example_lines[i],
-                                    section: currentSection,
-                                    annotation: '示范参考',
-                                    timestamp: baseTime + 10 + i,
-                                });
-                            }
-                            setPendingLines(prev => [...prev, ...exampleCandidates]);
-                        }
-                        if (parsed.explanation) {
-                            newComments.push({
-                                id: `cmt-${baseTime}-exp`,
-                                authorId: collaborator.id,
-                                type: 'teaching',
-                                content: parsed.explanation,
-                                timestamp: baseTime + 5,
-                            });
-                        }
-                        if (parsed.challenge) {
-                            newComments.push({
-                                id: `cmt-${baseTime}-ch`,
-                                authorId: collaborator.id,
-                                type: 'guidance',
-                                content: parsed.challenge,
-                                timestamp: baseTime + 6,
-                            });
-                        }
-                    } else if (parsed.type === 'discussion') {
-                        if (parsed.content) {
-                            newComments.push({
-                                id: `cmt-${baseTime}-d`,
-                                authorId: collaborator.id,
-                                type: 'guidance',
-                                content: parsed.content,
-                                timestamp: baseTime + 1,
-                            });
-                        }
-                        if (parsed.question) {
-                            newComments.push({
-                                id: `cmt-${baseTime}-q`,
-                                authorId: collaborator.id,
-                                type: 'guidance',
-                                content: parsed.question,
-                                timestamp: baseTime + 2,
-                            });
-                        }
-                    }
-                } else {
-                    // Fallback: treat raw text as general feedback
+            if (parsed) {
+                // Add reaction as a comment
+                if (parsed.reaction) {
                     newComments.push({
-                        id: `cmt-${baseTime}-raw`,
+                        id: `cmt-${baseTime}-r`,
                         authorId: collaborator.id,
-                        type: 'suggestion',
-                        content: rawContent,
+                        type: 'reaction',
+                        content: parsed.reaction,
                         timestamp: baseTime,
                     });
                 }
 
-                const finalSong = {
-                    ...updatedSong,
-                    comments: [...updatedSong.comments, ...newComments],
-                };
-                setActiveSong(finalSong);
-                await updateSong(finalSong.id, { comments: finalSong.comments });
+                // Type-specific handling
+                if (parsed.type === 'feedback') {
+                    if (parsed.feedback) {
+                        newComments.push({
+                            id: `cmt-${baseTime}-f`,
+                            authorId: collaborator.id,
+                            type: 'suggestion',
+                            content: parsed.feedback,
+                            timestamp: baseTime + 1,
+                        });
+                    }
+                    if (parsed.teaching) {
+                        newComments.push({
+                            id: `cmt-${baseTime}-t`,
+                            authorId: collaborator.id,
+                            type: 'teaching',
+                            content: parsed.teaching,
+                            timestamp: baseTime + 2,
+                        });
+                    }
+                    if (parsed.suggestion) {
+                        newComments.push({
+                            id: `cmt-${baseTime}-s`,
+                            authorId: collaborator.id,
+                            type: 'guidance',
+                            content: parsed.suggestion,
+                            timestamp: baseTime + 3,
+                        });
+                    }
+                    if (parsed.encouragement) {
+                        newComments.push({
+                            id: `cmt-${baseTime}-e`,
+                            authorId: collaborator.id,
+                            type: 'praise',
+                            content: parsed.encouragement,
+                            timestamp: baseTime + 4,
+                        });
+                    }
+                } else if (parsed.type === 'inspiration') {
+                    if (parsed.example_lines && Array.isArray(parsed.example_lines)) {
+                        const exampleCandidates: SongLine[] = [];
+                        for (let i = 0; i < parsed.example_lines.length; i++) {
+                            exampleCandidates.push({
+                                id: `line-${baseTime}-ex${i}`,
+                                authorId: collaborator.id,
+                                content: parsed.example_lines[i],
+                                section: currentSection,
+                                annotation: '示范参考',
+                                timestamp: baseTime + 10 + i,
+                            });
+                        }
+                        gen.commit();
+                        if (activeSongIdRef.current === updatedSong.id) setPendingLines(prev => [...prev, ...exampleCandidates]);
+                    }
+                    if (parsed.explanation) {
+                        newComments.push({
+                            id: `cmt-${baseTime}-exp`,
+                            authorId: collaborator.id,
+                            type: 'teaching',
+                            content: parsed.explanation,
+                            timestamp: baseTime + 5,
+                        });
+                    }
+                    if (parsed.challenge) {
+                        newComments.push({
+                            id: `cmt-${baseTime}-ch`,
+                            authorId: collaborator.id,
+                            type: 'guidance',
+                            content: parsed.challenge,
+                            timestamp: baseTime + 6,
+                        });
+                    }
+                } else if (parsed.type === 'discussion') {
+                    if (parsed.content) {
+                        newComments.push({
+                            id: `cmt-${baseTime}-d`,
+                            authorId: collaborator.id,
+                            type: 'guidance',
+                            content: parsed.content,
+                            timestamp: baseTime + 1,
+                        });
+                    }
+                    if (parsed.question) {
+                        newComments.push({
+                            id: `cmt-${baseTime}-q`,
+                            authorId: collaborator.id,
+                            type: 'guidance',
+                            content: parsed.question,
+                            timestamp: baseTime + 2,
+                        });
+                    }
+                }
             } else {
-                throw new Error(`API Error: ${response.status}`);
+                // Fallback: treat raw text as general feedback
+                newComments.push({
+                    id: `cmt-${baseTime}-raw`,
+                    authorId: collaborator.id,
+                    type: 'suggestion',
+                    content: rawContent,
+                    timestamp: baseTime,
+                });
             }
-        } catch (e: any) {
-            addToast('请求失败: ' + e.message, 'error');
-        } finally {
-            setIsTyping(false);
-        }
-    };
 
-    const handleSend = async () => {
-        const text = inputText.trim();
-        if (!text) return;
-        setInputText('');
-        await handleSendToAI(text, true, 'feedback');
-    };
-
-    const handleAskForHelp = async () => {
-        setInputText('');
-        trackEvent('请搭档给灵感');
-        await handleSendToAI('我不知道怎么写，能给我一些灵感和示范吗？', false, 'inspiration');
+            if (!newComments.length && parsed?.type !== 'inspiration') throw new Error('模型返回的内容格式有误。请重试，或更换模型。');
+            gen.commit();
+            await patchSong(updatedSong.id, song => ({ comments: [...song.comments, ...newComments] }));
+            return data.usage?.total_tokens as number | undefined;
+        });
+        if (usage) setLastTokenUsage(usage);
     };
 
     const handleDiscuss = async () => {
-        trackEvent('找搭档讨论接下来怎么写');
         const text = inputText.trim();
-        if (!text) return;
+        if (!text || isTyping) return;
+        if (!collaborator) { addToast('创作伙伴已不存在，无法发送', 'error'); return; }
+        trackEvent('找搭档讨论接下来怎么写');
         setInputText('');
-        await handleSendToAI(text, false, 'discussion');
+        const timestamp = Date.now();
+        await discuss({ comment: { id: `chat-user-${timestamp}`, authorId: 'user', type: 'reaction', content: text, timestamp } });
     };
 
     // --- Delete Line ---
     const handleDeleteLine = (lineId: string) => {
         if (!activeSong) return;
-        const newLines = activeSong.lines.filter(l => l.id !== lineId);
-        const updated = { ...activeSong, lines: newLines };
-        setActiveSong(updated);
-        updateSong(updated.id, { lines: newLines });
+        void patchSong(activeSong.id, song => ({ lines: song.lines.filter(l => l.id !== lineId) }));
     };
 
     // --- Delete Feedback Group (comments) ---
@@ -715,14 +688,15 @@ const SongwritingApp: React.FC = () => {
         });
         if (!confirmed) return;
         // Remove all comments whose id starts with `cmt-{groupId}-`
-        const newComments = activeSong.comments.filter(c => {
-            const match = c.id.match(/^cmt-(\d+)-/);
-            const key = match?.[1] || c.id;
-            return key !== groupId;
-        });
-        const updated = { ...activeSong, comments: newComments };
-        setActiveSong(updated);
-        updateSong(updated.id, { comments: newComments });
+        // 没得到回复的那条被删掉了，失败提示和重试一起收起
+        if (discussComments.get(activeSong.id)?.comment.id === groupId) discussGen.dismiss();
+        void patchSong(activeSong.id, song => ({
+            comments: song.comments.filter(c => {
+                const match = c.id.match(/^cmt-(\d+)-/);
+                const key = match?.[1] || c.id;
+                return key !== groupId;
+            }),
+        }));
     };
 
     // --- Accept / Dismiss Pending Lines ---
@@ -730,10 +704,7 @@ const SongwritingApp: React.FC = () => {
         if (!activeSong) return;
         const line = pendingLines.find(l => l.id === lineId);
         if (!line) return;
-        const newLines = [...activeSong.lines, line];
-        const updated = { ...activeSong, lines: newLines };
-        setActiveSong(updated);
-        updateSong(updated.id, { lines: newLines });
+        void patchSong(activeSong.id, song => ({ lines: [...song.lines, line] }));
         setPendingLines(prev => prev.filter(l => l.id !== lineId));
         trackEvent('采纳搭档写的一句歌词');
     };
@@ -744,20 +715,14 @@ const SongwritingApp: React.FC = () => {
         if (!line) return;
         // Save as draft instead of discarding — it stays in the record, just not as a final lyric
         const draftLine: SongLine = { ...line, isDraft: true };
-        const newLines = [...activeSong.lines, draftLine];
-        const updated = { ...activeSong, lines: newLines };
-        setActiveSong(updated);
-        updateSong(updated.id, { lines: newLines });
+        void patchSong(activeSong.id, song => ({ lines: [...song.lines, draftLine] }));
         setPendingLines(prev => prev.filter(l => l.id !== lineId));
     };
 
     // --- Restore Draft Line to Active ---
     const handleRestoreDraft = (lineId: string) => {
         if (!activeSong) return;
-        const newLines = activeSong.lines.map(l => l.id === lineId ? { ...l, isDraft: false } : l);
-        const updated = { ...activeSong, lines: newLines };
-        setActiveSong(updated);
-        updateSong(updated.id, { lines: newLines });
+        void patchSong(activeSong.id, song => ({ lines: song.lines.map(l => l.id === lineId ? { ...l, isDraft: false } : l) }));
     };
 
     // --- Edit Line ---
@@ -771,10 +736,7 @@ const SongwritingApp: React.FC = () => {
 
     const saveEditLine = () => {
         if (!activeSong || !editingLineId) return;
-        const newLines = activeSong.lines.map(l => l.id === editingLineId ? { ...l, content: editLineContent } : l);
-        const updated = { ...activeSong, lines: newLines };
-        setActiveSong(updated);
-        updateSong(updated.id, { lines: newLines });
+        void patchSong(activeSong.id, song => ({ lines: song.lines.map(l => l.id === editingLineId ? { ...l, content: editLineContent } : l) }));
         setEditingLineId(null);
     };
 
@@ -790,60 +752,61 @@ const SongwritingApp: React.FC = () => {
         authorId: string = 'user',
     ) => {
         if (!activeSong) return;
+        const songId = activeSong.id;
         const nextContent = content.trim();
-        const existing = lineAtSlot(activeSong, slot.index);
-        let nextLines: SongLine[];
+        const timestamp = Date.now();
 
-        if (!nextContent) {
-            nextLines = existing
-                ? activeSong.lines.filter(line => line.id !== existing.id)
-                : activeSong.lines;
-        } else if (existing) {
-            nextLines = activeSong.lines.map(line => line.id === existing.id
-                ? {
-                    ...line,
-                    content: nextContent,
-                    authorId,
-                    section: slot.section,
-                    slotIndex: slot.index,
-                    annotation: authorId === 'user' ? undefined : line.annotation,
-                }
-                : line);
-        } else {
-            nextLines = [
-                ...activeSong.lines,
-                {
-                    id: `line-${Date.now()}-${slot.index}`,
-                    authorId,
-                    content: nextContent,
-                    section: slot.section,
-                    slotIndex: slot.index,
-                    timestamp: Date.now(),
-                },
-            ];
-        }
-        nextLines = [...nextLines].sort((a, b) => {
-            if (!!a.isDraft !== !!b.isDraft) return a.isDraft ? 1 : -1;
-            const aOrder = a.slotIndex ?? Number.MAX_SAFE_INTEGER;
-            const bOrder = b.slotIndex ?? Number.MAX_SAFE_INTEGER;
-            return aOrder === bOrder ? a.timestamp - b.timestamp : aOrder - bOrder;
+        // 界面同步更新，先于下一次输入；生成返回时已换了歌，就只写回原来那首
+        if (activeSongIdRef.current === songId) setLineDrafts(prev => ({ ...prev, [slot.index]: nextContent }));
+        await patchSong(songId, song => {
+            const existing = lineAtSlot(song, slot.index);
+            let nextLines: SongLine[];
+
+            if (!nextContent) {
+                nextLines = existing
+                    ? song.lines.filter(line => line.id !== existing.id)
+                    : song.lines;
+            } else if (existing) {
+                nextLines = song.lines.map(line => line.id === existing.id
+                    ? {
+                        ...line,
+                        content: nextContent,
+                        authorId,
+                        section: slot.section,
+                        slotIndex: slot.index,
+                        annotation: authorId === 'user' ? undefined : line.annotation,
+                    }
+                    : line);
+            } else {
+                nextLines = [
+                    ...song.lines,
+                    {
+                        id: `line-${timestamp}-${slot.index}`,
+                        authorId,
+                        content: nextContent,
+                        section: slot.section,
+                        slotIndex: slot.index,
+                        timestamp,
+                    },
+                ];
+            }
+            return {
+                lines: [...nextLines].sort((a, b) => {
+                    if (!!a.isDraft !== !!b.isDraft) return a.isDraft ? 1 : -1;
+                    const aOrder = a.slotIndex ?? Number.MAX_SAFE_INTEGER;
+                    const bOrder = b.slotIndex ?? Number.MAX_SAFE_INTEGER;
+                    return aOrder === bOrder ? a.timestamp - b.timestamp : aOrder - bOrder;
+                }),
+            };
         });
+    }, [activeSong, lineAtSlot, patchSong]);
 
-        const updated = { ...activeSong, lines: nextLines };
-        setActiveSong(updated);
-        setLineDrafts(prev => ({ ...prev, [slot.index]: nextContent }));
-        await updateSong(updated.id, { lines: nextLines });
-    }, [activeSong, lineAtSlot, updateSong]);
+    const handleGenerateNotebookLine = useCallback(async (slot: LyricSlot, isRetry = false) => {
 
-    const handleGenerateNotebookLine = useCallback(async (slot: LyricSlot) => {
-
-        if (!activeSong || !collaborator || generatingSlotIndex !== null) return;
-        if (!apiConfig.baseUrl || !apiConfig.apiKey) {
-            addToast('请先在「设置」中配置 AI 模型。', 'error');
-            return;
-        }
+        if (!activeSong || !collaborator || lineGen.running) return;
         const existingLine = (lineDrafts[slot.index] ?? lineAtSlot(activeSong, slot.index)?.content ?? '').trim();
-        if (existingLine) {
+        // 重试时那句还是发起时的样子就不再确认；用户后来自己写过，照样先问
+        if (existingLine && !(isRetry && existingLine === lineSlots.get(activeSong.id)?.text)) {
             const confirmed = await requestConfirm({
                 title: `重写第 ${slot.index + 1} 句歌词？`,
                 message: `当前第 ${slot.index + 1} 句已有内容（「${existingLine.length > 24 ? `${existingLine.slice(0, 24)}…` : existingLine}」），重新生成后将被覆盖。`,
@@ -853,8 +816,8 @@ const SongwritingApp: React.FC = () => {
             if (!confirmed) return;
         }
 
-        setGeneratingSlotIndex(slot.index);
-        try {
+        lineSlots.set(activeSong.id, { ...slot, text: existingLine });
+        const written = await lineGen.run(`正在写第 ${slot.index + 1} 句`, async gen => {
             // Overlay any text that is still focused so C sees the complete notebook,
             // including edits that have not blurred yet.
             let snapshotLines = [...activeSong.lines];
@@ -901,41 +864,26 @@ const SongwritingApp: React.FC = () => {
                 const retryInstruction = attempt === 0
                     ? ''
                     : '\n\n【格式纠错】上一次响应不是可用的单句歌词。重新输出一个完整 inspiration JSON；example_lines 只能包含一个纯歌词字符串，禁止输出截断 JSON、字段说明或额外正文。';
-                const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
-                    body: JSON.stringify({
-                        model: apiConfig.model,
-                        messages: (await ContextBuilder.buildCharacterRequest({ scene: 'apps.songwriting', char: collaborator, user: userProfile }, [
-                            { role: 'system', content: systemPrompt },
-                            { role: 'user', content: userPrompt + retryInstruction },
-                        ])),
-                        temperature: attempt === 0 ? 0.9 : 0.65,
-                        max_tokens: MIN_FIXED_OUTPUT_TOKENS,
-                    }),
-                    __sullyMeta: {
-                        appId: 'songwriting',
-                        appName: '写歌',
-                        charId: collaborator.id,
-                        charName: collaborator.name,
-                        purpose: '歌词合作填词',
-                    },
-                } as RequestInit);
-                if (!response.ok) throw new Error(`API Error: ${response.status}`);
-                const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
+                if (attempt > 0) gen.progress('返回格式有误，正在重新请求');
+                const data = await requestCompletion(apiConfig, {
+                    messages: (await ContextBuilder.buildCharacterRequest({ scene: 'apps.songwriting', char: collaborator, user: userProfile }, [
+                        { role: 'system', content: systemPrompt },
+                        { role: 'user', content: userPrompt + retryInstruction },
+                    ])),
+                    temperature: attempt === 0 ? 0.9 : 0.65,
+                    max_tokens: MIN_FIXED_OUTPUT_TOKENS,
+                }, { appId: 'songwriting', appName: '写歌', charId: collaborator.id, charName: collaborator.name, purpose: '歌词合作填词' }, gen.signal);
                 const raw = extractContent(data);
                 generated = extractGeneratedLyricLine(raw);
             }
-            if (!generated) throw new Error(`${collaborator.name} 连续两次未返回完整歌词，已拦截异常内容，请重试`);
+            if (!generated) throw new Error('连续两次未返回完整歌词，已拦截异常内容。请重试，或更换模型。');
+            gen.commit();
             await saveNotebookLine(slot, generated, collaborator.id);
-            addToast(existing ? `第 ${slot.index + 1} 句已刷新` : `第 ${slot.index + 1} 句已生成`, 'success');
-        } catch (error: any) {
-            addToast(`生成失败: ${error?.message || error}`, 'error');
-        } finally {
-            setGeneratingSlotIndex(null);
-        }
+            return existing ? `第 ${slot.index + 1} 句已刷新` : `第 ${slot.index + 1} 句已生成`;
+        });
+        if (written) addToast(written, 'success');
     }, [
-        activeSong, collaborator, generatingSlotIndex, apiConfig, addToast, lineDrafts,
+        activeSong, collaborator, lineGen, apiConfig, addToast, lineDrafts,
         lineAtSlot, currentSection, userProfile, saveNotebookLine, requestConfirm,
     ]);
 
@@ -962,52 +910,47 @@ const SongwritingApp: React.FC = () => {
         if (!activeSong || !collaborator) return;
         if (activeSong.lines.filter(l => !l.isDraft).length === 0) { addToast('歌曲暂无歌词', 'error'); return; }
 
-        setIsCompleting(true);
         setShowPreviewModal(true);
-        setCompletionReview('正在等搭档写评语...');
         trackEvent('完成乐谱并让搭档点评');
+        // 生成过的、正在写的、上次失败的都直接看，不重复请求
+        if (!activeSong.completionReview && !reviewGen.running && !reviewGen.failure) void generateReview();
+    };
 
-        try {
+    const regenerateReview = async () => {
+        if (activeSong?.completionReview && !await requestConfirm({
+            title: '重新写评语？',
+            message: '生成成功后，将替换当前的评语。',
+            confirmText: '重新写',
+            variant: 'warning',
+        })) return;
+        void generateReview();
+    };
+
+    const generateReview = async () => {
+        if (!activeSong || !collaborator) return;
+        const song = activeSong;
+        await reviewGen.run('正在写评语', async gen => {
             await injectMemoryPalace(
                 collaborator,
                 undefined,
-                `${activeSong.title} ${activeSong.lines.map(line => line.content).join(' ')}`.trim(),
+                `${song.title} ${song.lines.map(line => line.content).join(' ')}`.trim(),
                 userProfile.name,
             );
             const systemPrompt = (await SongPrompts.buildCompletionSystemPrompt(collaborator, userProfile));
-            const prompt = SongPrompts.buildCompletionPrompt(collaborator, userProfile, activeSong);
-            const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
-                body: JSON.stringify({
-                    model: apiConfig.model,
-                    messages: (await ContextBuilder.buildCharacterRequest({ scene: 'apps.songwriting', char: collaborator, user: userProfile }, [
-                        { role: 'system', content: systemPrompt },
-                        { role: 'user', content: prompt },
-                    ])),
-                    temperature: 0.7,
-                    max_tokens: MIN_FIXED_OUTPUT_TOKENS,
-                }),
-                __sullyMeta: {
-                    appId: 'songwriting',
-                    appName: '写歌',
-                    charId: collaborator.id,
-                    charName: collaborator.name,
-                    purpose: '全曲完稿乐评',
-                },
-            } as RequestInit);
-
-            if (response.ok) {
-                const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
-                setCompletionReview(extractContent(data) || '(评价生成失败，但不影响保存)');
-            } else {
-                setCompletionReview('(评价生成失败，但不影响保存)');
-            }
-        } catch {
-            setCompletionReview('(网络错误，但不影响保存)');
-        } finally {
-            setIsCompleting(false);
-        }
+            const prompt = SongPrompts.buildCompletionPrompt(collaborator, userProfile, song);
+            const data = await requestCompletion(apiConfig, {
+                messages: (await ContextBuilder.buildCharacterRequest({ scene: 'apps.songwriting', char: collaborator, user: userProfile }, [
+                    { role: 'system', content: systemPrompt },
+                    { role: 'user', content: prompt },
+                ])),
+                temperature: 0.7,
+                max_tokens: MIN_FIXED_OUTPUT_TOKENS,
+            }, { appId: 'songwriting', appName: '写歌', charId: collaborator.id, charName: collaborator.name, purpose: '全曲完稿乐评' }, gen.signal);
+            const completionReview = extractContent(data);
+            if (!completionReview) throw new Error('模型未返回正文。请重试，或更换模型。');
+            gen.commit();
+            await patchSong(song.id, () => ({ completionReview }));
+        });
     };
 
     const confirmComplete = async () => {
@@ -1029,6 +972,7 @@ const SongwritingApp: React.FC = () => {
             content: `[系统: ${userProfile.name} 和 ${collaborator.name} 一起完成了歌曲创作《${completed.title}》(${genreInfo?.label || completed.genre})]`,
         });
 
+        reviewGen.stop();
         setShowPreviewModal(false);
         addToast('歌曲已完成！乐谱已保存', 'success');
         setView('shelf');
@@ -1298,9 +1242,7 @@ const SongwritingApp: React.FC = () => {
                 tagsUsed: styleStr,
                 lyricsLineCount: finalLines.length,
             };
-            const updated = { ...activeSong, audio: audioMeta, musicProvider: providerArg };
-            setActiveSong(updated);
-            await updateSong(activeSong.id, { audio: audioMeta, musicProvider: providerArg });
+            await patchSong(activeSong.id, () => ({ audio: audioMeta, musicProvider: providerArg }));
             addToast(cached ? '已使用之前生成的版本' : '歌曲生成完成！', 'success');
 
             // ── 默认 like 点亮 ── 一生成出来就自动加入「一起写的歌」相册，
@@ -1396,7 +1338,7 @@ const SongwritingApp: React.FC = () => {
     const openCustomPromptModal = () => {
         if (!activeSong) return;
         // Pre-fill the editable tags with whatever would be sent right now
-        const current = activeSong.aceStepCustomTags || buildAceStepTags(activeSong, voicePresetId);
+        const current = promptDrafts.get(activeSong.id) || activeSong.aceStepCustomTags || buildAceStepTags(activeSong, voicePresetId);
         setPromptDraft(current);
         setPromptGuidance('');
         setShowCustomPrompt(true);
@@ -1421,6 +1363,7 @@ const SongwritingApp: React.FC = () => {
         const updatedSong = { ...activeSong, aceStepCustomTags: tags };
         setActiveSong(updatedSong);
         await updateSong(activeSong.id, { aceStepCustomTags: tags });
+        promptDrafts.delete(activeSong.id);
         setShowCustomPrompt(false);
         runSynth(provider, tags);
         trackEvent('确认出歌并开始生成');
@@ -1428,25 +1371,16 @@ const SongwritingApp: React.FC = () => {
 
     const handleAiWritePrompt = async () => {
         if (!activeSong) return;
-        if (!apiConfig.baseUrl || !apiConfig.apiKey) {
-            addToast('请先在「设置」中配置 AI 模型。', 'error');
-            return;
-        }
-        setIsAiWritingPrompt(true);
+        const song = activeSong;
         trackEvent('让 AI 帮写出歌提示词');
-        try {
+        await promptGen.run('正在写风格描述', async gen => {
             // MiniMax 是中文模型 → 输出中文 natural-language prompt
             // ACE-Step 国外模型 → 输出英文 comma-separated tags
             const lang: 'en' | 'zh' = provider === 'ace-step' ? 'en' : 'zh';
-            const generated = await generatePromptViaLLM(promptGuidance.trim(), activeSong, apiConfig, collaborator, undefined, lang);
-            setPromptDraft(generated);
-            addToast(promptGuidance.trim() ? 'AI 已结合角色生成' : `AI 凭${collaborator?.name || '角色'}的气质写了一段`, 'success');
-        } catch (err: any) {
-            console.error('[ACE-Step] LLM prompt failed', err);
-            addToast(`生成失败: ${err?.message?.slice(0, 80) || err}`, 'error');
-        } finally {
-            setIsAiWritingPrompt(false);
-        }
+            const generated = await generatePromptViaLLM(promptGuidance.trim(), song, apiConfig, collaborator, gen.signal, lang);
+            gen.commit();
+            promptDrafts.set(song.id, generated);
+        });
     };
 
     /** Reset draft tags back to whatever the preset+genre+mood combo would be. */
@@ -3134,7 +3068,7 @@ const SongwritingApp: React.FC = () => {
                             />
                             <button
                                 onClick={handleAiWritePrompt}
-                                disabled={isAiWritingPrompt}
+                                disabled={promptGen.running}
                                 className="w-full py-2.5 rounded-xl text-[12px] font-medium tracking-[0.15em] transition-all active:scale-[0.98] disabled:opacity-40 flex items-center justify-center gap-2 relative overflow-hidden"
                                 style={{
                                     background: `linear-gradient(135deg, ${MusicC.lavender}, ${MusicC.sakura})`,
@@ -3143,20 +3077,12 @@ const SongwritingApp: React.FC = () => {
                                     fontFamily: 'Georgia, serif',
                                 }}
                             >
-                                {isAiWritingPrompt ? (
-                                    <>
-                                        <div className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                                        AI 思考中…
-                                    </>
-                                ) : (
-                                    <>
-                                        <SparkleP size={14} weight="fill" />
-                                        {promptGuidance.trim()
-                                            ? `让 AI 结合${collaborator?.name || '角色'}的气质改`
-                                            : `让 AI 凭${collaborator?.name || '角色'}的气质写一段`}
-                                    </>
-                                )}
+                                <SparkleP size={14} weight="fill" />
+                                {promptGuidance.trim()
+                                    ? `让 AI 结合${collaborator?.name || '角色'}的气质改`
+                                    : `让 AI 凭${collaborator?.name || '角色'}的气质写一段`}
                             </button>
+                            <GenerationStatus generation={promptGen} onRetry={() => { void handleAiWritePrompt(); }} layout="inline" />
                             <p className="text-[10px] leading-relaxed pl-1" style={{ color: MusicC.muted }}>
                                 AI 会读{collaborator ? `「${collaborator.name}」` : '这首歌'}的人设，**自己拿主意**——你不用懂音乐。
                             </p>
@@ -3181,6 +3107,7 @@ const SongwritingApp: React.FC = () => {
                             <textarea
                                 value={promptDraft}
                                 onChange={(e) => setPromptDraft(e.target.value)}
+                                readOnly={promptGen.running}
                                 placeholder={provider === 'ace-step'
                                     ? 'female vocal, breathy, dreamy pop, soft piano, 75 bpm, c minor'
                                     : '女声, 气声, 梦幻流行, 钢琴轻柔, 黑胶噪点, 75bpm, c 小调'}
@@ -3492,7 +3419,7 @@ const SongwritingApp: React.FC = () => {
                                     const value = lineDrafts[slot.index] ?? line?.content ?? '';
                                     const charCount = Array.from(value.trim()).length;
                                     const sectionStart = slot.lineInSection === 0;
-                                    const isGenerating = generatingSlotIndex === slot.index;
+                                    const isGenerating = lineGen.running && lineSlotIndex === slot.index;
                                     return (
                                         <div key={slot.index}>
                                             {sectionStart && (
@@ -3524,6 +3451,7 @@ const SongwritingApp: React.FC = () => {
                                                                 event.currentTarget.blur();
                                                             }
                                                         }}
+                                                        readOnly={isGenerating}
                                                         rows={1}
                                                         placeholder={`第 ${slot.index + 1} 句 · ${slot.chars === '不限' ? '随心写' : `建议 ${slot.chars} 字`}`}
                                                         className="w-full bg-transparent resize-none outline-none py-4 pr-10 text-[15px] leading-6 placeholder:opacity-35"
@@ -3540,20 +3468,21 @@ const SongwritingApp: React.FC = () => {
                                                     )}
                                                 </div>
                                                 <button
-                                                    onClick={() => handleGenerateNotebookLine(slot)}
-                                                    disabled={generatingSlotIndex !== null}
-                                                    className="w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition-all disabled:opacity-45"
+                                                    onClick={() => isGenerating ? lineGen.stop() : handleGenerateNotebookLine(slot)}
+                                                    disabled={isGenerating ? !lineGen.canStop : lineGen.running}
+                                                    className="relative w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition-all disabled:opacity-45 before:absolute before:-inset-1 before:content-['']"
                                                     style={{ color: paper.ink, border: `1px solid ${paper.rule}`, background: 'rgba(255,255,255,.24)' }}
-                                                    title={line ? `让 ${collaborator?.name || 'C'} 重写第 ${slot.index + 1} 句` : `让 ${collaborator?.name || 'C'} 生成第 ${slot.index + 1} 句`}
-                                                    aria-label={line ? '刷新此句' : '生成此句'}
+                                                    title={isGenerating ? '停止' : line ? `让 ${collaborator?.name || 'C'} 重写第 ${slot.index + 1} 句` : `让 ${collaborator?.name || 'C'} 生成第 ${slot.index + 1} 句`}
+                                                    aria-label={isGenerating ? '停止生成此句' : line ? '刷新此句' : '生成此句'}
                                                 >
                                                     {isGenerating
-                                                        ? <ArrowsClockwise size={14} className="animate-spin" />
+                                                        ? <span className="relative flex h-full w-full items-center justify-center"><span aria-hidden="true" className="absolute inset-0 rounded-full border-2 border-current border-t-transparent opacity-50 motion-safe:animate-spin" /><StopIcon size={12} weight="fill" /></span>
                                                         : line
                                                             ? <ArrowsClockwise size={14} />
                                                             : <SparkleP size={14} weight="fill" />}
                                                 </button>
                                             </div>
+                                            {lineGen.failure && lineSlotIndex === slot.index && <GenerationStatus generation={lineGen} onRetry={() => { void handleGenerateNotebookLine(slot, true); }} layout="inline" className="my-2" />}
                                         </div>
                                     );
                                 })}
@@ -3619,8 +3548,10 @@ const SongwritingApp: React.FC = () => {
                                         <div className="px-4 py-3 rounded-[18px_18px_18px_5px] flex gap-1.5" style={{ background: paper.sheet, border: `1px solid ${paper.rule}` }}>
                                             {[0, 1, 2].map(index => <span key={index} className="w-1.5 h-1.5 rounded-full animate-bounce" style={{ background: paper.muted, animationDelay: `${index * 90}ms` }} />)}
                                         </div>
+                                        <button onClick={discussGen.stop} disabled={!discussGen.canStop} className="min-h-[40px] rounded-full px-4 text-[12px] disabled:invisible" style={{ color: paper.ink, border: `1px solid ${paper.rule}`, background: paper.sheet }}>停止</button>
                                     </div>
                                 )}
+                                {discussGen.failure && <GenerationStatus generation={discussGen} onRetry={() => { const last = discussComments.get(activeSong.id); if (last) void discuss(last); }} />}
                             </div>
                         </div>
 
@@ -3661,16 +3592,14 @@ const SongwritingApp: React.FC = () => {
                     <div className="space-y-4">
                         <div className="bg-stone-50 border border-stone-200 p-4 rounded-lg">
                             <h3 className="text-sm font-medium text-stone-600 mb-2">搭档评语</h3>
-                            <p className="text-sm text-stone-500 leading-relaxed whitespace-pre-wrap" style={{ fontFamily: 'Georgia, "Noto Serif SC", serif' }}>
-                                {isCompleting ? '正在思考……' : completionReview}
-                            </p>
+                            {activeSong.completionReview && <p className="mb-2 text-sm text-stone-500 leading-relaxed whitespace-pre-wrap" style={{ fontFamily: 'Georgia, "Noto Serif SC", serif' }}>{activeSong.completionReview}</p>}
+                            <GenerationStatus generation={reviewGen} onRetry={() => { void generateReview(); }} />
+                            {!reviewGen.running && !reviewGen.failure && <button onClick={() => { void regenerateReview(); }} className="min-h-[40px] text-xs font-medium text-stone-600 underline">{activeSong.completionReview ? '重新写评语' : '请搭档写评语'}</button>}
                         </div>
                         <p className="text-[11px] text-stone-400 leading-5">完成后歌曲将存为乐谱，同时在聊天中发送通知。你也可以随时把乐谱分享给其他角色。</p>
-                        {!isCompleting && (
-                            <button onClick={confirmComplete} className="w-full py-3 bg-stone-700 text-stone-50 font-medium rounded-lg text-sm">
-                                完成并收录
-                            </button>
-                        )}
+                        <button onClick={confirmComplete} className="w-full py-3 bg-stone-700 text-stone-50 font-medium rounded-lg text-sm">
+                            完成并收录
+                        </button>
                     </div>
                 </Modal>
                 {confirmHookDialog}

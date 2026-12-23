@@ -22,7 +22,6 @@ import {
   GearSix,
   ImageSquare,
   List,
-  MagnifyingGlass,
   PaperPlaneRight,
   Plus,
   SpinnerGap,
@@ -42,6 +41,8 @@ import BlobRefStyle from '../../components/chat/BlobRefStyle';
 import TokenImg from '../../components/os/TokenImg';
 import ImageViewer from '../../components/os/ImageViewer';
 import OverflowRow from '../../components/os/OverflowRow';
+import SearchField from '../../components/os/SearchField';
+import { matchesSearch } from '../../utils/textSearch';
 import { bucketFewCount, trackEvent } from '../../utils/analytics';
 import { processImageToBlob } from '../../utils/file';
 import { shareOrDownloadBlob } from '../../utils/shareExport';
@@ -60,6 +61,10 @@ import type { CollaborationInlineSpan } from './markdown';
 import { parseCollaborationRichOutput, resolveCollaborationEmoji, sanitizeCollaborationRichOutputSource } from './richOutput';
 import { canSynthesizeSpeech, providerUsesRawVoiceMarkup, synthesizeSpeechDetailed } from '../../utils/ttsRouter';
 import { CollaborationStore } from './store';
+import { lastTurnUserMessage, setLiveTurn, useLiveTurns } from './liveTurns';
+import GenerationStatus from '../../components/os/GenerationStatus';
+import { useGeneration } from '../../hooks/useGeneration';
+import { getGenerationState, runGeneration, stopGeneration } from '../../utils/generationRuns';
 import { changeMakerSelection } from './makerSelection';
 import { COLLABORATION_LIBRARY_GROUP_LABELS, collaborationLibraryGroupOf, type CollaborationLibraryGroup } from './chatLibrary';
 import {
@@ -76,6 +81,7 @@ import BeautyConfirmDialog from '../../components/share/BeautyConfirmDialog';
 import { CustomWidgetPreview } from '../../components/launcher/CustomWidgetManager';
 import { validateCustomWidget } from '../../utils/launcherWidgetTemplate';
 import type {
+  CollaborationAssetRecord,
   CollaborationApiProfile,
   CollaborationArtifactFormat,
   CollaborationAvatarMode,
@@ -211,14 +217,8 @@ const cloneDefaultSettings = (): CollaborationSettings => ({
   focused: { ...DEFAULT_COLLABORATION_SETTINGS.focused },
 });
 
-const abortCollaborationRequest = (controller: AbortController | null, reason: string): void => {
-  if (!controller || controller.signal.aborted) return;
-  try {
-    controller.abort(new DOMException(reason, 'AbortError'));
-  } catch {
-    controller.abort();
-  }
-};
+const turnKey = (sessionId: string) => `collaboration:${sessionId}`;
+const archiveKey = (sessionId: string) => `collaboration:archive:${sessionId}`;
 
 const collaborationMessageTaskText = (message: CollaborationMessage): string => [
   message.content,
@@ -1046,14 +1046,10 @@ const CharacterTargetPicker: React.FC<{
 }> = ({ open, characters, selectedId, allowEmpty, onChoose, onClose }) => {
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
-  const filteredCharacters = useMemo(() => {
-    const normalized = query.trim().toLocaleLowerCase();
-    if (!normalized) return characters;
-    return characters.filter(item => (
-      item.name.toLocaleLowerCase().includes(normalized)
-      || String(item.description || '').toLocaleLowerCase().includes(normalized)
-    ));
-  }, [characters, query]);
+  const filteredCharacters = useMemo(
+    () => characters.filter(item => matchesSearch(`${item.name} ${item.description || ''}`, query)),
+    [characters, query],
+  );
   const pageCount = Math.max(1, Math.ceil(filteredCharacters.length / CHARACTER_PICKER_PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
   const shownCharacters = filteredCharacters.slice(
@@ -1083,11 +1079,9 @@ const CharacterTargetPicker: React.FC<{
         </header>
 
         <div className="shrink-0 px-4 pb-2 pt-3">
-          <label className="flex h-11 items-center gap-2 rounded-2xl bg-slate-100 px-3 ring-1 ring-transparent focus-within:bg-white focus-within:ring-slate-300">
-            <MagnifyingGlass size={17} className="shrink-0 text-slate-400" />
-            <input value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} placeholder="搜索角色" className="min-w-0 flex-1 bg-transparent text-sm text-slate-800 outline-none placeholder:text-slate-400" />
-            {query && <button type="button" onClick={() => { setQuery(''); setPage(0); }} className="grid h-7 w-7 place-items-center rounded-full text-slate-400 active:bg-slate-200" aria-label="清空搜索"><X size={14} /></button>}
-          </label>
+          <SearchField value={query} onChange={value => { setQuery(value); setPage(0); }} aria-label="搜索角色" placeholder="搜索角色"
+            className="rounded-2xl bg-slate-100 text-slate-700 ring-1 ring-transparent focus-within:bg-white focus-within:ring-slate-300"
+            inputClassName="h-11 bg-transparent text-sm text-slate-800 outline-none placeholder:text-slate-400" />
           {allowEmpty && (
             <button type="button" onClick={() => onChoose('')} className={`mt-2 flex h-10 w-full items-center justify-between rounded-xl px-3 text-left text-xs transition-colors ${!selectedId ? 'bg-emerald-50 font-semibold text-emerald-700' : 'text-slate-500 active:bg-slate-100'}`}>
               <span>仅保存至作品库，不挂载角色</span>{!selectedId && <Check size={16} weight="bold" />}
@@ -1502,10 +1496,7 @@ const CollaborationFileLibrary: React.FC<{
     }
   }, [open]);
   if (!open) return null;
-  const normalizedQuery = query.trim().toLocaleLowerCase();
-  const shown = normalizedQuery
-    ? files.filter(file => `${file.name} ${file.sessionTitle} ${file.format || ''} ${file.installableKind || ''} ${COLLABORATION_LIBRARY_GROUP_LABELS[collaborationLibraryGroupOf(file)]}`.toLocaleLowerCase().includes(normalizedQuery))
-    : files;
+  const shown = files.filter(file => matchesSearch(`${file.name} ${file.sessionTitle} ${file.format || ''} ${file.installableKind || ''} ${COLLABORATION_LIBRARY_GROUP_LABELS[collaborationLibraryGroupOf(file)]}`, query));
   const grouped = (['beautification', 'character', 'app', 'document'] as CollaborationLibraryGroup[])
     .map(group => ({ group, files: shown.filter(file => collaborationLibraryGroupOf(file) === group) }))
     .filter(section => section.files.length > 0);
@@ -1520,11 +1511,8 @@ const CollaborationFileLibrary: React.FC<{
       </header>
 
       <div className="border-b border-slate-200/70 bg-white px-4 py-3">
-        <label className="flex items-center gap-2 rounded-[14px] bg-slate-100 px-3 py-2.5">
-          <MagnifyingGlass size={16} className="text-slate-400" />
-          <input value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索文件名或协同窗口" className="min-w-0 flex-1 bg-transparent text-[13px] text-slate-700 outline-none placeholder:text-slate-400" />
-          {query && <button type="button" onClick={() => setQuery('')} className="text-slate-400" aria-label="清空搜索"><X size={15} /></button>}
-        </label>
+        <SearchField value={query} onChange={setQuery} aria-label="搜索文件名或协同窗口" placeholder="搜索文件名或协同窗口"
+          className="rounded-[14px] bg-slate-100 text-slate-700" inputClassName="h-10 bg-transparent text-[13px] text-slate-700 outline-none placeholder:text-slate-400" />
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto pb-[max(1.25rem,env(safe-area-inset-bottom))]">
@@ -1544,8 +1532,8 @@ const CollaborationFileLibrary: React.FC<{
         ) : (
           <div className="px-8 py-20 text-center">
             <Folder size={38} weight="duotone" className="mx-auto text-slate-300" />
-            <p className="mt-4 text-sm font-semibold text-slate-500">{query ? '未找到对应内容' : '暂无协同文件或作品'}</p>
-            <p className="mt-1 text-[11px] leading-5 text-slate-400">制作或上传并发送后的文档、美化和角色资料会显示在此处。</p>
+            <p className="mt-4 text-sm font-semibold text-slate-500">{files.length ? '未找到匹配的文件或作品' : '暂无协同文件或作品'}</p>
+            {!files.length && <p className="mt-1 text-[11px] leading-5 text-slate-400">制作或上传并发送后的文档、美化和角色资料会显示在此处。</p>}
           </div>
         )}
         {!loading && files.length > 0 && <p className="px-5 py-4 text-center text-[10px] text-slate-400">点击预览 / 分享 / 导出 · 长按管理文件或作品</p>}
@@ -1585,10 +1573,13 @@ const SessionDrawer: React.FC<{
   onMove: (session: CollaborationSession, categoryId?: string) => void;
   onCreateCategory: (name: string) => void;
   onDeleteCategory: (category: CollaborationCategory) => void;
+  onRetryArchive: (session: CollaborationSession) => void;
+  onArchiveSettled: () => void;
+  dark: boolean;
 }> = ({
   open, sessions, categories, activeSessionId, filter, categoryFilter,
   onFilter, onCategoryFilter, onChoose, onNew, onClose, onArchive, onDelete,
-  onMove, onCreateCategory, onDeleteCategory,
+  onMove, onCreateCategory, onDeleteCategory, onRetryArchive, onArchiveSettled, dark,
 }) => {
   const [categoryName, setCategoryName] = useState('');
   const shown = sessions.filter(session => {
@@ -1632,7 +1623,7 @@ const SessionDrawer: React.FC<{
                   <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-700">{session.title}</span>
                   <span className="text-[9px] text-slate-400">{new Date(session.updatedAt).toLocaleDateString([], { month: 'numeric', day: 'numeric' })}</span>
                 </div>
-                <p className="mt-1 truncate pl-4 text-[11px] text-slate-400">{session.lastMessagePreview || MODE_LABELS[session.mode]}</p>
+                <SessionPreview session={session} />
               </button>
               <div className="mt-2 flex items-center gap-2 pl-4">
                 <select value={session.categoryId || ''} onChange={event => onMove(session, event.target.value || undefined)} className="max-w-[120px] bg-transparent text-[10px] text-slate-400 outline-none">
@@ -1643,6 +1634,7 @@ const SessionDrawer: React.FC<{
                 <button type="button" onClick={() => onArchive(session, !session.archivedAt)} className="text-[10px] text-slate-400 hover:text-slate-700">{session.archivedAt ? '撤销归档' : '归档'}</button>
                 <button type="button" onClick={() => onDelete(session)} className="text-[10px] text-rose-400 hover:text-rose-600">删除</button>
               </div>
+              <SessionArchiveStatus sessionId={session.id} onRetry={() => onRetryArchive(session)} onSettled={onArchiveSettled} dark={dark} />
             </div>
           ))}
           {shown.length === 0 && <div className="px-6 py-16 text-center text-xs text-slate-400">暂无窗口</div>}
@@ -1656,6 +1648,21 @@ const SessionDrawer: React.FC<{
     </>
   );
 };
+
+/** 窗口列表那一行的第二行：这个窗口的回复正在生成、没生成出来，或最后一条消息的预览。 */
+const SessionPreview: React.FC<{ session: CollaborationSession }> = ({ session }) => {
+  const { running, failure } = useGeneration(turnKey(session.id));
+  return (
+    <p className={`mt-1 truncate pl-4 text-[11px] ${failure ? 'text-rose-600' : 'text-slate-400'}`}>
+      {running ? '正在生成' : failure ? '生成失败' : session.lastMessagePreview || MODE_LABELS[session.mode]}
+    </p>
+  );
+};
+
+/** 「总结并归档」在窗口列表那一行的进行中、失败与重试。 */
+const SessionArchiveStatus: React.FC<{ sessionId: string; onRetry: () => void; onSettled: () => void; dark: boolean }> = ({ sessionId, onRetry, onSettled, dark }) => (
+  <GenerationStatus generation={useGeneration(archiveKey(sessionId), { onSettled })} onRetry={onRetry} layout="inline" tone={dark ? 'dark' : 'light'} className="mt-2" />
+);
 
 const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
   open,
@@ -1693,7 +1700,30 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
     [savedSettings, chatApi, apiPresets],
   );
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
-  const [messages, setMessages] = useState<CollaborationMessage[]>([]);
+  const characterIdRef = useRef(character.id);
+  characterIdRef.current = character.id;
+  const activeSessionIdRef = useRef(activeSessionId);
+  activeSessionIdRef.current = activeSessionId;
+  const [messageRows, setMessageRows] = useState<CollaborationMessage[]>([]);
+  // 每个窗口的生成各自独立：换窗口、关闭协同工作或切换角色后，后台那一轮继续跑，结果只写回自己的窗口。
+  const liveTurns = useLiveTurns();
+  const generation = useGeneration(turnKey(activeSessionId ?? ''), {
+    // 发起这一轮的页面可能已经卸载，刷新由当前挂着的页面做
+    onSettled: () => {
+      if (!activeSessionId) return;
+      void reloadMessages(activeSessionId);
+      void reloadSessions();
+      if (libraryOpen) void refreshLibrary();
+    },
+  });
+  const liveTurn = activeSessionId ? liveTurns[activeSessionId] : undefined;
+  const isGenerating = generation.running;
+  const streamingText = liveTurn?.text || '';
+  // 换窗口后、新窗口的消息读出来之前，messageRows 里还是上一个窗口的，按窗口过滤后才能显示和操作。
+  const messages = useMemo(
+    () => messageRows.filter(message => message.sessionId === activeSessionId && !liveTurn?.replacedIds.has(message.id)),
+    [messageRows, activeSessionId, liveTurn?.replacedIds],
+  );
   const [transferOpen, setTransferOpen] = useState(false);
   const [transferIds, setTransferIds] = useState<Set<string>>(new Set());
   const [transferring, setTransferring] = useState(false);
@@ -1720,9 +1750,6 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
   const [pendingAttachments, setPendingAttachments] = useState<PendingAttachment[]>([]);
   const [requestedOutputFormat, setRequestedOutputFormat] = useState<CollaborationArtifactFormat | null>(null);
   const [uploadStatus, setUploadStatus] = useState('');
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [streamingText, setStreamingText] = useState('');
-  const [toolStatus, setToolStatus] = useState('');
   const [loaded, setLoaded] = useState(false);
   const [actionDialog, setActionDialog] = useState<CollaborationDialogState | null>(null);
   const [editingMessage, setEditingMessage] = useState<CollaborationMessage | null>(null);
@@ -1733,7 +1760,6 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
   const [playingVoiceId, setPlayingVoiceId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const abortRef = useRef<AbortController | null>(null);
   const notifyRef = useRef(notify);
   const actionDialogRef = useRef<CollaborationDialogState | null>(null);
   const collaborationAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -1768,7 +1794,7 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
     previousOpenRef.current = open;
     if (!justOpened || !loaded) return;
     setActiveSessionId(null);
-    setMessages([]);
+    setMessageRows([]);
     setDrawerOpen(false);
     setLibraryOpen(false);
     setSettingsOpen(false);
@@ -1809,7 +1835,6 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
 
   useEffect(() => {
     if (open) return;
-    abortCollaborationRequest(abortRef.current, '协同窗口已关闭');
     collaborationAudioRef.current?.pause();
     setPlayingVoiceId(null);
     actionDialogRef.current?.resolve('cancel');
@@ -1817,10 +1842,7 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
     setActionDialog(null);
   }, [open]);
 
-  // Only an actual character switch / sidecar unmount may stop an in-flight
-  // request. Ordinary OSContext rerenders (including API call logging) must not.
   useEffect(() => () => {
-    abortCollaborationRequest(abortRef.current, '协同窗口已关闭');
     actionDialogRef.current?.resolve('cancel');
     actionDialogRef.current = null;
   }, [character.id]);
@@ -1964,12 +1986,12 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
     setEditingMessage(null);
     setEditDraft('');
     if (!activeSessionId) {
-      setMessages([]);
+      setMessageRows([]);
       return;
     }
     let cancelled = false;
     CollaborationStore.listMessages(activeSessionId).then(rows => {
-      if (!cancelled) setMessages(rows);
+      if (!cancelled) setMessageRows(rows);
     }).catch(error => {
       console.error('[Collaboration] messages load failed', error);
       notifyRef.current('此协同窗口暂时无法读取', 'error');
@@ -1981,7 +2003,7 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
     const node = scrollRef.current;
     if (!node) return;
     requestAnimationFrame(() => node.scrollTo({ top: node.scrollHeight, behavior: 'smooth' }));
-  }, [messages.length, streamingText, activeSessionId]);
+  }, [messages.length, streamingText, activeSessionId, generation.failure]);
 
   const createSession = async (mode: CollaborationMode) => {
     const now = Date.now();
@@ -1996,7 +2018,7 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
     await CollaborationStore.saveSession(session);
     setSessions(previous => [session, ...previous]);
     setActiveSessionId(session.id);
-    setMessages([]);
+    setMessageRows([]);
     setDraft('');
     setPendingAttachments([]);
     setShowModePicker(false);
@@ -2005,21 +2027,43 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
     trackEvent('新建协同窗口', { 模式: mode });
   };
 
-  const updateSession = async (session: CollaborationSession) => {
-    await CollaborationStore.saveSession(session);
+  const showSession = (session: CollaborationSession) => {
     setSessions(previous => previous.map(item => item.id === session.id ? session : item).sort((a, b) => b.updatedAt - a.updatedAt));
   };
 
+  /** 按库里最新的窗口资料合并；窗口已删除时返回 undefined，不会写回来。 */
+  const updateSession = async (...args: Parameters<typeof CollaborationStore.updateSession>) => {
+    const updated = await CollaborationStore.updateSession(...args);
+    if (updated) showSession(updated);
+    return updated;
+  };
+
+  const reloadSessions = async () => {
+    try {
+      const rows = await CollaborationStore.listSessions(character.id);
+      if (characterIdRef.current === character.id) setSessions(rows);
+    } catch (error) {
+      console.warn('[Collaboration] sessions reload failed', error);
+    }
+  };
+
+  /** 重读一个窗口的消息；用户此刻不在这个窗口里就不动界面。 */
+  const reloadMessages = async (sessionId: string) => {
+    if (activeSessionIdRef.current !== sessionId) return;
+    try {
+      const rows = await CollaborationStore.listMessages(sessionId);
+      if (activeSessionIdRef.current === sessionId) setMessageRows(rows);
+    } catch (error) {
+      console.error('[Collaboration] messages load failed', error);
+      notifyRef.current('此协同窗口暂时无法读取', 'error');
+    }
+  };
+
   const archiveSession = async (session: CollaborationSession, archived: boolean) => {
-    let memoryAction = archived ? (session.memoryArchivedAt ? '已有' : '跳过') : '不适用';
-    let memoryArchivePatch: Pick<CollaborationSession, 'memoryArchivedAt' | 'memoryArchiveSummary'> = {
-      memoryArchivedAt: session.memoryArchivedAt,
-      memoryArchiveSummary: session.memoryArchiveSummary,
-    };
+    if (getGenerationState(archiveKey(session.id)).status === 'running') return;
     if (archived && !session.memoryArchivedAt) {
       const sessionMessages = await CollaborationStore.listMessages(session.id);
-      const semanticMessages = sessionMessages.filter(message => message.role === 'user' || message.role === 'assistant');
-      if (semanticMessages.length > 0) {
+      if (sessionMessages.some(message => message.role === 'user' || message.role === 'assistant')) {
         const archiveChoice = await requestActionDialog({
           title: '归档本次协同？',
           description: `“${session.title}”归档后仍可在旧记录里找到。是否将本次协同内容整理至 ${character.name} 的记忆？`,
@@ -2030,38 +2074,59 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
           tone: 'warning',
         });
         if (archiveChoice === 'cancel') return;
-        const shouldRemember = archiveChoice === 'confirm';
-        if (shouldRemember) {
-          notify('正在将本次协同整理为一条记忆…', 'info');
-          try {
-            const rawSummary = await summarizeCollaborationForMemory({
-              profile: settings[session.mode],
-              characterId: character.id,
-              characterName: character.name,
-              userName: user.name,
-              sessionTitle: session.title,
-              messages: semanticMessages,
-            });
-            const firstAt = semanticMessages[0].createdAt;
-            const lastAt = semanticMessages[semanticMessages.length - 1].createdAt;
-            const memorySummary = `【${collaborationDateRange(firstAt, lastAt)}，${rawSummary}】`;
-            const memoryResult = await onArchiveToMemory(memorySummary, lastAt, session.id);
-            memoryArchivePatch = { memoryArchivedAt: Date.now(), memoryArchiveSummary: memorySummary };
-            memoryAction = '写入';
-            notify(memoryResult, 'success');
-          } catch (error: any) {
-            notify(`记忆总结失败：${error?.message || '未知错误'}。窗口尚未归档，可重试或选择不写入记忆。`, 'error');
-            return;
-          }
+        if (archiveChoice === 'confirm') {
+          await summarizeAndArchive(session);
+          return;
         }
       }
     }
-    const updated = { ...session, ...memoryArchivePatch, archivedAt: archived ? Date.now() : undefined, updatedAt: Date.now() };
-    await updateSession(updated);
+    try {
+      await finishArchive(session, archived, archived ? (session.memoryArchivedAt ? '已有' : '跳过') : '不适用');
+    } catch (error: any) {
+      console.error('[Collaboration] archive failed', error);
+      notify(`归档失败：${error?.message || '数据写入失败'}`, 'error');
+    }
+  };
+
+  /** 总结成记忆并归档。在窗口列表的那一行显示进行中、失败与重试；离开后照常跑完。 */
+  const summarizeAndArchive = async (session: CollaborationSession) => {
+    const memoryResult = await runGeneration(archiveKey(session.id), '正在将本次协同整理为记忆', async gen => {
+      const semanticMessages = (await CollaborationStore.listMessages(session.id)).filter(message => message.role === 'user' || message.role === 'assistant');
+      const rawSummary = await summarizeCollaborationForMemory({
+        profile: settings[session.mode],
+        characterId: character.id,
+        characterName: character.name,
+        userName: user.name,
+        sessionTitle: session.title,
+        messages: semanticMessages,
+        signal: gen.signal,
+      });
+      const firstAt = semanticMessages[0].createdAt;
+      const lastAt = semanticMessages[semanticMessages.length - 1].createdAt;
+      const memorySummary = `【${collaborationDateRange(firstAt, lastAt)}，${rawSummary}】`;
+      const stillExists = (await CollaborationStore.listSessions(session.charId)).some(item => item.id === session.id);
+      if (!stillExists) throw new Error('该协同窗口已删除。记忆总结未写入。');
+      gen.commit();
+      gen.progress('正在写入记忆');
+      const result = await onArchiveToMemory(memorySummary, lastAt, session.id);
+      await finishArchive(session, true, '写入', { memoryArchivedAt: Date.now(), memoryArchiveSummary: memorySummary });
+      return result;
+    });
+    if (memoryResult) notify(memoryResult, 'success');
+  };
+
+  const finishArchive = async (
+    session: CollaborationSession,
+    archived: boolean,
+    memoryAction: string,
+    memoryArchivePatch: Pick<CollaborationSession, 'memoryArchivedAt' | 'memoryArchiveSummary'> = {},
+  ) => {
+    const updated = await updateSession(session.id, { ...memoryArchivePatch, archivedAt: archived ? Date.now() : undefined, updatedAt: Date.now() });
+    if (!updated) return;
     trackEvent('归档协同窗口', { 动作: archived ? '归档' : '撤销', 记忆: memoryAction });
-    if (archived && session.id === activeSessionId) {
+    if (archived && session.id === activeSessionIdRef.current) {
       setActiveSessionId(null);
-      setMessages([]);
+      setMessageRows([]);
       setShowModePicker(false);
       setShowEntryChooser(true);
     }
@@ -2078,13 +2143,15 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
       tone: 'danger',
     });
     if (choice !== 'confirm') return;
+    stopGeneration(turnKey(session.id));
+    stopGeneration(archiveKey(session.id));
     await CollaborationStore.deleteSession(session.id);
     trackEvent('删除协同窗口');
     const next = sessions.filter(item => item.id !== session.id);
-    setSessions(next);
-    if (activeSessionId === session.id) {
+    setSessions(previous => previous.filter(item => item.id !== session.id));
+    if (activeSessionIdRef.current === session.id) {
       setActiveSessionId(null);
-      setMessages([]);
+      setMessageRows([]);
       setShowEntryChooser(next.length > 0);
       setShowModePicker(next.length === 0);
     }
@@ -2092,7 +2159,7 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
   };
 
   const moveSession = async (session: CollaborationSession, categoryId?: string) => {
-    await updateSession({ ...session, categoryId, updatedAt: Date.now() });
+    await updateSession(session.id, { categoryId, updatedAt: Date.now() });
   };
 
   const createCategory = async (name: string) => {
@@ -2257,7 +2324,7 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
     try {
       await CollaborationStore.deleteLibraryFile(file.assetId);
       setLibraryFiles(previous => previous.filter(item => item.assetId !== file.assetId));
-      setMessages(previous => previous.map(message => ({
+      setMessageRows(previous => previous.map(message => ({
         ...message,
         attachments: message.attachments?.filter(attachment => attachment.assetId !== file.assetId),
       })));
@@ -2275,7 +2342,7 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
     setMakerSaving(true);
     setMakerOpen(false);
     try {
-      await updateSession({ ...activeSession, makerKind: next.makerKind, updatedAt: Date.now() });
+      await updateSession(activeSession.id, { makerKind: next.makerKind, updatedAt: Date.now() });
       setDraft(next.draft);
       if (next.makerKind) trackEvent('选择协同制作类型', { 类型: analyticsMakerKind(next.makerKind) });
       else notify('已取消制作，后续不再附加制作要求', 'info');
@@ -2323,7 +2390,9 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
     sessionAtStart: CollaborationSession,
     requestMessages: CollaborationMessage[],
     latestUserMessage: CollaborationMessage,
+    replacedMessages: CollaborationMessage[] = [],
   ) => {
+    const sessionId = sessionAtStart.id;
     const profile = settings[sessionAtStart.mode];
     if (!isCollaborationApiConfigured(profile)) {
       setSettingsOpen(true);
@@ -2331,14 +2400,13 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
       return;
     }
 
-    const abortController = new AbortController();
-    abortRef.current = abortController;
-    setIsGenerating(true);
-    setToolStatus('');
-    setStreamingText('');
+    if (getGenerationState(turnKey(sessionId)).status === 'running') return;
+    const replacedIds = new Set(replacedMessages.map(message => message.id));
+    lastTurnUserMessage.set(sessionId, latestUserMessage.id);
+    setLiveTurn(sessionId, { text: '', replacedIds });
     const taskText = collaborationMessageTaskText(latestUserMessage);
-    let startedSession = sessionAtStart;
-    try {
+    const waitingLabel = `${character.name} 正在处理`;
+    await runGeneration(turnKey(sessionId), waitingLabel, async gen => {
       let contextSnapshot = sessionAtStart.contextSnapshot || '';
       let liveChatContext: CollaborationContextMessage[] = [];
       const chatContextChoice = settings.recentChatContextCount ?? 'configured';
@@ -2396,21 +2464,20 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
         messages: requestMessages,
         taskText,
       });
-      const nextTitle = sessionAtStart.title === '新的协同'
-        ? shortPreview(latestUserMessage.content || latestUserMessage.attachments?.[0]?.name || '新的协同', 28)
-        : sessionAtStart.title;
-      startedSession = {
-        ...sessionAtStart,
-        title: nextTitle,
+      const startedSession = await updateSession(sessionId, latest => ({
+        title: latest.title === '新的协同'
+          ? shortPreview(latestUserMessage.content || latestUserMessage.attachments?.[0]?.name || '新的协同', 28)
+          : latest.title,
         contextSnapshot,
         focusedSnapshotWithoutThinking: sessionAtStart.mode === 'focused' ? true : undefined,
         // Pre-upgrade sessions may contain a frozen transcript. Clear it once
         // touched; the current request uses liveChatContext directly instead.
         chatContextSnapshot: undefined,
         updatedAt: Date.now(),
-        lastMessagePreview: collaborationMessagePreview(latestUserMessage),
-      };
-      await updateSession(startedSession);
+        // 重新生成没成时旧回复还在，预览照旧
+        ...(replacedMessages.length ? {} : { lastMessagePreview: collaborationMessagePreview(latestUserMessage) }),
+      }));
+      if (!startedSession) return;
 
       const reply = await runCollaborationTurn({
         profile,
@@ -2418,12 +2485,12 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
           ? contextSnapshot + collaborationThinkingPrompt(liveHistory.character, user)
           : contextSnapshot,
         messages: requestMessages,
-        signal: abortController.signal,
-        onDelta: setStreamingText,
+        signal: gen.signal,
+        onDelta: text => { if (!gen.signal.aborted) setLiveTurn(sessionId, { text, replacedIds }); },
         characterId: character.id,
         characterName: character.name,
         userName: user.name,
-        onStatus: setToolStatus,
+        onStatus: status => gen.progress(status || waitingLabel),
         makerKind: startedSession.makerKind,
         chatContextSnapshot: liveChatContext,
         thinkingEnabled: !!character.showThinkingChain,
@@ -2433,23 +2500,16 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
       const parsedInstallables = parseInstallableArtifactBlocks(parsedFiles.visibleText);
       const visibleReply = sanitizeCollaborationRichOutputSource(normalizeCollaborationVisibleText(parsedInstallables.visibleText));
       const generatedAttachments: CollaborationAttachment[] = [];
+      const generatedAssets: CollaborationAssetRecord[] = [];
       for (const artifact of parsedFiles.artifacts) {
         const materialized = await materializeArtifact(artifact);
-        await CollaborationStore.saveAsset({ id: materialized.attachment.assetId, blob: materialized.blob, createdAt: Date.now() });
+        generatedAssets.push({ id: materialized.attachment.assetId, blob: materialized.blob, createdAt: Date.now() });
         generatedAttachments.push(materialized.attachment);
       }
       for (const artifact of parsedInstallables.artifacts) {
         const materialized = materializeInstallableArtifact(artifact);
-        await CollaborationStore.saveAsset({ id: materialized.attachment.assetId, blob: materialized.blob, createdAt: Date.now() });
+        generatedAssets.push({ id: materialized.attachment.assetId, blob: materialized.blob, createdAt: Date.now() });
         generatedAttachments.push(materialized.attachment);
-      }
-      if (generatedAttachments.length > 0) {
-        const hasInstallable = generatedAttachments.some(attachment => attachment.kind === 'installable');
-        const hasFile = generatedAttachments.some(attachment => attachment.kind !== 'installable');
-        trackEvent('协同生成文件', {
-          结果: hasInstallable && hasFile ? '文件和作品' : hasInstallable ? '可安装作品' : '文件',
-          数量: bucketFewCount(generatedAttachments.length),
-        });
       }
       const assistantMessage: CollaborationMessage = {
         id: collaborationId('message'),
@@ -2460,37 +2520,39 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
         createdAt: Date.now(),
         attachments: generatedAttachments,
       };
-      await CollaborationStore.saveMessage(assistantMessage);
-      setMessages([...requestMessages, assistantMessage]);
-      await updateSession({
-        ...startedSession,
-        updatedAt: assistantMessage.createdAt,
-        lastMessagePreview: collaborationMessagePreview(assistantMessage),
+      gen.commit();
+      // 新回复完整到手，这时才删被它替换的旧消息。
+      const committed = await CollaborationStore.commitTurn({
+        sessionId,
+        message: assistantMessage,
+        assets: generatedAssets,
+        replacedIds: replacedMessages.map(message => message.id),
+        patch: { updatedAt: assistantMessage.createdAt, lastMessagePreview: collaborationMessagePreview(assistantMessage) },
       });
-      if (libraryOpen) void refreshLibrary();
-    } catch (error: any) {
-      const stopped = abortController.signal.aborted || /abort/i.test(error?.message || '');
-      const systemMessage: CollaborationMessage = {
-        id: collaborationId('message'),
-        sessionId: sessionAtStart.id,
-        role: 'system',
-        content: stopped ? '已停止本次生成。' : `生成失败：${error?.message || 'API 请求失败'}`,
-        createdAt: Date.now(),
-      };
-      await CollaborationStore.saveMessage(systemMessage);
-      setMessages([...requestMessages, systemMessage]);
-      await updateSession({
-        ...startedSession,
-        updatedAt: systemMessage.createdAt,
-        lastMessagePreview: collaborationMessagePreview(systemMessage),
-      });
-      if (!stopped) notify(error?.message || '协同请求失败', 'error');
-    } finally {
-      if (abortRef.current === abortController) abortRef.current = null;
-      setIsGenerating(false);
-      setToolStatus('');
-      setStreamingText('');
+      if (!committed) return;
+      showSession(committed);
+      if (generatedAttachments.length > 0) {
+        const hasInstallable = generatedAttachments.some(attachment => attachment.kind === 'installable');
+        const hasFile = generatedAttachments.some(attachment => attachment.kind !== 'installable');
+        trackEvent('协同生成文件', {
+          结果: hasInstallable && hasFile ? '文件和作品' : hasInstallable ? '可安装作品' : '文件',
+          数量: bucketFewCount(generatedAttachments.length),
+        });
+      }
+    });
+    setLiveTurn(sessionId, null);
+  };
+
+  /** 失败处的重试：从原来那条用户消息重新生成，不重复写入，也不再确认。 */
+  const retryTurn = async () => {
+    if (!activeSession) return;
+    const rows = await CollaborationStore.listMessages(activeSession.id);
+    const index = rows.findIndex(message => message.id === lastTurnUserMessage.get(activeSession.id));
+    if (index < 0) {
+      generation.dismiss();
+      return;
     }
+    await generateCollaborationReply(activeSession, rows.slice(0, index + 1), rows[index], rows.slice(index + 1));
   };
 
   const send = async () => {
@@ -2516,8 +2578,9 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
     };
     await persistPendingAttachments();
     await CollaborationStore.saveMessage(userMessage);
-    const nextMessages = [...messages, userMessage];
-    setMessages(nextMessages);
+    // 刚换过来的窗口可能还没读完消息，上文以库里的为准。
+    const nextMessages = await CollaborationStore.listMessages(activeSession.id);
+    if (activeSessionIdRef.current === activeSession.id) setMessageRows(nextMessages);
     setDraft('');
     setPendingAttachments([]);
     setRequestedOutputFormat(null);
@@ -2551,9 +2614,9 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
     const choice = await requestActionDialog({
       title: '重新生成上一轮回复？',
       description: hasReplyAttachments
-        ? `上一轮的 ${replacedMessages.length} 条回复及其中生成的文件与作品将从「协同文件与作品」移除，并重新生成。`
+        ? `新回复生成后，将替换上一轮的 ${replacedMessages.length} 条回复，其中生成的文件与作品会从「协同文件与作品」移除。中途停止或生成失败时保留原回复。`
         : replacedMessages.length > 0
-          ? `将删除上一轮的 ${replacedMessages.length} 条回复并重新生成。`
+          ? `新回复生成后，将替换上一轮的 ${replacedMessages.length} 条回复。中途停止或生成失败时保留原回复。`
           : '将基于最后一条用户消息重新发起一次回复生成。',
       detail: hasReplyAttachments
         ? '已发送至 ChatApp 的附件仍可打开；此操作不可撤销。'
@@ -2563,13 +2626,10 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
       tone: hasReplyAttachments ? 'danger' : 'warning',
     });
     if (choice !== 'confirm') return;
-    await CollaborationStore.deleteMessages(replacedMessages.map(message => message.id));
-    setMessages(requestMessages);
-    if (libraryOpen && hasReplyAttachments) void refreshLibrary();
     trackEvent('重新生成协同回复', {
-      上次结果: replacedMessages.some(message => message.role === 'assistant') ? '已完成' : replacedMessages.length > 0 ? '失败或停止' : '无回复',
+      上次结果: replacedMessages.some(message => message.role === 'assistant') ? '已完成' : generation.failure || replacedMessages.length > 0 ? '失败或停止' : '无回复',
     });
-    await generateCollaborationReply(activeSession, requestMessages, latestUserMessage);
+    await generateCollaborationReply(activeSession, requestMessages, latestUserMessage, replacedMessages);
   };
 
   const copyMessage = async (message: CollaborationMessage) => {
@@ -2602,7 +2662,7 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
     if (droppedMessages.length > 0) {
       const choice = await requestActionDialog({
         title: '保存修改并重新生成？',
-        description: `此条之后的 ${droppedMessages.length} 条对话及相关生成文件将被永久移除。`,
+        description: `新回复生成后，此条之后的 ${droppedMessages.length} 条对话及相关生成文件将被永久移除。中途停止或生成失败时保留原对话。`,
         detail: droppedMessages.some(m => (m.attachments?.length ?? 0) > 0)
           ? '其中生成的文件与作品会从「协同文件与作品」移除；已发送至 ChatApp 的附件仍可打开。此操作不可撤销。'
           : '此操作不可撤销。',
@@ -2615,34 +2675,26 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
     setEditSaving(true);
     try {
       const updatedMessage: CollaborationMessage = { ...editingMessage, content };
-      await CollaborationStore.saveMessage(updatedMessage);
+      const latestMessage = updatedMessage.role === 'user' || messageIndex === messages.length - 1 ? updatedMessage : messages[messages.length - 1];
+      // 先存下改过的文字；此条之后的旧对话等新回复到手才删。
+      const updatedSession = await CollaborationStore.commitTurn({
+        sessionId: activeSession.id,
+        message: updatedMessage,
+        patch: { updatedAt: Date.now(), lastMessagePreview: collaborationMessagePreview(latestMessage) },
+      });
+      if (!updatedSession) throw new Error('该协同窗口已不存在');
+      showSession(updatedSession);
+      setMessageRows(previous => previous.map(message => message.id === updatedMessage.id ? updatedMessage : message));
       if (updatedMessage.role === 'user') {
-        await CollaborationStore.deleteMessages(droppedMessages.map(message => message.id));
         const requestMessages = [...messages.slice(0, messageIndex), updatedMessage];
-        setMessages(requestMessages);
-        const updatedSession = {
-          ...activeSession,
-          updatedAt: Date.now(),
-          lastMessagePreview: collaborationMessagePreview(updatedMessage),
-        };
-        await updateSession(updatedSession);
         setEditingMessage(null);
         setEditDraft('');
-        if (libraryOpen) void refreshLibrary();
         trackEvent('编辑协同消息', { 角色: 'user', 后续移除: bucketFewCount(droppedMessages.length) });
         notify('消息已修改，正在重新生成', 'success');
-        await generateCollaborationReply(updatedSession, requestMessages, updatedMessage);
+        await generateCollaborationReply(updatedSession, requestMessages, updatedMessage, droppedMessages);
         return;
       }
 
-      const nextMessages = messages.map(message => message.id === updatedMessage.id ? updatedMessage : message);
-      setMessages(nextMessages);
-      const latestMessage = nextMessages[nextMessages.length - 1];
-      await updateSession({
-        ...activeSession,
-        updatedAt: Date.now(),
-        lastMessagePreview: collaborationMessagePreview(latestMessage),
-      });
       setEditingMessage(null);
       setEditDraft('');
       trackEvent('编辑协同消息', { 角色: updatedMessage.role });
@@ -2682,10 +2734,9 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
     await CollaborationStore.deleteMessages(rowsToDelete.map(row => row.id));
     const deletedIds = new Set(rowsToDelete.map(row => row.id));
     const remainingMessages = messages.filter(row => !deletedIds.has(row.id));
-    setMessages(remainingMessages);
+    setMessageRows(previous => previous.filter(row => !deletedIds.has(row.id)));
     const lastMessage = remainingMessages[remainingMessages.length - 1];
-    await updateSession({
-      ...activeSession,
+    await updateSession(activeSession.id, {
       updatedAt: Date.now(),
       lastMessagePreview: collaborationMessagePreview(lastMessage),
     });
@@ -2870,10 +2921,11 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
                     ? streamingRichOutput.text
                       ? <CollaborationMarkdownView content={streamingRichOutput.text} />
                       : <span className="flex items-center gap-2 text-sm text-slate-400"><SpinnerGap size={16} className="animate-spin" />{streamingRichLabel}</span>
-                    : <span className="flex items-center gap-2 text-sm text-slate-400"><SpinnerGap size={16} className="animate-spin" />{toolStatus || `${character.name} 正在处理`}</span>}
+                    : <span className="flex items-center gap-2 text-sm text-slate-400"><SpinnerGap size={16} className="animate-spin" />{generation.label}</span>}
                 </div>
               </div>
             )}
+            {generation.failure && <GenerationStatus generation={generation} onRetry={() => void retryTurn()} tone={dark ? 'dark' : 'light'} className="mx-4 my-2" />}
           </div>
 
           <div className="collab-ui-composer relative z-20 shrink-0 border-t border-white/70 bg-white/82 px-3 pb-[max(.75rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-xl">
@@ -2925,7 +2977,7 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
                 className="max-h-32 min-h-9 min-w-0 flex-1 resize-none bg-transparent px-1 py-2 text-[15px] leading-5 text-slate-800 outline-none placeholder:text-slate-400"
               />
               {isGenerating ? (
-                <button type="button" onClick={() => abortCollaborationRequest(abortRef.current, '用户已停止生成')} className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-900 text-white active:scale-95" aria-label="停止生成"><Stop size={15} weight="fill" /></button>
+                <button type="button" onClick={generation.stop} disabled={!generation.canStop} className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-900 text-white active:scale-95" aria-label="停止生成"><Stop size={15} weight="fill" /></button>
               ) : (
                 <button type="button" onClick={() => void send()} disabled={makerSaving || (!draft.trim() && pendingAttachments.length === 0) || !!uploadStatus} className="collab-primary-action grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-900 text-white disabled:bg-slate-200 disabled:text-slate-400 active:scale-95" aria-label="发送"><PaperPlaneRight size={18} weight="fill" /></button>
               )}
@@ -2964,6 +3016,9 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
         onClose={() => setDrawerOpen(false)}
         onArchive={(session, archived) => void archiveSession(session, archived)}
         onDelete={session => void deleteSession(session)}
+        onRetryArchive={session => void summarizeAndArchive(session)}
+        onArchiveSettled={() => void reloadSessions()}
+        dark={dark}
         onMove={(session, categoryId) => void moveSession(session, categoryId)}
         onCreateCategory={name => void createCategory(name)}
         onDeleteCategory={category => void deleteCategory(category)}

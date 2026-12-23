@@ -24,10 +24,13 @@ import { DB } from '../utils/db';
 import { getChibi } from '../utils/vrWorld/chibi';
 import TokenImg from '../components/os/TokenImg';
 import { WorldScheduler, toTickEntries } from '../utils/worldHome/scheduler';
-import { isWorldRunning, injectWorldCard } from '../utils/worldHome/engine';
+import { getWorldProgress, isWorldRunning, injectWorldCard, mergeRelationshipEdits, retryWorldChapter } from '../utils/worldHome/engine';
 import { worldTimeLabel, worldTzLabel, isNightWorld, houseOf, NARRATIVE_STYLES, buildNpcRollPrompt, parseRolledNpcs, realObserveTarget, clampRealClockToNow, migrateWorldDaySegs, SEGMENTS_PER_DAY } from '../utils/worldHome/prompts';
 import { COMMON_TIMEZONES } from '../utils/timezone';
-import { SIM_CHAPTER_DAYS, SIM_CHAPTER_CLOCKS } from '../utils/worldHome/chapters';
+import { chapterDays, dueChapterClock, SIM_CHAPTER_DAYS, SIM_CHAPTER_CLOCKS } from '../utils/worldHome/chapters';
+import { getWorldRetry, setWorldRetry, throwWorldIssue, worldRunKey } from '../utils/worldHome/worldRuns';
+import { useGeneration } from '../hooks/useGeneration';
+import GenerationStatus from '../components/os/GenerationStatus';
 import { dmThreadsOf, groupThreadOf } from '../utils/worldHome/threads';
 import { safeFetchJson, extractContent } from '../utils/safeApi';
 import { WORLD_API_KEY, WORLD_CUSTOM_STYLE_KEY } from '../utils/worldHome/localBackup';
@@ -590,6 +593,9 @@ const PhoneModal: React.FC<{
 // ============================================================
 // 编辑器
 // ============================================================
+/** 生成好、还没并进草稿的 NPC：等待时离开编辑页，回来再并入。 */
+const rolledNpcs = new Map<string, WorldProfile['npcs']>();
+
 const WorldEditor: React.FC<{
     draft: WorldProfile;
     characters: CharacterProfile[];
@@ -609,16 +615,23 @@ const WorldEditor: React.FC<{
     const members = useMemo(() => w.memberIds.map(id => characters.find(c => c.id === id)).filter(Boolean) as CharacterProfile[], [w.memberIds, characters]);
 
     // AI roll NPC
-    const [rolling, setRolling] = useState(false);
+    const takeRolled = useCallback(() => {
+        const fresh = rolledNpcs.get(draft.id);
+        if (!fresh) return;
+        rolledNpcs.delete(draft.id);
+        // 等待期间 NPC 仍可增删改，并进当前的名单
+        setW(prev => ({ ...prev, npcs: [...prev.npcs, ...fresh.filter(n => !prev.npcs.some(x => x.name === n.name))] }));
+    }, [draft.id]);
+    useEffect(takeRolled, [takeRolled]);
+    const roll = useGeneration(`world:roll:${draft.id}`, { onSettled: takeRolled });
     const rollNpcs = async () => {
         const api = w.api?.baseUrl ? w.api : apiConfig;
-        if (!api?.baseUrl) { addToast('暂无可用的 API，请先在「设置」中配置，或为此世界选择预设', 'error'); return; }
-        setRolling(true);
         trackEvent('用 AI roll 出 NPC');
-        try {
+        const count = await roll.run('正在 roll NPC', async gen => {
+            if (!api?.baseUrl) throw new Error('尚未配置可用的 API。请在家园 API 设置或系统设置中配置后重试。');
             const baseUrl = api.baseUrl.replace(/\/+$/, '');
             const data = await safeFetchJson(`${baseUrl}/chat/completions`, {
-                method: 'POST',
+                method: 'POST', signal: gen.signal,
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${api.apiKey || 'sk-none'}` },
                 body: JSON.stringify({
                     model: api.model,
@@ -633,14 +646,12 @@ const WorldEditor: React.FC<{
                 }),
             }, 2, 0, { appName: '家园', purpose: `roll NPC · ${w.name || '新世界'}` });
             const rolled = parseRolledNpcs(extractContent(data), w.npcs.map(n => n.name));
-            if (rolled.length === 0) { addToast('这次没 roll 出新的，再试一次？', 'error'); return; }
-            upd({ npcs: [...w.npcs, ...rolled.map(n => ({ id: genId('npc'), name: n.name, persona: n.persona, emoji: n.emoji }))] });
-            addToast(`roll 到 ${rolled.length} 个 NPC，可以再改`, 'success');
-        } catch (e) {
-            addToast('roll 失败了，检查下 API', 'error');
-        } finally {
-            setRolling(false);
-        }
+            if (rolled.length === 0) throw new Error('这次没有 roll 出新的 NPC。请重试。');
+            gen.commit();
+            rolledNpcs.set(draft.id, rolled.map(n => ({ id: genId('npc'), name: n.name, persona: n.persona, emoji: n.emoji })));
+            return rolled.length;
+        });
+        if (count) addToast(`roll 到 ${count} 个 NPC，可以再改`, 'success');
     };
 
     // 自定义文风收藏
@@ -915,14 +926,15 @@ const WorldEditor: React.FC<{
                 <div className="flex items-center justify-between gap-2">
                     <div className={labelCls}>NPC（无记忆，只为撑世界观）</div>
                     <div className="flex items-center gap-1.5 shrink-0">
-                        <button onClick={rollNpcs} disabled={rolling}
+                        <button onClick={() => void rollNpcs()} disabled={roll.running}
                             className="text-[11px] px-2.5 py-1 rounded-lg bg-violet-100 text-violet-700 font-bold flex items-center gap-1 border border-violet-200 disabled:opacity-50 active:scale-95 transition-transform">
-                            <Sparkle size={12} weight="fill" />{rolling ? 'roll 中…' : 'AI roll'}</button>
+                            <Sparkle size={12} weight="fill" />{roll.running ? 'roll 中…' : 'AI roll'}</button>
                         <button onClick={() => upd({ npcs: [...w.npcs, { id: genId('npc'), name: '', persona: '', emoji: '🙂' }] })}
                             className="text-[11px] px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800 font-bold flex items-center gap-1 border border-amber-200"><Plus size={12} weight="bold" />NPC</button>
                     </div>
                 </div>
                 <div className="text-[10px] text-stone-400 leading-snug -mt-1">AI roll：让模型读一遍世界观和角色们的人设，自动配几个贴合的配角，可再手动改。</div>
+                <GenerationStatus generation={roll} onRetry={() => void rollNpcs()} layout="inline" />
                 {w.npcs.map(n => (
                     <div key={n.id} className="rounded-xl border border-stone-200 bg-white p-2.5 space-y-1.5">
                         <div className="flex items-center gap-2">
@@ -1216,10 +1228,10 @@ const WorldView: React.FC<{
     onBack?: () => void;
     topSafe?: boolean;
 }> = ({ world, characters, onEdit, onWorldUpdated, onBack, topSafe }) => {
-    const { addToast } = useOS();
+    const { addToast, apiConfig } = useOS();
     const [episodes, setEpisodes] = useState<WorldEpisode[]>([]);
     const [progress, setProgress] = useState<{ done: number; total: number; charName?: string } | null>(
-        isWorldRunning(world.id) ? { done: 0, total: world.memberIds.length } : null
+        () => getWorldProgress(world.id) ?? null
     );
     const [openHouseId, setOpenHouseId] = useState<string | null>(null);
     const [openEpisodeId, setOpenEpisodeId] = useState<string | null>(null);
@@ -1229,6 +1241,13 @@ const WorldView: React.FC<{
     const [phoneView, setPhoneView] = useState<{ ownerId: string; tab?: 'feed' | 'dm' | 'group' } | null>(null);
     const [rerollTarget, setRerollTarget] = useState<{ charId: string; charName: string } | null>(null);
     const [rerollDir, setRerollDir] = useState('');
+    // 重写方向留到重演成功；换一名角色才清空
+    const [rerollDirFor, setRerollDirFor] = useState('');
+    const openReroll = (charId: string, charName: string) => {
+        if (rerollDirFor !== charId) setRerollDir('');
+        setRerollDirFor(charId);
+        setRerollTarget({ charId, charName });
+    };
 
     const members = useMemo(() => world.memberIds.map(id => characters.find(c => c.id === id)).filter(Boolean) as CharacterProfile[], [world.memberIds, characters]);
     const latest = episodes[0];
@@ -1238,8 +1257,7 @@ const WorldView: React.FC<{
     // sim（模拟时间）：章节进度 + 已结的卷
     const isSim = world.timeMode === 'sim';
     const chapters = useMemo(() => (world.chapters || []).slice().sort((a, b) => b.index - a.index), [world.chapters]);
-    const daysIntoChapter = Math.floor((world.storyClock - (world.simSummarizedClock || 0)) / 3);
-    const daysToNextChapter = Math.max(0, SIM_CHAPTER_DAYS - daysIntoChapter);
+    const { passed: daysIntoChapter, left: daysToNextChapter } = chapterDays(world);
 
     const loadEpisodes = useCallback(async () => {
         setEpisodes(await DB.getWorldEpisodes(world.id, 30));
@@ -1247,11 +1265,16 @@ const WorldView: React.FC<{
 
     useEffect(() => { loadEpisodes(); }, [loadEpisodes]);
 
+    // 用户点的观测、重演、补写；离线推进只有 progress，不能停
+    const generation = useGeneration(worldRunKey(world.id), { onSettled: () => { loadEpisodes(); onWorldUpdated(); } });
+    const busy = generation.running || !!progress;
+
     useEffect(() => {
         const onStart = (e: any) => { if (e.detail?.worldId === world.id) setProgress({ done: 0, total: e.detail.total || members.length }); };
         const onBeat = (e: any) => { if (e.detail?.worldId === world.id) setProgress({ done: e.detail.done || 0, total: e.detail.total || members.length, charName: e.detail.charName }); };
-        const onDone = (e: any) => { if (e.detail?.worldId === world.id) { loadEpisodes(); onWorldUpdated(); } };
-        const onEnd = (e: any) => { if (e.detail?.worldId === world.id) setProgress(null); };
+        const onDone = (e: any) => { if (e.detail?.worldId === world.id) { setRerollDir(''); setRerollDirFor(''); } };
+        // 中途出错的一轮也可能已存下一部分，所以在结束时统一刷新
+        const onEnd = (e: any) => { if (e.detail?.worldId === world.id) { setProgress(null); loadEpisodes(); onWorldUpdated(); } };
         const onChapterStart = (e: any) => { if (e.detail?.worldId === world.id) addToast(`满 ${SIM_CHAPTER_DAYS} 天了，正在结第 ${e.detail.index} 卷…`, 'success'); };
         const onChapterDone = (e: any) => { if (e.detail?.worldId === world.id) { addToast(`第 ${e.detail.index} 卷总结好了，去翻翻这些天的故事`, 'success'); onWorldUpdated(); } };
         window.addEventListener('world-episode-start', onStart);
@@ -1271,14 +1294,13 @@ const WorldView: React.FC<{
     }, [world.id, members.length, loadEpisodes, onWorldUpdated, addToast]);
 
     const observe = () => {
-        if (isWorldRunning(world.id)) { addToast('这一轮还在演绎中', 'error'); return; }
+        if (busy || isWorldRunning(world.id)) { addToast('这一轮还在演绎中', 'error'); return; }
         if (members.length === 0) { addToast('这个世界还没有住进角色', 'error'); return; }
         // 真实时间：跟着现实早/中/晚走，已追上现实就先等等（过去错过的当天可补、隔天补不了）
         if (world.timeMode !== 'sim' && !realObserveTarget(world)) {
             addToast('已经跟上现实时间啦——等过了这一段（早/中/晚/凌晨）再来观测', 'info');
             return;
         }
-        setProgress({ done: 0, total: members.length });
         WorldScheduler.triggerNow(world.id);
         trackEvent('触发一轮世界观测');
         addToast(world.timeMode === 'sim' ? '观测开始——世界推进一段（早/中/晚/凌晨），可以先去做别的' : '观测开始——演绎现实中刚过去的这一段，可以先去做别的', 'success');
@@ -1286,14 +1308,29 @@ const WorldView: React.FC<{
 
     // 单个角色重 roll（仅对最新一轮）：派发事件给 OSContext 用完整 deps 重演这一拍
     const doReroll = (charId: string, charName: string, direction: string) => {
-        if (isWorldRunning(world.id)) { addToast('还在演绎中，稍等', 'error'); return; }
+        if (busy || isWorldRunning(world.id)) { addToast('还在演绎中，稍等', 'error'); return; }
         if (!latest) { addToast('还没有可重演的一轮', 'error'); return; }
-        setProgress({ done: 0, total: 1, charName });
         window.dispatchEvent(new CustomEvent('world-reroll-request', { detail: { worldId: world.id, charId, episodeId: latest.id, direction: direction.trim() || undefined } }));
         trackEvent('重演某个角色这一段');
-        addToast(`正在重演 ${charName} 这一段…`, 'success');
-        setRerollTarget(null); setRerollDir('');
+        setRerollTarget(null);
     };
+
+    const retry = getWorldRetry(world.id);
+    const dueChapter = (dueChapterClock(world) ?? 0) / SIM_CHAPTER_CLOCKS;
+    const retryChapter = () => {
+        setWorldRetry(world.id, { kind: 'chapter' });
+        void generation.run('正在补写总结', async gen => throwWorldIssue(world.id, await retryWorldChapter({ world, characters, apiConfig, gen })));
+    };
+    const retryRun = retry.kind === 'npc' ? undefined
+        : retry.kind === 'chapter' ? retryChapter
+        : retry.kind === 'reroll' ? () => doReroll(retry.charId, retry.charName, retry.direction || '')
+        : observe;
+    const failureLead = retry.kind === 'npc' ? '这一段已经演完，只是镇上的人没有动静。'
+        : retry.kind === 'chapter' ? `这一段已经演完，第 ${dueChapter} 卷总结还没写成。原文都在，下次观测时会再补。`
+        : retry.kind === 'reroll' ? (latest?.failedCharIds?.includes(retry.charId)
+            ? `${retry.charName} 这一段还是没演出来。` : `${retry.charName} 这一段没有重演成，原来的记录还在。`)
+        : undefined;
+    const hasMissing = !!latest?.failedCharIds?.length;
 
     // 手动补发漏掉的观测卡片；重演会自动原地同步已有卡片。
     const injectBeatToChat = async (charId: string) => {
@@ -1326,8 +1363,8 @@ const WorldView: React.FC<{
     const nameOf = (id: string) => members.find(m => m.id === id)?.name || world.npcs.find(n => n.id === id)?.name || '?';
 
     /** 修改世界并刷新（决策/伏笔引爆都走这里）。 */
-    const mutateWorld = async (updates: Partial<WorldProfile>) => {
-        await DB.updateWorld(world.id, { ...updates, updatedAt: Date.now() });
+    const mutateWorld = async (change: (latest: WorldProfile) => Partial<WorldProfile>) => {
+        await DB.updateWorld(world.id, latest => ({ ...change(latest), updatedAt: Date.now() }));
         onWorldUpdated();
     };
 
@@ -1335,82 +1372,73 @@ const WorldView: React.FC<{
     const applyContentEdit = async (target: WHEditTarget, newText: string | null) => {
         if (target.type === 'comment') {
             // 朋友圈评论删除：feedReactions[key].comments 按下标删一条；删空了就把整条反应去掉
-            const rx = world.feedReactions?.[target.key];
-            if (!rx) return;
-            const comments = rx.comments.filter((_, i) => i !== target.idx);
-            const fr = { ...world.feedReactions };
-            if (comments.length === 0 && !rx.likes) delete fr[target.key];
-            else fr[target.key] = { ...rx, comments };
-            await DB.updateWorld(world.id, { feedReactions: fr, updatedAt: Date.now() });
-            onWorldUpdated();
+            await mutateWorld(latest => {
+                const rx = latest.feedReactions?.[target.key];
+                if (!rx) return {};
+                const comments = rx.comments.filter((_, i) => i !== target.idx);
+                const fr = { ...latest.feedReactions };
+                if (comments.length === 0 && !rx.likes) delete fr[target.key];
+                else fr[target.key] = { ...rx, comments };
+                return { feedReactions: fr };
+            });
             addToast('已删除', 'success');
             return;
         }
         if (target.type === 'post' || target.type === 'memo') {
             const ep = episodes.find(e => e.round === target.round);
-            const beat = ep?.beats.find(b => b.charId === target.charId);
-            if (!ep || !beat) return;
-            let newBeat: WorldCharBeat;
-            let reactionUpdate: WorldProfile['feedReactions'] | undefined;
-            if (target.type === 'post') {
-                const posts = [...(beat.phone?.posts || [])];
-                if (target.idx < 0 || target.idx >= posts.length) return;
-                if (newText === null) {
-                    posts.splice(target.idx, 1);
+            if (!ep) return;
+            const committed = await DB.commitWorldEpisode(world.id, ep.id, (latest, stored) => {
+                const beat = stored?.beats.find(b => b.charId === target.charId);
+                if (!stored || !beat) return null;
+                const list = [...((target.type === 'post' ? beat.phone?.posts : beat.memo) || [])];
+                if (target.idx < 0 || target.idx >= list.length) return null;
+                if (newText === null) list.splice(target.idx, 1);
+                else list[target.idx] = newText;
+                if (target.type === 'post' && newText === null && latest.feedReactions) {
                     // 该动态的点赞/评论按 idx 关联，删一条后把高位的往下挪一格
-                    if (world.feedReactions) {
-                        const fr = { ...world.feedReactions };
-                        delete fr[`${target.round}_${target.charId}_${target.idx}`];
-                        for (let i = target.idx + 1; i <= posts.length; i++) {
-                            const oldK = `${target.round}_${target.charId}_${i}`;
-                            if (fr[oldK]) { fr[`${target.round}_${target.charId}_${i - 1}`] = fr[oldK]; delete fr[oldK]; }
-                        }
-                        reactionUpdate = fr;
+                    const fr = { ...latest.feedReactions };
+                    const keyOf = (i: number) => `${target.round}_${target.charId}_${i}`;
+                    delete fr[keyOf(target.idx)];
+                    for (let i = target.idx + 1; i <= list.length; i++) {
+                        if (fr[keyOf(i)]) { fr[keyOf(i - 1)] = fr[keyOf(i)]; delete fr[keyOf(i)]; }
                     }
-                } else {
-                    posts[target.idx] = newText;
+                    latest.feedReactions = fr;
                 }
-                newBeat = { ...beat, phone: { ...beat.phone, posts } };
-            } else {
-                const memo = [...(beat.memo || [])];
-                if (target.idx < 0 || target.idx >= memo.length) return;
-                if (newText === null) memo.splice(target.idx, 1);
-                else memo[target.idx] = newText;
-                newBeat = { ...beat, memo };
-            }
-            const updatedEp: WorldEpisode = { ...ep, beats: ep.beats.map(b => b.charId === target.charId ? newBeat : b) };
-            await DB.saveWorldEpisode(updatedEp);
-            if (reactionUpdate) await DB.updateWorld(world.id, { feedReactions: reactionUpdate, updatedAt: Date.now() });
-            await loadEpisodes();
-            if (reactionUpdate) onWorldUpdated();
-        } else {
-            const threads = (world.threads || []).map(tr => {
-                if (tr.id !== target.threadId) return tr;
-                const messages = newText === null
-                    ? tr.messages.filter(m => m.id !== target.msgId)
-                    : tr.messages.map(m => m.id === target.msgId ? { ...m, text: newText } : m);
-                return { ...tr, messages };
+                latest.updatedAt = Date.now();
+                const newBeat = target.type === 'post' ? { ...beat, phone: { ...beat.phone, posts: list } } : { ...beat, memo: list };
+                return { ...stored, beats: stored.beats.map(b => b === beat ? newBeat : b) };
             });
-            await mutateWorld({ threads });
+            if (!committed) return;
+            await loadEpisodes();
+            onWorldUpdated();
+        } else {
+            await mutateWorld(latest => ({
+                threads: (latest.threads || []).map(tr => tr.id !== target.threadId ? tr : {
+                    ...tr,
+                    messages: newText === null
+                        ? tr.messages.filter(m => m.id !== target.msgId)
+                        : tr.messages.map(m => m.id === target.msgId ? { ...m, text: newText } : m),
+                }),
+            }));
         }
         addToast(newText === null ? '已删除' : '已更新', 'success');
     };
 
     const sendDirective = (charId: string, impulseText: string, text: string) => {
         const d = { id: `wd_${Date.now().toString(36)}`, charId, impulseText, text, createdRound: world.storyClock };
-        void mutateWorld({ directives: [...(world.directives || []), d] });
+        void mutateWorld(latest => ({ directives: [...(latest.directives || []), d] }));
         trackEvent('给角色传一句心声');
         addToast('心声已传达，下一轮生效', 'success');
     };
 
     const armSeed = (seedId: string) => {
-        void mutateWorld({ seeds: (world.seeds || []).map(s => s.id === seedId ? { ...s, status: 'armed' as const } : s) });
+        void mutateWorld(latest => ({ seeds: (latest.seeds || []).map(s => s.id === seedId ? { ...s, status: 'armed' as const } : s) }));
         trackEvent('点燃一条伏笔');
         addToast('伏笔已点燃——下一轮观测时爆发', 'success');
     };
 
     const deleteSeed = (seedId: string) => {
-        void mutateWorld({ seeds: (world.seeds || []).filter(s => s.id !== seedId) });
+        void mutateWorld(latest => ({ seeds: (latest.seeds || []).filter(s => s.id !== seedId) }));
         addToast('伏笔已删除', 'success');
     };
     // 长按删除：按住 ~550ms 弹确认框；手指移动超过 10px（在滚动）就取消，避免误删
@@ -1504,22 +1532,29 @@ const WorldView: React.FC<{
                 </div>
             )}
             {/* 本轮没演出来的角色：提示 + 可重 roll */}
-            {latest && (latest.failedCharIds?.length || 0) > 0 && !progress && (
+            {latest && hasMissing && !busy && (
                 <div className="mx-4 mt-3 rounded-2xl border border-rose-200 bg-rose-50/80 p-3">
                     <div className="text-[11.5px] font-bold text-rose-600">本轮有角色没演出来</div>
+                    {retry.kind === 'beats' && generation.failure && (
+                        <div role="alert" className="text-[11px] leading-relaxed text-rose-500 mt-1">{generation.failure.title}。{generation.failure.action}</div>
+                    )}
                     <div className="flex flex-wrap gap-1.5 mt-2">
                         {latest.failedCharIds!.map(id => {
                             const c = members.find(m => m.id === id);
                             if (!c) return null;
                             return (
-                                <button key={id} onClick={() => { setRerollDir(''); setRerollTarget({ charId: id, charName: c.name }); }}
-                                    className="flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-rose-500 text-white active:scale-95 transition-transform">
+                                <button key={id} onClick={() => openReroll(id, c.name)}
+                                    className="flex min-h-[40px] items-center gap-1 text-[11px] font-bold px-3 rounded-lg bg-rose-500 text-white active:scale-95 transition-transform">
                                     <Sparkle size={11} weight="fill" />重新生成 {c.name}
                                 </button>
                             );
                         })}
                     </div>
                 </div>
+            )}
+            {generation.failure && !(retry.kind === 'beats' && hasMissing) && (
+                <GenerationStatus generation={generation} onRetry={retryRun} tone={isNight ? 'dark' : 'light'} className="mx-4 mt-3"
+                    text={{ lead: failureLead, ...(retry.kind === 'chapter' ? { retry: '补写总结' } : {}) }} />
             )}
             {/* ── 天空舞台：剧情时间 + 观测 ── */}
             <div className="relative mx-4 mt-3 rounded-3xl overflow-hidden shadow-[0_8px_30px_rgba(0,0,0,.18)]" style={{ background: t.skyBg }}>
@@ -1563,22 +1598,25 @@ const WorldView: React.FC<{
                                 <div className="text-[9.5px] font-bold text-white/85 tracking-wide mt-0.5" style={{ textShadow: '0 1px 6px rgba(60,40,110,.45)' }}>🌐 {worldTzLabel(world)} 当地时间</div>
                             )}
                         </div>
-                        <button onClick={observe} disabled={!!progress}
+                        <button onClick={observe} disabled={busy}
                             className="relative overflow-hidden wh-sheen shrink-0 px-4 py-2.5 rounded-2xl text-[12.5px] font-black tracking-wide text-amber-950 shadow-[0_6px_18px_rgba(255,180,60,.45)] disabled:opacity-60 active:scale-95 transition-transform"
                             style={{ background: 'linear-gradient(135deg,#ffd76e 0%,#ffb347 100%)' }}>
-                            <span className="relative z-10 flex items-center gap-1.5"><Sparkle size={15} weight="fill" />{progress ? '演绎中…' : '观测 · 推进一段'}</span>
+                            <span className="relative z-10 flex items-center gap-1.5"><Sparkle size={15} weight="fill" />{busy ? '演绎中…' : '观测 · 推进一段'}</span>
                         </button>
                     </div>
-                    {progress && (
+                    {busy && (
                         <div className="mt-3 rounded-xl bg-black/25 backdrop-blur px-3 py-2">
-                            <div className="flex justify-between text-[10px] text-white/90 mb-1.5 font-semibold">
-                                <span className="flex items-center gap-1"><span className="inline-block w-1.5 h-1.5 rounded-full bg-amber-300 animate-pulse" />{progress.charName ? `正在演绎：${progress.charName}` : '世界引擎运转中（NPC）…'}</span>
-                                <span>{progress.done}/{progress.total}</span>
+                            <div className="flex items-center justify-between gap-2 text-[10px] text-white/90 mb-1.5 font-semibold">
+                                <span role="status" className="min-w-0 flex items-center gap-1"><span className="inline-block w-1.5 h-1.5 shrink-0 rounded-full bg-amber-300 animate-pulse" />{generation.label || (progress?.charName ? `正在演绎 ${progress.charName} · ${progress.done + 1} / ${progress.total}` : '世界引擎运转中')}</span>
+                                {generation.running && (
+                                    <button type="button" onClick={generation.stop} disabled={!generation.canStop}
+                                        className={`min-h-[40px] shrink-0 rounded-xl bg-white/15 px-3.5 text-[12px] font-bold text-white active:scale-95 transition-transform ${generation.canStop ? '' : 'invisible'}`}>停止</button>
+                                )}
                             </div>
                             <div className="h-1.5 rounded-full bg-white/15 overflow-hidden">
-                                <div className="h-full rounded-full transition-all duration-500" style={{ width: `${Math.round((progress.done / Math.max(1, progress.total)) * 100)}%`, background: 'linear-gradient(90deg,#ffd76e,#ffb347)' }} />
+                                <div className="h-full rounded-full transition-all duration-500" style={{ width: `${Math.round(((progress?.done || 0) / Math.max(1, progress?.total || 1)) * 100)}%`, background: 'linear-gradient(90deg,#ffd76e,#ffb347)' }} />
                             </div>
-                            <div className="text-[9px] text-white/55 mt-1">可以离开这个界面，演绎在后台继续</div>
+                            <div className="text-[9px] text-white/55 mt-1">可以离开这个界面，演绎在后台继续{generation.running && members.length > 1 ? '；停止时保留已演完的部分' : ''}</div>
                         </div>
                     )}
                 </div>
@@ -1685,7 +1723,7 @@ const WorldView: React.FC<{
                                                     world={world}
                                                     onPhone={() => { setPhoneView({ ownerId: r.id }); trackEvent('打开角色手机面板'); }}
                                                     onDirective={(impulseText, text) => sendDirective(r.id, impulseText, text)}
-                                                    onReroll={latest?.beats.some(b => b.charId === r.id) ? () => { setRerollDir(''); setRerollTarget({ charId: r.id, charName: r.name }); } : undefined}
+                                                    onReroll={latest?.beats.some(b => b.charId === r.id) ? () => openReroll(r.id, r.name) : undefined}
                                                     onInject={world.timeMode !== 'sim' && world.injectToChat !== false && latest?.beats.some(b => b.charId === r.id) ? () => injectBeatToChat(r.id) : undefined}
                                                 />
                                             ))}
@@ -1793,7 +1831,7 @@ const WorldView: React.FC<{
                                     ) : (
                                         <div className="mt-1.5 flex items-center gap-2">
                                             <span className="text-[10px] font-black text-rose-400 flex items-center gap-1"><Lightning size={11} weight="fill" />已点燃 · 下一轮爆发</span>
-                                            <button onClick={observe} disabled={!!progress}
+                                            <button onClick={observe} disabled={busy}
                                                 className="text-[10px] font-black px-2.5 py-1 rounded-lg bg-rose-500 text-white disabled:opacity-40 active:scale-95 transition-transform">
                                                 立即观测
                                             </button>
@@ -1975,7 +2013,9 @@ const WorldHomeApp: React.FC<{ embedded?: boolean; launchWorldId?: string; onLau
         if (existing && draft) {
             const patch = Object.fromEntries(Object.entries(w).filter(([key, value]) =>
                 JSON.stringify(value) !== JSON.stringify((draft as any)[key]))) as Partial<WorldProfile>;
-            await DB.updateWorld(w.id, patch);
+            await DB.updateWorld(w.id, latest => patch.relationships
+                ? { ...patch, relationships: mergeRelationshipEdits(draft.relationships, w.relationships, latest.relationships) }
+                : patch);
         } else await DB.saveWorld(w);
         // 调度表对账：所有世界的离线 tick 设置一起重建
         const all = await DB.getWorlds();

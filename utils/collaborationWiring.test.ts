@@ -251,8 +251,7 @@ describe('collaboration sidecar wiring', () => {
     expect(windowSource).toContain('重新生成上一条回复');
     expect(windowSource).toContain('const rerollLatestReply = async () =>');
     expect(windowSource).toContain('const requestMessages = messages.slice(0, lastUserIndex + 1)');
-    expect(windowSource).toContain('await CollaborationStore.deleteMessages(replacedMessages.map(message => message.id))');
-    expect(windowSource).toContain('await generateCollaborationReply(activeSession, requestMessages, latestUserMessage)');
+    expect(windowSource).toContain('await generateCollaborationReply(activeSession, requestMessages, latestUserMessage, replacedMessages)');
     expect(store).toContain('deleteMessages: async (messageIds: string[])');
     expect(store).toContain('Remove message rows without deleting their canonical assets');
   });
@@ -264,7 +263,6 @@ describe('collaboration sidecar wiring', () => {
     expect(windowSource).toContain("secondaryLabel: canEdit && canCopy ? '复制内容'");
     expect(windowSource).toContain("destructiveLabel: message.role === 'user' ? '删除本轮'");
     expect(windowSource).toContain('保存并重新生成');
-    expect(windowSource).toContain('await CollaborationStore.saveMessage(updatedMessage)');
     expect(windowSource).toContain("message.role === 'user' ? '删除本轮协同？'");
     expect(windowSource).toContain("tone: 'danger'");
     expect(windowSource).toContain('while (deleteEnd < messages.length');
@@ -298,8 +296,9 @@ describe('collaboration sidecar wiring', () => {
   it('does not abort generation when OSContext callback identities refresh', () => {
     const windowSource = read('features/collaboration/CollaborationWindow.tsx');
     expect(windowSource).toContain('const notifyRef = useRef(notify)');
-    expect(windowSource).toContain("abortCollaborationRequest(abortRef.current, '协同窗口已关闭')");
-    expect(windowSource).not.toContain('return () => { cancelled = true; abortRef.current?.abort(); };');
+    // 停止只来自用户点停止或删除窗口；关闭、卸载、重渲染都不碰正在跑的请求（collaborationGeneration.test.ts）
+    expect(windowSource).not.toContain('.abort(');
+    expect(windowSource.match(/stopGeneration\(/g)).toHaveLength(2);
   });
 
   it('keeps the optional daily-chat collaboration prompt opt-in', () => {

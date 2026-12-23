@@ -5,10 +5,14 @@ import { useBlobRefUrl } from '../../../utils/blobRef';
 import './QixiDemoEvent.css';
 import './QixiDemoRound2.css';
 import { QixiBGMToggle, useQixiBGM } from './QixiBGM';
+import { describeGenerationError } from '../../../utils/generationRuns';
+import type { ErrorAdvice } from '../../../utils/errorSelfCheck';
+import { logShownInPlace } from '../../../utils/requestFailure';
 import {
     createQixiFallbackBundle,
     loadQixiMemoryBundle,
     prepareQixiMemoryBundle,
+    type QixiCompletedPhases,
     QixiMemoryArtifact,
     QixiMemoryBundle,
     QixiSceneId,
@@ -505,9 +509,12 @@ export const QixiDemoSession: React.FC<QixiDemoSessionProps> = ({ char, user, ap
     const rootRef = useRef<HTMLDivElement>(null);
     const flappyRef = useRef<QixiFlappyHandle | null>(null);
     const localGameAtOpen = useMemo(() => loadGame(char.id), [char.id]);
-    const savedAtOpen = useRef<QixiGameV8 | null>(sessionMode === 'fresh' && localGameAtOpen?.stage !== 'ending' ? localGameAtOpen : null);
+    const cachedAtOpen = useMemo(() => replaySnapshot?.version === 8 ? replaySnapshot.bundle : loadQixiMemoryBundle(char.id), [char.id, replaySnapshot]);
+    // 三段空间没全部生成完就退出时剧本没有存下来，只剩进度继续不了，不提供「继续」
+    const savedAtOpen = useRef<QixiGameV8 | null>(sessionMode === 'fresh' && cachedAtOpen && localGameAtOpen?.stage !== 'ending' ? localGameAtOpen : null);
     const replayGameAtOpen = useRef<QixiGameV8 | null>(replaySnapshot?.version === 8 ? replaySnapshot.game : (sessionMode === 'replay' ? localGameAtOpen : null));
     const materialGenerationRef = useRef<Promise<QixiMemoryBundle> | null>(null);
+    const completedPhasesRef = useRef<QixiCompletedPhases>({});
     const bridgeGenerationRef = useRef<Promise<QixiBridgeBundle | null> | null>(null);
     const reunionGenerationRef = useRef<Promise<QixiReunionBundle | null> | null>(null);
     // Generated parts live outside the mutable gameplay state as well. Scene
@@ -518,7 +525,6 @@ export const QixiDemoSession: React.FC<QixiDemoSessionProps> = ({ char, user, ap
     const finishRef = useRef(false);
     const runIdRef = useRef(createRunId());
     const fallbackBundle = useMemo(() => createQixiFallbackBundle(), []);
-    const cachedAtOpen = useMemo(() => replaySnapshot?.version === 8 ? replaySnapshot.bundle : loadQixiMemoryBundle(char.id), [char.id, replaySnapshot]);
     const [game, setGame] = useState<QixiGameV8>(freshGame);
     const [memoryBundle, setMemoryBundle] = useState<QixiMemoryBundle | null>(cachedAtOpen);
     const [memoryStatus, setMemoryStatus] = useState<'idle' | 'loading' | 'memory' | 'fallback'>(cachedAtOpen?.source === 'memory' ? 'memory' : 'idle');
@@ -530,7 +536,7 @@ export const QixiDemoSession: React.FC<QixiDemoSessionProps> = ({ char, user, ap
     );
     const [apiConfirmationOpen, setApiConfirmationOpen] = useState(false);
     const [generationStatus, setGenerationStatus] = useState<Record<GenerationPart, GenerationState>>({ part1: 'idle', part2: 'idle', part3: 'idle' });
-    const [generationError, setGenerationError] = useState<{ part: GenerationPart; message: string } | null>(null);
+    const [generationError, setGenerationError] = useState<{ part: GenerationPart; advice: ErrorAdvice } | null>(null);
     const [touch, setTouch] = useState<TouchState>({ x: 50, y: 64, active: false, approaching: false, joined: false, releasedEarly: false, releasedAfterJoin: false });
     const touchingRef = useRef(false);
     const joinedRef = useRef(false);
@@ -611,7 +617,7 @@ export const QixiDemoSession: React.FC<QixiDemoSessionProps> = ({ char, user, ap
             })
             .catch((error: any) => {
                 setGenerationStatus(current => ({ ...current, part3: 'error' }));
-                setGenerationError({ part: 'part3', message: error?.message || '最终见面生成失败。' });
+                setGenerationError({ part: 'part3', advice: describeGenerationError(error) ?? { title: '生成已中断', action: '请重新生成此部分。' } });
                 return null;
             })
             .finally(() => { reunionGenerationRef.current = null; });
@@ -638,8 +644,9 @@ export const QixiDemoSession: React.FC<QixiDemoSessionProps> = ({ char, user, ap
                 return bridge;
             })
             .catch((error: any) => {
+                logShownInPlace('[七夕] 记忆鹊整理失败', error);
                 setGenerationStatus(current => ({ ...current, part2: 'error', part3: 'idle' }));
-                setGenerationError({ part: 'part2', message: error?.message || '记忆鹊生成失败。' });
+                setGenerationError({ part: 'part2', advice: describeGenerationError(error) ?? { title: '生成已中断', action: '请重新生成此部分。' } });
                 return null;
             })
             .finally(() => { bridgeGenerationRef.current = null; });
@@ -655,6 +662,7 @@ export const QixiDemoSession: React.FC<QixiDemoSessionProps> = ({ char, user, ap
         materialGenerationRef.current = prepareQixiMemoryBundle(char, user, apiConfig, {
             forceRegenerate,
             strict: true,
+            completedPhases: completedPhasesRef.current,
             onRecallComplete,
             onPhaseReady: (phase, bundle) => {
                 const readyPhase: MaterialPhaseReady = phase === 'first' ? 1 : phase === 'second' ? 2 : 3;
@@ -686,7 +694,7 @@ export const QixiDemoSession: React.FC<QixiDemoSessionProps> = ({ char, user, ap
             .catch((error: any) => {
                 setMemoryStatus('idle');
                 setGenerationStatus(current => ({ ...current, part1: 'error' }));
-                setGenerationError({ part: 'part1', message: error?.message || '记忆与开场生成失败。' });
+                setGenerationError({ part: 'part1', advice: describeGenerationError(error) ?? { title: '生成已中断', action: '请重新生成此部分。' } });
                 throw error;
             })
             .finally(() => { materialGenerationRef.current = null; });
@@ -697,6 +705,7 @@ export const QixiDemoSession: React.FC<QixiDemoSessionProps> = ({ char, user, ap
         setApiConfirmationOpen(false);
         finishRef.current = false;
         runIdRef.current = createRunId();
+        completedPhasesRef.current = {};
         bridgeResultRef.current = null;
         reunionResultRef.current = null;
         setLoadingReady(false);
@@ -759,11 +768,15 @@ export const QixiDemoSession: React.FC<QixiDemoSessionProps> = ({ char, user, ap
         if (!part) return;
         setGenerationError(null);
         if (part === 'part1') {
-            setLoadingReady(false);
-            setMaterialPhaseReady(0);
-            setGame({ ...freshGame(selectedUserLayerColor), stage: 'colorSelect' });
+            // 前两站已经能玩时，只补没做完的分段，走过的选择和进度都留着
+            const playable = !!completedPhasesRef.current.first;
+            if (!playable) {
+                setLoadingReady(false);
+                setMaterialPhaseReady(0);
+                setGame({ ...freshGame(selectedUserLayerColor), stage: 'colorSelect' });
+            }
             try {
-                const bundle = await ensureMaterials(true, () => setGame({ ...freshGame(selectedUserLayerColor), stage: 'loading' }));
+                const bundle = await ensureMaterials(true, playable ? undefined : () => setGame({ ...freshGame(selectedUserLayerColor), stage: 'loading' }));
                 setLoadingReady(true);
                 return bundle;
             } catch { return null; }
@@ -1403,9 +1416,9 @@ export const QixiDemoSession: React.FC<QixiDemoSessionProps> = ({ char, user, ap
             {generationError && <div className="q7-generation-error" role="alertdialog" aria-modal="true">
                 <div className="q7-generation-error__veil" />
                 <section>
-                    <small>{generationError.part.toUpperCase()} · GENERATION STOPPED</small>
                     <h2>此段生成失败</h2>
-                    <p>{generationError.message}</p>
+                    <p>{generationError.advice.title}</p>
+                    {generationError.advice.action && <p>{generationError.advice.action}</p>}
                     <p>系统未自动重试，也未使用预设文案代替。</p>
                     <button type="button" data-qixi-action={`retry-${generationError.part}`} onClick={() => void retryGeneration()}>重新生成此部分</button>
                     <button type="button" className="is-quiet" onClick={onClose}>退出活动</button>

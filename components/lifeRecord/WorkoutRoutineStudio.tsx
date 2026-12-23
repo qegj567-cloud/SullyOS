@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { APIConfig, WorkoutMove, WorkoutRoutine } from '../../types';
 import {
     MAX_MOVE_THUMBS,
@@ -9,8 +9,12 @@ import {
 } from '../../utils/videoRoutineExtractor';
 import { processImage } from '../../utils/file';
 import { imageFailure } from '../../hooks/useImagePicker';
+import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { deleteBlobRefIfUnreferenced, migrateDataUrlToRef } from '../../utils/blobRef';
 import TokenImg from '../os/TokenImg';
+import GenerationStatus from '../os/GenerationStatus';
+import { useGeneration } from '../../hooks/useGeneration';
+import { getGenerationState } from '../../utils/generationRuns';
 import {
     FourPointStar,
     LifeIcons,
@@ -37,6 +41,12 @@ interface DraftMove {
     thumbRefs: string[];
 }
 
+export const ROUTINE_GENERATION = 'life-record:routine';
+type RoutineSource = { text: string } | { video: File };
+/** 放在模块里：生成期间切到别的分册或离开，回来仍能看到结果、重试原来的内容。 */
+let lastSource: RoutineSource | undefined;
+let lastRoutine: WorkoutRoutine | undefined;
+
 const createDefaultDraftMoves = (): DraftMove[] => [
     { id: `dm-${Date.now()}-1`, name: '开肩沉肘热身', sec: '45', cue: '沉肩夹背，配合均匀呼吸', isRest: false, thumbRefs: [] },
     { id: `dm-${Date.now()}-2`, name: '组间调整呼吸', sec: '15', cue: '放松斜方肌', isRest: true, thumbRefs: [] },
@@ -57,9 +67,15 @@ export const WorkoutRoutineStudio: React.FC<WorkoutRoutineStudioProps> = ({
 
     const [showAiHelper, setShowAiHelper] = useState(false);
     const [aiHelperMode, setAiHelperMode] = useState<'text' | 'video'>('text');
-    const [rawText, setRawText] = useState('');
+    const [rawText, setRawText] = useState(() => lastSource && 'text' in lastSource
+        && getGenerationState(ROUTINE_GENERATION).status === 'failed' ? lastSource.text : '');
     const [saveVideoThumbs, setSaveVideoThumbs] = useState(true);
-    const [busyStage, setBusyStage] = useState<string | null>(null);
+    const [stage, setStage] = useState('');
+    const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
+    // 每打开一份动作单换一次，生成结果只填回发起时的那一份
+    const draftSession = useRef(0);
+    const started = useRef<{ session: number; moves: DraftMove[] } | null>(null);
+    const untouchedMoves = useRef(draftMoves);
 
     const [expandedId, setExpandedId] = useState<string | null>(null);
 
@@ -76,12 +92,15 @@ export const WorkoutRoutineStudio: React.FC<WorkoutRoutineStudioProps> = ({
     const openNewComposer = () => {
         setEditingRoutine(null);
         setDraftTitle('');
-        setDraftMoves(createDefaultDraftMoves());
+        draftSession.current++;
+        untouchedMoves.current = createDefaultDraftMoves();
+        setDraftMoves(untouchedMoves.current);
         setShowAiHelper(false);
         setShowComposer(true);
     };
 
     const openEditComposer = (routine: WorkoutRoutine) => {
+        draftSession.current++;
         setEditingRoutine(routine);
         setDraftTitle(routine.title);
         setDraftMoves(
@@ -267,76 +286,80 @@ export const WorkoutRoutineStudio: React.FC<WorkoutRoutineStudioProps> = ({
                 await deleteBlobRefIfUnreferenced(oldRef).catch(() => {});
             }
         }
+        draftSession.current++;
         setShowComposer(false);
         setEditingRoutine(null);
         setExpandedId(saved.id);
         addToast(editingRoutine ? `已更新「${saved.title}」` : `已保存动作单「${saved.title}」`, 'success');
     };
 
-    const handleAiTextToDraft = async () => {
+    const confirmReplaceMoves = async () => draftMoves === untouchedMoves.current || requestConfirm({
+        title: '替换当前动作列表？',
+        message: '生成完成后，将替换下方已编排的动作与配图。',
+        confirmText: '生成',
+        variant: 'warning',
+    });
+
+    /** 把生成结果填进发起时的那份草稿；发起它的页面已经离开时，另开一份新草稿。 */
+    const fillDraft = () => {
+        const routine = lastRoutine;
+        const from = started.current;
+        lastRoutine = undefined;
+        started.current = null;
+        if (!routine) return;
+        if (from ? from.session !== draftSession.current : showComposer) {
+            for (const ref of routine.moves.flatMap(m => getMoveThumbs(m))) {
+                void deleteBlobRefIfUnreferenced(ref).catch(error => console.warn('[life-record] 未使用的动作小图清理失败', error));
+            }
+            addToast('动作单已切换，本次生成结果未填入', 'info');
+            return;
+        }
+        if (!from) openNewComposer();
+        const generated = routine.moves.map(m => ({
+            id: m.id,
+            name: m.name,
+            sec: String(m.durationSec),
+            cue: m.cue || '',
+            isRest: Boolean(m.isRest),
+            thumbRefs: getMoveThumbs(m),
+        }));
+        setDraftTitle(title => title.trim() ? title : routine.title);
+        // 等待期间又改过列表的，生成的动作接在后面，不替换手改的内容
+        setDraftMoves(list => !from || list === from.moves ? generated : [...list, ...generated]);
+        setRawText(text => lastSource && 'text' in lastSource && lastSource.text === text ? '' : text);
+        setShowAiHelper(false);
+        setShowComposer(true);
+        addToast(`已填入 ${routine.moves.length} 组动作草稿，可为任意动作配 0～4 张图后保存`, 'success');
+    };
+    const generation = useGeneration(ROUTINE_GENERATION, { onSettled: outcome => { if (outcome === 'done') fillDraft(); } });
+    // 离开期间已经生成完的
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    useEffect(() => { fillDraft(); }, []);
+
+    const generateDraft = async (source: RoutineSource) => {
+        if (generation.running || !await confirmReplaceMoves()) return;
+        started.current = { session: draftSession.current, moves: draftMoves };
+        lastSource = source;
+        setStage('');
+        const titleHint = draftTitle.trim() || undefined;
+        await generation.run('text' in source ? '正在整理动作草稿' : '正在拆解跟练视频', async gen => {
+            const routine = 'text' in source
+                ? await extractWorkoutRoutineFromText({ rawText: source.text, titleHint, apiConfig, signal: gen.signal })
+                : await extractWorkoutRoutineFromVideo({
+                    file: source.video, titleHint, saveThumbnails: saveVideoThumbs, apiConfig, signal: gen.signal,
+                    onStage: text => { if (!gen.signal.aborted) setStage(text.replace(/…$/, '')); },
+                });
+            gen.commit();
+            lastRoutine = routine;
+        });
+    };
+
+    const handleAiTextToDraft = () => {
         if (!rawText.trim()) {
             addToast('请先粘贴动作清单或训练笔记', 'error');
             return;
         }
-        setBusyStage('正在将文字整理进编排草稿…');
-        try {
-            const parsed = await extractWorkoutRoutineFromText({
-                rawText,
-                titleHint: draftTitle.trim() || undefined,
-                apiConfig,
-            });
-            if (!draftTitle.trim()) setDraftTitle(parsed.title);
-            setDraftMoves(
-                parsed.moves.map(m => ({
-                    id: m.id,
-                    name: m.name,
-                    sec: String(m.durationSec),
-                    cue: m.cue || '',
-                    isRest: Boolean(m.isRest),
-                    thumbRefs: [],
-                })),
-            );
-            setRawText('');
-            setShowAiHelper(false);
-            addToast(`已生成 ${parsed.moves.length} 组动作草稿，可为任意动作配 0～4 张图后保存`, 'success');
-        } catch (err: any) {
-            addToast(err?.message || 'AI 整理失败，可手动填写', 'error');
-        } finally {
-            setBusyStage(null);
-        }
-    };
-
-    const handleAiVideoToDraft = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        e.target.value = '';
-        if (!file) return;
-        setBusyStage('正在抽帧整理跟练草稿…');
-        try {
-            const parsed = await extractWorkoutRoutineFromVideo({
-                file,
-                titleHint: draftTitle.trim() || undefined,
-                saveThumbnails: saveVideoThumbs,
-                apiConfig,
-                onStage: s => setBusyStage(s),
-            });
-            if (!draftTitle.trim()) setDraftTitle(parsed.title);
-            setDraftMoves(
-                parsed.moves.map(m => ({
-                    id: m.id,
-                    name: m.name,
-                    sec: String(m.durationSec),
-                    cue: m.cue || '',
-                    isRest: Boolean(m.isRest),
-                    thumbRefs: getMoveThumbs(m),
-                })),
-            );
-            setShowAiHelper(false);
-            addToast(`已填入 ${parsed.moves.length} 组动作草稿，可继续补充配图后保存`, 'success');
-        } catch (err: any) {
-            addToast(err?.message || '视频拆解失败，建议使用图文编排或粘贴简介文字', 'error');
-        } finally {
-            setBusyStage(null);
-        }
+        void generateDraft({ text: rawText });
     };
 
     return (
@@ -358,7 +381,14 @@ export const WorkoutRoutineStudio: React.FC<WorkoutRoutineStudioProps> = ({
             {/* 支持一次多选图片（最多补满 4 张） */}
             <input ref={movePhotoInputRef} type="file" accept="image/*" multiple className="hidden" onChange={onDraftMovePhotoFiles} />
             <input ref={quickAttachInputRef} type="file" accept="image/*" multiple className="hidden" onChange={onQuickAttachFiles} />
-            <input ref={videoInputRef} type="file" accept="video/*" className="hidden" onChange={handleAiVideoToDraft} />
+            <input ref={videoInputRef} type="file" accept="video/*" className="hidden" onChange={e => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) void generateDraft({ video: file });
+            }} />
+            {confirmDialog}
+            <GenerationStatus generation={{ ...generation, label: stage || generation.label }} layout="inline"
+                onRetry={lastSource && (() => void generateDraft(lastSource!))} />
 
             {/* ─── 图文动作编排工作台 ─── */}
             {showComposer && (
@@ -405,11 +435,11 @@ export const WorkoutRoutineStudio: React.FC<WorkoutRoutineStudioProps> = ({
                                     />
                                     <button
                                         type="button"
-                                        disabled={!!busyStage}
+                                        disabled={generation.running}
                                         onClick={handleAiTextToDraft}
                                         className="w-full py-1.5 text-xs font-bold lf-btn-primary disabled:opacity-50"
                                     >
-                                        {busyStage || '整理至下方动作列表'}
+                                        整理至下方动作列表
                                     </button>
                                 </div>
                             ) : (
@@ -424,11 +454,11 @@ export const WorkoutRoutineStudio: React.FC<WorkoutRoutineStudioProps> = ({
                                     </label>
                                     <button
                                         type="button"
-                                        disabled={!!busyStage}
+                                        disabled={generation.running}
                                         onClick={() => videoInputRef.current?.click()}
                                         className="w-full py-1.5 text-xs font-bold lf-btn-primary disabled:opacity-50"
                                     >
-                                        {busyStage || '选择本地短跟练视频提取草稿'}
+                                        选择本地短跟练视频提取草稿
                                     </button>
                                 </div>
                             )}

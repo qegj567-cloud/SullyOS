@@ -15,7 +15,7 @@ type TouchSnapshot = Pick<
 
 const cloneJson = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 
-const makePresetId = (kind: 'startup' | 'touch', now: number): string => {
+export const makePresetId = (kind: 'startup' | 'touch', now: number): string => {
   const random = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
     ? crypto.randomUUID()
     : Math.random().toString(36).slice(2, 12);
@@ -91,6 +91,31 @@ export function saveCompanionTouchPreset(
       touchPresets: [...presets, preset],
       activeTouchPresetId: preset.id,
     },
+  };
+}
+
+/** 把一条合成好的语音并进触摸预设；此预设正在使用时同步到当前反馈包。预设或台词已不在时返回 null。 */
+export function attachCompanionTouchVoice(
+  settings: CompanionTouchSettings | undefined,
+  presetId: string,
+  zone: CompanionTouchZone,
+  voiced: CompanionTouchReaction,
+): CompanionTouchSettings | null {
+  const preset = settings?.touchPresets?.find(item => item.id === presetId);
+  if (!settings || !preset?.reactions[zone]?.some(item => item.id === voiced.id)) return null;
+  const { voiceAssetId, voiceMimeType, voiceText, voiceLanguage } = voiced;
+  const reactions = {
+    ...preset.reactions,
+    [zone]: preset.reactions[zone]!.map(item => (
+      item.id === voiced.id ? { ...item, voiceAssetId, voiceMimeType, voiceText, voiceLanguage } : item
+    )),
+  };
+  const voiceGeneratedCount = Object.values(reactions).flatMap(items => items || []).filter(item => item.voiceAssetId).length;
+  const patch = { reactions, voiceGeneratedCount };
+  return {
+    ...settings,
+    ...(settings.activeTouchPresetId === presetId ? patch : {}),
+    touchPresets: settings.touchPresets!.map(item => item.id === presetId ? { ...item, ...patch } : item),
   };
 }
 

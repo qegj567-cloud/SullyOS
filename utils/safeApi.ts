@@ -20,6 +20,7 @@ import { normalizeAssistantCompletion, readAssistantMessage, splitInlineThinking
 import { summarizeHtmlErrorBody } from './networkFailureDiagnosis';
 import { createOutputLimitError, isEmptyCompletionAtOutputLimit, isOutputLimitError, readFinishReason, readRequestMaxTokens } from './outputLimit';
 import { hasProviderConsent } from './providerConsent';
+import { annotateFailure, explainFailure, isShownInPlace, type ShownInPlaceInit } from './requestFailure';
 
 const log = makeDebugLogger('api', 'SafeAPI');
 
@@ -40,7 +41,7 @@ export interface OutputLimitOptions {
 }
 
 /** safeFetchJson 的请求参数：在 LlmRequestInit 上可以多挂上面两种声明。 */
-export type SafeFetchInit = LlmRequestInit & {
+export type SafeFetchInit = LlmRequestInit & ShownInPlaceInit & {
     __sullyAllowEmptyOutput?: boolean;
     __sullyFixedOutputLimit?: boolean;
     /** Keep an archive request's deadline active until the entire response body has arrived. */
@@ -56,9 +57,29 @@ function assertOutputNotCutOff(data: any, maxTokens: number | undefined, options
     throw createOutputLimitError({ finishReason: readFinishReason(data), maxTokens, fixed: options?.fixedOutputLimit });
 }
 
-async function readResponseBody(response: Response, info?: LlmResponseInfo): Promise<any> {
-    const text = await readLlmResponseText(response, info);
+async function readResponseBody(response: Response, info?: LlmResponseInfo, onChunk?: () => void): Promise<any> {
+    const text = onChunk && response.body?.getReader
+        ? await readTextByChunk(response.body, onChunk)
+        : await readLlmResponseText(response, info);
     return parseRawBodyText(text, response.status, response.headers.get('content-type'));
+}
+
+/** 拿到响应之后的失败：状态码和原因带给调用方。没拿到响应的（断网、超时）由拦截器直接写在错误上。 */
+function annotateReadFailure(error: unknown, response: Response): void {
+    const httpStatus = response.ok ? undefined : response.status;
+    annotateFailure(error, { httpStatus, advice: explainFailure(response, error, httpStatus) });
+}
+
+async function readTextByChunk(body: ReadableStream<Uint8Array>, onChunk: () => void): Promise<string> {
+    const reader = body.getReader();
+    const decoder = new TextDecoder();
+    let text = '';
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done) return text + decoder.decode();
+        onChunk();
+        text += decoder.decode(value, { stream: true });
+    }
 }
 
 /**
@@ -66,7 +87,13 @@ async function readResponseBody(response: Response, info?: LlmResponseInfo): Pro
  * 对话响应达到输出上限且没有正文时抛 OutputLimitError（options 可声明空正文可接受）。
  */
 export async function safeResponseJson(response: Response, info?: LlmResponseInfo, options?: OutputLimitOptions): Promise<any> {
-    const data = await readResponseBody(response, info);
+    let data: any;
+    try {
+        data = await readResponseBody(response, info);
+    } catch (e) {
+        annotateReadFailure(e, response);
+        throw e;
+    }
     assertOutputNotCutOff(data, undefined, options);
     return data;
 }
@@ -376,6 +403,9 @@ class SseAssembler {
     }
 }
 
+/** 流式正文这么久没有新数据才算卡死。不低于这个数：有些模型思考时一个字节都不发，调用点的超时是按「多久有响应」定的，直接拿来用会误杀。 */
+const STREAM_STALL_MS = 180_000;
+
 /** safeFetchJson 的可选观测钩子；正文增量仅在响应确实是 SSE 流时触发。 */
 export interface StreamHooks {
     /** Transport response only, not proof that any model text has arrived. */
@@ -402,6 +432,7 @@ async function readBodyWithStreaming(
     hooks: StreamHooks,
     timing?: { firstDeltaMs?: number },
     startedAt?: number,
+    onChunk?: () => void,
 ): Promise<any> {
     if (!response.body?.getReader) return readResponseBody(response);
     const reader = response.body.getReader();
@@ -440,6 +471,7 @@ async function readBodyWithStreaming(
     while (true) {
         const { done, value } = await reader.read();
         if (done) break;
+        onChunk?.();
         const textChunk = decoder.decode(value, { stream: true });
         raw += textChunk;
         if (mode === 'undecided') {
@@ -598,6 +630,9 @@ export function formatApiErrorPayload(data: any, status: number): string {
  * `timeoutMs`：每次尝试的硬超时。如果调用方没在 options.signal 里自带 AbortController，
  * 这里会给每次 attempt 起一个内部 AbortController，超时就 abort，避免提供方 stall
  * 住整个页面（用户误以为卡死，只能重新打开网页）。0 / 未传 = 不超时。
+ * 等到响应头为止；自己开了流式的请求，读正文期间改按「多久没有新数据」计时（不低于 STREAM_STALL_MS）。
+ *
+ * 失败时错误上带 httpStatus 和 advice（utils/requestFailure.ts），界面用 describeGenerationError 换成说明。
  */
 export async function safeFetchJson(
     url: string,
@@ -641,10 +676,11 @@ export async function safeFetchJson(
         let timeoutHandle: any = null;
         const callerSignal = options.signal;
         let forwardAbort: (() => void) | undefined;
-        if (timeoutMs > 0) {
-            const ac = new AbortController();
+        let onBodyChunk: (() => void) | undefined;
+        const ac = timeoutMs > 0 ? new AbortController() : undefined;
+        if (ac) {
             const timeoutReason = options.__sullyTimeoutIncludesBody ? '归档提取请求超时，请检查连接后重试' : `timeout ${timeoutMs}ms`;
-            timeoutHandle = setTimeout(() => ac.abort(new Error(timeoutReason)), timeoutMs);
+            timeoutHandle = setTimeout(() => ac.abort(Object.assign(new Error(timeoutReason), { name: 'TimeoutError' })), timeoutMs);
             if (callerSignal) {
                 // 串联外部 signal：外部 abort 也触发内部
                 if (callerSignal.aborted) {
@@ -654,12 +690,25 @@ export async function safeFetchJson(
                 forwardAbort = () => ac.abort(callerSignal.reason);
                 callerSignal.addEventListener('abort', forwardAbort, { once: true });
             }
-            attemptOptions = { ...attemptOptions, signal: ac.signal };
+            // signal 换掉之后拦截器认不出是哪一轮生成，改成显式标记
+            attemptOptions = { ...attemptOptions, signal: ac.signal, ...(isShownInPlace(options) ? { __sullyShownInPlace: true } : {}) } as RequestInit;
         }
         const attemptStartedAt = Date.now();
+        let response: Response | undefined;
         try {
-            const response = await fetchLlm(url, attemptOptions);
-            if (timeoutHandle && !options.__sullyTimeoutIncludesBody) clearTimeout(timeoutHandle);
+            response = await fetchLlm(url, attemptOptions);
+            if (ac && !options.__sullyTimeoutIncludesBody) {
+                clearTimeout(timeoutHandle);
+                // 调用方自己开的流式：响应头一到就停表的话，正文中途卡死会一直等下去。改按「多久没有新数据」计时，还在出字就不停。
+                if (response.ok && response.headers.get('content-type')?.toLowerCase().includes('text/event-stream')) {
+                    const stallMs = Math.max(timeoutMs, STREAM_STALL_MS);
+                    onBodyChunk = () => {
+                        clearTimeout(timeoutHandle);
+                        timeoutHandle = setTimeout(() => ac.abort(Object.assign(new Error(`timeout ${stallMs}ms without data`), { name: 'TimeoutError' })), stallMs);
+                    };
+                    onBodyChunk();
+                }
+            }
             lastStatus = response.status;
             const headersMs = Date.now() - attemptStartedAt;
             try { streamHooks?.onResponseHeaders?.({ status: response.status,
@@ -683,8 +732,8 @@ export async function safeFetchJson(
 
             const timing: { firstDeltaMs?: number } = {};
             const data = streamHooks
-                ? await readBodyWithStreaming(response, streamHooks, timing, attemptStartedAt)
-                : await readResponseBody(response, options.__sullyResponseInfo);
+                ? await readBodyWithStreaming(response, streamHooks, timing, attemptStartedAt, onBodyChunk)
+                : await readResponseBody(response, options.__sullyResponseInfo, onBodyChunk);
             if (isChatCompletionUrl(urlStr)) {
                 // TTFT 拆分埋点：headers = 首包响应头到达（≈排队+prefill 起点），
                 // firstDelta = 第一段正文增量（≈真正的 TTFT，仅流式路径有），
@@ -722,6 +771,7 @@ export async function safeFetchJson(
         } catch (e: any) {
             if (timeoutHandle) clearTimeout(timeoutHandle);
             lastError = e;
+            if (response && !isOutputLimitError(e)) annotateReadFailure(e, response);
 
             // AbortError（含 timeout）：是否重试看上层策略，先按可重试处理（网络层面）
             const isAbort = e?.name === 'AbortError' || /aborted|timeout/i.test(e?.message || '');

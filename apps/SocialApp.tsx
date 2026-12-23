@@ -12,8 +12,11 @@ import { useCropPicker } from '../components/os/ImageCropDialog';
 import Modal, { MODAL_DANGER_SOFT_BUTTON_CLASS } from '../components/os/Modal';
 import BackButton from '../components/os/BackButton';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
-import { extractContent, safeResponseJson } from '../utils/safeApi';
-import { abortSparkRefresh, apiErrorMessage, buildSparkContext, buildSparkMessages, codepointToEmoji, getRandomStyle, refreshSparkFeed, safeParseJSON, SPARK_POSTS_ADDED_EVENT, useSparkRefreshing } from '../utils/sparkRefresh';
+import { extractContent, safeFetchJson } from '../utils/safeApi';
+import { dismissGeneration, runGeneration, stopGeneration } from '../utils/generationRuns';
+import { useGeneration } from '../hooks/useGeneration';
+import GenerationStatus from '../components/os/GenerationStatus';
+import { abortSparkRefresh, addSparkComments, buildSparkContext, buildSparkMessages, codepointToEmoji, getRandomStyle, refreshSparkFeed, safeParseJSON, SPARK_COMMENTS_ADDED_EVENT, SPARK_POSTS_ADDED_EVENT, SPARK_REFRESH_KEY, useSparkRefreshing, type SparkCommentsAdded } from '../utils/sparkRefresh';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
 import { House, User, Package, Warning } from '@phosphor-icons/react';
 import { mergeSocialComments, prependUniqueSocialPosts, updateSocialPost, visibleSocialPostTags } from '../utils/socialFeedMerge';
@@ -21,6 +24,10 @@ import { trackEvent } from '../utils/analytics';
 import TokenImg from '../components/os/TokenImg';
 import { loadSparkRetention, pruneSparkPosts, saveSparkRetention, selectSparkPostsToPrune, sparkKeepDaysLabel, sparkMaxPostsLabel, sparkPruneCountBucket, SPARK_KEEP_DAYS_OPTIONS, SPARK_MAX_POSTS_OPTIONS, SPARK_POSTS_REMOVED_EVENT, type SparkRetention } from '../utils/sparkRetention';
 
+
+const commentsKey = (postId?: string) => `spark:comments:${postId}`;
+const replyKey = (postId?: string) => `spark:reply:${postId}`;
+const NO_API = '尚未配置 API。请在设置中填写后重试。';
 
 // 「我的」页三个数字：用户可在编辑资料里改，没填时显示这里的默认数
 const SPARK_PROFILE_STATS = [
@@ -95,7 +102,10 @@ const SocialApp: React.FC = () => {
     const [selectedPost, setSelectedPost] = useState<SocialPost | null>(null);
     // 刷新和桌面「Spark 热帖」组件共用一把锁，组件在后台刷新时这里也显示转圈
     const isRefreshing = useSparkRefreshing();
-    const [loadingComments, setLoadingComments] = useState(false);
+    const refreshGen = useGeneration(SPARK_REFRESH_KEY);
+    // 当前打开的帖子各自的评论、回复生成状态
+    const commentsGen = useGeneration(commentsKey(selectedPost?.id));
+    const replyGen = useGeneration(replyKey(selectedPost?.id));
     
     // Post Creation State
     const [newPostTitle, setNewPostTitle] = useState('');
@@ -104,7 +114,6 @@ const SocialApp: React.FC = () => {
 
     // Comment Input State
     const [commentInput, setCommentInput] = useState('');
-    const [isReplyingToUser, setIsReplyingToUser] = useState(false);
 
     // Settings / Handle Management
     const [showSettings, setShowSettings] = useState(false);
@@ -136,21 +145,11 @@ const SocialApp: React.FC = () => {
     const prevCommentCountRef = useRef(0); // Track comment count to prevent initial jump
     const feedRef = useRef<SocialPost[]>([]);
     const mountedRef = useRef(true);
-    const refreshRequestRef = useRef<AbortController | null>(null);
-    const commentRequestRef = useRef<{ postId: string; controller: AbortController } | null>(null);
-    const replyRequestRef = useRef<{ postId: string; controller: AbortController } | null>(null);
 
+    // 离开 Spark 不中断生成：结果照常落库，回来能看到
     useEffect(() => {
         mountedRef.current = true;
-        return () => {
-            mountedRef.current = false;
-            refreshRequestRef.current?.abort();
-            commentRequestRef.current?.controller.abort();
-            replyRequestRef.current?.controller.abort();
-            refreshRequestRef.current = null;
-            commentRequestRef.current = null;
-            replyRequestRef.current = null;
-        };
+        return () => { mountedRef.current = false; };
     }, []);
 
     useEffect(() => {
@@ -259,8 +258,17 @@ const SocialApp: React.FC = () => {
             feedRef.current = next;
             setFeed(next);
         };
+        // 发起生成的可能是已经关掉的那份 Spark，评论以事件为准并进来
+        const onComments = (event: Event) => {
+            const { postId, comments } = (event as CustomEvent<SparkCommentsAdded>).detail;
+            updatePostInFeed(postId, current => ({ ...current, comments: mergeSocialComments(current.comments || [], comments) }));
+        };
         window.addEventListener(SPARK_POSTS_ADDED_EVENT, onAdded);
-        return () => window.removeEventListener(SPARK_POSTS_ADDED_EVENT, onAdded);
+        window.addEventListener(SPARK_COMMENTS_ADDED_EVENT, onComments);
+        return () => {
+            window.removeEventListener(SPARK_POSTS_ADDED_EVENT, onAdded);
+            window.removeEventListener(SPARK_COMMENTS_ADDED_EVENT, onComments);
+        };
     }, []);
 
     // Save Handles to LocalStorage whenever updated
@@ -434,40 +442,29 @@ const SocialApp: React.FC = () => {
         buildSparkMessages(members, userProfile, context, prompt);
 
     const handleRefresh = async () => {
-
-        if (!apiConfig.apiKey) { addToast('请配置 API Key', 'error'); return; }
-        if (refreshRequestRef.current) return;
-        const controller = new AbortController();
-        refreshRequestRef.current = controller;
-        try {
-            // 新帖子由 SPARK_POSTS_ADDED_EVENT 并进列表；null = 另一边正在刷新或已取消
-            const newPosts = await refreshSparkFeed({
-                apiConfig, characters, userProfile, identity: { socialProfile, characterHandles }, source: 'app', signal: controller.signal,
-            });
-            if (newPosts) addToast('首页已刷新', 'success');
-        } catch (e: any) {
-            addToast('刷新失败: ' + e.message, 'error');
-        } finally {
-            if (refreshRequestRef.current === controller) refreshRequestRef.current = null;
-        }
+        // 新帖子由 SPARK_POSTS_ADDED_EVENT 并进列表；null = 另一边正在刷新或已取消
+        const newPosts = await refreshGen.run('正在获取新动态', gen => refreshSparkFeed({
+            apiConfig, characters, userProfile, identity: { socialProfile, characterHandles }, source: 'app',
+            signal: gen.signal, onCommit: () => { gen.commit(); },
+        }));
+        if (newPosts) addToast('首页已刷新', 'success');
     };
 
     const generateComments = async (post: SocialPost) => {
 
-        if (!post || !apiConfig.apiKey) return;
+        if (!post) return;
         const livePost = feedRef.current.find(item => item.id === post.id) || post;
-        if (livePost.comments.length > 0) return;
-        if (commentRequestRef.current?.postId === post.id) return;
-        commentRequestRef.current?.controller.abort();
-        const controller = new AbortController();
-        commentRequestRef.current = { postId: post.id, controller };
+        if (livePost.comments.length > 0) {
+            // 已经有评论（如失败后用户自己发了一条），不再自动生成，上次的失败提示一并撤掉
+            dismissGeneration(commentsKey(post.id));
+            return;
+        }
         post = livePost;
-        setLoadingComments(true);
-        try {
+        await runGeneration(commentsKey(post.id), '正在生成评论', async gen => {
+            if (!apiConfig.apiKey) throw new Error(NO_API);
             const shuffledChars = [...characters].sort(() => 0.5 - Math.random());
             const selectedChars = selectSparkParticipants(post, shuffledChars, characterHandles);
             const context = await buildGenerationContext(selectedChars);
-            if (controller.signal.aborted) return;
             
             let authorType = "Stranger";
             if (post.authorType === 'user') authorType = "User";
@@ -506,65 +503,48 @@ ${post.content || '(楼主没写正文)'}
 [
   { "author": "网名 (Handle) 或 路人昵称", "charId": "角色ID或null", "content": "评论内容..." }
 ]`;
-            const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+            const data = await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
                 body: JSON.stringify({ model: apiConfig.model, messages: buildGenerationMessages(selectedChars, context, prompt), temperature: 0.8 }),
-                signal: controller.signal,
-                __sullyMeta: { appId: 'social', appName: 'Spark', purpose: '生成帖子评论' },
-            } as RequestInit);
-            if (!response.ok) throw new Error(await apiErrorMessage(response));
-            const data = await safeResponseJson(response);
-            if (controller.signal.aborted) return;
+                signal: gen.signal,
+            }, 0, 0, { appId: 'social', appName: 'Spark', purpose: '生成帖子评论' });
             const json = safeParseJSON(extractContent(data));
-            if (Array.isArray(json)) {
-                const comments: SocialComment[] = json
-                    .flatMap((c: any) => {
-                        const author = resolveSparkAuthor(c, selectedChars, characters, characterHandles, [socialProfile.name, userProfile.name]);
-                        if (!author || typeof c.content !== 'string' || !c.content.trim()) return [];
-                        const authorName = author.name;
-                        let avatar = `https://api.dicebear.com/7.x/notionists/svg?seed=${authorName}`;
-                        const char = author.character;
-                        if (char) avatar = char.avatar;
-                        return [{
-                            id: `cmt-${Math.random()}`,
-                            authorName: authorName,
-                            authorAvatar: avatar,
-                            content: c.content || '...',
-                            likes: Math.floor(Math.random() * 100),
-                            isCharacter: !!char,
-                            authorType: char ? 'character' : 'stranger',
-                            authorCharId: char?.id,
-                        } as SocialComment];
-                    });
-                if (!comments.length) throw new Error('模型返回的评论身份不匹配，未添加评论');
-                updatePostInFeed(post.id, current => ({
-                    ...current,
-                    comments: mergeSocialComments(current.comments || [], comments),
-                }));
-            }
-        } catch (e: any) {
-            if (e?.name !== 'AbortError') addToast(`评论加载失败: ${e?.message || e}`, 'error');
-        } finally {
-            if (commentRequestRef.current?.controller === controller) {
-                commentRequestRef.current = null;
-                if (mountedRef.current) setLoadingComments(false);
-            }
-        }
+            if (!json.length) throw new Error('模型返回的内容格式有误。请重试。');
+            const comments: SocialComment[] = json
+                .flatMap((c: any) => {
+                    const author = resolveSparkAuthor(c, selectedChars, characters, characterHandles, [socialProfile.name, userProfile.name]);
+                    if (!author || typeof c.content !== 'string' || !c.content.trim()) return [];
+                    const authorName = author.name;
+                    let avatar = `https://api.dicebear.com/7.x/notionists/svg?seed=${authorName}`;
+                    const char = author.character;
+                    if (char) avatar = char.avatar;
+                    return [{
+                        id: `cmt-${Math.random()}`,
+                        authorName: authorName,
+                        authorAvatar: avatar,
+                        content: c.content || '...',
+                        likes: Math.floor(Math.random() * 100),
+                        isCharacter: !!char,
+                        authorType: char ? 'character' : 'stranger',
+                        authorCharId: char?.id,
+                    } as SocialComment];
+                });
+            if (!comments.length) throw new Error('模型返回的评论身份不匹配，未添加评论。请重试。');
+            gen.commit();
+            await addSparkComments(post.id, comments);
+        });
     };
 
-    const generateRepliesToUser = async (post: SocialPost, userContent: string) => {
-
-        if (!apiConfig.apiKey) return;
-        if (replyRequestRef.current) return;
-        const controller = new AbortController();
-        replyRequestRef.current = { postId: post.id, controller };
-        post = feedRef.current.find(item => item.id === post.id) || post;
-        setIsReplyingToUser(true);
-        try {
+    // 回应帖子里用户的最后一条评论。评论在发起前已经存下，重试直接再调一次，不重复写入
+    const generateRepliesToUser = async (target: SocialPost) => {
+        const post = feedRef.current.find(item => item.id === target.id) || target;
+        const userContent = post.comments.filter(c => c.authorType === 'user').at(-1)?.content;
+        if (!userContent) return;
+        const count = await runGeneration(replyKey(post.id), '正在生成回复', async gen => {
+            if (!apiConfig.apiKey) throw new Error(NO_API);
             const selectedChars = selectSparkParticipants(post, [...characters].sort(() => 0.5 - Math.random()), characterHandles);
             const context = await buildGenerationContext(selectedChars);
-            if (controller.signal.aborted) return;
 
             // Tell the model who actually wrote the post — if it's the user themselves, replies
             // need to make sense as people responding to the user's own note (not strangers).
@@ -598,54 +578,39 @@ ${buildSparkCommentHistory(post)}
 [
   { "author": "网名 (Handle)", "charId": "角色ID或null", "content": "回复内容..." }
 ]`;
-            const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+            const data = await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
                 body: JSON.stringify({ model: apiConfig.model, messages: buildGenerationMessages(selectedChars, context, prompt), temperature: 0.8 }),
-                signal: controller.signal,
-                __sullyMeta: { appId: 'social', appName: 'Spark', purpose: '回复用户评论' },
-            } as RequestInit);
-            if (!response.ok) throw new Error(await apiErrorMessage(response));
-            const data = await safeResponseJson(response);
-            if (controller.signal.aborted) return;
+                signal: gen.signal,
+            }, 0, 0, { appId: 'social', appName: 'Spark', purpose: '回复用户评论' });
             const json = safeParseJSON(extractContent(data));
-            if (Array.isArray(json)) {
-                const newReplies: SocialComment[] = json
-                    .flatMap((c: any) => {
-                        const author = resolveSparkAuthor(c, selectedChars, characters, characterHandles, [socialProfile.name, userProfile.name]);
-                        if (!author || typeof c.content !== 'string' || !c.content.trim()) return [];
-                        const authorName = author.name;
-                        let avatar = `https://api.dicebear.com/7.x/notionists/svg?seed=${authorName}`;
-                        const char = author.character;
-                        if (char) avatar = char.avatar;
-                        return [{
-                            id: `cmt-reply-${Date.now()}-${Math.random()}`,
-                            authorName: authorName,
-                            authorAvatar: avatar,
-                            content: `回复 @${socialProfile.name}: ${c.content}`,
-                            likes: Math.floor(Math.random() * 10),
-                            isCharacter: !!char,
-                            authorType: char ? 'character' : 'stranger',
-                            authorCharId: char?.id,
-                        } as SocialComment];
-                    });
-                if (!newReplies.length) throw new Error('模型返回的回复身份不匹配，未添加回复');
-                if (newReplies.length > 0) {
-                    updatePostInFeed(post.id, current => ({
-                        ...current,
-                        comments: mergeSocialComments(current.comments || [], newReplies),
-                    }));
-                    addToast(`收到 ${newReplies.length} 条新回复`, 'info');
-                }
-            }
-        } catch (e: any) {
-            if (e?.name !== 'AbortError') addToast(`回复生成失败: ${e?.message || e}`, 'error');
-        } finally {
-            if (replyRequestRef.current?.controller === controller) {
-                replyRequestRef.current = null;
-                if (mountedRef.current) setIsReplyingToUser(false);
-            }
-        }
+            if (!json.length) throw new Error('模型返回的内容格式有误。请重试。');
+            const newReplies: SocialComment[] = json
+                .flatMap((c: any) => {
+                    const author = resolveSparkAuthor(c, selectedChars, characters, characterHandles, [socialProfile.name, userProfile.name]);
+                    if (!author || typeof c.content !== 'string' || !c.content.trim()) return [];
+                    const authorName = author.name;
+                    let avatar = `https://api.dicebear.com/7.x/notionists/svg?seed=${authorName}`;
+                    const char = author.character;
+                    if (char) avatar = char.avatar;
+                    return [{
+                        id: `cmt-reply-${Date.now()}-${Math.random()}`,
+                        authorName: authorName,
+                        authorAvatar: avatar,
+                        content: `回复 @${socialProfile.name}: ${c.content}`,
+                        likes: Math.floor(Math.random() * 10),
+                        isCharacter: !!char,
+                        authorType: char ? 'character' : 'stranger',
+                        authorCharId: char?.id,
+                    } as SocialComment];
+                });
+            if (!newReplies.length) throw new Error('模型返回的回复身份不匹配，未添加回复。请重试。');
+            gen.commit();
+            // 帖子在等待期间被删除时没有可写回的地方
+            return await addSparkComments(post.id, newReplies) ? newReplies.length : 0;
+        });
+        if (count) addToast(`收到 ${count} 条新回复`, 'info');
     };
 
     const handleShare = async (targetId: string, isGroup: boolean) => {
@@ -717,7 +682,7 @@ ${buildSparkCommentHistory(post)}
     
     const handleSendComment = async () => { 
         if (!selectedPost || !commentInput.trim()) return; 
-        if (commentRequestRef.current?.postId === selectedPost.id || replyRequestRef.current) return;
+        if (commentsGen.running || replyGen.running) return;
 
         const userComment: SocialComment = {
                 id: `cmt-user-${Date.now()}`,
@@ -733,21 +698,21 @@ ${buildSparkCommentHistory(post)}
             comments: mergeSocialComments(current.comments || [], [userComment]),
         }));
         if (!updatedPost) return;
-        const contentToSend = commentInput; 
         setCommentInput(''); 
-        await generateRepliesToUser(updatedPost, contentToSend); 
+        commentsGen.dismiss();
+        await generateRepliesToUser(updatedPost); 
     };
 
     const handleOpenPost = (post: SocialPost) => {
         const livePost = feedRef.current.find(item => item.id === post.id) || post;
+        if (selectedPost && selectedPost.id !== post.id) stopGeneration(commentsKey(selectedPost.id));
         setSelectedPost(livePost);
         generateComments(livePost);
     };
 
     const handleClosePost = () => {
-        commentRequestRef.current?.controller.abort();
-        commentRequestRef.current = null;
-        setLoadingComments(false);
+        // 评论区是打开帖子时自动生成的，关掉帖子就是不看了；用户自己发的评论仍等回复
+        commentsGen.stop();
         setSelectedPost(null);
     };
 
@@ -759,16 +724,8 @@ ${buildSparkCommentHistory(post)}
             variant: 'danger',
         });
         if (!ok) return;
-        refreshRequestRef.current?.abort();
-        // 桌面组件发起的刷新也一起停掉，免得清空后又冒出一批
+        // 桌面组件发起的刷新也一起停掉，免得清空后又冒出一批。评论和回复找不到帖子就不写，不用逐个停
         abortSparkRefresh();
-        commentRequestRef.current?.controller.abort();
-        replyRequestRef.current?.controller.abort();
-        refreshRequestRef.current = null;
-        commentRequestRef.current = null;
-        replyRequestRef.current = null;
-        setLoadingComments(false);
-        setIsReplyingToUser(false);
         // 库里清空了才清列表、提示成功；失败只提示这一句，不再进「查看报错」
         try {
             await DB.clearSocialPosts();
@@ -866,11 +823,10 @@ ${buildSparkCommentHistory(post)}
                         <div className="px-6 pb-6">
                             <div className="text-sm font-bold text-slate-800 mb-6 flex items-center gap-2">
                                 <span>共 {selectedPost.comments.length} 条评论</span>
-                                {(loadingComments || isReplyingToUser) && <div className="w-3 h-3 border-2 border-slate-300 border-t-[#ff2442] rounded-full animate-spin"></div>}
                             </div>
                             
                             <div className="space-y-6">
-                                {selectedPost.comments.length === 0 && !loadingComments && <div className="text-center text-slate-300 text-xs py-10">快来抢沙发...</div>}
+                                {selectedPost.comments.length === 0 && !commentsGen.running && !commentsGen.failure && <div className="text-center text-slate-300 text-xs py-10">快来抢沙发...</div>}
                                 {selectedPost.comments.map(c => (
                                     <div key={c.id} className="flex gap-3 animate-fade-in group">
                                         <TokenImg value={c.authorAvatar} className="w-9 h-9 rounded-full object-cover shrink-0 border border-slate-100" />
@@ -886,6 +842,8 @@ ${buildSparkCommentHistory(post)}
                                         </div>
                                     </div>
                                 ))}
+                                <GenerationStatus generation={commentsGen} onRetry={() => void generateComments(selectedPost)} />
+                                <GenerationStatus generation={replyGen} onRetry={() => void generateRepliesToUser(selectedPost)} layout="inline" />
                                 <div ref={commentsEndRef} />
                             </div>
                         </div>
@@ -899,11 +857,10 @@ ${buildSparkCommentHistory(post)}
                                     value={commentInput}
                                     onChange={(e) => setCommentInput(e.target.value)}
                                     onKeyDown={(e) => e.key === 'Enter' && handleSendComment()}
-                                    disabled={loadingComments || isReplyingToUser}
                                     placeholder="说点什么..."
                                     className="bg-transparent text-sm w-full outline-none text-slate-800 placeholder:text-slate-400 disabled:opacity-50"
                                 />
-                                {commentInput.trim() && <button disabled={loadingComments || isReplyingToUser} onClick={handleSendComment} className="text-[#ff2442] font-bold text-sm animate-fade-in disabled:opacity-40">发送</button>}
+                                {commentInput.trim() && <button disabled={commentsGen.running || replyGen.running} onClick={handleSendComment} className="text-[#ff2442] font-bold text-sm animate-fade-in disabled:opacity-40">发送</button>}
                             </div>
                             <div className="flex gap-5 text-slate-600 shrink-0 items-center">
                                 <div className="flex flex-col items-center gap-0.5">
@@ -1082,10 +1039,10 @@ ${buildSparkCommentHistory(post)}
                         <div className="p-2 min-h-full">
                             {/* Refresh Button - Above Posts */}
                             <div className="flex items-center justify-center py-3">
-                                {isRefreshing ? (
-                                    <div className="text-center text-xs text-[#ff2442] font-bold animate-pulse flex items-center gap-2">
-                                        <div className="w-4 h-4 border-2 border-[#ff2442] border-t-transparent rounded-full animate-spin"></div> 正在获取新动态...
-                                    </div>
+                                {isRefreshing || refreshGen.failure ? (
+                                    // 桌面组件自动刷新时没有 refreshGen，也能在这里停
+                                    <GenerationStatus layout="inline" className="w-full max-w-sm" onRetry={handleRefresh}
+                                        generation={{ ...refreshGen, running: isRefreshing, label: '正在获取新动态', canStop: refreshGen.running ? refreshGen.canStop : true, stop: refreshGen.running ? refreshGen.stop : abortSparkRefresh }} />
                                 ) : (
                                     <button onClick={handleRefresh} className="px-6 py-2 bg-white/80 backdrop-blur-md rounded-full text-xs font-bold text-slate-500 shadow-sm border border-white hover:text-[#ff2442] active:scale-95 transition-all">
                                         点击刷新推荐流

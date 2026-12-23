@@ -114,8 +114,8 @@
 
 /* 输入框、下拉和 components/os/fieldStyles.ts 的 FIELD_CLASS 同一个样子：白底、细描边带一层浅阴影、圆角 16px、聚焦时主题色描边。
    换机表单和别的分区里有没带 className 的输入框，靠这条对齐 */
-.amsg-modern-content input:not([type="checkbox"]):not([type="radio"]), .amsg-modern-content textarea, .amsg-discovery-actions select { width: 100%; min-width: 0; min-height: 44px; padding: 10px 16px; border: 0; border-radius: 16px; background: #fff; color: #1e293b; font-size: 14px; outline: none; box-shadow: 0 0 0 1px #e2e8f0, 0 1px 2px rgba(15, 23, 42, .06); transition: box-shadow 140ms; }
-.amsg-modern-content input:not([type="checkbox"]):not([type="radio"]):focus, .amsg-modern-content textarea:focus, .amsg-discovery-actions select:focus { outline: none; box-shadow: 0 0 0 1.5px var(--primary-text), 0 1px 2px rgba(15, 23, 42, .06); }
+.amsg-modern-content input:not([type="checkbox"]):not([type="radio"]):not([type="search"]), .amsg-modern-content textarea, .amsg-discovery-actions select { width: 100%; min-width: 0; min-height: 44px; padding: 10px 16px; border: 0; border-radius: 16px; background: #fff; color: #1e293b; font-size: 14px; outline: none; box-shadow: 0 0 0 1px #e2e8f0, 0 1px 2px rgba(15, 23, 42, .06); transition: box-shadow 140ms; }
+.amsg-modern-content input:not([type="checkbox"]):not([type="radio"]):not([type="search"]):focus, .amsg-modern-content textarea:focus, .amsg-discovery-actions select:focus { outline: none; box-shadow: 0 0 0 1.5px var(--primary-text), 0 1px 2px rgba(15, 23, 42, .06); }
 .amsg-modern-content input::placeholder, .amsg-modern-content textarea::placeholder { color: #94a3b8; }
 .amsg-modern-content input:disabled, .amsg-modern-content textarea:disabled { opacity: .5; }
 .amsg-modern-content textarea { resize: vertical; line-height: 1.6; }

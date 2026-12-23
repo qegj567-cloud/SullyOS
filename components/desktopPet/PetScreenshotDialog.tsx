@@ -6,6 +6,8 @@ import {processImageToBlob} from '../../utils/file';
 import {androidPetIsCurrent,readAndroidPetScreenshot} from '../../utils/desktopPet/androidPet';
 import {isPetScreenshot} from '../../utils/desktopPet/androidScreenshot';
 import {isSelfPet} from '../../utils/desktopPet/self';
+import {describeGenerationError} from '../../utils/generationRuns';
+import {logShownInPlace} from '../../utils/requestFailure';
 import './petScreenshot.css';
 
 type Props={
@@ -73,7 +75,7 @@ export default function PetScreenshotDialog({char,source,expires,busy,vision,onS
         // A ticket is single-use, including during React's development effect replay.
         void Promise.resolve().then(async()=>{
             if(!active || document.hidden || !valid())return;
-            const data=await readAndroidPetScreenshot(char.id).catch(()=>undefined);
+            const data=await readAndroidPetScreenshot(char.id).catch(error=>{logShownInPlace('[桌宠] 读取最近截图失败',error);return undefined;});
             if(active)preview(data);
         });
         return ()=>{active=false;};
@@ -89,15 +91,20 @@ export default function PetScreenshotDialog({char,source,expires,busy,vision,onS
         if(!ready || !image || busy || controller.current)return;
         const control=new AbortController();
         controller.current=control;
-        setSending(true);
-        setImage('');setReady(false);
-        const text=await onShare(image,control.signal).catch(()=>undefined);
+        setSending(true);setError('');
+        const text=await onShare(image,control.signal).catch(error=>{
+            if(control.signal.aborted)return;
+            logShownInPlace('[桌宠] 分享截图失败',error);
+            const advice=describeGenerationError(error);
+            setError(advice?`${advice.title}。${advice.action}`:'识图已中断，请重试。');
+        });
         if(control.signal.aborted)return;
         if(!valid()){close();return;}
         controller.current=undefined;
         setSending(false);
+        // 失败时图片留在预览里，原因写在下面，可以直接重新发送
         if(text)setReply(text);
-        else setError('未收到短评。请检查桌宠对话和识图设置，然后重新选择图片。');
+        else setError(previous=>previous||'未收到短评，请重新发送。');
     };
 
     if(isSelfPet(char.id))return null;
@@ -110,7 +117,7 @@ export default function PetScreenshotDialog({char,source,expires,busy,vision,onS
             e.currentTarget.value='';
             if(!file || !valid())return;
             setLoading(true);
-            void compress(file).catch(()=>undefined).then(preview);
+            void compress(file).catch(error=>{logShownInPlace('[桌宠] 图片处理失败',error);return undefined;}).then(preview);
         }}/>
         {reply?<p className="pet-screenshot-reply">{reply}</p>:sending?<p role="status">已发送。取消等待不会撤回已发出的请求。</p>:<>
             {loading?<p role="status">正在本机准备图片…</p>:image?
@@ -126,7 +133,7 @@ export default function PetScreenshotDialog({char,source,expires,busy,vision,onS
             <button type="button" onClick={close}>{reply?'关闭':sending?'取消等待':'取消'}</button>
             {reply?<button type="button" className="pet-screenshot-allow" onClick={onChat}>去私聊</button>:image&&<>
                 <button type="button" onClick={choose}>更换图片</button>
-                <button type="button" className="pet-screenshot-allow" disabled={busy||!ready} onClick={()=>void send()}>仅发送此图片</button>
+                <button type="button" className="pet-screenshot-allow" disabled={busy||!ready} onClick={()=>void send()}>{error?'重新发送':'仅发送此图片'}</button>
             </>}
         </div>
     </dialog>,document.body);

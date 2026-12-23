@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PROMPT_TIMEOUT_MS } from './limits';
 import { createCustomAppHost } from './hostApi';
-import { REJECTED_WRITE_PILL_MS, answerCustomAppPrompt, backCustomAppPrompt, canJudgeCustomAppWrite, closeCustomAppWriteReport, createCustomAppPromptUi, getCustomAppPromptsSnapshot, openCustomAppWriteReport, setCustomAppWriteJudgeExpanded, startCustomAppWriteJudge, type CustomAppWriteJudge } from './prompts';
-import { ModelOutputTruncatedError } from './protocol';
+import { REJECTED_WRITE_PILL_MS, answerCustomAppPrompt, backCustomAppPrompt, canJudgeCustomAppWrite, closeCustomAppWriteReport, createCustomAppPromptUi, dismissCustomAppModelFailure, getCustomAppPromptsSnapshot, openCustomAppWriteReport, setCustomAppWriteJudgeExpanded, startCustomAppWriteJudge, type CustomAppWriteJudge } from './prompts';
+import { HostApiError, ModelOutputTruncatedError } from './protocol';
 import type { CustomAppManifest, CustomAppWritePurpose } from './types';
 
 const app = { id: 'test.app', name: '测试', icon: '' };
@@ -84,6 +84,27 @@ describe('自定义 App 的确认', () => {
     expect(getCustomAppPromptsSnapshot().modelActive).toBe(false);
   });
 
+  it('调模型失败的原因写给用户看，不带原始报错；再次调模型、App 关掉或用户关闭后消失', () => {
+    const shown = () => getCustomAppPromptsSnapshot().modelFailure;
+    const ui = createCustomAppPromptUi(app, vi.fn());
+    const fail = () => ui.notifyModelFailed('chat', new HostApiError('model_failed', { cause: new Error('API Error 401: key sk-secret of someone') }));
+    fail();
+    expect(shown()).toMatchObject({ app: { name: '测试' }, modelKind: 'chat', failure: { title: 'API 请求失败' } });
+    expect(JSON.stringify(shown())).not.toContain('sk-secret');
+    ui.setModelBusy(true);
+    expect(shown()).toBeUndefined();
+    ui.setModelBusy(false);
+    fail();
+    dismissCustomAppModelFailure();
+    expect(shown()).toBeUndefined();
+    ui.notifyModelFailed('chat', new HostApiError('character_not_granted'));
+    expect(shown()).toBeUndefined();
+    fail();
+    ui.dispose();
+    expect(shown()).toBeUndefined();
+    vi.advanceTimersByTime(3_000);
+  });
+
   it('自动触发的次数用完时提示里写明是哪个 App、哪种调用', () => {
     const notify = vi.fn();
     const ui = createCustomAppPromptUi(app, notify);
@@ -156,9 +177,9 @@ describe('写入确认上的「让 AI 判断」', () => {
     void ui.confirmWrite(write);
     startCustomAppWriteJudge(pending()[0]);
     await flush();
-    runs[0].reject(new Error('model_failed'));
+    runs[0].reject(new HostApiError('model_failed', { cause: new TypeError('Failed to fetch') }));
     await flush();
-    expect(pending()[0].judge).toEqual({ state: 'failed' });
+    expect(pending()[0].judge).toMatchObject({ state: 'failed', failure: { title: 'API 请求失败' } });
     startCustomAppWriteJudge(pending()[0]);
     await flush();
     runs[1].resolve('   ');
@@ -204,7 +225,7 @@ describe('写入确认上的「让 AI 判断」', () => {
     expect(pending()[0].judge).toEqual({ state: 'running' });
     runs[1].reject(new Error('model_failed'));
     await flush();
-    expect(pending()[0].judge).toEqual({ state: 'failed' });
+    expect(pending()[0].judge).toMatchObject({ state: 'failed', failure: expect.anything() });
     ui.dispose();
   });
 

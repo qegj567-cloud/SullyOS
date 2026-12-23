@@ -135,6 +135,12 @@ const formatAnthropicErrorPayload = (err: any, fallback: string): string => {
     return msg || type || fallback;
 };
 
+/** 流里的错误事件只带类型，换回官方文档里对应的状态码，界面才说得出是 Key、额度还是限流。 */
+const STREAM_ERROR_STATUS: Record<string, number | undefined> = {
+    invalid_request_error: 400, authentication_error: 401, billing_error: 402, permission_error: 403, not_found_error: 404,
+    request_too_large: 413, rate_limit_error: 429, api_error: 500, timeout_error: 504, overloaded_error: 529,
+};
+
 export function fromAnthropicMessage(message: any): any {
     if (message.type === 'error') throw Error(formatAnthropicErrorPayload(message.error, 'Anthropic 返回错误'));
     if (message.type !== 'message' || !Array.isArray(message.content)) throw Error('Anthropic 返回了无效 Messages 响应');
@@ -161,7 +167,7 @@ function convertAnthropicStream(response: Response): Response {
         if (event.type === 'error') {
             throw Object.assign(
                 Error(`API Error: ${formatAnthropicErrorPayload(event.error, 'Anthropic 流式错误')}`),
-                { __sullyUpstreamStreamError: true },
+                { __sullyUpstreamStreamError: true, httpStatus: STREAM_ERROR_STATUS[event.error?.type] },
             );
         }
         let delta: any = {}, end: string | null = null;

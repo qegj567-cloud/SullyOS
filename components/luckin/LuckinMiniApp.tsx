@@ -205,7 +205,7 @@ const StoreStep: React.FC<{ loc: { lng: number; lat: number }; onPick: (ctx: Ord
             </div>
             <div className="p-2 flex gap-2 border-b border-[#EFE9DC]">
                 <input value={kw} onChange={e => setKw(e.target.value)}
-                    onKeyDown={e => { if (e.key === 'Enter') reload(kw.trim() || undefined); }}
+                    onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) reload(kw.trim() || undefined); }}
                     placeholder="按门店名筛选 (可选)" className="flex-1 bg-white border border-[#E6DFCF] rounded-lg px-2.5 py-1.5 text-[12px] text-slate-800 placeholder:text-slate-400" />
                 <button onClick={() => reload(kw.trim() || undefined)} className="px-3 bg-[#0B1F3A] text-white rounded-lg text-[12px] font-bold active:scale-95">查</button>
             </div>
@@ -441,7 +441,7 @@ const MenuStep: React.FC<{
             <div className="p-2 border-b border-[#EFE9DC] space-y-2">
                 <div className="flex gap-2">
                     <input value={query} onChange={e => setQuery(e.target.value)}
-                        onKeyDown={e => { if (e.key === 'Enter') search(query); }}
+                        onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) search(query); }}
                         placeholder="搜索咖啡 / 饮品 (如 拿铁)" className="flex-1 bg-white border border-[#E6DFCF] rounded-lg px-2.5 py-1.5 text-[12px] text-slate-800 placeholder:text-slate-400" />
                     <button onClick={() => search(query)} className="px-3 bg-[#0B1F3A] text-white rounded-lg text-[12px] font-bold active:scale-95">搜</button>
                 </div>

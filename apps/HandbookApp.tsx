@@ -10,16 +10,15 @@
  * 这里只放 state、handlers、整体壳。
  */
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
-import { HandbookEntry, HandbookPage, HandbookLayout, Tracker } from '../types';
+import { HandbookEntry, HandbookPage, Tracker } from '../types';
 import {
-    composePageLayout,
     findCharactersWithChatToday, pickLifestreamChars, getLocalDateStr,
     LifestreamDepth,
 } from '../utils/handbookGenerator';
-import { composePageV2, regenerateCharSlots, recomposeV2Layouts } from '../utils/handbookOrchestrator';
+import { composePageV2, keepUnreplacedPages, regenerateCharSlots, relayoutPages, replaceRegeneratedPage } from '../utils/handbookOrchestrator';
 import { ensureSeedTrackers } from '../utils/trackerSeeds';
 import HandbookCover from '../components/handbook/HandbookCover';
 import HandbookDayView from '../components/handbook/HandbookDayView';
@@ -31,11 +30,20 @@ import { PAPER_TONES, SERIF_STACK, dayOfWeekZh, monthEn, dayNum } from '../compo
 import { trackEvent } from '../utils/analytics';
 import { CaretLeft, Plus, Sparkle } from '@phosphor-icons/react';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
+import { useGeneration } from '../hooks/useGeneration';
+import GenerationStatus from '../components/os/GenerationStatus';
+import { runGeneration } from '../utils/generationRuns';
+import { partialFailure, recallRunInput, rememberRunInput } from '../utils/memoryRuns';
+import { throwIfAborted } from '../utils/abortSignal';
+import { isProviderConsentDeclined } from '../utils/providerConsent';
+import { pageRunKey } from '../components/handbook/JournalPageEditor';
 
 // 种子是「先查空表再写入」：两次并发调用（手账被快速挂载两遍）都会看到空表。种子 id 固定，重复写只覆盖同一条；
 // 这里再让并发的调用共用同一次种子，省掉多余的写，结束后清空，下次照常按空表判断。
 let seedingTrackers: Promise<void> | null = null;
 const seedTrackersShared = () => (seedingTrackers ??= ensureSeedTrackers().finally(() => { seedingTrackers = null; }));
+
+const composeRunKey = (date: string) => `handbook:${date}:compose`;
 
 const HandbookApp: React.FC = () => {
     const { closeApp, characters, apiConfig, userProfile, addToast } = useOS();
@@ -47,8 +55,6 @@ const HandbookApp: React.FC = () => {
     const [entries, setEntries] = useState<HandbookEntry[]>([]);
     const [loading, setLoading] = useState(true);
     const [editingPageId, setEditingPageId] = useState<string | null>(null);
-    const [generating, setGenerating] = useState(false);
-    const [regenPageId, setRegenPageId] = useState<string | null>(null);
 
     // 分区(今日 vs 各 tracker)
     const [activeSection, setActiveSection] = useState<HandbookSection>({ kind: 'today' });
@@ -107,14 +113,24 @@ const HandbookApp: React.FC = () => {
     const lifestreamCandidates = useMemo(() => pickLifestreamChars(characters), [characters]);
 
     // ─── 写入 entry 助手 ────────────────────────────────
-    const upsertEntry = useCallback(async (date: string, mutate: (e: HandbookEntry) => HandbookEntry) => {
+    /** mutate 拿到的是库里最新的那天；返回 null 表示不写 */
+    const upsertEntry = useCallback(async (date: string, mutate: (e: HandbookEntry) => HandbookEntry | null) => {
         const existing = await DB.getHandbook(date);
         const base: HandbookEntry = existing || { id: date, date, pages: [], updatedAt: Date.now() };
-        const next = { ...mutate(base), updatedAt: Date.now() };
+        const mutated = mutate(base);
+        if (!mutated) return null;
+        const next = { ...mutated, updatedAt: Date.now() };
         await DB.saveHandbook(next);
         await refreshEntries();
         return next;
     }, [refreshEntries]);
+
+    // ─── 生成状态 ───────────────────────────────────────
+    // 按日期记在模块里：离开手账再回来仍看得到在写、仍能停
+    const composeRun = useGeneration(composeRunKey(activeDate), { onSettled: () => { void refreshEntries(); } });
+    const todayRun = useGeneration(composeRunKey(getLocalDateStr()));
+    const activeDateRef = useRef(activeDate);
+    activeDateRef.current = activeDate;
 
     // ─── 打开"生成今日"面板 ─────────────────────────
     const openGeneratePicker = async () => {
@@ -127,15 +143,13 @@ const HandbookApp: React.FC = () => {
     };
 
     // ─── 执行生成 ─────────────────────────────────────
-    // 进度提示: "正在写 ${name} (i/N)…"
-    const [genProgress, setGenProgress] = useState<{ name: string; i: number; n: number } | null>(null);
-
-    const runGenerate = async () => {
+    /** retrySelection：重试沿用上次选的人，覆盖已经确认过 */
+    const runGenerate = async (date: string, retrySelection?: string[]) => {
         if (!apiConfig.apiKey || !apiConfig.baseUrl) {
             addToast('请先在「设置」中配置主 API', 'error');
             return;
         }
-        if (activeEntry?.pages.some(p => p.generatedBy === 'llm')) {
+        if (!retrySelection && entries.find(e => e.date === date)?.pages.some(p => p.generatedBy === 'llm')) {
             const confirmed = await requestConfirm({
                 title: '重新生成今日 AI 手账？',
                 message: '今天已生成的 AI 手账页将被替换。',
@@ -145,10 +159,10 @@ const HandbookApp: React.FC = () => {
             if (!confirmed) return;
         }
         setShowCharPicker(false);
-        setGenerating(true);
-        setGenProgress(null);
         trackEvent('生成今日手账');
-        try {
+        const runKey = composeRunKey(date);
+        const finished = await runGeneration(runKey, '正在落笔', async gen => {
+            rememberRunInput(runKey, undefined);
             const selectedChat = chatCharIds.filter(id => !excludedChatChars.has(id));
             const selectedLife = lifestreamCandidates.filter(c => !excludedLifeChars.has(c.id));
 
@@ -157,7 +171,8 @@ const HandbookApp: React.FC = () => {
             // - 每个角色一次 LLM 调用, 一次出 2~5 条 fragment (生活流可造谣自己今天的事)
             // - 默认 cap 6 个角色 (再多 LLM 也容易搞混人设)
             const charIdsSet = new Set<string>([...selectedChat, ...selectedLife.map(c => c.id)]);
-            const candidateCharIds = Array.from(charIdsSet);
+            const candidateCharIds = retrySelection ?? Array.from(charIdsSet);
+            rememberRunInput(`${runKey}:selection`, candidateCharIds);
             console.log(`[Handbook v2] 🔎 picker 选择:`);
             console.log(`[Handbook v2]   今天聊过 selectedChat (${selectedChat.length}): [${selectedChat.map(id => characters.find(c => c.id === id)?.name || id).join(', ')}]`);
             console.log(`[Handbook v2]   也写一笔 selectedLife (${selectedLife.length}): [${selectedLife.map(c => c.name).join(', ')}]`);
@@ -165,84 +180,86 @@ const HandbookApp: React.FC = () => {
             console.log(`[Handbook v2]   excludedChat=[${[...excludedChatChars].map(id => characters.find(c => c.id === id)?.name || id).join(', ')}], excludedLife=[${[...excludedLifeChars].map(id => characters.find(c => c.id === id)?.name || id).join(', ')}]`);
 
             const result = await composePageV2({
-                date: activeDate,
+                date,
                 selectedCharIds: candidateCharIds,
                 characters,
                 userProfile,
                 apiConfig,
-                onProgress: ({ name, i, n }) => setGenProgress({ name, i, n }),
+                onProgress: ({ name, i, n }) => gen.progress(`${name} 正在写，第 ${i} / ${n} 位`),
+                signal: gen.signal,
             });
-
-            setGenProgress(null);
 
             if (result.pages.length === 0) {
                 // 所有人都 pass 了 + user 也没素材 → 真的"今天空"
                 addToast('今天大家都没什么想写的 — 留张白纸吧', 'info');
-                return;
+                return false;
             }
 
-            // 写入 entry: 替换所有旧 LLM 生成页 (保留 user 手写/编辑过的),
-            // v2 layout 直接用 orchestrator 给的 (不再走 composePageLayout 重排)。
-            // user 手写笔记仍然用旧版式引擎补一份兜底 layout, 跟 v2 layout 合并。
-            await upsertEntry(activeDate, prev => {
-                const kept = prev.pages.filter(p => p.generatedBy !== 'llm');
-                const allPages = [...kept, ...result.pages];
-
-                // 旧的 user 笔记走旧 layout 引擎补排 (跟 v2 layout 不冲突 — 不同 page 不同槽)
-                const userNotePages = kept.filter(p => p.type === 'user_note');
-                const legacyLayouts = userNotePages.length > 0
-                    ? composePageLayout({
-                        date: activeDate, pages: userNotePages, characters, userProfile,
-                    })
-                    : [];
-
-                // 合并: v2 layout 是主体 (page 1), 旧笔记 layout 接在后面 (page 2+)
-                const merged = [...result.layouts];
-                let nextPage = (merged[merged.length - 1]?.pageNumber ?? 0) + 1;
-                for (const lay of legacyLayouts) {
-                    merged.push({ ...lay, pageNumber: nextPage++ });
-                }
-
-                return { ...prev, pages: allPages, layouts: merged, generatedAt: Date.now() };
+            // 写成的人在这里落库，中途停止也一样；还没轮到和没写成的人留着旧页。
+            // 写入 entry: 写成的人换新页, 手写、改写过的和没写成的人的旧页留下。
+            // 新纸在前, 留下的旧页沿用原来那张纸上的位置, 都没有位置的另起一张。
+            await upsertEntry(date, prev => {
+                const kept = keepUnreplacedPages(prev.pages, result);
+                const pages = [...kept, ...result.pages];
+                const layouts = relayoutPages([...result.layouts, ...(prev.layouts || [])], pages, { date, characters, userProfile });
+                return { ...prev, pages, layouts, generatedAt: Date.now() };
             });
 
-            setView('day');
-            addToast(
-                result.failedNames.length > 0
-                    ? `共 ${result.pages.length} 人写了今天，${result.failedNames.join('、')} 请求失败`
-                    : `共 ${result.pages.length} 人写了今天`,
-                'success',
-            );
-        } catch (e: any) {
-            addToast(`生成失败：${e?.message || e}`, 'error');
-        } finally {
-            setGenerating(false);
-            setGenProgress(null);
-        }
+            if (result.failedAuthors.length > 0) {
+                rememberRunInput(runKey, result.failedAuthors);
+                throw partialFailure({ done: result.pages.length, failed: result.failedAuthors.length, unit: '人', which: result.failedNames, error: result.firstError });
+            }
+            addToast(`共 ${result.pages.length} 人写了今天`, 'success');
+            return true;
+        });
+        if (finished && activeDateRef.current === date) setView('day');
+    };
+
+    /** 失败处的重试：只补没写成的几位；一个都没写成时按原来的选择整份重来 */
+    const retryGenerate = async (date: string) => {
+        const runKey = composeRunKey(date);
+        const authors = recallRunInput<(string | null)[]>(runKey);
+        if (!authors) { await runGenerate(date, recallRunInput(`${runKey}:selection`)); return; }
+        const nameOf = (id: string | null) => id === null ? (userProfile.name || '我') : characters.find(c => c.id === id)?.name || '';
+        await runGeneration(runKey, '正在落笔', async gen => {
+            const failed: (string | null)[] = [];
+            let firstError: unknown;
+            for (const [index, author] of authors.entries()) {
+                throwIfAborted(gen.signal);
+                gen.progress(`${nameOf(author)} 正在写，第 ${index + 1} / ${authors.length} 位`);
+                try {
+                    const entry = await DB.getHandbook(date);
+                    const { newPage, placements } = await regenerateCharSlots({
+                        date, charId: author, pages: entry?.pages || [], layouts: entry?.layouts || [],
+                        characters, userProfile, apiConfig, signal: gen.signal,
+                    });
+                    throwIfAborted(gen.signal);
+                    await upsertEntry(date, prev => {
+                        const next = replaceRegeneratedPage(prev, null, { newPage, placements });
+                        return next && { ...prev, pages: next.pages, layouts: recomputeLayouts(date, next.layouts, next.pages) };
+                    });
+                } catch (error) {
+                    throwIfAborted(gen.signal);
+                    if (isProviderConsentDeclined(error)) throw error;
+                    console.warn(`[Handbook v2] 补写第 ${index + 1} 位失败:`, error); // 界面只写明第一个原因
+                    failed.push(author);
+                    firstError ??= error;
+                }
+            }
+            rememberRunInput(runKey, failed.length ? failed : undefined);
+            if (failed.length) throw partialFailure({ done: authors.length - failed.length, failed: failed.length, unit: '人', which: failed.map(nameOf), error: firstError });
+        });
     };
 
     // ─── 单页操作 ───────────────────────────────────────
-    // v2: layout 在生成时就定死, mutate 不重洗版式 — 只剔除指向消失 page 的 placement,
-    // user_note 单独走老 composePageLayout 拼到后面。
-    const recomputeLayouts = (
-        prevLayouts: HandbookLayout[] | undefined,
-        newPages: HandbookPage[],
-    ): HandbookLayout[] => {
-        const v2Layouts = recomposeV2Layouts(prevLayouts || [], newPages);
-        const userNotes = newPages.filter(p => p.type === 'user_note');
-        const noteLayouts = userNotes.length > 0
-            ? composePageLayout({ date: activeDate, pages: userNotes, characters, userProfile })
-            : [];
-        let nextPage = (v2Layouts[v2Layouts.length - 1]?.pageNumber ?? 0) + 1;
-        const merged = [...v2Layouts];
-        for (const nl of noteLayouts) merged.push({ ...nl, pageNumber: nextPage++ });
-        return merged;
-    };
+    // v2: layout 在生成时就定死, mutate 不重洗版式 (见 relayoutPages)
+    const recomputeLayouts = (date: string, prevLayouts: HandbookEntry['layouts'], newPages: HandbookPage[]) =>
+        relayoutPages(prevLayouts || [], newPages, { date, characters, userProfile });
 
     const updatePage = async (pageId: string, mutator: (p: HandbookPage) => HandbookPage) => {
         await upsertEntry(activeDate, prev => {
             const newPages = prev.pages.map(p => p.id === pageId ? mutator(p) : p);
-            const layouts = recomputeLayouts(prev.layouts, newPages);
+            const layouts = recomputeLayouts(activeDate, prev.layouts, newPages);
             return { ...prev, pages: newPages, layouts };
         });
     };
@@ -270,7 +287,7 @@ const HandbookApp: React.FC = () => {
         if (!confirmed) return false;
         await upsertEntry(activeDate, prev => {
             const newPages = prev.pages.filter(p => p.id !== pageId);
-            const layouts = recomputeLayouts(prev.layouts, newPages);
+            const layouts = recomputeLayouts(activeDate, prev.layouts, newPages);
             return { ...prev, pages: newPages, layouts };
         });
         trackEvent('撕掉一页手账');
@@ -282,42 +299,44 @@ const HandbookApp: React.FC = () => {
         trackEvent('标记手账页不入册');
     };
 
-    const handleRegenerateLifestream = async (page: HandbookPage) => {
+    /** retry：失败处的重试不再问一遍；失败之后又改写过这一页的，要重新确认 */
+    const handleRegenerateLifestream = async (page: HandbookPage, retry = false) => {
         if (!page.charId) return;
         const char = characters.find(c => c.id === page.charId);
         if (!char) return;
-        setRegenPageId(page.id);
+        const entry = activeEntry;
+        if (!entry) return;
+        const runKey = pageRunKey(activeDate, page.id);
+        if (retry && recallRunInput(`${runKey}:confirmed`) !== page.content && !await requestConfirm({
+            title: '再写一次这一页？',
+            message: '这一页在上次生成之后修改过，重新生成会替换当前内容。',
+            confirmText: '再写一次',
+            variant: 'warning',
+        })) return;
+        rememberRunInput(`${runKey}:confirmed`, page.content);
         trackEvent('重新生成角色小生活');
-        try {
-            const entry = activeEntry;
-            if (!entry) return;
+        await runGeneration(runKey, `${char.name} 正在重写`, async gen => {
             // v2: 重新跑该角色的 turn, 其他人 + user 的 fills 不动
             const result = await regenerateCharSlots({
                 date: activeDate,
-                charId: page.charId,
+                charId: char.id,
                 pages: entry.pages,
                 layouts: entry.layouts || [],
-                characters, userProfile, apiConfig,
+                characters, userProfile, apiConfig, signal: gen.signal,
             });
-            if (!result.newPage) {
-                addToast('这次没写出来，再试一次吧。', 'error');
+            const { newPage, placements } = result;
+            gen.commit();
+
+            const saved = await upsertEntry(activeDate, prev => {
+                const next = replaceRegeneratedPage(prev, page, { newPage, placements });
+                return next && { ...prev, pages: next.pages, layouts: recomputeLayouts(activeDate, next.layouts, next.pages) };
+            });
+            if (!saved) {
+                addToast('此页在重写期间已撕掉或修改，新内容未采用', 'info');
                 return;
             }
-
-            await upsertEntry(activeDate, prev => {
-                // 删掉该 char 的所有旧 LLM page, 加新的
-                const kept = prev.pages.filter(p =>
-                    !(p.charId === page.charId && p.generatedBy === 'llm')
-                );
-                const newPages = [...kept, result.newPage!];
-                return { ...prev, pages: newPages, layouts: result.newLayouts };
-            });
             addToast(`${char.name} · 小生活已刷新`, 'success');
-        } catch (e: any) {
-            addToast(`重新生成失败：${e?.message || e}`, 'error');
-        } finally {
-            setRegenPageId(null);
-        }
+        });
     };
 
     const handleAddNote = async () => {
@@ -328,7 +347,7 @@ const HandbookApp: React.FC = () => {
         };
         await upsertEntry(activeDate, prev => {
             const newPages = [...prev.pages, newPage];
-            const layouts = recomputeLayouts(prev.layouts, newPages);
+            const layouts = recomputeLayouts(activeDate, prev.layouts, newPages);
             return { ...prev, pages: newPages, layouts };
         });
         setEditingPageId(newPage.id);
@@ -482,11 +501,16 @@ const HandbookApp: React.FC = () => {
         );
     };
 
+    const composeStatus = (className?: string) => (
+        <GenerationStatus layout="inline" className={className} generation={composeRun} onRetry={() => void retryGenerate(activeDate)} />
+    );
+
     // ─── 当日视图底部"书签条" ────────────────────────
     const renderDayBookmarks = () => {
         if (activeSection.kind !== 'today' || view !== 'day') return null;
         return (
-            <div className="absolute bottom-5 left-0 right-0 px-5 flex justify-center pointer-events-none">
+            <div className="absolute bottom-5 left-0 right-0 z-20 px-5 flex flex-col items-center gap-2 pointer-events-none">
+                {composeStatus('pointer-events-auto w-full max-w-md shadow-md')}
                 <div
                     className="pointer-events-auto flex items-center gap-1 rounded-full px-2 py-2"
                     style={{
@@ -497,7 +521,7 @@ const HandbookApp: React.FC = () => {
                 >
                     <button
                         onClick={openGeneratePicker}
-                        disabled={generating}
+                        disabled={composeRun.running}
                         className="flex items-center gap-1.5 px-4 py-2 rounded-full text-[12px] active:scale-95 transition disabled:opacity-50"
                         style={{
                             ...SERIF_STACK,
@@ -508,11 +532,7 @@ const HandbookApp: React.FC = () => {
                         }}
                     >
                         <Sparkle weight="fill" className="w-3 h-3" />
-                        {generating
-                            ? (genProgress
-                                ? `${genProgress.name} 正在写… ${genProgress.i}/${genProgress.n}`
-                                : '正在落笔…')
-                            : (activeEntry ? '再写一份' : '让 AI 替我写')}
+                        {activeEntry ? '再写一份' : '让 AI 替我写'}
                     </button>
                     <button
                         onClick={handleAddNote}
@@ -559,7 +579,8 @@ const HandbookApp: React.FC = () => {
                     todayEntry={todayEntry}
                     entries={entries}
                     userName={userProfile.name || '我'}
-                    generating={generating}
+                    generating={todayRun.running}
+                    status={<GenerationStatus layout="inline" className="mt-2" generation={todayRun} onRetry={() => void retryGenerate(getLocalDateStr())} />}
                     onGenerateToday={() => {
                         setActiveDate(getLocalDateStr());
                         openGeneratePicker();
@@ -576,7 +597,6 @@ const HandbookApp: React.FC = () => {
                     characters={characters}
                     userName={userProfile.name || '我'}
                     editingPageId={editingPageId}
-                    regenPageId={regenPageId}
                     onStartEdit={setEditingPageId}
                     onSavePage={handleSavePage}
                     onCancelEdit={() => setEditingPageId(null)}
@@ -635,8 +655,8 @@ const HandbookApp: React.FC = () => {
                     return n;
                 })}
                 onCancel={() => setShowCharPicker(false)}
-                onConfirm={runGenerate}
-                generating={generating}
+                onConfirm={() => void runGenerate(activeDate)}
+                generating={composeRun.running}
                 depth={lifestreamDepth}
                 onDepthChange={updateLifestreamDepth}
             />

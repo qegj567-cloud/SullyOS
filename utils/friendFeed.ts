@@ -64,6 +64,8 @@ export interface FriendReplyJob {
     createdAt?: number;
     delivery?: 'immediate';
     replySelf: boolean; npcCount: number; done?: boolean;
+    /** 结束时没有接上话。用户点重试时重新打开，不必再发一条评论。 */
+    failed?: boolean;
     lease?: {id: string; until: number};
 }
 export const FRIEND_REPLY_JOB_TTL = 24 * 60 * 60 * 1000;

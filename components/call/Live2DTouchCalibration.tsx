@@ -1,3 +1,5 @@
+import { generationErrorText } from '../../utils/generationErrorText';
+import { logShownInPlace, markSignalShownInPlace, readFailureAdvice } from '../../utils/requestFailure';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CircleDashed, CursorClick } from '@phosphor-icons/react';
 import { Live2DCalibrationParts } from './Live2DCalibrationParts';
@@ -88,6 +90,7 @@ export function useLive2DTouchCalibration(config: Live2DAvatarConfig, characterI
   const classify = async () => {
     if (!groupCandidates.length || activeRequest.current) return;
     const controller = new AbortController();
+    markSignalShownInPlace(controller.signal);
     activeRequest.current = controller;
     setBusy(true); setReport('');
     try {
@@ -119,7 +122,8 @@ export function useLive2DTouchCalibration(config: Live2DAvatarConfig, characterI
       }
     } catch (error) {
       if (controller.signal.aborted) return;
-      setReport(error instanceof Error ? error.message : '识别失败。可以重试，或手动指定部位。');
+      if (!readFailureAdvice(error)) logShownInPlace('[Live2D] 识别触摸部位失败', error);
+      setReport(generationErrorText(error) || '识别失败。可以重试，或手动指定部位。');
       trackEvent('AI 识别 Live2D 触摸部位', { 结果: '失败' });
     } finally {
       if (activeRequest.current === controller) { activeRequest.current = null; setBusy(false); }
@@ -140,7 +144,7 @@ export function useLive2DTouchCalibration(config: Live2DAvatarConfig, characterI
     markSaved: () => trackEvent('保存 Live2D 触摸校准'),
     elements, byId, probe, selectedId, selectElement, setPart,
     groupCandidates, groups, setParts, setPreviewIds, classified: draftGroups !== null || originalGroups !== undefined,
-    mode, setMode, drawPart, setDrawPart, colorsVisible, setColorsVisible, busy, classify, report,
+    mode, setMode, drawPart, setDrawPart, colorsVisible, setColorsVisible, busy, classify, cancelClassify: () => activeRequest.current?.abort(), report,
     regions: effectiveRegions, removeRegion: (id: string) => setRegions(effectiveRegions.filter(region => region.id !== id)),
   };
 }

@@ -109,7 +109,7 @@ describe('writer persona identity and worldbook request', () => {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('offline', {status: 502})));
         vi.spyOn(console, 'error').mockImplementation(() => {});
         const update = vi.fn();
-        await expect(generateWriterPersonaDeep(char(), user, api, update, true)).rejects.toThrow('API Error: 502');
+        await expect(generateWriterPersonaDeep(char(), user, api, update, true)).rejects.toThrow('502');
         expect(update).not.toHaveBeenCalled();
     });
 });

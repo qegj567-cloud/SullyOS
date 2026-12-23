@@ -212,7 +212,7 @@ describe('其余打脏入口接线', () => {
 
   it('ValentineEvent：节日事件消息落库后打脏', () => {
     const src = read('../components/ValentineEvent.tsx');
-    const fn = sliceBetween(src, 'const generateValentineMessage = async', '/** 点击屏幕推进对话 */');
+    const fn = sliceBetween(src, 'const generateValentineMessage = (cId: string) =>', '/** 点击屏幕推进对话 */');
     expect(fn).toMatch(/DB\.saveMessage\([\s\S]*?markAmsgStateDirty\(/);
   });
 });
