@@ -2674,6 +2674,7 @@ ${sentencePlan}`;
     callTextAbortRef.current?.abort();
     setReplyPending(false);
     setCallState('listening');
+    setShowInputPanel(true); // 停在一半时，输入栏里写着怎么继续
   };
   const pendingCallRetryText = getPendingReplyText(bubbles);
   const displayCallState: CallState = isAudioPlaying ? 'speaking' : callState;
@@ -3511,7 +3512,8 @@ ${sentencePlan}`;
         @keyframes sully-camera-emotion-readout { 0% { opacity:0; transform:translate(-50%,6px) } 18%,72% { opacity:.78; transform:translate(-50%,0) } 100% { opacity:0; transform:translate(-50%,-3px) } }
         .sully-video-stage-shell { animation: sully-call-stage-in 420ms cubic-bezier(.2,.8,.2,1) both; transition: height 320ms cubic-bezier(.2,.8,.2,1), min-height 320ms cubic-bezier(.2,.8,.2,1); }
         [data-call-video-layout="stage"] .sully-video-stage-shell { max-height: none; }
-        [data-call-video-layout] [data-call-composer] { position: absolute; bottom: calc(3.25rem + env(safe-area-inset-bottom)); left: 0; right: 0; z-index: 12; }
+        /* 5.125rem 略高于下面那排控制按钮（71px + 内边距 10px），两者同在一个容器里，不另加安全区 */
+        [data-call-video-layout] [data-call-composer] { position: absolute; bottom: 5.125rem; left: 0; right: 0; z-index: 12; }
         [data-call-video-layout] { container-type: size; }
         [data-call-video-layout] [data-testid="video-call-compact-controls"] { margin-top: 3.25rem; }
         [data-call-video-layout][data-composing] [data-call-composer] > :first-child { background: #24252b; color: white; }
@@ -3889,7 +3891,7 @@ ${sentencePlan}`;
       </div>
       )}
       <StreamingVoiceBar state={streamingVoice.state} onStop={pauseAudio} />
-      <GenerationStatus tone="dark" layout="inline" className="mx-4 mb-2 shrink-0"
+      <GenerationStatus tone={lightTheme ? 'light' : 'dark'} layout="inline" className="mx-4 mb-2 shrink-0"
         generation={{ running: replyPending, label: `${selectedChar?.name || '对方'}正在想`, failure: sendingBusy ? null : replyFailure?.failure ?? null, stop: stopWaitingReply, dismiss: () => setReplyFailure(null) }}
         onRetry={() => {
           const retry = replyFailure?.retry;
@@ -3924,7 +3926,8 @@ ${sentencePlan}`;
             />
             <button onClick={() => void handleTurn()} disabled={sendingBusy || isTranscribing} className="keep-white shrink-0 px-4 py-2 rounded-xl text-sm font-medium text-white disabled:opacity-40 transition active:scale-95" style={{ backgroundColor: accentColor, boxShadow: `0 0 16px ${accentColor}66` }}>{sendingBusy ? '…' : '发送'}</button>
           </div>
-          {!sendingBusy && !replyFailure && pendingCallRetryText && !draftInput.trim() && <div className="text-[10px] text-amber-200/70 mt-1 px-1">上一句话尚未得到回复，点击“发送”即可继续</div>}
+          {/* 视频通话里输入栏浮在字幕与控制按钮之间，没有多一行的位置；输入框的占位文字已经写明 */}
+          {callMode !== 'video' && !sendingBusy && !replyFailure && pendingCallRetryText && !draftInput.trim() && <div className="text-[10px] text-amber-200/70 mt-1 px-1">上一句话尚未得到回复，点击“发送”即可继续</div>}
           {isListening && (
             <div className="text-[10px] text-white/45 mt-1 px-1 animate-pulse">
               {activeSttProvider === 'doubao'

@@ -1,5 +1,5 @@
 
-import React, { useRef, useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import Modal, { MODAL_DANGER_BUTTON_CLASS, MODAL_PRIMARY_BUTTON_CLASS, MODAL_SECONDARY_BUTTON_CLASS } from '../os/Modal';
 import TokenImg from '../os/TokenImg';
 import EmojiImage from './EmojiImage';
@@ -7,6 +7,7 @@ import { CharacterProfile, Message, EmojiCategory, DailySchedule, ScheduleSlot, 
 import ScheduleCard from '../schedule/ScheduleCard';
 import EmotionSettingsPanel from './EmotionSettingsPanel';
 import GenerationStatus from '../os/GenerationStatus';
+import { hideContractActivity, scheduleActivityKey } from '../../utils/contractActivity';
 import type { GenerationView } from '../../hooks/useGeneration';
 import ChatInputSettings from './ChatInputSettings';
 import ChatSettingsSection from './ChatSettingsSection';
@@ -298,6 +299,9 @@ const ChatModals: React.FC<ChatModalsProps> = ({
     apiPresets, onAddApiPreset, onSaveEmotion, onClearBuffs,
 }) => {
     const [visibilitySelection, setVisibilitySelection] = useState<Set<string>>(new Set());
+    // 日程面板里已经写着「正在生成」，顶部的胶囊收起；关掉面板后还在跑的会再出现
+    const generatingScheduleHere = modalType === 'schedule' && isScheduleFeatureEnabled && isScheduleGenerating ? activeCharacter?.id : undefined;
+    useLayoutEffect(() => generatingScheduleHere ? hideContractActivity(scheduleActivityKey(generatingScheduleHere)) : undefined, [generatingScheduleHere]);
     const [subtitleSettingsOpen, setSubtitleSettingsOpen] = useState(false);
     const [historyPage, setHistoryPage] = useState(0);
     const [historySearch, setHistorySearch] = useState('');

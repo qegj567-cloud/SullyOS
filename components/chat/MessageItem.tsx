@@ -502,7 +502,7 @@ export const ThinkingChainBlock: React.FC<{
                             {translating ? <><span role="status">翻译中…</span>{translationRun.canStop && <button type="button" style={{ minHeight: 40, minWidth: 40 }} onClick={translationRun.stop}><span>停止</span></button>}</> : translatedText ? <div className="sully-psyche-view-switch" role="group" aria-label="心象显示方式">
                                 {([['translation', '译文'], ['original', '原文'], ['parallel', '中英对照']] as const).map(([mode, label]) => <button key={mode} type="button" aria-pressed={translationView === mode} onClick={() => setTranslationView(mode)}>{label}</button>)}
                             </div> : <span>长按可复制或翻译</span>}
-                            {translationRun.failure && <span role="alert" className="sully-psyche-translation-error">{translationRun.failure.title}{translationRun.failure.action ? '。' + translationRun.failure.action : ''}{' '}<button type="button" style={{ minHeight: 40, minWidth: 40 }} onClick={() => { void translate(); }}><span>重试</span></button></span>}
+                            {translationRun.failure && <span role="alert" className="sully-psyche-translation-error" style={{ color: spec.text }}>{translationRun.failure.title}{translationRun.failure.action ? '。' + translationRun.failure.action : ''}{' '}<button type="button" style={{ minHeight: 40, minWidth: 40 }} onClick={() => { void translate(); }}><span>重试</span></button></span>}
                         </div>}
                     </div>
                 )}

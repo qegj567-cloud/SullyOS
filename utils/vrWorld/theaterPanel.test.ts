@@ -112,7 +112,12 @@ it('收到意见后仍能重新选角：没换的演员意见保留，只请新�
     receive([], ['a', '店主'], ['b', '客人']);
     await click('开始编排');
     await click('重新选角');
+    expect(host.textContent).toContain('本次大约要生成 1 段（1 导演；NPC 不计）');
     await pick(1, 'c');
+    expect(host.textContent).toContain('本次大约要生成 2 段（1 角色 + 1 导演；NPC 不计）');
+    await click('固定两次');
+    expect(host.textContent).toContain('本次大约要生成 2 段（演员 1 段 + 导演 1 段）');
+    await click('逐角色');
     receive(['a'], ['c', '客人']);
     await click('开始编排');
     expect(host.textContent).toContain('意见a');

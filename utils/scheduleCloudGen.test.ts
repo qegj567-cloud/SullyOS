@@ -9,6 +9,7 @@ import {
     requestDailySchedule,
     SCHEDULE_RETRY_BACKOFF_MS,
 } from './scheduleGenerator';
+import { getContractActivities, hideContractActivity, scheduleActivityKey } from './contractActivity';
 import { putCloudGenJob } from './cloudGen/registry';
 import { lander } from './cloudGen/landers/schedule';
 import { HOME_VISITS_KEY, readHomeVisits } from './homeVisits';
@@ -248,6 +249,10 @@ describe('生成闸门按角色', () => {
         await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
         expect(isScheduleGeneratingFor(a.id)).toBe(true);
         expect(isScheduleGeneratingFor(b.id)).toBe(false);
+        expect(getContractActivities()).toContain('正在生成角色日程');
+        const panelClosed = hideContractActivity(scheduleActivityKey(a.id)); // 日程面板里已写着，胶囊收起
+        expect(getContractActivities()).not.toContain('正在生成角色日程');
+        panelClosed();
         expect(await requestDailySchedule(a, user, config, true)).toBeNull();
         expect(mocks.submit).toHaveBeenCalledTimes(1);
 

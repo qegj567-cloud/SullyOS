@@ -3,7 +3,7 @@ import { CharacterProfile, UserProfile, DailySchedule, ScheduleSlot, Message, Em
 import { contractSlotsForDay, overlayContractSlots } from './contractAppointments';
 import { resolveCharTimeZone } from './timezone';
 import { MIN_FIXED_OUTPUT_TOKENS } from './outputLimit';
-import { startContractActivity } from './contractActivity';
+import { scheduleActivityKey, startContractActivity } from './contractActivity';
 import { ContextBuilder } from './context';
 import { DB } from './db';
 import { throwIfAborted } from './abortSignal';
@@ -468,7 +468,7 @@ const gateListeners = new Set<() => void>();
 const notifyGate = () => { for (const cb of gateListeners) cb(); };
 
 function startRound(charId: string, work: (signal: AbortSignal) => Promise<DailySchedule | null>): ScheduleRound {
-    const finish = startContractActivity('正在生成角色日程');
+    const finish = startContractActivity('正在生成角色日程', scheduleActivityKey(charId));
     const controller = new AbortController();
     const release = () => {
         finish();

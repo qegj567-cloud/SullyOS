@@ -439,7 +439,7 @@ const StageView: React.FC<{ script: VRScript; ctx: TheaterCtx; apiConfig: any; a
                             </button>;
                         })}
                     </div>
-                    <p style={{ fontSize: 9.5, color: TH.sub, marginBottom: 8, textAlign: 'center' }}>本次大约要生成 <b style={{ color: TH.gold }}>{mode === 'two-call' ? (missing.length > 0 ? 2 : 1) : missing.length + 1}</b> 段{mode === 'per-role' ? `（${charCount} 角色 + 1 导演；NPC 不计）` : '（演员 1 段 + 导演 1 段）'}</p>
+                    <p style={{ fontSize: 9.5, color: TH.sub, marginBottom: 8, textAlign: 'center' }}>本次大约要生成 <b style={{ color: TH.gold }}>{mode === 'two-call' ? (missing.length > 0 ? 2 : 1) : missing.length + 1}</b> 段{mode === 'per-role' ? `（${missing.length ? `${missing.length} 角色 + ` : ''}1 导演；NPC 不计）` : `（${missing.length ? '演员 1 段 + ' : ''}导演 1 段）`}</p>
                     <TButton variant="primary" block disabled={!allCast || polishing.running} onClick={() => void runStaging()}>{polishing.running ? '等润色完成' : allCast ? '开始编排 →' : '先给每个角色选演员'}</TButton>
                     <GenerationStatus generation={reading} onRetry={allCast ? () => void runStaging() : undefined} tone="dark" className="mt-3" />
                 </>

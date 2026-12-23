@@ -107,3 +107,13 @@ it('重新生成：用户那句只带一次，要换掉的旧回复不带', asyn
     expect(sent.split('今晚看星星吗')).toHaveLength(2);
     expect(sent).not.toContain('旧的回答');
 });
+
+it.each([['dark', false], ['light', true]] as const)('%s 主题下失败说明用对应的配色', async (theme, light) => {
+    localStorage.setItem('sully-call-theme-v1', theme);
+    try {
+        mocks.request.mockRejectedValueOnce(new Error('接口返回异常。请稍后重试。'));
+        await act(async () => root.render(React.createElement(CallApp)));
+        await waitFor(() => expect(alertText() ?? '').toContain('接口返回异常'));
+        expect(!!host.querySelector('[role=alert]')!.closest('.text-red-700')).toBe(light);
+    } finally { localStorage.removeItem('sully-call-theme-v1'); }
+});

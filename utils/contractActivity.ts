@@ -17,6 +17,9 @@ export function startContractActivity(label: string, key?: string): () => void {
     return () => { if (active.delete(id)) publish(); };
 }
 
+export const scheduleActivityKey = (charId: string) => `schedule:${charId}`;
+export const isContractActivityHidden = (key: string): boolean => shownInPage.has(key);
+
 export function hideContractActivity(key: string): () => void {
     shownInPage.add(key);
     publish();
