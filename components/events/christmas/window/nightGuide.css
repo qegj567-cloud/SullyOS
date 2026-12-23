@@ -1,0 +1,74 @@
+.wn-root .ng-guide{position:relative;z-index:4;flex:none;width:min(calc(100% - 34px),760px);margin:0 auto;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;text-align:left;padding:7px 0 10px;font:14px/1.46 "PingFang SC","Microsoft YaHei",sans-serif;color:#fff3dc}
+.ng-guide span{color:#ffd692;white-space:nowrap;font-size:.92em}
+.ng-guide b{font-weight:400}
+.ng-guide i{display:flex;position:absolute;bottom:0;inset-inline:0;gap:4px}
+.ng-guide em{height:2px;border-radius:2px;flex:1;background:#8cade14d}
+.ng-guide em[data-mark=done]{background:#d0a873}
+.ng-guide em[data-mark=here]{background:#ffe7ae;box-shadow:0 0 8px #ffd894;flex:1.6}
+.wn-root[data-immersive=true] .ng-guide{width:min(100%,760px);text-shadow:0 2px 5px #06142c;background:linear-gradient(90deg,#12284714,#12284738,#12284714)}
+.wn-root[data-immersive=true][data-hands=true] .ng-guide{opacity:0;pointer-events:none}
+.wn-root .ng-route{list-style:none;padding:0;margin:0;text-align:left}
+.ng-route li{display:grid;grid-template-columns:5.7em auto;line-height:1.6;color:#d2e1ed;border-left:1px solid #557089;padding:6px 0 6px 12px}
+.ng-route li[data-complete=true]{color:#a7bdce}
+.ng-route [aria-current=step]{color:#fff1cf;border-left:3px solid #ffe2a3;background:linear-gradient(90deg,#57679269,transparent)}
+.ng-route p{color:#d2e3f8;font-size:.92em;margin-top:4px}
+.wn-root .ng-ticket,.wn-root .ng-letter{background:linear-gradient(115deg,#fff7df,#f3dcac 90%);color:#422b25;border:1px solid #e4bd81;box-shadow:0 12px 24px #070e1b44,inset 0 0 0 5px #fbe9c6,inset 0 0 0 6px #ac7d48;position:relative;isolation:isolate;padding:24px 21px;line-height:1.85;border-radius:5px;text-align:left}
+.ng-ticket strong,.ng-letter strong{color:#883532}
+.wn-root .ng-ticket small,.ng-letter span{display:block;color:#8e4233;text-align:center;font-size:.94rem;letter-spacing:.08em}
+.wn-root .ng-ticket h2{color:#1a4755;text-align:center;padding:3px 0 14px;border-bottom:1px dashed #906039ac;margin-bottom:14px}
+.wn-root .ng-ticket p,.wn-root .ng-letter p{margin:10px 0;white-space:pre-line}
+.wn-root .ng-guess{display:grid;gap:15px;min-width:0}
+.ng-letter i{display:block;text-align:center;color:#ab4435}
+.ng-letter .ng-my{font-size:.92em;color:#345c64}
+.ng-letter hr{border:0;border-top:1px dashed #9b5b42;margin:14px 0}
+.ng-options{display:grid;gap:8px}
+.ng-options button{display:flex;align-items:center;gap:12px;border:1px solid #d8bd8b91;border-radius:12px;background:#16284ce0;padding:12px 15px;text-align:left;min-height:48px;line-height:1.6}
+.ng-options button:is(:hover,:focus-visible){background:#294764}
+.ng-options i{font:italic 20px Georgia;color:#ffdb98}
+.ng-guess input{width:100%;padding:11px;margin:10px auto;background:#101b31;border:1px solid #afc2db;color:#fff2cf;border-radius:8px;font-size:16px}
+.wn-root .ng-ticket-promise{margin:10px 0 0;padding-top:9px;border-top:1px dashed #99704a;color:#315466;font-weight:600;line-height:1.55}
+.wn-root[data-stage=together] .wn-caption{max-height:32dvh;padding:7px 12px;border-radius:9px;background:#0b1d3e85}
+.wn-root[data-stage=together] .wn-caption .wn-words{font-size:.93rem;line-height:1.58;text-align:left}
+.wn-root[data-stage=together] .wn-scroll .wn-btn.sub[data-act=beside]{color:#282039;background:#ffe2a6}
+.wn-root .ng-flakes{position:absolute!important;inset:0;z-index:2!important;pointer-events:none!important;overflow:hidden}
+.ng-flakes i{position:absolute;width:3px;height:3px;border-radius:50%;background:#fff2ddce;animation:ngSnow 12s linear infinite;box-shadow:0 0 6px white}
+.ng-flakes i:nth-child(3n){width:5px;height:5px;filter:blur(1.2px)}
+.ng-flakes:after{content:"";position:absolute;inset:10% -20% 16%;background:radial-gradient(ellipse,#f0f4ff3b,transparent 67%);animation:ngBreath 17s ease-in-out alternate infinite}
+@keyframes ngSnow{0%{transform:translate(0,-4vh)}60%{transform:translate(-16px,62vh)}100%{transform:translate(22px,106vh)}}
+@keyframes ngBreath{0%{transform:translate(-17%,-30%);opacity:.26}100%{transform:translate(16%,19%);opacity:.89}}
+.wn-root[data-paused=true] .ng-flakes *,.wn-root[data-paused=true] .ng-flakes:after{animation-play-state:paused}
+.wn-root .ng-recap{text-align:left;line-height:1.8;white-space:pre-line}
+.wn-root .ng-recap summary{color:#ffdc9e;cursor:pointer}
+.wn-root .ng-return{font-size:1.55rem;padding:4px;color:#ffe3a6;font-variant-numeric:tabular-nums}
+.wn-root .wn-invite .ng-resume{text-align:left;color:#d6e5f3;margin:6px 0 12px;font-size:.93rem}
+.wn-root[data-stage=shop] .wn-main,.wn-root[data-stage=talk] .wn-main{justify-content:flex-start}
+@media(max-width:375px){.wn-root .ng-guide{font-size:12.8px;gap:6px}}
+@media(max-height:580px){.wn-root .ng-guide{padding:2px 0 5px;font-size:12px}.wn-root[data-stage=together] .wn-caption{max-height:21dvh}.wn-root[data-immersive=true] .wn-scroll>.wn-main{gap:3px}.wn-root[data-stage=together] .wn-main>h2{display:none}}
+@media(prefers-reduced-motion:reduce){.ng-flakes i,.ng-flakes:after{animation:none}.ng-flakes i{display:none}}
+
+.wn-root[data-empty-glass=true][data-immersive=true] .wp-tools .wp-rail [data-ink=all],
+.wn-root[data-empty-glass=true][data-immersive=true] .wp-tools .wp-rail [data-ink=lead],
+.wn-root[data-empty-glass=true][data-immersive=true] .wp-tools .wp-rail [data-ink=join]{
+    background:#ffde9c;color:#282237;font-weight:600;text-shadow:none;padding-inline:13px;border-radius:20px
+}
+.wn-root[data-stage=stay] .wn-caption{pointer-events:auto}
+.wn-root[data-stage=prediction] .ng-guess .wn-optional small{display:block}
+@media (max-height:495px) and (orientation:landscape){
+    .wn-root[data-immersive=true] .ng-guide{padding:1px 0 3px;line-height:1.25}
+    .wn-root[data-stage=together] .wn-scroll .wn-main .wn-caption{max-height:16dvh}
+    .wn-root[data-stage=solo] .wn-scroll .wn-main>h2,.wn-root[data-stage=draw] .wn-scroll .wn-main>h2{display:none}
+}
+
+.wn-root .ng-invite{font-size:clamp(14px,1.95dvh,17px);color:#fff6dd;quotes:"「" "」";letter-spacing:.02em;text-wrap:balance;text-shadow:0 1px 5px #112a4a,0 0 13px #112a4a}
+.wn-popup .ng-resume-row{display:grid;grid-template-columns:minmax(0,1fr) auto;position:sticky;top:0;z-index:3;gap:8px;padding:8px 0;margin-top:-8px;background:#122735;box-shadow:0 5px 8px #12273588}
+.wn-popup .ng-resume-row .wn-btn{padding-inline:10px;font-size:.94rem;letter-spacing:0}
+@media(max-height:620px){.wn-root[data-immersive=true] .wn-brand{gap:2px}.wn-root .ng-invite{font-size:13px}.wn-popup .ng-resume-row .wn-btn{font-size:14px}}
+@media(max-height:445px){.wn-root[data-immersive=true] .wn-brand div{display:none}}
+
+.wn-root[data-immersive=true] .wp-tools .wp-extras{display:flex;flex-wrap:wrap;gap:3px}
+.wn-root[data-immersive=true] .wp-tools .wp-extras .wn-btn{min-height:40px;min-width:5em;width:auto;line-height:1.4;font-size:.84rem;letter-spacing:0;background:none;text-decoration:none;border:0;color:#ffe2a4}
+.wn-root[data-immersive=true] .wp-tools[data-drawer=closed] .wp-rail:not(:has(.wp-turn button)){border-bottom-color:transparent}
+.wn-root[data-immersive=true] .wn-main:has(.wp-tools:not([data-drawer=closed]))>.wn-actions{display:none}
+.wn-root[data-immersive=true] .wp-tools .wp-turn:empty{display:none}
+.wn-root[data-immersive=true] .wp-tools .wp-old{margin-inline-start:auto}
+.wn-root[data-immersive=true] .wp-tools .wp-rail [data-ink=all]{min-width:7em}

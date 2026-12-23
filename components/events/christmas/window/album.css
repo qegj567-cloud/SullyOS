@@ -1,0 +1,219 @@
+.wp-album.wa-album {
+    gap: 9px;
+    text-align: center;
+    padding: 1px 0 5px;
+    background: none;
+    border: none;
+}
+.wa-album .wa-contents { display: contents; }
+.wa-album .wa-volume {
+    position: relative;
+    isolation: isolate;
+    align-items: stretch;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: row;
+    gap: 1px;
+    padding: 6px;
+    margin: 6px 0 10px;
+    background: linear-gradient(100deg,#7895b7,#314768 12%,#192542 47%,#293150 50%,#5c77a1 70%,#344373);
+    border-radius: 10px 12px 9px 11px;
+    box-shadow: inset 0 1px 1px #b4d8fcb3, 0 2px #12203c, 0 3px #667ca1, 0 5px #101c37, 0 10px 14px #01061580;
+}
+.wa-album .wa-volume figure {
+    position: relative;
+    align-items: center;
+    min-width: 0;
+    border-radius: 5px 12px 10px 5px;
+    box-shadow: inset 0 1px 0 #a4bdd360, inset 0 0 10px #08122c80, 0 1px 0 #a4b2cc, 0 2px 0 #364e6a;
+    padding: clamp(19px,8cqi,32px) clamp(9px,3.5cqi,17px) clamp(16px,6cqi,24px);
+    background-color: #233459;
+    background-image:
+        linear-gradient(90deg,#96c2ef1c,transparent 10% 86%,#0614318a 99%),
+        repeating-linear-gradient(115deg,#ddeef90a 0 1px,transparent 1px 3px),
+        repeating-linear-gradient(12deg,#0d193021 0 1px,transparent 1px 2.5px),
+        radial-gradient(ellipse at 23% 16%,#5877a4 0,#2e4874 43%,#1c2d52 83%);
+    gap: clamp(12px,4.4cqi,20px);
+}
+.wa-album .wa-volume figure:last-of-type {
+    border-radius: 12px 5px 5px 10px;
+    background-image:
+        linear-gradient(95deg,#07163491,transparent 19% 85%,#accaf219),
+        repeating-linear-gradient(115deg,#ddeef90b 0 1px,transparent 1px 3px),
+        repeating-linear-gradient(12deg,#0d193021 0 1px,transparent 1px 2.5px),
+        radial-gradient(ellipse at 79% 38%,#5373a0,#2d456d 53%,#182848);
+}
+.wa-album .wa-volume figure::before {
+    content: "";
+    position: absolute;
+    inset: 5px;
+    border: 1px dashed #dbc9965c;
+    border-radius: inherit;
+    box-shadow: 0 0 0 1px #00020d20;
+    pointer-events: none;
+}
+.wa-album .wa-binding { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.wa-album .wa-guard {
+    position: absolute;
+    width: clamp(36px,15cqi,68px);
+    height: auto;
+    filter: drop-shadow(.4px 1px .6px #0a112ac9);
+}
+.wa-guard.nw { top: 0; left: 0; }
+.wa-guard.ne { top: 0; right: 0; transform: scaleX(-1); }
+.wa-guard.sw { bottom: 0; left: 0; transform: scaleY(-1); }
+.wa-guard.se { bottom: 0; right: 0; transform: scale(-1); }
+.wa-album .wa-fold {
+    position: absolute;
+    inset: 0 calc(50% - 5px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-around;
+    background: linear-gradient(90deg,transparent,#08122e99 30%,#0b1527 47%,#a9bddf52 60%,transparent);
+}
+.wa-album .wa-fold i {
+    width: clamp(11px,4.8cqi,18px);
+    height: 6px;
+    border: .5px solid #735038;
+    border-radius: 46%;
+    box-shadow: 0 1px 2px #020922;
+    background: linear-gradient(168deg,#a76829,#e7c18d 22%,#fff1c8 42%,#b57d40 57%,#8b5d38 75%,#fad797);
+}
+.wa-album .wa-fold::after {
+    content: "";
+    position: absolute;
+    bottom: -7px;
+    width: 8px;
+    height: 18px;
+    background: linear-gradient(90deg,#70343e,#b95858 46%,#78313b);
+    clip-path: polygon(0 0,100% 0,100% 100%,50% 80%,0 100%);
+}
+.wa-album .wa-volume figure button.wa-paper {
+    display: block;
+    min-height: 0;
+    width: min(100%, 38svh);
+    padding: 5.7% 5.8% 2%;
+    isolation: isolate;
+    background-color: #f8eacf;
+    background-image:
+        repeating-linear-gradient(135deg, transparent 0 3px,#95724309 3px 4px),
+        repeating-radial-gradient(ellipse at 20% 20%,#9a70411c 0 .5px,transparent 1px 3px),
+        linear-gradient(128deg,#f0e1bc,#fff7df 36%,#e8cfa4 99%);
+    border: 0;
+    border-radius: 1px;
+    box-shadow: inset 0 .8px #fff9df, 0 1px #b79973, .5px 2px #ead7b6, 1px 3px #98836c, 1px 5px 6px #040d26a1;
+    transform: rotate(-2.6deg) translateY(-1px);
+    transform-origin: 50% 82%;
+    transition: transform .24s ease-out,box-shadow .24s ease-out;
+    margin: 0;
+    cursor: zoom-in;
+}
+.wa-album .wa-volume figure:nth-of-type(2) button.wa-paper { transform: rotate(2deg) translateY(2px); }
+.wa-album .wa-volume .wa-paper .wp-page {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: none;
+    box-shadow: 0 0 0 1px #a78a587a, 0 0 0 2px #fff8df, 0 0 0 2.5px #b98f563f;
+}
+.wa-album .wa-imprint { display: block; margin: 1.5% 0 0; width: 100%; color: #986b34; }
+.wa-album .wa-post { color: #9f4f37; }
+.wa-album figure:nth-of-type(2) .wa-post { color: #315581; }
+.wa-album .wa-mounts i {
+    position: absolute;
+    width: 12%;
+    aspect-ratio: 1;
+    clip-path: polygon(0 0,100% 0,0 100%);
+    background: linear-gradient(135deg,#9b6e37,#b38858 12%,#edce94 16%,#fff7c4 23%,#d8aa69 34%,#6f462a 37%,#9d6837 39%,#ebc686 43%,#896040 49%);
+}
+.wa-album .wa-mounts i:nth-child(1){ top: -1.5%; left: -1.5%; }
+.wa-album .wa-mounts i:nth-child(2){ top: -1.5%; right: -1.5%; transform: scaleX(-1); }
+.wa-album .wa-mounts i:nth-child(3){ bottom: -2%; left: -1.5%; transform: scaleY(-1); }
+.wa-album .wa-mounts i:nth-child(4){ bottom: -2%; right: -1.5%; transform: scale(-1); }
+.wa-album .wa-volume figcaption {
+    color: #d8e3f4;
+    font-size: .78rem;
+    line-height: 1.48;
+    text-shadow: 0 1px 2px #091333;
+    max-width: 100%;
+    text-wrap: balance;
+}
+.wa-album .wa-volume strong { display: block; margin-bottom: 2px; color: #ffdfaa; letter-spacing: .08em; font-weight: 500; font-size: .93rem; }
+.wa-album .wa-single { grid-template-columns: minmax(0,1fr); }
+.wa-album .wa-single figure button.wa-paper { width: 70%; max-width: 34svh; padding: 3.8% 4% 1.3%; }
+.wa-album .wa-volume figure button.wa-paper:is(:hover,:focus-visible) {
+    transform: translateY(-4px) rotate(0);
+    box-shadow: 0 1px #ac8c63, 1px 2px #f6e3c4, 1px 3px #a88763, 0 9px 12px #020922aa;
+}
+.wa-album .wa-volume figure button.wa-paper:active { transform: rotate(-1deg) translateY(2px); }
+@media (prefers-reduced-motion:reduce) {
+    .wa-album .wa-volume figure button.wa-paper { transition: none; }
+}
+.wa-album .wp-result { margin: 2px 0; color: #dbe6e7; font-size: .87rem; text-wrap: pretty; }
+.wa-album .wp-result[role="alert"] { color: #ffe2d2; font-size: .95rem; }
+.wa-album .wa-choice, .wa-album .wa-links, .wa-album .wa-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.wa-album .wa-choice { border-top: 1px solid var(--wp-line); padding-top: 10px; font-size: .94rem; }
+.wa-album .wa-choice select {
+    min-width: 0;
+    max-width: 100%;
+    min-height: 44px;
+    font: inherit;
+    padding: 5px 10px;
+    border: 1px solid #dfbe80a3;
+    border-radius: 5px;
+    background: #15373c;
+    color: #fff2d1;
+    cursor: pointer;
+}
+.wa-album .wa-actions > button, .wa-album .wp-preview .wp-row > button,
+.wa-album button[data-ink="preview"] {
+    flex: 1 1 auto;
+    min-height: 44px;
+    padding-inline: 6px;
+    border-color: var(--wp-line);
+    font-size: .89rem;
+}
+.wa-album button.wa-link {
+    justify-self: center;
+    color: #f4d699;
+    font-size: .86rem;
+    min-height: 42px;
+    text-decoration: underline;
+    text-underline-offset: .3em;
+    text-decoration-color: #f4d69977;
+}
+.wa-album button.wa-commit {
+    background: linear-gradient(180deg,#ffe1a3,#e6b772);
+    color: #39291d;
+    border: 1px solid #ffe1ab;
+    box-shadow: 0 3px 0 #9b5a32,inset 0 0 0 3px #6336121a;
+    font-weight: bold;
+    font-size: 1rem;
+    min-height: 48px;
+    letter-spacing: .04em;
+}
+.wp-album.wa-album button.wa-commit:not(:disabled):active { background: #e6b772; transform: translateY(2px); }
+.wa-album .wa-actions button.wa-discard { color: #ffceac; border-color: #ffba9080; }
+.wa-album .wp-preview { padding-bottom: 6px; }
+.wa-album .wp-preview>span:empty { display: none; }
+.wa-album .wp-privacy span,.wa-album .wp-preview>span { font-size: .86rem; }
+.wa-album .wp-privacy label, .wa-album .wp-crop label, .wa-album .wp-preview summary {
+    min-height: 42px;
+    font-size: .86rem;
+}
+.wa-album .wp-slider, .wa-album .wp-slider input { min-height: 40px; }
+.wa-album .wp-crop input { width: 0; min-height: 40px; }
+@media (hover: hover) {
+    .wa-album button:not(:disabled):hover { filter: brightness(1.1); }
+    .wa-album button.wa-link:hover { text-decoration-color: currentColor; }
+}
+@container (max-width: 300px) {
+    .wa-album .wa-volume figure { padding-inline: 9px; }
+    .wa-album .wp-crop { grid-template-columns: 1fr; }
+}

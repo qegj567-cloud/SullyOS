@@ -1,0 +1,191 @@
+dialog.xmas-moment-launch {
+    position: fixed;
+    inset: 0;
+    box-sizing: border-box;
+    width: min(364px, calc(100vw - 28px));
+    max-width: none;
+    max-height: calc(100vh - 28px);
+    margin: auto;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid #dcc5a0;
+    border-radius: 22px;
+    background: #fcf2de;
+    color: #352b28;
+    color-scheme: light;
+    box-shadow: 0 18px 46px rgba(16, 14, 24, 0.42);
+    font: 14px/1.55 "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    text-align: left;
+}
+
+@supports (height: 100dvh) {
+    dialog.xmas-moment-launch {
+        max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    }
+}
+
+dialog.xmas-moment-launch::backdrop {
+    background: rgba(12, 18, 34, 0.72);
+}
+
+.xmas-moment-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    max-height: inherit;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+
+.xmas-moment-card::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+}
+
+.xmas-moment-card button {
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.xmas-moment-card button:focus-visible {
+    outline: 2px solid #9c2f3b;
+    outline-offset: 2px;
+}
+
+.xmas-moment-close {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    z-index: 2;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #162947 !important;
+    color: #fff6e4 !important;
+    border: 1px solid #6b84a6 !important;
+}
+
+.xmas-moment-close:active {
+    background: rgba(20, 36, 62, 0.92) !important;
+}
+
+.xmas-moment-art {
+    padding: 10px 10px 0;
+}
+
+.xmas-moment-art > .fv-tree {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    height: auto;
+    margin: 0;
+    border: 1px solid #d7c09c;
+    border-radius: 14px;
+    box-shadow: none;
+}
+
+.xmas-moment-body {
+    padding: 16px 20px 12px;
+    text-align: center;
+}
+
+.xmas-moment-date {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #fff9ed;
+    border: 1px solid #dcc39b;
+    font: 600 11px/1.35 "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    letter-spacing: 0.06em;
+    color: #844f30;
+}
+
+.xmas-moment-date time {
+    font-family: Georgia, "Times New Roman", serif;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.05em;
+    color: #9b363f;
+}
+
+.xmas-moment-body h2 {
+    margin: 12px 0 0;
+    font: 700 22px/1.35 "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
+    letter-spacing: 0.05em;
+    color: #842a34;
+}
+
+.xmas-moment-copy {
+    margin: 12px 0 0;
+    font-size: 13px;
+    line-height: 1.72;
+    color: #5b483b;
+    text-wrap: balance;
+}
+
+.xmas-moment-actions {
+    padding: 6px 20px 18px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+}
+
+.xmas-moment-visit {
+    width: 100%;
+    min-height: 46px;
+    border-radius: 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: #9c2f3b !important;
+    color: #fff7e8 !important;
+    font: 700 15px/1.4 "Noto Serif SC", "Songti SC", "PingFang SC", serif;
+    letter-spacing: 0.14em;
+    text-indent: 0.14em;
+}
+
+.xmas-moment-visit:active {
+    background: #842530 !important;
+}
+
+.xmas-moment-later {
+    min-height: 34px;
+    padding: 4px 12px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: #825b42 !important;
+}
+
+.xmas-moment-later:active {
+    opacity: 0.72;
+}
+
+.xmas-moment-note {
+    margin: 2px 0 0;
+    text-align: center;
+    font-size: 11px;
+    line-height: 1.5;
+    color: #93735b;
+    text-wrap: balance;
+}
+
+@media (max-width: 355px), (max-height: 620px) {
+    .xmas-moment-body { padding: 12px 16px 10px; }
+    .xmas-moment-body h2 { font-size: 19px; margin-top: 9px; }
+    .xmas-moment-copy { font-size: 12.5px; margin-top: 9px; }
+    .xmas-moment-actions { padding: 4px 16px 14px; }
+}

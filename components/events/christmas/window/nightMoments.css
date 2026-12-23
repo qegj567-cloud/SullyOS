@@ -1,0 +1,26 @@
+/* The night slips back twice. On the third pass the same clock moves forward. */
+.wn-root .wn-nav time{position:relative}
+.wn-root .wn-nav .mn-clock{display:block;line-height:1.4;overflow:hidden;position:relative}
+.mn-clock span{display:block}
+.mn-clock i{display:none}
+.wn-root .ng-return{display:flex;align-items:center;justify-content:center;gap:1em;font-family:Georgia,serif}
+.ng-return i{font-style:normal;color:#ffcf87}
+.ng-return b{font-weight:400}
+.wn-root .wn-last>p{white-space:pre-line;line-height:1.8;text-wrap:balance}
+.wn-root[data-stage=stay] .qs-whisper span{white-space:pre-line}
+@media(prefers-reduced-motion:no-preference){
+   .mn-clock[data-shift=true] i{display:block;position:absolute;inset:0;font-style:normal;animation:mn-out .7s .22s both}
+   .mn-clock[data-shift=true] span{animation:mn-in .8s .22s both}
+   .ng-return i{animation:mn-back .97s ease-out both}
+   .ng-return b{animation:mn-glow .9s .24s both}
+   .wn-root[data-stage=return] .ng-ticket{animation:mn-ticket .55s .12s both}
+   .wn-root[data-stage=stay] .qs-whisper[data-strike=true]{animation:mn-glow 1s .2s both}
+   .wn-root[data-stage=stay] .qs-sill{animation:mn-ticket .5s ease-out both}
+   .wn-root[data-stage=zero] .wn-last{animation:mn-ticket .4s ease-out both}
+   .wn-root[data-stage=together] .wn-caption,.ct-scene .ct-prose{animation:mn-ticket .36s ease-out both}
+}
+@keyframes mn-out{to{transform:translateY(-110%);opacity:0}}
+@keyframes mn-in{from{transform:translateY(110%);opacity:0}to{transform:translateY(0);opacity:1}}
+@keyframes mn-back{from{transform:rotate(300deg);opacity:.4}to{transform:rotate(0);opacity:1}}
+@keyframes mn-glow{0%{opacity:.14}60%{text-shadow:0 1px 18px #ffe6ae;opacity:1}100%{opacity:1}}
+@keyframes mn-ticket{from{opacity:.35;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
