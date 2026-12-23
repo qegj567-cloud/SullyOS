@@ -2113,7 +2113,12 @@ const MessageItem = React.memo(({
         const noteUrl = buildXhsNoteLink(note, /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)
             || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
         return commonLayout(
+            // 复制链接用系统的链接菜单：iOS 按住超过约一秒就不允许网页写剪贴板，自己复制不可靠。
+            // 消息列关掉了 touch-callout，而 iOS 只看链接元素上的值，写在里面那一行上不起作用；
+            // 一直给链接放行又会让整张卡都弹系统菜单、盖住消息长按菜单，所以每次按下时按落点决定。
             <a href={noteUrl} target="_blank" rel="noopener noreferrer"
+                onPointerDownCapture={e => e.currentTarget.style.setProperty('-webkit-touch-callout',
+                    (e.target as Element).closest('.sully-chat-card-action') ? 'default' : 'none')}
                 className="sully-chat-card-face block no-underline w-64 bg-white rounded-xl overflow-hidden shadow-sm border border-slate-100 cursor-pointer active:opacity-90 transition-opacity">
                 {/* Cover image */}
                 {note.coverUrl ? (
@@ -2173,8 +2178,7 @@ const MessageItem = React.memo(({
                     </div>
                     <div className="mt-1 text-[10px] text-slate-400 sully-chat-card-action"
                         onPointerDown={e => { if (!selectionMode) e.stopPropagation(); }}
-                        onContextMenu={e => { if (!selectionMode) e.stopPropagation(); }}
-                        style={{WebkitTouchCallout:'default'}}>
+                        onContextMenu={e => { if (!selectionMode) e.stopPropagation(); }}>
                         {noteUrl ? '点击查看原帖 · 长按此处复制链接' : '此卡片缺少有效链接，可按标题搜索原帖'}
                     </div>
                 </div>
