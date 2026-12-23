@@ -22,6 +22,7 @@ import {commentOnFriendPost, ensurePublicFriendFeed, mutateFriendFeed, publishFr
 import {defaultFriendFeedSettings} from './friendFeedSettings';
 import {dropAbandonedRefreshLease, refreshFriendFeed} from './friendFeedRefresh';
 import {runImmediateFriendReplies} from './friendFeedReplies';
+import {readWeiboConnection} from './friendFeedWeibo';
 import {GenerationTurn} from './generationRuns';
 import {safeFetchJson} from './safeApi';
 
@@ -233,5 +234,22 @@ describe('评论接话', () => {
         await mutateFriendFeed(f => {f.posts[0].comments = [];});
         expect(await settle({requestId: context().taskId, kind: 'comment', postId, comment: '接一句'})).not.toBe('landed');
         expect((await readFriendFeed()).posts[0].comments).toHaveLength(0);
+    });
+
+    it('停下后马上重试，旧一轮这时才收完尾：不影响重试，照样接上话', async () => {
+        const gen = new GenerationTurn(), {postId, turn} = await reply(gen);
+        const old = job();
+        gen.abort(); await turn.catch(() => {});
+        await flush(() => !getCloudGenJobById(old.jobId));
+        expect((await readFriendFeed()).replyJobs!.at(-1)).toMatchObject({done: true, failed: true});
+        // 重试已经重新打开这次接话、还没占上（绑了微博时要先同步评论），旧一轮的收尾恰好落在这一刻
+        let late: Promise<void> | undefined;
+        vi.mocked(readWeiboConnection).mockImplementationOnce(() => {late = lander.onStopped!(old); return null;});
+        accept(); const before = seq;
+        const retried = runImmediateFriendReplies(postId, user, api, undefined, undefined, {retry: true}); retried.catch(() => {});
+        await flush(() => seq > before);
+        await late; expect(late).toBeDefined();
+        expect(await settle({requestId: context().taskId, kind: 'comment', postId, comment: '接一句'})).toBe('landed');
+        expect(await retried).toEqual({commentCount: 1});
     });
 });

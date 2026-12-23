@@ -130,7 +130,8 @@ export async function runImmediateFriendReplies(postId: string, user: UserProfil
     {gen = new GenerationTurn(), retry}: {gen?: GenerationTurn; retry?: boolean} = {}) {
     if (retry) await mutateFriendFeed(feed => {
         const last = feed.replyJobs?.filter(j => j.failed && j.postId === postId).at(-1);
-        if (last) {delete last.done; delete last.failed;}
+        // 占位的占用已经过期，谁都能接手；停下的旧一轮这时才来收尾，也认得出这次接话不再是它的
+        if (last) {delete last.done; delete last.failed; last.lease = {id: 'retry', until: 0};}
     });
     const initial = await readFriendFeed();
     // Only this user action may spend a request. Never drain an old backlog on a new comment.
