@@ -35,6 +35,42 @@ beforeEach(async () => {
     }
 });
 
+it('迁入独立用户时虚构剧情的分支、草稿和实际向量片共用新的剧情分区', async () => {
+    const original = await openSpaceDB('default');
+    const thread = 'story-theater:child';
+    const root = { id: 'root', title: '原剧情', writesToCharacterMemory: false, archives: [] };
+    const child = { ...root, id: 'child', title: '分支剧情',
+        branch: { rootId: 'root', parentId: 'root', name: '梦境', storyDate: '十年前', forkFloor: 0 },
+        archives: [{ id: 'archive', strategy: 'vector', fromMessageId: 12, toMessageId: 12, memoryNodeIds: ['memory'] }],
+        pendingArchiveReview: { id: 'pending', fromMessageId: 13, toMessageId: 13,
+            items: [{ id: 'review-1', content: '保留的草稿', storyDate: '立春' }] },
+    };
+    await commitSpaceRows(original, { story_theaters: [root, child], messages: [12, 13].map(id => ({
+        id, charId: thread, role: 'assistant', content: '原文', timestamp: id, type: 'text',
+        metadata: { source: 'story_theater', theaterId: 'child', theaterStoryDate: '立春' },
+    })), memory_nodes: [{ id: 'memory', charId: thread, content: '独立记忆' }],
+    memory_vectors: [{ memoryId: 'memory', charId: thread, dimensions: 2, vector: new Uint8Array(new Float32Array([1, 2]).buffer) }] });
+    const zip = await JSZip.loadAsync(await (await exportUserSpaces('text_only', 'all')).arrayBuffer());
+    const [imported] = await importUserSpaces(zip, false, { asNewUsers: true });
+    const restored = await openSpaceDB(imported.id);
+    const stories = await readSpaceStore(restored, 'story_theaters');
+    const next = stories.find(item => item.branch);
+    const nextRoot = stories.find(item => !item.branch);
+    expect(next.id).not.toBe('child');
+    expect(nextRoot.id).not.toBe('root');
+    expect(next.branch).toEqual({ ...child.branch, rootId: nextRoot.id, parentId: nextRoot.id });
+    expect(next.pendingArchiveReview).toEqual(child.pendingArchiveReview);
+    const nextThread = 'story-theater:' + next.id;
+    expect((await readSpaceRow(restored, 'messages', 13)).charId).toBe(nextThread);
+    expect((await readSpaceRow(restored, 'messages', 12)).metadata.theaterId).toBe(next.id);
+    const nodeId = next.archives[0].memoryNodeIds[0];
+    expect(nodeId).not.toBe('memory');
+    expect((await readSpaceRow(restored, 'memory_nodes', nodeId)).charId).toBe(nextThread);
+    const vector = await readSpaceRow(restored, 'memory_vectors', nodeId);
+    expect(vector.charId).toBe(nextThread);
+    expect(Array.from(new Float32Array(vector.vector.buffer))).toEqual([1, 2]);
+});
+
 describe('彼方存档按用户空间备份', () => {
     const mirror = (raw: string) => ({ id: 'ls_mirror_v1', data: { data: { [LEGACY_MARKET_KEY]: raw } } });
     const market = (raw: string | null) => ({ id: MARKET_RECORD_ID, raw });
@@ -404,6 +440,31 @@ it('reopens recorded audio locally, and restores the transcript and camera timel
     await DB.deleteMessages(rows.map(m => m.id));
     expect(await DB.getCompanionMessages(charId)).toEqual([]);
     expect((await DB.getMessagesByCharId(charId)).find(m => m.id === voice)?.content).toBe('请听');
+});
+
+it('彼方读书卡随文字备份迁入独立用户后，保留书、批注、原句与本轮段落的关联', async () => {
+    const db = await openSpaceDB('default');
+    const charId = 'library-reader', novelId = 'library-book', noteId = 'library-note';
+    const source = '镜中的我变成了狗。纸条上印着 blobref:printed_in_a_novel。', note = '那双耳朵太熟悉了。';
+    const meta = { vrCard:true, room:'library', novelId, novelTitle:'镜子', activity:'翻书', segRange:[0,1], readingTotalSegments:1, readingSummary:'书中角色变成了狗。',
+        annotationIds:[noteId], annotationExcerpts:[note], annotationRefs:[{ id:noteId, segIdx:0, text:note, sourceQuote:source }] };
+    await commitSpaceRows(db, {
+        characters:[{ id:charId, name:'读者', memories:[], vrState:{enabled:true, novelBookmarks:{[novelId]:1}} }],
+        vr_novels:[{id:novelId,title:'镜子',segments:[{idx:0,text:source,chars:source.length}]}],
+        vr_annotations:[{id:noteId,novelId,segIdx:0,authorId:charId,content:note}],
+        messages:[{id:81,charId,role:'assistant',type:'vr_card',timestamp:1000,content:source,metadata:meta}],
+    });
+    const zip = await openBackupZip(await exportUserSpaces('text_only','current'));
+    const [independent] = await importUserSpaces(zip, false, {asNewUsers:true});
+    const other = await openSpaceDB(independent.id);
+    const card = await readSpaceRow(other,'messages',81);
+    const restoredBook = await readSpaceRow(other,'vr_novels',card.metadata.novelId);
+    const restoredNote = await readSpaceRow(other,'vr_annotations',card.metadata.annotationRefs[0].id);
+    expect(card.charId).not.toBe(charId);
+    expect(restoredBook.segments[0].text).toBe(source);
+    expect(card.content).toBe(source);
+    expect(restoredNote).toMatchObject({novelId:restoredBook.id,authorId:card.charId,content:note});
+    expect(card.metadata).toMatchObject({ readingSummary:meta.readingSummary, segRange:[0,1], annotationRefs:[{segIdx:0,text:note,sourceQuote:source}] });
 });
 
 it.each(['full', 'media_only', 'text_only'] as const)('round-trips independent character camera compositions through a %s backup', async mode => {

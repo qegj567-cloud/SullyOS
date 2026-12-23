@@ -2,7 +2,7 @@ const $ = id => document.getElementById(id);
 const labels = {fronthair:'前发', earhair:'耳发', back1:'头顶', back2:'发尾', tuft:'呆毛'};
 const slots = Object.keys(labels);
 export const preferences = ['hairBase','hairColor','hairPieceColors','hairOutlines','groupOutlines','outlineStyles',
-  'rearHairLight','hairHighlights','hairShineStyle','hairShineColor','hairShineOpacity','hairGradient','hairGradientStrength'];
+  'rearHairLight','hairHighlights','hairShineStyle','hairShineColor','hairShineOpacity','hairGradient','hairGradientStrength','hairGradientColor'];
 const num = i => String(i+1).padStart(2,'0');
 // The studio reorders adjustment fields on restore. Only stacked layers
 // use object insertion order to determine which piece is on top.

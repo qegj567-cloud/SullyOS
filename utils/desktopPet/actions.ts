@@ -50,6 +50,8 @@ export function recordStudioAction(action:unknown,format?:unknown){
     if(action==='closet-assign')return petEvent('移动衣柜收藏');
     if(action==='closet-rename')return petEvent('重命名衣柜分类');
     if(action==='closet-failed')return petEvent('衣柜整理失败');
+    if(action==='pick-part-color')return trackEvent('随行桌宠互动',{动作:'从部件吸色'});
+    if(action==='set-gradient-color')return trackEvent('随行桌宠互动',{动作:'自定发片渐变色'});
     if(action==='preset-hair')return trackEvent('随行桌宠互动',{动作:'套用整套发型'});
     if(action==='preset-front')return trackEvent('随行桌宠互动',{动作:'套用前发组合'});
     if(action==='preset-back')return trackEvent('随行桌宠互动',{动作:'套用后发组合'});

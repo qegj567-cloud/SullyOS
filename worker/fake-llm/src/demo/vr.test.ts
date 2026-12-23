@@ -74,21 +74,22 @@ describe('自由活动：普通空间', () => {
         const theirs = buildAnnotation({ novelId: novel.id, segIdx: 1, authorId: two.id, authorName: two.name, content: '这里好安静。' });
         await DB.saveVRAnnotation(theirs);
         const seen = new Set<string>();
+        const quoted: string[] = [];
         for (let i = 0; i < 3; i++) {
             one.vrState = { ...one.vrState, novelBookmarks: {} };
-            const { card } = await visit('library');
+            const { card, meta } = await visit('library');
             expect(card.content).toContain('《河边的灯》');
             // 段落内容雷同时，一次来访也不把同一句引两遍
-            const quotes = [...card.content.matchAll(/^· 「(.+?)」——/gm)].map(m => m[1]);
+            const quotes = meta.annotationRefs.map((ref: any) => ref.sourceQuote).filter(Boolean);
             expect(new Set(quotes).size).toBe(quotes.length);
-            expect(seen.has(card.content.split('\n')[1])).toBe(false);
-            seen.add(card.content.split('\n')[1]);
+            quoted.push(...quotes);
+            expect(seen.has(meta.activity)).toBe(false);
+            seen.add(meta.activity);
         }
         const mine = (await DB.getVRAnnotations(novel.id)).filter(a => a.authorId === one.id);
         expect(mine).toHaveLength(18);
         expect(new Set(mine.map(a => a.segIdx)).size).toBeGreaterThanOrEqual(5);
         expect(mine.filter(a => a.targetAnnotationId === theirs.id)).toHaveLength(3);
-        const quoted = mine.map(a => a.content.match(/^「(.+?)」——/)?.[1]).filter(Boolean) as string[];
         expect(quoted).toHaveLength(15);
         for (const q of quoted) expect(novel.segments.some(s => s.text.includes(q))).toBe(true);
     });

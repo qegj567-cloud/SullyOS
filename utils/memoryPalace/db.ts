@@ -493,7 +493,7 @@ export async function encodeVectorsForBackupChunked(
 }
 
 /** 编码为 IndexedDB 存储形态（Uint8Array of Float32 raw bytes） */
-function vecForStorage(vec: number[] | Float32Array | Uint8Array): Uint8Array {
+export function vecForStorage(vec: number[] | Float32Array | Uint8Array): Uint8Array {
     if (vec instanceof Uint8Array) return vec;
     const f32 = vec instanceof Float32Array ? vec : new Float32Array(vec);
     return new Uint8Array(f32.buffer, f32.byteOffset, f32.byteLength);

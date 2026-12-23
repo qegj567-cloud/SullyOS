@@ -897,7 +897,7 @@ function storyClock(ctx: DemoCtx, minutes: number, setting: StorySetting | null)
 }
 
 /** 只归纳这批楼层里真写过的：示例写的几幕用各自的梗概，其余摘用户自己写的推进。 */
-function storyArchive(ctx: DemoCtx): string {
+function storyRecap(ctx: DemoCtx) {
     const text = ctx.lastUser;
     const title = excerpt(grab(text, /^剧情：([^\n]+)/), 40);
     const head = `${DEMO_MARK}${title ? `《${title}》` : ''}`;
@@ -910,8 +910,19 @@ function storyArchive(ctx: DemoCtx): string {
     const told = [...STORY, ...STORY_REROLL, ...STORY_SETTING, ...STORY_SETTING_NEXT, ...STORY_DAILY].filter(chapter => text.includes(fill(chapter.text[1], names).slice(0, 14))).map(chapter => fill(chapter.recap, names));
     const lastTime = grabAll(text, /<time>([^<]+)<\/time>/g).at(-1);
     const written = pushes.length ? `用户一侧写下的推进从「${pushes[0]}」开始${pushes.length > 1 ? `，到「${pushes.at(-1)}」为止` : ''}。` : '';
-    return `${head}至此：${told.join('\n') || written || '这一段只有正文，没有可以摘出的推进。'}`
+    return { head, events: told.length ? told : [written || '这一段只有正文，没有可以摘出的推进。'], lastTime, lastPlace };
+}
+
+function storyArchive(ctx: DemoCtx): string {
+    const { head, events, lastTime, lastPlace } = storyRecap(ctx);
+    return `${head}至此：${events.join('\n')}`
         + (lastTime || lastPlace ? `\n当前落点：${[lastTime, lastPlace].filter(Boolean).join('，')}。` : '');
+}
+
+/** 归档前确认用的逐条事件；只有最后一条的剧情时间对得上，其余留空由用户填写。 */
+function storyArchiveDraft(ctx: DemoCtx): string {
+    const { events, lastTime = '' } = storyRecap(ctx);
+    return JSON.stringify(events.map((content, i) => ({ storyDate: i === events.length - 1 ? lastTime : '', content: (i ? '' : DEMO_MARK) + content })));
 }
 
 
@@ -2005,6 +2016,7 @@ export const presence: DemoGroup = {
         剧情见面生成: story,
         重随剧情见面: story,
         剧情事件盒总结: storyArchive,
+        提取剧情归档草稿: storyArchiveDraft,
         语音通话: call,
         '视频通话·用户快照': call,
         视频动作排练: performanceCues,

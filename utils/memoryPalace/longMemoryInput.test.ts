@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Message } from '../../types';
 import { safeFetchJson } from '../safeApi';
 import { extractMemoriesFromBuffer, splitExtractionMessages } from './extraction';
+import { storyArchiveFloorTimes } from '../storyChronology';
+import { createStoryTheaterDraft, storyTheaterThreadId } from '../storyTheater';
 import { extractExternalMemoryText, parseCompleteExternalMemoryReply, splitExternalMemoryText, EXTERNAL_MEMORY_TIMEOUT_MS } from './externalMemory';
 
-vi.mock('../safeApi', () => ({ safeFetchJson: vi.fn() }));
+vi.mock('../safeApi', async original => ({ ...await original<typeof import('../safeApi')>(), safeFetchJson: vi.fn() }));
 const fetchJson = vi.mocked(safeFetchJson);
 const config = { baseUrl: 'https://example.test/v1', apiKey: 'test', model: 'test' };
 const message = (content: string, id = 1): Message => ({ id, charId: 'c', type: 'text', role: 'assistant', content, timestamp: 1792692000000, metadata: { source: 'story_theater_memory' } });
@@ -13,6 +15,42 @@ const reply = (content: string, finish_reason = 'stop') => ({ choices: [{ messag
 beforeEach(() => { fetchJson.mockReset(); localStorage.clear(); });
 
 describe('long scene extraction', () => {
+    it('独立向量原文只用剧情标记；分叉/倒叙不改落库时间，也不改变真实陪伴的提取', async () => {
+        const entry = { ...createStoryTheaterDraft(), branch: { rootId: 'root', parentId: 'parent', name: '梦', forkFloor: 2, storyDate: '登基前一夜' } };
+        const charId = storyTheaterThreadId(entry.id);
+        const floors = ['相遇', '道别', '入梦', '醒来'].map((text, i) => ({
+            ...message(text, i + 1), charId, metadata: { source: 'story_theater', theaterInheritedFloor: i < 2,
+                ...(i === 0 ? { theaterStoryDate: '元年' } : i === 3 ? { theaterStoryDate: '三年前' } : {}) },
+        }));
+        const batch = floors.slice(1);
+        const dates = storyArchiveFloorTimes(entry, floors, batch);
+        expect([...dates.values()]).toEqual(['元年', '登基前一夜', '三年前']);
+        fetchJson.mockResolvedValue(reply('[{"content":"登基前一夜入梦","room":"living_room","date":"2026-10-23"}]'));
+        const { memories } = await extractMemoriesFromBuffer(batch, charId, '剧场', config, undefined, undefined, [], [], dates);
+        const payload = JSON.parse(String(fetchJson.mock.calls[0][1]?.body));
+        expect(payload.messages[1].content).toContain('【剧情时间标记：登基前一夜】');
+        expect(payload.messages[1].content).toContain('[剧情正文]: 入梦');
+        expect(payload.messages[1].content).not.toMatch(/\[\d{4}-\d\d-\d\d/);
+        expect(payload.messages[0].content).not.toContain('date 必填');
+        expect(payload.messages[0].content).toContain('第三人称');
+        expect(payload.messages[0].content).not.toContain('你是 剧场');
+        expect(memories[0].createdAt).toBe(floors[0].timestamp);
+        await extractMemoriesFromBuffer([message('日常相处')], 'c', '角色', config, undefined, undefined, [], [], dates);
+        const real = JSON.parse(String(fetchJson.mock.calls[1][1]?.body));
+        expect(real.messages[0].content).toContain('date 必填');
+        expect(real.messages[1].content).toMatch(/\[\d{4}-\d\d-\d\d/);
+    });
+    it.each([
+        '[{"content":"开头保留下来","room":"living_room"},{"content":"结尾断',
+        '[{"content":"第一幕","room":"living_room"},{"content":"第二幕"}]',
+        '[{"content":" ","room":"living_room"}]',
+        '[{"content":"第一幕","room":"living_room"},null]',
+    ])('独立向量整批拒绝不完整的结果 %s', async text => {
+        const charId = storyTheaterThreadId('dream');
+        const floor = { ...message('梦里还玉'), charId, metadata: { source: 'story_theater' } };
+        fetchJson.mockResolvedValue(reply(text));
+        await expect(extractMemoriesFromBuffer([floor], charId, '梦', config, undefined, undefined, [], [], new Map())).rejects.toThrow();
+    });
     it('sends the entire scene and the subsequent Kanata message, including text beyond 600 characters', async () => {
         const scene = '<scene_header>场景</scene_header><story_text>' + '场景描写。'.repeat(200) + '结尾约定一起去海边。</story_text>';
         fetchJson.mockResolvedValue(reply('[]'));

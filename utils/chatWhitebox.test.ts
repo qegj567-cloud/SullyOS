@@ -30,6 +30,7 @@ const used=new Set(['components','apps'].flatMap(dir=>(readdirSync(dir,{recursiv
 /** 源码里有、但不推荐给作者的名字。 */
 const UNLISTED:Record<string,string>={
  'sully-emoji-suggestions':'sully-chat-emoji-suggestions 的旧别名，保留给已发布的美化',
+ 'sully-chat-prose':'气泡译文的字体挂钩，只供 utils/fontLibrary.ts 使用，不作为美化名称公开',
 };
 
 /** 每种样例卡片必须带的部件；带点的是专属类名。少一个就等于用户点不到那处文字。 */

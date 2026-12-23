@@ -12,6 +12,31 @@ const archivedBlock = source.slice(
     source.indexOf("if (message.role === 'user') return <section", source.indexOf('const archived = mirrorArchived(message, entry);')),
 );
 
+it('emits only fixed outcome labels for branch, date and review actions', () => {
+    const surfaces = ['StoryTheater', 'StoryTheaterSession', 'StoryTimelinePanel', 'StoryReviewPanel'];
+    const calls = surfaces.flatMap(name => {
+        const text = readFileSync(new URL('../components/date/story/' + name + '.tsx', import.meta.url), 'utf8');
+        return [...text.matchAll(/trackEvent\('(创建剧情分支|标注剧情时间|确认剧情归档|打开剧情分支时间轴|切换剧情分支|生成剧情校对草稿失败)'([^)]*)\)/g)]
+            .map(match => [match[1], match[2]]);
+    });
+    for (const event of ['创建剧情分支', '标注剧情时间', '确认剧情归档']) {
+        expect(calls.filter(([name]) => name === event).map(([, args]) => args).sort()).toEqual([
+            ", { 结果: '失败' }", ", { 结果: '成功' }",
+        ]);
+    }
+    for (const event of ['打开剧情分支时间轴', '切换剧情分支', '生成剧情校对草稿失败']) {
+        const matches = calls.filter(([name]) => name === event);
+        expect(matches.length).toBeGreaterThan(0);
+        expect(matches.every(([, args]) => args === '')).toBe(true);
+    }
+    expect(source.match(/trackEvent\('(?:保存剧情独立向量|剧情独立向量归档失败|手动触发剧情向量归档)'[^\n]+/g)).toEqual([
+        "trackEvent('保存剧情独立向量');",
+        "trackEvent('剧情独立向量归档失败', { 原因: failureStage });",
+        "trackEvent('手动触发剧情向量归档', { 入口: archiveError ? '重试归档' : '立即归档' });",
+    ]);
+    expect(source.match(/failureStage = [^;]+;/g)).toEqual(["failureStage = '检查配置';", "failureStage = '提取或存储';"]);
+});
+
 describe('剧情正常记忆归档原文入口', () => {
     it('真实时间陪伴归档后仍使用可展开原文的 details，而不是不可点击占位', () => {
         expect(archivedBlock).toContain("entry.writesToCharacterMemory\n                                ? '已作为正常记忆归档'");

@@ -38,6 +38,7 @@ import { summarizeChapter } from '../../../../utils/worldHome/chapters';
 import { rerollWorldCharBeat, runWorldEpisode } from '../../../../utils/worldHome/engine';
 import { buildNpcRollPrompt, buildNpcTurn, parseNpcScene, parseRolledNpcs } from '../../../../utils/worldHome/prompts';
 import { CRISIS, isCrisisInput } from './shared';
+import { DEMO_MARK } from './types';
 import { askDemo, completionOf, CRISIS_INPUTS, crisisGuard, DEMO_API, expectClean, expectCrisis, expectInSource, installDemoTransport, materialGuard } from '../../../../test/helpers/demoKit';
 
 vi.mock('../../../../utils/activeMsgRuntime', () => ({ prepareInboxBeforeChat: vi.fn(async () => {}) }));
@@ -340,6 +341,10 @@ describe('剧情见面', () => {
         expect(summary.split('\n').length).toBeGreaterThanOrEqual(3);
         expect(summary).toContain('雨夜车站');
         expect(summary).not.toContain('书店');
+        const draft = JSON.parse(await generateStoryArchiveSummary('约定', history.map((content, i) => ({ id: i, role: 'assistant', content })) as any, DEMO_API, undefined, true));
+        expect(draft).toHaveLength(2);
+        for (const item of draft) expect(summary).toContain(item.content.replace(DEMO_MARK, ''));
+        expect(draft.map((item: any) => !!item.storyDate)).toEqual([false, true]);
     });
 
     it('第一人称的自伤念头：不推进剧情，不带任何面板', async () => {

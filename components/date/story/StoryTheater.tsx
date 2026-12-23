@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { readShareFile } from '../../../utils/pngShare';
+import { storyArchiveRecipientIds } from '../../../utils/storySummaryBoxes';
 import { Archive, ArrowLeft, Database, DownloadSimple, FilmSlate, Plus, SpinnerGap, Trash, UploadSimple, UsersThree, X } from '@phosphor-icons/react';
 import { useOS } from '../../../context/OSContext';
 import TokenImg from '../../os/TokenImg';
@@ -26,13 +27,18 @@ import StoryVectorMemoryPanel from './StoryVectorMemoryPanel';
 import StoryArchivePanel from './StoryArchivePanel';
 import { StoryAppearanceButton, StoryTheaterThemeProvider } from './StoryTheaterTheme';
 import { deleteStoryTheaterData } from '../../../utils/storyTheaterDeletion';
+import { getStoryBranchFamily } from '../../../utils/storyTheaterBranches';
+import { prepareStoryArchiveReview } from '../../../utils/storyArchiveReview';
+import { trackEvent } from '../../../utils/analytics';
+import StoryTimelinePanel from './StoryTimelinePanel';
+import StoryReviewPanel from './StoryReviewPanel';
 
 interface Props {
     onSwitchCompanion: () => void;
     onClose: () => void;
 }
 
-type View = 'list' | 'editor' | 'session' | 'preset' | 'masks' | 'vectors' | 'archives';
+type View = 'list' | 'editor' | 'session' | 'preset' | 'masks' | 'vectors' | 'archives' | 'timeline' | 'review';
 
 const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) => {
     const { characters, userProfile, addToast, remoteVectorConfig, apiConfig } = useOS();
@@ -41,6 +47,8 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
     const [customPresets, setCustomPresets] = useState<StoryTheaterPreset[]>([]);
     const [masks, setMasks] = useState<StoryTheaterMask[]>([]);
     const [activeEntry, setActiveEntry] = useState<StoryTheaterEntry | null>(null);
+    const [archiveErrors, setArchiveErrors] = useState(new Map<string, { lastArchiveId?: string; reason: string }>());
+    const [timelineFloor, setTimelineFloor] = useState<number>();
     const [editingPreset, setEditingPreset] = useState<StoryTheaterPreset | null>(null);
     const [maskLocked, setMaskLocked] = useState(false);
     const [deletingEntry, setDeletingEntry] = useState<StoryTheaterEntry | null>(null);
@@ -56,6 +64,21 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
     }, []);
 
     useEffect(() => { void reload(); }, [reload]);
+
+    const reflectEntry = useCallback((saved: StoryTheaterEntry) => {
+        setEntries(current => [saved, ...current.filter(item => item.id !== saved.id)].sort((a, b) => b.updatedAt - a.updatedAt));
+        setActiveEntry(current => current?.id === saved.id ? saved : current);
+    }, []);
+
+    const reportArchiveError = useCallback((entry: StoryTheaterEntry, reason: string) => {
+        setArchiveErrors(current => {
+            if (!reason && !current.has(entry.id)) return current;
+            const next = new Map(current);
+            if (reason) next.set(entry.id, { lastArchiveId: entry.archives.at(-1)?.id, reason });
+            else next.delete(entry.id);
+            return next;
+        });
+    }, []);
 
     const importPreset = useCallback(async (file: File): Promise<StoryTheaterPreset | null> => {
         try {
@@ -182,6 +205,31 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
         setView('editor');
     }, []);
 
+    async function switchTimelineBranch(target: StoryTheaterEntry) {
+        const all = (await DB.getStoryTheaters()).map(normalizeStoryTheater);
+        const fresh = activeEntry && getStoryBranchFamily(activeEntry, all).find(item => item.id === target.id);
+        if (!fresh) throw new Error('找不到这个剧情分支。');
+        setEntries(all.sort((a, b) => b.updatedAt - a.updatedAt));
+        setActiveEntry(fresh);
+        setTimelineFloor(undefined);
+        trackEvent('切换剧情分支');
+    }
+
+    if (view === 'timeline' && activeEntry && !activeEntry.writesToCharacterMemory) return <StoryTimelinePanel
+        key={activeEntry.id} entry={activeEntry} entries={entries} initialFloorId={timelineFloor}
+        onBack={() => setView('session')} onSwitch={switchTimelineBranch}
+        onFork={next => {
+            setEntries(current => [next, ...current.filter(item => item.id !== next.id)]);
+            setActiveEntry(next);
+            setTimelineFloor(undefined);
+            setView('session');
+        }}
+    />;
+    if (view === 'review' && activeEntry?.pendingArchiveReview && !activeEntry.writesToCharacterMemory) return <StoryReviewPanel
+        key={activeEntry.pendingArchiveReview.id} entry={activeEntry} draft={activeEntry.pendingArchiveReview}
+        onClose={updated => { if (updated) reflectEntry(updated); setView('session'); }}
+    />;
+
     if (view === 'preset' && editingPreset) return <StoryPresetMaker key={editingPreset.id}
         preset={editingPreset}
         onBack={() => setView(activeEntry ? 'editor' : 'list')}
@@ -209,9 +257,22 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
         masks={masks}
         maskLocked={maskLocked}
         presets={presets}
+        modeLocked={!!activeEntry.branch || getStoryBranchFamily(activeEntry, entries).length > 1}
         onCancel={() => setView(entries.some(item => item.id === activeEntry.id) ? 'session' : 'list')}
         onSave={saveEntry}
         onManualArchive={async draft => {
+            if (draft.archiveReviewEnabled || draft.pendingArchiveReview) {
+                const saved = await saveStoryTheaterPreservingArchives(normalizeStoryTheater(draft));
+                // Keep the editor mounted and busy until extraction finishes.
+                const next = await prepareStoryArchiveReview(saved.id, apiConfig, 'manual').catch(error => {
+                    trackEvent('生成剧情校对草稿失败');
+                    throw error;
+                });
+                if (!next?.pendingArchiveReview) throw new Error('当前没有可确认的归档草稿。');
+                reflectEntry(next);
+                setView('review');
+                return next;
+            }
             const next = await archiveStoryManually(normalizeStoryTheater(draft), apiConfig);
             setEntries(current => current.map(item => item.id === next.id ? next : item));
             setActiveEntry(next);
@@ -226,10 +287,18 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
     if (view === 'vectors' && activeEntry) return <StoryVectorMemoryPanel entry={activeEntry} onBack={() => setView('session')} />;
     if (view === 'archives' && activeEntry) return <StoryArchivePanel entry={activeEntry} masks={masks} onBack={() => setView('session')} onUpdated={next => {setActiveEntry(next);setEntries(current => current.map(item => item.id === next.id ? next : item));}} />;
 
-    if (view === 'session' && activeEntry) {
+    if ((view === 'session' || view === 'review') && activeEntry) {
         const preset = presets.find(item => item.id === activeEntry.presetId) || BUILTIN_NIGHT_SCREENING_PRESET;
         const hasVectorArchive = (!activeEntry.writesToCharacterMemory && activeEntry.archiveStrategy === 'vector') || activeEntry.archives.some(archive => archive.strategy === 'vector');
-        return <StoryTheaterSession entry={activeEntry} preset={preset} masks={masks} onBack={() => { setActiveEntry(null); setView('list'); }} onEdit={() => void openEntryEditor(activeEntry)} onOpenArchives={() => setView('archives')} onOpenVectorMemory={hasVectorArchive ? () => setView('vectors') : undefined} onEntryChange={persistEntryInSession} />;
+        const failure = archiveErrors.get(activeEntry.id);
+        return <StoryTheaterSession key={activeEntry.id} entry={activeEntry} preset={preset} masks={masks}
+            onBack={() => { setActiveEntry(null); setView('list'); }} onEdit={() => void openEntryEditor(activeEntry)}
+            onOpenArchives={() => setView('archives')} onOpenVectorMemory={hasVectorArchive ? () => setView('vectors') : undefined}
+            onOpenTimeline={activeEntry.writesToCharacterMemory ? undefined : floorId => {
+                setTimelineFloor(floorId); setView('timeline'); trackEvent('打开剧情分支时间轴');
+            }} onOpenArchiveReview={activeEntry.writesToCharacterMemory ? undefined : () => setView('review')}
+            archiveError={failure && failure.lastArchiveId === activeEntry.archives.at(-1)?.id ? failure.reason : ''}
+            onArchiveError={reportArchiveError} onArchiveSaved={reflectEntry} onEntryChange={persistEntryInSession} />;
     }
 
     return <div className='h-full w-full flex flex-col bg-stone-100 text-slate-800'>
@@ -263,7 +332,7 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
                         return <div key={item.id} className='w-full py-5 flex items-center gap-2'>
                             <button onClick={() => { setActiveEntry(item); setView('session'); }} className='min-w-0 flex-1 flex items-center gap-4 text-left'>
                                 <div className='flex -space-x-2'>{mask.avatar ? <TokenImg value={mask.avatar} alt='' className='w-10 h-10 rounded-full object-cover border-2 border-slate-800 relative z-10' /> : <span className='w-10 h-10 rounded-full bg-slate-800 text-white grid place-items-center border-2 border-slate-800 relative z-10 text-xs font-serif'>{mask.name.slice(0, 1)}</span>}{cast.slice(0, 2).map(char => <TokenImg key={char.id} value={char.avatar} alt='' className='w-10 h-10 rounded-full object-cover border-2 border-stone-100' />)}{cast.length === 0 && <span className='w-10 h-10 rounded-full bg-slate-200 grid place-items-center'><UsersThree size={18} /></span>}</div>
-                                <div className='min-w-0 flex-1'><h3 className='font-serif font-semibold truncate'>{item.title}</h3><p className='mt-1 text-[10px] text-slate-400 truncate'>{youLabel} · 角色：{cast.map(char => char.name).join('、') || '暂无'} · {item.writesToCharacterMemory ? '进入角色记忆' : vectorEnabled ? '独立向量剧场' : '独立事件盒'}</p></div>
+                                <div className='min-w-0 flex-1'><h3 className='font-serif font-semibold truncate'>{item.title}{item.branch && ' · ' + item.branch.name}</h3><p className='mt-1 text-[10px] text-slate-400 truncate'>{youLabel} · 角色：{cast.map(char => char.name).join('、') || '暂无'} · {item.writesToCharacterMemory ? '进入角色记忆' : vectorEnabled ? '独立向量剧场' : '独立事件盒'}</p></div>
                                 <time className='text-[9px] text-slate-400'>{new Date(item.updatedAt).toLocaleDateString()}</time>
                             </button>
                             {item.archives.some(archive => archive.strategy === 'summary') && <button onClick={() => { setActiveEntry(item); setView('archives'); }} className='w-10 h-10 shrink-0 rounded-full bg-white border border-slate-200 grid place-items-center text-violet-600' title='查看本剧情事件盒' aria-label='查看本剧情事件盒'><Archive size={17} /></button>}
@@ -286,7 +355,7 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
                 <div className='flex items-start gap-4'><div className='min-w-0 flex-1'><div className='text-[9px] uppercase tracking-[.2em] font-bold text-rose-500'>删除确认</div><h2 id='delete-story-title' className='mt-1 text-lg font-semibold'>删除整个剧情？</h2></div><button disabled={deletingStory} onClick={() => setDeletingEntry(null)} className='w-9 h-9 shrink-0 rounded-full bg-white border border-slate-200 grid place-items-center text-slate-400 disabled:opacity-30' aria-label='关闭删除确认'><X size={16} /></button></div>
                 <p className='mt-4 text-[11px] leading-6 text-slate-600'>「{deletingEntry.title}」的楼层、事件盒、关系备注和本剧情专属记忆会一起删除。</p>
                 {deletingEntry.writesToCharacterMemory && <p className='mt-2 text-[10px] leading-5 text-amber-700'>同步到角色聊天记录里的剧情陪伴记录也会删除；已经被记忆宫殿总结成长期记忆的内容不会受影响。</p>}
-                {deletingEntry.archives.some(archive => Object.keys(archive.memoryConversions || {}).length > 0) && <p className='mt-2 text-[10px] leading-5 text-amber-700'>已通过事件盒手动转入记忆宫殿或神经链接的记忆会保留，可到对应角色的记忆页面管理。</p>}
+                {deletingEntry.archives.some(archive => storyArchiveRecipientIds(archive).length > 0) && <p className='mt-2 text-[10px] leading-5 text-amber-700'>已通过事件盒手动转入记忆宫殿或神经链接的记忆会保留，可到对应角色的记忆页面管理。</p>}
                 <p className='mt-2 text-[10px] leading-5 text-slate-400'>其它剧情、普通聊天与角色原有向量记忆不会受影响。删除后无法恢复。</p>
                 <div className='mt-5 grid grid-cols-2 gap-3'><button disabled={deletingStory} onClick={() => setDeletingEntry(null)} className='h-12 rounded-2xl border border-slate-200 bg-white text-xs font-bold text-slate-600 disabled:opacity-30'>取消</button><button disabled={deletingStory} onClick={() => void confirmDeleteEntry()} className='h-12 rounded-2xl bg-rose-600 text-white text-xs font-bold disabled:opacity-40'>{deletingStory ? <SpinnerGap size={17} className='mx-auto animate-spin' /> : '删除整个剧情'}</button></div>
             </div>

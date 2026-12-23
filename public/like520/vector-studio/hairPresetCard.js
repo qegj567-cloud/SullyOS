@@ -32,7 +32,7 @@ function hairCard(catalog,head,project,parts,prefix,edits,fringeDyes){
     if(slots?.[hairGroup])fit=fit.multiply(pose(category,hairShape(catalog,id,slots,hairGroup),slots[hairGroup]));
     const group=svg('g',{transform:fit.toString()});
     const color=defaultHairColor(body,id,'var(--hair-preview)');
-    const defaults={gradientStrength:project.hairGradientStrength};
+    const defaults={gradientStrength:project.hairGradientStrength,gradientColor:project.hairGradientColor};
     function paint(key,base){
       // Only preset overrides need a source lookup and a local transform.
       // A single fringe card keeps the stock silhouette with the user's dye.

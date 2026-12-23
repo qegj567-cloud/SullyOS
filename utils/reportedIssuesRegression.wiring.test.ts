@@ -32,7 +32,7 @@ describe('用户反馈回归保护', () => {
         expect(preflight).toBeGreaterThanOrEqual(0);
         expect(completion).toBeGreaterThan(preflight);
         expect(send).toContain('mirrorArchived(message, promptEntry)');
-        expect(send).toContain('promptEntry.archives.filter');
+        expect(send).toContain('storySummaryBoxes(promptEntry.archives)');
     });
 
     it('剧情预算里的预设只统计启用项，不把关闭的提示词算进总量', () => {

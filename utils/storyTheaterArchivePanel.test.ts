@@ -26,6 +26,18 @@ const button=(text:string)=>Array.from(host.querySelectorAll('button')).find(b=>
 const confirmButton=(text:string)=>Array.from(document.body.querySelectorAll('[role="dialog"] button')).find(b=>b.textContent?.trim()===text) as HTMLButtonElement;
 const fill=(label:string,value:string)=>act(()=>{const input=host.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!;Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));});
 function mount(){function App(){const [value,setValue]=useState(entry);return React.createElement(StoryArchivePanel,{entry:value,masks:[],onUpdated:setValue,onBack:()=>{}});}act(()=>root.render(React.createElement(App)));}
+it('校对拆成的事件独立勾选与导出；共用原文按批拆开',async()=>{
+ entry.archives[1].reviewItems=[{id:'dream',storyDate:'梦中',content:'幻境见花。'},{id:'waking',storyDate:'次日',content:'破晓赴约。'}];
+ mount();
+ expect(host.querySelectorAll('input[type=checkbox]')).toHaveLength(3);
+ act(()=>host.querySelector<HTMLInputElement>('[aria-label="选择事件盒 3"]')!.click());
+ await act(async()=>button('导出选中').click());
+ const content=vi.mocked(shareOrDownloadFile).mock.calls[0][0].content;
+ expect(content).toContain('【次日】破晓赴约。');
+ expect(content).not.toContain('幻境见花。');
+ expect(host.querySelectorAll('[aria-label="拆开本批事件盒"]')).toHaveLength(1);
+ expect(host.querySelector('[aria-label="重新总结事件盒 3"]')).toBeNull();
+});
 it('requires selecting a box and supplying a date before conversion; exports only checked summaries',async()=>{
  mount();expect(button('一键转为记忆').disabled).toBe(true);expect(host.textContent).toContain('雨夜等待的完整摘要');
  act(()=>host.querySelector<HTMLInputElement>('[aria-label="选择事件盒 1"]')!.click());

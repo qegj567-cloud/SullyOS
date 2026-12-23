@@ -40,7 +40,12 @@ export interface OutputLimitOptions {
 }
 
 /** safeFetchJson 的请求参数：在 LlmRequestInit 上可以多挂上面两种声明。 */
-export type SafeFetchInit = LlmRequestInit & { __sullyAllowEmptyOutput?: boolean; __sullyFixedOutputLimit?: boolean };
+export type SafeFetchInit = LlmRequestInit & {
+    __sullyAllowEmptyOutput?: boolean;
+    __sullyFixedOutputLimit?: boolean;
+    /** Keep an archive request's deadline active until the entire response body has arrived. */
+    __sullyTimeoutIncludesBody?: boolean;
+};
 
 /**
  * 达到输出上限、正文为空、也没有 tool_calls 时抛带标记的错误。
@@ -638,7 +643,8 @@ export async function safeFetchJson(
         let forwardAbort: (() => void) | undefined;
         if (timeoutMs > 0) {
             const ac = new AbortController();
-            timeoutHandle = setTimeout(() => ac.abort(new Error(`timeout ${timeoutMs}ms`)), timeoutMs);
+            const timeoutReason = options.__sullyTimeoutIncludesBody ? '归档提取请求超时，请检查连接后重试' : `timeout ${timeoutMs}ms`;
+            timeoutHandle = setTimeout(() => ac.abort(new Error(timeoutReason)), timeoutMs);
             if (callerSignal) {
                 // 串联外部 signal：外部 abort 也触发内部
                 if (callerSignal.aborted) {
@@ -653,7 +659,7 @@ export async function safeFetchJson(
         const attemptStartedAt = Date.now();
         try {
             const response = await fetchLlm(url, attemptOptions);
-            if (timeoutHandle) clearTimeout(timeoutHandle);
+            if (timeoutHandle && !options.__sullyTimeoutIncludesBody) clearTimeout(timeoutHandle);
             lastStatus = response.status;
             const headersMs = Date.now() - attemptStartedAt;
             try { streamHooks?.onResponseHeaders?.({ status: response.status,
@@ -761,6 +767,7 @@ export async function safeFetchJson(
             }
             throw e;
         } finally {
+            if (timeoutHandle) clearTimeout(timeoutHandle);
             if (forwardAbort) callerSignal?.removeEventListener('abort', forwardAbort);
         }
     }

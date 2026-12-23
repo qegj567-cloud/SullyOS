@@ -1,0 +1,194 @@
+import { describe, expect, it, vi } from 'vitest';
+import JSZip from 'jszip';
+import type { StoryTheaterArchive, StoryTheaterEntry } from '../types';
+import { DB, openDB } from './db';
+import { encodeVectorsForBackup, EventBoxDB, MemoryNodeDB, MemoryVectorDB } from './memoryPalace/db';
+import { assembleV2Backup, writeV2Backup } from './backupFormat';
+import type { MemoryNode } from './memoryPalace/types';
+import { createStoryTheaterDraft, storyTheaterThreadId } from './storyTheater';
+import { saveStoryTheaterPreservingArchives } from './storyTheaterArchive';
+import { forkStoryBranch, getStoryBranchFamily } from './storyTheaterBranches';
+import { deleteStoryTheaterData } from './storyTheaterDeletion';
+import { remapIndependentUser } from './independentUserImport';
+import { currentStoryAnchor } from './storyChronology';
+
+async function seed(legacy = false) {
+    const entry = createStoryTheaterDraft();
+    const threadId = storyTheaterThreadId(entry.id);
+    const ids: number[] = [];
+    for (let i = 0; i < 7; i++) {
+        ids.push(await DB.saveMessage({ role: i % 2 ? 'assistant' : 'user', type: 'text',
+            charId: threadId, content: String(i + 1), metadata: { source: 'story_theater', theaterId: entry.id,
+                ...(i < 6 ? { theaterArchived: true, theaterArchiveStrategy: i < 2 ? 'summary' : 'vector' } : {}),
+                ...(i === 1 ? { theaterStoryDate: '上元节' } : {}),
+            },
+        }));
+    }
+    const boxId = entry.id + '-box';
+    const memories: MemoryNode[] = ['shared', 'future'].map((kind, index) => ({
+        id: entry.id + kind, charId: threadId, room: 'living_room', content: kind, importance: 5, tags: [],
+        mood: 'neutral', embedded: true, createdAt: 100, lastAccessedAt: 100, accessCount: 0,
+        eventBoxId: boxId, archived: index === 0,
+    }));
+    const vectors = memories.map(node => ({
+        charId: threadId, memoryId: node.id, dimensions: 2, vector: new Float32Array([1, 2]), model: 'test',
+    }));
+    for (const [index, node] of memories.entries()) {
+        await MemoryNodeDB.save(node);
+        await MemoryVectorDB.save(vectors[index]);
+    }
+    await EventBoxDB.save({ id: boxId, charId: threadId, name: '全局盒', tags: [],
+        summaryNodeId: null, liveMemoryIds: [memories[1].id], archivedMemoryIds: [memories[0].id],
+        compressionCount: 0, createdAt: 1, updatedAt: 1, lastCompressedAt: null });
+    const archive = (start: number, strategy: StoryTheaterArchive['strategy']): StoryTheaterArchive => ({
+        id: entry.id + '-archive-' + start, strategy, fromMessageId: ids[start], toMessageId: ids[start + 1],
+        messageCount: 2, createdAt: 2,
+        ...(strategy === 'summary' ? { summary: '已知前情' }
+            : !legacy ? { memoryNodeIds: [memories[start / 2 - 1].id] } : {}),
+    });
+    entry.archives = [archive(0, 'summary'), archive(2, 'vector'), archive(4, 'vector')];
+    await DB.saveStoryTheater(entry);
+    return { entry, ids, memories };
+}
+const floors = (entry: StoryTheaterEntry) => DB.getMessagesByCharId(storyTheaterThreadId(entry.id), true);
+
+describe('fictional story branches', () => {
+    it('forks a historical floor with only complete prefix summaries and vectors; a partial box remains original text', async () => {
+        const { entry, ids } = await seed();
+        const fork = await forkStoryBranch({ entryId: entry.id, afterMessageId: ids[4], name: '梦境' });
+        const rows = await floors(fork);
+        expect(fork.branch).toMatchObject({ parentId: entry.id, rootId: entry.id, forkFloor: 5, storyDate: '上元节' });
+        expect(rows.map(row => row.content)).toEqual(['1', '2', '3', '4', '5']);
+        expect(rows.every(row => row.metadata.theaterId === fork.id && row.metadata.theaterInheritedFloor)).toBe(true);
+        expect(rows.at(-1)?.metadata.theaterArchived).toBeUndefined();
+        expect(fork.archives.map(item => [item.fromMessageId, item.toMessageId])).toEqual([[rows[0].id, rows[1].id], [rows[2].id, rows[3].id]]);
+        const nodes = await MemoryNodeDB.getByCharId(storyTheaterThreadId(fork.id));
+        expect(nodes).toHaveLength(1);
+        expect(nodes[0]).toMatchObject({ content: 'shared', archived: false, eventBoxId: null });
+        expect(fork.archives[1].memoryNodeIds).toEqual([nodes[0].id]);
+        expect((await MemoryVectorDB.getByMemoryId(nodes[0].id))?.charId).toBe(storyTheaterThreadId(fork.id));
+        await deleteStoryTheaterData(entry);
+        expect((await floors(fork)).length).toBe(5);
+        expect((await MemoryNodeDB.getById(nodes[0].id))?.content).toBe('shared');
+    });
+
+    it('keeps legacy vector boxes at the tip; restores original floors at an earlier fork with uncertain provenance', async () => {
+        const { entry, ids } = await seed(true);
+        const tip = await forkStoryBranch({ entryId: entry.id, afterMessageId: ids.at(-1)!, name: '续篇', storyDate: '前世' });
+        const early = await forkStoryBranch({ entryId: entry.id, afterMessageId: ids[3], name: '过去' });
+        expect(tip.branch?.storyDate).toBe('前世');
+        expect(tip.archives).toHaveLength(3);
+        const tipNodes = await MemoryNodeDB.getByCharId(storyTheaterThreadId(tip.id));
+        const [box] = await EventBoxDB.getByCharId(storyTheaterThreadId(tip.id));
+        expect(tipNodes).toHaveLength(2);
+        expect(tipNodes.every(node => node.eventBoxId === box.id)).toBe(true);
+        expect(early.archives).toHaveLength(1);
+        expect((await floors(early)).filter(row => !row.metadata.theaterArchived).map(row => row.content)).toEqual(['3','4']);
+        expect(await MemoryNodeDB.getByCharId(storyTheaterThreadId(early.id))).toEqual([]);
+        const grandchild = await forkStoryBranch({ entryId: early.id, afterMessageId: null, name: '另一场梦' });
+        expect(getStoryBranchFamily(grandchild, await DB.getStoryTheaters()).map(item => item.id).sort())
+            .toEqual([entry, tip, early, grandchild].map(item => item.id).sort());
+        expect(grandchild.archives).toEqual([]);
+        expect(await floors(grandchild)).toEqual([]);
+    });
+
+    it('shares an ancestor date exactly at its fork, before a later fork or new floor, and at a zero-floor origin', async () => {
+        const { entry, ids } = await seed();
+        const parent = await forkStoryBranch({ entryId: entry.id, afterMessageId: ids[1], name: '第一次', storyDate: '第三年' });
+        const endpoint = await DB.saveMessage({ charId: storyTheaterThreadId(parent.id), role: 'assistant', type: 'text',
+            content: '离城。', metadata: { source: 'story_theater', theaterId: parent.id } });
+        const later = await forkStoryBranch({ entryId: parent.id, afterMessageId: endpoint, name: '第二次', storyDate: '第十年' });
+        const rows = await floors(later);
+        expect(currentStoryAnchor(later, rows.slice(0, 2))).toBe('第三年');
+        expect(currentStoryAnchor(later, rows)).toBe('第十年');
+        expect(rows[1].metadata.theaterStoryDate).toBe('上元节');
+        const boundary = await forkStoryBranch({ entryId: later.id, afterMessageId: rows[1].id, name: '分叉当天' });
+        expect(boundary.branch?.storyDate).toBe('第三年');
+        const fromBeginning = await forkStoryBranch({ entryId: entry.id, afterMessageId: null, name: '轮回', storyDate: '洪荒' });
+        const unchanged = await forkStoryBranch({ entryId: fromBeginning.id, afterMessageId: null, name: '还没落笔' });
+        expect(unchanged.branch?.storyDate).toBe('洪荒');
+        const floor = await DB.saveMessage({ charId: storyTheaterThreadId(fromBeginning.id), role: 'assistant', type: 'text',
+            content: '天开了。', metadata: { source: 'story_theater', theaterId: fromBeginning.id } });
+        const after = await forkStoryBranch({ entryId: fromBeginning.id, afterMessageId: floor, name: '重生', storyDate: '十万年后' });
+        expect(currentStoryAnchor(after, [])).toBe('洪荒');
+    });
+
+    it('refuses real-time stories, wrong-thread floors and mode changes; rolls back the entire snapshot on write failure', async () => {
+        const { entry, ids } = await seed();
+        const real = { ...createStoryTheaterDraft(), writesToCharacterMemory: true };
+        await DB.saveStoryTheater(real);
+        await expect(forkStoryBranch({ entryId: real.id, afterMessageId: null, name: 'X' })).rejects.toThrow('虚构剧情');
+        await expect(forkStoryBranch({ entryId: entry.id, afterMessageId: -1, name: 'X' })).rejects.toThrow('分叉点');
+        const beforeStories = (await DB.getStoryTheaters()).length;
+        const db = await openDB();
+        const countMessages = async () => new Promise<number>(resolve => {
+            const count = db.transaction('messages').objectStore('messages').count();
+            count.onsuccess = () => resolve(count.result);
+        });
+        const before = await countMessages();
+        const orig = IDBObjectStore.prototype.add;
+        const fail = vi.spyOn(IDBObjectStore.prototype, 'add').mockImplementation(function (this: IDBObjectStore, ...args) {
+            if (this.name === 'story_theaters') throw new Error('simulated quota failure');
+            return orig.apply(this, args);
+        });
+        try {
+            await expect(forkStoryBranch({ entryId: entry.id, afterMessageId: ids.at(-1)!, name: '失败' })).rejects.toThrow('quota');
+        } finally { fail.mockRestore(); }
+        expect(await countMessages()).toBe(before);
+        expect((await DB.getStoryTheaters()).length).toBe(beforeStories);
+        const child = await forkStoryBranch({ entryId: entry.id, afterMessageId: null, name: '空白' });
+        await expect(saveStoryTheaterPreservingArchives({ ...child, writesToCharacterMemory: true })).rejects.toThrow('分支');
+        await expect(saveStoryTheaterPreservingArchives({ ...entry, writesToCharacterMemory: true })).rejects.toThrow('分支');
+    });
+
+    it('migrates branch lineage, message ranges and new vector node IDs together into an independent user', async () => {
+        const { entry, ids } = await seed();
+        const child = await forkStoryBranch({ entryId: entry.id, afterMessageId: ids[3], name: 'if 线' });
+        const nodes = await MemoryNodeDB.getByCharId(storyTheaterThreadId(child.id));
+        const tables = { story_theaters: [entry, child], messages: await floors(child), memory_nodes: nodes };
+        const migrated = remapIndependentUser(tables, {}, {}, new Map()).tables;
+        const copy = migrated.story_theaters[1];
+        expect(copy.id).not.toBe(child.id);
+        expect(migrated.story_theaters[0].id).not.toBe(entry.id);
+        expect(copy.branch).toEqual({ ...child.branch, rootId: migrated.story_theaters[0].id, parentId: migrated.story_theaters[0].id });
+        expect(migrated.memory_nodes[0].charId).toBe(storyTheaterThreadId(copy.id));
+        expect(migrated.messages[0].charId).toBe(storyTheaterThreadId(copy.id));
+        expect(migrated.messages[0].metadata.theaterId).toBe(copy.id);
+        expect(copy.archives[1].toMessageId).toBe(migrated.messages.at(-1).id);
+        expect(copy.archives[1].memoryNodeIds).toEqual([migrated.memory_nodes[0].id]);
+        expect(migrated.memory_nodes[0].id).not.toBe(nodes[0].id);
+    });
+
+    it('restores a saved family, private vector, inherited floor dates and unconfirmed edits from a real ZIP', async () => {
+        const { entry, ids } = await seed();
+        const fork = await forkStoryBranch({ entryId: entry.id, afterMessageId: ids[4], name: '梦回', storyDate: '除夕' });
+        const rows = await floors(fork);
+        const last = rows.at(-1)!;
+        fork.archiveReviewEnabled = true;
+        fork.pendingArchiveReview = { id: '待确认', revision: 3, strategy: 'summary', items: [
+            { id: '草稿', content: '她认出了那枚玉佩', storyDate: '初雪' },
+        ], fromMessageId: last.id, toMessageId: last.id, messageCount: 1, sourceDigest: 'persisted-digest' };
+        await DB.saveStoryTheater(fork);
+        const zip = new JSZip();
+        const exported = {
+            ...await DB.exportFullData(), memoryNodes: await DB.getRawStoreData('memory_nodes'),
+            eventBoxes: await DB.getRawStoreData('event_boxes'),
+        };
+        const vectors = encodeVectorsForBackup(await DB.getRawStoreData('memory_vectors'));
+        const manifest = await writeV2Backup(zip as any, exported, { mode: 'full', vectors });
+        const saved = await zip.generateAsync({ type: 'uint8array' });
+        await deleteStoryTheaterData(entry);
+        await deleteStoryTheaterData(fork);
+        const archive = await JSZip.loadAsync(saved);
+        const restored = await assembleV2Backup(archive as any, manifest);
+        await DB.importFullData(restored as any);
+        const family = getStoryBranchFamily(fork, await DB.getStoryTheaters());
+        expect(family.map(item => item.id)).toEqual([entry.id, fork.id]);
+        expect(family[1].pendingArchiveReview).toEqual(fork.pendingArchiveReview);
+        expect((await floors(fork))[1].metadata.theaterStoryDate).toBe('上元节');
+        expect(family[1].branch?.storyDate).toBe('除夕');
+        const restoredId = family[1].archives[1].memoryNodeIds![0];
+        expect((await MemoryNodeDB.getById(restoredId))?.charId).toBe(storyTheaterThreadId(fork.id));
+        expect(Array.from((await MemoryVectorDB.getByMemoryId(restoredId))!.vector)).toEqual([1, 2]);
+    });
+});

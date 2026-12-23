@@ -481,17 +481,23 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
   const seat=seatTransform(placementRoom(),catalog,visitorSeat,!!visitor?.rig);
   return visitor?.rig?body2BedTransform(seat,visitor.bedHeadToHip,visitor.bedHipHeight):seat;
  }
+ const classicSeatedPose={kind:'seat-rest',hands:[]};
  function currentSeatPose(){
   if(!visitor?.rig||!visitorSeat)return null;
   const seat=resolvedVisitorSeat();
   if(visitorSeat.bed)return seat?.pose==='bed'?{kind:'bed-rest',hands:[],bedFootSurface:bedFootSurface(seat,visitor.seatScale),bedWeight:1,bedRecline:1,bedMode:visitorSeat.bedMode,bedFrom:visitorSeat.bedFrom,bedFromTime:visitorSeat.bedFromTime,bedTime:Math.max(0,elapsed-(visitorSeat.modeStart??elapsed))}:null;
   return seat?{kind:'seat-rest',hands:[],seatPose:seat.pose,seatHeight:seat.height/(visitor.seatScale??1),...(visitorSeat.alternate&&seat.pose==='floor'?{clip:'sit-alternate',clipTime:Math.max(0,elapsed-visitorStart-seatChangeDuration('floor')),clipWeight:seatChange?0:1}:{})}:null;
  }
+ function furnitureEntry(transform,map){
+  const offset=[current().x*ROOM_STEP.x,current().z*ROOM_STEP.z];
+  let front=(transform.bed?bedEntry:seatEntry)(transform,map,offset);
+  if(!front&&current().items.find(i=>i.id===visitorSeat?.itemId)?.assetId==='gaming_chair'){for(const side of [-1,1])for(const diagonal of [0,.20])for(const distance of [.9,1.1,1.3,1.5,1.8,2]){const a=transform.rotation+side*Math.PI*(.5+diagonal),p=[transform.position[0]+Math.sin(a)*distance,.18,transform.position[2]+Math.cos(a)*distance];if(!front&&map.free(p[0]+offset[0],p[2]+offset[1]))front=p;}}
+  return front;
+ }
  function beginSeatChange(rising,entry){
   if(!visitor?.rig||reducedMotion||!visitorSeat)return false;
   const transform=resolvedVisitorSeat();if(!transform||visitorSeat.bed&&transform.pose!=='bed'||transform.bed?.entry===false)return false;
-  let front=entry||(transform.pose==='bed'?bedEntry:seatEntry)(transform,navMap(),[current().x*ROOM_STEP.x,current().z*ROOM_STEP.z]);
-  if(!front&&current().items.find(i=>i.id===visitorSeat.itemId)?.assetId==='gaming_chair'){const map=navMap();for(const side of [-1,1])for(const diagonal of [0,.20])for(const distance of [.9,1.1,1.3,1.5,1.8,2]){const a=transform.rotation+side*Math.PI*(.5+diagonal),p=[transform.position[0]+Math.sin(a)*distance,.18,transform.position[2]+Math.cos(a)*distance];if(!front&&map.free(p[0]+current().x*ROOM_STEP.x,p[2]+current().z*ROOM_STEP.z))front=p;}}
+  const front=entry||furnitureEntry(transform,navMap());
   if(!front)return false;
   const edge=transform.pose==='bed'?bedEdge(transform,front):null;
   seatChange={rising,bedFrom:rising?visitorSeat.bedMode:undefined,bedFromTime:elapsed-(visitorSeat.modeStart??elapsed),front,sleepStart:transform.sleepStart,seat:transform.position,rotation:transform.rotation,edge,startRotation:rising?edge?.rotation:resident.rotation.y,pose:transform.pose,start:elapsed};
@@ -536,7 +542,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
    if(s.revision!==manualRevision||s.room!==current().id||s.person.visitor!==companionActors().person.visitor||edit||overview||socialRuntime?.active||(!furnitureUser&&(walking||seatChange||visitorActivity||kitchenTask||petSystem?.contactPose()))||t>(s.wave?(s.clip?.duration??15):3)){companionGesture=null;return;}
    const posture=seat.seat?.bed?'lying':seat.seat?'seated':'standing';
    s.person.visitor.animate(t,'idle',posture,seat.pose);
-   if(s.wave){if(!s.clip){dirty=true;return;}const weight=Math.max(0,Math.min(1,t/.35,(s.clip.duration-t)/.35));s.person.visitor.applySelectedFrame(sampleSelected(s.clip.actors[0],t),weight,seat.seat?seat.pose||{}:undefined);}
+   if(s.wave){if(!s.clip){dirty=true;return;}const weight=Math.max(0,Math.min(1,t/.35,(s.clip.duration-t)/.35));s.person.visitor.applySelectedFrame(sampleSelected(s.clip.actors[0],t),weight,seat.seat?seat.pose||classicSeatedPose:undefined);}
    if(!s.wave){const nod=Math.sin(Math.min(1,t/2.4)*Math.PI*2)*.16*Math.sin(Math.min(1,t/3)*Math.PI);if(s.person.visitor.rig){s.person.visitor.rig.bones.head.rotation.x+=nod;s.person.visitor.finishPose();}else s.person.visitor.animate(t,'idle',posture,{...seat.pose,kind:'social',hands:[],socialHead:[nod,0,0]});}
    if(!s.recorded){s.recorded=true;journal.push(makeHomeRecord({kind:'action',source:s.source,actor:'character',replyTo:s.replyTo,text:ownerName+(s.wave?'轻轻挥手回应':'轻轻点头回应'),roomId:current().id,roomName:current().name}));persist();}
    dirty=true;return;
@@ -667,13 +673,13 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
   return true;
  }
 
- const guestLife=createGuestLife(()=>({entries:socialEntries,ownerId:primaryResidentId,main:{group:resident,width:headWidth},seat:visitorSeat,room:current(),catalog,time:elapsed,offset:[current().x*ROOM_STEP.x,current().z*ROOM_STEP.z],autonomy:state.autonomy!==false&&!socialReplyBusy,
+ const guestLife=createGuestLife(()=>({entries:socialEntries,ownerId:primaryResidentId,main:{id:activeResidentId(),group:resident,width:headWidth},seat:visitorSeat,room:current(),catalog,time:elapsed,offset:[current().x*ROOM_STEP.x,current().z*ROOM_STEP.z],autonomy:state.autonomy!==false&&!socialReplyBusy,
   blocked:suspended||edit||overview||roomLoading||!!photoSession||!!socialRuntime?.active||!!conversation||!!homeActionPlan,
   map:id=>walkingMap(state,current().level,catalog,{headWidth:socialEntries.find(e=>e.id===id)?.width||headWidth,...socialEntries.find(e=>e.id===id)?.visitor.navigation}),
   wake:()=>{dirty=true;wake();},record:(id,name,text,source,replyTo)=>{journal.push(makeHomeRecord({kind:'action',actor:'character',actorId:id,actorName:name,source,replyTo,text,roomId:current().id,roomName:current().name}));persist();}
  }));
  function getPresentResidents(){return [...(visitor&&resident.visible?[{id:activeResidentId(),name:activeResidentId()===primaryResidentId?ownerName:'用户'}]:[]),...socialEntries.filter(e=>e.group.visible).map(e=>({id:e.id,name:e.label}))];}
- function getResidentScene(id){const base=getHomeScene();if(id===primaryResidentId)return {...base,participants:getPresentResidents(),...(furnitureUser?{actions:[]}: {})};const e=socialEntries.find(e=>e.id===id);return {...base,romanticPartners:romanticPartners(id),participants:getPresentResidents(),present:!!e?.group.visible,busy:guestLife.busy(id),activity:e?.parkedSeat?'坐着休息':'在屋里',actions:guestLife.actions(id)};}
+ function getResidentScene(id){const base=getHomeScene();if(id===primaryResidentId)return {...base,participants:getPresentResidents()};const e=socialEntries.find(e=>e.id===id);return {...base,romanticPartners:romanticPartners(id),participants:getPresentResidents(),present:!!e?.group.visible,busy:guestLife.busy(id),activity:e?.parkedSeat?'坐着休息':'在屋里',actions:guestLife.actions(id)};}
  async function performResidentActions(id,ids,replyTo,signal){if(id===primaryResidentId)return performHomeActions(ids,replyTo,signal);for(const action of ids){if(signal?.aborted)return 'cancelled';if(!startGuest(id,action,'model',replyTo))return 'unavailable';const deadline=Date.now()+60000;while(guestLife.busy(id)){if(signal?.aborted||Date.now()>deadline||destroyed){guestLife.cancel(id);dirty=true;wake();return 'cancelled';}await new Promise(resolve=>setTimeout(resolve,50));}if(guestLife.result(id)!=='completed')return 'unavailable';}return 'completed';}
  function hasIdleResidents(){return !suspended&&!edit&&!overview&&!socialRuntime?.active&&socialEntries.some(e=>e!==furnitureUser&&e.group.visible);}
  // 省电档和「减少动态效果」下待机小人不呼吸，房间里多一个小人不能让静止停绘失效；
@@ -711,7 +717,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
   if(!s.clip)return;
   const d=s.clip.duration,t=s.phoneReply?(elapsed-s.start)%d:elapsed-s.start,weight=Math.max(0,Math.min(1,t/.5,(d-t)/.5)),seat=characterSeatState();
   if(t>=d){cancelCompanionAction();dirty=true;return;}
-  s.person.applySelectedFrame(sampleSelected(s.clip.actors[0],t),weight,seat.seat?seat.pose||{}:undefined);s.prop?.update(t,d,weight);dirty=true;
+  s.person.applySelectedFrame(sampleSelected(s.clip.actors[0],t),weight,seat.seat?seat.pose||classicSeatedPose:undefined);s.prop?.update(t,d,weight);dirty=true;
  }
  function endConversationPose(s){
   if(s?.person!==companionActors().person.visitor)return;
@@ -733,7 +739,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
   if(furnitureUser&&(walking||seatChange||visitorActivity||kitchenTask||visitorPlant||heldPlush||petSystem?.contactPose()))return;
   const posture=getResidentPosture('user');if(posture==='lying'||posture==='transition')return;
   const t=elapsed-s.start,frame=t%s.clip.duration,weight=Math.max(0,Math.min(1,t/.4,(s.until-elapsed)/.4));
-  s.person.applySelectedFrame(sampleSelected(s.clip.actors[0],frame),weight,posture==='seated'?currentSeatPose()||{}:undefined);s.person.finishPose();dirty=true;
+  s.person.applySelectedFrame(sampleSelected(s.clip.actors[0],frame),weight,posture==='seated'?currentSeatPose()||classicSeatedPose:undefined);s.person.finishPose();dirty=true;
  }
  function beginHomeConversation(){
   cancelCompanionAction();
@@ -791,20 +797,23 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
   if(!s.clip&&!s.loading){s.loading=true;const id=['vrma-0c64f7e2cbde3af4','vrma-fdcc1a71495a8b1b','vrma-3b1c1155dfac93d4'][s.index];loadSelectedMotion(id).then(clip=>{if(conversation===s){s.clip=clip;s.start=elapsed;dirty=true;wake();}}).catch(()=>{if(conversation===s)conversation=null;}).finally(()=>{s.loading=false;});}
   if(!s.clip)return false;
   const t=elapsed-s.start,weight=Math.max(0,Math.min(1,t/.4,(s.clip.duration-t)/.4,(s.until-elapsed)/.4));
-  s.person.applySelectedFrame(sampleSelected(s.clip.actors[0],t),weight,seat.seat?seat.pose||{}:undefined);dirty=true;return true;
+  s.person.applySelectedFrame(sampleSelected(s.clip.actors[0],t),weight,seat.seat?seat.pose||classicSeatedPose:undefined);dirty=true;return true;
+ }
+ function ownerCanTakeFurniture(){
+  return manualControl!==primaryResidentId&&(!furnitureUser||!walking&&!seatChange&&!kitchenTask&&!visitorActivity&&!visitorPlant&&!heldPlush&&!petSystem?.contactBusy&&!socialRuntime?.active&&(visitorSeat||visitorMotion==='idle'));
  }
  function homeActionOptions(){
-  if(!visitor||!(furnitureUser?furnitureUser.group.visible:resident.visible)||edit||overview)return [];
+  if(!visitor||!(furnitureUser?furnitureUser.group.visible:resident.visible)||edit||overview||!ownerCanTakeFurniture())return [];
   const otherSeat=furnitureUser?visitorSeat:socialEntries.find(e=>e.id==='user')?.parkedSeat;
-  const available=s=>(!otherSeat||s.itemId!==otherSeat.itemId||s.seatId!==otherSeat.seatId)&&!guestLife.reserved(s,activeResidentId());
+  const available=s=>(!otherSeat||s.itemId!==otherSeat.itemId||s.seatId!==otherSeat.seatId)&&!guestLife.reserved(s,primaryResidentId);
   const room=current(),options=activities().filter(a=>!a.reason&&a.roomId===room.id&&(!a.seat||available(a.seat))).map(a=>({kind:a.kind,label:a.label,data:{action:isBathAction(a.kind)?'chibi-bath':isMirrorAction(a.kind)?'chibi-mirror':'chibi-game',id:a.itemId,kind:a.kind,station:a.stationId||''}}));
   for(const item of room.items)for(const action of kitchenActions(room,catalog,item.id).filter(a=>!a.reason))options.push({kind:action.kind,label:action.label,data:{action:'chibi-kitchen',id:item.id,kind:action.kind}});
-  for(const seat of roomSeats(room,catalog).filter(available))options.push({kind:'sit',label:'坐下休息',data:{action:'chibi-sit',id:seat.itemId,seat:seat.seatId}});
+  for(const seat of roomSeats(room,catalog).filter(available))options.push({kind:'sit',label:'坐下休息',target:seat.label,data:{action:'chibi-sit',id:seat.itemId,seat:seat.seatId}});
   for(const plant of roomPlants(room,catalog,visitorClearance()).filter(p=>p.spot))options.push({kind:'water',label:'给植物浇水',data:{action:'chibi-water',id:plant.itemId}});
   options.push({kind:'stand',label:'起身',target:'自己',data:{action:'chibi-stand'}});
   for(const bed of roomBeds(room,catalog).filter(available)){
-   options.push({kind:'sleep',label:'上床休息',data:{action:'chibi-bed',id:bed.itemId,seat:bed.seatId}});
-   if(visitor.rig)for(const [mode,label] of BED_LEISURE)options.push({kind:mode,label,prerequisite:'先躺在该床位',data:{action:'chibi-bed',id:bed.itemId,seat:bed.seatId,mode}});
+   options.push({kind:'sleep',label:'上床休息',target:bed.label,data:{action:'chibi-bed',id:bed.itemId,seat:bed.seatId}});
+   if(visitor.rig)for(const [mode,label] of BED_LEISURE)options.push({kind:mode,label,target:bed.label,prerequisite:'先躺在该床位',data:{action:'chibi-bed',id:bed.itemId,seat:bed.seatId,mode}});
   }
   for(const [id,action] of Object.entries(socialActions)){
    if(isChristmasMotion(id))continue;
@@ -832,16 +841,24 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
  }
  // One owner for a model plan. Posture prerequisites finish before the next action starts.
  async function performHomeActions(ids,replyTo,signal){
-  if(!Array.isArray(ids)||!ids.length||ids.length>8||photoSession||suspended)return 'unavailable';
-  const plan={room:current().id};homeActionPlan=plan;cancelCompanionAction();stopSocial();conversation=null;
-  const valid=()=>!signal?.aborted&&homeActionPlan===plan&&!destroyed&&!suspended&&!edit&&current().id===plan.room&&manualControl!==primaryResidentId&&!!companionActors().person.group.visible;
+  if(!Array.isArray(ids)||!ids.length||ids.length>8||photoSession||suspended||!ownerCanTakeFurniture())return 'unavailable';
+  const plan={room:current().id,revision:manualRevision};homeActionPlan=plan;cancelCompanionAction();stopSocial();conversation=null;
+  const valid=()=>!signal?.aborted&&homeActionPlan===plan&&!destroyed&&!suspended&&!edit&&current().id===plan.room&&manualRevision===plan.revision&&manualControl!==primaryResidentId&&!!companionActors().person.group.visible;
   const wait=async(done)=>{let ticks=0;while(valid()){if(!photoSession&&done())return true;await new Promise(resolve=>setTimeout(resolve,80));if(!photoSession&&++ticks>1500)return false;}return false;};
   const settled=()=>!walking&&!seatChange&&!kitchenTask&&!socialRuntime?.active&&elapsed>=visitorUntil;
   const activate=actor=>actor==='user'?useFurnitureUser():(restoreFurnitureCharacter(),true);
   const rise=async(actor='character')=>{
    if(!activate(actor))return false;if(!visitorSeat)return true;
    // A blocked exit is a failure, not permission to snap the actor off the furniture.
-   if(!beginSeatChange(true))return false;
+   const offset=[current().x*ROOM_STEP.x,current().z*ROOM_STEP.z];
+   const transform=visitorSeat.bed?bedApproachTransform(visitorSeat):resolvedVisitorSeat();
+   const front=transform&&furnitureEntry(transform,withResidents(navMap(),nearbyResidents()));
+   if(!front)return false;
+   if(!beginSeatChange(true,front)){
+    visitorSeat=null;visitorMotion='idle';visitorUntil=0;
+    visitorLocation={x:front[0]+offset[0],z:front[2]+offset[1],level:current().level};
+    resident.position.fromArray(front);visitor.animate(0,'idle');dirty=true;wake();renderUI();
+   }
    visitorActivity=null;gamingEffects.clear();bathroomEffects.clear();kitchenEffects.updateMeal(null,0);
    if(!await wait(()=>!seatChange))return false;
    recordHomeActivity('起身','model');return !visitorSeat;
@@ -856,9 +873,10 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
    const offset=[current().x*ROOM_STEP.x,current().z*ROOM_STEP.z],start=[resident.position.x+offset[0],resident.position.z+offset[1]],map=residentWalkMap(start);
    const front=seatEntry(option.pose,{free:(x,z)=>map.free(x,z)&&!!findWalkPath(map,start,[x,z])},offset);
    if(!front||!walkTo([front[0]+current().x*ROOM_STEP.x,front[2]+current().z*ROOM_STEP.z]))return false;
-   if(!await wait(()=>!walking))return false;
-   runAction({...option.a.data,recordSource:'model'});
-   return await wait(()=>!seatChange)&&!!visitorSeat&&!visitorSeat.bed;
+   let arrived=false;walking.arrived=()=>{arrived=true;};
+   if(!await wait(()=>!walking)||!arrived)return false;
+   runAction({...option.a.data,recordSource:'model'},front);
+   return await wait(()=>!seatChange)&&!visitorSeat?.bed&&visitorSeat?.itemId===option.a.data.id&&visitorSeat.seatId===option.a.data.seat;
   };
   try{
    restoreFurnitureCharacter();modelReplyTo=replyTo;
@@ -896,7 +914,8 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
      if(isBedLeisure(d.mode))visitorUntil=Math.max(visitorUntil,elapsed+8);
      if(journal.length===before&&!walking&&!seatChange)return 'unavailable';
     }
-    if(!await wait(settled))return valid()?'unavailable':'cancelled';
+    const postureOnly=d.action==='chibi-sit'||d.action==='chibi-stand'||d.action==='chibi-bed'&&!d.mode;
+    if(!await wait(postureOnly?()=>!walking&&!seatChange:settled))return valid()?'unavailable':'cancelled';
     if(d.action==='chibi-bed'&&(!visitorSeat?.bed||visitorSeat.itemId!==d.id||visitorSeat.seatId!==d.seat))return 'unavailable';
     // Furniture rest persists; the next action will perform its own explicit rise if needed.
    }
@@ -956,21 +975,27 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
    visitorSeat=null;visitorLocation=null;visitorMotion=next.kind;visitorStart=elapsed;visitorUntil=elapsed+currentActivity.duration+8;message='准备'+next.label;
   };message='走过去'+next.label;
  }
+ function bedApproachTransform(bed){
+  const transform=seatTransform(placementRoom(),catalog,bed,true);
+  return visitor.rig?body2BedTransform(transform,visitor.bedHeadToHip,visitor.bedHipHeight):transform;
+ }
  function approachBed(bed,source='user'){
   stopWalking();
   gamingEffects.clear();kitchenEffects.updateMeal(null,0);
   if(visitorSeat||visitorActivity||visitorPlant){visitorSeat=null;visitorActivity=null;visitorPlant=null;visitorLocation=null;visitorMotion='idle';placeVisitor();}
-  const transform=body2BedTransform(seatTransform(placementRoom(),catalog,bed,true),visitor.bedHeadToHip,visitor.bedHipHeight),r=current(),offset=[r.x*ROOM_STEP.x,r.z*ROOM_STEP.z];
+  const transform=bedApproachTransform(bed),r=current(),offset=[r.x*ROOM_STEP.x,r.z*ROOM_STEP.z];
   const start=[resident.position.x+offset[0],resident.position.z+offset[1]];
   // A free endpoint alone is not enough: its side of the bed must be reachable.
   const map=residentWalkMap(start);
-  const front=bedEntry(transform,{free:(x,z)=>map.free(x,z)&&!!findWalkPath(map,start,[x,z])},offset);
+  const front=transform&&bedEntry(transform,{free:(x,z)=>map.free(x,z)&&!!findWalkPath(map,start,[x,z])},offset);
   if(!front){notify('床边没有能走到的空位，先给床边留一点空间',true);return;}
   if(!walkTo([front[0]+offset[0],front[2]+offset[1]]))return;
   walking.bed=true;
   walking.arrived=()=>{
-   if(current().id!==bed.roomId||!roomBeds(current(),catalog).some(s=>s.itemId===bed.itemId&&s.seatId===bed.seatId))return;
-   visitorLocation=null;visitorSeat=bed;visitorMotion=bed.bedMode?'idle':'sleep';beginSeatChange(false,front);recordHomeActivity(BED_LEISURE.find(([id])=>id===bed.bedMode)?.[1]||'上床休息',source);message='坐稳床沿，再慢慢躺下';
+   if(current().id!==bed.roomId||guestLife.reserved(bed,activeResidentId())||!roomBeds(current(),catalog).some(s=>s.itemId===bed.itemId&&s.seatId===bed.seatId))return;
+   visitorLocation=null;visitorSeat=bed;visitorMotion=bed.bedMode?'idle':'sleep';visitorStart=elapsed;
+   if(!beginSeatChange(false,front)){placeVisitor();visitor.animate(0,visitorMotion,'lying',currentSeatPose());}
+   recordHomeActivity(BED_LEISURE.find(([id])=>id===bed.bedMode)?.[1]||'上床休息',source);message='到床上休息了';
   };
   notify('走到床边，准备休息');
  }
@@ -1080,8 +1105,8 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
    stop(){if(visitor===person)stopWalking();},reset(keepActivity=false){person.animate(0,'idle');if(visitor===person){if(!keepActivity)visitorMotion='idle';dirty=true;wake();}}};
  }
  function animateVisitor(time){
-  if(greeting?.clip){const t=elapsed-greeting.start,d=greeting.clip.duration;visitor.applySelectedFrame(sampleSelected(greeting.clip.actors[0],t),Math.max(0,Math.min(1,t/.35,(d-t)/.35)),visitorSeat?currentSeatPose()||{}:undefined);return;}
-  if(seatedReaction){const time=elapsed-seatedReaction.start;if(time>=seatedReaction.clip.duration){seatedReaction=null;visitor.animate(0,'idle','seated',currentSeatPose());}else{const weight=Math.min(1,time/.3,(seatedReaction.clip.duration-time)/.3);visitor.applySelectedFrame(sampleSelected(seatedReaction.clip.actors[0],time),Math.max(0,weight),currentSeatPose()||{});}return;}
+  if(greeting?.clip){const t=elapsed-greeting.start,d=greeting.clip.duration;visitor.applySelectedFrame(sampleSelected(greeting.clip.actors[0],t),Math.max(0,Math.min(1,t/.35,(d-t)/.35)),visitorSeat?currentSeatPose()||classicSeatedPose:undefined);return;}
+  if(seatedReaction){const time=elapsed-seatedReaction.start;if(time>=seatedReaction.clip.duration){seatedReaction=null;visitor.animate(0,'idle','seated',currentSeatPose());}else{const weight=Math.min(1,time/.3,(seatedReaction.clip.duration-time)/.3);visitor.applySelectedFrame(sampleSelected(seatedReaction.clip.actors[0],time),Math.max(0,weight),currentSeatPose()||classicSeatedPose);}return;}
   if(socialRuntime?.active){const runtime=socialRuntime;runtime.advance(Math.max(0,elapsed-socialLast));socialLast=elapsed;if(!runtime.active){socialRuntime=null;visitorUntil=0;for(const e of socialEntries)e.settledRoom=current().id;visitorLocation={x:resident.position.x+current().x*ROOM_STEP.x,z:resident.position.z+current().z*ROOM_STEP.z,level:current().level};}return;}
   if(!furnitureUser&&animateConversation())return;
   updateKitchen();updateWalk();updateDoors();
@@ -1695,7 +1720,7 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
   for(const id of new Set(ids))if(!await confirmResourcePack(id,abort.signal))return false;
   return !destroyed;
  }
- function runAction(d){
+ function runAction(d,seatFront){
   if(!d.packConfirmed){
    const packs=actionPacks(d).filter(Boolean);
    if(packs.length){void confirmPacks(packs).then(ok=>{if(ok)runAction({...d,packConfirmed:true});}).catch(e=>{if(!destroyed)notify(e.message,true);});return;}
@@ -1803,14 +1828,14 @@ export async function mountHomeEditor(host,{assetBase,initialState,onChange,onBa
    const bed={...found,...(visitor.rig&&isBedLeisure(d.mode)?{bedMode:d.mode,modeStart:elapsed}:{})};
    if(visitorSeat?.bed&&visitorSeat.itemId===bed.itemId&&visitorSeat.seatId===bed.seatId&&!seatChange){bed.bedFrom=visitorSeat.bedMode;bed.bedFromTime=elapsed-(visitorSeat.modeStart??elapsed);visitorSeat=bed;visitorMotion=bed.bedMode?'idle':'sleep';visitorStart=elapsed;animateVisitor(0);recordHomeActivity(BED_LEISURE.find(([id])=>id===bed.bedMode)?.[1]||'睡一会儿',d.recordSource);dirty=true;wake();renderUI();return;}
    const bedProfile=visitor.rig&&seatTransform(placementRoom(),catalog,bed,true)?.bed;
-   if(bedProfile&&!reducedMotion&&bedProfile.entry!==false){approachBed(bed,d.recordSource);return;}
+   if(d.recordSource==='model'||bedProfile&&!reducedMotion&&bedProfile.entry!==false){approachBed(bed,d.recordSource);return;}
    stopWalking();visitorLocation=null;visitorActivity=null;gamingEffects.clear();kitchenEffects.updateMeal(null,0);visitorPlant=null;visitorSeat=bed;visitorMotion=bed.bedMode?'idle':'sleep';visitorStart=elapsed;visitorUntil=elapsed+4.4;beginSeatChange(false);
    edit=false;overview=false;selected=null;panel=null;placeVisitor();animateVisitor(0);updateSelection();renderer.shadowMap.needsUpdate=true;recordHomeActivity(BED_LEISURE.find(([id])=>id===bed.bedMode)?.[1]||'上床休息',d.recordSource);notify(bed.bedMode?'躺好啦':'躺好啦，睡个好觉');return;
   }
   if(d.action==='chibi-sit'&&visitor){if(guestLife.reserved({roomId:current().id,itemId:d.id,seatId:d.seat},activeResidentId())){notify('这个座位已经有人使用或正在前往');return;}stopWalking();visitorLocation=null;visitorActivity=null;gamingEffects.clear();kitchenEffects.updateMeal(null,0);
    const seat=roomSeats(current(),catalog).find(s=>s.itemId===d.id&&s.seatId===d.seat);
    if(!seat)return;visitorPlant=null;visitorSeat={...seat,alternate:d.alternate==='true'&&!!visitor.rig};visitorMotion='idle';visitorStart=elapsed;visitorUntil=elapsed+4.4;
-   beginSeatChange(false);
+   beginSeatChange(false,seatFront);
    animateVisitor(0);edit=false;overview=false;selected=null;panel=null;placeVisitor();updateSelection();renderer.shadowMap.needsUpdate=true;
    recordHomeActivity('坐下休息',d.recordSource);notify(currentSeatPose()?.seatPose==='floor'?'双脚放好，在软垫上歇一会儿':'坐好啦，小脚晃不到地面');return;
   }

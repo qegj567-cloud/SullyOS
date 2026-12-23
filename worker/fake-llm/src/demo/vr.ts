@@ -76,7 +76,7 @@ const CALM = {
 
 // ─── 自由活动 · 图书馆 ───
 
-/** 开头、前段、中段、后段、结尾各一条；前面会带上从书里抄的半句，所以写的都是对「这一句」的反应。 */
+/** 开头、前段、中段、后段、结尾各一条；同时附上从书里摘的一句，所以写的都是对「这一句」的反应。 */
 const MARGIN_NOTES: Array<{ notes: string[]; activity: string }> = [
     {
         notes: [
@@ -135,7 +135,7 @@ function library(ctx: DemoCtx): string {
     const out = set.notes.map((note, i) => {
         const at = Math.round(i * (segments.length - 1) / (set.notes.length - 1));
         const quoted = pickSentence(segments[at].text, i, used);
-        return `<批注 段落="${segments[at].idx}">${quoted ? `「${quoted}」——` : ''}${note}</批注>`;
+        return `<批注 段落="${segments[at].idx}">${quoted ? `<摘句>${quoted}</摘句>` : ''}${note}</批注>`;
     });
     // 别人写过批注时，接一条
     const target = segments.flatMap(s => [...s.existing.matchAll(/^  #([0-9A-Za-z]{2,8}) ([^：（\n]+)(?:（回应 #\w+）)?：(.*)/gm)].filter(m => quotable(m[3]))

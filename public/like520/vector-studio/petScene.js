@@ -174,7 +174,7 @@ export function createPetScene({project,catalog,figureData,category,eyeStep,piec
     const color=hairPieceColor(project,id,key);
     const {hairShineStyle,hairShineColor,hairShineOpacity}=project;
     const compatible=!figureData?.previousSlots || figureData.previousSlots.includes(cat);
-    const edit={gradient:project.hairGradient,gradientStrength,legacyLook:compatible && figureData?.legacyLook,
+    const edit={gradient:project.hairGradient,gradientColor:project.hairGradientColor,gradientStrength,legacyLook:compatible && figureData?.legacyLook,
       rearHairLight:project.rearHairLight,hairShine:project.hairHighlights,hairShineStyle,hairShineColor,hairShineOpacity,...editsFor(id,key),color};
     if(mounted && repaintHairPiece(mounted,shape,edit))return mounted;
     if(customBody() && !(compatible && figureData?.previousHair) && project.hairHighlights && !lights.has(cat)){

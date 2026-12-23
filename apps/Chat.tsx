@@ -1887,6 +1887,23 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         await reloadMessages(visibleCountRef.current);
     }, [char, reloadMessages]);
 
+    const restoreLibraryCard = useCallback(async (msg: Message) => {
+        if (char?.id !== msg.charId) return;
+        try {
+            const { message, restored } = await DB.restoreVRLibraryCardSources(msg.id, msg.charId);
+            if (!message) {
+                addToast('找不到原书或无法定位这一轮的批注，旧卡已保留。', 'info');
+                trackEvent('补全彼方读书卡原文', { 结果: '无法定位' });
+                return;
+            }
+            setMessages(current => current.map(m => m.id === message.id && m.charId === message.charId ? message : m));
+            if (restored) trackEvent('补全彼方读书卡原文', { 结果: '已补回' });
+        } catch {
+            addToast('本机读取或保存失败，可以重试。', 'error');
+            trackEvent('补全彼方读书卡原文', { 结果: '本机失败' });
+        }
+    }, [char?.id, addToast]);
+
     // 用户点「生活记录」代记卡选择确认 / 否决：
     // 否决 → 记录标记 rejected（不再计入注入摘要）+ 回滚银行流水（expense）+
     // 给代记角色挂一条一次性反馈，下一轮 system prompt 会告诉角色它弄错了。
@@ -4281,6 +4298,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     onResolveTransfer={handleResolveTransfer}
                     onResolveLifeRecord={handleResolveLifeRecord}
                     onOpenCollaborationFile={handleOpenCollaborationFile}
+                    onRestoreLibraryCard={restoreLibraryCard}
                     thinkingChainOptions={thinkingChainOptions}
                 />
                 {windowedFocusMsgId !== null && (

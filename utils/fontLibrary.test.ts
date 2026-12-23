@@ -7,7 +7,7 @@ import { saveUserSpaces } from './userSpaces';
 import { exportUserSpaces, importUserSpaces } from './userSpaceBackup';
 import { exportActivityTextAsset, isActivityTextAsset } from './activityBackup';
 import { assembleV2Backup, writeV2Backup } from './backupFormat';
-import { collectFontUsage, cssQuotedUrl, deleteSavedFont, isFontLibraryAsset, listSavedFonts, readSavedFont, rememberFontDataUrl, savedFontDataUrl, savedFontObjectUrl, toSavedFontRef } from './fontLibrary';
+import { appearanceFontCss, collectFontUsage, cssQuotedUrl, deleteSavedFont, isFontLibraryAsset, listSavedFonts, readSavedFont, rememberFontDataUrl, savedFontDataUrl, savedFontObjectUrl, toSavedFontRef } from './fontLibrary';
 import { readSubtitleSettings, saveSubtitleSettings, DEFAULT_SUBTITLE_SETTINGS } from './chatTranslationStyle';
 import { migrateAppearancePresetBlobRefs } from './blobRef';
 import { categoryOfAssetKey } from './storageStats';
@@ -26,8 +26,8 @@ it('外观字体的地址拼进 CSS 时带不进别的规则，正常地址不�
     expect(cssQuotedUrl("x')} html{display:none} .a{b:url('")).toBe('x%27%29} html{display:none} .a{b:url%28%27');
     expect(cssQuotedUrl('a\\\n"')).toBe('a%5C%0A%22');
     expect(cssQuotedUrl(["x')}"] as any)).toBe('x%27%29}');
-    const context = readFileSync('context/OSContext.tsx', 'utf8');
-    expect(context).toContain("src: url('${cssQuotedUrl(fontData)}');");
+    expect(appearanceFontCss("x')} html{display:none} .a{b:url('")).toContain("src: url('x%27%29} html{display:none} .a{b:url%28%27');");
+    expect(readFileSync('context/OSContext.tsx', 'utf8')).toContain('style.textContent = appearanceFontCss(fontData);');
 });
 
 it('deduplicates the same imported file and persists only its ID in subtitle preferences', async () => {
