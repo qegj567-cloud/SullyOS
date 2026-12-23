@@ -32,6 +32,10 @@ import {
     trackCustomAppRevokeNoticeAnswer,
     trackCustomAppRevokeNoticeShown,
     trackCustomAppShortcutOpened,
+    trackCustomAppManaged,
+    trackCustomAppSubmission,
+    trackCustomAppSubmitLogin,
+    trackCustomAppSubmitOpened,
 } from './customAppAnalytics';
 import { replyAbortError } from './chatReplyCancellation';
 import * as installed from './customApps/installed';
@@ -46,6 +50,37 @@ const SECRET = 'xiaoming.private-ledger 小明的记账本 v1.2.3';
 beforeEach(() => { trackEvent.mockClear(); });
 
 describe('自定义 App 统计', () => {
+    it('应用内送审只报固定的入口、内容、结局和原因', () => {
+        trackCustomAppSubmitOpened('maker', 'none');
+        trackCustomAppSubmitOpened('market', 'token');
+        trackCustomAppSubmitLogin('done');
+        trackCustomAppSubmission('package', 'started');
+        trackCustomAppSubmission('package', 'failed', 'quota_full');
+        trackCustomAppSubmission('screenshots', 'failed', SECRET);
+        trackCustomAppSubmission('description', 'done', SECRET);
+        trackCustomAppManaged('delete', true, SECRET);
+        trackCustomAppManaged('publish', false, 'constructor');
+        for (const bad of [SECRET, 'toString']) {
+            trackCustomAppSubmitOpened(bad as any, 'token');
+            trackCustomAppSubmitOpened('maker', bad as any);
+            trackCustomAppSubmitLogin(bad as any);
+            trackCustomAppSubmission(bad as any, 'done');
+            trackCustomAppSubmission('package', bad as any);
+            trackCustomAppManaged(bad as any, true);
+        }
+        expect(trackEvent.mock.calls).toEqual([
+            ['打开应用内送审', { 入口: '协同', 身份: '未确认' }],
+            ['打开应用内送审', { 入口: '应用市场', 身份: '中转令牌' }],
+            ['应用内送审登录', { 结果: '成功' }],
+            ['提交应用内送审', { 内容: '新版本', 结果: '开始' }],
+            ['提交应用内送审', { 内容: '新版本', 结果: '失败', 原因: '次数用完' }],
+            ['提交应用内送审', { 内容: '宣传图', 结果: '失败', 原因: '其他' }],
+            ['提交应用内送审', { 内容: '简介', 结果: '成功' }],
+            ['管理过审的 App', { 操作: '删除', 结果: '成功' }],
+            ['管理过审的 App', { 操作: '发布到论坛', 结果: '失败', 原因: '其他' }],
+        ]);
+    });
+
     it('导入的每个结局只报固定的结果', () => {
         for (const result of ['invalid', 'review', 'installed', 'updated', 'failed'] as const) trackCustomAppImport(result, 'file');
         trackCustomAppImport('installed', 'maker');

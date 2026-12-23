@@ -70,6 +70,7 @@ import { COLLABORATION_LIBRARY_GROUP_LABELS, collaborationLibraryGroupOf, type C
 import {
   buildInstallablePreviewDocument,
   installableToChatTheme,
+  installableToCustomAppPackage,
   COLLABORATION_MAKERS,
   COLLABORATION_MAKER_MAP,
   materializeInstallableArtifact,
@@ -78,6 +79,7 @@ import {
 } from './makers';
 import BeautyPresetPreview from '../../components/share/BeautyPresetPreview';
 import BeautyConfirmDialog from '../../components/share/BeautyConfirmDialog';
+import CustomAppSubmitEntry from '../../components/customApps/CustomAppSubmitEntry';
 import { CustomWidgetPreview } from '../../components/launcher/CustomWidgetManager';
 import { validateCustomWidget } from '../../utils/launcherWidgetTemplate';
 import type {
@@ -1182,7 +1184,15 @@ const InstallablePreview: React.FC<{
             </button>
           </div>
         )}
-        <button type="button" onClick={() => { if (replaceNotice) setConfirmReplace(true); else void install(); }} disabled={errors.length > 0 || installing || (definition.target === 'character' && !targetId)} className="flex h-12 w-full items-center justify-center rounded-2xl bg-white text-sm font-semibold text-slate-950 disabled:opacity-35 active:scale-[.99]">{installing ? '正在保存…' : definition.target === 'new-character' ? '创建此角色' : '使用该作品'}</button>
+        <div className="flex gap-3">
+          <button type="button" onClick={() => { if (replaceNotice) setConfirmReplace(true); else void install(); }} disabled={errors.length > 0 || installing || (definition.target === 'character' && !targetId)} className="flex h-12 w-full items-center justify-center rounded-2xl bg-white text-sm font-semibold text-slate-950 disabled:opacity-35 active:scale-[.99]">{installing ? '正在保存…' : definition.target === 'new-character' ? '创建此角色' : '使用该作品'}</button>
+          {/* iOS 包、自部署的站点不画（docs/custom-apps.md「在应用里送审」） */}
+          {artifact.kind === 'custom-app' && errors.length === 0 && (
+            <CustomAppSubmitEntry from="maker" getPackage={() => installableToCustomAppPackage(artifact)}>
+              {openSubmit => <button type="button" onClick={openSubmit} className="flex h-12 w-full items-center justify-center rounded-2xl border border-white/15 text-sm font-semibold text-white active:scale-[.99]">送审</button>}
+            </CustomAppSubmitEntry>
+          )}
+        </div>
       </div>
       <CharacterTargetPicker
         open={targetPickerOpen}
