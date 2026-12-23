@@ -2,7 +2,7 @@ import type { CharacterProfile, SpecialMomentRecord, UserProfile } from '../../t
 import { places, parseShop, type Place, type StoreText } from '../../components/events/christmas/fifth/catalog';
 import { isDrawing, type Drawing } from '../../components/events/christmas/fifth/marks';
 import {validFaces,type Faces} from './fifthFaces';
-import { exchangeOf, letterPickLimit, readLetter, readMidnight, replies, sections, type Exchange, type Letter, type Midnight, type Picks, type Retort } from './fifthScript';
+import { exchangeOf, letterPickLimit, yearLetterLimit, readLetter, readMidnight, replies, sceneText, sections, type Exchange, type Letter, type Midnight, type Picks, type Retort } from './fifthScript';
 
 const stages = ['ticket','street','cafe','unwrap','letter','draw','count','black','return','fireworks','album'] as const;
 export type Stage = typeof stages[number];
@@ -68,8 +68,12 @@ function validNight(t:Night,lane:string):boolean {
         && (t.jokes===undefined || !!t.jokes && typeof t.jokes==='object' && !Array.isArray(t.jokes)
             && Object.entries(t.jokes).every(([k,v])=>places.includes(k as Place)&&replies.includes(v)))
         && slots(t.attempted,t.schedule??6) && slots(t.failed,t.schedule??6) && t.failed.every(n=>t.attempted.includes(n))
+        && (t.plan?.year===undefined || t.memory && Array.isArray(t.plan.year) && t.plan.year.length<=yearLetterLimit
+            && t.plan.year.every(x=>text(x,30) && /^[0-9a-z]+$/.test(x)))
         && (t.plan == null || sections.every(k=> Array.isArray(t.plan![k]) && t.plan![k].length<=(k==='letter'?letterPickLimit:6) &&
             t.plan![k].every(x=>text(x,30) && /^[0-9a-z]+$/.test(x))))
+        && (t.plan?.ideas===undefined || t.memory && !!t.plan.ideas && typeof t.plan.ideas==='object' && !Array.isArray(t.plan.ideas)
+            && Object.entries(t.plan.ideas).every(([k,v])=>places.includes(k as Place)&&!!v&&sceneText(v)===v))
         && Array.isArray(t.visited) && t.visited.length<=5 && new Set(t.visited).size===t.visited.length
         && !!t.shops && typeof t.shops==='object' && !Array.isArray(t.shops)
         && !!t.items && typeof t.items==='object' && !Array.isArray(t.items)

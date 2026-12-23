@@ -108,7 +108,7 @@ describe('圣诞街互动', () => {
     });
     const routes: Record<Place, [string[], string, string]> = {
         shop: [['shop-appeal'], '摄政王正在保温', '已申诉'],
-        portrait: [['portrait-2','portrait-trial-0','portrait-trial-1','portrait-note','portrait-object'], '研究员因严重影响实验结果被调查', '调查通报'],
+        portrait: [['portrait-0','portrait-2','portrait-trial-0','portrait-trial-1','portrait-note','portrait-object'], '研究员因严重影响实验结果被调查', '调查通报'],
         cinema: [['cinema-project','cinema-project','cinema-alt','cinema-alt','cinema-commentary','cinema-foley','cinema-outtake','cinema-expose'], '手机防水', '第3格胶片'],
         awards: [['awards-vote-0','awards-vote-1','awards-vote-2','awards-inspect','awards-open','awards-reverse','awards-backstage'], '歪门斜道', '反颁'],
         theatre: [['theatre-prop','theatre-aside','theatre-object','theatre-swap','theatre-heckle','theatre-finale'], '幕布犹豫', '换手纸偶'],
@@ -128,7 +128,17 @@ describe('圣诞街互动', () => {
             const company = createElement('aside', { id: 'chat' }, '和同伴说两句');
             act(() => root.render(createElement(Shops, { place, text, name:'苏利', user:'小满', onDone, onExit, company })));
             expect(el.querySelector('.fs-palette, [data-act*="-art-"], textarea, [data-act=shop-design]')).toBeNull();
+            if (place === 'portrait') {
+                const study = el.querySelector('.fs-study')!;
+                expect(study.querySelector('dl')?.textContent).toBe('观察对象小满研究员苏利');
+                const find = study.querySelector('dl + p')!;
+                expect(find.textContent).toBe(text.find);
+                expect(find.compareDocumentPosition(study.querySelector('[data-act="portrait-lens"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+                expect(study.querySelector('[data-act="portrait-1"]')?.getAttribute('aria-pressed')).toBe('true');
+                expect(study.querySelector('.fs-note')?.textContent).toBe(text.behavior);
+            }
             if (place === 'cinema') {
+                expect(el.querySelector('.fs-screen')?.textContent).toContain('苏利 拍给 小满');
                 expect(el.querySelector('.fs-select, [data-act=cinema-alt]')).toBeNull();
                 expect(el.querySelector('.fs-drizzle')).not.toBeNull();
                 expect(el.textContent).toContain(text.first);
@@ -149,6 +159,7 @@ describe('圣诞街互动', () => {
                     expect(el.textContent).toContain(alt ? text.endingB : text.third);
                 }
                 if (id.startsWith('awards-vote-')) expect(el.textContent).toContain([text.evidenceA,text.evidenceB,text.evidenceC][Number(id.at(-1))]);
+                if (id==='portrait-0' || id==='portrait-2') expect(el.querySelector('.fs-note')?.textContent).toBe(id==='portrait-0' ? text.habitat : text.call);
                 if (id.startsWith('portrait-trial-')) expect(el.textContent).toContain(id.endsWith('0') ? text.experimentA : text.experimentB);
             }
             expect(el.textContent).toContain(reveal);

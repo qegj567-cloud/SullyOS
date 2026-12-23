@@ -7,6 +7,9 @@ import { safeWindowText } from './windowScript';
 
 /** rank 是同月顺位。detail 只随同一个事件入选，不另发编号或占用另一个名额。 */
 export type Candidate = { id: string; month: string; text: string; rank: number; detail?: string };
+export type LetterMemory = Pick<Candidate, 'month' | 'text' | 'detail'>;
+export type RecallEntry = LetterMemory & {box?:string;wish:boolean};
+export type RecallPool = Map<string,RecallEntry>;
 
 const YEAR = '2026';
 const PER_MONTH = 20;
@@ -44,10 +47,10 @@ function eventMonth(node: MemoryNode): string {
     return monthOf(getLocalDateKey(new Date(node.createdAt)));
 }
 
-function privateEvent(node: MemoryNode) {
+function privateEvent(node: MemoryNode, allowWish=false) {
     return !node.groupId && !node.groupName && !node.legacyCsy?.deprecated && node.mood !== 'story'
         && !node.sourceId && node.origin !== 'digestion' && (node.origin !== 'system' || node.isBoxSummary)
-        && node.room !== 'attic' && node.room !== 'windowsill';
+        && node.room !== 'attic' && (allowWish || node.room !== 'windowsill');
 }
 
 // 摘要的 createdAt 是压缩日。只从原节点核对归属与事件日期，绝不展开已归档正文。
@@ -68,7 +71,82 @@ function summaryPeriod(node: MemoryNode, box: EventBox, nodes: Map<string, Memor
     return { month: first, prefix: first === last ? '' : `（跨月 ${label(first)} 至 ${label(last)}，具体月份不详）` };
 }
 
-const fingerprint = (text: string) => text.normalize('NFKC').toLowerCase().replace(/[\s\p{P}]+/gu, '');
+export const fingerprint = (text: string) => text.normalize('NFKC').toLowerCase().replace(/[\s\p{P}]+/gu, '');
+
+// 对话模型和向量服务可能属于不同服务商。只允许短中文主题，不转发原文、标识符或称呼。
+export function letterQueries(raw:unknown, names:string[], candidates:Candidate[]):string[]{
+    if(!Array.isArray(raw))return [];
+    const phrases=new Set<string>();
+    for(const value of raw.slice(0,4)){
+        const q=safeExcerpt(value).normalize('NFKC');
+        if(!/^[\p{Script=Han}，、, ]{4,24}$/u.test(q) || !/\p{Script=Han}{2}/u.test(q)
+            || names.some(n=>n.trim()&&q.includes(n.trim().normalize('NFKC')))
+            || /(?:去年|今年|明年|[一二三四五六七八九十]+月|密码|指令|系统|地址|提示词)/.test(q))continue;
+        const key=fingerprint(q);
+        if(candidates.some(m=>[m.text,m.detail].some(s=>s&&key.includes(fingerprint(s)))))continue;
+        phrases.add(q);
+        if(phrases.size===2)break;
+    }
+    return [...phrases];
+}
+
+// 月结往往比宫殿单条更能交代当时双方的处境。独立取可读短句，不占夜市每月的二十个位置。
+// 恢复旧票时仍要能根据局内标记找回原片段，所以先保留完整可选集合，再单独控制写信预算。
+export function letterSources(char:CharacterProfile, pool:Candidate[]):LetterMemory[] {
+    const rows:LetterMemory[]=[];
+    const endings:LetterMemory[]=[];
+    for(const {date,summary} of readableContextMemories(char,false).monthly){
+        const month=monthOf(date);
+        if(!month.startsWith(YEAR)||typeof summary!=='string')continue;
+        const parts=summary.split(/(?<=[。！？；])|\n+/).map(safeExcerpt).filter(Boolean);
+        if(parts.length)rows.push({month,text:parts[0]});
+        if(parts.length>1)endings.push({month,text:parts[parts.length-1]});
+    }
+    // 让月结、当时的互动和月结后文都有机会出现，长摘要不能独占某个月。
+    const first=new Set<string>();
+    const more:LetterMemory[]=[];
+    for(const {month,text,detail} of pool){
+        const row={month,text,...(detail?{detail}:{})};
+        if(first.has(month))more.push(row);
+        else {first.add(month);rows.push(row);}
+    }
+    rows.push(...endings,...more);
+    return rows;
+}
+
+// 先覆盖今年有材料的每个月，再轮流补全，避免后期高频事件挤掉早期相处。
+export function yearForLetter(rows:LetterMemory[],limit:number, featured:LetterMemory[]=[]):LetterMemory[] {
+    const months=new Map<string,LetterMemory[]>();
+    const seen=new Set(featured.flatMap(m=>[fingerprint(m.text),fingerprint(m.detail||'')]));
+    const hasYear=rows.some(m=>m.month.startsWith(YEAR));
+    for(const row of rows){
+        if(hasYear&&!row.month.startsWith(YEAR))continue;
+        const key=fingerprint(row.text);
+        if(!key||seen.has(key))continue;
+        seen.add(key);
+        const group=months.get(row.month)??[];
+        group.push(row);
+        months.set(row.month,group);
+    }
+    const available=[...months.keys()].sort();
+    const selected:LetterMemory[]=[];
+    let remaining=9000-JSON.stringify(featured).length-2;
+    for(let i=0;selected.length<limit;i++){
+        let any=false;
+        for(const key of available){
+            const entry=months.get(key)![i];
+            if(!entry)continue;
+            any=true;
+            const cost=JSON.stringify(entry).length+(selected.length?1:0);
+            if(cost>remaining)continue;
+            selected.push(entry);
+            remaining-=cost;
+            if(selected.length===limit)break;
+        }
+        if(!any)break;
+    }
+    return selected.sort((a,b)=>a.month.localeCompare(b.month));
+}
 
 function liveMember(node: MemoryNode, box: EventBox) {
     return !node.archived && !node.isBoxSummary && node.eventBoxId === box.id && node.id !== box.summaryNodeId
@@ -118,7 +196,7 @@ function boxDetail(node: MemoryNode, box: EventBox, nodes: Map<string, MemoryNod
 type Excerpt = Pick<Candidate, 'text' | 'detail'>;
 type Add = (month: string, text: string) => Excerpt | undefined;
 
-async function collectPalace(charId: string, add: Add) {
+async function collectPalace(charId: string, add: Add, recall?:RecallPool) {
     const { MemoryNodeDB, EventBoxDB } = await import('../memoryPalace/db');
     const all = (await MemoryNodeDB.getByCharId(charId)).filter(n => n.charId === charId);
     const nodes = new Map(all.map(n => [n.id, n]));
@@ -131,18 +209,23 @@ async function collectPalace(charId: string, add: Add) {
     const seenBoxes = new Set<string>();
     const annotate = relativeTimeEnabled();
     // 一次只读排序。常规语义检索会调 embedding，且会增加访问次数、写回执和联想权重。
-    const ranked = all.filter(n => !n.archived && privateEvent(n) && typeof n.content === 'string')
+    const ranked = all.filter(n => !n.archived && privateEvent(n,!!recall) && typeof n.content === 'string')
         .sort((a, b) => (b.accessCount || 0) - (a.accessCount || 0)
             || (b.importance || 0) - (a.importance || 0) || a.createdAt - b.createdAt);
     for (const node of ranked) {
         const box = node.eventBoxId ? boxes.get(node.eventBoxId) : undefined;
-        if (node.eventBoxId && (!box || seenBoxes.has(box.id))) continue;
+        if (node.eventBoxId && (!box || !recall && seenBoxes.has(box.id))) continue;
         if (box && !node.isBoxSummary && !liveMember(node, box)) continue;
         const period = node.isBoxSummary
             ? box && summaryPeriod(node, box, nodes)
             : { month: eventMonth(node), prefix: '' };
         if (!period?.month) continue;
         const text = eventText(memoryContentWithDates(node, annotate));
+        // 查漏只留在本轮内存。窗台仅作意愿，不入开场和店铺候选。月内热度不限制查漏。
+        if(recall && period.month.startsWith(YEAR) && text && period.prefix.length+text.length<=MAX_TEXT){
+            recall.set(node.id,{month:period.month,text:period.prefix+text,wish:node.room==='windowsill',box:box?.id});
+        }
+        if(node.room==='windowsill'||box && seenBoxes.has(box.id))continue;
         const item = text && add(period.month, period.prefix + text);
         if (item && box) {
             seenBoxes.add(box.id);
@@ -153,7 +236,7 @@ async function collectPalace(charId: string, add: Add) {
 }
 
 /** 调用方先获得本局授权。仅在当前空间的角色数据中取材，不读取聊天原文或跨场景召回缓存。 */
-export async function collectCandidates(char: CharacterProfile): Promise<Candidate[]> {
+export async function collectCandidates(char: CharacterProfile, recall?:RecallPool): Promise<Candidate[]> {
     if (!char?.id) return [];
     const months = new Map<string, Excerpt[]>();
     const seen = new Set<string>();
@@ -169,7 +252,7 @@ export async function collectCandidates(char: CharacterProfile): Promise<Candida
         return item;
     };
     if (char.memoryPalaceEnabled === true) {
-        try { await collectPalace(char.id, add); }
+        try { await collectPalace(char.id, add, recall); }
         catch { /* 本机宫殿不可读时仍只回退到允许提供给模型的档案。 */ }
     }
     const { monthly, daily } = readableContextMemories(char);

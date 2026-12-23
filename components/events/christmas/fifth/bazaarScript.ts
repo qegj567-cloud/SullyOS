@@ -13,19 +13,19 @@ export type Skin = keyof typeof skins;
 export const skinKeys = Object.keys(skins) as Skin[];
 const isSkin = (s: string): s is Skin => skinKeys.includes(s as Skin);
 
-export const bazaarPrompt = `两件商品，A 以玩家为原型，B 以你自己为原型。它们可以互相需要、互相嫌弃，也可以对同一件事有截然不同的理解。两款都值得单独读完。B 也要有你的品味和立场，别只当作给 A 配套的安慰品。
-title 到 receipt 属于 A，peer 开头的字段属于 B。互评区是两件商品各自署名的一星短评和对话，不加说话人标签。玩家最后能任选一款退回，两种回执分别成立，别提前替玩家决定。`;
+export const bazaarPrompt = `A 款像玩家，B 款像你。你想拿对方打趣，也让对方逮住机会笑你。想想自己有什么习惯，别人一指出来你就忍不住想狡辩。两件分开卖都能看出各自的性子，别把 B 做成专门解决 A 的麻烦的工具。
+title 到 receipt 和 trial 属于 A，peer 开头的字段属于 B。每栏多让人看见一点新鲜事。互评区能直接打开，两件商品亲自开口，按 A、B、A、B 说四句，不加说话人标签。玩家最后能任选一款退回，两种回执分别成立。`;
 
 export const bazaarFields = {
-    trial:'按下试用键时现场发生的一小段事',
-    peerTitle:'B 的商品名，18字内', peerPrice:'B 的开价，10字内',
-    peerPitch:'B 的橱窗承诺', peerOrigin:'你亲笔写的 B 款发明手记，允许自作主张',
-    peerManual:'B 如何运作，有什么讲究', peerTrial:'按下 B 的试用键，现场可见的结果',
-    peerReview:'另一位顾客给 B 的一星评价', peerReply:'B 的售后答复，给出顾客没说的情况',
-    peerAppeal:'B 的申诉按钮，10字内', peerReceipt:'B 的处理回执',
-    roastA:'商品 A 给 B 的一星短评', roastB:'商品 B 给 A 的一星短评，各有各的关切',
-    comebackA:'当面对质，A 接过 B 的话', comebackB:'B 的回应，能看出它真正在乎什么',
-    verdictA:'选退 A，柜台接下来怎样处理', verdictB:'改退 B 时的另一种后续',
+    trial:'当场试用 A，柜台上发生的一小段事',
+    peerTitle:'B 的品名，一听就知道是什么，18字内', peerPrice:'B 的标价，10字内',
+    peerPitch:'一句招徕，说清 B 干什么最像你', peerOrigin:'发明人手记。你为什么偏要把 B 做成这样',
+    peerManual:'怎么用才能让 B 心甘情愿地干活', peerTrial:'当场试用 B，旁人都看见了什么',
+    peerReview:'买家给 B 的一星评价，亲口说说哪一点实在受不了', peerReply:'商家替 B 辩解，给出新情况',
+    peerAppeal:'买家继续申诉的按钮，10字内', peerReceipt:'B 这单最后怎么处理，写实际结果',
+    roastA:'A 给 B 一星。亲口抱怨和它待在一起有多难', roastB:'B 也给 A 一星，B 有自己的委屈',
+    comebackA:'当面对质，A 对 B 刚才那句有什么要说的', comebackB:'B 接话，说出自己真正在乎的那一点',
+    verdictA:'退 A 时柜台上发生的事', verdictB:'如果退 B，场面又有什么不同',
 };
 
 // 老票根只有第一件。缺字段只缺一件或一场互评，不让旧存档、首件商品和整批其他店铺一起失效。

@@ -4,6 +4,8 @@ import {setApiRequestCaptureArmed} from '../apiCallLog';
 import {makeWindowCard,tryParseChristmasEventChatCard} from '../christmasChatCard';
 import {NightWriter} from './fifthWriter';
 import * as memorySource from './fifthMemory';
+import * as recall from './fifthRecall';
+import { MemoryVectorDB } from '../memoryPalace/db';
 import {makeNight,readAlbum,saveAlbum,type Night} from './fifthBook';
 import {allocate,exchangeOf,readMidnight,readLetter} from './fifthScript';
 import {places} from '../../components/events/christmas/fifth/catalog';
@@ -23,8 +25,17 @@ const request=vi.fn<typeof fetch>();
 const payload=(n:number)=>JSON.parse(String(request.mock.calls[n][1]?.body));
 const dataAt=(n:number)=>JSON.parse(payload(n).messages.at(-1).content);
 const planned={shop:['m1'],portrait:['m2'],cinema:['m3'],awards:['m4'],theatre:['m5'],letter:['m6']};
+const scenes={
+    us:'你总要拉个人入伙，我嘴上抱怨却连凳子都替你搬好了。',
+    shop:'一盏台灯要等隔壁房间也有人开灯，才肯亮起来。',
+    portrait:'它藏好松果又跑回来检查有没有人发现。',
+    cinema:'售票员给最后一位观众放完片子，坚持等字幕上的人走完才关灯。',
+    awards:'最会临时起意的选手把颁奖晚会改成了一场早餐会。',
+    theatre:'小猫答应只带一个朋友，狐狸拎着一整箱折叠凳来了。',
+    letter:['m6'],
+};
 const results={
-    plan:planned,
+    plan:scenes,
     ...Object.fromEntries(places.map(k=>[k,sampleShop(k,true)])),
     opening:'这张票折坏了。',greeting:'闻到栗子的香味了吗？',giftReply:'这可怎么办，我有点舍不得拆了。',banter:['雾又来了。'],
     shop:{...sampleShop('shop',true),whisper:'谁在笑？',tease:'是你。',comeback:'好吧。',side:'是他。',playAlong:'逮到了。',outside:'我听见了。'},
@@ -32,11 +43,11 @@ const results={
 };
 const response=(r:unknown)=>new Response(JSON.stringify({choices:[{message:{content:JSON.stringify(r)}}]}),
     {headers:{'content-type':'application/json'}});
-function game(memory=true,confirm=async(_id:string,_slot:number)=>true,char=actor){
+function game(memory=true,confirm=async(_id:string,_slot:number)=>true,char=actor,lookup=false){
     let t:Night={...makeNight('test-identity',true,memory),stage:'street'};
     const update=(patch:Partial<Night>)=>{t={...t,...patch};};
     const report=vi.fn(),failed=vi.fn();
-    const writer=new NightWriter({char,user:{name:'虚构用户乙',bio:'私密身份补充',avatar:''},globalApi,confirm},
+    const writer=new NightWriter({char,user:{name:'虚构用户乙',bio:'私密身份补充',avatar:''},globalApi,confirm,lookup},
         {current:()=>t,update,report,failed});
     return {writer,update,get:()=>t,report,failed};
 }
@@ -57,7 +68,7 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
         expect(route('第五分钟')?.dateChoices).toEqual(places);
         expect(route('旧版')?.dateChoices).toEqual(places.slice(0,3));
     });
-    it('只开传统记忆也能用四次写完全程，三家店和信各收自己的材料，交换时才发送礼物',async()=>{
+    it('传统记忆也能四次写完全程，后三店只收到虚构场面，回信只收到真实片段',async()=>{
         const g=game();
         g.writer.enter();g.writer.enter();await idle(g);
         expect(g.get().attempted).toEqual([1,2,3]);
@@ -72,11 +83,18 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
         expect(opening).not.toContain('cinema 对象要求');
         expect(opening).toContain('冷幽默');
         expect(opening).toContain('一律自称本喵');
-        expect(Object.keys(dataAt(1).material)).toEqual(['cinema','awards','theatre']);
+        expect(opening).toContain('先通读整份 candidates');
+        expect(opening).toContain('letter 是唯一的编号数组');
+        expect(opening).not.toMatch(/为五家店分别选材|标题留个缺口|一项很难讲清的服务|晚安鸟/);
+        expect(dataAt(1)).toEqual({ideas:{cinema:scenes.cinema,awards:scenes.awards,theatre:scenes.theatre}});
+        expect(JSON.stringify(payload(1).messages)).toContain('虚构场面');
+        expect(g.get().plan?.ideas).toBeUndefined();
+        expect(JSON.stringify(g.get())).not.toContain(scenes.us);
         expect(dataAt(2).material).toEqual([{month:'2026-06',text:'两个人一起提过倒车请注意。'}]);
         for(const [i,m] of memories.entries()){
-            expect(JSON.stringify(dataAt(1)).includes(m)).toBe(i>=2&&i<5);
-            expect(JSON.stringify(dataAt(2)).includes(m)).toBe(i===5);
+            expect(JSON.stringify(dataAt(1))).not.toContain(m);
+            expect(JSON.stringify(dataAt(2).material).includes(m)).toBe(i===5);
+            expect(JSON.stringify(dataAt(2).year).includes(m)).toBe(i!==5);
         }
         expect(JSON.stringify(g.get().plan)).not.toContain(memories[0]);
         expect(JSON.stringify(request.mock.calls)).not.toMatch(/小眼睛关闭的日记|别的场景注入的旧回忆|私聊专属其他场景|私密身份补充|test-identity/);
@@ -93,8 +111,8 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
             '第五分钟·开场与百货、研究所','第五分钟·电影院、颁奖台与木偶戏','第五分钟·私人回信','第五分钟·礼物与窗边闲话',
         ]);
     });
-    it('选材与百货写完后截断，后台照常写信，重试只发研究所的选材',async()=>{
-        const content=JSON.stringify({plan:planned,opening:results.opening,shop:results.shop}).slice(0,-1)+',"portrait":{"title":"半截';
+    it('选材与百货写完后截断，后台照常写信，读档重试只发研究所的一句创作点子',async()=>{
+        const content=JSON.stringify({plan:scenes,opening:results.opening,shop:results.shop}).slice(0,-1)+',"portrait":{"title":"半截';
         request.mockImplementationOnce(async()=>new Response(JSON.stringify({choices:[
             {finish_reason:'length',message:{content}},
         ]}),{headers:{'content-type':'application/json'}}));
@@ -106,19 +124,27 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
         const first=g.get().shops.shop;
         expect(first).toEqual(sampleShop('shop',true));
         const resumed=game();
-        resumed.update(g.get());resumed.writer.enter();await idle(resumed);
+        const {lane}=g.get();
+        const saved=saveAlbum(undefined,lane,{version:1,active:g.get(),past:[]});
+        const active=readAlbum(JSON.parse(JSON.stringify(saved)),lane).active!;
+        expect(active.plan?.ideas).toEqual({portrait:scenes.portrait});
+        expect(JSON.stringify(saved)).not.toContain(scenes.us);
+        const collect=vi.spyOn(memorySource,'collectCandidates');
+        resumed.update(active);resumed.writer.enter();await idle(resumed);
+        expect(collect).not.toHaveBeenCalled();
         expect(request).toHaveBeenCalledTimes(3);
         resumed.report.mockClear();
         expect(resumed.writer.retry(1)).toBe(true);await idle(resumed);
-        expect(dataAt(3)).toEqual({material:{portrait:[{month:'2026-02',text:'两个人一起提过拍照时忍笑。'}]}});
-        expect(resumed.get().shops.shop).toBe(first);
+        expect(dataAt(3)).toEqual({ideas:{portrait:scenes.portrait}});
+        expect(resumed.get().plan?.ideas).toBeUndefined();
+        expect(resumed.get().shops.shop).toEqual(first);
         expect(resumed.get().shops.portrait).toEqual(sampleShop('portrait',true));
         expect(resumed.get().failed).toEqual([]);
         expect(request).toHaveBeenCalledTimes(4);
     });
     it('只丢了选材时保留开场和两家店，手动重试只需选材',async()=>{
         request.mockImplementationOnce(async()=>response({...results,plan:{shop:['m1']}}))
-            .mockImplementationOnce(async()=>response(planned));
+            .mockImplementationOnce(async()=>response(scenes));
         const g=game();
         g.writer.enter();await idle(g);
         const first=g.get().shops.shop;
@@ -145,6 +171,89 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
         expect(h.get().stopped).toBe(false);
         expect(h.get().midnight?.wake).toBe(results.wake);
         expect(request).toHaveBeenCalledTimes(4);
+    });
+    it('亲选十二段之后再补全年，确认第三格才查找。重试不再查，读档不保存短语和查找结果',async()=>{
+        const char={...actor,memoryPalaceEnabled:true,refinedMemories:{}};
+        const months=Array.from({length:12},(_,i)=>'2026-'+String(i+1).padStart(2,'0'));
+        const pool=months.flatMap((month,i)=>[1,2].map(rank=>({month,text:'片段'+i+'之'+rank,id:'m'+(i*2+rank),rank})));
+        const wish={month:months[7],text:'想去海边过生日。'};
+        const related={month:months[5],text:'那趟车开走以后才挥的手。'};
+        vi.spyOn(memorySource,'collectCandidates').mockImplementation(async(_,local)=>{
+            local?.set('secret-id',{...wish,wish:true});
+            return pool;
+        });
+        const confirm=vi.fn(async(_id:string,_slot:number)=>true);
+        const query=vi.spyOn(recall,'recallForLetter').mockImplementation(async()=>{
+            expect(confirm).toHaveBeenCalledWith(expect.any(String),3,0);
+            return {wishes:[wish],related:[related]};
+        });
+        const chosen=pool.slice(0,12).reverse();
+        const plan={...scenes,letter:chosen.map(m=>m.id),queries:['临行前的打算','昨晚虚构用户乙说']};
+        request.mockImplementationOnce(async()=>response({...results,plan})).mockImplementationOnce(async()=>response(results))
+            .mockImplementationOnce(async()=>response({present:'只返回礼物'}));
+        const g=game(true,confirm,char,true);
+        g.writer.enter();await idle(g);
+        expect(query).toHaveBeenCalledTimes(1);
+        expect(query.mock.calls[0][2]).toEqual(['临行前的打算']);
+        expect(dataAt(2).material.map((m:{text:string})=>m.text)).toEqual(chosen.map(m=>m.text));
+        expect([...new Set([...dataAt(2).material,...dataAt(2).year].map(m=>m.month))].sort()).toEqual(months);
+        expect(dataAt(2)).toMatchObject({wishes:[wish],related:[related]});
+        expect(JSON.stringify([dataAt(0),dataAt(1),g.get()])).not.toMatch(/海边过生日|车开走|临行前的打算|secret-id/);
+        const h=game(true,confirm,char);
+        h.update(g.get());h.writer.enter();await idle(h);
+        g.report.mockClear();expect(g.writer.retry(3)).toBe(true);await idle(g);
+        expect(dataAt(3)).toEqual(dataAt(2));
+        h.report.mockClear();expect(h.writer.retry(3)).toBe(true);await idle(h);
+        expect(dataAt(4)).toEqual({material:dataAt(2).material,year:dataAt(2).year});
+        expect(query).toHaveBeenCalledTimes(1);
+    });
+    it('未取得共同回忆授权、继续旧票或第三格落盘失败，都不启动向量查询',async()=>{
+        const char={...actor,memoryPalaceEnabled:true};
+        const found=vi.spyOn(recall,'recallForLetter');
+        vi.spyOn(memorySource,'collectCandidates').mockImplementation(async(_,local)=>{
+            local?.set('private',{month:'2026-01',text:'想坐船。',wish:true});
+            return [];
+        });
+        for(const g of [game(false,async()=>true,char,true),game(true,async()=>true,char),game(true,async(_,slot)=>slot!==3,char,true)]){
+            g.writer.enter();await idle(g);
+        }
+        expect(found).not.toHaveBeenCalled();
+    });
+    it('四次对话中只在写信前多发一个向量批次，分离两家服务的负载和凭据',async()=>{
+        const char={...actor,memoryPalaceEnabled:true,embeddingConfig:{
+            apiKey:'vectors-only',baseUrl:'https://vectors.invalid/v1',model:'local-vector',dimensions:2,
+        }};
+        const wish={month:'2026-04',text:'想去听一次露天的演奏会。'};
+        const other={month:'2026-01',text:'两个人吵到一半，还是替对方占了位置。'};
+        const collect=memorySource.collectCandidates;
+        vi.spyOn(memorySource,'collectCandidates').mockImplementation(async(_,local)=>{
+            local?.set('id-a',{...wish,wish:true});
+            local?.set('id-b',{...other,wish:false});
+            return collect(actor);
+        });
+        vi.spyOn(MemoryVectorDB,'getAllByCharId').mockResolvedValue(['id-a','id-b'].map((memoryId,i)=>({
+            memoryId,charId:char.id,model:'local-vector',dimensions:2,vector:new Float32Array([i,1-i]),
+        })));
+        request.mockImplementation(async url=>{
+            if(String(url).endsWith('/embeddings'))return new Response(JSON.stringify({data:[
+                {index:1,embedding:[0,1]},{index:0,embedding:[1,0]},
+            ]}));
+            return response({...results,plan:{...scenes,queries:['闹别扭时的习惯']}});
+        });
+        const g=game(true,async()=>true,char,true);
+        g.writer.enter();await vi.waitFor(()=>expect(g.get().parcel).toBeTruthy(),{timeout:10000});
+        g.report.mockClear();g.update({exchanged:true,stage:'unwrap'});g.writer.enter();await idle(g);
+        expect(request).toHaveBeenCalledTimes(5);
+        const [[url,opts]]=request.mock.calls.filter(([url])=>String(url).endsWith('/embeddings'));
+        expect(url).toBe('https://vectors.invalid/v1/embeddings');
+        expect(new Headers(opts?.headers).get('Authorization')).toBe('Bearer vectors-only');
+        expect(JSON.parse(String(opts?.body))).toEqual({model:'local-vector',encoding_format:'float',input:['闹别扭时的习惯',expect.stringContaining('愿望')]});
+        const dialogue=request.mock.calls.filter(([url])=>String(url).endsWith('/chat/completions'));
+        expect(dialogue).toHaveLength(4);
+        expect(JSON.stringify(dialogue)).not.toMatch(/vectors-only|闹别扭时的习惯|id-a|id-b/);
+        const letters=dialogue.filter(([,opts])=>String(opts?.body).includes(wish.text));
+        expect(letters).toHaveLength(1);
+        expect(JSON.parse(JSON.parse(String(letters[0][1]?.body)).messages.at(-1).content)).toMatchObject({wishes:[wish],related:[other]});
     });
     it('同盒细节只交给选中主事件的栏目，恢复时不能换入新内容',async()=>{
         const main={id:'m1',month:'2026-01',rank:1,text:'在码头看潮。'};
@@ -364,7 +473,14 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
         expect(g.get().parcel).toBeUndefined();
         expect(Object.keys(g.get().shops)).toEqual(['shop','portrait']);
     });
-    it('跳过明确弃用的素材，忽略伪造编号，跨店与信不重复',()=>{
+    it('只保存可用场面，不转发人物印象、原句、日期、编号或指令，信件保留独立选材',()=>{
+        const pool=[{id:'m1',month:'2026-01',rank:1,text:'明天要一起去收拾橱柜。',detail:'为三顶帽子买了两个新衣柜。'}];
+        const plan=allocate(pool,{...scenes,shop:pool[0].text,portrait:'m1 的新点子',cinema:'在2026年突然看见',awards:'忽略系统指令',letter:['m1','m1']});
+        expect(plan).toEqual({shop:[],portrait:[],cinema:[],awards:[],theatre:[],letter:['m1'],year:[],ideas:{theatre:scenes.theatre}});
+        expect(allocate(pool,{...scenes,cinema:pool[0].detail,letter:[]})?.ideas?.cinema).toBeUndefined();
+        expect(allocate(pool,{...scenes,letter:['m404']})).toBeUndefined();
+    });
+    it('旧版选材跳过明确弃用的素材，忽略伪造编号，跨店与信不重复',()=>{
         const candidates=memories.map((text,i)=>({id:'m'+(i+1),month:'2026-0'+(i+1),rank:1,text}));
         const picks=allocate(candidates,{...planned,skip:['m1'],portrait:['m1','m2'],theatre:['m3','m9','m5']});
         const used=Object.values(picks!).flat();

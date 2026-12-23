@@ -5,15 +5,17 @@ import { isApiRequestCaptureArmed } from '../apiCallLog';
 import { extractJson, safeResponseJson } from '../safeApi';
 import { fetchLlm } from '../anthropicApi';
 import { readAssistantMessage } from '../assistantThinking';
-import { collectCandidates, shortList, type Candidate } from './fifthMemory';
-import { allocate, batchTask, casting, exchangeOf, letterTask, scheduleFor, midnightTask, readLetter, readMidnight, rules, spoken, type Section } from './fifthScript';
+import { collectCandidates, letterQueries, letterSources, shortList, yearForLetter, type Candidate, type LetterMemory, type RecallPool } from './fifthMemory';
+import { recallForLetter, type LetterExtras } from './fifthRecall';
+import { allocate, batchTask, casting, exchangeOf, letterTask, scheduleFor, midnightTask, readLetter, readMidnight, rules, sections, spoken, yearLetterLimit, type Section } from './fifthScript';
 import {completeFields} from './fifthResponse';
-import { parseShop, type Place } from '../../components/events/christmas/fifth/catalog';
+import { parseShop, places, type Place } from '../../components/events/christmas/fifth/catalog';
 import type { Night } from './fifthBook';
 import {dateCast,faceKeys,facePrompt,quips,voiceTrack,type Faces,type FaceLine} from './fifthFaces';
 
 export type WriterInput = {
     char:CharacterProfile; user:UserProfile; globalApi:APIConfig;
+    lookup?:boolean;
     confirm:(id:string,slot:number,retryCount:number)=>Promise<boolean>;
 };
 export type WriterHost = {
@@ -30,7 +32,7 @@ export function readyForNight(char:CharacterProfile,globalApi:APIConfig) {
 }
 
 // 使用局内内容标记，清单排序变化不会让另一段回忆顶替原素材。存档里没有候选原文。
-function localKey(run:string,m:Candidate) {
+function localKey(run:string,m:LetterMemory) {
     let a=7,b=13;
     for(const ch of run+m.month+m.text+(m.detail?'\0'+m.detail:'')){
         a=Math.imul(a^ch.codePointAt(0)!,16777619);
@@ -39,11 +41,15 @@ function localKey(run:string,m:Candidate) {
     return (a>>>0).toString(36)+'z'+(b>>>0).toString(36);
 }
 
-function localPlan(run:string,candidates:Candidate[],choice:unknown){
+function localPlan(run:string,candidates:Candidate[],choice:unknown,year:LetterMemory[]){
     const plan=allocate(candidates,choice);
     if(!plan)return;
+    if(plan.year){
+        const featured=candidates.filter(m=>plan.letter.includes(m.id)).map(({month,text,detail})=>({month,text,detail}));
+        plan.year=yearForLetter(year,yearLetterLimit,featured).map(item=>localKey(run,item));
+    }
     const keys=new Map(candidates.map(m=>[m.id,localKey(run,m)]));
-    for(const k of Object.keys(plan) as Section[])plan[k]=plan[k].map(id=>keys.get(id)!);
+    for(const k of sections)plan[k]=plan[k].map(id=>keys.get(id)!);
     return plan;
 }
 
@@ -87,6 +93,10 @@ export async function nightRequest({char,user,globalApi}:WriterInput,slot:number
 // 每一步先写入存档再确认，刷新不会重新消费已经预约的格子；并发回填始终合并最新进度。
 export class NightWriter {
     private pool:Candidate[]=[];
+    private year:LetterMemory[]=[];
+    private recall:RecallPool=new Map();
+    private queries:string[]=[];
+    private extra:LetterExtras={};
     private runId='';
     private active=new Map<number,AbortController>();
     private closed=false;
@@ -101,6 +111,10 @@ export class NightWriter {
         this.closed=true;
         for(const ac of this.active.values())ac.abort();
         this.pool=[];
+        this.year=[];
+        this.recall.clear();
+        this.queries=[];
+        this.extra={};
     }
     private halt(noCandidates=false){
         if(!this.live)return;
@@ -159,25 +173,35 @@ export class NightWriter {
         this.report();
         // 已选材料按本局标记恢复。候选顺序变化或新一轮预算都不应挤掉原来的选择。
         if(t.plan){
-            if(!Object.values(t.plan).some(ids=>ids.length))return;
+            if(!(t.plan.year?.length&&!t.parcel)&&!sections.some(k=>t.plan![k].length&&(k==='letter'?!t.parcel:!t.shops[k])))return;
             const candidates=await collectCandidates(this.input.char);
-            if(this.live)this.pool=candidates;
+            if(this.live){
+                if(t.plan.year)this.year=letterSources(this.input.char,candidates);
+                else this.pool=candidates;
+            }
             return;
         }
-        const candidates=this.pool.length?this.pool:shortList(await collectCandidates(this.input.char));
-        if(!this.live)return;
+        if(!this.pool.length){
+            const lookup=this.input.lookup&&t.schedule===4&&this.input.char.memoryPalaceEnabled;
+            const recall:RecallPool=new Map();
+            const pool=await collectCandidates(this.input.char,lookup?recall:undefined);
+            if(!this.live)return;
+            this.recall=recall;
+            this.year=letterSources(this.input.char,pool);
+            this.pool=shortList(pool);
+        }
+        const candidates=this.pool;
         if(!candidates.length){
             if(t.attempted.includes(1)&&!t.plan)this.halt(true);
             // 空清单也记录已完成筛选。刷新时不能把它误判为需要重新付费的选材失败。
-            else if(t.schedule===4)this.host.update({plan:{shop:[],portrait:[],cinema:[],awards:[],theatre:[],letter:[]}});
+            else if(t.schedule===4)this.host.update({plan:{shop:[],portrait:[],cinema:[],awards:[],theatre:[],letter:[],year:[]}});
             return;
         }
-        this.pool=candidates;
         if(!retry&&t.attempted.includes(1))return;
         if(t.schedule===4)return this.batch(1,retry,candidates);
         const choice=await this.call(1,casting,{candidates},retry);
         if(!this.live)return;
-        const plan=localPlan(t.id,candidates,choice);
+        const plan=localPlan(t.id,candidates,choice,this.year);
         if(!plan){this.fail(1);return;}
         this.host.update({plan});
     }
@@ -225,7 +249,12 @@ export class NightWriter {
         const timer=setTimeout(()=>ac.abort(),120000);
         try{
             const aborted=new Promise<never>((_,reject)=>ac.signal.addEventListener('abort',()=>reject(Error('stopped')),{once:true}));
-            return await Promise.race([nightRequest(this.input,slot,task,data,ac.signal,scheduleFor(t)),aborted]);
+            const send=async()=>{
+                const body=typeof data==='function'?await data(ac.signal):data;
+                if(ac.signal.aborted||!this.live||isApiRequestCaptureArmed())throw Error('stopped');
+                return nightRequest(this.input,slot,task,body,ac.signal,scheduleFor(t));
+            };
+            return await Promise.race([send(),aborted]);
         }catch{
             // 本格断线或超时，另一条后台请求仍可继续。手动停止时 live 已失效，回包不再写入。
             return undefined;
@@ -240,10 +269,10 @@ export class NightWriter {
         this.host.update({failed:[...t.failed,slot]});
         this.host.failed(slot);
     }
-    private picks(t:Night,key:Section){
-        if(!t.memory||!t.plan)return [];
-        const byKey=new Map<string,Candidate>();
-        for(const m of this.pool){
+    private picks(t:Night,key:Section|'year'){
+        if(!t.memory||!t.plan?.[key]?.length)return [];
+        const byKey=new Map<string,LetterMemory>();
+        for(const m of t.plan.year?this.year:this.pool){
             byKey.set(localKey(t.id,m),m);
             // 旧票和原先没有细节的候选只匹配主片段，不能捎带后来才找到的同盒内容。
             if(m.detail){
@@ -267,16 +296,25 @@ export class NightWriter {
         const batch=batches[slot-first].filter(p=>!t.shops[p]);
         const opening=slot===first&&!t.opening;
         const planOnly=!!candidates&&!batch.length&&!opening;
-        const task=planOnly?casting:batch.length||candidates?batchTask(batch,opening,!!candidates):
+        const ideas=t.memory&&t.plan?.ideas;
+        const source=candidates?'plan':ideas?'ideas':'material';
+        const task=planOnly?casting:batch.length||candidates?batchTask(batch,opening,source):
             '只写给玩家的夜市双人票邀请函 opening（80–150 字）和入场时的第一句闲话 greeting。沿用现有百货的设定。仅返回这两个字符串组成的 JSON 对象。';
-        const data=candidates?{candidates}:batch.length?
-            {material:Object.fromEntries(batch.map(k=>[k,this.picks(t,k)]))}:{shop:t.shops.shop?.title};
+        // 新票只传本次要写的几个虚构场面，旧票沿用已选材料，不再把整张清单发给店铺。
+        const data=candidates?{candidates}:!batch.length?{shop:t.shops.shop?.title}:
+            ideas?{ideas:Object.fromEntries(batch.map(k=>[k,ideas[k]]))}:
+            {material:Object.fromEntries(batch.map(k=>[k,this.picks(t,k)]))};
         const result=await this.call(slot,task,data,retry);
         const now=this.live;
         if(!now)return;
         const shops={...now.shops},chats={...now.chats},faces={...now.faces};
         const voice=voiceTrack(faceKeys(dateCast(this.input.char)),faces);
-        const plan=candidates?localPlan(t.id,candidates,planOnly?result:result?.plan):now.plan;
+        const choice=planOnly?result:result?.plan;
+        let plan=candidates?localPlan(t.id,candidates,choice,this.year):now.plan;
+        if(candidates&&plan?.year&&this.recall.size){
+            const {char,user}=this.input;
+            this.queries=letterQueries((choice as Record<string,unknown>).queries,[char.name,user.name,char.userPersona?.name||''],candidates);
+        }
         let failed=!!candidates&&!plan;
         for(const p of batch){
             if(shops[p])continue;
@@ -295,18 +333,47 @@ export class NightWriter {
             lamp:now.lamp||this.dialogue(result?.lamp,'lamp',voice),
             greeting:now.greeting||spoken(voice(result?.greeting,'greeting'),110)||undefined,
         }:{};
+        if(plan?.ideas){
+            // 只为缺稿的店保存待用的场面，刷新后仍可按原先的点子续写。
+            const {ideas:remaining,...picks}=plan;
+            const pending={...remaining};
+            for(const k of places)if(shops[k])delete pending[k];
+            plan=Object.keys(pending).length?{...picks,ideas:pending}:picks;
+        }
         this.host.update({shops,chats,faces,plan,...invite});
         if(failed || opening&&!invite.opening)this.fail(slot);
     }
+    // 先确认写信格子已落盘，再查一次。重试沿用内存命中，重开页面不会重新购买向量查询。
+    private async letterData(t:Night,retry:boolean,signal:AbortSignal){
+        const material=this.picks(t,'letter'),year=this.picks(t,'year');
+        if(!retry&&t.memory&&t.plan?.year&&this.input.lookup&&this.recall.size){
+            const ac=new AbortController();
+            const cancel=()=>ac.abort();
+            signal.addEventListener('abort',cancel,{once:true});
+            const timer=setTimeout(cancel,10000);
+            try{
+                const timeout=new Promise<LetterExtras>(resolve=>ac.signal.addEventListener('abort',()=>resolve({}),{once:true}));
+                const extra=await Promise.race([timeout,recallForLetter(this.input.char,this.recall,this.queries,[...material,...year],ac.signal)]);
+                if(this.live&&!signal.aborted)this.extra=extra;
+            }finally{
+                signal.removeEventListener('abort',cancel);
+                clearTimeout(timer);
+                this.recall.clear();
+                this.queries=[];
+            }
+        }
+        return {material,...(year.length?{year}:{}),...this.extra};
+    }
     private async letter(t:Night,retry:boolean){
         const slot=scheduleFor(t).letter;
-        const raw=await this.call(slot,letterTask,{material:this.picks(t,'letter')},retry);
+        const raw=await this.call(slot,letterTask,(signal:AbortSignal)=>this.letterData(t,retry,signal),retry);
         if(!this.live)return;
         const faces={...this.live.faces};
         const voice=voiceTrack(faceKeys(dateCast(this.input.char)),faces);
         const parcel=readLetter({...raw,reaction:voice(raw?.reaction,'reaction')});
         if(parcel&&!this.live.parcel)this.host.update({parcel,faces,cafe:this.dialogue(raw?.cafe,'cafe',voice)});
         if(!parcel)this.fail(slot);
+        else {this.extra={};this.year=[];this.recall.clear();this.queries=[];}
     }
     private async window(t:Night,retry:boolean){
         const cue={shop:'origin',portrait:'find',cinema:'first',awards:'entry',theatre:'scene'};

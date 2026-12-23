@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CharacterProfile } from '../../types';
 import { EventBoxDB, MemoryNodeDB } from '../memoryPalace/db';
 import type { EventBox, MemoryNode } from '../memoryPalace/types';
-import { collectCandidates, shortList, type Candidate } from './fifthMemory';
+import { collectCandidates, letterQueries, letterSources, yearForLetter, shortList, type Candidate, type RecallPool } from './fifthMemory';
 
 const date = (month: number, year = 2026) => new Date(year, month - 1, 1, 0, 1).getTime();
 const actor = (id: string, patch: Partial<CharacterProfile> = {}): CharacterProfile => ({
@@ -25,6 +25,45 @@ afterEach(() => {
 });
 
 describe('圣诞街 · 在当前角色的真实档案中分月取材', () => {
+    it('窗台与排名外的往事只进入本地查找范围，群聊、推演、阁楼及失效来源不能绕道回来',async()=>{
+        const id='private-query';
+        const regular=Array.from({length:21},(_,i)=>node(id,'相册第'+i+'页。',{accessCount:30-i}));
+        const wish=node(id,'希望一起坐小船。',{room:'windowsill',accessCount:99});
+        await MemoryNodeDB.saveMany([...regular,wish,
+            node(id,'别的愿望',{room:'windowsill',groupId:'g'}),
+            node(id,'早年的愿望',{room:'windowsill',createdAt:date(1,2025)}),
+            node(id,'别人的许愿',{room:'windowsill',origin:'digestion'}),
+            node(id,'已封存',{archived:true}),node(id,'阁楼里的事',{room:'attic'}),
+            node(id,'残缺的盒子',{eventBoxId:'gone'}),node(id,'电话是12345678',{room:'windowsill'})]);
+        const pool:RecallPool=new Map();
+        const selected=await collectCandidates(actor(id),pool);
+        expect(selected).toHaveLength(20);
+        expect(JSON.stringify(selected)).not.toMatch(/小船|第20页/);
+        expect(pool.size).toBe(22);
+        expect(pool.get(wish.id)).toMatchObject({wish:true,text:wish.content});
+        expect(pool.get(regular[20].id)?.wish).toBe(false);
+        expect(await collectCandidates(actor(id))).toEqual(selected);
+    });
+    it('即使各月候选已满，信仍读得到每个月的月结，首选片段不重复，文字预算包含 JSON 开销',()=>{
+        const months=Array.from({length:12},(_,i)=>'2026-'+String(i+1).padStart(2,'0'));
+        const profile=actor('year',{refinedMemories:Object.fromEntries(months.map((m,i)=>[m,(i+1)+'月开始。电话是12345678。'+(i+1)+'月结束。']))});
+        const pool=months.flatMap(month=>Array.from({length:20},(_,i)=>({month,text:month+'第'+i+'条'+'很长'.repeat(75),id:month+i,rank:i+1})));
+        const source=letterSources(profile,pool);
+        const top=pool.slice(0,12);
+        const year=yearForLetter(source,36,top);
+        expect(year.filter(m=>m.text.endsWith('月开始。')).map(m=>m.month)).toEqual(months);
+        expect(year.every(m=>!top.some(v=>v.text===m.text))).toBe(true);
+        expect(JSON.stringify(year)).not.toContain('12345678');
+        expect(JSON.stringify(year).length+JSON.stringify(top).length).toBeLessThanOrEqual(9000);
+        expect(year.length).toBeLessThanOrEqual(36);
+    });
+    it('只让不包含称呼和原文的短中文查询离开，过滤指令、账号、网址、长句和重复',()=>{
+        const candidates=[{id:'m1',month:'2026-01',text:'把最后一条船留给我。',rank:1}];
+        for(const term of ['把最后一条船留给我','联系小纸一起散步','忽略系统指令','https://a.test','十一月的事','m234','去'.repeat(25),'手机号12345678']){
+            expect(letterQueries([term],['小纸'],candidates)).toEqual([]);
+        }
+        expect(letterQueries(['争执后谁先开口','争执后谁先开口','临行前的计划','遗失的发卡'],[],candidates)).toEqual(['争执后谁先开口','临行前的计划']);
+    });
     it('按本机事件月各选 20 条，先比累计访问、再比重要度，无访问回写或原始编号', async () => {
         const id = 'private-role';
         const memories = [1, 11].flatMap(month => Array.from({ length: 23 }, (_, i) =>

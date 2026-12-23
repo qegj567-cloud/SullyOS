@@ -29,7 +29,7 @@ export function Aside({ id, title, children }: { id: string; title: string; chil
 }
 
 function Institute({ text: s, name, user, onDone, company }: Performance) {
-    const [page, observe] = useState(0);
+    const [page, observe] = useState(1);
     const [challenged, challenge] = useState(false);
     const [test, perform] = useState<number>();
     const [lens, focus] = useState<[number,number]>();
@@ -49,6 +49,8 @@ function Institute({ text: s, name, user, onDone, company }: Performance) {
         <div className="fs-study">
             <small>自然志　/　稀有生物卷　　PL. 25</small>
             <h1>{s.title}</h1><i>{s.latin}</i>
+            <dl><dt>观察对象</dt><dd>{user}</dd><dt>研究员</dt><dd>{name}</dd></dl>
+            <p>{s.find}</p>
             <button type="button" className="fs-woods" data-act="portrait-lens" aria-label="拖动放大镜，或按下查看下一个观察点"
                 onPointerDown={event => {
                     if (!event.isPrimary || event.button !== 0) return;
@@ -67,8 +69,6 @@ function Institute({ text: s, name, user, onDone, company }: Performance) {
                     <button type="button" key={item} aria-pressed={i === page} data-act={'portrait-' + i} onClick={() => view(i)}>{item}</button>)}
             </div>
             <p className="fs-note" key={page} aria-live="polite">{[s.habitat, s.behavior, s.call][page]}</p>
-            <dl><dt>观察对象</dt><dd>{user}</dd><dt>研究员</dt><dd>{name}</dd></dl>
-            <p>{s.find}</p>
             {experiments.some(Boolean) && <div className="fs-lab">
                 <small>现场实验　/　选一件放到观察台上</small>
                 <div role="group" aria-label="实验道具">
@@ -94,7 +94,7 @@ function Institute({ text: s, name, user, onDone, company }: Performance) {
     </>;
 }
 
-function Cinema({ text: s, name, onDone, company }: Performance) {
+function Cinema({ text: s, name, user, onDone, company }: Performance) {
     const [cut, splice] = useState(0);
     const [exposed, expose] = useState(false);
     const [track, tune] = useState('');
@@ -106,8 +106,9 @@ function Cinema({ text: s, name, onDone, company }: Performance) {
     const alternate = alt && cut === 2 && !!s.endingB;
     return <>
         <div className="fs-screen">
-            <small>{s.genre}</small>
+            <small><bdi>{name}</bdi> 拍给 <bdi>{user}</bdi></small>
             <h1>{s.title}</h1>
+            <small>{s.genre}</small>
             <p>{s.tagline}</p>
             <div className="fs-reel">
                 <button className="fs-project" type="button" data-act="cinema-project"

@@ -126,7 +126,7 @@ export function FifthSession(props:Props) {
         if(preview)return;
         trackEvent('进入圣诞约会',{模式:'角色生成',进度:saved?'继续':'新局'});
         if(['ticket','street','cafe','unwrap','letter','draw'].includes(next.stage)){
-            writer.current=new NightWriter(props,{
+            writer.current=new NightWriter({...props,lookup:!saved&&next.memory&&char.memoryPalaceEnabled===true},{
                 current:()=>book.current.active,update:patch,report,
                 failed:slot=>{
                     trackEvent('圣诞约会生成失败');
@@ -239,8 +239,8 @@ export function FifthSession(props:Props) {
         return <p role="status">{pending?'正在生成'+pending+'…':'等待模型生成…'}</p>;
     }
     const setup=<p>请先在设置中配置对话 API，或给这个角色指定对话 API。</p>;
-    const note=<p className="fv-note">本局内容由对话模型生成。首次最多 {schedule.window} 次请求，手动重试另计，按服务商计费。开场后会在后台准备其余摊位和信，最多同时 2 次。会发送双方称呼、角色设定和圣诞场景世界书。有见面立绘时会附上可用的情绪名，图片和图片地址不发给模型。交换礼物时另发收藏过的店、火漆挂饰和礼物文字。点选接话不另调用。接话选择、窗画和黑幕回答留在本机。</p>;
-    const authorization=<p className="fv-note">同意后，本局会将当前角色的共同回忆片段交给对话模型选材。可以使用可读日记和月度总结。若已开启记忆宫殿，也会选取宫殿记忆和同一事件盒里的相关细节。可随时撤回并清除本局，已发出的请求无法收回。</p>;
+    const note=<p className="fv-note">本局内容由对话模型生成。首次最多 {schedule.window} 次对话请求，手动重试另计，按服务商计费。开场后会在后台准备其余摊位和信，最多同时 2 次。会发送双方称呼、角色设定和圣诞场景世界书。有见面立绘时会附上可用的情绪名，图片和图片地址不发给模型。交换礼物时另发收藏过的店、火漆挂饰和礼物文字。点选接话不另调用。接话选择、窗画和黑幕回答留在本机。</p>;
+    const authorization=<p className="fv-note">同意后，会将当前角色的可读日记、月度总结片段交给对话模型选材和写信。若已开启记忆宫殿，也会选取宫殿记忆和同一事件盒里的相关细节。{char.memoryPalaceEnabled&&panel!=='saved'&&<strong>写信还会查找相关往事和窗台心愿。有匹配的向量库时，最多另发 1 次短语查询给已配置的向量服务，可能计费。</strong>}未写完的店会随进度保留创作点子，用于续写。可随时撤回并清除本局，已发出的请求无法收回。</p>;
     const cover=<div className="fv-cover">
         <Trim/>
         <div className="fv-emblem">SULLY　·　CHRISTMAS EVE</div>
