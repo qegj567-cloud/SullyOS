@@ -1921,7 +1921,9 @@ var ALL_CREDENTIAL_PURPOSES = [
   "gen-persona-sim",
   "gen-dream",
   "gen-date",
-  "gen-memory-extract"
+  "gen-memory-extract",
+  "gen-memory-compress",
+  "gen-memory-digest"
 ];
 var CHAR_CRED_ID_PATTERN = new RegExp(`^char:(.+)/(${ALL_CREDENTIAL_PURPOSES.join("|")})$`);
 var parseCharCredId = (credId) => {
@@ -2221,7 +2223,7 @@ var cloudGenDateReplyKey = (charId) => `${DATE_REPLY_KEY_PREFIX}${charId}`;
 var readCloudGenDateReplyCharId = (key) => key?.startsWith(DATE_REPLY_KEY_PREFIX) ? key.slice(DATE_REPLY_KEY_PREFIX.length) || null : null;
 var CLOUD_GEN_PURPOSE_META_KEY = "amsgCloudGenPurpose";
 var CLOUD_GEN_TOTAL_TIMEOUT_MS = 6e5;
-var CLOUD_GEN_PURPOSES = ["schedule", "persona-sim", "dream", "date", "memory-extract"];
+var CLOUD_GEN_PURPOSES = ["schedule", "persona-sim", "dream", "date", "memory-extract", "memory-compress", "memory-digest"];
 var isCloudGenPurpose = (value) => typeof value === "string" && CLOUD_GEN_PURPOSES.includes(value);
 var INTERACTIVE_PURPOSES = ["date"];
 var isInteractiveCloudGenPurpose = (purpose) => INTERACTIVE_PURPOSES.includes(purpose);
@@ -16382,7 +16384,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 }
 
 // utils/amsgBundleVersion.ts
-var AMSG_BUNDLE_VERSION = "2026-12-24.1";
+var AMSG_BUNDLE_VERSION = "2026-12-24.2";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {
@@ -18588,6 +18590,7 @@ var WORLDBOOK_SCENE_CATEGORIES = [
       { id: "apps.vrChipNote", label: "\u5F7C\u65B9\xB7\u82AF\u7247\u968F\u7B14" },
       { id: "apps.worldHome", label: "\u5BB6\u56ED" },
       { id: "apps.memoryDive", label: "\u8BB0\u5FC6\u6F5C\u884C" },
+      { id: "apps.christmas", label: "\u7279\u522B\u65F6\u5149\xB7\u5723\u8BDE" },
       { id: "apps.like520", label: "\u7279\u522B\u65F6\u5149\xB7520" },
       { id: "apps.qixi", label: "\u7279\u522B\u65F6\u5149\xB7\u4E03\u5915" },
       { id: "apps.valentine", label: "\u7279\u522B\u65F6\u5149\xB7\u60C5\u4EBA\u8282" },
