@@ -112,6 +112,7 @@ DROP_RESPONSE_HEADERS = {"connection", "keep-alive", "transfer-encoding", "upgra
 
 API = "https://discord.com/api/v10"
 GATEWAY = "wss://gateway.discord.gg/?v=10&encoding=json"
+DISCORD_EPOCH_MS = 1420070400000  # Discord 的 ID 里，时间从 2015 年起算
 USER_AGENT = "DiscordBot (https://sullyos.invalid, 1.0)"
 FATAL_GATEWAY_CLOSE = {4004, 4010, 4011, 4012, 4013, 4014}
 
@@ -541,6 +542,16 @@ class PinnedCloudflareResolver(AbstractResolver):
         pass
 
 
+@web.middleware
+async def close_if_body_unread(req: web.Request, handler) -> web.StreamResponse:
+    """没读完请求体就拒绝的，回完关掉这条连接：aiohttp 攒满缓冲后停在「暂停接收」，不会自己恢复，
+    Caddy 复用这条连接时，别人的下一个请求会一直卡住。"""
+    resp = await handler(req)
+    if req.can_read_body and not resp.prepared:
+        resp.force_close()
+    return resp
+
+
 class Relay:
     def __init__(self, db_path: str, *, guild_id: str, verified_role_ids: str, admin_role_id: str,
                  bot_token: str = "",
@@ -956,13 +967,6 @@ class Relay:
         if not self.review_configured():
             return self.relay_error(503, "not_open", "应用内送审尚未开放")
         try:
-            raw = await req.read()
-            try:
-                body = json.loads(raw) if raw else {}
-            except ValueError:
-                body = None
-            if len(raw) > APPS_MAX_BODY or not isinstance(body, dict):
-                raise Refused("invalid_request", "请求内容有误", 400)
             if logout:  # 退出登录不用核对身份；中转令牌不在这里作废，也不往外发
                 if APPS_CREDENTIAL.fullmatch(token):
                     await self.call_review("POST", "/admin/session", json={"credential": token, "end": True})
@@ -973,6 +977,14 @@ class Relay:
             if self.is_banned(user_id):  # 令牌被停用且禁止重新领取的人，换成 Discord 登录也不行
                 raise Refused("blocked", "你的账号已被管理员停用，不能送审", 403)
             await self.check_member(user_id)
+            # 身份、频率、成员都核对过才读请求体：来源头可以伪造，不能让没凭证的人把内容堆进内存
+            try:
+                raw = await req.clone(client_max_size=APPS_MAX_BODY + 1).read()  # 到上限就断，不整个读完再量
+                body = json.loads(raw) if raw else {}
+            except (ValueError, web.HTTPRequestEntityTooLarge):
+                body = None
+            if not isinstance(body, dict):
+                raise Refused("invalid_request", "请求内容有误", 400)
             return web.json_response(await job(self, user_id, body), headers=CORS_HEADERS)
         except Refused as e:
             return web.json_response({"error": e.code, "message": e.plain, **e.extra}, status=e.status, headers={
@@ -1046,7 +1058,8 @@ class Relay:
             "today": {"used": state.get("today", 0), "limit": REVIEW_SUBMITS_PER_DAY},
             "limits": {"packageBytes": REVIEW_PACKAGE_MAX, "screenshots": REVIEW_SHOTS_MAX,
                        "screenshotBytes": REVIEW_SHOT_MAX, "notes": REVIEW_NOTES_MAX, "description": REVIEW_DESCRIPTION_MAX},
-            "apps": [{**{k: r.get(k) for k in keep}, "publicListing": bool(r.get("publicListing")),
+            # publicListing 是作者开没开展示，listed 是应用市场里现在有没有：标识由别人先登记的，开了也不列
+            "apps": [{**{k: r.get(k) for k in keep}, "publicListing": bool(r.get("publicListing")), "listed": bool(r.get("listed")),
                       "autoPublish": bool(r.get("autoPublish")),
                       "canPublish": r.get("status") == "reviewed" and not r.get("postUrl")
                       and bool(self.market_forum(normalize_flags(r.get("contentFlags"))))} for r in rows],
@@ -1163,7 +1176,7 @@ class Relay:
             self.record_usage(user_id, len(body), down, "proxy_usage" if proxy else "usage")
 
     def make_runner(self) -> web.AppRunner:
-        app = web.Application(client_max_size=MAX_BODY)
+        app = web.Application(client_max_size=MAX_BODY, middlewares=[close_if_body_unread])
         app.router.add_route("*", "/{tail:.*}", self.handle)
         # 不写访问日志；auto_decompress=False 让 gzip 请求体原样转给 Worker（默认会被 aiohttp 解压，Worker 再解一次就坏了）
         # 默认单个请求头只收 8 KB，整段粘贴的网易云、小红书 Cookie 可能更长
@@ -1686,9 +1699,28 @@ class Relay:
         return await self.bot_api(method, path, what, data=form, timeout=aiohttp.ClientTimeout(total=REVIEW_TIMEOUT))
 
     async def post_for_review(self, text: str, approve_action: str, author_id: str, files: list,
-                              too_big: str, markable: bool = False, embeds: list | None = None) -> str:
+                              too_big: str, markable: bool = False, embeds: list | None = None,
+                              upload_id: str = "", bound: str = "", retry_since: int | None = None) -> str:
         """转到审核频道，带「通过」「附言通过」「退回」按钮；markable 时「退回」前多一个「标记通过」。
-        embeds 是文件太大、没当附件带上时的链接和图。返回消息 ID，发不出去时抛 Refused。"""
+        embeds 是文件太大、没当附件带上时的链接和图。返回消息 ID，发不出去时抛 Refused。
+        upload_id 是应用里送审的凭单：同一张凭单只发一条。上一次可能发出去了、只是没等到回音，所以消息里写着由凭单
+        算出的编号，retry_since（审核 Worker 认出交过一次时给的凭单时间）有值就先按编号找回那条，找不到才发。
+        bound 是包之外作者自己填的（更新内容、换哪个 App），一起算进编号：重试时换掉它的不沿用旧消息，
+        否则审核人看着旧的点通过，公开的却是后登记的那份。"""
+        ref = hashlib.sha256(upload_id.encode()).hexdigest()[:25] if upload_id else ""  # nonce 最长 25 个字符；凭单本身不写出来
+        if ref:
+            mark = f"\n-# 送审编号 {ref[:12]}-"
+            full_mark = f"{mark}{hashlib.sha256(bound.encode()).hexdigest()[:16]}\n"
+            text = text.replace("\n", full_mark, 1)
+
+        def same(posted: dict) -> str:
+            if full_mark not in str(posted.get("content")):
+                raise Refused("upload_changed", "提交的内容与上一次不一致，请重新上传后再提交。")
+            return str(posted["id"])
+        if retry_since:
+            posted = await self.find_posted(mark, retry_since)
+            if posted:
+                return same(posted)
         buttons = [{"type": 2, "style": 3, "label": "通过", "custom_id": f"{REVIEW_PREFIX}{approve_action}:{author_id}"},
                    {"type": 2, "style": 2, "label": "附言通过",
                     "custom_id": f"{REVIEW_PREFIX}note:{approve_action}:{author_id}"},
@@ -1698,14 +1730,44 @@ class Relay:
         message = review_message(text, public=True, components=[{"type": 1, "components": buttons}])
         if embeds:
             message["embeds"] = embeds
-        status, sent = await self.send_with_files(
-            "POST", f"/channels/{self.app_review_channel_id}/messages", "review upload", message, files)
+        if ref:  # 几分钟内 Discord 自己按 nonce 去重：挡住上一次的消息还没显示出来、刚才没找到的情况
+            message.update(nonce=ref, enforce_nonce=True)
+        path = f"/channels/{self.app_review_channel_id}/messages"
+        status, sent = await self.send_with_files("POST", path, "review upload", message, files)
+        if retry_since and status < 300 and isinstance(sent, dict):
+            # 按 nonce 还回来的可能是上一次那条：内容要对上；因为没登记上已经撤掉的（见 add_submission）不能用，另发一条
+            status, live = await self.bot_api("GET", f"{path}/{sent.get('id')}", "review fetch")
+            if status == 404:
+                del message["nonce"], message["enforce_nonce"]
+                status, sent = await self.send_with_files("POST", path, "review upload", message, files)
+            elif status < 300 and isinstance(live, dict):
+                return same(live)
+            else:
+                raise Refused("discord_unavailable", self.RETRY_UNKNOWN, 502)
         # 机器人上传受服务器附件上限约束（默认 20 MiB），从 Discord 送审超了只能请作者改从应用里送审或联系审核人
         if status == 413 or (isinstance(sent, dict) and sent.get("code") == 40005):
             raise Refused("invalid_package", too_big, 422)
         if status >= 300 or not isinstance(sent, dict) or not sent.get("id"):
             raise Refused("discord_unavailable", "未能提交至审核频道，请稍后再试。", 502)
         return sent["id"]
+
+    RETRY_UNKNOWN = "无法确认上一次的提交结果，请稍后再试。"
+
+    async def find_posted(self, mark: str, since: int) -> dict | None:
+        """在审核频道里找带这个编号的消息，返回最早那条。查不清时抛 Refused，不冒险再发一条。"""
+        after = max(0, since - 60_000 - DISCORD_EPOCH_MS) << 22  # 消息 ID 的高位是毫秒时间；留一分钟时钟误差
+        while True:
+            status, page = await self.bot_api("GET", f"/channels/{self.app_review_channel_id}/messages", "review scan",
+                                              params={"after": str(after), "limit": 100})
+            if status >= 300 or not isinstance(page, list):
+                raise Refused("discord_unavailable", self.RETRY_UNKNOWN, 502)
+            # 只认机器人发的：别人复制的那份没有按钮，登记了也没法审
+            found = [m for m in page if (m.get("author") or {}).get("bot") and mark in str(m.get("content"))]
+            if found:
+                return min(found, key=lambda m: int(m["id"]))
+            if len(page) < 100:
+                return None
+            after = max(int(m["id"]) for m in page)
 
     async def upload_files(self, info: dict, package_name: str) -> tuple[list, list]:
         """应用里上传的文件怎么放进审核消息，返回 (附件, embeds)。小的取来当附件，和从 Discord 送审的一样；
@@ -1784,7 +1846,8 @@ class Relay:
             shot_count, summary = len(shot_files), package_summary(package)
         message_id = await self.post_for_review(
             self.submission_text(user_id, info, shot_count, notes, summary), "approve", user_id, files,
-            "包和截图总大小过大，机器人无法上传至审核频道。请减少截图后重试，或直接联系审核人。", markable=True, embeds=embeds)
+            "包和截图总大小过大，机器人无法上传至审核频道。请减少截图后重试，或直接联系审核人。", markable=True, embeds=embeds,
+            upload_id=upload_id, bound=notes, retry_since=info["upload"].get("retrySince") if upload_id else None)
         app_id = str(info.get("appId") or "")
         old = await self.add_submission(message_id, user_id, "package", app_id, str(info.get("name") or ""),
                                         version=str(info.get("version") or ""), fingerprint=fingerprint, notes=notes,
@@ -1951,7 +2014,8 @@ class Relay:
         message_id = await self.post_for_review(
             f"**截图更新** 作者 {mention(user_id)}\nApp：**{md_text(name)}** · 标识 {md_text(app_id)}\n"
             f"截图：{count} 张，通过后替换原有截图",
-            "shots_ok", user_id, files, "截图总大小过大，机器人无法上传至审核频道。请减少截图后重试。", embeds=embeds)
+            "shots_ok", user_id, files, "截图总大小过大，机器人无法上传至审核频道。请减少截图后重试。", embeds=embeds,
+            upload_id=upload_id, bound=app_id, retry_since=info["upload"].get("retrySince") if upload_id else None)
         if await self.add_submission(message_id, user_id, "screenshots", app_id, name,
                                      **({"uploadId": upload_id} if upload_id else {})) is None:
             raise Refused("review_unavailable", self.NOT_RECORDED, 502)
@@ -2093,7 +2157,8 @@ class Relay:
         message = it.get("message", {})
         attachment = next((a for a in message.get("attachments", [])
                            if str(a.get("filename", "")).lower().endswith(".zip")), None)
-        body = {"reviewerId": reviewer_id, "authorId": author_id}
+        # messageId：公开的更新内容只取这条消息登记的，同一个包另有一条的不算
+        body = {"reviewerId": reviewer_id, "authorId": author_id, "messageId": message.get("id")}
         if flags:
             body["contentFlags"] = flags
 
@@ -2151,7 +2216,9 @@ class Relay:
             # 发布到论坛和在应用内展示分开问：在社区里分享不等于同意出现在 App 的浏览页里
             public = bool(result.get("public"))
             buttons = [b for b in (publish, consent_button(str(result.get("appId")), public)) if b]
-            consent_note = ("你已同意此 App 在应用内展示，新版本将自动替换旧版本。" if public else
+            consent_note = ("你已同意此 App 在应用内展示，但标识由其他作者先登记，目前不会展示。如需展示，请更换标识后重新送审。"
+                            if public and result.get("listed") is False else
+                            "你已同意此 App 在应用内展示，新版本将自动替换旧版本。" if public else
                             "同意在应用内展示后，此 App 及之后过审的新版本会出现在 SullyOS 应用管理的浏览页里；"
                             "可随时通过 /应用展示 关闭。发布到论坛不视为同意展示。")
             sent = await self.send_dm(author_id, review_message(
@@ -2557,6 +2624,8 @@ class Relay:
         live = row.get("status") == "reviewed"
         flags = normalize_flags(row.get("contentFlags"))
         public, auto = bool(row.get("publicListing")), bool(row.get("autoPublish"))
+        # 目录里同一个标识只列先登记的那位作者，见审核 Worker 的 rebuildCatalog
+        taken = "（标识由其他作者先登记，目前不会展示）" if public and live and row.get("listed") == 0 else ""
         posted = thread_id_of(row.get("postUrl"))
         self.desc_prefill[user_id] = (app_id, str(row.get("description") or ""))
         lines = [notice + "\n"] if notice else []
@@ -2567,7 +2636,7 @@ class Relay:
         if flags:
             lines.append(f"内容标签：{flags_text(flags)}")
         lines += [f"截图：{len(row.get('screenshots') or [])} 张",
-                  f"应用内展示：{'开' if public else '关'}",
+                  f"应用内展示：{'开' if public else '关'}{taken}",
                   f"过审后自动发布到论坛：{'开' if auto else '关'}",
                   f"论坛：{row['postUrl'] if posted else '此版本尚未发布'}",
                   f"简介：\n{quote_lines(row.get('description') or '（无）', REVIEW_DESCRIPTION_MAX)}"]
@@ -2627,7 +2696,9 @@ class Relay:
             return f"{name} 不再在应用内展示。", True
         if result.get("listed"):
             return f"{name} 及之后过审的新版本会在 SullyOS 应用管理的浏览页里展示。如需取消，请使用 /应用展示 关闭。", True
-        return f"已记录同意。{name} 最新的版本审核已撤销，目前不会展示。", True
+        if result.get("revoked", True):
+            return f"已记录同意。{name} 最新的版本审核已撤销，目前不会展示。", True
+        return f"已记录同意。{name} 的标识由其他作者先登记，目前不会展示。如需展示，请更换标识后重新送审。", True
 
     async def review_consent_button(self, it: dict, arg: str):
         """私聊里的「同意 / 取消在应用内展示」：改成功后把按钮换成反过来的那个。"""
