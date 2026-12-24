@@ -93,3 +93,12 @@
     .sully-share-footer button{padding:9px 10px}
 }
 @media(prefers-reduced-motion:reduce){.sully-share-dialog,.sully-share-dialog *{animation:none!important;transition:none!important}}
+/* 横过来的手机：让开左右刘海，头尾收紧 */
+html[data-sully-short] .sully-share-dialog{max-width:calc(100vw - 32px - var(--safe-left,0px) - var(--safe-right,0px))}
+html[data-sully-short] .sully-share-header{padding-block:7px}
+html[data-sully-short] .sully-share-eyebrow{display:none}
+html[data-sully-short] .sully-share-header h2{font-size:16px;margin:0}
+html[data-sully-short] .sully-share-footer{padding-block:7px}
+/* 横屏键盘弹出时，弹窗贴着屏幕上沿、只到键盘为止，整张滚动。 */
+html[data-sully-short] body.ios-keyboard-open .sully-share-dialog{margin-top:4px;max-height:calc(var(--visual-viewport-height,100dvh) - 8px)}
+html[data-sully-short] body.ios-keyboard-open .sully-share-footer{position:static}

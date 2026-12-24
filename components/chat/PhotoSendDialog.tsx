@@ -36,10 +36,10 @@ export default function PhotoSendDialog({ files, truncated, onSend, onClose }: {
     const originalCount = originals.filter(Boolean).length;
     const allOriginal = originalCount === files.length;
     const multiple = files.length > 1;
-    return createPortal(<>{confirmDialog}<div role="dialog" aria-modal="true" aria-label="发送相册图片" data-chat-dialog="photo-send" className="fixed inset-0 z-[9999] bg-black/40 flex items-center justify-center p-5 text-slate-800 sully-chat-dialog-backdrop">
-        <div data-chat-dialog="photo-send" className="bg-white rounded-2xl p-5 w-full max-w-sm space-y-4 [color-scheme:light] sully-chat-dialog">
+    return createPortal(<>{confirmDialog}<div role="dialog" aria-modal="true" aria-label="发送相册图片" data-chat-dialog="photo-send" className="fixed inset-0 z-[9999] bg-black/40 flex items-center justify-center p-5 short:py-3 text-slate-800 sully-chat-dialog-backdrop">
+        <div data-chat-dialog="photo-send" className="bg-white rounded-2xl p-5 short:py-3 w-full max-w-sm space-y-4 short:space-y-2 short:max-h-full short:overflow-y-auto [color-scheme:light] sully-chat-dialog">
             <h2 className="font-bold sully-chat-dialog-title">{multiple ? `发送 ${files.length} 张图片` : '发送相册图片'}</h2>
-            <button type="button" aria-label="预览图片" onClick={() => setViewing(true)} className="relative mx-auto mt-3 mb-9 block w-36 h-36 active:scale-95 transition-transform">
+            <button type="button" aria-label="预览图片" onClick={() => setViewing(true)} className="relative mx-auto mt-3 mb-9 short:mt-2 short:mb-5 block w-36 h-36 short:w-28 short:h-28 active:scale-95 transition-transform">
                 {urls.slice(1, 1 + SPREAD.length).map((url, i) => <img key={url} src={url} alt="" draggable={false}
                     className="absolute inset-0 w-full h-full object-cover rounded-xl border-4 border-white bg-slate-100 shadow-md sully-chat-dialog-image"
                     style={{ transform: `translate(${SPREAD[i].x}px, ${SPREAD[i].y}px) rotate(${SPREAD[i].r}deg)` }} />).reverse()}

@@ -507,3 +507,7 @@
         padding: 10px 18px;
     }
 }
+/* 横屏弹出键盘：iOS 的 fixed 和 dvh 仍按整个窗口算，这里只用键盘上方的高度 */
+:where(html[data-sully-short] body.ios-keyboard-open) .css-code-dialog[open] { margin-block: 0 auto; height: var(--visual-viewport-height, 100dvh); }
+:where(html[data-sully-short] body.ios-keyboard-open) .css-code-dialog-header, :where(html[data-sully-short] body.ios-keyboard-open) .css-code-dialog-footer { display: none; }
+:where(html[data-sully-short] body.ios-keyboard-open) .css-code-dialog-textarea { padding-block: 8px; }

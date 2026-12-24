@@ -2205,7 +2205,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                 低于通用 Modal（z-[100]），家具超市等弹窗打开时不会被它们盖住下半截。 */}
             {mode === 'edit' && (
                 <div
-                    className="absolute bottom-0 left-0 w-full bg-white border-t border-slate-200 z-[90] transition-transform duration-300 flex flex-col"
+                    className="absolute bottom-0 left-0 w-full bg-white border-t border-slate-200 z-[90] transition-transform duration-300 flex flex-col short:!max-h-[38vh]"
                     style={{
                         paddingBottom: 'var(--safe-bottom, 0px)',
                         maxHeight: isToolbarCollapsed ? 'auto' : '45vh',
@@ -2222,7 +2222,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                         }}
                         onClick={() => setIsToolbarCollapsed(!isToolbarCollapsed)}
                     ><div className="w-10 h-1 bg-slate-200 rounded-full"></div></div>
-                    <div className="p-4 pl-[max(1rem,var(--safe-left,0px))] pr-[max(1rem,var(--safe-right,0px))] overflow-y-auto flex-1">
+                    <div className="p-4 pl-[max(1rem,var(--safe-left,0px))] pr-[max(1rem,var(--safe-right,0px))] short:pt-1 short:pb-2 overflow-y-auto flex-1">
                         {selectedItemId ? (() => {
                             const sel = items.find(i => i.id === selectedItemId);
                             if (!sel) return null;

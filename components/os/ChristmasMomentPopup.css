@@ -189,3 +189,7 @@ dialog.xmas-moment-launch::backdrop {
     .xmas-moment-copy { font-size: 12.5px; margin-top: 9px; }
     .xmas-moment-actions { padding: 4px 16px 14px; }
 }
+
+/* 横着的手机：缩小贺卡图，按钮固定在卡片底部 */
+html[data-sully-short] .xmas-moment-art > .fv-tree { width: 56%; margin: 0 auto; }
+html[data-sully-short] .xmas-moment-actions { position: sticky; bottom: 0; padding-top: 10px; padding-bottom: 8px; gap: 2px; background: #fcf2de; }

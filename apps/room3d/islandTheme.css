@@ -171,3 +171,20 @@
 .home-island .h3-formal-home:not(.h3-playing) .h3-camera-tools .h3-recenter{justify-content:center;min-width:34px}
 .home-island .h3-formal-home:not(.h3-playing) .h3-history button{display:flex;align-items:center;gap:5px;height:34px;min-height:34px;padding:0 12px 0 9px;border:1px solid var(--animal-border-color);border-radius:16px;background:var(--animal-bg-color);color:var(--animal-text-color);font-size:11px}
 .home-island .h3-formal-home:not(.h3-playing) .h3-history svg{width:16px;height:16px}
+
+/* 横过来的手机：家具架和选中家具的操作条都收到左侧一列，从顶栏下面到底，房间和右侧工具露出来。
+   居家桌面最外层也带 home-island，小窝场景另有自己的位置，两层都要排除。
+   操作条的宽度正好让开居中的工具条；家具架更宽，打开时工具条挪到右边。
+   那条 width 只对游玩模式的面板（画质）起作用：宽度不到 654 的手机上，不收窄会被面板盖住左端。 */
+html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .home3d .h3-sheet,html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .home3d .h3-object-bar{left:max(12px,var(--safe-left,0px));right:auto;bottom:12px;width:190px;max-width:none;max-height:calc(100% - var(--chrome-top,0px) - 88px);margin:0;overflow:auto;transform:none}
+html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .home3d .h3-sheet{width:270px;border-radius:24px}
+html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .h3-object-bar .h3-object-actions{flex-wrap:wrap}
+html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .h3-object-bar .h3-object-actions>*{flex:1 0 40%}
+html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .h3-object-bar .h3-color-presets{grid-template-columns:minmax(0,1fr)}
+html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .home3d.h3-formal-home:not(.h3-playing) .h3-dock{width:250px;bottom:12px}
+html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .home3d:has(.h3-sheet) .h3-dock{left:auto;right:max(12px,var(--safe-right,0px));transform:none;width:min(360px,calc(100% - 306px - var(--safe-left,0px) - var(--safe-right,0px)))}
+html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .home3d .h3-sheet{padding:10px 14px}
+html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .h3-sheet header,html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .h3-sheet .h3-furniture-search{margin-bottom:6px}
+html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .h3-sheet .h3-furniture-search{padding:7px 12px}
+/* 摆放失败的提示原本居中，会被左侧一列盖住开头。 */
+html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .home3d:has(.h3-sheet,.h3-object-bar) .h3-status:has(.error){left:calc(max(12px,var(--safe-left,0px)) + 280px);top:calc(var(--chrome-top,0px) + 174px)}

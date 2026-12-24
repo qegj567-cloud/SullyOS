@@ -136,3 +136,5 @@
     .gg-header { padding-top: .15rem; padding-bottom: .15rem; }
     .gg-canvas { max-width: 10rem; }
 }
+/* 横屏弹出键盘：iOS 的 fixed 和 dvh 仍按整个窗口算，这里只用键盘上方的高度 */
+:where(html[data-sully-short] body.ios-keyboard-open) .gg-table { top: 0; margin-block: 4px auto; max-height: calc(var(--visual-viewport-height, 100dvh) - 8px); }

@@ -394,7 +394,7 @@ const JournalAppearancePanel: React.FC<Pick<JournalAppearanceButtonProps, 'previ
                     </section>
                 </div>
 
-                <div className="sticky bottom-0 grid grid-cols-[auto_1fr_1fr] gap-2 border-t border-stone-200/80 bg-[#fbfaf8]/95 px-5 pb-1 pt-3 backdrop-blur">
+                <div className="sticky short-kb:static bottom-0 grid grid-cols-[auto_1fr_1fr] gap-2 border-t border-stone-200/80 bg-[#fbfaf8]/95 px-5 pb-1 pt-3 backdrop-blur">
                     <button
                         onClick={() => setConfirmReset(true)}
                         className="flex h-12 items-center gap-1.5 rounded-2xl bg-stone-100 px-3 text-xs font-bold text-stone-600"

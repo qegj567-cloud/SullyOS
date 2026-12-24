@@ -192,7 +192,7 @@ const DateSettings: React.FC<DateSettingsProps> = ({ char, onBack, experience, o
 
     return (
         <div ref={pageRef} className="h-full min-h-0 w-full px-0 bg-slate-50 text-slate-800 flex flex-col overflow-hidden">
-            <header className="sully-side-inset bg-white shrink-0 z-20" style={{ paddingTop: 'var(--chrome-top)' }}>
+            <header className="sully-side-inset short-kb:[&>*]:hidden bg-white shrink-0 z-20" style={{ paddingTop: 'var(--chrome-top)' }}>
                 <div className="h-16 flex items-center justify-between px-4 border-b border-slate-200">
                     <button aria-label="返回" onClick={onBack} className="min-h-11 min-w-11 p-2 -ml-2 text-slate-600 active:scale-95 transition-transform">
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
@@ -208,7 +208,7 @@ const DateSettings: React.FC<DateSettingsProps> = ({ char, onBack, experience, o
                 {previewOpen ? '收起场景预览' : '展开场景预览'}
             </button>
             {/* Live Preview Area */}
-            {previewOpen && <div className="-ml-[var(--safe-left,0px)] -mr-[var(--safe-right,0px)] h-64 bg-black relative overflow-hidden shrink-0 border-b border-slate-200">
+            {previewOpen && <div className="-ml-[var(--safe-left,0px)] -mr-[var(--safe-right,0px)] h-64 short:h-36 bg-black relative overflow-hidden shrink-0 border-b border-slate-200">
                 {readingAppearance.id!=='none'&&!char.dateAvatarOnly&&<div className="absolute inset-0 z-10 pl-[max(2rem,var(--safe-left,0px))] pr-[max(2rem,var(--safe-right,0px))] py-6 font-serif leading-8" style={{background:readingAppearance.background,color:readingAppearance.ink}}><small className="text-xs opacity-50">{readingAppearance.name} · 阅读预览</small><p className="mt-4">窗边的灯亮了，书页上留下了一小片暖色。</p><p>“今天读到哪里了？”</p><p>他把书签夹好，慢慢合上书。</p></div>}
                     <div className="absolute inset-0 bg-cover bg-center opacity-60" style={{ backgroundImage: dateBackgroundUrl ? `url("${dateBackgroundUrl}")` : 'none' }}></div>
                     <div className="absolute inset-0 flex items-end justify-center pointer-events-none">

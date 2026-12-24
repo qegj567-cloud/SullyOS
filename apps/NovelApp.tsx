@@ -402,7 +402,7 @@ const NovelApp: React.FC = () => {
         )}
         {(view === 'create' || view === 'settings') && (
             <div className="h-full w-full bg-slate-50 flex flex-col font-sans relative">
-                <div className="sully-side-bleed bg-white border-b border-slate-200 shrink-0 sticky top-0 z-20" style={{ paddingTop: 'var(--chrome-top)' }}>
+                <div className="sully-side-bleed short-kb:hidden bg-white border-b border-slate-200 shrink-0 sticky top-0 z-20" style={{ paddingTop: 'var(--chrome-top)' }}>
                     <div className="h-16 flex items-center justify-between px-4">
                     <button disabled={saving} onClick={() => { resetTempState(); setView(view === 'create' ? 'shelf' : settingsOrigin); }} className="text-slate-500 text-sm">取消</button>
                     <span className="font-bold text-slate-800">{view === 'create' ? '新建书稿' : '小说设定'}</span>

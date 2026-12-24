@@ -2264,7 +2264,7 @@ const Settings: React.FC = () => {
       )}
 
       {/* Header */}
-      {!floating && <div className="sully-side-bleed bg-[#fffefe] border-b border-slate-200 shrink-0 z-10 sticky top-0" style={{ paddingTop: 'var(--chrome-top)' }} {...(showSupport || amsgPage || showRealtimeModal || showUsage ? { inert: '' } : {})} aria-hidden={Boolean(showSupport || amsgPage || showRealtimeModal || showUsage) || undefined}>
+      {!floating && <div className="sully-side-bleed short-kb:!hidden bg-[#fffefe] border-b border-slate-200 shrink-0 z-10 sticky top-0" style={{ paddingTop: 'var(--chrome-top)' }} {...(showSupport || amsgPage || showRealtimeModal || showUsage ? { inert: '' } : {})} aria-hidden={Boolean(showSupport || amsgPage || showRealtimeModal || showUsage) || undefined}>
         <div className="flex items-center px-4 py-3">
         <div className="flex items-center gap-2 w-full">
             <BackButton onClick={closeApp} className="text-slate-600" />

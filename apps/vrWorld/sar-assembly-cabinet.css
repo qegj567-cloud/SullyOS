@@ -517,3 +517,5 @@
 .sarc-root.is-paper-surface .sarc-opening{background:#edf3f3}
 .sarc-root.is-paper-surface .sarc-result__actions button{box-shadow:none}
 .sarc-root.is-paper-surface .sarc-result__actions button.is-primary{background:#666b8f;box-shadow:none}
+/* 横屏键盘弹出时，浮层只铺到键盘上沿，内容整体滚动。 */
+html[data-sully-short] body.ios-keyboard-open .sarc-root{max-height:var(--visual-viewport-height,100dvh)}

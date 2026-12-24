@@ -67,6 +67,10 @@
     color: var(--ink);
     box-shadow: 0 2px 8px rgba(89, 63, 70, 0.08);
 }
+/* 横过来的手机弹出键盘后只剩一百多像素，顶栏和底栏让给输入框。 */
+html[data-sully-short] body.ios-keyboard-open .bank-cafe :is(.cafe-head, .cafe-nav) {
+    display: none;
+}
 .bank-cafe .cafe-nav {
     justify-content: space-around;
     padding-bottom: calc(var(--safe-bottom, 0px) + 6px);

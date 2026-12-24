@@ -747,7 +747,7 @@ ${buildSparkCommentHistory(post)}
     // 1. Feed Item (Glassmorphism)
     const renderFeedItem = (post: SocialPost) => (
         <div key={post.id} onClick={() => handleOpenPost(post)} className="min-w-0 bg-white/70 backdrop-blur-md rounded-2xl overflow-hidden shadow-sm hover:shadow-lg transition-all cursor-pointer active:scale-[0.98] border border-white/50 relative group">
-            <div className="aspect-[4/5] w-full flex items-center justify-center relative overflow-hidden" style={{ background: post.bgStyle }}>
+            <div className="aspect-[4/5] short:max-h-[55dvh] w-full flex items-center justify-center relative overflow-hidden" style={{ background: post.bgStyle }}>
                 {/* Decorative Overlay for "Premium" look */}
                 <div className="absolute inset-0 bg-white/5 backdrop-blur-[1px]"></div>
                 <div className="relative z-10 text-6xl drop-shadow-xl filter saturate-150 transform transition-transform group-hover:scale-110 duration-500">{codepointToEmoji(post.images[0])}</div>
@@ -791,7 +791,7 @@ ${buildSparkCommentHistory(post)}
                 */}
                 <div className="sully-side-inset flex-1 w-full h-full flex flex-col animate-slide-up relative overflow-hidden">
                     {/* Header —— 自理安全区：--chrome-top 让开刘海和 SullyOS 状态栏（非刘海设备保底 12px） */}
-                    <div className="sully-side-bleed flex items-center justify-between px-4 bg-white/60 backdrop-blur-xl border-b border-white/20 shrink-0 relative z-20" style={{ paddingTop: 'max(12px, var(--chrome-top))', paddingBottom: '12px' }}>
+                    <div className="sully-side-bleed short-kb:!hidden flex items-center justify-between px-4 bg-white/60 backdrop-blur-xl border-b border-white/20 shrink-0 relative z-20" style={{ paddingTop: 'max(12px, var(--chrome-top))', paddingBottom: '12px' }}>
                         <BackButton onClick={handleClosePost} className="text-slate-800" />
                         <div className="flex items-center gap-2">
                             <TokenImg value={selectedPost.authorAvatar} className="w-8 h-8 rounded-full object-cover border border-white/50" />
@@ -803,7 +803,7 @@ ${buildSparkCommentHistory(post)}
                     {/* Scrollable Area */}
                     <div ref={detailScrollRef} className="flex-1 overflow-y-auto no-scrollbar pb-24">
                         {/* Main Visual */}
-                        <div className="w-full aspect-square flex items-center justify-center text-[8rem] relative overflow-hidden" style={{ background: selectedPost.bgStyle }}>
+                        <div className="w-full aspect-square short:max-h-[60dvh] flex items-center justify-center text-[8rem] relative overflow-hidden" style={{ background: selectedPost.bgStyle }}>
                             <div className="absolute inset-0 bg-gradient-to-b from-transparent to-black/10"></div>
                             {/* Removed animate-bounce-slow to prevent reflow jitter */}
                             <div className="relative z-10 drop-shadow-2xl filter saturate-125">{codepointToEmoji(selectedPost.images[0])}</div>
@@ -965,9 +965,9 @@ ${buildSparkCommentHistory(post)}
 
             {/* --- Create Post Modal (Full Screen Overlay) --- */}
             {isCreateOpen && (
-                <div className="sully-side-inset absolute inset-0 z-50 bg-white flex flex-col animate-slide-up">
+                <div className="sully-side-inset absolute inset-0 z-50 bg-white flex flex-col short-kb:!block short-kb:!overflow-y-auto animate-slide-up">
                     {/* Create Header —— 自理安全区：外层扛 chrome-top + 背景，内层保持 h-14 内容栏（同主栏，避开 border-box 吃 padding） */}
-                    <div className="sully-side-bleed sticky top-0 z-20 bg-white border-b border-slate-50" style={{ paddingTop: 'var(--chrome-top)' }}>
+                    <div className="sully-side-bleed sticky short-kb:!static top-0 z-20 bg-white border-b border-slate-50" style={{ paddingTop: 'var(--chrome-top)' }}>
                         <div className="h-14 flex items-center justify-between px-4">
                             <button onClick={() => setIsCreateOpen(false)} className="text-slate-600 text-sm font-bold px-2 py-1">取消</button>
                             <span className="text-sm font-bold text-slate-800">发布笔记</span>
@@ -1021,7 +1021,7 @@ ${buildSparkCommentHistory(post)}
                 {/* Top Nav - Glass —— 自理安全区：外层扛 chrome-top + 背景（无固定高度，padding 正常撑开到刘海/灵动岛下），
                     内层保持 h-11 内容栏、文字居中。不能把 paddingTop 直接加到 h-11 上：border-box 会把 padding 吃进
                     固定高度，content-box 塌成 0，文字被挤到白条下沿、跨在白/渐变交界上被劈开。sticky 必须留在外层。 */}
-                <div className="sully-side-bleed sticky top-0 z-30 bg-white/60 backdrop-blur-xl border-b border-white/20" style={{ paddingTop: 'var(--chrome-top)' }}>
+                <div className="sully-side-bleed short-kb:!hidden sticky top-0 z-30 bg-white/60 backdrop-blur-xl border-b border-white/20" style={{ paddingTop: 'var(--chrome-top)' }}>
                     <div className="h-11 flex items-center justify-between px-4">
                         <BackButton onClick={closeApp} className="text-slate-800" />
                         <div className="flex gap-6 text-base font-bold text-slate-300">
@@ -1158,7 +1158,7 @@ ${buildSparkCommentHistory(post)}
                                 <div className="columns-2 gap-2 space-y-2">
                                     {feed.filter(p => profileTab === 'notes' ? (p.authorType === 'user' || (!p.authorType && p.authorName === socialProfile.name)) : p.isCollected).map(post => (
                                         <div key={post.id} onClick={() => handleOpenPost(post)} className="break-inside-avoid bg-white rounded-xl overflow-hidden shadow-sm border border-slate-100 cursor-pointer">
-                                            <div className="aspect-[4/5] flex items-center justify-center text-4xl" style={{ background: post.bgStyle }}>{codepointToEmoji(post.images[0])}</div>
+                                            <div className="aspect-[4/5] short:max-h-[55dvh] w-full flex items-center justify-center text-4xl" style={{ background: post.bgStyle }}>{codepointToEmoji(post.images[0])}</div>
                                             <div className="p-3">
                                                 <h4 className="text-xs font-bold text-slate-800 line-clamp-2 leading-tight">{post.title}</h4>
                                                 <div className="flex justify-between items-center mt-2">
@@ -1181,7 +1181,7 @@ ${buildSparkCommentHistory(post)}
                 </div>
 
                 {/* Bottom Navigation - Floating Glass Island (Only shown when not creating) */}
-                <div className="absolute bottom-6 left-1/2 -translate-x-1/2 w-[90%] h-16 bg-white/80 backdrop-blur-2xl rounded-full shadow-[0_8px_32px_rgba(0,0,0,0.12)] border border-white/50 flex items-center justify-around z-40">
+                <div className="absolute bottom-6 short-kb:hidden left-1/2 -translate-x-1/2 w-[90%] h-16 bg-white/80 backdrop-blur-2xl rounded-full shadow-[0_8px_32px_rgba(0,0,0,0.12)] border border-white/50 flex items-center justify-around z-40">
                     <button onClick={() => { setActiveTab('home'); trackEvent('切换 Spark 主标签', { tab: 'home' }); }} className={`text-sm font-medium flex flex-col items-center justify-center gap-0.5 transition-all w-12 h-12 rounded-full ${activeTab === 'home' ? 'text-slate-900 bg-white shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}>
                         <House size={24} weight={activeTab === 'home' ? 'fill' : 'regular'} />
                     </button>

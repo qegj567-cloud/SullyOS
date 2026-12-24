@@ -166,3 +166,16 @@ html[data-sully-short] .homely-scene .homely-chat{right:max(12px,var(--safe-righ
 html[data-sully-short] .homely-scene .homely-chat-open{right:max(20px,var(--safe-right,0px))}
 html[data-sully-short] .homely-drawer-backdrop{padding-left:max(12px,var(--safe-left,0px));padding-right:max(12px,var(--safe-right,0px))}
 html[data-sully-short] .homely-scene .home-life-overlay:not(.homely-chat){padding-bottom:var(--homely-clearance)}
+
+/* 小手机上到顶栏、下到导航，外壳边框收薄，高度让给聊天。 */
+html[data-sully-short] .homely-scene .home-phone{height:calc(100% - var(--homely-clearance) - var(--chrome-top,0px) - 2px);padding-bottom:6px}
+html[data-sully-short] .homely-scene .home-phone-top{height:32px}
+html[data-sully-short] .homely-scene .home-phone-homebar{margin-top:5px}
+/* 横屏弹出键盘后只剩一百多像素，收起导航和角落的入口，面板与小手机只留记录和输入框。 */
+html[data-sully-short] body.ios-keyboard-open .homely-desktop{--homely-clearance:4px}
+html[data-sully-short] body.ios-keyboard-open .homely-desktop :is(.homely-launcher,.homely-heading,.homely-moments,.home-phone-launch,.home-phone-top,.home-phone-homebar,.home-life-sheet header,.homely-drawer header){display:none}
+html[data-sully-short] body.ios-keyboard-open .homely-scene .home-phone{padding:6px}
+html[data-sully-short] body.ios-keyboard-open .homely-scene .homely-chat{top:var(--chrome-top,0px)}
+html[data-sully-short] body.ios-keyboard-open .homely-scene .homely-chat .home-chat-compose{padding:6px 10px}
+html[data-sully-short] body.ios-keyboard-open .homely-drawer-backdrop{padding-top:var(--chrome-top,0px);padding-bottom:4px}
+html[data-sully-short] body.ios-keyboard-open .homely-drawer{max-height:100%;padding-block:8px}

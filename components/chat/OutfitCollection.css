@@ -3,3 +3,5 @@
 .decoration-current .decoration-outfit-toggle{position:absolute;right:10px;top:156px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:56px;height:56px;border:1px solid #e2dfe7;border-radius:50%;box-shadow:0 4px 16px #28203213;background:#fff;color:#42404a;font-size:10px}.decoration-outfit-toggle svg{width:21px;height:21px}.decoration-current .decoration-outfit-toggle[aria-expanded=true]{background:#eeebf4}
 @media(max-width:420px){.decoration-current .decoration-outfit-toggle{top:204px}}
 @media(min-width:760px){.decoration-current .decoration-outfit-toggle{top:90px;right:294px}}
+/* 横屏弹出键盘：iOS 的 fixed 和 dvh 仍按整个窗口算，这里只用键盘上方的高度 */
+:where(html[data-sully-short] body.ios-keyboard-open) .outfit-collection{margin-block:0 auto;height:var(--visual-viewport-height, 100dvh)}:where(html[data-sully-short] body.ios-keyboard-open) .outfit-collection>header{display:none}:where(html[data-sully-short] body.ios-keyboard-open) .outfit-collection-tools{padding-top:8px}

@@ -2851,7 +2851,7 @@ ${olderText}
                 {/* 顶部留白：让开安全区和 SullyOS 状态栏，不自己画时间电量 */}
                 <div className="shrink-0" data-statusbar-tone={t.dark ? 'light' : undefined} style={{ height: 'calc(var(--chrome-top) + 0.5rem)' }} />
                 {/* 顶栏：返回 + logo + 服务名 + 删除 */}
-                <div className="shrink-0 h-14 flex items-center justify-between px-3" style={{ borderBottom: `1px solid ${hairline}` }}>
+                <div className="shrink-0 h-14 short:h-11 short-kb:hidden flex items-center justify-between px-3" style={{ borderBottom: `1px solid ${hairline}` }}>
                     <button onClick={() => setActiveAppId('aiagent')} className="w-9 h-9 -ml-1 rounded-full flex items-center justify-center active:scale-90 transition" style={{ color: t.text }}>
                         <CaretLeft size={18} weight="bold" />
                     </button>
@@ -2884,7 +2884,7 @@ ${olderText}
                 {showTavernStyle && (
                     <div className="absolute inset-0 z-[80] flex items-end justify-center" onClick={() => setShowTavernStyle(false)}>
                         <div className="absolute inset-0 bg-black/40" />
-                        <div className="relative w-full max-w-sm m-3 mb-6 rounded-2xl overflow-hidden bg-[#1c1d22] border border-white/10" onClick={e => e.stopPropagation()}>
+                        <div className="relative w-full max-w-sm m-3 mb-6 rounded-2xl overflow-hidden short:max-h-[calc(100%-2.25rem)] short:overflow-y-auto bg-[#1c1d22] border border-white/10" onClick={e => e.stopPropagation()}>
                             <div className="px-4 py-2.5 text-[12px] text-white/50 border-b border-white/10">阅读皮肤</div>
                             <div className="grid grid-cols-2 gap-2 p-3">
                                 {TAVERN_STYLES.map(st => (
@@ -2901,8 +2901,8 @@ ${olderText}
                     </div>
                 )}
                 {isTavern && card && (
-                    <div className="px-4 pt-2 pb-1 shrink-0">
-                        <div className="rounded-2xl p-3 flex items-start gap-3" style={{ background: `${t.accent}1a`, border: `1px solid ${hairline}` }}>
+                    <div className="px-4 pt-2 pb-1 short-kb:hidden shrink-0">
+                        <div className="rounded-2xl p-3 short:py-1.5 flex items-start gap-3" style={{ background: `${t.accent}1a`, border: `1px solid ${hairline}` }}>
                             <div className="text-2xl shrink-0">{card.emoji}</div>
                             <div className="min-w-0 flex-1">
                                 <div className="text-[12.5px] font-semibold flex items-center gap-1.5 flex-wrap" style={{ color: t.text }}>
@@ -2911,13 +2911,13 @@ ${olderText}
                                     {card.basedOnUser ? <span className="text-[8.5px] px-1.5 py-0.5 rounded-full" style={{ background: `${t.accent}26`, color: t.accent }}>⚑ 照着你捏的</span>
                                         : card.basedOn ? <span className="text-[8.5px] px-1.5 py-0.5 rounded-full" style={{ background: `${t.accent}26`, color: t.accent }}>⚑ 照着「{card.basedOn}」捏的</span> : null}
                                 </div>
-                                <div className="text-[10px] mt-0.5 line-clamp-2" style={{ color: t.sub }}>{card.persona}</div>
-                                {card.scenario && <div className="text-[10px] mt-1 line-clamp-2 italic" style={{ color: t.sub }}>场景：{card.scenario}</div>}
+                                <div className="text-[10px] mt-0.5 line-clamp-2 short:line-clamp-1" style={{ color: t.sub }}>{card.persona}</div>
+                                {card.scenario && <div className="text-[10px] mt-1 line-clamp-2 short:hidden italic" style={{ color: t.sub }}>场景：{card.scenario}</div>}
                             </div>
                         </div>
                     </div>
                 )}
-                <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3 no-scrollbar overscroll-contain min-h-0">
+                <div className="flex-1 overflow-y-auto px-4 py-3 short-kb:!py-0 space-y-3 no-scrollbar overscroll-contain min-h-0">
                     {/* 前情提要：长会话自动总结出的小说梗概（可展开被折叠的早期原文） */}
                     {!!s.summaries?.length && (
                         <div className="rounded-2xl p-3.5 space-y-2" style={{ background: `${t.accent}10`, border: `1px dashed ${t.accent}55` }}>
@@ -3011,7 +3011,7 @@ ${olderText}
                     <div ref={chatEndRef} />
                 </div>
                 {/* 自然推进：不用开口，让剧情自己往下走一轮 */}
-                <div className="shrink-0 w-full px-3 pt-2" style={{ borderTop: `1px solid ${hairline}` }}>
+                <div className="shrink-0 w-full px-3 pt-2 short-kb:hidden" style={{ borderTop: `1px solid ${hairline}` }}>
                     {aiGen.running || aiGen.failure
                         ? <GenerationStatus generation={aiGen} onRetry={() => retryAiSession(s)} layout="inline" tone={t.dark ? 'dark' : 'light'} />
                         : <button onClick={() => continueAiSession(s)}
@@ -3727,12 +3727,12 @@ ${olderText}
                             <CharacterGroupFilterBar characters={characters} groups={characterGroups} dark
                                 value={selectGroupId} onChange={(id) => { setSelectGroupId(id); setSelectPage(0); }}
                                 className="px-5 pt-1 shrink-0" />
-                            <div className="flex-1 min-h-0 px-5 grid grid-cols-2 grid-rows-3 gap-4 content-center pb-4 pt-2">
+                            <div className="flex-1 min-h-0 px-5 grid grid-cols-2 grid-rows-3 gap-4 content-center pb-4 pt-2 short:grid-rows-none short:auto-rows-max short:content-start short:gap-3 short:overflow-y-auto">
                                 {pageChars.map(c => (
                                     <div key={c.id} onClick={() => handleSelectChar(c)}
-                                        className="min-h-0 rounded-3xl border border-white/[0.07] bg-white/[0.03] backdrop-blur-xl p-4 flex flex-col items-center justify-center gap-3 cursor-pointer active:scale-95 transition group hover:border-violet-400/50 hover:shadow-[0_0_24px_rgba(157,124,255,0.25)] relative overflow-hidden">
+                                        className="min-h-0 rounded-3xl border border-white/[0.07] bg-white/[0.03] backdrop-blur-xl p-4 flex flex-col items-center justify-center gap-3 short:flex-row short:p-3 short:gap-4 cursor-pointer active:scale-95 transition group hover:border-violet-400/50 hover:shadow-[0_0_24px_rgba(157,124,255,0.25)] relative overflow-hidden">
                                         <div className="absolute -top-10 -right-10 w-28 h-28 rounded-full blur-3xl bg-violet-500/0 group-hover:bg-violet-500/20 transition" />
-                                        <div className="w-20 h-20 rounded-full p-[2px] border-2 border-white/15 group-hover:border-violet-400/70 transition-colors relative z-10 shrink-0">
+                                        <div className="w-20 h-20 short:w-14 short:h-14 rounded-full p-[2px] border-2 border-white/15 group-hover:border-violet-400/70 transition-colors relative z-10 shrink-0">
                                             <TokenImg value={c.avatar} className="w-full h-full rounded-full object-cover grayscale group-hover:grayscale-0 transition-all" />
                                         </div>
                                         <div className="text-center relative z-10">
@@ -3743,7 +3743,7 @@ ${olderText}
                                 ))}
                             </div>
                             {pageCount > 1 && (
-                                <div className="shrink-0 flex items-center justify-center gap-4 pb-6 pt-3">
+                                <div className="shrink-0 flex items-center justify-center gap-4 pb-6 pt-3 short:pb-3 short:pt-2">
                                     <button onClick={() => setSelectPage(Math.max(0, cur - 1))} disabled={cur === 0}
                                         className="w-9 h-9 rounded-full flex items-center justify-center text-white/80 bg-white/[0.05] border border-white/[0.08] active:scale-90 transition disabled:opacity-30 disabled:active:scale-100">
                                         <CaretLeft size={16} weight="bold" />
@@ -3831,7 +3831,7 @@ ${olderText}
                         </div>
                         {/* 引文面板 */}
                         <div className="px-6 pb-2">
-                            <div className="relative bg-slate-50 rounded-3xl px-5 pt-7 pb-5 max-h-[52vh] overflow-y-auto no-scrollbar">
+                            <div className="relative bg-slate-50 rounded-3xl px-5 pt-7 pb-5 max-h-[52vh] short:max-h-[40vh] overflow-y-auto no-scrollbar">
                                 <span className="absolute top-2 left-4 text-[42px] leading-none font-black select-none pointer-events-none" style={{ color: '#5f82ef' }}>“</span>
                                 <p className="relative text-[14.5px] leading-[2] text-slate-600 whitespace-pre-wrap px-2" style={{ fontFamily: "'Shippori Mincho','Noto Sans SC',serif" }}>
                                     {innerQuote}
@@ -4057,11 +4057,11 @@ ${olderText}
 
             {/* 新建联系人：查手机通体深色，这里用 App 自己的深色面板（同长按菜单），不用白底通用 Modal；底部「取消」是出口 */}
             {showContactModal && (
-                <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 animate-fade-in">
+                <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 short-kb:p-2 animate-fade-in">
                     <div className="absolute inset-0 bg-black/40" onClick={() => setShowContactModal(false)} />
-                    <div role="dialog" aria-modal="true" aria-label="添加联系人" className="relative w-full max-w-sm rounded-[28px] bg-[#1c1d22] border border-white/10 shadow-2xl p-5 space-y-4 text-white animate-slide-up">
-                        <h3 className="text-[16px] font-semibold text-center text-white/90">添加联系人</h3>
-                        <div>
+                    <div role="dialog" aria-modal="true" aria-label="添加联系人" className="relative w-full max-w-sm short:max-h-full short:overflow-y-auto rounded-[28px] bg-[#1c1d22] border border-white/10 shadow-2xl p-5 space-y-4 text-white animate-slide-up short-kb:!space-y-2 short-kb:!p-3">
+                        <h3 className="text-[16px] font-semibold text-center text-white/90 short-kb:hidden">添加联系人</h3>
+                        <div className="short-kb:hidden">
                             <label className="text-[10px] font-bold text-white/40 block mb-2">类型</label>
                             <div className="grid grid-cols-2 gap-2">
                                 {([

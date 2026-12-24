@@ -370,7 +370,7 @@ export const VRNovelReader: React.FC<{
             )}
             {editingAnnotation && (
                 <div
-                    className="fixed inset-0 z-[330] flex items-center justify-center bg-black/60 p-5 backdrop-blur-sm"
+                    className="fixed inset-0 z-[330] flex items-center justify-center bg-black/60 p-5 short-kb:!p-2 backdrop-blur-sm"
                     role="dialog"
                     aria-modal="true"
                     aria-label="编辑批注"
@@ -378,7 +378,7 @@ export const VRNovelReader: React.FC<{
                     onKeyDown={e => { if (e.key === 'Escape' && !saving) { e.stopPropagation(); setEditingAnnotation(null); } }}
                 >
                     <div
-                        className="w-full max-w-md rounded-2xl p-4 text-white shadow-2xl"
+                        className="w-full max-w-md rounded-2xl p-4 text-white shadow-2xl short:max-h-full short:overflow-y-auto"
                         style={{ background: 'linear-gradient(180deg,#1b1f33 0%,#121524 100%)', border: '1px solid rgba(255,255,255,.14)' }}
                         onClick={e => e.stopPropagation()}
                     >

@@ -66,3 +66,10 @@
 @media(max-width:420px){.decoration-current .decoration-composer-preview{padding:14px 10px 18px}.decoration-current .decoration-layout-orb{top:72px}.decoration-current .decoration-side-toggle{top:138px}.decoration-current .beauty-preset-preview{padding:0!important}}
 .decoration-avatar-target{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;margin-top:10px;border-radius:12px;background:#ebe9ef;flex-shrink:0}.decoration-draft .decoration-avatar-target button{min-height:34px;padding:4px 6px;border-radius:9px;background:transparent;color:#65606e;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.decoration-draft .decoration-avatar-target button[aria-pressed=true]{background:#fff;color:#222;font-weight:550;box-shadow:0 1px 4px #201a2a14}
 @media(prefers-reduced-motion:reduce){.decoration-current .decoration-composer-controls{transition:none}}
+/* 横过来的手机：预览和编辑区平分剩余高度，都不超出屏幕；预览加宽，上方的示例下拉框才看得到文字。弹出键盘时只留编辑区。 */
+:where(html[data-sully-short]) .decoration-maker .decoration-composer-preview{flex:1 1 0;min-height:0}
+:where(html[data-sully-short]) .decoration-maker .decoration-composer-preview>.beauty-preset-preview{width:min(100%,220px)}
+:where(html[data-sully-short]) .decoration-maker .decoration-composer-controls{flex:1 1 0;min-height:0;max-height:none}
+:where(html[data-sully-short] body.ios-keyboard-open) .decoration-maker .decoration-composer-preview{display:none}
+:where(html[data-sully-short] body.ios-keyboard-open) .decoration-draft{padding-bottom:0}
+:where(html[data-sully-short] body.ios-keyboard-open) .decoration-draft>header{padding-block:0}

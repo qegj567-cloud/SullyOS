@@ -24,3 +24,6 @@
 .home-figure-studio p,.home-figure-studio button>span+span{color:var(--animal-text-color-secondary)}
 @media(max-width:799px){.home-figure-editor .home-figure-editor-header{padding:10px 14px;gap:10px;min-height:68px}.home-figure-editor-header>strong{font-size:14px}.home-figure-editor .home-figure-save{font-size:12px;padding:0 15px;min-height:40px}.home-figure-studio>header{padding:16px}.home-figure-studio>header h2{font-size:16px}}
 @media(prefers-reduced-motion:reduce){.home-figure-editor .home-figure-save,.home-figure-studio>div button{transition:none}}
+html[data-sully-short] .home-figure-editor .home-figure-editor-header{min-height:48px;padding:2px 14px;gap:14px}
+/* 横屏弹出键盘后只剩一百多像素，先把输入框所在的选项区留下。 */
+html[data-sully-short] body.ios-keyboard-open :is(.home-figure-editor-header,.home-figure-editor .creator-history,.home-figure-editor .creator-categories,.home-figure-editor .creator-edit-tools){display:none}

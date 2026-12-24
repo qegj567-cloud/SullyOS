@@ -4060,7 +4060,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
              )}
 
 
-             {homePhone ? <header className="home-phone-chat-header">
+             {homePhone ? <header className="home-phone-chat-header short-kb:!hidden">
                  <span className="home-phone-chat-avatar" aria-hidden="true">{char.name.slice(0, 1)}</span>
                  <div><strong>{chatCharacterDisplayName(char)}</strong><small>{isTyping || instantChatPending ? '正在输入…' : '在家，也想给你发消息'}</small></div>
                  <button onClick={handleManualTrigger} disabled={isTyping} aria-label="让对方回复">↗</button>
@@ -4100,7 +4100,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
              />}
 
             <StreamingVoiceBar state={streamingVoice.state} onStop={stopStreamingVoice} />
-            <div ref={scrollRef} {...tailProfileGesture} onScroll={handleChatScroll} onClick={() => setShowPanel('none')} className="sully-chat-messages flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain pt-6 pb-6 no-scrollbar" style={{ backgroundImage: activeTheme.type === 'custom' && activeTheme.user.backgroundImage ? 'none' : undefined }}>
+            <div ref={scrollRef} data-panel-open={showPanel !== 'none' || undefined} {...tailProfileGesture} onScroll={handleChatScroll} onClick={() => setShowPanel('none')} className="sully-chat-messages flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain pt-6 pb-6 no-scrollbar" style={{ backgroundImage: activeTheme.type === 'custom' && activeTheme.user.backgroundImage ? 'none' : undefined }}>
                 <ChatSubtitleLayer enabled={translationEnabled && translationExpanded && translationStyle === 'subtitle'} settings={subtitleSettings}>
                 {browsingHistory && (
                     <ChatHistoryReturnBar onBackToCurrent={handleBackToCurrent}
@@ -4264,7 +4264,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 </ChatSubtitleLayer>
             </div>
 
-            <div className="relative z-40">
+            <div className="relative z-40 short:flex short:flex-col short:min-h-0">
                 {mcdActivated && (
                     <div data-chat-strip="mcd" className="flex items-center justify-between px-4 py-1.5 bg-yellow-50 border-b border-yellow-200 text-xs sully-chat-strip">
                         <div className="flex items-center gap-1.5 text-yellow-700 font-bold sully-chat-strip-title">
@@ -4413,9 +4413,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                             className="absolute top-0 left-0 right-0 h-[2px] pointer-events-none"
                             style={{ background: 'linear-gradient(90deg, transparent, #6366f1, #a5b4fc, #6366f1, transparent)' }}
                         />
-                        <div className="px-6 pt-7 pb-4 text-center sully-chat-dialog-header">
+                        <div className="px-6 pt-7 pb-4 short:pt-4 short:pb-2 text-center sully-chat-dialog-header">
                             <div
-                                className="w-14 h-14 mx-auto rounded-2xl flex items-center justify-center mb-3 sully-chat-dialog-icon"
+                                className="w-14 h-14 mx-auto rounded-2xl flex short:hidden items-center justify-center mb-3 sully-chat-dialog-icon"
                                 style={{
                                     background: 'linear-gradient(135deg, rgba(99,102,241,0.12), rgba(129,140,248,0.06))',
                                     border: '1px solid rgba(99,102,241,0.15)',
@@ -4733,9 +4733,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                                 style={{ background: 'linear-gradient(90deg, transparent, #10b981, #6ee7b7, #10b981, transparent)' }}
                             />
                             {/* 头部 */}
-                            <div className="px-6 pt-7 pb-4 text-center sully-chat-dialog-header">
+                            <div className="px-6 pt-7 pb-4 short:pt-4 short:pb-2 text-center sully-chat-dialog-header">
                                 <div
-                                    className="w-14 h-14 mx-auto rounded-2xl flex items-center justify-center mb-3 sully-chat-dialog-icon"
+                                    className="w-14 h-14 mx-auto rounded-2xl flex short:hidden items-center justify-center mb-3 sully-chat-dialog-icon"
                                     style={{
                                         background: 'linear-gradient(135deg, rgba(16,185,129,0.15), rgba(52,211,153,0.08))',
                                         boxShadow: 'inset 0 1px 2px rgba(255,255,255,0.9), 0 4px 16px rgba(16,185,129,0.2)',

@@ -553,3 +553,6 @@
     .st-groups > button { grid-column: 2; grid-row: 1; }
     .st-groups .st-picker-panel { grid-column: 1 / -1; }
 }
+/* 横屏弹出键盘：iOS 的 fixed 和 dvh 仍按整个窗口算，这里只用键盘上方的高度 */
+:where(html[data-sully-short] body.ios-keyboard-open) .st-library { max-height: var(--visual-viewport-height, 100dvh); padding-block: 8px 0; }
+:where(html[data-sully-short] body.ios-keyboard-open) .st-library > :is(.st-top, .st-tabs) { display: none; }

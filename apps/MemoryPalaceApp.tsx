@@ -3199,6 +3199,7 @@ export default function MemoryPalaceApp() {
                     >
                         <div
                             onClick={e => e.stopPropagation()}
+                            className="short:max-h-full short:!overflow-y-auto"
                             style={{
                                 width: '100%', maxWidth: 360,
                                 borderRadius: 28, overflow: 'hidden',
@@ -4441,6 +4442,7 @@ export default function MemoryPalaceApp() {
 
                     return (
                         <div
+                            className="short-kb:!max-h-[var(--visual-viewport-height,100dvh)]"
                             style={{
                                 position: 'fixed', inset: 0, zIndex: 210,
                                 display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -4452,6 +4454,7 @@ export default function MemoryPalaceApp() {
                         >
                             <div
                                 onClick={e => e.stopPropagation()}
+                                className="short:!h-[calc(var(--visual-viewport-height,100dvh)_-_24px)]"
                                 style={{
                                     width: '100%', maxWidth: 420, height: 'min(82dvh, 720px)', maxHeight: 'calc(100dvh - 24px)',
                                     minHeight: 0,
@@ -4474,7 +4477,7 @@ export default function MemoryPalaceApp() {
                                             <Icon name="x" size={18} />
                                         </button>
                                     </div>
-                                    <div style={{ fontSize: 11, color: '#7c3aed' }}>{char.name} · 点击一条消息，再选择「设为起点 / 终点」</div>
+                                    <div className="short-kb:!hidden" style={{ fontSize: 11, color: '#7c3aed' }}>{char.name} · 点击一条消息，再选择「设为起点 / 终点」</div>
 
                                     <SearchField
                                         className="mt-2.5"
@@ -4644,6 +4647,7 @@ export default function MemoryPalaceApp() {
                     >
                         <div
                             onClick={e => e.stopPropagation()}
+                            className="short:!max-h-full"
                             style={{
                                 width: '100%', maxWidth: 380, maxHeight: '82vh',
                                 display: 'flex', flexDirection: 'column', overflow: 'hidden',
@@ -4652,8 +4656,8 @@ export default function MemoryPalaceApp() {
                                 boxShadow: '0 20px 50px -20px rgba(15,23,42,0.35)',
                             }}
                         >
-                            <div style={{ padding: '26px 24px 14px', textAlign: 'center' }}>
-                                <div style={{
+                            <div className="short:!pt-3" style={{ padding: '26px 24px 14px', textAlign: 'center' }}>
+                                <div className="short:!hidden" style={{
                                     width: 54, height: 54, margin: '0 auto 12px', borderRadius: 18,
                                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                                     background: 'linear-gradient(135deg, rgba(124,58,237,0.14), rgba(167,139,250,0.06))',
@@ -5600,6 +5604,7 @@ export default function MemoryPalaceApp() {
                                 setAnticipationDraft('');
                             }
                         }}
+                        className="short-kb:!max-h-[var(--visual-viewport-height,100dvh)]"
                         style={{
                             position: 'fixed', inset: 0, zIndex: 120,
                             background: 'rgba(15,23,42,0.42)', backdropFilter: 'blur(4px)',
@@ -5609,6 +5614,7 @@ export default function MemoryPalaceApp() {
                     >
                         <div
                             onClick={e => e.stopPropagation()}
+                            className="short:max-h-full short:overflow-y-auto"
                             style={{
                                 width: '100%', maxWidth: 520, padding: 18,
                                 borderRadius: 22, background: 'white',

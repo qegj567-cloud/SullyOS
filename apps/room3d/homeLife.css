@@ -13,3 +13,9 @@
 @media(min-width:900px){.home-life-overlay{justify-content:flex-end;align-items:center;padding:24px max(24px,var(--safe-right,0px)) 24px max(24px,var(--safe-left,0px))}.home-life-sheet{width:420px;max-height:88%}}
 @media(max-width:600px){.home-life-overlay{padding:8px 8px calc(var(--safe-bottom,0px) + 8px)}.home-life-sheet{max-height:82%;border-radius:24px}.home-record-list{scrollbar-width:none}.home-life-sheet header{padding:14px 18px 8px}.home-life-sheet h2{font-size:18px}.home-menu-grid>button{min-height:94px;padding:14px 8px}.home-life-hint{font-size:10px}}
 @media(prefers-reduced-motion:reduce){.home-life-overlay,.home-life-sheet,.home-life-hint,.home-typing span{animation:none}.home-record-list{scroll-behavior:auto}}
+/* 横过来的手机：面板用满顶栏以下的高度；弹出键盘后收起标题，留给记录和输入框。 */
+html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .home-life-sheet{max-height:calc(100% - var(--chrome-top,0px))}
+html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .home-life-sheet header{padding:10px 20px 6px}
+html[data-sully-short] body.ios-keyboard-open .home-island:not(.homely-scene,.homely-desktop) .home-life-overlay{padding-block:4px}
+html[data-sully-short] body.ios-keyboard-open .home-island:not(.homely-scene,.homely-desktop) .home-life-sheet header{display:none}
+html[data-sully-short] body.ios-keyboard-open .home-island:not(.homely-scene,.homely-desktop) .home-record-list{min-height:0}

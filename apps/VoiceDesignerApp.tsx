@@ -437,7 +437,7 @@ const VoiceDesignerEditor: React.FC = () => {
   return (
     <div className="h-full w-full bg-gradient-to-b from-violet-50 to-white flex flex-col">
       {/* Header */}
-      <header className="sully-side-bleed px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-white/80 backdrop-blur-sm shrink-0" style={{ paddingTop: 'max(0.75rem, var(--chrome-top))' }}>
+      <header className="sully-side-bleed short-kb:!hidden px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-white/80 backdrop-blur-sm shrink-0" style={{ paddingTop: 'max(0.75rem, var(--chrome-top))' }}>
         <div>
           <h2 className="text-sm font-bold text-slate-800">捏声音</h2>
           <p className="text-[10px] text-slate-400">
@@ -453,7 +453,7 @@ const VoiceDesignerEditor: React.FC = () => {
       </header>
 
       {/* Tabs */}
-      <div className="sully-side-bleed flex border-b border-slate-100 bg-white/60 shrink-0">
+      <div className="sully-side-bleed short-kb:!hidden flex border-b border-slate-100 bg-white/60 shrink-0">
         <button onClick={() => { setTab('mix'); trackEvent('切换捏声音标签页', { tab: 'mix' }); }} className={`flex-1 py-2.5 text-xs font-semibold transition-colors relative ${tab === 'mix' ? 'text-violet-600' : 'text-slate-400'}`}>
           混合音色
           {tab === 'mix' && <div className="absolute bottom-0 left-1/4 w-1/2 h-0.5 bg-violet-500 rounded-full" />}
@@ -686,7 +686,7 @@ const VoiceDesignerEditor: React.FC = () => {
       {/* Voice Picker Modal */}
       {showVoicePicker && (
         <div className="absolute inset-0 z-50 bg-black/40 flex items-end">
-          <div className="sully-side-inset bg-white w-full rounded-t-3xl max-h-[70%] flex flex-col animate-slide-up">
+          <div className="sully-side-inset bg-white w-full rounded-t-3xl max-h-[70%] short:max-h-[94%] flex flex-col animate-slide-up">
             <div className="p-4 border-b border-slate-100 flex items-center justify-between shrink-0">
               <span className="text-sm font-bold text-slate-700">选择音色</span>
               <button onClick={() => setShowVoicePicker(false)} className="text-xs px-3 py-1 bg-slate-100 rounded-full">关闭</button>

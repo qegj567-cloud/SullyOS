@@ -375,6 +375,12 @@ export const installIOSStandaloneWorkaround = () => {
         const target = event.target as Element | null;
         // textarea 有自己的原生滚动与选区手势，不能按外层背景拦截。
         if (target?.closest('textarea, input, [contenteditable="true"], .overflow-y-auto')) return;
+        // 横过来的手机上，不少弹层只在这时才变成可滚的（样式写在 short: 或 CSS 里，没有上面那个类名），按实际能不能滚放行。
+        if (document.documentElement.hasAttribute('data-sully-short')) {
+            for (let node = target; node; node = node.parentElement) {
+                if (node.scrollHeight > node.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(node).overflowY)) return;
+            }
+        }
         event.preventDefault();
     };
 

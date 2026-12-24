@@ -68,7 +68,7 @@ export default function SettingsDetailPage({ isOpen, hidden = false, title, clas
     >
       {embedded ? (title ? <header className="amsg-embedded-header"><h2 id={titleId}>{title}</h2></header> : null) : <header className="amsg-detail-header sully-side-bleed">
         {/* 和设置首页顶栏同一个样子：左上返回键 + 左对齐标题 */}
-        <div className="amsg-detail-header-inner flex items-center gap-2 px-4 py-3">
+        <div className="amsg-detail-header-inner flex items-center gap-2 px-4 py-3 short:py-0.5">
           <BackButton onClick={headerBackExits ? onClose : goBack} className="amsg-back text-slate-600" />
           <h2 id={titleId} className="min-w-0 truncate text-xl font-medium text-slate-700 tracking-wide">{title}</h2>
         </div>

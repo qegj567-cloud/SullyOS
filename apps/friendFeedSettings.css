@@ -138,3 +138,7 @@
     .ff-settings-navigation:hover > svg:last-child, .ff-setting-link:hover > svg { transform: translateX(2px); }
     .ff-settings-navigation > svg, .ff-setting-link > svg { transition: transform .16s ease; }
 }
+
+/* 横屏键盘弹出时收起顶栏，保存按钮跟着正文滚动，把高度让给输入框。 */
+html[data-sully-short] body.ios-keyboard-open .friend-feed[data-theme] > :is(.ff-classic-header,.ff-social-header,.friend-feed-header) { display: none; }
+html[data-sully-short] body.ios-keyboard-open .friend-feed .ff-settings-page > .friend-feed-form-actions { position: static; }

@@ -187,6 +187,17 @@ html body .sully-journal-root.sully-journal-root .sully-journal-appearance-butto
   pointer-events:auto!important;
   position:relative!important;
   z-index:2147483000!important;
+}
+/* 横过来的手机弹出键盘后只剩一百多像素，书写页暂时收起顶栏、把高度留给正文；收起键盘即恢复，返回和主题入口不会丢。 */
+html[data-sully-short] body.ios-keyboard-open .sully-journal-root.sully-journal-root .sully-journal-editor-header{display:none!important}
+html[data-sully-short] body.ios-keyboard-open .sully-journal-root.sully-journal-root .sully-journal-editor-stage{margin:0!important;padding-top:var(--chrome-top,0px)!important}
+html[data-sully-short] body.ios-keyboard-open .sully-journal-root.sully-journal-root .sully-journal-spread{padding:0!important}
+html[data-sully-short] body.ios-keyboard-open .sully-journal-root.sully-journal-root .sully-journal-page-content{padding:6px 24px!important}
+html[data-sully-short] body.ios-keyboard-open .sully-journal-root.sully-journal-root .sully-journal-page-meta{display:none!important}
+/* 「午夜」主题宽度 720 以上时工具栏固定在右侧，横屏时让开角色页和右侧刘海。 */
+@media(min-width:720px){
+html[data-sully-short] .sully-journal-root.sully-journal-theme-midnight .sully-journal-editor-stage{width:auto!important}
+html[data-sully-short] .sully-journal-root.sully-journal-theme-midnight .sully-journal-bottom-controls{right:calc(16px + var(--safe-right,0px))!important}
 }`;
 
 /* 邮局档案：横向信封、打字机索引卡、航空邮路。 */

@@ -334,13 +334,13 @@ export default function PersonalTodoModule({ allTasks, day, onSelectDay }: { all
                 <div
                     role="dialog"
                     aria-label={editing ? '编辑待办' : '新建待办'}
-                    className="fixed inset-0 z-[130] flex items-center justify-center p-4 animate-fade-in"
+                    className="fixed inset-0 z-[130] flex items-center justify-center short:items-start short:overflow-y-auto p-4 animate-fade-in"
                     style={{ background: 'var(--lf-overlay, rgba(40,62,86,0.28))', backdropFilter: 'blur(4px)' }}
                     onClick={closeEditor}
                 >
                     <form
                         onClick={e => e.stopPropagation()}
-                        className="lf-hero-note w-full max-w-[350px] space-y-3 text-xs"
+                        className="lf-hero-note w-full max-w-[350px] space-y-3 text-xs short:my-auto"
                         onSubmit={async e => {
                             e.preventDefault();
                             if (!title.trim()) return;

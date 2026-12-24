@@ -649,7 +649,7 @@ export const PlayControls: React.FC<{
   onToggle: () => void;
   onNext: () => void;
 }> = ({ playing, loading, onPrev, onToggle, onNext }) => (
-  <div className="flex items-center justify-center gap-8 mt-3 mb-1">
+  <div className="flex items-center justify-center gap-8 mt-3 mb-1 short:mt-0">
     <button onClick={onPrev} className="p-2 rounded-full transition-all"
       style={{ color: C.muted }}>
       <SkipBack size={22} weight="fill" />

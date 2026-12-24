@@ -2390,7 +2390,7 @@ const GroupChat: React.FC = () => {
                     setVoiceDialogueLines(lines);
                 }}>{selectionMode ? `为所选角色消息配音` : '选择消息配音'}</button>
             </div>}
-            <div className="sully-chat-messages flex-1 overflow-y-auto overflow-x-hidden pt-6 pb-6 no-scrollbar" ref={scrollRef} onScroll={handleChatScroll} onClick={() => { if (inputPreferences.autoReply) setShowPanel('none'); }}>
+            <div className="sully-chat-messages flex-1 overflow-y-auto overflow-x-hidden pt-6 pb-6 no-scrollbar" data-panel-open={showPanel !== 'none' || undefined} ref={scrollRef} onScroll={handleChatScroll} onClick={() => { if (inputPreferences.autoReply) setShowPanel('none'); }}>
                 <ChatSubtitleLayer enabled={Object.keys(subtitleScopes).length > 0} scopedSettings={subtitleScopes}>
                 {browsingHistory && <ChatHistoryReturnBar onBackToCurrent={() => { void handleBackToCurrent(); }}
                     returnLabel={searchPage === 'away' ? '返回搜索结果' : undefined} onReturn={() => setSearchPage('open')} />}
@@ -2593,7 +2593,7 @@ const GroupChat: React.FC = () => {
                 chromeStyle={osTheme.chatChromeStyle}
                 acnh={acnh}
                 actionsContent={
-                    <div role="group" aria-label="群聊功能面板" className="p-4 grid grid-cols-4 gap-x-2 gap-y-5">
+                    <div role="group" aria-label="群聊功能面板" className="p-4 short:py-3 grid grid-cols-4 gap-x-2 gap-y-5 short:gap-y-2">
                         <button data-chat-action="image" onClick={() => fileInputRef.current?.click()} className="sully-chat-action flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
                             <div className="sully-chat-action-icon w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-pink-50 text-pink-400 border-pink-100">
                                 <ImageIcon className="w-6 h-6" weight="bold" />

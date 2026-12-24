@@ -32,3 +32,6 @@
 .thinking-settings-panel :focus-visible { outline: 2px solid #ad9bc2; outline-offset: 3px; }
 @media (min-width: 640px) { .thinking-settings-overlay { align-items: center; } .thinking-settings-panel { border-radius: 20px; } }
 @media (prefers-reduced-motion: reduce) { .thinking-switch span { transition: none; } }
+/* 横屏弹出键盘：iOS 的 fixed 和 dvh 仍按整个窗口算，这里只用键盘上方的高度 */
+:where(html[data-sully-short] body.ios-keyboard-open) .thinking-settings-overlay { max-height: var(--visual-viewport-height, 100dvh); padding-block: 8px 0; }
+:where(html[data-sully-short] body.ios-keyboard-open) .thinking-settings-header { display: none; }
