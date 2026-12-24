@@ -222,8 +222,9 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             总开关: isAmsg2GloballyEnabled(globalPush), Worker地址已填: !!globalPush.workerUrl?.trim(),
             // 设置 → 大陆连接优化。只说各项开没开、令牌填没填，不带令牌本身。
             大陆连接优化: {
-                主动消息: !!globalPush.useRelay, 点单: !!globalPush.relayFeatures?.ordering, 小红书: !!globalPush.relayFeatures?.xhs,
-                网易云: !!globalPush.relayFeatures?.music, 搜索与笔记: !!globalPush.relayFeatures?.search, 令牌已填: !!globalPush.relayToken?.trim(),
+                主动消息: !!globalPush.useRelay, 点单: !!globalPush.relayFeatures?.ordering,
+                ...(packageHas('xiaohongshu') ? { 小红书: !!globalPush.relayFeatures?.xhs } : {}), ...(packageHas('neteaseMusic') ? { 网易云: !!globalPush.relayFeatures?.music } : {}),
+                搜索与笔记: !!globalPush.relayFeatures?.search, 令牌已填: !!globalPush.relayToken?.trim(),
             },
             // 「功能总览 → 云端生成」里的开关；私聊那一行就是全局即时对话开关。
             云端生成: {
