@@ -1,6 +1,8 @@
 export const COLLABORATION_UI_THEME_CSS = `
 .collab-ui-root{--collab-bg:#f4f6fa;--collab-panel:rgba(255,255,255,.84);--collab-panel-solid:#fff;--collab-ink:#1e293b;--collab-muted:#94a3b8;--collab-line:rgba(148,163,184,.28);--collab-accent:#6366f1;--collab-user:#6366f1;--collab-user-ink:#fff;background-color:var(--collab-bg)!important;color:var(--collab-ink)}
 .collab-safe-header{height:calc(4rem + var(--safe-top,0px))!important;padding-top:var(--safe-top,0px)}
+/* 横着的手机：没有系统安全区，顶栏要让开 SullyOS 自己的状态栏；栏高收到 48px 补回来。:where 不抬高优先级，用户美化照常能盖 */
+:where(html[data-sully-short]) .collab-safe-header{height:calc(3rem + var(--chrome-top,0px))!important;padding-top:var(--chrome-top,0px)}
 .collab-brand-mark,.collab-brand-label,.collab-assistant-mark,.collab-empty-brand,.collab-empty-companion{display:none}
 .collab-mode-brand,.collab-mode-brand-title{display:none}
 .collab-ui-gpt{--collab-bg:#fff;--collab-panel:#fff;--collab-panel-solid:#fff;--collab-ink:#0d0d0d;--collab-muted:#676767;--collab-line:#dedede;--collab-accent:#000;--collab-user:#f4f4f4;--collab-user-ink:#0d0d0d}
@@ -14,6 +16,7 @@ export const COLLABORATION_UI_THEME_CSS = `
 .collab-ui-root:where(:not(.collab-ui-sully)) .collab-entry-chooser p,.collab-ui-root:where(:not(.collab-ui-sully)) .collab-entry-chooser button span+span{color:var(--collab-muted)}
 .collab-ui-root:where(:not(.collab-ui-sully)) .collab-thinking{background:color-mix(in srgb,var(--collab-accent) 5%,var(--collab-panel-solid));border-color:var(--collab-line);color:var(--collab-ink)}
 .collab-ui-root:where(:not(.collab-ui-sully)) .collab-ui-header{height:calc(56px + var(--safe-top,0px))!important;box-shadow:none!important;padding-inline:8px;padding-top:var(--safe-top,0px)}
+:where(html[data-sully-short]) .collab-ui-root:where(:not(.collab-ui-sully)) .collab-ui-header{height:calc(3rem + var(--chrome-top,0px))!important;padding-top:var(--chrome-top,0px)}
 .collab-ui-root:where(:not(.collab-ui-sully)) .collab-ui-header button{color:var(--collab-ink)!important}
 .collab-ui-root:where(:not(.collab-ui-sully)) .collab-header-identity{justify-content:flex-start!important;gap:9px!important}
 .collab-ui-root:where(:not(.collab-ui-sully)) .collab-header-avatar{display:none}

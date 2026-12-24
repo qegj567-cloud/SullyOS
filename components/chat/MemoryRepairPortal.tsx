@@ -382,6 +382,10 @@ const MemoryRepairPortal: React.FC<MemoryRepairPortalProps> = ({
                     background: rgba(19,17,29,.76); backdrop-filter: blur(20px);
                     box-shadow: 0 18px 70px rgba(0,0,0,.38);
                 }
+                /* 横屏弹出键盘时只剩一百多像素，浮在底部的按钮会盖住正在填的搜索框 */
+                :where(html[data-sully-short] body.ios-keyboard-open) .memory-actions { display: none; }
+                :where(html[data-sully-short] body.ios-keyboard-open) :is(.memory-repair-root, .memory-drawer) { max-height: var(--visual-viewport-height, 100dvh); }
+                :where(html[data-sully-short] body.ios-keyboard-open) .memory-drawer-sheet { max-height: 100%; }
                 .memory-action-primary, .memory-action-quiet {
                     min-height: 46px; border-radius: 15px; padding: 0 18px; border: 1px solid transparent;
                     font: 600 13px/1 ui-sans-serif, system-ui; transition: transform .2s ease, background .2s ease;

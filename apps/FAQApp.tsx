@@ -333,8 +333,8 @@ const FAQApp: React.FC = () => {
     return (
         <div className="h-full w-full bg-slate-50 flex flex-col font-light">
             {/* Header */}
-            <div className="sully-side-bleed bg-white/70 backdrop-blur-md border-b border-white/40 shrink-0 sticky top-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
-                <div className="flex items-center px-4 py-3">
+            <div className="sully-side-bleed bg-white/70 backdrop-blur-md border-b border-white/40 shrink-0 sticky top-0 z-10 short-kb:hidden" style={{ paddingTop: 'var(--chrome-top)' }}>
+                <div className="flex items-center px-4 py-3 short:py-0">
                     <div className="flex items-center gap-2 w-full">
                         <button onClick={handleBack} className="p-2 -ml-2 rounded-full hover:bg-black/5 active:scale-90 transition-transform">
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6 text-slate-600">
@@ -348,8 +348,9 @@ const FAQApp: React.FC = () => {
 
             {/* Tab switcher (hidden when viewing a specific changelog) */}
             {!activeChangelog && (
-                <div className="sully-side-bleed shrink-0 bg-white/60 backdrop-blur-md border-b border-slate-200/60 px-4 py-2">
-                    <div className="inline-flex bg-slate-100 rounded-full p-1 gap-1">
+                // 横屏时叠进标题行右侧，省出一行；41px 是标题行的高度
+                <div className="sully-side-bleed shrink-0 bg-white/60 backdrop-blur-md border-b border-slate-200/60 px-4 py-2 short:relative short:z-20 short:-mt-[41px] short:flex short:h-[41px] short:items-center short:justify-end short:bg-transparent short:backdrop-blur-none short:pointer-events-none short-kb:!hidden">
+                    <div className="short:pointer-events-auto inline-flex bg-slate-100 rounded-full p-1 gap-1">
                         <button
                             onClick={() => { setTab('faq'); trackEvent('切换常见问题标签页', { tab: 'faq' }); }}
                             className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all ${

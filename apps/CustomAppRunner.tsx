@@ -198,6 +198,7 @@ const CustomAppRunner: React.FC = () => {
     // 存不上只影响下次打开时的样子
     setCustomAppFullscreen(app.id, next).catch(() => {});
   };
+  const menuTop = fullscreen ? 'calc(var(--chrome-top) + 3rem)' : 'calc(var(--chrome-top) + 3.25rem)';
   const menuItems: Array<[string, () => void]> = [
     [fullscreen ? '退出全屏' : '全屏', toggleFullscreen],
     ['查看源码', () => setPanel('source')],
@@ -274,8 +275,8 @@ const CustomAppRunner: React.FC = () => {
       {panel === 'menu' && (
         <div className="absolute inset-0 z-30" onClick={() => setPanel(null)}>
           <div
-            className="absolute right-[max(0.75rem,var(--safe-right,0px))] w-44 overflow-hidden rounded-xl bg-white shadow-xl border border-slate-100"
-            style={{ top: fullscreen ? 'calc(var(--chrome-top) + 3rem)' : 'calc(var(--chrome-top) + 3.25rem)' }}
+            className="absolute right-[max(0.75rem,var(--safe-right,0px))] w-44 overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl bg-white shadow-xl border border-slate-100"
+            style={{ top: menuTop, maxHeight: `calc(100% - ${menuTop} - max(0.5rem, var(--safe-bottom, 0px)))` }}
             onClick={(event) => event.stopPropagation()}
           >
             {/* 全屏时标题栏不在，是哪个 App、审没审过写在菜单顶上 */}

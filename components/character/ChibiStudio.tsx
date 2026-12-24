@@ -374,7 +374,7 @@ const ChibiStudio: React.FC<{ charId: string; onClose: () => void }> = ({ charId
         const slotView = views.find(v => v.meta.id === editing);
         return (
             <div className="sully-side-inset fixed inset-0 z-[70] flex flex-col bg-black" data-statusbar-tone="light">
-                <div className="sully-side-bleed flex items-center gap-2 px-4 pb-2 shrink-0 text-white"
+                <div className="sully-side-bleed flex items-center gap-2 px-4 pb-2 shrink-0 text-white short-kb:hidden"
                     style={{ background: 'linear-gradient(180deg,#241b3f 0%,#120d24 100%)', paddingTop: STUDIO_TOP }}>
                     <button onClick={() => setEditing(null)} className="p-1.5 -ml-1.5 rounded-full active:bg-white/10"><CaretLeft size={20} weight="bold" /></button>
                     <span className="text-[14px] font-bold">捏 {char.name} 的{slotMeta.label}形象</span>

@@ -185,3 +185,13 @@
 
 /* 云端生成：按功能的开关列表。私聊一个开关；日程、人格模拟、梦境各带一行缩进的「完成时通知」。 */
 
+
+/* 横过来的手机：顶栏、分区栏、底部按钮栏收紧，高度留给正文 */
+html[data-sully-short] .amsg-sidebar .amsg-config-tabs button { min-height: 36px; padding: 0 0 4px; }
+html[data-sully-short] .amsg-sidebar .amsg-tab-label { padding-block: 3px; }
+html[data-sully-short] :is(.amsg-detail-content, .amsg-embedded-page .amsg-detail-content) { padding-top: 12px; }
+html[data-sully-short] :is(.amsg-detail-footer, .amsg-embedded-page .amsg-detail-footer) { padding-top: 6px; padding-bottom: calc(6px + var(--safe-bottom, 0px)); }
+html[data-sully-short] .amsg-config-tabs button { min-height: 36px; padding: 4px 0 6px; }
+/* 横屏键盘弹出时收起顶栏和页签，把高度让给输入框和底部按钮。 */
+html[data-sully-short] body.ios-keyboard-open :is(.amsg-detail-header, .amsg-sidebar, .amsg-embedded-header) { display: none; }
+html[data-sully-short] body.ios-keyboard-open .amsg-detail-page .amsg-detail-footer { padding-block: 4px; }

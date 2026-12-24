@@ -116,3 +116,8 @@
 .sars-edit-label{display:block;font-size:12px;margin:16px 0}
 .sars-edit-label textarea{display:block;width:100%;min-height:100px;max-height:35dvh;resize:vertical;margin-top:8px;padding:12px;border:1px solid currentColor;border-radius:8px;background:transparent;color:inherit;font:inherit;line-height:1.8}
 .sars-reply-submit{display:block;min-height:44px;width:100%;padding:10px 16px;border:1px solid currentColor;border-radius:8px;background:transparent;color:inherit;font-size:14px;margin-top:12px}
+/* 横屏键盘弹出时，浮层只铺到键盘上沿，内容整体滚动。 */
+html[data-sully-short] body.ios-keyboard-open .sars-reader-header{display:none}
+html[data-sully-short] body.ios-keyboard-open .sars-composer{padding-bottom:8px}
+html[data-sully-short] body.ios-keyboard-open .sars-confirm{display:block;overflow-y:auto;padding:8px}
+html[data-sully-short] body.ios-keyboard-open .sars-confirm>section{max-height:none;margin:auto}

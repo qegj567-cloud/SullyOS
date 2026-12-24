@@ -119,3 +119,16 @@
 @media(prefers-reduced-motion:reduce){.hair-editor .creator-category-icon,.hair-editor .hair-options button{transition:none}}
 
 .hair-dye-mode{display:flex;gap:8px;margin:8px 0 12px}.appearance-colors>div{flex-wrap:wrap}.appearance-hex{display:flex;align-items:center;gap:6px;font-size:11px}.appearance-hex input{width:86px;min-height:36px;border:1px solid var(--creator-soft,#e5ddd2);border-radius:8px;background:var(--creator-surface,#fff);color:inherit;padding:4px 8px;font:inherit}@media(pointer:coarse){.appearance-hex input{font-size:16px;min-height:42px}}
+
+/* 横过来的手机：不论宽度都用左右两栏，分类、撤回重做、恢复默认各收成一条矮行，高度留给选项。 */
+html[data-sully-short] .hair-editor{grid-template-columns:minmax(0,1fr) minmax(300px,46%);grid-template-rows:minmax(0,1fr);gap:12px;padding:0 12px 8px}
+html[data-sully-short] .hair-editor .hair-preview{border-radius:22px;overflow:hidden}
+html[data-sully-short] .hair-editor .creator-inspector{margin:0;border-radius:22px;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr) auto}
+html[data-sully-short] .hair-editor .creator-categories{padding:4px 0 4px 8px;gap:2px}
+html[data-sully-short] .hair-editor .creator-categories button{min-height:40px;border-radius:14px;font-size:13px}
+html[data-sully-short] .hair-editor .creator-categories button[aria-pressed=true]{background:var(--creator-soft)}
+html[data-sully-short] .hair-editor .creator-category-icon{display:none}
+html[data-sully-short] .hair-editor .creator-edit-tools{margin:0 8px 0 4px;padding:0;border:0;gap:0;align-items:center}
+html[data-sully-short] .hair-editor .creator-edit-tools button{min-height:40px;min-width:40px;justify-content:center;font-size:0;gap:0}
+html[data-sully-short] .hair-editor .hair-options{grid-area:2/1/3/-1;padding:8px 14px 12px}
+html[data-sully-short] .hair-editor .creator-history{grid-column:1/-1;margin:0 14px;padding:0}

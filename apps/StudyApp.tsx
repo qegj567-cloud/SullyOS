@@ -1438,7 +1438,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                 </div>
 
                 {/* Bottom Bar */}
-                <div className="absolute bottom-0 left-0 w-full bg-[#1a1a1a]/95 backdrop-blur-xl border-t border-white/10 p-4 pl-[max(1rem,var(--safe-left,0px))] pr-[max(1rem,var(--safe-right,0px))] z-30 pb-safe">
+                <div className="absolute bottom-0 left-0 w-full bg-[#1a1a1a]/95 backdrop-blur-xl border-t border-white/10 p-4 short:pt-2 short-kb:hidden pl-[max(1rem,var(--safe-left,0px))] pr-[max(1rem,var(--safe-right,0px))] z-30 pb-safe">
                     <button onClick={() => { setMode('classroom'); setReviewingQuiz(null); }} className="w-full h-12 bg-emerald-600 hover:bg-emerald-500 text-white rounded-2xl font-bold shadow-lg shadow-emerald-900/30 active:scale-95 transition-all">
                         返回课堂
                     </button>
@@ -1549,7 +1549,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                         </div>
 
                         {/* Submit Bar */}
-                        <div className="absolute bottom-0 left-0 w-full bg-[#fdfbf7]/95 backdrop-blur-xl border-t border-slate-200 p-4 pl-[max(1rem,var(--safe-left,0px))] pr-[max(1rem,var(--safe-right,0px))] z-30 pb-safe">
+                        <div className="absolute bottom-0 left-0 w-full bg-[#fdfbf7]/95 backdrop-blur-xl border-t border-slate-200 p-4 short:pt-2 short-kb:hidden pl-[max(1rem,var(--safe-left,0px))] pr-[max(1rem,var(--safe-right,0px))] z-30 pb-safe">
                             <button
                                 onClick={submitQuiz}
                                 disabled={!!quizLoading}
@@ -1795,7 +1795,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
             )}
 
             {/* Main Text Content - Layout Optimized (Removed padding-right to allow full width) */}
-            <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-6 relative z-10" style={{ paddingTop: 'calc(max(1rem, var(--chrome-top)) + 3.5rem)' }}>
+            <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-6 short-kb:!py-0 relative z-10" style={{ paddingTop: 'calc(max(1rem, var(--chrome-top)) + 3.5rem)' }}>
                 <div className="max-w-[100%]">
                     <BlackboardRenderer text={displayedText} isTyping={isTyping} katexRenderer={katexRenderer} />
                     {!hasLecture && !currentText && <GenerationStatus generation={teachGen} onRetry={teachCurrent} tone="dark" className="mt-4" />}
@@ -1810,7 +1810,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
 
             {/* 立绘单独占讲义下方一条，不盖正文；右上角按钮可收起，把这一条还给正文 */}
             {showAssistant && (
-                <div className="shrink-0 self-end h-28 w-28 z-20 pointer-events-none flex items-end justify-center transition-all duration-500 animate-slide-in-right" style={{ transform: isTyping ? 'scale(1.05)' : 'scale(1)', opacity: isTyping || teachGen.running ? 1 : 0.8 }}>
+                <div className="shrink-0 self-end h-28 w-28 short:h-16 short:w-16 short-kb:hidden z-20 pointer-events-none flex items-end justify-center transition-all duration-500 animate-slide-in-right" style={{ transform: isTyping ? 'scale(1.05)' : 'scale(1)', opacity: isTyping || teachGen.running ? 1 : 0.8 }}>
                      {currentSprite ? (
                         <TokenImg
                             value={currentSprite}
@@ -1822,14 +1822,14 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                         <TokenImg
                             value={selectedChar.avatar}
                             alt=""
-                            className="w-20 h-20 mb-4 rounded-full object-cover border-2 border-white/20 shadow-[0_5px_15px_rgba(0,0,0,0.5)]"
+                            className="w-20 h-20 mb-4 short:w-14 short:h-14 short:mb-1 rounded-full object-cover border-2 border-white/20 shadow-[0_5px_15px_rgba(0,0,0,0.5)]"
                         />
                     ) : null}
                 </div>
             )}
 
             {/* Controls Bar */}
-            <div className="sully-side-bleed shrink-0 bg-[#1a1a1a]/95 backdrop-blur-xl border-t border-white/10 p-4 z-30 pb-safe">
+            <div className="sully-side-bleed shrink-0 bg-[#1a1a1a]/95 backdrop-blur-xl border-t border-white/10 p-4 short:pt-2 z-30 pb-safe">
                 {(hasLecture || !!currentText) && <GenerationStatus generation={teachGen} onRetry={teachCurrent} layout="inline" tone="dark" className="mb-3" />}
                 <GenerationStatus generation={askGen} onRetry={() => { void handleAskQuestion(); }} layout="inline" tone="dark" className="mb-3" text={{ lead: '脑壳痛... 回答不出来了。' }} />
                 <GenerationStatus generation={quizGen} onRetry={() => { void generateQuiz(); }} layout="inline" tone="dark" className="mb-3" />

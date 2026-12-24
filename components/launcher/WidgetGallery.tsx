@@ -227,7 +227,7 @@ function GallerySheet({ kinds, orientation, measureCell, onAdd, onClose }: {
 
     return (
         <div role="dialog" aria-modal="true" aria-label="添加组件"
-            className="fixed inset-0 z-[100] flex flex-col justify-end"
+            className="fixed inset-0 z-[100] flex flex-col justify-end short:!pt-9 short-kb:!pt-1"
             // 面板顶在屏幕高度 20% 处，和 iOS 一样露出桌面第一排；刘海很高的屏幕至少让开安全区
             style={{ ...PALETTE_VARS(!!theme.darkMode), paddingTop: 'max(calc(var(--safe-top, 0px) + 3rem), calc(var(--visual-viewport-height, 100dvh) * 0.2))', maxHeight: 'var(--visual-viewport-height, 100dvh)' }}>
             <style>{GALLERY_STYLE}</style>

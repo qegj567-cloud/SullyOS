@@ -45,12 +45,12 @@ const CallPreferencesSheet: React.FC<CallPreferencesSheetProps> = ({
         @media (prefers-reduced-motion: reduce) { .sully-call-settings-sheet { animation-duration: .01ms; } }
       `}</style>
       <section
-        className={`sully-call-settings-sheet w-full rounded-t-[1.75rem] border-t pl-[max(1.25rem,var(--safe-left,0px))] pr-[max(1.25rem,var(--safe-right,0px))] pt-4 shadow-2xl ${lightTheme ? 'border-[#262239]/10 bg-[#f7f5fb]' : 'border-white/12 bg-[#120c22]'}`}
+        className={`sully-call-settings-sheet w-full short:max-h-[90%] short:overflow-y-auto short:overscroll-contain rounded-t-[1.75rem] border-t pl-[max(1.25rem,var(--safe-left,0px))] pr-[max(1.25rem,var(--safe-right,0px))] pt-4 shadow-2xl ${lightTheme ? 'border-[#262239]/10 bg-[#f7f5fb]' : 'border-white/12 bg-[#120c22]'}`}
         style={{ paddingBottom: 'max(1.25rem, var(--safe-bottom, 0px))' }}
         onClick={event => event.stopPropagation()}
       >
         <div className={`mx-auto mb-4 h-1 w-10 rounded-full ${lightTheme ? 'bg-[#262239]/15' : 'bg-white/15'}`} aria-hidden />
-        <header className="flex items-start justify-between gap-4">
+        <header className={`flex items-start justify-between gap-4 short:sticky short:top-0 short:z-10 short:-mt-2 short:pb-2 short:pt-2 ${lightTheme ? 'short:bg-[#f7f5fb]' : 'short:bg-[#120c22]'}`}>
           <div>
             <div className={`text-[9px] font-semibold tracking-[0.28em] ${lightTheme ? 'text-[#262239]/45' : 'text-white/35'}`}>CALL PREFERENCES</div>
             <h2 id="call-preferences-title" className={`mt-1 text-lg font-semibold ${lightTheme ? 'text-[#262239]' : 'text-white/90'}`}>通话偏好</h2>

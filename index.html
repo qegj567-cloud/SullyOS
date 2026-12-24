@@ -343,6 +343,11 @@
       body.ios-keyboard-open .sully-chat-inputbar {
         padding-bottom: 0;
       }
+      /* 横过来的手机弹出键盘后可见高度只有一百多像素，而 iOS 的 fixed 仍按整个窗口铺满，
+         居中的弹窗会整块落在键盘后面。各处手写的全屏遮罩统一只铺到键盘上沿。 */
+      :where(html[data-sully-short] body.ios-keyboard-open) .fixed.inset-0 {
+        max-height: var(--visual-viewport-height, 100dvh);
+      }
       /* 通话页：键盘弹起时收起大头像英雄区（约 300px），把可视区让给消息列表 + 输入框。
          可视区收到键盘上方后若不收起大头像，会把输入框顶出可视区。用 max-height 过渡平滑收起。 */
       .sully-call-hero {

@@ -51,7 +51,7 @@ const WorldMap: React.FC<{ gameState: LifeSimState }> = ({ gameState }) => {
     return (
         <div style={{ position: 'relative' }}>
             {/* Main map area */}
-            <div ref={mapRef} style={{
+            <div ref={mapRef} className={zoomedFamilyId ? 'short:!h-[180px]' : 'short:!h-[110px]'} style={{
                 position: 'relative',
                 height: zoomedFamilyId ? '280px' : '160px',
                 overflow: 'hidden',

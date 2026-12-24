@@ -509,9 +509,9 @@ const TopBar: React.FC<{ onBack: () => void; right?: React.ReactNode }> = ({ onB
 // 梦境系统内统一的小弹窗（不用浏览器原生 confirm/alert）——暗色玻璃，居中浮起。
 const DreamPopup: React.FC<{ title: string; onClose: () => void; children: React.ReactNode; actions?: React.ReactNode }> =
     ({ title, onClose, children, actions }) => (
-    <div className="absolute inset-0 z-[60] flex items-center justify-center p-7" onClick={onClose}>
+    <div className="absolute inset-0 z-[60] flex items-center justify-center p-7 short:p-4" onClick={onClose}>
         <div className="absolute inset-0 bg-black/65 backdrop-blur-sm" />
-        <div className="relative w-full max-w-[300px] rounded-3xl border border-white/[0.12] p-5 animate-slide-up"
+        <div className="relative w-full max-w-[300px] rounded-3xl border border-white/[0.12] p-5 animate-slide-up short:max-w-[440px] short:max-h-full short:overflow-y-auto"
             style={{ background: 'linear-gradient(160deg, #1c1a28, #121019)', boxShadow: '0 20px 60px rgba(0,0,0,0.5)' }}
             onClick={e => e.stopPropagation()}>
             <h3 className="text-[15px] font-semibold text-white text-center mb-2.5" style={{ fontFamily: SERIF }}>{title}</h3>
@@ -815,7 +815,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                         </button>
                     </div>
                 } />
-                <div className="flex-1 flex flex-col items-center justify-center px-9 text-center">
+                <div className="flex-1 flex flex-col items-center justify-center px-9 text-center short:min-h-0 short:overflow-y-auto short:justify-start short:py-3">
                     <div className="relative mb-7">
                         <MoonStars size={52} weight="light" style={{ color: '#cdd6ff' }} />
                         <div className="absolute inset-0 blur-2xl rounded-full" style={{ background: '#cdd6ff44' }} />
@@ -1055,7 +1055,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
             <Shell bg={THEMES.starry.bg}>
                 <Ambient kind="stars" accent="#cdd6ff" />
                 <TopBar onBack={onExit} />
-                <div className="flex-1 flex flex-col items-center justify-center gap-6 px-10 text-center">
+                <div className="flex-1 flex flex-col items-center justify-center gap-6 px-10 text-center short:min-h-0 short:overflow-y-auto short:justify-start short:gap-4 short:pb-4">
                     <div className="relative">
                         <MoonStars size={42} weight="light" style={{ color: '#cdd6ff' }} className="animate-pulse" />
                         <div className="absolute inset-0 blur-2xl rounded-full" style={{ background: '#cdd6ff55' }} />
@@ -1083,7 +1083,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
         return (
             <Shell bg={theme.bg}>
                 <Ambient kind={theme.ambient} accent={theme.accent} />
-                <div className="flex-1 flex flex-col items-center justify-center px-9 text-center animate-fade-in">
+                <div className="flex-1 flex flex-col items-center justify-center px-9 text-center animate-fade-in short:min-h-0 short:overflow-y-auto short:justify-start short:pt-[calc(var(--chrome-top)_+_0.75rem)] short:pb-5">
                     <MoonStars size={isDeepSleep ? 28 : 26} weight="light" className="text-white/30 mb-5" />
                     <div className="text-[10px] tracking-[0.3em] uppercase text-white/35 mb-3">{isDeepSleep ? '一夜无梦' : '梦醒了'}</div>
                     <h2 className="text-[21px] font-light text-white mb-3" style={{ fontFamily: SERIF }}>{script?.title || (isDeepSleep ? '深眠' : '无题的梦')}</h2>

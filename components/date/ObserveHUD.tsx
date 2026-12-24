@@ -276,7 +276,7 @@ const ObserveHUD: React.FC<ObserveHUDProps> = ({ observation, variant = 'hud', c
     const stop = (e: React.MouseEvent) => e.stopPropagation();
 
     const body = (dense: boolean) => (
-        <div className={`${dense ? 'px-3 py-1' : 'px-4 py-2'} ${theme.fontClass}`}>
+        <div className={`${dense ? 'px-3 py-1 short:min-h-0 short:overflow-y-auto short:overscroll-contain' : 'px-4 py-2'} ${theme.fontClass}`}>
             {rows.map(r => (
                 <ObserveRow key={r.key} theme={theme} glyph={r.glyph} en={r.en} cn={r.cn} value={r.value} />
             ))}
@@ -300,7 +300,7 @@ const ObserveHUD: React.FC<ObserveHUDProps> = ({ observation, variant = 'hud', c
         <>
             <div
                 onClick={stop}
-                className={`control-panel relative w-[208px] overflow-hidden animate-fade-in ${theme.containerClass}`}
+                className={`control-panel relative w-[208px] overflow-hidden animate-fade-in short:flex short:max-h-[calc(var(--visual-viewport-height,100dvh)-15rem)] short:flex-col ${theme.containerClass}`}
                 style={theme.container}
             >
                 {theme.corners && <CornerBrackets theme={theme} />}
@@ -342,7 +342,7 @@ const ObserveHUD: React.FC<ObserveHUDProps> = ({ observation, variant = 'hud', c
                     data-statusbar-tone="light"
                     className="fixed inset-0 z-[300] flex items-center justify-center p-6 bg-black/70 backdrop-blur-sm animate-fade-in"
                 >
-                    <div onClick={stop} className={`relative w-full max-w-sm overflow-hidden ${theme.containerClass} ${theme.fontClass}`} style={theme.container}>
+                    <div onClick={stop} className={`relative flex max-h-full w-full max-w-sm flex-col overflow-hidden ${theme.containerClass} ${theme.fontClass}`} style={theme.container}>
                         {theme.corners && <CornerBrackets theme={theme} />}
                         {theme.topLineClass && <div className={`absolute inset-x-0 top-0 h-px ${theme.topLineClass}`} />}
                         <PanelHeader
@@ -358,7 +358,7 @@ const ObserveHUD: React.FC<ObserveHUDProps> = ({ observation, variant = 'hud', c
                                 </button>
                             }
                         />
-                        <div className="px-5 py-3">
+                        <div className="min-h-0 overflow-y-auto overscroll-contain px-5 py-3">
                             {rows.map(r => (
                                 <div key={r.key} className={`py-2.5 border-b last:border-0 ${theme.headerBorderClass}`}>
                                     <div className="flex items-center gap-2 mb-1">

@@ -300,8 +300,9 @@ const MusicApp: React.FC = () => {
         <BokehBg />
         <MizuHeader title="正在播放" onBack={() => setView(neteaseOn ? 'search' : 'local')} />
 
-        <div className="flex-1 flex flex-col items-center px-5 pt-4 pb-3 relative z-10 overflow-hidden">
-          <div className="shrink-0 mt-1 relative">
+        {/* 横着的手机：唱片缩小、和歌名同一行，省出的高度给歌词，进度和按钮始终看得见 */}
+        <div className="flex-1 min-h-0 flex flex-col items-center px-5 pt-4 pb-3 relative z-10 overflow-hidden short:grid short:grid-cols-[auto_minmax(0,1fr)] short:grid-rows-[auto_auto_minmax(3.5rem,1fr)_auto_auto_auto] short:gap-x-5 short:pt-1 short:pb-[max(0.25rem,var(--safe-bottom,0px))]">
+          <div className="shrink-0 mt-1 relative short:row-start-2 short:ml-3 short:[zoom:0.44] short:[&_.shizuku-glass-strong]:hidden">
             <VinylDisc albumPic={current.albumPic} playing={playing} size={150} bitrate={current.localFileId != null ? undefined : bitrateMap[cfg.quality]} />
             {/* 重录中覆盖层 — 只在本地歌且 regeneratingId 匹配时显示 */}
             {isCurrentRegenerating && (
@@ -329,7 +330,7 @@ const MusicApp: React.FC = () => {
 
           {/* 横幅形式的重录提示 — 进入播放页第一时间看到状态 */}
           {isCurrentRegenerating && (
-            <div className="mt-3 px-3 py-1.5 rounded-full flex items-center gap-2 text-[10px] tracking-wider"
+            <div className="mt-3 px-3 py-1.5 rounded-full flex items-center gap-2 text-[10px] tracking-wider short:row-start-1 short:col-span-2 short:justify-self-center short:mt-0 short:mb-1"
               style={{
                 background: `linear-gradient(135deg, ${C.primary}15, ${C.lavender}25)`,
                 border: `1px solid ${C.glow}60`,
@@ -342,8 +343,8 @@ const MusicApp: React.FC = () => {
             </div>
           )}
 
-          <section className="mt-5 text-center space-y-1.5 shrink-0 px-2">
-            <h2 className="font-light tracking-tight leading-tight"
+          <section className="mt-5 text-center space-y-1.5 shrink-0 px-2 short:row-start-2 short:col-start-2 short:mt-0 short:text-left">
+            <h2 className="font-light tracking-tight leading-tight short:line-clamp-2"
               style={{ color: C.primary, fontFamily: `'Noto Serif','Georgia',serif`, fontSize: '22px' }}>
               {current.name}
             </h2>
@@ -355,14 +356,14 @@ const MusicApp: React.FC = () => {
 
           <div
             ref={lyricBoxRef}
-            className="flex-1 w-full my-3 min-h-0 overflow-y-auto text-center scroll-smooth shizuku-scrollbar px-2"
+            className="flex-1 w-full my-3 min-h-0 short:row-start-3 short:col-span-2 short:self-stretch short:my-1 overflow-y-auto text-center scroll-smooth shizuku-scrollbar px-2"
             style={{
               maskImage: 'linear-gradient(to bottom, transparent, black 18%, black 82%, transparent)',
               WebkitMaskImage: 'linear-gradient(to bottom, transparent, black 18%, black 82%, transparent)',
             }}
           >
             {lyric.length === 0 ? (
-              <div className="pt-6 flex flex-col items-center gap-2" style={{ color: C.faint }}>
+              <div className="pt-6 short:pt-2 flex flex-col items-center gap-2" style={{ color: C.faint }}>
                 <Sparkle size={12} color={C.glow} />
                 <span className="text-[11px] italic tracking-wider" style={{ fontFamily: `'Noto Serif','Georgia',serif` }}>
                   {loadingSong ? '加载中…' : '暂无歌词'}
@@ -441,11 +442,11 @@ const MusicApp: React.FC = () => {
             )}
           </div>
 
-          <div className="w-full shrink-0 max-w-sm">
+          <div className="w-full shrink-0 max-w-sm short:row-start-4 short:col-span-2 short:justify-self-center">
             <GlassProgress progress={progress} duration={duration} fmtTime={fmtTime} onSeek={seek} />
           </div>
 
-          <div className="shrink-0 relative">
+          <div className="shrink-0 relative short:row-start-5 short:col-span-2">
             <Sparkle size={9} className="absolute top-1 left-[30%]" color={C.sakura} delay={0} />
             <Sparkle size={7} className="absolute top-3 right-[28%]" color={C.lavender} delay={1.2} />
             <PlayControls
@@ -457,7 +458,7 @@ const MusicApp: React.FC = () => {
             />
           </div>
 
-          <div className="shrink-0 mt-3 w-full">
+          <div className="shrink-0 mt-3 w-full short:row-start-6 short:col-span-2 short:mt-0">
             <SubActions
               liked={liked}
               likeStatus={current.local || !cfg.cookie ? 'ready' : likesStatus}

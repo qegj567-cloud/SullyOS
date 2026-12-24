@@ -164,11 +164,11 @@ const SchedulePanel: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             onClick={event => event.stopPropagation()}
         >
             <div
-                className="w-full max-w-[620px] max-h-[88vh] overflow-y-auto rounded-t-[28px] bg-[#fbfafc] text-slate-800 shadow-2xl"
+                className="w-full max-w-[620px] max-h-[88vh] short-kb:max-h-full overflow-y-auto rounded-t-[28px] bg-[#fbfafc] text-slate-800 shadow-2xl"
                 style={{ paddingBottom: 'max(24px, env(safe-area-inset-bottom))' }}
                 onMouseDown={event => event.stopPropagation()}
             >
-                <div className="sticky top-0 z-10 flex items-center justify-between gap-3 px-5 py-4 bg-[#fbfafc]/95 backdrop-blur border-b border-slate-200/70">
+                <div className="sticky short-kb:static top-0 z-10 flex items-center justify-between gap-3 px-5 py-4 bg-[#fbfafc]/95 backdrop-blur border-b border-slate-200/70">
                     <div>
                         <div className="text-[10px] font-bold tracking-[.2em] uppercase text-violet-400">Schedule skin</div>
                         <h2 className="text-base font-black mt-0.5">日程卡片美化</h2><button className="text-xs text-violet-600 mt-2" onClick={()=>{onClose();requestBeautyLibrary('schedule');openApp(AppID.Appearance);}}>前往外观 App 收藏与分享 ›</button>
@@ -339,7 +339,7 @@ const SchedulePanel: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                     </section>
                 </div>
 
-                <div className="sticky bottom-0 flex gap-2 px-5 pt-3 pb-1 bg-[#fbfafc]/95 backdrop-blur border-t border-slate-200/70">
+                <div className="sticky short-kb:static bottom-0 flex gap-2 px-5 pt-3 pb-1 bg-[#fbfafc]/95 backdrop-blur border-t border-slate-200/70">
                     <button
                         className="h-12 px-4 rounded-2xl bg-slate-100 text-slate-500 font-bold text-xs flex items-center gap-2"
                         onClick={() => setConfirmReset(true)}

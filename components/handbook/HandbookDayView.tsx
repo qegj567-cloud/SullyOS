@@ -70,7 +70,7 @@ const HandbookDayView: React.FC<DayViewProps> = ({
         >
             {/* 主画布区 — 自适应填满, 顶部留出悬浮 bar 的位置 */}
             <div
-                className="flex-1 px-3 pb-3 min-h-0"
+                className="flex-1 px-3 pb-3 min-h-0 short:overflow-y-auto"
                 style={{ paddingTop: 'calc(max(env(safe-area-inset-top, 12px), 12px) + 40px)' }}
             >
                 {allPages.length === 0 || !activeLayout ? (
