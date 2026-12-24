@@ -799,7 +799,7 @@ async function handleSetConsent(request: Request, env: Env): Promise<Response> {
     if (typeof body.public !== 'boolean') throw new BadRequest('public 应是 true 或 false');
 
     const latest = await latestVersion(env, appId, authorId);
-    if (!latest) return json(404, { code: 'app_not_found', error: '未找到该作者登记的此 App' });
+    if (!latest) return json(404, { code: 'app_not_found', error: '该作者名下未登记此 App' });
     await env.DB.batch([
         body.public
             ? env.DB.prepare('INSERT INTO app_consents (app_id, author_discord_id, consented_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING')
@@ -818,7 +818,7 @@ async function handleSetAutoPublish(request: Request, env: Env): Promise<Respons
     const { appId, authorId } = ownerOf(body);
     if (typeof body.autoPublish !== 'boolean') throw new BadRequest('autoPublish 应是 true 或 false');
     const latest = await latestVersion(env, appId, authorId);
-    if (!latest) return json(404, { code: 'app_not_found', error: '未找到该作者登记的此 App' });
+    if (!latest) return json(404, { code: 'app_not_found', error: '该作者名下未登记此 App' });
     await env.DB.prepare(body.autoPublish
         ? 'INSERT INTO app_auto_publish (app_id, author_discord_id) VALUES (?, ?) ON CONFLICT DO NOTHING'
         : 'DELETE FROM app_auto_publish WHERE app_id = ? AND author_discord_id = ?').bind(appId, authorId).run();
@@ -941,7 +941,7 @@ const latestVersion = (env: Env, appId: string, authorId: string) => env.DB.prep
 /** 改截图、简介的前提：这个人登记过这个标识（别人改不了），最新版本没被撤销。不满足时返回要回给机器人的响应。 */
 async function editableVersion(env: Env, appId: string, authorId: string, what: string): Promise<LatestVersion | Response> {
     const latest = await latestVersion(env, appId, authorId);
-    if (!latest) return json(404, { code: 'app_not_found', error: '未找到该作者登记的此 App' });
+    if (!latest) return json(404, { code: 'app_not_found', error: '该作者名下未登记此 App' });
     if (latest.status !== 'reviewed') return json(409, { code: 'app_revoked', error: `该 App 最新版本的审核已撤销，无法${what}` });
     return latest;
 }
@@ -1065,7 +1065,7 @@ async function handleDeleteApp(request: Request, env: Env): Promise<Response> {
     const { results: versions } = await env.DB.prepare(`
         SELECT fingerprint, name, post_url FROM apps WHERE app_id = ? AND author_discord_id = ? ORDER BY approved_at DESC, fingerprint
     `).bind(appId, authorId).all<{ fingerprint: string; name: string; post_url: string | null }>();
-    if (versions.length === 0) return json(404, { code: 'app_not_found', error: '未找到该作者登记的此 App' });
+    if (versions.length === 0) return json(404, { code: 'app_not_found', error: '该作者名下未登记此 App' });
 
     const owned = (query: string) => env.DB.prepare(query).bind(appId, authorId);
     const [updated, removedShots] = await env.DB.batch([
