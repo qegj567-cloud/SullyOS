@@ -298,7 +298,8 @@ iOS 和安卓安装包从本机读页面，不从这里加载。安卓包的更�
 - 定时主动消息：角色开启主动消息并有待发任务时上传角色快照（`utils/amsgStateSync.ts:188-196`）。
 - 云端生成（日程、人格模拟、梦境、见面、哔哔、哔哔接话、查手机）：各有开关，默认开（`utils/cloudGen/settings.ts` 的 `resolveCloudGenFeatureSwitches`）。见面只有会话里的对话和重掷回复走这条，感知开场在本机生成。查手机只有刷新各 App 数据和扫描通讯录走这条。哔哔里带私聊上下文的请求可能含 Apple 健康摘要，用户没开「云端生成也带健康数据」时留在本机。
 - 记忆提取：由「云端生成 → 记忆整理」开关管，默认开；2.0 开着且角色开了记忆宫殿时，日常自动触发的交给 Worker，积压较多、要分成几份请求时先交最前面一份，其余由之后的触发接着交（`utils/memoryPalace/pipeline.ts` 的 `extractAndStoreMemories`）；手动整理在本机直接发给模型服务商。
-- 事件压缩、认知消化、门牌整理：同样由「记忆整理」开关管，日常自动触发的交给 Worker（`utils/memoryPalace/compressionCloud.ts`、`digestionCloud.ts`、`roomPlateCloud.ts`），手动触发的在本机直接发；手动消化只有审视那一次留在本机，尾声的门牌整理仍交给 Worker。
+- 事件压缩、认知消化、门牌整理：同样由「记忆整理」开关管，日常自动触发的交给 Worker（`utils/memoryPalace/compressionCloud.ts`、`digestionCloud.ts`、`roomPlateCloud.ts`），手动触发的在本机直接发；手动消化只有审视那一次留在本机，尾声的门牌整理仍交给 Worker。门牌整理的提示词在本机拼好，和其他云端生成一样整份上传、跑完即删。
+- 云端生成重新发起之前，上一份还没有结论的，先向 Worker 查一次任务状态、必要时拉一次收件箱（`utils/cloudGen/registry.ts` 的 `askCloudGenSlot`），只带任务编号，不带内容。
 - 启动时自动补传快照和凭据、补收消息、检查 Worker 更新（`context/OSContext.tsx:2222`、`utils/activeMsgRuntime.ts:3097`、`:3101`）。
 
 上传的内容：

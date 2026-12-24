@@ -110,7 +110,7 @@ API 设置里地址指到假模型，模型填 `fake/<场景名>`。模型名会
 
 ## 辅助请求
 
-一轮私聊除了主回复，还会发情绪评估、记忆提取、门牌整理等请求；云端代跑的日程、人格模拟、梦境、记忆提取、事件压缩、认知消化也各有自己的输出格式。这些请求打到假模型时，假模型按请求内容认出类型，回一个格式合法、不改动数据的默认回复（空数组、`changed:false` 这类）。场景只作用在主回复上，除非用 `@类型` 指定。
+一轮私聊除了主回复，还会发情绪评估、记忆提取、门牌整理等请求；云端代跑的日程、人格模拟、梦境、记忆提取、事件压缩、认知消化、门牌整理也各有自己的输出格式。这些请求打到假模型时，假模型按请求内容认出类型，回一个格式合法、不改动数据的默认回复（空数组、`changed:false` 这类）。场景只作用在主回复上，除非用 `@类型` 指定。
 
 这样做是因为：把副作用正文吐给情绪评估，整条链会以假模型自己造成的方式坏掉，测出来的东西不可信。默认回复尽量是空操作，因为格式对、内容假的回复会覆盖真实的记忆数据。
 
@@ -121,7 +121,7 @@ API 设置里地址指到假模型，模型填 `fake/<场景名>`。模型名会
 | `memory-compress` | 事件盒压缩 / 二次压缩（本地或云端代跑） | `{}` / 空串，原记忆保留 |
 | `memory-digest` | 认知消化（本地或云端代跑） | `[]` |
 | `personality` | 人格审视 | 一份默认性格 |
-| `plates` | 门牌整理（本地和云端） | `[]` |
+| `plates` | 门牌整理（本地或云端代跑） | `[]` |
 | `schedule` | 日程生成（本地或云端代跑） | 一格日程 + 三段独白 |
 | `schedule-narrative` | 聊天后进化内心独白 | 一句独白 |
 | `persona-sim` | 查手机 · 人格模拟 | 一拍独白 + `end` |
@@ -148,8 +148,7 @@ API 设置里地址指到假模型，模型填 `fake/<场景名>`。模型名会
 | 定时主动消息、离开后消息、见面离开提醒（云端） | 角色独立 API，没设用全局主对话 API；凭据行 `char:<id>/chat`。角色主动消息设置里没有单独的 API | `utils/activeMsgClient.ts`、`utils/amsgLlmCredentials.ts` |
 | 定时消息之后的情绪评估（云端） | `emotionConfig.api`，没设用全局主对话 API；凭据行 `char:<id>/emotion` | `utils/amsgLlmCredentials.ts` |
 | 离开后消息、见面离开提醒（本地版） | 角色独立 API，没设用全局主对话 API | `utils/awayMessage.ts` |
-| 记忆提取、事件压缩、消化（本地或云端代跑） | 记忆宫殿副 API（`lightLLM`），没设用全局主对话 API | `hooks/useChatAI.ts`、`utils/memoryPalace/pipeline.ts`、`utils/memoryPalace/extractionCloud.ts`、`compressionCloud.ts`、`digestionCloud.ts` |
-| 门牌整理（云端） | 只用记忆宫殿副 API，没设就留在本地跑（本地跑时回退全局主对话 API） | `utils/memoryPalace/roomPlateCloud.ts` |
+| 记忆提取、事件压缩、消化、门牌整理（本地或云端代跑） | 记忆宫殿副 API（`lightLLM`），没设用全局主对话 API | `hooks/useChatAI.ts`、`utils/memoryPalace/pipeline.ts`、`utils/memoryPalace/extractionCloud.ts`、`compressionCloud.ts`、`digestionCloud.ts`、`roomPlateCloud.ts` |
 | 向量化 | 记忆宫殿的 Embedding 配置，不回退，假模型不提供 Embedding | `hooks/useChatAI.ts` |
 | 日程生成（本地或云端代跑） | 全局主对话 API 原值，不看角色独立 API | `apps/Chat.tsx` → `utils/scheduleGenerator.ts` |
 | 人格模拟（本地或云端代跑） | 查手机的独立 API，没设用全局主对话 API | `apps/CheckPhone.tsx`、`utils/checkPhoneApi.ts` |
