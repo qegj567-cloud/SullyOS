@@ -84,7 +84,7 @@ export interface UsageStats {
 
 const SEGMENT_SIZE = 5000;
 const PAGE_SIZE = 2000;
-const CACHE_KEY = 'usage_stats_v1';
+export const USAGE_STATS_KEY = 'usage_stats_v1';
 
 interface UsageCache {
     timeZone: string;
@@ -192,7 +192,7 @@ const currentTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone |
 
 async function readCache(): Promise<UsageCache | null> {
     try {
-        const raw = await DB.getAsset(CACHE_KEY);
+        const raw = await DB.getAsset(USAGE_STATS_KEY);
         const cache = raw ? JSON.parse(raw) as UsageCache : null;
         return cache && typeof cache.segments === 'object' ? cache : null;
     } catch {
@@ -255,7 +255,7 @@ export async function refreshUsageStats(options: {
         // 指纹取自实际读到的行：核对之后又有新消息写进来，下次会再对不上、再读一遍
         if (count) next.segments[segment] = { count, maxId: after, stats };
     }
-    await DB.saveAsset(CACHE_KEY, JSON.stringify(next));
+    await DB.saveAsset(USAGE_STATS_KEY, JSON.stringify(next));
     return { stats: mergeSegments(next), rowsRead: read };
 }
 

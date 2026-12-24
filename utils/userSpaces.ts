@@ -12,21 +12,33 @@ export interface UserSpace { id: string; name: string }
 const raw = documentStorage;
 if (raw) registerStorageKeys(raw, physicalKeys);
 export const rawSpaceStorage = raw;
-export const isUserSpaceDeleting = (id: string) => !!JSON.parse(raw?.getItem(SPACE_DELETIONS_KEY) || '{}')[id];
+const deletionJournal = (): Record<string, { done?: boolean } | undefined> => JSON.parse(raw?.getItem(SPACE_DELETIONS_KEY) || '{}');
+/** 有删除记录就算，包括已经删完的：旧标签页据此停止写入。 */
+export const isUserSpaceDeleting = (id: string) => !!deletionJournal()[id];
+/** 已经删完，本机没有这个用户了。 */
+export const isUserSpaceDeleted = (id: string) => !!deletionJournal()[id]?.done;
 export function assertUserSpaceAvailable(id: string) {
     if (isUserSpaceDeleting(id)) throw new Error('该用户正在删除，请在用户空间中继续完成删除');
 }
 /** An explicitly imported full backup may restore a deleted ID, never a half-finished deletion. */
 export function prepareUserSpaceRestore(id: string, apply = false) {
-    const journal = JSON.parse(raw?.getItem(SPACE_DELETIONS_KEY) || '{}');
-    if (!journal[id]) return;
-    if (!journal[id].done) throw new Error('请先完成该用户的删除，再恢复备份');
+    const journal = deletionJournal(), entry = journal[id];
+    if (!entry) return;
+    if (!entry.done) throw new Error('请先完成该用户的删除，再恢复备份');
     if (apply) { delete journal[id]; raw?.setItem(SPACE_DELETIONS_KEY, JSON.stringify(journal)); }
 }
 export const userSpaceSessionLock = (id: string) => `sully-user-space-session:${id}`;
 const changeListeners = new Set<(key: string) => void>();
 export function subscribeSpaceStorageChanges(listener: (key: string) => void) {
     changeListeners.add(listener); return () => { changeListeners.delete(listener); };
+}
+/**
+ * 用户对外显示的名字：个人档案里的优先，其次是目录里的。
+ * 默认空间的档案初始名字是「用户」，没改过就等于没起名，写「默认用户」；其他空间的名字都是用户自己填的，照原样。
+ */
+export function spaceDisplayName(space: Pick<UserSpace, 'id' | 'name'>, profileName?: unknown): string {
+    const names = [profileName, space.name].map(name => typeof name === 'string' ? name.trim() : '').filter(Boolean);
+    return names.find(name => space.id !== DEFAULT_SPACE_ID || name !== '用户') ?? '默认用户';
 }
 const validId = (id: unknown): id is string => typeof id === 'string' && /^(default|u_[a-zA-Z0-9_-]+)$/.test(id);
 

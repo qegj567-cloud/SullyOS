@@ -137,15 +137,15 @@ describe('import-in-progress marker', () => {
         }
     });
 
-    it('voice files are only restored from the field-read hook, which the pre-write validation pass runs for every field', () => {
+    it('voice and song files are read only from the field-read hook, which the pre-write validation pass runs too', () => {
         // 钩子在校验那一遍（写库前）和写库轮到 assets 时各跑一次，源码位置说明不了先后；
         // 「缺语音文件在写库前被拒绝」由 backupLegacyRestore.test.ts 的行为测试钉住，这里只钉接线。
         const open = callsIn(importSystem, 'openLegacyBackup')[0];
-        const voice = callsIn(importSystem, 'restoreVoiceMessageBlobs');
-        expect(voice).toHaveLength(1);
-        expect(insideProperty(voice[0], 'onFieldRead')).toBe(true);
-        expect(voice[0].getStart()).toBeGreaterThan(open.getStart());
-        expect(voice[0].getEnd()).toBeLessThan(open.getEnd());
+        const hook = open.getText(sourceFile);
+        for (const name of ['checkVoiceMessageBlobs', 'restoreVoiceMessageBlobs']) {
+            expect(hook.split(name).length - 1, name).toBe(1);
+            expect(importSystem.getText(sourceFile).split(name).length - 1, name).toBe(1);
+        }
     });
 
     it('both user-space paths start the marker from the pre-write hook and clear it after a clean rollback', () => {

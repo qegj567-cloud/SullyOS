@@ -1,4 +1,5 @@
 import { hashBlob } from '@rei-standard/blob-store';
+import { indexSizeMatches, ownBlobBytes } from './blobBytes';
 import { openSpaceDB } from './db';
 
 export const sharedBlobId = (hash: string) => `pool_${hash.replace(/[^a-zA-Z0-9_]/g, '')}`;
@@ -19,10 +20,11 @@ export async function restoreSharedPictures(rows: readonly SharedPicture[]): Pro
 }
 
 async function storePictures(rows: readonly SharedPicture[]): Promise<void> {
-    const prepared = await Promise.all(rows.map(async ({ id, blob }) => {
+    const prepared = await Promise.all(rows.map(async ({ id, blob: source }) => {
+        const blob = await ownBlobBytes(source);
         const [hash, old] = await Promise.all([hashBlob(blob), readSharedBlob(id)]);
         // Never materialize a large existing file just to reject a smaller one.
-        if (old && (old.size !== blob.size || await hashBlob(old) !== hash)) {
+        if (old && (!indexSizeMatches(old.size, blob.size) || await hashBlob(old) !== hash)) {
             throw new Error('素材编号已对应另一份文件，请保存为新素材，不能覆盖共享文件');
         }
         return { id, blob, canonical: sharedBlobId(hash) };

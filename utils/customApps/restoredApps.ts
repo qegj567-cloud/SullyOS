@@ -94,11 +94,14 @@ export function sanitizeRestoredCustomApps(rows: readonly unknown[]): { apps: In
 }
 
 /**
- * 媒体包给本机已装的 App 补图标。图标算在包的指纹里：包里的图标（packageIcon ?? icon）变了，存着的指纹和核对结果都不作数，
+ * 媒体包给本机已装的 App 补图标：只在图标被文字包置空时补，用户后来换过的不动。图标算在包的指纹里：包里的图标（packageIcon ?? icon）变了，存着的指纹和核对结果都不作数，
  * 记回未审、丢掉指纹等下次拉到名单重新核对，写入的「不再询问」、识图和语音合成的「不再提醒」、同意过连接的主机跟着作废；没变的（补的是自己那张图）原样留着。
  */
 export function mergeRestoredCustomAppIcon(existing: InstalledCustomApp, media: { icon: string; packageIcon?: unknown }): InstalledCustomApp {
-  const next: InstalledCustomApp = { ...existing, icon: media.icon, ...(typeof media.packageIcon === 'string' ? { packageIcon: media.packageIcon } : {}) };
+  // 文字包恢复后又换过图标的，icon 有了，包里原图标的留底仍空着，单独补回
+  const packageIcon = !existing.icon ? media.packageIcon : existing.packageIcon === '' ? media.packageIcon ?? media.icon : undefined;
+  if (existing.icon && typeof packageIcon !== 'string') return existing;
+  const next: InstalledCustomApp = { ...existing, icon: existing.icon || media.icon, ...(typeof packageIcon === 'string' ? { packageIcon } : {}) };
   if ((next.packageIcon ?? next.icon) === (existing.packageIcon ?? existing.icon)) return next;
   const { fingerprint: _stale, grants, ...rest } = next;
   const { writeNoAsk: _dropped, mediaNoAsk: _droppedMedia, networkHosts: _droppedHosts, ...keptGrants } = grants ?? {};

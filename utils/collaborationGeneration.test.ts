@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { settleTurns } from './testSettle';
+import { Blob as NodeBlob } from 'node:buffer';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -329,4 +330,16 @@ it('关闭协同工作、离开聊天后照常跑完；中途回来仍显示生�
     await finish(() => resolveReply('不该写入'));
     expect(await contents(b.id)).toEqual(['窗口乙的需求', '窗口乙的旧回复', '继续']);
     expect(thread()).not.toContain('正在处理');
+});
+
+it('聊天记录里的附件大小是 0 时显示文件的实际大小，记录不变', async () => {
+    const a = session('甲'), row = withFile(a.id, `asset-size-${charId}`);
+    row.attachments![0].size = 0;
+    await CollaborationStore.saveSession(a);
+    await CollaborationStore.saveMessage(row);
+    await CollaborationStore.saveAsset({ id: `asset-size-${charId}`, blob: new NodeBlob(['x'.repeat(2048)]) as Blob, createdAt: 1 }); // jsdom 的 Blob 存不进模拟的数据库
+    await render();
+    await openWindow('窗口甲');
+    await vi.waitFor(async () => { await act(async () => { await pause(); }); expect(thread()).toContain('2.0 KB'); });
+    expect((await CollaborationStore.listMessages(a.id))[0].attachments![0].size).toBe(0);
 });

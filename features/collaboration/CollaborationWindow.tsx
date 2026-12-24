@@ -55,7 +55,7 @@ import {
 } from './api';
 import { collaborationThinkingPrompt, buildCollaborationContextSnapshot, buildCollaborationTurnMemoryContext, buildLiveCollaborationChatContext } from './context';
 import { runCollaborationTurn, isCollaborationApiConfigured, summarizeCollaborationForMemory } from './engine';
-import { collaborationBlobToDataUrl, extractSourceFile, isCollaborationImageFile, materializeArtifact, parseArtifactBlocks } from './files';
+import { collaborationBlobToDataUrl, extractSourceFile, isCollaborationImageFile, materializeArtifact, parseArtifactBlocks, readCollaborationSource } from './files';
 import { normalizeCollaborationVisibleText, parseCollaborationMarkdown } from './markdown';
 import type { CollaborationInlineSpan } from './markdown';
 import { parseCollaborationRichOutput, resolveCollaborationEmoji, sanitizeCollaborationRichOutputSource } from './richOutput';
@@ -987,10 +987,26 @@ const PendingPicture: React.FC<{ blob: Blob; onOpen: () => void }> = ({ blob, on
   return <button type="button" aria-label="查看大图" onClick={onOpen} className="h-9 w-9 shrink-0 cursor-zoom-in overflow-hidden rounded-lg bg-slate-200"><img src={url || undefined} alt="" className="h-full w-full object-cover" /></button>;
 };
 
+/** 旧记录里的大小可能是 0，显示时改读文件本身的大小，不改聊天记录。 */
+const useAttachmentSize = ({ assetId, size }: Pick<CollaborationAttachment, 'assetId' | 'size'>): number => {
+  const [actual, setActual] = useState(size);
+  useEffect(() => {
+    setActual(size);
+    if (size) return;
+    let live = true;
+    CollaborationStore.getAsset(assetId)
+      .then(blob => { if (live && blob) setActual(blob.size); })
+      .catch(error => console.warn('[协同工作] 附件大小读取失败', error));
+    return () => { live = false; };
+  }, [assetId, size]);
+  return actual;
+};
+
 const AttachmentButton: React.FC<{
   attachment: CollaborationAttachment;
   onOpen: () => void;
 }> = ({ attachment, onOpen }) => {
+  const size = useAttachmentSize(attachment);
   const isImage = /^image\//i.test(attachment.mimeType);
   const isPdf = attachment.format === 'pdf' || /pdf/i.test(attachment.mimeType);
   return (
@@ -1000,7 +1016,7 @@ const AttachmentButton: React.FC<{
     </span>
     <span className="min-w-0 flex-1">
       <span className="block truncate text-xs font-semibold">{attachment.name}</span>
-      <span className="mt-0.5 block text-[11px] text-slate-500">{attachment.kind === 'installable' ? `${attachment.installableKind ? COLLABORATION_MAKER_MAP[attachment.installableKind].label : '可安装作品'} · 点击预览` : `${isImage ? '参考图 · ' : ''}${readableSize(attachment.size)}${attachment.pageCount ? ` · ${attachment.pageCount} 页` : ''}`}</span>
+      <span className="mt-0.5 block text-[11px] text-slate-500">{attachment.kind === 'installable' ? `${attachment.installableKind ? COLLABORATION_MAKER_MAP[attachment.installableKind].label : '可安装作品'} · 点击预览` : `${isImage ? '参考图 · ' : ''}${readableSize(size)}${attachment.pageCount ? ` · ${attachment.pageCount} 页` : ''}`}</span>
     </span>
     {attachment.kind === 'installable' || isPicture(attachment) ? <Eye size={17} className="shrink-0 text-slate-400" /> : <DownloadSimple size={17} className="shrink-0 text-slate-400" />}
   </button>
@@ -1444,6 +1460,7 @@ const CollaborationLibraryRow: React.FC<{
   onOpen: () => void;
   onLongPress: () => void;
 }> = ({ file, onOpen, onLongPress }) => {
+  const size = useAttachmentSize(file);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressedRef = useRef(false);
   const clearTimer = () => {
@@ -1482,7 +1499,7 @@ const CollaborationLibraryRow: React.FC<{
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[13px] font-semibold text-slate-700">{file.name}</span>
-        <span className="mt-1 block truncate text-[11px] text-slate-500">{file.kind === 'installable' && file.installableKind ? COLLABORATION_MAKER_MAP[file.installableKind]?.label || '可安装作品' : file.sessionTitle} · {collaborationFileSize(file.size)} · {new Date(file.createdAt).toLocaleDateString()}</span>
+        <span className="mt-1 block truncate text-[11px] text-slate-500">{file.kind === 'installable' && file.installableKind ? COLLABORATION_MAKER_MAP[file.installableKind]?.label || '可安装作品' : file.sessionTitle} · {collaborationFileSize(size)} · {new Date(file.createdAt).toLocaleDateString()}</span>
       </span>
       {file.kind === 'installable' || isPicture(file) ? <Eye size={18} className="shrink-0 text-slate-300" /> : <DownloadSimple size={18} className="shrink-0 text-slate-300" />}
     </button>
@@ -2221,26 +2238,13 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
     if (!files?.length) return;
     let acceptedCount = 0;
     for (const file of Array.from(files)) {
-      if (file.size > 30 * 1024 * 1024) {
-        notify(`${file.name} 超过 30MB，暂时无法读取`, 'error');
-        continue;
-      }
       try {
         setUploadStatus(`正在读取 ${file.name}`);
         const isImage = isCollaborationImageFile(file);
-        const inferredImageType = file.type || (/\.png$/i.test(file.name)
-          ? 'image/png'
-          : /\.webp$/i.test(file.name)
-            ? 'image/webp'
-            : /\.gif$/i.test(file.name)
-              ? 'image/gif'
-              : 'image/jpeg');
-        const readableImageFile = isImage && !file.type
-          ? new File([file], file.name, { type: inferredImageType, lastModified: file.lastModified })
-          : file;
+        const source = await readCollaborationSource(file);
         const blob = isImage
-          ? await processImageToBlob(readableImageFile, { maxWidth: 2048, quality: 0.88 })
-          : file;
+          ? await processImageToBlob(source, { maxWidth: 2048, quality: 0.88 })
+          : source.slice(0, source.size, source.type); // 存库的是读好的内容，不带文件名
         let extractedText: string | undefined;
         let pageCount: number | undefined;
         if (isImage) {
@@ -2258,7 +2262,7 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
             }
           }
         } else {
-          const extracted = await extractSourceFile(file, setUploadStatus);
+          const extracted = await extractSourceFile(source, setUploadStatus);
           extractedText = extracted.text;
           pageCount = extracted.pageCount;
         }
@@ -2276,6 +2280,7 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
         setPendingAttachments(previous => [...previous, { attachment, blob }]);
         acceptedCount += 1;
       } catch (error: any) {
+        console.warn('[协同工作] 选择的文件未能读取', error);
         notify(`${file.name}：${error?.message || '读取失败'}`, 'error');
       } finally {
         setUploadStatus('');

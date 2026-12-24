@@ -3,7 +3,8 @@ import { approxRecordBytes } from './backupPageReader';
 /** Keep the entire page atomic, including an optional initial clear. Schedule
  * the next group from a completed request, leaving room for paint and input
  * without letting IndexedDB auto-commit the transaction between groups. */
-export function writeBackupPage(db: IDBDatabase, table: string, rows: any[], replace = false, onWriting?: (rows: number) => void): Promise<void> {
+export function writeBackupPage(db: IDBDatabase, table: string, rows: any[], replace = false, onWriting?: (rows: number) => void,
+    /** 整表替换时留下这些主键的本机记录。 */ keep: readonly IDBValidKey[] = []): Promise<void> {
     return new Promise((resolve, reject) => {
         const tx = db.transaction(table, 'readwrite');
         const store = tx.objectStore(table);
@@ -12,7 +13,6 @@ export function writeBackupPage(db: IDBDatabase, table: string, rows: any[], rep
         let lastProgress = performance.now();
         tx.oncomplete = () => resolve();
         tx.onabort = () => reject(failure ?? tx.error ?? new Error(`备份分片写入失败：${table}`));
-        if (replace) store.clear();
         function writeGroup() {
             const started = performance.now();
             let queued = 0;
@@ -39,7 +39,13 @@ export function writeBackupPage(db: IDBDatabase, table: string, rows: any[], rep
                 tx.abort();
             }
         }
-        writeGroup();
+        if (!replace) { writeGroup(); return; }
+        // 请求按发出顺序执行：先读出要留的，清空后写回，再写新的。
+        const kept = keep.map(key => store.get(key));
+        store.clear().onsuccess = () => {
+            for (const { result } of kept) if (result !== undefined) store.put(result);
+            writeGroup();
+        };
     });
 }
 

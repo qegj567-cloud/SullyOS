@@ -54,9 +54,12 @@ const LocalLibraryPage: React.FC<Props> = ({ onBack, onOpenPlayer }) => {
     if (!files.length) return;
     setImporting(true);
     try {
-      const added = await importLocalTracks(files);
-      toastRef.current(added.length ? `已导入 ${added.length} 首` : '未找到可导入的音频', added.length ? 'success' : 'info');
-      trackEvent('导入本地音乐', { result: added.length ? 'success' : 'empty' });
+      const { imported: added, failed } = await importLocalTracks(files);
+      const summary = added.length ? `已导入 ${added.length} 首` : failed.length ? '' : '未找到可导入的音频';
+      const skipped = failed.length ? `${failed.slice(0, 3).map(item => `「${item.name}」`).join('')}${failed.length > 3 ? `等 ${failed.length} 个文件` : ''}未导入：${failed[0].reason}` : '';
+      toastRef.current([summary, skipped].filter(Boolean).join('；'), failed.length ? 'error' : added.length ? 'success' : 'info');
+      if (!added.length && failed.length) trackEvent('导入本地音乐', { result: 'failed', reason: 'other' });
+      else trackEvent('导入本地音乐', { result: added.length ? 'success' : 'empty' });
     } catch (err) {
       const quota = (err as { name?: string })?.name === 'QuotaExceededError';
       toastRef.current(quota ? '存储空间不足，其余文件未导入' : '导入失败', 'error');

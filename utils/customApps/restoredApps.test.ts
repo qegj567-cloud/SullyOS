@@ -185,10 +185,13 @@ describe('媒体包补图标', () => {
 
   it('补的是同一张包图标：来源、指纹和不再询问都不动', () => {
     expect(mergeRestoredCustomAppIcon(installed(), { icon: 'data:image/png;base64,OLD' })).toEqual(installed());
-    // 用户换过图标：显示的那张变了，包里的那张没变
+    // 用户换过图标的不动
     const customized = installed({ icon: 'data:image/png;base64,MINE', packageIcon: 'data:image/png;base64,PKG' });
     expect(mergeRestoredCustomAppIcon(customized, { icon: 'data:image/png;base64,OTHER', packageIcon: 'data:image/png;base64,PKG' }))
-      .toEqual({ ...customized, icon: 'data:image/png;base64,OTHER' });
+      .toEqual(customized);
+    // 文字备份恢复后又换过图标：只补包里原图标的留底
+    expect(mergeRestoredCustomAppIcon({ ...customized, packageIcon: '' }, { icon: 'data:image/png;base64,OTHER', packageIcon: 'data:image/png;base64,PKG' }))
+      .toMatchObject({ icon: customized.icon, packageIcon: 'data:image/png;base64,PKG', source: 'file' });
   });
 
   it('包里的图标变了：指纹作废、记回未审、写入的不再询问和识图语音的不再提醒作废', () => {

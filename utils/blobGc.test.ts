@@ -405,3 +405,14 @@ describe('安全阀', () => {
         }
     });
 });
+
+it('短记录的耗时不随图片数量增长：没有特殊编号时不逐个搜索', () => {
+    const pending = new Set(Array.from({ length: 1000 }, (_, i) => `b_many_${i}_x`)), found = new Set<string>(), seen = new Set<string>();
+    const includes = vi.spyOn(String.prototype, 'includes');
+    for (let i = 0; i < 300; i++) collectReferencedIds(`{"id":"msg_${i}","content":"你好"}`, pending, found, seen);
+    collectReferencedIds('{"url":"blobref:b_many_7_x"}', pending, found, seen);
+    const searches = includes.mock.calls.length;
+    includes.mockRestore();
+    expect([...found]).toEqual(['b_many_7_x']);
+    expect(searches).toBeLessThan(2000); // 只有开头给编号分类那一遍
+});

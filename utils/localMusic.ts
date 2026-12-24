@@ -6,6 +6,7 @@
  * 这个库不进备份、各用户空间共用，原因见 docs/local-music.md。
  */
 import type { Song } from '../context/MusicContext';
+import { readPickedFile } from './blobBytes';
 
 export const LOCAL_MUSIC_DB = 'sully-local-music';
 
@@ -66,29 +67,37 @@ export const trackNameFromFile = (fileName: string): string =>
 
 /**
  * 逐个文件写入，每个文件一个事务：中途配额不够时，前面已导入的照常保留，错误抛给调用方。
+ * 单个文件读不出时跳过它，记进 failed，后面的继续。
  * 系统选择器偶尔会放进非音频文件，带了别的 MIME 的跳过；没有 MIME 的交给播放器去认。
  */
-export async function importLocalTracks(files: Iterable<File>): Promise<LocalTrack[]> {
+export async function importLocalTracks(files: Iterable<File>): Promise<{ imported: LocalTrack[]; failed: Array<{ name: string; reason: string }> }> {
     const db = await open();
     const base = Date.now();
-    const imported: LocalTrack[] = [];
+    const imported: LocalTrack[] = [], failed: Array<{ name: string; reason: string }> = [];
     let seq = 0;
     for (const file of files) {
         if (file.type && !file.type.startsWith('audio/')) continue;
+        let blob: Blob;
+        try { blob = await readPickedFile(file); }
+        catch (error) {
+            console.warn(`[localMusic] 第 ${imported.length + failed.length + 1} 个文件读取失败，已跳过`, error);
+            failed.push({ name: file.name, reason: error instanceof Error && error.message ? error.message : '文件内容无法读取' });
+            continue;
+        }
         const track: LocalTrack = {
             id: -(base * 1000 + seq++),
             name: trackNameFromFile(file.name),
             type: file.type,
-            size: file.size,
+            size: blob.size,
             addedAt: base,
         };
         const tx = db.transaction([TRACKS, FILES], 'readwrite');
         tx.objectStore(TRACKS).add(track);
-        tx.objectStore(FILES).add(file, track.id);
+        tx.objectStore(FILES).add(blob, track.id);
         await completed(tx);
         imported.push(track);
     }
-    return imported;
+    return { imported, failed };
 }
 
 /** 按导入顺序列出（id 越接近 0 越早导入）。 */

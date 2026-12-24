@@ -2,6 +2,7 @@ import { resolveTimeContractTheme, TIME_CONTRACT_THEMES } from '../utils/timeCon
 import { twemojiUrl } from '../utils/twemoji';
 
 import React, { useState, useRef, useCallback, useEffect } from 'react';
+import DecorationImage from '../components/appearance/DecorationImage';
 import { useOS, DEFAULT_WALLPAPER, DEFAULT_PAPER_APPEARANCE, NOSTALGIA_APPEARANCE } from '../context/OSContext';
 import { AppID, OSTheme, DesktopDecoration, AppearancePreset, Toast } from '../types';
 import { INSTALLED_APPS, Icons } from '../constants';
@@ -1614,7 +1615,7 @@ const Appearance: React.FC = () => {
                                     opacity: deco.opacity, zIndex: deco.zIndex,
                                 }}
                                 onClick={() => setEditingDecoId(editingDecoId === deco.id ? null : deco.id)}>
-                                <img src={deco.content} className="w-16 h-16 object-contain pointer-events-none select-none" draggable={false} />
+                                <DecorationImage content={deco.content} className="w-16 h-16 pointer-events-none select-none" />
                             </div>
                         ))}
                         {decorations.length === 0 && (
@@ -1677,7 +1678,7 @@ const Appearance: React.FC = () => {
                                     {/* Decoration header row */}
                                     <div className="flex items-center gap-2 py-2.5 cursor-pointer" onClick={() => setEditingDecoId(editingDecoId === deco.id ? null : deco.id)}>
                                         <div className="w-10 h-10 bg-white rounded-lg border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
-                                            <img src={deco.content} className="w-8 h-8 object-contain" style={{ transform: deco.flip ? 'scaleX(-1)' : undefined }} />
+                                            <DecorationImage content={deco.content} className="w-8 h-8" flip={deco.flip} />
                                         </div>
                                         <div className="flex-1 min-w-0">
                                             <div className="text-xs font-bold text-slate-600">装饰 #{idx + 1}</div>

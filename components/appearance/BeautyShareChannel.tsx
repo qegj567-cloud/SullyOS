@@ -42,7 +42,7 @@ import WardrobeConfirmAction from './WardrobeConfirmAction';
 import Checkbox from '../os/Checkbox';
 import { FIELD_CLASS } from '../os/fieldStyles';
 import {useModalOpenMarker} from '../../utils/modalOpenMarker';
-import {readLibraryDecorations,recoverWhiteboxBackground,deleteLibraryDecoration,replaceReceivedDecoration,remixOrigin,type LibraryDecoration} from '../../utils/decorationLibrary';
+import {decorationAppliedKey,decorationSlotsKey,readLibraryDecorations,recoverWhiteboxBackground,deleteLibraryDecoration,replaceReceivedDecoration,remixOrigin,type LibraryDecoration} from '../../utils/decorationLibrary';
 import BeautySharePanel from '../share/BeautySharePanel';
 import BeautyPresetPicker from '../share/BeautyPresetPicker';
 import BeautyShareContents,{BeautyContentsDialog,BEAUTY_CHECKBOX_CLASS} from '../share/BeautyShareContents';
@@ -150,7 +150,7 @@ export default function BeautyShareChannel({ presets, onExport, onImport, onBusy
         for (const id of Object.keys(customIcons)) await setCustomIcon(id, undefined);
       } else if (targetCharacter) {
         const activeBubble = [...customThemes, ...Object.values(PRESET_THEMES)].find(item => item.id === (targetCharacter.bubbleStyle || theme.chatDefaultBubbleStyle || 'default')) || PRESET_THEMES.default;
-        const rawSlots = await DB.getAsset('decoration_slots_' + targetCharacter.id);
+        const rawSlots = await DB.getAsset(decorationSlotsKey(targetCharacter.id));
         const slots: Record<string, string> = rawSlots ? JSON.parse(rawSlots) : {};
         const backgroundSource = slots['whitebox:background'] || slots.css;
         const recovered = category==='background' && targetCharacter.chatWhiteboxBackground===undefined && backgroundSource
@@ -177,10 +177,10 @@ export default function BeautyShareChannel({ presets, onExport, onImport, onBusy
           }
           else if (category === 'whitebox') { delete slots['whitebox:background']; delete slots['css']; delete slots['layout']; delete slots['css:avatar']; delete slots['css:avatar:user']; delete slots['css:avatar:ai']; delete slots['css:background']; }
           else delete slots[category];
-          await DB.saveAsset('decoration_slots_' + targetCharacter.id, JSON.stringify(slots));
-          if (!Object.keys(slots).length) await DB.saveAsset('decoration_applied_' + targetCharacter.id, '');
+          await DB.saveAsset(decorationSlotsKey(targetCharacter.id), JSON.stringify(slots));
+          if (!Object.keys(slots).length) await DB.saveAsset(decorationAppliedKey(targetCharacter.id), '');
         } else if (category === 'whitebox') {
-          await DB.saveAsset('decoration_applied_' + targetCharacter.id, '');
+          await DB.saveAsset(decorationAppliedKey(targetCharacter.id), '');
         }
       }
       setNotice(category === 'avatar' ? '已摘下当前角色的头像框' : '已恢复本分类默认样式');
@@ -201,8 +201,8 @@ export default function BeautyShareChannel({ presets, onExport, onImport, onBusy
   };
   const customize=async()=>{setBusy(true);setError('');try{
     if(!targetCharacter)throw Error('请先选择角色');
-    const key=await DB.getAsset('decoration_applied_'+target);
-    const slots=await DB.getAsset('decoration_slots_'+target);
+    const key=await DB.getAsset(decorationAppliedKey(target));
+    const slots=await DB.getAsset(decorationSlotsKey(target));
     const parsedSlots:Record<string,string>|null=slots?JSON.parse(slots):null;
     const slotOrigins:Record<string,DecorationOrigin>|undefined=parsedSlots?Object.fromEntries(await Promise.all(Object.entries(parsedSlots).flatMap(([slotKey,sourceKey])=>{
       if(slotKey==='whitebox:background')return [];
@@ -292,8 +292,8 @@ export default function BeautyShareChannel({ presets, onExport, onImport, onBusy
     for(const bubble of bubbles){await addCustomTheme(bubble);await writeDecorationOrigin('bubble-'+bubble.id,bubbleOrigins.get(bubble.id)||origin);}
     for(const {character,changes} of prepared){
       await updateCharacter(character.id,changes.character);
-      await DB.saveAsset('decoration_applied_'+character.id,key);
-      const rawSlots=await DB.getAsset('decoration_slots_'+character.id);
+      await DB.saveAsset(decorationAppliedKey(character.id),key);
+      const rawSlots=await DB.getAsset(decorationSlotsKey(character.id));
       const slots:Record<string,string>=rawSlots?JSON.parse(rawSlots):{};
       if(!slots['whitebox:background'] && slots.css && (slots.background===slots.css || slots['css:background']===slots.css)) {
         slots['whitebox:background']=slots.css;
@@ -362,7 +362,7 @@ export default function BeautyShareChannel({ presets, onExport, onImport, onBusy
           }
         }
       }
-      await DB.saveAsset('decoration_slots_'+character.id,JSON.stringify(slots));
+      await DB.saveAsset(decorationSlotsKey(character.id),JSON.stringify(slots));
       await startBeautyUsage(key,'chat:'+character.id);
     }
   };

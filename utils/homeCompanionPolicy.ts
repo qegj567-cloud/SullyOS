@@ -4,6 +4,7 @@ import {RoomPlateDB} from './memoryPalace/db';
 import {safeFetchJson} from './safeApi';
 import {MIN_FIXED_OUTPUT_TOKENS} from './outputLimit';
 import {parseCompanionPolicy,quietCompanion,type CompanionPolicy} from './homeCompanion';
+export const companionPolicyKey=(charId:string)=>'home-companion-policy:'+charId;
 /** A semantic cache; never reinterpret the plates per movement. */
 export async function loadCompanionPolicy(char:CharacterProfile,user:UserProfile|undefined,api:APIConfig|undefined,signal:AbortSignal,localOnly=false):Promise<CompanionPolicy>{
  if(!char.memoryPalaceEnabled)return quietCompanion;
@@ -11,7 +12,7 @@ export async function loadCompanionPolicy(char:CharacterProfile,user:UserProfile
  const material=plates.filter(p=>p.room==='bedroom'||p.room==='user_room').sort((a,b)=>a.room.localeCompare(b.room)).map(p=>({room:p.room,entries:p.entries.map(e=>e.text)}));
  if(!material.some(p=>p.entries.length))return quietCompanion;
  const fingerprint=JSON.stringify({version:1,user:user?.name||'用户',material});
- const key='home-companion-policy:'+char.id,cache=await DB.getAssetRaw(key);
+ const key=companionPolicyKey(char.id),cache=await DB.getAssetRaw(key);
  if(cache?.fingerprint===fingerprint){try{return parseCompanionPolicy(JSON.stringify(cache.policy));}catch{return quietCompanion;}}
  if(localOnly)return quietCompanion;
  if(!api?.baseUrl||!api.model||signal.aborted)return quietCompanion;

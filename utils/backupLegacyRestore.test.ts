@@ -276,9 +276,9 @@ describe('字段懒加载', () => {
         const sharded = [...Object.keys(opened.manifest.stores).filter(field => opened.manifest.stores[field].parts > 0), 'memoryVectors'];
         expect(sharded).toEqual(['characters', 'messages', 'galleryImages', 'diaries', 'memoryNodes', 'assets', 'memoryVectors']);
 
-        // 校验时清单里的每个字段读过一遍，但都没留在 data 里。
-        const declared = [...Object.keys(opened.manifest.stores), 'memoryVectors'];
-        expect(reads).toEqual(declared);
+        // 校验时有内容的字段都读过一遍，但都没留在 data 里。
+        expect(reads.filter((field, index) => field !== reads[index - 1])).toEqual(sharded);
+        const checked = reads.length;
         expect(loadedFields(data)).toEqual([]);
         for (const field of sharded) expect(pendingBackupField(data[field])?.field, field).toBe(field);
         // 没有分片的空数组不用占位。
@@ -289,7 +289,7 @@ describe('字段懒加载', () => {
         await opened.zip.close();
 
         expect(peak).toBe(1);
-        expect([...reads].sort()).toEqual([...declared, ...sharded].sort());
+        expect([...new Set(reads.slice(checked))].sort()).toEqual([...sharded].sort());
         expect(loadedFields(data)).toEqual([]);
         expect((await dumpDb()).messages).toHaveLength(122);
 

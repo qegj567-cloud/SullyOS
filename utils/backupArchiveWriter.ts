@@ -41,8 +41,8 @@ export interface NativeBackupFile {
 export interface BackupArchiveWriter<F = BackupArchiveFile> {
     /** 这次写的是磁盘（OPFS 临时文件或原生文件，true）还是内存（false），打开时定下，之后不变。 */
     readonly onDisk: boolean;
-    /** 加入一项，写完才返回。上一项没返回前不能加下一项；重名报错。写出失败时整次作废并删掉临时文件。 */
-    add(name: string, data: BackupArchiveEntryData, options?: BackupArchiveEntryOptions): Promise<void>;
+    /** 加入一项，写完才返回实际写入的内容字节数（压缩前）。上一项没返回前不能加下一项；重名报错。写出失败时整次作废并删掉临时文件。 */
+    add(name: string, data: BackupArchiveEntryData, options?: BackupArchiveEntryOptions): Promise<number>;
     /** 写末尾目录、关流、交回文件。之后不能再加入。 */
     close(): Promise<F>;
     /** 调用方自己中途出错时收场：作废这次写入、删掉临时文件。已关闭后调用无效（用 dispose）。 */
@@ -269,10 +269,11 @@ export async function openBackupArchiveWriter(options: OpenBackupArchiveWriterOp
             const reader = data instanceof ReadableStream ? data : data instanceof Blob
                 ? new BlobReader(data)
                 : new Uint8ArrayReader(typeof data === 'string' ? encoder.encode(data) : data);
+            let bytes: number;
             try {
                 const fastText = /(?:^|\/)(?:messages|memoryLinks|memory_links)\.\d+\.json$/.test(name);
                 const level = entryOptions?.compression === 'STORE' ? 0 : fastText ? 1 : 6;
-                await zip.add(name, reader, { signal: options.signal, level });
+                bytes = (await zip.add(name, reader, { signal: options.signal, level })).uncompressedSize;
                 await finishDiskEntry?.();
             } catch (error) {
                 await fail();
@@ -282,6 +283,7 @@ export async function openBackupArchiveWriter(options: OpenBackupArchiveWriterOp
             state = 'open';
             entries++;
             onProgress?.({ entries, bytes: written });
+            return bytes;
         },
         async close() {
             assertOpen();

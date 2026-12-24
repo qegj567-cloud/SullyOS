@@ -20,6 +20,10 @@ import { openDB } from '../../utils/db';
 const STORE_ASSETS = 'pixel_home_assets';
 const STORE_LAYOUTS = 'pixel_home_layouts';
 
+/** 角色的像素形象搭配和像素小屋主题，存在 assets 表。 */
+export const pixelCharKey = (charId: string) => `pixel_char_${charId}`;
+export const pixelHomeThemeKey = (charId: string) => `pixel_home_theme_${charId}`;
+
 // ─── 资产 CRUD ──────────────────────────────────────
 
 /** 随预设导入的素材自带的标签。素材卡片上不显示（几乎每件都有，占掉唯一的一行），编辑面板里照常列出 */

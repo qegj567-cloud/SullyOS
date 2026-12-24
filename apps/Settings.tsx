@@ -9,7 +9,8 @@ import { listUserSpaces } from '../utils/userSpaces';
 import { errorDetails } from '../utils/errorSelfCheck';
 import { BackupMissingAssetsNotice } from '../components/BackupMissingAssetsNotice';
 import type { BackupMissingAsset } from '../utils/backupMissingAssets';
-import { isBackupImportCancelled } from '../utils/backupImportPolicy';
+import { BackupImportCancelledError, isBackupImportCancelled } from '../utils/backupImportPolicy';
+import type { BackupRestorePlan } from '../utils/backupRestorePlan';
 import { readBackupPreferences, updateBackupPreferences } from '../utils/backupPreferences';
 import {CharacterWeatherCities} from '../components/settings/CharacterAwarenessSettings';
 import {cleanCharacterWeatherCities} from '../utils/characterWeather';
@@ -356,6 +357,8 @@ function PresetNameButton({ onHold, onClick, ...props }: React.ComponentProps<'b
 
 const Settings: React.FC = () => {
   const backupClockStart = useRef(0);
+  const mountedRef = useRef(true);
+  useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
   const floating = React.useContext(FloatingSettingsContext);
   const entry = floating?.entry;
   const section = entry && settingsShortcutSection(entry);
@@ -453,6 +456,8 @@ const Settings: React.FC = () => {
       setSupportLanding(detail === 'report' || detail === 'payment' ? detail : undefined);
       setShowSupport(true);
   });
+  // 导出、恢复等任务进行中不响应返回，离开页面会中断任务；确认框和悬浮面板各有自己的处理。
+  useLocalBackHandler(() => true, 100, !floating && sysOperation.status === 'processing');
   useLocalBackHandler(() => { setShowSupport(false); return true; }, 30, showSupport);
   useEffect(() => {
       if (!showSupport && supportWasOpen.current) supportEntryRef.current?.focus({ preventScroll: true });
@@ -1559,7 +1564,13 @@ const Settings: React.FC = () => {
 
   // 本地导入和云端恢复共用。备份里带着 Worker 后端连接时问一句：程序分不清这份文件是自己的
   // 还是别人的（换新设备时用户 id 本来就对不上），只有拿着文件的人知道，所以把话问出去。
-  const confirmBackendRestore = (workerUrl: string) => requestConfirm({
+  const confirmBackendRestore = async (workerUrl: string) => {
+      const connect = await askBackendRestore(workerUrl);
+      // 这一问选「仅导入数据」会继续恢复；离开页面得到的「否」不是选择，整个恢复取消。
+      if (!connect && !mountedRef.current) throw new BackupImportCancelledError();
+      return connect;
+  };
+  const askBackendRestore = (workerUrl: string) => requestConfirm({
       title: '连接备份中的主动消息后端？',
       message: (
           <div className="space-y-2">
@@ -1602,30 +1613,73 @@ const Settings: React.FC = () => {
       variant: 'warning',
   });
 
+  /**
+   * 本地导入和云端恢复共用：包的格式读出来之后问一次。多用户备份按包里的用户编号恢复，动到的不一定是当前用户，
+   * 所以逐个列出会覆盖和新建的用户。
+   */
+  const confirmRestore = (source: string, plan: BackupRestorePlan) => {
+      const media = plan.kind === 'media' || plan.kind === 'current' && plan.mode === 'media_only';
+      const line = (label: string, names: string[]) => names.length > 0 && <p className="break-words">{label}：<b>{names.join('、')}</b></p>;
+      const textOnly = <p>此备份不含图片，现有的图片会清空。恢复后可再导入同一时间导出的媒体备份补回。</p>;
+      if (media) return requestConfirm({
+          title: '用媒体备份补充图片？',
+          message: (
+              <div className="space-y-2">
+                  <p className="break-words">备份文件：{source}</p>
+                  {plan.kind === 'media' && <>
+                      {line('将补充图片的用户', plan.fill)}
+                      {line('不在本机、将跳过的用户', plan.skip)}
+                      {plan.untouched !== undefined && <p className="break-words">备份不包含当前用户「{plan.untouched}」，当前用户的数据不受影响。</p>}
+                  </>}
+                  <p>{'patched' in plan && plan.patched
+                      ? '仅补充空缺的图片与素材，不覆盖现有图片和文字，不新建用户。'
+                      : '此备份由旧版本导出：同一角色的头像、立绘与装扮会替换为备份中的内容，不新建用户。'}</p>
+              </div>
+          ),
+          confirmText: '确认导入',
+          variant: 'warning',
+      });
+      if (plan.kind !== 'spaces') return requestConfirm({
+          title: '用备份文件覆盖当前数据？',
+          message: (
+              <div className="space-y-2">
+                  <p className="break-words">将导入「{source}」并覆盖当前用户空间数据（主动消息 2.0 救援文件会自动迁入独立用户；如需保留现有数据，请取消并改用「从其他网址 / App 迁入独立用户」）。</p>
+                  {plan.kind === 'current' && plan.mode === 'text_only' && textOnly}
+              </div>
+          ),
+          confirmText: '确认覆盖',
+          variant: 'danger',
+      });
+      const covering = plan.overwrite.length > 0;
+      return requestConfirm({
+          title: covering ? '用备份文件覆盖用户数据？' : '从备份文件恢复用户？',
+          message: (
+              <div className="space-y-2">
+                  <p className="break-words">备份文件：{source}</p>
+                  {line('将覆盖的用户', plan.overwrite.map(user => user.backupName ? `${user.name}（备份中的名字：${user.backupName}）` : user.name))}
+                  {plan.overwrite.some(user => user.backupName) && <p>名字不同的用户，恢复后使用备份中的名字。</p>}
+                  {line('将新建的用户', plan.create)}
+                  {plan.leaves && <p className="break-words">备份不包含当前用户「{plan.leaves.current}」，当前用户的数据不受影响。恢复完成后将切换到「{plan.leaves.next}」。</p>}
+                  {covering && plan.mode === 'text_only' && textOnly}
+                  {plan.sharedSettings && <p>API 配置等各用户共用的设置会替换为备份中的内容。</p>}
+              </div>
+          ),
+          confirmText: covering ? '确认覆盖' : '确认恢复',
+          variant: covering ? 'danger' : 'warning',
+      });
+  };
+
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>, asNewUsers = false) => {
       const file = e.target.files?.[0];
       if (importInputRef.current) importInputRef.current.value = '';
       if (independentImportInputRef.current) independentImportInputRef.current.value = '';
       if (!file) return;
 
-      if (!asNewUsers) {
-          const ok = await requestConfirm({
-              title: '用备份文件覆盖当前数据？',
-              message: `将导入「${file.name}」并覆盖当前用户空间数据（主动消息 2.0 救援文件会自动迁入独立用户；如需保留现有数据，请取消并改用「从其他网址 / App 迁入独立用户」）。`,
-              confirmText: '确认覆盖',
-              variant: 'danger',
-          });
-          if (!ok) return;
-      }
-
       // Pass the File object directly to importSystem
       try {
-          backupClockStart.current = performance.now();
-          try { await importSystem(file, { asNewUsers, confirmBackendRestore, confirmCanaryRestore, confirmLegacyEmotionApi }); }
-          finally { backupClockStart.current = 0; }
+          await importSystem(file, { asNewUsers, confirmRestore: plan => confirmRestore(file.name, plan), confirmBackendRestore, confirmCanaryRestore, confirmLegacyEmotionApi });
       } catch (err: any) {
-          if (isBackupImportCancelled(err)) return;
-          console.error(err);
+          if (isBackupImportCancelled(err)) return; // 失败原因已由 importSystem 记进日志
           // 只上报归类后的固定枚举：报错原文（可能含文件路径/内容片段）只留在 console
           const rawMessage = String(err?.message || '');
           trackEvent('导入备份失败', {
@@ -1853,15 +1907,15 @@ const Settings: React.FC = () => {
           return;
       }
       const ok = await requestConfirm({
-          title: '用云端备份覆盖当前数据？',
-          message: `将下载并导入「${file.name}」，覆盖当前用户空间的聊天、角色与设置数据，完成后页面会自动刷新。`,
-          confirmText: '确认恢复',
-          variant: 'danger',
+          title: '下载云端备份？',
+          message: `将下载「${file.name}」${file.size > 0 ? `（${(file.size / 1024 / 1024).toFixed(1)} MB）` : ''}。下载完成后列出恢复内容，并再次确认。`,
+          confirmText: '下载',
+          variant: 'info',
       });
       if (!ok) return;
       setShowCloudRestoreModal(false);
       try {
-          await cloudRestoreFromWebDAV(file, { confirmBackendRestore, confirmCanaryRestore, confirmLegacyEmotionApi });
+          await cloudRestoreFromWebDAV(file, { confirmRestore: plan => confirmRestore(file.name, plan), confirmBackendRestore, confirmCanaryRestore, confirmLegacyEmotionApi });
       } catch (err: any) {
           if (isBackupImportCancelled(err)) return;
           // 只区分「下载阶段」还是「导入阶段」，报错原文只进 showError / console
@@ -2241,7 +2295,7 @@ const Settings: React.FC = () => {
       {sysOperation.status === 'processing' && (
           <div className="absolute inset-0 z-50 bg-black/60 flex items-center justify-center animate-fade-in" data-statusbar-tone="light">
               {backupClockStart.current > 0 || sysOperation.importProgress ? <BackupProgressDialog
-                  startedAt={backupClockStart.current || sysOperation.importProgress?.startedAt || 0}
+                  startedAt={backupClockStart.current}
                   importProgress={sysOperation.importProgress} message={sysOperation.message} progress={sysOperation.progress}
                   onCancel={exportController ? () => {
                       trackEvent('取消正在打包的本地备份');
