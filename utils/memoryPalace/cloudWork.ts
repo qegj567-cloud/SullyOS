@@ -6,7 +6,7 @@
  * （cloudGen/pending，按用途和角色各一份）就返回，没处理成的留着，下一次整理开始前先处理它，模型的钱不用再付一次。
  */
 
-import { throwIfAborted } from '../abortSignal';
+import { sleep, throwIfAborted } from '../abortSignal';
 import { clearCloudGenPending, listCloudGenPendingChars, readCloudGenPending, writeCloudGenPending, type PendingSlot } from '../cloudGen/pending';
 import { trackMemoryResultUnused } from '../cloudGen/analytics';
 import {
@@ -63,6 +63,17 @@ export const readPendingResult = <P extends PendingResult>(purpose: CloudGenPurp
 
 /** 有没有等着处理的结果。 */
 export const hasPendingResult = (purpose: CloudGenPurpose, charId: string): boolean => readPendingResult(purpose, charId) !== null;
+
+/** 登记是各标签页同步可见的，正文在本机文档库里，要等广播才到得了别的页。落地之后这么久还没到，就当它不会来了。 */
+const BODY_HANDOVER_MS = 5_000;
+
+/**
+ * 别的标签页刚收下一份，正文还没同步到这一页：不能当成没有，否则就是在本机把付过费的再做一遍。
+ * 自动整理遇到就让路，手动的等它到。
+ */
+export const isResultOnTheWay = ({ purpose, charId, subject }: CloudGenSlotQuery & { charId: string }): boolean =>
+    !hasPendingResult(purpose, charId) && listCloudGenJobs().some(job => job.status === 'landed' && job.purpose === purpose && job.charId === charId
+        && (subject === undefined || job.subject === subject) && Date.now() - (job.settledAt ?? 0) < BODY_HANDOVER_MS);
 
 /** done 为 false 是这份还没处理完、留着：有 error 是处理出错，没有就是别的整理正占着。 */
 export type SettleOutcome = { done: true } | { done: false; error?: unknown };
@@ -234,6 +245,7 @@ export async function takeCloudResult<T>(
             // 事件盒的正文太长时，处理完（可能就在问的途中）又交了一份精简；精简没成，又存下第一次的完整正文。都要接着了结
             const added = [...openJobIds(query)].filter(jobId => !jobIds.has(jobId));
             for (const jobId of added) jobIds.add(jobId);
+            for (let waited = 0; waited < BODY_HANDOVER_MS && isResultOnTheWay(query); waited += 50) await sleep(50, signal);
             if (!asked && !added.length && !heldResult()) break;
         }
         throwIfRevoked(jobIds);

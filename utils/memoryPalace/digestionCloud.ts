@@ -14,7 +14,7 @@ import { writeCloudGenPending } from '../cloudGen/pending';
 import { askCloudGenSlot } from '../cloudGen/registry';
 import { DB } from '../db';
 import {
-    hasPendingResult, settleHeldResult, submitMemoryRequest, takeCloudResult, withMemoryWork, type PendingResult, type SettleOutcome,
+    hasPendingResult, isResultOnTheWay, settleHeldResult, submitMemoryRequest, takeCloudResult, withMemoryWork, type PendingResult, type SettleOutcome,
 } from './cloudWork';
 import { AnticipationDB, memoryEditKey, MemoryNodeDB } from './db';
 import {
@@ -97,11 +97,11 @@ export async function submitDigestionToCloud({ charId, charName, charPersona, us
     }) !== 'local';
 }
 
-/** 自动消化开始之前，先了结云端那一份：已经回来的写回；还在跑（含问不到）、没写成的让路，返回 false。 */
+/** 自动消化开始之前，先了结云端那一份：已经回来的写回；还在跑（含问不到）、没写成的、别的标签页刚收下的让路，返回 false。 */
 export async function clearCloudDigestion(charId: string): Promise<boolean> {
     if (!(await settleCloudDigestion(charId)).done) return false;
     if ((await askCloudGenSlot({ purpose: PURPOSE, charId }))?.status === 'running') return false;
-    return (await settleCloudDigestion(charId)).done; // 问的时候刚落地的
+    return (await settleCloudDigestion(charId)).done && !isResultOnTheWay({ purpose: PURPOSE, charId }); // 问的时候刚落地的
 }
 
 /** 手动消化开始之前先了结云端那一份，返回它的产出。写不回去时抛出原因。 */

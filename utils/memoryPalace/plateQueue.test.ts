@@ -24,7 +24,7 @@ vi.mock('../activeMsgRuntime', () => ({ drainOutboxAndFlush: h.drain }));
 
 import { buildCloudGenResult } from '../amsgCloudGenJob';
 import {
-    CLOUD_GEN_JOBS_KEY, endUnreachableCloudGenJobs, getCloudGenJob, getCloudGenJobById, isCloudGenJobClosed, markCloudGenJobFailed, purgeCloudGenJobsForChar,
+    CLOUD_GEN_JOBS_KEY, CLOUD_GEN_STUCK_MS, endUnreachableCloudGenJobs, getCloudGenJob, getCloudGenJobById, isCloudGenJobClosed, markCloudGenJobFailed, purgeCloudGenJobsForChar,
 } from '../cloudGen/registry';
 import { applyCloudGenResult } from '../cloudGen/results';
 import { DB } from '../db';
@@ -33,7 +33,7 @@ import { dropCloudMemoryWork } from './cloudWork';
 import { MemoryNodeDB, RoomPlateDB, mutatePlate } from './db';
 import { readPlateQueue, waitForCloudPlates, type PlateCloudContext } from './roomPlateCloud';
 import { PLATE_LLM_MAX_TOKENS, PLATE_LLM_TEMPERATURE } from './roomPlateCore';
-import { consolidateAllPlates, drainPlateQueue, keepPlateSubmissions, plateApiMeta, updatePlateFromBoxSummary } from './roomPlates';
+import { bootstrapPlatesFromHistory, consolidateAllPlates, drainPlateQueue, keepPlateSubmissions, plateApiMeta, updatePlateFromBoxSummary } from './roomPlates';
 import type { MemoryNode, PlateRoom } from './types';
 
 const llm = { baseUrl: 'https://llm.invalid/v1', apiKey: 'k', model: 'm', apiType: 'openai' as const };
@@ -325,10 +325,10 @@ describe('先问上一份', () => {
     it('还在跑、问不到云端：排队，不撤掉也不重交，等再久都一样', async () => {
         const [a, b] = [await summary('a'), await summary('b')];
         await settleBox(a);
-        const at = Date.now();
-        vi.spyOn(Date, 'now').mockReturnValue(at + 3 * 60 * 60_000);
         await settleBox(b);
         h.status.mockRejectedValue(new Error('Worker 不通'));
+        const at = Date.now();
+        vi.spyOn(Date, 'now').mockReturnValue(at + 3 * 60 * 60_000);
         await drainPlateQueue(charId);
         expect(h.schedule).toHaveBeenCalledTimes(1);
         expect(h.cancelTask).not.toHaveBeenCalled();
@@ -346,13 +346,26 @@ describe('先问上一份', () => {
         expect(prompt(1)).toContain('第一条认知');
     });
 
-    it('云端查不到了：登记收走，接着交下一份', async () => {
+    it('云端查不到了：接着交下一份；那一份晚到了照样合并', async () => {
         const [a, b] = [await summary('a'), await summary('b')];
         await settleBox(a);
         h.status.mockResolvedValue({ state: 'gone' });
         await settleBox(b);
         expect(h.schedule).toHaveBeenCalledTimes(2);
-        expect(isCloudGenJobClosed(jobId(0))).toBe(true);
+        await land(0, ['晚到的认知']);
+        expect(await plate('bedroom')).toEqual(['晚到的认知']);
+    });
+
+    it('任务一直排不上：撤掉它、按失败收尾，排队的接着交，不再一直让路', async () => {
+        const [a, b] = [await summary('a'), await summary('b')];
+        await settleBox(a);
+        await settleBox(b);
+        const at = Date.now();
+        vi.spyOn(Date, 'now').mockReturnValue(at + CLOUD_GEN_STUCK_MS);
+        await drainPlateQueue(charId);
+        expect(h.cancelTask).toHaveBeenCalledWith(task(0).uuid);
+        expect(h.schedule).toHaveBeenCalledTimes(2);
+        expect(readPlateQueue(charId)).toEqual([]);
     });
 
     it('判丢之后结果晚到：照样合并', async () => {
@@ -538,6 +551,29 @@ describe('几条后台路径同时来整理同一角色', () => {
         });
         await Promise.all([settleBox(await summary('a')), consolidate({}, 0)]);
         expect(await plate('bedroom')).toEqual(['盒子沉淀的', '全量整理的']);
+    });
+
+    it('本机等模型期间，云端那份落地、用户又改了一条：新条目留着，来历不接错，用户改的字不被盖回去', async () => {
+        const old = (id: string, text: string, firstLearnedAt: number) => ({ id, text, firstLearnedAt, updatedAt: firstLearnedAt, sourceCount: 1 });
+        await mutatePlate(charId, 'bedroom', p => ({ ...p, entries: [old('e0', '旧条目', 1), old('e1', '写错的', 2)] }));
+        await settleBox(await summary('a'));
+        let answer!: (value: unknown) => void;
+        const local = vi.spyOn(safeApi, 'safeFetchJson').mockImplementation(() => new Promise(resolve => { answer = resolve; }));
+        const run = bootstrapPlatesFromHistory(charId, '小梨', '小明', llm, { maxBatches: 1 });
+        await vi.waitFor(() => expect(local).toHaveBeenCalled());
+
+        await reply(0, JSON.stringify([
+            { room: 'bedroom', text: '云端新认知' }, { room: 'bedroom', text: '旧条目', basedOn: 'B0' }, { room: 'bedroom', text: '写错的', basedOn: 'B1' },
+        ]));
+        await mutatePlate(charId, 'bedroom', p => ({ ...p, entries: p.entries.map(e => e.id === 'e1' ? { ...e, text: '用户改对的', updatedAt: Date.now() + 1 } : e) }));
+        answer({ choices: [{ message: { content: JSON.stringify([
+            { room: 'bedroom', text: '旧条目改写', basedOn: 'B0' }, { room: 'bedroom', text: '写错的，再润色', basedOn: 'B1' },
+        ]) } }] });
+        await run;
+
+        expect((await RoomPlateDB.get(charId, 'bedroom'))!.entries).toMatchObject([
+            { id: 'e0', text: '旧条目改写', firstLearnedAt: 1 }, { id: 'e1', text: '用户改对的', firstLearnedAt: 2 }, { text: '云端新认知' },
+        ]);
     });
 
     it('都交云端：只交出去一份，另外的排队', async () => {

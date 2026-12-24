@@ -75,7 +75,7 @@ function getRerankConfig(): { baseUrl: string; apiKey: string; model: string; to
 import { buildExtractionRequest, extractMemoriesFromBuffer, splitExtractionMessages } from './extraction';
 import { askCloudGenSlot, dismissCloudGenJob, getCloudGenJob } from '../cloudGen/registry';
 import { readCloudGenPending } from '../cloudGen/pending';
-import { CLOUD_WAIT_LABEL, hasPendingResult, MemoryWorkBusyError } from './cloudWork';
+import { CLOUD_WAIT_LABEL, hasPendingResult, isResultOnTheWay, MemoryWorkBusyError } from './cloudWork';
 import type { CloudExtraction } from './extractionCloud';
 import type { RelatedMemoryRef, PinnedMemoryRef } from './extraction';
 import { fetchRelatedMemoriesForExtraction, sampleSnippetsFromMessages, splitMessagesToSpikes } from './relatedMemories';
@@ -2334,7 +2334,7 @@ export interface ProcessNewMessagesOptions {
 }
 
 /**
- * 自动提取开始之前，先了结这个角色在云端的那一份：已经回来的入库；还在跑（含问不到）、没入成库的让路，返回 false。
+ * 自动提取开始之前，先了结这个角色在云端的那一份：已经回来的入库；还在跑（含问不到）、没入成库的、别的标签页刚收下的让路，返回 false。
  * 已经付过钱的结果不用等失败后的间隔；间隔里不去问，刚问出失败的这一轮就算进间隔。
  */
 async function clearCloudExtraction(charId: string): Promise<boolean> {
@@ -2345,7 +2345,7 @@ async function clearCloudExtraction(charId: string): Promise<boolean> {
     };
     if (!await settle() || isExtractionBackedOff(charId)) return false;
     if ((await askCloudGenSlot({ purpose: 'memory-extract', charId }))?.status === 'running') return false;
-    return await settle() && !isExtractionBackedOff(charId);
+    return await settle() && !isResultOnTheWay({ purpose: 'memory-extract', charId }) && !isExtractionBackedOff(charId);
 }
 
 /** 手动提取先用了云端那份：和接着在本机整理的（null = 出错）合成一份结果。 */

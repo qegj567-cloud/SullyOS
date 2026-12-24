@@ -28,8 +28,8 @@ vi.mock('../../../utils/cloudGen/landers', () => ({
 
 import { startAmsgWorker, type AmsgWorkerE2e } from '../../../test/helpers/amsgWorkerE2e';
 import { trySubmitCloudGeneration } from '../../../utils/cloudGen/submit';
-import { cancelCloudGenJob, CLOUD_GEN_LOST, getCloudGenJobById, markCloudGenJobFailed } from '../../../utils/cloudGen/registry';
-import { forgetBackgroundJobProbe } from '../../../utils/activeMsgClient';
+import { cancelCloudGenJob, CLOUD_GEN_LOST, CLOUD_GEN_STUCK_MS, getCloudGenJobById, markCloudGenJobFailed } from '../../../utils/cloudGen/registry';
+import { ActiveMsgClient, forgetBackgroundJobProbe } from '../../../utils/activeMsgClient';
 
 let server: AmsgWorkerE2e;
 /** 模型收到的每一次请求；release 让它答复。 */
@@ -47,7 +47,7 @@ beforeEach(async () => {
     calls.push({ text, release: () => resolve(`${text}的结果`) });
   }));
 });
-afterEach(() => { server.db.close(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { vi.useRealTimers(); server.db.close(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 const submit = (subject: string) => trySubmitCloudGeneration({
   purpose: 'check-phone', subject, char: { id: 'c1', name: '角色' }, messages: [{ role: 'user', content: subject }], params: {},
@@ -87,6 +87,34 @@ it('云端已经查不到：重新发起', async () => {
   server.db.exec('DELETE FROM scheduled_messages');
   expect((await submit('通话记录')).route).toBe('cloud');
   expect(getCloudGenJobById(jobId)).toBeNull();
+});
+
+it('一直没开始跑：满了时限撤掉那条任务行，重新发起；在那之前接着等', async () => {
+  const stuck = await submit('通话记录') as { jobId: string };
+  const { uuid } = getCloudGenJobById(stuck.jobId)!;
+  const at = Date.now();
+  vi.useFakeTimers({ toFake: ['Date'], now: at + CLOUD_GEN_STUCK_MS - 60_000 });
+  expect((await submit('通话记录')).route).toBe('busy');
+  vi.setSystemTime(at + CLOUD_GEN_STUCK_MS + 1000);
+  const again = await submit('通话记录') as { route: string; jobId: string };
+  expect(again.route).toBe('cloud');
+  expect(server.db.prepare('SELECT uuid FROM scheduled_messages').all()).toMatchObject([{ uuid: getCloudGenJobById(again.jobId)!.uuid }]);
+  expect(uuid).not.toBe(getCloudGenJobById(again.jobId)!.uuid);
+});
+
+it('正在跑的在上游也是待执行；晚了很久才被领走的，从领走那一刻算，不会撤掉它', async () => {
+  const { jobId } = await submit('通话记录') as { jobId: string };
+  const { uuid } = getCloudGenJobById(jobId)!;
+  const at = Date.now();
+  vi.useFakeTimers({ toFake: ['Date'], now: at + CLOUD_GEN_STUCK_MS - 60_000 });
+  const running = server.fire(uuid);
+  await vi.waitFor(() => expect(calls).toHaveLength(1));
+  expect(await ActiveMsgClient.getRemoteTaskStatus(uuid)).toMatchObject({ state: 'pending', touchedAfterMs: expect.any(Number) });
+  vi.setSystemTime(at + CLOUD_GEN_STUCK_MS + 60_000);
+  expect(await submit('通话记录')).toEqual({ route: 'busy', jobId });
+  calls[0].release();
+  await running;
+  expect(await submit('通话记录')).toEqual({ route: 'landed', jobId });
 });
 
 it('停止后马上重来：旧的那次模型请求被掐断，新的不用等它，也只有新的落地', async () => {

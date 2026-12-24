@@ -108,14 +108,14 @@ describe('自动记忆整理已暂停的提示', () => {
         vi.spyOn(Date, 'now').mockReturnValue(real + 60_001);
         await act(async () => { await sweepStaleCloudGenJobs(); });
         expect(host.textContent).toContain(TITLE);
-        h.getRemoteTaskStatus.mockResolvedValue({ state: 'pending' });
+        h.getRemoteTaskStatus.mockResolvedValue({ state: 'pending', touchedAfterMs: CLOUD_GEN_STALLED_MS });
         await act(async () => { await sweepStaleCloudGenJobs(); });
         expect(button()).toBeUndefined();
     });
 
     it('显示时就再问一次：已经恢复连接的不用等巡查', async () => {
         stall();
-        h.getRemoteTaskStatus.mockResolvedValue({ state: 'pending' });
+        h.getRemoteTaskStatus.mockResolvedValue({ state: 'pending', touchedAfterMs: CLOUD_GEN_STALLED_MS });
         await render(panel(h.characters[0]));
         await act(async () => { await vi.waitFor(() => expect(button()).toBeUndefined()); });
     });

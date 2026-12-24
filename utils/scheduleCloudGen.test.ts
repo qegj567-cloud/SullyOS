@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CharacterProfile, DailySchedule, UserProfile } from '../types';
 import { DB } from './db';
+import { editDailyScheduleSlot, getDailyScheduleForChar, scheduleRevision } from './dailySchedule';
+import { applyScheduleChangeDirectives } from './scheduleChange';
+import { isScheduleStoppedToday } from './scheduleFeature';
 import { noticeTarget } from './noticeTarget';
 import { getScheduleDateKey } from './scheduleTime';
 import {
@@ -10,6 +13,7 @@ import {
     isScheduleRetryBackedOff,
     requestDailySchedule,
     SCHEDULE_RETRY_BACKOFF_MS,
+    scheduleStopper,
     scheduleSubject,
 } from './scheduleGenerator';
 import { getContractActivities, hideContractActivity, scheduleActivityKey } from './contractActivity';
@@ -129,7 +133,7 @@ describe('本机与云端用同一份请求', () => {
         expect(input.params).toEqual({ temperature: localBody.temperature, max_tokens: localBody.max_tokens });
         expect(input.api).toBe(config);
         expect(input.apiMeta).toEqual(localMeta);
-        expect(input.context).toEqual({ date: getScheduleDateKey(char), force: true, homePrompt: false });
+        expect(input.context).toEqual({ date: getScheduleDateKey(char), force: true, base: '', homePrompt: false });
         // 文字与提交口的缺省一致，只多了点开后的去处
         expect(input.notifyCopy).toEqual({ title: 'same-cloud', body: '日程已生成', target: 'app:schedule:same-cloud' });
     });
@@ -139,7 +143,7 @@ describe('本机与云端用同一份请求', () => {
         await DB.saveCharacter(char);
         vi.stubGlobal('fetch', okFetch());
         const local = await generateDailyScheduleForChar(char, user, config, true);
-        const job = record(char.id, { date: getScheduleDateKey(char), force: true, homePrompt: false }, { submittedAt: Date.now() + 1000 });
+        const job = record(char.id, { date: getScheduleDateKey(char), force: true, base: scheduleRevision(local), homePrompt: false }, { submittedAt: Date.now() + 1000 });
         expect(await land(reply(PAYLOAD), job)).toBe('landed');
         const saved = await DB.getDailySchedule(char.id, getScheduleDateKey(char));
         expect({ ...saved, generatedAt: 0 }).toEqual({ ...local, generatedAt: 0 });
@@ -235,9 +239,58 @@ describe('落地规则', () => {
         await DB.saveCharacter(char);
         const old = { ...existingSchedule(char), generatedAt: Date.now() - 10 * 60_000, coverImage: 'blobref:b_existing_cover' };
         await DB.saveDailySchedule(old);
-        expect(await land(reply(PAYLOAD), record(char.id, { date: old.date, force: true, homePrompt: false }))).toBe('landed');
+        expect(await land(reply(PAYLOAD), record(char.id, { date: old.date, force: true, base: scheduleRevision(old), homePrompt: false }))).toBe('landed');
         expect((await DB.getDailySchedule(char.id, old.date))?.slots.map(s => s.activity)).toEqual(['值夜班', '买菜', '画草稿']);
         expect((await DB.getDailySchedule(char.id, old.date))?.coverImage).toBe(old.coverImage);
+    });
+
+    /** 今天已有一份日程，用户点了重新生成：交出去的那一条登记。 */
+    const regenerate = async (id: string, extra: Partial<DailySchedule> = {}) => {
+        const char = makeChar(id);
+        await DB.saveCharacter(char);
+        const old = { ...existingSchedule(char), generatedAt: Date.now() - 60 * 60_000, slots: [{ startTime: '08:00', activity: '旧安排' }, { startTime: '23:00', activity: '睡觉' }], ...extra };
+        await DB.saveDailySchedule(old);
+        return { char, old, job: record(char.id, { date: old.date, force: true, base: scheduleRevision(old), homePrompt: false }) };
+    };
+
+    it.each<[string, (char: CharacterProfile, now: DailySchedule) => Promise<unknown>, string]>([
+        ['用户改过时段', (_char, now) => DB.saveDailySchedule(editDailyScheduleSlot(now, 0, { ...now.slots[0], activity: '在家养病' })), '在家养病,睡觉'],
+        ['用户删过时段', (_char, now) => DB.saveDailySchedule({ ...now, slots: now.slots.slice(1) }), '睡觉'],
+        ['角色自己改过', char => applyScheduleChangeDirectives([{ startTime: '23:00', activity: '陪你聊天' }], char), '旧安排,陪你聊天'],
+        ['另外生成过一份', (_char, now) => DB.saveDailySchedule({ ...now, generatedAt: Date.now() }), '旧安排,睡觉'],
+    ])('等待期间日程动过（%s）：晚到的不写入，现在那份保留', async (label, change, kept) => {
+        const { char, job } = await regenerate(`land-changed-${label}`);
+        await change(char, (await getDailyScheduleForChar(char))!);
+        expect(await land(reply(PAYLOAD), job)).toBe('discarded');
+        expect((await getDailyScheduleForChar(char))!.slots.map(s => s.activity).join()).toBe(kept);
+        expect(isScheduleRetryBackedOff(char.id, getScheduleDateKey(char))).toBe(false);
+    });
+
+    it('等待期间只看了小剧场、换了看板图、定了约定：不算改过，照常覆盖', async () => {
+        const { char, old, job } = await regenerate('land-unchanged');
+        await DB.saveDailySchedule({ ...old, coverImage: 'blobref:b_new_cover', slots: old.slots.map(s => ({ ...s, theater: { lines: [], generatedAt: 1 } })) });
+        await DB.saveAnniversary({ id: 'late-booking', charId: char.id, title: '约', date: old.date,
+            appointment: { charId: char.id, activity: '看展', time: '16:00', timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone } } as any);
+        expect(await land(reply(PAYLOAD), job)).toBe('landed');
+    });
+
+    it('写进去之后、记结论之前被打断：再到时认得出，用户之后改的留着', async () => {
+        const { char, job } = await regenerate('land-twice');
+        expect(await land(reply(PAYLOAD), job)).toBe('landed');
+        const now = (await getDailyScheduleForChar(char))!;
+        await DB.saveDailySchedule(editDailyScheduleSlot(now, 1, { ...now.slots[1], activity: '在家养病' }));
+        expect(await lander.land(reply(PAYLOAD), job, {})).toBe('landed');
+        expect((await getDailyScheduleForChar(char))!.slots[1].activity).toBe('在家养病');
+    });
+
+    it('本机生成同一条规矩：等待期间改过日程，这次报明原因，不盖掉', async () => {
+        const { char, old } = await regenerate('local-changed');
+        vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => {
+            await DB.saveDailySchedule(editDailyScheduleSlot(old, 0, { ...old.slots[0], activity: '在家养病' }));
+            return new Response(JSON.stringify(reply(PAYLOAD)));
+        }));
+        await expect(requestDailySchedule(char, user, config, true)).rejects.toThrow('日程已被修改');
+        expect((await getDailyScheduleForChar(char))!.slots[0].activity).toBe('在家养病');
     });
 
     it('请求时要了家园位置、落地时房间已删：按失败收尾，计入退避', async () => {
@@ -323,16 +376,25 @@ describe('上一份没等到的云端日程', () => {
         expect(await activities(gone)).toContain('本机写的');
     });
 
-    it('停止云端在跑的那份：马上不算在生成、不进退避，之后到的不写入', async () => {
+    it('停止云端在跑的那份：马上不算在生成，之后到的不写入；当天不再自动生成，手动的照常，第二天恢复', async () => {
         const char = makeChar('cloud-stop'), date = getScheduleDateKey(char);
         await DB.saveCharacter(char);
         const job = record(char.id, { date, force: false, homePrompt: false });
         putCloudGenJob(job);
-        void cancelCloudGenJob(job.jobId);
+        scheduleStopper(char)!();
         expect(isScheduleGeneratingFor(char)).toBe(false);
-        expect(isScheduleRetryBackedOff(char.id, date)).toBe(false);
         expect(await arrive(job)).toBe(true);
         expect(await activities(char)).toBeUndefined();
+
+        const fetch = okFetch();
+        vi.stubGlobal('fetch', fetch);
+        for (let i = 0; i < 60; i++) putCloudGenJob(record(char.id, { date }, { jobId: `later-${i}`, status: 'closed', settledAt: Date.now() + i })); // 登记早已轮换掉
+        expect(await requestDailySchedule(char, user, config, false)).toBeNull();
+        expect(mocks.submit).not.toHaveBeenCalled();
+        expect(fetch).not.toHaveBeenCalled();
+        expect((await requestDailySchedule(char, user, config, true))?.slots).toHaveLength(3);
+        vi.setSystemTime(new Date(2026, 10, 25, 9, 0, 0));
+        expect((await requestDailySchedule(char, user, config, false))?.date).toBe('2026-11-25');
     });
 
     it('还在上传时停止：停止信号传给提交口，云端那份随之撤掉', async () => {
@@ -413,7 +475,7 @@ describe('生成闸门按角色', () => {
         expect(isScheduleGeneratingFor(char)).toBe(false);
     });
 
-    it('停止：请求中断、不写库、不进退避、立即可以再发起；还有别处在等同一轮时只有停止的那处离开', async () => {
+    it('停止：请求中断、不写库、立即可以再点生成，当天不再自动生成；还有别处在等同一轮时只有停止的那处离开', async () => {
         const pending: Array<{ signal: AbortSignal; release: () => void }> = [];
         const fetch = vi.fn().mockImplementation((_url, init: RequestInit) => new Promise<Response>((resolve, reject) => {
             const signal = init.signal!;
@@ -430,8 +492,10 @@ describe('生成闸门按角色', () => {
         await expect(alone).rejects.toMatchObject({ name: 'AbortError' });
         expect(pending[0].signal.aborted).toBe(true);
         expect(isScheduleGeneratingFor(char)).toBe(false);
-        expect(isScheduleRetryBackedOff(char.id, getScheduleDateKey(char))).toBe(false);
+        expect(isScheduleStoppedToday(char)).toBe(true);
         expect(await DB.getDailySchedule(char.id, getScheduleDateKey(char))).toBeNull();
+        expect(await requestDailySchedule(char, user, config, false)).toBeNull();
+        expect(pending).toHaveLength(1);
 
         const first = requestDailySchedule(char, user, config, true, home.signal);
         await vi.waitFor(() => expect(pending).toHaveLength(2));
@@ -541,6 +605,85 @@ describe('只认今天这一份', () => {
         replies[1](new Response(JSON.stringify(reply(PAYLOAD))));
         expect((await today)?.date).toBe('2026-11-25');
         expect(errors).not.toHaveBeenCalledWith('[Schedule] Generation failed:', expect.anything());
+    });
+});
+
+describe('什么时候自动生成', () => {
+    const hanging = () => {
+        const signals: AbortSignal[] = [];
+        vi.stubGlobal('fetch', vi.fn().mockImplementation((_url, init: RequestInit) => new Promise<Response>((_, reject) => {
+            signals.push(init.signal!);
+            init.signal!.addEventListener('abort', () => reject(init.signal!.reason));
+        })));
+        return signals;
+    };
+
+    it('生成方式：没设过按自动；手动时进聊天不生成，点生成才生成', async () => {
+        const fetch = okFetch();
+        vi.stubGlobal('fetch', fetch);
+        expect(await requestDailySchedule(makeChar('mode-default'), user, config, false)).not.toBeNull();
+        expect(await requestDailySchedule(makeChar('mode-auto', { scheduleGenerationMode: 'auto' }), user, config, false)).not.toBeNull();
+        const manual = makeChar('mode-manual', { scheduleGenerationMode: 'manual' });
+        expect(await requestDailySchedule(manual, user, config, false)).toBeNull();
+        expect(fetch).toHaveBeenCalledTimes(2);
+        expect((await requestDailySchedule(manual, user, config, true))?.slots).toHaveLength(3);
+        // 已经生成过的照常读得到
+        expect((await requestDailySchedule(manual, user, config, false))?.slots).toHaveLength(3);
+        expect(fetch).toHaveBeenCalledTimes(3);
+    });
+
+    it('自动生成在本机跑着也能停：不当成故障，当天不再自动生成', async () => {
+        const signals = hanging(), errors = vi.spyOn(console, 'error');
+        const char = makeChar('stop-auto-local');
+        expect(scheduleStopper(char)).toBeNull();
+        const turn = requestDailySchedule(char, user, config, false);
+        await vi.waitFor(() => expect(signals).toHaveLength(1));
+        scheduleStopper(char)!();
+        expect(await turn).toBeNull();
+        expect(signals[0].aborted).toBe(true);
+        expect(isScheduleGeneratingFor(char)).toBe(false);
+        expect(await requestDailySchedule(char, user, config, false)).toBeNull();
+        expect(signals).toHaveLength(1);
+        expect(errors).not.toHaveBeenCalled();
+    });
+
+    it('用户在原处等的那一轮不从这里停，由发起它的那一处停', async () => {
+        const signals = hanging();
+        const char = makeChar('stop-manual-local'), page = new AbortController();
+        const turn = requestDailySchedule(char, user, config, true, page.signal);
+        await vi.waitFor(() => expect(signals).toHaveLength(1));
+        expect(scheduleStopper(char)).toBeNull();
+        page.abort();
+        await expect(turn).rejects.toMatchObject({ name: 'AbortError' });
+    });
+
+    it('被新风格、第二天的那份取代，关了日程：不算停止过', async () => {
+        const signals = hanging();
+        const char = makeChar('superseded'), date = getScheduleDateKey(char);
+        void requestDailySchedule(char, user, config, false);
+        await vi.waitFor(() => expect(signals).toHaveLength(1));
+        const styled = { ...char, scheduleStyle: 'mindful' as const };
+        void requestDailySchedule(styled, user, config, false);
+        await vi.waitFor(() => expect(signals).toHaveLength(2));
+        expect(signals[0].aborted).toBe(true);
+        expect(isScheduleStoppedToday(char)).toBe(false);
+
+        const cloud = makeChar('superseded-cloud');
+        putCloudGenJob(record(cloud.id, { date, force: false, homePrompt: false }, { subject: scheduleSubject(date, { scheduleStyle: 'mindful' }) }));
+        vi.stubGlobal('fetch', okFetch());
+        expect(await requestDailySchedule(cloud, user, config, false)).not.toBeNull();
+        expect(getCloudGenJob(cloud.id, 'schedule')).toBeNull();
+        expect(isScheduleStoppedToday(cloud)).toBe(false);
+    });
+
+    it('停止按角色当地的日子算', async () => {
+        const char = makeChar('stop-timezone', { customTimezoneEnabled: true, customTimezone: 'Pacific/Kiritimati' });
+        const date = getScheduleDateKey(char);
+        putCloudGenJob(record(char.id, { date, force: false, homePrompt: false }));
+        scheduleStopper(char)!();
+        expect(isScheduleStoppedToday(char)).toBe(true);
+        while (getScheduleDateKey(char) === date) vi.setSystemTime(Date.now() + 60 * 60_000);
+        expect(isScheduleStoppedToday(char)).toBe(false);
     });
 });
 

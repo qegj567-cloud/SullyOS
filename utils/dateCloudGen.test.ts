@@ -407,6 +407,20 @@ describe('发起新的一轮之前先等上一份', () => {
     forgetLostDateReply('c', 1);
     expect(getCloudGenJobById('running')?.status).toBe('running');
   });
+
+  it('重掷没等到，之后改了触发它的那句话、或要换掉的那条回复：再重掷不拿旧话的回复', async () => {
+    for (const edited of [1, 5]) {
+      rows = [row(1, 'user'), row(5, 'assistant')];
+      put('reroll', { kind: 'reroll', userMessageId: 1, replacesMessageId: 5 });
+      lose('reroll');
+      forgetLostDateReply('c', 3); // 改别的消息不影响
+      expect(getCloudGenJobById('reroll')?.status).toBe('failed');
+      forgetLostDateReply('c', edited);
+      drainLands('reroll');
+      expect(await settle(undefined, dateSubject('reroll', 5))).toBeNull();
+      localStorage.clear();
+    }
+  });
 });
 
 describe('判丢之后回复又到了', () => {

@@ -3,6 +3,9 @@
  *
  * 解析、甄别联系人和写库用的是本机那一份（landPhoneAppGeneration）。结果晚到时另外看三件事，不成立就丢弃：
  * 角色还在；虚构应用没被卸载；交出去之后这个 App 没有被另外刷新过。
+ *
+ * 落到哪个 App、完成通知去哪、卸载保护都看登记上下文里的 `type`；`subject` 另外带着虚构应用的说明和版式，只管再刷新时
+ * 上一份还能不能用。
  */
 
 import type { CharacterProfile, PhoneContact } from '../../../types';
@@ -10,7 +13,8 @@ import { DB } from '../../db';
 import { openNoticeTarget } from '../../openNotice';
 import { createOutputLimitError, isEmptyCompletionAtOutputLimit } from '../../outputLimit';
 import { landPhoneAppGeneration } from '../../phoneAppGeneration';
-import { claimCloudGenSave, updateCloudGenJob } from '../registry';
+import { fnv1a32Hex } from '../../memoryPalace/trace';
+import { acceptsCloudGenResult, cancelCloudGenJob, claimCloudGenSave, listCloudGenJobs, updateCloudGenJob } from '../registry';
 import type { CloudGenLander } from '../types';
 
 const HEADER = '[cloud-gen:check-phone]';
@@ -33,6 +37,18 @@ export const slimPhoneContacts = (contacts: PhoneContact[] = []): PhoneContact[]
   id: c.id, name: c.name, identity: c.identity, identityManual: c.identityManual, kind: c.kind, linkedCharId: c.linkedCharId,
   affinity: c.affinity, status: c.status, lastInteraction: c.lastInteraction, createdAt: c.createdAt,
 }));
+
+/** 登记里的「哪一件事」：内置 App 是它的类型；虚构应用还带上说明和版式，改过之后按旧说明生成的那份就不再是同一件事。 */
+export const checkPhoneSubject = (type: string, app?: { prompt: string; layout?: string }): string =>
+  app ? `${type}#${fnv1a32Hex(JSON.stringify([app.prompt, app.layout ?? 'generic']))}` : type;
+
+/** 刷新某个 App 之前调用：按旧说明、旧版式生成的那几份用不上了，停掉。留着的话，它晚到落地会被当成这个 App 又刷新过，新的这份反而作废。 */
+export const dropOutdatedPhoneJobs = (charId: string, type: string, subject: string): void => {
+  for (const job of listCloudGenJobs()) {
+    if (job.purpose === 'check-phone' && job.charId === charId && acceptsCloudGenResult(job) && job.subject !== subject
+      && (job.context as Partial<CheckPhoneCloudContext> | null)?.type === type) void cancelCloudGenJob(job.jobId);
+  }
+};
 
 const recordIdPrefix = (jobId: string): string => `rec-${jobId}`;
 

@@ -3721,6 +3721,13 @@ export interface CharacterProfile {
   scheduleFeatureEnabled?: boolean;
 
   /**
+   * 今日日程由谁发起生成，没有这个字段按自动。
+   * - 'auto'：进聊天时当天还没有日程就生成；用户当天停止过一次的，当天不再自动生成。
+   * - 'manual'：只有用户点生成才生成。
+   */
+  scheduleGenerationMode?: 'auto' | 'manual';
+
+  /**
    * HTML 模块模式（per-character）。
    * - htmlModeEnabled：开启后，给 LLM 注入"用 [html]...[/html] 包裹的富 HTML 卡片"提示词，
    *   AI 输出里的 [html] 块会被解析成单独的 html_card 消息（沙盒 iframe 渲染）。

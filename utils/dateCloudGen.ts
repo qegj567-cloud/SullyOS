@@ -9,7 +9,7 @@ import type { Message } from '../types';
 import { throwIfAborted } from './abortSignal';
 import {
     acceptsCloudGenResult, askCloudGenSlot, cancelCloudGenJob, dismissCloudGenJob, getCloudGenJobById, closeCloudGenJob,
-    listCloudGenJobs, subscribeCloudGenJobs,
+    listCloudGenJobs, subscribeCloudGenJobs, wasCloudGenJobLost,
 } from './cloudGen/registry';
 import { cloudGenFailure, submitCloudGeneration, waitForCloudGenJob } from './cloudGen/run';
 import type { CloudGenJobRecord, CloudGenSubmitInput } from './cloudGen/types';
@@ -57,10 +57,15 @@ export const dateSubject = (kind: DateCloudContext['kind'], messageId: number): 
 
 const dateJobs = (charId: string): CloudGenJobRecord[] => listCloudGenJobs().filter(r => r.purpose === 'date' && r.charId === charId);
 
-/** 某条消息的正文被改过：对着旧正文生成、还没等到的那份回复不再要。 */
+/**
+ * 某条消息的正文被改过：对着旧正文生成、还没等到的那份回复不再要。触发它的那句话，和重掷要换掉的旧回复都算。
+ * 删掉这两条的不用来这里：回复在见面记录里没有位置了（findDateReplySlot），落地和重新发起时各自会认出来。
+ */
 export const forgetLostDateReply = (charId: string, messageId: number): void => {
-    const subjects = [dateSubject('send', messageId), dateSubject('reroll', messageId)];
-    for (const r of dateJobs(charId)) if (r.status === 'failed' && r.subject && subjects.includes(r.subject)) closeCloudGenJob(r.jobId);
+    for (const { status, context, jobId } of dateJobs(charId)) {
+        const { userMessageId, replacesMessageId } = context as DateCloudContext;
+        if (status === 'failed' && (userMessageId === messageId || replacesMessageId === messageId)) closeCloudGenJob(jobId);
+    }
 };
 
 /**
@@ -169,7 +174,7 @@ export const settlePreviousDateReply = async (
     const landed = own && getCloudGenJobById(own.jobId);
     if (landed?.status !== 'landed') return { reply: null };
     // 判过丢的那次已经记过失败，落地函数不再记；这一次重试的成功只在这里记
-    if (own!.status === 'failed' || landed.lostAt !== undefined) {
+    if (wasCloudGenJobLost(own!) || wasCloudGenJobLost(landed)) {
         generation.commit();
         trackDateGeneration(generation.purpose, true);
     }

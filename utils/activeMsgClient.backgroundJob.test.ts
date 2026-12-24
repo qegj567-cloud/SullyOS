@@ -22,6 +22,7 @@ const { reiClient } = vi.hoisted(() => ({
     encryptPayload: vi.fn(),
     getKnownServerFeatures: (): string[] | null => null,
     setServerFeatures: () => {},
+    getAttachment: vi.fn(),
   },
 }));
 vi.mock('@rei-standard/amsg-client', () => ({ ReiClient: vi.fn(() => reiClient) }));
@@ -216,6 +217,41 @@ describe('后台任务能力探测的缓存', () => {
     expect(timeout).toHaveBeenCalledWith(5_000);
   });
 
+  it('有过明确答复的，之后一次问不到就沿用它：只缺一个功能的 Worker，不会让其余功能都转本机', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    configCheck({ success: true, data: { backgroundJobs: true, instantBackground: true, cloudGen: true, cloudGenPurposes: ['dream'] } });
+    expect(await ActiveMsgClient.probeCloudGenSupportDetailed('dream')).toBe('supported');
+
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 6 * 60_000); // 该再问一遍了
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('Failed to fetch'); }));
+    expect(await ActiveMsgClient.probeCloudGenSupportDetailed('dream')).toBe('supported');
+    expect(await ActiveMsgClient.probeCloudGenSupportDetailed('date')).toBe('unsupported');
+    expect(fetchCalls(), '一分钟内不再问').toBe(1);
+  });
+
+  it('等不及先走了、答复晚到：照样记下，之后马上能用；期间换过 bundle 的不算', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let answer!: (response: unknown) => void;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => { answer = resolve; })));
+    const { timeout } = AbortSignal;
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => ms === 5_000 ? AbortSignal.abort(new DOMException('timeout', 'TimeoutError')) : timeout.call(AbortSignal, ms));
+    const reply = () => answer({
+      status: 200, text: async () => JSON.stringify({ success: true, data: { backgroundJobs: true, instantBackground: true } }),
+      headers: new Headers({ 'content-type': 'application/json' }),
+    });
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+    expect(await ActiveMsgClient.probeBackgroundJobSupportDetailed()).toBe('unknown');
+    forgetBackgroundJobProbe();
+    reply();
+    await settle();
+    expect(await ActiveMsgClient.probeBackgroundJobSupportDetailed()).toBe('unknown');
+    reply();
+    await settle();
+    expect(await ActiveMsgClient.probeBackgroundJobSupportDetailed()).toBe('supported');
+    expect(fetchCalls()).toBe(2);
+  });
+
   it('能不能同时跑同一功能的两件事，看 Worker 报没报', async () => {
     configCheck({ success: true, data: { backgroundJobs: true, instantBackground: true, cloudGen: true } });
     await ActiveMsgClient.probeBackgroundJobSupportDetailed();
@@ -268,6 +304,13 @@ describe('后台任务能力探测的缓存', () => {
 
     expect(await ActiveMsgClient.probeBackgroundJobSupportDetailed(), '不作废就得等用户刷新页面').toBe('supported');
   });
+});
+
+it('读结果附件的请求一直挂着：30 秒按失败算，早于结果分发队列放行的 60 秒', async () => {
+  reiClient.getAttachment.mockReturnValue(new Promise(() => {}));
+  const { timeout } = AbortSignal;
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => ms === 30_000 ? AbortSignal.abort(new DOMException('timeout', 'TimeoutError')) : timeout.call(AbortSignal, ms));
+  await expect(ActiveMsgClient.readAttachment({ version: 1, namespace: 'n', key: 'k', taskUuid: 't', occurrenceMs: 1, expiresAt: 2 })).rejects.toThrow('timeout');
 });
 
 describe('后台任务的采样参数', () => {

@@ -14,7 +14,7 @@ import { useGeneration } from '../hooks/useGeneration';
 import { useCloudGenResume } from '../hooks/useCloudGenResume';
 import { reuseCloudGeneration, runCloudGeneration } from '../utils/cloudGen/run';
 import { cancelCloudGenJob } from '../utils/cloudGen/registry';
-import { slimPhoneContacts, type CheckPhoneCloudContext } from '../utils/cloudGen/landers/checkPhone';
+import { checkPhoneSubject, dropOutdatedPhoneJobs, slimPhoneContacts, type CheckPhoneCloudContext } from '../utils/cloudGen/landers/checkPhone';
 import { noticeTarget } from '../utils/noticeTarget';
 import { getShortcutEntry } from '../utils/navigationShortcuts';
 import { landPhoneAppGeneration, syncLandedPhoneGeneration } from '../utils/phoneAppGeneration';
@@ -784,7 +784,9 @@ const CheckPhone: React.FC = () => {
                 return message;
             };
             // 排在记忆召回前面：上一份好了就用它，还在跑就接着等，这些都不用做
-            const previous = await reuseCloudGeneration<CheckPhoneCloudContext>({ purpose: 'check-phone', charId: targetChar.id, subject: type }, gen);
+            const subject = checkPhoneSubject(type, customPrompt ? { prompt: customPrompt, layout } : undefined);
+            dropOutdatedPhoneJobs(targetChar.id, type, subject);
+            const previous = await reuseCloudGeneration<CheckPhoneCloudContext>({ purpose: 'check-phone', charId: targetChar.id, subject }, gen);
             if (previous) return fromCloud(previous);
             const snapshotAt = Date.now();
             await injectMemoryPalace(targetChar);
@@ -912,7 +914,7 @@ ${realCharRule}
             const meta = { appId: 'checkphone', appName: '查手机', charId: targetChar.id, charName: targetChar.name, purpose: purposeLabel };
             // 交上了就等落地函数写完（cloudGen/landers/checkPhone.ts），页面关掉也不断；没交上照旧在本机生成
             const cloud = await runCloudGeneration<CheckPhoneCloudContext>({
-                purpose: 'check-phone', char: targetChar, subject: type, messages, params, apiMeta: meta, snapshotAt,
+                purpose: 'check-phone', char: targetChar, subject, messages, params, apiMeta: meta, snapshotAt,
                 api: { baseUrl: effectiveApiConfig.baseUrl, apiKey: effectiveApiConfig.apiKey, model: effectiveApiConfig.model, apiType: effectiveApiConfig.apiType },
                 context: { type, logPrefix, label: `正在${label}`, ...(type === 'contacts' ? { contacts: slimPhoneContacts(targetChar.phoneState?.contacts) } : {}) } satisfies CheckPhoneCloudContext,
                 notifyCopy: { title: `${targetChar.name}的手机`, body: `「${logPrefix}」已更新`, target: noticeTarget({ kind: 'check-phone', charId: targetChar.id, type }) },

@@ -18,7 +18,7 @@ vi.mock('../activeMsgRuntime', () => ({ drainOutboxAndFlush: h.drain }));
 vi.mock('./roomPlates', () => ({ isPlateRoom: (room: string) => room === 'bedroom', updatePlateFromBoxSummary: h.plate }));
 
 import { readCloudGenPending } from '../cloudGen/pending';
-import { cancelCloudGenJob, closeCloudGenJob, CLOUD_GEN_JOBS_KEY, getCloudGenJob, getCloudGenJobById, isCloudGenJobClosed, listCloudGenJobs, markCloudGenJobFailed, putCloudGenJob } from '../cloudGen/registry';
+import { askCloudGenSlot, cancelCloudGenJob, closeCloudGenJob, CLOUD_GEN_JOBS_KEY, getCloudGenJob, getCloudGenJobById, isCloudGenJobClosed, listCloudGenJobs, markCloudGenJobFailed, putCloudGenJob } from '../cloudGen/registry';
 import * as cloudAnalytics from '../cloudGen/analytics';
 import { lander } from '../cloudGen/landers/memoryCompress';
 import type { CloudGenSubmitInput } from '../cloudGen/types';
@@ -362,7 +362,7 @@ describe('落库', () => {
         const [a, b] = [await seedBox('a'), await seedBox('b')];
         await auto(a, b);
         const stuck = job()!;
-        putCloudGenJob({ ...stuck, submittedAt: Date.now() - 3 * 60 * 60_000 });
+        putCloudGenJob({ ...stuck, submittedAt: Date.now() - 20 * 60_000 });
         h.getRemoteTaskStatus.mockRejectedValueOnce(new Error('Worker 不通'));
         for (let i = 0; i < 2; i++) await resumeCloudCompression(charId);
         expect(job()).toMatchObject({ jobId: stuck.jobId, status: 'running' });
@@ -371,13 +371,14 @@ describe('落库', () => {
         expect(queued()).toEqual([b.id]);
     });
 
-    it('前一份云端查不到了：登记收走，排队的接着交', async () => {
+    it('前一份云端查不到了：排队的接着交；下一次再问仍没有，登记收走', async () => {
         const [a, b] = [await seedBox('a'), await seedBox('b')];
         await auto(a, b);
         const lost = job()!;
         h.getRemoteTaskStatus.mockResolvedValue({ state: 'gone' });
         await resumeCloudCompression(charId);
         expect((job()!.context as any).box.id).toBe(b.id);
+        await askCloudGenSlot({ purpose: 'memory-compress', charId });
         expect(isCloudGenJobClosed(lost.jobId)).toBe(true);
         expect((await EventBoxDB.getById(a.id))?.liveMemoryIds).toHaveLength(4);
     });
@@ -633,6 +634,16 @@ describe('二次压缩', () => {
         await resumeCloudCompression(charId);
         await vi.waitFor(async () => expect(await summary(box)).toBe(long));
         await vi.waitFor(() => expect((job()!.context as any).box.id).toBe(other.id));
+    });
+
+    it('日常整理又碰到这个盒子，问的途中精简才判丢：完整正文已经在手，不把同一个盒子再交一次', async () => {
+        const box = await start();
+        h.getRemoteTaskStatus.mockResolvedValue({ state: 'gone' });
+        await auto(box);
+        expect(h.submit).toHaveBeenCalledTimes(2);
+        await resumeCloudCompression(charId);
+        expect(await summary(box)).toBe(long);
+        expect(h.submit).toHaveBeenCalledTimes(2);
     });
 
     it('要精简时云端正忙着别的盒子：在本机精简，不互相等', async () => {

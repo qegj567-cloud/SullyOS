@@ -22,7 +22,7 @@ import {
     type CompressionLLMResult,
 } from './eventBoxCompression';
 import {
-    hasPendingResult, readPendingResult, settleHeldResult, submitMemoryRequest, takeCloudResult, withMemoryWork, type PendingResult, type SettleOutcome,
+    hasPendingResult, isResultOnTheWay, readPendingResult, settleHeldResult, submitMemoryRequest, takeCloudResult, withMemoryWork, type PendingResult, type SettleOutcome,
 } from './cloudWork';
 import { isStillBusy } from '../requestFailure';
 import { readMaintenanceSettings } from './maintenanceMode';
@@ -95,7 +95,18 @@ const summaryIntact = (node: MemoryNode | undefined, snap: NonNullable<Compressi
 
 type BoxRoute = 'cloud' | 'busy' | 'local' | 'skip';
 
-/** 一个盒子的压缩（含精简那一次）在登记表里算同一件事：别的盒子交出去之后，判丢的这份晚到了照样能落库。 */
+/**
+ * 问一次，云端有没有占着（给了盒子只看这个盒子）：在跑、刚落地，或问的途中精简没成、第一次的完整正文放进了
+ * 「待处理」。最后一种登记上已经是失败，只看登记会当成没有，把同一个盒子再交一次。
+ */
+const isCloudTaken = async (charId: string, boxId?: string): Promise<boolean> => {
+    const query = { purpose: PURPOSE, charId, ...(boxId ? { subject: boxId } : {}) };
+    if (await askCloudGenSlot(query) || isResultOnTheWay(query)) return true;
+    const held = readPendingResult<PendingCompression>(PURPOSE, charId);
+    return !!held && (!boxId || held.context.box.id === boxId);
+};
+
+/** 一个盒子的压缩（含精简那一次）在登记表里算同一件事。 */
 const submitBox = ({ boxId, charName, userName }: QueuedBox, llmConfig: LightLLMConfig): Promise<BoxRoute> =>
     withEventBoxCompressionLock(boxId, async () => {
         const snapshotAt = Date.now();
@@ -130,7 +141,7 @@ export async function compressBoxInCloud(
     const item: QueuedBox = { boxId: box.id, charName, userName };
     const queued = () => { enqueue(charId, item); return { route: 'cloud' as const }; };
     // 前面还有排队的、有结果等着落库，或者云端还在跑（刚落地的也要先落库）：排在后面
-    if (readQueue(charId).length || hasPendingResult(PURPOSE, charId) || await askCloudGenSlot({ purpose: PURPOSE, charId })) return queued();
+    if (readQueue(charId).length || hasPendingResult(PURPOSE, charId) || await isCloudTaken(charId)) return queued();
     const route = await submitBox(item, llmConfig);
     if (route === 'busy') return queued();
     return route === 'cloud' ? { route, jobId: getCloudGenJob(charId, PURPOSE)?.jobId } : { route };
@@ -143,9 +154,7 @@ export async function compressBoxInCloud(
 export async function queueBehindCloud({ id, charId }: EventBox, charName: string, userName?: string): Promise<boolean> {
     dequeue(charId, id);
     const held = readPendingResult<PendingCompression>(PURPOSE, charId);
-    if (held?.context.box.id !== id && !await askCloudGenSlot({ purpose: PURPOSE, charId, subject: id })) {
-        return false;
-    }
+    if (held?.context.box.id !== id && !await isCloudTaken(charId, id)) return false;
     enqueue(charId, { boxId: id, charName, userName });
     return true;
 }
@@ -309,7 +318,7 @@ async function submitNextBox(charId: string): Promise<void> {
         if (!next || hasPendingResult(PURPOSE, charId)) return;
         // 切到手动分步维护：自动整理都停下，盒子由用户逐个压
         if (readMaintenanceSettings().enabled) return clearCloudGenPending(QUEUE, charId);
-        if (await askCloudGenSlot({ purpose: PURPOSE, charId })) return; // 还在跑，或刚落地：它收尾时会接着往下交
+        if (await isCloudTaken(charId)) return; // 还在跑、刚落地，或刚存下完整正文：它收尾时会接着往下交
         if (readQueue(charId)[0]?.boxId !== next.boxId) continue; // 问的时候收到了失败，队列可能已经清掉
         const llm = storedLlm();
         const char = await DB.getCharacter(charId);

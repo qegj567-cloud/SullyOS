@@ -17,8 +17,8 @@ vi.mock('../activeMsgStore', () => ({ ActiveMsgStore: { getGlobalConfig: async (
 vi.mock('../activeMsgRuntime', () => ({ drainOutboxAndFlush: h.drain }));
 
 import type { CloudGenSubmitInput } from '../cloudGen/types';
-import { readCloudGenPending } from '../cloudGen/pending';
-import { cancelCloudGenJob, closeCloudGenJob, endUnreachableCloudGenJobs, getCloudGenJob, isBackgroundCloudGenStalled, isCloudGenJobClosed, markCloudGenJobFailed, putCloudGenJob } from '../cloudGen/registry';
+import { readCloudGenPending, writeCloudGenPending } from '../cloudGen/pending';
+import { cancelCloudGenJob, closeCloudGenJob, endUnreachableCloudGenJobs, getCloudGenJob, isBackgroundCloudGenStalled, isCloudGenJobClosed, markCloudGenJobFailed, putCloudGenJob, updateCloudGenJob } from '../cloudGen/registry';
 import { lander } from '../cloudGen/landers/memoryExtract';
 import { DB } from '../db';
 import * as safeApi from '../safeApi';
@@ -332,12 +332,41 @@ describe('已有一份在飞', () => {
         expect(h.submit).toHaveBeenCalledTimes(1);
     });
 
-    it('云端查不到了：这一轮记进失败间隔，之后重新提取', async () => {
+    it('云端查不到了：这一轮记进失败间隔，登记留着供页面重开后接着算；间隔过后重新提取，取代那一份', async () => {
         await daily();
+        const lost = job()!.jobId;
         h.getRemoteTaskStatus.mockResolvedValue({ state: 'gone' });
         expect(await daily()).toMatchObject({ skipReason: 'lock' });
-        expect(job()).toBeNull();
+        // 重开后内存里的间隔没了，只剩这条登记，见「页面重开后，云端失败的间隔凭登记表里的记录接着算」
+        expect(job()).toMatchObject({ jobId: lost, status: 'failed', error: { code: 'lost' } });
         later(EXTRACTION_RETRY_BACKOFF_MS + 1);
+        await daily();
+        expect(h.submit).toHaveBeenCalledTimes(2);
+        expect(isCloudGenJobClosed(lost)).toBe(true);
+    });
+
+    it('别的标签页刚收下、正文还没同步过来：自动的让路，手动的等到它，都不在本机再付一次', async () => {
+        const local = vi.spyOn(safeApi, 'safeFetchJson').mockResolvedValue(chatReply([memory('本机的')]));
+        await daily();
+        const record = job()!;
+        updateCloudGenJob(record.jobId, { status: 'landed', settledAt: Date.now() });
+        expect(await daily()).toMatchObject({ skipReason: 'lock' });
+        expect(h.submit).toHaveBeenCalledTimes(1);
+
+        const manual = processNewMessages([], charId, '小梨', embedding, llm, '小明', true);
+        await new Promise(resolve => setTimeout(resolve, 80));
+        writeCloudGenPending('memory-extract', charId, {
+            jobId: record.jobId, content: JSON.stringify([memory('一起看海')]), finishReason: 'stop', resultAt: Date.now(), context: record.context,
+        });
+        await manual;
+        expect((await nodes()).map(n => n.content)).toEqual(['一起看海']);
+        expect(local).not.toHaveBeenCalled();
+    });
+
+    it('正文一直没来：过一会儿就当没有，不会一直让路', async () => {
+        await daily();
+        updateCloudGenJob(job()!.jobId, { status: 'landed', settledAt: Date.now() });
+        later(60_000);
         await daily();
         expect(h.submit).toHaveBeenCalledTimes(2);
     });

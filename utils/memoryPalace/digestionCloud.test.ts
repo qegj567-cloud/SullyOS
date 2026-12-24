@@ -19,7 +19,7 @@ vi.mock('../activeMsgRuntime', () => ({ drainOutboxAndFlush: h.drain }));
 vi.mock('./roomPlates', () => ({ consolidateAllPlates: h.plates, keepPlateSubmissions: h.keepSubmissions }));
 
 import { readCloudGenPending } from '../cloudGen/pending';
-import { closeCloudGenJob, getCloudGenJob, isCloudGenJobClosed, markCloudGenJobFailed, putCloudGenJob } from '../cloudGen/registry';
+import { closeCloudGenJob, getCloudGenJob, isCloudGenJobClosed, markCloudGenJobFailed, putCloudGenJob, updateCloudGenJob } from '../cloudGen/registry';
 import * as cloudAnalytics from '../cloudGen/analytics';
 import { lander } from '../cloudGen/landers/memoryDigest';
 import type { CloudGenSubmitInput } from '../cloudGen/types';
@@ -157,6 +157,13 @@ describe('交任务', () => {
         expect(h.submit).toHaveBeenCalledTimes(1);
         expect(h.cancelTask).not.toHaveBeenCalled();
         expect(getDigestRoundCount(charId)).toBe(1);
+    });
+
+    it('别的标签页刚收下、正文还没同步过来：自动触发让路，不再交一份', async () => {
+        await digest();
+        updateCloudGenJob(job()!.jobId, { status: 'landed', settledAt: Date.now() });
+        expect(await digest()).toBeNull();
+        expect(h.submit).toHaveBeenCalledTimes(1);
     });
 
     it('云端查不到了：重新交；晚到的那份已经被取代，不收', async () => {

@@ -24,7 +24,7 @@ vi.mock('../components/os/TokenImg', () => ({ default: () => null }));
 import CheckPhone from '../apps/CheckPhone';
 import { AppID, type CharacterProfile, type PhoneContact, type UserProfile } from '../types';
 import { appShortcutLaunch } from './appShortcutLaunch';
-import { lander, slimPhoneContacts, type CheckPhoneCloudContext } from './cloudGen/landers/checkPhone';
+import { checkPhoneSubject, lander, slimPhoneContacts, type CheckPhoneCloudContext } from './cloudGen/landers/checkPhone';
 import { cancelCloudGenJob, CLOUD_GEN_STALE_MS, getCloudGenJobById, putCloudGenJob, sweepStaleCloudGenJobs, updateCloudGenJob } from './cloudGen/registry';
 import { applyCloudGenResult } from './cloudGen/results';
 import type { CloudGenJobRecord, CloudGenResponse, CloudGenSubmitInput } from './cloudGen/types';
@@ -248,6 +248,41 @@ describe('查手机页面', () => {
     await act(async () => { await arrive([CALLS[0]], 'job-2'); });
     await vi.waitFor(async () => { await settle(); expect(h.toast).toHaveBeenCalledWith('已刷新 1 条数据', 'success'); });
     await page.unmount();
+  });
+
+  it('虚构应用改过说明或版式后再刷新：按旧说明生成的那份停掉，按新说明重新发起；没改过的照样先用上一份', async () => {
+    const app = { id: 'app-1', name: '日记本', icon: '', color: '', prompt: '写日记' };
+    const refresh = async (current: typeof app & { layout?: 'feed' }) => {
+      await saveChar('a', '小明', { customApps: [current] });
+      const page = await mount();
+      await act(async () => { lander.open!(put({ type: 'app-1' }, 'opener'), vi.fn()); });
+      await cancelCloudGenJob('opener');
+      await settle();
+      const old = { ...put({ type: 'app-1', logPrefix: '日记本' }, 'old'), subject: checkPhoneSubject('app-1', app) };
+      putCloudGenJob({ ...old, status: 'failed', error: { code: 'lost', message: '' }, settledAt: Date.now() });
+      h.status.mockResolvedValue({ state: 'gone' });
+      h.drain.mockImplementation(async () => { await arrive(CALLS, 'old'); return [{ push: { jobId: 'old' } }]; });
+      h.submit.mockReset().mockImplementation(async (input: CloudGenSubmitInput) => { putCloudGenJob({ ...old, jobId: 'new', status: 'running', subject: input.subject, submittedAt: Date.now() }); return { route: 'cloud', jobId: 'new' }; });
+      await act(async () => page.button('刷新数据')!.click());
+      return page;
+    };
+    let page = await refresh(app);
+    await vi.waitFor(async () => { await settle(); expect((await phone()).records).toHaveLength(2); });
+    expect(h.submit).not.toHaveBeenCalled();
+    await page.unmount();
+
+    for (const changed of [{ ...app, prompt: '写诗' }, { ...app, layout: 'feed' as const }]) {
+      localStorage.clear(); dismissGeneration('checkphone:a:app-1');
+      page = await refresh(changed);
+      await vi.waitFor(async () => { await settle(); expect(h.submit).toHaveBeenCalledOnce(); });
+      expect(getCloudGenJobById('old')).toBeNull();
+      expect(await arrive(CALLS, 'old')).toBe(true);
+      expect((await phone()).records).toHaveLength(0);
+      // 新的那份落到同一个应用
+      await act(async () => { await arrive([CALLS[0]], 'new'); });
+      await vi.waitFor(async () => { await settle(); expect((await phone()).records.map((r) => r.type)).toEqual(['app-1']); });
+      await page.unmount();
+    }
   });
 
   it('页面重开：在跑的仍显示生成中，落地后提示；能停止', async () => {

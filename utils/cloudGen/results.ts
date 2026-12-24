@@ -1,7 +1,7 @@
 /**
  * 代跑结果落地（utils/amsgResults.ts 按 resultKind 'cloud-gen' 派到这里）。
  *
- * 顺序：认形状 → 按任务编号排队 → 登记表还收不收 → 失败结果直接收尾 → 读附件、拼回 OpenAI 形状 → 交给这个
+ * 顺序：认形状 → 已经收走的当场销账 → 按任务编号排队 → 登记表还收不收 → 失败结果直接收尾 → 读附件、拼回 OpenAI 形状 → 交给这个
  * 功能的落地函数 → 登记表、调用记录、埋点一起收尾。返回值是「这条能不能销账」：只有落地真正走完
  * （或确定不用落地）才返回 true；读附件、落地中途抛错返回 false，下次再来。
  */
@@ -16,11 +16,13 @@ import {
   acceptsCloudGenResult,
   closeCloudGenJob,
   cloudGenJobLeftPage,
+  failCloudGenJob,
   getCloudGenJobById,
   isCloudGenJobClosed,
-  markCloudGenJobFailed,
+  isCloudGenJobRevoked,
   noteClosedCloudGenJob,
   updateCloudGenJob,
+  wasCloudGenJobLost,
   whileLandingCloudGen,
 } from './registry';
 import type { CloudGenResponse, CloudGenResultInfo } from './types';
@@ -58,6 +60,8 @@ export const applyCloudGenResult = async (payload: unknown, context?: AmsgResult
     console.warn(`${HEADER} 结果形状认不出来，丢弃（字段：${payload && typeof payload === 'object' ? Object.keys(payload).join('、') : typeof payload}）`);
     return true;
   }
+  // 收走了的不用等锁：上一次还卡在读附件时，停止之后不该再挡着别的结果
+  if (isCloudGenJobClosed(result.jobId)) return true;
   // 全局分发队列超时只放行不取消，不能靠它。按任务编号排队之后，后到的看得见前一份已经收过。
   return whileLandingCloudGen(result.jobId, () => land(result, context));
 };
@@ -76,8 +80,7 @@ const land = async (result: CloudGenResult, context?: AmsgResultContext): Promis
   }
   if (!acceptsCloudGenResult(record)) return true;
   try {
-    // 判丢之后才到的：那次已经收过尾、记过失败
-    const late = record.status === 'failed';
+    const late = wasCloudGenJobLost(record);
     const info: CloudGenResultInfo = context?.createdAt ? { createdAt: context.createdAt } : {};
     // 埋点的用时：createdAt 是 Worker 把结果写进结果箱的时刻，紧跟在模型返回之后；推送直达不带它，
     // 这时页面一直开着才拿现在当生成完的时刻，离开过就不知道结果在路上躺了多久。
@@ -89,12 +92,7 @@ const land = async (result: CloudGenResult, context?: AmsgResultContext): Promis
     // 失败收尾：云端报失败、附件取不回、落地函数判这份结果不合格，三条路同一个出口。
     const failJob = async (error: { code: string; message: string }): Promise<true> => {
       settleLog(jobId, false, result.usage);
-      const failed = markCloudGenJobFailed(jobId, error);
-      if (!failed || late) return true;
-      trackCloudGenOutcome(purpose, 'failed', { ...timing, error });
-      try { await lander.onFailed?.(failed, error); } catch (hookError) {
-        console.warn(`${HEADER} ${purpose} 失败收尾出错（不影响销账）`, hookError);
-      }
+      await failCloudGenJob(jobId, error, timing);
       return true;
     };
 
@@ -122,6 +120,7 @@ const land = async (result: CloudGenResult, context?: AmsgResultContext): Promis
       return await failJob(outcome.failed);
     }
     settleLog(jobId, outcome === 'landed', result.usage);
+    if (outcome === 'discarded' && isCloudGenJobRevoked(jobId)) return true; // 读库途中被停止的，与停止一样没有结局
     trackCloudGenOutcome(purpose, outcome, { ...timing, ...(outcome === 'discarded' ? { discardReason: 'stale' as const } : {}) });
     // 后台整理的那几种，落地函数之外的处理可能已经做完、先收走了，这里改不动它
     if (outcome === 'landed') updateCloudGenJob(jobId, { status: 'landed', settledAt: Date.now(), error: undefined, seen: undefined });

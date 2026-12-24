@@ -22,7 +22,7 @@ Live2D 触摸校准的「AI 归纳分组」使用副 API，未配置时使用全
    - `cloud-emotion-eval`：随即时对话并发执行的副 API 情绪评估（`utils/amsgInstantChat.ts` + `worker/amsg/src/emotionEval.ts`）
    - `cloud-proactive`：云端定时主动消息，含面板排程、角色自排提醒、离开后消息、见面离开提醒、纯动作回执，以及模型已执行但判定不发送或因对话重叠避让而跳过的轮次（`utils/activeMsgRuntime.ts` + `utils/amsgFireSkipResultApply.ts`）
    - `cloud-diagnostic`：主动消息诊断复现测试（`utils/activeMsgRuntime.ts` + `worker/amsg/src/reproduction.ts`）
-   - `cloud-generation`：云端生成（本机拼好请求、Worker 代跑），日程 / 人格模拟 / 梦境 / 见面（对话与重掷回复）/ 记忆提取、事件压缩、认知消化（日常自动触发的）、门牌整理 / 哔哔（刷新动态、刷新评论、评论接话）/ 查手机（刷新 App 数据）（`utils/cloudGen/submit.ts` + `utils/cloudGen/results.ts` + `worker/amsg/src/cloudGenFire.ts`）。用途和归属沿用入口本机请求的 `__sullyMeta`；没能开跑、撤回后在本机生成的那次标「已顶替」，本机那次另记一笔；已经在跑、被停止的也标「已顶替」，不算失败（在原处停止见面、日程、人格模拟、梦境、哔哔或查手机的生成，停止正在等云端结果的手动记忆整理，停用哔哔，关掉或清空记忆宫殿，等待期间关掉主动消息 2.0）。重新发起时用了上一份的不另记一笔：没有第二次请求
+   - `cloud-generation`：云端生成（本机拼好请求、Worker 代跑），日程 / 人格模拟 / 梦境 / 见面（对话与重掷回复）/ 记忆提取、事件压缩、认知消化（日常自动触发的）、门牌整理 / 哔哔（刷新动态、刷新评论、评论接话）/ 查手机（刷新 App 数据）（`utils/cloudGen/submit.ts` + `utils/cloudGen/results.ts` + `worker/amsg/src/cloudGenFire.ts`）。用途和归属沿用入口本机请求的 `__sullyMeta`；没能开跑、撤回后在本机生成的那次标「已顶替」，本机那次另记一笔；已经在跑、被停止的也标「已顶替」，不算失败（在原处停止见面、日程、人格模拟、梦境、哔哔或查手机的生成，停止正在等云端结果的手动记忆整理，停用哔哔，关掉或清空记忆宫殿，等待期间关掉主动消息 2.0、换了 Worker 或清空云端数据）。没等到结果的记失败；用户发起的等满 7 天仍没有结论的也在到期时记失败，不会一直停在「生成中」。重新发起时用了上一份的不另记一笔：没有第二次请求
 
 自定义 App 调模型（[`custom-apps.md`](./custom-apps.md)「调用模型」）由宿主在本机代发，走浏览器本地直连通道（`utils/customApps/hostData.ts`）。`appId` 固定为 `custom-app`，`appName` 是这个 App 的名字加后缀「（自定义 App）」；以角色身份生成时带 `charId` / `charName`。`purpose` 由宿主拼成「自定义 App · 用途名」，用途名是包里登记的 `label`：名字和用途名都来自第三方包，只作为本机列表里的展示文字，前缀让它不会被当成内置 App 的同名用途。
 

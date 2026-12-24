@@ -100,13 +100,14 @@ describe('成批搬进来的旧记忆不记，免得下一次消化全当成新�
     });
 
     it('外部记忆导入', async () => {
-        vi.spyOn(externalMemory, 'extractExternalMemoryText').mockResolvedValue({ memories: [node('outside')], batches: [{ index: 1, total: 1, ok: true }] } as any);
+        vi.spyOn(externalMemory, 'extractExternalMemoryText').mockResolvedValue({ memories: [node('outside', { addedAt: startedAt })], batches: [{ index: 1, total: 1, ok: true }] } as any);
         expect(await importExternalMemoryText('很久以前的事', charId, '小梨', embedding, llm)).toMatchObject({ stored: 1 });
         await expectNotAdded();
     });
 
-    it('记忆文件导入', async () => {
+    it('记忆文件导入，源角色那边的进库时刻不带过来', async () => {
         await seedOld('source');
+        await MemoryNodeDB.save(node('synced')); // 源角色刚同步过的旧聊天
         const file = await exportMemoryPalace([{ id: charId, name: '小梨' }], { includeVectors: false });
         charId = `${charId}-target`;
         await importMemoryPalace(file, charId);

@@ -16,7 +16,7 @@ import { ContextBuilder } from '../context';
  * 与 sourceCount（"这条认知是什么时候得知的、被印证过几次"）。
  *
  * 卧室门牌「我们之间」硬规则：只写现象与质地，禁止给关系命名——
- * 定义只存在于质地的负空间里。prompt 层约束 + mergePlateEntries 兜底过滤。
+ * 定义只存在于质地的负空间里。prompt 层约束 + 合并时兜底过滤（mergePlateItems）。
  */
 
 import { readMaintenanceSettings } from './maintenanceMode';
@@ -44,6 +44,7 @@ import {
     PLATE_LLM_TEMPERATURE,
     PLATE_LLM_TIMEOUT_MS,
     buildPlateMessages,
+    mergePlateItems,
     mergeSubmissionsIntoEntries,
     parsePlateLlmReply,
 } from './roomPlateCore';
@@ -51,13 +52,12 @@ import {
 // 提示词拼装、回复解析、合并语义在 roomPlateCore，这里是「读库 → 调用 → 落库」的编排。
 export {
     isPlateRoom,
-    mergePlateEntries,
     parseSubmissionLine,
     violatesBedroomRule,
 } from './roomPlateCore';
 export type { PlateLLMItem, PlateMaterial } from './roomPlateCore';
 import type { PlateLLMItem, PlateMaterial } from './roomPlateCore';
-import { isPlateRoom, mergePlateEntries } from './roomPlateCore';
+import { isPlateRoom } from './roomPlateCore';
 
 export interface PlateConsolidation {
     updated: PlateRoom[];
@@ -166,11 +166,38 @@ async function fallbackMergeSubmissions(
     return updated;
 }
 
+/** 交给模型的那一刻，每个房间有哪几条。顺序就是提示词里的标签顺序。 */
+export type PlateSnapshotRoom = { room: PlateRoom; entryIds: string[] };
+export const snapshotPlateRooms = (plates: RoomPlate[]): PlateSnapshotRoom[] =>
+    plates.map(({ room, entries }) => ({ room, entryIds: entries.map(e => e.id) }));
+
 /**
- * 核心流程：加载目标门牌 → LLM 整理 → 合并落库。
+ * 把整理结果逐个房间合并落库，返回写了的房间。本机和云端的结果都走这里：等模型的这段时间，另一份结果、封盒、
+ * 门牌面板都可能写过同一块，所以两条路都要按快照对照（mergePlateItems）。`snapshotAt` 是读出门牌之前的时刻，
+ * 0 是无从查起。中途写库出错照抛。
  *
- * LLM 输出里**一个条目都没提到的房间**跳过保存——区分"LLM 决定清空"
- * 和"LLM 忘了这个房间/输出被截断"，宁可保守不动，等下轮消化再整理。
+ * 一个条目都没提到的房间跳过：分不清是「决定清空」还是忘了这个房间、输出被截断，宁可不动，等下一轮。
+ */
+export async function writePlateItems(charId: string, items: PlateLLMItem[], rooms: PlateSnapshotRoom[], snapshotAt: number): Promise<PlateRoom[]> {
+    const now = Date.now();
+    const updated: PlateRoom[] = [];
+    // 逐块串行：并发跑会同时开好几个 IDB 事务，连接一挤爆，推送收件那边就会跟着超时。
+    for (const { room, entryIds } of rooms) {
+        const roomItems = items.filter(i => i.room === room);
+        if (roomItems.length === 0) continue;
+        const saved = await mutatePlate(charId, room, plate => {
+            const entries = mergePlateItems(room, plate.entries, roomItems, { entryIds, at: snapshotAt }, now);
+            return entries && { ...plate, entries, updatedAt: now, version: plate.version + 1 };
+        });
+        if (!saved) continue;
+        updated.push(room);
+        console.log(`🚪 [RoomPlate] 「${PLATE_TITLES[room]}」v${saved.version}：${saved.entries.length} 条`);
+    }
+    return updated;
+}
+
+/**
+ * 核心流程：加载目标门牌 → LLM 整理 → 合并落库（writePlateItems）。
  * LLM 整体失败/输出为空时，prioritySubmissions（消化刚提交的候选）走机械兜底并入。
  *
  * 给了 `queueing` 的先试着交给用户自己的 CF Worker 代跑，页面关着也能跑完，结果晚点回来再合并落库
@@ -255,6 +282,7 @@ async function consolidatePlatesUnlocked(
         if (route === 'busy') return waitInLine(cloudRescued);
     }
 
+    const snapshot = snapshotPlateRooms(plates);
     let items: PlateLLMItem[] = [];
     try {
         items = await callPlateLLM(charId, charName, userName, plates, materials, llmConfig, identityContext);
@@ -276,31 +304,12 @@ async function consolidatePlatesUnlocked(
         throwIfAborted(llmConfig.signal);
     }
 
-    const now = Date.now();
-    const updated: PlateRoom[] = [];
-    const skippedPlates: RoomPlate[] = [];
-    for (const plate of plates) {
-        const roomItems = items.filter(i => i.room === plate.room);
-        if (roomItems.length === 0) { skippedPlates.push(plate); continue; }
-        // 同上：这块门牌上还有别的路在写，落库统一走 mutatePlate 那条队。
-        const saved = await mutatePlate(plate.charId, plate.room, fresh => ({
-            ...fresh,
-            entries: mergePlateEntries(fresh.room, fresh.entries, roomItems, now),
-            updatedAt: now,
-            version: fresh.version + 1,
-        }));
-        if (!saved) continue;
-        plate.entries = saved.entries;
-        plate.updatedAt = saved.updatedAt;
-        plate.version = saved.version;
-        updated.push(plate.room);
-        console.log(`🚪 [RoomPlate] 「${PLATE_TITLES[plate.room]}」v${saved.version}：${saved.entries.length} 条`);
-    }
-    // 半失败态：LLM 只给部分房间输出了条目。没被提到的房间若有本次提交的候选，
+    const updated = await writePlateItems(charId, items, snapshot, snapshotAt);
+    // 半失败态：LLM 只给部分房间输出了条目。没写进去的房间若有本次提交的候选，
     // 同样机械兜底并入——按房间粒度保证送达。
-    if (prioritySubmissions && skippedPlates.length > 0) {
-        const rescued = await fallbackMergeSubmissions(skippedPlates, prioritySubmissions, now);
-        updated.push(...rescued);
+    const skipped = plates.filter(plate => !updated.includes(plate.room));
+    if (prioritySubmissions && skipped.length > 0) {
+        updated.push(...await fallbackMergeSubmissions(skipped, prioritySubmissions, Date.now()));
     }
     return withRescued(updated);
 }

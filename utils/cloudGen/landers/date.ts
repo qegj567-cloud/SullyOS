@@ -22,7 +22,7 @@ import { extractContent } from '../../safeApi';
 import { parseAmsgSarSnapshot, settleMeetingSarAfterCloudReply } from '../../sarModuleCloudSettle';
 import { createSARModuleSurfaceMeta, parseSARModuleReply, planFromSARModuleSnapshot } from '../../vrWorld/sarEnvelopeCore';
 import type { CharacterProfile } from '../../../types';
-import { claimCloudGenSave, getCloudGenJobById, updateCloudGenJob } from '../registry';
+import { claimCloudGenSave, getCloudGenJobById, updateCloudGenJob, wasCloudGenJobLost } from '../registry';
 import type { CloudGenJobRecord, CloudGenLander, CloudGenResponse, CloudGenResultInfo } from '../types';
 
 const HEADER = '[cloud-gen:date]';
@@ -113,7 +113,7 @@ const land = async (
   if (replacesMessageId) await DB.deleteMessage(replacesMessageId); // 新回复已经在库里，旧的才删
   await markCloudStateDirty(char).catch((error) => console.warn(`${HEADER} 打脏云端状态失败`, { charId, error }));
 
-  if (record.status !== 'failed' && record.lostAt === undefined) trackDateGeneration(purposeOf(context), true);
+  if (!wasCloudGenJobLost(record)) trackDateGeneration(purposeOf(context), true);
   if (context.actionChoices) trackEvent('见面行动建议结果', { 结果: choices.length === 4 ? '完整' : choices.length ? '部分' : '缺失' });
   if (kind === 'reroll') trackEvent('重掷见面回复', { 目标: '回复' });
   return 'landed';

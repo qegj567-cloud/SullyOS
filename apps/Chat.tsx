@@ -44,10 +44,11 @@ import { voiceTranslationKey } from '../components/chat/VoiceTranslationStatus';
 import { isOutputLimitReason, outputLimitShortMessage, readFinishReason } from '../utils/outputLimit';
 import { buildChatFineTuneCss, mergeChatFineTune } from '../utils/chatFineTuneCss';
 import TokenImg from '../components/os/TokenImg';
-import { cancelCloudGenJob, subscribeCloudGenJobs, updateCloudGenJob } from '../utils/cloudGen/registry';
-import { getScheduleCloudJob, isScheduleFeatureOn, isScheduleGeneratingFor, requestDailySchedule, scheduleSubject, SCHEDULE_LANDED_EVENT, subscribeScheduleGenerating, type ScheduleLandedEventDetail } from '../utils/scheduleGenerator';
+import { subscribeCloudGenJobs, updateCloudGenJob } from '../utils/cloudGen/registry';
+import { getScheduleCloudJob, isScheduleFeatureOn, isScheduleGeneratingFor, requestDailySchedule, scheduleStopper, scheduleSubject, SCHEDULE_LANDED_EVENT, subscribeScheduleGenerating, type ScheduleLandedEventDetail } from '../utils/scheduleGenerator';
 import { CONTRACT_APPOINTMENTS_CHANGED } from '../utils/contractAppointments';
 import { editDailyScheduleSlot, getDailyScheduleForChar } from '../utils/dailySchedule';
+import { isScheduleManual } from '../utils/scheduleFeature';
 import { getScheduleDateKey } from '../utils/scheduleTime';
 import { useLlmRetryNotice } from '../hooks/useLlmRetryNotice';
 import { useLocalDateKey } from '../hooks/useLocalDateKey';
@@ -2479,12 +2480,11 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         && (scheduleJob.context as Partial<{ force: boolean }> | null)?.force
         && (scheduleJob.settledAt ?? 0) > (scheduleData?.generatedAt ?? 0)
         ? describeGenerationError(new Error(scheduleJob.error?.message ?? '')) : null;
+    // 交出去之后本机那一轮就结束了，进度和停止改跟云端那份走；自动生成的不管在哪里跑都从这里停
+    const stopSchedule = !scheduleRun.running && char ? scheduleStopper(char) : null;
     const scheduleGeneration: GenerationView = {
         ...scheduleRun,
-        // 交出去之后本机那一轮就结束了，进度和停止改跟云端那份走；自动生成的也一样
-        ...(!scheduleRun.running && scheduleJob?.status === 'running' ? {
-            running: true, label: SCHEDULE_GENERATING_LABEL, canStop: !scheduleJob.saving, stop: () => { void cancelCloudGenJob(scheduleJob.jobId); },
-        } : {}),
+        ...(stopSchedule ? { running: true, label: SCHEDULE_GENERATING_LABEL, canStop: !scheduleJob?.saving, stop: stopSchedule } : {}),
         failure: isScheduleGenerating ? null : scheduleRun.failure ?? cloudScheduleFailure,
         dismiss: () => { scheduleRun.dismiss(); if (scheduleJob?.status === 'failed') updateCloudGenJob(scheduleJob.jobId, { seen: true }); },
     };
@@ -2492,7 +2492,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const handleScheduleStyleChange = async (style: 'lifestyle' | 'mindful') => {
         // 正在生成时不换：旧风格那份晚落地会盖掉新风格的
         if (!char || isScheduleGenerating) return;
-        if (scheduleData?.slots?.length && char.scheduleStyle !== style) {
+        // 生成方式是手动时只换风格，下一次由用户点生成
+        const manual = isScheduleManual(char);
+        if (!manual && scheduleData?.slots?.length && char.scheduleStyle !== style) {
             if (!(await requestConfirm({
                 title: '切换日程风格并重新生成？',
                 message: '今日已生成的日程将被替换。',
@@ -2506,14 +2508,14 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         updateCharacter(char.id, { scheduleStyle: style, emotionConfig: nextEmotion });
         // Force regenerate with new style — use updated char object
         const updatedChar = { ...char, scheduleStyle: style, emotionConfig: nextEmotion };
-        if (!isScheduleFeatureOn(updatedChar)) return;
+        if (manual || !isScheduleFeatureOn(updatedChar)) return;
         // 与手动重新生成同一条路：同样过闸门、同样打脏云端状态
         await generateDailySchedule(updatedChar, true);
     };
 
     // 日程 / 情绪 buff 总开关
     // 关闭：清空前台 scheduleData，同时清空可能已缓存的 buff 注入（防止继续污染下一轮 prompt）
-    // 打开：若还没生成今日日程，立即生成一次
+    // 打开：若还没生成今日日程，立即生成一次（按自动生成的规矩，见 requestDailySchedule）
     const handleToggleScheduleFeature = async () => {
         if (!char) return;
         const nextEnabled = !isScheduleFeatureOn(char);
@@ -4666,6 +4668,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 onScheduleReroll={() => generateDailySchedule(char, true)}
                 onScheduleCoverChange={handleScheduleCoverChange}
                 onScheduleStyleChange={handleScheduleStyleChange}
+                onScheduleModeChange={mode => updateCharacter(char.id, { scheduleGenerationMode: mode })}
                 onPlayTheater={handlePlayTheater}
                 isScheduleFeatureEnabled={isScheduleFeatureOn(char)}
                 onToggleScheduleFeature={handleToggleScheduleFeature}

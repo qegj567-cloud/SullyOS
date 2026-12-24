@@ -66,6 +66,7 @@ const FAIL_CODE_LABELS: Record<string, string> = {
   'save-failed': '保存失败',
   'attachment-missing': '结果取不回',
   lost: '任务丢失',
+  'not-started': '一直没开跑',
   'input-missing': '输入丢失',
 };
 

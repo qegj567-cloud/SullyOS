@@ -2,14 +2,14 @@
  * 日程的代跑落地。
  *
  * 解析和写库用的是本机直连那一份（scheduleGenerator 的 landDailyScheduleResponse），只多几道「结果晚到」的判断：
- *   - 角色不在了、日程关了、角色当地已经翻到下一天：丢弃。昨天的日程不该盖到今天。
- *   - 自动生成的那份回来时这一天已经有日程了（用户手动生成过、别的路径先落了）：丢弃。
- *     手动重新生成、换风格（force）照样覆盖，除非那份日程是交出去之后才生成的，或日程风格已经换过。
+ *   - 角色不在了、日程关了、日程风格换过、角色当地已经翻到下一天：丢弃。昨天的日程不该盖到今天。
+ *   - 这一天的日程已经不是开始生成时那一版：丢弃（landDailyScheduleResponse 认，本机生成也一样）。手动重新生成、换风格
+ *     覆盖的就是那一版；等待期间用户改过、删过时段，角色自己改过，或另外生成过一份，都保留现在这份。
  *   - 家园位置按落地这一刻的房间校验：请求之后删掉的房间不会写进日程，这次要了位置却对不上就丢弃、原日程保留。
  *   - generatedAt 取交出请求的时刻：日程按「请求那一刻的当天」拼的，读取时也按它判断属于哪一天。
  * 解析不出来、串门申请不合规这类永久失败按失败计（进退避）后丢弃；读写库出错抛出，结果留着下次再落。
  *
- * 不另外加锁：在跑的落地期间，聊天里的生成闸门一直关着，本机不会同时再生成一份；判丢后晚到的靠上面的生成时刻认出更新的那份。
+ * 不另外加锁：在跑的落地期间，聊天里的生成闸门一直关着，本机不会同时再生成一份；判丢后晚到的靠上面的版本认出更新的那份。
  */
 
 import { DB } from '../../db';
@@ -18,6 +18,7 @@ import { noticeTarget } from '../../noticeTarget';
 import { getScheduleDateKey } from '../../scheduleTime';
 import {
   SCHEDULE_LANDED_EVENT,
+  ScheduleChangedError,
   isScheduleFeatureOn,
   landDailyScheduleResponse,
   markScheduleGenerationFailed,
@@ -33,7 +34,7 @@ const HEADER = '[cloud-gen:schedule]';
 
 const readContext = (context: unknown): ScheduleCloudContext | null => {
   const c = context as Partial<ScheduleCloudContext> | null;
-  return c && typeof c.date === 'string' ? { date: c.date, force: c.force === true, homePrompt: c.homePrompt === true, fixed: Array.isArray(c.fixed) ? c.fixed.filter(f => f && typeof f.activity === 'string' && typeof f.startTime === 'string') : undefined } : null;
+  return c && typeof c.date === 'string' ? { date: c.date, force: c.force === true, base: typeof c.base === 'string' ? c.base : '', homePrompt: c.homePrompt === true, fixed: Array.isArray(c.fixed) ? c.fixed.filter(f => f && typeof f.activity === 'string' && typeof f.startTime === 'string') : undefined } : null;
 };
 
 /** 云端那份 fire_pack 里烤着日程快照，落地后要刷新。不在 React 里，跟 amsgScheduleResultApply 一样从本机读材料。 */
@@ -61,15 +62,16 @@ export const lander: CloudGenLander = {
     if (!char || !isScheduleFeatureOn(char)) return 'discarded';
     if (getScheduleDateKey(char) !== context.date) return 'discarded';
     if (record.subject && record.subject !== scheduleSubject(context.date, char)) return 'discarded';
-    const existingAt = (await getDailyScheduleForChar(char))?.generatedAt;
-    if (existingAt && (!context.force || existingAt > record.submittedAt)) return 'discarded';
 
-    let schedule, stopped = false;
+    // 上次已经写进去、没来得及记结论就被打断的：不再写第二遍，用户之后改过的也留着
+    const existing = await getDailyScheduleForChar(char);
+    let schedule = existing?.generatedAt === record.submittedAt ? existing : null, stopped = false;
     try {
-      schedule = await landDailyScheduleResponse(response, char, {
+      schedule ??= await landDailyScheduleResponse(response, char, {
         date: context.date,
         homePrompt: context.homePrompt,
         generatedAt: record.submittedAt,
+        base: context.base,
         fixed: context.fixed,
         beforeSave: () => {
           stopped = !claimCloudGenSave(record.jobId);
@@ -77,7 +79,7 @@ export const lander: CloudGenLander = {
         },
       });
     } catch (error) {
-      if (stopped) return 'discarded';
+      if (stopped || error instanceof ScheduleChangedError) return 'discarded';
       // 读写库出错是一时的，抛出去下次再落；其余（串门申请冲突、格式不对）再来一次也一样，按失败收掉。
       if (error instanceof DOMException) throw error;
       console.warn(`${HEADER} 日程没能落地`, error);

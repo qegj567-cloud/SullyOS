@@ -212,10 +212,11 @@ export const withAddedAt = (node: MemoryNode): MemoryNode => ({ ...node, addedAt
  * 提取落后于聊天，日记、剧情、第三方应用写入的也可以带着过去的日期，消化和门牌挑「这段时间新增的」要按进库算
  * （memoryDate.ts 的 isMemoryAddedAfter）。整库恢复备份不经过这里，原样写回。
  * imported：成批搬进来的旧记忆（外部导入、旧记忆迁移、记忆文件导入）不记，否则下一次消化会把它们全当成新近的经历。
+ * 记忆文件里带着的是源角色那边的进库时刻，与这个角色上次消化到哪无关，同样不要。
  */
 export async function putMemoryNode(nodes: IDBObjectStore, node: MemoryNode, { imported = false } = {}): Promise<MemoryNode> {
     const existing = await txRequest<MemoryNode | undefined>(nodes.get(node.id));
-    const next = existing ? { ...node, addedAt: existing.addedAt } : imported ? { ...node } : withAddedAt(node);
+    const next = existing || imported ? { ...node, addedAt: existing?.addedAt } : withAddedAt(node);
     if (next.addedAt === undefined) delete next.addedAt;
     nodes.put(next);
     return next;

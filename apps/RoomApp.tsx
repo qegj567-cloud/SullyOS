@@ -33,6 +33,7 @@ import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } fr
 import { getVirtualDayKey } from '../utils/localDate';
 import { resolveCharTimeZone, nowInTimeZone, tzLabel } from '../utils/timezone';
 import { getDailyScheduleForChar } from '../utils/dailySchedule';
+import { isScheduleManual } from '../utils/scheduleFeature';
 import { trackEvent } from '../utils/analytics';
 import { isRoomImageUrl, normalizeBuiltInRoomTemplateAssetsInPlace, toPortableBuiltinRoomAsset } from '../utils/roomTemplateAssets';
 import { shareOrDownloadFile } from '../utils/shareExport';
@@ -2101,7 +2102,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                                 lightSurface
                             />
                             {!roomSchedule && (
-                                <p className="text-center text-xs text-slate-400 py-4">日程将在首次聊天时自动生成</p>
+                                <p className="text-center text-xs text-slate-400 py-4">{isScheduleManual(char) ? '日程需在聊天的日程面板中手动生成' : '日程将在首次聊天时自动生成'}</p>
                             )}
                         </div>
                     )}
