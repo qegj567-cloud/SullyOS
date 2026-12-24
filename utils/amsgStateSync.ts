@@ -45,6 +45,7 @@ import {
   supportsLlmCredentials,
   type LlmCredentialRow,
 } from './amsgLlmCredentials';
+import { endClearedCloudGenJobs } from './cloudGen/registry';
 import { readStoredMainApi, readStoredMemoryLightLlm, resolveAuxiliaryApi, resolveGlobalMainApi } from './apiSlots';
 import { trackEvent } from './analytics';
 import { resolveDialogueApi } from './characterApi';
@@ -1014,6 +1015,8 @@ export const wipeAmsgCloudData = async (
 ): Promise<AmsgCloudWipeResult> => {
   // 先收任务：清空过程中就不会再有任务到点触发，跑到一半的状态不至于被现场读走。
   const tasks = await cancelAllRemoteAmsgTasks();
+  // 云端生成的任务也在里面：等在原处的当场给出结论，不用等到巡查去问。任务没清成的不动，它们可能还在跑
+  if (tasks.listed && tasks.failed === 0) await endClearedCloudGenJobs();
   expireLifeReminderMarks();
 
   let stateDeleted: number | null = null;

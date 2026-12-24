@@ -102,8 +102,12 @@ export interface CloudGenJobRecord {
   leftPage?: boolean;
   /** 各状态的含义见 registry.ts 文件头。 */
   status: 'running' | 'landed' | 'failed' | 'closed';
-  /** 落地函数开始写库了，从这一刻起不能再停。 */
-  saving?: true;
+  /** 落地函数开始写库的时刻，写完之前不能再停。 */
+  saving?: number;
+  /** 第一次判丢的时刻。判丢之后因为问不到又改回在跑的才有。 */
+  lostAt?: number;
+  /** 交给了哪台 Worker。换过之后结果取不回来。 */
+  workerUrl?: string;
   /** 停止或撤回的（closed 才有）。 */
   revoked?: true;
   /** 结论已经在原处看过：不再弹「已完成」，重开页面也不再提。记录留着，别的标签页可能还在等它。 */
@@ -190,6 +194,8 @@ export interface CloudGenSubmitInput {
    * 都抛出中断原因。返回之后的停止用 cancelCloudGenJob。
    */
   signal?: AbortSignal;
+  /** 沿用上一份、而它开始写库了：从这一刻起不能再停。 */
+  onSaving?: () => void;
 }
 
 /**
@@ -209,8 +215,8 @@ export type CloudGenLocalReason =
   | 'no-credentials' | 'amsg2-off' | 'feature-off' | 'worker-unsupported' | 'worker-unreachable'
   | 'unsupported-content' | 'content-too-large' | 'submit-failed' | 'kick-failed' | 'occupied';
 
-/** 结果没送回来，不是模型那头的错（amsg2-off 是用户自己关了 2.0）。后台整理遇到这几种只记日志，不点亮「查看报错」。 */
-export const CLOUD_GEN_DELIVERY_FAILURES: ReadonlySet<string> = new Set(['lost', 'attachment-missing', 'input-missing', 'amsg2-off']);
+/** 结果没送回来，不是模型那头的错（后三个是用户自己关了 2.0、换了 Worker、清空了云端数据）。后台整理遇到这几种只记日志，不点亮「查看报错」。 */
+export const CLOUD_GEN_DELIVERY_FAILURES: ReadonlySet<string> = new Set(['lost', 'attachment-missing', 'input-missing', 'amsg2-off', 'worker-changed', 'cloud-cleared']);
 
 export type CloudGenSubmitOutcome =
   | { route: 'cloud'; jobId: string }

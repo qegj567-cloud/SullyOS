@@ -7,7 +7,7 @@
  *   landed  同一件事的上一份刚刚落地，直接用。
  *   local   没交（原因见 CloudGenLocalReason），按原来的路在本机生成。
  *
- * 门的顺序：2.0 开着 → 上一份有结论（registry.ts 的 askCloudGenSlot）→ 这套 API 配齐 → 这个功能的云端生成开着
+ * 门的顺序：上一份有结论（registry.ts 的 askCloudGenSlot）→ 2.0 开着 → 这套 API 配齐 → 这个功能的云端生成开着
  * → 内容能交 → 用户同意这家服务商 → Worker 认识这个功能的代跑。问上一份排在开关和配置前面：关掉开关、换了内容
  * 都不改变那一份已经付过费，在本机再生成一份就是付两次。
  *
@@ -37,7 +37,7 @@ import {
   askCloudGenSlot,
   cancelCloudGenJob,
   closeCloudGenJob,
-  giveUpLostCloudGenJobs,
+  getCloudGenJobById,
   isCloudGenJobRevoked,
   listCloudGenJobs,
   putCloudGenJob,
@@ -80,17 +80,17 @@ export const buildCloudGenRequestParams = (
 export async function trySubmitCloudGeneration(input: CloudGenSubmitInput): Promise<CloudGenSubmitOutcome> {
   const { purpose, char, subject, signal } = input;
   const local = (reason: CloudGenLocalReason): CloudGenSubmitOutcome => {
-    giveUpLostCloudGenJobs(char.id, purpose, subject);
     trackCloudGenOutcome(purpose, 'local', reason);
     return { route: 'local', reason };
   };
 
+  // 先问上一份，再决定要不要发起：它可能已经好了、还在跑，再交一份就是付两次钱。没有上一份时不发请求。
+  const previous = await askCloudGenSlot({ purpose, charId: char.id, subject }, { signal, onSaving: input.onSaving });
+  if (previous) return { route: previous.status === 'landed' ? 'landed' : 'busy', jobId: previous.jobId };
+
   const { isAmsg2GlobalReady } = await import('../amsg2ToolBridge');
   if (!await isAmsg2GlobalReady()) return local('amsg2-off');
 
-  // 先问上一份，再决定要不要发起：它可能已经好了、还在跑，再交一份就是付两次钱。没有上一份时不发请求。
-  const previous = await askCloudGenSlot({ purpose, charId: char.id, subject }, signal);
-  if (previous) return { route: previous.status === 'landed' ? 'landed' : 'busy', jobId: previous.jobId };
   const { ActiveMsgClient, mayHaveCreatedBackgroundJob, resolveChatMessagesForUpload } = await import('../activeMsgClient');
   /** 此刻这个角色这个功能有没有别的在跑、不能再交。只看登记，不发请求。 */
   const occupied = (): CloudGenSubmitOutcome | null => {
@@ -152,6 +152,7 @@ export async function trySubmitCloudGeneration(input: CloudGenSubmitInput): Prom
   const notifyCopy = switches.notify
     ? (input.notifyCopy ?? { title: char.name, body: `${CLOUD_GEN_PURPOSE_META[purpose].label}已生成` })
     : null;
+  const { workerUrl } = await (await import('../activeMsgStore')).ActiveMsgStore.getGlobalConfig();
   const jobId = crypto.randomUUID();
   const uuid = crypto.randomUUID();
   const now = Date.now();
@@ -168,10 +169,12 @@ export async function trySubmitCloudGeneration(input: CloudGenSubmitInput): Prom
   const record: CloudGenJobRecord = {
     jobId, purpose, charId: char.id, charName: char.name, uuid,
     submittedAt: now, snapshotAt: input.snapshotAt ?? now,
-    status: 'running', notify: !!notifyCopy, context: input.context,
+    status: 'running', notify: !!notifyCopy, context: input.context, workerUrl,
     ...(subject === undefined ? {} : { subject }),
   };
   putCloudGenJob(record);
+  // 本机存储写不进去：没有登记，结果回来也认不出，不如当场在本机生成
+  if (!getCloudGenJobById(jobId)) return local('submit-failed');
   recordCloudApiCall({
     id: logId, route: 'cloud-generation', baseUrl: input.api.baseUrl, model: input.api.model,
     messages: input.messages, meta: input.apiMeta,

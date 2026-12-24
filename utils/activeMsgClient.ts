@@ -51,6 +51,7 @@ import {
 } from '../types';
 import { getLastRealUserMessageAt } from './amsg2ExpireGuard';
 import { getLastAwayAnchorAt } from './awayMessageCore';
+import { throwIfAborted } from './abortSignal';
 import { sortMessagesChronologically } from './dateHistory';
 import { AMSG_BUNDLE_VERSION, compareBundleVersions } from './amsgBundleVersion';
 import { recordRescueFromConfigCheck } from './amsgRescueAlert';
@@ -2910,8 +2911,6 @@ export interface AmsgOutboxEntry {
 
 /** 单页条数。服务端上限 100，取满减少往返。 */
 const OUTBOX_PAGE_SIZE = 100;
-/** 一页最多等这么久。一页可能有几百 KB，比查状态的小请求留得宽。 */
-const OUTBOX_PAGE_TIMEOUT_MS = 30_000;
 
 /**
  * 最多翻几页。护栏而非配额：正常情况一两页就到底了，堆到 2000 条说明账本没人销过，
@@ -3685,10 +3684,10 @@ export const ActiveMsgClient = {
     let since: number | undefined;
 
     for (let page = 0; page < OUTBOX_MAX_PAGES; page += 1) {
-      const response = await withinTimeout(client.getOutbox({
+      const response = await client.getOutbox({
         limit: OUTBOX_PAGE_SIZE,
         ...(since == null ? {} : { since }),
-      }), OUTBOX_PAGE_TIMEOUT_MS);
+      });
       if (!response?.success) {
         throw new Error(formatAmsgServerError(response, '读取云端消息账本失败。'));
       }
@@ -4316,7 +4315,7 @@ export const ActiveMsgClient = {
 
     const postSchedule = async () => (await sendEnvelope(client, async (gzip) => {
       const encrypted = await encryptPayload(client, payload, { gzip });
-      params.signal?.throwIfAborted();
+      throwIfAborted(params.signal);
       try {
         return await fetchWithAuthRaw('schedule-message', globalConfig, {
           method: 'POST',

@@ -84,7 +84,7 @@ export const awaitCloudGenRun = async <T>(jobId: string, gen: GenerationTurn): P
  * null = 没有可用的，照常发起。上一份失败、作废也算没有。
  */
 export const reuseCloudGeneration = async <T>(query: CloudGenSlotQuery, gen: GenerationTurn): Promise<T | null> => {
-  const previous = await gen.wait(askCloudGenSlot(query, gen.signal));
+  const previous = await gen.wait(askCloudGenSlot(query, { signal: gen.signal, onSaving: () => gen.commit() }));
   return previous ? awaitCloudGenRun<T>(previous.jobId, gen) : null;
 };
 
@@ -99,7 +99,7 @@ export const runCloudGeneration = async <T>(input: CloudGenSubmitInput, gen: Gen
 
 /** 交出去，返回要等的任务编号；没交上返回 null。停止时抛中断。 */
 export const submitCloudGeneration = async (input: CloudGenSubmitInput, gen: GenerationTurn): Promise<string | null> => {
-  const outcome = await gen.wait(trySubmitCloudGeneration({ ...input, signal: gen.signal }).catch((error) => {
+  const outcome = await gen.wait(trySubmitCloudGeneration({ ...input, signal: gen.signal, onSaving: () => gen.commit() }).catch((error) => {
     throwIfAborted(gen.signal); // 停止不算没交上，不转本机
     console.warn(`${HEADER} ${input.purpose} 交云端出错，改在本机生成`, error);
     return { route: 'local' as const };

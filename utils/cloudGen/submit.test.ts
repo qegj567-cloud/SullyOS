@@ -25,7 +25,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock('../amsg2ToolBridge', () => ({ isAmsg2GlobalReady: async () => h.ready }));
 vi.mock('../activeMsgRuntime', () => ({ drainOutboxAndFlush: h.drain }));
-vi.mock('../activeMsgStore', () => ({ ActiveMsgStore: { getGlobalConfig: async () => h.config } }));
+vi.mock('../activeMsgStore', () => ({ ActiveMsgStore: { getGlobalConfig: async () => ({ workerUrl: 'https://w.test', enabled: h.ready, ...h.config }) } }));
 vi.mock('../activeMsgClient', () => ({
   ActiveMsgClient: {
     probeCloudGenSupportDetailed: async (purpose: string) => {
@@ -196,6 +196,13 @@ describe('门的顺序', () => {
     h.bySubject = true;
     await trySubmitCloudGeneration(input({ purpose: 'memory-compress', subject: 'box-1' }));
     expect(await trySubmitCloudGeneration(input({ purpose: 'memory-compress', subject: 'box-2' }))).toEqual({ route: 'local', reason: 'occupied' });
+  });
+
+  it('本机存储写不进去：不交任务，在本机生成', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('QuotaExceeded'); });
+    expect(await trySubmitCloudGeneration(input())).toEqual({ route: 'local', reason: 'submit-failed' });
+    expect(h.schedule).not.toHaveBeenCalled();
   });
 
   it('同一件事两处同时过门：先登记的那份留着，后到的返回 busy', async () => {

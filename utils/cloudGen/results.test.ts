@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   ready: true,
+  configBroken: false,
+  workerUrl: 'https://w.test',
   readAttachment: vi.fn(),
   getRemoteTaskStatus: vi.fn(),
   cancelTask: vi.fn(),
@@ -25,7 +27,7 @@ vi.mock('../activeMsgClient', () => ({
     cancelTask: h.cancelTask, clearClientStateValue: h.clearClientStateValue,
   },
 }));
-vi.mock('../amsg2ToolBridge', () => ({ isAmsg2GlobalReady: async () => h.ready }));
+vi.mock('../activeMsgStore', () => ({ ActiveMsgStore: { getGlobalConfig: async () => { if (h.configBroken) throw new Error('IDB 卡住'); return { workerUrl: h.workerUrl, enabled: h.ready }; } } }));
 vi.mock('../activeMsgRuntime', () => ({ drainOutboxAndFlush: h.drainOutboxAndFlush }));
 vi.mock('../apiCallLog', () => ({
   cloudApiCallLogId: (id: string) => `cloud-${id}`,
@@ -37,7 +39,7 @@ vi.mock('./landers', () => ({ loadCloudGenLander: async () => h.lander }));
 import { dispatchAmsgResult } from '../amsgResults';
 import { applyCloudGenResult } from './results';
 import {
-  CLOUD_GEN_STALE_MS, askCloudGenSlot, cancelCloudGenJob, claimCloudGenSave, cloudGenJobLeftPage, dismissCloudGenJob, endCloudGenJobsWithoutWorker, getCloudGenJobById,
+  CLOUD_GEN_STALE_MS, askCloudGenSlot, cancelCloudGenJob, claimCloudGenSave, cloudGenJobLeftPage, dismissCloudGenJob, endUnreachableCloudGenJobs, getCloudGenJobById,
   closeCloudGenJob, isCloudGenJobClosed, listCloudGenJobs, markRunningCloudGenJobsLeft, putCloudGenJob, updateCloudGenJob, sweepStaleCloudGenJobs, whileSubmittingCloudGen,
 } from './registry';
 
@@ -65,6 +67,8 @@ beforeEach(() => {
   h.lander.land.mockReset().mockResolvedValue('landed');
   h.lander.onFailed.mockClear();
   h.ready = true;
+  h.configBroken = false;
+  h.workerUrl = 'https://w.test';
 });
 
 describe('成功结果', () => {
@@ -343,7 +347,7 @@ describe('发起之前先问上一份', () => {
     putCloudGenJob(record({ jobId: 'job-2' }));
     h.getRemoteTaskStatus.mockResolvedValue({ state: 'gone' });
     expect(await ask()).toBeNull();
-    expect(await ask()).toBeNull(); // 判过丢的再问一次，还是没有
+    expect(isCloudGenJobClosed('job-2')).toBe(true); // 确定没了的随之收走，之后不再为它发请求
     expect(h.lander.onFailed).toHaveBeenCalledTimes(2);
   });
 
@@ -355,12 +359,62 @@ describe('发起之前先问上一份', () => {
     expect(h.getRemoteTaskStatus).not.toHaveBeenCalled();
   });
 
+  it('读不到本机配置：不当成 2.0 已停用，在跑的不动', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    putCloudGenJob(record());
+    h.configBroken = true;
+    h.getRemoteTaskStatus.mockRejectedValue(new Error('IDB 卡住'));
+    expect(await ask()).toMatchObject({ status: 'running' });
+    expect(h.cancelTask).not.toHaveBeenCalled();
+  });
+
+  it('换了一台 Worker：旧任务查不到，在飞的当场收掉并说明原因，判丢的不再等', async () => {
+    putCloudGenJob(record({ workerUrl: 'https://old.test' }));
+    putCloudGenJob(record({ jobId: 'lost', subject: 'b', workerUrl: 'https://old.test', status: 'failed', settledAt: Date.now(), error: { code: 'lost', message: '没收到' } }));
+    expect(await ask()).toBeNull();
+    expect(getCloudGenJobById('job-1')?.error).toMatchObject({ code: 'worker-changed', message: expect.stringContaining('Worker 已更换') });
+    expect(isCloudGenJobClosed('lost')).toBe(true);
+    expect(h.getRemoteTaskStatus).not.toHaveBeenCalled();
+  });
+
+  it('判过丢的，问的这一会儿结果落了地：查询失败也不会把它改回在跑', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    putCloudGenJob(record({ status: 'failed', settledAt: Date.now(), error: { code: 'lost', message: '没收到' } }));
+    h.getRemoteTaskStatus.mockImplementation(async () => { await applyCloudGenResult(okResult()); throw new Error('timeout'); });
+    expect(await ask()).toMatchObject({ status: 'landed' });
+    await applyCloudGenResult(okResult());
+    expect(h.lander.land).toHaveBeenCalledTimes(1);
+  });
+
+  it('问的时候结果开始写库：收起停止键，这时停也停不掉，不会显示停止了内容却写进去', async () => {
+    putCloudGenJob(record());
+    const onSaving = vi.fn();
+    h.lander.land.mockImplementation(async () => { claimCloudGenSave('job-1'); await cancelCloudGenJob('job-1'); return 'landed'; });
+    h.getRemoteTaskStatus.mockResolvedValue({ state: 'gone' });
+    h.drainOutboxAndFlush.mockImplementation(async () => { await applyCloudGenResult(okResult()); return []; });
+    expect(await askCloudGenSlot({ purpose: 'persona-sim', charId: 'c1' }, { onSaving })).toMatchObject({ status: 'landed' });
+    expect(onSaving).toHaveBeenCalled();
+    expect(h.cancelTask).not.toHaveBeenCalled();
+  });
+
+  it('判丢后问不到、又确定没了：后台整理的失败从第一次算起，不再收尾一遍', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const lostAt = Date.now() - 20 * 60_000;
+    putCloudGenJob(record({ purpose: 'memory-extract', submittedAt: lostAt - CLOUD_GEN_STALE_MS, status: 'failed', settledAt: lostAt, error: { code: 'lost', message: '没收到' } }));
+    h.getRemoteTaskStatus.mockRejectedValueOnce(new Error('offline'));
+    await askCloudGenSlot({ purpose: 'memory-extract', charId: 'c1' });
+    h.getRemoteTaskStatus.mockResolvedValue({ state: 'gone' });
+    await sweepStaleCloudGenJobs();
+    expect(getCloudGenJobById('job-1')).toMatchObject({ status: 'failed', settledAt: lostAt });
+    expect(h.lander.onFailed).not.toHaveBeenCalled();
+  });
+
   it('问的半路按了停止：连上一份一起停，结果之后再到也不收', async () => {
     putCloudGenJob(record());
     let answer!: (value: unknown) => void;
     h.getRemoteTaskStatus.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
     const controller = new AbortController();
-    const asking = askCloudGenSlot({ purpose: 'persona-sim', charId: 'c1' }, controller.signal);
+    const asking = askCloudGenSlot({ purpose: 'persona-sim', charId: 'c1' }, { signal: controller.signal });
     await vi.waitFor(() => expect(answer).toBeDefined());
     controller.abort();
     expect(isCloudGenJobClosed('job-1')).toBe(true);
@@ -420,12 +474,14 @@ describe('停止已交云端的生成', () => {
 });
 
 describe('等待期间关掉主动消息 2.0', () => {
+  beforeEach(() => { h.ready = false; });
+
   it('在飞的按失败收尾并写明原因；云端任务和输入照撤，结果之后再到也不落地', async () => {
     putCloudGenJob(record());
     putCloudGenJob(record({ jobId: 'other', charId: 'c2', uuid: 'tu-2', purpose: 'memory-extract' }));
     putCloudGenJob(record({ jobId: 'landed', charId: 'c3', status: 'landed', settledAt: Date.now() }));
     putCloudGenJob(record({ jobId: 'date', charId: 'c4', uuid: 'tu-4', purpose: 'date' }));
-    await endCloudGenJobsWithoutWorker();
+    await endUnreachableCloudGenJobs();
     const error = { code: 'amsg2-off', message: expect.stringContaining('主动消息 2.0 已停用') };
     expect(getCloudGenJobById('job-1')).toMatchObject({ status: 'failed', error });
     expect(getCloudGenJobById('other')).toMatchObject({ status: 'failed', error });
@@ -446,21 +502,21 @@ describe('等待期间关掉主动消息 2.0', () => {
 
   it('结果正在落地的不动；落地函数写库前发现已经收掉的，不再写', async () => {
     putCloudGenJob(record());
-    h.lander.land.mockImplementation(async () => { await endCloudGenJobsWithoutWorker(); return 'landed'; });
+    h.lander.land.mockImplementation(async () => { await endUnreachableCloudGenJobs(); return 'landed'; });
     await applyCloudGenResult(okResult());
     expect(getCloudGenJobById('job-1')?.status).toBe('landed');
     expect(h.cancelTask).not.toHaveBeenCalled();
 
     putCloudGenJob(record({ jobId: 'job-2', charId: 'c2' }));
-    await endCloudGenJobsWithoutWorker();
+    await endUnreachableCloudGenJobs();
     expect(claimCloudGenSave('job-2')).toBe(false);
     // 上次写到一半、已经标成落地的（job-1）不算收掉，落地函数自己认得出来
     expect(claimCloudGenSave('job-1')).toBe(true);
   });
 
   it('写到一半页面被杀的照收', async () => {
-    putCloudGenJob(record({ saving: true }));
-    await endCloudGenJobsWithoutWorker();
+    putCloudGenJob(record({ saving: Date.now() }));
+    await endUnreachableCloudGenJobs();
     expect(getCloudGenJobById('job-1')?.status).toBe('failed');
   });
 
@@ -469,11 +525,11 @@ describe('等待期间关掉主动消息 2.0', () => {
     let created!: () => void;
     const submitting = whileSubmittingCloudGen('job-1', () => new Promise<void>((resolve) => { created = resolve; }));
     await vi.waitFor(() => expect(created).toBeDefined());
-    await endCloudGenJobsWithoutWorker();
+    await endUnreachableCloudGenJobs();
     expect(getCloudGenJobById('job-1')?.status).toBe('running');
     created();
     await submitting;
-    await endCloudGenJobsWithoutWorker();
+    await endUnreachableCloudGenJobs();
     expect(getCloudGenJobById('job-1')?.status).toBe('failed');
   });
 });
