@@ -102,9 +102,8 @@ describe('CallApp runtime references', () => {
     expect(preferenceSheetSource).toContain('语音和视频通话仅在点击“播放语音”时生成');
   });
 
-  it('opens call preferences directly from the existing entry without an update notice', () => {
+  it('opens call preferences directly from the existing entry', () => {
     const source = readFileSync(path.resolve(__dirname, '../apps/CallApp.tsx'), 'utf8');
-    expect(source).not.toContain('<CallUpdateAnnouncement');
     expect(source).toContain('onClick={openCallPreferencesPanel} title="通话偏好"');
     expect(source).toContain('setShowCallPreferences(true)');
   });

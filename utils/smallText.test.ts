@@ -99,7 +99,6 @@ const TINY_TEXT_LIMITS: Record<string, Record<string, number>> = {
         'components/bank/cakeGame.css': 1,
         'components/call/CallPreferencesSheet.tsx': 1,
         'components/call/CallSetupGuide.tsx': 2,
-        'components/call/CallUpdateAnnouncement.tsx': 1,
         'components/call/UserCameraModePicker.tsx': 2,
         'components/call/VRMVideoCallStage.tsx': 2,
         'components/chat/ChatDecorationPanel.css': 1,
