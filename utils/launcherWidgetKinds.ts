@@ -7,7 +7,7 @@
  */
 import type { OSTheme } from '../types';
 import { readDisabledApps } from './disabledApps';
-import type { IosOmittedFeature } from './iosPackage';
+import type { PackageFeature } from './iosPackage';
 
 export type LauncherOrientation = 'portrait' | 'landscape';
 
@@ -50,7 +50,7 @@ export interface LauncherWidgetKind {
      * 靠哪个功能取数：这份构建不带它时，组件库里不列（launcherWidgetGallery.ts 的 isInWidgetGallery）。
      * 这里只登记、不判断：审核 Worker 校验 App 包时也用这张表，那边没有构建变量，判断写在这里会让整个 Worker 起不来。
      */
-    feature?: IosOmittedFeature;
+    feature?: PackageFeature;
     /** false = 整理模式里不能移除（默认 true） */
     removable?: boolean;
 }
