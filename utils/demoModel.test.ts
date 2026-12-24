@@ -137,10 +137,10 @@ describe('按用途给示例回复', () => {
         } as RequestInit);
         const reader = res.body!.getReader();
         await reader.read();
-        const startedAt = Date.now();
-        setTimeout(() => controller.abort(), 20);
-        await expect((async () => { while (!(await reader.read()).done) { /* 读到断开为止 */ } })()).rejects.toMatchObject({ name: 'AbortError' });
-        expect(Date.now() - startedAt).toBeLessThan(500);
+        controller.abort(); // 只读过一块，后面的还在路上；不用定时器抢时间，机器忙时回复可能先吐完
+        let rest = 0;
+        await expect((async () => { while (!(await reader.read()).done) rest++; })()).rejects.toMatchObject({ name: 'AbortError' });
+        expect(rest).toBeLessThanOrEqual(2); // 已经进管道的那一两块
     });
 
     it('某条示例写不出来时记下原因、改用默认回复，不让整个功能报错', async () => {

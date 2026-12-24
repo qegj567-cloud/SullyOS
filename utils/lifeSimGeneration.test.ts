@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import LifeSimApp from '../apps/LifeSimApp';
 import { DB } from './db';
 import { createNewLifeSimState } from './lifeSimEngine';
+import { settleTurns } from './testSettle';
 import { dismissGeneration } from './generationRuns';
 
 const os = vi.hoisted(() => ({
@@ -24,7 +25,7 @@ vi.mock('./context', () => ({ ContextBuilder: { buildCharacterRequest: vi.fn(asy
 Element.prototype.scrollTo = () => {}; // jsdom 没有实现
 let host: HTMLDivElement, root: Root;
 let answers: Array<{ resolve: (response: Response) => void; reject: (error: Error) => void }>;
-const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 40)); });
+const settle = () => act(settleTurns);
 const reply = async (content: unknown, index = answers.length - 1) => { answers[index].resolve(Response.json({ choices: [{ message: { content: JSON.stringify(content) } }] })); await settle(); };
 const click = async (node: Element | null | undefined) => { expect(node).toBeTruthy(); await act(async () => (node as HTMLElement).click()); await settle(); };
 const button = (text: string) => [...document.querySelectorAll('button')].find(item => item.textContent?.trim().includes(text));
