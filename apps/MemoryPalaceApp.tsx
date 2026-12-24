@@ -4667,7 +4667,7 @@ export default function MemoryPalaceApp() {
                                 <div style={{ fontSize: 12, color: '#15803d', marginTop: 2 }}>未改动水位线，与全自动记忆互不干扰</div>
                                 {rangeResultData.batches.some(b => !b.ok) && (
                                     <div style={{ fontSize: 12, color: '#dc2626', marginTop: 2 }}>
-                                        {rangeResultData.batches.filter(b => !b.ok).map(b => `batch ${b.index} 失败`).join(', ')}
+                                        {rangeResultData.batches.filter(b => !b.ok).map(b => `第 ${b.index} 批失败`).join(', ')}
                                     </div>
                                 )}
                             </div>
