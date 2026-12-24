@@ -25,6 +25,8 @@ import { isCloudGenJobRevoked, markCloudGenJobRevoked } from '../cloudGen/regist
 import { PLATE_JOB_DONE_PREFIX, PLATE_JOB_INFLIGHT_PREFIX } from '../cloudGen/types';
 import { AMSG_JOB_NAMESPACE } from '../amsgTaskKinds';
 import { storageKeys } from '../storageKeyList';
+import { getCloudGenFeatureSwitches } from '../cloudGen/settings';
+import { MEMORY_CLOUD_GEN_SWITCH } from '../cloudGen/types';
 import type { AmsgResultContext } from '../amsgResults';
 import { cloudApiCallLogId, recordCloudApiCall, settleCloudApiCall } from '../apiCallLog';
 import { buildCharMemoryCredRow } from '../amsgLlmCredentials';
@@ -298,7 +300,7 @@ export const buildPlateCredRow = (charId: string, lightLLM: PlateLightLLM | null
 export type PlateCloudGate = 'submit' | 'local' | 'skip';
 
 /**
- * 这一轮该不该交云端：副 API 配齐 + 这台 worker 认识后台任务 + 后台任务（cron）没暂停 + 没有另一份还在飞。
+ * 这一轮该不该交云端：副 API 配齐 + 设置里「记忆整理」的云端生成开着 + 这台 worker 认识后台任务 + 后台任务（cron）没暂停 + 没有另一份还在飞。
  *
  * 三道门的顺序是这个函数最容易改错的地方，两头都有坑：
  *
@@ -330,6 +332,11 @@ export const plateCloudGate = async (args: {
   const { isAmsg2GlobalReady } = await import('../amsg2ToolBridge');
   if (!await isAmsg2GlobalReady()) return 'local';
 
+  // 关掉「记忆整理」只是之后不再交，已经交出去的照样落地：还有一份在飞时照下面的门走，多半是 skip，
+  // 这时在本机再整理一遍会重复扣费、两份结果互相盖。
+  const { enabled } = await getCloudGenFeatureSwitches(MEMORY_CLOUD_GEN_SWITCH);
+  if (!enabled && !readPlateJobInFlight(args.charId)) return 'local';
+
   // 未同意这家服务商就不交：材料和凭据都不上传。排在在飞判断前面，等待答复期间别处交出去的那份才看得见。
   if (!await ensureProviderConsent(credRow.value.apiUrl)) {
     console.warn(`${HEADER} 未同意副 API 的服务商，这轮不交云端`);
@@ -357,6 +364,7 @@ export const plateCloudGate = async (args: {
     console.log(`${HEADER} 上一份整理还在云端跑（job ${inFlight.jobId}），这轮不重复交`);
     return 'skip';
   }
+  if (!enabled) return 'local'; // 问 Worker 的这几秒里，在飞的那份落地了
 
   if (support === 'unknown') {
     console.log(`${HEADER} 这轮没问到 Worker 支不支持后台任务，手上也没有在飞的整理，先在本地跑掉`);

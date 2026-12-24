@@ -587,9 +587,10 @@ export interface ActiveMsg2GlobalConfig {
   instantChatEnabled?: boolean;
   /**
    * 云端生成（本机拼、云端代跑）按功能的两个开关。缺省时：「云端生成」都开；
-   * 「完成时通知」日程关，其余开。取值统一走 utils/cloudGen/settings.ts。
+   * 「完成时通知」日程关，其余开。`memory` 是「记忆整理」一行，管提取、压缩、消化和门牌整理，没有通知。
+   * 取值统一走 utils/cloudGen/settings.ts。
    */
-  cloudGen?: Partial<Record<import('./utils/amsgCloudGenJob').CloudGenPurpose, { enabled?: boolean; notify?: boolean }>>;
+  cloudGen?: Partial<Record<import('./utils/cloudGen/types').CloudGenSwitchKey, { enabled?: boolean; notify?: boolean }>>;
   /**
    * 上一次**明确探到**的「那台 Worker 真的跑得动即时对话吗」
    * （见 ActiveMsgClient.probeInstantChatSupportDetailed）。

@@ -10,7 +10,7 @@
 
 import { trackEvent } from '../analytics';
 import type { CloudGenFeatureSwitches } from './settings';
-import { CLOUD_GEN_PURPOSE_META, type CloudGenLocalReason, type CloudGenPurpose } from './types';
+import { CLOUD_GEN_PURPOSE_META, CLOUD_GEN_SWITCHES, type CloudGenLocalReason, type CloudGenPurpose, type CloudGenSwitchKey } from './types';
 
 export type CloudGenOutcome = 'submitted' | 'local' | 'landed' | 'discarded' | 'failed';
 
@@ -134,8 +134,8 @@ export const trackCloudGenHint = (purpose: CloudGenPurpose, action: CloudGenHint
 };
 
 /** 设置里按功能的两个开关，改了哪个报哪个。 */
-export const trackCloudGenSwitch = (purpose: CloudGenPurpose, patch: Partial<CloudGenFeatureSwitches>): void => {
-  const feature = featureOf(purpose);
+export const trackCloudGenSwitch = (switchKey: CloudGenSwitchKey, patch: Partial<CloudGenFeatureSwitches>): void => {
+  const feature = CLOUD_GEN_SWITCHES.find(({ key }) => key === switchKey)?.label;
   if (!feature) return;
   for (const key of Object.keys(SWITCH_LABELS) as Array<keyof CloudGenFeatureSwitches>) {
     const on = patch[key];

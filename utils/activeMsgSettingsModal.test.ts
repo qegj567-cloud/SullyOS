@@ -11,6 +11,7 @@ const client = vi.hoisted(() => ({
   getCapabilities: vi.fn().mockResolvedValue(null),
   probeWorkerVersion: vi.fn().mockResolvedValue({ state: 'unknown', deployed: null, expected: 'test', autoUpdate: null }),
   probeInstantChatSupport: vi.fn().mockResolvedValue(false),
+  probeCloudGenSupportDetailed: vi.fn(async (_purpose: string) => 'supported'),
   getCronTriggerState: vi.fn().mockResolvedValue(null),
   reconcilePushSubscription: vi.fn().mockResolvedValue(undefined),
   connect: vi.fn(),
@@ -947,6 +948,38 @@ describe('主动消息 2.0 引导与面板', () => {
     });
   });
 
+  it('记忆整理合成一行，默认开，没有完成时通知；关掉即落盘', async () => {
+    client.getGlobalConfig.mockResolvedValue({ ...connected, cloudGen: { date: { enabled: false } } });
+    await render(true, 'overview');
+    expect(button('记忆整理云端生成')?.getAttribute('aria-checked')).toBe('true');
+    expect(button('记忆整理完成时通知')).toBeFalsy();
+    expect(host.textContent).toContain('包含记忆提取、事件盒整合、认知消化和门牌整理，关闭后在本机进行。');
+    vi.mocked(ActiveMsgStore.saveGlobalConfig).mockClear();
+    await click('记忆整理云端生成');
+    expect(ActiveMsgStore.saveGlobalConfig).toHaveBeenCalledWith({ cloudGen: { date: { enabled: false }, memory: { enabled: false } } });
+    expect(button('记忆整理云端生成')?.getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('Worker 不认识记忆整理里的一项：能力表标红；关掉这一行就不再要求', async () => {
+    vi.mocked(fetchWorkerDiagnostics).mockResolvedValue({
+      reachable: true,
+      report: {
+        config: { ok: true, missing: [], message: '配置齐全', warnings: [] },
+        storage: { reachable: true, schemaReady: true, missingTables: [], missingColumns: [], pushSubscriptionRegistered: true },
+        tick: 'healthy',
+        server: { version: '2.6.0-next.36', featureCount: 27 },
+      },
+    } as never);
+    client.getCapabilities.mockRejectedValueOnce(new Error('没问到，不判过旧'));
+    client.probeCloudGenSupportDetailed.mockImplementation(async (purpose) => purpose === 'memory-digest' ? 'unsupported' : 'supported');
+    client.getGlobalConfig.mockResolvedValue({ ...connected, instantChatEnabled: false }); // 私聊那行另有自己的版本提示
+    await render(true, 'overview');
+    await vi.waitFor(() => expect(host.textContent).toContain('后台版本暂不支持，需要更新'));
+    await click('记忆整理云端生成');
+    expect(host.textContent).not.toContain('后台版本暂不支持，需要更新');
+    client.probeCloudGenSupportDetailed.mockImplementation(async () => 'supported');
+  });
+
   it('选过「本功能不再提醒」的功能下面才有「恢复云端生成提醒」，点了只恢复那一项', async () => {
     localStorage.setItem('amsg2_cloud_gen_hint_off_v1', JSON.stringify(['dream', 'schedule']));
     client.getGlobalConfig.mockResolvedValue(connected);
@@ -968,9 +1001,7 @@ describe('主动消息 2.0 引导与面板', () => {
     expect(button('人格模拟云端生成')?.getAttribute('aria-checked')).toBe('true');
     expect(button('见面云端生成')?.getAttribute('aria-checked')).toBe('true');
     expect(button('见面完成时通知')?.getAttribute('aria-checked')).toBe('true');
-    expect(host.textContent).toContain('云端生成（日程 / 人格模拟 / 梦境 / 见面 / 哔哔 / 查手机）');
-    // 后台用途没有开关，用户看不到。
-    expect(host.textContent).not.toContain('记忆提取');
+    expect(host.textContent).toContain('云端生成（日程 / 人格模拟 / 梦境 / 见面 / 哔哔 / 查手机 / 记忆整理）');
     expect(host.textContent).not.toContain('即时对话总开关');
   });
 });
