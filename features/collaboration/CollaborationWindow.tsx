@@ -55,7 +55,7 @@ import {
 } from './api';
 import { collaborationThinkingPrompt, buildCollaborationContextSnapshot, buildCollaborationTurnMemoryContext, buildLiveCollaborationChatContext } from './context';
 import { runCollaborationTurn, isCollaborationApiConfigured, summarizeCollaborationForMemory } from './engine';
-import { collaborationBlobToDataUrl, extractSourceFile, isCollaborationImageFile, materializeArtifact, parseArtifactBlocks } from './files';
+import { collaborationBlobToDataUrl, extractSourceFile, isCollaborationImageFile, materializeArtifact, parseArtifactBlocks, readCollaborationSource } from './files';
 import { normalizeCollaborationVisibleText, parseCollaborationMarkdown } from './markdown';
 import type { CollaborationInlineSpan } from './markdown';
 import { parseCollaborationRichOutput, resolveCollaborationEmoji, sanitizeCollaborationRichOutputSource } from './richOutput';
@@ -82,7 +82,6 @@ import BeautyConfirmDialog from '../../components/share/BeautyConfirmDialog';
 import CustomAppSubmitEntry from '../../components/customApps/CustomAppSubmitEntry';
 import { CustomWidgetPreview } from '../../components/launcher/CustomWidgetManager';
 import { validateCustomWidget } from '../../utils/launcherWidgetTemplate';
-import { ownBlobBytes } from '../../utils/blobBytes';
 import type {
   CollaborationAssetRecord,
   CollaborationApiProfile,
@@ -2222,26 +2221,13 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
     if (!files?.length) return;
     let acceptedCount = 0;
     for (const file of Array.from(files)) {
-      if (file.size > 30 * 1024 * 1024) {
-        notify(`${file.name} 超过 30MB，暂时无法读取`, 'error');
-        continue;
-      }
       try {
         setUploadStatus(`正在读取 ${file.name}`);
         const isImage = isCollaborationImageFile(file);
-        const inferredImageType = file.type || (/\.png$/i.test(file.name)
-          ? 'image/png'
-          : /\.webp$/i.test(file.name)
-            ? 'image/webp'
-            : /\.gif$/i.test(file.name)
-              ? 'image/gif'
-              : 'image/jpeg');
-        const readableImageFile = isImage && !file.type
-          ? new File([file], file.name, { type: inferredImageType, lastModified: file.lastModified })
-          : file;
+        const source = await readCollaborationSource(file);
         const blob = isImage
-          ? await processImageToBlob(readableImageFile, { maxWidth: 2048, quality: 0.88 })
-          : await ownBlobBytes(file);
+          ? await processImageToBlob(source, { maxWidth: 2048, quality: 0.88 })
+          : source.slice(0, source.size, source.type); // 存库的是读好的内容，不带文件名
         let extractedText: string | undefined;
         let pageCount: number | undefined;
         if (isImage) {
@@ -2259,7 +2245,7 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
             }
           }
         } else {
-          const extracted = await extractSourceFile(file, setUploadStatus);
+          const extracted = await extractSourceFile(source, setUploadStatus);
           extractedText = extracted.text;
           pageCount = extracted.pageCount;
         }
@@ -2277,6 +2263,7 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
         setPendingAttachments(previous => [...previous, { attachment, blob }]);
         acceptedCount += 1;
       } catch (error: any) {
+        console.warn('[协同工作] 选择的文件未能读取', error);
         notify(`${file.name}：${error?.message || '读取失败'}`, 'error');
       } finally {
         setUploadStatus('');

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// 部分安卓文件管理器给的文件，存库后 Blob.size 是 0，内容却能完整读出。备份不能因此写出对不上的索引，也不能因此拒绝整份备份。
+// 选来的文件大小可能报 0 或读到一半就结束，存库前要读成自己的一份；库里和备份里已有的 0 字节记录照常进出，不能因此拒绝整份备份。
 import { Blob as NodeBlob, File as NodeFile } from 'node:buffer';
 import JSZip from 'jszip';
 import { createElement } from 'react';
@@ -11,7 +11,8 @@ import { createBackupArchive } from './backupArchive';
 import { readBlobsIndex, writeBlobsToZip } from './backupBlobs';
 import { readRestoreDamagedAssets } from './backupImportPolicy';
 import { openBackupZip } from './backupZipReader';
-import { ownBlobBytes } from './blobBytes';
+import { ownBlobBytes, readPickedFile } from './blobBytes';
+import { readCollaborationSource } from '../features/collaboration/files';
 import { DB, openSpaceDB } from './db';
 import { exportUserSpaces, importUserSpaces } from './userSpaceBackup';
 import { commitSpaceRows, readSpaceRow } from './userSpaceData';
@@ -45,25 +46,51 @@ beforeEach(async () => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-it('用户选来的文件存库前换成自己的字节，读不出时说明原因', async () => {
-    const owned = await ownBlobBytes(Object.defineProperty(new File([content], '说明.docx', { type: 'text/plain' }), 'size', { value: 0 }));
+/** 安卓上来源不给大小时的表现：流提前结束且不报错，arrayBuffer 读到完整内容或明确报错。 */
+const cutShort = (file: File) => Object.assign(file, { stream: () => new Blob([content.slice(0, 1)]).stream() });
+
+it('用户选来的文件存库前读成自己的一份，读不出时说明原因', async () => {
+    const late = Object.defineProperty(new File([content], '说明.docx', { type: 'text/plain' }), 'size', { value: 0 });
+    const owned = await ownBlobBytes(cutShort(late));
     expect(owned).not.toBeInstanceOf(File);
     expect([owned.size, owned.type, await owned.text()]).toEqual([bytes, 'text/plain', content]);
     const generated = new Blob([content]);
     expect(await ownBlobBytes(generated)).toBe(generated);
 
     const cause = new DOMException('gone', 'NotReadableError');
-    const lost = Object.assign(new File([content], '丢失.docx'), { stream: () => { throw cause; } });
+    const lost = Object.assign(cutShort(new File([content], '丢失.docx')), { arrayBuffer: async () => { throw cause; } });
     await expect(CollaborationStore.saveAsset({ id: 'lost', blob: lost, createdAt: 1 })).rejects.toMatchObject({ message: '文件内容无法读取，请重新选择文件', cause });
     expect(await CollaborationStore.getAsset('lost')).toBeNull();
     // 内存不足不是文件的问题，不能让用户去重新选文件。
     const memory = new RangeError('Array buffer allocation failed');
-    await expect(ownBlobBytes(Object.assign(new File([content], '大.zip'), { stream: () => { throw memory; } }))).rejects.toBe(memory);
-    // 大小正常的文件不整份读进脚本内存。
-    const whole = vi.fn();
-    const large = Object.assign(new File([content], '说明.docx', { type: 'text/plain' }), { arrayBuffer: whole });
-    expect(await (await ownBlobBytes(large)).text()).toBe(content);
-    expect(whole).not.toHaveBeenCalled();
+    await expect(ownBlobBytes(Object.assign(new File([content], '大.zip'), { arrayBuffer: async () => { throw memory; } }))).rejects.toBe(memory);
+});
+
+it('选入文件时读到 0 字节按读取失败处理；恢复和导出 0 字节的旧附件照常', async () => {
+    await expect(readPickedFile(new File([], '空.docx'))).rejects.toThrow('文件内容为空或无法读取，请重新选择文件');
+    await expect(readCollaborationSource(new File([], '空.docx'))).rejects.toThrow('文件内容为空或无法读取，请重新选择文件');
+
+    const old = { id: 'empty', blob: new Blob([], { type: 'text/plain' }), createdAt: 1 }, kept = { id: 'kept', blob: new Blob([content]), createdAt: 1 };
+    await CollaborationStore.importBackup({ sessions: [], messages: [], assets: [old, kept] }, { replaceAssets: true });
+    for (const pack of [() => os().exportSystem('full'), () => exportUserSpaces('full', 'all')]) {
+        const file = new File([await pack()], 'full.zip');
+        await CollaborationStore.importBackup({ sessions: [], messages: [], assets: [] }, { replaceAssets: true });
+        await os().importSystem(file);
+        expect((await CollaborationStore.getAsset('empty'))?.size).toBe(0);
+        expect(await (await CollaborationStore.getAsset('kept'))!.text()).toBe(content);
+    }
+});
+
+it('协同附件存库、提取正文和处理图片都用读好的那一份，上限按读到的大小判断', async () => {
+    const source = await readCollaborationSource(cutShort(Object.defineProperty(new File([content], '说明.txt', { type: 'text/plain' }), 'size', { value: 0 })));
+    expect([source.name, source.size, await new Response(source.stream()).text()]).toEqual(['说明.txt', bytes, content]);
+    expect((await readCollaborationSource(new File([content], '相册.JPG'))).type).toBe('image/jpeg');
+
+    const huge = new Uint8Array(30 * 1024 * 1024 + 1), late = Object.defineProperty(new File([huge], '大.pdf'), 'size', { value: 0 });
+    await expect(readCollaborationSource(late)).rejects.toThrow('文件超过 30 MB，无法读取');
+    const read = vi.fn();
+    await expect(readCollaborationSource(Object.assign(new File([huge], '大.pdf'), { arrayBuffer: read }))).rejects.toThrow('文件超过 30 MB，无法读取');
+    expect(read).not.toHaveBeenCalled(); // 选来时就知道超过上限的不读
 });
 
 it('单用户备份的附件索引记实际字节数', async () => {

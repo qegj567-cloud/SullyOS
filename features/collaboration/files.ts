@@ -1,3 +1,4 @@
+import { readPickedFile } from '../../utils/blobBytes';
 import { extractDocxText } from '../../utils/docxText';
 import JSZip from 'jszip';
 import { extractPdfText, isPdfFile, PDF_UNREADABLE_MESSAGE } from '../../utils/pdfText';
@@ -38,6 +39,22 @@ const clampExtractedText = (text: string): string => {
   const trimmed = text.trim();
   if (trimmed.length <= MAX_EXTRACTED_CHARS) return trimmed;
   return `${trimmed.slice(0, MAX_EXTRACTED_CHARS)}\n\n[文件内容过长，协同工作仅读取了前 ${MAX_EXTRACTED_CHARS.toLocaleString()} 个字符]`;
+};
+
+const SOURCE_FILE_LIMIT = 30 * 1024 * 1024;
+
+/**
+ * 把选来的文件读成自己的一份，之后存库、提取正文、处理图片都用它，不再各自去读原始文件。
+ * 选来时的大小可能是 0，读完按真实大小再判一次上限；图片没有类型时按扩展名补上。
+ */
+export const readCollaborationSource = async (file: File): Promise<File> => {
+  const checkSize = (size: number) => { if (size > SOURCE_FILE_LIMIT) throw new Error('文件超过 30 MB，无法读取'); };
+  checkSize(file.size);
+  const blob = await readPickedFile(file);
+  checkSize(blob.size);
+  const extension = /\.(png|webp|gif|jpe?g)$/i.exec(file.name)?.[1].toLowerCase();
+  const type = file.type || (extension ? `image/${extension.startsWith('jp') ? 'jpeg' : extension}` : '');
+  return new File([blob], file.name, { type, lastModified: file.lastModified });
 };
 
 export const extractSourceFile = async (

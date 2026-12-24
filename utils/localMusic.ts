@@ -6,7 +6,7 @@
  * 这个库不进备份、各用户空间共用，原因见 docs/local-music.md。
  */
 import type { Song } from '../context/MusicContext';
-import { ownBlobBytes } from './blobBytes';
+import { readPickedFile } from './blobBytes';
 
 export const LOCAL_MUSIC_DB = 'sully-local-music';
 
@@ -78,7 +78,7 @@ export async function importLocalTracks(files: Iterable<File>): Promise<{ import
     for (const file of files) {
         if (file.type && !file.type.startsWith('audio/')) continue;
         let blob: Blob;
-        try { blob = await ownBlobBytes(file); }
+        try { blob = await readPickedFile(file); }
         catch (error) {
             console.warn(`[localMusic] 第 ${imported.length + failed.length + 1} 个文件读取失败，已跳过`, error);
             failed.push({ name: file.name, reason: error instanceof Error && error.message ? error.message : '文件内容无法读取' });
