@@ -80,10 +80,10 @@ const Typewriter: React.FC<{ drafts: string[]; sent?: string | null; className?:
                     await type(d); if (cancelled) return;
                     await wait(750); if (cancelled) return;
                     await erase(d); if (cancelled) return;
-                    await wait(280);
+                    await wait(280); if (cancelled) return;
                 }
-                if (sent != null && sent !== '') { await type(sent); setBlink(false); }
-                else setBlink(false);
+                if (sent != null && sent !== '') await type(sent);
+                if (!cancelled) setBlink(false);
             })();
             return () => { cancelled = true; };
         }, []);
