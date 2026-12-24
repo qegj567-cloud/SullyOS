@@ -17,6 +17,7 @@ import type { APIConfig, SttProvider } from '../types';
 import { normalizeApiKey } from './minimaxApiKey';
 import { getMinimaxRegion, normalizeMinimaxRegion } from './minimaxEndpoint';
 import { getProxyWorkerUrl } from './proxyWorker';
+import { IS_IOS_PACKAGE } from './iosPackage';
 import { isStaticWebDeployment } from './staticWebDeployment';
 import { formatUnknownError } from './errorSelfCheck';
 import { summarizeHtmlErrorBody } from './networkFailureDiagnosis';
@@ -166,7 +167,7 @@ export const isAudioRecordingSupported = (): boolean =>
   typeof navigator.mediaDevices.getUserMedia === 'function';
 
 const microphoneError = (raw: string): string => {
-  if (/not.?allowed|permission|denied/i.test(raw)) return '麦克风权限被拒绝，请在浏览器或系统设置中允许';
+  if (/not.?allowed|permission|denied/i.test(raw)) return IS_IOS_PACKAGE ? '麦克风权限被拒绝，请在 iPhone 的「设置」中允许糯米机使用麦克风' : '麦克风权限被拒绝，请在浏览器或系统设置中允许';
   if (/not.?found|audio-capture/i.test(raw)) return '未找到可用的麦克风';
   return `无法启动麦克风（${raw}）`;
 };

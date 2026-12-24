@@ -50,6 +50,7 @@ import { CompanionSetupGuide, serviceTitles, type CompanionService } from '../co
 import { companionSpeechProvider, companionDialogueReady, openCompanionSetupTarget, type CompanionSetupTarget } from '../utils/companion/setup';
 import './companion.css';
 import { useCallComposerViewport } from '../components/call/useCallComposerViewport';
+import { IS_IOS_PACKAGE } from '../utils/iosPackage';
 import { markAmsgStateDirty } from '../utils/amsgStateSync';
 import { runCallMemoryPalacePostFlow } from '../utils/memoryPalace/callPostFlow';
 
@@ -419,7 +420,7 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
     setError(''); setCameraPending(true);
     const generation = ++cameraGeneration.current;
     try {
-      if (!navigator.mediaDevices?.getUserMedia) throw new Error('当前浏览器无法使用摄像头，请通过 HTTPS 页面打开');
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error(IS_IOS_PACKAGE ? '当前设备无法使用摄像头' : '当前浏览器无法使用摄像头，请通过 HTTPS 页面打开');
       const stream = await navigator.mediaDevices.getUserMedia(companionCameraConstraints(deviceId));
       if (generation !== cameraGeneration.current || !mounted.current) { stream.getTracks().forEach(track => track.stop()); return; }
       mediaRef.current = stream;

@@ -63,6 +63,7 @@ import {
 } from '../../utils/amsg2TimeAwarenessGate';
 import { buildUserCancelledNotices } from '../../utils/amsg2TaskContext';
 import { trackEvent } from '../../utils/analytics';
+import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
 import {
   applyRemoteTaskDelta,
   applyScheduledTask,
@@ -170,9 +171,9 @@ const describeSetupHint = (pushStatus: Awaited<ReturnType<typeof ActiveMsgClient
   const pushProblem = pushStatus.transport === 'third-party'
     ? (pushStatus.hasSubscription ? '' : '第三方推送尚未配置完成。')
     : !pushStatus.supported
-      ? '当前浏览器无法接收网页推送，可在系统设置中改用第三方推送 App。'
+      ? `${IS_IOS_PACKAGE ? '当前设备无法接收系统推送' : '当前浏览器无法接收网页推送'}，可在系统设置中改用第三方推送 App。`
       : pushStatus.permission === 'denied'
-        ? '通知权限已被拒绝，请在浏览器设置中重新允许。'
+        ? (IS_IOS_PACKAGE ? '通知权限已被拒绝，请在 iPhone 的「设置 → 通知」中重新允许。' : '通知权限已被拒绝，请在浏览器设置中重新允许。')
         : pushStatus.permission !== 'granted'
           ? '尚未开启通知权限。'
           : pushStatus.hasSubscription ? '' : '此设备尚未开启推送。';
