@@ -426,7 +426,7 @@ const ModePicker: React.FC<{
         <TokenImg value={character.avatar} alt={character.name} className="collab-mode-avatar h-16 w-16 rounded-[22px] object-cover shadow-sm ring-1 ring-black/5" />
         <div className="min-w-0">
           <p className="collab-mode-kicker text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-400">Collaboration</p>
-          <h2 className="collab-mode-role-title mt-1 text-2xl font-semibold tracking-tight text-slate-800">与 {character.name} 协同</h2>
+          <h2 className="collab-mode-role-title mt-1 text-2xl font-semibold tracking-tight text-slate-800">和 {character.name} 一起做</h2>
           <p className="collab-mode-subtitle mt-1 text-sm text-slate-500">选择此窗口携带的陪伴上下文范围。</p>
         </div>
        </div>
