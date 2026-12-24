@@ -29,17 +29,50 @@ describe('没有 id 的数组', () => {
         expect(skipped(blank())).toEqual({ filled: saved, skips: 0 });
         expect(skipped(blank().map(item => ({ ...item, order: 1, pinned: true }))).skips).toBe(0);
     });
-    it('删过元素的一张都不填', () => {
-        const local = blank().slice(1);
-        expect(skipped(local)).toEqual({ filled: local, skips: 3 });
-    });
-    it('换过位置或改过文字的元素不填，其余照常', () => {
+    it('删过元素、换过位置的按文字认回原来的元素', () => {
         const [first, second, third] = blank();
-        expect(skipped([second, first, third])).toEqual({ filled: [second, first, saved[2]], skips: 2 });
+        expect(skipped([second, third])).toEqual({ filled: [saved[1], saved[2]], skips: 1 });
+        expect(skipped([second, first, third])).toEqual({ filled: [saved[1], saved[0], saved[2]], skips: 0 });
+    });
+    it('改过文字的元素不填，其余照常', () => {
+        const [first, second, third] = blank();
         expect(skipped([{ ...first, who: '改名' }, second, third])).toEqual({ filled: [{ ...first, who: '改名' }, saved[1], saved[2]], skips: 1 });
+    });
+    it('文字相同、认不出是哪一个的，挪动过就不填', () => {
+        const twins = [{ who: '甲', image: a }, { who: '甲', image: b }, { who: '丙', image: c }], [first, , third] = stripBackupImages(twins);
+        const skip = vi.fn(), local = [third, first];
+        expect(fillImages(local, pickImages(twins), skip)).toEqual([twins[2], first]);
+        expect(skip).toHaveBeenCalledTimes(2);
     });
     it('补丁里只有摘要，没有元素的文字', () => {
         expect(JSON.stringify(imagePatch('groups', 'id', { id: 'g', list: saved }))).not.toMatch(/甲|乙|丙/);
+    });
+});
+
+describe('名字像身份的字段', () => {
+    const restore = (saved: any[], change: (blank: any[]) => any[]) => {
+        const skip = vi.fn(), local = change(stripBackupImages(saved));
+        return { local, filled: fillImages(local, pickImages(saved), skip), skips: skip.mock.calls.length };
+    };
+
+    it.each(['id', 'assetId', '_imageId', 'hash', 'key', 'code'])('%s 里存的是图片：不当身份，换过顺序也回到原来的元素', field => {
+        const saved = [{ [field]: 'blobref:img_1', name: '甲', image: a }, { [field]: b, name: '乙', image: 'blobref:img_2' }];
+        expect(restore(saved, blank => blank)).toMatchObject({ filled: saved, skips: 0 });
+        expect(restore(saved, blank => blank.reverse())).toMatchObject({ filled: [...saved].reverse(), skips: 0 });
+        // 改过文字又换过顺序：认不出来，不填也不填错
+        const lost = restore(saved, blank => blank.reverse().map(item => ({ ...item, name: item.name + '改' })));
+        expect(lost).toMatchObject({ filled: lost.local, skips: 2 });
+    });
+
+    it('本机没有这个身份字段时用文字核对', () => {
+        const saved = [{ slotId: 'a', name: '甲', image: a }, { slotId: 'b', name: '乙', image: b }];
+        const without = (item: any) => { const { slotId: _slotId, ...rest } = item; return rest; };
+        expect(restore(saved, blank => blank.reverse().map(without))).toMatchObject({ filled: saved.map(without).reverse(), skips: 0 });
+        const renamed = restore(saved, blank => blank.reverse().map(item => ({ ...without(item), name: '改名' })));
+        expect(renamed).toMatchObject({ filled: renamed.local, skips: 2 });
+        // 没有文字可核对的也不按下标猜
+        const bare = restore(saved.map(({ name: _name, ...item }) => item), blank => blank.reverse().map(without));
+        expect(bare).toMatchObject({ filled: bare.local, skips: 2 });
     });
 });
 

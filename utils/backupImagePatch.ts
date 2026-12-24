@@ -57,9 +57,10 @@ export function logPatchReport({ skipped }: PatchReport): void {
 }
 
 const hasOwn = (value: object, key: string) => Object.prototype.hasOwnProperty.call(value, key);
+/** 存着图片的字段会被文字包清空，不管叫什么名字都不能当身份。 */
 const itemId = (item: any, key = 'id'): string | number | undefined => {
     const id = item && typeof item === 'object' ? item[key] : undefined;
-    return typeof id === 'string' && id !== '' || typeof id === 'number' ? id : undefined;
+    return typeof id === 'string' && id !== '' && !isBackupImage(id) || typeof id === 'number' ? id : undefined;
 };
 /** 数组元素的身份字段不叫 id 时，补丁在这一项里记下它的名字。 */
 const ID_FIELD = '#id';
@@ -74,7 +75,7 @@ function identityField(items: readonly unknown[]): string | undefined {
         && new Set(items.map(item => itemId(item, key))).size === items.length);
 }
 
-/** 没有 id 的数组元素在补丁里带这两项：元素里图片以外的文字的摘要，和算进摘要的字段名，用来确认下标指的还是同一个元素。 */
+/** 不靠 id 认的数组元素在补丁里带这两项：元素里图片以外的文字的摘要，和算进摘要的字段名，用来确认是不是同一个元素。 */
 const TEXT_DIGEST = '#', DIGEST_KEYS = '#k';
 /** 只看文字，不看数字和开关；空串和图片都不算文字。 */
 function textDigest(value: unknown): string | undefined {
@@ -121,9 +122,10 @@ export function pickImages(value: unknown, onText?: (text: string) => void, blob
             found = true;
             if (!images || isBackupMedia(images) || typeof images !== 'object' || Array.isArray(images) || !item || typeof item !== 'object') return images;
             const id = field && itemId(item, field);
-            if (id !== undefined) return field === 'id' ? { id, ...images } : { [ID_FIELD]: field, [field!]: id, ...images };
-            const digest = textDigest(item);
-            return digest === undefined ? images : { [TEXT_DIGEST]: digest, [DIGEST_KEYS]: Object.keys(item).filter(key => textDigest((item as any)[key]) !== undefined), ...images };
+            if (id !== undefined && field === 'id') return { id, ...images };
+            // 摘要不含身份字段：它是在本机没有这个字段时用来核对的
+            const keys = Object.keys(item).filter(key => key !== field && textDigest((item as any)[key]) !== undefined);
+            return { ...(id !== undefined && { [ID_FIELD]: field, [field!]: id }), ...(keys.length && { [TEXT_DIGEST]: textDigest(onlyKeys(item, keys)), [DIGEST_KEYS]: keys }), ...images };
         });
         return found ? items : undefined;
     }
@@ -141,7 +143,7 @@ export function pickImages(value: unknown, onText?: (text: string) => void, blob
 /**
  * 补丁数组里第 index 个元素对应本机数组的哪一个，对不上返回 -1。
  * 两边元素都有 id（或补丁记下的身份字段）时按它找，同一个 id 出现多次时只认下标也对得上的那个；
- * 没有 id 时按下标，但两边长度要相同、元素里的文字要没变过，否则元素可能已被删掉或挪动。
+ * 没有时用文字摘要认：同一下标的摘要相同就是它，挪动过的找唯一一个摘要相同的。既没有身份又没有文字的只能按下标，两边长度要相同。
  */
 function matchingIndex(local: unknown[], images: unknown[], index: number): number {
     const field = (images[index] as any)?.[ID_FIELD] ?? 'id', id = itemId(images[index], field);
@@ -150,9 +152,13 @@ function matchingIndex(local: unknown[], images: unknown[], index: number): numb
         const matches = same(local);
         return matches.length === 1 && same(images).length === 1 ? matches[0] : matches.includes(index) ? index : -1;
     }
-    if (local.length !== images.length) return -1;
     const saved = images[index] as any, digest = saved?.[TEXT_DIGEST];
-    return digest === undefined || digest === textDigest(onlyKeys(local[index], saved[DIGEST_KEYS])) ? index : -1;
+    // 记过身份、本机却没有这个字段，又没有文字可核对：说不准是哪个，不填
+    if (digest === undefined) return local.length === images.length && saved?.[ID_FIELD] === undefined ? index : -1;
+    const matches = (item: unknown) => textDigest(onlyKeys(item, saved[DIGEST_KEYS])) === digest;
+    if (local.length === images.length && matches(local[index])) return index;
+    const found = local.flatMap((item, at) => matches(item) ? [at] : []);
+    return found.length === 1 && images.filter((item: any) => item?.[TEXT_DIGEST] === digest).length === 1 ? found[0] : -1;
 }
 
 /** 单用户文字包删掉通话截图、改记「已过期」，没有空串可填；补回截图时把标记一起去掉。 */
@@ -186,7 +192,7 @@ export function fillImages<T>(local: T, images: unknown, onSkip?: () => void): T
         } else {
             if (hasOwn(saved, 'updatedAt') && saved.updatedAt !== current.updatedAt) { onSkip?.(); return current; }
             for (const key of Object.keys(saved)) {
-                if (key === 'id' || key === 'updatedAt' || key === TEXT_DIGEST || key === DIGEST_KEYS || key === ID_FIELD || key === saved[ID_FIELD]) continue;
+                if (key === 'id' && !isBackupMedia(saved.id) || key === 'updatedAt' || key === TEXT_DIGEST || key === DIGEST_KEYS || key === ID_FIELD || key === saved[ID_FIELD]) continue;
                 if (isExpiredSnapshot(current, key) && typeof saved[key] === 'string') {
                     delete change().cameraSnapshotExpired;
                     next[key] = saved[key];

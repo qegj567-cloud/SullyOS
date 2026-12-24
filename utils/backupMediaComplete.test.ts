@@ -57,6 +57,8 @@ const pictures = async () => ({
     plain: [inline(), '普通文字', await stored()],
     // 身份字段不叫 id 的元素
     works: [{ _libraryId: 'w1', name: '说明一', image: inline() }, { _libraryId: 'w2', name: '说明二', image: await stored() }],
+    // 名字像身份、存的却是图片的字段
+    frames: [{ imageId: await stored(), title: '第一帧' }, { imageId: inline(), title: '第二帧' }],
     stickers: [{ hash: 'h1', label: '说明', url: await stored() }, { hash: 'h2', label: '说明', url: inline() }],
     json: JSON.stringify({ photo: await stored(), items: [{ id: 1, photo: inline() }] }),
     text: `正文里夹着 <img src="${await stored()}"> 的一段`,
@@ -283,11 +285,12 @@ describe.each(FORMATS)('%s', format => {
         await restore(text);
         const local = await readSpaceRow(db, 'groups', 'g');
         const renamed = (items: any[]) => items.map(item => ({ ...item, name: '改名', label: '改名' }));
-        await commitSpaceRows(db, { groups: [{ ...local, works: renamed(local.works).reverse(), stickers: renamed(local.stickers) }] });
+        await commitSpaceRows(db, { groups: [{ ...local, works: renamed(local.works).reverse(), stickers: renamed(local.stickers), frames: [...local.frames].reverse() }] });
         await restore(media);
         const after = await readSpaceRow(db, 'groups', 'g');
         expect(after.works).toEqual(renamed(group.works).reverse());
         expect(after.stickers).toEqual(renamed(group.stickers));
+        expect(after.frames).toEqual([...group.frames].reverse());
     });
 
     it('每一张表都只填空位：换过的图、改过的文字、新增和删除的记录恢复媒体备份后都不变', async () => {
