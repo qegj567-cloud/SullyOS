@@ -198,6 +198,7 @@ import {
   validateThirdPartyPushConfig,
   type ThirdPartyPushProvider,
 } from './amsgThirdPartyPush';
+import { IS_PACKAGED_APP } from './iosPackage';
 
 export const NATIVE_PUSH_TOKEN_STORAGE_KEY = 'amsg2_fcm_token_v1';
 const nativePushBuildEnabled = () => import.meta.env.VITE_AMSG_NATIVE_PUSH === 'true';
@@ -1989,7 +1990,7 @@ export const describeInstantChatFailure = (status: number, body: any): string =>
   }
   if (code === 'INSTANT_CHAT_STATE_STALE') {
     return '即时对话发送失败：云端状态比此设备的更新，对齐后重发仍无法覆盖。'
-      + '如另一台设备或另一个标签页正打开同一角色，请先将其关闭后重新发送；如仅使用此设备，'
+      + `如另一台设备${IS_PACKAGED_APP ? '' : '或另一个标签页'}正打开同一角色，请先将其关闭后重新发送；如仅使用此设备，`
       + '请检查设备是否已开启「自动设置时间」。';
   }
   return `即时对话发送失败（HTTP ${status}${code ? ` / ${code}` : ''}）${detail ? `：${detail}` : '。'}`;

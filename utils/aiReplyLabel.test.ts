@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const native = vi.hoisted(() => ({ getIosStoreRegion: vi.fn(), getIosSystemRegion: vi.fn() }));
-const pkg = vi.hoisted(() => ({ IS_IOS_PACKAGE: true }));
+const pkg = vi.hoisted(() => ({ IS_IOS_PACKAGE: true, IS_PACKAGED_APP: true }));
 vi.mock('./iosAppIdentity', () => native);
 vi.mock('./iosPackage', () => pkg);
 

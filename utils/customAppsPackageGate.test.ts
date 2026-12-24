@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // TestFlight 构建：带自定义 App，但只认过审的。App Store 构建整套不带，见 customAppsStoreBuild.test.ts
-vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true, packageHas: (feature: string) => feature === 'customApps' }));
+vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true, IS_PACKAGED_APP: true, packageHas: (feature: string) => feature === 'customApps' }));
 
 import { INSTALLED_APPS, isAppInPackage } from '../constants';
 import { AppID } from '../types';
@@ -177,7 +177,7 @@ describe('iOS 包：打开之前核对，只放行过审的', () => {
 });
 
 describe('iOS 包：带敏感标签的过审包全链路不收', () => {
-    const RESTRICTED = '此应用包含敏感内容，仅支持网页版与安卓版';
+    const RESTRICTED = '此应用包含敏感内容，不支持在此版本中使用';
 
     it('链接安装和通用链接：不下载，提示只在网页版与安卓版可用', async () => {
         const fingerprint = 'c'.repeat(64);

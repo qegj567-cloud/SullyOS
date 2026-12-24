@@ -14,7 +14,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 // 连续使用提醒只在 iOS 安装包里上报，用可切换的假值覆盖两种构建。
 const ios = vi.hoisted(() => ({ on: false, store: false }));
-vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return ios.on; }, packageHas: (feature: string) => !ios.on || (feature === 'customApps' && !ios.store) }));
+vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return ios.on; }, get IS_PACKAGED_APP() { return ios.on; }, packageHas: (feature: string) => !ios.on || (feature === 'customApps' && !ios.store) }));
 // 自定义 App 的安装列表：快照只读内存里已经加载好的那份，用可切换的假值代替。
 const installedApps = vi.hoisted(() => ({ snapshot: { apps: [] as Array<{ grants: Record<string, unknown>; permissions: string[]; shortcuts: unknown[] }>, loaded: false } }));
 vi.mock('./customApps/installed', () => ({ getInstalledCustomAppsSnapshot: () => installedApps.snapshot }));

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true }));
+vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true, IS_PACKAGED_APP: true }));
 
 import {
     PROVIDER_CONSENT_KEY,

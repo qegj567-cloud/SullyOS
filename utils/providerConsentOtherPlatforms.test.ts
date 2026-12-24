@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 
-vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: false }));
+vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: false, IS_PACKAGED_APP: false }));
 
 import { ensureProviderConsent, pendingProviderConsentHost, requireProviderConsent } from './providerConsent';
 

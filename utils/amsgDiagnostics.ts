@@ -20,7 +20,7 @@ import { CLOUD_CLEANUP_STAGE } from './amsgTickReport';
 import { describeTaskFailureCause } from './amsg2Tasks';
 import { describeD1LimitCode } from './amsgD1Limits';
 import { formatUnknownError } from './errorSelfCheck';
-import { IS_IOS_PACKAGE } from './iosPackage';
+import { IS_PACKAGED_APP } from './iosPackage';
 import { summarizeHtmlErrorBody } from './networkFailureDiagnosis';
 
 // ─── 失败归类（给使用统计分档用）───
@@ -869,7 +869,7 @@ export const buildAmsgDiagnosticRows = (input: AmsgDiagnosticsInput): AmsgDiagno
         : !remoteRegistered
           ? '此设备已订阅，但 Worker 上未登记收件设备，到点的消息无法发送。请点击下方的「开启通知与推送」补充登记。'
           : deliveryVerdict?.detail
-            || `此设备已订阅，Worker 上已登记收件设备，最近一次推送未被退回。更换设备${IS_IOS_PACKAGE ? '' : '或浏览器'}后，需在新设备上再次点击「开启通知与推送」。`,
+            || `此设备已订阅，Worker 上已登记收件设备，最近一次推送未被退回。更换设备${IS_PACKAGED_APP ? '' : '或浏览器'}后，需在新设备上再次点击「开启通知与推送」。`,
   });
 
   rows.push(buildTickRow(probe.report, input));

@@ -8,7 +8,7 @@ vi.mock('./activeMsgStore', async importOriginal => {
     return { ...actual, ActiveMsgStore: { ...actual.ActiveMsgStore, getGlobalConfig: vi.fn(async () => null) } };
 });
 const ios = vi.hoisted(() => ({ on: false }));
-vi.mock('./iosPackage', async importOriginal => ({ ...await importOriginal<typeof import('./iosPackage')>(), get IS_IOS_PACKAGE() { return ios.on; } }));
+vi.mock('./iosPackage', async importOriginal => ({ ...await importOriginal<typeof import('./iosPackage')>(), get IS_IOS_PACKAGE() { return ios.on; }, get IS_PACKAGED_APP() { return ios.on; } }));
 const os = { isDataLoaded: true, apiConfig: {}, memoryPalaceConfig: { lightLLM: {}, embedding: {} }, realtimeConfig: {}, theme: {} } as any;
 
 it('Sully-11 读取当前角色的见面设置，保留范围说明而不带私人正文或素材', async () => {

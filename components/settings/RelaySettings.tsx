@@ -8,15 +8,13 @@ import { ActiveMsgStore } from '../../utils/activeMsgStore';
 import { AMSG_GLOBAL_CONFIG_EVENT } from '../../utils/amsgGlobalGate';
 import {
   fetchRelayUsage, getRelayDeploymentSource, hasRelayConsent, isRelayTokenWellFormed, RELAY_CONSENT_VERSION,
-  type RelayProxyFeature, type RelayUsageResult, type RelayUsageWindow,
+  type RelayUsageResult, type RelayUsageWindow,
 } from '../../utils/amsgRelay';
 import { formatBytes } from '../../utils/format';
-import { packageHas } from '../../utils/iosPackage';
 import { isCustomProxyWorker } from '../../utils/proxyWorker';
 import { trackRelayConsent, trackRelaySwitch } from '../../utils/proxyRelayAnalytics';
+import { relayFeaturesInPackage, relaySeesText, type RelayFeature } from '../../utils/relayFeatures';
 import type { ActiveMsg2GlobalConfig } from '../../types';
-
-type RelaySwitch = 'amsg2' | RelayProxyFeature;
 
 /** 非官方渠道不能用官方中转；判定前（checking）也先当不能用，免得开关闪一下可点。 */
 export function useRelayDeployment(): 'checking' | 'official' | 'other' {
@@ -44,8 +42,6 @@ export const RelayUnofficialNotice: React.FC = () => (
 export const RelayConsentDialog: React.FC<{ isOpen: boolean; onConfirm: () => void; onCancel: () => void }> = ({ isOpen, onConfirm, onCancel }) => {
   const cancel = () => { trackRelayConsent(false); onCancel(); };
   useLocalBackHandler(() => { cancel(); return true; }, 60, isOpen);
-  // 只写这份构建有的功能，和下面的开关列表同一判断；去掉几项不算数据范围变大，不动 RELAY_CONSENT_VERSION
-  const cookieApps = [packageHas('xiaohongshu') && '小红书', packageHas('neteaseMusic') && '网易云'].filter(Boolean).join('、');
   return (
     <ConfirmDialog
       isOpen={isOpen}
@@ -54,7 +50,7 @@ export const RelayConsentDialog: React.FC<{ isOpen: boolean; onConfirm: () => vo
         // 共用弹窗的正文默认是小号浅灰字；这份提醒要逐条读完，字号、颜色都提一档，重点加粗
         <ul className="list-disc pl-5 space-y-2.5 text-left text-[15px] leading-relaxed font-medium text-slate-700">
           <li>已打开的功能，请求会先发送至<strong className="font-bold text-slate-900">维护者在美国的中转服务器</strong>，再转发至你的 Worker 或官方网络代理。</li>
-          <li>中转过程需要解密，<strong className="font-bold text-slate-900">技术上可以看到经过的全部内容</strong>：主动消息 2.0 的聊天、提示词、API Key 和后端密钥；点单的 token 和订单；{cookieApps && `${cookieApps}的登录 Cookie；`}搜索词、链接，以及 Notion、飞书的密钥和笔记。中转<strong className="font-bold text-slate-900">不保存这些内容</strong>，也不会转发你的 IP。</li>
+          <li>中转过程需要解密，<strong className="font-bold text-slate-900">技术上可以看到经过的全部内容</strong>：{relaySeesText()}。中转<strong className="font-bold text-slate-900">不保存这些内容</strong>，也不会转发你的 IP。</li>
           <li>需先在 SullyOS 的 Discord 群中，使用<strong className="font-bold text-slate-900">已验证的账号</strong>发送 /中转令牌 领取令牌。中转<strong className="font-bold text-slate-900">仅按账号、按天记录流量和请求次数</strong>，保存 90 天，可随时查询。令牌 30 天未使用会失效，可随时重新领取。</li>
           <li>中转由<strong className="font-bold text-slate-900">维护者自费搭建</strong>，不保证一直可用，但会尽力维护。每一项均可单独关闭，关闭后恢复直连。</li>
           <li className="text-red-600 marker:text-red-600"><strong className="font-bold">中转只允许正常使用这些功能。恶意滥用会被禁止使用中转，严重的会被移出社区！</strong></li>
@@ -120,19 +116,11 @@ export const RelayTokenField: React.FC<{
   );
 };
 
-const ROWS: { id: RelaySwitch; label: string; help?: string; shown?: () => boolean }[] = [
-  { id: 'amsg2', label: '主动消息 2.0' },
-  { id: 'ordering', label: '瑞幸、麦当劳点单' },
-  { id: 'xhs', label: '小红书', shown: () => packageHas('xiaohongshu') },
-  { id: 'music', label: '网易云音乐', shown: () => packageHas('neteaseMusic') },
-  { id: 'search', label: '搜索与笔记', help: '联网搜索、新闻、链接内容、Notion、飞书' },
-];
-
 /** 设置里的「大陆连接优化」：哪些功能走中转、共用的令牌。行为见 docs/amsg2-relay.md。 */
 export default function RelaySettingsSection() {
   const deployment = useRelayDeployment();
   const [config, setConfig] = useState<ActiveMsg2GlobalConfig | null>(null);
-  const [pending, setPending] = useState<RelaySwitch | null>(null);
+  const [pending, setPending] = useState<RelayFeature | null>(null);
   useEffect(() => {
     let alive = true;
     void ActiveMsgStore.getGlobalConfig().then((next) => { if (alive) setConfig(next); }).catch(() => {});
@@ -146,11 +134,11 @@ export default function RelaySettingsSection() {
   }, []);
 
   const allowed = deployment === 'official';
-  const isOn = (id: RelaySwitch) => allowed && Boolean(id === 'amsg2' ? config?.useRelay : config?.relayFeatures?.[id]);
-  const rows = ROWS.filter(row => row.shown?.() ?? true);
+  const isOn = (id: RelayFeature) => allowed && Boolean(id === 'amsg2' ? config?.useRelay : config?.relayFeatures?.[id]);
+  const rows = relayFeaturesInPackage();
   const anyOn = rows.some(row => isOn(row.id));
 
-  const save = async (id: RelaySwitch, on: boolean, consented = false) => {
+  const save = async (id: RelayFeature, on: boolean, consented = false) => {
     // 按存盘的现值合并，别拿这里的快照盖掉另一处刚改的
     const current = await ActiveMsgStore.getGlobalConfig();
     setConfig(await ActiveMsgStore.saveGlobalConfig({

@@ -2,6 +2,7 @@ import { ActiveMsgClient } from './activeMsgClient';
 import { ActiveMsgStore } from './activeMsgStore';
 import { CloudDataError, describeCloudOperation, type CloudCleanupPlan, type CloudCleanupOperation } from './amsgCloudData';
 import { isAmsg2GloballyEnabled, isAmsg2WorkerActive } from './amsgGlobalGate';
+import { IS_PACKAGED_APP } from './iosPackage';
 
 type Connection = { workerUrl: string; userId: string };
 type Character = { id: string; name: string };
@@ -13,7 +14,7 @@ export type CloudRetirementResult =
 const keyFor = (connection: Connection) => `amsg2_cloud_retirements:${JSON.stringify([connection.workerUrl.trim().replace(/\/+$/, ''), connection.userId])}`;
 function readAttempts(connection: Connection): Attempt[] {
   const value = JSON.parse(localStorage.getItem(keyFor(connection)) || '[]');
-  if (!Array.isArray(value)) throw new Error('本机清理请求记录损坏，请先检查浏览器存储。');
+  if (!Array.isArray(value)) throw new Error(`本机清理请求记录损坏，请先检查${IS_PACKAGED_APP ? '设备剩余空间' : '浏览器存储'}。`);
   return value;
 }
 export function pendingCloudRetirements(connection: Connection): Character[] {

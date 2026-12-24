@@ -10,6 +10,8 @@ import { CompanionVoice } from './voice';
 import { startCompanionListening, type ListeningCallbacks, type ListeningDiagnostics } from './listening';
 import { startDoubaoListening } from './doubaoListening';
 import { speechEmotionNames } from './doubaoProtocol';
+import { IS_PACKAGED_APP } from '../iosPackage';
+import { HOST } from '../platformWording';
 
 export interface CompanionTestResult { summary: string; detail?: string }
 export type CompanionTestProgress = (message: string, diagnostics?: ListeningDiagnostics) => void;
@@ -77,7 +79,7 @@ async function sendVideoTest(api: CompanionVideoApiConfig, signal: AbortSignal, 
   const receipt = () => {
     if (!checkMiniMax) return '';
     const observed = performance.getEntriesByName?.(endpoint, 'resource').some(entry => entry.startTime >= started);
-    return `样片 ${bytes} 字节 · ${observed ? '浏览器网络记录' : '请求目标（浏览器未提供网络记录）'} api.minimax.cn · 禁止重定向`;
+    return `样片 ${bytes} 字节 · ${observed ? `${HOST}网络记录` : `请求目标（${HOST}未提供网络记录）`} api.minimax.cn · 禁止重定向`;
   };
   let detail: string;
   try { detail = await probe(api, { stream: false, ...videoRequestParameters(api), messages: [{ role: 'user', content: [
@@ -103,7 +105,7 @@ export async function testCompanionVoice(api: APIConfig, char: CharacterProfile,
       audible = true; progress('正在播放当前角色的音色');
     }, { skipCache: true });
     signal.throwIfAborted();
-    if (!audible) throw new Error('接口已结束，但未检测到音频播放，请检查音色、额度和浏览器音频权限');
+    if (!audible) throw new Error(`接口已结束，但未检测到音频播放，请检查音色、额度和${IS_PACKAGED_APP ? '设备音量' : '浏览器音频权限'}`);
     return { summary: '已合成并完成播放', detail: '若仍听不到声音，请检查设备音量和输出设备。' };
   } finally { signal.removeEventListener('abort', close); close(); }
 }

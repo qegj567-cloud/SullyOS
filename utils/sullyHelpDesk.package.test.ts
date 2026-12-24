@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { PACKAGE_FEATURES } from './iosPackage';
 
 afterEach(() => {
     vi.unstubAllEnvs();
@@ -29,11 +30,9 @@ const CUSTOM_APPS = /自定义 App|应用市场|应用管理|未经审核|举报
 describe('使用帮助只收当前构建带的功能', () => {
     it('手册的「构建：」行只写登记过的功能名', () => {
         const handbook = readFileSync('docs/sully-11-handbook.md', 'utf8');
-        const known = [...readFileSync('utils/iosPackage.ts', 'utf8').matchAll(/^ {2}\| '(\w+)'/gm)].map(hit => hit[1]);
         const used = [...handbook.matchAll(/^(?:构建：(.*)$|(?:- )?（构建：([^）]*)）)/gm)].map(hit => hit[1] ?? hit[2]);
-        expect(known).toContain('customApps');
         expect(used.length).toBeGreaterThan(0);
-        expect(used.filter(name => name !== '非 iOS' && !known.includes(name))).toEqual([]);
+        expect(used.filter(name => !['网页版', '非 iOS'].includes(name) && !(PACKAGE_FEATURES as readonly string[]).includes(name))).toEqual([]);
     });
 
     it('网页版收全部内容，「构建：」行不进资料', async () => {

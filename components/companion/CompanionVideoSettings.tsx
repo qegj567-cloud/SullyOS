@@ -11,7 +11,7 @@ import { COMPANION_VIDEO_PROVIDERS, DEFAULT_COMPANION_VIDEO, domesticMiniMaxVide
 import { CompanionApiTest, type BeginCompanionTest } from './CompanionApiTest';
 import { companionVideoRouteLabel, testCompanionVideoDirect } from '../../utils/companion/videoConnection';
 import { testCompanionVideo, testMiniMaxReferenceVideo } from '../../utils/companion/apiTests';
-import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
+import { IS_PACKAGED_APP } from '../../utils/iosPackage';
 import '../settings/dialogueApiFields.css';
 
 const providers = Object.entries(COMPANION_VIDEO_PROVIDERS).map(([value, guide]) => ({ value, label: guide.name }));
@@ -80,7 +80,7 @@ function VideoApiFields({ config, domesticMiniMaxKey, overseasKey, save, begin }
         catch { setCopyStatus(CORS_HELP); }
       }}>复制给 AI 的配置说明</button>
       {copyStatus && <p className="api-connection-status bg-slate-50 mb-2.5 select-text" role="status">{copyStatus}</p>}
-      <CompanionApiTest look="system" label={IS_IOS_PACKAGE ? '检查直连' : '检查浏览器直连'} successLabel="检查完成" description="发送空请求检查跨域，不发送视频。" config={testConfig ?? draft}
+      <CompanionApiTest look="system" label={IS_PACKAGED_APP ? '检查直连' : '检查浏览器直连'} successLabel="检查完成" description="发送空请求检查跨域，不发送视频。" config={testConfig ?? draft}
         disabled={!draft.baseUrl} begin={begin} run={signal => testCompanionVideoDirect(testConfig ?? draft, signal)}/>
     </details>
   </form>;

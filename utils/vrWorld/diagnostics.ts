@@ -17,6 +17,8 @@ import { getVRApi, getVRApiLog } from './vrApi';
 import { getVRThrottleCounts } from './runSession';
 import { VRScheduler } from './scheduler';
 import { readStorageOverview, formatBytes } from '../storageStats';
+import { IS_PACKAGED_APP } from '../iosPackage';
+import { DEVICE, HOST } from '../platformWording';
 
 /** 页面这次是什么时候起来的——用来看「跑了多久攒出这些记录」。 */
 const PAGE_STARTED_AT = Date.now();
@@ -67,7 +69,7 @@ function probeLocalStorage(): string {
  */
 async function probeStorageQuota(): Promise<string> {
     const ov = await readStorageOverview();
-    if (!ov.supported) return '此浏览器不提供存储用量信息';
+    if (!ov.supported) return `此${DEVICE}不提供存储用量信息`;
     const pct = ov.usageBytes != null && ov.quotaBytes ? `${((ov.usageBytes / ov.quotaBytes) * 100).toFixed(1)}%` : '—';
     const persisted = ov.persisted == null
         ? '未知'
@@ -164,7 +166,7 @@ export async function collectVRDiagnostics(memChars: CharacterProfile[], chatApi
         probeStorageQuota(),
     ]);
     const memVsDb = await compareMemoryAgainstDb(memChars);
-    const standalone = (window.matchMedia?.('(display-mode: standalone)').matches || (navigator as any).standalone) ? '是（主屏图标打开）' : '否（浏览器标签里）';
+    const standalone = (window.matchMedia?.('(display-mode: standalone)').matches || (navigator as any).standalone) ? '是（主屏图标打开）' : IS_PACKAGED_APP ? '是（安装包）' : '否（浏览器标签里）';
     const throttles = getVRThrottleCounts();
     const throttleLines = Object.keys(throttles).length
         ? Object.entries(throttles).map(([id, n]) => `${tail(id)} 被拦下 ${n} 次`)
@@ -185,7 +187,7 @@ export async function collectVRDiagnostics(memChars: CharacterProfile[], chatApi
         `时区：${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
         `独立窗口：${standalone}`,
         `本次页面已运行：${mins(Date.now() - PAGE_STARTED_AT)}`,
-        `浏览器：${navigator.userAgent.slice(0, 120)}`,
+        `${HOST}：${navigator.userAgent.slice(0, 120)}`,
         '',
         '--- 存储健康 ---',
         `localStorage 自检：${probeLocalStorage()}`,

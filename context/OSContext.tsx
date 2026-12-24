@@ -109,7 +109,8 @@ import { isGlobalStreamEnabled, shouldUpgradeChatRequestToStream, upgradeChatBod
 import type { LlmRequestInit } from '../utils/llmEndpoint';
 import { rewriteStaleWorkerUrl } from '../utils/proxyWorker';
 import { gateXhsForPackage } from '../utils/xhsMcpConfig';
-import { IS_IOS_PACKAGE, packageHas } from '../utils/iosPackage';
+import { IS_IOS_PACKAGE, IS_PACKAGED_APP, packageHas } from '../utils/iosPackage';
+import { HOST } from '../utils/platformWording';
 import {
   ApplicationErrorReport,
   buildConsoleErrorSystemLog,
@@ -1459,7 +1460,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           const identifyFailure = () => identifyNetworkRequestSource({
               url: urlStr, method, headers: effectiveHeaders, body: sendArgs[1]?.body,
               explicitMeta: explicitMetaAtStart, ambientMeta: ambientMetaAtStart,
-              isIosPackage: IS_IOS_PACKAGE,
+              isPackagedApp: IS_PACKAGED_APP,
           });
           // 给界面看的原因：按 API 配置归因，认不出是哪个 API 时只按状态码说
           const adviseCaller = (status: number, bodyText: string, returnedUrl = '') => requestErrorAdvice(routesAtStart, urlStr, returnedUrl, status, bodyText,
@@ -1607,7 +1608,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                                       visibilityAtEnd,
                                       backgroundedDuringRequest: lastDocumentHiddenAt >= fetchStartedAt,
                                       caller: callerAtStart,
-                                      isIosPackage: IS_IOS_PACKAGE,
+                                      isPackagedApp: IS_PACKAGED_APP,
                                       responseHeadersReceived: headersSnapshot,
                                       recentSuccessfulSameRequest: recentSuccessfulFetches.get(requestComparisonKey),
                                   });
@@ -1778,7 +1779,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                       responseHeadersReceived: receivedResponseHeaders,
                       recentSuccessfulSameRequest: recentSuccessfulFetches.get(requestComparisonKey),
                       advice: routeAdvice,
-                      isIosPackage: IS_IOS_PACKAGE,
+                      isPackagedApp: IS_PACKAGED_APP,
                   });
                   if (kind === 'aborted') {
                       // 用户在原处点了停止，没有要排查的
@@ -1795,7 +1796,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   if (shouldProbeReachability(kind)) {
                       void (async () => {
                           const verdict = await probeOriginReachability(urlStr, originalFetch);
-                          const line = describeReachabilityProbe(verdict, parseTargetUrl(urlStr).host, method, IS_IOS_PACKAGE);
+                          const line = describeReachabilityProbe(verdict, parseTargetUrl(urlStr).host, method, IS_PACKAGED_APP);
                           setSystemLogs(prev => prev.map(item => (
                               item.id === logId
                                   ? {
@@ -2249,7 +2250,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
             if (healedKeys.includes('vr_schedules')) {
                 VRScheduler.resume();
             }
-            setTimeout(() => addToast(`检测到本地设置曾被${IS_IOS_PACKAGE ? '系统' : '浏览器'}清除，已自动恢复 ${healedKeys.length} 项（主题 / API 等）`, 'info'), 2500);
+            setTimeout(() => addToast(`检测到本地设置曾被${HOST}清除，已自动恢复 ${healedKeys.length} 项（主题 / API 等）`, 'info'), 2500);
         }
         // canary 连续两次没启动成功，正式版的跳转脚本已把通道改回来（docs/canary-channel.md）。
         if (consumeCanaryFallbackNotice()) {
@@ -4372,7 +4373,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   : 502)
               : 0);
       const route = endpoint && requestErrorAdvice(errorRoutes.current, endpoint.baseUrl, '', inferredStatus || 0, details, endpoint.model);
-      const resolvedAdvice = textErrorAdvice(title, details, IS_IOS_PACKAGE) ?? route;
+      const resolvedAdvice = textErrorAdvice(title, details, IS_PACKAGED_APP) ?? route;
       setErrorDialog({ title, details, advice: resolvedAdvice });
 
       // 弹窗关闭后用户在顶部「报错自检」和设置底部仍可回看与一键复制（例如 HTTP 200 返回 HTML/无效 JSON 等未走网络报错的故障）
@@ -6430,7 +6431,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     } catch (e) {
       releaseCloudWrites();
       console.error(e);
-      addToast(IS_IOS_PACKAGE ? '重置失败，可删除 App 后重新安装以清空数据' : '重置失败，请手动清除浏览器数据', 'error');
+      addToast(IS_IOS_PACKAGE ? '重置失败，可删除 App 后重新安装以清空数据' : IS_PACKAGED_APP ? '重置失败，可在手机的应用设置中清除应用数据' : '重置失败，请手动清除浏览器数据', 'error');
       return { status: 'failed' };
     }
   };

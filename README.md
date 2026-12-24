@@ -193,7 +193,7 @@ ContextBuilder 读取当前角色档案中的记忆与召回结果；消息范�
 
 1. 在 `apps/` 里新建一个 `YourApp.tsx`
 2. 在 `types.ts` 的 `AppID` 枚举里加个 ID
-3. 在 `constants.tsx` 的 `INSTALLED_APPS` 数组里注册（图标、名字、颜色）
+3. 在 `constants.tsx` 的 `ALL_APPS` 数组里注册（图标、名字、颜色）
 4. 在 `App.tsx` 的 `renderApp()` 里加 case
 5. 涉及角色生成时，使用下面的统一请求入口。不要自行拼世界书，也不要将完整历史压成一段字符串后声称支持消息深度。
 
