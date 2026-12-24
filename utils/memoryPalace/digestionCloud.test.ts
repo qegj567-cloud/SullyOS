@@ -225,16 +225,19 @@ describe('写回', () => {
         expect(getLastDigestTs(charId)).toBe(snapshotAt);
     });
 
-    it.each(['云端', '本机'])('等结果期间才提取入库的记忆不打标，下一次照样送审：对话发生在这次消化之前也不漏（%s）', async where => {
+    it.each(['云端', '云端、与读材料同一毫秒', '本机'])('等结果期间才提取入库的记忆不打标，下一次照样送审：对话发生在这次消化之前也不漏（%s）', async where => {
         // 提取总是落后于聊天，记忆的 createdAt 是对话发生的日期，早于读材料的时刻
         const talkedAt = Date.now() - 86_400_000;
         const extractWhileWaiting = () => storeExtractedMemories({
             charId, unpinNodes: [], messageCount: 2, embeddingConfig: embedding, skipDedup: true,
             memories: [node('late-ep', { createdAt: talkedAt, embedded: false }), node('late-user', { room: 'user_room', createdAt: talkedAt, embedded: false })],
         });
-        if (where === '云端') {
+        if (where !== '本机') {
+            const now = Date.now();
+            const clock = where === '云端' ? null : vi.spyOn(Date, 'now').mockReturnValue(now);
             await digest();
             await extractWhileWaiting();
+            clock?.mockRestore();
             await land(reply([]));
         } else {
             goLocal();
