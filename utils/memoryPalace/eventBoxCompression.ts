@@ -548,7 +548,7 @@ export async function storeCompression({ box, liveNodes, previousSummary, result
         console.log(`🔒 [Compression] ${box.id} 事件数 ${savedBox.archivedMemoryIds.length + savedBox.liveMemoryIds.length} 达阈值 ${EVENT_BOX_SEAL_THRESHOLD}，封盒`);
     }
 
-    console.log(`✅ [Compression] ${box.id} → summary ${result.content.length}字 "${result.content.slice(0, 30)}…"，已归档 ${committed.archived.length} 条${savedBox.sealed ? '，已封盒' : ''}`);
+    console.log(`✅ [Compression] ${box.id} → summary ${result.content.length}字，已归档 ${committed.archived.length} 条${savedBox.sealed ? '，已封盒' : ''}`);
 
     return summaryNode;
 }

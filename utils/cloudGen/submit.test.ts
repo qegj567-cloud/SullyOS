@@ -345,8 +345,9 @@ describe('上传途中被别处撤回', () => {
       };
     }));
     h.cancelTask.mockImplementation(async () => { order.push('取消'); return { alreadyGone: false }; });
+    const calls = h.schedule.mock.calls.length;
     const turn = trySubmitCloudGeneration(input({ purpose }));
-    await vi.waitFor(() => expect(h.schedule).toHaveBeenCalled());
+    await vi.waitFor(() => expect(h.schedule.mock.calls.length).toBe(calls + 1));
     return { turn, order, finish, record: getCloudGenJob('c1', purpose)! };
   };
 
@@ -369,6 +370,30 @@ describe('上传途中被别处撤回', () => {
     finish({ dispatch: 'kicked' });
     await turn;
     await vi.waitFor(() => expect(order).toEqual(['取消', '上传返回', '取消']));
+  });
+
+  it('删角色时有两份在传：前一份的取消还没返回，后一份没交成也不转本机', async () => {
+    const first = await upload('dream');
+    const second = await upload('schedule');
+    h.cancelTask.mockReturnValue(new Promise(() => {})); // 取消请求挂着
+    void purgeCloudGenJobsForChar('c1');
+    await vi.waitFor(() => expect(getCloudGenJob('c1', 'schedule')).toBeNull());
+    second.finish(new Error('400'));
+    expect(await second.turn).toEqual({ route: 'cloud', jobId: second.record.jobId });
+    first.finish({ dispatch: 'kicked' });
+    await first.turn;
+  });
+
+  it('见面补撤时已经交了下一轮：不清按角色共用的那条回复', async () => {
+    const { turn, finish, record } = await upload('date');
+    await cancelCloudGenJob(record.jobId);
+    h.clearClientStateValue.mockClear();
+    putCloudGenJob({ ...record, jobId: 'next', uuid: 'next-uuid' });
+    finish({ dispatch: 'kicked' });
+    await turn;
+    await vi.waitFor(() => expect(h.clearClientStateValue).toHaveBeenCalledWith(CLOUD_GEN_NAMESPACE, `gen:${record.jobId}`, { allowWhenDisabled: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(h.clearClientStateValue).not.toHaveBeenCalledWith(CLOUD_GEN_NAMESPACE, 'date-reply:c1', expect.anything());
   });
 
   it.each([

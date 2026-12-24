@@ -316,12 +316,13 @@ describe('落库', () => {
     it.each([
         ['无法解析', reply('他们在海边说了悄悄话')],
         ['没写完', reply(summaryOf('他们在海边说了悄悄话'), 'length')],
-    ])('回复%s：报错日志只带盒子编号，不带盒名、角色名和正文', async (_name, response) => {
+        ['正常、落库成功', reply(summaryOf('他们在海边说了悄悄话'))],
+    ])('回复%s：日志只带盒子编号，不带盒名、角色名和正文', async (_name, response) => {
         const box = await seedBox('a');
         await auto(box);
         await land(response);
         const logged = (['log', 'warn', 'error'] as const).flatMap(level => vi.mocked(console[level]).mock.calls).flat().map(String).join('\n');
-        expect(vi.mocked(console.error).mock.calls.flat().join('\n')).toContain(box.id);
+        expect(logged).toContain(box.id);
         expect(logged).not.toMatch(/旧名|小梨|悄悄话/);
     });
 

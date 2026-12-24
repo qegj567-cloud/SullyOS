@@ -539,7 +539,7 @@ export const applyPlateConsolidateResult = async (
 ): Promise<boolean> => {
   const result = parsePlateConsolidateResult(payload);
   if (!result) {
-    console.warn(`${HEADER} 结果形状认不出来，丢弃`, payload);
+    console.warn(`${HEADER} 结果形状认不出来，丢弃（字段：${payload && typeof payload === 'object' ? Object.keys(payload).join('、') : typeof payload}）`);
     return true;
   }
 

@@ -325,7 +325,8 @@ export const revokeRemoteCloudGenJob = async (record: CloudGenJobRecord): Promis
   try { await ActiveMsgClient.clearClientStateValue(CLOUD_GEN_NAMESPACE, cloudGenJobKey(record.jobId), options); } catch (error) {
     console.warn(`${HEADER} 撤回云端输入失败（等 TTL 兜底）`, which, error);
   }
-  if (record.purpose !== 'date') return;
+  // 见面那条回复按角色共用一个键：已经交了下一轮的，由下一轮覆盖，这里不清
+  if (record.purpose !== 'date' || getCloudGenJob(record.charId, 'date')) return;
   // 回复可能刚在云端写完、还没落到本机：Worker 记下的那条留着的话，之后的见面离开提醒会提到一句用户没见过的话。
   try { await ActiveMsgClient.clearClientStateValue(CLOUD_GEN_NAMESPACE, cloudGenDateReplyKey(record.charId), options); } catch (error) {
     console.warn(`${HEADER} 撤回云端记下的见面回复失败（等 TTL 兜底）`, which, error);
@@ -388,8 +389,9 @@ export const purgeCloudGenJobsForChar = async (charId: string): Promise<void> =>
   // 本机生成的结果没有登记记录，也要让界面知道刚清掉的那份没了
   if (records.length === 0) { notify(); return; }
   writeAll(readAll().filter((r) => r.charId !== charId));
-  for (const record of records.filter((r) => r.status === 'running')) {
+  // 一起撤，不逐份等：撤回记号要当场全打上，还在上传的那几份返回时才认得出
+  await Promise.all(records.filter((r) => r.status === 'running').map((record) => {
     settleCloudApiCall({ id: cloudApiCallLogId(record.jobId), ok: false });
-    await revokeRemoteCloudGenJob(record);
-  }
+    return revokeRemoteCloudGenJob(record);
+  }));
 };
