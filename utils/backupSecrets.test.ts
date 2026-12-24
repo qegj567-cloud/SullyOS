@@ -315,7 +315,8 @@ describe('登记表', () => {
                 const text = readFileSync(full, 'utf8');
                 for (const pattern of patterns) for (const match of text.matchAll(pattern)) {
                     const key = match[1];
-                    if (/(?:key|token|secret|password|cookie|cred)/i.test(key) && /[_.:-]/.test(key) && !/^https?:/.test(key)) found.add(key);
+                    // keyboard 里的 key 不是密钥的意思
+                    if (/(?:key(?!board)|token|secret|password|cookie|cred)/i.test(key) && /[_.:-]/.test(key) && !/^https?:/.test(key)) found.add(key);
                 }
             }
         };
