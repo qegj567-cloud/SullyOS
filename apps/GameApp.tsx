@@ -1746,7 +1746,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                         inner = (
                             <div className="flex flex-col items-center my-4 animate-fade-in gap-1 group">
                                 <span className="text-xs opacity-80 border-b border-dashed border-current pb-0.5 font-mono">{log.content}</span>
-                                <button onClick={() => handleRollbackLog(i)} className="text-[9px] text-red-400 opacity-0 group-hover:opacity-100 transition-opacity hover:underline">回退到此处</button>
+                                <button onClick={() => handleRollbackLog(i)} className={`relative before:absolute before:-top-1 before:-bottom-5 before:-inset-x-2 before:content-[''] text-xs ${activeGame.theme === 'modern' ? 'text-red-600' : 'text-red-400'} [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity hover:underline`}>回退到此处</button>
                             </div>
                         );
                     } else if (isGM) {
@@ -1756,7 +1756,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                                     <div className="absolute -top-3 left-4 bg-inherit px-2 text-[10px] font-bold uppercase tracking-widest opacity-80 border border-inherit rounded">Game Master</div>
                                     <GameMarkdown content={log.content} theme={theme} customStyle={uiSettings} />
                                 </div>
-                                <button onClick={() => handleRollbackLog(i)} className={`absolute top-2 right-2 text-[9px] px-2 py-0.5 rounded opacity-0 group-hover:opacity-100 transition-opacity ${activeGame.theme === 'modern' ? 'bg-red-100 text-red-700 hover:bg-red-200' : 'bg-red-900/50 text-red-200 hover:bg-red-800'}`}>Rollback</button>
+                                <button onClick={() => handleRollbackLog(i)} className={`before:absolute before:-top-1 before:-bottom-4 before:-inset-x-1 before:content-[''] relative ml-auto mt-1 block text-xs px-2 py-0.5 rounded [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity ${activeGame.theme === 'modern' ? 'bg-red-100 text-red-700 hover:bg-red-200' : 'bg-red-900/50 text-red-200 hover:bg-red-800'}`}>Rollback</button>
                             </div>
                         );
                     } else if (isCharacter && charInfo) {
@@ -1768,7 +1768,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                                     <div className={`px-4 py-2 rounded-2xl rounded-tl-none text-sm ${theme.cardBg} border ${theme.border} shadow-sm relative`}>
                                         <GameMarkdown content={log.content} theme={theme} customStyle={uiSettings} />
                                     </div>
-                                    <button onClick={() => handleRollbackLog(i)} className="self-start mt-1 text-[9px] text-red-400 opacity-0 group-hover:opacity-100 transition-opacity hover:underline">回退</button>
+                                    <button onClick={() => handleRollbackLog(i)} className={`relative before:absolute before:-top-1 before:-bottom-5 before:-inset-x-2 before:content-[''] self-start mt-1 text-xs ${activeGame.theme === 'modern' ? 'text-red-600' : 'text-red-400'} [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity hover:underline`}>回退</button>
                                 </div>
                             </div>
                         );
@@ -1787,7 +1787,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                                 <div className={`px-4 py-2 rounded-2xl rounded-tr-none text-sm bg-orange-600 text-white shadow-md max-w-[85%]`}>
                                     {log.content}
                                 </div>
-                                <button onClick={() => handleRollbackLog(i)} className="mt-1 text-[9px] text-red-400 opacity-0 group-hover:opacity-100 transition-opacity hover:underline">回退</button>
+                                <button onClick={() => handleRollbackLog(i)} className={`relative before:absolute before:-top-1 before:-bottom-5 before:-inset-x-2 before:content-[''] mt-1 text-xs ${activeGame.theme === 'modern' ? 'text-red-600' : 'text-red-400'} [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity hover:underline`}>回退</button>
                             </div>
                         );
                     }
