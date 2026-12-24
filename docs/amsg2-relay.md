@@ -272,7 +272,7 @@
 
 还没更新的前端照常能用，送审、换宣传图、改简介、展示开关和状态都对，断网重试也不会多出审核消息。它不认新字段，有三处和新前端不同：帖子发了但没登记上时仍提示「已发布到论坛」，按钮还在，再点只补登记；「复制安装链接」仍按这个 App 的最新版本有没有撤销来给；没等到回音时仍锁住表单。
 
-退回旧版：先换回旧的 `relay.py` 并重启，再 `npx wrangler rollback <版本号>`，两边要一起退。表结构不用动，旧 Worker 不看多出来的列；只清掉没发到审核频道的记录，否则旧的中转会把它们当成已经送审：`npx wrangler d1 execute sullyos-app-review --remote --command "DELETE FROM submissions WHERE message_id IS NULL AND decision IS NULL"`。新版期间发出去的审核消息，按钮里多了送审编号，旧的中转处理不了，请作者重新提交；前端不用退。之后再升级时从第 4 步起重做，第 5 步必须跑。
+退回旧版：先换回旧的 `relay.py` 并重启，再 `npx wrangler rollback <版本号>`，两边要一起退。表结构不用动，旧 Worker 不看多出来的列；只清掉没发到审核频道的记录，否则旧的中转会把它们当成已经送审：`npx wrangler d1 execute sullyos-app-review --remote --command "DELETE FROM submissions WHERE message_id IS NULL AND decision IS NULL"`。新版期间发出去的审核消息，按钮里多了送审编号，旧的中转处理不了，请作者重新提交。新前端如果已经发出去，遇到旧后端时发布到论坛会误报登记失败、送审记录里不给安装链接，其余照常。之后再升级时从第 4 步起重做，第 5 步必须跑。
 
 审核 Worker 的 `DEV_ORIGINS`（额外放行的前端来源）和 `DISCORD_URL`（假的 Discord 地址）只在本机联调时配，线上不配。
 
