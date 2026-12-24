@@ -807,7 +807,7 @@ const LIKE520_CSS = `
   color: var(--burgundy);
   font-family: 'Noto Serif SC', serif;
   font-weight: 500;
-  font-size: 10.5px;
+  font-size: 12px;
   cursor: pointer;
   box-shadow: 0 3px 8px rgba(122,46,58,0.12), inset 0 1px 0 rgba(255,255,255,0.8);
   transition: transform .2s ease, opacity .2s ease;
@@ -1034,7 +1034,7 @@ const LIKE520_CSS = `
   filter: drop-shadow(0 2px 3px rgba(139,105,20,0.3));
 }
 .l520-item .label {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--burgundy);
   font-family: 'Noto Serif SC', serif;
   font-weight: 500;
@@ -1461,16 +1461,18 @@ const WishPaperOverlay: React.FC<{
                     animation: l520-wish-caption-in 0.6s ease-out 0.4s forwards;
                 }
                 .l520-wish-hint {
+                    position: relative;
                     text-align: center;
                     margin-top: 22px;
                     font-family: 'Cormorant Garamond', serif;
                     font-style: italic;
-                    font-size: 10px;
+                    font-size: 12px;
                     letter-spacing: 4px;
-                    color: rgba(122,46,58,0.5);
+                    color: rgba(122,46,58,0.95);
                     opacity: 0;
                     animation: l520-wish-caption-in 0.5s ease-out 2.3s forwards;
                 }
+                .l520-wish-hint::before { content: ''; position: absolute; inset: -13px 0; }
             `}</style>
             <div className="l520-wish-paper" onClick={(e) => e.stopPropagation()}>
                 <span className="corner tl" />
@@ -1567,7 +1569,7 @@ const EyesOpeningOverlay: React.FC<{ onDone: () => void }> = ({ onDone }) => {
             }}>
                 <div style={{ fontSize: 10, letterSpacing: 10, marginBottom: 6 }}>—— 慢慢 ——</div>
                 <div>睁&nbsp;开&nbsp;眼&nbsp;睛</div>
-                <div style={{ fontSize: 10, letterSpacing: 4, marginTop: 12, opacity: 0.6 }}>（点击跳过）</div>
+                <div style={{ fontSize: 12, letterSpacing: 4, marginTop: 12, opacity: 1 }}>（点击跳过）</div>
             </div>
         </div>
     );
@@ -2432,7 +2434,7 @@ const EndingScreen: React.FC<{
 // ============================================================
 
 const ExitButton: React.FC<{ onClick: () => void }> = ({ onClick }) => (
-    <button
+    <button className="before:absolute before:-inset-1.5 before:content-['']"
         onClick={onClick}
         title="关闭"
         style={{
@@ -3113,7 +3115,7 @@ const BGMToggle: React.FC = () => {
 
     return (
         <div style={{ position: 'relative', display: 'inline-block' }}>
-            <button
+            <button className="relative before:absolute before:-inset-[7px] before:content-['']"
                 onClick={handleClick}
                 title={muted ? '播放 BGM' : '静音'}
                 style={{
@@ -3447,7 +3449,7 @@ export const Like520Session: React.FC<SessionProps> = ({ charId, onClose }) => {
                                 <span className="num">III</span>
                                 <span className="text">重 来 — 重新度过一个下午</span>
                             </button>
-                            <button
+                            <button className="relative before:absolute before:-inset-x-2 before:-inset-y-1.5 before:content-['']"
                                 onClick={onClose}
                                 style={{
                                     display: 'block',
@@ -3456,7 +3458,7 @@ export const Like520Session: React.FC<SessionProps> = ({ charId, onClose }) => {
                                     background: 'transparent',
                                     border: 'none',
                                     color: 'var(--ink-soft)',
-                                    fontSize: 11,
+                                    fontSize: 12,
                                     fontFamily: "'Cormorant Garamond', serif",
                                     fontStyle: 'italic',
                                     letterSpacing: 2,
@@ -3492,7 +3494,7 @@ export const Like520Session: React.FC<SessionProps> = ({ charId, onClose }) => {
                     </button>
                     <button
                         onClick={onClose}
-                        className="mt-4 text-xs text-[#9D7585]"
+                        className="relative before:absolute before:-inset-x-4 before:-inset-y-3 before:content-[''] mt-4 text-xs text-[#7d5767]"
                     >
                         以后再说
                     </button>

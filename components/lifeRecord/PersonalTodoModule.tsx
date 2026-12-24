@@ -13,9 +13,9 @@ import SystemAlarmDialog, { type AlarmTarget } from '../schedule/SystemAlarmDial
 import { FourPointStar, LifeIcons } from './OrnatePrimitives';
 
 const INK = 'var(--lf-ink, #2f4358)';
-const FADE = 'var(--lf-muted, #6c8299)';
+const FADE = 'var(--lf-muted, #5c7187)';
 const FAINT = 'var(--lf-faint, #9cb1c7)';
-const ACCENT = 'var(--lf-crimson, #4982b8)';
+const ACCENT = 'var(--lf-crimson, #4372a0)';
 const RULE = 'var(--lf-rule, #d6eaf9)';
 const RULE_STRONG = 'var(--lf-rule-strong, #b6d7f2)';
 const CARD = 'var(--lf-card, #ffffff)';
@@ -115,7 +115,7 @@ export default function PersonalTodoModule({ allTasks, day, onSelectDay }: { all
                     aria-checked={task.isCompleted}
                     disabled={saving || day > today}
                     onClick={() => void write('update', { ...task, isCompleted: !task.isCompleted, completedAt: task.isCompleted ? undefined : Date.now() }, task)}
-                    className="flex items-start gap-2.5 flex-1 min-w-0 text-left pt-0.5"
+                    className="relative before:absolute before:-inset-y-2.5 before:inset-x-0 before:content-[''] flex items-start gap-2.5 flex-1 min-w-0 text-left pt-0.5"
                 >
                     <span
                         className="mt-0.5 w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0"
@@ -144,7 +144,7 @@ export default function PersonalTodoModule({ allTasks, day, onSelectDay }: { all
                             <span className="flex flex-wrap items-center gap-1.5">
                                 {range && (
                                     <time
-                                        className="text-[10px] px-2 py-0.5 rounded-full tabular-nums"
+                                        className="text-[11px] px-2 py-0.5 rounded-full tabular-nums"
                                         style={{ color: ACCENT, background: CARD_ALT, border: `1px solid ${RULE}` }}
                                     >
                                         {range}
@@ -152,7 +152,7 @@ export default function PersonalTodoModule({ allTasks, day, onSelectDay }: { all
                                 )}
                                 {task.timeSlot && (
                                     <small
-                                        className="text-[10px] px-2 py-0.5 rounded-full"
+                                        className="text-[11px] px-2 py-0.5 rounded-full"
                                         style={{ color: FADE, background: CARD, border: `1px solid ${RULE}` }}
                                     >
                                         {task.timeSlot}
@@ -167,7 +167,7 @@ export default function PersonalTodoModule({ allTasks, day, onSelectDay }: { all
                         type="button"
                         disabled={saving}
                         onClick={() => openEditModal(task)}
-                        className="px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold active:scale-95"
+                        className="relative before:absolute before:-inset-y-2 before:inset-x-0 before:content-[''] px-2.5 py-0.5 rounded-full text-xs font-semibold active:scale-95"
                         style={{ color: ACCENT, border: `1px solid ${RULE}`, background: CARD_ALT }}
                     >
                         编辑
@@ -176,7 +176,7 @@ export default function PersonalTodoModule({ allTasks, day, onSelectDay }: { all
                         <button
                             type="button"
                             onClick={() => setAlarm({ kind: 'task', title: task.title, date: task.deadline?.slice(0, 10) })}
-                            className="px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold"
+                            className="relative before:absolute before:-inset-y-2 before:inset-x-0 before:content-[''] px-2.5 py-0.5 rounded-full text-xs font-semibold"
                             style={{ color: ACCENT, border: `1px solid ${RULE}`, background: CARD_ALT }}
                         >
                             闹钟
@@ -190,7 +190,7 @@ export default function PersonalTodoModule({ allTasks, day, onSelectDay }: { all
                                 if (await write('delete', task) && editing?.id === task.id) closeEditor();
                             }
                         }}
-                        className="px-1.5 py-0.5 text-xs opacity-65 hover:opacity-100"
+                        className="relative before:absolute before:-inset-y-2.5 before:-left-1 before:-right-3 before:content-[''] px-1.5 py-0.5 text-xs opacity-80 hover:opacity-100"
                         style={{ color: FADE }}
                     >
                         ✕
@@ -224,7 +224,7 @@ export default function PersonalTodoModule({ allTasks, day, onSelectDay }: { all
 
             {/* 7 列轻柔周条 */}
             <div className="rounded-2xl p-2.5" style={{ background: CARD_ALT, border: `1px solid ${RULE}` }}>
-                <div className="flex items-center justify-between mb-2 px-0.5 text-[11px]">
+                <div className="flex items-center justify-between mb-2 px-0.5 text-xs">
                     <button
                         type="button"
                         aria-label="上一周"
@@ -237,7 +237,7 @@ export default function PersonalTodoModule({ allTasks, day, onSelectDay }: { all
                     <button
                         type="button"
                         onClick={() => onSelectDay(today)}
-                        className="text-[11.5px] font-bold px-2.5 py-0.5"
+                        className="relative before:absolute before:-inset-y-2.5 before:inset-x-0 before:content-[''] text-xs font-bold px-2.5 py-0.5"
                         style={{ color: ACCENT }}
                     >
                         {day}{day !== today ? ' · 回今天' : ' · 今日'}
@@ -273,7 +273,7 @@ export default function PersonalTodoModule({ allTasks, day, onSelectDay }: { all
                                     color: INK,
                                 }}
                             >
-                                <small className="text-[9px] opacity-80">{'一二三四五六日'[i]}</small>
+                                <small className="text-[11px] opacity-90">{'一二三四五六日'[i]}</small>
                                 <span className="text-xs font-bold tabular-nums leading-tight">{Number(date.slice(-2))}</span>
                                 <span
                                     aria-hidden="true"
@@ -292,7 +292,7 @@ export default function PersonalTodoModule({ allTasks, day, onSelectDay }: { all
                     <h3 className="text-xs font-bold" style={{ color: ACCENT }}>
                         {day === today ? '今日排期' : `${day.slice(5).replace('-', '月')}日排期`}
                     </h3>
-                    <span className="text-[10.5px] tabular-nums" style={{ color: FAINT }}>{dayTasks.length} 项</span>
+                    <span className="text-[11px] tabular-nums" style={{ color: FADE }}>{dayTasks.length} 项</span>
                 </div>
                 {dayTasks.length > 0 ? (
                     <TodoList key={day} tasks={dayTasks} render={row} />
@@ -308,7 +308,7 @@ export default function PersonalTodoModule({ allTasks, day, onSelectDay }: { all
                 <div>
                     <div className="flex items-center justify-between mb-1">
                         <h3 className="text-xs font-bold" style={{ color: ACCENT }}>全部未完成清单</h3>
-                        <span className="text-[10.5px] tabular-nums" style={{ color: FAINT }}>{pendingTasks.length} 项</span>
+                        <span className="text-[11px] tabular-nums" style={{ color: FADE }}>{pendingTasks.length} 项</span>
                     </div>
                     <TodoList tasks={pendingTasks} render={row} />
                 </div>
@@ -316,7 +316,7 @@ export default function PersonalTodoModule({ allTasks, day, onSelectDay }: { all
 
             <details onToggle={e => setShowCompleted(e.currentTarget.open)} className="pt-1 text-xs group">
                 <summary
-                    className="cursor-pointer select-none py-1.5 text-[11px] font-semibold flex items-center justify-between list-none [&::-webkit-details-marker]:hidden"
+                    className="cursor-pointer select-none py-1.5 text-xs font-semibold flex items-center justify-between list-none [&::-webkit-details-marker]:hidden"
                     style={{ color: FADE, borderTop: `1px dashed ${RULE}` }}
                 >
                     <span>已完成 · {done.length}</span>
@@ -325,7 +325,7 @@ export default function PersonalTodoModule({ allTasks, day, onSelectDay }: { all
                 {done.length > 0 ? (
                     showCompleted && <TodoList tasks={done} render={row} />
                 ) : (
-                    <p className="py-2 text-center text-xs" style={{ color: FAINT }}>暂无已完成项</p>
+                    <p className="py-2 text-center text-xs" style={{ color: FADE }}>暂无已完成项</p>
                 )}
             </details>
 
@@ -369,7 +369,7 @@ export default function PersonalTodoModule({ allTasks, day, onSelectDay }: { all
                             <h3 className="text-[15px] font-bold" style={{ color: INK }}>
                                 {editing ? '编辑待办事项' : '新建待办事项'}
                             </h3>
-                            <button type="button" onClick={closeEditor} className="text-xs px-2 py-0.5" style={{ color: FADE }}>
+                            <button type="button" onClick={closeEditor} className="relative before:absolute before:-inset-y-2.5 before:inset-x-0 before:content-[''] text-xs px-2 py-0.5" style={{ color: FADE }}>
                                 关闭 ✕
                             </button>
                         </div>
@@ -385,7 +385,7 @@ export default function PersonalTodoModule({ allTasks, day, onSelectDay }: { all
                         />
 
                         <div className="grid grid-cols-2 gap-2 pt-0.5">
-                            <label className="flex flex-col gap-1 text-[10.5px]" style={{ color: FADE }}>
+                            <label className="flex flex-col gap-1 text-xs" style={{ color: FADE }}>
                                 <span>起始日期（可选）</span>
                                 <input
                                     className="min-w-0 w-full rounded-xl px-2.5 py-1.5 text-xs outline-none tabular-nums"
@@ -396,7 +396,7 @@ export default function PersonalTodoModule({ allTasks, day, onSelectDay }: { all
                                     onChange={e => setStart(e.target.value)}
                                 />
                             </label>
-                            <label className="flex flex-col gap-1 text-[10.5px]" style={{ color: FADE }}>
+                            <label className="flex flex-col gap-1 text-xs" style={{ color: FADE }}>
                                 <span>截止日期</span>
                                 <input
                                     className="min-w-0 w-full rounded-xl px-2.5 py-1.5 text-xs outline-none tabular-nums"

@@ -364,7 +364,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                     <button
                         type="button"
                         onClick={() => { stopCamera(); onClose(); }}
-                        className="px-2 py-0.5 text-xs font-semibold"
+                        className="relative before:absolute before:-inset-y-2.5 before:inset-x-0 before:content-[''] px-2 py-0.5 text-xs font-semibold"
                         style={{ color: 'var(--lf-muted)' }}
                     >
                         关闭 ✕
@@ -394,7 +394,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                 <div className="flex-1 overflow-y-auto space-y-3 pr-0.5">
                     {tab === 'barcode' ? (
                         <>
-                            <p className="text-[10.5px] leading-relaxed" style={{ color: 'var(--lf-muted)' }}>
+                            <p className="text-xs leading-relaxed" style={{ color: 'var(--lf-muted)' }}>
                                 支持中国 690–699 及全球商品条码检索（开源 Open Food Facts 公开库）。若遇未收录的新款国货零食，拍摄背面<strong>「营养成分表」</strong>即可自动将千焦 (kJ) 换算为 kcal，并永久保存该条码。
                             </p>
 
@@ -424,7 +424,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                                 <div className="relative rounded-2xl overflow-hidden border" style={{ borderColor: 'var(--lf-brass)', background: '#0e0b0b' }}>
                                     <video ref={videoRef} playsInline muted className="w-full h-36 object-cover" />
                                     <div className="pointer-events-none absolute inset-x-6 top-1/2 -translate-y-1/2 h-0.5 bg-rose-400/80 shadow-[0_0_8px_#fb7185]" />
-                                    <div className="text-center text-[10px] py-1 text-amber-100/90 bg-black/65">
+                                    <div className="text-center text-xs py-1 text-amber-100/90 bg-black/65">
                                         将商品条形码对准横线即可自动识别
                                     </div>
                                 </div>
@@ -465,7 +465,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                                     <div className="text-xs font-bold" style={{ color: 'var(--lf-crimson)' }}>
                                         公开库暂未收录条码 {notFoundCode}
                                     </div>
-                                    <div className="text-[10.5px] leading-relaxed" style={{ color: 'var(--lf-muted)' }}>
+                                    <div className="text-xs leading-relaxed" style={{ color: 'var(--lf-muted)' }}>
                                         {describeBarcodeRegion(notFoundCode)}部分新款零食尚未被社区录入。请点击下方按钮，拍摄包装背面的<strong>营养成分表</strong>，AI 会自动换算千焦并绑定至此条码，再次扫描时可直接显示。
                                     </div>
                                     <button
@@ -482,7 +482,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                             {matchedItem && (
                                 <OrnateFanCard className="space-y-2.5">
                                     <div>
-                                        <div className="flex items-center justify-between gap-2 text-[10px]" style={{ color: 'var(--lf-muted)' }}>
+                                        <div className="flex items-center justify-between gap-2 text-[11px]" style={{ color: 'var(--lf-muted)' }}>
                                             <span>{matchedItem.barcode ? describeBarcodeRegion(matchedItem.barcode) : '包装营养识读'}</span>
                                             <span>基准：{matchedItem.servingHint || (matchedItem.basis === '100g' ? '每100g' : '每1份')}</span>
                                         </div>
@@ -493,7 +493,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
 
                                     {/* 食用分量快速点选 */}
                                     <div className="space-y-1.5">
-                                        <div className="flex items-center justify-between text-[11px]">
+                                        <div className="flex items-center justify-between text-xs">
                                             <span style={{ color: 'var(--lf-muted)' }}>
                                                 本次食用{matchedItem.basis === '100g' ? '克/毫升数' : '份数'}：
                                             </span>
@@ -504,7 +504,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                                                     onChange={e => setAmount(e.target.value)}
                                                     className="lf-ruled-input w-16 text-right font-bold tabular-nums"
                                                 />
-                                                <span className="text-[10px]" style={{ color: 'var(--lf-muted)' }}>
+                                                <span className="text-xs" style={{ color: 'var(--lf-muted)' }}>
                                                     {matchedItem.basis === '100g' ? 'g/ml' : '份'}
                                                 </span>
                                             </label>
@@ -515,7 +515,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                                                     key={preset}
                                                     type="button"
                                                     onClick={() => setAmount(preset)}
-                                                    className="px-2.5 py-0.5 rounded-xl text-[10.5px] font-semibold tabular-nums"
+                                                    className="relative before:absolute before:-inset-y-2 before:inset-x-0 before:content-[''] px-2.5 py-0.5 rounded-xl text-xs font-semibold tabular-nums"
                                                     style={amount === preset ? {
                                                         background: 'var(--lf-crimson)',
                                                         color: '#fdf9f1',
@@ -540,7 +540,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                                             return (
                                                 <span
                                                     key={k}
-                                                    className="px-2 py-0.5 rounded-xl text-[10.5px] font-semibold tabular-nums"
+                                                    className="px-2 py-0.5 rounded-xl text-[11px] font-semibold tabular-nums"
                                                     style={{
                                                         background: 'var(--lf-chip-bg)',
                                                         color: 'var(--lf-crimson)',
@@ -566,7 +566,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                             {/* 最近扫过的条码历史 */}
                             {!matchedItem && cachedList.length > 0 && (
                                 <div className="pt-1 space-y-1.5">
-                                    <div className="text-[10px] font-bold tracking-[0.12em]" style={{ color: 'var(--lf-faint)' }}>
+                                    <div className="text-xs font-bold tracking-[0.12em]" style={{ color: 'var(--lf-muted)' }}>
                                         最近扫描的常购商品（点按选用）
                                     </div>
                                     <div className="space-y-1">
@@ -581,7 +581,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                                                 <span className="truncate font-medium" style={{ color: 'var(--lf-ink)' }}>
                                                     {it.brand ? `${it.brand} · ` : ''}{it.name}
                                                 </span>
-                                                <span className="text-[10px] tabular-nums shrink-0" style={{ color: 'var(--lf-muted)' }}>
+                                                <span className="text-[11px] tabular-nums shrink-0" style={{ color: 'var(--lf-muted)' }}>
                                                     {it.barcode}
                                                 </span>
                                             </button>
@@ -610,7 +610,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                                             key={cat.key}
                                             type="button"
                                             onClick={() => setCategory(cat.key)}
-                                            className="shrink-0 px-2.5 py-1 rounded-xl text-[10.5px] font-semibold"
+                                            className="shrink-0 px-2.5 py-1 rounded-xl text-xs font-semibold"
                                             style={active ? {
                                                 background: 'var(--lf-crimson)',
                                                 color: '#fdf9f1',
@@ -627,7 +627,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                             </div>
 
                             {/* 份量倍率 */}
-                            <div className="flex items-center justify-between text-[10.5px] px-0.5">
+                            <div className="flex items-center justify-between text-xs px-0.5">
                                 <span style={{ color: 'var(--lf-muted)' }}>点选分量倍率：</span>
                                 <div className="flex gap-1">
                                     {[0.5, 1, 1.5, 2].map(sc => (
@@ -635,9 +635,9 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                                             key={sc}
                                             type="button"
                                             onClick={() => setPortionScale(sc)}
-                                            className="px-2 py-0.5 rounded-xl font-bold tabular-nums"
+                                            className="relative before:absolute before:-inset-y-2 before:-inset-x-0.5 before:content-[''] px-2 py-0.5 rounded-xl font-bold tabular-nums"
                                             style={portionScale === sc ? {
-                                                background: 'var(--lf-brass)',
+                                                background: 'var(--lf-crimson)',
                                                 color: '#fffdf7',
                                             } : {
                                                 background: 'var(--lf-chip-bg)',
@@ -671,12 +671,12 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                                             <div className="min-w-0 flex-1">
                                                 <div className="text-xs font-bold truncate" style={{ color: 'var(--lf-ink)' }}>
                                                     {item.name}
-                                                    <span className="text-[10px] font-normal ml-1.5" style={{ color: 'var(--lf-muted)' }}>
+                                                    <span className="text-[11px] font-normal ml-1.5" style={{ color: 'var(--lf-muted)' }}>
                                                         {item.portionLabel}{portionScale !== 1 ? ` ×${portionScale}` : ''}
                                                     </span>
                                                 </div>
                                                 {badges.length > 0 && (
-                                                    <div className="text-[10px] mt-0.5 tabular-nums truncate" style={{ color: 'var(--lf-rose)' }}>
+                                                    <div className="text-[11px] mt-0.5 tabular-nums truncate" style={{ color: 'var(--lf-muted)' }}>
                                                         {badges.join(' · ')}
                                                     </div>
                                                 )}
@@ -684,7 +684,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                                             <button
                                                 type="button"
                                                 onClick={() => void handleQuickPick(item)}
-                                                className="shrink-0 px-2.5 py-1 rounded-xl text-[10.5px] font-bold lf-btn-primary"
+                                                className="shrink-0 px-2.5 py-1 rounded-xl text-xs font-bold lf-btn-primary"
                                             >
                                                 + 记入
                                             </button>
@@ -692,7 +692,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
                                     );
                                 })}
                                 {quickFoods.length === 0 && (
-                                    <div className="py-6 text-center text-xs italic" style={{ color: 'var(--lf-faint)' }}>
+                                    <div className="py-6 text-center text-xs italic" style={{ color: 'var(--lf-muted)' }}>
                                         未找到匹配的食物，可返回上一层填写名称并使用「AI 估算」
                                         {searchQuery.trim() && category !== 'all' && (
                                             <button type="button" className="mt-2 block mx-auto px-2 py-1 not-italic underline"
