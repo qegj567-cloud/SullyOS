@@ -291,6 +291,22 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
         ? <Stop className="w-5 h-5" weight="fill" />
         : <Lightning className="w-5 h-5" weight="bold" />;
 
+    // 胶囊只有 16px 高：点在它上方 4px、下方 12px 以内也算点中，多行时取离得最近的一颗。上方只到状态行下沿，
+    // 浏览器会把落点往旁边的可点元素吸，再高就抢走「点名字切换会话」。只看坐标、不加任何占位的层：作品会重排顶栏。
+    const tapNearestBuff = (e: React.MouseEvent<HTMLElement>): boolean => {
+        let nearest: HTMLElement | null = null;
+        let distance = Infinity;
+        for (const chip of Array.from(headerRef.current?.querySelectorAll<HTMLElement>('.sully-chat-buffs button') ?? [])) {
+            const rect = chip.getBoundingClientRect();
+            const above = rect.top - e.clientY, below = e.clientY - rect.bottom;
+            if (e.clientX < rect.left - 1 || e.clientX > rect.right + 1 || above > 4 || below > 12) continue;
+            if (Math.max(above, below) < distance) { nearest = chip; distance = Math.max(above, below); }
+        }
+        nearest?.click();
+        return !!nearest;
+    };
+    const handleIdentityClick = (e: React.MouseEvent<HTMLElement>) => { if (!tapNearestBuff(e)) onShowCharsPanel(); };
+
     const renderBuffRow = (centered: boolean) => {
         if (buffs.length === 0) return null;
         return (
@@ -413,7 +429,9 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
         // 横屏键盘上方只剩一百多像素，顶栏整条收起。隐藏写在外层：作品的 CSS 只能写到 .sully-chat-header，盖不住这里。
         <div className="shrink-0 z-30 sticky top-0 short-kb:hidden">
         {/* header 主体：sully-chat-header 钩子背景从 y=0 铺起、paddingTop 让出 chrome-top，刘海段即顶栏自己的背景（无缝，和其余 App 统一）；内容垂直居中 */}
-        <div className={`sully-chat-header sully-side-bleed ${headerDensityClass} flex items-center relative ${headerToneClass}`} ref={headerRef} data-statusbar-tone={statusBarTone} style={headerSafeStyle}>
+        <div className={`sully-chat-header sully-side-bleed ${headerDensityClass} flex items-center relative ${headerToneClass}`} ref={headerRef} data-statusbar-tone={statusBarTone} style={headerSafeStyle}
+            // 胶囊下方的空白是顶栏自己的内边距，不在下面的头像名字区里
+            onClick={e => { if (e.target === e.currentTarget) tapNearestBuff(e); }}>
             {/* 动森彩蛋：顶栏右下角纯色松树剪影（z-[-1] 在内容之下，不挡按钮）。塞在 header 主体内而非外层 spacer，否则会飘到刘海上 */}
             {acnh && !selectionMode && (
                 <svg viewBox="0 0 140 46" className="absolute right-2 bottom-[5px] h-9 w-auto pointer-events-none" style={{ zIndex: -1, opacity: 0.9 }} fill="#76b48f" aria-hidden>
@@ -437,7 +455,7 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
                     {floatingStatusNodes}
 
                     <div
-                        onClick={onShowCharsPanel}
+                        onClick={handleIdentityClick}
                         className={`flex ${extraAction ? 'w-[calc(100%-11rem)]' : 'w-[calc(100%-7rem)]'} max-w-[420px] cursor-pointer items-end justify-center`}
                     >
                         {renderCenteredInfo()}
@@ -459,7 +477,7 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
                         <CaretLeft className="w-5 h-5" weight="bold" />
                     </button>
 
-                    <div onClick={onShowCharsPanel} className="sully-chat-identity flex-1 min-w-0 flex items-center gap-3 cursor-pointer">
+                    <div onClick={handleIdentityClick} className="sully-chat-identity flex-1 min-w-0 flex items-center gap-3 cursor-pointer">
                         {renderStandardInfo()}
                     </div>
 
@@ -476,7 +494,7 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
 
             {isBuffListExpanded && hiddenBuffCount > 0 && (
                 <div ref={buffPanelRef} data-chat-dialog="buff-list" className="absolute top-full left-4 right-4 mt-1 bg-white text-slate-800 rounded-xl shadow-lg border border-slate-200 p-3 z-40 sully-chat-dialog">
-                    <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2 sully-chat-dialog-title">全部状态</div>
+                    <div className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2 sully-chat-dialog-title">全部状态</div>
                     <div className="max-h-36 overflow-y-auto pr-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sully-chat-dialog-body">
                         <div className="flex flex-wrap gap-1.5">
                             {buffs.map((buff) => (
@@ -489,7 +507,7 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
                                     onMouseDown={(e) => { if (e.button === 0) handleLongPressStart(buff); }}
                                     onMouseUp={handleLongPressEnd}
                                     onMouseLeave={handleLongPressEnd}
-                                    className="text-[10px] px-2 py-1 rounded-lg font-bold border cursor-pointer transition-colors select-none sully-chat-dialog-item"
+                                    className="text-xs px-2 py-1 rounded-lg font-bold border cursor-pointer transition-colors select-none sully-chat-dialog-item"
                                     style={buffChipStyle(buff)}
                                 >
                                     {buff.emoji ? `${buff.emoji} ` : ''}
@@ -514,14 +532,14 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
                                 {normalizeIntensity(openBuff.intensity) === 1 ? '轻微' : normalizeIntensity(openBuff.intensity) === 2 ? '中等' : '强烈'}
                             </div>
                         </div>
-                        <button onClick={() => setOpenBuff(null)} className="text-slate-300 hover:text-slate-500 text-lg leading-none px-1 sully-chat-dialog-close">
+                        <button onClick={() => setOpenBuff(null)} className="relative before:absolute before:-inset-[11px] before:content-[''] text-slate-500 hover:text-slate-700 text-lg leading-none px-1 sully-chat-dialog-close">
                             {'\u00d7'}
                         </button>
                     </div>
                     {openBuff.description ? (
                         <p className="text-sm text-slate-600 leading-relaxed sully-chat-dialog-desc">{openBuff.description}</p>
                     ) : (
-                        <p className="text-xs text-slate-400 italic sully-chat-dialog-note">暂无详情</p>
+                        <p className="text-xs text-slate-500 italic sully-chat-dialog-note">暂无详情</p>
                     )}
                 </div>
             )}

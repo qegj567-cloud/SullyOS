@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { outputLimitTruncatedNote } from '../../utils/outputLimit';
+import { tapArea } from './tapArea';
 
 /**
  * 气泡下方的「回复被截断」说明（metadata.outputLimitTruncated）。是界面说明，不是消息正文：
@@ -15,7 +16,8 @@ export default function OutputLimitNote({ hint }: { hint?: string }) {
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="mt-px h-3 w-3 shrink-0" aria-hidden="true">
                 <path d="M4 12h12M12 6l6 6-6 6M20 5v14" />
             </svg>
-            <span className="-mb-4 -mt-1.5 min-w-0 break-words pb-4 pt-1.5">
+            <span className="min-w-0 break-words">
+                {tapArea('-mr-[100%] w-full min-w-full', 'h-9 -mt-[13px] -mb-[23px]')}
                 {outputLimitTruncatedNote()}
                 {open && hint && <span className="sully-chat-output-limit-hint block font-normal text-slate-600">{hint}</span>}
             </span>

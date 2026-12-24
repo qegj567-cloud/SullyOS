@@ -389,7 +389,7 @@ const GlobalMiniPlayer: React.FC = () => {
             className="sully-mini-player-action p-1.5 rounded-full text-white/80 active:scale-95 transition-transform"
           >
             <SkipBack size={14} weight="fill" />
-            <span aria-hidden="true" className="block h-10 w-8 -mt-[27px] -mb-[13px] -mx-[9px]" />
+            <i aria-hidden className="block h-10 w-8 -mt-[27px] -mb-[13px] -mx-[9px]" />
           </button>
           <button
             onClick={(e) => { e.stopPropagation(); togglePlay(); }}
@@ -398,7 +398,7 @@ const GlobalMiniPlayer: React.FC = () => {
             style={{ background: 'rgba(255,255,255,0.15)' }}
           >
             {playing ? <Pause size={14} weight="fill" /> : <Play size={14} weight="fill" />}
-            <span aria-hidden="true" className="block h-10 w-8 -mt-[27px] -mb-[13px] -mx-[9px]" />
+            <i aria-hidden className="block h-10 w-8 -mt-[27px] -mb-[13px] -mx-[9px]" />
           </button>
           <button
             onClick={(e) => { e.stopPropagation(); nextSong(); }}
@@ -406,7 +406,7 @@ const GlobalMiniPlayer: React.FC = () => {
             className="sully-mini-player-action p-1.5 rounded-full text-white/80 active:scale-95 transition-transform"
           >
             <SkipForward size={14} weight="fill" />
-            <span aria-hidden="true" className="block h-10 w-8 -mt-[27px] -mb-[13px] -mx-[9px]" />
+            <i aria-hidden className="block h-10 w-8 -mt-[27px] -mb-[13px] -mx-[9px]" />
           </button>
           {/* 折叠按钮 */}
           <button
@@ -417,7 +417,7 @@ const GlobalMiniPlayer: React.FC = () => {
             title="收起为小球"
           >
             <CaretDown size={14} weight="bold" />
-            <span aria-hidden="true" className="block h-10 w-8 -mt-[27px] -mb-[13px] -mx-[9px]" />
+            <i aria-hidden className="block h-10 w-8 -mt-[27px] -mb-[13px] -mx-[9px]" />
           </button>
           {/* 隐藏按钮 */}
           <button
@@ -428,7 +428,7 @@ const GlobalMiniPlayer: React.FC = () => {
             title="隐藏（下一首时重新显示）"
           >
             <X size={14} weight="bold" />
-            <span aria-hidden="true" className="block h-10 w-8 -mt-[27px] -mb-[13px] -mx-[9px]" />
+            <i aria-hidden className="block h-10 w-8 -mt-[27px] -mb-[13px] -mx-[9px]" />
           </button>
         </div>
 

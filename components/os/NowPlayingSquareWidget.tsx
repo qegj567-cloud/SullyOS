@@ -11,6 +11,7 @@ import { useMusic, useMusicProgress } from '../../context/MusicContext';
 import { AppID } from '../../types';
 import { useBlobRefUrl } from '../../utils/blobRef';
 import { parseColorLuminance } from '../../utils/blurPolicy';
+import { tapArea } from '../chat/tapArea';
 
 const formatTime = (sec: number) => {
   if (!isFinite(sec) || sec < 0) sec = 0;
@@ -85,7 +86,7 @@ const NowPlayingSquareWidget: React.FC<{ contentColor: string }> = ({ contentCol
             className="w-7 h-7 rounded-full flex items-center justify-center active:scale-90 transition disabled:opacity-30"
             style={{ background: '#fff', border: '2px solid #e0d6c0', color: '#725d42' }}>
             <SkipBack size={12} weight="fill" />
-            <span aria-hidden="true" className="h-10 w-10 shrink-0 -ml-[26px] -mr-[14px]" />
+            {tapArea('-ml-[26px] -mr-[14px] w-10 min-w-10')}
           </button>
           <button aria-label={playing ? 'Pause' : 'Play'} onClick={handlePlay} onMouseDown={stopProp}
             className="w-9 h-9 rounded-full flex items-center justify-center active:scale-95 transition"
@@ -96,7 +97,7 @@ const NowPlayingSquareWidget: React.FC<{ contentColor: string }> = ({ contentCol
             className="w-7 h-7 rounded-full flex items-center justify-center active:scale-90 transition disabled:opacity-30"
             style={{ background: '#fff', border: '2px solid #e0d6c0', color: '#725d42' }}>
             <SkipForward size={12} weight="fill" />
-            <span aria-hidden="true" className="h-10 w-10 shrink-0 -ml-[26px] -mr-[14px]" />
+            {tapArea('-ml-[26px] -mr-[14px] w-10 min-w-10')}
           </button>
         </div>
       </div>
@@ -269,7 +270,7 @@ const NowPlayingSquareWidget: React.FC<{ contentColor: string }> = ({ contentCol
             disabled={!hasSong}
           >
             <SkipBack size={14} weight="fill" />
-            <span aria-hidden="true" className="h-10 w-10 shrink-0 -ml-[27px] -mr-[13px]" />
+            {tapArea('-ml-[27px] -mr-[13px] w-10 min-w-10')}
           </button>
           <button
             aria-label={playing ? 'Pause' : 'Play'}
@@ -292,7 +293,7 @@ const NowPlayingSquareWidget: React.FC<{ contentColor: string }> = ({ contentCol
             disabled={!hasSong}
           >
             <SkipForward size={14} weight="fill" />
-            <span aria-hidden="true" className="h-10 w-10 shrink-0 -ml-[27px] -mr-[13px]" />
+            {tapArea('-ml-[27px] -mr-[13px] w-10 min-w-10')}
           </button>
         </div>
       </div>

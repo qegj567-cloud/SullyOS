@@ -624,7 +624,7 @@ const JournalAppearanceButton: React.FC<JournalAppearanceButtonProps> = ({
             >
                 <GearSix size={compact ? 15 : 17} weight="bold" className="[grid-area:1/1]" />
                 {/* 按钮本身是可被美化的登记元素，用透明子节点把点按范围扩到 40px，不占用它的伪元素。 */}
-                <span aria-hidden="true" className={`[grid-area:1/1] h-10 w-10 ${compact ? '-m-[5px]' : '-m-[3px]'}`} />
+                <i aria-hidden className={`[grid-area:1/1] h-10 w-10 ${compact ? '-m-[5px]' : '-m-[3px]'}`} />
             </button>
             {open && (
                 <ElementPickOrigin.Provider key={`pick:${pickRound}`} value={{ appId: AppID.Journal, close: () => setOpen(false), onError: message => addToast(message, 'error') }}>

@@ -24,6 +24,7 @@ import {
 import { ElementPickOrigin, usePickDraft, usePickReopen } from '../../utils/elementPickSession';
 import CssCodeEditor from '../chat/CssCodeEditor';
 import BeautyConfirmDialog from '../share/BeautyConfirmDialog';
+import { tapArea } from '../chat/tapArea';
 
 const CSS_TEMPLATES = [
     {
@@ -397,34 +398,33 @@ export const ScheduleAppearanceHost: React.FC = () => {
 
 const ScheduleAppearanceButton: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
     const { activeApp } = useOS();
-    // 外面的 label 把空白边的点击转给按钮，点按区域变大而按钮本身不变；停住冒泡，免得同时触发外层卡片或日程行
     return (
-        <label className="grid p-1.5 -m-1.5 cursor-pointer" onPointerDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
-            <button
-                type="button"
-                className={`sully-schedule-settings grid place-items-center rounded-full border transition-all active:scale-90 ${
-                    compact ? 'w-7 h-7' : 'w-8 h-8'
-                }`}
-                style={{
-                    color: 'var(--schedule-text)',
-                    background: 'color-mix(in srgb, var(--schedule-text) 10%, transparent)',
-                    borderColor: 'var(--schedule-line)',
-                }}
-                onPointerDown={event => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                }}
-                onClick={event => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    openPanel(activeApp);
-                }}
-                aria-label="日程卡片设置"
-                title="日程卡片设置"
-            >
-                <GearSix size={compact ? 13 : 15} weight="bold" />
-            </button>
-        </label>
+        <button
+            type="button"
+            className={`sully-schedule-settings grid place-items-center rounded-full border transition-all active:scale-90 ${
+                compact ? 'w-7 h-7' : 'w-8 h-8'
+            }`}
+            style={{
+                color: 'var(--schedule-text)',
+                background: 'color-mix(in srgb, var(--schedule-text) 10%, transparent)',
+                borderColor: 'var(--schedule-line)',
+            }}
+            onPointerDown={event => {
+                event.preventDefault();
+                event.stopPropagation();
+            }}
+            onClick={event => {
+                event.preventDefault();
+                event.stopPropagation();
+                openPanel(activeApp);
+            }}
+            aria-label="日程卡片设置"
+            title="日程卡片设置"
+        >
+            {/* 图标和透明点按区域放同一格，按钮是网格布局，分两格会把图标顶偏 */}
+            <GearSix size={compact ? 13 : 15} weight="bold" className="[grid-area:1/1]" />
+            {tapArea('[grid-area:1/1] -mx-5 w-10 min-w-10')}
+        </button>
     );
 };
 
