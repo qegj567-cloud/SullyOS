@@ -673,7 +673,7 @@ const GuidebookApp: React.FC = () => {
     useEffect(() => {
         if (logsRef.current && (view === 'playing' || view === 'replay')) {
             setTimeout(() => {
-                logsRef.current?.scrollTo({ top: logsRef.current.scrollHeight, behavior: 'smooth' });
+                logsRef.current?.scrollTo?.({ top: logsRef.current.scrollHeight, behavior: 'smooth' });
             }, 100);
         }
     }, [session?.rounds, view]);
@@ -709,7 +709,8 @@ const GuidebookApp: React.FC = () => {
         },
     });
     useEffect(() => {
-        setTimeout(() => logsRef.current?.scrollTo({ top: logsRef.current.scrollHeight, behavior: 'smooth' }), 100);
+        const timer = setTimeout(() => logsRef.current?.scrollTo?.({ top: logsRef.current.scrollHeight, behavior: 'smooth' }), 100);
+        return () => clearTimeout(timer);
     }, [playGen.running, !!playGen.failure]);
 
     /** 把生成结果写进最新的存档。等待期间存档被删除、回合有增减或已经结算时不写入。 */
