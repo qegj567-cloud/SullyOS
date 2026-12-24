@@ -405,7 +405,6 @@ const FAQApp: React.FC = () => {
             {activeChangelog?.highlights ? (
                 <article className="flex-1 overflow-y-auto bg-[#faf7f2] px-6 py-8 text-slate-700">
                     <div className="mx-auto max-w-2xl space-y-7 pb-16">
-                        <p className="text-xs text-slate-500">{activeChangelog.date}</p>
                         {activeChangelog.highlights.map(item => <section key={item.title}>
                             <h2 className="text-lg font-bold text-slate-800">{item.title}</h2>
                             <p className="mt-2 text-sm leading-7">{item.text}</p>
