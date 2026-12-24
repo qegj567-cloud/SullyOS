@@ -70,6 +70,17 @@ it('包里的用户都在本机：列出覆盖的用户，用本机现在的名�
     expect(await character('u_first')).toMatchObject({ name: '备份' });
 });
 
+it('没改过名字的默认用户写成「默认用户」，目录里存成「用户」的也一样', async () => {
+    for (const name of ['默认用户', '用户']) {
+        const file = await prepare('full', [{ id: 'default', name }], [{ id: 'default', name }]);
+        await commitSpaceRows(await openSpaceDB('default'), { user_profile: [{ id: 'me', name: '用户' }] });
+        const { plans, done } = await restore(file);
+        await done;
+        expect(plans, name).toMatchObject([{ overwrite: [{ name: '默认用户' }] }]);
+        expect((plans[0] as any).overwrite[0], name).not.toHaveProperty('backupName');
+    }
+});
+
 it('部分不在本机：分开列出覆盖和新建的用户', async () => {
     const file = await prepare('full', [here, first], [here]);
     const { plans, done } = await restore(file);

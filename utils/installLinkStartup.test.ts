@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-// 真的挂载外壳：安装链接要等版本公告，但只等本次弹出的那一条（docs/custom-apps.md「启动参数」「通用链接」）。
+// 真的挂载外壳，看启动后几件事的先后：安装链接要等版本公告，但只等本次弹出的那一条（docs/custom-apps.md「启动参数」「通用链接」）；
+// 「恢复完成」提示关掉后才轮到公告，否则会被公告盖住。
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -38,6 +39,7 @@ vi.mock('@capacitor/app', () => ({ App: { addListener: async (name: string, list
     return { remove: async () => {} };
 } } }));
 const { acceptDeploymentNotice } = await import('./deploymentNotice');
+const { saveRestoreDamagedAssets } = await import('./backupImportPolicy');
 const { default: PhoneShell } = await import('../components/PhoneShell');
 
 let root: Root;
@@ -76,4 +78,16 @@ it('iOS 包的通用链接同样只等本次的公告', async () => {
     expect(os.openAppManagerToInstallLink).not.toHaveBeenCalled();
     await act(async () => closeButton()!.click());
     expect(os.openAppManagerToInstallLink.mock.calls).toEqual([[FINGERPRINT]]);
+});
+
+it('有「恢复完成」提示时先弹它，关掉后公告照常弹出', async () => {
+    saveRestoreDamagedAssets([], localStorage, [], { characters: 1, users: 0 });
+    await act(async () => root.render(createElement(PhoneShell)));
+    const confirm = () => Array.from(document.querySelectorAll('button')).find(node => node.textContent === '知道了');
+    await act(async () => { await vi.waitFor(() => expect(confirm()).toBeTruthy()); });
+    expect(document.body.textContent).toContain('1 个角色与本机角色不对应');
+    expect(closeButton()).toBeNull();
+    await act(async () => confirm()!.click());
+    await act(async () => { await vi.waitFor(() => expect(closeButton()).not.toBeNull()); });
+    expect(document.body.textContent).not.toContain('个角色与本机角色不对应');
 });

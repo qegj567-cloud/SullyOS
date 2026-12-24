@@ -38,7 +38,7 @@ import { indexSizeMatches } from './blobBytes';
 import { emptyThemeAsset, isTextAsset, mayBeTextAsset, readThemeSetting, restoreMediaAssets } from './backupMediaAssets';
 import { addOrFill, applyImagePatches, applyLocalImagePatches, createPatchReport, imagePatch, logPatchReport, isImagePatchStore, localImagePatches, type ImagePatch } from './backupImagePatch';
 import { createDamagedPictureGuard, assertBackupStillReadable, BackupCorruptError } from './backupFormat';
-import { listUserSpaces, SESSION_SPACE_ID, readSpaceLocal, writeSpaceLocal, rawSpaceStorage, isSharedSpaceKey, saveUserSpaces, sharedSettingForBackup, createSpaceStorage, prepareUserSpaceRestore, assertUserSpaceAvailable, isUserSpaceDeleted, isUserSpaceDeleting, storageKeys, type UserSpace } from './userSpaces';
+import { spaceDisplayName, listUserSpaces, SESSION_SPACE_ID, readSpaceLocal, writeSpaceLocal, rawSpaceStorage, isSharedSpaceKey, saveUserSpaces, sharedSettingForBackup, createSpaceStorage, prepareUserSpaceRestore, assertUserSpaceAvailable, isUserSpaceDeleted, isUserSpaceDeleting, storageKeys, type UserSpace } from './userSpaces';
 import { isDisposableLocalKey, parseLegacyCreatorDraftKey } from './localDocumentKeys';
 import { flushLocalDocuments, prepareLocalDocumentsForSpaces } from './localDocuments';
 import { collectLocalDocuments, documentEntries, filterBackupMirror, isChatDraft, isPortableDocument, mergeDiaryDrafts, musicCoverPatches, partitionCreatorDrafts, PENDING_DIARIES } from './localDocumentBackup';
@@ -436,8 +436,8 @@ async function writeUserSpaces(zip: BackupArchiveWriter<BackupArchiveFile | Nati
         const db = rescue ? await rescue.openMainDB(listed) : await openSpaceDB(listed.id);
         if (!db) continue;
         // 目录里当前用户的名字只在打开用户空间面板时同步，包里写个人档案里的，与界面显示一致。
-        const profileName = !rescue && listed.id === SESSION_SPACE_ID ? (await readSpaceRow(db, 'user_profile', 'me'))?.name : undefined;
-        const space = typeof profileName === 'string' && profileName.trim() ? { ...listed, name: profileName.trim() } : listed;
+        const space = rescue || listed.id !== SESSION_SPACE_ID ? listed
+            : { ...listed, name: spaceDisplayName((await readSpaceRow(db, 'user_profile', 'me'))?.name, listed.name) };
         const voiceIds = new Set<string>(), characterNames = new Map<string, string>();
         const acceptAssetKey = (id: IDBValidKey, as = mode) => typeof id !== 'string' || (as === 'text_only' ? mayBeTextAsset(id)
             : id !== 'ls_mirror_v1' && id !== 'user_spaces_catalog_v1'
@@ -968,12 +968,6 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
     };
     const unmatched: UnmatchedMedia = { characters: 0, users: absent.size };
     const hasPicture = (row: any) => /blobref:|"data:|__spaceDataURL/.test(JSON.stringify(row));
-    for (const space of manifest.spaces) if (absent.has(space?.id)) {
-        for (const path of space?.stores?.characters ?? []) {
-            const rows = JSON.parse(await zip.file(path)?.async('string') ?? '[]');
-            if (Array.isArray(rows)) unmatched.characters += rows.filter(hasPicture).length;
-        }
-    }
     for (const storedSpace of spaces) {
         if (!storedSpace?.local || Array.isArray(storedSpace.local) || typeof storedSpace.local !== 'object') throw new Error('用户空间目录无效');
         const space = { ...storedSpace, local: Object.create(null) as Record<string, string> };

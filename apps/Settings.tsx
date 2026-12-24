@@ -1679,8 +1679,7 @@ const Settings: React.FC = () => {
       try {
           await importSystem(file, { asNewUsers, confirmRestore: plan => confirmRestore(file.name, plan), confirmBackendRestore, confirmCanaryRestore, confirmLegacyEmotionApi });
       } catch (err: any) {
-          if (isBackupImportCancelled(err)) return;
-          console.error(err);
+          if (isBackupImportCancelled(err)) return; // 失败原因已由 importSystem 记进日志
           // 只上报归类后的固定枚举：报错原文（可能含文件路径/内容片段）只留在 console
           const rawMessage = String(err?.message || '');
           trackEvent('导入备份失败', {

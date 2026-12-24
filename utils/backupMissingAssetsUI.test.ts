@@ -10,7 +10,7 @@ import { handleLocalBack } from './localBackHandlers';
 const context = vi.hoisted(() => ({
     isDataLoaded: true, // 设置页要等数据读完才渲染
     apiConfig: { baseUrl: '', apiKey: '', model: '' }, theme: {}, realtimeConfig: {}, cloudBackupConfig: {}, characters: [], groups: [], userProfile: {},
-    apiPresets: [], availableModels: [], sysOperation: { status: 'idle' }, addToast: vi.fn(), exportSystem: vi.fn(), importSystem: vi.fn(),
+    apiPresets: [], availableModels: [], sysOperation: { status: 'idle' }, addToast: vi.fn(), showError: vi.fn(), exportSystem: vi.fn(), importSystem: vi.fn(),
 }));
 const share = vi.hoisted(() => vi.fn());
 vi.mock('../context/OSContext', () => ({ useOS: () => context }));
@@ -153,4 +153,17 @@ it('任务进行中不响应返回，结束后恢复', async () => {
     expect(handleLocalBack()).toBe(true);
     await act(async () => status.setSysOperation({ status: 'idle', message: '', progress: 0 }));
     expect(handleLocalBack()).toBe(false);
+});
+
+it('leaves logging a failed restore to importSystem, so one failure is one entry', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    context.importSystem.mockRejectedValue(new Error('媒体备份中的用户不在本机，请先导入对应的文字备份'));
+    await act(async () => root.render(createElement(Settings)));
+    const section = Array.from(host.querySelectorAll('section')).find(node => node.querySelector('h2')?.textContent === '备份与恢复')!;
+    await act(async () => section.querySelector('button')!.click());
+    const normal = host.querySelector('input[aria-label="迁入独立用户备份"]')!.previousElementSibling?.previousElementSibling as HTMLInputElement;
+    Object.defineProperty(normal, 'files', { value: [new File(['zip'], 'users.zip')], configurable: true });
+    await act(async () => normal.dispatchEvent(new Event('change', { bubbles: true })));
+    expect(context.showError).toHaveBeenCalledWith('导入失败', expect.stringContaining('媒体备份中的用户不在本机'));
+    expect(error).not.toHaveBeenCalled();
 });

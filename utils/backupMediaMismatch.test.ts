@@ -78,7 +78,7 @@ it.each([
     saveUserSpaces([{ id: 'default', name: '改过的名字' }]);
     if (journal) localStorage.setItem(SPACE_DELETIONS_KEY, journal);
     const { unmatched } = await restore(file);
-    expect(unmatched).toEqual([{ characters: 1, users: 1 }]);
+    expect(unmatched).toEqual([{ characters: 0, users: 1 }]); // 用户不在本机，它的角色不另外计数
     expect(await readSpaceRow(await openSpaceDB('default'), 'characters', 'char_default')).toMatchObject({ avatar: avatars.default });
     expect(listUserSpaces()).toEqual([{ id: 'default', name: '改过的名字' }]);
     expect(localStorage.getItem(SPACE_DELETIONS_KEY)).toBe(journal);

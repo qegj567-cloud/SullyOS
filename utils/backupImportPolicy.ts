@@ -247,7 +247,7 @@ export function readImportMarkerReport(storage?: Pick<Storage, 'getItem'>): Task
 export const RESTORE_DAMAGED_ASSETS_KEY = 'sullyos_notice_restore_damaged_assets_v1';
 const DAMAGED_ASSETS_KEPT = 200;
 
-/** 媒体包里有图片、本机没有对应记录的角色数和用户数（用户的角色也算在角色数里）。 */
+/** 媒体包里有图片、本机没有对应记录的角色数，和不在本机的用户数。角色只在本机有的用户里数。 */
 export interface UnmatchedMedia { characters: number; users: number }
 
 export interface RestoreDamagedAssets {

@@ -92,6 +92,11 @@ it('tells how many characters and users of a media archive had no match on this 
     const characters = await show();
     expect(characters).toContain('有 3 个角色与本机角色不对应，相关图片未恢复');
     expect(characters).not.toContain('个用户');
+    expect(characters).toContain('请使用同一时间导出的文字备份与媒体备份');
+    saveRestoreDamagedAssets([], localStorage, [], { characters: 0, users: 2 });
+    const users = await show();
+    expect(users).toContain('有 2 个用户不在本机，已跳过');
+    expect(users).not.toContain('请使用'); // 只有用户被跳过时没有要用户补做的事
     saveRestoreDamagedAssets([], localStorage, [], { characters: 2, users: 1 });
     expect(await show()).toContain('有 1 个用户不在本机，已跳过');
     expect(localStorage.getItem(RESTORE_DAMAGED_ASSETS_KEY)).toBeNull();

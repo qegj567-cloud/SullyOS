@@ -1,4 +1,4 @@
-import { isUserSpaceDeleted, listUserSpaces, SESSION_SPACE_ID, type UserSpace } from './userSpaces';
+import { isUserSpaceDeleted, listUserSpaces, SESSION_SPACE_ID, spaceDisplayName, type UserSpace } from './userSpaces';
 
 export type BackupMode = 'full' | 'text_only' | 'media_only';
 /** 会被覆盖的用户。name 是本机现在显示的名字；backupName 是包里的名字，两者不同时才有，恢复后以它为准。 */
@@ -20,8 +20,8 @@ type Manifest = { mode?: BackupMode; spaces?: Array<UserSpace & { imagePatches?:
 /** currentName 是当前用户个人档案里的名字：目录里那份只在打开用户空间面板时同步，可能还是旧的。 */
 export function planSpaceRestore(manifest: Manifest, currentName: string): BackupRestorePlan {
     const local = new Map(listUserSpaces().filter(space => !isUserSpaceDeleted(space.id))
-        .map(space => [space.id, space.id === SESSION_SPACE_ID && currentName.trim() || space.name]));
-    const spaces = Array.isArray(manifest.spaces) ? manifest.spaces.filter(space => space && typeof space.name === 'string') : [];
+        .map(space => [space.id, spaceDisplayName(space.id === SESSION_SPACE_ID && currentName, space.name)]));
+    const spaces = Array.isArray(manifest.spaces) ? manifest.spaces.filter(space => space && typeof space.name === 'string').map(space => ({ ...space, name: spaceDisplayName(space.name) })) : [];
     const present = spaces.filter(space => local.has(space.id));
     const absent = spaces.filter(space => !local.has(space.id)).map(space => space.name);
     const current = spaces.some(space => space.id === SESSION_SPACE_ID) ? undefined : local.get(SESSION_SPACE_ID) ?? currentName;
