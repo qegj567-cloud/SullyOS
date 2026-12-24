@@ -387,7 +387,7 @@ const AssetLibrary: React.FC<Props> = ({ assets, onChanged, onSelectAsset, isSel
                         {t}
                         {!selectMode && (
                           <button onClick={() => removeTag(asset.id, t)}
-                            className="text-slate-600 hover:text-red-400 hidden group-hover:inline ml-0.5">x</button>
+                            className="relative before:absolute before:-inset-y-1 before:-left-2 before:right-0 before:content-[''] self-stretch px-1 -mr-1 text-slate-400 hover:text-red-400 inline-flex items-center [@media(hover:hover)]:hidden [@media(hover:hover)]:group-hover:inline-flex">x</button>
                         )}
                       </span>
                     ))}

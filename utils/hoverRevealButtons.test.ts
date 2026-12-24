@@ -5,7 +5,7 @@ import { expect, it } from 'vitest';
 // iOS 会把可点卡片上的第一次点按当成悬停：只要有按钮因此浮现，这次点击就不派发，卡片要点两次才打开。
 // 悬停浮现的按钮一律写在 [@media(hover:hover)] 里，见 docs/ui-conventions.md「三、控件」。
 // 名单里的按钮所在的容器本身不可点，不会吃掉打开动作。
-const CONTAINER_NOT_CLICKABLE: Record<string, number> = { 'apps/GameApp.tsx': 4, 'apps/pixelHome/AssetLibrary.tsx': 1 };
+const CONTAINER_NOT_CLICKABLE: Record<string, number> = { 'apps/GameApp.tsx': 4 };
 
 const BUTTON_CLASS = /<button\b(?:(?!<\/button|<button)[\s\S]){0,600}?className=(?:"([^"]*)"|\{`([^`]*)`\})/g;
 const REVEAL = /(?:^|\s)(?:sm:)?group-hover:(?:opacity-100|flex|block|inline)\b/;
