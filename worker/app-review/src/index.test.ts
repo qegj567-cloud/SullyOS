@@ -101,7 +101,7 @@ describe('通过审核', () => {
         const expected = await customAppFingerprint(await readCustomAppPackage(new Blob([zip])));
         expect(value).toEqual({
             fingerprint: expected, appId: 'demo.app', name: '小工具', version: '1.0.0', author: '小明', description: '一个小工具',
-            authorId: AUTHOR, postUrl: null, clearedPostUrl: null, public: false, autoPublish: false, installUrl: `https://friedsully.com/?install-app=${expected}`, already: false,
+            authorId: AUTHOR, postUrl: null, clearedPostUrl: null, public: false, listed: false, autoPublish: false, installUrl: `https://friedsully.com/?install-app=${expected}`, already: false,
             contentFlags: [], screenshots: [],
         });
         expect(f.fetch.mock.calls[0][0]).toBe(ATTACHMENT);
@@ -417,7 +417,7 @@ describe('浏览页目录与展示同意', () => {
 
         const { res, value } = await f.consent('demo.app', true);
         expect(res.status).toBe(200);
-        expect(value).toEqual({ appId: 'demo.app', name: '小工具', public: true, listed: true });
+        expect(value).toEqual({ appId: 'demo.app', name: '小工具', public: true, listed: true, revoked: false });
         const row = f.db.prepare('SELECT zip_bytes, approved_at FROM apps WHERE fingerprint = ?').get(first) as { zip_bytes: number; approved_at: number };
         expect((await f.catalog()).value).toEqual({ v: 1, apps: [{
             fingerprint: first, appId: 'demo.app', name: '小工具', version: '1.0.0', author: '小明', description: '一个小工具',
@@ -436,7 +436,7 @@ describe('浏览页目录与展示同意', () => {
         // 最新版本被撤销：不退回去展示旧版本
         await f.revoke(second.value.fingerprint as string);
         expect((await f.catalog()).value.apps).toEqual([]);
-        expect((await f.consent('demo.app', true)).value.listed).toBe(false);
+        expect((await f.consent('demo.app', true)).value).toMatchObject({ listed: false, revoked: true });
     });
 
     it('同意按作者记：别人用同一个标识的版本不沾这份同意，也改不了别人的；撤回后从目录消失', async () => {
@@ -457,7 +457,7 @@ describe('浏览页目录与展示同意', () => {
             expect((await f.admin('/admin/set-consent', body)).res.status).toBe(400);
         }
 
-        expect((await f.consent('demo.app', false)).value).toEqual({ appId: 'demo.app', name: '小工具', public: false, listed: false });
+        expect((await f.consent('demo.app', false)).value).toEqual({ appId: 'demo.app', name: '小工具', public: false, listed: false, revoked: false });
         expect((await f.catalog()).value.apps.map(app => app.fingerprint)).toEqual([another]);
         expect(f.db.prepare('SELECT app_id FROM app_consents').all().map(row => (row as { app_id: string }).app_id)).toEqual(['other.app']);
     });
@@ -466,11 +466,21 @@ describe('浏览页目录与展示同意', () => {
         const f = fixture();
         const mine = await f.approveZip(await zipOf('console.log(1)'));
         await new Promise(resolve => setTimeout(resolve, 2));
-        await f.approveZip(await zipOf('console.log(2)', { version: '9.0.0' }), { authorId: '111111' });
-        await f.consent('demo.app', true, '111111');
+        const theirs = await f.approveZip(await zipOf('console.log(2)', { version: '9.0.0' }), { authorId: '111111' });
+        const listed = async (author: string) => ((await f.admin(`/admin/lookup?author=${author}`)).value.results as Array<Record<string, unknown>>)
+            .map(row => [row.publicListing, row.listed]);
+        // 同意照记，但如实说没有列出来，不能让作者以为已经在展示
+        expect((await f.consent('demo.app', true, '111111')).value).toMatchObject({ public: true, listed: false, revoked: false });
         expect((await f.catalog()).value.apps).toEqual([]);
-        await f.consent('demo.app', true);
+        expect(await listed('111111')).toEqual([[1, 0]]);
+        expect((await f.consent('demo.app', true)).value).toMatchObject({ public: true, listed: true });
         expect((await f.catalog()).value.apps.map(app => app.fingerprint)).toEqual([mine]);
+        expect([await listed(AUTHOR), await listed('111111')]).toEqual([[[1, 1]], [[1, 0]]]);
+        f.serve(await zipOf('console.log(2)', { version: '9.0.0' }));
+        expect((await f.approve({ authorId: '111111' })).value).toMatchObject({ fingerprint: theirs, public: true, listed: false });
+        // 带标签的在另一栏，也算列出来了
+        await f.setFlags(mine, ['adult']);
+        expect(await listed(AUTHOR)).toEqual([[1, 1]]);
     });
 
     it('同一个包换个作者重新送审被拒，登记的作者和同意都不变', async () => {
@@ -1130,6 +1140,37 @@ describe('作者删除 App', () => {
 
         // 再删一次：没有可撤的，照样回帖子让机器人重试改首楼
         expect((await remove(f)).value).toMatchObject({ count: 0, postUrls: [POST] });
+    });
+
+    it('最新版本已被审核人撤销的，删除后也不再列给作者；登记和撤销原因照旧，之后有版本过审就重新列出', async () => {
+        const f = fixture();
+        const mine = async () => ((await f.admin(`/admin/lookup?author=${AUTHOR}`)).value.results as Array<Record<string, unknown>>).map(row => row.fingerprint);
+        const old = await f.approveZip(await zipOf('console.log(1)'));
+        const latest = await f.approveZip(await zipOf('console.log(2)', { version: '1.1.0' }));
+        await f.revoke(latest, '有暗门');
+        expect(await mine()).toEqual([latest]);
+        expect((await remove(f)).value).toMatchObject({ count: 1 });
+        expect(await mine()).toEqual([]);
+        expect((await f.list()).value.revoked).toEqual({ [old]: '作者已删除此应用', [latest]: '有暗门' });
+        expect((await f.admin('/admin/lookup?q=demo.app')).value.results).toHaveLength(2); // 审核人照样查得到
+        await f.revoke(old, '审核人补写的原因');
+        expect(await mine()).toEqual([]);
+        // 同一个包重新通过、或者新版本通过
+        await f.approveZip(await zipOf('console.log(2)', { version: '1.1.0' }));
+        expect(await mine()).toEqual([latest]);
+        await remove(f);
+        const next = await f.approveZip(await zipOf('console.log(3)', { version: '1.2.0' }));
+        expect(await mine()).toEqual([next]);
+    });
+
+    it('加删除时间这一列之前删掉的，升级后仍然不列', async () => {
+        const f = fixture({ migrations: MIGRATIONS.indexOf('0010_app_deleted.sql') });
+        const insert = f.db.prepare(`INSERT INTO apps (fingerprint, app_id, name, version, author, description, code_sha256, zip_bytes, status, revoke_reason, author_discord_id, reviewer_discord_id, approved_at)
+            VALUES (?, ?, '小工具', '1.0.0', '小明', '', '', 1, 'revoked', ?, ?, '1', 1)`);
+        insert.run('a'.repeat(64), 'gone.app', '作者已删除此应用', AUTHOR);
+        insert.run('b'.repeat(64), 'kept.app', '有暗门', AUTHOR);
+        migrate(f.db, '0010_app_deleted.sql');
+        expect(((await f.admin(`/admin/lookup?author=${AUTHOR}`)).value.results as Array<Record<string, unknown>>).map(row => row.appId)).toEqual(['kept.app']);
     });
 
     it('删 R2 失败时照样完成撤销并标出来', async () => {

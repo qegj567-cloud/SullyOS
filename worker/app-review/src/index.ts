@@ -340,11 +340,12 @@ interface Files {
     upload: Upload | null;
 }
 
-interface Upload { id: string; view_key: string; kind: string; screenshots: number; files: string | null }
+interface Upload { id: string; view_key: string; kind: string; screenshots: number; files: string | null; created_at: number }
 
 /**
  * 请求里带 uploadId 的取应用里上传的那组，要求是这个作者自己的；否则取 attachmentUrl、screenshotUrls 两处 Discord 附件。
  * 待审的文件最多放到送审记录清掉为止，取不到回 404，机器人据此让作者重新上传。
+ * 提交过的（已锁定）放宽到 22 小时，比定时清理的一天早一点，免得刚登记就被清掉：隔得久了才重试的也要认得出上一次，否则作者重新上传会多出一条审核消息。
  */
 async function filesOf(body: Record<string, unknown>, kind: 'package' | 'screenshots', env: Env, deps: Deps): Promise<Files | Response> {
     if (body.uploadId === undefined || body.uploadId === null) {
@@ -358,9 +359,9 @@ async function filesOf(body: Record<string, unknown>, kind: 'package' | 'screens
         };
     }
     const upload = typeof body.uploadId === 'string' ? await env.DB.prepare(`
-        SELECT id, view_key, kind, screenshots, files FROM uploads u
-        WHERE id = ? AND author_discord_id = ? AND kind = ? AND (created_at >= ? OR EXISTS (SELECT 1 FROM submissions s WHERE s.upload_id = u.id))
-    `).bind(body.uploadId, discordId(body.authorId), kind, Date.now() - UPLOAD_TTL_MS).first<Upload>() : null;
+        SELECT id, view_key, kind, screenshots, files, created_at FROM uploads u
+        WHERE id = ? AND author_discord_id = ? AND kind = ? AND (created_at >= CASE WHEN files IS NULL THEN ? ELSE ? END OR EXISTS (SELECT 1 FROM submissions s WHERE s.upload_id = u.id))
+    `).bind(body.uploadId, discordId(body.authorId), kind, Date.now() - UPLOAD_TTL_MS, Date.now() - DAY_MS + UPLOAD_TTL_MS).first<Upload>() : null;
     if (!upload) return json(404, { code: 'upload_expired', error: '上传已过期，请重新提交' });
     const load = async (name: string, what: string) => {
         const object = await env.PACKAGES.get(uploadKey(upload.id, name));
@@ -386,11 +387,16 @@ async function settleUpload(env: Env, files: Files, hashes: string[], lock: bool
     return row?.files === text ? null : json(409, { code: 'upload_changed', error: '文件与送审时的不一致，请重新上传' });
 }
 
-/** 给机器人转到审核频道用的：文件在哪看、多大。地址里的编号不给作者。 */
+/**
+ * 给机器人转到审核频道用的：文件在哪看、多大。地址里的编号不给作者。
+ * retrySince：这组文件以前就提交过（已经锁定）时是凭单的时间，否则 null。上一次的审核消息可能已经发出、只是没登记上，
+ * 机器人要先从这个时间往后找一遍，找不到才发新的。
+ */
 const uploadInfo = (upload: Upload, packageBytes: number | null, shots: Screenshot[]) => ({
     view: `/uploads/view/${upload.view_key}`,
     packageBytes,
     screenshots: shots.map(shot => ({ bytes: shot.bytes.byteLength, contentType: shot.contentType })),
+    retrySince: upload.files === null ? null : upload.created_at,
 });
 
 /** 取包、校验、算指纹。approve 和 inspect 共用；不合规时返回要回给机器人的响应。 */
@@ -526,14 +532,16 @@ async function handleInspect(request: Request, env: Env, deps: Deps): Promise<Re
 
 /**
  * 这个作者这次送审这个包时写的更新内容。机器人先调 approve、生效后才把送审记成已通过，所以还没处理的也算；
- * 只看最近那条：同一个包退回后重新送审、这次没写的，不翻出退回那次写的。
+ * messageId 是审核人点的那条送审消息，只取它登记的：同一个包另有一条带别的文字的，审核人没看过，不能跟着公开。
+ * 没带 messageId 的只看最近那条：同一个包退回后重新送审、这次没写的，不翻出退回那次写的。
  */
-async function submittedNotes(env: Env, fingerprint: string, authorId: string | null): Promise<string | null> {
+async function submittedNotes(env: Env, fingerprint: string, authorId: string | null, messageId: string | null): Promise<string | null> {
     const row = await env.DB.prepare(`
         SELECT notes FROM submissions
         WHERE fingerprint = ? AND author_discord_id = ? AND kind = 'package' AND (decision IS NULL OR decision = 'approved')
+          AND message_id = COALESCE(?, message_id)
         ORDER BY created_at DESC LIMIT 1
-    `).bind(fingerprint, authorId).first<{ notes: string | null }>();
+    `).bind(fingerprint, authorId, messageId).first<{ notes: string | null }>();
     return row?.notes?.replace(BIDI_CONTROLS, '') ?? null;
 }
 
@@ -545,6 +553,7 @@ async function handleApprove(request: Request, env: Env, deps: Deps): Promise<Re
     const body = await readJson(request);
     const reviewerId = discordId(body.reviewerId);
     const authorId = body.authorId === undefined || body.authorId === null ? null : discordId(body.authorId);
+    const messageId = body.messageId === undefined || body.messageId === null ? null : discordId(body.messageId);
     const files = await filesOf(body, 'package', env, deps);
     if (files instanceof Response) return files;
     // 缺省是普通全平台过审；重新通过同一个包时按这次给的整组覆盖
@@ -590,7 +599,7 @@ async function handleApprove(request: Request, env: Env, deps: Deps): Promise<Re
         return json(500, { error: 'App 包保存失败，请重试' });
     }
     const now = Date.now();
-    const updateNotes = await submittedNotes(env, fingerprint, effectiveAuthor);
+    const updateNotes = await submittedNotes(env, fingerprint, effectiveAuthor, messageId);
     let replaced: string[] = [];
     try {
         const results = await env.DB.batch([
@@ -599,7 +608,7 @@ async function handleApprove(request: Request, env: Env, deps: Deps): Promise<Re
                                   author_discord_id, reviewer_discord_id, approved_at, content_flags, permissions, required_permissions, update_notes)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'reviewed', ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (fingerprint) DO UPDATE SET
-                    status = 'reviewed', revoke_reason = NULL, revoker_discord_id = NULL, revoked_at = NULL,
+                    status = 'reviewed', revoke_reason = NULL, revoker_discord_id = NULL, revoked_at = NULL, deleted_at = NULL,
                     zip_bytes = excluded.zip_bytes,
                     content_flags = excluded.content_flags,
                     post_url = CASE WHEN ? THEN NULL ELSE apps.post_url END,
@@ -645,6 +654,8 @@ async function handleApprove(request: Request, env: Env, deps: Deps): Promise<Re
         clearedPostUrl,
         // 作者是否已同意这个 App 在浏览页展示（同一标识的旧版本同意过的，新版本跟着算）
         public: Boolean(consent),
+        // 现在目录里有没有这一版。同意了但标识由别人先登记的，不会列出来
+        listed: await isListed(env, fingerprint),
         // 作者开了自动发布的，机器人接着就发到论坛
         autoPublish: Boolean(autoPublish),
         installUrl: `${siteUrl}/?install-app=${fingerprint}`,
@@ -653,6 +664,11 @@ async function handleApprove(request: Request, env: Env, deps: Deps): Promise<Re
         screenshots: await currentScreenshots(env, manifest.id, effectiveAuthor),
     });
 }
+
+/** 这一版现在在不在应用市场的目录里。直接看拼好的目录，和用户看到的一致，不把「列什么」的规则再写一遍。 */
+const LISTED = '(SELECT instr(body, ?1) > 0 FROM catalog WHERE id = 1)';
+const isListed = async (env: Env, fingerprint: string) =>
+    Boolean((await env.DB.prepare(`SELECT ${LISTED} AS listed`).bind(fingerprint).first<{ listed: number | null }>())?.listed);
 
 function fingerprintOf(value: unknown): string {
     if (typeof value !== 'string' || !FINGERPRINT_PATTERN.test(value)) throw new BadRequest('指纹应是 64 位小写十六进制');
@@ -743,10 +759,7 @@ async function handleSetConsent(request: Request, env: Env): Promise<Response> {
     const authorId = discordId(body.authorId);
     if (typeof body.public !== 'boolean') throw new BadRequest('public 应是 true 或 false');
 
-    const latest = await env.DB.prepare(`
-        SELECT name, status FROM apps WHERE app_id = ? AND author_discord_id = ?
-        ORDER BY approved_at DESC, fingerprint LIMIT 1
-    `).bind(appId, authorId).first<{ name: string; status: string }>();
+    const latest = await latestVersion(env, appId, authorId);
     if (!latest) return json(404, { code: 'app_not_found', error: '未找到该作者登记的此 App' });
     await env.DB.batch([
         body.public
@@ -755,8 +768,8 @@ async function handleSetConsent(request: Request, env: Env): Promise<Response> {
             : env.DB.prepare('DELETE FROM app_consents WHERE app_id = ? AND author_discord_id = ?').bind(appId, authorId),
         rebuildCatalog(env.DB),
     ]);
-    // listed：现在目录里有没有它。同意了但最新版本已被撤销的，目录里没有
-    return json(200, { appId, name: latest.name, public: body.public, listed: body.public && latest.status === 'reviewed' });
+    // listed：现在目录里有没有它。同意了也可能没有：最新版本已被撤销（revoked），或者标识由别人先登记
+    return json(200, { appId, name: latest.name, public: body.public, listed: await isListed(env, latest.fingerprint), revoked: latest.status !== 'reviewed' });
 }
 
 /** 作者开关「过审后自动发布到论坛」。这里只记设置，发帖由机器人在通过之后做；目录和名单里没有它，不用重拼。 */
@@ -987,7 +1000,7 @@ const AUTHOR_DELETED_REASON = '作者已删除此应用';
  * 作者删除自己的 App：这个作者名下这个标识所有还在过审状态的版本改成撤销（原因写「作者已删除此应用」，
  * 装了的人打开时看到撤销提示，可以导出数据），同时删掉截图、同意展示、改过的简介和更新内容，重拼名单和目录；
  * 再删托管的包、图标和没人再用的截图。登记行留着（名字、版本、代码指纹），举报和查询还对得上。
- * 之前已被审核人撤销的版本保留原来的撤销原因。删文件按这个 App 名下所有版本删，上次没删干净的再删一次就清掉。
+ * 之前已被审核人撤销的版本保留原来的撤销原因，所以另记 deleted_at，作者的列表按它判断删没删。删文件按这个 App 名下所有版本删，上次没删干净的再删一次就清掉。
  */
 async function handleDeleteApp(request: Request, env: Env): Promise<Response> {
     const body = await readJson(request);
@@ -1008,7 +1021,7 @@ async function handleDeleteApp(request: Request, env: Env): Promise<Response> {
         owned('DELETE FROM app_consents WHERE app_id = ? AND author_discord_id = ?'),
         owned('DELETE FROM app_descriptions WHERE app_id = ? AND author_discord_id = ?'),
         owned('DELETE FROM app_auto_publish WHERE app_id = ? AND author_discord_id = ?'),
-        owned('UPDATE apps SET update_notes = NULL WHERE app_id = ? AND author_discord_id = ?'),
+        env.DB.prepare('UPDATE apps SET update_notes = NULL, deleted_at = ? WHERE app_id = ? AND author_discord_id = ?').bind(Date.now(), appId, authorId),
         rebuildList(env.DB),
         rebuildCatalog(env.DB),
     ]);
@@ -1046,7 +1059,8 @@ async function handleLookup(url: URL, env: Env): Promise<Response> {
         where = 'post_url = ?1';
         arg = post;
     } else if (author !== null) {
-        where = `author_discord_id = ?1 AND revoke_reason IS NOT '${AUTHOR_DELETED_REASON}' AND fingerprint = (
+        // 有 deleted_at 之前删掉的，只能按撤销原因认
+        where = `author_discord_id = ?1 AND deleted_at IS NULL AND revoke_reason IS NOT '${AUTHOR_DELETED_REASON}' AND fingerprint = (
             SELECT latest.fingerprint FROM apps latest WHERE latest.app_id = apps.app_id AND latest.author_discord_id = ?1
             ORDER BY latest.approved_at DESC, latest.fingerprint LIMIT 1)`;
         arg = discordId(author);
@@ -1061,6 +1075,7 @@ async function handleLookup(url: URL, env: Env): Promise<Response> {
                status, content_flags AS contentFlags, revoke_reason AS revokeReason, post_url AS postUrl, author_discord_id AS authorDiscordId,
                reviewer_discord_id AS reviewerDiscordId, revoker_discord_id AS revokerDiscordId,
                EXISTS (SELECT 1 FROM app_consents c WHERE c.app_id = apps.app_id AND c.author_discord_id = apps.author_discord_id) AS publicListing,
+               ${LISTED.replace('?1', 'apps.fingerprint')} AS listed,
                EXISTS (SELECT 1 FROM app_auto_publish p WHERE p.app_id = apps.app_id AND p.author_discord_id = apps.author_discord_id) AS autoPublish,
                approved_at AS approvedAt, revoked_at AS revokedAt,
                COALESCE(update_notes, (SELECT s.notes FROM submissions s
@@ -1114,6 +1129,7 @@ async function handleSubmissionState(url: URL, env: Env): Promise<Response> {
 /**
  * 记一条已经转到审核频道的送审。送的是包时，这个作者同一个 App 还没审的旧包一并标成失效，消息 ID 在 superseded 带回。
  * keep 是机器人正在处理的消息（审核人刚点了通过），不标。
+ * 消息发出后没登记上、审核人先处理了的，那条只有结果没有作者：补登记时把作者等填上，结果不动。
  */
 async function handleSubmissionAdd(request: Request, env: Env): Promise<Response> {
     const body = await readJson(request);
@@ -1126,6 +1142,9 @@ async function handleSubmissionAdd(request: Request, env: Env): Promise<Response
         env.DB.prepare(`
             INSERT INTO submissions (message_id, kind, author_discord_id, app_id, name, version, fingerprint, notes, created_at, upload_id)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (message_id) DO UPDATE SET kind = excluded.kind, author_discord_id = excluded.author_discord_id, app_id = excluded.app_id,
+                name = excluded.name, version = excluded.version, fingerprint = excluded.fingerprint, notes = excluded.notes, upload_id = excluded.upload_id
+                WHERE submissions.author_discord_id IS NULL
         `).bind(messageId, body.kind, authorId, appId, optionalText(body.name, 100), optionalText(body.version, 100), fingerprint,
             optionalText(body.notes, 500), Date.now(), optionalText(body.uploadId, 32)),
         ...(body.kind === 'package' ? [env.DB.prepare(`

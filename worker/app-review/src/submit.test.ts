@@ -124,7 +124,7 @@ describe('Discord 登录', () => {
         expect((await f.callback('1.a.b')).res.status).toBe(503);
     });
 
-    it('走通：核对码两边一致，点确认之前一直是 pending，结果只给一次', async () => {
+    it('走通：核对码两边一致，点确认之前一直是 pending，确认后拿到凭证', async () => {
         const f = submitFixture();
         const before = Date.now();
         const { loginId, loginUrl, code, expiresAt, state } = await f.start();
@@ -148,8 +148,45 @@ describe('Discord 登录', () => {
         expect(done).toEqual({ status: 'done', credential: expect.stringMatching(SESSION_PATTERN), expiresAt: expect.any(Number), user: { name: '小明' } });
         expect(done.expiresAt).toBeGreaterThanOrEqual(before + 7 * DAY_MS);
         expect(await f.session(done.credential)).toBe(AUTHOR);
-        expect(await f.result(loginId)).toEqual({ status: 'pending' });
         expect(f.count('sessions')).toBe(1);
+    });
+
+    it('回音丢了可以再取：10 分钟内每次都是同一张凭证，不多发、不延期；账号在第一次取走时就删', async () => {
+        const f = submitFixture();
+        const { loginId, state } = await f.start();
+        await f.confirm(f.confirmValue((await f.callback(state)).html));
+        const [first, second] = await Promise.all([f.result(loginId), f.result(loginId)]);
+        expect(first.status).toBe('done');
+        expect([second.credential, second.expiresAt]).toEqual([first.credential, first.expiresAt]);
+        later(5 * MINUTE_MS);
+        // 名称不留着，再取时是空的
+        expect(await f.result(loginId)).toEqual({ ...first, user: { name: '' } });
+        expect(f.count('sessions')).toBe(1);
+        expect(f.db.prepare('SELECT status, discord_id, name FROM logins').all()).toEqual([{ status: 'used', discord_id: null, name: null }]);
+        later(5 * MINUTE_MS + 1000);
+        expect(await f.result(loginId)).toEqual({ status: 'expired' });
+        expect(await f.session(first.credential)).toBe(AUTHOR);
+    });
+
+    it('退出登录之后，原来的编号取不回凭证，也不会让它重新生效', async () => {
+        const f = submitFixture();
+        const { loginId, state } = await f.start();
+        await f.confirm(f.confirmValue((await f.callback(state)).html));
+        const { credential } = await f.result(loginId);
+        await f.session(credential, true);
+        expect(await f.result(loginId)).toEqual({ status: 'expired' });
+        expect(await f.session(credential)).toBeNull();
+        expect(f.count('sessions')).toBe(0);
+    });
+
+    it('凭证没写进库时登录不作废，再取一次就能拿到', async () => {
+        const f = submitFixture();
+        const { loginId, state } = await f.start();
+        await f.confirm(f.confirmValue((await f.callback(state)).html));
+        f.db.exec('ALTER TABLE sessions RENAME TO gone');
+        expect((await f.app('POST', '/login/result', JSON.stringify({ loginId }))).res.status).toBe(502);
+        f.db.exec('ALTER TABLE gone RENAME TO sessions');
+        expect((await f.result(loginId)).status).toBe('done');
     });
 
     it('每次发起的编号、核对码都不同，别人的编号取不到结果', async () => {
@@ -164,7 +201,7 @@ describe('Discord 登录', () => {
         expect((await f.result(mine.loginId)).status).toBe('done');
     });
 
-    it('在确认页取消、在 Discord 那边拒绝，都得到 denied，只给一次', async () => {
+    it('在确认页取消、在 Discord 那边拒绝，都得到 denied，回音丢了再问也一样', async () => {
         const f = submitFixture();
         const cancelled = await f.start();
         const confirm = f.confirmValue((await f.callback(cancelled.state)).html);
@@ -175,9 +212,10 @@ describe('Discord 登录', () => {
         expect((await f.callback(refused.state, 'error=access_denied')).html).toContain('已取消登录');
         for (const { loginId } of [cancelled, refused]) {
             expect(await f.result(loginId)).toEqual({ status: 'denied' });
-            expect(await f.result(loginId)).toEqual({ status: 'pending' });
+            expect(await f.result(loginId)).toEqual({ status: 'denied' });
         }
         expect(f.count('sessions')).toBe(0);
+        expect(f.dump()).not.toContain(AUTHOR); // 问过一次，账号就从登录记录里删掉
     });
 
     it('state 改动任何一段都 400，不去找 Discord，也不留记录', async () => {
@@ -470,16 +508,18 @@ describe('上传文件', () => {
 });
 
 describe('用上传的文件送审', () => {
-    it('inspect 的结果和走 Discord 附件的一样，另带文件大小和查看地址；再验一次结果相同，不存包', async () => {
+    it('inspect 的结果和走 Discord 附件的一样，另带文件大小和查看地址；再验一次只多出凭单的时间，不存包', async () => {
         const f = submitFixture();
         const zip = await zipOf('parent.sullyMenu()\n');
         const id = await f.uploaded(zip, [PNG, JPEG]);
         const { res, value } = await f.inspect(id);
         expect(res.status).toBe(200);
         const { upload, package: pkg, ...rest } = value as Json;
-        expect(upload).toEqual({ view: expect.any(String), packageBytes: zip.byteLength, screenshots: [{ bytes: PNG.byteLength, contentType: 'image/png' }, { bytes: JPEG.byteLength, contentType: 'image/jpeg' }] });
+        expect(upload).toEqual({ view: expect.any(String), packageBytes: zip.byteLength, screenshots: [{ bytes: PNG.byteLength, contentType: 'image/png' }, { bytes: JPEG.byteLength, contentType: 'image/jpeg' }], retrySince: null });
         expect(pkg).toEqual({ manifest: expect.objectContaining({ id: 'demo.app', version: '1.0.0' }), zip: zip.byteLength, code: 'parent.sullyMenu()\n'.length, menu: true });
-        expect((await f.inspect(id)).value).toEqual(value);
+        // 不是第一次提交：机器人据此在审核频道里找上一次发出去的消息
+        const { created_at: createdAt } = f.db.prepare('SELECT created_at FROM uploads').get() as { created_at: number };
+        expect((await f.inspect(id)).value).toEqual({ ...value, upload: { ...upload, retrySince: createdAt } });
         expect(f.uploadFiles()).toHaveLength(f.objects.size);
 
         f.fetch.mockImplementation(async () => new Response(zip, { status: 200 }));
@@ -518,6 +558,17 @@ describe('用上传的文件送审', () => {
         }
         expect(f.objects.get(`uploads/${id}/package`)).toEqual(zip);
         expect(f.objects.get(`uploads/${id}/shot-1`)).toEqual(PNG);
+    });
+
+    it('提交过的凭单过了 2 小时照样能重试，到 22 小时为止；没提交过的不行', async () => {
+        const f = submitFixture();
+        const [locked, fresh] = [await f.uploaded(await zipOf()), await f.uploaded(await zipOf())];
+        await f.inspect(locked);
+        later(3 * 60 * MINUTE_MS);
+        expect((await f.inspect(locked)).value).toMatchObject({ upload: { retrySince: expect.any(Number) } });
+        expect((await f.inspect(fresh)).value.code).toBe('upload_expired');
+        later(19 * 60 * MINUTE_MS + 1000);
+        expect((await f.inspect(locked)).value.code).toBe('upload_expired');
     });
 
     it('包不合规时 inspect 回原因，不锁定，可以改了重传', async () => {
@@ -614,10 +665,10 @@ describe('用上传的文件送审', () => {
         expect((await change(packageId, false)).res.status).toBe(404);
         const checked = await change(id, false);
         expect(checked.value).toEqual({ appId: 'demo.app', name: '小工具', count: 2, upload: {
-            view: expect.stringMatching(/^\/uploads\/view\//), packageBytes: null,
+            view: expect.stringMatching(/^\/uploads\/view\//), packageBytes: null, retrySince: null,
             screenshots: [{ bytes: pngShot(2).byteLength, contentType: 'image/png' }, { bytes: JPEG.byteLength, contentType: 'image/jpeg' }],
         } });
-        expect((await change(id, false)).value).toEqual(checked.value);
+        expect((await change(id, false)).value).toMatchObject({ upload: { view: (checked.value as Json).upload.view, retrySince: expect.any(Number) } });
         expect((await f.put(id, 'shot-1', PNG)).value.error).toBe('upload_locked');
 
         f.objects.set(`uploads/${id}/shot-2`, WEBP);
@@ -651,6 +702,34 @@ describe('应用里看的送审记录', () => {
         // 换一张凭单才算新的送审；没有凭单的（Discord 里送的）不受影响
         expect((await f.submission({ messageId: '3', uploadId: 'c'.repeat(32) })).value).toEqual({ superseded: ['1'] });
         for (const messageId of ['4', '5']) expect((await f.submission({ messageId, appId: 'other.app' })).res.status).toBe(200);
+    });
+
+    it('审核人先处理了还没登记的消息：之后补登记不报错，结果保留，作者看得到', async () => {
+        const f = submitFixture();
+        await f.submission({ messageId: '1', version: '0.9.0' });
+        await f.decide('2', 'rejected', '请去掉混淆');
+        expect((await f.submission({ messageId: '2', uploadId: 'b'.repeat(32), notes: '更新' })).value).toEqual({ superseded: ['1'] });
+        expect((await f.history()).find(row => row.id === '2')).toMatchObject({ status: 'rejected', note: '请去掉混淆', version: '1.0.0', text: '更新' });
+        // 登记过的不会被另一条改掉
+        await f.submission({ messageId: '2', authorId: OTHER, version: '6.6.6' });
+        expect((await f.history()).find(row => row.id === '2')).toMatchObject({ version: '1.0.0' });
+        expect(await f.history(OTHER)).toEqual([]);
+    });
+
+    it('同一个包另有一条送审时，通过哪条就公开哪条写的更新内容；没登记的那条不借用别人的', async () => {
+        const f = submitFixture();
+        const [first, second] = [await f.uploaded(await zipOf()), await f.uploaded(await zipOf())];
+        const fingerprint = (await f.inspect(first)).value.fingerprint as string;
+        await f.inspect(second);
+        await f.submission({ messageId: '1', fingerprint, uploadId: first, notes: '审过的文字' });
+        await f.submission({ messageId: '2', fingerprint, uploadId: second, notes: '没审过的文字', keep: ['1'] });
+        const notesAfter = async (messageId: string) => {
+            expect((await f.admin('/admin/approve', { uploadId: first, authorId: AUTHOR, reviewerId: REVIEWER, messageId })).res.status).toBe(200);
+            return (f.db.prepare('SELECT update_notes FROM apps').get() as { update_notes: string | null }).update_notes;
+        };
+        expect(await notesAfter('404')).toBeNull();
+        expect(await notesAfter('1')).toBe('审过的文字');
+        expect((await f.admin('/admin/approve', { uploadId: first, authorId: AUTHOR, reviewerId: REVIEWER, messageId: 'x' })).res.status).toBe(400);
     });
 
     it('处理结果带附言和时间，只认第一次；历史只有本人的，新的在前，最多 20 条', async () => {

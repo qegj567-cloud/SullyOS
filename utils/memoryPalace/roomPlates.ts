@@ -20,6 +20,7 @@ import { ContextBuilder } from '../context';
  */
 
 import { readMaintenanceSettings } from './maintenanceMode';
+import { isMemoryAddedAfter } from './memoryDate';
 import type { MemoryNode, PlateRoom, RoomPlate } from './types';
 import { PLATE_ROOMS, PLATE_TITLES } from './types';
 import { MemoryNodeDB, RoomPlateDB, loadOrCreatePlate, mutatePlate } from './db';
@@ -355,7 +356,7 @@ async function tryCloudConsolidation(args: {
     // `pending: true` —— 云端确实有一份在跑，门牌等会儿就会动。报 false 的话，候选恰好
     // 都已经在门牌上（送达保证按文本去重、一条都没并进去）的那次消化，日志上会写成
     // 「整理未跑成」。
-    // 在飞的只沉淀一条盒子总结的话，这次要做的它不会顺带做，先排队，等它落地再交（roomPlateCloud 的排队那一节）。
+    // 在飞那份只看过它交出去时的材料，这次的先排队，等它落地再交（roomPlateCloud 的排队那一节）。
     if (gate === 'skip') {
         if (args.queueAs) enqueuePlateWork(args.charId, args.queueAs);
         return { handled: true, updated: rescued, pending: true, waiting: true };
@@ -475,11 +476,11 @@ export function pickMaterialLines(nodes: MemoryNode[], room: PlateRoom, sinceTs:
     const candidates = nodes.filter(n => n.room === room && !n.archived);
     const summaries = candidates.filter(n => n.isBoxSummary);
     const fresh = candidates
-        .filter(n => !n.isBoxSummary && n.createdAt > sinceTs)
+        .filter(n => !n.isBoxSummary && isMemoryAddedAfter(n, sinceTs))
         .sort((a, b) => b.createdAt - a.createdAt);
     const anchors = sinceTs > 0
         ? candidates
-            .filter(n => !n.isBoxSummary && n.createdAt <= sinceTs)
+            .filter(n => !n.isBoxSummary && !isMemoryAddedAfter(n, sinceTs))
             .sort((a, b) => b.importance - a.importance || b.createdAt - a.createdAt)
             .slice(0, MATERIAL_ANCHOR_CAP)
         : [];
@@ -523,7 +524,7 @@ export async function consolidateAllPlates(
     //
     // 走云端（配了主动消息 2.0 的话）：消化跑在一轮对话刚结束的时候，用户大概率正准备切走，而四块门牌
     // 全量整理是这条链上最慢的一次调用。同一个角色同时只许一份整理在飞（见 roomPlateCloud 的在飞记号），
-    // 两份结果先后落地就是拿两份旧快照互相盖；在飞的是盒子总结那种小份时，这一次排队等它。
+    // 两份结果先后落地就是拿两份旧快照互相盖，所以有在飞的时这一次排队等它。
     // 手动的历史回填留在本机：有进度条，批次之间也是串行依赖的。
     return consolidatePlates(charId, charName, userName || '用户', materials, llmConfig, alreadyMerged ? undefined : extraMaterial, true, undefined, {
         kind: 'all', sinceTs, extra: extraMaterial, charName, userName,

@@ -2130,11 +2130,14 @@ export async function storeExtractedMemories({ charId, memories, unpinNodes, mes
     let committingStory = false;
     const vectorResult = await vectorizeAndStore(memories, embeddingConfig, getRemoteVectorConfig(), {
         skipDedup,
-        commit: storyCommit && (async entries => {
+        commit: storyCommit ? async entries => {
             committingStory = true;
             onProgress?.('正在将独立向量和剧情楼层一起写入本机…');
             await storyCommit(entries);
-        }),
+        } : entries => {
+            const addedAt = Date.now(); // 到写库这一刻才取：等向量期间开始的消化看不到这一批
+            return MemoryNodeDB.saveVectorizedMany(entries.map(({ node, vector }) => ({ node: { ...node, addedAt }, vector })));
+        },
     }).catch(error => {
         if (!storyCommit) throw error;
         const stage = committingStory ? '本机归档未完成' : 'Embedding 向量化失败';

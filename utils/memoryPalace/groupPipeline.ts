@@ -301,6 +301,7 @@ export async function processGroupNewMessages(
                         arousal: draft.arousal,
                         embedded: true,
                         createdAt: draft.createdAt,
+                        addedAt: Date.now(),
                         lastAccessedAt: draft.createdAt,
                         accessCount: 0,
                         eventBoxId: null,
