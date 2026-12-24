@@ -21,6 +21,8 @@
 
 import { ActiveMsgClient, mayHaveCreatedBackgroundJob } from '../activeMsgClient';
 import { clearCloudGenPending, listCloudGenPendingChars, readCloudGenPending, writeCloudGenPending } from '../cloudGen/pending';
+import { isCloudGenJobRevoked, markCloudGenJobRevoked } from '../cloudGen/registry';
+import { PLATE_JOB_DONE_PREFIX, PLATE_JOB_INFLIGHT_PREFIX } from '../cloudGen/types';
 import { AMSG_JOB_NAMESPACE } from '../amsgTaskKinds';
 import { storageKeys } from '../storageKeyList';
 import type { AmsgResultContext } from '../amsgResults';
@@ -64,7 +66,6 @@ interface PlateLightLLM {
  * 被整块盖掉，还白烧一次 API。放 localStorage 而不是内存变量，是因为提交完用户多半就
  * 切走了，页面重开还得认得出上一份没回来。
  */
-const PLATE_JOB_INFLIGHT_PREFIX = 'mp_plateJobInFlight_';
 const PLATE_JOB_INFLIGHT_KEY = (charId: string) => `${PLATE_JOB_INFLIGHT_PREFIX}${charId}`;
 
 /**
@@ -189,6 +190,19 @@ const attachPlateJobUuid = (charId: string, jobId: string, uuid: string): void =
   } catch { /* 补不上最多是删角色时取消不掉那条任务，等它自己跑完 */ }
 };
 
+/** 撤云端那一头。总开关刚关掉时也照发，否则照样跑完、照样计费（与 cloudGen/registry 的 revokeRemoteCloudGenJob 相同）。 */
+const revokeRemotePlateJob = async (jobId: string, uuid?: string): Promise<void> => {
+  const options = { allowWhenDisabled: true };
+  if (uuid) {
+    try { await ActiveMsgClient.cancelTask(uuid, options); } catch (error) {
+      console.warn(`${HEADER} 取消云端任务失败（输入照撤）`, { jobId, uuid }, error);
+    }
+  }
+  try { await ActiveMsgClient.clearClientStateValue(AMSG_JOB_NAMESPACE, plateJobKey(jobId), options); } catch (error) {
+    console.warn(`${HEADER} 撤回云端输入失败（等 TTL 兜底）`, { jobId, uuid }, error);
+  }
+};
+
 /** 清掉在飞记号。结果落地、提交失败、以及删角色时都要清。 */
 export const clearPlateJobInFlight = (charId: string): void => {
   try { localStorage.removeItem(PLATE_JOB_INFLIGHT_KEY(charId)); } catch { /* 清不掉最多多挡半小时 */ }
@@ -201,23 +215,18 @@ export const clearPlateJobInFlight = (charId: string): void => {
  * 身份上下文，不能因为它躺久了就跳过。
  *
  * 本机的先收：记进底账（晚到的结果不再落地）、清记号、收调用记录，云端那步失败也不该继续占着闸。云端**先取消
- * 任务，再撤输入**：只撤输入的话任务照样按重试梯子重来几轮。拿不到 uuid 的只有一种情况：提交的答复丢在了
- * 路上，那种读到空输入会安静跳过。云端两步失败只记日志，输入有 TTL 兜底。
+ * 任务，再撤输入**：只撤输入的话任务照样按重试梯子重来几轮。拿不到 uuid 的有两种：还在上传的，由
+ * submitPlateConsolidation 等任务建成后补撤；提交的答复丢在了路上的，读到空输入会安静跳过。云端两步失败只记日志，
+ * 输入有 TTL 兜底。
  */
 export const cancelPlateJob = async (charId: string): Promise<void> => {
   const inFlight = readPlateJobInFlightRaw(charId);
   if (!inFlight) return;
   clearPlateJobInFlight(charId);
   markJobDone(charId, inFlight.jobId);
+  markCloudGenJobRevoked(inFlight.jobId);
   settleCloudApiCall({ id: cloudApiCallLogId(inFlight.jobId), ok: false });
-  if (inFlight.uuid) {
-    try { await ActiveMsgClient.cancelTask(inFlight.uuid); } catch (error) {
-      console.warn(`${HEADER} 取消云端任务失败（输入照撤）`, error);
-    }
-  }
-  try { await ActiveMsgClient.clearClientStateValue(AMSG_JOB_NAMESPACE, plateJobKey(inFlight.jobId)); } catch (error) {
-    console.warn(`${HEADER} 撤回云端输入失败（等 TTL 兜底）`, error);
-  }
+  await revokeRemotePlateJob(inFlight.jobId, inFlight.uuid);
 };
 
 // ─── 排队（上一份还没回来时先记下，回来后接着交） ──────
@@ -366,6 +375,8 @@ export const plateCloudGate = async (args: {
  *
  * 但**抛错不等于「没交出去」**：请求发出去却没等到答复时，任务可能已经在云端建起来了。
  * 那种情况这里把在飞记号留着，调用方据此判断能不能退回本地跑（见 tryCloudConsolidation）。
+ *
+ * 上传期间被撤回的（关掉记忆宫殿、清空宫殿、删角色）照「已交出」返回，不抛错：抛了调用方会在本地再跑一遍。
  */
 export const submitPlateConsolidation = async (args: {
   charId: string;
@@ -382,7 +393,7 @@ export const submitPlateConsolidation = async (args: {
   snapshotAt: number;
   /** 这次沉淀的是哪条事件盒总结（见 PlateJobInFlight 的同名字段）。 */
   boxSummaryId?: string;
-}): Promise<{ jobId: string; uuid: string }> => {
+}): Promise<{ jobId: string; uuid?: string }> => {
   const credRow = buildPlateCredRow(args.charId, args.lightLLM);
   if (!credRow) throw new Error('记忆宫殿副 API 没配齐，门牌整理交不了云端');
 
@@ -437,6 +448,11 @@ export const submitPlateConsolidation = async (args: {
       maxTokens: PLATE_LLM_MAX_TOKENS,
     }));
   } catch (error) {
+    if (isCloudGenJobRevoked(jobId)) {
+      console.warn(`${HEADER} 上传期间已撤回，任务也没确认建成（job ${jobId}）`, error);
+      void revokeRemotePlateJob(jobId);
+      return { jobId };
+    }
     // 服务端答复了「不行」= 确定没建成，痕迹全收干净，下一轮照常再试。
     // 没等到答复的那一种不收：任务可能真在云端跑着，记号留着挡住下一轮重复提交，
     // 调用记录留着等结果回来收尾；真没建成的话，下一轮整理的 sweepExpiredPlateJob
@@ -446,6 +462,12 @@ export const submitPlateConsolidation = async (args: {
       settleCloudApiCall({ id: cloudApiCallLogId(jobId), ok: false });
     }
     throw error;
+  }
+
+  if (isCloudGenJobRevoked(jobId)) {
+    console.warn(`${HEADER} 上传期间已撤回，补撤云端任务（job ${jobId}）`);
+    void revokeRemotePlateJob(jobId, uuid);
+    return { jobId, uuid };
   }
 
   // 远端编号补进记号：删角色时要靠它把这条任务取消掉。
@@ -476,7 +498,7 @@ const PLATE_RESULT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
  * 保留下来的条目 `sourceCount + 1`，那个数字就是门牌面板上的「印证 N 次」，重放一次全
  * 门牌集体虚增一次，版本号也白跳一格。所以认编号，见过的直接销账走人。
  */
-const PLATE_JOB_DONE_KEY = (charId: string) => `mp_plateJobDone_${charId}`;
+const PLATE_JOB_DONE_KEY = (charId: string) => `${PLATE_JOB_DONE_PREFIX}${charId}`;
 /** 留几条。够盖住「一条结果反复重放」和「几份结果先后回来」，又不至于把 localStorage 撑大。 */
 const PLATE_JOB_DONE_KEEP = 8;
 

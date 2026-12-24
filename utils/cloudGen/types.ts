@@ -23,13 +23,16 @@ export const CLOUD_GEN_DONE_KEY = 'amsg2_cloud_gen_done_v1';
 export const CLOUD_GEN_HINT_OFF_KEY = 'amsg2_cloud_gen_hint_off_v1';
 /** 已落地、还没被用户打开的结果（如还没看的梦），按功能 + 角色各一份（见 pending.ts）。 */
 export const CLOUD_GEN_PENDING_PREFIX = 'amsg2_cloud_gen_pending_v1:';
+/** 门牌整理的在飞记号和已落地底账，按角色各一份（见 memoryPalace/roomPlateCloud.ts）。 */
+export const PLATE_JOB_INFLIGHT_PREFIX = 'mp_plateJobInFlight_';
+export const PLATE_JOB_DONE_PREFIX = 'mp_plateJobDone_';
 
 /**
- * 这是不是代跑的本机键。它们描述的是这台设备上在飞或刚落地的任务、这台设备上的提醒偏好，不进备份。
+ * 这是不是代跑（含门牌整理）的本机键。它们描述的是这台设备上在飞或刚落地的任务、这台设备上的提醒偏好，不进备份。
  */
 export const isCloudGenStorageKey = (key: string): boolean =>
   key === CLOUD_GEN_JOBS_KEY || key === CLOUD_GEN_DONE_KEY || key === CLOUD_GEN_HINT_OFF_KEY
-  || key.startsWith(CLOUD_GEN_PENDING_PREFIX);
+  || key.startsWith(CLOUD_GEN_PENDING_PREFIX) || key.startsWith(PLATE_JOB_INFLIGHT_PREFIX) || key.startsWith(PLATE_JOB_DONE_PREFIX);
 
 export interface CloudGenPurposeMeta {
   label: '日程' | '人格模拟' | '梦境' | '见面' | '记忆提取' | '记忆压缩' | '记忆消化' | '哔哔' | '哔哔接话' | '查手机';

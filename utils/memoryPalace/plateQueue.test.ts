@@ -176,9 +176,38 @@ it('关掉记忆宫殿：排队的清掉、在飞的撤回，晚到的结果不�
     dropCloudMemoryWork();
     expect(readPlateQueue(charId)).toEqual([]);
     expect(readPlateJobInFlight(charId)).toBeNull();
-    await vi.waitFor(() => expect(h.cancelTask).toHaveBeenCalledWith('u-1'));
+    await vi.waitFor(() => expect(h.cancelTask).toHaveBeenCalledWith('u-1', { allowWhenDisabled: true }));
     await land(0, ['不该出现']);
     expect(await plate('bedroom')).toEqual([]);
+});
+
+describe('上传途中关掉记忆宫殿', () => {
+    const upload = async () => {
+        let finish!: (end: { uuid: string } | Error) => void;
+        h.schedule.mockImplementation(() => new Promise((resolve, reject) => { finish = end => end instanceof Error ? reject(end) : resolve(end); }));
+        const local = vi.spyOn(safeApi, 'safeFetchJson').mockResolvedValue({ choices: [{ message: { content: '[]' } }] });
+        const turn = settleBox(await summary('a'));
+        await vi.waitFor(() => expect(h.schedule).toHaveBeenCalled());
+        dropCloudMemoryWork(charId);
+        expect(h.cancelTask).not.toHaveBeenCalled(); // 任务还没建成，没有编号可取消
+        return { finish, local, turn };
+    };
+
+    it('任务建成后补撤，本机也不再整理', async () => {
+        const { finish, local, turn } = await upload();
+        finish({ uuid: 'u-late' });
+        await turn;
+        await vi.waitFor(() => expect(h.cancelTask).toHaveBeenCalledWith('u-late', { allowWhenDisabled: true }));
+        expect(readPlateJobInFlight(charId)).toBeNull();
+        expect(local).not.toHaveBeenCalled();
+    });
+
+    it('任务没建成：不退回本机整理', async () => {
+        const { finish, local, turn } = await upload();
+        finish(new Error('服务端答复了不行'));
+        await turn;
+        expect(local).not.toHaveBeenCalled();
+    });
 });
 
 it('没有在飞的、队列里还有：日常整理开头接着做', async () => {
