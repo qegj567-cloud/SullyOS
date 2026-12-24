@@ -164,6 +164,13 @@ export const LAUNCHER_WIDGET_ALLOWED_APPS: readonly string[] = INSTALLED_APPS
   .filter(app => !DEV_ONLY_APP_IDS.has(app.id))
   .map(app => app.id);
 
+/**
+ * 别的构建有、这份构建不带的 App。模板可能是从那边分享来的：open 填了它们时照常收下、原样保留，在这份构建里点击不起作用，
+ * 不因为一项 open 让整份模板装不上。
+ */
+export const LAUNCHER_WIDGET_OMITTED_APPS: readonly string[] = [AppID.XhsFreeRoam, AppID.XhsStock, AppID.AppMarket]
+  .filter(id => !isAppInPackage(id));
+
 // 桌面上没有图标、但仍能从别处进去的 App。使用统计要靠这份补上中文名——
 // 只查 INSTALLED_APPS 的话这些 App 会被静默漏掉（比如「家园」是从小小窝进的）。
 export const HIDDEN_APP_NAMES: Partial<Record<AppID, string>> = {
