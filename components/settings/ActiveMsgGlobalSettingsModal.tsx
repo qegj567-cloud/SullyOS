@@ -1326,7 +1326,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     if (!cronState) return;
     if (cronState.kind === 'token-missing') {
       // 钥匙还没装，先把补装那一块露出来；装好之后再点就能真的暂停了。
-      addToast(cronState.message || '该 Worker 尚未配置 CF_API_TOKEN，请先在下方补充更新所需的密钥。', 'info');
+      addToast(cronState.message || '该 Worker 尚未配置 CF_API_TOKEN，无法暂停或恢复后台任务。请先在下方补充 Cloudflare API Token。', 'info');
       setAttachOpen(true);
       return;
     }
@@ -1951,7 +1951,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
               onClick={() => setServerTokenOpen((prev) => !prev)}
               className={`${COLLAPSE_ROW_CLASS} min-h-[52px]`}
             >
-              <span>共享密钥 · {config.serverToken ? '已填写' : '未填写'}</span>
+              <span>共享密钥 · {config.serverToken ? '已填' : '未填'}</span>
               <span className="flex items-center gap-1 text-xs font-medium text-slate-500">{serverTokenOpen ? '收起' : '展开'}<CaretRight size={14} className={`text-slate-400 transition-transform ${serverTokenOpen ? 'rotate-90' : ''}`} aria-hidden="true" /></span>
             </button>
             {serverTokenOpen ? (
@@ -1995,7 +1995,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
               onClick={() => setMasterKeyOpen((prev) => !prev)}
               className={`${COLLAPSE_ROW_CLASS} min-h-[52px]`}
             >
-              <span>主密钥 · {config.masterKey ? '已填写' : '未填写'}</span>
+              <span>主密钥 · {config.masterKey ? '已填' : '未填'}</span>
               <span className="flex items-center gap-1 text-xs font-medium text-slate-500">{masterKeyOpen ? '收起' : '展开'}<CaretRight size={14} className={`text-slate-400 transition-transform ${masterKeyOpen ? 'rotate-90' : ''}`} aria-hidden="true" /></span>
             </button>
             {masterKeyOpen ? (

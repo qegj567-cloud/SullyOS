@@ -4062,7 +4062,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
             const cloudCleanup = await purgeCharCloudState(target);
             if (cloudCleanup.status === 'failed') {
               console.warn('[deleteCharacter] 云端状态清理失败（角色照常删除）', cloudCleanup.error);
-              addToast('ta 在云端的聊天上下文清除失败，可前往「设置 → 主动消息 2.0 → 云端数据管理」检查', 'error');
+              addToast('TA 在云端的聊天上下文清除失败，可前往「设置 → 主动消息 2.0 → 云端数据管理」检查', 'error');
             }
           })();
         }
@@ -4075,17 +4075,17 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           if (localTaskUuids.length > 0) {
             const { failed } = await ActiveMsgClient.cancelAllTasksForChar(id, localTaskUuids);
             if (failed.size > 0) {
-              addToast(`ta 有 ${failed.size} 个主动消息任务未能在远端取消，可能仍会按时推送，可前往「设置 → 主动消息 2.0 → 云端数据管理」检查`, 'error');
+              addToast(`TA 有 ${failed.size} 个主动消息任务未能在远端取消，可能仍会按时推送，可前往「设置 → 主动消息 2.0 → 云端数据管理」检查`, 'error');
             }
           }
           const cloudCleanup = await purgeCharCloudState(target);
           if (cloudCleanup.status === 'failed') {
             console.warn('[deleteCharacter] 云端状态清理失败（角色照常删除）', cloudCleanup.error);
-            addToast('ta 在云端的聊天上下文清除失败，可前往「设置 → 主动消息 2.0 → 云端数据管理」检查', 'error');
+            addToast('TA 在云端的聊天上下文清除失败，可前往「设置 → 主动消息 2.0 → 云端数据管理」检查', 'error');
           }
         } catch (err) {
           console.warn('[deleteCharacter] 远端主动消息任务清理失败', err);
-          addToast('ta 的主动消息任务未能在远端取消，可能仍会按时推送，请检查 Worker 连接', 'error');
+          addToast('TA 的主动消息任务未能在远端取消，可能仍会按时推送，请检查 Worker 连接', 'error');
         }
       })();
     }
@@ -4103,7 +4103,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         const remainingIds = characters.filter(c => c.id !== id).map(c => c.id);
         const report = await DB.cleanupEmojiResidue(remainingIds);
         if (report.removedCategories.length > 0) {
-            addToast(`已连带清理 ta 的专属表情分类：${report.removedCategories.map(c => `「${c.name}」`).join('')}`, 'info');
+            addToast(`已连带清理 TA 的专属表情分类：${report.removedCategories.map(c => `「${c.name}」`).join('')}`, 'info');
         }
     } catch (err) {
         console.warn('[deleteCharacter] 表情包残留清理失败（不影响角色删除）', err);

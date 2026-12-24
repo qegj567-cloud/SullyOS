@@ -151,7 +151,7 @@ it('提交 → 查缺补传 → 到点填回；第二次一段不传；图没了
   const { ActiveMsgClient } = await import('../../../utils/activeMsgClient');
   const entries = await ActiveMsgClient.listOutboxEntries();
   expect(entries.map((e) => e.push).find((push) => push.jobId === second.jobId)).toMatchObject({
-    ok: false, error: { code: 'input-missing', message: '本轮所带图片已超过云端保留期并被清理，请重试' },
+    ok: false, error: { code: 'input-missing', message: '本轮所带图片在云端已不存在，请重试' },
   });
   db.close();
 }, 30_000);

@@ -249,7 +249,7 @@ describe('locateScript', () => {
 
     expect(located.ok).toBe(false);
     if (located.ok) return;
-    expect(located.message).toContain('Cloudflare 未通过 CF_API_TOKEN 验证');
+    expect(located.message).toContain('CF_API_TOKEN 未通过 Cloudflare 验证');
     expect(located.message).toContain('9109: Invalid access token');
     expect(located.message).not.toContain('即可跳过');
   });
@@ -259,7 +259,7 @@ describe('locateScript', () => {
 
     expect(located.ok).toBe(false);
     if (located.ok) return;
-    expect(located.message).toContain('Cloudflare 未通过 CF_API_TOKEN 验证');
+    expect(located.message).toContain('CF_API_TOKEN 未通过 Cloudflare 验证');
     expect(located.message).not.toContain('无法读取此 Worker');
   });
 
