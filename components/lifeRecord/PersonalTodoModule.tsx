@@ -273,7 +273,7 @@ export default function PersonalTodoModule({ allTasks, day, onSelectDay }: { all
                                     color: INK,
                                 }}
                             >
-                                <small className="text-[11px] opacity-90">{'一二三四五六日'[i]}</small>
+                                <small className="text-[11px]">{'一二三四五六日'[i]}</small>
                                 <span className="text-xs font-bold tabular-nums leading-tight">{Number(date.slice(-2))}</span>
                                 <span
                                     aria-hidden="true"
