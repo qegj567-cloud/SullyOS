@@ -70,6 +70,13 @@ it('用户选来的文件存库前读成自己的一份，读不出时说明原�
     await expect(ownBlobBytes(short)).rejects.toThrow('文件内容无法读取，请重新选择文件');
 });
 
+it('某一段读到的长度不对就立刻报错，不再读后面的', async () => {
+    const reads: number[] = [], file = new File([new Uint8Array(20 * 1024 * 1024)], '模型.vrm');
+    Object.assign(file, { slice: (start: number) => { reads.push(start); return new Blob(['少']); } });
+    await expect(ownBlobBytes(file)).rejects.toThrow('文件内容无法读取，请重新选择文件');
+    expect(reads).toEqual([0]);
+});
+
 it('知道大小的文件逐段读，不把整份放进脚本内存', async () => {
     const megabyte = 1024 * 1024, data = new Uint8Array(20 * megabyte + 7).map((_, index) => index % 251);
     const file = new File([data], '模型.vrm', { type: 'model/gltf-binary' }), whole = vi.fn(), pieces: number[] = [];
