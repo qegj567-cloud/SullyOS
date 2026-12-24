@@ -31,6 +31,10 @@ const pointerdown = (target: Element) => {
     act(() => { target.dispatchEvent(event); });
     return event;
 };
+const tap = (target: Element) => {
+    pointerdown(target);
+    act(() => { target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); });
+};
 
 beforeEach(() => {
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -183,14 +187,26 @@ describe('private chat input controls', () => {
 
     it.each([false, true])('closes the toolbar on an outside touch regardless of auto reply (%s) and keyboard focus', autoReplyEnabled => {
         renderInput({ showPanel: 'actions', autoReplyEnabled });
-        pointerdown(container);
+        tap(container);
         expect(props.setShowPanel).toHaveBeenLastCalledWith('none');
         vi.mocked(props.setShowPanel).mockClear();
         act(() => textarea().focus());
-        pointerdown(container);
+        tap(container);
         expect(props.setShowPanel).toHaveBeenLastCalledWith('none');
         expect(props.onSend).not.toHaveBeenCalled();
         expect(props.onPanelAction).not.toHaveBeenCalled();
+    });
+
+    // 键盘和面板一收，消息就往下移：按下时就收的话，抬手点到的是另一条消息。
+    it('按下时键盘和面板都不动，点击落定或开始滑动才收', () => {
+        renderInput({ showPanel: 'actions', autoReplyEnabled: true });
+        act(() => textarea().focus());
+        pointerdown(container);
+        expect(props.setShowPanel).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(textarea());
+        act(() => { container.dispatchEvent(new Event('pointercancel', { bubbles: true })); });
+        expect(props.setShowPanel).toHaveBeenLastCalledWith('none');
+        expect(document.activeElement).not.toBe(textarea());
     });
 
     it.each([{autoReplyEnabled:true}, {sendButtonGenerates:true}])('摸桌宠保留草稿与焦点，点消息仍能结束编辑 %o', settings => {
@@ -200,11 +216,11 @@ describe('private chat input controls', () => {
         stage.className = 'pet-stage';
         stage.innerHTML = '<button class="pet-actor"><span><svg><path/></svg></span></button>';
         container.append(stage);
-        pointerdown(stage.querySelector('path')!);
+        tap(stage.querySelector('path')!);
         expect(document.activeElement).toBe(textarea());
         expect(textarea().value).toBe('你好');
         expect(props.onSend).not.toHaveBeenCalled();
-        pointerdown(container);
+        tap(container);
         expect(document.activeElement).not.toBe(textarea());
     });
 
@@ -219,7 +235,7 @@ describe('private chat input controls', () => {
         expect(props.onPanelAction).toHaveBeenCalled();
         renderInput({ showPanel: 'none' });
         vi.mocked(props.setShowPanel).mockClear();
-        pointerdown(container);
+        tap(container);
         expect(props.setShowPanel).not.toHaveBeenCalled();
     });
 
@@ -292,7 +308,7 @@ describe('private chat input controls', () => {
         const message = document.createElement('div');
         message.addEventListener('pointerdown', event => event.stopPropagation());
         container.append(message);
-        pointerdown(message);
+        tap(message);
         expect(props.setShowPanel).toHaveBeenCalledWith('none');
     });
 
@@ -343,7 +359,7 @@ describe('private chat input controls', () => {
     it('switches on an outside tap, preserves unsent text, and generates once', () => {
         renderInput({ sendButtonGenerates: true });
         act(() => textarea().focus());
-        pointerdown(container);
+        tap(container);
         expect(document.activeElement).not.toBe(textarea());
         expect(primary().getAttribute('aria-label')).toBe('生成回复');
         expect(textarea().value).toBe('你好');
@@ -564,7 +580,7 @@ describe('private chat input controls', () => {
         expect(clickSpy).toHaveBeenCalledTimes(1);
 
         // 即使随后用户点消息区收起了面板，系统相册选完图回传 change 事件时 input 仍在 DOM 内。
-        pointerdown(container);
+        tap(container);
         const fileInput = container.querySelector<HTMLInputElement>('input[type="file"][accept="image/*"]')!;
         expect(fileInput).not.toBeNull();
         expect(fileInput.multiple).toBe(true);
@@ -586,7 +602,7 @@ describe('private chat input controls', () => {
         dialog.appendChild(dialogBtn);
         document.body.appendChild(dialog);
         try {
-            pointerdown(dialogBtn);
+            tap(dialogBtn);
             expect(props.setShowPanel).not.toHaveBeenCalled();
         } finally {
             dialog.remove();

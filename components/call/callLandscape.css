@@ -10,10 +10,6 @@ html[data-sully-short] [data-call-video-layout] [data-call-controls] button > :f
 
 /* 语音通话里弹出键盘后只剩一百多像素，让给字幕和输入框。没有焦点时照常显示，矮窗口里也能挂断。 */
 html[data-sully-short] body.ios-keyboard-open [data-call-voice]:has([data-call-composer] :focus) :is(.sully-call-hero, [data-call-controls]) { display: none; }
-/* 有的浏览器弹键盘时直接缩小窗口，不会挂上面的标记 */
-@media (max-height: 260px) {
-  html[data-sully-short] [data-call-voice]:has([data-call-composer] :focus) :is(.sully-call-hero, [data-call-controls]) { display: none; }
-}
 /* 浏览器横屏时上下栏还在，可用高度不到 335px：头像行收窄，留给字幕 */
 @media (max-height: 335px) {
   html[data-sully-short] [data-call-voice] { --call-hero: 3rem; }

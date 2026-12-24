@@ -202,7 +202,8 @@ describe('CallApp runtime references', () => {
     expect(source).toContain('<CallSnapshotImage imageRef={item.cameraSnapshotRef} expired={item.cameraSnapshotExpired} />');
     expect(source).toContain('for (const snapshotRef of snapshotRefs) await deleteBlobRef(snapshotRef)');
     expect(source).toContain('data-testid="user-camera-emotion-readout"');
-    expect(source).toContain('className="absolute right-[max(1rem,var(--safe-right,0px))] top-4 z-30"');
+    // 右上角是舞台工具键，层级更高；小窗要再往左让 3.25rem，切换摄像头才不会被整个盖住
+    expect(source).toContain('className="absolute right-[calc(max(0.75rem,var(--safe-right,0px))+3.25rem)]');
     expect(source).toContain('data-testid="user-camera-preview-size-picker"');
     expect(source).toContain('data-testid={`user-camera-preview-size-${option.id}`}');
     expect(source).toContain("return saved === 'small' || saved === 'medium' || saved === 'large' ? saved : 'medium'");

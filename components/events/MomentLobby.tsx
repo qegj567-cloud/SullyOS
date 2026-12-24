@@ -117,9 +117,7 @@ export function MomentLobby({events,characters,groups,current,memory,close,block
     const saved=useMemo(()=>key?matches.filter(c=>hasRecord(c,key)):[],[matches,key]);
     const rows=view.recorded?saved:matches;
     const grouped=folders.length>0;
-    return <section className="sm-lobby" data-kind={event?.kind} aria-label="特别时光" onPointerDown={e=>{
-        if(input.current&&e.target!==input.current)input.current.blur();
-    }}>
+    return <section className="sm-lobby" data-kind={event?.kind} aria-label="特别时光">
         <header className="sm-header">
             <button type="button" onClick={()=>event?back():close()} aria-label={direct?'返回':event?'返回活动列表':'回到桌面'}><Icon name="back"/></button>
             <h1 ref={heading} tabIndex={-1}>{event?invitationLabel(event.kind,today).title:'特别时光'}</h1>
@@ -144,7 +142,7 @@ export function MomentLobby({events,characters,groups,current,memory,close,block
             <div className="sm-tools">
                 <div className="sm-search">
                     <Icon name="find"/>
-                    <SearchField ref={input} icon={false} inputClassName="" enterKeyHint="search" placeholder="搜索名字或备注" aria-label="搜索名字或备注"
+                    <SearchField ref={input} dismissOutside icon={false} inputClassName="" enterKeyHint="search" placeholder="搜索名字或备注" aria-label="搜索名字或备注"
                         spellCheck={false} value={query} onChange={value=>filter({query:value})}/>
                 </div>
                 {grouped&&<label className="sm-groups" data-filtered={group!==GROUP_FILTER_ALL}>
@@ -221,7 +219,7 @@ function MomentRows({event,rows,top,last,groupNames,current,blocked,choose,onHol
         else if((i+1)*h>el.scrollTop+el.clientHeight)el.scrollTop=(i+1)*h-el.clientHeight;
         refresh();focus(i);
     }
-    return <div className="sm-rows" role="list" aria-label="可选角色" ref={list} onScroll={()=>{cancel();refresh();}}>
+    return <div className="sm-rows overflow-y-auto" role="list" aria-label="可选角色" ref={list} onScroll={()=>{cancel();refresh();}}>
         <div ref={ruler} className="sm-ruler" aria-hidden="true"/>
         <div style={{height:'calc(var(--row) * '+rows.length+')'}}>
             {rows.slice(windowed.from,windowed.end).map((char,k)=>{

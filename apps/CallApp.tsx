@@ -3740,7 +3740,8 @@ ${sentencePlan}`;
             lightTheme={lightTheme}
           />
           {userCameraMode !== 'off' && (
-            <div className="absolute right-[max(1rem,var(--safe-right,0px))] top-4 z-30" data-testid="user-camera-preview">
+            // 右上角是舞台工具键（VRMVideoCallStage，层级更高），小窗排在它左边，切换摄像头才点得到
+            <div className="absolute right-[calc(max(0.75rem,var(--safe-right,0px))+3.25rem)] short:right-[calc(max(0.75rem,var(--safe-right,0px))+2.75rem)] top-4 z-30" data-testid="user-camera-preview">
               <div
                 className={`${USER_CAMERA_PREVIEW_SIZES.find(option => option.id === userCameraPreviewSize)?.frameClass || USER_CAMERA_PREVIEW_SIZES[1].frameClass} relative overflow-hidden rounded-[1.15rem] border border-white/30 bg-black/45 shadow-[0_14px_38px_rgba(0,0,0,.48)] ring-1 ring-black/20 transition-[width,height] duration-200`}
                 data-testid={`user-camera-preview-${userCameraPreviewSize}`}
