@@ -1,6 +1,7 @@
 import {SCHEDULE_CUSTOM_CSS_SELECTOR_GROUPS} from './scheduleAppearance';
 import {BUBBLE_HOOKS,VOICE_HOOKS} from './bubbleCss';
 import type {Toast} from '../types';
+import {packageHas} from './iosPackage';
 export const PSYCHE_SELECTOR_GROUPS = [{
   label: '心象卡全部结构',
   selectors: ['.sully-psyche', '.sully-psyche-card', '.sully-psyche-title', '.sully-psyche-subtitle', '.sully-psyche-status', '.sully-psyche-preview', '.sully-psyche-body',
@@ -79,9 +80,9 @@ export const CHAT_DIALOG_ITEMS = {
   'favorite-voice':'收藏语音', delete:'删除', rename:'修改名称', export:'导出', visibility:'设置可见角色',
 } as const;
 
-/** 屏幕上方状态胶囊 data-pill 的取值与对应功能。 */
+/** 屏幕上方状态胶囊 data-pill 的取值与对应功能。说明会进复制给 AI 的文字，App Store 构建也看得到，所以 app 不写「自定义应用」。 */
 export const PILLS = {
-  memory:'记忆整理', topic:'公共话题整理', reply:'后台回复', vr:'彼方动态', world:'家园动态', dream:'梦境生成', persona:'人格模拟', cloud:'云端生成', app:'自定义应用',
+  memory:'记忆整理', topic:'公共话题整理', reply:'后台回复', vr:'彼方动态', world:'家园动态', dream:'梦境生成', persona:'人格模拟', cloud:'云端生成', app:'应用生成',
 } as const;
 
 /** 聊天提示条 data-chat-strip 的取值与对应内容。 */
@@ -223,8 +224,9 @@ export const describeChatClass = (className:string):string|undefined => {
 export const WHITEBOX_SCOPE_REGEX=/^(?:\.sully-chat(?:\b|-)|\.sully-bubble(?:\b|-)|\.sully-voice-bar(?:\b|-)|\.sully-emoji-(?:msg|thumb)\b|\.sully-html(?:\b|-)|\.sully-collaboration-file(?:\b|-)|\.sully-schedule-change(?:\b|-)|\.sully-psyche(?:\b|-)|\.(?:tc-chat-ticket|qixi-chat-card|sully-toast|sully-pill)(?![a-z\d]))/;
 export const WHITEBOX_SCOPE_HINT='.sully-chat-* / .sully-bubble-* / .sully-voice-bar* / .sully-psyche* / .sully-emoji-msg / .sully-emoji-thumb / .sully-html* / .sully-collaboration-file* / .sully-schedule-change* / .tc-chat-ticket* / .qixi-chat-card* / .sully-toast* / .sully-pill*';
 export const CHAT_CARD_KINDS = ['social_card','chat_forward','xhs_card','score_card','music_card','mcd_card','luckin_card','html_card','news_card','vr_card','trpg_card','novel_card','world_card','sim_card','phone_card','webpage_card','theater_card','room_card','life_card','contract_card','group_topic_card','app_shortcut_card','friend_feed_card','friend_feed_share_card','sully_help_card','call_card','transfer','collaboration_file'] as const;
+// 复制给 AI 的说明只写这份构建有的卡片和按钮；名称登记（CHAT_CARD_KINDS、选择器分组）对所有构建相同
 export const WHITEBOX_OPTIONAL_CARD_REFERENCE = `【可选 App 卡片接口参考：只在用户要求时输出对应 CSS】
-data-card-kind 可取：${CHAT_CARD_KINDS.join('、')}。例如 .sully-chat-card[data-card-kind="music_card"]。data-role 区分 user/assistant/system。
+data-card-kind 可取：${CHAT_CARD_KINDS.filter(kind=>kind!=='app_shortcut_card'||packageHas('customApps')).join('、')}。例如 .sully-chat-card[data-card-kind="music_card"]。data-role 区分 user/assistant/system。
 score_card 的 data-card-variant 包括 quiz_card、guidebook_card、whiteday_card、like520_card、qixi_event_card、christmas_event_card、diary_card、lifesim_reset_card，以及桌宠发来的 pet_sticker_pack、pet_postcard、pet_view_card；日记和结算也可能由 system 发送。
 卡片内部的文字和图片用部件类名定位，写成 .sully-chat-card[data-card-kind="music_card"] .sully-chat-card-title。部件名在各种卡片间通用：${Object.entries(CHAT_CARD_PARTS).map(([part,label])=>`-${part} ${label.replace(/^卡片/,'')}`).join('、')}。部件含义固定：品牌名、栏目名和数值前的名称用 -label，主文字用 -title，标题下的一行、作者或说话人用 -subtitle，状态短词和标签用 -badge，图片本身或无图时的占位用 -cover。每种卡片只带有自己用到的部件；同一部件出现多次时，用 .sully-chat-card-header / -body / -item / -footer 限定位置。部件上常有内联颜色，覆盖时使用 !important。
 通话回忆使用独立的 .sully-chat-call-card[data-card-kind="call_card"]，外面没有 .sully-chat-card，内部部件名相同。群红包的底板为 .sully-chat-packet，卡片整体的 data-card-kind 是 transfer。
@@ -238,8 +240,7 @@ export const WHITEBOX_LAYOUT_REFERENCE = `【布局说明与设计自由度】
 .sully-chat-buffs button 是情绪胶囊，带内联样式；覆盖时需要 !important。输入行使用 .sully-chat-composer，输入框用 .sully-chat-input-wrap / .sully-chat-textarea。输入框内有麦克风时保持横向排列，用 .sully-chat-voice-button 定位麦克风，.sully-chat-emoji-button 定位表情键。用户可把语音键只放在＋菜单；只在 .sully-chat-input-wrap:has(> .sully-chat-voice-button) 下为麦克风留位。＋菜单末页的「发语音」按钮使用独立的 .sully-chat-action-voice。＋菜单每个功能按钮为 .sully-chat-action，内含 .sully-chat-action-icon 与 .sully-chat-action-label；指定某个功能时写 .sully-chat-action[data-chat-action="transfer"]，可取 ${listIds(CHAT_ACTIONS)}。避免用 button:last-child 或 textarea 的父节点猜测按钮功能，保持麦克风可见可点。表情联想和自动回复倒计时是输入栏外的同级区域，不依赖元素序号定位。
 每轮头像在上方时，显示默认隐藏的 .sully-chat-turn-avatar-slot、隐藏 .sully-chat-message-avatar，给 .sully-chat-message-group-first 留出顶部空间，并清零 .sully-chat-message-content 的左右 margin。已有头像贴图 .sully-chat-avatar-frame 可隐藏以免重叠。
 云端即时对话那轮最后一条气泡下方的工具记录胶囊为 .sully-chat-tool-trace，位于气泡列内、时间之上；「布局 → 显示工具调用」可关掉。
-应用写进私聊的消息下方的「打开」按钮为 .sully-chat-app-open，位于气泡列内、卡片之外。
-「布局 → 时间位置」可以选择气泡下方、头像下方或上方居中。气泡下方挂载位为 .sully-chat-timestamp-slot，头像下方的 .sully-chat-avatar-timestamp 紧随可见头像，上方居中的整行容器为 .sully-chat-time-divider。三种模式的时间文字均为 .sully-chat-timestamp。
+${packageHas('customApps')?'应用写进私聊的消息下方的「打开」按钮为 .sully-chat-app-open，位于气泡列内、卡片之外。\n':''}「布局 → 时间位置」可以选择气泡下方、头像下方或上方居中。气泡下方挂载位为 .sully-chat-timestamp-slot，头像下方的 .sully-chat-avatar-timestamp 紧随可见头像，上方居中的整行容器为 .sully-chat-time-divider。三种模式的时间文字均为 .sully-chat-timestamp。
 弹窗、浮动提示和状态胶囊大多在 .sully-chat-root 之外，选择器直接以自己的类名开头，不继承根节点上的变量和字色；需要共用配色时，把变量同时声明在 .sully-chat-dialog 等类名上。
 转账详情（.sully-chat-transfer-dialog）、心象操作菜单（.sully-psyche-actions）和角色名片各用自己的类名，其余弹窗共用 .sully-chat-dialog（整体）与 .sully-chat-dialog-backdrop（遮罩），只改某一个时加 data-chat-dialog，例如 .sully-chat-dialog[data-chat-dialog="message-options"] .sully-chat-dialog-item。可取 ${listIds(CHAT_DIALOGS)}。语音输入、发送异常说明和外挂字幕设置是原生弹窗，遮罩写 .sully-chat-dialog::backdrop。schedule-item 嵌在 schedule 里、subtitle-save 嵌在 subtitle-settings 里，只改外层时在选择器末尾加 :not([data-chat-dialog="schedule-item"] *) 或 :not([data-chat-dialog="subtitle-save"] *)。
 操作菜单里的单个按钮用 data-chat-dialog-item 指定：.sully-chat-dialog-item[data-chat-dialog-item="delete"]，可取 ${listIds(CHAT_DIALOG_ITEMS)}。选中的选项、已勾选的圆圈带 data-selected="true"。开关为 .sully-chat-dialog-switch，打开时带 aria-checked="true"，圆钮是里面的 span。聊天设置的分组是 .sully-chat-dialog-section。

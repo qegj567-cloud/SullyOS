@@ -46,6 +46,7 @@ it('新用户全部默认关；第一次打开任意一项弹一次提醒，之�
   expect([...host.querySelectorAll('[role="switch"]')].map(item => item.getAttribute('aria-checked'))).toEqual(Array(5).fill('false'));
   await flip('小红书');
   expect(host.textContent).toContain('技术上可以看到经过的全部内容');
+  expect(host.textContent).toContain('点单的 token 和订单；小红书、网易云的登录 Cookie；搜索词、链接');
   expect(button('我已了解，打开')!.disabled).toBe(true);
   expect(store.config.relayFeatures).toBeUndefined();
   await act(async () => { button('暂不打开')!.click(); });
@@ -82,4 +83,14 @@ it('非官方版本不能开；iOS 包不列它没有的小红书和网易云', 
   expect(toggle('小红书')).toBeNull(); expect(toggle('网易云音乐')).toBeNull();
   expect(toggle('搜索与笔记')!.disabled).toBe(true);
   expect(host.textContent).toContain('非官方版本不能使用官方中转');
+});
+
+it('iOS 包的提醒正文不提小红书和网易云，确认后记的版本不变', async () => {
+  ios.on = true;
+  await render();
+  await flip('瑞幸、麦当劳点单');
+  expect(host.textContent).toContain('点单的 token 和订单；搜索词、链接');
+  expect(host.textContent).not.toMatch(/小红书|网易云|Cookie/);
+  await confirm();
+  expect(store.config).toMatchObject({ relayFeatures: { ordering: true }, relayConsentVersion: 1 });
 });

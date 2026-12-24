@@ -17,6 +17,7 @@ import { CAMERA_FRAMES as FRAMES, cameraFrameLayout, drawCameraFrame } from '../
 import { CameraStickerGesture, type StickerTransform } from '../../utils/cameraStickerGesture';
 import { cameraCaptureLayout, cameraIsPortrait } from '../../utils/cameraCapture';
 import { createCameraPreview } from '../../utils/cameraPreview';
+import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
 import { applyCameraZoom, cameraZoomRange, type CameraZoom } from '../../utils/cameraZoom';
 
 const Live2DAvatarCanvas = lazy(() => import('../call/Live2DAvatarCanvas'));
@@ -78,7 +79,7 @@ export default function ChatCamera({ onClose, onGallery, onCapture, character }:
     const preview = useMemo(() => createCameraPreview({
         video: () => video.current,
         getUserMedia: constraints => {
-            if (!navigator.mediaDevices?.getUserMedia) return Promise.reject(new Error('当前环境无法使用站内相机，请使用 HTTPS 浏览器打开。'));
+            if (!navigator.mediaDevices?.getUserMedia) return Promise.reject(new Error(IS_IOS_PACKAGE ? '当前设备无法使用相机。' : '当前环境无法使用站内相机，请使用 HTTPS 浏览器打开。'));
             return navigator.mediaDevices.getUserMedia(constraints);
         },
         ready: setReady, error: setError, status: setCameraStatus, track: setCameraTrack, portrait: cameraIsPortrait,
@@ -318,7 +319,7 @@ export default function ChatCamera({ onClose, onGallery, onCapture, character }:
             ctx.drawImage(image, 0, 0, source.width, source.height);
             addImage(source, item.name, decoration); setSourcePicker(false);
             trackCamera(uploaded ? 'upload' : decoration ? 'decoration' : 'stickers');
-        } catch { if (alive.current) setError('无法读取图片，请更换为浏览器支持的图片后重试；远程图片需要允许跨域读取。'); }
+        } catch { if (alive.current) setError('无法读取图片，请更换为受支持的图片后重试；远程图片需要允许跨域读取。'); }
         finally { if (localUrl) URL.revokeObjectURL(localUrl); if (alive.current) setLoadingSticker(false); }
     };
     const uploadSticker = async (file?: File) => {

@@ -161,11 +161,14 @@ export interface WorldbookSceneRow {
 }
 
 /**
- * App Store 构建不带自定义 App，这个场景跟隐藏的一起收进「其他」，不单列名字；从备份带来的令牌照常保留。
+ * 这份构建不带的功能，场景跟隐藏的一起收进「其他」，不单列名字；从备份带来的令牌照常保留。
+ * 「自由活动」只给小红书用，iOS 包不带；自定义 App 只有 App Store 构建不带。
  * 直接看构建变量、不引 iosPackage：这份文件会打进 Worker。
  */
 const isHiddenSub = (sub: WorldbookSceneSub): boolean =>
-    sub.hidden === true || (sub.id === 'apps.customApps' && import.meta.env.VITE_IOS_STORE === '1');
+    sub.hidden === true
+    || (sub.id === 'apps.freeRoam' && import.meta.env.VITE_NATIVE_TARGET === 'ios')
+    || (sub.id === 'apps.customApps' && import.meta.env.VITE_IOS_STORE === '1');
 
 /**
  * 一类下的行：可见子场景各一行，隐藏子场景合成末尾一行「其他」。

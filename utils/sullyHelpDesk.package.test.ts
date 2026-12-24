@@ -39,6 +39,8 @@ describe('使用帮助只收当前构建带的功能', () => {
     it('网页版收全部内容，「构建：」行不进资料', async () => {
         const web = await helpDeskOf();
         expect(web.bodies.join('\n')).toContain('\n应用市场也可以停用。');
+        // 按行分构建的内容在网页版里一行不少
+        for (const line of ['另走自由活动。', '另用小红书图库。', '另有「小红书」「网易云音乐」两个开关。', '来源选 VTubeStudioCam 或 OBS Virtual Camera。', '带本地转换功能的 APK']) expect(web.bodies.join('\n')).toContain(line);
         expect(web.bodies.filter(body => /构建：/.test(body))).toEqual([]);
         for (const text of [web.labels, web.directory]) for (const name of ['应用市场', '送审与管理过审的 App', '让角色帮忙做一个 App', '小红书图库', 'canary 抢先体验']) expect(text).toContain(name);
     });
@@ -46,6 +48,14 @@ describe('使用帮助只收当前构建带的功能', () => {
     it('TestFlight 构建留着应用市场和应用管理，不列没带的功能', async () => {
         const { labels, directory, bodies } = await helpDeskOf(TESTFLIGHT);
         expect(bodies.filter(body => /「App 制作」|码分享 → 投稿|金丝雀|自由活动|小红书图库/.test(body))).toEqual([]);
+        // Spark、相册、大陆连接优化这几区只有个别行说小红书，按行去掉
+        const inPages = bodies.filter(body => /^(?:Spark|相册|设置) · /.test(body));
+        expect(inPages.length).toBeGreaterThan(5);
+        expect(inPages.filter(body => /小红书|网易云/.test(body)).map(body => body.split('\n')[0])).toEqual([]);
+        const companion = bodies.filter(body => body.startsWith('同行 · ')).join('\n');
+        expect(companion).toContain('这一项叫「系统识别」');
+        expect(companion).toContain('选实体镜头 →「开启镜头」');
+        expect(companion).not.toMatch(/VTS|OBS|安卓|APK/);
         for (const text of [labels, directory]) {
             expect(text).toContain('应用市场');
             expect(text).toContain('应用管理');

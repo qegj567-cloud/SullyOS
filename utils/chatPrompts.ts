@@ -306,6 +306,30 @@ export interface PromptBuildOptions {
 /** 角色接入了彼方，且彼方没被停用。 */
 const inKanata = (char: CharacterProfile): boolean => !!char.vrState?.enabled && !isAppDisabled(AppID.VRWorld);
 
+/**
+ * 提示词这一次会教角色用哪些查询类能力（搜索、日记、笔记、小红书）。
+ * 主动消息的【重要规则】也读这一份：规则里只提真正教了的，免得角色声称用过没开的功能。
+ */
+export const resolvePromptLookups = (char: Pick<CharacterProfile, 'xhsEnabled'>, realtimeConfig: RealtimeConfig | undefined, forFirePack: boolean) => {
+    // Per-character XHS: 必须由角色自己的开关显式打开（UI 默认关闭）。
+    // 不再回退到全局 realtimeConfig.xhsEnabled —— 否则配置了 lite/MCP 后，
+    // 即使角色开关显示为关，未显式设置过(undefined)的角色仍会收到小红书提示词。
+    const xhsServerUrl = realtimeConfig?.xhsMcpConfig?.serverUrl;
+    // 打包给主动消息时还要看 worker 够不够得着：小红书服务器多半跑在用户自己电脑上，
+    // CF 那头连不上。教了角色它就会去用，然后把一次没发生的搜索说成发生过。
+    const mcpXhsAvailable = !!(
+        realtimeConfig?.xhsMcpConfig?.enabled && xhsServerUrl
+        && (!forFirePack || isWorkerReachableUrl(xhsServerUrl))
+    );
+    return {
+        searchEnabled: !!(realtimeConfig?.newsEnabled && realtimeConfig?.newsApiKey),
+        notionEnabled: !!(realtimeConfig?.notionEnabled && realtimeConfig?.notionApiKey && realtimeConfig?.notionDatabaseId),
+        notionNotesEnabled: !!(realtimeConfig?.notionEnabled && realtimeConfig?.notionApiKey && realtimeConfig?.notionNotesDatabaseId),
+        feishuEnabled: !!(realtimeConfig?.feishuEnabled && realtimeConfig?.feishuAppId && realtimeConfig?.feishuAppSecret && realtimeConfig?.feishuBaseId && realtimeConfig?.feishuTableId),
+        xhsEnabled: !!(char.xhsEnabled && mcpXhsAvailable),
+    };
+};
+
 export const ChatPrompts = {
     // 格式化时间戳（tz 非空时按该时区折算墙上时间，用于自定义时区角色）
     formatDate: (ts: number, tz?: string) => {
@@ -820,21 +844,7 @@ ${uname} 的化身正挂在《彼方》的【${roomName}】${act ? `，状态写
         } else {
         const emojiContextStr = ChatPrompts.buildEmojiContext(emojis, categories);
         if (char.id === BUILTIN_SULLY_ID) baseSystemPrompt += SULLY_CHAT_HANDOFF + '\n\n';
-        const searchEnabled = !!(realtimeConfig?.newsEnabled && realtimeConfig?.newsApiKey);
-        const notionEnabled = !!(realtimeConfig?.notionEnabled && realtimeConfig?.notionApiKey && realtimeConfig?.notionDatabaseId);
-        const notionNotesEnabled = !!(realtimeConfig?.notionEnabled && realtimeConfig?.notionApiKey && realtimeConfig?.notionNotesDatabaseId);
-        const feishuEnabled = !!(realtimeConfig?.feishuEnabled && realtimeConfig?.feishuAppId && realtimeConfig?.feishuAppSecret && realtimeConfig?.feishuBaseId && realtimeConfig?.feishuTableId);
-        // Per-character XHS: 必须由角色自己的开关显式打开（UI 默认关闭）。
-        // 不再回退到全局 realtimeConfig.xhsEnabled —— 否则配置了 lite/MCP 后，
-        // 即使角色开关显示为关，未显式设置过(undefined)的角色仍会收到小红书提示词。
-        const xhsServerUrl = realtimeConfig?.xhsMcpConfig?.serverUrl;
-        // 打包给主动消息时还要看 worker 够不够得着：小红书服务器多半跑在用户自己电脑上，
-        // CF 那头连不上。教了角色它就会去用，然后把一次没发生的搜索说成发生过。
-        const mcpXhsAvailable = !!(
-            realtimeConfig?.xhsMcpConfig?.enabled && xhsServerUrl
-            && (!forFirePack || isWorkerReachableUrl(xhsServerUrl))
-        );
-        const xhsEnabled = !!(char.xhsEnabled && mcpXhsAvailable);
+        const { searchEnabled, notionEnabled, notionNotesEnabled, feishuEnabled, xhsEnabled } = resolvePromptLookups(char, realtimeConfig, forFirePack);
         // `[schedule_message]` 排的是本地定时消息：存在浏览器里，靠 OSContext 那个 5 秒
         // 轮询的 React 定时器派发，App 关着就不存在。主动消息 2.0 到点生成走的是另一条路
         // （worker 到点跑，不需要 App 开着），它有自己的排程工具，worker 会把说明追加在

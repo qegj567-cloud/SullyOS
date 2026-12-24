@@ -90,7 +90,16 @@ AI 生成的 HTML 卡片、协同工作作品、美化装扮、桌面的自制�
 各项的闸落在哪里：
 
 - 使用帮助的功能目录、检索和给 Sully-11 的资料按构建过滤：[手册](./sully-11-handbook.md)的页或区标了「构建：<功能名>」的，不带该功能时整块不收；只有个别行说到的，行首标「（构建：<功能名>）」，只去掉那一行（`utils/sullyHelpDesk.ts`），`utils/sullyHelpDesk.package.test.ts` 钉住。少一项功能时到手册里补标记。
-- App Store 构建的世界书启用场景不单列「自定义 App」，它跟其他隐藏场景收在「其他」一行里；系统样式里状态栏图标的说明用「应用生成中图标」，不提自定义 App。
+- 世界书启用场景不单列这份构建没有的功能：iOS 包不列「自由活动」（只给小红书用），App Store 构建另外不列「自定义 App」。它们跟其他隐藏场景收在「其他」一行里（`utils/worldbookScenes.ts` 的 `isHiddenSub`）。
+- 给美化作者和模型看的说明对所有构建是同一份，用不提自定义 App 的叫法：系统样式里状态栏图标写「应用生成中图标」，白框说明里 `data-pill="app"` 写「应用生成」。装扮预览的「应用快捷方式」样例在 App Store 构建里没有（`utils/chatPreviewFixtures.ts`），备份带来的旧卡片在「选择元素」里照样有名字；复制给 AI 的白框说明不列 `app_shortcut_card` 和 App 消息下的「打开」按钮的用法，`.sully-chat-app-open` 只在选择器总表里保留类名。
+- 组件库在 iOS 包里不列「TA 在听」：它要角色有音乐资料，资料只在网易云的角色页里生成。从网页版带来的已摆好的组件和资料照常显示。
+- 「大陆连接优化」打开前的提醒和十一号的设置摘要按同一份构建判断去掉小红书、网易云；「自定义网络代理」的说明去掉音乐。
+- 分享来的桌面模板组件点击后要打开的 App 在这份构建里没有时，模板照常导入，点击不起作用（`constants.tsx` 的 `LAUNCHER_WIDGET_OMITTED_APPS`）。
+- 提到安卓或浏览器的界面文案按 `IS_IOS_PACKAGE` 分写，或对所有构建改用中性说法。已处理常见问题、存储用量、版本公告、相机和麦克风的权限提示、语音收藏与播放、主动消息的配置提示和体检，以及同行的摄像头来源、听写、豆包收音、播放、直连检查、保持亮屏和暂离说明；`utils/iosPackageWording.test.ts` 列了这些文件。
+- 还没有按构建分写、仍带「浏览器」或「安卓」字样的：
+  - 平时就看得到：设置里使用统计的说明、MCP 代理地址下的说明（`McpConnectionConsole.tsx`）、彼方表情回顾的页脚（`SARExpressionReview.tsx`）、同行样片测试成功后的结果说明（`utils/companion/apiTests.ts`）。
+  - 只在出错或导出诊断时出现：同行的录像和测试素材（`utils/companion/` 的 `capture.ts`、`testMedia.ts`）、Live2D 贴图和视频抽帧（`utils/live2dModelStore.ts`、`utils/live2dCore.ts`、`utils/videoRoutineExtractor.ts`）、彼方的存储（`utils/vrWorld/`）、推送订阅的底层报错（`utils/pushSubscribeShared.ts`）、MCP 的跨域提示（`utils/mcpClient.ts`）。
+- 粘贴小红书分享链接仍会变成卡片：卡片内容取自分享文案和公开链接，不用登录凭据。解析失败时的提示在 iOS 包里不提小红书配置。
 - 小红书没有统一的启用判断，闸在配置的来源处：`gateXhsForPackage`（`utils/xhsMcpConfig.ts`）让界面、提示词、聊天工具和云端快照读到的小红书配置一律是关闭，存储和备份导出用原值。新增直接读 `os_realtime_config` 的地方也要过这道闸。
 - 邮局、诗集、微博、网易云、美化投稿的闸在各自的请求出口和「是否已接入」的判定处；彼方的房间用 `vrRoomInPackage`（`utils/vrWorld/constants.ts`）。
 - 自定义 App（[`custom-apps.md`](./custom-apps.md)）的入口在 TestFlight 构建里都开着：应用管理在桌面上，拉审核名单，安装链接和通用链接都能进链接安装，启动时照常提示「上次没有正常退出」，冷启动快照报安装数。闸用 `packageHas('unreviewedCustomApps')`、`packageHas('restrictedCustomApps')` 和 `packageHas('customAppMaker')` 判断，落在这几处：

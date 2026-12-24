@@ -89,6 +89,18 @@ describe('世界书生效场景 · 开关规整', () => {
         } finally { vi.unstubAllEnvs(); }
     });
 
+    it('iOS 包不单列只给小红书用的「自由活动」，收进「其他」；彼方的自由活动照常列', () => {
+        expect(getWorldbookSceneRows('apps').map(row => row.label)).toContain('自由活动');
+        vi.stubEnv('VITE_NATIVE_TARGET', 'ios');
+        try {
+            const rows = getWorldbookSceneRows('apps');
+            expect(rows.map(row => row.label)).not.toContain('自由活动');
+            expect(rows.map(row => row.label)).toContain('彼方·自由活动');
+            expect(rows.at(-1)).toMatchObject({ label: '其他', sceneIds: ['apps.freeRoam', 'apps.bank', 'apps.handbook'] });
+            expect(summarizeWorldbookScenes(['apps.freeRoam', 'apps.trpg'])).toEqual({ kind: 'some', text: '跑团' });
+        } finally { vi.unstubAllEnvs(); }
+    });
+
     // 回归守卫：可见开关全开、「其他」没开时，分类不能显示成全开（实际 QQ 桥不生效）。
     it('可见子场景全开但「其他」没开时显示部分开启、不收拢；分类全开才写分类令牌', () => {
         let scenes = setWorldbookScene([], 'chat.private', true);

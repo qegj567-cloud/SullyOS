@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { readHelpDeskSettings } from './sullyHelpSettings';
 import { NAV_APPEARANCE_KEY } from './floatingSettings';
 import { CUSTOM_APP_PROXY_KEY } from './customApps/networkProxy';
+import { ActiveMsgStore } from './activeMsgStore';
 
 vi.mock('./activeMsgStore', async importOriginal => {
     const actual = await importOriginal<typeof import('./activeMsgStore')>();
@@ -103,6 +104,16 @@ it('安装列表还没载入时说明不可判断，iOS 安装包也给这一项
     // App Store 构建不带自定义 App
     ios.store = true;
     expect((await readHelpDeskSettings(base) as Record<string, unknown>).自定义App).toBe('此版本不支持自定义应用');
+});
+
+it('大陆连接优化只列这份构建有的开关：iOS 包没有小红书和网易云', async () => {
+    const relay = async () => {
+        vi.mocked(ActiveMsgStore.getGlobalConfig).mockResolvedValueOnce({ relayFeatures: { xhs: true, music: true, search: true } } as any);
+        return (await readHelpDeskSettings(base) as any).主动消息全局.大陆连接优化;
+    };
+    expect(await relay()).toMatchObject({ 小红书: true, 网易云: true, 搜索与笔记: true });
+    ios.on = true;
+    expect(Object.keys(await relay())).toEqual(['主动消息', '点单', '搜索与笔记', '令牌已填']);
 });
 
 it('Live2D 校准答疑只读取数量，模型作者的分组和部件名称留在本机', async () => {
