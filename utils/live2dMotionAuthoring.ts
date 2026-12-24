@@ -198,11 +198,12 @@ export async function generateLive2DMotion(options: GenerateMotionOptions): Prom
     const question = typeof result?.question === 'string' ? result.question.trim().replace(/\s+/g, ' ') : undefined;
     if (plain(question, 300)) throw new Live2DMotionClarification(question);
     try {
-      if (!result) throw new Error('模型未返回完整的动作方案');
+      if (!result) throw new Error('模型返回的动作方案格式有误，请重试', { cause: '回复中没有完整的 JSON 动作方案' });
       return compileMotionPlan(result, selected);
     } catch (error) {
       if (repair || !(error instanceof Error)) throw error;
-      repair = { reason: error.message, candidate: revisionCandidate(result, selected) };
+      // 界面文字不提 JSON，发给模型修正的这一份要说清是格式问题
+      repair = { reason: typeof error.cause === 'string' ? error.cause : error.message, candidate: revisionCandidate(result, selected) };
     }
   }
 }
