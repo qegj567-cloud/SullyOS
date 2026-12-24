@@ -1,14 +1,20 @@
 /**
- * 用户从系统选来的文件存库前先读成自己的字节。
- * 选来的 File 只是对外部文件的引用，部分安卓文件管理器给的 File 存进 IndexedDB 后 size 是 0，内容却能完整读出；
- * 按 size 判断的地方（备份索引、配额、显示的大小）都会出错。页面里生成的 Blob 大小可靠，原样返回。
+ * 用户从系统选来的文件存库前换成自己的一份。
+ * 部分安卓文件管理器给的 File 存进 IndexedDB 后 size 是 0，内容却能完整读出，按 size 判断的地方（备份索引、显示的大小）都会出错。
+ * 不知道是选来时就不准还是存库时才丢的，所以凡是 File 都重建，不按 size 挑。重建用流，由浏览器存放，不把整份读进脚本内存。
+ * 页面里生成的 Blob 大小可靠，原样返回。
  */
 export async function ownBlobBytes(blob: Blob): Promise<Blob> {
     if (blob.size && !(typeof File !== 'undefined' && blob instanceof File)) return blob;
-    let bytes: ArrayBuffer;
-    try { bytes = await blob.arrayBuffer(); }
-    catch (cause) { throw new Error('文件内容无法读取，请重新选择文件', { cause }); }
-    return new Blob([bytes], { type: blob.type });
+    try {
+        if (typeof blob.stream !== 'function' || typeof Response === 'undefined') return new Blob([await blob.arrayBuffer()], { type: blob.type });
+        return await new Response(blob.stream(), blob.type ? { headers: { 'Content-Type': blob.type } } : undefined).blob();
+    } catch (cause) {
+        // 内存或空间不足不是文件的问题，原样抛出
+        const { name, message } = cause as { name?: string; message?: string };
+        if (name === 'RangeError' || name === 'QuotaExceededError' || /memory|allocation/i.test(message ?? '')) throw cause;
+        throw new Error('文件内容无法读取，请重新选择文件', { cause });
+    }
 }
 
 /**

@@ -128,7 +128,7 @@ it('commits deletion before asset GC and never re-tombstones a backup restored d
     vi.spyOn(DB, 'deleteUnreferencedBlobAssets').mockImplementationOnce(async () => { started(); await new Promise<void>(resolve => { release = resolve; }); return []; });
     const deleting = deleteUserSpace('u_delete'); await entered;
     expect(listUserSpaces().some(s => s.id === 'u_delete')).toBe(false);
-    expect(JSON.parse(localStorage.getItem(SPACE_DELETIONS_KEY)!).u_delete).toEqual({ characters: [], retired: {}, assets: [], done: true });
+    expect(JSON.parse(localStorage.getItem(SPACE_DELETIONS_KEY)!).u_delete).toEqual({ characters: [], retired: {}, assets: ['b_shared'], done: true });
     prepareUserSpaceRestore('u_delete', true);
     release(); await deleting;
     expect(isUserSpaceDeleting('u_delete')).toBe(false);
@@ -160,4 +160,29 @@ it('reports retained pictures and logs the reason when the final cleanup fails',
     expect(await deleteUserSpace('u_delete')).toEqual({ cloudPending: false, assetsRetained: true });
     expect(listUserSpaces().some(s => s.id === 'u_delete')).toBe(false);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('blob_assets'), failure);
+    expect(await DB.getBlobAsset('b_private')).not.toBeNull();
+    // 清单留在删除记录里，下次删除别的用户时一并清掉，清完清单也空了。
+    await createUserSpace('另一位');
+    const other = listUserSpaces().find(s => s.name === '另一位')!;
+    expect(await deleteUserSpace(other.id)).toEqual({ cloudPending: false, assetsRetained: false });
+    expect(await DB.getBlobAsset('b_private')).toBeNull();
+    expect(JSON.parse(localStorage.getItem(SPACE_DELETIONS_KEY)!).u_delete).toEqual({ characters: [], retired: {}, assets: [], done: true });
+});
+
+it('collects the pictures of the deleted user without searching each record once per stored picture', async () => {
+    for (let i = 0; i < 40; i++) await DB.putBlobAsset(`b_pool_${i}`, new Blob([`pool ${i}`]));
+    await DB.putBlobAsset('video-avatar-own', new Blob(['model']));
+    await commitSpaceRows(await openSpaceDB('u_delete'), {
+        messages: Array.from({ length: 50 }, (_, i) => ({ id: 100 + i, charId: 'char_u_delete', content: `第 ${i} 条` })),
+        gallery: [{ id: 'g', url: 'blobref:b_pool_7' }], vr_letters: [{ id: 'v', assetId: 'video-avatar-own' }],
+    });
+    const searches = vi.spyOn(String.prototype, 'includes');
+    await deleteUserSpace('u_delete');
+    // 逐个搜索时，每条消息都要为 40 张图各搜一遍。
+    const perPicture = searches.mock.calls.filter(([text]) => typeof text === 'string' && text.startsWith('b_pool_')).length;
+    searches.mockRestore();
+    expect(perPicture).toBeLessThan(600);
+    expect(await DB.getBlobAsset('b_pool_7')).toBeNull();
+    expect(await DB.getBlobAsset('video-avatar-own')).toBeNull();
+    expect(await DB.getBlobAsset('b_pool_8')).not.toBeNull();
 });

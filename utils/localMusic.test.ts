@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
     deleteLocalTrack, importLocalTracks, listLocalTracks, localTrackToSong, readLocalTrackFile, trackNameFromFile,
 } from './localMusic';
@@ -18,7 +18,7 @@ describe('本地曲库', () => {
     });
 
     it('导入后按选择顺序列出，文件原样取回，非音频跳过', async () => {
-        const added = await importLocalTracks([
+        const { imported: added } = await importLocalTracks([
             new File(['aaa'], '第一首.mp3', { type: 'audio/mpeg' }),
             new File(['not audio'], '封面.jpg', { type: 'image/jpeg' }),
             new File(['bb'], '第二首.m4a', { type: '' }),
@@ -39,8 +39,20 @@ describe('本地曲库', () => {
         expect(song).toMatchObject({ id: listed[0].id, name: '第一首', local: true, localFileId: listed[0].id });
     });
 
+    it('读不出的文件跳过并说明，后面的照常导入', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const cause = new DOMException('gone', 'NotReadableError');
+        const lost = Object.assign(new File(['x'], '丢失.mp3', { type: 'audio/mpeg' }), { stream: () => { throw cause; } });
+        const { imported, failed } = await importLocalTracks([lost, new File(['ok'], '后一首.mp3', { type: 'audio/mpeg' })]);
+        expect(imported.map(track => track.name)).toEqual(['后一首']);
+        expect(failed).toEqual([{ name: '丢失.mp3', reason: '文件内容无法读取，请重新选择文件' }]);
+        expect(warn.mock.calls[0][1]).toMatchObject({ cause });
+        expect(warn.mock.calls[0][0]).not.toContain('丢失');
+        warn.mockRestore();
+    });
+
     it('删除同时移除曲目和文件，不影响其他曲目', async () => {
-        const [a, b] = await importLocalTracks([
+        const { imported: [a, b] } = await importLocalTracks([
             new File(['1'], 'a.mp3', { type: 'audio/mpeg' }),
             new File(['2'], 'b.mp3', { type: 'audio/mpeg' }),
         ]);

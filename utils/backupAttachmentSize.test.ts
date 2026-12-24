@@ -53,9 +53,17 @@ it('用户选来的文件存库前换成自己的字节，读不出时说明原�
     expect(await ownBlobBytes(generated)).toBe(generated);
 
     const cause = new DOMException('gone', 'NotReadableError');
-    const lost = Object.assign(new File([content], '丢失.docx'), { arrayBuffer: () => Promise.reject(cause) });
+    const lost = Object.assign(new File([content], '丢失.docx'), { stream: () => { throw cause; } });
     await expect(CollaborationStore.saveAsset({ id: 'lost', blob: lost, createdAt: 1 })).rejects.toMatchObject({ message: '文件内容无法读取，请重新选择文件', cause });
     expect(await CollaborationStore.getAsset('lost')).toBeNull();
+    // 内存不足不是文件的问题，不能让用户去重新选文件。
+    const memory = new RangeError('Array buffer allocation failed');
+    await expect(ownBlobBytes(Object.assign(new File([content], '大.zip'), { stream: () => { throw memory; } }))).rejects.toBe(memory);
+    // 大小正常的文件不整份读进脚本内存。
+    const whole = vi.fn();
+    const large = Object.assign(new File([content], '说明.docx', { type: 'text/plain' }), { arrayBuffer: whole });
+    expect(await (await ownBlobBytes(large)).text()).toBe(content);
+    expect(whole).not.toHaveBeenCalled();
 });
 
 it('单用户备份的附件索引记实际字节数', async () => {
