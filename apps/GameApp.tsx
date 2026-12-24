@@ -1756,7 +1756,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                                     <div className="absolute -top-3 left-4 bg-inherit px-2 text-[10px] font-bold uppercase tracking-widest opacity-80 border border-inherit rounded">Game Master</div>
                                     <GameMarkdown content={log.content} theme={theme} customStyle={uiSettings} />
                                 </div>
-                                <button onClick={() => handleRollbackLog(i)} className={`before:absolute before:-top-1 before:-bottom-4 before:-inset-x-1 before:content-[''] relative ml-auto mt-1 block text-xs px-2 py-0.5 rounded [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity ${activeGame.theme === 'modern' ? 'bg-red-100 text-red-700 hover:bg-red-200' : 'bg-red-900/50 text-red-200 hover:bg-red-800'}`}>Rollback</button>
+                                <button onClick={() => handleRollbackLog(i)} className={`before:absolute before:-top-1 before:-bottom-4 before:-inset-x-1 before:content-[''] relative ml-auto mt-1 block text-xs px-2 py-0.5 rounded [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity ${activeGame.theme === 'modern' ? 'bg-red-100 text-red-700 hover:bg-red-200' : 'bg-red-900/50 text-red-200 hover:bg-red-800'}`}>回退</button>
                             </div>
                         );
                     } else if (isCharacter && charInfo) {

@@ -352,7 +352,7 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                                         <span className="text-[13px] font-black text-white/90 flex items-center gap-1">
                                             <span>🙈</span>TA 不知道你看了
                                         </span>
-                                        <span className="text-xs font-medium text-white/70 mt-0.5">悄悄留痕 · <span className="whitespace-nowrap">TA 没发现被看</span></span>
+                                        <span className="text-xs font-medium text-white/70 mt-0.5">悄悄留痕<br />TA 没发现被看</span>
                                     </button>
                                     <button
                                         onClick={() => onSendCard(true)}
@@ -365,7 +365,7 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                                         <span className="text-[13px] font-black text-white flex items-center gap-1">
                                             <span>✦</span>让 TA 发现你在看
                                         </span>
-                                        <span className="text-xs font-medium text-white/95 mt-0.5">甩到 TA 面前 · <span className="whitespace-nowrap">TA 会察觉</span></span>
+                                        <span className="text-xs font-medium text-white/95 mt-0.5">甩到 TA 面前<br />TA 会察觉</span>
                                     </button>
                                 </div>
                             )}
