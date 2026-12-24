@@ -7,6 +7,7 @@
  */
 import type { OSTheme } from '../types';
 import { readDisabledApps } from './disabledApps';
+import { packageHas } from './iosPackage';
 
 export type LauncherOrientation = 'portrait' | 'landscape';
 
@@ -116,7 +117,8 @@ export const BUILTIN_WIDGET_KINDS: Readonly<Record<string, LauncherWidgetKind>> 
     { kind: 'apiUsage', name: 'API 用量', app: 'settings', description: '今日的调用次数与失败次数。', sizes: sizes('2x2') },
     { kind: 'storage', name: '存储空间', app: 'settings', description: '在此设备上占用的存储空间。', sizes: sizes('2x1', '2x2') },
     { kind: 'guidebookProgress', name: '攻略进度', app: 'guidebook', description: '最近一局攻略的好感和回合。', sizes: sizes('2x2'), fields: ['character'] },
-    { kind: 'charListening', name: 'TA 在听', app: 'music', description: '角色此刻在听的歌。', sizes: sizes('2x1', '2x2'), fields: ['character'] },
+    // 角色的音乐人格只在网易云页面里生成，不带网易云的构建里新用户加了永远是空的，所以不进组件库；已经在桌面上的照常显示
+    { kind: 'charListening', name: 'TA 在听', app: 'music', description: '角色此刻在听的歌。', sizes: sizes('2x1', '2x2'), fields: ['character'], inGallery: packageHas('neteaseMusic') },
     { kind: 'roomTodo', name: 'TA 的今日待办', app: 'room', description: '角色今天的待办。', sizes: sizes('2x2', '4x2'), fields: ['character'] },
     { kind: 'roomNote', name: 'TA 的小纸条', app: 'room', description: '角色在小小窝里留下的最新纸条。', sizes: sizes('2x1', '2x2'), fields: ['character'] },
     { kind: 'battery', name: '电量', app: 'system', description: '此设备的电量和充电状态。', sizes: sizes('2x1', '2x2') },
