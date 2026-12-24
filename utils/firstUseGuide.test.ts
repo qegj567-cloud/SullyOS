@@ -228,6 +228,20 @@ it('首次 API 引导从新建入口转到创建窗口地址栏', async () => {
  expect(mocked.os.apiConfig).toEqual({});
 });
 
+it('创建窗口里圈出地址栏时不居中，名称栏不会被滚出去；弹窗以引导以下为界', async () => {
+ const nextFrame = () => new Promise(resolve => requestAnimationFrame(() => resolve(null)));
+ setGuideStep(0); await render(); await render();
+ const editor = document.createElement('div'); editor.setAttribute('data-api-preset-editor', '');
+ const address = document.createElement('label'); address.dataset.apiField = 'base-url'; editor.append(address);
+ const scroll = vi.fn(); address.scrollIntoView = scroll;
+ await act(async () => { host.append(editor); });
+ await act(async () => { await nextFrame(); });
+ expect(scroll).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+ // iOS 主屏幕版的 App 容器平时不加 contain，fixed 弹窗会按整屏居中、顶到引导底下
+ const shell = readFileSync(path.resolve(__dirname, '../components/PhoneShell.tsx'), 'utf8');
+ expect(shell).toContain("contain: useIOSStandaloneLayout && !firstUseGuideActive ? undefined : 'layout style paint'");
+});
+
 it('首启弹窗开着时引导不出现也不跳页，弹窗关掉后才从记录的步骤开始', async () => {
  const create = document.createElement('button'); create.dataset.guide = 'api-create-preset';
  create.getBoundingClientRect = () => ({ left: 200, top: 400, bottom: 440, width: 80, height: 40 } as DOMRect);
