@@ -554,7 +554,7 @@ const PhoneShell: React.FC = () => {
   }, []);
 
   // 「恢复完成」提示先弹，关掉后才轮到新手引导之后的更新公告等
-  const [restoreNoticeOpen, setRestoreNoticeOpen] = useState(() => readRestoreDamagedAssets() !== null);
+  const [restoreNotice, setRestoreNotice] = useState(readRestoreDamagedAssets);
   const startupNoticesBlocked = deploymentNotice.blocked || showDisclaimer || showAnalyticsNotice;
 
   /**
@@ -621,7 +621,7 @@ const PhoneShell: React.FC = () => {
   // → 新手引导 → 版本公告 → 该备份啦（iOS 包先弹一次自动备份设置）→ canary 更新日志 → 反馈/美化库邀请。
   // 每一级只看「前面还有没有没处理完的」，新加弹窗插进对应位置即可，不要再往每个条件里堆一串 show*。
   const firstUseGuideActive = useFirstUseGuideStep() !== null;
-  const beforeUpdateBlocked = startupNoticesBlocked || showImportRecoveryPrompt || restoreNoticeOpen || firstUseGuideActive;
+  const beforeUpdateBlocked = startupNoticesBlocked || showImportRecoveryPrompt || !!restoreNotice || firstUseGuideActive;
 
   // 本次版本首映：数据就绪且解锁后出现一次，避免按钮打开的 App 被锁屏挡在背后。
   const [showUpdateNotification, setShowUpdateNotification] = useState(false);
@@ -1345,7 +1345,7 @@ const PhoneShell: React.FC = () => {
        )}
 
        {/* 上次恢复跳过了备份包里已损坏的素材：重启后在这里提示一次 */}
-       <RestoreDamagedAssetsStartupNotice blocked={startupNoticesBlocked || showImportRecoveryPrompt} onClose={() => setRestoreNoticeOpen(false)} />
+       <RestoreDamagedAssetsStartupNotice damaged={restoreNotice} blocked={startupNoticesBlocked || showImportRecoveryPrompt} onClose={() => setRestoreNotice(null)} />
 
        {/* 上次有自定义 App 没正常退出：排在导入恢复和新手引导之后提示一次 */}
        <CustomAppCrashNotice blocked={beforeUpdateBlocked} />

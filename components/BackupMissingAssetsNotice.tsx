@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { damagedBackupAssetsSummary, missingBackupAssetsSummary, type BackupMissingAsset } from '../utils/backupMissingAssets';
-import { readRestoreDamagedAssets, clearRestoreDamagedAssets } from '../utils/backupImportPolicy';
+import { clearRestoreDamagedAssets, type RestoreDamagedAssets } from '../utils/backupImportPolicy';
 
 /** export：导出时原文件缺失；restore：恢复时备份包里的文件已损坏、被跳过。total 是实际份数，items 只带了一部分时传。 */
 export function BackupMissingAssetsNotice({ items, context = 'export', total = items.length }: { items: readonly BackupMissingAsset[]; context?: 'export' | 'restore'; total?: number }) {
@@ -28,10 +28,10 @@ export function BackupMissingAssetsNotice({ items, context = 'export', total = i
 
 /**
  * 启动后的「恢复完成」提示：上次恢复跳过了备份包里已损坏的素材，有自定义 App 要求更新版本的应用、没有恢复，或媒体备份里的角色、用户与本机对不上。恢复写完库立刻刷新页面，清单存在本机，
- * 这里读到就弹一次，弹出即清掉。blocked 期间（免责声明、导入中断提示还开着）先不弹。
+ * 弹出即清掉。blocked 期间（免责声明、导入中断提示还开着）先不弹。清单由外壳启动时读一次传进来：外壳据此让后面的公告排队，
+ * 两边各读一次的话，另一个标签页先弹出并清掉时会对不上。
  */
-export function RestoreDamagedAssetsStartupNotice({ blocked, onClose }: { blocked: boolean; onClose?: () => void }) {
-    const [damaged, setDamaged] = useState(() => readRestoreDamagedAssets());
+export function RestoreDamagedAssetsStartupNotice({ damaged, blocked, onClose }: { damaged: RestoreDamagedAssets | null; blocked: boolean; onClose: () => void }) {
     const visible = !blocked && !!damaged;
     useEffect(() => {
         if (visible) clearRestoreDamagedAssets();
@@ -57,7 +57,7 @@ export function RestoreDamagedAssetsStartupNotice({ blocked, onClose }: { blocke
                 </div>}
             </div>
             <div className="px-6 pb-7 pt-2">
-                <button onClick={() => { setDamaged(null); onClose?.(); }} className="w-full py-3 bg-slate-100 text-slate-600 font-bold rounded-2xl active:scale-95 transition-transform text-sm">知道了</button>
+                <button onClick={onClose} className="w-full py-3 bg-slate-100 text-slate-600 font-bold rounded-2xl active:scale-95 transition-transform text-sm">知道了</button>
             </div>
         </div>
     </div>;

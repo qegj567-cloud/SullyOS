@@ -32,9 +32,14 @@ const changeListeners = new Set<(key: string) => void>();
 export function subscribeSpaceStorageChanges(listener: (key: string) => void) {
     changeListeners.add(listener); return () => { changeListeners.delete(listener); };
 }
-/** 用户对外显示的名字：依次取第一个起过的名字，都没有时是「默认用户」。新建档案的名字是「用户」，没改过就等于没起名。 */
-export const spaceDisplayName = (...names: unknown[]): string =>
-    names.map(name => typeof name === 'string' ? name.trim() : '').find(name => name && name !== '用户') ?? '默认用户';
+/**
+ * 用户对外显示的名字：个人档案里的优先，其次是目录里的。
+ * 默认空间的档案初始名字是「用户」，没改过就等于没起名，写「默认用户」；其他空间的名字都是用户自己填的，照原样。
+ */
+export function spaceDisplayName(space: Pick<UserSpace, 'id' | 'name'>, profileName?: unknown): string {
+    const names = [profileName, space.name].map(name => typeof name === 'string' ? name.trim() : '').filter(Boolean);
+    return names.find(name => space.id !== DEFAULT_SPACE_ID || name !== '用户') ?? '默认用户';
+}
 const validId = (id: unknown): id is string => typeof id === 'string' && /^(default|u_[a-zA-Z0-9_-]+)$/.test(id);
 
 export function listUserSpaces(): UserSpace[] {

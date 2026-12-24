@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -54,6 +55,17 @@ describe('改名时自动头像跟着变', () => {
         expect(isAutoAvatar('data:image/svg+xml;utf8,<svg></svg>')).toBe(false);
         expect(isAutoAvatar('https://example.com/a.png')).toBe(false);
         expect(isAutoAvatar(undefined)).toBe(false);
+    });
+});
+
+describe('字母头像', () => {
+    it.each([['🐱小花', '🐱'], ['👩‍👩‍👧一家', '👩‍👩‍👧'], ['#1', '#'], ['<b>', '<'], ['&x', '&'], ['%a', '%'], [' 小夏', '小'], ['林澈', '林']])('%s 显示完整的首字 %s', (name, letter) => {
+        const [head, ...rest] = generateAvatar(name).split(',');
+        expect(head).toBe('data:image/svg+xml;utf8');
+        expect(rest.join(',')).not.toContain('#'); // 地址里的 # 之后都会被丢掉
+        const document = new DOMParser().parseFromString(decodeURIComponent(rest.join(',')), 'image/svg+xml');
+        expect(document.querySelector('text')?.textContent).toBe(letter);
+        expect(isAutoAvatar(generateAvatar(name))).toBe(true);
     });
 });
 

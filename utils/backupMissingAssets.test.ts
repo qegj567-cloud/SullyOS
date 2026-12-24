@@ -2,11 +2,17 @@
 import { expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { act } from 'react';
+import { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BackupMissingAssetsNotice, RestoreDamagedAssetsStartupNotice } from '../components/BackupMissingAssetsNotice';
-import { RESTORE_DAMAGED_ASSETS_KEY, saveRestoreDamagedAssets } from './backupImportPolicy';
+import { readRestoreDamagedAssets, RESTORE_DAMAGED_ASSETS_KEY, saveRestoreDamagedAssets } from './backupImportPolicy';
 import { backupAssetField, recordMissingBackupAsset, writeMissingBackupAssets, type BackupMissingAsset } from './backupMissingAssets';
+
+/** 与外壳同样的用法：启动时读一次清单，关掉后清空。 */
+function Notice({ blocked }: { blocked: boolean }) {
+    const [damaged, setDamaged] = useState(readRestoreDamagedAssets);
+    return createElement(RestoreDamagedAssetsStartupNotice, { damaged, blocked, onClose: () => setDamaged(null) });
+}
 
 it('bounds repeated reference locations while retaining every missing asset', () => {
     const items = new Map<string, BackupMissingAsset>();
@@ -45,8 +51,8 @@ it('shows the restore notice once after start when a list was stored, and clears
     const mount = async (blocked: boolean) => {
         const host = document.createElement('div'); document.body.append(host);
         const root = createRoot(host);
-        await act(async () => root.render(createElement(RestoreDamagedAssetsStartupNotice, { blocked })));
-        return { host, root, rerender: (next: boolean) => act(async () => root.render(createElement(RestoreDamagedAssetsStartupNotice, { blocked: next }))) };
+        await act(async () => root.render(createElement(Notice, { blocked })));
+        return { host, root, rerender: (next: boolean) => act(async () => root.render(createElement(Notice, { blocked: next }))) };
     };
 
     localStorage.removeItem(RESTORE_DAMAGED_ASSETS_KEY);
@@ -81,7 +87,7 @@ it('tells how many characters and users of a media archive had no match on this 
     const show = async () => {
         const host = document.createElement('div'); document.body.append(host);
         const root = createRoot(host);
-        await act(async () => root.render(createElement(RestoreDamagedAssetsStartupNotice, { blocked: false })));
+        await act(async () => root.render(createElement(Notice, { blocked: false })));
         const text = host.querySelector('[role="dialog"]')?.textContent ?? null;
         await act(async () => root.unmount());
         return text;
@@ -107,7 +113,7 @@ it('names the custom apps a restore left out because this version is too old', a
     saveRestoreDamagedAssets([], localStorage, ['邮件', '记账本']);
     const host = document.createElement('div'); document.body.append(host);
     const root = createRoot(host);
-    await act(async () => root.render(createElement(RestoreDamagedAssetsStartupNotice, { blocked: false })));
+    await act(async () => root.render(createElement(Notice, { blocked: false })));
     const text = host.querySelector('[role="dialog"]')!.textContent;
     expect(text).toContain('有 2 个自定义 App 未恢复');
     expect(text).toContain('邮件、记账本');

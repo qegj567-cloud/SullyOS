@@ -39,7 +39,7 @@ vi.mock('@capacitor/app', () => ({ App: { addListener: async (name: string, list
     return { remove: async () => {} };
 } } }));
 const { acceptDeploymentNotice } = await import('./deploymentNotice');
-const { saveRestoreDamagedAssets } = await import('./backupImportPolicy');
+const { RESTORE_DAMAGED_ASSETS_KEY, saveRestoreDamagedAssets } = await import('./backupImportPolicy');
 const { default: PhoneShell } = await import('../components/PhoneShell');
 
 let root: Root;
@@ -90,4 +90,17 @@ it('有「恢复完成」提示时先弹它，关掉后公告照常弹出', asyn
     await act(async () => confirm()!.click());
     await act(async () => { await vi.waitFor(() => expect(closeButton()).not.toBeNull()); });
     expect(document.body.textContent).not.toContain('个角色与本机角色不对应');
+});
+
+it('另一个标签页先弹出并清掉恢复提示时，本页照样能关掉提示、轮到公告', async () => {
+    saveRestoreDamagedAssets([], localStorage, [], { characters: 1, users: 0 });
+    os.isDataLoaded = false;
+    await act(async () => root.render(createElement(PhoneShell)));
+    localStorage.removeItem(RESTORE_DAMAGED_ASSETS_KEY);
+    os.isDataLoaded = true;
+    await act(async () => root.render(createElement(PhoneShell, { again: true } as any)));
+    const confirm = () => Array.from(document.querySelectorAll('button')).find(node => node.textContent === '知道了');
+    await act(async () => { await vi.waitFor(() => expect(confirm() ?? closeButton()).toBeTruthy()); });
+    await act(async () => confirm()?.click());
+    await act(async () => { await vi.waitFor(() => expect(closeButton()).not.toBeNull()); });
 });
