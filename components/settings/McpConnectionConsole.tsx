@@ -453,7 +453,7 @@ const McpConnectionConsole: React.FC<{
                 })}
             </div>
 
-            <footer className="border-t border-slate-100 px-4 py-3 text-[11px] leading-relaxed text-slate-500">
+            <footer className="border-t border-slate-100 px-4 py-3 text-xs leading-relaxed text-slate-500">
                 URL、Token 与自定义请求头保存在本机；开启主动消息后会同步到你自己的 Worker。使用自己的代理时，请求只经过你指定的转接点。
             </footer>
             {confirmDialog}

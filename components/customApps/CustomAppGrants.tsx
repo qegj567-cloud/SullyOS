@@ -29,7 +29,7 @@ const READ_PERMISSIONS = ['characters', 'user.profile', 'chat.read', 'memory.rec
 
 const card = 'rounded-2xl bg-white border border-slate-100 p-4';
 const sectionTitle = 'mb-2 text-xs font-bold text-slate-500';
-const revokeButton = 'shrink-0 rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600 active:scale-95 transition-transform';
+const revokeButton = 'shrink-0 rounded-full relative before:absolute before:-inset-x-1 before:-inset-y-2 bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600 active:scale-95 transition-transform';
 
 interface Props {
   app: CustomAppSummary;
@@ -54,7 +54,7 @@ const GrantsCard: React.FC<Props> = ({ app, run }) => {
     <section className={card}>
       <h2 className={sectionTitle}>已授予的权限</h2>
       {!grants.userProfile && characterIds.length === 0 && writeNoAsk.length === 0 && mediaNoAsk.length === 0 && networkHosts.length === 0 ? (
-        <p className="text-sm text-slate-400">暂无授权</p>
+        <p className="text-sm text-slate-500">暂无授权</p>
       ) : (
         <ul className="space-y-3">
           {grants.userProfile && (
@@ -72,8 +72,8 @@ const GrantsCard: React.FC<Props> = ({ app, run }) => {
               <li key={id} className="flex items-center gap-3">
                 <CharacterAvatar name={name} avatar={character?.avatar} className={`w-9 h-9 rounded-full text-sm ${character ? '' : 'opacity-50'}`} />
                 <div className="min-w-0 flex-1">
-                  <p className={`truncate text-sm ${character ? 'text-slate-700' : 'text-slate-400'}`}>{name}</p>
-                  {extras.length > 0 && <p className="mt-0.5 truncate text-xs text-slate-400">另可读取{extras.join('、')}</p>}
+                  <p className={`truncate text-sm ${character ? 'text-slate-700' : 'text-slate-500'}`}>{name}</p>
+                  {extras.length > 0 && <p className="mt-0.5 truncate text-xs text-slate-500">另可读取{extras.join('、')}</p>}
                 </div>
                 <button onClick={() => save(revokeCustomAppCharacter(grants, id))} className={revokeButton}>收回</button>
               </li>
@@ -88,7 +88,7 @@ const GrantsCard: React.FC<Props> = ({ app, run }) => {
               <li key={key} className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="truncate text-sm text-slate-700">{label}</p>
-                  <p className="mt-0.5 truncate text-xs text-slate-400">写入不再询问{name && ` · ${name}`}</p>
+                  <p className="mt-0.5 truncate text-xs text-slate-500">写入不再询问{name && ` · ${name}`}</p>
                 </div>
                 <button
                   onClick={() => void run(() => setCustomAppGrants(app.id, revokeCustomAppWriteNoAsk(grants, key)), FAILURE).then((ok) => { if (ok) trackCustomAppWriteNoAskRevoked(); })}
@@ -106,7 +106,7 @@ const GrantsCard: React.FC<Props> = ({ app, run }) => {
               <li key={`media:${key}`} className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="truncate text-sm text-slate-700">{purpose?.label ?? '已移除的用途'}</p>
-                  <p className="mt-0.5 truncate text-xs text-slate-400">{purpose ? `${MODEL_KIND_TEXT[modelPurposeKind(purpose)]}不再提醒` : '不再提醒'}{name && ` · ${name}`}</p>
+                  <p className="mt-0.5 truncate text-xs text-slate-500">{purpose ? `${MODEL_KIND_TEXT[modelPurposeKind(purpose)]}不再提醒` : '不再提醒'}{name && ` · ${name}`}</p>
                 </div>
                 <button onClick={() => save(revokeCustomAppMediaNoAsk(grants, key))} className={revokeButton}>收回</button>
               </li>
@@ -116,7 +116,7 @@ const GrantsCard: React.FC<Props> = ({ app, run }) => {
             <li key={`host:${host}`} className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <p className="break-all text-sm text-slate-700">{host}</p>
-                <p className="mt-0.5 text-xs text-slate-400">允许连接</p>
+                <p className="mt-0.5 text-xs text-slate-500">允许连接</p>
               </div>
               <button onClick={() => save(revokeCustomAppNetworkHost(grants, host))} className={revokeButton}>收回</button>
             </li>
@@ -131,7 +131,7 @@ const GrantsCard: React.FC<Props> = ({ app, run }) => {
 const ChatSwitches: React.FC<{ scene: CustomAppShortcutScene; items: readonly { id: string; name: string; avatar?: string }[]; empty: string; on: readonly string[]; onChange(id: string, next: boolean): void }> = ({ scene, items, empty, on, onChange }) => (
   <div>
     <h3 className={SECTION_HEADING_CLASS}>{CUSTOM_APP_SCENE_TEXT[scene]}</h3>
-    {items.length === 0 ? <p className="mt-2 text-sm text-slate-400">{empty}</p> : (
+    {items.length === 0 ? <p className="mt-2 text-sm text-slate-500">{empty}</p> : (
       <ul className="mt-2 space-y-3">
         {items.map(({ id, name, avatar }) => (
           <li key={id} className="flex items-center gap-3">
@@ -196,18 +196,18 @@ const ChatUseCard: React.FC<Props> = ({ app, run }) => {
       {(hasStatus || texts.length > 0) && (
         <div>
           <h3 className={`mb-2 ${SECTION_HEADING_CLASS}`}>状态</h3>
-          {status === null ? <p className="text-sm text-slate-400">…</p> : status === 'failed' ? (
+          {status === null ? <p className="text-sm text-slate-500">…</p> : status === 'failed' ? (
             <div className="flex items-center justify-between gap-3">
-              <p className="text-sm text-slate-400">读取失败</p>
+              <p className="text-sm text-slate-500">读取失败</p>
               <button onClick={() => setVersion((n) => n + 1)} className={revokeButton}>重试</button>
             </div>
-          ) : texts.length === 0 ? <p className="text-sm text-slate-400">暂无状态</p> : (
+          ) : texts.length === 0 ? <p className="text-sm text-slate-500">暂无状态</p> : (
             <ul className="space-y-3">
               {texts.map(({ text, audience, characterId }) => (
                 <li key={characterId ?? ''} className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <p className="whitespace-pre-wrap break-words text-sm text-slate-700">{text}</p>
-                    <p className="mt-0.5 break-words text-xs text-slate-400">{audience}{!statusShown && ' · 不向角色展示'}</p>
+                    <p className="mt-0.5 break-words text-xs text-slate-500">{audience}{!statusShown && ' · 不向角色展示'}</p>
                   </div>
                   {/* 不确认：App 下次打开会重新写 */}
                   <button onClick={() => void run(() => clearCustomAppStatus(app, characterId), '清除失败，请稍后再试').then(() => setVersion((n) => n + 1))} className={revokeButton}>清除</button>
@@ -233,7 +233,7 @@ const LimitRow: React.FC<Pick<Props, 'app' | 'run'> & {
   <div className="flex items-center justify-between gap-3">
     <div className="min-w-0">
       <p className="text-sm text-slate-700">{label}</p>
-      {todayUsed !== null && <p className="mt-0.5 text-xs text-slate-400">今天已用 {todayUsed} 次</p>}
+      {todayUsed !== null && <p className="mt-0.5 text-xs text-slate-500">今天已用 {todayUsed} 次</p>}
     </div>
     <div className="w-28 shrink-0">
       <SettingsSelect
@@ -298,7 +298,7 @@ const ModelCard: React.FC<Props & { kind: CustomAppModelKind }> = ({ app, run, r
             <span className="text-sm text-slate-700">每次询问</span>
             <Switch aria-label="每次询问" checked={askEachTime} onChange={(next) => void setAsk(next)} />
           </div>
-          {!askEachTime && <p className="mt-1 text-xs text-amber-600">调用模型时不再询问，直接消耗你的 API 额度</p>}
+          {!askEachTime && <p className="mt-1 text-xs text-amber-700">调用模型时不再询问，直接消耗你的 API 额度</p>}
         </div>
       )}
       {limitRow('自动每天最多', used.auto, limits.auto)}
@@ -350,10 +350,10 @@ const SecretsCard: React.FC<Props> = ({ app, run, requestConfirm }) => {
           <li key={secret.id} className="flex items-center gap-2">
             <div className="min-w-0 flex-1">
               <p className="break-words text-sm text-slate-700">{secret.label}</p>
-              <p className="mt-0.5 break-all text-xs text-slate-400">{secret.host} · {secret.filled ? '已填' : '未填'}</p>
+              <p className="mt-0.5 break-all text-xs text-slate-500">{secret.host} · {secret.filled ? '已填' : '未填'}</p>
             </div>
             <button onClick={() => setEditing({ secret, value: '' })} className={revokeButton}>{secret.filled ? '修改' : '填写'}</button>
-            {secret.filled && <button onClick={() => void remove(secret)} className="shrink-0 rounded-full bg-red-50 px-3 py-1 text-xs font-bold text-red-600 active:scale-95 transition-transform">删除</button>}
+            {secret.filled && <button onClick={() => void remove(secret)} className="relative before:absolute before:-inset-x-1 before:-inset-y-2 before:content-[''] shrink-0 rounded-full bg-red-50 px-3 py-1 text-xs font-bold text-red-600 active:scale-95 transition-transform">删除</button>}
           </li>
         ))}
       </ul>

@@ -45,7 +45,7 @@ const AndroidUpdateControl: React.FC = () => {
         </p>
       )}
       {phase === 'available' && manifest?.releaseNotes.length ? (
-        <ul className="max-w-[300px] list-disc space-y-0.5 pl-5 text-left text-[11px] leading-relaxed text-slate-500">
+        <ul className="max-w-[300px] list-disc space-y-0.5 pl-5 text-left text-xs leading-relaxed text-slate-500">
           {manifest.releaseNotes.map((note, index) => <li key={`${index}-${note}`}>{note}</li>)}
         </ul>
       ) : null}

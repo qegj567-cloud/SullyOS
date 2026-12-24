@@ -63,7 +63,7 @@ const CustomAppModelPill: React.FC = () => {
           <CustomAppIcon name={rejectedWrite.app.name} icon={rejectedWrite.app.icon} className="w-5 h-5 rounded-md text-[10px]" />
           <span className="min-w-0 truncate text-xs font-semibold text-slate-800">{rejectedWrite.app.name}</span>
           <span className="shrink-0 text-xs text-slate-500">已拒绝 ·</span>
-          <button onClick={() => openCustomAppWriteReport(rejectedWrite)} className="shrink-0 text-xs font-bold text-primary active:opacity-60">举报</button>
+          <button onClick={() => openCustomAppWriteReport(rejectedWrite)} className="relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] shrink-0 text-xs font-bold text-primary-text active:opacity-60">举报</button>
         </div>
       )}
     </div>
@@ -83,7 +83,7 @@ const ModelConfirm: React.FC<{ current: ModelPrompt; characters: { id: string; n
         <CustomAppIcon name={app.name} icon={app.icon} className="w-6 h-6 rounded-md text-xs" />
         <span className="min-w-0 truncate text-sm font-semibold text-slate-800">{app.name}</span>
         <span className="shrink-0 text-xs text-slate-500">请求调用模型</span>
-        <span className="shrink-0 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-bold text-primary">{MODEL_KIND_TEXT[kind]}</span>
+        <span className="shrink-0 rounded-full bg-primary/10 px-1.5 py-0.5 text-[11px] font-bold text-primary-text">{MODEL_KIND_TEXT[kind]}</span>
       </div>
       <p className="mt-2 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs text-slate-700 break-words line-clamp-3">{prompt.purpose.label}</p>
       {characterName && (
@@ -100,7 +100,7 @@ const ModelConfirm: React.FC<{ current: ModelPrompt; characters: { id: string; n
       </div>
       {kind !== 'chat' && prompt.canSkip && (
         <div className="mt-1.5 flex justify-end">
-          <button onClick={() => answer('always')} className="px-1 py-1 text-xs font-bold text-primary active:opacity-60">不再提醒</button>
+          <button onClick={() => answer('always')} className="px-1 py-1 text-xs font-bold text-primary-text active:opacity-60">不再提醒</button>
         </div>
       )}
     </div>

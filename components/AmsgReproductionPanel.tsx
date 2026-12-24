@@ -73,13 +73,13 @@ export default function AmsgReproductionPanel({ apiConfig, apiPresets }: { apiCo
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-xs font-bold text-slate-700">{apiOverride ? '本次测试使用单独选择的 API' : '使用设置中的 API'}</p>
-            <p className="mt-0.5 text-xs text-slate-400 break-all">{describeDialogueApi(api)}</p>
+            <p className="mt-0.5 text-xs text-slate-500 break-all">{describeDialogueApi(api)}</p>
           </div>
-          <button type="button" aria-expanded={editingApi} onClick={() => setEditingApi(value => !value)} className="shrink-0 text-xs font-bold text-primary py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 rounded-lg">
+          <button type="button" aria-expanded={editingApi} onClick={() => setEditingApi(value => !value)} className="shrink-0 text-xs font-bold text-primary-text py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 rounded-lg">
             {editingApi ? '收起配置' : '更换 API'}
           </button>
         </div>
-        {apiOverride && <button type="button" onClick={() => { setApiOverride(null); }} className="mt-2 text-xs text-primary font-medium">恢复使用当前配置</button>}
+        {apiOverride && <button type="button" onClick={() => { setApiOverride(null); }} className="relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] mt-2 text-xs text-primary-text font-medium">恢复使用当前配置</button>}
         {editingApi && <div className="mt-3 space-y-3 border-t border-slate-200/60 pt-3">
           <ApiSlotEditor
             slotName="测试推送"
@@ -96,7 +96,7 @@ export default function AmsgReproductionPanel({ apiConfig, apiPresets }: { apiCo
       <details className="group rounded-3xl bg-slate-50 px-4">
         <summary className="cursor-pointer flex items-center justify-between gap-3 text-xs list-none py-3">
           <span className="text-slate-600">{delay / 60} 分钟后发送，期间{scenarioLabel[scenario]}</span>
-          <span className="text-primary font-bold">调整</span>
+          <span className="text-primary-text font-bold">调整</span>
         </summary>
         <div className="grid gap-3 pb-4">
           <label className="block space-y-1.5"><span className="text-xs text-slate-500">等待期间的操作</span>
@@ -117,7 +117,7 @@ export default function AmsgReproductionPanel({ apiConfig, apiPresets }: { apiCo
         setSelected(run.runId); setReport(null);
         setNotice(`已安排，将于 ${new Date(run.dueAt).toLocaleTimeString('zh-CN', { hour12: false, hour: '2-digit', minute: '2-digit' })} 发送。请${scenarioLabel[scenario]}，等待两三分钟并留意通知，随后返回此页反馈结果。`);
       })}>{busy ? '处理中…' : '开始测试'}</button>
-      <p className="text-[11px] text-slate-400 text-center">会消耗少量所选 API 的额度，最多输出 512 tokens。</p>
+      <p className="text-xs text-slate-500 text-center">会消耗少量所选 API 的额度，最多输出 512 tokens。</p>
     </fieldset>
 
     {notice && <p role="status" className="rounded-2xl bg-primary/5 px-4 py-3 text-xs text-slate-600 whitespace-pre-wrap">{notice}</p>}
@@ -125,11 +125,11 @@ export default function AmsgReproductionPanel({ apiConfig, apiPresets }: { apiCo
     {current && <div className="space-y-4 border-t border-slate-100 pt-5">
       <div className="flex items-center justify-between gap-3">
         <span className="text-xs font-bold text-slate-700">本次测试</span>
-        <select aria-label="测试记录" className="min-w-0 max-w-[65%] bg-transparent text-right text-xs text-slate-400 focus:outline-none" value={current.runId} onChange={event => { setSelected(event.target.value); setReport(null); }}>
+        <select aria-label="测试记录" className="min-w-0 max-w-[65%] bg-transparent text-right text-xs text-slate-500 focus:outline-none" value={current.runId} onChange={event => { setSelected(event.target.value); setReport(null); }}>
           {runs.map(run => <option key={run.runId} value={run.runId}>{new Date(run.createdAt).toLocaleString('zh-CN', { hour12: false, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} {statusLabel[run.status]}</option>)}
         </select>
       </div>
-      {current.status === 'uncertain' && <p className="text-xs text-amber-600">云端可能已收到本次测试。请先查看进度或取消，请勿重新开始，以免重复消耗额度。</p>}
+      {current.status === 'uncertain' && <p className="text-xs text-amber-700">云端可能已收到本次测试。请先查看进度或取消，请勿重新开始，以免重复消耗额度。</p>}
 
       <div className="rounded-3xl bg-slate-50 p-4">
         {shownReport ? <>
@@ -140,12 +140,12 @@ export default function AmsgReproductionPanel({ apiConfig, apiPresets }: { apiCo
               return <li key={event} className="relative flex items-center gap-3 pb-3 last:pb-0 text-xs">
                 {index < stages.length - 1 && <span className="absolute left-[4.5px] top-3 bottom-0 w-px bg-slate-200" />}
                 <span className={`relative w-2.5 h-2.5 rounded-full shrink-0 ${reached ? 'bg-emerald-500' : 'bg-white ring-1 ring-slate-300'}`} />
-                <span className={reached ? 'text-slate-700' : 'text-slate-400'}>{label}</span>
+                <span className={reached ? 'text-slate-700' : 'text-slate-500'}>{label}</span>
               </li>;
             })}
           </ol>
-          {Object.values(shownReport.collection).some(value => value === 'rejected') && <p className="mt-3 text-xs text-amber-600">部分记录未取得，已有的部分仍可导出。</p>}
-        </> : <p className="text-xs text-slate-400 text-center">到点后点击「查看进度」，查看消息到达了哪一步。</p>}
+          {Object.values(shownReport.collection).some(value => value === 'rejected') && <p className="mt-3 text-xs text-amber-700">部分记录未取得，已有的部分仍可导出。</p>}
+        </> : <p className="text-xs text-slate-500 text-center">到点后点击「查看进度」，查看消息到达了哪一步。</p>}
       </div>
 
       <div className="space-y-2">
@@ -159,7 +159,7 @@ export default function AmsgReproductionPanel({ apiConfig, apiPresets }: { apiCo
       </div>
 
       <div className="flex flex-wrap gap-2">
-        <button disabled={busy} type="button" className={`${button} flex-1 bg-primary/10 text-primary`} onClick={() => void perform(async () => {
+        <button disabled={busy} type="button" className={`${button} flex-1 bg-primary/10 text-primary-text`} onClick={() => void perform(async () => {
           const result = await collect(); if (!result) return;
           const outcome = await shareOrDownloadBlob({ blob: new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' }), fileName: `sullyos_amsg2_reproduction_${current.runId}.json` });
           setNotice(outcome === 'cancelled' ? '已取消导出。' : '诊断报告已导出，请发送给开发者。');
@@ -173,7 +173,7 @@ export default function AmsgReproductionPanel({ apiConfig, apiPresets }: { apiCo
       </div>
 
       {!!current.messages?.length && <details className="text-xs text-slate-500"><summary className="cursor-pointer py-1">收到的测试消息（{current.messages.length} 段）</summary>{current.messages.map(message => <p className="mt-2 whitespace-pre-wrap text-slate-700" key={message.messageId}>{message.text}</p>)}</details>}
-      <details className="text-xs text-slate-400"><summary className="cursor-pointer py-1">报告内容</summary>
+      <details className="text-xs text-slate-500"><summary className="cursor-pointer py-1">报告内容</summary>
         <p className="mt-2">报告包含设备环境、测试使用的模型、测试消息和每一步的记录，不含 API Key、完整订阅地址或平时的聊天内容。云端记录保留 7 天，本机保留最近 10 次。「已请求系统显示通知」不代表系统已实际显示，请以你看到的为准。</p>
         <p className="mt-2 break-all">{current.api.host} · {current.api.model}<br />测试编号：{current.runId}</p>
       </details>

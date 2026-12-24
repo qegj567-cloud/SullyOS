@@ -24,8 +24,8 @@ export default function WebCacheControl() {
       {confirmClear && <div className="mt-3 border-t border-slate-100 pt-3">
         <p>仅清理下载的图片、模型等按需资源，保留启动资源、聊天记录、角色和推送订阅。</p>
         <div className="mt-2 flex gap-3">
-          <button type="button" onClick={() => { setConfirmClear(false); void webUpdateSession.clearRuntime(); }} className="text-primary-text">确认清理</button>
-          <button type="button" onClick={() => setConfirmClear(false)}>取消</button>
+          <button type="button" onClick={() => { setConfirmClear(false); void webUpdateSession.clearRuntime(); }} className="relative before:absolute before:-inset-x-1.5 before:-top-2 before:-bottom-4 before:content-[''] text-primary-text">确认清理</button>
+          <button className="relative before:absolute before:-inset-x-1.5 before:-top-2 before:-bottom-4 before:content-['']" type="button" onClick={() => setConfirmClear(false)}>取消</button>
         </div>
       </div>}
       {state.message && <p role="status" className="mt-2 leading-relaxed text-slate-500">{state.message}</p>}

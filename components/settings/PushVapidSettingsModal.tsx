@@ -10,7 +10,7 @@ import { loadPushVapid, savePushVapid, clearPushVapid } from '../../utils/pushVa
 import { trackEvent } from '../../utils/analytics';
 
 // 标签行右侧的「复制 / 显示」文字按钮；和标签对齐，所以抵掉标签的下边距。
-const KEY_ACTION_CLASS = 'mb-1.5 text-xs font-semibold hover:opacity-80';
+const KEY_ACTION_CLASS = 'relative before:absolute before:-inset-x-1.5 before:-top-3.5 before:-bottom-1.5 mb-1.5 text-xs font-semibold hover:opacity-80';
 
 interface PushVapidSettingsModalProps {
   open: boolean;

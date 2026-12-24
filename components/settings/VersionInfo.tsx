@@ -139,7 +139,7 @@ const VersionInfo: React.FC = () => {
                 <InfoRow label="打包于" value={BUILD_TIME_LABEL} />
             </dl>
             {hint && (
-                <div className="text-[11px] font-mono text-amber-700 tracking-normal normal-case">
+                <div className="text-xs font-mono text-amber-700 tracking-normal normal-case">
                     {hint}
                 </div>
             )}

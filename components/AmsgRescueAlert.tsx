@@ -240,7 +240,7 @@ export default function AmsgRescueAlert() {
               href={AUDIT_LOG_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-block text-[13px] font-bold text-red-700 underline underline-offset-2"
+              className="relative before:absolute before:-inset-x-2 before:-inset-y-2 before:content-[''] inline-block text-[13px] font-bold text-red-700 underline underline-offset-2"
             >
               打开 Cloudflare 审计日志
             </a>

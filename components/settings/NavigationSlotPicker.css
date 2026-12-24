@@ -3,7 +3,7 @@
 .navigation-picker{position:relative;display:flex;flex-direction:column;min-height:0;width:100%;max-width:400px;max-height:100%;overflow:auto;overscroll-behavior:contain;border:1px solid #ffffff80;border-radius:28px;background:#fafbf9;color:#334155;box-shadow:0 20px 60px #0f172a30}
 .navigation-picker header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:20px 16px 10px}
 .navigation-picker header>div{text-align:center}.navigation-picker header small{font-size:11px;color:#64748b;letter-spacing:1px}.navigation-picker h3{margin:3px 0 0;font-size:17px;font-weight:600}
-.navigation-picker button{cursor:pointer}.navigation-picker header>button{display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:50%;background:transparent;color:#64748b}
+.navigation-picker button{cursor:pointer}.navigation-picker header>button{display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:50%;background:transparent;color:#64748b}.navigation-picker header>button{position:relative}.navigation-picker header>button::before{content:"";position:absolute;inset:-2px}
 .navigation-picker-path{margin:0 22px 12px;text-align:center;color:var(--primary-text);font-size:11px}
 .navigation-picker-search{margin:6px 18px 12px;flex-shrink:0;background:white;border-radius:16px;box-shadow:0 0 0 1px #e2e8f0,0 1px 2px rgba(15,23,42,.06);color:#1e293b}
 .navigation-picker-search input{min-height:44px;outline:0;border:0;background:transparent;color:#1e293b;font-size:14px}.navigation-picker-search:focus-within{box-shadow:0 0 0 1.5px var(--primary-text),0 1px 2px rgba(15,23,42,.06)}

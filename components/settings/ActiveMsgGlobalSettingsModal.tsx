@@ -284,7 +284,7 @@ const SecretReveal: React.FC<{ value: string; className?: string }> = ({ value, 
       <button
         type="button"
         onClick={() => void handleCopy()}
-        className="shrink-0 text-xs font-bold text-slate-500 active:scale-95 transition-transform"
+        className="relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] shrink-0 text-xs font-bold text-slate-500 active:scale-95 transition-transform"
       >
         {copyState === 'copied' ? '已复制' : copyState === 'failed' ? '复制失败' : '复制'}
       </button>
@@ -1656,7 +1656,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                               <p className="whitespace-pre-line">{item.text}</p>
                               {item.raw ? (
                                 <details className="amsg-details mt-0.5">
-                                  <summary className="text-xs font-bold text-slate-500">原文<AmsgIcon name="chevron" className="amsg-details-chevron" /></summary>
+                                  <summary className="relative before:absolute before:-inset-y-2.5 before:inset-x-0 before:content-[''] text-xs font-bold text-slate-500">原文<AmsgIcon name="chevron" className="amsg-details-chevron" /></summary>
                                   <pre className="mt-1 whitespace-pre-wrap break-all font-mono text-[11px] leading-relaxed text-slate-500 bg-slate-50 rounded-lg p-2 select-text">
                                     {item.raw}
                                   </pre>
@@ -1800,7 +1800,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
 
           <div className="space-y-1 border-t border-slate-100 py-3">
             <div className="flex items-center justify-between gap-2">
-              <code className="font-mono text-[11px] text-slate-600">AMSG_MASTER_KEY</code>
+              <code className="font-mono text-xs text-slate-600">AMSG_MASTER_KEY</code>
               <button
                 type="button"
                 onClick={() => void handleGenerateMasterKey()}
@@ -1822,7 +1822,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
 
           <div className="space-y-1 border-t border-slate-100 py-3">
             <div className="flex items-center justify-between gap-2">
-              <code className="font-mono text-[11px] text-slate-600">VAPID_EMAIL / PUBLIC_KEY / PRIVATE_KEY</code>
+              <code className="font-mono text-xs text-slate-600">VAPID_EMAIL / PUBLIC_KEY / PRIVATE_KEY</code>
               {onOpenVapid ? (
                 <button
                   type="button"
@@ -1839,7 +1839,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
           </div>
 
           <div className="space-y-1 border-t border-slate-100 pt-3">
-            <code className="font-mono text-[11px] text-slate-600">AMSG_SERVER_TOKEN（可选）</code>
+            <code className="font-mono text-xs text-slate-600">AMSG_SERVER_TOKEN（可选）</code>
             <p className="text-xs text-slate-500">
               值为下方「共享密钥」（点击「展开」后显示）中填写的内容，两边一致即可；不配置则端点全部开放。
             </p>
@@ -1856,7 +1856,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       target="_blank"
       rel="noreferrer"
       onClick={() => trackEvent('打开 2.0 部署外链', { target: 'Token图文教程' })}
-      className="inline-flex items-center gap-1 text-xs font-bold text-primary-text"
+      className="relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] inline-flex items-center gap-1 text-xs font-bold text-primary-text"
     >
       图文教程<ArrowUpRight size={14} aria-hidden="true" />
     </a>
@@ -1930,7 +1930,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
               target="_blank"
               rel="noreferrer"
               onClick={() => trackEvent('打开 2.0 部署外链', { target: '直连教程' })}
-              className="mt-2 mx-1 flex items-center justify-between gap-2 text-xs font-semibold text-slate-500"
+              className="relative before:absolute before:-top-2 before:-bottom-3 before:inset-x-0 before:content-[''] mt-2 mx-1 flex items-center justify-between gap-2 text-xs font-semibold text-slate-500"
             >
               <span>此地址无法连接？查看直连教程</span>
               <ArrowUpRight size={16} className="shrink-0 text-slate-400" aria-hidden="true" />
@@ -2129,7 +2129,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                     target="_blank"
                     rel="noreferrer"
                     onClick={() => trackEvent('打开 2.0 部署外链', { target: 'CF面板' })}
-                    className="inline-flex items-center gap-1 text-xs font-bold text-primary-text"
+                    className="relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] inline-flex items-center gap-1 text-xs font-bold text-primary-text"
                   >
                     前往 Cloudflare 创建 Token<ArrowUpRight size={14} aria-hidden="true" />
                   </a>
@@ -2294,7 +2294,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                         <button
                           type="button"
                           onClick={() => setShowThirdPartyToken((v) => !v)}
-                          className="text-xs font-medium text-slate-500 hover:text-slate-700 px-1"
+                          className="relative before:absolute before:-inset-x-2 before:-top-3.5 before:-bottom-1.5 before:content-[''] text-xs font-medium text-slate-500 hover:text-slate-700 px-1"
                         >
                           {showThirdPartyToken ? '隐藏' : '显示'}
                         </button>
@@ -2401,7 +2401,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                   href="https://docs.ntfy.sh/subscribe/phone/"
                   target="_blank"
                   rel="noreferrer"
-                  className="block text-xs font-bold text-primary-text underline"
+                  className="relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] block text-xs font-bold text-primary-text underline"
                 >
                   安装并打开 ntfy（选择无 Firebase 版本）
                 </a>
@@ -2412,7 +2412,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
               {pushCheckError ? (
                 <div role="alert" className="space-y-2 text-xs text-orange-700">
                   <p>{pushCheckError}</p>
-                  <button type="button" onClick={() => void refreshPushStatus(config)} className="font-bold underline">
+                  <button type="button" onClick={() => void refreshPushStatus(config)} className="relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] font-bold underline">
                     重试推送检查
                   </button>
                 </div>
@@ -2736,7 +2736,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
         <span className={pushStatusClass}>通知{pushStatusText}</span>
       </div>
       <AmsgTabBar tabs={panelTabs} selected={panelTab} onSelect={setPanelTab} label="主动消息设置分区" prefix={tabPrefix} />
-      {pushCheckError && panelTab !== 'push' && <div role="status" className="text-xs text-amber-700 space-y-2"><p>{pushCheckError}</p><button type="button" onClick={() => void refreshPushStatus(config)} className="font-semibold underline">重试推送检查</button></div>}
+      {pushCheckError && panelTab !== 'push' && <div role="status" className="text-xs text-amber-700 space-y-2"><p>{pushCheckError}</p><button type="button" onClick={() => void refreshPushStatus(config)} className="relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] font-semibold underline">重试推送检查</button></div>}
       {panelTabs.map(tab => <div key={tab.id} id={`${tabPrefix}-panel-${tab.id}`} role="tabpanel" aria-labelledby={`${tabPrefix}-tab-${tab.id}`} hidden={panelTab !== tab.id} className="amsg-config-panel">
         {panelTab === tab.id && <div className="space-y-3">
           {tab.id === 'worker' && <>{deployCard}<h3>后端 Worker</h3><div className={CARD_CLASS}>{workerBody}</div></>}
@@ -2956,7 +2956,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
         {configLoadError ? (
           <div role="alert" className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 text-xs text-amber-700 space-y-2">
             <p>{configLoadError}</p>
-            <button type="button" onClick={() => void refresh().catch(() => {})} className="font-bold underline">
+            <button type="button" onClick={() => void refresh().catch(() => {})} className="relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] font-bold underline">
               重试读取配置
             </button>
           </div>

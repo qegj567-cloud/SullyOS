@@ -110,8 +110,8 @@ const AutoBackupStatusRow: React.FC = () => {
     return (
         <div className="border-t border-slate-100 py-3 flex items-center gap-1.5 min-w-0">
             <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${ok ? 'bg-emerald-500' : 'bg-amber-500'}`} />
-            <span className="text-[11px] font-bold text-slate-600 shrink-0">自动备份</span>
-            <span className={`text-[11px] font-bold tabular-nums truncate ${ok ? 'text-emerald-700' : 'text-amber-700'}`}>
+            <span className="text-xs font-bold text-slate-600 shrink-0">自动备份</span>
+            <span className={`text-xs font-bold tabular-nums truncate ${ok ? 'text-emerald-700' : 'text-amber-700'}`}>
                 {!state.enabled ? '已关' : ok ? formatAutoBackupTime(state.lastSuccessAt) : '未备份'}
             </span>
         </div>
@@ -312,8 +312,8 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
                             <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                                 persisted === true ? 'bg-emerald-500' : persisted === false ? 'bg-amber-500' : 'bg-slate-300'
                             }`} />
-                            <span className="text-[11px] font-bold text-slate-600">持久化许可</span>
-                            <span className={`text-[11px] font-bold ${
+                            <span className="text-xs font-bold text-slate-600">持久化许可</span>
+                            <span className={`text-xs font-bold ${
                                 persisted === true ? 'text-emerald-700' : persisted === false ? 'text-amber-700' : 'text-slate-500'
                             }`}>
                                 {persisted === true ? '已获得' : persisted === false ? '未获得' : '无法查询'}
@@ -343,7 +343,7 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
             {/* ── 优化资源存储（一次性迁移，幂等可重跑） ── */}
             <div className="border-t border-slate-100 py-3">
                 <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold text-slate-600">优化资源存储</span>
+                    <span className="text-xs font-bold text-slate-600">优化资源存储</span>
                     <button
                         type="button"
                         onClick={handleOptimize}
@@ -367,7 +367,7 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
                 <div className="mt-3 border-t border-slate-100 pt-3">
                     <button type="button" disabled={optimizing || voiceBusy || mergeReloadScheduled} onClick={() => void handleVoices()}
                         className="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-600 disabled:opacity-50">扫描重复语音</button>
-                    <p role="status" className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
+                    <p role="status" className="mt-1.5 text-xs leading-relaxed text-slate-500">
                         {voiceStatus || '检查当前用户空间的旧私聊录音，先预估可省空间；合并后仍可从原消息回听。'}
                     </p>
                     {voiceScan && <button type="button" disabled={optimizing || voiceBusy || mergeReloadScheduled}
@@ -397,7 +397,7 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
             <button
                 type="button"
                 onClick={handleToggle}
-                className="w-full flex items-center gap-1.5 text-[11px] font-bold text-slate-500 py-1 active:scale-[0.99] transition-all"
+                className="w-full flex items-center gap-1.5 text-xs font-bold text-slate-500 py-1 active:scale-[0.99] transition-all"
             >
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className={`w-3 h-3 text-slate-300 transition-transform ${expanded ? 'rotate-180' : ''}`}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
@@ -431,7 +431,7 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
                                         <span className="text-[11px] text-slate-500 truncate">{c.label}</span>
                                         {/* 字体只能在外观里删（要处理引用它的设置），这里给个直达入口。 */}
                                         {c.key === 'fonts' && onManageFonts && (
-                                            <button type="button" onClick={onManageFonts} className="mr-auto text-xs font-bold text-primary-text">管理</button>
+                                            <button type="button" onClick={onManageFonts} className="relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] mr-auto text-xs font-bold text-primary-text">管理</button>
                                         )}
                                         <span className="text-[11px] text-slate-600 font-medium tabular-nums shrink-0">
                                             {c.estimated ? '约 ' : ''}{formatBytes(c.bytes)}

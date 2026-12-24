@@ -65,8 +65,8 @@ export default function WeatherSourceSettings({ city, apiKey, value, onChange, o
                 </div>
                 {status(source)}
             </div>)}
-            <p className="text-[11px] leading-5 text-slate-500">两者均无需 Key。预览和聊天先用所选源，失败时自动尝试另一个；单源测试只检查对应服务。</p>
-        </fieldset> : <div className="space-y-2">{button('owm', '测试 OpenWeatherMap', true)}{status('owm')}<p className="text-[11px] leading-5 text-slate-500">优先使用已填写的 Key，失败后自动尝试免费天气源。</p></div>}
+            <p className="text-xs leading-5 text-slate-500">两者均无需 Key。预览和聊天先用所选源，失败时自动尝试另一个；单源测试只检查对应服务。</p>
+        </fieldset> : <div className="space-y-2">{button('owm', '测试 OpenWeatherMap', true)}{status('owm')}<p className="text-xs leading-5 text-slate-500">优先使用已填写的 Key，失败后自动尝试免费天气源。</p></div>}
         {button('preview', '预览天气（自动切换）', true)}
         {status('preview')}
     </div>;
