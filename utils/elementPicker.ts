@@ -35,8 +35,8 @@ export interface PickNameSource {
   narrow:(element:Element,className:string,label:string)=>{candidates:PickCandidate[];suffix?:string};
 }
 
-// 预览场景里没有同名场景、或场景名只说了其中一种的卡片
-const CARD_KIND_LABELS:Record<string,string>={score_card:'成绩与纪念',call_card:'通话回忆',sully_help_card:'使用帮助'};
+// 预览场景里没有同名场景、场景名只说了其中一种，或样例只在部分构建里有的卡片（备份带来的旧卡片仍要有名字）
+const CARD_KIND_LABELS:Record<string,string>={score_card:'成绩与纪念',call_card:'通话回忆',sully_help_card:'使用帮助',app_shortcut_card:'应用快捷方式'};
 // 桌宠发来的卡片也存成 score_card，预览场景里没有样例
 const PET_CARD_LABELS=new Map([['pet_sticker_pack','桌宠表情'],['pet_postcard','桌宠旅行'],['pet_view_card','桌宠观察']]);
 export function describeCardKind(kind:string,variant=''):string|undefined{

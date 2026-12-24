@@ -78,9 +78,9 @@ export const CHAT_DIALOG_ITEMS = {
   'favorite-voice':'收藏语音', delete:'删除', rename:'修改名称', export:'导出', visibility:'设置可见角色',
 } as const;
 
-/** 屏幕上方状态胶囊 data-pill 的取值与对应功能。 */
+/** 屏幕上方状态胶囊 data-pill 的取值与对应功能。说明会进复制给 AI 的文字，App Store 构建也看得到，所以 app 不写「自定义应用」。 */
 export const PILLS = {
-  memory:'记忆整理', topic:'公共话题整理', reply:'后台回复', vr:'彼方动态', world:'家园动态', dream:'梦境生成', persona:'人格模拟', cloud:'云端生成', app:'自定义应用',
+  memory:'记忆整理', topic:'公共话题整理', reply:'后台回复', vr:'彼方动态', world:'家园动态', dream:'梦境生成', persona:'人格模拟', cloud:'云端生成', app:'应用生成',
 } as const;
 
 /** 聊天提示条 data-chat-strip 的取值与对应内容。 */
