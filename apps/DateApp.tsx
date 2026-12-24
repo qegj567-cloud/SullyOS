@@ -12,7 +12,7 @@ import { stripDateVoiceTranslations } from '../utils/dateVoiceText';
 import { processNewMessagesWithAutoArchive } from '../utils/memoryPalace/autoArchive';
 import { hasRunnableMemoryPalaceLlm, resolveMemoryPalaceLlm, type PipelineResult } from '../utils/memoryPalace/pipeline';
 import { incrementDigestRound, runCognitiveDigestion } from '../utils/memoryPalace';
-import { getRoomLabel } from '../utils/memoryPalace/types';
+import { getRoomLabel, ROOM_COLORS, ROOM_TEXT_COLORS, type MemoryRoom } from '../utils/memoryPalace/types';
 import { safeFetchJson, extractContent, type SafeFetchInit } from '../utils/safeApi';
 import { isTruncatedCompletionAtOutputLimit, outputLimitTruncatedNote } from '../utils/outputLimit';
 import type { ErrorAdvice } from '../utils/errorSelfCheck';
@@ -1600,30 +1600,24 @@ const DateApp: React.FC = () => {
                             </div>
                             <div className="flex-1 overflow-y-auto px-5 pb-4 space-y-2 no-scrollbar">
                                 {memoryPalaceResult.memories.map((m, i) => {
-                                    const roomMeta: Record<string, { label: string; color: string }> = {
-                                        living_room: { label: '客厅', color: '#f59e0b' },
-                                        bedroom: { label: '卧室', color: '#8b5cf6' },
-                                        study: { label: '书房', color: '#0ea5e9' },
-                                        user_room: { label: '用户房间', color: '#ec4899' },
-                                        self_room: { label: '自我房间', color: '#10b981' },
-                                        attic: { label: '阁楼', color: '#6366f1' },
-                                        windowsill: { label: '窗台', color: '#14b8a6' },
-                                    };
-                                    const meta = roomMeta[m.room] || { label: m.room, color: '#64748b' };
-                                    const roomLabel = getRoomLabel(m.room as any, userProfile?.name) || meta.label;
+                                    // 房间色与记忆宫殿共用一份；认不出的房间按中性灰显示
+                                    const room = m.room as MemoryRoom;
+                                    const roomColor = ROOM_COLORS[room] ?? '#64748b';
+                                    const roomTextColor = ROOM_TEXT_COLORS[room] ?? '#475569';
+                                    const roomLabel = getRoomLabel(room, userProfile?.name) || m.room;
                                     return (
                                         <div
                                             key={i}
                                             className="p-3 rounded-2xl"
                                             style={{
                                                 background: 'rgba(255,255,255,0.75)',
-                                                border: `1px solid ${meta.color}22`,
-                                                boxShadow: `0 2px 8px ${meta.color}14, inset 0 1px 0 rgba(255,255,255,0.8)`,
+                                                border: `1px solid ${roomColor}22`,
+                                                boxShadow: `0 2px 8px ${roomColor}14, inset 0 1px 0 rgba(255,255,255,0.8)`,
                                             }}
                                         >
                                             <div className="flex items-center gap-2 mb-1.5">
                                                 <span className="text-[11px] px-2 py-0.5 rounded-full font-semibold"
-                                                    style={{ background: `${meta.color}18`, color: meta.color }}
+                                                    style={{ background: `${roomColor}18`, color: roomTextColor }}
                                                 >
                                                     {roomLabel}
                                                 </span>
