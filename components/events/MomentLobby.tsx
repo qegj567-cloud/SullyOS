@@ -117,6 +117,7 @@ export function MomentLobby({events,characters,groups,current,memory,close,block
     const saved=useMemo(()=>key?matches.filter(c=>hasRecord(c,key)):[],[matches,key]);
     const rows=view.recorded?saved:matches;
     const grouped=folders.length>0;
+    useEffect(()=>{if(blocked)input.current?.blur();},[blocked]); // 长按弹出确认框时没有 click，键盘不会自己收
     return <section className="sm-lobby" data-kind={event?.kind} aria-label="特别时光">
         <header className="sm-header">
             <button type="button" onClick={()=>event?back():close()} aria-label={direct?'返回':event?'返回活动列表':'回到桌面'}><Icon name="back"/></button>
