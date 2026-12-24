@@ -104,6 +104,7 @@ const messageTypeLabel = (type?: string): string => ({
     emoji: '表情',
     transfer: '转账',
     social_card: '动态卡片',
+    social_profile_card: 'Spark 主页',
     xhs_card: '小红书卡片',
     music_card: '音乐卡片',
     webpage_card: '网页卡片',

@@ -130,6 +130,11 @@ export const BEAUTY_NAMES_SNAPSHOT: Record<string, readonly string[]> = {
 
 /** 美化里用来区分具体弹窗、按钮、胶囊的 data 属性取值，与名称一样发布后不得改名或删除，只能新增。 */
 export const BEAUTY_VALUES_SNAPSHOT: Record<string, readonly string[]> = {
+    'data-card-kind': [
+        'social_card', 'social_profile_card', 'chat_forward', 'xhs_card', 'score_card', 'music_card', 'mcd_card', 'luckin_card', 'html_card', 'news_card',
+        'vr_card', 'trpg_card', 'novel_card', 'world_card', 'sim_card', 'phone_card', 'webpage_card', 'theater_card', 'room_card', 'life_card', 'contract_card',
+        'group_topic_card', 'app_shortcut_card', 'friend_feed_card', 'friend_feed_share_card', 'sully_help_card', 'call_card', 'transfer', 'collaboration_file',
+    ],
     'data-chat-action': [
         'collaboration', 'meetup', 'transfer', 'red-packet', 'poke', 'image', 'games', 'settings', 'reroll', 'schedule', 'away-message', 'active-message',
         'mcd', 'luckin', 'html', 'thinking', 'decoration', 'archive', 'memory-link', 'favorites', 'records', 'voice',

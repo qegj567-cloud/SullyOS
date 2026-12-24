@@ -6,7 +6,7 @@ import { DB } from '../utils/db';
 import { CharacterProfile, SocialPost, SocialComment, SubAccount, SocialAppProfile } from '../types';
 import { buildSparkCommentHistory, resolveSparkAuthor, selectSparkParticipants } from '../utils/socialGeneration';
 import { processImageToBlob } from '../utils/file';
-import { putImageBlob } from '../utils/blobRef';
+import { migrateDataUrlToRef, putImageBlob } from '../utils/blobRef';
 import { useImagePicker } from '../hooks/useImagePicker';
 import { useCropPicker } from '../components/os/ImageCropDialog';
 import Modal, { MODAL_DANGER_SOFT_BUTTON_CLASS } from '../components/os/Modal';
@@ -23,18 +23,14 @@ import { mergeSocialComments, prependUniqueSocialPosts, updateSocialPost, visibl
 import { trackEvent } from '../utils/analytics';
 import TokenImg from '../components/os/TokenImg';
 import { loadSparkRetention, pruneSparkPosts, saveSparkRetention, selectSparkPostsToPrune, sparkKeepDaysLabel, sparkMaxPostsLabel, sparkPruneCountBucket, SPARK_KEEP_DAYS_OPTIONS, SPARK_MAX_POSTS_OPTIONS, SPARK_POSTS_REMOVED_EVENT, type SparkRetention } from '../utils/sparkRetention';
+import { SPARK_PROFILE_STATS, sparkPostShareText, sparkProfileShare, sparkProfileShareText } from '../utils/sparkShare';
+import { markAmsgStateDirty } from '../utils/amsgStateSync';
+import GroupAvatar from '../components/character/GroupAvatar';
 
 
 const commentsKey = (postId?: string) => `spark:comments:${postId}`;
 const replyKey = (postId?: string) => `spark:reply:${postId}`;
 const NO_API = '尚未配置 API。请在设置中填写后重试。';
-
-// 「我的」页三个数字：用户可在编辑资料里改，没填时显示这里的默认数
-const SPARK_PROFILE_STATS = [
-    ['followingCount', '关注', '142'],
-    ['followerCount', '粉丝', '12.5k'],
-    ['likeCount', '获赞与收藏', '8902'],
-] as const;
 
 const STICKER_OPTIONS = [
     { code: '2728', label: 'sparkles' },
@@ -91,7 +87,7 @@ const Icons = {
 // --- Main App ---
 
 const SocialApp: React.FC = () => {
-    const { closeApp, characters, updateCharacter, apiConfig, addToast, userProfile, groups, characterGroups } = useOS();
+    const { closeApp, characters, updateCharacter, apiConfig, addToast, userProfile, groups, characterGroups, realtimeConfig } = useOS();
     const { requestConfirm, confirmDialog } = useConfirmDialog();
     const [feed, setFeed] = useState<SocialPost[]>([]);
     // Modes: 'home' (Feed) | 'me' (Profile) | 'create' (Modal Overlay)
@@ -122,8 +118,8 @@ const SocialApp: React.FC = () => {
     const [retention, setRetention] = useState<SparkRetention | null>(null); // 帖子保留设置，读出来之前不显示
 
     // Sharing State
-    const [showShareModal, setShowShareModal] = useState(false);
-    const [shareGroupId, setShareGroupId] = useState(GROUP_FILTER_ALL); // 分享帖子弹窗的角色分组筛选
+    const [sharing, setSharing] = useState<'post' | 'profile' | null>(null); // 选人面板正在分享什么
+    const [shareGroupId, setShareGroupId] = useState(GROUP_FILTER_ALL); // 选人面板的角色分组筛选
 
     // Profile Sub-tab
     const [profileTab, setProfileTab] = useState<'notes' | 'collects'>('notes');
@@ -613,14 +609,30 @@ ${buildSparkCommentHistory(post)}
         if (count) addToast(`收到 ${count} 条新回复`, 'info');
     };
 
-    const handleShare = async (targetId: string, isGroup: boolean) => {
-        if (!selectedPost) return;
+    // members 是能看到这张卡片的角色。选中即关闭面板，免得连点发出两张
+    const handleShare = async (address: { charId: string; groupId?: string }, members: string[]) => {
+        const kind = sharing;
+        const target = address.groupId ? '群聊' : '私聊';
+        setSharing(null);
         try {
-            await DB.saveMessage({ charId: isGroup ? 'user' : targetId, groupId: isGroup ? targetId : undefined, role: 'user', type: 'social_card', content: '[分享帖子]', metadata: { post: selectedPost } });
-            setShowShareModal(false);
+            if (kind === 'post' && selectedPost) {
+                const content = sparkPostShareText(selectedPost, name => name === socialProfile.name ? `${name} (用户)` : name);
+                await DB.saveMessage({ ...address, role: 'user', type: 'social_card', content, metadata: { post: selectedPost } });
+                trackEvent('分享帖子到聊天', { 对象: target });
+            } else if (kind === 'profile') {
+                const share = sparkProfileShare(socialProfile, userSparkId);
+                // 早期资料里的头像可能还是整张 base64，消息里只存图片引用
+                if (share.avatar?.startsWith('data:')) share.avatar = await migrateDataUrlToRef(share.avatar);
+                await DB.saveMessage({ ...address, role: 'user', type: 'social_profile_card', content: sparkProfileShareText(share), metadata: { sparkProfile: share } });
+                trackEvent('分享 Spark 主页到聊天', { 对象: target });
+            } else return;
+            // 主动消息 2.0 的云端快照带着私聊历史和群聊背景，内容变了要重新上传
+            for (const char of characters) if (members.includes(char.id)) markAmsgStateDirty({ char, userProfile, groups, realtimeConfig });
             addToast('分享成功', 'success');
-            trackEvent('分享帖子到聊天');
-        } catch (e) { addToast('分享失败', 'error'); }
+        } catch (error) {
+            console.error('[Spark] 分享到聊天失败', { kind, target }, error);
+            addToast('分享失败', 'error');
+        }
     };
 
     const handleCreatePost = () => {
@@ -797,7 +809,7 @@ ${buildSparkCommentHistory(post)}
                             <TokenImg value={selectedPost.authorAvatar} className="w-8 h-8 rounded-full object-cover border border-white/50" />
                             <span className="text-sm font-bold text-slate-800">{selectedPost.authorName}</span>
                         </div>
-                        <button onClick={() => { setShowShareModal(true); trackEvent('打开分享帖子面板'); }} className="p-2 -m-2 active:opacity-60"><Icons.Share onClick={() => setShowShareModal(true)} className="w-6 h-6 text-slate-800 cursor-pointer hover:text-[#ff2442]" /></button>
+                        <button onClick={() => { setSharing('post'); trackEvent('打开分享帖子面板'); }} className="p-2 -m-2 active:opacity-60"><Icons.Share className="w-6 h-6 text-slate-800 cursor-pointer hover:text-[#ff2442]" /></button>
                     </div>
 
                     {/* Scrollable Area */}
@@ -950,17 +962,28 @@ ${buildSparkCommentHistory(post)}
                 </div>
             </Modal>
 
-            <Modal isOpen={showShareModal} title="分享帖子" onClose={() => setShowShareModal(false)}>
+            <Modal isOpen={!!sharing} title={sharing === 'profile' ? '分享主页' : '分享帖子'} onClose={() => setSharing(null)}>
                 {/* 分组筛选（没建分组时不渲染） */}
                 <CharacterGroupFilterBar characters={characters} groups={characterGroups} value={shareGroupId} onChange={setShareGroupId} className="mb-1 px-2" />
                 <div className="grid grid-cols-4 gap-4 p-2">
                     {filterCharactersByGroup(characters, characterGroups, shareGroupId).map(c => (
-                        <button key={c.id} onClick={() => handleShare(c.id, false)} className="flex flex-col items-center gap-2 group">
+                        <button key={c.id} onClick={() => handleShare({ charId: c.id }, [c.id])} className="flex flex-col items-center gap-2 group">
                             <TokenImg value={c.avatar} className="w-12 h-12 rounded-full object-cover border border-slate-100 group-active:scale-90 transition-transform" />
                             <span className="text-[10px] text-slate-600 truncate w-full text-center">{c.name}</span>
                         </button>
                     ))}
                 </div>
+                {groups.length > 0 && (<>
+                    <h4 className="mt-3 px-2 text-xs font-bold text-slate-500">群聊</h4>
+                    <div className="grid grid-cols-4 gap-4 p-2">
+                        {groups.map(g => (
+                            <button key={g.id} onClick={() => handleShare({ charId: 'user', groupId: g.id }, g.members)} className="flex flex-col items-center gap-2 group">
+                                <span className="block w-12 h-12 rounded-2xl overflow-hidden border border-slate-100 group-active:scale-90 transition-transform"><GroupAvatar group={g} characters={characters} /></span>
+                                <span className="text-[10px] text-slate-600 truncate w-full text-center">{g.name}</span>
+                            </button>
+                        ))}
+                    </div>
+                </>)}
             </Modal>
 
             {/* --- Create Post Modal (Full Screen Overlay) --- */}
@@ -1084,7 +1107,8 @@ ${buildSparkCommentHistory(post)}
                                         <button onClick={() => { setIsEditingId(!isEditingId); if(isEditingId) saveUserProfileChanges(); }} className="px-4 py-1.5 rounded-full border border-slate-200/60 bg-white/50 backdrop-blur-sm text-xs font-bold text-slate-600 hover:bg-white transition-colors">
                                             {isEditingId ? '保存资料' : '编辑资料'}
                                         </button>
-                                        <button className="p-1.5 rounded-full border border-slate-200/60 bg-white/50 backdrop-blur-sm text-slate-600 hover:bg-white transition-colors"><Icons.Share className="w-4 h-4" /></button>
+                                        {/* 编辑中的内容还没保存，先不提供分享 */}
+                                        {!isEditingId && <button aria-label="分享主页" onClick={() => { setSharing('profile'); trackEvent('打开分享 Spark 主页面板'); }} className="relative before:absolute before:-inset-1.5 before:content-[''] p-1.5 rounded-full border border-slate-200/60 bg-white/50 backdrop-blur-sm text-slate-600 hover:bg-white transition-colors"><Icons.Share className="w-4 h-4" /></button>}
                                     </div>
                                 </div>
                             </div>
