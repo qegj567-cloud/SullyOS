@@ -534,7 +534,7 @@ const SUBMIT_REASON: Record<string, string> = {
     invalid_package: '包不合规', not_zip: '包不合规', not_image: '图片不合规', too_large: '文件过大',
     already_reviewed: '已过审', version_revoked: '已撤销过',
     upload_expired: '上传过期', upload_changed: '上传过期', upload_locked: '上传过期',
-    app_not_found: 'App 不存在', app_revoked: '审核已撤销', publish_failed: '发帖失败',
+    app_not_found: 'App 不存在', app_revoked: '审核已撤销', publish_failed: '发帖失败', publish_unrecorded: '发帖失败',
     storage_failed: '服务出错', review_unavailable: '服务出错', discord_unavailable: '服务出错', interrupted: '网络',
     unofficial_client: '未开放', not_open: '未开放', not_relayable: '未开放', invalid_request: '请求有误',
 };

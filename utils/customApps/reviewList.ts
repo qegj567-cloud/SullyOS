@@ -39,13 +39,15 @@ export function fetchCustomAppReviewList(): Promise<CustomAppReviewList | null> 
         // 拉不到就用本机那份，不进全局的报错提示
         __sullyHandlesFailure: true,
       } as RequestInit);
-      if (!response.ok) return null;
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const list = parseCustomAppReviewList(await response.json());
-      if (list) {
+      if (!list) console.warn('[customApps] 审核名单格式不对，沿用本机那份');
+      else {
         try { localStorage.setItem(CUSTOM_APP_REVIEW_LIST_KEY, JSON.stringify(list)); } catch { /* 存不下只是下次没有备用的那份 */ }
       }
       return list;
-    } catch {
+    } catch (error) {
+      console.warn('[customApps] 审核名单拉取失败，沿用本机那份', error);
       return null;
     } finally {
       inflight = null;

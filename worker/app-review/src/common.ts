@@ -27,8 +27,6 @@ export interface Env {
     PACKAGES: PackageBucket;
     /** 审核机器人（中转服务器）用的管理密钥，`wrangler secret put` 设置。 */
     ADMIN_TOKEN?: string;
-    /** 安装链接指向的站点。 */
-    SITE_URL?: string;
     /** 这个 Worker 自己的地址，Discord 登录的回调地址从它拼。 */
     PUBLIC_URL?: string;
     /** Discord 应用的编号和密钥，两项都有才开放 Discord 登录，`wrangler secret put` 设置。 */

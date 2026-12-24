@@ -10,7 +10,11 @@ import {
     type LauncherWidgetKind,
     type WidgetSize,
 } from './launcherWidgetKinds';
+import { packageHas } from './iosPackage';
 import { matchesSearch } from './textSearch';
+
+/** 组件库里列不列这种组件，能不能从组件库加到桌面。已经摆在桌面上的不受影响。 */
+export const isInWidgetGallery = (def: LauncherWidgetKind): boolean => def.inGallery !== false && (!def.feature || packageHas(def.feature));
 
 /** 组件库里的一种组件，连同它在当前方向下能选的尺寸（至少一个）。 */
 export interface GalleryWidget {
@@ -47,7 +51,7 @@ export function galleryApps(
 ): GalleryApp[] {
     const byApp = new Map<string, GalleryWidget[]>();
     for (const def of Object.values(kinds)) {
-        if (def.inGallery === false) continue;
+        if (!isInWidgetGallery(def)) continue;
         const sizes = widgetSizesFor(def, orientation);
         if (!sizes.length) continue;
         const list = byApp.get(def.app);
