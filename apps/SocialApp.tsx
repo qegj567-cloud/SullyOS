@@ -974,7 +974,7 @@ ${buildSparkCommentHistory(post)}
                             <button
                                 onClick={handleCreatePost}
                                 disabled={!newPostContent.trim()}
-                                className={`px-4 py-1.5 rounded-full text-xs font-bold text-white transition-all ${newPostContent.trim() ? 'bg-[#ff2442] shadow-md shadow-red-200' : 'bg-slate-200 text-slate-400'}`}
+                                className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all ${newPostContent.trim() ? 'text-white bg-[#ff2442] shadow-md shadow-red-200' : 'bg-slate-200 text-slate-400'}`}
                             >
                                 发布
                             </button>
