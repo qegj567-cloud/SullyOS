@@ -122,11 +122,14 @@ export async function deleteUserSpace(id: string, progress: (message: string) =>
             if (!lock) throw new Error('该用户仍在其他页面打开，请先关闭相关页面再删除');
             return run();
         }) : await run();
-    // Each deletion takes its own reference lock, so never nest it inside the lease above.
+    // 清理自己会取素材锁，不能放进上面那把锁里。
     progress('正在检查闲置素材…');
     let assetsRetained = false;
-    for (const asset of journal.assets) {
-        try { await DB.deleteBlobAsset(asset); } catch { assetsRetained = true; }
+    // 整批一起查：逐张删的话，每张都要把全部用户空间扫一遍，上千张图会卡近一小时。
+    try { await DB.deleteUnreferencedBlobAssets(journal.assets); }
+    catch (error) {
+        assetsRetained = true;
+        console.warn(`[userSpace] 删除用户后清理闲置素材失败，${journal.assets.length} 份素材暂时保留在 blob_assets 表`, error);
     }
     return { cloudPending: !!journal.cloudPending, assetsRetained };
 }
