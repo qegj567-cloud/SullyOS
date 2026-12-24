@@ -20,6 +20,7 @@ import { ContextBuilder } from '../context';
  */
 
 import { readMaintenanceSettings } from './maintenanceMode';
+import { isMemoryAddedAfter } from './memoryDate';
 import type { MemoryNode, PlateRoom, RoomPlate } from './types';
 import { PLATE_ROOMS, PLATE_TITLES } from './types';
 import { MemoryNodeDB, RoomPlateDB, loadOrCreatePlate, mutatePlate } from './db';
@@ -475,11 +476,11 @@ export function pickMaterialLines(nodes: MemoryNode[], room: PlateRoom, sinceTs:
     const candidates = nodes.filter(n => n.room === room && !n.archived);
     const summaries = candidates.filter(n => n.isBoxSummary);
     const fresh = candidates
-        .filter(n => !n.isBoxSummary && n.createdAt > sinceTs)
+        .filter(n => !n.isBoxSummary && isMemoryAddedAfter(n, sinceTs))
         .sort((a, b) => b.createdAt - a.createdAt);
     const anchors = sinceTs > 0
         ? candidates
-            .filter(n => !n.isBoxSummary && n.createdAt <= sinceTs)
+            .filter(n => !n.isBoxSummary && !isMemoryAddedAfter(n, sinceTs))
             .sort((a, b) => b.importance - a.importance || b.createdAt - a.createdAt)
             .slice(0, MATERIAL_ANCHOR_CAP)
         : [];

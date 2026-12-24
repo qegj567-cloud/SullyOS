@@ -92,6 +92,11 @@ export interface MemoryNode {
     arousal?: number;
     embedded: boolean;          // 是否已向量化
     createdAt: number;          // timestamp ms
+    /**
+     * 从聊天提取的记忆写进库的时刻。提取落后于聊天，createdAt 是对话发生的日期，常常早于上一次消化；
+     * 「上次消化以来新增的」要按这个算（memoryDate.ts 的 isMemoryAddedAfter）。没有它的按 createdAt。
+     */
+    addedAt?: number;
     lastAccessedAt: number;     // timestamp ms
     accessCount: number;
     pinnedUntil?: number | null; // 便利贴置顶截止时间（timestamp ms），null/undefined = 不置顶

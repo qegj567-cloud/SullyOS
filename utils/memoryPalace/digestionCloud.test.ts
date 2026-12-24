@@ -26,6 +26,7 @@ import {
     MEMORY_DIGEST_FINISHED_EVENT, runCognitiveDigestion,
 } from './digestion';
 import { settleCloudDigestion, stashDigestionResult, type PendingDigestion } from './digestionCloud';
+import { storeExtractedMemories } from './pipeline';
 import type { Anticipation, MemoryNode } from './types';
 
 const embedding = { baseUrl: 'https://embedding.invalid', apiKey: 'k', model: 'embed', dimensions: 2 };
@@ -222,6 +223,31 @@ describe('写回', () => {
         vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 3_600_000);
         await land(reply([]));
         expect(getLastDigestTs(charId)).toBe(snapshotAt);
+    });
+
+    it.each(['云端', '本机'])('等结果期间才提取入库的记忆不打标，下一次照样送审：对话发生在这次消化之前也不漏（%s）', async where => {
+        // 提取总是落后于聊天，记忆的 createdAt 是对话发生的日期，早于读材料的时刻
+        const talkedAt = Date.now() - 86_400_000;
+        const extractWhileWaiting = () => storeExtractedMemories({
+            charId, unpinNodes: [], messageCount: 2, embeddingConfig: embedding, skipDedup: true,
+            memories: [node('late-ep', { createdAt: talkedAt, embedded: false }), node('late-user', { room: 'user_room', createdAt: talkedAt, embedded: false })],
+        });
+        if (where === '云端') {
+            await digest();
+            await extractWhileWaiting();
+            await land(reply([]));
+        } else {
+            goLocal();
+            vi.spyOn(safeApi, 'safeFetchJson').mockImplementationOnce(async () => { await extractWhileWaiting(); return reply([]); });
+            await digest();
+        }
+        expect((await fresh('user1')).digestedAt).toBeTruthy();
+        expect((await fresh('late-user')).digestedAt).toBeUndefined();
+
+        await digest();
+        const { refs } = h.submit.mock.lastCall![0].context;
+        expect(refs.E.map(([ref]: [string]) => ref)).toEqual([id('late-ep')]); // 上次回看过的不再送
+        expect(refs.U.map(([ref]: [string]) => ref)).toEqual([id('late-user')]);
     });
 
     it('写库失败：结果留着，下次重试，不再调模型；连续 5 次放弃', async () => {
