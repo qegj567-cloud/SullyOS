@@ -19,7 +19,7 @@ const NOT_READY = {
 
 const muted = { color: 'var(--lf-muted)' };
 const pickStyle = { background: 'var(--lf-chip-bg)', border: '1px solid var(--lf-rule)', color: 'var(--lf-crimson)' };
-const pickClass = 'text-[11px] px-2 py-1 rounded-full outline-none font-bold min-w-0';
+const pickClass = 'text-xs px-2 py-1 rounded-full outline-none font-bold min-w-0';
 
 interface FieldProps {
     type: LifeReminderType;
@@ -61,9 +61,9 @@ const LifeReminderField: React.FC<FieldProps> = ({ type, idTail, label, value, o
     };
 
     return (
-        <div className="w-full space-y-1.5 text-[11px]" style={muted}>
+        <div className="w-full space-y-1.5 text-xs" style={muted}>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <label className="flex items-center gap-1.5 py-1">
+                <label className="flex items-center gap-1.5 py-2">
                     <input type="checkbox" className="shrink-0 accent-[var(--lf-crimson)]" aria-label={label}
                         checked={!!value} disabled={checking} onChange={e => void toggle(e.target.checked)} />
                     到点提醒

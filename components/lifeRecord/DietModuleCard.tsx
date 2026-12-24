@@ -285,7 +285,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                         <button
                             type="button"
                             onClick={() => setShowMetricConfig(v => !v)}
-                            className="px-2.5 py-1 rounded-xl text-[10.5px] font-bold lf-btn-brass"
+                            className="px-2.5 py-1 rounded-xl text-xs font-bold lf-btn-brass"
                         >
                             {visibleMetrics.length === 0 ? '纯手账模式 ▾' : `仅看 ${visibleMetrics.length} 项指标 ▾`}
                         </button>
@@ -294,7 +294,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
 
                 <div className="flex flex-wrap items-center gap-1.5">
                     {visibleMetrics.length === 0 ? (
-                        <span className="text-[11px] italic" style={{ color: 'var(--lf-muted)' }}>
+                        <span className="text-xs italic" style={{ color: 'var(--lf-muted)' }}>
                             已开启「零数字纯手账模式」——仅记录三餐风味，不显示任何热量与克重。
                         </span>
                     ) : (
@@ -316,14 +316,14 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
 
                 {showMetricConfig && (
                     <div className="mt-3 pt-2.5 space-y-2 border-t border-dashed" style={{ borderColor: 'var(--lf-rule)' }}>
-                        <p className="text-[10.5px] leading-relaxed" style={{ color: 'var(--lf-muted)' }}>
+                        <p className="text-xs leading-relaxed" style={{ color: 'var(--lf-muted)' }}>
                             请勾选需要关注的指标；未勾选的指标在卡片、扫码结果与角色潜意识中均会隐藏：
                         </p>
                         <div className="flex flex-wrap gap-1.5">
                             <button
                                 type="button"
                                 onClick={clearAllMetrics}
-                                className={`px-2.5 py-1 rounded-xl text-[10.5px] font-bold ${visibleMetrics.length === 0 ? 'lf-btn-primary' : 'lf-btn-brass'}`}
+                                className={`px-2.5 py-1 rounded-xl text-xs font-bold ${visibleMetrics.length === 0 ? 'lf-btn-primary' : 'lf-btn-brass'}`}
                             >
                                 纯文字（全隐）
                             </button>
@@ -334,7 +334,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                                         key={def.key}
                                         type="button"
                                         onClick={() => toggleMetric(def.key)}
-                                        className={`px-2.5 py-1 rounded-xl text-[10.5px] font-bold ${on ? 'lf-btn-primary' : 'lf-btn-brass'}`}
+                                        className={`px-2.5 py-1 rounded-xl text-xs font-bold ${on ? 'lf-btn-primary' : 'lf-btn-brass'}`}
                                     >
                                         {def.shortLabel} ({def.unit})
                                     </button>
@@ -349,24 +349,24 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
             {presets.length > 0 && (
                 <div className="lf-luggage-tag">
                     <span className="lf-luggage-grommet" />
-                    <div className="text-[9.5px] font-bold tracking-[0.16em] mb-1" style={{ color: 'var(--lf-rose)' }}>
+                    <div className="text-[11px] font-bold tracking-[0.16em] mb-1" style={{ color: 'var(--lf-crimson)' }}>
                         FAVORITES · 常吃一键复刻
                     </div>
-                    <div {...presetDragProps} className="lf-drag-strip flex items-center gap-1.5 py-0.5">
+                    <div {...presetDragProps} className="lf-drag-strip flex items-center gap-1.5 py-2 -my-1.5">
                         {presets.map(p => (
                             <span
                                 key={p.id}
-                                className="shrink-0 inline-flex items-center gap-1 rounded-xl pl-2.5 pr-1.5 py-1 text-[11px]"
+                                className="shrink-0 inline-flex items-center gap-1 rounded-xl pl-2.5 pr-1.5 py-1 text-xs"
                                 style={{ background: 'var(--lf-card)', border: '1px solid var(--lf-rule)' }}
                             >
-                                <button type="button" onClick={() => handleAddFromPreset(p)} className="font-semibold" style={{ color: 'var(--lf-ink)' }}>
+                                <button type="button" onClick={() => handleAddFromPreset(p)} className="relative before:absolute before:-inset-y-2.5 before:-left-2.5 before:right-0 before:content-[''] font-semibold" style={{ color: 'var(--lf-ink)' }}>
                                     + {p.name}
                                 </button>
                                 <button
                                     type="button"
                                     aria-label={`移除常吃 ${p.name}`}
                                     onClick={() => handleRemovePreset(p.id)}
-                                    className="text-[10px] px-1 opacity-60 hover:opacity-100"
+                                    className="relative before:absolute before:-inset-y-3 before:-left-1 before:-right-3 before:content-[''] text-[10px] px-2 opacity-80 hover:opacity-100"
                                     style={{ color: 'var(--lf-muted)' }}
                                 >
                                     ✕
@@ -382,7 +382,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                 <OrnateSectionTitle numeral="02" title="记录餐食" />
 
                 {/* 餐次选择（支持横滑） */}
-                <div {...slotDragProps} className="lf-drag-strip flex items-center gap-1.5">
+                <div {...slotDragProps} className="lf-drag-strip flex items-center gap-1">
                     {MEAL_SLOTS.map(s => {
                         const active = mealSlot === s.key;
                         return (
@@ -390,7 +390,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                                 key={s.key}
                                 type="button"
                                 onClick={() => setMealSlot(s.key)}
-                                className={`shrink-0 px-2.5 py-1 rounded-xl text-[10.5px] font-bold ${active ? 'lf-btn-primary' : 'lf-btn-brass'}`}
+                                className={`shrink-0 px-2 py-1 rounded-xl text-xs font-bold ${active ? 'lf-btn-primary' : 'lf-btn-brass'}`}
                             >
                                 {s.label}
                             </button>
@@ -404,7 +404,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                         type="button"
                         disabled={aiBusy || isSaving}
                         onClick={instantPicker.open}
-                        className="rounded-xl text-[11px] font-bold lf-btn-primary disabled:opacity-60"
+                        className="rounded-xl text-xs font-bold lf-btn-primary disabled:opacity-60"
                     >
                         {LifeIcons.camera('currentColor')}
                         <span>拍餐食</span>
@@ -413,7 +413,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                         type="button"
                         disabled={aiBusy || isSaving}
                         onClick={() => setLookupTab('barcode')}
-                        className="rounded-xl text-[11px] font-bold lf-btn-brass"
+                        className="rounded-xl text-xs font-bold lf-btn-brass"
                     >
                         {LifeIcons.barcode('currentColor')}
                         <span>扫条码</span>
@@ -422,7 +422,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                         type="button"
                         disabled={aiBusy || isSaving}
                         onClick={() => setLookupTab('quickdb')}
-                        className="rounded-xl text-[11px] font-bold lf-btn-brass"
+                        className="rounded-xl text-xs font-bold lf-btn-brass"
                     >
                         {LifeIcons.diet('currentColor')}
                         <span>食物库</span>
@@ -446,7 +446,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                         <button
                             type="button"
                             onClick={attachPicker.open}
-                            className="shrink-0 px-2 py-1 rounded-xl text-[10px] font-bold lf-btn-brass"
+                            className="relative before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] shrink-0 px-2 py-1 rounded-xl text-xs font-bold lf-btn-brass"
                         >
                             {photo ? '换图' : '+附图'}
                         </button>
@@ -460,7 +460,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                             <button
                                 type="button"
                                 onClick={() => setPhoto(undefined)}
-                                className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-black/70 text-white text-[10px] flex items-center justify-center"
+                                className="before:absolute before:-top-0.5 before:-inset-x-2.5 before:-bottom-[18px] before:content-[''] absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-black/70 text-white text-[10px] flex items-center justify-center"
                             >
                                 ✕
                             </button>
@@ -472,7 +472,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                             <button
                                 type="button"
                                 onClick={() => setShowManualInputs(v => !v)}
-                                className="text-[10px] underline underline-offset-2"
+                                className="text-xs relative before:absolute before:-inset-y-2.5 before:inset-x-0 before:content-[''] underline underline-offset-2"
                                 style={{ color: 'var(--lf-muted)' }}
                             >
                                 {showManualInputs ? '收起营养数值 ▴' : '手动填写营养数值 ▾'}
@@ -483,7 +483,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                                         const def = DIET_METRIC_DEFS.find(d => d.key === k)!;
                                         return (
                                             <label key={k} className="flex items-baseline gap-1.5 px-2 py-1 rounded-xl" style={{ background: 'var(--lf-card-alt)', border: '1px solid var(--lf-rule)' }}>
-                                                <span className="text-[10px] shrink-0" style={{ color: 'var(--lf-muted)' }}>{def.shortLabel}</span>
+                                                <span className="text-xs shrink-0" style={{ color: 'var(--lf-muted)' }}>{def.shortLabel}</span>
                                                 <input
                                                     inputMode="decimal"
                                                     value={manualMetrics[k] || ''}
@@ -527,7 +527,7 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
             <OrnateFanCard alt>
                 <OrnateSectionTitle numeral="03" title={`${dateLabel}已记餐食（${records.length}）`} />
                 {records.length === 0 ? (
-                    <p className="text-[11px] text-center py-4 italic" style={{ color: 'var(--lf-muted)' }}>
+                    <p className="text-xs text-center py-4 italic" style={{ color: 'var(--lf-muted)' }}>
                         ✦ 尚无记录 · 拍张照片、扫个条码或和角色顺口提一句皆可 ✦
                     </p>
                 ) : (
@@ -571,29 +571,29 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                                         </button>
                                     )}
                                     <div className="min-w-0 flex-1">
-                                        <div className="flex items-center justify-between gap-2">
+                                        <div className="flex items-center justify-between gap-1">
                                             <span
-                                                className="text-[10px] font-bold px-2 py-0.5 rounded-lg"
+                                                className="text-[11px] font-bold px-1.5 py-0.5 rounded-lg"
                                                 style={{ background: 'var(--lf-chip-bg)', color: 'var(--lf-crimson)', border: '1px solid var(--lf-rule)' }}
                                             >
                                                 <FourPointStar size={6} color="currentColor" className="inline mr-1 -mt-0.5" />
                                                 {slotLabel(rec.payload?.mealSlot)}
                                                 {srcTag ? ` · ${srcTag}` : ''}
                                             </span>
-                                            <div className="flex items-center gap-1.5 shrink-0">
+                                            <div className="flex items-center gap-1 shrink-0">
                                                 <button
                                                     type="button"
                                                     onClick={() => handleSaveAsPreset(rec)}
-                                                    className="text-[10px] px-1.5 py-0.5 font-semibold"
-                                                    style={{ color: 'var(--lf-brass)' }}
+                                                    className="relative before:absolute before:-inset-y-2.5 before:inset-x-0 before:content-[''] text-xs px-1 py-0.5 font-semibold"
+                                                    style={{ color: 'var(--lf-crimson)' }}
                                                 >
                                                     +常吃
                                                 </button>
-                                                <button type="button" onClick={() => onEditRecord(rec)} className="text-[11px] py-1.5 px-1 shrink-0" style={{ color: 'var(--lf-crimson)' }}>编辑</button>
+                                                <button type="button" onClick={() => onEditRecord(rec)} className="text-xs py-1.5 px-1 shrink-0" style={{ color: 'var(--lf-crimson)' }}>编辑</button>
                                                 <button
                                                     type="button"
                                                     onClick={() => onDeleteRecord(rec)}
-                                                    className="text-[11px] px-1 opacity-60 hover:opacity-100"
+                                                    className="relative before:absolute before:-inset-y-3 before:-left-1 before:-right-5 before:content-[''] text-[11px] px-1 opacity-80 hover:opacity-100"
                                                     style={{ color: 'var(--lf-muted)' }}
                                                 >
                                                     ✕
@@ -608,8 +608,8 @@ export const DietModuleCard: React.FC<DietModuleCardProps> = ({
                                                 {shownBadges.map((b, i) => (
                                                     <span
                                                         key={i}
-                                                        className="text-[10px] px-1.5 py-0.5 rounded-lg tabular-nums"
-                                                        style={{ background: 'var(--lf-card-alt)', color: 'var(--lf-sage)', border: '1px solid var(--lf-rule-soft)' }}
+                                                        className="text-[11px] px-1.5 py-0.5 rounded-lg tabular-nums"
+                                                        style={{ background: 'var(--lf-card-alt)', color: 'var(--lf-muted)', border: '1px solid var(--lf-rule-soft)' }}
                                                     >
                                                         {b}
                                                     </span>
