@@ -44,7 +44,7 @@ vi.mock('./activeMsgStore', () => ({
   },
 }));
 
-import { ActiveMsgClient, forgetBackgroundJobProbe } from './activeMsgClient';
+import { ActiveMsgClient, forgetBackgroundJobProbe, mayHaveCreatedBackgroundJob } from './activeMsgClient';
 import { forgetAllCredIds } from './amsgLlmCredentials';
 
 const capturedPayloads: any[] = [];
@@ -117,9 +117,40 @@ describe('后台任务的到期时间', () => {
   });
 });
 
-// 回归守卫：探测把「问不到」和「问到了、答案是不行」混成同一个 false，还按 workerUrl
-// 缓存了一整个会话。一次代理切换、一次 CF 边缘抖动、一次 D1 冷启动超时，就能把整个会话
-// 钉死在本地整理，而且没有任何日志区分这两件事——只有刷新页面才翻得回来。
+// 回归守卫：「问不到」不能按 workerUrl 缓存一整个会话。一次代理切换、一次 CF 边缘抖动、一次 D1 冷启动
+// 超时，就会把整个会话钉死在本机生成，只有刷新页面才翻得回来。
+describe('发往 Worker 的小请求', () => {
+  it('查状态、取消这类没有请求体的带默认超时；建任务不带', async () => {
+    const seen: Array<[string | undefined, boolean]> = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+      seen.push([init.method, !!init.signal]);
+      return { status: 404, text: async () => JSON.stringify({ success: false, error: { code: 'TASK_NOT_FOUND' } }), headers: new Headers({ 'content-type': 'application/json' }) };
+    }));
+    await ActiveMsgClient.getRemoteTaskStatus('u');
+    await ActiveMsgClient.cancelTask('u');
+    await schedule().catch(() => {});
+    expect(seen).toEqual([['GET', true], ['DELETE', true], ['POST', false]]);
+  });
+});
+
+describe('顶替与中断', () => {
+  it('带上要顶替的那条任务', async () => {
+    await schedule({ supersedesUuid: 'u-old' });
+    expect(scheduledTask().supersedesUuid).toBe('u-old');
+    await schedule();
+    expect(scheduledTask()).not.toHaveProperty('supersedesUuid');
+  });
+
+  it('上传输入期间停止：不再建任务，也不算可能已建成', async () => {
+    const controller = new AbortController();
+    reiClient.putClientState.mockImplementation(async () => { controller.abort(); return { success: true }; });
+    const error = await schedule({ signal: controller.signal }).catch((e: unknown) => e);
+    expect((error as Error).name).toBe('AbortError');
+    expect(mayHaveCreatedBackgroundJob(error)).toBe(false);
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+});
+
 describe('后台任务能力探测的缓存', () => {
   const configCheck = (body: unknown, status = 200) => vi.stubGlobal('fetch', vi.fn(async () => ({
     status,
@@ -131,16 +162,16 @@ describe('后台任务能力探测的缓存', () => {
   it('拿到明确答复才记缓存（支持 → 第二次不再发请求）', async () => {
     configCheck({ success: true, data: { backgroundJobs: true, instantBackground: true } });
 
-    expect(await ActiveMsgClient.probeBackgroundJobSupport()).toBe(true);
-    expect(await ActiveMsgClient.probeBackgroundJobSupport()).toBe(true);
+    expect(await ActiveMsgClient.probeBackgroundJobSupportDetailed()).toBe('supported');
+    expect(await ActiveMsgClient.probeBackgroundJobSupportDetailed()).toBe('supported');
     expect(fetchCalls()).toBe(1);
   });
 
   it('明确说了不支持也记缓存（老 bundle 不会自己变新）', async () => {
     configCheck({ success: true, data: {} });
 
-    expect(await ActiveMsgClient.probeBackgroundJobSupport()).toBe(false);
-    expect(await ActiveMsgClient.probeBackgroundJobSupport()).toBe(false);
+    expect(await ActiveMsgClient.probeBackgroundJobSupportDetailed()).not.toBe('supported');
+    expect(await ActiveMsgClient.probeBackgroundJobSupportDetailed()).not.toBe('supported');
     expect(fetchCalls()).toBe(1);
   });
 
@@ -150,38 +181,52 @@ describe('后台任务能力探测的缓存', () => {
   // 每一轮消化都在前台跑那一两分钟的整理，页面一关就死，只有刷新页面才翻得回来。
   it('存量是「不支持」时隔一阵会再问一遍', async () => {
     configCheck({ success: true, data: {} });
-    expect(await ActiveMsgClient.probeBackgroundJobSupport()).toBe(false);
+    expect(await ActiveMsgClient.probeBackgroundJobSupportDetailed()).not.toBe('supported');
     expect(fetchCalls(), '同一轮里连着提交几个 job 不该重复问').toBe(1);
 
     vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 6 * 60_000);
     configCheck({ success: true, data: { backgroundJobs: true, instantBackground: true } });
 
     expect(
-      await ActiveMsgClient.probeBackgroundJobSupport(),
+      await ActiveMsgClient.probeBackgroundJobSupportDetailed(),
       'worker 已经换成新 bundle 了，前端还认着换之前那句「不支持」',
-    ).toBe(true);
+    ).toBe('supported');
   });
 
-  it('问不到（5xx）→ 这轮当不支持，但不记缓存，下轮重新问', async () => {
-    configCheck({ success: false }, 503);
+  it.each([
+    ['5xx', () => configCheck({ success: false }, 503)],
+    ['网络挂了', () => vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('Failed to fetch'); }))],
+  ])('问不到（%s）：一分钟内不再问，之后重新问，不钉死整个会话', async (_name, broken) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    broken();
+    expect(await ActiveMsgClient.probeBackgroundJobSupportDetailed()).toBe('unknown');
+    expect(await ActiveMsgClient.probeBackgroundJobSupportDetailed()).toBe('unknown');
+    expect(fetchCalls()).toBe(1);
 
-    expect(await ActiveMsgClient.probeBackgroundJobSupport()).toBe(false);
-    expect(await ActiveMsgClient.probeBackgroundJobSupport()).toBe(false);
-    expect(fetchCalls(), '缓存住的话这个会话之后每一轮消化都退回本地跑').toBe(2);
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 61_000);
+    configCheck({ success: true, data: { backgroundJobs: true, instantBackground: true } });
+    expect(await ActiveMsgClient.probeBackgroundJobSupportDetailed()).toBe('supported');
   });
 
-  it('请求压根没发出去（网络挂了）同样不记缓存', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('Failed to fetch'); }));
-
-    expect(await ActiveMsgClient.probeBackgroundJobSupport()).toBe(false);
-    expect(await ActiveMsgClient.probeBackgroundJobSupport()).toBe(false);
-    expect(fetchCalls()).toBe(2);
+  it('Worker 连不通、请求一直挂着：等 5 秒就当问不到', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => AbortSignal.abort(new DOMException('timeout', 'TimeoutError')));
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
+    expect(await ActiveMsgClient.probeBackgroundJobSupportDetailed()).toBe('unknown');
+    expect(timeout).toHaveBeenCalledWith(5_000);
   });
 
-  // 回归守卫：探测原先把「问不到」和「问到了、答案是不行」压成同一个 false。门牌那道闸
-  // 要靠它区分「这条路断了」和「这次没问到」——混着的话，一次代理切换、一次 CF 边缘抖动
-  // 就能在任务还在云端跑着的时候把这一轮踢回本地，同一份快照烧两次副 API，两份结果先后
-  // 落地互相盖（见 plateCloudGate）。
+  it('能不能同时跑同一功能的两件事，看 Worker 报没报', async () => {
+    configCheck({ success: true, data: { backgroundJobs: true, instantBackground: true, cloudGen: true } });
+    await ActiveMsgClient.probeBackgroundJobSupportDetailed();
+    expect(ActiveMsgClient.runsCloudGenBySubject()).toBe(false);
+    forgetBackgroundJobProbe();
+    configCheck({ success: true, data: { backgroundJobs: true, instantBackground: true, cloudGen: true, cloudGenBySubject: true } });
+    await ActiveMsgClient.probeBackgroundJobSupportDetailed();
+    expect(ActiveMsgClient.runsCloudGenBySubject()).toBe(true);
+  });
+
+  // 「问不到」和「问到了、答案是不行」是两种结论：转本机的原因要分开记。
   it.each([
     ['问到了、认识后台任务', { success: true, data: { backgroundJobs: true, instantBackground: true } }, 200, 'supported'],
     ['问到了、是老 bundle', { success: true, data: {} }, 200, 'unsupported'],
@@ -218,10 +263,10 @@ describe('后台任务能力探测的缓存', () => {
       };
     }));
 
-    expect(await ActiveMsgClient.probeBackgroundJobSupport(), '升级前是老 bundle').toBe(false);
+    expect(await ActiveMsgClient.probeBackgroundJobSupportDetailed(), '升级前是老 bundle').not.toBe('supported');
     await ActiveMsgClient.selfUpdateWorker();
 
-    expect(await ActiveMsgClient.probeBackgroundJobSupport(), '不作废就得等用户刷新页面').toBe(true);
+    expect(await ActiveMsgClient.probeBackgroundJobSupportDetailed(), '不作废就得等用户刷新页面').toBe('supported');
   });
 });
 
