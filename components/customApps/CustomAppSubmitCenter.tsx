@@ -6,23 +6,24 @@ import { ArrowClockwise, ArrowSquareOut, CaretRight, CircleNotch } from '@phosph
 import { useOS } from '../../context/OSContext';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
-import { trackCustomAppManaged, trackCustomAppSubmission, trackCustomAppSubmitOpened, type CustomAppManageAction, type CustomAppSubmitEntryPoint } from '../../utils/customAppAnalytics';
+import { useOnlineRetry } from '../../hooks/useOnlineRetry';
+import { trackCustomAppManaged, trackCustomAppSubmitOpened, type CustomAppManageAction, type CustomAppSubmitEntryPoint } from '../../utils/customAppAnalytics';
 import { customAppCatalogIconUrl, customAppCatalogScreenshotUrl } from '../../utils/customApps/catalog';
-import { customAppInstallLink } from '../../utils/customApps/review';
+import { copyCustomAppInstallLink } from '../../utils/customApps/installLink';
 import {
-  CustomAppSubmitError, countCharacters, deleteCustomApp, fetchCustomAppSubmitConfig, fetchCustomAppSubmitOverview, isCredentialError, isUncertainFailure, logoutCustomAppSubmit,
-  publishCustomApp, resolveCustomAppSubmitIdentity, setCustomAppAutoPublish, setCustomAppListed, submitCustomAppDescription,
-  type CustomAppSubmitIdentity, type CustomAppSubmitOverview, type CustomAppSubmissionStatus, type MyCustomApp, type MyCustomAppSubmission,
+  CustomAppSubmitError, deleteCustomApp, fetchCustomAppSubmitConfig, fetchCustomAppSubmitOverview, isCredentialError, logoutCustomAppSubmit,
+  publishCustomApp, resolveCustomAppSubmitIdentity, setCustomAppAutoPublish, setCustomAppListed,
+  type CustomAppListing, type CustomAppSubmitIdentity, type CustomAppSubmitOverview, type CustomAppSubmissionStatus, type MyCustomApp, type MyCustomAppSubmission,
 } from '../../utils/customApps/submit';
 import type { CustomAppPackage } from '../../utils/customApps/types';
 import BackButton from '../os/BackButton';
 import { useImageViewer } from '../os/ImageViewer';
 import { MODAL_PRIMARY_BUTTON_CLASS, MODAL_SECONDARY_BUTTON_CLASS } from '../os/Modal';
 import Switch from '../os/Switch';
-import { CALLOUT_DANGER_CLASS, CALLOUT_INFO_CLASS, CALLOUT_WARNING_CLASS, CARD_CLASS, CARD_HEADER_CLASS, CARD_META_CLASS, CARD_TITLE_CLASS, FIELD_CLASS, FIELD_HELP_CLASS, INLINE_BUTTON_CLASS, ROW_CLASS, ROW_SUB_CLASS, ROW_TITLE_CLASS } from '../os/fieldStyles';
+import { CALLOUT_DANGER_CLASS, CALLOUT_WARNING_CLASS, CARD_CLASS, CARD_HEADER_CLASS, CARD_META_CLASS, CARD_TITLE_CLASS, FIELD_HELP_CLASS, INLINE_BUTTON_CLASS, ROW_CLASS, ROW_SUB_CLASS, ROW_TITLE_CLASS } from '../os/fieldStyles';
 import CustomAppFlagBadges from './CustomAppFlagBadges';
 import { customAppInitial } from './CustomAppIcon';
-import { CustomAppPackageForm, CustomAppScreenshotsForm, SUBMIT_BOTTOM_STYLE, submitErrorText, type SubmitPageContext } from './CustomAppSubmitForm';
+import { CustomAppDescriptionForm, CustomAppPackageForm, CustomAppScreenshotsForm, SUBMIT_BOTTOM_STYLE, submitErrorText, type SubmitPageContext } from './CustomAppSubmitForm';
 import CustomAppSubmitIdentityPage from './CustomAppSubmitIdentity';
 
 const STATUS: Record<CustomAppSubmissionStatus, { label: string; className: string }> = {
@@ -37,6 +38,7 @@ const timeText = (time: number) => new Date(time).toLocaleString('zh-CN', { mont
 
 const RemoteIcon: React.FC<{ app: MyCustomApp; className: string }> = ({ app, className }) => {
   const [failed, setFailed] = useState(false);
+  useOnlineRetry(failed, () => setFailed(false));
   // 撤销的版本图标已经删掉，直接用首字
   return failed || app.revoked
     ? <span className={`${className} grid shrink-0 place-items-center bg-slate-200 font-bold text-slate-600`}>{customAppInitial(app.name)}</span>
@@ -45,6 +47,7 @@ const RemoteIcon: React.FC<{ app: MyCustomApp; className: string }> = ({ app, cl
 
 const Shot: React.FC<{ sha256: string; label: string; onOpen: () => void }> = ({ sha256, label, onOpen }) => {
   const [failed, setFailed] = useState(false);
+  useOnlineRetry(failed, () => setFailed(false));
   if (failed) return null;
   return <button type="button" onClick={onOpen} aria-label={label} className="shrink-0"><img src={customAppCatalogScreenshotUrl(sha256)} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} className="h-32 max-w-[14rem] rounded-xl border border-slate-100 bg-slate-50 object-contain" /></button>;
 };
@@ -59,13 +62,16 @@ const TITLE: Record<Page['kind'], string> = { home: '我的送审', package: '�
 
 // ---- 首页：次数、我的 App、送审记录 ----
 
-const SubmissionRow: React.FC<{ item: MyCustomAppSubmission; linkable: boolean; onRevise?: () => void }> = ({ item, linkable, onRevise }) => {
+/** 复制安装链接，用提示条说结果。 */
+const copyLink = async (fingerprint: string, addToast: (message: string, type: 'success' | 'error') => void) => {
+  const ok = await copyCustomAppInstallLink(fingerprint);
+  trackCustomAppManaged('link', ok);
+  addToast(ok ? '已复制安装链接' : '复制失败', ok ? 'success' : 'error');
+};
+
+const SubmissionRow: React.FC<{ item: MyCustomAppSubmission; onRevise?: () => void }> = ({ item, onRevise }) => {
   const { addToast } = useOS();
   const status = STATUS[item.status];
-  const copy = () => void (navigator.clipboard?.writeText(customAppInstallLink(item.fingerprint)) ?? Promise.reject()).then(
-    () => { trackCustomAppManaged('link', true); addToast('已复制安装链接', 'success'); },
-    () => { trackCustomAppManaged('link', false); addToast('复制失败', 'error'); },
-  );
   return (
     <div className="border-t border-slate-100 py-3 first:border-t-0">
       <div className="flex items-center gap-2">
@@ -81,7 +87,7 @@ const SubmissionRow: React.FC<{ item: MyCustomAppSubmission; linkable: boolean; 
         </div>
       )}
       {item.status === 'rejected' && onRevise && <button type="button" onClick={onRevise} className={`${INLINE_BUTTON_CLASS} mt-2`}>重新送审</button>}
-      {linkable && item.status === 'approved' && item.kind === 'package' && item.fingerprint && <button type="button" onClick={copy} className={`${INLINE_BUTTON_CLASS} mt-2`}>复制安装链接</button>}
+      {item.installable && <button type="button" onClick={() => void copyLink(item.fingerprint, addToast)} className={`${INLINE_BUTTON_CLASS} mt-2`}>复制安装链接</button>}
     </div>
   );
 };
@@ -117,7 +123,7 @@ const HomePage: React.FC<{
           <button key={app.appId} type="button" onClick={() => onOpen({ kind: 'app', appId: app.appId })} className={ROW_CLASS}>
             <RemoteIcon key={app.fingerprint} app={app} className="h-10 w-10 rounded-xl text-base" />
             <span className="min-w-0 flex-1"><span className={`${ROW_TITLE_CLASS} truncate`}>{app.name}</span><span className={`${ROW_SUB_CLASS} truncate`}>v{app.version}</span></span>
-            {app.revoked ? <Badge className="bg-red-100 text-red-700">已撤销</Badge> : app.listed && <Badge className="bg-slate-100 text-slate-600">展示中</Badge>}
+            {app.revoked ? <Badge className="bg-red-100 text-red-700">已撤销</Badge> : app.listing === 'listed' && <Badge className="bg-slate-100 text-slate-600">展示中</Badge>}
             <CaretRight size={16} className="shrink-0 text-slate-400" />
           </button>
         ))}
@@ -125,15 +131,19 @@ const HomePage: React.FC<{
       <section className={CARD_CLASS}>
         <div className={CARD_HEADER_CLASS}><h2 className={CARD_TITLE_CLASS}>送审记录</h2><span className={CARD_META_CLASS}>最近 20 条</span></div>
         {overview.submissions.length === 0 && <p className="pb-4 text-sm text-slate-500">暂无送审记录</p>}
-        {overview.submissions.map((item) => <SubmissionRow key={item.id} item={item} onRevise={revise(item)}
-          // 删除、撤销之后安装链接打不开，不再给
-          linkable={overview.apps.some((app) => app.appId === item.appId && !app.revoked)} />)}
+        {overview.submissions.map((item) => <SubmissionRow key={item.id} item={item} onRevise={revise(item)} />)}
       </section>
     </>
   );
 };
 
 // ---- 一个过审的 App ----
+
+/** 开关「在应用市场展示」之后，按后端给的现状说结果。 */
+const LISTING_DONE: Record<CustomAppListing, string> = {
+  listed: '已在应用市场展示', off: '已停止展示', revoked: '已开启，新版本审核通过后展示',
+  taken: '已开启，此标识已由其他作者先登记，不会展示', outdated: '已开启，新版本审核通过后展示',
+};
 
 const AppPage: React.FC<{ ctx: SubmitPageContext; app: MyCustomApp; reloadError: string; onOpen: (page: Page) => void; onChanged: () => Promise<void>; onDeleted: () => void }> = ({ ctx, app, reloadError, onOpen, onChanged, onDeleted }) => {
   const { addToast } = useOS();
@@ -144,15 +154,16 @@ const AppPage: React.FC<{ ctx: SubmitPageContext; app: MyCustomApp; reloadError:
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
-  const run = async (action: CustomAppManageAction, work: () => Promise<unknown>, done: string | (() => string)) => {
+  /** work 返回成功后提示条上的话。 */
+  const run = async (action: CustomAppManageAction, work: () => Promise<string>) => {
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(action);
     setError('');
     try {
-      await work();
+      const done = await work();
       trackCustomAppManaged(action, true);
-      addToast(typeof done === 'string' ? done : done(), 'success');
+      addToast(done, 'success');
       await onChanged();
     } catch (caught) {
       const code = caught instanceof CustomAppSubmitError ? caught.code : undefined;
@@ -175,16 +186,15 @@ const AppPage: React.FC<{ ctx: SubmitPageContext; app: MyCustomApp; reloadError:
     const confirmed = await ctx.requestConfirm(next
       ? { title: '在应用市场展示？', message: app.revoked ? '最新版本的审核已撤销，目前不会展示。之后审核通过的新版本将在应用市场展示，所有人均可看到并安装。' : '所有人均可在应用市场中看到并安装此 App，之后审核通过的新版本也会展示。', confirmText: '展示', variant: 'info' }
       : { title: '停止在应用市场展示？', message: '此 App 将从应用市场移除。已安装的不受影响，安装链接仍然有效。', confirmText: '停止展示', variant: 'warning' });
-    let listed = false;
-    if (confirmed) await run(next ? 'list' : 'unlist', async () => { listed = await setCustomAppListed(ctx.credential, app.appId, next); }, () => (!next ? '已停止展示' : listed ? '已在应用市场展示' : app.revoked ? '已开启，新版本审核通过后展示' : '已开启，此标识已由其他作者先登记，不会展示'));
+    if (confirmed) await run(next ? 'list' : 'unlist', async () => LISTING_DONE[await setCustomAppListed(ctx.credential, app.appId, next)]);
   };
   const toggleAutoPublish = async (next: boolean) => {
     if (next && !await ctx.requestConfirm({ title: '自动发布新版本？', message: '之后的新版本审核通过后，会自动发布到官方 Discord 社区的论坛。', confirmText: '开启', variant: 'info' })) return;
-    await run(next ? 'auto-on' : 'auto-off', () => setCustomAppAutoPublish(ctx.credential, app.appId, next), next ? '已开启自动发布' : '已关闭自动发布');
+    await run(next ? 'auto-on' : 'auto-off', async () => { await setCustomAppAutoPublish(ctx.credential, app.appId, next); return next ? '已开启自动发布' : '已关闭自动发布'; });
   };
   const publish = async () => {
     if (await ctx.requestConfirm({ title: '发布到论坛？', message: '将在官方 Discord 社区的论坛中公开此 App 的简介、更新内容、宣传图与安装链接。', confirmText: '发布', variant: 'info' })) {
-      await run('publish', () => publishCustomApp(ctx.credential, app.appId), '已发布到论坛');
+      await run('publish', async () => ['已发布到论坛', await publishCustomApp(ctx.credential, app.appId)].filter(Boolean).join('。'));
     }
   };
   const remove = async () => {
@@ -203,13 +213,9 @@ const AppPage: React.FC<{ ctx: SubmitPageContext; app: MyCustomApp; reloadError:
         clean = await deleteCustomApp(ctx.credential, app.appId).catch(() => false); // 原因已记日志
       }
       onDeleted();
-    }, '已删除');
+      return '已删除';
+    });
   };
-  const copyLink = () => void (navigator.clipboard?.writeText(customAppInstallLink(app.fingerprint)) ?? Promise.reject()).then(
-    () => { trackCustomAppManaged('link', true); addToast('已复制安装链接', 'success'); },
-    () => { trackCustomAppManaged('link', false); addToast('复制失败', 'error'); },
-  );
-
   const disabled = busy !== null;
   return (
     <>
@@ -231,7 +237,7 @@ const AppPage: React.FC<{ ctx: SubmitPageContext; app: MyCustomApp; reloadError:
           <span className="min-w-0 flex-1"><span className={ROW_TITLE_CLASS}>在应用市场展示</span></span>
           <Switch checked={app.publicListing} disabled={disabled} aria-label="在应用市场展示" onChange={(next) => void toggleListing(next)} />
         </div>
-        {app.publicListing && !app.listed && !app.revoked && <p className={`${FIELD_HELP_CLASS} !mx-0 pb-3`}>此标识已由其他作者先登记，此 App 不在应用市场展示。如需展示，请更换标识后重新送审。</p>}
+        {app.listing === 'taken' && <p className={`${FIELD_HELP_CLASS} !mx-0 pb-3`}>此标识已由其他作者先登记，此 App 不在应用市场展示。如需展示，请更换标识后重新送审。</p>}
         <div className={ROW_CLASS}>
           <span className="min-w-0 flex-1"><span className={ROW_TITLE_CLASS}>新版本自动发布到论坛</span></span>
           <Switch checked={app.autoPublish} disabled={disabled} aria-label="新版本自动发布到论坛" onChange={(next) => void toggleAutoPublish(next)} />
@@ -241,7 +247,7 @@ const AppPage: React.FC<{ ctx: SubmitPageContext; app: MyCustomApp; reloadError:
         ) : app.canPublish && (
           <button type="button" onClick={() => void publish()} disabled={disabled} className={`${ROW_CLASS} disabled:opacity-50`}><span className={`${ROW_TITLE_CLASS} flex-1`}>{busy === 'publish' ? '正在发布…' : '发布到论坛'}</span><CaretRight size={16} className="shrink-0 text-slate-400" /></button>
         )}
-        {!app.revoked && <button type="button" onClick={copyLink} className={ROW_CLASS}><span className={`${ROW_TITLE_CLASS} flex-1`}>复制安装链接</span></button>}
+        {!app.revoked && <button type="button" onClick={() => void copyLink(app.fingerprint, addToast)} className={ROW_CLASS}><span className={`${ROW_TITLE_CLASS} flex-1`}>复制安装链接</span></button>}
       </section>
       {!app.revoked && (
         <>
@@ -265,71 +271,12 @@ const AppPage: React.FC<{ ctx: SubmitPageContext; app: MyCustomApp; reloadError:
   );
 };
 
-const DescriptionPage: React.FC<{ ctx: SubmitPageContext; app: MyCustomApp; initialText?: string }> = ({ ctx, app, initialText }) => {
-  const [text, setText] = useState(initialText ?? app.description);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const busyRef = useRef(false);
-  const alive = useRef(true);
-  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  const max = ctx.overview?.limits.description ?? 300;
-  const length = countCharacters(text);
-  const changed = text.trim() !== app.description.trim();
-  // 没等到回音：可能已经送达
-  const [uncertain, setUncertain] = useState(false);
-  useEffect(() => {
-    ctx.setLeaveGuard(!changed ? null : async () => await ctx.requestConfirm(busy || uncertain
-      ? { title: '离开此页面？', message: `${busy ? '提交将继续进行，结果可在送审记录中查看。' : '此次提交可能已送达，请在送审记录中确认。'}填写的内容不会保留。`, confirmText: '离开', cancelText: '留在此页', variant: 'warning' }
-      : { title: '放弃填写的内容？', message: '内容尚未提交，离开后不会保留。', confirmText: '放弃', variant: 'warning' })
-      // 问的时候已经有结果的不再离开：失败的留下来看原因，成功的已经回到首页
-      && (!busy || busyRef.current));
-    return () => ctx.setLeaveGuard(null);
-  }, [changed, busy, uncertain]); // eslint-disable-line react-hooks/exhaustive-deps
-  const submit = async () => {
-    if (busyRef.current) return;
-    busyRef.current = true;
-    setBusy(true);
-    setError('');
-    trackCustomAppSubmission('description', 'started');
-    try {
-      await submitCustomAppDescription(ctx.credential, app.appId, text.trim());
-      trackCustomAppSubmission('description', 'done');
-      ctx.onSubmitted(alive.current);
-    } catch (caught) {
-      const code = caught instanceof CustomAppSubmitError ? caught.code : undefined;
-      trackCustomAppSubmission('description', 'failed', code);
-      // 改简介没有凭单，后端分不出是不是重复提交
-      // busy 是另一次提交还没处理完，这一次没有收下
-      const unsure = code === 'busy' ? uncertain : isUncertainFailure(caught, uncertain);
-      if (!alive.current) { ctx.onLateFailure(caught, unsure); return; }
-      setUncertain(unsure);
-      if (isCredentialError(caught)) ctx.onCredentialLost(caught);
-      else setError(`${submitErrorText(caught)}${unsure ? '\n重新提交前，请先在送审记录中确认此次是否已送达。' : ''}`);
-    } finally {
-      busyRef.current = false;
-      if (alive.current) setBusy(false);
-    }
-  };
-  return (
-    <>
-      <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
-        <section className={`${CARD_CLASS} py-4`}>
-          <textarea value={text} onChange={(event) => { setText(event.target.value); setError(''); }} disabled={busy} rows={8} aria-label="简介" aria-invalid={length > max || undefined} className={`${FIELD_CLASS} resize-none`} />
-          <p className={`mt-1.5 text-right text-xs ${length > max ? 'font-bold text-red-600' : 'text-slate-500'}`}>{length} / {max}</p>
-        </section>
-        <p className={CALLOUT_INFO_CLASS}>审核通过后生效，并公开显示。不占用每日送审次数。</p>
-      </div>
-      <div className="sully-side-bleed short-kb:hidden shrink-0 border-t border-slate-100 bg-white p-4" style={SUBMIT_BOTTOM_STYLE}>
-        {error && <p role="alert" className={`${CALLOUT_DANGER_CLASS} mb-3`}>{error}</p>}
-        <button type="button" onClick={() => void submit()} disabled={busy || !changed || length === 0 || length > max} className={MODAL_PRIMARY_BUTTON_CLASS}>{busy ? '正在提交…' : '提交审核'}</button>
-      </div>
-    </>
-  );
-};
-
 // ---- 外框 ----
 
 type Gate = { status: 'checking' } | { status: 'closed'; message: string } | { status: 'identity'; discordLogin: boolean; reason?: string } | { status: 'ready' };
+
+/** 本机现成的身份；读不出来当没有，请用户重新确认。 */
+const localIdentity = () => resolveCustomAppSubmitIdentity().catch((caught) => { console.warn('[customApps submit] 读取本机的中转令牌失败', caught); return null; });
 
 const CLOSED_MESSAGE = '暂时无法使用应用内送审，请稍后重试，或前往官方 Discord 社区送审。';
 /** 这几个代号说明这里用不了送审，换身份、重试同一步都没有用。 */
@@ -369,7 +316,7 @@ const CustomAppSubmitCenter: React.FC<{
   /** 登录失效而本机存着中转令牌时直接换用令牌；否则请用户重新确认身份。 */
   const onCredentialLost = async (caught: unknown) => {
     if (caught instanceof CustomAppSubmitError && caught.code === 'invalid_session') {
-      const who = await resolveCustomAppSubmitIdentity().catch(() => null);
+      const who = await localIdentity();
       if (!alive.current) return;
       if (who) { setIdentity(who); await reload(who); return; }
     }
@@ -403,7 +350,7 @@ const CustomAppSubmitCenter: React.FC<{
       return;
     }
     discordLoginRef.current = config.discordLogin;
-    const who = await resolveCustomAppSubmitIdentity().catch((caught) => { console.warn('[customApps submit] 读取本机的中转令牌失败', caught); return null; });
+    const who = await localIdentity();
     if (!alive.current) return;
     if (first) trackCustomAppSubmitOpened(from, who?.kind ?? 'none');
     if (!who) { setGate({ status: 'identity', discordLogin: config.discordLogin }); return; }
@@ -461,13 +408,11 @@ const CustomAppSubmitCenter: React.FC<{
       addToast('已提交审核', 'success');
       if (stillHere) { guardRef.current = null; goHome(); } else void refresh();
     },
-    onLateFailure: (caught, uncertain) => {
-      addToast(uncertain ? '未能确认提交结果，请查看送审记录' : `送审未完成：${submitErrorText(caught)}`, 'error');
+    onLateFailure: (caught) => {
+      // 没等到回音的可能已经送达，所以不说「没送成」；以刷新出来的送审记录为准
+      addToast(`送审出错，请查看送审记录：${submitErrorText(caught)}`, 'error');
       void refresh();
     },
-    // 说不清送没送达时来看记录：真没送达就得重填，先说清楚
-    onHome: () => void requestConfirm({ title: '前往送审记录？', message: '如记录中没有此次送审，需重新填写并提交。填写的内容不会保留。', confirmText: '前往', variant: 'warning' })
-      .then((yes) => { if (yes) { guardRef.current = null; goHome(); } }),
   };
 
   const spinner = <div className="flex flex-1 items-center justify-center"><CircleNotch size={28} className="animate-spin text-slate-300" /></div>;
@@ -506,7 +451,7 @@ const CustomAppSubmitCenter: React.FC<{
     }
     if (!app) return <p className="flex-1 pt-20 text-center text-sm text-slate-500">未找到此 App，可能已被删除。</p>;
     if (page.kind === 'screenshots') return <CustomAppScreenshotsForm ctx={ctx} app={app} />;
-    if (page.kind === 'description') return <DescriptionPage ctx={ctx} app={app} initialText={page.text} />;
+    if (page.kind === 'description') return <CustomAppDescriptionForm ctx={ctx} app={app} initialText={page.text} />;
     return (
       <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3" style={SUBMIT_BOTTOM_STYLE}>
         {/* 删除要等一阵，这期间可能已经去了别的页面，那边填着的内容不能清掉 */}

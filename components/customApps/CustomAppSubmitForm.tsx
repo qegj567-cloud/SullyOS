@@ -1,4 +1,4 @@
-// 应用内送审里要上传文件的两个表单：送审新版本、更换宣传图。设计见 docs/custom-apps.md「在应用里送审」。
+// 应用内送审的三个表单：送审新版本、更换宣传图、修改简介。设计见 docs/custom-apps.md「在应用里送审」。
 // 包先用和导入同一套规则在本机验一遍，不合规的当场写明，不上传。填的内容只在这一页里，离开就没有了，所以离开前先问。
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, CaretRight, Plus, X } from '@phosphor-icons/react';
@@ -8,10 +8,10 @@ import { trackCustomAppSubmission } from '../../utils/customAppAnalytics';
 import { useInstalledCustomApps, type CustomAppSummary } from '../../utils/customApps/installed';
 import { readCustomAppPackage } from '../../utils/customApps/package';
 import { buildCustomAppPackageExport } from '../../utils/customApps/packageExport';
-import { customAppInstallLink } from '../../utils/customApps/review';
+import { copyCustomAppInstallLink } from '../../utils/customApps/installLink';
 import {
-  CustomAppSubmitError, countCharacters, isCredentialError, prepareCustomAppScreenshot, runCustomAppUploadJob,
-  type CustomAppSubmitOverview, type CustomAppUploadJob, type CustomAppUploadProgress, type MyCustomApp,
+  CustomAppSubmitError, countCharacters, isCredentialError, prepareCustomAppScreenshot, runCustomAppSubmitJob,
+  type CustomAppSubmitJob, type CustomAppSubmitOverview, type CustomAppSubmitProgress, type CustomAppSubmissionKind, type MyCustomApp,
 } from '../../utils/customApps/submit';
 import type { CustomAppPackage } from '../../utils/customApps/types';
 import type { ConfirmRequestOptions } from '../../hooks/useConfirmDialog';
@@ -33,30 +33,26 @@ export interface SubmitPageContext {
   setLeaveGuard(guard: (() => Promise<boolean>) | null): void;
   /** 提交成功：还在这一页的回到首页，已经离开的只刷新。 */
   onSubmitted(stillHere: boolean): void;
-  /** 离开之后才失败的，用提示条说；说不清送没送达的不能说成没送成。 */
-  onLateFailure(error: unknown, uncertain: boolean): void;
-  /** 回首页看结果。 */
-  onHome(): void;
+  /** 离开之后才失败的，用提示条说。 */
+  onLateFailure(error: unknown): void;
 }
 
 /** 底部操作栏和滚动区的下边距：让开系统的底部安全区。 */
 export const SUBMIT_BOTTOM_STYLE: React.CSSProperties = { paddingBottom: 'calc(var(--safe-bottom, 0px) + 1rem)' };
 
-/** 重试时才会遇到的两种结果，后端的说法是写给 Discord 的，这里换成界面上能照着做的。其余照后端给的说。 */
-const RETRY_RESULT_TEXT: Record<string, string> = {
-  already_reviewed: '此版本已通过审核，无需重新送审',
-  upload_changed: '提交的内容与上次不一致，请重新上传',
-};
 const errorCode = (error: unknown): string => (error instanceof CustomAppSubmitError ? error.code : '');
-export const submitErrorText = (error: unknown): string => RETRY_RESULT_TEXT[errorCode(error)] ?? (error instanceof Error && error.message ? error.message : '操作失败，请重试');
+export const submitErrorText = (error: unknown): string => (error instanceof Error && error.message ? error.message : '操作失败，请重试');
 
-type Run = { phase: 'idle' } | CustomAppUploadProgress | { phase: 'failed'; error: unknown; uncertain: boolean };
+type Run = { phase: 'idle' } | CustomAppSubmitProgress | { phase: 'failed'; error: unknown };
 
-/** 一次上传加提交。失败后不改内容直接重试，用的是同一张凭单；改了内容就 reset，下次重新要凭单。 */
-function useUploadRun(ctx: SubmitPageContext) {
+/**
+ * 一次提交，要传文件的先上传。失败后不改内容直接重试，用的是同一张凭单；改了内容就 reset，下次重新要凭单。
+ * 上次提交没等到回音、说不清后端收没收下时也一样：内容没变，后端认得出是同一条；变了，新的那条会顶掉它。
+ */
+function useSubmitRun(ctx: SubmitPageContext) {
   const [run, setRun] = useState<Run>({ phase: 'idle' });
   const controller = useRef<AbortController | null>(null);
-  const job = useRef<CustomAppUploadJob | null>(null);
+  const job = useRef<CustomAppSubmitJob | null>(null);
   const phase = useRef<Run['phase']>('idle');
   const alive = useRef(true);
   const latest = useRef(ctx);
@@ -69,14 +65,14 @@ function useUploadRun(ctx: SubmitPageContext) {
     return () => { alive.current = false; if (phase.current === 'uploading') controller.current?.abort(); };
   }, []);
 
-  const start = async (make: () => CustomAppUploadJob) => {
+  const start = async (make: () => CustomAppSubmitJob) => {
     if (controller.current) return;
     const own = new AbortController();
     controller.current = own;
     const current = job.current ??= make();
     trackCustomAppSubmission(current.kind, 'started');
     try {
-      await runCustomAppUploadJob(latest.current.credential, current, own.signal, update);
+      await runCustomAppSubmitJob(latest.current.credential, current, own.signal, update);
       trackCustomAppSubmission(current.kind, 'done');
       update({ phase: 'idle' });
       latest.current.onSubmitted(alive.current);
@@ -88,8 +84,8 @@ function useUploadRun(ctx: SubmitPageContext) {
       }
       trackCustomAppSubmission(current.kind, 'failed', error instanceof CustomAppSubmitError ? error.code : undefined);
       if (!(error instanceof CustomAppSubmitError)) console.warn('[customApps submit] 提交失败', error);
-      update({ phase: 'failed', error, uncertain: !!current.uncertain });
-      if (!alive.current) latest.current.onLateFailure(error, !!current.uncertain);
+      update({ phase: 'failed', error });
+      if (!alive.current) latest.current.onLateFailure(error);
       else if (isCredentialError(error)) latest.current.onCredentialLost(error);
     } finally {
       controller.current = null;
@@ -100,16 +96,20 @@ function useUploadRun(ctx: SubmitPageContext) {
     phase,
     start,
     cancel: () => controller.current?.abort(),
-    isUncertain: () => !!job.current?.uncertain,
-    // 正在跑的、说不清收没收下的不能换凭单
-    reset: () => { if (controller.current || job.current?.uncertain) return; job.current = null; if (phase.current === 'failed') update({ phase: 'idle' }); },
+    // 正在跑的不能换凭单
+    reset: () => { if (controller.current) return; job.current = null; if (phase.current === 'failed') update({ phase: 'idle' }); },
   };
 }
-type UploadRun = ReturnType<typeof useUploadRun>;
+type SubmitRun = ReturnType<typeof useSubmitRun>;
 
-/** 离开前问一句：正在传的会取消，提交已经发出的会照常走完，填了没交的会丢。 */
-function useLeaveGuard(ctx: SubmitPageContext, upload: UploadRun, dirty: boolean) {
+/**
+ * 离开前问一句：正在传的会取消，提交已经发出的会照常走完，填了没交的会丢。
+ * initial 是进来时各项的值，和它逐项相同就是没有要保留的内容，三个表单都按这一条判断。
+ */
+function useLeaveGuard(ctx: SubmitPageContext, upload: SubmitRun, values: unknown[], initial: unknown[]) {
   const { phase } = upload;
+  const running = upload.run.phase === 'uploading' || upload.run.phase === 'committing';
+  const unsaved = values.length !== initial.length || values.some((value, index) => value !== initial[index]);
   useEffect(() => {
     const ask = async () => {
       if (phase.current === 'uploading') {
@@ -124,21 +124,20 @@ function useLeaveGuard(ctx: SubmitPageContext, upload: UploadRun, dirty: boolean
         // 问的时候已经有结果的不再离开：失败的留下来看原因，成功的已经回到首页
         return yes && (phase.current as Run['phase']) === 'committing';
       }
-      if (upload.isUncertain()) return ctx.requestConfirm({ title: '离开此页面？', message: '此次提交可能已送达，请在送审记录中确认。填写的内容不会保留。', confirmText: '离开', variant: 'warning' });
-      return ctx.requestConfirm({ title: '放弃填写的内容？', message: '内容尚未提交，离开后不会保留。', confirmText: '放弃', variant: 'warning' });
+      return ctx.requestConfirm({ title: '放弃填写的内容？', message: '离开后不会保留。', confirmText: '放弃', variant: 'warning' });
     };
-    ctx.setLeaveGuard(dirty ? ask : null);
+    ctx.setLeaveGuard(running || unsaved ? ask : null);
     return () => ctx.setLeaveGuard(null);
-  }, [dirty]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [running, unsaved]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /** 底部：提交按钮、上传进度、失败原因与重试，同一时间只有一种。 */
-const RunFooter: React.FC<{ upload: UploadRun; label: string; disabled: boolean; reading: boolean; hint?: string; onSubmit: () => void; onRetry: () => void; onHome: () => void }> = ({ upload, label, disabled, reading, hint, onSubmit, onRetry, onHome }) => {
+const RunFooter: React.FC<{ upload: SubmitRun; disabled: boolean; reading?: boolean; hint?: string; onSubmit: () => void; onRetry: () => void }> = ({ upload, disabled, reading = false, hint, onSubmit, onRetry }) => {
   const { run } = upload;
   const error = run.phase === 'failed' ? run.error : null;
   const fingerprint = error instanceof CustomAppSubmitError ? error.fingerprint : undefined;
   const [copied, setCopied] = useState('');
-  const copy = (value: string) => void (navigator.clipboard?.writeText(value) ?? Promise.reject()).then(() => setCopied('已复制安装链接'), () => setCopied('复制失败'));
+  const copy = async (value: string) => setCopied(await copyCustomAppInstallLink(value) ? '已复制安装链接' : '复制失败');
   return (
     <div className="sully-side-bleed short-kb:hidden shrink-0 border-t border-slate-100 bg-white p-4" style={SUBMIT_BOTTOM_STYLE}>
       {run.phase === 'uploading' ? (
@@ -157,12 +156,10 @@ const RunFooter: React.FC<{ upload: UploadRun; label: string; disabled: boolean;
         <>
           <p role="alert" className={errorCode(error) === 'already_reviewed' ? CALLOUT_INFO_CLASS : CALLOUT_DANGER_CLASS}>
             {submitErrorText(run.error)}
-            {run.uncertain && '\n此次提交可能已送达。请重试以确认结果，重试不会重复送审。'}
           </p>
           <div className="mt-3 flex gap-3">
-            {run.uncertain && <button type="button" onClick={onHome} className={MODAL_SECONDARY_BUTTON_CLASS}>查看送审记录</button>}
             {fingerprint
-              ? <button type="button" onClick={() => copy(customAppInstallLink(fingerprint))} className={MODAL_PRIMARY_BUTTON_CLASS}>复制安装链接</button>
+              ? <button type="button" onClick={() => void copy(fingerprint)} className={MODAL_PRIMARY_BUTTON_CLASS}>复制安装链接</button>
               : <button type="button" onClick={onRetry} disabled={reading} className={MODAL_PRIMARY_BUTTON_CLASS}>{errorCode(error) === 'upload_changed' ? '重新上传' : '重试'}</button>}
           </div>
           {copied && <p role="status" className="mt-2 text-center text-xs text-slate-500">{copied}</p>}
@@ -170,7 +167,7 @@ const RunFooter: React.FC<{ upload: UploadRun; label: string; disabled: boolean;
       ) : (
         <>
           {hint && <p className="mb-2 text-center text-xs font-bold text-red-600">{hint}</p>}
-          <button type="button" onClick={onSubmit} disabled={disabled} className={MODAL_PRIMARY_BUTTON_CLASS}>{label}</button>
+          <button type="button" onClick={onSubmit} disabled={disabled} className={MODAL_PRIMARY_BUTTON_CLASS}>提交审核</button>
         </>
       )}
     </div>
@@ -228,8 +225,6 @@ interface PickedPackage {
   blob: Blob;
   pkg: CustomAppPackage;
   iconCustomized: boolean;
-  /** 进来时自动带上的，不是用户在这一页选的。 */
-  auto?: boolean;
 }
 
 /** 把已装的 App 或「App 制作」的作品打成包。打完再按导入的规则读一遍，读出来的就是审核人会看到的。 */
@@ -253,13 +248,15 @@ export const CustomAppPackageForm: React.FC<{
   const [reading, setReading] = useState(false);
   const [error, setError] = useState('');
   const [notes, setNotes] = useState(initialNotes);
-  const upload = useUploadRun(ctx);
+  // 进来时带上的包，离开时按它看用户改没改过
+  const [initialPicked, setInitialPicked] = useState<PickedPackage | null>(null);
+  const upload = useSubmitRun(ctx);
   const limits = overview?.limits ?? { packageBytes: Infinity, screenshots: 4, screenshotBytes: 5 * 1024 * 1024, notes: 500, description: 300 };
   const { shots, field: shotField, reading: readingShot } = useScreenshots(limits, upload.reset);
   const fileRef = useRef<HTMLInputElement>(null);
   const autoPicked = useRef(false);
 
-  const pick = async (load: () => Promise<PickedPackage>) => {
+  const pick = async (load: () => Promise<PickedPackage>, onEnter = false) => {
     setReading(true);
     setError('');
     try {
@@ -267,6 +264,7 @@ export const CustomAppPackageForm: React.FC<{
       if (next.blob.size > limits.packageBytes) throw new Error(`App 包最多 ${Math.floor(limits.packageBytes / 1024 / 1024)} MB`);
       upload.reset();
       setPicked(next);
+      if (onEnter) setInitialPicked(next);
     } catch (caught) {
       console.warn('[customApps submit] 读取要送审的包失败', caught);
       setError(caught instanceof Error && /[\u4e00-\u9fff]/.test(caught.message) ? caught.message : 'App 包读取失败');
@@ -274,11 +272,11 @@ export const CustomAppPackageForm: React.FC<{
       setReading(false);
     }
   };
-  const pickInstalled = (app: CustomAppSummary, auto = false) => pick(async () => {
+  const pickInstalled = (app: CustomAppSummary, onEnter = false) => pick(async () => {
     const row = await DB.getCustomApp(app.id);
     if (!row) throw new Error('此 App 已被卸载');
-    return { ...await packInstalled(row, app.iconCustomized), auto };
-  });
+    return packInstalled(row, app.iconCustomized);
+  }, onEnter);
   const pickFile = (file?: File) => {
     if (fileRef.current) fileRef.current.value = '';
     // 先读进内存：上传可能隔一会儿才开始或重试，原文件那时不一定还在
@@ -288,7 +286,7 @@ export const CustomAppPackageForm: React.FC<{
     });
   };
   useEffect(() => {
-    if (initialPackage) { autoPicked.current = true; void pick(async () => ({ ...await packInstalled(initialPackage, false), auto: true })); }
+    if (initialPackage) { autoPicked.current = true; void pick(() => packInstalled(initialPackage, false), true); }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const matching = appId ? candidates.find((app) => app.id === appId) : undefined;
   useEffect(() => {
@@ -298,11 +296,8 @@ export const CustomAppPackageForm: React.FC<{
   }, [matching]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const run = upload.run;
-  const running = run.phase === 'uploading' || run.phase === 'committing';
-  const locked = running || (run.phase === 'failed' && run.uncertain);
-  // 自动带上的包和更新内容再进来还有，不算填写过；已经过审的没有要保留的
-  const settled = run.phase === 'failed' && errorCode(run.error) === 'already_reviewed';
-  useLeaveGuard(ctx, upload, !settled && (locked || (!!picked && !picked.auto) || (!!notes.trim() && notes !== initialNotes) || shots.length > 0));
+  const locked = run.phase === 'uploading' || run.phase === 'committing';
+  useLeaveGuard(ctx, upload, [picked, notes.trim(), ...shots], [initialPicked, initialNotes.trim()]);
 
   const quotaFull = !!overview && overview.today.used >= overview.today.limit;
   const notesLength = countCharacters(notes);
@@ -311,7 +306,7 @@ export const CustomAppPackageForm: React.FC<{
   const existing = overview?.apps.find((app) => app.appId === manifest?.id);
   const pendingVersion = overview?.submissions.find((item) => item.kind === 'package' && item.status === 'pending' && item.appId === manifest?.id);
 
-  const start = () => void upload.start(() => ({ kind: 'package', appId: manifest!.id, notes, package: picked!.blob, screenshots: shots.map((shot) => shot.blob) }));
+  const start = () => void upload.start(() => ({ kind: 'package', appId: manifest!.id, text: notes, package: picked!.blob, screenshots: shots.map((shot) => shot.blob) }));
   const submit = async () => {
     if (!picked) return;
     const confirmed = await ctx.requestConfirm({
@@ -375,20 +370,24 @@ export const CustomAppPackageForm: React.FC<{
           {!!existing?.screenshots.length && <p className={`${FIELD_HELP_CLASS} !mx-0`}>不添加时沿用现有的 {existing.screenshots.length} 张；添加后，审核通过时整组替换。</p>}
         </section>
       </div>
-      <RunFooter upload={upload} label="提交审核" disabled={!picked || notesTooLong || reading || readingShot || quotaFull} reading={reading || readingShot} hint={quotaFull ? `今日送审次数已用完（每日 ${overview!.today.limit} 次）` : undefined}
-        onSubmit={() => void submit()} onRetry={start} onHome={ctx.onHome} />
+      <RunFooter upload={upload} disabled={!picked || notesTooLong || reading || readingShot || quotaFull} reading={reading || readingShot} hint={quotaFull ? `今日送审次数已用完（每日 ${overview!.today.limit} 次）` : undefined}
+        onSubmit={() => void submit()} onRetry={start} />
     </>
   );
 };
 
+/** 同一种修改还有没审完的：写明这次提交会顶掉它。 */
+const pendingNote = (ctx: SubmitPageContext, kind: CustomAppSubmissionKind, appId: string): string =>
+  (ctx.overview?.submissions.some((item) => item.kind === kind && item.status === 'pending' && item.appId === appId) ? '提交后，正在审核的上一次修改将自动作废。' : '');
+
 export const CustomAppScreenshotsForm: React.FC<{ ctx: SubmitPageContext; app: MyCustomApp }> = ({ ctx, app }) => {
-  const upload = useUploadRun(ctx);
+  const upload = useSubmitRun(ctx);
   const limits = ctx.overview?.limits ?? { screenshots: 4, screenshotBytes: 5 * 1024 * 1024 };
   const { shots, field, reading } = useScreenshots(limits, upload.reset);
   const { run } = upload;
-  const locked = run.phase === 'uploading' || run.phase === 'committing' || (run.phase === 'failed' && run.uncertain);
-  useLeaveGuard(ctx, upload, shots.length > 0);
-  const start = () => void upload.start(() => ({ kind: 'screenshots', appId: app.appId, notes: '', screenshots: shots.map((shot) => shot.blob) }));
+  const locked = run.phase === 'uploading' || run.phase === 'committing';
+  useLeaveGuard(ctx, upload, shots, []);
+  const start = () => void upload.start(() => ({ kind: 'screenshots', appId: app.appId, text: '', screenshots: shots.map((shot) => shot.blob) }));
   return (
     <>
       <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
@@ -396,9 +395,30 @@ export const CustomAppScreenshotsForm: React.FC<{ ctx: SubmitPageContext; app: M
           <h2 className={`${CARD_TITLE_CLASS} mb-3`}>新的宣传图（最多 {limits.screenshots} 张）</h2>
           {field(locked)}
         </section>
-        <p className={CALLOUT_INFO_CLASS}>审核通过后整组替换现有宣传图，并公开显示。不占用每日送审次数。</p>
+        <p className={CALLOUT_INFO_CLASS}>审核通过后整组替换现有宣传图，并公开显示。不占用每日送审次数。{pendingNote(ctx, 'screenshots', app.appId)}</p>
       </div>
-      <RunFooter upload={upload} label="提交审核" disabled={shots.length === 0 || reading} reading={reading} onSubmit={start} onRetry={start} onHome={ctx.onHome} />
+      <RunFooter upload={upload} disabled={shots.length === 0 || reading} reading={reading} onSubmit={start} onRetry={start} />
+    </>
+  );
+};
+
+export const CustomAppDescriptionForm: React.FC<{ ctx: SubmitPageContext; app: MyCustomApp; initialText?: string }> = ({ ctx, app, initialText = app.description }) => {
+  const [text, setText] = useState(initialText);
+  const upload = useSubmitRun(ctx);
+  const max = ctx.overview?.limits.description ?? 300;
+  const length = countCharacters(text);
+  useLeaveGuard(ctx, upload, [text.trim()], [initialText.trim()]);
+  const start = () => void upload.start(() => ({ kind: 'description', appId: app.appId, text, screenshots: [] }));
+  return (
+    <>
+      <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
+        <section className={`${CARD_CLASS} py-4`}>
+          <textarea value={text} onChange={(event) => { upload.reset(); setText(event.target.value); }} disabled={upload.run.phase === 'committing'} rows={8} aria-label="简介" aria-invalid={length > max || undefined} className={`${FIELD_CLASS} resize-none`} />
+          <p className={`mt-1.5 text-right text-xs ${length > max ? 'font-bold text-red-600' : 'text-slate-500'}`}>{length} / {max}</p>
+        </section>
+        <p className={CALLOUT_INFO_CLASS}>审核通过后生效，并公开显示。不占用每日送审次数。{pendingNote(ctx, 'description', app.appId)}</p>
+      </div>
+      <RunFooter upload={upload} disabled={text.trim() === app.description.trim() || length === 0 || length > max} onSubmit={start} onRetry={start} />
     </>
   );
 };

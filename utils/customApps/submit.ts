@@ -49,26 +49,19 @@ export class CustomAppSubmitError extends Error {
 const localError = (code: LocalFailure, cause?: unknown) => new CustomAppSubmitError(code, LOCAL_MESSAGES[code], { cause });
 
 const codeOf = (error: unknown): string => (error instanceof CustomAppSubmitError ? error.code : '');
-/** 发出提交之后遇到这几种，说不清后端收没收下：只能用原来的凭单重试，不能另起一条。 */
-const UNCERTAIN_CODES = ['network', 'timeout', 'bad_response', 'busy', 'review_unavailable', 'discord_unavailable'];
-/** 中转在查这张凭单交没交过之前就拒绝的：不能说明上一次没收下。 */
-const REFUSED_BEFORE_CHECK_CODES = ['rate_limited', 'invalid_token', 'invalid_session', 'not_member', 'blocked', 'unofficial_client', 'not_open', 'not_relayable'];
-
-/** 这次提交说不说得清后端收没收下；before 是同一份内容上一次的结论。 */
-export const isUncertainFailure = (error: unknown, before: boolean): boolean =>
-  UNCERTAIN_CODES.includes(codeOf(error)) || (before && REFUSED_BEFORE_CHECK_CODES.includes(codeOf(error)));
-
 /** 凭证不能用了，要重新确认身份。 */
 export const isCredentialError = (error: unknown): boolean =>
   error instanceof CustomAppSubmitError && (error.code === 'invalid_token' || error.code === 'invalid_session');
 
 const POLL_ACTION = '取登录结果';
 
+/** 界面上不提示、也不影响用户的两种：登录结果每几秒问一次，断网时会连着失败；退出登录时本机的凭证已经删了。 */
+const QUIET_ACTIONS = [POLL_ACTION, 'logout'];
+
 /** 连不上、读不懂的进「查看报错」（不亮红点）；后端明说了原因的拒绝只记一行。两种都不带地址，凭证就在地址里。 */
 function logSubmitFailure(action: string, error: CustomAppSubmitError, status = 0) {
   const label = `[customApps submit] ${action} 失败（${error.code}${status ? `，HTTP ${status}` : ''}）`;
-  // 登录结果每几秒问一次，断网时会连着失败，不占「查看报错」的位置
-  if (error.code in LOCAL_MESSAGES && action !== POLL_ACTION) logShownInPlace(label, error.cause ?? error);
+  if (error.code in LOCAL_MESSAGES && !QUIET_ACTIONS.includes(action)) logShownInPlace(label, error.cause ?? error);
   else console.warn(label, error.cause ?? '');
 }
 
@@ -248,6 +241,14 @@ async function callApps(credential: string, action: AppsAction, body?: unknown, 
 export type CustomAppSubmissionKind = 'package' | 'screenshots' | 'description';
 export type CustomAppSubmissionStatus = 'pending' | 'approved' | 'rejected' | 'superseded';
 
+const LISTINGS = ['listed', 'off', 'revoked', 'taken', 'outdated'] as const;
+/**
+ * 在应用市场里现在的状态，由审核后端给出（worker/app-review 的 listingOf）：展示中、未开启展示、审核已撤销、
+ * 标识由其他作者先登记、有更新的版本。认不出的当未开启。
+ */
+export type CustomAppListing = typeof LISTINGS[number];
+const listingFrom = (value: unknown): CustomAppListing => LISTINGS.find((item) => item === value) ?? 'off';
+
 export interface MyCustomApp {
   appId: string;
   name: string;
@@ -260,8 +261,7 @@ export interface MyCustomApp {
   screenshots: string[];
   /** 作者开没开展示。 */
   publicListing: boolean;
-  /** 应用市场里现在有没有。没撤销、开了展示还是 false，是标识由其他作者先登记。 */
-  listed: boolean;
+  listing: CustomAppListing;
   autoPublish: boolean;
   /** 论坛帖子；没发过是空串。 */
   postUrl: string;
@@ -281,6 +281,8 @@ export interface MyCustomAppSubmission {
   /** 送包时写的更新内容；改简介时是新简介。 */
   text: string;
   createdAt: number;
+  /** 送的这一版自己现在能不能安装：通过了、没被撤销。同一个 App 别的版本怎么样不影响它。 */
+  installable: boolean;
 }
 
 export interface CustomAppSubmitOverview {
@@ -312,14 +314,14 @@ export function parseCustomAppSubmitOverview(body: Record<string, unknown>): Cus
       contentFlags: normalizeCustomAppContentFlags(app.contentFlags) ?? [],
       screenshots: Array.isArray(app.screenshots) ? app.screenshots.filter((item): item is string => typeof item === 'string' && FINGERPRINT_PATTERN.test(item)) : [],
       publicListing: app.publicListing === true,
-      // 旧后端不带 listed：开了展示、没被撤销就当列着
-      listed: typeof app.listed === 'boolean' ? app.listed : app.publicListing === true && app.status === 'reviewed',
+      listing: listingFrom(app.listing),
       autoPublish: app.autoPublish === true,
       postUrl: /^https:\/\//.test(text(app.postUrl)) ? text(app.postUrl) : '', canPublish: app.canPublish === true,
     })),
     submissions: submissions.filter(isRecord).filter((item) => text(item.id) && KINDS.includes(item.kind) && STATUSES.includes(item.status)).map((item) => ({
       id: text(item.id), kind: item.kind as CustomAppSubmissionKind, appId: text(item.appId), name: text(item.name), version: text(item.version),
       fingerprint: text(item.fingerprint), status: item.status as CustomAppSubmissionStatus, note: text(item.note), text: text(item.text), createdAt: count(item.createdAt, 0),
+      installable: item.status === 'approved' && item.versionStatus === 'reviewed',
     })),
   };
 }
@@ -327,15 +329,19 @@ export function parseCustomAppSubmitOverview(body: Record<string, unknown>): Cus
 export const fetchCustomAppSubmitOverview = async (credential: string): Promise<CustomAppSubmitOverview> =>
   parseCustomAppSubmitOverview(await callApps(credential, 'overview'));
 
-export const submitCustomAppDescription = (credential: string, appId: string, description: string) =>
-  callApps(credential, 'description', { appId, description }, COMMIT_TIMEOUT_MS);
-/** 返回现在列没列出来：同意了展示、但最新版本已撤销，或标识由其他作者先登记时是 false。 */
-export const setCustomAppListed = async (credential: string, appId: string, listed: boolean): Promise<boolean> =>
-  (await callApps(credential, 'consent', { appId, public: listed })).listed === true;
+/** 返回改完之后在应用市场里的状态：同意了展示也可能没列出来。 */
+export const setCustomAppListed = async (credential: string, appId: string, listed: boolean): Promise<CustomAppListing> =>
+  listingFrom((await callApps(credential, 'consent', { appId, public: listed })).listing);
 export const setCustomAppAutoPublish = (credential: string, appId: string, autoPublish: boolean) =>
   callApps(credential, 'auto-publish', { appId, autoPublish });
-export const publishCustomApp = (credential: string, appId: string) =>
-  callApps(credential, 'publish', { appId }, COMMIT_TIMEOUT_MS);
+/** 返回另外没办成的小事，没有是空串。帖子发了、但帖子地址没登记上的按失败抛出，再发布一次后端只补登记，不会重复发帖。 */
+export async function publishCustomApp(credential: string, appId: string): Promise<string> {
+  const { recorded, note } = await callApps(credential, 'publish', { appId }, COMMIT_TIMEOUT_MS);
+  if (recorded === true) return text(note);
+  const error = new CustomAppSubmitError('publish_unrecorded', '帖子已发布，但登记失败。请再次点击「发布到论坛」完成登记，不会重复发帖。');
+  logSubmitFailure('publish', error);
+  throw error;
+}
 /** 返回 false 表示已经删除、但帖子或文件没清干净，再调一次即可。 */
 export const deleteCustomApp = async (credential: string, appId: string): Promise<boolean> =>
   (await callApps(credential, 'delete', { appId }, COMMIT_TIMEOUT_MS)).incomplete !== true;
@@ -373,77 +379,83 @@ function putFile(url: string, blob: Blob, signal: AbortSignal, onProgress: (sent
   });
 }
 
-export interface CustomAppUploadJob {
-  /** package：送审新版本，files 第一个是包，其余是宣传图。screenshots：只换宣传图。 */
-  kind: 'package' | 'screenshots';
+export interface CustomAppSubmitJob {
+  /** package：送审新版本，带包，可以带宣传图。screenshots：只换宣传图。description：只改简介，没有要传的文件。 */
+  kind: CustomAppSubmissionKind;
   appId: string;
-  notes: string;
+  /** 送审新版本时是更新内容，改简介时是新简介。 */
+  text: string;
   package?: Blob;
   screenshots: Blob[];
-  /** 上传凭单和已经传完的文件，由 runCustomAppUploadJob 填。同一个 job 再跑一次就接着传、接着交，不会产生两条送审。 */
+  /** 上传凭单和已经传完的文件，由 runCustomAppSubmitJob 填。 */
   ticket?: { uploadId: string; uploadUrl: string; done: Set<string> };
-  /** 提交发出过、但说不清后端收没收下。为真时只能接着用这个 job 重试，换新凭单会多出一条。 */
-  uncertain?: boolean;
 }
 
-export type CustomAppUploadProgress = { phase: 'uploading'; percent: number } | { phase: 'committing' };
+export type CustomAppSubmitProgress = { phase: 'uploading'; percent: number } | { phase: 'committing' };
 
 const wait = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
 
-/**
- * 上传并提交一次。失败时抛 CustomAppSubmitError，同一个 job 可以直接重试：凭单还有效就跳过已经传完的文件，
- * 提交超时也用原来的凭单再交，后端保证同一张凭单只算一次。signal 只在上传阶段管用，提交发出去之后收不回来。
- */
-export async function runCustomAppUploadJob(credential: string, job: CustomAppUploadJob, signal: AbortSignal, onProgress: (progress: CustomAppUploadProgress) => void): Promise<void> {
+/** 把文件传上去，返回上传凭单的编号。凭单还有效就跳过已经传完的文件。 */
+async function uploadFiles(credential: string, job: CustomAppSubmitJob, signal: AbortSignal, onProgress: (progress: CustomAppSubmitProgress) => void): Promise<string> {
   const files = [
     ...(job.package ? [{ name: 'package', blob: job.package }] : []),
     ...job.screenshots.map((blob, index) => ({ name: `shot-${index + 1}`, blob })),
   ];
   const total = files.reduce((sum, file) => sum + file.blob.size, 0) || 1;
-  try {
-    onProgress({ phase: 'uploading', percent: 0 });
-    if (!job.ticket) {
-      const { uploadId, uploadUrl } = await callApps(credential, 'upload', { kind: job.kind, screenshots: job.screenshots.length }, undefined, signal);
-      if (typeof uploadId !== 'string' || typeof uploadUrl !== 'string') throw unreadable('upload');
-      job.ticket = { uploadId, uploadUrl, done: new Set() };
-    }
-    const { uploadId, uploadUrl, done } = job.ticket;
-    let sent = 0;
-    for (const file of files) {
-      signal.throwIfAborted();
-      if (!done.has(file.name)) {
-        try {
-          await putFile(`${uploadUrl}/${file.name}`, file.blob, signal, (bytes) => onProgress({ phase: 'uploading', percent: Math.floor((sent + bytes) / total * 100) }));
-        } catch (error) {
-          // 上次提交没等到回音、其实已经收下了：文件锁住不能再传，直接去提交，后端会回已经成功
-          if (!(error instanceof CustomAppSubmitError && error.code === 'upload_locked')) {
-            if (error instanceof CustomAppSubmitError) logSubmitFailure(`上传${file.name === 'package' ? '包' : '宣传图'}（${file.blob.size} 字节）`, error);
-            throw error;
-          }
-        }
-        done.add(file.name);
-      }
-      sent += file.blob.size;
-    }
+  onProgress({ phase: 'uploading', percent: 0 });
+  if (!job.ticket) {
+    const { uploadId, uploadUrl } = await callApps(credential, 'upload', { kind: job.kind, screenshots: job.screenshots.length }, undefined, signal);
+    if (typeof uploadId !== 'string' || typeof uploadUrl !== 'string') throw unreadable('upload');
+    job.ticket = { uploadId, uploadUrl, done: new Set() };
+  }
+  const { uploadId, uploadUrl, done } = job.ticket;
+  let sent = 0;
+  for (const file of files) {
     signal.throwIfAborted();
+    if (!done.has(file.name)) {
+      try {
+        await putFile(`${uploadUrl}/${file.name}`, file.blob, signal, (bytes) => onProgress({ phase: 'uploading', percent: Math.floor((sent + bytes) / total * 100) }));
+      } catch (error) {
+        // 上次提交没等到回音、其实已经收下了：文件锁住不能再传，直接去提交，后端会回已经成功
+        if (!(error instanceof CustomAppSubmitError && error.code === 'upload_locked')) {
+          if (error instanceof CustomAppSubmitError) logSubmitFailure(`上传${file.name === 'package' ? '包' : '宣传图'}（${file.blob.size} 字节）`, error);
+          throw error;
+        }
+      }
+      done.add(file.name);
+    }
+    sent += file.blob.size;
+  }
+  signal.throwIfAborted();
+  return uploadId;
+}
+
+/**
+ * 提交一次，要传文件的先上传。失败时抛 CustomAppSubmitError，同一个 job 可以直接重试：后端认得出同一份内容，
+ * 上次没等到回音也不会多出一条送审。signal 只在上传阶段管用，提交发出去之后收不回来。
+ */
+export async function runCustomAppSubmitJob(credential: string, job: CustomAppSubmitJob, signal: AbortSignal, onProgress: (progress: CustomAppSubmitProgress) => void): Promise<void> {
+  const text = job.text.trim();
+  try {
+    const uploadId = job.kind === 'description' ? undefined : await uploadFiles(credential, job, signal, onProgress);
+    const [action, body]: [AppsAction, object] = job.kind === 'package' ? ['submit', { uploadId, ...(text ? { notes: text } : {}) }]
+      : job.kind === 'screenshots' ? ['screenshots', { appId: job.appId, uploadId }]
+      : ['description', { appId: job.appId, description: text }];
     onProgress({ phase: 'committing' });
     const deadline = Date.now() + COMMIT_TIMEOUT_MS;
     for (;;) {
       try {
-        if (job.kind === 'package') await callApps(credential, 'submit', { uploadId, ...(job.notes.trim() ? { notes: job.notes.trim() } : {}) }, COMMIT_TIMEOUT_MS);
-        else await callApps(credential, 'screenshots', { appId: job.appId, uploadId }, COMMIT_TIMEOUT_MS);
-        job.uncertain = false;
+        await callApps(credential, action, body, COMMIT_TIMEOUT_MS);
         return;
       } catch (error) {
-        const code = codeOf(error);
-        job.uncertain = isUncertainFailure(error, !!job.uncertain);
-        if (code !== 'busy' || Date.now() + BUSY_RETRY_MS > deadline) throw error;
+        // 自己的上一次提交还没处理完，等几秒再问
+        if (codeOf(error) !== 'busy' || Date.now() + BUSY_RETRY_MS > deadline) throw error;
         await wait(BUSY_RETRY_MS);
       }
     }
   } catch (error) {
     // 凭单用不了了，下次重试重新要一张、重新传
-    if (error instanceof CustomAppSubmitError && ['upload_expired', 'upload_changed'].includes(error.code)) job.ticket = undefined;
+    if (['upload_expired', 'upload_changed'].includes(codeOf(error))) job.ticket = undefined;
     throw error;
   }
 }
