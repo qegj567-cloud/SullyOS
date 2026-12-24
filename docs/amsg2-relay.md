@@ -271,7 +271,7 @@
 5. 把补编号那句再跑一遍，补上第 2、3 步之间旧 Worker 写进来的记录：`npx wrangler d1 execute sullyos-app-review --remote --command "UPDATE submissions SET id = message_id WHERE id IS NULL"`。可以重复执行。
 6. 发前端。旧前端遇到新字段按没有处理，送审照常。
 
-退回旧版：先换回旧的 `relay.py` 并重启，再 `npx wrangler rollback <版本号>`，两边要一起退。数据库不用动，旧 Worker 不看多出来的列。新版期间发出去的审核消息，按钮里多了送审编号，旧的中转处理不了，请作者重新提交；之后再升级时从第 2 步起重做一遍，第 5 步必须跑。
+退回旧版：先换回旧的 `relay.py` 并重启，再 `npx wrangler rollback <版本号>`，两边要一起退。数据库不用动，旧 Worker 不看多出来的列。新版期间发出去的审核消息，按钮里多了送审编号，旧的中转处理不了，请作者重新提交；之后再升级时从第 3 步起重做，第 5 步必须跑。
 
 审核 Worker 的 `DEV_ORIGINS`（额外放行的前端来源）和 `DISCORD_URL`（假的 Discord 地址）只在本机联调时配，线上不配。
 
