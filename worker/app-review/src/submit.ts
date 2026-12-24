@@ -19,7 +19,8 @@ const allowedOrigin = (request: Request, env: Env): string | null => {
     return origin && [...SUBMIT_ORIGINS, ...(env.DEV_ORIGINS ?? '').split(',').filter(Boolean)].includes(origin) ? origin : null;
 };
 
-const randomToken = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const base64Url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const randomToken = () => base64Url(crypto.getRandomValues(new Uint8Array(32)));
 export const randomId = () => hex(crypto.getRandomValues(new Uint8Array(16)));
 
 class Failure extends Error {
@@ -41,10 +42,12 @@ const loginConfigured = (env: Env) => Boolean(env.DISCORD_CLIENT_ID && env.DISCO
 const discordUrl = (env: Env) => env.DISCORD_URL || 'https://discord.com';
 const callbackUrl = (env: Env) => `${env.PUBLIC_URL}/login/callback`;
 
-async function sign(env: Env, text: string): Promise<string> {
+async function hmac(env: Env, text: string): Promise<Uint8Array> {
     const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.DISCORD_CLIENT_SECRET!), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-    return hex(new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(text)))).slice(0, 32);
+    return new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(text)));
 }
+
+const sign = async (env: Env, text: string) => hex(await hmac(env, text)).slice(0, 32);
 
 /** 应用和登录页各自显示的核对码，从登录编号的哈希算，两边不用另外对。 */
 const codeOf = (loginHash: string) => {
@@ -68,26 +71,39 @@ async function startLogin(env: Env): Promise<unknown> {
 
 /**
  * 取登录结果。没有记录的一律当还没登录完：应用自己按 expiresAt 停。
- * 取走后留一行 used 占着：删掉的话，同一个登录地址再授权一次又能换出第二张凭证。读和改在一个批次里，两个请求不会都取到。
+ * 回音可能在路上丢掉，所以登录过期前拿同一个编号再取，得到的是同一张凭证：凭证由编号和密钥算出来，库里仍然只存哈希。
+ * 退出登录后凭证那行没了，再取是 expired，不会重新发。
+ * 取走后留一行 used 占着：删掉的话，同一个登录地址再授权一次又能换个账号登录。发凭证和改状态在一个批次里，不会只做一半。
  */
 async function loginResult(request: Request, env: Env): Promise<unknown> {
+    if (!loginConfigured(env)) throw new Failure(503, 'login_unavailable', 'Discord 登录尚未开放');
     const body = await request.json().catch(() => null) as { loginId?: unknown } | null;
     if (typeof body?.loginId !== 'string' || body.loginId.length > 100) throw new Failure(400, 'invalid_request', '登录编号有误');
     const loginHash = await sha256Hex(body.loginId);
-    const [found] = await env.DB.batch([
-        env.DB.prepare('SELECT status, discord_id, name, created_at FROM logins WHERE login_hash = ?').bind(loginHash),
-        env.DB.prepare(`UPDATE logins SET status = 'used', discord_id = NULL, name = NULL WHERE login_hash = ? AND status IN ('confirmed', 'denied')`).bind(loginHash),
+    const credential = `aps_${base64Url(await hmac(env, `session:${body.loginId}`))}`;
+    const tokenHash = await sha256Hex(credential);
+    const now = Date.now();
+    const [found, , , session] = await env.DB.batch([
+        env.DB.prepare('SELECT status, name, created_at FROM logins WHERE login_hash = ?').bind(loginHash),
+        env.DB.prepare(`
+            INSERT INTO sessions (token_hash, discord_id, expires_at)
+            SELECT ?, discord_id, ? FROM logins WHERE login_hash = ? AND status = 'confirmed' AND created_at >= ?
+        `).bind(tokenHash, now + SESSION_TTL_MS, loginHash, now - LOGIN_TTL_MS),
+        env.DB.prepare(`
+            UPDATE logins SET status = CASE status WHEN 'confirmed' THEN 'used' ELSE status END, discord_id = NULL, name = NULL
+            WHERE login_hash = ? AND status IN ('confirmed', 'denied')
+        `).bind(loginHash),
+        env.DB.prepare('SELECT expires_at FROM sessions WHERE token_hash = ?').bind(tokenHash),
     ]);
-    const row = found.results?.[0] as { status: string; discord_id: string | null; name: string | null; created_at: number } | undefined;
-    if (!row || row.status === 'used') return { status: 'pending' };
+    const row = found.results?.[0] as { status: string; name: string | null; created_at: number } | undefined;
+    if (!row) return { status: 'pending' };
     if (row.status === 'denied') return { status: 'denied' };
-    if (row.created_at < Date.now() - LOGIN_TTL_MS) return { status: 'expired' };
+    if (row.created_at < now - LOGIN_TTL_MS) return { status: 'expired' };
     if (row.status === 'waiting') return { status: 'pending' };
-    const credential = `aps_${randomToken()}`;
-    const expiresAt = Date.now() + SESSION_TTL_MS;
-    await env.DB.prepare('INSERT INTO sessions (token_hash, discord_id, expires_at) VALUES (?, ?, ?)')
-        .bind(await sha256Hex(credential), row.discord_id, expiresAt).run();
-    return { status: 'done', credential, expiresAt, user: { name: row.name } };
+    const issued = session.results?.[0] as { expires_at: number } | undefined;
+    if (!issued) return { status: 'expired' };
+    // 账号名第一次取走时就删了，再取时是空的，应用只写「已登录」
+    return { status: 'done', credential, expiresAt: issued.expires_at, user: { name: row.name ?? '' } };
 }
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`);
