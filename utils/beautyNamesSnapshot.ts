@@ -155,4 +155,7 @@ export const BEAUTY_VALUES_SNAPSHOT: Record<string, readonly string[]> = {
     'data-selection-action': [
         'favorite', 'forward', 'delete',
     ],
+    'data-toast': [
+        'success', 'error', 'info',
+    ],
 };
