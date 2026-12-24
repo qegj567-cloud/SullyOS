@@ -154,22 +154,23 @@ const MenuItemRow: React.FC<MenuItemRowProps> = ({ item, qty, onAdd, onSub, onCa
                                 onClick={onCandidate}
                                 title="询问角色对此商品的看法"
                                 className="px-1.5 py-0.5 rounded-md bg-white border border-[#DDD3BC] text-[#16386F] text-[10px] font-bold active:scale-95 transition-transform sully-chat-card-action"
-                            >💭 问 ta</button>
+                            ><span className="-ml-3 -mr-2 pb-3.5 pl-3 pr-2 pt-2.5">💭 问 ta</span></button>
                         )}
                         {showStepper && (
-                            <div className="flex items-center bg-white border border-[#DDD3BC] rounded-md overflow-hidden">
+                            <div className="flex items-center bg-white border border-[#DDD3BC] rounded-md">
+                                {/* z-[1]：减号的点按范围盖住右侧数字的一角，否则会被数字挡住 */}
                                 <button
                                     type="button"
                                     onClick={onSub}
                                     disabled={q <= 0}
-                                    className={`w-6 h-6 flex items-center justify-center text-[14px] font-bold ${q <= 0 ? 'text-slate-300' : 'text-[#16386F] active:bg-[#F2ECDD]'} sully-chat-card-action`}
-                                >−</button>
+                                    className={`z-[1] w-6 h-6 rounded-l-[5px] flex items-center justify-center text-[14px] font-bold ${q <= 0 ? 'text-slate-300' : 'text-[#16386F] active:bg-[#F2ECDD]'} sully-chat-card-action`}
+                                ><span className="-my-2.5 -ml-3 -mr-4 py-2.5 pl-3 pr-4">−</span></button>
                                 <span className="min-w-[20px] text-center text-[11px] font-bold text-slate-700 sully-chat-card-value">{q}</span>
                                 <button
                                     type="button"
                                     onClick={onAdd}
-                                    className="w-6 h-6 flex items-center justify-center text-[14px] font-bold text-[#16386F] active:bg-[#F2ECDD] sully-chat-card-action"
-                                >+</button>
+                                    className="w-6 h-6 rounded-r-[5px] flex items-center justify-center text-[14px] font-bold text-[#16386F] active:bg-[#F2ECDD] sully-chat-card-action"
+                                ><span className="-mx-4 -my-2.5 px-4 py-2.5">+</span></button>
                             </div>
                         )}
                     </div>
@@ -332,7 +333,7 @@ const MenuList: React.FC<{ items: any[]; pageSize?: number; onSendCart?: (items:
                             disabled={safePage === 0}
                             onClick={() => setPage(p => Math.max(0, p - 1))}
                             className={`w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold transition ${safePage === 0 ? 'text-slate-300' : 'text-[#16386F] active:bg-[#EFE9DC] active:scale-90'} sully-chat-card-action`}
-                        >‹</button>
+                        ><span className="-mx-5 -my-2.5 px-5 py-2.5">‹</span></button>
                         <div className="text-[11px] text-[#0B1F3A] font-bold sully-chat-card-value">
                             第 {safePage + 1} / {totalPages} 页
                             <span className="text-[9px] text-[#16386F]/60 font-normal ml-1.5">（共 {items.length} 项）</span>
@@ -342,7 +343,7 @@ const MenuList: React.FC<{ items: any[]; pageSize?: number; onSendCart?: (items:
                             disabled={safePage >= totalPages - 1}
                             onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))}
                             className={`w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold transition ${safePage >= totalPages - 1 ? 'text-slate-300' : 'text-[#16386F] active:bg-[#EFE9DC] active:scale-90'} sully-chat-card-action`}
-                        >›</button>
+                        ><span className="-mx-5 -my-2.5 px-5 py-2.5">›</span></button>
                     </div>
                 )}
             </div>
@@ -356,7 +357,7 @@ const MenuList: React.FC<{ items: any[]; pageSize?: number; onSendCart?: (items:
                         type="button"
                         onClick={() => { setSelected({}); trackEvent('清空瑞幸购物车'); }}
                         className="text-[10px] text-[#16386F] px-2 py-1.5 active:scale-95 sully-chat-card-action"
-                    >清空</button>
+                    ><span className="-mx-3 px-3 py-3.5">清空</span></button>
                     <button
                         type="button"
                         onClick={handleSend}
@@ -521,7 +522,7 @@ const TextResultCard: React.FC<{ text: string; toolName: string }> = ({ text, to
             <pre className={`text-[10px] text-slate-700 leading-snug font-mono whitespace-pre-wrap break-all ${expanded ? '' : 'max-h-40 overflow-hidden'} sully-chat-card-desc`}>{expanded ? text : preview}</pre>
             {isLong && (
                 <button onClick={() => setExpanded(v => !v)} className="mt-1 text-[10px] text-[#16386F] active:scale-95 sully-chat-card-action">
-                    {expanded ? '▲ 收起' : '▼ 展开全部'}
+                    <span className="-mx-2.5 px-2.5 py-3">{expanded ? '▲ 收起' : '▼ 展开全部'}</span>
                 </button>
             )}
         </div>
@@ -634,7 +635,7 @@ const UnrecognizedDiag: React.FC<{ data: any; rawText?: string; toolName: string
             {fullJson && (
                 <div className="flex items-center border-t border-[#ECE6D8]/70">
                     <button onClick={() => setExpanded(v => !v)} className="flex-1 text-left px-2 py-1 text-[10px] text-[#16386F] active:scale-[0.99]">
-                        {expanded ? '▼ 收起原始' : '▶ 展开原始 JSON'}
+                        <span className="-mx-2 -my-3 block px-2 py-3">{expanded ? '▼ 收起原始' : '▶ 展开原始 JSON'}</span>
                     </button>
                     <button
                         onClick={handleCopy}
@@ -642,7 +643,7 @@ const UnrecognizedDiag: React.FC<{ data: any; rawText?: string; toolName: string
                             copyState === 'ok' ? 'text-emerald-600' : copyState === 'err' ? 'text-red-500' : 'text-[#16386F]'
                         }`}
                     >
-                        {copyState === 'ok' ? '✓ 已复制' : copyState === 'err' ? '× 失败' : '📋 复制'}
+                        <span className="-mx-2.5 -my-3 block px-2.5 py-3">{copyState === 'ok' ? '✓ 已复制' : copyState === 'err' ? '× 失败' : '📋 复制'}</span>
                     </button>
                 </div>
             )}
@@ -744,7 +745,7 @@ const LuckinCard: React.FC<LuckinCardProps> = ({ toolName, args, result, error, 
                         <div className="text-[11px] text-red-600 leading-relaxed whitespace-pre-wrap sully-chat-card-note">{error}</div>
                         {args && Object.keys(args).length > 0 && (
                             <details className="bg-red-50/60 border border-red-200 rounded-lg">
-                                <summary className="text-[10px] text-red-700 px-2 py-1 cursor-pointer font-bold">▶ 模型本次传入的参数</summary>
+                                <summary className="text-[10px] text-red-700 px-2 py-1 cursor-pointer font-bold"><span className="py-3">▶ 模型本次传入的参数</span></summary>
                                 <pre className="text-[10px] text-slate-700 px-2 pb-2 overflow-auto max-h-48 leading-tight whitespace-pre-wrap break-all font-mono">{(() => { try { return JSON.stringify(args, null, 2); } catch { return String(args); } })()}</pre>
                             </details>
                         )}
@@ -776,7 +777,7 @@ const LuckinCard: React.FC<LuckinCardProps> = ({ toolName, args, result, error, 
                 )}
                 {!isError && args && Object.keys(args).length > 0 && (
                     <details className="text-[9px] text-slate-400 font-mono">
-                        <summary className="cursor-pointer truncate select-none active:text-[#16386F]">
+                        <summary className="-my-2.5 cursor-pointer truncate select-none py-2.5 active:text-[#16386F]">
                             参数: {Object.keys(args).join(', ')}
                         </summary>
                         <pre className="text-[10px] text-slate-600 mt-1 px-1 py-1 bg-slate-50/80 rounded overflow-auto max-h-40 whitespace-pre-wrap break-all">{(() => { try { return JSON.stringify(args, null, 2); } catch { return String(args); } })()}</pre>

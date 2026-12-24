@@ -15,7 +15,7 @@ export default function OutputLimitNote({ hint }: { hint?: string }) {
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="mt-px h-3 w-3 shrink-0" aria-hidden="true">
                 <path d="M4 12h12M12 6l6 6-6 6M20 5v14" />
             </svg>
-            <span className="min-w-0 break-words">
+            <span className="-mb-4 -mt-1.5 min-w-0 break-words pb-4 pt-1.5">
                 {outputLimitTruncatedNote()}
                 {open && hint && <span className="sully-chat-output-limit-hint block font-normal text-slate-600">{hint}</span>}
             </span>

@@ -163,10 +163,11 @@ const LuckinCheckoutCard: React.FC<{
                             {order ? (
                                 <div className="text-[12px] font-bold text-[#16386F] shrink-0 sully-chat-card-value">×{l.qty}</div>
                             ) : (
-                                <div className="flex items-center bg-white border border-[#DDD3BC] rounded-md overflow-hidden shrink-0">
-                                    <button onClick={() => changeQty(l.skuCode, -1)} className="w-6 h-6 flex items-center justify-center text-[14px] font-bold text-[#16386F] active:bg-[#F2ECDD] sully-chat-card-action">−</button>
+                                <div className="flex items-center bg-white border border-[#DDD3BC] rounded-md shrink-0">
+                                    {/* z-[1]：减号的点按范围盖住右侧数字的一角，否则会被数字挡住 */}
+                                    <button onClick={() => changeQty(l.skuCode, -1)} className="z-[1] w-6 h-6 rounded-l-[5px] flex items-center justify-center text-[14px] font-bold text-[#16386F] active:bg-[#F2ECDD] sully-chat-card-action"><span className="-my-2.5 -ml-3 -mr-4 py-2.5 pl-3 pr-4">−</span></button>
                                     <span className="min-w-[20px] text-center text-[11px] font-bold text-slate-700 sully-chat-card-value">{l.qty}</span>
-                                    <button onClick={() => changeQty(l.skuCode, 1)} className="w-6 h-6 flex items-center justify-center text-[14px] font-bold text-[#16386F] active:bg-[#F2ECDD] sully-chat-card-action">+</button>
+                                    <button onClick={() => changeQty(l.skuCode, 1)} className="w-6 h-6 rounded-r-[5px] flex items-center justify-center text-[14px] font-bold text-[#16386F] active:bg-[#F2ECDD] sully-chat-card-action"><span className="-mx-4 -my-2.5 px-4 py-2.5">+</span></button>
                                 </div>
                             )}
                         </div>
