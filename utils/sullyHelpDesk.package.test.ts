@@ -45,7 +45,7 @@ describe('使用帮助只收当前构建带的功能', () => {
 
     it('TestFlight 构建留着应用市场和应用管理，不列没带的功能', async () => {
         const { labels, directory, bodies } = await helpDeskOf(TESTFLIGHT);
-        expect(bodies.filter(body => /「App 制作」|码分享 → 投稿/.test(body))).toEqual([]);
+        expect(bodies.filter(body => /「App 制作」|码分享 → 投稿|金丝雀|自由活动|小红书图库/.test(body))).toEqual([]);
         for (const text of [labels, directory]) {
             expect(text).toContain('应用市场');
             expect(text).toContain('应用管理');
@@ -56,7 +56,7 @@ describe('使用帮助只收当前构建带的功能', () => {
     it('App Store 构建里整套自定义 App 不进目录，也检索不到', async () => {
         const { labels, directory, bodies, prompt, isAvailableHelpScope } = await helpDeskOf(STORE);
         // 「应用管理」在这份构建里还有内置应用的开关；云端生成那一区说的是查手机里自己装的 App，是另一个功能
-        expect(bodies.filter(body => /自定义 App|应用市场|App 制作|未经审核|第三方 App/.test(body)).map(body => body.split('\n')[0]).filter(name => !name.startsWith('主动消息 2.0'))).toEqual([]);
+        expect(bodies.filter(body => /自定义 App|应用市场|App 制作|未经审核|第三方(?: App|应用)|金丝雀|自由活动|小红书图库/.test(body)).map(body => body.split('\n')[0]).filter(name => !name.startsWith('主动消息 2.0'))).toEqual([]);
         for (const text of [labels, directory]) {
             expect(text).not.toMatch(NOT_IN_IOS);
             expect(text).not.toMatch(CUSTOM_APPS);

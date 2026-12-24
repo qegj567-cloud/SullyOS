@@ -89,7 +89,7 @@ AI 生成的 HTML 卡片、协同工作作品、美化装扮、桌面的自制�
 
 各项的闸落在哪里：
 
-- 使用帮助的功能目录、检索和给 Sully-11 的资料按构建过滤：[手册](./sully-11-handbook.md)的页或区标了「构建：<功能名>」的，不带该功能时整块不收（`utils/sullyHelpDesk.ts`），`utils/sullyHelpDesk.package.test.ts` 钉住。少一项功能时到手册里补标记。
+- 使用帮助的功能目录、检索和给 Sully-11 的资料按构建过滤：[手册](./sully-11-handbook.md)的页或区标了「构建：<功能名>」的，不带该功能时整块不收；只有个别行说到的，行首标「（构建：<功能名>）」，只去掉那一行（`utils/sullyHelpDesk.ts`），`utils/sullyHelpDesk.package.test.ts` 钉住。少一项功能时到手册里补标记。
 - App Store 构建的世界书启用场景不单列「自定义 App」，它跟其他隐藏场景收在「其他」一行里；系统样式里状态栏图标的说明用「应用生成中图标」，不提自定义 App。
 - 小红书没有统一的启用判断，闸在配置的来源处：`gateXhsForPackage`（`utils/xhsMcpConfig.ts`）让界面、提示词、聊天工具和云端快照读到的小红书配置一律是关闭，存储和备份导出用原值。新增直接读 `os_realtime_config` 的地方也要过这道闸。
 - 邮局、诗集、微博、网易云、美化投稿的闸在各自的请求出口和「是否已接入」的判定处；彼方的房间用 `vrRoomInPackage`（`utils/vrWorld/constants.ts`）。

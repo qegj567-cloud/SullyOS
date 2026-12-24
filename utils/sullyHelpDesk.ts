@@ -66,7 +66,7 @@ const handbookPages = handbook.split(/^## /m).slice(1).filter(page => inThisBuil
     return { title, aliases, capabilities: capabilityLine.replace(/^能力：/, ''), sections: sectionsOf(section, /^### /m) };
 });
 const communityTitle = 'Discord 社区规则';
-const platformRule = '设置摘要里的「当前平台」是用户此刻在用的版本。用户在 iOS 安装包时，手册写着「iOS 安装包里没有」的功能，直接说明这个安装包里没有；用户在 iOS 安装包时，手册目录只列这个安装包带的功能，问到目录里没有的功能就直接说明此安装包不提供，不必引导去社区发帖。在网页版或安卓安装包时照常回答，不提 iOS 的差异。';
+const platformRule = '设置摘要里的「当前平台」是用户此刻在用的版本。用户在 iOS 安装包时，手册写着「iOS 安装包里没有」的功能，直接说明这个安装包里没有；这时手册也只收这个安装包带的功能：用户说得出名字，目录和相关功能区里都查不到的，说明此安装包可能不提供、网页版或安卓版可能有，不必为此引导去社区发帖。在网页版或安卓安装包时照常回答，不提 iOS 的差异。';
 const feedbackForum = 'Discord → SullyOS 区 →「Bug反馈与疑问咨询」';
 const joinDiscord = '答疑和官方活动都在 Discord 社区。还没加入的话，去小红书搜作者「糯糯糯糯五」，看定期发布的招募公告，按当期说明加入；这期没开放就等下次。';
 const communityPage = {
