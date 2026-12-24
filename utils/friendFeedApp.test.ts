@@ -519,6 +519,19 @@ it.each(['island','moments','insta','journal','weibo','twitter'] as const)('show
         expect(runImmediateFriendReplies).not.toHaveBeenCalled();expect(refreshFriendFeed).not.toHaveBeenCalled();
     }finally{visible.mockRestore();}
 });
+it('opens at the list or a post when a completion notice asks for it, and stays on the list once that post is gone',async()=>{
+    const id=await seedUserNotices(),title=(host:HTMLElement)=>host.querySelector('.ff-detail-title');
+    requestFriendInbox({postId:id});
+    const host=await render(React.createElement(FriendFeedApp));
+    expect(title(host)).not.toBeNull();expect(host.textContent).toContain('一起来聊0');
+    await click(host,'返回上一级');expect(title(host)).toBeNull();expect(host.querySelector('[aria-label="哔哔互动提醒"]')).toBeNull();
+    await act(async()=>{requestFriendInbox({postId:id});});await settle(host);expect(title(host)).not.toBeNull();
+    await act(async()=>{requestFriendInbox({list:true});});await settle(host);
+    expect(title(host)).toBeNull();expect(host.textContent).toContain('我的咖啡动态');
+    await act(async()=>{await mutateFriendFeed(feed=>{feed.posts=feed.posts.filter(p=>p.id!==id);feed.userInbox=[];});});await settle(host);
+    await act(async()=>{requestFriendInbox({postId:id});});await settle(host);
+    expect(title(host)).toBeNull();expect(host.querySelector('.friend-feed-header')).toBeNull();
+});
 it('aggregates global replies into one clickable banner and opens the target after launching Bibi',async()=>{
     const visible=vi.spyOn(document,'visibilityState','get').mockReturnValue('visible');
     try{

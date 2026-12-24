@@ -3,7 +3,7 @@
  *
  * 浏览器已经把这次请求的 messages 拼好、和参数一起交上来，这里不理解任何业务：
  * 到点把 messages 原样交给模型（大图在云端另存，先填回去），模型回来把正文、思考、结束原因存成附件，用 emitResult
- * 把附件引用送回客户端。推送文案也是客户端给的，Worker 只照着发。
+ * 把附件引用送回客户端。推送文案和点开后的去处也是客户端给的，Worker 只照着发。
  *
  * 失败也必须送回去：代跑不做生成重试（maxGenerationRetries = 0），客户端那边有一条
  * 「云端生成中」的登记在等，不告诉它就只能等 20 分钟的点名兜底。所以 fire 收尾时
@@ -26,7 +26,6 @@ import {
 } from '../../../utils/amsgCloudGenJob';
 import { unpackStateValue } from '../../../utils/amsgFirePack';
 import { makeModelCall } from '../../../utils/amsgApiCallRecords';
-import { dateReplyTarget } from '../../../utils/dateReplyTarget';
 import { readAssistantMessage } from '../../../utils/assistantThinking';
 import { readFinishReason } from '../../../utils/outputLimit';
 import { fillChatBlobs } from './chatBlobFill';
@@ -155,8 +154,8 @@ export const cloudGenHandler: FireKindHandler = {
       ...buildCloudGenResult({
         ok: true, jobId, purpose: job.purpose, charId: job.charId, attachment, ...(usage ? { usage } : {}),
       }),
-      // 安卓端点通知只读 metadata.charId；顶层 charId 仍是角色编号，结果按它分流和落地。
-      ...(job.purpose === 'date' ? { metadata: { charId: dateReplyTarget(job.charId) } } : {}),
+      // 点通知时各平台带回的就是 metadata.charId 这一格，去处由客户端给、照着放；顶层 charId 仍是角色编号，结果按它分流和落地。
+      ...(job.notify?.target ? { metadata: { charId: job.notify.target } } : {}),
       notification: completionNotification(job),
     });
     if (ctx.scratch) ctx.scratch[EMITTED_SCRATCH_KEY] = true;

@@ -65,6 +65,10 @@ enum WebPushCryptoCheck {
         check(PushDisplay.parse(Data(directive.utf8)) == PushDisplay(title: "通知标题", body: "通知正文", charId: nil, silent: false),
               "旧负载: notification 优先")
 
+        let notice = #"{"title":"哔哔","body":"评论接话已完成","charId":"char-1","target":"app:friend-feed:char-1:p1"}"#
+        check(PushDisplay.parse(Data(notice.utf8)) == PushDisplay(title: "哔哔", body: "评论接话已完成", charId: "char-1", silent: false, target: "app:friend-feed:char-1:p1"),
+              "完成通知: 角色 ID 与点开后的去处分开")
+
         check(PushDisplay.parse(Data(#"{"title":"小明","body":""}"#.utf8)) == nil, "空正文按失败处理")
         check(PushDisplay.parse(Data("[1]".utf8)) == nil, "不是对象")
     }

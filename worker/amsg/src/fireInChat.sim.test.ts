@@ -1120,7 +1120,7 @@ describe.skipIf(!sqlite)('到点时用户正在聊天（全链路模拟）', () 
       namespace: CLOUD_GEN_NAMESPACE, key: cloudGenJobKey(jobId), updatedAt: Date.now(),
       value: JSON.stringify(buildCloudGenJobInput({
         jobId, purpose: 'date', charId: CHAR_ID, charName: CHAR_NAME,
-        messages: [{ role: 'user', content: '我们去散步？' }], notify: { title: CHAR_NAME, body: '见面回复已生成' },
+        messages: [{ role: 'user', content: '我们去散步？' }], notify: { title: CHAR_NAME, body: '见面回复已生成', target: `app:date:${CHAR_ID}` },
       })),
     }] as any));
     const res: any = await w.settle(w.client.scheduleMessage({

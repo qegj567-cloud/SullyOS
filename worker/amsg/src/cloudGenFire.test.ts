@@ -18,6 +18,7 @@ import {
   cloudGenJobKey,
 } from '../../../utils/amsgCloudGenJob';
 import { AMSG_JOB_ID_KEY, AMSG_TASK_KIND_KEY } from '../../../utils/amsgTaskKinds';
+import { noticeTarget } from '../../../utils/noticeTarget';
 
 const CHAR_ID = 'char-xm';
 const JOB_ID = 'job-gen-1';
@@ -194,19 +195,20 @@ describe('代跑任务 llmOutput', () => {
     }));
   });
 
-  it('点见面完成通知回到那场见面：去处写在 metadata.charId，顶层 charId 仍是角色编号；其他用途不带', async () => {
-    const emitted = async (purpose: string) => {
-      const { ctx, scratch } = await makeFireCtx({ purpose, value: await jobValue({ purpose }) });
+  it('点开后的去处照客户端给的写在 metadata.charId，顶层 charId 仍是角色编号；没给或不通知的不带', async () => {
+    const emitted = async (purpose: string, notify: unknown) => {
+      const { ctx, scratch } = await makeFireCtx({ purpose, value: await jobValue({ purpose, notify }) });
       await amsgHooks.onBeforeFire(ctx);
       const session = makeSessionCtx(scratch, RESPONSE);
       await amsgHooks.onLLMOutput(session.ctx);
       return (session.emitResult.mock.calls[0] as unknown as [Record<string, unknown>])[0];
     };
-    expect(await emitted('date')).toMatchObject({ charId: CHAR_ID, metadata: { charId: `app:date:${CHAR_ID}` } });
-    for (const purpose of CLOUD_GEN_PURPOSES.filter((p) => p !== 'date')) {
-      const payload = await emitted(purpose);
-      expect(payload.charId).toBe(CHAR_ID);
-      expect(payload, purpose).not.toHaveProperty('metadata');
+    const target = noticeTarget({ kind: 'friend-feed', charId: CHAR_ID, postId: 'p1' });
+    for (const purpose of CLOUD_GEN_PURPOSES) {
+      const payload = await emitted(purpose, { title: 't', body: 'b', target });
+      expect(payload, purpose).toMatchObject({ charId: CHAR_ID, metadata: { charId: target }, notification: { title: 't', body: 'b' } });
+      expect(payload.notification).not.toHaveProperty('target');
+      for (const notify of [{ title: 't', body: 'b' }, null]) expect(await emitted(purpose, notify), purpose).not.toHaveProperty('metadata');
     }
   });
 
@@ -303,8 +305,8 @@ describe('记下见面云端回复（见面离开提醒到点时用）', () => {
 });
 
 describe('代跑失败一定送回客户端', () => {
-  it('模型调用失败 → 收尾补一条 ok:false，不推送', async () => {
-    const { ctx, scratch, writeState } = await makeFireCtx();
+  it.each(['schedule', 'memory-plate'] as const)('模型调用失败（%s）→ 收尾补一条 ok:false，不推送', async (purpose) => {
+    const { ctx, scratch, writeState } = await makeFireCtx({ purpose, value: await jobValue({ purpose }) });
     await amsgHooks.onBeforeFire(ctx);
     const emitResult = vi.fn(async () => ({}));
     await amsgFireSettled({
@@ -314,7 +316,7 @@ describe('代跑失败一定送回客户端', () => {
       scratch, writeState, emitResult,
     } as any);
     expect(emitResult).toHaveBeenCalledWith({
-      resultKind: CLOUD_GEN_RESULT_KIND, v: 1, jobId: JOB_ID, purpose: 'schedule', charId: CHAR_ID,
+      resultKind: CLOUD_GEN_RESULT_KIND, v: 1, jobId: JOB_ID, purpose, charId: CHAR_ID,
       ok: false, error: { code: 'LLM_CALL_FAILED', message: 'AI API error: 429' },
       usage: { promptTokens: 10 },
       notification: { show: false },
@@ -373,10 +375,14 @@ describe('代跑的调度配置', () => {
   it('分组键带上用途：人格模拟挡不住同一角色的日程', () => {
     expect(amsgSerializeKey({ metadata: meta('schedule') })).toBe(`${CHAR_ID}#cloud-gen#schedule`);
     expect(amsgSerializeKey({ metadata: meta('persona-sim') })).toBe(`${CHAR_ID}#cloud-gen#persona-sim`);
+    // 同一功能里互不相干的两件事分开；后一份要看到前一份结果的功能不分
+    const of = (purpose: string, subject: string) => amsgSerializeKey({ metadata: { ...meta(purpose), amsgCloudGenSubject: subject } });
+    expect(of('check-phone', 'call')).not.toBe(of('check-phone', 'order'));
+    for (const purpose of ['date', 'memory-extract', 'memory-compress', 'memory-digest', 'memory-plate']) expect(of(purpose, 'a')).toBe(of(purpose, 'b'));
   });
 
   it('不做生成重试', () => {
-    expect(buildWorkerConfig(env).maxGenerationRetries({ metadata: meta('dream') })).toBe(0);
+    for (const purpose of ['dream', 'memory-plate']) expect(buildWorkerConfig(env).maxGenerationRetries({ metadata: meta(purpose) })).toBe(0);
   });
 
   it('输入命名空间配了 TTL', () => {

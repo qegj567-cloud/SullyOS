@@ -108,8 +108,8 @@ it('记下的见面回复归到角色名下，按角色清理时一起清掉', a
     .toEqual({ owner: { type: 'character', id: 'char-1' }, kind: 'job-result' });
 });
 
-it('见面回复的结果按角色编号归属，不把点通知的去处当成角色', async () => {
+it.each(['app:date:char-1', 'app:friend-feed:char-1:post-1', 'app:check-phone:char-1:order'])('云端生成的结果按角色编号归属，不把点通知的去处当成角色：%s', async (target) => {
   expect(await resolveSullyCloudOwnership({
-    type: 'outbox', payload: { resultKind: 'cloud-gen', charId: 'char-1', metadata: { charId: 'app:date:char-1' } },
+    type: 'outbox', payload: { resultKind: 'cloud-gen', charId: 'char-1', metadata: { charId: target } },
   })).toEqual({ owner: { type: 'character', id: 'char-1' }, kind: 'job-result' });
 });
