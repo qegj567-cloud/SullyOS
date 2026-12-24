@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "versionCode": 30549,
-  "versionName": "3.5.49",
-  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.49/SullyOS-Android-v3.5.49.apk",
-  "sha256": "44805d2fd3265cb13dec6a4041582febc8e877e413e9865b8579d0f5f79268e1",
-  "sizeBytes": 135847222,
-  "publishedAt": "2026-12-24T02:02:12Z",
+  "versionCode": 30550,
+  "versionName": "3.5.50",
+  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.50/SullyOS-Android-v3.5.50.apk",
+  "sha256": "d85609922d53dbaaaf60799bf158379b34f81adb0a8de892de527642e945011c",
+  "sizeBytes": 136090726,
+  "publishedAt": "2026-12-24T14:38:07Z",
   "releaseNotes": [
-    "特别时光上线圣诞夜《第五分钟》活动，新增四轨圣诞配乐、雾窗手写签名、静态票根卡与 12 月 24–25 日首登弹窗。",
-    "随行桌宠补齐私聊等待与新回复互动、连戳炸毛、打盹点醒、打工/学习敲电脑、投喂后开心蹦跳及同伴相遇打招呼，并同步安卓系统桌面悬浮窗的单人互动与扩展台词。",
-    "补齐虚构剧场分支归档与独立向量归档修复、彼方读书卡与家园造型体验，优化本机存储诊断与断线重试。"
+    "特别时光《第五分钟》取消人为输出上限与单字段字数硬拒收，避免长段剧情被截断或拒收。",
+    "优化旧版圣诞活动与圣诞守夜体验：守夜对白输出上限提高到 4000、统一公共思考内容过滤规则，并在达到上限或失败时留下对应说明。",
+    "修复特别时光开着搜索键盘点角色时选错人的问题，以及存在多条未读公告时关闭首条后未能及时处理自定义 App 安装链接的问题。"
   ]
 }
