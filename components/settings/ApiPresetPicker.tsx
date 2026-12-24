@@ -3,7 +3,7 @@ import type { ApiPreset } from '../../types';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import './apiPresets.css';
 import SettingsSelect from './SettingsSelect';
-import SearchField from '../os/SearchField';
+import SearchField, { dismissKeyboardOutside } from '../os/SearchField';
 import { disableCredentialAutofill } from '../../utils/credentialAutofill';
 import { matchesSearch } from '../../utils/textSearch';
 
@@ -62,9 +62,7 @@ export default function ApiPresetPicker({ presets, activePresetId, children, onD
     {open && <dialog ref={dialog} tabIndex={-1} autoFocus className="api-preset-dialog api-preset-library" aria-labelledby="api-preset-title"
       onKeyDownCapture={event => { if (event.key === 'Escape' && !(event.target as HTMLElement).closest('[data-settings-select-open]')) { event.preventDefault(); event.stopPropagation(); back(); } }}
       onCancel={event => { event.preventDefault(); back(); }} onClick={event => { if (event.target === event.currentTarget) close(); }}>
-      <div className="api-preset-sheet" onPointerDown={event => {
-        if (document.activeElement === search.current && !(event.target as HTMLElement).closest('.api-preset-search')) search.current?.blur();
-      }}>
+      <div className="api-preset-sheet" {...dismissKeyboardOutside(search)}>
         <header><h3 id="api-preset-title">选择预设 <span>{presets.length}</span></h3><button type="button" onClick={close}>关闭</button></header>
         <p id="api-preset-help" className="api-preset-help">{helpText}</p>
         <div className="api-preset-tools">
@@ -84,7 +82,7 @@ export default function ApiPresetPicker({ presets, activePresetId, children, onD
             <SettingsSelect label="分组" value={group} onChange={next => { setQuery(null); setGroup(next); }} options={[{ value: '', label: '全部分组' }, ...groups.map(name => ({ value: name, label: name }))]} />
           </div>
         </div>
-        <div className="api-preset-results" key={`${query ?? ''}:${group}`}>
+        <div className="api-preset-results overflow-y-auto" key={`${query ?? ''}:${group}`}>
           {filtered.map(preset => <div key={preset.id} className="api-preset-row">{children(preset, close)}</div>)}
           {!filtered.length && <p className="api-preset-empty" role="status">未找到匹配的预设</p>}
         </div>

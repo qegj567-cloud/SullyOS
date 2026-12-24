@@ -4,7 +4,7 @@ import {characterRemark} from '../../utils/characterRemark';
 import {isImageValue} from '../../utils/blobRef';
 import {useLocalBackHandler} from '../../hooks/useLocalBackHandler';
 import {filterCharactersByGroup,sortCharacterGroups,GROUP_FILTER_ALL,GROUP_FILTER_UNGROUPED} from '../character/CharacterGroupFilter';
-import SearchField from '../os/SearchField';
+import SearchField,{dismissKeyboardOutside} from '../os/SearchField';
 import TokenImg from '../os/TokenImg';
 import {MomentArt,type Festival} from './MomentArt';
 import {FifthPresence} from './christmas/fifth/FifthPresence';
@@ -117,9 +117,7 @@ export function MomentLobby({events,characters,groups,current,memory,close,block
     const saved=useMemo(()=>key?matches.filter(c=>hasRecord(c,key)):[],[matches,key]);
     const rows=view.recorded?saved:matches;
     const grouped=folders.length>0;
-    return <section className="sm-lobby" data-kind={event?.kind} aria-label="特别时光" onPointerDown={e=>{
-        if(input.current&&e.target!==input.current)input.current.blur();
-    }}>
+    return <section className="sm-lobby" data-kind={event?.kind} aria-label="特别时光" {...dismissKeyboardOutside(input)}>
         <header className="sm-header">
             <button type="button" onClick={()=>event?back():close()} aria-label={direct?'返回':event?'返回活动列表':'回到桌面'}><Icon name="back"/></button>
             <h1 ref={heading} tabIndex={-1}>{event?invitationLabel(event.kind,today).title:'特别时光'}</h1>
@@ -221,7 +219,7 @@ function MomentRows({event,rows,top,last,groupNames,current,blocked,choose,onHol
         else if((i+1)*h>el.scrollTop+el.clientHeight)el.scrollTop=(i+1)*h-el.clientHeight;
         refresh();focus(i);
     }
-    return <div className="sm-rows" role="list" aria-label="可选角色" ref={list} onScroll={()=>{cancel();refresh();}}>
+    return <div className="sm-rows overflow-y-auto" role="list" aria-label="可选角色" ref={list} onScroll={()=>{cancel();refresh();}}>
         <div ref={ruler} className="sm-ruler" aria-hidden="true"/>
         <div style={{height:'calc(var(--row) * '+rows.length+')'}}>
             {rows.slice(windowed.from,windowed.end).map((char,k)=>{
