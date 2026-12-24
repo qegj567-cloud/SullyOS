@@ -17075,7 +17075,7 @@ var cloudGenHandler = {
     };
     const filled = await fillChatBlobs(ctx.readState, job.messages).catch((error) => failOnImages("\u4E91\u7AEF\u65E0\u6CD5\u8BFB\u53D6\u672C\u8F6E\u6240\u5E26\u56FE\u7247\uFF0C\u8BF7\u91CD\u8BD5", `\u7684\u56FE\u7247\u8BFB\u53D6\u5931\u8D25\uFF1A${String(error)}`));
     if (filled.missing > 0) {
-      return failOnImages("\u672C\u8F6E\u6240\u5E26\u56FE\u7247\u5DF2\u8D85\u8FC7\u4E91\u7AEF\u4FDD\u7559\u671F\u5E76\u88AB\u6E05\u7406\uFF0C\u8BF7\u91CD\u8BD5", `\u7684\u56FE\u7247\u5728\u4E91\u7AEF\u7F3A ${filled.missing} \u6BB5`);
+      return failOnImages("\u672C\u8F6E\u6240\u5E26\u56FE\u7247\u5728\u4E91\u7AEF\u5DF2\u4E0D\u5B58\u5728\uFF0C\u8BF7\u91CD\u8BD5", `\u7684\u56FE\u7247\u5728\u4E91\u7AEF\u7F3A ${filled.missing} \u6BB5`);
     }
     return {
       messages: filled.messages,
@@ -18670,7 +18670,7 @@ var renderWorldbookRolls = (template, rolls, random = Math.random, kind) => {
 // utils/amsgSelfUpdateState.ts
 var parseAmsgBundleChannel = (raw) => raw === "stable" || raw === "canary" ? raw : null;
 var findCfTokenRejection = (text2) => /\d+: invalid (access|api) token/i.exec(text2)?.[0] ?? null;
-var cfTokenRejectedMessage = (detail, hasAccountId) => `Cloudflare \u672A\u901A\u8FC7 CF_API_TOKEN \u9A8C\u8BC1\uFF08${detail}\uFF09\uFF0C\u8BE5 Token \u53EF\u80FD\u5DF2\u8FC7\u671F\u6216\u88AB\u5220\u9664\u3002\u8BF7\u5728 Cloudflare \u65B0\u5EFA API Token\uFF08\u4EC5\u6388\u4E88 Workers Scripts \u7684 Read \u548C Edit \u6743\u9650\uFF09\uFF0C\u5E76\u66FF\u6362 Worker \u4E2D\u7684 CF_API_TOKEN\u3002` + (hasAccountId ? "" : "\u5982\u4F7F\u7528\u4EE5 cfat_ \u5F00\u5934\u7684\u8D26\u53F7\u4EE4\u724C\uFF0C\u8BF7\u66F4\u6362\u4E3A\u666E\u901A API Token\uFF0C\u6216\u4E3A Worker \u6DFB\u52A0 CF_ACCOUNT_ID\u3002");
+var cfTokenRejectedMessage = (detail, hasAccountId) => `CF_API_TOKEN \u672A\u901A\u8FC7 Cloudflare \u9A8C\u8BC1\uFF08${detail}\uFF09\uFF0C\u8BE5 Token \u53EF\u80FD\u5DF2\u8FC7\u671F\u6216\u88AB\u5220\u9664\u3002\u8BF7\u5728 Cloudflare \u65B0\u5EFA API Token\uFF08\u4EC5\u6388\u4E88 Workers Scripts \u7684 Read \u548C Edit \u6743\u9650\uFF09\uFF0C\u5E76\u66FF\u6362 Worker \u4E2D\u7684 CF_API_TOKEN\u3002` + (hasAccountId ? "" : "\u5982\u4F7F\u7528\u4EE5 cfat_ \u5F00\u5934\u7684\u8D26\u53F7\u4EE4\u724C\uFF0C\u8BF7\u66F4\u6362\u4E3A\u666E\u901A API Token\uFF0C\u6216\u4E3A Worker \u6DFB\u52A0 CF_ACCOUNT_ID\u3002");
 var OUTCOMES = /* @__PURE__ */ new Set(["updated", "up_to_date", "failed"]);
 var SOURCES = /* @__PURE__ */ new Set(["cron", "client", "manual"]);
 var parseAmsgSelfUpdateState = (raw) => {
@@ -19860,7 +19860,7 @@ var feishuGetDiaryByDate = async (appId, appSecret, baseId, tableId, characterNa
 };
 
 // utils/appVersion.ts
-var APP_VERSION = "v3.23 (Branching Stories)";
+var APP_VERSION = "v3.24 (App Store)";
 var APP_VERSION_TAG = APP_VERSION.split(" ")[0];
 
 // utils/errorSelfCheck.ts
@@ -23883,7 +23883,7 @@ var amsgHooks = {
     if (instant) {
       const filled = await fillChatBlobs(ctx.readState, instantChatMessages);
       if (filled.missing > 0) {
-        throw fail3("\u672C\u8F6E\u6240\u5E26\u56FE\u7247\u5DF2\u8D85\u8FC7\u4E91\u7AEF\u4FDD\u7559\u671F\u5E76\u88AB\u6E05\u7406\uFF0C\u8BF7\u91CD\u65B0\u53D1\u9001", { missingBlobs: filled.missing });
+        throw fail3("\u672C\u8F6E\u6240\u5E26\u56FE\u7247\u5728\u4E91\u7AEF\u5DF2\u4E0D\u5B58\u5728\uFF0C\u8BF7\u91CD\u65B0\u53D1\u9001", { missingBlobs: filled.missing });
       }
       instantChatMessages = filled.messages;
     }

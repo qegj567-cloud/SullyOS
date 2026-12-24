@@ -407,17 +407,16 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
     setLive2DRetryKey(current => current + 1);
   };
 
-  const handleLive2DError = (message: string) => {
+  const handleLive2DError = (message: string, filesMissing = false) => {
     if (!message) {
       setModelError('');
       return;
     }
-    const missing = /文件已丢失|未找到 model3\.json/i.test(message);
-    setModelMissing(missing);
+    setModelMissing(filesMissing);
     // The first failure is commonly a stale Pixi texture left by the settings
     // preview. Recreate the renderer once with an isolated texture identity
     // before surfacing an error or asking the user to re-import anything.
-    if (!missing && live2DRetryKey === 0) {
+    if (!filesMissing && live2DRetryKey === 0) {
       setModelLoading(true);
       setModelLoadingStage('检测到贴图缓存切换，正在自动恢复…');
       setLive2DRetryKey(1);
@@ -578,7 +577,7 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
         <div className={`absolute inset-0 flex flex-col items-center px-8 text-center ${rolePlacement ? 'pointer-events-none justify-end pb-14 short:items-end short:pb-[calc(0.75rem+var(--call-stage-bottom,0px))] short:pr-[max(1rem,var(--safe-right,0px))] short:[&_p]:hidden [&_button]:pointer-events-auto' : 'companion-empty-stage justify-center'}`}>
           {!rolePlacement && fallbackPortrait}
           {(modelMissing || modelError || onChooseModel) && <div className={`${companionMode ? 'mt-5' : 'mt-3'} text-sm font-medium text-white/85`}>
-            {modelMissing ? '模型文件已丢失，需要重新导入' : modelError ? '模型暂时加载失败' : companionMode ? '为 ta 设置陪伴形象' : '为该角色导入视频模型'}
+            {modelMissing ? '模型文件已丢失，需要重新导入' : modelError ? '模型暂时加载失败' : companionMode ? '为 TA 设置陪伴形象' : '为该角色导入视频模型'}
           </div>}
           {onChooseModel && <p className="mt-1.5 max-w-[17rem] text-xs leading-relaxed text-white/60">
             {modelError && !modelMissing ? '模型仍保存在本地，可以直接重新加载，不必重复导入。' : companionMode && !modelMissing ? '图片或 GIF 可在「外观」中设置，也可沿用见面立绘。动态模型可在此处导入。' : '支持 VRM 0.x / 1.0，以及 Cubism model3.json 文件夹或 ZIP。'}

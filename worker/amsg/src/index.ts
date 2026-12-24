@@ -2301,7 +2301,7 @@ export const amsgHooks = {
     if (instant) {
       const filled = await fillChatBlobs(ctx.readState, instantChatMessages);
       if (filled.missing > 0) {
-        throw fail('本轮所带图片已超过云端保留期并被清理，请重新发送', { missingBlobs: filled.missing });
+        throw fail('本轮所带图片在云端已不存在，请重新发送', { missingBlobs: filled.missing });
       }
       instantChatMessages = filled.messages;
     }

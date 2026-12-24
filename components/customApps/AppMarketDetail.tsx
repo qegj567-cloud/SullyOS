@@ -91,7 +91,7 @@ const AppMarketDetail: React.FC<{
         <CustomAppScreenshots appName={entry.name} screenshots={entry.screenshots} />
         {entry.description && <Section title="简介"><FoldedText text={entry.description} /></Section>}
         {entry.permissions && (
-          <Section title="所需权限">
+          <Section title="申请的权限">
             <div className="rounded-2xl border border-slate-100 bg-white p-4">
               {entry.permissions.length > 0
                 ? <CustomAppPermissions permissions={entry.permissions} requiredPermissions={entry.requiredPermissions} modelPurposes={[]} />

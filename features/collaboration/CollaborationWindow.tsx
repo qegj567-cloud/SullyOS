@@ -960,7 +960,7 @@ const ApiSettingsPanel: React.FC<{
             >
               <span>
                 <span className="block text-sm font-semibold text-slate-700">让角色知道自己有协同功能</span>
-                <span className="mt-1 block text-xs leading-relaxed text-slate-500">开启后，角色会知道可以引导你从 ChatApp 加号页进入协同工作，也能读取、发送文件柜中已有的文件。不会向普通聊天注入制作规则，普通聊天中也无法进行制作。</span>
+                <span className="mt-1 block text-xs leading-relaxed text-slate-500">开启后，角色会知道可以引导你从 ChatApp 加号页进入协同工作，也能读取、发送文件柜中已有的文件。不会向普通聊天注入制作规则，普通聊天中也无法处理协同任务。</span>
               </span>
               <span className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${chatCollaborationEnabled ? 'bg-indigo-600' : 'bg-slate-200'}`}>
                 <span className={`collab-switch-thumb absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${chatCollaborationEnabled ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
@@ -2378,7 +2378,7 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
     const choice = await requestActionDialog({
       title: `让 ${character.name} 在日常聊天中知道协同功能？`,
       description: `${character.name} 会知道你们另有一个独立工作区，也能读取并发送文件柜中已有的文件。`,
-      detail: '普通聊天不会因此切换为工作模式：无法在其中新建、修改、整理或重新导出 Word、PDF、美化和可安装作品。如需制作，请进入「协同工作」。',
+      detail: '普通聊天不会因此切换为工作模式：无法在其中新建、修改、整理或重新导出 Word、PDF、美化和可安装作品。处理此类任务仍需进入「协同工作」。',
       confirmLabel: '仍然开启',
       cancelLabel: '暂不开启',
       tone: 'warning',

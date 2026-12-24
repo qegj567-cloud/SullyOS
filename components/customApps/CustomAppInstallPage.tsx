@@ -111,7 +111,7 @@ const CustomAppInstallPage: React.FC<{ pkg: CustomAppPackage; origin: CustomAppI
         {!reviewed && <p className="px-1 text-xs text-slate-500">此 App 未经审核。</p>}
         <Description text={manifest.description} />
         <section className={card}>
-          <h2 className={sectionTitle}>所需权限</h2>
+          <h2 className={sectionTitle}>申请的权限</h2>
           <CustomAppPermissions permissions={manifest.permissions} requiredPermissions={manifest.requiredPermissions} modelPurposes={manifest.modelPurposes} writePurposes={manifest.writePurposes} imageUrls={manifest.imageUrls} requests={manifest.requests} secrets={manifest.secrets} shortcuts={manifest.shortcuts} />
         </section>
         {!!manifest.widgets?.length && (

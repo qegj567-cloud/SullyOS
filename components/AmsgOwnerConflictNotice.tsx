@@ -153,7 +153,7 @@ export default function AmsgOwnerConflictNotice() {
       <ConfirmDialog
         isOpen={!!confirmDelete}
         title={`删除本机的「${confirmDelete?.name ?? ''}」？`}
-        message="将删除此设备上 ta 的聊天记录、记忆和设置，删除后无法恢复。"
+        message="将删除此设备上 TA 的聊天记录、记忆和设置，删除后无法恢复。"
         confirmText="删除"
         variant="danger"
         onConfirm={() => { if (confirmDelete) void deleteLocal(confirmDelete); }}

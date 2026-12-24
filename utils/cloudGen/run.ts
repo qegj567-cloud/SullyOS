@@ -8,7 +8,7 @@
 
 import { sleep, throwIfAborted } from '../abortSignal';
 import type { GenerationTurn } from '../generationRuns';
-import { createOutputLimitError, OUTPUT_LIMIT_FIXED_MARKER, OUTPUT_LIMIT_MARKER } from '../outputLimit';
+import { createOutputLimitError, isFixedOutputLimitText, OUTPUT_LIMIT_MARKER } from '../outputLimit';
 import { trackCloudGenOutcome } from './analytics';
 import { cancelCloudGenJob, getCloudGenJobById, isCloudGenJobDone, subscribeCloudGenJobs, updateCloudGenJob } from './registry';
 import { trySubmitCloudGeneration } from './submit';
@@ -69,7 +69,7 @@ const settle = async <T>(jobId: string, gen: GenerationTurn): Promise<T> => {
     const { code, message } = record.error ?? { code: 'unknown', message: '云端生成失败' };
     console.warn(`${HEADER} ${record.purpose} 云端生成失败（job ${jobId}，${code}）`);
     throw message.includes(OUTPUT_LIMIT_MARKER)
-      ? createOutputLimitError({ message, fixed: message.includes(OUTPUT_LIMIT_FIXED_MARKER) })
+      ? createOutputLimitError({ message, fixed: isFixedOutputLimitText(message) })
       : new Error(message || '云端生成失败');
   }
   return record.context as T;

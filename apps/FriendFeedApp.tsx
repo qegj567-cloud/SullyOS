@@ -359,7 +359,7 @@ export default function FriendFeedApp({embedded = false, initialCharacterId, onB
     };
     const removePost = (postId: string) => void confirmDelete('删除动态', '此动态及其评论将一并删除。', () => deleteFriendPost(postId));
     const removeComment = (postId: string, comment: {id: string; text: string; authorName: string}) => void confirmDelete('删除评论',
-        <>删除 {comment.authorName} 的此条评论？其他人的回复会保留。<span className="block mt-2 line-clamp-3 text-slate-400">「{comment.text}」</span></>,
+        <>将删除 {comment.authorName} 的这条评论，其他人的回复会保留。<span className="block mt-2 line-clamp-3 text-slate-400">「{comment.text}」</span></>,
         () => deleteFriendComment(postId, comment.id, comment.text));
     const commentPost=panel?.kind==='comment'?feed.posts.find(p=>p.id===panel.postId):undefined;
     const replyTarget=panel?.kind==='comment'?panel.replyTarget:undefined;

@@ -1,7 +1,7 @@
 import type { ApiPreset, CharacterProfile, DialogueApiConfig, SystemLog } from '../types';
 import type { ApiCallMeta } from './apiCallLog';
 import { redactRelayTokensInText } from './networkRequestSource';
-import { OUTPUT_LIMIT_FIXED_MARKER, OUTPUT_LIMIT_MARKER } from './outputLimit';
+import { isFixedOutputLimitText, OUTPUT_LIMIT_MARKER } from './outputLimit';
 
 export interface ErrorAdvice { title: string; action: string }
 type Endpoint = Pick<DialogueApiConfig, 'baseUrl' | 'model'> & { apiKey?: string };
@@ -298,14 +298,16 @@ export function textErrorAdvice(message: string, detail = '', isPackagedApp = fa
     const raiseLimit = '请调大此功能使用的最大输出（多数在 API 配置「高级」的「私聊最大生成 Token」），或调低、关闭思考后重试。';
     if (text.includes(OUTPUT_LIMIT_MARKER) || /用完输出额度/.test(text)) {
         // 短版文案（上限写死在功能里、设置调不了）带固定片段；通用文案对两种上限都说得通，所以也带上反馈
-        const fixed = text.includes(OUTPUT_LIMIT_FIXED_MARKER);
+        const fixed = isFixedOutputLimitText(text);
         return advice(feature + '未完成，输出上限（max_tokens）太小', '带思考的模型会先将额度用于思考，本次未输出任何正文。'
             + (fixed
                 ? '此功能的上限无法在设置中调整，可先调低或关闭思考；如仍出现，请向我们反馈。'
                 : '可调低或关闭思考，或调大此功能使用的最大输出（多数在 API 配置「高级」的「私聊最大生成 Token」）；调整后如仍出现，请向我们反馈。'));
     }
     if (/finish_reason\s*[=:"'\s]+length\b|输出被截断|API 截断了本轮回复|回复被截断/.test(text)) return advice(feature + '未完成，模型回复被截断', '很可能是输出上限（max_tokens）不足，直接重试未必有效。' + raiseLimit);
-    if (/(模型|LLM|记忆提取|性格检测|模型回复|模型输出)[^\n]{0,40}(未返回有效\s*JSON|格式不正确|没有按.*格式|找不到.*JSON|格式错误)/i.test(text)) return advice(feature + '未完成，模型回复的格式有误', '请重新生成；如反复出现，可更换模型。');
+    // 「没有…」「找不到」「格式不对」是旧版的说法，旧记录和还没更新的 Worker 里仍会出现；
+    // 「未找到」后面不跨过句点，免得把「模型包内未找到 model3.json」当成模型的回复
+    if (/(?:模型|LLM|记忆提取|性格检测)[^\n]{0,40}(?:(?:未|没有|没)返回(?:有效|完整)的?\s*JSON|格式(?:不正确|不对|不完整|错误|有误|无效|无法解析|无法识别)|(?:没有|没|未)按.*格式|(?:找不到|未找到|没有找到)[^\n.]*JSON|内容无法解析)/i.test(text)) return advice(feature + '未完成，模型回复的格式有误', '请重新生成；如反复出现，可更换模型。');
 }
 
 function readHeaderSafe(headers: HeadersInit | undefined, name: string): string | undefined {

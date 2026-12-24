@@ -56,7 +56,7 @@ try {
  const alarmButton=page.getByRole('listitem').filter({hasText:'生活待办 73'}).getByRole('button',{name:'闹钟'}).first();
  await alarmButton.click();
  const alarmDialog=page.getByRole('dialog');
- await alarmDialog.getByText('这里创建的是下一次',{exact:false}).waitFor();
+ await alarmDialog.getByText('此处创建的是下一次',{exact:false}).waitFor();
  await alarmDialog.getByRole('button',{name:'取消',exact:true}).click();
  assert.deepEqual(await page.evaluate(()=>window.contractQA.alarmCalls),[]);
  await alarmButton.click();

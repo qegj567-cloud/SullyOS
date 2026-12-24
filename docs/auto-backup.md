@@ -40,7 +40,7 @@ Capacitor 的数据（IndexedDB、localStorage、OPFS）全在 WKWebView 的网�
 
 - 不弹进度、不弹提示、不申请屏幕常亮、不写「上次备份导出未完成」那种中断留痕。结果只记在设置里。
 - 开始前清掉上次留下的 `.partial`，再用原生接口查可用空间（`volumeAvailableCapacityForImportantUsage`）。要求的空间是上次成功大小的 1.2 倍，不低于 200 MB；不够就记「空间不足」，不开始。
-- 成功后调一次 `markBackupDone()`，「备份提醒」提醒就当这次备份过了。
+- 成功后调一次 `markBackupDone()`，「备份提醒」就当这次备份过了。
 - 切到后台时，原生插件用 `beginBackgroundTask` 向系统多要一段时间，这次结束就交还。时间用完系统会挂起页面；App 要是在后台被杀，下次启动补记一次「中断」，留下的 `.partial` 下次开始前清掉，之前写好的备份不受影响。
 
 ## 保留份数
