@@ -3,7 +3,6 @@ import Switch from '../os/Switch';
 import { CaretRight, CheckCircle, Circle, MinusCircle, WarningCircle } from '@phosphor-icons/react';
 import {
     WORLDBOOK_SCENE_APP_MANAGED_HINT,
-    WORLDBOOK_SCENE_CATEGORIES,
     getWorldbookSceneCategoryState,
     getWorldbookSceneRows,
     isWorldbookSceneRowOn,
@@ -11,9 +10,8 @@ import {
     setWorldbookScene,
     setWorldbookSceneCategory,
     summarizeWorldbookScenes,
-    type WorldbookSceneCategoryId,
-    type WorldbookScenes,
-} from '../../utils/worldbookScenes';
+} from '../../utils/worldbookSceneEditing';
+import { WORLDBOOK_SCENE_CATEGORIES, type WorldbookSceneCategoryId, type WorldbookScenes } from '../../utils/worldbookScenes';
 
 interface WorldbookSceneEditorProps {
     value: WorldbookScenes;
