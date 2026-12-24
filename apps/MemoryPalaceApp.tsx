@@ -4,6 +4,7 @@ import { ContextBuilder } from '../utils/context';
 import { formatUnknownError } from '../utils/errorSelfCheck';
 
 import MemoryMaintenancePanel from '../components/chat/MemoryMaintenancePanel';
+import MemoryTidyPausedNotice from '../components/MemoryTidyPausedNotice';
 import ChatHistoryCleanupModal from '../components/chat/ChatHistoryCleanupModal';
 import { MemoryTimeText } from '../components/MemoryTimeText';
 import { relativeTimeEdit } from '../utils/memoryPalace/relativeTime';
@@ -5421,6 +5422,8 @@ export default function MemoryPalaceApp() {
                             <span>尚未配置 Embedding API — 点击此处配置</span>
                         </div>
                     )}
+                    {/* 手动分步维护本来就不自动整理，暂停与连接无关 */}
+                    {!memoryPalaceConfig.manualMaintenance && <MemoryTidyPausedNotice charId={char.id} />}
                 </div>
 
                 {/* 便利贴置顶 */}

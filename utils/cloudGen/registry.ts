@@ -41,8 +41,10 @@ export const isCloudGenJobStale = (record: CloudGenJobRecord, now = Date.now()):
 
 /** 落地、失败的记录留这么久（从有结论时算），界面没收走也收掉。 */
 export const CLOUD_GEN_RECORD_MAX_AGE_MS = 24 * 60 * 60_000;
-/** 还可能有结果回来的（在跑的、判丢的）从交出时算留这么久：关掉应用过个周末再打开，那份已经付过费的结果还收得下。 */
+/** 还可能有结果回来的（在跑的、判丢的）从交出时算留这么久：关掉应用过个周末再打开，那份已经付过费的结果还收得下。后台整理的不按时间收，见 isExpired。 */
 export const CLOUD_GEN_OPEN_MAX_AGE_MS = 7 * 24 * 60 * 60_000;
+/** 后台整理一直问不到云端，满这么久就在记忆宫殿里提示用户。 */
+export const CLOUD_GEN_STALLED_MS = 3 * 24 * 60 * 60_000;
 /** 占着写库最多算这么久，与结果分发队列放行的时限相同。写到一半页面被杀的，过后又可以停止。 */
 const SAVING_MAX_MS = 60_000;
 /** 拉收件箱账本最多等这么久。拉取本身不掐断，拉完照样落地，只是这一次先按没读成算。 */
@@ -72,8 +74,12 @@ export const acceptsCloudGenResult = (record: CloudGenJobRecord): boolean =>
 /** 后台整理落地之后还要在队列外处理，由处理的一方收走：closed 就是处理过了。 */
 const isAwaitingProcess = (record: CloudGenJobRecord): boolean => record.status === 'landed' && !!CLOUD_GEN_PURPOSE_META[record.purpose].silent;
 
+/**
+ * 后台整理还可能有结果回来的，留到问出结论、停止或收掉为止：按时间收的话，下一次自动触发会当成没有上一份，
+ * 在本机把已经付过费的再做一遍。
+ */
 const isExpired = (record: CloudGenJobRecord, now: number): boolean => acceptsCloudGenResult(record)
-  ? now - record.submittedAt > CLOUD_GEN_OPEN_MAX_AGE_MS
+  ? !CLOUD_GEN_PURPOSE_META[record.purpose].silent && now - record.submittedAt > CLOUD_GEN_OPEN_MAX_AGE_MS
   : !isAwaitingProcess(record) && now - (record.settledAt ?? record.submittedAt) > CLOUD_GEN_RECORD_MAX_AGE_MS;
 
 const toClosed = (r: CloudGenJobRecord, now: number): CloudGenJobRecord => ({
@@ -126,6 +132,15 @@ export const getCloudGenJob = (charId: string, purpose: CloudGenPurpose): CloudG
 
 export const getCloudGenJobById = (jobId: string): CloudGenJobRecord | null =>
   listCloudGenJobs().find((r) => r.jobId === jobId) ?? null;
+
+/**
+ * 自动的后台整理是不是因为一直问不到云端停住了：有一份在等结论，而且问不到已满三天。给了角色只看这个角色的：
+ * 别的角色没有在等的，问不到时照常在本机整理。
+ */
+export const isBackgroundCloudGenStalled = (charId?: string, now = Date.now()): boolean =>
+  listCloudGenJobs().some((r) => r.status === 'running' && !!CLOUD_GEN_PURPOSE_META[r.purpose].silent
+    && (charId === undefined || r.charId === charId)
+    && r.unreachableSince !== undefined && now - r.unreachableSince >= CLOUD_GEN_STALLED_MS);
 
 /** 登记过、已经不再用得着。没登记过的返回 false。 */
 export const isCloudGenJobClosed = (jobId: string): boolean => readAll().some((r) => r.jobId === jobId && r.status === 'closed');
@@ -223,7 +238,7 @@ export const dismissCloudGenJob = (jobId: string): void => {
 
 /** 标成失败（调用记录那笔由调用方收）。不在了返回 null。 */
 export const markCloudGenJobFailed = (jobId: string, error: { code: string; message: string }): CloudGenJobRecord | null =>
-  updateCloudGenJob(jobId, { status: 'failed', error, settledAt: Date.now(), saving: undefined });
+  updateCloudGenJob(jobId, { status: 'failed', error, settledAt: Date.now(), saving: undefined, unreachableSince: undefined });
 
 /**
  * 落地函数写库之前调用：同步占住这份结果。返回 false 表示已经被停止、撤掉或收成失败，不能再写。
@@ -289,18 +304,23 @@ const consultCloud = async (records: CloudGenJobRecord[], now = Date.now()): Pro
   const asked = await withoutBusy(records, [submitLock]);
   if (asked.length === 0) return;
   const { ActiveMsgClient } = await import('../activeMsgClient');
-  /** 没有结论的：判丢过的也改回在跑，巡查会接着问，用户随时可以停止。 */
-  const stillRunning = ({ jobId }: CloudGenJobRecord) => {
+  /** 没有结论的：判丢过的也改回在跑，巡查会接着问，用户随时可以停止。`reached` 是这一次有没有问到云端。 */
+  const stillRunning = ({ jobId }: CloudGenJobRecord, reached: boolean) => {
     const current = getCloudGenJobById(jobId); // 问的这一会儿它可能已经落地
-    if (current?.status === 'failed' && acceptsCloudGenResult(current)) {
-      updateCloudGenJob(jobId, { status: 'running', error: undefined, settledAt: undefined, seen: undefined, lostAt: current.lostAt ?? current.settledAt });
-    }
+    if (!current || !acceptsCloudGenResult(current)) return;
+    const lost = current.status === 'failed';
+    if (reached && !lost && current.unreachableSince === undefined) return;
+    // 问不到的每次都写一遍：界面靠登记的变化重算满没满三天
+    updateCloudGenJob(jobId, {
+      unreachableSince: reached ? undefined : current.unreachableSince ?? now,
+      ...(lost ? { status: 'running', error: undefined, settledAt: undefined, seen: undefined, lostAt: current.lostAt ?? current.settledAt } : {}),
+    });
   };
   const ended: Array<{ record: CloudGenJobRecord; error: { code: string; message: string } }> = [];
   await Promise.all(asked.map(async (record) => {
     try {
       const status = await ActiveMsgClient.getRemoteTaskStatus(record.uuid);
-      if (status.state === 'pending') return stillRunning(record);
+      if (status.state === 'pending') return stillRunning(record, true);
       ended.push({
         record,
         error: status.state === 'completed'
@@ -309,7 +329,7 @@ const consultCloud = async (records: CloudGenJobRecord[], now = Date.now()): Pro
       });
     } catch (error) {
       console.warn(`${HEADER} ${record.purpose} 问不到云端任务的状态，按还在跑算（job ${record.jobId}）`, error);
-      stillRunning(record);
+      stillRunning(record, false);
     }
   }));
   if (ended.length === 0) return;
@@ -319,7 +339,7 @@ const consultCloud = async (records: CloudGenJobRecord[], now = Date.now()): Pro
     const current = getCloudGenJobById(record.jobId);
     if (!current || !acceptsCloudGenResult(current)) continue; // 刚落地、被取消，或另一趟已经收过
     // 账本没读成，或结果就在账本上、只是这次没落成：下次再来
-    if (!entries || entries.some((entry) => entry.push?.jobId === record.jobId)) { stillRunning(current); continue; }
+    if (!entries || entries.some((entry) => entry.push?.jobId === record.jobId)) { stillRunning(current, !!entries); continue; }
     if (current.status === 'failed') { // 早就判过丢，提示和收尾都做过
       if (error.code !== CLOUD_GEN_LOST.code) updateCloudGenJob(record.jobId, { error });
       continue;

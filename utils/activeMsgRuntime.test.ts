@@ -3340,6 +3340,21 @@ describe('上线补收不看有没有在等回复（走真库）', () => {
       }
     }, 20000);
 
+    it('第三方推送每分钟都在前一步拉过账本：照样每分钟去问一次任务状态', async () => {
+      await ActiveMsgStore.saveGlobalConfig({ workerUrl: WORKER_URL, pushMode: 'third-party' });
+      vi.spyOn(ActiveMsgClient, 'listOutboxEntries').mockResolvedValue([]);
+      const status = vi.spyOn(ActiveMsgClient, 'getRemoteTaskStatus').mockResolvedValue({ state: 'pending' } as any);
+      const t0 = Date.now();
+      putCloudGenJob(cloudGenJob(t0 - CLOUD_GEN_STALE_MS - 60_000, 'memory-extract'));
+      await expect(sweepThirdPartyOutbox(t0)).resolves.toBe(true);
+      await expect(sweepCloudGenOutbox(t0)).resolves.toBe(false);
+      await expect(sweepCloudGenOutbox(t0 + 3_000)).resolves.toBe(false);
+      expect(status).toHaveBeenCalledTimes(1);
+      await expect(sweepThirdPartyOutbox(t0 + CLOUD_GEN_FOREGROUND_DRAIN_INTERVAL_MS + 100)).resolves.toBe(true);
+      await sweepCloudGenOutbox(t0 + CLOUD_GEN_FOREGROUND_DRAIN_INTERVAL_MS + 100);
+      expect(status).toHaveBeenCalledTimes(2);
+    }, 20000);
+
     it('超过 20 分钟的，拉完账本再点名', async () => {
       const calls: string[] = [];
       vi.spyOn(ActiveMsgClient, 'listOutboxEntries').mockImplementation(async () => { calls.push('outbox'); return []; });

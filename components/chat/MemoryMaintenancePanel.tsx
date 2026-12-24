@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import type { APIConfig, CharacterProfile } from '../../types';
 import Switch from '../os/Switch';
 import GenerationStatus from '../os/GenerationStatus';
+import MemoryTidyPausedNotice from '../MemoryTidyPausedNotice';
 import { useGeneration } from '../../hooks/useGeneration';
 import { memoryRunKey, recallRunInput, rememberRunInput } from '../../utils/memoryRuns';
 import { assertVectorizeSucceeded } from '../../utils/vectorizeFailure';
@@ -74,7 +75,10 @@ export default function MemoryMaintenancePanel({ config, update, char, userName,
             }
         });
     };
-    return <details style={{ marginTop: 24, fontSize: 12, color: '#64748b' }}>
+    return <>
+    {/* 手动分步维护本来就不自动整理，暂停与连接无关 */}
+    {!config.manualMaintenance && <MemoryTidyPausedNotice charId={char?.id} />}
+    <details style={{ marginTop: 24, fontSize: 12, color: '#64748b' }}>
         <summary style={{ cursor: 'pointer' }}>低频维护 · API 有频率限制时使用</summary>
         <div style={{ padding: 12, background: '#f8fafc', borderRadius: 12, marginTop: 8 }}>
             <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Switch size="sm" checked={config.manualMaintenance === true} disabled={busy}
@@ -98,5 +102,6 @@ export default function MemoryMaintenancePanel({ config, update, char, userName,
                 </div>
             </div>
         </div>}
-    </details>;
+    </details>
+    </>;
 }

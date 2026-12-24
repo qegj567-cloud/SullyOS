@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
+    amsg2On: true,
     submit: vi.fn(),
     cancelTask: vi.fn(async () => ({ alreadyGone: false })),
     getRemoteTaskStatus: vi.fn(async (): Promise<unknown> => ({ state: 'pending' })),
@@ -11,13 +12,13 @@ vi.mock('../cloudGen/submit', () => ({ trySubmitCloudGeneration: h.submit }));
 vi.mock('../activeMsgClient', () => ({
     ActiveMsgClient: { cancelTask: h.cancelTask, clearClientStateValue: async () => {}, getRemoteTaskStatus: h.getRemoteTaskStatus },
 }));
-vi.mock('../activeMsgStore', () => ({ ActiveMsgStore: { getGlobalConfig: async () => ({ workerUrl: 'https://w.test', enabled: true }) } }));
+vi.mock('../activeMsgStore', () => ({ ActiveMsgStore: { getGlobalConfig: async () => ({ workerUrl: 'https://w.test', enabled: h.amsg2On }) } }));
 /** 问云端时拉的那一趟账本；默认什么都没有 */
 vi.mock('../activeMsgRuntime', () => ({ drainOutboxAndFlush: h.drain }));
 
 import type { CloudGenSubmitInput } from '../cloudGen/types';
 import { readCloudGenPending } from '../cloudGen/pending';
-import { cancelCloudGenJob, closeCloudGenJob, getCloudGenJob, isCloudGenJobClosed, markCloudGenJobFailed, putCloudGenJob } from '../cloudGen/registry';
+import { cancelCloudGenJob, closeCloudGenJob, endUnreachableCloudGenJobs, getCloudGenJob, isBackgroundCloudGenStalled, isCloudGenJobClosed, markCloudGenJobFailed, putCloudGenJob } from '../cloudGen/registry';
 import { lander } from '../cloudGen/landers/memoryExtract';
 import { DB } from '../db';
 import * as safeApi from '../safeApi';
@@ -89,6 +90,7 @@ beforeEach(async () => {
     embedOk = true;
     dispatched.length = 0;
     embedRequests.mockClear();
+    h.amsg2On = true;
     h.cancelTask.mockClear();
     h.getRemoteTaskStatus.mockReset().mockResolvedValue({ state: 'pending' });
     h.drain.mockReset().mockResolvedValue([]);
@@ -270,6 +272,55 @@ describe('已有一份在飞', () => {
         expect(job()).toMatchObject({ jobId: old.jobId, status: 'running' });
         expect(h.cancelTask).not.toHaveBeenCalled();
         expect(h.submit).toHaveBeenCalledTimes(1);
+    });
+
+    describe('连续问不到云端', () => {
+        const day = 24 * 60 * 60_000;
+        let local: ReturnType<typeof vi.spyOn>;
+        beforeEach(async () => {
+            local = vi.spyOn(safeApi, 'safeFetchJson').mockResolvedValue(chatReply([memory('本机的')])) as typeof local;
+            await daily();
+            h.submit.mockResolvedValue({ route: 'local', reason: 'worker-unreachable' });
+            h.getRemoteTaskStatus.mockRejectedValue(new Error('Worker 不通'));
+            await daily();
+            later(8 * day);
+            expect(await daily()).toMatchObject({ skipReason: 'lock' });
+        });
+
+        it('交出超过 7 天仍不在本机重做，水位不动；恢复连接、结果取回后接着整理', async () => {
+            expect(isBackgroundCloudGenStalled(charId)).toBe(true);
+            expect(local).not.toHaveBeenCalled();
+            expect(h.submit).toHaveBeenCalledTimes(1);
+            expect(await hwm()).toBe(0);
+
+            h.getRemoteTaskStatus.mockResolvedValue({ state: 'completed' });
+            h.drain.mockImplementation(async () => { await landReply([memory('一起看海')]); return []; });
+            expect(await daily()).toMatchObject({ skipReason: 'threshold' });
+            expect(isBackgroundCloudGenStalled(charId)).toBe(false);
+            expect(await hwm()).toBe(ids[39]);
+            await seed(40);
+            expect(await daily()).toMatchObject({ stored: 1 });
+        });
+
+        it('关掉 2.0：不再算停住，隔过失败间隔后在本机整理', async () => {
+            h.amsg2On = false;
+            await endUnreachableCloudGenJobs();
+            expect(isBackgroundCloudGenStalled(charId)).toBe(false);
+            expect(await daily()).toMatchObject({ skipReason: 'lock' });
+            later(EXTRACTION_RETRY_BACKOFF_MS + 1);
+            expect(await daily()).toMatchObject({ stored: 1 });
+        });
+
+        it('手动的照旧：先等云端那份，停止之后再点就在本机做', async () => {
+            const progress = vi.fn();
+            const stop = new AbortController();
+            const run = processNewMessages([], charId, '小梨', embedding, llm, '小明', true, progress, { waterline, signal: stop.signal });
+            await vi.waitFor(() => expect(progress).toHaveBeenCalledWith(CLOUD_WAIT_LABEL));
+            stop.abort();
+            await expect(run).rejects.toThrow();
+            expect((await manual())?.stored).toBe(1);
+            expect(isBackgroundCloudGenStalled(charId)).toBe(false);
+        });
     });
 
     it('问的时候刚落地：先入库，再看剩下的够不够提取', async () => {

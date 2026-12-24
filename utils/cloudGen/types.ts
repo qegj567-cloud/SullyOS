@@ -106,6 +106,8 @@ export interface CloudGenJobRecord {
   saving?: number;
   /** 第一次判丢的时刻。判丢之后因为问不到又改回在跑的才有。 */
   lostAt?: number;
+  /** 从什么时候起一直问不到云端，问到一次就清掉。在跑的才有。 */
+  unreachableSince?: number;
   /** 交给了哪台 Worker。换过之后结果取不回来。 */
   workerUrl?: string;
   /** 停止或撤回的（closed 才有）。 */

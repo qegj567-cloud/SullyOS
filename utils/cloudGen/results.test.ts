@@ -2,7 +2,7 @@
 // 代跑结果落地的回归守卫：经 amsgResults 分发进来；附件拼回 OpenAI 形状交给落地函数；重放靠登记表
 // 挡住；失败结果标 failed；登记表里查不到的丢弃；落地抛错不销账；点名兜底
 // （先拉账本再下结论）；停止之后结果再到也不落地。
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   ready: true,
@@ -39,7 +39,7 @@ vi.mock('./landers', () => ({ loadCloudGenLander: async () => h.lander }));
 import { dispatchAmsgResult } from '../amsgResults';
 import { applyCloudGenResult } from './results';
 import {
-  CLOUD_GEN_STALE_MS, askCloudGenSlot, cancelCloudGenJob, claimCloudGenSave, cloudGenJobLeftPage, dismissCloudGenJob, endUnreachableCloudGenJobs, getCloudGenJobById,
+  CLOUD_GEN_STALE_MS, CLOUD_GEN_STALLED_MS, isBackgroundCloudGenStalled, markCloudGenJobFailed, subscribeCloudGenJobs, askCloudGenSlot, cancelCloudGenJob, claimCloudGenSave, cloudGenJobLeftPage, dismissCloudGenJob, endUnreachableCloudGenJobs, getCloudGenJobById,
   closeCloudGenJob, isCloudGenJobClosed, listCloudGenJobs, markRunningCloudGenJobsLeft, putCloudGenJob, updateCloudGenJob, sweepStaleCloudGenJobs, whileSubmittingCloudGen,
 } from './registry';
 
@@ -422,6 +422,121 @@ describe('发起之前先问上一份', () => {
     await expect(asking).rejects.toThrow();
     await applyCloudGenResult(okResult());
     expect(h.lander.land).not.toHaveBeenCalled();
+  });
+});
+
+describe('后台整理一直问不到云端', () => {
+  const start = Date.UTC(2026, 0, 1);
+  const hour = 60 * 60_000;
+  const at = (ms: number) => vi.spyOn(Date, 'now').mockReturnValue(start + ms);
+  const offline = () => h.getRemoteTaskStatus.mockRejectedValue(new Error('offline'));
+  const online = (state = 'pending') => h.getRemoteTaskStatus.mockResolvedValue({ state });
+  const ask = (purpose: 'memory-extract' | 'persona-sim' = 'memory-extract') => askCloudGenSlot({ purpose, charId: 'c1' });
+  const since = () => getCloudGenJobById('job-1')?.unreachableSince;
+
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    at(0);
+    putCloudGenJob(record({ purpose: 'memory-extract' }));
+  });
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('从第一次问不到算起满三天才算停住；到点那次巡查会通知界面；只算这个角色的', async () => {
+    offline();
+    at(10 * hour); // 交出之后的十个小时没有问过，不算
+    await ask();
+    at(10 * hour + CLOUD_GEN_STALLED_MS - 1);
+    await sweepStaleCloudGenJobs();
+    expect(isBackgroundCloudGenStalled()).toBe(false);
+
+    const seen: boolean[] = [];
+    const off = subscribeCloudGenJobs(() => seen.push(isBackgroundCloudGenStalled('c1')));
+    at(10 * hour + CLOUD_GEN_STALLED_MS);
+    await sweepStaleCloudGenJobs();
+    off();
+    expect(seen).toContain(true);
+    expect(isBackgroundCloudGenStalled()).toBe(true);
+    expect(isBackgroundCloudGenStalled('c2')).toBe(false);
+  });
+
+  it('中间问到一次就清掉，之后重新算', async () => {
+    offline();
+    await ask();
+    at(2 * 24 * hour);
+    online();
+    await ask();
+    expect(since()).toBeUndefined();
+    offline();
+    at(2.5 * 24 * hour);
+    await ask();
+    expect(since()).toBe(start + 2.5 * 24 * hour);
+    at(4 * 24 * hour);
+    expect(isBackgroundCloudGenStalled()).toBe(false);
+  });
+
+  it('状态问到了、账本没读成，也算没问到；账本读成了，结果没落成也算问到', async () => {
+    online('gone');
+    h.drainOutboxAndFlush.mockResolvedValue(null);
+    await ask();
+    expect(since()).toBe(start);
+    h.drainOutboxAndFlush.mockResolvedValue([{ push: okResult() }]);
+    await ask();
+    expect(getCloudGenJobById('job-1')?.status).toBe('running');
+    expect(since()).toBeUndefined();
+  });
+
+  it('判丢之后又问不到：从改回在跑那次算起；再判丢时清掉', async () => {
+    markCloudGenJobFailed('job-1', { code: 'lost', message: '没收到' });
+    offline();
+    at(24 * hour);
+    await ask();
+    expect(getCloudGenJobById('job-1')).toMatchObject({ status: 'running', unreachableSince: start + 24 * hour });
+    online('gone');
+    await sweepStaleCloudGenJobs();
+    expect(getCloudGenJobById('job-1')?.status).toBe('failed');
+    expect(since()).toBeUndefined();
+  });
+
+  it('交出超过 7 天照样留着、接着让路，结果晚到也收；判丢的也留着', async () => {
+    offline();
+    await ask();
+    at(30 * 24 * hour);
+    expect(await ask()).toMatchObject({ jobId: 'job-1', status: 'running' });
+    expect(isBackgroundCloudGenStalled()).toBe(true);
+    await applyCloudGenResult({ ...okResult(), purpose: 'memory-extract' });
+    expect(h.lander.land).toHaveBeenCalledTimes(1);
+    expect(isBackgroundCloudGenStalled()).toBe(false);
+
+    putCloudGenJob(record({ jobId: 'lost', charId: 'c2', purpose: 'memory-digest', submittedAt: start, status: 'failed', settledAt: start, error: { code: 'lost', message: '没收到' } }));
+    expect(getCloudGenJobById('lost')?.status).toBe('failed');
+  });
+
+  it('关掉 2.0、换了 Worker：在等的收掉，不再算停住', async () => {
+    offline();
+    await ask();
+    at(4 * 24 * hour);
+    expect(isBackgroundCloudGenStalled()).toBe(true);
+    h.ready = false;
+    await endUnreachableCloudGenJobs();
+    expect(isBackgroundCloudGenStalled()).toBe(false);
+
+    h.ready = true;
+    putCloudGenJob(record({ jobId: 'job-2', purpose: 'memory-plate', workerUrl: 'https://w.test', unreachableSince: start }));
+    expect(isBackgroundCloudGenStalled()).toBe(true);
+    h.workerUrl = 'https://other.test';
+    await endUnreachableCloudGenJobs();
+    expect(isBackgroundCloudGenStalled()).toBe(false);
+  });
+
+  it('其他用途问不到多久都不算', async () => {
+    closeCloudGenJob('job-1');
+    putCloudGenJob(record({ jobId: 'p' }));
+    offline();
+    await ask('persona-sim');
+    at(4 * 24 * hour);
+    await ask('persona-sim');
+    expect(getCloudGenJobById('p')?.unreachableSince).toBe(start);
+    expect(isBackgroundCloudGenStalled()).toBe(false);
   });
 });
 

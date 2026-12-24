@@ -31,6 +31,7 @@ import { domesticMiniMaxVideoKey, videoNeedsOwnEndpoint, isCompanionArkPlan, res
 import { resolveCloudGenFeatureSwitches } from './cloudGen/settings';
 import { CLOUD_GEN_SWITCHES } from './cloudGen/types';
 import { isCloudGenHintOff } from './cloudGen/hint';
+import { isBackgroundCloudGenStalled } from './cloudGen/registry';
 import { reducedBlurSetting } from './blurPolicy';
 import { isUsageReminderEnabled } from './usageReminder';
 import { AUTO_BACKUP_INTERVAL_LABELS, formatAutoBackupTime, readAutoBackupState } from './autoBackupState';
@@ -199,6 +200,8 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             重排额外名额: memoryPalaceConfig.rerank?.enabled ? Math.max(1, Math.min(20, memoryPalaceConfig.rerank.topN ?? 5)) : undefined,
             远程向量: os.remoteVectorConfig?.enabled ? (os.remoteVectorConfig.initialized ? '已配置' : '待验证') : '关闭',
             手动分步维护: memoryPalaceConfig.manualMaintenance === true,
+            // 与记忆宫殿里那条提示同一个判断；开着分步维护时本来就不自动整理
+            有角色因无法连接后台而暂停自动整理: !memoryPalaceConfig.manualMaintenance && isBackgroundCloudGenStalled(),
         },
         实时感知: { 天气开关: !!realtimeConfig.weatherEnabled, 热点开关: !!realtimeConfig.newsEnabled },
         // 减弱模糊：「自动」= 开关没开，但浏览器（Firefox）或系统「减弱透明度」已经关掉了毛玻璃。
@@ -255,6 +258,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             对话来源: char.dialogueApi ? '角色独立 API' : '跟随全局',
             对话配置: { ...endpointFields(chatApi), 接口: llmApiType(chatApi), 流式: !!chatApi.stream, 输出上限: dialogueMaxTokens(chatApi) },
             记忆宫殿: !!char.memoryPalaceEnabled, 全自动记忆开关: !!char.autoArchiveEnabled,
+            因无法连接后台而暂停自动整理: !memoryPalaceConfig.manualMaintenance && isBackgroundCloudGenStalled(char.id),
             原文范围: mode === 'adaptive' ? '自适应' : '手动', 手动条数: mode === 'manual' ? clampManualContextLimit(char.contextLimit) : undefined,
             整理节奏: resolveMemoryPalaceWaterline(char.memoryPalaceWaterline), 小眼睛开启月份数: char.activeMemoryMonths?.length ?? 0,
             允许按月查阅: char.monthlyRecallEnabled !== false, 挂载世界书数: char.mountedWorldbooks?.length ?? 0,
