@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // 查手机的生成：等待期间的删改不被旧内容盖回；失败不发卡、不提示成功、不归档，原因写在原处并能重试；停止后不写入；离开再回来仍能停。
+import { settleTurns } from './testSettle';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -37,7 +38,7 @@ const chat = (id: string, detail: string, contactId: string, title: string) => (
 const contact = (id: string, name: string, extra = {}) => ({ id, name, affinity: 0, status: 'friend', kind: 'npc', createdAt: 1, ...extra });
 
 const button = (label: string) => Array.from(host.querySelectorAll('button')).find(node => node.textContent?.includes(label))!;
-const settle = () => act(async () => { for (let i = 0; i < 30; i++) await new Promise(r => setTimeout(r, 0)); });
+const settle = () => act(() => settleTurns());
 const render = () => act(async () => { root.render(React.createElement(CheckPhone)); });
 const open = async (entryId: string) => {
     await act(async () => {
