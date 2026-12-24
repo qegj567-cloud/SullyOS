@@ -21,8 +21,9 @@
   --lf-tape: rgba(145, 198, 238, 0.44);
 
   --lf-chip-bg: #eaf5fd;
-  /* 上面压白字（主按钮、选中的日期和标签），各主题都按 4.5 以上取深浅 */
-  --lf-chip-active-bg: #3a79ac;
+  /* 主按钮、选中日期的填充色，上面压白字。为保留各主题的柔和感取折中，白字约 3.9（星夜雾蓝 4.25），
+     是 docs/ui-conventions.md 第二节第 4 条的例外；浅底上的小字用 --lf-crimson 一档，不用这个颜色 */
+  --lf-chip-active-bg: #4786b9;
 
   --lf-ink: #2f4358;
   --lf-crimson: #4372a0;
@@ -64,7 +65,7 @@
   --lf-tape: rgba(180, 166, 232, 0.44);
 
   --lf-chip-bg: #f0edfc;
-  --lf-chip-active-bg: #7a66c1;
+  --lf-chip-active-bg: #8675c7;
 
   --lf-ink: #3b3552;
   --lf-crimson: #6d5ab0;
@@ -97,7 +98,7 @@
   --lf-tape: rgba(240, 182, 201, 0.44);
 
   --lf-chip-bg: #fdeef3;
-  --lf-chip-active-bg: #bd4f6c;
+  --lf-chip-active-bg: #c75f7a;
 
   --lf-ink: #4f3c42;
   --lf-crimson: #9b5a6c;
@@ -130,7 +131,7 @@
   --lf-tape: rgba(132, 214, 190, 0.44);
 
   --lf-chip-bg: #e5f7f1;
-  --lf-chip-active-bg: #3b806f;
+  --lf-chip-active-bg: #418e7b;
 
   --lf-ink: #29463f;
   --lf-crimson: #377a6a;
@@ -163,7 +164,7 @@
   --lf-tape: rgba(242, 182, 158, 0.44);
 
   --lf-chip-bg: #ffede5;
-  --lf-chip-active-bg: #b7593b;
+  --lf-chip-active-bg: #c36749;
 
   --lf-ink: #4f3a34;
   --lf-crimson: #9c5c48;
@@ -196,7 +197,7 @@
   --lf-tape: rgba(235, 206, 126, 0.45);
 
   --lf-chip-bg: #faf2d4;
-  --lf-chip-active-bg: #8f6f29;
+  --lf-chip-active-bg: #9e7b2f;
 
   --lf-ink: #473f2b;
   --lf-crimson: #866929;
@@ -229,7 +230,7 @@
   --lf-tape: rgba(152, 168, 226, 0.44);
 
   --lf-chip-bg: #e7ecfb;
-  --lf-chip-active-bg: #5e71bc;
+  --lf-chip-active-bg: #6577bf;
 
   --lf-ink: #2d3552;
   --lf-crimson: #5264ad;
@@ -262,7 +263,7 @@
   --lf-tape: rgba(186, 200, 222, 0.45);
 
   --lf-chip-bg: #eef2f8;
-  --lf-chip-active-bg: #5375b1;
+  --lf-chip-active-bg: #6382b8;
 
   --lf-ink: #2b3648;
   --lf-crimson: #4f6ea1;

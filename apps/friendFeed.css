@@ -280,7 +280,7 @@
 .friend-feed:where([data-theme]:not([data-theme=island])) .friend-feed-form { border-radius: 0; box-shadow: none; border: 0; margin: 0; padding: 24px 20px; }
 .friend-feed:where([data-theme]:not([data-theme=island])) .friend-feed-form :is(input:not([type=radio]):not([type=checkbox]), textarea) { background: var(--ff-bg); border-radius: 6px; }
 .friend-feed:where([data-theme]:not([data-theme=island])) .friend-feed-form blockquote { background: var(--ff-bg); border-left-color: var(--ff-accent); border-radius: 0; }
-.friend-feed:where([data-theme]:not([data-theme=island])) .friend-feed-primary { background: var(--ff-control-accent)!important; color: white!important; border-radius: 6px!important; box-shadow: none; }
+.friend-feed:where([data-theme]:not([data-theme=island])) .friend-feed-primary { background: var(--ff-control-fill)!important; color: white!important; border-radius: 6px!important; box-shadow: none; }
 .friend-feed:where([data-theme]:not([data-theme=island])) .friend-feed-layout-options label,
 .friend-feed:where([data-theme]:not([data-theme=island])) .friend-feed-font-options label { background: var(--ff-bg); border-radius: 6px; border: 1px solid var(--ff-line); }
 .friend-feed:where([data-theme]:not([data-theme=island])) .friend-feed-layout-options label:has(:checked) { border-color: var(--ff-accent); }
