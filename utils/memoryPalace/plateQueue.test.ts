@@ -21,7 +21,7 @@ import { purgeCloudGenJobsForChar } from '../cloudGen/registry';
 import { DB } from '../db';
 import * as safeApi from '../safeApi';
 import { dropCloudMemoryWork } from './cloudWork';
-import { MemoryNodeDB, RoomPlateDB } from './db';
+import { MemoryNodeDB, RoomPlateDB, mutatePlate } from './db';
 import { applyPlateConsolidateResult, hasPlateJobWaitingLongerThan, readPlateJobInFlight, readPlateQueue } from './roomPlateCloud';
 import { consolidateAllPlates, drainPlateQueue, updatePlateFromBoxSummary } from './roomPlates';
 import type { MemoryNode, PlateRoom } from './types';
@@ -185,6 +185,28 @@ it('关掉记忆宫殿：排队的清掉、在飞的撤回，晚到的结果不�
     await vi.waitFor(() => expect(h.cancelTask).toHaveBeenCalledWith('u-1'));
     await land(0, ['不该出现']);
     expect(await plate('bedroom')).toEqual([]);
+});
+
+it('任务上传途中撤回：之后回来的结果不落地', async () => {
+    let answer = (_value: { uuid: string }) => {};
+    h.schedule.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
+    const submitting = settleBox(await summary('a'));
+    await vi.waitFor(() => expect(h.schedule).toHaveBeenCalledTimes(1));
+    dropCloudMemoryWork(charId);
+    answer({ uuid: 'late' });
+    await submitting;
+    expect(await land(0, ['不该出现'])).toBe(true);
+    expect(await plate('bedroom')).toEqual([]);
+    expect(readPlateJobInFlight(charId)).toBeNull();
+});
+
+it('等结果期间门牌上新增的条目：这份结果没见过，留着不淘汰', async () => {
+    await settleBox(await summary('a'));
+    await mutatePlate(charId, 'bedroom', current => ({
+        ...current, entries: [{ id: 'late', text: '期间新增的', firstLearnedAt: 1, updatedAt: 1, sourceCount: 1 }],
+    }));
+    await land(0, ['第一条认知']);
+    expect(await plate('bedroom')).toEqual(['第一条认知', '期间新增的']);
 });
 
 it('没有在飞的、队列里还有：日常整理开头接着做', async () => {

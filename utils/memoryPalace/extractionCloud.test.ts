@@ -13,7 +13,9 @@ vi.mock('../activeMsgClient', () => ({
 
 import type { CloudGenSubmitInput } from '../cloudGen/types';
 import { readCloudGenPending } from '../cloudGen/pending';
-import { getCloudGenJob, isCloudGenJobDone, markCloudGenJobFailed, putCloudGenJob, removeCloudGenJob } from '../cloudGen/registry';
+import { cancelCloudGenJob, getCloudGenJob, isCloudGenJobDone, markCloudGenJobFailed, putCloudGenJob, removeCloudGenJob } from '../cloudGen/registry';
+import { lander as compressLander } from '../cloudGen/landers/memoryCompress';
+import { lander as digestLander } from '../cloudGen/landers/memoryDigest';
 import { lander } from '../cloudGen/landers/memoryExtract';
 import { DB } from '../db';
 import * as safeApi from '../safeApi';
@@ -440,6 +442,35 @@ describe('入库', () => {
     });
 });
 
+describe('这一份没成：水位不动，之后的日常触发从同一条接着提取，连等待期间新到的一起', () => {
+    it.each<[string, () => Promise<unknown>]>([
+        ['原文被改，结果作废', async () => { await DB.updateMessage(ids[5], '改过的话'); await landReply([memory('一起看海')]); }],
+        ['云端失败或超时', async () => {
+            const failed = markCloudGenJobFailed(job()!.jobId, { code: 'timeout', message: '超时' })!;
+            await lander.onFailed!(failed, failed.error!);
+        }],
+        ['任务撤回', async () => cancelCloudGenJob(job()!.jobId)],
+        ['连续 5 次入不了库，放弃', async () => {
+            embedOk = false;
+            await landReply([memory('一起看海')]);
+            await settled();
+            for (let i = 0; i < 4; i++) await settlePendingExtraction(charId);
+            embedOk = true;
+        }],
+    ])('%s', async (_name, fail) => {
+        await daily();
+        await seed(5);
+        await fail();
+        await settled();
+        expect(pending()).toBeNull();
+        expect(await hwm()).toBe(0);
+        later(EXTRACTION_RETRY_BACKOFF_MS + 1);
+        await daily();
+        expect(h.submit).toHaveBeenCalledTimes(2);
+        expect((h.submit.mock.calls[1][0].context as any).messageIds).toEqual(ids.slice(0, 45));
+    });
+});
+
 describe('没处理成的留着', () => {
     it('向量化失败留着，下一次日常触发先入库，不再付提取的钱', async () => {
         embedOk = false;
@@ -520,6 +551,10 @@ describe('没处理成的留着', () => {
 });
 
 describe('清理', () => {
+    it('记忆的几个环节都不收查不到登记的结果：任务上传途中撤回的，云端照样跑完也落不了地', () => {
+        for (const memoryLander of [lander, compressLander, digestLander]) expect(memoryLander.acceptsOrphanResults).toBeFalsy();
+    });
+
     it('关宫殿（按角色）、清空宫殿（全部）：待处理的清掉，在飞的撤回', async () => {
         embedOk = false;
         await submitAndLand([memory('一起看海')]);
