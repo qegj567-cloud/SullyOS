@@ -2,6 +2,10 @@
 .friend-feed { --ff-control-accent: var(--ff-accent); --ff-control-ink: #fff; --ff-control-radius: 10px; }
 .friend-feed[data-theme=island] { --ff-control-accent: #287c68; --ff-control-radius: 15px; }
 .friend-feed[data-theme=journal] { --ff-control-radius: 4px; }
+/* 这三套主题的强调色偏亮，当小字和控件底色用时换成同色系的深一档 */
+.friend-feed[data-theme=moments] { --ff-control-accent: #147546; }
+.friend-feed[data-theme=weibo] { --ff-control-accent: #b54f00; }
+.friend-feed[data-theme=twitter] { --ff-control-accent: #126f9f; }
 .friend-feed .friend-feed-form.ff-settings-page {
     margin: 0; padding: 20px 20px 0; border: 0; border-radius: 0; box-shadow: none;
     min-height: 100%; background: var(--ff-paper); gap: 20px;
