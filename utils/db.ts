@@ -93,6 +93,7 @@ import { exportDesktopSkinLocal, importDesktopSkinLocal } from './desktopSkinBac
 import { isMediaOnlyBackup, pendingBackupField, readBackupField } from './backupFormat';
 import { MARKET_RECORD_ID, updateMarketRaw } from './vrWorld/marketStore';
 import { editLibrary, VR_LIBRARY_RECORD, type LibraryEdit } from './vrWorld/library';
+import { IS_PACKAGED_APP } from './iosPackage';
 
 const DB_NAME = spaceDatabaseName('AetherOS_Data');
 // v67：两条并行线各自用掉了 v65/v66（A线: blob_assets + 生活记录；B线: room_plates 门牌 + digest_reports 消化日志），
@@ -488,7 +489,7 @@ function makeSpaceOpener(DB_NAME: string, watchLoss: boolean) {
         console.warn('[DB] open blocked —— 另一个 tab 仍持有旧版本连接未关闭');
         if (dbPromise === promise) dbPromise = null;
         settled = true;
-        reject(new Error('本机数据库被其他标签页占用，请关闭其他标签页后重试'));
+        reject(new Error(IS_PACKAGED_APP ? '本机数据库正被占用，请重新打开 App 后重试' : '本机数据库被其他标签页占用，请关闭其他标签页后重试'));
     };
 
     request.onupgradeneeded = (event) => {
@@ -951,7 +952,7 @@ export const DB = {
           // 应用自己删的库，之后从零重建不算数据丢失。
           req.onsuccess = () => { forgetDatabase(name); resolve(); };
           req.onerror = () => reject(req.error);
-          req.onblocked = () => reject(new Error('请关闭其他 SullyOS 标签页后重试重置'));
+          req.onblocked = () => reject(new Error(IS_PACKAGED_APP ? '本机数据库正被占用，请重新打开 App 后重试重置' : '请关闭其他 SullyOS 标签页后重试重置'));
       });
   },
 

@@ -7,6 +7,7 @@ import { AppID } from '../../types';
 import { trackEvent } from '../../utils/analytics';
 import NavigationBallAppearanceSettings from './NavigationBallAppearanceSettings';
 import Switch from '../os/Switch';
+import { packageHas } from '../../utils/iosPackage';
 const NavigationSlotPicker = React.lazy(() => import('./NavigationSlotPicker'));
 // Only mounted when a slot is being edited. Project titles, never message/book bodies.
 function SlotPickerWithResources(props: React.ComponentProps<typeof NavigationSlotPicker>) {
@@ -60,7 +61,7 @@ export default function NavigationBallSettings({ characters = [], loadWorlds, re
       <p className="mt-2 text-xs leading-relaxed text-slate-500" role="status">{positionReset ? '位置已复位，开关和快捷入口均已保留。' : '无法找到悬浮球或位置不便操作时，可恢复默认位置。快捷入口会保留。'}</p>
     </div>
     {enabled && <div className="mt-5 border-t border-slate-100 pt-4">
-      <p className="mb-3 text-xs text-slate-500">自定义 App 槽位 · 仅保存在本机</p>
+      <p className="mb-3 text-xs text-slate-500">{packageHas('customApps') ? '自定义 App 槽位' : '快捷入口'} · 仅保存在本机</p>
       {slots.map((shortcut, index) => {
         const label = describeNavigationShortcut(shortcut, characters);
         return <button type="button" key={index} aria-label={`配置悬浮球槽位 ${index + 1}`} onClick={() => setEditingSlot(index)}

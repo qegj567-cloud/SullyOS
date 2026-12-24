@@ -25,7 +25,7 @@ import type {
 import { trackEvent } from '../../utils/analytics';
 import { outputLimitTruncatedNote } from '../../utils/outputLimit';
 import { shareOrDownloadFile } from '../../utils/shareExport';
-import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
+import { IS_PACKAGED_APP, packageHas } from '../../utils/iosPackage';
 import { CaretRight, Check, Clock, Cloud, Hourglass, Minus, X } from '@phosphor-icons/react';
 import Switch from '../os/Switch';
 
@@ -173,7 +173,7 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
             <div className="mb-3 rounded-2xl border border-primary/10 bg-primary/5 px-4 py-3">
                 <div className="flex items-start justify-between gap-2">
                     <p className="text-xs text-slate-500 leading-relaxed">
-                        仅保留最近 <span className="font-semibold text-slate-700">5 天</span>的调用，超期自动删除。记录保存在{IS_IOS_PACKAGE ? '此设备上' : '你的本地浏览器中'}，不上传。
+                        仅保留最近 <span className="font-semibold text-slate-700">5 天</span>的调用，超期自动删除。记录保存在{IS_PACKAGED_APP ? '此设备上' : '你的本地浏览器中'}，不上传。
                     </p>
                     <button
                         onClick={() => setShowHelp(v => !v)}
@@ -252,7 +252,7 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
             ) : summary.count === 0 ? (
                 <div className="py-10 text-center text-sm text-slate-500">
                     暂无调用记录。<br />
-                    <span className="text-xs">{IS_IOS_PACKAGE ? '与角色聊天后，此处会显示记录。' : '与角色聊天或让角色浏览小红书后，此处会显示记录。'}</span>
+                    <span className="text-xs">{!packageHas('xiaohongshu') ? '与角色聊天后，此处会显示记录。' : '与角色聊天或让角色浏览小红书后，此处会显示记录。'}</span>
                 </div>
             ) : (
                 <>

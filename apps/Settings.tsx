@@ -66,7 +66,7 @@ import { normalizeFreeWeatherSource } from '../utils/realtimeWorldCore';
 import WeatherSourceSettings from '../components/settings/WeatherSourceSettings';
 import { XhsMcpClient } from '../utils/xhsMcpClient';
 import { resolveXhsDeploymentMode } from '../utils/xhsMcpConfig';
-import { IS_IOS_PACKAGE, packageHas } from '../utils/iosPackage';
+import { IS_IOS_PACKAGE, IS_PACKAGED_APP, packageHas } from '../utils/iosPackage';
 import { getMcdToken, setMcdToken as saveMcdToken, isMcdEnabled, setMcdEnabled as saveMcdEnabled, testMcdConnection, resetMcdSession } from '../utils/mcdMcpClient';
 import { getLuckinToken, setLuckinToken as saveLuckinToken, isLuckinEnabled, setLuckinEnabled as saveLuckinEnabled, testLuckinConnection, resetLuckinSession } from '../utils/luckinMcpClient';
 import { consumeProxyWorkerSettingsFocus, getProxyWorkerUrl, setProxyWorkerUrl, DEFAULT_PROXY_WORKER } from '../utils/proxyWorker';
@@ -2412,8 +2412,8 @@ const Settings: React.FC = () => {
                 • <b>纯文字备份</b>: 包含所有聊天记录、角色设定、剧情数据。所有图片会被移除（减小体积）。<br/>
                 • <b>媒体与美化素材</b>: 导出相册、表情包、聊天图片、头像、主题气泡、壁纸、图标等图片资源和外观配置。<br/>
                 • <b>活动与哔哔</b>: 万圣节收集、装扮选择、恐龙箱庭、哔哔正文与设置、家园串门和秘密记录随纯文字/整合备份保存；哔哔上传配图随媒体/整合备份保存，补导媒体不覆盖正文或活动进度。<br/>
-                • <b>装扮与搭配</b>: 整合/媒体备份包含桌面主题、聊天装扮、搭配收藏、旧气泡及实际素材，并保留来源权限{IS_IOS_PACKAGE ? '和角色搭配' : '、角色搭配和投稿更新绑定'}。纯文字备份不能完整恢复美化。<br/>
-                {!IS_IOS_PACKAGE && <>• <b>作者数据迁移</b>: 整合备份还包含 Repo 状态、美化偏好和引导记录；已在作者页开启“记住作者身份”时，也携带作者码与密码。导入后恢复这些数据，不会自动登录或投稿。<br/></>}
+                • <b>装扮与搭配</b>: 整合/媒体备份包含桌面主题、聊天装扮、搭配收藏、旧气泡及实际素材，并保留来源权限{packageHas('beautySubmission') ? '、角色搭配和投稿更新绑定' : '和角色搭配'}。纯文字备份不能完整恢复美化。<br/>
+                {packageHas('beautySubmission') && <>• <b>作者数据迁移</b>: 整合备份还包含 Repo 状态、美化偏好和引导记录；已在作者页开启“记住作者身份”时，也携带作者码与密码。导入后恢复这些数据，不会自动登录或投稿。<br/></>}
                 • <b>语音范围</b>: 整合/媒体备份仅包含已收藏语音，以及 Live2D 开机、触摸预设实际引用的语音；未收藏的聊天、通话等临时语音不会导出。<br/>
                 • 兼容旧版 JSON 备份文件的导入。
             </p>
@@ -3316,7 +3316,7 @@ const Settings: React.FC = () => {
                 </div>
                 <p className="text-xs text-slate-500 leading-relaxed">
                     仅统计页面打开和功能使用的次数，以及记忆条数 / 角色数所在的区间。
-                    网页版另外记录此设备打开页面的耗时（由浏览器测量，单位为毫秒），安装包不记录此项。
+                    {!IS_PACKAGED_APP && '网页版另外记录此设备打开页面的耗时（由浏览器测量，单位为毫秒），安装包不记录此项。'}
                     不收集你和角色的任何对话、记忆、设定，不收集你输入的任何文字，不收集 API 和 MCP 配置。
                 </p>
                 <p className="text-xs text-slate-500 leading-relaxed">
@@ -3325,9 +3325,10 @@ const Settings: React.FC = () => {
                     关闭后不影响任何功能。
                 </p>
                 <p className="text-xs text-slate-500 leading-relaxed">
+                    {IS_PACKAGED_APP ? '关闭后立即停止发送，下次启动起不再连接统计服务器。安装包与网页版发送同一套事件，如需核实，可在电脑上打开网页版查看每个请求的内容。' : <>
                     浏览器已开启 Do Not Track 时，无论此开关是否打开都不会统计。
                     关闭后立即停止发送，下次启动起不再连接统计服务器。如需核实，可在网页版按 F12 打开 Network 面板，
-                    每个请求的内容均可在{IS_IOS_PACKAGE ? '此设备上' : '你自己的浏览器中'}查看；安装包发送的是同一套事件。
+                    每个请求的内容均可在你自己的浏览器中查看；安装包发送的是同一套事件。</>}
                 </p>
                 {IS_IOS_PACKAGE && <p className="text-xs text-slate-500 leading-relaxed">
                     例外：在美国地区的 App Store 正式版中，求助卡片出现的次数不受此开关控制，每次出现均会上报，
@@ -3437,7 +3438,7 @@ const Settings: React.FC = () => {
                       <code className="mx-0.5 bg-white px-1 rounded">github.com</code>、
                       <code className="mx-0.5 bg-white px-1 rounded">api.github.com</code>、
                       <code className="mx-0.5 bg-white px-1 rounded">uploads.github.com</code>。
-                      {IS_IOS_PACKAGE ? '不同网络和网络代理工具分流可能仅接管其中一部分，因此可能出现“其他功能正常但上传失败”或“开启网络代理工具后反而无法连接”。' : '不同网络、网络代理工具分流和 iOS PWA 可能仅接管其中一部分，因此可能出现“网页可以打开但上传失败”或“开启网络代理工具后反而无法连接”。'}
+                      {IS_PACKAGED_APP ? '不同网络和网络代理工具分流可能仅接管其中一部分，因此可能出现“其他功能正常但上传失败”或“开启网络代理工具后反而无法连接”。' : '不同网络、网络代理工具分流和 iOS PWA 可能仅接管其中一部分，因此可能出现“网页可以打开但上传失败”或“开启网络代理工具后反而无法连接”。'}
                   </p>
               </div>
 
@@ -3528,8 +3529,8 @@ const Settings: React.FC = () => {
                           <Switch size="sm" aria-label="应用内 Cloudflare 中转" checked={ghUseProxy} onChange={next => handleGithubProxyToggle(next)} />
                       </div>
                       <p className="text-xs text-slate-500 leading-relaxed">
-                          <b>{`当前线路：${IS_IOS_PACKAGE ? 'App' : '浏览器'} → ${ghUseProxy ? 'Cloudflare Worker → GitHub。' : 'GitHub 直连。'}`}</b>
-                          开关状态会立即保存，不必重新连接。系统网络代理工具可能因{IS_IOS_PACKAGE ? '规则分流或节点' : '规则分流、节点或 PWA 未接管'}而遗漏
+                          <b>{`当前线路：${IS_PACKAGED_APP ? 'App' : '浏览器'} → ${ghUseProxy ? 'Cloudflare Worker → GitHub。' : 'GitHub 直连。'}`}</b>
+                          开关状态会立即保存，不必重新连接。系统网络代理工具可能因{IS_PACKAGED_APP ? '规则分流或节点' : '规则分流、节点或 PWA 未接管'}而遗漏
                           <code className="mx-0.5 bg-white px-1 rounded">uploads.github.com</code>；应用内中转是另一条独立线路，也可能被某些网络拦截。
                       </p>
                       <p className="text-xs text-slate-500 leading-relaxed">
@@ -3626,7 +3627,7 @@ const Settings: React.FC = () => {
               )}
               <p className="text-sm font-bold text-slate-700">{exportSaveCancelled ? '备份保存中断' : '备份文件已生成！'}</p>
               <div className="text-left"><BackupMissingAssetsNotice items={exportMissingAssets} /></div>
-              {!exportSaveCancelled && <p className="text-xs text-slate-500">{IS_IOS_PACKAGE ? '如果没有自动保存，请点击下方链接。' : '如果浏览器没有自动下载，请点击下方链接。'}</p>}
+              {!exportSaveCancelled && <p className="text-xs text-slate-500">{IS_PACKAGED_APP ? '如果没有自动保存，请点击下方链接。' : '如果浏览器没有自动下载，请点击下方链接。'}</p>}
               {downloadUrl && <a href={downloadUrl} download={downloadFileName} onClick={() => recordManualBackupRef.current?.()} className="text-primary-text text-sm underline block py-2">点击手动下载 .zip</a>}
           </div>
       </Modal>
@@ -4151,15 +4152,15 @@ const Settings: React.FC = () => {
                   </p>
                   <p>
                       ☁️ <b>使用现有的云端 MCP 服务</b>：由服务方提供公网 https 地址（可能还有 Token），填入配置即可。<br/>
-                      🖥️ <b>在自己的电脑上运行</b>：电脑上的浏览器直接填写 <code className="bg-white/80 px-1 rounded">http://localhost:端口</code>；
-                      如需在手机上使用，还需配置内网穿透（如 Cloudflare Tunnel）。<br/>
+                      🖥️ <b>在自己的电脑上运行</b>：{IS_PACKAGED_APP ? '需配置内网穿透（如 Cloudflare Tunnel），再填写穿透后的 https 地址。' : <>电脑上的浏览器直接填写 <code className="bg-white/80 px-1 rounded">http://localhost:端口</code>；
+                      如需在手机上使用，还需配置内网穿透（如 Cloudflare Tunnel）。</>}<br/>
                       🚀 <b>自行部署到云端</b>：VPS / Cloudflare / Zeabur 等，任何设备随时可用。
                   </p>
               </div>
               <div className="bg-amber-50/60 rounded-xl p-3 space-y-1.5">
                   <p className="font-bold text-amber-700">🚧 测试连接报「Failed to fetch」？</p>
                   <p>
-                      通常是浏览器的 CORS 跨域限制所致。如可修改服务器，请在服务器端配置 CORS；
+                      通常是{IS_PACKAGED_APP ? '' : '浏览器的 '}CORS 跨域限制所致。如可修改服务器，请在服务器端配置 CORS；
                       如无法修改，请在配置中填写「代理 URL」：可在本地运行代理，或将仓库中的 Worker 代理部署至你自己的
                       Cloudflare 账号，具体步骤见教程。
                   </p>

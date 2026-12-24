@@ -17,7 +17,8 @@ import type { APIConfig, SttProvider } from '../types';
 import { normalizeApiKey } from './minimaxApiKey';
 import { getMinimaxRegion, normalizeMinimaxRegion } from './minimaxEndpoint';
 import { getProxyWorkerUrl } from './proxyWorker';
-import { IS_IOS_PACKAGE } from './iosPackage';
+import { IS_PACKAGED_APP } from './iosPackage';
+import { allowInSettings } from './platformWording';
 import { isStaticWebDeployment } from './staticWebDeployment';
 import { formatUnknownError } from './errorSelfCheck';
 import { summarizeHtmlErrorBody } from './networkFailureDiagnosis';
@@ -167,7 +168,7 @@ export const isAudioRecordingSupported = (): boolean =>
   typeof navigator.mediaDevices.getUserMedia === 'function';
 
 const microphoneError = (raw: string): string => {
-  if (/not.?allowed|permission|denied/i.test(raw)) return IS_IOS_PACKAGE ? '麦克风权限被拒绝，请在 iPhone 的「设置」中允许糯米机使用麦克风' : '麦克风权限被拒绝，请在浏览器或系统设置中允许';
+  if (/not.?allowed|permission|denied/i.test(raw)) return IS_PACKAGED_APP ? `麦克风权限被拒绝，${allowInSettings('使用麦克风')}` : '麦克风权限被拒绝，请在浏览器或系统设置中允许';
   if (/not.?found|audio-capture/i.test(raw)) return '未找到可用的麦克风';
   return `无法启动麦克风（${raw}）`;
 };
@@ -470,7 +471,7 @@ const startApiStt = async (
   cb: SttCallbacks,
 ): Promise<SttSession> => {
   if (!isAudioRecordingSupported()) {
-    cb.onError?.(IS_IOS_PACKAGE ? '当前设备无法使用麦克风录音' : '当前环境不支持麦克风录音，请检查浏览器权限或改用 HTTPS 访问');
+    cb.onError?.(IS_PACKAGED_APP ? '当前设备无法使用麦克风录音' : '当前环境不支持麦克风录音，请检查浏览器权限或改用 HTTPS 访问');
     cb.onEnd?.();
     return { stop: () => {} };
   }

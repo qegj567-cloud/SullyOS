@@ -117,7 +117,7 @@ import { tryAcquireMaintenanceLock, releaseMaintenanceLock, currentMaintenanceHo
 import { withSharedAssetLock } from './sharedAssetLock';
 import { startStepTrace } from './taskTrace';
 import { DEFAULT_SPACE_ID } from './userSpaces';
-import { IS_IOS_PACKAGE } from './iosPackage';
+import { IS_PACKAGED_APP } from './iosPackage';
 import type { AppearancePreset, ChatTheme, CharacterProfile, CustomCreatorPart, Emoji, GalleryImage, Message, SongSheet } from '../types';
 
 /** 本工具会写的表。守卫测试断言它 ⊆ blobGc 的 REF_SOURCE_STORES（转出的 Blob 必须在 GC 视野内）。 */
@@ -235,7 +235,7 @@ async function blobPoolSnapshot(): Promise<{ ids: string[]; bytes: number }> {
 async function collectOrphanImages(onChecking: (count: number) => void): Promise<OrphanGcOutcome> {
     const outcome: OrphanGcOutcome = { orphansDeleted: 0, orphanBytesFreed: 0, orphansUndecided: 0, orphanGcSkipped: null };
     if (mergeRewriteStarted) {
-        outcome.orphanGcSkipped = IS_IOS_PACKAGE ? '刚合并过重复图片，需重新打开 App 后再次点击才会清理' : '刚合并过重复图片，需在页面刷新后再次点击才会清理';
+        outcome.orphanGcSkipped = IS_PACKAGED_APP ? '刚合并过重复图片，需重新打开 App 后再次点击才会清理' : '刚合并过重复图片，需在页面刷新后再次点击才会清理';
         return outcome;
     }
     try {

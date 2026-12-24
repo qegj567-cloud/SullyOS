@@ -4,6 +4,7 @@ import { listUserSpaces, userSpaceSessionLock } from './userSpaces';
 import { retireCloudCharacter } from './amsgCloudRetirement';
 import { ActiveMsgStore } from './activeMsgStore';
 import { withSharedAssetLock } from './sharedAssetLock';
+import { DEVICE } from './platformWording';
 
 export async function transferSpaceCharacters(source: string, ids: string[], options: { chat?: boolean; memory?: boolean; remove?: boolean; skipMissingVoices?: boolean }) {
     if (options.skipMissingVoices && options.remove) throw new Error('跳过缺失录音时请取消「同时删除来源用户下的角色」');
@@ -33,7 +34,7 @@ export async function transferSpaceCharacters(source: string, ids: string[], opt
         } catch { return { copies, retained: true }; }
     };
     if (!options.remove) return run();
-    if (!navigator.locks?.request) throw new Error('此浏览器不支持安全删除来源，请取消删除选项后复制');
+    if (!navigator.locks?.request) throw new Error(`此${DEVICE}不支持安全删除来源，请取消删除选项后复制`);
     return navigator.locks.request(userSpaceSessionLock(source), { mode: 'exclusive', ifAvailable: true }, lock => {
         if (!lock) throw new Error('来源用户正在其他页面使用，请关闭该页面后重试');
         return run();

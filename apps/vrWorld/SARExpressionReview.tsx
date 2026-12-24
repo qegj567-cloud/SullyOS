@@ -5,6 +5,7 @@ import { dialogueSentences } from '../../utils/vrWorld/sarFamiliarity/dialogueTe
 import type { FamiliarityNpc, FamiliarityScene } from '../../utils/vrWorld/sarFamiliarity/types';
 import { exportExpressionEdits, resetExpressionEdit, writeExpressionEdit, type ExpressionEdit } from '../../utils/vrWorld/sarFamiliarity/expressionReview';
 import { SARPortrait } from './SARNpcArt';
+import { DEVICE } from '../../utils/platformWording';
 import './sar-expression-review.css';
 
 const LABELS: Record<SARExpression,string> = {normal:'平常',happy:'开心',curious:'好奇',embarrassed:'尴尬',serious:'认真',shy:'害羞',aboutaster:'回忆 Aster','Enduring Pain':'忍痛',avoidant:'回避',normal2:'平常 2',warm:'温柔',interested:'感兴趣',sad:'低落',sleeping:'困倦'};
@@ -56,7 +57,7 @@ export function SARExpressionReview({scene,nodeId,lineIndex,sentence,text,speake
             {error&&<p className="sar-expression-error" role="alert">{error}</p>}
             {!!choices?.length&&<details className="sar-expression-choices"><summary>选择回应 · {choices.length}</summary><div role="group" aria-label="校对中选择回应">{choices.map((choice,i)=><button type="button" key={i} onClick={choice.onSelect}>{choice.label}</button>)}</div></details>}
             <SARExpressionExport edits={edits}/>
-            <p className="sar-expression-footnote">自动保存在此浏览器。修改只作用于校对回顾，导出包含两人的全部修改。</p>
+            <p className="sar-expression-footnote">自动保存在此{DEVICE}。修改只作用于校对回顾，导出包含两人的全部修改。</p>
         </div>
     </aside>;
 }

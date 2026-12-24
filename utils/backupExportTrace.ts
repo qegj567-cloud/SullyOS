@@ -4,7 +4,7 @@
  */
 import { consumeTaskTrace, formatTraceBytes, openTaskTrace, traceFooter, type TaskTraceBase, type TaskTraceKind, type TraceStorage } from './taskTrace';
 import { rawSpaceStorage } from './userSpaces';
-import { IS_IOS_PACKAGE } from './iosPackage';
+import { PAGE, RELOAD } from './platformWording';
 
 export { formatTraceBytes };
 export const EXPORT_TRACE_KEY = 'sullyos_notice_export_progress_v1';
@@ -88,7 +88,7 @@ export function describeExportTrace(trace: ExportTrace): string {
 
 export const EXPORT_TRACE_KIND: TaskTraceKind<ExportTrace> = {
     key: EXPORT_TRACE_KEY, title: '上次备份导出未完成', source: '备份导出',
-    advice: IS_IOS_PACKAGE ? '导出过程中 App 可能被系统关闭。请复制下方技术详情中的日志并发送给开发者；重新导出前，建议先重新打开 App。' : '导出过程中页面可能被系统关闭。请复制下方技术详情中的日志并发送给开发者；重新导出前，建议先刷新页面。',
+    advice: `导出过程中${PAGE}可能被系统关闭。请复制下方技术详情中的日志并发送给开发者；重新导出前，建议先${RELOAD.trim()}。`,
     describe: describeExportTrace,
 };
 

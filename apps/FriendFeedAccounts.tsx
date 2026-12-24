@@ -4,7 +4,7 @@ import FriendFeedCharacterPicker, {FriendFeedGroupedList} from './FriendFeedGrou
 import {createLocalId} from '../utils/localId.js';
 import type {FriendFeedSettings, FriendIdentity} from '../utils/friendFeedSettings';
 import FriendFeedUserAccounts from './FriendFeedUserAccounts';
-import {packageHas} from '../utils/iosPackage';
+import { packageHas } from '../utils/iosPackage';
 
 const tags = (text: string) => text.split(/[,，、\n]/).map(t => t.trim()).filter(Boolean).slice(0, 8);
 export default function FriendFeedAccounts({value, onChange, characters, groups = [], disabled, section}: {
@@ -58,7 +58,7 @@ export default function FriendFeedAccounts({value, onChange, characters, groups 
                 </fieldset>)}
                 <button className="ff-setting-button ff-setting-secondary" type="button" disabled={disabled || identity.accounts.length >= 3}
                     onClick={() => update({accounts: [...identity.accounts, {id: createLocalId(), name: `未命名账号 ${identity.accounts.length + 1}`, purpose: '', tags: []}]})}>添加小号 · {identity.accounts.length}/3</button>
-                <p className="friend-feed-settings-hint">小号是本地社交身份，不会注册真实微博账号。移除小号保留已发布内容和记忆。</p>
+                <p className="friend-feed-settings-hint">小号是本地社交身份{packageHas('weibo')&&'，不会注册真实微博账号'}。移除小号保留已发布内容和记忆。</p>
                 <p className="friend-feed-settings-hint">相同标签即为共同话题，例如摄影、咖啡、夜猫子。评论区优先抽取联系人或同话题角色；同话题不代表已经认识，也不会隔离首页。路人仍只从本次抽中角色的上下文衍生，或作为纯陌生网友出现。</p>
             </>}
         </section>}

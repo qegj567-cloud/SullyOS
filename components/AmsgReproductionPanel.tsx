@@ -7,11 +7,12 @@ import { listDiagnosticRuns, updateDiagnosticRun, type DiagnosticRun } from '../
 import { shareOrDownloadBlob } from '../utils/shareExport';
 import ApiSlotEditor from './settings/ApiSlotEditor';
 import { resolveEffectiveSlot } from '../utils/apiSlots';
+import { IS_PACKAGED_APP } from '../utils/iosPackage';
 
 const field = 'w-full min-w-0 bg-white border border-slate-200/60 rounded-xl px-3 py-2.5 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-primary/30';
 const button = 'px-3 py-2.5 rounded-xl text-xs font-bold active:scale-95 transition-transform disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40';
 const statusLabel = { preparing: '准备中', scheduled: '已安排', uncertain: '未确认是否已安排', failed: '安排失败', cancelled: '已取消' };
-const scenarioLabel = { background: '切到其他应用', locked: '锁屏', closed: '关闭浏览器', foreground: '留在前台' };
+const scenarioLabel = { background: '切到其他应用', locked: '锁屏', closed: IS_PACKAGED_APP ? '关闭 App' : '关闭浏览器', foreground: '留在前台' };
 const observations = [['banner', '已弹出'], ['center-only', '仅在通知中心'], ['none', '未看到']] as const;
 // 一条消息从云端到你眼前要走的路，按先后排。
 const stages = [
@@ -45,7 +46,7 @@ export default function AmsgReproductionPanel({ apiConfig, apiPresets }: { apiCo
     return next;
   };
   useEffect(() => {
-    void refreshLocal().catch(() => setNotice('无法读取本机的测试记录，请检查浏览器存储是否可用。'));
+    void refreshLocal().catch(() => setNotice(`无法读取本机的测试记录，请检查${IS_PACKAGED_APP ? '设备剩余空间' : '浏览器存储是否可用'}。`));
     const visible = () => { if (document.visibilityState === 'visible') void refreshLocal().catch(() => {}); };
     document.addEventListener('visibilitychange', visible);
     return () => document.removeEventListener('visibilitychange', visible);

@@ -18,6 +18,7 @@ import { getProxyWorkerUrl } from './proxyWorker';
 import { getVideoParseKey } from './videoParser';
 import { getFirecrawlApiKey, scrapeWebpageWithFirecrawl } from './firecrawl';
 import { formatUnknownError } from './errorSelfCheck';
+import { DEVICE } from './platformWording';
 
 // sfworker：项目自带的通用代理 Worker（小红书签名 / 网易云 weapi / Brave 搜索 / WebDAV /
 // 网页抓取都走它，代码见 worker/index.js）。地址走中心配置 utils/proxyWorker.ts，
@@ -502,7 +503,7 @@ export async function extractWebpageContent(url: string): Promise<ExtractedWebpa
     } catch (directErr) {
       const directMsg = formatUnknownError(directErr, '直连抓取失败');
       if (upstreamFailures.length > 0) {
-        throw new Error(`${upstreamFailures.join('；')}（浏览器直连兜底亦失败：${directMsg}）`);
+        throw new Error(`${upstreamFailures.join('；')}（${DEVICE}直连兜底亦失败：${directMsg}）`);
       }
       throw directErr;
     }
