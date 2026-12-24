@@ -5740,7 +5740,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       const onOutdatedCustomApps = (names: string[]) => { outdatedApps.push(...names.filter(name => !outdatedApps.includes(name))); };
       const reportDamagedAssets = () => {
           if (damagedAssets.length) console.warn('[backup] 备份包里已损坏、恢复时跳过的素材:', damagedAssets.map(item => item.id));
-          saveRestoreDamagedAssets(damagedAssets, localStorage, outdatedApps);
+          // 整套不带自定义 App 的构建更新后也用不了，不提示；App 的数据恢复与否都有日志
+          saveRestoreDamagedAssets(damagedAssets, localStorage, packageHas('customApps') ? outdatedApps : []);
       };
 
       // 两条用户空间路径共用：写库前一刻才记标记；迁入为新用户失败时新空间已删干净，本机数据原样，标记随之清掉。
