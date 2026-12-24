@@ -341,8 +341,8 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
 
       {setupMode === 'import' && !calibratingTouch && !author.draft && (
         <div className="mx-4 mt-3 shrink-0 border-l-4 border-fuchsia-300 bg-fuchsia-300/10 px-3 py-2.5" data-testid="live2d-wardrobe-onboarding">
-          <div className="flex items-center gap-2 text-[11px] font-semibold text-fuchsia-100"><TShirt size={15} weight="fill" /> 哪些按键会切换服装？</div>
-          <p className="mt-1 text-[9px] leading-relaxed text-white/48">请先点击左侧播放按钮确认效果，再勾选「加入衣橱」。服装动作固定为仅手动，AI 无法查看或替换。</p>
+          <div className="flex items-center gap-2 text-xs font-semibold text-fuchsia-100"><TShirt size={15} weight="fill" /> 哪些按键会切换服装？</div>
+          <p className="mt-1 text-xs leading-relaxed text-white/60">请先点击左侧播放按钮确认效果，再勾选「加入衣橱」。服装动作固定为仅手动，AI 无法查看或替换。</p>
         </div>
       )}
 
@@ -358,7 +358,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
               {settingsPanelOpen ? <ArrowsOutSimple size={17} aria-hidden /> : <><ArrowsInSimple size={17} aria-hidden />返回调节</>}
             </button>
           </div>}
-          {(loading || (!calibratingTouch && !author.draft)) && <div className="pointer-events-none absolute left-3 top-3 rounded-full border border-white/10 bg-black/35 px-2.5 py-1 text-[9px] text-white/55 backdrop-blur-md">
+          {(loading || (!calibratingTouch && !author.draft)) && <div className="pointer-events-none absolute left-3 top-3 rounded-full border border-white/10 bg-black/35 px-2.5 py-1 text-xs text-white/70 backdrop-blur-md">
             {loading
               ? loadingStage
               : settingsPage === 'actions' && customDraft
@@ -368,23 +368,23 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
           {settingsPage === 'actions' && customDraft && !loading && (
             <div className="absolute inset-x-3 bottom-3 flex items-end justify-between gap-3">
               <div className="min-w-0 rounded-2xl border border-white/10 bg-black/55 px-3 py-2 backdrop-blur-md">
-                <div className="text-[9px] font-medium text-emerald-200/80">
+                <div className="text-[11px] font-medium text-emerald-200/80">
                   {focusedSemantics ? `${focusedSemantics.areaLabel} · ${focusedSemantics.label}` : '动作预览'}
                 </div>
-                <div className="mt-0.5 max-w-[52vw] truncate text-[9px] text-white/45">
+                <div className="mt-0.5 max-w-[52vw] line-clamp-2 text-xs text-white/60">
                   {focusedSemantics?.description || '添加参数后，拖动滑杆即可观察模型变化。'}
                 </div>
               </div>
               <div className="flex shrink-0 rounded-full border border-white/10 bg-black/55 p-1 backdrop-blur-md">
                 <button
                   onClick={() => chooseDraftPose(false)}
-                  className={`rounded-full px-2.5 py-1 text-[9px] transition ${showTargetPreview ? 'text-white/40' : 'bg-white/15 text-white'}`}
+                  className={`relative before:absolute before:-inset-y-2 before:inset-x-0 before:content-[''] rounded-full px-2.5 py-1 text-xs transition ${showTargetPreview ? 'text-white/60' : 'bg-white/15 text-white'}`}
                 >
                   原始
                 </button>
                 <button
                   onClick={() => chooseDraftPose(true)}
-                  className={`rounded-full px-2.5 py-1 text-[9px] transition ${showTargetPreview ? 'bg-emerald-400/20 text-emerald-100' : 'text-white/40'}`}
+                  className={`relative before:absolute before:-inset-y-2 before:inset-x-0 before:content-[''] rounded-full px-2.5 py-1 text-xs transition ${showTargetPreview ? 'bg-emerald-400/20 text-emerald-100' : 'text-white/60'}`}
                 >
                   目标
                 </button>
@@ -396,11 +396,11 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
             <button type="button" onClick={() => setPreviewAction({ id: previewAction.id, nonce: Date.now() + Math.random() })}>重试播放</button>
           </div>}
           {previewError && (
-            <div className="absolute inset-x-3 bottom-3 rounded-xl border border-rose-300/20 bg-rose-950/85 px-3 py-2 text-[10px] text-rose-100">
+            <div className="absolute inset-x-3 bottom-3 rounded-xl border border-rose-300/20 bg-rose-950/85 px-3 py-2 text-xs text-rose-100">
               <span className="line-clamp-3 break-all">{previewError}</span>
               <button
                 onClick={() => { setPreviewError(''); setLoading(true); setLoadingStage('正在重新加载模型…'); setPreviewRetryKey(key => key + 1); }}
-                className="mt-1.5 rounded-full border border-rose-200/30 bg-rose-400/15 px-2.5 py-1 text-[10px] font-medium text-rose-50 active:scale-95"
+                className="relative before:absolute before:-inset-x-1 before:-inset-y-2 before:content-[''] mt-1.5 rounded-full border border-rose-200/30 bg-rose-400/15 px-2.5 py-1 text-xs font-medium text-rose-50 active:scale-95"
               >
                 重新加载
               </button>
@@ -429,17 +429,17 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
         <div className="min-h-0 overflow-y-auto p-3 no-scrollbar">
       <div className="rounded-2xl border border-white/10 bg-white/[0.04] px-3 py-2.5">
         <div className="mb-2 flex items-center justify-between">
-          <span className="text-[10px] font-medium text-white/65">镜头构图</span>
+          <span className="text-xs font-medium text-white/65">镜头构图</span>
           <div className="flex items-center gap-1.5">
             <button
               onClick={() => setFraming({ scale: 3.4, offsetX: 0, offsetY: 1.12 })}
-              className="rounded-full border border-white/10 bg-white/[0.05] px-2 py-1 text-[9px] text-white/55"
+              className="rounded-full border border-white/10 bg-white/[0.05] px-2 py-1 text-xs text-white/70"
             >近景</button>
             <button
               onClick={() => setFraming({ scale: 5.4, offsetX: 0, offsetY: 2.15 })}
-              className="rounded-full border border-violet-300/20 bg-violet-400/10 px-2 py-1 text-[9px] text-violet-200"
+              className="rounded-full border border-violet-300/20 bg-violet-400/10 px-2 py-1 text-xs text-violet-200"
             >贴脸</button>
-            <button onClick={() => setFraming(defaultFraming)} className="px-1 text-[9px] text-white/35">恢复默认</button>
+            <button onClick={() => setFraming(defaultFraming)} className="px-1 text-xs text-white/60">恢复默认</button>
           </div>
         </div>
         {([
@@ -447,7 +447,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
           { key: 'offsetX' as const, label: '左右', min: -1.4, max: 1.4, step: 0.01, display: `${Math.round(framing.offsetX * 100)}` },
           { key: 'offsetY' as const, label: '上下', min: -3.2, max: 3.2, step: 0.01, display: `${Math.round(framing.offsetY * 100)}` },
         ]).map(control => (
-          <label key={control.key} className="grid grid-cols-[2.2rem_1fr_2.8rem] items-center gap-2 py-1 text-[9px] text-white/40">
+          <label key={control.key} className="grid grid-cols-[2.2rem_1fr_2.8rem] items-center gap-2 py-1 text-xs text-white/60">
             <span>{control.label}</span>
             <input
               type="range"
@@ -474,27 +474,27 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
         <button
           onClick={() => openCustomDraft()}
           disabled={!modelParameters.length}
-          className="shrink-0 inline-flex items-center gap-1 rounded-full border border-emerald-300/25 bg-emerald-400/10 px-2.5 py-1 text-[10px] text-emerald-200 disabled:opacity-35"
+          className="shrink-0 inline-flex items-center gap-1 rounded-full border border-emerald-300/25 bg-emerald-400/10 px-2.5 py-1 text-xs text-emerald-200 disabled:opacity-35"
           title={modelParameters.length ? '自建一组参数动作，与 VTube Studio 类似' : '模型加载完成后可用'}
         >
           <Plus size={10} weight="bold" /> 参数动作
         </button>
-        <span className="shrink-0 rounded-full bg-violet-400/15 px-2.5 py-1 text-[10px] text-violet-200">AI {counts.ai}</span>
-        <span className="shrink-0 rounded-full bg-sky-400/15 px-2.5 py-1 text-[10px] text-sky-200">手动 {counts.manual}</span>
-        <span className="shrink-0 rounded-full bg-rose-400/15 px-2.5 py-1 text-[10px] text-rose-200">禁用 {counts.blocked}</span>
-        <span className="shrink-0 rounded-full bg-fuchsia-400/15 px-2.5 py-1 text-[10px] text-fuchsia-100">衣橱 {counts.wardrobe}</span>
+        <span className="shrink-0 rounded-full bg-violet-400/15 px-2.5 py-1 text-[11px] text-violet-200">AI {counts.ai}</span>
+        <span className="shrink-0 rounded-full bg-sky-400/15 px-2.5 py-1 text-[11px] text-sky-200">手动 {counts.manual}</span>
+        <span className="shrink-0 rounded-full bg-rose-400/15 px-2.5 py-1 text-[11px] text-rose-200">禁用 {counts.blocked}</span>
+        <span className="shrink-0 rounded-full bg-fuchsia-400/15 px-2.5 py-1 text-[11px] text-fuchsia-100">衣橱 {counts.wardrobe}</span>
         <span className="min-w-4 flex-1" />
-        <button onClick={() => setActions(current => current.map(action => ({ ...action, permission: 'manual' })))} className="shrink-0 text-[10px] text-white/45">全部仅手动</button>
-        <button onClick={() => setActions(current => current.map(action => action.wardrobe ? { ...action, permission: 'manual' } : { ...action, permission: 'blocked' }))} className="shrink-0 text-[10px] text-rose-300/65">其余禁用</button>
+        <button onClick={() => setActions(current => current.map(action => ({ ...action, permission: 'manual' })))} className="shrink-0 text-xs text-white/60">全部仅手动</button>
+        <button onClick={() => setActions(current => current.map(action => action.wardrobe ? { ...action, permission: 'manual' } : { ...action, permission: 'blocked' }))} className="shrink-0 text-xs text-rose-300/80">其余禁用</button>
       </OverflowRow>
 
-      <p className="shrink-0 px-3 pb-2 text-[9px] leading-relaxed text-white/35">
+      <p className="shrink-0 px-3 pb-2 text-xs leading-relaxed text-white/60">
         衣橱动作始终只允许用户手动切换；其余模型表情和非待机动作可按权限交给 AI。
       </p>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 no-scrollbar">
         {!actions.length ? (
-          <div className="rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-8 text-center text-sm text-white/45">
+          <div className="rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-8 text-center text-sm text-white/60">
             model3.json 未声明 Motions 或 Expressions；基础眼神、呼吸和口型仍可使用。
           </div>
         ) : (
@@ -512,7 +512,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
                   </button>
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-sm text-white/85">{action.name}</div>
-                    <div className="mt-0.5 truncate text-[9px] text-white/30">
+                    <div className="mt-0.5 truncate text-[11px] text-white/60">
                       {action.authoredMotion ? ['AI 动作', authoredMotionDuration(action)].filter(Boolean).join(' · ') : action.kind === 'motion'
                         ? `动作 · ${action.group || 'Motion'} #${(action.index ?? 0) + 1}`
                         : action.kind === 'params'
@@ -527,14 +527,14 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
                     <div className="flex shrink-0 items-center gap-1">
                       <button
                         onClick={() => action.authoredMotion ? openAuthor(action) : openCustomDraft({ id: action.id, name: action.name, params: [...(action.params || [])] })}
-                        className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/[0.05] text-white/55 active:scale-90"
+                        className="flex h-8 w-10 items-center justify-center rounded-full border border-white/10 bg-white/[0.05] text-white/55 active:scale-90"
                         aria-label={`编辑 ${action.name}`}
                       >
                         <PencilSimple size={12} weight="bold" />
                       </button>
                       <button
                         onClick={() => action.authoredMotion ? void removeAuthored(action) : setActions(current => current.filter(item => item.id !== action.id))}
-                        className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/[0.05] text-rose-300/70 active:scale-90"
+                        className="flex h-8 w-10 items-center justify-center rounded-full border border-white/10 bg-white/[0.05] text-rose-300/70 active:scale-90"
                         aria-label={`删除 ${action.name}`}
                       >
                         <Trash size={12} weight="bold" />
@@ -545,7 +545,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
                 <button
                   type="button"
                   onClick={() => toggleWardrobe(action.id)}
-                  className={`mt-2.5 flex w-full items-center justify-between border px-3 py-2 text-left text-[10px] transition active:scale-[.99] ${action.wardrobe ? 'border-fuchsia-300/35 bg-fuchsia-300/15 text-fuchsia-100' : 'border-white/8 bg-black/15 text-white/42'}`}
+                  className={`mt-2.5 flex w-full items-center justify-between border px-3 py-2 text-left text-xs transition active:scale-[.99] ${action.wardrobe ? 'border-fuchsia-300/35 bg-fuchsia-300/15 text-fuchsia-100' : 'border-white/8 bg-black/15 text-white/60'}`}
                 >
                   <span className="flex items-center gap-2"><TShirt size={13} weight={action.wardrobe ? 'fill' : 'regular'} /> {action.wardrobe ? '已加入真·衣橱' : '这是服装切换动作'}</span>
                   <span>{action.wardrobe ? '仅手动' : '加入'}</span>
@@ -554,7 +554,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
                   <button
                     type="button"
                     onClick={() => { setActiveWardrobeActionId(action.id); setPreviewAction(null); }}
-                    className={`mt-1.5 flex w-full items-center justify-between border px-3 py-2 text-left text-[10px] ${activeWardrobeActionId === action.id ? 'border-emerald-300/35 bg-emerald-300/15 text-emerald-100' : 'border-white/8 bg-black/15 text-white/42'}`}
+                    className={`mt-1.5 flex w-full items-center justify-between border px-3 py-2 text-left text-xs ${activeWardrobeActionId === action.id ? 'border-emerald-300/35 bg-emerald-300/15 text-emerald-100' : 'border-white/8 bg-black/15 text-white/60'}`}
                   >
                     <span>导入完成后默认使用此服装</span>
                     <span>{activeWardrobeActionId === action.id ? '当前默认' : '设为默认'}</span>
@@ -569,7 +569,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
                         data-live2d-permission={value}
                         onClick={() => setPermission(action.id, value)}
                         disabled={Boolean(action.wardrobe && value !== 'manual')}
-                        className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[10px] transition disabled:cursor-not-allowed disabled:opacity-20 ${selected ? 'text-white' : 'text-white/35'}`}
+                        className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-xs transition disabled:cursor-not-allowed disabled:opacity-20 ${selected ? 'text-white' : 'text-white/60'}`}
                         style={selected ? { background: value === 'blocked' ? 'rgba(244,63,94,.24)' : `${accentColor}44`, boxShadow: `inset 0 0 0 1px ${value === 'blocked' ? 'rgba(251,113,133,.32)' : `${accentColor}66`}` } : undefined}
                       >
                         <Icon size={11} weight={selected ? 'fill' : 'regular'} /> {label}
@@ -586,9 +586,9 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
         ) : (
         <fieldset disabled={savingParameter} className="live2d-settings-draft min-h-0 min-w-0 flex flex-1 flex-col" aria-label="动作实验台">
           <div className="shrink-0 border-b border-white/10 px-4 pb-3 pt-3">
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2">
               <div className="min-w-0 flex-1">
-                <div className="text-[9px] font-medium tracking-[0.18em] text-emerald-200/55">动作实验台</div>
+                <div className="text-[11px] font-medium tracking-[0.18em] text-emerald-200/80">动作实验台</div>
                 <input
                   value={customDraft.name}
                   onChange={event => setCustomDraft(current => current ? { ...current, name: event.target.value } : current)}
@@ -600,19 +600,19 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
               <button
                 onClick={previewDraft}
                 disabled={!customDraft.params.length}
-                className="flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.06] px-3 text-[10px] text-white/70 transition active:scale-95 disabled:opacity-35"
+                className="flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.06] px-3 text-xs text-white/70 transition active:scale-95 disabled:opacity-35"
               >
                 <Play size={11} weight="fill" /> 播放过渡
               </button>
               <button
                 onClick={() => void cancelDraft()}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.05] text-white/55 active:scale-90"
+                className="flex h-9 w-10 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.05] text-white/55 active:scale-90"
                 aria-label="退出动作实验台"
               >
                 <X size={15} weight="bold" />
               </button>
             </div>
-            <div className="mt-2 flex items-center justify-between text-[9px] text-white/35">
+            <div className="mt-2 flex items-center justify-between text-xs text-white/60">
               <span>拖动滑杆可预览目标姿势</span>
               <span className="tabular-nums">{customDraft.params.length} 项参数</span>
             </div>
@@ -622,11 +622,11 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
             {!customDraft.params.length ? (
               <div className="flex h-full min-h-32 flex-col items-center justify-center text-center">
                 <div className="text-sm font-medium text-white/70">此动作暂无变化</div>
-                <div className="mt-1 max-w-64 text-[10px] leading-relaxed text-white/35">添加一个参数，角色会立即停在目标姿势供你观察。</div>
+                <div className="mt-1 max-w-72 text-xs leading-relaxed text-white/60">添加一个参数，角色会立即停在目标姿势供你观察。</div>
                 <button
                   onClick={addDraftParam}
                   disabled={!modelParameters.length}
-                  className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-emerald-300/20 bg-emerald-400/10 px-4 py-2 text-[11px] text-emerald-100 disabled:opacity-35"
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-emerald-300/20 bg-emerald-400/10 px-4 py-2 text-xs text-emerald-100 disabled:opacity-35"
                 >
                   <Plus size={12} weight="bold" /> 添加第一个变化
                 </button>
@@ -649,19 +649,19 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
                   <div className="flex items-start gap-3">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <span className="rounded-full bg-emerald-400/10 px-2 py-0.5 text-[9px] font-medium text-emerald-200/80">
+                        <span className="rounded-full bg-emerald-400/10 px-2 py-0.5 text-[11px] font-medium text-emerald-200/80">
                           {semantics.areaLabel}
                         </span>
                         <span className="text-[13px] font-medium text-white/90">{semantics.label}</span>
                       </div>
-                      <p className="mt-1 text-[10px] leading-relaxed text-white/40">{semantics.description}</p>
+                      <p className="mt-1 text-xs leading-relaxed text-white/60">{semantics.description}</p>
                     </div>
-                    <span className="shrink-0 rounded-md bg-black/25 px-2 py-1 font-mono text-[8px] text-white/28">
+                    <span className="min-w-0 max-w-[35%] truncate rounded-md bg-black/25 px-2 py-1 font-mono text-[10px] text-white/60">
                       {param.id}
                     </span>
                     <button
                       onClick={() => setCustomDraft(current => current ? { ...current, params: current.params.filter((_, i) => i !== index) } : current)}
-                      className="flex h-7 w-7 shrink-0 items-center justify-center text-rose-300/55 active:scale-90"
+                      className="flex h-7 w-10 shrink-0 items-center justify-center text-rose-300/55 active:scale-90"
                       aria-label={`移除${semantics.label}`}
                     >
                       <Trash size={12} weight="bold" />
@@ -680,7 +680,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
                       setFocusedParamId(event.target.value);
                       setShowTargetPreview(true);
                     }}
-                    className="mt-3 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-[10px] text-white/65 [color-scheme:dark] [&_option]:bg-[#12101b] [&_option]:text-white [&>optgroup]:bg-[#12101b] [&>optgroup]:text-white/70 outline-none"
+                    className="mt-3 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-xs text-white/65 [color-scheme:dark] [&_option]:bg-[#12101b] [&_option]:text-white [&>optgroup]:bg-[#12101b] [&>optgroup]:text-white/70 outline-none"
                   >
                     {!meta && <option value={param.id}>{param.id}</option>}
                     {groupedParameters.map(group => (
@@ -719,14 +719,14 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
                         className="relative z-10 h-1 w-full accent-emerald-400"
                       />
                     </div>
-                    <div className="mt-1.5 flex items-center justify-between text-[9px]">
-                      <span className="text-white/38">{semantics.negativeLabel} · {min.toFixed(2)}</span>
-                      <span className="text-white/38">{semantics.positiveLabel} · {max.toFixed(2)}</span>
+                    <div className="mt-1.5 flex items-center justify-between text-[11px]">
+                      <span className="text-white/60">{semantics.negativeLabel} · {min.toFixed(2)}</span>
+                      <span className="text-white/60">{semantics.positiveLabel} · {max.toFixed(2)}</span>
                     </div>
                     <div className="mt-2 flex items-center justify-between">
-                      <span className="text-[10px] tabular-nums text-emerald-100/75">
+                      <span className="text-[11px] tabular-nums text-emerald-100/75">
                         目标 {param.value.toFixed(2)}
-                        <span className="ml-2 text-white/28">默认 {defaultValue.toFixed(2)}</span>
+                        <span className="ml-2 text-white/60">默认 {defaultValue.toFixed(2)}</span>
                       </span>
                       <button
                         onClick={() => {
@@ -734,7 +734,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
                           setFocusedParamId(param.id);
                           setShowTargetPreview(true);
                         }}
-                        className="text-[9px] text-white/38 active:text-white/70"
+                        className="text-xs text-white/60 active:text-white/70"
                       >
                         回到默认
                       </button>
@@ -748,7 +748,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
               <button
                 onClick={addDraftParam}
                 disabled={!modelParameters.length}
-                className="my-4 flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-white/12 py-2.5 text-[10px] text-white/45 disabled:opacity-35"
+                className="my-4 flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-white/12 py-2.5 text-xs text-white/60 disabled:opacity-35"
               >
                 <Plus size={11} weight="bold" /> 继续添加部位
               </button>

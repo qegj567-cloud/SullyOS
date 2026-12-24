@@ -2202,7 +2202,7 @@ function parseNoticeTarget(raw) {
   } catch {
     return null;
   }
-  if (kind === "date") return { kind, charId };
+  if (kind === "date" || kind === "dream" || kind === "schedule") return { kind, charId };
   if (kind === "friend-feed") return { kind, charId, ...place ? { postId: place } : {} };
   return kind === "check-phone" && place ? { kind, charId, type: place } : null;
 }
@@ -16237,7 +16237,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 }
 
 // utils/amsgBundleVersion.ts
-var AMSG_BUNDLE_VERSION = "2026-12-24.4";
+var AMSG_BUNDLE_VERSION = "2026-12-24.5";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {

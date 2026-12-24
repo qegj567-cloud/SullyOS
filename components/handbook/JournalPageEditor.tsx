@@ -123,7 +123,7 @@ const JournalPageEditor: React.FC<Props> = ({
                     </div>
                     <button
                         onClick={onClose}
-                        className="w-8 h-8 flex items-center justify-center rounded-full active:scale-95 transition shrink-0"
+                        className="relative before:absolute before:-inset-1 before:content-[''] w-8 h-8 flex items-center justify-center rounded-full active:scale-95 transition shrink-0"
                         style={{ background: 'rgba(253,246,231,0.8)', color: PAPER_TONES.ink }}
                     >
                         <X className="w-4 h-4" weight="bold" />
@@ -138,7 +138,7 @@ const JournalPageEditor: React.FC<Props> = ({
                         <>
                             <div className="flex items-center gap-1.5 mb-2 overflow-x-auto no-scrollbar">
                                 <span
-                                    className="text-[10px] tracking-widest shrink-0 mr-1"
+                                    className="text-xs tracking-widest shrink-0 mr-1"
                                     style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}
                                 >
                                     ◆ 纸
@@ -150,7 +150,7 @@ const JournalPageEditor: React.FC<Props> = ({
                                         <button
                                             key={opt.kind}
                                             onClick={() => setDraftPaper(opt.kind)}
-                                            className="shrink-0 flex flex-col items-center active:scale-95 transition"
+                                            className="px-1 py-1 shrink-0 flex flex-col items-center active:scale-95 transition"
                                         >
                                             <div
                                                 className="rounded"
@@ -162,10 +162,10 @@ const JournalPageEditor: React.FC<Props> = ({
                                                 }}
                                             />
                                             <span
-                                                className="text-[8px] mt-0.5"
+                                                className="text-[11px] mt-0.5"
                                                 style={{
                                                     ...CUTE_STACK,
-                                                    color: active ? PAPER_TONES.accentLavender : PAPER_TONES.inkFaint,
+                                                    color: active ? PAPER_TONES.ink : PAPER_TONES.inkSoft,
                                                 }}
                                             >
                                                 {opt.label}
@@ -204,9 +204,9 @@ const JournalPageEditor: React.FC<Props> = ({
                                             className="mb-1"
                                             style={{
                                                 ...MONO_STACK,
-                                                fontSize: 9,
+                                                fontSize: 11,
                                                 letterSpacing: '0.2em',
-                                                color: PAPER_TONES.inkFaint,
+                                                color: PAPER_TONES.inkSoft,
                                             }}
                                         >
                                             {f.time}
@@ -265,7 +265,7 @@ const JournalPageEditor: React.FC<Props> = ({
                                 style={{
                                     ...CUTE_STACK,
                                     background: PAPER_TONES.accentBlush,
-                                    color: '#fff',
+                                    color: PAPER_TONES.ink,
                                     boxShadow: '0 1px 3px rgba(122,90,114,0.18)',
                                 }}
                             >
@@ -278,7 +278,7 @@ const JournalPageEditor: React.FC<Props> = ({
                                 onClick={() => setEditing(true)}
                                 className="flex-1 px-3 py-2 rounded-full text-[12px] active:scale-95 transition flex items-center justify-center gap-1.5"
                                 style={{
-                                    ...CUTE_STACK, color: '#fff',
+                                    ...CUTE_STACK, color: PAPER_TONES.ink,
                                     background: PAPER_TONES.accentBlush,
                                     boxShadow: '0 1px 3px rgba(122,90,114,0.18)',
                                 }}
@@ -316,7 +316,7 @@ const JournalPageEditor: React.FC<Props> = ({
                             </button>
                             <button
                                 onClick={onDelete}
-                                className="px-3 py-2 rounded-full text-[12px] active:scale-95 transition flex items-center gap-1.5"
+                                className="relative before:absolute before:-inset-y-1 before:inset-x-0 before:content-[''] px-3 py-2 rounded-full text-[12px] active:scale-95 transition flex items-center gap-1.5"
                                 style={{
                                     ...CUTE_STACK, color: '#c4708a',
                                     background: '#fff', border: `1.5px solid #f5d0d8`,

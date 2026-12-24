@@ -252,7 +252,7 @@ const CompanionWardrobeDrawer: React.FC<CompanionWardrobeDrawerProps> = ({
             <button type="button" onClick={onImportOutfit} disabled={importBusy}><UploadSimple weight="bold" /> {importBusy ? '正在导入…' : `导入更多${staticSource === 'upload' ? '图片' : modelOutfits[0]?.format === 'vrm' ? ' VRM' : ' Live2D'}`}</button>
           )}
           <button type="button" onClick={onManageActions}><Gear weight="bold" /> {staticSource === 'date' ? '管理见面立绘' : staticMode ? '更换静态图片' : '管理服装动作'}</button>
-          <small>{staticSource === 'date' ? 'DATE SPRITES · 5 EXPRESSIONS' : staticMode ? 'STATIC IMAGE · PNG / GIF · 长按删除' : 'WARDROBE ACTIONS · USER ONLY · 长按删除'}</small>
+          {staticSource !== 'date' && <small>长按可删除</small>}
         </footer>
       </section>
 
@@ -262,10 +262,10 @@ const CompanionWardrobeDrawer: React.FC<CompanionWardrobeDrawerProps> = ({
           <div className="relative w-full max-w-[22rem] border p-4 shadow-2xl">
             <div className="flex items-center gap-2 text-[12px] font-semibold"><Trash size={16} weight="bold" /> 从衣橱删除？</div>
             <div className="mt-2 break-all text-[13px] font-medium">{pendingDelete.name}</div>
-            <div className="mt-1 text-[9px] leading-relaxed opacity-60">{pendingDelete.detail}</div>
+            <div className="mt-1 text-xs leading-relaxed opacity-85">{pendingDelete.detail}</div>
             <div className="mt-4 grid grid-cols-2 gap-2">
-              <button type="button" disabled={deleteBusy} onClick={() => setPendingDelete(null)} className="border px-3 py-2 text-[10px]">取消</button>
-              <button type="button" disabled={deleteBusy} onClick={() => { void confirmDelete(); }} className="border border-rose-300/45 bg-rose-500/18 px-3 py-2 text-[10px] text-rose-100">{deleteBusy ? '正在删除…' : '确认删除'}</button>
+              <button type="button" disabled={deleteBusy} onClick={() => setPendingDelete(null)} className="border px-3 py-2 text-xs">取消</button>
+              <button type="button" disabled={deleteBusy} onClick={() => { void confirmDelete(); }} className="border border-rose-300/45 bg-rose-500/18 px-3 py-2 text-xs text-rose-100">{deleteBusy ? '正在删除…' : '确认删除'}</button>
             </div>
           </div>
         </div>

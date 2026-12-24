@@ -222,7 +222,7 @@ const MoodSlot: React.FC<{
                 <div style={{
                     display: 'inline-block', marginTop: 4,
                     fontSize: 10, padding: '1px 6px', borderRadius: 8,
-                    background: pal.accent, color: '#fff',
+                    background: pal.border, color: pal.ink,
                 }}>
                     #{payload.tag}
                 </div>
@@ -255,14 +255,14 @@ const PhotoSlot: React.FC<{
             }}>
                 {!src && (
                     <div className="absolute inset-0 flex items-center justify-center" style={{
-                        ...HANDWRITTEN_STACK, fontSize: 11, color: PAPER_TONES.inkFaint,
+                        ...HANDWRITTEN_STACK, fontSize: 11, color: PAPER_TONES.inkSoft,
                     }}>
                         贴一张今日照片
                     </div>
                 )}
             </div>
             <div className="mt-1 text-center" style={{
-                ...HANDWRITTEN_STACK, fontSize: 11, color: PAPER_TONES.ink, lineHeight: 1.3,
+                ...HANDWRITTEN_STACK, fontSize: 12, color: PAPER_TONES.ink, lineHeight: 1.3,
             }}>
                 {caption}
             </div>
@@ -300,7 +300,7 @@ const StickyReactionSlot: React.FC<{
             }}>
                 {text}
             </div>
-            <div className="text-right mt-1"><AuthorTag name={authorName} color={pal.accent} small /></div>
+            <div className="text-right mt-1"><AuthorTag name={authorName} color={pal.ink} small /></div>
         </div>
     );
 };
@@ -319,7 +319,7 @@ const CornerNoteSlot: React.FC<{ text: string; authorName: string; seed: string 
                 {text}
             </span>
             <span style={{
-                ...HANDWRITTEN_STACK, fontSize: 9.5, color, opacity: 0.55,
+                ...HANDWRITTEN_STACK, fontSize: 10, color, opacity: 0.8,
                 display: 'block', textAlign: 'right', marginTop: 1,
             }}>
                 — {authorName}

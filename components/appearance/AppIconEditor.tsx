@@ -181,7 +181,7 @@ const PwaAppIconEditor: React.FC = () => {
           {currentValue && (
             <button
               onClick={() => void handleReset()}
-              className="text-xs text-red-600 hover:text-red-700 mt-1"
+              className="relative before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] text-xs text-red-600 hover:text-red-700 mt-1"
               disabled={processing}
             >
               重置为默认

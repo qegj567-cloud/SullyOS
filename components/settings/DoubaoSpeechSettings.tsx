@@ -61,5 +61,5 @@ export function DoubaoSpeechSettings({ form, save, beforeTest }: {
 }
 
 function ExternalLink({ href, children }: { href: string; children: React.ReactNode }) {
-  return <a href={href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-xs font-semibold text-primary-text">{children}<ArrowUpRight size={12} aria-hidden="true"/></a>;
+  return <a href={href} target="_blank" rel="noreferrer" className="relative before:absolute before:-inset-x-2 before:-top-1.5 before:-bottom-3.5 before:content-[''] inline-flex items-center gap-0.5 text-xs font-semibold text-primary-text">{children}<ArrowUpRight size={12} aria-hidden="true"/></a>;
 }

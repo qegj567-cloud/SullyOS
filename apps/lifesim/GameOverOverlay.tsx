@@ -34,7 +34,7 @@ const GameOverOverlay: React.FC<{ reason?: string; onRestart: () => void }> = ({
                 </p>
 
                 <div className="retro-inset" style={{ padding: '8px 12px', marginBottom: 12, textAlign: 'left' }}>
-                    <p style={{ fontSize: 10, color: '#666', lineHeight: 1.5 }}>
+                    <p style={{ fontSize: 12, color: '#666', lineHeight: 1.5 }}>
                         {reason || '所有人都搬走了……这座城市空无一人。'}
                     </p>
                 </div>

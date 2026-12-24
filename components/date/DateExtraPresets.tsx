@@ -42,12 +42,12 @@ export default function DateExtraPresets({ presets, value, onApply, onChange, ex
                 if (!confirmUpdate) { setConfirmUpdate(true); setConfirmDelete(false); return; }
                 onChange(presets.map(preset => preset.id === current.id ? { ...preset, name: name.trim(), content: value.trim(), ...(experience ? { experience: { ...experience, extra: value.trim() } } : {}) } : preset));
                 setConfirmUpdate(false); setConfirmDelete(false);
-            }} className="disabled:opacity-40">{confirmUpdate ? '确认覆盖所选预设' : '更新所选预设'}</button>
-            <button type="button" onClick={() => {
+            }} className="min-h-10 disabled:opacity-40">{confirmUpdate ? '确认覆盖所选预设' : '更新所选预设'}</button>
+            <button className="min-h-10" type="button" onClick={() => {
                 if (!confirmDelete) { setConfirmDelete(true); setConfirmUpdate(false); return; }
                 onChange(presets.filter(preset => preset.id !== current.id)); setSelected(''); setName(''); setConfirmDelete(false); setConfirmUpdate(false);
             }}>{confirmDelete ? '确认删除预设（保留当前补充）' : '删除预设'}</button>
         </div>}
-        <p className="text-[10px] text-slate-400">{experience ? '选用预设会将其中的补充保存为角色长期要求。完整预设还会应用文风、基调、深挖和场景。' : '预设保存在当前角色中；选择即应用，修改正文后可更新预设或另存一份。'}</p>
+        <p className="text-xs text-slate-500">{experience ? '选用预设会将其中的补充保存为角色长期要求。完整预设还会应用文风、基调、深挖和场景。' : '预设保存在当前角色中；选择即应用，修改正文后可更新预设或另存一份。'}</p>
     </div>;
 }

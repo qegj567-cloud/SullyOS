@@ -63,7 +63,7 @@ const LeaveReminderSection: React.FC<{ char: CharacterProfile }> = ({ char }) =>
                 {enabled && (
                     <>
                         <div>
-                            <div className="flex justify-between text-[10px] text-slate-500 mb-2"><span>离开时长</span><span>{delay} 分钟</span></div>
+                            <div className="flex justify-between text-xs text-slate-500 mb-2"><span>离开时长</span><span>{delay} 分钟</span></div>
                             <input
                                 type="range" min={DATE_LEAVE_MIN_MINUTES} max={DATE_LEAVE_MAX_MINUTES} step={1} value={delay}
                                 aria-label="离开多久后提醒"
@@ -73,7 +73,7 @@ const LeaveReminderSection: React.FC<{ char: CharacterProfile }> = ({ char }) =>
                             />
                         </div>
                         {cloud !== null && (
-                            <p className="text-[11px] text-slate-400 leading-relaxed">
+                            <p className="text-xs text-slate-500 leading-relaxed">
                                 {cloud
                                     ? `${char.name} 已开启主动消息 2.0：切出 SullyOS 后仍会推送，不受主动频率上限限制。`
                                     : `仅在 SullyOS 打开时提醒，切出 SullyOS 或锁屏后不会发送。开启主动消息 2.0 后，切出时也能收到。`}
@@ -235,15 +235,15 @@ const DateSettings: React.FC<DateSettingsProps> = ({ char, onBack, experience, o
                 <Section title="立绘位置调整">
                     <div className="space-y-6">
                         <div>
-                            <div className="flex justify-between text-[10px] text-slate-500 mb-2"><span>大小缩放</span><span>{tempSpriteConfig.scale.toFixed(1)} 倍</span></div>
+                            <div className="flex justify-between text-xs text-slate-500 mb-2"><span>大小缩放</span><span>{tempSpriteConfig.scale.toFixed(1)} 倍</span></div>
                             <input aria-label="立绘大小缩放" type="range" min="0.5" max="2.0" step="0.1" value={tempSpriteConfig.scale} onChange={e => changeSpriteConfig({ scale: parseFloat(e.target.value) })} {...spriteSliderEvents} className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-primary" />
                         </div>
                         <div>
-                            <div className="flex justify-between text-[10px] text-slate-500 mb-2"><span>左右偏移</span><span>{tempSpriteConfig.x}%</span></div>
+                            <div className="flex justify-between text-xs text-slate-500 mb-2"><span>左右偏移</span><span>{tempSpriteConfig.x}%</span></div>
                             <input aria-label="立绘左右偏移" type="range" min="-100" max="100" step="5" value={tempSpriteConfig.x} onChange={e => changeSpriteConfig({ x: parseInt(e.target.value) })} {...spriteSliderEvents} className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-primary" />
                         </div>
                             <div>
-                            <div className="flex justify-between text-[10px] text-slate-500 mb-2"><span>上下偏移</span><span>{tempSpriteConfig.y}%</span></div>
+                            <div className="flex justify-between text-xs text-slate-500 mb-2"><span>上下偏移</span><span>{tempSpriteConfig.y}%</span></div>
                             <input aria-label="立绘上下偏移" type="range" min="-50" max="50" step="5" value={tempSpriteConfig.y} onChange={e => changeSpriteConfig({ y: parseInt(e.target.value) })} {...spriteSliderEvents} className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-primary" />
                         </div>
                     </div>
@@ -252,15 +252,15 @@ const DateSettings: React.FC<DateSettingsProps> = ({ char, onBack, experience, o
                 {readingAppearance.id=== 'none' && <section className="bg-white rounded-2xl border border-slate-100 shadow-sm divide-y divide-slate-100">
                     <div className="flex items-center justify-between gap-4 p-4">
                         <div className="min-w-0">
-                            <h3 className="text-xs font-bold text-slate-400 uppercase">浅色阅读模式</h3>
-                            <p className="text-[11px] text-slate-400 mt-1">小说视图使用浅色背景，减少眼睛疲劳</p>
+                            <h3 className="text-xs font-bold text-slate-500 uppercase">浅色阅读模式</h3>
+                            <p className="text-xs text-slate-500 mt-1">小说视图使用浅色背景，减少眼睛疲劳</p>
                         </div>
                         <DateSettingSwitch label="切换浅色阅读模式" checked={!!char.dateLightReading} onChange={dateLightReading => updateCharacter(char.id, { dateLightReading })} />
                     </div>
                     <div className="flex items-center justify-between gap-4 p-4">
                         <div className="min-w-0">
-                            <h3 className="text-xs font-bold text-slate-400 uppercase">阅读模式显示头像</h3>
-                            <p className="text-[11px] text-slate-400 mt-1">在双方的见面记录旁显示对应头像</p>
+                            <h3 className="text-xs font-bold text-slate-500 uppercase">阅读模式显示头像</h3>
+                            <p className="text-xs text-slate-500 mt-1">在双方的见面记录旁显示对应头像</p>
                         </div>
                         <DateSettingSwitch label="切换阅读模式头像" checked={!!char.dateReadingShowAvatars} onChange={dateReadingShowAvatars => updateCharacter(char.id, { dateReadingShowAvatars })} />
                     </div>
@@ -273,7 +273,7 @@ const DateSettings: React.FC<DateSettingsProps> = ({ char, onBack, experience, o
                 </section>
 
                 <Section title="场景与写法" defaultOpen>
-                    <p className="text-[11px] text-slate-400 mt-1 mb-4">从下一条回复开始生效。</p>
+                    <p className="text-xs text-slate-500 mt-1 mb-4">从下一条回复开始生效。</p>
                         <DateExperiencePicker char={char} value={dateSessionOptions(styleConfig)} presets={char.dateExtraPresets}
                             hidePreset hideExtras onChange={patchStyleConfig}
                             onReset={onExperienceChange ? () => onExperienceChange(dateSessionOptions(char.dateStyleConfig)) : undefined}
@@ -287,8 +287,8 @@ const DateSettings: React.FC<DateSettingsProps> = ({ char, onBack, experience, o
                     <h4 className="date-writing__heading">补充要求 · 还有什么偏好</h4>
                     <div className="mb-4 flex items-center justify-between">
                         <div className="pr-4">
-                            <label className="text-[11px] text-slate-500 font-bold block">细节深挖引导</label>
-                            <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">从已有对话和现场细节中寻找可选线索，减少空话；不相关时可以跳过，也允许简短回应。</p>
+                            <label className="text-xs text-slate-500 font-bold block">细节深挖引导</label>
+                            <p className="text-xs text-slate-500 mt-1 leading-relaxed text-pretty">从已有对话和现场细节中寻找可选线索，减少空话；不相关时可以跳过，也允许简短回应。</p>
                         </div>
                         <DateSettingSwitch label="细节深挖引导" checked={styleConfig.digDeeper !== false} onChange={enabled => patchStyleConfig({ digDeeper: enabled ? undefined : false })} />
                     </div>
@@ -296,7 +296,7 @@ const DateSettings: React.FC<DateSettingsProps> = ({ char, onBack, experience, o
                     <DateSupplementField key={char.id} char={char} expandable
                         className="w-full h-28 px-4 pt-3 pb-11 bg-slate-100 text-slate-800 placeholder:text-slate-400 rounded-xl text-sm resize-none focus:ring-1 focus:ring-primary/30 outline-none transition-all leading-relaxed" />
                     </section>
-                    <details className="py-4"><summary className="cursor-pointer text-xs text-slate-500 mb-3">我的预设 · 保存与管理</summary>
+                    <details className="py-1.5"><summary className="py-2.5 cursor-pointer text-xs text-slate-500 mb-0.5">我的预设 · 保存与管理</summary>
                         <DateExtraPresets key={char.id} presets={char.dateExtraPresets || []} value={styleConfig.extra || ''}
                             experience={snapshotDateExperience(styleConfig)}
                             onApply={(content, preset) => {

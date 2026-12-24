@@ -21,7 +21,7 @@ export const sectionTitle = 'mb-2 text-xs font-bold text-slate-500';
 export const rowButton = 'w-full flex items-center justify-between rounded-2xl bg-white border border-slate-100 px-4 py-3.5 text-sm text-slate-700 active:bg-slate-50';
 
 export const UnreviewedBadge = () => (
-  <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">未经审核</span>
+  <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-700">未经审核</span>
 );
 
 /** 名字、作者、版本，安装页和详情页的头部。详情页传 onIconClick：点图标就是换图标；note 放在作者那行下面。 */

@@ -281,7 +281,7 @@ const ImportRecoveryPopup: React.FC<{
       <div className="relative w-full max-w-sm bg-white/95 backdrop-blur-xl rounded-[2.5rem] shadow-2xl border border-white/30 overflow-hidden animate-slide-up short:!flex short:!flex-col short:!max-h-full">
         <div className="shrink-0 pt-7 pb-3 short:!pt-4 short:!pb-2 px-6 text-center">
           <h2 className="text-lg font-extrabold text-slate-800">{hasError ? '上次导入失败' : '上次导入已中断'}</h2>
-          <p className="text-[11px] text-slate-400 mt-1">{hasError ? '错误信息已记录在本机' : '数据尚未完整恢复'}</p>
+          <p className="text-xs text-slate-500 mt-1">{hasError ? '错误信息已记录在本机' : '数据尚未完整恢复'}</p>
         </div>
 
         <div className="px-6 pb-4 space-y-3 max-h-[58vh] short:!max-h-none short:!min-h-0 overflow-y-auto no-scrollbar">

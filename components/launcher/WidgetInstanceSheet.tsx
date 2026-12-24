@@ -104,7 +104,7 @@ const ImageFieldEditor = ({ config, onChange }: FieldEditorProps) => {
             <span className="w-16 h-16 shrink-0 rounded-2xl overflow-hidden bg-[#f6f2ec] flex items-center justify-center">
                 {config.image
                     ? <TokenImg value={config.image} alt="当前图片" className="w-full h-full object-cover" />
-                    : <span className="text-[11px] text-[#8a7a66]">暂无图片</span>}
+                    : <span className="text-[11px] text-[#6b5d4d]">暂无图片</span>}
             </span>
             <button type="button" onClick={picker.open} className={`${button} bg-[#4b4136] text-white`}>选择图片</button>
             {config.image && (
@@ -157,7 +157,7 @@ export function WidgetInstanceSheet({ name, sizes, size, fields, config, removab
     onRemove: () => void;
     onClose: () => void;
 }) {
-    const sectionTitle = 'text-[11px] font-bold tracking-[0.2em] text-[#8a7a66] mb-2 px-1';
+    const sectionTitle = 'text-[11px] font-bold tracking-[0.2em] text-[#6b5d4d] mb-2 px-1';
     return (
         <Modal
             isOpen

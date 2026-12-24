@@ -345,7 +345,7 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
                                 旧的 base64 / http 图原样透传，两种都显示得出来 */}
                             <TokenImg value={img.url} className="w-full h-full object-cover hover:scale-105 transition-transform duration-300" loading="lazy" />
                             {img.review && <div className="absolute top-1.5 right-1.5 w-2 h-2 bg-primary rounded-full ring-2 ring-white shadow-sm"></div>}
-                            {img.savedDate && <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/50 to-transparent px-1.5 pb-1 pt-3"><span className="text-[8px] text-white/80 font-mono">{img.savedDate}</span></div>}
+                            {img.savedDate && <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/50 to-transparent px-1.5 pb-1 pt-3"><span className="text-[10px] text-white/80 font-mono">{img.savedDate}</span></div>}
                         </div>
                     ))}
                 </div>
@@ -363,13 +363,13 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
             <div className="absolute top-0 left-0 w-full p-4 flex justify-between items-start z-50 pointer-events-none" data-statusbar-tone="light" style={{ paddingTop: 'max(1rem, var(--chrome-top))' }}>
                 <BackButton onClick={() => setView('grid')} variant="solid" className="pointer-events-auto" />
                 <div className="flex items-center gap-2 pointer-events-auto">
-                    <button onClick={() => void handleToggleImageFavorite()} className={`text-white backdrop-blur-md p-2 rounded-full active:scale-95 transition-transform border border-white/10 ${imageFavorited ? 'bg-amber-500/80' : 'bg-black/40 hover:bg-black/60'}`} aria-label={imageFavorited ? '取消收藏图片' : '收藏图片'}>
+                    <button onClick={() => void handleToggleImageFavorite()} className={`relative before:absolute before:-inset-1 before:content-[''] text-white backdrop-blur-md p-2 rounded-full active:scale-95 transition-transform border border-white/10 ${imageFavorited ? 'bg-amber-500/80' : 'bg-black/40 hover:bg-black/60'}`} aria-label={imageFavorited ? '取消收藏图片' : '收藏图片'}>
                         <Star size={20} weight={imageFavorited ? 'fill' : 'regular'} />
                     </button>
-                    <button onClick={() => void view.save()} disabled={view.saving} className="text-white bg-black/40 backdrop-blur-md p-2 rounded-full active:scale-95 transition-transform hover:bg-black/60 border border-white/10 disabled:opacity-50" aria-label="保存图片">
+                    <button onClick={() => void view.save()} disabled={view.saving} className="relative before:absolute before:-inset-1 before:content-[''] text-white bg-black/40 backdrop-blur-md p-2 rounded-full active:scale-95 transition-transform hover:bg-black/60 border border-white/10 disabled:opacity-50" aria-label="保存图片">
                         <DownloadSimple size={20} />
                     </button>
-                    <button onClick={handleDeleteImage} className="text-white bg-black/40 backdrop-blur-md p-2 rounded-full active:scale-95 transition-transform hover:bg-red-600/60 border border-white/10">
+                    <button onClick={handleDeleteImage} className="relative before:absolute before:-inset-1 before:content-[''] text-white bg-black/40 backdrop-blur-md p-2 rounded-full active:scale-95 transition-transform hover:bg-red-600/60 border border-white/10">
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" /></svg>
                     </button>
                 </div>
@@ -377,7 +377,7 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
 
             {/* Date badge */}
             <div className="absolute left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none" style={{ top: 'max(4rem, calc(var(--chrome-top) + 0.5rem))' }}>
-                {selectedImage.savedDate && <span className="text-[10px] text-white/60 bg-black/40 backdrop-blur-sm px-3 py-1 rounded-full font-mono">{selectedImage.savedDate}</span>}
+                {selectedImage.savedDate && <span className="text-[11px] text-white/80 bg-black/40 backdrop-blur-sm px-3 py-1 rounded-full font-mono">{selectedImage.savedDate}</span>}
                 {view.saveError && <p role="alert" className="whitespace-nowrap text-xs text-red-300 bg-black/70 px-3 py-1.5 rounded-full">保存失败，请重试</p>}
             </div>
 
@@ -391,13 +391,13 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
                         <div role="region" aria-label="照片点评" tabIndex={0} className="flex items-start gap-3 min-h-0 overflow-y-auto overscroll-contain touch-pan-y">
                             <TokenImg value={characters.find(c => c.id === activeCharId)?.avatar} className="w-9 h-9 rounded-full border border-white/20 object-cover shadow-sm" />
                             <div className="flex-1 min-w-0 [overflow-wrap:anywhere]">
-                                <div className="text-xs font-bold text-white/50 mb-1.5 uppercase tracking-wide">{characters.find(c => c.id === activeCharId)?.name} 的点评</div>
+                                <div className="text-xs font-bold text-white/70 mb-1.5 uppercase tracking-wide">{characters.find(c => c.id === activeCharId)?.name} 的点评</div>
                                 <p className="text-[15px] text-white/90 leading-relaxed font-light select-text whitespace-pre-wrap">"{selectedImage.review}"</p>
                             </div>
                         </div>
                         <div className="shrink-0 flex justify-between items-center border-t border-white/5 pt-1 mt-2">
                             {selectedImage.chatContext && selectedImage.chatContext.length > 0 && (
-                                <button onClick={() => setShowChatContext(!showChatContext)} className="text-[10px] text-white/30 hover:text-white/60 transition-colors flex items-center gap-1 px-2 py-1">
+                                <button onClick={() => setShowChatContext(!showChatContext)} className="relative before:absolute before:-inset-x-1 before:-inset-y-1.5 before:content-[''] text-xs text-white/70 hover:text-white/90 transition-colors flex items-center gap-1 px-2 py-1">
                                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-3 h-3"><path strokeLinecap="round" strokeLinejoin="round" d="M8.625 12a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H8.25m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H12m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 0 1-2.555-.337A5.972 5.972 0 0 1 5.41 20.97a5.969 5.969 0 0 1-.474-.065 4.48 4.48 0 0 0 .978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25Z" /></svg>
                                     {showChatContext ? '收起对话' : '当时的对话'}
                                 </button>
@@ -430,9 +430,9 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
                         {/* Chat context expandable */}
                         {showChatContext && selectedImage.chatContext && (
                             <div className="mt-2 shrink-0 bg-white/5 rounded-xl p-3 space-y-1.5 max-h-[min(7rem,15dvh)] overflow-y-auto overscroll-contain [overflow-wrap:anywhere]">
-                                <div className="text-[9px] text-white/30 uppercase tracking-wider mb-2 font-bold">拍照时的对话记录</div>
+                                <div className="text-[11px] text-white/60 uppercase tracking-wider mb-2 font-bold">拍照时的对话记录</div>
                                 {selectedImage.chatContext.map((line, i) => (
-                                    <div key={i} className="text-[11px] text-white/50 leading-relaxed">{line}</div>
+                                    <div key={i} className="text-xs text-white/70 leading-relaxed">{line}</div>
                                 ))}
                             </div>
                         )}
@@ -448,15 +448,15 @@ CRITICAL: Stay in character. If there's conversation context, your comment shoul
                             让 TA 点评照片
                         </button>}
                         {selectedImage.chatContext && selectedImage.chatContext.length > 0 && (
-                            <button onClick={() => setShowChatContext(!showChatContext)} className="text-[10px] text-white/30 hover:text-white/50 transition-colors">
+                            <button onClick={() => setShowChatContext(!showChatContext)} className="relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] text-xs text-white/70 hover:text-white/90 transition-colors">
                                 {showChatContext ? '收起对话记录' : '查看当时的对话'}
                             </button>
                         )}
                         {showChatContext && selectedImage.chatContext && (
                             <div className="w-full bg-white/5 rounded-xl p-3 space-y-1.5 max-h-40 overflow-y-auto">
-                                <div className="text-[9px] text-white/30 uppercase tracking-wider mb-2 font-bold">拍照时的对话记录</div>
+                                <div className="text-[11px] text-white/60 uppercase tracking-wider mb-2 font-bold">拍照时的对话记录</div>
                                 {selectedImage.chatContext.map((line, i) => (
-                                    <div key={i} className="text-[11px] text-white/50 leading-relaxed">{line}</div>
+                                    <div key={i} className="text-xs text-white/70 leading-relaxed">{line}</div>
                                 ))}
                             </div>
                         )}

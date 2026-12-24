@@ -55,7 +55,7 @@ const VRoidBetaWarning: React.FC<VRoidBetaWarningProps> = ({
               <h2 id="vroid-beta-title" className="mt-1.5 text-[19px] font-semibold leading-tight text-white">
                 {projectFile ? '这是 VRoid 工程文件' : '导入功能仍在测试中'}
               </h2>
-              <p className="mt-2 break-all text-[11px] leading-relaxed text-white/42">{fileName}</p>
+              <p className="mt-2 break-all text-[11px] leading-relaxed text-white/60">{fileName}</p>
             </div>
           </div>
 
@@ -72,7 +72,7 @@ const VRoidBetaWarning: React.FC<VRoidBetaWarningProps> = ({
           </div>
 
           {!projectFile && (
-            <p className="mt-3 text-[11px] leading-5 text-white/42">
+            <p className="mt-3 text-xs leading-5 text-white/60">
               不同模型的骨骼、表情、材质和移动端显存占用差异很大；导入失败不会覆盖角色当前已绑定的模型。
             </p>
           )}

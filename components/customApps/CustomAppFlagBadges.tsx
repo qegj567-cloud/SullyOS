@@ -6,7 +6,7 @@ import { CUSTOM_APP_CONTENT_FLAG_LABELS, type CustomAppContentFlag } from '../..
 const CustomAppFlagBadges: React.FC<{ flags: readonly CustomAppContentFlag[] }> = ({ flags }) => flags.length === 0 ? null : (
   <div className="mt-1 flex flex-wrap gap-1">
     {flags.map((flag) => (
-      <span key={flag} className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-bold text-primary">
+      <span key={flag} className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[11px] font-bold text-primary-text">
         {CUSTOM_APP_CONTENT_FLAG_LABELS[flag]}
       </span>
     ))}

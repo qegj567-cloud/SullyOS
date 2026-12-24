@@ -432,7 +432,7 @@ const HandbookApp: React.FC = () => {
                 <div className="flex items-center justify-between gap-2 pointer-events-auto">
                     <button
                         onClick={handleBack}
-                        className="w-8 h-8 flex items-center justify-center rounded-full active:scale-95 transition shrink-0"
+                        className="relative before:absolute before:-inset-1 before:content-[''] w-8 h-8 flex items-center justify-center rounded-full active:scale-95 transition shrink-0"
                         style={{
                             background: 'rgba(255,248,251,0.92)',
                             color: PAPER_TONES.ink,
@@ -446,7 +446,7 @@ const HandbookApp: React.FC = () => {
                     {/* 中间日期药丸 — 点击展开/折叠 */}
                     <button
                         onClick={() => setHeaderExpanded(v => !v)}
-                        className="px-3 active:scale-[0.98] transition flex items-center gap-1.5 rounded-full overflow-hidden"
+                        className="px-3 active:scale-[0.98] transition flex items-center gap-1.5 rounded-full"
                         style={{
                             height: 28,
                             background: headerExpanded ? 'rgba(255,248,251,0.92)' : 'rgba(255,248,251,0.4)',
@@ -458,7 +458,7 @@ const HandbookApp: React.FC = () => {
                     >
                         {headerExpanded ? (
                             <>
-                                <span style={{ fontSize: 9, letterSpacing: '0.3em', color: PAPER_TONES.inkSoft }}>
+                                <span style={{ fontSize: 11, letterSpacing: '0.3em', color: PAPER_TONES.inkSoft }}>
                                     {monthEn(activeDate)}
                                 </span>
                                 <span style={{ fontSize: 12, fontWeight: 700 }}>
@@ -467,9 +467,9 @@ const HandbookApp: React.FC = () => {
                                 {multi && (
                                     <span
                                         onClick={(e) => { e.stopPropagation(); goNext(); }}
-                                        className="ml-1 px-1.5 py-0.5 rounded-full"
+                                        className="relative before:absolute before:-inset-y-2.5 before:left-0 before:-right-3 before:content-[''] ml-1 px-1.5 py-0.5 rounded-full"
                                         style={{
-                                            fontSize: 9,
+                                            fontSize: 11,
                                             letterSpacing: '0.18em',
                                             color: PAPER_TONES.inkSoft,
                                             background: 'rgba(220,199,213,0.35)',
@@ -486,7 +486,7 @@ const HandbookApp: React.FC = () => {
 
                     <button
                         onClick={handleAddNote}
-                        className="w-8 h-8 flex items-center justify-center rounded-full active:scale-95 transition shrink-0"
+                        className="relative before:absolute before:-inset-1 before:content-[''] w-8 h-8 flex items-center justify-center rounded-full active:scale-95 transition shrink-0"
                         style={{
                             background: 'rgba(255,248,251,0.92)',
                             color: PAPER_TONES.ink,

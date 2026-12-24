@@ -98,7 +98,7 @@ export default function MemoryMaintenancePanel({ config, update, char, userName,
                 <GenerationStatus layout="inline" className="mb-3" generation={generation} onRetry={() => void run()} />
                 <div style={{ display: 'flex', gap: 12 }}>
                     <button style={{ minHeight: 40 }} onClick={() => setOpen(false)}>{busy ? '关闭' : '稍后继续'}</button>
-                    {step === 3 ? <button disabled={busy} onClick={() => { advance(0); setMessage('准备开始下一轮。'); }}>新一轮</button> : <button style={{ minHeight: 40 }} disabled={busy} onClick={() => void run()}>下一步</button>}
+                    {step === 3 ? <button className="min-h-10" disabled={busy} onClick={() => { advance(0); setMessage('准备开始下一轮。'); }}>新一轮</button> : <button style={{ minHeight: 40 }} disabled={busy} onClick={() => void run()}>下一步</button>}
                 </div>
             </div>
         </div>}

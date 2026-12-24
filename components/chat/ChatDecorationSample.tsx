@@ -2,7 +2,7 @@ import {renderCollaborationBeautySample} from '../../features/collaboration/Coll
 import {resolveChatInputCss} from '../../utils/chatInputCssCompatibility';
 import {avatarFrameLayer,readAvatarFrameSlots} from '../../utils/avatarFrameTarget';
 import JournalThemeArtwork from '../journal/JournalThemeArtwork';
-import {meetingAppearance, MEETING_READING_CSS, meetingCustomCss} from '../../utils/meetingAppearance';
+import {meetingAppearance, MEETING_READING_CSS, meetingCustomCss, STORY_TEXT_SIZE_CSS} from '../../utils/meetingAppearance';
 import {resolveJournalAppearanceCss,JOURNAL_APPEARANCE_SAFETY_CSS} from '../../utils/journalAppearance';
 import {ScheduleCardView} from '../schedule/ScheduleCard';
 import React from 'react';
@@ -69,7 +69,7 @@ export function renderChatDecorationSample(value:unknown,sceneId:string,thumbnai
       <div className="meeting-prose"><p>窗边的灯亮了，书页上留下了一小片暖色。</p><p>“今天读到哪里了？”</p><p>他把书签夹好，往旁边挪了挪杯子。窗外的雨渐渐停了，只有屋檐还偶尔落下一滴水。</p><p>“刚好到这里。你呢？”</p></div>
     </div>
   </main>);
-  return {markup,css:baseCss+'\n'+MEETING_READING_CSS+'\n'+meetingCustomCss(p.date||p.story)};
+  return {markup,css:baseCss+STORY_TEXT_SIZE_CSS+MEETING_READING_CSS+'\n'+meetingCustomCss(p.date||p.story)};
  }
  if(thumbnailPart==='journal'||sceneId==='journal-app'){
   const preset=p.journal?.preset||'original';

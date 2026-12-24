@@ -349,7 +349,7 @@ HTML 卡片仍在独立 iframe 沙盒中；白框控制其外层和排版，不�
 
 ### 剧情放映厅的阅读美化
 
-制作器在 `.meeting-reading` 下展示角色摘要 `.meeting-story-summary`、底栏 `.meeting-story-footer`、备注 `.meeting-story-note`、输入框容器 `.meeting-story-composer` 和输入文字 `.meeting-story-input`。统一底色时在根上设置 `--meeting-paper`，卡片和底栏默认跟随纸色。用 `--meeting-story-bar`、`--meeting-story-card`、`--meeting-story-line` 单独调整底色或边线，标签、说明与输入字号分别用 `--meeting-story-label-size`、`--meeting-story-meta-size`、`--meeting-story-input-size`。在单个容器上重设变量即可局部覆盖。校验、预览与安装沿用剧情美化包格式。
+制作器在 `.meeting-reading` 下展示角色摘要 `.meeting-story-summary`、底栏 `.meeting-story-footer`、备注 `.meeting-story-note`、输入框容器 `.meeting-story-composer` 和输入文字 `.meeting-story-input`。统一底色时在根上设置 `--meeting-paper`，卡片和底栏默认跟随纸色。用 `--meeting-story-bar`、`--meeting-story-card`、`--meeting-story-line` 单独调整底色或边线，标签、说明与输入字号分别用 `--meeting-story-label-size`（默认 12px）、`--meeting-story-meta-size`（默认 11px）、`--meeting-story-input-size`（默认 14px）。默认值统一写在 `utils/meetingAppearance.ts`，套不套美化都用同一份，元素上不写字号类；11px 是横屏 36px 高的摘要行里两行文字刚好放下的大小。在单个容器上重设变量即可局部覆盖。校验、预览与安装沿用剧情美化包格式。
 
 ## 横屏的左右让位
 

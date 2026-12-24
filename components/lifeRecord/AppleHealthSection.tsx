@@ -173,7 +173,7 @@ const clock = (ts: number) => {
 
 const Stat: React.FC<{ label: string; value: string }> = ({ label, value }) => (
     <div className="rounded-xl px-2.5 py-2 min-w-0" style={{ background: 'var(--lf-card-alt)', border: '1px solid var(--lf-rule)' }}>
-        <div className="text-[10.5px]" style={{ color: 'var(--lf-muted)' }}>{label}</div>
+        <div className="text-[11px]" style={{ color: 'var(--lf-muted)' }}>{label}</div>
         <div className="text-[13px] font-bold tabular-nums mt-0.5" style={{ color: 'var(--lf-ink)' }}>{value}</div>
     </div>
 );

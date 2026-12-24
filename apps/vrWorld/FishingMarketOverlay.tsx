@@ -260,9 +260,9 @@ export const FishingMarketOverlay:React.FC<Props> = ({initialEntry='water',apiCo
     return <div className={`sully-side-inset fishing-shell ${tab==='water'?'fishing-water-shell':''} ${!atWater||compose?'fishing-board-shell':''} fixed inset-0 z-[380] flex flex-col overflow-hidden`} role="dialog" aria-modal="true" aria-label={atWater?'彼方水域':'彼方布告板'}>
         <div className="fish-page-underlay flex min-h-0 flex-1 flex-col" hidden={!!compose||!!activePost}>
         {atWater?<header className="flex shrink-0 items-center gap-3 px-4 pb-3" data-statusbar-tone={compose||activePost?undefined:'light'} style={{paddingTop:'calc(var(--chrome-top) + .5rem)'}}>
-            <button className="fish-action !border-0 !p-2" onClick={onClose} aria-label={atWater?'离开水域':'离开布告板'}><ArrowLeft size={20}/></button>
+            <button className="fish-action !border-0 !p-2 relative before:absolute before:-inset-0.5 before:content-['']" onClick={onClose} aria-label={atWater?'离开水域':'离开布告板'}><ArrowLeft size={20}/></button>
             <div className="flex-1"><div className="text-[19px] tracking-[.16em]" style={{fontFamily:"'Noto Serif SC',serif"}}>{selling?(sarNpcContentEnabled()?'艾文的收鱼摊':'鱼获回收'):atWater?'彼方水域':'彼方布告板'}</div><div className="text-[8px] tracking-[.25em] text-[#8eaaa9]">{atWater?'WATERSIDE':'MARKET'} / SAR</div></div>
-            <span className="text-[15px] tabular-nums text-[#d4c4a4]">{state.accounts.user||0}<small className="ml-1 text-[10px]">鳞币</small></span>
+            <span className="text-[15px] tabular-nums text-[#d4c4a4]">{state.accounts.user||0}<small className="ml-1 text-[11px]">鳞币</small></span>
             <SARFacilityGuide facility="water"/>
         </header>:<header className="board-header">
             <button className="board-icon" onClick={()=>tab==='board'?onClose():goTo(tab==='more'?'board':tab==='visit'?visitReturn.current:'more')} aria-label={tab==='board'?'离开布告板':tab==='more'||(tab==='visit'&&visitReturn.current==='board')?'返回布告板':'返回更多'}><ArrowLeft size={21}/></button>
@@ -302,8 +302,8 @@ export const FishingMarketOverlay:React.FC<Props> = ({initialEntry='water',apiCo
                                 <FishAtlasArt speciesId={f.id} size={130} silhouette={!entry} halloweenHat={specimens?.halloweenHat} christmasHat={specimens?.christmasHat}/>
                             </div>
                             <div className="mt-2 text-[12px]">{entry ? f.name : '未发现'} · {rarityLabel[f.rarity]}</div>
-                            {f.season && <p className="mt-1 text-[11px] text-[#bbdce9]">{fishingSeasonLabel(f)}{!available && ' · 休渔中'}</p>}
-                            <div className="mt-1 flex flex-wrap gap-x-2 text-[10px]">{f.weathers.map(w => {
+                            {f.season && <p className="mt-1 text-xs text-[#bbdce9]">{fishingSeasonLabel(f)}{!available && ' · 休渔中'}</p>}
+                            <div className="mt-1 flex flex-wrap gap-x-2 text-[11px]">{f.weathers.map(w => {
                                 const active = available && weather?.kind === w;
                                 return <span className={active ? 'text-[#bcdfbc]' : 'text-[#8096a1]'} key={w}>{WEATHER_LABELS[w]}{active && ' · 活跃'}</span>;
                             })}</div>
@@ -463,7 +463,7 @@ const BoardPage:React.FC<{title:string;label?:string;onClose:()=>void;children:R
 };
 const Sheet:React.FC<{title:string;onClose:()=>void;children:React.ReactNode}> = ({title,onClose,children})=><div className="absolute inset-0 z-30 flex items-end justify-center bg-[#02080cb3] px-2 pt-16" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}>
     <section className="fish-reveal max-h-full w-full max-w-[540px] overflow-y-auto rounded-t-2xl bg-[#1b303d] px-5 pt-4" style={{paddingBottom:'calc(var(--safe-bottom) + 1.5rem)'}} onClick={e=>e.stopPropagation()}>
-        <div className="mb-3 flex items-center justify-between"><h2 className="text-[16px]">{title}</h2><button className="fish-action !border-0 !p-2" aria-label="关闭详情" onClick={onClose}><X size={18}/></button></div>{children}
+        <div className="mb-3 flex items-center justify-between"><h2 className="text-[16px]">{title}</h2><button className="fish-action !border-0 !p-2 relative before:absolute before:-inset-1 before:content-['']" aria-label="关闭详情" onClick={onClose}><X size={18}/></button></div>{children}
     </section>
 </div>;
 export default FishingMarketOverlay;

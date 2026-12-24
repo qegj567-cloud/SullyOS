@@ -177,7 +177,7 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
                     </p>
                     <button
                         onClick={() => setShowHelp(v => !v)}
-                        className={`shrink-0 w-6 h-6 rounded-full text-xs font-bold leading-none flex items-center justify-center transition-colors ${
+                        className={`relative before:absolute before:-inset-2 before:content-[''] shrink-0 w-6 h-6 rounded-full text-xs font-bold leading-none flex items-center justify-center transition-colors ${
                             showHelp ? 'bg-primary-fill text-on-primary' : 'bg-white text-slate-500 ring-1 ring-inset ring-slate-200'
                         }`}
                         aria-label="字段说明"
@@ -323,8 +323,8 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
                                 </div>
                                 {e.outputLimit && <p className="mt-1 pl-[26px] text-xs leading-relaxed text-red-600">达到输出上限（max_tokens），未生成正文</p>}
                                 {e.outputTruncated && !e.outputLimit && <p className="mt-1 pl-[26px] text-xs leading-relaxed text-amber-700">{outputLimitTruncatedNote()}</p>}
-                                {e.cloudCallIndex != null && <p className="mt-1 pl-[26px] text-[11px] text-slate-500">本轮第 {e.cloudCallIndex} 次模型调用 · 用量仅计本次请求</p>}
-                                {e.cloudCallIndex != null && e.totalTokens == null && e.promptTokens == null && e.completionTokens == null && <p className="mt-1 pl-[26px] text-[11px] text-slate-500">未收到本次请求的 Token 用量</p>}
+                                {e.cloudCallIndex != null && <p className="mt-1 pl-[26px] text-xs text-slate-500">本轮第 {e.cloudCallIndex} 次模型调用 · 用量仅计本次请求</p>}
+                                {e.cloudCallIndex != null && e.totalTokens == null && e.promptTokens == null && e.completionTokens == null && <p className="mt-1 pl-[26px] text-xs text-slate-500">未收到本次请求的 Token 用量</p>}
                                 {e.cloudUsageAggregated && <p className="mt-1 pl-[26px] text-xs leading-relaxed text-amber-700">旧版 Worker 未提供逐次用量，暂按整轮显示。更新 Worker 后，新对话会逐次显示。</p>}
                             </div>
                         );
@@ -528,7 +528,7 @@ const OneShotCapturePanel: React.FC<{
                             {section.path || (section.messageIndex != null ? `messages[${section.messageIndex}]` : '请求体')}
                         </span>
                     </span>
-                    <span className="mt-0.5 shrink-0 text-[11px] text-slate-400" aria-hidden="true">{expanded ? '▲' : '▼'}</span>
+                    <span className="mt-0.5 shrink-0 text-[11px] text-slate-500" aria-hidden="true">{expanded ? '▲' : '▼'}</span>
                 </button>
                 {expanded && (
                     <CaptureSectionContent
@@ -566,7 +566,7 @@ const OneShotCapturePanel: React.FC<{
                     </span>
                 </div>
                 {armed && capture && (
-                    <p className="mt-1 pl-4 text-[11px] text-slate-500">下方为上一次结果，下一次调用会将其覆盖。</p>
+                    <p className="mt-1 pl-4 text-xs text-slate-500">下方为上一次结果，下一次调用会将其覆盖。</p>
                 )}
 
                 {capture && (
@@ -584,7 +584,7 @@ const OneShotCapturePanel: React.FC<{
                                     <div className="text-[11px] font-semibold text-slate-500">本次输入 Token</div>
                                     <div className="mt-0.5 text-xl font-bold tracking-tight text-slate-700">{promptTokenValue}</div>
                                 </div>
-                                <div className="pb-0.5 text-right text-[11px] leading-relaxed text-slate-500">
+                                <div className="pb-0.5 text-right text-xs leading-relaxed text-slate-500">
                                     <div>模型响应自报</div>
                                     <div>不是字符换算</div>
                                 </div>
@@ -605,7 +605,7 @@ const OneShotCapturePanel: React.FC<{
                                         ? '✓ 客户端发出前未发现完全重复的大段内容'
                                         : `! 客户端请求内发现 ${duplicateSummary.groups} 组重复大段`}
                                 </div>
-                                <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
+                                <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
                                     {duplicateSummary.groups === 0
                                         ? '若服务商后台仍显示同一提示词出现两份，重复发生在请求离开客户端之后。'
                                         : `重复内容额外占用 ${fmt(duplicateSummary.extraChars)} 字符；请在下方逐段核对来源。`}
@@ -639,9 +639,9 @@ const OneShotCapturePanel: React.FC<{
                             <div className="mt-4 border-t border-slate-200/70 pt-3">
                                 <div className="flex items-baseline justify-between gap-2">
                                     <h4 className="text-xs font-bold text-slate-700">可变化内容组成</h4>
-                                    <span className="text-[11px] text-slate-500">仅比较动态内容 · 非 Token</span>
+                                    <span className="text-xs text-slate-500">仅比较动态内容 · 非 Token</span>
                                 </div>
-                                <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+                                <p className="mt-1 text-xs leading-relaxed text-slate-500">
                                     此处仅统计随聊天变化的历史、记忆和场景；固定基础指令已单独收起，不参与占比。
                                 </p>
                                 <div className="mt-2.5 space-y-2.5">
@@ -683,7 +683,7 @@ const OneShotCapturePanel: React.FC<{
                                             <span className="text-xs font-bold text-slate-700">基础固定指令</span>
                                             <span className="rounded-full bg-violet-50 px-1.5 py-0.5 text-[11px] font-semibold text-violet-700">稳定基线</span>
                                         </span>
-                                        <span className="mt-0.5 block text-[11px] leading-relaxed text-slate-500">
+                                        <span className="mt-0.5 block text-xs leading-relaxed text-slate-500">
                                             应用和预设正常工作所需，通常不会随聊天轮数持续增长；已合并显示，不作为首要膨胀项。
                                         </span>
                                     </span>
@@ -702,7 +702,7 @@ const OneShotCapturePanel: React.FC<{
                         <div className="mt-4 border-t border-slate-200/70 pt-3">
                             <div className="mb-2">
                                 <h4 className="text-xs font-bold text-slate-700">动态内容与请求配置</h4>
-                                <p className="mt-0.5 text-[11px] text-slate-500">按实际发送顺序列出；分区与来源按正文标题识别。世界书正文中的小标题保留在原分区内，核对实际发送内容可查看完整请求 JSON。</p>
+                                <p className="mt-0.5 text-xs leading-relaxed text-slate-500">按实际发送顺序列出；分区与来源按正文标题识别。世界书正文中的小标题保留在原分区内，核对实际发送内容可查看完整请求 JSON。</p>
                             </div>
                             <div className="divide-y divide-slate-100 border-y border-slate-100">
                             {detailSections.map(renderSection)}
@@ -715,7 +715,7 @@ const OneShotCapturePanel: React.FC<{
                                 >
                                     <span className="shrink-0 rounded-md bg-slate-800 px-1.5 py-0.5 text-[11px] font-semibold text-white">原始</span>
                                     <span className="min-w-0 flex-1 truncate text-xs font-semibold text-slate-700">完整请求 JSON（核对所有字段）</span>
-                                    <span className="shrink-0 text-[11px] text-slate-400" aria-hidden="true">{expandedSectionId === rawId ? '▲' : '▼'}</span>
+                                    <span className="shrink-0 text-[11px] text-slate-500" aria-hidden="true">{expandedSectionId === rawId ? '▲' : '▼'}</span>
                                 </button>
                                 {expandedSectionId === rawId && (
                                     <CaptureSectionContent
@@ -742,7 +742,7 @@ const OneShotCapturePanel: React.FC<{
 const CaptureSectionContent: React.FC<{ content: string; mono?: boolean; onCopy: (value: string) => void }> = ({ content, mono, onCopy }) => (
     <div className="mb-2.5 rounded-xl bg-slate-50 p-2.5">
         <div className="mb-2 flex justify-end">
-            <button type="button" onClick={() => onCopy(content)} className="rounded-lg bg-white px-2 py-1 text-[11px] font-semibold text-primary-text shadow-sm ring-1 ring-slate-200">
+            <button type="button" onClick={() => onCopy(content)} className="rounded-lg bg-white px-2 py-1 text-xs font-semibold text-primary-text shadow-sm ring-1 ring-slate-200">
                 复制本区
             </button>
         </div>
@@ -774,10 +774,10 @@ const PromptBreakdownView: React.FC<{ blocks: PromptBlockStat[]; promptTokens?: 
     const fmt = (n: number) => n.toLocaleString('en-US');
     return (
         <div className="mt-2 pt-2 border-t border-slate-100 space-y-1.5" onClick={(ev) => ev.stopPropagation()}>
-            <div className="flex items-baseline justify-between">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2">
                 <span className="text-xs font-bold text-slate-600">输入构成 · 共 {fmt(totalChars)} 字符</span>
                 {promptTokens != null && (
-                    <span className="text-[11px] text-slate-500">token 列为按字符占比折算的估算</span>
+                    <span className="text-xs text-slate-500">token 列为按字符占比折算的估算</span>
                 )}
             </div>
             {rows.map((b, i) => {

@@ -67,7 +67,7 @@ export const OrnateSectionTitle: React.FC<{
             {rightSlot && <div className="shrink-0">{rightSlot}</div>}
         </div>
         {subtitle && (
-            <p className="text-[11px] mt-1 leading-relaxed" style={{ color: 'var(--lf-muted)' }}>
+            <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--lf-muted)' }}>
                 {subtitle}
             </p>
         )}
@@ -127,14 +127,14 @@ export const OrnateTicketPlaque: React.FC<{
 /** 轻柔印章徽标 */
 export const WaxSealStamp: React.FC<{ text?: string; active?: boolean }> = ({ text = '已达成', active = true }) => (
     <span
-        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold select-none"
+        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold select-none"
         style={active ? {
             background: 'var(--lf-chip-bg)',
             color: 'var(--lf-crimson)',
             border: '1px solid var(--lf-rule-strong)',
         } : {
             background: 'transparent',
-            color: 'var(--lf-faint)',
+            color: 'var(--lf-muted)',
             border: '1px dashed var(--lf-rule-strong)',
         }}
     >

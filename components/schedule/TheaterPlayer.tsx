@@ -175,7 +175,7 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                     <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
                             <span className="text-[10px] font-bold tracking-[0.25em] uppercase text-white/40">Theater</span>
-                            <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded" style={{ background: `hsl(${HUE},50%,24%)`, color: accent }}>
+                            <span className="text-[11px] font-mono font-bold px-1.5 py-0.5 rounded" style={{ background: `hsl(${HUE},50%,24%)`, color: accent }}>
                                 {slot?.startTime || headTime.slice(0, 5)}
                             </span>
                         </div>
@@ -186,7 +186,7 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                     </div>
                     <button
                         onClick={onClose}
-                        className="flex-shrink-0 w-8 h-8 rounded-xl flex items-center justify-center text-white/55 hover:text-white border border-white/10 hover:bg-white/10 transition-colors"
+                        className="relative before:absolute before:-inset-1 before:content-[''] flex-shrink-0 w-8 h-8 rounded-xl flex items-center justify-center text-white/55 hover:text-white border border-white/10 hover:bg-white/10 transition-colors"
                         aria-label="关闭"
                     >
                         ✕
@@ -194,7 +194,7 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                 </div>
 
                 {/* 同步状态副标题 */}
-                <p className="text-[11px] mt-2 short:!mt-0.5 ml-12" style={{ color: `hsl(${HUE},45%,68%)`, opacity: 0.75 }}>
+                <p className="text-xs mt-2 short:!mt-0.5 ml-12" style={{ color: `hsl(${HUE},45%,68%)`, opacity: 0.9 }}>
                     {failed ? '同步中断' : empty ? '尚未同步' : isGenerating || !lines
                         ? '⟶ 正在同步 TA 的行为轨迹…'
                         : finished
@@ -234,7 +234,7 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                             className="mt-2.5 short:!mt-1.5 short:!shrink-0 rounded-2xl border p-2.5"
                             style={{ borderColor: `hsla(${HUE},50%,55%,0.2)`, background: `hsla(${HUE},45%,12%,0.5)`, backdropFilter: 'blur(8px)' }}
                         >
-                            <p className="text-[9px] font-bold tracking-[0.15em] uppercase text-white/35 mb-1">当前环境</p>
+                            <p className="text-[10px] font-bold tracking-[0.15em] uppercase text-white/60 mb-1">当前环境</p>
                             {slot?.location && (
                                 <p className="text-[11px] text-white/80 leading-snug flex items-start gap-1">
                                     <span style={{ color: accent }}>📍</span>
@@ -270,7 +270,7 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                             </div>
                             <div>
                                 <p className="text-sm text-white/70 font-bold">正在窥视 {charName}…</p>
-                                <p className="text-[11px] text-white/35 mt-1">{slot?.startTime} · {slot?.activity}</p>
+                                <p className="text-[11px] text-white/60 mt-1">{slot?.startTime} · {slot?.activity}</p>
                                 {generation.notice && <p role="status" className="text-xs text-white/70 mt-2">{generation.notice}</p>}
                             </div>
                             <button type="button" onClick={generation.stop} className="min-h-[40px] px-5 rounded-full text-xs font-bold text-white/80 border border-white/20 bg-white/10 active:scale-95 transition-transform">停止</button>
@@ -315,18 +315,18 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                             {/* 换一段重演 */}
                             {confirmingReplay ? (
                                 <div className="flex items-center gap-2">
-                                    <span className="text-[11px] text-white/60">将覆盖当前小剧场：</span>
+                                    <span className="text-xs text-white/70">将覆盖当前小剧场：</span>
                                     <button
                                         type="button"
                                         onClick={() => { setConfirmingReplay(false); onReplay(); }}
-                                        className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-500/90 text-white active:scale-95 transition-transform"
+                                        className="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-700 text-white active:scale-95 transition-transform"
                                     >
                                         确认重演
                                     </button>
                                     <button
                                         type="button"
                                         onClick={() => setConfirmingReplay(false)}
-                                        className="text-[11px] font-bold px-2.5 py-1 rounded-full border border-white/15 bg-white/8 text-white/75 active:scale-95 transition-transform"
+                                        className="text-xs font-bold px-2.5 py-1 rounded-full border border-white/15 bg-white/8 text-white/75 active:scale-95 transition-transform"
                                     >
                                         取消
                                     </button>
@@ -335,7 +335,7 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                                 <button
                                     type="button"
                                     onClick={() => setConfirmingReplay(true)}
-                                    className="text-[11px] font-bold text-white/50 hover:text-white/85 transition-colors active:scale-95"
+                                    className="relative before:absolute before:-inset-2.5 before:content-[''] text-xs font-bold text-white/70 hover:text-white/85 transition-colors active:scale-95"
                                 >
                                     ↻ 换一段重演
                                 </button>
@@ -352,7 +352,7 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                                         <span className="text-[13px] font-black text-white/90 flex items-center gap-1">
                                             <span>🙈</span>TA 不知道你看了
                                         </span>
-                                        <span className="text-[9px] font-medium text-white/45 mt-0.5">悄悄留痕 · TA 没发现被看</span>
+                                        <span className="text-xs font-medium text-white/70 mt-0.5">悄悄留痕 · <span className="whitespace-nowrap">TA 没发现被看</span></span>
                                     </button>
                                     <button
                                         onClick={() => onSendCard(true)}
@@ -365,7 +365,7 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                                         <span className="text-[13px] font-black text-white flex items-center gap-1">
                                             <span>✦</span>让 TA 发现你在看
                                         </span>
-                                        <span className="text-[9px] font-medium text-white/75 mt-0.5">甩到 TA 面前 · TA 会察觉</span>
+                                        <span className="text-xs font-medium text-white/95 mt-0.5">甩到 TA 面前 · <span className="whitespace-nowrap">TA 会察觉</span></span>
                                     </button>
                                 </div>
                             )}
@@ -385,7 +385,7 @@ const TheaterBeat: React.FC<{ line: TheaterLine; time: string; typing?: boolean;
     return (
         <div className="flex items-stretch gap-1.5 animate-fade-in">
             {/* 时间戳 gutter */}
-            <span className="flex-shrink-0 w-[44px] pt-2 text-right text-[8.5px] font-mono leading-tight whitespace-nowrap text-white/30 select-none">
+            <span className="flex-shrink-0 w-[52px] pt-2 text-right text-[10px] font-mono leading-tight whitespace-nowrap text-white/60 select-none">
                 {time}
             </span>
             {/* 图标方块 */}

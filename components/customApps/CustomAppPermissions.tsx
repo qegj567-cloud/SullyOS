@@ -57,10 +57,10 @@ export const CustomAppShortcutList: React.FC<{ shortcuts: readonly CustomAppShor
       <li key={id} className="text-xs text-slate-500">
         <span className="flex items-baseline justify-between gap-3">
           <span className="min-w-0 break-words">{label}</span>
-          <span className="shrink-0 text-slate-400">{scenes.map((scene) => CUSTOM_APP_SCENE_TEXT[scene]).join('、')}</span>
+          <span className="shrink-0 text-slate-500">{scenes.map((scene) => CUSTOM_APP_SCENE_TEXT[scene]).join('、')}</span>
         </span>
-        <span className="block break-words text-slate-400">{description}</span>
-        {params.length > 0 && <span className="block break-words text-slate-400">参数：{params.map((param) => param.label).join('、')}</span>}
+        <span className="block break-words text-slate-500">{description}</span>
+        {params.length > 0 && <span className="block break-words text-slate-500">参数：{params.map((param) => param.label).join('、')}</span>}
       </li>
     ))}
   </ul>
@@ -76,14 +76,14 @@ const CustomAppPermissions: React.FC<Pick<CustomAppManifest, 'permissions' | 're
             <span className="text-slate-300">•</span>
             <span className="min-w-0 flex-1">{CUSTOM_APP_PERMISSION_TEXT[permission]}</span>
             {/* 必需的：打开前就会问，拒绝就不启动 */}
-            {requiredPermissions.includes(permission) && <span className="shrink-0 self-start rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">必需</span>}
+            {requiredPermissions.includes(permission) && <span className="shrink-0 self-start rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold text-slate-600">必需</span>}
           </span>
           {customAppPurposesOf(permission, modelPurposes).length > 0 && (
             <ul className="mt-1.5 ml-4 space-y-1">
               {customAppPurposesOf(permission, modelPurposes).map((purpose) => (
                 <li key={purpose.id} className="flex items-baseline justify-between gap-3 text-xs text-slate-500">
                   <span className="min-w-0 break-words">{purpose.label}</span>
-                  <span className={`shrink-0 ${purpose.trigger === 'auto' ? 'text-amber-600' : 'text-slate-400'}`}>{CUSTOM_APP_TRIGGER_TEXT[purpose.trigger]}</span>
+                  <span className={`shrink-0 ${purpose.trigger === 'auto' ? 'text-amber-700' : 'text-slate-500'}`}>{CUSTOM_APP_TRIGGER_TEXT[purpose.trigger]}</span>
                 </li>
               ))}
             </ul>
@@ -94,9 +94,9 @@ const CustomAppPermissions: React.FC<Pick<CustomAppManifest, 'permissions' | 're
                 <li key={purpose.id} className="text-xs text-slate-500">
                   <span className="flex items-baseline justify-between gap-3">
                     <span className="min-w-0 break-words">{purpose.label}</span>
-                    <span className={`shrink-0 ${purpose.trigger === 'auto' ? 'text-amber-600' : 'text-slate-400'}`}>{CUSTOM_APP_TRIGGER_TEXT[purpose.trigger]}</span>
+                    <span className={`shrink-0 ${purpose.trigger === 'auto' ? 'text-amber-700' : 'text-slate-500'}`}>{CUSTOM_APP_TRIGGER_TEXT[purpose.trigger]}</span>
                   </span>
-                  <span className="block text-slate-400">{customAppWriteTargetText(purpose)}</span>
+                  <span className="block text-slate-500">{customAppWriteTargetText(purpose)}</span>
                 </li>
               ))}
             </ul>
@@ -106,7 +106,7 @@ const CustomAppPermissions: React.FC<Pick<CustomAppManifest, 'permissions' | 're
             <div className="mt-1.5 ml-4 text-xs text-slate-500">
               <p>卡片里的外部图片</p>
               <ul className="mt-0.5 space-y-0.5">
-                {imageUrls.map((url) => <li key={url} className="break-all font-mono text-[11px] text-slate-400">{url}</li>)}
+                {imageUrls.map((url) => <li key={url} className="break-all font-mono text-[11px] text-slate-500">{url}</li>)}
               </ul>
             </div>
           )}
@@ -115,7 +115,7 @@ const CustomAppPermissions: React.FC<Pick<CustomAppManifest, 'permissions' | 're
               {requests.map((request) => (
                 <li key={request.id} className="text-xs text-slate-500">
                   <span className="block break-words">{request.label}</span>
-                  <span className="block break-all font-mono text-[11px] text-slate-400">{request.method} {request.url}</span>
+                  <span className="block break-all font-mono text-[11px] text-slate-500">{request.method} {request.url}</span>
                 </li>
               ))}
             </ul>
@@ -127,7 +127,7 @@ const CustomAppPermissions: React.FC<Pick<CustomAppManifest, 'permissions' | 're
                 {secrets.map((secret) => (
                   <li key={secret.id}>
                     <span className="block break-words">{secret.label}</span>
-                    <span className="block break-all text-slate-400">发送至 {secret.host}</span>
+                    <span className="block break-all text-slate-500">发送至 {secret.host}</span>
                   </li>
                 ))}
               </ul>

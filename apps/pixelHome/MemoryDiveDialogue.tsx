@@ -176,7 +176,7 @@ const MemoryDiveDialogue: React.FC<Props> = ({
           </div>
         )}
         {current?.speaker === 'narrator' && (
-          <div className="max-w-full px-1.5 py-0.5 rounded-sm bg-slate-800/90 border border-slate-600/60 text-[9px] leading-none uppercase tracking-[0.2em] text-slate-400 truncate">
+          <div className="max-w-full px-1.5 py-0.5 rounded-sm bg-slate-800/90 border border-slate-600/60 text-[10px] leading-none uppercase tracking-[0.2em] text-slate-400 truncate">
             旁白
           </div>
         )}
@@ -204,7 +204,7 @@ const MemoryDiveDialogue: React.FC<Props> = ({
       {/* 右下角：页码 + 推进箭头（绝对定位，保证永远贴在框右下） */}
       <div className="absolute right-2 bottom-1 flex items-center gap-1.5 pointer-events-none">
         {current && pages.length > 1 && (
-          <span className="text-[9px] text-slate-600">{pageIdx + 1}/{pages.length}</span>
+          <span className="text-[11px] text-slate-400">{pageIdx + 1}/{pages.length}</span>
         )}
         {current && isPageComplete && (
           <span className="text-[11px] text-amber-300/90 animate-bounce"

@@ -7,7 +7,7 @@
 .friend-feed .ff-directory-filters select { flex:0 1 45%; min-width:0; max-width:45%; padding:8px; font-size:12px; }
 .friend-feed .ff-directory-group { margin:16px 0 4px; padding:5px 0; color:var(--ff-muted); font-size:11px; font-weight:500; }
 .friend-feed .ff-directory-pagination { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:14px 0 2px; font-size:11px; }
-.friend-feed .ff-directory-pagination button { min-height:40px; padding:8px 10px; border:1px solid var(--ff-line); border-radius:8px; font-size:11px; }
+.friend-feed .ff-directory-pagination button { min-height:40px; padding:8px 10px; border:1px solid var(--ff-line); border-radius:8px; font-size:12px; }
 .friend-feed .ff-directory-pagination span { color:var(--ff-muted); text-align:center; }
 .friend-feed .ff-directory-empty { font-size:12px; color:var(--ff-muted); text-align:center; padding:16px 0; }
 .friend-feed .ff-directory-person { display:flex; align-items:center; justify-content:space-between; width:100%; min-height:44px; padding:11px 0; border-bottom:1px solid var(--ff-line); text-align:left; font-size:13px; overflow-wrap:anywhere; }

@@ -185,7 +185,7 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
         flags={flags}
         onIconClick={iconPicker.open}
         note={app.iconCustomized && (
-          <button onClick={() => void resetIcon()} className="mt-1 text-xs font-bold text-slate-400 active:opacity-60">恢复原图标</button>
+          <button onClick={() => void resetIcon()} className="relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] mt-1 text-xs font-bold text-slate-500 active:opacity-60">恢复原图标</button>
         )}
       >
         <button
@@ -207,7 +207,7 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
           <p className="flex justify-between text-slate-500"><span>App 本身</span><span>{formatBytes(app.codeBytes + app.icon.length)}</span></p>
         </div>
         {usage !== null && usage > app.storageQuotaBytes && (
-          <p className="mt-2 text-xs text-red-500">已超出配额，App 暂时无法存储新数据</p>
+          <p className="mt-2 text-xs text-red-600">已超出配额，App 暂时无法存储新数据</p>
         )}
         <div className="mt-3 flex items-center justify-between gap-3">
           <span className="shrink-0 text-sm text-slate-700">配额</span>
@@ -225,7 +225,7 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
       <section className={`${card} flex items-center justify-between gap-3`}>
         <div>
           <p className="text-sm text-slate-700">停用</p>
-          <p className="mt-0.5 text-xs text-slate-400">停用后无法打开，桌面图标不显示</p>
+          <p className="mt-0.5 text-xs text-slate-500">停用后无法打开，桌面图标不显示</p>
         </div>
         <Switch
           aria-label="停用"
@@ -258,10 +258,10 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
       </button>
 
       <div className="flex gap-3 pt-2">
-        <button onClick={() => void clearData()} className="flex-1 py-3 rounded-2xl bg-white border border-slate-100 text-sm font-bold text-red-500 active:scale-[0.98] transition-transform">清空数据</button>
+        <button onClick={() => void clearData()} className="flex-1 py-3 rounded-2xl bg-white border border-slate-100 text-sm font-bold text-red-600 active:scale-[0.98] transition-transform">清空数据</button>
         <button onClick={() => void uninstall()} className="flex-1 py-3 rounded-2xl bg-red-50 text-sm font-bold text-red-600 active:scale-[0.98] transition-transform">卸载</button>
       </div>
-      <button onClick={() => setReporting(true)} className="block w-full py-2 text-center text-xs font-bold text-slate-400 active:opacity-60">举报</button>
+      <button onClick={() => setReporting(true)} className="block w-full py-2 text-center text-xs font-bold text-slate-500 active:opacity-60">举报</button>
     </div>
     {/* 弹层放在上面的 space-y-3 外面：间距会加到铺满的遮罩上，顶部露出一条 */}
     {/* 从这里举报没有被拒的写入；举报不改变 App 的任何状态 */}
@@ -381,7 +381,7 @@ const AppManagerApp: React.FC = () => {
         ) : apps.length === 0 ? (
           <div className="py-20 px-6 text-center">
             <p className="text-sm text-slate-500">暂无已安装的 App</p>
-            <p className="mt-2 text-xs text-slate-400 leading-relaxed">
+            <p className="mt-2 text-xs text-slate-500 leading-relaxed">
               {allowUnreviewed ? '他人制作的小应用以 .zip 文件或安装链接的形式分享，可从右上角安装到桌面。' : '他人制作的小应用以安装链接的形式分享，可从右上角安装到桌面。'}
             </p>
             {!disabledApps.has(AppID.AppMarket) && <button onClick={() => openApp(AppID.AppMarket)} className="mt-4 rounded-full bg-slate-100 px-4 py-2 text-xs font-bold text-slate-600 active:scale-95 transition-transform">前往应用市场</button>}
@@ -395,9 +395,9 @@ const AppManagerApp: React.FC = () => {
                 <div className="flex items-center gap-1.5">
                   <span className="min-w-0 truncate text-sm font-semibold text-slate-800">{app.name}</span>
                   {app.source === 'file' && flags.length === 0 && <UnreviewedBadge />}
-                  {app.disabled && <span className="shrink-0 rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-500">已停用</span>}
+                  {app.disabled && <span className="shrink-0 rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold text-slate-500">已停用</span>}
                 </div>
-                <p className="mt-0.5 truncate text-xs text-slate-400">{app.author} · v{app.version}</p>
+                <p className="mt-0.5 truncate text-xs text-slate-500">{app.author} · v{app.version}</p>
                 <CustomAppFlagBadges flags={flags} />
               </div>
               <CaretRight size={16} className="shrink-0 text-slate-300" />
@@ -413,8 +413,8 @@ const AppManagerApp: React.FC = () => {
         )}
       </div>
       <div className="shrink-0 px-6 py-3 text-center">
-        {allowMaker && <button onClick={() => void downloadGuide()} className="mb-2 text-xs font-bold text-primary active:opacity-60">下载开发文档</button>}
-        <p className="text-[11px] leading-relaxed text-slate-400">
+        {allowMaker && <button onClick={() => void downloadGuide()} className="relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] mb-2 text-xs font-bold text-primary-text active:opacity-60">下载开发文档</button>}
+        <p className="text-xs leading-relaxed text-slate-500">
           {allowUnreviewed
             ? '未经审核的 App 不能联网，读取你的角色、聊天、记忆和调用模型均需你同意。App 的界面由其自行绘制，请勿在其中填写密码和 API Key。'
             : '未经审核的 App 不能打开。App 读取你的角色、聊天、记忆和调用模型均需你同意。App 的界面由其自行绘制，请勿在其中填写密码和 API Key。'}
@@ -431,7 +431,7 @@ const AppManagerApp: React.FC = () => {
     if (page.kind === 'detail') {
       if (detailApp) return <DetailPage key={detailApp.id} app={detailApp} onViewSource={() => void viewInstalledSource(detailApp.id)} onUninstalled={toList} />;
       return loaded
-        ? <p className="flex-1 pt-20 text-center text-sm text-slate-400">未找到此 App，可能已被卸载。</p>
+        ? <p className="flex-1 pt-20 text-center text-sm text-slate-500">未找到此 App，可能已被卸载。</p>
         : <div className="flex justify-center py-20"><CircleNotch size={28} className="text-slate-300 animate-spin" /></div>;
     }
     return renderList();
@@ -447,7 +447,7 @@ const AppManagerApp: React.FC = () => {
           {page.kind === 'list' && (
             <button
               onClick={() => setLinkInstall({ entry: 'paste' })}
-              className="shrink-0 flex items-center gap-1 rounded-full bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary active:scale-95 transition-transform"
+              className="shrink-0 flex items-center gap-1 rounded-full bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary-text active:scale-95 transition-transform"
             >
               <LinkSimple size={14} weight="bold" /> 链接安装
             </button>

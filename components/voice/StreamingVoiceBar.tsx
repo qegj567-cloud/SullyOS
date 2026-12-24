@@ -1,6 +1,7 @@
 import React from 'react';
 import type { StreamingVoiceState } from '../../hooks/useStreamingVoice';
 import { voiceCaptionAt } from '../../utils/voiceStream';
+import { tapArea } from '../chat/tapArea';
 
 /** Captions use the actual output language, rather than pretending a translation has word timing. */
 export default function StreamingVoiceBar({ state, onStop }: { state: StreamingVoiceState | null; onStop: () => void }) {
@@ -13,6 +14,6 @@ export default function StreamingVoiceBar({ state, onStop }: { state: StreamingV
         : spoken || upcoming ? <><span className="text-emerald-700 sully-chat-strip-title">{spoken}</span><span className="text-slate-400 sully-chat-strip-desc">{upcoming}</span></>
         : <span className="sully-chat-strip-title">正在播放…</span>}
     </div>
-    <button type="button" onClick={onStop} className="shrink-0 rounded-full bg-slate-100 px-3 py-1.5 text-xs sully-chat-strip-action">{state.status === 'error' ? '关闭' : '停止'}</button>
+    <button type="button" onClick={onStop} className="shrink-0 rounded-full bg-slate-100 px-3 py-1.5 text-xs sully-chat-strip-action">{tapArea('-ml-3 -mr-9 w-12 min-w-12')}{state.status === 'error' ? '关闭' : '停止'}</button>
   </div>;
 }

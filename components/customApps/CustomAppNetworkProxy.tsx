@@ -164,14 +164,14 @@ const CustomAppNetworkProxy: React.FC = () => {
           />
         </div>
         {problem
-          ? <p role="alert" className="mx-1 text-xs text-red-500">{problem}</p>
+          ? <p role="alert" className="mx-1 text-xs text-red-600">{problem}</p>
           : <p className={FIELD_HELP_CLASS}>配置后，App 的联网请求均经该代理转发</p>}
       </section>
 
       <section className={`${card} space-y-3`}>
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-xs font-bold text-slate-500">一键部署</h2>
-          <a href={CF_TOKEN_URL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-bold text-primary-text">
+          <a href={CF_TOKEN_URL} target="_blank" rel="noreferrer" className="relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] inline-flex items-center gap-1 text-xs font-bold text-primary-text">
             前往 Cloudflare 创建 Token<ArrowUpRight size={14} aria-hidden="true" />
           </a>
         </div>

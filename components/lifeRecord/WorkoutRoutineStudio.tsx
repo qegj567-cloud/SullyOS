@@ -400,7 +400,7 @@ export const WorkoutRoutineStudio: React.FC<WorkoutRoutineStudioProps> = ({
                         <button
                             type="button"
                             onClick={() => setShowAiHelper(v => !v)}
-                            className="px-2.5 py-1 text-[10.5px] font-bold lf-btn-brass bg-white"
+                            className="px-2.5 py-1 text-xs font-bold lf-btn-brass bg-white"
                         >
                             {showAiHelper ? '收起 AI 辅助 ▴' : '✦ AI 从文字/视频生成草稿 ▾'}
                         </button>
@@ -412,14 +412,14 @@ export const WorkoutRoutineStudio: React.FC<WorkoutRoutineStudioProps> = ({
                                 <button
                                     type="button"
                                     onClick={() => setAiHelperMode('text')}
-                                    className={`flex-1 py-1 text-[11px] font-bold ${aiHelperMode === 'text' ? 'lf-btn-primary' : 'lf-btn-brass'}`}
+                                    className={`flex-1 py-1 text-xs font-bold ${aiHelperMode === 'text' ? 'lf-btn-primary' : 'lf-btn-brass'}`}
                                 >
                                     粘贴动作文字生成草稿
                                 </button>
                                 <button
                                     type="button"
                                     onClick={() => setAiHelperMode('video')}
-                                    className={`flex-1 py-1 text-[11px] font-bold ${aiHelperMode === 'video' ? 'lf-btn-primary' : 'lf-btn-brass'}`}
+                                    className={`flex-1 py-1 text-xs font-bold ${aiHelperMode === 'video' ? 'lf-btn-primary' : 'lf-btn-brass'}`}
                                 >
                                     本地视频抽帧草稿
                                 </button>
@@ -444,7 +444,7 @@ export const WorkoutRoutineStudio: React.FC<WorkoutRoutineStudioProps> = ({
                                 </div>
                             ) : (
                                 <div className="space-y-1.5">
-                                    <label className="flex items-center gap-2 text-[11px] cursor-pointer" style={{ color: 'var(--lf-muted)' }}>
+                                    <label className="flex items-center gap-2 text-xs cursor-pointer" style={{ color: 'var(--lf-muted)' }}>
                                         <input
                                             type="checkbox"
                                             checked={saveVideoThumbs}
@@ -490,7 +490,7 @@ export const WorkoutRoutineStudio: React.FC<WorkoutRoutineStudioProps> = ({
                                         placeholder={`动作 ${idx + 1} 名称`}
                                         className="lf-ruled-input flex-1 min-w-0 font-bold !py-0.5"
                                     />
-                                    <label className="flex items-baseline gap-0.5 text-[11px] shrink-0" style={{ color: 'var(--lf-muted)' }}>
+                                    <label className="flex items-baseline gap-0.5 text-xs shrink-0" style={{ color: 'var(--lf-muted)' }}>
                                         <input
                                             type="number"
                                             min={5}
@@ -507,12 +507,12 @@ export const WorkoutRoutineStudio: React.FC<WorkoutRoutineStudioProps> = ({
                                     value={mv.cue}
                                     onChange={e => setDraftMoves(list => list.map((x, i) => (i === idx ? { ...x, cue: e.target.value } : x)))}
                                     placeholder="发力要领或呼吸提示（可选）"
-                                    className="w-full bg-transparent text-[11px] outline-none"
+                                    className="w-full bg-transparent text-xs outline-none"
                                     style={{ color: 'var(--lf-muted)' }}
                                 />
 
                                 {/* 0~4 张分步动作参考图横排槽位 */}
-                                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                                     {mv.thumbRefs.map((ref, ti) => (
                                         <div key={`${ref}-${ti}`} className="relative group">
                                             <TokenImg
@@ -522,7 +522,7 @@ export const WorkoutRoutineStudio: React.FC<WorkoutRoutineStudioProps> = ({
                                                 style={{ border: '1px solid var(--lf-rule-strong)' }}
                                             />
                                             <span
-                                                className="absolute bottom-0.5 left-1 px-1 rounded text-[9px] font-bold bg-black/45 text-white tabular-nums"
+                                                className="absolute bottom-0.5 left-1 px-1 rounded text-[10px] font-bold bg-black/45 text-white tabular-nums"
                                             >
                                                 {ti + 1}
                                             </span>
@@ -530,7 +530,7 @@ export const WorkoutRoutineStudio: React.FC<WorkoutRoutineStudioProps> = ({
                                                 type="button"
                                                 aria-label={`移除图 ${ti + 1}`}
                                                 onClick={() => removeDraftMoveThumb(idx, ti)}
-                                                className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-black/65 text-white text-[9px] flex items-center justify-center"
+                                                className="before:absolute before:-top-1 before:right-0 before:-bottom-5 before:-left-6 before:content-[''] absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-black/65 text-white text-[9px] flex items-center justify-center"
                                             >
                                                 ✕
                                             </button>
@@ -541,7 +541,7 @@ export const WorkoutRoutineStudio: React.FC<WorkoutRoutineStudioProps> = ({
                                         <button
                                             type="button"
                                             onClick={() => handlePickDraftMovePhotos(idx)}
-                                            className="h-14 px-2.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold"
+                                            className="h-14 px-1 rounded-xl flex flex-col items-center justify-center gap-0.5 text-xs font-semibold"
                                             style={{
                                                 background: 'var(--lf-card-alt)',
                                                 border: '1px dashed var(--lf-rule-strong)',
@@ -554,21 +554,21 @@ export const WorkoutRoutineStudio: React.FC<WorkoutRoutineStudioProps> = ({
                                     )}
                                 </div>
 
-                                <div className="flex items-center justify-between pt-1 text-[10.5px] border-t border-dashed" style={{ borderColor: 'var(--lf-rule-soft)' }}>
+                                <div className="flex items-center justify-between pt-1 text-xs border-t border-dashed" style={{ borderColor: 'var(--lf-rule-soft)' }}>
                                     <button
                                         type="button"
                                         onClick={() => setDraftMoves(list => list.map((x, i) => (i === idx ? { ...x, isRest: !x.isRest } : x)))}
-                                        className={`px-2.5 py-0.5 text-[10px] ${mv.isRest ? 'lf-btn-primary' : 'lf-btn-brass'}`}
+                                        className={`relative before:absolute before:-inset-y-2.5 before:inset-x-0 before:content-[''] px-2.5 py-0.5 text-xs ${mv.isRest ? 'lf-btn-primary' : 'lf-btn-brass'}`}
                                     >
                                         {mv.isRest ? '✓ 休息间隙' : '设为休息组'}
                                     </button>
                                     <div className="flex items-center gap-1.5" style={{ color: 'var(--lf-muted)' }}>
-                                        <button type="button" disabled={idx === 0} onClick={() => moveRowStep(idx, -1)} className="px-1 disabled:opacity-30">↑</button>
-                                        <button type="button" disabled={idx + 1 >= draftMoves.length} onClick={() => moveRowStep(idx, 1)} className="px-1 disabled:opacity-30">↓</button>
+                                        <button type="button" disabled={idx === 0} onClick={() => moveRowStep(idx, -1)} className="relative before:absolute before:-inset-y-2.5 before:-inset-x-0.5 before:content-[''] px-2.5 disabled:opacity-30">↑</button>
+                                        <button type="button" disabled={idx + 1 >= draftMoves.length} onClick={() => moveRowStep(idx, 1)} className="relative before:absolute before:-inset-y-2.5 before:-inset-x-0.5 before:content-[''] px-2.5 disabled:opacity-30">↓</button>
                                         <button
                                             type="button"
                                             onClick={() => setDraftMoves(list => (list.length > 1 ? list.filter((_, i) => i !== idx) : list))}
-                                            className="px-1 hover:text-rose-500"
+                                            className="relative before:absolute before:-inset-y-2.5 before:-left-0.5 before:-right-2 before:content-[''] px-2.5 hover:text-rose-500"
                                         >
                                             ✕
                                         </button>
@@ -665,7 +665,7 @@ export const WorkoutRoutineStudio: React.FC<WorkoutRoutineStudioProps> = ({
                                                     </div>
 
                                                     {mv.cue && (
-                                                        <p className="text-[11px] leading-snug" style={{ color: 'var(--lf-muted)' }}>
+                                                        <p className="text-xs leading-snug" style={{ color: 'var(--lf-muted)' }}>
                                                             {mv.cue}
                                                         </p>
                                                     )}
@@ -680,13 +680,13 @@ export const WorkoutRoutineStudio: React.FC<WorkoutRoutineStudioProps> = ({
                                                                     className="w-16 h-12 rounded-lg object-cover"
                                                                     style={{ border: '1px solid var(--lf-rule-strong)' }}
                                                                 />
-                                                                <span className="absolute bottom-0.5 left-1 px-1 rounded text-[8.5px] font-bold bg-black/45 text-white tabular-nums">
+                                                                <span className="absolute bottom-0.5 left-1 px-1 rounded text-[10px] font-bold bg-black/45 text-white tabular-nums">
                                                                     {ti + 1}
                                                                 </span>
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => void handleQuickRemoveSavedThumb(r, mv.id, ti)}
-                                                                    className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-black/60 text-white text-[9px] flex items-center justify-center"
+                                                                    className="before:absolute before:-top-1 before:right-0 before:-bottom-5 before:-left-6 before:content-[''] absolute -top-1 -right-1 w-4 h-4 rounded-full bg-black/60 text-white text-[9px] flex items-center justify-center"
                                                                 >
                                                                     ✕
                                                                 </button>
@@ -696,7 +696,7 @@ export const WorkoutRoutineStudio: React.FC<WorkoutRoutineStudioProps> = ({
                                                             <button
                                                                 type="button"
                                                                 onClick={() => handleQuickAttachMovePhotos(r.id, mv.id)}
-                                                                className="h-12 px-2.5 rounded-lg flex items-center gap-1 text-[10px] font-semibold"
+                                                                className="h-12 px-2.5 rounded-lg flex items-center gap-1 text-xs font-semibold"
                                                                 style={{
                                                                     background: 'var(--lf-card-alt)',
                                                                     border: '1px dashed var(--lf-rule-strong)',
@@ -715,15 +715,15 @@ export const WorkoutRoutineStudio: React.FC<WorkoutRoutineStudioProps> = ({
                                             <button
                                                 type="button"
                                                 onClick={() => openEditComposer(r)}
-                                                className="px-3 py-1 text-[11px] font-bold lf-btn-brass bg-white"
+                                                className="px-3 py-1 text-xs font-bold lf-btn-brass bg-white"
                                             >
                                                 编辑编排与配图
                                             </button>
                                             <button
                                                 type="button"
                                                 onClick={() => onDeleteRoutine(r)}
-                                                className="text-[11px] px-2 py-1"
-                                                style={{ color: 'var(--lf-faint)' }}
+                                                className="relative before:absolute before:-inset-y-2 before:inset-x-0 before:content-[''] text-xs px-2 py-1"
+                                                style={{ color: 'var(--lf-muted)' }}
                                             >
                                                 删除动作单
                                             </button>
