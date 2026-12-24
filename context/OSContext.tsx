@@ -124,6 +124,7 @@ import {
   shouldLogHttpStatusError,
   shouldProbeReachability,
   type ReceivedResponseHeadersInfo,
+  bodyReadError,
 } from '../utils/networkFailureDiagnosis';
 import { annotateFailure, isShownInPlace, setFailureExplainer, SHOWN_IN_PLACE, type RetryTicketInit } from '../utils/requestFailure';
 import { buildIdentityErrorAdvice, captureCallerHint, extractCallerHint, formatDiagnosticTimestamp, identifyNetworkRequestSource, readCompactBuildString, redactRelayTokensInText, sanitizeUrlForLog, setDiagnosticAmsgWorkerUrl } from '../utils/networkRequestSource';
@@ -1555,7 +1556,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                               });
                               reportFailure(httpLog);
                           }
-                      }).catch((streamErr) => {
+                      }).catch((readErr) => {
+                          const streamErr = bodyReadError(readErr, (sendArgs[1] as RequestInit | undefined)?.signal || (sendArgs[0] instanceof Request ? sendArgs[0].signal : undefined));
                           endLocalGen(localGen, streamErr);
                           const durationMs = Date.now() - fetchStartedAt;
                           // 流读取抛错代表响应并未成功完成，调用记录必须记为 ok: false
