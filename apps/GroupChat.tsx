@@ -176,6 +176,7 @@ import { useChatDraft } from '../hooks/useChatDraft';
 import TokenImg from '../components/os/TokenImg';
 import { migrateDataUrlToRef } from '../utils/blobRef';
 import { buildReplySnapshotContent } from '../utils/applyAssistantPostProcessing';
+import { readableChatMessageText } from '../utils/chatMessageSearch';
 import ChromeCssEditor from '../components/chat/ChromeCssEditor';
 import { ElementPickOrigin, usePickReopen } from '../utils/elementPickSession';
 import WhiteboxSoundEditor from '../components/chat/WhiteboxSoundEditor';
@@ -688,9 +689,7 @@ const GroupChat: React.FC = () => {
         const selectedMsgs = messages.filter(m => selectedMsgIds.has(m.id)).sort((a, b) => a.id - b.id);
         if (selectedMsgs.length === 0) return;
         const previewLines = selectedMsgs.slice(0, 4).map(m => {
-            const text = m.type === 'text' ? plainChatText(m.content).slice(0, 30)
-                : m.type === 'app_shortcut_card' ? m.content.slice(0, 30)
-                : `[${m.type === 'image' ? '图片' : m.type === 'emoji' ? '表情' : m.type === 'transfer' ? '红包' : '卡片'}]`;
+            const text = m.type === 'transfer' ? '[红包]' : readableChatMessageText(m, { char: senderNameOf(m), user: userProfile.name }).slice(0, 30);
             return `${senderNameOf(m)}: ${text}`;
         });
         if (selectedMsgs.length > 4) previewLines.push(`... 共 ${selectedMsgs.length} 条消息`);
