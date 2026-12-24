@@ -12,7 +12,7 @@
  * @vitest-environment jsdom
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterAll, afterEach, vi } from 'vitest';
 
 const SCREEN_H = 852; // 竖屏可视高度
 const SAFE_BOTTOM = 34; // home 条安全区
@@ -103,6 +103,9 @@ const focusTextarea = () => {
 const appHeight = () => document.documentElement.style.getPropertyValue('--app-height');
 const visibleAppHeight = () => document.documentElement.style.getPropertyValue('--app-visible-height');
 const inKeyboardMode = () => document.body.classList.contains('ios-keyboard-open');
+
+// 装载后最晚 3 秒还会重探一次安全区；测试环境先拆掉的话，那一次会在没有 document 时抛错、让整轮以失败退出
+afterAll(() => new Promise(resolve => setTimeout(resolve, 3100)));
 
 describe('iOS 全屏 PWA 键盘态', () => {
     beforeEach(() => {
