@@ -147,7 +147,7 @@ const GameHeader: React.FC<{
             )}
             <div className="flex-1 min-w-0">
                 <div className="text-sm font-bold truncate" style={{ color: '#5a4a50' }}>{title}</div>
-                {subtitle && <div className="text-[10px]" style={{ color: '#9b8a8e' }}>{subtitle}</div>}
+                {subtitle && <div className="text-[11px]" style={{ color: '#6f5f63' }}>{subtitle}</div>}
             </div>
             {affinity != null && (
                 <div className="px-2.5 py-1 rounded-full text-xs font-bold shadow-sm" style={{
@@ -184,12 +184,12 @@ const StatBar: React.FC<{ label: string; value: number; max?: number; color?: st
     };
     return (
         <div className="flex items-center gap-2">
-            <span className="text-[10px] font-bold w-14 text-right shrink-0" style={{ color: '#8b7a7e' }}>{label}</span>
+            <span className="text-[11px] font-bold w-14 text-right shrink-0" style={{ color: '#6f5f63' }}>{label}</span>
             <div className="flex-1 h-3 rounded-full overflow-hidden shadow-inner" style={{ background: 'rgba(230,220,225,0.6)', border: '1px solid rgba(200,185,190,0.3)' }}>
                 <div className="h-full rounded-full transition-all duration-500"
                     style={{ width: `${pct}%`, background: colorMap[color] || colorMap.warm }} />
             </div>
-            <span className="text-[10px] font-mono font-bold w-8" style={{ color: '#8b7a7e' }}>{value}</span>
+            <span className="text-[11px] font-mono font-bold w-8" style={{ color: '#6f5f63' }}>{value}</span>
         </div>
     );
 };
@@ -224,7 +224,7 @@ const TypewriterSegments: React.FC<{
                 <SegmentBubble key={i} seg={seg} charName={charName} />
             ))}
             {visibleCount < segments.length && (
-                <div className="flex items-center gap-1.5 text-xs" style={{ color: 'rgba(140,125,130,0.7)' }}>
+                <div className="flex items-center gap-1.5 text-xs" style={{ color: '#6f5f63' }}>
                     <div className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: '#b8a0a8' }} />
                     <span>{segments[visibleCount]?.speaker === 'gm' ? 'GM' : charName} 正在说话...</span>
                 </div>
@@ -238,12 +238,12 @@ const SegmentBubble: React.FC<{ seg: { speaker: string; text: string }; charName
     <div className="animate-fade-in">
         {seg.speaker === 'gm' ? (
             <div className="rounded-xl px-3 py-2 shadow-sm" style={{ background: 'rgba(235,232,238,0.6)', border: '1px solid rgba(180,175,195,0.25)' }}>
-                <span className="text-[10px] font-bold mr-1.5 px-1.5 py-0.5 rounded" style={{ color: '#7a7590', background: 'rgba(180,175,195,0.2)' }}>GM</span>
+                <span className="text-[11px] font-bold mr-1.5 px-1.5 py-0.5 rounded" style={{ color: '#5f5a78', background: 'rgba(180,175,195,0.2)' }}>GM</span>
                 <span className="text-xs leading-relaxed" style={{ color: '#5a5570' }}>{seg.text}</span>
             </div>
         ) : (
             <div className="rounded-xl px-3 py-2 shadow-sm ml-4" style={{ background: 'linear-gradient(135deg, rgba(245,238,235,0.7), rgba(240,232,230,0.6))', border: '1px solid rgba(200,180,175,0.25)' }}>
-                <span className="text-[10px] font-bold mr-1.5 inline-flex items-center gap-0.5" style={{ color: '#9b7a7e' }}><Heart size={10} weight="fill" /> {charName}</span>
+                <span className="text-[11px] font-bold mr-1.5 inline-flex items-center gap-0.5" style={{ color: '#7d5a5f' }}><Heart size={10} weight="fill" /> {charName}</span>
                 <span className="text-sm leading-relaxed" style={{ color: '#5a4a4e' }}>{seg.text}</span>
             </div>
         )}
@@ -271,12 +271,12 @@ const RoundDisplay: React.FC<{
             <Card className="p-3 space-y-2.5">
                 {/* Round header — tap to toggle expand */}
                 <button className="w-full flex items-center gap-2" onClick={() => setExpanded(e => !e)}>
-                    <div className="w-6 h-6 rounded-lg flex items-center justify-center text-[10px] text-white font-bold shadow-sm" style={{ background: 'linear-gradient(135deg, #b8909a, #a07880)' }}>
+                    <div className="w-6 h-6 rounded-lg flex items-center justify-center text-[11px] text-white font-bold shadow-sm" style={{ background: 'linear-gradient(135deg, #b8909a, #a07880)' }}>
                         {round.roundNumber}
                     </div>
                     <div className="h-px flex-1" style={{ background: 'rgba(200,185,190,0.25)' }} />
                     <div className={`text-xs font-bold px-2 py-0.5 rounded-full ${
-                        affinityDiff > 0 ? 'bg-emerald-100/60 text-emerald-600' : affinityDiff < 0 ? 'bg-red-100/60 text-red-500' : 'bg-gray-100 text-gray-500'
+                        affinityDiff > 0 ? 'bg-emerald-100/60 text-emerald-700' : affinityDiff < 0 ? 'bg-red-100/60 text-red-700' : 'bg-gray-100 text-gray-500'
                     }`}>
                         {affinityDiff >= 0 ? '+' : ''}{affinityDiff}
                     </div>
@@ -285,8 +285,8 @@ const RoundDisplay: React.FC<{
 
                 {/* GM Narration — always visible */}
                 <div className="rounded-lg px-2.5 py-1.5" style={{ background: 'rgba(235,232,238,0.6)', border: '1px solid rgba(180,175,195,0.2)' }}>
-                    <span className="text-[9px] font-bold mr-1" style={{ color: '#7a7590' }}>GM</span>
-                    <span className="text-[11px]" style={{ color: '#5a5570' }}>{round.gmNarration}</span>
+                    <span className="text-[11px] font-bold mr-1" style={{ color: '#5f5a78' }}>GM</span>
+                    <span className="text-xs" style={{ color: '#5a5570' }}>{round.gmNarration}</span>
                 </div>
 
                 {/* Collapsed summary: chosen option + reaction */}
@@ -303,16 +303,16 @@ const RoundDisplay: React.FC<{
                                 {String.fromCharCode(65 + round.charChoice)}
                             </span>
                             <span className="flex-1 truncate">{chosen?.text}</span>
-                            <span className="text-[9px] text-white px-1.5 py-0.5 rounded-full font-bold shrink-0" style={{ background: '#b8909a' }}>
+                            <span className="text-[10px] text-white px-1.5 py-0.5 rounded-full font-bold shrink-0" style={{ background: '#8f6570' }}>
                                 <ArrowLeft size={10} className="inline" /> {charName}
                             </span>
-                            <span className={`text-[10px] font-mono font-bold shrink-0 ${(chosen?.affinity || 0) >= 0 ? 'text-emerald-500' : 'text-red-400'}`}>
+                            <span className={`text-[11px] font-mono font-bold shrink-0 ${(chosen?.affinity || 0) >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
                                 {(chosen?.affinity || 0) >= 0 ? '+' : ''}{chosen?.affinity}
                             </span>
                         </div>
                         {/* Brief reaction */}
                         <div className="rounded-lg px-2.5 py-1.5" style={{ background: 'linear-gradient(135deg, rgba(245,238,235,0.6), rgba(240,232,230,0.5))', border: '1px solid rgba(200,180,175,0.2)' }}>
-                            <span className="font-bold text-[11px] mr-1 inline-flex items-center gap-0.5" style={{ color: '#9b7a7e' }}><Heart size={11} weight="fill" /> {charName}</span>
+                            <span className="font-bold text-[11px] mr-1 inline-flex items-center gap-0.5" style={{ color: '#7d5a5f' }}><Heart size={11} weight="fill" /> {charName}</span>
                             <span className="text-xs" style={{ color: '#5a4a4e' }}>{round.charReaction}</span>
                         </div>
                     </div>
@@ -332,18 +332,18 @@ const RoundDisplay: React.FC<{
                                     } : {
                                         background: 'rgba(255,255,255,0.5)',
                                         border: '1px solid rgba(200,185,190,0.25)',
-                                        color: 'rgba(120,105,110,0.5)',
+                                        color: '#6f5f63',
                                     }}>
                                     <span className="w-5 h-5 rounded-full bg-white/80 flex items-center justify-center text-[10px] font-bold shrink-0" style={{ border: '1px solid rgba(200,185,190,0.3)' }}>
                                         {String.fromCharCode(65 + i)}
                                     </span>
                                     <span className="flex-1">{opt.text}</span>
                                     {i === round.charChoice && (
-                                        <span className="text-[9px] text-white px-1.5 py-0.5 rounded-full font-bold shrink-0" style={{ background: '#b8909a' }}>
+                                        <span className="text-[10px] text-white px-1.5 py-0.5 rounded-full font-bold shrink-0" style={{ background: '#8f6570' }}>
                                             <ArrowLeft size={10} className="inline" /> {charName}
                                         </span>
                                     )}
-                                    <span className={`text-[10px] font-mono font-bold shrink-0 ${opt.affinity >= 0 ? 'text-emerald-500' : 'text-red-400'}`}>
+                                    <span className={`text-[11px] font-mono font-bold shrink-0 ${opt.affinity >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>
                                         {opt.affinity >= 0 ? '+' : ''}{opt.affinity}
                                     </span>
                                 </div>
@@ -352,31 +352,31 @@ const RoundDisplay: React.FC<{
 
                         {/* Inner Thought (now includes prediction) */}
                         <div className="rounded-lg px-2.5 py-2" style={{ background: 'rgba(230,225,238,0.5)', border: '1px solid rgba(185,175,200,0.25)' }}>
-                            <div className="text-[9px] font-bold mb-0.5" style={{ color: '#8a80a0' }}>内心 OS &amp; 预判</div>
-                            <div className="text-[11px] italic leading-relaxed" style={{ color: '#6a6080' }}>{round.charInnerThought}</div>
+                            <div className="text-[11px] font-bold mb-0.5" style={{ color: '#5f5a78' }}>内心 OS &amp; 预判</div>
+                            <div className="text-xs italic leading-relaxed" style={{ color: '#6a6080' }}>{round.charInnerThought}</div>
                         </div>
 
                         {/* Score bar */}
                         <div className="flex items-center gap-2">
-                            <span className="text-[10px]" style={{ color: 'rgba(140,125,130,0.6)' }}>好感度</span>
+                            <span className="text-[11px]" style={{ color: '#6f5f63' }}>好感度</span>
                             <div className="flex-1 h-2 rounded-full overflow-hidden" style={{ background: 'rgba(230,220,225,0.5)' }}>
                                 <div className={`h-full rounded-full transition-all duration-500 ${
                                     affinityDiff > 0 ? 'bg-gradient-to-r from-emerald-300 to-emerald-400' : affinityDiff < 0 ? 'bg-gradient-to-r from-red-300 to-red-400' : 'bg-gray-300'
                                 }`} style={{ width: `${Math.min(Math.abs(affinityDiff) * 3, 100)}%` }} />
                             </div>
-                            <span className="text-[10px] font-mono" style={{ color: 'rgba(140,125,130,0.5)' }}>{round.affinityBefore}<ArrowRight size={10} className="inline" />{round.affinityAfter}</span>
+                            <span className="text-[11px] font-mono" style={{ color: '#6f5f63' }}>{round.affinityBefore}<ArrowRight size={10} className="inline" />{round.affinityAfter}</span>
                         </div>
 
                         {/* Reaction */}
                         <div className="rounded-lg px-2.5 py-2" style={{ background: 'linear-gradient(135deg, rgba(245,238,235,0.6), rgba(240,232,230,0.5))', border: '1px solid rgba(200,180,175,0.2)' }}>
-                            <span className="font-bold text-[11px] mr-1 inline-flex items-center gap-0.5" style={{ color: '#9b7a7e' }}><Heart size={11} weight="fill" /> {charName}</span>
+                            <span className="font-bold text-[11px] mr-1 inline-flex items-center gap-0.5" style={{ color: '#7d5a5f' }}><Heart size={11} weight="fill" /> {charName}</span>
                             <span className="text-xs" style={{ color: '#5a4a4e' }}>{round.charReaction}</span>
                         </div>
 
                         {/* Insight — char's reading of what user's scoring reveals */}
                         {round.charInsight && (
                             <div className="rounded-xl px-3 py-2.5" style={{ background: 'linear-gradient(135deg, rgba(220,235,248,0.55), rgba(210,228,245,0.45))', border: '1px solid rgba(160,190,220,0.35)' }}>
-                                <div className="text-[9px] font-bold mb-1 flex items-center gap-1" style={{ color: '#5a7a9e' }}>
+                                <div className="text-[11px] font-bold mb-1 flex items-center gap-1" style={{ color: '#46658a' }}>
                                     <Diamond size={12} weight="fill" /> 关于你的发现
                                 </div>
                                 <div className="text-xs leading-relaxed italic" style={{ color: '#3a5a78' }}>
@@ -388,7 +388,7 @@ const RoundDisplay: React.FC<{
                         {/* Exploration */}
                         {round.charExploration && (
                             <div className="rounded-xl px-3 py-2.5" style={{ background: 'linear-gradient(135deg, rgba(240,235,225,0.6), rgba(238,230,218,0.5))', border: '1px solid rgba(210,195,175,0.3)' }}>
-                                <div className="text-[9px] font-bold mb-1 flex items-center gap-1" style={{ color: '#a09070' }}>
+                                <div className="text-[11px] font-bold mb-1 flex items-center gap-1" style={{ color: '#6e5e40' }}>
                                     <Sparkle size={12} weight="fill" /> 深入探讨
                                 </div>
                                 <div className="text-xs leading-relaxed" style={{ color: '#6a5a45' }}>
@@ -434,7 +434,7 @@ const EndCard: React.FC<{
                             {charName[0]}
                         </div>
                     )}
-                    <div className="text-[10px] font-bold tracking-widest uppercase mb-1" style={{ color: '#9b8a8e' }}>攻略本 · 结算报告</div>
+                    <div className="text-[11px] font-bold tracking-widest uppercase mb-1" style={{ color: '#6f5f63' }}>攻略本 · 结算报告</div>
                     <div className="text-xl font-black" style={{ color: '#5a4a50' }}>「{title}」</div>
                 </div>
 
@@ -444,13 +444,13 @@ const EndCard: React.FC<{
                         <div className="flex items-center justify-between">
                             <div>
                                 <div className="text-sm font-bold" style={{ color: '#5a4a50' }}>{charName}</div>
-                                <div className="text-[10px]" style={{ color: '#9b8a8e' }}>{session.rounds.length} 回合</div>
+                                <div className="text-[11px]" style={{ color: '#6f5f63' }}>{session.rounds.length} 回合</div>
                             </div>
                             <div className="text-right">
                                 <div className={`text-2xl font-black ${diff > 0 ? 'text-emerald-500' : diff < 0 ? 'text-red-400' : 'text-gray-400'}`}>
                                     {finalAffinity}
                                 </div>
-                                <div className="text-[10px]" style={{ color: '#9b8a8e' }}>
+                                <div className="text-[11px]" style={{ color: '#6f5f63' }}>
                                     {diff >= 0 ? '+' : ''}{diff} 从 {session.initialAffinity}
                                 </div>
                             </div>
@@ -468,7 +468,7 @@ const EndCard: React.FC<{
                     {/* Highlights */}
                     {highlights.length > 0 && (
                         <Card className="p-3 space-y-1.5">
-                            <div className="text-[10px] tracking-wider font-bold flex items-center gap-1" style={{ color: '#9b8a8e' }}>
+                            <div className="text-[11px] tracking-wider font-bold flex items-center gap-1" style={{ color: '#6f5f63' }}>
                                 <Star size={12} weight="fill" /> 名场面
                             </div>
                             {highlights.map((h, i) => (
@@ -483,7 +483,7 @@ const EndCard: React.FC<{
                     {/* New Insight — the discovery of this session */}
                     {session.endCard?.charNewInsight && (
                         <div className="rounded-2xl p-4" style={{ background: 'linear-gradient(135deg, rgba(215,230,248,0.65), rgba(200,220,245,0.5))', border: '1px solid rgba(150,185,225,0.4)' }}>
-                            <div className="text-[10px] font-bold flex items-center gap-1 mb-2" style={{ color: '#4a6a92' }}>
+                            <div className="text-[11px] font-bold flex items-center gap-1 mb-2" style={{ color: '#3f5f86' }}>
                                 <Diamond size={12} weight="fill" /> 这局游戏让我发现的你
                             </div>
                             <div className="text-sm leading-relaxed italic" style={{ color: '#2a4a68' }}>
@@ -497,7 +497,7 @@ const EndCard: React.FC<{
                         <button onClick={() => setExpanded(!expanded)} className="w-full text-left">
                             <div className="rounded-2xl p-3 backdrop-blur-sm transition-all" style={{ background: 'linear-gradient(135deg, rgba(245,238,235,0.6), rgba(235,228,238,0.5))', border: '1px solid rgba(200,185,190,0.25)' }}>
                                 <div className="flex items-center justify-between mb-1">
-                                    <div className="text-[10px] font-bold flex items-center gap-1" style={{ color: '#9b7a7e' }}>
+                                    <div className="text-[11px] font-bold flex items-center gap-1" style={{ color: '#7d5a5f' }}>
                                         <Heart size={12} weight="fill" /> {charName}的真心话
                                     </div>
                                     <span className="text-xs" style={{ color: '#b8a0a8' }}>{expanded ? <CaretUp size={12} /> : <CaretDown size={12} />}</span>
@@ -514,7 +514,7 @@ const EndCard: React.FC<{
                 <div className="px-4 pb-4 pt-1 flex gap-2 sticky bottom-0"
                     style={{ background: 'linear-gradient(0deg, #ece6e9 0%, transparent 100%)' }}>
                     <button onClick={onClose}
-                        className="flex-1 py-2.5 bg-white/80 text-sm font-bold rounded-xl active:scale-95 transition-transform shadow-sm" style={{ color: '#8b7a7e', border: '1px solid rgba(200,185,190,0.3)' }}>
+                        className="flex-1 py-2.5 bg-white/80 text-sm font-bold rounded-xl active:scale-95 transition-transform shadow-sm" style={{ color: '#6f5f63', border: '1px solid rgba(200,185,190,0.3)' }}>
                         关闭
                     </button>
                     <button onClick={onSendToChat}
@@ -554,17 +554,17 @@ const SessionCard: React.FC<{
                         <div className="flex items-center gap-2">
                             <span className="text-sm font-bold truncate" style={{ color: '#5a4a50' }}>{char?.name || '???'}</span>
                             {session.endCard && (
-                                <span className="text-[9px] px-1.5 py-0.5 rounded-full font-bold" style={{ background: 'rgba(200,185,190,0.2)', color: '#8b6a6e', border: '1px solid rgba(200,185,190,0.3)' }}>
+                                <span className="text-[10px] px-1.5 py-0.5 rounded-full font-bold" style={{ background: 'rgba(200,185,190,0.2)', color: '#755a5a', border: '1px solid rgba(200,185,190,0.3)' }}>
                                     「{session.endCard.title}」
                                 </span>
                             )}
                         </div>
                         <div className="flex items-center gap-1.5 mt-0.5">
-                            <span className="text-[10px]" style={{ color: '#9b8a8e' }}>{fmtDate(session.createdAt)}</span>
+                            <span className="text-[11px]" style={{ color: '#6f5f63' }}>{fmtDate(session.createdAt)}</span>
                             <span className="text-[10px]" style={{ color: '#c0b0b5' }}>·</span>
-                            <span className="text-[10px]" style={{ color: '#9b8a8e' }}>{session.rounds.length}回合</span>
+                            <span className="text-[11px]" style={{ color: '#6f5f63' }}>{session.rounds.length}回合</span>
                             <span className="text-[10px]" style={{ color: '#c0b0b5' }}>·</span>
-                            <span className={`text-[10px] font-bold`} style={{ color: session.status === 'ended' ? '#9b8a8e' : '#b89a60' }}>
+                            <span className={`text-[11px] font-bold`} style={{ color: session.status === 'ended' ? '#6f5f63' : '#7a5f28' }}>
                                 {session.status === 'ended' ? '已结算' : '进行中'}
                             </span>
                         </div>
@@ -573,7 +573,7 @@ const SessionCard: React.FC<{
                         <div className={`text-lg font-black ${diff > 0 ? 'text-emerald-500' : diff < 0 ? 'text-red-400' : 'text-gray-400'}`}>
                             {session.currentAffinity}
                         </div>
-                        <div className="text-[10px]" style={{ color: '#9b8a8e' }}>
+                        <div className="text-[11px]" style={{ color: '#6f5f63' }}>
                             {diff >= 0 ? '+' : ''}{diff}
                         </div>
                     </div>
@@ -1165,7 +1165,7 @@ const GuidebookApp: React.FC = () => {
                             <div className="text-xs tracking-[0.3em] text-white/40 font-light" style={{ fontFamily: 'Georgia, serif' }}>CHARACTER SELECT</div>
                             <div className="text-base font-bold text-white/90 tracking-wider mt-0.5">攻略本</div>
                         </div>
-                        <button onClick={() => { trackEvent('打开玩法说明'); setShowTutorial(true); }} className="w-7 h-7 rounded-full bg-white/10 flex items-center justify-center text-white/50 text-xs font-bold active:scale-90 transition-transform backdrop-blur-sm border border-white/10">
+                        <button onClick={() => { trackEvent('打开玩法说明'); setShowTutorial(true); }} className="relative before:absolute before:-inset-1.5 before:content-[''] w-7 h-7 rounded-full bg-white/10 flex items-center justify-center text-white/70 text-xs font-bold active:scale-90 transition-transform backdrop-blur-sm border border-white/10">
                             ?
                         </button>
                     </div>
@@ -1178,7 +1178,7 @@ const GuidebookApp: React.FC = () => {
                     {/* Title area */}
                     <div className="px-5 pt-5 pb-2">
                         <div className="text-[9px] tracking-[0.25em] text-pink-400/50 font-light mb-1" style={{ fontFamily: 'Georgia, serif' }}>— SELECT YOUR TARGET —</div>
-                        <div className="text-pink-700/70 text-xs">选择攻略你的角色</div>
+                        <div className="text-pink-700 text-xs">选择攻略你的角色</div>
                     </div>
 
                     {/* Character Banners */}
@@ -1264,7 +1264,7 @@ const GuidebookApp: React.FC = () => {
                                             </div>
 
                                             {/* Description line */}
-                                            <div className="text-white/50 text-[10px] mt-0.5 leading-tight max-w-[85%] truncate">
+                                            <div className="text-white/80 text-xs mt-0.5 leading-tight max-w-[85%] truncate">
                                                 {c.description ? c.description.slice(0, 25) : '这次，轮到 ta 来攻略你。'}
                                             </div>
 
@@ -1272,7 +1272,7 @@ const GuidebookApp: React.FC = () => {
                                             {charSessions.length > 0 && (
                                                 <div className={`flex items-center gap-1.5 mt-1 ${isEven ? '' : 'flex-row-reverse'}`}>
                                                     <div className="h-px w-3 bg-pink-300/40" />
-                                                    <span className="text-[8px] text-pink-200/50 tracking-wider">
+                                                    <span className="text-[11px] text-pink-100 tracking-wider">
                                                         {charSessions.length}回攻略{lastSession?.endCard ? ` ·「${lastSession.endCard.title}」` : ''}
                                                     </span>
                                                 </div>
@@ -1302,7 +1302,7 @@ const GuidebookApp: React.FC = () => {
                     {characters.length === 0 && (
                         <div className="text-center py-16 px-6">
                             <div className="text-[10px] tracking-[0.3em] mb-2" style={{ fontFamily: 'Georgia, serif', color: 'rgba(180,165,170,0.3)' }}>NO CHARACTERS FOUND</div>
-                            <div className="text-xs" style={{ color: 'rgba(160,145,150,0.5)' }}>暂无角色，请先创建角色</div>
+                            <div className="text-xs" style={{ color: '#6f5f63' }}>暂无角色，请先创建角色</div>
                         </div>
                     )}
 
@@ -1354,7 +1354,7 @@ const GuidebookApp: React.FC = () => {
                                         <div className="w-6 h-6 rounded-full flex items-center justify-center text-xs shrink-0 mt-0.5" style={{ background: 'rgba(244,143,177,0.15)', color: '#f48fb1' }}>{item.icon}</div>
                                         <div>
                                             <div className="text-xs font-bold text-white/80 mb-0.5">{item.title}</div>
-                                            <div className="text-[11px] leading-relaxed text-white/45">{item.desc}</div>
+                                            <div className="text-xs leading-relaxed text-white/70">{item.desc}</div>
                                         </div>
                                     </div>
                                 ))}
@@ -1376,8 +1376,8 @@ const GuidebookApp: React.FC = () => {
                         <Card className="relative p-5 max-w-xs w-full space-y-3">
                             <div className="font-bold text-sm text-center" style={{ color: '#5a4a50' }}>删除此记录？</div>
                             <div className="flex gap-2">
-                                <button onClick={() => setDeleteSessionId(null)} className="flex-1 py-2.5 bg-white/80 text-xs font-bold rounded-xl active:scale-95 transition-transform" style={{ color: '#8b7a7e', border: '1px solid rgba(200,185,190,0.3)' }}>取消</button>
-                                <button onClick={() => handleDeleteSession(deleteSessionId)} className="flex-1 py-2.5 bg-red-400 text-white text-xs font-bold rounded-xl active:scale-95 transition-transform shadow-sm">删除</button>
+                                <button onClick={() => setDeleteSessionId(null)} className="flex-1 py-3 bg-white/80 text-xs font-bold rounded-xl active:scale-95 transition-transform" style={{ color: '#6f5f63', border: '1px solid rgba(200,185,190,0.3)' }}>取消</button>
+                                <button onClick={() => handleDeleteSession(deleteSessionId)} className="flex-1 py-3 bg-red-600 text-white text-xs font-bold rounded-xl active:scale-95 transition-transform shadow-sm">删除</button>
                             </div>
                         </Card>
                     </div>
@@ -1439,7 +1439,7 @@ const GuidebookApp: React.FC = () => {
                                         <div className="text-white font-bold text-lg tracking-wide" style={{ textShadow: '0 2px 8px rgba(0,0,0,0.4)' }}>
                                             {setupChar.name}
                                         </div>
-                                        <div className="text-white/40 text-[10px] truncate mt-0.5">
+                                        <div className="text-white/80 text-xs truncate mt-0.5">
                                             {setupChar.description ? setupChar.description.slice(0, 30) : '准备被攻略…'}
                                         </div>
                                     </div>
@@ -1458,9 +1458,9 @@ const GuidebookApp: React.FC = () => {
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-1.5">
                                         <div className="w-5 h-5 rounded-full flex items-center justify-center text-[10px]" style={{ background: 'linear-gradient(135deg, #d4a0a0, #c48b8b)', color: 'white' }}><Heart size={12} weight="fill" /></div>
-                                        <span className="text-xs font-bold" style={{ color: '#8b6f6f' }}>初始好感度</span>
+                                        <span className="text-xs font-bold" style={{ color: '#755a5a' }}>初始好感度</span>
                                     </div>
-                                    <div className="px-2.5 py-0.5 rounded-full text-xs font-bold" style={{ color: '#9b7a7a', background: 'rgba(212,160,160,0.15)', border: '1px solid rgba(200,180,175,0.2)' }}>
+                                    <div className="px-2.5 py-0.5 rounded-full text-xs font-bold" style={{ color: '#755a5a', background: 'rgba(212,160,160,0.15)', border: '1px solid rgba(200,180,175,0.2)' }}>
                                         {initialAffinity}
                                     </div>
                                 </div>
@@ -1489,9 +1489,9 @@ const GuidebookApp: React.FC = () => {
                                     <input type="number" value={initialAffinity}
                                         onChange={e => setInitialAffinity(Number(e.target.value))}
                                         className="w-14 rounded-xl px-2 py-1.5 text-center text-xs font-bold focus:outline-none"
-                                        style={{ color: '#8b6f6f', background: 'rgba(255,255,255,0.6)', border: '1px solid rgba(200,180,175,0.2)' }} />
+                                        style={{ color: '#755a5a', background: 'rgba(255,255,255,0.6)', border: '1px solid rgba(200,180,175,0.2)' }} />
                                 </div>
-                                <div className="text-[9px]" style={{ color: '#8b6f6f' }}>支持负数，随便填（角色会看到并做出反应）</div>
+                                <div className="text-xs" style={{ color: '#755a5a' }}>支持负数，随便填（角色会看到并做出反应）</div>
                             </div>
                         </div>
 
@@ -1500,7 +1500,7 @@ const GuidebookApp: React.FC = () => {
                             <div className="p-3 space-y-2">
                                 <div className="flex items-center gap-1.5">
                                     <div className="w-5 h-5 rounded-full flex items-center justify-center text-[10px]" style={{ background: 'linear-gradient(135deg, #c9b1bd, #b89aaa)', color: 'white' }}><Sparkle size={12} weight="fill" /></div>
-                                    <span className="text-xs font-bold" style={{ color: '#8b6f6f' }}>回合数</span>
+                                    <span className="text-xs font-bold" style={{ color: '#755a5a' }}>回合数</span>
                                 </div>
                                 <div className="grid grid-cols-4 gap-1.5">
                                     {[3, 5, 8, 10].map(n => (
@@ -1526,8 +1526,8 @@ const GuidebookApp: React.FC = () => {
                             <div className="p-3.5 space-y-2.5">
                                 <div className="flex items-center gap-1.5">
                                     <div className="w-5 h-5 rounded-full flex items-center justify-center text-[10px]" style={{ background: 'linear-gradient(135deg, #c5b8c9, #b5a3bb)', color: 'white' }}><FlowerLotus size={12} weight="fill" /></div>
-                                    <span className="text-xs font-bold" style={{ color: '#8b6f6f' }}>幻想场景</span>
-                                    <span className="text-[9px] ml-0.5" style={{ color: '#8b6f6f' }}>选一个或自己写</span>
+                                    <span className="text-xs font-bold" style={{ color: '#755a5a' }}>幻想场景</span>
+                                    <span className="text-xs ml-0.5" style={{ color: '#755a5a' }}>选一个或自己写</span>
                                 </div>
                                 {/* Fantasy Presets */}
                                 <div className="grid grid-cols-3 gap-1.5">
@@ -1540,7 +1540,7 @@ const GuidebookApp: React.FC = () => {
                                         { label: '自由想象', icon: twemojiUrl('1f52e'), value: '' },
                                     ].map(preset => (
                                         <button key={preset.label} onClick={() => { trackEvent('选择幻想场景预设', { preset: preset.label }); setScenarioHint(preset.value); }}
-                                            className="py-2 px-1 rounded-xl text-[10px] transition-all active:scale-90 text-center leading-tight"
+                                            className="py-2 px-1 rounded-xl text-xs transition-all active:scale-90 text-center leading-tight"
                                             style={scenarioHint === preset.value && preset.value ? {
                                                 background: 'linear-gradient(135deg, #c9a0a0, #b88a8a)',
                                                 color: 'white',
@@ -1557,10 +1557,10 @@ const GuidebookApp: React.FC = () => {
                                 </div>
                                 <input type="text" value={scenarioHint} onChange={e => setScenarioHint(e.target.value)}
                                     placeholder="自由描述: 在某个游戏里/小说背景/咖啡馆偶遇/雨天同伞..."
-                                    className="w-full rounded-xl px-3 py-2.5 text-xs focus:outline-none placeholder-stone-300"
+                                    className="w-full rounded-xl px-3 py-2.5 text-xs focus:outline-none placeholder-stone-500"
                                     style={{ color: '#6b5555', background: 'rgba(255,255,255,0.5)', border: '1px solid rgba(200,180,175,0.2)' }}
                                     />
-                                <div className="text-[9px]" style={{ color: '#8b6f6f' }}>大胆设想！这是游戏，不用拘束于现实</div>
+                                <div className="text-xs" style={{ color: '#755a5a' }}>大胆设想！这是游戏，不用拘束于现实</div>
                             </div>
                         </div>
 
@@ -1607,7 +1607,7 @@ const GuidebookApp: React.FC = () => {
                 <TypewriterSegments segments={openingSegments} charName={selectedChar?.name || '???'} onDone={handleOpeningDone} />
                 <div className="p-4 shrink-0">
                     <button onClick={handleOpeningDone}
-                        className="w-full py-2.5 bg-white/70 text-sm font-bold rounded-xl active:scale-95 transition-transform shadow-sm" style={{ color: '#8b7a7e', border: '1px solid rgba(200,185,190,0.3)' }}>
+                        className="w-full py-2.5 bg-white/70 text-sm font-bold rounded-xl active:scale-95 transition-transform shadow-sm" style={{ color: '#6f5f63', border: '1px solid rgba(200,185,190,0.3)' }}>
                         跳过 <ArrowRight size={14} className="inline" />
                     </button>
                 </div>
@@ -1647,7 +1647,7 @@ const GuidebookApp: React.FC = () => {
                         ))}
                         <div className="flex items-center gap-2 my-2">
                             <div className="h-px flex-1" style={{ background: 'rgba(200,185,190,0.25)' }} />
-                            <span className="text-[10px] font-bold" style={{ color: 'rgba(160,145,150,0.5)' }}>游戏开始</span>
+                            <span className="text-[11px] font-bold" style={{ color: '#6f5f63' }}>游戏开始</span>
                             <div className="h-px flex-1" style={{ background: 'rgba(200,185,190,0.25)' }} />
                         </div>
                     </div>
@@ -1669,7 +1669,7 @@ const GuidebookApp: React.FC = () => {
                 {isReplay && session?.endCard && (
                     <Card className="p-4 space-y-3 mt-2">
                         <div className="text-center">
-                            <div className="text-[10px] tracking-wider font-bold mb-1 flex items-center justify-center gap-1" style={{ color: '#9b8a8e' }}><Sparkle size={12} weight="fill" /> 结算 <Sparkle size={12} weight="fill" /></div>
+                            <div className="text-[11px] tracking-wider font-bold mb-1 flex items-center justify-center gap-1" style={{ color: '#6f5f63' }}><Sparkle size={12} weight="fill" /> 结算 <Sparkle size={12} weight="fill" /></div>
                             <div className="text-lg font-black" style={{ color: '#5a4a50' }}>「{session.endCard.title}」</div>
                         </div>
                         <div className="text-sm italic text-center rounded-xl p-2" style={{ color: '#5a4a50', background: 'rgba(245,238,235,0.5)' }}>
@@ -1682,7 +1682,7 @@ const GuidebookApp: React.FC = () => {
                         ))}
                         {session.endCard.charSummary && (
                             <div className="rounded-xl p-3" style={{ background: 'linear-gradient(135deg, rgba(245,238,235,0.5), rgba(235,228,238,0.4))', border: '1px solid rgba(200,185,190,0.2)' }}>
-                                <div className="text-[10px] font-bold mb-1 flex items-center gap-1" style={{ color: '#9b7a7e' }}>
+                                <div className="text-[11px] font-bold mb-1 flex items-center gap-1" style={{ color: '#7d5a5f' }}>
                                     <Heart size={12} weight="fill" /> {charName}的真心话
                                 </div>
                                 <div className="text-sm leading-relaxed" style={{ color: '#5a4a50' }}>{session.endCard.charSummary}</div>
@@ -1693,10 +1693,10 @@ const GuidebookApp: React.FC = () => {
 
                 {/* Loading */}
                 {playGen.running && (
-                    <div className="flex items-center gap-2 text-xs" style={{ color: 'rgba(140,125,130,0.7)' }}>
+                    <div className="flex items-center gap-2 text-xs" style={{ color: '#6f5f63' }}>
                         <div className="w-4 h-4 rounded-full animate-spin" style={{ border: '2px solid rgba(200,185,190,0.3)', borderTopColor: '#b8909a' }} />
                         <span role="status">{playGen.notice ? generationText(playGen) : `${playGen.label}...`}</span>
-                        <button onClick={playGen.stop} disabled={!playGen.canStop} className="ml-auto min-h-[40px] rounded-xl bg-white/70 px-4 text-xs font-bold active:scale-95 transition-transform disabled:invisible" style={{ color: '#8b7a7e', border: '1px solid rgba(200,185,190,0.3)' }}>停止</button>
+                        <button onClick={playGen.stop} disabled={!playGen.canStop} className="ml-auto min-h-[40px] rounded-xl bg-white/70 px-4 text-xs font-bold active:scale-95 transition-transform disabled:invisible" style={{ color: '#6f5f63', border: '1px solid rgba(200,185,190,0.3)' }}>停止</button>
                     </div>
                 )}
 
@@ -1712,7 +1712,7 @@ const GuidebookApp: React.FC = () => {
                     <button onClick={() => setInputCollapsed(c => !c)}
                         className="w-full flex items-center justify-center gap-1.5 py-2 short-kb:hidden active:bg-white/30 transition-colors"
                         style={{ borderBottom: inputCollapsed ? 'none' : '1px solid rgba(200,185,190,0.1)' }}>
-                        <span className="text-[10px] font-bold" style={{ color: '#9b8a8e' }}>
+                        <span className="text-xs font-bold" style={{ color: '#6f5f63' }}>
                             {inputCollapsed ? '展开编辑面板' : '收起编辑面板'}
                         </span>
                         <span className="text-[10px]" style={{ color: 'rgba(160,145,150,0.5)' }}>
@@ -1727,7 +1727,7 @@ const GuidebookApp: React.FC = () => {
                                 className="w-full flex gap-2 items-start active:scale-[0.98] transition-transform"
                                 style={{ background: 'rgba(255,255,255,0.7)', border: '1px dashed rgba(200,185,190,0.3)', borderRadius: '12px', padding: '8px 10px' }}>
                                 <span className="w-5 h-5 rounded-md flex items-center justify-center text-[10px] shrink-0 mt-0.5" style={{ background: 'rgba(200,185,190,0.2)', color: '#9b8a8e' }}><FlowerLotus size={12} /></span>
-                                <span className="flex-1 text-left text-xs leading-relaxed truncate" style={{ color: roundScenario ? '#5a4a50' : 'rgba(160,140,145,0.5)' }}>
+                                <span className="flex-1 text-left text-xs leading-relaxed truncate" style={{ color: roundScenario ? '#5a4a50' : '#7d6d72' }}>
                                     {roundScenario || '场景描述 (可选，留空由GM发挥)'}
                                 </span>
                                 <span className="text-[10px] shrink-0 mt-0.5" style={{ color: 'rgba(160,140,145,0.5)' }}><PencilSimple size={12} /></span>
@@ -1741,10 +1741,10 @@ const GuidebookApp: React.FC = () => {
                                     <span className="w-6 h-6 rounded-lg flex items-center justify-center text-[10px] text-white font-bold shrink-0 shadow-sm mt-0.5" style={{ background: 'linear-gradient(135deg, #b8909a, #a07880)' }}>
                                         {String.fromCharCode(65 + i)}
                                     </span>
-                                    <span className="flex-1 text-left text-xs leading-relaxed truncate" style={{ color: optionTexts[i] ? '#5a4a50' : 'rgba(160,140,145,0.5)' }}>
+                                    <span className="flex-1 text-left text-xs leading-relaxed truncate" style={{ color: optionTexts[i] ? '#5a4a50' : '#7d6d72' }}>
                                         {optionTexts[i] || `${charName}的行为${String.fromCharCode(65 + i)}...`}
                                     </span>
-                                    <span className="text-[10px] font-bold shrink-0 px-1.5 py-0.5 rounded-lg" style={{ color: optionScores[i] >= 0 ? '#7a5a5e' : '#5a5a7a', background: optionScores[i] >= 0 ? 'rgba(200,170,175,0.2)' : 'rgba(170,170,200,0.2)' }}>
+                                    <span className="text-[11px] font-bold shrink-0 px-1.5 py-0.5 rounded-lg" style={{ color: optionScores[i] >= 0 ? '#7a5a5e' : '#5a5a7a', background: optionScores[i] >= 0 ? 'rgba(200,170,175,0.2)' : 'rgba(170,170,200,0.2)' }}>
                                         {optionScores[i] >= 0 ? '+' : ''}{optionScores[i]}
                                     </span>
                                     <span className="text-[10px] shrink-0" style={{ color: 'rgba(160,140,145,0.5)' }}><PencilSimple size={12} /></span>
@@ -1754,12 +1754,12 @@ const GuidebookApp: React.FC = () => {
                             {/* Direction hint for GM */}
                             <input type="text" value={nextDirectionHint} onChange={e => setNextDirectionHint(e.target.value)}
                                 placeholder="接下来对GM的剧情方向指导 (选填)"
-                                className="w-full rounded-xl px-3 py-2 text-[11px] focus:outline-none"
+                                className="w-full rounded-xl px-3 py-2 text-xs focus:outline-none"
                                 style={{ background: 'rgba(255,255,255,0.5)', border: '1px dashed rgba(200,185,190,0.3)', color: '#5a4a50' }} />
 
                             <div className="flex gap-2 short:sticky short:bottom-0 short-kb:!static short:z-10 short:-mx-3 short:px-3 short:py-1.5 short:bg-[#efe9ea]">
                                 <button onClick={handleAIAssist} disabled={playGen.running}
-                                    className="flex-1 py-2 bg-white/70 text-xs font-bold rounded-xl active:scale-95 transition-transform shadow-sm" style={{ color: '#9b8a8e', border: '1px solid rgba(200,185,190,0.3)' }}>
+                                    className="flex-1 py-2 bg-white/70 text-xs font-bold rounded-xl active:scale-95 transition-transform shadow-sm" style={{ color: '#6f5f63', border: '1px solid rgba(200,185,190,0.3)' }}>
                                     <Sparkle size={12} weight="fill" className="inline" /> AI 一键填入
                                 </button>
                                 <button onClick={handleSubmitRound} disabled={playGen.running || optionTexts.some(t => !t.trim())}
@@ -1769,7 +1769,7 @@ const GuidebookApp: React.FC = () => {
                             </div>
 
                             <button onClick={handleEndGame} disabled={playGen.running || !session.rounds.length}
-                                className="w-full py-2 short:!mb-2 bg-white/50 text-xs rounded-xl active:scale-95 transition-transform disabled:opacity-30" style={{ color: '#9b8a8e', border: '1px solid rgba(200,185,190,0.2)' }}>
+                                className="w-full py-2 short:!mb-2 bg-white/50 text-xs rounded-xl active:scale-95 transition-transform disabled:opacity-30" style={{ color: '#6f5f63', border: '1px solid rgba(200,185,190,0.2)' }}>
                                 就到这吧 · 生成结算卡片
                             </button>
                         </div>
@@ -1788,7 +1788,7 @@ const GuidebookApp: React.FC = () => {
                         </button>
                     )}
                     <button onClick={backToLobby}
-                        className="w-full py-2.5 bg-white/70 text-sm font-bold rounded-xl active:scale-95 transition-transform shadow-sm" style={{ color: '#8b7a7e', border: '1px solid rgba(200,185,190,0.3)' }}>
+                        className="w-full py-2.5 bg-white/70 text-sm font-bold rounded-xl active:scale-95 transition-transform shadow-sm" style={{ color: '#6f5f63', border: '1px solid rgba(200,185,190,0.3)' }}>
                         返回列表
                     </button>
                 </div>
@@ -1811,10 +1811,10 @@ const GuidebookApp: React.FC = () => {
                     <div className="absolute inset-0 bg-black/20 backdrop-blur-sm" onClick={() => setShowExceedWarning(false)} />
                     <Card className="relative p-5 max-w-xs w-full space-y-3">
                         <div className="font-bold text-sm text-center" style={{ color: '#5a4a50' }}>已达到预设回合数 ({session?.maxRounds})</div>
-                        <div className="text-xs text-center" style={{ color: '#9b8a8e' }}>要继续玩还是结算？</div>
+                        <div className="text-xs text-center" style={{ color: '#6f5f63' }}>要继续玩还是结算？</div>
                         <div className="flex gap-2">
                             <button onClick={() => setShowExceedWarning(false)}
-                                className="flex-1 py-2.5 bg-white/80 text-xs font-bold rounded-xl active:scale-95 transition-transform" style={{ color: '#8b7a7e', border: '1px solid rgba(200,185,190,0.3)' }}>
+                                className="flex-1 py-2.5 bg-white/80 text-xs font-bold rounded-xl active:scale-95 transition-transform" style={{ color: '#6f5f63', border: '1px solid rgba(200,185,190,0.3)' }}>
                                 继续玩！
                             </button>
                             <button onClick={handleEndGame}
@@ -1841,7 +1841,7 @@ const GuidebookApp: React.FC = () => {
                         </div>
                         <div className="px-5 py-4 space-y-3">
                             <div>
-                                <div className="text-[10px] font-bold mb-1.5" style={{ color: '#9b8a8e' }}>选项内容</div>
+                                <div className="text-xs font-bold mb-1.5" style={{ color: '#6f5f63' }}>选项内容</div>
                                 <textarea
                                     autoFocus
                                     value={editOptText}
@@ -1853,7 +1853,7 @@ const GuidebookApp: React.FC = () => {
                                 />
                             </div>
                             <div>
-                                <div className="text-[10px] font-bold mb-1.5" style={{ color: '#9b8a8e' }}>好感度变化（支持负数）</div>
+                                <div className="text-xs font-bold mb-1.5" style={{ color: '#6f5f63' }}>好感度变化（支持负数）</div>
                                 <input
                                     type="text" inputMode="numeric"
                                     value={editOptScore}
@@ -1870,7 +1870,7 @@ const GuidebookApp: React.FC = () => {
                         </div>
                         <div className="flex gap-2 px-5 pb-5 short:sticky short:bottom-0 short-kb:!static short:pt-2 short:pb-3 short:bg-[#ece6e9]">
                             <button onClick={() => setEditingOptIdx(null)}
-                                className="flex-1 py-2.5 bg-white/80 text-xs font-bold rounded-2xl active:scale-95 transition-transform" style={{ color: '#8b7a7e', border: '1px solid rgba(200,185,190,0.3)' }}>
+                                className="flex-1 py-2.5 bg-white/80 text-xs font-bold rounded-2xl active:scale-95 transition-transform" style={{ color: '#6f5f63', border: '1px solid rgba(200,185,190,0.3)' }}>
                                 取消
                             </button>
                             <button onClick={() => {
@@ -1900,7 +1900,7 @@ const GuidebookApp: React.FC = () => {
                             </div>
                         </div>
                         <div className="px-5 py-4">
-                            <div className="text-[10px] font-bold mb-1.5" style={{ color: '#9b8a8e' }}>GM 会在这个场景基础上展开叙事 (留空则由GM自由发挥)</div>
+                            <div className="text-xs font-bold mb-1.5" style={{ color: '#6f5f63' }}>GM 会在这个场景基础上展开叙事 (留空则由GM自由发挥)</div>
                             <textarea
                                 autoFocus
                                 value={editScenarioText}
@@ -1913,7 +1913,7 @@ const GuidebookApp: React.FC = () => {
                         </div>
                         <div className="flex gap-2 px-5 pb-5 short:sticky short:bottom-0 short-kb:!static short:pt-2 short:pb-3 short:bg-[#ece6e9]">
                             <button onClick={() => setEditingScenario(false)}
-                                className="flex-1 py-2.5 bg-white/80 text-xs font-bold rounded-2xl active:scale-95 transition-transform" style={{ color: '#8b7a7e', border: '1px solid rgba(200,185,190,0.3)' }}>
+                                className="flex-1 py-2.5 bg-white/80 text-xs font-bold rounded-2xl active:scale-95 transition-transform" style={{ color: '#6f5f63', border: '1px solid rgba(200,185,190,0.3)' }}>
                                 取消
                             </button>
                             <button onClick={() => { setRoundScenario(editScenarioText); setEditingScenario(false); trackEvent('手动编辑本回合场景'); }}
@@ -1931,10 +1931,10 @@ const GuidebookApp: React.FC = () => {
                     <div className="absolute inset-0 bg-black/20 backdrop-blur-sm" onClick={() => setShowExitConfirm(false)} />
                     <Card className="relative p-5 max-w-xs w-full space-y-3">
                         <div className="font-bold text-sm text-center" style={{ color: '#5a4a50' }}>退出游戏？</div>
-                        <div className="text-xs text-center" style={{ color: '#9b8a8e' }}>进度已自动保存，下次可以继续</div>
+                        <div className="text-xs text-center" style={{ color: '#6f5f63' }}>进度已自动保存，下次可以继续</div>
                         <div className="flex gap-2">
                             <button onClick={() => setShowExitConfirm(false)}
-                                className="flex-1 py-2.5 bg-white/80 text-xs font-bold rounded-xl active:scale-95 transition-transform" style={{ color: '#8b7a7e', border: '1px solid rgba(200,185,190,0.3)' }}>
+                                className="flex-1 py-2.5 bg-white/80 text-xs font-bold rounded-xl active:scale-95 transition-transform" style={{ color: '#6f5f63', border: '1px solid rgba(200,185,190,0.3)' }}>
                                 继续玩
                             </button>
                             <button onClick={() => { setShowExitConfirm(false); backToLobby(); }}
@@ -1951,7 +1951,7 @@ const GuidebookApp: React.FC = () => {
                 <div className="fixed inset-0 z-40 flex items-end justify-center p-4 pb-8" style={{ paddingBottom: `calc(2rem + var(--safe-bottom))` }}>
                     <div className="absolute inset-0 bg-black/20 backdrop-blur-sm" onClick={() => setContextMenuRound(null)} />
                     <Card className="relative w-full max-w-sm overflow-hidden">
-                        <div className="text-center text-xs py-2" style={{ color: '#9b8a8e', borderBottom: '1px solid rgba(200,185,190,0.2)' }}>
+                        <div className="text-center text-xs py-2" style={{ color: '#6f5f63', borderBottom: '1px solid rgba(200,185,190,0.2)' }}>
                             第 {(session?.rounds[contextMenuRound]?.roundNumber) || '?'} 回合
                         </div>
                         <button
@@ -1963,14 +1963,14 @@ const GuidebookApp: React.FC = () => {
                         <div className="h-px" style={{ background: 'rgba(200,185,190,0.2)' }} />
                         <button
                             onClick={() => void handleDeleteFrom(contextMenuRound)}
-                            className="w-full py-3.5 text-sm text-red-400 font-bold transition-colors"
+                            className="w-full py-3.5 text-sm text-red-600 font-bold transition-colors"
                         >
                             删除此回合及之后的内容
                         </button>
                         <div className="h-px" style={{ background: 'rgba(200,185,190,0.2)' }} />
                         <button
                             onClick={() => setContextMenuRound(null)}
-                            className="w-full py-3 text-sm transition-colors" style={{ color: '#9b8a8e' }}
+                            className="w-full py-3 text-sm transition-colors" style={{ color: '#6f5f63' }}
                         >
                             取消
                         </button>
