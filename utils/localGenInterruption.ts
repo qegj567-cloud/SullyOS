@@ -63,7 +63,7 @@ const PURPOSES_BY_LABEL = {
 
 /** 用途后面拼了别的内容的（世界名、应用名、序号、多个回连动作用「、」相连），只认开头，拼接的部分不进上报。 */
 const LABEL_BY_PREFIX: readonly (readonly [prefix: string, label: KnownLabel])[] = [
-    ['生成自定义应用·', '查手机'],
+    ['生成虚构应用·', '查手机'],
     ['自定义 App · ', '自定义App'],
     ['群聊', '群聊'],
     ['视频通话·', '通话'],
