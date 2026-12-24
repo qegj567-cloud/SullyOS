@@ -98,7 +98,7 @@ AI 生成的 HTML 卡片、协同工作作品、美化装扮、桌面的自制�
 | 只给这种 App 用的世界书场景 | `utils/worldbookSceneEditing.ts` 的 `SCENE_APPS` 登记场景属于哪个 App。不带时场景收进「其他」一行，不单列名字 |
 | 能走官方中转的功能 | `utils/relayFeatures.ts` 的 `RELAY_FEATURES`。设置里的开关、打开前的提醒、十一号的设置摘要和使用统计都取自它 |
 | 手册里只对部分构建成立的页、区或行 | 标「构建：<功能名>」；没登记成功能、只在网页版才有的写「网页版」，网页版和安卓包都有的写「非 iOS」（[手册](./sully-11-handbook.md)开头） |
-| 更新说明 | `apps/FAQApp.tsx` 的条目写 `mentions`，列出说明页提到的功能，这份构建少一项就整条不列；说明页与 `mentions` 对不上时 `utils/iosPackageWording.test.ts` 会挂 |
+| 更新说明 | `apps/FAQApp.tsx` 的条目写 `mentions`，列出说明页提到的功能，这份构建少一项就整条不列；说明页与 `mentions` 对不上时 `utils/iosPackageWording.test.ts` 会挂。只想去掉其中一条的，不写静态页，改用 `highlights`，条目按 `packageHas` 取舍，和启动公告共用（例：`utils/releaseV324.ts`） |
 | 平台相关的提示 | 见下一节 |
 
 `packageHas` 在运行时判断，不带的代码和文字仍在包里，只是不显示。直接写 `IS_IOS_PACKAGE ? … : …` 的分支，打包时会去掉用不到的一支。

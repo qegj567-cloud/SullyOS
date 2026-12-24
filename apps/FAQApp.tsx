@@ -27,6 +27,7 @@ import {
     CHANGELOG_2026_08_10,
     CHANGELOG_2026_08_30,
 } from '../components/UpdateNotificationEvent';
+import { RELEASE_V324, RELEASE_V324_HIGHLIGHTS } from '../utils/releaseV324';
 import { trackEvent } from '../utils/analytics';
 import { IS_IOS_PACKAGE, IS_PACKAGED_APP, packageHas, type PackageFeature } from '../utils/iosPackage';
 
@@ -148,13 +149,24 @@ interface ChangelogEntry {
     title: string;
     subtitle: string;
     date: string;
-    src: string;
     accent: string;
+    /** 说明页：各构建共用的静态文件。 */
+    src?: string;
+    /** 按构建取舍的条目，直接画在使用帮助里，不用静态文件。 */
+    highlights?: readonly { title: string; text: string }[];
     /** 说明页里提到的、只有部分构建带的功能。说明页是各构建共用的静态文件，没法只删其中几句，这份构建少一项就整条不列。 */
     mentions?: PackageFeature[];
 }
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
+    {
+        id: RELEASE_V324.id,
+        title: `${RELEASE_V324.dateText} · ${RELEASE_V324.version}`,
+        subtitle: RELEASE_V324_HIGHLIGHTS.map(item => item.title).join(' · '),
+        date: RELEASE_V324.date,
+        highlights: RELEASE_V324_HIGHLIGHTS,
+        accent: 'from-sky-100 to-indigo-100 border-sky-200',
+    },
     {
         id: 'changelog-2026-11-24',
         title: '2026 年 11 月 24 日 · 主动消息 2.0 · 同一个人',
@@ -390,7 +402,17 @@ const FAQApp: React.FC = () => {
             <div className={tab === 'support' && !activeChangelog ? 'flex min-h-0 flex-1' : 'hidden'}>
                 <SullyHelpDesk knowledge={helpDeskKnowledge} />
             </div>
-            {activeChangelog ? (
+            {activeChangelog?.highlights ? (
+                <article className="flex-1 overflow-y-auto bg-[#faf7f2] px-6 py-8 text-slate-700">
+                    <div className="mx-auto max-w-2xl space-y-7 pb-16">
+                        <p className="text-xs text-slate-500">{activeChangelog.date}</p>
+                        {activeChangelog.highlights.map(item => <section key={item.title}>
+                            <h2 className="text-lg font-bold text-slate-800">{item.title}</h2>
+                            <p className="mt-2 text-sm leading-7">{item.text}</p>
+                        </section>)}
+                    </div>
+                </article>
+            ) : activeChangelog ? (
                 <div className="flex-1 bg-[#faf7f2] overflow-hidden">
                     <iframe
                         key={activeChangelog.id}

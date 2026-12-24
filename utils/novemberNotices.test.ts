@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AmsgRecentUpdatePopup, SullySupportNotice } from '../components/os/NovemberUpdatePopups';
 import { UpdateNotificationController } from '../components/UpdateNotificationEvent';
 import { shouldShowUpdateNotification } from './updateNoticeQueue';
-import { CHRISTMAS_MOMENT_LAUNCH_KEY, CHRISTMAS_UPDATE_KEY, AMSG_RECENT_UPDATE_KEY, GAME_NIGHT_UPDATE_KEY, HELP_STICKERS_UPDATE_KEY, PET_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY } from './novemberNotices';
+import { CHRISTMAS_MOMENT_LAUNCH_KEY, CHRISTMAS_UPDATE_KEY, AMSG_RECENT_UPDATE_KEY, GAME_NIGHT_UPDATE_KEY, HELP_STICKERS_UPDATE_KEY, PET_UPDATE_KEY, RELEASE_V324_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY } from './novemberNotices';
 import { appShortcutLaunch } from './appShortcutLaunch';
 import { SULLY_HELP_DESK_ID } from './sullyIdentity';
 import * as analytics from './analytics';
@@ -24,6 +24,7 @@ beforeEach(() => {
     // 更新的版本公告排在这几条前面，另有 gameNightUpdatePopup.test.ts 覆盖。
     localStorage.setItem(GAME_NIGHT_UPDATE_KEY, '1');
     localStorage.setItem(PET_UPDATE_KEY, '1');
+    localStorage.setItem(RELEASE_V324_UPDATE_KEY, '1');
     localStorage.setItem(CHRISTMAS_UPDATE_KEY, '1');
     localStorage.setItem(CHRISTMAS_MOMENT_LAUNCH_KEY, '1');
     vi.clearAllMocks();
@@ -100,7 +101,7 @@ it('keeps older announcements in order after the report has been read', async ()
     for (const key of [AMSG_RECENT_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY]) {
         expect(createSpaceStorage(localStorage, 'u_other').getItem(key)).toBe('1');
     }
-    expect(localStorage.length).toBe(7);
+    expect(localStorage.length).toBe(8);
 });
 
 it.each([['查看感谢名单', 'report'], ['我要打赏', 'payment']])('opens %s first on launch, leaving older notices unread', async (label, target) => {

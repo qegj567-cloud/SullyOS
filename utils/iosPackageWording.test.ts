@@ -92,7 +92,7 @@ describe('更新说明按提到的功能逐构建隐藏', () => {
 
     it('条目登记了说明页里提到的全部功能，每份构建只留它带得齐的', async () => {
         const { CHANGELOG_ENTRIES } = await import('../apps/FAQApp');
-        for (const entry of CHANGELOG_ENTRIES) {
+        for (const entry of CHANGELOG_ENTRIES.filter(item => item.src)) {
             const text = `${entry.title}${entry.subtitle}${readFileSync(`public/${entry.src}`, 'utf8').replace(/<style[\s\S]*?<\/style>/g, '')}`;
             const found = Object.entries(WORDS).filter(([, words]) => words.test(text)).map(([feature]) => feature);
             expect({ src: entry.src, features: [...(entry.mentions ?? [])].sort() }).toEqual({ src: entry.src, features: found.sort() });
@@ -100,7 +100,7 @@ describe('更新说明按提到的功能逐构建隐藏', () => {
         const visible = async () => (await import('../apps/FAQApp')).VISIBLE_CHANGELOG_ENTRIES.map(entry => entry.date);
         expect(await visible()).toHaveLength(CHANGELOG_ENTRIES.length);
         build(TESTFLIGHT);
-        expect(await visible()).toEqual(['2026-10-07', '2026-09-11', '2026-08-30', '2026-08-10', '2026-06-26', '2026-06-14', '2026-05-10', '2026-05']);
+        expect(await visible()).toEqual(['2026-12-24', '2026-10-07', '2026-09-11', '2026-08-30', '2026-08-10', '2026-06-26', '2026-06-14', '2026-05-10', '2026-05']);
     });
 });
 

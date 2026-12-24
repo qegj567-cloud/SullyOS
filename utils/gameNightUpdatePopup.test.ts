@@ -7,7 +7,7 @@ import { markUpdateNotificationsSeen } from './updateNoticeQueue';
 import { appShortcutLaunch } from './appShortcutLaunch';
 import { handleLocalBack } from './localBackHandlers';
 import { createSpaceStorage } from './userSpaces';
-import { CHRISTMAS_MOMENT_LAUNCH_KEY, CHRISTMAS_UPDATE_KEY, GAME_NIGHT_UPDATE_KEY, HELP_STICKERS_UPDATE_KEY, PET_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY } from './novemberNotices';
+import { CHRISTMAS_MOMENT_LAUNCH_KEY, CHRISTMAS_UPDATE_KEY, GAME_NIGHT_UPDATE_KEY, HELP_STICKERS_UPDATE_KEY, PET_UPDATE_KEY, RELEASE_V324_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY } from './novemberNotices';
 import * as analytics from './analytics';
 import { AppID } from '../types';
 
@@ -20,6 +20,7 @@ beforeEach(() => {
     localStorage.setItem(CHRISTMAS_MOMENT_LAUNCH_KEY, '1');
     localStorage.setItem(CHRISTMAS_UPDATE_KEY, '1');
     localStorage.setItem(SULLY_SUPPORT_NOTICE_KEY, '1');
+    localStorage.setItem(RELEASE_V324_UPDATE_KEY, '1');
     localStorage.setItem(PET_UPDATE_KEY, '1');
     vi.clearAllMocks();
     HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
