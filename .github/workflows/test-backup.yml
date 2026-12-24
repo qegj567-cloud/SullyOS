@@ -1,0 +1,41 @@
+name: 备份与恢复测试
+
+# 备份漏带数据没有任何报错，要等用户换设备恢复时才发现，所以每个 PR 都跑一遍。
+# 不按路径过滤：漏带往往由类型定义或某个 App 的改动引起，而不是备份代码本身；被路径跳过的检查以后设成必过项时，还会让 PR 一直等待。
+# 只读检出、不用任何密钥，外部 fork 的 PR 也照常跑。
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-backup-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  test-backup:
+    name: 备份、恢复与用户空间
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v7
+
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10
+
+      - name: 安装 Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+
+      # 测试文件按名字匹配，规则在 package.json 的 test:backup
+      - name: 备份与恢复测试
+        run: pnpm test:backup
