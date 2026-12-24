@@ -778,9 +778,9 @@ const CallApp: React.FC = () => {
         }
         try { localStorage.setItem(FAKE_USER_CAMERA_IMAGE_KEY, nextRef); } catch { /* private WebView */ }
         if (previous && previous !== nextRef) await deleteBlobRef(previous);
-        addToast(activate ? '虚拟摄像头已启用；此图片仅用于画面，不会发送给角色' : '虚拟摄像头已准备，确认接通后启用', 'success');
+        addToast(activate ? '静态画面已启用；此图片仅用于画面，不会发送给角色' : '静态画面已准备，确认接通后启用', 'success');
       } catch (error: any) {
-        addToast(imageFailure('虚拟摄像头画面', error, file), 'error');
+        addToast(imageFailure('静态画面的图片', error, file), 'error');
       } finally {
         removeInput();
       }
@@ -789,8 +789,8 @@ const CallApp: React.FC = () => {
   };
   const removeFakeUserCameraImage = async () => {
     const confirmed = await requestConfirm({
-      title: '移除虚拟摄像头图片？',
-      message: '确定移除当前保存的虚拟摄像头静态图片吗？',
+      title: '移除静态画面的图片？',
+      message: '当前保存的图片将被移除。',
       confirmText: '移除',
       variant: 'danger',
     });
@@ -800,7 +800,7 @@ const CallApp: React.FC = () => {
     try { localStorage.removeItem(FAKE_USER_CAMERA_IMAGE_KEY); } catch { /* private WebView */ }
     if (userCameraMode === 'fake') setUserCameraMode('off');
     if (previous) await deleteBlobRef(previous);
-    addToast('已移除虚拟摄像头图片', 'success');
+    addToast('已移除静态画面的图片', 'success');
   };
   const selectUserCameraMode = (nextMode: UserCameraMode) => {
     trackEvent('选择用户摄像头模式', {
@@ -4047,7 +4047,7 @@ ${sentencePlan}`;
                   ? <VideoCamera size={21} weight="fill" className="text-white/90" />
                   : <VideoCameraSlash size={21} weight="fill" className={userCameraLoading ? 'animate-pulse text-white/70' : 'text-white/48'} />}
               </span>
-              <span className="text-[10px] text-white/70">{userCameraLoading ? '准备中' : userCameraMode === 'fake' ? '虚拟画面' : userCameraMode === 'emotion' ? '情绪' : userCameraMode === 'snapshot' ? '快照' : '用户画面'}</span>
+              <span className="text-[10px] text-white/70">{userCameraLoading ? '准备中' : userCameraMode === 'fake' ? '静态画面' : userCameraMode === 'emotion' ? '情绪' : userCameraMode === 'snapshot' ? '快照' : '用户画面'}</span>
             </button>
           )}
           {/* translate */}

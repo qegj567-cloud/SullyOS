@@ -22,7 +22,7 @@ const MODES: Array<{
   description: string;
 }> = [
   { id: 'off', index: '0', title: '关闭', tag: 'DEFAULT', description: '不打开摄像头，也不添加任何视觉上下文' },
-  { id: 'fake', index: '1', title: '虚拟摄像头', tag: 'STILL', description: '使用自己的图片，仅用于通话画面和截图' },
+  { id: 'fake', index: '1', title: '静态画面', tag: 'STILL', description: '使用自己的图片，仅用于通话画面和截图' },
   { id: 'emotion', index: '2', title: '本地情绪', tag: 'LOCAL', description: '本机识别表情，仅提交一小段情绪文字' },
   { id: 'snapshot', index: '3', title: '每轮快照', tag: 'VISION', description: '发送时截取一帧；记录仅保留最近 3 轮，旧图显示 [图片]' },
 ];
@@ -71,7 +71,7 @@ const UserCameraModePicker: React.FC<UserCameraModePickerProps> = ({
             </div>
             <button type="button" onClick={onClose} disabled={busy} className="rounded-full border border-current/10 px-3 py-1.5 text-xs opacity-80 transition active:scale-95">完成</button>
           </div>
-          <p className="mt-2 text-xs leading-5 opacity-70">默认关闭；虚拟摄像头的静态图片不会发送。仅你主动选择的情绪文字或单帧快照会进入当前请求；快照会在本机记录中保留最近 3 轮。</p>
+          <p className="mt-2 text-xs leading-5 opacity-70">默认关闭；静态画面的图片不会发送。仅你主动选择的情绪文字或单帧快照会进入当前请求；快照会在本机记录中保留最近 3 轮。</p>
         </div>
 
         <div className="border-y border-current/10 short:min-h-0 short:overflow-y-auto short:overscroll-contain">
@@ -109,7 +109,7 @@ const UserCameraModePicker: React.FC<UserCameraModePickerProps> = ({
 
         {hasFakeImage && (
           <div className="flex items-center justify-end gap-4 px-5 pt-3 text-xs">
-            <button type="button" onClick={onChooseFakeImage} className="relative opacity-80 transition active:opacity-35 before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-['']">更换静态图片</button>
+            <button type="button" onClick={onChooseFakeImage} className="relative opacity-80 transition active:opacity-35 before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-['']">更换图片</button>
             <button type="button" onClick={onRemoveFakeImage} className={`relative transition active:opacity-45 before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] ${lightTheme ? 'text-rose-700' : 'text-rose-300'}`}>移除图片</button>
           </div>
         )}
