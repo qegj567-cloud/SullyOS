@@ -17,17 +17,17 @@ export type Retort=typeof replies[number];
 // 存档从 1 开始记录已经预约的请求。旧票沿用原编号，不能把已经付费的选材当成开场。
 type Schedule = {
     first:number; batches:Place[][]; letter:number; window:number;
-    purposes:string[]; budgets:(number|'letter')[];
+    purposes:string[]; longSlots:number[];
 };
 const four:Schedule={
     first:1,batches:[['shop','portrait'],['cinema','awards','theatre']],letter:3,window:4,
     purposes:['','开场与百货、研究所','电影院、颁奖台与木偶戏','私人回信','礼物与窗边闲话'],
-    budgets:[0,9000,10000,'letter',2400],
+    longSlots:[1,2,3],
 };
 const legacy:Schedule={
     first:2,batches:[['shop'],['portrait','cinema'],['awards','theatre']],letter:5,window:6,
     purposes:['','夜市选材','开场与双人百货','研究所与电影院','颁奖台与木偶戏','私人回信','礼物与窗边闲话'],
-    budgets:[0,2400,5800,7400,7400,'letter',2400],
+    longSlots:[5],
 };
 export const scheduleFor=(night?:{schedule?:4})=>!night||night.schedule===4?four:legacy;
 
@@ -60,7 +60,7 @@ function sameEvent(a:string,b:string) {
 
 // 只传可直接演的场面。us 仅帮助首轮确定人物，绝不写入存档或下一轮。
 export function sceneText(value:unknown) {
-    const text=safeWindowText(value,180);
+    const text=safeWindowText(value,Infinity);
     return /\bm\d+\b|(?:19|20)\d\d[-年/.]|\d{1,2}月\d{1,2}[日号]/i.test(text)?'':text;
 }
 
@@ -238,30 +238,30 @@ wake 和 wish 只写角色在咖啡馆说的两句短台词。角色毫不知情
 再用 sketches 选 3–6 个你今晚会主动往玻璃上画的小图，按想画的先后放进数组，只从这些名字里挑选：${GLASS_MOTIFS.join('、')}。在对方落笔之前选好，不揣测对方的画。
 只返回 {"giftReply":"…","banter":["…","…","…"],"sketches":["…","…","…"],"narration":["…","…","…"],"question":"…","choices":["…","…","…","…","…","…"],"replies":["…","…","…","…","…","…"],"wake":"…","wish":"…"}，旁白 2–4 段，每段不超过 64 字。礼物和挂饰仅可用于 giftReply。`;
 
-const line = (v:unknown,n=Infinity) => typeof v==='string' && v.length<=n && !/[<>\u0000-\u0008]/.test(v) ? v.trim() : '';
-export const spoken=(v:unknown,n=130)=>line(v,n).replace(/^(?:「|“)(.*)(?:」|”)$/s,'$1').trim();
+const line = (v:unknown) => typeof v==='string' && !/[<>\u0000-\u0008]/.test(v) ? v.trim() : '';
+export const spoken=(v:unknown)=>line(v).replace(/^(?:「|“)(.*)(?:」|”)$/s,'$1').trim();
 export function exchangeOf(value:unknown):Exchange|undefined {
     const raw=value as Partial<Exchange>|undefined;
-    const talk={whisper:spoken(raw?.whisper),tease:spoken(raw?.tease,46),comeback:spoken(raw?.comeback,200),
-        side:spoken(raw?.side,46),playAlong:spoken(raw?.playAlong,200),outside:spoken(raw?.outside,90)};
+    const talk={whisper:spoken(raw?.whisper),tease:spoken(raw?.tease),comeback:spoken(raw?.comeback),
+        side:spoken(raw?.side),playAlong:spoken(raw?.playAlong),outside:spoken(raw?.outside)};
     if(Object.values(talk).every(Boolean))return talk;
 }
 export function readLetter(raw:unknown): Letter | undefined {
     const r = raw as Partial<Letter>|null;
-    const present=line(r?.present,72), reaction=line(r?.reaction,600), letter=line(r?.letter);
+    const present=line(r?.present), reaction=line(r?.reaction), letter=line(r?.letter);
     if(letter && !/^[.。…\s]+$/.test(letter)) return {present,reaction,letter};
 }
 export function readMidnight(raw:unknown,requireQuestion=false): Midnight | undefined {
     const r = raw as Partial<Midnight>|null;
-    const wake=line(r?.wake,120), wish=line(r?.wish,180);
-    const narration=Array.isArray(r?.narration)?r.narration.map(t=>line(t,100)):[];
+    const wake=line(r?.wake), wish=line(r?.wish);
+    const narration=Array.isArray(r?.narration)?r.narration.map(t=>line(t)):[];
     const sketches=Array.isArray(r?.sketches)?r.sketches.filter(v=>GLASS_MOTIFS.includes(v)).slice(0,6):[];
     if(!requireQuestion&&r?.sketches!==undefined&&(!Array.isArray(r.sketches)||sketches.length!==r.sketches.length))return;
-    const question=line(r?.question,110);
-    const choices=Array.isArray(r?.choices)?r.choices.map(t=>line(t,32)):[];
+    const question=line(r?.question);
+    const choices=Array.isArray(r?.choices)?r.choices.map(t=>line(t)):[];
     const asked=!!question && choices.length>=3 && choices.length<=6 && choices.every(Boolean) && new Set(choices).size===choices.length;
     if((requireQuestion||r?.question!==undefined||r?.choices!==undefined)&&!asked)return;
-    const replies=Array.isArray(r?.replies)?r.replies.map(t=>line(t,90)):[];
+    const replies=Array.isArray(r?.replies)?r.replies.map(t=>line(t)):[];
     const replied=asked && replies.length===choices.length && replies.every(Boolean);
     if(!requireQuestion&&r?.replies!==undefined&&!replied)return;
     if(wake && wish && narration.length>=2 && narration.length<=4 && narration.every(t=>t && !/(?:\d+\s*[月年天条次]|据统计|聊天记录|创伤|抑郁|纪念日|年度总结)/.test(t)))

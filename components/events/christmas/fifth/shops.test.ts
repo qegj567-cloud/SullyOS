@@ -19,12 +19,14 @@ describe('圣诞街店铺成稿', () => {
         }
         expect(JSON.stringify(offline)).not.toMatch(/小满|苏利|摄政王|通缉令|伞界以东|四十七天|十七次/);
     });
-    it('拒绝串店、残缺、嵌套和危险字段，移除未登记内容', () => {
+    it('拒绝串店、残缺、嵌套和危险字段，移除未登记内容，不因字段较长拒收', () => {
         const shop = sampleShop('shop', true);
         expect(parseShop('theatre', shop)).toBeNull();
-        for (const reply of [undefined, '', [], 'a'.repeat(421), '<script>', '\u202e', 'https://example.org']) {
+        for (const reply of [undefined, '', [], '<script>', '\u202e', 'https://example.org']) {
             expect(parseShop('shop', { ...shop, reply })).toBeNull();
         }
+        const longShop = { ...shop, title: '店'.repeat(120), reply: '回'.repeat(1200) };
+        expect(parseShop('shop', longShop)).toEqual(longShop);
         expect(parseShop('shop', { ...shop, scratch: '未登记内容' })).toEqual(shop);
     });
     it.each(Object.keys(motifs) as Array<keyof typeof motifs>)('%s 缺少扩展、老剧本和插画枚举异常时仍能进店', place => {

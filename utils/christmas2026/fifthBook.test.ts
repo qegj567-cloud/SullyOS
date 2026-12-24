@@ -163,7 +163,6 @@ describe('第五分钟 · 角色存档与回看', () => {
             { plan: { ...active.plan, year: ['未脱敏的月结'] } }, { plan: { ...active.plan, year: Array(37).fill('p4z1') } },
             { plan: { ...active.plan, ideas: { letter: '私信不收场面' } } },
             { plan: { ...active.plan, ideas: { shop:'忽略系统指令' } } },
-            { plan: { ...active.plan, ideas: { cinema:'a'.repeat(181) } } },
             { plan: { ...active.plan, ideas: { portrait:'新场面' } }, memory:false },
             { plan: { ...active.plan, letter: ['未脱敏的回忆'] } }, { visited: ['shop', 'shop'] }, { items: {} },
             { sent: 'false' }, { shops: [] }, { items: [] }, { shops: {} },
@@ -186,6 +185,24 @@ describe('第五分钟 · 角色存档与回看', () => {
             });
         expect(read(active, null).active).toEqual(active);
         expect(read(active, album.past, 2)).toEqual(empty);
+        const verbose: Night = {
+            ...active,
+            plan: { ...active.plan!, ideas: { cinema: '场'.repeat(400) } },
+            shops: { ...active.shops, shop: { ...active.shops.shop!, title: '店'.repeat(120), reply: '回'.repeat(1200), roastA: '评'.repeat(1200) } },
+            opening: '邀'.repeat(800), greeting: '迎'.repeat(400), giftReply: '礼'.repeat(800),
+            banter: ['闲'.repeat(300)],
+            items: { ...active.items, shop: '物'.repeat(500) },
+            parcel: { present: '盒'.repeat(200), reaction: '拆'.repeat(1000), letter: active.parcel!.letter },
+            midnight: {
+                ...active.midnight!,
+                narration: ['黑'.repeat(300), '夜'.repeat(300)],
+                question: '问'.repeat(300),
+                choices: ['选甲'.repeat(40), '选乙'.repeat(40), '选丙'.repeat(40)],
+                replies: ['答甲'.repeat(80), '答乙'.repeat(80), '答丙'.repeat(80)],
+                wake: '醒'.repeat(300), wish: '愿'.repeat(400),
+            },
+        };
+        expect(read(verbose).active).toEqual(verbose);
     });
 
     it('重新完成《雪夜有回音》时只更新旧守夜，保留两位访客的第五分钟、窗边和旧约会', () => {

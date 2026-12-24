@@ -29,14 +29,14 @@ export const bazaarFields = {
 };
 
 // 老票根只有第一件。缺字段只缺一件或一场互评，不让旧存档、首件商品和整批其他店铺一起失效。
-export function parseBazaarExtras(read: (field: string, limit: number) => string | null): StoreText {
+export function parseBazaarExtras(read: (field: string) => string | null): StoreText {
     const out: StoreText = {};
     for (const key of ['shell', 'peerShell']) {
-        const skin = read(key, 8);
+        const skin = read(key);
         if (skin && isSkin(skin)) out[key] = skin;
     }
     for (const key of Object.keys(bazaarFields)) {
-        const text = read(key, /^peer(Title|Price|Appeal)$/.test(key) ? 48 : 420);
+        const text = read(key);
         if (!text) continue;
         out[key] = text;
     }

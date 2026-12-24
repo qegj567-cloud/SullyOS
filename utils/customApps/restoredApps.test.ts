@@ -24,7 +24,7 @@ describe('恢复备份时清洗自定义 App 的行', () => {
       ]);
       expect(outdatedNames).toEqual(['邮件', 'new.noname']);
       expect(warn.mock.calls.map(([text]) => text)).toEqual([
-        '[customApps] 恢复备份时未收入应用 new.api：此 App 需要更新版本的应用才能安装',
+        '[customApps] 恢复备份时未收入应用 new.api：此 App 需要更高版本的应用才能安装。如已是最新版本，说明所需功能仍在 canary 测试中，正式版暂不支持',
         expect.stringMatching(/^\[customApps\] 恢复备份时未收入应用 new\.noname：.+/),
         '[customApps] 恢复备份时未收入应用 broken：接口版本（api）应为不小于 1 的整数',
         '[customApps] 恢复备份时未收入应用 no.code：代码或图标缺失',

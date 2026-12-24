@@ -214,7 +214,7 @@ export function FifthSession(props:Props) {
             if(active?.stage!=='street'||selected!==p||!active.shops[p]||!canVisit(active.visited,p))return;
             const fresh=!active.visited.includes(p);
             const visited=fresh?[...active.visited,p]:active.visited;
-            patch({visited,items:{...active.items,[p]:souvenir.slice(0,240)}});
+            patch({visited,items:{...active.items,[p]:souvenir}});
             const all=fresh&&nextStop(visited)==='cafe';
             illuminate({place:p,fresh,all});
             if(all)music.triggerPrayerEcho();

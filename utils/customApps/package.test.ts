@@ -74,7 +74,7 @@ describe('readCustomAppPackage', () => {
   });
 
   it('manifest 不合规时报出校验的那句话', async () => {
-    await expect(readCustomAppPackage(await makeZip({ ...validFiles(), 'manifest.json': JSON.stringify({ ...manifest, api: 99 }) }))).rejects.toThrow('需要更新版本');
+    await expect(readCustomAppPackage(await makeZip({ ...validFiles(), 'manifest.json': JSON.stringify({ ...manifest, api: 99 }) }))).rejects.toThrow('需要更高版本');
   });
 
   it('app.js 是空的', async () => {

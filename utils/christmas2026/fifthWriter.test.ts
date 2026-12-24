@@ -561,7 +561,8 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
         expect(active?.lamp).toEqual(lamp);
         expect(active?.cafe).toEqual(cafe);
         expect(exchangeOf(results.shop)?.comeback).toBe('好吧。');
-        expect(exchangeOf({...long,comeback:'甲'.repeat(201)})).toBeUndefined();
+        expect(exchangeOf({...long,comeback:'甲'.repeat(500),whisper:'乙'.repeat(300),tease:'丙'.repeat(120),outside:'丁'.repeat(200)})?.comeback).toBe('甲'.repeat(500));
+        expect(exchangeOf({...long,comeback:'<script>'})).toBeUndefined();
         expect(exchangeOf({...long,playAlong:''})).toBeUndefined();
     });
     it('见面套装只发送情绪名，合并并发返回的台词表情，过滤空句后序号仍然对齐',async()=>{

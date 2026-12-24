@@ -351,6 +351,35 @@ describe('目录里的更新内容、权限和作者编号', () => {
         expect(f.db.prepare('SELECT update_notes AS n FROM apps').get()).toEqual({ n: null });
     });
 
+    it('接口版本记进登记，查询时带给机器人；权限早就有、只缺接口版本的旧登记也能补上', async () => {
+        const f = fixture();
+        await f.approveZip(await zipOf('console.log(1)', { api: 4, permissions: ['status'] }));
+        const api = async () => ((await f.admin('/admin/lookup?q=demo.app')).value.results as Array<Record<string, unknown>>)[0].api;
+        expect(await api()).toBe(4);
+        f.db.exec('UPDATE apps SET api = NULL');
+        expect((await f.admin('/admin/backfill', {})).value).toMatchObject({ details: 1, failed: [] });
+        expect(await api()).toBe(4);
+    });
+
+    it('按接口版本查发过帖子的 App：每个只回其中最新的一版，没发帖、已撤销和版本不够的不回', async () => {
+        const f = fixture();
+        const add = async (code: string, extra: Record<string, unknown>, post = true) => {
+            const fingerprint = await f.approveZip(await zipOf(code, extra));
+            if (post) await f.admin('/admin/set-post', { fingerprint, postUrl: POST });
+            return fingerprint;
+        };
+        await add('console.log(1)', { api: 3 });
+        const newest = await add('console.log(2)', { api: 4, version: '2.0.0' });
+        await add('console.log(3)', { api: 2, id: 'old.app' });
+        await add('console.log(4)', { api: 4, id: 'unposted.app' }, false);
+        await f.revoke(await add('console.log(5)', { api: 4, id: 'revoked.app' }));
+        f.db.exec("UPDATE apps SET approved_at = 1 WHERE app_id = 'demo.app' AND version = '1.0.0'");
+        const above = async (n: string) => ((await f.admin(`/admin/lookup?apiAbove=${n}`)).value.results as Array<Record<string, unknown>>).map(row => row.fingerprint);
+        expect(await above('2')).toEqual([newest]);
+        expect(await above('4')).toEqual([]);
+        expect((await f.admin('/admin/lookup?apiAbove=x')).res.status).toBe(400);
+    });
+
     it('同一位作者的 App 编号相同、不同作者不同，目录里没有 Discord ID', async () => {
         const f = fixture();
         await f.approveZip(await zipOf('console.log(1)'));
@@ -380,12 +409,12 @@ describe('目录里的更新内容、权限和作者编号', () => {
             VALUES ('1', '${AUTHOR}', 'demo.app', '${fingerprint}', '修了闪退', 'approved', 1);`);
         for (const name of MIGRATIONS.slice(7)) migrate(f.db, name);
         const { value } = await f.admin('/admin/backfill', {});
-        expect(value).toMatchObject({ checked: 1, permissions: 1, failed: [], next: null });
+        expect(value).toMatchObject({ checked: 1, details: 1, failed: [], next: null });
         expect((await f.catalog()).value.apps[0]).toMatchObject({
             updateNotes: null, permissions: ['characters'], requiredPermissions: [], authorKey: expect.stringMatching(/^[0-9a-f]{32}$/),
         });
-        expect(((await f.admin('/admin/lookup?q=demo.app')).value.results as Array<Record<string, unknown>>)[0].updateNotes).toBe('修了闪退');
-        expect((await f.admin('/admin/backfill', {})).value.permissions).toBe(0);
+        expect(((await f.admin('/admin/lookup?q=demo.app')).value.results as Array<Record<string, unknown>>)[0]).toMatchObject({ updateNotes: '修了闪退', api: 1 });
+        expect((await f.admin('/admin/backfill', {})).value.details).toBe(0);
     });
 });
 

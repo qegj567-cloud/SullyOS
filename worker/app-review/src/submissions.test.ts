@@ -350,7 +350,7 @@ describe('旧库升级', () => {
 
     it('旧记录原样可用：已经发出去的审核消息按消息 ID 通过、退回，作者看得到，也会被新的顶掉', async () => {
         const f = await old();
-        migrate(f.db, MIGRATIONS[upgrade]);
+        for (const name of MIGRATIONS.slice(upgrade)) migrate(f.db, name);
         expect((await f.history()).map(row => [row.id, row.status])).toEqual([['904', 'rejected'], ['903', 'pending'], ['902', 'pending'], ['901', 'pending'], ['802', 'approved'], ['801', 'superseded']]);
         expect((await f.admin('/admin/approve', { messageId: '900', reviewerId: REVIEWER })).value.code).toBe('already_decided');
         f.serve(await zipOf());
@@ -366,7 +366,7 @@ describe('旧库升级', () => {
     it('旧系统里同一种的两条都在等：先通过新的，旧的跟着失效', async () => {
         const f = await old();
         f.row.run('905', 'description', AUTHOR, '更晚的简介', null, 5);
-        migrate(f.db, MIGRATIONS[upgrade]);
+        for (const name of MIGRATIONS.slice(upgrade)) migrate(f.db, name);
         f.serve(await zipOf());
         await f.admin('/admin/approve', { messageId: '901', reviewerId: REVIEWER, ...ATTACHED });
         expect((await f.admin('/admin/approve', { messageId: '905', reviewerId: REVIEWER })).value.superseded).toEqual(['903']);
@@ -376,7 +376,7 @@ describe('旧库升级', () => {
 
     it('迁移之后旧 Worker 又写进来的记录，把补编号那句再跑一遍就能用', async () => {
         const f = await old();
-        migrate(f.db, MIGRATIONS[upgrade]);
+        for (const name of MIGRATIONS.slice(upgrade)) migrate(f.db, name);
         f.row.run('906', 'description', AUTHOR, '窗口里交的', null, 6);
         f.db.exec('UPDATE submissions SET id = message_id WHERE id IS NULL');
         f.serve(await zipOf());

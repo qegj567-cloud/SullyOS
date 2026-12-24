@@ -55,7 +55,7 @@ const TAG_CHARS = /[\u{E0000}-\u{E007F}]/u;
  * 从某个接口版本起才有的权限、写入目标和 manifest 字段。包的 api 低于登记的版本却用到了，校验报错。
  * 已经发出去的旧客户端和旧的审核后端不认识这些：新权限、新目标直接校验失败，新字段被当成表外字段悄悄丢掉，
  * 算出的整包指纹和新客户端对不上，过审的包到了旧客户端那边按未审处理、功能也残缺。要求写高版本号，
- * 旧客户端就按「需要更新版本的应用」明确拒装。以后再升版本，照着往下加。
+ * 旧客户端就按「需要更高版本的应用」明确拒装。以后再升版本，照着往下加。
  * 只在运行时才看得出来的接口（如 sully.worldbook.list、流式的 onText）不在这里，开发文档要求用到时写高版本号。
  */
 export const API_VERSION_FEATURES: {
@@ -415,7 +415,10 @@ function buildManifest(raw: unknown): CustomAppManifest {
   const description = source.description === undefined ? '' : readText(source.description, '简介（description）', 0, 300, false);
   const { api } = source;
   if (typeof api !== 'number' || !Number.isInteger(api) || api < 1) throw new ManifestError('接口版本（api）应为不小于 1 的整数');
-  if (api > CUSTOM_APP_API_VERSION) throw new ManifestError('此 App 需要更新版本的应用才能安装');
+  if (api > CUSTOM_APP_API_VERSION) {
+    // 正式版已是最新时更新也装不上：新的接口版本先在 canary 上线，所以两种情况都写明
+    throw new ManifestError('此 App 需要更高版本的应用才能安装。如已是最新版本，说明所需功能仍在 canary 测试中，正式版暂不支持');
+  }
   const permissions = readPermissions(source.permissions);
   const requiredPermissions = readRequiredPermissions(source.requiredPermissions, permissions);
   const modelPurposes = readModelPurposes(source.modelPurposes, api);

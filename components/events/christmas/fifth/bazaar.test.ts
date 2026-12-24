@@ -30,7 +30,9 @@ describe('百货的两件限量款', () => {
     it('旧票根保留第一件，不补赠品、试用或互评，正面和底部都没有入口', () => {
         expect(parseShop('shop', old)).toEqual(old);
         expect(parseShop('shop', { ...old, shell: '__proto__', peerShell: 'pot', peerReview: {},
-            peerReply: 'https://example.org', peerTitle: '<i>', peerAppeal: 'A'.repeat(49), roastA: 'x'.repeat(421) })).toEqual(old);
+            peerReply: 'https://example.org', peerTitle: '<i>' })).toEqual(old);
+        const longExtras = { peerAppeal: '诉'.repeat(120), roastA: '评'.repeat(1200) };
+        expect(parseShop('shop', { ...old, ...longExtras })).toEqual({ ...old, ...longExtras });
         const partial = parseShop('shop', { ...old, peerTitle: '缺了一页的料', roastA: '别串台' })!;
         const { el, get, click, onDone, close } = open(partial);
         try {
