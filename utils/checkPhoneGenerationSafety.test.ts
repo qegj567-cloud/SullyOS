@@ -49,7 +49,8 @@ const clickText = async (text: string) => {
     const node = Array.from(host.querySelectorAll('span,div,button')).reverse().find(el => el.textContent === text)!;
     await act(async () => { node.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
 };
-const waitCall = async (index: number) => { for (let i = 0; i < 20 && calls.length <= index; i++) await settle(); expect(calls.length).toBeGreaterThan(index); };
+// 发请求之前要现加载模块，是真的读文件，机器忙时要等上几秒，不能只数轮次
+const waitCall = async (index: number) => { for (const end = Date.now() + 20_000; calls.length <= index && Date.now() < end;) await settle(); expect(calls.length).toBeGreaterThan(index); };
 const statusText = () => [...host.querySelectorAll('[role=alert]')].map(node => node.textContent).join('');
 const press = (label: string) => act(async () => button(label).click());
 /** 刚发起半秒内的停止不算，测试里把时钟往后拨。 */
