@@ -127,7 +127,8 @@
    - 嵌在界面里的小手机、悬浮设置面板这类小容器把这两个变量清零，里面的页面不用再让一次。
 6. **判断横竖用根节点上的标记。** `utils/iosStandalone.ts` 在 `<html>` 上写 `data-sully-orientation`（`landscape` / `portrait`）、`data-sully-short`（横过来的手机：手机和平板按屏幕短边不超过 500px 分，电脑按窗口高度）和 `data-sully-side-notch`（横屏且左右真有安全区，上一条的内边距规则只认它）。
    - 不用 `@media (orientation)` 或自己比宽高：小屏手机竖屏弹出键盘后，剩下的窗口宽大于高，会被当成横屏。JS 里用 `isLandscapeViewport()`。
-   - 样式里写 Tailwind 的 `short:` 前缀（横过来的手机）和 `short-kb:`（再加上弹出键盘，iPhone 这时可见高度只有一百多像素），或在 CSS 里写 `html[data-sully-short] …`。`short:` 不抬高优先级，用户美化里的同名规则照常生效；代价是聊天打开时，预编译的聊天样式排在后面，里面有的同名普通类会盖过它，弹窗这类会叠在聊天上的公共件遇到时写成 `short:!…`。
+   - 样式里写 Tailwind 的 `short:` 前缀（横过来的手机）和 `short-kb:`（再加上弹出键盘，iPhone 这时可见高度只有一百多像素），或在 CSS 里写 `html[data-sully-short] …`。`short:` 不抬高优先级，但排在普通类之后，`short-kb:` 又在 `short:` 之后，所以直接写就能盖过同一元素上的普通类，叠在聊天上的界面也一样（样式的先后见 [`chat-decoration.md`](./chat-decoration.md#样式的先后)）；用户美化里的同名规则照常盖过它。
+   - 只有这几种情况要写成 `short:!…`：同一元素用行内 `style` 设了这个属性；同一元素的 `sm:` 等断点设了它（断点排在 `short:` 之后，横过来的手机宽度也够得上）；组件 CSS 或内置主题 CSS 给这个元素设了它；父级的 `space-x-*` / `space-y-*` 管着这个外边距。后两种在旁边注明在压谁。美化 CSS 能写到的界面里，弹出键盘后靠它才能滚到输入框和按钮的那几条（公共弹窗 `Modal` 的 overflow）也带 `!`，不让作品盖掉。
    - 组件只关心自己那一块有多大时继续用容器查询。桌面网格沿用自己的 `data-launcher-orientation`；动作微调和合影里要求转屏的界面用途不同，也不并进来。
 7. **横过来的手机高度只有竖屏的一半，按钮优先看得见。** 按 375px 高算，弹出键盘后主屏幕网页版只剩约 130px、安装包约 190px。排布沿用竖屏，靠缩小、限高和滚动解决，所有改动都写在 `short:` / `short-kb:` / `html[data-sully-short]` 里，竖屏不动。
    - 弹窗：外层留边距，卡片 `max-h-full` 加纵向 flex，正文 `min-h-0 overflow-y-auto`，按钮行 `shrink-0`。

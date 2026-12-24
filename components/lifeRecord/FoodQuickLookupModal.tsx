@@ -349,7 +349,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
         >
             <div
                 onClick={e => e.stopPropagation()}
-                className="lf-ticket-plaque w-full max-w-[390px] max-h-[88%] short:my-auto short:max-h-full short-kb:!max-h-none short-kb:shrink-0 flex flex-col overflow-hidden rounded-2xl"
+                className="lf-ticket-plaque w-full max-w-[390px] max-h-[88%] short:my-auto short:max-h-full short-kb:max-h-none short-kb:shrink-0 flex flex-col overflow-hidden rounded-2xl"
             >
                 {labelPicker.input}
                 {labelPhoto && <ImageSendConfirm file={labelPhoto.file} title="包装照片" onSend={() => void recognizeLabel(labelPhoto)} onReplace={labelPicker.open} onClose={() => setLabelPhoto(null)} />}

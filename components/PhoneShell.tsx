@@ -210,15 +210,15 @@ const getImportPhaseLabel = importPhaseLabel;
 const DisclaimerPopup: React.FC<{ onAccept: () => void }> = ({ onAccept }) => (
   <div className="fixed inset-0 z-[9999] flex items-center justify-center p-5 animate-fade-in">
     <div className="absolute inset-0 bg-black/40" />
-    <div className="relative w-full max-w-sm bg-white text-slate-800 rounded-[2.5rem] shadow-2xl overflow-hidden animate-slide-up short:!flex short:!flex-col short:!max-h-full">
+    <div className="relative w-full max-w-sm bg-white text-slate-800 rounded-[2.5rem] shadow-2xl overflow-hidden animate-slide-up short:flex short:flex-col short:max-h-full">
       {/* Header */}
-      <div className="shrink-0 pt-7 pb-3 short:!pt-4 short:!pb-2 px-6 text-center">
+      <div className="shrink-0 pt-7 pb-3 short:pt-4 short:pb-2 px-6 text-center">
         <h2 className="text-lg font-extrabold text-slate-800">使用与授权说明</h2>
         <p className="text-[11px] text-slate-400 mt-1">SullyOS · 糯米机</p>
       </div>
 
       {/* Content */}
-      <div className="px-6 pb-4 max-h-[55vh] short:!max-h-none short:!min-h-0 overflow-y-auto no-scrollbar space-y-3">
+      <div className="px-6 pb-4 max-h-[55vh] short:max-h-none short:min-h-0 overflow-y-auto no-scrollbar space-y-3">
         <p className="text-[13px] text-slate-600 leading-relaxed">
           本项目「SullyOS·糯米机」是一个<strong className="text-slate-800">源码可见、免费使用</strong>的项目。欢迎二改，源码许可不包含官方服务的访问权限。
         </p>
@@ -243,7 +243,7 @@ const DisclaimerPopup: React.FC<{ onAccept: () => void }> = ({ onAccept }) => (
       </div>
 
       {/* Footer */}
-      <div className="shrink-0 px-6 pb-7 pt-2 short:!pb-4">
+      <div className="shrink-0 px-6 pb-7 pt-2 short:pb-4">
         <button
           onClick={onAccept}
           className="w-full py-3 bg-primary-fill text-on-primary font-bold rounded-2xl active:scale-95 transition-transform text-sm"
@@ -278,13 +278,13 @@ const ImportRecoveryPopup: React.FC<{
   return (
     <div className="fixed inset-0 z-[9999] flex items-center justify-center p-5 animate-fade-in">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-md" />
-      <div className="relative w-full max-w-sm bg-white/95 backdrop-blur-xl rounded-[2.5rem] shadow-2xl border border-white/30 overflow-hidden animate-slide-up short:!flex short:!flex-col short:!max-h-full">
-        <div className="shrink-0 pt-7 pb-3 short:!pt-4 short:!pb-2 px-6 text-center">
+      <div className="relative w-full max-w-sm bg-white/95 backdrop-blur-xl rounded-[2.5rem] shadow-2xl border border-white/30 overflow-hidden animate-slide-up short:flex short:flex-col short:max-h-full">
+        <div className="shrink-0 pt-7 pb-3 short:pt-4 short:pb-2 px-6 text-center">
           <h2 className="text-lg font-extrabold text-slate-800">{hasError ? '上次导入失败' : '上次导入已中断'}</h2>
           <p className="text-xs text-slate-500 mt-1">{hasError ? '错误信息已记录在本机' : '数据尚未完整恢复'}</p>
         </div>
 
-        <div className="px-6 pb-4 space-y-3 max-h-[58vh] short:!max-h-none short:!min-h-0 overflow-y-auto no-scrollbar">
+        <div className="px-6 pb-4 space-y-3 max-h-[58vh] short:max-h-none short:min-h-0 overflow-y-auto no-scrollbar">
           <p className="text-[13px] text-slate-600 leading-relaxed">
             {hasError
               ? '系统检测到上一次导入过程中发生了错误。请重新导入同一备份文件，以免数据恢复不完整。'
@@ -309,7 +309,7 @@ const ImportRecoveryPopup: React.FC<{
           </div>
         </div>
 
-        <div className="shrink-0 px-6 pb-7 pt-2 short:!pb-4 grid grid-cols-2 gap-3">
+        <div className="shrink-0 px-6 pb-7 pt-2 short:pb-4 grid grid-cols-2 gap-3">
           <button
             onClick={onLater}
             className="py-3 bg-slate-100 text-slate-600 font-bold rounded-2xl active:scale-95 transition-transform text-sm"

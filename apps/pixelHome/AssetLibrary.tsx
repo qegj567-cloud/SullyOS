@@ -194,7 +194,7 @@ const AssetLibrary: React.FC<Props> = ({ assets, onChanged, onSelectAsset, isSel
 
   // 顶部大 tab
   const SubTabs = (
-    <div className="shrink-0 flex short-kb:!hidden gap-1 bg-slate-800/80 mx-3 mt-2 p-1 rounded-xl">
+    <div className="shrink-0 flex short-kb:hidden gap-1 bg-slate-800/80 mx-3 mt-2 p-1 rounded-xl">
       <button onClick={() => { setSubView('library'); trackEvent('切换仓库与工坊分区', { subView: 'library' }); }}
         className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all ${subView === 'library' ? 'bg-amber-500 text-white' : 'text-slate-400 hover:text-slate-200'}`}>
         仓库 ({assets.length})
@@ -237,7 +237,7 @@ const AssetLibrary: React.FC<Props> = ({ assets, onChanged, onSelectAsset, isSel
   }
 
   return (
-    <div className="h-full flex flex-col overflow-hidden short-kb:!block short-kb:!overflow-y-auto">
+    <div className="h-full flex flex-col overflow-hidden short-kb:block short-kb:overflow-y-auto">
       {SubTabs}
       {/* 选择提示 */}
       {isSelecting && (
@@ -322,7 +322,7 @@ const AssetLibrary: React.FC<Props> = ({ assets, onChanged, onSelectAsset, isSel
       </div>
 
       {/* 网格 */}
-      <div className="flex-1 overflow-y-auto short-kb:!overflow-visible px-3 no-scrollbar" style={{ paddingBottom: 'calc(0.75rem + var(--safe-bottom, 0px))' }}>
+      <div className="flex-1 overflow-y-auto short-kb:overflow-visible px-3 no-scrollbar" style={{ paddingBottom: 'calc(0.75rem + var(--safe-bottom, 0px))' }}>
         {!filtered.length && (
           <p className="py-10 text-center text-xs text-slate-400">
             {search.trim() ? '未找到匹配的素材' : '此分类暂无素材'}

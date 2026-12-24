@@ -1486,7 +1486,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                 横过来的手机靠右竖排，预览留在左边；弹出键盘时只留正在编辑的内容。行内写了位置和高度，所以带 !。 */}
             {!isPreviewFullscreen && editorPanelOpen && (
             <div
-                className="fixed left-1/2 short:left-auto short:right-[max(12px,var(--safe-right,0px))] short:!h-[calc(100dvh-88px-var(--safe-bottom,0px))] short-kb:!h-[var(--visual-viewport-height,100dvh)] short-kb:!max-h-none short-kb:!top-0 short-kb:!bottom-auto z-[135] flex w-[94%] short:w-[46%] max-w-md -translate-x-1/2 short:translate-x-0 flex-col overflow-hidden rounded-[2rem] border border-white/70 bg-white/95 shadow-[0_14px_50px_rgba(15,23,42,0.24)] ring-1 ring-slate-100 backdrop-blur-xl"
+                className="fixed left-1/2 short:left-auto short:right-[max(12px,var(--safe-right,0px))] short:!h-[calc(100dvh-88px-var(--safe-bottom,0px))] short-kb:!h-[var(--visual-viewport-height,100dvh)] short-kb:!max-h-none short-kb:top-0 short-kb:!bottom-auto z-[135] flex w-[94%] short:w-[46%] max-w-md -translate-x-1/2 short:translate-x-0 flex-col overflow-hidden rounded-[2rem] border border-white/70 bg-white/95 shadow-[0_14px_50px_rgba(15,23,42,0.24)] ring-1 ring-slate-100 backdrop-blur-xl"
                 style={{
                     bottom: 'calc(14px + var(--safe-bottom, 0px))',
                     height: 'min(62vh, 620px)',

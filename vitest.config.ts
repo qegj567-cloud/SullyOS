@@ -5,7 +5,7 @@ export default defineConfig({
   plugins: [customAppSandboxPlugin()],
   test: {
     // These inline styles are part of the chat appearance compatibility contract.
-    css: { include: [/ChatNoticeCompat\.css/, /chatInputIcon\.css/, /ChatCharacterProfile\.css/, /chat(?:Runtime|Preview)\.generated\.css/, /silver-halo(?:-spacing)?\.css/, /lavender-card-palette\.css/] },
+    css: { include: [/ChatNoticeCompat\.css/, /chat(?:Short|SideInset)\.css/, /chatInputIcon\.css/, /ChatCharacterProfile\.css/, /chat(?:Runtime|Preview)\.generated\.css/, /silver-halo(?:-spacing)?\.css/, /lavender-card-palette\.css/] },
     // Transform the UI library's CSS modules in browser component tests.
     server: { deps: { inline: ['animal-island-ui'] } },
     // 默认的 5 秒只够单独跑：全量并行时 CPU 占满，几千行读写 fake-indexeddb、首次加载大组件的用例会随机超时；
