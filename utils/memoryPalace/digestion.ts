@@ -30,6 +30,7 @@ import type { LightLLMConfig } from './pipeline';
 import type { ApiCallMeta } from '../apiCallLog';
 import { MemoryNodeDB, AnticipationDB, DigestReportDB, type GuardedMemoryEdit, type GuardedDerivedNode } from './db';
 import { PLATE_ROOMS } from './types';
+import { isMemoryAddedAfter } from './memoryDate';
 import { fulfillAnticipation, disappointAnticipation, createAnticipation } from './anticipation';
 import { vectorizeAndStore } from './vectorStore';
 import { safeFetchJson } from '../safeApi';
@@ -172,7 +173,8 @@ function resetDigestRounds(charId: string): void {
     try { localStorage.setItem(ROUND_KEY(charId), '0'); } catch {}
 }
 
-function markDigested(charId: string, at = Date.now()): void {
+/** at 一律给读材料的时刻：之后才进库的这次没有审到，要留给下一次。 */
+function markDigested(charId: string, at: number): void {
     try { localStorage.setItem(LAST_DIGEST_KEY(charId), String(at)); } catch {}
 }
 
@@ -269,7 +271,7 @@ async function gatherDigestMaterial(charId: string): Promise<DigestMaterial & { 
     // "这段时间我们经历了什么"。cap 防爆（首次消化 sinceTs=0 会圈住全部历史）。
     const sinceTs = getLastDigestTs(charId);
     const recentEpisodes = allNodes
-        .filter(n => (n.room === 'living_room' || n.room === 'bedroom') && !n.archived && n.createdAt > sinceTs)
+        .filter(n => (n.room === 'living_room' || n.room === 'bedroom') && !n.archived && isMemoryAddedAfter(n, sinceTs))
         .sort((a, b) => b.createdAt - a.createdAt)
         .slice(0, REFLECT_EPISODE_CAP)
         .reverse(); // 时间正序呈现，让 LLM 按经历发生的顺序读
@@ -923,8 +925,8 @@ export async function finishDigestion({ charId, charName, userName, trigger, mat
     llmConfig: LightLLMConfig;
     embeddingConfig?: EmbeddingConfig;
     onProgress?: (stage: string) => void;
-    /** 下次回看窗口从什么时候算起；不给就是现在。云端代跑给读材料的时刻：等结果期间的新经历这次没有审到 */
-    digestedAt?: number;
+    /** 读材料的时刻，下次回看窗口从它算起 */
+    digestedAt: number;
     reportId?: string;
 }): Promise<DigestResult> {
     const { result, plateSubmissions } = executed;
@@ -1030,7 +1032,7 @@ export async function runCognitiveDigestion(
         emptyResult.plateUpdated = [];
         await saveDigestReport(charId, trigger, userName, null, emptyResult, {}, []);
         // 计数器已在进场时归零（见函数开头），这里只推进 lastDigestTs
-        markDigested(charId);
+        markDigested(charId, snapshotAt);
         return emptyResult;
     }
 
@@ -1055,7 +1057,7 @@ export async function runCognitiveDigestion(
         if (manualTrigger) throw err;
         return null;
     }
-    return await finishDigestion({ charId, charName, userName, trigger, material, executed, llmConfig, embeddingConfig, onProgress });
+    return await finishDigestion({ charId, charName, userName, trigger, material, executed, llmConfig, embeddingConfig, onProgress, digestedAt: snapshotAt });
     } finally {
         unlock();
     }

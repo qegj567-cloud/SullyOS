@@ -116,6 +116,11 @@ describe('卧室门牌 — 禁止给关系命名', () => {
 });
 
 describe('pickMaterialLines — 门牌原料挑选（recency 窗口 + 锚点）', () => {
+    it('「新增」按进库时刻算：消化之后才提取出来的旧对话也算，不受锚点名额限制', () => {
+        const nodes = Array.from({ length: 10 }, (_, i) => node(`n${i}`, { createdAt: SINCE - 1000 + i, addedAt: SINCE + 1000 }));
+        expect(pickMaterialLines(nodes, 'bedroom', SINCE)).toHaveLength(10);
+    });
+
     const SINCE = 1_700_000_000_000;
     function node(id: string, over: Partial<MemoryNode> = {}): MemoryNode {
         return {

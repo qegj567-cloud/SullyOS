@@ -226,7 +226,7 @@ export const cancelPlateJob = async (charId: string): Promise<void> => {
  * 日常自动整理要做、但上一份还在云端跑所以没交的。一份一份按顺序来：后一份要看到前一份的结果，
  * 与本机逐个整理的次序相同。
  *   box  把一条事件盒总结沉淀进它所在房间的门牌。只记编号，轮到时现读，期间删掉的就不做了。
- *   all  四块全量整理。只有在飞的是 box 那种时才排：在飞的本来就是全量整理的话，不用再来一遍。
+ *   all  四块全量整理。在飞的也是全量整理时照样排：它没看过之后新增的记忆，而回看起点已经往前走了。
  */
 export type PlateQueueItem =
   | { kind: 'box'; summaryId: string; charName: string; userName?: string }
@@ -250,8 +250,6 @@ export const enqueuePlateWork = (charId: string, item: PlateQueueItem): void => 
       }
       return writeCloudGenPending('memory-plate', charId, queue);
     }
-    const inFlight = readPlateJobInFlight(charId);
-    if (inFlight && !inFlight.boxSummaryId) return;
   } else if (queue.some((other) => sameItem(other, item))) return;
   writeCloudGenPending('memory-plate', charId, [...queue, item]);
 };

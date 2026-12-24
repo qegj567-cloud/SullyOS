@@ -147,14 +147,17 @@ export function acceptSameRoundCorrections(jobId: string, corrected: { node: Mem
     const byId = new Map(corrected.map(item => [item.node.id, item]));
     const { summary } = context;
     const onSummary = summary && byId.get(summary.id);
+    // 去掉这一行要与交出去的那份相同：上传那几秒里用户另外改过的不能一起认下
+    const onlyCorrected = ({ node, added }: { node: MemoryNode; added: string }, key: string, keyOf: (node: MemoryNode) => string) =>
+        keyOf({ ...node, content: node.content.slice(0, -added.length) }) === key;
     updateCloudGenJob(jobId, {
         context: {
             ...context,
             sources: context.sources.map(source => {
                 const hit = byId.get(source.id);
-                return hit ? { ...source, key: sourceKeyOf(hit.node) } : source;
+                return hit && onlyCorrected(hit, source.key, sourceKeyOf) ? { ...source, key: sourceKeyOf(hit.node) } : source;
             }),
-            ...(onSummary ? { summary: { ...summary, key: summaryKeyOf(onSummary.node), corrections: onSummary.added } } : {}),
+            ...(onSummary && onlyCorrected(onSummary, summary.key, summaryKeyOf) ? { summary: { ...summary, key: summaryKeyOf(onSummary.node), corrections: onSummary.added } } : {}),
         } satisfies CompressionCloudContext,
     });
 }
