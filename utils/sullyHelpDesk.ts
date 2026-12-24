@@ -10,6 +10,7 @@ import type { HelpDeskSettings } from './sullyHelpSettings';
 import discordRulesText from '../docs/sully-11-discord.md?raw';
 import { HelpImageError, helpVisionSettings, prepareHelpImages, type HelpAttachment } from './sullyHelpAttachments';
 import { isVisionInputUnsupportedError } from './userCameraSnapshot';
+import { IS_IOS_PACKAGE, packageHas, type IosOmittedFeature } from './iosPackage';
 
 export type HelpDeskMessage = { role: 'user' | 'assistant'; content: string; attachment?: HelpAttachment };
 export type HelpDeskCategory = 'app' | 'system' | 'community';
@@ -41,15 +42,22 @@ function titleTerms(text: string) {
     return [...new Set([...(text.toLowerCase().match(/[a-z0-9]{2,}/g) ?? []), ...pairs])];
 }
 
+// 「构建：」行登记这一页或这一区说的是哪个功能，这份构建不带就整块不收：目录、检索和给 11 号的资料都来自这里。
+// 「非 iOS」用于 packageHas 没有登记、只在网页版或安卓包里有的内容。写错名字在 sullyHelpDesk.package.test.ts 里报出来。
+function inThisBuild(raw: string) {
+    const feature = /^构建：(.+)$/m.exec(raw)?.[1].trim();
+    return !feature || (feature === '非 iOS' ? !IS_IOS_PACKAGE : packageHas(feature as IosOmittedFeature));
+}
+
 function sectionsOf(raw: string, heading: RegExp) {
-    return raw.split(heading).slice(1).map(section => {
+    return raw.split(heading).slice(1).filter(inThisBuild).map(section => {
         const [label, ...lines] = section.trim().split(/\r?\n/);
-        // 「核对：」行指向实现文件，是给改代码的人看的，不进答疑资料。
-        return { label, body: lines.filter(line => !line.startsWith('核对：')).join('\n').trim() };
+        // 「核对：」行指向实现文件，和「构建：」行一样是给改代码的人看的，不进答疑资料。
+        return { label, body: lines.filter(line => !/^(?:核对|构建)：/.test(line)).join('\n').trim() };
     });
 }
 
-const handbookPages = handbook.split(/^## /m).slice(1).map(section => {
+const handbookPages = handbook.split(/^## /m).slice(1).filter(page => inThisBuild(page.split(/^### /m)[0])).map(section => {
     const [heading, capabilityLine] = section.split(/\r?\n/);
     const [title, ...aliases] = heading.split(' | ');
     return { title, aliases, capabilities: capabilityLine.replace(/^能力：/, ''), sections: sectionsOf(section, /^### /m) };

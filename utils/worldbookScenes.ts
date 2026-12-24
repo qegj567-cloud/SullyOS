@@ -161,15 +161,22 @@ export interface WorldbookSceneRow {
 }
 
 /**
+ * App Store 构建不带自定义 App，这个场景跟隐藏的一起收进「其他」，不单列名字；从备份带来的令牌照常保留。
+ * 直接看构建变量、不引 iosPackage：这份文件会打进 Worker。
+ */
+const isHiddenSub = (sub: WorldbookSceneSub): boolean =>
+    sub.hidden === true || (sub.id === 'apps.customApps' && import.meta.env.VITE_IOS_STORE === '1');
+
+/**
  * 一类下的行：可见子场景各一行，隐藏子场景合成末尾一行「其他」。
  * 分类状态、摘要和编辑面板都按这份行表算，保证界面显示和实际生效对得上。
  */
 export const getWorldbookSceneRows = (categoryId: WorldbookSceneCategoryId): WorldbookSceneRow[] => {
     const category = CATEGORY_BY_ID.get(categoryId)!;
-    const rows: WorldbookSceneRow[] = category.subs.filter(sub => !sub.hidden).map(sub => ({
+    const rows: WorldbookSceneRow[] = category.subs.filter(sub => !isHiddenSub(sub)).map(sub => ({
         key: sub.id, label: sub.label, summaryLabel: sub.label, sceneIds: [sub.id as WorldbookSceneId], appManaged: sub.appManaged === true,
     }));
-    const hidden = category.subs.filter(sub => sub.hidden);
+    const hidden = category.subs.filter(isHiddenSub);
     if (hidden.length) rows.push({
         key: `${category.id}.other`, label: '其他', summaryLabel: `${category.label}·其他`,
         sceneIds: hidden.map(sub => sub.id as WorldbookSceneId), appManaged: false,
