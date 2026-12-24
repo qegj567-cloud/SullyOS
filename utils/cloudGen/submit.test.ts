@@ -51,7 +51,8 @@ vi.mock('../analytics', () => ({ trackEvent: h.trackEvent }));
 import { resetInteractiveProbeBackoffForTesting, trySubmitCloudGeneration } from './submit';
 import { getCloudGenJob, getCloudGenJobById, isCloudGenJobDone, isCloudGenJobStale, putCloudGenJob, sweepStaleCloudGenJobs } from './registry';
 import { bucketCloudGenElapsed, buildCloudGenAnalytics, trackCloudGenSwitch } from './analytics';
-import { CLOUD_GEN_NAMESPACE } from '../amsgCloudGenJob';
+import { CLOUD_GEN_NAMESPACE, CLOUD_GEN_PURPOSES } from '../amsgCloudGenJob';
+import { CLOUD_GEN_SWITCHES } from './types';
 
 const API = { baseUrl: 'https://api.example/v1', apiKey: 'sk-test', model: 'some-model' };
 const input = (overrides: Record<string, unknown> = {}) => ({
@@ -119,10 +120,24 @@ describe('门的顺序', () => {
     expect((await trySubmitCloudGeneration(input())).route).toBe('cloud');
   });
 
-  it('后台用途（记忆提取）没有开关：存着关也照交，永远不通知', async () => {
-    h.config = { cloudGen: { 'memory-extract': { enabled: false, notify: true } } };
-    expect((await trySubmitCloudGeneration(input({ purpose: 'memory-extract' }))).route).toBe('cloud');
-    expect(h.schedule.mock.calls[0][0].jobInput.notify).toBeNull();
+  // 新用途没归进任何一行，用户就没有地方关掉它。
+  it('每个用途恰好归设置里的一行管，关掉那一行就在本机跑', async () => {
+    expect(CLOUD_GEN_SWITCHES.flatMap((row) => row.purposes).sort()).toEqual([...CLOUD_GEN_PURPOSES].sort());
+    for (const { key, purposes } of CLOUD_GEN_SWITCHES) {
+      h.config = { cloudGen: { [key]: { enabled: false } } };
+      for (const purpose of purposes) {
+        expect(await trySubmitCloudGeneration(input({ purpose })), purpose).toEqual({ route: 'local', reason: 'feature-off' });
+      }
+    }
+    expect(h.schedule).not.toHaveBeenCalled();
+  });
+
+  it('记忆的几种用途合用「记忆整理」：没存过就是开，只关别的不受影响，永远不通知', async () => {
+    h.config = { cloudGen: { schedule: { enabled: false }, memory: { notify: true } } };
+    for (const purpose of ['memory-extract', 'memory-compress', 'memory-digest']) {
+      expect((await trySubmitCloudGeneration(input({ purpose }))).route, purpose).toBe('cloud');
+    }
+    expect(h.schedule.mock.calls.map(([job]) => job.jobInput.notify)).toEqual([null, null, null]);
     expect(h.schedule.mock.calls[0][0].credRow.credId).toBe('char:c1/gen-memory-extract');
   });
 
@@ -413,10 +428,12 @@ describe('埋点只报写死的枚举', () => {
   it('切换云端生成：改了哪个开关报哪个，认不出的功能不报', () => {
     trackCloudGenSwitch('dream', { enabled: false });
     trackCloudGenSwitch('schedule', { notify: true });
+    trackCloudGenSwitch('memory', { enabled: false });
     trackCloudGenSwitch('POISON' as any, { enabled: true });
     expect(h.trackEvent.mock.calls).toEqual([
       ['切换云端生成', { 功能: '梦境', 开关: '云端生成', 动作: '关' }],
       ['切换云端生成', { 功能: '日程', 开关: '完成时通知', 动作: '开' }],
+      ['切换云端生成', { 功能: '记忆整理', 开关: '云端生成', 动作: '关' }],
     ]);
   });
 

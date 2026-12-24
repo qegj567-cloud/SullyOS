@@ -29,7 +29,7 @@ import { ActiveMsgStore, isInstantChatSwitchedOn } from './activeMsgStore';
 import { isAmsg2GloballyEnabled } from './amsgGlobalGate';
 import { domesticMiniMaxVideoKey, videoNeedsOwnEndpoint, isCompanionArkPlan, resolveCompanionVideoApi, selectedVideoProvider, videoProfile } from './companion/videoProviders';
 import { resolveCloudGenFeatureSwitches } from './cloudGen/settings';
-import { CLOUD_GEN_PURPOSE_META, CLOUD_GEN_VISIBLE_PURPOSES } from './cloudGen/types';
+import { CLOUD_GEN_SWITCHES } from './cloudGen/types';
 import { isCloudGenHintOff } from './cloudGen/hint';
 import { reducedBlurSetting } from './blurPolicy';
 import { isUsageReminderEnabled } from './usageReminder';
@@ -228,9 +228,9 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             // 「功能总览 → 云端生成」里的开关；私聊那一行就是全局即时对话开关。
             云端生成: {
                 私聊: isInstantChatSwitchedOn(globalPush),
-                ...Object.fromEntries(CLOUD_GEN_VISIBLE_PURPOSES.map((purpose) => {
-                    const switches = resolveCloudGenFeatureSwitches(globalPush, purpose);
-                    return [CLOUD_GEN_PURPOSE_META[purpose].label, { 云端生成: switches.enabled, 完成时通知: switches.notify, 不再提醒: isCloudGenHintOff(purpose) }];
+                ...Object.fromEntries(CLOUD_GEN_SWITCHES.map(({ key, label, silent }) => {
+                    const switches = resolveCloudGenFeatureSwitches(globalPush, key);
+                    return [label, silent ? switches.enabled : { 云端生成: switches.enabled, 完成时通知: switches.notify, 不再提醒: isCloudGenHintOff(key) }];
                 })),
             },
         } : '未能读取',

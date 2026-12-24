@@ -123,3 +123,13 @@ it('Live2D 校准答疑只读取数量，模型作者的分组和部件名称留
     } } });
     expect(JSON.stringify(summary)).not.toContain('PRIVATE');
 });
+
+it('云端生成的每一行开关都在摘要里，记忆整理只有开关一项', async () => {
+    const { ActiveMsgStore } = await import('./activeMsgStore');
+    vi.mocked(ActiveMsgStore.getGlobalConfig).mockResolvedValueOnce({ cloudGen: { memory: { enabled: false } } } as any);
+    const result = await readHelpDeskSettings(base) as any;
+    const { CLOUD_GEN_SWITCHES } = await import('./cloudGen/types');
+    expect(Object.keys(result.主动消息全局.云端生成)).toEqual(['私聊', ...CLOUD_GEN_SWITCHES.map(({ label }) => label)]);
+    expect(result.主动消息全局.云端生成.记忆整理).toBe(false);
+    expect(result.主动消息全局.云端生成.见面).toMatchObject({ 云端生成: true, 完成时通知: true });
+});

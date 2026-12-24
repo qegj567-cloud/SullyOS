@@ -7,21 +7,21 @@
  */
 
 import { trackCloudGenHint } from './analytics';
-import { CLOUD_GEN_HINT_OFF_KEY, type CloudGenPurpose } from './types';
+import { CLOUD_GEN_HINT_OFF_KEY, type CloudGenPurpose, type CloudGenSwitchKey } from './types';
 
-const readHintOff = (): CloudGenPurpose[] => {
+const readHintOff = (): CloudGenSwitchKey[] => {
   try {
     const parsed = JSON.parse(localStorage.getItem(CLOUD_GEN_HINT_OFF_KEY) || '[]');
-    return Array.isArray(parsed) ? parsed.filter((item): item is CloudGenPurpose => typeof item === 'string') : [];
+    return Array.isArray(parsed) ? parsed.filter((item): item is CloudGenSwitchKey => typeof item === 'string') : [];
   } catch {
     return [];
   }
 };
 
 /** 这个功能是不是已经选了「本功能不再提醒」。默认每个功能都提醒。 */
-export const isCloudGenHintOff = (purpose: CloudGenPurpose): boolean => readHintOff().includes(purpose);
+export const isCloudGenHintOff = (purpose: CloudGenSwitchKey): boolean => readHintOff().includes(purpose);
 
-export const setCloudGenHintOff = (purpose: CloudGenPurpose, off: boolean): void => {
+export const setCloudGenHintOff = (purpose: CloudGenSwitchKey, off: boolean): void => {
   const rest = readHintOff().filter((item) => item !== purpose);
   const next = off ? [...rest, purpose] : rest;
   try {

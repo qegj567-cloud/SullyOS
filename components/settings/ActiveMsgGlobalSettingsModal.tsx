@@ -8,7 +8,7 @@ import PushModeSelector, { thirdPartyPushProvidersForDisplay } from './PushModeS
 import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
 import AmsgOverview from './AmsgOverview';
 import AmsgCloudGenSettings, { mergeCloudGenSwitch } from './AmsgCloudGenSettings';
-import type { CloudGenPurpose } from '../../utils/cloudGen/types';
+import type { CloudGenSwitchKey } from '../../utils/cloudGen/types';
 import type { CloudGenFeatureSwitches } from '../../utils/cloudGen/settings';
 import { trackCloudGenSwitch } from '../../utils/cloudGen/analytics';
 import AmsgConnectionGate from './AmsgConnectionGate';
@@ -1485,12 +1485,12 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
   };
 
   /**
-   * 日程 / 人格模拟 / 梦境 / 见面 / 哔哔 / 查手机的「云端生成」「完成时通知」。和私聊开关一样点完立刻落盘；
+   * 日程 / 人格模拟 / 梦境 / 见面 / 哔哔 / 查手机的「云端生成」「完成时通知」，和「记忆整理」的「云端生成」。和私聊开关一样点完立刻落盘；
    * saveGlobalConfig 只做浅合并，所以把整份 cloudGen 合好再写，别的功能的开关原样带上。
    */
-  const handleCloudGenChange = async (purpose: CloudGenPurpose, patch: Partial<CloudGenFeatureSwitches>) => {
-    trackCloudGenSwitch(purpose, patch);
-    const next = mergeCloudGenSwitch(config?.cloudGen, purpose, patch);
+  const handleCloudGenChange = async (key: CloudGenSwitchKey, patch: Partial<CloudGenFeatureSwitches>) => {
+    trackCloudGenSwitch(key, patch);
+    const next = mergeCloudGenSwitch(config?.cloudGen, key, patch);
     patchConfig({ cloudGen: next });
     await ActiveMsgStore.saveGlobalConfig({ cloudGen: next });
   };
@@ -2443,7 +2443,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     </>
   );
 
-  /* 云端生成：私聊（即时对话）以及日程、人格模拟、梦境、见面、哔哔、查手机交给云端跑。私聊几道门缺一不可，缺哪道就把哪道写出来——
+  /* 云端生成：私聊（即时对话）以及日程、人格模拟、梦境、见面、哔哔、查手机、记忆整理交给云端跑。私聊几道门缺一不可，缺哪道就把哪道写出来——
      置灰而不说原因的话，用户只会反复点它。
      开着但有门没过时状态不能只写「已开启」——那几道门是真的会让这一轮走本地生成的，
      标成绿色的「已开启」就是在骗人：用户以为聊天在云端跑，实际一直在本地。 */
@@ -2483,7 +2483,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
         onToggleInstant={() => void handleToggleInstantChat()}
         cloudGen={config.cloudGen}
         disabled={loading}
-        onChangeCloudGen={(purpose, patch) => void handleCloudGenChange(purpose, patch)}
+        onChangeCloudGen={(key, patch) => void handleCloudGenChange(key, patch)}
       />
     </>
   );
@@ -2866,7 +2866,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       <AmsgVisitedPanel active={isOpen && workspaceSection === 'overview'}>
       <AmsgConnectionGate connected={isConnected} onConnect={() => onSelectWorkspace?.('config')}>
         <AmsgOverview connected={isConnected} active={isOpen && !covered && workspaceSection === 'overview'} enabled={globallyEnabled} cronEnabled={cronState ? cronState.kind === 'token-missing' || cronState.enabled : null} instantEnabled={instantChatOn} busy={loading || provisioning} instantBlockedReason={instantChatBlockedReason}
-          cloudGen={config.cloudGen} onChangeCloudGen={(purpose, patch) => void handleCloudGenChange(purpose, patch)}
+          cloudGen={config.cloudGen} onChangeCloudGen={(key, patch) => void handleCloudGenChange(key, patch)}
           worker={capabilityWorker} push={capabilityPush} instantCapabilityBlocked={instantChatBlocker === 'Worker太旧' ? '后台版本暂不支持，需要更新' : ''} onOpenPush={() => onSelectWorkspace?.('push')}
           characters={characters} characterGroups={characterGroups} onConfigureCharacter={isConnected ? onConfigureCharacter : undefined} onToggleEnabled={() => void handleToggleMasterSwitch()} onToggleInstant={() => void handleToggleInstantChat()}
           onToggleCron={() => {
