@@ -13,6 +13,7 @@ export default function StreamingVoiceBar({ state, onStop }: { state: StreamingV
         : spoken || upcoming ? <><span className="text-emerald-700 sully-chat-strip-title">{spoken}</span><span className="text-slate-400 sully-chat-strip-desc">{upcoming}</span></>
         : <span className="sully-chat-strip-title">正在播放…</span>}
     </div>
-    <button type="button" onClick={onStop} className="shrink-0 rounded-full bg-slate-100 px-3 py-1.5 text-xs sully-chat-strip-action">{state.status === 'error' ? '关闭' : '停止'}</button>
+    {/* 提示条按钮的样式供美化选用，点按范围由外面的 label 扩大；不用 span，免得被作品里给文字上色的规则选中 */}
+    <label className="-my-1.5 flex shrink-0 py-1.5"><button type="button" onClick={onStop} className="shrink-0 rounded-full bg-slate-100 px-3 py-1.5 text-xs sully-chat-strip-action">{state.status === 'error' ? '关闭' : '停止'}</button></label>
   </div>;
 }

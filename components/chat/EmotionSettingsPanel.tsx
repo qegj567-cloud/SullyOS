@@ -38,7 +38,7 @@ const EmotionSettingsPanel: React.FC<EmotionSettingsPanelProps> = ({
             </div>
 
             {!scheduleOn && (
-                <div className="text-[11px] text-slate-400 bg-slate-50 border border-dashed border-slate-200 rounded-lg px-3 py-2 sully-chat-dialog-callout">
+                <div className="text-xs leading-relaxed text-slate-500 bg-slate-50 border border-dashed border-slate-200 rounded-lg px-3 py-2 sully-chat-dialog-callout">
                     尚未选择日程风格。选择「生活系」或「意识系」后，情绪/意识流会自动启用。
                 </div>
             )}
@@ -60,8 +60,8 @@ const EmotionSettingsPanel: React.FC<EmotionSettingsPanelProps> = ({
             {buffs.length > 0 ? (
                 <div>
                     <div className="flex items-center justify-between mb-2">
-                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest pl-1 sully-chat-dialog-label">当前情绪状态</label>
-                        <button type="button" onClick={onClearBuffs} className="text-xs text-slate-400 hover:text-red-400 transition-colors sully-chat-dialog-action">清除</button>
+                        <label className="text-xs font-bold text-slate-500 uppercase tracking-widest pl-1 sully-chat-dialog-label">当前情绪状态</label>
+                        <button type="button" onClick={onClearBuffs} className="relative before:absolute before:-inset-y-3 before:-left-3 before:-right-1.5 before:content-[''] text-xs text-slate-500 hover:text-red-600 transition-colors sully-chat-dialog-action">清除</button>
                     </div>
                     <div className="flex flex-wrap gap-2">
                         {buffs.map(buff => (
@@ -82,7 +82,7 @@ const EmotionSettingsPanel: React.FC<EmotionSettingsPanelProps> = ({
                     </div>
                 </div>
             ) : scheduleOn ? (
-                <div className="text-xs text-slate-400 text-center py-2 sully-chat-dialog-note">
+                <div className="text-xs text-slate-500 text-center py-2 sully-chat-dialog-note">
                     暂无情绪状态 — 发几条消息后会自动生成
                 </div>
             ) : null}

@@ -429,7 +429,7 @@ export default function StickerImportPanel({
                                             )
                                         }
                                     />
-                                    <small>
+                                    <small style={!item.done && item.error ? { fontSize: 12 } : undefined}>
                                         {item.done
                                             ? '已处理'
                                             : item.error ||

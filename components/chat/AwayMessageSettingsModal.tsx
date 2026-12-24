@@ -63,7 +63,7 @@ const AwayMessageSettingsModal: React.FC<AwayMessageSettingsModalProps> = ({ isO
             </button>
         }>
             <div className="space-y-4">
-                <p className="text-xs text-slate-400 leading-relaxed sully-chat-dialog-desc">
+                <p className="text-xs text-slate-500 leading-relaxed sully-chat-dialog-desc">
                     你超过设定时间未发送消息时，{char.name} 会主动联系你。每次离开仅联系一次，再次发送消息后重新计时。
                 </p>
 
@@ -129,14 +129,14 @@ const AwayMessageSettingsModal: React.FC<AwayMessageSettingsModalProps> = ({ isO
                                             onChange={zone => updateQuiet(zone === 'char' ? { ...quiet, zone } : { start: quiet.start, end: quiet.end })}
                                         />
                                     )}
-                                    <p className="mt-2 text-[11px] text-slate-400 leading-relaxed sully-chat-dialog-note">
+                                    <p className="mt-2 text-xs text-slate-500 leading-relaxed sully-chat-dialog-note">
                                         此时段内的消息将推迟到勿扰结束时发送。
                                     </p>
                                 </>
                             )}
                         </div>
 
-                        <p className="pt-2 border-t border-slate-100 text-[11px] text-slate-400 leading-relaxed sully-chat-dialog-note">
+                        <p className="pt-2 border-t border-slate-100 text-xs text-slate-500 leading-relaxed sully-chat-dialog-note">
                             {cloud === null ? '' : cloud
                                 ? `${char.name} 已开启主动消息 2.0：到时会直接推送给你，计入「未回复时主动联系」的次数，受主动频率中的上限限制。`
                                 : `下次打开 SullyOS 时，${char.name} 会补发你离开期间的消息。每次打开时，每个开启此项的角色会调用一次聊天 API。`}

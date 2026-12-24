@@ -157,7 +157,7 @@ export default function GroupNpcEditor({ npcs, onChange, groupName, members }: {
                                     </button>
                                     {npc.avatar && (
                                         <button type="button" aria-label="恢复首字头像" onClick={() => patch(npc.id, { avatar: undefined })}
-                                            className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full border border-white bg-slate-500 text-white sully-chat-dialog-action">
+                                            className="before:absolute before:-top-2.5 before:-right-1.5 before:-bottom-2 before:-left-1 before:content-[''] absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full border border-white bg-slate-500 text-white sully-chat-dialog-action">
                                             <X size={9} weight="bold" />
                                         </button>
                                     )}
@@ -168,10 +168,10 @@ export default function GroupNpcEditor({ npcs, onChange, groupName, members }: {
                                         className="w-full bg-transparent text-xs font-bold text-slate-700 outline-none placeholder:text-slate-300 sully-chat-dialog-input" />
                                     <textarea value={npc.persona} maxLength={GROUP_NPC_PERSONA_MAX} rows={2} placeholder="人设" aria-label="群友人设"
                                         onChange={e => patch(npc.id, { persona: e.target.value })}
-                                        className="w-full resize-none bg-transparent text-[11px] leading-snug text-slate-500 outline-none placeholder:text-slate-300 sully-chat-dialog-input" />
+                                        className="w-full resize-none bg-transparent text-xs leading-snug text-slate-500 outline-none placeholder:text-slate-300 sully-chat-dialog-input" />
                                 </div>
                                 <button type="button" aria-label={`删除群友${npc.name}`} onClick={() => void remove(npc)}
-                                    className="self-start rounded-lg p-1 text-red-400 hover:bg-red-50 hover:text-red-500 sully-chat-dialog-danger">
+                                    className="relative before:absolute before:-inset-2 before:content-[''] self-start rounded-lg p-1 text-red-500 hover:bg-red-50 hover:text-red-500 sully-chat-dialog-danger">
                                     <Trash size={16} weight="bold" />
                                 </button>
                             </div>
@@ -185,19 +185,19 @@ export default function GroupNpcEditor({ npcs, onChange, groupName, members }: {
                 <div className="flex flex-wrap items-center gap-1.5">
                     {Array.from({ length: GROUP_NPC_GENERATE_MAX }, (_, i) => i + 1).map(n => (
                         <button key={n} type="button" disabled={n > remaining} onClick={() => setCount(n)} aria-pressed={count === n}
-                            data-selected={count === n || undefined} className={`h-7 w-7 rounded-lg text-[11px] font-bold disabled:opacity-30 ${count === n ? 'bg-primary-fill text-on-primary' : 'border border-slate-200 bg-white text-slate-500'} sully-chat-dialog-choice`}>
+                            data-selected={count === n || undefined} className={`relative before:absolute before:-inset-x-[3px] before:-inset-y-1.5 before:content-[''] h-7 w-7 rounded-lg text-xs font-bold disabled:opacity-30 ${count === n ? 'bg-primary-fill text-on-primary' : 'border border-slate-200 bg-white text-slate-500'} sully-chat-dialog-choice`}>
                             {n}
                         </button>
                     ))}
-                    <span className="text-[10px] text-slate-400 sully-chat-dialog-note">位</span>
+                    <span className="text-[11px] text-slate-500 sully-chat-dialog-note">位</span>
                     {/* 窄屏放不下时两颗按钮一起换到下一行 */}
                     <div className="ml-auto flex shrink-0 gap-1.5 whitespace-nowrap">
                         <button type="button" disabled={remaining <= 0} onClick={() => onChange(prev => [...prev, createGroupNpc()])}
-                            className="rounded-lg bg-slate-100 px-3 py-1.5 text-[11px] font-bold text-slate-600 disabled:opacity-40 sully-chat-dialog-secondary">
+                            className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-600 disabled:opacity-40 sully-chat-dialog-secondary">
                             添加
                         </button>
                         <button type="button" disabled={remaining <= 0 || generating} onClick={() => void generate()}
-                            className="rounded-lg bg-primary-fill px-3 py-1.5 text-[11px] font-bold text-on-primary disabled:opacity-40 sully-chat-dialog-primary">
+                            className="rounded-lg bg-primary-fill px-3 py-1.5 text-xs font-bold text-on-primary disabled:opacity-40 sully-chat-dialog-primary">
                             生成
                         </button>
                     </div>

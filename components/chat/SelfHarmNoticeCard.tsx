@@ -8,7 +8,7 @@ import { SELF_HARM_OTHER_REGION, loadManualRegion, saveManualRegion, selfHarmDis
 import { readStoreRegions } from '../../utils/storeRegion';
 import LegalDocumentPage from '../legal/LegalDocumentPage';
 
-const LINK_CLASS = 'font-bold text-slate-900 underline';
+const LINK_CLASS = "relative font-bold text-slate-900 underline before:absolute before:-inset-x-1 before:-inset-y-1.5 before:content-['']";
 const ENGLISH_REGIONS = new Set(['US', 'CA', 'GB', 'AU', 'NZ']);
 const REGION_NAMES: Record<string, string> = {
     CN: '中国大陆', HK: '中国香港', MO: '中国澳门', TW: '中国台湾', JP: '日本', KR: '韩国', SG: '新加坡', MY: '马来西亚',
@@ -184,7 +184,7 @@ export default function SelfHarmNoticeCard({ view, listRef, onExpand, onClose }:
                     <X size={18} />
                 </button>
             </div>
-            <div className="mt-3 min-h-0 overflow-y-auto overscroll-contain">
+            <div className="mt-3 min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain">
                 <SelfHarmHelp regions={view.regions} />
             </div>
         </section>}
