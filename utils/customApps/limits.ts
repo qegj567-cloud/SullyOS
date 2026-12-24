@@ -7,6 +7,10 @@ const MB = 1024 * 1024;
 /**
  * 当前宿主支持的接口版本；包的 `api` 高于它就拒装。
  * 哪些权限、字段和写入目标从哪个版本起才有，登记在 manifest.ts 的 API_VERSION_FEATURES。
+ *
+ * 注意：Discord 机器人每小时从 GitHub 上 master 分支的这个文件读取下面这一行，据此在论坛帖子里标注「仅 canary 测试版可用」。
+ * 移动本文件，或改这个常量的名字、写法时，要同步改 infra/amsg-relay/relay.py 的 STABLE_API_URL、STABLE_API_RE 并更新中转机，
+ * 否则机器人读不到，标注会停在旧版本。
  */
 export const CUSTOM_APP_API_VERSION = 4;
 
