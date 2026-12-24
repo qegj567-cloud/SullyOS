@@ -665,7 +665,7 @@ Structure:
             if (chatCardMessageId !== updatedEntry.chatCardMessageId) {
                 await DB.updateDiary(currentEntry.id, latest => ({ ...latest, chatCardMessageId }));
             }
-            addToast(isRewrite ? '角色日记已重新生成 · 已同步至聊天' : '对方已回复 · 已同步至聊天', 'success');
+            addToast(isRewrite ? '角色日记已重新写好 · 已同步至聊天' : '对方已回复 · 已同步至聊天', 'success');
             return true;
         });
         // 结果由 onSettled 按库里最新的刷新；翻到角色页只在用户还停在这本、这一篇时做
