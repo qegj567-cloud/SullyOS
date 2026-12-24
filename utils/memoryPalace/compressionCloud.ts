@@ -208,7 +208,7 @@ const storedLlm = () => resolveMemoryPalaceLlm(readStoredMemoryLightLlm());
 
 /** 返回 false = 这份还没处理完，留着。 */
 async function settleResult(charId: string, pending: PendingCompression): Promise<boolean> {
-    const { box, charName } = pending.context;
+    const { box } = pending.context;
     // 二次压缩的结果可能在这里收尾之前就到了：只认自己这一份，不碰换上来的那份
     const isMine = () => readState(charId).result?.jobId === pending.jobId;
     const done = () => {
@@ -235,7 +235,7 @@ async function settleResult(charId: string, pending: PendingCompression): Promis
             return done();
         }
         if (error instanceof UnusableResultError) {
-            console.error(`${HEADER} ${box.id}「${box.name}」${charName} 的整合结果不能用，活节点原样保留: ${error.message}`);
+            console.error(`${HEADER} ${box.id} 的整合结果不能用，活节点原样保留: ${error.message}（job ${pending.jobId}）`);
             return done();
         }
         const failures = (pending.failures ?? 0) + 1;

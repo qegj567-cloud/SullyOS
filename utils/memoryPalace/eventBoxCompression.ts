@@ -260,7 +260,7 @@ export function parseCompressionResponse(data: any, box: EventBox): CompressionL
             console.warn(`🗜️ [Compression] JSON 解析失败但字段级兜底成功（疑似 content 内含未转义 "）`);
             parsed = recovered;
         } else if (parseFailed) {
-            console.warn(`🗜️ [Compression] LLM 输出无法解析为 JSON，原始前 300 字: ${reply.slice(0, 300)}`);
+            console.warn(`🗜️ [Compression] ${box.id} LLM 输出无法解析为 JSON（${reply.length} 字）`);
             return null;
         } else {
             console.warn(`🗜️ [Compression] LLM 输出缺少 content 字段，已解析键: ${Object.keys(parsed).join(',')}`);

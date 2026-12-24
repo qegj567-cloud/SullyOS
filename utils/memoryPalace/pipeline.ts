@@ -2390,7 +2390,7 @@ export async function processNewMessages(
         await drainPlateQueue(charId).catch(error => console.warn('🚪 [Pipeline] 排队的门牌整理没做完', error));
     }
     if (!await clearCloudExtraction(charId, automatic) || processingLocks.has(charId)) {
-        console.log(`🏰 [Pipeline] 跳过：${charName} 的云端提取还没收尾`);
+        console.log(`🏰 [Pipeline] 跳过：角色 ${charId} 的云端提取还没收尾`);
         return makeSkipResult('lock');
     }
     // 排在了结云端那一份之后：已经付过钱的结果不用等间隔，刚判定失败的那份也在这一轮就算进来。
