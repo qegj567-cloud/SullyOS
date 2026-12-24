@@ -70,7 +70,7 @@ import { isMediaAsset, isSettingsAsset, isTextAsset, mayBeTextAsset } from '../u
 import { indexSizeMatches } from '../utils/blobBytes';
 import { planSpaceRestore, spaceAfterRestore, type BackupRestorePlan } from '../utils/backupRestorePlan';
 import { createRestoreImageCache, collectBlobRefs, writeBlobsToZip, readBlobsIndex, restoreBlobsFromZip, restoreAssetFilesInPlace } from '../utils/backupBlobs';
-import { missingBackupAssetsSummary, writeMissingBackupAssets, type BackupExportOptions, type BackupMissingAsset } from '../utils/backupMissingAssets';
+import { missingBackupAssetsSummary, writeMissingBackupAssets, type BackupExportOptions, type BackupMissingAsset, type DamagedAssetDetail } from '../utils/backupMissingAssets';
 import { resolveBackupInclude } from '../utils/backupPreferences';
 import { captureLocalSecrets, restoreLocalSecrets, stripSingleBackupSettings, stripStoreRow, type SecretSnapshot, type SecretTarget } from '../utils/backupSecrets';
 import { incomingAppearanceTheme, mergeAppliedTheme, selectBeautyShareContents, type BeautyShareSelection } from '../utils/beautyShareContents';
@@ -5756,8 +5756,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       // 包里个别图片坏了（CRC 不符、解压失败）按缺图跳过，恢复照常完成。清单在刷新前存到本机，重启后弹一次提示：
       // 不能停在这里等用户点确认，页面还带着恢复前的内存状态，后台写入会把旧状态写进刚恢复的库。
       const damagedAssets: BackupMissingAsset[] = [];
-      const noteDamagedAsset = (id: string) => {
-          if (!damagedAssets.some(item => item.id === id)) damagedAssets.push({ id, locations: [], reason: 'damaged' });
+      const noteDamagedAsset = (id: string, detail?: DamagedAssetDetail) => {
+          if (!damagedAssets.some(item => item.id === id)) damagedAssets.push({ id, locations: [], reason: 'damaged', ...detail });
       };
       const damagedAssetRows = new Set<string>();
       const outdatedApps: string[] = [];
@@ -5785,7 +5785,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               showImportProgress('database', '正在写入用户空间...', lastProgress, { current: '写入用户空间' });
           },
           onRolledBack: () => importMarker.clear(),
-          onDamagedAsset: (id: string) => noteDamagedAsset(id),
+          onDamagedAsset: noteDamagedAsset,
           onOutdatedCustomApps,
           onUnmatchedMedia,
           // 检查阶段也会回调；importMarker.update 在 beginWrite 之前什么都不写，所以不会提前留下「导入中」标记。
@@ -5889,7 +5889,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                           if (field === 'assets') {
                               await (checking ? checkVoiceMessageBlobs : restoreVoiceMessageBlobs)(rows, async path => loadedZip.file(path)?.async('uint8array') ?? null, {
                                   skip: skipDamagedAsset!,
-                                  onDamaged: id => { damagedAssetRows.add(id); noteDamagedAsset(id); },
+                                  onDamaged: async id => {
+                                      if (damagedAssetRows.has(id)) return; // 写库时会再读一遍，以第一次的结果为准
+                                      damagedAssetRows.add(id);
+                                      noteDamagedAsset(id, { kind: 'audio', kept: !importOptions.asNewUsers && await DB.getAssetRaw(id) !== null });
+                                  },
                               });
                           }
                       },
@@ -5939,7 +5943,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // 单个附件内容损坏或大小不符只跳过这一份，恢复后提示。
           let collaborationAssetRecords: Array<{ id: string; blob: Blob; createdAt: number }> | undefined;
           const damagedAttachments: string[] = [];
-          const noteDamagedAttachment = (id: string) => { damagedAttachments.push(id); noteDamagedAsset(`collaboration:${id}`); };
+          const noteDamagedAttachment = async (id: string) => {
+              const { CollaborationStore } = await import('../features/collaboration/store');
+              damagedAttachments.push(id);
+              noteDamagedAsset(`collaboration:${id}`, { kind: 'attachment', kept: await CollaborationStore.getAsset(id) !== null });
+          };
           if (data.collaborationAssetIndex !== undefined) {
               const collaborationAssetIndex = await readBackupField(data.collaborationAssetIndex);
               collaborationAssetRecords = [];
@@ -5954,10 +5962,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   const entry = zip?.file(item.path);
                   if (!entry) throw new Error(`损坏的备份包：缺少协同文件 ${item.path}`);
                   const bytes = await skipDamagedAsset!(() => entry.async('uint8array'));
-                  if (!bytes) { noteDamagedAttachment(item.id); continue; }
+                  if (!bytes) { await noteDamagedAttachment(item.id); continue; }
                   if (typeof item.size === 'number' && item.size >= 0 && !indexSizeMatches(item.size, bytes.byteLength)) {
                       console.warn(`[backup] 协同文件大小与索引不符，已跳过：${item.path}（索引 ${item.size}，实际 ${bytes.byteLength}）`);
-                      noteDamagedAttachment(item.id);
+                      await noteDamagedAttachment(item.id);
                       continue;
                   }
                   const fileBytes = new Uint8Array(bytes.byteLength);

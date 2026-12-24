@@ -57,8 +57,22 @@ export function logPatchReport({ skipped }: PatchReport): void {
 }
 
 const hasOwn = (value: object, key: string) => Object.prototype.hasOwnProperty.call(value, key);
-const itemId = (item: any): string | number | undefined =>
-    item && typeof item === 'object' && (typeof item.id === 'string' || typeof item.id === 'number') ? item.id : undefined;
+const itemId = (item: any, key = 'id'): string | number | undefined => {
+    const id = item && typeof item === 'object' ? item[key] : undefined;
+    return typeof id === 'string' && id !== '' || typeof id === 'number' ? id : undefined;
+};
+/** 数组元素的身份字段不叫 id 时，补丁在这一项里记下它的名字。 */
+const ID_FIELD = '#id';
+/** 像身份的字段名：id 结尾的（_libraryId、assetId、uid），以及 hash、key、code。 */
+const isIdentityName = (key: string) => /(?:^|_)(?:u?id|uuid)$|Id$|^(?:hash|key|code)$/.test(key);
+/** 一组元素用哪个字段认：优先 id，其次每个元素都有、且互不相同的身份字段。按值认，新的字段名不用登记。 */
+function identityField(items: readonly unknown[]): string | undefined {
+    if (items.some(item => itemId(item) !== undefined)) return 'id';
+    const [first] = items;
+    if (!first || typeof first !== 'object') return undefined;
+    return Object.keys(first).find(key => isIdentityName(key) && items.every(item => itemId(item, key) !== undefined)
+        && new Set(items.map(item => itemId(item, key))).size === items.length);
+}
 
 /** 没有 id 的数组元素在补丁里带这两项：元素里图片以外的文字的摘要，和算进摘要的字段名，用来确认下标指的还是同一个元素。 */
 const TEXT_DIGEST = '#', DIGEST_KEYS = '#k';
@@ -86,7 +100,7 @@ const onlyKeys = (item: unknown, keys: unknown) => item && typeof item === 'obje
 
 /**
  * 取出 value 里会被文字包置空的图片和二进制，保留路径：对象只留通往图片的键；数组保持原长度，没有图的位置为 null，
- * 元素有 id 的带上 id，没有的带上文字摘要；字符串里嵌的 JSON 拆开继续找。没有图片时返回 undefined。
+ * 元素有 id 或别的身份字段的带上它，没有的带上文字摘要；字符串里嵌的 JSON 拆开继续找。没有图片时返回 undefined。
  * blobs 为 false 时不收二进制，单用户格式的补丁是纯 JSON，带不走。
  * onText 收到其余含有 blobref: 的字符串（令牌夹在正文、样式或 JSON 里，文字包原样保留），调用方据此把对应的二进制也带上。
  */
@@ -100,13 +114,14 @@ export function pickImages(value: unknown, onText?: (text: string) => void, blob
     if (!value || typeof value !== 'object') return undefined;
     if (Array.isArray(value)) {
         let found = false;
+        const field = identityField(value);
         const items = value.map(item => {
             const images = pickImages(item, onText, blobs);
             if (images === undefined) return null;
             found = true;
             if (!images || isBackupMedia(images) || typeof images !== 'object' || Array.isArray(images) || !item || typeof item !== 'object') return images;
-            const id = itemId(item);
-            if (id !== undefined) return { id, ...images };
+            const id = field && itemId(item, field);
+            if (id !== undefined) return field === 'id' ? { id, ...images } : { [ID_FIELD]: field, [field!]: id, ...images };
             const digest = textDigest(item);
             return digest === undefined ? images : { [TEXT_DIGEST]: digest, [DIGEST_KEYS]: Object.keys(item).filter(key => textDigest((item as any)[key]) !== undefined), ...images };
         });
@@ -125,13 +140,13 @@ export function pickImages(value: unknown, onText?: (text: string) => void, blob
 
 /**
  * 补丁数组里第 index 个元素对应本机数组的哪一个，对不上返回 -1。
- * 两边元素都有 id 时按 id 找，同一个 id 出现多次时只认下标也对得上的那个；
+ * 两边元素都有 id（或补丁记下的身份字段）时按它找，同一个 id 出现多次时只认下标也对得上的那个；
  * 没有 id 时按下标，但两边长度要相同、元素里的文字要没变过，否则元素可能已被删掉或挪动。
  */
 function matchingIndex(local: unknown[], images: unknown[], index: number): number {
-    const id = itemId(images[index]);
-    if (id !== undefined && local.some(item => itemId(item) !== undefined)) {
-        const same = (items: unknown[]) => items.flatMap((item, at) => itemId(item) === id ? [at] : []);
+    const field = (images[index] as any)?.[ID_FIELD] ?? 'id', id = itemId(images[index], field);
+    if (id !== undefined && local.some(item => itemId(item, field) !== undefined)) {
+        const same = (items: unknown[]) => items.flatMap((item, at) => itemId(item, field) === id ? [at] : []);
         const matches = same(local);
         return matches.length === 1 && same(images).length === 1 ? matches[0] : matches.includes(index) ? index : -1;
     }
@@ -171,7 +186,7 @@ export function fillImages<T>(local: T, images: unknown, onSkip?: () => void): T
         } else {
             if (hasOwn(saved, 'updatedAt') && saved.updatedAt !== current.updatedAt) { onSkip?.(); return current; }
             for (const key of Object.keys(saved)) {
-                if (key === 'id' || key === 'updatedAt' || key === TEXT_DIGEST || key === DIGEST_KEYS) continue;
+                if (key === 'id' || key === 'updatedAt' || key === TEXT_DIGEST || key === DIGEST_KEYS || key === ID_FIELD || key === saved[ID_FIELD]) continue;
                 if (isExpiredSnapshot(current, key) && typeof saved[key] === 'string') {
                     delete change().cameraSnapshotExpired;
                     next[key] = saved[key];

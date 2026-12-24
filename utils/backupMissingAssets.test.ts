@@ -69,7 +69,7 @@ it('shows the restore notice once after start when a list was stored, and clears
     await view.rerender(false);
     const dialog = view.host.querySelector('[role="dialog"]')!;
     expect(dialog.textContent).toContain('恢复完成');
-    expect(dialog.textContent).toContain('有 3 份图片或素材文件已损坏');
+    expect(dialog.textContent).toContain('有 3 份图片与素材已损坏，已跳过');
     expect(dialog.textContent).toContain('img_0（文件损坏）');
     expect(localStorage.getItem(RESTORE_DAMAGED_ASSETS_KEY)).toBeNull();
     await act(async () => Array.from(dialog.querySelectorAll('button')).find(node => node.textContent === '知道了')!.click());
@@ -80,6 +80,27 @@ it('shows the restore notice once after start when a list was stored, and clears
     const next = await mount(false);
     expect(next.host.querySelector('[role="dialog"]')).toBeNull();
     await act(async () => next.root.unmount());
+});
+
+it('says which kinds of files a restore skipped and whether the local copies were kept', () => {
+    const damaged = (id: string, detail: Partial<BackupMissingAsset> = {}): BackupMissingAsset => ({ id, locations: [], reason: 'damaged', ...detail });
+    const show = (items: BackupMissingAsset[], total = items.length) => {
+        saveRestoreDamagedAssets(items);
+        const saved = readRestoreDamagedAssets()!;
+        localStorage.removeItem(RESTORE_DAMAGED_ASSETS_KEY);
+        return renderToStaticMarkup(createElement(BackupMissingAssetsNotice, { items: saved.items, total, context: 'restore' })).replace(/<[^>]+>/g, '');
+    };
+    const song = show([damaged('acestep_1', { kind: 'audio', kept: true })]);
+    expect(song).toContain('有 1 份歌曲与录音已损坏，已跳过；其余数据已恢复。本机原有的内容已保留。');
+    expect(song).toContain('acestep_1（文件损坏，已保留本机原有内容）');
+    expect(show([damaged('collaboration:1', { kind: 'attachment' })])).toContain('有 1 份协同附件已损坏，已跳过；其余数据已恢复。这些文件无法从此备份恢复。');
+    const mixed = show([damaged('img_1'), damaged('acestep_1', { kind: 'audio', kept: true }), damaged('collaboration:1', { kind: 'attachment' })]);
+    expect(mixed).toContain('有 3 份文件已损坏，已跳过（图片与素材 1 份、歌曲与录音 1 份、协同附件 1 份）');
+    expect(mixed).toContain('其中 1 份保留了本机原有的内容，其余无法从此备份恢复');
+    for (const text of [song, mixed]) expect(text).not.toContain('显示为空');
+    expect(song).not.toContain('图片');
+    // 清单只留了一部分时不列各类份数。
+    expect(show([damaged('img_1')], 300)).toContain('有 300 份文件已损坏，已跳过；');
 });
 
 it('tells how many characters and users of a media archive had no match on this device', async () => {

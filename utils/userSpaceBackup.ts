@@ -2,7 +2,7 @@ import { bankMediaRow, restoreBankMedia } from './bank/cafeBackupMedia';
 import { homeWidgetMediaOnly, mergeHomeWidgetMedia } from './homeWidgetMedia';
 import { throwIfAborted } from './abortSignal';
 import { ANDROID_BACKUP_SHARE_KEY, BACKUP_REMINDER_KEY, restoreBackupReminder } from './backupReminder';
-import { isPlainBackupMessage, patchRowsInPlace, restoreGalleryMedia, restoreMessageMedia } from './backupMessageRows';
+import { isPlainBackupMessage, restoreGalleryMedia, restoreMessageMedia } from './backupMessageRows';
 import { isUnreadableRecordError } from './characterSafetySnapshots';
 import { isLargeValueReadError } from './indexedDbRead';
 import { calibratedDeliveryPrefix } from './chatDeliveryReceipts';
@@ -36,8 +36,8 @@ import type { Emoji, OSTheme } from '../types';
 import { collectBlobRefs } from './backupBlobs';
 import { stripBackupImages } from './backupExport';
 import { indexSizeMatches } from './blobBytes';
-import { emptyThemeAsset, isMediaAsset, isTextAsset, mayBeTextAsset, readThemeSetting, restoreMediaAssets, absentCharacters } from './backupMediaAssets';
-import { addOrFill, applyImagePatches, applyLocalImagePatches, createPatchReport, imagePatch, logPatchReport, isImagePatchStore, localImagePatches, type ImagePatch } from './backupImagePatch';
+import { emptyThemeAsset, isMediaAsset, isTextAsset, mayBeTextAsset, readThemeSetting, MATERIAL_STORES, restoreMaterials, absentCharacters } from './backupMediaAssets';
+import { applyImagePatches, applyLocalImagePatches, createPatchReport, imagePatch, logPatchReport, isImagePatchStore, localImagePatches, type ImagePatch } from './backupImagePatch';
 import { createDamagedPictureGuard, assertBackupStillReadable, BackupCorruptError } from './backupFormat';
 import { spaceDisplayName, listUserSpaces, SESSION_SPACE_ID, readSpaceLocal, writeSpaceLocal, rawSpaceStorage, isSharedSpaceKey, saveUserSpaces, sharedSettingForBackup, createSpaceStorage, prepareUserSpaceRestore, assertUserSpaceAvailable, isUserSpaceDeleted, isUserSpaceDeleting, storageKeys, type UserSpace } from './userSpaces';
 import { isDisposableLocalKey, parseLegacyCreatorDraftKey } from './localDocumentKeys';
@@ -60,7 +60,7 @@ import { mayIncludeVoiceAsset, shouldIncludeVoiceRelatedAssetInBackup } from './
 import { isCompanionVoiceAssetId } from './companionVoiceAssets';
 import { collectCharacterCompanionVoiceAssetIds } from './companionPresets';
 import { withSharedAssetLock } from './sharedAssetLock';
-import { backupAssetField, backupAssetSource, recordMissingBackupAsset, missingBackupAssetFiles, type BackupMissingAsset } from './backupMissingAssets';
+import { backupAssetField, backupAssetSource, recordMissingBackupAsset, missingBackupAssetFiles, type BackupMissingAsset, type DamagedAssetDetail } from './backupMissingAssets';
 import { newImportedSpaceId, newImportedBlobId } from './independentUserImport';
 import { createIndependentUserRemap } from './independentUserRemap';
 import { fillPhotoMedia, isPhotoMediaStore, photoMediaRow } from './photoMediaRows';
@@ -715,7 +715,7 @@ export type ImportUserSpacesOptions = {
     /** asNewUsers only: the failed attempt's new users were removed completely, so existing data is as before. */
     onRolledBack?: () => void;
     /** A picture whose bytes are corrupt inside the archive was skipped like a missing one; the rest still restores. */
-    onDamagedAsset?: (id: string) => void;
+    onDamagedAsset?: (id: string, detail?: DamagedAssetDetail) => void;
     /** 要求更新版本应用的自定义 App 没有恢复，参数是它们的名字。 */
     onOutdatedCustomApps?: (names: string[]) => void;
     /** 媒体包里带着图片、本机却没有对应记录的角色数和用户数。 */
@@ -793,7 +793,7 @@ const LOCAL_ONLY_ASSETS = ['ls_mirror_v1', 'user_spaces_catalog_v1'];
 /** 没有补丁的旧媒体包里，要和本机已有行合并的表；其余媒体表按行覆盖写入。 */
 const MEDIA_MERGE_STORES = new Set(['emojis', 'characters', 'user_profile', 'assets', 'daily_schedule', 'anniversaries', 'life_records', 'workout_routines', 'tracker_entries', 'story_theater_masks', 'custom_apps']);
 /** 带补丁的媒体包仍按行恢复的表：素材按编号补缺，附件只补缺的，自定义 App 的图标要重新核对审核状态。 */
-const PATCHED_MEDIA_STORES = new Set(['assets', 'collab_assets', 'custom_apps']);
+const isPatchedMediaStore = (store: string) => MATERIAL_STORES.has(store) || store === 'custom_apps';
 /** 整行就是一份文件的表：歌曲、录音、收藏语音和协同附件。 */
 const FILE_STORES = new Set(['assets', 'collab_assets']);
 const ARRAY_TYPES = { Float32Array, Float64Array, Uint8Array, Uint16Array, Uint32Array, Int8Array, Int16Array, Int32Array };
@@ -1075,7 +1075,9 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                         // 附件、歌曲和录音坏了只跳过这一份，恢复后提示；读文件失败、内存不足照常中止。
                         if (!await skipDamaged(async () => { await checkPacked(row); return true; })) {
                             damagedRows.add(JSON.stringify([store, row.id]));
-                            onDamagedAsset?.(store === 'assets' ? row.id : `collaboration:${row.id}`);
+                            // 本机已有的那份会留着；迁入为新用户时空间是新的，自然没有
+                            const kept = await readSpaceRow(storage, table, row.id) !== undefined;
+                            onDamagedAsset?.(store === 'assets' ? row.id : `collaboration:${row.id}`, { kind: store === 'assets' ? 'audio' : 'attachment', kept });
                         }
                     } else if (!plain) await checkPacked(row);
                     if (store === 'characters') { charIds!.push(row.id); remap?.noteCharacter(row.id); }
@@ -1247,7 +1249,7 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
     };
     const patchReport = createPatchReport();
     for (const { space, db, collaboration, tables, damagedRows, damagedPatches, patches, remap, market, charIds } of prepared) {
-        // 带补丁的媒体包只走补丁和补丁带不了的三张表，其余媒体表留给旧版本应用读。
+        // 带补丁的媒体包只走补丁、素材表和自定义 App 的图标，其余媒体表留给旧版本应用读。
         const patched = mediaOnly && space.imagePatches !== undefined;
         const absent = patched ? await absentCharacters(db, (charIds ?? []).map(({ id }) => id)) : [];
         const view = rawSpaceStorage && createSpaceStorage(rawSpaceStorage, space.id);
@@ -1255,7 +1257,7 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
         const droppedCustomAppIds = new Set<string>();
         for (const { store, table, collab, paths, rowCount, plainOrderedGraph, orderedMessages } of tables) {
             if (mediaOnly && store === 'emoji_categories' // 分类跟着本机已有的表情走
-                || patched && !PATCHED_MEDIA_STORES.has(store)) { unit += paths.length; continue; }
+                || patched && !isPatchedMediaStore(store)) { unit += paths.length; continue; }
             const storage = collab ? collaboration : db, current = `${space.name} · ${store}`;
             const timing: RestoreTableStats = { space: space.name, store, pages: paths.length, rows: 0, clearMs: 0, readMs: 0, unpackMs: 0, writeMs: 0 };
             stats.tables.push(timing);
@@ -1350,10 +1352,8 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                 }
                 timing.unpackMs += performance.now() - since; since = performance.now();
                 if (rows.length) {
-                    if (patched && store === 'assets') {
-                        await retry(() => restoreMediaAssets(storage, rows, { theme: view && readThemeSetting(view), absent, report: patchReport }));
-                    } else if (patched && store === 'collab_assets') {
-                        await retry(() => patchRowsInPlace(storage, table, rows, row => row.id, addOrFill));
+                    if (patched && MATERIAL_STORES.has(store)) {
+                        await retry(() => restoreMaterials(storage, store, table, rows, { theme: view && readThemeSetting(view), absent, report: patchReport }));
                     } else if (mediaOnly && store === 'bank_data') {
                         await retry(() => new Promise<void>((resolve, reject) => {
                             const tx = storage.transaction(table, 'readwrite');

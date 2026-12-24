@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { damagedBackupAssetsSummary, missingBackupAssetsSummary, type BackupMissingAsset } from '../utils/backupMissingAssets';
+import { damagedBackupAssetsOutcome, damagedBackupAssetsSummary, missingBackupAssetsSummary, type BackupMissingAsset } from '../utils/backupMissingAssets';
 import { clearRestoreDamagedAssets, type RestoreDamagedAssets } from '../utils/backupImportPolicy';
 
 /** export：导出时原文件缺失；restore：恢复时备份包里的文件已损坏、被跳过。total 是实际份数，items 只带了一部分时传。 */
@@ -9,13 +9,13 @@ export function BackupMissingAssetsNotice({ items, context = 'export', total = i
     return <div role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 select-text">
         <p className="font-bold">{restore ? damagedBackupAssetsSummary(items, total) : missingBackupAssetsSummary(items)}</p>
         <p className="mt-2 leading-relaxed">{restore
-            ? '这些文件在备份中已损坏，与本次恢复无关。如有更早的完整备份，可从中找回这些图片。'
+            ? damagedBackupAssetsOutcome(items, total)
             : '原存档未修改。缺失文件无法从此备份恢复，请保留原图或较早的完整备份。'}</p>
         <details className="mt-2">
-            <summary className="cursor-pointer">{restore ? '查看跳过的素材' : '查看缺失素材及位置'}</summary>
+            <summary className="cursor-pointer">{restore ? '查看跳过的文件' : '查看缺失素材及位置'}</summary>
             <ul className="mt-2 max-h-64 overflow-y-auto space-y-3 break-words">
                 {items.slice(0, 20).map(item => <li key={item.id}>
-                    <span className="font-mono">{item.id}</span>{item.reason === 'damaged' && '（文件损坏）'}
+                    <span className="font-mono">{item.id}</span>{item.reason === 'damaged' && (item.kept ? '（文件损坏，已保留本机原有内容）' : '（文件损坏）')}
                     {item.locations.map(location => <p key={location} className="mt-1">{location}</p>)}
                     {!item.locations.length && !restore && <p>此导出路径未记录具体位置</p>}
                     {item.moreLocations && <p>另有其他引用，最多列出五处。</p>}

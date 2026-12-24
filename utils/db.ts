@@ -93,7 +93,7 @@ import { exportDesktopSkinLocal, importDesktopSkinLocal } from './desktopSkinBac
 import { isMediaOnlyBackup, pendingBackupField, readBackupField } from './backupFormat';
 import { legacyPictureBytes } from './backupBlobs';
 import { applyImagePatches, createPatchReport, logPatchReport, pickImages, type ImagePatch, type PatchReport } from './backupImagePatch';
-import { absentCharacters, emptyThemeAsset, isTextAsset, readThemeSetting, restoreMediaAssets } from './backupMediaAssets';
+import { absentCharacters, emptyThemeAsset, isTextAsset, MATERIAL_STORES, readThemeSetting, restoreMaterials } from './backupMediaAssets';
 import type { UnmatchedMedia } from './backupImportPolicy';
 import { MARKET_RECORD_ID, updateMarketRaw } from './vrWorld/marketStore';
 import { editLibrary, VR_LIBRARY_RECORD, type LibraryEdit } from './vrWorld/library';
@@ -943,8 +943,8 @@ async function healAllCharactersOnReadFailure(db: IDBDatabase, spaceId: string, 
 // 只有用药和饮水记录会影响提醒，别的条目不必惊动那条链路。
 const isReminderRecord = (record: LifeRecord): boolean => record.module === 'med' || record.module === 'water';
 
-/** 带补丁的媒体包仍要读的媒体字段，其余的只给旧版本应用用。 */
-const PATCHED_MEDIA_FIELDS: ReadonlySet<string> = new Set(['assets', 'customAppIcons', 'imagePatches']);
+/** 带补丁的媒体包仍要读的媒体字段：backupMediaAssets.ts 的 MATERIAL_STORES 对应的字段、自定义 App 的图标和补丁。其余的只给旧版本应用用。 */
+const PATCHED_MEDIA_FIELDS: ReadonlySet<string> = new Set(['assets', 'customThemes', 'savedJournalStickers', 'customCreatorParts', 'pixelHomeAssets', 'pixelHomeLayouts', 'customAppIcons', 'imagePatches']);
 
 export const DB = {
   deleteDB: async (spaceId = SESSION_SPACE_ID): Promise<void> => {
@@ -5595,6 +5595,15 @@ export const DB = {
           await putItems(storeName, items, label, restoreAssets, 0, items.length, true);
       };
 
+      /** 带补丁的媒体包恢复素材表：缺的整行补上，已有的只填空位。按展开后的图片体积分批。 */
+      const restoreMaterialRows = async (storeName: string, rows: any[], label: string) => {
+          absent ??= data.mediaAssets ? await absentCharacters(db, (await readBackupField(data.mediaAssets)).map(media => media.charId)) : [];
+          for await (const batch of prepareMessageBatches((async function* () { yield rows; })(), items => beforeWrite(items, label, true), true, options.backupAssetSize)) {
+              await restoreMaterials(db, storeName, storeName, batch, { theme: readThemeSetting(localStorage), absent, report: patchReport });
+          }
+      };
+      let absent: string[] | undefined;
+
       const mergeStore = async (
           storeName: string,
           items: any[] | undefined | null,
@@ -5602,6 +5611,7 @@ export const DB = {
           restoreAssets = true
       ) => {
           if (!hasStore(storeName) || !items || items.length === 0) return;
+          if (patched && MATERIAL_STORES.has(storeName)) return restoreMaterialRows(storeName, await loaded(items), label);
           await putItems(storeName, items, label, restoreAssets);
       };
 
@@ -5636,7 +5646,7 @@ export const DB = {
       /** 没有补丁的旧媒体包：咨询记录只补图，衣柜贴图要藏品还在，其余整行写入。 */
       const restoreLegacyMediaAssets = async (rows: any[]) => {
           const history = rows.find(a => a.id === HELP_HISTORY_KEY);
-          if (history) await restoreMediaAssets(db, [history]);
+          if (history) await restoreMaterials(db, STORE_ASSETS, STORE_ASSETS, [history]);
           const images = rows.filter(a => closetPictureOwner(a.id));
           // The ZIP contains assets/* paths. Expand only one small batch, before opening its transaction.
           for (let i = 0; i < images.length; i += 50) {
@@ -5748,17 +5758,12 @@ export const DB = {
           const source = data.assets!, total = source.length;
           // 逐页写，歌曲和录音不同时留在内存里。整合备份的清表和首批写入在同一个事务里。
           const pages = pendingBackupField(source)?.pages ?? (async function* () { yield source as any[]; });
-          const absent = patched && data.mediaAssets ? await absentCharacters(db, (await readBackupField(data.mediaAssets)).map(media => media.charId)) : [];
           let done = 0, replace = !mediaOnly;
           for await (const page of pages()) {
               const count = page.length;
               filterBackupMirror(page.find(row => row?.id === 'ls_mirror_v1'));
-              if (patched) {
-                  const rows = page.filter(row => row?.id !== 'ls_mirror_v1');
-                  for await (const batch of prepareMessageBatches((async function* () { yield rows; })(), items => beforeWrite(items, '系统资源', true), true, options.backupAssetSize)) {
-                      await restoreMediaAssets(db, batch, { theme: readThemeSetting(localStorage), absent, report: patchReport });
-                  }
-              } else if (mediaOnly) await restoreLegacyMediaAssets(page);
+              if (patched) await restoreMaterialRows(STORE_ASSETS, page.filter(row => row?.id !== 'ls_mirror_v1'), '系统资源');
+              else if (mediaOnly) await restoreLegacyMediaAssets(page);
               else if (count) {
                   await putItems(STORE_ASSETS, page.map(withoutPetObservation), '系统资源', true, done, total, replace, [...options.damagedAssets ?? []]);
                   replace = false;

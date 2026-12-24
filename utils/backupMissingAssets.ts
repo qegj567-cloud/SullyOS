@@ -8,7 +8,12 @@ export interface BackupMissingAsset {
     moreLocations?: boolean;
     /** 不写就是原文件缺失；damaged 是文件在，但内容读出来校验不过。 */
     reason?: 'damaged';
+    /** 恢复时跳过的是哪类文件，不写是图片等素材。 */
+    kind?: 'audio' | 'attachment';
+    /** 恢复时本机已有同一份，留着没动。 */
+    kept?: boolean;
 }
+export type DamagedAssetDetail = Pick<BackupMissingAsset, 'kind' | 'kept'>;
 
 /** 文件导出沿用备份偏好；个人云端备份显式携带完整后台连接和 API 密钥。 */
 export interface BackupExportOptions {
@@ -73,9 +78,20 @@ export function recordMissingBackupAsset(items: Map<string, BackupMissingAsset>,
 export const missingBackupAssetsSummary = (items: readonly BackupMissingAsset[]): string =>
     `备份已生成，但有 ${items.length} 份素材原文件缺失；其余数据已打包，缺失项见包内「缺失素材清单.txt」。`;
 
-/** 恢复时跳过了备份包里已损坏的素材，其余数据照常恢复。 */
-export const damagedBackupAssetsSummary = (items: readonly BackupMissingAsset[], total = items.length): string =>
-    `恢复已完成，但备份包里有 ${total} 份图片或素材文件已损坏、已跳过；其余数据已恢复，这些位置会显示为空。`;
+/** 恢复时跳过了备份包里已损坏的文件，其余数据照常恢复。items 只带了一部分时不列各类份数。 */
+export const damagedBackupAssetsSummary = (items: readonly BackupMissingAsset[], total = items.length): string => {
+    const kinds = ([['图片与素材', undefined], ['歌曲与录音', 'audio'], ['协同附件', 'attachment']] as const)
+        .map(([label, kind]) => [label, items.filter(item => item.kind === kind).length] as const).filter(([, count]) => count > 0);
+    return total > items.length ? `备份包中有 ${total} 份文件已损坏，已跳过；其余数据已恢复。`
+        : kinds.length === 1 ? `备份包中有 ${total} 份${kinds[0][0]}已损坏，已跳过；其余数据已恢复。`
+        : `备份包中有 ${total} 份文件已损坏，已跳过（${kinds.map(([label, count]) => `${label} ${count} 份`).join('、')}）；其余数据已恢复。`;
+};
+/** 跳过之后本机是什么样。 */
+export const damagedBackupAssetsOutcome = (items: readonly BackupMissingAsset[], total = items.length): string => {
+    const kept = items.filter(item => item.kept).length;
+    return kept === total ? '本机原有的内容已保留。'
+        : `${kept ? `${total > items.length ? '部分文件' : `其中 ${kept} 份`}保留了本机原有的内容，其余` : '这些文件'}无法从此备份恢复。如有更早的完整备份，可从中找回。`;
+};
 
 /** 缺失素材清单的两个文件（名字、内容）；没有缺失时为空。顺序写入的归档按项 await 加入。 */
 export function missingBackupAssetFiles(items: readonly BackupMissingAsset[]): Array<[name: string, text: string]> {

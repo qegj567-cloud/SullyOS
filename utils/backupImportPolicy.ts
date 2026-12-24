@@ -277,7 +277,8 @@ export function readRestoreDamagedAssets(storage: Pick<Storage, 'getItem'> = loc
         if (!parsed || !Array.isArray(parsed.items)) return null;
         const apps: string[] = Array.isArray(parsed.outdatedApps) ? parsed.outdatedApps.filter((name: unknown) => typeof name === 'string') : [];
         const items = parsed.items.filter((item: any) => item && typeof item.id === 'string')
-            .map((item: any): BackupMissingAsset => ({ id: item.id, locations: [], reason: 'damaged' }));
+            .map((item: any): BackupMissingAsset => ({ id: item.id, locations: [], reason: 'damaged',
+                ...((item.kind === 'audio' || item.kind === 'attachment') && { kind: item.kind }), ...(item.kept === true && { kept: true }) }));
         const count = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : 0;
         const unmatched = { characters: count(parsed.unmatched?.characters), users: count(parsed.unmatched?.users) };
         const notMatched = unmatched.characters > 0 || unmatched.users > 0;

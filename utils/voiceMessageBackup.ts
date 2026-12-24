@@ -146,7 +146,7 @@ export const voiceRowBytes = (row: any): number => isVoiceBackupBlobMarker(row?.
 /** 单份文件损坏时跳过那一行，不影响其余内容。skip 只吞掉内容损坏，读文件失败照常抛出，见 backupFormat.ts 的 createDamagedPictureGuard。 */
 export interface DamagedVoiceHandling {
     skip: <T>(read: () => Promise<T>) => Promise<T | null>;
-    onDamaged: (assetId: string) => void;
+    onDamaged: (assetId: string) => void | Promise<void>;
 }
 
 /** 写库前核对语音和歌曲文件，读完一份就丢，不留在内存里。缺文件时抛错。 */
@@ -177,7 +177,7 @@ export async function restoreVoiceMessageBlobs(
         const bytes = await (damaged ? damaged.skip(read) : read());
         if (!bytes || !indexSizeMatches(marker.size, bytes.byteLength)) {
             if (!damaged) throw new Error(`损坏的备份包：语音文件 ${marker.path} 大小不符，已中止导入。`);
-            damaged.onDamaged(asset.id);
+            await damaged.onDamaged(asset.id);
             dropped.add(raw);
             continue;
         }

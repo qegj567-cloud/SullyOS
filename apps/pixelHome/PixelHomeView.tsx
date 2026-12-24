@@ -9,7 +9,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useOS } from '../../context/OSContext';
 import type { PixelHomeState, PixelHomeViewMode, PixelAsset, PlacedFurniture } from './types';
 import type { MemoryRoom } from '../../utils/memoryPalace/types';
-import { getOrCreateHomeState, PixelLayoutDB, PixelAssetDB, pixelCharKey } from './pixelHomeDb';
+import { getOrCreateHomeState, PixelLayoutDB, PixelAssetDB, pixelCharKey, pixelHomeThemeKey } from './pixelHomeDb';
 import { ROOM_META } from './roomTemplates';
 import { downloadPreset, importPreset, readFileAsText } from './presetManager';
 import PixelHomeMap from './PixelHomeMap';
@@ -79,7 +79,7 @@ const PixelHomeView: React.FC<Props> = ({ charId, charName, charAvatar, userName
           // 用户自己的像素小人是全局的，所有角色/房间共享
           DB.getAsset(`pixel_char_user`),
           // 家园主题色按角色保存
-          DB.getAsset(`pixel_home_theme_${charId}`),
+          DB.getAsset(pixelHomeThemeKey(charId)),
         ]);
         if (!cancelled) {
           if (savedTheme) {
@@ -331,7 +331,7 @@ const PixelHomeView: React.FC<Props> = ({ charId, charName, charAvatar, userName
             charSprite={pixelCharSprite || charAvatar} userName={userName} onEnterRoom={handleEnterRoom}
             onUpdateTheme={async theme => {
               setHomeState(prev => prev ? { ...prev, theme } : prev);
-              try { await DB.saveAsset(`pixel_home_theme_${charId}`, JSON.stringify(theme)); } catch {}
+              try { await DB.saveAsset(pixelHomeThemeKey(charId), JSON.stringify(theme)); } catch {}
             }} />
         )}
         {viewMode === 'room' && (

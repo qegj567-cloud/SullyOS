@@ -20,8 +20,9 @@ import { openDB } from '../../utils/db';
 const STORE_ASSETS = 'pixel_home_assets';
 const STORE_LAYOUTS = 'pixel_home_layouts';
 
-/** 角色的像素形象搭配，存在 assets 表。 */
+/** 角色的像素形象搭配和像素小屋主题，存在 assets 表。 */
 export const pixelCharKey = (charId: string) => `pixel_char_${charId}`;
+export const pixelHomeThemeKey = (charId: string) => `pixel_home_theme_${charId}`;
 
 // ─── 资产 CRUD ──────────────────────────────────────
 

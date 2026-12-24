@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OSProvider, useOS } from '../context/OSContext';
 import { openCollaborationSpace } from '../features/collaboration/store';
 import { collectBlobRefs } from './backupBlobs';
+import { MATERIAL_STORES } from './backupMediaAssets';
 import { IMAGE_PATCH_EXEMPT, IMAGE_PATCH_IDENTITY, isImagePatchStore, pickImages } from './backupImagePatch';
 import { pendingBackupField } from './backupFormat';
 import { readRestoreDamagedAssets } from './backupImportPolicy';
@@ -27,7 +28,7 @@ import { WHITEBOX_PRESETS } from './legacyWhiteboxPresets';
 import { highWaterMarkKey } from './memoryPalace/highWaterMark';
 import { USAGE_STATS_KEY } from './usageStats';
 import { voiceFavoriteAudioAssetId } from './voiceFavorites';
-import { pixelCharKey } from '../apps/pixelHome/pixelHomeDb';
+import { pixelCharKey, pixelHomeThemeKey } from '../apps/pixelHome/pixelHomeDb';
 import { getBlobForRef } from './blobRef';
 import { emptyFriendFeed } from './friendFeed';
 import { defaultFriendFeedSettings, resolveFriendFeedSettings } from './friendFeedSettings';
@@ -54,6 +55,9 @@ const pictures = async () => ({
     nested: { deeper: { image: await stored(), inline: inline(), caption: '说明' } },
     list: [{ id: 'a', image: inline() }, { id: 'b', image: '' }, { id: 'c', image: await stored(), note: '备注' }],
     plain: [inline(), '普通文字', await stored()],
+    // 身份字段不叫 id 的元素
+    works: [{ _libraryId: 'w1', name: '说明一', image: inline() }, { _libraryId: 'w2', name: '说明二', image: await stored() }],
+    stickers: [{ hash: 'h1', label: '说明', url: await stored() }, { hash: 'h2', label: '说明', url: inline() }],
     json: JSON.stringify({ photo: await stored(), items: [{ id: 1, photo: inline() }] }),
     text: `正文里夹着 <img src="${await stored()}"> 的一段`,
 });
@@ -152,7 +156,7 @@ async function seedEveryTable(space: string, withDropped = false): Promise<Seede
         const paths = Array.isArray(keyPath) ? keyPath : [String(keyPath)];
         const rows = await SHAPES[store]?.() ?? [{ ...Object.fromEntries(paths.map(path => [path, 'probe'])), ...await record() }];
         // 单条的状态表（life_sim 之类）没有第二条记录，其余的多放一条。
-        const extra = withDropped && isImagePatchStore(store) && (!SHAPES[store] || store === 'messages') ? { ...rows[0], ...await record(), [paths[0]]: store === 'messages' ? 8 : 'dropped' } : undefined;
+        const extra = withDropped && isImagePatchStore(store) && !MATERIAL_STORES.has(store) && (!SHAPES[store] || store === 'messages') ? { ...rows[0], ...await record(), [paths[0]]: store === 'messages' ? 8 : 'dropped' } : undefined;
         if (extra) rows.push(extra);
         await commitSpaceRows(db, { [table]: rows }, true);
         for (const row of rows) seeded.push({ store, db, table, key: Array.isArray(keyPath) ? paths.map(path => row[path]) : row[paths[0]], row, dropped: extra?.[paths[0]] });
@@ -217,6 +221,16 @@ afterEach(async () => {
     vi.unstubAllGlobals();
 });
 
+/** 只导媒体包时不新建的表：聊天、角色、动态、日程等正文，图片只填进本机已有的记录。加表时在这里和 MATERIAL_STORES 之间选一个。 */
+const BODY_STORES = `
+    anniversaries anticipations bank_data bank_transactions character_groups characters collab_categories collab_messages collab_sessions collab_settings
+    courses custom_app_data custom_app_writes custom_apps daily_schedule diaries digest_reports emoji_categories emojis event_boxes gallery games groups
+    guidebook handbook hotnews_snapshots life_record_settings life_records life_sim med_plans memory_batches memory_links memory_nodes memory_vectors
+    messages novels quizzes room_notes room_plates room_todos scheduled_messages social_posts songs story_theater_masks story_theater_presets
+    story_theaters tasks topic_boxes tracker_entries trackers user_profile vr_annotations vr_guestbook vr_letters vr_music vr_novels vr_plays vr_presets
+    vr_scripts vr_settings workout_routines world_episodes worldbooks worlds xhs_activities xhs_owned_posts xhs_stock
+`.trim().split(/\s+/);
+
 describe.each(FORMATS)('%s', format => {
     it('每一张表的图片都能由文字备份加媒体备份恢复', async () => {
         useCatalog(format);
@@ -231,6 +245,49 @@ describe.each(FORMATS)('%s', format => {
             for (const file of files) { await restore(file); await restart(); }
             expect(await mismatches(seeded, bytes, format === '单用户'), files.length === 1 ? '整合备份' : '文字加媒体').toEqual([]);
         }
+    });
+
+    it('只导媒体备份：素材表缺的行整行补上，正文表不新建', async () => {
+        useCatalog(format);
+        const { pack, restore } = await transfer(format), space = spaceOf(format);
+        // 角色和房间留在本机，免得素材被当成无主的跳过
+        const seeded = (await seedEveryTable(space)).filter(item => item.store !== 'assets');
+        const names = [...new Set(seeded.map(item => item.store))].sort();
+        const undecided = names.filter(store => !MATERIAL_STORES.has(store) && !BODY_STORES.includes(store));
+        expect(undecided, '新表要选择：是美化或素材就登记进 backupMediaAssets.ts 的 MATERIAL_STORES，是正文就写进 BODY_STORES').toEqual([]);
+        await commitSpaceRows(await openSpaceDB(space), { characters: [{ id: 'char-1', name: '角色' }] }, true);
+        const media = await pack('media_only');
+        await wipe();
+        useCatalog(format);
+        await restore(media);
+        const created: string[] = [];
+        for (const { store, db, table, key, row } of seeded) {
+            const restored = await readSpaceRow(db, table, key);
+            if (restored === undefined) continue;
+            created.push(store);
+            // 名字、样式这些文字要一起回来。单用户格式带不走直接存在行里的二进制（keepsBlobs）。
+            const view = (value: any) => plain(keepsBlobs(format === '单用户', store) ? value : { ...value, file: undefined });
+            expect(await view(restored), store).toEqual(await view(row));
+        }
+        expect([...new Set(created)].sort()).toEqual(names.filter(store => MATERIAL_STORES.has(store)));
+    });
+
+    it('恢复文字备份后改过文字的元素仍能补图', async () => {
+        useCatalog(format);
+        const { pack, restore } = await transfer(format), db = await openSpaceDB(spaceOf(format));
+        const group = { id: 'g', name: '群', ...await pictures() };
+        await commitSpaceRows(db, { groups: [group] });
+        const text = await pack('text_only'), media = await pack('media_only');
+        await wipe();
+        useCatalog(format);
+        await restore(text);
+        const local = await readSpaceRow(db, 'groups', 'g');
+        const renamed = (items: any[]) => items.map(item => ({ ...item, name: '改名', label: '改名' }));
+        await commitSpaceRows(db, { groups: [{ ...local, works: renamed(local.works).reverse(), stickers: renamed(local.stickers) }] });
+        await restore(media);
+        const after = await readSpaceRow(db, 'groups', 'g');
+        expect(after.works).toEqual(renamed(group.works).reverse());
+        expect(after.stickers).toEqual(renamed(group.stickers));
     });
 
     it('每一张表都只填空位：换过的图、改过的文字、新增和删除的记录恢复媒体备份后都不变', async () => {
@@ -416,7 +473,7 @@ describe.each(['单用户', '多用户'] as const)('应用数据表的行 · %s'
             ...originAssets('local-chat-1', { kind: 'imported', share: { code: 'X' } as any }),
             { id: WHITEBOX_PRESETS, data: [{ name: 'p', code: '.b{}' }] },
             { id: DECORATION_STORE, data: JSON.stringify([{ _libraryId: 'local-chat-1', image: await stored() }]) },
-            { id: 'wallpaper_user_backup', data: await stored() }, { id: pixelCharKey(char.id), data: JSON.stringify({ hair: 3 }) }, { id: 'wallpaper', data: await stored() },
+            { id: 'wallpaper_user_backup', data: await stored() }, { id: pixelCharKey(char.id), data: JSON.stringify({ hair: 3 }) }, { id: pixelHomeThemeKey(char.id), data: JSON.stringify({ hue: 30 }) }, { id: 'wallpaper', data: await stored() },
             { id: 'appearance_preset_p', data: JSON.stringify({ id: 'p', name: '预设', createdAt: 1, theme: { image: await stored() } }) },
             { id: 'future_feature_v1', data: JSON.stringify({ photo: await stored() }) }, // 从没登记过、带图片的新键
         ];
@@ -458,7 +515,8 @@ describe.each(['单用户', '多用户'] as const)('应用数据表的行 · %s'
     it('角色不在本机时，它的素材不新建，和其他对不上的图片一起提示', async () => {
         const { db, pack } = await setup(), ids = ['char-1', 'char-1-abc'];
         await commitSpaceRows(db, { characters: ids.map(id => ({ id, name: '角色', avatar: '' })), assets: ids.flatMap(id => [
-            { id: pixelCharKey(id), data: '{"hair":1}' }, { id: `future_portrait_${id}`, data: JSON.stringify({ image: inline() }) }]) });
+            { id: pixelCharKey(id), data: '{"hair":1}' }, { id: `future_portrait_${id}`, data: JSON.stringify({ image: inline() }) }]),
+            pixel_home_layouts: ids.map(charId => ({ charId, roomId: 'bedroom', furniture: [], wallColor: inline() })) });
         const media = await pack('media_only');
         await again();
         await commitSpaceRows(db, { characters: [{ id: ids[1], name: '角色', avatar: '' }] });
@@ -467,6 +525,7 @@ describe.each(['单用户', '多用户'] as const)('应用数据表的行 · %s'
             expect(await rowOf(make(ids[0]))).toBeUndefined();
             expect(await rowOf(make(ids[1]))).toBeDefined();
         }
+        expect((await readSpaceStore(db, 'pixel_home_layouts')).map(row => row.charId)).toEqual([ids[1]]);
         expect(readRestoreDamagedAssets()?.unmatched).toEqual({ characters: 1, users: 0 });
     });
 
@@ -511,7 +570,8 @@ describe.each(['单用户', '多用户'] as const)('应用数据表的行 · %s'
         expect(await rowOf('acestep_gone')).toBeUndefined();
         expect(await (await readSpaceRow(collab, 'assets', 'good')).blob.text()).toBe('完好的附件');
         expect(await (await readSpaceRow(collab, 'assets', 'bad')).blob.text()).toBe('本机的附件');
-        expect(readRestoreDamagedAssets()?.total).toBe(4);
+        expect(readRestoreDamagedAssets()?.items.map(({ id, kind, kept }) => [id, kind, !!kept]).sort()).toEqual([
+            ['acestep_bad', 'audio', true], ['acestep_gone', 'audio', false], ['collaboration:bad', 'attachment', true], [voice, 'audio', true]]);
     });
 
     it('歌曲文件不在包里属于结构损坏，写库前拒绝', async () => {
