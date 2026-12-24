@@ -85,7 +85,7 @@ import { stripCompanionChatStyleResidue } from '../utils/companionThemeIsolation
 import { SULLY_DEFAULT_AVATAR_URL, shouldMigrateSullyAvatar } from '../utils/sullyAvatar';
 import { BUILTIN_SULLY_ID, SULLY_PERSONALITY } from '../utils/sullyIdentity';
 import { exportStoryTheaterAppearanceSetting, restoreStoryTheaterAppearanceSetting } from '../utils/storyTheaterBackup';
-import { createV2ArrayFieldWriter, writeV2Backup, openLegacyBackup, pendingBackupField, readBackupField, loadAllBackupFields, createDamagedPictureGuard, detectBackupFileKind, isMediaOnlyBackup, isZipFile, type BackupManifest, type ZipFileWriter, type ZipFileReader } from '../utils/backupFormat';
+import { createV2ArrayFieldWriter, writeV2Backup, openLegacyBackup, pendingBackupField, readBackupField, loadAllBackupFields, createDamagedPictureGuard, detectBackupFileKind, isMediaOnlyBackup, isZipFile, readBackupSummary, type BackupManifest, type ZipFileWriter, type ZipFileReader } from '../utils/backupFormat';
 import type { BackupZipReader } from '../utils/backupZipReader';
 import {createImportProgress} from '../utils/backupImportProgress';
 import { externalizeVoiceMessageBlob, restoreVoiceMessageBlobs, mayIncludeVoiceAsset, shouldIncludeVoiceRelatedAssetInBackup } from '../utils/voiceMessageBackup';
@@ -5791,9 +5791,14 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           },
       };
 
+      const ask = {
+          confirmCanaryRestore: importOptions.confirmCanaryRestore && (() => importProgress.waitFor(importOptions.confirmCanaryRestore!())),
+          confirmLegacyEmotionApi: importOptions.confirmLegacyEmotionApi && (() => importProgress.waitFor(importOptions.confirmLegacyEmotionApi!())),
+          confirmBackendRestore: importOptions.confirmBackendRestore && ((url: string) => importProgress.waitFor(importOptions.confirmBackendRestore!(url))),
+      };
       const confirmRestore = async (plan: BackupRestorePlan) => {
           if (importOptions.asNewUsers || !importOptions.confirmRestore) return;
-          if (!await importOptions.confirmRestore(plan)) throw new BackupImportCancelledError();
+          if (!await importProgress.waitFor(importOptions.confirmRestore(plan))) throw new BackupImportCancelledError();
       };
 
       const countZipAssetFiles = (zip: BackupZipReader) => (
@@ -5826,28 +5831,28 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   if (loadedZip.file('user-spaces.json')) {
                       const { importUserSpaces } = await import('../utils/userSpaceBackup');
                       const spaceManifest = JSON.parse(await loadedZip.file('user-spaces.json')!.async('string'));
-                      const plan = planSpaceRestore(spaceManifest);
+                      const plan = planSpaceRestore(spaceManifest, userProfile.name);
                       // 媒体包里的用户都不在本机时没有可确认的内容，由 importUserSpaces 说明原因。
                       if (plan.kind !== 'media' || plan.fill.length) await confirmRestore(plan);
-                      await enforceCanaryBackupGate(spaceManifest, { confirmCanaryRestore: importOptions.confirmCanaryRestore });
-                      if (importOptions.confirmLegacyEmotionApi
+                      await enforceCanaryBackupGate(spaceManifest, { confirmCanaryRestore: ask.confirmCanaryRestore });
+                      if (ask.confirmLegacyEmotionApi
                           && await spaceArchiveHasLegacyEmotionApi(spaceManifest, path => loadedZip.file(path)?.async('string') ?? Promise.resolve(null))
-                          && !await importOptions.confirmLegacyEmotionApi()) throw new BackupImportCancelledError();
-                      const allowBackend = !importOptions.asNewUsers && backupHasBackendConnection(spaceManifest.backend) && importOptions.confirmBackendRestore
-                          ? await importOptions.confirmBackendRestore(String(spaceManifest.backend.workerUrl).trim()) : false;
+                          && !await ask.confirmLegacyEmotionApi()) throw new BackupImportCancelledError();
+                      const allowBackend = !importOptions.asNewUsers && backupHasBackendConnection(spaceManifest.backend) && ask.confirmBackendRestore
+                          ? await ask.confirmBackendRestore(String(spaceManifest.backend.workerUrl).trim()) : false;
                       const imported = await importUserSpaces(loadedZip, allowBackend, { ...userSpaceWriteHooks, asNewUsers: importOptions.asNewUsers });
                       await localDocuments.flushLocalDocuments();
                       // 本页的数据库和本地设置绑定在打开时的用户上，切换只影响刷新后打开谁，下面的收尾仍写在原来的用户里。
                       const next = importOptions.asNewUsers ? imported[0].id
                           : spaceManifest.mode === 'media_only' ? SESSION_SPACE_ID : spaceAfterRestore(imported);
-                      if (next !== SESSION_SPACE_ID) selectUserSpace(next);
+                      selectUserSpace(next); // 留在当前用户也写一次：另一个标签页可能切换过
                       importMarker.clear();
                       setSysOperation({ status: 'idle', message: '', progress: 0 });
                       reportDamagedAssets();
                       window.location.reload();
                       return;
                   }
-                  await confirmRestore({ kind: 'current' });
+                  await confirmRestore({ kind: 'current', ...await readBackupSummary(loadedZip) });
                   totalAssetFiles = countZipAssetFiles(loadedZip);
                   // 旧格式三代都从这里进：v2/v3 的分片字段先是占位、写库用到时才读，v1 的 data.json 整个读入。
                   // 校验不过直接抛错——此时 importFullData 还没调，DB 一字未动。
@@ -5893,9 +5898,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // 必须发生在 restoreAssetsInPlace / DB.importFullData 之前：不受支持的第三方
           // 备份一旦命中特征就整包拒绝，不能出现“导入了一半才报错”的状态。
           assertSupportedSullyBackup(data);
-          await enforceCanaryBackupGate(data as any, { confirmCanaryRestore: importOptions.confirmCanaryRestore });
-          if (importOptions.confirmLegacyEmotionApi && await backupHasLegacyEmotionApi(data)
-              && !await importOptions.confirmLegacyEmotionApi()) throw new BackupImportCancelledError();
+          await enforceCanaryBackupGate(data as any, { confirmCanaryRestore: ask.confirmCanaryRestore });
+          if (ask.confirmLegacyEmotionApi && await backupHasLegacyEmotionApi(data)
+              && !await ask.confirmLegacyEmotionApi()) throw new BackupImportCancelledError();
           if (importOptions.asNewUsers) {
               spaceStart = Math.max(2, lastProgress);
               showImportProgress('database', '正在迁入独立用户...', spaceStart, { current: '整理聊天、记忆与素材关联' });
@@ -5919,8 +5924,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               && (Object.prototype.hasOwnProperty.call(data, 'characters')
                   || Object.prototype.hasOwnProperty.call(data, 'messages'));
 
-          // 协同文件先完整读出并校验，再开始写任何主数据库。这样文件索引损坏或 ZIP
-          // 缺项时会整包中止，不会出现主数据已恢复、协同文件只回来一半的状态。
+          // 协同文件先完整读出并校验，再开始写任何主数据库。索引损坏或 ZIP 缺项时整包中止；
+          // 单个附件内容损坏或大小不符只跳过这一份，恢复后提示。
+          const skipDamagedAsset = zip ? createDamagedPictureGuard(zip) : null;
           let collaborationAssetRecords: Array<{ id: string; blob: Blob; createdAt: number }> | undefined;
           if (data.collaborationAssetIndex !== undefined) {
               const collaborationAssetIndex = await readBackupField(data.collaborationAssetIndex);
@@ -5935,7 +5941,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   }
                   const entry = zip?.file(item.path);
                   if (!entry) throw new Error(`损坏的备份包：缺少协同文件 ${item.path}`);
-                  const bytes = await entry.async('uint8array');
+                  const bytes = await skipDamagedAsset!(() => entry.async('uint8array'));
+                  if (!bytes) { noteDamagedAsset(`collaboration:${item.id}`); continue; }
                   if (typeof item.size === 'number' && item.size >= 0 && !indexSizeMatches(item.size, bytes.byteLength)) {
                       console.warn(`[backup] 协同文件大小与索引不符，已跳过：${item.path}（索引 ${item.size}，实际 ${bytes.byteLength}）`);
                       noteDamagedAsset(`collaboration:${item.id}`);
@@ -5963,8 +5970,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // 毫不知情；分享备份的那位也没同意把后端借出去。不点头就只还原几个开关。
           let allowBackendConnection = false;
           const backupBackendConfig = (data as any)?.amsg2GlobalConfig;
-          if (backupHasBackendConnection(backupBackendConfig) && importOptions.confirmBackendRestore) {
-              allowBackendConnection = await importOptions.confirmBackendRestore(
+          if (backupHasBackendConnection(backupBackendConfig) && ask.confirmBackendRestore) {
+              allowBackendConnection = await ask.confirmBackendRestore(
                   String(backupBackendConfig.workerUrl).trim(),
               );
           }
@@ -6007,7 +6014,6 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           const hadCustomIconsBackup = data.customIcons !== undefined;
           const hadAppearancePresetsBackup = data.appearancePresets !== undefined;
 
-          const skipDamagedAsset = zip ? createDamagedPictureGuard(zip) : null;
           const restoreImageCache = createRestoreImageCache();
           let importedMarket = false;
           let legacyMarketMirror: string | undefined;

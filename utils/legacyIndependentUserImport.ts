@@ -260,7 +260,8 @@ export async function importLegacyAsIndependentUser(data: FullBackupData, zip: a
 
     for (const asset of data.collaborationAssetIndex || []) {
         if (!asset.path?.startsWith('collaboration/assets/') || !zip?.file(asset.path)) throw new Error('备份协同文件缺失');
-        const bytes = await zip.file(asset.path).async('uint8array');
+        const bytes = await readPicture(asset.path, `collaboration:${asset.id}`);
+        if (!bytes) continue;
         if (!indexSizeMatches(asset.size, bytes.byteLength)) { hooks.onDamagedAsset?.(`collaboration:${asset.id}`); continue; }
         (tables.collab_assets ||= []).push({ id: asset.id, createdAt: asset.createdAt, blob: new Blob([bytes], { type: asset.mimeType }) });
     }

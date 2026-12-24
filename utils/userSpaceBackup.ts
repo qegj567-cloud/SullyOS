@@ -432,9 +432,12 @@ async function writeUserSpaces(zip: BackupArchiveWriter<BackupArchiveFile | Nati
         if (!rescue) throw error;
         rescue.onAuxiliaryError('用户空间本机文档', error);
     }
-    for (const [spaceIndex, space] of targetSpaces.entries()) {
-        const db = rescue ? await rescue.openMainDB(space) : await openSpaceDB(space.id);
+    for (const [spaceIndex, listed] of targetSpaces.entries()) {
+        const db = rescue ? await rescue.openMainDB(listed) : await openSpaceDB(listed.id);
         if (!db) continue;
+        // 目录里当前用户的名字只在打开用户空间面板时同步，包里写个人档案里的，与界面显示一致。
+        const profileName = !rescue && listed.id === SESSION_SPACE_ID ? (await readSpaceRow(db, 'user_profile', 'me'))?.name : undefined;
+        const space = typeof profileName === 'string' && profileName.trim() ? { ...listed, name: profileName.trim() } : listed;
         const voiceIds = new Set<string>(), characterNames = new Map<string, string>();
         const acceptAssetKey = (id: IDBValidKey, as = mode) => typeof id !== 'string' || (
             id !== 'ls_mirror_v1' && id !== 'user_spaces_catalog_v1'
@@ -823,7 +826,7 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
         for (const space of manifest.spaces) {
             if (!space?.id || isUserSpaceDeleted(space.id) || !local.has(space.id) && !isUserSpaceDeleting(space.id)) absent.add(space?.id);
         }
-        if (absent.size === manifest.spaces.length) throw new Error('媒体备份中的用户不在本机，请先导入对应的文字备份');
+        if (absent.size === manifest.spaces.length) throw new Error('媒体备份中的用户不在本机，请先导入对应的文字备份。通过「从其他网址 / App 迁入独立用户」新建的用户编号已更换，不能用此媒体备份补图。');
     }
     const spaces = manifest.spaces.filter(space => !absent.has(space?.id));
     const patchStores = (space: SpaceArchive['spaces'][number]) => mediaOnly && space?.imagePatches?.stores || {};
@@ -894,7 +897,7 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
         if (v && typeof v === 'object') { const out: any = Object.create(null); for (const [k, value] of Object.entries(v)) out[k] = await unpack(value); return out; }
         return v;
     };
-    // 检查阶段只确认引用合法、条目存在；收藏语音、协同附件、向量这类非图片二进制损坏要在写库前整体拒绝，所以读一遍核对 CRC 后丢掉。
+    // 检查阶段只确认引用合法、条目存在；收藏语音、向量这类非图片二进制损坏要在写库前整体拒绝，协同附件只跳过损坏的那份，所以都读一遍核对 CRC 后丢掉。
     async function readRows(path: string, store: string, text: string): Promise<any[]> {
         const page = JSON.parse(text);
         if (Array.isArray(page)) return page;
@@ -997,7 +1000,7 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
         const db = await openSpaceDB(space.id), collaboration = await openCollaborationSpace(space.id);
         const remap = asNewUsers ? createIndependentUserRemap(blobIds) : undefined;
         const charIds: string[] | undefined = space.stores.characters ? [] : undefined;
-        const tables: SpaceTable[] = [];
+        const tables: SpaceTable[] = [], damagedAttachments = new Set<string>();
         const patches: Array<{ store: string; table: string; collab: boolean; paths: string[] }> = [];
         noteWanted(JSON.stringify([storedSpace.local, storedSpace.imagePatches?.local]));
         for (const [store, paths] of Object.entries(patchStores(storedSpace))) {
@@ -1070,7 +1073,13 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                         previousMessageId = row.id;
                     }
                     if (isOpaqueStore(store)) await mapOpaqueRow(store, row, async field => { await checkPacked(field); return field; });
-                    else if (!plain) await checkPacked(row);
+                    else if (store === 'collab_assets') {
+                        // 附件坏了只跳过这一份，恢复后提示；读文件失败、内存不足照常中止。
+                        if (!await skipDamaged(async () => { await checkPacked(row); return true; })) {
+                            damagedAttachments.add(row.id);
+                            onDamagedAsset?.(`collaboration:${row.id}`);
+                        }
+                    } else if (!plain) await checkPacked(row);
                     if (store === 'characters') { charIds!.push(row.id); remap?.noteCharacter(row.id); }
                     if (store === 'story_theaters') remap?.noteStory(row);
                     if (store === 'memory_nodes' || store === 'memory_vectors') remap?.noteMemory(row);
@@ -1093,7 +1102,7 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                 market = remap ? remap.row('vr_settings', fallback) : fallback;
             }
         }
-        prepared.push({ space, db, collaboration, tables, patches, remap, market, charIds: charIds?.map(id => ({ id: remap?.newId(id) ?? id })) });
+        prepared.push({ space, db, collaboration, tables, damagedAttachments, patches, remap, market, charIds: charIds?.map(id => ({ id: remap?.newId(id) ?? id })) });
     }
     await assertUniqueSpaceCharacters(new Map(prepared.filter(p => p.charIds).map(p => [p.space.id, p.charIds!])));
     stats.checkMs = performance.now() - checkStarted;
@@ -1239,7 +1248,7 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
         return { ...existing, ...media, ...(store === 'characters' && row.vrState ? { vrState: { ...existing.vrState, chibi: row.vrState.chibi } } : {}), ...(store === 'characters' && row.home3D ? { home3D: { ...existing.home3D, ...row.home3D } } : {}) };
     };
     const patchReport = createPatchReport();
-    for (const { space, db, collaboration, tables, patches, remap, market } of prepared) {
+    for (const { space, db, collaboration, tables, damagedAttachments, patches, remap, market } of prepared) {
         // 带补丁的媒体包只走补丁和补丁带不了的三张表，其余媒体表留给旧版本应用读。
         const patched = mediaOnly && space.imagePatches !== undefined;
         const view = rawSpaceStorage && createSpaceStorage(rawSpaceStorage, space.id);
@@ -1315,7 +1324,8 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                 let since = performance.now();
                 const text = await reread<string>(() => zip.file(path).async('string'));
                 timing.readMs += performance.now() - since; since = performance.now();
-                const parsed = await readRows(path, store, text);
+                let parsed = await readRows(path, store, text);
+                if (store === 'collab_assets') parsed = parsed.filter(row => !damagedAttachments.has(row.id));
                 if (store === 'assets') for (const row of parsed) filterBackupMirror(row, space.local);
                 let rows: any[];
                 if (isOpaqueStore(store)) rows = await Promise.all(parsed.map((row: any) => mapOpaqueRow(store, row, unpack)));

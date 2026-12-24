@@ -7,6 +7,7 @@ function ElapsedTime({ startedAt }: { startedAt: number }) {
     const [seconds, setSeconds] = useState(elapsed);
     useEffect(() => {
         const update = () => setSeconds(elapsed());
+        update();
         const timer = window.setInterval(update, 500);
         document.addEventListener('visibilitychange', update);
         return () => {
@@ -30,7 +31,7 @@ export default function BackupProgressDialog({ startedAt, message, progress, onC
     onCancel?: () => void;
 }) {
     const live = useSyncExternalStore(importProgress?.subscribe ?? noUpdates, importProgress?.getSnapshot ?? noSnapshot, noSnapshot);
-    if (live) ({message, progress} = live);
+    if (live) ({message, progress, startedAt} = live);
     const itemPercent = live?.itemTotal && live.itemTotal > 0
         ? Math.min(100, Math.floor(1000 * (live.itemDone ?? 0) / live.itemTotal) / 10) : undefined;
     // The same status text is also used in diagnostics and outside Settings.

@@ -13,7 +13,7 @@ import { readRestoreDamagedAssets } from './backupImportPolicy';
 import { openBackupZip } from './backupZipReader';
 import { ownBlobBytes } from './blobBytes';
 import { DB, openSpaceDB } from './db';
-import { exportUserSpaces } from './userSpaceBackup';
+import { exportUserSpaces, importUserSpaces } from './userSpaceBackup';
 import { commitSpaceRows, readSpaceRow } from './userSpaceData';
 
 const content = '文档内容';
@@ -98,4 +98,43 @@ it('索引记成 0 的附件照实际内容恢复；大小真的对不上时只�
     expect(await CollaborationStore.getAsset('wrong')).toBeNull();
     expect(await readSpaceRow(db, 'groups', 'g')).toMatchObject({ name: '群聊' });
     expect(readRestoreDamagedAssets()).toMatchObject({ total: 1, items: [{ id: 'collaboration:wrong' }] });
+});
+
+it('附件内容在包里损坏（校验不符）时只跳过这一份，单用户与多用户都一样', async () => {
+    const { exportSystem, importSystem } = os();
+    const db = await openSpaceDB('default');
+    const seed = async () => {
+        await CollaborationStore.importBackup({ assets: [] }, { replaceAssets: true });
+        for (const id of ['broken', 'fine']) await CollaborationStore.saveAsset({ id, blob: new Blob([`附件 ${id}`]), createdAt: 1 });
+        await commitSpaceRows(db, { groups: [{ id: 'g', name: '群聊' }] }, true);
+    };
+    /** 附件不压缩，直接改掉包里的一个字节。 */
+    const damage = async (file: Blob) => {
+        const raw = Buffer.from(await file.arrayBuffer()), at = raw.indexOf('附件 broken');
+        expect(at).toBeGreaterThan(0);
+        raw[at] ^= 1;
+        return new File([raw], 'backup.zip');
+    };
+    const check = async (damaged: unknown) => {
+        expect(damaged).toContain('collaboration:broken');
+        expect(await (await CollaborationStore.getAsset('fine'))?.text()).toBe('附件 fine');
+        expect(await readSpaceRow(db, 'groups', 'g')).toMatchObject({ name: '群聊' });
+    };
+    const clear = async () => {
+        await CollaborationStore.importBackup({ assets: [] }, { replaceAssets: true });
+        await commitSpaceRows(db, { groups: [] }, true);
+    };
+
+    await seed();
+    const single = await damage(await exportSystem('full')), multiple = await damage(await exportUserSpaces('full', 'current'));
+    await clear();
+    await importSystem(single);
+    await check(readRestoreDamagedAssets()?.items.map(item => item.id));
+    expect(await CollaborationStore.getAsset('broken')).toBeNull();
+
+    await clear();
+    const skipped: string[] = [], zip = await openBackupZip(multiple);
+    await importUserSpaces(zip, false, { onDamagedAsset: id => { skipped.push(id); } }).finally(() => zip.close());
+    await check(skipped);
+    expect(await CollaborationStore.getAsset('broken')).toBeNull();
 });

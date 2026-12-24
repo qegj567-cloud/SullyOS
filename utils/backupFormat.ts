@@ -153,6 +153,17 @@ export function createDamagedPictureGuard(zip: ZipFileReader) {
     };
 }
 
+/** 单用户备份包是哪种样式、媒体包带不带图片补丁，只读清单。旧包没有清单、或清单有误（交给正式读包时报错）时为空。 */
+export async function readBackupSummary(zip: ZipFileReader): Promise<{ mode?: 'full' | 'text_only' | 'media_only'; patched?: boolean }> {
+    const text = await zip.file('manifest.json')?.async('string');
+    if (!text) return {};
+    try {
+        const { mode, stores } = JSON.parse(text) as BackupManifest;
+        return mode === 'media_only' ? { mode, patched: stores?.imagePatches !== undefined }
+            : mode === 'full' || mode === 'text_only' ? { mode } : {};
+    } catch { return {}; } // 随后 openLegacyBackup 会按损坏的清单报错
+}
+
 /** 向量 bin / index 在 zip 里的固定文件名 */
 export const VECTOR_BIN_FILE = 'stores/memory_vectors.bin';
 export const VECTOR_INDEX_FILE = 'stores/memory_vectors.index.json';

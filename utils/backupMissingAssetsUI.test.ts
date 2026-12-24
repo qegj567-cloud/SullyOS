@@ -4,6 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import Settings from '../apps/Settings';
 import type { BackupRestorePlan } from './backupRestorePlan';
+import { createOSStatusStore, OSStatusContext } from '../context/osStatus';
+import { handleLocalBack } from './localBackHandlers';
 
 const context = vi.hoisted(() => ({
     isDataLoaded: true, // 设置页要等数据读完才渲染
@@ -98,20 +100,57 @@ it('lists exactly which users a backup touches before restoring it', async () =>
         await clickButton(answer);
         return { text, confirmed };
     };
-    const covering = await ask({ kind: 'spaces', overwrite: ['甲'], create: ['乙'], sharedSettings: true }, '确认覆盖');
+    const covering = await ask({ kind: 'spaces', mode: 'full', overwrite: [{ name: '甲', backupName: '旧名' }], create: ['乙'], sharedSettings: true }, '确认覆盖');
     expect(covering.confirmed).toBe(true);
-    expect(covering.text).toContain('将覆盖的用户：甲');
+    expect(covering.text).toContain('将覆盖的用户：甲（备份中的名字：旧名）');
+    expect(covering.text).toContain('恢复后使用备份中的名字');
     expect(covering.text).toContain('将新建的用户：乙');
     expect(covering.text).toContain('各用户共用的设置会替换');
-    expect(covering.text).not.toContain('当前用户');
+    expect(covering.text).not.toMatch(/当前用户|不含图片/);
 
-    const creating = await ask({ kind: 'spaces', overwrite: [], create: ['乙', '丙'], sharedSettings: false, leaves: { current: '甲', next: '乙' } }, '取消');
+    const creating = await ask({ kind: 'spaces', mode: 'text_only', overwrite: [], create: ['乙', '丙'], sharedSettings: false, leaves: { current: '甲', next: '乙' } }, '取消');
     expect(creating.confirmed).toBe(false);
-    expect(creating.text).not.toContain('将覆盖的用户');
+    expect(creating.text).not.toMatch(/将覆盖的用户|不含图片/);
     expect(creating.text).toContain('备份不包含当前用户「甲」，当前用户的数据不受影响。恢复完成后将切换到「乙」');
 
-    const media = await ask({ kind: 'media', fill: ['甲'], skip: ['丁'] }, '确认导入');
+    // 文字备份覆盖已有用户时，说明现有图片会清空。
+    const noImages = '此备份不含图片，现有的图片会清空。恢复后可再导入同一时间导出的媒体备份补回';
+    expect((await ask({ kind: 'spaces', mode: 'text_only', overwrite: [{ name: '甲' }], create: [], sharedSettings: false }, '确认覆盖')).text).toContain(noImages);
+    expect((await ask({ kind: 'current', mode: 'text_only' }, '确认覆盖')).text).toContain(noImages);
+    expect((await ask({ kind: 'current', mode: 'full' }, '确认覆盖')).text).not.toContain(noImages);
+
+    const media = await ask({ kind: 'media', fill: ['甲'], skip: ['丁'], patched: true }, '确认导入');
     expect(media.text).toContain('将补充图片的用户：甲');
     expect(media.text).toContain('不在本机、将跳过的用户：丁');
-    expect(media.text).toContain('不新建用户');
+    expect(media.text).toContain('不覆盖现有图片和文字，不新建用户');
+    expect((await ask({ kind: 'current', mode: 'media_only', patched: true }, '确认导入')).text).toContain('仅补充空缺的图片与素材');
+    expect((await ask({ kind: 'current', mode: 'media_only', patched: false }, '确认导入')).text).toContain('替换为备份中的内容');
+});
+
+it('离开设置页后，等待确认的恢复按取消处理，不会一直挂着', async () => {
+    const asked: Promise<unknown>[] = [];
+    let options: any;
+    context.importSystem.mockImplementation(async (_file, given) => { options = given; });
+    await act(async () => root.render(createElement(Settings)));
+    const section = Array.from(host.querySelectorAll('section')).find(node => node.querySelector('h2')?.textContent === '备份与恢复')!;
+    await act(async () => section.querySelector('button')!.click());
+    const normal = host.querySelector('input[aria-label="迁入独立用户备份"]')!.previousElementSibling?.previousElementSibling as HTMLInputElement;
+    Object.defineProperty(normal, 'files', { value: [new File(['zip'], 'users.zip')], configurable: true });
+    await act(async () => normal.dispatchEvent(new Event('change', { bubbles: true })));
+    await act(async () => { asked.push(options.confirmRestore({ kind: 'current' })); });
+    await act(async () => root.render(null));
+    expect(await asked[0]).toBe(false);
+    expect(await options.confirmRestore({ kind: 'current' })).toBe(false);
+    // 「连接后端」答否是只导入数据、继续恢复；离开页面不能当成这个回答。
+    await expect(options.confirmBackendRestore('https://worker.test')).rejects.toMatchObject({ name: 'BackupImportCancelledError' });
+});
+
+it('任务进行中不响应返回，结束后恢复', async () => {
+    const status = createOSStatusStore();
+    await act(async () => root.render(createElement(OSStatusContext.Provider, { value: status }, createElement(Settings))));
+    expect(handleLocalBack()).toBe(false);
+    await act(async () => status.setSysOperation({ status: 'processing', message: '', progress: 0 }));
+    expect(handleLocalBack()).toBe(true);
+    await act(async () => status.setSysOperation({ status: 'idle', message: '', progress: 0 }));
+    expect(handleLocalBack()).toBe(false);
 });

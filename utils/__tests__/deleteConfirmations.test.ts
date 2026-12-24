@@ -166,14 +166,23 @@ describe('secondary confirmation regression guards', () => {
         const backupItem = Array.from(host.querySelectorAll('button')).find(btn => btn.textContent?.includes('backup-1.zip'))!;
         expect(backupItem).toBeTruthy();
         await act(async () => backupItem.click());
-        expect(host.textContent).toContain('覆盖当前用户空间的聊天、角色与设置数据');
+        // 先确认下载，读出格式后再确认恢复；两次都能取消。
+        expect(host.textContent).toContain('将下载「backup-1.zip」');
+        await act(async () => topDialogButton(host, '取消')!.click());
+        expect(settingsContext.cloudRestoreFromWebDAV).not.toHaveBeenCalled();
+        expect(host.textContent).toContain('backup-1.zip');
+
+        await act(async () => backupItem.click());
+        await act(async () => topDialogButton(host, '下载')!.click());
+        expect(host.textContent).toContain('将导入「backup-1.zip」并覆盖当前用户空间数据');
         await act(async () => topDialogButton(host, '取消')!.click());
         expect(written).toHaveBeenCalledTimes(1);
 
         await act(async () => findButton(host, '从云端恢复')!.click());
         const backupItemAgain = Array.from(host.querySelectorAll('button')).find(btn => btn.textContent?.includes('backup-1.zip'))!;
         await act(async () => backupItemAgain.click());
-        await act(async () => topDialogButton(host, '确认恢复')!.click());
+        await act(async () => topDialogButton(host, '下载')!.click());
+        await act(async () => topDialogButton(host, '确认覆盖')!.click());
         expect(settingsContext.cloudRestoreFromWebDAV).toHaveBeenCalledWith(
             expect.objectContaining({ name: 'backup-1.zip' }),
             expect.objectContaining({ confirmBackendRestore: expect.any(Function) }),
