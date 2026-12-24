@@ -28,6 +28,7 @@ import {
     type McpConnectionStage,
     type McpServerConfig,
 } from '../../utils/mcpClient';
+import { IS_PACKAGED_APP } from '../../utils/iosPackage';
 
 type TestState = {
     tone: 'running' | 'ok' | 'error' | 'stale';
@@ -386,7 +387,7 @@ const McpConnectionConsole: React.FC<{
                                                     <ApiSecretInput className={`${inputClass} font-mono text-left`} value={server.proxyKey || ''} onApply={next => update(server.id, { proxyKey: next.trim() })} placeholder="PROXY_KEY" />
                                                 </div>
                                             )}
-                                            <p className={FIELD_HELP_CLASS}>用于解决浏览器 CORS 限制。代理由你自行部署，SullyOS·糯米机 不强制经过中央服务器。</p>
+                                            <p className={FIELD_HELP_CLASS}>用于解决{IS_PACKAGED_APP ? '跨域（CORS）' : '浏览器 CORS '}限制。代理由你自行部署，SullyOS·糯米机 不强制经过中央服务器。</p>
                                         </div>
                                     )}
 

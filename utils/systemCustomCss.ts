@@ -12,6 +12,7 @@ import { bracketsBalanced, maskLiterals } from './cssLiterals';
 import { splitCssSelectors } from './cssRuleSelectors';
 import { findUnsafeCss } from './launcherWidgetTemplate';
 import { SYSTEM_SCOPE_REGEX, SYSTEM_SELECTOR_GROUPS, describeSystemClass } from './systemBeautyNames';
+import { IS_PACKAGED_APP } from './iosPackage';
 
 /** 和组件样式一致。 */
 const MAX_LENGTH = 1024 * 1024;
@@ -150,7 +151,7 @@ export function loadedRulesError(rules: ArrayLike<LoadedRule>): string | null {
     return null;
 }
 
-export const SYSTEM_CSS_PROMPT = `请为 SullyOS·糯米机（浏览器里的虚拟手机）编写「系统样式」CSS，作用于桌面、应用图标、底栏、状态栏、悬浮球、迷你播放器、锁屏和确认弹窗等系统界面。
+export const SYSTEM_CSS_PROMPT = `请为 SullyOS·糯米机（${IS_PACKAGED_APP ? '虚拟手机应用' : '浏览器里的虚拟手机'}）编写「系统样式」CSS，作用于桌面、应用图标、底栏、状态栏、悬浮球、迷你播放器、锁屏和确认弹窗等系统界面。
 
 要求：
 1. 每条选择器必须以下方清单中的完整类名开头，后面可以接属性、伪类、伪元素和后代；不能以 html、body、*、标签名或清单外的类名开头，不能使用 + 和 ~ 选择兄弟元素，不能使用反斜杠转义。

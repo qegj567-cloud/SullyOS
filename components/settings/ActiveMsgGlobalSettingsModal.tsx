@@ -5,7 +5,7 @@ import SettingsDetailPage, { focusSettingsBackIfNeeded } from './SettingsDetailP
 import AmsgConnectionTransfer, { type AmsgDiscoveryRequest } from './AmsgConnectionTransfer';
 import PushSubscriptionPanel from './PushSubscriptionPanel';
 import PushModeSelector, { thirdPartyPushProvidersForDisplay } from './PushModeSelector';
-import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
+import { IS_IOS_PACKAGE, IS_PACKAGED_APP, packageHas } from '../../utils/iosPackage';
 import AmsgOverview from './AmsgOverview';
 import AmsgCloudGenSettings, { mergeCloudGenSwitch } from './AmsgCloudGenSettings';
 import type { CloudGenSwitchKey } from '../../utils/cloudGen/types';
@@ -2079,7 +2079,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                 <p className="mx-1 text-xs leading-[18px] text-slate-500">
                   后端已是较新版本
                   <code className="font-mono"> {workerVersion.deployed} </code>
-                  {IS_IOS_PACKAGE ? '，此 App 仍为旧版（' : '，当前页面仍为旧版（'}<code className="font-mono">{workerVersion.expected}</code>{IS_IOS_PACKAGE ? '），更新 App 后即可使用新版。' : '），刷新页面即可使用新版 App。'}
+                  {IS_PACKAGED_APP ? '，此 App 仍为旧版（' : '，当前页面仍为旧版（'}<code className="font-mono">{workerVersion.expected}</code>{IS_PACKAGED_APP ? '），更新 App 后即可使用新版。' : '），刷新页面即可使用新版 App。'}
                 </p>
               ) : workerVersion?.state === 'current' ? (
                 <p className="mx-1 text-xs leading-[18px] text-slate-500">
@@ -2270,13 +2270,13 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                         </button>
                       );
                     })}
-                    {!IS_IOS_PACKAGE && <button type="button" aria-label="ntfy（APK 自动连接）" aria-pressed={showNtfyInfo} onClick={() => setShowNtfyInfo(true)} className={ROW_CLASS}>
+                    {!IS_PACKAGED_APP && <button type="button" aria-label="ntfy（APK 自动连接）" aria-pressed={showNtfyInfo} onClick={() => setShowNtfyInfo(true)} className={ROW_CLASS}>
                       <ChoiceMark checked={showNtfyInfo} />
                       <span className={`${ROW_TITLE_CLASS} min-w-0 flex-1`}>ntfy</span><span className={CARD_META_CLASS}>APK 自动连接</span>
                     </button>}
                   </div>}
 
-                  {!nativeApp && showNtfyInfo ? <div className={`${CALLOUT_INFO_CLASS} space-y-2`} role="status">
+                  {!IS_PACKAGED_APP && showNtfyInfo ? <div className={`${CALLOUT_INFO_CLASS} space-y-2`} role="status">
                     <h4 className="font-semibold">ntfy · 在 Android App 中连接</h4>
                     <p>请在 Android App 的「通知与设备 → 第三方推送 App」选择「ntfy（UnifiedPush）」，然后连接通知。</p>
                     <p>网页无法调用 App 的自动连接，请在原设备上检查或重新连接。</p>
@@ -2745,7 +2745,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
           {tab.id === 'diagnostics' && (diagnosticsCard || <p className="text-xs text-slate-500 leading-relaxed">连接后端后，可以在这里检查运行状态。</p>)}
           {tab.id === 'privacy' && <><h3>数据存储位置</h3><div className="text-xs leading-relaxed text-slate-600 space-y-3">
             <p>开启 2.0 后，主动消息内容、提示词和相关配置都会进入你自己部署的 Worker 及其 D1 数据库。</p>
-            <p>Worker 和数据库均属于你自己，数据不会存入项目方的服务器。但一键部署、后台调用搜索 / Notion / 飞书{IS_IOS_PACKAGE ? '' : ' / 小红书'}工具时，请求默认经项目的网络代理转发；开启「大陆连接优化」后，发送至 Worker 的请求还会经过官方中转。数据入库后，能够访问该 Worker / 数据库的人（即你自己）可以看到这些内容。</p>
+            <p>Worker 和数据库均属于你自己，数据不会存入项目方的服务器。但一键部署、后台调用搜索 / Notion / 飞书{packageHas('xiaohongshu') ? ' / 小红书' : ''}工具时，请求默认经项目的网络代理转发；开启「大陆连接优化」后，发送至 Worker 的请求还会经过官方中转。数据入库后，能够访问该 Worker / 数据库的人（即你自己）可以看到这些内容。</p>
             <p>如不接受将私密提示词、API Key 存入自己部署的服务，请勿开启 2.0。</p>
           </div></>}
           {tab.id === 'advanced' && <><h3>高级信息与云端管理</h3><div className={CARD_CLASS}>{advancedBody}</div></>}

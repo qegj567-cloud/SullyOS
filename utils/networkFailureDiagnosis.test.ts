@@ -11,7 +11,7 @@
 //      早先成功过的记录，误取会打出「对方实际已返回 200」这种跟事实相反的结论。
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
-    NETWORK_SELF_CHECK_STEPS,
+    networkSelfCheckSteps,
     bodyReadError,
     buildFetchFailureDetail,
     buildFetchFailureSystemLog,
@@ -511,8 +511,15 @@ describe('parseTargetUrl / 自查清单', () => {
     });
 
     it('自查清单第一步就是「换节点 / 关梯子直连」', () => {
-        expect(NETWORK_SELF_CHECK_STEPS.length).toBeGreaterThanOrEqual(4);
-        expect(NETWORK_SELF_CHECK_STEPS[0]).toContain('网络代理工具');
+        expect(networkSelfCheckSteps().length).toBeGreaterThanOrEqual(4);
+        expect(networkSelfCheckSteps()[0]).toContain('网络代理工具');
+    });
+
+    it('安装包的清单去掉扩展、标签页、换浏览器几步，换成换网络；网页版照旧', () => {
+        expect(networkSelfCheckSteps().join('\n')).toMatch(/浏览器扩展[\s\S]*新标签页[\s\S]*更换浏览器/);
+        expect(networkSelfCheckSteps().join('\n')).not.toContain('其他 Wi-Fi');
+        expect(networkSelfCheckSteps(true).join('\n')).not.toMatch(/浏览器|标签页|无痕/);
+        expect(networkSelfCheckSteps(true).join('\n')).toContain('更换手机热点或其他 Wi-Fi 后重试');
     });
 });
 
@@ -578,8 +585,8 @@ describe('summarizeHtmlErrorBody', () => {
     });
 });
 
-// iOS 安装包里没有浏览器、扩展和无痕窗口，传了 isIosPackage 的诊断文案不能再提这些。
-describe('iOS 安装包的诊断文案', () => {
+// 安装包里没有浏览器、扩展和无痕窗口，传了 isPackagedApp 的诊断文案不能再提这些。
+describe('安装包的诊断文案', () => {
     const BROWSER_ONLY = /浏览器|扩展|无痕/;
     const base = {
         url: 'https://proxy.friedsully.com/api/health',
@@ -588,17 +595,17 @@ describe('iOS 安装包的诊断文案', () => {
         pageOrigin: 'https://sullyos.example.com',
         pageProtocol: 'https:',
     };
-    const iosDetail = (ctx: Partial<Parameters<typeof buildFetchFailureDetail>[0]>) => buildFetchFailureDetail(
+    const appDetail = (ctx: Partial<Parameters<typeof buildFetchFailureDetail>[0]>) => buildFetchFailureDetail(
         { ...base, ...ctx },
-        { startedAt: 0, perf: { getEntriesByName: () => [] }, isIosPackage: true },
+        { startedAt: 0, perf: { getEntriesByName: () => [] }, isPackagedApp: true },
     );
 
     it('blocked / offline / mixed-content / 切后台 四种初判都不提浏览器', () => {
         const texts = [
-            iosDetail({ durationMs: 43 }),
-            iosDetail({ online: false }),
-            iosDetail({ url: 'http://a.example.com/x' }),
-            iosDetail({ durationMs: 43, backgroundedDuringRequest: true, visibilityAtStart: 'visible', visibilityAtEnd: 'hidden' }),
+            appDetail({ durationMs: 43 }),
+            appDetail({ online: false }),
+            appDetail({ url: 'http://a.example.com/x' }),
+            appDetail({ durationMs: 43, backgroundedDuringRequest: true, visibilityAtStart: 'visible', visibilityAtEnd: 'hidden' }),
         ];
         for (const text of texts) {
             expect(text).toContain('初判:');
@@ -613,7 +620,7 @@ describe('iOS 安装包的诊断文案', () => {
         expect(readStallHint(43, 'blocked', true)).toContain('43ms');
         expect(readStallHint(43, 'blocked', true)).not.toMatch(BROWSER_ONLY);
         expect(readResourceTimingHint('https://a.example.com/x', {
-            startedAt: 0, perf: { getEntriesByName: () => [] }, isIosPackage: true,
+            startedAt: 0, perf: { getEntriesByName: () => [] }, isPackagedApp: true,
         })).not.toMatch(BROWSER_ONLY);
         for (const verdict of ['reachable', 'unreachable', 'timeout', 'cooldown'] as const) {
             expect(describeReachabilityProbe(verdict, 'proxy.friedsully.com', 'POST', true)).not.toMatch(BROWSER_ONLY);

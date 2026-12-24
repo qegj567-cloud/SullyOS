@@ -16,7 +16,7 @@ vi.mock('../../components/customApps/CustomAppSubmitCenter', async () => {
   const react = await import('react');
   return { default: ({ onClose }: { onClose(): void }) => react.createElement('button', { onClick: onClose }, '关闭送审页') };
 });
-vi.mock('../iosPackage', () => ({ IS_IOS_PACKAGE: false, packageHas: (feature: string) => !pack.missing.includes(feature) }));
+vi.mock('../iosPackage', () => ({ IS_IOS_PACKAGE: false, IS_PACKAGED_APP: false, packageHas: (feature: string) => !pack.missing.includes(feature) }));
 
 import AppMarketApp from '../../apps/AppMarketApp';
 import { handleLocalBack } from '../localBackHandlers';

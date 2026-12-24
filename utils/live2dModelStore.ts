@@ -4,6 +4,7 @@ import { DB } from './db';
 import { sniffImageMime } from './file';
 import { live2DRuntimeCacheAssetId, type Live2DTextureQuality } from './avatarModelStore';
 import { isBuiltinSullyLive2D } from './builtinSullyLive2D';
+import { DEVICE, HOST } from './platformWording';
 
 export type Live2DAvatarConfig = Extract<NonNullable<CharacterProfile['videoAvatar']>, { format: 'live2d' }>;
 export type Live2DAction = Live2DAvatarConfig['actions'][number];
@@ -433,7 +434,7 @@ const encodeResizedTexture = async (
     const canvas = new OffscreenCanvas(target.width, target.height);
     try {
       const context = canvas.getContext('2d');
-      if (!context) throw new Error('浏览器无法创建图片缩放画布');
+      if (!context) throw new Error(`${HOST}无法创建图片缩放画布`);
       context.drawImage(source, 0, 0, target.width, target.height);
       return await canvas.convertToBlob({ type: mimeType, quality });
     } finally {
@@ -448,11 +449,11 @@ const encodeResizedTexture = async (
   canvas.height = target.height;
   try {
     const context = canvas.getContext('2d');
-    if (!context) throw new Error('浏览器无法创建图片缩放画布');
+    if (!context) throw new Error(`${HOST}无法创建图片缩放画布`);
     context.drawImage(source, 0, 0, target.width, target.height);
     return await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob(
-        result => result ? resolve(result) : reject(new Error('浏览器无法编码降档后的贴图')),
+        result => result ? resolve(result) : reject(new Error(`${HOST}无法编码降档后的贴图`)),
         mimeType,
         quality,
       );
@@ -510,14 +511,14 @@ const resizeLive2DTextureBlob = async (
 
     if (!source) {
       if (typeof document === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
-        throw new Error('当前浏览器不支持图片降档');
+        throw new Error(`当前${DEVICE}不支持图片降档`);
       }
       objectUrl = URL.createObjectURL(typedBlob);
       const image = document.createElement('img');
       image.decoding = 'async';
       await new Promise<void>((resolve, reject) => {
         image.onload = () => resolve();
-        image.onerror = () => reject(new Error('浏览器无法解码该贴图'));
+        image.onerror = () => reject(new Error(`${HOST}无法解码该贴图`));
         image.src = objectUrl;
       });
       source = image;

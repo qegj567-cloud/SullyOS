@@ -35,7 +35,7 @@ vi.mock('./activeMsgStore', async () => ({
 vi.mock('./analytics', async (importOriginal) => ({ ...await importOriginal<typeof import('./analytics')>(), trackEvent: vi.fn() }));
 // 默认按网页版跑；iOS 包的用例单独打开。
 const ios = vi.hoisted(() => ({ on: false }));
-vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return ios.on; }, packageHas: () => !ios.on }));
+vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return ios.on; }, get IS_PACKAGED_APP() { return ios.on; }, packageHas: () => !ios.on }));
 const deployment = vi.hoisted(() => ({ source: 'official' as 'official' | 'unofficial' | 'unknown' }));
 vi.mock('./deploymentSource', async (importOriginal) => ({
   ...await importOriginal<typeof import('./deploymentSource')>(),

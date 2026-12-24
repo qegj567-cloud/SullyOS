@@ -8,7 +8,7 @@ const h = vi.hoisted(() => ({
   trackEvent: vi.fn(),
 }));
 vi.mock('@capacitor/core', () => ({ registerPlugin: () => h.plugin }));
-vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return h.ios.value; } }));
+vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return h.ios.value; }, get IS_PACKAGED_APP() { return h.ios.value; } }));
 vi.mock('./analytics', () => ({ trackEvent: h.trackEvent }));
 
 const CALL = { charId: 'c1', charName: '小明', startedAt: 1000 };

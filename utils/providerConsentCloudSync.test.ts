@@ -4,7 +4,7 @@
 // 用户没同意不是故障：不重试、不进「查看报错」，也不挡住其他服务商。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true, packageHas: () => false }));
+vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true, IS_PACKAGED_APP: true, packageHas: () => false }));
 vi.mock('./activeMsgClient', () => ({
   ActiveMsgClient: {
     putLlmCredentials: vi.fn(),

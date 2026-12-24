@@ -15,9 +15,6 @@ export const RELAY_CONSENT_VERSION = 1;
 export const hasRelayConsent = (config?: { relayConsentVersion?: number } | null): boolean =>
   (config?.relayConsentVersion ?? 0) >= RELAY_CONSENT_VERSION;
 
-/** 主动消息 2.0 以外、经官方主代理的功能。哪些接口归哪一类见 utils/proxyRelay.ts。 */
-export type RelayProxyFeature = 'ordering' | 'xhs' | 'music' | 'search';
-
 // 只有官方渠道（官方网址、签名校验过的官方 APK）能用官方中转：二改版本里改过的主动消息逻辑
 // 可能产生未经认证的流量，会被当成滥用。判定复用首页二改提醒那套。本地开发（localhost）也算不上官方，
 // 一样走直连。这里只是客户端这一道，中转服务那边还会按请求来源的网址再拦一次。

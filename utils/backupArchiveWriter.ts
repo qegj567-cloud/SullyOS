@@ -3,6 +3,7 @@
 // 调用方给了 nativeFile 时改写 App 的 Documents 目录（iOS 自动备份，见 docs/auto-backup.md）。
 import { throwIfAborted } from './abortSignal';
 import { checkBackupSpace, createBackupTempFile, isBackupTempFileSupported, type BackupTempFile } from './backupTempFile';
+import { DEVICE } from './platformWording';
 
 export type BackupArchiveEntryData = string | Uint8Array | Blob | ReadableStream<Uint8Array>;
 
@@ -220,7 +221,7 @@ export async function openBackupArchiveWriter(options: OpenBackupArchiveWriterOp
         output = new WritableStream<Uint8Array<ArrayBuffer>>({
             write(chunk) {
                 written += chunk.byteLength;
-                if (options.limitMemoryFallback && written > MEMORY_FALLBACK_LIMIT) throw new Error('当前浏览器无法使用磁盘临时文件，备份超过 256 MiB。请释放存储空间或在支持本地文件的环境重试。');
+                if (options.limitMemoryFallback && written > MEMORY_FALLBACK_LIMIT) throw new Error(`当前${DEVICE}无法使用磁盘临时文件，备份超过 256 MiB。请释放存储空间或在支持本地文件的环境重试。`);
                 for (let offset = 0; offset < chunk.byteLength;) {
                     const length = Math.min(OUTPUT_PART_BYTES - pendingBytes, chunk.byteLength - offset);
                     // 压缩库可能复用输出缓冲，留下的必须是自己的一份。

@@ -7,7 +7,7 @@ import { acceptLegalConsent } from './legalConsent';
 const native = vi.hoisted(() => ({ getIosStoreRegion: vi.fn(), getIosSystemRegion: vi.fn(), requestIosAgeRange: vi.fn() }));
 const started = vi.hoisted(() => ({ runtime: vi.fn(), scheduler: vi.fn(), push: vi.fn() }));
 vi.mock('./iosAppIdentity', () => native);
-vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true, packageHas: () => false }));
+vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true, IS_PACKAGED_APP: true, packageHas: () => false }));
 vi.mock('../App', () => ({ default: () => React.createElement('p', null, 'APP') }));
 vi.mock('../components/DatabaseGuard', () => ({ default: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock('./activeMsgRuntime', () => ({ ActiveMsgRuntime: { init: started.runtime } }));

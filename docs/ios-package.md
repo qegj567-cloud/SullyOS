@@ -87,25 +87,46 @@ AI 生成的 HTML 卡片、协同工作作品、美化装扮、桌面的自制�
 
 这些功能在网页版和安卓包里不受影响。
 
-各项的闸落在哪里：
+### 新增一项按构建区分的内容时改哪里
 
-- 使用帮助的功能目录、检索和给 Sully-11 的资料按构建过滤：[手册](./sully-11-handbook.md)的页或区标了「构建：<功能名>」的，不带该功能时整块不收；只有个别行说到的，行首标「（构建：<功能名>）」，只去掉那一行（`utils/sullyHelpDesk.ts`），`utils/sullyHelpDesk.package.test.ts` 钉住。少一项功能时到手册里补标记。
-- 世界书启用场景不单列这份构建没有的功能：iOS 包不列「自由活动」（只给小红书用），App Store 构建另外不列「自定义 App」。它们跟其他隐藏场景收在「其他」一行里（`utils/worldbookScenes.ts` 的 `isHiddenSub`）。
+功能、App 和文字各有一处登记，其他地方都从它推出：
+
+| 要加的东西 | 改哪一处 |
+|---|---|
+| 部分构建才有的功能 | [`utils/iosPackage.ts`](../utils/iosPackage.ts) 的 `PACKAGE_FEATURES` 加一个名字，用 `packageHas(名字)` 判断。默认 iOS 包两份构建都不带；只有 App Store 构建不带的，在 `packageHas` 里写明 |
+| 部分构建才有的 App | 照常写进 `constants.tsx` 的 `ALL_APPS`，再在同文件的 `APP_FEATURES` 登记它属于哪个功能。桌面和应用管理的清单、快捷导航、能不能打开（`isAppInPackage`）、分享来的模板组件怎么处理（`LAUNCHER_WIDGET_OMITTED_APPS`）都由它推出 |
+| 只给这种 App 用的世界书场景 | `utils/worldbookSceneEditing.ts` 的 `SCENE_APPS` 登记场景属于哪个 App。不带时场景收进「其他」一行，不单列名字 |
+| 能走官方中转的功能 | `utils/relayFeatures.ts` 的 `RELAY_FEATURES`。设置里的开关、打开前的提醒、十一号的设置摘要和使用统计都取自它 |
+| 手册里只对部分构建成立的页、区或行 | 标「构建：<功能名>」；没登记成功能、只在网页版才有的写「网页版」，网页版和安卓包都有的写「非 iOS」（[手册](./sully-11-handbook.md)开头） |
+| 更新说明 | `apps/FAQApp.tsx` 的条目写 `mentions`，列出说明页提到的功能，这份构建少一项就整条不列；说明页与 `mentions` 对不上时 `utils/iosPackageWording.test.ts` 会挂。只想去掉其中一条的，不写静态页，改用 `highlights`，条目按 `packageHas` 取舍，和启动公告共用（例：`utils/releaseV324.ts`） |
+| 平台相关的提示 | 见下一节 |
+
+`packageHas` 在运行时判断，不带的代码和文字仍在包里，只是不显示。直接写 `IS_IOS_PACKAGE ? … : …` 的分支，打包时会去掉用不到的一支。
+
+### 平台相关的提示从哪里取
+
+安装包（iOS 与安卓）里没有浏览器、标签页和刷新，数据在 App 自己的存储里；iOS 包另外不提安卓（审核指南 2.3.10）。
+
+- 「系统 / 浏览器」「设备 / 浏览器」「重新打开 App / 刷新页面」、会让本机数据一起消失的操作（iPhone 是删除 App，安卓是卸载或清除应用数据）和「去哪里打开某项权限」取自 [`utils/platformWording.ts`](../utils/platformWording.ts)，不在各处另写三元。权限提示分三种：iPhone 的「设置」、手机的应用设置、浏览器设置。
+- 只在一处出现、或安装包和网页版整句意思就不同的，用 `IS_PACKAGED_APP` 就地分写。只有 iOS 包才成立的（苹果推送、「使用 App 期间」）用 `IS_IOS_PACKAGE`。
+- 会打进 Worker 的文件不能引用平台判断，由界面把 `IS_PACKAGED_APP` 传进去，见 [`dev-debug.md`](./dev-debug.md)。
+- 网页版不再细分桌面和手机浏览器。
+- 守卫是 `utils/platformWordingScan.test.ts`：按语法树扫描前端源码（不含 `worker/` 和只在构建、测试时用的目录），对 TestFlight、App Store、安卓三种构建各走一遍，安装包看得到的文字里出现「浏览器」「地址栏」「标签页」「刷新页面」，或 iOS 包看得到的文字里出现「安卓」「APK」就会挂。新文件不用登记。确实要提到的写进同文件的豁免表并写明原因，这张表只许减少。
+
+### 各项的闸落在哪里
+
+- 使用帮助的功能目录、检索和给 Sully-11 的资料由 `utils/sullyHelpDesk.ts` 按手册里的「构建：」标记过滤，`utils/sullyHelpDesk.package.test.ts` 钉住。少一项功能时到手册里补标记。
 - 给美化作者和模型看的说明对所有构建是同一份，用不提自定义 App 的叫法：系统样式里状态栏图标写「应用生成中图标」，白框说明里 `data-pill="app"` 写「应用生成」。装扮预览的「应用快捷方式」样例在 App Store 构建里没有（`utils/chatPreviewFixtures.ts`），备份带来的旧卡片在「选择元素」里照样有名字；复制给 AI 的白框说明不列 `app_shortcut_card` 和 App 消息下的「打开」按钮的用法，`.sully-chat-app-open` 只在选择器总表里保留类名。
 - 组件库在 iOS 包里不列「TA 在听」：它要角色有音乐资料，资料只在网易云的角色页里生成。从网页版带来的已摆好的组件和资料照常显示。
-- 「大陆连接优化」打开前的提醒和十一号的设置摘要按同一份构建判断去掉小红书、网易云；「自定义网络代理」的说明去掉音乐。
-- 分享来的桌面模板组件点击后要打开的 App 在这份构建里没有时，模板照常导入，点击不起作用（`constants.tsx` 的 `LAUNCHER_WIDGET_OMITTED_APPS`）。
-- 提到安卓或浏览器的界面文案按 `IS_IOS_PACKAGE` 分写，或对所有构建改用中性说法。已处理常见问题、存储用量、版本公告、相机和麦克风的权限提示、语音收藏与播放、主动消息的配置提示和体检，以及同行的摄像头来源、听写、豆包收音、播放、直连检查、保持亮屏和暂离说明；`utils/iosPackageWording.test.ts` 列了这些文件。
-- 还没有按构建分写、仍带「浏览器」或「安卓」字样的：
-  - 平时就看得到：设置里使用统计的说明、MCP 代理地址下的说明（`McpConnectionConsole.tsx`）、彼方表情回顾的页脚（`SARExpressionReview.tsx`）、同行样片测试成功后的结果说明（`utils/companion/apiTests.ts`）。
-  - 只在出错或导出诊断时出现：同行的录像和测试素材（`utils/companion/` 的 `capture.ts`、`testMedia.ts`）、Live2D 贴图和视频抽帧（`utils/live2dModelStore.ts`、`utils/live2dCore.ts`、`utils/videoRoutineExtractor.ts`）、彼方的存储（`utils/vrWorld/`）、推送订阅的底层报错（`utils/pushSubscribeShared.ts`）、MCP 的跨域提示（`utils/mcpClient.ts`）。
+- 「自定义网络代理」的说明在 iOS 包里去掉小红书和音乐。
+- 常见问题第 1 条在安装包里只讲白屏和无响应：安装包不需要打开网页，网络代理工具那段说法也不适合出现在商店版里。
 - 粘贴小红书分享链接仍会变成卡片：卡片内容取自分享文案和公开链接，不用登录凭据。解析失败时的提示在 iOS 包里不提小红书配置。
 - 小红书没有统一的启用判断，闸在配置的来源处：`gateXhsForPackage`（`utils/xhsMcpConfig.ts`）让界面、提示词、聊天工具和云端快照读到的小红书配置一律是关闭，存储和备份导出用原值。新增直接读 `os_realtime_config` 的地方也要过这道闸。
 - 邮局、诗集、微博、网易云、美化投稿的闸在各自的请求出口和「是否已接入」的判定处；彼方的房间用 `vrRoomInPackage`（`utils/vrWorld/constants.ts`）。
 - 自定义 App（[`custom-apps.md`](./custom-apps.md)）的入口在 TestFlight 构建里都开着：应用管理在桌面上，拉审核名单，安装链接和通用链接都能进链接安装，启动时照常提示「上次没有正常退出」，冷启动快照报安装数。闸用 `packageHas('unreviewedCustomApps')`、`packageHas('restrictedCustomApps')` 和 `packageHas('customAppMaker')` 判断，落在这几处：
   - 安装：`installCustomApp`（`utils/customApps/installed.ts`）在写库之前现拉一次名单，不在「过审」里就拒装并给出「此版本仅支持安装通过审核的应用」；拉不到名单也拒装。不用本机存的那份，那份可能是撤销之前的。
   - 运行：`checkCustomAppBeforeLaunch`（`utils/customApps/reviewSync.ts`）照常限时拉名单，拉不到用本机存的；一份名单都没有、核对失败或不在「过审」里，运行页不启动 App 的代码，只显示「此版本仅支持运行通过审核的应用」和返回。撤销的照常弹撤销提示，但没有「继续作为未审 App 使用」，只有「导出数据并停用」和「返回」；在网页版点过的「继续使用」在 iOS 包里不算数。
-  - 带敏感内容标签的版本：本机记成未审（`reviewSourceOf`），安装和运行因此走上面两道闸，拦下时的文案换成「此应用包含敏感内容，仅支持网页版与安卓版」；链接安装在下载之前就拦（`installLink.ts`）；应用市场滤掉带标条目（`apps/AppMarketApp.tsx`）。
+  - 带敏感内容标签的版本：本机记成未审（`reviewSourceOf`），安装和运行因此走上面两道闸，拦下时的文案换成「此应用包含敏感内容，不支持在此版本中使用」；链接安装在下载之前就拦（`installLink.ts`）；应用市场滤掉带标条目（`apps/AppMarketApp.tsx`）。
   - 桌面只画过审的 App 的图标，没过审的格子按「数据往返无损」原样写回。
   - 「能不能打开」是同一道判断 `canOpenCustomApp`（`utils/customApps/installed.ts`）：停用的打不开，iOS 包里没过审（含带敏感内容标签）的也打不开。除了桌面图标和运行页，它还管着：私聊里 App 消息下的「打开」按钮不画（`customAppOpenButton`）；已经在桌面上的这个 App 的组件原位显示「应用不可用」占位（停用的显示「应用已停用」，`customAppWidgetState`）；整理模式的组件库不列它的组件（`customAppWidgetKinds` 的 `openable`）；应用管理里它的「打开」不可用。
   - 制作器：协同工作不列「App 制作」，备份恢复来的这类作品只能预览，安装按钮被校验报错挡住；`openAppManagerToInstall` 一开头就返回。
@@ -115,11 +136,11 @@ AI 生成的 HTML 卡片、协同工作作品、美化装扮、桌面的自制�
   过审的 App 在 iOS 包里接口和网页版一样，选取图片、识图、语音合成和播放声音照常可用，没有另加的闸。选图弹窗里的「选择图片」拉起 WKWebView 的文件输入框，从相册选图走系统选择器、不申请读相册；网页容器设了播放不需要用户点按，声音不靠打开 App 时的静音解锁；iPhone 上网页改不了 `<audio>` 的音量，`volume` 不起作用。联网也照常可用：请求登记在包里、随包过审，由宿主走原生网络请求（`CapacitorHttp`）发出，不受跨域限制；目标提示和带填值的确认同网页版。联网代理只为绕开网页的跨域限制，iOS 包用不上，它的设置和一键部署不出现，从网页版备份带来的代理设置留在本机不使用。细节见 [`custom-apps.md`](./custom-apps.md)「平台」。
 - 自定义 App 整套（App Store 构建），闸用 `packageHas('customApps')`，`utils/customAppsStoreBuild.test.ts` 钉住：
   - 「能不能打开」：`canOpenCustomApp` 一律为 false。桌面不画图标，桌面组件画「应用不可用」占位、不进组件库，私聊里的「打开」按钮不画；快捷方式和状态不进私聊、群聊和云端快照的提示词，角色发起的快捷方式不落卡片，已有的卡片按钮不可用。
-  - 运行页：`isAppInPackage`（`constants.tsx`）不让进；`checkCustomAppBeforeLaunch` 另有一道，直接拦下，不拉名单，也不拿本机存的旧名单改写库里的来源和授权。
+  - 运行页：`isAppInPackage` 不让进；`checkCustomAppBeforeLaunch` 另有一道，直接拦下，不拉名单，也不拿本机存的旧名单改写库里的来源和授权。
   - 安装：`installCustomApp` 和 `fetchReviewedCustomAppPackage`（`installLink.ts`）一开头就拒绝；`openAppManagerToInstallLink`（`context/OSContext.tsx`）收到安装链接时只弹一句提示。
   - 联网：审核名单、目录、举报三个请求出口（`reviewList.ts`、`catalog.ts`、`report.ts`）不发请求。App 的调模型、识图、朗读、联网和写入都由运行页代做，不运行就都没有。
   - 应用管理：默认导出换成只有内置应用开关的一页（`apps/AppManagerApp.tsx`）。
-  - 应用市场：不进 `INSTALLED_APPS`，桌面、快捷导航都没有它，`isAppInPackage` 也拦下（`constants.tsx`）；存着的桌面位置原样留着。
+  - 应用市场：桌面、快捷导航都没有它，也打不开；存着的桌面位置原样留着。
   - 启动时不提示「上次没有正常退出」（`takeCustomAppRunning`）；冷启动快照的安装数报 0；十一号的设置摘要写「此版本不支持自定义应用」。
 - 音乐 App 在 iOS 包里只有本地导入的音频，见 [`local-music.md`](./local-music.md)。
 - 公开装扮库的举报入口见 [`beauty-share.md`](./beauty-share.md)。读者给作者的留言（Repo）经人工审核后才转交，iOS 包保留。

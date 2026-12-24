@@ -17,7 +17,7 @@ import { CAMERA_FRAMES as FRAMES, cameraFrameLayout, drawCameraFrame } from '../
 import { CameraStickerGesture, type StickerTransform } from '../../utils/cameraStickerGesture';
 import { cameraCaptureLayout, cameraIsPortrait } from '../../utils/cameraCapture';
 import { createCameraPreview } from '../../utils/cameraPreview';
-import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
+import { IS_PACKAGED_APP } from '../../utils/iosPackage';
 import { applyCameraZoom, cameraZoomRange, type CameraZoom } from '../../utils/cameraZoom';
 
 const Live2DAvatarCanvas = lazy(() => import('../call/Live2DAvatarCanvas'));
@@ -79,7 +79,7 @@ export default function ChatCamera({ onClose, onGallery, onCapture, character }:
     const preview = useMemo(() => createCameraPreview({
         video: () => video.current,
         getUserMedia: constraints => {
-            if (!navigator.mediaDevices?.getUserMedia) return Promise.reject(new Error(IS_IOS_PACKAGE ? '当前设备无法使用相机。' : '当前环境无法使用站内相机，请使用 HTTPS 浏览器打开。'));
+            if (!navigator.mediaDevices?.getUserMedia) return Promise.reject(new Error(IS_PACKAGED_APP ? '当前设备无法使用相机。' : '当前环境无法使用站内相机，请使用 HTTPS 浏览器打开。'));
             return navigator.mediaDevices.getUserMedia(constraints);
         },
         ready: setReady, error: setError, status: setCameraStatus, track: setCameraTrack, portrait: cameraIsPortrait,

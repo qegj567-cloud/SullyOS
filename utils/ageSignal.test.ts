@@ -10,7 +10,7 @@ import type { IosAgeRangeResult } from './iosAppIdentity';
 const native = vi.hoisted(() => ({ getIosStoreRegion: vi.fn(), getIosSystemRegion: vi.fn(), requestIosAgeRange: vi.fn() }));
 const ios = vi.hoisted(() => ({ on: true }));
 vi.mock('./iosAppIdentity', () => native);
-vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return ios.on; }, packageHas: () => !ios.on }));
+vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return ios.on; }, get IS_PACKAGED_APP() { return ios.on; }, packageHas: () => !ios.on }));
 const files = vi.hoisted(() => ({ exportRescue: vi.fn(), share: vi.fn() }));
 vi.mock('./databaseRescueExport', () => ({ exportDamagedDatabaseRescue: files.exportRescue }));
 vi.mock('./shareExport', () => ({ shareOrDownloadBlob: files.share }));

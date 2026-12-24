@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { trackEvent } from '../utils/analytics';
-import { IS_IOS_PACKAGE } from '../utils/iosPackage';
+import { IS_PACKAGED_APP } from '../utils/iosPackage';
 import type { DatabaseRescueResult } from '../utils/databaseRescueExport';
 import type { RescueExportOptions } from '../utils/userSpaceBackup';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
@@ -100,7 +100,7 @@ export default function DatabaseRescue({ settings }: RescueProps) {
     const { scope, includeApiKeys } = settings.options;
     return <Modal isOpen title={rescueResult || rescuing ? '本地抢救备份' : '部分本地数据读取失败'} onClose={close} footer={action}>
       <div className="space-y-3 text-sm leading-relaxed text-slate-700 break-words">
-        {!rescueResult && !rescuing && <p>本次备份未完成。{IS_IOS_PACKAGE
+        {!rescueResult && !rescuing && <p>本次备份未完成。{IS_PACKAGED_APP
           ? '请彻底关闭 App，重新打开后重试。'
           : '请关闭本站的其他标签页和桌面入口，重新打开后重试。'}请保留旧备份，暂勿清除数据或卸载。</p>}
         {status}

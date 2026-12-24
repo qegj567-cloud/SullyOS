@@ -162,7 +162,7 @@ import { streamElevenLabsSpeech, type StreamedVoice } from '../utils/elevenLabsS
 import { getVoiceFavorite, removeVoiceFavorite, saveVoiceFavorite } from '../utils/voiceFavorites';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import AppLockScreen from '../components/os/AppLockScreen';
-import { IS_IOS_PACKAGE } from '../utils/iosPackage';
+import { IS_PACKAGED_APP } from '../utils/iosPackage';
 import { findAppLock, readAppLockSettings, useAppLocks } from '../utils/appLock';
 type CallState = 'idle' | 'connecting' | 'listening' | 'thinking' | 'speaking' | 'ended' | 'error';
 type CallMode = 'voice' | 'video';
@@ -703,7 +703,7 @@ const CallApp: React.FC = () => {
   const startUserCamera = async (nextMode: Extract<UserCameraMode, 'emotion' | 'snapshot'>, facing = userCameraFacing) => {
     if (userCameraLoading) return;
     if (!navigator.mediaDevices?.getUserMedia) {
-      addToast(IS_IOS_PACKAGE ? '当前设备无法使用摄像头' : '当前浏览器不支持摄像头，或页面不是安全连接', 'error');
+      addToast(IS_PACKAGED_APP ? '当前设备无法使用摄像头' : '当前浏览器不支持摄像头，或页面不是安全连接', 'error');
       return;
     }
     const requestId = ++userCameraRequestRef.current;
@@ -1356,7 +1356,7 @@ const CallApp: React.FC = () => {
       return;
     }
     if (!isAudioRecordingSupported()) {
-      addToast(IS_IOS_PACKAGE ? '当前设备无法使用麦克风录音' : '当前环境不支持麦克风录音，请检查浏览器权限或使用 HTTPS 访问', 'info');
+      addToast(IS_PACKAGED_APP ? '当前设备无法使用麦克风录音' : '当前环境不支持麦克风录音，请检查浏览器权限或使用 HTTPS 访问', 'info');
       return;
     }
     try {

@@ -100,7 +100,7 @@
 
 新加 App 时：
 
-1. 在 `utils/worldbookScenes.ts` 的 `WORLDBOOK_SCENE_CATEGORIES` 里给对应分类加一个子场景（id 用 `分类.名字`，`label` 是界面显示名）。界面上不想单列的加 `hidden`；App 自己挑书的加 `appManaged`。
+1. 在 `utils/worldbookScenes.ts` 的 `WORLDBOOK_SCENE_CATEGORIES` 里给对应分类加一个子场景（id 用 `分类.名字`，`label` 是界面显示名）。界面上不想单列的加 `hidden`；App 自己挑书的加 `appManaged`。这个 App 只有部分构建带时，在 `utils/worldbookSceneEditing.ts` 的 `SCENE_APPS` 登记，见 [`ios-package.md`](./ios-package.md#新增一项按构建区分的内容时改哪里)。编辑面板用的函数都在这个文件里；`worldbookScenes.ts` 会打进主动消息的 Worker，只放登记表和生成时的判定。
 2. 生成请求经 `ContextBuilder.buildCharacterRequest` 等入口时传这个场景。
 3. 跑 `utils/contextPipeline.test.ts` 和 `utils/worldbookScenes.test.ts`。
 

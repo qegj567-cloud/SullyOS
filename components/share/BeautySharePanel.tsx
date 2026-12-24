@@ -23,6 +23,7 @@ import {validateCatalogCover} from '../../utils/beautyCatalogContract';
 import './BeautySharePanel.css';
 import type { BeautyCategory } from '../../utils/beautyCategories';
 import { packageHas } from '../../utils/iosPackage';
+import { DEVICE } from '../../utils/platformWording';
 import { BeautyImportCancelledError } from '../../utils/importedCssGate';
 
 export interface BeautySource { id: string; name: string; bindingId?:string; kind?: BeautyKind; categories?: BeautyCategory[]; revision?: unknown; read: () => Promise<unknown>; readCurrent?:()=>Promise<unknown>; beforeSubmit?:()=>Promise<void> }
@@ -208,7 +209,7 @@ function BeautySharePanelBody({ kind, sources, onReceive, onBusyChange, defaultO
           {share && <><Terms metadata={share.metadata}/>{previewPack ? <BeautyPresetPreview data={previewPack}/> : <button onClick={() => run(async () => { setPreviewPack(await downloadBeauty(share, unified ? share.kind : kind)); })}>预览效果</button>}<label className="beauty-share-check"><Checkbox className={BEAUTY_CHECKBOX_CLASS} checked={accepted} onChange={next => setAccepted(next)}/>我已阅读作者的使用规范</label><button disabled={!accepted} onClick={() => run(async () => { const pack = await downloadBeauty(share, unified ? share.kind : kind); await onReceive(pack, share); trackBeauty('import','code'); setNotice(receivedMessage || (kind === 'appearance' ? '已存入外观预设，可在预设列表中选择应用。' : '已载入，请在装扮确认区选择需要应用的部分。')); })}>领取并载入预设</button></>}
         </> : (tab!=='submit'||confirmedWork) && <>
           {!session ? <div>
-            <p>{tab === 'inbox' ? '用投稿时的作者码和密码登录，即可查看读者给你作品的 Repo。' : '首次提交建立作者身份，当前浏览器会记住登录。换设备时，用作者码和密码恢复。'}</p>
+            <p>{tab === 'inbox' ? '用投稿时的作者码和密码登录，即可查看读者给你作品的 Repo。' : '首次提交建立作者身份，当前' + DEVICE + '会记住登录。换设备时，用作者码和密码恢复。'}</p>
             <div className="beauty-share-actions"><button aria-pressed={!loginMode} onClick={() => setLoginMode(false)}>首次使用</button><button aria-pressed={loginMode} onClick={() => setLoginMode(true)}>恢复作者身份</button></div>
             {loginMode && <label>作者码<input value={authorCode} maxLength={20} autoComplete="username" onChange={e => setAuthorCode(e.target.value)}/></label>}
             <label>密码（12–128 字符）<input type="password" value={password} minLength={12} maxLength={128} autoComplete={loginMode ? 'current-password' : 'new-password'} onChange={e => setPassword(e.target.value)}/></label>

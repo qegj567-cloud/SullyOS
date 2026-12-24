@@ -4,8 +4,10 @@ import { AppID } from '../types';
 import { requestSettingsFocus } from '../utils/settingsNavigation';
 import { appShortcutLaunch } from '../utils/appShortcutLaunch';
 import { SULLY_HELP_DESK_ID } from '../utils/sullyIdentity';
-import { CHRISTMAS_MOMENT_LAUNCH_KEY, CHRISTMAS_UPDATE_KEY, AMSG_RECENT_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY, HELP_STICKERS_UPDATE_KEY, GAME_NIGHT_UPDATE_KEY, PET_UPDATE_KEY } from '../utils/novemberNotices';
+import { CHRISTMAS_MOMENT_LAUNCH_KEY, CHRISTMAS_UPDATE_KEY, AMSG_RECENT_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY, HELP_STICKERS_UPDATE_KEY, GAME_NIGHT_UPDATE_KEY, PET_UPDATE_KEY, RELEASE_V324_UPDATE_KEY } from '../utils/novemberNotices';
 import { AmsgRecentUpdatePopup, SullySupportNotice, HelpStickersUpdatePopup } from './os/NovemberUpdatePopups';
+import { ReleaseV324Popup } from './os/ReleaseV324Popup';
+import { packageHas } from '../utils/iosPackage';
 import { GameNightUpdatePopup } from './os/GameNightUpdatePopup';
 import { DesktopPetUpdatePopup } from './os/DesktopPetUpdatePopup';
 import { trackEvent } from '../utils/analytics';
@@ -106,6 +108,15 @@ const ChristmasAnnouncement: React.FC<UpdatePopupProps> = ({ onExit }) => {
     return <ChristmasUpdatePopup onDone={onExit} onVisit={visit} />;
 };
 
+const ReleaseV324Announcement: React.FC<UpdatePopupProps> = ({ onDone, onExit }) => {
+    const { openApp } = useOS();
+    return <ReleaseV324Popup onDone={onDone} onVisit={() => {
+        if (packageHas('customApps')) openApp(AppID.AppMarket);
+        else { requestSettingsFocus('amsg2'); openApp(AppID.Settings); }
+        onExit();
+    }} />;
+};
+
 const GameNightAnnouncement: React.FC<UpdatePopupProps> = ({ onDone, onExit }) => {
     const { openApp } = useOS();
     return <GameNightUpdatePopup onDone={onDone} onVisit={() => { openApp(AppID.GroupChat); onExit(); }} />;
@@ -124,6 +135,7 @@ const SullySupportAnnouncement: React.FC<UpdatePopupProps> = ({ onExit }) => {
 const RENDERERS: Record<string, React.FC<UpdatePopupProps>> = {
     [CHRISTMAS_MOMENT_LAUNCH_KEY]: ChristmasMomentAnnouncement,
     [CHRISTMAS_UPDATE_KEY]: ChristmasAnnouncement,
+    [RELEASE_V324_UPDATE_KEY]: ReleaseV324Announcement,
     [SULLY_SUPPORT_NOTICE_KEY]: SullySupportAnnouncement,
     [PET_UPDATE_KEY]: DesktopPetAnnouncement,
     [GAME_NIGHT_UPDATE_KEY]: GameNightAnnouncement,

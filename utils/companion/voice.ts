@@ -5,10 +5,10 @@ import { synthesizeSpeechDetailed, assertTtsLanguageSupported, stripTtsMarkupFor
 import { fetchBlobForShare } from '../shareExport';
 import { resolveTtsProvider } from '../ttsProvider';
 import { primeVoiceAudio, stopVoiceAudio } from '../voicePlayback';
-import { IS_IOS_PACKAGE } from '../iosPackage';
+import { IS_PACKAGED_APP } from '../iosPackage';
 
 const blocked = (error: unknown) => (error as {name?: string} | null)?.name === 'NotAllowedError';
-const blockedMessage = IS_IOS_PACKAGE ? '播放被阻止，请重试' : '播放被阻止，请检查当前页面的音频播放权限后重试';
+const blockedMessage = IS_PACKAGED_APP ? '播放被阻止，请重试' : '播放被阻止，请检查当前页面的音频播放权限后重试';
 
 // As in phone calls, a suspended audio context may never finish resuming.
 // Don't start a paid stream until the output is ready.

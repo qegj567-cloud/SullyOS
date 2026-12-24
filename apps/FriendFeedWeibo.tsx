@@ -9,6 +9,7 @@ import {saveFriendFollows,type FriendFeedState} from '../utils/friendFeed';
 import {followedAuthors} from '../utils/friendFeedActivity';
 import type {CharacterGroup,CharacterProfile} from '../types';
 import {FriendFeedGroupedList} from './FriendFeedGroupedList';
+import { IS_PACKAGED_APP } from '../utils/iosPackage';
 
 export function FriendFeedWeiboConnection({circleId,onTimeline}:{circleId?:string;onTimeline?:()=>void}={}) {
     const [connection,setConnection]=useState(readWeiboConnection),[proxy,setProxy]=useState(getProxyWorkerUrl);
@@ -49,7 +50,7 @@ export function FriendFeedWeiboConnection({circleId,onTimeline}:{circleId?:strin
         <div className="ff-connection-route"><LinkSimple size={20} aria-hidden="true"/><div><span>当前连接服务</span><code className="friend-feed-proxy">{proxy}</code><small>跟随系统「网络代理」设置</small></div><span className="ff-connection-state" data-connected={!!connection}>{connection?'已连接':'未连接'}</span></div>
         <details className="friend-feed-privacy ff-disclosure"><summary><span>隐私说明</span><CaretDown size={16} aria-hidden="true"/></summary>
             <p>扫码会产生微博登录凭据，相当于登录状态，属于敏感信息。当前代理会处理该凭据，以及读取到的主页、关注动态、原评论和你主动读取的关注名单；代理运营者在技术上能够接触这些数据。</p>
-            <p>登录凭据仅保存在本机当前浏览器会话，读取时通过 HTTPS 发送给上述代理转发。公共代理不保存账号或凭据，不需要每位用户配置服务器；同步内容保存在本机。本项目没有查看账号的管理后台，部署者仍需避免记录敏感请求日志。</p>
+            <p>登录凭据仅保存在本机当前{IS_PACKAGED_APP ? '' : '浏览器'}会话，读取时通过 HTTPS 发送给上述代理转发。公共代理不保存账号或凭据，不需要每位用户配置服务器；同步内容保存在本机。本项目没有查看账号的管理后台，部署者仍需避免记录敏感请求日志。</p>
             <p>此功能仅读取内容，不会代你在微博发帖、评论、点赞或关注。你可在网络代理设置中使用自己的 Worker。仅在允许角色阅读后，选中的内容才会发送至你配置的 AI 服务；登录凭据不会发送。</p>
             <p>断开会清除本机连接；若需撤销微博端登录，请在微博的账号安全设置中管理登录设备。</p>
             <p>配图优先直连微博图片服务器；加载失败时由当前代理转发图片地址，不携带微博登录凭据。图片仅用于展示，不自动发送给 AI。</p>

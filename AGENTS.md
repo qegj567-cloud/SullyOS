@@ -85,7 +85,7 @@
 | **世界书管线、分组与角色绑定** | [`docs/worldbook-management.md`](./docs/worldbook-management.md) | 新增 App／角色生成请求或改世界书前必读；新入口使用 ContextBuilder.buildCharacterRequest，世界书自动随角色装载；每个入口声明启用场景，新 App 先登记子场景；绑定按 ID，整书开关与单条停用独立保存，库与角色缓存同事务更新 |
 | **协同工作私聊衔接与转发** | [`docs/collaboration-chat-bridge.md`](./docs/collaboration-chat-bridge.md) | 改协同读取 ChatApp 范围或转发消息前必读；每轮读 DB，空范围不回退，多选只发当前窗口 |
 | **canary 版本通道** | [`docs/canary-channel.md`](./docs/canary-channel.md) | 改 canary 加入退出、`/canary/` 跳转脚本、通道配对、`deploy-canary.yml` 或 Worker 的 `bundle_channel` 前必读；dev 合并进 canary 分支发布，master 直接合入的改动要同步过去，同网址子路径共用数据，加入先换 Worker 再换前端，冷启动按通道对齐且跳转未生效时不动 Worker，连续两次启动失败自动退回 |
-| **iOS 安装包（TestFlight 内测）** | [`docs/ios-package.md`](./docs/ios-package.md) | 改 iOS 构建、给 iOS 包增减功能、新增运行时加载的第三方脚本或提审前必读；与网页同一分支，安装包不加载包外代码，不带的功能逐项登记了原因，官方包按团队编号识别 |
+| **iOS 安装包（TestFlight 内测）** | [`docs/ios-package.md`](./docs/ios-package.md) | 改 iOS 构建、给 iOS 包增减功能、新增只有部分构建带的 App 或功能、写提到浏览器／安卓／系统设置的提示、新增运行时加载的第三方脚本或提审前必读；与网页同一分支，安装包不加载包外代码，不带的功能逐项登记了原因，官方包按团队编号识别 |
 | **iOS 原生推送** | [`docs/ios-native-push.md`](./docs/ios-native-push.md) | 改 iOS 包的通知、通知服务扩展、`worker/apns-relay` 转发点或 Worker 发往 `/apns/v1/` 订阅的分支前必读；转发点和苹果只经手密文，私钥只在手机钥匙串，推送只带显示用的精简内容、完整消息照旧打开 App 时补收，静默类在 Worker 侧就不发；通知上的角色头像由主 App 存进 App Group、扩展在本机读，不经过推送 |
 | **iOS 灵动岛与实时活动** | [`docs/ios-live-activity.md`](./docs/ios-live-activity.md) | 改通话的接通、挂起、挂断，或给灵动岛、锁屏、主屏小组件加内容前必读；实时活动不能让 App 在后台继续运行，发起和结束都在 App 里、不走推送，新扩展的包名和共享文件夹权限要先在开发者后台建好 |
 | **iOS 屏幕使用时间与健康数据** | [`docs/ios-screen-time-health.md`](./docs/ios-screen-time-health.md) | 做系统锁机、读取健康数据或申请相关权限前必读（应用内锁见 [`docs/app-lock.md`](./docs/app-lock.md)）；系统锁机与应用内锁共用标签和按角色的开关，看不到具体 App 和时长，云端锁机走可见推送、由通知服务扩展执行，主 App 和每个扩展分开申请权限；健康数据只读、不存本机库，发给模型与随云端快照上传各有开关 |

@@ -163,7 +163,7 @@ import { App as CapApp } from '@capacitor/app';
 import { StatusBar as CapStatusBar, Style as StatusBarStyle } from '@capacitor/status-bar';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { Capacitor } from '@capacitor/core';
-import { IS_IOS_PACKAGE } from '../utils/iosPackage';
+import { IS_IOS_PACKAGE, IS_PACKAGED_APP } from '../utils/iosPackage';
 import { isCallReturnUrl, setOngoingCall } from '../utils/callLiveActivity';
 import { watchChatWallpaper } from '../utils/chatWallpaper';
 import { isAndroidDevice, isIOSStandaloneWebApp, resolveStatusBarMode } from '../utils/iosStandalone';
@@ -288,7 +288,7 @@ const ImportRecoveryPopup: React.FC<{
           <p className="text-[13px] text-slate-600 leading-relaxed">
             {hasError
               ? '系统检测到上一次导入过程中发生了错误。请重新导入同一备份文件，以免数据恢复不完整。'
-              : `系统检测到上一次导入未完成，可能是${IS_IOS_PACKAGE ? ' App ' : '浏览器'}或系统在导入过程中强制重启。请重新导入同一备份文件，以免数据恢复不完整。`}
+              : `系统检测到上一次导入未完成，可能是${IS_PACKAGED_APP ? ' App ' : '浏览器'}或系统在导入过程中强制重启。请重新导入同一备份文件，以免数据恢复不完整。`}
           </p>
           {hasError && (
             <div className="bg-red-50 border border-red-200 rounded-2xl p-3 text-[12px] text-red-700 leading-relaxed whitespace-pre-wrap break-words select-text">
