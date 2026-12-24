@@ -703,7 +703,7 @@ const CheckPhone: React.FC = () => {
         const app = (targetChar.phoneState?.customApps || []).find(a => a.id === appId);
         askConfirm({
             title: `卸载「${app?.name || '该应用'}」？`,
-            desc: '将删除此自定义应用及其设定。',
+            desc: '将删除此虚构应用及其设定。',
             confirmLabel: '卸载',
             danger: true,
             onConfirm: () => {
@@ -714,7 +714,7 @@ const CheckPhone: React.FC = () => {
                         customApps: (cur.phoneState?.customApps || []).filter(a => a.id !== appId),
                     },
                 }));
-                addToast('App 已卸载', 'success');
+                addToast('虚构应用已卸载', 'success');
             },
         });
     };
@@ -755,7 +755,7 @@ const CheckPhone: React.FC = () => {
         setNewAppPrompt('');
         setNewAppLayout('generic');
         setPage(1);
-        addToast(`已${editingAppId ? '保存' : '安装'} ${newAppName}`, 'success');
+        addToast(`已${editingAppId ? '保存' : '添加'} ${newAppName}`, 'success');
         if (!editingAppId) trackEvent('安装自定义 App', { layout: newAppLayout });
     };
 
@@ -767,7 +767,7 @@ const CheckPhone: React.FC = () => {
         if (getGenerationState(genKey).status === 'running') return;
         const label = customPrompt ? `刷新「${customApps.find(a => a.id === type)?.name || type}」`
             : ({ contacts: '扫描通讯录', call: '生成通话记录', order: '生成购物订单', delivery: '生成外卖记录', social: '生成朋友圈动态' } as Record<string, string>)[type] || '生成手机应用数据';
-        // 只上报内置 App 的固定类型；自定义 App 的 id 是用户造的，一律归成 custom
+        // 只上报内置 App 的固定类型；虚构应用的 id 是用户造的，一律归成 custom
         trackEvent('刷新生成手机 App 数据', {
             appType: ['call', 'order', 'delivery', 'social', 'contacts'].includes(type) ? type : 'custom',
         });
@@ -885,7 +885,7 @@ ${realCharRule}
             const fullPrompt = `\n\n### [你和用户「${userProfile.name}」的最近聊天（仅背景参考）]\n${recentMsgs}\n\n${perspectiveLock}\n\n### [Task]\n${promptInstruction}\n请结合上面的「当前时间 / 距离上次联系」和人设调整生成内容的时间戳和情绪。如果很久没联系，记录可能是近期的独处状态；如果刚聊过，记录可能与聊天内容相关。`;
 
             const purposeLabel = customPrompt
-                ? `生成自定义应用·${logPrefix || type}`
+                ? `生成虚构应用·${logPrefix || type}`
                 : ({
                     chat: '生成聊天记录',
                     contacts: '扫描通讯录联系人',
@@ -3420,7 +3420,7 @@ ${olderText}
         const list = records.filter(r => r.type === app.id).sort((a, b) => b.timestamp - a.timestamp);
         return (
             <SubAppShell>
-                <TermHeader title={app.name} sub={layoutMeta?.name || '自定义 App'} accent={accent} onBack={() => setActiveAppId('home')}
+                <TermHeader title={app.name} sub={layoutMeta?.name || '虚构应用'} accent={accent} onBack={() => setActiveAppId('home')}
                     right={<button onClick={() => openCustomAppEditor(app)} className="px-3 py-2 text-xs" aria-label={`编辑${app.name}`}>编辑</button>} />
                 <div className="flex-1 overflow-y-auto px-4 pt-2 no-scrollbar pb-40 overscroll-contain space-y-3">
                     {list.length === 0 && <EmptyState text="暂无数据" />}
@@ -3517,13 +3517,13 @@ ${olderText}
                 <button onClick={() => openCustomAppEditor()}
                     className={`${customApps.length ? '' : 'col-span-2'} rounded-[20px] p-4 border border-dashed border-white/15 bg-white/[0.02] flex flex-col items-center justify-center gap-2 active:scale-[0.98] transition min-h-[90px]`}>
                     <Plus size={22} weight="light" className="text-white/60" />
-                    <span className="text-[11px] tracking-[0.25em] uppercase text-white/50">添加 App</span>
+                    <span className="text-[11px] tracking-[0.25em] uppercase text-white/50">添加虚构应用</span>
                 </button>
                 {customApps.length > 0 && (
                     <button onClick={() => setPage(1)}
                         className="rounded-[20px] p-4 border border-white/[0.07] bg-white/[0.03] flex flex-col items-center justify-center gap-2 active:scale-[0.98] transition min-h-[90px]">
                         <DotsThree size={26} weight="bold" className="text-white/60" />
-                        <span className="text-[11px] tracking-[0.25em] uppercase text-white/50">我的 App · {customApps.length}</span>
+                        <span className="text-[11px] tracking-[0.25em] uppercase text-white/50">虚构应用 · {customApps.length}</span>
                     </button>
                 )}
             </div>
@@ -3579,7 +3579,7 @@ ${olderText}
                 <button onClick={() => setPage(0)} className="flex items-center gap-1 text-white/50 text-[12px]">
                     <CaretLeft size={14} weight="bold" /> Home
                 </button>
-                <span className="text-[11px] tracking-[0.3em] uppercase text-white/45">已安装的 App</span>
+                <span className="text-[11px] tracking-[0.3em] uppercase text-white/45">虚构应用</span>
                 <div className="w-12" />
             </div>
             <div className="grid grid-cols-2 gap-3.5">
@@ -3610,7 +3610,7 @@ ${olderText}
                 <button onClick={() => openCustomAppEditor()}
                     className="rounded-[24px] p-4 border border-dashed border-white/15 bg-white/[0.02] flex flex-col items-center justify-center gap-2 active:scale-[0.98] transition min-h-[130px]">
                     <Plus size={24} weight="light" className="text-white/60" />
-                    <span className="text-[11px] tracking-[0.2em] uppercase text-white/50">添加 App</span>
+                    <span className="text-[11px] tracking-[0.2em] uppercase text-white/50">添加虚构应用</span>
                 </button>
             </div>
         </div>
@@ -4007,8 +4007,8 @@ ${olderText}
             })()}
 
             {/* Create App Modal */}
-            <Modal isOpen={showCreateModal} title={editingAppId ? '编辑自定义 App' : '安装自定义 App'} onClose={() => setShowCreateModal(false)}
-                footer={<button onClick={handleCreateCustomApp} disabled={!newAppName.trim() || !newAppPrompt.trim()} className="w-full py-3 bg-violet-500 text-white font-bold rounded-2xl disabled:opacity-40">{editingAppId ? '保存修改' : '安装到桌面'}</button>}>
+            <Modal isOpen={showCreateModal} title={editingAppId ? '编辑虚构应用' : '添加虚构应用'} onClose={() => setShowCreateModal(false)}
+                footer={<button onClick={handleCreateCustomApp} disabled={!newAppName.trim() || !newAppPrompt.trim()} className="w-full py-3 bg-violet-500 text-white font-bold rounded-2xl disabled:opacity-40">{editingAppId ? '保存修改' : '添加到桌面'}</button>}>
                 <div className="space-y-4">
                     <div className="flex gap-4">
                         <div className="w-16 h-16 rounded-2xl flex items-center justify-center text-3xl shadow-md border border-white/10 shrink-0"
@@ -4016,7 +4016,7 @@ ${olderText}
                             {newAppIcon}
                         </div>
                         <div className="flex-1 space-y-2">
-                            <input value={newAppName} onChange={e => setNewAppName(e.target.value)} placeholder="App 名称 (如: 银行)" className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm" />
+                            <input value={newAppName} onChange={e => setNewAppName(e.target.value)} placeholder="应用名称 (如: 银行)" className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm" />
                             <div className="flex gap-2">
                                 <input value={newAppIcon} onChange={e => setNewAppIcon(e.target.value)} placeholder="Emoji" className="w-16 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-center" />
                                 <input type="color" value={newAppColor} onChange={e => setNewAppColor(e.target.value)} className="h-9 flex-1 cursor-pointer rounded-lg bg-transparent" />
@@ -4031,7 +4031,7 @@ ${olderText}
                             placeholder="例如: 显示该用户的存款余额、近期的转账记录以及理财收益。"
                             className="w-full h-24 bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs resize-none"
                         />
-                        <p className="text-[9px] text-slate-400 mt-1">AI 将根据此指令生成该 App 内部的数据。</p>
+                        <p className="text-[9px] text-slate-400 mt-1">AI 将根据此指令生成该应用内部的数据。</p>
                     </div>
                     <div>
                         <label className="text-[10px] font-bold text-slate-400 uppercase block mb-2">界面样板 (UI Style)</label>

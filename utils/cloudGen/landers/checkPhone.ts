@@ -2,7 +2,7 @@
  * 查手机「刷新数据」的代跑落地。
  *
  * 解析、甄别联系人和写库用的是本机那一份（landPhoneAppGeneration）。结果晚到时另外看三件事，不成立就丢弃：
- * 角色还在；自定义 App 没被卸载；等待期间这个 App 没有被另外刷新过。
+ * 角色还在；虚构应用没被卸载；等待期间这个 App 没有被另外刷新过。
  */
 
 import { AppID, type CharacterProfile, type PhoneContact } from '../../../types';

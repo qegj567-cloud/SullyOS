@@ -37,7 +37,7 @@ describe('用途白名单', () => {
     it('认得出的用途换成固定标签，毒药串和原型链上的键都只能报「其他」', async () => {
         const { localGenPurposeLabel } = await boot();
         expect(localGenPurposeLabel('聊天回复')).toBe('私聊');
-        expect(localGenPurposeLabel('生成自定义应用·小红书')).toBe('查手机');
+        expect(localGenPurposeLabel('生成虚构应用·小红书')).toBe('查手机');
         expect(localGenPurposeLabel('事件压缩-二次压缩')).toBe('记忆压缩');
         for (const [purpose, label] of [
             ['情绪评估', '情绪评估'], ['心象翻译', '私聊附带'], ['调阅记忆、联网搜索', '私聊附带'], ['群聊导演回复（工具续写）', '群聊'],
