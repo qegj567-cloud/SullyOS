@@ -5629,6 +5629,26 @@ export const DB = {
           } as CharacterProfile;
       };
 
+      /** 没有补丁的旧媒体包：咨询记录只补图，衣柜贴图要藏品还在，其余整行写入。 */
+      const restoreLegacyMediaAssets = async (rows: any[]) => {
+          const history = rows.find(a => a.id === HELP_HISTORY_KEY);
+          if (history) await restoreMediaAssets(db, [history]);
+          const images = rows.filter(a => closetPictureOwner(a.id));
+          // The ZIP contains assets/* paths. Expand only one small batch, before opening its transaction.
+          for (let i = 0; i < images.length; i += 50) {
+              const batch = images.slice(i, i + 50).map(row => ({ ...row }));
+              await beforeWrite(batch, '系统资源', true);
+              await withStore(STORE_ASSETS, store => {
+                  for (const image of batch) {
+                      if (typeof image.data !== 'string' || image.data.startsWith('assets/')) continue;
+                      const parent = store.get(closetPictureOwner(image.id)!);
+                      parent.onsuccess = () => { if (parent.result) store.put(image); };
+                  }
+              });
+          }
+          await mergeStore(STORE_ASSETS, rows.filter(a => a.id !== HELP_HISTORY_KEY && !isActivityTextAsset(a.id) && !closetPictureOwner(a.id)), '系统资源', true);
+      };
+
       const hasCharacterBackup = !mediaOnly && Array.isArray(data.characters);
 
       section('角色资料', ['characters', 'mediaAssets'], async () => {
@@ -5721,36 +5741,26 @@ export const DB = {
           data.emojiCategories = undefined;
       }, data.emojiCategories?.length || 0);
       section('系统资源', ['assets'], async () => {
-          filterBackupMirror(data.assets?.find(row => row.id === 'ls_mirror_v1'));
-          if (patched) {
-              const rows = (data.assets || []).filter(row => row?.id !== 'ls_mirror_v1');
-              for await (const batch of prepareMessageBatches((async function* () { yield rows; })(), items => beforeWrite(items, '系统资源', true), true, options.backupAssetSize)) {
-                  await restoreMediaAssets(db, batch);
+          const source = data.assets!, total = source.length;
+          // 逐页写，歌曲和录音不同时留在内存里。整合备份的清表和首批写入在同一个事务里。
+          const pages = pendingBackupField(source)?.pages ?? (async function* () { yield source as any[]; });
+          let done = 0, replace = !mediaOnly;
+          for await (const page of pages()) {
+              const count = page.length;
+              filterBackupMirror(page.find(row => row?.id === 'ls_mirror_v1'));
+              if (patched) {
+                  const rows = page.filter(row => row?.id !== 'ls_mirror_v1');
+                  for await (const batch of prepareMessageBatches((async function* () { yield rows; })(), items => beforeWrite(items, '系统资源', true), true, options.backupAssetSize)) {
+                      await restoreMediaAssets(db, batch, readThemeSetting(localStorage));
+                  }
+              } else if (mediaOnly) await restoreLegacyMediaAssets(page);
+              else if (count) {
+                  await putItems(STORE_ASSETS, page.map(withoutPetObservation), '系统资源', true, done, total, replace);
+                  replace = false;
               }
-          } else if (mediaOnly) {
-              const history = data.assets?.find(a => a.id === HELP_HISTORY_KEY);
-              if (history) await withStore(STORE_ASSETS, store => {
-                  const current = store.get(HELP_HISTORY_KEY);
-                  current.onsuccess = () => {
-                      if (current.result) store.put({ id: HELP_HISTORY_KEY, data: restoreHelpMedia(current.result.data, history.data) });
-                  };
-              });
-              const images = (data.assets || []).filter(a => closetPictureOwner(a.id));
-              // The ZIP contains assets/* paths. Expand only one small batch, before
-              // opening its transaction, without retaining decoded pictures in data.assets.
-              for (let i = 0; i < images.length; i += 50) {
-                  const batch = images.slice(i, i + 50).map(row => ({ ...row }));
-                  await beforeWrite(batch, '系统资源', true);
-                  await withStore(STORE_ASSETS, store => {
-                      for (const image of batch) {
-                          if (typeof image.data !== 'string' || image.data.startsWith('assets/')) continue;
-                          const parent = store.get(closetPictureOwner(image.id)!);
-                          parent.onsuccess = () => { if (parent.result) store.put(image); };
-                      }
-                  });
-              }
-              await mergeStore(STORE_ASSETS, (data.assets || []).filter(a => a.id !== HELP_HISTORY_KEY && !isActivityTextAsset(a.id) && !closetPictureOwner(a.id)), '系统资源', true);
-          } else await clearAndAdd(STORE_ASSETS, (data.assets || []).map(withoutPetObservation), '系统资源', true);
+              report('系统资源', 'items', done += count, total);
+          }
+          if (replace) await clearStore(STORE_ASSETS);
           data.assets = undefined;
       }, data.assets?.length || 0);
       section('客服咨询记录', !mediaOnly && ['helpDeskHistory'], async () => {

@@ -28,8 +28,11 @@ export const isBackupImage = (value: string): boolean =>
 export const isBackupMedia = (value: unknown): value is string | Blob => typeof value === 'string' ? isBackupImage(value) : value instanceof Blob;
 /** 文字备份在原位置留下的空位：字符串留空串，二进制留 null。 */
 export const emptiedMedia = (value: string | Blob): '' | null => typeof value === 'string' ? '' : null;
-/** current 是不是文字备份把 saved 这一份置空后留下的空位。媒体备份只往这样的位置填。 */
-export const isEmptiedMedia = (current: unknown, saved: string | Blob): boolean => current === emptiedMedia(saved);
+/**
+ * current 是不是一个空位，能不能把备份里的 saved 填进去。图片字符串只认空串；备份里是二进制、本机这里不是，就没有可用的内容：
+ * 可能是文字备份留下的 null，也可能是旧版本恢复时留下的空对象或文件标记。
+ */
+export const isEmptiedMedia = (current: unknown, saved: string | Blob): boolean => typeof saved === 'string' ? current === '' : !(current instanceof Blob);
 
 /** 文字备份逐字段剥图；嵌套的通讯录、完整聊天原文、话题盒都必须保留。 */
 export function stripBackupImages(obj: any): any {

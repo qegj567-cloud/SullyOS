@@ -5,7 +5,6 @@ import { ANDROID_BACKUP_SHARE_KEY, BACKUP_REMINDER_KEY, restoreBackupReminder } 
 import { isPlainBackupMessage, patchRowsInPlace, restoreGalleryMedia, restoreMessageMedia } from './backupMessageRows';
 import { isUnreadableRecordError } from './characterSafetySnapshots';
 import { isLargeValueReadError } from './indexedDbRead';
-import { calibratedDeliveryPrefix } from './chatDeliveryReceipts';
 import { hashBlob, dataUrlToBlob, blobToDataUrl } from '@rei-standard/blob-store';
 import { DB, customAppDataRange, openSpaceDB } from './db';
 import { mergeRestoredCustomAppIcon, remapMigratedCustomAppWrites, sanitizeRestoredCustomApps } from './customApps/restoredApps';
@@ -35,7 +34,7 @@ import type { Emoji, OSTheme } from '../types';
 import { collectBlobRefs } from './backupBlobs';
 import { emptiedMedia, isBackupMedia } from './backupExport';
 import { indexSizeMatches } from './blobBytes';
-import { emptyThemeAsset, isTextAsset, mayBeTextAsset, readThemeSetting, restoreMediaAssets } from './backupMediaAssets';
+import { emptyThemeAsset, isProgressAsset, isTextAsset, mayBeTextAsset, readThemeSetting, restoreMediaAssets } from './backupMediaAssets';
 import { addOrFill, applyImagePatches, applyLocalImagePatches, createPatchReport, imagePatch, logPatchReport, isImagePatchStore, localImagePatches, type ImagePatch } from './backupImagePatch';
 import { createDamagedPictureGuard, assertBackupStillReadable, BackupCorruptError } from './backupFormat';
 import { spaceDisplayName, listUserSpaces, SESSION_SPACE_ID, readSpaceLocal, writeSpaceLocal, rawSpaceStorage, isSharedSpaceKey, saveUserSpaces, sharedSettingForBackup, createSpaceStorage, prepareUserSpaceRestore, assertUserSpaceAvailable, isUserSpaceDeleted, isUserSpaceDeleting, storageKeys, type UserSpace } from './userSpaces';
@@ -113,7 +112,7 @@ export async function mapOpaqueRow(store: string, row: any, map: (value: any) =>
     for (const field of fields) mapped[field] = await map(row[field]);
     return mapped;
 }
-const mediaAsset = (id: string) => !id.startsWith(calibratedDeliveryPrefix) && (id === 'friend_feed_v1' || !isActivityTextAsset(id));
+const mediaAsset = (id: string) => !isProgressAsset(id) && (id === 'friend_feed_v1' || !isActivityTextAsset(id));
 // 设置键默认进备份，只有这里登记的本机状态不带：漏带一个键，用户以为备份是全的，丢了就找不回；多带一个本机状态只是要排除一次。
 // 导入中标记（(im|ex)port.*progress）、各项长任务的中断留痕（taskTrace.ts 的 isTaskTraceKey）、
 // 云端生成和门牌整理的在飞登记（cloudGen/types.ts 的 isCloudGenStorageKey）和本机生成的在飞标记（localGenInterruption.ts）都是本机进度，不进备份。
@@ -1339,7 +1338,7 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                 timing.unpackMs += performance.now() - since; since = performance.now();
                 if (rows.length) {
                     if (patched && store === 'assets') {
-                        await retry(() => restoreMediaAssets(storage, rows));
+                        await retry(() => restoreMediaAssets(storage, rows, view && readThemeSetting(view)));
                     } else if (patched && store === 'collab_assets') {
                         await retry(() => patchRowsInPlace(storage, table, rows, row => row.id, addOrFill));
                     } else if (mediaOnly && store === 'bank_data') {

@@ -66,7 +66,7 @@ import { buildMalformedImageDiagnostics, extractImagesInPlace, deepCloneForExpor
 import { isBlobRef, getBlobForRef, restoreBlobRef, migrateDataUrlToRef, migrateAppearancePresetBlobRefs, migrateThemeWidgetImages, stripInlineThemeWidgetImages, migrateChatThemeBlobRefs, resolveBlobRefsDeep, resolveRefToDataUrl, BLOBREF_PREFIX, deleteBlobRefIfUnreferenced } from '../utils/blobRef';
 import { resolveBlobRefsInRequestBody } from '../utils/apiBlobRefs';
 import { applyLocalImagePatches, createPatchReport, imagePatch, isImagePatchStore, localImagePatches, logPatchReport } from '../utils/backupImagePatch';
-import { isSettingsAsset, isTextAsset, mayBeTextAsset } from '../utils/backupMediaAssets';
+import { isProgressAsset, isSettingsAsset, isTextAsset, mayBeTextAsset } from '../utils/backupMediaAssets';
 import { indexSizeMatches } from '../utils/blobBytes';
 import { planSpaceRestore, spaceAfterRestore, type BackupRestorePlan } from '../utils/backupRestorePlan';
 import { createRestoreImageCache, collectBlobRefs, writeBlobsToZip, readBlobsIndex, restoreBlobsFromZip, restoreAssetFilesInPlace } from '../utils/backupBlobs';
@@ -88,7 +88,7 @@ import { exportStoryTheaterAppearanceSetting, restoreStoryTheaterAppearanceSetti
 import { createV2ArrayFieldWriter, writeV2Backup, openLegacyBackup, pendingBackupField, readBackupField, loadAllBackupFields, createDamagedPictureGuard, detectBackupFileKind, isMediaOnlyBackup, isZipFile, readBackupSummary, type BackupManifest, type ZipFileWriter, type ZipFileReader } from '../utils/backupFormat';
 import type { BackupZipReader } from '../utils/backupZipReader';
 import {createImportProgress} from '../utils/backupImportProgress';
-import { externalizeVoiceMessageBlob, restoreVoiceMessageBlobs, mayIncludeVoiceAsset, shouldIncludeVoiceRelatedAssetInBackup } from '../utils/voiceMessageBackup';
+import { checkVoiceMessageBlobs, externalizeVoiceMessageBlob, restoreVoiceMessageBlobs, voiceRowBytes, mayIncludeVoiceAsset, shouldIncludeVoiceRelatedAssetInBackup } from '../utils/voiceMessageBackup';
 import { ensureCompanionVoiceAssetIdsForBackup, isCompanionVoiceAssetId } from '../utils/companionVoiceAssets';
 import { collectCharacterCompanionVoiceAssetIds } from '../utils/companionPresets';
 import { invalidateVectorCompactScan } from '../utils/memoryPalace/db';
@@ -5375,7 +5375,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               if (mode === 'media_only' && typeof id === 'string' && isActivityTextAsset(id)) return false;
               if (typeof id !== 'string') return true;
               if (mode === 'text_only') return mayBeTextAsset(id) && id !== 'friend_feed_v1';
-              return !isSettingsAsset(id) && mayIncludeVoiceAsset(id, true)
+              // 整合包的界面设置在主题、图标等字段里；媒体包按行带，本机没有时整行补上
+              return (mode === 'media_only' ? !isProgressAsset(id) : !isSettingsAsset(id)) && mayIncludeVoiceAsset(id, true)
                   && (!isCompanionVoiceAssetId(id) || companionVoiceAssetIdsForBackup.has(id));
           };
 
@@ -5884,12 +5885,13 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                               5 + 23 * (fraction ?? idx / Math.max(1, total)),
                               { current: `分片 ${field}` });
                       },
-                      // 收藏语音的字节在 JSON 之外：assets 每次读出都把标记换回 Blob。
-                      // 校验阶段就会读一遍，缺文件或被截断在写库前中止。
+                      // 收藏语音和歌曲的字节在 JSON 之外。校验阶段逐份核对后丢掉，缺文件或被截断在写库前中止；
+                      // 写库时按批把标记换回 Blob，内存里只有一批。
+                      rowBytes: voiceRowBytes,
                       onFieldReadFor: 'assets',
-                      onFieldRead: async (field, rows) => {
+                      onFieldRead: async (field, rows, checking) => {
                           if (field === 'assets') {
-                              await restoreVoiceMessageBlobs(rows, async path => loadedZip.file(path)?.async('uint8array') ?? null);
+                              await (checking ? checkVoiceMessageBlobs : restoreVoiceMessageBlobs)(rows, async path => loadedZip.file(path)?.async('uint8array') ?? null);
                           }
                       },
                   }) as FullBackupData;

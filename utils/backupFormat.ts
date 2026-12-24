@@ -354,6 +354,7 @@ export async function writeV2Backup(
     return manifest;
 }
 
+const HOOKED_BATCH_BYTES = 4 * 1024 * 1024;
 export interface AssembleV2Options {
     onVectorVerifyProgress?: (done: number, total: number) => void;
     /** React 端传让出主线程的函数；测试端可不传 */
@@ -362,7 +363,9 @@ export interface AssembleV2Options {
     onShardProgress?: (field: string, fieldIndex: number, fieldTotal: number, fraction?: number) => void;
     onVerifyRows?: (field: string, done: number, total: number, fraction: number) => void;
     /** 每读出一个数组字段都过一遍（写库前校验时一次，真正用到时再一次），可就地改写；抛错即中止 */
-    onFieldRead?: (field: string, rows: any[]) => Promise<void> | void;
+    onFieldRead?: (field: string, rows: any[], checking: boolean) => Promise<void> | void;
+    /** onFieldReadFor 的字段一行处理完要占多少字节。给了就按它把一页再分批，每批单独处理。 */
+    rowBytes?: (row: any) => number;
     /** 指定钩子使用的字段，其余字段可以直接逐页消费。 */
     onFieldReadFor?: string;
 }
@@ -511,12 +514,25 @@ async function openV2Backup(
     }
     const needsHook = (field: string) => !!options.onFieldRead && (!options.onFieldReadFor || options.onFieldReadFor === field);
     const streamField = (field: string) => (field === 'memoryNodes' || field === 'memoryLinks' || field === 'messages' || field === 'imagePatches') && !needsHook(field);
+    const rowBytes = options.rowBytes ?? (() => 0);
+    /** 钩子处理的字段逐页读：校验时只核对，取用时处理完一批才给出一批，内存里只有这一批。 */
+    async function* readHookedPages(field: string, checking: boolean): AsyncGenerator<any[]> {
+        for await (const page of readPages(field)) {
+            while (page.length) {
+                let end = 1, bytes = rowBytes(page[0]);
+                while (end < page.length && (bytes += rowBytes(page[end])) <= HOOKED_BATCH_BYTES) end++;
+                const rows = page.splice(0, end); // 从页里取走，处理完的行不再被整页拖着
+                await options.onFieldRead!(field, rows, checking);
+                yield rows;
+            }
+        }
+    }
     const readField = async (field: string): Promise<any[]> => {
         const arr: any[] = [];
         for await (const chunk of readPages(field)) {
             for (const item of chunk) arr.push(item);
         }
-        if (needsHook(field)) await options.onFieldRead!(field, arr);
+        if (needsHook(field)) await options.onFieldRead!(field, arr, false);
         return arr;
     };
 
@@ -564,7 +580,7 @@ async function openV2Backup(
             }
             return { memoryId: e.memoryId, charId: e.charId, dimensions: e.dimensions, model: e.model, vector };
         });
-        if (needsHook('memoryVectors')) await options.onFieldRead!('memoryVectors', vectors);
+        if (needsHook('memoryVectors')) await options.onFieldRead!('memoryVectors', vectors, false);
         return vectors;
     };
 
@@ -598,7 +614,7 @@ async function openV2Backup(
             }
             if (ordered) orderedFields.add(field);
         } else {
-            await readField(field);
+            for await (const _ of readHookedPages(field, true)) { /* 核对完就丢 */ }
         }
         verifiedWeight += weight;
         if (weight) options.onShardProgress?.(field, fi, fields.length, verifiedWeight / verifyTotal);
@@ -623,7 +639,8 @@ async function openV2Backup(
     // 没有分片的字段就是空数组，不用占位。
     for (const field of fields) {
         data[field] = stores[field].parts > 0 ? createPendingField(field, stores[field].count, () => readField(field),
-            streamField(field) || (field === 'galleryImages' && !needsHook(field)) ? () => readPages(field) : undefined,
+            options.onFieldReadFor === field && needsHook(field) ? () => readHookedPages(field, false)
+                : streamField(field) || (field === 'galleryImages' && !needsHook(field)) ? () => readPages(field) : undefined,
             orderedFields.has(field)) : [];
     }
     if (vectorsMeta) data.memoryVectors = createPendingField('memoryVectors', vectorsMeta.count, async () => {
@@ -657,7 +674,7 @@ export async function openLegacyBackup(zip: ZipFileReader, options: AssembleV2Op
     const data = JSON.parse(await dataFile.async('string'));
     if (data && typeof data === 'object') {
         for (const [field, rows] of Object.entries(data)) {
-            if (Array.isArray(rows) && (!options.onFieldReadFor || options.onFieldReadFor === field)) await options.onFieldRead?.(field, rows);
+            if (Array.isArray(rows) && (!options.onFieldReadFor || options.onFieldReadFor === field)) await options.onFieldRead?.(field, rows, false);
         }
     }
     return data;

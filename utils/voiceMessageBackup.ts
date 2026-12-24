@@ -15,8 +15,8 @@ import { isCompanionVoiceAssetId } from './companionVoiceAssets';
 
 export const VOICE_MESSAGE_ASSET_PREFIX = 'voice_msg_';
 export const VOICE_BACKUP_DIR = 'assets/voice-favorites';
-/** 其他直接存着二进制的行，如生成的歌曲。 */
-export const ASSET_BLOB_BACKUP_DIR = 'assets/asset-blobs';
+/** 其他直接存着二进制的行，如生成的歌曲。不放在 assets/ 下：旧版本会把那里的路径都当图片展开。 */
+export const ASSET_BLOB_BACKUP_DIR = 'asset-blobs';
 export const COMPANION_VOICE_BACKUP_DIR = 'assets/companion-voices';
 const LEGACY_VOICE_BACKUP_DIR = 'assets/chat-voices';
 export const VOICE_BACKUP_MARKER = '__sullyChatVoiceBlobV1';
@@ -137,6 +137,14 @@ export async function externalizeVoiceMessageBlobs(
         written++;
     }
     return written;
+}
+
+/** 一行还原后要占的字节数，恢复按它分批。 */
+export const voiceRowBytes = (row: any): number => isVoiceBackupBlobMarker(row?.data?.blob) ? row.data.blob.size : 0;
+
+/** 写库前核对语音和歌曲文件：都在、CRC 和大小相符，读完一份就丢，不留在内存里。 */
+export async function checkVoiceMessageBlobs(rows: readonly any[], readFile: ReadBinaryFile): Promise<void> {
+    for (const row of rows) if (isVoiceBackupBlobMarker(row?.data?.blob)) await restoreVoiceMessageBlobs([{ ...row, data: { ...row.data } }], readFile);
 }
 
 /** Restore ZIP-backed markers to real Blobs before IndexedDB import begins. */

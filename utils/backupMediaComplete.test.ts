@@ -5,17 +5,20 @@
 import { Blob as NodeBlob, File as NodeFile } from 'node:buffer';
 import JSZip from 'jszip';
 import { createElement } from 'react';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OSProvider, useOS } from '../context/OSContext';
 import { openCollaborationSpace } from '../features/collaboration/store';
 import { collectBlobRefs } from './backupBlobs';
 import { IMAGE_PATCH_EXEMPT, IMAGE_PATCH_IDENTITY, isImagePatchStore, pickImages } from './backupImagePatch';
+import { pendingBackupField } from './backupFormat';
 import { openBackupZip } from './backupZipReader';
 import { getBlobForRef } from './blobRef';
 import { emptyFriendFeed } from './friendFeed';
 import { defaultFriendFeedSettings, resolveFriendFeedSettings } from './friendFeedSettings';
-import { openSpaceDB } from './db';
+import { DB, openSpaceDB } from './db';
 import { putSharedImage } from './spaceAssets';
 import { exportUserSpaces, importUserSpaces } from './userSpaceBackup';
 import { commitSpaceRows, readSpaceRow, readSpaceStore } from './userSpaceData';
@@ -334,7 +337,7 @@ it.each([
     expect(await mismatches(seeded, bytes, true)).toEqual([]);
 });
 
-it('更早的多用户文字备份给附件和歌曲留下的空行，媒体备份能补上', async () => {
+it('以前恢复时留下的没有内容的歌曲和附件，媒体备份能补上；内容还在的不动', async () => {
     const [main, collab] = [await openSpaceDB('default'), await openCollaborationSpace('default')];
     const song = { id: 'ace_step_song_old', data: { blob: new Blob(['歌曲'], { type: 'audio/mpeg' }), mimeType: 'audio/mpeg' } }, attachment = { id: 'file', createdAt: 1, blob: new Blob(['附件'], { type: 'text/plain' }) };
     for (const format of ['单用户', '多用户'] as const) {
@@ -343,29 +346,116 @@ it('更早的多用户文字备份给附件和歌曲留下的空行，媒体备�
         await commitSpaceRows(main, { assets: [song] });
         await commitSpaceRows(collab, { assets: [attachment] });
         const media = await (await transfer(format)).pack('media_only');
-        await commitSpaceRows(main, { assets: [{ ...song, data: { ...song.data, blob: null } }] });
-        await commitSpaceRows(collab, { assets: [{ ...attachment, blob: null }] });
+        for (const left of [null, {}, { __sullyChatVoiceBlobV1: true, path: 'assets/a.mp3', mimeType: 'audio/mpeg', size: 6 }]) {
+            await commitSpaceRows(main, { assets: [{ ...song, data: { ...song.data, blob: left } }] });
+            await commitSpaceRows(collab, { assets: [{ ...attachment, blob: left }] });
+            await (await transfer(format)).restore(media);
+            expect(await plain(await readSpaceRow(main, 'assets', song.id)), `${format} ${JSON.stringify(left)}`).toEqual(await plain(song));
+            expect(await plain(await readSpaceRow(collab, 'assets', attachment.id)), `${format} ${JSON.stringify(left)}`).toEqual(await plain(attachment));
+        }
+        const other = { ...song, data: { ...song.data, blob: new Blob(['换过的歌'], { type: 'audio/mpeg' }) } };
+        await commitSpaceRows(main, { assets: [other] });
         await (await transfer(format)).restore(media);
-        expect(await plain(await readSpaceRow(main, 'assets', song.id)), format).toEqual(await plain(song));
-        expect(await plain(await readSpaceRow(collab, 'assets', attachment.id)), format).toEqual(await plain(attachment));
+        expect(await plain(await readSpaceRow(main, 'assets', song.id)), format).toEqual(await plain(other));
     }
 });
 
-it.each(['单用户', '多用户'] as const)('%s：文字备份会带走的应用记录，删掉后不被媒体备份重新建出来', async format => {
-    useCatalog(format);
-    const db = await openSpaceDB('default');
-    const rows = [{ id: 'mp_hwm_v1_c', data: { value: 7 } }, { id: 'wallpaper_user_backup', data: await stored() }, { id: 'pixel_char_c', data: await stored() }];
-    await commitSpaceRows(db, { assets: rows });
-    const { pack, restore } = await transfer(format);
-    const text = await pack('text_only'), media = await pack('media_only');
-    await wipe();
-    useCatalog(format);
-    await restore(media);
-    for (const { id } of rows) expect(await readSpaceRow(db, 'assets', id), id).toBeUndefined();
-    await restore(text);
-    await restore(media);
-    for (const row of rows) expect(await readSpaceRow(db, 'assets', row.id), row.id).toEqual(row);
+/** 从文字包里去掉应用数据表的文字行，得到加这个字段之前导出的文字包。 */
+async function withoutTextAssets(file: File) {
+    const zip = await JSZip.loadAsync(Buffer.from(await file.arrayBuffer()).toString('binary'));
+    const manifest = JSON.parse(await zip.file('manifest.json')!.async('string'));
+    expect(manifest.stores.textAssets.count).toBeGreaterThan(0);
+    delete manifest.stores.textAssets;
+    zip.file('manifest.json', JSON.stringify(manifest));
+    return new File([await zip.generateAsync({ type: 'uint8array' })], file.name);
+}
+
+describe.each(['单用户', '多用户'] as const)('应用数据表的行 · %s', format => {
+    it('只导媒体备份也能搬走美化作品和素材，处理进度不带', async () => {
+        useCatalog(format);
+        const db = await openSpaceDB('default');
+        const rows = [
+            { id: 'decoration_slots_c', data: JSON.stringify([{ id: 'slot', css: '.a{}' }]) }, { id: 'beauty_source_c', data: JSON.stringify({ code: 'X' }) }, { id: 'chrome_css_presets', data: [{ name: 'p', code: '.b{}' }] },
+            { id: 'wallpaper_user_backup', data: await stored() }, { id: 'pixel_char_c', data: await stored() }, { id: 'wallpaper', data: await stored() },
+            { id: 'appearance_preset_p', data: JSON.stringify({ id: 'p', name: '预设', createdAt: 1, theme: { image: await stored() } }) },
+        ];
+        const progress = [{ id: 'mp_hwm_v1_c', data: { value: 7 } }, { id: 'home_policy_c', data: '{"a":1}' }, { id: 'chat_calibrated_delivery:c', data: { sent: 1 } }];
+        const bytes = await readFiles(rows);
+        await commitSpaceRows(db, { assets: [...rows, ...progress] });
+        const { pack, restore } = await transfer(format);
+        const text = await pack('text_only'), media = await pack('media_only');
+        const read = (id: string) => readSpaceRow(db, 'assets', id);
+
+        await wipe();
+        useCatalog(format);
+        await restore(media);
+        for (const row of rows) expect(await read(row.id), row.id).toEqual(row);
+        for (const { id } of progress) expect(await read(id), id).toBeUndefined();
+        for (const [ref, content] of bytes) expect(await (await getBlobForRef(ref))?.text()).toBe(content);
+
+        // 文字备份带进度，之后的媒体备份不碰它；本机改过的行也不动。
+        await wipe();
+        useCatalog(format);
+        await restore(text);
+        const changed = { id: 'decoration_slots_c', data: '[]' };
+        await commitSpaceRows(db, { assets: [changed] });
+        await restore(media);
+        for (const row of [...rows.slice(1), ...progress, changed]) expect(await read(row.id), row.id).toEqual(row);
+
+        if (format === '多用户') return;
+        await wipe();
+        await restore(await withoutTextAssets(text));
+        await restore(media);
+        for (const row of rows) expect(await read(row.id), row.id).toEqual(row);
+    });
 });
+
+it('恢复歌曲：校验和写库时都不把整批内容留在内存里', async () => {
+    const { pack, restore } = await transfer('单用户'), db = await openSpaceDB('default');
+    const size = 3 * 1024 * 1024, ids = [0, 1, 2, 3].map(index => `ace_step_song_${index}`);
+    await commitSpaceRows(db, { assets: ids.map((id, index) => ({ id, data: { title: id, blob: new Blob([new Uint8Array(size).fill(index + 1)], { type: 'audio/mpeg' }) } })) });
+    const file = await pack('full');
+    // 旧版本把 assets/ 下的路径都当图片展开，歌曲不能放在那里。
+    const names = Object.keys((await JSZip.loadAsync(Buffer.from(await file.arrayBuffer()).toString('binary'))).files).filter(name => name.includes('asset-blobs/') && !name.endsWith('/'));
+    expect(names).toHaveLength(ids.length);
+    expect(names.filter(name => name.startsWith('assets/'))).toEqual([]);
+    await wipe();
+
+    // 每还原一首就回收一次内存，数一数之前的还有几首活着。
+    setFlagsFromString('--expose_gc');
+    const collect = runInNewContext('gc') as () => void;
+    let songs: WeakRef<Blob>[] = [], alive = 0, events: string[] = [];
+    vi.stubGlobal('Blob', class extends NodeBlob {
+        constructor(...args: ConstructorParameters<typeof NodeBlob>) {
+            super(...args);
+            if (this.size !== size) return;
+            collect();
+            alive = Math.max(alive, 1 + songs.filter(song => song.deref()).length);
+            songs.push(new WeakRef(this as unknown as Blob));
+            events.push('读');
+        }
+        static [Symbol.hasInstance](value: unknown) { return NodeBlob[Symbol.hasInstance](value); }
+    });
+    const stage = () => { const seen = { read: songs.length, alive }; songs = []; alive = 0; events = []; return seen; };
+    const put = IDBObjectStore.prototype.put, write = DB.importFullData;
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...args) { if (ids.includes(args[0]?.id)) events.push('写'); return put.apply(this, args); });
+    vi.spyOn(DB, 'importFullData').mockImplementation(async (data, options) => {
+        const checking = stage();
+        expect(checking.read).toBe(ids.length);
+        expect(checking.alive, '校验').toBeLessThanOrEqual(2);
+        // 模拟的数据库会留着写进去的值，驻留份数在写库前单独翻一遍来量。
+        for await (const _ of pendingBackupField((data as any).assets)!.pages!()) { /* 只取不写 */ }
+        expect(stage().alive, '取用').toBeLessThanOrEqual(2);
+        await write.call(DB, data, options);
+        expect(events).toEqual(ids.flatMap(() => ['读', '写']));
+    });
+    await restore(file).finally(() => vi.restoreAllMocks());
+
+    for (const [index, id] of ids.entries()) {
+        const song = (await readSpaceRow(db, 'assets', id))!.data;
+        expect([song.title, song.blob.size, new Uint8Array(await song.blob.arrayBuffer())[size - 1]]).toEqual([id, size, index + 1]);
+    }
+}, 60_000);
 
 it('恢复时会补编号和默认值的数组仍能补图', async () => {
     const db = await openSpaceDB('default'), room = await stored();
