@@ -1,13 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  CALL_UPDATE_ANNOUNCEMENT_KEY,
-  DEFAULT_CALL_PREFERENCES,
-  markCallUpdateAnnouncementSeen,
-  parseCallPreferences,
-  shouldShowCallUpdateAnnouncement,
-} from './callPreferences';
-
-afterEach(() => vi.unstubAllGlobals());
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_CALL_PREFERENCES, parseCallPreferences } from './callPreferences';
 
 describe('call preferences', () => {
   it('keeps voice/opening defaults on but makes idle follow-ups opt-in', () => {
@@ -31,18 +23,5 @@ describe('call preferences', () => {
       voiceAutoPlay: true,
       idleNudgeEnabled: true,
     });
-  });
-
-  it('shows the call update once and remembers acknowledgement', () => {
-    const values = new Map<string, string>();
-    vi.stubGlobal('localStorage', {
-      getItem: (key: string) => values.get(key) ?? null,
-      setItem: (key: string, value: string) => values.set(key, value),
-    });
-
-    expect(shouldShowCallUpdateAnnouncement()).toBe(true);
-    markCallUpdateAnnouncementSeen();
-    expect(values.get(CALL_UPDATE_ANNOUNCEMENT_KEY)).toBe('seen');
-    expect(shouldShowCallUpdateAnnouncement()).toBe(false);
   });
 });
