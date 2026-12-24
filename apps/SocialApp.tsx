@@ -616,7 +616,7 @@ ${buildSparkCommentHistory(post)}
         setSharing(null);
         try {
             if (kind === 'post' && selectedPost) {
-                const content = sparkPostShareText(selectedPost, name => name === socialProfile.name ? `${name} (用户)` : name);
+                const content = sparkPostShareText(selectedPost, socialProfile.name);
                 await DB.saveMessage({ ...address, role: 'user', type: 'social_card', content, metadata: { post: selectedPost } });
                 trackEvent('分享帖子到聊天', { 对象: target });
             } else if (kind === 'profile') {

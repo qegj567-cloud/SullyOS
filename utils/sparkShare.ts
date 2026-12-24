@@ -29,8 +29,20 @@ export const sparkProfileShareText = (share: SparkProfileShare): string => [
     SPARK_PROFILE_STATS.map(([key, label]) => `${label}: ${share[key]}`).join(' | '),
 ].join('\n');
 
-/** 帖子卡片的正文。tagAuthor 给楼主和评论者的名字补身份：私聊认角色自己的马甲，群聊只标用户。 */
-export function sparkPostShareText(post: Partial<SocialPost>, tagAuthor: (name: string) => string): string {
-    const comments = (post.comments || []).map(comment => `${tagAuthor(comment.authorName)}: ${comment.content}`).join(' | ');
-    return `[用户分享了 Spark 笔记]\n楼主: ${tagAuthor(post.authorName || '路人')}\n标题: ${post.title}\n内容: ${post.content}\n热评: ${comments}`;
+/** 楼主或评论者是不是用户本人。早期帖子没有 authorType，比对名字。 */
+export const isSparkUserAuthor = (author: { authorName?: string; authorType?: string }, userName: string): boolean =>
+    author.authorType ? author.authorType === 'user' : author.authorName === userName;
+
+/**
+ * 帖子卡片的正文，楼主和评论者里的用户本人带标注。
+ * myHandles 是读这段文字的角色自己的马甲，只有私聊传；群聊由全体成员共用，不标马甲。
+ */
+export function sparkPostShareText(post: Partial<SocialPost>, userName: string, myHandles: readonly string[] = []): string {
+    const tag = (author: { authorName?: string; authorType?: string }) => {
+        const name = author.authorName || '路人';
+        if (myHandles.includes(name)) return `${name} (你自己的马甲)`;
+        return isSparkUserAuthor(author, userName) ? `${name} (用户)` : name;
+    };
+    const comments = (post.comments || []).map(comment => `${tag(comment)}: ${comment.content}`).join(' | ');
+    return `[用户分享了 Spark 笔记]\n楼主: ${tag(post)}\n标题: ${post.title}\n内容: ${post.content}\n热评: ${comments}`;
 }

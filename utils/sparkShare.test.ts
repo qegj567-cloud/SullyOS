@@ -17,6 +17,7 @@ import { putImageBlob, isBlobRef } from './blobRef';
 import { ChatPrompts } from './chatPrompts';
 import { chatPreviewText } from './chatPreviewText';
 import { searchableChatMessageText } from './chatMessageSearch';
+import { buildReplySnapshotContent } from './applyAssistantPostProcessing';
 import { normalizeMessageContent } from './messageFormat';
 import { buildGroupHistoryBlock } from './groupChat/prompts';
 import { messageLogText } from './groupChat/format';
@@ -149,7 +150,15 @@ describe('从 Spark 分享到聊天', () => {
         const messages = await DB.getGroupMessages(group.id);
         expect(messages[0]).toMatchObject({ type: 'social_card', metadata: { post: { id: 'p1' } } });
         const { text } = buildGroupHistoryBlock(messages, [charA, charB], [], '小明', 3, { hideTimestamps: true });
-        expect(text).toBe('用户: [用户分享了 Spark 笔记]\n楼主: 晚风 (用户)\n标题: 傍晚\n内容: 今天的云很低\n热评: 路过的猫: 好看');
+        const shared = '[用户分享了 Spark 笔记]\n楼主: 晚风 (用户)\n标题: 傍晚\n内容: 今天的云很低\n热评: 路过的猫: 好看';
+        expect(text).toBe('用户: ' + shared);
+        // 同一张卡片在私聊里：系统里的名字是「小明」，仍认得出楼主是用户；角色自己的马甲另有标注
+        const read = () => ChatPrompts.buildMessageHistory([{ ...messages[0], charId: 'char-a', groupId: undefined }], 50, { ...charA, timeAwarenessEnabled: false }, user, []).apiMessages[0].content;
+        localStorage.setItem('spark_char_handles', '{}');
+        expect(read()).toContain(shared + '\n(注意：这条 Spark 笔记是用户本人发的。)');
+        localStorage.setItem('spark_char_handles', JSON.stringify({ 'char-a': [{ id: 'x', handle: '路过的猫' }] }));
+        expect(read()).toContain('热评: 路过的猫 (你自己的马甲): 好看');
+        expect(buildReplySnapshotContent(messages[0])).toBe('[分享帖子]');
     });
 });
 
@@ -183,6 +192,7 @@ describe('主页卡片在聊天里', () => {
         for (const text of ['晚风', 'Spark 号：10240816', '收集傍晚的云', '86', '12.5k', '8902']) expect(markup).toContain(text);
         expect(markup).not.toContain('用户分享了');
         expect(chatPreviewText(card)).toBe('[分享 Spark 主页]');
+        expect(buildReplySnapshotContent(card)).toBe('[分享 Spark 主页]');
         expect(searchableChatMessageText(card)).toBe('晚风 10240816 收集傍晚的云');
     });
 });
