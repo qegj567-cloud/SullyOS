@@ -1138,16 +1138,16 @@ const DateSession: React.FC<DateSessionProps> = ({
                             语音{voiceEnabled ? (voiceLang ? ` · ${voiceLanguageLabel(voiceLang)}` : ' · 开') : ' · 关'}
                         </button>
                         {voiceEnabled && showVoiceLangPicker && (
-                            <div className="flex flex-wrap justify-end gap-1 max-w-[200px] animate-fade-in">
-                                <p className="w-full text-right text-[10px] leading-relaxed text-white/70">语种用于新回复；旧台词没有对应译文时朗读原文。已生成的语音可直接重播。</p>
+                            <div className="flex flex-wrap justify-end gap-2 max-w-[240px] short:pr-1 animate-fade-in">
+                                <p className="w-full rounded-xl bg-black/50 px-3 py-2 text-xs leading-relaxed text-white/90">语种用于新回复；旧台词没有对应译文时朗读原文。已生成的语音可直接重播。</p>
                                 {VOICE_LANGUAGE_OPTIONS.map(opt => (
                                     <button key={opt.value} onClick={() => { updateCharacter(char.id, { dateVoiceLang: opt.value }); trackEvent('设置见面语音语种', { 语种: voiceLanguageAnalyticsValue(opt.value) }); setShowVoiceLangPicker(false); }}
-                                        className={`h-7 px-2.5 rounded-full text-[10px] font-bold transition-all active:scale-95 whitespace-nowrap ${voiceLang === opt.value ? 'bg-white/30 text-white shadow-md' : 'bg-black/30 backdrop-blur-md text-white/60 border border-white/10'}`}>
+                                        className={`relative before:absolute before:content-[''] h-7 px-2.5 rounded-full text-xs font-bold transition-all active:scale-95 whitespace-nowrap ${voiceLang === opt.value ? 'before:-inset-1 bg-white/30 text-white shadow-md' : 'before:-inset-[5px] bg-black/50 backdrop-blur-md text-white/90 border border-white/10'}`}>
                                         {opt.label}
                                     </button>
                                 ))}
                                 <button onClick={() => { updateCharacter(char.id, { dateVoiceEnabled: false }); setShowVoiceLangPicker(false); addToast('语音已关闭', 'info'); }}
-                                    className="h-7 px-2.5 rounded-full text-[10px] font-bold transition-all active:scale-95 whitespace-nowrap bg-red-500/50 text-white border border-red-300/40 shadow-md">
+                                    className="relative before:absolute before:-inset-[5px] before:content-[''] h-7 px-2.5 rounded-full text-xs font-bold transition-all active:scale-95 whitespace-nowrap bg-red-500/50 text-white border border-red-300/40 shadow-md">
                                     关闭语音
                                 </button>
                             </div>
@@ -1339,7 +1339,7 @@ const DateSession: React.FC<DateSessionProps> = ({
                                                                 onTouchEnd={endDateVoiceLongPress}
                                                                 onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); void openDateVoiceFavorite(voiceTarget); }}
                                                                 title="播放；长按可收藏"
-                                                                className={`shrink-0 mt-2 w-7 h-7 rounded-full flex items-center justify-center transition-all active:scale-90 select-none ${
+                                                                className={`relative before:absolute before:-inset-1.5 before:content-[''] shrink-0 mt-2 w-7 h-7 rounded-full flex items-center justify-center transition-all active:scale-90 select-none ${
                                                                     novelPlayingId === lineKey
                                                                         ? (lightReading ? 'bg-emerald-100 text-emerald-600' : 'bg-emerald-500/20 text-emerald-300')
                                                                         : (lightReading ? 'bg-stone-100 text-stone-400 hover:bg-stone-200' : 'bg-white/5 text-white/40 hover:bg-white/10')
@@ -1416,7 +1416,7 @@ const DateSession: React.FC<DateSessionProps> = ({
                                             onTouchEnd={endDateVoiceLongPress}
                                             onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); void openDateVoiceFavorite(resolveCurrentDateVoiceTarget()); }}
                                             title="播放；长按可收藏"
-                                            className={`w-6 h-6 rounded-full flex items-center justify-center transition-all active:scale-90 ${dateVoicePlaying ? 'bg-white/30 text-white/90' : 'bg-white/10 text-white/40 hover:bg-white/20'}`}
+                                            className={`relative before:absolute before:-inset-2 before:content-[''] w-6 h-6 rounded-full flex items-center justify-center transition-all active:scale-90 ${dateVoicePlaying ? 'bg-white/30 text-white/90' : 'bg-white/10 text-white/40 hover:bg-white/20'}`}
                                         >
                                             {galVoiceLoading ? (
                                                 <svg className="animate-spin h-3 w-3" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg>
@@ -1436,7 +1436,7 @@ const DateSession: React.FC<DateSessionProps> = ({
                                 )}
                                 <DateDialogueText ref={dialogueTextRef} text={displayTextForLine(currentText)} overrideText={galShownText === currentText ? undefined : displayTextForLine(galShownText)} onAnimatingChange={setIsTextAnimating} />
                                 {!isTextAnimating && dialogueQueue.length > 0 && <div className="absolute bottom-3 right-4 animate-bounce opacity-70"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5 text-white"><path fillRule="evenodd" d="M12.53 16.28a.75.75 0 0 1-1.06 0l-7.5-7.5a.75.75 0 0 1 1.06-1.06L12 14.69l6.97-6.97a.75.75 0 1 1 1.06 1.06l-7.5 7.5Z" clipRule="evenodd" /></svg></div>}
-                                {!isTextAnimating && dialogueQueue.length === 0 && dialogueBatch.length > 0 && <div className="absolute bottom-3 right-4 opacity-50 text-[10px] text-white flex items-center gap-1 animate-pulse"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-3 h-3"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>重播</div>}
+                                {!isTextAnimating && dialogueQueue.length === 0 && dialogueBatch.length > 0 && <div className="absolute bottom-3 right-4 opacity-80 text-xs text-white flex items-center gap-1 animate-pulse"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-3 h-3"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>重播</div>}
                             </div>
                         </div>
                     )}

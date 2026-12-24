@@ -426,7 +426,7 @@ const CollageItem: React.FC<{ frag: DreamFragment; theme: DreamTheme; index: num
                         ))}
                     </span>
                     {/* slug：内景/外景 · 地点 — 时间 */}
-                    <span className="block text-[9.5px] tracking-[0.28em] uppercase mt-2 mb-2.5 pb-1.5 border-b"
+                    <span className="block text-[11px] tracking-[0.28em] uppercase mt-2 mb-2.5 pb-1.5 border-b"
                         style={{ color: tint, borderColor: `${tint}24`, fontFamily: MONO }}>▸ {slug}</span>
                     <span className="flex flex-col gap-2.5 items-stretch">
                         {body.map((l, k) => {
@@ -439,8 +439,8 @@ const CollageItem: React.FC<{ frag: DreamFragment; theme: DreamTheme; index: num
                                 const paren = pm ? pm[2] : '';
                                 return (
                                     <span key={k} className="flex flex-col items-center gap-0.5 text-center">
-                                        <span className="text-[9px] tracking-[0.22em] uppercase" style={{ color: `${tint}cc` }}>
-                                            {nm}{paren && <span className="text-white/35 tracking-normal lowercase">（{paren}）</span>}
+                                        <span className="text-[11px] tracking-[0.22em] uppercase" style={{ color: `${tint}cc` }}>
+                                            {nm}{paren && <span className="text-white/60 tracking-normal lowercase">（{paren}）</span>}
                                         </span>
                                         <span className="text-[14px] text-white/85 leading-relaxed" style={{ fontFamily: ff }}>{speech}</span>
                                     </span>
@@ -456,14 +456,14 @@ const CollageItem: React.FC<{ frag: DreamFragment; theme: DreamTheme; index: num
     } else if (frag.kind === 'diary') {
         inner = <span className="inline-block rounded-lg px-4 py-3 text-left bg-white/[0.035] border border-white/[0.08]"
             style={{ boxShadow: `0 6px 28px ${tint}10`, maxWidth: 244 }}>
-            {frag.date && <span className="block text-[9.5px] text-white/30 mb-1.5 tracking-wide" style={{ fontFamily: ff }}>{frag.date}</span>}
+            {frag.date && <span className="block text-[11px] text-white/60 mb-1.5 tracking-wide" style={{ fontFamily: ff }}>{frag.date}</span>}
             <span className="block text-[13.5px] text-white/80 leading-loose whitespace-pre-wrap" style={{ fontFamily: ff }}>{frag.text}</span>
         </span>;
     } else if (frag.kind === 'message') {
         inner = <span className="inline-flex flex-col items-end gap-1">
-            {frag.date && <span className="text-[9.5px] text-white/30 pr-1">{frag.date}</span>}
+            {frag.date && <span className="text-[11px] text-white/60 pr-1">{frag.date}</span>}
             <span className="px-3.5 py-2 rounded-2xl rounded-br-md text-[13.5px] leading-relaxed text-[#15121c]" style={{ background: tint, maxWidth: 230 }}>{frag.text}</span>
-            <span className="text-[8.5px] text-white/25 pr-1">· 未送达 ·</span>
+            <span className="text-[10px] text-white/60 pr-1">· 未送达 ·</span>
         </span>;
     } else { // image — 不画图片占位框，配文本身就是诗：只渲染拼贴诗，留一点点色调点缀
         const it = frag.tint || tint;
@@ -806,11 +806,11 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                 <Ambient kind="stars" accent="#cdd6ff" />
                 <TopBar onBack={onExit} right={
                     <div className="flex items-center gap-2.5">
-                        <button onClick={() => { setPhase('collection'); trackEvent('打开梦境盲盒收藏册'); }} className="flex items-center gap-1 text-[11px] text-white/55 active:scale-95 transition">
+                        <button onClick={() => { setPhase('collection'); trackEvent('打开梦境盲盒收藏册'); }} className="relative before:absolute before:-left-2 before:-right-1 before:-inset-y-2.5 before:content-[''] flex items-center gap-1 text-xs text-white/70 active:scale-95 transition">
                             🐾 收藏册 <span className="tabular-nums opacity-70">{collectedCount}/{ALL_ARCHETYPES.length}</span>
                         </button>
                         <button onClick={() => { setShowHelp(true); trackEvent('打开梦境规则说明'); }} aria-label="梦境规则"
-                            className="w-7 h-7 rounded-full flex items-center justify-center text-white/55 bg-white/[0.05] border border-white/[0.1] active:scale-90 transition">
+                            className="relative before:absolute before:-inset-[7px] before:content-[''] w-7 h-7 rounded-full flex items-center justify-center text-white/55 bg-white/[0.05] border border-white/[0.1] active:scale-90 transition">
                             <Question size={15} weight="bold" />
                         </button>
                     </div>
@@ -824,7 +824,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                     <h1 className="text-[24px] font-light text-white leading-snug mb-4" style={{ fontFamily: SERIF }}>
                         偷看一场<br />{char.name} 已经忘记的梦
                     </h1>
-                    <p className="text-[12px] text-white/45 leading-relaxed max-w-[270px] mb-1" style={{ fontFamily: SERIF }}>
+                    <p className="text-[12px] text-white/60 leading-relaxed max-w-[270px] mb-1" style={{ fontFamily: SERIF }}>
                         TA 睡着了。<br />
                         梦不讲道理，也不必当真——<br />
                         散落的画面、矛盾的时间、不可能的人。<br />
@@ -841,19 +841,19 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                         style={{ background: '#cdd6ff', color: '#15121c' }}>
                         <Eye size={16} weight="fill" /> {forcedArchetype ? `测试：${THEMES[forcedArchetype].label}` : '走进 TA 的梦'}
                     </button>
-                    <p className="text-[10px] text-white/25 mt-3 max-w-[250px] leading-relaxed">
+                    <p className="text-xs text-white/60 mt-3 max-w-[250px] leading-relaxed">
                         将读取 TA 的设定、记忆与最近的对话，编织成一场梦。可能需要一点时间。
                     </p>
 
                     {/* 入口：盲盒收藏册 / 梦的残页 */}
-                    <div className="flex items-center gap-2.5 mt-7">
+                    <div className="flex flex-wrap items-center justify-center gap-2.5 mt-7">
                         <button onClick={() => { setPhase('collection'); trackEvent('打开梦境盲盒收藏册'); }}
-                            className="flex items-center gap-1.5 px-3.5 py-2 rounded-full text-[11px] border border-white/[0.1] bg-white/[0.04] text-white/75 active:scale-95 transition">
+                            className="flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs whitespace-nowrap border border-white/[0.1] bg-white/[0.04] text-white/75 active:scale-95 transition">
                             🐾 盲盒收藏册 <span className="tabular-nums" style={{ color: '#cdd6ff' }}>{collectedCount}/{ALL_ARCHETYPES.length}</span>
                         </button>
                         {dreamLogs.length > 0 && (
                             <button onClick={() => { setPhase('archive'); trackEvent('打开梦的残页存档'); }}
-                                className="flex items-center gap-1.5 px-3.5 py-2 rounded-full text-[11px] border border-white/[0.1] bg-white/[0.04] text-white/75 active:scale-95 transition">
+                                className="flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs whitespace-nowrap border border-white/[0.1] bg-white/[0.04] text-white/75 active:scale-95 transition">
                                 <MoonStars size={13} /> 梦的残页 <span className="tabular-nums opacity-70">{dreamLogs.length}</span>
                             </button>
                         )}
@@ -919,7 +919,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                 <TopBar onBack={() => setPhase('idle')} />
                 <div className="px-7 pb-3 shrink-0">
                     <h2 className="text-[18px] font-light text-white" style={{ fontFamily: SERIF }}>梦的残页</h2>
-                    <p className="text-[11px] text-white/40 mt-1 leading-relaxed">那些你偷看到、而 TA 早已忘记的梦。<span className="text-white/30">长按一页可撕掉。</span></p>
+                    <p className="text-xs text-white/60 mt-1 leading-relaxed">那些你偷看到、而 TA 早已忘记的梦。<span className="text-white/60">长按一页可撕掉。</span></p>
                 </div>
                 <div className="flex-1 overflow-y-auto no-scrollbar px-6 pb-10 space-y-3">
                     {dreamLogs.map(log => {
@@ -935,17 +935,17 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                                 className="w-full text-left rounded-2xl p-4 border border-white/[0.07] bg-white/[0.03] active:scale-[0.99] transition disabled:opacity-60"
                                 style={{ boxShadow: `0 6px 30px ${lt.accent}10` }}>
                                 <div className="flex items-center justify-between mb-1.5">
-                                    <span className="text-[9px] px-2 py-0.5 rounded-full tracking-wider" style={{ color: lt.accent, background: `${lt.accent}1f` }}>
+                                    <span className="text-[11px] px-2 py-0.5 rounded-full tracking-wider" style={{ color: lt.accent, background: `${lt.accent}1f` }}>
                                         {lt.label}
                                     </span>
-                                    <span className="text-[9px] text-white/30 tabular-nums">
+                                    <span className="text-[11px] text-white/60 tabular-nums">
                                         {new Date(log.timestamp).toLocaleString('zh-CN', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                                     </span>
                                 </div>
                                 <div className="text-[15px] font-light text-white mb-1" style={{ fontFamily: SERIF }}>{log.title || '无题的梦'}</div>
                                 {log.afterglow && <p className="text-[12px] text-white/55 leading-relaxed" style={{ fontFamily: SERIF }}>{log.afterglow}</p>}
                                 {log.buff?.label && (
-                                    <div className="inline-flex items-center gap-1.5 mt-2.5 px-2.5 py-1 rounded-full border text-[10px]"
+                                    <div className="inline-flex items-center gap-1.5 mt-2.5 px-2.5 py-1 rounded-full border text-[11px]"
                                         style={{ borderColor: `${log.buff.color || lt.accent}55`, color: 'rgba(255,255,255,0.8)', background: `${log.buff.color || lt.accent}14` }}>
                                         <span>{log.buff.emoji || '✨'}</span>{log.buff.label}
                                     </div>
@@ -983,7 +983,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                 <div className="px-7 pb-3 shrink-0">
                     <div className="text-[9px] tracking-[0.3em] uppercase" style={{ color: '#cdd6ff' }}>{DREAM_BOX_SERIES.sub} · Blind Box</div>
                     <h2 className="text-[19px] font-light text-white mt-1" style={{ fontFamily: SERIF }}>{DREAM_BOX_SERIES.title}</h2>
-                    <p className="text-[11px] text-white/40 mt-1 leading-relaxed">做完一场梦，就抽到那种梦的小猫。集齐它们。</p>
+                    <p className="text-xs text-white/60 mt-1 leading-relaxed">做完一场梦，就抽到那种梦的小猫。集齐它们。</p>
                     <div className="h-[3px] rounded-full bg-white/[0.07] overflow-hidden mt-3">
                         <div className="h-full rounded-full transition-all duration-700" style={{ width: `${(collectedCount / total) * 100}%`, background: '#cdd6ff' }} />
                     </div>
@@ -1004,7 +1004,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                                             : { borderColor: 'rgba(255,255,255,0.07)', background: 'rgba(255,255,255,0.02)' }}>
                                     {/* 隐藏款角标：无论解锁与否都标出来，制造「特别款」的存在感 */}
                                     {isSecret && (
-                                        <span className="absolute top-0 left-0 z-10 px-1.5 py-0.5 text-[7.5px] font-bold tracking-wider rounded-br-lg"
+                                        <span className="absolute top-0 left-0 z-10 px-1.5 py-0.5 text-[10px] font-bold tracking-wider rounded-br-lg"
                                             style={{ background: GOLD, color: '#15121c' }}>✦ 隐藏款</span>
                                     )}
                                     {owned ? (
@@ -1012,12 +1012,12 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                                             <div className="relative aspect-square flex items-center justify-center p-1.5">
                                                 <BoxCat archetype={a} size={92} />
                                                 {owned.count > 1 && (
-                                                    <span className="absolute top-1 right-1 text-[8.5px] px-1.5 py-0.5 rounded-full font-bold tabular-nums"
+                                                    <span className="absolute top-1 right-1 text-[10px] px-1.5 py-0.5 rounded-full font-bold tabular-nums"
                                                         style={{ background: isSecret ? GOLD : t.accent, color: '#15121c' }}>×{owned.count}</span>
                                                 )}
                                             </div>
                                             <div className="text-center pb-2 px-1">
-                                                <div className="text-[10.5px] leading-tight" style={{ fontFamily: SERIF, color: isSecret ? GOLD : 'rgba(255,255,255,0.85)' }}>{t.label}</div>
+                                                <div className="text-[11px] leading-tight" style={{ fontFamily: SERIF, color: isSecret ? GOLD : 'rgba(255,255,255,0.85)' }}>{t.label}</div>
                                                 <div className="text-[7.5px] tracking-wider uppercase mt-0.5" style={{ color: isSecret ? `${GOLD}cc` : `${t.accent}cc` }}>{t.sub}</div>
                                             </div>
                                         </>
@@ -1026,7 +1026,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                                         <div className="aspect-square flex flex-col items-center justify-center gap-2"
                                             style={{ background: `radial-gradient(circle at 50% 42%, ${GOLD}1f, transparent 70%)` }}>
                                             <Sparkle size={22} weight="fill" style={{ color: GOLD }} />
-                                            <span className="text-[8px] tracking-wider" style={{ color: `${GOLD}aa` }}>某种很罕见的梦</span>
+                                            <span className="text-[10px] tracking-wider" style={{ color: `${GOLD}aa` }}>某种很罕见的梦</span>
                                         </div>
                                     ) : (
                                         <div className="aspect-square flex flex-col items-center justify-center gap-2 text-white/20"
@@ -1039,7 +1039,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                             );
                         })}
                     </div>
-                    <p className="text-[10px] text-white/25 mt-6 text-center leading-relaxed px-4">
+                    <p className="text-xs text-white/60 mt-6 text-center leading-relaxed px-4">
                         🐾 {DREAM_BOX_SERIES.title}<br />未解锁的梦境小猫，藏在还没做过的那种梦里。
                     </p>
                 </div>
@@ -1061,16 +1061,16 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                         <div className="absolute inset-0 blur-2xl rounded-full" style={{ background: '#cdd6ff55' }} />
                     </div>
                     <div className="text-[13px] text-white/70" style={{ fontFamily: SERIF }}>TA 正在坠入梦里…</div>
-                    <div className="text-[11px] text-white/35 leading-relaxed" style={{ fontFamily: SERIF }}>
+                    <div className="text-xs text-white/60 leading-relaxed" style={{ fontFamily: SERIF }}>
                         把记忆、对话与情绪揉成一场<br />说不清的梦，可能需要一点时间。
                     </div>
                     <button onClick={onExit} className="mt-2 px-5 py-2.5 rounded-xl text-[12px] text-white/70 bg-white/[0.06] border border-white/[0.08] active:scale-95 transition">
                         先离开 · 好了通知我
                     </button>
                     {generation.running && generation.canStop && (
-                        <button onClick={generation.stop} className="min-h-[40px] px-5 text-[12px] text-white/50 active:scale-95 transition">停止</button>
+                        <button onClick={generation.stop} className="min-h-[40px] px-5 text-[12px] text-white/60 active:scale-95 transition">停止</button>
                     )}
-                    <p className="text-[10px] text-white/30 leading-relaxed">梦在后台继续编织，<br />成形后顶部会出现提示，点一下就能回来。</p>
+                    <p className="text-xs text-white/60 leading-relaxed">梦在后台继续编织，<br />成形后顶部会出现提示，点一下就能回来。</p>
                 </div>
             </Shell>
         );
@@ -1085,9 +1085,9 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                 <Ambient kind={theme.ambient} accent={theme.accent} />
                 <div className="flex-1 flex flex-col items-center justify-center px-9 text-center animate-fade-in short:min-h-0 short:overflow-y-auto short:justify-start short:pt-[calc(var(--chrome-top)_+_0.75rem)] short:pb-5">
                     <MoonStars size={isDeepSleep ? 28 : 26} weight="light" className="text-white/30 mb-5" />
-                    <div className="text-[10px] tracking-[0.3em] uppercase text-white/35 mb-3">{isDeepSleep ? '一夜无梦' : '梦醒了'}</div>
+                    <div className="text-[11px] tracking-[0.3em] uppercase text-white/60 mb-3">{isDeepSleep ? '一夜无梦' : '梦醒了'}</div>
                     <h2 className="text-[21px] font-light text-white mb-3" style={{ fontFamily: SERIF }}>{script?.title || (isDeepSleep ? '深眠' : '无题的梦')}</h2>
-                    <div className="text-[10px] mb-4 px-3 py-1 rounded-full" style={{ color: theme.accent, background: `${theme.accent}1f` }}>{theme.label}</div>
+                    <div className="text-[11px] mb-4 px-3 py-1 rounded-full" style={{ color: theme.accent, background: `${theme.accent}1f` }}>{theme.label}</div>
                     {script?.afterglow && (
                         <p className="text-[14px] text-white/65 leading-loose max-w-[280px]" style={{ fontFamily: SERIF }}>{script.afterglow}</p>
                     )}
@@ -1097,7 +1097,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                             <span className="text-base">{script.buff.emoji || '✨'}</span>
                             <div className="text-left">
                                 <div className="text-[12px] font-semibold text-white">{script.buff.label}</div>
-                                <div className="text-[9px] text-white/45">一层说不清来由的情绪，留在了 TA 身上</div>
+                                <div className="text-xs text-white/60">一层说不清来由的情绪，留在了 TA 身上</div>
                             </div>
                         </div>
                     )}
@@ -1113,17 +1113,17 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                             </div>
                             <div className="mt-1 flex items-center gap-2">
                                 {boxReveal.isNew
-                                    ? <span className="px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wider" style={{ background: theme.accent, color: '#15121c' }}>NEW ✦</span>
-                                    : <span className="px-2 py-0.5 rounded-full text-[10px] text-white/60 border border-white/15">已有 · 再抽到 ×{boxReveal.count}</span>}
+                                    ? <span className="px-2 py-0.5 rounded-full text-[11px] font-bold tracking-wider" style={{ background: theme.accent, color: '#15121c' }}>NEW ✦</span>
+                                    : <span className="px-2 py-0.5 rounded-full text-[11px] text-white/60 border border-white/15">已有 · 再抽到 ×{boxReveal.count}</span>}
                                 <span className="text-[12px] text-white/80" style={{ fontFamily: SERIF }}>{THEMES[boxReveal.archetype].label}喵</span>
                             </div>
-                            <button onClick={() => { setPhase('collection'); trackEvent('打开梦境盲盒收藏册'); }} className="mt-2 text-[11px] text-white/45 underline active:scale-95">
+                            <button onClick={() => { setPhase('collection'); trackEvent('打开梦境盲盒收藏册'); }} className="relative before:absolute before:-inset-x-3 before:-inset-y-2.5 before:content-[''] mt-2 text-xs text-white/70 underline active:scale-95">
                                 {boxReveal.isNew ? '已收入收藏册 · 去看看' : '查看收藏册'}
                             </button>
                         </div>
                     )}
 
-                    <p className="text-[10px] text-white/30 mt-6 max-w-[260px] leading-relaxed">
+                    <p className="text-xs text-white/60 mt-6 max-w-[260px] leading-relaxed">
                         TA 醒来后不会记得这场梦，<br />但梦与小猫，都被你悄悄收下了。
                     </p>
 
@@ -1135,7 +1135,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                             <MoonStars size={14} weight="fill" /> 再做一个梦
                         </button>
                     </div>
-                    <button onClick={onExit} className="mt-4 text-[11px] text-white/30">离开</button>
+                    <button onClick={onExit} className="relative before:absolute before:-inset-x-6 before:-inset-y-2.5 before:content-[''] mt-4 text-xs text-white/60">离开</button>
                 </div>
                 {/* 「再做一个梦」也会触发每日限制提醒 */}
                 {dayPromptPopups}
@@ -1152,7 +1152,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                 <div className="flex-1 flex flex-col items-center justify-center px-12 text-center select-none" onClick={finishDream}>
                     <div className="w-3 h-3 rounded-full bg-white/40 animate-dot-pulse" style={{ boxShadow: '0 0 30px rgba(255,255,255,0.3)' }} />
                     <p className="text-[12px] text-white/20 mt-12 tracking-[0.3em]" style={{ fontFamily: SERIF }}>……</p>
-                    <p className="absolute bottom-12 text-[10px] text-white/20">轻触，醒来</p>
+                    <p className="absolute bottom-12 text-xs text-white/60">轻触，醒来</p>
                 </div>
             </Shell>
         );
@@ -1166,7 +1166,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
             <Ambient kind={theme.ambient} accent={theme.accent} />
 
             {/* exit（放弃，不收束） */}
-            <button onClick={() => void handlePlayExit()} className="absolute top-0 left-[var(--safe-left,0px)] m-3 w-9 h-9 rounded-full flex items-center justify-center text-white/40 bg-white/[0.04] border border-white/[0.06] active:scale-90 transition z-30"
+            <button onClick={() => void handlePlayExit()} className="before:absolute before:-inset-1 before:content-[''] absolute top-0 left-[var(--safe-left,0px)] m-3 w-9 h-9 rounded-full flex items-center justify-center text-white/40 bg-white/[0.04] border border-white/[0.06] active:scale-90 transition z-30"
                 style={{ marginTop: 'max(0.75rem, calc(var(--chrome-top) + 0.5rem))' }}>
                 <X size={16} />
             </button>
@@ -1195,9 +1195,9 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                     <div className="h-full rounded-full transition-all duration-700" style={{ width: `${(revealed / Math.max(1, frags.length)) * 100}%`, background: `${theme.accent}88` }} />
                 </div>
                 <div className="flex items-center justify-between">
-                    <button onClick={(e) => { e.stopPropagation(); finishDream(); }} className="text-[11px] text-white/45 active:scale-95">醒来</button>
-                    <span className={`text-[10px] text-white/25 transition-opacity duration-1000 ${revealed > 2 ? 'opacity-0' : 'opacity-100'}`}>轻触，让梦一片片浮现</span>
-                    <span className="text-[10px] text-white/25 tabular-nums">{Math.min(revealed, frags.length)}/{frags.length}</span>
+                    <button onClick={(e) => { e.stopPropagation(); finishDream(); }} className="relative before:absolute before:-inset-x-4 before:-inset-y-2.5 before:content-[''] text-xs text-white/70 active:scale-95">醒来</button>
+                    <span className={`text-xs text-white/60 transition-opacity duration-1000 ${revealed > 2 ? 'opacity-0' : 'opacity-100'}`}>轻触，让梦一片片浮现</span>
+                    <span className="text-[11px] text-white/60 tabular-nums">{Math.min(revealed, frags.length)}/{frags.length}</span>
                 </div>
             </div>
             {confirmDialog}

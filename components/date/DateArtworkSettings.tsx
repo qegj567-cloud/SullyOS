@@ -138,7 +138,7 @@ export default function DateArtworkSettings({ char }: { char: CharacterProfile }
         </Section>
         <Section title="立绘与皮肤" onOpenChange={setArtOpen}>
             <div className="space-y-4">
-                <p className="text-[11px] leading-relaxed text-slate-500">选中套装即使用；点击情绪图片可选择本地上传或图片链接。</p>
+                <p className="text-xs leading-relaxed text-pretty text-slate-500">选中套装即使用；点击情绪图片可选择本地上传或图片链接。</p>
                 <div onKeyDown={event => { if (event.key === 'Escape' && skinPickerOpen) { event.preventDefault(); event.stopPropagation(); closeSkinPicker(); } }}>
                     <span className="block text-xs text-slate-500 mb-2">立绘套装</span>
                     <button ref={skinTrigger} type="button" aria-label="选择立绘套装" aria-expanded={skinPickerOpen} aria-controls={skinPickerId}
@@ -181,7 +181,7 @@ export default function DateArtworkSettings({ char }: { char: CharacterProfile }
                         </button>
                         <div className="flex items-center justify-center gap-1 min-h-10">
                             <span className="truncate text-xs text-slate-600" title={key}>{spriteLabels[key] || key}</span>
-                            {!spriteLabels[key] && <button type="button" aria-label={`删除情绪${key}`} onClick={() => void deleteEmotion(key)} className="shrink-0 w-8 h-10 text-slate-400">×</button>}
+                            {!spriteLabels[key] && <button type="button" aria-label={`删除情绪${key}`} onClick={() => void deleteEmotion(key)} className="relative before:absolute before:inset-y-0 before:left-0 before:-right-2 before:content-[''] shrink-0 w-8 h-10 text-slate-500">×</button>}
                         </div>
                     </div>)}
                 </div>}

@@ -7,7 +7,7 @@
 .date-writing__choices { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
 .date-writing__choice { min-height: 44px; min-width: 0; padding: 11px 12px; text-align: left; border: 1px solid var(--writing-line); border-radius: 10px; color: var(--writing-ink); background: transparent; font-size: 13px; cursor: pointer; touch-action: manipulation; }
 .date-writing__choice[aria-pressed="true"] { border-color: currentColor; background: var(--writing-field); }
-.date-writing__choice small { display: block; margin-top: 5px; color: var(--writing-muted); font-size: 11px; line-height: 1.5; }
+.date-writing__choice small { display: block; margin-top: 5px; color: var(--writing-muted); font-size: 12px; line-height: 1.5; }
 .date-writing__style-trigger { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; padding: 12px 14px; background: var(--writing-field); color: var(--writing-ink); border: 1px solid var(--writing-line); border-radius: 12px; text-align: left; cursor: pointer; }
 .date-writing__style-trigger strong { display: block; font-size: 14px; font-weight: 600; }
 .date-writing__style-trigger small { display: block; margin-top: 5px; color: var(--writing-muted); font-size: 12px; line-height: 1.6; }
