@@ -319,6 +319,10 @@ VITE_HIDE_BUILD_BADGE=1 npm run build
 
 **要把二改版本提供给他人使用，请换成你自己部署的 `worker/app-report/`**：改 `wrangler.toml` 里的域名和 `src/index.ts` 里放行的来源，`wrangler secret put DISCORD_WEBHOOK_URL` 填你自己的 webhook，再用 `VITE_APP_REPORT_URL` 指过去；联系邮箱也换成你自己的。不想要举报的话，得自己把举报入口从代码里拿掉。
 
+**⑤ 自定义 App 的审核名单、应用市场和包下载：连的是官方后端**
+
+打开应用管理、安装页或某个自定义 App 时会拉审核名单，打开应用市场时会拉目录、图标和宣传图，获取、更新和用链接安装时下载过审的包，都发往作者的审核后端 `apps.atsully.to0v0.com`（部署入口 [`worker/app-review/`](./worker/app-review/)），说明见 [自定义 App](docs/custom-apps.md#审核后端) 和 [出站数据流](docs/data-flows.md)。前端地址常量是 `utils/customApps/review.ts` 的 `CUSTOM_APP_REVIEW_URL`。这几个读取接口不限来源，自用不用改；应用内送审只对官方网址和官方安卓包开放，自部署的站点不显示入口。要把二改版本提供给他人使用，请换成你自己部署的审核后端，或者去掉应用市场和链接安装：过没过审由名单说了算，连着官方名单，就是由作者替你的用户判断哪些 App 可信。
+
 > 叮叮叮！检测到有人白嫖！数据库正在咕咕咕咕咕……
 
 ## 鸣谢（这些人对本项目有恩）
