@@ -1366,7 +1366,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
             </section>}
 
             {/* Preview Area (Realistic Chat Row) */}
-            <div className={`${isPreviewFullscreen ? 'fixed inset-0 z-[120]' : 'sully-side-bleed flex-1 min-h-0'} relative overflow-y-auto flex flex-col p-4 pb-20 justify-start sm:justify-center items-center gap-4 no-scrollbar ${isPreviewDark ? 'bg-slate-900' : 'bg-slate-100'}`}>
+            <div className={`${isPreviewFullscreen ? 'fixed inset-0 z-[120]' : 'sully-side-bleed flex-1 min-h-0'} relative overflow-y-auto flex flex-col p-4 pb-20 justify-start sm:justify-center short:!justify-start items-center gap-4 no-scrollbar ${editorPanelOpen && !isPreviewFullscreen ? 'short:pr-[calc(46%+80px+var(--safe-right,0px))]' : ''} ${isPreviewDark ? 'bg-slate-900' : 'bg-slate-100'}`}>
                 <div className="absolute inset-0 opacity-10" style={{ backgroundImage: 'radial-gradient(#cbd5e1 1px, transparent 1px)', backgroundSize: '20px 20px' }}></div>
                 {currentScene.wallpaper && (
                     <div className="absolute inset-0" style={{ background: currentScene.wallpaper, opacity: isPreviewDark ? 0.9 : 0.45 }} />
@@ -1469,7 +1469,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                     onPointerMove={onEditorBubblePointerMove}
                     onPointerUp={onEditorBubblePointerUp}
                     onPointerCancel={() => { editorBubbleDragRef.current = null; }}
-                    className={`fixed z-[136] flex h-12 w-12 items-center justify-center rounded-full shadow-lg transition-all active:scale-90 ${editorPanelOpen ? 'bg-primary-fill text-on-primary ring-4 ring-primary/20' : 'bg-white/95 text-primary ring-1 ring-primary/30 backdrop-blur'}`}
+                    className={`fixed z-[136] ${editorPanelOpen && !editorBubblePos ? 'short:!right-[calc(46%+20px+var(--safe-right,0px))] short-kb:hidden' : ''} flex h-12 w-12 items-center justify-center rounded-full shadow-lg transition-all active:scale-90 ${editorPanelOpen ? 'bg-primary-fill text-on-primary ring-4 ring-primary/20' : 'bg-white/95 text-primary ring-1 ring-primary/30 backdrop-blur'}`}
                     style={editorBubblePos
                         ? { left: editorBubblePos.x, top: editorBubblePos.y, touchAction: 'none' }
                         : { right: 'max(12px, var(--safe-right, 0px))', top: 'calc(var(--safe-top, 0px) + 35vh)', touchAction: 'none' }}
@@ -1482,10 +1482,11 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                 </button>
             )}
 
-            {/* Editor Controls：悬浮在完整预览上方，不再挤占一半预览高度。 */}
+            {/* Editor Controls：悬浮在完整预览上方，不再挤占一半预览高度。
+                横过来的手机靠右竖排，预览留在左边；弹出键盘时只留正在编辑的内容。行内写了位置和高度，所以带 !。 */}
             {!isPreviewFullscreen && editorPanelOpen && (
             <div
-                className="fixed left-1/2 z-[135] flex w-[94%] max-w-md -translate-x-1/2 flex-col overflow-hidden rounded-[2rem] border border-white/70 bg-white/95 shadow-[0_14px_50px_rgba(15,23,42,0.24)] ring-1 ring-slate-100 backdrop-blur-xl"
+                className="fixed left-1/2 short:left-auto short:right-[max(12px,var(--safe-right,0px))] short:!h-[calc(100dvh-88px-var(--safe-bottom,0px))] short-kb:!h-[var(--visual-viewport-height,100dvh)] short-kb:!max-h-none short-kb:!top-0 short-kb:!bottom-auto z-[135] flex w-[94%] short:w-[46%] max-w-md -translate-x-1/2 short:translate-x-0 flex-col overflow-hidden rounded-[2rem] border border-white/70 bg-white/95 shadow-[0_14px_50px_rgba(15,23,42,0.24)] ring-1 ring-slate-100 backdrop-blur-xl"
                 style={{
                     bottom: 'calc(14px + var(--safe-bottom, 0px))',
                     height: 'min(62vh, 620px)',
@@ -1493,7 +1494,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                 }}
             >
                 {/* Main Tabs (User / AI / CSS) */}
-                <div className="flex items-center gap-3 px-5 pt-4 pb-2">
+                <div className="flex short-kb:hidden items-center gap-3 px-5 pt-4 pb-2">
                     <OverflowRow wrapperClassName="min-w-0 flex-1" className="flex gap-5 overflow-x-auto no-scrollbar">
                         <button onClick={() => requestTabSwitch('user')} className={`text-sm font-bold transition-colors whitespace-nowrap ${activeTab === 'user' ? 'text-slate-800' : 'text-slate-300'}`}>用户气泡</button>
                         <button onClick={() => requestTabSwitch('ai')} className={`text-sm font-bold transition-colors whitespace-nowrap ${activeTab === 'ai' ? 'text-slate-800' : 'text-slate-300'}`}>角色气泡</button>
@@ -1509,14 +1510,14 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                     >×</button>
                 </div>
 
-                <div className="px-8 pb-2 flex items-center gap-2">
+                <div className="px-8 pb-2 flex short-kb:hidden items-center gap-2">
                     <button onClick={handleUndo} disabled={undoStack.length === 0} className="text-[11px] px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 disabled:opacity-40">撤销</button>
                     <button onClick={handleRedo} disabled={redoStack.length === 0} className="text-[11px] px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 disabled:opacity-40">重做</button>
                 </div>
 
                 {/* Conditional Sub-Tool Tabs */}
                 {activeTab !== 'css' && (
-                    <OverflowRow wrapperClassName="mb-2" className="flex px-6 border-b border-slate-100 overflow-x-auto no-scrollbar">
+                    <OverflowRow wrapperClassName="mb-2 short-kb:hidden" className="flex px-6 border-b border-slate-100 overflow-x-auto no-scrollbar">
                         <button onClick={() => requestToolSectionSwitch('base')} className={`px-4 py-3 text-xs font-bold uppercase tracking-wider border-b-2 transition-all shrink-0 ${toolSection === 'base' ? 'border-primary text-primary-text' : 'border-transparent text-slate-400'}`}>基础样式</button>
                         <button onClick={() => requestToolSectionSwitch('sticker')} className={`px-4 py-3 text-xs font-bold uppercase tracking-wider border-b-2 transition-all shrink-0 ${toolSection === 'sticker' ? 'border-primary text-primary-text' : 'border-transparent text-slate-400'}`}>气泡贴纸</button>
                         {!embedded&&<button onClick={() => requestToolSectionSwitch('avatar')} className={`px-4 py-3 text-xs font-bold uppercase tracking-wider border-b-2 transition-all shrink-0 ${toolSection === 'avatar' ? 'border-primary text-primary-text' : 'border-transparent text-slate-400'}`}>头像挂件</button>}

@@ -1,0 +1,75 @@
+/* 横过来的手机（data-sully-short）上聊天舞台的高度安排，弹出键盘时再收一次。竖屏不生效。
+ * 限定条件都放在 :where 里，优先级与普通类相同；这份样式排在作品的 CSS 之前，用户写的白框照常盖过它。 */
+
+/* 顶栏收紧。写过白框的聊天不动：作品常按原高度摆头像、挂饰和按钮。 */
+:where(html[data-sully-short] .sully-chat-root:not([data-sully-own-chrome])) .sully-chat-header {
+    /* 组件把这两项写成行内样式，要 !important 才能改 */
+    min-height: calc(var(--chrome-top, 0px) + 3.25rem) !important;
+    padding-top: calc(var(--chrome-top, 0px) + .25rem) !important;
+    padding-bottom: .25rem;
+}
+:where(html[data-sully-short]) .sully-chat-messages {
+    padding-top: .75rem;
+    padding-bottom: .75rem;
+}
+
+/* 展开的面板只占消息区让得出的高度，放不下就在面板里滚动。按容器剩余高度算，家园小手机里同样成立。 */
+:where(html[data-sully-short]) .sully-chat-inputbar {
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 1;
+    min-height: 0;
+}
+/* 纵向 flex 里左右 margin 写 auto 会把宽度缩成内容宽，这里保持铺满 */
+:where(html[data-sully-short] .sully-chat-inputbar) > * {
+    width: -webkit-fill-available;
+}
+:where(html[data-sully-short] .sully-chat-panel) .sully-chat-action { gap: .25rem; }
+:where(html[data-sully-short] .sully-chat-panel) .sully-chat-action-icon { width: 2.75rem; height: 2.75rem; }
+:where(html[data-sully-short]) .sully-chat-action-page {
+    grid-template-rows: repeat(2, 4rem);
+    row-gap: .5rem;
+    padding: .75rem 1.5rem;
+}
+
+/* 表情格子按列宽取正方形，横屏里一格就有一百多像素高，这里定成和竖屏差不多的高度 */
+:where(html[data-sully-short] [data-testid="emoji-panel"]) .aspect-square { aspect-ratio: auto; height: 3.5rem; }
+:where(html[data-sully-short] [data-testid="emoji-panel"]) button.aspect-square { height: auto; }
+
+/* 展开面板或弹出键盘时，消息区的内边距也要让出来：作品里写的几十像素内边距缩不掉，会把面板和输入框顶出屏幕，
+ * 所以这一条盖过作品里的 !important。 */
+:where(html[data-sully-short]) .sully-chat-messages.sully-chat-messages.sully-chat-messages:is([data-panel-open], :where(body.ios-keyboard-open) *) {
+    padding-top: 0 !important;
+    padding-bottom: 0 !important;
+}
+/* 面板再高也留一条消息区，点它能收起面板 */
+:where(html[data-sully-short] body:not(.ios-keyboard-open)) .sully-chat-messages[data-panel-open] { min-height: 2.5rem; }
+
+/* 家园小手机的屏幕比整屏还矮，把输入栏和消息区再让一点给面板 */
+:where(html[data-sully-short] .home-phone) .sully-chat-composer { padding-top: 0; padding-bottom: 0; }
+:where(html[data-sully-short] body:not(.ios-keyboard-open) .home-phone) .sully-chat-messages[data-panel-open] { min-height: 1.5rem; }
+
+/* 弹出键盘后可见高度只剩一百多像素：顶栏整条收起（ChatHeaderShell 外层的 short-kb:hidden），消息区只让开状态栏和通话横条，
+ * 其余留给输入栏。 */
+:where(html[data-sully-short] body.ios-keyboard-open) .sully-chat-messages:not(:where(.home-phone *)) {
+    margin-top: var(--chrome-top, 0px) !important;
+}
+:where(html[data-sully-short] body.ios-keyboard-open) .sully-chat-composer.sully-chat-composer {
+    padding-top: .25rem !important;
+    padding-bottom: .25rem !important;
+}
+:where(html[data-sully-short] body.ios-keyboard-open) .sully-chat-strip { padding-top: 0; padding-bottom: 0; }
+/* 引用条和表情联想同时在时放不下，联想收起前先不显示引用条 */
+:where(html[data-sully-short] body.ios-keyboard-open) .sully-chat-strip:has(~ .sully-chat-emoji-suggestions) { display: none; }
+/* 表情联想压成一行小图，提示文字和名称不显示 */
+:where(html[data-sully-short] body.ios-keyboard-open) .sully-chat-emoji-suggestions {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: center;
+    padding-top: 0;
+    padding-bottom: 0;
+}
+:where(html[data-sully-short] body.ios-keyboard-open) .sully-chat-emoji-suggestions > :last-child { flex: 1; min-width: 0; padding-bottom: 0; }
+:where(html[data-sully-short] body.ios-keyboard-open) .sully-chat-emoji-suggestions span { display: none; }
+:where(html[data-sully-short] body.ios-keyboard-open) .sully-chat-emoji-suggestions img { width: 1.75rem; height: 1.75rem; }
+:where(html[data-sully-short] body.ios-keyboard-open) .sully-chat-emoji-suggestions > :last-child > button { width: 2.75rem; }

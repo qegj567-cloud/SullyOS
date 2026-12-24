@@ -410,7 +410,8 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
     );
 
     return (
-        <div className="shrink-0 z-30 sticky top-0">
+        // 横屏键盘上方只剩一百多像素，顶栏整条收起。隐藏写在外层：作品的 CSS 只能写到 .sully-chat-header，盖不住这里。
+        <div className="shrink-0 z-30 sticky top-0 short-kb:hidden">
         {/* header 主体：sully-chat-header 钩子背景从 y=0 铺起、paddingTop 让出 chrome-top，刘海段即顶栏自己的背景（无缝，和其余 App 统一）；内容垂直居中 */}
         <div className={`sully-chat-header sully-side-bleed ${headerDensityClass} flex items-center relative ${headerToneClass}`} ref={headerRef} data-statusbar-tone={statusBarTone} style={headerSafeStyle}>
             {/* 动森彩蛋：顶栏右下角纯色松树剪影（z-[-1] 在内容之下，不挡按钮）。塞在 header 主体内而非外层 spacer，否则会飘到刘海上 */}

@@ -153,6 +153,27 @@ describe('iOS 全屏 PWA 键盘态', () => {
         expect(outside.defaultPrevented).toBe(true);
     });
 
+    it('横屏键盘态按实际能不能滚放行，竖屏仍只认可滚区的类名', async () => {
+        await install();
+        const sheet = document.createElement('div');
+        sheet.style.overflowY = 'auto';
+        Object.defineProperty(sheet, 'scrollHeight', { value: 300 });
+        Object.defineProperty(sheet, 'clientHeight', { value: 100 });
+        document.body.appendChild(sheet).appendChild(document.createElement('p'));
+        const blocked = () => {
+            const move = new Event('touchmove', { bubbles: true, cancelable: true });
+            sheet.firstElementChild!.dispatchEvent(move);
+            return move.defaultPrevented;
+        };
+        emitViewportResize(SCREEN_H - KEYBOARD_H);
+        expect(blocked()).toBe(true);
+        rotate(true);
+        emitViewportResize(LANDSCAPE_KEYBOARD_VISIBLE_H);
+        expect(document.body.classList.contains('ios-keyboard-open')).toBe(true);
+        expect(blocked()).toBe(false);
+        sheet.remove();
+    });
+
     it('无键盘时 app 高度 = 可视高度 + 底部安全区（那段溢出区留给 home 条）', async () => {
         await install();
         expect(appHeight()).toBe(`${SCREEN_H + SAFE_BOTTOM}px`);
