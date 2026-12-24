@@ -4698,7 +4698,7 @@ export default function MemoryPalaceApp() {
                                             boxShadow: `0 2px 8px ${meta.color}14`,
                                         }}>
                                             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                                                <span style={{ fontSize: 11, fontWeight: 600, padding: '1px 8px', borderRadius: 999, background: `${meta.color}18`, color: meta.color }}>{roomLabel}</span>
+                                                <span style={{ fontSize: 11, fontWeight: 600, padding: '1px 8px', borderRadius: 999, background: `${meta.color}18`, color: '#475569' }}>{roomLabel}</span>
                                                 <span style={{ fontSize: 11, color: '#64748b' }}>{m.mood}</span>
                                                 <span style={{ fontSize: 11, fontWeight: 700, marginLeft: 'auto', color: '#d97706' }}>{'★'.repeat(Math.min(m.importance, 5))}</span>
                                             </div>
@@ -5500,7 +5500,7 @@ export default function MemoryPalaceApp() {
                                             {node.tags.map((t: string) => (
                                                 <span key={t} style={{
                                                     fontSize: 11, padding: '1px 6px', borderRadius: 4,
-                                                    backgroundColor: `${color}18`, color,
+                                                    backgroundColor: `${color}18`, color: '#475569',
                                                 }}>{t}</span>
                                             ))}
                                         </div>
@@ -6283,7 +6283,7 @@ export default function MemoryPalaceApp() {
                                     {node.tags.map((t: string) => (
                                         <span key={t} style={{
                                             fontSize: 11, padding: '1px 6px', borderRadius: 4,
-                                            backgroundColor: `${roomColor}22`, color: roomColor,
+                                            backgroundColor: `${roomColor}22`, color: '#475569',
                                         }}>{t}</span>
                                     ))}
                                 </div>
@@ -6458,7 +6458,7 @@ export default function MemoryPalaceApp() {
                                     {selectedNode.tags.map((t: string) => (
                                         <span key={t} style={{
                                             fontSize: 11, padding: '2px 8px', borderRadius: 6,
-                                            backgroundColor: `${roomColor}22`, color: roomColor,
+                                            backgroundColor: `${roomColor}22`, color: '#475569',
                                         }}>{t}</span>
                                     ))}
                                 </div>
