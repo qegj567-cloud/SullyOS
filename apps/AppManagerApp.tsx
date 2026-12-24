@@ -45,7 +45,8 @@ import CustomAppLinkInstall from '../components/customApps/CustomAppLinkInstall'
 import Modal from '../components/os/Modal';
 import { buildCustomAppPackageExport } from '../utils/customApps/packageExport';
 import { listCustomAppWrites } from '../utils/customApps/writes';
-import { customAppContentFlags, customAppInstallLink, type CustomAppContentFlag } from '../utils/customApps/review';
+import { copyCustomAppInstallLink } from '../utils/customApps/installLink';
+import { customAppContentFlags, type CustomAppContentFlag } from '../utils/customApps/review';
 import { readStoredCustomAppReviewList } from '../utils/customApps/reviewList';
 import { refreshCustomAppReview } from '../utils/customApps/reviewSync';
 import { canOpenCustomApp } from '../utils/customApps/installed';
@@ -144,13 +145,11 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
     }
   };
 
-  const copyInstallLink = (fingerprint: string) => {
+  const copyInstallLink = async (fingerprint: string) => {
     setSharing(false);
-    // 非安全上下文里没有 clipboard，按失败处理
-    (navigator.clipboard?.writeText(customAppInstallLink(fingerprint)) ?? Promise.reject()).then(
-      () => { trackCustomAppShare('link', 'done', app.source); addToast('已复制安装链接', 'success'); },
-      () => { trackCustomAppShare('link', 'failed', app.source); addToast('复制失败', 'error'); },
-    );
+    const ok = await copyCustomAppInstallLink(fingerprint);
+    trackCustomAppShare('link', ok ? 'done' : 'failed', app.source);
+    addToast(ok ? '已复制安装链接' : '复制失败', ok ? 'success' : 'error');
   };
 
   const uninstall = async () => {
@@ -269,7 +268,7 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
     {reporting && <CustomAppReportPanel appId={app.id} onClose={() => setReporting(false)} />}
     <Modal isOpen={sharing && !!reviewedFingerprint} title="分享" onClose={() => setSharing(false)}>
       <div className="space-y-2">
-        <button onClick={() => reviewedFingerprint && copyInstallLink(reviewedFingerprint)} className={rowButton}>复制安装链接</button>
+        <button onClick={() => reviewedFingerprint && void copyInstallLink(reviewedFingerprint)} className={rowButton}>复制安装链接</button>
         <button onClick={() => void exportPackage()} className={rowButton}>导出文件</button>
       </div>
     </Modal>

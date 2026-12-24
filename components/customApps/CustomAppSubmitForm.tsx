@@ -402,12 +402,14 @@ export const CustomAppScreenshotsForm: React.FC<{ ctx: SubmitPageContext; app: M
   );
 };
 
-export const CustomAppDescriptionForm: React.FC<{ ctx: SubmitPageContext; app: MyCustomApp; initialText?: string }> = ({ ctx, app, initialText = app.description }) => {
-  const [text, setText] = useState(initialText);
+export const CustomAppDescriptionForm: React.FC<{ ctx: SubmitPageContext; app: MyCustomApp; initialText?: string }> = ({ ctx, app, initialText }) => {
+  // 只取进来时的：填写期间总览可能刷新，线上的简介会变
+  const [initial] = useState(initialText ?? app.description);
+  const [text, setText] = useState(initial);
   const upload = useSubmitRun(ctx);
   const max = ctx.overview?.limits.description ?? 300;
   const length = countCharacters(text);
-  useLeaveGuard(ctx, upload, [text.trim()], [initialText.trim()]);
+  useLeaveGuard(ctx, upload, [text.trim()], [initial.trim()]);
   const start = () => void upload.start(() => ({ kind: 'description', appId: app.appId, text, screenshots: [] }));
   return (
     <>
