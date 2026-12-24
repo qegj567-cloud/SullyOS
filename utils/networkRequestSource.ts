@@ -96,7 +96,7 @@ export interface IdentifyNetworkRequestInput {
     pageOrigin?: string;
     endpoints?: ConfiguredEndpointSnapshot;
     /** 宿主是 iOS 安装包时传 true，提示文案不提浏览器。 */
-    isIosPackage?: boolean;
+    isPackagedApp?: boolean;
 }
 
 const SENSITIVE_QUERY_KEY_RE = /^(?:(?:[a-z0-9]+[-_])*(?:api[-_]?key|apikey|key|token|auth|authorization|secret|password|passwd|sig|signature|ticket|cookie|session)|(?:access|refresh|app|id|xsec)token|clientsecret|devicekey|app[-_]?id|appid|ak|sk|spt|lat|lon|lng|latitude|longitude)$/i;
@@ -651,7 +651,7 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
             configSource: workerHost
                 ? `主动消息 2.0 → 大陆中转 → Worker (${workerHost})`
                 : '主动消息 2.0 → 大陆中转',
-            impactHint: `${input.isIosPackage ? '应用' : '浏览器'}经大陆中转发往你的 2.0 Worker 失败；已排好且到点的云端推送由 Cloudflare 直接发往设备，不经过此连接。`,
+            impactHint: `${input.isPackagedApp ? '应用' : '浏览器'}经大陆中转发往你的 2.0 Worker 失败；已排好且到点的云端推送由 Cloudflare 直接发往设备，不经过此连接。`,
         };
     }
 
@@ -788,7 +788,7 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
             via: 'direct',
             operation: amsgRoute?.operation || `${method} ${pathname}`,
             configSource: `主动消息 2.0 → 后端 Worker (${parsed.host})`,
-            impactHint: `这是${input.isIosPackage ? '应用' : '浏览器'}直连你的 2.0 Cloudflare Worker 的请求；大陆网络若直连 workers.dev 不稳定，可在「主动消息 2.0 → 后端 Worker」里开启「大陆连接优化」或绑定自定义域名。已排好且到点的推送由云端直接发出，不走此连接。`,
+            impactHint: `这是${input.isPackagedApp ? '应用' : '浏览器'}直连你的 2.0 Cloudflare Worker 的请求；大陆网络若直连 workers.dev 不稳定，可在「主动消息 2.0 → 后端 Worker」里开启「大陆连接优化」或绑定自定义域名。已排好且到点的推送由云端直接发出，不走此连接。`,
         };
     }
 
@@ -1047,7 +1047,7 @@ export const identifyNetworkRequestSource = (input: IdentifyNetworkRequestInput)
             configSource: matchedMcpDirect?.name
                 ? `设置 → 扩展连接 → MCP 服务器「${matchedMcpDirect.name}」（直连）`
                 : `MCP 服务器直连 (${parsed.host})`,
-            impactHint: `${input.isIosPackage ? '应用' : '浏览器'}直连远程 MCP 服务器常因对方未配 CORS 响应头而报 Failed to fetch / Load failed；可在 MCP 设置里配置代理地址。`,
+            impactHint: `${input.isPackagedApp ? '应用' : '浏览器'}直连远程 MCP 服务器常因对方未配 CORS 响应头而报 Failed to fetch / Load failed；可在 MCP 设置里配置代理地址。`,
         };
     }
 
@@ -1486,14 +1486,14 @@ export const buildIdentityErrorAdvice = (input: {
     failureKind?: string;
     status?: number;
     backgroundedDuringRequest?: boolean;
-    isIosPackage?: boolean;
+    isPackagedApp?: boolean;
 }): { title: string; action: string } | undefined => {
     const { identity, failureKind, status, backgroundedDuringRequest } = input;
     if (failureKind === 'aborted') return undefined;
     if (backgroundedDuringRequest && failureKind === 'blocked') {
         return {
             title: `${identity.source} 在切换至后台期间中断`,
-            action: input.isIosPackage
+            action: input.isPackagedApp
                 ? '系统在应用进入后台或锁屏时会切断进行中的请求，请保持应用在前台重试一次。'
                 : '移动端浏览器进入后台或锁屏时会切断进行中的请求，请保持页面在前台重试一次。',
         };
