@@ -47,8 +47,8 @@ export function RestoreDamagedAssetsStartupNotice({ blocked }: { blocked: boolea
                 <BackupMissingAssetsNotice items={damaged.items} total={damaged.total} context="restore" />
                 {damaged.outdatedApps && <div role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 select-text">
                     <p className="font-bold">有 {damaged.outdatedApps.length} 个自定义 App 未恢复</p>
-                    <p className="mt-2 leading-relaxed break-words">当前应用版本过旧，不支持：{damaged.outdatedApps.join('、')}。</p>
-                    <p className="mt-2 leading-relaxed">备份文件中仍保留这些 App 及其数据，更新应用后重新恢复此备份即可找回。重新恢复会替换当前数据。</p>
+                    <p className="mt-2 leading-relaxed break-words">当前版本暂不支持：{damaged.outdatedApps.join('、')}。</p>
+                    <p className="mt-2 leading-relaxed">备份文件中仍保留这些 App 及其数据，更新至支持的版本后重新恢复此备份即可找回；如已是最新版本，说明所需功能仍在 canary 测试中。重新恢复会替换当前数据。</p>
                 </div>}
             </div>
             <div className="px-6 pb-7 pt-2">
