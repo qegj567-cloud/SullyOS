@@ -47,7 +47,7 @@ export const MEETING_READING_CSS = `
 .meeting-reading .meeting-reading-page .meeting-user-label { display:none; }
 .meeting-reading .meeting-user-turn { border:0!important; padding-left:0!important; }
 .meeting-reading .meeting-reading-page .meeting-prose { white-space:pre-wrap; }
-.meeting-reading.story-theme { --story-bg:var(--meeting-paper); --story-surface:var(--meeting-paper); --story-ink:var(--meeting-ink); }
+.meeting-reading.story-theme { --story-bg:var(--meeting-paper); --story-surface:var(--meeting-paper); --story-ink:var(--meeting-ink); --story-muted:color-mix(in srgb,var(--meeting-ink) 80%,var(--meeting-paper)); }
 .meeting-reading .meeting-story-summary, .meeting-reading .meeting-story-footer { background-color:var(--meeting-story-bar,var(--meeting-paper))!important; }
 .meeting-reading .meeting-story-header, .meeting-reading .meeting-story-footer, .meeting-reading .meeting-story-composer, .meeting-reading .meeting-story-note { border-color:var(--meeting-story-line,var(--story-line,#dce1e8))!important; }
 .meeting-reading .meeting-story-note, .meeting-reading .meeting-story-composer { background-color:var(--meeting-story-card,var(--meeting-paper))!important; }

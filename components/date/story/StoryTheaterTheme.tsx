@@ -45,7 +45,7 @@ const STORY_THEME_CSS = `
   --story-surface: #fffdfa;
   --story-raised: #ffffff;
   --story-ink: #243047;
-  --story-muted: #728097;
+  --story-muted: #5b687c;
   --story-faint: #aeb7c6;
   --story-line: #dce1e8;
   --story-soft: #e9edf2;
