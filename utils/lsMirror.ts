@@ -234,7 +234,8 @@ function scheduleDebouncedSnapshot(): void {
     if (pendingDebounceTimer !== null) clearTimeout(pendingDebounceTimer);
     pendingDebounceTimer = setTimeout(() => {
         pendingDebounceTimer = null;
-        void snapshotLocalStorageMirror();
+        // 定时触发、没有调用方接着：失败记下原因，不让它变成未处理的拒绝
+        snapshotLocalStorageMirror().catch(error => console.warn('[lsMirror] 定时镜像没有写入', error));
     }, WRITE_DEBOUNCE_MS);
 }
 
