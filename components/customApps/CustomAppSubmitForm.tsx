@@ -300,8 +300,9 @@ export const CustomAppPackageForm: React.FC<{
   const run = upload.run;
   const running = run.phase === 'uploading' || run.phase === 'committing';
   const locked = running || (run.phase === 'failed' && run.uncertain);
-  // 自动带上的包和更新内容再进来还有，不算填写过
-  useLeaveGuard(ctx, upload, locked || (!!picked && !picked.auto) || (!!notes.trim() && notes !== initialNotes) || shots.length > 0);
+  // 自动带上的包和更新内容再进来还有，不算填写过；已经过审的没有要保留的
+  const settled = run.phase === 'failed' && errorCode(run.error) === 'already_reviewed';
+  useLeaveGuard(ctx, upload, !settled && (locked || (!!picked && !picked.auto) || (!!notes.trim() && notes !== initialNotes) || shots.length > 0));
 
   const quotaFull = !!overview && overview.today.used >= overview.today.limit;
   const notesLength = countCharacters(notes);

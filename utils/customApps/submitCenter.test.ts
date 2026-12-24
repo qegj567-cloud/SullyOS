@@ -149,6 +149,12 @@ describe('我的送审', () => {
     await click('重新上传');
     expect(document.querySelector('[role=alert]')?.textContent).toBe('此版本已通过审核，无需重新送审');
     expect(text()).toContain('复制安装链接');
+    await type('更新内容', '写了一句');
+    vi.mocked(runCustomAppUploadJob).mockRejectedValueOnce(new CustomAppSubmitError('already_reviewed', '', { fingerprint: 'a'.repeat(64) }));
+    await click('提交审核');
+    os.requestConfirm.mockClear();
+    await back();
+    expect(os.requestConfirm).not.toHaveBeenCalled(); // 已经过审，没有要保留的内容
   });
 
   it('管理操作后刷新失败，在这一页就能看到', async () => {
