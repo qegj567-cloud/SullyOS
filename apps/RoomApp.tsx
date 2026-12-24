@@ -624,7 +624,7 @@ const RoomApp: React.FC = () => {
             if (getGenerationState(roomRunKey(c.id)).status !== 'running') addToast('已恢复今日房间状态', 'info');
         } else {
             // 不在进门时阻塞生成——直接进屋（否则用户要干等很久才进得来）。
-            // 今天的房间内容交给用户进屋后点「更新今日房间」再生成。
+            // 今天的房间内容交给用户进屋后点「更新这一天」再生成。
             setAiBubble({ text: '', visible: false });
         }
     };
@@ -643,7 +643,7 @@ const RoomApp: React.FC = () => {
         }
     };
 
-    // 「更新今日房间」：进屋后由用户主动触发今日房间生成（首次生成无需二次确认）
+    // 「更新这一天」：进屋后由用户主动触发今日房间生成（首次生成无需二次确认）
     const handleGenerateToday = () => {
         if (char) void generateRoom(char, items);
         trackEvent('生成今天的房间');
@@ -714,7 +714,7 @@ const RoomApp: React.FC = () => {
     };
 
     const generateRoom = (c: CharacterProfile, currentItems: RoomItem[]) => generation.run(`正在打扫${c.name}的房间`, async gen => {
-        // 不能静默 return：API 配置缺失时「更新今日房间」会变成点了毫无反应的死按钮
+        // 不能静默 return：API 配置缺失时「更新这一天」会变成点了毫无反应的死按钮
         // （用户现场：localStorage 被清 → os_api_config 丢失 → 此处静默退出）。
         if (!apiConfig?.baseUrl || !apiConfig?.apiKey) throw new Error('尚未配置 API。请在「设置」中填写后重试。');
         const todayStr = getVirtualDay(c);
@@ -1904,7 +1904,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
     // Sully Check
     const isSully = char?.id === 'preset-sully-v2' || char?.name === 'Sully';
 
-    // 今天的房间是否已生成（lastRoomDate 命中今日即视为已生成）——决定是否提示「更新今日房间」
+    // 今天的房间是否已生成（lastRoomDate 命中今日即视为已生成）——决定是否提示「更新这一天」
     const todayGenerated = !!char && char.lastRoomDate === getVirtualDay(char);
     const todoPanelStatus = getRoomTodoPanelStatus({ hasTodo: !!todaysTodo, generating: isInitializing, failed: !!generation.failure, dayGenerated: todayGenerated });
 
@@ -1935,7 +1935,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
     return (
         <div className="h-full w-full bg-[#f8fafc] flex flex-col relative overflow-hidden font-sans select-none">
 
-            {/* 「更新今日房间」时一趟把整个房间生成出来（按次计费，所以一趟读完，之后逛屋不再等待）。
+            {/* 「更新这一天」时一趟把整个房间生成出来（按次计费，所以一趟读完，之后逛屋不再等待）。
                 慢是必然的，这里用小字向用户解释清楚为什么。进门本身不再触发它。 */}
             {isInitializing && (
                 <div className="absolute inset-0 z-[500] bg-white flex flex-col items-center justify-center animate-fade-in px-10 text-center">
@@ -2086,7 +2086,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                                     <p className="text-xs text-slate-500">{todoPanelStatus === 'failed' ? '这次没生成出今日计划' : '今天的计划还没生成'}</p>
                                     {/* 今天的房间已生成过时，重试会覆盖物品反应和问候，走「强制刷新」那道确认 */}
                                     <button onClick={() => { setShowSidebar(false); if (todayGenerated) setShowRefreshConfirm(true); else handleGenerateToday(); }} className="px-4 py-2 rounded-xl bg-primary-fill text-on-primary text-xs font-bold active:scale-95 transition-transform">
-                                        {todoPanelStatus === 'failed' ? '重新生成' : '更新今日房间'}
+                                        {todoPanelStatus === 'failed' ? '重新生成' : '更新这一天'}
                                     </button>
                                 </div>
                             )}
@@ -2151,7 +2151,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                             </button>
                         </>
                     )}
-                    {/* REFRESH BUTTON — 仅在今天已生成时露出（未生成时走下方「更新今日房间」横幅） */}
+                    {/* REFRESH BUTTON — 仅在今天已生成时露出（未生成时走下方「更新这一天」横幅） */}
                     {mode === 'view' && todayGenerated && (
                         <button onClick={() => setShowRefreshConfirm(true)} className="p-2 bg-white/90 rounded-full shadow-md text-slate-500 hover:text-primary active:scale-90 transition-transform" title="强制刷新今日">
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
@@ -2164,7 +2164,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
             {/* Observation Card (Bottom) */}
             {observationText && mode === 'view' && <div className="absolute left-[max(1rem,var(--safe-left,0px))] right-[max(1rem,var(--safe-right,0px))] bg-white p-5 rounded-2xl shadow-2xl border border-slate-100 z-[90] animate-slide-up" style={{ bottom: 'calc(1.5rem + var(--safe-bottom, 0px))' }}><div className="flex justify-between items-start mb-2"><span className="text-xs font-bold text-blue-500 uppercase tracking-widest">细看</span><button onClick={() => setObservationText('')} className="relative before:absolute before:-inset-x-4 before:-inset-y-2 before:content-[''] text-slate-500 hover:text-slate-600">×</button></div><p className="text-sm text-slate-700 leading-relaxed font-medium text-justify">{observationText}</p></div>}
 
-            {/* 「更新今日房间」横幅 —— 今天尚未生成时露出（进门不再阻塞，由用户主动触发） */}
+            {/* 「更新这一天」横幅 —— 今天尚未生成时露出（进门不再阻塞，由用户主动触发） */}
             {mode === 'view' && !observationText && generation.failure && (
                 <div className="absolute left-[max(1rem,var(--safe-left,0px))] right-[max(1rem,var(--safe-right,0px))] z-[90]" style={{ bottom: 'calc(1.5rem + var(--safe-bottom, 0px))' }}>
                     <GenerationStatus generation={generation} className="shadow-2xl" onRetry={() => { if (char) void generateRoom(char, items); }}
@@ -2181,7 +2181,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                         <p className="text-xs text-slate-500 leading-snug mt-0.5">物品反应、今日计划与随笔会在这一次里生成，需要一点时间。</p>
                     </div>
                     <button onClick={handleGenerateToday} className="shrink-0 px-4 py-2.5 rounded-xl bg-primary-fill text-on-primary text-xs font-bold shadow-md active:scale-95 transition-transform">
-                        更新今日房间
+                        更新这一天
                     </button>
                 </div>
             )}

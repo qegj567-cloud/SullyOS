@@ -97,7 +97,7 @@ it('lists the desktop widget parts and marks photos as opt-in',()=>{
 });
 it('ships photo widget images only when the author explicitly ticks them',()=>{
  const value=desktopPack();
- // 没有简单打个钩、以及任何没明确写 true 的情况都不带：旧的投稿关联一键更新时不会突然把照片带出去
+ // 没有勾选记录、以及任何没明确写 true 的情况都不带：旧的投稿关联一键更新时不会突然把照片带出去
  for(const selection of [undefined,{},{photos:false},{desktop:true}] as Array<Record<string,boolean>|undefined>){
   const result=selectBeautyShareContents(value,selection);
   expect(JSON.stringify(result)).not.toContain('blobref:secret');

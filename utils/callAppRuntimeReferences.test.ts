@@ -246,7 +246,7 @@ describe('CallApp runtime references', () => {
     expect(guideSource).toContain('校准构图、动作与真·衣橱');
     expect(guideSource).toContain('下次打开时恢复为关闭');
     expect(guideSource).toContain('本地情绪仅注入');
-    expect(guideSource).toContain('虚拟摄像头不会随消息发送');
+    expect(guideSource).toContain('静态画面的图片不会随消息发送');
     expect(stageSource).toContain('testId="video-call-static-portrait-stage"');
     expect(stageSource).toContain('staticAvatarActive ? `static-${staticAvatarSource}`');
   });

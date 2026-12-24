@@ -29,7 +29,7 @@ it('rejects quota overflow, wallet overflow, other owners and clay without consu
     expect(() => M.sellFishToAiven({ ...state, buybackBudgets: { char: { day: sarEconomyDay(at), earned: SAR_DAILY_BUYBACK } } }, actor, fish.id, at)).toThrow('额度');
     expect(() => M.sellFishToAiven({ ...state, accounts: { char: SAR_WALLET_LIMIT } }, actor, fish.id, at)).toThrow('钱包');
     expect(() => M.sellFishToAiven(state, { ...actor, id: 'user' }, fish.id, at)).toThrow();
-    expect(() => M.sellFishToAiven({ ...state, inventory: [{ ...fish, speciesId: 'brachiosaurus' }] }, actor, fish.id, at)).toThrow('仅收购鱼类');
+    expect(() => M.sellFishToAiven({ ...state, inventory: [{ ...fish, speciesId: 'brachiosaurus' }] }, actor, fish.id, at)).toThrow('只收鱼');
     const listed = M.createListing(state, actor, fish, 2, '', at);
     expect(() => M.sellFishToAiven(listed, actor, fish.id, at)).toThrow();
     expect(state.inventory).toEqual([fish]);

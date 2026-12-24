@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// 小小窝「更新今日房间」：失败不动当天已有的房间，也不为了补一句问候再花一次额度。
+// 小小窝「更新这一天」：失败不动当天已有的房间，也不为了补一句问候再花一次额度。
 import { settleTurns } from './testSettle';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -102,7 +102,7 @@ it('房间已生成、计划写入失败时保留新房间，不再发第二次�
 it('当天没有房间时仍用简化版', async () => {
     request.mockResolvedValueOnce(new Response('{}', { status: 504 })).mockResolvedValueOnce(reply({ welcomeMessage: '你好' }));
     await mount();
-    await click(button => button.textContent?.trim() === '更新今日房间');
+    await click(button => button.textContent?.trim() === '更新这一天');
     expect(request).toHaveBeenCalledTimes(2);
     expect(mocks.characters[0]).toMatchObject({ lastRoomDate: today, savedRoomState: { welcomeMessage: '你好', items: {} } });
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('暂时只有一句问候');
@@ -123,7 +123,7 @@ it('生成中能停止：请求中断，不写入，也不改发简化请求；�
         signal = init.signal; signal!.addEventListener('abort', () => reject(signal!.reason));
     }));
     await mount();
-    await click(button => button.textContent?.trim() === '更新今日房间');
+    await click(button => button.textContent?.trim() === '更新这一天');
     await click(button => button.getAttribute('aria-label') === '返回');
     await act(async () => root.unmount());
     root = createRoot(host);
