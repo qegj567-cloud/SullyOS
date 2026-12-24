@@ -30,3 +30,14 @@ it('确认框和报错框横屏的收紧带 !，不会被聊天预编译样式�
         expect(html.match(/short:(?!!|max-w)[\w[]\S*/g)).toBeNull();
     }
 });
+
+it('剧情放映厅和群聊列表：用户自写过顶栏、底栏样式时不叠加横屏铺底；铺底的透明边框只在有左右刘海时生效', () => {
+    const story = read('components/date/story/StoryTheaterTheme.tsx');
+    expect(story).toContain(":where(html[data-sully-side-notch]) .story-theme:not(:where([data-sully-own-chrome])) .sully-side-bleed.sully-side-bleed { border-inline-color: transparent !important; }");
+    // 竖屏也写透明边框的话，用户给顶栏、底栏加的描边会缺左右两边
+    expect(story).not.toMatch(/^\.story-theme .*sully-side-bleed/m);
+    expect(story).toContain("<div data-sully-own-chrome={customCss ? '' : undefined} className={`story-theme ");
+    const group = read('apps/GroupChat.tsx');
+    expect(group).toContain("const ownListHeader = !systemCssRejected && systemCss.includes('.sully-group-list-header');");
+    expect(group).toContain(`<div data-sully-own-chrome={ownListHeader ? '' : undefined} className="sully-group-list `);
+});

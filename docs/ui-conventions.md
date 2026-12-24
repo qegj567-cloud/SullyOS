@@ -107,7 +107,7 @@
 5. **横屏让开左右刘海。** 手机横过来时刘海、圆角在左右两侧，用 `--safe-left` / `--safe-right` 让位（竖屏是 0，和 `--safe-top` 一样以 `index.html` 为唯一来源，不直接写 `env(safe-area-inset-left)`）。原则是内容内移、背景铺满，所以边距不加在外壳上，否则壁纸和舞台两侧会露出边条。
    - App 的根节点由外壳统一处理：带 `data-sully-side-inset` 的容器会给里面的根节点加左右内边距，新 App 什么都不用写。根节点自己写了左右内边距的以它为准，要写成 `max(原值, var(--safe-left, 0px))`。
    - App 里另开的整屏页（`absolute` / `fixed` 铺满、自带底色）加 `.sully-side-inset`。`<dialog>` 不适用（重置样式会盖掉它），直接在里面的顶栏和内容上写。
-   - 已经内移的容器里，通栏的顶栏、底栏加 `.sully-side-bleed`，底色铺回屏幕边、内容不动。只用在文档流里的通栏条。用户写过美化 CSS 的聊天、协同窗口和换了主题的日记（根节点带 `data-sully-own-chrome`）不铺，见 [`chat-decoration.md`](./chat-decoration.md)。
+   - 已经内移的容器里，通栏的顶栏、底栏加 `.sully-side-bleed`，底色铺回屏幕边、内容不动。只用在文档流里的通栏条。用户写过美化 CSS 的聊天、协同窗口、剧情放映厅，换了主题的日记，以及系统样式写到顶栏的群聊列表（根节点带 `data-sully-own-chrome`）不铺，见 [`chat-decoration.md`](./chat-decoration.md)。
    - 绝对定位、贴着左右边的控件不受上面几条影响，自己写 `max(原值, var(--safe-left, 0px))`。
    - 壁纸、舞台要自己铺满并处理左右的 App 登记进 `utils/safeAreaApps.ts` 的 `SELF_SIDE_SAFE_AREA_APPS`。
    - 嵌在界面里的小手机、悬浮设置面板这类小容器把这两个变量清零，里面的页面不用再让一次。
