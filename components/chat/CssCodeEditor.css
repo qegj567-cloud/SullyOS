@@ -17,7 +17,7 @@
 
 .css-code-meta {
     font-size: 11px;
-    color: #7c7886;
+    color: #6b6672;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
@@ -76,8 +76,8 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    font-size: 11px;
-    color: #7c7886;
+    font-size: 12px;
+    color: #6b6672;
 }
 
 .css-code-image-bar p {
@@ -285,6 +285,7 @@
 
 .css-code-search-clear {
     flex: none;
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -296,6 +297,12 @@
     color: var(--css-muted);
     cursor: pointer;
     padding: 0;
+}
+
+.css-code-search-clear::before {
+    content: "";
+    position: absolute;
+    inset: -7px;
 }
 
 .css-code-search-count {
@@ -392,7 +399,7 @@
 
 .css-code-match-jump {
     flex: none;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     color: var(--css-accent);
     white-space: nowrap;
@@ -422,7 +429,7 @@
     border-top: 1px solid var(--css-danger-border);
     background: var(--css-danger-bg);
     color: var(--css-danger-ink);
-    font-size: 11px;
+    font-size: 12px;
     line-height: 1.5;
 }
 
@@ -440,7 +447,7 @@
     padding: 8px max(14px, env(safe-area-inset-right, 0px)) max(10px, env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px));
     border-top: 1px solid var(--css-border);
     background: var(--css-bar);
-    font-size: 11px;
+    font-size: 12px;
     color: var(--css-muted);
 }
 

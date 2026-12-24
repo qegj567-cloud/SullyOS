@@ -266,11 +266,11 @@ const JournalAppearancePanel: React.FC<Pick<JournalAppearanceButtonProps, 'previ
                 <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-stone-200/80 bg-[#fbfaf8]/95 px-5 py-4 backdrop-blur">
                     <div>
                         <div className="text-[10px] font-bold uppercase tracking-[.22em] text-amber-600/70">Exchange diary skin</div>
-                        <h2 className="mt-0.5 text-base font-black">交换日记美化</h2><button className="text-xs text-violet-600 mt-2" onClick={()=>{onClose();requestBeautyLibrary('journal');openApp(AppID.Appearance);}}>前往外观 App 收藏与分享 ›</button>
+                        <h2 className="mt-0.5 text-base font-black">交换日记美化</h2><button className="relative before:absolute before:-inset-x-2 before:-top-1.5 before:-bottom-3.5 before:content-[''] text-xs text-violet-600 mt-2" onClick={()=>{onClose();requestBeautyLibrary('journal');openApp(AppID.Appearance);}}>前往外观 App 收藏与分享 ›</button>
                     </div>
                     <button
                         onClick={onClose}
-                        className="grid h-9 w-9 place-items-center rounded-full bg-stone-100 text-stone-500 active:scale-90"
+                        className="relative before:absolute before:-inset-0.5 before:content-[''] grid h-9 w-9 place-items-center rounded-full bg-stone-100 text-stone-500 active:scale-90"
                         aria-label="关闭交换日记样式设置"
                     >
                         <X size={17} />
@@ -280,7 +280,7 @@ const JournalAppearancePanel: React.FC<Pick<JournalAppearanceButtonProps, 'previ
                 <div className="space-y-7 p-5">
                     <section>
                         <h3 className="text-sm font-bold">默认主题</h3>
-                        <p className="mt-1 text-[11px] text-slate-400">选择主题和 CSS 后，点击底部“预览并浏览”；保存后对所有角色生效。</p>
+                        <p className="mt-1 text-xs text-slate-500">选择主题和 CSS 后，点击底部“预览并浏览”；保存后对所有角色生效。</p>
                         <div className="mt-3 grid grid-cols-2 gap-2.5">
                             {JOURNAL_APPEARANCE_PRESETS.map(preset => {
                                 const selected = (draft.preset || 'original') === preset.id;
@@ -298,7 +298,7 @@ const JournalAppearancePanel: React.FC<Pick<JournalAppearanceButtonProps, 'previ
                                     >
                                         <div className="mb-3"><JournalThemeThumbnail preset={preset.id} /></div>
                                         <b className="block text-[12px]">{preset.name}</b>
-                                        <span className="mt-1 block text-[10px] text-slate-400">{preset.description}</span>
+                                        <span className="mt-1 block text-xs text-slate-500">{preset.description}</span>
                                         {selected && <Check size={15} weight="bold" className="absolute right-3 top-3 text-amber-600" />}
                                     </button>
                                 );
@@ -310,11 +310,11 @@ const JournalAppearancePanel: React.FC<Pick<JournalAppearanceButtonProps, 'previ
                         <div className="mb-3 flex items-start justify-between gap-3">
                             <div>
                                 <h3 className="text-sm font-bold">自定义 CSS</h3>
-                                <p className="mt-1 text-[11px] text-slate-400">叠加在主题之后，仅作用于交换日记，不影响其他 App。</p>
+                                <p className="mt-1 text-xs text-slate-500">叠加在主题之后，仅作用于交换日记，不影响其他 App。</p>
                             </div>
                             <button
                                 onClick={copyPrompt}
-                                className="flex shrink-0 items-center gap-1.5 rounded-xl bg-amber-50 px-3 py-2 text-[11px] font-bold text-amber-700"
+                                className="flex shrink-0 items-center gap-1.5 rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold text-amber-700"
                             >
                                 {copied ? <Check size={13} /> : <Copy size={13} />}
                                 {copied ? '已复制' : '复制 AI 提示词'}
@@ -323,10 +323,10 @@ const JournalAppearancePanel: React.FC<Pick<JournalAppearanceButtonProps, 'previ
 
                         <div className="mb-3 grid grid-cols-2 gap-2">
                             <FileOrImageImport onChange={importCss}
-                                className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-2 text-[10px] font-bold text-slate-600" />
+                                className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-2 text-xs font-bold text-slate-600" />
                             <button
                                 onClick={exportCss}
-                                className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-2 text-[10px] font-bold text-slate-600"
+                                className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-2 text-xs font-bold text-slate-600"
                             >
                                 <DownloadSimple size={14} />
                                 导出完整 CSS
@@ -334,30 +334,30 @@ const JournalAppearancePanel: React.FC<Pick<JournalAppearanceButtonProps, 'previ
                             <button
                                 onClick={makeStandalone}
                                 disabled={(draft.preset || 'original') === 'original'}
-                                className="min-h-11 rounded-xl border border-stone-200 bg-white px-2 text-[10px] font-bold text-slate-600 disabled:bg-stone-100 disabled:text-stone-400"
+                                className="min-h-11 rounded-xl border border-stone-200 bg-white px-2 text-xs font-bold text-slate-600 disabled:bg-stone-100 disabled:text-stone-400"
                             >
                                 {(draft.preset || 'original') === 'original' ? '已独立使用' : '转为独立 CSS'}
                             </button>
                         </div>
-                        {importError && <p role="alert" className="mb-3 break-words rounded-xl bg-red-50 px-3 py-2 text-[11px] leading-5 text-red-700">{importError}</p>}
-                        {importCancelled && <p role="status" className="mb-3 px-3 text-[11px] leading-5 text-slate-500">已取消导入</p>}
-                        <p className="mb-3 rounded-xl bg-emerald-50 px-3 py-2 text-[10px] leading-4 text-emerald-700">
+                        {importError && <p role="alert" className="mb-3 break-words rounded-xl bg-red-50 px-3 py-2 text-xs leading-5 text-red-700">{importError}</p>}
+                        {importCancelled && <p role="status" className="mb-3 px-3 text-xs leading-5 text-slate-500">已取消导入</p>}
+                        <p className="mb-3 rounded-xl bg-emerald-50 px-3 py-2 text-xs leading-5 text-emerald-700">
                             导出时会将内置主题展开为完整 CSS；导入后自动切换至“原本琥珀”，仅应用文件中的样式。导入仅替换当前预览，点击“保存样式”后正式生效。
                         </p>
 
-                        <OverflowRow wrapperClassName="mb-3" className="flex gap-2 overflow-x-auto no-scrollbar">
+                        <OverflowRow wrapperClassName="mb-3" className="flex gap-1.5 overflow-x-auto no-scrollbar">
                             {CSS_SNIPPETS.map(snippet => (
                                 <button
                                     key={snippet.name}
                                     onClick={() => appendSnippet(snippet.code)}
-                                    className="shrink-0 rounded-xl border border-stone-200 bg-white px-3 py-2 text-[11px] font-bold text-slate-600"
+                                    className="shrink-0 rounded-xl border border-stone-200 bg-white px-2.5 py-2 text-xs font-bold text-slate-600"
                                 >
                                     + {snippet.name}
                                 </button>
                             ))}
                             <button
                                 onClick={() => setDraft(current => ({ ...current, customCss: '' }))}
-                                className="shrink-0 rounded-xl border border-stone-200 bg-white px-3 py-2 text-[11px] font-bold text-slate-400"
+                                className="min-h-10 shrink-0 rounded-xl border border-stone-200 bg-white px-2.5 py-2 text-xs font-bold text-slate-600"
                             >
                                 清空 CSS
                             </button>
@@ -371,24 +371,24 @@ const JournalAppearancePanel: React.FC<Pick<JournalAppearanceButtonProps, 'previ
                             onChange={customCss => setDraft(current => ({ ...current, customCss }))}
                             rows={12}
                             spellCheck={false}
-                            className="w-full resize-y rounded-2xl border border-stone-200 bg-[#171513] p-4 font-mono text-[11px] leading-5 text-amber-100 outline-none focus:border-amber-500"
+                            className="w-full resize-y rounded-2xl border border-stone-200 bg-[#171513] p-4 font-mono text-xs leading-5 text-amber-100 outline-none focus:border-amber-500"
                             placeholder={'.sully-journal-paper {\n  border-radius: 8px !important;\n}\n\n.sully-journal-textarea {\n  font-family: serif !important;\n}'}
                         />
                         {!validation.isValid && (
-                            <div className="mt-2 rounded-xl bg-rose-50 px-3 py-2 text-[11px] leading-5 text-rose-600">
+                            <div className="mt-2 rounded-xl bg-rose-50 px-3 py-2 text-xs leading-5 text-rose-700">
                                 {validation.errors[0]}
                             </div>
                         )}
 
-                        <details className="mt-3 text-[11px] text-slate-500">
-                            <summary className="cursor-pointer font-bold">查看完整 CSS 钩子</summary>
-                            <div className="mt-2 space-y-2 rounded-xl bg-stone-100 px-3 py-3 font-mono text-[10px] leading-5">
+                        <details className="mt-3 text-xs text-slate-500">
+                            <summary className="-my-2.5 py-2.5 cursor-pointer font-bold">查看完整 CSS 钩子</summary>
+                            <div className="mt-2 space-y-2 rounded-xl bg-stone-100 px-3 py-3 font-mono text-xs text-slate-600 leading-5">
                                 {JOURNAL_CUSTOM_CSS_SELECTOR_GROUPS.map(group => (
                                     <p key={group.label}>
                                         <b className="font-sans">{group.label}：</b>{group.selectors.join(' / ')}
                                     </p>
                                 ))}
-                                <p className="font-sans text-slate-400">复制给 AI 的提示词包含以上全部选择器和安全限制。</p>
+                                <p className="font-sans text-slate-600">复制给 AI 的提示词包含以上全部选择器和安全限制。</p>
                             </div>
                         </details>
                     </section>
@@ -397,7 +397,7 @@ const JournalAppearancePanel: React.FC<Pick<JournalAppearanceButtonProps, 'previ
                 <div className="sticky bottom-0 grid grid-cols-[auto_1fr_1fr] gap-2 border-t border-stone-200/80 bg-[#fbfaf8]/95 px-5 pb-1 pt-3 backdrop-blur">
                     <button
                         onClick={() => setConfirmReset(true)}
-                        className="flex h-12 items-center gap-1.5 rounded-2xl bg-stone-100 px-3 text-[11px] font-bold text-stone-500"
+                        className="flex h-12 items-center gap-1.5 rounded-2xl bg-stone-100 px-3 text-xs font-bold text-stone-600"
                     >
                         <ArrowCounterClockwise size={15} />
                         恢复默认
@@ -405,7 +405,7 @@ const JournalAppearancePanel: React.FC<Pick<JournalAppearanceButtonProps, 'previ
                     <button
                         onClick={startPreview}
                         disabled={!validation.isValid}
-                        className="flex h-12 items-center justify-center gap-1.5 rounded-2xl border border-amber-300 bg-amber-50 px-2 text-[11px] font-bold text-amber-800 disabled:opacity-40"
+                        className="flex h-12 items-center justify-center gap-1.5 rounded-2xl border border-amber-300 bg-amber-50 px-2 text-xs font-bold text-amber-800 disabled:opacity-40"
                     >
                         <Eye size={15} />
                         预览并浏览
@@ -413,7 +413,7 @@ const JournalAppearancePanel: React.FC<Pick<JournalAppearanceButtonProps, 'previ
                     <button
                         onClick={save}
                         disabled={!validation.isValid}
-                        className="h-12 rounded-2xl bg-stone-900 px-2 text-[11px] font-bold text-white disabled:opacity-40"
+                        className="h-12 rounded-2xl bg-stone-900 px-2 text-xs font-bold text-white disabled:opacity-40"
                     >
                         保存样式
                     </button>
@@ -536,9 +536,11 @@ const JournalAppearanceButton: React.FC<JournalAppearanceButtonProps> = ({
 #sully-journal-preview-rescue *{box-sizing:border-box!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;}
 #sully-journal-preview-rescue .preview-copy{display:flex!important;min-width:0!important;align-items:center!important;gap:8px!important;}
 #sully-journal-preview-rescue .preview-copy span{display:block!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;font-size:12px!important;font-weight:800!important;color:white!important;}
-#sully-journal-preview-rescue .preview-copy small{display:block!important;margin-top:2px!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;font-size:9px!important;color:rgba(255,255,255,.62)!important;}
+#sully-journal-preview-rescue .preview-copy small{display:block!important;margin-top:2px!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;font-size:12px!important;color:rgba(255,255,255,.75)!important;}
 #sully-journal-preview-rescue .preview-actions{display:flex!important;flex:none!important;gap:6px!important;}
-#sully-journal-preview-rescue button{display:block!important;position:static!important;min-width:0!important;height:32px!important;margin:0!important;padding:0 10px!important;border:0!important;border-radius:10px!important;font-size:10px!important;font-weight:800!important;line-height:32px!important;transform:none!important;}
+#sully-journal-preview-rescue button{display:block!important;position:static!important;min-width:0!important;height:32px!important;margin:0!important;padding:0 10px!important;border:0!important;border-radius:10px!important;font-size:12px!important;font-weight:800!important;line-height:32px!important;transform:none!important;}
+#sully-journal-preview-rescue .preview-cancel{position:relative!important}
+#sully-journal-preview-rescue .preview-cancel::before{content:""!important;position:absolute!important;inset:-4px -4px -4px 0!important}
 #sully-journal-preview-rescue .preview-edit{background:rgba(255,255,255,.12)!important;color:white!important;}
 #sully-journal-preview-rescue .preview-cancel{background:#f59e0b!important;color:#2b1900!important;}
 @media(max-width:420px){#sully-journal-preview-rescue{padding:8px 9px!important}#sully-journal-preview-rescue .preview-copy small{display:none!important}#sully-journal-preview-rescue button{padding:0 8px!important}}
@@ -620,7 +622,9 @@ const JournalAppearanceButton: React.FC<JournalAppearanceButtonProps> = ({
                 title="交换日记样式"
                 aria-label="打开交换日记样式设置"
             >
-                <GearSix size={compact ? 15 : 17} weight="bold" />
+                <GearSix size={compact ? 15 : 17} weight="bold" className="[grid-area:1/1]" />
+                {/* 按钮本身是可被美化的登记元素，用透明子节点把点按范围扩到 40px，不占用它的伪元素。 */}
+                <span aria-hidden="true" className={`[grid-area:1/1] h-10 w-10 ${compact ? '-m-[5px]' : '-m-[3px]'}`} />
             </button>
             {open && (
                 <ElementPickOrigin.Provider key={`pick:${pickRound}`} value={{ appId: AppID.Journal, close: () => setOpen(false), onError: message => addToast(message, 'error') }}>

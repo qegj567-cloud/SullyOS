@@ -113,7 +113,7 @@ const FontLibraryPanel: React.FC<{
     return (
         <div className="mt-3">
             {currentMissing && (
-                <p className="text-[11px] text-amber-700 bg-amber-50 rounded-lg px-3 py-2 mb-2">
+                <p className="text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-2 mb-2">
                     本机缺少当前外观字体的文件（例如仅恢复了纯文字备份），目前使用默认字体。重新上传字体或导入包含媒体的备份即可恢复。
                 </p>
             )}
@@ -145,7 +145,7 @@ const FontLibraryPanel: React.FC<{
                                             className="text-xs font-bold text-slate-600 bg-slate-100 rounded-lg px-2.5 py-1 disabled:opacity-50">使用</button>
                                     )}
                                     <button type="button" disabled={busyId !== null} onClick={() => void handleDelete(font)} aria-label={`删除字体 ${font.name}`}
-                                        className="p-1.5 text-red-600 rounded-lg hover:bg-red-50 disabled:opacity-50">
+                                        className="relative before:absolute before:-inset-[7px] before:content-[''] p-1.5 text-red-600 rounded-lg hover:bg-red-50 disabled:opacity-50">
                                         {busy ? <span className="text-[11px]">…</span> : <Trash size={14} />}
                                     </button>
                                 </li>
