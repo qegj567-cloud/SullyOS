@@ -26,6 +26,7 @@ import { useEmojiThumbnailCache } from '../../utils/useEmojiThumbnailCache';
 import { useReducedBlur } from '../../utils/blurPolicy';
 import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
 import { isSoftKeyboardOpen } from '../../utils/iosStandalone';
+import { onOutsideGesture } from '../../utils/outsideGesture';
 import { useAiReplyLabel } from '../../hooks/useAiReplyLabel';
 
 const EMOJI_PAGE_SIZE = 40;
@@ -109,19 +110,6 @@ interface ChatInputAreaProps {
     acnh?: boolean;
 }
 
-/**
- * 在输入栏外点按或滑动时触发。不听 pointerdown：按下就收键盘或面板，消息会在抬手前往下移，点到的是另一条。
- * 点按等 click（目标已经定了），滑动等浏览器接手（pointercancel）。搜索框同理，见 SearchField 的 dismissKeyboardOutside。
- */
-const onOutsideGesture = (handler: (event: Event) => void) => {
-    document.addEventListener('click', handler, true);
-    document.addEventListener('pointercancel', handler, true);
-    return () => {
-        document.removeEventListener('click', handler, true);
-        document.removeEventListener('pointercancel', handler, true);
-    };
-};
-
 const ChatInputArea: React.FC<ChatInputAreaProps> = ({
     input: draftSource, setInput, isTyping, selectionMode, compactHome=false, awayMessageOn=false,
     showPanel, setShowPanel, onSend, onDeleteSelected, onForwardSelected, onFavoriteSelected, favoriteSelectedCount = 0, selectedCount,
@@ -181,14 +169,11 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
         if (showPanel === 'none' || cameraOpen || exportEmojis) return;
         // 不依赖输入框焦点、输入法或自动回复开关；capture 也能接到消息子项的触摸。
         // 从工具栏弹出的对话框 / Portal（分享照片、表情管理、确认窗等）与外挂辅助条不触发外部收起。
-        const closePanelOutside = (event: Event) => {
-            const target = event.target;
-            if (!(target instanceof Node)) return;
-            if (inputBarRef.current?.contains(target) || suggestionsRef.current?.contains(target)) return;
-            if (target instanceof Element && target.closest('[role="dialog"], [aria-modal="true"], .chat-camera-backdrop, .pet-stage')) return;
-            setShowPanel('none');
-        };
-        return onOutsideGesture(closePanelOutside);
+        return onOutsideGesture(
+            target => !!inputBarRef.current?.contains(target) || !!suggestionsRef.current?.contains(target)
+                || !!target.closest('[role="dialog"], [aria-modal="true"], .chat-camera-backdrop, .pet-stage'),
+            () => setShowPanel('none'),
+        );
     }, [showPanel, setShowPanel, cameraOpen, exportEmojis]);
 
     // 横屏键盘上方放不下功能面板和表情面板，iOS 点按钮又不会让输入框失焦：打开时先收起键盘，面板才看得到。
@@ -208,15 +193,12 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
     useEffect(() => {
         if (!canEndEditing || !isInputFocused) return;
         // 移动浏览器点非可聚焦区域不一定失焦，明确让「点聊天空白处」结束编辑。
-        const endEditing = (event: Event) => {
-            const target = event.target;
-            if (!(target instanceof Node)) return;
-            if (textareaRef.current?.contains(target) || sendButtonRef.current?.contains(target) || suggestionsRef.current?.contains(target)) return;
-            // 桌宠自己处理按压和拖动，点它不结束编辑。
-            if (target instanceof Element && target.closest('.pet-stage .pet-actor')) return;
-            textareaRef.current?.blur();
-        };
-        return onOutsideGesture(endEditing);
+        // 桌宠自己处理按压和拖动，点它不结束编辑。
+        return onOutsideGesture(
+            target => !!textareaRef.current?.contains(target) || !!sendButtonRef.current?.contains(target)
+                || !!suggestionsRef.current?.contains(target) || !!target.closest('.pet-stage .pet-actor'),
+            () => textareaRef.current?.blur(),
+        );
     }, [canEndEditing, isInputFocused]);
     const [selectedActionsPage, setActionsPage] = useState(previewActionsPage);
     // 气泡样式面板：搜索 + 两步确认删除（防止 hover 小 × 误删）

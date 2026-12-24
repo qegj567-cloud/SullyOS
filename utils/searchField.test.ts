@@ -80,6 +80,33 @@ it('没选字就去点结果，等这次点击落定再上报，列表不会先�
   row.remove();
 });
 
+it('点外面收键盘；在框里拖选文字、到外面才松手不算点外面', () => {
+  act(() => root.render(React.createElement(SearchField, { 'aria-label': '搜索', value: '', onChange: reported, dismissOutside: true })));
+  const send = (type: string, on: Element) => act(() => { on.dispatchEvent(new MouseEvent(type, { bubbles: true })); });
+  input().focus();
+  send('pointerdown', input());
+  send('click', document.body);
+  expect(document.activeElement).toBe(input());
+  send('pointerdown', document.body);
+  expect(document.activeElement).toBe(input());
+  send('click', document.body);
+  expect(document.activeElement).not.toBe(input());
+});
+
+it('拒收自动填充时，组字刚结束就失焦也不丢字', () => {
+  vi.useFakeTimers();
+  act(() => root.render(React.createElement(SearchField, { 'aria-label': '搜索', value: '', onChange: reported, rejectAutofill: true })));
+  type('someone@example.test');
+  expect(reported).not.toHaveBeenCalled();
+  input().focus();
+  compose('compositionstart');
+  type('gpt');
+  compose('compositionend');
+  act(() => input().blur());
+  act(() => { vi.runAllTimers(); });
+  expect(reported.mock.calls).toEqual([['gpt']]);
+});
+
 it('安卓键盘打英文一直处于组字状态，停顿后按当前文字筛选', () => {
   vi.useFakeTimers();
   vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Linux; Android 15)');

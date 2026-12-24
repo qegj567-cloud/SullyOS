@@ -205,7 +205,8 @@ const setRootLength = (key: string, value: string) => {
     if (style.getPropertyValue(key) !== value) style.setProperty(key, value);
 };
 
-const setViewportVars = () => {
+/** keepBaseline：由键盘事件触发、窗口尺寸还没跟上时用，不把键盘上方那一截当成整屏高度记下来。 */
+const setViewportVars = (keepBaseline = false) => {
     if (typeof document === 'undefined') return;
     const shouldStabilizeHeight = isIOSStandaloneWebApp();
     // 转屏时宽高若不在同一次事件里更新，会读到「横屏的宽配竖屏的高」。这个高度记成基线，
@@ -239,7 +240,7 @@ const setViewportVars = () => {
     // 支持 interactive-widget=resizes-content 的浏览器弹键盘时，窗口和可视区一起变矮，两者相减是 0。
     // 基线是这个宽度下没弹键盘时的高度，两种环境量法不同。
     if (shouldStabilizeHeight) {
-        const typingOnIPhone = Number.isFinite(maxHeight) && isTextEntryElement(document.activeElement);
+        const typingOnIPhone = Number.isFinite(maxHeight) && isTyping();
         if (!typingOnIPhone && assumedHeightWidths.delete(window.innerWidth)) baseline = 0;
         // 全屏 PWA 没有地址栏，窗口宽度不变时，可视高度只在软键盘弹出时变矮。基线取这个宽度下「见过的最大可视高度」。
         // Changing viewport-fit settles asynchronously on the phone (874 → 812).
@@ -257,16 +258,17 @@ const setViewportVars = () => {
         // 开着键盘第一次转到某个方向时没有基线，不猜，等收起键盘再量。
         const windowHeight = Math.max(innerHeight, viewportHeight);
         const mayBeOpen = nativeKeyboardHeight === null ? isTyping() : nativeKeyboardHeight > 0;
-        if (!mayBeOpen || (baseline && windowHeight > baseline)) heightBaselines.set(window.innerWidth, baseline = windowHeight);
+        if (!keepBaseline && !mayBeOpen || (baseline && windowHeight > baseline)) heightBaselines.set(window.innerWidth, baseline = windowHeight);
         baseline ||= windowHeight;
     }
     const shrunk = viewportHeight > minUsableHeight && viewportHeight < baseline - KEYBOARD_MIN_HEIGHT;
-    const keyboardOpen = nativeKeyboardHeight === null ? shrunk : nativeKeyboardHeight > 0;
+    // 接了实体键盘时只出现一条工具条，插件也会报高度，不算弹出键盘
+    const keyboardOpen = nativeKeyboardHeight === null ? shrunk : nativeKeyboardHeight > KEYBOARD_MIN_HEIGHT;
 
     let fullAppHeight: number;
     if (keyboardOpen) {
-        // app 高度收到键盘上方（home 条已被键盘盖，不再叠加 safe）。插件报了键盘、窗口却还没跟着变矮时，按报来的高度扣。
-        fullAppHeight = nativeKeyboardHeight && !shrunk && heightBaselines.has(window.innerWidth) ? baseline - nativeKeyboardHeight : viewportHeight;
+        // app 高度收到键盘上方（home 条已被键盘盖，不再叠加 safe）。插件报了键盘、窗口却一点没变矮时，按报来的高度扣。
+        fullAppHeight = nativeKeyboardHeight && viewportHeight >= baseline && heightBaselines.has(window.innerWidth) ? baseline - nativeKeyboardHeight : viewportHeight;
         // iOS 26 和部分安卓浏览器弹键盘会把整页顶上去，拉回顶部对齐可视区；
         // 配合 ios-keyboard-open 下的 touchmove 拦截（见 installIOSStandaloneWorkaround），把外层滚动锁死。
         if (viewportOffsetTop > 0) window.scrollTo(0, 0);
@@ -442,7 +444,9 @@ export const installIOSStandaloneWorkaround = () => {
     }
     // 插件的事件比可视高度可靠：不受输入法高矮、分屏和开着键盘转屏的影响。第一次事件之前按可视高度判断。
     if (nativeAndroid && Capacitor.isPluginAvailable('Keyboard')) {
-        const report = (height: number) => { nativeKeyboardHeight = height; handleViewportChange(); };
+        const report = (height: number) => { nativeKeyboardHeight = height; setViewportVars(true); };
+        // 切到后台期间键盘可能被系统收走而没有事件，回来先按可视高度判断，等下一次事件
+        document.addEventListener('visibilitychange', () => { if (document.hidden) nativeKeyboardHeight = null; });
         // 弹出、收起在动画前后各报一次，两次都听，高度以后一次为准
         void Promise.all([
             Keyboard.addListener('keyboardWillShow', info => report(info.keyboardHeight)),

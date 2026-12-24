@@ -110,8 +110,10 @@ it('开着键盘点角色，按下时不收键盘，点击落定或开始滑动�
     expect(pick).toHaveBeenCalledWith(id);
     expect(document.activeElement).not.toBe(input);
     act(()=>input.focus());
+    send('pointerdown',input);
     send('click',input);
     expect(document.activeElement).toBe(input);
+    send('pointerdown');
     send('pointercancel');
     expect(document.activeElement).not.toBe(input);
 });

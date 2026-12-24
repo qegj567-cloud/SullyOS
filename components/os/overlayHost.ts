@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState } from 'react';
 import { openModals } from '../../utils/elementPickSession';
-import { isSoftKeyboardOpen } from '../../utils/iosStandalone';
+import { isSoftKeyboardOpen, onSoftKeyboardChange } from '../../utils/iosStandalone';
 
 /**
  * 不受用户自定义 CSS 影响的最上层宿主，「选择元素」和系统样式的确认条共用。
@@ -55,12 +55,13 @@ export function useOverlayHost(role: 'dialog' | 'region', label: string) {
       element.style.setProperty('height', `${viewport.height}px`, 'important');
     };
     fit();
+    const stopKeyboard = onSoftKeyboardChange(fit);
     window.addEventListener('resize', fit); viewport?.addEventListener('resize', fit); viewport?.addEventListener('scroll', fit);
     const observer = new MutationObserver(() => { try { place(); } catch (error) { setFailure({ error }); } });
     observer.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] });
     setHost(element);
     return () => {
-      observer.disconnect(); element.remove();
+      observer.disconnect(); element.remove(); stopKeyboard();
       window.removeEventListener('resize', fit); viewport?.removeEventListener('resize', fit); viewport?.removeEventListener('scroll', fit);
     };
   }, [role, label]);

@@ -1,6 +1,7 @@
 import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { MagnifyingGlass, X } from '@phosphor-icons/react';
 import { FIELD_CLASS } from './fieldStyles';
+import { onOutsideGesture } from '../../utils/outsideGesture';
 import './SearchField.css';
 
 type SearchFieldProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type' | 'className'> & {
@@ -14,29 +15,21 @@ type SearchFieldProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value
   inputClassName?: string;
   /** 外层已经画了放大镜时关掉 */
   icon?: boolean;
+  /** 点搜索框以外的地方、滑动列表时收起键盘 */
+  dismissOutside?: boolean;
+  /** 部分 WebView 会在后台往输入框里填账号：没有焦点时冒出来的文字不收 */
+  rejectAutofill?: boolean;
 };
 
 // 安卓键盘打英文时也一直处于组字状态，直到输完一个词；停顿这么久就先按当前文字筛选，否则搜英文名会没有反应。
 const ANDROID_COMPOSING_IDLE_MS = 700;
 
 /**
- * 展开到同时包着搜索框和结果列表的容器上：点别处、滑动列表时收起键盘。
- * 不能在按下时就收：键盘一收页面跟着重排，手指底下换成别的选项，抬手就选错。点按等 click（目标已经定了），滑动等浏览器接手。
- */
-export const dismissKeyboardOutside = (input: React.RefObject<HTMLInputElement>) => {
-  const dismiss = (event: React.SyntheticEvent) => {
-    const field = input.current;
-    if (field && document.activeElement === field && !field.parentElement!.contains(event.target as Node)) field.blur();
-  };
-  return { onClick: dismiss, onPointerCancel: dismiss };
-};
-
-/**
  * 全站的搜索框：放大镜、清空键、回车只收键盘。
  * 输入法组字期间不通知外面，组字结束报一次，列表不会按半截拼音跳动。
  */
 const SearchField = React.forwardRef<HTMLInputElement, SearchFieldProps>(function SearchField(
-  { value, onChange, className = '', inputClassName = FIELD_CLASS, icon = true, onKeyDown, ...rest }, forwardedRef,
+  { value, onChange, className = '', inputClassName = FIELD_CLASS, icon = true, dismissOutside = false, rejectAutofill = false, onKeyDown, ...rest }, forwardedRef,
 ) {
   const input = useRef<HTMLInputElement>(null);
   useImperativeHandle(forwardedRef, () => input.current!, []);
@@ -85,7 +78,8 @@ const SearchField = React.forwardRef<HTMLInputElement, SearchFieldProps>(functio
     setDraft(null);
   };
   useEffect(() => {
-    const down = () => { pressing.current = true; };
+    // 只认左键和触摸；系统右键菜单弹出后可能不再派发 pointerup，等不到就一直不上报
+    const down = (event: PointerEvent) => { pressing.current = event.button === 0; };
     const up = () => {
       pressing.current = false;
       if (pending.current !== null) reportLater(pending.current, composing.current ? ANDROID_COMPOSING_IDLE_MS : 0);
@@ -93,20 +87,30 @@ const SearchField = React.forwardRef<HTMLInputElement, SearchFieldProps>(functio
     document.addEventListener('pointerdown', down, true);
     document.addEventListener('pointerup', up, true);
     document.addEventListener('pointercancel', up, true);
+    document.addEventListener('contextmenu', up, true);
     return () => {
       document.removeEventListener('pointerdown', down, true);
       document.removeEventListener('pointerup', up, true);
       document.removeEventListener('pointercancel', up, true);
+      document.removeEventListener('contextmenu', up, true);
       window.clearTimeout(timer.current);
     };
   }, []);
+
+  useEffect(() => dismissOutside ? onOutsideGesture(
+    target => !!input.current?.parentElement?.contains(target),
+    () => { if (document.activeElement === input.current) input.current?.blur(); },
+  ) : undefined, [dismissOutside]);
 
   return <span className={`search-field ${icon ? 'has-icon' : ''} ${className}`}>
     {icon && <MagnifyingGlass size={16} className="search-field-icon" aria-hidden="true" />}
     <input autoComplete="off" enterKeyHint="done" {...rest} ref={input} type="search" className={`search-field-input ${inputClassName}`} value={draft ?? value}
       onChange={event => {
         const next = event.target.value;
-        if (!composing.current) { dropPending(); emit(next); return; }
+        if (!composing.current) {
+          if (rejectAutofill && next && document.activeElement !== input.current) return;
+          dropPending(); emit(next); return;
+        }
         setDraft(next);
         if (/Android/i.test(navigator.userAgent)) reportLater(next, ANDROID_COMPOSING_IDLE_MS);
       }}

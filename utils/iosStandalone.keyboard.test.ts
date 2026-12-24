@@ -793,6 +793,37 @@ describe('iOS 全屏 PWA 键盘态', () => {
                 expect(pixels()).toBe(`${SCREEN_W}px`);
             });
 
+            it('刚收起又弹出、窗口尺寸还没跟上时，不把键盘高度扣两遍', async () => {
+                await install();
+                keyboard('keyboardDidShow', KEYBOARD_H);
+                resizeWindow(SCREEN_H - KEYBOARD_H);
+                keyboard('keyboardWillHide');
+                keyboard('keyboardWillShow', KEYBOARD_H);
+                expect(inKeyboardMode()).toBe(true);
+                expect(pixels()).toBe(`${SCREEN_H - KEYBOARD_H}px`);
+            });
+
+            it('在后台被收走键盘、没有事件，回来后恢复整屏', async () => {
+                await install();
+                keyboard('keyboardDidShow', KEYBOARD_H);
+                resizeWindow(SCREEN_H - KEYBOARD_H);
+                const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+                document.dispatchEvent(new Event('visibilitychange'));
+                hidden.mockReturnValue(false);
+                resizeWindow(SCREEN_H);
+                expect(inKeyboardMode()).toBe(false);
+                expect(pixels()).toBe(`${SCREEN_H}px`);
+            });
+
+            it('接着实体键盘、只出现一条工具条时不算弹出键盘', async () => {
+                await install();
+                focusTextarea().focus();
+                keyboard('keyboardDidShow', 72);
+                resizeWindow(SCREEN_H - 48);
+                expect(inKeyboardMode()).toBe(false);
+                expect(pixels()).toBe(`${SCREEN_H - 48}px`);
+            });
+
             it('正在输入时窗口变矮、插件说没有键盘，按分屏处理', async () => {
                 await install();
                 focusTextarea().focus();

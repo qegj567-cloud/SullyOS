@@ -4,7 +4,7 @@ import {characterRemark} from '../../utils/characterRemark';
 import {isImageValue} from '../../utils/blobRef';
 import {useLocalBackHandler} from '../../hooks/useLocalBackHandler';
 import {filterCharactersByGroup,sortCharacterGroups,GROUP_FILTER_ALL,GROUP_FILTER_UNGROUPED} from '../character/CharacterGroupFilter';
-import SearchField,{dismissKeyboardOutside} from '../os/SearchField';
+import SearchField from '../os/SearchField';
 import TokenImg from '../os/TokenImg';
 import {MomentArt,type Festival} from './MomentArt';
 import {FifthPresence} from './christmas/fifth/FifthPresence';
@@ -117,7 +117,7 @@ export function MomentLobby({events,characters,groups,current,memory,close,block
     const saved=useMemo(()=>key?matches.filter(c=>hasRecord(c,key)):[],[matches,key]);
     const rows=view.recorded?saved:matches;
     const grouped=folders.length>0;
-    return <section className="sm-lobby" data-kind={event?.kind} aria-label="特别时光" {...dismissKeyboardOutside(input)}>
+    return <section className="sm-lobby" data-kind={event?.kind} aria-label="特别时光">
         <header className="sm-header">
             <button type="button" onClick={()=>event?back():close()} aria-label={direct?'返回':event?'返回活动列表':'回到桌面'}><Icon name="back"/></button>
             <h1 ref={heading} tabIndex={-1}>{event?invitationLabel(event.kind,today).title:'特别时光'}</h1>
@@ -142,7 +142,7 @@ export function MomentLobby({events,characters,groups,current,memory,close,block
             <div className="sm-tools">
                 <div className="sm-search">
                     <Icon name="find"/>
-                    <SearchField ref={input} icon={false} inputClassName="" enterKeyHint="search" placeholder="搜索名字或备注" aria-label="搜索名字或备注"
+                    <SearchField ref={input} dismissOutside icon={false} inputClassName="" enterKeyHint="search" placeholder="搜索名字或备注" aria-label="搜索名字或备注"
                         spellCheck={false} value={query} onChange={value=>filter({query:value})}/>
                 </div>
                 {grouped&&<label className="sm-groups" data-filtered={group!==GROUP_FILTER_ALL}>
