@@ -4,6 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { createElement, type ComponentType } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import ts from 'typescript';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../context/OSContext', () => ({ useOS: () => ({ closeApp: () => {}, addToast: () => {} }) }));
@@ -125,22 +126,60 @@ describe('iOS 包的界面不提安卓和浏览器', () => {
         expect(text).not.toMatch(OTHER_PLATFORM);
     });
 
-    // 这些句子要特定状态才画得出来，直接读源码：先把每处分写换成 iOS 那一支，剩下的文字里不能再有这两个词
-    it('只有特定状态才出现的提示和版本公告，iOS 那一支不提安卓和浏览器', () => {
+    // 这些句子要特定状态才画得出来，直接读源码：按语法树收集界面文字，遇到 IS_IOS_PACKAGE 的分写只走 iOS 那一支
+    it('只有特定状态才出现的提示和版本公告，iOS 那一支不提其他平台', () => {
         const files = ['apps/Chat.tsx', 'apps/CallApp.tsx', 'apps/CompanionApp.tsx', 'components/date/DateSession.tsx', 'components/chat/ChatCamera.tsx',
             'components/chat/VoiceFavoritesPortal.tsx', 'components/chat/ActiveMsg2SettingsModal.tsx', 'components/os/GameNightUpdatePopup.tsx', 'components/os/ChristmasUpdatePopup.tsx',
-            'components/companion/CompanionCameraSource.tsx', 'components/companion/CompanionSetupGuide.tsx', 'components/companion/CompanionVideoSettings.tsx',
-            'components/settings/StorageUsagePanel.tsx', 'features/collaboration/CollaborationWindow.tsx', 'utils/amsgDiagnostics.ts', 'utils/cameraPreview.ts', 'utils/speechToText.ts',
-            'utils/voicePlayback.ts', 'utils/companion/cameraSource.ts', 'utils/companion/listening.ts', 'utils/companion/useCompanionWakeLock.ts', 'utils/companion/videoConnection.ts'];
-        const literal = "(?:'[^'\\n]*'|\"[^\"\\n]*\"|`[^`\\n]*`)";
-        const branch = new RegExp(`IS_IOS_PACKAGE \\? (${literal}) : ${literal}`, 'g');
-        const iosView = (source: string) => source
-            .replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/([;,{}()]\s*)\/\/.*$/gm, '$1')
-            .replace(branch, '$1').replace(/\{!IS_IOS_PACKAGE && <details>[\s\S]*?<\/details>\}/g, '').replace(/\{!IS_IOS_PACKAGE && .*\}$/gm, '');
-        expect(iosView("say(IS_IOS_PACKAGE ? '请检查浏览器' : '甲')")).toContain('浏览器');
-        expect(iosView("say(IS_IOS_PACKAGE ? '甲' : '请检查浏览器')")).not.toContain('浏览器');
-        const leaks = files.flatMap(file => iosView(readFileSync(file, 'utf8')).split('\n').filter(line => /安卓|浏览器/.test(line)).map(line => `${file}: ${line.trim().slice(0, 160)}`));
-        expect(leaks).toEqual([]);
+            'components/companion/CompanionApiTest.tsx', 'components/companion/CompanionCameraSource.tsx', 'components/companion/CompanionMicMeter.tsx', 'components/companion/CompanionSetupGuide.tsx',
+            'components/companion/CompanionVideoSettings.tsx', 'components/settings/StorageUsagePanel.tsx', 'features/collaboration/CollaborationWindow.tsx', 'utils/amsgDiagnostics.ts',
+            'utils/cameraPreview.ts', 'utils/speechToText.ts', 'utils/voicePlayback.ts', 'utils/companion/cameraSource.ts', 'utils/companion/doubaoListening.ts', 'utils/companion/listening.ts',
+            'utils/companion/useCompanionWakeLock.ts', 'utils/companion/videoConnection.ts', 'utils/companion/voice.ts'];
+        const elsewhere = /安卓|Android|APK|浏览器|\bEdge\b|冻结网页|地址栏/;
+        const leaksOf = (source: string) => {
+            const leaks: string[] = [];
+            /** 条件在 iOS 包里的真假；和构建无关时为 undefined。 */
+            const onIos = (node: ts.Node): boolean | undefined => {
+                if (ts.isParenthesizedExpression(node)) return onIos(node.expression);
+                if (ts.isIdentifier(node) && node.text === 'IS_IOS_PACKAGE') return true;
+                if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.ExclamationToken) { const value = onIos(node.operand); return value === undefined ? undefined : !value; }
+                if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) return onIos(node.left) === false || onIos(node.right) === false ? false : undefined;
+                return undefined;
+            };
+            const visit = (node: ts.Node): void => {
+                if (ts.isImportDeclaration(node)) return;
+                if (ts.isConditionalExpression(node) && onIos(node.condition) !== undefined) return visit(onIos(node.condition) ? node.whenTrue : node.whenFalse);
+                if (ts.isBinaryExpression(node) && onIos(node) === false) return;
+                if ((ts.isStringLiteralLike(node) || ts.isJsxText(node) || ts.isTemplateHead(node) || ts.isTemplateMiddleOrTemplateTail(node)) && elsewhere.test(node.text)) leaks.push(node.text.trim().slice(0, 120));
+                ts.forEachChild(node, visit);
+            };
+            visit(ts.createSourceFile('source.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX));
+            return leaks;
+        };
+        // 先核对扫描本身：注释不算，字符串里的 /* 不会吞掉后文，正反两种分写都走对分支，同一行后面的文字照查
+        expect(leaksOf("a('image/*'); say('请检查浏览器'); b('*/'); // 浏览器")).toEqual(['请检查浏览器']);
+        expect(leaksOf("say(IS_IOS_PACKAGE ? '甲' : '浏览器'); say(!IS_IOS_PACKAGE ? '浏览器' : '甲')")).toEqual([]);
+        expect(leaksOf("say(IS_IOS_PACKAGE ? '浏览器' : '甲'); say(!IS_IOS_PACKAGE ? '甲' : 'Edge')")).toEqual(['浏览器', 'Edge']);
+        expect(leaksOf('const a = <p>{!IS_IOS_PACKAGE && <b>安卓</b>}地址栏{ready && !IS_IOS_PACKAGE && <i>APK</i>}</p>')).toEqual(['地址栏']);
+        expect(files.flatMap(file => leaksOf(readFileSync(file, 'utf8')).map(text => `${file}: ${text}`))).toEqual([]);
+    });
+
+    it('同行的听写被系统拒绝时指向 iPhone 的设置，其他错误照旧', async () => {
+        const errorOf = async (code: string) => {
+            let recognition: any;
+            vi.stubGlobal('webkitSpeechRecognition', class { constructor() { recognition = this; } start() {} abort() {} });
+            const error = vi.fn();
+            const { startCompanionListening } = await import('./companion/listening');
+            const stop = startCompanionListening({ speech: noop, partial: noop, final: noop, error });
+            recognition.onerror({ error: code });
+            stop();
+            return error.mock.calls[0][0];
+        };
+        expect(await errorOf('not-allowed')).toBe('麦克风权限未允许');
+        expect(await errorOf('service-not-allowed')).toBe('连续识别中断（service-not-allowed），可重新开启或输入文字');
+        build(TESTFLIGHT);
+        expect(await errorOf('not-allowed')).toBe('麦克风权限被拒绝，请在 iPhone 的「设置」中允许糯米机使用麦克风');
+        expect(await errorOf('service-not-allowed')).toBe('语音识别不可用，请在 iPhone 的「设置」中允许糯米机使用语音识别，并开启 Siri 或听写');
+        expect(await errorOf('network')).toBe('连续识别中断（network），可重新开启或输入文字');
     });
 
     it('同行的听写平台叫法按构建分写', async () => {

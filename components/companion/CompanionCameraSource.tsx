@@ -48,6 +48,7 @@ export function CompanionCameraSource({ selected, active, change, selectRef }: {
       <button type="button" onClick={() => void refresh()} disabled={refreshing}>{refreshing ? '正在刷新' : '刷新设备'}</button>
     </div>
     {problem && <p role="status">{problem}</p>}
+    {IS_IOS_PACKAGE && <p>切换来源会关闭当前镜头并停止本轮回复。</p>}
     {/* 虚拟摄像头只在电脑上有，安装包只支持 iPhone */}
     {!IS_IOS_PACKAGE && <details><summary>使用 VTS / OBS 虚拟摄像头</summary>
       <p>请先在 VTS 开启 Activate Virtual Webcam，或在 OBS 点击「启动虚拟摄像机」，然后刷新设备，选择 VTubeStudioCam 或 OBS Virtual Camera，再点击「开启镜头」。切换来源会关闭当前镜头并停止本轮回复。</p>

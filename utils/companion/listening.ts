@@ -4,6 +4,13 @@ import type { SpeechTone } from './doubaoProtocol';
 /** 免 Key 的连续听写在界面上的叫法。iOS 的 WebKit 用系统的语音识别实现这个接口，安装包里没有浏览器。 */
 export const BROWSER_STT_LABEL = IS_IOS_PACKAGE ? '系统识别' : '浏览器识别';
 
+const recognitionErrorMessage = (code: string): string => {
+  if (code === 'not-allowed') return IS_IOS_PACKAGE ? '麦克风权限被拒绝，请在 iPhone 的「设置」中允许糯米机使用麦克风' : '麦克风权限未允许';
+  // 没有语音识别权限，或系统没开 Siri 和听写时，WebKit 报这个码；去设置里打开之前，重新开启不会成功
+  if (IS_IOS_PACKAGE && code === 'service-not-allowed') return '语音识别不可用，请在 iPhone 的「设置」中允许糯米机使用语音识别，并开启 Siri 或听写';
+  return `连续识别中断（${code}），可重新开启或输入文字`;
+};
+
 /** Browser-only streaming recognizer for the demo. Paid file STT is not relabelled as realtime. */
 export interface ListeningDiagnostics {
   device: string;
@@ -65,7 +72,7 @@ export function startCompanionListening(callbacks: ListeningCallbacks) {
   recognition.onerror = (event: any) => {
     if (stopped || event.error === 'no-speech' || event.error === 'aborted') return;
     stopped = true; clearTimeout(restart); clearTimeout(finalize); recognition.abort();
-    callbacks.error(event.error === 'not-allowed' ? '麦克风权限未允许' : `连续识别中断（${event.error}），可重新开启或输入文字`);
+    callbacks.error(recognitionErrorMessage(event.error));
   };
   recognition.onend = () => {
     if (stopped) return;

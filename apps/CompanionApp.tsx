@@ -695,7 +695,7 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
             savePreference({ companionKeepAwake: event.target.checked }); trackEvent('开关同行保持亮屏', { 状态: event.target.checked ? '开' : '关' });
           }}/>
         </label>
-        <label className="companion-tool-row"><span className="companion-tool-copy"><strong>暂离时继续同行</strong><small id="companion-away-hint">切到桌面或其他应用时，已开启的镜头和麦克风会继续向所选服务发送。手机锁屏或冻结网页时可能暂停。</small></span>
+        <label className="companion-tool-row"><span className="companion-tool-copy"><strong>暂离时继续同行</strong><small id="companion-away-hint">切到桌面或其他应用时，已开启的镜头和麦克风会继续向所选服务发送。{IS_IOS_PACKAGE ? '手机锁屏或系统暂停 App 时可能中断。' : '手机锁屏或冻结网页时可能暂停。'}</small></span>
           <input className="companion-switch" type="checkbox" aria-label="暂离时继续同行" aria-describedby="companion-away-hint" checked={continueAway} onChange={event => {
             savePreference({ companionContinueAway: event.target.checked }); trackEvent('开关同行暂离继续', { 状态: event.target.checked ? '开' : '关' });
           }}/>

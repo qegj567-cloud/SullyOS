@@ -95,8 +95,10 @@ AI 生成的 HTML 卡片、协同工作作品、美化装扮、桌面的自制�
 - 组件库在 iOS 包里不列「TA 在听」：它要角色有音乐资料，资料只在网易云的角色页里生成。从网页版带来的已摆好的组件和资料照常显示。
 - 「大陆连接优化」打开前的提醒和十一号的设置摘要按同一份构建判断去掉小红书、网易云；「自定义网络代理」的说明去掉音乐。
 - 分享来的桌面模板组件点击后要打开的 App 在这份构建里没有时，模板照常导入，点击不起作用（`constants.tsx` 的 `LAUNCHER_WIDGET_OMITTED_APPS`）。
-- 提到安卓或浏览器的界面文案按 `IS_IOS_PACKAGE` 分写，或对所有构建改用中性说法。已处理常见问题、存储用量、版本公告、相机和麦克风的权限提示、语音收藏与播放、主动消息的配置提示和体检，以及同行的摄像头来源、听写平台、直连检查和保持亮屏；`utils/iosPackageWording.test.ts` 列了这些文件。
-- 还没有按构建分写、仍带「浏览器」或「安卓」字样的：同行的录像、豆包收音、播放和样片测试（`utils/companion/` 的 `capture.ts`、`doubaoListening.ts`、`voice.ts`、`testMedia.ts`、`apiTests.ts`，以及 `CompanionMicMeter.tsx`、`CompanionApiTest.tsx`）、Live2D 贴图和视频抽帧的报错（`utils/live2dModelStore.ts`、`utils/live2dCore.ts`、`utils/videoRoutineExtractor.ts`）、彼方的存储报错与诊断（`utils/vrWorld/`）、推送订阅的底层报错（`utils/pushSubscribeShared.ts`）、MCP 的跨域提示（`utils/mcpClient.ts`）。多数只在出错时出现，改到这些文件时一并处理。
+- 提到安卓或浏览器的界面文案按 `IS_IOS_PACKAGE` 分写，或对所有构建改用中性说法。已处理常见问题、存储用量、版本公告、相机和麦克风的权限提示、语音收藏与播放、主动消息的配置提示和体检，以及同行的摄像头来源、听写、豆包收音、播放、直连检查、保持亮屏和暂离说明；`utils/iosPackageWording.test.ts` 列了这些文件。
+- 还没有按构建分写、仍带「浏览器」或「安卓」字样的：
+  - 平时就看得到：设置里使用统计的说明、MCP 代理地址下的说明（`McpConnectionConsole.tsx`）、彼方表情回顾的页脚（`SARExpressionReview.tsx`）、同行样片测试成功后的结果说明（`utils/companion/apiTests.ts`）。
+  - 只在出错或导出诊断时出现：同行的录像和测试素材（`utils/companion/` 的 `capture.ts`、`testMedia.ts`）、Live2D 贴图和视频抽帧（`utils/live2dModelStore.ts`、`utils/live2dCore.ts`、`utils/videoRoutineExtractor.ts`）、彼方的存储（`utils/vrWorld/`）、推送订阅的底层报错（`utils/pushSubscribeShared.ts`）、MCP 的跨域提示（`utils/mcpClient.ts`）。
 - 粘贴小红书分享链接仍会变成卡片：卡片内容取自分享文案和公开链接，不用登录凭据。解析失败时的提示在 iOS 包里不提小红书配置。
 - 小红书没有统一的启用判断，闸在配置的来源处：`gateXhsForPackage`（`utils/xhsMcpConfig.ts`）让界面、提示词、聊天工具和云端快照读到的小红书配置一律是关闭，存储和备份导出用原值。新增直接读 `os_realtime_config` 的地方也要过这道闸。
 - 邮局、诗集、微博、网易云、美化投稿的闸在各自的请求出口和「是否已接入」的判定处；彼方的房间用 `vrRoomInPackage`（`utils/vrWorld/constants.ts`）。
