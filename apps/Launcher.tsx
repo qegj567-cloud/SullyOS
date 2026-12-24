@@ -1401,9 +1401,11 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
           ))}
       </div>
 
-      {/* Page Indicators */}
+      {/* Page Indicators。横过来的手机一屏放不下四行，底栏上沿正是第二排图标，圆点改放在底栏右边、与底栏同高：
+          那一行图标滚不到；屏幕底边正中留给 iPhone 的横条。10.5rem 是满员底栏的半宽，页数多时在剩下的宽度里换行 */}
       <div
-          className="sully-launcher-dots absolute left-0 w-full flex justify-center gap-1 pointer-events-none z-20"
+          className={`sully-launcher-dots absolute left-0 w-full flex justify-center gap-1 pointer-events-none z-20 ${orientation === 'landscape' && !board
+              ? 'short:left-[calc(50%+10.5rem)] short:right-[max(1.5rem,var(--safe-right,0px))] short:w-auto short:!bottom-[3.625rem] short:flex-wrap short:justify-end' : ''}`}
           style={board ? {display:totalPages>1?'flex':'none',bottom:'calc(var(--safe-bottom,0px) + 1rem)'} : {bottom:`calc(${launcherBottomInset} + 5.5rem)`}}
           aria-hidden="true"
       >

@@ -26,10 +26,11 @@ import { useGeneration } from '../hooks/useGeneration';
 import GenerationStatus from '../components/os/GenerationStatus';
 
 // --- Themes Configuration (Enhanced) ---
-const GAME_THEMES: Record<GameTheme, { bg: string, text: string, accent: string, font: string, border: string, cardBg: string, gradient: string, optionNormal: string, optionChaotic: string, optionEvil: string }> = {
+const GAME_THEMES: Record<GameTheme, { bg: string, text: string, muted: string, accent: string, font: string, border: string, cardBg: string, gradient: string, optionNormal: string, optionChaotic: string, optionEvil: string }> = {
     fantasy: {
         bg: 'bg-[#1a120b]',
         text: 'text-[#e5e5e5]',
+        muted: 'text-[#8f8478]',
         accent: 'text-[#fbbf24]',
         font: 'font-serif',
         border: 'border-[#78350f]',
@@ -42,6 +43,7 @@ const GAME_THEMES: Record<GameTheme, { bg: string, text: string, accent: string,
     cyber: {
         bg: 'bg-[#020617]',
         text: 'text-[#94a3b8]',
+        muted: 'text-[#718096]',
         accent: 'text-[#22d3ee]',
         font: 'font-mono',
         border: 'border-[#1e293b]',
@@ -54,6 +56,7 @@ const GAME_THEMES: Record<GameTheme, { bg: string, text: string, accent: string,
     horror: {
         bg: 'bg-[#0f0000]',
         text: 'text-[#d4d4d8]',
+        muted: 'text-[#7f7f87]',
         accent: 'text-[#ef4444]',
         font: 'font-serif',
         border: 'border-[#450a0a]',
@@ -66,6 +69,7 @@ const GAME_THEMES: Record<GameTheme, { bg: string, text: string, accent: string,
     modern: {
         bg: 'bg-slate-50',
         text: 'text-slate-700',
+        muted: 'text-slate-500',
         accent: 'text-blue-600',
         font: 'font-sans',
         border: 'border-slate-200',
@@ -1578,6 +1582,11 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
     const theme = GAME_THEMES[activeGame.theme];
     const activePlayers = characters.filter(c => activeGame.playerCharIds.includes(c.id));
 
+    // 每条剧情下面都有一颗，触屏上常驻，平时用次要文字色，免得打断阅读；鼠标悬停才变红
+    const rollbackButton = (index: number, className: string, label = '回退') => (
+        <button onClick={() => handleRollbackLog(index)} className={`relative before:absolute before:-top-1 before:content-[''] text-xs ${theme.muted} ${activeGame.theme === 'modern' ? '[@media(hover:hover)]:hover:text-red-600' : '[@media(hover:hover)]:hover:text-red-400'} [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity hover:underline ${className}`}>{label}</button>
+    );
+
     // [FIX] Changed from absolute inset-0 to h-full relative to fix overscroll and height layout issues
     return (
         <div className={`h-full w-full relative flex flex-col ${theme.bg} ${theme.text} ${theme.font} transition-colors duration-500 overflow-hidden`}>
@@ -1746,7 +1755,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                         inner = (
                             <div className="flex flex-col items-center my-4 animate-fade-in gap-1 group">
                                 <span className="text-xs opacity-80 border-b border-dashed border-current pb-0.5 font-mono">{log.content}</span>
-                                <button onClick={() => handleRollbackLog(i)} className={`relative before:absolute before:-top-1 before:-bottom-5 before:-inset-x-2 before:content-[''] text-xs ${activeGame.theme === 'modern' ? 'text-red-600' : 'text-red-400'} [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity hover:underline`}>回退到此处</button>
+                                {rollbackButton(i, 'before:-bottom-5 before:-inset-x-2', '回退到此处')}
                             </div>
                         );
                     } else if (isGM) {
@@ -1756,7 +1765,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                                     <div className="absolute -top-3 left-4 bg-inherit px-2 text-[10px] font-bold uppercase tracking-widest opacity-80 border border-inherit rounded">Game Master</div>
                                     <GameMarkdown content={log.content} theme={theme} customStyle={uiSettings} />
                                 </div>
-                                <button onClick={() => handleRollbackLog(i)} className={`before:absolute before:-top-1 before:-bottom-4 before:-inset-x-1 before:content-[''] relative ml-auto mt-1 block text-xs px-2 py-0.5 rounded [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity ${activeGame.theme === 'modern' ? 'bg-red-100 text-red-700 hover:bg-red-200' : 'bg-red-900/50 text-red-200 hover:bg-red-800'}`}>回退</button>
+                                {rollbackButton(i, 'ml-auto mt-1 block py-0.5 before:-bottom-4 before:-inset-x-3')}
                             </div>
                         );
                     } else if (isCharacter && charInfo) {
@@ -1768,7 +1777,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                                     <div className={`px-4 py-2 rounded-2xl rounded-tl-none text-sm ${theme.cardBg} border ${theme.border} shadow-sm relative`}>
                                         <GameMarkdown content={log.content} theme={theme} customStyle={uiSettings} />
                                     </div>
-                                    <button onClick={() => handleRollbackLog(i)} className={`relative before:absolute before:-top-1 before:-bottom-5 before:-inset-x-2 before:content-[''] self-start mt-1 text-xs ${activeGame.theme === 'modern' ? 'text-red-600' : 'text-red-400'} [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity hover:underline`}>回退</button>
+                                    {rollbackButton(i, 'self-start mt-1 before:-bottom-5 before:-inset-x-2')}
                                 </div>
                             </div>
                         );
@@ -1787,7 +1796,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                                 <div className={`px-4 py-2 rounded-2xl rounded-tr-none text-sm bg-orange-600 text-white shadow-md max-w-[85%]`}>
                                     {log.content}
                                 </div>
-                                <button onClick={() => handleRollbackLog(i)} className={`relative before:absolute before:-top-1 before:-bottom-5 before:-inset-x-2 before:content-[''] mt-1 text-xs ${activeGame.theme === 'modern' ? 'text-red-600' : 'text-red-400'} [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity hover:underline`}>回退</button>
+                                {rollbackButton(i, 'mt-1 before:-bottom-5 before:-inset-x-2')}
                             </div>
                         );
                     }

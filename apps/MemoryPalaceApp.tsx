@@ -28,7 +28,7 @@ import SearchField from '../components/os/SearchField';
 import { memorySearchSummary, useMemorySearch } from '../hooks/useMemorySearch';
 import Switch from '../components/os/Switch';
 import {
-    MemoryRoom, MemoryNode, ROOM_CONFIGS, ROOM_LABELS, getRoomLabel,
+    MemoryRoom, MemoryNode, ROOM_CONFIGS, ROOM_LABELS, ROOM_COLORS, ROOM_TEXT_COLORS, getRoomLabel,
     MemoryNodeDB, AnticipationDB, MemoryLinkDB, EventBoxDB,
     migrateOldMemories, runCognitiveDigestion, AUTO_DIGEST_ROUNDS, getDigestRoundCount,
     getAvailableMonths, getAvailableChunks,
@@ -577,16 +577,6 @@ const RunState: React.FC<{
 
 /** 历史同步停在半路的记号：角色卡片据此给出「继续」 */
 const historySyncPendingKey = (charId: string) => `${memoryRunKey.historySync(charId)}:pending`;
-
-const ROOM_COLORS: Record<MemoryRoom, string> = {
-    living_room: '#22c55e',
-    bedroom: '#ec4899',
-    study: '#3b82f6',
-    user_room: '#f59e0b',
-    self_room: '#8b5cf6',
-    attic: '#6b7280',
-    windowsill: '#f97316',
-};
 
 // ─── 通用样式 ─────────────────────────────────────────
 
@@ -4684,25 +4674,16 @@ export default function MemoryPalaceApp() {
 
                             <div style={{ flex: 1, overflowY: 'auto', padding: '0 18px 8px', display: 'flex', flexDirection: 'column', gap: 8 }}>
                                 {rangeResultData.memories.map((m, i) => {
-                                    const roomMeta: Record<string, { label: string; color: string }> = {
-                                        living_room: { label: '客厅', color: '#f59e0b' },
-                                        bedroom: { label: '卧室', color: '#8b5cf6' },
-                                        study: { label: '书房', color: '#0ea5e9' },
-                                        user_room: { label: '用户房间', color: '#ec4899' },
-                                        self_room: { label: '自我房间', color: '#10b981' },
-                                        attic: { label: '阁楼', color: '#6366f1' },
-                                        windowsill: { label: '窗台', color: '#14b8a6' },
-                                    };
-                                    const meta = roomMeta[m.room] || { label: m.room, color: '#64748b' };
-                                    const roomLabel = getRoomLabel(m.room as any, userProfile?.name) || meta.label;
+                                    const room = m.room as MemoryRoom;
+                                    const roomColor = ROOM_COLORS[room] || '#64748b';
                                     return (
                                         <div key={i} style={{
                                             padding: 12, borderRadius: 16,
-                                            background: 'rgba(255,255,255,0.75)', border: `1px solid ${meta.color}22`,
-                                            boxShadow: `0 2px 8px ${meta.color}14`,
+                                            background: 'rgba(255,255,255,0.75)', border: `1px solid ${roomColor}22`,
+                                            boxShadow: `0 2px 8px ${roomColor}14`,
                                         }}>
                                             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                                                <span style={{ fontSize: 11, fontWeight: 600, padding: '1px 8px', borderRadius: 999, background: `${meta.color}18`, color: '#475569' }}>{roomLabel}</span>
+                                                <span style={{ fontSize: 11, fontWeight: 600, padding: '1px 8px', borderRadius: 999, background: `${roomColor}18`, color: ROOM_TEXT_COLORS[room] || '#475569' }}>{getRoomLabel(room, userProfile?.name) || m.room}</span>
                                                 <span style={{ fontSize: 11, color: '#64748b' }}>{m.mood}</span>
                                                 <span style={{ fontSize: 11, fontWeight: 700, marginLeft: 'auto', color: '#d97706' }}>{'★'.repeat(Math.min(m.importance, 5))}</span>
                                             </div>
@@ -5506,7 +5487,7 @@ export default function MemoryPalaceApp() {
                                             {node.tags.map((t: string) => (
                                                 <span key={t} style={{
                                                     fontSize: 11, padding: '1px 6px', borderRadius: 4,
-                                                    backgroundColor: `${color}18`, color: '#475569',
+                                                    backgroundColor: `${color}18`, color: ROOM_TEXT_COLORS[node.room],
                                                 }}>{t}</span>
                                             ))}
                                         </div>
@@ -6289,7 +6270,7 @@ export default function MemoryPalaceApp() {
                                     {node.tags.map((t: string) => (
                                         <span key={t} style={{
                                             fontSize: 11, padding: '1px 6px', borderRadius: 4,
-                                            backgroundColor: `${roomColor}22`, color: '#475569',
+                                            backgroundColor: `${roomColor}22`, color: ROOM_TEXT_COLORS[selectedRoom],
                                         }}>{t}</span>
                                     ))}
                                 </div>
@@ -6464,7 +6445,7 @@ export default function MemoryPalaceApp() {
                                     {selectedNode.tags.map((t: string) => (
                                         <span key={t} style={{
                                             fontSize: 11, padding: '2px 8px', borderRadius: 6,
-                                            backgroundColor: `${roomColor}22`, color: '#475569',
+                                            backgroundColor: `${roomColor}22`, color: ROOM_TEXT_COLORS[selectedNode.room],
                                         }}>{t}</span>
                                     ))}
                                 </div>
