@@ -1304,10 +1304,16 @@ async function handleSession(request: Request, env: Env): Promise<Response> {
     return json(200, { authorId: row && row.expires_at > Date.now() ? row.discord_id : null });
 }
 
-/** 定时任务：处理过的、一直没发到审核频道的送审记录，到期删掉。在审核频道里等着的留着，审核人隔多久点按钮都要认得出来。 */
+/**
+ * 定时任务：处理过的送审记录 90 天后删掉；一直没发到审核频道的对作者来说就是没送成，和没提交的上传一样只放一天。
+ * 在审核频道里等着的留着，审核人隔多久点按钮都要认得出来。
+ */
 export async function pruneSubmissions(env: Env): Promise<void> {
-    await env.DB.prepare('DELETE FROM submissions WHERE (decision IS NOT NULL OR message_id IS NULL) AND created_at < ?')
-        .bind(Date.now() - SUBMISSION_KEEP_DAYS * DAY_MS).run();
+    const now = Date.now();
+    await env.DB.prepare(`
+        DELETE FROM submissions WHERE (decision IS NOT NULL AND created_at < ?)
+            OR (message_id IS NULL AND (decision IS NULL OR decision = 'superseded') AND created_at < ?)
+    `).bind(now - SUBMISSION_KEEP_DAYS * DAY_MS, now - DAY_MS).run();
 }
 
 async function handleAdmin(request: Request, url: URL, env: Env, deps: Deps): Promise<Response> {

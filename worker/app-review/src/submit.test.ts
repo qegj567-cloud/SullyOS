@@ -554,10 +554,11 @@ describe('用上传的文件送审', () => {
         expect(f.objects.get(`uploads/${id}/shot-1`)).toEqual(PNG);
     });
 
-    it('提交过的凭单一直能重试，没提交过的过了 2 小时就不行', async () => {
+    it('发到审核频道的凭单一直能重试，没提交过的过了 2 小时就不行', async () => {
         const f = submitFixture();
         const [submitted, fresh] = [await f.uploaded(await zipOf()), await f.uploaded(await zipOf('console.log(2)'))];
         const first = ((await f.submitUpload(submitted)).value.submission as Json).id;
+        await f.admin('/admin/submissions/posted', { submissionId: first, messageId: '1' });
         later(30 * 60 * MINUTE_MS);
         await f.scheduled();
         expect((await f.submitUpload(submitted)).value.submission).toMatchObject({ id: first, repeat: true });

@@ -1792,9 +1792,8 @@ class Relay:
         """送审一个包：限额、验包建记录、转到审核频道、顶掉旧版，返回顶掉了几条；不能继续时抛 Refused。
         文件来自 Discord 附件（attachment、shots），或应用里直传审核 Worker 的一组（upload_id）。"""
         state = await self.submission_state(author=user_id, **({"upload": upload_id} if upload_id else {}))
-        if self.delivered((state or {}).get("submission")):
-            return 0  # 上一次其实已经提交成功，应用没等到回音又试了一次
-        self.check_quota(state)
+        if not self.delivered((state or {}).get("submission")):  # 已经送到的又试一次，不再看次数
+            self.check_quota(state)
         status, info = await self.call_review("POST", "/admin/submissions/package", json={
             "authorId": user_id, "notes": notes,
             **({"uploadId": upload_id} if upload_id else

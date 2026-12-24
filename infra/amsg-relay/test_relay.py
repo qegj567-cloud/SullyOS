@@ -2279,11 +2279,14 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         row = next(v for v in self.subs.values() if v.get("uploadId") == "u1")
         self.assertEqual(self.button_ids(post[2])[0], f"app_review:approve:5:{row['id']}")
         self.assertEqual((row["fingerprint"], row["notes"]), (FP, "加了夜间模式"))
-        # 没等到回音又试一次：不再验包、不再发消息、不多出一条
-        seen, subs = len(self.review_seen), len(self.subs)
-        status, got, calls = await self.apps("submit", {"uploadId": "u1"})
-        self.assertEqual((status, got), (200, {"ok": True, "superseded": 0}))
-        self.assertEqual((len(self.review_seen), len(self.subs), calls), (seen + 1, subs, []))  # 只多查了一次身份
+        # 没等到回音又试一次：不再发消息、不多出一条，次数用完了也照样回成功；换了更新内容的拒掉
+        subs = len(self.subs)
+        for i in range(R.REVIEW_SUBMITS_PER_DAY):
+            self.subs[f"x{i}"] = self.sub(app_id=f"app.{i}")
+        status, got, calls = await self.apps("submit", {"uploadId": "u1", "notes": "加了夜间模式"})
+        self.assertEqual((status, got, calls), (200, {"ok": True, "superseded": 0}, []))
+        self.assertEqual(len(self.subs), subs + R.REVIEW_SUBMITS_PER_DAY)
+        self.assertEqual((await self.apps("submit", {"uploadId": "u1"}))[1]["error"], "upload_changed")
 
     async def test_apps_submit_large_upload_uses_links_and_never_downloads(self):
         self.review_routes["/admin/submissions/package"] = self.upload_inspect(package=R.REVIEW_ATTACH_MAX, shots=(1000, 1000))

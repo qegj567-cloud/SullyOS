@@ -259,7 +259,7 @@ describe('处理结果', () => {
         expect((await statuses()).slice(-2)).toEqual([['1.1.0', 'revoked'], ['1.0.0', 'reviewed']]);
     });
 
-    it('次数按北京时间切日，只数发到审核频道的包；处理过的和一直没发出去的 90 天后清掉，等着审的留着', async () => {
+    it('次数按北京时间切日，只数发到审核频道的包；一直没发出去的一天后清掉、处理过的 90 天后清掉，等着审的留着', async () => {
         const f = records();
         const at = (time: string) => vi.spyOn(Date, 'now').mockReturnValue(Date.parse(time));
         const row = (kind: string, sent = true) => { const id = f.pending({ kind }); if (!sent) f.db.exec(`UPDATE submissions SET message_id = NULL WHERE id = '${id}'`); return id; };
@@ -271,11 +271,10 @@ describe('处理结果', () => {
         row('screenshots');
         expect((await f.state(`author=${AUTHOR}`)).today).toBe(1);
         await f.admin('/admin/submissions/reject', { submissionId: yesterday });
-        at('2027-04-01T00:00:00Z');
-        await pruneSubmissions(f.env);
-        expect(Object.keys(f.decisions())).not.toContain(yesterday);
-        expect(Object.keys(f.decisions())).not.toContain(unsent);
-        expect(Object.keys(f.decisions())).toContain(waiting);
+        const left = async (time: string) => { at(time); await pruneSubmissions(f.env); return [yesterday, waiting, unsent].map(id => id in f.decisions()); };
+        expect(await left('2026-12-22T15:00:00Z')).toEqual([true, true, true]);
+        expect(await left('2026-12-22T17:00:00Z')).toEqual([true, true, false]);
+        expect(await left('2027-04-01T00:00:00Z')).toEqual([false, true, false]);
         expect((await f.admin('/admin/submissions?message=1', undefined, 'wrong')).res.status).toBe(401);
     });
 });
