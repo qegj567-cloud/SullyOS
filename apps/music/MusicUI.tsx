@@ -16,7 +16,7 @@ export const C = {
   bg:       '#fbfbff',       // 几乎纯白 (一抹紫灰)
   bgDeep:   '#f3f1fa',       // 轻雾紫
   bgTint:   '#ebe9f5',       // 最深层也只是浅紫雾
-  primary:  '#807c9d',       // 淡紫调灰 — 比深紫更柔，饱和度更低
+  primary:  '#6c678e',       // 淡紫调灰 — 比深紫更柔，饱和度更低
   accent:   '#b3a8ce',       // 淡紫
   soft:     '#e0d9f0',       // secondary container — 紫雾
   glow:     '#cdc6e9',       // 发光淡紫
@@ -25,7 +25,7 @@ export const C = {
   surface:  'rgba(255,255,255,0.65)',
   glass:    'rgba(255,255,255,0.35)',
   text:     '#22232a',       // 正文
-  muted:    '#7c779a',       // 弱文字 (紫调)
+  muted:    '#6b6688',       // 弱文字 (紫调)
   faint:    '#bcb8cc',       // 超弱
   vip:      '#d4a06a',       // VIP
   danger:   '#ba1a1a',

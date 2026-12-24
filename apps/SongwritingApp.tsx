@@ -139,14 +139,14 @@ type PaperTheme = {
 };
 
 const PAPER_THEMES: Record<string, PaperTheme> = {
-    'kraft-paper': { background: '#ead7b6', ink: '#49392a', muted: '#8a7056', rule: 'rgba(113,82,51,.18)', accent: '#a6634a', sheet: 'rgba(255,248,232,.72)' },
-    'old-photo':   { background: '#e9dfc8', ink: '#494137', muted: '#887b68', rule: 'rgba(92,77,57,.16)', accent: '#a87958', sheet: 'rgba(255,252,239,.74)' },
-    'ink-wash':    { background: '#dce0e2', ink: '#293136', muted: '#69747a', rule: 'rgba(42,53,60,.14)', accent: '#596d77', sheet: 'rgba(250,252,252,.72)' },
-    'dried-rose':  { background: '#ead9d9', ink: '#543b42', muted: '#916f78', rule: 'rgba(108,65,77,.14)', accent: '#a96679', sheet: 'rgba(255,248,248,.72)' },
+    'kraft-paper': { background: '#ead7b6', ink: '#49392a', muted: '#6f5841', rule: 'rgba(113,82,51,.18)', accent: '#a6634a', sheet: 'rgba(255,248,232,.72)' },
+    'old-photo':   { background: '#e9dfc8', ink: '#494137', muted: '#6a5f4e', rule: 'rgba(92,77,57,.16)', accent: '#a87958', sheet: 'rgba(255,252,239,.74)' },
+    'ink-wash':    { background: '#dce0e2', ink: '#293136', muted: '#59646a', rule: 'rgba(42,53,60,.14)', accent: '#596d77', sheet: 'rgba(250,252,252,.72)' },
+    'dried-rose':  { background: '#ead9d9', ink: '#543b42', muted: '#7a5861', rule: 'rgba(108,65,77,.14)', accent: '#a96679', sheet: 'rgba(255,248,248,.72)' },
     'midnight':    { background: '#1e2025', ink: '#f0e9df', muted: '#b7ada2', rule: 'rgba(255,255,255,.12)', accent: '#d8a9b8', sheet: 'rgba(34,37,43,.82)' },
-    'linen':       { background: '#eeece6', ink: '#3f3d39', muted: '#817d75', rule: 'rgba(77,73,66,.13)', accent: '#827b91', sheet: 'rgba(255,255,252,.75)' },
-    'tea-stain':   { background: '#eee0bd', ink: '#4d412f', muted: '#8d7756', rule: 'rgba(110,83,44,.15)', accent: '#a77645', sheet: 'rgba(255,249,229,.72)' },
-    'forest':      { background: '#d9e1d8', ink: '#2f4033', muted: '#6e806f', rule: 'rgba(45,75,52,.14)', accent: '#668267', sheet: 'rgba(248,253,247,.72)' },
+    'linen':       { background: '#eeece6', ink: '#3f3d39', muted: '#68645d', rule: 'rgba(77,73,66,.13)', accent: '#827b91', sheet: 'rgba(255,255,252,.75)' },
+    'tea-stain':   { background: '#eee0bd', ink: '#4d412f', muted: '#6d5a3c', rule: 'rgba(110,83,44,.15)', accent: '#a77645', sheet: 'rgba(255,249,229,.72)' },
+    'forest':      { background: '#d9e1d8', ink: '#2f4033', muted: '#536553', rule: 'rgba(45,75,52,.14)', accent: '#668267', sheet: 'rgba(248,253,247,.72)' },
 };
 
 const getPaperTheme = (styleId: string): PaperTheme => {
@@ -158,7 +158,7 @@ const getPaperTheme = (styleId: string): PaperTheme => {
     return {
         background: `linear-gradient(145deg, ${from} 0%, ${via} 52%, ${to} 100%)`,
         ink: '#2f2a38',
-        muted: 'rgba(47,42,56,.62)',
+        muted: 'rgba(47,42,56,.76)',
         rule: 'rgba(47,42,56,.13)',
         accent: via,
         sheet: 'rgba(255,255,255,.68)',
