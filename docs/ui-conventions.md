@@ -78,7 +78,7 @@
    - 普通按钮用伪元素向外扩，外观不变：`relative before:absolute before:-inset-1.5 before:content-['']`，每边扩「(40 − 现在的尺寸) ÷ 2」，带边框的多扩 1px。元素本来就是 absolute、fixed、sticky 时不加 `relative`；类名写在单引号字符串里时省掉 `before:content-['']`，免得引号把字符串截断。
    - 伪元素会被外层的 `overflow-hidden`、`overflow-x-auto` 和 `clip-path` 裁掉，也可能让滚动容器多出几像素滚动。遇到这种情况改用内边距加等量负外边距（`p-2 -m-2`），或只往一侧扩。
    - 间距小于两边扩出去的和时，先拉开间距。点了直接生效、没有确认的删除键宁可小一点，也不伸到相邻内容上。
-   - 登记过的美化元素不用伪元素，也不加 `relative` 和内边距：作者常拿 `::before`、`::after` 画装饰，也会按原来的定位写样式。改为在按钮里放透明的 `<span>`（内边距加等量负外边距，不占位），或在外面套一层 `<label>`；`<label>` 会把空白处的点击转给里面的按钮，`onClick` 仍只写在按钮上。外面套 `<span>` 会被作品里给 `span` 上色的规则选中，不要用。
+   - 登记过的美化元素不用伪元素，也不加 `relative`、内边距，外面不套层，文字也不包进 `<span>`：作者常拿 `::before`、`::after` 画装饰，还会按「谁直接包着这颗按钮」「按钮里的 span」写样式，结构一变就会错位、变色。用 `components/chat/tapArea.tsx`，它在按钮里放一个空的透明 `<i>`，不占位，按钮的结构、文字和 `onClick` 都不动。弹窗部件 `sully-chat-dialog*` 除外，按普通按钮处理。
    - 公共件 `Modal` 的关闭键、`Switch` 和 `BackButton` 已经够大，直接用。开关上下排列时中心距留到 40px。
 
 ### 搜索
