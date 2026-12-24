@@ -447,11 +447,11 @@ const FAQApp: React.FC = () => {
 
                                         <div className="space-y-2">
                                             <div className="flex gap-2 items-start">
-                                                <span className="text-xs font-bold text-slate-400 shrink-0 mt-0.5">原因:</span>
+                                                <span className="text-xs font-bold text-slate-500 shrink-0 mt-0.5">原因:</span>
                                                 <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-wrap">{item.reason}</p>
                                             </div>
                                             <div className="flex gap-2 items-start bg-slate-50 p-2 rounded-lg">
-                                                <span className="text-xs font-bold text-green-500 shrink-0 mt-0.5 flex items-center gap-0.5"><Sparkle size={12} weight="fill" /> 解决:</span>
+                                                <span className="text-xs font-bold text-green-700 shrink-0 mt-0.5 flex items-center gap-0.5"><Sparkle size={12} weight="fill" /> 解决:</span>
                                                 <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-wrap font-medium">{item.solution}</p>
                                             </div>
                                         </div>
@@ -461,7 +461,7 @@ const FAQApp: React.FC = () => {
                         ))}
                     </div>
 
-                    <div className="mt-8 text-center text-[10px] text-slate-400">
+                    <div className="mt-8 text-center text-[11px] text-slate-500">
                         SullyOS·糯米机 Help Center • v1.1
                     </div>
                 </div>
@@ -488,12 +488,12 @@ const FAQApp: React.FC = () => {
                                         <img src={twemojiUrl('1f4d6')} className="w-6 h-6" alt="" />
                                     </div>
                                     <div className="flex-1 min-w-0">
-                                        <div className="flex items-baseline justify-between gap-2">
+                                        <div className="flex items-baseline justify-between gap-1">
                                             <h3 className="text-sm font-bold text-slate-800">{entry.title}</h3>
-                                            <span className="text-[10px] text-slate-500 font-mono shrink-0">{entry.date}</span>
+                                            <span className="text-[11px] text-slate-500 font-mono tracking-tight shrink-0">{entry.date}</span>
                                         </div>
-                                        <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">{entry.subtitle}</p>
-                                        <div className="mt-2 text-[11px] font-bold text-indigo-600 flex items-center gap-1">
+                                        <p className="text-xs text-slate-600 mt-1 leading-relaxed">{entry.subtitle}</p>
+                                        <div className="mt-2 text-xs font-bold text-indigo-600 flex items-center gap-1">
                                             查看完整更新说明
                                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-3 h-3"><path d="M8.25 4.5l7.5 7.5-7.5 7.5" /></svg>
                                         </div>
@@ -503,7 +503,7 @@ const FAQApp: React.FC = () => {
                         ))}
                     </div>
 
-                    <div className="mt-8 text-center text-[10px] text-slate-400">
+                    <div className="mt-8 text-center text-xs text-slate-500">
                         SullyOS·糯米机 Changelog • 更多版本将在这里陆续归档
                     </div>
                 </div>

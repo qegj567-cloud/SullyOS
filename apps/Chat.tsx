@@ -83,6 +83,7 @@ import {ChatTrialControls, type ChatDecorationTrial} from '../components/chat/Ch
 import ChatAppearanceWardrobe from '../components/chat/ChatAppearanceWardrobe';
 import {ElementPickOrigin, usePickReopen} from '../utils/elementPickSession';
 import ChatInputArea from '../components/chat/ChatInputArea';
+import { tapArea } from '../components/chat/tapArea';
 import ConfirmDialog from '../components/os/ConfirmDialog';
 import Checkbox from '../components/os/Checkbox';
 import SelfHarmNoticeCard from '../components/chat/SelfHarmNoticeCard';
@@ -3884,7 +3885,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             <div className="flex flex-col items-center justify-center h-full bg-[#f1f5f9] text-center px-8 gap-3">
                 <div className="text-4xl">💤</div>
                 <div className="text-slate-600 text-sm font-medium">暂无可用的角色</div>
-                <div className="text-slate-400 text-xs leading-relaxed">当前用户空间暂无角色，可前往神经链接创建、导入或继承角色。</div>
+                <div className="text-slate-500 text-xs leading-relaxed">当前用户空间暂无角色，可前往神经链接创建、导入或继承角色。</div>
                 <button onClick={() => openApp(AppID.Character)} className="mt-2 px-4 py-2 rounded-full bg-slate-800 text-white text-xs">前往神经链接</button>
                 <button onClick={homePhone?.onBack ?? closeApp} className="px-4 py-2 text-slate-500 text-xs">{homePhone ? '返回' : '返回桌面'}</button>
             </div>
@@ -4275,7 +4276,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                           onClick={() => handleSendText(MCD_DEACTIVATE_TRIGGER, 'text', { mcdDeactivate: true })}
                           className="px-2.5 py-0.5 bg-yellow-200/80 text-yellow-800 rounded-full text-[11px] font-bold active:scale-95 sully-chat-strip-action"
                         >
-                          结束
+                          {tapArea('-ml-[18px] -mr-11 w-[62px] min-w-[62px]')}结束
                         </button>
                     </div>
                 )}
@@ -4292,19 +4293,19 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                               title="瑞一杯使用说明"
                               className="w-5 h-5 flex items-center justify-center bg-[#0B1F3A]/10 text-[#0B1F3A] rounded-full text-[11px] font-bold active:scale-95 sully-chat-strip-action"
                             >
-                              ?
+                              ?{tapArea('-ml-[29px] -mr-2.5 w-[39px] min-w-[39px]')}
                             </button>
                             <button
                               onClick={() => setShowLuckinLoc(true)}
                               className="px-2.5 py-0.5 bg-[#0B1F3A]/10 text-[#0B1F3A] rounded-full text-[11px] font-bold active:scale-95 sully-chat-strip-action"
                             >
-                              📍 改定位
+                              {tapArea('-ml-[13px] -mr-[63px] w-[76px] min-w-[76px]')}📍 改定位
                             </button>
                             <button
                               onClick={deactivateLuckin}
                               className="px-2.5 py-0.5 bg-[#0B1F3A]/10 text-[#0B1F3A] rounded-full text-[11px] font-bold active:scale-95 sully-chat-strip-action"
                             >
-                              结束
+                              {tapArea('-ml-[13px] -mr-11 w-[57px] min-w-[57px]')}结束
                             </button>
                         </div>
                     </div>
@@ -4313,7 +4314,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     <div data-chat-strip="quote" className="flex items-center justify-between px-4 py-2 bg-slate-50 border-b border-slate-200 text-xs text-slate-500 sully-chat-strip">
                         {/* 引用的是图片 / 表情时这里显示占位符，跟落库的快照同一口径 */}
                         <div className="flex items-center gap-2 truncate"><span className="font-bold text-slate-700 sully-chat-strip-title">正在回复:</span><span className="truncate max-w-[200px] sully-chat-strip-desc">{buildReplySnapshotContent(replyTarget)}</span></div>
-                        <button onClick={() => setReplyTarget(null)} className="p-1 text-slate-400 hover:text-slate-600 sully-chat-strip-close">×</button>
+                        <button aria-label="取消引用" onClick={() => setReplyTarget(null)} className="p-1 text-slate-400 hover:text-slate-600 sully-chat-strip-close">{tapArea('-ml-3 -mr-[26px] w-[38px] min-w-[38px]')}×</button>
                     </div>
                 )}
 
@@ -4425,12 +4426,12 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                             </div>
                             <div className="text-[10px] tracking-[0.25em] uppercase font-semibold sully-chat-dialog-label" style={{ color: '#6366f1' }}>Memory Palace</div>
                             <p className="text-[17px] font-bold mt-1 sully-chat-dialog-title" style={{ color: '#0f172a' }}>记忆整理完成</p>
-                            <p className="text-[11px] text-slate-400 mt-1 sully-chat-dialog-note">
+                            <p className="text-xs text-slate-500 mt-1 sully-chat-dialog-note">
                                 新增 {memoryPalaceResult.stored} 条 · 去重跳过 {memoryPalaceResult.skipped} 条
                                 {memoryPalaceResult.batches.length > 1 && ` · ${memoryPalaceResult.batches.length} 批`}
                             </p>
                             {memoryPalaceResult.batches.some(b => !b.ok) && (
-                                <p className="text-[10px] text-red-500 mt-1 sully-chat-dialog-note">
+                                <p className="text-xs text-red-600 mt-1 sully-chat-dialog-note">
                                     {memoryPalaceResult.batches.filter(b => !b.ok).map(b => `batch ${b.index} 失败`).join(', ')}
                                 </p>
                             )}
@@ -4459,20 +4460,20 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                                         }}
                                     >
                                         <div className="flex items-center gap-2 mb-1.5">
-                                            <span className="text-[10px] px-2 py-0.5 rounded-full font-semibold sully-chat-dialog-badge"
-                                                style={{ background: `${meta.color}18`, color: meta.color }}
+                                            <span className="text-[11px] px-2 py-0.5 rounded-full font-semibold sully-chat-dialog-badge"
+                                                style={{ background: `${meta.color}18`, color: `color-mix(in srgb, ${meta.color} 50%, #0f172a)` }}
                                             >
                                                 {roomLabel}
                                             </span>
-                                            <span className="text-[10px] text-slate-400 sully-chat-dialog-note">{m.mood}</span>
-                                            <span className="text-[10px] font-bold ml-auto sully-chat-dialog-value" style={{ color: '#f59e0b' }}>{'★'.repeat(Math.min(m.importance, 5))}</span>
+                                            <span className="text-[11px] text-slate-500 sully-chat-dialog-note">{m.mood}</span>
+                                            <span className="text-[11px] font-bold ml-auto sully-chat-dialog-value" style={{ color: '#b45309' }}>{'★'.repeat(Math.min(m.importance, 5))}</span>
                                         </div>
                                         <p className="text-[12px] text-slate-700 leading-relaxed sully-chat-dialog-item-desc">{m.content}</p>
                                         {m.tags.length > 0 && (
                                             <div className="flex gap-1 mt-2 flex-wrap">
                                                 {m.tags.map((t, j) => (
-                                                    <span key={j} className="text-[9px] px-1.5 py-0.5 rounded-full sully-chat-dialog-badge"
-                                                        style={{ background: 'rgba(148,163,184,0.15)', color: '#64748b' }}
+                                                    <span key={j} className="text-[11px] px-1.5 py-0.5 rounded-full sully-chat-dialog-badge"
+                                                        style={{ background: 'rgba(148,163,184,0.15)', color: '#475569' }}
                                                     >{t}</span>
                                                 ))}
                                             </div>
@@ -4481,7 +4482,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                                 );
                             })}
                             {memoryPalaceResult.memories.length === 0 && (
-                                <p className="text-center text-xs text-slate-400 py-4 sully-chat-dialog-note">本次未提取到新记忆</p>
+                                <p className="text-center text-xs text-slate-500 py-4 sully-chat-dialog-note">本次未提取到新记忆</p>
                             )}
                         </div>
                         <div className="px-6 pb-6 pt-2 sully-chat-dialog-footer">
@@ -4745,7 +4746,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                                 </div>
                                 <div className="text-[11px] tracking-[0.2em] uppercase font-semibold sully-chat-dialog-label" style={{ color: '#059669' }}>Cognitive Digest</div>
                                 <div className="text-[17px] font-bold mt-1 sully-chat-dialog-title" style={{ color: '#0f172a' }}>{char.name} 完成了一次认知消化</div>
-                                <div className="text-[11px] text-slate-400 mt-1 sully-chat-dialog-note">内心整理 · {groups.reduce((s, g) => s + g.items.length, 0)} 项变化</div>
+                                <div className="text-[11px] text-slate-500 mt-1 sully-chat-dialog-note">内心整理 · {groups.reduce((s, g) => s + g.items.length, 0)} 项变化</div>
                             </div>
 
                             {/* 内容列表 */}
@@ -4763,9 +4764,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                                             style={{ background: `linear-gradient(90deg, ${g.accent}18, transparent)` }}
                                         >
                                             <span className="sully-chat-dialog-icon" style={{ fontSize: 14 }}>{g.icon}</span>
-                                            <span className="text-[12px] font-bold sully-chat-dialog-section-title" style={{ color: g.accent }}>{g.label}</span>
-                                            <span className="text-[10px] font-bold ml-auto px-1.5 py-0.5 rounded-full sully-chat-dialog-value"
-                                                style={{ background: `${g.accent}22`, color: g.accent }}
+                                            <span className="text-[12px] font-bold sully-chat-dialog-section-title" style={{ color: `color-mix(in srgb, ${g.accent} 50%, #0f172a)` }}>{g.label}</span>
+                                            <span className="text-[11px] font-bold ml-auto px-1.5 py-0.5 rounded-full sully-chat-dialog-value"
+                                                style={{ background: `${g.accent}22`, color: `color-mix(in srgb, ${g.accent} 50%, #0f172a)` }}
                                             >{g.items.length}</span>
                                         </div>
                                         <div className="px-4 py-2 space-y-1.5">
@@ -4773,13 +4774,13 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                                                 <div key={i} className="text-[12px] leading-relaxed text-slate-700 flex gap-2 sully-chat-dialog-item">
                                                     <span className="shrink-0 mt-[7px] w-1 h-1 rounded-full" style={{ background: g.accent }} />
                                                     <span className="flex-1">
-                                                        {it.sub && <span className="text-[10px] font-semibold mr-1.5 px-1.5 py-0.5 rounded sully-chat-dialog-badge" style={{ background: `${g.accent}18`, color: g.accent }}>{it.sub}</span>}
+                                                        {it.sub && <span className="text-[11px] font-semibold mr-1.5 px-1.5 py-0.5 rounded sully-chat-dialog-badge" style={{ background: `${g.accent}18`, color: `color-mix(in srgb, ${g.accent} 50%, #0f172a)` }}>{it.sub}</span>}
                                                         <span className="sully-chat-dialog-item-desc">{it.content.length > 80 ? it.content.slice(0, 80) + '…' : it.content}</span>
                                                     </span>
                                                 </div>
                                             ))}
                                             {g.items.length > 3 && (
-                                                <div className="text-[10px] text-slate-400 pl-3 sully-chat-dialog-note">还有 {g.items.length - 3} 条…</div>
+                                                <div className="text-[11px] text-slate-500 pl-3 sully-chat-dialog-note">还有 {g.items.length - 3} 条…</div>
                                             )}
                                         </div>
                                     </div>
@@ -4924,7 +4925,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             )}
 
             {char && (
-                <React.Suspense fallback={collaborationOpen ? <div className="absolute inset-0 z-[120] grid place-items-center bg-slate-50 text-xs text-slate-400">正在打开协同工作…</div> : null}>
+                <React.Suspense fallback={collaborationOpen ? <div className="absolute inset-0 z-[120] grid place-items-center bg-slate-50 text-xs text-slate-500">正在打开协同工作…</div> : null}>
                     <CollaborationWindow
                         open={collaborationOpen}
                         character={char}

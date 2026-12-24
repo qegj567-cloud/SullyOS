@@ -52,7 +52,7 @@ export default function AppLockScreen({ lock, onBack, compact }: { lock: AppLock
                 </button>
             )}
             <button onClick={onBack ?? closeApp} className="px-4 py-2 text-slate-500 text-xs">{onBack ? '返回' : '返回桌面'}</button>
-            <div className="text-[10px] text-slate-400">可在「设置 › 应用锁」里解除</div>
+            <div className="text-xs text-slate-500">可在「设置 › 应用锁」里解除</div>
         </div>
     );
 }

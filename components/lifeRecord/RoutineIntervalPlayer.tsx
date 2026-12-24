@@ -142,7 +142,7 @@ export const RoutineIntervalPlayer: React.FC<RoutineIntervalPlayerProps> = ({
                 <button
                     type="button"
                     onClick={onClose}
-                    className="px-3 py-1.5 text-xs font-semibold lf-btn-brass bg-white/85"
+                    className="relative before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] px-3 py-1.5 text-xs font-semibold lf-btn-brass bg-white/85"
                 >
                     ✕ 退出
                 </button>
@@ -150,7 +150,7 @@ export const RoutineIntervalPlayer: React.FC<RoutineIntervalPlayerProps> = ({
                     <div className="text-xs font-bold truncate" style={{ color: 'var(--lf-crimson)' }}>
                         {routine.title}
                     </div>
-                    <div className="text-[10.5px] mt-0.5 tabular-nums" style={{ color: 'var(--lf-muted)' }}>
+                    <div className="text-[11px] mt-0.5 tabular-nums" style={{ color: 'var(--lf-muted)' }}>
                         动作 {index + 1} / {moves.length}
                     </div>
                 </div>
@@ -181,7 +181,7 @@ export const RoutineIntervalPlayer: React.FC<RoutineIntervalPlayerProps> = ({
                 ) : (
                     <>
                         <span
-                            className="px-3 py-1 rounded-full text-[11px] font-bold"
+                            className="px-3 py-1 rounded-full text-xs font-bold"
                             style={{
                                 background: 'var(--lf-chip-bg)',
                                 color: 'var(--lf-crimson)',
@@ -219,7 +219,7 @@ export const RoutineIntervalPlayer: React.FC<RoutineIntervalPlayerProps> = ({
                                         style={{ border: '1px solid var(--lf-rule-strong)' }}
                                     >
                                         <TokenImg value={ref} alt={`${current.name} 步骤${ti + 1}`} className="w-full h-full object-cover rounded-[10px]" />
-                                        <span className="absolute top-1 left-1.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-black/50 text-white tabular-nums">
+                                        <span className="absolute top-1 left-1.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-black/50 text-white tabular-nums">
                                             步骤 {ti + 1}
                                         </span>
                                     </button>
@@ -247,7 +247,7 @@ export const RoutineIntervalPlayer: React.FC<RoutineIntervalPlayerProps> = ({
                             <span className="text-3xl short:text-2xl font-bold tabular-nums tracking-tight" style={{ color: 'var(--lf-crimson)' }}>
                                 {formatSecondsClock(secondsLeft)}
                             </span>
-                            <span className="text-[10px] mt-0.5 tabular-nums" style={{ color: 'var(--lf-muted)' }}>
+                            <span className="text-[11px] mt-0.5 tabular-nums" style={{ color: 'var(--lf-muted)' }}>
                                 本组 {current.durationSec}s
                             </span>
                         </div>
@@ -266,7 +266,7 @@ export const RoutineIntervalPlayer: React.FC<RoutineIntervalPlayerProps> = ({
                             </p>
                         )}
 
-                        <div className="text-[11px]" style={{ color: 'var(--lf-faint)' }}>
+                        <div className="text-xs" style={{ color: 'var(--lf-muted)' }}>
                             {nextMove
                                 ? `下一组：${nextMove.name}（${nextMove.durationSec}s）`
                                 : '已是最后一组动作'}

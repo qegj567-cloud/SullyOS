@@ -212,7 +212,7 @@ export function ChristmasCamera({user, characters, onClose, onEdit, paused, back
         onClickCapture={e => { if (drag.active()) { e.preventDefault(); e.stopPropagation(); } }}>
         <section className="k-photo-sheet">
             <header><span><small>SAR　·　CHRISTMAS EXPRESS</small><strong>{saved ? '合照已收进图鉴' : print ? '这张怎么样？' : '圣诞合照'}</strong></span>
-                <button type="button" onClick={back} aria-label={print && !saved ? '返回构图' : '关闭相机'} disabled={busy}><X size={20}/></button></header>
+                <button type="button" className="relative before:absolute before:-inset-[2px] before:content-['']" onClick={back} aria-label={print && !saved ? '返回构图' : '关闭相机'} disabled={busy}><X size={20}/></button></header>
             {saved || print ? <section className="k-photo-result">
                 <ChristmasPhotoPrint image={(saved || print)!}/>
                 <p>{saved ? '在「仓库 → 图鉴 → 圣诞节」随时可以再看。' : '图鉴只留一张。收好之前，可以多试几次。'}</p>
@@ -251,8 +251,8 @@ export function ChristmasCamera({user, characters, onClose, onEdit, paused, back
                             if (current) edit(current.id, { scale: value });
                             else if (size) setView(prev => transformView(prev, size, value));
                         }}/><Plus size={13}/>
-                    <button aria-label="翻转人物" disabled={!current} onClick={() => current && edit(selected,{flip:!current.flip})}><Swap size={17}/></button>
-                    <button aria-label={locationActive ? '还原取景' : '自动排队'} onClick={() => {
+                    <button className="relative before:absolute before:-inset-x-[3px] before:-inset-y-px before:content-['']" aria-label="翻转人物" disabled={!current} onClick={() => current && edit(selected,{flip:!current.flip})}><Swap size={17}/></button>
+                    <button className="relative before:absolute before:-inset-x-[3px] before:-inset-y-px before:content-['']" aria-label={locationActive ? '还原取景' : '自动排队'} onClick={() => {
                         if (locationActive && size) setView(initialView(location.id, size));
                         else if (current) setPoses(arrange(poses));
                     }}><ArrowClockwise size={17}/></button>

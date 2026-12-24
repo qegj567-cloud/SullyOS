@@ -171,7 +171,7 @@ function UsageStatsTab() {
         </Card>}
 
         {overview && <Card title="总览">
-            {statsFailed && <p className="mb-3 text-[11px] text-slate-500">本次更新失败，当前显示上次统计的结果。</p>}
+            {statsFailed && <p className="mb-3 text-xs text-slate-500">本次更新失败，当前显示上次统计的结果。</p>}
             <dl className="grid grid-cols-2 gap-2">
                 {overview.map(item => <div key={item.label} className="min-w-0 rounded-xl bg-slate-50 px-3 py-2.5 last:odd:col-span-2">
                     <dt className="text-[11px] text-slate-500">{item.label}</dt>
@@ -221,7 +221,7 @@ function UsageStatsTab() {
                     </dd>
                 </div>)}
             </dl>
-            {featuresFailed && <p className="mt-2 text-[11px] leading-relaxed text-slate-500">记忆宫殿、日记、相册、记账、写歌、好友圈的数据读取失败。</p>}
+            {featuresFailed && <p className="mt-2 text-xs leading-relaxed text-slate-500">记忆宫殿、日记、相册、记账、写歌、好友圈的数据读取失败。</p>}
         </Card>
 
         <button type="button" disabled={refreshing} onClick={() => { trackEvent('重新统计使用情况'); void refresh(true); }}
@@ -229,6 +229,6 @@ function UsageStatsTab() {
             {refreshing ? `正在统计${percent !== null ? ` ${percent}%` : '…'}` : '重新统计'}
         </button>
 
-        <p className="text-center text-[11px] text-slate-500">仅统计此设备上现有的记录。</p>
+        <p className="text-center text-xs text-slate-500">仅统计此设备上现有的记录。</p>
     </div>;
 }

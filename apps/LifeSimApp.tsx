@@ -788,7 +788,7 @@ const LifeSimApp: React.FC = () => {
                         <div className="retro-titlebar"><span>loading...</span><span className="retro-dots">···</span></div>
                         <div className="p-4 text-center">
                             <Buildings size={36} weight="duotone" className="mb-2 mx-auto" style={{ color: '#6b5b95' }} />
-                            <p style={{ color: '#6b5b95', fontSize: 11, fontWeight: 700 }}>城市加载中…</p>
+                            <p style={{ color: '#4f4275', fontSize: 12, fontWeight: 700 }}>城市加载中…</p>
                         </div>
                     </div>
                 </div>
@@ -810,11 +810,11 @@ const LifeSimApp: React.FC = () => {
     const activeThinkingChar = participantChars.find(char => char.id === gameState.currentActorId) || null;
 
     // Retro OS palette based on season
-    const seasonPalette: Record<string, { bg: string; accent: string; titlebar: string; windowBg: string }> = {
-        spring: { bg: '#d4cfe8', accent: '#8b7bb8', titlebar: '#a594d0', windowBg: '#eeeaf6' },
-        summer: { bg: '#c8dce8', accent: '#5b8fa8', titlebar: '#7badc4', windowBg: '#e8f0f6' },
-        fall: { bg: '#e4d5c8', accent: '#a87b5b', titlebar: '#c49a78', windowBg: '#f4ede6' },
-        winter: { bg: '#d0d4e0', accent: '#7878a0', titlebar: '#9898b8', windowBg: '#eaebf2' },
+    const seasonPalette: Record<string, { bg: string; accent: string; titlebar: string; windowBg: string; ink: string }> = {
+        spring: { bg: '#d4cfe8', accent: '#8b7bb8', titlebar: '#a594d0', windowBg: '#eeeaf6', ink: '#4a3d70' },
+        summer: { bg: '#c8dce8', accent: '#5b8fa8', titlebar: '#7badc4', windowBg: '#e8f0f6', ink: '#2d566b' },
+        fall: { bg: '#e4d5c8', accent: '#a87b5b', titlebar: '#c49a78', windowBg: '#f4ede6', ink: '#6b4427' },
+        winter: { bg: '#d0d4e0', accent: '#7878a0', titlebar: '#9898b8', windowBg: '#eaebf2', ink: '#45456a' },
     };
     const pal = seasonPalette[season] || seasonPalette.spring;
     const topSafePadding = 'max(12px, var(--chrome-top))';
@@ -860,8 +860,8 @@ const LifeSimApp: React.FC = () => {
                     border: 2px solid ${pal.accent};
                     border-radius: 4px;
                     box-shadow: 2px 2px 0px rgba(0,0,0,0.1), inset 0 1px 0 rgba(255,255,255,0.6);
-                    color: ${pal.accent};
-                    font-size: 11px;
+                    color: ${pal.ink};
+                    font-size: 12px;
                     font-weight: 700;
                     padding: 5px 12px;
                     cursor: pointer;
@@ -891,9 +891,9 @@ const LifeSimApp: React.FC = () => {
                     border: 1px solid ${pal.accent}50;
                     border-radius: 3px;
                     padding: 1px 5px;
-                    font-size: 9px;
+                    font-size: 10px;
                     font-weight: 600;
-                    color: ${pal.accent};
+                    color: ${pal.ink};
                 }
                 .no-scrollbar::-webkit-scrollbar { display: none; }
                 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
@@ -959,7 +959,7 @@ const LifeSimApp: React.FC = () => {
                                 position: 'absolute',
                                 right: 3,
                                 bottom: 3,
-                                fontSize: 8,
+                                fontSize: 10,
                                 fontWeight: 700,
                                 background: 'rgba(0,0,0,0.28)',
                                 borderRadius: 999,
@@ -989,7 +989,7 @@ const LifeSimApp: React.FC = () => {
             {(todayFestival || festivalAnnounce) && (
                 <div className="sully-side-bleed flex-shrink-0 text-center py-1 px-2" style={{
                     background: `linear-gradient(90deg, ${pal.titlebar}cc, ${pal.accent}cc)`,
-                    fontSize: 10, fontWeight: 700, color: 'white', letterSpacing: '0.05em',
+                    fontSize: 11, fontWeight: 700, color: 'white', letterSpacing: '0.05em',
                 }}>
                     {todayFestival ? <><TwemojiImg emoji={todayFestival.emoji} size={11} /> {todayFestival.name}</> : festivalAnnounce}
                 </div>
@@ -1011,7 +1011,7 @@ const LifeSimApp: React.FC = () => {
 
             {/* ── Chaos meter (compact retro bar) ── */}
             <div className="flex items-center gap-2 mx-2 mt-1.5 px-2 py-1 retro-inset" style={{ borderRadius: 4 }}>
-                <span style={{ fontSize: 9, fontWeight: 700, color: pal.accent, minWidth: 32 }}>{chaosLabel}</span>
+                <span style={{ fontSize: 11, fontWeight: 700, color: pal.ink, minWidth: 32 }}>{chaosLabel}</span>
                 <div className="flex-1 h-2 rounded-sm overflow-hidden" style={{ background: 'rgba(0,0,0,0.08)', border: `1px solid ${pal.accent}30` }}>
                     <div className="h-full transition-all duration-700 ease-out" style={{
                         width: `${gameState.chaosLevel}%`,
@@ -1021,14 +1021,14 @@ const LifeSimApp: React.FC = () => {
                         borderRadius: 1,
                     }} />
                 </div>
-                <span style={{ fontSize: 9, fontWeight: 700, color: pal.accent, fontFamily: 'monospace' }}>{gameState.chaosLevel}</span>
+                <span style={{ fontSize: 11, fontWeight: 700, color: pal.ink, fontFamily: 'monospace' }}>{gameState.chaosLevel}</span>
             </div>
 
             {/* ── Turn status (compact) ── */}
             {(turnGen.running || isUserTurn) && (
                 <div className="mx-2 mt-1 px-2 py-1 flex items-center gap-1.5" style={{
-                    fontSize: 10, fontWeight: 600,
-                    color: turnGen.running ? '#8b6bb8' : '#5b8b6b',
+                    fontSize: 12, fontWeight: 600,
+                    color: turnGen.running ? '#553a80' : '#2f5540',
                     background: turnGen.running ? 'rgba(139,107,184,0.1)' : 'rgba(91,139,107,0.1)',
                     borderRadius: 4,
                     border: `1px solid ${turnGen.running ? 'rgba(139,107,184,0.2)' : 'rgba(91,139,107,0.2)'}`,
@@ -1053,8 +1053,8 @@ const LifeSimApp: React.FC = () => {
                                 borderRadius: 999,
                                 border: '1px solid rgba(184,108,61,0.35)',
                                 background: 'rgba(184,108,61,0.12)',
-                                color: '#9b6238',
-                                fontSize: 10,
+                                color: '#6a4023',
+                                fontSize: 11,
                                 fontWeight: 700,
                                 flexShrink: 0,
                             }}>
@@ -1076,8 +1076,8 @@ const LifeSimApp: React.FC = () => {
                                         borderRadius: 999,
                                         border: isActive ? '1px solid rgba(139,107,184,0.5)' : '1px solid rgba(0,0,0,0.08)',
                                         background: isActive ? 'rgba(139,107,184,0.14)' : 'rgba(255,255,255,0.55)',
-                                        color: isActive ? '#7b61aa' : '#777',
-                                        fontSize: 10,
+                                        color: isActive ? '#553a80' : '#5f5f66',
+                                        fontSize: 11,
                                         fontWeight: isActive ? 700 : 600,
                                         boxShadow: isActive ? '0 0 0 1px rgba(139,107,184,0.15) inset' : 'none',
                                         flexShrink: 0,
@@ -1109,7 +1109,7 @@ const LifeSimApp: React.FC = () => {
                         })}
                     </div>
                     {(activeThinkingChar || isMainPlotThinking) && (
-                        <div style={{ marginTop: 5, fontSize: 9, color: '#8b8099', fontWeight: 700 }}>
+                        <div style={{ marginTop: 5, fontSize: 12, color: '#544b60', fontWeight: 700 }}>
                             {isMainPlotThinking
                                 ? generationText(turnGen)
                                 : `${activeThinkingChar?.name || '角色'} 正在思考…`}
@@ -1128,10 +1128,10 @@ const LifeSimApp: React.FC = () => {
                         ['relations', '关系', HeartHalf],
                     ] as const).map(([tab, label, Icon]) => (
                         <button key={tab} onClick={() => { trackEvent('切换城市面板标签', { tab }); setActiveTab(tab as any); }}
-                            className="flex items-center gap-1 px-3 py-1"
+                            className="flex items-center gap-1 px-3 py-2"
                             style={{
-                                fontSize: 10, fontWeight: 700,
-                                color: activeTab === tab ? pal.accent : 'rgba(255,255,255,0.8)',
+                                fontSize: 12, fontWeight: 700,
+                                color: activeTab === tab ? pal.ink : 'white',
                                 background: activeTab === tab ? pal.windowBg : 'transparent',
                                 borderRight: `1px solid ${pal.accent}40`,
                                 borderBottom: activeTab === tab ? `2px solid ${pal.windowBg}` : '2px solid transparent',

@@ -15,6 +15,7 @@ import { putImageBlob } from '../../utils/blobRef';
 import { imageFailure } from '../../hooks/useImagePicker';
 import { processImageToBlob } from '../../utils/file';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
+import { tapArea } from '../chat/tapArea';
 
 interface ScheduleCardProps {
     schedule: DailySchedule | null;
@@ -245,7 +246,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                             className="text-[10px] font-bold px-2 py-0.5 rounded-full border transition-all active:scale-95 disabled:opacity-30"
                             style={{ background: accentBg, borderColor: palette.line }}
                         >
-                            {isGenerating ? '生成中...' : '↻ 重新生成'}
+                            {tapArea('-ml-[17px] -mr-[69px] w-[86px] min-w-[86px]', 'h-[37px] -mt-[15px] -mb-[22px]')}{isGenerating ? '生成中...' : '↻ 重新生成'}
                         </button>
                     )}
                 </div>
@@ -289,7 +290,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                             className="absolute top-2 right-2 z-20 w-6 h-6 rounded-full bg-black/40 flex items-center justify-center text-white/60 hover:text-white/90 transition-colors text-[10px]"
                             title="更换看板图"
                         >
-                            ✎
+                            ✎{tapArea('-ml-6 -mr-4 w-10 min-w-10')}
                         </button>
                     )}
                     <input ref={coverInputRef} type="file" accept="image/*" className="hidden" onChange={handleCoverUpload} />
@@ -344,8 +345,8 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                                         />
                                         {!!character?.home3D?.rooms.length && <select aria-label="日程所在房间" value={editHomePosition ?? (slot.homePosition?.kind === 'away' ? '__away' : slot.homePosition?.roomId || '')} onChange={event => setEditHomePosition(event.target.value)} style={{ background: cardBg, color: palette.text, borderColor: palette.line, colorScheme: isDarkScheduleSurface ? 'dark' : 'light' }} className={`w-full rounded-lg border px-2 py-2 text-xs mt-2 focus:outline-none ${isDarkScheduleSurface ? '[&_option]:bg-[#161428] [&_option]:text-white' : '[&_option]:bg-white [&_option]:text-slate-800'}`}><option value="">位置待补全</option><option value="__away">外出</option>{character.home3D.rooms.map(room => <option key={room.id} value={room.id}>{room.name}</option>)}</select>}
                                         <div className="flex gap-2 mt-2">
-                                            <button onClick={saveEdit} style={{ background: cardBg, color: palette.text, borderColor: palette.line }} className="text-[10px] font-bold px-3 py-1 rounded-lg border hover:opacity-90 transition-opacity">保存</button>
-                                            <button onClick={() => setEditingIdx(null)} style={{ background: cardBg, color: palette.text, borderColor: palette.line }} className="text-[10px] font-bold px-3 py-1 rounded-lg border opacity-75 hover:opacity-100 transition-opacity">取消</button>
+                                            <button onClick={saveEdit} style={{ background: cardBg, color: palette.text, borderColor: palette.line }} className="text-[10px] font-bold px-3 py-1 rounded-lg border hover:opacity-90 transition-opacity">{tapArea('-ml-[17px] -mr-[37px] w-[54px] min-w-[54px]')}保存</button>
+                                            <button onClick={() => setEditingIdx(null)} style={{ background: cardBg, color: palette.text, borderColor: palette.line }} className="text-[10px] font-bold px-3 py-1 rounded-lg border opacity-75 hover:opacity-100 transition-opacity">{tapArea('-ml-[17px] -mr-[37px] w-[54px] min-w-[54px]')}取消</button>
                                         </div>
                                     </div>
                                 );
@@ -434,7 +435,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                             <p className="text-xs opacity-30">暂无日程</p>
                             {onReroll && (
                                 <button onClick={onReroll} className="mt-2 text-xs font-bold opacity-50 hover:opacity-80 transition-opacity" style={{ color: accentHsl }}>
-                                    生成今日日程
+                                    {tapArea('-ml-3 -mr-[84px] w-24 min-w-24', 'h-9 -mt-4 -mb-5')}生成今日日程
                                 </button>
                             )}
                         </div>
@@ -462,7 +463,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                         onClick={(e) => e.stopPropagation()}
                     >
                         <div className="px-4 py-3 border-b border-slate-100 sully-chat-dialog-header">
-                            <p className="text-xs text-slate-400 sully-chat-dialog-label">日程项</p>
+                            <p className="text-xs text-slate-500 sully-chat-dialog-label">日程项</p>
                             <p className="text-sm font-bold text-slate-700 truncate sully-chat-dialog-title">
                                 {schedule.slots[actionIdx].startTime} · {schedule.slots[actionIdx].activity}
                             </p>
@@ -499,7 +500,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                             删除
                         </button>
                         <button
-                            className="w-full py-3 text-sm text-slate-400 border-t border-slate-100 hover:bg-slate-50 transition-colors sully-chat-dialog-secondary"
+                            className="w-full py-3 text-sm text-slate-500 border-t border-slate-100 hover:bg-slate-50 transition-colors sully-chat-dialog-secondary"
                             onClick={() => setActionIdx(null)}
                         >
                             取消

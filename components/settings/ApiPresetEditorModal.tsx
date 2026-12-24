@@ -466,28 +466,28 @@ export default function ApiPresetEditorModal({
         <ApiSaveFeedback revision={saveRevision} />
         <div className="space-y-4 text-slate-800" data-api-preset-editor>
           {!inline && mode === 'edit' && !copying && preset && (
-            <div className="rounded-2xl bg-amber-50 border border-amber-200/80 px-3.5 py-2.5 text-[11px] text-amber-900 leading-relaxed space-y-1.5">
+            <div className="rounded-2xl bg-amber-50 border border-amber-200/80 px-3.5 py-2.5 text-xs text-amber-900 leading-relaxed space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-bold">修改会同时更新所有使用此预设的位置</span>
                 <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={startCopyMode}
-                    className="text-[11px] font-bold text-primary-text hover:underline"
+                    className="relative before:absolute before:-inset-x-1 before:-inset-y-3 before:content-[''] text-xs font-bold text-primary-text hover:underline"
                   >
                     复制预设
                   </button>
                   <button
                     type="button"
                     onClick={handleDelete}
-                    className="text-[11px] font-bold text-red-600 hover:underline"
+                    className="relative before:absolute before:-inset-x-1 before:-inset-y-3 before:content-[''] text-xs font-bold text-red-600 hover:underline"
                   >
                     删除预设
                   </button>
                 </div>
               </div>
               {usage && usage.totalCount > 0 ? (
-                <p className="text-[11px] text-amber-800 break-words">
+                <p className="text-xs leading-relaxed text-amber-800 break-words">
                   正在使用（共 {usage.totalCount} 处）：
                   {[
                     ...usage.currentSpaceLabels,
@@ -495,7 +495,7 @@ export default function ApiPresetEditorModal({
                   ].join('、')}
                 </p>
               ) : (
-                <p className="text-[11px] text-amber-700">当前暂无位置绑定此预设；修改会自动保存。</p>
+                <p className="text-xs leading-relaxed text-amber-700">当前暂无位置绑定此预设；修改会自动保存。</p>
               )}
             </div>
           )}
@@ -602,7 +602,7 @@ export default function ApiPresetEditorModal({
 
           {!footerActions && missingNotice}
           {hint && !missing && (
-            <p className="text-[11px] text-slate-500" data-testid="preset-editor-hint">
+            <p className="text-xs leading-relaxed text-slate-500" data-testid="preset-editor-hint">
               {hint}
             </p>
           )}

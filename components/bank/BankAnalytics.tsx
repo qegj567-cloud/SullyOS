@@ -252,7 +252,7 @@ ${txList}
                                     style={{ width: `${Math.min(100, (totalSpent / dailyBudget) * 100)}%` }}
                                 ></div>
                             </div>
-                            <div className="text-[10px] text-[var(--ink)] mt-1 text-right">
+                            <div className="text-[11px] text-[var(--ink)] mt-1 text-right">
                                 预算 {currency}{dailyBudget}
                             </div>
                         </div>
@@ -312,7 +312,7 @@ ${txList}
                                             <div className="flex items-center gap-2">
                                                 <cat.icon className="w-5 h-5" weight="duotone" />
                                                 <span className="text-sm font-bold text-[var(--ink)]">{cat.label}</span>
-                                                <span className="text-[10px] text-[var(--ink)] bg-[var(--inset)] px-2 py-0.5 rounded-full">{count}笔</span>
+                                                <span className="text-[11px] text-[var(--ink)] bg-[var(--inset)] px-2 py-0.5 rounded-full">{count}笔</span>
                                             </div>
                                             <span className="font-mono font-bold text-[var(--ink)]">{currency}{formatMoney(total)}</span>
                                         </div>
@@ -324,7 +324,7 @@ ${txList}
 
                                             </div>
                                         </div>
-                                        <div className="text-right text-[10px] text-[var(--ink)] mt-0.5">{percentage.toFixed(1)}%</div>
+                                        <div className="text-right text-[11px] text-[var(--ink)] mt-0.5">{percentage.toFixed(1)}%</div>
                                     </div>
                                 );
                             })}
@@ -340,7 +340,7 @@ ${txList}
                             <span className="text-sm font-bold text-[var(--ink)]">收支明细</span>
                         </div>
                         {transactions.length > 0 && (
-                            <button disabled={exportBusy} onClick={() => void handleExportCSV('all')} className="flex items-center gap-1 px-3 py-1.5 bg-[var(--inset)] hover:bg-[var(--inset)] border border-[var(--inset)] rounded-xl text-[10px] font-bold text-[var(--ink)] active:scale-95 transition-all">
+                            <button disabled={exportBusy} onClick={() => void handleExportCSV('all')} className="flex items-center gap-1 px-3 py-1.5 bg-[var(--inset)] hover:bg-[var(--inset)] border border-[var(--inset)] rounded-xl text-xs font-bold text-[var(--ink)] active:scale-95 transition-all">
                                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-3.5 h-3.5"><path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" /></svg>
                                 {exportBusy ? '导出中…' : '导出全部 CSV'}
                             </button>
@@ -379,9 +379,9 @@ ${txList}
                                             </div>
                                             <div>
                                                 <div className="font-bold text-[var(--ink)] text-sm"><SearchHighlight text={tx.note} query={search} /></div>
-                                                <div className="text-[10px] text-[var(--ink)] flex items-center gap-2">
+                                                <div className="text-[11px] text-[var(--ink)] flex items-center gap-2">
                                                     <span>{tx.dateStr} {new Date(tx.timestamp).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</span>
-                                                    <span className="px-1.5 py-0.5 bg-[var(--paper)] rounded text-[9px]" style={{ color: cat.color }}>{isExpense(tx) ? cat.label : '收入'}</span>
+                                                    <span className="px-1.5 py-0.5 bg-[var(--paper)] rounded text-[11px]" style={{ color: 'var(--ink)' }}>{isExpense(tx) ? cat.label : '收入'}</span>
                                                 </div>
                                             </div>
                                         </div>
@@ -390,7 +390,7 @@ ${txList}
                                         <button
                                             onClick={() => onDeleteTx(tx.id)}
                                             aria-label="删除此记录"
-                                            className="absolute right-1 top-1 w-5 h-5 rounded-full bg-red-50 text-red-400 hover:bg-red-100 flex items-center justify-center opacity-70 hover:opacity-100 transition-all text-xs"
+                                            className="before:absolute before:-top-1 before:-right-1 before:-bottom-4 before:-left-4 before:content-[''] absolute right-1 top-1 w-5 h-5 rounded-full bg-red-50 text-red-600 hover:bg-red-100 flex items-center justify-center opacity-70 hover:opacity-100 transition-all text-xs"
                                         >
                                             ×
                                         </button>

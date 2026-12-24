@@ -1,5 +1,7 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { describe, expect, it } from 'vitest';
-import { MEETING_APPEARANCES, STORY_READING_CSS_EXAMPLE, meetingAppearance, validateMeetingAppearance } from './meetingAppearance';
+import { MEETING_APPEARANCES, MEETING_READING_CSS, STORY_READING_CSS_EXAMPLE, STORY_TEXT_SIZE_CSS, meetingAppearance, validateMeetingAppearance } from './meetingAppearance';
 import { decorationPatches, portableDecoration, validateDecoration } from './chatDecoration';
 import { BEAUTY_CATEGORIES, belongsInBeautyLibrary, decorationCategories } from './beautyCategories';
 import { decorationPreviewScenes, decorationThumbnailPart } from './decorationPreviewScenes';
@@ -43,6 +45,16 @@ describe('meeting appearance presets', () => {
             expect(projectWorkshopPreset(pack,part)).toEqual(pack);
             expect(validateDecoration(makeWorkshopPreset(part)).parts[part]).toBeDefined();
         }
+    });
+    it('剧情标签和说明的默认字号只写在一处，元素上不带字号类', () => {
+        for (const [part, size] of [['label', '12px'], ['meta', '11px']]) {
+            const rules = (MEETING_READING_CSS + STORY_TEXT_SIZE_CSS).split('\n').filter(line => line.includes(`.meeting-story-${part}`) && line.includes('font-size'));
+            expect(rules).toEqual([`:is(.story-theme,.meeting-reading) .meeting-story-${part} { font-size:var(--meeting-story-${part}-size,${size}); }`]);
+        }
+        const session = readFileSync(join(__dirname, '../components/date/story/StoryTheaterSession.tsx'), 'utf8');
+        const classes = session.match(/meeting-story-(?:label|meta)\b[^'`]*/g) || [];
+        expect(classes.length).toBeGreaterThan(0);
+        expect(classes.filter(value => /\btext-(?:xs|sm|base|\[[\d.]+(?:px|rem)\])/.test(value))).toEqual([]);
     });
     it('rejects invalid or mixed packs; none restores the unmodified surface', () => {
         expect(()=>validateMeetingAppearance({preset:'evil'})).toThrow();

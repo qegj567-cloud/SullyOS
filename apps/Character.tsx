@@ -123,7 +123,7 @@ const CharacterCard: React.FC<{
         </div>
         <button
             onClick={onDelete}
-            className="absolute top-1/2 -translate-y-1/2 right-4 w-7 h-7 flex items-center justify-center rounded-full bg-slate-50 border border-slate-100 text-slate-400 hover:text-primary-text hover:border-primary/30 active:scale-90 transition-colors"
+            className="before:absolute before:-inset-1.5 before:content-[''] absolute top-1/2 -translate-y-1/2 right-4 w-7 h-7 flex items-center justify-center rounded-full bg-slate-50 border border-slate-100 text-slate-400 hover:text-primary-text hover:border-primary/30 active:scale-90 transition-colors"
         >
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-3.5 h-3.5">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
@@ -1564,7 +1564,7 @@ ${isInitialGeneration ? `
                                        />
                                    </div>
                                    {formData.timeAwarenessEnabled === false && formData.activeMsg2Config?.enabled === true && (
-                                       <p className="mt-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] leading-relaxed text-amber-800">
+                                       <p className="mt-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs leading-relaxed text-amber-800">
                                            主动消息 2.0 仍处于开启状态：后台定时与角色作息继续按现实时间（或角色时区）运行，可能与架空剧情时段不一致。
                                        </p>
                                    )}
@@ -1711,12 +1711,12 @@ ${isInitialGeneration ? `
                                        </button>
                                    </div>
                                </div>
-                               <p className="text-[11px] text-slate-500">已有 voice_id 可直接填写，无需查询。配置后，语音合成将直接读取。</p>
+                               <p className="text-xs text-slate-500">已有 voice_id 可直接填写，无需查询。配置后，语音合成将直接读取。</p>
 
                                <div className="border-t border-slate-100 pt-3 space-y-2">
                                    <div className="flex items-baseline justify-between gap-2">
                                        <span className={FIELD_LABEL_CLASS}>MiniMax 合成参数</span>
-                                       <span className="text-[11px] text-slate-500">旧角色默认使用经典参数</span>
+                                       <span className="text-xs text-slate-500">旧角色默认使用经典参数</span>
                                    </div>
                                    <SegmentedControl aria-label="MiniMax 合成参数"
                                        value={formData.voiceProfile?.minimaxParamVersion === 'natural-v2' ? 'natural-v2' : 'legacy'}
@@ -1883,28 +1883,28 @@ ${isInitialGeneration ? `
                                                <summary className="cursor-pointer px-4 py-3 text-xs font-bold text-slate-700 break-words flex items-center gap-1.5 flex-wrap">
                                                    <span className={bookDisabled ? 'text-slate-400' : 'text-slate-700'}>{category}</span>
                                                    {group && <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-primary/5 text-primary-text">{group}</span>}
-                                                   {bookDisabled && <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700">世界书已停用</span>}
+                                                   {bookDisabled && <span className="text-xs font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700">世界书已停用</span>}
                                                    <span className="font-normal text-slate-500">· {books.length} 条</span>
                                                    {/* 只解除本角色的挂载、可再挂回，放在标题行不加二次确认；阻止冒泡以免顺带展开收起 */}
                                                    <button type="button" onClick={event => {
                                                        event.preventDefault(); event.stopPropagation();
                                                        const ids = new Set(books.map(book => book.id));
                                                        updateCharacter(formData.id, prev => ({ mountedWorldbooks: (prev.mountedWorldbooks || []).filter(book => !ids.has(book.id)) }));
-                                                   }} className="ml-auto py-1 text-[11px] font-normal text-red-600">整组取消挂载</button>
+                                                   }} className="relative before:absolute before:-inset-y-2 before:-inset-x-1 before:content-[''] ml-auto py-1 text-xs font-normal text-red-600">整组取消挂载</button>
                                                </summary>
                                                <div className="px-4 pb-3">
-                                                   {books.map(wb => <div key={wb.id} className="flex items-start gap-2 border-t border-slate-100 py-2">
+                                                   {books.map(wb => <div key={wb.id} className="flex items-start gap-2 border-t border-slate-100 py-2.5">
                                                        <details className="min-w-0 flex-1" onToggle={event => {
                                                            const open = event.currentTarget.open;
                                                            setExpandedMountedBookIds(prev => { const next = new Set(prev); if (open) next.add(wb.id); else next.delete(wb.id); return next; });
                                                        }}>
                                                            <summary className={`cursor-pointer text-xs break-words ${wb.disable || bookDisabled ? 'text-slate-400' : 'text-slate-600'}`}>
                                                                {wb.title}
-                                                               {wb.disable && <span className="ml-1.5 text-[11px] text-slate-500">（词条已停用）</span>}
+                                                               {wb.disable && <span className="ml-1.5 text-xs text-slate-500">（词条已停用）</span>}
                                                            </summary>
-                                                           {expandedMountedBookIds.has(wb.id) && <p className="mt-2 whitespace-pre-wrap break-words text-[11px] leading-relaxed text-slate-500">{wb.content}</p>}
+                                                           {expandedMountedBookIds.has(wb.id) && <p className="mt-2 whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-500">{wb.content}</p>}
                                                        </details>
-                                                       <button type="button" aria-label={'取消挂载 ' + wb.title} onClick={() => unmountWorldbook(wb.id)} className="shrink-0 px-2 text-xs leading-4 text-slate-500">×</button>
+                                                       <button type="button" aria-label={'取消挂载 ' + wb.title} onClick={() => unmountWorldbook(wb.id)} className="relative before:absolute before:-inset-y-2.5 before:-inset-x-2 before:content-[''] shrink-0 px-2 text-xs leading-4 text-slate-500">×</button>
                                                    </div>)}
                                                </div>
                                            </details>
@@ -2050,8 +2050,8 @@ ${isInitialGeneration ? `
                        {archivePrompts.map(p => (
                            <div key={p.id} onClick={() => { setSelectedPromptId(p.id); localStorage.setItem('chat_active_archive_prompt_id', p.id); }} className={`p-2.5 rounded-lg border cursor-pointer flex items-center justify-between ${selectedPromptId === p.id ? 'bg-white border-primary shadow-sm ring-1 ring-primary' : 'bg-white/50 border-primary/30 hover:bg-white'}`}>
                                <span className={`text-xs font-bold ${selectedPromptId === p.id ? 'text-primary-text' : 'text-slate-600'}`}>{p.name}</span>
-                               <div className="flex gap-1.5">
-                                   <button onClick={(e) => { e.stopPropagation(); setEditingPrompt(p); setShowPromptEditor(true); }} className="text-xs text-slate-600 hover:text-primary-text px-2 py-0.5 rounded bg-slate-100 hover:bg-primary/5">查看</button>
+                               <div className="flex shrink-0 gap-3">
+                                   <button onClick={(e) => { e.stopPropagation(); setEditingPrompt(p); setShowPromptEditor(true); }} className="relative before:absolute before:-inset-y-2.5 before:-left-2 before:-right-1 before:content-[''] text-xs text-slate-600 hover:text-primary-text px-2 py-0.5 rounded bg-slate-100 hover:bg-primary/5">查看</button>
                                    {!p.id.startsWith('preset_') && (
                                        <button onClick={async (e) => {
                                            e.stopPropagation();
@@ -2066,7 +2066,7 @@ ${isInitialGeneration ? `
                                            setArchivePrompts(next);
                                            localStorage.setItem('chat_archive_prompts', JSON.stringify(next.filter(ap => !ap.id.startsWith('preset_'))));
                                            if (selectedPromptId === p.id) setSelectedPromptId('preset_rational');
-                                       }} className="text-xs text-red-600 hover:text-red-700 px-1.5 py-0.5 rounded hover:bg-red-50">x</button>
+                                       }} className="relative before:absolute before:-inset-y-2.5 before:-left-2 before:-right-2.5 before:content-[''] text-xs text-red-600 hover:text-red-700 px-1.5 py-0.5 rounded hover:bg-red-50">x</button>
                                    )}
                                </div>
                            </div>
@@ -2187,11 +2187,11 @@ ${isInitialGeneration ? `
                                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-3.5 h-3.5"><path fillRule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clipRule="evenodd" /></svg>
                                             </span>
                                             <h4 className={`flex-1 min-w-0 text-xs font-bold truncate ${bookDisabled ? 'text-slate-400' : 'text-slate-600'}`}>{category}</h4>
-                                            {bookDisabled && <span className="text-[11px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 font-semibold shrink-0">已停用</span>}
+                                            {bookDisabled && <span className="text-xs px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 font-semibold shrink-0">已停用</span>}
                                             <span className="text-[11px] text-slate-500 shrink-0">{books.length}</span>
                                             <button
                                                 onClick={(e) => { e.stopPropagation(); mountCategory(category); }}
-                                                className="text-xs bg-primary/5 text-primary-text px-2 py-0.5 rounded font-bold hover:bg-primary/10 shrink-0"
+                                                className="relative before:absolute before:-inset-y-2 before:-inset-x-1 before:content-[''] text-xs bg-primary/5 text-primary-text px-2 py-0.5 rounded font-bold hover:bg-primary/10 shrink-0"
                                             >
                                                 挂载整本
                                             </button>
@@ -2234,7 +2234,7 @@ ${isInitialGeneration ? `
                                             <button
                                                 type="button"
                                                 onClick={() => mountOuterGroup(section.name)}
-                                                className="text-xs bg-primary-fill text-on-primary px-2.5 py-0.5 rounded-full font-bold hover:bg-primary-fill-focus shrink-0"
+                                                className="relative before:absolute before:-inset-y-2 before:-inset-x-1 before:content-[''] text-xs bg-primary-fill text-on-primary px-2.5 py-0.5 rounded-full font-bold hover:bg-primary-fill-focus shrink-0"
                                             >
                                                 挂载全组
                                             </button>
@@ -2289,7 +2289,7 @@ ${isInitialGeneration ? `
                                         // 失败的提示由 deleteCharacterGroup 自己给
                                         deleteCharacterGroup(g.id).then(() => addToast(`分组「${g.name}」已删除，组内角色回到未分组`, 'info')); // 失败由全局提示「删除分组失败」
                                     }}
-                                    className="p-1.5 rounded-full text-slate-400 hover:bg-red-50 hover:text-red-600 transition-all shrink-0"
+                                    className="relative before:absolute before:-inset-[7px] before:content-[''] p-1.5 rounded-full text-slate-400 hover:bg-red-50 hover:text-red-600 transition-all shrink-0"
                                 >
                                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-3.5 h-3.5"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>
                                 </button>

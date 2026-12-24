@@ -162,7 +162,7 @@ const NeteaseLoginPanel: React.FC<Props> = ({ onBack, onLoggedIn }) => {
           { k: 'manual' as const, label: 'Cookie' },
         ]).map(t => (
           <button key={t.k} onClick={() => { setMode(t.k); setShowManualCookie(false); }}
-            className="flex-1 py-1.5 rounded-full text-[11px] tracking-wider transition-all"
+            className="flex-1 py-1.5 rounded-full text-xs tracking-wider transition-all"
             style={{
               background: mode === t.k ? `linear-gradient(135deg, ${C.primary}, ${C.accent})` : 'transparent',
               color: mode === t.k ? 'white' : C.muted,
@@ -195,17 +195,17 @@ const NeteaseLoginPanel: React.FC<Props> = ({ onBack, onLoggedIn }) => {
               <div className="absolute -bottom-1 -left-1"><Sparkle size={10} color={C.sakura} delay={0.7} /></div>
             </div>
             <div className="mt-4 text-center">
-              <div className="text-[11px] tracking-wide" style={{ color: C.primary }}>
+              <div className="text-xs tracking-wide" style={{ color: C.primary }}>
                 {statusText[qrStatus]}
               </div>
               {(qrStatus === 'expired' || qrStatus === 'failed') && (
                 <button onClick={startQr}
-                  className="mt-3 px-4 py-1.5 rounded-full text-[10px] text-white"
+                  className="mt-3 px-4 py-1.5 rounded-full text-xs text-white"
                   style={{ background: `linear-gradient(135deg, ${C.primary}, ${C.accent})` }}>
                   {qrStatus === 'failed' ? '重试' : '刷新二维码'}
                 </button>
               )}
-              <div className="text-[9px] mt-2 italic max-w-[220px] mx-auto" style={{ color: C.faint }}>
+              <div className="text-xs mt-2 italic max-w-[260px] mx-auto" style={{ color: C.muted }}>
                 打开网易云 App → 我的 → 右上角扫一扫
               </div>
             </div>
@@ -216,7 +216,7 @@ const NeteaseLoginPanel: React.FC<Props> = ({ onBack, onLoggedIn }) => {
         {mode === 'phone' && (
           <div className="space-y-3 max-w-[320px] mx-auto">
             <div className="rounded-2xl p-3 shizuku-glass">
-              <div className="text-[10px] mb-1.5 tracking-wider" style={{ color: C.muted }}>手机号 (仅中国)</div>
+              <div className="text-xs mb-1.5 tracking-wider" style={{ color: C.muted }}>手机号 (仅中国)</div>
               <input
                 className="w-full rounded-xl px-3 py-2 outline-none text-sm shizuku-glass"
                 style={{ color: C.text, border: FIELD_BORDER }}
@@ -226,13 +226,13 @@ const NeteaseLoginPanel: React.FC<Props> = ({ onBack, onLoggedIn }) => {
               />
             </div>
             <div className="rounded-2xl p-3 shizuku-glass">
-              <div className="text-[10px] mb-1.5 tracking-wider flex justify-between" style={{ color: C.muted }}>
+              <div className="text-xs mb-1.5 tracking-wider flex justify-between" style={{ color: C.muted }}>
                 <span>验证码</span>
                 <button
                   onClick={sendCaptcha}
                   disabled={sending || cooldown > 0}
-                  className="text-[10px] disabled:opacity-40"
-                  style={{ color: C.accent }}
+                  className="relative before:absolute before:-inset-x-2 before:-top-[18px] before:-bottom-1.5 before:content-[''] text-xs disabled:opacity-40"
+                  style={{ color: C.primary }}
                 >
                   {sending ? '发送中...' : cooldown > 0 ? `${cooldown}s 后重发` : '获取验证码'}
                 </button>
@@ -253,7 +253,7 @@ const NeteaseLoginPanel: React.FC<Props> = ({ onBack, onLoggedIn }) => {
             >
               <span className="relative z-10">{loggingIn ? '登录中...' : '登录'}</span>
             </button>
-            <div className="text-[9px] text-center italic" style={{ color: C.faint }}>
+            <div className="text-xs leading-relaxed text-center italic" style={{ color: C.muted }}>
               少数旧账号支持密码登录，可在验证码处填写密码
             </div>
           </div>
@@ -264,9 +264,9 @@ const NeteaseLoginPanel: React.FC<Props> = ({ onBack, onLoggedIn }) => {
           <div className="space-y-3 max-w-[320px] mx-auto">
             <div className="rounded-2xl p-3 shizuku-glass">
               <div className="flex items-center justify-between mb-1.5">
-                <div className="text-[10px] tracking-wider" style={{ color: C.muted }}>MUSIC_U Cookie</div>
+                <div className="text-xs tracking-wider" style={{ color: C.muted }}>MUSIC_U Cookie</div>
                 {manualCookie ? (
-                  <button type="button" onClick={() => setShowManualCookie(v => !v)} className="text-[10px] underline" style={{ color: C.primary }}>
+                  <button type="button" onClick={() => setShowManualCookie(v => !v)} className="relative before:absolute before:-inset-x-2 before:-top-[18px] before:-bottom-1.5 before:content-[''] text-xs underline" style={{ color: C.primary }}>
                     {showManualCookie ? '隐藏' : '显示'}
                   </button>
                 ) : null}
@@ -276,7 +276,7 @@ const NeteaseLoginPanel: React.FC<Props> = ({ onBack, onLoggedIn }) => {
                 name="netease-music-cookie"
                 autoComplete="new-password"
                 spellCheck={false}
-                className="w-full rounded-xl px-3 py-2.5 outline-none text-[10px] shizuku-glass"
+                className="w-full rounded-xl px-3 py-2.5 outline-none text-xs shizuku-glass"
                 style={{ color: C.text, fontFamily: 'monospace', border: FIELD_BORDER }}
                 placeholder="MUSIC_U=xxx... 或直接粘贴 cookie 值"
                 value={manualCookie}
@@ -286,7 +286,7 @@ const NeteaseLoginPanel: React.FC<Props> = ({ onBack, onLoggedIn }) => {
                   if (!next) setShowManualCookie(false);
                 }}
               />
-              <div className="text-[9px] mt-1.5 italic" style={{ color: C.faint }}>
+              <div className="text-xs leading-relaxed mt-1.5 italic" style={{ color: C.muted }}>
                 music.163.com 登录 → F12 → Application → Cookies → 复制 MUSIC_U
               </div>
             </div>

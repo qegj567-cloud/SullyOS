@@ -6,13 +6,13 @@
 .ff-photo-grid img {display:block;width:100%;height:100%;object-fit:cover;transition:transform .18s ease;}
 .friend-feed .ff-photo-carousel{display:flex;gap:0;max-width:none;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;border-radius:0;margin:0}
 .friend-feed .ff-photo-carousel button{flex:0 0 100%;scroll-snap-align:start;aspect-ratio:1}
-.ff-carousel-controls{display:flex;align-items:center;justify-content:center;gap:15px;font-size:10px;color:var(--ff-muted);padding:5px 12px}
-.ff-carousel-controls button{display:grid;place-items:center;min-width:32px;min-height:28px}
+.ff-carousel-controls{display:flex;align-items:center;justify-content:center;gap:15px;font-size:11px;color:var(--ff-muted);padding:0 12px}
+.ff-carousel-controls button{display:grid;place-items:center;min-width:40px;min-height:40px}
 @media(prefers-reduced-motion:reduce){.friend-feed .ff-photo-carousel{scroll-behavior:auto}}
 @media (hover:hover) {.ff-photo-grid button:hover img {transform:scale(1.035);}}
 .ff-photo-grid button:focus-visible {outline:3px solid var(--ff-accent);outline-offset:-3px;}
 .ff-photo-extra {position:absolute;inset:0;display:grid;place-items:center;background:#0007;color:#fff;font-size:25px;pointer-events:none;}
-.ff-photo-unavailable {display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px;font-size:11px;line-height:1.4;}
+.ff-photo-unavailable {display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px;font-size:12px;line-height:1.4;}
 .friend-feed[data-theme=moments] .ff-photo-grid {border-radius:2px;}
 .friend-feed[data-theme=journal] .ff-photo-grid {border-radius:4px;}
 @media (prefers-reduced-motion:reduce) {.ff-photo-grid img {transition:none;}}

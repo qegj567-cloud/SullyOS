@@ -490,6 +490,12 @@
     top: 8px;
 }
 
+.st-dismiss::before {
+    content: "";
+    position: absolute;
+    inset: -2px;
+}
+
 .st-large {
     display: block;
     height: 150px;

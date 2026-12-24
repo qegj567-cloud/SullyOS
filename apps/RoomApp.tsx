@@ -287,7 +287,7 @@ const renderNotebookContent = (text: string) => {
             return (
                 <div key={index} className="my-3 w-full max-w-full">
                     {/* Keep horizontal scroll for code blocks, don't wrap */}
-                    <pre className="bg-slate-800 text-green-400 p-3 rounded-xl text-[10px] font-mono overflow-x-auto border-l-4 border-green-600 shadow-sm whitespace-pre">
+                    <pre className="bg-slate-800 text-green-400 p-3 rounded-xl text-xs font-mono overflow-x-auto border-l-4 border-green-600 shadow-sm whitespace-pre">
                         {codeContent}
                     </pre>
                 </div>
@@ -1743,13 +1743,13 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
             line: 'rgba(212,185,120,.55)', sub: 'text-amber-200/70',
             tabWrapBg: 'rgba(255,255,255,.04)', tabWrapBorder: 'rgba(212,185,120,.25)',
             tabActive: { background: 'linear-gradient(180deg,rgba(124,92,180,.5),rgba(80,60,140,.35))', color: '#f4ecff', border: '1px solid rgba(190,160,255,.4)', boxShadow: '0 0 18px rgba(150,110,220,.4)' } as React.CSSProperties,
-            tabIdle: 'rgba(220,215,240,.55)', diamond: '#b89cff',
-            desc: 'text-amber-100/45', empty: 'text-amber-100/40',
+            tabIdle: 'rgba(220,215,240,.75)', diamond: '#b89cff',
+            desc: 'text-amber-100/75', empty: 'text-amber-100/70',
             tints: ROOM_CARD_TINTS, cardBorder: 'rgba(212,185,120,.28)', cardShadow: '0 10px 26px rgba(0,0,0,.4)',
             inner: 'rgba(212,185,120,.22)', gem: 'rgba(226,200,130,.7)',
             tick: 'rgba(212,185,120,.16)', halo: 'rgba(190,160,235,.22)', ring1: 'rgba(212,185,120,.4)', ring2: 'rgba(212,185,120,.18)', avGlow: 'rgba(160,130,225,.5)',
             badgeBg: 'rgba(246,241,231,.95)', badgeIcon: 'text-amber-700', badgeShadow: '0 1px 5px rgba(0,0,0,.45)',
-            name: 'text-amber-50', cardSub: 'text-amber-100/45', footer: 'text-amber-200/35', dot: 'text-amber-200/20',
+            name: 'text-amber-50', cardSub: 'text-amber-100/70', footer: 'text-amber-200/35', dot: 'text-amber-200/20',
         } : {
             pageBg: 'linear-gradient(180deg,#efe9f7 0%,#f4eff9 45%,#f7f2fb 100%)',
             stars: 'radial-gradient(1.5px 1.5px at 14% 16%,rgba(190,160,225,.45),transparent),radial-gradient(1px 1px at 80% 12%,rgba(220,190,235,.5),transparent),radial-gradient(1.5px 1.5px at 42% 28%,rgba(180,200,240,.4),transparent),radial-gradient(1px 1px at 86% 42%,rgba(200,175,230,.4),transparent),radial-gradient(1px 1px at 22% 66%,rgba(210,185,235,.35),transparent),radial-gradient(1px 1px at 66% 80%,rgba(200,210,240,.35),transparent)',
@@ -1758,13 +1758,13 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
             line: 'rgba(150,120,190,.5)', sub: 'text-purple-400/70',
             tabWrapBg: 'rgba(255,255,255,.55)', tabWrapBorder: 'rgba(160,130,200,.22)',
             tabActive: { background: 'linear-gradient(180deg,#ffffff,#f0e9fa)', color: '#5b4b7a', border: '1px solid rgba(170,140,210,.5)', boxShadow: '0 2px 12px rgba(160,120,210,.25)' } as React.CSSProperties,
-            tabIdle: 'rgba(110,90,140,.6)', diamond: '#a78bd6',
-            desc: 'text-purple-400/70', empty: 'text-purple-300/70',
+            tabIdle: 'rgba(110,90,140,.95)', diamond: '#a78bd6',
+            desc: 'text-[#6a5790]', empty: 'text-[#6a5790]',
             tints: ROOM_CARD_TINTS_LIGHT, cardBorder: 'rgba(170,140,210,.3)', cardShadow: '0 8px 22px rgba(150,120,200,.18)',
             inner: 'rgba(170,140,210,.22)', gem: 'rgba(190,160,220,.85)',
             tick: 'rgba(170,140,210,.16)', halo: 'rgba(200,175,235,.3)', ring1: 'rgba(180,150,215,.5)', ring2: 'rgba(180,150,215,.25)', avGlow: 'rgba(190,160,235,.4)',
             badgeBg: '#ffffff', badgeIcon: 'text-purple-500', badgeShadow: '0 1px 5px rgba(120,90,170,.3)',
-            name: 'text-purple-900', cardSub: 'text-purple-400/70', footer: 'text-purple-300/70', dot: 'text-purple-300/40',
+            name: 'text-purple-900', cardSub: 'text-[#6a5790]', footer: 'text-purple-300/70', dot: 'text-purple-300/40',
         };
         // 按分组筛出要展示的角色（「全部」时就是原列表）
         const visitChars = filterCharactersByGroup(characters, characterGroups, visitGroupId);
@@ -1800,7 +1800,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                                     onClick={() => { setHomeTab(tab.id); trackEvent('切换小小窝分区', { tab: tab.id }); }}
                                     className="relative flex-1 py-2.5 rounded-xl text-[12px] font-bold tracking-wide transition-all"
                                     style={active ? th.tabActive : { color: th.tabIdle }}>
-                                    {tab.id === 'home3D' ? <><span className="block">拜访 <span className="text-[9px] tracking-normal opacity-75">3D</span></span><span className="block text-[9px] font-normal tracking-normal opacity-75">（测试版）</span></> : tab.label}
+                                    {tab.id === 'home3D' ? <><span className="block">拜访 <span className="text-[11px] tracking-normal opacity-90">3D</span></span><span className="block text-[10px] font-normal tracking-normal opacity-90">（测试版）</span></> : tab.label}
                                     {active && <span className="absolute -bottom-[7px] left-1/2 -translate-x-1/2 w-2 h-2 rotate-45" style={{ background: th.diamond, boxShadow: `0 0 8px ${th.diamond}` }} />}
                                 </button>
                             );
@@ -1817,7 +1817,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                 ) : (
                     <>
                         {/* 描述 */}
-                        <p className={`relative z-10 text-center text-[11px] mt-4 px-8 leading-relaxed ${th.desc}`}>
+                        <p className={`relative z-10 text-center text-balance text-xs mt-4 px-8 leading-relaxed ${th.desc}`}>
                             {homeTab === 'home3D' ? '走进 TA 的 3D 家园，布置小屋、使用家具，也可以邀请你和其他角色一起玩。' : '走进谁的房间，看看 TA 此刻在做什么、翻翻屋里的小物件。'}
                         </p>
 
@@ -1856,13 +1856,13 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                                                         <TokenImg value={c.avatar} className="w-full h-full object-cover" alt={c.name} />
                                                     </div>
                                                     <div className="absolute bottom-0 right-1.5 w-[22px] h-[22px] rounded-full flex items-center justify-center" style={{ background: th.badgeBg, boxShadow: th.badgeShadow }}>
-                                                        {visit3D ? <span className="text-[8px] font-bold">3D</span> : (
+                                                        {visit3D ? <span className="text-[10px] font-bold">3D</span> : (
                                                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className={`w-3.5 h-3.5 ${th.badgeIcon}`}><path strokeLinecap="round" strokeLinejoin="round" d="M2.25 12l8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75" /></svg>
                                                         )}
                                                     </div>
                                                 </div>
                                                 <span className={`mt-3 text-[14px] font-semibold tracking-wide ${th.name}`} style={{ fontFamily: `'Noto Serif SC',serif` }}>{c.name}</span>
-                                                <span className={`mt-0.5 text-[10px] ${th.cardSub}`}>{visit3D ? '拜访 TA 的 3D 家园' : '拜访 TA 的房间'}</span>
+                                                <span className={`mt-0.5 text-[11px] ${th.cardSub}`}>{visit3D ? '拜访 TA 的 3D 家园' : '拜访 TA 的房间'}</span>
                                             </button>
                                         );
                                     })}
@@ -1937,11 +1937,11 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                 </div>
                 <div className="absolute left-2 right-2 bottom-2 text-white">
                     <p className="text-xs font-black leading-tight truncate">{template.name}</p>
-                    <p className="text-[9px] leading-tight opacity-85 truncate">{actionLabel}</p>
+                    <p className="text-xs leading-tight opacity-85 truncate">{actionLabel}</p>
                 </div>
             </div>
             <div className="p-2">
-                <p className="text-[10px] text-slate-500 leading-snug">{template.description}</p>
+                <p className="text-xs text-slate-500 leading-snug">{template.description}</p>
             </div>
         </button>
     );
@@ -1956,7 +1956,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                     <button onClick={() => { if (launchedFromDesktopRef.current) closeApp(); else setViewState('select'); }} aria-label="返回" className="absolute left-[max(1rem,var(--safe-left,0px))] p-2 rounded-full bg-white shadow-md text-slate-600 active:scale-90 transition-transform" style={{ top: 'max(3rem, var(--chrome-top))' }}><CaretLeft size={24} weight="bold" /></button>
                     <div className="text-4xl mb-4 animate-bounce"><Door size={48} className="text-slate-400" /></div>
                     <p role="status" className="text-sm font-bold text-slate-500">{initStatusText}</p>
-                    <p className="text-[11px] text-slate-400/90 leading-[1.7] mt-3 max-w-[268px]">
+                    <p className="text-xs text-slate-500 leading-[1.7] mt-3 max-w-[268px]">
                         正在一趟把整个房间「读」出来——TA 此刻的状态、屋里<b className="text-slate-500">每一件物品</b>的样子和 TA 的反应、今天的计划与随笔，都在这一次里生成。
                         <br />物件越多越久，但只生成这一次，生成后就能一口气全看完，之后点哪件都不再等待。
                     </p>
@@ -1972,7 +1972,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                 <div className="space-y-4">
                     <div className="bg-slate-50 border border-slate-100 rounded-lg px-3 py-2.5">
                         <p className="text-sm font-bold text-slate-700">这里看起来空空的，Sully 来给你推销两款样板房：</p>
-                        <p className="text-[10px] text-slate-400 leading-relaxed mt-1">样板房收纳在「家具超市 · 样板房」里，可以再次选择并二次调整。</p>
+                        <p className="text-xs text-slate-500 leading-relaxed mt-1">样板房收纳在「家具超市 · 样板房」里，可以再次选择并二次调整。</p>
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                         {BUILTIN_ROOM_TEMPLATES.map(template => renderTemplateButton(template, chooseSampleRoom, sampleRoomLoadingId === template.id ? '导入中...' : '点我套用'))}
@@ -1992,7 +1992,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                     >
                         <Image size={26} className="text-blue-500 mb-3" />
                         <p className="text-sm font-bold text-slate-700">上传自定义图片</p>
-                        <p className="text-[10px] text-slate-400 mt-1 leading-relaxed">从设备选择一张新的小屋立绘。</p>
+                        <p className="text-xs text-slate-500 mt-1 leading-relaxed">从设备选择一张新的小屋立绘。</p>
                     </button>
                     <button
                         onClick={openActorStudio}
@@ -2000,7 +2000,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                     >
                         <Sparkle size={26} className="text-purple-500 mb-3" />
                         <p className="text-sm font-bold text-slate-700">进入捏人</p>
-                        <p className="text-[10px] text-slate-400 mt-1 leading-relaxed">前往神经链接里的手办展示。</p>
+                        <p className="text-xs text-slate-500 mt-1 leading-relaxed">前往神经链接里的手办展示。</p>
                     </button>
                 </div>
             </Modal>
@@ -2037,7 +2037,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                             }}
                         >
                             <TokenImg value={item.image} className="w-full h-auto object-contain pointer-events-none select-none" draggable={false} loading="lazy" />
-                            {mode === 'edit' && selectedItemId === item.id && <div className="absolute -top-6 left-1/2 -translate-x-1/2 bg-primary-fill text-on-primary text-[9px] px-2 py-0.5 rounded-full whitespace-nowrap">选中</div>}
+                            {mode === 'edit' && selectedItemId === item.id && <div className="absolute -top-6 left-1/2 -translate-x-1/2 bg-primary-fill text-on-primary text-[10px] px-2 py-0.5 rounded-full whitespace-nowrap">选中</div>}
                         </div>
                     );
                 })}
@@ -2045,9 +2045,9 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                 {/* Character Actor - Z Index Boosted to simulate standing in front */}
                 {!(mode === 'edit' && hideActorInEdit) && <div onClick={(e) => { e.stopPropagation(); handlePokeActor(); }} className={`absolute transition-[left,top] duration-[1000ms] ease-in-out origin-bottom-center ${stickerClass} cursor-pointer active:scale-95 group`} style={{ left: `${actorState.x}%`, top: `${actorState.y}%`, width: '120px', transform: `translate(-50%, -100%) scale(${actorState.action === 'walk' ? 1.05 : (actorState.action === 'bounce' ? 1.1 : 1)})`, zIndex: Math.floor(actorState.y) + 20 }}>
                     <img src={actorImage} className={`w-full h-full object-contain ${actorState.action === 'walk' ? 'animate-bounce' : ''}`} alt="" />
-                    {mode === 'edit' && <div className="absolute -top-10 left-1/2 -translate-x-1/2 bg-black/60 text-white text-[9px] px-2 py-1 rounded backdrop-blur-sm whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1"><Camera size={12} /> 换装</div>}
+                    {mode === 'edit' && <div className="absolute -top-10 left-1/2 -translate-x-1/2 bg-black/60 text-white text-[11px] px-2 py-1 rounded backdrop-blur-sm whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1"><Camera size={12} /> 换装</div>}
                     {/* Fixed: Wider bubble width */}
-                    {aiBubble.visible && <div ref={bubbleRef} style={{ translate: `calc(-50% + ${bubbleShift}px) 0` }} className="absolute bottom-[105%] left-1/2 bg-white px-4 py-3 rounded-[20px] rounded-bl-none shadow-lg border-2 border-black/5 min-w-[120px] max-w-[300px] animate-pop-in z-50"><p className="text-xs font-bold text-slate-700 leading-tight text-center break-words">{aiBubble.text}</p><button onClick={(e) => { e.stopPropagation(); setAiBubble({ ...aiBubble, visible: false }); }} className="absolute -top-2 -right-2 bg-slate-200 text-slate-500 rounded-full w-4 h-4 flex items-center justify-center text-[8px]">×</button></div>}
+                    {aiBubble.visible && <div ref={bubbleRef} style={{ translate: `calc(-50% + ${bubbleShift}px) 0` }} className="absolute bottom-[105%] left-1/2 bg-white px-4 py-3 rounded-[20px] rounded-bl-none shadow-lg border-2 border-black/5 min-w-[120px] max-w-[300px] animate-pop-in z-50"><p className="text-xs font-bold text-slate-700 leading-tight text-center break-words">{aiBubble.text}</p><button onClick={(e) => { e.stopPropagation(); setAiBubble({ ...aiBubble, visible: false }); }} className="before:absolute before:-inset-3 before:content-[''] absolute -top-2 -right-2 bg-slate-200 text-slate-600 rounded-full w-4 h-4 flex items-center justify-center text-xs">×</button></div>}
                 </div>}
             </div>
 
@@ -2057,7 +2057,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                     className="absolute left-0 top-1/2 -translate-y-1/2 flex flex-col items-center gap-1 pl-[calc(0.625rem+var(--safe-left,0px))] pr-2.5 py-3 rounded-r-2xl shadow-lg border border-l-0 z-[300] active:scale-95 transition-transform"
                     style={{ background: 'linear-gradient(135deg, #2a2440, #1a1730)', borderColor: 'rgba(205,214,255,0.25)' }}>
                     <MoonStars size={20} weight="fill" style={{ color: '#cdd6ff' }} />
-                    <span className="text-[8px] font-bold tracking-wider text-[#cdd6ff]/80 [writing-mode:vertical-rl]">梦境</span>
+                    <span className="text-[10px] font-bold tracking-wider text-[#cdd6ff]/80 [writing-mode:vertical-rl]">梦境</span>
                 </button>
             )}
 
@@ -2072,32 +2072,32 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
             <div className={`absolute right-0 top-0 bottom-0 w-3/4 max-w-[calc(24rem+var(--safe-right,0px))] bg-white shadow-2xl z-[300] transition-transform duration-300 ease-out flex flex-col ${showSidebar ? 'translate-x-0' : 'translate-x-full'}`}>
                 <div className="p-6 pr-[max(1.5rem,calc(var(--safe-right,0px)+0.5rem))] pb-2 border-b border-slate-100 flex justify-between items-center bg-slate-50" style={{ paddingTop: 'max(1.5rem, var(--safe-top, 0px))' }}>
                     <h3 className="text-lg font-bold text-slate-700 tracking-tight">生活碎片</h3>
-                    <button onClick={() => setShowSidebar(false)} className="p-2 -mr-2 text-slate-400 hover:text-slate-600"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" /></svg></button>
+                    <button onClick={() => setShowSidebar(false)} className="relative before:absolute before:-inset-0.5 before:content-[''] p-2 -mr-2 text-slate-400 hover:text-slate-600"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" /></svg></button>
                 </div>
                 <div className="flex p-2 pr-[max(0.5rem,var(--safe-right,0px))] bg-slate-50 border-b border-slate-100">
-                    <button onClick={() => { setActivePanel('todo'); trackEvent('切换生活碎片面板', { panel: 'todo' }); }} className={`flex-1 py-2 text-xs font-bold rounded-lg transition-colors ${activePanel === 'todo' ? 'bg-white shadow text-primary' : 'text-slate-400 hover:bg-white/50'}`}>今日计划</button>
-                    <button onClick={() => { setActivePanel('schedule'); trackEvent('切换生活碎片面板', { panel: 'schedule' }); }} className={`flex-1 py-2 text-xs font-bold rounded-lg transition-colors ${activePanel === 'schedule' ? 'bg-white shadow text-primary' : 'text-slate-400 hover:bg-white/50'}`}>日程</button>
-                    <button onClick={() => { setActivePanel('notebook'); trackEvent('切换生活碎片面板', { panel: 'notebook' }); }} className={`flex-1 py-2 text-xs font-bold rounded-lg transition-colors ${activePanel === 'notebook' ? 'bg-white shadow text-primary' : 'text-slate-400 hover:bg-white/50'}`}>私密记事</button>
+                    <button onClick={() => { setActivePanel('todo'); trackEvent('切换生活碎片面板', { panel: 'todo' }); }} className={`flex-1 py-2 text-xs font-bold rounded-lg transition-colors ${activePanel === 'todo' ? 'bg-white shadow text-primary' : 'text-slate-500 hover:bg-white/50'}`}>今日计划</button>
+                    <button onClick={() => { setActivePanel('schedule'); trackEvent('切换生活碎片面板', { panel: 'schedule' }); }} className={`flex-1 py-2 text-xs font-bold rounded-lg transition-colors ${activePanel === 'schedule' ? 'bg-white shadow text-primary' : 'text-slate-500 hover:bg-white/50'}`}>日程</button>
+                    <button onClick={() => { setActivePanel('notebook'); trackEvent('切换生活碎片面板', { panel: 'notebook' }); }} className={`flex-1 py-2 text-xs font-bold rounded-lg transition-colors ${activePanel === 'notebook' ? 'bg-white shadow text-primary' : 'text-slate-500 hover:bg-white/50'}`}>私密记事</button>
                 </div>
                 
                 {/* Fixed: Add no-scrollbar class to hide scrollbar */}
                 <div className="flex-1 overflow-y-auto p-6 pr-[max(1.5rem,var(--safe-right,0px))] bg-[#fcfcfc] no-scrollbar" style={{ paddingBottom: 'calc(1.5rem + var(--safe-bottom, 0px))' }}>
                     {activePanel === 'todo' && (
                         <div className="space-y-6">
-                            <div className="flex items-center justify-between"><span className="text-xs font-bold text-slate-400 uppercase tracking-widest">{todaysTodo?.date || '今天'}</span><span className="text-[10px] bg-slate-100 px-2 py-1 rounded text-slate-500">完成度: {todaysTodo ? getRoomTodoCompletion(todaysTodo.items) : 0}%</span></div>
+                            <div className="flex items-center justify-between"><span className="text-xs font-bold text-slate-500 uppercase tracking-widest">{todaysTodo?.date || '今天'}</span><span className="text-[11px] bg-slate-100 px-2 py-1 rounded text-slate-600">完成度: {todaysTodo ? getRoomTodoCompletion(todaysTodo.items) : 0}%</span></div>
                             {todaysTodo ? <ul className="space-y-3">{todaysTodo.items.map((item, idx) => (
                                 <li key={idx} className="flex items-start gap-3 group">
                                     <div onClick={() => handleToggleTodo(idx)} className={`mt-0.5 w-5 h-5 rounded border-2 flex items-center justify-center transition-colors cursor-pointer ${item.done ? 'bg-green-400 border-green-400' : 'border-slate-300 group-hover:border-primary'}`}>
                                         {item.done && <svg className="w-3 h-3 text-white" viewBox="0 0 20 20" fill="currentColor"><path d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"/></svg>}
                                     </div>
                                     <span onClick={() => handleToggleTodo(idx)} className={`text-sm leading-relaxed transition-all flex-1 cursor-pointer ${item.done ? 'text-slate-300 line-through decoration-slate-300' : 'text-slate-700 font-medium'}`}>{item.text}</span>
-                                    <button onClick={() => void handleDeleteTodo(idx)} aria-label="删除此计划" className="text-slate-300 hover:text-red-400 px-1 transition-colors">×</button>
+                                    <button onClick={() => void handleDeleteTodo(idx)} aria-label="删除此计划" className="relative before:absolute before:-inset-y-1.5 before:-left-2.5 before:-right-4 before:content-[''] text-slate-500 hover:text-red-400 px-1 transition-colors">×</button>
                                 </li>
                             ))}</ul> : todoPanelStatus === 'generating' ? (
-                                <div className="text-center py-10 text-slate-400 text-xs">生成中…</div>
+                                <div className="text-center py-10 text-slate-500 text-xs">生成中…</div>
                             ) : (
                                 <div className="text-center py-8 space-y-3">
-                                    <p className="text-xs text-slate-400">{todoPanelStatus === 'failed' ? '这次没生成出今日计划' : '今天的计划还没生成'}</p>
+                                    <p className="text-xs text-slate-500">{todoPanelStatus === 'failed' ? '这次没生成出今日计划' : '今天的计划还没生成'}</p>
                                     {/* 今天的房间已生成过时，重试会覆盖物品反应和问候，走「强制刷新」那道确认 */}
                                     <button onClick={() => { setShowSidebar(false); if (todayGenerated) setShowRefreshConfirm(true); else handleGenerateToday(); }} className="px-4 py-2 rounded-xl bg-primary-fill text-on-primary text-xs font-bold active:scale-95 transition-transform">
                                         {todoPanelStatus === 'failed' ? '重新生成' : '更新今日房间'}
@@ -2116,7 +2116,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                                 lightSurface
                             />
                             {!roomSchedule && (
-                                <p className="text-center text-xs text-slate-400 py-4">日程将在首次聊天时自动生成</p>
+                                <p className="text-center text-xs text-slate-500 py-4">日程将在首次聊天时自动生成</p>
                             )}
                         </div>
                     )}
@@ -2130,17 +2130,17 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                                     {/* Spiral Binding Visual - Adaptive Height */}
                                     <div className="absolute left-4 top-4 bottom-4 w-px border-l-2 border-dotted border-slate-300 pointer-events-none"></div>
 
-                                    <div className="mb-4 ml-6 flex justify-between items-center text-[10px] text-slate-400 font-mono border-b border-slate-100 pb-2">
+                                    <div className="mb-4 ml-6 flex justify-between items-center text-[10px] text-slate-500 font-mono border-b border-slate-100 pb-2">
                                         <span>#{notebookEntries.length - notebookPage}</span>
                                         <div className="flex gap-2 items-center">
                                             <span>{new Date(notebookEntries[notebookPage].timestamp).toLocaleString()}</span>
-                                            <button onClick={() => void handleDeleteNote(notebookEntries[notebookPage].id)} className="text-red-300 hover:text-red-500 font-bold px-1" title="删除此页">×</button>
+                                            <button onClick={() => void handleDeleteNote(notebookEntries[notebookPage].id)} className="relative before:absolute before:-inset-y-3 before:-left-2 before:-right-4 before:content-[''] text-red-600 hover:text-red-500 text-xs font-bold px-1" title="删除此页">×</button>
                                         </div>
                                     </div>
                                     <div className="flex-1 ml-6 text-slate-700 text-sm whitespace-pre-wrap leading-relaxed">{renderNotebookContent(notebookEntries[notebookPage].content)}</div>
-                                    <div className="mt-6 ml-6 flex justify-between items-center pt-4 border-t border-slate-100"><button disabled={notebookPage >= notebookEntries.length - 1} onClick={() => setNotebookPage(p => p + 1)} className="text-slate-400 hover:text-primary disabled:opacity-30">← 旧的</button><span className="text-[10px] text-slate-300">{notebookPage + 1} / {notebookEntries.length}</span><button disabled={notebookPage <= 0} onClick={() => setNotebookPage(p => p - 1)} className="text-slate-400 hover:text-primary disabled:opacity-30">新的 →</button></div>
+                                    <div className="mt-6 ml-6 flex justify-between items-center pt-4 border-t border-slate-100"><button disabled={notebookPage >= notebookEntries.length - 1} onClick={() => setNotebookPage(p => p + 1)} className="text-slate-500 hover:text-primary disabled:opacity-30">← 旧的</button><span className="text-[11px] text-slate-500">{notebookPage + 1} / {notebookEntries.length}</span><button disabled={notebookPage <= 0} onClick={() => setNotebookPage(p => p - 1)} className="text-slate-500 hover:text-primary disabled:opacity-30">新的 →</button></div>
                                 </div>
-                            ) : <div className="text-center py-10 text-slate-400 text-xs">记事本是空的...</div>}
+                            ) : <div className="text-center py-10 text-slate-500 text-xs">记事本是空的...</div>}
                         </div>
                     )}
                 </div>
@@ -2154,13 +2154,13 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                     {/* 装修模式：撤销 / 重做 */}
                     {mode === 'edit' && (
                         <>
-                            <button onClick={() => setHideActorInEdit(v => !v)} className={`p-2 rounded-full shadow-md active:scale-90 transition-all ${hideActorInEdit ? 'bg-primary-fill text-on-primary' : 'bg-white/90 text-slate-500'}`} title={hideActorInEdit ? '显示角色' : '隐藏角色'} aria-label={hideActorInEdit ? '显示角色' : '隐藏角色'}>
+                            <button onClick={() => setHideActorInEdit(v => !v)} className={`relative before:absolute before:-inset-px before:content-[''] p-2 rounded-full shadow-md active:scale-90 transition-all ${hideActorInEdit ? 'bg-primary-fill text-on-primary' : 'bg-white/90 text-slate-500'}`} title={hideActorInEdit ? '显示角色' : '隐藏角色'} aria-label={hideActorInEdit ? '显示角色' : '隐藏角色'}>
                                 {hideActorInEdit ? <EyeSlash size={22} weight="bold" /> : <Eye size={22} weight="bold" />}
                             </button>
-                            <button onClick={undo} disabled={!history.length} className="p-2 bg-white/90 rounded-full shadow-md text-slate-500 disabled:opacity-40 active:scale-90 transition-transform" title="撤销">
+                            <button onClick={undo} disabled={!history.length} className="relative before:absolute before:-inset-px before:content-[''] p-2 bg-white/90 rounded-full shadow-md text-slate-500 disabled:opacity-40 active:scale-90 transition-transform" title="撤销">
                                 <ArrowUUpLeft size={22} weight="bold" />
                             </button>
-                            <button onClick={redo} disabled={!future.length} className="p-2 bg-white/90 rounded-full shadow-md text-slate-500 disabled:opacity-40 active:scale-90 transition-transform" title="重做">
+                            <button onClick={redo} disabled={!future.length} className="relative before:absolute before:-inset-px before:content-[''] p-2 bg-white/90 rounded-full shadow-md text-slate-500 disabled:opacity-40 active:scale-90 transition-transform" title="重做">
                                 <ArrowUUpRight size={22} weight="bold" />
                             </button>
                         </>
@@ -2176,7 +2176,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
             </div>
 
             {/* Observation Card (Bottom) */}
-            {observationText && mode === 'view' && <div className="absolute left-[max(1rem,var(--safe-left,0px))] right-[max(1rem,var(--safe-right,0px))] bg-white p-5 rounded-2xl shadow-2xl border border-slate-100 z-[90] animate-slide-up" style={{ bottom: 'calc(1.5rem + var(--safe-bottom, 0px))' }}><div className="flex justify-between items-start mb-2"><span className="text-xs font-bold text-blue-500 uppercase tracking-widest">细看</span><button onClick={() => setObservationText('')} className="text-slate-400 hover:text-slate-600">×</button></div><p className="text-sm text-slate-700 leading-relaxed font-medium text-justify">{observationText}</p></div>}
+            {observationText && mode === 'view' && <div className="absolute left-[max(1rem,var(--safe-left,0px))] right-[max(1rem,var(--safe-right,0px))] bg-white p-5 rounded-2xl shadow-2xl border border-slate-100 z-[90] animate-slide-up" style={{ bottom: 'calc(1.5rem + var(--safe-bottom, 0px))' }}><div className="flex justify-between items-start mb-2"><span className="text-xs font-bold text-blue-500 uppercase tracking-widest">细看</span><button onClick={() => setObservationText('')} className="relative before:absolute before:-inset-x-4 before:-inset-y-2 before:content-[''] text-slate-500 hover:text-slate-600">×</button></div><p className="text-sm text-slate-700 leading-relaxed font-medium text-justify">{observationText}</p></div>}
 
             {/* 「更新今日房间」横幅 —— 今天尚未生成时露出（进门不再阻塞，由用户主动触发） */}
             {mode === 'view' && !observationText && generation.failure && (
@@ -2192,7 +2192,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                     </div>
                     <div className="flex-1 min-w-0">
                         <p className="text-sm font-bold text-slate-700 leading-tight">今天还没走进 {char?.name} 的一天</p>
-                        <p className="text-[11px] text-slate-400 leading-snug mt-0.5">物品反应、今日计划与随笔会在这一次里生成，需要一点时间。</p>
+                        <p className="text-xs text-slate-500 leading-snug mt-0.5">物品反应、今日计划与随笔会在这一次里生成，需要一点时间。</p>
                     </div>
                     <button onClick={handleGenerateToday} className="shrink-0 px-4 py-2.5 rounded-xl bg-primary-fill text-on-primary text-xs font-bold shadow-md active:scale-95 transition-transform">
                         更新今日房间
@@ -2234,19 +2234,19 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                                     <span className="text-xs font-bold text-slate-500 truncate">调整 · {sel.name}</span>
                                     <div className="flex gap-2 shrink-0">
                                         <button onClick={duplicateSelectedItem} className="text-xs text-primary font-bold bg-primary/10 px-3 py-1 rounded-full flex items-center gap-1"><CopySimple size={13} weight="bold" /> 复制</button>
-                                        <button onClick={deleteSelectedItem} className="text-xs text-red-500 font-bold bg-red-50 px-3 py-1 rounded-full">删除</button>
+                                        <button onClick={deleteSelectedItem} className="relative before:absolute before:-inset-y-2 before:-left-1 before:-right-2 before:content-[''] text-xs text-red-500 font-bold bg-red-50 px-3 py-1 rounded-full">删除</button>
                                     </div>
                                 </div>
                                 <div className="flex gap-4 items-stretch">
                                     <div className="flex-1 flex flex-col justify-center gap-3 min-w-0">
                                         <div>
-                                            <label className="text-[10px] text-slate-400 block mb-1">缩放 <span className="text-slate-600 font-bold">{Math.round(sel.scale * 100)}%</span></label>
+                                            <label className="text-xs text-slate-500 block mb-1">缩放 <span className="text-slate-600 font-bold">{Math.round(sel.scale * 100)}%</span></label>
                                             <input type="range" min="0.2" max="6" step="0.05" value={sel.scale} onChange={(e) => updateSelectedItem({ scale: parseFloat(e.target.value) }, 'cont:scale')} className="w-full h-1 bg-slate-200 rounded-full accent-primary" />
                                         </div>
                                         <div>
-                                            <label className="text-[10px] text-slate-400 block mb-1">
+                                            <label className="text-xs text-slate-500 block mb-1">
                                                 旋转 <span className="text-slate-600 font-bold">{Math.round(sel.rotation)}°</span>
-                                                {sel.rotation !== 0 && <button onClick={() => updateSelectedItem({ rotation: 0 }, 'op')} className="ml-2 text-[9px] text-primary font-bold bg-primary/10 px-1.5 py-0.5 rounded-full">归零</button>}
+                                                {sel.rotation !== 0 && <button onClick={() => updateSelectedItem({ rotation: 0 }, 'op')} className="relative before:absolute before:-inset-x-2 before:-top-3 before:-bottom-1 before:content-[''] ml-2 text-xs text-primary font-bold bg-primary/10 px-1.5 py-0.5 rounded-full">归零</button>}
                                             </label>
                                             <input type="range" min="-180" max="180" step="1" value={sel.rotation} onChange={(e) => updateSelectedItem({ rotation: parseInt(e.target.value) }, 'cont:rotate')} className="w-full h-1 bg-slate-200 rounded-full accent-primary" />
                                         </div>
@@ -2257,7 +2257,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                                         <button onClick={() => nudgeSelectedItem(0, -1)} className={nudgeBtn}>↑</button>
                                         <span />
                                         <button onClick={() => nudgeSelectedItem(-1, 0)} className={nudgeBtn}>←</button>
-                                        <span className="w-9 h-9 flex items-center justify-center text-[8px] text-slate-300 font-bold">1%</span>
+                                        <span className="w-9 h-9 flex items-center justify-center text-[11px] text-slate-500 font-bold">1%</span>
                                         <button onClick={() => nudgeSelectedItem(1, 0)} className={nudgeBtn}>→</button>
                                         <span />
                                         <button onClick={() => nudgeSelectedItem(0, 1)} className={nudgeBtn}>↓</button>
@@ -2265,20 +2265,20 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                                     </div>
                                 </div>
                                 {/* 类型切换：把已摆好的物品就地改成地毯（沉到底层）或改回家具 */}
-                                <div className="flex items-center justify-between bg-slate-50 rounded-xl px-3 py-2 border border-slate-100">
-                                    <span className="text-[10px] text-slate-400">图层类型{isRug ? '：地毯（垫底，角色踩在上面）' : ''}</span>
-                                    <button onClick={() => updateSelectedItem({ type: isRug ? 'furniture' : 'rug' }, 'op')} className={`text-xs font-bold px-3 py-1 rounded-full transition-colors ${isRug ? 'bg-purple-100 text-purple-600' : 'bg-slate-200 text-slate-500'}`}>
+                                <div className="flex items-center justify-between gap-2 bg-slate-50 rounded-xl px-3 py-2 border border-slate-100">
+                                    <span className="text-xs text-slate-500">图层类型{isRug ? '：地毯（垫底，角色踩在上面）' : ''}</span>
+                                    <button onClick={() => updateSelectedItem({ type: isRug ? 'furniture' : 'rug' }, 'op')} className={`shrink-0 text-xs font-bold px-3 py-1 rounded-full transition-colors ${isRug ? 'bg-purple-100 text-purple-700' : 'bg-slate-200 text-slate-600'}`}>
                                         {isRug ? '改回普通家具' : '设为地毯'}
                                     </button>
                                 </div>
                                 {/* 可互动开关：关掉后角色不再为它生成描写/反应 */}
-                                <div className="flex items-center justify-between bg-slate-50 rounded-xl px-3 py-2 border border-slate-100">
-                                    <span className="text-[10px] text-slate-400">可互动（角色会为它生成描写与反应）</span>
-                                    <button onClick={() => updateSelectedItem({ isInteractive: !sel.isInteractive }, 'op')} className={`text-xs font-bold px-3 py-1 rounded-full transition-colors ${sel.isInteractive ? 'bg-green-100 text-green-600' : 'bg-slate-200 text-slate-500'}`}>
+                                <div className="flex items-center justify-between gap-2 bg-slate-50 rounded-xl px-3 py-2 border border-slate-100">
+                                    <span className="text-xs text-slate-500">可互动（角色会为它生成描写与反应）</span>
+                                    <button onClick={() => updateSelectedItem({ isInteractive: !sel.isInteractive }, 'op')} className={`shrink-0 text-xs font-bold px-3 py-1 rounded-full transition-colors ${sel.isInteractive ? 'bg-green-100 text-green-700' : 'bg-slate-200 text-slate-600'}`}>
                                         {sel.isInteractive ? '开' : '关'}
                                     </button>
                                 </div>
-                                <p className="text-[9px] text-slate-300 text-center">小技巧：单指拖动时再落下第二根手指，可直接捏合缩放 / 旋转；桌面端选中后滚轮也能缩放</p>
+                                <p className="text-xs text-slate-500 text-center">小技巧：单指拖动时再落下第二根手指，可直接捏合缩放 / 旋转；桌面端选中后滚轮也能缩放</p>
                             </div>
                             );
                         })() : (
@@ -2304,8 +2304,8 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                                     <input type="file" ref={floorInputRef} className="hidden" accept="image/*" onChange={(e) => handleImageUpload(e, 'floor')} />
                                     <input type="file" ref={actorInputRef} className="hidden" accept="image/*" onChange={(e) => handleImageUpload(e, 'actor')} />
                                 </OverflowRow>
-                                <div><h4 className="text-[10px] font-bold text-slate-400 mb-2 uppercase">墙面预设</h4><div className="flex gap-2 overflow-x-auto no-scrollbar">{WALLPAPER_PRESETS.map((wp, i) => <button key={i} onClick={() => handleWallChange(wp.value)} className="w-10 h-10 rounded-lg shadow-sm border border-slate-200 shrink-0" style={{ background: wp.value }}></button>)}</div></div>
-                                <div><h4 className="text-[10px] font-bold text-slate-400 mb-2 uppercase">地板预设</h4><div className="flex gap-2 overflow-x-auto no-scrollbar">{FLOOR_PRESETS.map((fp, i) => <button key={i} onClick={() => handleFloorChange(fp.value)} className="w-10 h-10 rounded-lg shadow-sm border border-slate-200 shrink-0" style={{ background: fp.value }}></button>)}</div></div>
+                                <div><h4 className="text-[11px] font-bold text-slate-500 mb-2 uppercase">墙面预设</h4><div className="flex gap-2 overflow-x-auto no-scrollbar">{WALLPAPER_PRESETS.map((wp, i) => <button key={i} onClick={() => handleWallChange(wp.value)} className="w-10 h-10 rounded-lg shadow-sm border border-slate-200 shrink-0" style={{ background: wp.value }}></button>)}</div></div>
+                                <div><h4 className="text-[11px] font-bold text-slate-500 mb-2 uppercase">地板预设</h4><div className="flex gap-2 overflow-x-auto no-scrollbar">{FLOOR_PRESETS.map((fp, i) => <button key={i} onClick={() => handleFloorChange(fp.value)} className="w-10 h-10 rounded-lg shadow-sm border border-slate-200 shrink-0" style={{ background: fp.value }}></button>)}</div></div>
                             </div>
                         )}
                     </div>
@@ -2321,25 +2321,25 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
             >
                 <div className="h-96 overflow-y-auto no-scrollbar">
                     <div className="flex items-center justify-between gap-3 mb-4 bg-purple-50 border border-purple-100 rounded-xl px-3 py-2.5">
-                        <p className="text-[10px] text-purple-500 leading-relaxed flex-1">点一下就摆进房间，可以连点批量摆放；自己的图可一次选多张批量入库。</p>
-                        <button onClick={() => batchAssetInputRef.current?.click()} disabled={isBatchImporting} className="shrink-0 px-3 py-2 bg-purple-500 text-white text-[10px] font-bold rounded-xl disabled:opacity-50 active:scale-95 transition-transform">{isBatchImporting ? '导入中…' : '＋批量导入'}</button>
+                        <p className="text-xs text-purple-700 leading-relaxed flex-1">点一下就摆进房间，可以连点批量摆放；自己的图可一次选多张批量入库。</p>
+                        <button onClick={() => batchAssetInputRef.current?.click()} disabled={isBatchImporting} className="shrink-0 px-3 py-2 bg-purple-500 text-white text-xs font-bold rounded-xl disabled:opacity-50 active:scale-95 transition-transform">{isBatchImporting ? '导入中…' : '＋批量导入'}</button>
                     </div>
                     <div className="mb-6">
-                        <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3 sticky top-0 bg-white py-2 z-10 flex justify-between">
+                        <h4 className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-3 sticky top-0 bg-white py-2 z-10 flex justify-between">
                             样板房
-                            <span className="text-[9px] bg-slate-100 px-2 rounded-full">{BUILTIN_ROOM_TEMPLATES.length}</span>
+                            <span className="text-[11px] text-slate-600 bg-slate-100 px-2 rounded-full">{BUILTIN_ROOM_TEMPLATES.length}</span>
                         </h4>
                         <div className="grid grid-cols-2 gap-3">
                             {BUILTIN_ROOM_TEMPLATES.map(template => renderTemplateButton(template, openBuiltInRoomTemplate, sampleRoomLoadingId === template.id ? '读取中...' : '打开导入'))}
                         </div>
-                        <p className="text-[9px] text-slate-400 leading-relaxed mt-2">打开后可选择替换当前小屋，或仅合并样板房物品。</p>
+                        <p className="text-xs text-slate-500 leading-relaxed mt-2">打开后可选择替换当前小屋，或仅合并样板房物品。</p>
                     </div>
                     {Object.entries(displayLibrary).map(([category, assets]) => (
                         assets && assets.length > 0 && (
                             <div key={category} className="mb-6">
-                                <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3 sticky top-0 bg-white py-2 z-10 flex justify-between">
+                                <h4 className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-3 sticky top-0 bg-white py-2 z-10 flex justify-between">
                                     {LIBRARY_CATEGORY_LABELS[category] ?? category}
-                                    <span className="text-[9px] bg-slate-100 px-2 rounded-full">{assets.length}</span>
+                                    <span className="text-[11px] text-slate-600 bg-slate-100 px-2 rounded-full">{assets.length}</span>
                                 </h4>
                                 <div className="grid grid-cols-4 gap-4">
                                     {assets.map((asset: any, i: number) => {
@@ -2385,11 +2385,11 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                             <TokenImg value={editImage} className="w-14 h-14 object-contain rounded-lg bg-slate-100 border shrink-0" />
                             <div className="flex-1 space-y-2">
                                 <div>
-                                    <label className="text-[10px] font-bold text-slate-400 block mb-1">名称</label>
+                                    <label className="text-xs font-bold text-slate-500 block mb-1">名称</label>
                                     <input value={editName} onChange={e => setEditName(e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold focus:outline-blue-500" />
                                 </div>
                                 <div>
-                                    <label className="text-[10px] font-bold text-slate-400 block mb-1">图片 URL</label>
+                                    <label className="text-xs font-bold text-slate-500 block mb-1">图片 URL</label>
                                     {/* 上传的图片以 blobref 令牌 / data: 存，URL 框里不显示这坨（避免误当成坏链接）；
                                         留空即保留原图，填入新 URL 才覆盖。 */}
                                     <input value={(isBlobRef(editImage) || editImage.startsWith('data:')) ? '' : editImage} onChange={e => setEditImage(e.target.value)} placeholder={(isBlobRef(editImage) || editImage.startsWith('data:')) ? '已上传图片（留空保留）' : 'https://...'} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-blue-500" />
@@ -2397,40 +2397,40 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                             </div>
                         </div>
                         <div>
-                            <label className="text-[10px] font-bold text-slate-400 block mb-1">描述</label>
+                            <label className="text-xs font-bold text-slate-500 block mb-1">描述</label>
                             <input value={editDescription} onChange={e => setEditDescription(e.target.value)} placeholder="物品描述..." className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-blue-500" />
                         </div>
                         <div>
-                            <label className="text-[10px] font-bold text-slate-400 block mb-1">物品类型</label>
+                            <label className="text-xs font-bold text-slate-500 block mb-1">物品类型</label>
                             <div className="flex gap-2">
-                                <button onClick={() => setEditItemType('furniture')} className={`flex-1 py-2 rounded-xl text-xs font-bold border transition-colors ${editItemType === 'furniture' ? 'bg-purple-50 border-purple-300 text-purple-600' : 'bg-slate-50 border-slate-200 text-slate-400'}`}>家具</button>
-                                <button onClick={() => setEditItemType('rug')} className={`flex-1 py-2 rounded-xl text-xs font-bold border transition-colors ${editItemType === 'rug' ? 'bg-purple-50 border-purple-300 text-purple-600' : 'bg-slate-50 border-slate-200 text-slate-400'}`}>地毯</button>
+                                <button onClick={() => setEditItemType('furniture')} className={`flex-1 py-2 rounded-xl text-xs font-bold border transition-colors ${editItemType === 'furniture' ? 'bg-purple-50 border-purple-300 text-purple-600' : 'bg-slate-50 border-slate-200 text-slate-500'}`}>家具</button>
+                                <button onClick={() => setEditItemType('rug')} className={`flex-1 py-2 rounded-xl text-xs font-bold border transition-colors ${editItemType === 'rug' ? 'bg-purple-50 border-purple-300 text-purple-600' : 'bg-slate-50 border-slate-200 text-slate-500'}`}>地毯</button>
                             </div>
-                            <p className="text-[9px] text-slate-400 mt-1">类型改动仅影响之后新摆放的物品，已摆放的不受影响。</p>
+                            <p className="text-xs text-slate-500 mt-1">类型改动仅影响之后新摆放的物品，已摆放的不受影响。</p>
                         </div>
                         <div>
-                            <label className="text-[10px] font-bold text-slate-400 block mb-1">分类</label>
+                            <label className="text-xs font-bold text-slate-500 block mb-1">分类</label>
                             <div className="flex gap-2">
-                                <button onClick={() => setEditVisibility('public')} className={`flex-1 py-2 rounded-xl text-xs font-bold border transition-colors ${editVisibility === 'public' ? 'bg-green-50 border-green-300 text-green-600' : 'bg-slate-50 border-slate-200 text-slate-400'}`}>公共</button>
-                                <button onClick={() => setEditVisibility('character')} className={`flex-1 py-2 rounded-xl text-xs font-bold border transition-colors ${editVisibility === 'character' ? 'bg-blue-50 border-blue-300 text-blue-600' : 'bg-slate-50 border-slate-200 text-slate-400'}`}>角色专属</button>
+                                <button onClick={() => setEditVisibility('public')} className={`flex-1 py-2 rounded-xl text-xs font-bold border transition-colors ${editVisibility === 'public' ? 'bg-green-50 border-green-300 text-green-600' : 'bg-slate-50 border-slate-200 text-slate-500'}`}>公共</button>
+                                <button onClick={() => setEditVisibility('character')} className={`flex-1 py-2 rounded-xl text-xs font-bold border transition-colors ${editVisibility === 'character' ? 'bg-blue-50 border-blue-300 text-blue-600' : 'bg-slate-50 border-slate-200 text-slate-500'}`}>角色专属</button>
                             </div>
                         </div>
                         {editVisibility === 'character' && (
                             <div>
-                                <label className="text-[10px] font-bold text-slate-400 block mb-1">指定角色（可多选）</label>
+                                <label className="text-xs font-bold text-slate-500 block mb-1">指定角色（可多选）</label>
                                 {/* 分组筛选只影响下方显示哪些可选项，已勾选的角色不会因为切组被移除 */}
                                 <CharacterGroupFilterBar characters={characters} groups={characterGroups}
                                     value={assignGroupId} onChange={setAssignGroupId} className="mb-2" />
                                 <div className="flex flex-wrap gap-2">
                                     {filterCharactersByGroup(characters, characterGroups, assignGroupId).map(c => (
                                         <button key={c.id} onClick={() => setEditAssignedCharIds(prev => prev.includes(c.id) ? prev.filter(id => id !== c.id) : [...prev, c.id])}
-                                            className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${editAssignedCharIds.includes(c.id) ? 'bg-blue-100 border-blue-300 text-blue-600' : 'bg-slate-50 border-slate-200 text-slate-400'}`}
+                                            className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${editAssignedCharIds.includes(c.id) ? 'bg-blue-100 border-blue-300 text-blue-600' : 'bg-slate-50 border-slate-200 text-slate-500'}`}
                                         >
                                             {c.name}
                                         </button>
                                     ))}
                                 </div>
-                                {editAssignedCharIds.length === 0 && <p className="text-[9px] text-amber-500 mt-1">请至少选择一个角色</p>}
+                                {editAssignedCharIds.length === 0 && <p className="text-xs text-amber-700 mt-1">请至少选择一个角色</p>}
                             </div>
                         )}
                     </div>
@@ -2442,32 +2442,32 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                 <div className="space-y-4">
                     <div className="flex gap-4">
                         <div onClick={() => customItemInputRef.current?.click()} className="aspect-square w-24 bg-slate-100 rounded-2xl border-2 border-dashed border-slate-300 flex items-center justify-center cursor-pointer hover:border-purple-400 relative overflow-hidden shrink-0">
-                            {customItemImage ? <TokenImg value={customItemImage} className="w-full h-full object-contain" /> : <span className="text-slate-400 text-xs">+ 上传</span>}
+                            {customItemImage ? <TokenImg value={customItemImage} className="w-full h-full object-contain" /> : <span className="text-slate-500 text-xs">+ 上传</span>}
                             <input type="file" ref={customItemInputRef} className="hidden" accept="image/*" onChange={(e) => handleImageUpload(e, 'custom_item')} />
                         </div>
                         <div className="flex-1 space-y-2">
                             <div>
-                                <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">图片 URL (推荐图床)</label>
+                                <label className="text-xs font-bold text-slate-500 uppercase block mb-1">图片 URL (推荐图床)</label>
                                 <input value={customItemUrl} onChange={e => setCustomItemUrl(e.target.value)} placeholder="https://..." className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-purple-500" />
                             </div>
                             <div>
-                                <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">物品名称</label>
+                                <label className="text-xs font-bold text-slate-500 uppercase block mb-1">物品名称</label>
                                 <input value={customItemName} onChange={e => setCustomItemName(e.target.value)} placeholder="例如: 懒人沙发" className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-purple-500 font-bold" />
                             </div>
                         </div>
                     </div>
                     <div>
-                        <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">物品类型</label>
+                        <label className="text-xs font-bold text-slate-500 uppercase block mb-1">物品类型</label>
                         <div className="flex gap-2">
-                            <button onClick={() => setCustomItemType('furniture')} className={`flex-1 py-2 rounded-xl text-xs font-bold border transition-colors ${customItemType === 'furniture' ? 'bg-purple-50 border-purple-300 text-purple-600' : 'bg-slate-50 border-slate-200 text-slate-400'}`}>家具</button>
-                            <button onClick={() => setCustomItemType('rug')} className={`flex-1 py-2 rounded-xl text-xs font-bold border transition-colors ${customItemType === 'rug' ? 'bg-purple-50 border-purple-300 text-purple-600' : 'bg-slate-50 border-slate-200 text-slate-400'}`}>地毯</button>
+                            <button onClick={() => setCustomItemType('furniture')} className={`flex-1 py-2 rounded-xl text-xs font-bold border transition-colors ${customItemType === 'furniture' ? 'bg-purple-50 border-purple-300 text-purple-600' : 'bg-slate-50 border-slate-200 text-slate-500'}`}>家具</button>
+                            <button onClick={() => setCustomItemType('rug')} className={`flex-1 py-2 rounded-xl text-xs font-bold border transition-colors ${customItemType === 'rug' ? 'bg-purple-50 border-purple-300 text-purple-600' : 'bg-slate-50 border-slate-200 text-slate-500'}`}>地毯</button>
                         </div>
-                        <p className="text-[9px] text-slate-400 mt-1">地毯永远铺在最底层，角色和其它家具都会压在它上面。</p>
+                        <p className="text-xs text-slate-500 mt-1">地毯永远铺在最底层，角色和其它家具都会压在它上面。</p>
                     </div>
                     <div>
-                        <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">物品描述</label>
+                        <label className="text-xs font-bold text-slate-500 uppercase block mb-1">物品描述</label>
                         <input value={customItemDescription} onChange={e => setCustomItemDescription(e.target.value)} placeholder="例如: 一个很软的沙发，坐上去就陷进去了。" className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-purple-500" />
-                        <p className="text-[9px] text-slate-400 mt-1">AI 将根据此描述了解物品及其互动方式。</p>
+                        <p className="text-xs text-slate-500 mt-1">AI 将根据此描述了解物品及其互动方式。</p>
                     </div>
                 </div>
             </Modal>
@@ -2476,32 +2476,32 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
             <Modal isOpen={showSettingsModal} title="装修设置" onClose={() => setShowSettingsModal(false)}>
                 <div className="space-y-6">
                     <div className="space-y-4">
-                        <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest border-b border-slate-100 pb-2">背景调整</h4>
+                        <h4 className="text-xs font-bold text-slate-500 uppercase tracking-widest border-b border-slate-100 pb-2">背景调整</h4>
                         <div>
-                            <div className="flex justify-between mb-1"><label className="text-xs font-bold text-slate-600">墙纸缩放 ({char?.roomConfig?.wallScale || 0}%)</label><span className="text-[10px] text-slate-400">{char?.roomConfig?.wallScale ? `${char.roomConfig.wallScale}%` : 'Cover (Default)'}</span></div>
+                            <div className="flex justify-between mb-1"><label className="text-xs font-bold text-slate-600">墙纸缩放 ({char?.roomConfig?.wallScale || 0}%)</label><span className="text-[11px] text-slate-500">{char?.roomConfig?.wallScale ? `${char.roomConfig.wallScale}%` : 'Cover (Default)'}</span></div>
                             <input type="range" min="0" max="200" step="10" value={char?.roomConfig?.wallScale || 0} onChange={e => updateBgConfig({ wallScale: parseInt(e.target.value) })} className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-500" />
                             <div className="flex items-center gap-2 mt-2">
                                 <input type="checkbox" id="wallRepeat" checked={char?.roomConfig?.wallRepeat || false} onChange={e => updateBgConfig({ wallRepeat: e.target.checked })} className="accent-blue-500" />
-                                <label htmlFor="wallRepeat" className="text-xs text-slate-600">平铺模式 (Tile)</label>
+                                <label htmlFor="wallRepeat" className="pt-2 pb-3 -mt-2 -mb-3 text-xs text-slate-600">平铺模式 (Tile)</label>
                             </div>
                         </div>
                         <div>
-                            <div className="flex justify-between mb-1"><label className="text-xs font-bold text-slate-600">地板缩放 ({char?.roomConfig?.floorScale || 0}%)</label><span className="text-[10px] text-slate-400">{char?.roomConfig?.floorScale ? `${char.roomConfig.floorScale}%` : 'Cover (Default)'}</span></div>
+                            <div className="flex justify-between mb-1"><label className="text-xs font-bold text-slate-600">地板缩放 ({char?.roomConfig?.floorScale || 0}%)</label><span className="text-[11px] text-slate-500">{char?.roomConfig?.floorScale ? `${char.roomConfig.floorScale}%` : 'Cover (Default)'}</span></div>
                             <input type="range" min="0" max="200" step="10" value={char?.roomConfig?.floorScale || 0} onChange={e => updateBgConfig({ floorScale: parseInt(e.target.value) })} className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-500" />
                             <div className="flex items-center gap-2 mt-2">
                                 <input type="checkbox" id="floorRepeat" checked={char?.roomConfig?.floorRepeat || false} onChange={e => updateBgConfig({ floorRepeat: e.target.checked })} className="accent-blue-500" />
-                                <label htmlFor="floorRepeat" className="text-xs text-slate-600">平铺模式 (Tile)</label>
+                                <label htmlFor="floorRepeat" className="pt-2 pb-3 -mt-2 -mb-3 text-xs text-slate-600">平铺模式 (Tile)</label>
                             </div>
                         </div>
                     </div>
 
                     {isSully && (
                         <div className="pt-4 border-t border-slate-100">
-                            <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">Sully 专属维护</h4>
+                            <h4 className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-3">Sully 专属维护</h4>
                             <button onClick={() => void resetSullyRoom()} className="w-full py-3 bg-red-50 text-red-500 font-bold rounded-2xl border border-red-100 flex items-center justify-center gap-2 active:scale-95 transition-transform">
                                 <img src={twemojiUrl('1f9f9')} alt="broom" className="w-5 h-5" /> 还原初始样板房
                             </button>
-                            <p className="text-[9px] text-slate-400 mt-2 text-center">如果不小心弄乱了房间，点此可一键恢复默认布局。</p>
+                            <p className="text-xs text-slate-500 mt-2 text-center">如果不小心弄乱了房间，点此可一键恢复默认布局。</p>
                         </div>
                     )}
                 </div>
@@ -2512,7 +2512,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                 <div className="text-center py-4 space-y-2">
                     <div><img src={twemojiUrl('1f570')} alt="clock" className="w-10 h-10 mx-auto" /></div>
                     <p className="text-sm text-slate-600 font-bold">每天早上 6:00 自动刷新</p>
-                    <p className="text-xs text-slate-400">还没到时间哦，确定要消耗算力强制重新生成今天的房间状态吗？</p>
+                    <p className="text-xs text-slate-500">还没到时间哦，确定要消耗算力强制重新生成今天的房间状态吗？</p>
                 </div>
             </Modal>
 
@@ -2530,14 +2530,14 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
             >
                 <div className="space-y-4">
                     <div>
-                        <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">小屋名称</label>
+                        <label className="text-xs font-bold text-slate-500 uppercase block mb-1">小屋名称</label>
                         <input value={exportName} onChange={e => setExportName(e.target.value)} placeholder={`${char?.name || ''}的小屋`} className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold focus:outline-emerald-500" />
                     </div>
                     <div>
-                        <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">小屋描述</label>
+                        <label className="text-xs font-bold text-slate-500 uppercase block mb-1">小屋描述</label>
                         <textarea value={exportDescription} onChange={e => setExportDescription(e.target.value)} rows={3} placeholder="介绍一下这套样板房：风格、亮点、适合谁住…" className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-emerald-500 resize-none" />
                     </div>
-                    <div className="bg-emerald-50 border border-emerald-100 rounded-xl px-3 py-2.5 text-[10px] text-emerald-700 leading-relaxed">
+                    <div className="bg-emerald-50 border border-emerald-100 rounded-xl px-3 py-2.5 text-xs text-emerald-700 leading-relaxed">
                         导出内容：名称、描述、墙面/地板配置，以及 {items.length} 件物品各自的图像与相对摆放位置（x/y 为房间百分比坐标，任意屏幕均可原样还原）。
                         <br />图床链接原样保留；本机上传的图片会内嵌至文件中，可直接分享。
                     </div>
@@ -2561,11 +2561,11 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                         <div className="bg-slate-50 border border-slate-100 rounded-xl px-3 py-2.5">
                             <p className="text-sm font-bold text-slate-700">{typeof pendingImport.name === 'string' && pendingImport.name ? pendingImport.name : '未命名小屋'}</p>
                             {typeof pendingImport.description === 'string' && pendingImport.description && (
-                                <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">{pendingImport.description}</p>
+                                <p className="text-xs text-slate-500 mt-1 leading-relaxed">{pendingImport.description}</p>
                             )}
-                            <p className="text-[10px] text-slate-400 mt-1.5">共 {pendingImport.items.length} 件物品{pendingImport.room?.wallImage || pendingImport.room?.floorImage ? ' · 含墙面/地板' : ''}</p>
+                            <p className="text-[11px] text-slate-500 mt-1.5">共 {pendingImport.items.length} 件物品{pendingImport.room?.wallImage || pendingImport.room?.floorImage ? ' · 含墙面/地板' : ''}</p>
                         </div>
-                        <div className="bg-sky-50 border border-sky-100 rounded-xl px-3 py-2.5 text-[10px] text-sky-700 leading-relaxed">
+                        <div className="bg-sky-50 border border-sky-100 rounded-xl px-3 py-2.5 text-xs text-sky-700 leading-relaxed">
                             <b>替换</b>：清除现有家具，按样板房原样还原（含墙面/地板）。
                             <br /><b>合并</b>：保留现有布局，追加样板房的物品（背景不变）。
                             <br />物品改动可用装修模式左上角的「撤销」恢复。
@@ -2582,9 +2582,9 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
             >
                 <div className="space-y-4">
                     <div>
-                        <h4 className="text-[10px] font-bold text-slate-400 uppercase mb-2">布局数据 (Layout JSON)</h4>
+                        <h4 className="text-[11px] font-bold text-slate-500 uppercase mb-2">布局数据 (Layout JSON)</h4>
                         <div className="bg-slate-100 rounded-xl p-3 border border-slate-200 mb-2">
-                            <pre className="text-[10px] text-slate-600 font-mono h-20 overflow-y-auto whitespace-pre-wrap select-all">
+                            <pre className="text-[11px] text-slate-600 font-mono h-20 overflow-y-auto whitespace-pre-wrap select-all">
                                 {JSON.stringify(items, null, 2)}
                             </pre>
                         </div>
@@ -2592,14 +2592,14 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                     </div>
 
                     <div>
-                        <h4 className="text-[10px] font-bold text-red-400 uppercase mb-2">Prompt 调试 (Debugger)</h4>
+                        <h4 className="text-[11px] font-bold text-red-600 uppercase mb-2">Prompt 调试 (Debugger)</h4>
                         <div className="bg-slate-100 rounded-xl p-3 border border-slate-200 mb-2">
-                            <pre className="text-[10px] text-slate-600 font-mono h-20 overflow-y-auto whitespace-pre-wrap select-all">
+                            <pre className="text-[11px] text-slate-600 font-mono h-20 overflow-y-auto whitespace-pre-wrap select-all">
                                 {lastPrompt || "(暂无数据，请先尝试进入房间)"}
                             </pre>
                         </div>
                         <button onClick={() => { if(lastPrompt) { navigator.clipboard.writeText(lastPrompt); addToast('提示词已复制', 'success'); } else addToast('暂无提示词记录', 'error'); }} className="w-full py-2 bg-red-500 text-white text-xs font-bold rounded-xl">复制 Prompt 到剪贴板</button>
-                        <p className="text-[9px] text-slate-400 mt-2 text-center">如果 AI 回复为空，请复制此 Prompt 检查是否有乱码/Base64 混入。</p>
+                        <p className="text-xs text-slate-500 mt-2 text-center">如果 AI 回复为空，请复制此 Prompt 检查是否有乱码/Base64 混入。</p>
                     </div>
                 </div>
             </Modal>

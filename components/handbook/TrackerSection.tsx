@@ -61,7 +61,7 @@ const TrackerSection: React.FC<Props> = ({ tracker, onAddToast }) => {
         if (field.kind === 'rating' || field.kind === 'options') {
             const choice = field.choices?.find(c => String(c.value) === String(v));
             if (choice?.emoji) return <span style={{ fontSize: 16, lineHeight: 1 }}>{choice.emoji}</span>;
-            return <span style={{ ...CUTE_STACK, fontSize: 11, color: tracker.color, fontWeight: 700 }}>{String(v)}</span>;
+            return <span style={{ ...CUTE_STACK, fontSize: 11, color: PAPER_TONES.ink, fontWeight: 700 }}>{String(v)}</span>;
         }
         if (field.kind === 'boolean') {
             return v
@@ -69,7 +69,7 @@ const TrackerSection: React.FC<Props> = ({ tracker, onAddToast }) => {
                 : <span style={{ color: PAPER_TONES.inkFaint, fontSize: 14 }}>·</span>;
         }
         if (field.kind === 'number') {
-            return <span style={{ ...CUTE_STACK, fontSize: 10, color: tracker.color, fontWeight: 700 }}>{v}</span>;
+            return <span style={{ ...CUTE_STACK, fontSize: 11, color: PAPER_TONES.ink, fontWeight: 700 }}>{v}</span>;
         }
         // text / photo: 一个色点表示有记录
         return <span style={{ color: tracker.color, fontSize: 18, lineHeight: 1 }}>•</span>;

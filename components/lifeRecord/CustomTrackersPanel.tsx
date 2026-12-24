@@ -102,21 +102,21 @@ export const AddCustomTabModal: React.FC<AddCustomTabModalProps> = ({
                             添加新便签
                         </h3>
                     </div>
-                    <button type="button" onClick={onClose} className="text-xs px-2 py-0.5" style={{ color: 'var(--lf-muted)' }}>
+                    <button type="button" onClick={onClose} className="relative before:absolute before:-inset-y-2.5 before:inset-x-0 before:content-[''] text-xs px-2 py-0.5" style={{ color: 'var(--lf-muted)' }}>
                         关闭 ✕
                     </button>
                 </div>
 
                 {/* 常用灵感小标签（点一下自动填入，也可任意手写） */}
                 <div className="space-y-1.5">
-                    <div className="text-[11px]" style={{ color: 'var(--lf-muted)' }}>点选灵感，或直接在下方输入任意名字：</div>
+                    <div className="text-xs" style={{ color: 'var(--lf-muted)' }}>点选灵感，或直接在下方输入任意名字：</div>
                     <div className="flex flex-wrap gap-1.5">
                         {QUICK_TAB_PRESETS.map(p => (
                             <button
                                 key={p.name}
                                 type="button"
                                 onClick={() => applyPreset(p)}
-                                className={`px-2.5 py-1 text-[11px] ${name === p.name ? 'lf-btn-primary' : 'lf-btn-brass'}`}
+                                className={`px-2.5 py-1 text-xs ${name === p.name ? 'lf-btn-primary' : 'lf-btn-brass'}`}
                             >
                                 {p.name}
                             </button>
@@ -132,7 +132,7 @@ export const AddCustomTabModal: React.FC<AddCustomTabModalProps> = ({
                 />
 
                 <div className="space-y-1.5">
-                    <div className="text-[11px]" style={{ color: 'var(--lf-muted)' }}>记录方式：</div>
+                    <div className="text-xs" style={{ color: 'var(--lf-muted)' }}>记录方式：</div>
                     <div className="grid grid-cols-3 gap-1.5">
                         {([
                             ['check', '轻点打卡'],
@@ -143,7 +143,7 @@ export const AddCustomTabModal: React.FC<AddCustomTabModalProps> = ({
                                 key={k}
                                 type="button"
                                 onClick={() => setKind(k)}
-                                className={`py-1.5 text-[11px] ${kind === k ? 'lf-btn-primary' : 'lf-btn-brass'}`}
+                                className={`py-1.5 text-xs ${kind === k ? 'lf-btn-primary' : 'lf-btn-brass'}`}
                             >
                                 {lbl}
                             </button>
@@ -165,7 +165,7 @@ export const AddCustomTabModal: React.FC<AddCustomTabModalProps> = ({
 
                 {kind === 'choice' && (
                     <div className="space-y-1">
-                        <span className="text-[11px]" style={{ color: 'var(--lf-muted)' }}>可选状态（逗号或空格隔开）：</span>
+                        <span className="text-xs" style={{ color: 'var(--lf-muted)' }}>可选状态（逗号或空格隔开）：</span>
                         <input
                             value={choicesRaw}
                             onChange={e => setChoicesRaw(e.target.value)}
@@ -240,7 +240,7 @@ export const CustomTrackerSheet: React.FC<CustomTrackerSheetProps> = ({
     return (
         <div className="space-y-3.5">
             <OrnateTicketPlaque withTape className="space-y-3.5">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                         <FourPointStar size={9} color="var(--lf-chip-active-bg)" />
                         <h3 className="text-[15px] font-bold truncate" style={{ color: 'var(--lf-ink)' }}>
@@ -249,11 +249,11 @@ export const CustomTrackerSheet: React.FC<CustomTrackerSheetProps> = ({
                         {latestToday && <WaxSealStamp text="已记" active />}
                     </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="ml-auto flex items-center gap-1.5 shrink-0">
                         <button
                             type="button"
                             onClick={() => void onToggleShareWithChar()}
-                            className="px-2.5 py-1 rounded-full text-[10.5px] font-semibold"
+                            className="px-2.5 py-1 rounded-full text-xs font-semibold"
                             style={tracker.injectToChar ? {
                                 background: 'var(--lf-chip-bg)',
                                 color: 'var(--lf-crimson)',
@@ -269,8 +269,8 @@ export const CustomTrackerSheet: React.FC<CustomTrackerSheetProps> = ({
                         <button
                             type="button"
                             onClick={() => void onDeleteTracker()}
-                            className="text-[11px] px-1.5 py-0.5"
-                            style={{ color: 'var(--lf-faint)' }}
+                            className="relative before:absolute before:-inset-y-2.5 before:-right-2 before:left-0 before:content-[''] text-xs px-1.5 py-0.5"
+                            style={{ color: 'var(--lf-muted)' }}
                             title="移除此自定义便签"
                         >
                             移除便签
@@ -354,11 +354,11 @@ export const CustomTrackerSheet: React.FC<CustomTrackerSheetProps> = ({
                                     <span className="font-bold tabular-nums" style={{ color: 'var(--lf-ink)' }}>
                                         {String(rec.payload?.value ?? '已打卡')}{rec.payload?.unit || ''}
                                     </span>
-                                    <button type="button" onClick={() => onEditRecord(rec)} className="text-[11px] py-1.5 px-1 shrink-0" style={{ color: 'var(--lf-crimson)' }}>编辑</button>
+                                    <button type="button" onClick={() => onEditRecord(rec)} className="text-xs py-1.5 px-1 shrink-0" style={{ color: 'var(--lf-crimson)' }}>编辑</button>
                                     <button
                                         type="button"
                                         onClick={() => void onDeleteRecord(rec)}
-                                        className="text-xs px-1 opacity-60 hover:opacity-100"
+                                        className="relative before:absolute before:-inset-y-3 before:-left-2 before:-right-3 before:content-[''] text-xs px-1 opacity-80 hover:opacity-100"
                                         style={{ color: 'var(--lf-muted)' }}
                                     >
                                         ✕

@@ -75,7 +75,7 @@ export function CallAvatarOptions({ modelName, modelFormat, avatarSource, static
           <div className="min-w-0 flex-1">
             <div className="text-[9px] font-semibold tracking-[0.2em]" style={{ color: muted }}>CURRENT CAST</div>
             <div className="mt-1 truncate text-[14px] font-medium">{visualName}</div>
-            <div className="mt-0.5 text-[10px]" style={{ color: muted }}>{visualDetail}</div>
+            <div className="mt-0.5 text-[11px]" style={{ color: muted }}>{visualDetail}</div>
           </div>
           {visualAvailable && <Check size={17} weight="bold" style={{ color: accentColor }} />}
         </div>
@@ -95,7 +95,7 @@ export function CallAvatarOptions({ modelName, modelFormat, avatarSource, static
                 type="button"
                 aria-pressed={active}
                 onClick={() => onChooseAvatarSource(source)}
-                className="rounded-xl border px-2 py-2 text-[10px] font-medium transition active:scale-[.98]"
+                className="rounded-xl border px-2 py-2 text-xs font-medium transition active:scale-[.98]"
                 style={{ borderColor: active ? `${accentColor}88` : line, color: active ? accentColor : muted, background: active ? `${accentColor}12` : undefined }}
               >
                 {active && <Check size={10} weight="bold" className="mr-1 inline" />}{label}
@@ -108,18 +108,18 @@ export function CallAvatarOptions({ modelName, modelFormat, avatarSource, static
           <>
             <button type="button" onClick={onChooseModelFile} className="grid w-full grid-cols-[2.5rem_1fr_auto] items-center gap-3 border-b px-5 py-3.5 text-left active:bg-current/[.035]" style={{ borderColor: line }}>
               <FileZip size={18} style={{ color: accentColor }} />
-              <span><span className="block text-[13px] font-medium">模型文件</span><span className="mt-0.5 block text-[10px]" style={{ color: muted }}>Live2D ZIP 或 VRM；.vroid 需先导出为 VRM</span></span>
+              <span><span className="block text-[13px] font-medium">模型文件</span><span className="mt-0.5 block text-xs" style={{ color: muted }}>Live2D ZIP 或 VRM；.vroid 需先导出为 VRM</span></span>
               <ArrowRight size={14} style={{ color: muted }} />
             </button>
             <button type="button" onClick={onChooseLive2DFolder} className="grid w-full grid-cols-[2.5rem_1fr_auto] items-center gap-3 border-b px-5 py-3.5 text-left active:bg-current/[.035]" style={{ borderColor: line }}>
               <FolderOpen size={18} style={{ color: accentColor }} />
-              <span><span className="block text-[13px] font-medium">Live2D 完整文件夹</span><span className="mt-0.5 block text-[10px]" style={{ color: muted }}>选择包含 model3.json 的整个目录</span></span>
+              <span><span className="block text-[13px] font-medium">Live2D 完整文件夹</span><span className="mt-0.5 block text-xs" style={{ color: muted }}>选择包含 model3.json 的整个目录</span></span>
               <ArrowRight size={14} style={{ color: muted }} />
             </button>
             {modelFormat === 'live2d' && onConfigureLive2D && (
               <button type="button" onClick={onConfigureLive2D} className="grid w-full grid-cols-[2.5rem_1fr_auto] items-center gap-3 px-5 py-3.5 text-left active:bg-current/[.035]">
                 <Gear size={18} style={{ color: accentColor }} />
-                <span><span className="block text-[13px] font-medium">校准构图、动作与真·衣橱</span><span className="mt-0.5 block text-[10px]" style={{ color: muted }}>预览保持常驻，动作与参数在悬浮设置窗中调整</span></span>
+                <span><span className="block text-[13px] font-medium">校准构图、动作与真·衣橱</span><span className="mt-0.5 block text-xs" style={{ color: muted }}>预览保持常驻，动作与参数在悬浮设置窗中调整</span></span>
                 <ArrowRight size={14} style={{ color: muted }} />
               </button>
             )}
@@ -127,19 +127,19 @@ export function CallAvatarOptions({ modelName, modelFormat, avatarSource, static
         ) : avatarSource === 'upload' ? (
           <button type="button" onClick={onChooseStaticImage} className="grid w-full grid-cols-[2.5rem_1fr_auto] items-center gap-3 px-5 py-4 text-left active:bg-current/[.035]">
             <ImageSquare size={18} style={{ color: accentColor }} />
-            <span><span className="block text-[13px] font-medium">{staticImageName ? '更换 PNG / GIF' : '导入 PNG / GIF'}</span><span className="mt-0.5 block text-[10px]" style={{ color: muted }}>同一张图会同时用于陪伴桌面与视频通话</span></span>
+            <span><span className="block text-[13px] font-medium">{staticImageName ? '更换 PNG / GIF' : '导入 PNG / GIF'}</span><span className="mt-0.5 block text-xs" style={{ color: muted }}>同一张图会同时用于陪伴桌面与视频通话</span></span>
             <ArrowRight size={14} style={{ color: muted }} />
           </button>
         ) : (
           <button type="button" onClick={onManageDatePortraits} className="grid w-full grid-cols-[2.5rem_1fr_auto] items-center gap-3 px-5 py-4 text-left active:bg-current/[.035]">
             <ImageSquare size={18} style={{ color: accentColor }} />
-            <span><span className="block text-[13px] font-medium">{hasDatePortraits ? '管理见面立绘表情' : '添加见面立绘'}</span><span className="mt-0.5 block text-[10px]" style={{ color: muted }}>沿用见面模式的服装与表情；AI 仅按通话情绪切换同套表情</span></span>
+            <span><span className="block text-[13px] font-medium">{hasDatePortraits ? '管理见面立绘表情' : '添加见面立绘'}</span><span className="mt-0.5 block text-xs" style={{ color: muted }}>沿用见面模式的服装与表情；AI 仅按通话情绪切换同套表情</span></span>
             <ArrowRight size={14} style={{ color: muted }} />
           </button>
         )}
       </section>
 
-      <p className="border-t px-5 py-3 text-[10px] leading-5" style={{ borderColor: line, color: muted }}>
+      <p className="border-t px-5 py-3 text-xs leading-5" style={{ borderColor: line, color: muted }}>
         {avatarSource === 'model'
           ? '导入 Live2D 后会自动进入动作与衣橱设置。衣橱动作强制仅手动；VRM 目前仍是测试功能。'
           : avatarSource === 'date'
@@ -177,7 +177,7 @@ const CallSetupGuide: React.FC<CallSetupGuideProps> = ({
 }) => {
   const panelRef = useRef<HTMLDivElement | null>(null);
   const ink = lightTheme ? '#292638' : '#f8f6ff';
-  const muted = lightTheme ? 'rgba(41,38,56,.5)' : 'rgba(248,246,255,.48)';
+  const muted = lightTheme ? 'rgba(41,38,56,.72)' : 'rgba(248,246,255,.62)';
   const line = lightTheme ? 'rgba(62,55,82,.13)' : 'rgba(255,255,255,.11)';
   const panel = lightTheme ? '#f7f4fb' : '#100b19';
 
@@ -214,18 +214,18 @@ const CallSetupGuide: React.FC<CallSetupGuideProps> = ({
               <h2 id="call-setup-guide-title" className="mt-1.5 text-[23px] font-semibold leading-none short:text-lg short:leading-none">
                 {step === 'model' ? '选择对方的视频形象。' : '选择你的入镜方式。'}
               </h2>
-              <p className="mt-2 text-[11px] leading-5 short:mt-1 short:leading-4" style={{ color: muted }}>
+              <p className="mt-2 text-xs leading-5 short:mt-1 short:leading-4" style={{ color: muted }}>
                 {step === 'model'
                   ? `动态模型、静态图片和见面立绘均可在此切换，桌面与视频通话共用同一选择。`
                   : '选择仅对本次通话生效，下次打开时恢复为关闭。'}
               </p>
             </div>
-            <button type="button" onClick={onClose} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border active:scale-90" style={{ borderColor: line }} aria-label="关闭">
+            <button type="button" onClick={onClose} className="relative before:absolute before:-inset-1 before:content-[''] flex h-9 w-9 shrink-0 items-center justify-center rounded-full border active:scale-90" style={{ borderColor: line }} aria-label="关闭">
               <X size={15} weight="bold" />
             </button>
           </div>
 
-          <div className="mt-5 short:mt-2 grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-[9px] font-medium tracking-[0.12em]" style={{ color: muted }}>
+          <div className="mt-5 short:mt-2 grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-xs font-medium tracking-[0.04em]" style={{ color: muted }}>
             <button type="button" onClick={() => onStepChange('model')} className="flex items-center gap-2 text-left" style={{ color: step === 'model' ? accentColor : undefined }}>
               <span className="flex h-6 w-6 items-center justify-center rounded-full border" style={{ borderColor: step === 'model' ? accentColor : line }}>01</span> 对方形象
             </button>
@@ -258,19 +258,19 @@ const CallSetupGuide: React.FC<CallSetupGuideProps> = ({
                       onCameraModeChange(option.id);
                       if (needsImage) onChooseFakeImage();
                     }}
-                    className="grid w-full grid-cols-[2.7rem_1fr_auto] items-center gap-3 border-b px-5 py-3.5 text-left transition last:border-b-0 active:bg-current/[.035]"
+                    className="grid w-full grid-cols-[2.7rem_1fr_auto] items-center gap-2.5 border-b px-5 py-3.5 text-left transition last:border-b-0 active:bg-current/[.035]"
                     style={{ borderColor: line, background: active ? `${accentColor}0e` : undefined }}
                   >
                     <span className="flex h-9 w-9 items-center justify-center rounded-full border text-[12px] font-semibold" style={{ borderColor: active ? accentColor : line, color: active ? accentColor : muted }}>{option.index}</span>
                     <span className="min-w-0">
                       <span className="block text-[13px] font-medium">{option.title}</span>
-                      <span className="mt-0.5 block text-[10px] leading-4" style={{ color: muted }}>{option.detail}</span>
+                      <span className="mt-0.5 block text-xs leading-[1.125rem]" style={{ color: muted }}>{option.detail}</span>
                     </span>
-                    <span className="text-right text-[9px] font-medium tracking-[.08em]" style={{ color: active ? accentColor : muted }}>{needsImage ? '选择图片' : option.data}</span>
+                    <span className="max-w-[5.5rem] text-right text-[11px] font-medium" style={{ color: active ? accentColor : muted }}>{needsImage ? '选择图片' : option.data}</span>
                   </button>
                 );
               })}
-              <p className="border-t px-5 py-3 text-[10px] leading-5" style={{ borderColor: line, color: muted }}>
+              <p className="border-t px-5 py-3 text-xs leading-5" style={{ borderColor: line, color: muted }}>
                 本地情绪仅注入“识别到的情绪”文字，不上传摄像头画面；每轮快照会在点击发送时截取一帧，并仅在本机记录保留最近 3 轮。虚拟摄像头不会随消息发送。
               </p>
             </section>

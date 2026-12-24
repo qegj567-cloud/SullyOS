@@ -118,6 +118,7 @@
 }
 
 .pet-icon-btn {
+    position: relative;
     width: 36px;
     height: 36px;
     border-radius: 999px;
@@ -126,6 +127,7 @@
     background: var(--pet-surface-soft);
     border: 1.5px solid var(--pet-line) !important;
 }
+.pet-icon-btn::before { content: ""; position: absolute; inset: -3px; }
 
 .pet-theme-dots {
     display: flex;
@@ -1102,7 +1104,7 @@
     display: inline-flex;
     align-items: center;
     gap: 3px;
-    font-size: 10.5px;
+    font-size: 11px;
     font-weight: 700;
     padding: 1.5px 7px;
     border-radius: 999px;
@@ -1402,6 +1404,7 @@
 }
 
 .pet-menu-scale button {
+    position: relative;
     width: 22px;
     height: 22px;
     border-radius: 999px;
@@ -1410,6 +1413,7 @@
     font-size: 13px;
     line-height: 1;
 }
+.pet-menu-scale button::before { content: ""; position: absolute; inset: -9px -7px -5px; }
 
 .pet-menu-scale small {
     font-size: 11px;
@@ -1458,7 +1462,7 @@
 .pet-menu-tricks button {
     padding: 5px 4px;
     border-radius: 999px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
     background: var(--pet-accent-soft);
     color: var(--pet-accent-deep);
@@ -1594,7 +1598,7 @@
 .pet-balloon small {
     display: block;
     margin-top: 3px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
     color: var(--pet-accent-deep);
 }
@@ -1789,6 +1793,7 @@
 .pet-ensemble svg {display:block;width:100%;height:auto;overflow:visible}
 .pet-ensemble svg[data-puppet] {width:472px;height:472px}
 .pet-ensemble button {position:absolute;top:0;right:0;pointer-events:auto;width:28px;height:28px;border:0;border-radius:50%;background:var(--pet-surface);color:var(--pet-ink)}
+.pet-ensemble button::before {content:"";position:absolute;inset:-6px}
 .pet-menu-tricks {max-height:min(28dvh,220px);overflow-y:auto;overscroll-behavior:contain}
 .pet-actor {-webkit-touch-callout:none}
 .pet-at[hidden] {display:none}
@@ -1819,8 +1824,9 @@
     background-size:21px 21px;
     --pet-accent-deep:#ac325e;
 }
-.pet-home[data-pet-theme="mint"] {--pet-accent-deep:#176e5b}
-.pet-home[data-pet-theme="peach"] {--pet-accent-deep:#a04422}
+.pet-stage {--pet-accent-deep:#ac325e}
+:is(.pet-home,.pet-stage)[data-pet-theme="mint"] {--pet-accent-deep:#176e5b}
+:is(.pet-home,.pet-stage)[data-pet-theme="peach"] {--pet-accent-deep:#a04422}
 .pet-header h1 {white-space:nowrap;font-size:17px}
 .pet-theme-dot {position:relative}
 .pet-theme-dot::after {content:"";position:absolute;inset:-11px -5px}

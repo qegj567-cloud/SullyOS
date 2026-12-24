@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { callLuckinTool } from '../../utils/luckinMcpClient';
 import { luckinItemEmoji } from '../../utils/luckinEmoji';
 import PayQr from '../luckin/PayQr';
+import { tapArea } from './tapArea';
 
 /**
  * 瑞幸结账卡 (聊天点单模式的终点)
@@ -163,10 +164,11 @@ const LuckinCheckoutCard: React.FC<{
                             {order ? (
                                 <div className="text-[12px] font-bold text-[#16386F] shrink-0 sully-chat-card-value">×{l.qty}</div>
                             ) : (
-                                <div className="flex items-center bg-white border border-[#DDD3BC] rounded-md overflow-hidden shrink-0">
-                                    <button onClick={() => changeQty(l.skuCode, -1)} className="w-6 h-6 flex items-center justify-center text-[14px] font-bold text-[#16386F] active:bg-[#F2ECDD] sully-chat-card-action">−</button>
+                                <div className="flex items-center bg-white border border-[#DDD3BC] rounded-md shrink-0">
+                                    {/* z-[1]：减号的点按范围盖住右侧数字的一角，否则会被数字挡住 */}
+                                    <button onClick={() => changeQty(l.skuCode, -1)} className="z-[1] w-6 h-6 rounded-l-[5px] flex items-center justify-center text-[14px] font-bold text-[#16386F] active:bg-[#F2ECDD] sully-chat-card-action">−{tapArea('-ml-[21px] -mr-[17px] w-[38px] min-w-[38px]')}</button>
                                     <span className="min-w-[20px] text-center text-[11px] font-bold text-slate-700 sully-chat-card-value">{l.qty}</span>
-                                    <button onClick={() => changeQty(l.skuCode, 1)} className="w-6 h-6 flex items-center justify-center text-[14px] font-bold text-[#16386F] active:bg-[#F2ECDD] sully-chat-card-action">+</button>
+                                    <button onClick={() => changeQty(l.skuCode, 1)} className="w-6 h-6 rounded-r-[5px] flex items-center justify-center text-[14px] font-bold text-[#16386F] active:bg-[#F2ECDD] sully-chat-card-action">+{tapArea('-ml-[26px] -mr-[18px] w-11 min-w-11')}</button>
                                 </div>
                             )}
                         </div>

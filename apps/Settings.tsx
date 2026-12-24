@@ -257,7 +257,7 @@ const SettingsSection: React.FC<{
     return (
         <section {...sectionProps} ref={sectionRef} className="bg-[#fffefe] rounded-3xl p-5 shadow-[0_8px_24px_rgba(15,23,42,0.05)] border border-slate-200/80">
             <div className={`flex items-center justify-between gap-2 ${open ? 'mb-4' : ''}`}>
-                <button type="button" onClick={() => setOpen(v => !v)} className="flex items-center gap-2 flex-1 min-w-0 text-left">
+                <button type="button" onClick={() => setOpen(v => !v)} className="relative before:absolute before:-left-2 before:right-0 before:-inset-y-2.5 before:content-[''] flex items-center gap-2 flex-1 min-w-0 text-left">
                     {icon}
                     <h2 className="text-sm font-semibold text-slate-600 tracking-wider">{title}</h2>
                     {badge}
@@ -2436,7 +2436,7 @@ const Settings: React.FC = () => {
                         {avatarModelInventory.models.map(model => (
                             <div key={model.characterId} className="flex items-center justify-between gap-3 py-2">
                                 <div className="min-w-0">
-                                    <p className="truncate text-[11px] font-semibold text-slate-600">{model.characterName}</p>
+                                    <p className="truncate text-xs font-semibold text-slate-600">{model.characterName}</p>
                                     <p className="truncate text-[11px] uppercase tracking-wide text-slate-500">{model.format} · {model.fileName}</p>
                                 </div>
                                 <span className={`shrink-0 text-xs ${model.available ? 'font-medium text-slate-500' : 'font-bold text-red-600'}`}>
@@ -2505,7 +2505,7 @@ const Settings: React.FC = () => {
             </> : <>
             {!cloudBackupConfig.enabled ? (
                 <div className="space-y-3 py-2">
-                    <p className="text-[11px] text-slate-500 leading-relaxed text-center">
+                    <p className="text-xs text-slate-500 leading-relaxed text-center text-balance">
                         将备份上传至你自己的云端，更换或遗失设备后仍可恢复。<br/>
                         大文件推荐 <b>GitHub</b>（自动分片上传）。
                     </p>
@@ -2517,7 +2517,7 @@ const Settings: React.FC = () => {
                             <span className="absolute top-1 right-1.5 text-[11px] bg-white/25 px-1.5 py-0.5 rounded-full font-bold">推荐</span>
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5"><path fillRule="evenodd" clipRule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.203 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0022 12.017C22 6.484 17.522 2 12 2z" /></svg>
                             <span>GitHub</span>
-                            <span className="text-[11px] opacity-80 font-normal">大文件自动分片</span>
+                            <span className="text-xs font-normal">大文件自动分片</span>
                         </button>
                         <button
                             onClick={() => { trackEvent('连接云端备份服务商', { provider: 'webdav' }); setShowCloudModal(true); }}
@@ -2525,7 +2525,7 @@ const Settings: React.FC = () => {
                         >
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M2.25 15a4.5 4.5 0 004.5 4.5H18a3.75 3.75 0 001.332-7.257 3 3 0 00-3.758-3.848 5.25 5.25 0 00-10.233 2.33A4.502 4.502 0 002.25 15z" /></svg>
                             <span>WebDAV</span>
-                            <span className="text-[11px] text-slate-500 font-normal">日本/NAS · 需网络代理工具</span>
+                            <span className="text-xs text-slate-500 font-normal">日本/NAS · 需网络代理工具</span>
                         </button>
                     </div>
                 </div>
@@ -2534,7 +2534,7 @@ const Settings: React.FC = () => {
                     <div className={`flex items-center justify-between rounded-xl px-3 py-2 bg-slate-100`}>
                         <div className="flex items-center gap-2">
                             <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse" />
-                            <span className="text-[11px] text-slate-600 font-medium">
+                            <span className="text-xs text-slate-600 font-medium">
                                 已连接 · {cloudBackupConfig.provider === 'github'
                                     ? `GitHub${cloudBackupConfig.githubOwner ? ` (@${cloudBackupConfig.githubOwner})` : ''}`
                                     : 'WebDAV'}
@@ -2570,7 +2570,7 @@ const Settings: React.FC = () => {
                         <>
                             <button
                                 onClick={switchToGithub}
-                                className="w-full py-2 bg-slate-100 text-slate-600 rounded-xl text-[11px] font-bold active:scale-95 transition-all flex items-center justify-center gap-2"
+                                className="w-full py-2 bg-slate-100 text-slate-600 rounded-xl text-xs font-bold active:scale-95 transition-all flex items-center justify-center gap-2"
                             >
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-3.5 h-3.5"><path fillRule="evenodd" clipRule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.203 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0022 12.017C22 6.484 17.522 2 12 2z" /></svg>
                                 <span>{cloudBackupConfig.githubToken ? '切换到 GitHub' : '使用 GitHub 备份（大文件自动分片）'}</span>
@@ -2594,7 +2594,7 @@ const Settings: React.FC = () => {
                         </p>
                     )}
 
-                    <p className="text-[11px] leading-relaxed text-slate-500" data-cloud-backup-amsg-note>
+                    <p className="text-xs leading-relaxed text-slate-500" data-cloud-backup-amsg-note>
                         个人云备份会包含主动消息 2.0 的后台连接、全局开关和角色设置，以及真实定位设置，无需额外勾选。恢复后，新设备的通知和定位权限仍需授权；备份请仅自己保管。
                     </p>
                     <div className="grid grid-cols-2 gap-2">
@@ -2604,7 +2604,7 @@ const Settings: React.FC = () => {
                         >
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4 text-slate-500"><path strokeLinecap="round" strokeLinejoin="round" d="M12 16.5V9.75m0 0l3 3m-3-3l-3 3M6.75 19.5a4.5 4.5 0 01-1.41-8.775 5.25 5.25 0 0110.233-2.33 3 3 0 013.758 3.848A3.752 3.752 0 0118 19.5H6.75z" /></svg>
                             <span>备份到云端</span>
-                            <span className="text-[11px] text-slate-500">(纯文字)</span>
+                            <span className="text-xs text-slate-500">(纯文字)</span>
                         </button>
                         <button
                             onClick={() => handleCloudBackup('full')}
@@ -2612,7 +2612,7 @@ const Settings: React.FC = () => {
                         >
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4 text-slate-500"><path strokeLinecap="round" strokeLinejoin="round" d="M12 16.5V9.75m0 0l3 3m-3-3l-3 3M6.75 19.5a4.5 4.5 0 01-1.41-8.775 5.25 5.25 0 0110.233-2.33 3 3 0 013.758 3.848A3.752 3.752 0 0118 19.5H6.75z" /></svg>
                             <span>备份到云端</span>
-                            <span className="text-[11px] text-slate-500">(完整)</span>
+                            <span className="text-xs text-slate-500">(完整)</span>
                         </button>
                     </div>
 
@@ -2792,7 +2792,7 @@ const Settings: React.FC = () => {
                   />
                 </div>
                 {visionStatusMsg && (
-                  <div className="text-[11px] text-center text-primary-text bg-primary/10 px-3 py-2 rounded-xl">{visionStatusMsg}</div>
+                  <div className="text-xs leading-relaxed text-center text-primary-text bg-primary/10 px-3 py-2 rounded-xl">{visionStatusMsg}</div>
                 )}
               </div>
             )}
@@ -2828,7 +2828,7 @@ const Settings: React.FC = () => {
                         <div className="group">
                             <label className={FIELD_LABEL_CLASS}>鱼声 Fish Audio Key</label>
                             <ApiSecretInput name="fish-api-key" value={localFishKey} onApply={next => { setLocalFishKey(next); commitOtherApisNow({ fishAudioApiKey: next }); }} placeholder="Fish Audio API Key（fish.audio 控制台签发）" className={`${FIELD_CLASS} font-mono`} />
-                            <p className={FIELD_HELP_CLASS}>在 <a href="https://fish.audio/zh-CN/developers/" target="_blank" rel="noopener noreferrer" className="text-primary-text hover:underline font-semibold">fish.audio 开发者页</a> 获取 Key（<span className="text-amber-700 font-medium">需网络代理工具</span>）。角色音色在「角色 → 语音」中填写 reference_id。静态网页环境会在合成时通过网络 Worker 转发 Key 与待合成文字，项目不主动留存。</p>
+                            <p className={FIELD_HELP_CLASS}>在 <a href="https://fish.audio/zh-CN/developers/" target="_blank" rel="noopener noreferrer" className="py-2.5 text-primary-text hover:underline font-semibold">fish.audio 开发者页</a> 获取 Key（<span className="text-amber-700 font-medium">需网络代理工具</span>）。角色音色在「角色 → 语音」中填写 reference_id。静态网页环境会在合成时通过网络 Worker 转发 Key 与待合成文字，项目不主动留存。</p>
 
                             <label className={`mt-3 ${FIELD_LABEL_CLASS}`}>鱼声模型</label>
                             <SettingsSelect label="鱼声模型" value={localFishModel} onChange={selectFishModel} options={[
@@ -2903,7 +2903,7 @@ const Settings: React.FC = () => {
                                 className={`${FIELD_CLASS} font-mono`}
                             />
                             <p className={FIELD_HELP_CLASS}>
-                                在 <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener noreferrer" className="text-primary-text hover:underline font-semibold">ElevenLabs API Keys</a> 创建。听写和角色语音共用此 Key，同时使用时请授权语音转文字和文字转语音。角色音色在「角色 → 语音」填写 Voice ID。网页端合成经项目代理转发，不写入服务端存储。
+                                在 <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener noreferrer" className="py-2.5 text-primary-text hover:underline font-semibold">ElevenLabs API Keys</a> 创建。听写和角色语音共用此 Key，同时使用时请授权语音转文字和文字转语音。角色音色在「角色 → 语音」填写 Voice ID。网页端合成经项目代理转发，不写入服务端存储。
                             </p>
 
                             <label className={`mt-3 ${FIELD_LABEL_CLASS}`}>ElevenLabs 模型</label>
@@ -2929,7 +2929,7 @@ const Settings: React.FC = () => {
                                         ['相似度', localElevenLabsSimilarityBoost, setLocalElevenLabsSimilarityBoost],
                                         ['风格强度', localElevenLabsStyle, setLocalElevenLabsStyle],
                                     ] as const).filter(([label]) => !isElevenLabsV4Model(localElevenLabsModel) || label !== '风格强度').map(([label, value, setter]) => (
-                                        <label key={label} className="text-[11px] text-slate-500">
+                                        <label key={label} className="text-xs text-slate-500">
                                             <span className="flex justify-between mb-1"><span>{label}</span><span className="font-mono">{value.toFixed(2)}</span></span>
                                             <input
                                                 type="range"
@@ -2944,7 +2944,7 @@ const Settings: React.FC = () => {
                                             />
                                         </label>
                                     ))}
-                                    {!isElevenLabsV4Model(localElevenLabsModel) && <div className="flex items-center justify-between gap-3 text-[11px] text-slate-500 sm:col-span-2">
+                                    {!isElevenLabsV4Model(localElevenLabsModel) && <div className="flex items-center justify-between gap-3 text-xs text-slate-500 sm:col-span-2">
                                         <span>Speaker Boost（更贴近原音色，可能增加少量延迟）</span>
                                         <Switch size="sm" aria-label="Speaker Boost" checked={localElevenLabsUseSpeakerBoost}
                                             onChange={next => { setLocalElevenLabsUseSpeakerBoost(next); commitOtherApisNow({ elevenLabsUseSpeakerBoost: next }); }} />
@@ -2981,10 +2981,10 @@ const Settings: React.FC = () => {
                                         >
                                             <ChoiceMark checked={active} />
                                             <span className="min-w-0 flex-1">
-                                                <span className={`block text-sm font-semibold ${configured ? 'text-slate-800' : 'text-slate-400'}`}>{opt.label}</span>
-                                                <span className={`block text-xs leading-relaxed ${configured ? 'text-slate-500' : 'text-slate-400'}`}>{opt.desc}</span>
+                                                <span className={`block text-sm font-semibold ${configured ? 'text-slate-800' : 'text-slate-500'}`}>{opt.label}</span>
+                                                <span className="block text-xs leading-relaxed text-slate-500">{opt.desc}</span>
                                             </span>
-                                            {!configured && !isDoubao && <span className="shrink-0 text-xs text-slate-400">未填 Key</span>}
+                                            {!configured && !isDoubao && <span className="shrink-0 text-xs text-slate-500">未填 Key</span>}
                                         </button>
                                         {isDoubao && (
                                             <button type="button" aria-label={`${doubaoSttOpen ? '收起' : '配置'} ${opt.label}`} aria-expanded={doubaoSttOpen}
@@ -3022,7 +3022,7 @@ const Settings: React.FC = () => {
                         <button
                             type="button"
                             onClick={() => setShowAceStepGuide(v => !v)}
-                            className="mb-1.5 text-xs font-semibold text-primary-text active:scale-95 transition-all flex items-center gap-1"
+                            className="relative before:absolute before:-inset-x-2 before:-top-3.5 before:-bottom-1.5 before:content-[''] mb-1.5 text-xs font-semibold text-primary-text active:scale-95 transition-all flex items-center gap-1"
                         >
                             {showAceStepGuide ? '收起' : '如何获取'}
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className={`w-3 h-3 transition-transform ${showAceStepGuide ? 'rotate-180' : ''}`}>
@@ -3185,7 +3185,7 @@ const Settings: React.FC = () => {
         {!showProxyConfig ? (
             <button
                 onClick={() => setShowProxyConfig(true)}
-                className="w-full text-center text-[11px] text-slate-400 hover:text-slate-500 py-1 transition-colors"
+                className="w-full text-center text-xs text-slate-500 hover:text-slate-600 py-1 transition-colors"
             >
                 · 自定义网络代理 ·
             </button>
@@ -3193,7 +3193,7 @@ const Settings: React.FC = () => {
             <section ref={proxyConfigSectionRef} className="scroll-mt-4 bg-white/60 rounded-2xl p-4 border border-slate-100">
                 <div className="flex items-center justify-between mb-2">
                     <h2 className="text-xs font-semibold text-slate-500">自定义网络代理 (Worker)</h2>
-                    <button onClick={() => { setShowProxyConfig(false); setProxyWorkerInput(getProxyWorkerUrl()); }} className="text-xs text-slate-500">收起</button>
+                    <button onClick={() => { setShowProxyConfig(false); setProxyWorkerInput(getProxyWorkerUrl()); }} className="relative before:absolute before:-inset-x-3 before:-inset-y-3 before:content-[''] text-xs text-slate-500">收起</button>
                 </div>
 
                 <div className="text-xs text-slate-600 bg-slate-50 rounded-xl px-3 py-2.5 mb-3 leading-relaxed">
@@ -3206,7 +3206,7 @@ const Settings: React.FC = () => {
                     <p className="mb-1.5 font-bold">部署自己的 Worker</p>
                     <ol className="space-y-1">
                         <li><b>1.</b> 在 Cloudflare 控制台进入 Workers &amp; Pages，新建一个 Worker。</li>
-                        <li><b>2.</b> 打开并复制完整的 <a href={PROXY_WORKER_SOURCE_URL} target="_blank" rel="noreferrer" className="font-bold underline underline-offset-2">worker/index.js 源码</a>，替换编辑器里的默认代码，然后部署。</li>
+                        <li><b>2.</b> 打开并复制完整的 <a href={PROXY_WORKER_SOURCE_URL} target="_blank" rel="noreferrer" className="py-2.5 font-bold underline underline-offset-2">worker/index.js 源码</a>，替换编辑器里的默认代码，然后部署。</li>
                         <li><b>3.</b> 复制部署得到的 <b>https://xxx.workers.dev</b> 地址，粘贴到下方并保存。</li>
                     </ol>
                 </div>
@@ -3377,7 +3377,7 @@ const Settings: React.FC = () => {
               <div className="bg-slate-50 rounded-xl p-3">
                   <p className="text-xs text-slate-600 leading-relaxed">
                       <b>快速上手 (InfiniCloud, 免费 20GB):</b><br/>
-                      1. 注册 <a href="https://infini-cloud.net/" target="_blank" rel="noopener noreferrer" className="text-primary-text underline font-bold">infini-cloud.net ↗</a>（邮箱验证）<br/>
+                      1. 注册 <a href="https://infini-cloud.net/" target="_blank" rel="noopener noreferrer" className="py-2.5 text-primary-text underline font-bold">infini-cloud.net ↗</a>（邮箱验证）<br/>
                       2. 登录后 <b>My Page</b> 最底 → 勾选 <b>Turn on Apps Connection</b><br/>
                       3. 顶栏 <b>Apps</b> → 复制 <b>WebDAV URL</b> / <b>Connection ID</b> / <b>Apps Password</b><br/>
                       4. 用户名填 <b>Connection ID</b>（不是邮箱），密码填 <b>Apps Password</b>
@@ -3411,7 +3411,7 @@ const Settings: React.FC = () => {
                   {cloudTesting ? '测试中...' : '测试连接'}
               </button>
               {cloudTestResult && (
-                  <p className={`text-[11px] text-center font-medium ${cloudTestResult.startsWith('✓') ? 'text-emerald-700' : 'text-red-600'}`}>{cloudTestResult}</p>
+                  <p className={`text-xs leading-relaxed text-center font-medium ${cloudTestResult.startsWith('✓') ? 'text-emerald-700' : 'text-red-600'}`}>{cloudTestResult}</p>
               )}
               {cloudBackupConfig.enabled && (
                   <button onClick={() => { trackEvent('关闭云端备份', { provider: cloudBackupConfig.provider === 'github' ? 'github' : 'webdav' }); updateCloudBackupConfig({ enabled: false }); setShowCloudModal(false); addToast('云端备份已关闭', 'info'); }} className="w-full py-2 text-xs text-red-600 font-medium">关闭云端备份</button>
@@ -3427,7 +3427,7 @@ const Settings: React.FC = () => {
       ) : undefined}>
           <div className="space-y-4 p-1">
               <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
-                  <p className="text-[11px] text-slate-700 leading-relaxed">
+                  <p className="text-xs text-slate-700 leading-relaxed">
                       <b>三步连接 GitHub：</b><br/>
                       ① 点击下方按钮，前往 GitHub 创建 Token<br/>
                       ② 复制 Token，返回并粘贴至下方输入框<br/>
@@ -3483,13 +3483,13 @@ const Settings: React.FC = () => {
                   {ghTesting ? '连接中...' : '③ 测试并连接'}
               </button>
               {ghTestResult && (
-                  <p className={`text-[11px] text-center font-medium ${ghTestResult.startsWith('✓') ? 'text-emerald-700' : 'text-red-600'}`}>
+                  <p className={`text-xs leading-relaxed text-center font-medium ${ghTestResult.startsWith('✓') ? 'text-emerald-700' : 'text-red-600'}`}>
                       {ghTestResult}
                   </p>
               )}
               {ghTestResult.startsWith('✓') && cloudBackupConfig.githubOwner && (
                   <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 space-y-1.5">
-                      <p className="text-[11px] text-emerald-800 font-medium">
+                      <p className="text-xs text-emerald-800 font-medium">
                           🎉 备份将上传至:
                       </p>
                       <a
@@ -3507,7 +3507,7 @@ const Settings: React.FC = () => {
 
               <button
                   onClick={() => { if (!ghShowAdvanced) trackEvent('展开 GitHub 高级选项'); setGhShowAdvanced(v => !v); }}
-                  className="w-full text-xs text-slate-500 underline-offset-2 hover:underline"
+                  className="relative before:absolute before:inset-x-0 before:-inset-y-2.5 before:content-[''] w-full text-xs text-slate-500 underline-offset-2 hover:underline"
               >
                   {ghShowAdvanced ? '收起高级选项 ▲' : '高级选项 ▼'}
               </button>
@@ -3524,7 +3524,7 @@ const Settings: React.FC = () => {
                           />
                           <p className={FIELD_HELP_CLASS}>不存在会自动创建为私有仓库。</p>
                       </div>
-                      <div className="flex items-center justify-between gap-3 text-[11px] text-slate-600">
+                      <div className="flex items-center justify-between gap-3 text-xs text-slate-600">
                           <span>应用内 Cloudflare 中转（与手机 / 电脑的网络代理工具无关）</span>
                           <Switch size="sm" aria-label="应用内 Cloudflare 中转" checked={ghUseProxy} onChange={next => handleGithubProxyToggle(next)} />
                       </div>
@@ -3563,14 +3563,14 @@ const Settings: React.FC = () => {
       <Modal isOpen={showCloudRestoreModal} title="从云端恢复" onClose={() => setShowCloudRestoreModal(false)}>
           <div className="space-y-2 p-1">
               {cloudBackupListState === 'loading' ? (
-                  <div className="text-center py-8"><p className="text-[11px] text-slate-500">正在加载云端备份列表...</p></div>
+                  <div className="text-center py-8"><p className="text-xs text-slate-500">正在加载云端备份列表...</p></div>
               ) : cloudBackupListState === 'error' ? (
                   <div className="text-center py-7 px-3 space-y-3">
-                      <p className="text-[11px] text-red-600 leading-relaxed">{cloudBackupListError || '获取云端备份列表失败'}</p>
-                      <button onClick={handleOpenCloudRestore} className="px-4 py-2 rounded-xl bg-primary-fill text-on-primary hover:bg-primary-fill-focus text-[11px] font-bold">重新加载</button>
+                      <p className="text-xs text-red-600 leading-relaxed">{cloudBackupListError || '获取云端备份列表失败'}</p>
+                      <button onClick={handleOpenCloudRestore} className="px-4 py-2 rounded-xl bg-primary-fill text-on-primary hover:bg-primary-fill-focus text-xs font-bold">重新加载</button>
                   </div>
               ) : cloudBackupListState === 'ready' && cloudBackupFiles.length === 0 ? (
-                  <div className="text-center py-8"><p className="text-[11px] text-slate-500">云端暂无备份</p></div>
+                  <div className="text-center py-8"><p className="text-xs text-slate-500">云端暂无备份</p></div>
               ) : (
                   <>
                       <p className="text-xs text-slate-500 mb-2">选择要恢复的备份文件:</p>
@@ -3578,7 +3578,7 @@ const Settings: React.FC = () => {
                           {cloudBackupFiles.map((file, i) => file.status === 'incomplete' ? (
                               <div key={file.href || i} className="w-full p-3 bg-amber-50/70 border border-amber-200 rounded-xl text-left">
                                   <div className="flex items-start justify-between gap-2">
-                                      <p className="text-[11px] text-slate-700 font-medium truncate">{file.name}</p>
+                                      <p className="text-xs text-slate-700 font-medium truncate">{file.name}</p>
                                       <span className="shrink-0 px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[11px] font-bold">上传未完成</span>
                                   </div>
                                   <p className="text-xs text-amber-700 mt-1 leading-relaxed">{file.statusMessage || '附件不完整，无法恢复'}</p>
@@ -3589,14 +3589,14 @@ const Settings: React.FC = () => {
                                               href={`https://github.com/${cloudBackupConfig.githubOwner}/${cloudBackupConfig.githubRepo || 'sully-backup'}/releases`}
                                               target="_blank"
                                               rel="noopener noreferrer"
-                                              className="text-xs text-amber-700 font-semibold hover:underline"
+                                              className="relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] text-xs text-amber-700 font-semibold hover:underline"
                                           >前往 GitHub 查看 ↗</a>
                                       )}
                                   </div>
                               </div>
                           ) : (
                               <button key={file.href || i} onClick={() => handleCloudRestore(file)} className="w-full p-3 bg-white border border-slate-200 rounded-xl text-left hover:bg-slate-50 transition-colors active:scale-[0.98]">
-                                  <p className="text-[11px] text-slate-700 font-medium truncate">{file.name}</p>
+                                  <p className="text-xs text-slate-700 font-medium truncate">{file.name}</p>
                                   <div className="flex items-center gap-3 mt-1">
                                       <span className="text-xs text-slate-500">{file.lastModified ? new Date(file.lastModified).toLocaleString('zh-CN') : '未知时间'}</span>
                                       <span className="text-xs text-slate-500">{file.size > 0 ? `${(file.size / 1024 / 1024).toFixed(1)} MB` : ''}</span>
@@ -3713,7 +3713,7 @@ const Settings: React.FC = () => {
                                           key={p.key}
                                           type="button"
                                           onClick={() => setRtNewsPlatforms(prev => prev.includes(p.key) ? prev.filter(k => k !== p.key) : [...prev, p.key])}
-                                          className={`text-[11px] px-2.5 py-1 rounded-full font-bold transition-colors active:scale-95 ${active ? 'bg-primary-fill text-on-primary' : 'bg-white/80 text-slate-500 border border-slate-200'}`}
+                                          className={`text-xs px-2.5 py-1 rounded-full font-bold transition-colors active:scale-95 ${active ? 'bg-primary-fill text-on-primary' : 'bg-white/80 text-slate-500 border border-slate-200'}`}
                                       >
                                           {p.label}
                                       </button>
@@ -3724,7 +3724,7 @@ const Settings: React.FC = () => {
                               <p className="text-xs text-red-600">未选择任何平台时，将使用 Brave / Hacker News。</p>
                           )}
                           <div className="border-t border-slate-200/50 pt-2 mt-1">
-                              <button type="button" aria-expanded={rtBraveOpen} onClick={() => setRtBraveOpen(open => !open)} className="w-full text-left text-xs font-bold text-slate-500 select-none flex items-center gap-1.5">
+                              <button type="button" aria-expanded={rtBraveOpen} onClick={() => setRtBraveOpen(open => !open)} className="relative before:absolute before:inset-x-0 before:-inset-y-2.5 before:content-[''] w-full text-left text-xs font-bold text-slate-500 select-none flex items-center gap-1.5">
                                   <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" aria-hidden="true" className={`w-3 h-3 text-slate-400 shrink-0 transition-transform ${rtBraveOpen ? 'rotate-180' : ''}`}><path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg>
                                   Brave Search（备用源 · <span className="text-red-600">不建议配置</span>）
                               </button>
@@ -3818,7 +3818,7 @@ const Settings: React.FC = () => {
                       </p>
                   )}
 
-                  <p className="text-[11px] text-slate-500 leading-relaxed">
+                  <p className="text-xs text-slate-500 leading-relaxed">
                       Key 仅保存在当前设备，并由设备直接连接 Firecrawl，不经过项目 Worker。请求明确关闭 Firecrawl 页面缓存；请勿分享需要登录的私密链接。
                   </p>
               </div>
@@ -3949,7 +3949,7 @@ const Settings: React.FC = () => {
                               <div className="flex items-center justify-between mb-1">
                                   <label className={FIELD_LABEL_CLASS}>小红书 Cookie</label>
                                   {rtXhsCookie.trim() && showRtXhsCookie ? (
-                                      <button type="button" onClick={() => setShowRtXhsCookie(false)} className="text-xs font-medium text-primary-text">
+                                      <button type="button" onClick={() => setShowRtXhsCookie(false)} className="relative before:absolute before:-inset-x-3 before:-top-3.5 before:-bottom-2.5 before:content-[''] text-xs font-medium text-primary-text">
                                           隐藏
                                       </button>
                                   ) : null}
@@ -3957,7 +3957,7 @@ const Settings: React.FC = () => {
                               {rtXhsCookie.trim() && !showRtXhsCookie ? (
                                   <div className={`${FIELD_CLASS} flex items-center justify-between`}>
                                       <span>已填写（{rtXhsCookie.trim().length} 字符，已隐藏防截屏泄露）</span>
-                                      <button type="button" onClick={() => setShowRtXhsCookie(true)} className="text-xs font-bold text-primary-text shrink-0 ml-2">显示 / 编辑</button>
+                                      <button type="button" onClick={() => setShowRtXhsCookie(true)} className="relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] text-xs font-bold text-primary-text shrink-0 ml-2">显示 / 编辑</button>
                                   </div>
                               ) : (
                                   <ApiTextarea
@@ -3988,11 +3988,11 @@ const Settings: React.FC = () => {
                               </div>
                           </div>
                           <div>
-                              <button type="button" onClick={() => { if (!rtXhsGuideOpen) trackEvent('展开获取 cookie 教程'); setRtXhsGuideOpen(v => !v); }} className="text-[11px] font-bold text-primary-text underline">📖 点击获取 cookie 教程 {rtXhsGuideOpen ? '▲' : '▼'}</button>
+                              <button type="button" onClick={() => { if (!rtXhsGuideOpen) trackEvent('展开获取 cookie 教程'); setRtXhsGuideOpen(v => !v); }} className="relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] text-xs font-bold text-primary-text underline">📖 点击获取 cookie 教程 {rtXhsGuideOpen ? '▲' : '▼'}</button>
                               {rtXhsGuideOpen && (
                                   <div className="mt-1 bg-white/70 rounded-lg p-2 space-y-1.5">
                                       <pre className="text-xs text-slate-600 whitespace-pre-wrap font-sans leading-relaxed">{XHS_COOKIE_GUIDE}</pre>
-                                      <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(XHS_COOKIE_GUIDE); trackEvent('复制 cookie 教程文本', { result: 'copied' }); addToast('教程已复制，可粘贴给其他 AI 咨询', 'success'); } catch { trackEvent('复制 cookie 教程文本', { result: 'clipboard-failed' }); addToast('复制失败，请长按手动选择', 'error'); } }} className="w-full py-1.5 bg-slate-100 text-slate-600 text-[11px] font-bold rounded-lg active:scale-95 transition-transform">复制教程</button>
+                                      <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(XHS_COOKIE_GUIDE); trackEvent('复制 cookie 教程文本', { result: 'copied' }); addToast('教程已复制，可粘贴给其他 AI 咨询', 'success'); } catch { trackEvent('复制 cookie 教程文本', { result: 'clipboard-failed' }); addToast('复制失败，请长按手动选择', 'error'); } }} className="w-full py-1.5 bg-slate-100 text-slate-600 text-xs font-bold rounded-lg active:scale-95 transition-transform">复制教程</button>
                                   </div>
                               )}
                           </div>
@@ -4064,7 +4064,7 @@ const Settings: React.FC = () => {
                               {mcdTesting ? '测试中…' : '测试连接'}
                           </button>
                           {mcdTestStatus && (
-                              <div className={`p-2 rounded-lg text-[11px] whitespace-pre-line leading-relaxed ${mcdTestStatus.startsWith('✅') ? 'bg-emerald-50 text-emerald-700' : mcdTestStatus.startsWith('❌') ? 'bg-red-50 text-red-600' : 'bg-slate-50 text-slate-600'}`}>
+                              <div className={`p-2 rounded-lg text-xs whitespace-pre-line leading-relaxed ${mcdTestStatus.startsWith('✅') ? 'bg-emerald-50 text-emerald-700' : mcdTestStatus.startsWith('❌') ? 'bg-red-50 text-red-600' : 'bg-slate-50 text-slate-600'}`}>
                                   {mcdTestStatus}
                               </div>
                           )}
@@ -4102,7 +4102,7 @@ const Settings: React.FC = () => {
                               {luckinTesting ? '测试中…' : '测试连接'}
                           </button>
                           {luckinTestStatus && (
-                              <div className={`p-2 rounded-lg text-[11px] whitespace-pre-line leading-relaxed ${luckinTestStatus.startsWith('✅') ? 'bg-emerald-50 text-emerald-700' : luckinTestStatus.startsWith('❌') ? 'bg-red-50 text-red-600' : 'bg-slate-50 text-slate-600'}`}>
+                              <div className={`p-2 rounded-lg text-xs whitespace-pre-line leading-relaxed ${luckinTestStatus.startsWith('✅') ? 'bg-emerald-50 text-emerald-700' : luckinTestStatus.startsWith('❌') ? 'bg-red-50 text-red-600' : 'bg-slate-50 text-slate-600'}`}>
                                   {luckinTestStatus}
                               </div>
                           )}

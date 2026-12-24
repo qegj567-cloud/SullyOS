@@ -131,7 +131,7 @@ export default function DialogueApiFields({
               if (await fetchModels() && version === pickerVersion.current) openPicker();
             }}
             disabled={isLoadingModels}
-            className="mt-1.5 mr-1 block ml-auto text-xs text-primary-text font-bold disabled:opacity-50"
+            className="relative before:absolute before:-inset-x-2 before:-top-1.5 before:-bottom-3.5 before:content-[''] mt-1.5 mr-1 block ml-auto text-xs text-primary-text font-bold disabled:opacity-50"
           >
             {isLoadingModels ? '正在拉取…' : '刷新模型列表'}
           </button>

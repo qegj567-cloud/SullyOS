@@ -89,7 +89,7 @@ function VideoApiFields({ config, domesticMiniMaxKey, overseasKey, save, begin }
 const CORS_HELP = '我想给 SullyOS 同行配置自己的视频转发地址。请先问我网页来源和视频服务商，再指导我在自己的 Cloudflare Worker 上部署。只转发到指定的官方 Chat Completions 端点，要求访问鉴权，限制来源、请求大小和频率。支持 OPTIONS 和 POST，允许 Authorization 和 Content-Type，拒绝重定向。保留请求中的 Base64 MP4 和模型参数，不存储或记录视频及 Key。不要让我把真实 Key 发到聊天里。最后告诉我在「视频理解 → 自配接口」填写哪个 Base URL 和模型 ID，并用内置样片验证。';
 
 function ExternalLink({ href, children }: { href: string; children: React.ReactNode }) {
-  return <a className="mt-1.5 mr-1 flex w-fit ml-auto items-center gap-1 text-xs text-primary-text font-bold" href={href} target="_blank" rel="noopener noreferrer">{children}<ArrowUpRight size={13} aria-hidden="true"/></a>;
+  return <a className="relative before:absolute before:-inset-x-2 before:-top-2 before:-bottom-2.5 before:content-[''] mt-1.5 mr-1 flex w-fit ml-auto items-center gap-1 text-xs text-primary-text font-bold" href={href} target="_blank" rel="noopener noreferrer">{children}<ArrowUpRight size={13} aria-hidden="true"/></a>;
 }
 
 export function CompanionVideoSettings({ api, initialProvider, saveVideoApi, onBeginTest }: {

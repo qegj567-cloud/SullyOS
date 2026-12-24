@@ -27,7 +27,7 @@ export const COLLABORATION_UI_THEME_CSS = `
 .collab-ui-root:where(:not(.collab-ui-sully)) .collab-session-title{font-size:14px;font-weight:650;color:var(--collab-ink)}
 .collab-ui-root:where(:not(.collab-ui-sully)) .collab-session-title:before{content:none}
 .collab-ui-root:where(:not(.collab-ui-sully)) .collab-session-dot{display:none}
-.collab-ui-root:where(:not(.collab-ui-sully)) .collab-header-meta{font-size:9px;color:var(--collab-muted)!important}
+.collab-ui-root:where(:not(.collab-ui-sully)) .collab-header-meta{font-size:10px;color:var(--collab-muted)!important}
 .collab-ui-root:where(:not(.collab-ui-sully)) .collab-ui-thread{padding-top:22px;background:var(--collab-bg)}
 .collab-ui-root:where(:not(.collab-ui-sully)) .collab-mode-picker{background:var(--collab-bg);color:var(--collab-ink);padding-top:44px}
 .collab-ui-root:where(:not(.collab-ui-sully)) .collab-mode-hero{gap:13px}

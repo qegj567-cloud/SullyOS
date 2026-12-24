@@ -1277,7 +1277,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
 
                 <div className="p-6 flex-1 overflow-y-auto no-scrollbar">
                     {allQuizzes.length === 0 ? (
-                        <div className="flex flex-col items-center justify-center h-full text-slate-400">
+                        <div className="flex flex-col items-center justify-center h-full text-slate-500">
                             <Notepad size={48} className="mb-4 text-slate-400" />
                             <span className="text-sm">还没有做过题哦</span>
                             <span className="text-xs mt-1">在自习室的课堂中点击「刷题」开始吧</span>
@@ -1292,16 +1292,16 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                                             <div className="text-xs text-slate-500 mt-0.5 truncate">{quiz.chapterTitle}</div>
                                             <div className="flex items-center gap-3 mt-2">
                                                 {quiz.status === 'graded' ? (
-                                                    <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${quiz.score === quiz.totalQuestions ? 'bg-emerald-100 text-emerald-600' : quiz.score >= quiz.totalQuestions * 0.6 ? 'bg-amber-100 text-amber-600' : 'bg-red-100 text-red-600'}`}>
+                                                    <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${quiz.score === quiz.totalQuestions ? 'bg-emerald-100 text-emerald-700' : quiz.score >= quiz.totalQuestions * 0.6 ? 'bg-amber-100 text-amber-800' : 'bg-red-100 text-red-700'}`}>
                                                         {quiz.score}/{quiz.totalQuestions}
                                                     </span>
                                                 ) : (
-                                                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-600">答题中</span>
+                                                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">答题中</span>
                                                 )}
-                                                <span className="text-[10px] text-slate-400">{new Date(quiz.createdAt).toLocaleDateString()}</span>
+                                                <span className="text-[11px] text-slate-500">{new Date(quiz.createdAt).toLocaleDateString()}</span>
                                             </div>
                                         </div>
-                                        <button onClick={(e) => { e.stopPropagation(); void confirmDeleteQuiz(quiz); }} aria-label="删除试卷" className="p-2 text-slate-300 hover:text-red-400 transition-colors">
+                                        <button onClick={(e) => { e.stopPropagation(); void confirmDeleteQuiz(quiz); }} aria-label="删除试卷" className="relative before:absolute before:-inset-0.5 before:content-[''] p-2 text-slate-500 hover:text-red-400 transition-colors">
                                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" /></svg>
                                         </button>
                                     </div>
@@ -1358,7 +1358,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                                             const isUserPick = q.userAnswer?.toUpperCase() === optLetter.toUpperCase();
                                             const isCorrectOpt = q.answer.toUpperCase() === optLetter.toUpperCase();
                                             return (
-                                                <div key={oi} className={`text-xs px-2 py-1 rounded ${isCorrectOpt ? 'text-emerald-300 bg-emerald-500/10' : isUserPick && !q.isCorrect ? 'text-red-300 bg-red-500/10' : 'text-white/50'}`}>
+                                                <div key={oi} className={`text-xs px-2 py-1 rounded ${isCorrectOpt ? 'text-emerald-300 bg-emerald-500/10' : isUserPick && !q.isCorrect ? 'text-red-300 bg-red-500/10' : 'text-white/70'}`}>
                                                     {opt} {isCorrectOpt && !q.isCorrect && '← 正确答案'} {isUserPick && !q.isCorrect && '← 你的选择'}
                                                 </div>
                                             );
@@ -1371,14 +1371,14 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                                         {!q.isCorrect && <div className="text-emerald-300">正确答案: {quizAnswerLabel(q, q.answer)}</div>}
                                     </div>
                                 )}
-                                {q.explanation && <div className="ml-6 text-[10px] text-white/40 mt-1">解析: {q.explanation}</div>}
+                                {q.explanation && <div className="ml-6 text-xs text-white/70 mt-1">解析: {q.explanation}</div>}
 
                                 {/* Existing Notes */}
                                 {q.notes && q.notes.length > 0 && (
                                     <div className="ml-6 mt-3 space-y-2">
                                         {q.notes.map((note, ni) => (
                                             <div key={ni} className="bg-white/5 rounded-xl p-3 border border-white/5">
-                                                <div className="text-[10px] text-amber-400 font-bold mb-1">Q: {note.question}</div>
+                                                <div className="text-xs text-amber-400 font-bold mb-1">Q: {note.question}</div>
                                                 <div className="text-xs text-white/70 leading-relaxed">
                                                     <BlackboardRenderer text={note.answer} katexRenderer={katexRenderer} />
                                                 </div>
@@ -1403,12 +1403,12 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                                             {!followUpGen.running && (
                                                 <>
                                                     <button onClick={() => handleFollowUp(q.id)} disabled={!followUpInput.trim()} className="min-h-[40px] min-w-[40px] shrink-0 text-amber-400 text-xs font-bold px-2 hover:bg-white/5 rounded disabled:opacity-30">发送</button>
-                                                    <button onClick={() => { setAskingQuestionId(''); setFollowUpInput(''); followUpDrafts.delete(viewQuiz.id); followUpGen.dismiss(); }} className="min-h-[40px] min-w-[40px] shrink-0 text-white/30 text-xs px-1">取消</button>
+                                                    <button onClick={() => { setAskingQuestionId(''); setFollowUpInput(''); followUpDrafts.delete(viewQuiz.id); followUpGen.dismiss(); }} className="min-h-[40px] min-w-[40px] shrink-0 text-white/70 text-xs px-1">取消</button>
                                                 </>
                                             )}
                                         </div>
                                     ) : (
-                                        <button onClick={() => setAskingQuestionId(q.id)} disabled={followUpGen.running} className="text-[10px] text-amber-400/70 hover:text-amber-400 transition-colors flex items-center gap-1 disabled:opacity-40">
+                                        <button onClick={() => setAskingQuestionId(q.id)} disabled={followUpGen.running} className="min-h-[40px] text-xs text-amber-400 hover:text-amber-400 transition-colors flex items-center gap-1 disabled:opacity-40">
                                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-3 h-3"><path strokeLinecap="round" strokeLinejoin="round" d="M8.625 12a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H8.25m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H12m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 0 1-2.555-.337A5.972 5.972 0 0 1 5.41 20.97a5.969 5.969 0 0 1-.474-.065 4.48 4.48 0 0 0 .978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25Z" /></svg>
                                             追问
                                         </button>
@@ -1467,7 +1467,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                                 setMode('classroom');
                             }} className="text-slate-600" />
                             <span className="font-bold text-slate-800 text-sm tracking-wide">{quizSession?.chapterTitle || '做题中'}</span>
-                            <div className="text-xs text-slate-400 font-bold">
+                            <div className="text-xs text-slate-500 font-bold">
                                 {Object.keys(quizUserAnswers).length}/{quizSession?.questions.length || 0}
                             </div>
                         </div>
@@ -1479,7 +1479,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                     <div className="flex-1 flex flex-col items-center justify-center gap-4 p-6">
                         {quizGen.running && selectedChar && <TokenImg value={selectedChar.avatar} className="w-14 h-14 rounded-full object-cover" />}
                         <GenerationStatus generation={quizGen} onRetry={() => { void generateQuiz(); }} className="w-full max-w-sm" />
-                        {!quizGen.running && !quizGen.failure && !isRefreshing && <span className="text-sm text-slate-400">试题未生成，请返回课堂重新出题。</span>}
+                        {!quizGen.running && !quizGen.failure && !isRefreshing && <span className="text-sm text-slate-500">试题未生成，请返回课堂重新出题。</span>}
                     </div>
                 ) : quizLoading ? (
                     <div className="flex-1 flex flex-col items-center justify-center gap-4">
@@ -1488,7 +1488,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                         {selectedChar && (
                             <div className="flex items-center gap-2 mt-2">
                                 <TokenImg value={selectedChar.avatar} className="w-8 h-8 rounded-full object-cover" />
-                                <span className="text-xs text-slate-400">{selectedChar.name} {quizLoading}</span>
+                                <span className="text-xs text-slate-500">{selectedChar.name} {quizLoading}</span>
                             </div>
                         )}
                     </div>
@@ -1588,43 +1588,43 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                 <div className="p-6 flex-1 overflow-y-auto no-scrollbar">
                     {/* Character Selector */}
                     <div className="mb-8">
-                        <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">当前助教</h3>
+                        <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-3">当前助教</h3>
                         {/* 分组筛选（没建分组时不渲染），横向头像列表太挤，单独放一行 */}
                         <CharacterGroupFilterBar characters={characters} groups={characterGroups}
                             value={tutorGroupId} onChange={setTutorGroupId} className="mb-3" />
                         <div className="flex gap-4 overflow-x-auto pb-2 no-scrollbar">
                             {filterCharactersByGroup(characters, characterGroups, tutorGroupId).map(c => (
-                                <div key={c.id} onClick={() => setSelectedChar(c)} className={`flex flex-col items-center gap-2 cursor-pointer transition-opacity ${selectedChar?.id === c.id ? 'opacity-100' : 'opacity-50'}`}>
-                                    <div className={`w-14 h-14 rounded-full p-[2px] ${selectedChar?.id === c.id ? 'border-2 border-emerald-500' : 'border border-slate-200'}`}>
+                                <div key={c.id} onClick={() => setSelectedChar(c)} className="flex flex-col items-center gap-2 cursor-pointer">
+                                    <div className={`w-14 h-14 rounded-full p-[2px] transition-opacity ${selectedChar?.id === c.id ? 'border-2 border-emerald-500' : 'border border-slate-200 opacity-50'}`}>
                                         <TokenImg value={c.avatar} className="w-full h-full rounded-full object-cover" />
                                     </div>
-                                    <span className="text-[10px] font-bold text-slate-600">{c.name}</span>
+                                    <span className="text-[11px] font-bold text-slate-600">{c.name}</span>
                                 </div>
                             ))}
                         </div>
                     </div>
 
-                    <h3 className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">我的课程</h3>
+                    <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-3">我的课程</h3>
                     
                     <GenerationStatus generation={curriculumGen} onRetry={() => { void confirmImport(); }} layout="inline" className="mb-3" />
                     <div className="grid grid-cols-2 gap-4">
-                        <button disabled={curriculumGen.running} onClick={() => tempPdfData ? setShowImportModal(true) : fileInputRef.current?.click()} className="aspect-[3/4] rounded-r-xl rounded-l-sm border-2 border-dashed border-slate-300 flex flex-col items-center justify-center gap-2 text-slate-400 hover:border-emerald-400 hover:text-emerald-500 transition-colors bg-white">
+                        <button disabled={curriculumGen.running} onClick={() => tempPdfData ? setShowImportModal(true) : fileInputRef.current?.click()} className="aspect-[3/4] rounded-r-xl rounded-l-sm border-2 border-dashed border-slate-300 flex flex-col items-center justify-center gap-2 text-slate-500 hover:border-emerald-400 hover:text-emerald-500 transition-colors bg-white">
                             {isProcessing ? (
                                 <div className="text-center px-2">
                                     <div className="w-6 h-6 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto mb-2"></div>
-                                    <span className="text-[10px]">{processStatus}</span>
+                                    <span className="text-xs text-slate-500">{processStatus}</span>
                                 </div>
                             ) : tempPdfData ? (
                                 <>
                                     <span className="text-3xl">+</span>
                                     <span className="text-xs font-bold">{curriculumGen.running ? '正在导入' : '继续导入'}</span>
-                                    <span className="px-3 text-center text-[10px] leading-relaxed line-clamp-2">{tempPdfData.name}</span>
+                                    <span className="px-3 text-center text-[11px] text-slate-500 leading-relaxed line-clamp-2">{tempPdfData.name}</span>
                                 </>
                             ) : (
                                 <>
                                     <span className="text-3xl">+</span>
                                     <span className="text-xs font-bold">导入学习资料</span>
-                                    <span className="px-3 text-center text-[10px] leading-relaxed">支持 PDF，让角色陪你讲解、练习</span>
+                                    <span className="px-3 text-center text-xs text-slate-500 leading-relaxed">支持 PDF，让角色陪你讲解、练习</span>
                                 </>
                             )}
                         </button>
@@ -1638,7 +1638,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                                 <div className="p-4 flex flex-col h-full text-white relative z-10">
                                     <div className="flex-1 pr-5 font-serif font-bold text-lg leading-tight line-clamp-3 drop-shadow-md">{course.title}</div>
                                     <div className="mt-2">
-                                        <div className="text-[10px] font-bold opacity-80 mb-1">进度 {course.totalProgress}%</div>
+                                        <div className="text-[11px] font-bold opacity-80 mb-1">进度 {course.totalProgress}%</div>
                                         <div className="h-1 bg-white/30 rounded-full overflow-hidden">
                                             <div className="h-full bg-white transition-all duration-500" style={{ width: `${course.totalProgress}%` }}></div>
                                         </div>
@@ -1647,7 +1647,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                                 <button 
                                     onClick={(e) => void requestDeleteCourse(e, course)}
                                     aria-label="删除课程"
-                                    className="absolute top-2 right-2 bg-black/20 hover:bg-red-500 text-white w-7 h-7 rounded-full flex items-center justify-center backdrop-blur-md transition-all z-20"
+                                    className="before:absolute before:-inset-1.5 before:content-[''] absolute top-2 right-2 bg-black/20 hover:bg-red-500 text-white w-7 h-7 rounded-full flex items-center justify-center backdrop-blur-md transition-all z-20"
                                 >
                                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
                                 </button>
@@ -1664,7 +1664,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                         </div>
                         {tutorPresets.length > 0 && (
                             <div>
-                                <label className="text-[10px] font-bold text-slate-400 uppercase mb-2 block">选择预设提示词</label>
+                                <label className="text-xs font-bold text-slate-500 uppercase mb-2 block">选择预设提示词</label>
                                 <div className="flex flex-wrap gap-2">
                                     {tutorPresets.map(p => (
                                         <button key={p.id} onClick={() => setImportPreference(p.prompt)} className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${importPreference === p.prompt ? 'bg-emerald-500 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>
@@ -1675,7 +1675,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                             </div>
                         )}
                         <div>
-                            <label className="text-[10px] font-bold text-slate-400 uppercase mb-2 block">AI 助教偏好 (Preferences)</label>
+                            <label className="text-xs font-bold text-slate-500 uppercase mb-2 block">AI 助教偏好 (Preferences)</label>
                             <textarea
                                 value={importPreference}
                                 onChange={e => setImportPreference(e.target.value)}
@@ -1715,12 +1715,12 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                                         <div key={p.id} className="bg-slate-50 rounded-xl p-3 flex items-start gap-2">
                                             <div className="flex-1 min-w-0">
                                                 <div className="text-sm font-bold text-slate-700">{p.name}</div>
-                                                <div className="text-xs text-slate-400 truncate">{p.prompt}</div>
+                                                <div className="text-xs text-slate-500 truncate">{p.prompt}</div>
                                             </div>
-                                            <button onClick={() => { setEditingPreset(p); setPresetName(p.name); setPresetPrompt(p.prompt); }} className="text-slate-400 hover:text-emerald-500 shrink-0 p-1">
+                                            <button onClick={() => { setEditingPreset(p); setPresetName(p.name); setPresetPrompt(p.prompt); }} className="relative before:absolute before:-inset-y-2 before:-left-3 before:-right-1 before:content-[''] text-slate-500 hover:text-emerald-500 shrink-0 p-1">
                                                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L6.832 19.82a4.5 4.5 0 0 1-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 0 1 1.13-1.897L16.863 4.487Z" /></svg>
                                             </button>
-                                            <button onClick={() => deletePreset(p.id)} className="text-slate-400 hover:text-red-500 shrink-0 p-1">
+                                            <button onClick={() => deletePreset(p.id)} className="relative before:absolute before:-inset-y-2 before:-left-1 before:-right-3 before:content-[''] text-slate-500 hover:text-red-500 shrink-0 p-1">
                                                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>
                                             </button>
                                         </div>
@@ -1734,7 +1734,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                                     {editingPreset ? '更新预设' : '添加预设'}
                                 </button>
                                 {editingPreset && (
-                                    <button onClick={() => { setEditingPreset(null); setPresetName(''); setPresetPrompt(''); }} className="w-full py-2 text-slate-400 text-xs">取消编辑</button>
+                                    <button onClick={() => { setEditingPreset(null); setPresetName(''); setPresetPrompt(''); }} className="w-full py-3 text-slate-600 text-xs">取消编辑</button>
                                 )}
                             </div>
                         </div>
@@ -1759,7 +1759,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
             <div className="absolute top-0 left-0 w-full pl-[calc(1rem+var(--safe-left,0px))] pr-[calc(1rem+var(--safe-right,0px))] pb-4 flex justify-between z-30 bg-gradient-to-b from-[#2b2b2b] from-80% to-transparent pointer-events-none" data-statusbar-tone="light" style={{ paddingTop: 'max(1rem, var(--chrome-top))' }}>
                 <BackButton onClick={() => setMode('bookshelf')} className="text-white/80 hover:text-white pointer-events-auto" />
                 <div className="flex gap-2">
-                    <div onClick={() => { trackEvent('打开章节目录'); setShowChapterMenu(true); }} className="bg-black/30 text-white/90 px-4 py-1.5 rounded-full backdrop-blur-md text-xs font-bold border border-white/10 shadow-sm pointer-events-auto cursor-pointer flex items-center gap-2 hover:bg-black/50">
+                    <div onClick={() => { trackEvent('打开章节目录'); setShowChapterMenu(true); }} className="relative before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-[''] bg-black/30 text-white/90 px-4 py-1.5 rounded-full backdrop-blur-md text-xs font-bold border border-white/10 shadow-sm pointer-events-auto cursor-pointer flex items-center gap-2 hover:bg-black/50">
                         <span className="truncate max-w-[150px]">{activeCourse?.chapters[activeCourse.currentChapterIndex]?.title}</span>
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-3 h-3"><path strokeLinecap="round" strokeLinejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" /></svg>
                     </div>
@@ -1801,7 +1801,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                     {!hasLecture && !currentText && <GenerationStatus generation={teachGen} onRetry={teachCurrent} tone="dark" className="mt-4" />}
                     {!hasLecture && !currentText && !teachGen.running && !teachGen.failure && !isRefreshing && (
                         <div className="mt-8 text-center">
-                            <p className="text-sm text-white/50">本章讲义尚未生成。</p>
+                            <p className="text-sm text-white/60">本章讲义尚未生成。</p>
                             <button onClick={teachCurrent} className="mt-3 min-h-[44px] rounded-2xl bg-emerald-600 px-5 text-sm font-bold text-white active:scale-95 transition-transform">生成讲义</button>
                         </div>
                     )}
@@ -1835,7 +1835,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                 <GenerationStatus generation={quizGen} onRetry={() => { void generateQuiz(); }} layout="inline" tone="dark" className="mb-3" />
                 <div className="flex gap-3">
                     {teachGen.running || askGen.running ? null : isTyping ? (
-                        <div className="w-full h-12 flex items-center justify-center text-white/50 text-sm animate-pulse font-mono tracking-widest">
+                        <div className="w-full h-12 flex items-center justify-center text-white/60 text-sm animate-pulse font-mono tracking-widest">
                             LECTURING...
                         </div>
                     ) : classroomState === 'finished' ? (
@@ -1886,7 +1886,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                     </div>
 
                     <div>
-                        <label className="text-[10px] font-bold text-slate-400 uppercase mb-2 block">题型选择</label>
+                        <label className="text-xs font-bold text-slate-500 uppercase mb-2 block">题型选择</label>
                         <div className="flex flex-wrap gap-2">
                             {([['choice', '选择题'], ['true_false', '判断题'], ['fill_blank', '填空题']] as const).map(([val, label]) => {
                                 const isOn = quizTypes.includes(val);
@@ -1900,9 +1900,9 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                     </div>
 
                     <div>
-                        <label className="text-[10px] font-bold text-slate-400 uppercase mb-2 block">题目数量: {quizCount}</label>
+                        <label className="text-xs font-bold text-slate-500 uppercase mb-2 block">题目数量: {quizCount}</label>
                         <input type="range" min={3} max={15} value={quizCount} onChange={e => setQuizCount(Number(e.target.value))} className="w-full accent-amber-500" />
-                        <div className="flex justify-between text-[10px] text-slate-400 mt-1">
+                        <div className="flex justify-between text-[11px] text-slate-500 mt-1">
                             <span>3题</span><span>15题</span>
                         </div>
                     </div>

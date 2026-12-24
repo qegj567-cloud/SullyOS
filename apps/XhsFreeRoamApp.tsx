@@ -44,9 +44,9 @@ const ActionIcon: React.FC<{ type: string; className?: string }> = ({ type, clas
 };
 
 const RESULT_COLORS: Record<string, string> = {
-    success: 'text-emerald-600 bg-emerald-50',
-    failed: 'text-red-500 bg-red-50',
-    skipped: 'text-slate-400 bg-slate-50',
+    success: 'text-emerald-700 bg-emerald-50',
+    failed: 'text-red-700 bg-red-50',
+    skipped: 'text-slate-500 bg-slate-50',
 };
 
 const XhsFreeRoamApp: React.FC = () => {
@@ -213,7 +213,7 @@ const XhsFreeRoamApp: React.FC = () => {
             <div className="fixed inset-0 z-50 bg-black/30" onClick={() => setShowCharPicker(false)}>
                 <div className="absolute top-14 left-[max(1rem,var(--safe-left,0px))] right-[max(1rem,var(--safe-right,0px))] bg-white rounded-2xl shadow-xl border border-slate-100 overflow-hidden animate-fade-in" onClick={e => e.stopPropagation()}>
                     <div className="p-3 border-b border-slate-50">
-                        <p className="text-xs font-bold text-slate-400">选择角色</p>
+                        <p className="text-xs font-bold text-slate-500">选择角色</p>
                         {/* 分组筛选（没建分组时不渲染），白底下拉走浅色 */}
                         <CharacterGroupFilterBar characters={characters} groups={characterGroups}
                             value={pickerGroupId} onChange={setPickerGroupId} className="mt-2" />
@@ -233,7 +233,7 @@ const XhsFreeRoamApp: React.FC = () => {
                                 )}
                                 <div className="flex-1 min-w-0">
                                     <p className="text-sm font-medium text-slate-800 truncate">{c.name}</p>
-                                    {c.description && <p className="text-[10px] text-slate-400 truncate">{c.description}</p>}
+                                    {c.description && <p className="text-[11px] text-slate-500 truncate">{c.description}</p>}
                                 </div>
                                 {c.id === selectedCharId && (
                                     <div className="w-2 h-2 rounded-full bg-rose-400" />
@@ -276,40 +276,40 @@ const XhsFreeRoamApp: React.FC = () => {
                         <div className="flex items-center gap-2">
                             <ActionIcon type={a.actionType} className="w-5 h-5 inline-block" />
                             <span className="font-bold text-slate-800">{ACTION_LABELS[a.actionType] || a.actionType}</span>
-                            <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${RESULT_COLORS[a.result]}`}>{a.result}</span>
+                            <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${RESULT_COLORS[a.result]}`}>{a.result}</span>
                         </div>
-                        <span className="text-xs text-slate-400">{formatTime(a.timestamp)}</span>
+                        <span className="text-xs text-slate-500">{formatTime(a.timestamp)}</span>
                     </div>
 
                     {/* Thinking */}
                     <div className="bg-violet-50 rounded-2xl p-3">
-                        <p className="text-[10px] font-bold text-violet-400 mb-1">内心想法</p>
+                        <p className="text-[11px] font-bold text-violet-600 mb-1">内心想法</p>
                         <p className="text-xs text-violet-700 leading-relaxed">{a.thinking}</p>
                     </div>
 
                     {/* Content details */}
                     {a.content.title && (
                         <div className="bg-slate-50 rounded-2xl p-3">
-                            <p className="text-[10px] font-bold text-slate-400 mb-1">标题</p>
+                            <p className="text-[11px] font-bold text-slate-500 mb-1">标题</p>
                             <p className="text-sm text-slate-800 font-medium">{a.content.title}</p>
                         </div>
                     )}
                     {a.content.body && (
                         <div className="bg-slate-50 rounded-2xl p-3">
-                            <p className="text-[10px] font-bold text-slate-400 mb-1">正文</p>
+                            <p className="text-[11px] font-bold text-slate-500 mb-1">正文</p>
                             <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-wrap">{a.content.body}</p>
                         </div>
                     )}
                     {a.content.tags && a.content.tags.length > 0 && (
                         <div className="flex flex-wrap gap-1.5">
                             {a.content.tags.map((t, i) => (
-                                <span key={i} className="px-2 py-0.5 bg-red-50 text-red-500 text-[10px] rounded-full">#{t}</span>
+                                <span key={i} className="px-2 py-0.5 bg-red-50 text-red-700 text-[11px] rounded-full">#{t}</span>
                             ))}
                         </div>
                     )}
                     {a.content.keyword && (
                         <div className="bg-blue-50 rounded-2xl p-3">
-                            <p className="text-[10px] font-bold text-blue-400 mb-1">搜索关键词</p>
+                            <p className="text-[11px] font-bold text-blue-600 mb-1">搜索关键词</p>
                             <p className="text-sm text-blue-700">{a.content.keyword}</p>
                         </div>
                     )}
@@ -317,12 +317,12 @@ const XhsFreeRoamApp: React.FC = () => {
                     {/* Viewed notes */}
                     {a.content.notesViewed && a.content.notesViewed.length > 0 && (
                         <div className="space-y-1.5">
-                            <p className="text-[10px] font-bold text-slate-400">浏览过的帖子</p>
+                            <p className="text-[11px] font-bold text-slate-500">浏览过的帖子</p>
                             {a.content.notesViewed.map((n, i) => (
                                 <div key={i} className="bg-white border border-slate-100 rounded-xl p-2.5">
                                     <p className="text-xs font-medium text-slate-700">{n.title}</p>
-                                    <p className="text-[10px] text-slate-400 mt-0.5">by {n.author} · {n.likes} likes</p>
-                                    {n.desc && <p className="text-[10px] text-slate-500 mt-1 line-clamp-2">{n.desc}</p>}
+                                    <p className="text-[11px] text-slate-500 mt-0.5">by {n.author} · {n.likes} likes</p>
+                                    {n.desc && <p className="text-[11px] text-slate-500 mt-1 line-clamp-2">{n.desc}</p>}
                                 </div>
                             ))}
                         </div>
@@ -331,11 +331,11 @@ const XhsFreeRoamApp: React.FC = () => {
                     {/* Saved topics */}
                     {a.content.savedTopics && a.content.savedTopics.length > 0 && (
                         <div className="space-y-1.5">
-                            <p className="text-[10px] font-bold text-amber-500">保存的话题</p>
+                            <p className="text-[11px] font-bold text-amber-700">保存的话题</p>
                             {a.content.savedTopics.map((t, i) => (
                                 <div key={i} className="bg-amber-50 border border-amber-100 rounded-xl p-2.5">
                                     <p className="text-xs font-medium text-amber-800">{t.title}</p>
-                                    <p className="text-[10px] text-amber-600 mt-0.5">{t.desc}</p>
+                                    <p className="text-[11px] text-amber-700 mt-0.5">{t.desc}</p>
                                 </div>
                             ))}
                         </div>
@@ -344,16 +344,16 @@ const XhsFreeRoamApp: React.FC = () => {
                     {/* Comment */}
                     {a.content.commentText && (
                         <div className="bg-green-50 rounded-2xl p-3">
-                            <p className="text-[10px] font-bold text-green-500 mb-1">评论内容</p>
+                            <p className="text-[11px] font-bold text-green-700 mb-1">评论内容</p>
                             <p className="text-xs text-green-700">{a.content.commentText}</p>
                             {a.content.commentTarget && (
-                                <p className="text-[10px] text-green-500 mt-1">对「{a.content.commentTarget.title}」的评论</p>
+                                <p className="text-[11px] text-green-700 mt-1">对「{a.content.commentTarget.title}」的评论</p>
                             )}
                         </div>
                     )}
 
                     {a.resultMessage && (
-                        <p className="text-[10px] text-slate-400 text-center">{a.resultMessage}</p>
+                        <p className="text-xs text-slate-500 text-center">{a.resultMessage}</p>
                     )}
 
                     {/* Delete single activity */}
@@ -373,7 +373,7 @@ const XhsFreeRoamApp: React.FC = () => {
                                 }
                             });
                         }}
-                        className="w-full py-2.5 rounded-xl text-xs font-medium text-red-400 bg-red-50 active:bg-red-100 transition-colors"
+                        className="w-full py-3 rounded-xl text-xs font-medium text-red-700 bg-red-50 active:bg-red-100 transition-colors"
                     >
                         删除此条记录
                     </button>
@@ -394,27 +394,27 @@ const XhsFreeRoamApp: React.FC = () => {
                 <div className="w-full max-w-lg bg-white rounded-t-3xl px-5 pt-5 pb-6 max-h-[78vh] overflow-y-auto animate-slide-up" onClick={e => e.stopPropagation()}>
                     <div className="flex items-start justify-between gap-4">
                         <div className="min-w-0">
-                            <p className="text-[10px] font-bold tracking-[0.16em] text-rose-400 uppercase">{char?.name}的笔记</p>
+                            <p className="text-[11px] font-bold tracking-[0.16em] text-rose-600 uppercase">{char?.name}的笔记</p>
                             <h2 className="text-lg font-bold text-slate-900 mt-1 leading-snug">{post.title || '无标题'}</h2>
                         </div>
-                        <button onClick={() => setShowOwnedPost(null)} className="text-xs text-slate-400 px-2 py-1 active:text-slate-700">关闭</button>
+                        <button onClick={() => setShowOwnedPost(null)} className="relative before:absolute before:content-[''] before:-inset-y-2 before:inset-x-0 text-xs text-slate-500 px-2 py-1 active:text-slate-700">关闭</button>
                     </div>
 
                     <p className="text-sm text-slate-600 leading-7 whitespace-pre-wrap mt-5">{post.body || '（无正文）'}</p>
 
                     {post.tags && post.tags.length > 0 && (
                         <div className="flex flex-wrap gap-2 mt-4">
-                            {post.tags.map(tag => <span key={tag} className="text-xs text-rose-500">#{tag}</span>)}
+                            {post.tags.map(tag => <span key={tag} className="text-xs text-rose-600">#{tag}</span>)}
                         </div>
                     )}
 
                     <div className="grid grid-cols-3 gap-4 border-y border-slate-100 py-4 mt-6 text-center">
-                        <div><p className="text-base font-bold text-slate-800">{post.likes || 0}</p><p className="text-[10px] text-slate-400">赞</p></div>
-                        <div><p className="text-base font-bold text-slate-800">{post.collects || 0}</p><p className="text-[10px] text-slate-400">收藏</p></div>
-                        <div><p className="text-base font-bold text-slate-800">{post.commentCount || 0}</p><p className="text-[10px] text-slate-400">评论</p></div>
+                        <div><p className="text-base font-bold text-slate-800">{post.likes || 0}</p><p className="text-[11px] text-slate-500">赞</p></div>
+                        <div><p className="text-base font-bold text-slate-800">{post.collects || 0}</p><p className="text-[11px] text-slate-500">收藏</p></div>
+                        <div><p className="text-base font-bold text-slate-800">{post.commentCount || 0}</p><p className="text-[11px] text-slate-500">评论</p></div>
                     </div>
 
-                    <div className="mt-4 space-y-1 text-[10px] text-slate-400">
+                    <div className="mt-4 space-y-1 text-[11px] text-slate-500">
                         <p>发布于 {new Date(post.publishedAt).toLocaleString()}</p>
                         <p className="break-all">笔记编号：<span className="font-mono">{post.noteId}</span></p>
                     </div>
@@ -436,9 +436,9 @@ const XhsFreeRoamApp: React.FC = () => {
                         <div className="flex items-start justify-between gap-4">
                             <div>
                                 <h2 className="text-base font-bold text-slate-900">认领旧帖子</h2>
-                                <p className="text-[11px] text-slate-500 mt-1">从共享真实账号中，选择由{char?.name || '该角色'}发布的帖子。</p>
+                                <p className="text-xs text-slate-500 mt-1">从共享真实账号中，选择由{char?.name || '该角色'}发布的帖子。</p>
                             </div>
-                            <button onClick={() => setShowClaimPicker(false)} className="text-xs text-slate-400 px-2 py-1 active:text-slate-700">关闭</button>
+                            <button onClick={() => setShowClaimPicker(false)} className="relative before:absolute before:content-[''] before:-inset-y-2 before:inset-x-0 text-xs text-slate-500 px-2 py-1 active:text-slate-700">关闭</button>
                         </div>
                     </div>
 
@@ -446,18 +446,18 @@ const XhsFreeRoamApp: React.FC = () => {
                         {claimCandidates.length === 0 ? (
                             <div className="px-6 py-14 text-center">
                                 <p className="text-sm font-medium text-slate-500">暂无可认领的帖子</p>
-                                <p className="text-[11px] text-slate-400 mt-1">账号帖子可能已归属其他角色，或主页暂无笔记。</p>
+                                <p className="text-xs text-slate-500 mt-1">账号帖子可能已归属其他角色，或主页暂无笔记。</p>
                             </div>
                         ) : claimCandidates.map(note => (
                             <div key={note.noteId} className="px-5 py-4 border-b border-slate-100 flex items-start gap-4">
                                 <div className="min-w-0 flex-1">
                                     <p className="text-sm font-bold text-slate-800 line-clamp-2">{note.title || '无标题'}</p>
                                     {note.desc && <p className="text-[11px] text-slate-500 mt-1 leading-relaxed line-clamp-2">{note.desc}</p>}
-                                    <p className="text-[9px] text-slate-300 font-mono mt-2 truncate">{note.noteId}</p>
+                                    <p className="text-[11px] text-slate-500 font-mono mt-2 truncate">{note.noteId}</p>
                                 </div>
                                 <button
                                     onClick={() => handleClaimPost(note)}
-                                    className="shrink-0 px-3 py-2 rounded-full bg-rose-500 text-white text-[11px] font-bold active:scale-95 transition-transform"
+                                    className="shrink-0 px-3 py-2 rounded-full bg-rose-600 text-white text-xs font-bold active:scale-95 transition-transform"
                                 >
                                     归到主页
                                 </button>
@@ -483,7 +483,7 @@ const XhsFreeRoamApp: React.FC = () => {
                 <div className="bg-violet-50 rounded-2xl p-3 animate-fade-in">
                     <div className="flex items-center gap-1.5 mb-1">
                         {char.avatar && <TokenImg value={char.avatar} className="w-5 h-5 rounded-full object-cover" alt="" />}
-                        <span className="text-[10px] font-bold text-violet-400">{char.name}在想...</span>
+                        <span className="text-[11px] font-bold text-violet-600">{char.name}在想...</span>
                     </div>
                     <p className="text-xs text-violet-700 leading-relaxed italic">"{thinking}"</p>
                 </div>
@@ -497,18 +497,18 @@ const XhsFreeRoamApp: React.FC = () => {
                             <ActionIcon type={a.actionType} className="w-4 h-4 inline-block" />
                             <span className="text-xs font-bold text-slate-700">{ACTION_LABELS[a.actionType]}</span>
                         </div>
-                        <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${RESULT_COLORS[a.result]}`}>{a.result === 'success' ? '完成' : a.result === 'failed' ? '失败' : '跳过'}</span>
+                        <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${RESULT_COLORS[a.result]}`}>{a.result === 'success' ? '完成' : a.result === 'failed' ? '失败' : '跳过'}</span>
                     </div>
                     {a.content.title && <p className="text-xs text-slate-600">{a.content.title}</p>}
                     {a.content.keyword && <p className="text-xs text-slate-500">搜索: {a.content.keyword}</p>}
-                    {a.resultMessage && <p className="text-[10px] text-slate-400">{a.resultMessage}</p>}
+                    {a.resultMessage && <p className="text-xs text-slate-500">{a.resultMessage}</p>}
                 </div>
             ))}
 
             {isRunning && liveActivities.length === 0 && !thinking && (
                 <div className="flex flex-col items-center justify-center py-12 opacity-50">
                     <div className="w-8 h-8 border-2 border-rose-300 border-t-transparent rounded-full animate-spin" />
-                    <p className="text-xs text-slate-400 mt-3">{char?.name || '角色'}正在活动中...</p>
+                    <p className="text-xs text-slate-500 mt-3">{char?.name || '角色'}正在活动中...</p>
                 </div>
             )}
         </div>
@@ -536,22 +536,22 @@ const XhsFreeRoamApp: React.FC = () => {
                         )}
                         <div className="min-w-0 flex-1">
                             <h2 className="text-xl font-bold text-slate-900 truncate">{char?.name || '角色'}</h2>
-                            <p className="text-xs text-slate-400 mt-1">角色独立小红书主页</p>
+                            <p className="text-xs text-slate-500 mt-1">角色独立小红书主页</p>
                         </div>
                     </div>
 
                     <div className="flex items-end gap-8 mt-5">
-                        <div><p className="text-lg font-bold text-slate-900">{ownedPosts.length}</p><p className="text-[10px] text-slate-400">发布</p></div>
-                        <div><p className="text-lg font-bold text-slate-900">{successfulReplies}</p><p className="text-[10px] text-slate-400">已回复</p></div>
+                        <div><p className="text-lg font-bold text-slate-900">{ownedPosts.length}</p><p className="text-[11px] text-slate-500">发布</p></div>
+                        <div><p className="text-lg font-bold text-slate-900">{successfulReplies}</p><p className="text-[11px] text-slate-500">已回复</p></div>
                     </div>
 
-                    <p className="text-[11px] text-slate-500 leading-relaxed mt-4 border-l-2 border-rose-200 pl-3">
+                    <p className="text-xs text-slate-500 leading-relaxed mt-4 border-l-2 border-rose-200 pl-3">
                         真实账号可以与其他角色共用；此处仅收录{char?.name || '该角色'}亲自发布的笔记。清除活动记录不会删除主页归属。
                     </p>
                     <button
                         onClick={handleLoadClaimCandidates}
                         disabled={claimLoading || !mcpEnabled}
-                        className="mt-4 text-xs font-medium text-rose-500 disabled:text-slate-300 active:opacity-60"
+                        className="relative before:absolute before:content-[''] before:-inset-y-2.5 before:inset-x-0 mt-4 text-xs font-medium text-rose-600 disabled:text-slate-300 active:opacity-60"
                     >
                         {claimLoading ? '正在读取真实账号…' : '从真实账号认领旧帖子 →'}
                     </button>
@@ -560,14 +560,14 @@ const XhsFreeRoamApp: React.FC = () => {
                 <div className="h-px bg-slate-100" />
                 <div className="px-5 py-3 flex items-center justify-between">
                     <h3 className="text-xs font-bold text-slate-700">笔记</h3>
-                    <span className="text-[10px] text-slate-400">按发布时间排序</span>
+                    <span className="text-[11px] text-slate-500">按发布时间排序</span>
                 </div>
 
                 {ownedPosts.length === 0 ? (
                     <div className="px-6 py-14 text-center">
                         <PencilSimple size={36} weight="thin" className="text-slate-300 mx-auto" />
                         <p className="text-sm font-medium text-slate-500 mt-3">暂无已发布的笔记</p>
-                        <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">成功发帖后，笔记会自动显示在此处。</p>
+                        <p className="text-xs text-slate-500 mt-1 leading-relaxed">成功发帖后，笔记会自动显示在此处。</p>
                     </div>
                 ) : (
                     <div className="grid grid-cols-2 gap-px bg-slate-100 border-y border-slate-100">
@@ -582,8 +582,8 @@ const XhsFreeRoamApp: React.FC = () => {
                                     {post.body && <p className="text-[11px] text-slate-500 leading-relaxed line-clamp-4 mt-2">{post.body}</p>}
                                 </div>
                                 <div className="pt-3 mt-3 border-t border-slate-50 flex items-center justify-between gap-2">
-                                    <span className="text-[10px] text-slate-400">{formatTime(post.publishedAt)}</span>
-                                    <span className="text-[10px] text-slate-400">♡ {post.likes || 0} · ◯ {post.commentCount || 0}</span>
+                                    <span className="text-[10px] text-slate-500">{formatTime(post.publishedAt)}</span>
+                                    <span className="text-[10px] text-slate-500">♡ {post.likes || 0} · ◯ {post.commentCount || 0}</span>
                                 </div>
                             </button>
                         ))}
@@ -605,12 +605,12 @@ const XhsFreeRoamApp: React.FC = () => {
 
                     <div className="w-full bg-white/80 rounded-2xl border border-slate-100 p-4 space-y-3">
                         <p className="text-xs font-bold text-slate-600">自由活动是什么？</p>
-                        <p className="text-[11px] text-slate-500 leading-relaxed">
+                        <p className="text-xs text-slate-500 leading-relaxed">
                             让{char?.name || '角色'}自主使用小红书，如同真实用户在浏览手机。
                             TA会根据自己的性格和最近的聊天内容决定活动内容。
                         </p>
                         <div className="space-y-1.5">
-                            <p className="text-[10px] font-bold text-slate-400">TA可能会：</p>
+                            <p className="text-[11px] font-bold text-slate-500">TA可能会：</p>
                             <div className="grid grid-cols-2 gap-1.5">
                                 {[
                                     { code: '270d', text: '发一条笔记' },
@@ -620,21 +620,21 @@ const XhsFreeRoamApp: React.FC = () => {
                                     { code: '1f4ac', text: '回复自己帖子的评论' },
                                     { code: '1f634', text: '或者什么都不做' },
                                 ].map((item, i) => (
-                                    <div key={i} className="flex items-center gap-1.5 bg-slate-50 rounded-lg px-2 py-1.5">
-                                        <TwemojiImg code={item.code} className="w-3.5 h-3.5 inline-block" />
-                                        <span className="text-[10px] text-slate-500">{item.text}</span>
+                                    <div key={i} className="flex items-center gap-1 bg-slate-50 rounded-lg px-1.5 py-1.5">
+                                        <TwemojiImg code={item.code} className="w-3.5 h-3.5 inline-block shrink-0" />
+                                        <span className="text-xs text-slate-500">{item.text}</span>
                                     </div>
                                 ))}
                             </div>
                         </div>
                         <div className="bg-rose-50 rounded-xl p-2.5">
-                            <p className="text-[10px] text-rose-400 leading-relaxed">
+                            <p className="text-xs text-rose-700 leading-relaxed">
                                 活动结束后，{char?.name || '角色'}会记住看到的内容。下次聊天时，TA可能会主动与你分享在小红书上看到的有趣内容。
                             </p>
                         </div>
                     </div>
 
-                    <p className="text-[10px] text-slate-300">点击下方按钮开始第一次自由活动</p>
+                    <p className="text-xs text-slate-500">点击下方按钮开始第一次自由活动</p>
                 </div>
             ) : (
                 activities.map(a => (
@@ -647,20 +647,20 @@ const XhsFreeRoamApp: React.FC = () => {
                             <div className="flex items-center gap-1.5">
                                 <ActionIcon type={a.actionType} className="w-4 h-4 inline-block" />
                                 <span className="text-xs font-bold text-slate-700">{ACTION_LABELS[a.actionType]}</span>
-                                <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-medium ${RESULT_COLORS[a.result]}`}>{a.result}</span>
+                                <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium ${RESULT_COLORS[a.result]}`}>{a.result}</span>
                             </div>
-                            <span className="text-[10px] text-slate-300">{formatTime(a.timestamp)}</span>
+                            <span className="text-[11px] text-slate-500">{formatTime(a.timestamp)}</span>
                         </div>
                         <p className="text-[11px] text-slate-500 mt-1 line-clamp-1">
                             {a.thinking.slice(0, 80)}
                         </p>
                         {a.content.title && (
-                            <p className="text-[10px] text-rose-400 mt-0.5 line-clamp-1">{a.content.title}</p>
+                            <p className="text-[11px] text-rose-600 mt-0.5 line-clamp-1">{a.content.title}</p>
                         )}
                         {a.content.savedTopics && a.content.savedTopics.length > 0 && (
-                            <div className="flex gap-1 mt-1">
+                            <div className="flex flex-wrap gap-1 mt-1">
                                 {a.content.savedTopics.map((t, i) => (
-                                    <span key={i} className="text-[9px] bg-amber-50 text-amber-500 px-1.5 py-0.5 rounded-full">{t.title.slice(0, 10)}</span>
+                                    <span key={i} className="text-[10px] bg-amber-50 text-amber-700 px-1.5 py-0.5 rounded-full">{t.title.slice(0, 10)}</span>
                                 ))}
                             </div>
                         )}
@@ -696,7 +696,7 @@ const XhsFreeRoamApp: React.FC = () => {
                                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-3 h-3 text-slate-400"><path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg>
                                 )}
                             </div>
-                            <p className="text-[10px] text-slate-400">{viewMode === 'profile' ? '角色主页' : '活动记录'}</p>
+                            <p className="text-[11px] text-slate-500">{viewMode === 'profile' ? '角色主页' : '活动记录'}</p>
                         </div>
                     </button>
                 </div>
@@ -705,7 +705,7 @@ const XhsFreeRoamApp: React.FC = () => {
                     <div className={`w-2 h-2 rounded-full ${mcpStatus === 'connected' ? 'bg-emerald-400' : mcpStatus === 'error' ? 'bg-red-400' : 'bg-slate-300'}`} title={mcpStatus === 'connected' ? 'MCP已连接' : mcpStatus === 'error' ? 'MCP未连接' : '未检测'} />
 
                     {activities.length > 0 && !isRunning && viewMode === 'activity' && (
-                        <button onClick={handleClearHistory} className="text-[10px] text-slate-400 active:text-red-400">
+                        <button onClick={handleClearHistory} className="relative before:absolute before:content-[''] before:-inset-3 text-xs text-slate-500 active:text-red-400">
                             清除记录
                         </button>
                     )}
@@ -716,7 +716,7 @@ const XhsFreeRoamApp: React.FC = () => {
             {!mcpEnabled && (
                 <div className="mx-4 mt-3 short:mt-2 short:flex short:items-center short:gap-3 bg-amber-50 border border-amber-200 rounded-2xl p-3 short:py-1.5">
                     <p className="short:shrink-0 text-xs text-amber-700 font-medium">小红书 MCP 未开启</p>
-                    <p className="text-[10px] text-amber-500 mt-1 short:mt-0">
+                    <p className="text-xs text-amber-700 mt-1 short:mt-0">
                         请前往 设置 → 扩展连接 → 实时感知 → 小红书 MCP，开启并配置 Server URL。
                     </p>
                 </div>
@@ -726,14 +726,14 @@ const XhsFreeRoamApp: React.FC = () => {
                 <div className="sully-side-bleed shrink-0 flex border-b border-slate-100 bg-white px-4">
                     <button
                         onClick={() => setViewMode('profile')}
-                        className={`flex-1 py-3 short:py-2.5 flex items-center justify-center gap-1.5 text-xs font-medium border-b-2 transition-colors ${viewMode === 'profile' ? 'text-rose-500 border-rose-400' : 'text-slate-400 border-transparent'}`}
+                        className={`flex-1 py-3 short:py-2.5 flex items-center justify-center gap-1.5 text-xs font-medium border-b-2 transition-colors ${viewMode === 'profile' ? 'text-rose-600 border-rose-400' : 'text-slate-500 border-transparent'}`}
                     >
                         <House size={15} weight={viewMode === 'profile' ? 'fill' : 'regular'} />
                         主页
                     </button>
                     <button
                         onClick={() => setViewMode('activity')}
-                        className={`flex-1 py-3 short:py-2.5 flex items-center justify-center gap-1.5 text-xs font-medium border-b-2 transition-colors ${viewMode === 'activity' ? 'text-rose-500 border-rose-400' : 'text-slate-400 border-transparent'}`}
+                        className={`flex-1 py-3 short:py-2.5 flex items-center justify-center gap-1.5 text-xs font-medium border-b-2 transition-colors ${viewMode === 'activity' ? 'text-rose-600 border-rose-400' : 'text-slate-500 border-transparent'}`}
                     >
                         <Book size={15} weight={viewMode === 'activity' ? 'fill' : 'regular'} />
                         活动
@@ -770,7 +770,7 @@ const XhsFreeRoamApp: React.FC = () => {
                         </span>
                     )}
                 </button>
-                <p className="text-[9px] text-amber-400/80 text-center mt-2 short:mt-1 leading-relaxed">
+                <p className="text-xs text-amber-700 text-center mt-2 short:mt-1 leading-relaxed">
                     角色可能会评论无关用户的帖子，对真人造成困扰，请及时检查并清理不当评论
                 </p>
             </div>

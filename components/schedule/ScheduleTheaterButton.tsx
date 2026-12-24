@@ -24,7 +24,9 @@ export default function ScheduleTheaterButton({ slot, future, onPlay, onPress, c
                 setHint(true);
                 window.clearTimeout(timer.current);
                 timer.current = window.setTimeout(() => setHint(false), 1800);
-            }}>{cached && !future ? '↻' : '▶'}</button>
+            }}>{cached && !future ? '↻' : '▶'}
+            {/* 按钮是网格布局，多一个占格的子元素会顶偏图标，所以用绝对定位（以外层 .sully-schedule-play 为准） */}
+            <i aria-hidden className="opacity-0 absolute -inset-[5px]" /></button>
         {future && hint && <span role="status">{label}</span>}
     </div>;
 }

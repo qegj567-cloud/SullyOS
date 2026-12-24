@@ -16,7 +16,7 @@ export default function ChatSettingsSection({ title, summary, children }: {
                 className="flex min-h-16 w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left hover:bg-slate-50 focus-visible:outline-primary sully-chat-dialog-section-header">
                 <span className="min-w-0">
                     <span className="block text-xs font-bold text-slate-700 sully-chat-dialog-section-title">{title}</span>
-                    <span className="mt-1 block text-[10px] leading-relaxed text-slate-400 sully-chat-dialog-section-desc">{summary}</span>
+                    <span className="mt-1 block text-xs leading-relaxed text-slate-500 sully-chat-dialog-section-desc">{summary}</span>
                 </span>
                 <CaretDown aria-hidden="true" size={14} weight="bold" className={`shrink-0 text-slate-400 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''} sully-chat-dialog-icon`} />
             </button>

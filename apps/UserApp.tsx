@@ -66,11 +66,11 @@ const UserApp: React.FC = () => {
                             </div>
                         </div>
                         {avatarPicker.element}
-                        <p className="mt-2 text-center text-[10px] text-slate-400">整体头像：所有聊天的默认头像。专属头像与额外信息可在下方「在 TA 面前的我」中设置。</p>
+                        <p className="mt-2 text-center text-xs text-slate-500">整体头像：所有聊天的默认头像。专属头像与额外信息可在下方「在 TA 面前的我」中设置。</p>
 
                         {/* Name field */}
                         <div className="mt-4">
-                            <label className="text-[11px] font-bold text-slate-400 tracking-widest block text-center mb-1">你的名字</label>
+                            <label className="text-[11px] font-bold text-slate-500 tracking-widest block text-center mb-1">你的名字</label>
                             <div className="relative">
                                 <input
                                     value={userProfile.name}
@@ -91,15 +91,15 @@ const UserApp: React.FC = () => {
                 >
                     <div>
                         <strong className="text-sm text-slate-700">生活记录已独立为桌面 App</strong>
-                        <span className="block text-xs text-slate-400 mt-0.5">全景生活日历、饮食、跟练动作单、饮水、睡眠、待办与周期记录</span>
+                        <span className="block text-xs text-slate-500 mt-0.5">全景生活日历、饮食、跟练动作单、饮水、睡眠、待办与周期记录</span>
                     </div>
-                    <span className="text-sm font-bold text-primary shrink-0">前往 ›</span>
+                    <span className="text-sm font-bold text-primary-text shrink-0">前往 ›</span>
                 </button>
 
                 {/* 在 TA 面前的我：按角色设置用户头像与资料补充。 */}
                 <UserSpacePanel />
                 <PerCharAvatarPicker />
-                <button onClick={() => setShowFigures(true)} className="w-full text-left bg-white rounded-2xl p-5 border border-slate-100"><strong className="text-slate-700">我的手办柜</strong><span className="block text-sm text-slate-400 mt-1">Chibi 与 3D 家园形象</span></button>
+                <button onClick={() => setShowFigures(true)} className="w-full text-left bg-white rounded-2xl p-5 border border-slate-100"><strong className="text-slate-700">我的手办柜</strong><span className="block text-sm text-slate-500 mt-1">Chibi 与 3D 家园形象</span></button>
 
                 {/* About / setting card */}
                 <div className="bg-white rounded-[1.75rem] shadow-[0_10px_30px_-12px_rgba(80,70,120,0.18)] border border-slate-100 p-5">
@@ -111,7 +111,7 @@ const UserApp: React.FC = () => {
                         </span>
                         <h2 className="text-sm font-bold text-slate-700">关于我 / 设定</h2>
                     </div>
-                    <p className="text-[11px] text-slate-400 mb-3 leading-relaxed">这些信息会发送给 AI，以便它更好地了解你（例如：大学生、喜欢吃辣、性格内向）。</p>
+                    <p className="text-xs text-slate-500 mb-3 leading-relaxed">这些信息会发送给 AI，以便它更好地了解你（例如：大学生、喜欢吃辣、性格内向）。</p>
                     <textarea
                         value={userProfile.bio}
                         onChange={(e) => updateUserProfile({ bio: e.target.value })}

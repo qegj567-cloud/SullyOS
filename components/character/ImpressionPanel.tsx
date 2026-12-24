@@ -13,9 +13,9 @@ const TagGroup: React.FC<{ title: string; tags: string[]; color: string; onRemov
         </h4>
         <div className="flex flex-wrap gap-2">
             {tags.length > 0 ? tags.map((tag, index) => (
-                <span key={`${tag}-${index}`} className="inline-flex items-center px-2.5 py-1 rounded-lg bg-white border border-slate-100 text-xs text-slate-600 shadow-sm">
+                <span key={`${tag}-${index}`} className="inline-flex items-center px-2.5 py-1.5 rounded-lg bg-white border border-slate-100 text-xs text-slate-600 shadow-sm">
                     {tag}
-                    {onRemove && <button onClick={() => onRemove(tag)} className="ml-1.5 text-slate-400 hover:text-red-600">x</button>}
+                    {onRemove && <button onClick={() => onRemove(tag)} className="relative before:absolute before:-inset-y-2.5 before:-left-2 before:-right-4 before:content-[''] ml-1.5 text-slate-500 hover:text-red-600">x</button>}
                 </span>
             )) : <span className="text-xs text-slate-500 italic">暂无数据</span>}
         </div>
@@ -130,7 +130,7 @@ const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, generatio
                             confirmText: '删除',
                         });
                         if (ok) onDelete?.();
-                    }} className="px-3 py-1.5 text-xs font-bold text-red-700 bg-red-50 rounded-lg hover:bg-red-100">删除</button>}
+                    }} className="relative before:absolute before:-inset-y-1.5 before:-inset-x-1 before:content-[''] px-3 py-1.5 text-xs font-bold text-red-700 bg-red-50 rounded-lg hover:bg-red-100">删除</button>}
                     <button onClick={async () => {
                         const ok = await requestConfirm({
                             title: '重置印象档案？',
@@ -139,7 +139,7 @@ const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, generatio
                             variant: 'danger',
                         });
                         if (ok) onGenerate('initial');
-                    }} className="px-3 py-1.5 text-xs font-bold text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200">重置</button>
+                    }} className="relative before:absolute before:-inset-y-1.5 before:-inset-x-1 before:content-[''] px-3 py-1.5 text-xs font-bold text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200">重置</button>
                     <button onClick={() => onGenerate('update')} className="px-4 py-1.5 text-xs font-bold text-on-primary bg-primary-fill rounded-lg hover:bg-primary-fill-focus active:scale-95 transition-all">追加/更新</button>
                 </div>
             </div>

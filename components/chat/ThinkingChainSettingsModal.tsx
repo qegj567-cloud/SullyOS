@@ -76,7 +76,7 @@ const ThinkingChainSettingsModal: React.FC<Props> = ({ isOpen, onClose, characte
             <div className="thinking-settings-content sully-chat-dialog-body">
                 <section className="sully-chat-dialog-section">
                     <div className="thinking-setting-heading"><h3 className="sully-chat-dialog-section-title">显示心象</h3>
-                        <button type="button" role="switch" aria-label="显示心象" aria-checked={value.enabled} className="thinking-switch sully-chat-dialog-switch" onClick={() => onChangeCharacter({ showThinkingChain: !value.enabled })}><span /></button>
+                        <button type="button" role="switch" aria-label="显示心象" aria-checked={value.enabled} className="before:absolute before:-inset-x-[3px] before:-inset-y-2.5 before:content-[''] thinking-switch sully-chat-dialog-switch" onClick={() => onChangeCharacter({ showThinkingChain: !value.enabled })}><span /></button>
                     </div>
                     <p className="thinking-setting-hint sully-chat-dialog-section-desc">关闭后不显示新回复的心象，旧记录保留。</p>
                 </section>

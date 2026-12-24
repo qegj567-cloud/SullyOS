@@ -33,14 +33,14 @@ const VoiceFavoriteActionSheet: React.FC<VoiceFavoriteActionSheetProps> = ({
             <div className="w-full max-w-md rounded-[26px] border border-white/60 bg-[#f8f6f1] p-3 text-slate-800 shadow-2xl animate-slide-up" onClick={event => event.stopPropagation()}>
                 <div className="flex items-start gap-3 px-2 pt-1 pb-3">
                     <div className="min-w-0 flex-1">
-                        <p className="text-[11px] font-bold tracking-[.12em] text-slate-400">{title}</p>
+                        <p className="text-[11px] font-bold tracking-[.12em] text-slate-600">{title}</p>
                         {preview && <p className="mt-1.5 line-clamp-2 text-[13px] leading-5 text-slate-600">{preview}</p>}
                     </div>
-                    <button type="button" onClick={onClose} className="w-8 h-8 grid place-items-center rounded-full text-slate-400 active:bg-black/5" aria-label="关闭"><X size={17} /></button>
+                    <button type="button" onClick={onClose} className="relative before:absolute before:-inset-1 before:content-[''] w-8 h-8 grid place-items-center rounded-full text-slate-500 active:bg-black/5" aria-label="关闭"><X size={17} /></button>
                 </div>
                 {favorited && confirmingUnfavorite ? (
                     <div className="space-y-2">
-                        <p className="px-2 text-center text-[11px] text-slate-500">取消后若原音频已清理，收藏记录将一并移除。</p>
+                        <p className="px-2 text-center text-xs leading-relaxed text-slate-600">取消后若原音频已清理，收藏记录将一并移除。</p>
                         <div className="flex gap-2">
                             <button
                                 type="button"
