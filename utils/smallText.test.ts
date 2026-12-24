@@ -110,7 +110,7 @@ const TINY_TEXT_LIMITS: Record<string, Record<string, number>> = {
         'components/date/story/StoryQuickPresetPanel.tsx': 1,
         'components/date/story/StoryTheater.tsx': 4,
         'components/date/story/StoryTheaterEditor.tsx': 7,
-        'components/date/story/StoryTheaterSession.tsx': 10,
+        'components/date/story/StoryTheaterSession.tsx': 6,
         'components/date/story/StoryTheaterTheme.tsx': 2,
         'components/date/story/StoryVectorMemoryPanel.tsx': 4,
         'components/handbook/HandbookCover.tsx': 3,
@@ -140,7 +140,7 @@ const TINY_TEXT_LIMITS: Record<string, Record<string, number>> = {
         'components/settings/SullySupport.css': 4,
         'components/settings/receipts/ReceiptPaper.tsx': 14,
     },
-    // 逐处看过后保留的：拥挤处的角标、计数，和现在没有入口的界面（编曲面板）
+    // 逐处看过后保留的：拥挤处的角标、计数
     辅助信息: {
         'apps/DreamTheater.tsx': 5,
         'apps/VRWorldApp.tsx': 20,
@@ -153,7 +153,6 @@ const TINY_TEXT_LIMITS: Record<string, Record<string, number>> = {
         'components/lifeRecord/WorkoutRoutineStudio.tsx': 2,
         'components/os/ChristmasUpdatePopup.css': 1,
         'components/os/homelyHome.css': 2,
-        'components/song/ArrangementPanel.tsx': 23,
     },
 };
 

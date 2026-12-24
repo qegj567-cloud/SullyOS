@@ -37,7 +37,7 @@
    - 时间、计数、次要标签：11px（`FIELD_LABEL_CLASS`）；角标、底部页签、卡片页脚这类拥挤处 10px。
    - 颜色同样要满足第 4 条。浅底上最浅用 `slate-500`（`slate-400` 只有 2.56），彩色小字用 600、700 档或 `primary-text`；深底上的白字不低于 60% 不透明度。
    - 装饰（删掉也不会让用户少知道一件事的英文眉题、编号、邮戳、仿真界面）和缩略图、分享图不设下限。
-   - 登记过的美化元素（[`chat-decoration.md`](./chat-decoration.md)、[`system-beauty-names.md`](./system-beauty-names.md)、桌面组件）不改默认字号：没写字号的作品会跟着变大，卡片可能换行、撑高，压到按原尺寸画的底图和边框。
+   - 登记过的美化元素（[`chat-decoration.md`](./chat-decoration.md)、[`system-beauty-names.md`](./system-beauty-names.md)、桌面组件）不改默认字号：没写字号的作品会跟着变大，卡片可能换行、撑高，压到按原尺寸画的底图和边框。剧情放映厅的标签和说明（`.meeting-story-label` 12px、`.meeting-story-meta` 11px）按本条定默认值，统一写在 `utils/meetingAppearance.ts`。
    - `utils/smallText.test.ts` 按文件登记了小于 10px 的处数，只减不增；新增装饰小字时到表里加数。
 
 ## 三、控件

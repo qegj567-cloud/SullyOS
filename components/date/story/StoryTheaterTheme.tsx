@@ -1,5 +1,5 @@
 import MeetingAppearanceControl from '../MeetingAppearanceControl';
-import {meetingAppearance, MEETING_READING_CSS, meetingCustomCss} from '../../../utils/meetingAppearance';
+import {meetingAppearance, MEETING_READING_CSS, meetingCustomCss, STORY_TEXT_SIZE_CSS} from '../../../utils/meetingAppearance';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Moon, Palette, Sparkle, SquaresFour, Sun, X } from '@phosphor-icons/react';
@@ -138,7 +138,6 @@ const STORY_THEME_CSS = `
 .story-theme .story-safe-header { padding-top: max(1.25rem, var(--chrome-top)); }
 .story-theme .story-safe-footer { padding-bottom: calc(var(--safe-bottom) + 12px); }
 .story-theme .story-safe-sheet { padding-bottom: calc(var(--safe-bottom) + 18px); }
-.story-theme .story-quick-preset { bottom: calc(var(--safe-bottom) + 115px); }
 .story-theme .story-page-scroll {
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
@@ -173,12 +172,10 @@ const STORY_THEME_CSS = `
 }
 body.ios-keyboard-open .story-theme .story-safe-footer { padding-bottom: 12px !important; }
 body.ios-keyboard-open .story-theme .story-safe-sheet { padding-bottom: 18px !important; }
-body.ios-keyboard-open .story-theme .story-quick-preset { bottom: 115px !important; }
 /* 手机横屏：顶栏不留最小边距，底栏和面板的下边距只让开安全区，把高度留给正文 */
 html[data-sully-short] .story-theme .story-safe-header { padding-top: var(--chrome-top); }
 html[data-sully-short] .story-theme .story-safe-footer { padding-bottom: max(8px, var(--safe-bottom)); }
 html[data-sully-short] .story-theme .story-safe-sheet { padding-bottom: max(12px, var(--safe-bottom)); }
-html[data-sully-short] .story-theme .story-quick-preset { bottom: calc(max(8px, var(--safe-bottom)) + 76px); }
 /* 弹出键盘后只剩一百多像素高，顶栏整条收起 */
 html[data-sully-short] body.ios-keyboard-open .story-theme .story-safe-header { display: none; }
 html[data-sully-short] body.ios-keyboard-open .story-theme :is(.story-safe-footer, .story-safe-sheet) { padding-bottom: 6px !important; }
@@ -206,7 +203,7 @@ export const StoryTheaterThemeProvider: React.FC<React.PropsWithChildren> = ({ c
 
     return <StoryThemeContext.Provider value={value}>
         <div data-sully-own-chrome={customCss ? '' : undefined} className={`story-theme story-theme-${color} story-decor-${appearance.decor} h-full w-full min-h-0 ${reading.id!=='none'?'meeting-reading':''}`} data-reading-preset={reading.id} data-statusbar-tone={color === 'dark' ? 'light' : undefined}>
-            <style>{STORY_THEME_CSS + MEETING_READING_CSS + '\n' + customCss}</style>
+            <style>{STORY_THEME_CSS + STORY_TEXT_SIZE_CSS + MEETING_READING_CSS + '\n' + customCss}</style>
             {children}
         </div>
     </StoryThemeContext.Provider>;

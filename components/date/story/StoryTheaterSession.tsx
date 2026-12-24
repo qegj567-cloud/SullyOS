@@ -1095,10 +1095,10 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
                 <button aria-label='剧情设置' disabled={sending || !!memoryStatus} onClick={() => { if (!sendLock.current && !archiveLock.current) onEdit(); }} className='w-9 h-9 rounded-full grid place-items-center'><GearSix size={19} /></button>
             </div>
             <details className='group short:min-w-0 short:grow short:basis-1/3 short:open:basis-full'>
-                <summary className='meeting-story-summary list-none cursor-pointer px-5 pb-3 short:h-9 short:pb-0 flex items-center gap-3'>
+                <summary className='meeting-story-summary list-none cursor-pointer px-5 pb-3 short:h-9 short:pb-0 flex items-center gap-2'>
                     <span className='flex -space-x-1.5 shrink-0'>{mask.avatar ? <TokenImg value={mask.avatar} alt='' className='w-7 h-7 rounded-full object-cover border-2 border-stone-100 relative z-10' /> : <span className='w-7 h-7 rounded-full bg-violet-100 text-violet-700 border-2 border-stone-100 grid place-items-center text-[9px] font-bold relative z-10'>{mask.name.slice(0, 1)}</span>}{actors.slice(0, 2).map(actor => <TokenImg key={actor.id} value={actor.avatar} alt='' className='w-7 h-7 rounded-full object-cover border-2 border-stone-100' />)}</span>
-                    <span className='min-w-0 flex-1'><strong className='meeting-story-label block truncate text-[11px] text-slate-700'>{youLabel} · 角色：{actors.map(actor => actor.name).join('、')}</strong><span className='meeting-story-meta block mt-0.5 truncate text-[9px] text-slate-400'>{entry.writesToCharacterMemory ? '真实时间陪伴' : '虚构剧场'} · {floorCountLabel}{activeMiniTheater ? ` · ${activeMiniTheater.name.replace(/^\S+小剧场[｜·]?\s*/, '')}` : ''}</span></span>
-                    <span className='meeting-story-meta shrink-0 text-[9px] font-bold text-slate-400' title={displayedTokenInfo.exact ? '本轮实际使用的完整上下文' : '按本轮完整上下文估算'}>{displayedTokenInfo.count > 0 ? `${(displayedTokenInfo.count / 1000).toFixed(displayedTokenInfo.count >= 10000 ? 0 : 1)}k` : '—'}</span>
+                    <span className='min-w-0 flex-1'><strong className='meeting-story-label block truncate text-slate-700'>{youLabel} · 角色：{actors.map(actor => actor.name).join('、')}</strong><span className='meeting-story-meta block mt-0.5 truncate text-slate-500'>{entry.writesToCharacterMemory ? '真实时间陪伴' : '虚构剧场'} · {floorCountLabel}{activeMiniTheater ? ` · ${activeMiniTheater.name.replace(/^\S+小剧场[｜·]?\s*/, '')}` : ''}</span></span>
+                    <span className='meeting-story-meta shrink-0 max-[359px]:hidden font-bold text-slate-500' title={displayedTokenInfo.exact ? '本轮实际使用的完整上下文' : '按本轮完整上下文估算'}>{displayedTokenInfo.count > 0 ? `${(displayedTokenInfo.count / 1000).toFixed(displayedTokenInfo.count >= 10000 ? 0 : 1)}k` : '—'}</span>
                     <CaretDown size={13} className='shrink-0 text-slate-400 transition-transform group-open:rotate-180' />
                 </summary>
                 <div className='mx-5 mb-3 pt-3 border-t border-slate-200 grid grid-cols-2 gap-x-6 gap-y-3 text-xs short:mb-2 short:pt-1.5 short:gap-y-1.5'>
@@ -1118,7 +1118,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
             </nav>}
         </header>
 
-        <main className='meeting-reading-page story-page-scroll flex-1 overflow-y-auto px-5 py-7 short:min-h-12 short:pb-10 short:pt-3'>
+        <main className='meeting-reading-page story-page-scroll flex-1 overflow-y-auto px-5 pt-7 pb-16 short:min-h-12 short:pt-3'>
             <div className='max-w-2xl mx-auto'>
                 {historyState === 'failed' ? <div role='alert' className='mb-5 flex items-center justify-between gap-3 text-sm'>
                     <span>暂时读不到本剧情的楼层。</span>
@@ -1173,67 +1173,71 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
             </div>
         </main>
 
-        <div className={`story-quick-preset pointer-events-none absolute inset-x-0 z-20 px-4 short-kb:hidden ${showAffinityInput ? 'short:hidden' : ''}`}>
-            <div className='max-w-2xl mx-auto flex justify-end pr-2'>
-                <button onClick={() => setShowQuickPreset(true)} className='pointer-events-auto w-11 h-11 rounded-xl bg-violet-600 text-white shadow-lg grid place-items-center active:scale-95 transition-transform' title='本剧情快速预设' aria-label='本剧情快速预设'><SlidersHorizontal size={19} weight='bold' /></button>
-            </div>
-        </div>
+        {/* 快速预设贴着底栏上沿浮在正文上，底栏多高都不压到备注；和底栏并列而不放进去，免得作品给底栏写 overflow 时被裁掉 */}
+        <div className='relative shrink-0'>
+            {!showAffinityInput && <div className='pointer-events-none absolute inset-x-0 bottom-full z-20 mb-2 px-4 short-kb:hidden'>
+                <div className='max-w-2xl mx-auto flex justify-end pr-2'>
+                    <button onClick={() => setShowQuickPreset(true)} className='pointer-events-auto w-11 h-11 rounded-xl bg-violet-600 text-white shadow-lg grid place-items-center active:scale-95 transition-transform' title='本剧情快速预设' aria-label='本剧情快速预设'><SlidersHorizontal size={19} weight='bold' /></button>
+                </div>
+            </div>}
 
-        <footer className='sully-side-bleed meeting-story-footer story-safe-footer shrink-0 px-4 pt-3 short:pt-2 bg-stone-100/95 backdrop-blur border-t border-slate-200'>
-            {/* 横屏时关系备注没展开就只留图标，和输入栏并成一行 */}
-            <div className='max-w-2xl mx-auto short:flex short:flex-wrap short:items-center short:gap-x-2'>
-                {vectorArchiveDue && !memoryStatus && <div className='meeting-story-note mb-2 short:basis-full short-kb:hidden flex items-center gap-3 rounded-xl border border-slate-200 px-3 py-1.5'>
-                    <span className='meeting-story-label max-h-[20vh] min-w-0 flex-1 overflow-y-auto break-words text-xs leading-5' role={archiveError && vectorBatchReady ? 'alert' : 'status'}>
-                        {vectorBatchReady
-                            ? archiveError ? `独立向量归档失败，原文已保留。${archiveError}` : '已达到独立向量归档层数。'
-                            : '已达到归档层数。为保留最近的完整对话，等下一层再归档。'}
-                    </span>
-                    {vectorBatchReady && <button type='button' disabled={sessionBusy} onClick={archiveNow} className='min-h-11 shrink-0 text-xs font-semibold text-violet-700 disabled:opacity-40'>
-                        {archiveError ? '重试归档' : '立即归档'}
-                    </button>}
-                </div>}
-                {(retryNotice || memoryStatus) && <div role='status' className='mb-2 short:basis-full flex items-center gap-2 text-xs text-violet-600'><SpinnerGap size={13} className='animate-spin' />{retryNotice || memoryStatus}</div>}
-                <GenerationStatus tone='light' className='mb-2 short:basis-full'
-                    generation={{ running: false, label: '', failure: sendFailure?.failure ?? null, stop: () => {}, dismiss: () => setSendFailure(null) }}
-                    onRetry={() => void send(sendFailure?.rerollTarget, sendFailure?.continued)} />
-                {!sending && !memoryStatus && !sendFailure && !input.trim() && pendingRetryInput && <div className='mb-2 short:basis-full short-kb:hidden text-xs text-violet-600'>上次续写可能已中断，点击推进即可继续</div>}
-                {!sending && !memoryStatus && canWriteOpening && <div className='mb-2 short:basis-full short-kb:hidden text-xs text-violet-600'>准备好了，点击推进让故事写下第一幕</div>}
-                {affinityEnabled && <div className={`meeting-story-note mb-2 overflow-hidden rounded-2xl border border-rose-200 bg-rose-50/70 short-kb:[&:not(:focus-within)]:hidden ${showAffinityInput ? 'short:basis-full' : 'short:mb-0 short:shrink-0'}`}>
-                    <button type='button' aria-expanded={showAffinityInput} onClick={() => setShowAffinityInput(value => !value)} className={`w-full px-3 py-2.5 flex items-center gap-2 text-left ${showAffinityInput ? 'short:py-1 short-kb:hidden' : 'short:h-11'}`}>
-                        <HeartStraight size={15} weight={filledAffinityActorIds.length > 0 ? 'fill' : 'regular'} className='text-rose-500' />
-                        <span className={`min-w-0 flex-1 ${showAffinityInput ? '' : 'short:sr-only'}`}><strong className='meeting-story-label block text-[10px] text-rose-800'>这轮关系备注 · 可选</strong><span className='meeting-story-meta block mt-0.5 truncate text-[9px] text-rose-500'>{filledAffinityActorIds.length > 0 ? `已填写 ${filledAffinityActorIds.length} 位：${actors.filter(actor => filledAffinityActorIds.includes(actor.id)).map(actor => actor.name).join('、')}` : '先选择角色，再分别填写你对 TA 的变化'}</span></span>
-                        <span className={`meeting-story-meta text-[9px] font-bold text-rose-500 ${showAffinityInput ? '' : 'short:sr-only'}`}>{showAffinityInput ? '收起' : '填写'}</span>
-                    </button>
-                    {showAffinityInput && <div className='px-3 pb-3 border-t border-rose-200/70 short:max-h-[6.5rem] short:overflow-y-auto short:overscroll-contain short-kb:!max-h-[6rem]'>
-                        <div className='pt-3 flex gap-2 overflow-x-auto'>{actors.map(actor => { const filled = filledAffinityActorIds.includes(actor.id); const selected = selectedAffinityActor?.id === actor.id; return <button key={actor.id} type='button' onClick={() => setSelectedAffinityActorId(actor.id)} className={`shrink-0 px-2.5 py-2 rounded-xl flex items-center gap-2 border text-xs font-bold ${selected ? 'bg-white border-rose-300 text-rose-700' : 'border-transparent text-slate-500'}`}><TokenImg value={actor.avatar} alt='' className='w-6 h-6 rounded-full object-cover' /><span>{actor.name}</span><span className={`w-1.5 h-1.5 rounded-full ${filled ? 'bg-rose-500' : 'bg-slate-200'}`} /></button>; })}</div>
-                        {selectedAffinityActor && <div className='mt-3 pt-3 border-t border-rose-200/70'>
-                            <div className='flex items-center justify-between gap-3'><div><span className='block text-[11px] font-bold text-rose-700'>你 → {selectedAffinityActor.name}</span><span className='block mt-0.5 text-xs text-slate-400'>这一栏只改变你和这位角色的关系</span></div><button type='button' onClick={() => setAffinityDrafts(current => { const next = { ...current }; delete next[selectedAffinityActor.id]; return next; })} className='text-xs shrink-0 font-bold relative before:absolute before:-inset-x-2 before:-inset-y-3 text-slate-400'>清空这位</button></div>
-                            <div className='mt-3 flex items-center gap-3'><span className='text-xs font-bold text-rose-700'>变化</span><input disabled={sending} type='range' min={-10} max={10} step={1} value={selectedAffinityDraft.delta} onChange={event => patchAffinityDraft(selectedAffinityActor.id, { delta: Number(event.target.value) })} className='min-w-0 flex-1 accent-rose-500' /><strong className={`w-8 text-right text-xs ${selectedAffinityDraft.delta > 0 ? 'text-rose-600' : selectedAffinityDraft.delta < 0 ? 'text-slate-600' : 'text-slate-400'}`}>{selectedAffinityDraft.delta >= 0 ? '+' : ''}{selectedAffinityDraft.delta}</strong></div>
-                            <input disabled={sending} maxLength={200} value={selectedAffinityDraft.reason} onChange={event => patchAffinityDraft(selectedAffinityActor.id, { reason: event.target.value })} placeholder={`为什么你对 ${selectedAffinityActor.name} 有这点变化？`} className='mt-2 w-full px-3 py-2.5 rounded-xl bg-white border border-rose-200 text-xs outline-none placeholder:text-slate-300' />
-                            <div className='mt-2 grid grid-cols-2 p-1 rounded-xl bg-white border border-rose-200'><button type='button' disabled={sending} onClick={() => patchAffinityDraft(selectedAffinityActor.id, { awareness: 'unnoticed' })} className={`py-2 rounded-lg text-xs font-bold ${selectedAffinityDraft.awareness === 'unnoticed' ? 'bg-slate-100 text-slate-700' : 'text-slate-400'}`}><span className='inline-flex items-center gap-1'><EyeSlash size={12} />未察觉 · 只变氛围</span></button><button type='button' disabled={sending} onClick={() => patchAffinityDraft(selectedAffinityActor.id, { awareness: 'noticed' })} className={`py-2 rounded-lg text-xs font-bold ${selectedAffinityDraft.awareness === 'noticed' ? 'bg-violet-100 text-violet-700' : 'text-slate-400'}`}><span className='inline-flex items-center gap-1'><Eye size={12} />已察觉 · 完全透视</span></button></div>
-                            <div className='mt-2 pr-11 short:pr-0 text-xs leading-5 text-rose-700'>可以继续点另一位角色填写；没有填写的角色本轮保持原关系。</div>
+            <footer className='sully-side-bleed meeting-story-footer story-safe-footer px-4 pt-3 short:pt-2 bg-stone-100/95 backdrop-blur border-t border-slate-200'>
+                {/* 横屏时关系备注没展开就只留图标，和输入栏并成一行 */}
+                <div className='max-w-2xl mx-auto short:flex short:flex-wrap short:items-center short:gap-x-2'>
+                    {vectorArchiveDue && !memoryStatus && <div className='meeting-story-note mb-2 short:basis-full short-kb:hidden flex items-center gap-3 rounded-xl border border-slate-200 px-3 py-1.5'>
+                        <span className='meeting-story-label max-h-[20vh] min-w-0 flex-1 overflow-y-auto break-words leading-5' role={archiveError && vectorBatchReady ? 'alert' : 'status'}>
+                            {vectorBatchReady
+                                ? archiveError ? `独立向量归档失败，原文已保留。${archiveError}` : '已达到独立向量归档层数。'
+                                : '已达到归档层数。为保留最近的完整对话，等下一层再归档。'}
+                        </span>
+                        {vectorBatchReady && <button type='button' disabled={sessionBusy} onClick={archiveNow} className='min-h-11 shrink-0 text-xs font-semibold text-violet-700 disabled:opacity-40'>
+                            {archiveError ? '重试归档' : '立即归档'}
+                        </button>}
+                    </div>}
+                    {(retryNotice || memoryStatus) && <div role='status' className='mb-2 short:basis-full flex items-center gap-2 text-xs text-violet-600'><SpinnerGap size={13} className='animate-spin' />{retryNotice || memoryStatus}</div>}
+                    <GenerationStatus tone='light' className='mb-2 short:basis-full'
+                        generation={{ running: false, label: '', failure: sendFailure?.failure ?? null, stop: () => {}, dismiss: () => setSendFailure(null) }}
+                        onRetry={() => void send(sendFailure?.rerollTarget, sendFailure?.continued)} />
+                    {!sending && !memoryStatus && !sendFailure && !input.trim() && pendingRetryInput && <div className='mb-2 short:basis-full short-kb:hidden text-xs text-violet-600'>上次续写可能已中断，点击推进即可继续</div>}
+                    {!sending && !memoryStatus && canWriteOpening && <div className='mb-2 short:basis-full short-kb:hidden text-xs text-violet-600'>准备好了，点击推进让故事写下第一幕</div>}
+                    {affinityEnabled && <div className={`meeting-story-note mb-2 overflow-hidden rounded-2xl border border-rose-200 bg-rose-50/70 short-kb:[&:not(:focus-within)]:hidden ${showAffinityInput ? 'short:basis-full' : 'short:mb-0 short:shrink-0'}`}>
+                        <button type='button' aria-expanded={showAffinityInput} onClick={() => setShowAffinityInput(value => !value)} className={`w-full px-3 py-2.5 flex items-center gap-2 text-left ${showAffinityInput ? 'short:py-1 short-kb:hidden' : 'short:h-11'}`}>
+                            <HeartStraight size={15} weight={filledAffinityActorIds.length > 0 ? 'fill' : 'regular'} className='text-rose-500' />
+                            <span className={`min-w-0 flex-1 ${showAffinityInput ? '' : 'short:sr-only'}`}><strong className='meeting-story-label block text-rose-800'>这轮关系备注 · 可选</strong><span className='meeting-story-meta block mt-0.5 truncate text-rose-700'>{filledAffinityActorIds.length > 0 ? `已填写 ${filledAffinityActorIds.length} 位：${actors.filter(actor => filledAffinityActorIds.includes(actor.id)).map(actor => actor.name).join('、')}` : '先选择角色，再分别填写你对 TA 的变化'}</span></span>
+                            <span className={`meeting-story-meta shrink-0 font-bold text-rose-700 ${showAffinityInput ? '' : 'short:sr-only'}`}>{showAffinityInput ? '收起' : '填写'}</span>
+                        </button>
+                        {/* 27.5rem 是顶栏、正文最小高度、输入栏和按键提示加起来的高度：矮屏上面板自己滚动，不把输入栏顶出屏幕 */}
+                        {showAffinityInput && <div className='px-3 pb-3 border-t border-rose-200/70 max-h-[calc(100vh-27.5rem)] overflow-y-auto overscroll-contain short:max-h-[6.5rem] short-kb:!max-h-[6rem]'>
+                            <div className='pt-3 flex gap-2 overflow-x-auto'>{actors.map(actor => { const filled = filledAffinityActorIds.includes(actor.id); const selected = selectedAffinityActor?.id === actor.id; return <button key={actor.id} type='button' onClick={() => setSelectedAffinityActorId(actor.id)} className={`shrink-0 px-2.5 py-2 rounded-xl flex items-center gap-2 border text-xs font-bold ${selected ? 'bg-white border-rose-300 text-rose-700' : 'border-transparent text-slate-500'}`}><TokenImg value={actor.avatar} alt='' className='w-6 h-6 rounded-full object-cover' /><span>{actor.name}</span><span className={`w-1.5 h-1.5 rounded-full ${filled ? 'bg-rose-500' : 'bg-slate-200'}`} /></button>; })}</div>
+                            {selectedAffinityActor && <div className='mt-3 pt-3 border-t border-rose-200/70'>
+                                <div className='flex items-center justify-between gap-3'><div><span className='block text-[11px] font-bold text-rose-700'>你 → {selectedAffinityActor.name}</span><span className='block mt-0.5 text-xs text-slate-400'>这一栏只改变你和这位角色的关系</span></div><button type='button' onClick={() => setAffinityDrafts(current => { const next = { ...current }; delete next[selectedAffinityActor.id]; return next; })} className='text-xs shrink-0 font-bold relative before:absolute before:-inset-x-2 before:-inset-y-3 text-slate-400'>清空这位</button></div>
+                                <div className='mt-3 flex items-center gap-3'><span className='text-xs font-bold text-rose-700'>变化</span><input disabled={sending} type='range' min={-10} max={10} step={1} value={selectedAffinityDraft.delta} onChange={event => patchAffinityDraft(selectedAffinityActor.id, { delta: Number(event.target.value) })} className='min-w-0 flex-1 accent-rose-500' /><strong className={`w-8 text-right text-xs ${selectedAffinityDraft.delta > 0 ? 'text-rose-600' : selectedAffinityDraft.delta < 0 ? 'text-slate-600' : 'text-slate-400'}`}>{selectedAffinityDraft.delta >= 0 ? '+' : ''}{selectedAffinityDraft.delta}</strong></div>
+                                <input disabled={sending} maxLength={200} value={selectedAffinityDraft.reason} onChange={event => patchAffinityDraft(selectedAffinityActor.id, { reason: event.target.value })} placeholder={`为什么你对 ${selectedAffinityActor.name} 有这点变化？`} className='mt-2 w-full px-3 py-2.5 rounded-xl bg-white border border-rose-200 text-xs outline-none placeholder:text-slate-300' />
+                                <div className='mt-2 grid grid-cols-2 p-1 rounded-xl bg-white border border-rose-200'><button type='button' disabled={sending} onClick={() => patchAffinityDraft(selectedAffinityActor.id, { awareness: 'unnoticed' })} className={`py-2 rounded-lg text-xs font-bold ${selectedAffinityDraft.awareness === 'unnoticed' ? 'bg-slate-100 text-slate-700' : 'text-slate-400'}`}><span className='inline-flex items-center gap-1'><EyeSlash size={12} />未察觉 · 只变氛围</span></button><button type='button' disabled={sending} onClick={() => patchAffinityDraft(selectedAffinityActor.id, { awareness: 'noticed' })} className={`py-2 rounded-lg text-xs font-bold ${selectedAffinityDraft.awareness === 'noticed' ? 'bg-violet-100 text-violet-700' : 'text-slate-400'}`}><span className='inline-flex items-center gap-1'><Eye size={12} />已察觉 · 完全透视</span></button></div>
+                                <div className='mt-2 text-xs leading-5 text-rose-700'>可以继续点另一位角色填写；没有填写的角色本轮保持原关系。</div>
+                            </div>}
                         </div>}
                     </div>}
-                </div>}
-                <div className='meeting-story-composer flex items-end gap-2 p-2 short:min-w-0 short:flex-1 short:p-1 short-kb:[.meeting-story-note:focus-within~&]:hidden rounded-2xl bg-white border border-slate-200 shadow-sm'>
-                    <button type='button' onClick={() => void send(undefined, true)} disabled={sessionBusy || !canStart} className='self-end h-11 shrink-0 px-3 rounded-xl border border-violet-200 bg-violet-50 text-violet-700 text-xs font-bold active:scale-95 transition-transform disabled:opacity-30' title='本轮不主动行动，让剧情按当前预设继续' aria-label='继续当前剧情'>继续</button>
-                    <textarea value={input} onChange={event => setInput(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void send(); } }} disabled={sessionBusy} rows={2} placeholder={pendingRetryInput ? '留空并点击推进，可继续上次中断' : canWriteOpening ? '也可以先写一句；留空推进则由故事开场' : '写下动作、对白、时间跳转，或你希望故事发生的事……'} className='meeting-story-input min-w-0 min-h-12 max-h-36 short:h-12 flex-1 px-2 py-2 short:py-0 bg-transparent text-sm leading-6 resize-none outline-none disabled:opacity-50' />
-                    {canStop ? (
-                        <button type='button' aria-label='停止生成' title='停止生成' onClick={() => {
-                            if (!generationRef.current?.stop('停止')) return;
-                            setCanStop(false);
-                            addToast('已停止生成', 'info');
-                        }} className='story-send-button self-end w-11 h-11 shrink-0 rounded-xl bg-slate-900 text-white flex flex-col items-center justify-center gap-1 active:scale-95'>
-                            <span className='w-3 h-3 rounded-sm bg-current' aria-hidden='true' />
-                            <span className='text-[10px] leading-none'>停止</span>
-                        </button>
-                    ) : (
-                        <button onClick={() => void send()} disabled={sessionBusy || (!input.trim() && !pendingRetryInput && !canWriteOpening)} title={!input.trim() && pendingRetryInput ? '继续上次中断' : canWriteOpening && !input.trim() ? '让故事先开场' : '推进'} className='story-send-button self-end w-11 h-11 shrink-0 rounded-xl bg-slate-900 text-white grid place-items-center disabled:opacity-30'>{sending ? <SpinnerGap size={18} className='animate-spin' /> : <PaperPlaneTilt size={18} weight='fill' />}</button>
-                    )}
+                    <div className='meeting-story-composer flex items-end gap-2 p-2 short:min-w-0 short:flex-1 short:p-1 short-kb:[.meeting-story-note:focus-within~&]:hidden rounded-2xl bg-white border border-slate-200 shadow-sm'>
+                        <button type='button' onClick={() => void send(undefined, true)} disabled={sessionBusy || !canStart} className='self-end h-11 shrink-0 px-3 rounded-xl border border-violet-200 bg-violet-50 text-violet-700 text-xs font-bold active:scale-95 transition-transform disabled:opacity-30' title='本轮不主动行动，让剧情按当前预设继续' aria-label='继续当前剧情'>继续</button>
+                        <textarea value={input} onChange={event => setInput(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); void send(); } }} disabled={sessionBusy} rows={2} placeholder={pendingRetryInput ? '留空并点击推进，可继续上次中断' : canWriteOpening ? '也可以先写一句；留空推进则由故事开场' : '写下动作、对白、时间跳转，或你希望故事发生的事……'} className='meeting-story-input min-w-0 min-h-12 max-h-36 short:h-12 flex-1 px-2 py-2 short:py-0 bg-transparent text-sm leading-6 resize-none outline-none disabled:opacity-50' />
+                        {canStop ? (
+                            <button type='button' aria-label='停止生成' title='停止生成' onClick={() => {
+                                if (!generationRef.current?.stop('停止')) return;
+                                setCanStop(false);
+                                addToast('已停止生成', 'info');
+                            }} className='story-send-button self-end w-11 h-11 shrink-0 rounded-xl bg-slate-900 text-white flex flex-col items-center justify-center gap-1 active:scale-95'>
+                                <span className='w-3 h-3 rounded-sm bg-current' aria-hidden='true' />
+                                <span className='text-[10px] leading-none'>停止</span>
+                            </button>
+                        ) : (
+                            <button onClick={() => void send()} disabled={sessionBusy || (!input.trim() && !pendingRetryInput && !canWriteOpening)} title={!input.trim() && pendingRetryInput ? '继续上次中断' : canWriteOpening && !input.trim() ? '让故事先开场' : '推进'} className='story-send-button self-end w-11 h-11 shrink-0 rounded-xl bg-slate-900 text-white grid place-items-center disabled:opacity-30'>{sending ? <SpinnerGap size={18} className='animate-spin' /> : <PaperPlaneTilt size={18} weight='fill' />}</button>
+                        )}
+                    </div>
+                    <div className='mt-2 short:hidden text-center text-xs text-slate-400'>Ctrl / ⌘ + Enter 推进 · 长按楼层可编辑或删除</div>
                 </div>
-                <div className='mt-2 short:hidden text-center text-xs text-slate-400'>Ctrl / ⌘ + Enter 推进 · 长按楼层可编辑或删除</div>
-            </div>
-        </footer>
+            </footer>
+        </div>
         {showQuickPreset && <StoryQuickPresetPanel
             document={effectivePreset.document}
             hasOverride={Boolean(entry.presetOverride)}
