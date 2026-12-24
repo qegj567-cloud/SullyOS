@@ -149,6 +149,9 @@ const EDIT_PICKUP_DELAY_MS = 150;
 // 拖到一个落点上停多久，别的条目才让位。太短的话手一路划过去，沿途的图标会跟着乱跳
 const DROP_PREVIEW_DELAY_MS = 200;
 
+// 安卓上下分屏时窗口只有半屏高，六行平分会叠在一起：这时竖屏的行也有最小高度，放不下的部分让页面纵向滚动
+const SHORT_WINDOW_QUERY = '(max-height: 500px)';
+
 /** 桌面用哪个方向的网格。不看 (orientation: landscape)：竖屏弹出键盘后窗口可能宽大于高。预览框是竖的手机形状，跟窗口方向无关，所以 staticPreview 恒为竖屏。 */
 function useLauncherOrientation(staticPreview: boolean): LauncherOrientation {
     const [orientation, setOrientation] = useState<LauncherOrientation>(() => !staticPreview && isLandscapeViewport() ? 'landscape' : 'portrait');
@@ -907,8 +910,8 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
           const dy = e.clientY - pointer.y;
           if (Math.hypot(dx, dy) <= 9) return;
           clearLayoutPressTimer();
-          // 整理中竖屏往上下划：页面不会纵向滚动，没有歧义，直接拿起；往左右划交给浏览器翻页
-          if (pointer.tappable && orientation === 'portrait' && Math.abs(dy) > Math.abs(dx)) {
+          // 整理中竖屏往上下划：页面不会纵向滚动（矮窗口除外），没有歧义，直接拿起；往左右划交给浏览器翻页
+          if (pointer.tappable && orientation === 'portrait' && !window.matchMedia?.(SHORT_WINDOW_QUERY).matches && Math.abs(dy) > Math.abs(dx)) {
               pickUpLayoutItem(pointer, e.currentTarget);
           } else {
               layoutPointer.current = null;
@@ -1159,6 +1162,17 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
           max-height: max(90%, calc(150cqw + 4rem));
           margin-block: auto;
         }
+        @media ${SHORT_WINDOW_QUERY} {
+          .launcher-desktop[data-launcher-orientation="portrait"] .launcher-page {
+            overflow-y: auto;
+            overscroll-behavior-y: contain;
+          }
+          .launcher-desktop[data-launcher-orientation="portrait"] .launcher-grid {
+            grid-template-rows: repeat(${portraitGrid.rows}, minmax(6rem, 1fr));
+            height: max(100%, calc(${portraitGrid.rows} * 6rem + ${portraitGrid.rows - 1} * var(--launcher-row-gap)));
+            max-height: none;
+          }
+        }
         .launcher-desktop[data-launcher-orientation="landscape"] .launcher-page {
           overflow-y: auto;
           overscroll-behavior-y: contain;
@@ -1246,6 +1260,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
           will-change: transform;
         }
         .launcher-desktop[data-launcher-orientation="landscape"] .launcher-edit-item { touch-action: pan-x pan-y; }
+        @media ${SHORT_WINDOW_QUERY} { .launcher-edit-item { touch-action: pan-x pan-y; } }
         /* 飞行中的副本（components/launcher/dragGhost.ts）。位移和缩放由 JS 逐帧写，这里只管阴影、名字和角标 */
         .launcher-drag-ghost { transition: filter 200ms ease, opacity 200ms ease; }
         .launcher-drag-ghost.is-lifted {
