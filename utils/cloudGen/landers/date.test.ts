@@ -9,7 +9,7 @@ vi.mock('../../activeMsgRuntime', () => ({ loadRealtimeConfigFromLocalStorage: (
 vi.mock('../../activeMsgClient', () => ({ ActiveMsgClient: { getRemoteTaskStatus: h.taskStatus, readAttachment: h.readAttachment } }));
 vi.mock('../../amsg2ToolBridge', () => ({ isAmsg2GlobalReady: async () => true }));
 vi.mock('./index', async () => { const { lander } = await import('./date'); return { loadCloudGenLander: async () => lander }; });
-vi.mock('../../activeMsgStore', () => ({ ActiveMsgStore: { markExpiredNoticesNotified: h.markNotified } }));
+vi.mock('../../activeMsgStore', () => ({ ActiveMsgStore: { markExpiredNoticesNotified: h.markNotified, getGlobalConfig: async () => ({ workerUrl: 'https://worker.invalid', enabled: true }) } }));
 
 import type { CharacterProfile, UserProfile } from '../../../types';
 import { dateSubject, freezeMeetingSarPlan, settlePreviousDateReply, type DateCloudContext } from '../../dateCloudGen';
@@ -21,7 +21,7 @@ import { loadCharacterContextMessages } from '../../chatContextRange';
 import { outputLimitMessageFixed } from '../../outputLimit';
 import { installSARModuleOnCharacter, installSARModuleOnUser } from '../../vrWorld/sarModuleRuntime';
 import { SAR_MODULE_CATALOG } from '../../vrWorld/sarModuleShop';
-import { CLOUD_GEN_LOST, closeCloudGenJob, getCloudGenJobById, markCloudGenJobFailed, putCloudGenJob } from '../registry';
+import { askCloudGenSlot, CLOUD_GEN_LOST, closeCloudGenJob, getCloudGenJobById, markCloudGenJobFailed, putCloudGenJob } from '../registry';
 import { applyCloudGenResult } from '../results';
 import type { CloudGenJobRecord, CloudGenResponse } from '../types';
 import { lander } from './date';
@@ -98,7 +98,7 @@ describe('发送', () => {
       return save(...args);
     });
     expect(await land(record)).toBe('landed');
-    expect(saving).toBe(true);
+    expect(saving).toEqual(expect.any(Number));
   });
 
   it('没带生成时刻（推送直达）用当前时刻', async () => {
@@ -323,6 +323,30 @@ describe('发起新的一轮之前问到上一份已经好了（从账本到落�
     expect(used?.reply).toMatchObject({ route: 'landed', reply: { content: '晚到的回复' } });
     expect(events('见面生成结果')).toEqual([{ 阶段: '回复', 结果: '成功' }]);
     expect(await dateRows()).toHaveLength(2);
+  });
+
+  it('同一句话重试，问的途中先改回在跑、随即落地：仍只记一次成功', async () => {
+    const userMessageId = await say('user', '你好', T0);
+    const record = lose(putJob({ userMessageId }));
+    waitingInOutbox(record);
+    const arrive = h.drain.getMockImplementation()!;
+    // 第一趟拉账本没落成（账本还留着这条），按在跑算；随后推送把它带到
+    h.drain.mockImplementationOnce(async () => [{ push: { jobId: record.jobId } }]);
+    const pending = settlePreviousDateReply(charId, dateSubject('send', userMessageId), new MeetingGeneration('见面对话'));
+    await vi.waitFor(() => expect(getCloudGenJobById(record.jobId)).toMatchObject({ status: 'running', lostAt: expect.any(Number) }));
+    await arrive();
+    expect((await pending)?.reply).toMatchObject({ route: 'landed' });
+    expect(events('见面生成结果')).toEqual([{ 阶段: '回复', 结果: '成功' }]);
+  });
+
+  it('判过丢又改回在跑、没有人重试等它：落地不再记成功', async () => {
+    const record = lose(putJob({ userMessageId: await say('user', '你好', T0) }));
+    h.taskStatus.mockResolvedValue({ state: 'pending' });
+    await askCloudGenSlot({ purpose: 'date', charId });
+    waitingInOutbox(record);
+    await h.drain();
+    expect(getCloudGenJobById(record.jobId)).toMatchObject({ status: 'landed' });
+    expect(events('见面生成结果')).toEqual([]);
   });
 });
 

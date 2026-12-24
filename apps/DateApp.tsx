@@ -736,7 +736,8 @@ const DateApp: React.FC = () => {
         const speaker = charactersRef.current.find(c => c.id === char.id) ?? char;
         const user = userProfileRef.current;
         const sarModulePlan = getSARModuleRuntimePlan(speaker, user);
-        const allMsgs = await generation.wait(loadCharacterContextMessages(char));
+        // 裁到这一句为止：等上一份的几分钟里可能来了私聊或主动消息，请求拼装会把最后一条当成待发的这一句换掉
+        const allMsgs = trimHistoryThrough(await generation.wait(loadCharacterContextMessages(char)), userMessageId);
         const preparedAllMsgs = await generation.wait(materializeVisionDescriptions(allMsgs, apiConfig.visionApi, {
             appId: 'date',
             appName: '见面',

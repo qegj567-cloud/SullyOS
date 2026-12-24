@@ -70,7 +70,8 @@ const usageOf = (usage: unknown, response: unknown): CloudGenUsage | undefined =
 };
 
 /**
- * 完成通知。用户在原处等的功能一轮一条，照私聊按角色折叠、页面可见时不响；每条都是新的一轮，
+ * 完成通知。用户在原处等的功能一轮一条，照私聊折叠、页面可见时不响。同一处的才折叠（见面的下一轮、同一个手机应用
+ * 再刷新一次），同一角色的两个手机应用、两条动态会同时跑，各留一条；没给去处的按角色折叠。每条都是新的一轮，
  * 所以都带 renotify，否则会悄悄顶掉上一条而不出声。推了就一定弹，前台也不例外（订阅约定，
  * 见 instantChat.ts 的 NOTIFICATION_ALWAYS）。
  */
@@ -79,7 +80,7 @@ const completionNotification = (job: CloudGenJobInput): Record<string, unknown> 
   return {
     show: 'always', title: job.notify.title, body: job.notify.body,
     ...(isWaitedInPlaceCloudGenPurpose(job.purpose)
-      ? { tag: `amsg-cloud-gen-${job.purpose}-${job.charId}`, silent: NOTIFICATION_SILENT_WHEN_VISIBLE, renotify: true }
+      ? { tag: `amsg-cloud-gen-${job.purpose}-${job.notify.target ?? job.charId}`, silent: NOTIFICATION_SILENT_WHEN_VISIBLE, renotify: true }
       : {}),
   };
 };

@@ -3344,8 +3344,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           setLastMsgTimestamp(Date.now());
       };
       window.addEventListener(PHONE_EVIDENCE_SYNCED, phoneEvidenceSyncHandler);
-      // 人格模拟的云端剧本在 React 外落了库：只把这条 simLog 并回内存（按 id 去重），其余字段保留内存值。
-      // 再存一次，以免落地读库与前台整份写回交错时，库里那条被旧内存盖掉。
+      // 人格模拟的新剧本已经写进库：只把这条 simLog 并回内存（按 id 去重），其余字段保留内存值。
+      // 再并一次库，以免归档与前台整份写回交错时，库里那条被旧内存盖掉。只并这一条、不整份写回：
+      // 内存里没有别的标签页刚归档的那几条。
       const personaSimLogLandedHandler = (event: Event) => {
           const { charId, log } = ((event as CustomEvent).detail || {}) as Partial<PersonaSimLogLandedDetail>;
           if (!charId || !log) return;
@@ -3354,9 +3355,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               const phoneState = mergePersonaSimLogs(character.phoneState, [log]);
               if (phoneState === character.phoneState) return character;
               const next = { ...character, phoneState };
-              DB.saveCharacter(next).then(() => {
+              DB.updatePhoneStates([{ charId, change: saved => mergePersonaSimLogs(saved, [log]) ?? null }]).then(() => {
                   markAmsgStateDirty({ char: next, userProfile: userProfileRef.current, groups: groupsRef.current, realtimeConfig: realtimeConfigRef.current });
-              }).catch(error => console.warn('[PersonaSim] cloud log sync save failed', error));
+              }).catch(error => console.warn('[PersonaSim] 生活记录没能再并进库', error));
               return next;
           }));
       };

@@ -40,6 +40,7 @@ vi.mock('./analytics', () => ({ trackEvent: mocks.track }));
 vi.mock('./dateLeaveReminder', () => ({ armDateLeaveReminder: vi.fn(async () => {}), startLocalDateLeaveTimer: vi.fn(async () => {}) }));
 vi.mock('./amsgStateSync', () => ({ markAmsgStateDirty: mocks.dirty }));
 vi.mock('./activeMsgClient', () => ({ ActiveMsgClient: { cancelTask: mocks.cancelTask, clearClientStateValue: vi.fn(async () => {}), getRemoteTaskStatus: mocks.taskStatus } }));
+vi.mock('./activeMsgStore', () => ({ ActiveMsgStore: { getGlobalConfig: async () => ({ workerUrl: 'https://worker.invalid', enabled: true }) } }));
 vi.mock('./activeMsgRuntime', () => ({ drainOutboxAndFlush: mocks.drain }));
 vi.mock('./amsg2ToolBridge', () => ({ isAmsg2GlobalReady: async () => true }));
 vi.mock('./cloudGen/landers', () => ({ loadCloudGenLander: async () => ({}) }));
@@ -80,7 +81,7 @@ const put = (jobId: string, context: any) => putCloudGenJob({
 /** 替落地函数和 results.ts 做它们那一份：占住、把回复按时间放回那一轮、标 landed。 */
 const landJob = (content: string, metadata: Record<string, unknown> = {}, truncated = false, jobId = 'job') => {
     const context = getCloudGenJobById(jobId)!.context as any;
-    updateCloudGenJob(jobId, { saving: true });
+    updateCloudGenJob(jobId, { saving: Date.now() });
     const asked = mocks.rows.find(row => row.id === context.userMessageId);
     const replyMessageId = addRow({ charId: 'c', role: 'assistant', content, ...(asked ? { timestamp: asked.timestamp + 0.5 } : {}), metadata: { source: 'date', dateEncounterId: context.encounterId, ...metadata } });
     if (context.replacesMessageId) mocks.rows = mocks.rows.filter(row => row.id !== context.replacesMessageId);
@@ -534,19 +535,18 @@ it('判丢之后回复又到了，人还停在这一场：接上那一轮播放�
     expect(mocks.submit).toHaveBeenCalledOnce();
 });
 
-it('用户已经说到后面去了，更早那一轮的回复才到：只更新记录，不打断画面', async () => {
+it('接着说下一句时云端确定没有上一份了：收走它的登记，不再等，下一轮照常', async () => {
     await enter();
     await sendAndLose();
     mocks.taskStatus.mockResolvedValue({ state: 'missing' });
     secondJob();
     await act(async () => { mocks.session.onSendMessage('再说一句').catch(() => {}); });
     await settle();
+    expect(isCloudGenJobClosed('job')).toBe(true);
     await act(async () => { landJob('第二条回复', {}, false, 'job-2'); });
     await settle();
-    await act(async () => { landJob('晚到的回复'); });
-    await settle();
     expect(mocks.session.pendingTurn).toBeUndefined();
-    expect(contents()).toEqual(['你好', '晚到的回复', '再说一句', '第二条回复']);
+    expect(contents()).toEqual(['你好', '再说一句', '第二条回复']);
 });
 
 it('登记正和谁见面：选人页不算，选开场起算，离开后清掉', async () => {
@@ -558,4 +558,20 @@ it('登记正和谁见面：选人页不算，选开场起算，离开后清掉'
     expect(getOpenMeeting()).toBe('c');
     await clickText('退出见面');
     expect(getOpenMeeting()).toBeNull();
+});
+
+it('等上一份的时候来了一条私聊消息：请求只到这一句为止，这一句只出现一遍', async () => {
+    const asked = addRow({ charId: 'c', role: 'user', content: '上一场的话', metadata: { source: 'date', dateEncounterId: 'old' } });
+    put('left', { kind: 'send', encounterId: 'old', userMessageId: asked, actionChoices: false });
+    await enter();
+    secondJob();
+    await act(async () => { mocks.session.onSendMessage('新的一场').catch(() => {}); });
+    await settle();
+    addRow({ charId: 'c', role: 'assistant', content: '私聊里的主动消息', metadata: {} });
+    await act(async () => { landJob('上一场的回复', {}, false, 'left'); });
+    await settle();
+    const sent = JSON.stringify(accepted.messages);
+    expect(sent.split('新的一场')).toHaveLength(2);
+    expect(sent).toContain('上一场的回复');
+    expect(sent).not.toContain('私聊里的主动消息');
 });

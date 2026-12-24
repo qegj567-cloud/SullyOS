@@ -4,18 +4,14 @@
  * 校验与本机直连共用 validatePersonaScriptResponse：截断、被安全策略拦下、解析不了、结尾不是 end
  * 都按失败收尾，报的错与本机一字不差。通过的照本机的样子归档进 phoneState.simLogs。
  *
- * 落地常在 React 之外（重开页面后补收）。直接写 DB 会被 OSContext 内存里那份整角色下次写回时盖掉，
- * 所以写完库再发 PERSONA_SIM_LOG_LANDED，由 OSContext 只把这条 simLog 并回内存。
+ * 落地常在 React 之外（重开页面后补收），归档和同步回内存都由 archivePersonaSimLog 做。
  */
 
-import { DB } from '../../db';
 import {
+    archivePersonaSimLog,
     createPersonaSimLog,
-    mergePersonaSimLogs,
     PERSONA_SIM_CLOUD_FAILED,
-    PERSONA_SIM_LOG_LANDED,
     validatePersonaScriptResponse,
-    type PersonaSimLogLandedDetail,
 } from '../../personaSimLog';
 import { personaSimStore } from '../../personaSimStore';
 import { claimCloudGenSave, dismissCloudGenJob, updateCloudGenJob } from '../registry';
@@ -42,15 +38,12 @@ export const lander: CloudGenLander = {
             return { failed: { code: 'invalid-output', message: error instanceof Error ? error.message : '演出生成失败' } };
         }
 
-        const char = await DB.getCharacter(record.charId);
-        if (!char) return 'discarded';
         if (!claimCloudGenSave(record.jobId)) return 'discarded';
         // id 跟着 job 走：落地中途断掉、结果再来一次也只留一条。
         const log = { ...createPersonaSimLog(script, mode, theme), id: `sim-${record.jobId}` };
-        await DB.saveCharacter({ ...char, phoneState: mergePersonaSimLogs(char.phoneState, [log]) });
+        if (!await archivePersonaSimLog(record.charId, log)) return 'discarded';
         personaSimStore.rememberCloudScript(record.jobId, script);
         updateCloudGenJob(record.jobId, { context: { mode, theme, logId: log.id } satisfies PersonaSimCloudContext });
-        window.dispatchEvent(new CustomEvent<PersonaSimLogLandedDetail>(PERSONA_SIM_LOG_LANDED, { detail: { charId: record.charId, log } }));
         return 'landed';
     },
 

@@ -20,6 +20,7 @@ const h = vi.hoisted(() => ({
 vi.mock('../context/OSContext', () => ({ useOS: () => ({ openApp: h.openApp, addToast: h.addToast }) }));
 vi.mock('./cloudGen/submit', () => ({ trySubmitCloudGeneration: h.submit }));
 vi.mock('./activeMsgClient', () => ({ ActiveMsgClient: { getRemoteTaskStatus: h.status, readAttachment: h.readAttachment, cancelTask: h.cancelTask, clearClientStateValue: async () => {} } }));
+vi.mock('./activeMsgStore', () => ({ ActiveMsgStore: { getGlobalConfig: async () => ({ workerUrl: 'https://worker.invalid', enabled: true }) } }));
 vi.mock('./activeMsgRuntime', () => ({ drainOutboxAndFlush: async () => [] }));
 vi.mock('./chatContextRange', () => ({ loadCharacterContextMessages: async () => [] }));
 vi.mock('./memoryPalace/pipeline', () => ({ injectMemoryPalace: vi.fn(async () => {}) }));
@@ -32,9 +33,10 @@ import { lander } from './cloudGen/landers/personaSim';
 import { getCloudGenSheet, closeCloudGenSheet, setCloudGenHintOff } from './cloudGen/hint';
 import { cancelCloudGenJob, CLOUD_GEN_STALE_MS, markCloudGenJobFailed, getCloudGenJobById, putCloudGenJob, sweepStaleCloudGenJobs, updateCloudGenJob } from './cloudGen/registry';
 import { applyCloudGenResult } from './cloudGen/results';
-import { CLOUD_GEN_JOBS_KEY, type CloudGenJobRecord, type CloudGenResponse } from './cloudGen/types';
+import { CLOUD_GEN_JOBS_KEY, type CloudGenJobRecord, type CloudGenResponse, type CloudGenSubmitInput } from './cloudGen/types';
 import { DB } from './db';
-import { mergePersonaSimLogs, PERSONA_SIM_CLOUD_FAILED, PERSONA_SIM_LOG_LANDED, validatePersonaScriptResponse } from './personaSimLog';
+import { GenerationTurn } from './generationRuns';
+import { archivePersonaSimLog, createPersonaSimLog, mergePersonaSimLogs, PERSONA_SIM_CLOUD_FAILED, PERSONA_SIM_LOG_LANDED, validatePersonaScriptResponse } from './personaSimLog';
 import { personaSimStore } from './personaSimStore';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -78,7 +80,7 @@ describe('本机与云端共用一份校验', () => {
         const fetchSpy = vi.spyOn(globalThis, 'fetch');
         h.submit.mockResolvedValue({ route: 'cloud', jobId: 'job-1' });
         const apiConfig = { baseUrl: 'https://example.test/v1', apiKey: 'k', model: 'm', apiType: 'openai' as const };
-        const result = await generatePersonaScript({ char: char(), userProfile: { name: '用户' } as any, apiConfig, mode: 'event', theme: '雨天' });
+        const result = await generatePersonaScript({ char: char(), userProfile: { name: '用户' } as any, apiConfig, mode: 'event', theme: '雨天' }, new GenerationTurn());
         expect(result).toBeNull();
         expect(fetchSpy).not.toHaveBeenCalled();
         const input = h.submit.mock.calls[0][0];
@@ -91,13 +93,13 @@ describe('本机与云端共用一份校验', () => {
         // 没交成时本机直连：同一份消息和参数，结果走同一道校验。
         h.submit.mockResolvedValue({ route: 'local', reason: 'amsg2-off' });
         fetchSpy.mockResolvedValue(new Response(JSON.stringify(response(JSON.stringify(SCRIPT), 'length')), { status: 200 }));
-        await expect(generatePersonaScript({ char: char(), userProfile: { name: '用户' } as any, apiConfig, mode: 'event', theme: '雨天' }))
+        await expect(generatePersonaScript({ char: char(), userProfile: { name: '用户' } as any, apiConfig, mode: 'event', theme: '雨天' }, new GenerationTurn()))
             .rejects.toThrow('演出生成被截断');
         const body = JSON.parse(String(fetchSpy.mock.calls[0][1]?.body));
         expect(body).toEqual({ model: 'm', messages: h.messages, temperature: 0.98, max_tokens: 24000 });
         // 达到上限且正文为空：公共层放行，仍由这里报同一句
         fetchSpy.mockResolvedValue(new Response(JSON.stringify(response('', 'length')), { status: 200 }));
-        await expect(generatePersonaScript({ char: char(), userProfile: { name: '用户' } as any, apiConfig, mode: 'event', theme: '雨天' }))
+        await expect(generatePersonaScript({ char: char(), userProfile: { name: '用户' } as any, apiConfig, mode: 'event', theme: '雨天' }, new GenerationTurn()))
             .rejects.toThrow('演出生成被截断');
         fetchSpy.mockRestore();
     });
@@ -112,9 +114,9 @@ const arrive = () => {
 const simLogs = async () => (await DB.getCharacter('c1'))?.phoneState?.simLogs || [];
 
 describe('重新发起前先问上一份', () => {
-    const start = (over: object = {}) => generatePersonaScript({
+    const start = (over: object = {}, gen = new GenerationTurn()) => generatePersonaScript({
         char: char(), userProfile: { name: '用户' } as any, apiConfig: { baseUrl: 'https://example.test/v1', apiKey: 'k', model: 'm' }, mode: 'daily', theme: '雨天', ...over,
-    });
+    }, gen);
 
     it.each(['busy', 'landed'])('上一份的结论是 %s：照那份显示，本机不再生成', async route => {
         const fetchSpy = vi.spyOn(globalThis, 'fetch');
@@ -130,6 +132,28 @@ describe('重新发起前先问上一份', () => {
         const subjects = h.submit.mock.calls.map(([input]) => input.subject);
         expect(subjects[1]).toBe(subjects[0]);
         expect(new Set(subjects).size).toBe(5);
+        expect(subjects.join()).not.toMatch(/雨天|晴天/); // 主题是用户写的，收走之后编号还留着，不带原文
+    });
+
+    it('问上一份、上传途中停止：停止信号传给提交口，不转本机生成；上一份开始写库后不能再停', async () => {
+        const fetchSpy = vi.spyOn(globalThis, 'fetch');
+        h.submit.mockImplementation((input: CloudGenSubmitInput) => new Promise((_, reject) => {
+            input.signal!.addEventListener('abort', () => reject(input.signal!.reason));
+        }));
+        const gen = new GenerationTurn();
+        const turn = start({}, gen);
+        turn.catch(() => {});
+        await vi.waitFor(() => expect(h.submit).toHaveBeenCalled());
+        expect(gen.abort()).toBe(true);
+        await expect(turn).rejects.toMatchObject({ name: 'AbortError' });
+        expect(h.submit.mock.calls[0][0].signal.aborted).toBe(true);
+        expect(fetchSpy).not.toHaveBeenCalled();
+        fetchSpy.mockRestore();
+
+        h.submit.mockImplementation(async (input: CloudGenSubmitInput) => { input.onSaving!(); return { route: 'landed', jobId: 'job-0' }; });
+        const late = new GenerationTurn();
+        expect(await start({}, late)).toBeNull();
+        expect(late.abort()).toBe(false);
     });
 
     it('判丢之后晚到：照样归档、显示就绪', async () => {
@@ -169,7 +193,7 @@ describe('云端在跑的能停', () => {
 
         putCloudGenJob(record({ jobId: 'job-2' }));
         expect(personaSimStore.forChar('c1').cloud?.canStop).toBe(true);
-        updateCloudGenJob('job-2', { saving: true });
+        updateCloudGenJob('job-2', { saving: Date.now() });
         expect(personaSimStore.forChar('c1').cloud?.canStop).toBe(false);
     });
 });
@@ -202,13 +226,27 @@ describe('云端结果落地', () => {
         window.addEventListener(PERSONA_SIM_LOG_LANDED, landed);
         const data = response(JSON.stringify(SCRIPT));
         expect(await lander.land(data, record(), {})).toBe('landed');
-        expect(await lander.land(data, getCloudGenJobById('job-1'), {})).toBe('landed');
+        expect(await lander.land(data, getCloudGenJobById('job-1')!, {})).toBe('landed');
         window.removeEventListener(PERSONA_SIM_LOG_LANDED, landed);
         const logs = (await DB.getCharacter('c1'))?.phoneState?.simLogs || [];
         expect(logs.map(log => log.id)).toEqual(['sim-job-1', 'old']);
         expect(logs[0]).toMatchObject({ mode: 'daily', theme: '雨天', script: SCRIPT, playback: { beatIndex: 0, status: 'ready' } });
         expect(landed.mock.calls[0][0].detail).toMatchObject({ charId: 'c1', log: { id: 'sim-job-1' } });
         expect(getCloudGenJobById('job-1')?.context).toEqual({ mode: 'daily', theme: '雨天', logId: 'sim-job-1' });
+    });
+
+    it('两份同时落地、或本机那份同时归档：都留下，也不盖掉同时写进来的别的内容', async () => {
+        await DB.saveCharacter(char());
+        for (const jobId of ['job-1', 'job-2']) putCloudGenJob(record({ jobId, subject: jobId }));
+        const data = response(JSON.stringify(SCRIPT));
+        await Promise.all([
+            lander.land(data, record(), {}), lander.land(data, record({ jobId: 'job-2' }), {}),
+            archivePersonaSimLog('c1', { ...createPersonaSimLog(SCRIPT, 'daily', '本机'), id: 'sim-local' }),
+            DB.updatePhoneStates([{ charId: 'c1', change: state => ({ ...state!, customApps: [] }) }]),
+        ]);
+        const saved = (await DB.getCharacter('c1'))!.phoneState!;
+        expect(saved.simLogs!.map(log => log.id).sort()).toEqual(['sim-job-1', 'sim-job-2', 'sim-local']);
+        expect(saved.customApps).toEqual([]);
     });
 
     it('角色已经删了：丢弃', async () => {

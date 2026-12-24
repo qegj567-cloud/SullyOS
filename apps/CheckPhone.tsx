@@ -29,7 +29,7 @@ import {
 import PersonaSim, { LifeLog, generatePersonaScript, personaSimKey } from './PersonaSim';
 import type { PhoneStateStep } from '../utils/phoneGeneration';
 import { usePersonaSim, usePersonaSimDeepLink, personaSimStore } from '../utils/personaSimStore';
-import { createPersonaSimLog, getPersonaSimBeatIndex } from '../utils/personaSimLog';
+import { archivePersonaSimLog, createPersonaSimLog, getPersonaSimBeatIndex } from '../utils/personaSimLog';
 import { getLastInnerState } from '../utils/emotionApply';
 import { trackEvent } from '../utils/analytics';
 import { normalizePhoneEvidence, PHONE_EVIDENCE_UNTITLED, phoneFieldToText } from '../utils/phoneEvidence';
@@ -2037,48 +2037,29 @@ ${olderText}
     const runSim = async (m: 'daily' | 'event', t: string, presence: 'default' | 'light' | 'none' = 'default', tone: 'mix' | 'depressive' | 'darkhumor' | 'cute' = 'mix') => {
         if (!targetChar) return;
         if (!effectiveApiConfig.apiKey) { addToast('请先配置 API', 'error'); return; }
-        const cid = targetChar.id, cname = targetChar.name;
+        const cid = targetChar.id, cname = targetChar.name, key = personaSimKey(cid);
+        if (getGenerationState(key).status === 'running') return;
         personaSimStore.set({ status: 'loading', mode: m, theme: t, charId: cid, charName: cname });
         // 只报模式（日常/事件）这个固定枚举；主题 t 是用户自己写的文本，不上报
         trackEvent('生成人格模拟演出', { mode: m });
-        try {
-            const generated = await generatePersonaScript({
+        // 返回 null：交给云端了（或上一份还在云端跑、刚刚落地），之后的进度看代跑登记表
+        const log = await runGeneration(key, '正在编排演出', async gen => {
+            const script = await generatePersonaScript({
                 char: targetChar, userProfile, apiConfig: effectiveApiConfig as any, mode: m, theme: t, userPresence: presence, tone,
-                runLocal: task => runGeneration(personaSimKey(cid), '正在编排演出', async gen => {
-                    const script = await task(gen.signal);
-                    gen.commit();
-                    return script;
-                }),
-            });
-            if (generated === undefined) {
-                if (getGenerationState(personaSimKey(cid)).status !== 'failed') {
-                    // 用户停止：本机这一格若已让给别的角色就不动
-                    if (personaSimStore.get().charId === cid) personaSimStore.reset();
-                    return;
-                }
-                personaSimStore.set({ status: 'error', mode: m, theme: t, presence, tone, charId: cid, charName: cname });
-                // 停在演出页的在原处看原因；去了别处的在等通知，说一声
-                if (viewingRef.current.charId !== cid || viewingRef.current.appId !== 'persona') addToast(`「${cname}」的演出未能生成，可打开人格模拟查看原因`, 'error');
-                return;
-            }
-            if (!generated) {
-                // 交给云端了（或上一份还在云端跑、刚刚落地）：进度改由代跑登记表驱动，让出本机这一格。
-                if (personaSimStore.get().charId === cid) personaSimStore.reset();
-                return;
-            }
-            const log = createPersonaSimLog(generated, m, t);
-            updateCharacter(cid, cur => ({
-                phoneState: {
-                    ...cur.phoneState, records: cur.phoneState?.records || [],
-                    simLogs: [log, ...(cur.phoneState?.simLogs || [])],
-                },
-            }));
-            personaSimStore.set({ status: 'ready', mode: m, theme: t, script: generated, logId: log.id, charId: cid, charName: cname });
-            addToast('演出已就绪', 'success');
-        } catch (e) {
-            console.error(e);
+            }, gen);
+            if (!script) { gen.continuesInCloud = true; return null; }
+            gen.commit();
+            const made = createPersonaSimLog(script, m, t);
+            return await archivePersonaSimLog(cid, made) ? made : null; // 生成期间角色已删除：不留
+        });
+        if (log) {
+            personaSimStore.set({ status: 'ready', mode: m, theme: t, script: log.script, logId: log.id, charId: cid, charName: cname });
+        } else if (getGenerationState(key).status === 'failed') {
             personaSimStore.set({ status: 'error', mode: m, theme: t, presence, tone, charId: cid, charName: cname });
-            addToast('演出生成失败，请重试', 'error');
+            // 停在演出页的在原处看原因；去了别处的在等通知，说一声
+            if (viewingRef.current.charId !== cid || viewingRef.current.appId !== 'persona') addToast(`「${cname}」的演出未能生成，可打开人格模拟查看原因`, 'error');
+        } else if (personaSimStore.get().charId === cid) {
+            personaSimStore.reset(); // 停止、交给云端：让出本机这一格。已经让给别的角色的不动
         }
     };
 

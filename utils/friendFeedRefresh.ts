@@ -16,7 +16,7 @@ import {packageHas} from './iosPackage';
 import {throwIfAborted} from './abortSignal';
 import {GenerationTurn} from './generationRuns';
 import {reuseCloudGeneration, runCloudGeneration} from './cloudGen/run';
-import {giveUpLostCloudGenJobs, listCloudGenJobs} from './cloudGen/registry';
+import {listCloudGenJobs} from './cloudGen/registry';
 import type {FriendFeedCloudContext} from './cloudGen/landers/friendFeed';
 import {heldLockNames, runExclusive} from './webLock';
 import {noticeTarget} from './noticeTarget';
@@ -144,8 +144,6 @@ export async function refreshFriendFeed(user: UserProfile, globalApi: APIConfig,
             const prompt = withFriendFeedOutputBudget(task.prompt, maxTokens);
             const messages = (await buildFriendFeedReplyPayload(char, user, globalApi, prompt, realtimeConfig, task, gen.signal)).fullMessages;
             const temperature = api.temperature ?? .85;
-            // 上一份确定没等到，由这一次取代。这次抽到别的角色也算，免得两次刷新的内容都发出来
-            for (const {charId: owner} of listCloudGenJobs()) giveUpLostCloudGenJobs(owner, 'friend-feed', subject);
             const meta = {appName: '哔哔', charId, charName: char.name, purpose: commentPostId?'刷新评论':'刷新动态', ...(task.callSource ? {initiatedBy: task.callSource} : {})};
             if (!friendPayloadStaysLocal(task)) {
                 // 交上了就等落地函数写完（cloudGen/landers/friendFeed.ts），页面关掉也不断；没交上照旧在本机生成

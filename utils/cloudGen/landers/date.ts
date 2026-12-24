@@ -6,7 +6,8 @@
  *
  * 结果晚到时（判丢之后、页面重开之后），回复按时间放回它自己那一轮，不插到新剧情后面；那一轮里没有它的位置了才丢弃，
  * 见 findDateReplySlot。收尾与按时落地相同：回合照推进一次（只认发请求时那一轮装载和阶段，模块已经结束或换掉就不动），
- * 回执照销账，云端快照照样要重传。只有「见面生成结果」不同，判丢那次已经记过失败，不再记成功。
+ * 回执照销账，云端快照照样要重传。只有「见面生成结果」不同：判过丢的（包括之后又改回在跑的）那次已经记过失败，这里不记成功，
+ * 用户重试等到它时由 settlePreviousDateReply 记。
  */
 
 import { ActiveMsgStore } from '../../activeMsgStore';
@@ -112,7 +113,7 @@ const land = async (
   if (replacesMessageId) await DB.deleteMessage(replacesMessageId); // 新回复已经在库里，旧的才删
   await markCloudStateDirty(char).catch((error) => console.warn(`${HEADER} 打脏云端状态失败`, { charId, error }));
 
-  if (record.status !== 'failed') trackDateGeneration(purposeOf(context), true);
+  if (record.status !== 'failed' && record.lostAt === undefined) trackDateGeneration(purposeOf(context), true);
   if (context.actionChoices) trackEvent('见面行动建议结果', { 结果: choices.length === 4 ? '完整' : choices.length ? '部分' : '缺失' });
   if (kind === 'reroll') trackEvent('重掷见面回复', { 目标: '回复' });
   return 'landed';

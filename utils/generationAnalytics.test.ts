@@ -33,3 +33,10 @@ it('停止报「停止」；没登记的功能报「其他」；关掉失败提�
         { 功能: '其他', 结果: '完成', 重试: '否', 自动重试: '无' },
     ]);
 });
+
+it('交上云端就结束的一轮不报「完成」，结局由云端生成那边统计；没交上之前失败的照报', async () => {
+    await runGeneration('personasim:1', '正在编排演出', async gen => { gen.continuesInCloud = true; return null; });
+    expect(trackEvent).not.toHaveBeenCalled();
+    await runGeneration('personasim:1', '正在编排演出', async () => { throw new Error('模型返回的内容格式有误。'); });
+    expect(trackEvent.mock.calls.map(([, props]) => props.结果)).toEqual(['失败']);
+});

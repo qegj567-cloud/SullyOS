@@ -112,7 +112,7 @@ describe('本机与云端共用同一份校验', () => {
   it('DreamTheater 的本机路径和交云端用的是同一份 messages 与参数', () => {
     const source = readFileSync(fileURLToPath(new URL('../apps/DreamTheater.tsx', import.meta.url)), 'utf8');
     expect(source).toContain('fetchDreamScript(apiConfig, char, messages, gen.signal)');
-    expect(source).toMatch(/trySubmitCloudGeneration\(\{[\s\S]*?messages, params: DREAM_REQUEST_PARAMS/);
+    expect(source).toMatch(/submitCloudGeneration\(\{[\s\S]*?messages, params: DREAM_REQUEST_PARAMS/);
     expect(source).not.toMatch(/parseDream\(|message\.content/);
   });
 });
@@ -219,7 +219,7 @@ describe('云端结果落进还没看的梦', () => {
     expect(readCloudGenPending('dream', 'c1')).toBeNull();
 
     putCloudGenJob(record({ jobId: 'job-2' }));
-    updateCloudGenJob('job-2', { saving: true });
+    updateCloudGenJob('job-2', { saving: Date.now() });
     expect(dreamSimStore.getFor('c1')).toMatchObject({ status: 'loading' });
     expect(dreamSimStore.getFor('c1')).not.toHaveProperty('stoppableJobId');
   });

@@ -44,10 +44,11 @@ import { voiceTranslationKey } from '../components/chat/VoiceTranslationStatus';
 import { isOutputLimitReason, outputLimitShortMessage, readFinishReason } from '../utils/outputLimit';
 import { buildChatFineTuneCss, mergeChatFineTune } from '../utils/chatFineTuneCss';
 import TokenImg from '../components/os/TokenImg';
-import { cancelCloudGenJob, getCloudGenJob, subscribeCloudGenJobs, updateCloudGenJob } from '../utils/cloudGen/registry';
-import { isScheduleFeatureOn, isScheduleGeneratingFor, requestDailySchedule, SCHEDULE_LANDED_EVENT, subscribeScheduleGenerating, type ScheduleLandedEventDetail } from '../utils/scheduleGenerator';
+import { cancelCloudGenJob, subscribeCloudGenJobs, updateCloudGenJob } from '../utils/cloudGen/registry';
+import { getScheduleCloudJob, isScheduleFeatureOn, isScheduleGeneratingFor, requestDailySchedule, scheduleSubject, SCHEDULE_LANDED_EVENT, subscribeScheduleGenerating, type ScheduleLandedEventDetail } from '../utils/scheduleGenerator';
 import { CONTRACT_APPOINTMENTS_CHANGED } from '../utils/contractAppointments';
 import { editDailyScheduleSlot, getDailyScheduleForChar } from '../utils/dailySchedule';
+import { getScheduleDateKey } from '../utils/scheduleTime';
 import { useLlmRetryNotice } from '../hooks/useLlmRetryNotice';
 import { useLocalDateKey } from '../hooks/useLocalDateKey';
 import { resolveCharTimeZone } from '../utils/timezone';
@@ -205,7 +206,8 @@ function DontRemindAgain({ onChange }: { onChange: (next: boolean) => void }) {
 }
 
 export interface HomePhoneChatProps {characterId:string;getContext:()=>string;onBack:()=>void}
-const scheduleGenerationKey = (charId: string) => 'chat:schedule:' + charId;
+/** 带上哪一天、哪种风格：昨天那轮还没结束时，今天这轮照样能发起。 */
+const scheduleGenerationKey = (char: CharacterProfile | undefined) => 'chat:schedule:' + (char ? `${char.id}:${scheduleSubject(getScheduleDateKey(char), char)}` : '');
 const SCHEDULE_GENERATING_LABEL = '正在生成今日日程';
 
 const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
@@ -346,8 +348,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         onSettled: () => { void refreshSchedule(); },
     });
     // 按角色判断（含云端在飞的那份）：聊天组件切角色时是复用的，共用一个标记会让下一个角色被跳过。
-    const scheduleRun = useGeneration(scheduleGenerationKey(activeCharacterId), { onSettled: () => { void refreshSchedule(); } });
-    const isScheduleGenerating = useSyncExternalStore(subscribeScheduleGenerating, () => isScheduleGeneratingFor(activeCharacterId), () => false);
+    const scheduleRun = useGeneration(scheduleGenerationKey(char), { onSettled: () => { void refreshSchedule(); } });
+    const isScheduleGenerating = useSyncExternalStore(subscribeScheduleGenerating, () => isScheduleGeneratingFor(char), () => false);
     const [allHistoryMessages, setAllHistoryMessages] = useState<Message[]>([]);
     const [historyLoadedFor, setHistoryLoadedFor] = useState<string | null>(null);
     const [transferAmt, setTransferAmt] = useState('');
@@ -2438,13 +2440,13 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         addToast(exposed ? '已让 TA 发现你在看 👀' : '已悄悄记下 · TA 不知道你看了 🙈', 'info');
     };
 
-    // 闸门（这个角色正在本机或云端生成）、失败退避、交云端还是本机生成都在 requestDailySchedule 里。
+    // 闸门（今天这份正在本机或云端生成）、失败退避、交云端还是本机生成都在 requestDailySchedule 里。
     // 交了云端时这里拿到 null，落地后由 SCHEDULE_LANDED_EVENT 刷新界面。
     const generateDailySchedule = async (targetChar: typeof char, forceRegenerate: boolean = false) => {
         if (!targetChar) return;
-        const generate = async (signal?: AbortSignal) => {
-            const result = await requestDailySchedule(targetChar, userProfile, apiConfig, forceRegenerate, signal);
-            if (!result) return;
+        const generate = async (gen?: GenerationTurn) => {
+            const result = await requestDailySchedule(targetChar, userProfile, apiConfig, forceRegenerate, gen?.signal);
+            if (!result) { if (gen) gen.continuesInCloud = true; return; }
             if (activeCharIdRef.current === targetChar.id) setScheduleData(result);
             // 跨天后台重新生成也要刷云端：不刷的话角色到点照着昨天的作息表说话。
             // 生成要等一阵子，期间角色可能改过：用最新的那份，别拿点击时的旧资料盖掉云端。
@@ -2452,19 +2454,18 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             markAmsgStateDirty({ char: latest, userProfile, groups, realtimeConfig });
         };
         // 自动生成失败不打扰，requestDailySchedule 自己记日志；用户点的那次在日程面板里写明原因
-        if (forceRegenerate) await runGeneration(scheduleGenerationKey(targetChar.id), SCHEDULE_GENERATING_LABEL, gen => generate(gen.signal));
+        if (forceRegenerate) await runGeneration(scheduleGenerationKey(targetChar), SCHEDULE_GENERATING_LABEL, generate);
         else await generate().catch(error => console.error('[Schedule] Generation error:', error));
     };
 
     // 手动重新生成交了云端、又没成功：原因留在代跑登记表里。之后又生成过，或用户关掉提示，就不再显示。
     useSyncExternalStore(subscribeCloudGenJobs, () => {
-        const job = getCloudGenJob(activeCharacterId, 'schedule');
+        const job = getScheduleCloudJob(char);
         return job ? [job.jobId, job.status, job.saving, job.seen].join() : '';
     }, () => '');
-    const scheduleJob = getCloudGenJob(activeCharacterId, 'schedule');
+    const scheduleJob = getScheduleCloudJob(char);
     const cloudScheduleFailure = scheduleJob?.status === 'failed' && !scheduleJob.seen
-        && (scheduleJob.context as Partial<{ force: boolean; date: string }> | null)?.force
-        && (scheduleJob.context as { date?: string }).date === charDateKey
+        && (scheduleJob.context as Partial<{ force: boolean }> | null)?.force
         && (scheduleJob.settledAt ?? 0) > (scheduleData?.generatedAt ?? 0)
         ? describeGenerationError(new Error(scheduleJob.error?.message ?? '')) : null;
     const scheduleGeneration: GenerationView = {

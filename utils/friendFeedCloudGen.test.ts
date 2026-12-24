@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({submit: vi.fn(), cancelTask: vi.fn(async () => ({al
 vi.mock('./cloudGen/submit', () => ({trySubmitCloudGeneration: h.submit}));
 vi.mock('./activeMsgClient', () => ({ActiveMsgClient: {cancelTask: h.cancelTask, clearClientStateValue: h.clearValue,
     getRemoteTaskStatus: h.status, readAttachment: h.readAttachment}}));
+vi.mock('./activeMsgStore', () => ({ ActiveMsgStore: { getGlobalConfig: async () => ({ workerUrl: 'https://worker.invalid', enabled: true }) } }));
 vi.mock('./activeMsgRuntime', () => ({drainOutboxAndFlush: h.drain}));
 vi.mock('./amsg2ToolBridge', () => ({isAmsg2GlobalReady: async () => true}));
 vi.mock('./safeApi', async original => ({...await original<typeof import('./safeApi')>(), safeFetchJson: vi.fn()}));
@@ -142,7 +143,7 @@ describe('刷新动态', () => {
         expect((await readFriendFeed()).refreshLease).toBeUndefined();
         expect(await settle(action, record)).toBe('landed');
         // 发布完、还没记下就被杀：占用标记和登记都停在写库那一刻。认得出已经发布过，不报失败
-        updateCloudGenJob(record.jobId, {status: 'running', context: {...record.context as object, saving: true}});
+        updateCloudGenJob(record.jobId, {status: 'running', saving: Date.now(), context: record.context});
         await mutateFriendFeed(f => {f.refreshLease = {id: context(record).leaseId!, until: Date.now() + 60000};});
         expect(await settle(action, record)).toBe('landed');
         expect(context()).toMatchObject({message: '新动态已送达'});

@@ -19,6 +19,8 @@ export class GenerationTurn {
     /** 传给请求；停止时请求随之中断。 */
     readonly signal = this.controller.signal;
     private closed = false;
+    /** 交给云端了：这一轮到此为止，结局由代跑登记表那边统计，这里不算「完成」。 */
+    continuesInCloud = false;
 
     constructor(
         private readonly onCommit?: () => void,
@@ -91,8 +93,10 @@ function setState(key: string, state: GenerationState): void {
 }
 
 function settle(key: string, state: GenerationState, outcome: GenerationOutcome, error?: unknown): void {
+    const continuesInCloud = outcome === 'done' && turns.get(key)?.continuesInCloud;
     turns.delete(key);
-    trackGenerationOutcome(key, outcome, retries.delete(key), autoRetried.delete(key), error);
+    const retrying = retries.delete(key), retried = autoRetried.delete(key);
+    if (!continuesInCloud) trackGenerationOutcome(key, outcome, retrying, retried, error);
     setState(key, state);
     settledListeners.get(key)?.forEach(listener => listener(outcome));
 }

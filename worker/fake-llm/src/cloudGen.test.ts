@@ -14,6 +14,7 @@ vi.mock('../../../components/os/TokenImg', () => ({ default: () => null }));
 import CheckPhone from '../../../apps/CheckPhone';
 import { buildDreamMessages } from '../../../apps/DreamTheater';
 import { generatePersonaScript } from '../../../apps/PersonaSim';
+import { GenerationTurn } from '../../../utils/generationRuns';
 import { settleTurns } from '../../../utils/testSettle';
 import { CLOUD_GEN_PURPOSES, type CloudGenPurpose } from '../../../utils/amsgCloudGenJob';
 import { DatePrompts } from '../../../utils/datePrompts';
@@ -179,7 +180,7 @@ const CASES: Record<CloudGenPurpose, { kinds: string[]; run: () => Promise<strin
         kinds: ['persona-sim'],
         async run() {
             const kinds = installFakeLlm();
-            const script = await generatePersonaScript({ char: a, userProfile: user, apiConfig: API, mode: 'daily', theme: '普通的一天' });
+            const script = await generatePersonaScript({ char: a, userProfile: user, apiConfig: API, mode: 'daily', theme: '普通的一天' }, new GenerationTurn());
             expect(script!.beats.at(-1)).toEqual({ kind: 'end' });
             return kinds;
         },

@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({ submit: vi.fn(), useOS: vi.fn(), toast: vi.fn(), c
 vi.mock('../context/OSContext', () => ({ useOS: h.useOS }));
 vi.mock('./cloudGen/submit', () => ({ trySubmitCloudGeneration: h.submit }));
 vi.mock('./activeMsgClient', () => ({ ActiveMsgClient: { cancelTask: h.cancelTask, clearClientStateValue: h.clearValue, getRemoteTaskStatus: h.status, readAttachment: h.readAttachment } }));
+vi.mock('./activeMsgStore', () => ({ ActiveMsgStore: { getGlobalConfig: async () => ({ workerUrl: 'https://worker.invalid', enabled: true }) } }));
 vi.mock('./activeMsgRuntime', () => ({ drainOutboxAndFlush: h.drain }));
 vi.mock('./amsg2ToolBridge', () => ({ isAmsg2GlobalReady: async () => true }));
 vi.mock('../apps/PersonaSim', () => ({ default: () => null, LifeLog: () => null, generatePersonaScript: vi.fn() }));

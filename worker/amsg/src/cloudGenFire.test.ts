@@ -182,7 +182,7 @@ describe('代跑任务 llmOutput', () => {
     expect(session.emitResult).toHaveBeenCalledWith(expect.objectContaining({ notification: { show: false } }));
   });
 
-  it.each(['date', 'friend-feed', 'friend-reply', 'check-phone'])('用户在原处等的功能（%s）：完成通知按角色折叠、前台静音，照样一定弹', async (purpose) => {
+  it.each(['date', 'friend-feed', 'friend-reply', 'check-phone'])('用户在原处等的功能（%s）：完成通知折叠（没给去处的按角色）、前台静音，照样一定弹', async (purpose) => {
     const { ctx, scratch } = await makeFireCtx({ purpose, value: await jobValue({ purpose, notify: { title: '小明', body: '回复好了' } }) });
     await amsgHooks.onBeforeFire(ctx);
     const session = makeSessionCtx(scratch, RESPONSE);
@@ -193,6 +193,21 @@ describe('代跑任务 llmOutput', () => {
         tag: `amsg-cloud-gen-${purpose}-${CHAR_ID}`, silent: 'when-visible', renotify: true,
       },
     }));
+  });
+
+  it('同一角色的两件事同时完成：两条通知都留着，同一件再来一次才折叠', async () => {
+    const tagOf = async (purpose: string, target: string) => {
+      const { ctx, scratch } = await makeFireCtx({ purpose, value: await jobValue({ purpose, notify: { title: 't', body: 'b', target } }) });
+      await amsgHooks.onBeforeFire(ctx);
+      const session = makeSessionCtx(scratch, RESPONSE);
+      await amsgHooks.onLLMOutput(session.ctx);
+      return (session.emitResult.mock.calls[0] as unknown as [{ notification: { tag: string } }])[0].notification.tag;
+    };
+    const app = (type: string) => noticeTarget({ kind: 'check-phone', charId: CHAR_ID, type });
+    const post = (postId: string) => noticeTarget({ kind: 'friend-feed', charId: CHAR_ID, postId });
+    expect(await tagOf('check-phone', app('order'))).not.toBe(await tagOf('check-phone', app('social')));
+    expect(await tagOf('friend-reply', post('p1'))).not.toBe(await tagOf('friend-reply', post('p2')));
+    expect(await tagOf('check-phone', app('order'))).toBe(await tagOf('check-phone', app('order')));
   });
 
   it('点开后的去处照客户端给的写在 metadata.charId，顶层 charId 仍是角色编号；没给或不通知的不带', async () => {

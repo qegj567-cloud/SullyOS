@@ -8,7 +8,7 @@
 import type { Message } from '../types';
 import { throwIfAborted } from './abortSignal';
 import {
-    acceptsCloudGenResult, askCloudGenSlot, cancelCloudGenJob, dismissCloudGenJob, getCloudGenJobById, giveUpLostCloudGenJobs,
+    acceptsCloudGenResult, askCloudGenSlot, cancelCloudGenJob, dismissCloudGenJob, getCloudGenJobById, closeCloudGenJob,
     listCloudGenJobs, subscribeCloudGenJobs,
 } from './cloudGen/registry';
 import { cloudGenFailure, submitCloudGeneration, waitForCloudGenJob } from './cloudGen/run';
@@ -16,6 +16,7 @@ import type { CloudGenJobRecord, CloudGenSubmitInput } from './cloudGen/types';
 import { dropDateCloudScene, type DateCloudScene } from './dateCloudScene';
 import { sortMessagesChronologically } from './dateHistory';
 import { findDateReplySlot, type DateTurnRef } from './dateSessionHistory';
+import { trackDateGeneration } from './dateAnalytics';
 import { DB } from './db';
 import { GenerationTurn } from './generationRuns';
 import type { MeetingGeneration } from './meetingGeneration';
@@ -58,7 +59,8 @@ const dateJobs = (charId: string): CloudGenJobRecord[] => listCloudGenJobs().fil
 
 /** 某条消息的正文被改过：对着旧正文生成、还没等到的那份回复不再要。 */
 export const forgetLostDateReply = (charId: string, messageId: number): void => {
-    for (const kind of ['send', 'reroll'] as const) giveUpLostCloudGenJobs(charId, 'date', dateSubject(kind, messageId));
+    const subjects = [dateSubject('send', messageId), dateSubject('reroll', messageId)];
+    for (const r of dateJobs(charId)) if (r.status === 'failed' && r.subject && subjects.includes(r.subject)) closeCloudGenJob(r.jobId);
 };
 
 /**
@@ -154,7 +156,7 @@ export const settlePreviousDateReply = async (
     const { signal } = cloudTurn(generation, always);
     const settle = async () => {
         for (;;) {
-            const previous = await askCloudGenSlot({ purpose: 'date', charId }, signal);
+            const previous = await askCloudGenSlot({ purpose: 'date', charId }, { signal });
             throwIfAborted(generation.signal);
             if (!previous) return;
             const isOwn = previous.jobId === own?.jobId;
@@ -164,10 +166,14 @@ export const settlePreviousDateReply = async (
         }
     };
     await generation.wait(settle());
-    if (!own || getCloudGenJobById(own.jobId)?.status !== 'landed') return { reply: null };
-    // 判丢后才落地的，落地函数不记成功（那一次已经记过失败）；这一次重试的成功在这里记
-    if (own.status === 'failed') generation.finish(true);
-    const outcome = await awaitReply(own.jobId, generation);
+    const landed = own && getCloudGenJobById(own.jobId);
+    if (landed?.status !== 'landed') return { reply: null };
+    // 判过丢的那次已经记过失败，落地函数不再记；这一次重试的成功只在这里记
+    if (own!.status === 'failed' || landed.lostAt !== undefined) {
+        generation.commit();
+        trackDateGeneration(generation.purpose, true);
+    }
+    const outcome = await awaitReply(landed.jobId, generation);
     return { reply: outcome.route === 'landed' ? outcome : null };
 };
 

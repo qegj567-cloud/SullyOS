@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
 }));
 vi.mock('./cloudGen/submit', () => ({ trySubmitCloudGeneration: h.submit }));
 vi.mock('./activeMsgClient', () => ({ ActiveMsgClient: { cancelTask: h.cancelTask, clearClientStateValue: h.clearValue, getRemoteTaskStatus: h.taskStatus } }));
+vi.mock('./activeMsgStore', () => ({ ActiveMsgStore: { getGlobalConfig: async () => ({ workerUrl: 'https://worker.invalid', enabled: true }) } }));
 vi.mock('./activeMsgRuntime', () => ({ drainOutboxAndFlush: h.drain }));
 vi.mock('./amsg2ToolBridge', () => ({ isAmsg2GlobalReady: async () => true }));
 vi.mock('./cloudGen/landers', () => ({ loadCloudGenLander: async () => ({}) }));
@@ -42,7 +43,7 @@ const lose = (jobId: string) => markCloudGenJobFailed(jobId, CLOUD_GEN_LOST);
 const accept = (jobId: string) => h.submit.mockImplementationOnce(async () => { put(jobId); return { route: 'cloud', jobId }; });
 const land = (jobId: string, replyMessageId = 9) => {
   const context = getCloudGenJobById(jobId)!.context as object;
-  updateCloudGenJob(jobId, { saving: true });
+  updateCloudGenJob(jobId, { saving: Date.now() });
   updateCloudGenJob(jobId, { status: 'landed', settledAt: Date.now(), error: undefined, seen: undefined, context: { ...context, replyMessageId, truncated: true } });
 };
 const flush = () => new Promise((resolve) => setTimeout(resolve));
@@ -211,7 +212,7 @@ describe('停止', () => {
     const generation = new MeetingGeneration('见面对话');
     const turn = generateDateReplyInCloud(input, generation);
     await flush();
-    updateCloudGenJob('j1', { saving: true });
+    updateCloudGenJob('j1', { saving: Date.now() });
     expect(generation.stop('停止')).toBe(false);
     land('j1');
     expect(await turn).toMatchObject({ route: 'landed' });
@@ -327,7 +328,7 @@ describe('发起新的一轮之前先等上一份', () => {
     h.taskStatus.mockResolvedValue({ state: 'missing' });
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     expect(await settle()).toEqual({ reply: null });
-    expect(getCloudGenJobById('old')).toMatchObject({ status: 'failed', error: { code: 'lost' } });
+    expect(isCloudGenJobClosed('old')).toBe(true);
     warn.mockRestore();
   });
 
@@ -354,7 +355,7 @@ describe('发起新的一轮之前先等上一份', () => {
     expect(generation.stop('停止')).toBe(false);
   });
 
-  it('旧的就是这一轮，还在跑：等它，到了直接用，成功由落地函数记', async () => {
+  it('旧的就是这一轮，判过丢、其实还在跑：等它，到了直接用，这次重试记一次成功', async () => {
     put('old');
     lose('old');
     const pending = settle(undefined, dateSubject('send', 1));
@@ -363,7 +364,7 @@ describe('发起新的一轮之前先等上一份', () => {
     land('old');
     expect(await pending).toMatchObject({ reply: { route: 'landed', reply: { id: 9 } } });
     expect(h.cancelTask).not.toHaveBeenCalled();
-    expect(h.trackDate).not.toHaveBeenCalled();
+    expect(h.trackDate.mock.calls).toEqual([['见面对话', true]]); // 判过丢的，落地函数不记
   });
 
   it('同时留着两份：都等到有结论，其中就是这一轮的那份仍认得出', async () => {
