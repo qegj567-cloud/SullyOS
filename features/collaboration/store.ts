@@ -11,6 +11,7 @@ import type {
 import { DEFAULT_COLLABORATION_SETTINGS } from './types';
 import { validateCollaborationAppearance, type CollaborationAppearance } from './appearance';
 import { IS_PACKAGED_APP } from '../../utils/iosPackage';
+import { ownBlobBytes } from '../../utils/blobBytes';
 
 const DB_VERSION = 1;
 const STORE_SESSIONS = 'sessions';
@@ -115,6 +116,9 @@ const put = async <T>(storeName: string, value: T): Promise<void> => {
   await commitTransaction(transaction);
 };
 
+/** 附件写库前的唯一一道处理，三个写入口（单存、一轮生成、恢复备份）都经过它。读不出内容时抛错，不写库。 */
+const withOwnBytes = async (asset: CollaborationAssetRecord): Promise<CollaborationAssetRecord> => ({ ...asset, blob: await ownBlobBytes(asset.blob) });
+
 export const CollaborationStore = {
   /** Privacy-safe usage snapshot for the once-per-session Umami stock event. */
   getUsageCounts: async (): Promise<{ sessions: number; messages: number; assets: number }> => {
@@ -152,6 +156,7 @@ export const CollaborationStore = {
     assets?: CollaborationAssetRecord[];
     replacedIds?: string[];
   }): Promise<CollaborationSession | undefined> => {
+    const files = await Promise.all(assets.map(withOwnBytes)); // 事务里不能等读文件
     const db = await openCollaborationDatabase();
     const transaction = db.transaction([STORE_SESSIONS, STORE_MESSAGES, STORE_ASSETS], 'readwrite');
     const sessionStore = transaction.objectStore(STORE_SESSIONS);
@@ -162,7 +167,7 @@ export const CollaborationStore = {
       if (!latest) return;
       updated = { ...latest, ...(typeof patch === 'function' ? patch(latest) : patch), id: sessionId };
       sessionStore.put(updated);
-      assets.forEach(asset => transaction.objectStore(STORE_ASSETS).put(asset));
+      files.forEach(asset => transaction.objectStore(STORE_ASSETS).put(asset));
       const messageStore = transaction.objectStore(STORE_MESSAGES);
       if (message) messageStore.put(message);
       replacedIds.forEach(id => messageStore.delete(id));
@@ -327,7 +332,7 @@ export const CollaborationStore = {
     await committed;
   },
 
-  saveAsset: (asset: CollaborationAssetRecord): Promise<void> => put(STORE_ASSETS, asset),
+  saveAsset: async (asset: CollaborationAssetRecord): Promise<void> => put(STORE_ASSETS, await withOwnBytes(asset)),
 
   getAsset: async (assetId: string): Promise<Blob | null> => {
     const db = await openCollaborationDatabase();
@@ -367,6 +372,7 @@ export const CollaborationStore = {
     if (snapshot.settings !== undefined) names.push(STORE_SETTINGS);
     if (snapshot.assets !== undefined) names.push(STORE_ASSETS);
     if (names.length === 0) return;
+    const assets = snapshot.assets && await Promise.all(snapshot.assets.map(withOwnBytes));
     const transaction = db.transaction(names, 'readwrite');
     const replaceRows = <T,>(storeName: string, rows: T[]) => {
       const store = transaction.objectStore(storeName);
@@ -377,10 +383,10 @@ export const CollaborationStore = {
     if (snapshot.messages !== undefined) replaceRows(STORE_MESSAGES, snapshot.messages);
     if (snapshot.categories !== undefined) replaceRows(STORE_CATEGORIES, snapshot.categories);
     if (snapshot.settings !== undefined) replaceRows(STORE_SETTINGS, [snapshot.settings]);
-    if (snapshot.assets !== undefined) {
+    if (assets) {
       const store = transaction.objectStore(STORE_ASSETS);
       if (options.replaceAssets) store.clear();
-      snapshot.assets.forEach(asset => store.put(asset));
+      assets.forEach(asset => store.put(asset));
     }
     await commitTransaction(transaction);
   },

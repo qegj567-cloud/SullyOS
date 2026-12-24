@@ -6,6 +6,7 @@
  * 这个库不进备份、各用户空间共用，原因见 docs/local-music.md。
  */
 import type { Song } from '../context/MusicContext';
+import { ownBlobBytes } from './blobBytes';
 
 export const LOCAL_MUSIC_DB = 'sully-local-music';
 
@@ -75,16 +76,17 @@ export async function importLocalTracks(files: Iterable<File>): Promise<LocalTra
     let seq = 0;
     for (const file of files) {
         if (file.type && !file.type.startsWith('audio/')) continue;
+        const blob = await ownBlobBytes(file);
         const track: LocalTrack = {
             id: -(base * 1000 + seq++),
             name: trackNameFromFile(file.name),
             type: file.type,
-            size: file.size,
+            size: blob.size,
             addedAt: base,
         };
         const tx = db.transaction([TRACKS, FILES], 'readwrite');
         tx.objectStore(TRACKS).add(track);
-        tx.objectStore(FILES).add(file, track.id);
+        tx.objectStore(FILES).add(blob, track.id);
         await completed(tx);
         imported.push(track);
     }

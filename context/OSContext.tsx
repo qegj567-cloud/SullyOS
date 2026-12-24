@@ -66,6 +66,7 @@ import { buildMalformedImageDiagnostics, extractImagesInPlace, deepCloneForExpor
 import { isBlobRef, getBlobForRef, restoreBlobRef, migrateDataUrlToRef, migrateAppearancePresetBlobRefs, migrateThemeWidgetImages, stripInlineThemeWidgetImages, migrateChatThemeBlobRefs, resolveBlobRefsDeep, resolveRefToDataUrl, BLOBREF_PREFIX, deleteBlobRefIfUnreferenced } from '../utils/blobRef';
 import { resolveBlobRefsInRequestBody } from '../utils/apiBlobRefs';
 import { applyLocalImagePatches, imagePatch, isImagePatchStore, localImagePatches } from '../utils/backupImagePatch';
+import { indexSizeMatches } from '../utils/blobBytes';
 import { createRestoreImageCache, collectBlobRefs, writeBlobsToZip, readBlobsIndex, restoreBlobsFromZip, restoreAssetFilesInPlace } from '../utils/backupBlobs';
 import { missingBackupAssetsSummary, writeMissingBackupAssets, type BackupExportOptions, type BackupMissingAsset } from '../utils/backupMissingAssets';
 import { resolveBackupInclude } from '../utils/backupPreferences';
@@ -5190,16 +5191,18 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   }
                   const safeId = asset.id.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 120) || `asset-${index}`;
                   const path = `collaboration/assets/${String(index).padStart(5, '0')}-${safeId}.bin`;
-                  zip.fileBlob(path, asset.blob, { compression: 'STORE' });
-                  backupData.collaborationAssetIndex.push({
+                  const entry = {
                       id: asset.id,
                       path,
                       mimeType: asset.blob.type || 'application/octet-stream',
                       size: asset.blob.size,
                       createdAt: asset.createdAt,
-                  });
+                  };
+                  zip.fileBlob(path, asset.blob, { compression: 'STORE', onWritten: bytes => { entry.size = bytes; } });
+                  backupData.collaborationAssetIndex.push(entry);
                   if (index % 10 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
               }
+              await zip.flush(); // 索引落包前，每项的大小已换成实际写入的字节数
           }
 
           // 关了「导出文件包含 API 密钥」：设置字段在这里去掉，表数据在下面逐行打包时去掉（utils/backupSecrets.ts）。
@@ -5952,8 +5955,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   const entry = zip?.file(item.path);
                   if (!entry) throw new Error(`损坏的备份包：缺少协同文件 ${item.path}`);
                   const bytes = await entry.async('uint8array');
-                  if (typeof item.size === 'number' && item.size >= 0 && bytes.byteLength !== item.size) {
-                      throw new Error(`损坏的备份包：协同文件大小不符 ${item.path}`);
+                  if (typeof item.size === 'number' && item.size >= 0 && !indexSizeMatches(item.size, bytes.byteLength)) {
+                      console.warn(`[backup] 协同文件大小与索引不符，已跳过：${item.path}（索引 ${item.size}，实际 ${bytes.byteLength}）`);
+                      noteDamagedAsset(`collaboration:${item.id}`);
+                      continue;
                   }
                   const fileBytes = new Uint8Array(bytes.byteLength);
                   fileBytes.set(bytes);

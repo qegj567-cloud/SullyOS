@@ -10,6 +10,7 @@
  */
 
 import { VOICE_FAVORITE_AUDIO_PREFIX, VOICE_FAVORITES_INDEX_ASSET_ID } from './voiceFavorites';
+import { indexSizeMatches } from './blobBytes';
 import { isCompanionVoiceAssetId } from './companionVoiceAssets';
 
 export const VOICE_MESSAGE_ASSET_PREFIX = 'voice_msg_';
@@ -152,7 +153,7 @@ export async function restoreVoiceMessageBlobs(
         if (!bytes) {
             throw new Error(`损坏的备份包：缺少语音文件 ${marker.path}，已中止导入。`);
         }
-        if (bytes.byteLength !== marker.size) {
+        if (!indexSizeMatches(marker.size, bytes.byteLength)) {
             throw new Error(`损坏的备份包：语音文件 ${marker.path} 大小不符，已中止导入。`);
         }
         // Copy into a fresh ArrayBuffer: TS 5.7 models an arbitrary Uint8Array's

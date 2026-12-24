@@ -14,6 +14,7 @@
 // 这样导出端没有「哪些 store 要处理」的名单可漏：任何字段里的令牌都会被收进来。
 
 import { extractRefs, DEFAULT_PREFIX } from '@rei-standard/blob-store';
+import { indexSizeMatches } from './blobBytes';
 import { createDamagedPictureGuard, type ZipFileWriter, type ZipFileReader } from './backupFormat';
 
 /** blob 旁路索引在 zip 里的固定文件名。v2 老包没有这个文件（读端以此区分，无需看版本号）。 */
@@ -78,15 +79,17 @@ export async function writeBlobsToZip(
             opts.onProgress?.(done, list.length);
             continue;
         }
-        if (zip.fileBlob) zip.fileBlob(blobEntryPath(id), blob, { compression: 'STORE' });
+        const entry: BackupBlobIndexEntry = { id, type: blob.type || '', size: blob.size };
+        if (zip.fileBlob) zip.fileBlob(blobEntryPath(id), blob, { compression: 'STORE', onWritten: bytes => { entry.size = bytes; } });
         else zip.file(blobEntryPath(id), new Uint8Array(await blob.arrayBuffer()), { compression: 'STORE' });
         await zip.flushIfNeeded?.();
-        entries.push({ id, type: blob.type || '', size: blob.size });
+        entries.push(entry);
         opts.onProgress?.(done, list.length);
         if (opts.onYield) await opts.onYield();
     }
 
     if (entries.length > 0) {
+        await zip.flush?.();
         zip.file(BLOBS_INDEX_FILE, JSON.stringify(entries));
     }
     return { written: entries.length, missing };
@@ -122,7 +125,7 @@ export async function readBlobsIndex(zip: ZipFileReader): Promise<BackupBlobInde
         if (!file) {
             throw new Error(`损坏的备份包：索引声明了 blobs/${e.id}，但 zip 中缺少该文件，已中止导入（数据未改动）。`);
         }
-        if (file.uncompressedSize !== undefined && file.uncompressedSize !== e.size) {
+        if (file.uncompressedSize !== undefined && !indexSizeMatches(e.size, file.uncompressedSize)) {
             throw new Error(`损坏的备份包：blobs/${e.id} 大小与索引不符，已中止导入（数据未改动）。`);
         }
     }
@@ -205,7 +208,7 @@ export async function restoreBlobsFromZip(
                 opts.onProgress?.(handled, entries.length, entry.id);
                 continue;
             }
-            if (bytes.byteLength !== entry.size) {
+            if (!indexSizeMatches(entry.size, bytes.byteLength)) {
                 throw new Error(
                     `损坏的备份包：blobs/${entry.id} 实际 ${bytes.byteLength} 字节、索引声明 ${entry.size} 字节，` +
                     '备份可能被截断，已中止导入。',

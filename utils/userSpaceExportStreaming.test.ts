@@ -53,9 +53,10 @@ vi.mock('./backupArchiveWriter', async importOriginal => {
                     if (error) throw error;
                     await writer.holdOn?.(name);
                     await new Promise(resolve => setTimeout(resolve, 0));
-                    await inner.add(name, data, entryOptions);
+                    const bytes = await inner.add(name, data, entryOptions);
                     writer.added.push(name);
                     writer.onAdded?.(name);
+                    return bytes;
                 },
                 close: () => inner.close(),
                 async abort() { writer.aborts++; await inner.abort(); },

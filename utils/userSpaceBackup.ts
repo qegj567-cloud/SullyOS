@@ -9,7 +9,7 @@ import { calibratedDeliveryPrefix } from './chatDeliveryReceipts';
 import { hashBlob, dataUrlToBlob, blobToDataUrl } from '@rei-standard/blob-store';
 import { DB, customAppDataRange, openSpaceDB } from './db';
 import { mergeRestoredCustomAppIcon, remapMigratedCustomAppWrites, sanitizeRestoredCustomApps } from './customApps/restoredApps';
-import { openBackupArchiveWriter, type BackupArchiveFile, type BackupArchiveWriter, type NativeBackupFile, type NativeBackupFileTarget } from './backupArchiveWriter';
+import { openBackupArchiveWriter, type BackupArchiveEntryData, type BackupArchiveEntryOptions, type BackupArchiveFile, type BackupArchiveWriter, type NativeBackupFile, type NativeBackupFileTarget } from './backupArchiveWriter';
 import { approxRecordBytes, forEachSnapshotPage, forEachStorePage, PAGE_BYTE_BUDGET, type StorePage } from './backupPageReader';
 import { memoryGraphStores, openBackupReadSnapshot, type BackupStoreScan } from './backupReadSnapshot';
 import { restoreBackupTablePages } from './backupTableRestore';
@@ -34,6 +34,7 @@ import { isCanaryDeviceStorageKey, type ReleaseChannel } from './releaseChannel'
 import type { Emoji, OSTheme } from '../types';
 import { collectBlobRefs } from './backupBlobs';
 import { isBackupImage } from './backupExport';
+import { indexSizeMatches } from './blobBytes';
 import { applyImagePatches, applyLocalImagePatches, imagePatch, isImagePatchStore, localImagePatches, type ImagePatch } from './backupImagePatch';
 import { createDamagedPictureGuard, assertBackupStillReadable, BackupCorruptError } from './backupFormat';
 import { listUserSpaces, SESSION_SPACE_ID, readSpaceLocal, writeSpaceLocal, rawSpaceStorage, isSharedSpaceKey, saveUserSpaces, sharedSettingForBackup, createSpaceStorage, prepareUserSpaceRestore, assertUserSpaceAvailable, isUserSpaceDeleted, isUserSpaceDeleting, storageKeys, type UserSpace } from './userSpaces';
@@ -225,7 +226,7 @@ export interface RescueExportHooks {
 }
 
 const vectorFields = new Set(['memoryId', 'charId', 'dimensions', 'model', 'vector']);
-export async function writeSpaceVectorPage(zip: Pick<BackupArchiveWriter, 'add'>, path: string, rows: any[]) {
+export async function writeSpaceVectorPage(zip: { add(name: string, data: BackupArchiveEntryData, options?: BackupArchiveEntryOptions): Promise<unknown> }, path: string, rows: any[]) {
     const blocks: BlobPart[] = [];
     const packed = [];
     for (const { vector, ...metadata } of rows) {
@@ -329,7 +330,8 @@ async function exportUserSpacesUnderLease(mode: Mode, scope: 'current' | 'all', 
 // 只给已确认来自源 Blob 的错误加标记。归档写入也可能报 NotReadableError，不能按缺失素材跳过。
 class RescueBlobReadError extends Error {}
 async function writeUserSpaces(zip: BackupArchiveWriter<BackupArchiveFile | NativeBackupFile>, mode: Mode, scope: 'current' | 'all', onProgress: ((text: string, percent: number) => void) | undefined, { includeBackendConnection, includeApiKeys }: BackupPreferences, trace: ExportTraceWriter, writtenBytes: () => number, rescue?: RescueExportHooks) {
-    const files = new Set<string>(), refs = new Set<string>();
+    /** 已写进包的文件和它的实际字节数。 */
+    const files = new Map<string, number>(), refs = new Set<string>();
     const tableStats: ExportTableStats[] = [];
     const manifest: SpaceArchive = { format: 'sully-user-spaces', version: 1, localDocumentsVersion: 1, mode, ...buildBackupChannelMeta(), ...(includeApiKeys ? {} : { apiKeysStripped: true }), spaces: [], settings: {}, blobs: [] };
     let rescueRows = 0;
@@ -341,7 +343,7 @@ async function writeUserSpaces(zip: BackupArchiveWriter<BackupArchiveFile | Nati
             throw new RescueBlobReadError('素材内容无法读取', { cause: error });
         }
         const path = `shared/${hash.replace(/[^a-zA-Z0-9_-]/g, '')}.bin`;
-        if (!files.has(path)) { files.add(path); await zip.add(path, blob, { compression: 'STORE' }); }
+        if (!files.has(path)) files.set(path, await zip.add(path, blob, { compression: 'STORE' }));
         return path;
     };
     const seenIds = new Set<string>();
@@ -365,7 +367,7 @@ async function writeUserSpaces(zip: BackupArchiveWriter<BackupArchiveFile | Nati
             if (!data) { recordMissingBackupAsset(missingAssets, id, location); return; }
             const path = await addBytes(data);
             seenIds.add(id);
-            manifest.blobs.push({ id, path, type: data.type, size: data.size });
+            manifest.blobs.push({ id, path, type: data.type, size: files.get(path)! });
         } catch (error) {
             if (!rescue || !(error instanceof RescueBlobReadError)) throw error;
             rescue.onUnreadableBlob(id, location, error.cause);
@@ -1114,11 +1116,11 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
             let bytes: Uint8Array<ArrayBuffer>;
             try { bytes = await zip.file(entry.path).async('uint8array'); }
             catch (error) { return { error }; }
-            if (bytes.byteLength !== entry.size) throw new Error('共享素材文件不完整');
+            if (!indexSizeMatches(entry.size, bytes.byteLength)) throw new Error('共享素材文件不完整');
             const id = blobIds.get(entry.id) || entry.id;
             const existing = await DB.getBlobAsset(id);
-            if (!existing) return { id, path: entry.path, type: entry.type, size: entry.size };
-            if (existing.size !== bytes.byteLength || await hashBlob(existing) !== await hashBlob(new Blob([bytes], { type: entry.type }))) {
+            if (!existing) return { id, path: entry.path, type: entry.type, size: bytes.byteLength };
+            if (!indexSizeMatches(existing.size, bytes.byteLength) || await hashBlob(existing) !== await hashBlob(new Blob([bytes], { type: entry.type }))) {
                 throw new Error('素材编号冲突，未覆盖本机素材');
             }
             return undefined; // 本机已有同一份文件

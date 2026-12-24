@@ -82,6 +82,7 @@ import BeautyConfirmDialog from '../../components/share/BeautyConfirmDialog';
 import CustomAppSubmitEntry from '../../components/customApps/CustomAppSubmitEntry';
 import { CustomWidgetPreview } from '../../components/launcher/CustomWidgetManager';
 import { validateCustomWidget } from '../../utils/launcherWidgetTemplate';
+import { ownBlobBytes } from '../../utils/blobBytes';
 import type {
   CollaborationAssetRecord,
   CollaborationApiProfile,
@@ -2240,7 +2241,7 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
           : file;
         const blob = isImage
           ? await processImageToBlob(readableImageFile, { maxWidth: 2048, quality: 0.88 })
-          : file;
+          : await ownBlobBytes(file);
         let extractedText: string | undefined;
         let pageCount: number | undefined;
         if (isImage) {

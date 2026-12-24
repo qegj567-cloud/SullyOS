@@ -94,8 +94,14 @@ export interface BackupManifest {
 /** 写端：往 zip 里塞文本文件，或二进制（Uint8Array）文件。二进制直写，绝不经 base64 大字符串。 */
 export interface ZipFileWriter {
     flushIfNeeded?(): Promise<void> | undefined;
+    /** 等排队的条目全部写完。 */
+    flush?(): Promise<void>;
     /** Optional native Blob path: keep large media out of the JS byte heap. */
-    fileBlob?(name: string, data: Blob, options?: { compression?: 'STORE' | 'DEFLATE' }): void;
+    fileBlob?(name: string, data: Blob, options?: {
+        compression?: 'STORE' | 'DEFLATE';
+        /** 写完后回报实际字节数。索引里的大小以它为准，Blob.size 不一定可靠（blobBytes.ts）。 */
+        onWritten?: (bytes: number) => void;
+    }): void;
     file(name: string, data: string | Uint8Array, options?: {
         base64?: boolean;
         compression?: 'STORE' | 'DEFLATE';

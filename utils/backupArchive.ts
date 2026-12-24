@@ -3,6 +3,7 @@ import { openBackupArchiveWriter, type BackupArchiveWriter, type BackupArchiveFi
 import type { ZipFileWriter } from './backupFormat';
 
 type FileOptions = Parameters<ZipFileWriter['file']>[2];
+type BlobOptions = Parameters<NonNullable<ZipFileWriter['fileBlob']>>[2];
 
 // Keep the handle locked for the lifetime of the returned file (including overlapping exports).
 const exportedFiles = typeof FinalizationRegistry === 'function'
@@ -36,7 +37,7 @@ export async function releaseBackupBlob(blob: Blob) {
 /** Queue small entries and drain them to the archive in order. Large vector data
  * goes directly from IndexedDB to the output stream with backpressure. */
 export function createBackupArchive(signal?: AbortSignal, nativeFile?: NativeBackupFileTarget) {
-    const entries = new Map<string, { blob: Blob; options?: FileOptions }>();
+    const entries = new Map<string, { blob: Blob; options?: BlobOptions }>();
     let started = false;
     let queuedBytes = 0;
     let writer: BackupArchiveWriter<BackupArchiveFile | NativeBackupFile> | undefined;
@@ -48,7 +49,8 @@ export function createBackupArchive(signal?: AbortSignal, nativeFile?: NativeBac
         writer ??= await openBackupArchiveWriter({ limitMemoryFallback: true, signal, nativeFile });
         for (const [name, entry] of entries) {
             if (stopped) break;
-            await writer.add(name, entry.blob, entry.options);
+            const bytes = await writer.add(name, entry.blob, entry.options);
+            entry.options?.onWritten?.(bytes);
             entries.delete(name);
             queuedBytes -= entry.blob.size;
             onEntry?.(entry.blob.size);
@@ -70,7 +72,7 @@ export function createBackupArchive(signal?: AbortSignal, nativeFile?: NativeBac
         await writer?.abort();
     }
 
-    const fileBlob = (name: string, blob: Blob, options?: FileOptions) => {
+    const fileBlob = (name: string, blob: Blob, options?: BlobOptions) => {
         throwIfAborted(signal);
         if (failure) throw failure.error;
         if (started || stopped) throw new Error('备份已开始压缩，不能继续添加文件');
