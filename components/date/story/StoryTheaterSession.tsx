@@ -1118,8 +1118,8 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
             </nav>}
         </header>
 
-        <main className='meeting-reading-page story-page-scroll flex-1 overflow-y-auto px-5 pt-7 pb-16 short:min-h-12 short:pt-3'>
-            <div className='max-w-2xl mx-auto'>
+        <main className='meeting-reading-page story-page-scroll flex-1 overflow-y-auto px-5 pt-7 short:min-h-12 short:pt-3'>
+            <div className='max-w-2xl mx-auto pb-16'>
                 {historyState === 'failed' ? <div role='alert' className='mb-5 flex items-center justify-between gap-3 text-sm'>
                     <span>暂时读不到本剧情的楼层。</span>
                     <button type='button' onClick={reloadHistory} className='min-h-11 shrink-0 text-violet-700'>重新读取楼层</button>
@@ -1206,8 +1206,8 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
                             <span className={`min-w-0 flex-1 ${showAffinityInput ? '' : 'short:sr-only'}`}><strong className='meeting-story-label block text-rose-800'>这轮关系备注 · 可选</strong><span className='meeting-story-meta block mt-0.5 truncate text-rose-700'>{filledAffinityActorIds.length > 0 ? `已填写 ${filledAffinityActorIds.length} 位：${actors.filter(actor => filledAffinityActorIds.includes(actor.id)).map(actor => actor.name).join('、')}` : '先选择角色，再分别填写你对 TA 的变化'}</span></span>
                             <span className={`meeting-story-meta shrink-0 font-bold text-rose-700 ${showAffinityInput ? '' : 'short:sr-only'}`}>{showAffinityInput ? '收起' : '填写'}</span>
                         </button>
-                        {/* 27.5rem 是顶栏、正文最小高度、输入栏和按键提示加起来的高度：矮屏上面板自己滚动，不把输入栏顶出屏幕 */}
-                        {showAffinityInput && <div className='px-3 pb-3 border-t border-rose-200/70 max-h-[calc(100vh-27.5rem)] overflow-y-auto overscroll-contain short:max-h-[6.5rem] short-kb:!max-h-[6rem]'>
+                        {/* 27.5rem 是顶栏、正文最小高度、输入栏和按键提示加起来的高度：矮屏或弹出键盘时面板自己滚动，至少留 6rem */}
+                        {showAffinityInput && <div className='px-3 pb-3 border-t border-rose-200/70 max-h-[max(6rem,calc(var(--visual-viewport-height,100dvh)-27.5rem))] overflow-y-auto overscroll-contain short:max-h-[6.5rem] short-kb:!max-h-[6rem]'>
                             <div className='pt-3 flex gap-2 overflow-x-auto'>{actors.map(actor => { const filled = filledAffinityActorIds.includes(actor.id); const selected = selectedAffinityActor?.id === actor.id; return <button key={actor.id} type='button' onClick={() => setSelectedAffinityActorId(actor.id)} className={`shrink-0 px-2.5 py-2 rounded-xl flex items-center gap-2 border text-xs font-bold ${selected ? 'bg-white border-rose-300 text-rose-700' : 'border-transparent text-slate-500'}`}><TokenImg value={actor.avatar} alt='' className='w-6 h-6 rounded-full object-cover' /><span>{actor.name}</span><span className={`w-1.5 h-1.5 rounded-full ${filled ? 'bg-rose-500' : 'bg-slate-200'}`} /></button>; })}</div>
                             {selectedAffinityActor && <div className='mt-3 pt-3 border-t border-rose-200/70'>
                                 <div className='flex items-center justify-between gap-3'><div><span className='block text-[11px] font-bold text-rose-700'>你 → {selectedAffinityActor.name}</span><span className='block mt-0.5 text-xs text-slate-400'>这一栏只改变你和这位角色的关系</span></div><button type='button' onClick={() => setAffinityDrafts(current => { const next = { ...current }; delete next[selectedAffinityActor.id]; return next; })} className='text-xs shrink-0 font-bold relative before:absolute before:-inset-x-2 before:-inset-y-3 text-slate-400'>清空这位</button></div>
