@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState } from 'react';
 import { openModals } from '../../utils/elementPickSession';
-import { minUsableViewportHeight } from '../../utils/iosStandalone';
+import { isSoftKeyboardOpen } from '../../utils/iosStandalone';
 
 /**
  * 不受用户自定义 CSS 影响的最上层宿主，「选择元素」和系统样式的确认条共用。
@@ -43,13 +43,13 @@ export function useOverlayHost(role: 'dialog' | 'region', label: string) {
     };
     try { place(); } catch (error) { element.remove(); /* 这里抛出后 React 不会执行清理 */ throw error; }
     // 键盘不改变 fixed 的范围：iOS Safari 有时把整页往上推，有时直接盖住下半屏。键盘开着时把宿主收到看得见的那一块，
-    // 里面的界面照常按宿主的上下边定位。低于 minUsableViewportHeight 的是键盘动画期间的错误读数。
+    // 里面的界面照常按宿主的上下边定位。
     const viewport = window.visualViewport;
     const fit = () => {
       element.style.setProperty('top', '0', 'important');
       element.style.removeProperty('height');
       const full = element.getBoundingClientRect();
-      if (!viewport || viewport.height <= minUsableViewportHeight() || viewport.height >= full.height - 100) return;
+      if (!viewport || !isSoftKeyboardOpen()) return;
       element.style.setProperty('top', `${viewport.pageTop - window.scrollY - full.top}px`, 'important');
       // 定高度而不是定下边距：iOS 安装包里随后整个网页也会变矮，下边距会被扣两遍
       element.style.setProperty('height', `${viewport.height}px`, 'important');

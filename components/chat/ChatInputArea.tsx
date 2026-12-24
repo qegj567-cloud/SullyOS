@@ -25,6 +25,7 @@ import { findEmojiSuggestions } from '../../utils/emojiSuggestions';
 import { useEmojiThumbnailCache } from '../../utils/useEmojiThumbnailCache';
 import { useReducedBlur } from '../../utils/blurPolicy';
 import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
+import { isSoftKeyboardOpen } from '../../utils/iosStandalone';
 import { useAiReplyLabel } from '../../hooks/useAiReplyLabel';
 
 const EMOJI_PAGE_SIZE = 40;
@@ -192,7 +193,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
 
     // 横屏键盘上方放不下功能面板和表情面板，iOS 点按钮又不会让输入框失焦：打开时先收起键盘，面板才看得到。
     const togglePanel = (panel: 'actions' | 'emojis') => {
-        if (showPanel !== panel && document.documentElement.hasAttribute('data-sully-short') && document.body.classList.contains('ios-keyboard-open')) (document.activeElement as HTMLElement | null)?.blur();
+        if (showPanel !== panel && document.documentElement.hasAttribute('data-sully-short') && isSoftKeyboardOpen()) (document.activeElement as HTMLElement | null)?.blur();
         setShowPanel(showPanel === panel ? 'none' : panel);
     };
 

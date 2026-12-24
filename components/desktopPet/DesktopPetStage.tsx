@@ -46,6 +46,7 @@ import PetFigure from './PetFigure';
 import {PetEnsemble,type PetPerformance} from './PetEnsemble';
 import {loadPetRuntime,segmentedProject,type PetAct} from '../../utils/desktopPet/runtime';
 import {capturePetView,type PetViewMode} from '../../utils/desktopPet/view';
+import {isSoftKeyboardOpen,onSoftKeyboardChange} from '../../utils/iosStandalone';
 import './desktopPet.css';
 
 const TRICK_ACTIONS: ReadonlyArray<{id: Motion; label: string; reaction?: 'hello' | 'dance' | 'sleepy' | 'observe' | 'pout'}> = [
@@ -982,17 +983,17 @@ export default function Stage({state: saved}: {state: PetState}) {
         const resize = () =>
             setKeyboard(
                 !!document.activeElement?.matches('input:not([type=button]):not([type=checkbox]):not([type=range]),textarea,[contenteditable=true]') ||
-                    (window.visualViewport?.height ?? innerHeight) < innerHeight * 0.77,
+                    isSoftKeyboardOpen(),
             );
         const blur = () => queueMicrotask(resize);
         resize();
         document.addEventListener('focusin', resize);
         document.addEventListener('focusout', blur);
-        window.visualViewport?.addEventListener('resize', resize);
+        const unsubscribe = onSoftKeyboardChange(resize);
         return () => {
             document.removeEventListener('focusin', resize);
             document.removeEventListener('focusout', blur);
-            window.visualViewport?.removeEventListener('resize', resize);
+            unsubscribe();
         };
     }, [locked]);
 
