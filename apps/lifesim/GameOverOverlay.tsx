@@ -9,7 +9,7 @@ import { Buildings, ArrowCounterClockwise } from '@phosphor-icons/react';
 const GameOverOverlay: React.FC<{ reason?: string; onRestart: () => void }> = ({ reason, onRestart }) => (
     <div className="absolute inset-0 flex items-center justify-center z-[45] px-4"
         style={{ background: 'rgba(0,0,0,0.4)' }}>
-        <div className="retro-window w-full" style={{
+        <div className="retro-window w-full short:max-h-full short:!overflow-y-auto" style={{
             maxWidth: 280,
             borderColor: '#b85050',
             boxShadow: '4px 4px 0px rgba(0,0,0,0.25), inset 0 0 0 1px rgba(255,255,255,0.5)',

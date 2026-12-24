@@ -340,7 +340,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
         <div
             role="dialog"
             aria-label="条码同步与常见食物速查"
-            className="absolute inset-0 z-[115] flex items-center justify-center p-3.5 animate-fade-in"
+            className="absolute inset-0 z-[115] flex items-center justify-center short:items-start short:overflow-y-auto p-3.5 animate-fade-in"
             style={{ background: 'var(--lf-overlay)', backdropFilter: 'blur(3px)' }}
             onClick={() => {
                 stopCamera();
@@ -349,7 +349,7 @@ export const FoodQuickLookupModal: React.FC<FoodQuickLookupModalProps> = ({
         >
             <div
                 onClick={e => e.stopPropagation()}
-                className="lf-ticket-plaque w-full max-w-[390px] max-h-[88%] flex flex-col overflow-hidden rounded-2xl"
+                className="lf-ticket-plaque w-full max-w-[390px] max-h-[88%] short:my-auto short:max-h-full short-kb:!max-h-none short-kb:shrink-0 flex flex-col overflow-hidden rounded-2xl"
             >
                 {labelPicker.input}
                 {labelPhoto && <ImageSendConfirm file={labelPhoto.file} title="包装照片" onSend={() => void recognizeLabel(labelPhoto)} onReplace={labelPicker.open} onClose={() => setLabelPhoto(null)} />}

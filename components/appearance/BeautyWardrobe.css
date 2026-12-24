@@ -52,3 +52,8 @@
 .wardrobe-tile .wardrobe-usage,.decoration-preset-tile .wardrobe-usage{display:inline-block;margin:6px 0 2px;padding:3px 7px;border-radius:6px;background:#e5eee8;color:#356548;font-size:11px;line-height:1.5;font-weight:600}
 /* 预览页底部：「立即应用」是主操作（深色实底），「试用」是次要操作（浅灰底） */
 .wardrobe-detail footer>button.is-secondary{background:#ececec;color:#222}
+/* 横过来的手机没有顶部安全区，要另外让出 SullyOS 状态栏；聊天里的装扮页盖在状态栏上面，不用让 */
+html[data-sully-short] .wardrobe-navigation:not(.chat-appearance-wardrobe *){padding-top:var(--chrome-top)}
+
+/* 横屏键盘弹出时顶栏跟着页面滚走，不再占住输入框的位置。 */
+html[data-sully-short] body.ios-keyboard-open .wardrobe-navigation{position:static}

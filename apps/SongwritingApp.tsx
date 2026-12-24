@@ -1821,7 +1821,7 @@ const SongwritingApp: React.FC = () => {
                 <CrossStar size={9} color={MusicC.lavender} delay={0.4} className="absolute bottom-56 left-8" solid={false} />
 
                 {/* Header — back + decorative title */}
-                <div className="shrink-0 z-10 relative" style={{ paddingTop: 'var(--chrome-top)' }}>
+                <div className="shrink-0 z-10 relative short-kb:hidden" style={{ paddingTop: 'var(--chrome-top)' }}>
                   <div className="h-16 flex items-center justify-between px-4">
                     <div style={{ color: MusicC.primary }}><BackButton onClick={() => setView('shelf')} /></div>
                     <div className="flex flex-col items-center">
@@ -2149,14 +2149,14 @@ const SongwritingApp: React.FC = () => {
 
                 {/* "下一步" 大粉色游戏风按钮 */}
                 <div
-                    className="absolute bottom-0 left-0 w-full pl-[max(1.25rem,var(--safe-left,0px))] pr-[max(1.25rem,var(--safe-right,0px))] pt-4 pb-6 z-20"
+                    className="absolute bottom-0 left-0 w-full pl-[max(1.25rem,var(--safe-left,0px))] pr-[max(1.25rem,var(--safe-right,0px))] pt-4 pb-6 short:pt-2 short:pb-3 short-kb:hidden z-20"
                     style={{
                         background: `linear-gradient(to top, ${MusicC.bg}f5 60%, ${MusicC.bg}cc 90%, ${MusicC.bg}00 100%)`,
                     }}
                 >
                     <button
                         onClick={handleGoPartner}
-                        className="relative w-full rounded-[28px] py-4 font-bold tracking-[0.15em] text-white active:scale-[0.98] transition-transform overflow-hidden"
+                        className="relative w-full rounded-[28px] py-4 short:py-2 font-bold tracking-[0.15em] text-white active:scale-[0.98] transition-transform overflow-hidden"
                         style={{
                             background: `linear-gradient(135deg, ${MusicC.sakura} 0%, ${MusicC.lavender} 100%)`,
                             boxShadow: `0 8px 28px ${MusicC.sakura}55, 0 0 60px ${MusicC.sakura}25, inset 0 1px 0 rgba(255,255,255,0.4)`,
@@ -2355,7 +2355,7 @@ const SongwritingApp: React.FC = () => {
 
                 {/* "翻开新的第一页" 大紫色游戏风按钮 */}
                 <div
-                    className="absolute bottom-0 left-0 w-full pl-[max(1.25rem,var(--safe-left,0px))] pr-[max(1.25rem,var(--safe-right,0px))] pt-4 pb-6 z-20"
+                    className="absolute bottom-0 left-0 w-full pl-[max(1.25rem,var(--safe-left,0px))] pr-[max(1.25rem,var(--safe-right,0px))] pt-4 pb-6 short:pt-2 short:pb-3 z-20"
                     style={{
                         background: `linear-gradient(to top, ${MusicC.bg}f5 60%, ${MusicC.bg}cc 90%, ${MusicC.bg}00 100%)`,
                     }}
@@ -2363,7 +2363,7 @@ const SongwritingApp: React.FC = () => {
                     <button
                         onClick={handleCreate}
                         disabled={!tempCollaboratorId}
-                        className="relative w-full rounded-[28px] py-4 font-bold tracking-[0.15em] text-white active:scale-[0.98] transition-transform overflow-hidden disabled:opacity-50"
+                        className="relative w-full rounded-[28px] py-4 short:py-2 font-bold tracking-[0.15em] text-white active:scale-[0.98] transition-transform overflow-hidden disabled:opacity-50"
                         style={{
                             background: `linear-gradient(135deg, ${MusicC.primary} 0%, ${MusicC.accent} 55%, ${MusicC.lavender} 100%)`,
                             boxShadow: `0 8px 28px ${MusicC.glow}70, 0 0 70px ${MusicC.lavender}30, inset 0 1px 0 rgba(255,255,255,0.4)`,
@@ -2403,9 +2403,11 @@ const SongwritingApp: React.FC = () => {
         let currentSec = '';
         return (
             <div className="h-full w-full flex flex-col font-sans relative overflow-hidden" style={{ background: paper.background, color: paper.ink }}>
+                {/* 横过来的手机上封面和歌词一起滚动；其余情况这层不参与布局 */}
+                <div className="contents short:block short:flex-1 short:min-h-0 short:overflow-y-auto short:ml-[calc(-1*var(--safe-left,0px))] short:mr-[calc(-1*var(--safe-right,0px))] short:pl-[var(--safe-left,0px)] short:pr-[var(--safe-right,0px)] no-scrollbar">
                 {/* Cover / Title Page */}
                 {/* 自选色封面上的字固定白色，状态栏跟封面字一致 */}
-                <div className={`${style.className} ${style.textClass} sully-side-bleed relative shrink-0`} data-statusbar-tone={activeSong.coverStyle === 'midnight' || isCustomCoverStyle(activeSong.coverStyle) ? 'light' : undefined} style={{ ...style.style, minHeight: 'calc(220px + var(--chrome-top))', paddingTop: 'var(--chrome-top)' }}>
+                <div className={`${style.className} ${style.textClass} sully-side-bleed relative shrink-0 short:!min-h-0`} data-statusbar-tone={activeSong.coverStyle === 'midnight' || isCustomCoverStyle(activeSong.coverStyle) ? 'light' : undefined} style={{ ...style.style, minHeight: 'calc(220px + var(--chrome-top))', paddingTop: 'var(--chrome-top)' }}>
                     {/* 封面颜色由歌曲风格决定，返回键保留浅黑底圆保证看得见 */}
                     <div className="absolute left-6 z-10" style={{ top: 'calc(var(--chrome-top) + 1rem)' }}>
                         <BackButton onClick={() => { setView('shelf'); setActiveSong(null); }} className="bg-black/10" />
@@ -2414,8 +2416,8 @@ const SongwritingApp: React.FC = () => {
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M7.217 10.907a2.25 2.25 0 1 0 0 2.186m0-2.186c.18.324.283.696.283 1.093s-.103.77-.283 1.093m0-2.186 9.566-5.314m-9.566 7.5 9.566 5.314m0 0a2.25 2.25 0 1 0 3.935 2.186 2.25 2.25 0 0 0-3.935-2.186Zm0-12.814a2.25 2.25 0 1 0 3.933-2.185 2.25 2.25 0 0 0-3.933 2.185Z" /></svg>
                     </button>
                     {/* Album-style title layout */}
-                    <div className="flex flex-col items-center justify-end h-full px-8 pb-8 pt-16">
-                        <div className="w-12 h-[1px] bg-current opacity-20 mb-5" />
+                    <div className="flex flex-col items-center justify-end h-full px-8 pb-8 pt-16 short:px-16 short:pt-4 short:pb-4">
+                        <div className="w-12 h-[1px] bg-current opacity-20 mb-5 short:hidden" />
                         <h1 className="text-2xl font-semibold text-center leading-tight" style={{ fontFamily: 'Georgia, "Noto Serif SC", serif' }}>{activeSong.title}</h1>
                         {activeSong.subtitle && <p className="text-sm opacity-60 mt-2 italic text-center">{activeSong.subtitle}</p>}
                         <div className="flex items-center gap-3 mt-4 text-[11px] opacity-50">
@@ -2429,12 +2431,12 @@ const SongwritingApp: React.FC = () => {
                                 <span className="text-[11px]">与 {collaborator.name} 创作</span>
                             </div>
                         )}
-                        <div className="w-12 h-[1px] bg-current opacity-20 mt-5" />
+                        <div className="w-12 h-[1px] bg-current opacity-20 mt-5 short:hidden" />
                     </div>
                 </div>
 
                 {/* Lyrics body — like a booklet page (draft lines excluded) */}
-                <div className="flex-1 overflow-y-auto px-8 py-8 no-scrollbar relative z-10 pb-32">
+                <div className="flex-1 overflow-y-auto short:overflow-visible px-8 py-8 short:pt-5 no-scrollbar relative z-10 pb-32">
                     {activeSong.lines.filter(l => !l.isDraft).map(line => {
                         const showSection = line.section !== currentSec;
                         if (showSection) currentSec = line.section;
@@ -2455,6 +2457,8 @@ const SongwritingApp: React.FC = () => {
                     <div className="flex justify-center mt-10 mb-4">
                         <div className="w-8 h-[1px]" style={{ background: paper.rule }} />
                     </div>
+                </div>
+
                 </div>
 
                 {/* ─── Shizuku-themed AI 出歌 / Audio Dock ─── */}
@@ -3211,7 +3215,7 @@ const SongwritingApp: React.FC = () => {
                 style={{ background: paperBackground, color: paper.ink }}
             >
                 <div
-                    className="sully-side-bleed shrink-0 z-30"
+                    className="sully-side-bleed shrink-0 z-30 short-kb:hidden"
                     data-statusbar-tone={activeSong.coverStyle === 'midnight' ? 'light' : undefined}
                     style={{
                         paddingTop: 'var(--chrome-top)',
@@ -3221,7 +3225,7 @@ const SongwritingApp: React.FC = () => {
                         WebkitBackdropFilter: 'blur(18px)',
                     }}
                 >
-                    <div className="h-14 flex items-center justify-between px-4">
+                    <div className="h-14 short:h-11 flex items-center justify-between px-4">
                         <div style={{ color: paper.muted }}><BackButton onClick={handlePause} aria-label="返回歌词本书架" /></div>
                         <div className="text-center min-w-0 px-3">
                             <div className="font-semibold text-[15px] truncate max-w-[190px]" style={{ fontFamily: 'Georgia, "Noto Serif SC", serif' }}>
@@ -3240,7 +3244,9 @@ const SongwritingApp: React.FC = () => {
                         </button>
                     </div>
 
-                    <div className="px-4 pb-3 flex items-center gap-3">
+                    {/* 横过来的手机上搭档信息和模式切换并成一行 */}
+                    <div className="contents short:flex short:items-center">
+                    <div className="px-4 pb-3 short:pb-1.5 short:flex-1 short:min-w-0 flex items-center gap-3">
                         {collaborator && (
                             <div className="flex items-center gap-2 min-w-0 flex-1">
                                 <TokenImg value={collaborator.avatar} className="w-7 h-7 rounded-full object-cover" alt="" />
@@ -3276,7 +3282,7 @@ const SongwritingApp: React.FC = () => {
                         </button>
                     </div>
 
-                    <div className="px-4 pb-3">
+                    <div className="px-4 pb-3 short:pb-1.5 short:w-64 short:shrink-0">
                         <div
                             className="grid grid-cols-2 p-1 rounded-2xl"
                             style={{ background: 'rgba(0,0,0,.055)' }}
@@ -3304,11 +3310,12 @@ const SongwritingApp: React.FC = () => {
                             </button>
                         </div>
                     </div>
+                    </div>
                 </div>
 
                 {showLyricStylePicker && (
                     <div
-                        className="sully-side-bleed shrink-0 z-20 px-4 py-3"
+                        className="sully-side-bleed shrink-0 z-20 px-4 py-3 short:py-2 short-kb:hidden"
                         style={{ background: paper.sheet, borderBottom: `1px solid ${paper.rule}` }}
                     >
                         <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-2">
@@ -3357,7 +3364,7 @@ const SongwritingApp: React.FC = () => {
 
                 {showStructureGuide && (
                     <div
-                        className="sully-side-bleed shrink-0 z-20 px-5 py-3 flex gap-2 overflow-x-auto no-scrollbar"
+                        className="sully-side-bleed shrink-0 z-20 px-5 py-3 short:py-2 flex short-kb:!hidden gap-2 overflow-x-auto no-scrollbar"
                         style={{ background: paper.sheet, borderBottom: `1px solid ${paper.rule}` }}
                     >
                         {isFreeNotebook ? (
@@ -3498,8 +3505,8 @@ const SongwritingApp: React.FC = () => {
                     <>
                         <div className="flex-1 overflow-y-auto no-scrollbar px-4 py-5 pb-28" ref={scrollRef}>
                             {feedbackGroups.length === 0 && (
-                                <div className="h-full flex flex-col items-center justify-center text-center px-10 pb-16">
-                                    {collaborator && <TokenImg value={collaborator.avatar} className="w-14 h-14 rounded-full object-cover mb-5 opacity-90" alt="" />}
+                                <div className="h-full short:h-auto flex flex-col items-center justify-center text-center px-10 pb-16 short:pb-0">
+                                    {collaborator && <TokenImg value={collaborator.avatar} className="w-14 h-14 rounded-full object-cover mb-5 short:mb-2 opacity-90" alt="" />}
                                     <p className="text-[14px]" style={{ fontFamily: 'Georgia, "Noto Serif SC", serif' }}>这里专心讨论，不会碰你的歌词</p>
                                     <p className="text-[10px] mt-2 leading-5" style={{ color: paper.muted }}>可以问结构、请点评、讨论押韵，写词请回到「写歌词」。</p>
                                 </div>

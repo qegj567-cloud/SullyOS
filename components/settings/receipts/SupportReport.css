@@ -120,3 +120,5 @@
 .feeding-dialog h2:focus:not(:focus-visible) { outline:none; }
 .feeding-report .feeding-help button, .feeding-report p[role=alert] button { min-height:44px; padding:0 8px; text-decoration:underline; }
 @media (prefers-reduced-motion:reduce) { .feeding-dialog[open] { animation:none; } }
+/* 横屏键盘弹出时，弹窗贴着屏幕上沿、只到键盘为止，整张滚动。 */
+html[data-sully-short] body.ios-keyboard-open .feeding-dialog[open]:not(:has(.receipt-creator)){--dialog-top:4px;display:block;overflow-y:auto}

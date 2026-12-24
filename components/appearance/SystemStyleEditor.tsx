@@ -76,7 +76,7 @@ export default function SystemStyleEditor({ onBack }: { onBack: () => void }) {
 
     return (
         <div className="min-h-full bg-slate-50">
-            <div className="sully-side-bleed sticky top-0 z-20 border-b border-slate-200 bg-white" style={{ paddingTop: 'var(--chrome-top)' }}>
+            <div className="sully-side-bleed short-kb:!hidden sticky top-0 z-20 border-b border-slate-200 bg-white" style={{ paddingTop: 'var(--chrome-top)' }}>
                 <div className="flex items-center gap-2 px-4 py-3">
                     <BackButton onClick={() => void leave()} className="text-slate-600" />
                     <h1 className="text-xl font-medium tracking-wide text-slate-700">系统样式</h1>

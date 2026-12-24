@@ -113,3 +113,23 @@
     .s11-turn { animation: s11-arrive .16s ease-out; }
     @keyframes s11-arrive { from { opacity: .65; transform: translateY(3px); } }
 }
+/* 横过来的手机：询问配置与附件并成一行，把高度留给对话。键盘弹出时可见高度只剩一百多像素，仅保留对话和输入框 */
+html[data-sully-short] .s11-bar button { min-height: 36px; }
+html[data-sully-short] .s11-log { padding-block: 8px; }
+html[data-sully-short] .s11-compact { min-height: 0; margin-top: 3px; padding-block: 2px; }
+html[data-sully-short] .s11-compact > div { display: flex; align-items: baseline; justify-content: center; gap: 8px; }
+html[data-sully-short] .s11-compact h2 { margin: 0; font-size: 15px; }
+html[data-sully-short] .s11-compact img { width: 20px; }
+html[data-sully-short] .s11-dock { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; padding-top: 4px; padding-bottom: max(6px, var(--safe-bottom, 0px)); }
+html[data-sully-short] .s11-dock > * { flex: 0 0 100%; min-width: 0; }
+html[data-sully-short] .s11-config { flex: 1 1 0; margin-bottom: 4px; }
+html[data-sully-short] .s11-config p { display: none; }
+html[data-sully-short] .s11-config-modes { padding-block: 0; }
+html[data-sully-short] .s11-tools button { min-height: 32px; }
+html[data-sully-short] .s11-stickers { max-height: max(64px, 25vh); padding-block: 0; }
+html[data-sully-short] .s11-stickers header { float: right; }
+html[data-sully-short] .s11-stickers header strong { display: none; }
+html[data-sully-short] .s11-stickers .search-field { display: flow-root; }
+html[data-sully-short] .s11-meta { flex: none; margin: 0 3px 4px auto; }
+html[data-sully-short] .s11-disclosure { margin-top: 3px; }
+html[data-sully-short] body.ios-keyboard-open .s11 :is(.s11-bar, .s11-compact, .s11-config, .s11-meta, .s11-disclosure) { display: none; }

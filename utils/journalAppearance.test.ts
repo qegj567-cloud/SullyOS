@@ -127,6 +127,8 @@ describe('journalAppearance', () => {
         expect(JOURNAL_APPEARANCE_SAFETY_CSS).toContain('pointer-events:auto!important');
         expect(JOURNAL_APPEARANCE_SAFETY_CSS).toContain('pointer-events:none!important');
         expect(JOURNAL_APPEARANCE_SAFETY_CSS).toContain('env(safe-area-inset-top,0px)');
+        // 收起书写页顶栏只限横屏弹键盘，其余时候急救用的顶栏必须在
+        expect(JOURNAL_APPEARANCE_SAFETY_CSS.split('\n').filter(line => line.includes('display:none')).every(line => line.startsWith('html[data-sully-short] body.ios-keyboard-open '))).toBe(true);
     });
 
     it('wires a non-persistent, cross-page preview with a body-level one-click rescue', () => {

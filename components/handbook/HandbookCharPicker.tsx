@@ -215,7 +215,7 @@ const HandbookCharPicker: React.FC<PickerProps> = ({
 
                 {/* 底部操作 */}
                 <div
-                    className="sticky bottom-0 px-5 py-3 flex gap-2"
+                    className="sticky short-kb:!static bottom-0 px-5 py-3 flex gap-2"
                     style={{
                         background: PAPER_TONES.paper,
                         borderTop: `1.5px solid ${PAPER_TONES.accentRose}`,

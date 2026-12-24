@@ -85,13 +85,13 @@ export const BandScreenshotImportSheet: React.FC<BandScreenshotImportSheetProps>
         <div
             role="dialog"
             aria-label="手环与健康截图导入"
-            className="absolute inset-0 z-[110] flex items-center justify-center p-4 animate-fade-in"
+            className="absolute inset-0 z-[110] flex items-center justify-center short:items-start short:overflow-y-auto p-4 animate-fade-in"
             style={{ background: 'var(--lf-overlay)', backdropFilter: 'blur(3px)' }}
             onClick={onClose}
         >
             <div
                 onClick={e => e.stopPropagation()}
-                className="lf-ticket-plaque w-full max-w-[360px] rounded-2xl space-y-3"
+                className="lf-ticket-plaque w-full max-w-[360px] rounded-2xl space-y-3 short:my-auto"
             >
                 <div className="flex items-center justify-between pb-2 border-b" style={{ borderColor: 'var(--lf-rule)' }}>
                     <h3 className="text-[14px] font-bold flex items-center gap-1.5" style={{ color: 'var(--lf-crimson)' }}>
