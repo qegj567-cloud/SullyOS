@@ -247,7 +247,7 @@
         padding-right: var(--safe-right, 0px);
       }
       /* 上面那种根节点里通栏的顶栏、底栏：底色铺回屏幕边，内容留在原位。用透明边框占位，栏自己的内边距不受影响。
-         用户写过美化 CSS 的聊天、协同窗口和换了主题的日记（data-sully-own-chrome）不铺：作者常改这几条栏的边框和外边距，混在一起会缩两次。 */
+         用户写过美化 CSS 的聊天、协同窗口、剧情放映厅，换了主题的日记，以及系统样式写到顶栏的群聊列表（data-sully-own-chrome）不铺：作者常改这几条栏的边框和外边距，混在一起会缩两次。 */
       :where(html[data-sully-side-notch]) .sully-side-bleed:not(:where([data-sully-own-chrome] *)) {
         margin-left: calc(-1 * var(--safe-left, 0px));
         margin-right: calc(-1 * var(--safe-right, 0px));

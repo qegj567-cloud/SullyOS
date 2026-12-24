@@ -485,6 +485,7 @@ export async function prepareChristmasVigilBundle(options: {
             {
                 method: 'POST',
                 signal,
+                __sullyFixedOutputLimit: true,
                 headers: {
                     'Content-Type': 'application/json',
                     Authorization: `Bearer ${effectiveApi.apiKey}`,
@@ -629,6 +630,7 @@ ${keptNote}
             {
                 method: 'POST',
                 signal,
+                __sullyFixedOutputLimit: true,
                 headers: {
                     'Content-Type': 'application/json',
                     Authorization: `Bearer ${effectiveApi.apiKey}`,

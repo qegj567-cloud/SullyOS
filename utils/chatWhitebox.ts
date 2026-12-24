@@ -1,5 +1,6 @@
 import {SCHEDULE_CUSTOM_CSS_SELECTOR_GROUPS} from './scheduleAppearance';
 import {BUBBLE_HOOKS,VOICE_HOOKS} from './bubbleCss';
+import type {Toast} from '../types';
 export const PSYCHE_SELECTOR_GROUPS = [{
   label: '心象卡全部结构',
   selectors: ['.sully-psyche', '.sully-psyche-card', '.sully-psyche-title', '.sully-psyche-subtitle', '.sully-psyche-status', '.sully-psyche-preview', '.sully-psyche-body',
@@ -90,6 +91,9 @@ export const CHAT_STRIPS = {
 
 /** 多选操作栏 data-selection-action 的取值与对应按钮。 */
 export const SELECTION_ACTIONS = {favorite:'合并收藏', forward:'转发', delete:'删除'} as const;
+
+/** 浮动提示 data-toast 的取值与对应类型。取值直接来自 Toast.type，类型增减时这里要跟着登记。 */
+export const TOASTS: Record<Toast['type'],string> = {success:'成功', error:'失败', info:'普通'};
 
 export const WHITEBOX_SELECTOR_GROUPS = [
   ...PSYCHE_SELECTOR_GROUPS,
@@ -239,7 +243,7 @@ export const WHITEBOX_LAYOUT_REFERENCE = `【布局说明与设计自由度】
 弹窗、浮动提示和状态胶囊大多在 .sully-chat-root 之外，选择器直接以自己的类名开头，不继承根节点上的变量和字色；需要共用配色时，把变量同时声明在 .sully-chat-dialog 等类名上。
 转账详情（.sully-chat-transfer-dialog）、心象操作菜单（.sully-psyche-actions）和角色名片各用自己的类名，其余弹窗共用 .sully-chat-dialog（整体）与 .sully-chat-dialog-backdrop（遮罩），只改某一个时加 data-chat-dialog，例如 .sully-chat-dialog[data-chat-dialog="message-options"] .sully-chat-dialog-item。可取 ${listIds(CHAT_DIALOGS)}。语音输入、发送异常说明和外挂字幕设置是原生弹窗，遮罩写 .sully-chat-dialog::backdrop。schedule-item 嵌在 schedule 里、subtitle-save 嵌在 subtitle-settings 里，只改外层时在选择器末尾加 :not([data-chat-dialog="schedule-item"] *) 或 :not([data-chat-dialog="subtitle-save"] *)。
 操作菜单里的单个按钮用 data-chat-dialog-item 指定：.sully-chat-dialog-item[data-chat-dialog-item="delete"]，可取 ${listIds(CHAT_DIALOG_ITEMS)}。选中的选项、已勾选的圆圈带 data-selected="true"。开关为 .sully-chat-dialog-switch，打开时带 aria-checked="true"，圆钮是里面的 span。聊天设置的分组是 .sully-chat-dialog-section。
-浮动提示 .sully-toast 用 data-toast="success"、"error"、"info" 区分。状态胶囊 .sully-pill 用 data-pill 区分，可取 ${listIds(PILLS)}。聊天提示条 .sully-chat-strip 用 data-chat-strip 区分，可取 ${listIds(CHAT_STRIPS)}。
+浮动提示 .sully-toast 用 data-toast 区分，可取 ${listIds(TOASTS)}。状态胶囊 .sully-pill 用 data-pill 区分，可取 ${listIds(PILLS)}。聊天提示条 .sully-chat-strip 用 data-chat-strip 区分，可取 ${listIds(CHAT_STRIPS)}。
 多选时消息旁的圆圈为 .sully-chat-selection-check，底部操作栏为 .sully-chat-selection-actions，按钮为 .sully-chat-selection-action，用 data-selection-action 区分，可取 ${listIds(SELECTION_ACTIONS)}。确认弹窗属于系统界面，不在白框范围内。
 不限于换颜色：可设计渐变、图案、图片背景、多层叠加、异形切角、描边、内外阴影、文字层级和伪元素挂饰，重新组织顶栏视觉。静态 blur/backdrop-filter 可用，持续动画仅用 transform/opacity 并尊重 prefers-reduced-motion。
 `;
@@ -250,6 +254,7 @@ export const WHITEBOX_DESIGN_RULES=`白框默认沿用聊天背景、顶栏、�
 心象使用 .sully-psyche-card/title/preview/body，保留折叠与展开的可读性。图片、表情保持比例。
 转账 data-status 为 pending/accepted/returned，金额与接收/退回操作不可隐藏。详情操作区用 .sully-chat-transfer-detail-actions 定位，避免通过查找后代按钮区分各行。语音应覆盖加载、播放与字幕。
 360—430px 窄屏，长文本换行；顶栏保留 var(--safe-top)，输入栏保留安全区。覆盖内联样式时使用 !important。禁止全局 body/html/* 选择器和持续模糊动画，不要使用 @import，禁止隐藏返回、发送及操作按钮。
+手机横屏时可用高度约为竖屏的一半，左右有刘海时 .sully-chat-root 的左右内边距由应用设定，作品写的不生效。.sully-chat-inputbar 保持在文档流中，不要写成 position:absolute 或 position:fixed 再靠 .sully-chat-messages 的 padding-bottom 留位：横屏展开面板或弹出键盘时应用会将该内边距清零，最后一条消息会被输入栏挡住；悬浮外观用外边距、圆角和阴影实现。竖屏弹出键盘时也可能命中 @media (orientation: landscape)，不要用它区分横竖屏。data-sully-* 属性和 .sully-side-* 类名是应用内部用的，不要依赖。
 头像装饰放 .sully-chat-avatar-wrap::after，pointer-events:none；容器 overflow:visible，裁剪仅作用于图片。组首头像使用 .sully-chat-turn-avatar-slot，不依赖元素序号。
 `;
 export const WHITEBOX_AI_PROMPT=`你是 SullyOS 糯米机的聊天白框设计师。以下是完整接口说明，供理解可定制范围，并不要求把所有接口都写进作品。\n${WHITEBOX_SELECTOR_GROUPS.map(group=>group.label+'：'+group.selectors.join('、')).join('\n')}\n${WHITEBOX_LAYOUT_REFERENCE}\n${WHITEBOX_OPTIONAL_CARD_REFERENCE}\n【实际输出要求】\n${WHITEBOX_DESIGN_RULES}\n直接输出可用的 CSS，可以带少量注释，不需要长篇解释。\n我想要的风格：______`;

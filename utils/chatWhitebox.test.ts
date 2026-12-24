@@ -11,7 +11,7 @@ import McdCard from '../components/chat/McdCard';
 import PetChatCard from '../components/desktopPet/PetChatCard';
 import Modal from '../components/os/Modal';
 import StickerDeliveryCard from '../components/desktopPet/StickerDeliveryCard';
-import {CHAT_ACTIONS,CHAT_CARD_KINDS,CHAT_DIALOGS,CHAT_DIALOG_ITEMS,CHAT_STRIPS,PILLS,SELECTION_ACTIONS,WHITEBOX_AI_PROMPT,WHITEBOX_SCOPE_REGEX,WHITEBOX_SCOPE_HINT,WHITEBOX_SELECTOR_GROUPS,describeChatClass} from './chatWhitebox';
+import {CHAT_ACTIONS,CHAT_CARD_KINDS,CHAT_DIALOGS,CHAT_DIALOG_ITEMS,CHAT_STRIPS,PILLS,SELECTION_ACTIONS,TOASTS,WHITEBOX_AI_PROMPT,WHITEBOX_SCOPE_REGEX,WHITEBOX_SCOPE_HINT,WHITEBOX_SELECTOR_GROUPS,describeChatClass} from './chatWhitebox';
 import {BEAUTY_VALUES_SNAPSHOT} from './beautyNamesSnapshot';
 import {validateScopedCss} from './scopedCss';
 import {validateDecoration,decorationPatches} from './chatDecoration';
@@ -109,9 +109,12 @@ describe('stable class names',()=>{
    expect(new Set(Object.values(labels)).size,String(pattern)).toBe(Object.keys(labels).length);
    for(const id of used)expect(WHITEBOX_AI_PROMPT,id).toContain(id);
   }
+  // 浮动提示的标识就是提示类型，取值清单由 TOASTS 的类型约束和下面的快照钉住
+  expect(sources.filter(source=>source.includes('data-toast=')).flatMap(source=>source.match(/data-toast=\S+/g))).toEqual(['data-toast={toast.type}']);
+  expect(WHITEBOX_AI_PROMPT).toContain('data-toast 区分，可取 success 成功、error 失败、info 普通');
   // 拼出来的标识核对不到，也进不了快照。公共 Modal 转交调用方的标识，不算
   expect(sources.filter(source=>!source.includes('const Modal:')).join('\n')).not.toMatch(/(?:data-(?:chat-dialog(?:-item)?|pill|chat-strip|selection-action)|chatDialog)=\{/);
-  for(const [attribute,labels] of Object.entries({'data-chat-action':CHAT_ACTIONS,'data-chat-dialog':CHAT_DIALOGS,'data-chat-dialog-item':CHAT_DIALOG_ITEMS,'data-pill':PILLS,'data-chat-strip':CHAT_STRIPS,'data-selection-action':SELECTION_ACTIONS}))
+  for(const [attribute,labels] of Object.entries({'data-chat-action':CHAT_ACTIONS,'data-chat-dialog':CHAT_DIALOGS,'data-chat-dialog-item':CHAT_DIALOG_ITEMS,'data-pill':PILLS,'data-chat-strip':CHAT_STRIPS,'data-selection-action':SELECTION_ACTIONS,'data-toast':TOASTS}))
    expect(Object.keys(labels).sort(),`${attribute} 的取值不得改名或删除，新登记的须写进 beautyNamesSnapshot.ts`).toEqual([...BEAUTY_VALUES_SNAPSHOT[attribute]].sort());
  });
  it('passes a dialog id to every shared modal opened inside a chat',()=>{
@@ -210,6 +213,7 @@ describe('complete whitebox contract',()=>{
   expect(WHITEBOX_AI_PROMPT).toContain('diary_card');
   expect(WHITEBOX_AI_PROMPT).toContain('其他 App 卡片仅在用户明确点名时增加样式');
   expect(WHITEBOX_AI_PROMPT).toContain('完整接口说明');
+  expect(WHITEBOX_AI_PROMPT).toContain('横屏展开面板或弹出键盘时应用会将该内边距清零');
  });
  it.each(CHAT_PREVIEW_SCENES.map(scene=>[scene.id,scene.label]))('renders real fixture %s (%s) without network or data writes',(id)=>{
   const fetchSpy=vi.spyOn(globalThis,'fetch').mockRejectedValue(Error('Preview must not fetch'));
