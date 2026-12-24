@@ -347,6 +347,22 @@ describe('入库', () => {
         expect(await hwm()).toBe(ids[39]);
     });
 
+    it('等结果期间才有转写的语音不算处理过：结果丢弃，下一轮连它一起提取', async () => {
+        ids = [];
+        await setReliableMemoryPalaceHighWaterMark(charId, await DB.saveMessage({ charId, role: 'user', type: 'text', content: '之前的', timestamp: 1 } as any));
+        const voice = await DB.saveMessage({ charId, role: 'user', type: 'voice', content: '', timestamp: Date.UTC(2026, 0, 5, 3) } as any);
+        await seed(60);
+        await daily();
+        expect((job()!.context as any).messageIds).toEqual(ids.slice(0, 40));
+        await DB.updateMessageMetadata(voice, meta => ({ ...meta, transcript: '补上的转写' }));
+        const before = await hwm();
+        await landReply([memory('一起看海')]);
+        await settled();
+        expect(await hwm()).toBe(before);
+        await daily();
+        expect((job()!.context as any).messageIds).toEqual([voice, ...ids.slice(0, 40)]);
+    });
+
     it('编号对回交任务时那份：旧记忆已删的不绑、不纠正，便利贴改过的不摘', async () => {
         const old = (id: string, extra: Partial<MemoryNode> = {}): MemoryNode => ({
             id: `${charId}-${id}`, charId, content: `旧的 ${id}`, room: 'user_room', tags: [], importance: 5, mood: 'neutral',
