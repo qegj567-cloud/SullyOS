@@ -119,7 +119,7 @@ const POSITIONAL: Array<[file: string, call: RegExp]> = [
     ['apps/StudyApp.tsx', /requestChat\('([^'\n]+)'/g],
     ['apps/CheckPhone.tsx', /^\s+(?:chat|contacts|call|order|delivery|social): '([^'\n]+)',$/gm],
     ['apps/CheckPhone.tsx', /\)\[type\] \|\| '([^'\n]+)'/g],
-    ['apps/CheckPhone.tsx', /`(生成自定义应用·)\$/g],
+    ['apps/CheckPhone.tsx', /`(生成虚构应用·)\$/g],
     ['apps/DateApp.tsx', /(?:startTurn|new MeetingGeneration)\(([^\n]*'[^\n]*)/g],
     ['apps/CallApp.tsx', /('视频通话·[^'\n]+'|'(?:语音|视频)通话')/g],
     ['components/date/story/StoryTheaterSession.tsx', /('(?:重随)?剧情见面[^'\n]*')/g],

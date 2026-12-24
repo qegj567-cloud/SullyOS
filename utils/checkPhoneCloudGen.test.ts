@@ -76,7 +76,7 @@ describe('落地', () => {
     expect(got).toMatchObject([{ charId: 'a', generation: { records: [{ title: '同事' }, { title: '家里' }] } }]);
   });
 
-  it('晚到且现场已变：角色删了、自定义 App 卸载了、这个 App 另外刷新过，都丢弃', async () => {
+  it('晚到且现场已变：角色删了、虚构应用卸载了、这个 App 另外刷新过，都丢弃', async () => {
     const custom = put({ type: 'app-1', logPrefix: '日记本' });
     await saveChar('a', '小明', { customApps: [] });
     expect(await land(custom, CALLS)).toBe('discarded');
