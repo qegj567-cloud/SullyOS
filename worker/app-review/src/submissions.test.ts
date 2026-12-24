@@ -198,7 +198,8 @@ describe('处理结果', () => {
         const desc = await f.send('description', { description: '新简介' });
         await f.pass(desc.id, { note: '好' });
         expect((await f.pass(desc.id)).value).toMatchObject({ repeat: true, description: '新简介', authorDiscordId: AUTHOR });
-        expect((await f.pass(desc.id, { note: '字'.repeat(501) })).res.status).toBe(400);
+        expect((await f.pass(desc.id, { note: '字'.repeat(1000) })).res.status).toBe(200);
+        expect((await f.pass(desc.id, { note: '字'.repeat(1001) })).res.status).toBe(400);
     });
 
     it('没生效就不记成已通过，还能再点', async () => {

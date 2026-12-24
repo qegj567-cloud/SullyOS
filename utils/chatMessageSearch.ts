@@ -58,6 +58,7 @@ export const searchableChatMessageText = (message?: SearchableChatMessage | null
         case 'chat_forward': return forwardPreviewText(content);
         case 'transfer': return joinText(content, meta.amount, meta.note);
         case 'social_card': return joinText(meta.post?.authorName, meta.post?.title, meta.post?.content) || content;
+        case 'social_profile_card': return joinText(meta.sparkProfile?.name, meta.sparkProfile?.sparkId, meta.sparkProfile?.bio) || content;
         case 'friend_feed_share_card': {
             const share = meta.friendFeedShare;
             return share ? joinText(share.authorName, share.text, ...(share.comments || []).map((entry: any) => joinText(entry?.authorName, entry?.text))) : content;

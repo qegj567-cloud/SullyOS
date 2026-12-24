@@ -64,6 +64,7 @@ import {FriendFeedNote} from './FriendFeedNote';
 import { ChatTranslationText } from './ChatSubtitleLayer';
 import type { ChatTranslationStyle } from '../../utils/chatTranslationStyle';
 import FriendFeedShareCard from './FriendFeedShareCard';
+import SparkProfileCard from './SparkProfileCard';
 import { DB } from '../../utils/db';
 import ThinkingActionsMenu from './ThinkingActionsMenu';
 import VoiceTranslationStatus from './VoiceTranslationStatus';
@@ -3058,6 +3059,10 @@ const MessageItem = React.memo(({
                 </div>
             </div>
         );
+    }
+
+    if (m.type === 'social_profile_card' && m.metadata?.sparkProfile) {
+        return commonLayout(<SparkProfileCard profile={m.metadata.sparkProfile} />);
     }
 
     // --- Score Card Rendering (Songwriting & Quiz) ---
