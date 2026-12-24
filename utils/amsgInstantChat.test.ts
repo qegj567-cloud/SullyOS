@@ -606,14 +606,20 @@ describe('即时对话的图片按哈希外置', () => {
 
   // ── 补传撞上 503（免费套餐计算额度用尽，平台回 HTML 错误页）──
 
-  /** 跑一轮会补传的发送，期间把假定时器一路拨到底。 */
-  const sendWithClock = async (messages: Array<{ role: string; content: unknown }>, signal?: AbortSignal) => {
+  // 哈希、加解密走真实的异步，要多久看机器忙不忙：等结果时一轮一轮让出去，直到条件成立，不数次数。
+  const nextTurn = globalThis.setImmediate;
+  const turnUntil = async (ready: () => boolean) => { while (!ready()) await new Promise((resolve) => nextTurn(resolve)); };
+
+  /** 跑一轮会补传的发送；停在退避上才拨假定时器，拨到这次退避结束。 */
+  const sendWithClock = async (messages: Array<{ role: string; content: unknown }>) => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    const outcome = send(messages, signal).then((value) => ({ value }), (error) => ({ error }));
-    let done = false;
-    void outcome.then(() => { done = true; });
-    for (let i = 0; i < 400 && !done; i += 1) await vi.advanceTimersByTimeAsync(1000);
-    return outcome as Promise<{ value?: unknown; error?: any }>;
+    let outcome: { value?: unknown; error?: any } | undefined;
+    void send(messages).then((value) => { outcome = { value }; }, (error) => { outcome = { error }; });
+    for (;;) {
+      await turnUntil(() => !!outcome || vi.getTimerCount() > 0);
+      if (outcome) return outcome;
+      await vi.advanceTimersToNextTimerAsync();
+    }
   };
 
   it('503 一次后等 10 秒重传这一张，成功就照常重发', async () => {
@@ -647,7 +653,7 @@ describe('即时对话的图片按哈希外置', () => {
     const controller = new AbortController();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const outcome = send(messages, controller.signal).then(() => null, (error) => error);
-    for (let i = 0; i < 50 && uploads.length === 0; i += 1) await vi.advanceTimersByTimeAsync(0);
+    await turnUntil(() => vi.getTimerCount() > 0); // 已经收到 503、停在退避上
     expect(uploads).toHaveLength(1);
     controller.abort();
     const error = await outcome;

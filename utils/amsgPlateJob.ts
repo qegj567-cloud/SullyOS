@@ -1,12 +1,9 @@
 /**
- * 门牌整理上云的契约（环境无关叶子模块）
+ * 旧格式的门牌整理任务（plate-consolidate）：job 和结果长什么样（环境无关叶子模块）
  *
- * 「整理门牌」这件事拆成三段跑在两个地方：客户端把材料装成一份 job 传上去，用户自己的
- * CF Worker 到点拼提示词、调 LLM、把整理结果送回来，客户端再合并落库。这份文件是两边
- * 共用的那张契约——job 长什么样、结果长什么样、放在云端哪个抽屉里、任务怎么被认出来。
- *
- * 为什么值得上云：整理一次要跑一两分钟，而它总是在一轮对话刚结束、用户正准备切走的时候
- * 开始。放本地的话页面一关就断了；交给云端之后，请求发出去那一刻客户端就自由了。
+ * 前端已经不再交这种任务：门牌整理是云端生成的一个普通用途（memory-plate，见 amsgCloudGenJob.ts），请求在本机
+ * 拼好。这里只为升级前交出去、还在跑或还没取回的那些保留，什么时候一起删见 memoryPalace/roomPlateCloud.ts 的
+ * applyPlateConsolidateResult。
  *
  * 往这里加代码前先确认：不 import 任何带浏览器依赖的模块（db / safeApi / context 等）。
  * `pnpm build:workers` 会把这份打进 amsg worker bundle，带进浏览器依赖会在构建期直接暴露。
@@ -15,7 +12,6 @@
 import type { PlateRoom } from './memoryPalace/types';
 import { PLATE_ROOMS } from './memoryPalace/types';
 import type { PlateLLMItem, PlateMaterial } from './memoryPalace/roomPlateCore';
-import { PLATE_USER_TURN, buildPlateConsolidationPrompt } from './memoryPalace/roomPlateCore';
 
 // ─── 这一种任务的名字 ─────────────────────────────────
 
@@ -48,7 +44,7 @@ export interface PlateJobRoom {
 export interface PlateJobInput {
   v: 1;
   charId: string;
-  /** 客户端读取门牌的绝对时间戳；旧任务没有此字段。随结果返回，不依赖短期在飞记号。 */
+  /** 客户端读取门牌的绝对时间戳；旧任务没有此字段。随结果返回。 */
   snapshotAt?: number;
   charName: string;
   userName: string;
@@ -121,23 +117,6 @@ export function parsePlateJobInput(raw: unknown): PlateJobInput | null {
     materials,
     ...snapshotTimeFields(o.snapshotAt),
   };
-}
-
-/** 把 job 拼成这次 fire 要发给 LLM 的两条消息。提示词与浏览器那条路一字不差。 */
-export function buildPlateJobMessages(job: PlateJobInput): Array<{ role: 'system' | 'user'; content: string }> {
-  return [
-    {
-      role: 'system',
-      content: buildPlateConsolidationPrompt({
-        charName: job.charName,
-        userName: job.userName,
-        identityContext: job.identityContext,
-        plates: job.rooms.map((r) => ({ room: r.room, entries: r.entries })),
-        materials: job.materials,
-      }),
-    },
-    { role: 'user', content: PLATE_USER_TURN },
-  ];
 }
 
 // ─── 结果（worker 写、客户端读） ──────────────────────

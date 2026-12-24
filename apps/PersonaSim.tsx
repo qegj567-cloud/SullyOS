@@ -11,7 +11,11 @@ import { safeFetchJson } from '../utils/safeApi';
 import { useGeneration } from '../hooks/useGeneration';
 import GenerationStatus from '../components/os/GenerationStatus';
 import { buildMemoryText, canResumePersonaSim, getPersonaSimBeatIndex, hasCompletedPersonaSim, validatePersonaScriptResponse } from '../utils/personaSimLog';
-import { trySubmitCloudGeneration } from '../utils/cloudGen/submit';
+import { submitCloudGeneration } from '../utils/cloudGen/run';
+import { noticeTarget } from '../utils/noticeTarget';
+import { throwIfAborted } from '../utils/abortSignal';
+import type { GenerationTurn } from '../utils/generationRuns';
+import { fnv1a32Hex } from '../utils/memoryPalace/trace';
 import type { PersonaSimCloudContext } from '../utils/cloudGen/landers/personaSim';
 import { trackEvent } from '../utils/analytics';
 import {
@@ -36,7 +40,7 @@ export type SimState =
 type SimPresence = 'default' | 'light' | 'none';
 type SimTone = 'mix' | 'depressive' | 'darkhumor' | 'cute';
 
-/** 本机生成的状态 key（utils/generationRuns.ts）。云端代跑不走这里。 */
+/** 从发起到本机生成完、或交上云端为止的状态 key（utils/generationRuns.ts）。交上之后看代跑登记表。 */
 export const personaSimKey = (charId: string) => `personasim:${charId}`;
 
 interface Props {
@@ -46,6 +50,8 @@ interface Props {
     sim: SimState;
     onStart: (mode: 'daily' | 'event', theme: string, presence: 'default' | 'light' | 'none', tone: 'mix' | 'depressive' | 'darkhumor' | 'cute') => void;
     onConsumed: () => void;
+    /** 停止已交云端的那份；没有在云端跑、或已经开始存的不给。 */
+    onStopCloud?: () => void;
 }
 
 const DAILY = ['平凡的周二', '周末宅家', '深夜失眠', '上班的一天', '放学后的傍晚'];
@@ -95,42 +101,43 @@ const Typewriter: React.FC<{ drafts: string[]; sent?: string | null; className?:
 /**
  * 生成一份演出剧本。先照原样拼好请求，能交云端代跑就交（返回 null，结果之后由
  * utils/cloudGen/landers/personaSim.ts 落地），否则在本机直连。两条路的请求和校验是同一份。
+ * 在 runGeneration 的一轮里调用：召回、问上一份、上传和本机请求都能停。停止、失败原样抛出。
  */
 export async function generatePersonaScript(opts: {
     char: CharacterProfile; userProfile: UserProfile; apiConfig: SimApiConfig;
     mode: 'daily' | 'event'; theme: string; userPresence?: 'default' | 'light' | 'none';
     tone?: 'mix' | 'depressive' | 'darkhumor' | 'cute';
-    /** 本机直连那一段由它发起，用来接停止和失败状态；停止或失败时返回 undefined。交云端的不经过它。 */
-    runLocal?: (task: (signal?: AbortSignal) => Promise<SimScript>) => Promise<SimScript | undefined>;
-}): Promise<SimScript | null | undefined> {
+}, gen: GenerationTurn): Promise<SimScript | null> {
     const { char, apiConfig, mode, theme } = opts;
     const snapshotAt = Date.now();
     const messages = await buildPersonaScriptMessages(opts);
+    throwIfAborted(gen.signal);
     const params = { temperature: 0.98, max_tokens: 24000 };
     const meta = { appId: 'personasim', appName: '人格模拟', charId: char.id, charName: char.name, purpose: '生成人格模拟剧本' };
 
-    const outcome = await trySubmitCloudGeneration({
+    const jobId = await submitCloudGeneration({
         purpose: 'persona-sim',
         char: { id: char.id, name: char.name },
+        // 换了内容就不是同一件事，上一份没等到的不拿来顶替。只记哈希：主题是用户写的，登记收走后编号还留着
+        subject: fnv1a32Hex([mode, opts.userPresence ?? 'default', opts.tone ?? 'mix', theme].join('|')),
         messages, params,
         api: { baseUrl: apiConfig.baseUrl, apiKey: apiConfig.apiKey, model: apiConfig.model, apiType: apiConfig.apiType },
         context: { mode, theme } satisfies PersonaSimCloudContext,
         apiMeta: meta,
-        notifyCopy: { title: `${char.name}的演出已就绪`, body: `「${theme}」可以开演了` },
+        notifyCopy: { title: `${char.name}的演出已就绪`, body: `「${theme}」可以开演了`, target: noticeTarget({ kind: 'check-phone', charId: char.id, type: 'persona' }) },
         snapshotAt,
-    });
-    // busy：这个角色已有一份在云端跑，进度照那份显示，本机不再生成第二份。
-    if (outcome.route !== 'local') return null;
+    }, gen);
+    // 交上了，或上一份还在云端跑、刚刚落地：进度和结果都照那份显示，本机不再生成。
+    if (jobId) return null;
 
-    const { runLocal = task => task() } = opts;
-    return runLocal(async signal => validatePersonaScriptResponse(await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+    return validatePersonaScriptResponse(await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
         body: JSON.stringify({ model: apiConfig.model, messages, ...params }),
-        signal,
+        signal: gen.signal,
         // validatePersonaScriptResponse 自己认「达到输出上限」，本机和云端两边报的错一致
         __sullyAllowEmptyOutput: true,
-    }, 0, 0, meta)));
+    }, 0, 0, meta));
 }
 
 async function buildPersonaScriptMessages(opts: Parameters<typeof generatePersonaScript>[0]) {
@@ -155,7 +162,7 @@ async function buildPersonaScriptMessages(opts: Parameters<typeof generatePerson
 // ============================================================
 //  COMPONENT
 // ============================================================
-const PersonaSim: React.FC<Props> = ({ targetChar, onExit, openLifeLog, sim, onStart, onConsumed }) => {
+const PersonaSim: React.FC<Props> = ({ targetChar, onExit, openLifeLog, sim, onStart, onConsumed, onStopCloud }) => {
     const { updateCharacter, addToast } = useOS();
     const generation = useGeneration(personaSimKey(targetChar.id));
 
@@ -521,6 +528,7 @@ const PersonaSim: React.FC<Props> = ({ targetChar, onExit, openLifeLog, sim, onS
     // ========================================================
     if (phase === 'idle') {
         const t = sim.status === 'loading' ? sim.theme : theme;
+        const stop = generation.running ? generation.canStop && generation.stop : onStopCloud;
         return (
             <Shell>
                 <TopBar onBack={onExit} />
@@ -534,8 +542,8 @@ const PersonaSim: React.FC<Props> = ({ targetChar, onExit, openLifeLog, sim, onS
                     <button onClick={onExit} className="mt-3 px-5 py-2.5 rounded-xl text-[12px] text-white/75 bg-white/[0.06] border border-white/[0.08] active:scale-95 transition">
                         先去别处逛逛 · 好了通知我
                     </button>
-                    {generation.running && generation.canStop && (
-                        <button onClick={generation.stop} className="min-h-[40px] px-5 text-[12px] text-white/50 active:scale-95 transition">停止</button>
+                    {stop && (
+                        <button onClick={stop} className="min-h-[40px] px-5 text-[12px] text-white/50 active:scale-95 transition">停止</button>
                     )}
                 </div>
             </Shell>

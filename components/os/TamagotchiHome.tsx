@@ -26,6 +26,7 @@ import { FURNITURE_ICONS } from '../../utils/furnitureIcons';
 import { isDevDebugAvailable, subscribeDevDebugAvailability } from '../../utils/devDebug';
 import { SCHEMES, hsl, schemePreview, type TgStyle } from './gotchiScheme';
 import { getDailyScheduleForChar } from '../../utils/dailySchedule';
+import { isScheduleManual } from '../../utils/scheduleFeature';
 import { useLocalDateKey } from '../../hooks/useLocalDateKey';
 import { resolveCharTimeZone } from '../../utils/timezone';
 import { getCurrentScheduleSlotIndex, getScheduleWallClock } from '../../utils/scheduleTime';
@@ -614,7 +615,7 @@ const HangingSign = React.memo<{ text: string; onTap: () => void }>(({ text, onT
 
 // ─── 当日全程卷轴（点挂牌垂下来）；每个时段可「偷看」调 API 演一段小剧场 ────
 // 跟随界面风格：细线半透强卡 + 内描边 + 星芒标题
-const DayScroll = React.memo<{ slots: { time: string; text: string; passed: boolean; current: boolean }[]; onPeek: (i: number) => void; onClose: () => void }>(({ slots, onPeek, onClose }) => (
+const DayScroll = React.memo<{ slots: { time: string; text: string; passed: boolean; current: boolean }[]; manual: boolean; onPeek: (i: number) => void; onClose: () => void }>(({ slots, manual, onPeek, onClose }) => (
     <>
         <div className="absolute inset-0 z-[85]" onClick={onClose} />
         <div className="absolute left-[max(1rem,var(--safe-left,0px))] right-[22%] short:!top-[calc(var(--chrome-top)+0.75rem)] z-[86] rounded-2xl px-4 pt-3 pb-4 animate-pop-in"
@@ -645,7 +646,7 @@ const DayScroll = React.memo<{ slots: { time: string; text: string; passed: bool
                     ))}
                 </div>
             ) : (
-                <p className="text-xs leading-relaxed" style={{ fontFamily: FONT_CN, color: PAL.grape }}>今天的日程还没生成——去聊两句，ta 的一天就会长出来。</p>
+                <p className="text-xs leading-relaxed" style={{ fontFamily: FONT_CN, color: PAL.grape }}>{manual ? '今天的日程还没生成——去聊天的日程面板里点一下，ta 的一天就会长出来。' : '今天的日程还没生成——去聊两句，ta 的一天就会长出来。'}</p>
             )}
         </div>
     </>
@@ -1222,7 +1223,7 @@ const TamagotchiHome: React.FC = () => {
                     <input type="color" ref={boardColorRef} className="hidden" value={boardFg} onChange={onBoardColor} />
                     <CeilingCharms />
                     <HangingSign text={signText} onTap={() => setScrollOpen(true)} />
-                    {scrollOpen && <DayScroll slots={scrollSlots} onPeek={i => runTheater(schedule?.slots[i])} onClose={() => setScrollOpen(false)} />}
+                    {scrollOpen && <DayScroll slots={scrollSlots} manual={isScheduleManual(char)} onPeek={i => runTheater(schedule?.slots[i])} onClose={() => setScrollOpen(false)} />}
 
                     {/* 右侧世界之门：家园 / 像素家园 / 梦境 */}
                     <WorldPortals onHome={openHomeland} onDream={openDream} />

@@ -111,7 +111,7 @@ describe('停用名单', () => {
         expect(run.indexOf('if (isAppDisabled(AppID.VRWorld)) return;')).toBeLessThan(run.indexOf('VRScheduler.stop(charId)'));
         // 见面重掷：等回复期间停用彼方，信封仍要按开始时的计划拆
         const reroll = readFileSync('apps/DateApp.tsx', 'utf8').split("variant: 'reroll'")[0];
-        expect(reroll.match(/getSARModuleRuntimePlan\(char, userProfile\)/g)).toHaveLength(2);
+        expect(reroll.match(/getSARModuleRuntimePlan\(speaker, user\)/g)).toHaveLength(2);
     });
 });
 

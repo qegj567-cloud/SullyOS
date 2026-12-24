@@ -25,6 +25,8 @@ import { CANTONESE_VOICE_SUPPORT_NOTE, VOICE_LANGUAGE_OPTIONS } from '../../util
 import { formatChatFloor, locateChatFloor, readableChatMessageText } from '../../utils/chatMessageSearch';
 import { packageHas } from '../../utils/iosPackage';
 import Switch from '../os/Switch';
+import SegmentedControl from '../os/SegmentedControl';
+import { isScheduleManual } from '../../utils/scheduleFeature';
 import { FIELD_CLASS } from '../os/fieldStyles';
 
 interface ChatModalsProps {
@@ -155,6 +157,7 @@ interface ChatModalsProps {
     onScheduleReroll?: () => void;
     onScheduleCoverChange?: (dataUrl: string) => void;
     onScheduleStyleChange?: (style: 'lifestyle' | 'mindful') => void;
+    onScheduleModeChange?: (mode: 'auto' | 'manual') => void;
     onPlayTheater?: (index: number) => void;
     // Schedule master toggle
     isScheduleFeatureEnabled?: boolean;
@@ -294,7 +297,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
     chatVoiceEnabled, chatVoiceAutoPlay, onToggleChatVoiceAutoPlay, chatVoiceLang, onSetChatVoiceLang,
     onGenerateVoice, voiceAvailable, onDownloadVoice, voiceDownloadable, voiceCollectable, onToggleVoiceFavorite, voiceFavorited,
     scheduleData, isScheduleGenerating, scheduleGeneration, onScheduleEdit, onScheduleDelete, onScheduleReroll, onScheduleCoverChange,
-    onScheduleStyleChange, onPlayTheater,
+    onScheduleStyleChange, onScheduleModeChange, onPlayTheater,
     isScheduleFeatureEnabled, onToggleScheduleFeature,
     isMemoryPalaceEnabled, vectorizeGeneration, vectorizePendingCount,
     retainRecentForVectorize, setRetainRecentForVectorize, vectorizeResult, onForceVectorize,
@@ -1153,7 +1156,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                                         <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3 mb-3 sully-chat-dialog-callout">
                                             <p className="text-xs text-amber-700 font-bold mb-1 sully-chat-dialog-section-title">请选择日程风格</p>
                                             <p className="text-xs text-amber-700 leading-relaxed sully-chat-dialog-desc">
-                                                不同风格会影响角色的内心独白生成方式。选择后会自动重新生成今日日程。
+                                                不同风格会影响角色的内心独白生成方式。{!isScheduleManual(activeCharacter) && '选择后会自动重新生成今日日程。'}
                                             </p>
                                         </div>
                                     )}
@@ -1183,6 +1186,22 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                                             <span className="block break-keep text-xs font-normal sully-chat-dialog-item-desc">真实内心 · 不虚构不说谎</span>
                                         </button>
                                     </div>
+                                </div>
+                            )}
+
+                            {onScheduleModeChange && (
+                                <div className="mb-4">
+                                    <p className="mb-1.5 text-xs font-bold text-slate-700 sully-chat-dialog-label">生成方式</p>
+                                    <SegmentedControl
+                                        className="sully-chat-dialog-choice-group" optionClassName="sully-chat-dialog-choice"
+                                        aria-label="日程生成方式"
+                                        options={[{ value: 'auto', label: '自动' }, { value: 'manual', label: '手动' }]}
+                                        value={isScheduleManual(activeCharacter) ? 'manual' : 'auto'}
+                                        onChange={onScheduleModeChange}
+                                    />
+                                    {!isScheduleManual(activeCharacter) && (
+                                        <p className="mt-1.5 text-xs text-slate-500 leading-relaxed sully-chat-dialog-note">进入聊天时，若当天暂无日程则生成一次。</p>
+                                    )}
                                 </div>
                             )}
 

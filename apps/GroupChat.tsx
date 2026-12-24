@@ -7,7 +7,7 @@ import { imageFailure } from '../hooks/useImagePicker';
 import { useChatNotificationSound } from '../hooks/useChatNotificationSound';
 import ChatRuntimeStyle from '../components/chat/ChatRuntimeStyle';
 import { resolveDialogueApi } from '../utils/characterApi';
-import { loadCharacterContextMessages } from '../utils/chatContextRange';
+import { loadCharacterContextMessages, readLastMessageAt } from '../utils/chatContextRange';
 
 import BlobRefStyle from '../components/chat/BlobRefStyle';
 import React, { useState, useEffect, useRef, useLayoutEffect, useMemo, useCallback, useSyncExternalStore } from 'react';
@@ -1344,14 +1344,14 @@ const GroupChat: React.FC = () => {
 
         // includeProcessed=true：私聊被记忆宫殿归档（高水位以下）后仍然算"聊过"，
         // 否则全量归档过的角色会被误报成"从未私聊过"
-        const [lastPrivate] = await DB.getRecentMessagesByCharId(member.id, 1, true);
+        const lastPrivateAt = await readLastMessageAt(member.id, true);
         // 私聊+群聊合并时间线：私聊侧遵守角色的原文范围，再与本群独立窗口合并。
         const privateMsgs = await loadCharacterContextMessages(member);
         const volatile = await buildGroupMemberVolatileSection({
             member: recalled,
             userName: userProfile.name,
             trace,
-            privateGap: describePrivateGap(lastPrivate?.timestamp, Date.now()),
+            privateGap: describePrivateGap(lastPrivateAt, Date.now()),
             privateMsgs,
             liveGroupMsgs,
             timelineCap,

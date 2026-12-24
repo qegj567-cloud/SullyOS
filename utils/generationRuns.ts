@@ -19,8 +19,15 @@ export class GenerationTurn {
     /** 传给请求；停止时请求随之中断。 */
     readonly signal = this.controller.signal;
     private closed = false;
+    /** 交给云端了：这一轮到此为止，结局由代跑登记表那边统计，这里不算「完成」。 */
+    continuesInCloud = false;
 
-    constructor(private readonly onCommit?: () => void, private readonly onProgress?: (label: string) => void) {}
+    constructor(
+        private readonly onCommit?: () => void,
+        private readonly onProgress?: (label: string) => void,
+        /** 这一轮的状态 key。不经 runGeneration 发起的没有。 */
+        readonly key?: string,
+    ) {}
 
     /** 停止。已停止、已 commit 的返回 false。 */
     abort(): boolean {
@@ -86,8 +93,10 @@ function setState(key: string, state: GenerationState): void {
 }
 
 function settle(key: string, state: GenerationState, outcome: GenerationOutcome, error?: unknown): void {
+    const continuesInCloud = outcome === 'done' && turns.get(key)?.continuesInCloud;
     turns.delete(key);
-    trackGenerationOutcome(key, outcome, retries.delete(key), autoRetried.delete(key), error);
+    const retrying = retries.delete(key), retried = autoRetried.delete(key);
+    if (!continuesInCloud) trackGenerationOutcome(key, outcome, retrying, retried, error);
     setState(key, state);
     settledListeners.get(key)?.forEach(listener => listener(outcome));
 }
@@ -121,7 +130,7 @@ export async function runGeneration<T>(key: string, label: string, task: (gen: G
         if (turns.get(key) !== turn || state.status !== 'running' || change.label === state.label) return;
         setState(key, { ...state, ...change });
     };
-    const turn: GenerationTurn = new GenerationTurn(() => update({ canStop: false }), next => update({ label: next }));
+    const turn: GenerationTurn = new GenerationTurn(() => update({ canStop: false }), next => update({ label: next }), key);
     markSignalShownInPlace(turn.signal);
     watchLlmRetry(turn.signal, notice => {
         if (notice && turns.get(key) === turn) autoRetried.add(key);

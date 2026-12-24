@@ -167,7 +167,6 @@ import { isViewingChatWith } from '../utils/appLockChatVisibility';
 import { runLocalAwayMessages } from '../utils/awayMessage';
 import { LIFE_REMINDER_INPUTS_CHANGED, LifeReminderSyncError, syncLifeReminders } from '../utils/lifeReminders';
 import { parseLifeReminderTarget } from '../utils/lifeReminderCore';
-import { parseDateReplyTarget } from '../utils/dateReplyTarget';
 import { useSuspendedDate } from '../hooks/useSuspendedDate';
 import { startLocalDateLeaveTimer } from '../utils/dateLeaveReminder';
 import { appShortcutLaunch } from '../utils/appShortcutLaunch';
@@ -185,7 +184,7 @@ import { ActiveMsgClient, holdCloudWrites } from '../utils/activeMsgClient';
 import { resolveCharTimeZone } from '../utils/timezone';
 import { ActiveMsgStore, backupHasBackendConnection, exportAmsg2GlobalConfig } from '../utils/activeMsgStore';
 import { exportSubtitleSettings } from '../utils/chatTranslationStyle';
-import { charMayHaveCloudState, purgeCharCloudState, purgeCloudCharById, purgeInFlightPlateJob } from '../utils/amsg2CharCleanup';
+import { charMayHaveCloudState, purgeCharCloudState, purgeCloudCharById } from '../utils/amsg2CharCleanup';
 import { parseCharCredId } from '../utils/amsgLlmCredentials';
 import { SAR_MODULE_RUNTIME_CHANGED_EVENT, type SarModuleRuntimeChangedDetail } from '../utils/sarModuleRuntimeEvents';
 import { CONTRACT_APPOINTMENTS_CHANGED } from '../utils/contractAppointments';
@@ -2716,14 +2715,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           }
           openingNotification = true;
           try {
-              const { routeCharacterNotification } = await import('../utils/userSpaceNavigation');
-              const dateCharId = parseDateReplyTarget(charId);
-              const result = await routeCharacterNotification(dateCharId ?? charId, charId);
-              if (result === 'current' && dateCharId) openDateReply(dateCharId);
-              else if (result === 'current') {
-                  setActiveApp(AppID.Chat);
-                  setActiveCharacterId(charId);
-              } else if (result === 'missing') addToast('该通知对应的角色已不在本机', 'info');
+              const { openNotice } = await import('../utils/openNotice');
+              const result = await openNotice(charId, {
+                  app: openApp, date: openDateReply,
+                  chat: (id) => { setActiveApp(AppID.Chat); setActiveCharacterId(id); },
+              });
+              if (result === 'missing') addToast('该通知对应的角色已不在本机', 'info');
           } catch (error) {
               addToast(error instanceof Error ? error.message : '打开通知失败，请重试', 'error');
           } finally { openingNotification = false; }
@@ -3348,8 +3345,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           setLastMsgTimestamp(Date.now());
       };
       window.addEventListener(PHONE_EVIDENCE_SYNCED, phoneEvidenceSyncHandler);
-      // 人格模拟的云端剧本在 React 外落了库：只把这条 simLog 并回内存（按 id 去重），其余字段保留内存值。
-      // 再存一次，以免落地读库与前台整份写回交错时，库里那条被旧内存盖掉。
+      // 人格模拟的新剧本已经写进库：只把这条 simLog 并回内存（按 id 去重），其余字段保留内存值。
+      // 再并一次库，以免归档与前台整份写回交错时，库里那条被旧内存盖掉。只并这一条、不整份写回：
+      // 内存里没有别的标签页刚归档的那几条。
       const personaSimLogLandedHandler = (event: Event) => {
           const { charId, log } = ((event as CustomEvent).detail || {}) as Partial<PersonaSimLogLandedDetail>;
           if (!charId || !log) return;
@@ -3358,9 +3356,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               const phoneState = mergePersonaSimLogs(character.phoneState, [log]);
               if (phoneState === character.phoneState) return character;
               const next = { ...character, phoneState };
-              DB.saveCharacter(next).then(() => {
+              DB.updatePhoneStates([{ charId, change: saved => mergePersonaSimLogs(saved, [log]) ?? null }]).then(() => {
                   markAmsgStateDirty({ char: next, userProfile: userProfileRef.current, groups: groupsRef.current, realtimeConfig: realtimeConfigRef.current });
-              }).catch(error => console.warn('[PersonaSim] cloud log sync save failed', error));
+              }).catch(error => console.warn('[PersonaSim] 生活记录没能再并进库', error));
               return next;
           }));
       };
@@ -4096,7 +4094,6 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     // 没配主动消息 2.0 时上面不会清理，而本机生成、还没看的梦也存在那里。没有在飞的代跑就不发请求；上面清过的再调一次是空跑。
     void import('../utils/cloudGen/registry').then(m => m.purgeCloudGenJobsForChar(id))
         .catch(err => console.warn('[deleteCharacter] 还没看的生成结果清理失败（不影响角色删除）', err));
-    void purgeInFlightPlateJob(id); // 门牌整理的在飞记号同理
     // 表情分类不随角色级联删除会留下「幽灵专属包」：单聊面板被可见性过滤掉（删不掉），
     // 群聊面板/提示词却还能看到。删完角色顺手按剩余角色清一次残留（详见 DB.cleanupEmojiResidue）。
     try {

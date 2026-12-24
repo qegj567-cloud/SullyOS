@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-// 见面页接云端生成的接线：哪几条路会交、交出去的请求和本机一致、落地后页面补做的事、离开和换场时取消、挂起后接着等。
+// 见面页接云端生成的接线：哪几条路会交、交出去的请求和本机一致、落地后页面补做的事、离开和换场时不取消、挂起后接着等、
+// 发起新的一轮之前先等上一份、判丢后回复晚到换下失败提示。
 import React from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { act } from 'react-dom/test-utils';
@@ -7,6 +8,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
     toast: vi.fn(), fetch: vi.fn(async () => {}), submit: vi.fn(), track: vi.fn(), dirty: vi.fn(), cancelTask: vi.fn(async () => ({})),
+    taskStatus: vi.fn(), drain: vi.fn(),
     session: null as any, rows: [] as any[], suspended: null as any, suspendDate: vi.fn(),
     characters: [{ id: 'c', name: '测试角色', avatar: '' }], activeId: 'c',
 }));
@@ -37,10 +39,14 @@ vi.mock('../components/date/story/StoryTheater', () => ({ default: () => null })
 vi.mock('./analytics', () => ({ trackEvent: mocks.track }));
 vi.mock('./dateLeaveReminder', () => ({ armDateLeaveReminder: vi.fn(async () => {}), startLocalDateLeaveTimer: vi.fn(async () => {}) }));
 vi.mock('./amsgStateSync', () => ({ markAmsgStateDirty: mocks.dirty }));
-vi.mock('./activeMsgClient', () => ({ ActiveMsgClient: { cancelTask: mocks.cancelTask, clearClientStateValue: vi.fn(async () => {}) } }));
+vi.mock('./activeMsgClient', () => ({ ActiveMsgClient: { cancelTask: mocks.cancelTask, clearClientStateValue: vi.fn(async () => {}), getRemoteTaskStatus: mocks.taskStatus } }));
+vi.mock('./activeMsgStore', () => ({ ActiveMsgStore: { getGlobalConfig: async () => ({ workerUrl: 'https://worker.invalid', enabled: true }) } }));
+vi.mock('./activeMsgRuntime', () => ({ drainOutboxAndFlush: mocks.drain }));
+vi.mock('./amsg2ToolBridge', () => ({ isAmsg2GlobalReady: async () => true }));
+vi.mock('./cloudGen/landers', () => ({ loadCloudGenLander: async () => ({}) }));
 vi.mock('./cloudGen/submit', () => ({ trySubmitCloudGeneration: mocks.submit }));
 vi.mock('./chatContextRange', async original => ({
-    ...await original<typeof import('./chatContextRange')>(), loadCharacterContextMessages: vi.fn(async () => mocks.rows.slice()),
+    ...await original<typeof import('./chatContextRange')>(), loadCharacterContextMessages: vi.fn(async () => mocks.rows.slice().sort((a, b) => a.timestamp - b.timestamp)),
 }));
 vi.mock('./visionApi', () => ({ materializeVisionDescriptions: vi.fn(async messages => messages) }));
 vi.mock('./safeApi', () => ({ safeFetchJson: mocks.fetch, extractContent: vi.fn(() => '本机生成的正文') }));
@@ -48,10 +54,12 @@ vi.mock('./db', () => ({ DB: {
     getAsset: vi.fn(async () => undefined), getEmojis: vi.fn(async () => []), deleteMessage: vi.fn(async (id: number) => { mocks.rows = mocks.rows.filter(row => row.id !== id); }),
     getRecentMessagesByCharIdAndSource: vi.fn(async (...args: any[]) => recentRows(...args)),
     getMessageById: vi.fn(async (id: number) => mocks.rows.find(row => row.id === id) ?? null),
+    getMessagesFromId: vi.fn(async (_charId: string, fromId: number) => ({ messages: mocks.rows.filter(row => row.id >= fromId) })),
+    updateMessage: vi.fn(async (id: number, content: string) => { mocks.rows = mocks.rows.map(row => row.id === id ? { ...row, content } : row); }),
     saveMessage: vi.fn(async message => addRow(message)),
 } }));
 import DateApp from '../apps/DateApp';
-import { getCloudGenJobById, markCloudGenJobFailed, putCloudGenJob, removeCloudGenJob, updateCloudGenJob } from './cloudGen/registry';
+import { CLOUD_GEN_LOST, closeCloudGenJob, getCloudGenJobById, isCloudGenJobClosed, markCloudGenJobFailed, putCloudGenJob, updateCloudGenJob } from './cloudGen/registry';
 import { findRestorableDate, getOpenMeeting, hasDateCloudScene } from './dateCloudScene';
 import { MeetingStoppedError } from './meetingGeneration';
 
@@ -65,14 +73,19 @@ let root: Root;
 let container: HTMLDivElement;
 let accepted: any;
 
-const put = (jobId: string, context: unknown) => putCloudGenJob({
+const put = (jobId: string, context: any) => putCloudGenJob({
+    subject: context.kind === 'reroll' ? `reroll:${context.replacesMessageId}` : `send:${context.userMessageId}`,
     jobId, purpose: 'date', charId: 'c', charName: '测试角色', uuid: `uuid-${jobId}`, submittedAt: Date.now(), snapshotAt: Date.now(),
     status: 'running', notify: true, context,
 });
-/** 替落地函数做它那一份：存回复、标 landed。 */
-const landJob = (content: string, metadata: Record<string, unknown> = {}, truncated = false) => {
-    const replyMessageId = addRow({ charId: 'c', role: 'assistant', content, metadata: { source: 'date', ...metadata } });
-    updateCloudGenJob('job', { status: 'landed', context: { ...accepted.context, replyMessageId, truncated } });
+/** 替落地函数和 results.ts 做它们那一份：占住、把回复按时间放回那一轮、标 landed。 */
+const landJob = (content: string, metadata: Record<string, unknown> = {}, truncated = false, jobId = 'job') => {
+    const context = getCloudGenJobById(jobId)!.context as any;
+    updateCloudGenJob(jobId, { saving: Date.now() });
+    const asked = mocks.rows.find(row => row.id === context.userMessageId);
+    const replyMessageId = addRow({ charId: 'c', role: 'assistant', content, ...(asked ? { timestamp: asked.timestamp + 0.5 } : {}), metadata: { source: 'date', dateEncounterId: context.encounterId, ...metadata } });
+    if (context.replacesMessageId) mocks.rows = mocks.rows.filter(row => row.id !== context.replacesMessageId);
+    updateCloudGenJob(jobId, { status: 'landed', settledAt: Date.now(), error: undefined, seen: undefined, context: { ...context, replyMessageId, truncated } });
 };
 const clickText = async (text: string) => {
     const element = Array.from(container.querySelectorAll('button, span')).find(el => el.textContent === text);
@@ -91,6 +104,8 @@ beforeEach(() => {
     localStorage.clear();
     localStorage.setItem('sully-date-entry-guide-v1', 'seen');
     mocks.rows = []; mocks.session = null; mocks.suspended = null; mocks.activeId = 'c'; accepted = null;
+    mocks.taskStatus.mockReset().mockResolvedValue({ state: 'pending' });
+    mocks.drain.mockReset().mockResolvedValue([]);
     mocks.submit.mockReset().mockImplementation(async (input: any) => { accepted = input; put('job', input.context); return { route: 'cloud', jobId: 'job' }; });
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
     container = document.createElement('div');
@@ -108,7 +123,7 @@ it('发送：交给云端的请求与本机同参，本机不再请求；落地�
         purpose: 'date', char: { id: 'c' }, api: { baseUrl: 'https://example.invalid', apiKey: 'k', model: 'm' },
         params: { temperature: 0.7, max_tokens: 8000, stream: true },
         apiMeta: { appId: 'date', appName: '见面', charId: 'c', charName: '测试角色', purpose: '见面对话' },
-        notifyCopy: { title: '测试角色', body: '见面回复已生成' },
+        notifyCopy: { title: '测试角色', body: '见面回复已生成', target: 'app:date:c' },
         context: {
             kind: 'send', encounterId: mocks.session.encounterId, userMessageId: mocks.rows[0].id, actionChoices: false,
             scene: { cameFromChat: false, isNovelMode: true, currentSpriteKey: 'happy', experience: { sceneSeed: '' } },
@@ -180,7 +195,7 @@ it('落地时判定现场变了：安静收尾，这一轮结束之后才刷新�
     await act(async () => { mocks.session.onSendMessage('你好').catch((error: unknown) => { stopped = error; readsWhenSettled = reads(); }); });
     await settle();
     const before = reads();
-    await act(async () => { removeCloudGenJob('job'); });
+    await act(async () => { closeCloudGenJob('job'); });
     await settle();
     expect(stopped).toBeInstanceOf(MeetingStoppedError);
     expect(readsWhenSettled).toBe(before);
@@ -188,15 +203,16 @@ it('落地时判定现场变了：安静收尾，这一轮结束之后才刷新�
     expect(outcomes()).toEqual([]);
 });
 
-it('离开这一场就取消云端任务，记一次「退出」', async () => {
+it('离开这一场：已经交给云端的不取消，也不记「退出」；回复到了照样在那一场的记录里', async () => {
     await enter();
     await act(async () => { mocks.session.onSendMessage('你好').catch(() => {}); });
     await settle();
     await clickText('退出见面');
-    expect(getCloudGenJobById('job')).toBeNull();
     await settle();
-    expect(mocks.cancelTask).toHaveBeenCalledWith('uuid-job', { allowWhenDisabled: true });
-    expect(outcomes()).toEqual([['见面生成结果', { 阶段: '回复', 结果: '退出' }]]);
+    expect(getCloudGenJobById('job')?.status).toBe('running');
+    expect(mocks.cancelTask).not.toHaveBeenCalled();
+    expect(outcomes()).toEqual([]);
+    expect(findRestorableDate(mocks.characters)).toBeNull();
 });
 
 it('页面重开后留下的任务，开始新的一场时不取消，回复到了照样落库', async () => {
@@ -333,12 +349,13 @@ it('和同一个角色另开一场：同样只去掉入口，不取消', async (
     expect(mocks.cancelTask).not.toHaveBeenCalled();
 });
 
-it('回去之后明确离开：取消云端任务，不再能恢复', async () => {
+it('回去之后明确离开：不取消，只是不再能恢复', async () => {
     leaveBehind();
     await reopen();
     await clickText('退出见面');
     await settle();
-    expect(mocks.cancelTask).toHaveBeenCalledWith('uuid-job', { allowWhenDisabled: true });
+    expect(getCloudGenJobById('job')?.status).toBe('running');
+    expect(mocks.cancelTask).not.toHaveBeenCalled();
     expect(findRestorableDate(mocks.characters)).toBeNull();
 });
 
@@ -375,6 +392,163 @@ it('挂起期间回复到了还没看，页面又被关掉：重开后仍能回�
     expect(findRestorableDate(mocks.characters)).toBeNull();
 });
 
+// ── 发起新的一轮之前，先等这个角色没落地的上一份 ──
+
+/** 上一轮判丢了，画面上写着失败原因。 */
+const sendAndLose = async (text = '你好') => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await act(async () => { mocks.session.onSendMessage(text).catch(() => {}); });
+    await settle();
+    await act(async () => { markCloudGenJobFailed('job', CLOUD_GEN_LOST); });
+    await settle();
+};
+const drainLands = (jobId = 'job') => {
+    mocks.taskStatus.mockResolvedValue({ state: 'missing' });
+    mocks.drain.mockImplementation(async () => { if (getCloudGenJobById(jobId)?.status !== 'landed') landJob('晚到的回复', {}, false, jobId); return []; });
+};
+const secondJob = () => mocks.submit.mockImplementation(async (input: any) => { accepted = input; put('job-2', input.context); return { route: 'cloud', jobId: 'job-2' }; });
+
+it('旧回复已经好了：先存进它自己那一轮，再处理新的这一句；次序在界面和模型上下文里都对', async () => {
+    await enter();
+    await sendAndLose();
+    drainLands();
+    secondJob();
+    let turn!: Promise<string>;
+    await act(async () => { turn = mocks.session.onSendMessage('再说一句'); });
+    await settle();
+    expect(contents()).toEqual(['你好', '晚到的回复', '再说一句']);
+    const sent = JSON.stringify(accepted.messages);
+    expect(sent.indexOf('你好')).toBeGreaterThan(-1);
+    expect(sent.indexOf('晚到的回复')).toBeGreaterThan(sent.indexOf('你好'));
+    expect(sent.lastIndexOf('再说一句')).toBeGreaterThan(sent.indexOf('晚到的回复'));
+    await act(async () => { landJob('第二条回复', {}, false, 'job-2'); });
+    await expect(turn).resolves.toBe('第二条回复');
+    await settle();
+    expect(contents()).toEqual(['你好', '晚到的回复', '再说一句', '第二条回复']);
+});
+
+it('旧的还在跑（另一场留下的）：接着等，不撤、不交新的；有结论后才交', async () => {
+    const asked = addRow({ charId: 'c', role: 'user', content: '上一场的话', metadata: { source: 'date', dateEncounterId: 'old' } });
+    put('left', { kind: 'send', encounterId: 'old', userMessageId: asked, actionChoices: false });
+    await enter();
+    secondJob();
+    await act(async () => { mocks.session.onSendMessage('新的一场').catch(() => {}); });
+    await settle();
+    expect(mocks.submit).not.toHaveBeenCalled();
+    expect(contents()).toEqual(['上一场的话', '新的一场']); // 用户的话已经存库
+    await act(async () => { landJob('上一场的回复', {}, false, 'left'); });
+    await settle();
+    expect(mocks.submit).toHaveBeenCalledOnce();
+    expect(mocks.cancelTask).not.toHaveBeenCalled();
+    expect(contents()).toEqual(['上一场的话', '上一场的回复', '新的一场']);
+});
+
+it('等上一份时停止：停的是那一份，新打的话留在记录里；重试不再存一遍', async () => {
+    const asked = addRow({ charId: 'c', role: 'user', content: '上一场的话', metadata: { source: 'date', dateEncounterId: 'old' } });
+    put('left', { kind: 'send', encounterId: 'old', userMessageId: asked, actionChoices: false });
+    await enter();
+    let stopped: unknown;
+    await act(async () => { mocks.session.onSendMessage('新的一场').catch((error: unknown) => { stopped = error; }); });
+    await settle();
+    await act(async () => { expect(mocks.session.onStopGeneration()).toBe(true); });
+    await settle();
+    expect(stopped).toBeInstanceOf(MeetingStoppedError);
+    expect(isCloudGenJobClosed('left')).toBe(true);
+    expect(mocks.submit).not.toHaveBeenCalled();
+    secondJob();
+    await act(async () => { mocks.session.onSendMessage('新的一场').catch(() => {}); });
+    await settle();
+    expect(mocks.submit).toHaveBeenCalledOnce();
+    expect(contents()).toEqual(['上一场的话', '新的一场']);
+});
+
+it('旧回复插进来之后编号最大，重试仍认得出那句话已经存过', async () => {
+    await enter();
+    await sendAndLose('第一句');
+    drainLands();
+    mocks.submit.mockRejectedValue(new Error('交不上'));
+    mocks.fetch.mockRejectedValueOnce(new Error('断网'));
+    await act(async () => { await mocks.session.onSendMessage('第二句').catch(() => {}); });
+    expect(mocks.rows.at(-1).content).toBe('晚到的回复');
+    await act(async () => { await mocks.session.onSendMessage('第二句'); });
+    expect(contents()).toEqual(['第一句', '晚到的回复', '第二句', '本机生成的正文']);
+});
+
+it('同一句话失败后重试：上一份已经好了就直接用，不再生成', async () => {
+    await enter();
+    await sendAndLose();
+    drainLands();
+    mocks.submit.mockClear();
+    await act(async () => { await expect(mocks.session.onSendMessage('你好')).resolves.toBe('晚到的回复'); });
+    expect(mocks.submit).not.toHaveBeenCalled();
+    expect(mocks.fetch).not.toHaveBeenCalled();
+    expect(contents()).toEqual(['你好', '晚到的回复']);
+});
+
+it('重掷失败后再重掷：上一份还在跑就接着等它', async () => {
+    const asked = addRow({ charId: 'c', role: 'user', content: '你好', metadata: { source: 'date', dateEncounterId: ENC } });
+    const old = addRow({ charId: 'c', role: 'assistant', content: '旧回复', metadata: { source: 'date', dateEncounterId: ENC } });
+    put('job', { kind: 'reroll', encounterId: ENC, userMessageId: asked, replacesMessageId: old, actionChoices: false });
+    markCloudGenJobFailed('job', CLOUD_GEN_LOST);
+    mocks.suspended = { charId: 'c', charName: '测试角色', encounterId: ENC, peekStatus: '', cameFromChat: false, state: null, suspendedAt: 1 };
+    await act(async () => root.render(React.createElement(DateApp)));
+    await settle();
+    let turn!: Promise<string>;
+    await act(async () => { turn = mocks.session.onReroll(); });
+    await settle();
+    expect(mocks.submit).not.toHaveBeenCalled();
+    await act(async () => { landJob('新回复'); });
+    await expect(turn).resolves.toBe('新回复');
+    expect(contents()).toEqual(['你好', '新回复']);
+});
+
+it('改过原话再重试：重新生成，不用对着旧话的那一份', async () => {
+    await enter();
+    await sendAndLose();
+    drainLands();
+    await act(async () => { mocks.session.onEditMessage(mocks.session.messages[0]); });
+    const box = Array.from(document.querySelectorAll('textarea')).at(-1)!;
+    await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, '改过的话');
+        box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { Array.from(document.querySelectorAll('button')).find(el => el.textContent === '保存')!.click(); });
+    secondJob();
+    await act(async () => { mocks.session.onSendMessage('改过的话').catch(() => {}); });
+    await settle();
+    expect(isCloudGenJobClosed('job')).toBe(true);
+    expect(accepted.context.userMessageId).toBe(mocks.rows[0].id);
+    expect(mocks.rows.map(row => row.content)).toEqual(['改过的话']);
+});
+
+it('判丢之后回复又到了，人还停在这一场：接上那一轮播放，不另外请求', async () => {
+    await enter();
+    await sendAndLose();
+    expect(mocks.session.pendingTurn).toBeUndefined();
+    await act(async () => { landJob('晚到的回复', {}, true); });
+    await settle();
+    expect(mocks.session.restoredTurn).toBe('send');
+    await expect(mocks.session.pendingTurn).resolves.toBe('晚到的回复');
+    expect(contents()).toEqual(['你好', '晚到的回复']);
+    expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('回复被截断'), 'info');
+    expect(getCloudGenJobById('job')).toBeNull();
+    expect(mocks.submit).toHaveBeenCalledOnce();
+});
+
+it('接着说下一句时云端确定没有上一份了：收走它的登记，不再等，下一轮照常', async () => {
+    await enter();
+    await sendAndLose();
+    mocks.taskStatus.mockResolvedValue({ state: 'missing' });
+    secondJob();
+    await act(async () => { mocks.session.onSendMessage('再说一句').catch(() => {}); });
+    await settle();
+    expect(isCloudGenJobClosed('job')).toBe(true);
+    await act(async () => { landJob('第二条回复', {}, false, 'job-2'); });
+    await settle();
+    expect(mocks.session.pendingTurn).toBeUndefined();
+    expect(contents()).toEqual(['你好', '再说一句', '第二条回复']);
+});
+
 it('登记正和谁见面：选人页不算，选开场起算，离开后清掉', async () => {
     await act(async () => root.render(React.createElement(DateApp)));
     expect(getOpenMeeting()).toBeNull();
@@ -384,4 +558,20 @@ it('登记正和谁见面：选人页不算，选开场起算，离开后清掉'
     expect(getOpenMeeting()).toBe('c');
     await clickText('退出见面');
     expect(getOpenMeeting()).toBeNull();
+});
+
+it('等上一份的时候来了一条私聊消息：请求只到这一句为止，这一句只出现一遍', async () => {
+    const asked = addRow({ charId: 'c', role: 'user', content: '上一场的话', metadata: { source: 'date', dateEncounterId: 'old' } });
+    put('left', { kind: 'send', encounterId: 'old', userMessageId: asked, actionChoices: false });
+    await enter();
+    secondJob();
+    await act(async () => { mocks.session.onSendMessage('新的一场').catch(() => {}); });
+    await settle();
+    addRow({ charId: 'c', role: 'assistant', content: '私聊里的主动消息', metadata: {} });
+    await act(async () => { landJob('上一场的回复', {}, false, 'left'); });
+    await settle();
+    const sent = JSON.stringify(accepted.messages);
+    expect(sent.split('新的一场')).toHaveLength(2);
+    expect(sent).toContain('上一场的回复');
+    expect(sent).not.toContain('私聊里的主动消息');
 });

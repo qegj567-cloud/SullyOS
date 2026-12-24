@@ -11,9 +11,7 @@ vi.mock('./activeMsgClient', () => ({
     deleteLlmCredentials: vi.fn(),
     refreshApiCredentialsForPendingTasks: vi.fn(),
     scheduleBackgroundJob: vi.fn(),
-    probeBackgroundJobSupportDetailed: vi.fn(async () => 'supported'),
     probeCloudGenSupportDetailed: vi.fn(async () => 'supported'),
-    getCronTriggerState: vi.fn(async () => null),
   },
   isLlmCredentialsReady: vi.fn(async () => true),
   owesInstantChatReply: () => false,
@@ -30,7 +28,7 @@ import { forgetAllCredIds } from './amsgLlmCredentials';
 import { MAIN_API_STORAGE_KEY } from './apiSlots';
 import { trySubmitCloudGeneration } from './cloudGen/submit';
 import { DB } from './db';
-import { plateCloudGate } from './memoryPalace/roomPlateCloud';
+import { submitPlateConsolidation } from './memoryPalace/roomPlateCloud';
 import {
   answerProviderConsent, ensureProviderConsent, grantProviderConsent, pendingProviderConsentHost, revokeProviderConsent,
 } from './providerConsent';
@@ -240,13 +238,17 @@ describe('同意之后补传', () => {
 describe('有本地退路的走本地，任务输入不上传', () => {
   it('门牌整理', async () => {
     const no = host('plate');
-    const gate = () => plateCloudGate({ charId: 'c1', lightLLM: api(no) });
-    const asking = gate();
+    const submit = () => submitPlateConsolidation({
+      charId: 'c1', charName: '小满', userName: '小明', identityContext: '', plates: [], materials: [], llmConfig: api(no), snapshotAt: 1,
+    });
+    const asking = submit();
     await settle();
     answerProviderConsent(no, false);
     expect(await asking).toBe('local');
+    expect(ActiveMsgClient.scheduleBackgroundJob).not.toHaveBeenCalled();
     grantProviderConsent(no);
-    expect(await gate()).toBe('submit');
+    vi.mocked(ActiveMsgClient.scheduleBackgroundJob).mockResolvedValueOnce({ uuid: 'u', dispatch: 'kicked' });
+    expect(await submit()).toBe('cloud');
   });
 
   it('代跑', async () => {

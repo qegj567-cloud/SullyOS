@@ -44,10 +44,12 @@ import { voiceTranslationKey } from '../components/chat/VoiceTranslationStatus';
 import { isOutputLimitReason, outputLimitShortMessage, readFinishReason } from '../utils/outputLimit';
 import { buildChatFineTuneCss, mergeChatFineTune } from '../utils/chatFineTuneCss';
 import TokenImg from '../components/os/TokenImg';
-import { getCloudGenJob } from '../utils/cloudGen/registry';
-import { isScheduleFeatureOn, isScheduleGeneratingFor, requestDailySchedule, SCHEDULE_LANDED_EVENT, subscribeScheduleGenerating, type ScheduleLandedEventDetail } from '../utils/scheduleGenerator';
+import { subscribeCloudGenJobs, updateCloudGenJob } from '../utils/cloudGen/registry';
+import { getScheduleCloudJob, isScheduleFeatureOn, isScheduleGeneratingFor, requestDailySchedule, scheduleStopper, scheduleSubject, SCHEDULE_LANDED_EVENT, subscribeScheduleGenerating, type ScheduleLandedEventDetail } from '../utils/scheduleGenerator';
 import { CONTRACT_APPOINTMENTS_CHANGED } from '../utils/contractAppointments';
 import { editDailyScheduleSlot, getDailyScheduleForChar } from '../utils/dailySchedule';
+import { isScheduleManual } from '../utils/scheduleFeature';
+import { getScheduleDateKey } from '../utils/scheduleTime';
 import { useLlmRetryNotice } from '../hooks/useLlmRetryNotice';
 import { useLocalDateKey } from '../hooks/useLocalDateKey';
 import { resolveCharTimeZone } from '../utils/timezone';
@@ -106,7 +108,7 @@ import { isModelReply } from '../utils/customApps/chatMessage';
 import { previewTurnRevision } from '../utils/chatTurnGeneration';
 import MemoryRepairPortal, {type CalibrationTab} from '../components/chat/MemoryRepairPortal';
 import FavoritesPortal from '../components/chat/VoiceFavoritesPortal';
-import { appShortcutLaunch } from '../utils/appShortcutLaunch';
+import { appShortcutLaunch, useAppShortcut } from '../utils/appShortcutLaunch';
 import ForwardTargetModal from '../components/chat/ForwardTargetModal';
 import ChatModals from '../components/chat/ChatModals';
 import ChatHistoryCleanupModal from '../components/chat/ChatHistoryCleanupModal';
@@ -207,7 +209,9 @@ function DontRemindAgain({ onChange }: { onChange: (next: boolean) => void }) {
 }
 
 export interface HomePhoneChatProps {characterId:string;getContext:()=>string;onBack:()=>void}
-const scheduleGenerationKey = (charId: string) => 'chat:schedule:' + charId;
+/** 带上哪一天、哪种风格：昨天那轮还没结束时，今天这轮照样能发起。 */
+const scheduleGenerationKey = (char: CharacterProfile | undefined) => 'chat:schedule:' + (char ? `${char.id}:${scheduleSubject(getScheduleDateKey(char), char)}` : '');
+const SCHEDULE_GENERATING_LABEL = '正在生成今日日程';
 
 const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const playChatNotificationSound = useChatNotificationSound();
@@ -347,8 +351,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         onSettled: () => { void refreshSchedule(); },
     });
     // 按角色判断（含云端在飞的那份）：聊天组件切角色时是复用的，共用一个标记会让下一个角色被跳过。
-    const scheduleRun = useGeneration(scheduleGenerationKey(activeCharacterId), { onSettled: () => { void refreshSchedule(); } });
-    const isScheduleGenerating = useSyncExternalStore(subscribeScheduleGenerating, () => isScheduleGeneratingFor(activeCharacterId), () => false);
+    const scheduleRun = useGeneration(scheduleGenerationKey(char), { onSettled: () => { void refreshSchedule(); } });
+    const isScheduleGenerating = useSyncExternalStore(subscribeScheduleGenerating, () => isScheduleGeneratingFor(char), () => false);
     const [allHistoryMessages, setAllHistoryMessages] = useState<Message[]>([]);
     const [historyLoadedFor, setHistoryLoadedFor] = useState<string | null>(null);
     const [transferAmt, setTransferAmt] = useState('');
@@ -460,6 +464,17 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         setProfileCharacterId(char.id);
     }, [char?.id]);
     useEffect(() => { setProfileCharacterId(null); }, [char?.id, activeApp]);
+    // 日程完成通知直达日程面板。先记下是谁的，等切换角色生效后再开：聊天被锁时这里没有挂载，解锁后进的若是别人的聊天就作罢。
+    const [scheduleRequest, setScheduleRequest] = useState<{ charId?: string } | null>(null);
+    useAppShortcut(homePhone ? null : AppID.Chat, intent => { if (intent.entryId === 'schedule') setScheduleRequest({ charId: intent.characterId }); });
+    useEffect(() => {
+        if (!scheduleRequest) return;
+        setScheduleRequest(null);
+        if (scheduleRequest.charId !== osActiveCharacterId) return;
+        // 这几页盖在弹窗上面，不收起就看不到日程面板
+        setCollaborationOpen(false); setSearchPage('closed'); setFavoritesPage('closed');
+        setShowPanel('none'); setProfileCharacterId(null); setModalType('schedule');
+    }, [scheduleRequest, osActiveCharacterId]);
     // 自定义 App 以角色名义写的消息不是模型的回复：记忆诊断和本轮校准的气泡都只看模型那一轮。
     const memoryRepairRound = useMemo(() => {
         let assistantIndex = -1;
@@ -2439,13 +2454,13 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         addToast(exposed ? '已让 TA 发现你在看 👀' : '已悄悄记下 · TA 不知道你看了 🙈', 'info');
     };
 
-    // 闸门（这个角色正在本机或云端生成）、失败退避、交云端还是本机生成都在 requestDailySchedule 里。
+    // 闸门（今天这份正在本机或云端生成）、失败退避、交云端还是本机生成都在 requestDailySchedule 里。
     // 交了云端时这里拿到 null，落地后由 SCHEDULE_LANDED_EVENT 刷新界面。
     const generateDailySchedule = async (targetChar: typeof char, forceRegenerate: boolean = false) => {
         if (!targetChar) return;
-        const generate = async (signal?: AbortSignal) => {
-            const result = await requestDailySchedule(targetChar, userProfile, apiConfig, forceRegenerate, signal);
-            if (!result) return;
+        const generate = async (gen?: GenerationTurn) => {
+            const result = await requestDailySchedule(targetChar, userProfile, apiConfig, forceRegenerate, gen?.signal);
+            if (!result) { if (gen) gen.continuesInCloud = true; return; }
             if (activeCharIdRef.current === targetChar.id) setScheduleData(result);
             // 跨天后台重新生成也要刷云端：不刷的话角色到点照着昨天的作息表说话。
             // 生成要等一阵子，期间角色可能改过：用最新的那份，别拿点击时的旧资料盖掉云端。
@@ -2453,28 +2468,35 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             markAmsgStateDirty({ char: latest, userProfile, groups, realtimeConfig });
         };
         // 自动生成失败不打扰，requestDailySchedule 自己记日志；用户点的那次在日程面板里写明原因
-        if (forceRegenerate) await runGeneration(scheduleGenerationKey(targetChar.id), '正在生成今日日程', gen => generate(gen.signal));
+        if (forceRegenerate) await runGeneration(scheduleGenerationKey(targetChar), SCHEDULE_GENERATING_LABEL, generate);
         else await generate().catch(error => console.error('[Schedule] Generation error:', error));
     };
 
     // 手动重新生成交了云端、又没成功：原因留在代跑登记表里。之后又生成过，或用户关掉提示，就不再显示。
-    const [dismissedScheduleJob, setDismissedScheduleJob] = useState('');
-    const scheduleJob = getCloudGenJob(activeCharacterId, 'schedule');
-    const cloudScheduleFailure = scheduleJob?.status === 'failed' && scheduleJob.jobId !== dismissedScheduleJob
-        && (scheduleJob.context as Partial<{ force: boolean; date: string }> | null)?.force
-        && (scheduleJob.context as { date?: string }).date === charDateKey
+    useSyncExternalStore(subscribeCloudGenJobs, () => {
+        const job = getScheduleCloudJob(char);
+        return job ? [job.jobId, job.status, job.saving, job.seen].join() : '';
+    }, () => '');
+    const scheduleJob = getScheduleCloudJob(char);
+    const cloudScheduleFailure = scheduleJob?.status === 'failed' && !scheduleJob.seen
+        && (scheduleJob.context as Partial<{ force: boolean }> | null)?.force
         && (scheduleJob.settledAt ?? 0) > (scheduleData?.generatedAt ?? 0)
         ? describeGenerationError(new Error(scheduleJob.error?.message ?? '')) : null;
+    // 交出去之后本机那一轮就结束了，进度和停止改跟云端那份走；自动生成的不管在哪里跑都从这里停
+    const stopSchedule = !scheduleRun.running && char ? scheduleStopper(char) : null;
     const scheduleGeneration: GenerationView = {
         ...scheduleRun,
+        ...(stopSchedule ? { running: true, label: SCHEDULE_GENERATING_LABEL, canStop: !scheduleJob?.saving, stop: stopSchedule } : {}),
         failure: isScheduleGenerating ? null : scheduleRun.failure ?? cloudScheduleFailure,
-        dismiss: () => { scheduleRun.dismiss(); if (scheduleJob) setDismissedScheduleJob(scheduleJob.jobId); },
+        dismiss: () => { scheduleRun.dismiss(); if (scheduleJob?.status === 'failed') updateCloudGenJob(scheduleJob.jobId, { seen: true }); },
     };
 
     const handleScheduleStyleChange = async (style: 'lifestyle' | 'mindful') => {
         // 正在生成时不换：旧风格那份晚落地会盖掉新风格的
         if (!char || isScheduleGenerating) return;
-        if (scheduleData?.slots?.length && char.scheduleStyle !== style) {
+        // 生成方式是手动时只换风格，下一次由用户点生成
+        const manual = isScheduleManual(char);
+        if (!manual && scheduleData?.slots?.length && char.scheduleStyle !== style) {
             if (!(await requestConfirm({
                 title: '切换日程风格并重新生成？',
                 message: '今日已生成的日程将被替换。',
@@ -2488,14 +2510,14 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         updateCharacter(char.id, { scheduleStyle: style, emotionConfig: nextEmotion });
         // Force regenerate with new style — use updated char object
         const updatedChar = { ...char, scheduleStyle: style, emotionConfig: nextEmotion };
-        if (!isScheduleFeatureOn(updatedChar)) return;
+        if (manual || !isScheduleFeatureOn(updatedChar)) return;
         // 与手动重新生成同一条路：同样过闸门、同样打脏云端状态
         await generateDailySchedule(updatedChar, true);
     };
 
     // 日程 / 情绪 buff 总开关
     // 关闭：清空前台 scheduleData，同时清空可能已缓存的 buff 注入（防止继续污染下一轮 prompt）
-    // 打开：若还没生成今日日程，立即生成一次
+    // 打开：若还没生成今日日程，立即生成一次（按自动生成的规矩，见 requestDailySchedule）
     const handleToggleScheduleFeature = async () => {
         if (!char) return;
         const nextEnabled = !isScheduleFeatureOn(char);
@@ -4647,6 +4669,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 onScheduleReroll={() => generateDailySchedule(char, true)}
                 onScheduleCoverChange={handleScheduleCoverChange}
                 onScheduleStyleChange={handleScheduleStyleChange}
+                onScheduleModeChange={mode => updateCharacter(char.id, { scheduleGenerationMode: mode })}
                 onPlayTheater={handlePlayTheater}
                 isScheduleFeatureEnabled={isScheduleFeatureOn(char)}
                 onToggleScheduleFeature={handleToggleScheduleFeature}

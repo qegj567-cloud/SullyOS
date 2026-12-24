@@ -13,6 +13,7 @@ const LOADERS: Record<CloudGenPurpose, () => Promise<{ lander: CloudGenLander }>
   'memory-extract': () => import('./memoryExtract'),
   'memory-compress': () => import('./memoryCompress'),
   'memory-digest': () => import('./memoryDigest'),
+  'memory-plate': () => import('./memoryPlate'),
   'friend-feed': () => import('./friendFeed'),
   'friend-reply': () => import('./friendFeed'),
   'check-phone': () => import('./checkPhone'),

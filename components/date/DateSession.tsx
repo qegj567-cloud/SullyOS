@@ -147,9 +147,9 @@ interface DateSessionProps {
     initialState?: DateState; // Resume state
     /** 每次渲染写入当前画面状态，挂起时父组件从这里取（见 docs/date-leave-reminder.md）。 */
     snapshotRef?: React.MutableRefObject<DateState | null>;
-    /** 挂起时还没回来的那次回复：恢复后显示「正在输入」，落定前不让重试。 */
+    /** 不由这个画面发起、还没落定的那次回复：显示「正在输入」，落定前不让重试。打开画面时就有，或中途接上。 */
     pendingTurn?: Promise<unknown>;
-    /** pendingTurn 是页面重开后接回来的那一轮：失败时重试按它的种类走，到了的回复连观测一起更新。 */
+    /** pendingTurn 是从登记表接回来的那一轮：失败时重试按它的种类走，到了的回复连观测一起更新。 */
     restoredTurn?: 'send' | 'reroll';
     encounterId?: string;
     onSendMessage: (text: string, kind?: 'continue') => Promise<string>; // Returns AI content
@@ -977,8 +977,16 @@ const DateSession: React.FC<DateSessionProps> = ({
     };
 
     // 挂起前发出去的那次回复还在路上：等它落定再放开输入（父组件会刷新记录，新回复由上面的同步接着播）。
+    // 画面开着时才接上的（失败之后回复又到了）走同一条路：先撤掉失败原因，以眼前这条为准，读到不一样的才播。
+    const mountedTurnRef = useRef(pendingTurn);
     useEffect(() => {
         if (!pendingTurn) return;
+        if (pendingTurn !== mountedTurnRef.current) {
+            restoredAssistantRef.current = lastAssistantContent;
+            setTurnFailure(null);
+            setIsTyping(true);
+            setResumedTurnSettled(false);
+        }
         let alive = true;
         pendingTurn.finally(() => {
             if (!alive) return;

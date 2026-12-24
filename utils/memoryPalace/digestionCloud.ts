@@ -1,23 +1,25 @@
 /**
  * 认知消化走云端那条路：交出去 → 结果先放进「待处理」 → 写回记忆、整理门牌、记消化日志。
  *
- * 只有 50 轮自动触发的交云端；手动的用户在等结果，留在本机。云端只调审视那一次模型，写回全在本机，
- * 与本机消化用同一份代码（digestion.ts 的 executeActions / finishDigestion）。
+ * 只有 50 轮自动触发的交云端；手动的用户在等结果，在本机审视，云端正好有一份时先等它、再审剩下的。
+ * 云端只调审视那一次模型，写回全在本机，与本机消化用同一份代码（digestion.ts 的 executeActions / finishDigestion）。
  *
- * 结果先存后写：分发队列里不能等向量请求。没处理完的留在「待处理」，下一次日常整理或消化开始前接着做。
- * 写回记忆之后先把产物记进「待处理」再往下走，中途被打断时不会把已经写过的动作再执行一遍。
+ * 结果怎么存、没处理完怎么办见 cloudWork.ts。写回记忆之后先把产物记进「待处理」再往下走，中途被打断时
+ * 不会把已经写过的动作再执行一遍。
  */
 
 import { readStoredMemoryLightLlm } from '../apiSlots';
-import { clearCloudGenPending, readCloudGenPending, writeCloudGenPending } from '../cloudGen/pending';
-import { cancelCloudGenJob, getCloudGenJob, isCloudGenPendingSettled, markCloudGenPendingSettled, releaseCloudGenSlot } from '../cloudGen/registry';
-import type { CloudGenJobRecord, CloudGenResultInfo } from '../cloudGen/types';
+import { trackMemoryResultUnused } from '../cloudGen/analytics';
+import { writeCloudGenPending } from '../cloudGen/pending';
+import { askCloudGenSlot } from '../cloudGen/registry';
 import { DB } from '../db';
-import { submitMemoryRequest } from './cloudWork';
+import {
+    hasPendingResult, isResultOnTheWay, settleHeldResult, submitMemoryRequest, takeCloudResult, withMemoryWork, type PendingResult, type SettleOutcome,
+} from './cloudWork';
 import { AnticipationDB, memoryEditKey, MemoryNodeDB } from './db';
 import {
     buildDigestRequest, digestApiMeta, executeActions, finishDigestion, lockDigestion, MEMORY_DIGEST_FINISHED_EVENT,
-    parseDigestResponse, type DigestIndex, type DigestMaterial, type ExecutedDigestion,
+    parseDigestResponse, type DigestIndex, type DigestMaterial, type DigestResult, type ExecutedDigestion,
 } from './digestion';
 import { getEmbeddingConfig, resolveMemoryPalaceLlm, type LightLLMConfig } from './pipeline';
 import { fnv1a32Hex } from './trace';
@@ -25,8 +27,6 @@ import type { Anticipation, MemoryNode } from './types';
 
 const PURPOSE = 'memory-digest' as const;
 const HEADER = '🧠 [Digest:云端]';
-/** 写回连着失败这么多次就放弃这份结果，送审的记忆保持未整理，下次消化再审。 */
-const MAX_FAILURES = 5;
 
 type Ref = [id: string, key: string];
 
@@ -40,16 +40,24 @@ export interface DigestionCloudContext {
     refs: Record<keyof DigestIndex, Ref[]>;
 }
 
-export interface PendingDigestion {
-    jobId: string;
+export interface PendingDigestion extends PendingResult {
     content: string;
     finishReason?: string;
     /** 读送审材料的时刻 */
     snapshotAt: number;
     context: DigestionCloudContext;
-    /** 记忆已经写回，只剩后半程 */
-    executed?: ExecutedDigestion;
-    failures?: number;
+    /**
+     * 记忆已经写回，只剩后半程。reviewed：审过的条目，和写回时新长出来的（化解、困惑、期盼）。写回会改正文，
+     * 被打断后接着做时已经比不出哪些审过，所以当时就存下
+     */
+    executed?: ExecutedDigestion & { reviewed: string[] };
+}
+
+/** 云端那次消化的产出，等在原处的手动消化拿它接着审。 */
+export interface CloudDigestion {
+    result: DigestResult;
+    /** 这次审过的和新长出来的，手动消化不再审它们 */
+    reviewed: ReadonlySet<string>;
 }
 
 /** 用户改过就不算数。所属事件盒和便利贴标记不进提示词，后台自己会改，不比。 */
@@ -89,60 +97,24 @@ export async function submitDigestionToCloud({ charId, charName, charPersona, us
     }) !== 'local';
 }
 
-/**
- * 开始一次消化之前，先了结云端那一份。返回 false = 这次不用往下走。
- * 已经回来的先写回；还在跑的，自动触发的让路，手动的撤掉它在本机跑，晚到的结果由已落地底账挡住。
- */
-export async function clearCloudDigestion(charId: string, manual: boolean): Promise<boolean> {
-    await settleCloudDigestion(charId);
-    const job = getCloudGenJob(charId, PURPOSE);
-    if (manual) {
-        // 写回一直没成的那份不留了：手动这次会重新审视同一批记忆，之后再写回就是整理两遍
-        if (!readCloudGenPending<PendingDigestion>(PURPOSE, charId)?.executed) clearCloudGenPending(PURPOSE, charId);
-        if (job?.status === 'running') void cancelCloudGenJob(job.jobId);
-        return true;
-    }
-    return await releaseCloudGenSlot(charId, PURPOSE) && !readCloudGenPending(PURPOSE, charId);
+/** 自动消化开始之前，先了结云端那一份：已经回来的写回；还在跑（含问不到）、没写成的、别的标签页刚收下的让路，返回 false。 */
+export async function clearCloudDigestion(charId: string): Promise<boolean> {
+    if (!(await settleCloudDigestion(charId)).done) return false;
+    if ((await askCloudGenSlot({ purpose: PURPOSE, charId }))?.status === 'running') return false;
+    return (await settleCloudDigestion(charId)).done && !isResultOnTheWay({ purpose: PURPOSE, charId }); // 问的时候刚落地的
 }
+
+/** 手动消化开始之前先了结云端那一份，返回它的产出。写不回去时抛出原因。 */
+export const takeCloudDigestion = (charId: string, options: { signal?: AbortSignal; onWait?: () => void }): Promise<CloudDigestion | undefined> =>
+    takeCloudResult<CloudDigestion>({ purpose: PURPOSE, charId }, () => settleCloudDigestion(charId), options);
 
 // ─── 落地 ─────────────────────────────────────────────
 
-/** 落地函数用：把正文放进「待处理」。写不进去会抛出，结果不销账、下次上线再落。 */
-export function stashDigestionResult(content: string, finishReason: string | undefined, record: CloudGenJobRecord): void {
-    writeCloudGenPending(PURPOSE, record.charId, {
-        jobId: record.jobId, content, finishReason, snapshotAt: record.snapshotAt, context: record.context as DigestionCloudContext,
-    } satisfies PendingDigestion);
-}
-
-/** 把「待处理」的那份做完。没有待处理的立即返回；锁被占时留着，下次再来。 */
-export async function settleCloudDigestion(charId: string): Promise<void> {
-    if (!readCloudGenPending(PURPOSE, charId)) return;
-    const run = async () => {
-        const pending = readCloudGenPending<PendingDigestion>(PURPOSE, charId);
-        const unlock = pending && lockDigestion(charId);
-        if (!unlock) return;
-        try {
-            if (!isCloudGenPendingSettled(pending.jobId)) await settle(charId, pending);
-            markCloudGenPendingSettled(pending.jobId);
-            clearCloudGenPending(PURPOSE, charId);
-        } catch (error) {
-            const latest = readCloudGenPending<PendingDigestion>(PURPOSE, charId) ?? pending;
-            const failures = (latest.failures ?? 0) + 1;
-            if (failures >= MAX_FAILURES) {
-                clearCloudGenPending(PURPOSE, charId);
-                console.error(`${HEADER} 审视结果连续 ${failures} 次没能写回，已放弃，下次消化重新审视（job ${pending.jobId}）`, error);
-            } else {
-                writeCloudGenPending(PURPOSE, charId, { ...latest, failures });
-                console.warn(`${HEADER} 审视结果没能写回，留着下次再处理（第 ${failures} 次）`, error);
-            }
-        } finally {
-            unlock();
-        }
-    };
-    // 消化锁只在本页有效；开着几个标签页时按角色排队，后到的重读一遍。
-    await (typeof navigator !== 'undefined' && navigator.locks?.request
-        ? navigator.locks.request(`sully-memory-digest-cloud:${charId}`, run)
-        : run());
+/** 把「待处理」的那份做完。没有待处理的立即返回；消化锁被占时留着，下次再来。 */
+export async function settleCloudDigestion(charId: string): Promise<SettleOutcome> {
+    if (!hasPendingResult(PURPOSE, charId)) return { done: true };
+    return withMemoryWork(PURPOSE, charId, lockDigestion, () =>
+        settleHeldResult<PendingDigestion>(PURPOSE, charId, pending => settle(charId, pending)));
 }
 
 /** 送审的条目里还在、且没被改过的那些。改过、删掉的不参与写回，保持未整理，下一轮再审。 */
@@ -163,13 +135,14 @@ async function loadIntactMaterial({ refs }: DigestionCloudContext): Promise<Dige
     };
 }
 
-/** 正常返回 = 这份处理完了（含判定作废）；抛错 = 留着重试。调用方持消化锁。 */
-async function settle(charId: string, pending: PendingDigestion): Promise<void> {
+/** 正常返回 = 这份处理完了，没用上的没有返回值；抛错 = 留着重试。调用方持消化锁。 */
+async function settle(charId: string, pending: PendingDigestion): Promise<CloudDigestion | undefined> {
     const { jobId, content, finishReason, snapshotAt, context } = pending;
     const { charName, userName, refs } = context;
     const char = await DB.getCharacter(charId);
     if (!char?.memoryPalaceEnabled) {
         console.warn(`${HEADER} 丢弃一份审视结果：${char ? '记忆宫殿已关闭' : '角色已不存在'}（job ${jobId}）`);
+        trackMemoryResultUnused(PURPOSE, 'voided');
         return;
     }
     const material = await loadIntactMaterial(context);
@@ -182,10 +155,12 @@ async function settle(charId: string, pending: PendingDigestion): Promise<void> 
         } catch (error) {
             // 与本机自动消化失败一样：什么都不标记，送审的记忆等下一个 50 轮
             console.warn(`${HEADER} 审视结果不能用（job ${jobId}）`, error);
+            trackMemoryResultUnused(PURPOSE, 'unusable');
             return;
         }
         const intact = new Set(Object.values(material).flatMap((items: { id: string }[]) => items.map(item => item.id)));
-        executed = await executeActions(actions.filter(action => intact.has(action.id)), charId, material);
+        const done = await executeActions(actions.filter(action => intact.has(action.id)), charId, material);
+        executed = { ...done, reviewed: [...intact, ...done.producedIds] };
         writeCloudGenPending(PURPOSE, charId, { ...pending, executed });
     }
     const result = await finishDigestion({
@@ -197,4 +172,5 @@ async function settle(charId: string, pending: PendingDigestion): Promise<void> 
     if (context.announce && typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent(MEMORY_DIGEST_FINISHED_EVENT, { detail: { charId, result } }));
     }
+    return { result, reviewed: new Set(executed.reviewed) };
 }

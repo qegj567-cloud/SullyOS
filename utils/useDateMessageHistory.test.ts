@@ -63,3 +63,15 @@ it('重复上翻只发一个请求，失败可重试，不清空已有记录', a
   expect(history.error).toBe('');
   expect(history.reachedEnd).toBe(true);
 });
+
+it('晚到的回复编号最大：按时间排在它那一轮，往上翻仍从最小编号接', async () => {
+  const at = (id: number, timestamp: number) => ({ id, timestamp, content: String(id) });
+  // 取 51 条、显示 50 条：101～150，最后一条晚到、时间最早
+  query.mockResolvedValueOnce(Array.from({ length: 51 }, (_, i) => at(100 + i, i === 50 ? 1 : 100 + i)));
+  await act(async () => root.render(React.createElement(Test)));
+  expect(history.messages.map(row => row.id).slice(0, 2)).toEqual([150, 101]);
+  query.mockResolvedValueOnce([at(99, 0), at(100, 100)]);
+  await act(async () => history.loadOlder());
+  expect(query).toHaveBeenLastCalledWith('c', 'date', 51, 101);
+  expect(history.messages.map(row => row.id).slice(0, 4)).toEqual([99, 150, 100, 101]);
+});

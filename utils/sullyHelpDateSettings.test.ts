@@ -63,3 +63,14 @@ it('Sully-11 的设置摘要带上应用锁的名单、开关人数和角色自�
     expect(JSON.stringify(result)).not.toContain('PRIVATE');
     localStorage.clear();
 });
+
+it('Sully-11 的设置摘要带上日程的风格、生成方式和今天有没有停止过', async () => {
+    localStorage.clear();
+    const { markScheduleStoppedToday } = await import('./scheduleFeature');
+    const summary = async (char: Partial<CharacterProfile>) => ((await readHelpDeskSettings(os, { id: 'a', name: 'PRIVATE_NAME', ...char } as CharacterProfile)).指定角色设置 as any).日程与情绪;
+    expect(await summary({})).toBe('关闭');
+    expect(await summary({ scheduleFeatureEnabled: true })).toEqual({ 风格: '生活系', 生成方式: '自动', 今天停止过生成: false });
+    markScheduleStoppedToday({ id: 'a' });
+    expect(await summary({ scheduleStyle: 'mindful', scheduleGenerationMode: 'manual' })).toEqual({ 风格: '意识系', 生成方式: '手动', 今天停止过生成: true });
+    localStorage.clear();
+});

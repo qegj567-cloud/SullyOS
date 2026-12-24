@@ -26,11 +26,11 @@ vi.mock('./activeMsgStore', () => ({
   ActiveMsgStore: { getGlobalConfig: async () => ({ workerUrl }) },
 }));
 
-/** 在飞的门牌整理由本机记号认出来（roomPlateCloud 的 mp_plateJobInFlight_） */
-const setInFlight = (mark: { jobId: string; at: number; snapshotAt: number; uuid?: string } | null) => {
-  if (mark) localStorage.setItem('mp_plateJobInFlight_char-1', JSON.stringify(mark));
-  else localStorage.removeItem('mp_plateJobInFlight_char-1');
-};
+/** 交一份还在云端跑的门牌整理 */
+const setInFlight = () => putCloudGenJob({
+  jobId: 'job-1', purpose: 'memory-plate', charId: 'char-1', charName: '测试角色', uuid: 'u-plate',
+  submittedAt: Date.now(), snapshotAt: Date.now(), status: 'running', notify: false, context: { rooms: [] },
+});
 vi.mock('./apiCallLog', () => ({
   cloudApiCallLogId: (id: string) => `cloud-${id}`,
   settleCloudApiCall: vi.fn(),
@@ -38,6 +38,7 @@ vi.mock('./apiCallLog', () => ({
 
 import { charMayHaveCloudState, disableScheduleCharPurge, purgeCharCloudState } from './amsg2CharCleanup';
 import { ActiveMsgClient } from './activeMsgClient';
+import { putCloudGenJob } from './cloudGen/registry';
 import { settleCloudApiCall } from './apiCallLog';
 import type { CharacterProfile } from '../types';
 
@@ -49,7 +50,7 @@ const clearMock = () => ActiveMsgClient.clearCharClientState as unknown as Retur
 
 beforeEach(() => {
   workerUrl = 'https://amsg.example.workers.dev';
-  setInFlight(null);
+  localStorage.clear();
   vi.mocked(settleCloudApiCall).mockClear();
   vi.mocked(ActiveMsgClient.cancelTask).mockClear();
   vi.mocked(ActiveMsgClient.clearClientStateValue).mockClear();
@@ -123,15 +124,13 @@ describe('purgeCharCloudState', () => {
     expect(result).toEqual({ status: 'failed', error: boom });
   });
 
-  // 回归守卫：删角色会把在飞记号清掉，而那个记号是本地唯一记着 job 编号的地方。清完就
-  // 没人再去收「设置 → API 调用记录」里那笔「云端生成中」——它会一直转圈到 5 天后被裁掉，
-  // 用户分不清是还在跑还是早就没了。在飞记号超时那条路特意绕开的就是这个坑。
+  // 登记收走之后没人再去收「设置 → API 调用记录」里那笔「云端生成中」，不收的话它会一直转圈到被裁掉。
   it('删角色时把那笔挂着的「云端生成中」收成失败', async () => {
-    setInFlight({ jobId: 'job-9', at: 1, snapshotAt: 1 });
+    setInFlight();
 
     await purgeCharCloudState(charWith({ enabled: true, tasks: [] }));
 
-    expect(settleCloudApiCall).toHaveBeenCalledWith({ id: 'cloud-job-9', ok: false });
+    expect(settleCloudApiCall).toHaveBeenCalledWith({ id: 'cloud-job-1', ok: false });
   });
 
   it('没有在飞的整理就不多收一笔', async () => {
@@ -140,37 +139,23 @@ describe('purgeCharCloudState', () => {
     expect(settleCloudApiCall).not.toHaveBeenCalled();
   });
 
-  // 回归守卫：原先只撤输入、不动任务行。任务到点照样起跑、照着重试梯子重来几轮（读到
-  // 空值会安静跳过，但每一轮都是一次调度），而它已经没有任何落脚点了。远端任务编号原先
-  // 压根没往本地记，所以想撤也撤不了。
   it('在飞那份的远端任务要真的取消掉，不只是撤输入', async () => {
-    setInFlight({ jobId: 'job-9', at: 1, snapshotAt: 1, uuid: 'task-uuid-9' });
+    setInFlight();
 
     await purgeCharCloudState(charWith({ enabled: true, tasks: [] }));
 
-    expect(ActiveMsgClient.cancelTask).toHaveBeenCalledWith('task-uuid-9', { allowWhenDisabled: true });
+    expect(ActiveMsgClient.cancelTask).toHaveBeenCalledWith('u-plate', { allowWhenDisabled: true });
     expect(ActiveMsgClient.clearClientStateValue).toHaveBeenCalled();
   });
 
   it('取消任务失败（远端挂了）→ 输入照撤，也不拦着角色删掉', async () => {
-    setInFlight({ jobId: 'job-9', at: 1, snapshotAt: 1, uuid: 'task-uuid-9' });
+    setInFlight();
     vi.mocked(ActiveMsgClient.cancelTask).mockRejectedValueOnce(new Error('worker down'));
 
     const result = await purgeCharCloudState(charWith({ enabled: true, tasks: [] }));
 
     expect(ActiveMsgClient.clearClientStateValue).toHaveBeenCalled();
     expect(result.status).toBe('cleared');
-  });
-
-  // 提交的答复丢在路上时拿不到远端编号（任务可能建了、编号却没回来）。那种只能等它自己
-  // 跑完——读到空输入会安静跳过。别为了取消它去猜一个 uuid。
-  it('没记下远端编号的（答复丢了）→ 不取消，输入照撤', async () => {
-    setInFlight({ jobId: 'job-9', at: 1, snapshotAt: 1 });
-
-    await purgeCharCloudState(charWith({ enabled: true, tasks: [] }));
-
-    expect(ActiveMsgClient.cancelTask).not.toHaveBeenCalled();
-    expect(ActiveMsgClient.clearClientStateValue).toHaveBeenCalled();
   });
 
   it('云端本来就是空的 → cleared + 空清单（不是失败）', async () => {
@@ -180,14 +165,14 @@ describe('purgeCharCloudState', () => {
   });
 
   it('默认走全量清单：每种用途的凭据全删（含云端生成各功能那几行）、在飞的门牌整理也撤', async () => {
-    setInFlight({ jobId: 'job-1', at: Date.now(), snapshotAt: Date.now(), uuid: 'u-plate' });
+    setInFlight();
     await purgeCharCloudState(charWith({ enabled: true }));
 
     expect(ActiveMsgClient.deleteLlmCredentials).toHaveBeenCalledWith({
       credIds: [
         'char:char-1/chat', 'char:char-1/instant', 'char:char-1/emotion', 'char:char-1/memory',
         'char:char-1/gen-schedule', 'char:char-1/gen-persona-sim', 'char:char-1/gen-dream',
-        'char:char-1/gen-date', 'char:char-1/gen-memory-extract', 'char:char-1/gen-memory-compress', 'char:char-1/gen-memory-digest',
+        'char:char-1/gen-date', 'char:char-1/gen-memory-extract', 'char:char-1/gen-memory-compress', 'char:char-1/gen-memory-digest', 'char:char-1/gen-memory-plate',
         'char:char-1/gen-friend-feed', 'char:char-1/gen-friend-reply', 'char:char-1/gen-check-phone',
       ],
     });
@@ -199,7 +184,7 @@ describe('purgeCharCloudState', () => {
 // 清一遍，清掉的是别人正在用的东西。这一组钉的就是两份清单的分界。
 describe('关掉定时主动消息时的清单', () => {
   it('即时对话已经不生效：连上下文一起清，但记忆宫殿那行凭据和在飞的后台活儿不碰', async () => {
-    setInFlight({ jobId: 'job-1', at: Date.now(), snapshotAt: Date.now(), uuid: 'u-plate' });
+    setInFlight();
 
     const result = await purgeCharCloudState(
       charWith({ enabled: false }),

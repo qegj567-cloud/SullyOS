@@ -9,15 +9,17 @@ export {weightedFriendPick} from './friendFeedCommunity';
 import {resolveFriendFeedSettings, type FriendRefreshKind} from './friendFeedSettings';
 import {syncWeibo,syncWeiboHome,readWeiboConnection,weiboSyncMessage,type WeiboSyncResult} from './friendFeedWeibo';
 import {prepareFriendFeedEmotionTask, landFriendFeedEmotionAction, releaseFriendFeedEmotionTask} from './friendFeedEmotion';
-import {buildFriendFeedReplyPayload, friendPayloadStaysLocal} from './friendFeedReplies';
+import {awaitsLateFriendResult, buildFriendFeedReplyPayload, friendPayloadStaysLocal} from './friendFeedReplies';
 import {resolveFriendFeedApi} from './friendFeedApi';
 import {safeFetchJson} from './safeApi';
 import {packageHas} from './iosPackage';
 import {throwIfAborted} from './abortSignal';
 import {GenerationTurn} from './generationRuns';
-import {runCloudGeneration} from './cloudGen/run';
+import {reuseCloudGeneration, runCloudGeneration} from './cloudGen/run';
 import {listCloudGenJobs} from './cloudGen/registry';
 import type {FriendFeedCloudContext} from './cloudGen/landers/friendFeed';
+import {heldLockNames, runExclusive} from './webLock';
+import {noticeTarget} from './noticeTarget';
 
 /** Independent from model configuration and the AI generation lease. */
 export async function refreshFriendWeibo(onStatus:(status:string)=>void=()=>{}) {
@@ -47,8 +49,6 @@ export async function refreshFriendWeibo(onStatus:(status:string)=>void=()=>{}) 
 
 /** 页面活着才持有的锁：占用标记写在库里，页面被杀时没人清，靠它分辨主人还在不在。 */
 const leaseLock = (lease: string) => 'friend-feed-refresh:' + lease;
-const withLeaseLock = <T,>(lease: string, run: () => Promise<T>): Promise<T> =>
-    typeof navigator !== 'undefined' && navigator.locks?.request ? navigator.locks.request(leaseLock(lease), run) as Promise<T> : run();
 
 /**
  * 刷新到一半页面被杀，占用标记会一直留到 10 分钟期满，期间刷新不了。打开哔哔时清掉没有主人的：
@@ -58,11 +58,11 @@ export async function dropAbandonedRefreshLease() {
     const lease = (await readFriendFeed()).refreshLease;
     if (!lease || typeof navigator === 'undefined' || !navigator.locks?.query) return;
     if (listCloudGenJobs().some(job => job.status === 'running' && (job.context as FriendFeedCloudContext | null)?.leaseId === lease.id)) return;
-    if ((await navigator.locks.query()).held?.some(lock => lock.name === leaseLock(lease.id))) return;
+    if ((await heldLockNames()).has(leaseLock(lease.id))) return;
     await mutateFriendFeed(feed => {if (feed.refreshLease?.id === lease.id) delete feed.refreshLease;});
 }
 
-/** 还回这次刷新占着的浏览任务和占用标记。重复调用无害。 */
+/** 还回这次刷新占着的占用标记和浏览任务（不给 taskId 就留着：结果还可能晚到，落地要靠它）。重复调用无害。 */
 export async function releaseFriendRefresh(charId: string, taskId: string | undefined, lease: string) {
     try {if (taskId) await releaseFriendFeedEmotionTask(charId, taskId);}
     finally {await mutateFriendFeed(feed => {if (feed.refreshLease?.id === lease) delete feed.refreshLease;});}
@@ -92,7 +92,18 @@ export async function refreshFriendFeed(user: UserProfile, globalApi: APIConfig,
     const weibo=commentPostId?undefined:await refreshFriendWeibo(onStatus);
     if(weibo)warnings.push(...weibo.warnings);
     throwIfAborted(gen.signal);
-    return withLeaseLock(lease, async () => {
+    /** 微博已经同步的，角色那一步没成也照常返回微博结果。 */
+    const failed=(error:unknown)=>{
+        if(!weibo?.attempted||gen.signal.aborted)throw error;
+        return {warnings,message:weibo.message,error};
+    };
+    // 每次刷新都随机抽角色、先占标记，所以在那之前问：上一份不论抽的是谁，好了就用它，还在跑就接着等
+    const subject=commentPostId?'comments:'+commentPostId:'refresh';
+    let previous:FriendFeedCloudContext|null;
+    try{previous=await reuseCloudGeneration<FriendFeedCloudContext>({purpose:'friend-feed',subject},gen);}
+    catch(e){return failed(e);}
+    if(previous)return {warnings,message:previous.message??''};
+    return runExclusive(leaseLock(lease), async () => {
         let acquired=false;
         await mutateFriendFeed(feed => {
             if (feed.refreshLease && feed.refreshLease.until > Date.now()) {
@@ -137,9 +148,9 @@ export async function refreshFriendFeed(user: UserProfile, globalApi: APIConfig,
             if (!friendPayloadStaysLocal(task)) {
                 // 交上了就等落地函数写完（cloudGen/landers/friendFeed.ts），页面关掉也不断；没交上照旧在本机生成
                 const cloud = await runCloudGeneration<FriendFeedCloudContext>({
-                    purpose: 'friend-feed', char, messages, api, params: {temperature, max_tokens: maxTokens}, apiMeta: meta,
+                    purpose: 'friend-feed', char, subject, messages, api, params: {temperature, max_tokens: maxTokens}, apiMeta: meta,
                     context: {kind: source, taskId: task.id, leaseId: lease, postId: commentPostId} satisfies FriendFeedCloudContext,
-                    notifyCopy: {title: '哔哔', body: commentPostId ? '评论区刷新已完成' : '动态刷新已完成'},
+                    notifyCopy: {title: '哔哔', body: commentPostId ? '评论区刷新已完成' : '动态刷新已完成', target: noticeTarget({kind: 'friend-feed', charId, postId: commentPostId})},
                 }, gen);
                 if (cloud.route === 'cloud') return {warnings, message: cloud.context.message ?? ''};
             }
@@ -153,10 +164,9 @@ export async function refreshFriendFeed(user: UserProfile, globalApi: APIConfig,
             }, 0, 0, meta);
             return {warnings, message: await landFriendRefresh(data, charId, task.id, source, () => gen.commit())};
         } catch(e) {
-            if(!weibo?.attempted||gen.signal.aborted)throw e;
-            return {warnings,message:weibo.message,error:e};
+            return failed(e);
         } finally {
-            await releaseFriendRefresh(charId, task?.id, lease);
+            await releaseFriendRefresh(charId, awaitsLateFriendResult(task?.id) ? undefined : task?.id, lease);
         }
     });
 }

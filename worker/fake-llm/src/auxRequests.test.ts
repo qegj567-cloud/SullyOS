@@ -31,6 +31,11 @@ const MARKERS: Array<[AuxKind, string, string]> = [
     ['dream', 'apps/DreamTheater.tsx', '### [导演任务：梦境演出 Dream Theater]'],
     ['vision', 'utils/visionApi.ts', '请准确、具体地描述图片中实际可见的内容'],
     ['friend-feed', 'utils/friendFeedEmotion.ts', '这条动态的评论区已刷新。本轮仅一次请求'],
+    ['friend-reply', 'utils/friendFeedEmotion.ts', '本轮优先回应动态 '],
+    ['check-phone', 'apps/CheckPhone.tsx', '自己手机里的东西**——你自己的生活、社交、记录。'],
+    ['check-phone', 'apps/CheckPhone.tsx', '### [Task]'],
+    ['check-phone', 'apps/CheckPhone.tsx', '"kind": "real|npc"'],
+    ['check-phone', 'apps/CheckPhone.tsx', '禁止虚构任何 NPC'],
     ['format-fix', 'utils/chatTurnGeneration.ts', '你是私聊气泡的格式校对员'],
     ['thinking-translate', 'utils/thinkingTranslation.ts', '你是翻译器。用户提供 segments 数组'],
     ['translate', 'apps/Chat.tsx', '把以下内容翻译成中文。只输出翻译结果，不要任何解释。'],
@@ -40,9 +45,10 @@ it.each(MARKERS)('%s 的标记还在 %s 里', (_kind, file, marker) => {
     expect(repo(file)).toContain(marker);
 });
 
-it('哔哔刷新那条标记拼在模板串里，分两段核对', () => {
+it('哔哔刷新和接话的标记拼在模板串里，分两段核对', () => {
     const src = repo('utils/friendFeedEmotion.ts');
     expect(src).toContain('## 参与哔哔（${source === \'refresh\' ? \'用户主动刷新');
+    expect(src).toContain('forceJobId ? \'公开评论接话\'');
 });
 
 it('每类辅助请求都登记了至少一个标记', () => {

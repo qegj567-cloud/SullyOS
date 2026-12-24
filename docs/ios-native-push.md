@@ -26,7 +26,7 @@ iOS 安装包的主动消息通知走苹果的推送服务（APNs）。这份文
 
 **密钥对在手机上生成**，私钥只存在钥匙串里，由主 App 与通知服务扩展共享的访问组读取，属性是「首次解锁后可读、仅本机」，不随备份迁到别的设备。开了「大陆连接优化」时，订阅登记会经过官方中转，中转能看到公钥和 `auth`，但没有私钥，解不开推送内容。
 
-**推送只带显示用的精简内容**：角色名、正文（截到 2000 字节）、角色 ID、是否静音。完整消息照旧在打开 App 时从 Worker 的收件箱补收，和第三方推送走同一条路。原因有两条：APNs 单条负载上限 4KB，Web Push 的密文最大 4KB，转成 base64 后放大三分之一，装不下；经手方能拿到的密文也越少越好。角色头像不发，扩展从主 App 存在本机的小图里取（见「角色头像」）。
+**推送只带显示用的精简内容**：角色名、正文（截到 2000 字节）、角色 ID、点开后的去处（只有云端生成的完成通知有）、是否静音。完整消息照旧在打开 App 时从 Worker 的收件箱补收，和第三方推送走同一条路。原因有两条：APNs 单条负载上限 4KB，Web Push 的密文最大 4KB，转成 base64 后放大三分之一，装不下；经手方能拿到的密文也越少越好。角色头像不发，扩展从主 App 存在本机的小图里取（见「角色头像」）。
 
 **静默类推送在 Worker 那侧就不发**：`notification.show` 为 `false` / `'never'`、思考过程、工具请求这几类。带 `mutable-content` 的可见推送一定会显示出来，扩展藏不掉它（藏通知要苹果单独审批的权限）。
 
@@ -70,12 +70,12 @@ iOS 安装包的主动消息通知走苹果的推送服务（APNs）。这份文
 
 ## Worker 侧
 
-订阅地址匹配 `/apns/v1/<令牌>` 时，Worker 不发原始负载，而是先整理出精简内容（`title`、`body`、`charId`、`silent`）再按 Web Push 加密发出，静默类直接跳过。地址格式和精简内容的构造在 [`utils/amsgApnsPush.ts`](../utils/amsgApnsPush.ts)，Worker 和 App 共用。
+订阅地址匹配 `/apns/v1/<令牌>` 时，Worker 不发原始负载，而是先整理出精简内容（`title`、`body`、`charId`、`target`、`silent`）再按 Web Push 加密发出，静默类直接跳过。地址格式和精简内容的构造在 [`utils/amsgApnsPush.ts`](../utils/amsgApnsPush.ts)，Worker 和 App 共用。
 
 ## 通知服务扩展
 
 - target `NotificationService`，包名 `com.friedsully.os.NotificationService`。
-- 解密后写标题、正文，按角色分组（`threadIdentifier` = `amsg-<角色 ID>`），把角色 ID 留在通知数据里给点按跳转用，静音的去掉声音。
+- 解密后写标题、正文，按角色分组（`threadIdentifier` = `amsg-<角色 ID>`），把点按跳转要用的那一格留在通知数据的 `charId` 里（有 `target` 就放它，没有就放角色 ID），静音的去掉声音。头像和分组始终按角色 ID。
 - 还没更新的 Worker 会发来完整负载，扩展按 `contactName` / `message` / `metadata.charId` 也能读出来；超过 2900 字节的会被转发点拒收，这类消息打开 App 时从收件箱补收。Worker 会按 bundle 自动更新，这个窗口很短。
 - 代码：`ios/App/NotificationService/`（扩展本体与「解密 → 取显示字段」），`ios/App/Shared/`（解密算法、钥匙串里的密钥，后者主 App 和扩展共用），主 App 取公钥的插件是 `ios/App/App/NativePushPlugin.swift`。
 - 钥匙串共享靠两个 target 的 entitlements 都只列一个访问组 `<团队前缀>.com.friedsully.os.push`：列表第一项就是默认访问组，代码里不写访问组。
@@ -103,7 +103,7 @@ iOS 15 及以上，通知按「角色发来的消息」显示（苹果的通讯�
 - 设置里开启通知：申请通知权限 → 向 APNs 注册拿设备令牌 → 原生插件取公钥 → 订阅登记到 Worker。代码在 [`utils/iosNativePush.ts`](../utils/iosNativePush.ts)，`ActiveMsgClient` 的推送状态与订阅在 iOS 包里走它（选了第三方推送时照旧走第三方）。
 - 通知权限只在用户点开启或排任务时申请，启动时不弹。
 - 已授权时每次启动重新向 APNs 注册一次，「订阅地址 + 公钥」和上次登记的不一样才重新登记；登记失败不记，下次启动再试。平时（比如排任务前）直接用存下的令牌，不每次等 APNs；重置订阅时重新要一次令牌。
-- 收到推送（App 在前台）就去收件箱补收；点通知先补收，再打开对应角色的聊天。冷启动时界面还没挂上，这次点按由 `utils/nativeNotificationNavigation.ts` 暂存，界面挂上后再交出去。
+- 收到推送（App 在前台）就去收件箱补收；点通知先补收，再打开对应角色的聊天；完成通知打开它的[去处](./date-leave-reminder.md#完成通知的去处)。冷启动时界面还没挂上，这次点按由 `utils/nativeNotificationNavigation.ts` 暂存，界面挂上后再交出去。
 - 补收进来的消息不再排本机通知：这条已经由推送弹过一次，再排就是两条一样的；App 退到后台后网页代码不跑，本机通知也补不上推送漏掉的。前台时照常有应用内提示和未读数。
 - 推送不带正文，所以补收按第三方推送的节奏：回前台只防抖 3 秒，不套 60 秒节流，前台也定时拉收件箱（`activeMsgRuntime.ts` 的 `deliversOnlyViaOutbox`）。
 - 本机存三个键：设备令牌 `amsg2_native_apns_token_v1`、上次登记的记录 `amsg2_native_apns_synced_v1`、通知头像指纹 `amsg2_native_apns_avatars_v1`。`amsg2_native` 前缀让各用户空间共用，`amsg2_native_apns_` 前缀让备份排除，改名要保住这两个前缀。
@@ -136,5 +136,5 @@ iOS 15 及以上，通知按「角色发来的消息」显示（苹果的通讯�
 
 2026-12-01 用 Xcode 直接装到手机上的包（沙盒环境）收到了设置页的测试推送，通知上是测试正文而不是兜底文字：推送主题、沙盒密钥、扩展解密和钥匙串共享都没问题。生产环境要等 TestFlight 包。测试推送不带角色，下面几项要等角色的真实消息：
 
-- 真机上：点通知跳转、前台横幅、通知上的角色头像（含锁屏时到达的通知）。
+- 真机上：点通知跳转（含完成通知进哔哔、查手机、见面、梦境剧场、演出页和日程面板）、前台横幅、通知上的角色头像（含锁屏时到达的通知）。
 - 模拟器的 `xcrun simctl push` 不会运行通知服务扩展（社区反馈），解密只能在真机上看。

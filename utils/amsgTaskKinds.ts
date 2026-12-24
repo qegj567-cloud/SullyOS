@@ -95,7 +95,8 @@ export const classifyTaskRow = (row: {
 // ─── 一次性输入的云端抽屉 ─────────────────────────────
 
 /**
- * 后台任务的一次性输入存放的 client_state 命名空间。
+ * 后台任务的一次性输入存放的 client_state 命名空间。只剩旧格式的门牌整理（plate-consolidate）在用，随它一起删
+ * （见 memoryPalace/roomPlateCloud.ts 的 applyPlateConsolidateResult）；代跑的输入放在 amsg:cloud-gen。
  *
  * 跟角色状态（`amsg:char:<id>` 里的 fire_pack / tool_pack）分开放，因为这里的东西是
  * **一次性**的：跑完就没人再回来看，也没人回来删。worker 的 config 给这个命名空间配了

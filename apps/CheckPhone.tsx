@@ -12,8 +12,11 @@ import { safeFetchJson, extractContent, extractJson } from '../utils/safeApi';
 import { getGenerationState, runGeneration } from '../utils/generationRuns';
 import { useGeneration } from '../hooks/useGeneration';
 import { useCloudGenResume } from '../hooks/useCloudGenResume';
-import { runCloudGeneration } from '../utils/cloudGen/run';
-import { slimPhoneContacts, type CheckPhoneCloudContext } from '../utils/cloudGen/landers/checkPhone';
+import { reuseCloudGeneration, runCloudGeneration } from '../utils/cloudGen/run';
+import { cancelCloudGenJob } from '../utils/cloudGen/registry';
+import { checkPhoneSubject, dropOutdatedPhoneJobs, slimPhoneContacts, type CheckPhoneCloudContext } from '../utils/cloudGen/landers/checkPhone';
+import { noticeTarget } from '../utils/noticeTarget';
+import { getShortcutEntry } from '../utils/navigationShortcuts';
 import { landPhoneAppGeneration, syncLandedPhoneGeneration } from '../utils/phoneAppGeneration';
 import GenerationStatus from '../components/os/GenerationStatus';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
@@ -25,8 +28,8 @@ import {
 } from '../utils/relationshipChat';
 import PersonaSim, { LifeLog, generatePersonaScript, personaSimKey } from './PersonaSim';
 import type { PhoneStateStep } from '../utils/phoneGeneration';
-import { usePersonaSim, usePersonaSimDeepLink, personaSimStore } from '../utils/personaSimStore';
-import { createPersonaSimLog, getPersonaSimBeatIndex } from '../utils/personaSimLog';
+import { usePersonaSim, personaSimStore } from '../utils/personaSimStore';
+import { archivePersonaSimLog, createPersonaSimLog, getPersonaSimBeatIndex } from '../utils/personaSimLog';
 import { getLastInnerState } from '../utils/emotionApply';
 import { trackEvent } from '../utils/analytics';
 import { normalizePhoneEvidence, PHONE_EVIDENCE_UNTITLED, phoneFieldToText } from '../utils/phoneEvidence';
@@ -397,7 +400,6 @@ const CheckPhone: React.FC = () => {
 
     // 人格模拟：演出脚本在全局 store 后台生成，生成期间用户可离开查手机/切到别的 OS App
     const sim = usePersonaSim(targetChar?.id ?? '');
-    const simDeepLink = usePersonaSimDeepLink();
     const [showInner, setShowInner] = useState(false);
 
     // 当前打开的联系人对话、智能体会话、角色卡各自的生成状态；离开再回来照常显示
@@ -550,7 +552,10 @@ const CheckPhone: React.FC = () => {
     useAppShortcut(ShortcutAppID.CheckPhone, intent => {
         const target = characters.find(c => c.id === intent.characterId);
         if (!target) { setView('select'); return; }
-        handleSelectChar(target); setActiveAppId(intent.entryId || 'home');
+        // 虚构应用可能已经卸载，认不出的页面停在手机桌面
+        const page = intent.entryId ?? 'home';
+        const exists = getShortcutEntry(ShortcutAppID.CheckPhone, page) || target.phoneState?.customApps?.some(app => app.id === page);
+        handleSelectChar(target); setActiveAppId(exists ? page : 'home');
     });
 
     const handleExitPhone = () => {
@@ -773,6 +778,16 @@ const CheckPhone: React.FC = () => {
 
         const saved = await runGeneration(genKey, `正在${label}`, async gen => {
             if (!effectiveApiConfig.apiKey) throw new Error(NO_API);
+            /** 云端那份落地后，并回内存、返回给用户看的结果。 */
+            const fromCloud = async ({ message }: CheckPhoneCloudContext) => {
+                await syncLandedPhoneGeneration(targetChar.id, type);
+                return message;
+            };
+            // 排在记忆召回前面：上一份好了就用它，还在跑就接着等，这些都不用做
+            const subject = checkPhoneSubject(type, customPrompt ? { prompt: customPrompt, layout } : undefined);
+            dropOutdatedPhoneJobs(targetChar.id, type, subject);
+            const previous = await reuseCloudGeneration<CheckPhoneCloudContext>({ purpose: 'check-phone', charId: targetChar.id, subject }, gen);
+            if (previous) return fromCloud(previous);
             const snapshotAt = Date.now();
             await injectMemoryPalace(targetChar);
             const msgs = await loadCharacterContextMessages(targetChar);
@@ -899,15 +914,12 @@ ${realCharRule}
             const meta = { appId: 'checkphone', appName: '查手机', charId: targetChar.id, charName: targetChar.name, purpose: purposeLabel };
             // 交上了就等落地函数写完（cloudGen/landers/checkPhone.ts），页面关掉也不断；没交上照旧在本机生成
             const cloud = await runCloudGeneration<CheckPhoneCloudContext>({
-                purpose: 'check-phone', char: targetChar, messages, params, apiMeta: meta, snapshotAt,
+                purpose: 'check-phone', char: targetChar, subject, messages, params, apiMeta: meta, snapshotAt,
                 api: { baseUrl: effectiveApiConfig.baseUrl, apiKey: effectiveApiConfig.apiKey, model: effectiveApiConfig.model, apiType: effectiveApiConfig.apiType },
                 context: { type, logPrefix, label: `正在${label}`, ...(type === 'contacts' ? { contacts: slimPhoneContacts(targetChar.phoneState?.contacts) } : {}) } satisfies CheckPhoneCloudContext,
-                notifyCopy: { title: `${targetChar.name}的手机`, body: `「${logPrefix}」已更新` },
-            }, gen, other => (other as CheckPhoneCloudContext | null)?.type === type);
-            if (cloud.route === 'cloud') {
-                await syncLandedPhoneGeneration(targetChar.id, type);
-                return cloud.context.message;
-            }
+                notifyCopy: { title: `${targetChar.name}的手机`, body: `「${logPrefix}」已更新`, target: noticeTarget({ kind: 'check-phone', charId: targetChar.id, type }) },
+            }, gen);
+            if (cloud.route === 'cloud') return fromCloud(cloud.context);
 
             const data = await safeFetchJson(`${effectiveApiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST',
@@ -2026,48 +2038,29 @@ ${olderText}
     const runSim = async (m: 'daily' | 'event', t: string, presence: 'default' | 'light' | 'none' = 'default', tone: 'mix' | 'depressive' | 'darkhumor' | 'cute' = 'mix') => {
         if (!targetChar) return;
         if (!effectiveApiConfig.apiKey) { addToast('请先配置 API', 'error'); return; }
-        const cid = targetChar.id, cname = targetChar.name;
+        const cid = targetChar.id, cname = targetChar.name, key = personaSimKey(cid);
+        if (getGenerationState(key).status === 'running') return;
         personaSimStore.set({ status: 'loading', mode: m, theme: t, charId: cid, charName: cname });
         // 只报模式（日常/事件）这个固定枚举；主题 t 是用户自己写的文本，不上报
         trackEvent('生成人格模拟演出', { mode: m });
-        try {
-            const generated = await generatePersonaScript({
+        // 返回 null：交给云端了（或上一份还在云端跑、刚刚落地），之后的进度看代跑登记表
+        const log = await runGeneration(key, '正在编排演出', async gen => {
+            const script = await generatePersonaScript({
                 char: targetChar, userProfile, apiConfig: effectiveApiConfig as any, mode: m, theme: t, userPresence: presence, tone,
-                runLocal: task => runGeneration(personaSimKey(cid), '正在编排演出', async gen => {
-                    const script = await task(gen.signal);
-                    gen.commit();
-                    return script;
-                }),
-            });
-            if (generated === undefined) {
-                if (getGenerationState(personaSimKey(cid)).status !== 'failed') {
-                    // 用户停止：本机这一格若已让给别的角色就不动
-                    if (personaSimStore.get().charId === cid) personaSimStore.reset();
-                    return;
-                }
-                personaSimStore.set({ status: 'error', mode: m, theme: t, presence, tone, charId: cid, charName: cname });
-                // 停在演出页的在原处看原因；去了别处的在等通知，说一声
-                if (viewingRef.current.charId !== cid || viewingRef.current.appId !== 'persona') addToast(`「${cname}」的演出未能生成，可打开人格模拟查看原因`, 'error');
-                return;
-            }
-            if (!generated) {
-                // 交给云端了（或这个角色已有一份在云端跑）：进度改由代跑登记表驱动，让出本机这一格。
-                if (personaSimStore.get().charId === cid) personaSimStore.reset();
-                return;
-            }
-            const log = createPersonaSimLog(generated, m, t);
-            updateCharacter(cid, cur => ({
-                phoneState: {
-                    ...cur.phoneState, records: cur.phoneState?.records || [],
-                    simLogs: [log, ...(cur.phoneState?.simLogs || [])],
-                },
-            }));
-            personaSimStore.set({ status: 'ready', mode: m, theme: t, script: generated, logId: log.id, charId: cid, charName: cname });
-            addToast('演出已就绪', 'success');
-        } catch (e) {
-            console.error(e);
+            }, gen);
+            if (!script) { gen.continuesInCloud = true; return null; }
+            gen.commit();
+            const made = createPersonaSimLog(script, m, t);
+            return await archivePersonaSimLog(cid, made) ? made : null; // 生成期间角色已删除：不留
+        });
+        if (log) {
+            personaSimStore.set({ status: 'ready', mode: m, theme: t, script: log.script, logId: log.id, charId: cid, charName: cname });
+        } else if (getGenerationState(key).status === 'failed') {
             personaSimStore.set({ status: 'error', mode: m, theme: t, presence, tone, charId: cid, charName: cname });
-            addToast('演出生成失败，请重试', 'error');
+            // 停在演出页的在原处看原因；去了别处的在等通知，说一声
+            if (viewingRef.current.charId !== cid || viewingRef.current.appId !== 'persona') addToast(`「${cname}」的演出未能生成，可打开人格模拟查看原因`, 'error');
+        } else if (personaSimStore.get().charId === cid) {
+            personaSimStore.reset(); // 停止、交给云端：让出本机这一格。已经让给别的角色的不动
         }
     };
 
@@ -2091,19 +2084,6 @@ ${olderText}
             },
         });
     };
-
-    // 全局指示条点击后请求深链：直接进入对应角色的演出
-    useEffect(() => {
-        if (simDeepLink) {
-            const c = characters.find(x => x.id === simDeepLink);
-            if (c) {
-                setTargetChar(c);
-                setView('phone');
-                setActiveAppId('persona');
-            }
-            personaSimStore.clearDeepLink();
-        }
-    }, [simDeepLink, characters]);
 
     // ============================================================
     //  DERIVED STATS  (drive the "living" home screen)
@@ -3802,7 +3782,8 @@ ${olderText}
                     {activeAppId === 'ai_session' && renderAiSession()}
                     {activeAppId === 'persona' && targetChar && (
                         <PersonaSim key={targetChar.id} targetChar={targetChar} onExit={() => setActiveAppId('home')} openLifeLog={() => setActiveAppId('lifelog')}
-                            sim={sim} onStart={runSim} onConsumed={() => personaSimStore.consume(sim)} />
+                            sim={sim} onStart={runSim} onConsumed={() => personaSimStore.consume(sim)}
+                            onStopCloud={sim.cloud?.canStop ? () => { void cancelCloudGenJob(sim.cloud!.jobId); } : undefined} />
                     )}
                     {activeAppId === 'lifelog' && targetChar && (
                         <LifeLog targetChar={targetChar} onBack={() => setActiveAppId('home')}

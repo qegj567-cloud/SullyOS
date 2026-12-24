@@ -5,17 +5,21 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ characters: [] as any[], toast: vi.fn(), write: Promise.resolve() }));
+const mocks = vi.hoisted(() => ({ characters: [] as any[], toast: vi.fn(), closeApp: vi.fn(), active: 'c', write: Promise.resolve() }));
 vi.mock('../context/OSContext', () => ({ useOS: () => ({
-    characters: mocks.characters, characterGroups: [], activeCharacterId: 'c', setActiveCharacterId: vi.fn(),
+    characters: mocks.characters, characterGroups: [], activeCharacterId: mocks.active, setActiveCharacterId: (id: string) => { mocks.active = id; },
     apiConfig: { baseUrl: 'https://api.test', apiKey: 'k', model: 'm' }, userProfile: { name: '用户' }, theme: {},
-    addToast: mocks.toast, closeApp: vi.fn(), openApp: vi.fn(),
+    addToast: mocks.toast, closeApp: mocks.closeApp, openApp: vi.fn(),
     updateCharacter: (id: string, updates: any) => {
         mocks.characters = mocks.characters.map(c => c.id === id ? { ...c, ...(typeof updates === 'function' ? updates(c) : updates) } : c);
     },
 }) }));
 vi.mock('../apps/WorldHomeApp', () => ({ default: () => null }));
-vi.mock('../apps/DreamTheater', () => ({ default: () => null }));
+vi.mock('../apps/DreamTheater', async () => {
+    const { createElement, useState } = await import('react');
+    // 记住挂载时是谁的剧场：换了角色还留着上一位的画面就看得出来
+    return { default: ({ char, onExit }: any) => { const [first] = useState(char.name); return createElement('button', { onClick: onExit }, `${first}的梦境剧场`); } };
+});
 vi.mock('./context', () => ({ ContextBuilder: { buildCharacterRequest: async (_context: any, messages: any) => messages } }));
 vi.mock('./memoryPalace/pipeline', () => ({ injectMemoryPalace: vi.fn() }));
 vi.mock('./chatContextRange', () => ({ loadCharacterContextMessages: async () => [] }));
@@ -34,6 +38,7 @@ import { DB } from './db';
 import { getVirtualDayKey } from './localDate';
 import { nowInTimeZone } from './timezone';
 import { roomLaunch } from './roomLaunch';
+import { openNoticeTarget } from './openNotice';
 import { dismissGeneration, stopGeneration } from './generationRuns';
 
 const today = getVirtualDayKey(nowInTimeZone(undefined));
@@ -58,7 +63,7 @@ const forceRefresh = async () => {
 };
 
 beforeEach(() => {
-    vi.clearAllMocks(); dismissGeneration('room:c');
+    vi.clearAllMocks(); mocks.active = 'c'; dismissGeneration('room:c');
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -147,4 +152,26 @@ it('进屋时提示已恢复当天的房间；正在重新生成时不提示', a
     expect(restored()).toHaveLength(1);
     vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 1000);
     stopGeneration('room:c');
+});
+
+it('点梦境的完成通知：进那个角色的剧场，小屋开着别人的剧场也换过去；关掉剧场留在房间；角色不在时停在选人页', async () => {
+    mocks.characters = [{ id: 'c', name: '小明', avatar: '', roomConfig: { items: [desk] } }, { id: 'd', name: '小红', avatar: '', roomConfig: { items: [desk] } }];
+    const tapNotice = (charId: string) => act(async () => { openNoticeTarget({ kind: 'dream', charId }, () => {}); await settleTurns(20); });
+    await tapNotice('c');
+    await act(async () => { root.render(React.createElement(RoomApp)); await settleTurns(20); });
+    expect(host.textContent).toContain('小明的梦境剧场');
+    await tapNotice('d');
+    expect(host.textContent).toContain('小红的梦境剧场');
+
+    await tapNotice('gone');
+    expect(host.textContent).not.toContain('梦境剧场');
+
+    // 直接从床头梦境进来的，关掉剧场回桌面；从通知进来的留在房间
+    await act(async () => { roomLaunch.request({ charId: 'd', openDream: true }); await settleTurns(20); });
+    await click(button => button.textContent === '小红的梦境剧场');
+    expect(mocks.closeApp).toHaveBeenCalledOnce();
+    await tapNotice('d');
+    await click(button => button.textContent === '小红的梦境剧场');
+    expect(mocks.closeApp).toHaveBeenCalledOnce();
+    expect(host.textContent).not.toContain('梦境剧场');
 });

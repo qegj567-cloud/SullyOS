@@ -4,7 +4,7 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useSuspendedDate } from '../hooks/useSuspendedDate';
-import { purgeCloudGenJobsForChar, putCloudGenJob, removeCloudGenJob, updateCloudGenJob } from './cloudGen/registry';
+import { CLOUD_GEN_LOST, closeCloudGenJob, dismissCloudGenJob, markCloudGenJobFailed, purgeCloudGenJobsForChar, putCloudGenJob, updateCloudGenJob } from './cloudGen/registry';
 import { setOpenMeeting } from './dateCloudScene';
 
 vi.mock('./activeMsgClient', () => ({ ActiveMsgClient: { cancelTask: vi.fn(async () => ({})), clearClientStateValue: vi.fn(async () => {}) } }));
@@ -50,7 +50,7 @@ it('内存里已经挂着一场时不覆盖', async () => {
     await render(true);
     expect(api.suspendedDate?.encounterId).toBe('内存里的');
     // 不是还原出来的，登记表的变化与它无关
-    await act(async () => removeCloudGenJob('j'));
+    await act(async () => closeCloudGenJob('j'));
     expect(api.suspendedDate?.encounterId).toBe('内存里的');
 });
 
@@ -68,6 +68,17 @@ it('记录过期没有事件，回到前台时收掉入口', async () => {
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
     vi.useRealTimers();
     expect(api.suspendedDate).toBeNull();
+});
+
+it('判丢的失败原因已经看过：不再出现入口；之后回复到了，点完成通知仍回到那一场', async () => {
+    put();
+    markCloudGenJobFailed('j', CLOUD_GEN_LOST);
+    dismissCloudGenJob('j');
+    await render(true);
+    expect(api.suspendedDate).toBeNull();
+    await act(async () => { updateCloudGenJob('j', { status: 'landed', settledAt: Date.now(), error: undefined, seen: undefined }); });
+    await act(async () => api.openDateReply('c'));
+    expect(openedWith).toEqual(['c']);
 });
 
 it('点完成通知：数据没就绪先记着，还原之后打开一次；之后再点照样打开', async () => {
