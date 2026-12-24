@@ -1632,7 +1632,7 @@ const Settings: React.FC = () => {
                       {plan.untouched !== undefined && <p className="break-words">备份不包含当前用户「{plan.untouched}」，当前用户的数据不受影响。</p>}
                   </>}
                   <p>{'patched' in plan && plan.patched
-                      ? '仅补充空缺的图片与素材，不覆盖现有图片和文字，不新建用户。备份中有而本机没有的素材会补回，包括已删除的素材。'
+                      ? '仅补充空缺的图片与素材，不覆盖现有图片和文字，不新建用户。'
                       : '此备份由旧版本导出：同一角色的头像、立绘与装扮会替换为备份中的内容，不新建用户。'}</p>
               </div>
           ),

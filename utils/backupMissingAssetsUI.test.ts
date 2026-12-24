@@ -123,7 +123,7 @@ it('lists exactly which users a backup touches before restoring it', async () =>
     expect(media.text).toContain('将补充图片的用户：甲');
     expect(media.text).toContain('不在本机、将跳过的用户：丁');
     expect(media.text).toContain('不覆盖现有图片和文字，不新建用户');
-    expect((await ask({ kind: 'current', mode: 'media_only', patched: true }, '确认导入')).text).toContain('仅补充空缺的图片与素材，不覆盖现有图片和文字，不新建用户。备份中有而本机没有的素材会补回，包括已删除的素材。');
+    expect((await ask({ kind: 'current', mode: 'media_only', patched: true }, '确认导入')).text).toContain('仅补充空缺的图片与素材');
     expect((await ask({ kind: 'current', mode: 'media_only', patched: false }, '确认导入')).text).toContain('替换为备份中的内容');
 });
 
