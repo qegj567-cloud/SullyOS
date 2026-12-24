@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const packageHas = vi.hoisted(() => vi.fn((_feature: string) => true));
-vi.mock('../iosPackage', () => ({ IS_IOS_PACKAGE: false, packageHas }));
+vi.mock('../iosPackage', () => ({ IS_IOS_PACKAGE: false, IS_PACKAGED_APP: false, packageHas }));
 const deployment = vi.hoisted(() => ({ source: 'official' }));
 vi.mock('../amsgRelay', async (orig) => ({ ...(await orig<object>()), getRelayDeploymentSource: async () => deployment.source }));
 const globalConfig = vi.hoisted(() => ({ relayToken: '' as string | undefined }));

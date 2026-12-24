@@ -12,7 +12,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true }));
+vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true, IS_PACKAGED_APP: true }));
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 

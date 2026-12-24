@@ -3,7 +3,7 @@ import type { CharacterProfile } from '../types';
 
 const ios = vi.hoisted(() => ({ on: true }));
 const native = vi.hoisted(() => ({ readDay: vi.fn(), requestAccess: vi.fn() }));
-vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return ios.on; }, packageHas: () => !ios.on }));
+vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return ios.on; }, get IS_PACKAGED_APP() { return ios.on; }, packageHas: () => !ios.on }));
 vi.mock('@capacitor/core', async (original) => {
     const actual = await original<typeof import('@capacitor/core')>();
     return { ...actual, registerPlugin: (name: string) => name === 'AppleHealth' ? native : actual.registerPlugin(name) };

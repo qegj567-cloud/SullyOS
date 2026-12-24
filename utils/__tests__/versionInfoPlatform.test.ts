@@ -10,7 +10,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const querySwVersion = vi.fn(async () => '2.3.0');
 const trackEvent = vi.fn();
 
-vi.mock('../iosPackage', () => ({ IS_IOS_PACKAGE: true }));
+vi.mock('../iosPackage', () => ({ IS_IOS_PACKAGE: true, IS_PACKAGED_APP: true }));
 vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => true, getPlatform: () => 'ios' } }));
 vi.mock('@capacitor/app', () => ({ App: { getInfo: async () => ({ version: '1.0', build: '7' }) } }));
 vi.mock('../swVersion', () => ({ querySwVersion }));

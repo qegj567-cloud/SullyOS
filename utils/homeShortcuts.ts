@@ -1,4 +1,4 @@
-import {DEV_ONLY_APP_IDS, INSTALLED_APPS, isAppInPackage} from '../constants';
+import {DEV_ONLY_APP_IDS, INSTALLED_APPS} from '../constants';
 import {AppID, type OSTheme} from '../types';
 
 type HomeShortcuts = NonNullable<OSTheme['homeShortcuts']>;
@@ -38,7 +38,7 @@ const defaults: Record<ShortcutSkin, Record<string, AppID>> = {
 };
 
 export const homeShortcutApps = INSTALLED_APPS.filter(app =>
-  app.id !== AppID.Launcher && !DEV_ONLY_APP_IDS.has(app.id) && isAppInPackage(app.id));
+  app.id !== AppID.Launcher && !DEV_ONLY_APP_IDS.has(app.id));
 export const homeShortcutById = new Map(homeShortcutApps.map(app => [app.id, app]));
 
 export function isShortcutSkin(skin: OSTheme['skin']): skin is ShortcutSkin {
