@@ -83,7 +83,7 @@ dialog.k-photo {
 @media(max-height: 620px) and (orientation:portrait) {
     .k-photo-paper { max-width: 41dvh; }
     .k-photo-grid { gap:4px; }
-    .k-photo-grid button { min-height: 34px; font-size: 11px; }
+    .k-photo-grid button { min-height: 34px; font-size: 12px; }
     .k-photo-panel:has(.k-photo-grid button:nth-child(7)) p { display:none; }
 }
 @media(max-height: 520px) and (orientation:landscape) {
