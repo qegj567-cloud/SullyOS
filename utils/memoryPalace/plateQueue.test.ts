@@ -260,6 +260,15 @@ describe('排队', () => {
         expect(prompt(2)).toContain('总结-c');
     });
 
+    it('模型明确回了空数组：没有可写的，门牌不动、不算失败，排队的接着走', async () => {
+        await settleBox(await summary('a'));
+        await settleBox(await summary('b'));
+        await reply(0, '[]');
+        expect(await plate('bedroom')).toEqual([]);
+        expect(isCloudGenJobClosed(jobId(0))).toBe(true);
+        await vi.waitFor(() => expect(h.schedule).toHaveBeenCalledTimes(2));
+    });
+
     it('队里的全量整理正在本机做，又来了一次全量：另排一份，不并进已经读过库的那份', async () => {
         await settleBox(await summary('a'));
         await consolidate({}, 100);
