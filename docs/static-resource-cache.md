@@ -28,7 +28,7 @@
 
 ### 聊天美化的首次渲染
 
-聊天和群聊模块携带预编译的基础 utility 样式（`components/chat/chatRuntime.generated.css`），不用在 DOM 出现后等浏览器 Tailwind 编译才能得到输入栏、滚动区和按钮布局。它内嵌在聊天代码中，首次渲染时插入，不增加独立 CSS 下载请求，也不属于桌面预缓存和首屏静态依赖；不带全局 preflight，仍保留运行时生成其他动态类名。`pnpm build:chat-preview` 同时生成预览和聊天运行样式，发布构建也执行此步骤。
+聊天和群聊模块携带预编译的基础 utility 样式（`components/chat/chatRuntime.generated.css`），不用在 DOM 出现后等浏览器 Tailwind 编译才能得到输入栏、滚动区和按钮布局。它内嵌在聊天代码中，首次渲染时插到 `<head>` 最前面（和其他样式的先后见 [`chat-decoration.md`](./chat-decoration.md#样式的先后)），不增加独立 CSS 下载请求，也不属于桌面预缓存和首屏静态依赖；不带全局 preflight，仍保留运行时生成其他动态类名。`pnpm build:chat-preview` 同时生成预览和聊天运行样式，发布构建也执行此步骤。
 
 美化中的本地图片最多 4 路读取。`BlobRefStyle` 只通过 CSSOM 替换图片属性中的 blobref URL，保留字体声明、布局规则和 !important；不再因图片读取完成而重写整个 style 文本。隔离 Edge 对照验证：旧实现会将已加载字体对象重建为 unloaded，新实现保持同一个 loaded 对象；该实验两种实现均只发起一次字体请求，不能据此声称每次都会重复下载字体。返回、换 CSS 和延迟读取结束后的 URL 仍按消费方释放，不改保存或导出内容。
 
