@@ -1811,6 +1811,61 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("至少填写一个开关", text)
         self.assertEqual(self.review_seen, [])
 
+    def test_market_post_marks_apps_the_stable_release_cannot_install(self):
+        newer = {**self.lookup_row(), "api": 3}
+        self.assertNotIn("canary", self.relay.market_post(newer))  # 从没读到过正式版的接口版本：不注明
+        self.relay.stable_api = 2
+        self.assertIn("仅 canary 测试版可用，正式版暂不支持", self.relay.market_post(newer))
+        for api in (2, None):  # None：审核 Worker 还没补上接口版本的旧登记
+            self.assertNotIn("canary", self.relay.market_post({**self.lookup_row(), "api": api}))
+        self.assertNotIn("canary", self.relay.market_post(self.lookup_row()))
+
+    async def sync_api(self, source, fail=None):
+        """假的 GitHub 回 source（None 为 404），跑一次同步，返回发给 Discord 的请求。"""
+        async def on_interaction(_it):
+            await self.relay.sync_stable_api()
+        github = FakeResp(404 if source is None else 200, None)
+        github.text = mock.AsyncMock(return_value=source or "")
+        with mock.patch.object(self.relay.direct, "get", return_value=github) as get, \
+                mock.patch.object(self.relay, "on_interaction", on_interaction), \
+                mock.patch.object(R, "REVIEW_FOLLOWUP_GAP", 0):
+            calls = await self.fire({}, fail)
+        get.assert_called_once_with(R.STABLE_API_URL)
+        return calls
+
+    async def test_stable_api_change_refreshes_affected_posts_once(self):
+        line = "// 说明\nexport const CUSTOM_APP_API_VERSION = %s;\n"
+        first_post = ("PATCH", "/channels/777/messages/777")
+        row = {**self.lookup_row(post=f"https://discord.com/channels/{GUILD}/777"), "api": 4}
+        self.review_routes["/admin/lookup"] = (200, {"results": [row]})
+        asked = lambda: [s["query"]["apiAbove"] for s in self.review_seen if "apiAbove" in s["query"]]
+
+        calls = await self.sync_api(line % 2)  # 第一次读到：已有的帖子补上标注，图不动
+        edit = next(c for c in calls if c[:2] == first_post)
+        self.assertIn("仅 canary 测试版可用", edit[2]["content"])
+        self.assertNotIn("attachments", edit[2])
+        self.assertEqual(await self.sync_api(line % 2), [])  # 没变就不动
+        for broken in (None, "export const RENAMED = 4;"):  # 读不到、写法变了：沿用原来的
+            self.assertEqual(await self.sync_api(broken), [])
+            self.assertEqual(self.relay.stable_api, 2)
+        self.assertEqual(asked(), ["2"])
+
+        self.review_routes["/admin/lookup"] = (500, {})  # 升到 4 时审核 Worker 正好查不了：下次再来
+        self.assertEqual(await self.sync_api(line % 4), [])
+        self.assertEqual(self.relay.refreshed_stable_api(), 2)
+        self.review_routes["/admin/lookup"] = (200, {"results": [row]})
+        calls = await self.sync_api(line % 4)
+        self.assertNotIn("canary", next(c for c in calls if c[:2] == first_post)[2]["content"])
+        self.assertEqual(asked(), ["2", "2", "2"])  # 按变化前的版本查，标注要去掉的才找得到
+        self.assertEqual(self.relay.refreshed_stable_api(), 4)
+
+    async def test_stable_api_refresh_does_not_loop_on_deleted_post(self):
+        row = {**self.lookup_row(post=f"https://discord.com/channels/{GUILD}/777"), "api": 4}
+        self.review_routes["/admin/lookup"] = (200, {"results": [row]})
+        source = "export const CUSTOM_APP_API_VERSION = 2;"
+        self.assertTrue(await self.sync_api(source, fail={("PATCH", "/channels/777/messages/777"): 404}))
+        self.assertEqual(await self.sync_api(source), [])
+
     async def test_flags_command_only_changes_given_switches_and_edits_post(self):
         post = f"https://discord.com/channels/{GUILD}/777"
 

@@ -628,8 +628,8 @@ async function approvePackage(body: Record<string, unknown>, review: Review, fla
     const statements = [
         env.DB.prepare(`
             INSERT INTO apps (fingerprint, app_id, name, version, author, description, code_sha256, zip_bytes, status,
-                              author_discord_id, reviewer_discord_id, approved_at, content_flags, permissions, required_permissions, update_notes)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'reviewed', ?, ?, ?, ?, ?, ?, ?)
+                              author_discord_id, reviewer_discord_id, approved_at, content_flags, permissions, required_permissions, update_notes, api)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'reviewed', ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (fingerprint) DO UPDATE SET
                 status = 'reviewed', revoke_reason = NULL, revoker_discord_id = NULL, revoked_at = NULL, deleted_at = NULL,
                 zip_bytes = excluded.zip_bytes,
@@ -640,11 +640,12 @@ async function approvePackage(body: Record<string, unknown>, review: Review, fla
                 approved_at = excluded.approved_at,
                 permissions = excluded.permissions,
                 required_permissions = excluded.required_permissions,
-                update_notes = COALESCE(excluded.update_notes, apps.update_notes)
+                update_notes = COALESCE(excluded.update_notes, apps.update_notes),
+                api = excluded.api
         `).bind(fingerprint, manifest.id, manifest.name, manifest.version, manifest.author, manifest.description,
             codeSha256, downloaded.byteLength, authorId, reviewerId, Date.now(), JSON.stringify(flags),
             JSON.stringify(manifest.permissions), JSON.stringify(manifest.requiredPermissions ?? []),
-            submission.notes?.replace(BIDI_CONTROLS, '') || null, crossed ? 1 : 0),
+            submission.notes?.replace(BIDI_CONTROLS, '') || null, manifest.api, crossed ? 1 : 0),
         // 没附图就沿用这组原有的
         ...(shots.length > 0 ? replaceScreenshots(env.DB, submission, shots) : []),
         env.DB.prepare(`${ADD_AUTHORS} WHERE fingerprint = ? GROUP BY author_discord_id`).bind(fingerprint),
@@ -829,7 +830,7 @@ async function handleSetAutoPublish(request: Request, env: Env): Promise<Respons
 const BACKFILL_PAGE = 3;
 
 /**
- * 给旧版本补上后来才开始存的东西：图标，和目录里的权限清单、作者编号。一次看几个过审版本，
+ * 给旧版本补上后来才开始存的东西：图标、接口版本，和目录里的权限清单、作者编号。一次看几个过审版本，
  * 都有的跳过；回 next 时带着它再调一次，next 为 null 就扫完了。
  * 重复跑没有副作用。
  */
@@ -837,24 +838,24 @@ async function handleBackfill(request: Request, env: Env): Promise<Response> {
     const body = await readJson(request);
     const after = body.after === undefined || body.after === null ? '' : fingerprintOf(body.after);
     const { results } = await env.DB.prepare(`
-        SELECT fingerprint, permissions FROM apps WHERE status = 'reviewed' AND fingerprint > ? ORDER BY fingerprint LIMIT ${BACKFILL_PAGE}
-    `).bind(after).all<{ fingerprint: string; permissions: string | null }>();
+        SELECT fingerprint, permissions, api FROM apps WHERE status = 'reviewed' AND fingerprint > ? ORDER BY fingerprint LIMIT ${BACKFILL_PAGE}
+    `).bind(after).all<{ fingerprint: string; permissions: string | null; api: number | null }>();
     let stored = 0;
-    let permissions = 0;
+    let details = 0;
     const failed: string[] = [];
     for (const row of results) {
         const { fingerprint } = row;
         const hasIcon = Boolean(await env.PACKAGES.head(iconKey(fingerprint)));
-        if (hasIcon && row.permissions !== null) continue;
+        if (hasIcon && row.permissions !== null && row.api !== null) continue;
         const object = await env.PACKAGES.get(packageKey(fingerprint));
         try {
             if (!object) throw new Error('missing package');
             const pkg = await readCustomAppPackage(await new Response(object.body).blob());
             if (!hasIcon && await storeIcon(env, fingerprint, pkg)) stored++;
-            if (row.permissions === null) {
-                await env.DB.prepare('UPDATE apps SET permissions = ?, required_permissions = ? WHERE fingerprint = ?')
-                    .bind(JSON.stringify(pkg.manifest.permissions), JSON.stringify(pkg.manifest.requiredPermissions ?? []), fingerprint).run();
-                permissions++;
+            if (row.permissions === null || row.api === null) {
+                await env.DB.prepare('UPDATE apps SET permissions = ?, required_permissions = ?, api = ? WHERE fingerprint = ?')
+                    .bind(JSON.stringify(pkg.manifest.permissions), JSON.stringify(pkg.manifest.requiredPermissions ?? []), pkg.manifest.api, fingerprint).run();
+                details++;
             }
         } catch {
             failed.push(fingerprint);
@@ -862,7 +863,7 @@ async function handleBackfill(request: Request, env: Env): Promise<Response> {
     }
     const next = results.length === BACKFILL_PAGE ? results[results.length - 1].fingerprint : null;
     await env.DB.batch([env.DB.prepare(`${ADD_AUTHORS} WHERE author_discord_id IS NOT NULL GROUP BY author_discord_id`), rebuildCatalog(env.DB)]);
-    return json(200, { checked: results.length, stored, permissions, failed, next });
+    return json(200, { checked: results.length, stored, details, failed, next });
 }
 
 /** Discord 帖子地址：服务器 ID / 频道（帖子）ID，可再带一段消息 ID。 */
@@ -1102,11 +1103,13 @@ async function handleDeleteApp(request: Request, env: Env): Promise<Response> {
 
 /**
  * 按指纹、代码指纹或 app id 查（q）；按论坛帖子地址查（post，作者在帖子里用命令时找是哪个 App）；
- * 或者列一个作者名下的 App（author，管理面板用）：每个只回最新版本，作者自己删掉的不列，最多 25 个（Discord 下拉框的上限）。
+ * 或者列一个作者名下的 App（author，管理面板用）：每个只回最新版本，作者自己删掉的不列，最多 25 个（Discord 下拉框的上限）；
+ * 或者列接口版本高于某个数、发过论坛帖子的 App（apiAbove，机器人刷新帖子上的版本要求用）：每个 App 只回其中最新的一版。
  */
 async function handleLookup(url: URL, env: Env): Promise<Response> {
     const post = url.searchParams.get('post');
     const author = url.searchParams.get('author');
+    const apiAbove = url.searchParams.get('apiAbove');
     let limit = 20;
     let where = 'fingerprint = ?1 OR code_sha256 = ?1 OR app_id = ?1';
     let arg: string;
@@ -1120,13 +1123,23 @@ async function handleLookup(url: URL, env: Env): Promise<Response> {
             ORDER BY latest.approved_at DESC, latest.fingerprint LIMIT 1)`;
         arg = discordId(author);
         limit = 25;
+    } else if (apiAbove !== null) {
+        if (!/^[0-9]{1,6}$/.test(apiAbove)) throw new BadRequest('apiAbove 应是整数');
+        // 参数是文本，要转成整数再比
+        const affected = (alias: string) => `${alias}.api > CAST(?1 AS INTEGER) AND ${alias}.status = 'reviewed' AND ${alias}.post_url IS NOT NULL`;
+        where = `${affected('apps')} AND fingerprint = (
+            SELECT latest.fingerprint FROM apps latest
+            WHERE latest.app_id = apps.app_id AND latest.author_discord_id = apps.author_discord_id AND ${affected('latest')}
+            ORDER BY latest.approved_at DESC, latest.fingerprint LIMIT 1)`;
+        arg = apiAbove;
+        limit = 1000;
     } else {
         arg = (url.searchParams.get('q') ?? '').trim().toLowerCase();
         // 指纹和代码 SHA-256 都是 64 位十六进制，app id 另有格式；别的一律不查
         if (!FINGERPRINT_PATTERN.test(arg) && !APP_ID.test(arg)) throw new BadRequest('q 应是指纹、代码 SHA-256 或 app id');
     }
     const { results } = await env.DB.prepare(`
-        SELECT fingerprint, app_id AS appId, name, version, author, ${effectiveDescription('apps')} AS description, code_sha256 AS codeSha256, zip_bytes AS zipBytes,
+        SELECT fingerprint, app_id AS appId, name, version, author, ${effectiveDescription('apps')} AS description, code_sha256 AS codeSha256, zip_bytes AS zipBytes, api,
                status, content_flags AS contentFlags, revoke_reason AS revokeReason, post_url AS postUrl, author_discord_id AS authorDiscordId,
                reviewer_discord_id AS reviewerDiscordId, revoker_discord_id AS revokerDiscordId,
                ${PUBLIC_LISTING} AS publicListing, ${unlistedReason('apps')} AS unlistedReason, ${AUTO_PUBLISH} AS autoPublish,

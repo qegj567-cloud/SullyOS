@@ -141,6 +141,11 @@ CONTENT_FLAGS = {"adult": "成人 / 暴露", "gore": "血腥 / 猎奇", "sensiti
 # /应用标记 的开关名 → 标签代号
 FLAG_OPTIONS = {"成人暴露": "adult", "血腥猎奇": "gore", "其他敏感": "sensitive"}
 FLAGGED_PLATFORMS = "仅网页版与安卓版可用，iOS 测试版不可安装"
+# 正式版支持到的接口版本，每小时从 master 的源码里读。过审的包 api 比它高时只有 canary 装得上，论坛帖子据此注明。
+# 文件位置和常量写法由 utils/amsgRelay.test.ts 对照，说明见 docs/amsg2-relay.md「仅 canary 可用的标注」
+STABLE_API_URL = "https://raw.githubusercontent.com/qegj567-cloud/SullyOS/master/utils/customApps/limits.ts"
+STABLE_API_RE = re.compile(r"^export const CUSTOM_APP_API_VERSION = (\d+);", re.M)
+CANARY_ONLY_TEXT = "版本要求：目前仅 canary 测试版可用，正式版暂不支持"
 # 审核消息里列权限、快捷方式的场合和写入目标用的短名，代号与 utils/customApps/types.ts 的 CUSTOM_APP_PERMISSIONS、
 # CUSTOM_APP_SHORTCUT_SCENES、CUSTOM_APP_WRITE_TARGETS 对应；不认得的代号原样显示
 PERMISSION_LABELS = {"characters": "角色资料", "user.profile": "用户资料", "chat.read": "读取聊天", "memory.recall": "读取记忆",
@@ -254,7 +259,7 @@ REVIEW_SHOT_TYPES = [".png", ".jpg", ".jpeg", ".webp"]
 REVIEW_SHOT_OPTIONS = ("截图1", "截图2", "截图3", "截图4")
 SHA256_RE = re.compile(r"[0-9a-f]{64}")
 APP_ID_HINT = "标识仅支持 3–64 位小写字母、数字、点和横线，须与 manifest.json 中的 id 一致。"
-# 按作者撤销后在后台连发论坛说明，两条之间隔这么久，免得撞 Discord 的频率限制
+# 按作者撤销后在后台连发论坛说明、正式版接口版本变了连改帖子首楼，两条之间隔这么久，免得撞 Discord 的频率限制
 REVIEW_FOLLOWUP_GAP = 1.0
 # 和审核 Worker、manifest 校验的 app id 格式相同
 APP_ID_RE = re.compile(r"[a-z0-9][a-z0-9.-]{2,63}")
@@ -637,7 +642,10 @@ class Relay:
                 user_id TEXT NOT NULL, day TEXT NOT NULL, up INTEGER NOT NULL, down INTEGER NOT NULL,
                 requests INTEGER NOT NULL, PRIMARY KEY(user_id, day));
             CREATE TABLE IF NOT EXISTS banned(user_id TEXT PRIMARY KEY);
+            CREATE TABLE IF NOT EXISTS stable_api(id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL);
         """)
+        # 正式版的接口版本。库里存的是帖子已经按它刷新过的那个；从没读到过时是 None，帖子不注明
+        self.stable_api: int | None = self.refreshed_stable_api()
         # 当天其他联网功能的总流量，放内存里免得每个请求都扫表；重启时从表里接着算
         self.proxy_day = today().isoformat()
         self.proxy_bytes = self.db.execute(
@@ -2276,6 +2284,37 @@ class Relay:
             done += status < 300
         return done, len(latest)
 
+    def refreshed_stable_api(self) -> int | None:
+        row = self.db.execute("SELECT version FROM stable_api").fetchone()
+        return row[0] if row else None
+
+    async def sync_stable_api(self):
+        """读正式版的接口版本，变了就把受影响的帖子首楼重拼一遍。读不到时沿用原来的。
+        全部走完才记下「已按它刷新」，中途断网、重启或审核 Worker 查不了，下一次从头再来；个别帖子改不成（比如被删了）只记日志。"""
+        async with self.direct.get(STABLE_API_URL) as r:
+            found = STABLE_API_RE.search(await r.text()) if r.status == 200 else None
+            if not found:
+                log.error("stable api version unreadable: HTTP %s%s", r.status,
+                          ", constant not found" if r.status == 200 else "")
+                return
+        self.stable_api, refreshed = int(found[1]), self.refreshed_stable_api()
+        if self.stable_api == refreshed or not self.review_configured():
+            return
+        lowest = self.stable_api if refreshed is None else min(self.stable_api, refreshed)
+        rows = await self.lookup_rows(str(lowest), "apiAbove")
+        if rows is None:
+            log.error("stable api changed but posts lookup failed, retrying next hour")
+            return
+        failed = 0
+        for row in rows:
+            done, total = await self.refresh_first_posts(row, None)
+            failed += total - done
+            await asyncio.sleep(REVIEW_FOLLOWUP_GAP)
+        if failed:
+            log.warning("stable api refresh: %s posts not updated", failed)
+        self.db.execute("INSERT INTO stable_api(id, version) VALUES(1, ?) "
+                        "ON CONFLICT(id) DO UPDATE SET version=excluded.version", (self.stable_api,))
+
     async def notify_dm_failed(self, message_id: str, author_id: str, title: str):
         """私聊发不出去（作者关了私信）：在审核频道回复那条送审，让审核人另行通知。登记照常算数。"""
         await self.bot_api("POST", f"/channels/{self.app_review_channel_id}/messages", "review note", json={
@@ -2374,6 +2413,9 @@ class Relay:
         flags = normalize_flags(row.get("contentFlags"))
         if flags:
             lines.append(f"内容提示：{flags_text(flags)}（仅网页版与安卓版可用）")
+        # 审核 Worker 还没补上接口版本的旧登记是空的，不注明
+        if self.stable_api is not None and (row.get("api") or 0) > self.stable_api:
+            lines.append(CANARY_ONLY_TEXT)
         if other:
             lines.append(self.pointer_line(other))
         lines.append(f"作者：{mention(row.get('authorDiscordId'))}")
@@ -2385,7 +2427,7 @@ class Relay:
         return "\n".join(lines)
 
     async def lookup_rows(self, q: str, key: str = "q") -> list | None:
-        """key 为 "post" 时按论坛帖子地址查。"""
+        """key 为 "post" 时按论坛帖子地址查，为 "apiAbove" 时查接口版本比它高、发过帖子的 App。"""
         status, result = await self.call_review("GET", "/admin/lookup", params={key: q})
         rows = result.get("results") if status == 200 and isinstance(result, dict) else None
         return rows if isinstance(rows, list) else None
@@ -2984,6 +3026,10 @@ class Relay:
                 self.prune()
             except Exception as e:
                 log.error("prune failed: %s", type(e).__name__)
+            try:
+                await self.sync_stable_api()
+            except Exception as e:
+                log.error("stable api sync failed: %s", type(e).__name__)
             await asyncio.sleep(3600)
 
 

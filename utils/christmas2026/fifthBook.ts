@@ -64,7 +64,7 @@ export const makeNight = (lane:string,online:boolean,memory:boolean):Night => ({
     visited:[],items:{},shops:{},gift:'',ornament:seals[Math.floor(Math.random()*seals.length)],drawing:[],
 });
 export const openMarketNight = (lane:string):Night => ({...makeNight(lane,true,true),sharedContext:true});
-const text = (s:unknown,len:number) => typeof s==='string' && s.length<=len;
+const text = (s:unknown,len=Infinity) => typeof s==='string' && s.length<=len;
 const slots = (a:unknown,limit:number) => Array.isArray(a) && a.length<=limit && new Set(a).size===a.length &&
     a.every(n=>Number.isInteger(n) && n>=1 && n<=limit);
 function validNight(t:Night,lane:string):boolean {
@@ -80,11 +80,11 @@ function validNight(t:Night,lane:string):boolean {
         && (t.sharedContext===undefined || t.sharedContext===true && t.memory && t.schedule===4)
         && (t.retryCount===undefined || Number.isSafeInteger(t.retryCount)&&t.retryCount>=0)
         && [t.lamp,t.cafe].every(x=>x===undefined||!!exchangeOf(x))
-        && (!t.parcel || text(t.parcel.present,72)&&text(t.parcel.reaction,600))
+        && (!t.parcel || text(t.parcel.present)&&text(t.parcel.reaction))
         && (t.sent === undefined || typeof t.sent === 'boolean')
         && (t.exchanged === undefined || typeof t.exchanged === 'boolean') && validFaces(t.faces)
-        && [t.opening,t.greeting,t.giftReply].every(x=>x===undefined||text(x,400))
-        && (t.banter===undefined || Array.isArray(t.banter)&&t.banter.length<=5&&t.banter.every(x=>text(x,90)))
+        && [t.opening,t.greeting,t.giftReply].every(x=>x===undefined||text(x))
+        && (t.banter===undefined || Array.isArray(t.banter)&&t.banter.length<=5&&t.banter.every(x=>text(x)))
         && (t.chats===undefined || !!t.chats && typeof t.chats==='object' && !Array.isArray(t.chats)
             && Object.entries(t.chats).every(([k,v])=>places.includes(k as Place)&&exchangeOf(v)))
         && (t.jokes===undefined || !!t.jokes && typeof t.jokes==='object' && !Array.isArray(t.jokes)
@@ -99,7 +99,7 @@ function validNight(t:Night,lane:string):boolean {
         && Array.isArray(t.visited) && t.visited.length<=5 && new Set(t.visited).size===t.visited.length
         && !!t.shops && typeof t.shops==='object' && !Array.isArray(t.shops)
         && !!t.items && typeof t.items==='object' && !Array.isArray(t.items)
-        && t.visited.every(p=>places.includes(p) && !!t.shops[p] && text(t.items[p],240))
+        && t.visited.every(p=>places.includes(p) && !!t.shops[p] && text(t.items[p]))
         && Object.keys(t.items).every(k=>t.visited.includes(k as Place))
         && Object.keys(t.shops).every(k=>places.includes(k as Place) && !!parseShop(k as Place,t.shops[k as Place]))
         && text(t.gift,90) && text(t.ornament,20) && isDrawing(t.drawing);
