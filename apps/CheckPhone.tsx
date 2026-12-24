@@ -756,7 +756,6 @@ const CheckPhone: React.FC = () => {
         setNewAppLayout('generic');
         setPage(1);
         addToast(`已${editingAppId ? '保存' : '添加'} ${newAppName}`, 'success');
-        if (!editingAppId) trackEvent('安装自定义 App', { layout: newAppLayout });
     };
 
     // --- Core Generation Logic ---
