@@ -41,3 +41,53 @@ it('剧情放映厅和群聊列表：用户自写过顶栏、底栏样式时不�
     expect(group).toContain("const ownListHeader = !systemCssRejected && systemCss.includes('.sully-group-list-header');");
     expect(group).toContain(`<div data-sully-own-chrome={ownListHeader ? '' : undefined} className="sully-group-list `);
 });
+
+it('520 结束页的内容放在可滚动的一层里，横屏够得到底部的「回到日常」', () => {
+    const source = read('components/Like520Event.tsx'), done = source.slice(source.indexOf('const DoneView'));
+    expect(done).toMatch(/<div className="absolute inset-0 overflow-y-auto">\s*<div className="[^"]*min-h-full[^"]*"[^>]*l520-done-fadein/);
+});
+
+it('笔友会书架的行高按内容定，卡片底部的「编辑设定」不被裁掉', () => {
+    const grid = read('apps/NovelApp.tsx').match(/<div className="([^"]*)">\s*\{novels\.map/)?.[1].split(' ');
+    expect(grid).toEqual(expect.arrayContaining(['grid', 'auto-rows-max', 'overflow-y-auto']));
+});
+
+it('陪伴桌面没设形象时，横屏把标题和「导入模型」排在底栏上方', () => {
+    // 类名写在舞台组件里、规则写在桌面组件里，改一边会让另一边静默失效
+    expect(read('components/call/VRMVideoCallStage.tsx')).toMatch(/rolePlacement \? '[^']*' : 'companion-empty-stage justify-center'/);
+    const home = read('components/os/CompanionHome.tsx');
+    expect(home).toMatch(/html\[data-sully-short\] \[data-companion-frame\] \.companion-empty-stage \{ justify-content:flex-end; padding-bottom:/);
+    expect(home).toMatch(/html\[data-sully-short\] \[data-companion-frame\]:not\(\[data-companion-frame='tech'\]\) \.companion-empty-stage \{ padding-bottom:/);
+});
+
+it('首次引导里的向量记忆配置页也让开左右刘海', () => {
+    expect(read('apps/MemoryPalaceApp.tsx')).toMatch(/data-guide=\{guideSetup \? 'memory-apis' : undefined\} style=\{\{ \.\.\.safeSidePad\(16\),/);
+});
+
+it('应用管理详情页的弹层在带间距的滚动区外面，遮罩顶部不露出一条', () => {
+    const source = read('apps/AppManagerApp.tsx'), detail = source.slice(source.indexOf('const DetailPage'));
+    const body = detail.slice(detail.indexOf('overflow-y-auto p-4 space-y-3'), detail.indexOf('\n    </div>\n'));
+    expect(body).toContain('>举报</button>');
+    expect(body).not.toMatch(/\{confirmDialog\}|<Modal|<CustomAppReportPanel/);
+});
+
+it('存钱罐深底顶栏用白色状态栏字，料理台浅底不用', () => {
+    expect(read('apps/BankApp.tsx')).toContain("data-statusbar-tone={studio?.posterTheme === 'band' || (studio?.posterTheme === 'felt' && activeTab !== 'studio') ? 'light' : undefined}");
+});
+
+it('哔哔二级页的顶栏规则不按 span 写颜色，铃铛上的未读数字保持白色', () => {
+    expect(read('apps/friendFeed.css')).not.toMatch(/\.friend-feed-header\s+span\b/);
+});
+
+it('私聊页并列挂着的组件不共用同一个 key', () => {
+    const chat = read('apps/Chat.tsx'), keyOf = (name: string) => chat.match(new RegExp(`<${name}\\s+key=\\{(.+)\\}\\n?`))?.[1];
+    expect(keyOf('ThinkingChainSettingsModal')).toBeTruthy();
+    expect(keyOf('MemoryRepairPortal')).toBeTruthy();
+    expect(keyOf('ThinkingChainSettingsModal')).not.toBe(keyOf('MemoryRepairPortal'));
+});
+
+it('查手机子页顶栏右侧按文字宽度撑开，「编辑」不折成两行', () => {
+    const slot = read('apps/CheckPhone.tsx').match(/<div className="([^"]*)">\{right\}<\/div>/)?.[1].split(' ');
+    expect(slot).toEqual(expect.arrayContaining(['min-w-9', 'shrink-0']));
+    expect(slot).not.toContain('w-9');
+});
