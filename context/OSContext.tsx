@@ -66,7 +66,7 @@ import { buildMalformedImageDiagnostics, extractImagesInPlace, deepCloneForExpor
 import { isBlobRef, getBlobForRef, restoreBlobRef, migrateDataUrlToRef, migrateAppearancePresetBlobRefs, migrateThemeWidgetImages, stripInlineThemeWidgetImages, migrateChatThemeBlobRefs, resolveBlobRefsDeep, resolveRefToDataUrl, BLOBREF_PREFIX, deleteBlobRefIfUnreferenced } from '../utils/blobRef';
 import { resolveBlobRefsInRequestBody } from '../utils/apiBlobRefs';
 import { applyLocalImagePatches, createPatchReport, imagePatch, isImagePatchStore, localImagePatches, logPatchReport } from '../utils/backupImagePatch';
-import { isPatchedAsset, isSettingsAsset } from '../utils/backupMediaAssets';
+import { isSettingsAsset, isTextAsset, mayBeTextAsset } from '../utils/backupMediaAssets';
 import { indexSizeMatches } from '../utils/blobBytes';
 import { planSpaceRestore, spaceAfterRestore, type BackupRestorePlan } from '../utils/backupRestorePlan';
 import { createRestoreImageCache, collectBlobRefs, writeBlobsToZip, readBlobsIndex, restoreBlobsFromZip, restoreAssetFilesInPlace } from '../utils/backupBlobs';
@@ -5330,14 +5330,20 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           const patchWriter = mode === 'media_only' ? createV2ArrayFieldWriter(zip, 'imagePatches', {
               limits: { maxLen: 4 * 1024 * 1024, maxItems: 1000, hardMaxLen: 256 * 1024 * 1024 }, onSerialized: collectSerialized,
           }) : undefined;
+          // 文字备份：assets 表里没有专门字段的文字记录单独成一项。旧版本读到不认识的编号会拒绝活动记录那一项，不能混在一起。
+          const textAssetWriter = mode === 'text_only' ? createV2ArrayFieldWriter(zip, 'textAssets', {
+              limits: { maxLen: 4 * 1024 * 1024, maxItems: 1000, hardMaxLen: 256 * 1024 * 1024 },
+          }) : undefined;
+          const isOtherTextAsset = (row: any) => isTextAsset(row) && !isActivityTextAsset(row.id) && !isSettingsAsset(row.id)
+              && row.id !== HELP_HISTORY_KEY && row.id !== 'content_favorites_index_v1';
           const patchKeyPath = (database: IDBDatabase, table: string) => database.transaction(table).objectStore(table).keyPath;
           const addImagePatch = (storeName: string, keyPath: string | string[] | null, item: any) => {
-              // assets 表里属于记录和设置的行，文字包经各自的字段带走；其余素材由媒体包整行带走。
+              // assets 表里只收文字包会带走的行，其余由媒体包整行带走。
               if (storeName === 'assets') {
-                  if (!isPatchedAsset(item?.id)) return;
+                  if (!isTextAsset(item)) return;
                   item = withoutPetObservation(item);
               }
-              const patch = imagePatch(storeName, keyPath, item, collectSerialized);
+              const patch = imagePatch(storeName, keyPath, item, collectSerialized, false);
               if (patch) patchWriter!.appendSync([processObject(patch, `${storeName}(id=${String(patch.key).slice(0, 80)})`)]);
           };
           if (patchWriter) {
@@ -5368,7 +5374,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               if (mode === 'media_only' && id === 'ls_mirror_v1') return false;
               if (mode === 'media_only' && typeof id === 'string' && isActivityTextAsset(id)) return false;
               if (typeof id !== 'string') return true;
-              if (mode === 'text_only') return isActivityTextAsset(id) && id !== 'friend_feed_v1';
+              if (mode === 'text_only') return mayBeTextAsset(id) && id !== 'friend_feed_v1';
               return !isSettingsAsset(id) && mayIncludeVoiceAsset(id, true)
                   && (!isCompanionVoiceAssetId(id) || companionVoiceAssetIdsForBackup.has(id));
           };
@@ -5421,7 +5427,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                       : storeName === 'assets' && mode === 'text_only' ? 'activityTextAssets' : arrayField;
                   prewrittenStores[field] = await streamBackupArrayStore(zip, storeName, field, {
                       scan: graphSnapshot?.scan,
-                      acceptKey: storeName === 'assets' ? id => acceptAssetKey(id) || patches && isPatchedAsset(id)
+                      acceptKey: storeName === 'assets' ? id => acceptAssetKey(id) || patches && mayBeTextAsset(id)
                           : storeName === 'vr_settings' ? id => id !== MARKET_RECORD_ID : undefined,
                       onSerialized: collectSerialized,
                       transform: (item, index) => {
@@ -5448,7 +5454,10 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                           }
                           if (storeName === 'assets') {
                               const id = item?.id;
-                              if (mode === 'text_only') return exportActivityTextAsset(item);
+                              if (mode === 'text_only') {
+                                  if (isOtherTextAsset(item)) textAssetWriter!.appendSync([stripBase64(item)]);
+                                  return exportActivityTextAsset(item);
+                              }
                               if (mode !== 'media_only' && id === 'desktop_pet_v1') return withoutPetObservation(item);
                               if (mode === 'media_only' && id === HELP_HISTORY_KEY) return { id, data: helpMediaHistory(item.data) };
                               if (!acceptAssetKey(id) || !shouldIncludeVoiceRelatedAssetInBackup(item, true)) return undefined;
@@ -5557,6 +5566,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           }
 
           if (patchWriter) prewrittenStores.imagePatches = await patchWriter.finish();
+          if (textAssetWriter) prewrittenStores.textAssets = await textAssetWriter.finish();
 
           setOp({ status: 'processing', message: '正在写备份目录 · 总进度约 80%', progress: 80 });
           exportTrace.step('写出分片');

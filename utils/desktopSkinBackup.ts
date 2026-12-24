@@ -7,6 +7,7 @@
 // blobs/* 旁路走、导入端按原 id 写回（见 utils/backupBlobs.ts）。这里只负责一件事：
 // 图已丢的死令牌不带，恢复端拿到的键要么可解析、要么干脆没有。
 
+import { stripBackupImages } from './backupExport';
 import { isBlobRef, getBlobForRef, migrateDataUrlToRef } from './blobRef';
 
 // 纯字符串偏好键（原样带走）
@@ -34,7 +35,7 @@ export async function exportDesktopSkinLocal(includeImage = true): Promise<Recor
             if (v != null) rec[k] = v;
         }
         const img = localStorage.getItem(BOARD_IMG_KEY);
-        if (img && !includeImage) rec[BOARD_IMG_KEY] = ''; // 图置空、位置留着，媒体备份补回
+        if (img && !includeImage) rec[BOARD_IMG_KEY] = stripBackupImages(img); // 图床链接照带，本机的图置空、位置留着，媒体备份补回
         else if (img) {
             if (isBlobRef(img)) {
                 // 解析得到才带令牌；图已丢就不带，避免导出一个恢复端解不开的死键

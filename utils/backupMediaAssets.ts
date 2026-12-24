@@ -1,14 +1,13 @@
 /**
- * assets 表什么都放，按编号分三类决定媒体包怎么恢复（docs/backup-pipeline.md「媒体包按值带图」）：
- *  1. 用户的记录和设置：文字包会带走，媒体包只用图片补丁填空位，本机没有的不新建；
- *  2. 字体、收藏语音等素材：文字包不带，媒体包整行补上，本机已有的不覆盖；
- *  3. 咨询记录和衣柜贴图：依附于别的记录，沿用各自的核对规则。
+ * assets 表什么都放。文字包带走的行，媒体包只用图片补丁填空位、不新建；文字包不带的（字体、语音、直接存着二进制的行）由媒体包整行补缺。
+ * 分界只看 isTextAsset，导出和恢复、单用户和多用户都用它（docs/backup-pipeline.md「媒体包按值带图」）。
  */
-import { closetPictureOwner, isActivityTextAsset } from './activityBackup';
-import { fillImages, pickImages } from './backupImagePatch';
-import { FONT_LIBRARY_INDEX_ID } from './fontLibrary';
+import { closetPictureOwner } from './activityBackup';
+import { addOrFill } from './backupImagePatch';
+import { FONT_LIBRARY_INDEX_ID, isFontLibraryAsset } from './fontLibrary';
 import { HELP_HISTORY_KEY, restoreHelpMedia } from './sullyHelpBackup';
 import { VOICE_FAVORITES_INDEX_ASSET_ID } from './voiceFavorites';
+import { mayIncludeVoiceAsset } from './voiceMessageBackup';
 import { isUnsetWallpaper } from './wallpaperCompat';
 
 /** 界面设置里的图片和列表：单用户格式把它们放进主题、图标、外观预设等字段，不放进 assets 清单。 */
@@ -16,9 +15,13 @@ export const isSettingsAsset = (id: string): boolean => id === 'wallpaper' || id
     || id === 'spark_social_profile' || id === 'spark_user_bg' || id === 'room_custom_assets_list'
     || /^(?:widget_|deco_|icon_|appearance_preset_)/.test(id);
 
-const isRecordAsset = (id: string) => isActivityTextAsset(id) || id === 'content_favorites_index_v1';
-/** 第 1 类。 */
-export const isPatchedAsset = (id: unknown): id is string => typeof id === 'string' && (isSettingsAsset(id) || isRecordAsset(id));
+const hasBlob = (value: unknown): boolean => value instanceof Blob
+    || !!value && typeof value === 'object' && !ArrayBuffer.isView(value) && Object.values(value).some(hasBlob);
+/** 只看编号就能排除的：本机镜像、语音、字体、衣柜贴图。游标读坏时也用它决定要不要单独取值。 */
+export const mayBeTextAsset = (id: unknown): id is string => typeof id === 'string' && id !== 'ls_mirror_v1' && id !== 'user_spaces_catalog_v1'
+    && mayIncludeVoiceAsset(id, false) && !isFontLibraryAsset(id) && !closetPictureOwner(id);
+/** 文字包带走的行。直接存着二进制的（生成的歌曲、录音）置空后没有意义，不进文字包。 */
+export const isTextAsset = (row: any): boolean => mayBeTextAsset(row?.id) && !hasBlob(row);
 
 /** 素材的名单：每项指向一份单独存的文件，名单不合并，补回来的文件就没有入口。本机的在前，同编号以本机为准。 */
 function mergeIndex(id: string, current: any, saved: any): any | undefined {
@@ -41,12 +44,10 @@ function mergeIndex(id: string, current: any, saved: any): any | undefined {
 /** 媒体包里的一行 assets 该怎么落到本机，不用动时返回 undefined。hasOwner：衣柜贴图所属的藏品还在不在。 */
 export function restoreMediaAsset(current: any, saved: any, hasOwner: boolean): any | undefined {
     if (saved?.id === HELP_HISTORY_KEY) return current && { id: saved.id, data: restoreHelpMedia(current.data, saved.data) };
-    if (typeof saved?.id !== 'string' || isPatchedAsset(saved.id)) return undefined;
+    if (typeof saved?.id !== 'string' || isTextAsset(saved)) return undefined;
     if (closetPictureOwner(saved.id) && !hasOwner) return undefined;
-    if (!current) return saved;
-    if (saved.id === FONT_LIBRARY_INDEX_ID || saved.id === VOICE_FAVORITES_INDEX_ASSET_ID) return mergeIndex(saved.id, current, saved);
-    const next = fillImages(current, pickImages(saved));
-    return next === current ? undefined : next;
+    if (current && (saved.id === FONT_LIBRARY_INDEX_ID || saved.id === VOICE_FAVORITES_INDEX_ASSET_ID)) return mergeIndex(saved.id, current, saved);
+    return addOrFill(current, saved);
 }
 
 export function restoreMediaAssets(db: IDBDatabase, rows: readonly any[]): Promise<void> {

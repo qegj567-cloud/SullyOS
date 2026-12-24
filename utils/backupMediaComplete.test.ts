@@ -13,6 +13,8 @@ import { collectBlobRefs } from './backupBlobs';
 import { IMAGE_PATCH_EXEMPT, IMAGE_PATCH_IDENTITY, isImagePatchStore, pickImages } from './backupImagePatch';
 import { openBackupZip } from './backupZipReader';
 import { getBlobForRef } from './blobRef';
+import { emptyFriendFeed } from './friendFeed';
+import { defaultFriendFeedSettings, resolveFriendFeedSettings } from './friendFeedSettings';
 import { openSpaceDB } from './db';
 import { putSharedImage } from './spaceAssets';
 import { exportUserSpaces, importUserSpaces } from './userSpaceBackup';
@@ -40,9 +42,18 @@ const pictures = async () => ({
     text: `正文里夹着 <img src="${await stored()}"> 的一段`,
 });
 
-/** 只有对形状有要求的表才在这里写明，其余的表用通用样本。 */
+/** 记录里还可以直接存二进制；JSON 文本里放不了。 */
+const record = async () => ({ ...await pictures(), file: new Blob([`file-${++serial}`], { type: 'audio/mpeg' }) });
+
+const customApp = {
+    id: 'demo.probe', source: 'file', installedAt: 1, updatedAt: 2, disabled: false, storageQuotaBytes: 2 * 1024 * 1024, icon: 'data:image/png;base64,SUNPTg==',
+    code: 'const note = "data:image/png;base64,AAAA";',
+    manifest: { id: 'demo.probe', name: '样例', version: '1.0.0', author: '小明', description: '', api: 1, permissions: [], requiredPermissions: [], modelPurposes: [] },
+};
+
+/** 只有对形状有要求的表才在这里写明，其余的表用通用样本。豁免补丁的表也在内：豁免的是机制，不是「文字加媒体等于整合」。 */
 const SHAPES: Record<string, () => Promise<any[]>> = {
-    messages: async () => [{ id: 7, charId: 'probe', role: 'assistant', type: 'vr_card', timestamp: 7, content: JSON.stringify({ charAvatar: await stored() }), metadata: await pictures() }],
+    messages: async () => [{ id: 7, charId: 'probe', role: 'assistant', type: 'vr_card', timestamp: 7, content: JSON.stringify({ charAvatar: await stored() }), metadata: await record() }],
     // 应用数据表按编号分流，每一类放一行：活动记录、咨询记录、聊天收藏、界面设置，以及文字包不带的素材。
     assets: async () => [
         { id: 'home_visits_v1', data: JSON.stringify(await pictures()) },
@@ -52,16 +63,24 @@ const SHAPES: Record<string, () => Promise<any[]>> = {
         { id: 'icon_probe', data: await stored() }, { id: 'spark_user_bg', data: await stored() },
         { id: 'spark_social_profile', data: JSON.stringify({ name: '我', avatar: await stored() }) },
         { id: 'room_custom_assets_list', data: JSON.stringify([{ id: 'r', name: '素材', image: await stored(), visibility: 'public' }]) },
-        { id: 'probe_picture', data: await stored() },
+        { id: 'probe_picture', data: await stored() }, { id: 'probe_text', data: '普通文字记录' },
+        { id: 'ace_step_song_probe', data: { ...await pictures(), blob: new Blob([`song-${++serial}`], { type: 'audio/mpeg' }), mimeType: 'audio/mpeg' } },
     ],
-    vr_settings: async () => [{ id: 'probe', ...await pictures() },
+    memory_nodes: async () => [{ id: 'probe', charId: 'c', content: 'data: 一段记忆', room: 'r', createdAt: 1 }],
+    memory_links: async () => [{ id: 'probe', sourceId: 'a', targetId: 'b', weight: 1 }],
+    memory_vectors: async () => [{ memoryId: 'probe', charId: 'c', dimensions: 2, model: 'm', vector: [1, 2] }],
+    custom_apps: async () => [customApp],
+    custom_app_data: async () => [{ appId: customApp.id, key: 'k', value: JSON.stringify('data:image/png;base64,AAAA'), size: 1, updatedAt: 1 }],
+    custom_app_writes: async () => [{ id: 'w', appId: customApp.id, appName: '样例', content: 'data:image/png;base64,AAAA', effects: [] }],
+    collab_assets: async () => [{ id: 'probe', createdAt: 1, blob: new Blob([`附件-${++serial}`], { type: 'text/plain' }) }],
+    vr_settings: async () => [{ id: 'probe', ...await record() },
         { id: MARKET_RECORD_ID, raw: JSON.stringify({ ...createFishingMarketState(17), probe: await pictures() }) }],
-    user_profile: async () => [{ id: 'me', name: '小明', ...await pictures() }],
-    life_sim: async () => [{ id: 'main', ...await pictures() }],
-    vr_music: async () => [{ id: 'state', ...await pictures() }],
-    vr_guestbook: async () => [{ id: 'board', ...await pictures() }],
-    bank_data: async () => [{ id: 'main_state', ...await pictures() }, { id: 'dollhouse_state', data: await pictures() }],
-    collab_settings: async () => [{ id: 'main', ...await pictures() }],
+    user_profile: async () => [{ id: 'me', name: '小明', ...await record() }],
+    life_sim: async () => [{ id: 'main', ...await record() }],
+    vr_music: async () => [{ id: 'state', ...await record() }],
+    vr_guestbook: async () => [{ id: 'board', ...await record() }],
+    bank_data: async () => [{ id: 'main_state', ...await record() }, { id: 'dollhouse_state', data: await record() }],
+    collab_settings: async () => [{ id: 'main', ...await record() }],
 };
 
 /** 真的启动一次应用再做事：启动时会读出、整理并写回一部分记录和设置，补图要经得起这一步。 */
@@ -112,12 +131,12 @@ async function seedEveryTable(space: string, withDropped = false): Promise<Seede
     const seeded: Seeded[] = [];
     for (const [prefix, db] of await databases(space)) for (const table of Array.from(db.objectStoreNames)) {
         const store = prefix + table;
-        if (!isImagePatchStore(store)) continue;
+        if (store === 'blob_assets' || store === 'api_call_log') continue; // 前者是图片池本身，后者不进任何备份
         const { keyPath } = db.transaction(table).objectStore(table);
         const paths = Array.isArray(keyPath) ? keyPath : [String(keyPath)];
-        const rows = await SHAPES[store]?.() ?? [{ ...Object.fromEntries(paths.map(path => [path, 'probe'])), ...await pictures() }];
+        const rows = await SHAPES[store]?.() ?? [{ ...Object.fromEntries(paths.map(path => [path, 'probe'])), ...await record() }];
         // 单条的状态表（life_sim 之类）没有第二条记录，其余的多放一条。
-        const extra = withDropped && (!SHAPES[store] || store === 'messages') ? { ...rows[0], ...await pictures(), [paths[0]]: store === 'messages' ? 8 : 'dropped' } : undefined;
+        const extra = withDropped && isImagePatchStore(store) && (!SHAPES[store] || store === 'messages') ? { ...rows[0], ...await record(), [paths[0]]: store === 'messages' ? 8 : 'dropped' } : undefined;
         if (extra) rows.push(extra);
         await commitSpaceRows(db, { [table]: rows }, true);
         for (const row of rows) seeded.push({ store, db, table, key: Array.isArray(keyPath) ? paths.map(path => row[path]) : row[paths[0]], row, dropped: extra?.[paths[0]] });
@@ -125,24 +144,35 @@ async function seedEveryTable(space: string, withDropped = false): Promise<Seede
     return seeded;
 }
 
-/** 与原记录比图片：位置和值都相同，引用的文件也真的在。返回对不上的表，一次看全。 */
-async function mismatches(seeded: Seeded[], bytes: Map<string, string>) {
+/** 二进制换成可比较的内容，键排好序。 */
+async function plain(value: any): Promise<any> {
+    if (value instanceof Blob) return `二进制 ${value.type} ${await value.text()}`;
+    if (ArrayBuffer.isView(value)) return Array.from(new Float32Array(value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength))); // 只有记忆向量，恢复后统一成字节
+    if (Array.isArray(value)) return Promise.all(value.map(plain));
+    return value && typeof value === 'object' ? Object.fromEntries(await Promise.all(Object.keys(value).sort().map(async key => [key, await plain(value[key])]))) : value;
+}
+/**
+ * 单用户格式的已知限制：记录是 JSON，直接存在里面的二进制带不走，整合备份也一样。用户的二进制只存在 assets 和协同附件里，
+ * 这两张表另外打包，不受影响；其余的表目前没有这样存的字段。
+ */
+const keepsBlobs = (single: boolean, store: string) => !single || store === 'assets' || store === 'collab_assets';
+
+/** 与原记录比：图片和二进制的位置、内容都相同，引用的文件也真的在；不走补丁的表比整行。返回对不上的表，一次看全。 */
+async function mismatches(seeded: Seeded[], bytes: Map<string, string>, single: boolean) {
     const failed: string[] = [];
     for (const { store, db, table, key, row } of seeded) {
         const restored = await readSpaceRow(db, table, key);
-        const same = JSON.stringify(sorted(pickImages(restored))) === JSON.stringify(sorted(pickImages(row)));
+        const view = (value: any) => isImagePatchStore(store) ? plain(pickImages(value, undefined, keepsBlobs(single, store))) : plain(value);
+        const same = JSON.stringify(await view(restored)) === JSON.stringify(await view(row));
         const refs = new Set<string>();
         collectBlobRefs(JSON.stringify(row), refs);
         const files = await Promise.all([...refs].map(async ref => (await (await getBlobForRef(ref))?.text()) === bytes.get(ref)));
         if (!same || !JSON.stringify(restored).includes('正文里夹着') && 'text' in row || files.includes(false)) {
-            failed.push(`${store}（${restored === undefined ? '记录没有恢复' : same ? '引用的文件缺失' : '图片不同'}）`);
+            failed.push(`${store}/${JSON.stringify(key)}（${restored === undefined ? '记录没有恢复' : same ? '引用的文件缺失' : '内容不同'}）`);
         }
     }
     return failed;
 }
-/** 恢复只保证内容，不保证键的先后。内嵌 JSON 已由 pickImages 拆开。 */
-const sorted = (value: any): any => Array.isArray(value) ? value.map(sorted)
-    : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(key => [key, sorted(value[key])])) : value;
 async function readFiles(value: unknown) {
     const refs = new Set<string>();
     collectBlobRefs(JSON.stringify(value), refs);
@@ -172,7 +202,7 @@ describe.each(FORMATS)('%s', format => {
             await wipe();
             useCatalog(format);
             for (const file of files) { await restore(file); await restart(); }
-            expect(await mismatches(seeded, bytes), files.length === 1 ? '整合备份' : '文字加媒体').toEqual([]);
+            expect(await mismatches(seeded, bytes, format === '单用户'), files.length === 1 ? '整合备份' : '文字加媒体').toEqual([]);
         }
     });
 
@@ -189,9 +219,10 @@ describe.each(FORMATS)('%s', format => {
         const json = (text: string) => { try { return /^\s*[\[{]/.test(text) && JSON.parse(text); } catch { return undefined; } };
         const changed = (value: any): any => typeof value === 'string'
             ? value === '' ? inline() : json(value) ? JSON.stringify(changed(json(value))) : value.replace('说明', '改过的说明')
+            : value === null ? new Blob([`changed-${++serial}`])
             : Array.isArray(value) ? value.map(changed)
-            : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, changed(item)])) : value;
-        const tables = new Map(seeded.map(item => [item.store, item]));
+            : value && typeof value === 'object' && !(value instanceof Blob) && !ArrayBuffer.isView(value) ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, changed(item)])) : value;
+        const tables = new Map(seeded.filter(item => isImagePatchStore(item.store)).map(item => [item.store, item]));
         for (const { store, db, table, dropped } of tables.values()) {
             const { keyPath } = db.transaction(table).objectStore(table), [first] = Array.isArray(keyPath) ? keyPath : [String(keyPath)];
             const rows = (await readSpaceStore(db, table)).filter(row => !dropped || row[first] !== dropped);
@@ -200,8 +231,8 @@ describe.each(FORMATS)('%s', format => {
         }
         await restart();
         const snapshot = async () => Object.fromEntries(await Promise.all([...tables.values()].map(async ({ store, db, table }) =>
-            // 本机设置的镜像由应用定时写；单用户文字备份不带素材行，缺的由媒体备份补上。
-            [store, (await readSpaceStore(db, table)).filter(row => row.id !== 'ls_mirror_v1' && row.id !== 'probe_picture').map(sorted)] as const)));
+            // 本机设置的镜像由应用定时写；直接存着二进制的行文字备份不带，缺的由媒体备份补上。
+            [store, await plain((await readSpaceStore(db, table)).filter(row => row.id !== 'ls_mirror_v1' && row.id !== 'ace_step_song_probe'))] as const)));
         const before = await snapshot();
         await restore(media);
         const after = await snapshot();
@@ -291,18 +322,83 @@ describe.each(FORMATS)('%s', format => {
     });
 });
 
-it('单用户时导出的文字备份，与增加用户后导出的媒体备份可以配合使用', async () => {
-    const [single, multiple] = [await transfer('单用户'), await transfer('多用户')];
+it.each([
+    ['单用户', '多用户'], ['多用户', '单用户'],
+] as const)('%s的文字备份与%s的媒体备份可以配合使用', async (textFormat, mediaFormat) => {
     const seeded = await seedEveryTable('default');
     const bytes = await readFiles(seeded.map(item => item.row));
-    const text = await single.pack('text_only');
-    useCatalog('多用户');
-    const media = await multiple.pack('media_only');
+    const pack = async (format: Format, mode: Mode) => { localStorage.clear(); useCatalog(format); return (await transfer(format)).pack(mode); };
+    const text = await pack(textFormat, 'text_only'), media = await pack(mediaFormat, 'media_only');
     await wipe();
-    await single.restore(text);
-    useCatalog('多用户');
-    await multiple.restore(media);
-    expect(await mismatches(seeded, bytes)).toEqual([]);
+    for (const [format, file] of [[textFormat, text], [mediaFormat, media]] as const) { await (await transfer(format)).restore(file); await restart(); }
+    expect(await mismatches(seeded, bytes, true)).toEqual([]);
+});
+
+it('更早的多用户文字备份给附件和歌曲留下的空行，媒体备份能补上', async () => {
+    const [main, collab] = [await openSpaceDB('default'), await openCollaborationSpace('default')];
+    const song = { id: 'ace_step_song_old', data: { blob: new Blob(['歌曲'], { type: 'audio/mpeg' }), mimeType: 'audio/mpeg' } }, attachment = { id: 'file', createdAt: 1, blob: new Blob(['附件'], { type: 'text/plain' }) };
+    for (const format of ['单用户', '多用户'] as const) {
+        await wipe();
+        useCatalog(format);
+        await commitSpaceRows(main, { assets: [song] });
+        await commitSpaceRows(collab, { assets: [attachment] });
+        const media = await (await transfer(format)).pack('media_only');
+        await commitSpaceRows(main, { assets: [{ ...song, data: { ...song.data, blob: null } }] });
+        await commitSpaceRows(collab, { assets: [{ ...attachment, blob: null }] });
+        await (await transfer(format)).restore(media);
+        expect(await plain(await readSpaceRow(main, 'assets', song.id)), format).toEqual(await plain(song));
+        expect(await plain(await readSpaceRow(collab, 'assets', attachment.id)), format).toEqual(await plain(attachment));
+    }
+});
+
+it.each(['单用户', '多用户'] as const)('%s：文字备份会带走的应用记录，删掉后不被媒体备份重新建出来', async format => {
+    useCatalog(format);
+    const db = await openSpaceDB('default');
+    const rows = [{ id: 'mp_hwm_v1_c', data: { value: 7 } }, { id: 'wallpaper_user_backup', data: await stored() }, { id: 'pixel_char_c', data: await stored() }];
+    await commitSpaceRows(db, { assets: rows });
+    const { pack, restore } = await transfer(format);
+    const text = await pack('text_only'), media = await pack('media_only');
+    await wipe();
+    useCatalog(format);
+    await restore(media);
+    for (const { id } of rows) expect(await readSpaceRow(db, 'assets', id), id).toBeUndefined();
+    await restore(text);
+    await restore(media);
+    for (const row of rows) expect(await readSpaceRow(db, 'assets', row.id), row.id).toEqual(row);
+});
+
+it('恢复时会补编号和默认值的数组仍能补图', async () => {
+    const db = await openSpaceDB('default'), room = await stored();
+    await commitSpaceRows(db, { assets: [{ id: 'room_custom_assets_list', data: JSON.stringify([{ name: '旧素材', image: room }]) }] });
+    const { pack, restore } = await transfer('单用户');
+    const text = await pack('text_only'), media = await pack('media_only');
+    await wipe();
+    await restore(text);
+    await restore(media);
+    expect(JSON.parse((await readSpaceRow(db, 'assets', 'room_custom_assets_list'))!.data)).toMatchObject([{ name: '旧素材', image: room, visibility: 'public' }]);
+});
+
+it('恢复文字备份后保存过哔哔设置，封面仍能补回', async () => {
+    const db = await openSpaceDB('default'), cover = await stored();
+    const feed = async () => JSON.parse((await readSpaceRow(db, 'assets', 'friend_feed_v1'))!.data);
+    await commitSpaceRows(db, { assets: [{ id: 'friend_feed_v1', data: JSON.stringify({ ...emptyFriendFeed(), settings: { ...defaultFriendFeedSettings(), coverImages: { x: cover } } }) }] });
+    const { pack, restore } = await transfer('单用户');
+    const text = await pack('text_only'), media = await pack('media_only');
+    await wipe();
+    await restore(text);
+    const saved = await feed();
+    await commitSpaceRows(db, { assets: [{ id: 'friend_feed_v1', data: JSON.stringify({ ...saved, settings: resolveFriendFeedSettings(saved.settings) }) }] });
+    await restore(media);
+    expect((await feed()).settings.coverImages).toEqual({ x: cover });
+});
+
+it('看板图是图床链接时，文字备份照常带走', async () => {
+    const { pack, restore } = await transfer('单用户');
+    localStorage.setItem('tama_board_img', 'https://example.test/board.png');
+    const text = await pack('text_only');
+    await wipe();
+    await restore(text);
+    expect(localStorage.getItem('tama_board_img')).toBe('https://example.test/board.png');
 });
 
 it('没有补丁的旧媒体备份照旧能恢复', async () => {

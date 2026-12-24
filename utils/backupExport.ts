@@ -24,9 +24,16 @@ export type BackupObjectPath = Array<string | number>;
 export const isBackupImage = (value: string): boolean =>
     /^(?:blobref:|data:(?:(?:image|audio|video|font|model)\/[\w.+-]+|application\/(?:octet-stream|(?:x-)?font-[\w.+-]+|vnd\.ms-fontobject))[;,])/i.test(value);
 
+/** 文字备份不带的内容：上面的图片字符串，和直接存在记录里的二进制。 */
+export const isBackupMedia = (value: unknown): value is string | Blob => typeof value === 'string' ? isBackupImage(value) : value instanceof Blob;
+/** 文字备份在原位置留下的空位：字符串留空串，二进制留 null。 */
+export const emptiedMedia = (value: string | Blob): '' | null => typeof value === 'string' ? '' : null;
+/** current 是不是文字备份把 saved 这一份置空后留下的空位。媒体备份只往这样的位置填。 */
+export const isEmptiedMedia = (current: unknown, saved: string | Blob): boolean => current === emptiedMedia(saved);
+
 /** 文字备份逐字段剥图；嵌套的通讯录、完整聊天原文、话题盒都必须保留。 */
 export function stripBackupImages(obj: any): any {
-    if (typeof obj === 'string') return isBackupImage(obj) ? '' : obj;
+    if (isBackupMedia(obj)) return emptiedMedia(obj);
     if (Array.isArray(obj)) return obj.map(stripBackupImages);
     if (obj !== null && typeof obj === 'object') {
         return Object.fromEntries(Object.entries(obj).map(([key, value]) => [key, stripBackupImages(value)]));

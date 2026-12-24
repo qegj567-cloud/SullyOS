@@ -93,7 +93,7 @@ import { exportDesktopSkinLocal, importDesktopSkinLocal } from './desktopSkinBac
 import { isMediaOnlyBackup, pendingBackupField, readBackupField } from './backupFormat';
 import { legacyPictureBytes } from './backupBlobs';
 import { applyImagePatches, createPatchReport, logPatchReport, pickImages, type ImagePatch, type PatchReport } from './backupImagePatch';
-import { emptyThemeAsset, readThemeSetting, restoreMediaAssets } from './backupMediaAssets';
+import { emptyThemeAsset, isTextAsset, readThemeSetting, restoreMediaAssets } from './backupMediaAssets';
 import type { UnmatchedMedia } from './backupImportPolicy';
 import { MARKET_RECORD_ID, updateMarketRaw } from './vrWorld/marketStore';
 import { editLibrary, VR_LIBRARY_RECORD, type LibraryEdit } from './vrWorld/library';
@@ -5755,6 +5755,10 @@ export const DB = {
       }, data.assets?.length || 0);
       section('客服咨询记录', !mediaOnly && ['helpDeskHistory'], async () => {
           await DB.saveAssetRaw(HELP_HISTORY_KEY, helpTextHistory(data.helpDeskHistory!));
+      });
+      section('应用记录', !mediaOnly && ['textAssets'], async () => {
+          await mergeStore(STORE_ASSETS, data.textAssets?.filter(isTextAsset), '应用记录', false);
+          data.textAssets = undefined;
       });
       section('活动文字记录', !mediaOnly && ['activityTextAssets'], async () => {
           const records = (await loaded(data.activityTextAssets))!;

@@ -15,6 +15,8 @@ import { isCompanionVoiceAssetId } from './companionVoiceAssets';
 
 export const VOICE_MESSAGE_ASSET_PREFIX = 'voice_msg_';
 export const VOICE_BACKUP_DIR = 'assets/voice-favorites';
+/** 其他直接存着二进制的行，如生成的歌曲。 */
+export const ASSET_BLOB_BACKUP_DIR = 'assets/asset-blobs';
 export const COMPANION_VOICE_BACKUP_DIR = 'assets/companion-voices';
 const LEGACY_VOICE_BACKUP_DIR = 'assets/chat-voices';
 export const VOICE_BACKUP_MARKER = '__sullyChatVoiceBlobV1';
@@ -78,6 +80,7 @@ export const isVoiceBackupBlobMarker = (value: unknown): value is VoiceBackupBlo
         && typeof marker.path === 'string'
         && (marker.path.startsWith(`${VOICE_BACKUP_DIR}/`)
             || marker.path.startsWith(`${COMPANION_VOICE_BACKUP_DIR}/`)
+            || marker.path.startsWith(`${ASSET_BLOB_BACKUP_DIR}/`)
             || marker.path.startsWith(`${LEGACY_VOICE_BACKUP_DIR}/`))
         && typeof marker.mimeType === 'string'
         && Number.isSafeInteger(marker.size)
@@ -97,9 +100,9 @@ export function externalizeVoiceMessageBlob(
     writeBlob: (path: string, blob: Blob) => void,
 ): void {
     const asset = value as AssetRecord;
-    if (!isVoiceAsset(asset) || !asset.data || !(asset.data.blob instanceof Blob)) return;
+    if (typeof asset?.id !== 'string' || asset.id.startsWith('tts_') || !asset.data || !(asset.data.blob instanceof Blob)) return;
     const blob = asset.data.blob;
-    const backupDir = isCompanionVoiceAssetId(asset.id) ? COMPANION_VOICE_BACKUP_DIR : VOICE_BACKUP_DIR;
+    const backupDir = isCompanionVoiceAssetId(asset.id) ? COMPANION_VOICE_BACKUP_DIR : isVoiceAsset(asset) ? VOICE_BACKUP_DIR : ASSET_BLOB_BACKUP_DIR;
     const path = `${backupDir}/${safeVoiceFilename(asset.id, index)}`;
     writeBlob(path, blob);
     asset.data.blob = { [VOICE_BACKUP_MARKER]: true, path, mimeType: blob.type || 'audio/mpeg', size: blob.size } satisfies VoiceBackupBlobMarker;
@@ -146,7 +149,7 @@ export async function restoreVoiceMessageBlobs(
     let restored = 0;
     for (const raw of assets) {
         const asset = raw as AssetRecord;
-        if (!isRestorableVoiceAsset(asset) || !asset.data || !isVoiceBackupBlobMarker(asset.data.blob)) continue;
+        if (typeof asset?.id !== 'string' || !asset.data || !isVoiceBackupBlobMarker(asset.data.blob)) continue;
 
         const marker = asset.data.blob;
         const bytes = await readFile(marker.path);

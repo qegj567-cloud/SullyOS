@@ -11,6 +11,7 @@ import type {
 import { DEFAULT_COLLABORATION_SETTINGS } from './types';
 import { validateCollaborationAppearance, type CollaborationAppearance } from './appearance';
 import { IS_PACKAGED_APP } from '../../utils/iosPackage';
+import { addOrFill } from '../../utils/backupImagePatch';
 import { ownBlobBytes } from '../../utils/blobBytes';
 
 const DB_VERSION = 1;
@@ -362,7 +363,7 @@ export const CollaborationStore = {
   /** Restore only the sections present in a backup; media-only restores upsert files. */
   importBackup: async (
     snapshot: CollaborationBackupSnapshot,
-    options: { replaceAssets?: boolean; /** 本机已有的附件不覆盖。 */ keepExistingAssets?: boolean } = {},
+    options: { replaceAssets?: boolean; /** 本机已有内容的附件不覆盖，只补缺的和文字备份留下的空位。 */ keepExistingAssets?: boolean } = {},
   ): Promise<void> => {
     const db = await openCollaborationDatabase();
     const names: string[] = [];
@@ -388,8 +389,8 @@ export const CollaborationStore = {
       if (options.replaceAssets) store.clear();
       assets.forEach(asset => {
         if (!options.keepExistingAssets) { store.put(asset); return; }
-        const existing = store.getKey(asset.id);
-        existing.onsuccess = () => { if (existing.result === undefined) store.put(asset); };
+        const existing = store.get(asset.id);
+        existing.onsuccess = () => { const next = addOrFill(existing.result, asset); if (next) store.put(next); };
       });
     }
     await commitTransaction(transaction);

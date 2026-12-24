@@ -4,7 +4,7 @@
  * 文字包把图片置空，媒体包按同一条规则（isBackupImage）把这些图片连同所在位置收成补丁，恢复时填回本机同一条记录里空着的位置。
  * 只看值，不看表名和字段名：新增图片字段、数据表或本地设置不用在这里登记。
  */
-import { isBackupImage } from './backupExport';
+import { isBackupImage, isBackupMedia, isEmptiedMedia } from './backupExport';
 import { patchRowsInPlace } from './backupMessageRows';
 import { isChatDraft, MUSIC_DOCUMENT_KEYS } from './localDocumentBackup';
 
@@ -15,7 +15,7 @@ export const IMAGE_PATCH_EXEMPT: Readonly<Record<string, string>> = {
     memory_nodes: '记录只有文字和数值，没有图片字段；可达上百万行，扫描代价高',
     memory_links: '记录只有编号和权重，没有图片字段；可达上百万行，扫描代价高',
     memory_vectors: '记录只有编号和向量，没有图片字段；体积最大的一张表',
-    collab_assets: '附件整行随媒体包走，没有需要填补的位置',
+    collab_assets: '文字包不带附件，整行随媒体包走',
     custom_apps: '只有图标会被置空，由已有的图标字段带走；恢复时要重新核对审核状态，不能直接填回',
     custom_app_data: '第三方 App 写的任意文本，各种备份都原样带走，不收集引用',
     custom_app_writes: '同上，内容原文由第三方 App 给出',
@@ -65,9 +65,9 @@ const hasOwn = (value: object, key: string) => Object.prototype.hasOwnProperty.c
 const itemId = (item: any): string | number | undefined =>
     item && typeof item === 'object' && (typeof item.id === 'string' || typeof item.id === 'number') ? item.id : undefined;
 
-/** 没有 id 的数组元素在补丁里带这一项：元素里图片以外的文字的摘要，用来确认下标指的还是同一个元素。 */
-const TEXT_DIGEST = '#';
-/** 只看文字，不看数字和开关：应用读出旧记录时会补默认值，不能因此当成换了元素。空串和图片都不算文字。 */
+/** 没有 id 的数组元素在补丁里带这两项：元素里图片以外的文字的摘要，和算进摘要的字段名，用来确认下标指的还是同一个元素。 */
+const TEXT_DIGEST = '#', DIGEST_KEYS = '#k';
+/** 只看文字，不看数字和开关；空串和图片都不算文字。 */
 function textDigest(value: unknown): string | undefined {
     let hash = 0x811c9dc5, found = false;
     const visit = (current: unknown, path: string) => {
@@ -85,14 +85,19 @@ function textDigest(value: unknown): string | undefined {
     return found ? (hash >>> 0).toString(36) : undefined;
 }
 
+/** 只算导出时就有的字段：恢复和应用读出旧记录时会补编号、补默认值，不能因此当成换了元素。 */
+const onlyKeys = (item: unknown, keys: unknown) => item && typeof item === 'object' && Array.isArray(keys)
+    ? Object.fromEntries(keys.filter(key => hasOwn(item, key)).map(key => [key, (item as any)[key]])) : item;
+
 /**
- * 取出 value 里会被文字包置空的图片，保留路径：对象只留通往图片的键；数组保持原长度，没有图的位置为 null，
+ * 取出 value 里会被文字包置空的图片和二进制，保留路径：对象只留通往图片的键；数组保持原长度，没有图的位置为 null，
  * 元素有 id 的带上 id，没有的带上文字摘要；字符串里嵌的 JSON 拆开继续找。没有图片时返回 undefined。
+ * blobs 为 false 时不收二进制，单用户格式的补丁是纯 JSON，带不走。
  * onText 收到其余含有 blobref: 的字符串（令牌夹在正文、样式或 JSON 里，文字包原样保留），调用方据此把对应的二进制也带上。
  */
-export function pickImages(value: unknown, onText?: (text: string) => void): unknown {
+export function pickImages(value: unknown, onText?: (text: string) => void, blobs = true): unknown {
+    if (isBackupMedia(value)) return blobs || typeof value === 'string' ? value : undefined;
     if (typeof value === 'string') {
-        if (isBackupImage(value)) return value;
         const refs = value.includes('blobref:');
         if (refs) onText?.(value);
         return refs || value.includes('data:') ? pickImages(parseJsonText(value)) : undefined;
@@ -101,20 +106,20 @@ export function pickImages(value: unknown, onText?: (text: string) => void): unk
     if (Array.isArray(value)) {
         let found = false;
         const items = value.map(item => {
-            const images = pickImages(item, onText);
+            const images = pickImages(item, onText, blobs);
             if (images === undefined) return null;
             found = true;
-            if (!images || typeof images !== 'object' || Array.isArray(images) || !item || typeof item !== 'object') return images;
+            if (!images || isBackupMedia(images) || typeof images !== 'object' || Array.isArray(images) || !item || typeof item !== 'object') return images;
             const id = itemId(item);
             if (id !== undefined) return { id, ...images };
             const digest = textDigest(item);
-            return digest === undefined ? images : { [TEXT_DIGEST]: digest, ...images };
+            return digest === undefined ? images : { [TEXT_DIGEST]: digest, [DIGEST_KEYS]: Object.keys(item).filter(key => textDigest((item as any)[key]) !== undefined), ...images };
         });
         return found ? items : undefined;
     }
     const entries: [string, unknown][] = [];
     for (const [key, item] of Object.entries(value)) {
-        const images = pickImages(item, onText);
+        const images = pickImages(item, onText, blobs);
         if (images !== undefined) entries.push([key, images]);
     }
     if (!entries.length) return undefined;
@@ -136,20 +141,20 @@ function matchingIndex(local: unknown[], images: unknown[], index: number): numb
         return matches.length === 1 && same(images).length === 1 ? matches[0] : matches.includes(index) ? index : -1;
     }
     if (local.length !== images.length) return -1;
-    const digest = (images[index] as any)?.[TEXT_DIGEST];
-    return digest === undefined || digest === textDigest(local[index]) ? index : -1;
+    const saved = images[index] as any, digest = saved?.[TEXT_DIGEST];
+    return digest === undefined || digest === textDigest(onlyKeys(local[index], saved[DIGEST_KEYS])) ? index : -1;
 }
 
 /** 单用户文字包删掉通话截图、改记「已过期」，没有空串可填；补回截图时把标记一起去掉。 */
 const isExpiredSnapshot = (current: any, key: string) => key === 'cameraSnapshotRef' && !current[key] && current.cameraSnapshotExpired === true;
 
 /**
- * 把 images 填进 local 里现在为空串的同一位置。不新增键和元素，不动已有内容；没有变化时返回 local 本身。
+ * 把 images 填进 local 里文字包留下的空位（isEmptiedMedia）。不新增键和元素，不动已有内容；没有变化时返回 local 本身。
  * onSkip 在图片找不到对应位置时调用；那里已经有别的图不算。
  */
 export function fillImages<T>(local: T, images: unknown, onSkip?: () => void): T {
     const fill = (current: any, saved: any): any => {
-        if (typeof saved === 'string') return current === '' && isBackupImage(saved) ? saved : current;
+        if (typeof saved === 'string' || saved instanceof Blob) return isBackupMedia(saved) && isEmptiedMedia(current, saved) ? saved : current;
         if (!saved || typeof saved !== 'object') return current;
         if (typeof current === 'string') {
             const parsed = parseJsonText(current);
@@ -171,7 +176,7 @@ export function fillImages<T>(local: T, images: unknown, onSkip?: () => void): T
         } else {
             if (hasOwn(saved, 'updatedAt') && saved.updatedAt !== current.updatedAt) { onSkip?.(); return current; }
             for (const key of Object.keys(saved)) {
-                if (key === 'id' || key === 'updatedAt' || key === TEXT_DIGEST) continue;
+                if (key === 'id' || key === 'updatedAt' || key === TEXT_DIGEST || key === DIGEST_KEYS) continue;
                 if (isExpiredSnapshot(current, key) && typeof saved[key] === 'string') {
                     delete change().cameraSnapshotExpired;
                     next[key] = saved[key];
@@ -186,10 +191,17 @@ export function fillImages<T>(local: T, images: unknown, onSkip?: () => void): T
     return fill(local, images);
 }
 
+/** 文字包不带、由媒体包整行带走的一行：本机没有就补上，有就只填空位。不用动时返回 undefined。 */
+export function addOrFill<T>(current: T | undefined, saved: T): T | undefined {
+    if (current === undefined) return saved;
+    const next = fillImages(current, pickImages(saved));
+    return next === current ? undefined : next;
+}
+
 /** 一行的补丁。row 是文字包会带走、还没置空图片的那一份；没有图片时返回 undefined。 */
-export function imagePatch(store: string, keyPath: string | string[] | null, row: any, onText?: (text: string) => void): ImagePatch | undefined {
+export function imagePatch(store: string, keyPath: string | string[] | null, row: any, onText?: (text: string) => void, blobs = true): ImagePatch | undefined {
     if (!isImagePatchStore(store) || !keyPath) return undefined;
-    const images = pickImages(row, onText);
+    const images = pickImages(row, onText, blobs);
     if (images === undefined) return undefined;
     const fields = IMAGE_PATCH_IDENTITY[store];
     return {
