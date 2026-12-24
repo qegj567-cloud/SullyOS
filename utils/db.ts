@@ -92,7 +92,8 @@ import { exportWorldHomeLocal, importWorldHomeLocal } from './worldHome/localBac
 import { exportDesktopSkinLocal, importDesktopSkinLocal } from './desktopSkinBackup';
 import { isMediaOnlyBackup, pendingBackupField, readBackupField } from './backupFormat';
 import { legacyPictureBytes } from './backupBlobs';
-import { applyImagePatches, isImagePatchStore, type ImagePatch } from './backupImagePatch';
+import { applyImagePatches, isImagePatchStore, pickImages, type ImagePatch } from './backupImagePatch';
+import type { UnmatchedMedia } from './backupImportPolicy';
 import { MARKET_RECORD_ID, updateMarketRaw } from './vrWorld/marketStore';
 import { editLibrary, VR_LIBRARY_RECORD, type LibraryEdit } from './vrWorld/library';
 import { IS_PACKAGED_APP } from './iosPackage';
@@ -5324,6 +5325,8 @@ export const DB = {
           onMarketRestored?: () => void;
           /** 要求更新版本应用的自定义 App 没有恢复，参数是它们的名字。 */
           onOutdatedCustomApps?: (names: string[]) => void;
+          /** 媒体包里带着图片、本机却没有对应记录的角色数。 */
+          onUnmatchedMedia?: (unmatched: UnmatchedMedia) => void;
           beforeWrite?: (root: any, label: string) => Promise<void>;
           beforeWriteOnlyForLegacyPictures?: boolean;
           backupAssetSize?: (path: string) => number | undefined;
@@ -5713,6 +5716,9 @@ export const DB = {
               await beforeWrite(data.mediaAssets, '角色媒体', true);
               const mediaAssets = data.mediaAssets;
               const existingChars = await getAllFromStore<CharacterProfile>(STORE_CHARACTERS);
+              const existingIds = new Set(existingChars.map(c => c.id));
+              const unmatched = mediaAssets.filter(media => !existingIds.has(media.charId) && pickImages(media) !== undefined).length;
+              if (unmatched) options.onUnmatchedMedia?.({ characters: unmatched, users: 0 });
               if (existingChars.length > 0) {
                   const updatedChars = existingChars.map(c => {
                       const media = mediaAssets.find(m => m.charId === c.id);

@@ -12,15 +12,19 @@ export interface UserSpace { id: string; name: string }
 const raw = documentStorage;
 if (raw) registerStorageKeys(raw, physicalKeys);
 export const rawSpaceStorage = raw;
-export const isUserSpaceDeleting = (id: string) => !!JSON.parse(raw?.getItem(SPACE_DELETIONS_KEY) || '{}')[id];
+const deletionJournal = (): Record<string, { done?: boolean } | undefined> => JSON.parse(raw?.getItem(SPACE_DELETIONS_KEY) || '{}');
+/** 有删除记录就算，包括已经删完的：旧标签页据此停止写入。 */
+export const isUserSpaceDeleting = (id: string) => !!deletionJournal()[id];
+/** 已经删完，本机没有这个用户了。 */
+export const isUserSpaceDeleted = (id: string) => !!deletionJournal()[id]?.done;
 export function assertUserSpaceAvailable(id: string) {
     if (isUserSpaceDeleting(id)) throw new Error('该用户正在删除，请在用户空间中继续完成删除');
 }
 /** An explicitly imported full backup may restore a deleted ID, never a half-finished deletion. */
 export function prepareUserSpaceRestore(id: string, apply = false) {
-    const journal = JSON.parse(raw?.getItem(SPACE_DELETIONS_KEY) || '{}');
-    if (!journal[id]) return;
-    if (!journal[id].done) throw new Error('请先完成该用户的删除，再恢复备份');
+    const journal = deletionJournal(), entry = journal[id];
+    if (!entry) return;
+    if (!entry.done) throw new Error('请先完成该用户的删除，再恢复备份');
     if (apply) { delete journal[id]; raw?.setItem(SPACE_DELETIONS_KEY, JSON.stringify(journal)); }
 }
 export const userSpaceSessionLock = (id: string) => `sully-user-space-session:${id}`;

@@ -240,12 +240,15 @@ export function readImportMarkerReport(storage?: Pick<Storage, 'getItem'>): Task
 }
 
 /**
- * 恢复时跳过的损坏素材，以及因为这一版应用太旧没有恢复的自定义 App：恢复写完库立刻刷新页面，先存在这里，重启后弹一次提示再清掉。
+ * 恢复时跳过的损坏素材、因为这一版应用太旧没有恢复的自定义 App，以及媒体包里与本机对不上的角色和用户数：恢复写完库立刻刷新页面，先存在这里，重启后弹一次提示再清掉。
  * `sullyos_notice_` 前缀的键各用户空间共用（见 userSpaces.ts 的 isSharedSpaceKey）：迁入为新用户后
  * 当前空间换成了新用户，按空间存的键在那边读不到。
  */
 export const RESTORE_DAMAGED_ASSETS_KEY = 'sullyos_notice_restore_damaged_assets_v1';
 const DAMAGED_ASSETS_KEPT = 200;
+
+/** 媒体包里有图片、本机没有对应记录的角色数和用户数（用户的角色也算在角色数里）。 */
+export interface UnmatchedMedia { characters: number; users: number }
 
 export interface RestoreDamagedAssets {
     /** 实际跳过的份数；items 最多留前 200 份，免得撑爆 localStorage */
@@ -253,12 +256,18 @@ export interface RestoreDamagedAssets {
     items: BackupMissingAsset[];
     /** 要求更新版本应用、没有恢复的自定义 App 名字 */
     outdatedApps?: string[];
+    unmatched?: UnmatchedMedia;
 }
 
-export function saveRestoreDamagedAssets(items: readonly BackupMissingAsset[], storage: Pick<Storage, 'setItem'> = localStorage, outdatedApps: readonly string[] = []): void {
-    if (!items.length && !outdatedApps.length) return;
+export function saveRestoreDamagedAssets(items: readonly BackupMissingAsset[], storage: Pick<Storage, 'setItem'> = localStorage, outdatedApps: readonly string[] = [], unmatched?: UnmatchedMedia): void {
+    const notMatched = !!unmatched && (unmatched.characters > 0 || unmatched.users > 0);
+    if (!items.length && !outdatedApps.length && !notMatched) return;
     try {
-        storage.setItem(RESTORE_DAMAGED_ASSETS_KEY, JSON.stringify({ total: items.length, items: items.slice(0, DAMAGED_ASSETS_KEPT), ...(outdatedApps.length ? { outdatedApps: outdatedApps.slice(0, DAMAGED_ASSETS_KEPT) } : {}) } satisfies RestoreDamagedAssets));
+        storage.setItem(RESTORE_DAMAGED_ASSETS_KEY, JSON.stringify({
+            total: items.length, items: items.slice(0, DAMAGED_ASSETS_KEPT),
+            ...(outdatedApps.length ? { outdatedApps: outdatedApps.slice(0, DAMAGED_ASSETS_KEPT) } : {}),
+            ...(notMatched ? { unmatched } : {}),
+        } satisfies RestoreDamagedAssets));
     } catch { /* 存不下就不提示，恢复本身不受影响 */ }
 }
 
@@ -269,7 +278,13 @@ export function readRestoreDamagedAssets(storage: Pick<Storage, 'getItem'> = loc
         const apps: string[] = Array.isArray(parsed.outdatedApps) ? parsed.outdatedApps.filter((name: unknown) => typeof name === 'string') : [];
         const items = parsed.items.filter((item: any) => item && typeof item.id === 'string')
             .map((item: any): BackupMissingAsset => ({ id: item.id, locations: [], reason: 'damaged' }));
-        return items.length || apps.length ? { total: Math.max(Number(parsed.total) || 0, items.length), items, ...(apps.length ? { outdatedApps: apps } : {}) } : null;
+        const count = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : 0;
+        const unmatched = { characters: count(parsed.unmatched?.characters), users: count(parsed.unmatched?.users) };
+        const notMatched = unmatched.characters > 0 || unmatched.users > 0;
+        return items.length || apps.length || notMatched ? {
+            total: Math.max(Number(parsed.total) || 0, items.length), items,
+            ...(apps.length ? { outdatedApps: apps } : {}), ...(notMatched ? { unmatched } : {}),
+        } : null;
     } catch {
         return null;
     }

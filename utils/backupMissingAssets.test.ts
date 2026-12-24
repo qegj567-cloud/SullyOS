@@ -76,6 +76,27 @@ it('shows the restore notice once after start when a list was stored, and clears
     await act(async () => next.root.unmount());
 });
 
+it('tells how many characters and users of a media archive had no match on this device', async () => {
+    (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+    const show = async () => {
+        const host = document.createElement('div'); document.body.append(host);
+        const root = createRoot(host);
+        await act(async () => root.render(createElement(RestoreDamagedAssetsStartupNotice, { blocked: false })));
+        const text = host.querySelector('[role="dialog"]')?.textContent ?? null;
+        await act(async () => root.unmount());
+        return text;
+    };
+    saveRestoreDamagedAssets([], localStorage, [], { characters: 0, users: 0 });
+    expect(await show()).toBeNull();
+    saveRestoreDamagedAssets([], localStorage, [], { characters: 3, users: 0 });
+    const characters = await show();
+    expect(characters).toContain('有 3 个角色与本机角色不对应，相关图片未恢复');
+    expect(characters).not.toContain('个用户');
+    saveRestoreDamagedAssets([], localStorage, [], { characters: 2, users: 1 });
+    expect(await show()).toContain('有 1 个用户不在本机，已跳过');
+    expect(localStorage.getItem(RESTORE_DAMAGED_ASSETS_KEY)).toBeNull();
+});
+
 it('names the custom apps a restore left out because this version is too old', async () => {
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
     saveRestoreDamagedAssets([], localStorage, ['邮件', '记账本']);

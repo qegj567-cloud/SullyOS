@@ -27,7 +27,7 @@ export function BackupMissingAssetsNotice({ items, context = 'export', total = i
 }
 
 /**
- * 启动后的「恢复完成」提示：上次恢复跳过了备份包里已损坏的素材，或有自定义 App 要求更新版本的应用、没有恢复。恢复写完库立刻刷新页面，清单存在本机，
+ * 启动后的「恢复完成」提示：上次恢复跳过了备份包里已损坏的素材，有自定义 App 要求更新版本的应用、没有恢复，或媒体备份里的角色、用户与本机对不上。恢复写完库立刻刷新页面，清单存在本机，
  * 这里读到就弹一次，弹出即清掉。blocked 期间（免责声明、导入中断提示还开着）先不弹。
  */
 export function RestoreDamagedAssetsStartupNotice({ blocked }: { blocked: boolean }) {
@@ -49,6 +49,11 @@ export function RestoreDamagedAssetsStartupNotice({ blocked }: { blocked: boolea
                     <p className="font-bold">有 {damaged.outdatedApps.length} 个自定义 App 未恢复</p>
                     <p className="mt-2 leading-relaxed break-words">当前应用版本过旧，不支持：{damaged.outdatedApps.join('、')}。</p>
                     <p className="mt-2 leading-relaxed">备份文件中仍保留这些 App 及其数据，更新应用后重新恢复此备份即可找回。重新恢复会替换当前数据。</p>
+                </div>}
+                {damaged.unmatched && <div role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 select-text">
+                    {damaged.unmatched.users > 0 && <p className="font-bold">媒体备份中有 {damaged.unmatched.users} 个用户不在本机，已跳过。</p>}
+                    {damaged.unmatched.characters > 0 && <p className="font-bold">媒体备份中有 {damaged.unmatched.characters} 个角色与本机角色不对应，相关图片未恢复。</p>}
+                    <p className="mt-2 leading-relaxed">请使用同一时间导出的文字备份与媒体备份，并先导入文字备份。</p>
                 </div>}
             </div>
             <div className="px-6 pb-7 pt-2">

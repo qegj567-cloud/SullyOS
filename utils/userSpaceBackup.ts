@@ -20,7 +20,7 @@ import { isCloudGenStorageKey } from './cloudGen/types';
 import { LOCAL_GEN_INFLIGHT_KEY } from './localGenInterruption';
 import { CUSTOM_APP_RUNNING_KEY } from './customApps/running';
 import { CUSTOM_APP_MODEL_USAGE_KEY } from './customApps/modelUsage';
-import { RESTORE_DAMAGED_ASSETS_KEY, buildBackupChannelMeta, enforceCanaryBackupGate, isBackupImportCancelled } from './backupImportPolicy';
+import { RESTORE_DAMAGED_ASSETS_KEY, buildBackupChannelMeta, enforceCanaryBackupGate, isBackupImportCancelled, type UnmatchedMedia } from './backupImportPolicy';
 import { AMSG_RESCUE_ALERT_LS_KEY } from './amsgRescueAlert';
 import { AMSG_TASK_REFRESH_MARKS_KEY } from './amsgTaskRefreshMarks';
 import { LEGAL_CONSENT_KEY } from './legalConsent';
@@ -36,7 +36,7 @@ import { collectBlobRefs } from './backupBlobs';
 import { isBackupImage } from './backupExport';
 import { applyImagePatches, applyLocalImagePatches, imagePatch, isImagePatchStore, localImagePatches, type ImagePatch } from './backupImagePatch';
 import { createDamagedPictureGuard, assertBackupStillReadable, BackupCorruptError } from './backupFormat';
-import { listUserSpaces, SESSION_SPACE_ID, readSpaceLocal, writeSpaceLocal, rawSpaceStorage, isSharedSpaceKey, saveUserSpaces, sharedSettingForBackup, createSpaceStorage, prepareUserSpaceRestore, assertUserSpaceAvailable, storageKeys, type UserSpace } from './userSpaces';
+import { listUserSpaces, SESSION_SPACE_ID, readSpaceLocal, writeSpaceLocal, rawSpaceStorage, isSharedSpaceKey, saveUserSpaces, sharedSettingForBackup, createSpaceStorage, prepareUserSpaceRestore, assertUserSpaceAvailable, isUserSpaceDeleted, isUserSpaceDeleting, storageKeys, type UserSpace } from './userSpaces';
 import { isDisposableLocalKey, parseLegacyCreatorDraftKey } from './localDocumentKeys';
 import { flushLocalDocuments, prepareLocalDocumentsForSpaces } from './localDocuments';
 import { collectLocalDocuments, documentEntries, filterBackupMirror, isChatDraft, isPortableDocument, mergeDiaryDrafts, musicCoverPatches, partitionCreatorDrafts, PENDING_DIARIES } from './localDocumentBackup';
@@ -704,6 +704,8 @@ export type ImportUserSpacesOptions = {
     onDamagedAsset?: (id: string) => void;
     /** 要求更新版本应用的自定义 App 没有恢复，参数是它们的名字。 */
     onOutdatedCustomApps?: (names: string[]) => void;
+    /** 媒体包里带着图片、本机却没有对应记录的角色数和用户数。 */
+    onUnmatchedMedia?: (unmatched: UnmatchedMedia) => void;
     /** 每页、图片和大表写入批次均有进度；检查阶段也会回调，这时还没写库。 */
     onProgress?: (progress: UserSpaceRestoreProgress) => void;
     /** 正式版遇到 canary 导出的备份时，在写第一行数据库前请求用户确认。 */
@@ -801,11 +803,22 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
     });
     const mediaOnly = manifest.mode === 'media_only';
     if (asNewUsers && mediaOnly) throw new Error('独立用户迁入需要整合或文字备份，媒体补图包不包含完整存档');
+    // 媒体包只补本机已有的记录。本机没有的用户（从未有过，或已经删完）没有可补的位置，整个跳过；删到一半的仍要先删完。
+    const absent = new Set<string>();
+    if (mediaOnly) {
+        const local = new Set(listUserSpaces().map(space => space.id));
+        for (const space of manifest.spaces) {
+            if (!space?.id || isUserSpaceDeleted(space.id) || !local.has(space.id) && !isUserSpaceDeleting(space.id)) absent.add(space?.id);
+        }
+        if (absent.size === manifest.spaces.length) throw new Error('媒体备份中的用户不在本机，请先导入对应的文字备份');
+    }
+    const spaces = manifest.spaces.filter(space => !absent.has(space?.id));
     const patchStores = (space: SpaceArchive['spaces'][number]) => mediaOnly && space?.imagePatches?.stores || {};
     // 进度按「检查一遍 + 写一遍」的总页数加图片数（核对、写入各一遍）估算，最后留一格给收尾。
-    const pageTotal = manifest.spaces.reduce((sum, space) => sum + [space?.stores || {}, patchStores(space)].flatMap(stores => Object.values(stores))
+    const pageTotal = spaces.reduce((sum, space) => sum + [space?.stores || {}, patchStores(space)].flatMap(stores => Object.values(stores))
         .reduce((n, paths) => n + (Array.isArray(paths) ? paths.length : 0), 0), 0);
-    const blobTotal = manifest.blobs.length, unitTotal = 2 * pageTotal + 2 * blobTotal + 1;
+    let blobTotal = manifest.blobs.length;
+    const unitTotal = 2 * pageTotal + 2 * blobTotal + 1;
     let unit = 0;
     const report = (stage: string, current?: string, done?: number, total?: number, rowsDone?: number, rowsTotal?: number) => {
         if (!onProgress) return;
@@ -933,8 +946,25 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
 
     // 1–2. 整体检查 + 迁入时的编号扫描。
     const prepared = [];
-    partitionCreatorDrafts(manifest.spaces);
-    for (const storedSpace of manifest.spaces) {
+    partitionCreatorDrafts(spaces);
+    // 有用户被跳过时，只恢复其余用户用得到的图片，不留没人引用的文件。
+    const wanted = absent.size ? new Set<string>() : undefined;
+    const noteWanted = (text: string) => {
+        if (!wanted) return;
+        const refs = new Set<string>();
+        collectBlobRefs(text, refs);
+        for (const ref of refs) wanted.add(ref.slice('blobref:'.length));
+        for (const [, id] of text.matchAll(/assetId\\*":\\*"([a-zA-Z0-9_:.-]+)/g)) wanted.add(id);
+    };
+    const unmatched: UnmatchedMedia = { characters: 0, users: absent.size };
+    const hasPicture = (row: any) => /blobref:|"data:|__spaceDataURL/.test(JSON.stringify(row));
+    for (const space of manifest.spaces) if (absent.has(space?.id)) {
+        for (const path of space?.stores?.characters ?? []) {
+            const rows = JSON.parse(await zip.file(path)?.async('string') ?? '[]');
+            if (Array.isArray(rows)) unmatched.characters += rows.filter(hasPicture).length;
+        }
+    }
+    for (const storedSpace of spaces) {
         if (!storedSpace?.local || Array.isArray(storedSpace.local) || typeof storedSpace.local !== 'object') throw new Error('用户空间目录无效');
         const space = { ...storedSpace, local: Object.create(null) as Record<string, string> };
         for (const [key, value] of Object.entries(storedSpace.local)) {
@@ -956,6 +986,7 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
         const charIds: string[] | undefined = space.stores.characters ? [] : undefined;
         const tables: SpaceTable[] = [];
         const patches: Array<{ store: string; table: string; collab: boolean; paths: string[] }> = [];
+        noteWanted(JSON.stringify([storedSpace.local, storedSpace.imagePatches?.local]));
         for (const [store, paths] of Object.entries(patchStores(storedSpace))) {
             const collab = store.startsWith('collab_'), table = collab ? store.slice(7) : store;
             if (!isImagePatchStore(store) || !Array.isArray(paths)) throw new Error('备份图片补丁无效');
@@ -963,6 +994,7 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                 report('正在检查', `${space.name} · ${store}`, index + 1, paths.length); unit++;
                 if (typeof path !== 'string' || !path.startsWith(`spaces/${sourceId}/patch_${store}.`) || !/^spaces\/[a-zA-Z0-9_-]+\/[a-zA-Z0-9_]+\.\d+\.json$/.test(path) || !zip.file(path)) throw new Error('备份分片缺失');
                 const text = await zip.file(path).async('string');
+                noteWanted(text);
                 const rows = await readRows(path, store, text);
                 for (const row of rows) {
                     if (!row || typeof row !== 'object' || row.store !== store || row.key === undefined) throw new Error('备份图片补丁无效');
@@ -993,6 +1025,7 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                 const readStarted = performance.now();
                 const text = await zip.file(path).async('string');
                 stats.checkReadMs += performance.now() - readStarted;
+                noteWanted(text);
                 const rows = await readRows(path, store, text);
                 rowCount += rows.length;
                 for (const row of rows) {
@@ -1071,8 +1104,10 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
     const pictureCheckStarted = performance.now();
     const pictures: SpaceArchive['blobs'] = [];
     let checked = 0;
+    const wantedBlobs = wanted ? manifest.blobs.filter(entry => wanted.has(entry?.id)) : manifest.blobs;
+    blobTotal = wantedBlobs.length;
     if (blobTotal) report('正在核对图片', undefined, 0, blobTotal);
-    for (const batch of pictureBatches(manifest.blobs)) {
+    for (const batch of pictureBatches(wantedBlobs)) {
         const checks = await Promise.allSettled(batch.map(async entry => {
             if (!entry || !/^[a-zA-Z0-9_:.-]+$/.test(entry.id) || !SHARED_PATH.test(entry.path) || !zip.file(entry.path)) throw new Error('共享素材索引无效');
             // 损坏时要重读清单确认源文件可用。按顺序确认，避免同时加载多份清单。
@@ -1162,7 +1197,10 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                 return move;
             }) };
         }
-        if (!existing) return null;
+        if (!existing) {
+            if (store === 'characters' && hasPicture(row)) unmatched.characters++;
+            return null;
+        }
         if (isPhotoMediaStore(store)) return fillPhotoMedia(existing, photoMediaRow(store, row));
         // 图标算在包的指纹里，图标变了要重新核对审核状态
         if (store === 'custom_apps') return mergeRestoredCustomAppIcon(existing, spaceMediaRow(store, row));
@@ -1363,13 +1401,14 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
     }
     report('正在收尾');
     const finishStarted = performance.now();
+    if (unmatched.characters || unmatched.users) options.onUnmatchedMedia?.(unmatched);
     const catalog = listUserSpaces();
-    for (const { space } of prepared) {
+    // 媒体包只补图片，不新增用户，也不改用户名字。
+    if (!mediaOnly) for (const { space } of prepared) {
         const index = catalog.findIndex(s => s.id === space.id);
         if (index < 0) catalog.push({ id: space.id, name: space.name }); else catalog[index] = { id: space.id, name: space.name };
     }
-    saveUserSpaces(catalog);
-    await persistSpaceCatalog();
+    if (!mediaOnly) { saveUserSpaces(catalog); await persistSpaceCatalog(); }
     if (!asNewUsers && !mediaOnly) await importAmsg2GlobalConfig(manifest.backend, { allowBackendConnection });
     if (!asNewUsers && !mediaOnly) for (const [key, value] of Object.entries(manifest.settings || {})) {
         if (!isSharedSpaceKey(key) || privateLocalExcluded(key) || typeof value !== 'string') continue;

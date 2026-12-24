@@ -226,6 +226,7 @@ import {
   IMPORT_IN_PROGRESS_KEY,
   isBackupImportCancelled,
   saveRestoreDamagedAssets,
+  type UnmatchedMedia,
   spaceArchiveHasLegacyEmotionApi,
 } from '../utils/backupImportPolicy';
 import { createBuiltinSullyLive2DConfig, isBuiltinSullyLive2D, upgradeBuiltinSullyLive2DDefaults } from '../utils/builtinSullyLive2D';
@@ -5789,10 +5790,18 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       };
       const outdatedApps: string[] = [];
       const onOutdatedCustomApps = (names: string[]) => { outdatedApps.push(...names.filter(name => !outdatedApps.includes(name))); };
+      const unmatchedMedia: UnmatchedMedia = { characters: 0, users: 0 };
+      const onUnmatchedMedia = ({ characters, users }: UnmatchedMedia) => {
+          unmatchedMedia.characters += characters;
+          unmatchedMedia.users += users;
+      };
       const reportDamagedAssets = () => {
+          if (unmatchedMedia.characters || unmatchedMedia.users) {
+              console.warn(`[backup] 媒体备份与本机对不上：characters 表 ${unmatchedMedia.characters} 条、用户 ${unmatchedMedia.users} 个，相关图片未恢复`);
+          }
           if (damagedAssets.length) console.warn('[backup] 备份包里已损坏、恢复时跳过的素材:', damagedAssets.map(item => item.id));
           // 整套不带自定义 App 的构建更新后也用不了，不提示；App 的数据恢复与否都有日志
-          saveRestoreDamagedAssets(damagedAssets, localStorage, packageHas('customApps') ? outdatedApps : []);
+          saveRestoreDamagedAssets(damagedAssets, localStorage, packageHas('customApps') ? outdatedApps : [], unmatchedMedia);
       };
 
       // 两条用户空间路径共用：写库前一刻才记标记；迁入为新用户失败时新空间已删干净，本机数据原样，标记随之清掉。
@@ -5806,6 +5815,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           onRolledBack: () => importMarker.clear(),
           onDamagedAsset: (id: string) => noteDamagedAsset(id),
           onOutdatedCustomApps,
+          onUnmatchedMedia,
           // 检查阶段也会回调；importMarker.update 在 beginWrite 之前什么都不写，所以不会提前留下「导入中」标记。
           onProgress: (p: import('../utils/userSpaceBackup').UserSpaceRestoreProgress) => {
               showImportProgress('database', `${p.stage}...`, spaceStart + p.ratio * (98 - spaceStart), {
@@ -6065,6 +6075,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               allowBackendConnection,
               onMarketRestored: () => { importedMarket = true; },
               onOutdatedCustomApps,
+              onUnmatchedMedia,
               beforeWrite: restoreAssetsInPlace,
               backupAssetSize: path => zip?.file(path)?.uncompressedSize,
               beforeWriteOnlyForLegacyPictures: true,
