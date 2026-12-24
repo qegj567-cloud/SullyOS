@@ -58,6 +58,7 @@ import ChatHistoryCleanupModal from '../components/chat/ChatHistoryCleanupModal'
 import type { ChatCleanupPlan } from '../utils/chatHistoryCleanup';
 import ChatLayoutSettings from '../components/chat/ChatLayoutSettings';
 import ForwardTargetModal from '../components/chat/ForwardTargetModal';
+import GroupAvatar from '../components/character/GroupAvatar';
 import SelfHarmNoticeCard from '../components/chat/SelfHarmNoticeCard';
 import { useSelfHarmNotice } from '../hooks/useSelfHarmNotice';
 import { IS_IOS_PACKAGE } from '../utils/iosPackage';
@@ -2190,16 +2191,7 @@ const GroupChat: React.FC = () => {
                         <div key={g.id} onClick={() => { setActiveGroup(g); setView('chat'); }} className="sully-group-list-item bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex items-center gap-4 active:scale-[0.98] transition-all cursor-pointer group hover:bg-primary/5">
                             {/* Group Avatar Logic */}
                             <div className="sully-group-list-avatar w-14 h-14 rounded-2xl bg-slate-100 overflow-hidden border border-slate-200 relative shadow-sm">
-                                {g.avatar ? (
-                                    <TokenImg value={g.avatar} className="w-full h-full object-cover" />
-                                ) : (
-                                    <div className="grid grid-cols-2 gap-0.5 p-0.5 w-full h-full bg-slate-200">
-                                        {g.members.slice(0, 4).map(mid => {
-                                            const c = characters.find(char => char.id === mid);
-                                            return <TokenImg key={mid} value={c?.avatar} className="w-full h-full object-cover rounded-sm bg-white" />;
-                                        })}
-                                    </div>
-                                )}
+                                <GroupAvatar group={g} characters={characters} />
                             </div>
                             <div className="flex-1 min-w-0">
                                 <div className="sully-group-list-name font-bold text-slate-700 truncate text-base">{g.name}</div>
