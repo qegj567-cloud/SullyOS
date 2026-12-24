@@ -4897,6 +4897,9 @@ export interface FullBackupData {
     customAppWrites?: import('./utils/customApps/types').CustomAppWriteRecord[];
     /** 媒体包：只带各 App 的图标（用户换过的再带上包里原图标的留底），恢复时补到本机已装、id 相同的 App 上。 */
     customAppIcons?: Array<{ id: string; icon: string; packageIcon?: string }>;
+    /** 媒体包：文字包会置空的图片按「表 + 主键 + 位置」收成的补丁，和本地设置里的同类图片（docs/backup-pipeline.md「媒体包按值带图」）。 */
+    imagePatches?: import('./utils/backupImagePatch').ImagePatch[];
+    localImagePatches?: Record<string, unknown>;
     /** 媒体包：手账打卡照片和剧场人物头像，恢复时补到编号相同、缺图的记录上（utils/photoMediaRows.ts）。 */
     trackerPhotos?: Array<{ id: string; values: Record<string, string> }>;
     storyMaskAvatars?: Array<{ id: string; avatar: string }>;

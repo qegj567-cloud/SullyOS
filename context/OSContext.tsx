@@ -65,6 +65,7 @@ import { clampClaudeTemperature, modelRejectsSamplingParams, stripSamplingParams
 import { buildMalformedImageDiagnostics, extractImagesInPlace, deepCloneForExport, stripBackupImages, parseImageDataUrlForBackup, type BackupObjectPath, type MalformedBackupImageDiagnostic } from '../utils/backupExport';
 import { isBlobRef, getBlobForRef, restoreBlobRef, migrateDataUrlToRef, migrateAppearancePresetBlobRefs, migrateThemeWidgetImages, stripInlineThemeWidgetImages, migrateChatThemeBlobRefs, resolveBlobRefsDeep, resolveRefToDataUrl, BLOBREF_PREFIX, deleteBlobRefIfUnreferenced } from '../utils/blobRef';
 import { resolveBlobRefsInRequestBody } from '../utils/apiBlobRefs';
+import { applyLocalImagePatches, imagePatch, isImagePatchStore, localImagePatches } from '../utils/backupImagePatch';
 import { createRestoreImageCache, collectBlobRefs, writeBlobsToZip, readBlobsIndex, restoreBlobsFromZip, restoreAssetFilesInPlace } from '../utils/backupBlobs';
 import { missingBackupAssetsSummary, writeMissingBackupAssets, type BackupExportOptions, type BackupMissingAsset } from '../utils/backupMissingAssets';
 import { resolveBackupInclude } from '../utils/backupPreferences';
@@ -80,7 +81,7 @@ import { stripCompanionChatStyleResidue } from '../utils/companionThemeIsolation
 import { SULLY_DEFAULT_AVATAR_URL, shouldMigrateSullyAvatar } from '../utils/sullyAvatar';
 import { BUILTIN_SULLY_ID, SULLY_PERSONALITY } from '../utils/sullyIdentity';
 import { exportStoryTheaterAppearanceSetting, restoreStoryTheaterAppearanceSetting } from '../utils/storyTheaterBackup';
-import { writeV2Backup, openLegacyBackup, pendingBackupField, readBackupField, loadAllBackupFields, createDamagedPictureGuard, detectBackupFileKind, isMediaOnlyBackup, isZipFile, type BackupManifest, type ZipFileWriter, type ZipFileReader } from '../utils/backupFormat';
+import { createV2ArrayFieldWriter, writeV2Backup, openLegacyBackup, pendingBackupField, readBackupField, loadAllBackupFields, createDamagedPictureGuard, detectBackupFileKind, isMediaOnlyBackup, isZipFile, type BackupManifest, type ZipFileWriter, type ZipFileReader } from '../utils/backupFormat';
 import type { BackupZipReader } from '../utils/backupZipReader';
 import {createImportProgress} from '../utils/backupImportProgress';
 import { externalizeVoiceMessageBlob, restoreVoiceMessageBlobs, mayIncludeVoiceAsset, shouldIncludeVoiceRelatedAssetInBackup } from '../utils/voiceMessageBackup';
@@ -149,7 +150,6 @@ import { getCheckPhoneApi, setCheckPhoneApi } from '../utils/checkPhoneApi';
 import { markBackupDone } from '../utils/backupReminder';
 import { collectSARBackup, restoreSARBackup, sarTextBackup, takeLegacyMarketMirror } from '../utils/vrWorld/sarBackup';
 import { MARKET_RECORD_ID, readMarketForBackup } from '../utils/vrWorld/marketStore';
-import { christmasPhotoFromMarket } from '../utils/vrWorld/kanataChristmasMedia';
 import { recoverSignalOwnership } from '../utils/vrWorld/signalRecovery';
 import { normalizeCharacterImpression, normalizeCharacterDefaults } from '../utils/impression';
 import { normalizeModelIds } from '../utils/modelList';
@@ -4901,6 +4901,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
           // 1. Define Stores to Process based on Mode
           let storesToProcess: string[] = [];
+          // 这些表只收图片补丁，不整行进包
+          let patchOnlyStores = new Set<string>();
           const allStores = [
               // character_groups（角色分组定义）必须与 characters 同进退：
               // 角色身上的 groupId 指向这张表，漏导会让导入端全员回落「未分组」
@@ -4940,6 +4942,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               storesToProcess = ['gallery', 'emojis', 'emoji_categories', 'journal_stickers', 'user_profile', 'characters', 'messages', 'themes', 'assets', 'bank_data',
                   'pixel_home_assets', 'pixel_home_layouts', 'daily_schedule', 'cc_custom_parts',
                   'custom_apps', 'tracker_entries', 'story_theater_masks'];
+              const tables = Array.from((await openDB()).objectStoreNames);
+              patchOnlyStores = new Set(tables.filter(name => isImagePatchStore(name) && !storesToProcess.includes(name)));
+              storesToProcess.push(...patchOnlyStores);
           }
 
           // 旧安装可能还未打开相关 App，先走原迁移，后续沿用已有的媒体分离与密钥过滤。
@@ -5352,6 +5357,38 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               custom_app_writes: 'customAppWrites',
           };
           const prewrittenStores: BackupManifest['stores'] = {};
+          // 仅媒体备份：文字包会置空的图片按「表 + 主键 + 位置」收成补丁，恢复时填回原位（docs/backup-pipeline.md「媒体包按值带图」）。
+          const patchWriter = mode === 'media_only' ? createV2ArrayFieldWriter(zip, 'imagePatches', {
+              limits: { maxLen: 4 * 1024 * 1024, maxItems: 1000, hardMaxLen: 256 * 1024 * 1024 }, onSerialized: collectSerialized,
+          }) : undefined;
+          const isTextAsset = (id: unknown) => typeof id === 'string' && (id === 'content_favorites_index_v1' || isActivityTextAsset(id));
+          const patchKeyPath = (database: IDBDatabase, table: string) => database.transaction(table).objectStore(table).keyPath;
+          const addImagePatch = (storeName: string, keyPath: string | string[] | null, item: any) => {
+              // assets 表在文字包里只带活动文字和收藏索引，别的行由媒体包整行带走。
+              if (storeName === 'assets') {
+                  if (!isTextAsset(item?.id)) return;
+                  item = withoutPetObservation(item);
+              }
+              const patch = imagePatch(storeName, keyPath, item, collectSerialized);
+              if (patch) patchWriter!.appendSync([processObject(patch, `${storeName}(id=${String(patch.key).slice(0, 80)})`)]);
+          };
+          if (patchWriter) {
+              // 彼方存档可能还没从旧位置迁进表里，按备份用的读法单独取一次。
+              const raw = await readMarketForBackup();
+              if (raw !== null) addImagePatch('vr_settings', 'id', { id: MARKET_RECORD_ID, raw });
+              // 协同工作的文字表原样进文字包，不置空，但其中引用的图片文件要由媒体包带上。
+              const { openCollaborationSpace } = await import('../features/collaboration/store');
+              const collaboration = await openCollaborationSpace(SESSION_SPACE_ID);
+              for (const table of Array.from(collaboration.objectStoreNames)) {
+                  if (!isImagePatchStore('collab_' + table)) continue;
+                  const snapshot = openBackupReadSnapshot(collaboration, [table]), keyPath = patchKeyPath(collaboration, table);
+                  try { await snapshot.scan(table, item => { addImagePatch('collab_' + table, keyPath, item); return zip.flushIfNeeded?.(); }); }
+                  finally { await snapshot.close(); }
+              }
+              const local = localImagePatches(Object.fromEntries(localKeys.filter(key => !privateLocalExcluded(key))
+                  .map(key => [key, localStorage.getItem(key) ?? ''])), collectSerialized);
+              if (local) backupData.localImagePatches = processObject(local, 'localStorage');
+          }
           const stickerLinks = legacyStickerLinks(await DB.getEmojis());
           // Vectors retain the existing binary format, read one record at a time.
           let prewrittenVectors: BackupManifest['vectors'];
@@ -5385,6 +5422,19 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               };
               reportRows(0);
 
+              const patches = !!patchWriter && isImagePatchStore(storeName);
+              const keyPath = patches ? patchKeyPath(await openDB(), storeName) : null;
+              if (patchOnlyStores.has(storeName)) {
+                  let done = 0;
+                  await DB.streamRawStoreData(storeName, item => {
+                      if (performance.now() - lastReport >= 250) reportRows(done);
+                      done++;
+                      if (storeName !== 'vr_settings' || item?.id !== MARKET_RECORD_ID) addImagePatch(storeName, keyPath, item);
+                      return zip.flushIfNeeded?.();
+                  });
+                  continue;
+              }
+
               if (storeName === 'memory_nodes') graphSnapshot = openBackupReadSnapshot(await openDB(), memoryGraphStores);
               if (storeName === 'memory_vectors') {
                   prewrittenVectors = await streamBackupVectors(zip, exportOptions.signal, graphSnapshot?.scan, rows => {
@@ -5403,7 +5453,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                       : storeName === 'assets' && mode === 'text_only' ? 'activityTextAssets' : arrayField;
                   prewrittenStores[field] = await streamBackupArrayStore(zip, storeName, field, {
                       scan: graphSnapshot?.scan,
-                      acceptKey: storeName === 'assets' ? acceptAssetKey
+                      acceptKey: storeName === 'assets' ? id => acceptAssetKey(id) || patches && isTextAsset(id)
                           : storeName === 'vr_settings' ? id => id !== MARKET_RECORD_ID : undefined,
                       onSerialized: collectSerialized,
                       transform: (item, index) => {
@@ -5418,6 +5468,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                               filterBackupMirror(item, backupData.localDocuments, SESSION_SPACE_ID, !!backupData.sarLocalState);
                           }
                           item = portableEmojiRow(storeName, item, stickerLinks);
+                          if (patches) addImagePatch(storeName, keyPath, item);
                           if (mode === 'media_only' && storeName === 'bank_data') item = bankMediaRow(item);
                           if (!includeApiKeys) item = stripStoreRow(storeName, item);
                           if (storeName === 'characters') {
@@ -5509,6 +5560,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
               // Singleton stores keep their original restore semantics.
               const storedData = await DB.getRawStoreData(storeName);
+              if (patches && Array.isArray(storedData)) for (const row of storedData) addImagePatch(storeName, keyPath, row);
               const rawData = includeApiKeys ? storedData
                   : Array.isArray(storedData) ? storedData.map(row => stripStoreRow(storeName, row)) : stripStoreRow(storeName, storedData);
               if (storeName === 'user_profile' && mode === 'media_only') {
@@ -5535,6 +5587,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               }
               await new Promise(resolve => setTimeout(resolve, 10));
           }
+
+          if (patchWriter) prewrittenStores.imagePatches = await patchWriter.finish();
 
           setOp({ status: 'processing', message: '正在写备份目录 · 总进度约 80%', progress: 80 });
           exportTrace.step('写出分片');
@@ -5564,10 +5618,6 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           // v3 blob 旁路收尾：被引用令牌的 Blob 直写 blobs/<id>（原文件字节，全程不经
           // base64），附 blobs/index.json。图已丢的令牌跳过——死令牌留在 JSON 里，
           // 恢复端渲染为空，与 v2 置空串的用户可见结果等价。
-          if (mode === 'media_only') {
-              const photo = christmasPhotoFromMarket(await readMarketForBackup());
-              if (photo) referencedBlobTokens.add(photo);
-          }
           if (collectSerialized && referencedBlobTokens.size > 0) {
               setOp({ status: 'processing', message: '正在打包图片和附件 · 总进度约 80%', progress: 80 });
               exportTrace.step('打包图片二进制', 0, referencedBlobTokens.size, '张');
@@ -6084,6 +6134,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               await updateTheme(installedRows
                   ? withoutCustomAppWidgets(restoredTheme, customAppWidgetKeeper(installedRows.map(row => ({ id: row.id, widgets: row.manifest?.widgets }))))
                   : restoredTheme);
+          }
+          if (mediaOnly && data.localImagePatches) {
+              // 主题和音乐封面先按已有规则恢复，再填仍空着的位置。
+              await restoreAssetsInPlace(data.localImagePatches, '本地设置');
+              const { privateLocalExcluded } = await import('../utils/userSpaceBackup');
+              applyLocalImagePatches(localStorage, data.localImagePatches, key => !privateLocalExcluded(key));
           }
           if (data.apiConfig) updateApiConfig(data.apiConfig);
           if (data.checkPhoneApi !== undefined) setCheckPhoneApi(data.checkPhoneApi ?? null);

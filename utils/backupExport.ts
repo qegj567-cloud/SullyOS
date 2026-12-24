@@ -15,12 +15,16 @@
  */
 export type BackupObjectPath = Array<string | number>;
 
+/**
+ * 文字备份会置空、由媒体备份按位置补回的字符串：内嵌的 data: 文件，和指向图片池的 blobref: 令牌。
+ * 单用户剥图、多用户打包和媒体补丁（backupImagePatch.ts）都用这一个判断，改了口径三处一起变。
+ * data: 后面要跟着文件类型，正文里碰巧以 data: 开头的一句话不算。
+ */
+export const isBackupImage = (value: string): boolean => /^(?:blobref:|data:(?:image|[\w.+-]+\/|;base64,))/.test(value);
+
 /** 文字备份逐字段剥图；嵌套的通讯录、完整聊天原文、话题盒都必须保留。 */
 export function stripBackupImages(obj: any): any {
-    if (typeof obj === 'string') {
-        if (obj.startsWith('data:image') || obj.startsWith('blobref:')) return '';
-        return obj;
-    }
+    if (typeof obj === 'string') return isBackupImage(obj) ? '' : obj;
     if (Array.isArray(obj)) return obj.map(stripBackupImages);
     if (obj !== null && typeof obj === 'object') {
         return Object.fromEntries(Object.entries(obj).map(([key, value]) => [key, stripBackupImages(value)]));

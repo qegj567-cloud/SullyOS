@@ -493,7 +493,7 @@ async function openV2Backup(
         }
     }
     const needsHook = (field: string) => !!options.onFieldRead && (!options.onFieldReadFor || options.onFieldReadFor === field);
-    const streamField = (field: string) => (field === 'memoryNodes' || field === 'memoryLinks' || field === 'messages') && !needsHook(field);
+    const streamField = (field: string) => (field === 'memoryNodes' || field === 'memoryLinks' || field === 'messages' || field === 'imagePatches') && !needsHook(field);
     const readField = async (field: string): Promise<any[]> => {
         const arr: any[] = [];
         for await (const chunk of readPages(field)) {

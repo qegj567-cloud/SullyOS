@@ -91,6 +91,8 @@ import { validateUserLocationConfig } from './userLocationPrivacy';
 import { exportWorldHomeLocal, importWorldHomeLocal } from './worldHome/localBackup';
 import { exportDesktopSkinLocal, importDesktopSkinLocal } from './desktopSkinBackup';
 import { isMediaOnlyBackup, pendingBackupField, readBackupField } from './backupFormat';
+import { legacyPictureBytes } from './backupBlobs';
+import { applyImagePatches, isImagePatchStore, type ImagePatch } from './backupImagePatch';
 import { MARKET_RECORD_ID, updateMarketRaw } from './vrWorld/marketStore';
 import { editLibrary, VR_LIBRARY_RECORD, type LibraryEdit } from './vrWorld/library';
 import { IS_PACKAGED_APP } from './iosPackage';
@@ -5497,6 +5499,7 @@ export const DB = {
           data.customAppIcons !== undefined,
           data.trackerPhotos !== undefined,
           data.storyMaskAvatars !== undefined,
+          mediaOnly && data.imagePatches !== undefined,
           data.userProfile !== undefined || (mediaOnly && data.userProfileMedia !== undefined),
           data.bankState !== undefined || data.bankDollhouse !== undefined,
       ];
@@ -5550,6 +5553,13 @@ export const DB = {
           return pending ? ((data as any)[pending.field] = await pending.read()) as T : value;
       };
 
+      /** 逐条写库的小表用：读入后先把 assets/ 路径展开回内嵌图片。 */
+      const hydrated = async <T,>(value: T[], label: string): Promise<T[]> => {
+          const rows = await loaded(value);
+          await beforeWrite(rows, label, true);
+          return rows;
+      };
+
       const putItems = async (
           storeName: string,
           items: any[] | undefined | null,
@@ -5569,18 +5579,16 @@ export const DB = {
           for (let next = 0; next < total;) {
               const i = next;
               let end = Math.min(i + CHUNK_SIZE, total);
-              if (!restoreAssets || storeName === STORE_GALLERY) {
-                  let bytes = 0;
-                  for (let pos = i; pos < end; pos++) {
-                      // Older albums expand short ZIP paths into full data URLs.
-                      // Count the expanded UTF-16 payload before opening any image.
-                      const url = storeName === STORE_GALLERY && items[pos]?.url;
-                      const fileBytes = typeof url === 'string' && url.startsWith('assets/')
-                          ? options.backupAssetSize?.(url) ?? Infinity : 0;
-                      const size = 2 * approxRecordBytes(items[pos]) + 8 * Math.ceil(fileBytes / 3);
-                      if (pos > i && bytes + size > PAGE_BYTE_BUDGET) { end = pos; break; }
-                      bytes += size;
-                  }
+              // 内嵌图片在包里是 assets/ 路径，写库前要展开回 data URL。按值认，不靠调用方声明这张表有没有图。
+              let hydrate = restoreAssets;
+              let bytes = 0;
+              for (let pos = i; pos < end; pos++) {
+                  // Count the expanded UTF-16 payload before opening any image.
+                  const pictures = legacyPictureBytes(items[pos], path => options.backupAssetSize?.(path));
+                  const size = 2 * approxRecordBytes(items[pos]) + pictures;
+                  if (pos > i && bytes + size > PAGE_BYTE_BUDGET) { end = pos; break; }
+                  bytes += size;
+                  if (pictures) hydrate = true;
               }
               next = end;
               const chunk = items.slice(i, end).filter(Boolean);
@@ -5588,7 +5596,7 @@ export const DB = {
                   report(label, 'items', previous + end, reportTotal);
                   continue;
               }
-              await beforeWrite(chunk, label, restoreAssets);
+              await beforeWrite(chunk, label, hydrate);
               if (mediaOnly && storeName === STORE_MESSAGES) {
                   await restoreMessageMedia(db, chunk);
               } else if (mediaOnly && storeName === STORE_GALLERY) {
@@ -5933,23 +5941,25 @@ export const DB = {
           data.customCreatorParts = undefined;
       }, data.customCreatorParts?.length || 0);
       await runSection('听歌房', data.vrMusicRoom !== undefined, async () => {
+          await beforeWrite(data.vrMusicRoom, '听歌房', true);
           if (hasStore(STORE_VR_MUSIC) && data.vrMusicRoom) await DB.saveVRMusicRoom(data.vrMusicRoom);
           data.vrMusicRoom = undefined;
       }, 1);
       await runSection('留言簿', data.vrGuestbook !== undefined, async () => {
+          await beforeWrite(data.vrGuestbook, '留言簿', true);
           if (hasStore(STORE_VR_GUESTBOOK) && data.vrGuestbook) await DB.saveVRGuestbook(data.vrGuestbook);
           data.vrGuestbook = undefined;
       }, 1);
       await runSection('剧院剧本', data.vrScripts !== undefined, async () => {
-          if (hasStore(STORE_VR_SCRIPTS) && Array.isArray(data.vrScripts)) for (const s of await loaded(data.vrScripts)) await DB.saveVRScript(s);
+          if (hasStore(STORE_VR_SCRIPTS) && Array.isArray(data.vrScripts)) for (const s of await hydrated(data.vrScripts, '剧院剧本')) await DB.saveVRScript(s);
           data.vrScripts = undefined;
       }, data.vrScripts?.length || 0);
       await runSection('历史舞台剧', data.vrStagedPlays !== undefined, async () => {
-          if (hasStore(STORE_VR_PLAYS) && Array.isArray(data.vrStagedPlays)) for (const p of await loaded(data.vrStagedPlays)) await DB.saveVRStagedPlay(p);
+          if (hasStore(STORE_VR_PLAYS) && Array.isArray(data.vrStagedPlays)) for (const p of await hydrated(data.vrStagedPlays, '历史舞台剧')) await DB.saveVRStagedPlay(p);
           data.vrStagedPlays = undefined;
       }, data.vrStagedPlays?.length || 0);
       await runSection('剧院预设', data.vrPresets !== undefined, async () => {
-          if (hasStore(STORE_VR_PRESETS) && Array.isArray(data.vrPresets)) for (const p of await loaded(data.vrPresets)) await DB.saveVRPreset(p);
+          if (hasStore(STORE_VR_PRESETS) && Array.isArray(data.vrPresets)) for (const p of await hydrated(data.vrPresets, '剧院预设')) await DB.saveVRPreset(p);
           data.vrPresets = undefined;
       }, data.vrPresets?.length || 0);
       await runSection('邮局信件', data.vrLetters !== undefined, async () => {
@@ -5958,7 +5968,7 @@ export const DB = {
       }, data.vrLetters?.length || 0);
       await runSection('彼方设置', data.vrSettings !== undefined, async () => {
           if (hasStore(STORE_VR_SETTINGS) && Array.isArray(data.vrSettings)) {
-              for (const rec of await loaded(data.vrSettings)) {
+              for (const rec of await hydrated(data.vrSettings, '彼方设置')) {
                   if (rec?.id === MARKET_RECORD_ID && mediaOnly) continue;
                   await DB.saveVRSettingRecord(rec);
                   if (rec?.id === MARKET_RECORD_ID) options.onMarketRestored?.();
@@ -6304,6 +6314,27 @@ export const DB = {
           data.bankState = undefined;
           data.bankDollhouse = undefined;
       }, (data.bankState ? 1 : 0) + (data.bankDollhouse ? 1 : 0));
+      // 上面的媒体字段写完再按值补一遍，此时仍空着的位置才会被填上。按展开后的图片体积分批，每批一个事务。
+      await runSection('图片补丁', mediaOnly && data.imagePatches !== undefined, async () => {
+          const source = data.imagePatches!, total = source.length;
+          const pages = pendingBackupField(source)?.pages ?? (async function* () { yield await loaded(source); });
+          let done = 0, collaboration: IDBDatabase | undefined;
+          for await (const batch of prepareMessageBatches(pages(), rows => beforeWrite(rows, '图片补丁', true), true, options.backupAssetSize)) {
+              for (let i = 0; i < batch.length;) {
+                  const { store } = batch[i] as ImagePatch;
+                  let end = i + 1;
+                  while (end < batch.length && batch[end].store === store) end++;
+                  if (isImagePatchStore(store)) {
+                      const collab = store.startsWith('collab_');
+                      if (collab) collaboration ??= await (await import('../features/collaboration/store')).openCollaborationSpace(SESSION_SPACE_ID);
+                      await applyImagePatches(collab ? collaboration! : db, collab ? store.slice('collab_'.length) : store, batch.slice(i, end));
+                  }
+                  i = end;
+              }
+              report('图片补丁', 'items', done += batch.length, total);
+          }
+          data.imagePatches = undefined;
+      }, data.imagePatches?.length || 0);
       // 导入会覆盖相同 ID 的旧记录，不能复用导入前或中途建立的校正缓存。
       invalidateStoryTimelineRepair(db);
       await ensureStoryTimelineRepair(db);
