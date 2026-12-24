@@ -96,7 +96,7 @@ const ErrorBox: React.FC<{ msg: string; onRetry?: () => void }> = ({ msg, onRetr
 
 const ModeStep: React.FC<{ onPick: (t: 1 | 2) => void }> = ({ onPick }) => (
     <div className="px-4 py-6 space-y-3">
-        <div className="text-[20px] font-bold text-yellow-900 text-center mb-1">🍟 选择用餐方式</div>
+        <div className="text-[20px] font-bold text-yellow-900 text-center mb-1">🍟 想怎么吃？</div>
         <div className="text-[12px] text-yellow-800 text-center mb-4">麦当劳官方 MCP · 选好后 ta 会给出建议</div>
         <button
             onClick={() => onPick(2)}
@@ -794,7 +794,7 @@ const ReviewStep: React.FC<{
                     onClick={handleOrder}
                     disabled={lines.length === 0 || priceLoading || !!priceErr || orderLoading}
                     className="px-5 py-2.5 bg-yellow-700 text-white text-[13px] font-bold rounded-xl shadow active:scale-95 disabled:opacity-40 disabled:active:scale-100"
-                >{orderLoading ? '下单中...' : '确认下单 →'}</button>
+                >{orderLoading ? '下单中...' : '敲定 →'}</button>
             </div>
             {couponPickerOpen && (
                 <CouponPicker
@@ -920,7 +920,7 @@ const ProposalCard: React.FC<{
     return (
         <div className="bg-gradient-to-br from-yellow-50 to-amber-50 border border-yellow-300 rounded-2xl overflow-hidden">
             <div className="px-2.5 py-1.5 bg-yellow-200/60 border-b border-yellow-300/60 flex items-center justify-between">
-                <span className="text-[11px] font-bold text-yellow-900">📋 推荐商品</span>
+                <span className="text-[11px] font-bold text-yellow-900">📋 这些怎么样？</span>
                 <button onClick={handleAll} className="relative before:absolute before:-inset-x-2 before:-bottom-2.5 before:-top-1.5 before:content-[''] text-xs px-2 py-0.5 bg-yellow-500 text-yellow-900 rounded-full font-bold active:scale-95">全部加</button>
             </div>
             {payload.overall_note && (

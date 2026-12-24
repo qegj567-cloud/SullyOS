@@ -53,7 +53,7 @@ const LuckinHelpModal: React.FC<{ open: boolean; onClose: () => void }> = ({ ope
                 </div>
 
                 <div className="border-t border-[#DDD3BC] bg-gradient-to-r from-[#EFE9DC] to-[#E7DFC9] px-3 py-2.5 shrink-0 sully-chat-dialog-footer">
-                    <button onClick={onClose} className="w-full px-3 py-2.5 bg-[#0B1F3A] text-white text-[13px] font-bold rounded-xl active:scale-95 sully-chat-dialog-primary">知道了</button>
+                    <button onClick={onClose} className="w-full px-3 py-2.5 bg-[#0B1F3A] text-white text-[13px] font-bold rounded-xl active:scale-95 sully-chat-dialog-primary">知道啦, 开点</button>
                 </div>
             </div>
         </div>

@@ -2282,9 +2282,9 @@ const MessageItem = React.memo(({
         // 来自小程序的卡片 (proposal / cart / candidate) → 主聊天里只渲染一张漂亮的"刷卡"占位
         // 真实可交互内容只在小程序界面里展示, 主聊天里点小程序按钮回到那个界面看。
         if (kind === 'proposal' || kind === 'cart' || kind === 'candidate' || meta.fromMcdMiniApp) {
-            const label = kind === 'proposal' ? '推荐商品'
-                : kind === 'cart' ? '待下单购物车'
-                : kind === 'candidate' ? '征求意见'
+            const label = kind === 'proposal' ? '推荐了几样'
+                : kind === 'cart' ? '想下单的购物车'
+                : kind === 'candidate' ? '问问意见'
                 : '麦当劳卡片';
             const summary = kind === 'proposal' && Array.isArray(meta.mcdProposal?.items)
                 ? `${meta.mcdProposal.items.length} 件: ${meta.mcdProposal.items.slice(0, 3).map((i: any) => i.name).join(' / ')}${meta.mcdProposal.items.length > 3 ? '…' : ''}`
@@ -2333,9 +2333,9 @@ const MessageItem = React.memo(({
         const kind = meta.luckinCardKind;
         // 来自小程序的卡片 (proposal / cart / candidate) → 主聊天里只渲染一张"刷卡"占位
         if (kind === 'proposal' || kind === 'cart' || kind === 'candidate' || meta.fromLuckinMiniApp) {
-            const label = kind === 'proposal' ? '推荐商品'
-                : kind === 'cart' ? '待下单购物车'
-                : kind === 'candidate' ? '征求意见'
+            const label = kind === 'proposal' ? '推荐了几样'
+                : kind === 'cart' ? '想下单的购物车'
+                : kind === 'candidate' ? '问问意见'
                 : '瑞幸卡片';
             const summary = kind === 'proposal' && Array.isArray(meta.luckinProposal?.items)
                 ? `${meta.luckinProposal.items.length} 件: ${meta.luckinProposal.items.slice(0, 3).map((i: any) => i.name).join(' / ')}${meta.luckinProposal.items.length > 3 ? '…' : ''}`
