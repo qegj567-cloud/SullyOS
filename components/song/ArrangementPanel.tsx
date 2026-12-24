@@ -226,7 +226,7 @@ const PianoRollEditor: React.FC<PianoRollEditorProps> = ({ melody, sectionName, 
                                         onClick={() => handleCellTap(s, midi)}
                                         aria-label={`${name} 第 ${s + 1} 格`}
                                         aria-pressed={filled}
-                                        className={`flex-1 h-7 border-r border-b transition-all ${
+                                        className={`flex-1 h-9 border-r border-b transition-all ${
                                             s % 2 === 0 ? 'border-r-slate-700/50 border-b-slate-800/50' : 'border-r-slate-800/30 border-b-slate-800/30'
                                         } ${filled ? `${cellColor} opacity-90` : ''}`}
                                     />
@@ -301,9 +301,9 @@ const ArrangementPanel: React.FC<ArrangementPanelProps> = ({ song, onUpdateArran
         }
     }, [arrangement]);
 
-    const toggleInstrument = (key: keyof SongArrangement['instruments']) => {
+    const toggleInstrument = (key: keyof SongArrangement['instruments'], on: boolean) => {
         if (!arrangement) return;
-        applyArrangement({ ...arrangement, instruments: { ...arrangement.instruments, [key]: !arrangement.instruments[key] } });
+        applyArrangement({ ...arrangement, instruments: { ...arrangement.instruments, [key]: on } });
     };
 
     const changeBpm = (delta: number) => {
@@ -437,7 +437,7 @@ const ArrangementPanel: React.FC<ArrangementPanelProps> = ({ song, onUpdateArran
                             return (
                                 <button
                                     key={inst.key}
-                                    onClick={() => toggleInstrument(inst.key)}
+                                    onClick={() => toggleInstrument(inst.key, !active)}
                                     aria-pressed={active}
                                     className={`h-9 flex items-center justify-center gap-1.5 rounded border text-xs font-bold transition-all active:scale-95 ${
                                         active
