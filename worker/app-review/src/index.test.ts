@@ -642,7 +642,7 @@ describe('截图', () => {
         const [hashA, hashB, hashC] = await Promise.all([a, b, c].map(hashOf));
         await f.approveZip(await zipOf('console.log(1)'), { screenshotUrls: f.serveShots([a, b]) });
         // 另一个 App 也用了 b
-        await f.approveZip(await zipOf('console.log(1)', { id: 'other.app' }), { screenshotUrls: f.serveShots([b]) });
+        await f.approveZip(await zipOf('console.log(1)', { id: 'other.app' }), { appId: 'other.app', screenshotUrls: f.serveShots([b]) });
 
         const v2 = await f.approveZip(await zipOf('console.log(2)', { version: '1.1.0' }));
         await f.consent('demo.app', true);
@@ -723,7 +723,7 @@ describe('截图', () => {
         expect(res.status).toBe(200);
         expect(value).toEqual({
             appId: 'demo.app', name: '小工具', version: '1.0.0', author: '小明', description: '一个小工具', fingerprint,
-            contentFlags: [], authorDiscordId: AUTHOR, postUrl: POST, screenshots: hashes, repeat: false,
+            contentFlags: [], authorDiscordId: AUTHOR, postUrl: POST, screenshots: hashes, repeat: false, superseded: [],
         });
         expect((await f.catalog()).value.apps[0].screenshots).toEqual(hashes);
         expect(f.objects.has(`screenshots/${await hashOf(old)}`)).toBe(false);
@@ -778,7 +778,7 @@ describe('截图', () => {
         const [mine, shared] = [pngShot(1), pngShot(2)];
         const [mineHash, sharedHash] = await Promise.all([mine, shared].map(hashOf));
         await f.approveZip(await zipOf('console.log(1)'), { screenshotUrls: f.serveShots([mine, shared]) });
-        await f.approveZip(await zipOf('console.log(2)', { id: 'else.app' }), { authorId: '111111', screenshotUrls: f.serveShots([shared]) });
+        await f.approveZip(await zipOf('console.log(2)', { id: 'else.app' }), { appId: 'else.app', authorId: '111111', screenshotUrls: f.serveShots([shared]) });
 
         const { value } = await f.admin('/admin/revoke-author', { authorId: AUTHOR, reason: '滥用', reviewerId: REVIEWER });
         expect(value).toEqual(expect.objectContaining({ count: 1, cleanupFailed: false }));

@@ -2135,7 +2135,7 @@ class Relay:
             result = await self.approve_submission(message, body)
             if isinstance(result, str):
                 return result
-            # 新版本换掉了简介或截图，比它早的那几条不能再通过
+            # 比它早、内容被这一版换掉的那几条不能再通过
             await self.mark_superseded(result.get("superseded") or [], message["id"], "更晚送审的新版本已通过")
             fingerprint = result.get("fingerprint")
             url = self.install_url(fingerprint)
@@ -2203,6 +2203,7 @@ class Relay:
             result = await self.approve_submission(message, body)
             if isinstance(result, str):
                 return result
+            await self.mark_superseded(result.get("superseded") or [], message["id"], "更晚提交的已通过")
             title = f"**{md_text(result.get('name'))}** 的{what}"
             note_review, note_dm = note_lines(note)
             await self.bot_api("PATCH", f"/channels/{it['channel_id']}/messages/{message['id']}", "review edit",

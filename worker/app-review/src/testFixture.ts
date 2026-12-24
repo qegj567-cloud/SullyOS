@@ -35,12 +35,12 @@ export const shotUrl = (index: number) => `https://media.discordapp.net/attachme
 export const hashOf = async (bytes: Uint8Array<ArrayBuffer>) =>
     [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(byte => byte.toString(16).padStart(2, '0')).join('');
 
-export async function zipOf(code = 'document.body.textContent = "你好";\n', extra: Record<string, unknown> = {}, icon?: Uint8Array): Promise<Uint8Array<ArrayBuffer>> {
+export async function zipOf(code = 'document.body.textContent = "你好";\n', extra: Record<string, unknown> = {}, icon?: Uint8Array, comment?: string): Promise<Uint8Array<ArrayBuffer>> {
     const zip = new JSZip();
     zip.file('manifest.json', JSON.stringify({ ...manifest, ...extra }));
     zip.file('app.js', code);
     if (icon) zip.file('icon.png', icon);
-    return zip.generateAsync({ type: 'uint8array' }) as Promise<Uint8Array<ArrayBuffer>>;
+    return zip.generateAsync({ type: 'uint8array', comment }) as Promise<Uint8Array<ArrayBuffer>>;
 }
 
 const databases: SQLiteDatabase[] = [];

@@ -2088,8 +2088,6 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
             return second
         first, second = await asyncio.gather(self.fire(self.button_it("approve")), later())
         self.assertIn("已被处理", self.immediate_text([c for c in second if (c[2] or {}).get("type") == 4]))
-        # 处理到一半时被新版本标成失效的，生效之后照实记成已通过
-        self.assertEqual(self.subs["rm1"]["decision"], "approved")
         self.assertIn("已通过", self.final_text(first))
 
     async def test_newer_version_passing_voids_older_changes(self):
@@ -2100,6 +2098,14 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
             edit = next(c for c in calls if c[:2] == ("PATCH", f"/channels/{REVIEW_CH}/messages/{mid}"))
             self.assertEqual(edit[2]["components"], [])
             self.assertIn(f"**已失效** · 更晚送审的新版本已通过：https://discord.com/channels/{GUILD}/{REVIEW_CH}/rm1", edit[2]["content"])
+
+    async def test_newer_change_passing_voids_older_ones(self):
+        self.review_routes["/admin/approve"] = (200, {**self.lookup_row(), "superseded": ["rm8"]})
+        self.review_routes["/admin/lookup"] = (200, {"results": []})
+        self.subs["rm1"] = self.sub("description", notes="新简介")
+        calls = await self.fire(self.note_modal_it("好", target="desc_ok"))
+        edit = next(c for c in calls if c[:2] == ("PATCH", f"/channels/{REVIEW_CH}/messages/rm8"))
+        self.assertIn("**已失效** · 更晚提交的已通过", edit[2]["content"])
 
     async def test_changes_from_discord_replace_the_pending_one(self):
         """截图、简介和包一样：再交一次，没审完的旧的那条去掉按钮；同样的内容重交不多发一条。"""

@@ -449,16 +449,27 @@ async function storeScreenshots(env: Env, shots: Screenshot[]): Promise<void> {
 }
 
 /**
- * 整组替换某个 App + 作者的截图：删旧行（RETURNING 带回换下来的哈希）再按顺序插新行。
+ * 作者在这条送审之后又交过、而且已经通过的那一种修改（占三个参数：作者、App、这条的送审时间）。
+ * 写进让送审生效的那个批次里判断，不先查再写：处理到一半时别的审核人可能刚好通过了更晚的那条。
+ */
+const laterApproved = (kind: SubmissionKind) => `EXISTS (SELECT 1 FROM submissions later
+    WHERE later.author_discord_id = ? AND later.app_id = ? AND later.created_at > ? AND later.kind = '${kind}' AND later.decision = 'approved')`;
+const laterThan = ({ authorId, appId, createdAt }: Submission) => [authorId, appId, createdAt] as const;
+
+/**
+ * 整组替换某个 App + 作者的截图：删旧行（RETURNING 带回换下来的哈希）再按顺序插新行。作者之后换过图、已经通过的不动。
  * 返回的语句要放进调用方的 batch，排在 rebuildCatalog 前面，目录和登记同一个事务。
  */
-function replaceScreenshots(db: Database, appId: string, authorId: string, shots: Screenshot[]): Statement[] {
+function replaceScreenshots(db: Database, submission: Submission, shots: Screenshot[]): Statement[] {
+    const { appId, authorId } = submission;
     const now = Date.now();
     return [
-        db.prepare('DELETE FROM app_screenshots WHERE app_id = ? AND author_discord_id = ? RETURNING sha256').bind(appId, authorId),
+        db.prepare(`DELETE FROM app_screenshots WHERE app_id = ? AND author_discord_id = ? AND NOT ${laterApproved('screenshots')} RETURNING sha256`)
+            .bind(appId, authorId, ...laterThan(submission)),
         ...shots.map((shot, position) => db.prepare(`
-            INSERT INTO app_screenshots (app_id, author_discord_id, position, sha256, content_type, bytes, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
-        `).bind(appId, authorId, position, shot.sha256, shot.contentType, shot.bytes.byteLength, now)),
+            INSERT INTO app_screenshots (app_id, author_discord_id, position, sha256, content_type, bytes, updated_at)
+            SELECT ?, ?, ?, ?, ?, ?, ? WHERE NOT ${laterApproved('screenshots')}
+        `).bind(appId, authorId, position, shot.sha256, shot.contentType, shot.bytes.byteLength, now, ...laterThan(submission))),
     ];
 }
 
@@ -510,14 +521,16 @@ async function handleSubmitPackage(request: Request, env: Env, deps: Deps): Prom
     const shots = await fetchScreenshots(files);
     if (shots instanceof Response) return shots;
     const { downloaded, pkg: { manifest, code }, fingerprint } = fetched;
-    const hashes = [await sha256Hex(downloaded), ...shots.map(shot => shot.sha256)];
-    const changed = await settleUpload(env, files, hashes, true);
+    const shotHashes = shots.map(shot => shot.sha256);
+    const changed = await settleUpload(env, files, [await sha256Hex(downloaded), ...shotHashes], true);
     if (changed) return changed;
     const current = await env.DB.prepare('SELECT status FROM apps WHERE fingerprint = ?').bind(fingerprint).first<{ status: string }>();
     if (current) return json(200, { fingerprint, status: current.status });
 
     const submission = await openSubmission(env, {
-        kind: 'package', authorId, appId: manifest.id, name: manifest.name, version: manifest.version, fingerprint, notes, hashes, uploadId: files.upload?.id ?? null,
+        kind: 'package', authorId, appId: manifest.id, name: manifest.name, version: manifest.version, fingerprint, notes, uploadId: files.upload?.id ?? null,
+        // 按指纹认，不按 zip 的字节：已装的 App 每次送审现打包，里面的时间不同
+        hashes: [fingerprint, ...shotHashes],
     });
     if (submission instanceof Response) return submission;
     const { results: sameApp } = await env.DB.prepare(`
@@ -555,7 +568,8 @@ async function handleApprove(request: Request, env: Env, deps: Deps): Promise<Re
     const reviewerId = discordId(body.reviewerId);
     const submission = await submissionOf(env, body);
     if (submission instanceof Response) return submission;
-    if (submission.decision && submission.decision !== 'approved') return json(409, { code: 'already_decided', error: '此送审已被处理' });
+    // 早先有一种只按审核消息认领、没有登记作者和 App 的，也是处理完的
+    if (submission.decision && (submission.decision !== 'approved' || !submission.authorId)) return alreadyDecided();
     const review: Review = { submission, reviewerId, note: optionalText(body.note, REVIEW_NOTE_MAX_LENGTH) };
     const repeat = submission.decision === 'approved';
     if (submission.kind !== 'package') {
@@ -593,25 +607,19 @@ async function approvePackage(body: Record<string, unknown>, review: Review, fla
     if (shots instanceof Response) return shots;
     const changed = await settleUpload(env, files, [await sha256Hex(downloaded), ...shots.map(shot => shot.sha256)], false);
     if (changed) return changed;
-    // 作者送了这一版之后又换过图、改过简介，而且那条先通过了：以更晚的为准，这一版不盖掉它
-    const { results: newer } = await env.DB.prepare(`
-        SELECT DISTINCT kind FROM submissions
-        WHERE author_discord_id = ? AND app_id = ? AND decision = 'approved' AND created_at > ? AND kind IN ('screenshots', 'description')
-    `).bind(authorId, manifest.id, submission.createdAt).all<{ kind: SubmissionKind }>();
-    const keeps = (kind: SubmissionKind) => newer.some(row => row.kind === kind);
-    // 没附图就沿用这组原有的
-    const replacesShots = shots.length > 0 && !keeps('screenshots');
-
     // R2 和 D1 没有跨服务的事务：先存包、图标和截图再登记。登记失败时删掉刚存的，免得留下没登记的对象。
-    // 之前就过审的包，旧对象已被这次的同指纹内容覆盖，仍然对得上登记，不能删；截图可能别的组也在用，只删没人引用的
-    const discard = () => Promise.all([
-        previous?.status === 'reviewed' ? undefined : env.PACKAGES.delete([packageKey(fingerprint), iconKey(fingerprint)]).catch(leftover),
-        pruneScreenshots(env, shots.map(shot => shot.sha256)).catch(leftover),
-    ]);
+    // 已经过审的包，旧对象已被这次的同指纹内容覆盖，仍然对得上登记，不能删；截图可能别的组也在用，只删没人引用的
+    const discard = async () => {
+        try {
+            const row = await env.DB.prepare('SELECT status FROM apps WHERE fingerprint = ?').bind(fingerprint).first<{ status: string }>();
+            if (row?.status !== 'reviewed') await env.PACKAGES.delete([packageKey(fingerprint), iconKey(fingerprint)]);
+            await pruneScreenshots(env, shots.map(shot => shot.sha256));
+        } catch (error) { leftover(error); }
+    };
     try {
         await env.PACKAGES.put(packageKey(fingerprint), downloaded, { httpMetadata: { contentType: 'application/zip' } });
         await storeIcon(env, fingerprint, pkg);
-        if (replacesShots) await storeScreenshots(env, shots);
+        await storeScreenshots(env, shots);
     } catch (error) {
         console.error('approve: storing files failed:', error);
         await discard();
@@ -637,30 +645,48 @@ async function approvePackage(body: Record<string, unknown>, review: Review, fla
             codeSha256, downloaded.byteLength, authorId, reviewerId, Date.now(), JSON.stringify(flags),
             JSON.stringify(manifest.permissions), JSON.stringify(manifest.requiredPermissions ?? []),
             submission.notes?.replace(BIDI_CONTROLS, '') || null, crossed ? 1 : 0),
-        ...(replacesShots ? replaceScreenshots(env.DB, manifest.id, authorId, shots) : []),
+        // 没附图就沿用这组原有的
+        ...(shots.length > 0 ? replaceScreenshots(env.DB, submission, shots) : []),
         env.DB.prepare(`${ADD_AUTHORS} WHERE fingerprint = ? GROUP BY author_discord_id`).bind(fingerprint),
         // 第一次登记的新版本通过：简介回到新 manifest 写的那段，作者之前改的作废（见 0005_descriptions.sql）。
-        // 撤销过的旧版本重新通过不算新版本，改过的简介留着
-        ...(!previous && !keeps('description') ? [env.DB.prepare('DELETE FROM app_descriptions WHERE app_id = ? AND author_discord_id = ?')
-            .bind(manifest.id, authorId)] : []),
+        // 送审这一版之后又改过、已经通过的留着；撤销过的旧版本重新通过不算新版本，改过的简介也留着
+        ...(previous ? [] : [env.DB.prepare(`DELETE FROM app_descriptions WHERE app_id = ? AND author_discord_id = ? AND NOT ${laterApproved('description')}`)
+            .bind(manifest.id, authorId, ...laterThan(submission))]),
         markApproved(env.DB, review),
         rebuildList(env.DB),
         rebuildCatalog(env.DB),
         // 这一版换掉了简介（和截图），比它早的改简介、换图不能再通过，否则又被换回旧的
-        supersedeOlder(env.DB, submission, [...(previous ? [] : ['description' as const]), ...(replacesShots ? ['screenshots' as const] : [])]),
+        supersedeOlder(env.DB, submission, ['package', ...(previous ? [] : ['description' as const]), ...(shots.length > 0 ? ['screenshots' as const] : [])]),
     ];
-    let results: Awaited<ReturnType<Database['batch']>>;
-    try {
-        results = await env.DB.batch(statements);
-    } catch (error) {
-        console.error('approve: registering failed:', error);
-        await discard();
-        return json(500, { error: '登记失败，请重试' });
-    }
-    if (replacesShots) await pruneScreenshots(env, returnedHashes(results[1])).catch(leftover);
+    const results = await settle(env, submission, statements, discard);
+    if (results instanceof Response) return results;
+    if (results === 'approved') return approvedInfo(env, fingerprint, { repeat: true });
+    // 换下来的，和送审之后又换过图、这次没用上的
+    if (shots.length > 0) await pruneScreenshots(env, [...returnedHashes(results[1]), ...shots.map(shot => shot.sha256)]).catch(leftover);
     return approvedInfo(env, fingerprint, {
         repeat: false, clearedPostUrl: crossed ? previous!.post_url : null, superseded: returnedMessages(results[results.length - 1]),
     });
+}
+
+const alreadyDecided = () => json(409, { code: 'already_decided', error: '此送审已被处理' });
+
+/**
+ * 执行让一条送审生效的批次。批次里的 markApproved 遇到已经不是待审的会让整批作废：处理到一半时被作者更晚交的顶掉、
+ * 被另一处退回的，都不生效。
+ * 抛了错不等于没生效：数据库可能已经提交、只是没回话，所以回头看这条记录的结果，已通过的回 'approved'，
+ * 确认没生效才用 discard 清掉刚存的文件；连结果都查不到时什么都不删，留着的对象没有登记引用，不会发出去。
+ */
+async function settle(env: Env, submission: Submission, statements: Statement[], discard: () => Promise<void>): Promise<Awaited<ReturnType<Database['batch']>> | 'approved' | Response> {
+    try {
+        return await env.DB.batch(statements);
+    } catch (error) {
+        const row = await env.DB.prepare('SELECT decision FROM submissions WHERE id = ?').bind(submission.id).first<Pick<Submission, 'decision'>>();
+        if (row?.decision === 'approved') return 'approved';
+        await discard();
+        if (row?.decision) return alreadyDecided();
+        console.error('approve: registering failed:', error);
+        return json(500, { error: '登记失败，请重试' });
+    }
 }
 
 /** 清理失败不影响结果，留下的对象没有登记引用，公开接口不会发。 */
@@ -921,12 +947,13 @@ async function editableVersion(env: Env, appId: string, authorId: string, what: 
 }
 
 /** 截图、简介生效后回给机器人的：最新版本和当前生效的简介、截图、标签、帖子，机器人按它重拼论坛首楼。 */
-async function editedAppInfo(env: Env, { appId, authorId }: Submission, extra: { repeat: boolean }): Promise<Response> {
+async function editedAppInfo(env: Env, { appId, authorId }: Submission, extra: { repeat: boolean; superseded?: string[] }): Promise<Response> {
     const latest = (await latestVersion(env, appId, authorId))!;
     const post = await env.DB.prepare(`
         SELECT post_url FROM apps WHERE app_id = ? AND author_discord_id = ? AND post_url IS NOT NULL ORDER BY approved_at DESC LIMIT 1
     `).bind(appId, authorId).first<{ post_url: string }>();
     return json(200, {
+        superseded: [],
         ...extra,
         appId,
         name: latest.name,
@@ -983,16 +1010,13 @@ async function applyScreenshots(body: Record<string, unknown>, review: Review, e
         await discard();
         return json(500, { error: '截图保存失败，请重试' });
     }
-    let results: Awaited<ReturnType<Database['batch']>>;
-    try {
-        results = await env.DB.batch([...replaceScreenshots(env.DB, appId, authorId, shots), markApproved(env.DB, review), rebuildCatalog(env.DB)]);
-    } catch (error) {
-        console.error('screenshots: registering failed:', error);
-        await discard();
-        return json(500, { error: '登记失败，请重试' });
-    }
+    const results = await settle(env, review.submission, [
+        ...replaceScreenshots(env.DB, review.submission, shots), markApproved(env.DB, review), rebuildCatalog(env.DB), supersedeOlder(env.DB, review.submission, ['screenshots']),
+    ], discard);
+    if (results instanceof Response) return results;
+    if (results === 'approved') return editedAppInfo(env, review.submission, { repeat: true });
     await pruneScreenshots(env, returnedHashes(results[0])).catch(leftover);
-    return editedAppInfo(env, review.submission, { repeat: false });
+    return editedAppInfo(env, review.submission, { repeat: false, superseded: returnedMessages(results[results.length - 1]) });
 }
 
 /** 作者改简介，和换截图同一套：核对、建送审记录，回现在生效的简介给审核消息做新旧对照。 */
@@ -1012,15 +1036,18 @@ async function applyDescription(review: Review, env: Env): Promise<Response> {
     const { appId, authorId, notes } = review.submission;
     const latest = await editableVersion(env, appId, authorId, '修改简介');
     if (latest instanceof Response) return latest;
-    await env.DB.batch([
+    const results = await settle(env, review.submission, [
         env.DB.prepare(`
             INSERT INTO app_descriptions (app_id, author_discord_id, description, updated_at) VALUES (?, ?, ?, ?)
             ON CONFLICT (app_id, author_discord_id) DO UPDATE SET description = excluded.description, updated_at = excluded.updated_at
         `).bind(appId, authorId, notes, Date.now()),
         markApproved(env.DB, review),
         rebuildCatalog(env.DB),
-    ]);
-    return editedAppInfo(env, review.submission, { repeat: false });
+        supersedeOlder(env.DB, review.submission, ['description']),
+    ], async () => undefined);
+    if (results instanceof Response) return results;
+    if (results === 'approved') return editedAppInfo(env, review.submission, { repeat: true });
+    return editedAppInfo(env, review.submission, { repeat: false, superseded: returnedMessages(results[results.length - 1]) });
 }
 
 const AUTHOR_DELETED_REASON = '作者已删除此应用';
@@ -1200,7 +1227,7 @@ async function openSubmission(env: Env, input: {
 
 /**
  * 以作者更晚交的为准：同一个作者、同一个 App，比这条早、还没审的那几种标成失效，消息 ID 用 returnedMessages 取。
- * 新的一条发到审核频道时顶掉同一种；新版本通过时顶掉被它换掉内容的那几种。
+ * 新的一条发到审核频道时顶掉同一种；通过时再顶一次，发到频道那次可能没登记上；新版本通过时另外顶掉被它换掉内容的那几种。
  */
 const supersedeOlder = (db: Database, newer: Submission, kinds: SubmissionKind[]): Statement => db.prepare(`
     UPDATE submissions SET decision = 'superseded', decided_at = ?
@@ -1210,10 +1237,12 @@ const supersedeOlder = (db: Database, newer: Submission, kinds: SubmissionKind[]
 const returnedMessages = (result: { results?: unknown[] }) => ((result.results ?? []) as Array<{ messageId: string | null }>).flatMap(row => row.messageId ?? []);
 
 /**
- * 记下已通过，放进让它生效的那个批次。处理到一半时作者又交了新的、这条刚被标成失效的，也照实记成已通过：它确实生效了。
+ * 记下已通过，放进让它生效的那个批次。已经有结果的写成 'conflict'：decision 一列的约束不收它，整批跟着作废，
+ * 不用给批次里每一句都带上「还在待审」的条件。
  */
 const markApproved = (db: Database, { submission, note }: Review): Statement =>
-    db.prepare(`UPDATE submissions SET decision = 'approved', decided_at = ?, review_note = ? WHERE id = ?`).bind(Date.now(), note, submission.id);
+    db.prepare(`UPDATE submissions SET decision = CASE WHEN decision IS NULL THEN 'approved' ELSE 'conflict' END, decided_at = ?, review_note = ? WHERE id = ?`)
+        .bind(Date.now(), note, submission.id);
 
 /** submission：按审核消息或上传凭单找到的那条，没有是 null。today：这个人今天（北京时间）送了几个包，没发到审核频道的、换截图和改简介不算。 */
 async function handleSubmissionState(url: URL, env: Env): Promise<Response> {
@@ -1252,7 +1281,7 @@ async function handleSubmissionReject(request: Request, env: Env): Promise<Respo
     if (submission instanceof Response) return submission;
     const done = await env.DB.prepare(`UPDATE submissions SET decision = 'rejected', decided_at = ?, review_note = ? WHERE id = ? AND decision IS NULL RETURNING id`)
         .bind(Date.now(), note, submission.id).first();
-    return done ? json(200, { submission }) : json(409, { code: 'already_decided', error: '此送审已被处理' });
+    return done ? json(200, { submission }) : alreadyDecided();
 }
 
 /**

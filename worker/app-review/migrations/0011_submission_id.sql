@@ -8,6 +8,11 @@ ALTER TABLE submissions ADD COLUMN content_sha256 TEXT;
 -- 这一句可以重复执行。迁移之后、新 Worker 部署之前，旧 Worker 写进来的记录没有 id，部署完再跑一遍就补齐
 UPDATE submissions SET id = message_id WHERE id IS NULL;
 CREATE UNIQUE INDEX submissions_id ON submissions (id);
+-- 以前改简介、换截图不互相顶掉：同一个 App 更晚交的已经通过、更早的还在等的，标成失效，免得之后通过它又换回旧内容
+UPDATE submissions SET decision = 'superseded', decided_at = CAST(strftime('%s', 'now') AS INTEGER) * 1000
+WHERE decision IS NULL AND EXISTS (
+    SELECT 1 FROM submissions later WHERE later.author_discord_id = submissions.author_discord_id AND later.app_id = submissions.app_id
+      AND later.kind = submissions.kind AND later.decision = 'approved' AND later.created_at > submissions.created_at);
 
 -- 有 deleted_at 之前作者删掉的 App 补上删除时间：从此只看这一列，不再按撤销原因的文字认。
 -- 作者删除是整个 App 的事，删除之前登记的各版本都补，包括早已被审核人撤销、原因不同的那些
