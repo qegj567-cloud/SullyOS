@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { settleTurns } from './testSettle';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -65,7 +66,7 @@ beforeEach(async () => {
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
-const pause = () => new Promise(resolve => setTimeout(resolve, 30));
+const pause = () => settleTurns(30);
 // 状态更新到 act 结束才生效，生效后触发的读库要再等一拍。
 async function press(run: () => unknown) {
     await act(async () => { run(); await pause(); });

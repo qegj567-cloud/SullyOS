@@ -12,6 +12,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
     NETWORK_SELF_CHECK_STEPS,
+    bodyReadError,
     buildFetchFailureDetail,
     buildFetchFailureSystemLog,
     classifyFetchFailure,
@@ -59,6 +60,16 @@ describe('classifyFetchFailure', () => {
 
     // 线上实测踩到过：AbortSignal.timeout() 抛的是 TimeoutError("signal timed out")，
     // 既不含 abort 字样也不是 TypeError，一度掉进 unknown，日志只剩「不符合已知形态」。
+    it('读正文途中调用方点了停止：浏览器抛的是 Failed to fetch 也归主动取消；没中止的、上游报的错照旧', () => {
+        const controller = new AbortController();
+        const kindOf = (error: unknown) => classifyFetchFailure({ url: 'https://a.example.com/x', error: bodyReadError(error, controller.signal), responseHeadersReceived: { status: 200, headersMs: 1 } });
+        expect(kindOf(failedToFetch())).toBe('stream-interrupted');
+        controller.abort();
+        expect(kindOf(failedToFetch())).toBe('aborted');
+        const upstream = Object.assign(new Error('overloaded'), { __sullyUpstreamStreamError: true });
+        expect(bodyReadError(upstream, controller.signal)).toBe(upstream);
+    });
+
     it('AbortSignal.timeout 的 TimeoutError 归到 timeout，不是 aborted、更不是 unknown', () => {
         const err = new Error('signal timed out');
         err.name = 'TimeoutError';

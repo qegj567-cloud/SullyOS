@@ -5318,6 +5318,8 @@ export const DB = {
       data: FullBackupData,
       options: {
           onMarketRestored?: () => void;
+          /** 要求更新版本应用的自定义 App 没有恢复，参数是它们的名字。 */
+          onOutdatedCustomApps?: (names: string[]) => void;
           beforeWrite?: (root: any, label: string) => Promise<void>;
           beforeWriteOnlyForLegacyPictures?: boolean;
           backupAssetSize?: (path: string) => number | undefined;
@@ -6209,8 +6211,9 @@ export const DB = {
       await runSection('自定义 App', !mediaOnly && data.customApps !== undefined, async () => {
           const rows = await loaded(data.customApps);
           if (Array.isArray(rows)) {
-              const { apps, droppedIds } = sanitizeRestoredCustomApps(rows);
+              const { apps, droppedIds, outdatedNames } = sanitizeRestoredCustomApps(rows);
               droppedCustomAppIds = droppedIds;
+              if (outdatedNames.length) options.onOutdatedCustomApps?.(outdatedNames);
               await clearAndAdd(STORE_CUSTOM_APPS, apps, '自定义 App', true);
           }
           data.customApps = undefined;

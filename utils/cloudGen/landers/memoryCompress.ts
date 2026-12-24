@@ -31,7 +31,7 @@ export const lander: CloudGenLander = {
       console.warn(`🗜️ [Compression:云端] 二次压缩未完成，保留完整正文: ${error.message}`);
       stashCompressionResult(null, undefined, record);
     } else {
-      const message = `🗜️ [Compression:云端] ${box.id}「${box.name}」本次压缩未完成，活节点原样保留: ${error.message}`;
+      const message = `🗜️ [Compression:云端] ${box.id} 本次压缩未完成，活节点原样保留: ${error.message}（job ${record.jobId}）`;
       if (CLOUD_GEN_DELIVERY_FAILURES.has(error.code)) console.warn(message);
       else console.error(message);
       // 云端的错误只剩一句文字（amsg-shared 的 `AI API error: <状态码> …`）；余额用完已由 Worker 换成 402

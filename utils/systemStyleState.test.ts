@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 /** 系统样式：待确认记录跨刷新、守护样式、不合格时不注入、确认条的还原与保留、桌面自检、备份归属（docs/system-style.md）。 */
+import { settleTurns } from './testSettle';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import JSZip from 'jszip';
@@ -29,7 +30,7 @@ vi.mock('../context/OSContext', () => ({ useOS: () => os }));
 let root: Root;
 const render = async () => {
     await act(async () => root.render(React.createElement(SystemStyleSlot)));
-    await act(async () => { await vi.dynamicImportSettled(); await new Promise(resolve => setTimeout(resolve, 40)); });
+    await act(async () => { await vi.dynamicImportSettled(); await settleTurns(40); });
 };
 const mount = async () => { root = createRoot(document.body.appendChild(document.createElement('div'))); await render(); };
 /** 相当于刷新页面：卸载界面、丢掉内存里的状态，存储不动。 */

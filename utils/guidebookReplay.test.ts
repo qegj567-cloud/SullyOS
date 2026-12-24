@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { settleTurns } from './testSettle';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -23,7 +24,7 @@ async function button(text:string) {
 }
 async function replay() {
     await act(async()=>root.render(createElement(GuidebookApp)));
-    await act(async()=>{await new Promise(resolve=>setTimeout(resolve,30));});
+    await act(async()=>{await settleTurns(30);});
     const label=[...host.querySelectorAll('span')].find(item=>item.textContent==='「旧存档结局」');
     expect(label).toBeDefined();await act(async()=>(label!.closest('.cursor-pointer') as HTMLElement).click());
 }

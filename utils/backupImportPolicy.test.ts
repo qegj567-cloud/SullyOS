@@ -138,6 +138,14 @@ describe('damaged assets noted for the next start', () => {
         expect(read.items).toHaveLength(200);
     });
 
+    it('keeps the names of custom apps that need a newer version, with or without damaged pictures', () => {
+        const store = storage();
+        saveRestoreDamagedAssets([], store, ['邮件']);
+        expect(readRestoreDamagedAssets(store)).toEqual({ total: 0, items: [], outdatedApps: ['邮件'] });
+        saveRestoreDamagedAssets(damaged(1), store, ['邮件']);
+        expect(readRestoreDamagedAssets(store)).toEqual({ total: 1, items: damaged(1), outdatedApps: ['邮件'] });
+    });
+
     it('ignores unreadable content and a full storage instead of throwing', () => {
         const store = storage();
         store.items.set(RESTORE_DAMAGED_ASSETS_KEY, '{not json');

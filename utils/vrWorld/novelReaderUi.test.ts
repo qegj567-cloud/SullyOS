@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { settleTurns } from '../testSettle';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -37,7 +38,7 @@ describe('VRNovelReader · 书内批注编辑与删除交互', () => {
 
     const flush = async () => {
         await act(async () => {
-            await new Promise(resolve => setTimeout(resolve, 25));
+            await settleTurns();
         });
     };
 

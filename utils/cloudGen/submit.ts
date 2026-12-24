@@ -32,9 +32,11 @@ import { clampClaudeTemperature, modelRejectsSamplingParams, stripSamplingParams
 import { trackCloudGenOutcome } from './analytics';
 import {
   getCloudGenJob,
+  isCloudGenJobRevoked,
   markCloudGenJobDone,
   putCloudGenJob,
   removeCloudGenJob,
+  revokeRemoteCloudGenJob,
   sweepStaleCloudGenJobs,
   updateCloudGenJob,
   whileSubmittingCloudGen,
@@ -42,6 +44,7 @@ import {
 import { getCloudGenFeatureSwitches } from './settings';
 import {
   CLOUD_GEN_PURPOSE_META,
+  type CloudGenJobRecord,
   type CloudGenLocalReason,
   type CloudGenSubmitInput,
   type CloudGenSubmitOutcome,
@@ -178,11 +181,12 @@ export async function trySubmitCloudGeneration(input: CloudGenSubmitInput): Prom
   if (taken) return taken;
 
   // 登记和调用记录都在发请求之前落下：请求到了、答复丢了的那种，这是唯一的痕迹。
-  putCloudGenJob({
+  const record: CloudGenJobRecord = {
     jobId, purpose, charId: char.id, charName: char.name, uuid,
     submittedAt: now, snapshotAt: input.snapshotAt ?? now,
     status: 'running', notify: !!notifyCopy, context: input.context,
-  });
+  };
+  putCloudGenJob(record);
   recordCloudApiCall({
     id: logId, route: 'cloud-generation', baseUrl: input.api.baseUrl, model: input.api.model,
     messages: input.messages, meta: input.apiMeta,
@@ -195,6 +199,15 @@ export async function trySubmitCloudGeneration(input: CloudGenSubmitInput): Prom
     markCloudGenJobDone(jobId);
     settleCloudApiCall({ id: logId, ok: false, superseded: true });
     return local(reason);
+  };
+
+  // 上传的几秒里被别处撤回了（停用哔哔、关掉记忆宫殿、删角色、改成手动整理）：那次撤回赶在任务建成之前，这里补撤。
+  // 仍返回 cloud、不转本机：不要的就是这件事本身。调用方照「交出去之后被撤回」处理。撤云端没有超时，不等它。
+  const revokedWhileSubmitting = (error?: unknown): CloudGenSubmitOutcome | null => {
+    if (!isCloudGenJobRevoked(jobId)) return null;
+    console.warn(`${HEADER} ${purpose} 上传期间已撤回，补撤云端任务（job ${jobId}）`, ...(error ? [error] : []));
+    void revokeRemoteCloudGenJob(record);
+    return { route: 'cloud', jobId };
   };
 
   let dispatch: string | undefined;
@@ -218,6 +231,8 @@ export async function trySubmitCloudGeneration(input: CloudGenSubmitInput): Prom
       ...request,
     })));
   } catch (error) {
+    const revoked = revokedWhileSubmitting(error);
+    if (revoked) return revoked;
     if (mayHaveCreatedBackgroundJob(error)) {
       // 不知道交没交上：按交上了处理，本机不再生成一份。真没交上的，点名会标失败（用户在原处等的半分钟后，其余 20 分钟后）。
       updateCloudGenJob(jobId, { unansweredAt: Date.now() });
@@ -228,6 +243,9 @@ export async function trySubmitCloudGeneration(input: CloudGenSubmitInput): Prom
     console.warn(`${HEADER} ${purpose} 交云端失败，这次在本机生成`, error);
     return rollBack('submit-failed');
   }
+
+  const revoked = revokedWhileSubmitting();
+  if (revoked) return revoked;
 
   if (dispatch !== 'kicked') {
     // 起跳器没叫醒，只能等 cron，而用户可能关着后台任务。页面此刻开着，本机生成是诚实的退路：

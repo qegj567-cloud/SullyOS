@@ -2,6 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { CircleNotch } from '@phosphor-icons/react';
 import { customAppCatalogInstallState, customAppCatalogScreenshotUrl, searchCustomAppCatalog, type CustomAppCatalogEntry } from '../../utils/customApps/catalog';
+import { useOnlineRetry } from '../../hooks/useOnlineRetry';
 import OverflowRow from '../os/OverflowRow';
 import SearchField from '../os/SearchField';
 import { CatalogIcon, MarketList, MarketPage, type AppMarketActions } from './AppMarketParts';
@@ -14,6 +15,7 @@ const secondaryButton = 'rounded-full bg-slate-100 px-4 py-2 text-xs font-bold t
 /** 最近更新的一张卡片：第一张宣传图的上半截，没有或加载失败时是图标加底色。 */
 const RecentCard: React.FC<{ entry: CustomAppCatalogEntry; onSelect(entry: CustomAppCatalogEntry): void }> = ({ entry, onSelect }) => {
   const [failed, setFailed] = useState(false);
+  useOnlineRetry(failed, () => setFailed(false));
   const cover = failed ? undefined : entry.screenshots[0];
   return (
     <button type="button" onClick={() => onSelect(entry)} className="w-40 shrink-0 snap-start overflow-hidden rounded-2xl border border-slate-100 bg-white text-left active:scale-[0.98] transition-transform focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary">

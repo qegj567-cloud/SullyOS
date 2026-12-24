@@ -416,6 +416,19 @@ describe('落库', () => {
         expect((await MemoryNodeDB.getById('late-9'))?.archived).toBe(false);
     });
 
+    it.each([
+        ['无法解析', reply('他们在海边说了悄悄话')],
+        ['没写完', reply(summaryOf('他们在海边说了悄悄话'), 'length')],
+        ['正常、落库成功', reply(summaryOf('他们在海边说了悄悄话'))],
+    ])('回复%s：日志只带盒子编号，不带盒名、角色名和正文', async (_name, response) => {
+        const box = await seedBox('a');
+        await auto(box);
+        await land(response);
+        const logged = (['log', 'warn', 'error'] as const).flatMap(level => vi.mocked(console[level]).mock.calls).flat().map(String).join('\n');
+        expect(logged).toContain(box.id);
+        expect(logged).not.toMatch(/旧名|小梨|悄悄话/);
+    });
+
     it('后台把原料和旧总结从客厅挪去卧室，不算被改', async () => {
         const box = await seedBox('a', { withSummary: true });
         await auto(box);

@@ -148,7 +148,7 @@ describe('purgeCharCloudState', () => {
 
     await purgeCharCloudState(charWith({ enabled: true, tasks: [] }));
 
-    expect(ActiveMsgClient.cancelTask).toHaveBeenCalledWith('task-uuid-9');
+    expect(ActiveMsgClient.cancelTask).toHaveBeenCalledWith('task-uuid-9', { allowWhenDisabled: true });
     expect(ActiveMsgClient.clearClientStateValue).toHaveBeenCalled();
   });
 
@@ -191,7 +191,7 @@ describe('purgeCharCloudState', () => {
         'char:char-1/gen-friend-feed', 'char:char-1/gen-friend-reply', 'char:char-1/gen-check-phone',
       ],
     });
-    expect(ActiveMsgClient.cancelTask).toHaveBeenCalledWith('u-plate');
+    expect(ActiveMsgClient.cancelTask).toHaveBeenCalledWith('u-plate', { allowWhenDisabled: true });
   });
 });
 

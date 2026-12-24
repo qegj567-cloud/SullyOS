@@ -184,6 +184,13 @@ export const parseTargetUrl = (url: string, base?: string): { ok: boolean; origi
 /** http://localhost / 127.0.0.1 在 Chrome 里算可信来源，不当混合内容拦；Firefox 会拦。 */
 const isLoopbackHost = (host: string) => /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host);
 
+/**
+ * 读响应正文时抛的错，按调用方有没有中止来认。演示模式的响应由脚本造的流拼成，中止后 Chrome 的 Response.text()
+ * 抛 TypeError: Failed to fetch、不是中止原因，照原样归类会把用户点的停止报成「传输中途断开」。
+ */
+export const bodyReadError = (error: unknown, signal: AbortSignal | null | undefined): unknown =>
+    signal?.aborted && !(error as any)?.__sullyUpstreamStreamError ? signal.reason : error;
+
 export const classifyFetchFailure = (ctx: FetchFailureContext): FetchFailureKind => {
     const { name, message } = readError(ctx.error);
     // AbortSignal.timeout() 抛的是 TimeoutError（"signal timed out"），跟用户/组件主动

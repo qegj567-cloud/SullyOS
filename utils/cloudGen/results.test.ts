@@ -283,14 +283,16 @@ describe('等待期间关掉主动消息 2.0', () => {
     putCloudGenJob(record());
     putCloudGenJob(record({ jobId: 'other', charId: 'c2', uuid: 'tu-2', purpose: 'memory-extract' }));
     putCloudGenJob(record({ jobId: 'landed', charId: 'c3', status: 'landed', settledAt: Date.now() }));
+    putCloudGenJob(record({ jobId: 'date', charId: 'c4', uuid: 'tu-4', purpose: 'date' }));
     await endCloudGenJobsWithoutWorker();
     const error = { code: 'amsg2-off', message: expect.stringContaining('主动消息 2.0 已停用') };
     expect(getCloudGenJobById('job-1')).toMatchObject({ status: 'failed', error });
     expect(getCloudGenJobById('other')).toMatchObject({ status: 'failed', error });
     expect(getCloudGenJobById('landed')?.status).toBe('landed');
-    expect(h.lander.onFailed.mock.calls.map(([r]: any[]) => r.jobId)).toEqual(['job-1', 'other']);
-    // 总开关已经关了：这两步要能越过它，否则云端照样跑完
-    await vi.waitFor(() => expect(h.clearClientStateValue).toHaveBeenCalledTimes(2));
+    expect(h.lander.onFailed.mock.calls.map(([r]: any[]) => r.jobId)).toEqual(['job-1', 'other', 'date']);
+    // 总开关已经关了：这两步要能越过它，否则云端照样跑完。见面的另清云端记下的回复
+    await vi.waitFor(() => expect(h.clearClientStateValue).toHaveBeenCalledTimes(4));
+    expect(h.clearClientStateValue).toHaveBeenCalledWith('amsg:cloud-gen', 'date-reply:c4', { allowWhenDisabled: true });
     expect(h.cancelTask).toHaveBeenCalledWith('tu', expect.objectContaining({ allowWhenDisabled: true }));
     expect(h.clearClientStateValue).toHaveBeenCalledWith('amsg:cloud-gen', 'gen:job-1', { allowWhenDisabled: true });
     // 用户自己关的：调用记录写已顶替，埋点不记失败，与停止相同
