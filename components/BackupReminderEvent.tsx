@@ -65,7 +65,7 @@ export const BackupReminderPopup: React.FC<BackupReminderPopupProps> = ({ onDism
                             请定期导出备份，并将 ZIP 保存至网盘 / 电脑 / 云备份 💛
                         </p>
                     </div>
-                    <p className="text-[10.5px] text-slate-400 text-center leading-relaxed">
+                    <p className="text-xs text-slate-500 text-center leading-relaxed">
                         当前每 {interval} 天提醒一次，可在「设置 → 备份与恢复」里调整频率
                     </p>
                 </div>
@@ -80,7 +80,7 @@ export const BackupReminderPopup: React.FC<BackupReminderPopupProps> = ({ onDism
                     </button>
                     <button
                         onClick={onDismiss}
-                        className="w-full py-2.5 text-slate-400 font-medium text-[12px] active:scale-95 transition-transform"
+                        className="w-full py-2.5 text-slate-500 font-medium text-[12px] active:scale-95 transition-transform"
                     >
                         稍后处理
                     </button>

@@ -156,13 +156,13 @@ export default function FirstUseGuide({ blocked = false }: { blocked?: boolean }
         </div>, document.body)}
         <div className="flex items-center justify-between gap-3 short:pr-24">
             <strong className="text-sm">{shortPath && step > 2 ? step : step + 1}/{shortPath ? 6 : 7} · {step === 6 && skippedVector ? '以后可在此聊天，记忆可稍后配置' : step === 0 && demoOn ? '演示模式已开启' : titles[step]}</strong>
-            <button className="text-xs shrink-0 text-primary" onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed}>{collapsed ? '展开引导' : '收起'}</button>
+            <button className="relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] text-xs shrink-0 text-primary-text" onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed}>{collapsed ? '展开引导' : '收起'}</button>
         </div>
         <div className="flex justify-end mt-2 short:!mt-0 short:absolute short:top-2 short:right-[max(1rem,var(--safe-right,0px))]">
             <button type="button" onClick={() => { setGuideStep('done'); openApp(AppID.Launcher); }} className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-600">跳过引导</button>
         </div>
         {!collapsed && <>
-            {targetHint?.inline && !ready && <p className="text-xs font-bold text-primary mt-2">→ {targetHint.text}</p>}
+            {targetHint?.inline && !ready && <p className="text-xs font-bold text-primary-text mt-2">→ {targetHint.text}</p>}
             <p className="text-xs leading-relaxed mt-2">{step === 6 && skippedVector ? '你已跳过向量记忆，本次引导未开启全自动记忆。以后可在此处与 Sully 聊天，点击「完成引导」回到桌面；之后可前往「记忆宫殿」配置 Embedding API，再开启 Sully 的记忆宫殿和全自动记忆。查看和更改角色记忆可前往「神经链接」。' : step === 0 && demoOn ? '演示模式使用固定的示例内容，无需配置 API，可直接点击「下一步」。接入自己的模型服务前，请先退出演示。' : descriptions[step]}</p>
             {step === 1 && demoSkipsVector && <p className="text-xs leading-relaxed mt-2 font-semibold">演示模式无需配置向量记忆，可直接点击「下一步」。</p>}
             {step === 1 && <>
@@ -171,11 +171,11 @@ export default function FirstUseGuide({ blocked = false }: { blocked?: boolean }
             {step === 6 && <div className="mt-3 space-y-3">{MEMORY_GUIDE_SECTIONS.map(([title, text]) => <section key={title}><strong className="text-xs">{title}</strong><p className="mt-1 text-xs leading-relaxed">{text}</p></section>)}</div>}
             {step === 6 && <p className="text-xs leading-relaxed mt-2">聊天「＋」→ 设置里的「一键存入记忆宫殿」等是进阶手动工具。全自动用户通常无需操作，请仅在明确了解用途和影响时使用。</p>}
             <div className="flex items-center gap-3 mt-3 text-xs short:sticky short:-bottom-3 short:mt-1 short:py-1.5 short:bg-white">
-                {step > 0 && <button onClick={() => setGuideStep(step === 3 && skippedVector ? 1 : step - 1)}>上一步</button>}
-                <button onClick={() => navigate(step)} className="text-primary">回到本步页面</button>
+                {step > 0 && <button className="relative before:absolute before:-inset-x-1.5 before:-inset-y-2.5 before:content-['']" onClick={() => setGuideStep(step === 3 && skippedVector ? 1 : step - 1)}>上一步</button>}
+                <button onClick={() => navigate(step)} className="relative before:absolute before:-inset-x-1.5 before:-inset-y-2.5 before:content-[''] text-primary-text">回到本步页面</button>
                 <button disabled={!ready} onClick={() => { if (step === 1 && demoSkipsVector) { setVectorGuideSkipped(true); setGuideStep(3); return; } if (step === 1) setVectorGuideSkipped(false); if (step === 6) { setGuideStep('done'); openApp(AppID.Launcher); } else setGuideStep(step + 1); }} className="ml-auto rounded-xl px-4 py-2 bg-primary-fill text-on-primary disabled:opacity-40">{step === 6 ? '完成引导' : step === 4 ? '知道了，返回桌面' : '下一步'}</button>
             </div>
-            {!ready && <p className="mt-2 text-[11px] text-slate-500">{step <= 1 ? '请填写并保存完整配置后继续（保存不代表已验证连通性）。' : step === 2 ? '请开启 Sully 的两个记忆开关后继续。' : step === 4 ? '等待聊天页面显示生成按钮；离开后可点击「回到本步页面」。' : '请按上方说明点击页面入口，以继续引导。'}</p>}
+            {!ready && <p className="mt-2 text-xs text-slate-500">{step <= 1 ? '请填写并保存完整配置后继续（保存不代表已验证连通性）。' : step === 2 ? '请开启 Sully 的两个记忆开关后继续。' : step === 4 ? '等待聊天页面显示生成按钮；离开后可点击「回到本步页面」。' : '请按上方说明点击页面入口，以继续引导。'}</p>}
         </>}
     </aside>;
 }
