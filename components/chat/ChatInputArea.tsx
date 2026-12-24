@@ -178,6 +178,12 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
         return () => document.removeEventListener('pointerdown', closePanelOutside, true);
     }, [showPanel, setShowPanel, cameraOpen, exportEmojis]);
 
+    // 横屏键盘上方放不下功能面板和表情面板，iOS 点按钮又不会让输入框失焦：打开时先收起键盘，面板才看得到。
+    const togglePanel = (panel: 'actions' | 'emojis') => {
+        if (showPanel !== panel && document.documentElement.hasAttribute('data-sully-short') && document.body.classList.contains('ios-keyboard-open')) (document.activeElement as HTMLElement | null)?.blur();
+        setShowPanel(showPanel === panel ? 'none' : panel);
+    };
+
     useEffect(() => {
         onInputFocusChange?.(isInputFocused);
     }, [isInputFocused, onInputFocusChange]);
@@ -724,6 +730,9 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
         if (actionsPage !== selectedActionsPage) setActionsPage(actionsPage);
     }, [actionsPage, selectedActionsPage]);
 
+    // 横屏弹出键盘时放不下面板。只有在切换会话面板里搜索时留着面板、收起输入框。
+    const typingInPanel = showPanel === 'chars' && !isInputFocused;
+
     return (
         <>
         {emojiSelectionMode && (
@@ -741,7 +750,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
         {/* 辅助提示保持在输入栏外，避免改变社区 CSS 的 > div:first-child / nth-child 目标。 */}
             {suggestedEmojis.length > 0 && (
                 <div ref={suggestionsRef} role="region" aria-label="表情包联想"
-                    className={`sully-chat-emoji-suggestions sully-emoji-suggestions shrink-0 relative z-40 border-b px-4 pb-2 pt-2 ${shellClass} ${isDiscordStyle ? 'border-white/10 bg-slate-900 text-slate-300' : isPixelStyle ? 'border-[#8f674a]/20 text-[#8f674a]' : 'border-slate-100 text-slate-500'}`}>
+                    className={`sully-side-bleed sully-chat-emoji-suggestions sully-emoji-suggestions shrink-0 relative z-40 border-b px-4 pb-2 pt-2 ${shellClass} ${isDiscordStyle ? 'border-white/10 bg-slate-900 text-slate-300' : isPixelStyle ? 'border-[#8f674a]/20 text-[#8f674a]' : 'border-slate-100 text-slate-500'}`}>
                     <div className="flex items-center justify-between gap-2">
                         <span className="text-[10px]">表情联想 · 点击发送</span>
                         <button type="button" aria-label="收起表情联想" onClick={() => setDismissedSuggestionInput(input)}
@@ -766,23 +775,23 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                 </div>
             )}
             {autoReplySeconds !== null && !selectionMode && (
-                <div className={`sully-chat-auto-reply shrink-0 relative z-40 flex min-h-10 items-center justify-center gap-1 px-4 text-xs text-slate-500 ${shellClass}`}>
+                <div className={`sully-side-bleed sully-chat-auto-reply shrink-0 relative z-40 flex min-h-10 items-center justify-center gap-1 px-4 text-xs text-slate-500 ${shellClass}`}>
                     <span role="status">即将回复 · {autoReplySeconds} 秒</span>
                     <button type="button" onClick={onCancelAutoReply} className="min-h-11 px-3 font-bold text-primary" aria-label="取消自动回复">取消</button>
                 </div>
             )}
-        <div ref={inputBarRef} className={`sully-chat-inputbar ${shellClass} ${!isDiscordStyle && !isPixelStyle ? 'text-slate-800' : ''} pb-safe shrink-0 z-40 relative`}>
+        <div ref={inputBarRef} className={`sully-chat-inputbar sully-side-bleed ${shellClass} ${!isDiscordStyle && !isPixelStyle ? 'text-slate-800' : ''} pb-safe shrink-0 z-40 relative`}>
             {selectionMode ? (
-                <div className={`p-3 flex gap-2 ${isPixelStyle ? 'bg-[#f3e7d6]' : isDiscordStyle ? (reducedBlur ? 'bg-slate-900/95' : 'bg-slate-900/60 backdrop-blur-md') : (reducedBlur ? 'bg-white/95' : 'bg-white/50 backdrop-blur-md')}`}>
+                <div className={`sully-side-bleed p-3 flex gap-2 ${isPixelStyle ? 'bg-[#f3e7d6]' : isDiscordStyle ? (reducedBlur ? 'bg-slate-900/95' : 'bg-slate-900/60 backdrop-blur-md') : (reducedBlur ? 'bg-white/95' : 'bg-white/50 backdrop-blur-md')} sully-chat-selection-actions`}>
                     {onFavoriteSelected && <button type="button" onClick={onFavoriteSelected} disabled={!favoriteSelectedCount}
-                        className="flex-1 min-w-0 py-3 text-xs font-bold rounded-xl bg-amber-100 text-amber-900 disabled:opacity-40 flex flex-col items-center justify-center gap-1">
+                        data-selection-action="favorite" className="flex-1 min-w-0 py-3 text-xs font-bold rounded-xl bg-amber-100 text-amber-900 disabled:opacity-40 flex flex-col items-center justify-center gap-1 sully-chat-selection-action">
                         <Star size={18} weight="bold" />合并收藏 ({favoriteSelectedCount})
                     </button>}
                     {onForwardSelected && (
                         <button
                             onClick={() => { onForwardSelected?.(); trackEvent('转发选中的消息'); }}
                             disabled={selectedCount === 0}
-                            className={`flex-1 py-3 font-bold rounded-xl shadow-lg active:scale-95 transition-all flex items-center justify-center gap-2 ${selectedCount === 0 ? 'bg-slate-200 text-slate-400 shadow-none' : 'bg-gradient-to-r from-blue-500 to-indigo-500 text-white shadow-blue-200'}`}
+                            data-selection-action="forward" className={`flex-1 py-3 font-bold rounded-xl shadow-lg active:scale-95 transition-all flex items-center justify-center gap-2 ${selectedCount === 0 ? 'bg-slate-200 text-slate-400 shadow-none' : 'bg-gradient-to-r from-blue-500 to-indigo-500 text-white shadow-blue-200'} sully-chat-selection-action`}
                         >
                             <ShareNetwork className="w-5 h-5" weight="bold" />
                             转发 ({selectedCount})
@@ -790,15 +799,15 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                     )}
                     <button
                         onClick={onDeleteSelected}
-                        className={`${onForwardSelected ? 'flex-1' : 'w-full'} py-3 bg-red-500 text-white font-bold rounded-xl shadow-lg active:scale-95 transition-transform flex items-center justify-center gap-2`}
+                        data-selection-action="delete" className={`${onForwardSelected ? 'flex-1' : 'w-full'} py-3 bg-red-500 text-white font-bold rounded-xl shadow-lg active:scale-95 transition-transform flex items-center justify-center gap-2 sully-chat-selection-action`}
                     >
                         <Trash className="w-5 h-5" weight="bold" />
                         删除 ({selectedCount})
                     </button>
                 </div>
             ) : (
-                <div className="sully-chat-composer p-3 px-4 flex gap-3 items-end relative">
-                    <button ref={actionsButtonRef} aria-label="聊天功能" aria-expanded={showPanel === 'actions'} onClick={() => setShowPanel(showPanel === 'actions' ? 'none' : 'actions')} className={`sully-chat-actions-button ${actionButtonClass}`}>
+                <div className={`sully-chat-composer p-3 px-4 flex gap-3 items-end relative ${typingInPanel ? 'short-kb:hidden' : ''}`}>
+                    <button ref={actionsButtonRef} aria-label="聊天功能" aria-expanded={showPanel === 'actions'} onClick={() => togglePanel('actions')} className={`sully-chat-actions-button ${actionButtonClass}`}>
                         <Plus className="w-6 h-6" weight="bold" />
                     </button>
                     <div className={`sully-chat-input-wrap flex-1 min-w-0 flex items-center px-1 transition-all ${useIOSStandaloneInputFix ? 'overflow-visible' : 'overflow-hidden'} ${inputWrapClass} ${isPixelStyle ? 'focus-within:bg-[#fff7ed]' : isDiscordStyle ? 'focus-within:bg-slate-800 focus-within:border-white/20' : 'border border-transparent focus-within:bg-white focus-within:border-primary/30'}`}>
@@ -827,7 +836,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                             {/* regular 麦克风的轮廓高 232、中心在 (128,132)，按笑脸的 208/256 等高居中。 */}
                             <Microphone aria-hidden weight="regular" size={24} viewBox="-14.77 -10.77 285.54 285.54" />
                         </button>}
-                        <button hidden={compactHome} aria-label="表情包面板" onClick={() => setShowPanel(showPanel === 'emojis' ? 'none' : 'emojis')} className={`sully-chat-emoji-button p-2 shrink-0 ${isDiscordStyle ? 'text-slate-400 hover:text-sky-300' : isPixelStyle ? 'text-[#8f674a] hover:text-[#a16207]' : 'text-slate-400 hover:text-primary'}`}>
+                        <button hidden={compactHome} aria-label="表情包面板" onClick={() => togglePanel('emojis')} className={`sully-chat-emoji-button p-2 shrink-0 ${isDiscordStyle ? 'text-slate-400 hover:text-sky-300' : isPixelStyle ? 'text-[#8f674a] hover:text-[#a16207]' : 'text-slate-400 hover:text-primary'}`}>
                             <Smiley className="w-6 h-6" weight="regular" />
                         </button>
                     </div>
@@ -861,7 +870,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
             {/* Panels — always mounted, height transitions for smooth open/close */}
             {!selectionMode && (
                 <div
-                    className={`sully-chat-panel ${panelClass} overflow-hidden relative z-0 flex flex-col will-change-[max-height] transition-[max-height] duration-200 ease-out`}
+                    className={`sully-side-bleed sully-chat-panel ${panelClass} ${typingInPanel ? '' : 'short-kb:!max-h-0'} overflow-hidden relative z-0 flex flex-col will-change-[max-height] transition-[max-height] duration-200 ease-out`}
                     style={{ maxHeight: showPanel !== 'none' && showPanel !== 'voice' ? '18rem' : '0px' }}
                 >
 
@@ -1033,13 +1042,13 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                         </div>
                      )}
                      {showPanel === 'chars' && (
-                        <div className="p-5 space-y-6 overflow-y-auto no-scrollbar">
-                            <div>
+                        <div className="p-5 short:py-3 space-y-6 short:space-y-3 overflow-y-auto no-scrollbar">
+                            <div className="short-kb:[&:not(:focus-within)]:hidden">
                                 <button
                                     type="button"
                                     onClick={() => setIsBubbleSectionOpen(prev => !prev)}
                                     aria-expanded={isBubbleSectionOpen}
-                                    className="w-full flex items-center justify-between gap-3 px-1 py-1 text-left"
+                                    className="w-full flex short-kb:hidden items-center justify-between gap-3 px-1 py-1 text-left"
                                 >
                                     <span>
                                         <span className="block text-xs font-bold text-slate-400 tracking-wider uppercase">气泡样式 · 当前角色</span>
@@ -1048,7 +1057,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                                     <span className={`text-slate-400 transition-transform ${isBubbleSectionOpen ? 'rotate-180' : ''}`} aria-hidden>⌄</span>
                                 </button>
                                 {isBubbleSectionOpen && <div className="mt-3">
-                                <div className="flex justify-end px-1 mb-2">
+                                <div className="flex short-kb:hidden justify-end px-1 mb-2">
                                     <span className="text-[10px] text-slate-400">在「聊天装扮 → 气泡制作器」制作新气泡</span>
                                 </div>
                                 {(customThemes.length > 6 || bubbleSearch) && (

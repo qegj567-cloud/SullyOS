@@ -1810,7 +1810,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
 
                 {homeTab === 'worldHome' ? (
                     /* 家园分区：直接内嵌大世界本体，保持顶部三栏（不再跳走/不再多一层封面） */
-                    <div className={`relative z-10 flex-1 min-h-0 overflow-hidden ${worldHomeFull ? '' : 'mt-3'}`}>
+                    <div className={`-ml-[var(--safe-left,0px)] -mr-[var(--safe-right,0px)] relative z-10 flex-1 min-h-0 overflow-hidden ${worldHomeFull ? '' : 'mt-3'}`}>
                         <WorldHomeApp key={worldShortcut.sequence} embedded launchWorldId={worldShortcut.id}
                             onLaunchConsumed={() => setWorldShortcut(previous => ({ ...previous, id: undefined }))} onFullscreen={setWorldHomeFull} />
                     </div>
@@ -1953,7 +1953,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                 慢是必然的，这里用小字向用户解释清楚为什么。进门本身不再触发它。 */}
             {isInitializing && (
                 <div className="absolute inset-0 z-[500] bg-white flex flex-col items-center justify-center animate-fade-in px-10 text-center">
-                    <button onClick={() => { if (launchedFromDesktopRef.current) closeApp(); else setViewState('select'); }} aria-label="返回" className="absolute left-4 p-2 rounded-full bg-white shadow-md text-slate-600 active:scale-90 transition-transform" style={{ top: 'max(3rem, var(--chrome-top))' }}><CaretLeft size={24} weight="bold" /></button>
+                    <button onClick={() => { if (launchedFromDesktopRef.current) closeApp(); else setViewState('select'); }} aria-label="返回" className="absolute left-[max(1rem,var(--safe-left,0px))] p-2 rounded-full bg-white shadow-md text-slate-600 active:scale-90 transition-transform" style={{ top: 'max(3rem, var(--chrome-top))' }}><CaretLeft size={24} weight="bold" /></button>
                     <div className="text-4xl mb-4 animate-bounce"><Door size={48} className="text-slate-400" /></div>
                     <p role="status" className="text-sm font-bold text-slate-500">{initStatusText}</p>
                     <p className="text-[11px] text-slate-400/90 leading-[1.7] mt-3 max-w-[268px]">
@@ -2005,8 +2005,8 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                 </div>
             </Modal>
 
-            {/* Room Stage */}
-            <div ref={roomRef} className="flex-1 relative isolate overflow-hidden transition-all duration-500 touch-none" onPointerDown={handleStagePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerCancel={handlePointerUp} onClick={handleStageClick}>
+            {/* Room Stage：铺到屏幕边，横屏左右刘海由上面各浮层自己让开 */}
+            <div ref={roomRef} className="-ml-[var(--safe-left,0px)] -mr-[var(--safe-right,0px)] flex-1 relative isolate overflow-hidden transition-all duration-500 touch-none" onPointerDown={handleStagePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerCancel={handlePointerUp} onClick={handleStageClick}>
                 <div className="absolute top-0 left-0 w-full h-[65%] bg-center transition-all duration-500 z-0" style={{ background: wallStyle }}></div>
                 <div className="absolute bottom-0 left-0 w-full h-[35%] bg-center transition-all duration-500 z-0" style={{ background: floorStyle }}></div>
                 <div className="absolute top-[65%] w-full h-8 bg-gradient-to-b from-black/10 to-transparent pointer-events-none z-0"></div>
@@ -2054,7 +2054,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
             {/* 查看梦境入口 · 左中边缘的「月亮」按钮（只在浏览模式露出，与右侧「生活碎片」对称） */}
             {mode === 'view' && (
                 <button onClick={() => { setShowDream(true); trackEvent('打开梦境剧场'); }} title="查看梦境"
-                    className="absolute left-0 top-1/2 -translate-y-1/2 flex flex-col items-center gap-1 px-2.5 py-3 rounded-r-2xl shadow-lg border border-l-0 z-[300] active:scale-95 transition-transform"
+                    className="absolute left-0 top-1/2 -translate-y-1/2 flex flex-col items-center gap-1 pl-[calc(0.625rem+var(--safe-left,0px))] pr-2.5 py-3 rounded-r-2xl shadow-lg border border-l-0 z-[300] active:scale-95 transition-transform"
                     style={{ background: 'linear-gradient(135deg, #2a2440, #1a1730)', borderColor: 'rgba(205,214,255,0.25)' }}>
                     <MoonStars size={20} weight="fill" style={{ color: '#cdd6ff' }} />
                     <span className="text-[8px] font-bold tracking-wider text-[#cdd6ff]/80 [writing-mode:vertical-rl]">梦境</span>
@@ -2065,23 +2065,23 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
             {showDream && char && <DreamTheater char={char} onExit={() => { setShowDream(false); if (launchedFromDesktopRef.current) closeApp(); }} />}
 
             {/* Sidebar Toggle Button */}
-            <button onClick={() => setShowSidebar(true)} className={`absolute right-0 top-1/2 -translate-y-1/2 bg-white/90 p-3 rounded-l-2xl shadow-lg border border-r-0 border-slate-200 transition-transform duration-300 z-[300] ${showSidebar ? 'translate-x-full' : 'translate-x-0'}`}>
+            <button onClick={() => setShowSidebar(true)} className={`absolute right-0 top-1/2 -translate-y-1/2 bg-white/90 p-3 pr-[calc(0.75rem+var(--safe-right,0px))] rounded-l-2xl shadow-lg border border-r-0 border-slate-200 transition-transform duration-300 z-[300] ${showSidebar ? 'translate-x-full' : 'translate-x-0'}`}>
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5 text-slate-500"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
             </button>
             {showSidebar && <div className="absolute inset-0 z-[290] bg-black/20" onClick={() => setShowSidebar(false)}></div>}
-            <div className={`absolute right-0 top-0 bottom-0 w-3/4 max-w-sm bg-white shadow-2xl z-[300] transition-transform duration-300 ease-out flex flex-col ${showSidebar ? 'translate-x-0' : 'translate-x-full'}`}>
-                <div className="p-6 pb-2 border-b border-slate-100 flex justify-between items-center bg-slate-50" style={{ paddingTop: 'max(1.5rem, var(--safe-top, 0px))' }}>
+            <div className={`absolute right-0 top-0 bottom-0 w-3/4 max-w-[calc(24rem+var(--safe-right,0px))] bg-white shadow-2xl z-[300] transition-transform duration-300 ease-out flex flex-col ${showSidebar ? 'translate-x-0' : 'translate-x-full'}`}>
+                <div className="p-6 pr-[max(1.5rem,calc(var(--safe-right,0px)+0.5rem))] pb-2 border-b border-slate-100 flex justify-between items-center bg-slate-50" style={{ paddingTop: 'max(1.5rem, var(--safe-top, 0px))' }}>
                     <h3 className="text-lg font-bold text-slate-700 tracking-tight">生活碎片</h3>
                     <button onClick={() => setShowSidebar(false)} className="p-2 -mr-2 text-slate-400 hover:text-slate-600"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" /></svg></button>
                 </div>
-                <div className="flex p-2 bg-slate-50 border-b border-slate-100">
+                <div className="flex p-2 pr-[max(0.5rem,var(--safe-right,0px))] bg-slate-50 border-b border-slate-100">
                     <button onClick={() => { setActivePanel('todo'); trackEvent('切换生活碎片面板', { panel: 'todo' }); }} className={`flex-1 py-2 text-xs font-bold rounded-lg transition-colors ${activePanel === 'todo' ? 'bg-white shadow text-primary' : 'text-slate-400 hover:bg-white/50'}`}>今日计划</button>
                     <button onClick={() => { setActivePanel('schedule'); trackEvent('切换生活碎片面板', { panel: 'schedule' }); }} className={`flex-1 py-2 text-xs font-bold rounded-lg transition-colors ${activePanel === 'schedule' ? 'bg-white shadow text-primary' : 'text-slate-400 hover:bg-white/50'}`}>日程</button>
                     <button onClick={() => { setActivePanel('notebook'); trackEvent('切换生活碎片面板', { panel: 'notebook' }); }} className={`flex-1 py-2 text-xs font-bold rounded-lg transition-colors ${activePanel === 'notebook' ? 'bg-white shadow text-primary' : 'text-slate-400 hover:bg-white/50'}`}>私密记事</button>
                 </div>
                 
                 {/* Fixed: Add no-scrollbar class to hide scrollbar */}
-                <div className="flex-1 overflow-y-auto p-6 bg-[#fcfcfc] no-scrollbar" style={{ paddingBottom: 'calc(1.5rem + var(--safe-bottom, 0px))' }}>
+                <div className="flex-1 overflow-y-auto p-6 pr-[max(1.5rem,var(--safe-right,0px))] bg-[#fcfcfc] no-scrollbar" style={{ paddingBottom: 'calc(1.5rem + var(--safe-bottom, 0px))' }}>
                     {activePanel === 'todo' && (
                         <div className="space-y-6">
                             <div className="flex items-center justify-between"><span className="text-xs font-bold text-slate-400 uppercase tracking-widest">{todaysTodo?.date || '今天'}</span><span className="text-[10px] bg-slate-100 px-2 py-1 rounded text-slate-500">完成度: {todaysTodo ? getRoomTodoCompletion(todaysTodo.items) : 0}%</span></div>
@@ -2148,7 +2148,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
 
             {/* UI Overlay */}
             {/* 墙面在顶边：内置「深夜蓝调」墙要白字；墙纸图片按实测或登记结果，测不出来按浅色处理；生成中白色遮罩盖在上面时不带 */}
-            <div className="absolute top-0 w-full px-4 pb-2 flex justify-between z-30 pointer-events-none" data-statusbar-tone={!isInitializing && (wallTopTone === 'unknown' ? char?.roomConfig?.wallImage === WALLPAPER_PRESETS[1].value : wallTopTone === 'light') ? 'light' : undefined} style={{ paddingTop: 'max(3rem, var(--chrome-top))' }}>
+            <div className="absolute top-0 left-0 w-full pl-[max(1rem,var(--safe-left,0px))] pr-[max(1rem,var(--safe-right,0px))] pb-2 flex justify-between z-30 pointer-events-none" data-statusbar-tone={!isInitializing && (wallTopTone === 'unknown' ? char?.roomConfig?.wallImage === WALLPAPER_PRESETS[1].value : wallTopTone === 'light') ? 'light' : undefined} style={{ paddingTop: 'max(3rem, var(--chrome-top))' }}>
                 <button onClick={() => { if (launchedFromDesktopRef.current) closeApp(); else setViewState('select'); }} className="bg-white/90 p-2 rounded-full shadow-md pointer-events-auto active:scale-90 transition-transform text-slate-600"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg></button>
                 <div className="flex gap-2 pointer-events-auto">
                     {/* 装修模式：撤销 / 重做 */}
@@ -2176,17 +2176,17 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
             </div>
 
             {/* Observation Card (Bottom) */}
-            {observationText && mode === 'view' && <div className="absolute left-4 right-4 bg-white p-5 rounded-2xl shadow-2xl border border-slate-100 z-[90] animate-slide-up" style={{ bottom: 'calc(1.5rem + var(--safe-bottom, 0px))' }}><div className="flex justify-between items-start mb-2"><span className="text-xs font-bold text-blue-500 uppercase tracking-widest">细看</span><button onClick={() => setObservationText('')} className="text-slate-400 hover:text-slate-600">×</button></div><p className="text-sm text-slate-700 leading-relaxed font-medium text-justify">{observationText}</p></div>}
+            {observationText && mode === 'view' && <div className="absolute left-[max(1rem,var(--safe-left,0px))] right-[max(1rem,var(--safe-right,0px))] bg-white p-5 rounded-2xl shadow-2xl border border-slate-100 z-[90] animate-slide-up" style={{ bottom: 'calc(1.5rem + var(--safe-bottom, 0px))' }}><div className="flex justify-between items-start mb-2"><span className="text-xs font-bold text-blue-500 uppercase tracking-widest">细看</span><button onClick={() => setObservationText('')} className="text-slate-400 hover:text-slate-600">×</button></div><p className="text-sm text-slate-700 leading-relaxed font-medium text-justify">{observationText}</p></div>}
 
             {/* 「更新今日房间」横幅 —— 今天尚未生成时露出（进门不再阻塞，由用户主动触发） */}
             {mode === 'view' && !observationText && generation.failure && (
-                <div className="absolute left-4 right-4 z-[90]" style={{ bottom: 'calc(1.5rem + var(--safe-bottom, 0px))' }}>
+                <div className="absolute left-[max(1rem,var(--safe-left,0px))] right-[max(1rem,var(--safe-right,0px))] z-[90]" style={{ bottom: 'calc(1.5rem + var(--safe-bottom, 0px))' }}>
                     <GenerationStatus generation={generation} className="shadow-2xl" onRetry={() => { if (char) void generateRoom(char, items); }}
                         text={{ lead: Object.keys(roomDescriptions).length ? '今天已有的房间内容仍保留。' : todayGenerated ? '暂时只有一句问候。' : undefined }} />
                 </div>
             )}
             {mode === 'view' && !todayGenerated && !isInitializing && !observationText && !generation.failure && (
-                <div className="absolute left-4 right-4 bg-white p-4 rounded-2xl shadow-2xl border border-slate-100 z-[90] animate-slide-up flex items-center gap-3" style={{ bottom: 'calc(1.5rem + var(--safe-bottom, 0px))' }}>
+                <div className="absolute left-[max(1rem,var(--safe-left,0px))] right-[max(1rem,var(--safe-right,0px))] bg-white p-4 rounded-2xl shadow-2xl border border-slate-100 z-[90] animate-slide-up flex items-center gap-3" style={{ bottom: 'calc(1.5rem + var(--safe-bottom, 0px))' }}>
                     <div className="w-10 h-10 rounded-xl bg-primary-light flex items-center justify-center shrink-0">
                         <Door size={22} className="text-primary" />
                     </div>
@@ -2205,7 +2205,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                 低于通用 Modal（z-[100]），家具超市等弹窗打开时不会被它们盖住下半截。 */}
             {mode === 'edit' && (
                 <div
-                    className="absolute bottom-0 w-full bg-white border-t border-slate-200 z-[90] transition-transform duration-300 flex flex-col"
+                    className="absolute bottom-0 left-0 w-full bg-white border-t border-slate-200 z-[90] transition-transform duration-300 flex flex-col short:!max-h-[38vh]"
                     style={{
                         paddingBottom: 'var(--safe-bottom, 0px)',
                         maxHeight: isToolbarCollapsed ? 'auto' : '45vh',
@@ -2222,7 +2222,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
                         }}
                         onClick={() => setIsToolbarCollapsed(!isToolbarCollapsed)}
                     ><div className="w-10 h-1 bg-slate-200 rounded-full"></div></div>
-                    <div className="p-4 overflow-y-auto flex-1">
+                    <div className="p-4 pl-[max(1rem,var(--safe-left,0px))] pr-[max(1rem,var(--safe-right,0px))] short:pt-1 short:pb-2 overflow-y-auto flex-1">
                         {selectedItemId ? (() => {
                             const sel = items.find(i => i.id === selectedItemId);
                             if (!sel) return null;

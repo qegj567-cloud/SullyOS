@@ -10,7 +10,7 @@
 
 import { trackEvent } from '../analytics';
 import type { CloudGenFeatureSwitches } from './settings';
-import { CLOUD_GEN_PURPOSE_META, type CloudGenLocalReason, type CloudGenPurpose } from './types';
+import { CLOUD_GEN_PURPOSE_META, CLOUD_GEN_SWITCHES, type CloudGenLocalReason, type CloudGenPurpose, type CloudGenSwitchKey } from './types';
 
 export type CloudGenOutcome = 'submitted' | 'local' | 'landed' | 'discarded' | 'failed';
 
@@ -42,6 +42,7 @@ const LOCAL_REASON_LABELS: Partial<Record<CloudGenLocalReason, string>> = {
   'content-too-large': '内容过大',
   'submit-failed': '提交失败',
   'kick-failed': '没能开跑',
+  occupied: '同功能在跑',
 };
 
 const DISCARD_REASON_LABELS: Record<CloudGenDiscardReason, string> = {
@@ -55,6 +56,7 @@ const FAIL_CODE_LABELS: Record<string, string> = {
   'llm-timeout': '超时',
   LLM_CALL_FAILED: '模型报错',
   'invalid-output': '结果不合格',
+  'save-failed': '保存失败',
   'attachment-missing': '结果取不回',
   lost: '任务丢失',
   'input-missing': '输入丢失',
@@ -132,8 +134,8 @@ export const trackCloudGenHint = (purpose: CloudGenPurpose, action: CloudGenHint
 };
 
 /** 设置里按功能的两个开关，改了哪个报哪个。 */
-export const trackCloudGenSwitch = (purpose: CloudGenPurpose, patch: Partial<CloudGenFeatureSwitches>): void => {
-  const feature = featureOf(purpose);
+export const trackCloudGenSwitch = (switchKey: CloudGenSwitchKey, patch: Partial<CloudGenFeatureSwitches>): void => {
+  const feature = CLOUD_GEN_SWITCHES.find(({ key }) => key === switchKey)?.label;
   if (!feature) return;
   for (const key of Object.keys(SWITCH_LABELS) as Array<keyof CloudGenFeatureSwitches>) {
     const on = patch[key];

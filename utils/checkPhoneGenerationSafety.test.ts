@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // 查手机的生成：等待期间的删改不被旧内容盖回；失败不发卡、不提示成功、不归档，原因写在原处并能重试；停止后不写入；离开再回来仍能停。
+import { settleTurns } from './testSettle';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -37,7 +38,7 @@ const chat = (id: string, detail: string, contactId: string, title: string) => (
 const contact = (id: string, name: string, extra = {}) => ({ id, name, affinity: 0, status: 'friend', kind: 'npc', createdAt: 1, ...extra });
 
 const button = (label: string) => Array.from(host.querySelectorAll('button')).find(node => node.textContent?.includes(label))!;
-const settle = () => act(async () => { for (let i = 0; i < 30; i++) await new Promise(r => setTimeout(r, 0)); });
+const settle = () => act(() => settleTurns());
 const render = () => act(async () => { root.render(React.createElement(CheckPhone)); });
 const open = async (entryId: string) => {
     await act(async () => {
@@ -49,7 +50,8 @@ const clickText = async (text: string) => {
     const node = Array.from(host.querySelectorAll('span,div,button')).reverse().find(el => el.textContent === text)!;
     await act(async () => { node.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
 };
-const waitCall = async (index: number) => { for (let i = 0; i < 20 && calls.length <= index; i++) await settle(); expect(calls.length).toBeGreaterThan(index); };
+// 发请求之前要现加载模块，是真的读文件，机器忙时要等上几秒，不能只数轮次
+const waitCall = async (index: number) => { for (const end = Date.now() + 20_000; calls.length <= index && Date.now() < end;) await settle(); expect(calls.length).toBeGreaterThan(index); };
 const statusText = () => [...host.querySelectorAll('[role=alert]')].map(node => node.textContent).join('');
 const press = (label: string) => act(async () => button(label).click());
 /** 刚发起半秒内的停止不算，测试里把时钟往后拨。 */

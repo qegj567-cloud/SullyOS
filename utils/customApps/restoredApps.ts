@@ -3,6 +3,7 @@
 import { validateManifest } from './manifest';
 import { keepCustomAppSecrets } from './network';
 import {
+  CUSTOM_APP_API_VERSION,
   MEMORY_RECALL_PER_DAY_STEPS,
   MODEL_KIND_LIMITS,
   WRITE_AUTO_PER_DAY_STEPS,
@@ -44,13 +45,22 @@ function cleanGrants(raw: Record<string, unknown>): CustomAppGrants {
   return grants;
 }
 
+/** 要求的接口版本比这一版应用支持的高：不是文件坏了，换新版本应用能恢复，所以要告诉用户（docs/custom-apps.md「数据」）。 */
+const outdatedAppName = (row: Record<string, unknown>): string | null => {
+  const { api, name } = isRecord(row.manifest) ? row.manifest : {};
+  if (typeof api !== 'number' || !Number.isInteger(api) || api <= CUSTOM_APP_API_VERSION) return null;
+  return typeof name === 'string' && name.trim() ? name.trim().slice(0, 40) : String(row.id);
+};
+
 /**
  * 返回能入库的行，以及因为不合法被丢掉的 App 标识（调用方据此丢掉它们在 custom_app_data 里的数据）。
+ * outdatedNames 是其中因为这一版应用太旧才丢掉的 App 名字，恢复完成后提示用户。
  * 连标识都没有的行直接丢，它也不可能有对得上的数据。
  */
-export function sanitizeRestoredCustomApps(rows: readonly unknown[]): { apps: InstalledCustomApp[]; droppedIds: Set<string> } {
+export function sanitizeRestoredCustomApps(rows: readonly unknown[]): { apps: InstalledCustomApp[]; droppedIds: Set<string>; outdatedNames: string[] } {
   const apps: InstalledCustomApp[] = [];
   const droppedIds = new Set<string>();
+  const outdatedNames: string[] = [];
   for (const row of rows) {
     if (!isRecord(row) || typeof row.id !== 'string') continue;
     // fingerprint 不往下带：文件里写的指纹可以随便填，留着就能让一个没审过的包冒充过审的那个
@@ -58,6 +68,9 @@ export function sanitizeRestoredCustomApps(rows: readonly unknown[]): { apps: In
     const checked = validateManifest(row.manifest);
     if (!checked.ok || checked.manifest.id !== row.id || typeof row.code !== 'string' || typeof row.icon !== 'string') {
       droppedIds.add(row.id);
+      const outdated = outdatedAppName(row);
+      if (outdated) outdatedNames.push(outdated);
+      console.warn(`[customApps] 恢复备份时未收入应用 ${row.id}：${!checked.ok ? checked.error : checked.manifest.id !== row.id ? '包标识与记录不一致' : '代码或图标缺失'}`);
       continue;
     }
     // 对得上登记的才留；空着的位置也留，不含密钥的备份恢复完要按位置把本机的填回来（utils/backupSecrets.ts）
@@ -77,7 +90,7 @@ export function sanitizeRestoredCustomApps(rows: readonly unknown[]): { apps: In
       ...(typeof storageQuotaBytes === 'number' ? { storageQuotaBytes: clampCustomAppQuota(storageQuotaBytes) } : {}),
     });
   }
-  return { apps, droppedIds };
+  return { apps, droppedIds, outdatedNames };
 }
 
 /**

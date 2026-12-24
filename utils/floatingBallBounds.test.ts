@@ -79,10 +79,18 @@ describe('resolveSafeTopInset（顶部安全区来源）', () => {
 
   it('CSS 变量还没初始化且 raw probe 仍为 0 时，iOS standalone 继续兜 44px', () => {
     expect(resolveSafeTopInset({
-      standaloneSafeTop: 0,
+      standaloneSafeTop: null,
       probedSafeTop: 0,
       isIOSStandalone: true,
     })).toBe(44);
+  });
+
+  it('CSS 变量已经写成 0（横屏、contain 模式）时不再兜 44px', () => {
+    expect(resolveSafeTopInset({
+      standaloneSafeTop: 0,
+      probedSafeTop: 0,
+      isIOSStandalone: true,
+    })).toBe(0);
   });
 
   it('非 iOS standalone 没有安全区读数时保持 0', () => {

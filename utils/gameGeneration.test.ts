@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import GameApp from '../apps/GameApp';
 import { DB } from './db';
+import { settleTurns } from './testSettle';
 import { dismissGeneration } from './generationRuns';
 
 const os = vi.hoisted(() => ({
@@ -23,7 +24,7 @@ vi.mock('./context', () => ({ ContextBuilder: {
 Element.prototype.scrollTo = () => {}; // jsdom 没有实现
 let host: HTMLDivElement, root: Root;
 let answers: Array<(response: Response) => void>;
-const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
+const settle = () => act(settleTurns);
 const reply = async (content: unknown, index = answers.length - 1) => {
     answers[index](Response.json({ choices: [{ message: { content: typeof content === 'string' ? content : JSON.stringify(content) } }] })); await settle();
 };

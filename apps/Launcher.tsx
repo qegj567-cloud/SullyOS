@@ -64,6 +64,7 @@ import { WidgetGallery } from '../components/launcher/WidgetGallery';
 import { ElementPickOrigin, usePickReopen } from '../utils/elementPickSession';
 import { createDragGhost, prefersReducedMotion, rectOffset, type DragGhost } from '../components/launcher/dragGhost';
 import { launcherCellMetrics } from '../utils/launcherWidgetGallery';
+import { isLandscapeViewport } from '../utils/iosStandalone';
 import { LauncherWidgetCssStyle } from '../components/launcher/WidgetCustomCss';
 import { WidgetInstanceSheet } from '../components/launcher/WidgetInstanceSheet';
 
@@ -148,19 +149,18 @@ const EDIT_PICKUP_DELAY_MS = 150;
 // 拖到一个落点上停多久，别的条目才让位。太短的话手一路划过去，沿途的图标会跟着乱跳
 const DROP_PREVIEW_DELAY_MS = 200;
 
-const LANDSCAPE_QUERY = '(orientation: landscape)';
+// 安卓上下分屏时窗口只有半屏高，六行平分会叠在一起：这时竖屏的行也有最小高度，放不下的部分让页面纵向滚动
+const SHORT_WINDOW_QUERY = '(max-height: 500px)';
 
-/** 桌面用哪个方向的网格。预览框是竖的手机形状，跟窗口方向无关，所以 staticPreview 恒为竖屏。 */
+/** 桌面用哪个方向的网格。不看 (orientation: landscape)：竖屏弹出键盘后窗口可能宽大于高。预览框是竖的手机形状，跟窗口方向无关，所以 staticPreview 恒为竖屏。 */
 function useLauncherOrientation(staticPreview: boolean): LauncherOrientation {
-    const [orientation, setOrientation] = useState<LauncherOrientation>(() =>
-        !staticPreview && typeof window !== 'undefined' && window.matchMedia?.(LANDSCAPE_QUERY).matches ? 'landscape' : 'portrait');
+    const [orientation, setOrientation] = useState<LauncherOrientation>(() => !staticPreview && isLandscapeViewport() ? 'landscape' : 'portrait');
     useEffect(() => {
-        if (staticPreview || typeof window.matchMedia !== 'function') return;
-        const query = window.matchMedia(LANDSCAPE_QUERY);
-        const sync = () => setOrientation(query.matches ? 'landscape' : 'portrait');
+        if (staticPreview) return;
+        const sync = () => setOrientation(isLandscapeViewport() ? 'landscape' : 'portrait');
         sync();
-        query.addEventListener('change', sync);
-        return () => query.removeEventListener('change', sync);
+        window.addEventListener('resize', sync);
+        return () => window.removeEventListener('resize', sync);
     }, [staticPreview]);
     return orientation;
 }
@@ -910,8 +910,8 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
           const dy = e.clientY - pointer.y;
           if (Math.hypot(dx, dy) <= 9) return;
           clearLayoutPressTimer();
-          // 整理中竖屏往上下划：页面不会纵向滚动，没有歧义，直接拿起；往左右划交给浏览器翻页
-          if (pointer.tappable && orientation === 'portrait' && Math.abs(dy) > Math.abs(dx)) {
+          // 整理中竖屏往上下划：页面不会纵向滚动（矮窗口除外），没有歧义，直接拿起；往左右划交给浏览器翻页
+          if (pointer.tappable && orientation === 'portrait' && !window.matchMedia?.(SHORT_WINDOW_QUERY).matches && Math.abs(dy) > Math.abs(dx)) {
               pickUpLayoutItem(pointer, e.currentTarget);
           } else {
               layoutPointer.current = null;
@@ -1107,8 +1107,8 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
         .launcher-pages { min-height: 0; }
         .launcher-page {
           padding-top: max(3rem, calc(var(--chrome-top, 24px) + 12px));
-          padding-left: max(1.5rem, env(safe-area-inset-left));
-          padding-right: max(1.5rem, env(safe-area-inset-right));
+          padding-left: max(1.5rem, var(--safe-left, 0px));
+          padding-right: max(1.5rem, var(--safe-right, 0px));
           padding-bottom: 1.5rem;
         }
         /* 整理模式的加号和「完成」占掉状态栏那一行（状态栏这时隐藏），网格不挪。
@@ -1119,8 +1119,8 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
         body:has(.launcher-editing) .sully-statusbar { visibility: hidden; }
         .launcher-edit-bar {
           top: var(--safe-top, 0px); height: 2.25rem;
-          padding-left: max(0.75rem, env(safe-area-inset-left));
-          padding-right: max(0.75rem, env(safe-area-inset-right));
+          padding-left: max(0.75rem, var(--safe-left, 0px));
+          padding-right: max(0.75rem, var(--safe-right, 0px));
           animation: launcher-edit-bar-in 200ms ease-out;
         }
         @keyframes launcher-edit-bar-in { from { opacity: 0; transform: scale(.9); } }
@@ -1141,8 +1141,8 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
         .launcher-edit-button:active > span { transform: scale(.92); }
         .launcher-desktop[data-launcher-orientation="portrait"] .launcher-page {
           container-type: inline-size;
-          padding-left: max(1rem, env(safe-area-inset-left));
-          padding-right: max(1rem, env(safe-area-inset-right));
+          padding-left: max(1rem, var(--safe-left, 0px));
+          padding-right: max(1rem, var(--safe-right, 0px));
         }
         .launcher-grid {
           position: relative;
@@ -1161,6 +1161,17 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
         .launcher-desktop[data-launcher-orientation="portrait"] .launcher-grid {
           max-height: max(90%, calc(150cqw + 4rem));
           margin-block: auto;
+        }
+        @media ${SHORT_WINDOW_QUERY} {
+          .launcher-desktop[data-launcher-orientation="portrait"] .launcher-page {
+            overflow-y: auto;
+            overscroll-behavior-y: contain;
+          }
+          .launcher-desktop[data-launcher-orientation="portrait"] .launcher-grid {
+            grid-template-rows: repeat(${portraitGrid.rows}, minmax(6rem, 1fr));
+            height: max(100%, calc(${portraitGrid.rows} * 6rem + ${portraitGrid.rows - 1} * var(--launcher-row-gap)));
+            max-height: none;
+          }
         }
         .launcher-desktop[data-launcher-orientation="landscape"] .launcher-page {
           overflow-y: auto;
@@ -1249,6 +1260,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
           will-change: transform;
         }
         .launcher-desktop[data-launcher-orientation="landscape"] .launcher-edit-item { touch-action: pan-x pan-y; }
+        @media ${SHORT_WINDOW_QUERY} { .launcher-edit-item { touch-action: pan-x pan-y; } }
         /* 飞行中的副本（components/launcher/dragGhost.ts）。位移和缩放由 JS 逐帧写，这里只管阴影、名字和角标 */
         .launcher-drag-ghost { transition: filter 200ms ease, opacity 200ms ease; }
         .launcher-drag-ghost.is-lifted {

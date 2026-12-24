@@ -92,6 +92,11 @@ export interface MemoryNode {
     arousal?: number;
     embedded: boolean;          // 是否已向量化
     createdAt: number;          // timestamp ms
+    /**
+     * 从聊天提取的记忆写进库的时刻。提取落后于聊天，createdAt 是对话发生的日期，常常早于上一次消化；
+     * 「上次消化以来新增的」要按这个算（memoryDate.ts 的 isMemoryAddedAfter）。没有它的按 createdAt。
+     */
+    addedAt?: number;
     lastAccessedAt: number;     // timestamp ms
     accessCount: number;
     pinnedUntil?: number | null; // 便利贴置顶截止时间（timestamp ms），null/undefined = 不置顶
@@ -410,6 +415,14 @@ export interface RemoteVectorConfig {
     supabaseUrl: string;        // e.g. https://xxxxx.supabase.co
     supabaseAnonKey: string;    // anon / public key
     initialized: boolean;       // 是否已建表
+}
+
+// ─── 模型请求 ─────────────────────────────────────────
+
+/** 一次后台整理要发的模型请求（除模型名和 stream 外的全部内容）。本机直接发，交给云端代跑时原样交出去。 */
+export interface MemoryLlmRequest {
+    messages: { role: 'system' | 'user'; content: string }[];
+    params: { temperature: number; max_tokens: number };
 }
 
 // ─── 检索结果 ─────────────────────────────────────────

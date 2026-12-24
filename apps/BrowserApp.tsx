@@ -423,9 +423,9 @@ Generate realistic results linking to hypothetical URLs.`;
     };
 
     const renderStartPage = () => (
-        <div className="flex flex-col items-center justify-center h-full pb-20 p-4 animate-fade-in">
-            <div className="text-5xl font-bold text-slate-300 mb-8 flex flex-col items-center gap-2">
-                <GlobeSimple size={48} className="text-slate-300" />
+        <div className="flex flex-col items-center justify-center h-full pb-20 p-4 short:h-auto short:min-h-full short:py-3 short-kb:!p-1.5 animate-fade-in">
+            <div className="text-5xl font-bold text-slate-300 mb-8 short:mb-3 flex flex-col short:flex-row short-kb:!hidden items-center gap-2">
+                <GlobeSimple size={48} className="text-slate-300 short:w-8 short:h-8" />
                 <span className="text-2xl tracking-widest uppercase">Sully Browser</span>
             </div>
             
@@ -438,7 +438,7 @@ Generate realistic results linking to hypothetical URLs.`;
                         value={urlInput}
                         onChange={(e) => setUrlInput(e.target.value)}
                         placeholder="搜索或输入网址"
-                        className="w-full bg-slate-100 border border-slate-200 rounded-full py-4 pl-12 pr-4 shadow-sm focus:shadow-md focus:bg-white focus:border-blue-300 outline-none transition-all text-slate-700"
+                        className="w-full bg-slate-100 border border-slate-200 rounded-full py-4 short:py-2.5 pl-12 pr-4 shadow-sm focus:shadow-md focus:bg-white focus:border-blue-300 outline-none transition-all text-slate-700"
                         autoFocus
                     />
                     <div className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">
@@ -447,7 +447,7 @@ Generate realistic results linking to hypothetical URLs.`;
                 </form>
             </div>
 
-            <div className="grid grid-cols-4 gap-6 mt-12 w-full max-w-sm px-4">
+            <div className="grid grid-cols-4 gap-6 mt-12 short:mt-4 w-full max-w-sm px-4">
                 {[
                     { name: 'Google', icon: twemojiUrl('1f50d'), url: 'google.com' },
                     { name: 'Bilibili', icon: twemojiUrl('1f4fa'), url: 'bilibili.com' },
@@ -467,7 +467,7 @@ Generate realistic results linking to hypothetical URLs.`;
                 ))}
             </div>
             
-            <div className="mt-12 text-center">
+            <div className="mt-12 short:mt-4 text-center">
                 <button 
                     onClick={() => setShowSettings(true)}
                     className="text-xs text-slate-400 flex items-center gap-1 hover:text-blue-500 transition-colors"
@@ -482,10 +482,10 @@ Generate realistic results linking to hypothetical URLs.`;
     return (
         <div className="h-full w-full bg-white flex flex-col font-sans relative">
             {/* Top Bar (Address) */}
-            <div className="bg-slate-50 border-b border-slate-200 shrink-0 z-20 sticky top-0 shadow-sm" style={{ paddingTop: 'var(--chrome-top)' }}>
-              <div className="flex flex-col px-4 pt-2 pb-3">
+            <div className="sully-side-bleed bg-slate-50 border-b border-slate-200 shrink-0 z-20 sticky top-0 shadow-sm" style={{ paddingTop: 'var(--chrome-top)' }}>
+              <div className="flex flex-col px-4 pt-2 pb-3 short-kb:pt-0 short-kb:pb-1.5">
                 {/* Controls Row */}
-                <div className="flex justify-between items-center mb-2">
+                <div className="flex short-kb:!hidden justify-between items-center mb-2">
                     <BackButton onClick={closeApp} className="text-slate-600" />
                     
                     <div className="flex items-center gap-1.5 overflow-hidden">
@@ -549,7 +549,7 @@ Generate realistic results linking to hypothetical URLs.`;
             </div>
 
             {/* Bottom Toolbar */}
-            <div className="h-12 bg-slate-50 border-t border-slate-200 flex justify-between items-center px-6 pb-safe shrink-0 z-20">
+            <div className="sully-side-bleed short-kb:!hidden h-12 bg-slate-50 border-t border-slate-200 flex justify-between items-center px-6 pb-safe shrink-0 z-20">
                 <button onClick={handleBack} disabled={historyIndex <= 0} className="p-2 text-slate-500 disabled:opacity-30 active:scale-90 transition-transform"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg></button>
                 <button onClick={handleForward} disabled={historyIndex >= history.length - 1} className="p-2 text-slate-500 disabled:opacity-30 active:scale-90 transition-transform rotate-180"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg></button>
                 <button className="p-2 text-slate-500 active:scale-90 transition-transform"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" /></svg></button>

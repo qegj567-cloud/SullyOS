@@ -548,9 +548,9 @@ const PersonaSim: React.FC<Props> = ({ targetChar, onExit, openLifeLog, sim, onS
     if (phase === 'end') {
         return (
             <Shell>
-                <div className="flex-1 flex flex-col items-center justify-center px-8 text-center animate-fade-in">
-                    <Lock size={26} weight="light" className="text-white/30 mb-5" />
-                    <div className="text-[10px] tracking-[0.3em] uppercase text-white/35 mb-3">演出结束</div>
+                <div className="flex-1 flex flex-col items-center justify-center px-8 text-center animate-fade-in short:min-h-0 short:justify-start short:overflow-y-auto short:pb-5 short:pt-[calc(var(--chrome-top)+0.5rem)]">
+                    <Lock size={26} weight="light" className="text-white/30 mb-5 short:hidden" />
+                    <div className="text-[10px] tracking-[0.3em] uppercase text-white/35 mb-3 short:mt-auto">演出结束</div>
                     <h2 className="text-[20px] font-light text-white mb-2" style={{ fontFamily: "'Shippori Mincho','Noto Sans SC',serif" }}>{script?.title}</h2>
                     {script?.ending && <div className="text-[11px] mb-4 px-3 py-1 rounded-full" style={{ color: ACCENT, background: `${ACCENT}1f` }}>{script.ending}</div>}
                     <p className="text-[13.5px] text-white/65 leading-loose max-w-[280px]" style={{ fontFamily: "'Shippori Mincho','Noto Sans SC',serif" }}>{script?.summary}</p>
@@ -567,7 +567,7 @@ const PersonaSim: React.FC<Props> = ({ targetChar, onExit, openLifeLog, sim, onS
 
                     {/* 把这场演出作为真实回忆送给角色 */}
                     <button onClick={sendAsMemory} disabled={memorySent}
-                        className="mt-8 w-full max-w-[300px] py-3 rounded-2xl text-[13px] font-semibold flex items-center justify-center gap-2 active:scale-[0.99] transition disabled:opacity-60"
+                        className="mt-8 short:mt-4 short:shrink-0 w-full max-w-[300px] py-3 rounded-2xl text-[13px] font-semibold flex items-center justify-center gap-2 active:scale-[0.99] transition disabled:opacity-60"
                         style={memorySent
                             ? { background: 'rgba(255,255,255,0.06)', color: 'rgba(255,255,255,0.55)', border: '1px solid rgba(255,255,255,0.1)' }
                             : { background: ACCENT, color: '#1a1530' }}>
@@ -579,7 +579,7 @@ const PersonaSim: React.FC<Props> = ({ targetChar, onExit, openLifeLog, sim, onS
                         将以卡片形式发送到聊天中，TA 会将此经历视为真实记忆。
                     </p>
 
-                    <div className="flex gap-3 mt-6">
+                    <div className="flex gap-3 mt-6 short:mt-3">
                         <button onClick={restart} className="px-5 py-2.5 rounded-xl text-[12px] text-white/70 bg-white/[0.06] border border-white/[0.08] flex items-center gap-1.5 active:scale-95 transition">
                             <ArrowClockwise size={14} /> 再看一次
                         </button>
@@ -587,7 +587,7 @@ const PersonaSim: React.FC<Props> = ({ targetChar, onExit, openLifeLog, sim, onS
                             <ClockCounterClockwise size={14} weight="bold" /> 生活记录
                         </button>
                     </div>
-                    <button onClick={onExit} className="mt-4 text-[11px] text-white/30">退出演出</button>
+                    <button onClick={onExit} className="mt-4 short:mb-auto text-[11px] text-white/30">退出演出</button>
                 </div>
             </Shell>
         );
@@ -630,8 +630,8 @@ const PersonaSim: React.FC<Props> = ({ targetChar, onExit, openLifeLog, sim, onS
             </div>
 
             {/* progress + controls */}
-            <div className="shrink-0 z-30 px-5 pb-6 pt-2">
-                <div className="h-[3px] rounded-full bg-white/10 overflow-hidden mb-3">
+            <div className="shrink-0 z-30 px-5 pb-6 pt-2 short:pb-[max(0.5rem,var(--safe-bottom,0px))]">
+                <div className="h-[3px] rounded-full bg-white/10 overflow-hidden mb-3 short:mb-1">
                     <div className="h-full rounded-full transition-all duration-500" style={{ width: `${((idx + 1) / beats.length) * 100}%`, background: ACCENT }} />
                 </div>
                 <div className="flex items-center justify-between">
@@ -766,10 +766,10 @@ const ScreenContent: React.FC<{ beat: Beat; char: CharacterProfile; showMono: bo
 
         if (beat.kind === 'lock') {
             return (
-                <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <div className={`absolute inset-0 flex flex-col items-center justify-center ${mono ? 'short:pb-14' : ''}`}>
                     <div className="text-[64px] font-extralight text-white tracking-tight tabular-nums leading-none animate-fade-in" style={{ textShadow: '0 4px 24px rgba(0,0,0,0.5)' }}>{beat.time || ''}</div>
                     {beat.notif && (
-                        <div className="mt-10 w-[78%] rounded-2xl px-4 py-3 bg-black/70 border border-white/[0.15] animate-slide-up">
+                        <div className="mt-10 short:mt-4 w-[78%] rounded-2xl px-4 py-3 bg-black/70 border border-white/[0.15] animate-slide-up">
                             <div className="text-[10px] text-white/50 uppercase tracking-wide mb-0.5">{beat.notif.app}</div>
                             <div className="text-[12.5px] text-white/90 font-medium">{beat.notif.title}</div>
                             <div className="text-[11px] text-white/55 mt-0.5">{beat.notif.body}</div>
@@ -783,13 +783,13 @@ const ScreenContent: React.FC<{ beat: Beat; char: CharacterProfile; showMono: bo
         if (beat.kind === 'flashback') {
             const f = beat.flashback;
             return (
-                <div className="absolute inset-0 flex flex-col items-center justify-center"
+                <div className="absolute inset-0 flex flex-col items-center justify-center short:pt-14"
                     style={{ background: `radial-gradient(circle at 50% 45%, ${f?.tint || '#3a2a4a'} 0%, #07080c 78%)` }}>
                     <div className="absolute top-4 left-4 right-4 rounded-2xl px-4 py-2.5 bg-black/75 border border-white/[0.15] flex items-center gap-2 animate-slide-down">
                         <ImageSquare size={16} className="text-pink-300" />
                         <span className="text-[12px] text-white/85 font-medium">{f?.label || f?.date || '过去的某天'}</span>
                     </div>
-                    <div className="w-[68%] aspect-[4/5] rounded-2xl overflow-hidden border border-white/[0.1] shadow-2xl relative grayscale-[35%] animate-fade-in"
+                    <div className="w-[68%] aspect-[4/5] short:h-[65%] short:w-auto rounded-2xl overflow-hidden border border-white/[0.1] shadow-2xl relative grayscale-[35%] animate-fade-in"
                         style={{ background: `linear-gradient(160deg, ${f?.tint || '#5a4a6a'}, #1a1520)`, animationDuration: '1.4s' }}>
                         <div className="absolute inset-0 flex items-center justify-center opacity-40">
                             <ImageSquare size={48} weight="thin" className="text-white" />
@@ -800,8 +800,8 @@ const ScreenContent: React.FC<{ beat: Beat; char: CharacterProfile; showMono: bo
                         </div>
                     </div>
                     {beat.monologue
-                        ? <div className="mt-6 px-10 text-center"><Typewriter drafts={[]} sent={beat.monologue} placeholder="" className="text-[14px] text-white/80" /></div>
-                        : <p className="mt-6 text-[12px] text-white/30 tracking-[0.3em]">· · ·</p>}
+                        ? <div className="mt-6 short:mt-3 px-10 text-center"><Typewriter drafts={[]} sent={beat.monologue} placeholder="" className="text-[14px] text-white/80" /></div>
+                        : <p className="mt-6 short:mt-3 text-[12px] text-white/30 tracking-[0.3em]">· · ·</p>}
                 </div>
             );
         }
@@ -820,7 +820,7 @@ const ScreenContent: React.FC<{ beat: Beat; char: CharacterProfile; showMono: bo
                 </div>
                 {/* app 场景里独白走「页脚」而非浮层，避免盖住聊天/搜索/输入框 */}
                 {showMono && beat.monologue && (
-                    <div className="shrink-0 px-8 pb-6 pt-2 text-center">
+                    <div className="shrink-0 px-8 pb-6 pt-2 short:pb-2 text-center">
                         <MonoBubble text={beat.monologue} vibe={beat.vibe} />
                     </div>
                 )}
@@ -934,8 +934,8 @@ const AppView: React.FC<{ app: NonNullable<Beat['app']>; char: CharacterProfile 
     if (app.view === 'photo' && app.photo) {
         const f = app.photo;
         return (
-            <div className="h-full flex items-center justify-center p-6">
-                <div className="w-full aspect-[4/5] rounded-2xl overflow-hidden border border-white/[0.08] relative"
+            <div className="h-full flex items-center justify-center p-6 short:p-3">
+                <div className="w-full aspect-[4/5] short:h-full short:w-auto rounded-2xl overflow-hidden border border-white/[0.08] relative"
                     style={{ background: `linear-gradient(155deg, ${f.tint || '#3a4a5a'}, #14161c)` }}>
                     <div className="absolute inset-0 flex items-center justify-center opacity-30"><ImageSquare size={44} weight="thin" className="text-white" /></div>
                     <div className="absolute bottom-0 left-0 right-0 p-3 bg-gradient-to-t from-black/65 to-transparent">
@@ -950,8 +950,8 @@ const AppView: React.FC<{ app: NonNullable<Beat['app']>; char: CharacterProfile 
     if (app.view === 'music' && app.music) {
         const m = app.music;
         return (
-            <div className="h-full flex flex-col items-center justify-center gap-5 px-10">
-                <div className="w-36 h-36 rounded-3xl flex items-center justify-center animate-bounce-slow" style={{ background: `linear-gradient(135deg, ${ACCENT}55, ${ACCENT}10)` }}>
+            <div className="h-full flex flex-col items-center justify-center gap-5 short:gap-2 px-10">
+                <div className="w-36 h-36 short:w-16 short:h-16 short:shrink-0 rounded-3xl flex items-center justify-center animate-bounce-slow" style={{ background: `linear-gradient(135deg, ${ACCENT}55, ${ACCENT}10)` }}>
                     <MusicNotes size={46} weight="fill" style={{ color: ACCENT }} />
                 </div>
                 <div className="text-center">
@@ -1017,7 +1017,7 @@ const AppView: React.FC<{ app: NonNullable<Beat['app']>; char: CharacterProfile 
 // ============================================================
 const Shell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     return (
-    <div className="absolute inset-0 z-[80] flex flex-col overflow-hidden text-white" data-statusbar-tone="light" style={{ background: '#07080c' }}>
+    <div className="sully-side-inset absolute inset-0 z-[80] flex flex-col overflow-hidden text-white" data-statusbar-tone="light" style={{ background: '#07080c' }}>
         <div className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(130% 80% at 50% 0%, #1a1726 0%, #0a0b12 60%, #07080c 100%)' }} />
         <div className="absolute inset-0 pointer-events-none" style={{ background: 'linear-gradient(to bottom, rgba(7,8,12,0.4), rgba(7,8,12,0.2) 40%, rgba(7,8,12,0.9))' }} />
         <div className="relative z-10 flex flex-col flex-1 min-h-0">{children}</div>

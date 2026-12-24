@@ -459,9 +459,9 @@ export const SARAssemblyCabinetOverlay: React.FC<{
     const paperSurface = view !== 'assemble' && !(view === 'session' && sessionTheme === 'dark');
 
     return (
-        <div className={`sarc-root ${view === 'cards' ? 'is-archive-home' : ''} ${paperSurface ? 'is-paper-surface' : 'is-machine-surface'} ${view==='card'||view==='session'?'is-reading-surface':''}`} role="dialog" aria-modal="true" aria-label="SAR 异格陈列柜">
+        <div className={`sully-side-inset sarc-root ${view === 'cards' ? 'is-archive-home' : ''} ${paperSurface ? 'is-paper-surface' : 'is-machine-surface'} ${view==='card'||view==='session'?'is-reading-surface':''}`} role="dialog" aria-modal="true" aria-label="SAR 异格陈列柜">
             <div className="sarc-grid-bg" />
-            {view !== 'session' && <header className="sarc-header sar-facility-header" data-statusbar-tone={paperSurface ? undefined : 'light'}>
+            {view !== 'session' && <header className="sully-side-bleed sarc-header sar-facility-header" data-statusbar-tone={paperSurface ? undefined : 'light'}>
                 <button type="button" onClick={handleBack} aria-label={view === 'cards' ? '离开异格陈列柜' : '返回异界史册'}>{view === 'cards' ? <X size={18} /> : <CaretLeft size={19} />}</button>
                 <div><small>SAR ACTIVITY SPACE · CABINET</small><h1>{headerTitle}</h1></div>
                 <button type="button" className="sarc-header__records" onClick={() => view === 'cards' ? openAssembly() : setView('cards')}><span>{view === 'cards' ? '＋' : simulationState.cards.length}</span><i>{view === 'cards' ? '铸造' : '史册'}</i></button>
@@ -519,8 +519,8 @@ export const SARAssemblyCabinetOverlay: React.FC<{
                 <button type="button" onClick={forging.stop} disabled={!forging.canStop} className={`min-h-[40px] rounded-full border border-[#729ca9] px-5 text-[13px] text-[#c7dce2] ${forging.canStop ? '' : 'invisible'}`}>停止</button>
                 <button type="button" onClick={() => setView('cards')} className="min-h-[40px] rounded-full border border-[#729ca9]/40 px-5 text-[13px] text-[#9fb9c1]">先去史册</button>
             </div><p className="mt-3 text-[11px] text-[#73919b]">可以先离开，完成后收进史册</p></div>}
-            {view === 'cards' && !loading && unsavedForge && <button type="button" onClick={openUnsaved} className="fixed inset-x-4 z-20 mx-auto min-h-[44px] max-w-md rounded-2xl bg-red-50 px-4 text-[13px] text-red-700 shadow-lg bottom-[calc(var(--safe-bottom,0px)+1rem)]">「{unsavedForge.card.profile.title}」尚未存进史册，点此查看</button>}
-            {view === 'cards' && <GenerationStatus generation={forging} onRetry={openAssembly} text={{ retry: '返回铸造台' }} layout="inline" className="fixed inset-x-4 z-20 mx-auto max-w-md shadow-lg bottom-[calc(var(--safe-bottom,0px)+1rem)]" />}
+            {view === 'cards' && !loading && unsavedForge && <button type="button" onClick={openUnsaved} className="fixed left-[max(1rem,var(--safe-left,0px))] right-[max(1rem,var(--safe-right,0px))] z-20 mx-auto min-h-[44px] max-w-md rounded-2xl bg-red-50 px-4 text-[13px] text-red-700 shadow-lg bottom-[calc(var(--safe-bottom,0px)+1rem)]">「{unsavedForge.card.profile.title}」尚未存进史册，点此查看</button>}
+            {view === 'cards' && <GenerationStatus generation={forging} onRetry={openAssembly} text={{ retry: '返回铸造台' }} layout="inline" className="fixed left-[max(1rem,var(--safe-left,0px))] right-[max(1rem,var(--safe-right,0px))] z-20 mx-auto max-w-md shadow-lg bottom-[calc(var(--safe-bottom,0px)+1rem)]" />}
         </div>
     );
 };

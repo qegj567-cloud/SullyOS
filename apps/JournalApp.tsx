@@ -96,10 +96,16 @@ const JournalApp: React.FC = () => {
     // 原本琥珀严格保留旧的单页结构；其它主题拥有各自的实体 / 设备版式。
     const effectiveJournalPreset = effectiveJournalAppearance?.preset || 'original';
     const journalUsesScrapbookLayout = effectiveJournalPreset !== 'original';
+    // 主题和自写 CSS 会改几条栏的边框、外边距和定位，横屏时不再铺底（index.html 的 .sully-side-bleed）
+    const journalOwnChrome = journalUsesScrapbookLayout || effectiveJournalAppearance?.customCss ? '' : undefined;
     // 「午夜记忆编辑器」的底栏是浅色，其余主题是深色
     const journalStatusStyle = effectiveJournalPreset === 'midnight'
         ? { tone: 'light', className: 'mx-4 mb-3' } as const
-        : { tone: 'dark', className: 'mx-4 mb-3 !bg-[#3a3a3a]' } as const;
+        : { tone: 'dark', className: 'mx-4 mb-3 !bg-[#3a3a3a] short:w-full short:mb-1.5' } as const;
+    // 横屏把页签和工具按钮排成一行，正文多出一截高度。「午夜记忆编辑器」宽屏时底栏自己排成右侧一列，不参与
+    const journalShortRow = effectiveJournalPreset === 'midnight'
+        ? { bar: '', tabs: '' }
+        : { bar: 'short:flex short:flex-wrap short:items-center', tabs: 'short:flex-1 short:min-w-0 short:mb-0 short:gap-2' };
     const journalLayoutClass = journalUsesScrapbookLayout
         ? ` sully-journal-designed sully-journal-theme-${effectiveJournalPreset}`
         : '';
@@ -837,9 +843,9 @@ ${charPart}
                 onClick={handleBackgroundClick}
             >
                 {/* Content Container */}
-                <div className="sully-journal-page-content flex-1 p-6 relative z-10 flex flex-col"
+                <div className="sully-journal-page-content flex-1 p-6 short:py-3 relative z-10 flex flex-col"
                     style={side === 'char' && !hideCharStickers && page.stickers.some(s => s.y > REPLY_STICKER_STRIP_TOP) ? { maxHeight: `${REPLY_STICKER_STRIP_TOP}%` } : undefined}>
-                    <div className="sully-journal-page-meta flex justify-between items-center mb-4 pb-2 border-b border-black/5 shrink-0">
+                    <div className="sully-journal-page-meta flex short-kb:hidden justify-between items-center mb-4 pb-2 short:mb-1 short:pb-1 border-b border-black/5 shrink-0">
                         <span className={`sully-journal-page-title text-xs font-bold uppercase tracking-widest opacity-50 ${style.text}`}>
                             {side === 'user' ? 'MY DIARY' : 'REPLY'}
                         </span>
@@ -911,7 +917,7 @@ ${charPart}
     };
 
     const renderEmptyCharPage = () => (
-        <div className="sully-journal-empty w-full h-full bg-[#252525] rounded-3xl border border-white/5 flex flex-col items-center justify-center text-white/40 gap-4 p-8 text-center">
+        <div className="sully-journal-empty w-full h-full bg-[#252525] rounded-3xl border border-white/5 flex flex-col items-center justify-center text-white/40 gap-4 p-8 short:gap-2 short:p-3 text-center">
             <div className="opacity-20 animate-pulse"><img src={twemojiUrl('1f48c')} alt="letter" className="w-12 h-12" /></div>
             {isThinking ? (
                 <div className="space-y-2">
@@ -1047,11 +1053,11 @@ ${charPart}
 
     if (mode === 'select') {
         return (
-            <div className={`sully-journal-root sully-journal-select h-full w-full bg-amber-50 flex flex-col font-light${journalLayoutClass}`}>
+            <div data-sully-own-chrome={journalOwnChrome} className={`sully-journal-root sully-journal-select h-full w-full bg-amber-50 flex flex-col font-light${journalLayoutClass}`}>
                 <JournalAppearanceStyle appearance={effectiveJournalAppearance} />
                 {archiveResultModal}
                 <JournalThemeArtwork preset={effectiveJournalPreset} scene="select" />
-                <div className="sully-journal-header border-b border-amber-100 bg-amber-50/80 backdrop-blur-sm sticky top-0 z-20 shrink-0" data-statusbar-tone={effectiveJournalPreset === 'sakura' ? 'light' : undefined} style={{ paddingTop: 'var(--chrome-top)' }}>
+                <div className="sully-side-bleed sully-journal-header border-b border-amber-100 bg-amber-50/80 backdrop-blur-sm sticky top-0 z-20 shrink-0" data-statusbar-tone={effectiveJournalPreset === 'sakura' ? 'light' : undefined} style={{ paddingTop: 'var(--chrome-top)' }}>
                     <div className="h-12 px-6 flex items-center justify-between">
                         <BackButton onClick={closeApp} aria-label="返回桌面" className="sully-journal-back text-amber-900" />
                         <span className="sully-journal-header-title font-bold text-amber-900 text-lg tracking-wide">选择日记本</span>
@@ -1081,11 +1087,11 @@ ${charPart}
 
     if (mode === 'calendar' && selectedChar) {
         return (
-            <div className={`sully-journal-root sully-journal-calendar h-full w-full bg-white flex flex-col font-light relative${journalLayoutClass}`}>
+            <div data-sully-own-chrome={journalOwnChrome} className={`sully-journal-root sully-journal-calendar h-full w-full bg-white flex flex-col font-light relative${journalLayoutClass}`}>
                 <JournalAppearanceStyle appearance={effectiveJournalAppearance} />
                 {archiveResultModal}
                 <JournalThemeArtwork preset={effectiveJournalPreset} scene="calendar" />
-                <div className="sully-journal-calendar-hero pb-6 px-6 bg-amber-500 shadow-lg shrink-0 rounded-b-[2rem] z-20" data-statusbar-tone={['original', 'letterpress', 'sakura'].includes(effectiveJournalPreset) ? 'light' : undefined} style={{ paddingTop: 'max(3rem, var(--chrome-top))' }}>
+                <div className="sully-journal-calendar-hero sully-side-bleed pb-6 px-6 bg-amber-500 shadow-lg shrink-0 rounded-b-[2rem] z-20" data-statusbar-tone={['original', 'letterpress', 'sakura'].includes(effectiveJournalPreset) ? 'light' : undefined} style={{ paddingTop: 'max(3rem, var(--chrome-top))' }}>
                     <div className="flex justify-between items-start mb-4">
                          <BackButton onClick={() => setMode('select')} aria-label="返回日记本选择" className="sully-journal-back text-white/80 hover:text-white" />
                          <JournalAppearanceButton tone="dark" compact {...journalAppearanceButtonProps} />
@@ -1165,14 +1171,14 @@ ${charPart}
 
     // --- WRITE MODE ---
     return (
-        <div className={`sully-journal-root sully-journal-write h-full w-full bg-[#1a1a1a] flex flex-col relative overflow-hidden${journalLayoutClass}`}>
+        <div data-sully-own-chrome={journalOwnChrome} className={`sully-journal-root sully-journal-write h-full w-full bg-[#1a1a1a] flex flex-col relative overflow-hidden${journalLayoutClass}`}>
             <JournalAppearanceStyle appearance={effectiveJournalAppearance} />
             {archiveResultModal}
             <JournalThemeArtwork preset={effectiveJournalPreset} scene="write" />
 
             {/* Editor Header */}
-            <div className="sully-journal-editor-header bg-[#1a1a1a]/90 backdrop-blur-md text-white shrink-0 z-30" data-statusbar-tone="light" style={{ paddingTop: 'var(--chrome-top)' }}>
-                <div className="h-12 px-4 flex items-center justify-between">
+            <div className="sully-side-bleed sully-journal-editor-header short-kb:hidden bg-[#1a1a1a]/90 backdrop-blur-md text-white shrink-0 z-30" data-statusbar-tone="light" style={{ paddingTop: 'var(--chrome-top)' }}>
+                <div className="h-12 short:h-10 px-4 flex items-center justify-between">
                     <BackButton onClick={() => setMode('calendar')} aria-label="返回日记列表" className="sully-journal-back text-white/60 hover:text-white" />
                     <div className="flex gap-3">
                         <JournalAppearanceButton tone="dark" compact {...journalAppearanceButtonProps} />
@@ -1233,8 +1239,8 @@ ${charPart}
             </div>
 
             {/* Main Page Area */}
-            <div className="sully-journal-editor-stage flex-1 relative w-full overflow-hidden flex flex-col">
-                <div className={`flex-1 w-full mx-auto px-2 pb-4 pt-2 flex flex-col relative ${journalUsesScrapbookLayout ? 'max-w-5xl' : 'max-w-xl'}`}>
+            <div className={`sully-journal-editor-stage flex-1 relative w-full overflow-hidden flex flex-col ${journalOwnChrome === undefined ? 'short-kb:pt-[var(--chrome-top)]' : ''}`}>
+                <div className={`flex-1 w-full mx-auto px-2 pb-4 pt-2 short:pb-2 short-kb:!py-0 flex flex-col relative ${journalUsesScrapbookLayout ? 'max-w-5xl' : 'max-w-xl'}`}>
                     <div className="flex-1 relative rounded-3xl transition-all duration-500">
                         {journalUsesScrapbookLayout ? (
                             <div className="sully-journal-spread">
@@ -1262,24 +1268,24 @@ ${charPart}
             </div>
 
             {/* Bottom Controls */}
-            <div className="sully-journal-bottom-controls shrink-0 bg-[#222] border-t border-white/5 pb-safe pt-2 z-30">
-                <div className="sully-journal-tabs flex justify-center gap-4 mb-4 px-4">
+            <div className={`sully-side-bleed sully-journal-bottom-controls shrink-0 bg-[#222] border-t border-white/5 pb-safe pt-2 short:pt-1.5 short-kb:!hidden z-30 ${journalShortRow.bar}`}>
+                <div className={`sully-journal-tabs flex justify-center gap-4 mb-4 px-4 ${journalShortRow.tabs}`}>
                     <button 
                         onClick={() => { setActiveTab('user'); setSelectedStickerId(null); trackEvent('切换日记页标签', { page: 'user' }); }}
-                        className={`sully-journal-tab ${activeTab === 'user' ? 'sully-journal-tab-active' : ''} flex-1 py-3 rounded-2xl text-xs font-bold uppercase tracking-wider transition-all duration-300 relative overflow-hidden ${activeTab === 'user' ? 'bg-white text-black shadow-lg' : 'bg-white/5 text-white/40 hover:bg-white/10'}`}
+                        className={`sully-journal-tab ${activeTab === 'user' ? 'sully-journal-tab-active' : ''} flex-1 py-3 short:py-2 short:truncate rounded-2xl text-xs font-bold uppercase tracking-wider transition-all duration-300 relative overflow-hidden ${activeTab === 'user' ? 'bg-white text-black shadow-lg' : 'bg-white/5 text-white/40 hover:bg-white/10'}`}
                     >
                         My Diary
                     </button>
                     <button 
                         onClick={() => { setActiveTab('char'); setSelectedStickerId(null); trackEvent('切换日记页标签', { page: 'char' }); }}
-                        className={`sully-journal-tab ${activeTab === 'char' ? 'sully-journal-tab-active' : ''} flex-1 py-3 rounded-2xl text-xs font-bold uppercase tracking-wider transition-all duration-300 relative overflow-hidden ${activeTab === 'char' ? 'bg-amber-500 text-white shadow-lg shadow-amber-900/50' : 'bg-white/5 text-white/40 hover:bg-white/10'}`}
+                        className={`sully-journal-tab ${activeTab === 'char' ? 'sully-journal-tab-active' : ''} flex-1 py-3 short:py-2 short:truncate rounded-2xl text-xs font-bold uppercase tracking-wider transition-all duration-300 relative overflow-hidden ${activeTab === 'char' ? 'bg-amber-500 text-white shadow-lg shadow-amber-900/50' : 'bg-white/5 text-white/40 hover:bg-white/10'}`}
                     >
                         {selectedChar?.name || 'Partner'}
                         {currentEntry?.charPage && activeTab !== 'char' && <div className="absolute top-2 right-2 w-2 h-2 bg-green-500 rounded-full shadow-sm animate-pulse"></div>}
                     </button>
                 </div>
 
-                <div className="flex items-center justify-between px-6 pb-4">
+                <div className="flex items-center justify-between px-6 pb-4 short:gap-3 short:pb-1.5">
                     <div className="sully-journal-paper-picker flex gap-3 bg-[#111] p-1.5 rounded-full border border-white/10">
                         {PAPER_STYLES.slice(0, 4).map(s => (
                             <button 
@@ -1316,7 +1322,7 @@ ${charPart}
                 </div>
 
                 {showStickerPanel && (
-                    <div className="sully-journal-sticker-panel bg-[#1a1a1a] border-t border-white/10 p-4 animate-slide-up h-48 overflow-y-auto no-scrollbar">
+                    <div className="sully-side-bleed sully-journal-sticker-panel bg-[#1a1a1a] border-t border-white/10 p-4 animate-slide-up h-48 short:h-[30dvh] short:flex-[1_0_100%] short:py-3 overflow-y-auto no-scrollbar">
                         <div className="grid grid-cols-6 gap-3">
                             <button onClick={() => { setShowImportModal(true); trackEvent('打开自定义贴纸导入弹窗'); }} className="flex items-center justify-center bg-white/10 rounded-xl border-2 border-dashed border-white/20 text-white/50 text-xl font-bold hover:bg-white/20 hover:text-white transition-all aspect-square">
                                 +

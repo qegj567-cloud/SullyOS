@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { settleTurns } from '../testSettle';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -138,7 +139,7 @@ describe('MemoryPalaceApp list scroll preservation and return sync', () => {
         });
         await act(async () => {
             findClickableByText('保存修改').click();
-            await new Promise(resolve => setTimeout(resolve, 30));
+            await settleTurns(30);
         });
         expect(addToast).toHaveBeenCalledWith('记忆设置已保存', 'success');
 

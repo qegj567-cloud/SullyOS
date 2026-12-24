@@ -128,7 +128,7 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
         <dialog ref={dialog} aria-label="日程小剧场" className="m-0 w-full h-full max-w-none max-h-none p-0 border-0"
             onCancel={event => { event.preventDefault(); onClose(); }}>
         <div
-            className="fixed inset-0 z-[120] flex flex-col overflow-hidden text-white"
+            className="sully-side-inset fixed inset-0 z-[120] flex flex-col overflow-hidden text-white"
             style={{ background: `radial-gradient(130% 90% at 50% -5%, hsl(${HUE},42%,15%), hsl(${HUE},48%,7%) 62%, #050409)` }}
         >
             {/* 背景：角色看板图做底，重压暗 + 紫，营造「赛博后台」氛围 */}
@@ -149,9 +149,9 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
             <div className="absolute inset-0 pointer-events-none opacity-50" style={{ backgroundImage: 'radial-gradient(1px 1px at 18% 22%,rgba(200,180,255,.5),transparent),radial-gradient(1px 1px at 72% 14%,rgba(220,200,255,.4),transparent),radial-gradient(1px 1px at 44% 64%,rgba(180,200,255,.35),transparent),radial-gradient(1px 1px at 88% 78%,rgba(210,190,255,.4),transparent)' }} />
 
             {/* ===== 顶部 HUD ===== */}
-            <div className="relative flex-shrink-0 px-4 pt-4 pb-2">
+            <div className="relative flex-shrink-0 px-4 pt-4 pb-2 short:!pt-2 short:!pb-1">
                 {/* OBSERVATION MODE · LIVE */}
-                <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center justify-between mb-3 short:!hidden">
                     <span className="text-[10px] font-bold tracking-[0.3em] uppercase" style={{ color: `hsl(${HUE},55%,72%)`, opacity: 0.65 }}>
                         ◇ Observation Mode
                     </span>
@@ -194,7 +194,7 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                 </div>
 
                 {/* 同步状态副标题 */}
-                <p className="text-[11px] mt-2 ml-12" style={{ color: `hsl(${HUE},45%,68%)`, opacity: 0.75 }}>
+                <p className="text-[11px] mt-2 short:!mt-0.5 ml-12" style={{ color: `hsl(${HUE},45%,68%)`, opacity: 0.75 }}>
                     {failed ? '同步中断' : empty ? '尚未同步' : isGenerating || !lines
                         ? '⟶ 正在同步 TA 的行为轨迹…'
                         : finished
@@ -206,18 +206,18 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
             {/* ===== 主体：左侧目标卡 + 右侧行为时间轴 ===== */}
             <div className="relative flex-1 min-h-0 flex gap-2.5 px-3 pb-2">
                 {/* 左：窥视目标 */}
-                <aside className="flex-shrink-0 w-[104px] flex flex-col">
+                <aside className="flex-shrink-0 w-[104px] flex flex-col no-scrollbar short:!overflow-y-auto">
                     <div
-                        className="rounded-2xl border p-3 flex flex-col items-center"
+                        className="rounded-2xl border p-3 short:!p-2 short:!shrink-0 flex flex-col items-center"
                         style={{ borderColor: `hsla(${HUE},50%,55%,0.25)`, background: `hsla(${HUE},45%,12%,0.55)`, backdropFilter: 'blur(8px)' }}
                     >
                         {/* 头像 + 光环 */}
-                        <div className="relative w-16 h-16">
+                        <div className="relative w-16 h-16 short:!w-10 short:!h-10">
                             <div className="absolute -inset-1 rounded-full opacity-70 animate-pulse" style={{ background: `conic-gradient(from 0deg, transparent, ${accent}, transparent 70%)`, filter: 'blur(2px)' }} />
                             {character?.avatar ? (
-                                <TokenImg value={character.avatar} alt="" className="relative w-16 h-16 rounded-full object-cover border-2" style={{ borderColor: accent }} />
+                                <TokenImg value={character.avatar} alt="" className="relative w-16 h-16 short:!w-10 short:!h-10 rounded-full object-cover border-2" style={{ borderColor: accent }} />
                             ) : (
-                                <div className="relative w-16 h-16 rounded-full flex items-center justify-center text-xl font-black border-2" style={{ background: `hsl(${HUE},45%,25%)`, borderColor: accent, color: '#fff' }}>
+                                <div className="relative w-16 h-16 short:!w-10 short:!h-10 rounded-full flex items-center justify-center text-xl font-black border-2" style={{ background: `hsl(${HUE},45%,25%)`, borderColor: accent, color: '#fff' }}>
                                     {charName.slice(0, 1)}
                                 </div>
                             )}
@@ -231,7 +231,7 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                     {/* 当前环境（仅展示我们真有的字段：地点 / 时刻） */}
                     {(slot?.location || slot?.startTime) && (
                         <div
-                            className="mt-2.5 rounded-2xl border p-2.5"
+                            className="mt-2.5 short:!mt-1.5 short:!shrink-0 rounded-2xl border p-2.5"
                             style={{ borderColor: `hsla(${HUE},50%,55%,0.2)`, background: `hsla(${HUE},45%,12%,0.5)`, backdropFilter: 'blur(8px)' }}
                         >
                             <p className="text-[9px] font-bold tracking-[0.15em] uppercase text-white/35 mb-1">当前环境</p>
@@ -299,7 +299,7 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
             </div>
 
             {/* ===== 底部控制 ===== */}
-            <div className="relative flex-shrink-0 px-4 pt-2 pb-5">
+            <div className="relative flex-shrink-0 px-4 pt-2 pb-5 short:!pt-1 short:!pb-[max(0.5rem,var(--safe-bottom,0px))]">
                 {(!failed && !empty && !isGenerating && lines) && (
                     !finished ? (
                         <div className="flex justify-center">
@@ -311,7 +311,7 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                             </button>
                         </div>
                     ) : (
-                        <div className="flex flex-col items-center gap-2.5">
+                        <div className="flex flex-col items-center gap-2.5 short:!flex-row short:!justify-center">
                             {/* 换一段重演 */}
                             {confirmingReplay ? (
                                 <div className="flex items-center gap-2">

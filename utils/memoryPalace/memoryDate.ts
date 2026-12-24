@@ -21,6 +21,12 @@ export function isValidMemoryTimestamp(ts: unknown): ts is number {
         && !Number.isNaN(new Date(ts).getTime());
 }
 
+/**
+ * 这条记忆是不是在 since 或之后才进库的。消化的回看窗口和门牌原料都按它挑「新增」。
+ * 同一毫秒进库的算新增：since 是读材料之前取的时刻，那次可能没读到它，不算的话就再也轮不到；读到了的最多多看一次。
+ */
+export const isMemoryAddedAfter = (node: MemoryNode, since: number): boolean => (node.addedAt ?? node.createdAt) >= since;
+
 export function isValidMemoryDateRange(range: unknown): range is MemoryDateRange {
     return Boolean(
         range

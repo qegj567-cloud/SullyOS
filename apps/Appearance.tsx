@@ -931,8 +931,8 @@ const Appearance: React.FC = () => {
   }, { skipTransparent: true });
 
   return (
-    <div className="h-full w-full bg-slate-50 flex flex-col font-light">
-      {!fullPage && <><div className="bg-white/70 backdrop-blur-md border-b border-white/40 shrink-0 z-10 sticky top-0" style={{ paddingTop: 'var(--chrome-top)' }}>
+    <div className={`h-full w-full bg-slate-50 flex flex-col font-light ${fullPage ? 'px-0' : ''}`}>
+      {!fullPage && <><div className="sully-side-bleed short-kb:!hidden bg-white/70 backdrop-blur-md border-b border-white/40 shrink-0 z-10 sticky top-0" style={{ paddingTop: 'var(--chrome-top)' }}>
         <div className="flex items-center px-4 py-3">
           <div className="flex items-center gap-2 w-full">
               <button disabled={shareBusy} onClick={closeApp} className="p-2 -ml-2 rounded-full hover:bg-black/5 active:scale-90 transition-transform">
@@ -950,13 +950,13 @@ const Appearance: React.FC = () => {
         </div>
       </div>
 
-      <fieldset disabled={shareBusy} className="flex gap-4 border-0 border-b border-slate-200 bg-white sticky top-0 z-20 m-0 px-4 py-0 min-w-0">
+      <fieldset disabled={shareBusy} className="sully-side-bleed short-kb:!hidden flex gap-4 border-0 border-b border-slate-200 bg-white sticky top-0 z-20 my-0 px-4 py-0 min-w-0">
           <button onClick={() => { setActiveTab('theme'); trackEvent('切换外观定制标签页', { tab: 'theme' }); }} className={`min-h-[44px] pt-2 pb-3 text-xs whitespace-nowrap border-b-2 transition-colors ${activeTab === 'theme' ? 'text-primary-text font-semibold border-primary-text' : 'text-slate-500 border-transparent'}`}>系统主题</button>
           <button onClick={() => { setActiveTab('icons'); trackEvent('切换外观定制标签页', { tab: 'icons' }); }} className={`min-h-[44px] pt-2 pb-3 text-xs whitespace-nowrap border-b-2 transition-colors ${activeTab === 'icons' ? 'text-primary-text font-semibold border-primary-text' : 'text-slate-500 border-transparent'}`}>应用图标</button>
           <button onClick={() => { setActiveTab('presets'); trackEvent('切换外观定制标签页', { tab: 'presets' }); }} className={`min-h-[44px] pt-2 pb-3 text-xs whitespace-nowrap border-b-2 transition-colors ${activeTab === 'presets' ? 'text-primary-text font-semibold border-primary-text' : 'text-slate-500 border-transparent'}`}>外观预设</button>
       </fieldset></>}
 
-      <div className={fullPage ? 'flex-1 overflow-y-auto min-h-0 no-scrollbar' : 'flex-1 overflow-y-auto p-5 space-y-6 no-scrollbar'}>
+      <div className={fullPage ? `sully-side-inset flex-1 overflow-y-auto min-h-0 no-scrollbar ${activeTab === 'sharing' ? 'bg-[#f5f5f5]' : ''}` : 'flex-1 overflow-y-auto p-5 space-y-6 no-scrollbar'}>
         {activeTab === 'theme' ? (
             <>
                 <section className={CARD_CLASS}>
@@ -1378,7 +1378,7 @@ const Appearance: React.FC = () => {
                 <section className="bg-white rounded-3xl p-5 shadow-sm border border-slate-100">
                     <h2 className="text-sm font-bold text-slate-500 uppercase tracking-widest mb-4">手机壁纸</h2>
                     <LongPressArea
-                        className="aspect-[9/16] w-1/2 mx-auto bg-slate-100 rounded-2xl overflow-hidden relative shadow-inner mb-4 group cursor-pointer"
+                        className="aspect-[9/16] w-1/2 short:w-[39dvh] mx-auto bg-slate-100 rounded-2xl overflow-hidden relative shadow-inner mb-4 group cursor-pointer"
                         onClick={() => wallpaperInputRef.current?.click()}
                         onLongPress={async () => {
                             if (theme.wallpaper === DEFAULT_WALLPAPER) {
@@ -1443,7 +1443,7 @@ const Appearance: React.FC = () => {
                     </div>
                     <p className="text-xs text-slate-500 mb-4">单独设置锁屏画面，不会修改桌面壁纸。</p>
                     <LongPressArea
-                        className="aspect-[9/16] w-1/2 mx-auto bg-slate-100 rounded-2xl overflow-hidden relative shadow-inner mb-4 group cursor-pointer"
+                        className="aspect-[9/16] w-1/2 short:w-[39dvh] mx-auto bg-slate-100 rounded-2xl overflow-hidden relative shadow-inner mb-4 group cursor-pointer"
                         onClick={() => lockWallpaperInputRef.current?.click()}
                         onLongPress={async () => {
                             if (!theme.lockWallpaper) {
@@ -1581,7 +1581,7 @@ const Appearance: React.FC = () => {
                     <input type="file" ref={decoInputRef} className="hidden" accept="image/*" onChange={(e) => { if (e.target.files?.[0]) handleDecoUpload(e.target.files[0]); e.target.value = ''; }} />
 
                     {/* Live Preview */}
-                    <div className="relative w-full aspect-[9/16] bg-slate-100 rounded-2xl overflow-hidden mb-4 border border-slate-200 shadow-inner"
+                    <div className="relative w-full short:w-[42dvh] short:mx-auto short:[--deco-preview-scale:0.5] aspect-[9/16] bg-slate-100 rounded-2xl overflow-hidden mb-4 border border-slate-200 shadow-inner"
                          style={{ background: theme.wallpaper ? `url(${theme.wallpaper}) center/cover` : `linear-gradient(135deg, hsl(${theme.hue}, ${theme.saturation}%, ${theme.lightness}%), hsl(${theme.hue + 30}, ${theme.saturation}%, ${Math.max(theme.lightness - 15, 10)}%))` }}>
                         <div className="absolute inset-0 bg-black/10"></div>
                         {/* Render widget previews */}
@@ -1607,10 +1607,10 @@ const Appearance: React.FC = () => {
                         {/* Render decorations in preview */}
                         {decorations.map(deco => (
                             <div key={deco.id}
-                                className={`absolute cursor-pointer transition-all duration-100 ${editingDecoId === deco.id ? 'ring-2 ring-primary ring-offset-1' : ''}`}
+                                className={`absolute short:w-16 cursor-pointer transition-all duration-100 ${editingDecoId === deco.id ? 'ring-2 ring-primary ring-offset-1' : ''}`}
                                 style={{
                                     left: `${deco.x}%`, top: `${deco.y}%`,
-                                    transform: `translate(-50%, -50%) scale(${deco.scale * 0.4}) rotate(${deco.rotation}deg)${deco.flip ? ' scaleX(-1)' : ''}`,
+                                    transform: `translate(-50%, -50%) scale(calc(${deco.scale * 0.4} * var(--deco-preview-scale, 1))) rotate(${deco.rotation}deg)${deco.flip ? ' scaleX(-1)' : ''}`,
                                     opacity: deco.opacity, zIndex: deco.zIndex,
                                 }}
                                 onClick={() => setEditingDecoId(editingDecoId === deco.id ? null : deco.id)}>

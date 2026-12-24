@@ -171,6 +171,8 @@ async function appendDiagnosticEvent(entry) {
 
 // utils/amsgCloudGenJob.ts
 var CLOUD_GEN_RESULT_KIND = "cloud-gen";
+var INTERACTIVE_PURPOSES = ["date"];
+var WAITED_IN_PLACE_PURPOSES = [...INTERACTIVE_PURPOSES, "friend-feed", "friend-reply", "check-phone"];
 
 // utils/dateReplyTarget.ts
 var DATE_REPLY_TARGET_PREFIX = "app:date:";

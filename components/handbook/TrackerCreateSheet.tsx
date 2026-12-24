@@ -114,7 +114,7 @@ const TrackerCreateSheet: React.FC<Props> = ({ visible, existingTrackers, onCanc
 
     return (
         <div
-            className="absolute inset-0 z-[60] flex items-end justify-center"
+            className="sully-side-inset absolute inset-0 z-[60] flex items-end justify-center"
             style={{ background: 'rgba(122,90,114,0.45)', backdropFilter: 'blur(6px)' }}
             onClick={onCancel}
         >
@@ -200,7 +200,7 @@ const TrackerCreateSheet: React.FC<Props> = ({ visible, existingTrackers, onCanc
 
                 {/* 底部 cancel */}
                 <div
-                    className="sticky bottom-0 px-5 py-3 flex justify-center"
+                    className="sticky short-kb:!static bottom-0 px-5 py-3 flex justify-center"
                     style={{ background: PAPER_TONES.paper, borderTop: `1.5px solid ${PAPER_TONES.spine}` }}
                 >
                     <button

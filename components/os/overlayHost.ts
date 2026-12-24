@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState } from 'react';
 import { openModals } from '../../utils/elementPickSession';
+import { minUsableViewportHeight } from '../../utils/iosStandalone';
 
 /**
  * 不受用户自定义 CSS 影响的最上层宿主，「选择元素」和系统样式的确认条共用。
@@ -42,13 +43,13 @@ export function useOverlayHost(role: 'dialog' | 'region', label: string) {
     };
     try { place(); } catch (error) { element.remove(); /* 这里抛出后 React 不会执行清理 */ throw error; }
     // 键盘不改变 fixed 的范围：iOS Safari 有时把整页往上推，有时直接盖住下半屏。键盘开着时把宿主收到看得见的那一块，
-    // 里面的界面照常按宿主的上下边定位。阈值与 utils/iosStandalone.ts 判断键盘的一致，150 以下是键盘动画期间的错误读数。
+    // 里面的界面照常按宿主的上下边定位。低于 minUsableViewportHeight 的是键盘动画期间的错误读数。
     const viewport = window.visualViewport;
     const fit = () => {
       element.style.setProperty('top', '0', 'important');
       element.style.removeProperty('height');
       const full = element.getBoundingClientRect();
-      if (!viewport || viewport.height <= 150 || viewport.height >= full.height - 100) return;
+      if (!viewport || viewport.height <= minUsableViewportHeight() || viewport.height >= full.height - 100) return;
       element.style.setProperty('top', `${viewport.pageTop - window.scrollY - full.top}px`, 'important');
       // 定高度而不是定下边距：iOS 安装包里随后整个网页也会变矮，下边距会被扣两遍
       element.style.setProperty('height', `${viewport.height}px`, 'important');
@@ -73,7 +74,7 @@ export const OVERLAY_BAR_STYLE = `
     box-shadow:0 6px 24px #0f172a33; font:14px/1.45 system-ui,sans-serif; color-scheme:light; user-select:none; -webkit-user-select:none; -webkit-tap-highlight-color:transparent; }
   /* 宽度不能随 left 收缩：居中和拖到右侧时可用宽度变小，按钮文字会被挤成竖排 */
   .bar { display:flex; align-items:center; padding:4px; width:max-content; }
-  .bar.home { left:50%; transform:translateX(-50%); bottom:calc(var(--safe-bottom, 0px) + 96px); }
+  .bar.home { left:50%; transform:translateX(-50%); bottom:min(calc(var(--safe-bottom, 0px) + 96px), calc(100% - 62px)); }
   button { font:inherit; font-weight:600; min-height:44px; min-width:44px; padding:0 14px; border:0; border-radius:12px; background:#f1f5f9; color:#475569; touch-action:manipulation; cursor:pointer; }
   button:disabled { opacity:.4; cursor:default; }
   button:focus-visible { outline:2px solid var(--primary-text, #626e53); outline-offset:1px; }

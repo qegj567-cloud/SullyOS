@@ -43,7 +43,8 @@ export enum AppID {
   CharCreatorDev = 'char_creator_dev', // 捏脸系统开发模式 — 仅开发模式可见，向捏人器指定类目追加自定义部件
   WorldHome = 'world_home', // 家园 — 同世界观多角色共同生活的大世界（观测驱动演绎，每角色独立 LLM 调用 + NPC 世界引擎）
   CustomApp = 'custom_app', // 自定义 App 的运行页 — 没有自己的图标，由 openCustomApp(id) 打开（docs/custom-apps.md）
-  AppManager = 'app_manager', // 应用管理 — 安装、停用、卸载自定义 App 的唯一入口（docs/custom-apps.md）
+  AppManager = 'app_manager', // 应用管理 — 已安装的自定义 App 的授权、停用、卸载，内置应用的开关（docs/custom-apps.md）
+  AppMarket = 'app_market', // 应用市场 — 浏览、搜索和安装过审的自定义 App（docs/custom-apps.md）
   LifeRecord = 'life_record', // 生活记录 — 独立全景日历与日常健康轻打卡（饮食/锻炼跟练/饮水/睡眠/生理期/药盒/待办/记账）
 }
 
@@ -586,9 +587,10 @@ export interface ActiveMsg2GlobalConfig {
   instantChatEnabled?: boolean;
   /**
    * 云端生成（本机拼、云端代跑）按功能的两个开关。缺省时：「云端生成」都开；
-   * 「完成时通知」人格模拟、梦境、见面开，日程关。取值统一走 utils/cloudGen/settings.ts。
+   * 「完成时通知」日程关，其余开。`memory` 是「记忆整理」一行，管提取、压缩、消化和门牌整理，没有通知。
+   * 取值统一走 utils/cloudGen/settings.ts。
    */
-  cloudGen?: Partial<Record<import('./utils/amsgCloudGenJob').CloudGenPurpose, { enabled?: boolean; notify?: boolean }>>;
+  cloudGen?: Partial<Record<import('./utils/cloudGen/types').CloudGenSwitchKey, { enabled?: boolean; notify?: boolean }>>;
   /**
    * 上一次**明确探到**的「那台 Worker 真的跑得动即时对话吗」
    * （见 ActiveMsgClient.probeInstantChatSupportDetailed）。

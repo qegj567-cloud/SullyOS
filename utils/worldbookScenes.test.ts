@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
     WORLDBOOK_SCENE_CATEGORIES,
     getWorldbookSceneCategoryState,
@@ -10,6 +10,7 @@ import {
     setAllWorldbookScenes,
     setWorldbookScene,
     setWorldbookSceneCategory,
+    summarizeWorldbookScenes,
 } from './worldbookScenes';
 
 describe('世界书生效场景 · 令牌语义', () => {
@@ -76,6 +77,28 @@ describe('世界书生效场景 · 开关规整', () => {
         expect(rows.flatMap(row => row.sceneIds)).not.toContain('apps.unknown');
         expect(setWorldbookScene(['apps.trpg'], rows.at(-1)!.sceneIds, true)).toEqual(['apps.trpg', 'apps.bank', 'apps.handbook']);
         expect(getWorldbookSceneRows('memory').some(row => row.label === '其他')).toBe(false);
+    });
+
+    it('App Store 构建不单列自定义 App，收进「其他」一起开关', () => {
+        vi.stubEnv('VITE_IOS_STORE', '1');
+        try {
+            const rows = getWorldbookSceneRows('apps');
+            expect(rows.map(row => row.label)).not.toContain('自定义 App');
+            expect(rows.at(-1)).toMatchObject({ label: '其他', sceneIds: ['apps.customApps', 'apps.bank', 'apps.handbook'] });
+            expect(summarizeWorldbookScenes(['apps.customApps', 'apps.trpg'])).toEqual({ kind: 'some', text: '跑团' });
+        } finally { vi.unstubAllEnvs(); }
+    });
+
+    it('iOS 包不单列只给小红书用的「自由活动」，收进「其他」；彼方的自由活动照常列', () => {
+        expect(getWorldbookSceneRows('apps').map(row => row.label)).toContain('自由活动');
+        vi.stubEnv('VITE_NATIVE_TARGET', 'ios');
+        try {
+            const rows = getWorldbookSceneRows('apps');
+            expect(rows.map(row => row.label)).not.toContain('自由活动');
+            expect(rows.map(row => row.label)).toContain('彼方·自由活动');
+            expect(rows.at(-1)).toMatchObject({ label: '其他', sceneIds: ['apps.freeRoam', 'apps.bank', 'apps.handbook'] });
+            expect(summarizeWorldbookScenes(['apps.freeRoam', 'apps.trpg'])).toEqual({ kind: 'some', text: '跑团' });
+        } finally { vi.unstubAllEnvs(); }
     });
 
     // 回归守卫：可见开关全开、「其他」没开时，分类不能显示成全开（实际 QQ 桥不生效）。

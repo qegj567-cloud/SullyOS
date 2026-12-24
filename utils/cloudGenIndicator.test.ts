@@ -13,6 +13,8 @@ const lander = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock('./cloudGen/landers', () => ({ loadCloudGenLander: vi.fn(async () => ({ land: vi.fn(), open: lander.open })) }));
 const push = vi.hoisted(() => ({ getPushStatus: vi.fn() }));
 vi.mock('./activeMsgClient', () => ({ ActiveMsgClient: push }));
+const openApp = vi.hoisted(() => vi.fn());
+vi.mock('../context/OSContext', () => ({ useOS: () => ({ openApp }) }));
 const track = vi.hoisted(() => vi.fn());
 vi.mock('./analytics', async (importOriginal) => ({ ...(await importOriginal<typeof import('./analytics')>()), trackEvent: track }));
 
@@ -53,6 +55,13 @@ describe('pickCloudGenPill', () => {
     expect(pickCloudGenPill([
       job({ jobId: 's', acceptedAt: 1 }), job({ jobId: 'd', purpose: 'date', acceptedAt: 1 }),
     ], noneOff)).toMatchObject({ label: '云端生成 · 日程', jobIds: ['s'] });
+  });
+
+  it('哔哔、查手机既弹在飞提示，也有「已完成 · 进入」', () => {
+    for (const [purpose, label] of [['friend-feed', '哔哔'], ['friend-reply', '哔哔接话'], ['check-phone', '查手机']] as const) {
+      expect(pickCloudGenPill([job({ jobId: 'r', purpose, acceptedAt: 1 })], noneOff)?.label).toBe(`云端生成 · ${label}`);
+      expect(pickCloudGenPill([job({ jobId: 'l', purpose, status: 'landed', settledAt: 2 })], noneOff)?.label).toBe(`${label}已完成 · 进入`);
+    }
   });
 
   it('在飞的提示三个功能共用一颗，几个功能同时在跑就并列写出来', () => {
@@ -126,7 +135,7 @@ describe('CloudGenIndicator', () => {
     expect(listCloudGenJobs().map((r) => r.jobId).sort()).toEqual(['bad', 'done']);
     await act(async () => { buttonByText('日程已完成 · 进入')!.click(); });
     await flush();
-    expect(lander.open).toHaveBeenCalledWith(expect.objectContaining({ jobId: 'done' }));
+    expect(lander.open).toHaveBeenCalledWith(expect.objectContaining({ jobId: 'done' }), openApp);
     expect(listCloudGenJobs().map((r) => r.jobId)).toEqual(['bad']);
     expect(host.textContent).toBe('');
   });

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // 通话等回复：开场失败能重试、能停；说过的话失败后重试不重复写入。
+import { settleTurns } from './testSettle';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -19,7 +20,7 @@ const reply = (content: string) => ({ choices: [{ message: { content }, finish_r
 const button = (text: string) => [...document.querySelectorAll('button')].find(item => item.textContent?.trim() === text);
 const click = (text: string) => act(async () => { button(text)!.click(); });
 // act 退出时才刷新界面，所以分小段等
-const waitFor = (check: () => void) => vi.waitFor(async () => { await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); }); check(); }, { timeout: 4000 });
+const waitFor = (check: () => void) => vi.waitFor(async () => { await act(async () => { await settleTurns(20); }); check(); }, { timeout: 4000 });
 const alertText = () => host.querySelector('[role=alert]')?.textContent;
 
 const say = async (text: string) => {

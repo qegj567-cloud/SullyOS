@@ -34,4 +34,11 @@
 @media(max-height:530px) and (min-width:600px){.clay-app[data-placing="true"]:has(.clay-paired-note) .clay-scene{inset:64px 267px 0 0}.clay-placement:has(.clay-paired-note){top:60px;bottom:8px;overflow:auto}}
 
 /* Full-bleed background; controls share the app chrome inset. */
-.clay-viewport{position:absolute;inset:var(--chrome-top,var(--safe-top,0px)) 0 0;min-height:0}
+.clay-viewport{position:absolute;inset:var(--chrome-top,var(--safe-top,0px)) var(--safe-right,0px) 0 var(--safe-left,0px);min-height:0}
+/* 场景、遮罩和贴边的侧栏仍铺到屏幕边 */
+.clay-scene{margin-left:calc(-1*var(--safe-left,0px))}
+.clay-sheet-wrap{margin-inline:calc(-1*var(--safe-left,0px)) calc(-1*var(--safe-right,0px))}
+@media(max-height:530px) and (min-width:600px){.clay-sheet-wrap:is(.is-resident,.is-portrait) .clay-sheet{width:calc(310px + var(--safe-right,0px));border-right:var(--safe-right,0px) solid transparent}.clay-sheet-wrap.is-prop .clay-sheet{right:max(12px,var(--safe-right,0px))}}
+/* 横屏键盘弹出时，浮层只铺到键盘上沿，内容整体滚动。 */
+html[data-sully-short] body.ios-keyboard-open .clay-sheet-wrap{max-height:var(--visual-viewport-height,100dvh)}
+html[data-sully-short] body.ios-keyboard-open .clay-app .clay-sheet-wrap .clay-sheet{top:auto;bottom:0;max-height:100%}

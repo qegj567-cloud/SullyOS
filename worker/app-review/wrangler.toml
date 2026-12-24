@@ -12,6 +12,10 @@
 #   7. curl -i https://apps.atsully.to0v0.com/list                     # 应回 200 和 {"v":1,"reviewed":[],"restricted":{},"revoked":{}}
 #      curl -i 'https://apps.atsully.to0v0.com/admin/lookup?q=demo.app' # 不带密钥应回 401
 # 没设密钥时管理接口一律回 503；公开接口不受影响。
+#
+# 应用内送审的 Discord 登录另要两个密钥，缺任何一个就不开放登录（GET /submit/config 的 discordLogin 是 false），其余照常：
+#   npx wrangler secret put DISCORD_CLIENT_ID       # Discord 开发者后台 → 应用 → OAuth2 → Client ID
+#   npx wrangler secret put DISCORD_CLIENT_SECRET   # 同一页的 Client Secret；Redirects 里登记 https://apps.atsully.to0v0.com/login/callback
 name = "sullyos-app-review"
 # wrangler 自带 esbuild，直接吃 TS 源码，不需要先打包。jszip 是动态 import，一起打进 Worker。
 main = "src/index.ts"
@@ -35,6 +39,8 @@ crons = ["0 20 * * *"]
 
 [vars]
 SITE_URL = "https://friedsully.com"
+# 这个 Worker 自己的地址。Discord 登录的回调地址是它加 /login/callback，要原样登记在 Discord 应用后台。
+PUBLIC_URL = "https://apps.atsully.to0v0.com"
 
 [[d1_databases]]
 binding = "DB"

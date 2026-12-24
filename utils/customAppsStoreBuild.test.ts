@@ -10,10 +10,11 @@ vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true, packageHas: () => false }
 vi.mock('../context/OSContext', () => ({ useOS: () => ({ closeApp: () => {}, addToast: () => {}, customIcons: {} }) }));
 
 import AppManagerApp from '../apps/AppManagerApp';
-import { INSTALLED_APPS, isAppInPackage } from '../constants';
-import { validateInstallableArtifact } from '../features/collaboration/makers';
+import { INSTALLED_APPS, LAUNCHER_WIDGET_ALLOWED_APPS, isAppInPackage } from '../constants';
+import { installableToLauncherWidget, validateInstallableArtifact } from '../features/collaboration/makers';
 import { AppID } from '../types';
 import { DB } from './db';
+import { SAMPLE_CUSTOM_WIDGET } from './launcherWidgetTemplate';
 import { launcherOrderForSave } from './packageHiddenEntries';
 import { CUSTOM_APP_CATALOG_KEY, fetchCustomAppCatalog } from './customApps/catalog';
 import { fetchReviewedCustomAppPackage } from './customApps/installLink';
@@ -54,10 +55,27 @@ afterEach(() => {
 });
 
 describe('App Store 构建不带自定义 App', () => {
-    it('运行页打不开；桌面上的位置原样写回', () => {
+    it('没有应用市场，运行页打不开；桌面上的位置原样写回', () => {
+        expect(INSTALLED_APPS.map(app => app.id)).not.toContain(AppID.AppMarket);
+        expect(isAppInPackage(AppID.AppMarket)).toBe(false);
         expect(isAppInPackage(AppID.CustomApp)).toBe(false);
-        const stored = [AppID.Music, `capp:${APP_ID}`, AppID.Gallery];
-        expect(launcherOrderForSave([AppID.Gallery, AppID.Music], stored)).toEqual([AppID.Gallery, `capp:${APP_ID}`, AppID.Music]);
+        const stored = [AppID.Music, `capp:${APP_ID}`, AppID.AppMarket, AppID.Gallery];
+        expect(launcherOrderForSave([AppID.Gallery, AppID.Music], stored)).toEqual([AppID.Gallery, `capp:${APP_ID}`, AppID.AppMarket, AppID.Music]);
+    });
+
+    // 分享来的模板 open 填着别的构建才有的 App 时，不能因为这一项整份装不上
+    it('点击打开应用市场或小红书的模板组件照常安装，open 原样留着；写错的 id 仍报错', () => {
+        const template = (open: string) => ({ kind: 'launcher-widget' as const, title: '入口', payload: { ...SAMPLE_CUSTOM_WIDGET, open } });
+        for (const id of [AppID.AppMarket, AppID.XhsStock, AppID.XhsFreeRoam]) {
+            expect(LAUNCHER_WIDGET_ALLOWED_APPS).not.toContain(id);
+            expect(validateInstallableArtifact(template(id))).toEqual([]);
+            expect(installableToLauncherWidget(template(id)).open).toBe(id);
+        }
+        const [error] = validateInstallableArtifact(template('no_such_app'));
+        expect(error).toContain('不是可打开的 App');
+        expect(error).not.toMatch(/app_market|xhs/);
+        // 组件库的导入面板用同一份名单
+        expect(readFileSync(path.resolve(__dirname, '../components/launcher/CustomWidgetManager.tsx'), 'utf8')).toContain('omittedApps: LAUNCHER_WIDGET_OMITTED_APPS');
     });
 
     it('应用管理照常进得去，只剩内置应用的开关', () => {
@@ -65,7 +83,7 @@ describe('App Store 构建不带自定义 App', () => {
         expect(isAppInPackage(AppID.AppManager)).toBe(true);
         const html = renderToStaticMarkup(createElement(AppManagerApp));
         expect(html).toContain('启用哔哔');
-        expect(html).not.toMatch(/浏览 App|链接安装|导入 App 包|开发文档|未经审核|暂无已安装/);
+        expect(html).not.toMatch(/应用市场|链接安装|导入 App 包|开发文档|未经审核|暂无已安装/);
     });
 
     it('点安装链接只提示，不进应用管理', () => {

@@ -317,7 +317,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
 
   return (
     <div className="live2d-settings-viewport absolute inset-0 z-[90] overflow-hidden">
-    <div className="live2d-action-settings sully-stage-dark [color-scheme:dark] absolute inset-0 flex flex-col bg-[#08070d] text-white"
+    <div className="sully-side-inset live2d-action-settings sully-stage-dark [color-scheme:dark] absolute inset-0 flex flex-col bg-[#08070d] text-white"
       data-page={tuningOpen ? 'tuning' : settingsPage} data-expanded={settingsPanelOpen}
       onKeyDown={event => {
         if ((!calibratingTouch && !author.draft) || event.key !== 'Escape' || event.defaultPrevented) return;
@@ -325,7 +325,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
         event.stopPropagation();
         void goBack();
       }}>
-      {!tuningOpen && <header className="live2d-settings-header" data-statusbar-tone="light">
+      {!tuningOpen && <header className="sully-side-bleed live2d-settings-header" data-statusbar-tone="light">
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{characterName} · {setupMode === 'import' ? '导入模型设置' : '模型调节'}</h2>
         <button type="button" onClick={() => setSettingsPanelOpen(open => !open)} aria-expanded={settingsPanelOpen}
           aria-label={settingsPanelOpen ? '收起动作与参数设置' : '展开动作与参数设置'} data-testid="live2d-floating-settings-toggle">
@@ -777,7 +777,7 @@ const Live2DActionSettings: React.FC<Live2DActionSettingsProps> = ({
       </section>
       )}
       </div>
-      {!calibratingTouch && !author.draft && <div className="live2d-settings-footer shrink-0 border-t border-white/10 bg-black/30">
+      {!calibratingTouch && !author.draft && <div className="sully-side-bleed live2d-settings-footer shrink-0 border-t border-white/10 bg-black/30">
         <button
           disabled={saveDisabled}
           onClick={saveAndClose}

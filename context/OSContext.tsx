@@ -124,6 +124,7 @@ import {
   shouldLogHttpStatusError,
   shouldProbeReachability,
   type ReceivedResponseHeadersInfo,
+  bodyReadError,
 } from '../utils/networkFailureDiagnosis';
 import { annotateFailure, isShownInPlace, setFailureExplainer, SHOWN_IN_PLACE, type RetryTicketInit } from '../utils/requestFailure';
 import { buildIdentityErrorAdvice, captureCallerHint, extractCallerHint, formatDiagnosticTimestamp, identifyNetworkRequestSource, readCompactBuildString, redactRelayTokensInText, sanitizeUrlForLog, setDiagnosticAmsgWorkerUrl } from '../utils/networkRequestSource';
@@ -177,12 +178,13 @@ import {
   repairMissingAutoArchiveMemories,
   type MemoryAutoArchiveSyncDetail,
 } from '../utils/memoryPalace/autoArchive';
-import { dropCloudExtraction, MEMORY_EXTRACTION_STORED_EVENT } from '../utils/memoryPalace/extractionCloud';
+import { dropCloudMemoryWork } from '../utils/memoryPalace/cloudWork';
+import { MEMORY_EXTRACTION_STORED_EVENT } from '../utils/memoryPalace/extractionCloud';
 import { ActiveMsgClient, holdCloudWrites } from '../utils/activeMsgClient';
 import { resolveCharTimeZone } from '../utils/timezone';
 import { ActiveMsgStore, backupHasBackendConnection, exportAmsg2GlobalConfig } from '../utils/activeMsgStore';
 import { exportSubtitleSettings } from '../utils/chatTranslationStyle';
-import { charMayHaveCloudState, purgeCharCloudState, purgeCloudCharById } from '../utils/amsg2CharCleanup';
+import { charMayHaveCloudState, purgeCharCloudState, purgeCloudCharById, purgeInFlightPlateJob } from '../utils/amsg2CharCleanup';
 import { parseCharCredId } from '../utils/amsgLlmCredentials';
 import { SAR_MODULE_RUNTIME_CHANGED_EVENT, type SarModuleRuntimeChangedDetail } from '../utils/sarModuleRuntimeEvents';
 import { CONTRACT_APPOINTMENTS_CHANGED } from '../utils/contractAppointments';
@@ -1554,7 +1556,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                               });
                               reportFailure(httpLog);
                           }
-                      }).catch((streamErr) => {
+                      }).catch((readErr) => {
+                          const streamErr = bodyReadError(readErr, (sendArgs[1] as RequestInit | undefined)?.signal || (sendArgs[0] instanceof Request ? sendArgs[0].signal : undefined));
                           endLocalGen(localGen, streamErr);
                           const durationMs = Date.now() - fetchStartedAt;
                           // 流读取抛错代表响应并未成功完成，调用记录必须记为 ok: false
@@ -3954,7 +3957,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
             console.error('[Home3D MemoryPalace] 后台处理失败', error);
             addToast('家园记忆整理失败', 'error');
           });
-          if (before?.memoryPalaceEnabled && !target.memoryPalaceEnabled) dropCloudExtraction(id);
+          if (before?.memoryPalaceEnabled && !target.memoryPalaceEnabled) dropCloudMemoryWork(id);
           markAmsgStateDirty({ char: target, userProfile, groups, realtimeConfig });
           const oldHomeEvents=new Map(homeRecords(before?.home3D).map(record=>[record.id,record]));
           const nextHomeEvents=homeRecords(target.home3D);
@@ -4092,6 +4095,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     // 没配主动消息 2.0 时上面不会清理，而本机生成、还没看的梦也存在那里。没有在飞的代跑就不发请求；上面清过的再调一次是空跑。
     void import('../utils/cloudGen/registry').then(m => m.purgeCloudGenJobsForChar(id))
         .catch(err => console.warn('[deleteCharacter] 还没看的生成结果清理失败（不影响角色删除）', err));
+    void purgeInFlightPlateJob(id); // 门牌整理的在飞记号同理
     // 表情分类不随角色级联删除会留下「幽灵专属包」：单聊面板被可见性过滤掉（删不掉），
     // 群聊面板/提示词却还能看到。删完角色顺手按剩余角色清一次残留（详见 DB.cleanupEmojiResidue）。
     try {
@@ -5732,10 +5736,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       const noteDamagedAsset = (id: string) => {
           if (!damagedAssets.some(item => item.id === id)) damagedAssets.push({ id, locations: [], reason: 'damaged' });
       };
+      const outdatedApps: string[] = [];
+      const onOutdatedCustomApps = (names: string[]) => { outdatedApps.push(...names.filter(name => !outdatedApps.includes(name))); };
       const reportDamagedAssets = () => {
-          if (!damagedAssets.length) return;
-          console.warn('[backup] 备份包里已损坏、恢复时跳过的素材:', damagedAssets.map(item => item.id));
-          saveRestoreDamagedAssets(damagedAssets);
+          if (damagedAssets.length) console.warn('[backup] 备份包里已损坏、恢复时跳过的素材:', damagedAssets.map(item => item.id));
+          // 整套不带自定义 App 的构建更新后也用不了，不提示；App 的数据恢复与否都有日志
+          saveRestoreDamagedAssets(damagedAssets, localStorage, packageHas('customApps') ? outdatedApps : []);
       };
 
       // 两条用户空间路径共用：写库前一刻才记标记；迁入为新用户失败时新空间已删干净，本机数据原样，标记随之清掉。
@@ -5748,6 +5754,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           },
           onRolledBack: () => importMarker.clear(),
           onDamagedAsset: (id: string) => noteDamagedAsset(id),
+          onOutdatedCustomApps,
           // 检查阶段也会回调；importMarker.update 在 beginWrite 之前什么都不写，所以不会提前留下「导入中」标记。
           onProgress: (p: import('../utils/userSpaceBackup').UserSpaceRestoreProgress) => {
               showImportProgress('database', `${p.stage}...`, spaceStart + p.ratio * (98 - spaceStart), {
@@ -6006,6 +6013,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           await DB.importFullData(data, {
               allowBackendConnection,
               onMarketRestored: () => { importedMarket = true; },
+              onOutdatedCustomApps,
               beforeWrite: restoreAssetsInPlace,
               backupAssetSize: path => zip?.file(path)?.uncompressedSize,
               beforeWriteOnlyForLegacyPictures: true,

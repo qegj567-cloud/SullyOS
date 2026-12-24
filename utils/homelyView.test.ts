@@ -33,4 +33,5 @@ it('keeps the ordinary home anchor placement unchanged',()=>{
  const anchor={x:180,y:250,width:390};
  expect(homeBubblePosition(anchor,'thought')).toEqual({x:218,y:244});
  expect(homeBubblePosition(anchor,'speech')).toEqual({x:180,y:205});
+ expect(homeBubblePosition({...anchor,x:10,insetLeft:59},'speech').x).toBe(59+105);
 });

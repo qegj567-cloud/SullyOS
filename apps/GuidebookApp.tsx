@@ -132,7 +132,7 @@ const GameHeader: React.FC<{
     affinity?: number | null;
     charAvatar?: string;
 }> = ({ title, subtitle, onBack, affinity, charAvatar }) => (
-    <div className="shrink-0 relative">
+    <div className="sully-side-bleed shrink-0 relative short-kb:hidden">
         {/* Decorative spiral dots */}
         <div className="absolute left-1 top-0 bottom-0 flex flex-col items-center justify-center gap-1.5 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
             {[0, 1, 2, 3, 4].map(i => (
@@ -673,7 +673,7 @@ const GuidebookApp: React.FC = () => {
     useEffect(() => {
         if (logsRef.current && (view === 'playing' || view === 'replay')) {
             setTimeout(() => {
-                logsRef.current?.scrollTo({ top: logsRef.current.scrollHeight, behavior: 'smooth' });
+                logsRef.current?.scrollTo?.({ top: logsRef.current.scrollHeight, behavior: 'smooth' });
             }, 100);
         }
     }, [session?.rounds, view]);
@@ -709,7 +709,8 @@ const GuidebookApp: React.FC = () => {
         },
     });
     useEffect(() => {
-        setTimeout(() => logsRef.current?.scrollTo({ top: logsRef.current.scrollHeight, behavior: 'smooth' }), 100);
+        const timer = setTimeout(() => logsRef.current?.scrollTo?.({ top: logsRef.current.scrollHeight, behavior: 'smooth' }), 100);
+        return () => clearTimeout(timer);
     }, [playGen.running, !!playGen.failure]);
 
     /** 把生成结果写进最新的存档。等待期间存档被删除、回合有增减或已经结算时不写入。 */
@@ -1157,7 +1158,7 @@ const GuidebookApp: React.FC = () => {
         return (
             <GameFrame>
                 {/* Cinematic header - no standard GameHeader */}
-                <div className="shrink-0 relative overflow-hidden" data-statusbar-tone="light" style={{ background: 'linear-gradient(135deg, rgba(30,20,40,0.85) 0%, rgba(60,30,50,0.7) 50%, rgba(40,20,50,0.85) 100%)', paddingTop: 'var(--chrome-top)' }}>
+                <div className="sully-side-bleed shrink-0 relative overflow-hidden" data-statusbar-tone="light" style={{ background: 'linear-gradient(135deg, rgba(30,20,40,0.85) 0%, rgba(60,30,50,0.7) 50%, rgba(40,20,50,0.85) 100%)', paddingTop: 'var(--chrome-top)' }}>
                     <div className="absolute inset-0 opacity-10" style={{ backgroundImage: 'repeating-linear-gradient(90deg, transparent, transparent 3px, rgba(255,255,255,0.03) 3px, rgba(255,255,255,0.03) 4px)' }} />
                     <div className="flex items-center gap-3 px-4 py-3 relative z-10">
                         <BackButton onClick={closeApp} className="text-white/70" />
@@ -1341,7 +1342,7 @@ const GuidebookApp: React.FC = () => {
                                 <div className="text-lg font-bold text-white/90">攻略本 · 玩法说明</div>
                             </div>
                             {/* Content */}
-                            <div className="px-5 py-4 space-y-3.5 max-h-[65vh] overflow-y-auto no-scrollbar">
+                            <div className="px-5 py-4 space-y-3.5 max-h-[65vh] short:max-h-[45vh] overflow-y-auto no-scrollbar">
                                 {[
                                     { icon: <Sparkle size={14} weight="fill" />, title: '基本概念', desc: '你是出题人，角色是答题者。每回合你设计三个行为选项（含好感度分值），AI角色会根据自己的性格选一个——你需要猜到她会选哪个！' },
                                     { icon: <Heart size={14} weight="fill" />, title: '好感度系统', desc: '每个选项对应一个分值（可以是负数）。角色选择后，分值累加到当前好感度。结局好坏取决于最终好感度。' },
@@ -1392,7 +1393,7 @@ const GuidebookApp: React.FC = () => {
         return (
             <GameFrame>
                 {/* Cinematic header matching lobby style */}
-                <div className="shrink-0 relative overflow-hidden" data-statusbar-tone="light" style={{ background: 'linear-gradient(135deg, rgba(30,20,40,0.85) 0%, rgba(60,30,50,0.7) 50%, rgba(40,20,50,0.85) 100%)', paddingTop: 'var(--chrome-top)' }}>
+                <div className="sully-side-bleed shrink-0 relative overflow-hidden" data-statusbar-tone="light" style={{ background: 'linear-gradient(135deg, rgba(30,20,40,0.85) 0%, rgba(60,30,50,0.7) 50%, rgba(40,20,50,0.85) 100%)', paddingTop: 'var(--chrome-top)' }}>
                     <div className="absolute inset-0 opacity-10" style={{ backgroundImage: 'repeating-linear-gradient(90deg, transparent, transparent 3px, rgba(255,255,255,0.03) 3px, rgba(255,255,255,0.03) 4px)' }} />
                     <div className="flex items-center gap-3 px-4 py-3 relative z-10">
                         <BackButton onClick={backToLobby} className="text-white/70" />
@@ -1569,7 +1570,7 @@ const GuidebookApp: React.FC = () => {
                 </div>
 
                 {/* Start Button - Morandi rose */}
-                <div className="p-4 shrink-0">
+                <div className="p-4 shrink-0 short-kb:hidden">
                     <button onClick={handleStartGame} disabled={!selectedCharId || openingGen.running}
                         className="w-full py-3.5 font-bold text-sm tracking-wider active:scale-[0.97] transition-all disabled:opacity-40"
                         style={{
@@ -1638,7 +1639,7 @@ const GuidebookApp: React.FC = () => {
             />
 
             {/* Log Area */}
-            <div ref={logsRef} className="flex-1 overflow-y-auto p-4 space-y-3 no-scrollbar">
+            <div ref={logsRef} className="flex-1 overflow-y-auto p-4 short-kb:!py-0 space-y-3 no-scrollbar">
                 {/* Opening recap */}
                 {openingSegments.length > 0 && (
                     <div className="space-y-2 pb-3">
@@ -1705,12 +1706,12 @@ const GuidebookApp: React.FC = () => {
 
             {/* Input Area (playing only) */}
             {!isReplay && session?.status === 'playing' && !playGen.running && (
-                <div className="shrink-0"
+                <div className="shrink-0 short:pb-[var(--safe-bottom,0px)] short-kb:pt-[var(--chrome-top)]"
                     style={{ background: 'linear-gradient(0deg, rgba(240,235,232,0.95) 0%, rgba(236,230,233,0.9) 100%)', borderTop: '2px solid rgba(200,185,190,0.15)' }}>
 
                     {/* Collapse toggle bar */}
                     <button onClick={() => setInputCollapsed(c => !c)}
-                        className="w-full flex items-center justify-center gap-1.5 py-2 active:bg-white/30 transition-colors"
+                        className="w-full flex items-center justify-center gap-1.5 py-2 short-kb:hidden active:bg-white/30 transition-colors"
                         style={{ borderBottom: inputCollapsed ? 'none' : '1px solid rgba(200,185,190,0.1)' }}>
                         <span className="text-[10px] font-bold" style={{ color: '#9b8a8e' }}>
                             {inputCollapsed ? '展开编辑面板' : '收起编辑面板'}
@@ -1721,7 +1722,7 @@ const GuidebookApp: React.FC = () => {
                     </button>
 
                     {!inputCollapsed && (
-                        <div className="p-3 pt-1.5 space-y-2.5">
+                        <div className="p-3 pt-1.5 space-y-2.5 short:pb-0 short:space-y-1.5 short:max-h-[45dvh] short-kb:!max-h-[calc(var(--visual-viewport-height,100dvh)-var(--chrome-top))] short:overflow-y-auto">
                             {/* Tappable scenario row */}
                             <button onClick={() => { setEditingScenario(true); setEditScenarioText(roundScenario); }}
                                 className="w-full flex gap-2 items-start active:scale-[0.98] transition-transform"
@@ -1757,7 +1758,7 @@ const GuidebookApp: React.FC = () => {
                                 className="w-full rounded-xl px-3 py-2 text-[11px] focus:outline-none"
                                 style={{ background: 'rgba(255,255,255,0.5)', border: '1px dashed rgba(200,185,190,0.3)', color: '#5a4a50' }} />
 
-                            <div className="flex gap-2">
+                            <div className="flex gap-2 short:sticky short:bottom-0 short-kb:!static short:z-10 short:-mx-3 short:px-3 short:py-1.5 short:bg-[#efe9ea]">
                                 <button onClick={handleAIAssist} disabled={playGen.running}
                                     className="flex-1 py-2 bg-white/70 text-xs font-bold rounded-xl active:scale-95 transition-transform shadow-sm" style={{ color: '#9b8a8e', border: '1px solid rgba(200,185,190,0.3)' }}>
                                     <Sparkle size={12} weight="fill" className="inline" /> AI 一键填入
@@ -1769,7 +1770,7 @@ const GuidebookApp: React.FC = () => {
                             </div>
 
                             <button onClick={handleEndGame} disabled={playGen.running || !session.rounds.length}
-                                className="w-full py-2 bg-white/50 text-xs rounded-xl active:scale-95 transition-transform disabled:opacity-30" style={{ color: '#9b8a8e', border: '1px solid rgba(200,185,190,0.2)' }}>
+                                className="w-full py-2 short:!mb-2 bg-white/50 text-xs rounded-xl active:scale-95 transition-transform disabled:opacity-30" style={{ color: '#9b8a8e', border: '1px solid rgba(200,185,190,0.2)' }}>
                                 就到这吧 · 生成结算卡片
                             </button>
                         </div>
@@ -1830,8 +1831,8 @@ const GuidebookApp: React.FC = () => {
             {editingOptIdx !== null && (
                 <div className="fixed inset-0 z-50 flex items-end justify-center p-3 pb-4" style={{ paddingBottom: `calc(1rem + var(--safe-bottom))` }}>
                     <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setEditingOptIdx(null)} />
-                    <div className="relative w-full max-w-md rounded-3xl overflow-hidden shadow-2xl max-h-[85vh] overflow-y-auto" style={{ background: 'linear-gradient(160deg, #f5f0ee 0%, #ece6e9 100%)', border: '1px solid rgba(200,185,190,0.3)' }}>
-                        <div className="px-5 pt-5 pb-3" style={{ borderBottom: '1px solid rgba(200,185,190,0.15)' }}>
+                    <div className="relative w-full max-w-md rounded-3xl overflow-hidden shadow-2xl max-h-[85vh] short-kb:max-h-full overflow-y-auto" style={{ background: 'linear-gradient(160deg, #f5f0ee 0%, #ece6e9 100%)', border: '1px solid rgba(200,185,190,0.3)' }}>
+                        <div className="px-5 pt-5 pb-3 short:pt-3 short:pb-2 short-kb:hidden" style={{ borderBottom: '1px solid rgba(200,185,190,0.15)' }}>
                             <div className="flex items-center gap-2">
                                 <span className="w-7 h-7 rounded-xl flex items-center justify-center text-sm text-white font-bold shadow-sm" style={{ background: 'linear-gradient(135deg, #b8909a, #a07880)' }}>
                                     {editingOptIdx !== null ? String.fromCharCode(65 + editingOptIdx) : ''}
@@ -1848,7 +1849,7 @@ const GuidebookApp: React.FC = () => {
                                     onChange={e => setEditOptText(e.target.value)}
                                     rows={8}
                                     placeholder={`${charName}的行为...`}
-                                    className="w-full rounded-2xl px-3.5 py-3 text-sm focus:outline-none resize-none"
+                                    className="w-full short:h-28 short-kb:!h-16 rounded-2xl px-3.5 py-3 text-sm focus:outline-none resize-none"
                                     style={{ background: 'rgba(255,255,255,0.8)', border: '1.5px solid rgba(200,185,190,0.4)', color: '#5a4a50', lineHeight: '1.8' }}
                                 />
                             </div>
@@ -1868,7 +1869,7 @@ const GuidebookApp: React.FC = () => {
                                 />
                             </div>
                         </div>
-                        <div className="flex gap-2 px-5 pb-5">
+                        <div className="flex gap-2 px-5 pb-5 short:sticky short:bottom-0 short-kb:!static short:pt-2 short:pb-3 short:bg-[#ece6e9]">
                             <button onClick={() => setEditingOptIdx(null)}
                                 className="flex-1 py-2.5 bg-white/80 text-xs font-bold rounded-2xl active:scale-95 transition-transform" style={{ color: '#8b7a7e', border: '1px solid rgba(200,185,190,0.3)' }}>
                                 取消
@@ -1892,8 +1893,8 @@ const GuidebookApp: React.FC = () => {
             {editingScenario && (
                 <div className="fixed inset-0 z-50 flex items-end justify-center p-3 pb-4" style={{ paddingBottom: `calc(1rem + var(--safe-bottom))` }}>
                     <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setEditingScenario(false)} />
-                    <div className="relative w-full max-w-md rounded-3xl overflow-hidden shadow-2xl max-h-[85vh] overflow-y-auto" style={{ background: 'linear-gradient(160deg, #f5f0ee 0%, #ece6e9 100%)', border: '1px solid rgba(200,185,190,0.3)' }}>
-                        <div className="px-5 pt-5 pb-3" style={{ borderBottom: '1px solid rgba(200,185,190,0.15)' }}>
+                    <div className="relative w-full max-w-md rounded-3xl overflow-hidden shadow-2xl max-h-[85vh] short-kb:max-h-full overflow-y-auto" style={{ background: 'linear-gradient(160deg, #f5f0ee 0%, #ece6e9 100%)', border: '1px solid rgba(200,185,190,0.3)' }}>
+                        <div className="px-5 pt-5 pb-3 short:pt-3 short:pb-2 short-kb:hidden" style={{ borderBottom: '1px solid rgba(200,185,190,0.15)' }}>
                             <div className="flex items-center gap-2">
                                 <span className="w-6 h-6 rounded-lg flex items-center justify-center text-[10px] shrink-0" style={{ background: 'rgba(200,185,190,0.2)', color: '#9b8a8e' }}><FlowerLotus size={12} /></span>
                                 <span className="text-sm font-bold" style={{ color: '#5a4a50' }}>编辑场景描述</span>
@@ -1907,11 +1908,11 @@ const GuidebookApp: React.FC = () => {
                                 onChange={e => setEditScenarioText(e.target.value)}
                                 rows={10}
                                 placeholder="比如: 雨天在咖啡馆偶遇 / 一起被困在电梯里 / 在图书馆发现对方的秘密日记..."
-                                className="w-full rounded-2xl px-3.5 py-3 text-sm focus:outline-none resize-none"
+                                className="w-full short:h-40 short-kb:!h-16 rounded-2xl px-3.5 py-3 text-sm focus:outline-none resize-none"
                                 style={{ background: 'rgba(255,255,255,0.8)', border: '1.5px solid rgba(200,185,190,0.4)', color: '#5a4a50', lineHeight: '1.8' }}
                             />
                         </div>
-                        <div className="flex gap-2 px-5 pb-5">
+                        <div className="flex gap-2 px-5 pb-5 short:sticky short:bottom-0 short-kb:!static short:pt-2 short:pb-3 short:bg-[#ece6e9]">
                             <button onClick={() => setEditingScenario(false)}
                                 className="flex-1 py-2.5 bg-white/80 text-xs font-bold rounded-2xl active:scale-95 transition-transform" style={{ color: '#8b7a7e', border: '1px solid rgba(200,185,190,0.3)' }}>
                                 取消

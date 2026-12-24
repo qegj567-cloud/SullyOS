@@ -2230,11 +2230,11 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
             {/* 生理期过去日期补记弹窗 */}
             {periodBackfillDay && (
                 <div
-                    className="absolute inset-0 z-[105] flex items-center justify-center p-5 animate-fade-in"
+                    className="absolute inset-0 z-[105] flex items-center justify-center short:items-start short:overflow-y-auto p-5 animate-fade-in"
                     style={{ background: 'var(--lf-overlay)', backdropFilter: 'blur(4px)' }}
                     onClick={() => setPeriodBackfillDay(null)}
                 >
-                    <div onClick={e => e.stopPropagation()} className="lf-hero-note w-[285px] text-center space-y-3">
+                    <div onClick={e => e.stopPropagation()} className="lf-hero-note w-[285px] text-center space-y-3 short:my-auto">
                         <span aria-hidden className="lf-washi-tape" />
                         <div>
                             <h3 className="text-sm font-bold" style={{ color: 'var(--lf-ink)' }}>{fmtCN(periodBackfillDay)}</h3>
@@ -2282,11 +2282,11 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
             {/* 长按内置便签收起确认弹窗 */}
             {hideCandidate && (
                 <div
-                    className="absolute inset-0 z-[105] flex items-center justify-center p-5 animate-fade-in"
+                    className="absolute inset-0 z-[105] flex items-center justify-center short:items-start short:overflow-y-auto p-5 animate-fade-in"
                     style={{ background: 'var(--lf-overlay)', backdropFilter: 'blur(4px)' }}
                     onClick={() => setHideCandidate(null)}
                 >
-                    <div onClick={e => e.stopPropagation()} className="lf-hero-note w-[295px] text-center space-y-3">
+                    <div onClick={e => e.stopPropagation()} className="lf-hero-note w-[295px] text-center space-y-3 short:my-auto">
                         <span aria-hidden className="lf-washi-tape" />
                         <div className="flex justify-center" style={{ color: 'var(--lf-crimson)' }}>
                             {MODULE_META[hideCandidate].icon('currentColor')}
@@ -2320,11 +2320,11 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
             {/* 恢复已收起便签弹窗 */}
             {showRestore && (
                 <div
-                    className="absolute inset-0 z-[105] flex items-center justify-center p-5 animate-fade-in"
+                    className="absolute inset-0 z-[105] flex items-center justify-center short:items-start short:overflow-y-auto p-5 animate-fade-in"
                     style={{ background: 'var(--lf-overlay)', backdropFilter: 'blur(4px)' }}
                     onClick={() => setShowRestore(false)}
                 >
-                    <div onClick={e => e.stopPropagation()} className="lf-hero-note w-[295px] space-y-3">
+                    <div onClick={e => e.stopPropagation()} className="lf-hero-note w-[295px] space-y-3 short:my-auto">
                         <span aria-hidden className="lf-washi-tape" />
                         <h3 className="text-sm font-bold text-center" style={{ color: 'var(--lf-ink)' }}>
                             已收起的便签模块
@@ -2367,7 +2367,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
             {/* 点击「＋ 记待办」弹出的新建待办手贴弹窗 */}
             {showQuickTodoModal && (
                 <div
-                    className="fixed inset-0 z-[108] flex items-center justify-center p-5 animate-fade-in"
+                    className="fixed inset-0 z-[108] flex items-center justify-center short:items-start short:overflow-y-auto p-5 animate-fade-in"
                     style={{ background: 'var(--lf-overlay)', backdropFilter: 'blur(4px)' }}
                     onClick={() => setShowQuickTodoModal(false)}
                 >
@@ -2376,7 +2376,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                         aria-modal="true"
                         aria-label="新建待办事项"
                         onClick={e => e.stopPropagation()}
-                        className="lf-hero-note w-full max-w-[332px] space-y-3"
+                        className="lf-hero-note w-full max-w-[332px] space-y-3 short:my-auto"
                     >
                         <span aria-hidden className="lf-washi-tape" />
                         <div className="flex items-center justify-between">

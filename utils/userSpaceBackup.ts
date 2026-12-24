@@ -108,7 +108,7 @@ export async function mapOpaqueRow(store: string, row: any, map: (value: any) =>
 const mediaAsset = (id: string) => !id.startsWith(calibratedDeliveryPrefix) && (id === 'friend_feed_v1' || !isActivityTextAsset(id));
 // 设置键默认进备份，只有这里登记的本机状态不带：漏带一个键，用户以为备份是全的，丢了就找不回；多带一个本机状态只是要排除一次。
 // 导入中标记（(im|ex)port.*progress）、各项长任务的中断留痕（taskTrace.ts 的 isTaskTraceKey）、
-// 云端生成的在飞登记（cloudGen/types.ts 的 isCloudGenStorageKey）和本机生成的在飞标记（localGenInterruption.ts）都是本机进度，不进备份。
+// 云端生成和门牌整理的在飞登记（cloudGen/types.ts 的 isCloudGenStorageKey）和本机生成的在飞标记（localGenInterruption.ts）都是本机进度，不进备份。
 // 恢复时跳过的坏图清单描述的是这台设备上一次恢复，重启提示一次就清掉，也不进备份。
 // 救援警告带着这台设备的「已确认」记录，带到新设备会让那边少弹一次警告；新设备会自己去问 Worker。
 // 调试面板换假模型前的 API 备份（utils/fakeLlmSwitch.ts）带着真 Key，只对这台设备上那次切换有意义。
@@ -130,9 +130,10 @@ const mediaAsset = (id: string) => !id.startsWith(calibratedDeliveryPrefix) && (
 // 向模型服务商发送内容的同意（utils/providerConsent.ts）是这台设备上的确认，换一台设备要重新同意。写成字面量的理由同审核名单；providerConsentGate.test.ts 核对两边一致。
 // 系统样式的待确认记录（utils/systemStyleState.ts）是这台设备上还没点「保留」的那一次，别的设备没有对应的操作可退回。写成字面量的理由同审核名单；systemStyleState.test.ts 核对两边一致。
 // 求助卡片的退避记录（utils/selfHarmNoticePolicy.ts）和手动选的显示地区（utils/selfHarmRegion.ts）是这台设备上的状态。后一个写成字面量：那个模块带着原生插件；selfHarmNoticeSession.test.ts 核对两边一致。
+// 应用内送审的登录凭证（utils/customApps/submit.ts）等同密码，7 天过期，重新登录即可。写成字面量的理由同审核名单；submit.test.ts 核对两边一致。
 // 悬浮球外观包含用户选择的图片，只在本机当前用户空间使用，导出和恢复都跳过。
 export const privateLocalExcluded = (key: string) => isDisposableLocalKey(key) || !!parseLegacyCreatorDraftKey(key) || key === NAV_APPEARANCE_KEY
-    || isTaskTraceKey(key) || key.startsWith(DATABASE_NOTICE_PREFIX) || isCloudGenStorageKey(key) || isCanaryDeviceStorageKey(key) || key.startsWith('amsg2_native_apns_') || key.startsWith('amsg2_fcm_') || key === APP_LOCKS_KEY || key === LIFE_REMINDER_MARKS_KEY || key === LOCAL_GEN_INFLIGHT_KEY || key === ANDROID_BACKUP_SHARE_KEY || key === RESTORE_DAMAGED_ASSETS_KEY || key === CUSTOM_APP_RUNNING_KEY || key === CUSTOM_APP_MODEL_USAGE_KEY || key === 'sullyos_notice_custom_app_review_list_v1' || key === 'sullyos_notice_custom_app_revoke_ack_v1' || key === 'sullyos_notice_custom_app_catalog_v1' || key === AMSG_RESCUE_ALERT_LS_KEY || key === AMSG_TASK_REFRESH_MARKS_KEY || key === 'sullyos_dev_fake_llm_v1' || key === 'sullyos_reduced_blur_v1' || key === AUTO_BACKUP_KEY || key === 'sullyos_apple_health_v1' || key === 'sullyos_system_style_state_v1' || key === 'sullyos_weather_widget_cache_v1' || key === 'mp_vector_compact_scan_v1' || key === 'sullyos_notice_analytics_v1' || key === LEGAL_CONSENT_KEY || key === 'sullyos_notice_provider_consent_v1' || key === SELF_HARM_BACKOFF_KEY || key === 'sullyos_notice_self_harm_region_v1' || /location|geolocation|latitude|longitude|privacy|user_spaces_catalog|(?:im|ex)port.*progress/i.test(key);
+    || isTaskTraceKey(key) || key.startsWith(DATABASE_NOTICE_PREFIX) || isCloudGenStorageKey(key) || isCanaryDeviceStorageKey(key) || key.startsWith('amsg2_native_apns_') || key.startsWith('amsg2_fcm_') || key === APP_LOCKS_KEY || key === LIFE_REMINDER_MARKS_KEY || key === LOCAL_GEN_INFLIGHT_KEY || key === ANDROID_BACKUP_SHARE_KEY || key === RESTORE_DAMAGED_ASSETS_KEY || key === CUSTOM_APP_RUNNING_KEY || key === CUSTOM_APP_MODEL_USAGE_KEY || key === 'sullyos_notice_custom_app_review_list_v1' || key === 'sullyos_notice_custom_app_revoke_ack_v1' || key === 'sullyos_notice_custom_app_catalog_v1' || key === 'sullyos_notice_custom_app_submit_session_v1' || key === AMSG_RESCUE_ALERT_LS_KEY || key === AMSG_TASK_REFRESH_MARKS_KEY || key === 'sullyos_dev_fake_llm_v1' || key === 'sullyos_reduced_blur_v1' || key === AUTO_BACKUP_KEY || key === 'sullyos_apple_health_v1' || key === 'sullyos_system_style_state_v1' || key === 'sullyos_weather_widget_cache_v1' || key === 'mp_vector_compact_scan_v1' || key === 'sullyos_notice_analytics_v1' || key === LEGAL_CONSENT_KEY || key === 'sullyos_notice_provider_consent_v1' || key === SELF_HARM_BACKOFF_KEY || key === 'sullyos_notice_self_harm_region_v1' || /location|geolocation|latitude|longitude|privacy|user_spaces_catalog|(?:im|ex)port.*progress/i.test(key);
 function modelMediaConfig(model: any) {
     if (model?.format !== 'live2d') return model;
     const { touchRegions, touchBindings, touchGroups, ...media } = model;
@@ -659,6 +660,8 @@ export type ImportUserSpacesOptions = {
     onRolledBack?: () => void;
     /** A picture whose bytes are corrupt inside the archive was skipped like a missing one; the rest still restores. */
     onDamagedAsset?: (id: string) => void;
+    /** 要求更新版本应用的自定义 App 没有恢复，参数是它们的名字。 */
+    onOutdatedCustomApps?: (names: string[]) => void;
     /** 每页、图片和大表写入批次均有进度；检查阶段也会回调，这时还没写库。 */
     onProgress?: (progress: UserSpaceRestoreProgress) => void;
     /** 正式版遇到 canary 导出的备份时，在写第一行数据库前请求用户确认。 */
@@ -1210,8 +1213,9 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                 if (mediaOnly && MEDIA_MERGE_STORES.has(store)) rows = (await Promise.all(rows.map(row => mergeMediaRow(db, store, row)))).filter(Boolean);
                 // 包的行先过一遍清洗（utils/customApps/restoredApps.ts）；媒体包只补本机行的图标，不经过这里。
                 if (!mediaOnly && store === 'custom_apps') {
-                    const { apps, droppedIds } = sanitizeRestoredCustomApps(rows);
+                    const { apps, droppedIds, outdatedNames } = sanitizeRestoredCustomApps(rows);
                     rows = apps;
+                    if (outdatedNames.length) options.onOutdatedCustomApps?.(outdatedNames);
                     for (const id of droppedIds) droppedCustomAppIds.add(id);
                 }
                 timing.unpackMs += performance.now() - since; since = performance.now();

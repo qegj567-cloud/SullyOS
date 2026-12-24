@@ -37,8 +37,8 @@ export default function ProfileTextField({ expandable, label, className, ...fiel
         }}><ArrowsOutSimple size={15} />展开</button>
         {expanded && <dialog className="chat-profile-text-dialog" ref={dialog} aria-label={'全屏编辑' + label}
             onCancel={event => { event.preventDefault(); event.stopPropagation(); close(); }}>
-            <header><h2>{label}</h2><button type="button" onClick={close}><Check size={17} />完成</button></header>
-            <textarea ref={editor} aria-label={'编辑' + label} {...field} />
+            <header className="chat-profile-text-header"><h2 className="chat-profile-text-title">{label}</h2><button type="button" className="chat-profile-text-done" onClick={close}><Check size={17} />完成</button></header>
+            <textarea ref={editor} aria-label={'编辑' + label} {...field} className="chat-profile-text-input" />
         </dialog>}
     </div>;
 }

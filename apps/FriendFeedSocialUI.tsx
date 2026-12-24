@@ -14,7 +14,7 @@ export function SocialHeader({theme, profileId, profileName, count, onBack, onPr
     notifications?:React.ReactNode;
     theme:SocialTheme;profileId:string;profileName:string;count:number;onBack:()=>void;onProfile:(id:string)=>void;onSettings:()=>void;
 }) {
-    return <header className={`ff-social-header ff-${theme}-header`}>
+    return <header className={`ff-social-header sully-side-bleed ff-${theme}-header`}>
         <BackButton onClick={onBack} aria-label={profileId?'返回哔哔':'返回桌面'}/>
         {theme==='weibo'&&!profileId ? <div className="ff-weibo-top-tabs"><button className="is-active" onClick={()=>onProfile('')}>关注</button>
             <button onClick={()=>onProfile('user')}>我的</button><small>哔哔</small></div>
@@ -28,7 +28,7 @@ export function SocialBottomNav({theme, profileId, canPost, onProfile, onCircle,
 }) {
     return <>
         {theme==='twitter' && canPost && <button className="ff-twitter-fab" aria-label="发布新动态" onClick={onCompose}><PencilSimple size={25}/><Plus size={12}/></button>}
-        <nav className={`ff-social-bottom ff-${theme}-bottom`} aria-label="哔哔底部导航">
+        <nav className={`ff-social-bottom sully-side-bleed ff-${theme}-bottom`} aria-label="哔哔底部导航">
             <button aria-label="朋友动态" title="再次点击刷新首页" aria-current={!profileId?'page':undefined} onClick={()=>onProfile('')}><House size={24} weight={!profileId?'fill':'regular'}/><span>首页</span></button>
             <button aria-label="账号与偏好" onClick={onCircle}><UsersThree size={24}/><span>偏好</span></button>
             {theme==='weibo'&&<button className="ff-weibo-write" aria-label="发布新动态" disabled={!canPost} onClick={onCompose}><Plus size={28}/></button>}

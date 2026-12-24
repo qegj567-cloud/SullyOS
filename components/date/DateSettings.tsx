@@ -191,8 +191,8 @@ const DateSettings: React.FC<DateSettingsProps> = ({ char, onBack, experience, o
     const previewImage = previewAvatar ? char.avatar : currentSpriteImg;
 
     return (
-        <div ref={pageRef} className="h-full min-h-0 w-full bg-slate-50 text-slate-800 flex flex-col overflow-hidden">
-            <header className="bg-white shrink-0 z-20" style={{ paddingTop: 'var(--chrome-top)' }}>
+        <div ref={pageRef} className="h-full min-h-0 w-full px-0 bg-slate-50 text-slate-800 flex flex-col overflow-hidden">
+            <header className="sully-side-inset short-kb:[&>*]:hidden bg-white shrink-0 z-20" style={{ paddingTop: 'var(--chrome-top)' }}>
                 <div className="h-16 flex items-center justify-between px-4 border-b border-slate-200">
                     <button aria-label="返回" onClick={onBack} className="min-h-11 min-w-11 p-2 -ml-2 text-slate-600 active:scale-95 transition-transform">
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
@@ -201,15 +201,15 @@ const DateSettings: React.FC<DateSettingsProps> = ({ char, onBack, experience, o
                     <div className="w-8" />
                 </div>
             </header>
-            <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain" data-testid="date-settings-scroll">
+            <div ref={scrollRef} className="sully-side-inset flex-1 min-h-0 overflow-y-auto overscroll-contain" data-testid="date-settings-scroll">
             <MeetingAppearanceControl surface="date" characterId={char.id} />
             <button type="button" onClick={() => setPreviewOpen(open => !open)} aria-expanded={previewOpen}
-                className="w-full px-5 py-3 text-left text-xs font-bold text-slate-500 bg-white border-b border-slate-100">
+                className="sully-side-bleed w-[calc(100%+var(--safe-left,0px)+var(--safe-right,0px))] px-5 py-3 text-left text-xs font-bold text-slate-500 bg-white border-b border-slate-100">
                 {previewOpen ? '收起场景预览' : '展开场景预览'}
             </button>
             {/* Live Preview Area */}
-            {previewOpen && <div className="h-64 bg-black relative overflow-hidden shrink-0 border-b border-slate-200">
-                {readingAppearance.id!=='none'&&!char.dateAvatarOnly&&<div className="absolute inset-0 z-10 px-8 py-6 font-serif leading-8" style={{background:readingAppearance.background,color:readingAppearance.ink}}><small className="text-xs opacity-50">{readingAppearance.name} · 阅读预览</small><p className="mt-4">窗边的灯亮了，书页上留下了一小片暖色。</p><p>“今天读到哪里了？”</p><p>他把书签夹好，慢慢合上书。</p></div>}
+            {previewOpen && <div className="-ml-[var(--safe-left,0px)] -mr-[var(--safe-right,0px)] h-64 short:h-36 bg-black relative overflow-hidden shrink-0 border-b border-slate-200">
+                {readingAppearance.id!=='none'&&!char.dateAvatarOnly&&<div className="absolute inset-0 z-10 pl-[max(2rem,var(--safe-left,0px))] pr-[max(2rem,var(--safe-right,0px))] py-6 font-serif leading-8" style={{background:readingAppearance.background,color:readingAppearance.ink}}><small className="text-xs opacity-50">{readingAppearance.name} · 阅读预览</small><p className="mt-4">窗边的灯亮了，书页上留下了一小片暖色。</p><p>“今天读到哪里了？”</p><p>他把书签夹好，慢慢合上书。</p></div>}
                     <div className="absolute inset-0 bg-cover bg-center opacity-60" style={{ backgroundImage: dateBackgroundUrl ? `url("${dateBackgroundUrl}")` : 'none' }}></div>
                     <div className="absolute inset-0 flex items-end justify-center pointer-events-none">
                         {previewImage && <TokenImg
@@ -221,7 +221,7 @@ const DateSettings: React.FC<DateSettingsProps> = ({ char, onBack, experience, o
                         }}
                         />}
                     </div>
-                    <div className="absolute top-2 left-2 bg-black/50 text-white text-[10px] px-2 py-1 rounded backdrop-blur-sm">预览</div>
+                    <div className="absolute top-2 left-[max(0.5rem,var(--safe-left,0px))] bg-black/50 text-white text-[10px] px-2 py-1 rounded backdrop-blur-sm">预览</div>
             </div>}
 
             <div className="p-5 space-y-8">

@@ -131,20 +131,20 @@ const ChatBroadcast: React.FC = () => {
             <style>{`@keyframes chatbcin{from{opacity:0;transform:translateY(-14px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
                      @keyframes chatbcdot{0%,60%,100%{opacity:.35;transform:translateY(0)}30%{opacity:1;transform:translateY(-2px)}}`}</style>
             <button type="button" onClick={jump}
-                className="relative flex items-center gap-2.5 pl-3 pr-3.5 py-1.5 rounded-full overflow-hidden backdrop-blur-xl cursor-pointer"
+                data-pill="reply" className="relative flex items-center gap-2.5 pl-3 pr-3.5 py-1.5 rounded-full overflow-hidden backdrop-blur-xl cursor-pointer sully-pill"
                 style={{
                     animation: 'chatbcin .45s cubic-bezier(.2,.9,.3,1.2)',
                     background: 'linear-gradient(100deg, rgba(20,36,32,.85), rgba(12,22,20,.85))',
                     border: '1px solid rgba(160,230,200,.28)',
                     boxShadow: '0 10px 30px rgba(0,0,0,.45), inset 0 1px 0 rgba(190,240,215,.16), 0 0 18px rgba(110,220,170,.15)',
                 }}>
-                <span className="relative text-[12px] opacity-85" style={{ filter: 'drop-shadow(0 0 5px rgba(140,235,190,.6))' }}>
+                <span className="relative text-[12px] opacity-85 sully-pill-icon" style={{ filter: 'drop-shadow(0 0 5px rgba(140,235,190,.6))' }}>
                     {cur.kind === 'reply' ? '💬' : '🫧'}
                 </span>
-                <span className="relative text-[11px] tracking-[0.04em] text-white/90 whitespace-nowrap font-light">
+                <span className="relative text-[11px] tracking-[0.04em] text-white/90 whitespace-nowrap font-light sully-pill-title">
                     <span className="text-emerald-200/90 font-normal">{cur.charName}</span>{extra} {statusLabel}
                 </span>
-                <span className="relative flex gap-1">
+                <span className="relative flex gap-1 sully-pill-dots">
                     {[0, 1, 2].map(i => (
                         <span key={i} className="w-1 h-1 rounded-full bg-emerald-100/80"
                             style={{ animation: 'chatbcdot 1.2s infinite', animationDelay: `${i * 0.2}s` }} />

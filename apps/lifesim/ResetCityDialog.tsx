@@ -20,7 +20,7 @@ const ResetCityDialog: React.FC<{
             onClick={event => { if (event.target === event.currentTarget) onCancel(); }}
         >
             <div
-                className="retro-window w-full"
+                className="retro-window w-full short:max-h-full short:!overflow-y-auto"
                 style={{
                     maxWidth: 340,
                     boxShadow: '4px 4px 0 rgba(0,0,0,0.2), inset 0 0 0 1px rgba(255,255,255,0.5)',

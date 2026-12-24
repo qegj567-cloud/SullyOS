@@ -129,7 +129,7 @@ export const RoutineIntervalPlayer: React.FC<RoutineIntervalPlayerProps> = ({
         <div
             role="dialog"
             aria-label={`正在跟练：${routine.title}`}
-            className="absolute inset-0 z-[120] flex flex-col justify-between p-4 select-none overflow-y-auto"
+            className="absolute inset-0 z-[120] flex flex-col justify-between p-4 pl-[max(1rem,var(--safe-left,0px))] pr-[max(1rem,var(--safe-right,0px))] select-none overflow-y-auto short:overflow-hidden"
             style={{
                 background: 'linear-gradient(180deg, var(--lf-desk-top) 0%, var(--lf-desk-bot) 100%)',
                 color: 'var(--lf-ink)',
@@ -164,7 +164,7 @@ export const RoutineIntervalPlayer: React.FC<RoutineIntervalPlayerProps> = ({
             </div>
 
             {/* 中央白纸焦点卡片（支持 0~4 张动作分解图同屏展示） */}
-            <div className="lf-hero-note my-auto flex flex-col items-center text-center space-y-3 py-5">
+            <div className="lf-hero-note my-auto flex flex-col items-center text-center space-y-3 py-5 short:min-h-0 short:overflow-y-auto short:space-y-1.5 short:py-2.5 short:[&>*]:shrink-0">
                 <span aria-hidden className="lf-washi-tape" />
 
                 {finished ? (
@@ -191,7 +191,7 @@ export const RoutineIntervalPlayer: React.FC<RoutineIntervalPlayerProps> = ({
                             {current.isRest ? '组间休息' : (current.tag || '动作进行中')}
                         </span>
 
-                        <h3 className="text-lg font-bold px-2 leading-snug" style={{ color: 'var(--lf-ink)' }}>
+                        <h3 className="text-lg font-bold px-2 leading-snug short:max-w-[60%]" style={{ color: 'var(--lf-ink)' }}>
                             {current.name}
                         </h3>
 
@@ -201,7 +201,7 @@ export const RoutineIntervalPlayer: React.FC<RoutineIntervalPlayerProps> = ({
                                 type="button"
                                 aria-label="查看大图"
                                 onClick={() => viewThumb(0)}
-                                className="w-52 h-36 rounded-2xl overflow-hidden p-1 bg-white cursor-zoom-in"
+                                className="w-52 h-36 short:w-36 short:h-24 rounded-2xl overflow-hidden p-1 bg-white cursor-zoom-in"
                                 style={{ border: '1px solid var(--lf-rule-strong)', boxShadow: 'var(--lf-card-shadow)' }}
                             >
                                 <TokenImg value={currentThumbs[0]} alt={current.name} className="w-full h-full object-cover rounded-xl" />
@@ -215,7 +215,7 @@ export const RoutineIntervalPlayer: React.FC<RoutineIntervalPlayerProps> = ({
                                         key={`${ref}-${ti}`}
                                         aria-label={`查看大图，步骤 ${ti + 1}`}
                                         onClick={() => viewThumb(ti)}
-                                        className="relative h-24 rounded-xl overflow-hidden p-0.5 bg-white cursor-zoom-in"
+                                        className="relative h-24 short:h-16 rounded-xl overflow-hidden p-0.5 bg-white cursor-zoom-in"
                                         style={{ border: '1px solid var(--lf-rule-strong)' }}
                                     >
                                         <TokenImg value={ref} alt={`${current.name} 步骤${ti + 1}`} className="w-full h-full object-cover rounded-[10px]" />
@@ -227,8 +227,9 @@ export const RoutineIntervalPlayer: React.FC<RoutineIntervalPlayerProps> = ({
                             </div>
                         )}
 
+                        {/* 横屏把读秒圆环移到卡片右上角，有分解图时也不用滚动就能看到 */}
                         <div
-                            className="relative w-28 h-28 rounded-full flex flex-col items-center justify-center bg-white"
+                            className="relative w-28 h-28 short:absolute short:right-5 short:top-4 short:w-20 short:h-20 rounded-full flex flex-col items-center justify-center bg-white"
                             style={{
                                 border: '2px solid var(--lf-rule)',
                                 boxShadow: 'var(--lf-card-shadow)',
@@ -243,7 +244,7 @@ export const RoutineIntervalPlayer: React.FC<RoutineIntervalPlayerProps> = ({
                                     mask: 'radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px))',
                                 }}
                             />
-                            <span className="text-3xl font-bold tabular-nums tracking-tight" style={{ color: 'var(--lf-crimson)' }}>
+                            <span className="text-3xl short:text-2xl font-bold tabular-nums tracking-tight" style={{ color: 'var(--lf-crimson)' }}>
                                 {formatSecondsClock(secondsLeft)}
                             </span>
                             <span className="text-[10px] mt-0.5 tabular-nums" style={{ color: 'var(--lf-muted)' }}>
@@ -275,9 +276,9 @@ export const RoutineIntervalPlayer: React.FC<RoutineIntervalPlayerProps> = ({
             </div>
 
             {/* 底部控制栏 */}
-            <div className="space-y-2 shrink-0 pt-2">
+            <div className="space-y-2 shrink-0 pt-2 short:flex short:gap-2 short:space-y-0">
                 {!finished && (
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-3 gap-2 short:flex-1">
                         <button
                             type="button"
                             disabled={index === 0}
@@ -307,7 +308,7 @@ export const RoutineIntervalPlayer: React.FC<RoutineIntervalPlayerProps> = ({
                 <button
                     type="button"
                     onClick={handleFinishCheckIn}
-                    className={`w-full py-3 text-xs font-bold ${finished ? 'lf-btn-primary' : 'lf-btn-brass bg-white/90'}`}
+                    className={`w-full py-3 short:flex-1 text-xs font-bold ${finished ? 'lf-btn-primary' : 'lf-btn-brass bg-white/90'}`}
                 >
                     {finished ? '✦ 记入今日锻炼并退出' : '提前完成并记入打卡 ✓'}
                 </button>

@@ -11,6 +11,10 @@ import TokenImg from '../components/os/TokenImg';
 import { safeFetchJson, extractContent, extractJson } from '../utils/safeApi';
 import { getGenerationState, runGeneration } from '../utils/generationRuns';
 import { useGeneration } from '../hooks/useGeneration';
+import { useCloudGenResume } from '../hooks/useCloudGenResume';
+import { runCloudGeneration } from '../utils/cloudGen/run';
+import { slimPhoneContacts, type CheckPhoneCloudContext } from '../utils/cloudGen/landers/checkPhone';
+import { landPhoneAppGeneration, syncLandedPhoneGeneration } from '../utils/phoneAppGeneration';
 import GenerationStatus from '../components/os/GenerationStatus';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
 import {
@@ -187,7 +191,7 @@ const TermHeader: React.FC<{ title: string; sub?: string; accent: string; onBack
                     <div className="text-[15px] font-semibold text-white tracking-wide truncate">{title}</div>
                     {sub && <div className="text-[10px] tracking-[0.2em] uppercase mt-0.5" style={{ color: accent }}>{sub}</div>}
                 </div>
-                <div className="w-9 flex justify-end">{right}</div>
+                <div className="min-w-9 shrink-0 flex justify-end">{right}</div>
             </div>
         </div>
     );
@@ -247,7 +251,7 @@ const ScopedGenerationStatus: React.FC<{ genKey: string; onRetry: () => void }> 
     <GenerationStatus generation={useGeneration(genKey)} onRetry={onRetry} layout="inline" tone="dark" />;
 
 const SubAppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-    <div className="absolute inset-0 w-full h-full flex flex-col z-[60] overflow-hidden text-white"
+    <div className="sully-side-inset absolute inset-0 w-full h-full flex flex-col z-[60] overflow-hidden text-white"
         style={{ background: 'radial-gradient(140% 90% at 50% 0%, #15171d 0%, #0a0b0f 70%)' }}>
         {children}
     </div>
@@ -400,6 +404,19 @@ const CheckPhone: React.FC = () => {
     const talkGen = useGeneration(talkKey(targetChar?.id, selectedContact));
     const aiGen = useGeneration(sessionKey(targetChar?.id, selectedAiSessionId));
     const cardGen = useGeneration(phoneKey(targetChar?.id, `card:${aiCardView}`));
+
+    // 关掉页面之前交给云端的那几份：在跑的接回原来的 App 里，失败的写明原因
+    useCloudGenResume(['check-phone'], ({ charId, context }) => {
+        const { type, label } = (context ?? {}) as Partial<CheckPhoneCloudContext>;
+        return type ? {
+            key: phoneKey(charId, type), label: label ?? '正在生成手机应用数据',
+            onDone: done => {
+                const { message } = done as CheckPhoneCloudContext;
+                void syncLandedPhoneGeneration(charId, type).catch(e => console.warn('[CheckPhone] 云端结果没能读回内存', e));
+                if (message) addToast(message, 'success');
+            },
+        } : null;
+    });
 
     // 二次确认弹窗：所有删除/移除/清空都先走这里
     const { requestConfirm, confirmDialog } = useConfirmDialog();
@@ -686,7 +703,7 @@ const CheckPhone: React.FC = () => {
         const app = (targetChar.phoneState?.customApps || []).find(a => a.id === appId);
         askConfirm({
             title: `卸载「${app?.name || '该应用'}」？`,
-            desc: '将删除此自定义应用及其设定。',
+            desc: '将删除此虚构应用及其设定。',
             confirmLabel: '卸载',
             danger: true,
             onConfirm: () => {
@@ -697,7 +714,7 @@ const CheckPhone: React.FC = () => {
                         customApps: (cur.phoneState?.customApps || []).filter(a => a.id !== appId),
                     },
                 }));
-                addToast('App 已卸载', 'success');
+                addToast('虚构应用已卸载', 'success');
             },
         });
     };
@@ -738,7 +755,7 @@ const CheckPhone: React.FC = () => {
         setNewAppPrompt('');
         setNewAppLayout('generic');
         setPage(1);
-        addToast(`已${editingAppId ? '保存' : '安装'} ${newAppName}`, 'success');
+        addToast(`已${editingAppId ? '保存' : '添加'} ${newAppName}`, 'success');
         if (!editingAppId) trackEvent('安装自定义 App', { layout: newAppLayout });
     };
 
@@ -750,13 +767,14 @@ const CheckPhone: React.FC = () => {
         if (getGenerationState(genKey).status === 'running') return;
         const label = customPrompt ? `刷新「${customApps.find(a => a.id === type)?.name || type}」`
             : ({ contacts: '扫描通讯录', call: '生成通话记录', order: '生成购物订单', delivery: '生成外卖记录', social: '生成朋友圈动态' } as Record<string, string>)[type] || '生成手机应用数据';
-        // 只上报内置 App 的固定类型；自定义 App 的 id 是用户造的，一律归成 custom
+        // 只上报内置 App 的固定类型；虚构应用的 id 是用户造的，一律归成 custom
         trackEvent('刷新生成手机 App 数据', {
             appType: ['call', 'order', 'delivery', 'social', 'contacts'].includes(type) ? type : 'custom',
         });
 
         const saved = await runGeneration(genKey, `正在${label}`, async gen => {
             if (!effectiveApiConfig.apiKey) throw new Error(NO_API);
+            const snapshotAt = Date.now();
             await injectMemoryPalace(targetChar);
             const msgs = await loadCharacterContextMessages(targetChar);
             const lastMsg = msgs[msgs.length - 1];
@@ -773,7 +791,6 @@ const CheckPhone: React.FC = () => {
 
             // 真假甄别用：神经链接里真实存在的其他角色名单
             const rosterChars = characters.filter(c => c.id !== targetChar.id);
-            const roster = rosterChars.map(c => ({ id: c.id, name: c.name }));
             // 给每个真实角色附一段「扫一眼设定」+ 机主与 TA 的已知关系，让关系判定有据可依、别瞎编
             const myContacts = targetChar.phoneState?.contacts || [];
             const briefOf = (ch: CharacterProfile) => (ch.socialProfile?.bio || ch.description || ch.systemPrompt || '')
@@ -868,7 +885,7 @@ ${realCharRule}
             const fullPrompt = `\n\n### [你和用户「${userProfile.name}」的最近聊天（仅背景参考）]\n${recentMsgs}\n\n${perspectiveLock}\n\n### [Task]\n${promptInstruction}\n请结合上面的「当前时间 / 距离上次联系」和人设调整生成内容的时间戳和情绪。如果很久没联系，记录可能是近期的独处状态；如果刚聊过，记录可能与聊天内容相关。`;
 
             const purposeLabel = customPrompt
-                ? `生成自定义应用·${logPrefix || type}`
+                ? `生成虚构应用·${logPrefix || type}`
                 : ({
                     chat: '生成聊天记录',
                     contacts: '扫描通讯录联系人',
@@ -878,103 +895,28 @@ ${realCharRule}
                     social: '生成朋友圈动态',
                 } as Record<string, string>)[type] || '生成手机应用数据';
 
+            const messages = await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.checkPhone' }, [{ role: "user", content: fullPrompt }]);
+            const params = { temperature: 0.8 };
+            const meta = { appId: 'checkphone', appName: '查手机', charId: targetChar.id, charName: targetChar.name, purpose: purposeLabel };
+            // 交上了就等落地函数写完（cloudGen/landers/checkPhone.ts），页面关掉也不断；没交上照旧在本机生成
+            const cloud = await runCloudGeneration<CheckPhoneCloudContext>({
+                purpose: 'check-phone', char: targetChar, messages, params, apiMeta: meta, snapshotAt,
+                api: { baseUrl: effectiveApiConfig.baseUrl, apiKey: effectiveApiConfig.apiKey, model: effectiveApiConfig.model, apiType: effectiveApiConfig.apiType },
+                context: { type, logPrefix, label: `正在${label}`, ...(type === 'contacts' ? { contacts: slimPhoneContacts(targetChar.phoneState?.contacts) } : {}) } satisfies CheckPhoneCloudContext,
+                notifyCopy: { title: `${targetChar.name}的手机`, body: `「${logPrefix}」已更新` },
+            }, gen, other => (other as CheckPhoneCloudContext | null)?.type === type);
+            if (cloud.route === 'cloud') {
+                await syncLandedPhoneGeneration(targetChar.id, type);
+                return cloud.context.message;
+            }
+
             const data = await safeFetchJson(`${effectiveApiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${effectiveApiConfig.apiKey}` },
-                body: JSON.stringify({
-                    model: effectiveApiConfig.model,
-                    messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.checkPhone' }, [{ role: "user", content: fullPrompt }])),
-                    temperature: 0.8
-                }),
+                body: JSON.stringify({ model: effectiveApiConfig.model, messages, ...params }),
                 signal: gen.signal,
-            }, 0, 0, {
-                appId: 'checkphone',
-                appName: '查手机',
-                charId: targetChar.id,
-                charName: targetChar.name,
-                purpose: purposeLabel,
-            });
-            // extractContent + extractJson：兼容 Claude 返回格式（正文在 reasoning_content、
-            // 包 ```json 代码块、夹散文、尾逗号、内层未转义引号…），裸 JSON.parse 解不出来会丢空。
-            const content = extractContent(data);
-            const json = extractJson(content);
-            if (!Array.isArray(json)) throw new Error('模型返回的内容格式有误。请重试。');
-
-            const newRecordsToAdd: PhoneEvidence[] = [];
-
-            // 人际关系：累积本轮甄别出的联系人（chat / contacts 两种生成都会喂这里）
-            let contactsAcc: PhoneContact[] = [...(targetChar.phoneState?.contacts || [])];
-            const isContactBearing = type === 'chat' || type === 'contacts';
-            // 关掉虚构联系人又没有认识的真实角色时，提示词要求返回空数组；其他情况的空数组是没生成出来
-            if (!json.length && !(isContactBearing && !allowFictional)) throw new Error('模型未返回内容。请重试。');
-
-            for (const item of json) {
-                if (!item || typeof item !== 'object') continue;
-                const recordTitle = phoneFieldToText(item.title, PHONE_EVIDENCE_UNTITLED);
-                const recordDetail = phoneFieldToText(item.detail, '...');
-                const recordValue = phoneFieldToText(item.value);
-
-                // ---- 真假甄别 + 联系人 upsert ----
-                let contactId: string | undefined;
-                if (isContactBearing) {
-                    // 名字可能带「(身份)」后缀，剥出纯名字
-                    const pureName = recordTitle.replace(/[（(].*?[）)]/g, '').trim() || recordTitle;
-                    // 人际关系里不收录用户自己：机主的社交圈不该把 user 当成一个联系人
-                    if (isUserName(pureName)) { await new Promise(r => setTimeout(r, 5)); continue; }
-                    const linkedId = item.kind === 'real'
-                        ? (matchRealChar(item.linkedName || pureName, roster) || matchRealChar(pureName, roster))
-                        : matchRealChar(pureName, roster); // npc 也兜底匹配一次，防 LLM 漏标
-                    const kind: PhoneContact['kind'] = linkedId ? 'real' : 'npc';
-                    // 约束开启时丢弃所有非真实角色，确保 TA 只和神经链接里的角色来往
-                    if (!allowFictional && !linkedId) {
-                        await new Promise(r => setTimeout(r, 10));
-                        continue;
-                    }
-                    // 真实角色统一用「原名」当联系人名（稳定去重 + 显示靠 identity 做备注名）；
-                    // 已有该真人的联系人则复用其名字，避免同一真人因别名生成出两条。
-                    const realChar = linkedId ? characters.find(c => c.id === linkedId) : undefined;
-                    const existingByLink = linkedId ? contactsAcc.find(c => c.linkedCharId === linkedId) : undefined;
-                    const contactName = existingByLink?.name || realChar?.name || pureName;
-                    contactsAcc = upsertContact(contactsAcc, {
-                        name: contactName,
-                        identity: item.identity,
-                        kind,
-                        linkedCharId: linkedId,
-                        avatar: linkedId ? realChar?.avatar : undefined,
-                        affinity: typeof item.affinity === 'number' ? item.affinity : undefined,
-                        note: type === 'contacts' ? recordDetail : undefined,
-                        lastInteraction: Date.now(),
-                    });
-                    contactId = contactsAcc.find(c => (linkedId && c.linkedCharId === linkedId) || normName(c.name) === normName(contactName))?.id;
-                }
-
-                // contacts 模式只建联系人，不落聊天卡片/记录
-                if (type === 'contacts') {
-                    await new Promise(r => setTimeout(r, 30));
-                    continue;
-                }
-
-                newRecordsToAdd.push({
-                    id: `rec-${Date.now()}-${Math.random()}`,
-                    type: type,
-                    title: recordTitle,
-                    detail: recordDetail,
-                    value: recordValue || undefined,
-                    timestamp: Date.now(),
-                    contactId,
-                });
-
-                await new Promise(r => setTimeout(r, 50));
-            }
-
-            // Phone records and their chat cards commit together, even after this page unmounts.
-            gen.commit();
-            await DB.savePhoneGeneration(targetChar.id, {
-                records: newRecordsToAdd,
-                ...(isContactBearing ? { contacts: contactsAcc, baseContacts: targetChar.phoneState?.contacts || [] } : {}),
-            }, logPrefix);
-
-            return type === 'contacts' ? `已扫描 ${contactsAcc.length} 位联系人` : `已刷新 ${newRecordsToAdd.length} 条数据`;
+            }, 0, 0, meta);
+            return landPhoneAppGeneration(data, targetChar, characters, userProfile?.name, { type, logPrefix, baseContacts: targetChar.phoneState?.contacts || [] }, () => gen.commit());
         });
         if (saved) addToast(saved, 'success');
     };
@@ -2904,12 +2846,12 @@ ${olderText}
                     ? <em key={i} style={{ color: t.sub, opacity: 0.8 }}>{p}</em>
                     : <span key={i}>{p}</span>);
         return (
-            <div className="absolute inset-0 w-full h-full flex flex-col z-[60] overflow-hidden"
+            <div className="sully-side-inset absolute inset-0 w-full h-full flex flex-col z-[60] overflow-hidden"
                 style={{ background: t.bg, color: t.text, fontFamily: t.font }}>
                 {/* 顶部留白：让开安全区和 SullyOS 状态栏，不自己画时间电量 */}
                 <div className="shrink-0" data-statusbar-tone={t.dark ? 'light' : undefined} style={{ height: 'calc(var(--chrome-top) + 0.5rem)' }} />
                 {/* 顶栏：返回 + logo + 服务名 + 删除 */}
-                <div className="shrink-0 h-14 flex items-center justify-between px-3" style={{ borderBottom: `1px solid ${hairline}` }}>
+                <div className="shrink-0 h-14 short:h-11 short-kb:hidden flex items-center justify-between px-3" style={{ borderBottom: `1px solid ${hairline}` }}>
                     <button onClick={() => setActiveAppId('aiagent')} className="w-9 h-9 -ml-1 rounded-full flex items-center justify-center active:scale-90 transition" style={{ color: t.text }}>
                         <CaretLeft size={18} weight="bold" />
                     </button>
@@ -2942,7 +2884,7 @@ ${olderText}
                 {showTavernStyle && (
                     <div className="absolute inset-0 z-[80] flex items-end justify-center" onClick={() => setShowTavernStyle(false)}>
                         <div className="absolute inset-0 bg-black/40" />
-                        <div className="relative w-full max-w-sm m-3 mb-6 rounded-2xl overflow-hidden bg-[#1c1d22] border border-white/10" onClick={e => e.stopPropagation()}>
+                        <div className="relative w-full max-w-sm m-3 mb-6 rounded-2xl overflow-hidden short:max-h-[calc(100%-2.25rem)] short:overflow-y-auto bg-[#1c1d22] border border-white/10" onClick={e => e.stopPropagation()}>
                             <div className="px-4 py-2.5 text-[12px] text-white/50 border-b border-white/10">阅读皮肤</div>
                             <div className="grid grid-cols-2 gap-2 p-3">
                                 {TAVERN_STYLES.map(st => (
@@ -2959,8 +2901,8 @@ ${olderText}
                     </div>
                 )}
                 {isTavern && card && (
-                    <div className="px-4 pt-2 pb-1 shrink-0">
-                        <div className="rounded-2xl p-3 flex items-start gap-3" style={{ background: `${t.accent}1a`, border: `1px solid ${hairline}` }}>
+                    <div className="px-4 pt-2 pb-1 short-kb:hidden shrink-0">
+                        <div className="rounded-2xl p-3 short:py-1.5 flex items-start gap-3" style={{ background: `${t.accent}1a`, border: `1px solid ${hairline}` }}>
                             <div className="text-2xl shrink-0">{card.emoji}</div>
                             <div className="min-w-0 flex-1">
                                 <div className="text-[12.5px] font-semibold flex items-center gap-1.5 flex-wrap" style={{ color: t.text }}>
@@ -2969,13 +2911,13 @@ ${olderText}
                                     {card.basedOnUser ? <span className="text-[8.5px] px-1.5 py-0.5 rounded-full" style={{ background: `${t.accent}26`, color: t.accent }}>⚑ 照着你捏的</span>
                                         : card.basedOn ? <span className="text-[8.5px] px-1.5 py-0.5 rounded-full" style={{ background: `${t.accent}26`, color: t.accent }}>⚑ 照着「{card.basedOn}」捏的</span> : null}
                                 </div>
-                                <div className="text-[10px] mt-0.5 line-clamp-2" style={{ color: t.sub }}>{card.persona}</div>
-                                {card.scenario && <div className="text-[10px] mt-1 line-clamp-2 italic" style={{ color: t.sub }}>场景：{card.scenario}</div>}
+                                <div className="text-[10px] mt-0.5 line-clamp-2 short:line-clamp-1" style={{ color: t.sub }}>{card.persona}</div>
+                                {card.scenario && <div className="text-[10px] mt-1 line-clamp-2 short:hidden italic" style={{ color: t.sub }}>场景：{card.scenario}</div>}
                             </div>
                         </div>
                     </div>
                 )}
-                <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3 no-scrollbar overscroll-contain min-h-0">
+                <div className="flex-1 overflow-y-auto px-4 py-3 short-kb:!py-0 space-y-3 no-scrollbar overscroll-contain min-h-0">
                     {/* 前情提要：长会话自动总结出的小说梗概（可展开被折叠的早期原文） */}
                     {!!s.summaries?.length && (
                         <div className="rounded-2xl p-3.5 space-y-2" style={{ background: `${t.accent}10`, border: `1px dashed ${t.accent}55` }}>
@@ -3069,7 +3011,7 @@ ${olderText}
                     <div ref={chatEndRef} />
                 </div>
                 {/* 自然推进：不用开口，让剧情自己往下走一轮 */}
-                <div className="shrink-0 w-full px-3 pt-2" style={{ borderTop: `1px solid ${hairline}` }}>
+                <div className="shrink-0 w-full px-3 pt-2 short-kb:hidden" style={{ borderTop: `1px solid ${hairline}` }}>
                     {aiGen.running || aiGen.failure
                         ? <GenerationStatus generation={aiGen} onRetry={() => retryAiSession(s)} layout="inline" tone={t.dark ? 'dark' : 'light'} />
                         : <button onClick={() => continueAiSession(s)}
@@ -3220,7 +3162,7 @@ ${olderText}
 
                 {/* 资料抽屉：点头像/… 滑出，备注 / 了解 / 好感 / 绑定 / 关系操作都在这里 */}
                 {showProfile && (
-                    <div className="absolute inset-0 z-[80] flex flex-col justify-end">
+                    <div className="sully-side-inset absolute inset-0 z-[80] flex flex-col justify-end">
                         <div className="absolute inset-0 bg-black/55 animate-fade-in" onClick={closeProfile} />
                         <div className="relative max-h-[90%] overflow-y-auto no-scrollbar rounded-t-[28px] border-t border-white/[0.1] px-5 pt-3 pb-9 animate-slide-up space-y-3.5"
                             style={{ background: 'radial-gradient(120% 80% at 50% 0%, #1a1d27 0%, #101218 70%)' }}>
@@ -3473,12 +3415,13 @@ ${olderText}
 
     const renderCustomApp = (app: PhoneCustomApp) => {
         const accent = app.color || '#8b9cff';
-        const layout = app.layout || 'generic';
-        const layoutMeta = APP_LAYOUTS.find(l => l.id === layout);
+        // 没存版式或存了认不出的版式时按「通用卡片」显示，副标题和内容用同一个结论
+        const layoutMeta = APP_LAYOUTS.find(l => l.id === app.layout) ?? APP_LAYOUTS[0];
+        const layout = layoutMeta.id;
         const list = records.filter(r => r.type === app.id).sort((a, b) => b.timestamp - a.timestamp);
         return (
             <SubAppShell>
-                <TermHeader title={app.name} sub={layoutMeta?.name || '自定义 App'} accent={accent} onBack={() => setActiveAppId('home')}
+                <TermHeader title={app.name} sub={layoutMeta.name} accent={accent} onBack={() => setActiveAppId('home')}
                     right={<button onClick={() => openCustomAppEditor(app)} className="px-3 py-2 text-xs" aria-label={`编辑${app.name}`}>编辑</button>} />
                 <div className="flex-1 overflow-y-auto px-4 pt-2 no-scrollbar pb-40 overscroll-contain space-y-3">
                     {list.length === 0 && <EmptyState text="暂无数据" />}
@@ -3575,13 +3518,13 @@ ${olderText}
                 <button onClick={() => openCustomAppEditor()}
                     className={`${customApps.length ? '' : 'col-span-2'} rounded-[20px] p-4 border border-dashed border-white/15 bg-white/[0.02] flex flex-col items-center justify-center gap-2 active:scale-[0.98] transition min-h-[90px]`}>
                     <Plus size={22} weight="light" className="text-white/60" />
-                    <span className="text-[11px] tracking-[0.25em] uppercase text-white/50">添加 App</span>
+                    <span className="text-[11px] tracking-[0.25em] uppercase text-white/50">添加虚构应用</span>
                 </button>
                 {customApps.length > 0 && (
                     <button onClick={() => setPage(1)}
                         className="rounded-[20px] p-4 border border-white/[0.07] bg-white/[0.03] flex flex-col items-center justify-center gap-2 active:scale-[0.98] transition min-h-[90px]">
                         <DotsThree size={26} weight="bold" className="text-white/60" />
-                        <span className="text-[11px] tracking-[0.25em] uppercase text-white/50">我的 App · {customApps.length}</span>
+                        <span className="text-[11px] tracking-[0.25em] uppercase text-white/50">虚构应用 · {customApps.length}</span>
                     </button>
                 )}
             </div>
@@ -3637,7 +3580,7 @@ ${olderText}
                 <button onClick={() => setPage(0)} className="flex items-center gap-1 text-white/50 text-[12px]">
                     <CaretLeft size={14} weight="bold" /> Home
                 </button>
-                <span className="text-[11px] tracking-[0.3em] uppercase text-white/45">已安装的 App</span>
+                <span className="text-[11px] tracking-[0.3em] uppercase text-white/45">虚构应用</span>
                 <div className="w-12" />
             </div>
             <div className="grid grid-cols-2 gap-3.5">
@@ -3668,7 +3611,7 @@ ${olderText}
                 <button onClick={() => openCustomAppEditor()}
                     className="rounded-[24px] p-4 border border-dashed border-white/15 bg-white/[0.02] flex flex-col items-center justify-center gap-2 active:scale-[0.98] transition min-h-[130px]">
                     <Plus size={24} weight="light" className="text-white/60" />
-                    <span className="text-[11px] tracking-[0.2em] uppercase text-white/50">添加 App</span>
+                    <span className="text-[11px] tracking-[0.2em] uppercase text-white/50">添加虚构应用</span>
                 </button>
             </div>
         </div>
@@ -3694,7 +3637,7 @@ ${olderText}
         };
 
         return (
-            <div className="absolute inset-0 flex flex-col z-0 overflow-hidden bg-[#070809]">
+            <div className="sully-side-inset absolute inset-0 flex flex-col z-0 overflow-hidden bg-[#070809]">
                 {/* Cinematic background */}
                 <div className="absolute inset-0 pointer-events-none"
                     style={{ background: 'radial-gradient(120% 80% at 50% 0%, #1a1d2b 0%, #0a0c12 55%, #060709 100%)' }} />
@@ -3725,7 +3668,7 @@ ${olderText}
                 )}
 
                 {/* Floating glass nav */}
-                <nav className="absolute bottom-4 left-1/2 -translate-x-1/2 w-[90%] z-40">
+                <nav className="absolute bottom-4 left-1/2 -translate-x-1/2 w-[90%] max-w-[calc(100%-var(--safe-left,0px)-var(--safe-right,0px)-1rem)] z-40">
                     <div className="bg-white/[0.06] backdrop-blur-2xl rounded-[26px] border border-white/[0.1] shadow-[0_8px_40px_rgba(0,0,0,0.5)] flex justify-around items-center px-3 py-2.5">
                         <button onClick={() => setActiveAppId('call')} className="flex items-center justify-center text-white/70 p-2.5 hover:text-white rounded-2xl transition active:scale-90">
                             <Phone size={22} weight="light" />
@@ -3760,7 +3703,7 @@ ${olderText}
     // ============================================================
     if (view === 'select') {
         return (
-            <div className="absolute inset-0 flex flex-col overflow-hidden text-white"
+            <div className="sully-side-inset absolute inset-0 flex flex-col overflow-hidden text-white"
                 style={{ background: 'radial-gradient(120% 80% at 50% 0%, #161826 0%, #0a0b10 60%)' }}>
                 <StatusStrip />
                 <div className="h-14 flex items-center justify-between px-4 shrink-0">
@@ -3785,12 +3728,12 @@ ${olderText}
                             <CharacterGroupFilterBar characters={characters} groups={characterGroups} dark
                                 value={selectGroupId} onChange={(id) => { setSelectGroupId(id); setSelectPage(0); }}
                                 className="px-5 pt-1 shrink-0" />
-                            <div className="flex-1 min-h-0 px-5 grid grid-cols-2 grid-rows-3 gap-4 content-center pb-4 pt-2">
+                            <div className="flex-1 min-h-0 px-5 grid grid-cols-2 grid-rows-3 gap-4 content-center pb-4 pt-2 short:grid-rows-none short:auto-rows-max short:content-start short:gap-3 short:overflow-y-auto">
                                 {pageChars.map(c => (
                                     <div key={c.id} onClick={() => handleSelectChar(c)}
-                                        className="min-h-0 rounded-3xl border border-white/[0.07] bg-white/[0.03] backdrop-blur-xl p-4 flex flex-col items-center justify-center gap-3 cursor-pointer active:scale-95 transition group hover:border-violet-400/50 hover:shadow-[0_0_24px_rgba(157,124,255,0.25)] relative overflow-hidden">
+                                        className="min-h-0 rounded-3xl border border-white/[0.07] bg-white/[0.03] backdrop-blur-xl p-4 flex flex-col items-center justify-center gap-3 short:flex-row short:p-3 short:gap-4 cursor-pointer active:scale-95 transition group hover:border-violet-400/50 hover:shadow-[0_0_24px_rgba(157,124,255,0.25)] relative overflow-hidden">
                                         <div className="absolute -top-10 -right-10 w-28 h-28 rounded-full blur-3xl bg-violet-500/0 group-hover:bg-violet-500/20 transition" />
-                                        <div className="w-20 h-20 rounded-full p-[2px] border-2 border-white/15 group-hover:border-violet-400/70 transition-colors relative z-10 shrink-0">
+                                        <div className="w-20 h-20 short:w-14 short:h-14 rounded-full p-[2px] border-2 border-white/15 group-hover:border-violet-400/70 transition-colors relative z-10 shrink-0">
                                             <TokenImg value={c.avatar} className="w-full h-full rounded-full object-cover grayscale group-hover:grayscale-0 transition-all" />
                                         </div>
                                         <div className="text-center relative z-10">
@@ -3801,7 +3744,7 @@ ${olderText}
                                 ))}
                             </div>
                             {pageCount > 1 && (
-                                <div className="shrink-0 flex items-center justify-center gap-4 pb-6 pt-3">
+                                <div className="shrink-0 flex items-center justify-center gap-4 pb-6 pt-3 short:pb-3 short:pt-2">
                                     <button onClick={() => setSelectPage(Math.max(0, cur - 1))} disabled={cur === 0}
                                         className="w-9 h-9 rounded-full flex items-center justify-center text-white/80 bg-white/[0.05] border border-white/[0.08] active:scale-90 transition disabled:opacity-30 disabled:active:scale-100">
                                         <CaretLeft size={16} weight="bold" />
@@ -3889,7 +3832,7 @@ ${olderText}
                         </div>
                         {/* 引文面板 */}
                         <div className="px-6 pb-2">
-                            <div className="relative bg-slate-50 rounded-3xl px-5 pt-7 pb-5 max-h-[52vh] overflow-y-auto no-scrollbar">
+                            <div className="relative bg-slate-50 rounded-3xl px-5 pt-7 pb-5 max-h-[52vh] short:max-h-[40vh] overflow-y-auto no-scrollbar">
                                 <span className="absolute top-2 left-4 text-[42px] leading-none font-black select-none pointer-events-none" style={{ color: '#5f82ef' }}>“</span>
                                 <p className="relative text-[14.5px] leading-[2] text-slate-600 whitespace-pre-wrap px-2" style={{ fontFamily: "'Shippori Mincho','Noto Sans SC',serif" }}>
                                     {innerQuote}
@@ -4065,8 +4008,8 @@ ${olderText}
             })()}
 
             {/* Create App Modal */}
-            <Modal isOpen={showCreateModal} title={editingAppId ? '编辑自定义 App' : '安装自定义 App'} onClose={() => setShowCreateModal(false)}
-                footer={<button onClick={handleCreateCustomApp} disabled={!newAppName.trim() || !newAppPrompt.trim()} className="w-full py-3 bg-violet-500 text-white font-bold rounded-2xl disabled:opacity-40">{editingAppId ? '保存修改' : '安装到桌面'}</button>}>
+            <Modal isOpen={showCreateModal} title={editingAppId ? '编辑虚构应用' : '添加虚构应用'} onClose={() => setShowCreateModal(false)}
+                footer={<button onClick={handleCreateCustomApp} disabled={!newAppName.trim() || !newAppPrompt.trim()} className="w-full py-3 bg-violet-500 text-white font-bold rounded-2xl disabled:opacity-40">{editingAppId ? '保存修改' : '添加到桌面'}</button>}>
                 <div className="space-y-4">
                     <div className="flex gap-4">
                         <div className="w-16 h-16 rounded-2xl flex items-center justify-center text-3xl shadow-md border border-white/10 shrink-0"
@@ -4074,7 +4017,7 @@ ${olderText}
                             {newAppIcon}
                         </div>
                         <div className="flex-1 space-y-2">
-                            <input value={newAppName} onChange={e => setNewAppName(e.target.value)} placeholder="App 名称 (如: 银行)" className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm" />
+                            <input value={newAppName} onChange={e => setNewAppName(e.target.value)} placeholder="应用名称 (如: 银行)" className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm" />
                             <div className="flex gap-2">
                                 <input value={newAppIcon} onChange={e => setNewAppIcon(e.target.value)} placeholder="Emoji" className="w-16 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-center" />
                                 <input type="color" value={newAppColor} onChange={e => setNewAppColor(e.target.value)} className="h-9 flex-1 cursor-pointer rounded-lg bg-transparent" />
@@ -4089,7 +4032,7 @@ ${olderText}
                             placeholder="例如: 显示该用户的存款余额、近期的转账记录以及理财收益。"
                             className="w-full h-24 bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs resize-none"
                         />
-                        <p className="text-[9px] text-slate-400 mt-1">AI 将根据此指令生成该 App 内部的数据。</p>
+                        <p className="text-[9px] text-slate-400 mt-1">AI 将根据此指令生成该应用内部的数据。</p>
                     </div>
                     <div>
                         <label className="text-[10px] font-bold text-slate-400 uppercase block mb-2">界面样板 (UI Style)</label>
@@ -4115,11 +4058,11 @@ ${olderText}
 
             {/* 新建联系人：查手机通体深色，这里用 App 自己的深色面板（同长按菜单），不用白底通用 Modal；底部「取消」是出口 */}
             {showContactModal && (
-                <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 animate-fade-in">
+                <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 short-kb:p-2 animate-fade-in">
                     <div className="absolute inset-0 bg-black/40" onClick={() => setShowContactModal(false)} />
-                    <div role="dialog" aria-modal="true" aria-label="添加联系人" className="relative w-full max-w-sm rounded-[28px] bg-[#1c1d22] border border-white/10 shadow-2xl p-5 space-y-4 text-white animate-slide-up">
-                        <h3 className="text-[16px] font-semibold text-center text-white/90">添加联系人</h3>
-                        <div>
+                    <div role="dialog" aria-modal="true" aria-label="添加联系人" className="relative w-full max-w-sm short:max-h-full short:overflow-y-auto rounded-[28px] bg-[#1c1d22] border border-white/10 shadow-2xl p-5 space-y-4 text-white animate-slide-up short-kb:!space-y-2 short-kb:!p-3">
+                        <h3 className="text-[16px] font-semibold text-center text-white/90 short-kb:hidden">添加联系人</h3>
+                        <div className="short-kb:hidden">
                             <label className="text-[10px] font-bold text-white/40 block mb-2">类型</label>
                             <div className="grid grid-cols-2 gap-2">
                                 {([

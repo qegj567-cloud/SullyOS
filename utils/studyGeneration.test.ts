@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // 自习室：等模型期间换章节、离开、删课程、改别的数据，结果只合并自己那一份；停止和失败时输入、旧内容都在，能从原处重试。
+import { settleTurns } from './testSettle';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -22,7 +23,7 @@ import { dismissGeneration } from './generationRuns';
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 type Pending = { prompt: string; aborted: () => boolean; reply: (content: string) => Promise<void>; fail: () => Promise<void>; drop: () => void };
 let host: HTMLDivElement, root: Root, pending: Pending[];
-const tick = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 40)); });
+const tick = () => act(async () => { await settleTurns(40); });
 // act 里的更新要等它退出才渲染，黑板的打字动画在那之后才开始，所以等两轮
 const settle = async () => { await tick(); await tick(); };
 const chapter = (id: string, content?: string) => ({ id, title: `章节${id}`, summary: '', difficulty: 'normal', isCompleted: false, content });

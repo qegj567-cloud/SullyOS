@@ -44,12 +44,12 @@ const NPCEditorPanel: React.FC<{
 
     return (
         <div
-            className="absolute inset-0 z-50 flex items-end justify-center"
+            className="sully-side-inset absolute inset-0 z-50 flex items-end justify-center"
             style={{ background: 'rgba(0,0,0,0.34)' }}
             onClick={event => { if (event.target === event.currentTarget) onClose(); }}
         >
             <div
-                className="retro-window w-full mx-2 mb-2"
+                className="retro-window w-full mx-2 mb-2 short:!max-h-[calc(100%-var(--chrome-top,0px)-0.5rem)] short-kb:!block short-kb:!overflow-y-auto"
                 style={{
                     maxHeight: '78vh',
                     display: 'flex',
@@ -191,7 +191,7 @@ const NPCEditorPanel: React.FC<{
                     />
                 </div>
 
-                <div style={{ padding: '6px 10px', borderTop: '1px solid rgba(0,0,0,0.08)' }}>
+                <div className="shrink-0" style={{ padding: '6px 10px', borderTop: '1px solid rgba(0,0,0,0.08)' }}>
                     <button
                         onClick={handleSave}
                         className="retro-btn retro-btn-primary w-full flex items-center justify-center gap-1"

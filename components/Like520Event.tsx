@@ -2393,11 +2393,11 @@ const EndingScreen: React.FC<{
     }, [step]);
 
     return (
-        <div className="absolute inset-0 bg-black flex flex-col items-center justify-center px-6" data-statusbar-tone="light">
+        <div className="absolute inset-0 bg-black flex flex-col items-center justify-center px-6 short:justify-start short:overflow-y-auto short:py-8" data-statusbar-tone="light">
             {step >= 1 && (
-                <div className="flex items-end justify-center gap-2 mb-8 animate-fade-in">
-                    <img src={charChibi} alt="char" className="h-40 object-contain" style={{ filter: 'drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 3px rgba(255,255,255,0.85))' }} />
-                    <img src={userChibi} alt="user" className="h-40 object-contain" style={{ filter: 'drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 3px rgba(255,255,255,0.85))' }} />
+                <div className="flex shrink-0 items-end justify-center gap-2 mb-8 short:mb-3 animate-fade-in">
+                    <img src={charChibi} alt="char" className="h-40 short:h-24 object-contain" style={{ filter: 'drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 3px rgba(255,255,255,0.85))' }} />
+                    <img src={userChibi} alt="user" className="h-40 short:h-24 object-contain" style={{ filter: 'drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 3px rgba(255,255,255,0.85))' }} />
                 </div>
             )}
             {step >= 2 && (
@@ -2418,7 +2418,7 @@ const EndingScreen: React.FC<{
             {step >= 5 && (
                 <button
                     onClick={onNext}
-                    className="mt-10 px-8 py-2.5 rounded-full bg-white/15 backdrop-blur text-white text-sm tracking-widest border border-white/30 active:scale-95 transition-transform animate-fade-in"
+                    className="mt-10 short:mt-4 shrink-0 px-8 py-2.5 rounded-full bg-white/15 backdrop-blur text-white text-sm tracking-widest border border-white/30 active:scale-95 transition-transform animate-fade-in"
                 >
                     继 续
                 </button>
@@ -2754,6 +2754,7 @@ const DoneView: React.FC<{
                 );
             })}
 
+            <div className="absolute inset-0 overflow-y-auto">
             <div className="relative flex flex-col items-center justify-center min-h-full px-6 py-12 max-w-md mx-auto" style={{ animation: 'l520-done-fadein 0.8s ease-out' }}>
                 {/* 头像 + chibi 合影 */}
                 <div className="flex items-end justify-center gap-2 mb-5" style={{ animation: 'l520-done-pulse 3.5s ease-in-out infinite' }}>
@@ -2839,6 +2840,7 @@ const DoneView: React.FC<{
                 <div style={{ marginTop: 10, fontSize: 10, color: '#9D7585', letterSpacing: 1 }}>
                     TA 一直在的 ♥
                 </div>
+            </div>
             </div>
         </div>
     );
@@ -3727,12 +3729,12 @@ export const Like520Controller: React.FC<Like520ControllerProps> = ({ onClose, i
         return (
             <div className="fixed inset-0 z-[9998] flex items-center justify-center p-5 animate-fade-in">
                 <div className="absolute inset-0 bg-black/50 backdrop-blur-md" />
-                <div className="relative w-full max-w-sm bg-white/95 backdrop-blur-xl rounded-[2.5rem] shadow-2xl border border-pink-200/50 overflow-hidden animate-slide-up">
+                <div className="relative w-full max-w-sm bg-white/95 backdrop-blur-xl rounded-[2.5rem] shadow-2xl border border-pink-200/50 overflow-hidden animate-slide-up short:!max-h-full short:!overflow-y-auto">
                     <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-bl from-pink-100/60 to-transparent rounded-bl-full pointer-events-none" />
                     <div className="absolute bottom-0 left-0 w-24 h-24 bg-gradient-to-tr from-rose-50/40 to-transparent rounded-tr-full pointer-events-none" />
 
-                    <div className="pt-8 pb-4 px-6 text-center relative">
-                        <div className="text-4xl mb-3">🌸</div>
+                    <div className="pt-8 pb-4 short:pt-5 px-6 text-center relative">
+                        <div className="text-4xl mb-3 short:hidden">🌸</div>
                         <div className="text-[10px] tracking-[8px] text-[#C76182] mb-2">5 · 2 · 0</div>
                         <h2 className="text-lg font-extrabold text-slate-800">{popupHeading}</h2>
                         <p className="text-[11px] text-pink-400 mt-1.5 font-medium">2026 May 20 Special</p>

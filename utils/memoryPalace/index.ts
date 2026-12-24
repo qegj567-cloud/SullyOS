@@ -173,7 +173,7 @@ export {
 } from './anticipation';
 
 // 认知消化
-export { AUTO_DIGEST_ROUNDS, runCognitiveDigestion, incrementDigestRound, getDigestRoundCount, getLastDigestTs, detectPersonalityStyle, savePersonalityMemory } from './digestion';
+export { AUTO_DIGEST_ROUNDS, runCognitiveDigestion, countDigestChanges, MEMORY_DIGEST_FINISHED_EVENT, incrementDigestRound, getDigestRoundCount, getLastDigestTs, detectPersonalityStyle, savePersonalityMemory } from './digestion';
 export type { DigestResult } from './digestion';
 
 // 迁移

@@ -25,7 +25,8 @@
 .photo-dock[data-preview=true] .photo-settings{padding:0;max-height:none}
 .photo-action-preview{display:flex;align-items:center;gap:7px}.photo-action-preview>div{flex:1;min-width:0;display:flex;gap:2px;flex-direction:column}.home-photo-mode .photo-action-preview strong{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.photo-action-preview span{font-size:10px;opacity:.7}.photo-action-preview button{min-height:40px;flex-shrink:0}.photo-action-preview button[aria-label]{font-size:22px;min-width:36px;padding:4px 8px}.photo-action-preview+.photo-action-browser[hidden]+.photo-slider{margin-top:4px}
 /* The photo has its own aspect; rotating the controls never rotates exported pixels. */
-.photo-shell{position:absolute;inset:0;max-height:var(--visual-viewport-height,100%);z-index:100;overflow:hidden;background:#181020}
+/* 用同色边框占住横屏左右刘海，取景和控件按边框以内的宽度排 */
+.photo-shell{position:absolute;inset:0;border:solid #181020;border-width:0 var(--safe-right,0px) 0 var(--safe-left,0px);max-height:var(--visual-viewport-height,100%);z-index:100;overflow:hidden;background:#181020}
 .photo-formats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 .photo-formats button{text-align:left;transition:background .16s ease,color .16s ease}
 .photo-lettering{margin:12px 0;padding:10px 0;border-block:1px solid #ffffff20;font-size:12px}
@@ -58,3 +59,8 @@
 .home-photo-mode[data-short=true] footer{bottom:10px}
 .home-photo-mode[data-short=true] .photo-shutter{width:46px;height:46px}
 .home-photo-mode[data-sideways=true] header{top:0;padding-left:max(12px,env(safe-area-inset-top,0px));padding-right:max(12px,env(safe-area-inset-bottom,0px))}
+
+/* 横屏键盘弹出时收起工具行、页签和快门，把高度让给正在填写的输入框。 */
+html[data-sully-short] body.ios-keyboard-open .home-photo-mode :is(header,footer,.photo-dock-tools,.photo-controls>nav){display:none}
+html[data-sully-short] body.ios-keyboard-open .home-photo-mode .photo-dock.photo-dock{bottom:4px}
+html[data-sully-short] body.ios-keyboard-open .home-photo-mode .photo-dock .photo-controls.photo-controls{max-height:calc(var(--visual-viewport-height,100dvh) - 8px)}

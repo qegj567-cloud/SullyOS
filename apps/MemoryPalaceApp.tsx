@@ -187,6 +187,11 @@ type LinkedMemoryUI = {
  * 各视图的最外层滚动容器（自带背景）直接套这个 paddingTop，让背景顺着填到刘海下方。
  */
 const SAFE_PAD_TOP: React.CSSProperties['paddingTop'] = 'max(40px, calc(var(--chrome-top) + 16px))';
+/** 各视图自己写了左右边距，会盖过外壳加的横屏避让，所以在这里一并让开左右刘海；多留的 8px 是返回键往外凸的量。 */
+const safeSidePad = (px: number): React.CSSProperties => ({
+    paddingLeft: `max(${px}px, calc(var(--safe-left, 0px) + 8px))`,
+    paddingRight: `max(${px}px, calc(var(--safe-right, 0px) + 8px))`,
+});
 // 宫殿各层（含像素家园顶栏）的返回键统一用全站 BackButton，颜色沿用原来的灰色文字返回
 const MP_BACK_CLS = 'text-slate-500';
 
@@ -2743,7 +2748,7 @@ export default function MemoryPalaceApp() {
         return (
             <div
                 style={{
-                    paddingLeft: 20, paddingRight: 20, paddingBottom: 28, paddingTop: SAFE_PAD_TOP,
+                    ...safeSidePad(20), paddingBottom: 28, paddingTop: SAFE_PAD_TOP,
                     maxHeight: '100%', overflowY: 'auto', overflowX: 'hidden',
                     background: 'linear-gradient(180deg, #faf5ff 0%, #f5f3ff 40%, #ffffff 100%)',
                     minHeight: '100%',
@@ -3194,6 +3199,7 @@ export default function MemoryPalaceApp() {
                     >
                         <div
                             onClick={e => e.stopPropagation()}
+                            className="short:max-h-full short:!overflow-y-auto"
                             style={{
                                 width: '100%', maxWidth: 360,
                                 borderRadius: 28, overflow: 'hidden',
@@ -3340,7 +3346,7 @@ export default function MemoryPalaceApp() {
 
     if (char && !char.memoryPalaceEnabled && view !== 'globalSettings') {
         return (
-            <div style={{ paddingLeft: 16, paddingRight: 16, paddingBottom: 16, paddingTop: SAFE_PAD_TOP, maxHeight: '100%', overflowY: 'auto' }}>
+            <div style={{ ...safeSidePad(16), paddingBottom: 16, paddingTop: SAFE_PAD_TOP, maxHeight: '100%', overflowY: 'auto' }}>
                 <div style={{ marginBottom: 8 }}>
                     <BackButton onClick={() => setView('picker')} aria-label="返回选择角色" className={MP_BACK_CLS} />
                 </div>
@@ -3402,7 +3408,7 @@ export default function MemoryPalaceApp() {
 
     if (char && personalityRun.running && view !== 'globalSettings') {
         return (
-            <div style={{ paddingLeft: 32, paddingRight: 32, paddingBottom: 32, paddingTop: SAFE_PAD_TOP, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 300 }}>
+            <div style={{ ...safeSidePad(32), paddingBottom: 32, paddingTop: SAFE_PAD_TOP, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 300 }}>
                 <div style={{ marginBottom: 16, color: '#7c3aed', animation: 'pulse 2s ease-in-out infinite', display: 'inline-flex' }}>
                     <Icon name="crystal" size={40} />
                 </div>
@@ -3422,7 +3428,7 @@ export default function MemoryPalaceApp() {
 
     if (char && pendingPersonality && view !== 'globalSettings') {
         return (
-            <div style={{ paddingLeft: 24, paddingRight: 24, paddingBottom: 24, paddingTop: SAFE_PAD_TOP, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 300 }}>
+            <div style={{ ...safeSidePad(24), paddingBottom: 24, paddingTop: SAFE_PAD_TOP, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 300 }}>
                 <div style={{ marginBottom: 12, color: '#7c3aed', display: 'inline-flex' }}>
                     <Icon name="mask" size={40} />
                 </div>
@@ -3521,7 +3527,7 @@ export default function MemoryPalaceApp() {
         const backTarget: 'palace' | 'picker' = isGlobal ? 'picker' : 'palace';
         const backLabel = isGlobal ? '返回选择角色' : '返回宫殿';
         return (
-            <div data-guide={guideSetup ? 'memory-apis' : undefined} style={{ paddingLeft: 16, paddingRight: 16, paddingBottom: 16, paddingTop: guideSetup ? 16 : SAFE_PAD_TOP, maxHeight: '100%', overflowY: 'auto' }}>
+            <div data-guide={guideSetup ? 'memory-apis' : undefined} style={{ ...safeSidePad(16), paddingBottom: 16, paddingTop: guideSetup ? 16 : SAFE_PAD_TOP, maxHeight: '100%', overflowY: 'auto' }}>
                 {!guideSetup && <>
                 <div style={{ marginBottom: 8 }}>
                     <BackButton onClick={() => setView(backTarget)} aria-label={backLabel} className={MP_BACK_CLS} />
@@ -4436,6 +4442,7 @@ export default function MemoryPalaceApp() {
 
                     return (
                         <div
+                            className="short-kb:!max-h-[var(--visual-viewport-height,100dvh)]"
                             style={{
                                 position: 'fixed', inset: 0, zIndex: 210,
                                 display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -4447,6 +4454,7 @@ export default function MemoryPalaceApp() {
                         >
                             <div
                                 onClick={e => e.stopPropagation()}
+                                className="short:!h-[calc(var(--visual-viewport-height,100dvh)_-_24px)]"
                                 style={{
                                     width: '100%', maxWidth: 420, height: 'min(82dvh, 720px)', maxHeight: 'calc(100dvh - 24px)',
                                     minHeight: 0,
@@ -4469,7 +4477,7 @@ export default function MemoryPalaceApp() {
                                             <Icon name="x" size={18} />
                                         </button>
                                     </div>
-                                    <div style={{ fontSize: 11, color: '#7c3aed' }}>{char.name} · 点击一条消息，再选择「设为起点 / 终点」</div>
+                                    <div className="short-kb:!hidden" style={{ fontSize: 11, color: '#7c3aed' }}>{char.name} · 点击一条消息，再选择「设为起点 / 终点」</div>
 
                                     <SearchField
                                         className="mt-2.5"
@@ -4639,6 +4647,7 @@ export default function MemoryPalaceApp() {
                     >
                         <div
                             onClick={e => e.stopPropagation()}
+                            className="short:!max-h-full"
                             style={{
                                 width: '100%', maxWidth: 380, maxHeight: '82vh',
                                 display: 'flex', flexDirection: 'column', overflow: 'hidden',
@@ -4647,8 +4656,8 @@ export default function MemoryPalaceApp() {
                                 boxShadow: '0 20px 50px -20px rgba(15,23,42,0.35)',
                             }}
                         >
-                            <div style={{ padding: '26px 24px 14px', textAlign: 'center' }}>
-                                <div style={{
+                            <div className="short:!pt-3" style={{ padding: '26px 24px 14px', textAlign: 'center' }}>
+                                <div className="short:!hidden" style={{
                                     width: 54, height: 54, margin: '0 auto 12px', borderRadius: 18,
                                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                                     background: 'linear-gradient(135deg, rgba(124,58,237,0.14), rgba(167,139,250,0.06))',
@@ -5280,7 +5289,7 @@ export default function MemoryPalaceApp() {
                 ref={listScrollRef}
                 data-mp-scroll-view="palace"
                 onScroll={e => { scrollPositionsRef.current.palace = e.currentTarget.scrollTop; }}
-                style={{ paddingLeft: 16, paddingRight: 16, paddingBottom: 16, paddingTop: SAFE_PAD_TOP, maxHeight: '100%', overflowY: 'auto' }}
+                style={{ ...safeSidePad(16), paddingBottom: 16, paddingTop: SAFE_PAD_TOP, maxHeight: '100%', overflowY: 'auto' }}
             >
                 <GenerationStatus layout="inline" className="mb-3" generation={personalityRun} onRetry={manualDetectPersonality} text={{ lead: '性格分析未完成' }} />
                 {/* 标题 + 返回 + 设置 */}
@@ -5595,6 +5604,7 @@ export default function MemoryPalaceApp() {
                                 setAnticipationDraft('');
                             }
                         }}
+                        className="short-kb:!max-h-[var(--visual-viewport-height,100dvh)]"
                         style={{
                             position: 'fixed', inset: 0, zIndex: 120,
                             background: 'rgba(15,23,42,0.42)', backdropFilter: 'blur(4px)',
@@ -5604,6 +5614,7 @@ export default function MemoryPalaceApp() {
                     >
                         <div
                             onClick={e => e.stopPropagation()}
+                            className="short:max-h-full short:overflow-y-auto"
                             style={{
                                 width: '100%', maxWidth: 520, padding: 18,
                                 borderRadius: 22, background: 'white',
@@ -5800,7 +5811,7 @@ export default function MemoryPalaceApp() {
                 ref={listScrollRef}
                 data-mp-scroll-view="all"
                 onScroll={e => { scrollPositionsRef.current.all = e.currentTarget.scrollTop; }}
-                style={{ paddingLeft: 16, paddingRight: 16, paddingBottom: 16, paddingTop: SAFE_PAD_TOP, maxHeight: '100%', overflowY: 'auto' }}
+                style={{ ...safeSidePad(16), paddingBottom: 16, paddingTop: SAFE_PAD_TOP, maxHeight: '100%', overflowY: 'auto' }}
             >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                     <BackButton onClick={() => { resetSelectionState(false); setView('palace'); }} aria-label="返回宫殿" className={MP_BACK_CLS} />
@@ -5912,7 +5923,7 @@ export default function MemoryPalaceApp() {
                 ref={listScrollRef}
                 data-mp-scroll-view="boxes"
                 onScroll={e => { scrollPositionsRef.current.boxes = e.currentTarget.scrollTop; }}
-                style={{ paddingLeft: 16, paddingRight: 16, paddingBottom: 16, paddingTop: SAFE_PAD_TOP, maxHeight: '100%', overflowY: 'auto' }}
+                style={{ ...safeSidePad(16), paddingBottom: 16, paddingTop: SAFE_PAD_TOP, maxHeight: '100%', overflowY: 'auto' }}
             >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                     <BackButton onClick={() => { setView('palace'); }} aria-label="返回宫殿" className={MP_BACK_CLS} />
@@ -6217,7 +6228,7 @@ export default function MemoryPalaceApp() {
                 ref={listScrollRef}
                 data-mp-scroll-view="room"
                 onScroll={e => { scrollPositionsRef.current.room = e.currentTarget.scrollTop; }}
-                style={{ paddingLeft: 16, paddingRight: 16, paddingBottom: 16, paddingTop: SAFE_PAD_TOP, maxHeight: '100%', overflowY: 'auto' }}
+                style={{ ...safeSidePad(16), paddingBottom: 16, paddingTop: SAFE_PAD_TOP, maxHeight: '100%', overflowY: 'auto' }}
             >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                     <BackButton onClick={() => { setView('palace'); setSelectedRoom(null); resetSelectionState(false); }} aria-label="返回宫殿" className={MP_BACK_CLS} />
@@ -6295,7 +6306,7 @@ export default function MemoryPalaceApp() {
             <div
                 key={`memory:${selectedNode.id}`}
                 data-mp-scroll-view="memory"
-                style={{ paddingLeft: 16, paddingRight: 16, paddingBottom: 16, paddingTop: SAFE_PAD_TOP, maxHeight: '100%', overflowY: 'auto' }}
+                style={{ ...safeSidePad(16), paddingBottom: 16, paddingTop: SAFE_PAD_TOP, maxHeight: '100%', overflowY: 'auto' }}
             >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                     <BackButton

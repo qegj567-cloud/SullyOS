@@ -8,6 +8,7 @@
  */
 
 import { APIConfig, CharacterProfile, Message, UserProfile } from '../../types';
+import { splitInlineThinking } from '../assistantThinking';
 import { resolveDialogueApi } from '../characterApi';
 import { loadCharacterContextMessages, selectCharacterContextMessages } from '../chatContextRange';
 import { CHRISTMAS_MEMORY_QUERY } from './christmasContext';
@@ -103,12 +104,6 @@ export { CHRISTMAS_MEMORY_QUERY } from './christmasContext';
 const VALID_FRAMES: readonly ChristmasRelationFrame[] = ['same_space', 'long_distance', 'different_world', 'other'];
 const VALID_MOTIFS: readonly ChristmasKeepsakeMotif[] = ['cup', 'ornament', 'ticket', 'note', 'snowglobe', 'key'];
 const VALID_GLYPHS: readonly ChristmasFrostGlyph[] = ['star', 'orbit', 'wave', 'candle', 'heart_open', 'moon'];
-
-const stripThinkingBlocks = (raw: string): string =>
-    raw
-        .replace(/<think>[\s\S]*?<\/think>/gi, '')
-        .replace(/<thinking>[\s\S]*?<\/thinking>/gi, '')
-        .trim();
 
 const cleanLine = (value: unknown, maxLen = 180): string =>
     typeof value === 'string'
@@ -490,6 +485,7 @@ export async function prepareChristmasVigilBundle(options: {
             {
                 method: 'POST',
                 signal,
+                __sullyFixedOutputLimit: true,
                 headers: {
                     'Content-Type': 'application/json',
                     Authorization: `Bearer ${effectiveApi.apiKey}`,
@@ -519,7 +515,7 @@ export async function prepareChristmasVigilBundle(options: {
         if (typeof rawContent !== 'string' || !rawContent.trim()) {
             throw new Error('empty LLM response');
         }
-        const parsed = extractJson(stripThinkingBlocks(rawContent));
+        const parsed = extractJson(splitInlineThinking(rawContent).content);
         const normalized = normalizeChristmasBundle(parsed, fallback);
         if (!normalized) {
             throw new Error('Christmas bundle validation failed');
@@ -634,6 +630,7 @@ ${keptNote}
             {
                 method: 'POST',
                 signal,
+                __sullyFixedOutputLimit: true,
                 headers: {
                     'Content-Type': 'application/json',
                     Authorization: `Bearer ${effectiveApi.apiKey}`,
@@ -663,7 +660,7 @@ ${keptNote}
         if (typeof rawContent !== 'string' || !rawContent.trim()) {
             throw new Error('empty echo response');
         }
-        const parsed = extractJson(stripThinkingBlocks(rawContent));
+        const parsed = extractJson(splitInlineThinking(rawContent).content);
         const live = readEcho(parsed, fallback);
         if (!live) throw new Error('invalid echo replyLines');
         return { ...live, source: 'live' };

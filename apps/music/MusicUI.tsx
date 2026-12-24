@@ -97,7 +97,7 @@ export const MizuHeader: React.FC<{
   onClose?: () => void;
   right?: React.ReactNode;
 }> = ({ title, onBack, onClose, right }) => (
-  <div className="flex items-center justify-between px-4 h-12 shrink-0 shizuku-glass-strong relative z-20"
+  <div className="sully-side-bleed flex items-center justify-between px-4 h-12 shrink-0 shizuku-glass-strong relative z-20"
     style={{ borderBottom: `1px solid rgba(255,255,255,0.3)`, paddingTop: 'var(--chrome-top)', boxSizing: 'content-box' }}>
     {onBack ? (
       <div style={{ color: C.primary }}><BackButton onClick={onBack} /></div>
@@ -363,7 +363,7 @@ export const MiniPlayer: React.FC<{
   return (
   <div
     onClick={onTap}
-    className="absolute left-3 right-3 bottom-3 z-30 rounded-2xl px-3 py-2.5 cursor-pointer shizuku-glass-strong"
+    className="absolute left-[max(0.75rem,var(--safe-left,0px))] right-[max(0.75rem,var(--safe-right,0px))] bottom-3 z-30 rounded-2xl px-3 py-2.5 cursor-pointer shizuku-glass-strong"
     style={{
       boxShadow: `0 4px 30px ${C.glow}20, 0 1px 0 inset rgba(255,255,255,0.4)`,
       animation: 'shizuku-glow 4s ease-in-out infinite',
@@ -649,7 +649,7 @@ export const PlayControls: React.FC<{
   onToggle: () => void;
   onNext: () => void;
 }> = ({ playing, loading, onPrev, onToggle, onNext }) => (
-  <div className="flex items-center justify-center gap-8 mt-3 mb-1">
+  <div className="flex items-center justify-center gap-8 mt-3 mb-1 short:mt-0">
     <button onClick={onPrev} className="p-2 rounded-full transition-all"
       style={{ color: C.muted }}>
       <SkipBack size={22} weight="fill" />

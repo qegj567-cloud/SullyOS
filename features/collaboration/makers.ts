@@ -9,7 +9,7 @@ import type {
 } from '../../types';
 import { JOURNAL_CSS_SCOPE_HINT, JOURNAL_CSS_SCOPE_REGEX, JOURNAL_CUSTOM_CSS_SELECTOR_GROUPS } from '../../utils/journalAppearance';
 import { SCHEDULE_CSS_SCOPE_HINT, SCHEDULE_CSS_SCOPE_REGEX, SCHEDULE_CUSTOM_CSS_SELECTOR_GROUPS } from '../../utils/scheduleAppearance';
-import { INSTALLED_APPS, LAUNCHER_WIDGET_ALLOWED_APPS } from '../../constants';
+import { INSTALLED_APPS, LAUNCHER_WIDGET_ALLOWED_APPS, LAUNCHER_WIDGET_OMITTED_APPS } from '../../constants';
 import { LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS, validateLauncherWidgetCss } from '../../utils/launcherWidgetCss';
 import { SAMPLE_CUSTOM_WIDGET, validateCustomWidget, WIDGET_TEMPLATE_BANNED_TAGS, WIDGET_TEMPLATE_FIELDS } from '../../utils/launcherWidgetTemplate';
 import { validateScopedCss } from '../../utils/scopedCss';
@@ -371,7 +371,7 @@ export const validateInstallableArtifact = (artifact: CollaborationInstallableAr
     if (!css.trim()) errors.push('作品中缺少可用的 CSS。');
     else errors.push(...validateLauncherWidgetCss(css).errors);
   } else if (artifact.kind === 'launcher-widget') {
-    const result = validateCustomWidget(artifact.payload, { allowedApps: LAUNCHER_WIDGET_ALLOWED_APPS });
+    const result = validateCustomWidget(artifact.payload, { allowedApps: LAUNCHER_WIDGET_ALLOWED_APPS, omittedApps: LAUNCHER_WIDGET_OMITTED_APPS });
     if (!result.ok) errors.push(result.error);
   } else if (artifact.kind === 'custom-app') {
     // 制作器做出来的是没过审的包，iOS 包装不了：备份恢复来的旧作品照样能预览，安装按钮由这条报错挡住
@@ -480,7 +480,7 @@ export const installableToWorldbooks = (artifact: CollaborationInstallableArtifa
 
 /** 桌面组件作品 → 校验后的干净模板对象；不合格时抛出给用户看的报错。 */
 export const installableToLauncherWidget = (artifact: CollaborationInstallableArtifact): LauncherCustomWidget => {
-  const result = validateCustomWidget(artifact.payload, { allowedApps: LAUNCHER_WIDGET_ALLOWED_APPS });
+  const result = validateCustomWidget(artifact.payload, { allowedApps: LAUNCHER_WIDGET_ALLOWED_APPS, omittedApps: LAUNCHER_WIDGET_OMITTED_APPS });
   if (!result.ok) throw new Error(result.error);
   return result.widget;
 };

@@ -426,7 +426,7 @@ const HandbookApp: React.FC = () => {
         const goNext = () => setFloatingPaperIdx(i => layouts.length === 0 ? 0 : (i + 1) % layouts.length);
         return (
             <div
-                className="absolute z-30 left-0 right-0 px-3 pointer-events-none"
+                className="absolute z-30 left-[var(--safe-left,0px)] right-[var(--safe-right,0px)] px-3 pointer-events-none"
                 style={{ top: 'max(var(--chrome-top), 12px)' }}
             >
                 <div className="flex items-center justify-between gap-2 pointer-events-auto">
@@ -509,7 +509,7 @@ const HandbookApp: React.FC = () => {
     const renderDayBookmarks = () => {
         if (activeSection.kind !== 'today' || view !== 'day') return null;
         return (
-            <div className="absolute bottom-5 left-0 right-0 z-20 px-5 flex flex-col items-center gap-2 pointer-events-none">
+            <div className="absolute bottom-5 left-[var(--safe-left,0px)] right-[var(--safe-right,0px)] z-20 px-5 flex flex-col items-center gap-2 pointer-events-none">
                 {composeStatus('pointer-events-auto w-full max-w-md shadow-md')}
                 <div
                     className="pointer-events-auto flex items-center gap-1 rounded-full px-2 py-2"

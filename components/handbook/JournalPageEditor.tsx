@@ -75,7 +75,7 @@ const JournalPageEditor: React.FC<Props> = ({
 
     return (
         <div
-            className="absolute inset-0 z-50 flex items-end justify-center"
+            className="sully-side-inset absolute inset-0 z-50 flex items-end justify-center"
             style={{ background: 'rgba(122,90,114,0.4)', backdropFilter: 'blur(6px)' }}
             onClick={onClose}
         >
@@ -244,7 +244,7 @@ const JournalPageEditor: React.FC<Props> = ({
 
                 {/* 操作行 */}
                 <div
-                    className="sticky bottom-0 px-5 py-3 flex flex-wrap gap-2"
+                    className="sticky short-kb:!static bottom-0 px-5 py-3 flex flex-wrap gap-2"
                     style={{
                         background: PAPER_TONES.paper,
                         borderTop: `1.5px solid ${PAPER_TONES.accentRose}`,

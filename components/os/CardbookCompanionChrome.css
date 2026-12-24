@@ -18,3 +18,18 @@
 @keyframes cardbook-header-in{from{opacity:0;transform:translateY(-12px)}to{opacity:1;transform:translateY(0)}}@keyframes cardbook-tools-in{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:translateX(0)}}@keyframes cardbook-gem-breathe{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-2px) scale(1.035)}}
 @media (max-height:690px){.cardbook-header{height:14%}.cardbook-tools{top:22%;gap:.35rem}.cardbook-tools button{min-height:52px;padding-top:.4rem;padding-bottom:.35rem}.cardbook-route{bottom:calc(15% + var(--safe-bottom,0px));padding-top:.55rem;padding-bottom:.52rem}.cardbook-dock{height:calc(13% + var(--safe-bottom,0px))}}
 @media (prefers-reduced-motion:reduce){.companion-cardbook-chrome *{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* 横着的手机：左右避开刘海（底栏的底色仍铺满），底栏给最低高度，上面几块按顶部和底栏重新定位，互不重叠。 */
+html[data-sully-short] .companion-cardbook-chrome{left:var(--safe-left,0px);right:var(--safe-right,0px)}
+html[data-sully-short] .cardbook-dock{left:calc(-1*var(--safe-left,0px));right:calc(-1*var(--safe-right,0px));height:calc(56px + var(--safe-bottom,0px));padding-left:max(2.5%,var(--safe-left,0px));padding-right:max(2.5%,var(--safe-right,0px))}
+html[data-sully-short] .cardbook-header{top:calc(var(--chrome-top,0px) + 8px);height:56px}
+html[data-sully-short] .cardbook-header>button{top:16px}
+html[data-sully-short] .cardbook-header strong{font-size:34px}
+html[data-sully-short] .cardbook-progress{top:calc(var(--chrome-top,0px) + 28px)}
+html[data-sully-short] .cardbook-tools{top:calc(var(--chrome-top,0px) + 54px);gap:7px}
+html[data-sully-short] .cardbook-chapter{top:calc(var(--chrome-top,0px) + 76px)}
+html[data-sully-short] .cardbook-route{bottom:calc(70px + var(--safe-bottom,0px));width:min(55%,380px)}
+html[data-sully-short] .cardbook-dock{grid-template-rows:minmax(0,1fr)}
+html[data-sully-short] .cardbook-dock button{gap:0;line-height:1.2}
+html[data-sully-short] .cardbook-dock button>span{width:30px}
+html[data-sully-short] .cardbook-dock .is-primary>span{width:50px}

@@ -63,6 +63,7 @@ import {
 } from '../../utils/amsg2TimeAwarenessGate';
 import { buildUserCancelledNotices } from '../../utils/amsg2TaskContext';
 import { trackEvent } from '../../utils/analytics';
+import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
 import {
   applyRemoteTaskDelta,
   applyScheduledTask,
@@ -170,9 +171,9 @@ const describeSetupHint = (pushStatus: Awaited<ReturnType<typeof ActiveMsgClient
   const pushProblem = pushStatus.transport === 'third-party'
     ? (pushStatus.hasSubscription ? '' : '第三方推送尚未配置完成。')
     : !pushStatus.supported
-      ? '当前浏览器无法接收网页推送，可在系统设置中改用第三方推送 App。'
+      ? `${IS_IOS_PACKAGE ? '当前设备无法接收系统推送' : '当前浏览器无法接收网页推送'}，可在系统设置中改用第三方推送 App。`
       : pushStatus.permission === 'denied'
-        ? '通知权限已被拒绝，请在浏览器设置中重新允许。'
+        ? (IS_IOS_PACKAGE ? '通知权限已被拒绝，请在 iPhone 的「设置 → 通知」中重新允许。' : '通知权限已被拒绝，请在浏览器设置中重新允许。')
         : pushStatus.permission !== 'granted'
           ? '尚未开启通知权限。'
           : pushStatus.hasSubscription ? '' : '此设备尚未开启推送。';
@@ -774,7 +775,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
       value={promptHint}
       onChange={(event) => setPromptHint(event.target.value)}
       placeholder={mode === 'prompted' ? '例如：问问我今天的考试怎么样' : '例如：今天下雨，想聊一点轻松的'}
-      className={`${FIELD_CLASS} h-24 resize-none`}
+      className={`${FIELD_CLASS} h-24 resize-none sully-chat-dialog-input`}
     />
   );
 
@@ -795,13 +796,14 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
     <Panel
       isOpen={isOpen}
       hidden={fullPage && pacingOpen}
+      chatDialog="active-message"
       title={taskEditorOpen ? (editingTaskUuid ? '编辑定时任务' : '手动安排消息') : fullPage ? `${char.name} · 主动消息` : '主动消息 2.0'}
       onClose={() => { if (isSubmitting) return; if (taskEditorOpen) closeTaskEditor(); else onClose(); }}
       footer={footerSubmit ? (
         <button
           onClick={handleSubmit}
           disabled={isSubmitting || (enabled && globalPaused)}
-          className={footerSubmit.danger ? MODAL_DANGER_BUTTON_CLASS : MODAL_PRIMARY_BUTTON_CLASS}
+          className={footerSubmit.danger ? `${MODAL_DANGER_BUTTON_CLASS} sully-chat-dialog-danger` : `${MODAL_PRIMARY_BUTTON_CLASS} sully-chat-dialog-primary`}
         >
           {isSubmitting ? (footerSubmit.danger ? '处理中…' : '保存中…') : footerSubmit.label}
         </button>
@@ -810,30 +812,31 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
       <div ref={contentRef} tabIndex={-1} className="space-y-4 text-sm text-slate-600 outline-none [overflow-anchor:none]">
         {!taskEditorOpen && <>
         {globalPaused ? (
-          <div className={CALLOUT_WARNING_CLASS}>
+          <div className={`${CALLOUT_WARNING_CLASS} sully-chat-dialog-callout`}>
             系统设置里的「主动消息 2.0」总开关当前处于暂停状态，恢复总开关后才会重新连接云端并生效。
           </div>
         ) : cloudCronPaused ? (
-          <div role="status" className={`${CALLOUT_WARNING_CLASS} space-y-2.5`}>
-            <div className="font-bold">云端后台任务已被暂停</div>
-            <p>
+          <div role="status" className={`${CALLOUT_WARNING_CLASS} space-y-2.5 sully-chat-dialog-callout`}>
+            <div className="font-bold sully-chat-dialog-section-title">云端后台任务已被暂停</div>
+            <p className="sully-chat-dialog-desc">
               定时主动消息到点不会发送，私聊云端生成不受影响。恢复后仅补发延迟一小时以内的，更早的作废，重复任务顺延至下一次。可在此直接恢复，或前往「设置 → 主动消息 2.0 → 后台管理 → 后台连接」恢复。
             </p>
             <button
               type="button"
               onClick={() => void handleResumeCloudCron()}
               disabled={resumingCron || isSubmitting}
-              className={INLINE_PRIMARY_BUTTON_CLASS}
+              className={`${INLINE_PRIMARY_BUTTON_CLASS} sully-chat-dialog-primary`}
             >
               {resumingCron ? '恢复中…' : '立即恢复后台任务'}
             </button>
           </div>
         ) : null}
-        <section className={cardClass} aria-label="角色功能开关">
-        <div className={ROW_CLASS}>
-          <h4 className={`${ROW_TITLE_CLASS} min-w-0 flex-1`}>启用主动消息 2.0</h4>
+        <section className={`${cardClass} sully-chat-dialog-section`} aria-label="角色功能开关">
+        <div className={`${ROW_CLASS} sully-chat-dialog-item`}>
+          <h4 className={`${ROW_TITLE_CLASS} min-w-0 flex-1 sully-chat-dialog-item-title`}>启用主动消息 2.0</h4>
           <Switch
             size="sm"
+            className="sully-chat-dialog-switch"
             aria-label="角色主动消息"
             checked={enabled}
             onChange={handleToggleEnabled}
@@ -843,10 +846,11 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
 
         {/* 即时对话按角色单独关，和上面的排程开关互相独立（只排程不即时、只即时不排程
             都行），所以不裹在 enabled 里。全局那道门没开时这里只置灰说明，不代替它。 */}
-        <div className={ROW_CLASS}>
-          <h4 className={`${ROW_TITLE_CLASS} min-w-0 flex-1`}>私聊云端生成</h4>
+        <div className={`${ROW_CLASS} sully-chat-dialog-item`}>
+          <h4 className={`${ROW_TITLE_CLASS} min-w-0 flex-1 sully-chat-dialog-item-title`}>私聊云端生成</h4>
           <Switch
             size="sm"
+            className="sully-chat-dialog-switch"
             aria-label="角色私聊云端生成"
             checked={globalInstantChatOn && instantChatOn}
             onChange={handleToggleInstantChat}
@@ -854,7 +858,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
           />
         </div>
         </section>
-        <div className={`${CARD_CAPTION_CLASS} !mt-2`}>
+        <div className={`${CARD_CAPTION_CLASS} !mt-2 sully-chat-dialog-note`}>
           <p>仅调整 {char.name}，与系统设置中的角色开关同步。</p>
           {!globalInstantChatOn && <p>私聊云端生成需先在系统设置的「云端生成」中开启。</p>}
           {!globalReady && setupHint ? <p>{setupHint}</p> : null}
@@ -864,23 +868,23 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
         {/* 角色关了聊天时间感知时，主动消息 2.0 仍按现实时间触发和读取作息；默认拦下开启，
             要求用户显式确认已知时间错乱风险才放行，存量已开未确认的也在此引导处理。 */}
         {!enabled && timeAwareConfirmOpen && isChatTimeAwarenessOff(char) ? (
-          <div role="region" aria-label="时间感知冲突确认" className={`${CALLOUT_WARNING_CLASS} space-y-2.5`}>
-            <div className="font-bold">当前角色已关闭「聊天 · 时间感知强化」</div>
-            <p>
+          <div role="region" aria-label="时间感知冲突确认" className={`${CALLOUT_WARNING_CLASS} space-y-2.5 sully-chat-dialog-callout`}>
+            <div className="font-bold sully-chat-dialog-section-title">当前角色已关闭「聊天 · 时间感知强化」</div>
+            <p className="sully-chat-dialog-desc">
               主动消息 2.0 固定按现实时间（或角色时区）定时触发、读取当日作息并安排后续联系，无法跟随架空剧情里的虚拟时段推进。强行开启后，可能出现早晚问候、作息状态与剧情时间错乱等问题。
             </p>
             <div className="flex flex-wrap gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => setTimeAwareConfirmOpen(false)}
-                className={INLINE_PRIMARY_BUTTON_CLASS}
+                className={`${INLINE_PRIMARY_BUTTON_CLASS} sully-chat-dialog-primary`}
               >
                 保持关闭
               </button>
               <button
                 type="button"
                 onClick={confirmEnableWithoutTimeAwareness}
-                className={INLINE_BUTTON_CLASS}
+                className={`${INLINE_BUTTON_CLASS} sully-chat-dialog-secondary`}
               >
                 已了解影响，仍然开启
               </button>
@@ -890,13 +894,13 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
 
         {enabled && isChatTimeAwarenessOff(char) ? (
           saved?.allowWithoutTimeAwareness === true ? (
-            <div className={CALLOUT_WARNING_CLASS}>
+            <div className={`${CALLOUT_WARNING_CLASS} sully-chat-dialog-callout`}>
               当前角色已关闭聊天时间感知；主动消息 2.0 仍按现实时间（或角色时区）运行，可能与架空剧情时段不一致。
             </div>
           ) : (
-            <div role="region" aria-label="时间感知冲突提示" className={`${CALLOUT_WARNING_CLASS} space-y-2.5`}>
-              <div className="font-bold">当前角色已关闭「聊天 · 时间感知强化」</div>
-              <p>
+            <div role="region" aria-label="时间感知冲突提示" className={`${CALLOUT_WARNING_CLASS} space-y-2.5 sully-chat-dialog-callout`}>
+              <div className="font-bold sully-chat-dialog-section-title">当前角色已关闭「聊天 · 时间感知强化」</div>
+              <p className="sully-chat-dialog-desc">
                 主动消息 2.0 固定按现实时间（或角色时区）定时触发、读取当日作息并安排后续联系，无法跟随架空剧情时段，容易出现早晚问候或作息错乱。建议停用主动消息 2.0。
               </p>
               <div className="flex flex-wrap gap-2 pt-1">
@@ -904,7 +908,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
                   type="button"
                   disabled={isSubmitting}
                   onClick={() => void runDisableAmsg2(false)}
-                  className={INLINE_PRIMARY_BUTTON_CLASS}
+                  className={`${INLINE_PRIMARY_BUTTON_CLASS} sully-chat-dialog-primary`}
                 >
                   {isSubmitting ? '停用中…' : '停用主动消息 2.0'}
                 </button>
@@ -912,7 +916,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
                   type="button"
                   disabled={isSubmitting}
                   onClick={confirmEnableWithoutTimeAwareness}
-                  className={INLINE_BUTTON_CLASS}
+                  className={`${INLINE_BUTTON_CLASS} sully-chat-dialog-secondary`}
                 >
                   已了解影响，继续使用
                 </button>
@@ -924,21 +928,21 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
         {/* 「主动频率」：几条上限集中在自己那一页改、自己那一页存，这里只放一行摘要。
             今天主动找了几次摆在摘要下面——上限是不是在起作用，用户一眼能看到。 */}
         {enabled ? (
-          <section aria-label="主动频率" className={cardClass}>
-            <div className={ROW_CLASS}>
+          <section aria-label="主动频率" className={`${cardClass} sully-chat-dialog-section`}>
+            <div className={`${ROW_CLASS} sully-chat-dialog-item`}>
             <div className="min-w-0 flex-1">
-              <div className={ROW_TITLE_CLASS}>主动频率</div>
-              <div className={ROW_SUB_CLASS}>{describePacingSummary(saved)}</div>
-              {todayLine ? <div className={`${ROW_SUB_CLASS} !text-primary-text`}>{todayLine}</div> : null}
+              <div className={`${ROW_TITLE_CLASS} sully-chat-dialog-item-title`}>主动频率</div>
+              <div className={`${ROW_SUB_CLASS} sully-chat-dialog-item-desc`}>{describePacingSummary(saved)}</div>
+              {todayLine ? <div className={`${ROW_SUB_CLASS} !text-primary-text sully-chat-dialog-note`}>{todayLine}</div> : null}
               {/* 「可以排重复的」没开、TA 名下却还挂着重复消息（多半是这项设置出现之前排的）：
                   这些到点会被跳过。不替用户删，说清楚两条路让用户自己选。 */}
               {selfRecurringTaskCount > 0 && !resolveAmsgLimits(saved).allowSelfRecurring ? (
-                <div className={`${ROW_SUB_CLASS} !text-orange-700`}>
+                <div className={`${ROW_SUB_CLASS} !text-orange-700 sully-chat-dialog-note`}>
                   TA 之前安排过 {selfRecurringTaskCount} 次重复消息，之后不会再发送。如需保留，请在「调整」中开启「允许每天／每周重复」；如不需要，可在下方列表中取消。
                 </div>
               ) : null}
             </div>
-            <button onClick={() => setPacingOpen(true)} className={INLINE_BUTTON_CLASS}>
+            <button onClick={() => setPacingOpen(true)} className={`${INLINE_BUTTON_CLASS} sully-chat-dialog-action`}>
               调整
             </button>
             </div>
@@ -948,17 +952,17 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
         {/* 闸拦下一次触发时不发任何推送，远端那行任务却照样被消费掉——不说一声的话，
             「让路了」在用户看来跟「没发出去 / 功能坏了」完全一样。 */}
         {enabled && lastSkip ? (
-          <div className={CALLOUT_INFO_CLASS}>
+          <div className={`${CALLOUT_INFO_CLASS} sully-chat-dialog-callout`}>
             {describeLastSkip(lastSkip, (ms) => formatTaskTime(new Date(ms).toISOString()))}
           </div>
         ) : null}
 
         {/* 关着 2.0 也照样列出来：关闭时没取消掉的任务还会响，藏起来的话用户只能对着
             一个空面板盲点底部按钮重试。关着时只给「取消」，不给编辑。 */}
-          <section className={cardClass} aria-label="消息排期">
-            <div className={CARD_HEADER_CLASS}><h4 className={CARD_TITLE_CLASS}>消息排期</h4><span className={CARD_META_CLASS}>{tasks.length} 项</span></div>
+          <section className={`${cardClass} sully-chat-dialog-section`} aria-label="消息排期">
+            <div className={CARD_HEADER_CLASS}><h4 className={`${CARD_TITLE_CLASS} sully-chat-dialog-section-title`}>消息排期</h4><span className={`${CARD_META_CLASS} sully-chat-dialog-note`}>{tasks.length} 项</span></div>
             {tasks.length === 0 && <div className="border-t border-slate-100 py-6 text-center">
-              <p className="text-[13px] font-semibold text-slate-500">暂无排期</p><span className="mt-1 block text-xs text-slate-400">TA 或你安排的消息会显示在这里。</span>
+              <p className="text-[13px] font-semibold text-slate-500 sully-chat-dialog-note">暂无排期</p><span className="mt-1 block text-xs text-slate-400 sully-chat-dialog-note">TA 或你安排的消息会显示在这里。</span>
             </div>}
             {/* 一次 render 内所有任务用同一个 now，免得同屏卡片踩在不同的时刻上判定。 */}
             <div>
@@ -973,11 +977,11 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
                 const progress = describeTaskProgress(t, knownRemoteUuids, now, remoteInfo?.status, cloudCronPaused);
                 const isPausedProgress = progress === '后台已暂停' || progress === '已暂停·待恢复';
                 return (
-                  <div key={t.taskUuid} className={`border-t border-slate-100 py-3 text-xs ${editingTaskUuid === t.taskUuid ? '-mx-5 bg-primary-light px-5' : ''}`}>
+                  <div key={t.taskUuid} className={`border-t border-slate-100 py-3 text-xs ${editingTaskUuid === t.taskUuid ? '-mx-5 bg-primary-light px-5' : ''} sully-chat-dialog-item`}>
                     {/* 按钮只跟时间共用第一行，下面的标签和内容占满整宽，不被按钮那一列挤窄。
                         卡片不显示短编号：用户靠时间和内容认任务，编号只在给角色看的清单里有用。 */}
                     <div className="flex items-center justify-between gap-2">
-                      <div className="font-bold text-slate-700 text-[13px] min-w-0">
+                      <div className="font-bold text-slate-700 text-[13px] min-w-0 sully-chat-dialog-item-title">
                         {formatTaskTime(occurrenceMs ?? t.firstSendTime)}
                       </div>
                       <div className="flex gap-2 shrink-0">
@@ -985,7 +989,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
                           <button
                             onClick={() => { setEditingTaskUuid(t.taskUuid); setTaskEditorOpen(true); }}
                             disabled={!globalReady}
-                            className={INLINE_BUTTON_CLASS}
+                            className={`${INLINE_BUTTON_CLASS} sully-chat-dialog-action`}
                           >
                             编辑
                           </button>
@@ -993,7 +997,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
                         <button
                           onClick={() => void handleCancelTask(t)}
                           disabled={!globalReady}
-                          className={INLINE_DANGER_SOFT_BUTTON_CLASS}
+                          className={`${INLINE_DANGER_SOFT_BUTTON_CLASS} sully-chat-dialog-danger`}
                         >
                           取消
                         </button>
@@ -1005,58 +1009,59 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
                         const tone = progress === '发送失败' ? 'bg-red-50 text-red-700'
                           : isPausedProgress ? 'bg-orange-50 text-orange-800'
                           : progress === '待触发' ? 'bg-primary-light text-primary-text' : 'bg-slate-100 text-slate-600';
-                        return <span className={`px-1.5 py-0.5 rounded-md font-bold ${tone}`}>{progress}</span>;
+                        return <span className={`px-1.5 py-0.5 rounded-md font-bold ${tone} sully-chat-dialog-badge`}>{progress}</span>;
                       })()}
                       {[describeRecurrence(t.recurrenceType), describeExpirePolicy(t.expirePolicy), t.source === 'character' ? '角色创建' : '手动创建'].map((label) => (
-                        <span key={label} className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600">{label}</span>
+                        <span key={label} className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 sully-chat-dialog-badge">{label}</span>
                       ))}
                     </div>
                     {/* 提示方向 / 灵感可能很长，完整换行显示，不截断。 */}
-                    <div className="text-slate-500 mt-1.5 leading-relaxed break-words">{describeTaskMode(t)}</div>
+                    <div className="text-slate-500 mt-1.5 leading-relaxed break-words sully-chat-dialog-item-desc">{describeTaskMode(t)}</div>
                     {isPausedProgress ? (
-                      <div className="text-orange-700 mt-1 text-xs leading-relaxed">
+                      <div className="text-orange-700 mt-1 text-xs leading-relaxed sully-chat-dialog-note">
                         {progress === '已暂停·待恢复'
                           ? '后台任务已被暂停，因此到点未触发；在上方恢复或前往「设置 → 主动消息 2.0」恢复后台任务后会处理'
                           : '后台任务已被暂停，恢复前到点不会触发；可在上方直接恢复或前往「设置 → 主动消息 2.0」恢复'}
                       </div>
                     ) : null}
                     {missingRemote ? (
-                      <div className="text-slate-500 mt-1 text-xs">⚠ 云端已无此任务（可能已发送或在别处取消）</div>
+                      <div className="text-slate-500 mt-1 text-xs sully-chat-dialog-note">⚠ 云端已无此任务（可能已发送或在别处取消）</div>
                     ) : null}
                     {remoteErrorText ? (
-                      <div className="text-orange-700 mt-1 text-xs">⚠ {remoteErrorText}</div>
+                      <div className="text-orange-700 mt-1 text-xs sully-chat-dialog-note">⚠ {remoteErrorText}</div>
                     ) : null}
                     {/* 上面那行只留得下原因的关键半句，状态码和上游原话的其余部分都截掉了。
                         原文收在这里，排查或者截图问人时点开就能看到全文。stale 是个机器词，没有原文可看。 */}
                     {remoteErrorText && remoteInfo?.lastError?.reason && remoteInfo.lastError.reason !== 'stale' ? (
                       <details className="mt-0.5">
-                        <summary className="cursor-pointer text-xs font-bold text-slate-500">原文</summary>
-                        <pre className="mt-1 whitespace-pre-wrap break-all font-mono text-[11px] leading-relaxed text-slate-500 bg-slate-50 rounded-lg p-2 select-text">
+                        <summary className="cursor-pointer text-xs font-bold text-slate-500 sully-chat-dialog-action">原文</summary>
+                        <pre className="mt-1 whitespace-pre-wrap break-all font-mono text-[11px] leading-relaxed text-slate-500 bg-slate-50 rounded-lg p-2 select-text sully-chat-dialog-callout">
                           {remoteInfo.lastError.reason}
                         </pre>
                       </details>
                     ) : null}
                     {t.lastError ? (
-                      <div className="text-red-600 mt-1 text-xs">{t.lastError}</div>
+                      <div className="text-red-600 mt-1 text-xs sully-chat-dialog-note">{t.lastError}</div>
                     ) : null}
                   </div>
                 );
               })}
             </div>
           </section>
-        {enabled && <section className={cardClass} aria-label="手动安排">
-          <div className={CARD_HEADER_CLASS}><h4 className={CARD_TITLE_CLASS}>手动安排</h4><span className={CARD_META_CLASS}>可选</span></div>
-          <button type="button" className={`${ROW_CLASS} disabled:opacity-50`} disabled={!globalReady || globalPaused || isSubmitting} onClick={() => { setEditingTaskUuid(null); setTaskEditorOpen(true); }}>
-            <span className="min-w-0 flex-1"><span className={ROW_TITLE_CLASS}>新建定时任务</span><span className={ROW_SUB_CLASS}>指定时间或内容时使用，不是开启功能的必填项。</span></span>
-            <CaretRight size={16} aria-hidden="true" className="shrink-0 text-slate-400" />
+        {enabled && <section className={`${cardClass} sully-chat-dialog-section`} aria-label="手动安排">
+          <div className={CARD_HEADER_CLASS}><h4 className={`${CARD_TITLE_CLASS} sully-chat-dialog-section-title`}>手动安排</h4><span className={`${CARD_META_CLASS} sully-chat-dialog-note`}>可选</span></div>
+          <button type="button" className={`${ROW_CLASS} disabled:opacity-50 sully-chat-dialog-item`} disabled={!globalReady || globalPaused || isSubmitting} onClick={() => { setEditingTaskUuid(null); setTaskEditorOpen(true); }}>
+            <span className="min-w-0 flex-1"><span className={`${ROW_TITLE_CLASS} sully-chat-dialog-item-title`}>新建定时任务</span><span className={`${ROW_SUB_CLASS} sully-chat-dialog-item-desc`}>指定时间或内容时使用，不是开启功能的必填项。</span></span>
+            <CaretRight size={16} aria-hidden="true" className="shrink-0 text-slate-400 sully-chat-dialog-icon" />
           </button>
         </section>}
         </>}
         {enabled && taskEditorOpen ? (
           <>
             <div>
-              <p className="mx-1 mb-3 text-xs leading-relaxed text-slate-500">选择发送方式，再设置时间。</p>
+              <p className="mx-1 mb-3 text-xs leading-relaxed text-slate-500 sully-chat-dialog-desc">选择发送方式，再设置时间。</p>
               <SegmentedControl
+                className="sully-chat-dialog-choice-group" optionClassName="sully-chat-dialog-choice"
                 aria-label="发送方式"
                 options={MODE_OPTIONS.map(option => ({ value: option.id, label: option.label }))}
                 value={mode}
@@ -1066,72 +1071,74 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
                   if (next === 'fixed') setExpirePolicy('force');
                 }}
               />
-              <p className={FIELD_HELP_CLASS} aria-live="polite">
+              <p className={`${FIELD_HELP_CLASS} sully-chat-dialog-note`} aria-live="polite">
                 {mode === 'fixed' ? <>到点直接发送你填写的内容，<strong>不经过 AI 生成。</strong></> : MODE_OPTIONS.find(option => option.id === mode)?.desc}
               </p>
             </div>
 
             <div>
-              <label className={FIELD_LABEL_CLASS}>首次发送时间</label>
+              <label className={`${FIELD_LABEL_CLASS} sully-chat-dialog-label`}>首次发送时间</label>
               <input
                 type="datetime-local"
                 value={firstSendTime}
                 onChange={(event) => setFirstSendTime(event.target.value)}
-                className={FIELD_CLASS}
+                className={`${FIELD_CLASS} sully-chat-dialog-input`}
               />
             </div>
 
             <div>
-              <label className={FIELD_LABEL_CLASS}>重复方式</label>
+              <label className={`${FIELD_LABEL_CLASS} sully-chat-dialog-label`}>重复方式</label>
               <SegmentedControl
+                className="sully-chat-dialog-choice-group" optionClassName="sully-chat-dialog-choice"
                 aria-label="重复方式"
                 options={RECURRENCE_OPTIONS.map(option => ({ value: option.id, label: option.label }))}
                 value={recurrenceType}
                 onChange={setRecurrenceType}
               />
-              <div className={FIELD_HELP_CLASS}>
+              <div className={`${FIELD_HELP_CLASS} sully-chat-dialog-note`}>
                 2.0 标准版目前仅支持：一次 / 每天 / 每周。暂不支持 30 分钟、1 小时、2 小时等间隔。
               </div>
             </div>
 
             {mode !== 'fixed' ? (
               <div>
-                <label className={FIELD_LABEL_CLASS}>到点时用户正在聊天</label>
+                <label className={`${FIELD_LABEL_CLASS} sully-chat-dialog-label`}>到点时用户正在聊天</label>
                 <SegmentedControl
+                  className="sully-chat-dialog-choice-group" optionClassName="sully-chat-dialog-choice"
                   aria-label="到点时用户正在聊天"
                   options={EXPIRE_POLICY_OPTIONS.map(option => ({ value: option.id, label: option.label }))}
                   value={expirePolicy}
                   onChange={setExpirePolicy}
                 />
-                <p className={FIELD_HELP_CLASS} aria-live="polite">{EXPIRE_POLICY_OPTIONS.find(option => option.id === expirePolicy)?.desc}</p>
+                <p className={`${FIELD_HELP_CLASS} sully-chat-dialog-note`} aria-live="polite">{EXPIRE_POLICY_OPTIONS.find(option => option.id === expirePolicy)?.desc}</p>
               </div>
             ) : null}
 
             {mode === 'fixed' ? (
               <div>
-                <label className={FIELD_LABEL_CLASS}>固定消息内容</label>
+                <label className={`${FIELD_LABEL_CLASS} sully-chat-dialog-label`}>固定消息内容</label>
                 <textarea
                   value={userMessage}
                   onChange={(event) => setUserMessage(event.target.value)}
                   placeholder="请填写要发送的原文，内容不会经 AI 改写"
-                  className={`${FIELD_CLASS} h-28 resize-none`}
+                  className={`${FIELD_CLASS} h-28 resize-none sully-chat-dialog-input`}
                 />
               </div>
             ) : (
               <>
                 {mode === 'prompted' ? <div>
-                  <label className={FIELD_LABEL_CLASS}>本次话题</label>
+                  <label className={`${FIELD_LABEL_CLASS} sully-chat-dialog-label`}>本次话题</label>
                   {hintInput}
-                  <p className={FIELD_HELP_CLASS}>请填写话题或要求，具体消息由 AI 生成。</p>
-                </div> : <details key={editingTaskUuid || 'new'} open={promptHint ? true : undefined} className="group border-t border-slate-100">
-                  <summary className={COLLAPSE_ROW_CLASS}>补充灵感（可选）<CaretRight size={16} aria-hidden="true" className="shrink-0 text-slate-400 transition-transform group-open:rotate-90" /></summary>
-                  <p className="mx-1 mb-2 text-xs leading-relaxed text-slate-500">仅供参考，TA 仍可自行选择话题。</p>
+                  <p className={`${FIELD_HELP_CLASS} sully-chat-dialog-note`}>请填写话题或要求，具体消息由 AI 生成。</p>
+                </div> : <details key={editingTaskUuid || 'new'} open={promptHint ? true : undefined} className="group border-t border-slate-100 sully-chat-dialog-section">
+                  <summary className={`${COLLAPSE_ROW_CLASS} sully-chat-dialog-section-title`}>补充灵感（可选）<CaretRight size={16} aria-hidden="true" className="shrink-0 text-slate-400 transition-transform group-open:rotate-90 sully-chat-dialog-icon" /></summary>
+                  <p className="mx-1 mb-2 text-xs leading-relaxed text-slate-500 sully-chat-dialog-note">仅供参考，TA 仍可自行选择话题。</p>
                   {hintInput}
                 </details>}
               </>
             )}
 
-            {mode !== 'fixed' && <p className="pt-3 border-t border-slate-100 text-xs leading-relaxed text-slate-500">
+            {mode !== 'fixed' && <p className="pt-3 border-t border-slate-100 text-xs leading-relaxed text-slate-500 sully-chat-dialog-note">
               聊天内容以最近成功同步到后台的为准。AI 生成使用当前聊天主 API，费用由该 API 承担。
             </p>}
           </>

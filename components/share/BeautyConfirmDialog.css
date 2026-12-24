@@ -8,3 +8,6 @@
 
 /* 卡片自带的 max-h-full 是给定高遮罩用的；<dialog> 高度随内容，WebKit 会把这个百分比算成 0，整张卡片塌没、只剩灰色背景。限高交给 <dialog>，卡片在竖向 flex 里照样收缩、正文内滚 */
 .beauty-confirm-card[open]>*{max-height:none}
+/* 横屏键盘弹出时，弹窗贴着屏幕上沿、只到键盘为止，整张滚动。 */
+html[data-sully-short] body.ios-keyboard-open .beauty-confirm-dialog.beauty-confirm-dialog{margin-top:4px;max-height:calc(var(--visual-viewport-height,100dvh) - 8px);overflow-y:auto}
+html[data-sully-short] body.ios-keyboard-open .beauty-confirm-card[open]{display:block}

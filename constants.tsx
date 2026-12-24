@@ -42,6 +42,7 @@ import {
   HouseLine,
   SquaresFour,
   Leaf,
+  Storefront,
 } from '@phosphor-icons/react';
 
 // SVG 图标库 - Phosphor Icons
@@ -87,6 +88,7 @@ export const Icons: Record<string, React.FC<{ className?: string }>> = {
   CharCreatorDev: ({ className }) => <Wrench className={className} weight="regular" />,
   WorldHome: ({ className }) => <HouseLine className={className} weight="regular" />,
   AppManager: ({ className }) => <SquaresFour className={className} weight="regular" />,
+  AppMarket: ({ className }) => <Storefront className={className} weight="regular" />,
   LifeRecord: ({ className }) => <Leaf className={className} weight="regular" />,
 };
 
@@ -136,6 +138,8 @@ export const INSTALLED_APPS: AppConfig[] = [
   { id: AppID.AppManager, name: '应用管理', icon: 'AppManager', color: 'slate' },
   { id: AppID.CharCreatorDev, name: '捏脸·开发', icon: 'CharCreatorDev', color: 'amber' }, // 仅开发模式显示（Launcher 过滤）
   { id: AppID.SpaceManager, name: '空间管家', icon: 'SpaceManager', color: 'violet' },
+  // App Store 构建不带自定义 App，应用市场也不出现（docs/ios-package.md）
+  ...(packageHas('customApps') ? [{ id: AppID.AppMarket, name: '应用市场', icon: 'AppMarket', color: 'blue' }] : []),
   // { id: AppID.QQBridge, name: 'QQ 桥', icon: 'QQBridge', color: 'sky' }, // Hidden temporarily
 ];
 
@@ -145,7 +149,7 @@ export const INSTALLED_APPS: AppConfig[] = [
  */
 export const isAppInPackage = (appId: AppID): boolean => {
   if (appId === AppID.XhsFreeRoam || appId === AppID.XhsStock) return packageHas('xiaohongshu');
-  if (appId === AppID.CustomApp) return packageHas('customApps');
+  if (appId === AppID.CustomApp || appId === AppID.AppMarket) return packageHas('customApps');
   return true;
 };
 
@@ -159,6 +163,13 @@ export const DEV_ONLY_APP_IDS: ReadonlySet<string> = new Set([AppID.CharCreatorD
 export const LAUNCHER_WIDGET_ALLOWED_APPS: readonly string[] = INSTALLED_APPS
   .filter(app => !DEV_ONLY_APP_IDS.has(app.id))
   .map(app => app.id);
+
+/**
+ * 别的构建有、这份构建不带的 App。模板可能是从那边分享来的：open 填了它们时照常收下、原样保留，在这份构建里点击不起作用，
+ * 不因为一项 open 让整份模板装不上。
+ */
+export const LAUNCHER_WIDGET_OMITTED_APPS: readonly string[] = [AppID.XhsFreeRoam, AppID.XhsStock, AppID.AppMarket]
+  .filter(id => !isAppInPackage(id));
 
 // 桌面上没有图标、但仍能从别处进去的 App。使用统计要靠这份补上中文名——
 // 只查 INSTALLED_APPS 的话这些 App 会被静默漏掉（比如「家园」是从小小窝进的）。

@@ -668,7 +668,7 @@ const DateSession: React.FC<DateSessionProps> = ({
             setVoiceFavoriteSaved(true);
             addToast('已收藏见面语音', 'success');
         } catch (error: any) {
-            addToast(error?.message || '收藏失败，请检查浏览器存储空间', 'error');
+            addToast(error?.message || '收藏失败，请检查存储空间', 'error');
         } finally {
             setVoiceFavoriteBusy(false);
         }
@@ -1073,7 +1073,7 @@ const DateSession: React.FC<DateSessionProps> = ({
 
     return (
         <div className={`h-full w-full relative bg-black overflow-hidden font-sans select-none ${decoratedReading ? 'meeting-reading' : ''}`} data-reading-preset={readingStyle.id} data-statusbar-tone={(isNovelMode && lightReading) || showSettings ? undefined : 'light'} onPointerDownCapture={() => { if (voiceEnabled && apiConfig.ttsProvider === 'elevenlabs') streamingVoice.prime(); }} onClick={handleScreenClick}><style>{readingCss}</style>
-            <div className="absolute inset-x-0 bottom-28 z-[105] pointer-events-auto">
+            <div className="sully-side-inset absolute inset-x-0 bottom-28 z-[105] pointer-events-auto">
                 <StreamingVoiceBar state={streamingVoice.state} onStop={stopDateStream} />
             </div>
             
@@ -1084,7 +1084,7 @@ const DateSession: React.FC<DateSessionProps> = ({
             ></div>
 
             {/* 菜单 / 输入上下叠在最右列，不压住阅读模式批量操作栏。 */}
-            <div className="absolute top-0 right-0 p-4 pt-12 z-[100] flex flex-col items-end gap-2 pointer-events-auto">
+            <div className="absolute top-0 right-0 p-4 pt-12 pr-[max(1rem,var(--safe-right,0px))] z-[100] flex flex-col items-end gap-2 pointer-events-auto short:max-h-full short:flex-row-reverse short:items-start short:pb-[max(0.5rem,var(--safe-bottom,0px))]">
                 <div className="flex items-start gap-3">
                     <div className="flex flex-col gap-2">
                         <button aria-label={showMenu ? '收起见面菜单' : '打开见面菜单'} onClick={(e) => { e.stopPropagation(); setShowMenu(prev => !prev); setShowVoiceLangPicker(false); }} className={`w-10 h-10 rounded-full flex items-center justify-center border transition-all shadow-lg active:scale-95 ${showMenu ? 'bg-white text-black border-white' : 'bg-black/30 backdrop-blur-md border-white/20 text-white hover:bg-white/20'}`}>
@@ -1111,7 +1111,7 @@ const DateSession: React.FC<DateSessionProps> = ({
                 </div>
 
                 {showMenu && (
-                    <div className="flex flex-col items-end gap-1.5 animate-fade-in" onClick={(e) => e.stopPropagation()}>
+                    <div className="flex flex-col items-end gap-1.5 animate-fade-in short:self-stretch short:overflow-y-auto short:overscroll-contain no-scrollbar short:[&>*]:shrink-0" onClick={(e) => e.stopPropagation()}>
                         {!isTyping && canReroll && (
                             <button onClick={() => { setShowMenu(false); setShowVoiceLangPicker(false); handleRerollClick(); }} className="h-9 px-3.5 rounded-full flex items-center gap-2 text-xs font-bold border shadow-lg active:scale-95 transition-all bg-black/40 backdrop-blur-md border-white/15 text-white hover:bg-white/20">
                                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
@@ -1196,7 +1196,7 @@ const DateSession: React.FC<DateSessionProps> = ({
 
             {/* 观测协议 OBSERVE — 立绘模式悬浮 HUD（左上角，独立查看可放大） */}
             {observeEnabled && !isNovelMode && hasObservation(observation) && (
-                <div className="absolute top-0 left-0 p-4 pt-12 z-[90] pointer-events-none">
+                <div className="absolute top-0 left-0 p-4 pt-12 pl-[max(1rem,var(--safe-left,0px))] z-[90] pointer-events-none short-kb:hidden">
                     <div className="pointer-events-auto">
                         <ObserveHUD observation={observation!} variant="hud" charName={char.name} config={char.dateObserve} />
                     </div>
@@ -1205,7 +1205,7 @@ const DateSession: React.FC<DateSessionProps> = ({
 
             {/* Novel Mode View */}
             {isNovelMode && (
-                <div ref={novelScrollRef} onScroll={onReadingScroll} style={{ overflowAnchor: 'none', paddingBottom: readingBottom }} className={`meeting-reading-page absolute inset-0 z-20 overflow-y-auto no-scrollbar pt-24 pb-32 px-8 mask-image-gradient overscroll-contain ${lightReading ? 'bg-[#faf8f5]' : 'bg-black/90 backdrop-blur-sm'}`} onClick={(e) => { e.stopPropagation(); if (showMenu) { setShowMenu(false); setShowVoiceLangPicker(false); return; } setShowInputBox(true); }}>
+                <div ref={novelScrollRef} onScroll={onReadingScroll} style={{ overflowAnchor: 'none', paddingBottom: readingBottom }} className={`meeting-reading-page absolute inset-0 z-20 overflow-y-auto no-scrollbar pt-24 pb-32 pl-[max(2rem,var(--safe-left,0px))] pr-[max(2rem,var(--safe-right,0px))] mask-image-gradient overscroll-contain ${lightReading ? 'bg-[#faf8f5]' : 'bg-black/90 backdrop-blur-sm'}`} onClick={(e) => { e.stopPropagation(); if (showMenu) { setShowMenu(false); setShowVoiceLangPicker(false); return; } setShowInputBox(true); }}>
                     <div ref={novelContentRef} className="min-h-full flex flex-col justify-end">
                         {voiceEnabled && apiConfig.ttsProvider === 'elevenlabs' && <button className="self-center mb-4 rounded-full border border-emerald-300/40 bg-white/90 px-4 py-2 text-xs text-emerald-800" onClick={event => {
                             event.stopPropagation(); stopDateStream();
@@ -1387,7 +1387,7 @@ const DateSession: React.FC<DateSessionProps> = ({
                     <div className="absolute inset-x-0 bottom-0 h-[90%] flex items-end justify-center pointer-events-none z-10 overflow-hidden">
                         {/* 没有立绘时回落到的是方形头像，按立绘铺满半屏会变成一张巨大的头像图；改成对话框上方的圆形头像 */}
                         {showAvatar && char.avatar && (
-                            <TokenImg value={char.avatar} hideOnError alt="" className="mb-64 w-36 h-36 rounded-full object-cover ring-4 ring-white/20 shadow-[0_10px_30px_rgba(0,0,0,0.5)]"
+                            <TokenImg value={char.avatar} hideOnError alt="" className="mb-64 w-36 h-36 short:mb-48 short:h-[calc(100%-13rem)] short:max-h-36 short:w-auto short:aspect-square short-kb:hidden rounded-full object-cover ring-4 ring-white/20 shadow-[0_10px_30px_rgba(0,0,0,0.5)]"
                                 style={{ transform: `translate(${spriteConfig.x}%, ${spriteConfig.y}%) scale(${spriteConfig.scale})` }} />
                         )}
                         {!avatarOnly && !spriteIsAvatarFallback && currentSprite && <TokenImg value={currentSprite} hideOnError onError={() => setSpriteFailed(true)} alt="" className="max-h-full max-w-full object-contain drop-shadow-[0_10px_20px_rgba(0,0,0,0.5)] transition-all duration-300 origin-bottom" style={{ filter: showInputBox ? 'brightness(1)' : (isTextAnimating ? 'brightness(1.05)' : 'brightness(1)'), transform: `translate(${spriteConfig.x}%, ${spriteConfig.y}%) scale(${isTextAnimating ? spriteConfig.scale * 1.02 : spriteConfig.scale})` }} />}

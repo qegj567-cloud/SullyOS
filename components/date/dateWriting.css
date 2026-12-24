@@ -41,3 +41,7 @@
 .date-style-panel:focus { outline: none; }
 .date-style-panel button:focus-visible, .date-writing button:focus-visible, .date-entry__style-trigger:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 @media (hover:hover) { .date-style-option:hover { background: #64748b10; } .date-style-overlay--dark .date-style-option:hover { background: #ffffff08; } }
+/* 横屏弹出键盘后把高度留给搜索框和结果 */
+:where(html[data-sully-short] body.ios-keyboard-open) .date-style-header, :where(html[data-sully-short] body.ios-keyboard-open) .date-style-footer { display: none; }
+:where(html[data-sully-short] body.ios-keyboard-open) .date-style-overlay { max-height: var(--visual-viewport-height, 100dvh); padding-block: 8px; }
+:where(html[data-sully-short] body.ios-keyboard-open) .date-style-panel { max-height: 100%; padding-top: 8px; }

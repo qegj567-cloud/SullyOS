@@ -60,10 +60,10 @@ const FAQ_DATA = [
         color: 'bg-violet-50 text-violet-700',
     },
     {
-        q: "1. 无法打开网页 / 白屏 / 点击无响应",
+        q: IS_IOS_PACKAGE ? "1. 白屏 / 点击无响应" : "1. 无法打开网页 / 白屏 / 点击无响应",
         supportAnswer: "先问整台小手机还是单个页面白屏、在哪个操作后发生；只凭白屏无法确认是网络还是界面加载问题。",
-        reason: "通常是网络连接不畅。",
-        solution: "需借助网络代理工具（俗称“梯子/魔法”）才能连接外网。\n如不了解相关概念，请自行搜索。\n此问题由网络不通引起，并非软件故障。",
+        reason: IS_IOS_PACKAGE ? "可能是某个页面加载出错，或当前网络无法连接对应的服务。" : "通常是网络连接不畅。",
+        solution: IS_IOS_PACKAGE ? "1. 完全退出 App 后重新打开。\n2. 若仅角色回复或图片无法加载，请检查网络连接后重试。\n3. 仍可复现时，请记录所在页面和操作步骤，按第 7 条反馈。" : "需借助网络代理工具（俗称“梯子/魔法”）才能连接外网。\n如不了解相关概念，请自行搜索。\n此问题由网络不通引起，并非软件故障。",
         icon: twemojiUrl('1fa84'),
         color: "bg-blue-50 text-blue-700"
     },
@@ -333,8 +333,8 @@ const FAQApp: React.FC = () => {
     return (
         <div className="h-full w-full bg-slate-50 flex flex-col font-light">
             {/* Header */}
-            <div className="bg-white/70 backdrop-blur-md border-b border-white/40 shrink-0 sticky top-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
-                <div className="flex items-center px-4 py-3">
+            <div className="sully-side-bleed bg-white/70 backdrop-blur-md border-b border-white/40 shrink-0 sticky top-0 z-10 short-kb:hidden" style={{ paddingTop: 'var(--chrome-top)' }}>
+                <div className="flex items-center px-4 py-3 short:py-0">
                     <div className="flex items-center gap-2 w-full">
                         <button onClick={handleBack} className="p-2 -ml-2 rounded-full hover:bg-black/5 active:scale-90 transition-transform">
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-6 h-6 text-slate-600">
@@ -348,8 +348,9 @@ const FAQApp: React.FC = () => {
 
             {/* Tab switcher (hidden when viewing a specific changelog) */}
             {!activeChangelog && (
-                <div className="shrink-0 bg-white/60 backdrop-blur-md border-b border-slate-200/60 px-4 py-2">
-                    <div className="inline-flex bg-slate-100 rounded-full p-1 gap-1">
+                // 横屏时叠进标题行右侧，省出一行；41px 是标题行的高度
+                <div className="sully-side-bleed shrink-0 bg-white/60 backdrop-blur-md border-b border-slate-200/60 px-4 py-2 short:relative short:z-20 short:-mt-[41px] short:flex short:h-[41px] short:items-center short:justify-end short:bg-transparent short:backdrop-blur-none short:pointer-events-none short-kb:!hidden">
+                    <div className="short:pointer-events-auto inline-flex bg-slate-100 rounded-full p-1 gap-1">
                         <button
                             onClick={() => { setTab('faq'); trackEvent('切换常见问题标签页', { tab: 'faq' }); }}
                             className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all ${

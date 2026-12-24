@@ -57,7 +57,7 @@ function needsPacking(value: any): boolean {
 }
 
 /** Expose the old ZIP as a user-space archive, keeping the shared validation and ID remapping path. */
-export async function importLegacyAsIndependentUser(data: FullBackupData, zip: any | null, hooks: Pick<ImportUserSpacesOptions, 'onBeforeWrite' | 'onRolledBack' | 'onDamagedAsset' | 'onProgress'> = {}) {
+export async function importLegacyAsIndependentUser(data: FullBackupData, zip: any | null, hooks: Pick<ImportUserSpacesOptions, 'onBeforeWrite' | 'onRolledBack' | 'onDamagedAsset' | 'onOutdatedCustomApps' | 'onProgress'> = {}) {
     if (data.collaborationBackupMode === 'media_only' || !Array.isArray(data.characters)) {
         throw new Error('独立用户迁入需要整合或文字备份，媒体补图包不包含完整存档');
     }

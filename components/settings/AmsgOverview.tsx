@@ -7,7 +7,7 @@ import { buildAmsgCapabilityRows, type AmsgCapabilityInput, type AmsgCapabilityR
 import { isAmsg2EnabledForChar } from '../../utils/amsg2Tasks';
 import { collectMcpFireServers } from '../../utils/mcpClient';
 import { ActiveMsgClient } from '../../utils/activeMsgClient';
-import { CLOUD_GEN_VISIBLE_PURPOSES, type CloudGenPurpose } from '../../utils/cloudGen/types';
+import { CLOUD_GEN_PURPOSES, CLOUD_GEN_SWITCHES, type CloudGenPurpose, type CloudGenSwitchKey } from '../../utils/cloudGen/types';
 import { resolveCloudGenFeatureSwitches, type CloudGenFeatureSwitches } from '../../utils/cloudGen/settings';
 import AmsgCloudGenSettings, { cloudGenSwitchId, SUB_ROW_CLASS, SUB_ROW_TITLE_CLASS } from './AmsgCloudGenSettings';
 import Switch from '../os/Switch';
@@ -29,9 +29,9 @@ type Props = {
   worker: AmsgCapabilityInput['worker'];
   push: AmsgCapabilityInput['push'];
   instantCapabilityBlocked: string;
-  /** 日程 / 人格模拟 / 梦境 / 见面的云端生成开关（ActiveMsg2GlobalConfig.cloudGen） */
+  /** 日程 / 人格模拟 / 梦境 / 见面 / 哔哔 / 查手机 / 记忆整理的云端生成开关（ActiveMsg2GlobalConfig.cloudGen） */
   cloudGen: ActiveMsg2GlobalConfig['cloudGen'];
-  onChangeCloudGen: (purpose: CloudGenPurpose, patch: Partial<CloudGenFeatureSwitches>) => void;
+  onChangeCloudGen: (key: CloudGenSwitchKey, patch: Partial<CloudGenFeatureSwitches>) => void;
   characters: CharacterProfile[];
   characterGroups: CharacterGroup[];
   onToggleEnabled: () => void;
@@ -57,29 +57,30 @@ export default function AmsgOverview({ connected, active, enabled, cronEnabled, 
     // 逐个问：第一次把 Worker 的答案取回来，后面几项读的是同一份，不会各发一次请求。
     (async () => {
       const entries: Array<[CloudGenPurpose, AmsgCapabilityInput['cloudGenSupport']]> = [];
-      for (const purpose of CLOUD_GEN_VISIBLE_PURPOSES) entries.push([purpose, await ActiveMsgClient.probeCloudGenSupportDetailed(purpose)]);
+      for (const purpose of CLOUD_GEN_PURPOSES) entries.push([purpose, await ActiveMsgClient.probeCloudGenSupportDetailed(purpose)]);
       return entries;
     })()
       .then(entries => { if (live) setCloudGenSupports(Object.fromEntries(entries)); })
       .catch(error => { console.warn('[AmsgOverview] 云端生成能力探测出错', error); if (live) setCloudGenSupports({}); });
     return () => { live = false; };
   }, [active, connected, enabled, worker]);
-  const cloudGenSwitches = CLOUD_GEN_VISIBLE_PURPOSES.map(purpose => ({ purpose, ...resolveCloudGenFeatureSwitches({ cloudGen }, purpose) }));
-  const cloudGenOn = cloudGenSwitches.filter(item => item.enabled).map(item => item.purpose);
+  const cloudGenSwitches = CLOUD_GEN_SWITCHES.map(row => ({ ...row, ...resolveCloudGenFeatureSwitches({ cloudGen }, row.key) }));
+  const cloudGenOn = cloudGenSwitches.filter(item => item.enabled);
   // 开着的功能里有一项 Worker 不认识，这一行就提示更新。
   const cloudGenSupport = cloudGenSupports
-    ? cloudGenOn.map(purpose => cloudGenSupports[purpose] ?? 'unknown').find(outcome => outcome !== 'supported') ?? 'supported'
+    ? cloudGenOn.flatMap(item => item.purposes).map(purpose => cloudGenSupports[purpose] ?? 'unknown').find(outcome => outcome !== 'supported') ?? 'supported'
     : 'checking';
   const cloudGenNotify = cloudGenSwitches.some(item => item.enabled && item.notify);
+  const cloudGenOnKeys = cloudGenOn.map(item => item.key);
   const capabilityRows = useMemo(() => buildAmsgCapabilityRows({
     enabled: connected && enabled, worker, push, cronPaused: cronEnabled === false, instantOn: instantEnabled, instantBlocked: instantCapabilityBlocked,
-    cloudGenOn, cloudGenNotify, cloudGenSupport,
+    cloudGenOn: cloudGenOnKeys, cloudGenNotify, cloudGenSupport,
     scheduleChars: characters.filter(isAmsg2EnabledForChar).length,
     awayChars: characters.filter(character => character.awayMessage?.enabled).length,
     dateChars: characters.filter(character => character.dateLeaveReminder?.enabled).length,
     mcpServers,
-    // cloudGenOn 每次渲染都是新数组，按内容比较。
-  }), [connected, enabled, worker, push, cronEnabled, instantEnabled, instantCapabilityBlocked, cloudGenOn.join(), cloudGenNotify, cloudGenSupport, characters, mcpServers]);
+    // cloudGenOnKeys 每次渲染都是新数组，按内容比较。
+  }), [connected, enabled, worker, push, cronEnabled, instantEnabled, instantCapabilityBlocked, cloudGenOnKeys.join(), cloudGenNotify, cloudGenSupport, characters, mcpServers]);
   const focusSwitch = (id: string) => {
     const target = document.getElementById(id);
     // 云端生成那几行的 id 在开关外面那层壳上
@@ -120,7 +121,7 @@ export default function AmsgOverview({ connected, active, enabled, cronEnabled, 
       {cronEnabled !== null && <p id={`${prefix}-cron-description`}>后台任务：到点发送主动消息、离开后消息和见面提醒。</p>}
       <details className="group">
         <summary className="-my-1 inline-flex min-h-[44px] cursor-pointer list-none items-center gap-1 font-semibold text-primary-text [&::-webkit-details-marker]:hidden">云端生成和主动消息有什么区别？<CaretRight size={14} aria-hidden="true" className="transition-transform group-open:rotate-90" /></summary>
-        <div className="space-y-2 pb-1"><p>主动消息是由 TA 定时联系你；云端生成是将私聊回复、日程、人格模拟、梦境、见面回复等原本在页面中生成的内容，改由你的后台生成。云端生成并非即时回复，模型等待时间与 API 费用不变。</p><p>云端生成属于 2.0，关闭 2.0 总开关后将一并暂停，恢复为本机生成。私聊的角色默认跟随此处的开关，可单独关闭；角色的主动消息开关独立设置。「完成时通知」决定日程、人格模拟、梦境、见面生成完成时是否发送通知，不开启时返回应用后也可查看。</p><p>如仅需云端生成、不希望收到主动消息，可关闭后台任务。暂停期间到点的消息不会发送；重新开启后仅补发延迟一小时以内的，更早的作废，不会集中补发。</p><p>全局暂停会保留连接和角色选择，恢复后继续沿用。</p></div>
+        <div className="space-y-2 pb-1"><p>主动消息是由 TA 定时联系你；云端生成是将私聊回复、日程、人格模拟、梦境、见面回复、哔哔动态、查手机内容，以及记忆整理等原本在页面中完成的工作，改由你的后台完成。云端生成并非即时回复，模型等待时间与 API 费用不变。</p><p>云端生成属于 2.0，关闭 2.0 总开关后将一并暂停，恢复为本机生成。私聊的角色默认跟随此处的开关，可单独关闭；角色的主动消息开关独立设置。「完成时通知」决定对应内容生成完成时是否发送通知，不开启时返回应用后也可查看。</p><p>如仅需云端生成、不希望收到主动消息，可关闭后台任务。暂停期间到点的消息不会发送；重新开启后仅补发延迟一小时以内的，更早的作废，不会集中补发。</p><p>全局暂停会保留连接和角色选择，恢复后继续沿用。</p></div>
       </details>
     </div>
     </div>

@@ -36,6 +36,9 @@
 .fishing-water-shell{background:#102e39}
 .fishing-water-main{padding:0;display:flex;flex-direction:column}
 .fishing-water-content{display:flex;flex-direction:column;flex:1;min-height:430px;width:100%;max-width:1000px;margin:0 auto;padding-bottom:var(--safe-bottom,0px)}
+/* 横屏时水面铺到屏幕边，工具栏和按钮留在刘海以内 */
+.fishing-water-main,.fishing-water{margin-inline:calc(-1*var(--safe-left,0px)) calc(-1*var(--safe-right,0px))}
+.fishing-water-content{padding-inline:var(--safe-left,0px) var(--safe-right,0px)}
 .fishing-game{display:flex;flex-direction:column;flex:1;min-height:360px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .fishing-game img,.fishing-game canvas{-webkit-touch-callout:none;-webkit-user-drag:none;user-select:none;-webkit-user-select:none}
 .fishing-game-toolbar{display:flex;align-items:center;gap:10px;min-height:54px;padding:5px 16px;color:#dce9df}
@@ -69,3 +72,11 @@
 @media(prefers-reduced-motion:no-preference) {
     .fish-art--vector.is-swimming .fish-vector-tail { transform-box:fill-box; transform-origin:right center; animation:fish-tail 1.7s ease-in-out infinite; }
 }
+
+/* 横过来的手机：水面不响应滚动手势，抛竿按钮要和水面同屏。 */
+html[data-sully-short] :is(.fishing-water-content,.fishing-game){flex:1 0 auto;min-height:0}
+html[data-sully-short] .fishing-game-toolbar{min-height:44px;padding-block:2px}
+html[data-sully-short] .fishing-water{min-height:138px}
+html[data-sully-short] .fishing-game-controls{padding-block:6px}
+html[data-sully-short] .fishing-catch{flex-direction:row;gap:14px}
+html[data-sully-short] .fishing-catch :is(.fish-art,.fish-relic){transform:scale(.72);margin-block:-24px}

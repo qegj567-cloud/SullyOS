@@ -222,21 +222,21 @@ export const ValentinePopup: React.FC<ValentinePopupProps> = ({ onView, onDismis
     return (
         <div className="fixed inset-0 z-[9998] flex items-center justify-center p-5 animate-fade-in">
             <div className="absolute inset-0 bg-black/50 backdrop-blur-md" />
-            <div className="relative w-full max-w-sm bg-white/95 backdrop-blur-xl rounded-[2.5rem] shadow-2xl border border-pink-200/50 overflow-hidden animate-slide-up">
+            <div className="relative w-full max-w-sm bg-white/95 backdrop-blur-xl rounded-[2.5rem] shadow-2xl border border-pink-200/50 overflow-hidden animate-slide-up short:!max-h-full short:!overflow-y-auto">
                 {/* 装饰性心形背景 */}
                 <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-bl from-pink-100/60 to-transparent rounded-bl-full pointer-events-none" />
                 <div className="absolute bottom-0 left-0 w-24 h-24 bg-gradient-to-tr from-red-50/40 to-transparent rounded-tr-full pointer-events-none" />
 
                 {/* Header */}
-                <div className="pt-8 pb-4 px-6 text-center relative">
-                    <div className="text-4xl mb-3 animate-bounce">💌</div>
+                <div className="pt-8 pb-4 short:pt-5 px-6 text-center relative">
+                    <div className="text-4xl mb-3 short:hidden animate-bounce">💌</div>
                     <h2 className="text-lg font-extrabold text-slate-800">Sully好像有话对你说？</h2>
                     <p className="text-[11px] text-pink-400 mt-1.5 font-medium">2026 Valentine's Day Special</p>
                     <p className="text-[10px] text-slate-400 mt-2 leading-relaxed">想听其他角色的心声？可以在桌面「特别时光」中找到</p>
                 </div>
 
                 {/* Buttons */}
-                <div className="px-6 pb-8 pt-2 space-y-3 relative">
+                <div className="px-6 pb-8 pt-2 short:pb-4 space-y-3 relative">
                     <button
                         onClick={onView}
                         className="w-full py-3.5 bg-gradient-to-r from-pink-500 to-rose-500 text-white font-bold rounded-2xl shadow-lg shadow-pink-200 active:scale-95 transition-transform text-sm flex items-center justify-center gap-2"
@@ -1575,7 +1575,7 @@ export const ChristmasReplayChoiceModal: React.FC<{
 }> = ({ charName, onReplay, onFresh, onCancel }) => (
     <div className="fixed inset-0 z-[9999] flex items-center justify-center p-5 animate-fade-in">
         <button type="button" aria-label="关闭" className="absolute inset-0 bg-black/65 backdrop-blur-sm" onClick={onCancel} />
-        <div className="relative w-full max-w-xs rounded-2xl p-6 shadow-2xl border border-slate-700/80 text-left" style={{ background: 'linear-gradient(175deg, #0d1525 0%, #152136 100%)', color: '#f3ece0' }}>
+        <div className="relative w-full max-w-xs rounded-2xl p-6 shadow-2xl border border-slate-700/80 text-left short:max-h-full short:overflow-y-auto" style={{ background: 'linear-gradient(175deg, #0d1525 0%, #152136 100%)', color: '#f3ece0' }}>
             <h3 className="text-lg font-semibold leading-snug" style={{ fontFamily: '"Noto Serif SC", "Songti SC", serif' }}>
                 今晚想去哪里？
             </h3>

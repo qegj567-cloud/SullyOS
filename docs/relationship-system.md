@@ -8,9 +8,15 @@
 查 A 的手机时，TA 通讯录里的人可能是神经链接里**真实存在的角色 B**，也可能是按人设虚构的 **NPC**。真角色之间能背着用户私下对话，且对话会在双方手机里保持一致。
 （AI 玩 AI / 智能体不在本系统内——那块单独做一个「智能体 App」。）
 
+## 虚构应用
+
+角色手机桌面上除了固定的几个 App，还能添加虚构应用：用户填名称、图标、颜色、生成指令和一种布局，内容由模型生成，不运行任何代码，存在 `phoneState.customApps`。界面和文档一律称「虚构应用」。
+
+「自定义 App」只指用户制作、经应用管理或应用市场安装、真正会运行代码的第三方小应用，见 [`custom-apps.md`](./custom-apps.md)。字段名 `customApps`、类型 `PhoneCustomApp` 和统计事件「安装自定义 App」指虚构应用，涉及旧数据和统计口径，保持这个名称。
+
 ## 生成保存
 
-外卖、购物、自定义 App 等单次生成，以及联系人扫描，统一使用 `DB.savePhoneGeneration`。基于数据库中的最新角色合并本次增量，将手机记录和对应私聊卡片放在同一事务中提交；提交成功后通过 `phone-generation-committed` 同步 OS 内存，再提示成功。离开查手机页面不取消保存，结果始终归属于发起生成的角色。角色已删除时拒绝保存；失败全部回滚，避免聊天已有新卡片但手机仍是旧记录。`sendToChat` 以提交时的设置为准；联系人备注、话题盒和生成期间新增的记录不能被旧快照覆盖。回归见 `utils/phoneGeneration.test.ts`。
+外卖、购物、虚构应用等单次生成，以及联系人扫描，统一使用 `DB.savePhoneGeneration`。基于数据库中的最新角色合并本次增量，将手机记录和对应私聊卡片放在同一事务中提交；提交成功后通过 `phone-generation-committed` 同步 OS 内存，再提示成功。离开查手机页面不取消保存，结果始终归属于发起生成的角色。角色已删除时拒绝保存；失败全部回滚，避免聊天已有新卡片但手机仍是旧记录。`sendToChat` 以提交时的设置为准；联系人备注、话题盒和生成期间新增的记录不能被旧快照覆盖。回归见 `utils/phoneGeneration.test.ts`。
 
 联系人对话和智能体会话要在已有原文后面续写，规则如下：
 
@@ -26,6 +32,18 @@
 
 单次生成没有解析出任何条目时按失败提示，不显示「已刷新 0 条」。回归见 `utils/checkPhoneGenerationSafety.test.ts`。
 
+### 云端生成
+
+主动消息 2.0 开着时，各 App 的「刷新数据」和「扫描通讯录」交给用户自己的 Worker 代跑，结果回到本机写库，机制见[云端生成](../plans/amsg2-expansion.md#代跑基建)。解析、甄别联系人和写库在 `utils/phoneAppGeneration.ts`，本机与落地函数（`utils/cloudGen/landers/checkPhone.ts`）共用。智能体、联系人对话、角色卡和后台总结仍在本机生成。
+
+- 记录编号由任务编号加序号组成，同一份结果落地两次也只有一份记录和卡片。
+- 结果晚到时，角色已删除、虚构应用已卸载、或这个 App 在等待期间另外刷新过的，丢弃。
+- 扫描通讯录随任务记下发请求那一刻的联系人（不含头像、备注和话题盒），落地时照本机的规则合并：期间删掉的不加回来，改过的不盖掉。
+- 同一位角色在云端一次只跑一份。另一个 App 正在云端生成时，这次在本机生成；在跑的就是这个 App（另一个标签页刚交的），接着等那一份，不重复付费；在哪一页停止，两页都停。
+- 页面关掉再打开，进查手机后各 App 里仍能看到生成中、可停止，失败的写明原因。
+
+回归见 `utils/checkPhoneCloudGen.test.ts`。
+
 ## 删除私聊卡片后的补同步
 
 记录详情和长按菜单均可「检查并补同步到私聊」，不因旧 `systemMessageId` 永久禁用。私聊卡片仍在时提示已存在；卡片已删时允许再次补发，没有终身次数限制。手动补发是显式操作，不受自动 `sendToChat` 开关限制。
@@ -36,7 +54,7 @@
 
 ## 数据模型（`types.ts`）
 
-自定义 App 内页顶部提供「编辑」入口，回填名称、图标、颜色、生成指令和布局。保存时保留原 App ID 与已生成记录，更新配置只影响后续生成，不自动重新生成旧记录。
+虚构应用内页顶部提供「编辑」入口，回填名称、图标、颜色、生成指令和布局。保存时保留原 App ID 与已生成记录，更新配置只影响后续生成，不自动重新生成旧记录。
 
 通讯录、完整聊天原文和话题盒都存在角色的 `phoneState` 中，随完整备份 / 文字备份的 `characters` 分片一起导出与恢复，与 `sendToChat` 开关无关。仅媒体备份不包含聊天文字。真实对话异步完成时，`applyRealConversationToPhoneState` 必须在 `updateCharacter` 的函数式回调里基于最新状态合并，避免覆盖生成期间新增的其他联系人和记录。回归见 `utils/phoneConversationBackup.test.ts`。
 
@@ -117,6 +135,7 @@ A 发起 / NPC 推进的 prompt 里给了一份**具体动机清单**（好奇�
 | `utils/relationshipChat.ts` | 纯函数（`normName`/`matchRealChar`/`upsertContact`/`clampAffinity`/`parseTranscript`/`serializeTurns`/`flipTranscript`/`appendLearned`/`topicText`）+ 对话引擎（`runRealConversation` 双 LLM / `runNpcConversation` 单 LLM / `summarizeConversation` 总结归档） |
 | `utils/relationshipChat.test.ts` | 纯函数单测 |
 | `apps/CheckPhone.tsx` | 通讯录 UI + 全部 handler + 落库/镜像 |
+| `utils/phoneAppGeneration.ts` | 刷新 App 数据、扫描通讯录：模型回复怎么变成记录和联系人，本机与云端共用 |
 | `types.ts` | `PhoneContact`（含 `note` / `learned` / `topicBox` / `archivedThru`）/ `ConvTopic` / `PhoneEvidence.contactId` / `phoneState.contacts` |
 
 ## UI 命名

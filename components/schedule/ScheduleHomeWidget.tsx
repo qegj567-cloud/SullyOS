@@ -519,7 +519,7 @@ export const ScheduleFullscreenViewer: React.FC<ScheduleFullscreenViewerProps> =
 
     return (
         <div
-            className="fixed inset-0 z-[200] flex flex-col animate-fade-in"
+            className="sully-side-inset fixed inset-0 z-[200] flex flex-col animate-fade-in"
             style={{
                 background: reducedBlur ? 'rgba(6, 8, 16, 0.92)' : 'rgba(6, 8, 16, 0.72)',
                 backdropFilter: reducedBlur ? undefined : 'blur(22px) saturate(1.2)',

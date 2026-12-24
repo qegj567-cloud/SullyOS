@@ -9,8 +9,10 @@ import {renderChatDecorationSample} from '../components/chat/ChatDecorationSampl
 import LuckinCard from '../components/chat/LuckinCard';
 import McdCard from '../components/chat/McdCard';
 import PetChatCard from '../components/desktopPet/PetChatCard';
+import Modal from '../components/os/Modal';
 import StickerDeliveryCard from '../components/desktopPet/StickerDeliveryCard';
-import {CHAT_ACTIONS,CHAT_CARD_KINDS,WHITEBOX_AI_PROMPT,WHITEBOX_SCOPE_REGEX,WHITEBOX_SCOPE_HINT,WHITEBOX_SELECTOR_GROUPS,describeChatClass} from './chatWhitebox';
+import {CHAT_ACTIONS,CHAT_CARD_KINDS,CHAT_DIALOGS,CHAT_DIALOG_ITEMS,CHAT_STRIPS,PILLS,SELECTION_ACTIONS,TOASTS,WHITEBOX_AI_PROMPT,WHITEBOX_SCOPE_REGEX,WHITEBOX_SCOPE_HINT,WHITEBOX_SELECTOR_GROUPS,describeChatClass} from './chatWhitebox';
+import {BEAUTY_VALUES_SNAPSHOT} from './beautyNamesSnapshot';
 import {validateScopedCss} from './scopedCss';
 import {validateDecoration,decorationPatches} from './chatDecoration';
 import {resolvePsycheAppearance} from './psycheAppearance';
@@ -19,7 +21,7 @@ import type {CharacterProfile,OSTheme} from '../types';
 const preset={format:'sullyos-chat-decoration',version:1,name:'完整白框',parts:{css:'.sully-psyche-card{color:rebeccapurple!important}',psyche:{styleId:'whisper',customCss:''}}};
 const listed=new Set(WHITEBOX_SELECTOR_GROUPS.flatMap(group=>[...group.selectors]).flatMap(selector=>selector.match(/\.[\w-]+/g)||[]).map(name=>name.slice(1)));
 // 稳定类名的前缀。契约票根和七夕卡沿用自己的前缀，双下划线属于名字的一部分
-const STABLE_NAME=/(?:^|[^\w.-])((?:sully-(?:chat|bubble|voice-bar|psyche|html|emoji|collaboration-file|schedule-change)|tc-chat-ticket|qixi-chat-card)(?:[-_][a-z_-]*[a-z])?)(?![\w-])/g;
+const STABLE_NAME=/(?:^|[^\w.-])((?:sully-(?:chat|bubble|voice-bar|psyche|html|emoji|collaboration-file|schedule-change|toast|pill)|tc-chat-ticket|qixi-chat-card)(?:[-_][a-z_-]*[a-z])?)(?![\w-])/g;
 /** 源码里写进 className 的稳定类名。先去掉注释，只在注释里提到的不算；前面带点的是样式里的选择器，也不算。 */
 const used=new Set(['components','apps'].flatMap(dir=>(readdirSync(dir,{recursive:true}) as string[]).filter(file=>file.endsWith('.tsx')).flatMap(file=>{
  const source=readFileSync(`${dir}/${file}`,'utf8');
@@ -96,6 +98,41 @@ describe('stable class names',()=>{
   expect([...new Set(found)].sort()).toEqual(Object.keys(CHAT_ACTIONS).sort());
   for(const id of Object.keys(CHAT_ACTIONS))expect(WHITEBOX_AI_PROMPT).toContain(id);
  });
+ it('registers every dialog, menu item, pill, strip and selection button used in the source',()=>{
+  const sources=['components','apps'].flatMap(dir=>(readdirSync(dir,{recursive:true}) as string[]).filter(file=>file.endsWith('.tsx')&&!file.includes('.test.')).map(file=>readFileSync(`${dir}/${file}`,'utf8')));
+  for(const [pattern,labels] of [
+   [/(?:data-chat-dialog|chatDialog)=["']([\w-]+)["']/g,CHAT_DIALOGS],[/data-chat-dialog-item=["']([\w-]+)["']/g,CHAT_DIALOG_ITEMS],[/data-pill=["']([\w-]+)["']/g,PILLS],
+   [/data-chat-strip=["']([\w-]+)["']/g,CHAT_STRIPS],[/data-selection-action=["']([\w-]+)["']/g,SELECTION_ACTIONS],
+  ] as const){
+   const used=new Set(sources.flatMap(source=>[...source.matchAll(pattern)].map(match=>match[1])));
+   expect([...used].sort(),String(pattern)).toEqual(Object.keys(labels).sort());
+   expect(new Set(Object.values(labels)).size,String(pattern)).toBe(Object.keys(labels).length);
+   for(const id of used)expect(WHITEBOX_AI_PROMPT,id).toContain(id);
+  }
+  // 浮动提示的标识就是提示类型，取值清单由 TOASTS 的类型约束和下面的快照钉住
+  expect(sources.filter(source=>source.includes('data-toast=')).flatMap(source=>source.match(/data-toast=\S+/g))).toEqual(['data-toast={toast.type}']);
+  expect(WHITEBOX_AI_PROMPT).toContain('data-toast 区分，可取 success 成功、error 失败、info 普通');
+  // 拼出来的标识核对不到，也进不了快照。公共 Modal 转交调用方的标识，不算
+  expect(sources.filter(source=>!source.includes('const Modal:')).join('\n')).not.toMatch(/(?:data-(?:chat-dialog(?:-item)?|pill|chat-strip|selection-action)|chatDialog)=\{/);
+  for(const [attribute,labels] of Object.entries({'data-chat-action':CHAT_ACTIONS,'data-chat-dialog':CHAT_DIALOGS,'data-chat-dialog-item':CHAT_DIALOG_ITEMS,'data-pill':PILLS,'data-chat-strip':CHAT_STRIPS,'data-selection-action':SELECTION_ACTIONS,'data-toast':TOASTS}))
+   expect(Object.keys(labels).sort(),`${attribute} 的取值不得改名或删除，新登记的须写进 beautyNamesSnapshot.ts`).toEqual([...BEAUTY_VALUES_SNAPSHOT[attribute]].sort());
+ });
+ it('passes a dialog id to every shared modal opened inside a chat',()=>{
+  // 群聊列表页不加载白框
+  const skipped=['创建群聊'];
+  const files=['apps/Chat.tsx','apps/GroupChat.tsx','components/voice/DialogueVoicePanel.tsx','components/os/CloudGenSheet.tsx',...(readdirSync('components/chat') as string[]).filter(file=>file.endsWith('.tsx')&&!file.includes('.test.')).map(file=>`components/chat/${file}`)];
+  const missing=files.flatMap(file=>readFileSync(file,'utf8').split(/<Modal(?=\s)/).slice(1)
+   .filter(rest=>!/^(?:[^>]|=>)*?\bchatDialog=/.test(rest)&&!skipped.some(title=>rest.slice(0,120).includes(title))).map(rest=>`${file}: ${rest.trim().slice(0,60)}`));
+  expect(missing).toEqual([]);
+ });
+ it('names shared modals only when a chat dialog id is passed',()=>{
+  const modal=(chatDialog?:keyof typeof CHAT_DIALOGS)=>renderToStaticMarkup(React.createElement(Modal,{isOpen:true,title:'标题',onClose:()=>{},footer:'底部',chatDialog,children:'内容'}));
+  const named=modal('settings');
+  for(const part of ['backdrop','header','title','close','body','footer'])expect(named).toContain(`sully-chat-dialog-${part}`);
+  expect(named.match(/data-chat-dialog="settings"/g)).toHaveLength(2);
+  expect(modal()).not.toMatch(/sully-chat|data-chat-dialog/);
+  expect(named.replace(/ sully-chat-dialog(?:-[a-z]+)?(?=[ "])| data-chat-dialog="settings"/g,'')).toBe(modal());
+ });
  it('names the parts inside every sample card, so no card needs nth-child',()=>{
   const chat=document.createElement('div');
   chat.innerHTML=renderChatDecorationSample(preset,'all').markup;
@@ -109,7 +146,7 @@ describe('stable class names',()=>{
    const kind=card.dataset.cardKind!,variant=card.dataset.cardVariant!;
    expect(CHAT_CARD_KINDS).toContain(kind);
    // 转账有自己的整套类名，HTML 卡片内容在 iframe 里
-   if(['transfer','html_card'].includes(kind))continue;
+   if(['transfer','html_card'].includes(kind)||variant==='christmas_event_card')continue;// 圣诞卡是整幅画面，只按子类型整体选中
    const key=kind==='score_card'&&variant?variant:kind;
    seen.add(key);
    expect(CARD_MUST_HAVE[key],`${key} 缺必有部件表`).toBeTruthy();
@@ -176,6 +213,7 @@ describe('complete whitebox contract',()=>{
   expect(WHITEBOX_AI_PROMPT).toContain('diary_card');
   expect(WHITEBOX_AI_PROMPT).toContain('其他 App 卡片仅在用户明确点名时增加样式');
   expect(WHITEBOX_AI_PROMPT).toContain('完整接口说明');
+  expect(WHITEBOX_AI_PROMPT).toContain('横屏展开面板或弹出键盘时应用会将该内边距清零');
  });
  it.each(CHAT_PREVIEW_SCENES.map(scene=>[scene.id,scene.label]))('renders real fixture %s (%s) without network or data writes',(id)=>{
   const fetchSpy=vi.spyOn(globalThis,'fetch').mockRejectedValue(Error('Preview must not fetch'));

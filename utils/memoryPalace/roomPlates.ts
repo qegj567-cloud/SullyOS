@@ -20,10 +20,15 @@ import { ContextBuilder } from '../context';
  */
 
 import { readMaintenanceSettings } from './maintenanceMode';
+import { isMemoryAddedAfter } from './memoryDate';
 import type { MemoryNode, PlateRoom, RoomPlate } from './types';
 import { PLATE_ROOMS, PLATE_TITLES } from './types';
 import { MemoryNodeDB, RoomPlateDB, loadOrCreatePlate, mutatePlate } from './db';
-import type { LightLLMConfig } from './pipeline';
+import { hasRunnableMemoryPalaceLlm, resolveMemoryPalaceLlm, type LightLLMConfig } from './pipeline';
+import { DB } from '../db';
+import { readStoredMemoryLightLlm } from '../apiSlots';
+import { clearCloudGenPending } from '../cloudGen/pending';
+import type { PlateQueueItem } from './roomPlateCloud';
 import { safeFetchJson } from '../safeApi';
 import { describeOutputLimit } from '../outputLimit';
 import { isStillBusy } from '../requestFailure';
@@ -52,6 +57,14 @@ export {
 export type { PlateLLMItem, PlateMaterial } from './roomPlateCore';
 import type { PlateLLMItem, PlateMaterial } from './roomPlateCore';
 import { isPlateRoom, mergePlateEntries } from './roomPlateCore';
+
+export interface PlateConsolidation {
+    updated: PlateRoom[];
+    /** 云端正有一份整理在跑、结果会晚点落地 */
+    cloudPending?: boolean;
+    /** 这一次没交：上一份还没回来 */
+    waiting?: boolean;
+}
 
 // ─── LLM 蒸馏调用 ─────────────────────────────────────
 
@@ -161,7 +174,7 @@ async function fallbackMergeSubmissions(
  * `preferCloud` 的那条路见 roomPlateCloud.ts：整理交给用户自己的 CF Worker 跑，
  * 页面关着也能跑完，结果晚点回来再合并落库。交不出去就原地退回本地跑。
  */
-async function consolidatePlates(
+async function consolidatePlatesUnlocked(
     charId: string,
     charName: string,
     userName: string,
@@ -174,7 +187,9 @@ async function consolidatePlates(
      * 回填按批记进度，传了它就把请求失败、回复无效、原料有改动都抛给调用方，由调用方留着这批重试。
      */
     beforeWrite?: () => Promise<boolean>,
-): Promise<{ updated: PlateRoom[]; cloudPending?: boolean }> {
+    /** 云端那一份还没回来时，这次整理按它排队（见 roomPlateCloud 的 PlateQueueItem） */
+    queueAs?: PlateQueueItem,
+): Promise<PlateConsolidation> {
     const rooms = materials.map(m => m.room);
     // 快照时刻要在**读之前**取。读完门牌之后还要拼身份上下文、过一遍能不能交云端那几道门
     // （其中一道要发请求）、把消化刚提交的候选先保底并进去，才轮到提交；这一段少则几百
@@ -201,7 +216,6 @@ async function consolidatePlates(
 
     let identityContext = '';
     try {
-        const { DB } = await import('../db');
         const chars = await DB.getAllCharacters();
         const profile = chars.find(c => c.id === charId);
         const up = await DB.getUserProfile();
@@ -210,9 +224,9 @@ async function consolidatePlates(
 
     if (preferCloud && !readMaintenanceSettings().enabled) {
         const cloud = await tryCloudConsolidation({
-            charId, charName, userName, identityContext, plates, materials, llmConfig, prioritySubmissions, snapshotAt,
+            charId, charName, userName, identityContext, plates, materials, llmConfig, prioritySubmissions, snapshotAt, queueAs,
         });
-        if (cloud.handled) return { updated: cloud.updated, cloudPending: cloud.pending };
+        if (cloud.handled) return { updated: cloud.updated, cloudPending: cloud.pending, waiting: cloud.waiting };
         // 交不出去（没配 worker / 副 API 缺字段 / 服务端答复了不行）→ 原地退回本地跑。
         // plates 可能已经被上面的送达保证并入过候选，本地这轮拿到的就是并入后的那份，
         // LLM 的完整新列表照常覆盖它。
@@ -269,6 +283,20 @@ async function consolidatePlates(
     return withRescued(updated);
 }
 
+const consolidating = new Map<string, Promise<unknown>>();
+
+/**
+ * 同一个角色的门牌整理一份一份来，从读快照到落库（或记下在飞记号）为止。压缩、消化、排队的那几条路各有各的锁，
+ * 撞在一起就是两份都拿旧快照：后写的把先写的淘汰掉，或者同时交出去两份。
+ */
+const consolidatePlates: typeof consolidatePlatesUnlocked = (charId, ...rest) => {
+    const run = () => consolidatePlatesUnlocked(charId, ...rest);
+    const turn = (consolidating.get(charId) ?? Promise.resolve()).then(run, run);
+    const tail = turn.catch(() => {}).then(() => { if (consolidating.get(charId) === tail) consolidating.delete(charId); });
+    consolidating.set(charId, tail);
+    return turn;
+};
+
 /**
  * 交云端这一轮的三种结局。
  *
@@ -284,7 +312,7 @@ type CloudConsolidationOutcome =
      * 「⚠️ 本次提交的候选未合并进门牌（整理未跑成或未被采纳）」——而它正在用户自己的
      * Worker 上好好跑着，几分钟后就落地。
      */
-    | { handled: true; updated: PlateRoom[]; pending: boolean }
+    | { handled: true; updated: PlateRoom[]; pending: boolean; /** 这次没交，上一份还没回来 */ waiting?: boolean }
     /** 交不出去，调用方退回本地跑。`rescued` 是送达保证当场并入的房间。 */
     | { handled: false; rescued: PlateRoom[] };
 
@@ -309,11 +337,12 @@ async function tryCloudConsolidation(args: {
     prioritySubmissions?: Partial<Record<PlateRoom, string[]>>;
     /** `plates` 是什么时候读的（epoch 毫秒），原样传给提交侧记进在飞记号。 */
     snapshotAt: number;
+    queueAs?: PlateQueueItem;
 }): Promise<CloudConsolidationOutcome> {
     // 动态 import：没开主动消息 2.0 的用户不该为这条路付首屏包体。
     // 只引这一个模块——「能不能交」那几道门也收在它里面（plateCloudGate），
     // 判定入口分散到两处的话，改一处漏一处就是「点了灯却走本地」那种查不出来的静默分流。
-    const { plateCloudGate, readPlateJobInFlight, submitPlateConsolidation } = await import('./roomPlateCloud');
+    const { enqueuePlateWork, plateCloudGate, readPlateJobInFlight, submitPlateConsolidation } = await import('./roomPlateCloud');
 
     const gate = await plateCloudGate({ charId: args.charId, lightLLM: args.llmConfig });
     if (gate === 'local') return { handled: false, rescued: [] };
@@ -327,7 +356,11 @@ async function tryCloudConsolidation(args: {
     // `pending: true` —— 云端确实有一份在跑，门牌等会儿就会动。报 false 的话，候选恰好
     // 都已经在门牌上（送达保证按文本去重、一条都没并进去）的那次消化，日志上会写成
     // 「整理未跑成」。
-    if (gate === 'skip') return { handled: true, updated: rescued, pending: true };
+    // 在飞那份只看过它交出去时的材料，这次的先排队，等它落地再交（roomPlateCloud 的排队那一节）。
+    if (gate === 'skip') {
+        if (args.queueAs) enqueuePlateWork(args.charId, args.queueAs);
+        return { handled: true, updated: rescued, pending: true, waiting: true };
+    }
 
     try {
         await submitPlateConsolidation({
@@ -339,6 +372,7 @@ async function tryCloudConsolidation(args: {
             materials: args.materials,
             lightLLM: args.llmConfig,
             snapshotAt: args.snapshotAt,
+            ...(args.queueAs?.kind === 'box' ? { boxSummaryId: args.queueAs.summaryId } : {}),
         });
         return { handled: true, updated: rescued, pending: true };
     } catch (e: any) {
@@ -367,14 +401,60 @@ export async function updatePlateFromBoxSummary(
     llmConfig: LightLLMConfig,
     charName: string,
     userName?: string,
-): Promise<void> {
-    if (!isPlateRoom(room)) return;
-    if (!summaryContent?.trim()) return;
-    await consolidatePlates(
+    /** 日常自动压缩出来的才给（总结节点的编号）：允许交云端，上一份没回来时排队。手动的留在本机。 */
+    summaryId?: string,
+): Promise<PlateConsolidation> {
+    if (!isPlateRoom(room)) return { updated: [] };
+    if (!summaryContent?.trim()) return { updated: [] };
+    return consolidatePlates(
         charId, charName, userName || '用户',
         [{ room, lines: [summaryContent.trim()] }],
-        llmConfig,
+        llmConfig, undefined, !!summaryId, undefined,
+        summaryId ? { kind: 'box', summaryId, charName, userName } : undefined,
     );
+}
+
+const draining = new Set<string>();
+
+/**
+ * 把排队的门牌整理接着做：一次交一份，等它落地再交下一份；交不上云端的在本机做完，接着做下一份。
+ * 云端结果落地后、日常整理开头各调一次。
+ */
+export async function drainPlateQueue(charId: string): Promise<void> {
+    const { readPlateJobInFlight, readPlateQueue, removePlateWork } = await import('./roomPlateCloud');
+    if (!readPlateQueue(charId).length || readPlateJobInFlight(charId) || draining.has(charId)) return;
+    draining.add(charId);
+    const run = async () => {
+        for (;;) {
+            const [item] = readPlateQueue(charId);
+            if (!item || readPlateJobInFlight(charId)) return;
+            const char = await DB.getCharacter(charId);
+            // 切到手动分步维护后门牌由用户自己推进，那一步是四块全量整理，盒子总结也在材料里
+            if (!char?.memoryPalaceEnabled || readMaintenanceSettings().enabled) return clearCloudGenPending('memory-plate', charId);
+            const llm = resolveMemoryPalaceLlm(readStoredMemoryLightLlm());
+            if (!hasRunnableMemoryPalaceLlm(llm)) return;
+            let outcome: PlateConsolidation = { updated: [] };
+            if (item.kind === 'all') {
+                // 候选在排队之前已经保底并进门牌，这里只当材料，不再并一次：期间用户删掉的不能又加回来
+                outcome = await consolidateAllPlates(charId, item.charName, item.userName, llm, item.extra, item.sinceTs, { alreadyMerged: true });
+            } else {
+                const summary = await MemoryNodeDB.getById(item.summaryId);
+                if (summary?.isBoxSummary) {
+                    outcome = await updatePlateFromBoxSummary(charId, summary.room, summary.content, llm, item.charName, item.userName, summary.id);
+                }
+            }
+            if (outcome.waiting) return; // 又撞上一份，留在队里
+            removePlateWork(charId, item);
+        }
+    };
+    try {
+        // draining 只在本页有效；开着几个标签页时按角色排队
+        await (typeof navigator !== 'undefined' && navigator.locks?.request
+            ? navigator.locks.request(`sully-memory-plate-queue:${charId}`, run)
+            : run());
+    } finally {
+        draining.delete(charId);
+    }
 }
 
 // ─── 触发点 2：认知消化 → 四块门牌全量整理 ───────────
@@ -396,11 +476,11 @@ export function pickMaterialLines(nodes: MemoryNode[], room: PlateRoom, sinceTs:
     const candidates = nodes.filter(n => n.room === room && !n.archived);
     const summaries = candidates.filter(n => n.isBoxSummary);
     const fresh = candidates
-        .filter(n => !n.isBoxSummary && n.createdAt > sinceTs)
+        .filter(n => !n.isBoxSummary && isMemoryAddedAfter(n, sinceTs))
         .sort((a, b) => b.createdAt - a.createdAt);
     const anchors = sinceTs > 0
         ? candidates
-            .filter(n => !n.isBoxSummary && n.createdAt <= sinceTs)
+            .filter(n => !n.isBoxSummary && !isMemoryAddedAfter(n, sinceTs))
             .sort((a, b) => b.importance - a.importance || b.createdAt - a.createdAt)
             .slice(0, MATERIAL_ANCHOR_CAP)
         : [];
@@ -426,7 +506,9 @@ export async function consolidateAllPlates(
     llmConfig: LightLLMConfig,
     extraMaterial?: Partial<Record<PlateRoom, string[]>>,
     sinceTs: number = 0,
-): Promise<{ updated: PlateRoom[]; cloudPending?: boolean }> {
+    /** extraMaterial 已经保底并进过门牌（排队后接着做的那种），整理失败时不用再并 */
+    { alreadyMerged = false }: { alreadyMerged?: boolean } = {},
+): Promise<PlateConsolidation> {
     const allNodes = await MemoryNodeDB.getByCharId(charId);
     const materials: PlateMaterial[] = PLATE_ROOMS.map(room => {
         const extra = (extraMaterial?.[room] || [])
@@ -440,12 +522,13 @@ export async function consolidateAllPlates(
     });
     // extraMaterial 同时作为 prioritySubmissions 传入：LLM 整理失败时机械兜底并入，不许蒸发。
     //
-    // 这个触发点走云端（配了主动消息 2.0 的话）：消化跑在一轮对话刚结束的时候，用户
-    // 大概率正准备切走，而四块门牌全量整理是这条链上最慢的一次调用。同一个角色同时只许
-    // 一份整理在飞（见 roomPlateCloud 的在飞记号），两份结果先后落地就是拿两份旧快照
-    // 互相盖。另外两个触发点留在本地——盒子压缩那个一轮里可能跑好几次、后一次要看到前
-    // 一次的结果；手动回填有进度条，批次之间也是串行依赖的。
-    return consolidatePlates(charId, charName, userName || '用户', materials, llmConfig, extraMaterial, true);
+    // 走云端（配了主动消息 2.0 的话）：消化跑在一轮对话刚结束的时候，用户大概率正准备切走，而四块门牌
+    // 全量整理是这条链上最慢的一次调用。同一个角色同时只许一份整理在飞（见 roomPlateCloud 的在飞记号），
+    // 两份结果先后落地就是拿两份旧快照互相盖，所以有在飞的时这一次排队等它。
+    // 手动的历史回填留在本机：有进度条，批次之间也是串行依赖的。
+    return consolidatePlates(charId, charName, userName || '用户', materials, llmConfig, alreadyMerged ? undefined : extraMaterial, true, undefined, {
+        kind: 'all', sinceTs, extra: extraMaterial, charName, userName,
+    });
 }
 
 // ─── 历史回填（Bootstrap — 老用户的门牌不能从零开始） ──

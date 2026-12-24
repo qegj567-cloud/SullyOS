@@ -11,11 +11,11 @@
 
 import type { Message } from '../../types';
 import { readStoredMemoryLightLlm } from '../apiSlots';
-import { listCloudGenPendingChars, clearCloudGenPending, readCloudGenPending, writeCloudGenPending } from '../cloudGen/pending';
-import { cancelCloudGenJob, getCloudGenJob, listCloudGenJobs } from '../cloudGen/registry';
+import { clearCloudGenPending, readCloudGenPending, writeCloudGenPending } from '../cloudGen/pending';
+import { getCloudGenJob, isCloudGenPendingSettled, markCloudGenPendingSettled } from '../cloudGen/registry';
 import type { CloudGenJobRecord, CloudGenResultInfo } from '../cloudGen/types';
 import { DB } from '../db';
-import { getVoiceTranscript } from '../messageFormat';
+import { getVoiceTranscript, isMessageSemanticallyRelevant } from '../messageFormat';
 import { persistAutoArchiveResult } from './autoArchive';
 import { memoryEditKey, MemoryNodeDB } from './db';
 import { extractionApiMeta, extractionFailureReport, parseExtractionResponse, type buildExtractionRequest } from './extraction';
@@ -31,7 +31,6 @@ import {
     storeExtractedMemories,
     type LightLLMConfig,
 } from './pipeline';
-import { loadRangeMessageContents } from './rangeMessagePage';
 import { fnv1a32Hex } from './trace';
 import type { MemoryNode } from './types';
 
@@ -155,7 +154,11 @@ async function settleLocked(charId: string): Promise<boolean> {
     const unlock = lockMemoryForTurnRevision(charId);
     if (!unlock) return false;
     try {
-        await storePending(charId, pending);
+        if (isCloudGenPendingSettled(pending.jobId)) clearCloudGenPending(PURPOSE, charId);
+        else {
+            await storePending(charId, pending);
+            markCloudGenPendingSettled(pending.jobId);
+        }
         return true;
     } catch (error) {
         const failures = (pending.failures ?? 0) + 1;
@@ -189,9 +192,10 @@ async function storePending(charId: string, { jobId, content, finishReason, resu
     // 水位正好停在这批末尾，可能是上次推进完水位就被打断，等解析出记忆 id 再认。
     const maybeStored = waterline === lastId;
     if (waterline !== context.waterline && !maybeStored) return discard('处理进度已变化');
-    const covered = new Set(messageIds);
-    const messages = (await loadRangeMessageContents(charId, messageIds[0], lastId)).filter(m => covered.has(m.id));
-    if (messages.length !== messageIds.length || messagesKeyOf(messages) !== context.messagesKey) return discard('原文已被删改');
+    // 整段重读：水位会越过这一整段，期间才有内容的（补上转写的语音）模型没看过，不能一起算处理过。
+    const messages = (await DB.getMessagesFromId(charId, context.waterline + 1)).messages
+        .filter(m => m.id <= lastId && isMessageSemanticallyRelevant(m));
+    if (messagesKeyOf(messages) !== context.messagesKey) return discard('原文有变化');
 
     const embeddingConfig = getEmbeddingConfig((char as { embeddingConfig?: unknown }).embeddingConfig);
     if (!embeddingConfig) throw new Error('未配置向量 API');
@@ -250,15 +254,6 @@ async function storePending(charId: string, { jobId, content, finishReason, resu
         charId, charName, memories,
         extraction.crossTimeLinks.filter(link => !goneIds.has(link.existingMemoryId)), eventBoxHints,
         extraction.corrections,
-        embeddingConfig, resolveMemoryPalaceLlm(readStoredMemoryLightLlm()), userName,
+        embeddingConfig, resolveMemoryPalaceLlm(readStoredMemoryLightLlm()), userName, true,
     );
 }
-
-/** 关掉这个角色的记忆宫殿、清空宫殿时：没入库的结果清掉，在飞的撤回。不给 charId 就是全部角色。 */
-export function dropCloudExtraction(charId?: string): void {
-    for (const id of charId ? [charId] : listCloudGenPendingChars(PURPOSE)) clearCloudGenPending(PURPOSE, id);
-    for (const job of listCloudGenJobs()) {
-        if (job.purpose === PURPOSE && (!charId || job.charId === charId)) void cancelCloudGenJob(job.jobId);
-    }
-}
-

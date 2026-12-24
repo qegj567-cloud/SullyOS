@@ -20,3 +20,17 @@
 [data-companion-frame='magazine'] [data-testid='companion-app-star-panel'] { bottom:calc(12% + var(--safe-bottom,0px) + .75rem) !important; color:var(--mag-ink) !important; background:rgba(244,239,230,.98) !important; border:2px solid var(--mag-ink) !important; border-radius:0 !important; clip-path:none !important; box-shadow:8px 8px 0 var(--mag-coral) !important; }[data-companion-frame='magazine'] [data-testid='companion-app-star-panel'] * { color:var(--mag-ink) !important; border-color:rgba(23,21,25,.2) !important; }[data-companion-frame='magazine'] [data-testid='companion-app-star-panel'] button > span:first-child { border-radius:0 !important; clip-path:none !important; }
 @keyframes mag-cover-drop { from { opacity:0; transform:translateY(-12px) } to { opacity:1; transform:translateY(0) } }@keyframes mag-cover-side { from { opacity:0; transform:translateX(10px) } to { opacity:1; transform:translateX(0) } }
 @media (prefers-reduced-motion:reduce) { .companion-magazine-chrome * { animation-duration:.01ms !important; transition-duration:.01ms !important; } }
+
+/* 横着的手机：左右避开刘海（底栏的底色仍铺满），底栏给最低高度，上面几块按顶部和底栏重新定位，互不重叠。 */
+html[data-sully-short] .companion-magazine-chrome{left:var(--safe-left,0px);right:var(--safe-right,0px)}
+html[data-sully-short] .mag-cover-nav{left:calc(-1*var(--safe-left,0px));right:calc(-1*var(--safe-right,0px));height:calc(56px + var(--safe-bottom,0px));padding-left:max(0px,var(--safe-left,0px));padding-right:max(0px,var(--safe-right,0px))}
+html[data-sully-short] .mag-cover-header{top:calc(var(--chrome-top,0px) + 6px);height:64px}
+html[data-sully-short] .mag-cover-meta{padding-bottom:4px}
+html[data-sully-short] .mag-cover-masthead{font-size:46px;top:20px}
+html[data-sully-short] .mag-cover-vertical{top:calc(var(--chrome-top,0px) + 78px);bottom:auto}
+html[data-sully-short] .mag-cover-vertical span{font-size:9px;letter-spacing:.08em;white-space:nowrap}
+html[data-sully-short] .mag-cover-tools{top:calc(var(--chrome-top,0px) + 80px);line-height:1.25}
+html[data-sully-short] .mag-cover-tools button{padding:6px 7px}
+html[data-sully-short] .mag-cover-feature{bottom:calc(72px + var(--safe-bottom,0px));width:min(48%,360px);padding:9px 13px}
+html[data-sully-short] .mag-cover-feature :is(strong,small){margin-top:3px}
+html[data-sully-short] :is(.mag-cover-vertical small,.mag-cover-caption,.mag-cover-code,.mag-cover-qr){display:none}

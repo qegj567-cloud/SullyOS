@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { settleTurns } from './testSettle';
 import React,{act} from 'react';
 import {createRoot,type Root} from 'react-dom/client';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
@@ -40,7 +41,7 @@ function Host({children}:{children:React.ReactNode}){
     open&&React.createElement(ElementPickOrigin.Provider,{key:round,value:{appId:AppID.Chat,characterId:'c1',close:()=>setOpen(false),onError:os.addToast}},children),
     React.createElement(ElementPickerSlot));
 }
-const settle=()=>act(async()=>{await new Promise(resolve=>setTimeout(resolve,40));});
+const settle=()=>act(async()=>{await settleTurns(40);});
 const render=async(editor:React.ReactNode)=>{await act(async()=>root.render(React.createElement(React.StrictMode,null,React.createElement(Host,null,editor))));await settle();};
 const press=async(scope:ParentNode,label:string)=>{const button=[...scope.querySelectorAll('button')].filter(item=>item.textContent===label).pop();expect(button,label).toBeTruthy();await act(async()=>button!.click());await settle();};
 const overlay=()=>document.querySelector('[role=dialog][aria-label="选择元素"]') as HTMLElement|null;

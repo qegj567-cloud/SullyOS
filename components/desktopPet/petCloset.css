@@ -67,3 +67,8 @@ dialog.pet-closet {
     .pet-closet footer { min-height:52px; padding-block:2px }
     .pet-closet footer img { width:50px; height:50px }
 }
+
+/* 横屏弹出键盘：贴着屏幕上沿、只到键盘为止，只留搜索框和结果 */
+html[data-sully-short] body.ios-keyboard-open dialog.pet-closet { margin-top:4px; height:auto; max-height:calc(var(--visual-viewport-height,100dvh) - 8px); overflow-y:auto }
+html[data-sully-short] body.ios-keyboard-open .pet-closet :is(header,footer) { display:none }
+html[data-sully-short] body.ios-keyboard-open .pet-closet>section { height:auto }

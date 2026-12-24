@@ -201,20 +201,20 @@ const CallSetupGuide: React.FC<CallSetupGuideProps> = ({
         aria-modal="true"
         aria-labelledby="call-setup-guide-title"
         tabIndex={-1}
-        className="relative max-h-[88%] w-full overflow-hidden rounded-t-[2.25rem] border-t outline-none"
+        className="sully-side-inset relative max-h-[88%] w-full overflow-hidden short:flex short:max-h-[96%] short:flex-col rounded-t-[2.25rem] border-t outline-none"
         style={{ color: ink, background: panel, borderColor: line, paddingBottom: 'max(1rem, var(--safe-bottom))' }}
         onClick={event => event.stopPropagation()}
       >
         <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-current opacity-15" />
 
-        <header className="px-5 pb-4 pt-4">
+        <header className="px-5 pb-4 pt-4 short:shrink-0 short:pb-2 short:pt-1">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <div className="text-[9px] font-semibold tracking-[0.28em]" style={{ color: muted }}>VIDEO LINK / PREPARATION</div>
-              <h2 id="call-setup-guide-title" className="mt-1.5 text-[23px] font-semibold leading-none">
+              <div className="text-[9px] font-semibold tracking-[0.28em] short:hidden" style={{ color: muted }}>VIDEO LINK / PREPARATION</div>
+              <h2 id="call-setup-guide-title" className="mt-1.5 text-[23px] font-semibold leading-none short:text-lg short:leading-none">
                 {step === 'model' ? '选择对方的视频形象。' : '选择你的入镜方式。'}
               </h2>
-              <p className="mt-2 text-[11px] leading-5" style={{ color: muted }}>
+              <p className="mt-2 text-[11px] leading-5 short:mt-1 short:leading-4" style={{ color: muted }}>
                 {step === 'model'
                   ? `动态模型、静态图片和见面立绘均可在此切换，桌面与视频通话共用同一选择。`
                   : '选择仅对本次通话生效，下次打开时恢复为关闭。'}
@@ -225,7 +225,7 @@ const CallSetupGuide: React.FC<CallSetupGuideProps> = ({
             </button>
           </div>
 
-          <div className="mt-5 grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-[9px] font-medium tracking-[0.12em]" style={{ color: muted }}>
+          <div className="mt-5 short:mt-2 grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-[9px] font-medium tracking-[0.12em]" style={{ color: muted }}>
             <button type="button" onClick={() => onStepChange('model')} className="flex items-center gap-2 text-left" style={{ color: step === 'model' ? accentColor : undefined }}>
               <span className="flex h-6 w-6 items-center justify-center rounded-full border" style={{ borderColor: step === 'model' ? accentColor : line }}>01</span> 对方形象
             </button>
@@ -236,7 +236,7 @@ const CallSetupGuide: React.FC<CallSetupGuideProps> = ({
           </div>
         </header>
 
-        <div className="max-h-[56vh] overflow-y-auto border-y no-scrollbar" style={{ borderColor: line }}>
+        <div className="max-h-[56vh] overflow-y-auto short:min-h-0 short:max-h-none short:flex-1 border-y no-scrollbar" style={{ borderColor: line }}>
           {step === 'model' ? (
             <CallAvatarOptions
               modelName={modelName} modelFormat={modelFormat} avatarSource={avatarSource}
@@ -277,7 +277,7 @@ const CallSetupGuide: React.FC<CallSetupGuideProps> = ({
           )}
         </div>
 
-        <footer className="grid grid-cols-[auto_1fr] gap-2.5 px-5 pt-4">
+        <footer className="grid grid-cols-[auto_1fr] gap-2.5 px-5 pt-4 short:shrink-0 short:pt-2">
           {step === 'camera' ? (
             <button type="button" onClick={() => onStepChange('model')} className="flex min-h-12 items-center justify-center gap-1.5 rounded-2xl border px-4 text-[12px] font-medium active:scale-[.98]" style={{ borderColor: line, color: muted }}>
               <ArrowLeft size={14} /> 模型

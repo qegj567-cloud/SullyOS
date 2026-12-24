@@ -124,13 +124,13 @@ export default function DateArtworkSettings({ char }: { char: CharacterProfile }
     };
     return <>
         <Section title="背景">
-            <button type="button" aria-label="更换见面背景" onClick={() => chooseImage({ kind: 'background' })} className="w-full aspect-video bg-slate-100 rounded-xl overflow-hidden relative border border-dashed border-slate-300 flex items-center justify-center">
+            <button type="button" aria-label="更换见面背景" onClick={() => chooseImage({ kind: 'background' })} className="w-full short:mx-auto short:max-w-sm aspect-video bg-slate-100 rounded-xl overflow-hidden relative border border-dashed border-slate-300 flex items-center justify-center">
                 {char.dateBackground ? <TokenImg value={char.dateBackground} className="w-full h-full object-cover" loading="lazy" /> : <span className="text-slate-500 text-xs">添加背景图片</span>}
                 {char.dateBackground && <span className="absolute bottom-2 right-2 rounded-lg bg-black/60 text-white text-xs px-3 py-2">更换图片</span>}
             </button>
         </Section>
         <Section title="入口背景">
-            <button type="button" aria-label="更换入口背景" onClick={() => chooseImage({ kind: 'entryBackground' })} className="w-full aspect-video bg-slate-100 rounded-xl overflow-hidden relative border border-dashed border-slate-300 flex items-center justify-center">
+            <button type="button" aria-label="更换入口背景" onClick={() => chooseImage({ kind: 'entryBackground' })} className="w-full short:mx-auto short:max-w-sm aspect-video bg-slate-100 rounded-xl overflow-hidden relative border border-dashed border-slate-300 flex items-center justify-center">
                 {char.dateEntryBackground ? <TokenImg value={char.dateEntryBackground} alt="" className="w-full h-full object-cover" loading="lazy" /> : <span className="text-slate-500 text-xs">默认雨夜 · 点击更换</span>}
                 {char.dateEntryBackground && <span className="absolute bottom-2 right-2 rounded-lg bg-black/60 text-white text-xs px-3 py-2">更换图片</span>}
             </button>

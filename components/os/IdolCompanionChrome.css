@@ -15,3 +15,17 @@
 @keyframes idol-header-in{from{opacity:0;transform:translateY(-12px)}to{opacity:1;transform:translateY(0)}}@keyframes idol-title-in{from{opacity:0;transform:translateX(-12px)}to{opacity:1;transform:translateX(0)}}@keyframes idol-tools-in{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:translateX(0)}}@keyframes idol-route-in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}@keyframes idol-live-pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.55;transform:scale(.72)}}@keyframes idol-stage-breathe{0%,100%{transform:translateY(0);box-shadow:0 0 0 2px rgba(255,111,145,.35),0 8px 24px rgba(255,83,130,.28)}50%{transform:translateY(-2px);box-shadow:0 0 0 4px rgba(255,111,145,.12),0 10px 30px rgba(255,83,130,.38)}}@keyframes idol-light-sweep{from{transform:rotate(-3deg) scaleX(.96)}to{transform:rotate(4deg) scaleX(1.04)}}
 @media(max-height:690px){.idol-stage-tools{top:23%;gap:.4rem}.idol-stage-tools button{min-height:52px;padding-top:.4rem;padding-bottom:.4rem}.idol-live-route{bottom:calc(17% + var(--safe-bottom,0px));padding-top:.52rem;padding-bottom:.56rem}.idol-live-caption{display:none}.idol-live-dock{height:calc(12.5% + var(--safe-bottom,0px))}}
 @media(prefers-reduced-motion:reduce){.companion-idol-chrome *,.idol-scene-backdrop::before{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
+/* 横着的手机：左右避开刘海（底栏的底色仍铺满），底栏给最低高度，上面几块按顶部和底栏重新定位，互不重叠。 */
+html[data-sully-short] .companion-idol-chrome{left:var(--safe-left,0px);right:var(--safe-right,0px)}
+html[data-sully-short] .idol-live-dock{left:calc(-1*var(--safe-left,0px));right:calc(-1*var(--safe-right,0px));height:calc(56px + var(--safe-bottom,0px));padding-left:max(2.5%,var(--safe-left,0px));padding-right:max(2.5%,var(--safe-right,0px))}
+html[data-sully-short] .idol-live-header{top:calc(var(--chrome-top,0px) + 6px)}
+html[data-sully-short] .idol-live-avatar{width:42px}
+html[data-sully-short] .idol-stage-title{top:calc(var(--chrome-top,0px) + 58px)}
+html[data-sully-short] .idol-stage-title strong{font-size:44px}
+html[data-sully-short] .idol-stage-tools{top:calc(var(--chrome-top,0px) + 56px);gap:7px}
+html[data-sully-short] .idol-live-route{bottom:calc(70px + var(--safe-bottom,0px));width:min(57%,380px)}
+html[data-sully-short] .idol-live-dock{grid-template-rows:minmax(0,1fr)}
+html[data-sully-short] .idol-live-dock button{gap:0;line-height:1.2}
+html[data-sully-short] .idol-live-dock button>span{width:30px}
+html[data-sully-short] .idol-live-dock .is-live>span{width:50px}

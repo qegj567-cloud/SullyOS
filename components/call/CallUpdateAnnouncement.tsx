@@ -37,7 +37,7 @@ const CallUpdateAnnouncement: React.FC<CallUpdateAnnouncementProps> = ({
     `}</style>
 
     <section
-      className="sully-stage-dark sully-call-update-panel relative w-full max-w-[20rem] overflow-hidden rounded-[1.8rem] border border-white/12 bg-[#120c22]/95 px-5 pb-5 pt-4 shadow-2xl"
+      className="sully-stage-dark sully-call-update-panel relative w-full max-w-[20rem] overflow-hidden short:max-h-full short:overflow-y-auto rounded-[1.8rem] border border-white/12 bg-[#120c22]/95 px-5 pb-5 pt-4 shadow-2xl"
       onClick={event => event.stopPropagation()}
     >
       <button

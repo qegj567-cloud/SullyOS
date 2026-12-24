@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { settleTurns } from './testSettle';
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
@@ -21,7 +22,7 @@ it('严格模式重跑副作用时试用控制条照常打开', async () => {
         return active ? React.createElement(ChatTrialControls, { onReturn: () => {}, onUse: async () => {}, onScroll: () => {} }) : null;
     };
     const host = document.body.appendChild(document.createElement('div')), root = createRoot(host);
-    const settle = () => new Promise(resolve => setTimeout(resolve, 50));
+    const settle = () => settleTurns(50);
     try {
         // 不用 act：它会改变副作用的先后，重现不了浏览器里的情况
         root.render(React.createElement(React.StrictMode, null, React.createElement(App)));

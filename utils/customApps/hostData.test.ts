@@ -206,7 +206,7 @@ describe('请求本身', () => {
   });
 
   it('用途名冒充内置前缀也不会被本机生成统计认成查手机', async () => {
-    await host().generate(request({ purpose: { id: 'x', label: '生成自定义应用·微信', trigger: 'user' } }));
+    await host().generate(request({ purpose: { id: 'x', label: '生成虚构应用·微信', trigger: 'user' } }));
     const meta = mocks.safeFetchJson.mock.calls[0][4];
     expect(localGenPurposeLabel(meta.purpose)).not.toBe('查手机');
   });

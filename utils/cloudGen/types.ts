@@ -7,6 +7,7 @@
  * landed / failed，等界面收走。
  */
 
+import type { AppID } from '../../types';
 import type { ApiCallMeta } from '../apiCallLog';
 import type { LlmApiType } from '../llmEndpoint';
 import { CLOUD_GEN_PURPOSES, isInteractiveCloudGenPurpose, type CloudGenPurpose } from '../amsgCloudGenJob';
@@ -22,21 +23,24 @@ export const CLOUD_GEN_DONE_KEY = 'amsg2_cloud_gen_done_v1';
 export const CLOUD_GEN_HINT_OFF_KEY = 'amsg2_cloud_gen_hint_off_v1';
 /** 已落地、还没被用户打开的结果（如还没看的梦），按功能 + 角色各一份（见 pending.ts）。 */
 export const CLOUD_GEN_PENDING_PREFIX = 'amsg2_cloud_gen_pending_v1:';
+/** 门牌整理的在飞记号和已落地底账，按角色各一份（见 memoryPalace/roomPlateCloud.ts）。 */
+export const PLATE_JOB_INFLIGHT_PREFIX = 'mp_plateJobInFlight_';
+export const PLATE_JOB_DONE_PREFIX = 'mp_plateJobDone_';
 
 /**
- * 这是不是代跑的本机键。它们描述的是这台设备上在飞或刚落地的任务、这台设备上的提醒偏好，不进备份。
+ * 这是不是代跑（含门牌整理）的本机键。它们描述的是这台设备上在飞或刚落地的任务、这台设备上的提醒偏好，不进备份。
  */
 export const isCloudGenStorageKey = (key: string): boolean =>
   key === CLOUD_GEN_JOBS_KEY || key === CLOUD_GEN_DONE_KEY || key === CLOUD_GEN_HINT_OFF_KEY
-  || key.startsWith(CLOUD_GEN_PENDING_PREFIX);
+  || key.startsWith(CLOUD_GEN_PENDING_PREFIX) || key.startsWith(PLATE_JOB_INFLIGHT_PREFIX) || key.startsWith(PLATE_JOB_DONE_PREFIX);
 
 export interface CloudGenPurposeMeta {
-  label: '日程' | '人格模拟' | '梦境' | '见面' | '记忆提取';
+  label: '日程' | '人格模拟' | '梦境' | '见面' | '记忆提取' | '记忆压缩' | '记忆消化' | '哔哔' | '哔哔接话' | '查手机';
   /** 「完成时通知」的默认值。用户主动发起的默认通知，自动触发的（日程）默认不通知。 */
   defaultNotify: boolean;
-  /** 用户在原处等结果：不弹顶部小条，前台拉账本更勤。名单在 amsgCloudGenJob.ts，Worker 也用。 */
+  /** 用户停在对话里等下一句：不弹顶部小条。名单在 amsgCloudGenJob.ts，Worker 也用。 */
   interactive?: true;
-  /** 后台整理，用户不在场：不进设置清单、不通知、不弹小条，只跟随 2.0 总开关。 */
+  /** 后台整理，用户不在场：不通知、不弹小条，几种用途在设置里合用「记忆整理」一个开关。 */
   silent?: true;
 }
 
@@ -46,6 +50,11 @@ const PURPOSE_META: Record<CloudGenPurpose, Omit<CloudGenPurposeMeta, 'interacti
   dream: { label: '梦境', defaultNotify: true },
   date: { label: '见面', defaultNotify: true },
   'memory-extract': { label: '记忆提取', defaultNotify: false, silent: true },
+  'memory-compress': { label: '记忆压缩', defaultNotify: false, silent: true },
+  'memory-digest': { label: '记忆消化', defaultNotify: false, silent: true },
+  'friend-feed': { label: '哔哔', defaultNotify: true },
+  'friend-reply': { label: '哔哔接话', defaultNotify: true },
+  'check-phone': { label: '查手机', defaultNotify: true },
 };
 
 /** 每个功能的名字、通知默认值和性质。「云端生成」开关一律默认开。 */
@@ -53,8 +62,25 @@ export const CLOUD_GEN_PURPOSE_META = Object.fromEntries(CLOUD_GEN_PURPOSES.map(
   purpose, { ...PURPOSE_META[purpose], ...(isInteractiveCloudGenPurpose(purpose) ? { interactive: true } : {}) },
 ])) as Record<CloudGenPurpose, CloudGenPurposeMeta>;
 
-/** 用户在设置里看得到、能单独开关的功能。 */
-export const CLOUD_GEN_VISIBLE_PURPOSES = CLOUD_GEN_PURPOSES.filter((purpose) => !CLOUD_GEN_PURPOSE_META[purpose].silent);
+/** 「记忆整理」开关的键：管所有后台整理用途，以及不走代跑的门牌整理（memoryPalace/roomPlateCloud.ts）。 */
+export const MEMORY_CLOUD_GEN_SWITCH = 'memory';
+export type CloudGenSwitchKey = CloudGenPurpose | typeof MEMORY_CLOUD_GEN_SWITCH;
+
+export interface CloudGenSwitchRow {
+  key: CloudGenSwitchKey;
+  label: string;
+  /** 这个开关管的用途。问 Worker 支不支持时逐个问。 */
+  purposes: readonly CloudGenPurpose[];
+  /** 没有「完成时通知」，也没有顶部小条可恢复。 */
+  silent?: true;
+}
+
+/** 设置里「云端生成」的各行，每个用途都归其中一行管。记忆的几种用途对用户是同一件事，合成一行。 */
+export const CLOUD_GEN_SWITCHES: readonly CloudGenSwitchRow[] = [
+  ...CLOUD_GEN_PURPOSES.filter((purpose) => !CLOUD_GEN_PURPOSE_META[purpose].silent)
+    .map((purpose) => ({ key: purpose, label: CLOUD_GEN_PURPOSE_META[purpose].label, purposes: [purpose] })),
+  { key: MEMORY_CLOUD_GEN_SWITCH, label: '记忆整理', purposes: CLOUD_GEN_PURPOSES.filter((purpose) => CLOUD_GEN_PURPOSE_META[purpose].silent), silent: true },
+];
 
 /** 在飞登记表里的一条。持久化在 localStorage，关掉页面重开还在。 */
 export interface CloudGenJobRecord {
@@ -73,9 +99,13 @@ export interface CloudGenJobRecord {
    * 上传那几秒里切走照样会断；答复丢了、不知道交没交上的那种也不写，免得叫用户放心离开。
    */
   acceptedAt?: number;
+  /** 交任务的请求断了、没等到答复的时刻。任务建没建成不知道，过一会儿去点名。 */
+  unansweredAt?: number;
   /** 在飞期间页面进过后台（只用于埋点的「期间离开过」，见 registry.ts 的 cloudGenJobLeftPage）。 */
   leftPage?: boolean;
   status: 'running' | 'landed' | 'failed';
+  /** 结论已经在原处看过：不再弹「已完成」，重开页面也不再提。记录留着，别的标签页可能还在等它。 */
+  seen?: true;
   error?: { code: string; message: string };
   /** 完成时有没有发通知（这个功能的「完成时通知」开关）。 */
   notify: boolean;
@@ -127,8 +157,10 @@ export interface CloudGenLander {
   ): Promise<'landed' | 'discarded' | { failed: { code: string; message: string } }>;
   /** 云端明确失败时调用（登记表已标成 failed）。可选。 */
   onFailed?(record: CloudGenJobRecord, error: { code: string; message: string }): Promise<void>;
+  /** 停止一份在跑的之后调用（登记表里已没有它）：还回它在本机占着的东西。可选。 */
+  onStopped?(record: CloudGenJobRecord): Promise<void>;
   /** 用户点「进入」时跳到对应界面。可选。 */
-  open?(record: CloudGenJobRecord): void;
+  open?(record: CloudGenJobRecord, openApp: (appId: AppID) => void): void;
   /** 登记表里查不到的结果要不要也交给 land。默认不要，直接销账。 */
   acceptsOrphanResults?: boolean;
 }
@@ -171,10 +203,14 @@ export interface CloudGenSubmitInput {
  *   content-too-large   带图的请求超过体积上限（与即时对话同值，见 amsgChatBlobs.ts）
  *   submit-failed       交任务时确定失败（服务端拒了、上传输入失败、图片查缺或补传失败）
  *   kick-failed         任务建了但没能立刻开跑，已撤回
+ *   occupied            同一角色同一功能的另一件事正在云端跑（查手机同时刷两个 App），这件先在本机做（见 run.ts）
  */
 export type CloudGenLocalReason =
   | 'no-credentials' | 'amsg2-off' | 'feature-off' | 'worker-unsupported' | 'worker-unreachable'
-  | 'unsupported-content' | 'content-too-large' | 'submit-failed' | 'kick-failed';
+  | 'unsupported-content' | 'content-too-large' | 'submit-failed' | 'kick-failed' | 'occupied';
+
+/** 结果没送回来，不是模型那头的错（amsg2-off 是用户自己关了 2.0）。后台整理遇到这几种只记日志，不点亮「查看报错」。 */
+export const CLOUD_GEN_DELIVERY_FAILURES: ReadonlySet<string> = new Set(['lost', 'attachment-missing', 'input-missing', 'amsg2-off']);
 
 export type CloudGenSubmitOutcome =
   | { route: 'cloud'; jobId: string }

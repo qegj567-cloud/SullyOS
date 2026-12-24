@@ -301,11 +301,11 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
   - 主库和协同库之外的独立库不进备份。音乐 App 的本地曲库 `sully-local-music` 放的是用户导入的音频文件，可以重新导入，放进备份会让体积膨胀几百 MB，所以单独建库、不进备份，见 [`local-music.md`](./local-music.md)。
 - **本地设置**：多用户格式把每个空间自己的设置键和各空间共用的设置键全部带上，只排除 `privateLocalExcluded` 登记的键：设备状态（推送令牌、时钟水位、进度标记等）和隐私（定位等）。仅媒体模式只带外观相关的几个前缀。凭据按「带走后端连接」和「带走 API 密钥」两个偏好处理，见「API 密钥」。`userSpaceExportStreaming.test.ts` 钉住：没登记的新键进包，排除名单里的键不进。下面逐条记着排除或特殊处理的键：
   - 悬浮球外观 `sully_navigation_ball_appearance_v1` 是按用户空间隔离的设备设置。颜色和本机图片缩略图不进本地设置镜像、文字包、媒体包、整合包或云备份。恢复保留本机外观，迁入独立用户使用默认外观。开关、位置和槽位的备份规则保持原样。
-  - 这次改造新增的本机状态键 `sullyos_notice_restore_damaged_assets_v1`（恢复时跳过的坏图清单，重启后提示一次就清掉）属于设备状态。
+  - 这次改造新增的本机状态键 `sullyos_notice_restore_damaged_assets_v1`（恢复时跳过的坏图清单，和因为应用版本过旧没有恢复的自定义 App 名字，重启后提示一次就清掉）属于设备状态。
   - 导出中断留痕 `sullyos_notice_export_progress_v1`（见第四期）属于设备状态：它描述的是这台设备上一次没走完的导出。
   - 主动消息 2.0 救援模式警告的本机副本 `amsg2_rescue_alert_v1`（Worker 报过的救援留痕和已确认记录，见 `utils/amsgRescueAlert.ts`）属于设备状态：恢复到新设备后，新设备会自己去问 Worker；跟着备份走反而会把旧设备的「已确认」带过去，让新设备少弹一次警告。
   - 主动消息任务行的写入留底 `sullyos_notice_amsg_task_refresh_v1`（上次写成功的内容和云端更新时刻，不含 API Key，见 `utils/amsgTaskRefreshMarks.ts`）属于设备状态：它只说明这台设备写过什么，没有它只是启动时多写一遍任务行。`sullyos_notice_` 前缀让各用户空间共用，多用户导出由 `privateLocalExcluded` 排除，`userSpaceExportStreaming.test.ts` 钉住。
-  - 云端生成的在飞登记表 `amsg2_cloud_gen_jobs_v1` 和已落地底账 `amsg2_cloud_gen_done_v1`（见 `utils/cloudGen/registry.ts`）属于设备状态：它们描述的是这台设备交出去、还没收尾的任务，恢复到新设备上只会挡住新任务或让结果对不上号。已收到、还没处理完的结果 `amsg2_cloud_gen_pending_v1:<用途>:<角色 id>`（还没看的梦、还没入库的记忆提取正文，见 `utils/cloudGen/pending.ts`）和「本功能不再提醒」的偏好 `amsg2_cloud_gen_hint_off_v1` 同样算设备状态；没入库的提取丢了，恢复后会从备份里的水位线重新提取。现在由 `userSpaceBackup.ts` 的 `privateLocalExcluded` 排除，`userSpaceExportStreaming.test.ts` 钉住。
+  - 云端生成的在飞登记表 `amsg2_cloud_gen_jobs_v1` 和已落地底账 `amsg2_cloud_gen_done_v1`（见 `utils/cloudGen/registry.ts`）属于设备状态：它们描述的是这台设备交出去、还没收尾的任务，恢复到新设备上只会挡住新任务或让结果对不上号。已收到、还没处理完的结果 `amsg2_cloud_gen_pending_v1:<用途>:<角色 id>`（还没看的梦、还没入库的记忆提取正文、还没落库的事件压缩和认知消化结果、排队的事件盒，以及 `memory-plate` 那一格排队的门牌整理，见 `utils/cloudGen/pending.ts`）、门牌整理按角色存的在飞记号 `mp_plateJobInFlight_<角色 id>` 和已落地底账 `mp_plateJobDone_<角色 id>`（见 `utils/memoryPalace/roomPlateCloud.ts`）和「本功能不再提醒」的偏好 `amsg2_cloud_gen_hint_off_v1` 同样算设备状态；没入库的提取丢了，恢复后会从备份里的水位线重新提取；没落库的压缩和消化丢了，盒子和记忆还是原样，下次再整理。现在由 `userSpaceBackup.ts` 的 `privateLocalExcluded` 排除，也不随迁入独立用户带走（记号里是原角色的任务编号，带过去之后删新角色会撤掉原角色的任务）；键名由 `cloudGen/types.ts` 的 `isCloudGenStorageKey` 统一认，`userSpaceExportStreaming.test.ts` 钉住。
   - 本机生成的在飞标记 `sullyos_notice_local_gen_inflight_v1`（页面进后台时还没回来的本机模型请求的用途，下次启动补报使用统计后清掉，见 `utils/localGenInterruption.ts`）属于设备状态：它只对这台设备上一次页面生命有意义。`sullyos_notice_` 前缀让它成为各用户空间共用的键，重开后进哪个空间都读得到、不随迁入独立用户带走；多用户导出由 `privateLocalExcluded` 排除，单用户导出本来就只带白名单。`localGenInterruption.test.ts` 钉住这三点。
   - 使用统计告知弹窗的状态 `sullyos_notice_analytics_v1`（见 `utils/analytics.ts`）属于设备状态：它记的是这台设备弹没弹过，带到另一台设备会让那边不告知就开始上报。`analytics.test.ts` 钉住。
   - 调试面板换假模型前的 API 备份 `sullyos_dev_fake_llm_v1`（见 [`fake-llm.md`](./fake-llm.md)）属于设备状态：里面是真 Key，只对这台设备上那次切换有意义。
@@ -319,7 +319,8 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
   - iOS 自动备份的设置和状态 `sullyos_auto_backup_v1`（见 [`auto-backup.md`](./auto-backup.md)）属于设备状态：各用户空间共用，多用户导出由 `privateLocalExcluded` 排除；它记的是这台设备文件夹里的备份，带到别的设备上对不上。`autoBackupState.test.ts` 钉住。
   - 自定义 App 调模型的每日计数 `sullyos_notice_custom_app_model_usage_v1`（见 `utils/customApps/modelUsage.ts`）属于设备状态：它记的是这台设备今天每个 App 调了几次，换一天作废，带到别的设备上没有意义。前缀和排除方式同上，`utils/customApps/modelUsage.test.ts` 钉住。
   - 自定义 App 本机存的审核名单 `sullyos_notice_custom_app_review_list_v1` 和撤销提示上确认过的指纹 `sullyos_notice_custom_app_revoke_ack_v1`（见 `utils/customApps/reviewList.ts` 和 [`custom-apps.md`](./custom-apps.md) 的「审核」）属于设备状态：名单下次拉取就有；确认过的撤销恢复到别的设备后再弹一次可以接受。前缀和排除方式同上，`privateLocalExcluded` 里写的是字面量（不为两个键名把带着 iOS 包判断的模块牵进备份模块），`utils/customApps/reviewList.test.ts` 核对两边一致。
-  - 自定义 App「浏览 App」本机存的目录 `sullyos_notice_custom_app_catalog_v1`（见 `utils/customApps/catalog.ts`）属于设备状态：断网时让浏览页有东西可看，下次拉取就有。前缀和排除方式同上（`privateLocalExcluded` 里写字面量），`utils/customApps/catalog.test.ts` 核对。
+  - 应用市场本机存的目录 `sullyos_notice_custom_app_catalog_v1`（见 `utils/customApps/catalog.ts`）属于设备状态：断网时让应用市场有东西可看，下次拉取就有。前缀和排除方式同上（`privateLocalExcluded` 里写字面量），`utils/customApps/catalog.test.ts` 核对。
+  - 应用内送审的登录凭证 `sullyos_notice_custom_app_submit_session_v1`（见 `utils/customApps/submit.ts` 和 [`custom-apps.md`](./custom-apps.md) 的「在应用里送审」）属于设备状态：它等同密码，7 天过期，换设备重新登录即可。前缀和排除方式同上，`utils/customApps/submit.test.ts` 核对。
   - 主库打开登记 `sullyos_notice_db_known_v1` 和待提示的清空记录 `sullyos_notice_db_loss_v1`（见「主库被清空重建时的提示」）属于设备状态：它们描述的是这台设备上的库存在过没有，带到别的设备会把那边的新库误判成被清空。前缀和排除方式同上，`databaseHealth.test.ts` 钉住。
 - **单空间导出仍按清单**：只有一个用户空间时，导出走 `OSContext.tsx` 里的旧格式。表按 `allStores` 清单带；设置键按 `FullBackupData` 里一个个具名字段带，外加 `sullyos_` 开头、不在排除名单里的键。这条路径上新加的表和键不会自动进包，要同时登记进导出清单和 `db.ts` 的 `importFullData`。第三期统一导出格式后它退役，口径随之一致。
 

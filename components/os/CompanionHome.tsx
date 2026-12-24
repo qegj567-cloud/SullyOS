@@ -2177,7 +2177,8 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
           transform:none;
           box-shadow:none;
         }
-        @media (orientation:landscape) and (min-width:720px) {
+        /* 高度条件把横着的手机排除在外（上限同 utils/iosStandalone.ts 的 SHORT_SCREEN_MAX_HEIGHT），那里舞台铺满。 */
+        @media (orientation:landscape) and (min-width:720px) and (min-height:501px) {
           [data-companion-frame='otome'] .companion-stage-canvas,
           [data-companion-frame='cat'] .companion-stage-canvas,
           [data-companion-frame='magazine'] .companion-stage-canvas,
@@ -2384,6 +2385,32 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
         }
         [data-companion-frame='idol'] .companion-dialogue-label { background:#ff8fa7 !important; border-radius:999px !important; clip-path:none !important; }
 
+        /* 横着的手机：控件避开左右刘海，高度不够时上下排开、互不重叠。各框自己的部分在它们的 CSS 里。 */
+        html[data-sully-short] .companion-hud-shell { left:max(.75rem,var(--safe-left,0px)); right:calc(max(.25rem,var(--safe-right,0px)) + 5.25rem); }
+        html[data-sully-short] .companion-side-rail { top:max(2rem,calc(var(--safe-top,0px) + .55rem)); right:max(.25rem,var(--safe-right,0px)); gap:3px; padding-block:9px 6px; }
+        html[data-sully-short] .companion-rail-button { gap:5px; }
+        html[data-sully-short] .companion-rail-shape { width:26px; height:26px; border-radius:.5rem; }
+        html[data-sully-short] .companion-rail-icon { width:14px; height:14px; font-size:14px; }
+        html[data-sully-short] .companion-rail-button > span:last-child { line-height:10px; }
+        html[data-sully-short] .companion-bottom-dock { left:max(.75rem,var(--safe-left,0px)); right:max(.75rem,var(--safe-right,0px)); height:4rem; }
+        html[data-sully-short] .companion-dock-item { gap:7px; }
+        html[data-sully-short] .companion-dock-shape { width:28px; height:28px; border-radius:.5rem; }
+        html[data-sully-short] .companion-dock-icon { width:16px; height:16px; font-size:16px; }
+        html[data-sully-short] :is(.companion-dock-item > span:last-child,.companion-dock-primary-label) { line-height:12px; }
+        html[data-sully-short] .companion-dock-primary-frame { width:44px; height:44px; }
+        html[data-sully-short] .companion-dock-primary-outline { inset:3px; }
+        html[data-sully-short] .companion-dock-primary-core { width:32px; height:32px; }
+        html[data-sully-short] [data-companion-frame][data-companion-layout='stage'] .companion-dialogue-shell {
+          left:max(1rem,calc(var(--safe-left,0px) + .5rem)) !important; right:calc(var(--safe-right,0px) + 10rem) !important;
+          bottom:calc(var(--safe-bottom,0px) + 4.75rem) !important;
+        }
+        /* 没设形象时（VRMVideoCallStage 的空状态）：信息卡和底栏之间只剩一百多像素，去掉头像和说明，只留标题和导入按钮，排在底栏上方；
+           默认外框以外的底部还有一张行程卡，再抬高一截 */
+        html[data-sully-short] [data-companion-frame] .companion-empty-stage { justify-content:flex-end; padding-bottom:calc(var(--safe-bottom,0px) + 5.25rem); }
+        html[data-sully-short] [data-companion-frame]:not([data-companion-frame='tech']) .companion-empty-stage { padding-bottom:calc(var(--safe-bottom,0px) + 10.5rem); }
+        html[data-sully-short] [data-companion-frame] .companion-empty-stage > :is(p, .rounded-full:not(button)) { display:none; }
+        html[data-sully-short] [data-companion-frame] [data-testid='companion-app-star-panel'] { left:max(.75rem,var(--safe-left,0px)); right:max(.75rem,var(--safe-right,0px)); }
+
         @media (prefers-reduced-motion: reduce) {
           [data-companion-frame] *, [data-companion-layout] * { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
         }
@@ -2393,7 +2420,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
       <div className="companion-stage-canvas absolute inset-0 overflow-hidden">
 
       {wardrobeDiscoveryActive && !editing && !touchSettingsOpen && !appStarOpen && !wardrobeOpen && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-[6.9rem] z-[47] flex justify-center px-5" data-testid="companion-wardrobe-discovery-nudge">
+        <div className="pointer-events-none absolute inset-x-0 bottom-[6.9rem] short:bottom-[calc(var(--safe-bottom,0px)+9.5rem)] z-[47] flex justify-center px-5" data-testid="companion-wardrobe-discovery-nudge">
           <div className="rounded-full border border-white/20 bg-black/60 px-4 py-2 text-[10px] font-medium text-white/90 shadow-[0_10px_34px_rgba(0,0,0,.35)] backdrop-blur-xl">
             想换场景？衣橱入口正在发光 ✦
           </div>
@@ -2793,7 +2820,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
           data-testid="companion-touch-settings"
         >
           <section
-            className="max-h-[88vh] w-full overflow-y-auto rounded-t-[2rem] border-t border-white/20 px-4 pb-5 pt-3 text-white [color-scheme:dark] shadow-[0_-24px_60px_rgba(0,0,0,.5)] backdrop-blur-2xl"
+            className="max-h-[88vh] w-full overflow-y-auto rounded-t-[2rem] border-t border-white/20 pl-[max(1rem,var(--safe-left,0px))] pr-[max(1rem,var(--safe-right,0px))] pb-5 pt-3 text-white [color-scheme:dark] shadow-[0_-24px_60px_rgba(0,0,0,.5)] backdrop-blur-2xl"
             style={{ background: `linear-gradient(165deg, ${palette.panelTop}f7, ${palette.panelBottom}fc)`, animation: 'companion-drawer-up 260ms ease-out both', paddingBottom: 'max(1.25rem, calc(var(--safe-bottom, 0px) + 1rem))' }}
             onClick={event => event.stopPropagation()}
           >
@@ -3552,20 +3579,20 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
         <>
           {character.videoAvatar && editingPanel === 'character' && (
             <div
-              className="pointer-events-none absolute left-4 z-40 border-l px-3 py-2 text-left backdrop-blur-md"
-              style={{ top: 'max(2.4rem, calc(var(--safe-top, 0px) + .8rem))', right: compositionEditorCollapsed ? '3rem' : 'min(84vw, 22rem)', borderColor: `${uiTint}90`, background: `${palette.panelBottom}a8`, transition: 'right 200ms ease' }}
+              className="pointer-events-none absolute left-[max(1rem,var(--safe-left,0px))] z-40 border-l px-3 py-2 text-left backdrop-blur-md"
+              style={{ top: 'max(2.4rem, calc(var(--safe-top, 0px) + .8rem))', right: compositionEditorCollapsed ? 'calc(3rem + var(--safe-right, 0px))' : 'min(84vw, calc(22rem + var(--safe-right, 0px)))', borderColor: `${uiTint}90`, background: `${palette.panelBottom}a8`, transition: 'right 200ms ease' }}
             >
               <span className="text-[9px] leading-relaxed text-white/78">拖动角色 · 双指缩放 · 虚线框为可视区</span>
             </div>
           )}
           <div
-            className={`absolute bottom-0 right-0 top-0 z-50 w-[min(82vw,21rem)] transition-transform duration-200 ease-out ${compositionEditorCollapsed ? 'pointer-events-none translate-x-full' : 'translate-x-0'}`}
+            className={`absolute bottom-0 right-0 top-0 z-50 w-[min(82vw,calc(21rem+var(--safe-right,0px)))] transition-transform duration-200 ease-out ${compositionEditorCollapsed ? 'pointer-events-none translate-x-full' : 'translate-x-0'}`}
             data-testid="companion-composition-editor"
             data-placement="right-inspector"
             data-collapsed={compositionEditorCollapsed ? 'true' : 'false'}
           >
             <section
-              className="h-full overflow-y-auto border-l border-white/20 px-4 pb-5 text-white shadow-2xl backdrop-blur-2xl no-scrollbar"
+              className="h-full overflow-y-auto border-l border-white/20 pl-4 pr-[max(1rem,var(--safe-right,0px))] pb-5 text-white shadow-2xl backdrop-blur-2xl no-scrollbar"
               style={{ paddingTop: 'max(1rem, calc(var(--safe-top, 0px) + .75rem))', paddingBottom: 'max(1.25rem, calc(var(--safe-bottom, 0px) + 1rem))', background: `linear-gradient(165deg, ${palette.panelTop}fa, ${palette.panelBottom}fd)`, boxShadow: `-24px 0 64px ${palette.shadow}bd, inset 1px 0 0 ${uiTint}28`, animation: 'companion-inspector-in 240ms cubic-bezier(.2,.8,.2,1) both' }}
             >
               <header className="flex items-center justify-between gap-2">
@@ -3909,7 +3936,7 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
             <button
               type="button"
               onClick={() => setCompositionEditorCollapsed(false)}
-              className="absolute right-0 z-[51] flex items-center gap-1 rounded-l-2xl border border-r-0 border-white/20 px-2 py-3 text-[9px] font-medium tracking-[0.08em] text-white/75 shadow-2xl backdrop-blur-xl transition active:translate-x-0.5"
+              className="absolute right-0 z-[51] flex items-center gap-1 rounded-l-2xl border border-r-0 border-white/20 pl-2 pr-[max(0.5rem,var(--safe-right,0px))] py-3 text-[9px] font-medium tracking-[0.08em] text-white/75 shadow-2xl backdrop-blur-xl transition active:translate-x-0.5"
               style={{ top: 'max(4.5rem, calc(var(--safe-top, 0px) + 3rem))', background: `linear-gradient(165deg, ${palette.panelTop}ee, ${palette.panelBottom}f8)`, boxShadow: `-12px 0 32px ${palette.shadow}a8` }}
               aria-label="展开角色构图面板"
               data-testid="companion-expand-composition"

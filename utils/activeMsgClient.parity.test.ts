@@ -124,9 +124,30 @@ describe('查得到的月份清单跟随「隐藏调取记忆提示」开关', (
   });
 
   it('【重要规则】里的「查记忆」跟同一个开关', async () => {
-    expect((await pack(baseChar({ memories, hideMonthlyRecallPrompt: false }))).template).toContain('描述的查记忆、读日记');
-    expect((await pack(baseChar({ memories }))).template).toContain('描述的读日记');
-    expect((await pack(baseChar({ memories, hideMonthlyRecallPrompt: true }))).template).not.toContain('查记忆、');
+    expect((await pack(baseChar({ memories, hideMonthlyRecallPrompt: false }))).template).toContain('描述的查记忆等能力');
+    expect((await pack(baseChar({ memories }))).template).not.toContain('查记忆');
+    expect((await pack(baseChar({ memories, hideMonthlyRecallPrompt: true }))).template).not.toContain('查记忆');
+  });
+
+  // 回归守卫：没配置、角色没开或 iOS 包关掉的能力不能写成「照常可用」，否则角色会说自己刚逛过小红书
+  it('【重要规则】只提这个角色真正能用的查询能力，云端与本机渲染一致；一项都没有时不写', async () => {
+    const xhs = (serverUrl: string, enabled = true) => ({ xhsMcpConfig: { enabled, serverUrl } });
+    const search = { newsEnabled: true, newsApiKey: 'k' };
+    const diary = { notionEnabled: true, notionApiKey: 'k', notionDatabaseId: 'd' };
+    const rule = async (char: any, realtimeConfig: any) => {
+      const [local, cloud] = await Promise.all([undefined, { forCloud: true }].map(opts =>
+        buildFirePack(char, user, [], realtimeConfig, { all: [], categories: [] }, opts)));
+      const line = (text: string) => /描述的(.*?)等能力照常可用/.exec(text)?.[1] ?? '';
+      expect(line(cloud.template)).toBe(line(local.template));
+      return line(local.template);
+    };
+    const on = baseChar({ xhsEnabled: true });
+    expect(await rule(on, undefined)).toBe('');
+    expect(await rule(on, { ...search, ...diary, ...xhs('https://xhs.example.com/api') })).toBe('读日记、联网搜索、逛小红书');
+    expect(await rule(baseChar(), { ...search, ...xhs('https://xhs.example.com/api') })).toBe('联网搜索');
+    expect(await rule(on, { ...diary, ...xhs('http://localhost:18060') })).toBe('读日记');
+    // iOS 包读到的小红书配置一律是关闭（gateXhsForPackage）
+    expect(await rule(on, { ...search, ...xhs('https://xhs.example.com/api', false) })).toBe('联网搜索');
   });
 });
 

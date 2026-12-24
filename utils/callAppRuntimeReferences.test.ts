@@ -143,7 +143,8 @@ describe('CallApp runtime references', () => {
   it('pins voice and video setup actions to the same viewport bottom edge', () => {
     const source = readFileSync(path.resolve(__dirname, '../apps/CallApp.tsx'), 'utf8');
 
-    expect(source).toContain('relative z-10 flex h-full min-h-0 flex-col overflow-hidden px-5');
+    // 展开「模型画质」后内容超过一屏，要能滚到按钮；没超过时角色列表撑满，按钮照样贴底
+    expect(source).toContain('relative z-10 flex h-full min-h-0 flex-col overflow-x-hidden overflow-y-auto overscroll-contain px-5');
     expect(source).toContain("paddingBottom: 'max(1.25rem, var(--safe-bottom, 0px))'");
     expect(source).toContain('className="shrink-0 pt-4 space-y-2.5" data-testid="call-role-actions"');
   });
@@ -201,7 +202,7 @@ describe('CallApp runtime references', () => {
     expect(source).toContain('<CallSnapshotImage imageRef={item.cameraSnapshotRef} expired={item.cameraSnapshotExpired} />');
     expect(source).toContain('for (const snapshotRef of snapshotRefs) await deleteBlobRef(snapshotRef)');
     expect(source).toContain('data-testid="user-camera-emotion-readout"');
-    expect(source).toContain('className="absolute right-4 top-4 z-30"');
+    expect(source).toContain('className="absolute right-[max(1rem,var(--safe-right,0px))] top-4 z-30"');
     expect(source).toContain('data-testid="user-camera-preview-size-picker"');
     expect(source).toContain('data-testid={`user-camera-preview-size-${option.id}`}');
     expect(source).toContain("return saved === 'small' || saved === 'medium' || saved === 'large' ? saved : 'medium'");

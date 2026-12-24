@@ -17,8 +17,6 @@ import { canOpenCustomApp, customAppOpenButton, installCustomApp } from './custo
 import { CUSTOM_APP_REVIEW_LIST_KEY, CUSTOM_APP_REVOKE_ACK_KEY, fetchCustomAppReviewList } from './customApps/reviewList';
 import { checkCustomAppBeforeLaunch } from './customApps/reviewSync';
 import { CustomAppLinkError, fetchReviewedCustomAppPackage, parseCustomAppInstallInput, takeCustomAppInstallParam } from './customApps/installLink';
-import { CUSTOM_APP_CATALOG_KEY } from './customApps/catalog';
-import CustomAppCatalog from '../components/customApps/CustomAppCatalog';
 import { customAppFingerprint, type CustomAppReviewList } from './customApps/review';
 import type { CustomAppPackage, InstalledCustomApp } from './customApps/types';
 import { COLLABORATION_MAKER_MAP, COLLABORATION_MAKERS, buildInstallablePreviewDocument, validateInstallableArtifact } from '../features/collaboration/makers';
@@ -51,12 +49,12 @@ afterEach(() => {
     vi.unstubAllGlobals();
     localStorage.removeItem(CUSTOM_APP_REVIEW_LIST_KEY);
     localStorage.removeItem(CUSTOM_APP_REVOKE_ACK_KEY);
-    localStorage.removeItem(CUSTOM_APP_CATALOG_KEY);
 });
 
 describe('iOS 包：入口照常，只认过审的 App', () => {
-    it('应用管理在内置 App 清单里，应用管理和运行页都进得去', () => {
-        expect(INSTALLED_APPS.map(app => app.id)).toContain(AppID.AppManager);
+    it('应用管理和应用市场在内置 App 清单里，两个和运行页都进得去', () => {
+        expect(INSTALLED_APPS.map(app => app.id)).toEqual(expect.arrayContaining([AppID.AppManager, AppID.AppMarket]));
+        expect(isAppInPackage(AppID.AppMarket)).toBe(true);
         expect(isAppInPackage(AppID.AppManager)).toBe(true);
         expect(isAppInPackage(AppID.CustomApp)).toBe(true);
     });
@@ -219,15 +217,6 @@ describe('iOS 包：带敏感标签的过审包全链路不收', () => {
     it('运行页按原因选提示', () => {
         const runner = readFileSync(path.resolve(__dirname, '../apps/CustomAppRunner.tsx'), 'utf8');
         expect(runner).toContain("blocked === 'restricted' ? CUSTOM_APP_RESTRICTED_MESSAGE : '此版本仅支持运行通过审核的应用'");
-    });
-
-    it('浏览页：带标的不列，也没有展开行', () => {
-        const entry = (fingerprint: string, appId: string, name: string, extra = {}) => ({ fingerprint, appId, name, version: '1.0.0', author: '小明', description: '', zipBytes: 1, approvedAt: 1, screenshots: [], ...extra });
-        localStorage.setItem(CUSTOM_APP_CATALOG_KEY, JSON.stringify({ v: 1, apps: [entry('a'.repeat(64), 'com.example.diary', '日记')], restrictedApps: [entry('b'.repeat(64), 'com.example.night', '夜话', { contentFlags: ['adult'] })] }));
-        const html = renderToStaticMarkup(React.createElement(CustomAppCatalog, { installed: [], onSelect: () => {}, onPackage: () => {} }));
-        expect(html).toContain('日记');
-        expect(html).not.toContain('夜话');
-        expect(html).not.toContain('敏感内容');
     });
 });
 

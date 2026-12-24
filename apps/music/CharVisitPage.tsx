@@ -330,7 +330,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
 
   if (!char) {
     return (
-      <div className="flex flex-col h-full relative" style={{ background: C.bg }}>
+      <div className="sully-side-inset flex flex-col h-full relative" style={{ background: C.bg }}>
         <MizuHeader title="拜访" onBack={onBack} />
         <div className="flex-1 flex items-center justify-center text-sm" style={{ color: C.muted }}>
           未找到该角色。
@@ -341,7 +341,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
   }
 
   return (
-    <div className="flex flex-col h-full relative"
+    <div className="sully-side-inset flex flex-col h-full relative"
       style={{ background: `linear-gradient(180deg, #ffffff 0%, ${C.bg} 50%, ${C.bgDeep} 100%)` }}>
       <BokehBg />
       <MizuHeader
@@ -349,12 +349,12 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
         onBack={onBack}
       />
 
-      <div className="flex-1 overflow-y-auto relative z-10 shizuku-scrollbar pb-20">
+      <div className="sully-side-inset -ml-[var(--safe-left,0px)] -mr-[var(--safe-right,0px)] flex-1 overflow-y-auto relative z-10 shizuku-scrollbar pb-20">
         {/* Banner + 拜访徽标 */}
-        <div className="relative h-32 overflow-hidden">
+        <div className="-ml-[var(--safe-left,0px)] -mr-[var(--safe-right,0px)] relative h-32 overflow-hidden">
           <div className="absolute inset-0"
             style={{ background: `linear-gradient(135deg, ${C.lavender}50, ${C.sakura}40, ${C.accent}40)` }} />
-          <div className="absolute top-3 left-4 text-[10px] tracking-[0.35em] uppercase font-semibold"
+          <div className="absolute top-3 left-[max(1rem,var(--safe-left,0px))] text-[10px] tracking-[0.35em] uppercase font-semibold"
             style={{ color: 'rgba(255,255,255,0.9)', textShadow: '0 1px 4px rgba(0,0,0,0.2)' }}>
             Visiting Another Soul
           </div>

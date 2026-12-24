@@ -85,13 +85,13 @@ export const AddCustomTabModal: React.FC<AddCustomTabModalProps> = ({
         <div
             role="dialog"
             aria-label="新建自定义便签"
-            className="absolute inset-0 z-[115] flex items-center justify-center p-4 animate-fade-in"
+            className="absolute inset-0 z-[115] flex items-center justify-center short:items-start short:overflow-y-auto p-4 animate-fade-in"
             style={{ background: 'var(--lf-overlay)', backdropFilter: 'blur(4px)' }}
             onClick={onClose}
         >
             <div
                 onClick={e => e.stopPropagation()}
-                className="lf-hero-note w-full max-w-[355px] space-y-3.5"
+                className="lf-hero-note w-full max-w-[355px] space-y-3.5 short:my-auto"
             >
                 <span aria-hidden className="lf-washi-tape" />
 

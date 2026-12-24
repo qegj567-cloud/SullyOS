@@ -2264,7 +2264,7 @@ const Settings: React.FC = () => {
       )}
 
       {/* Header */}
-      {!floating && <div className="bg-[#fffefe] border-b border-slate-200 shrink-0 z-10 sticky top-0" style={{ paddingTop: 'var(--chrome-top)' }} {...(showSupport || amsgPage || showRealtimeModal || showUsage ? { inert: '' } : {})} aria-hidden={Boolean(showSupport || amsgPage || showRealtimeModal || showUsage) || undefined}>
+      {!floating && <div className="sully-side-bleed short-kb:!hidden bg-[#fffefe] border-b border-slate-200 shrink-0 z-10 sticky top-0" style={{ paddingTop: 'var(--chrome-top)' }} {...(showSupport || amsgPage || showRealtimeModal || showUsage ? { inert: '' } : {})} aria-hidden={Boolean(showSupport || amsgPage || showRealtimeModal || showUsage) || undefined}>
         <div className="flex items-center px-4 py-3">
         <div className="flex items-center gap-2 w-full">
             <BackButton onClick={closeApp} className="text-slate-600" />
@@ -3230,8 +3230,8 @@ const Settings: React.FC = () => {
 
                 <p className="text-xs text-slate-500 px-1 mt-2 leading-relaxed">
                     仅填写域名（如 <b>{DEFAULT_PROXY_WORKER}</b>），请勿包含 /search、/webdav、/api 等路径。
-                    联网搜索 / 备份代理 / Notion / 飞书 / 点单 / 网页抓取{packageHas('xiaohongshu') ? ' / 小红书 Lite' : ''} / 音乐 均会使用此处填写的 Worker。
-                    （音乐播放器中另有独立的地址输入框，单独填写后以该地址为准。）
+                    联网搜索 / 备份代理 / Notion / 飞书 / 点单 / 网页抓取{packageHas('xiaohongshu') ? ' / 小红书 Lite' : ''}{packageHas('neteaseMusic') ? ' / 音乐' : ''} 均会使用此处填写的 Worker。
+                    {packageHas('neteaseMusic') && '（音乐播放器中另有独立的地址输入框，单独填写后以该地址为准。）'}
                 </p>
             </section>
         )}

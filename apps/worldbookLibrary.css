@@ -10,6 +10,8 @@
 }
 .wb-width { width: min(100%, 48rem); margin-inline: auto; padding-inline: clamp(1rem, 5vw, 2rem); }
 .wb-nav { flex: none; border-bottom: 1px solid var(--wb-line); background: var(--wb-paper); }
+/* 横过来的手机弹出键盘后只剩一百多像素，顶栏让给搜索框和列表 */
+html[data-sully-short] body.ios-keyboard-open .wb-nav { display: none; }
 .wb-nav-inner { display: flex; align-items: center; gap: .5rem; min-height: 3.5rem; }
 .wb-nav-inner h1 { font-size: 1.125rem; font-weight: 700; }
 .wb-nav .wb-back { display: grid; place-items: center; min-width: 44px; min-height: 44px; }

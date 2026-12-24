@@ -104,7 +104,7 @@
 .ff-weibo-bottom .ff-weibo-write {min-width:44px;width:44px;min-height:38px;height:38px;background:#ff8200;color:#fff;border-radius:11px;}
 .ff-twitter-bottom > button > span {display:none;}
 .ff-twitter-bottom > button[aria-current] {color:#1d9bf0;}
-.friend-feed .ff-twitter-fab {position:absolute;right:18px;bottom:calc(76px + env(safe-area-inset-bottom));width:54px;height:54px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:#1d9bf0;color:#fff;box-shadow:0 4px 12px #1a6f9e40;z-index:5;}
+.friend-feed .ff-twitter-fab {position:absolute;right:max(18px,var(--safe-right,0px));bottom:calc(76px + env(safe-area-inset-bottom));width:54px;height:54px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:#1d9bf0;color:#fff;box-shadow:0 4px 12px #1a6f9e40;z-index:5;}
 .ff-twitter-fab svg:last-child {position:absolute;top:12px;left:12px;}
 .ff-social-profile {position:relative;background:var(--ff-paper);}
 .ff-profile-cover {height:110px;}

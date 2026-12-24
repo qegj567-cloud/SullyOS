@@ -48,28 +48,28 @@ const CloudGenSheet: React.FC = () => {
     const feature = CLOUD_GEN_PURPOSE_META[req.purpose]?.label ?? '';
     return (
         <Modal
-            isOpen
+            isOpen chatDialog="cloud-gen"
             title={`云端生成 · ${feature}`}
             onClose={closeCloudGenSheet}
             footer={<>
                 <button
                     type="button"
                     onClick={() => { setCloudGenHintOff(req.purpose, true); trackCloudGenHint(req.purpose, 'mute'); closeCloudGenSheet(); }}
-                    className="flex-1 py-3 bg-slate-100 text-slate-500 font-bold rounded-2xl active:scale-95 transition-transform"
+                    className="flex-1 py-3 bg-slate-100 text-slate-500 font-bold rounded-2xl active:scale-95 transition-transform sully-chat-dialog-secondary"
                 >
                     本功能不再提醒
                 </button>
                 <button
                     type="button"
                     onClick={closeCloudGenSheet}
-                    className="flex-1 py-3 bg-slate-800 text-white font-bold rounded-2xl active:scale-95 transition-transform"
+                    className="flex-1 py-3 bg-slate-800 text-white font-bold rounded-2xl active:scale-95 transition-transform sully-chat-dialog-primary"
                 >
                     知道了
                 </button>
             </>}
         >
-            <p className="text-sm leading-relaxed text-slate-700">{cloudGenSheetCopy(req.notify && pushOk === true)}</p>
-            <p className="mt-3 text-xs leading-relaxed text-slate-400">不再提醒后，可在「主动消息 2.0 → 功能总览 → 云端生成」中恢复。</p>
+            <p className="text-sm leading-relaxed text-slate-700 sully-chat-dialog-desc">{cloudGenSheetCopy(req.notify && pushOk === true)}</p>
+            <p className="mt-3 text-xs leading-relaxed text-slate-400 sully-chat-dialog-note">不再提醒后，可在「主动消息 2.0 → 功能总览 → 云端生成」中恢复。</p>
         </Modal>
     );
 };

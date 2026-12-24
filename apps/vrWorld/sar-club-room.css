@@ -47,3 +47,8 @@
 .sar-room-ui-hidden .sar-room-person__fallback{font-size:0}
 .sar-room-view-names-hidden .sar-room-person__name,.sar-room-view-names-hidden .sar-room-person__title{display:none}
 .sar-room-view-characters-hidden .sar-room-person,.sar-room-view-characters-hidden .sar-room-roster{display:none}
+
+/* 横过来的手机：房间保持竖屏时的大小，纵向滚动；按屏高缩小会让设施和人物的点按区叠在一起。 */
+html[data-sully-short] .vr-sar-light .sar-club-room{overflow-y:auto;overscroll-behavior:contain}
+html[data-sully-short] .vr-sar-light .sar-room-viewport{position:relative;inset:auto;height:570px;margin:calc(var(--chrome-top,0px) + 10px) 3px calc(10px + var(--safe-bottom,0px))}
+html[data-sully-short] .vr-sar-light .sar-room-roster{position:sticky;bottom:calc(12px + var(--safe-bottom,0px));right:auto;width:max-content;height:32px;margin:-32px 15px 0 auto}

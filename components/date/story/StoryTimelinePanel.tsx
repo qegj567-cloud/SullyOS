@@ -146,7 +146,7 @@ export default function StoryTimelinePanel({ entry, entries, initialFloorId, onB
     }, [messages, entry, vectorNodes]);
     const [visibleCount, setVisibleCount] = useState(24);
     return <div className="h-full min-h-0 flex flex-col bg-stone-100 text-slate-800">
-        <header className="story-safe-header shrink-0 border-b border-slate-200">
+        <header className="sully-side-bleed story-safe-header shrink-0 border-b border-slate-200">
             <div className="h-16 flex items-center gap-3 px-3">
                 <button disabled={working} type="button" aria-label="返回剧情" onClick={onBack} className="h-11 w-11 grid place-items-center"><ArrowLeft size={20} /></button>
                 <div className="min-w-0"><h2 className="text-base font-semibold">分支时间轴</h2><p className="text-xs truncate text-slate-500">{entry.title}</p></div>

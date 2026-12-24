@@ -75,3 +75,17 @@ it('shows the restore notice once after start when a list was stored, and clears
     expect(next.host.querySelector('[role="dialog"]')).toBeNull();
     await act(async () => next.root.unmount());
 });
+
+it('names the custom apps a restore left out because this version is too old', async () => {
+    (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+    saveRestoreDamagedAssets([], localStorage, ['邮件', '记账本']);
+    const host = document.createElement('div'); document.body.append(host);
+    const root = createRoot(host);
+    await act(async () => root.render(createElement(RestoreDamagedAssetsStartupNotice, { blocked: false })));
+    const text = host.querySelector('[role="dialog"]')!.textContent;
+    expect(text).toContain('有 2 个自定义 App 未恢复');
+    expect(text).toContain('邮件、记账本');
+    expect(text).not.toContain('已损坏');
+    expect(localStorage.getItem(RESTORE_DAMAGED_ASSETS_KEY)).toBeNull();
+    await act(async () => root.unmount());
+});

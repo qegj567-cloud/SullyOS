@@ -1,8 +1,13 @@
 import { Capacitor } from '@capacitor/core';
+import { resolveSafeTopInset } from './floatingBallBounds';
 import { IS_IOS_PACKAGE } from './iosPackage';
 
 let hasInstalledIOSStandaloneWorkaround = false;
-let stableStandaloneHeight = 0;
+// 没弹键盘时的可视高度，按窗口宽度各记一个。手机转成横屏后高度从八百多掉到四百，
+// 拿竖屏那份去比会被当成弹了键盘；转回来时换回原来那份，键盘开着转回来也判得对。
+const stableStandaloneHeights = new Map<number, number>();
+// 开着键盘第一次量到的宽度：基线是按整屏高度估的，不再输入后要用实测值换掉
+const assumedHeightWidths = new Set<number>();
 // 仅在移动端装载。由同一次视口测量同步键盘态标记和外层滚动拦截。
 let syncKeyboardMode: ((open: boolean) => void) | undefined;
 let nativeAndroidDvh = false;
@@ -11,6 +16,8 @@ let nativeAndroidDvh = false;
 // 避免「一边真值、一边瞬时 0」被整体锁死（否则 home 条避让会失效，直到旋转/尺寸变化才恢复）。
 let cachedTopInset: number | null = null;
 let cachedBottomInset: number | null = null;
+// 左右两边和上下一起量。竖屏的 0 是真值，所以跟着上下任一边一起锁，不单独判断。
+let cachedSideInsets: { left: number; right: number } | null = null;
 let androidInsetProbe: HTMLDivElement | undefined;
 
 function createInsetProbe(android: boolean) {
@@ -21,6 +28,8 @@ function createInsetProbe(android: boolean) {
     probe.style.opacity = '0';
     probe.style.paddingTop = 'env(safe-area-inset-top)';
     probe.style.paddingBottom = 'env(safe-area-inset-bottom)';
+    probe.style.paddingLeft = 'env(safe-area-inset-left)';
+    probe.style.paddingRight = 'env(safe-area-inset-right)';
     if (android) {
         // 悬浮球在键盘动画的每次 resize 都要读安全区。复用同一个探针，
         // 让 env() 跟随系统栏变化，不在读布局前反复插拔 body 子节点。
@@ -32,18 +41,19 @@ function createInsetProbe(android: boolean) {
     return probe;
 }
 
-// 用一个隐藏探针同时读取上下安全区：单次插入 + 单次 getComputedStyle（一次 reflow）。
+export type SafeInsets = { top: number; right: number; bottom: number; left: number };
+
+// 用一个隐藏探针同时读取四边安全区：单次插入 + 单次 getComputedStyle（一次 reflow）。
 // env() 在本项目 iOS 全屏 PWA 下偶发返回 0，故需 JS 探测兜底。
-export const readSafeAreaInsets = (): { top: number; bottom: number } => {
-    if (typeof document === 'undefined' || !document.body) {
-        return { top: cachedTopInset ?? 0, bottom: cachedBottomInset ?? 0 };
-    }
+export const readSafeAreaInsets = (): SafeInsets => {
+    const cached = (): SafeInsets => ({ top: cachedTopInset ?? 0, bottom: cachedBottomInset ?? 0, left: 0, right: 0, ...cachedSideInsets });
+    if (typeof document === 'undefined' || !document.body) return cached();
     const containedStatusBar = document.documentElement.hasAttribute('data-ios-status-bar-contained');
     // contain starts with cover's old nonzero env values until WebKit relayouts.
     // Only its settled 0/0 pair is cacheable; ordinary cover keeps the existing rule.
     if (cachedTopInset !== null && cachedBottomInset !== null &&
         (!containedStatusBar || (cachedTopInset === 0 && cachedBottomInset === 0))) {
-        return { top: cachedTopInset, bottom: cachedBottomInset };
+        return cached();
     }
 
     const android = isAndroidDevice();
@@ -51,6 +61,7 @@ export const readSafeAreaInsets = (): { top: number; bottom: number } => {
     const computed = window.getComputedStyle(probe);
     const top = Math.round(parseFloat(computed.paddingTop) || 0);
     const bottom = Math.round(parseFloat(computed.paddingBottom) || 0);
+    const sides = { left: Math.round(parseFloat(computed.paddingLeft) || 0), right: Math.round(parseFloat(computed.paddingRight) || 0) };
 
     if (!android) document.body.removeChild(probe);
 
@@ -59,12 +70,15 @@ export const readSafeAreaInsets = (): { top: number; bottom: number } => {
     if (android || containedStatusBar) {
         cachedTopInset = top;
         cachedBottomInset = bottom;
+        cachedSideInsets = sides;
     } else {
-        if (cachedTopInset === null && top > 0) cachedTopInset = top;
+        // iPhone 横屏的顶部安全区本来就是 0，底边读到数就说明 env 已经就绪，不必每次重新探测。
+        if (cachedTopInset === null && (top > 0 || (bottom > 0 && isIPhoneLandscape()))) cachedTopInset = top;
         if (cachedBottomInset === null && bottom > 0) cachedBottomInset = bottom;
+        if (cachedTopInset !== null || cachedBottomInset !== null) cachedSideInsets ??= sides;
     }
 
-    return { top: cachedTopInset ?? top, bottom: cachedBottomInset ?? bottom };
+    return { top: cachedTopInset ?? top, bottom: cachedBottomInset ?? bottom, ...(cachedSideInsets ?? sides) };
 };
 
 export const isIOSDevice = (): boolean => {
@@ -88,6 +102,37 @@ export const isIOSStandaloneWebApp = (): boolean => IS_IOS_PACKAGE || (isIOSDevi
 export const isAndroidDevice = (): boolean => {
     if (typeof navigator === 'undefined') return false;
     return /Android/i.test(navigator.userAgent || '');
+};
+
+/**
+ * 窗口是不是横着的。竖屏弹出键盘后剩下的窗口也可能宽大于高，所以手机和平板上还要比屏幕的短边宽才算。
+ * 不用 screen.orientation：iOS 转屏后它比窗口尺寸晚更新约 0.3 秒。
+ */
+export const isLandscapeViewport = (): boolean => {
+    if (typeof window === 'undefined' || window.innerWidth <= window.innerHeight) return false;
+    if (!isIOSDevice() && !isAndroidDevice()) return true;
+    return window.innerWidth > Math.min(window.screen.width, window.screen.height);
+};
+
+// 只有 iPhone 横屏没有状态栏、键盘上方只剩一百多像素；iPad 横屏照样有状态栏，剩下的高度也大得多。
+const isIPhone = () => /iPhone|iPod/.test(navigator.userAgent || '');
+const isIPhoneLandscape = () => isIPhone() && isLandscapeViewport();
+
+/** iPhone 全屏时，当前窗口宽度对应的整屏高度：宽度超过屏幕短边就是横着，最高只有短边。 */
+const iPhoneScreenHeight = () => {
+    const { width, height } = window.screen;
+    return window.innerWidth > Math.min(width, height) ? Math.min(width, height) : Math.max(width, height);
+};
+
+/** 悬浮在界面上的球和浮条要让开的安全区。顶部优先用 setViewportVars 写好的值，它写过 0 就是 0，还没写过才按 44px 兜底。 */
+export const readOverlaySafeInsets = (): SafeInsets => {
+    const safe = readSafeAreaInsets();
+    const written = parseFloat(window.getComputedStyle(document.documentElement).getPropertyValue('--standalone-safe-area-top'));
+    return { ...safe, top: resolveSafeTopInset({
+        standaloneSafeTop: Number.isFinite(written) ? written : null,
+        probedSafeTop: safe.top,
+        isIOSStandalone: isIOSStandaloneWebApp(),
+    }) };
 };
 
 export type StatusBarMode = 'standard' | 'compact' | 'hidden';
@@ -125,6 +170,13 @@ const isTextEntryElement = (target: EventTarget | null): target is HTMLElement =
 const transientAndroidViewport = () => isAndroidDevice() && window.innerHeight > 150
     && (window.visualViewport?.height ?? window.innerHeight) <= 150;
 
+// 可视高度低于这个数当成键盘动画期的脏值。iPhone 横屏弹出键盘后真的只剩一百出头
+// （iOS 26 主屏幕网页版：402px 高的剩 130px），阈值要单独放低，否则横屏不避让键盘。
+export const minUsableViewportHeight = () => isIPhoneLandscape() ? 90 : 150;
+
+// 横着的手机高 320～440px，横着的平板在 700px 以上。
+const SHORT_SCREEN_MAX_HEIGHT = 500;
+
 const setRootLength = (key: string, value: string) => {
     const style = document.documentElement.style;
     if (style.getPropertyValue(key) !== value) style.setProperty(key, value);
@@ -133,39 +185,55 @@ const setRootLength = (key: string, value: string) => {
 const setViewportVars = () => {
     if (typeof document === 'undefined') return;
     const shouldStabilizeHeight = isIOSStandaloneWebApp();
-    const innerHeight = Math.round(window.innerHeight);
+    // 转屏时宽高若不在同一次事件里更新，会读到「横屏的宽配竖屏的高」。这个高度记成基线，
+    // 横屏就一直被判成弹着键盘，所以 iPhone 上的高度不超过这个宽度下的整屏高度。
+    const maxHeight = shouldStabilizeHeight && isIPhone() ? iPhoneScreenHeight() || Infinity : Infinity;
+    const innerHeight = Math.min(maxHeight, Math.round(window.innerHeight));
     const invalidViewport = transientAndroidViewport();
-    const viewportHeight = invalidViewport ? innerHeight : Math.round(window.visualViewport?.height || innerHeight);
+    const viewportHeight = invalidViewport ? innerHeight : Math.min(maxHeight, Math.round(window.visualViewport?.height || innerHeight));
     const viewportOffsetTop = invalidViewport ? 0 : Math.round(window.visualViewport?.offsetTop || 0);
     const containedStatusBar = document.documentElement.hasAttribute('data-ios-status-bar-contained');
+    const minUsableHeight = minUsableViewportHeight();
+    let stableStandaloneHeight = stableStandaloneHeights.get(window.innerWidth) ?? 0;
     // iOS can settle viewport-fit with only a visualViewport resize, not window.resize.
     // Discard cover's cached 62/34px insets before measuring the contained viewport.
-    if (containedStatusBar && stableStandaloneHeight && viewportHeight > 150 &&
+    if (containedStatusBar && stableStandaloneHeight && viewportHeight > minUsableHeight &&
         viewportHeight !== stableStandaloneHeight && Math.abs(stableStandaloneHeight - viewportHeight) < 100) {
         cachedTopInset = null;
         cachedBottomInset = null;
+        cachedSideInsets = null;
     }
     // 单次探针读取上下安全区。顶部 env 偶发返回 0，探测不到时退回 44px（约状态栏/刘海高度），避免顶栏内容怼进刘海。
-    const safeInsets = shouldStabilizeHeight ? readSafeAreaInsets() : { top: 0, bottom: 0 };
-    const bottomSafeInset = safeInsets.bottom;
-    const topSafeInset = shouldStabilizeHeight ? (safeInsets.top > 0 ? safeInsets.top : containedStatusBar ? 0 : 44) : 0;
+    // iPhone 横屏没有状态栏，刘海在左右两侧，顶部的 0 是真值，不退回。
+    const landscape = isLandscapeViewport();
+    const safeInsets = shouldStabilizeHeight || landscape ? readSafeAreaInsets() : { top: 0, right: 0, bottom: 0, left: 0 };
+    const bottomSafeInset = shouldStabilizeHeight ? safeInsets.bottom : 0;
+    // 竖屏没有左右刘海。直接写 0，转屏那一刻万一读到旧值也不会留在竖屏里。
+    const sideInset = (side: 'left' | 'right') => landscape ? safeInsets[side] : 0;
+    const topSafeInset = shouldStabilizeHeight ? (safeInsets.top > 0 ? safeInsets.top : containedStatusBar || isIPhoneLandscape() ? 0 : 44) : 0;
 
     let fullAppHeight: number;
     let keyboardInset: number;
     let keyboardOpen: boolean;
 
     if (shouldStabilizeHeight) {
-        // 全屏 PWA 没有地址栏，可视高度只在软键盘弹出时变矮。基线取「见过的最大可视高度」。
+        const typingOnIPhone = Number.isFinite(maxHeight) && isTextEntryElement(document.activeElement);
+        if (!typingOnIPhone && assumedHeightWidths.delete(window.innerWidth)) stableStandaloneHeight = 0;
+        // 全屏 PWA 没有地址栏，窗口宽度不变时，可视高度只在软键盘弹出时变矮。基线取这个宽度下「见过的最大可视高度」。
         // Changing viewport-fit settles asynchronously on the phone (874 → 812).
         // A small non-keyboard shrink must replace the old cover baseline too.
         if (!stableStandaloneHeight || viewportHeight > stableStandaloneHeight ||
-            (containedStatusBar && viewportHeight > 150 && stableStandaloneHeight - viewportHeight < 100)) {
-            stableStandaloneHeight = viewportHeight;
+            (containedStatusBar && viewportHeight > minUsableHeight && stableStandaloneHeight - viewportHeight < 100)) {
+            // 开着键盘第一次转到这个方向时，可视区可能已经是键盘上方那一截。窗口高度多半还完整；
+            // iOS 26 会把它也一起缩短，所以 iPhone 上正在输入时先以整屏高度为准，不再输入后重量
+            if (!stableStandaloneHeight && typingOnIPhone) assumedHeightWidths.add(window.innerWidth);
+            stableStandaloneHeight = stableStandaloneHeight ? viewportHeight : Math.max(viewportHeight, typingOnIPhone ? maxHeight : innerHeight);
+            stableStandaloneHeights.set(window.innerWidth, stableStandaloneHeight);
         }
         // 键盘态判据用「可视高度变矮」而非 obscuredHeight：iOS 26 起 standalone 会把 layout viewport 也一起缩，
-        // innerHeight 跟着变矮，obscuredHeight 算出来是 0 而失效。viewportHeight > 150 是对 iOS 偶发脏值的护栏——
+        // innerHeight 跟着变矮，obscuredHeight 算出来是 0 而失效。高度下限是对 iOS 偶发脏值的护栏——
         // 键盘动画期 visualViewport 偶尔报错值，此时退化成「无键盘态」，宁可不避让也不要把布局撑崩成满屏白。
-        keyboardOpen = viewportHeight > 150 && viewportHeight < stableStandaloneHeight - 100;
+        keyboardOpen = viewportHeight > minUsableHeight && viewportHeight < stableStandaloneHeight - 100;
         // 键盘态：app 高度收到当前可视区（home 条已被键盘盖，不再叠加 safe）；无键盘态：基线 + safe（底部给 home 条留位）。
         fullAppHeight = keyboardOpen ? viewportHeight : stableStandaloneHeight + bottomSafeInset;
         // standalone 下键盘避让改由「app 高度跟随可视区」统一处理，keyboard-inset 置 0，避免 CallApp 等再叠一层 padding。
@@ -176,7 +244,6 @@ const setViewportVars = () => {
             window.scrollTo(0, 0);
         }
     } else {
-        stableStandaloneHeight = 0;
         // obscuredHeight = 被软键盘盖住的高度。安卓浏览器若按 resizes-content 回流，
         // innerHeight 会跟着缩，obscuredHeight ≈ 0（走无键盘分支，布局自行回流，什么都不用做）；
         // 若不回流而是缩小可视区/顶起整页，obscuredHeight > 120，进入键盘分支统一避让。
@@ -214,14 +281,25 @@ const setViewportVars = () => {
     const visibleAppHeight = shouldStabilizeHeight && !keyboardOpen ? fullAppHeight - bottomSafeInset : fullAppHeight;
     setRootLength('--app-visible-height', followWindow ? '100dvh' : `${visibleAppHeight}px`);
     // 弹窗靠它限高。键盘动画期的脏值（几十 px）若原样写进去、之后又漏发 resize，
-    // 弹窗会一直被压成一行，所以与 app 高度共用同一道 150px 护栏，脏值时退回稳定高度。
-    const usableViewportHeight = viewportHeight > 150
+    // 弹窗会一直被压成一行，所以与 app 高度共用同一道护栏，脏值时退回稳定高度。
+    const usableViewportHeight = viewportHeight > minUsableHeight
         ? viewportHeight
-        : (shouldStabilizeHeight && stableStandaloneHeight > 150 ? stableStandaloneHeight : innerHeight);
+        : (shouldStabilizeHeight && stableStandaloneHeight > minUsableHeight ? stableStandaloneHeight : innerHeight);
     setRootLength('--visual-viewport-height', followWindow ? '100dvh' : `${usableViewportHeight}px`);
     setRootLength('--keyboard-inset', `${keyboardInset}px`);
     setRootLength('--standalone-safe-area-bottom', `${bottomSafeInset}px`);
     setRootLength('--standalone-safe-area-top', `${topSafeInset}px`);
+    setRootLength('--standalone-safe-area-left', `${shouldStabilizeHeight ? sideInset('left') : 0}px`);
+    setRootLength('--standalone-safe-area-right', `${shouldStabilizeHeight ? sideInset('right') : 0}px`);
+
+    // 全站共用的方向标记（docs/ui-conventions.md 第五节）。竖屏弹出键盘不算横屏，也不算矮屏；
+    // 手机和平板按屏幕短边分，横放的平板弹出键盘后虽然也矮，布局不该跟着跳。
+    const root = document.documentElement;
+    const orientation = landscape ? 'landscape' : 'portrait';
+    const landscapeHeight = isIOSDevice() || isAndroidDevice() ? Math.min(window.screen.width, window.screen.height) : innerHeight;
+    if (root.dataset.sullyOrientation !== orientation) root.dataset.sullyOrientation = orientation;
+    root.toggleAttribute('data-sully-short', landscape && landscapeHeight <= SHORT_SCREEN_MAX_HEIGHT);
+    root.toggleAttribute('data-sully-side-notch', sideInset('left') > 0 || sideInset('right') > 0);
 };
 
 export const installIOSStandaloneWorkaround = () => {
@@ -265,6 +343,7 @@ export const installIOSStandaloneWorkaround = () => {
     const handleSafeAreaChange = () => {
         cachedTopInset = null;
         cachedBottomInset = null;
+        cachedSideInsets = null;
         handleViewportChange();
     };
 
@@ -312,6 +391,12 @@ export const installIOSStandaloneWorkaround = () => {
         const target = event.target as Element | null;
         // textarea 有自己的原生滚动与选区手势，不能按外层背景拦截。
         if (target?.closest('textarea, input, [contenteditable="true"], .overflow-y-auto')) return;
+        // 横过来的手机上，不少弹层只在这时才变成可滚的（样式写在 short: 或 CSS 里，没有上面那个类名），按实际能不能滚放行。
+        if (document.documentElement.hasAttribute('data-sully-short')) {
+            for (let node = target; node; node = node.parentElement) {
+                if (node.scrollHeight > node.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(node).overflowY)) return;
+            }
+        }
         event.preventDefault();
     };
 

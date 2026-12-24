@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { settleTurns } from './testSettle';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -53,7 +54,7 @@ beforeEach(async () => {
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); });
-const settle = () => new Promise(resolve => setTimeout(resolve, 30));
+const settle = () => settleTurns(30);
 async function render() {
     await act(async () => { root.render(createElement(CollaborationWindow, props)); });
     await act(async () => { await settle(); });

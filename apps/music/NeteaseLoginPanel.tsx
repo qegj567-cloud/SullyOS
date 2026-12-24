@@ -149,13 +149,13 @@ const NeteaseLoginPanel: React.FC<Props> = ({ onBack, onLoggedIn }) => {
   };
 
   return (
-    <div className="flex flex-col h-full relative"
+    <div className="sully-side-inset flex flex-col h-full relative"
       style={{ background: `linear-gradient(180deg, #ffffff 0%, ${C.bg} 50%, ${C.bgDeep} 100%)` }}>
       <BokehBg />
       <MizuHeader title="登录网易云" onBack={onBack} />
 
       {/* Mode switcher */}
-      <div className="mx-4 mt-3 flex items-center gap-1 shizuku-glass rounded-full p-1 relative z-10">
+      <div className="mx-4 mt-3 flex short-kb:hidden items-center gap-1 shizuku-glass rounded-full p-1 relative z-10">
         {([
           { k: 'qr' as const, label: '扫码' },
           { k: 'phone' as const, label: '手机号' },
@@ -172,7 +172,7 @@ const NeteaseLoginPanel: React.FC<Props> = ({ onBack, onLoggedIn }) => {
         ))}
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 py-4 relative z-10 shizuku-scrollbar">
+      <div className="flex-1 overflow-y-auto px-4 py-4 short-kb:py-1 relative z-10 shizuku-scrollbar">
         {/* ── 扫码 ── */}
         {mode === 'qr' && (
           <div className="flex flex-col items-center">

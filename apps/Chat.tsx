@@ -87,7 +87,7 @@ import ConfirmDialog from '../components/os/ConfirmDialog';
 import Checkbox from '../components/os/Checkbox';
 import SelfHarmNoticeCard from '../components/chat/SelfHarmNoticeCard';
 import { useSelfHarmNotice } from '../hooks/useSelfHarmNotice';
-import { IS_IOS_PACKAGE } from '../utils/iosPackage';
+import { IS_IOS_PACKAGE, packageHas } from '../utils/iosPackage';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { claimLargeImageRoundNotice, LARGE_IMAGE_ROUND_NOTICE } from '../utils/chatImageBudget';
 import { loadChatInputPreferences, saveChatInputPreferences } from '../utils/chatInputPreferences';
@@ -988,7 +988,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             trackEvent('收藏语音条');
         } catch (e) {
             console.warn('[Chat] favorite voice failed', e);
-            addToast('收藏失败，请检查浏览器存储空间', 'error');
+            addToast('收藏失败，请检查存储空间', 'error');
         }
     };
 
@@ -1786,7 +1786,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     }
                     xhsCardCreated = true;
                 } else {
-                    addToast(`小红书链接解析失败，原消息已保留。通常是网络或代理导致短链无法展开：请尝试开启或关闭网络代理工具、切换 Wi‑Fi/流量，并检查网络代理与小红书 Lite 配置。${shortLinkError ? `（${shortLinkError}）` : ''}`, 'error');
+                    addToast(`小红书链接解析失败，原消息已保留。通常是网络或代理导致短链无法展开：请尝试开启或关闭网络代理工具、切换 Wi‑Fi/流量${packageHas('xiaohongshu') ? '，并检查网络代理与小红书 Lite 配置' : ''}。${shortLinkError ? `（${shortLinkError}）` : ''}`, 'error');
                 }
             }
 
@@ -3949,10 +3949,11 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const chatPendingAvatarClass = `${chatAvatarSizeClass} ${chatAvatarRadiusClass} object-cover`;
 
     return (
-        <div className={`h-full w-full relative overflow-hidden ${homePhone ? '' : 'text-slate-900'}`}>
+        <div className={`h-full w-full relative overflow-hidden ${homePhone ? '' : 'text-slate-900'} px-0`}>
             <ChatRuntimeStyle />
             <div
-                className={`sully-chat-root ${finalRootClass}`}
+                className={`sully-chat-root sully-side-inset ${finalRootClass}`}
+                data-sully-own-chrome={osTheme.chatChromeCustomCss || (!homePhone && char.chromeCustomCss) ? '' : undefined}
                 style={finalRootStyle}
             >
              {/* 通常先应用布局，再叠加白框。手动点选的头像位置和显隐在专用 CSS 层中生效。 */}
@@ -4038,7 +4039,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                      }}
                  >
                      <div
-                         className="flex items-center gap-2.5 pl-2.5 pr-3.5 py-2 max-w-[18rem]"
+                         data-pill="memory" className="flex items-center gap-2.5 pl-2.5 pr-3.5 py-2 max-w-[18rem] sully-pill"
                          style={{
                              background: 'rgba(255,255,255,0.88)',
                              borderRadius: 999,
@@ -4047,19 +4048,19 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                          }}
                      >
                          <span
-                             className="shrink-0 inline-block w-3.5 h-3.5 rounded-full border-2 border-slate-200 animate-spin"
+                             className="shrink-0 inline-block w-3.5 h-3.5 rounded-full border-2 border-slate-200 animate-spin sully-pill-icon"
                              style={{ borderTopColor: '#6366f1', animationDuration: '0.9s' }}
                          />
-                         <span className="text-[11px] font-semibold text-slate-700 whitespace-nowrap">
+                         <span className="text-[11px] font-semibold text-slate-700 whitespace-nowrap sully-pill-title">
                              {char?.name || '角色'}正在沉思
                          </span>
-                         <span className="text-[10px] text-slate-400 truncate">{memoryPalaceStatus}</span>
+                         <span className="text-[10px] text-slate-400 truncate sully-pill-note">{memoryPalaceStatus}</span>
                      </div>
                  </div>
              )}
 
 
-             {homePhone ? <header className="home-phone-chat-header">
+             {homePhone ? <header className="home-phone-chat-header short-kb:!hidden">
                  <span className="home-phone-chat-avatar" aria-hidden="true">{char.name.slice(0, 1)}</span>
                  <div><strong>{chatCharacterDisplayName(char)}</strong><small>{isTyping || instantChatPending ? '正在输入…' : '在家，也想给你发消息'}</small></div>
                  <button onClick={handleManualTrigger} disabled={isTyping} aria-label="让对方回复">↗</button>
@@ -4099,7 +4100,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
              />}
 
             <StreamingVoiceBar state={streamingVoice.state} onStop={stopStreamingVoice} />
-            <div ref={scrollRef} {...tailProfileGesture} onScroll={handleChatScroll} onClick={() => setShowPanel('none')} className="sully-chat-messages flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain pt-6 pb-6 no-scrollbar" style={{ backgroundImage: activeTheme.type === 'custom' && activeTheme.user.backgroundImage ? 'none' : undefined }}>
+            <div ref={scrollRef} data-panel-open={showPanel !== 'none' || undefined} {...tailProfileGesture} onScroll={handleChatScroll} onClick={() => setShowPanel('none')} className="sully-chat-messages flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden overscroll-contain pt-6 pb-6 no-scrollbar" style={{ backgroundImage: activeTheme.type === 'custom' && activeTheme.user.backgroundImage ? 'none' : undefined }}>
                 <ChatSubtitleLayer enabled={translationEnabled && translationExpanded && translationStyle === 'subtitle'} settings={subtitleSettings}>
                 {browsingHistory && (
                     <ChatHistoryReturnBar onBackToCurrent={handleBackToCurrent}
@@ -4229,33 +4230,33 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 )}
                 {/* instantChatPending：这一轮在云端跑，本机可以关页面，指示灯靠落盘记录活着。 */}
                 {(isTyping || instantChatPending || recallStatus || searchStatus || diaryStatus) && !selectionMode && !hasNewerHistoryWindow && (
-                    <div className="flex items-end gap-3 px-3 mb-6 animate-fade-in">
-                        <button type="button" onClick={openCharacterProfile} aria-label={`查看${char.name}的角色名片`} className="shrink-0"><TokenImg value={char.avatar} className={chatPendingAvatarClass} /></button>
-                        <div className="bg-white px-4 py-3 rounded-2xl shadow-sm">
+                    <div className="flex items-end gap-3 px-3 mb-6 animate-fade-in sully-chat-typing">
+                        <button type="button" onClick={openCharacterProfile} aria-label={`查看${char.name}的角色名片`} className="shrink-0"><TokenImg value={char.avatar} className={`${chatPendingAvatarClass} sully-chat-typing-avatar`} /></button>
+                        <div className="bg-white px-4 py-3 rounded-2xl shadow-sm sully-chat-typing-bubble">
                             {retryNotice ? (
-                                <div role="status" className="text-xs text-slate-500 font-medium">{retryNotice}</div>
+                                <div role="status" className="text-xs text-slate-500 font-medium sully-chat-typing-note">{retryNotice}</div>
                             ) : inboxStatus ? (
-                                <div role="status" className="flex items-center gap-2 text-xs text-slate-500 font-medium">
+                                <div role="status" className="flex items-center gap-2 text-xs text-slate-500 font-medium sully-chat-typing-note">
                                     <span className="h-3 w-3 shrink-0 rounded-full border-2 border-slate-300 border-t-slate-500 animate-spin" aria-hidden="true" />
                                     {inboxStatus}
                                 </div>
                             ) : searchStatus ? (
-                                <div className="flex items-center gap-2 text-xs text-emerald-500 font-medium">
+                                <div className="flex items-center gap-2 text-xs text-emerald-500 font-medium sully-chat-typing-note">
                                     <svg className="animate-spin h-3 w-3" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
                                     🔍 {searchStatus}
                                 </div>
                             ) : recallStatus ? (
-                                <div className="flex items-center gap-2 text-xs text-indigo-500 font-medium">
+                                <div className="flex items-center gap-2 text-xs text-indigo-500 font-medium sully-chat-typing-note">
                                     <svg className="animate-spin h-3 w-3" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
                                     {recallStatus}
                                 </div>
                             ) : diaryStatus ? (
-                                <div className="flex items-center gap-2 text-xs text-amber-600 font-medium">
+                                <div className="flex items-center gap-2 text-xs text-amber-600 font-medium sully-chat-typing-note">
                                     <svg className="animate-spin h-3 w-3" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
                                     📖 {diaryStatus}
                                 </div>
                             ) : (
-                                <div className="flex gap-1"><div className="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce"></div><div className="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce delay-75"></div><div className="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce delay-150"></div></div>
+                                <div className="flex gap-1"><div className="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce sully-chat-typing-dot"></div><div className="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce delay-75 sully-chat-typing-dot"></div><div className="w-1.5 h-1.5 bg-slate-400 rounded-full animate-bounce delay-150 sully-chat-typing-dot"></div></div>
                             )}
                         </div>
                     </div>
@@ -4263,45 +4264,45 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 </ChatSubtitleLayer>
             </div>
 
-            <div className="relative z-40">
+            <div className="relative z-40 short:flex short:flex-col short:min-h-0">
                 {mcdActivated && (
-                    <div className="flex items-center justify-between px-4 py-1.5 bg-yellow-50 border-b border-yellow-200 text-xs">
-                        <div className="flex items-center gap-1.5 text-yellow-700 font-bold">
+                    <div data-chat-strip="mcd" className="flex items-center justify-between px-4 py-1.5 bg-yellow-50 border-b border-yellow-200 text-xs sully-chat-strip">
+                        <div className="flex items-center gap-1.5 text-yellow-700 font-bold sully-chat-strip-title">
                             <span className="inline-block w-1.5 h-1.5 rounded-full bg-yellow-500 animate-pulse"/>
                             🍔 麦请求进行中
                         </div>
                         <button
                           onClick={() => handleSendText(MCD_DEACTIVATE_TRIGGER, 'text', { mcdDeactivate: true })}
-                          className="px-2.5 py-0.5 bg-yellow-200/80 text-yellow-800 rounded-full text-[11px] font-bold active:scale-95"
+                          className="px-2.5 py-0.5 bg-yellow-200/80 text-yellow-800 rounded-full text-[11px] font-bold active:scale-95 sully-chat-strip-action"
                         >
                           结束
                         </button>
                     </div>
                 )}
                 {luckinActivated && (
-                    <div className="flex items-center justify-between px-4 py-1.5 bg-[#eef3fa]/95 backdrop-blur-sm border-b border-[#0B1F3A]/15 text-[#0B1F3A] text-xs">
-                        <div className="flex items-center gap-1.5 text-[#0B1F3A] font-bold">
+                    <div data-chat-strip="luckin" className="flex items-center justify-between px-4 py-1.5 bg-[#eef3fa]/95 backdrop-blur-sm border-b border-[#0B1F3A]/15 text-[#0B1F3A] text-xs sully-chat-strip">
+                        <div className="flex items-center gap-1.5 text-[#0B1F3A] font-bold sully-chat-strip-title">
                             <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#C6A15B] animate-pulse"/>
                             🦌 瑞一杯进行中
-                            {luckinChatRef.current?.cityName && <span className="font-normal text-[#0B1F3A]/60">· {luckinChatRef.current.cityName}</span>}
+                            {luckinChatRef.current?.cityName && <span className="font-normal text-[#0B1F3A]/60 sully-chat-strip-desc">· {luckinChatRef.current.cityName}</span>}
                         </div>
                         <div className="flex items-center gap-1.5">
                             <button
                               onClick={() => setShowLuckinHelp(true)}
                               title="瑞一杯使用说明"
-                              className="w-5 h-5 flex items-center justify-center bg-[#0B1F3A]/10 text-[#0B1F3A] rounded-full text-[11px] font-bold active:scale-95"
+                              className="w-5 h-5 flex items-center justify-center bg-[#0B1F3A]/10 text-[#0B1F3A] rounded-full text-[11px] font-bold active:scale-95 sully-chat-strip-action"
                             >
                               ?
                             </button>
                             <button
                               onClick={() => setShowLuckinLoc(true)}
-                              className="px-2.5 py-0.5 bg-[#0B1F3A]/10 text-[#0B1F3A] rounded-full text-[11px] font-bold active:scale-95"
+                              className="px-2.5 py-0.5 bg-[#0B1F3A]/10 text-[#0B1F3A] rounded-full text-[11px] font-bold active:scale-95 sully-chat-strip-action"
                             >
                               📍 改定位
                             </button>
                             <button
                               onClick={deactivateLuckin}
-                              className="px-2.5 py-0.5 bg-[#0B1F3A]/10 text-[#0B1F3A] rounded-full text-[11px] font-bold active:scale-95"
+                              className="px-2.5 py-0.5 bg-[#0B1F3A]/10 text-[#0B1F3A] rounded-full text-[11px] font-bold active:scale-95 sully-chat-strip-action"
                             >
                               结束
                             </button>
@@ -4309,10 +4310,10 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     </div>
                 )}
                 {replyTarget && (
-                    <div className="flex items-center justify-between px-4 py-2 bg-slate-50 border-b border-slate-200 text-xs text-slate-500">
+                    <div data-chat-strip="quote" className="flex items-center justify-between px-4 py-2 bg-slate-50 border-b border-slate-200 text-xs text-slate-500 sully-chat-strip">
                         {/* 引用的是图片 / 表情时这里显示占位符，跟落库的快照同一口径 */}
-                        <div className="flex items-center gap-2 truncate"><span className="font-bold text-slate-700">正在回复:</span><span className="truncate max-w-[200px]">{buildReplySnapshotContent(replyTarget)}</span></div>
-                        <button onClick={() => setReplyTarget(null)} className="p-1 text-slate-400 hover:text-slate-600">×</button>
+                        <div className="flex items-center gap-2 truncate"><span className="font-bold text-slate-700 sully-chat-strip-title">正在回复:</span><span className="truncate max-w-[200px] sully-chat-strip-desc">{buildReplySnapshotContent(replyTarget)}</span></div>
+                        <button onClick={() => setReplyTarget(null)} className="p-1 text-slate-400 hover:text-slate-600 sully-chat-strip-close">×</button>
                     </div>
                 )}
 
@@ -4389,7 +4390,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             {/* 记忆整理结果 — 弹窗（高级感） */}
             {memoryPalaceResult && (
                 <div
-                    className="absolute inset-0 z-[200] flex items-center justify-center p-4 animate-fade-in"
+                    data-chat-dialog="memory-result"
+                    className="absolute inset-0 z-[200] flex items-center justify-center p-4 animate-fade-in sully-chat-dialog-backdrop"
                     style={{
                         pointerEvents: 'all',
                         background: 'rgba(15,23,42,0.55)',
@@ -4397,7 +4399,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     onClick={() => setMemoryPalaceResult(null)}
                 >
                     <div
-                        className="w-full max-w-sm max-h-[82vh] overflow-hidden flex flex-col relative text-slate-800"
+                        data-chat-dialog="memory-result"
+                        className="w-full max-w-sm max-h-[82vh] overflow-hidden flex flex-col relative text-slate-800 sully-chat-dialog"
                         style={{
                             background: 'linear-gradient(160deg, #ffffff 0%, #f8fafc 100%)',
                             borderRadius: 28,
@@ -4410,9 +4413,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                             className="absolute top-0 left-0 right-0 h-[2px] pointer-events-none"
                             style={{ background: 'linear-gradient(90deg, transparent, #6366f1, #a5b4fc, #6366f1, transparent)' }}
                         />
-                        <div className="px-6 pt-7 pb-4 text-center">
+                        <div className="px-6 pt-7 pb-4 short:pt-4 short:pb-2 text-center sully-chat-dialog-header">
                             <div
-                                className="w-14 h-14 mx-auto rounded-2xl flex items-center justify-center mb-3"
+                                className="w-14 h-14 mx-auto rounded-2xl flex short:hidden items-center justify-center mb-3 sully-chat-dialog-icon"
                                 style={{
                                     background: 'linear-gradient(135deg, rgba(99,102,241,0.12), rgba(129,140,248,0.06))',
                                     border: '1px solid rgba(99,102,241,0.15)',
@@ -4420,19 +4423,19 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                             >
                                 <span style={{ fontSize: 26 }}>🗂️</span>
                             </div>
-                            <div className="text-[10px] tracking-[0.25em] uppercase font-semibold" style={{ color: '#6366f1' }}>Memory Palace</div>
-                            <p className="text-[17px] font-bold mt-1" style={{ color: '#0f172a' }}>记忆整理完成</p>
-                            <p className="text-[11px] text-slate-400 mt-1">
+                            <div className="text-[10px] tracking-[0.25em] uppercase font-semibold sully-chat-dialog-label" style={{ color: '#6366f1' }}>Memory Palace</div>
+                            <p className="text-[17px] font-bold mt-1 sully-chat-dialog-title" style={{ color: '#0f172a' }}>记忆整理完成</p>
+                            <p className="text-[11px] text-slate-400 mt-1 sully-chat-dialog-note">
                                 新增 {memoryPalaceResult.stored} 条 · 去重跳过 {memoryPalaceResult.skipped} 条
                                 {memoryPalaceResult.batches.length > 1 && ` · ${memoryPalaceResult.batches.length} 批`}
                             </p>
                             {memoryPalaceResult.batches.some(b => !b.ok) && (
-                                <p className="text-[10px] text-red-500 mt-1">
+                                <p className="text-[10px] text-red-500 mt-1 sully-chat-dialog-note">
                                     {memoryPalaceResult.batches.filter(b => !b.ok).map(b => `batch ${b.index} 失败`).join(', ')}
                                 </p>
                             )}
                         </div>
-                        <div className="flex-1 overflow-y-auto px-5 pb-4 space-y-2 no-scrollbar">
+                        <div className="flex-1 overflow-y-auto px-5 pb-4 space-y-2 no-scrollbar sully-chat-dialog-body">
                             {memoryPalaceResult.memories.map((m, i) => {
                                 const roomMeta: Record<string, { label: string; color: string }> = {
                                     living_room: { label: '客厅', color: '#f59e0b' },
@@ -4448,7 +4451,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                                 return (
                                     <div
                                         key={i}
-                                        className="p-3 rounded-2xl"
+                                        className="p-3 rounded-2xl sully-chat-dialog-item"
                                         style={{
                                             background: 'rgba(255,255,255,0.75)',
                                             border: `1px solid ${meta.color}22`,
@@ -4456,19 +4459,19 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                                         }}
                                     >
                                         <div className="flex items-center gap-2 mb-1.5">
-                                            <span className="text-[10px] px-2 py-0.5 rounded-full font-semibold"
+                                            <span className="text-[10px] px-2 py-0.5 rounded-full font-semibold sully-chat-dialog-badge"
                                                 style={{ background: `${meta.color}18`, color: meta.color }}
                                             >
                                                 {roomLabel}
                                             </span>
-                                            <span className="text-[10px] text-slate-400">{m.mood}</span>
-                                            <span className="text-[10px] font-bold ml-auto" style={{ color: '#f59e0b' }}>{'★'.repeat(Math.min(m.importance, 5))}</span>
+                                            <span className="text-[10px] text-slate-400 sully-chat-dialog-note">{m.mood}</span>
+                                            <span className="text-[10px] font-bold ml-auto sully-chat-dialog-value" style={{ color: '#f59e0b' }}>{'★'.repeat(Math.min(m.importance, 5))}</span>
                                         </div>
-                                        <p className="text-[12px] text-slate-700 leading-relaxed">{m.content}</p>
+                                        <p className="text-[12px] text-slate-700 leading-relaxed sully-chat-dialog-item-desc">{m.content}</p>
                                         {m.tags.length > 0 && (
                                             <div className="flex gap-1 mt-2 flex-wrap">
                                                 {m.tags.map((t, j) => (
-                                                    <span key={j} className="text-[9px] px-1.5 py-0.5 rounded-full"
+                                                    <span key={j} className="text-[9px] px-1.5 py-0.5 rounded-full sully-chat-dialog-badge"
                                                         style={{ background: 'rgba(148,163,184,0.15)', color: '#64748b' }}
                                                     >{t}</span>
                                                 ))}
@@ -4478,13 +4481,13 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                                 );
                             })}
                             {memoryPalaceResult.memories.length === 0 && (
-                                <p className="text-center text-xs text-slate-400 py-4">本次未提取到新记忆</p>
+                                <p className="text-center text-xs text-slate-400 py-4 sully-chat-dialog-note">本次未提取到新记忆</p>
                             )}
                         </div>
-                        <div className="px-6 pb-6 pt-2">
+                        <div className="px-6 pb-6 pt-2 sully-chat-dialog-footer">
                             <button
                                 onClick={() => setMemoryPalaceResult(null)}
-                                className="w-full py-3 text-white text-[13px] font-bold rounded-2xl active:scale-[0.98] transition-transform"
+                                className="w-full py-3 text-white text-[13px] font-bold rounded-2xl active:scale-[0.98] transition-transform sully-chat-dialog-primary"
                                 style={{
                                     background: 'linear-gradient(135deg, #6366f1, #4f46e5)',
                                     boxShadow: '0 6px 18px -6px rgba(79,70,229,0.5)',
@@ -4704,7 +4707,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                 if (groups.length === 0) return null;
                 return (
                     <div
-                        className="absolute inset-0 z-[200] flex items-center justify-center p-4 animate-fade-in"
+                        data-chat-dialog="digest-result"
+                        className="absolute inset-0 z-[200] flex items-center justify-center p-4 animate-fade-in sully-chat-dialog-backdrop"
                         style={{
                             background: 'radial-gradient(ellipse at top, rgba(16,185,129,0.18), rgba(0,0,0,0.55))',
                             backdropFilter: 'blur(10px)',
@@ -4713,7 +4717,8 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                         onClick={() => setLastDigestResult(null)}
                     >
                         <div
-                            className="w-full max-w-sm max-h-[85vh] overflow-hidden flex flex-col relative text-slate-800"
+                            data-chat-dialog="digest-result"
+                            className="w-full max-w-sm max-h-[85vh] overflow-hidden flex flex-col relative text-slate-800 sully-chat-dialog"
                             style={{
                                 background: 'linear-gradient(160deg, rgba(255,255,255,0.98) 0%, rgba(240,253,250,0.96) 100%)',
                                 borderRadius: 28,
@@ -4728,9 +4733,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                                 style={{ background: 'linear-gradient(90deg, transparent, #10b981, #6ee7b7, #10b981, transparent)' }}
                             />
                             {/* 头部 */}
-                            <div className="px-6 pt-7 pb-4 text-center">
+                            <div className="px-6 pt-7 pb-4 short:pt-4 short:pb-2 text-center sully-chat-dialog-header">
                                 <div
-                                    className="w-14 h-14 mx-auto rounded-2xl flex items-center justify-center mb-3"
+                                    className="w-14 h-14 mx-auto rounded-2xl flex short:hidden items-center justify-center mb-3 sully-chat-dialog-icon"
                                     style={{
                                         background: 'linear-gradient(135deg, rgba(16,185,129,0.15), rgba(52,211,153,0.08))',
                                         boxShadow: 'inset 0 1px 2px rgba(255,255,255,0.9), 0 4px 16px rgba(16,185,129,0.2)',
@@ -4738,43 +4743,43 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                                 >
                                     <span style={{ fontSize: 28 }}>🧠</span>
                                 </div>
-                                <div className="text-[11px] tracking-[0.2em] uppercase font-semibold" style={{ color: '#059669' }}>Cognitive Digest</div>
-                                <div className="text-[17px] font-bold mt-1" style={{ color: '#0f172a' }}>{char.name} 完成了一次认知消化</div>
-                                <div className="text-[11px] text-slate-400 mt-1">内心整理 · {groups.reduce((s, g) => s + g.items.length, 0)} 项变化</div>
+                                <div className="text-[11px] tracking-[0.2em] uppercase font-semibold sully-chat-dialog-label" style={{ color: '#059669' }}>Cognitive Digest</div>
+                                <div className="text-[17px] font-bold mt-1 sully-chat-dialog-title" style={{ color: '#0f172a' }}>{char.name} 完成了一次认知消化</div>
+                                <div className="text-[11px] text-slate-400 mt-1 sully-chat-dialog-note">内心整理 · {groups.reduce((s, g) => s + g.items.length, 0)} 项变化</div>
                             </div>
 
                             {/* 内容列表 */}
-                            <div className="flex-1 overflow-y-auto px-5 pb-4 space-y-3 no-scrollbar">
+                            <div className="flex-1 overflow-y-auto px-5 pb-4 space-y-3 no-scrollbar sully-chat-dialog-body">
                                 {groups.map(g => (
                                     <div key={g.key}
-                                        className="rounded-2xl overflow-hidden"
+                                        className="rounded-2xl overflow-hidden sully-chat-dialog-section"
                                         style={{
                                             background: 'rgba(255,255,255,0.7)',
                                             border: `1px solid ${g.accent}22`,
                                             boxShadow: `0 2px 8px ${g.accent}14, inset 0 1px 0 rgba(255,255,255,0.8)`,
                                         }}
                                     >
-                                        <div className="px-4 py-2.5 flex items-center gap-2"
+                                        <div className="px-4 py-2.5 flex items-center gap-2 sully-chat-dialog-section-header"
                                             style={{ background: `linear-gradient(90deg, ${g.accent}18, transparent)` }}
                                         >
-                                            <span style={{ fontSize: 14 }}>{g.icon}</span>
-                                            <span className="text-[12px] font-bold" style={{ color: g.accent }}>{g.label}</span>
-                                            <span className="text-[10px] font-bold ml-auto px-1.5 py-0.5 rounded-full"
+                                            <span className="sully-chat-dialog-icon" style={{ fontSize: 14 }}>{g.icon}</span>
+                                            <span className="text-[12px] font-bold sully-chat-dialog-section-title" style={{ color: g.accent }}>{g.label}</span>
+                                            <span className="text-[10px] font-bold ml-auto px-1.5 py-0.5 rounded-full sully-chat-dialog-value"
                                                 style={{ background: `${g.accent}22`, color: g.accent }}
                                             >{g.items.length}</span>
                                         </div>
                                         <div className="px-4 py-2 space-y-1.5">
                                             {g.items.slice(0, 3).map((it, i) => (
-                                                <div key={i} className="text-[12px] leading-relaxed text-slate-700 flex gap-2">
+                                                <div key={i} className="text-[12px] leading-relaxed text-slate-700 flex gap-2 sully-chat-dialog-item">
                                                     <span className="shrink-0 mt-[7px] w-1 h-1 rounded-full" style={{ background: g.accent }} />
                                                     <span className="flex-1">
-                                                        {it.sub && <span className="text-[10px] font-semibold mr-1.5 px-1.5 py-0.5 rounded" style={{ background: `${g.accent}18`, color: g.accent }}>{it.sub}</span>}
-                                                        <span>{it.content.length > 80 ? it.content.slice(0, 80) + '…' : it.content}</span>
+                                                        {it.sub && <span className="text-[10px] font-semibold mr-1.5 px-1.5 py-0.5 rounded sully-chat-dialog-badge" style={{ background: `${g.accent}18`, color: g.accent }}>{it.sub}</span>}
+                                                        <span className="sully-chat-dialog-item-desc">{it.content.length > 80 ? it.content.slice(0, 80) + '…' : it.content}</span>
                                                     </span>
                                                 </div>
                                             ))}
                                             {g.items.length > 3 && (
-                                                <div className="text-[10px] text-slate-400 pl-3">还有 {g.items.length - 3} 条…</div>
+                                                <div className="text-[10px] text-slate-400 pl-3 sully-chat-dialog-note">还有 {g.items.length - 3} 条…</div>
                                             )}
                                         </div>
                                     </div>
@@ -4782,10 +4787,10 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                             </div>
 
                             {/* 确认按钮 */}
-                            <div className="px-6 pb-6 pt-2">
+                            <div className="px-6 pb-6 pt-2 sully-chat-dialog-footer">
                                 <button
                                     onClick={() => setLastDigestResult(null)}
-                                    className="w-full py-3 text-white text-[13px] font-bold rounded-2xl active:scale-[0.98] transition-transform"
+                                    className="w-full py-3 text-white text-[13px] font-bold rounded-2xl active:scale-[0.98] transition-transform sully-chat-dialog-primary"
                                     style={{
                                         background: 'linear-gradient(135deg, #10b981, #059669)',
                                         boxShadow: '0 8px 24px -4px rgba(16,185,129,0.45), inset 0 1px 0 rgba(255,255,255,0.25)',
@@ -4840,7 +4845,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             {/* 思考链设置 Modal — 入口：聊天加号面板「展示思考」按钮长按 / 思考链卡片右上齿轮 */}
             {char && (
                 <ThinkingChainSettingsModal
-                    key={char.id}
+                    key={`thinking:${char.id}`}
                     isOpen={showThinkingChainModal}
                     onClose={() => setShowThinkingChainModal(false)}
                     translationApi={apiConfig.thinkingTranslationApi}

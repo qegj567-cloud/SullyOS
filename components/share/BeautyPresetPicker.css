@@ -38,3 +38,14 @@
 .beauty-share-panel .beauty-preset-dialog footer button{margin:0}
 .beauty-preset-dialog header .beauty-preset-close,.beauty-share-panel .beauty-preset-dialog header .beauty-preset-close{display:grid;place-items:center;flex:0 0 40px;width:40px;height:40px;min-height:40px;min-width:40px;padding:0;margin:0;border:0;border-radius:50%;line-height:1;background:#eee;box-shadow:none}
 .beauty-preset-close svg{display:block;width:18px;height:18px;flex:none}
+/* 横过来的手机：头尾收紧，高度留给列表；弹出键盘时只留搜索框和结果 */
+html[data-sully-short] .beauty-preset-dialog{height:calc(var(--visual-viewport-height,100dvh) - 24px);max-height:none}
+html[data-sully-short] .beauty-preset-dialog header{padding:8px 20px 6px}
+html[data-sully-short] .beauty-preset-dialog header p{display:none}
+html[data-sully-short] .beauty-preset-dialog .search-field{margin-bottom:4px}
+html[data-sully-short] .beauty-preset-dialog .beauty-preset-search{padding-block:8px}
+html[data-sully-short] :is(.beauty-share-panel,body) .beauty-preset-dialog .beauty-preset-categories button{padding:6px 0}
+html[data-sully-short] .beauty-preset-dialog .beauty-preset-count{margin:8px 0 2px}
+html[data-sully-short] .beauty-preset-dialog footer{padding-block:6px}
+html[data-sully-short] body.ios-keyboard-open .beauty-preset-dialog{height:calc(var(--visual-viewport-height,100dvh) - 8px);margin:4px auto auto;padding-top:6px}
+html[data-sully-short] body.ios-keyboard-open .beauty-preset-dialog :is(header,.beauty-preset-categories,footer){display:none}

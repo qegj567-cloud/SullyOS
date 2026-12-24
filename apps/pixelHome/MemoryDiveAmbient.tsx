@@ -54,8 +54,9 @@ const MemoryDiveAmbient: React.FC<Props> = ({
   const currentFrag = memoryFragments[fragIdx] || '';
 
   return (
+    // 横屏时平常只留一条，把高度让给房间；出错和加载要放下说明和按钮，才加高
     <div
-      className="shrink-0 w-full relative overflow-hidden"
+      className={`shrink-0 w-full relative overflow-hidden short:!min-h-0 ${loadError || isLoading ? 'short:!h-[165px]' : 'short:!h-[84px]'}`}
       style={{ height: '38vh', minHeight: 200 }}
     >
       {/* 背景：深色渐变 + 像素星点 */}
@@ -90,13 +91,13 @@ const MemoryDiveAmbient: React.FC<Props> = ({
           </div>
 
           {/* 分隔细线 */}
-          <div className="mt-3 w-20 h-px bg-gradient-to-r from-transparent via-violet-400/30 to-transparent" />
+          <div className="mt-3 short:mt-1 w-20 h-px bg-gradient-to-r from-transparent via-violet-400/30 to-transparent" />
 
           {/* 记忆碎片（循环淡入淡出） */}
           {currentFrag ? (
             <div
               key={fragIdx}
-              className="mt-3 text-center italic text-[11px] leading-[1.7] text-violet-100/40 max-w-md"
+              className="mt-3 short:mt-1 text-center italic text-[11px] leading-[1.7] text-violet-100/40 max-w-md"
               style={{
                 textShadow: '0 0 10px rgba(167,139,250,0.18)',
                 animation: 'diveFragIn 1.6s ease-out both',
@@ -125,7 +126,7 @@ const MemoryDiveAmbient: React.FC<Props> = ({
 // ─── 错误态浮层 ────────────────────────────────────────
 
 const ErrorRetry: React.FC<{ advice: ErrorAdvice; onRetry?: () => void }> = ({ advice, onRetry }) => (
-  <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 z-10">
+  <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 z-10 short:gap-1.5">
     {/* 柔光环（琥珀色，表示"卡住了" vs 紫色的"正常加载"） */}
     <div className="absolute w-36 h-36 rounded-full"
       style={{

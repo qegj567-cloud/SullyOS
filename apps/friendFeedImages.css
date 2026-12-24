@@ -16,3 +16,7 @@
 .friend-feed[data-theme=moments] .ff-photo-grid {border-radius:2px;}
 .friend-feed[data-theme=journal] .ff-photo-grid {border-radius:4px;}
 @media (prefers-reduced-motion:reduce) {.ff-photo-grid img {transition:none;}}
+/* 横过来的手机：按屏高限制配图，一组图不超过一屏 */
+html[data-sully-short] .friend-feed .ff-photo-grid{max-width:min(100%,65dvh)}
+html[data-sully-short] .friend-feed .ff-photo-grid:is([data-count="1"],[data-count="2"]):not(.ff-photo-carousel){max-width:min(100%,86dvh)}
+html[data-sully-short] .friend-feed .ff-photo-carousel{margin-inline:auto}

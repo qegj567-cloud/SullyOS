@@ -33,7 +33,7 @@ const UserApp: React.FC = () => {
     return (
         <div className="h-full w-full bg-slate-50 flex flex-col animate-fade-in">
             {/* Header */}
-            <div className="bg-white/70 backdrop-blur-md border-b border-slate-100 shrink-0 sticky top-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
+            <div className="sully-side-bleed short-kb:!hidden bg-white/70 backdrop-blur-md border-b border-slate-100 shrink-0 sticky top-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
                 <div className="flex items-center px-4 py-3 gap-2">
                     <BackButton onClick={closeApp} className="text-slate-600" />
                     <h1 className="text-lg font-bold text-slate-700 tracking-wide">个人档案</h1>

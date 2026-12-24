@@ -685,8 +685,8 @@ const MemoryDiveMode: React.FC<Props> = ({
 
   if (showResult) {
     return (
-      <div className="h-full w-full flex flex-col items-center justify-center bg-slate-950 p-6" data-statusbar-tone="light">
-        <div className="max-w-sm w-full space-y-6 text-center">
+      <div className="h-full w-full flex flex-col items-center justify-center bg-slate-950 p-6 short:justify-start short:overflow-y-auto short:pt-[calc(var(--chrome-top)_+_0.5rem)] short:pb-[calc(var(--safe-bottom,0px)_+_1rem)]" data-statusbar-tone="light">
+        <div className="max-w-sm w-full space-y-6 text-center short:space-y-3">
           <div className="text-3xl">✨</div>
           <h2 className="text-lg font-bold text-slate-100">记忆潜行结束</h2>
           <div className="text-xs text-slate-400">
@@ -750,8 +750,7 @@ const MemoryDiveMode: React.FC<Props> = ({
       {/* 顶栏（薄） */}
       <div
         data-statusbar-tone="light"
-        className="shrink-0 flex items-center justify-between px-3 pb-1.5 bg-black/70 backdrop-blur-sm border-b border-slate-800 z-20"
-        style={{ paddingTop: 'max(2.75rem, var(--chrome-top))' }}
+        className="shrink-0 flex items-center justify-between pl-[max(0.75rem,var(--safe-left,0px))] pr-[max(0.75rem,var(--safe-right,0px))] pt-[max(2.75rem,var(--chrome-top))] pb-1.5 bg-black/70 backdrop-blur-sm border-b border-slate-800 z-20 short:pt-[max(0.25rem,var(--chrome-top))] short:pb-0.5"
       >
         <div className="flex items-center gap-1">
           <button onClick={handleUserExit}
@@ -797,7 +796,7 @@ const MemoryDiveMode: React.FC<Props> = ({
 
         {/* 对话框：悬浮在房间下沿 */}
         {dialogueVisible && (
-          <div className="absolute left-2 right-2 bottom-2 z-20 pointer-events-auto">
+          <div className="absolute left-[max(0.5rem,var(--safe-left,0px))] right-[max(0.5rem,var(--safe-right,0px))] bottom-2 z-20 pointer-events-auto">
             <MemoryDiveDialogue
               current={currentDialogue}
               queueRemaining={dialogueQueue.length}

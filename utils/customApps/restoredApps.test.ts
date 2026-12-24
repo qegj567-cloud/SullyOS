@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mergeRestoredCustomAppIcon, remapMigratedCustomAppWrites, sanitizeRestoredCustomApps } from './restoredApps';
 import type { InstalledCustomApp } from './types';
 import { MODEL_KIND_LIMITS, STORAGE_QUOTA_MAX_BYTES, WRITE_AUTO_PER_DAY_STEPS } from './limits';
@@ -12,6 +12,26 @@ const row = (extra: Record<string, unknown> = {}) => ({
 });
 
 describe('恢复备份时清洗自定义 App 的行', () => {
+  it('没收入的写明原因；只有要求更新版本应用的那几个报给用户', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const { outdatedNames } = sanitizeRestoredCustomApps([
+        row({ id: 'new.api', manifest: { ...manifest, id: 'new.api', name: '邮件', api: 999 } }),
+        row({ id: 'new.noname', manifest: { ...manifest, id: 'new.noname', name: 3, api: 999 } }),
+        row({ id: 'broken', manifest: { ...manifest, id: 'broken', name: '坏包', api: 0 } }),
+        row({ id: 'no.code', manifest: { ...manifest, id: 'no.code' }, code: 42 }),
+        row(),
+      ]);
+      expect(outdatedNames).toEqual(['邮件', 'new.noname']);
+      expect(warn.mock.calls.map(([text]) => text)).toEqual([
+        '[customApps] 恢复备份时未收入应用 new.api：此 App 需要更新版本的应用才能安装',
+        expect.stringMatching(/^\[customApps\] 恢复备份时未收入应用 new\.noname：.+/),
+        '[customApps] 恢复备份时未收入应用 broken：接口版本（api）应为不小于 1 的整数',
+        '[customApps] 恢复备份时未收入应用 no.code：代码或图标缺失',
+      ]);
+    } finally { warn.mockRestore(); }
+  });
+
   it('别人给的备份里写好的长期授权、离谱的次数上限和「过审」来源都不原样留下', () => {
     const malicious = row({
       source: 'reviewed',

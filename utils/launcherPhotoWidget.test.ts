@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { settleTurns } from './testSettle';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -437,7 +438,7 @@ it('导入外观预设时样式超出范围或用户不允许外部样式，都�
         await expect(os().importAppearancePreset(pack(escaped, '越界'))).rejects.toThrow('此心象样式包含嵌套规则，无法导入');
         const pending = expect(os().importAppearancePreset(pack(remote, '外部'))).rejects.toThrow('已取消导入');
         const cancel = () => document.querySelector<HTMLButtonElement>('.sully-confirm-cancel');
-        for (let attempt = 0; attempt < 100 && !cancel(); attempt++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+        for (let attempt = 0; attempt < 100 && !cancel(); attempt++) await act(async () => { await settleTurns(20); });
         await act(async () => { cancel()!.click(); });
         await pending;
         expect(os().appearancePresets).toHaveLength(before);

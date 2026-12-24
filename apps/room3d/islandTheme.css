@@ -74,15 +74,15 @@
 .home-island .home3d:not(.h3-playing) .h3-dock{background:var(--island-paper);border:1px solid var(--animal-border-color);border-radius:24px;color:var(--animal-text-color)}
 .home-island .home3d:not(.h3-playing) .h3-dock button{color:inherit}.home-island .home3d:not(.h3-playing) .h3-dock button[data-active=true]{background:var(--animal-primary-color);color:white}
 .home-island .h3-formal-home:not(.h3-playing) .h3-floor{display:none}
-.home-island .h3-formal-home:not(.h3-playing) .h3-camera-tools{top:90px;right:12px;display:flex;flex-direction:row;gap:6px;align-items:center}
+.home-island .h3-formal-home:not(.h3-playing) .h3-camera-tools{top:90px;right:max(12px,var(--safe-right,0px));display:flex;flex-direction:row;gap:6px;align-items:center}
 .home-island .h3-formal-home:not(.h3-playing) .h3-camera-tools button{background:var(--animal-bg-color);border:1px solid var(--animal-border-color);color:var(--animal-text-color);border-radius:16px;padding:8px;font-size:11px;width:auto;height:34px;display:flex;align-items:center;gap:5px;white-space:nowrap}
 .home-island .h3-formal-home:not(.h3-playing) .h3-camera-tools button[data-action=zoom],.home-island .h3-formal-home:not(.h3-playing) .h3-camera-tools button[data-action=turn-view]{display:none}
 .home-island .h3-formal-home:not(.h3-playing) .h3-camera-tools svg{width:18px;height:18px}
-.home-island .h3-formal-home:not(.h3-playing) .h3-history{top:136px;right:12px}
+.home-island .h3-formal-home:not(.h3-playing) .h3-history{top:136px;right:max(12px,var(--safe-right,0px))}
 .home-island .h3-formal-home.h3-playing .h3-camera-tools{display:none}
 .home-island .h3-title-row{display:flex;align-items:center;gap:8px}
 .home-island .h3-camera-menu-toggle{padding:4px 5px;background:none;border:0;border-radius:6px;color:#80633e;font-size:11px;line-height:1.4;white-space:nowrap}
-.home-island .h3-camera-menu{position:absolute;z-index:15;top:78px;left:64px;width:220px;padding:10px;background:#fff;border:1px solid #e8dfc9;border-radius:15px;box-shadow:0 5px 18px #56412414;pointer-events:auto}
+.home-island .h3-camera-menu{position:absolute;z-index:15;top:78px;left:calc(64px + var(--safe-left,0px));width:220px;padding:10px;background:#fff;border:1px solid #e8dfc9;border-radius:15px;box-shadow:0 5px 18px #56412414;pointer-events:auto}
 .home-island .h3-camera-menu>div{display:flex;gap:5px;margin-bottom:8px}
 .home-island .h3-camera-menu button{flex:1;border:0;border-radius:9px;padding:9px 8px;background:#f1ecdc;color:#78542f;font-size:12px}
 .home-island .h3-camera-menu button[aria-pressed=true]{background:#18bdb1;color:white}
@@ -91,7 +91,7 @@
 .home-island .h3-formal-home.h3-playing .h3-title{background:#ffffffed;border-radius:12px;padding:4px 8px}
 .home-island .h3-camera-menu-toggle{min-height:30px;font-size:12px;color:#78542f}
 /* A single quiet navigation bar; the room title never grows into a card. */
-.home-island .home3d.h3-formal-home.h3-playing .h3-top{left:12px;right:12px;top:calc(var(--chrome-top,0px) + 8px);padding:6px 8px;gap:8px;min-height:48px;box-sizing:border-box;border:1px solid #e8dfc999;border-radius:20px;background:#fffffff5;box-shadow:0 3px 14px #46351c0a;align-items:center}
+.home-island .home3d.h3-formal-home.h3-playing .h3-top{left:max(12px,var(--safe-left,0px));right:max(12px,var(--safe-right,0px));top:calc(var(--chrome-top,0px) + 8px);padding:6px 8px;gap:8px;min-height:48px;box-sizing:border-box;border:1px solid #e8dfc999;border-radius:20px;background:#fffffff5;box-shadow:0 3px 14px #46351c0a;align-items:center}
 .home-island .home3d.h3-formal-home.h3-playing .h3-title{min-width:0;padding:0;background:transparent;border-radius:0;flex:1}
 .home-island .home3d.h3-formal-home.h3-playing .h3-title>small{display:none}
 .home-island .home3d.h3-formal-home.h3-playing .h3-title-row{gap:10px;min-width:0}
@@ -102,7 +102,7 @@
 .home-island .home3d.h3-formal-home.h3-playing .h3-camera-menu-toggle{font-size:11px;min-height:36px;padding:0 3px;color:#978369;flex-shrink:0}
 .home-island .home3d.h3-formal-home.h3-playing .h3-home-map{top:calc(var(--chrome-top,0px) + 76px)}
 .home-island .home3d.h3-formal-home.h3-playing .h3-home-map[data-collapsed=true]{padding:5px 9px;border-width:1px;border-radius:15px}
-.home-island .home3d.h3-formal-home.h3-playing .h3-camera-menu{top:calc(var(--chrome-top,0px) + 68px);left:52px;max-width:calc(100% - 76px)}
+.home-island .home3d.h3-formal-home.h3-playing .h3-camera-menu{top:calc(var(--chrome-top,0px) + 68px);left:calc(52px + var(--safe-left,0px));max-width:calc(100% - 76px)}
 .home-island .home3d.h3-formal-home.h3-playing .h3-camera-menu button{white-space:nowrap;padding:9px 5px;font-size:11px}
 /* The scene fills the screen. Controls consume the shared status-bar inset once. */
 .home-island .home3d.h3-formal-home:not(.h3-playing) .h3-top{top:var(--chrome-top,0px);padding-top:12px}
@@ -113,7 +113,7 @@
 .home-quality-tip h2{font-size:18px;margin:0 0 14px}.home-quality-tip p{font-size:13px;line-height:1.7;margin:12px 0}
 .home-quality-tip>div{display:flex;gap:10px;margin-top:20px}.home-quality-tip button{flex:1;min-height:44px;border:1px solid #e8dfc9;border-radius:14px;background:#fff;color:#78542f;font:inherit;font-size:13px;cursor:pointer}.home-quality-tip button:last-child{background:#268b72;color:#fff;border-color:#268b72}.home-quality-tip button:focus-visible{outline:3px solid #268b72;outline-offset:3px}
 /* Resident camera bookmarks share Animal Island's paper and accent tokens. */
-.home-island .h3-resident-rail{position:absolute;z-index:12;right:16px;top:calc(var(--chrome-top,0px) + 82px);display:flex;flex-direction:column;gap:14px;max-height:calc(100% - 220px);overflow-y:auto;overflow-x:hidden;padding:3px 5px 12px;scrollbar-width:none;pointer-events:auto}
+.home-island .h3-resident-rail{position:absolute;z-index:12;right:max(16px,var(--safe-right,0px));top:calc(var(--chrome-top,0px) + 82px);display:flex;flex-direction:column;gap:14px;max-height:calc(100% - 220px);overflow-y:auto;overflow-x:hidden;padding:3px 5px 12px;scrollbar-width:none;pointer-events:auto}
 .home-island .h3-resident-rail[hidden]{display:none}
 .home-island .h3-resident-rail button{position:relative;display:block;flex:none;width:48px;height:48px;padding:3px;border:1px solid var(--animal-border-color);border-radius:50%;background:var(--animal-bg-color);color:var(--animal-text-color);box-shadow:0 2px 6px #60472b12;cursor:pointer;transition:border-color .18s,transform .18s}
 .home-island .h3-resident-rail button:active{transform:scale(.94)}
@@ -171,3 +171,20 @@
 .home-island .h3-formal-home:not(.h3-playing) .h3-camera-tools .h3-recenter{justify-content:center;min-width:34px}
 .home-island .h3-formal-home:not(.h3-playing) .h3-history button{display:flex;align-items:center;gap:5px;height:34px;min-height:34px;padding:0 12px 0 9px;border:1px solid var(--animal-border-color);border-radius:16px;background:var(--animal-bg-color);color:var(--animal-text-color);font-size:11px}
 .home-island .h3-formal-home:not(.h3-playing) .h3-history svg{width:16px;height:16px}
+
+/* 横过来的手机：家具架和选中家具的操作条都收到左侧一列，从顶栏下面到底，房间和右侧工具露出来。
+   居家桌面最外层也带 home-island，小窝场景另有自己的位置，两层都要排除。
+   操作条的宽度正好让开居中的工具条；家具架更宽，打开时工具条挪到右边。
+   那条 width 只对游玩模式的面板（画质）起作用：宽度不到 654 的手机上，不收窄会被面板盖住左端。 */
+html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .home3d .h3-sheet,html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .home3d .h3-object-bar{left:max(12px,var(--safe-left,0px));right:auto;bottom:12px;width:190px;max-width:none;max-height:calc(100% - var(--chrome-top,0px) - 88px);margin:0;overflow:auto;transform:none}
+html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .home3d .h3-sheet{width:270px;border-radius:24px}
+html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .h3-object-bar .h3-object-actions{flex-wrap:wrap}
+html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .h3-object-bar .h3-object-actions>*{flex:1 0 40%}
+html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .h3-object-bar .h3-color-presets{grid-template-columns:minmax(0,1fr)}
+html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .home3d.h3-formal-home:not(.h3-playing) .h3-dock{width:250px;bottom:12px}
+html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .home3d:has(.h3-sheet) .h3-dock{left:auto;right:max(12px,var(--safe-right,0px));transform:none;width:min(360px,calc(100% - 306px - var(--safe-left,0px) - var(--safe-right,0px)))}
+html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .home3d .h3-sheet{padding:10px 14px}
+html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .h3-sheet header,html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .h3-sheet .h3-furniture-search{margin-bottom:6px}
+html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .h3-sheet .h3-furniture-search{padding:7px 12px}
+/* 摆放失败的提示原本居中，会被左侧一列盖住开头。 */
+html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .home3d:has(.h3-sheet,.h3-object-bar) .h3-status:has(.error){left:calc(max(12px,var(--safe-left,0px)) + 280px);top:calc(var(--chrome-top,0px) + 174px)}

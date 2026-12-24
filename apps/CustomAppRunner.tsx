@@ -198,6 +198,7 @@ const CustomAppRunner: React.FC = () => {
     // 存不上只影响下次打开时的样子
     setCustomAppFullscreen(app.id, next).catch(() => {});
   };
+  const menuTop = fullscreen ? 'calc(var(--chrome-top) + 3rem)' : 'calc(var(--chrome-top) + 3.25rem)';
   const menuItems: Array<[string, () => void]> = [
     [fullscreen ? '退出全屏' : '全屏', toggleFullscreen],
     ['查看源码', () => setPanel('source')],
@@ -211,7 +212,7 @@ const CustomAppRunner: React.FC = () => {
     <div className="h-full w-full bg-white flex flex-col relative">
       {/* 全屏：标题栏收起，只留状态栏那一条的高度，App 的内容不会顶到状态栏和刘海下面。 */}
       {fullscreen && <div className="shrink-0" style={{ height: 'var(--chrome-top)' }} />}
-      <div hidden={fullscreen} className="bg-white border-b border-slate-100 shrink-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
+      <div hidden={fullscreen} className="sully-side-bleed bg-white border-b border-slate-100 shrink-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
         <div className="h-14 flex items-center gap-2 px-4">
           <button onClick={closeApp} aria-label="关闭" className="p-2 -ml-2 rounded-full hover:bg-black/5 active:scale-90 transition-transform">
             <X size={22} weight="bold" className="text-slate-600" />
@@ -229,7 +230,8 @@ const CustomAppRunner: React.FC = () => {
         </div>
       </div>
 
-      <div className="flex-1 min-h-0 relative bg-white">
+      {/* 横屏的左右刘海同样由宿主让开，隔离框不伸进去；确认弹窗的遮罩照旧铺满 */}
+      <div className="sully-side-inset -ml-[var(--safe-left,0px)] -mr-[var(--safe-right,0px)] flex-1 min-h-0 relative bg-white">
         <CustomAppSandbox
           key={runKey}
           app={app}
@@ -263,7 +265,7 @@ const CustomAppRunner: React.FC = () => {
         <button
           onClick={() => setPanel(panel === 'menu' ? null : 'menu')}
           aria-label="更多"
-          className="absolute right-3 z-[26] flex h-8 w-8 items-center justify-center rounded-full bg-black/40 text-white active:scale-90 transition-transform"
+          className="absolute right-[max(0.75rem,var(--safe-right,0px))] z-[26] flex h-8 w-8 items-center justify-center rounded-full bg-black/40 text-white active:scale-90 transition-transform"
           style={{ top: 'calc(var(--chrome-top) + 0.5rem)' }}
         >
           <DotsThree size={22} weight="bold" />
@@ -273,8 +275,8 @@ const CustomAppRunner: React.FC = () => {
       {panel === 'menu' && (
         <div className="absolute inset-0 z-30" onClick={() => setPanel(null)}>
           <div
-            className="absolute right-3 w-44 overflow-hidden rounded-xl bg-white shadow-xl border border-slate-100"
-            style={{ top: fullscreen ? 'calc(var(--chrome-top) + 3rem)' : 'calc(var(--chrome-top) + 3.25rem)' }}
+            className="absolute right-[max(0.75rem,var(--safe-right,0px))] w-44 overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl bg-white shadow-xl border border-slate-100"
+            style={{ top: menuTop, maxHeight: `calc(100% - ${menuTop} - max(0.5rem, var(--safe-bottom, 0px)))` }}
             onClick={(event) => event.stopPropagation()}
           >
             {/* 全屏时标题栏不在，是哪个 App、审没审过写在菜单顶上 */}
@@ -300,8 +302,8 @@ const CustomAppRunner: React.FC = () => {
       {panel === 'source' && <CustomAppSource app={app} onClose={() => setPanel(null)} />}
 
       {panel === 'logs' && (
-        <div className="absolute inset-0 z-30 flex flex-col bg-slate-50">
-          <div className="bg-white border-b border-slate-100 shrink-0" style={{ paddingTop: 'var(--chrome-top)' }}>
+        <div className="sully-side-inset absolute inset-0 z-30 flex flex-col bg-slate-50">
+          <div className="sully-side-bleed bg-white border-b border-slate-100 shrink-0" style={{ paddingTop: 'var(--chrome-top)' }}>
             <div className="h-14 flex items-center gap-2 px-4">
               <BackButton onClick={() => setPanel(null)} className="text-slate-600" />
               <h1 className="flex-1 min-w-0 truncate text-lg font-semibold text-slate-800">运行日志</h1>

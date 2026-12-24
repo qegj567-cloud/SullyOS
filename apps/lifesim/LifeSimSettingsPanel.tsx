@@ -48,12 +48,12 @@ const LifeSimSettingsPanel: React.FC<{
 
     return (
         <div
-            className="absolute inset-0 z-40 flex items-end justify-center"
+            className="sully-side-inset absolute inset-0 z-40 flex items-end justify-center"
             style={{ background: 'rgba(0,0,0,0.3)' }}
             onClick={event => { if (event.target === event.currentTarget) onClose(); }}
         >
             <div
-                className="retro-window w-full mx-2 mb-2"
+                className="retro-window w-full mx-2 mb-2 short:!max-h-[calc(100%-var(--chrome-top,0px)-0.5rem)]"
                 style={{
                     maxHeight: '82vh',
                     display: 'flex',
@@ -159,7 +159,7 @@ const LifeSimSettingsPanel: React.FC<{
                     </div>
                 </div>
 
-                <div style={{ padding: '6px 10px', borderTop: '1px solid rgba(0,0,0,0.08)' }}>
+                <div className="shrink-0 short-kb:hidden" style={{ padding: '6px 10px', borderTop: '1px solid rgba(0,0,0,0.08)' }}>
                     <button
                         onClick={onClose}
                         className="retro-btn w-full"

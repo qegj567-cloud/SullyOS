@@ -39,6 +39,8 @@ import {packageHas} from '../utils/iosPackage';
 import {runImmediateFriendReplies} from '../utils/friendFeedReplies';
 import {getGenerationState, runGeneration} from '../utils/generationRuns';
 import {useGeneration} from '../hooks/useGeneration';
+import {useCloudGenResume} from '../hooks/useCloudGenResume';
+import type {FriendFeedCloudContext} from '../utils/cloudGen/landers/friendFeed';
 import FriendFeedGeneration, {commentsKey, HOME_REFRESH_KEY, replyKey} from './FriendFeedGeneration';
 import {SocialHeader,SocialBottomNav,SocialProfile,SocialToolbar,SocialComposer,SocialPost} from './FriendFeedSocialUI';
 import FriendFeedPostDetail from './FriendFeedPostDetail';
@@ -102,6 +104,14 @@ export default function FriendFeedApp({embedded = false, initialCharacterId, onB
     // 首页刷新和评论区刷新共用库里的占用标记，状态各记各的；离开哔哔再回来照常显示
     const homeGen=useGeneration(HOME_REFRESH_KEY),detailGen=useGeneration(commentsKey(panel?.kind==='detail'?panel.postId:''));
     const refreshing=homeGen.running||detailGen.running;
+    // 关掉页面之前交给云端的刷新和接话：在跑的接回原处，失败的写明原因
+    useCloudGenResume(['friend-feed','friend-reply'],record=>{
+        const {kind,postId=''}=(record.context??{}) as FriendFeedCloudContext;
+        return {key:kind==='reply'?replyKey(postId):kind==='comments'?commentsKey(postId):HOME_REFRESH_KEY,
+            label:kind==='reply'?'朋友们正在接话…':kind==='comments'?'朋友们正在翻看评论…':'朋友们正在赶来发动态…',
+            onDone:context=>{if(!alive.current)return;const {message,commentCount}=context as FriendFeedCloudContext;
+                setRefreshTarget(kind==='refresh'?'':postId);setRefreshStatus(message??(commentCount?'新回复已送达':'本次无人接话'));}};
+    });
     const weiboRefreshRunning=useRef(false);
     // iOS 安装包不带微博接入（docs/ios-package.md）：导入的绑定和关注流不算来源，下面的微博入口也都不显示。
     const weiboInPackage=packageHas('weibo');
@@ -199,7 +209,10 @@ export default function FriendFeedApp({embedded = false, initialCharacterId, onB
             try { const next = await readFriendFeed(); if (alive.current && version === loadVersion.current) {setFeed(next); setLoaded(true);} }
             catch (e) { if (alive.current && version === loadVersion.current) setError(e instanceof Error ? e.message : '读取失败，请重试'); }
         };
-        void ensurePublicFriendFeed().then(refresh).catch(e=>{if(alive.current)setError(e instanceof Error?e.message:'公共广场初始化失败');});
+        void ensurePublicFriendFeed().then(async()=>{
+            // 清不掉不挡打开，占用标记会自己过期
+            await import('../utils/friendFeedRefresh').then(m=>m.dropAbandonedRefreshLease()).catch(e=>console.warn('[Friend feed] 清理中断的刷新占用失败',e));
+        }).then(refresh).catch(e=>{if(alive.current)setError(e instanceof Error?e.message:'公共广场初始化失败');});
         const stop = subscribeFriendFeed(() => void refresh());
         return () => {alive.current = false; loadVersion.current++; stop();};
     }, [retry]);

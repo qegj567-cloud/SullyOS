@@ -15,10 +15,7 @@ import {
   type ExtractionCloudContext,
 } from '../../memoryPalace/extractionCloud';
 import { isOutputLimitReason, readFinishReason } from '../../outputLimit';
-import type { CloudGenLander } from '../types';
-
-/** 结果没送回来，不是模型那头的错：过了失败间隔会重新提取，记在日志里就够，不点亮「查看报错」。 */
-const DELIVERY_FAILURES = new Set(['lost', 'attachment-missing', 'input-missing']);
+import { CLOUD_GEN_DELIVERY_FAILURES, type CloudGenLander } from '../types';
 
 const invalid = (message: string) => ({ failed: { code: 'invalid-output', message } });
 
@@ -36,7 +33,8 @@ export const lander: CloudGenLander = {
   },
   async onFailed(record, error) {
     markExtractionFailed(record.charId);
-    if (DELIVERY_FAILURES.has(error.code)) return;
+    // 过了失败间隔会重新提取
+    if (CLOUD_GEN_DELIVERY_FAILURES.has(error.code)) return;
     reportCloudExtractionFailure(record.context as ExtractionCloudContext, new Error(error.message), error.code === 'invalid-output');
   },
 };

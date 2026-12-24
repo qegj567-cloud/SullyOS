@@ -1,4 +1,6 @@
 .sars-session { --sars-paper:#f7f6ef;--sars-input:#fffef9;--sars-soft:#eeeee5;--sars-ink:#303d36;--sars-muted:#727b72;--sars-line:#dfe3d8;--sars-accent:#446650;--sars-error:#8b4a32;position:relative;z-index:2;height:100%;display:flex;flex-direction:column;overflow:hidden;color:var(--sars-ink);background:var(--sars-paper);font-family:system-ui,-apple-system,'Segoe UI','Microsoft YaHei',sans-serif;color-scheme:light;transition:background .2s,color .2s; }
+/* 阅读底色铺到屏幕边，正文仍在刘海以内 */
+.sars-session { margin-inline:calc(-1*var(--safe-left,0px)) calc(-1*var(--safe-right,0px));padding-inline:var(--safe-left,0px) var(--safe-right,0px); }
 .sars-session.is-dark { --sars-paper:#19211d;--sars-input:#222d26;--sars-soft:#26332b;--sars-ink:#e0e7dd;--sars-muted:#a0afa1;--sars-line:#35453a;--sars-accent:#acc7aa;--sars-error:#e3b19b;color-scheme:dark; }
 .sars-reader-header { display:flex;align-items:center;gap:12px;padding:calc(var(--sarc-top,0px) + 14px) 18px 16px;flex-shrink:0;width:100%;max-width:724px;margin-inline:auto; }
 .sars-reader-header button { display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;background:transparent;color:var(--sars-ink);flex-shrink:0;transition:background .15s; }
@@ -114,3 +116,8 @@
 .sars-edit-label{display:block;font-size:12px;margin:16px 0}
 .sars-edit-label textarea{display:block;width:100%;min-height:100px;max-height:35dvh;resize:vertical;margin-top:8px;padding:12px;border:1px solid currentColor;border-radius:8px;background:transparent;color:inherit;font:inherit;line-height:1.8}
 .sars-reply-submit{display:block;min-height:44px;width:100%;padding:10px 16px;border:1px solid currentColor;border-radius:8px;background:transparent;color:inherit;font-size:14px;margin-top:12px}
+/* 横屏键盘弹出时，浮层只铺到键盘上沿，内容整体滚动。 */
+html[data-sully-short] body.ios-keyboard-open .sars-reader-header{display:none}
+html[data-sully-short] body.ios-keyboard-open .sars-composer{padding-bottom:8px}
+html[data-sully-short] body.ios-keyboard-open .sars-confirm{display:block;overflow-y:auto;padding:8px}
+html[data-sully-short] body.ios-keyboard-open .sars-confirm>section{max-height:none;margin:auto}

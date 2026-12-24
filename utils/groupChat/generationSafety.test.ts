@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // 群聊生成期间的数据保护：经真实的群聊页面和库走一遍，只把模型请求换成手动放行的假回复。
+import { settleTurns } from '../testSettle';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -26,7 +27,7 @@ const members = ['m1', 'm2'].map((id, i) => ({ id, name: ['小明', '小红'][i]
 let root: Root;
 let host: HTMLDivElement;
 
-const pause = () => new Promise(resolve => setTimeout(resolve, 40));
+const pause = () => settleTurns(40);
 async function press(run: () => unknown) {
     await act(async () => { run(); await pause(); });
     await act(pause);

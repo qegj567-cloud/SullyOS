@@ -900,7 +900,7 @@ const LifeSimApp: React.FC = () => {
             `}</style>
 
             {/* ── 顶部状态栏 (retro taskbar) ── */}
-            <div className="flex-shrink-0" style={{
+            <div className="sully-side-bleed flex-shrink-0" style={{
                 background: `linear-gradient(180deg, ${pal.titlebar}ee, ${pal.accent}dd)`,
                 paddingTop: topSafePadding,
                 borderBottom: `2px solid ${pal.accent}`,
@@ -987,7 +987,7 @@ const LifeSimApp: React.FC = () => {
 
             {/* ── Festival banner (compact) ── */}
             {(todayFestival || festivalAnnounce) && (
-                <div className="flex-shrink-0 text-center py-1 px-2" style={{
+                <div className="sully-side-bleed flex-shrink-0 text-center py-1 px-2" style={{
                     background: `linear-gradient(90deg, ${pal.titlebar}cc, ${pal.accent}cc)`,
                     fontSize: 10, fontWeight: 700, color: 'white', letterSpacing: '0.05em',
                 }}>
@@ -995,6 +995,8 @@ const LifeSimApp: React.FC = () => {
                 </div>
             )}
 
+            {/* 横过来的手机放不下地图和标签窗口，这一段整体滚动，顶栏和行动按钮不动；其余情况这层不参与布局 */}
+            <div className="contents short:flex short:flex-col short:flex-1 short:min-h-0 short:overflow-y-auto short:overflow-x-hidden short:*:shrink-0">
             {/* ── 地图窗口 ── */}
             <div className="flex-shrink-0 mx-2 mt-2 retro-window">
                 <div className="retro-titlebar">
@@ -1117,7 +1119,7 @@ const LifeSimApp: React.FC = () => {
             )}
 
             {/* ── Content window with tabs ── */}
-            <div className="flex-1 flex flex-col mx-2 mt-1.5 mb-1 retro-window overflow-hidden" style={{ minHeight: 0, minWidth: 0 }}>
+            <div className="flex-1 flex flex-col min-h-0 short:min-h-[180px] mx-2 mt-1.5 mb-1 retro-window overflow-hidden" style={{ minWidth: 0 }}>
                 {/* Retro tab bar as titlebar */}
                 <div className="retro-titlebar" style={{ padding: 0 }}>
                     {([
@@ -1146,6 +1148,7 @@ const LifeSimApp: React.FC = () => {
                     {activeTab === 'drama' && <DramaFeed gameState={gameState} />}
                     {activeTab === 'relations' && <RelationsTab gameState={gameState} />}
                 </div>
+            </div>
             </div>
 
             {/* ── 生成状态：停止、失败原因与重试 ── */}

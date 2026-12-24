@@ -38,6 +38,13 @@
         return [shade, `rgb(var(--sully-system-tint-${shade}, ${rgb}) / <alpha-value>)`];
       }));
       tailwind.config = {
+        // short: 只在横着的矮屏（横过来的手机）生效，short-kb: 再加上弹出键盘，标记由 utils/iosStandalone.ts 写在根节点上。
+        // :where 不抬高优先级，用户美化里的同名规则照常盖过它。
+        // 聊天用的两份预编译样式在 scripts/chat-preview.tailwind.cjs 里有同一条。
+        plugins: [({ addVariant }) => {
+          addVariant('short', ':where(html[data-sully-short]) &');
+          addVariant('short-kb', ':where(html[data-sully-short] body.ios-keyboard-open) &');
+        }],
         theme: {
           extend: {
             fontFamily: {
@@ -145,9 +152,12 @@
         --on-primary: #ffffff;
         --primary-text: #626e53;
         /* 安全区单一来源：原生 env 与 JS 探测值 --standalone-safe-area-*（见 utils/iosStandalone.ts）取大，
-           iOS 全屏 PWA 下原生 env 偶发返回 0 时由探测值兜底。新增 App 一律引用这三个变量。 */
+           iOS 全屏 PWA 下原生 env 偶发返回 0 时由探测值兜底。新增 App 一律引用这几个变量。 */
         --safe-top: max(env(safe-area-inset-top, 0px), var(--standalone-safe-area-top, 0px));
         --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--standalone-safe-area-bottom, 0px));
+        /* 手机横过来时刘海和圆角在左右两侧；竖屏是 0。 */
+        --safe-left: max(env(safe-area-inset-left, 0px), var(--standalone-safe-area-left, 0px));
+        --safe-right: max(env(safe-area-inset-right, 0px), var(--standalone-safe-area-right, 0px));
         /* 全屏界面顶栏让开「安全区 + SullyOS 顶部状态栏(时间/电量, 约 1.5rem)」；背景仍铺满，只挪控件。 */
         /* --sully-top-banners：通话中／见面中横条显示时由 PhoneShell 写在根节点上，横条并进顶部预留区，App 顶栏跟着下移、不被横条盖住。 */
         --chrome-top: calc(var(--safe-top) + 1.5rem + var(--sully-top-banners, 0px));
@@ -227,6 +237,23 @@
       body.ios-standalone #root {
         min-height: var(--app-height);
         height: var(--app-height);
+      }
+      /* 横屏时把 App 的内容让出左右刘海。边距加在 App 自己的根节点上：它的背景照旧铺到屏幕边，外壳的壁纸不会露出来。
+         自己处理左右的 App 不带这个标记，名单见 utils/safeAreaApps.ts；App 里另开的整屏页加 .sully-side-inset。
+         放在 :where 里，节点自己写了左右边距的以它为准。
+         data-sully-side-notch 只在横屏、左右真有安全区时出现，电脑宽屏和没有刘海的机型不受影响。 */
+      :where(html[data-sully-side-notch]) :where([data-sully-side-inset] > :not(style), .sully-side-inset) {
+        padding-left: var(--safe-left, 0px);
+        padding-right: var(--safe-right, 0px);
+      }
+      /* 上面那种根节点里通栏的顶栏、底栏：底色铺回屏幕边，内容留在原位。用透明边框占位，栏自己的内边距不受影响。
+         用户写过美化 CSS 的聊天、协同窗口、剧情放映厅，换了主题的日记，以及系统样式写到顶栏的群聊列表（data-sully-own-chrome）不铺：作者常改这几条栏的边框和外边距，混在一起会缩两次。 */
+      :where(html[data-sully-side-notch]) .sully-side-bleed:not(:where([data-sully-own-chrome] *)) {
+        margin-left: calc(-1 * var(--safe-left, 0px));
+        margin-right: calc(-1 * var(--safe-right, 0px));
+        border-left: var(--safe-left, 0px) solid transparent !important;
+        border-right: var(--safe-right, 0px) solid transparent !important;
+        background-origin: border-box !important;
       }
       /* Global scroll behavior fix */
       .no-overscroll {
@@ -315,6 +342,11 @@
       }
       body.ios-keyboard-open .sully-chat-inputbar {
         padding-bottom: 0;
+      }
+      /* 横过来的手机弹出键盘后可见高度只有一百多像素，而 iOS 的 fixed 仍按整个窗口铺满，
+         居中的弹窗会整块落在键盘后面。各处手写的全屏遮罩统一只铺到键盘上沿。 */
+      :where(html[data-sully-short] body.ios-keyboard-open) .fixed.inset-0 {
+        max-height: var(--visual-viewport-height, 100dvh);
       }
       /* 通话页：键盘弹起时收起大头像英雄区（约 300px），把可视区让给消息列表 + 输入框。
          可视区收到键盘上方后若不收起大头像，会把输入框顶出可视区。用 max-height 过渡平滑收起。 */

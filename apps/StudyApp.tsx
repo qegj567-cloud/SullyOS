@@ -1265,7 +1265,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
     if (mode === 'practice_book') {
         return (
             <div className="h-full w-full bg-[#fdfbf7] flex flex-col font-sans relative">
-                <div className="bg-[#fdfbf7]/90 backdrop-blur-md border-b border-[#e5e5e5] shrink-0 sticky top-0 z-20" style={{ paddingTop: 'var(--chrome-top)' }}>
+                <div className="sully-side-bleed bg-[#fdfbf7]/90 backdrop-blur-md border-b border-[#e5e5e5] shrink-0 sticky top-0 z-20" style={{ paddingTop: 'var(--chrome-top)' }}>
                     <div className="flex items-center px-6 py-3">
                         <div className="flex justify-between items-center w-full">
                             <BackButton onClick={() => setMode('bookshelf')} className="text-slate-600" />
@@ -1324,7 +1324,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                 <div className="absolute inset-0 opacity-5 pointer-events-none" style={{ backgroundImage: 'linear-gradient(rgba(255,255,255,0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.1) 1px, transparent 1px)', backgroundSize: '40px 40px' }}></div>
 
                 {/* Header */}
-                <div className="bg-[#1a1a1a]/80 backdrop-blur-md px-4 pb-4 flex items-center justify-between z-30 border-b border-white/10" data-statusbar-tone="light" style={{ paddingTop: 'max(1rem, var(--chrome-top))' }}>
+                <div className="sully-side-bleed bg-[#1a1a1a]/80 backdrop-blur-md px-4 pb-4 flex items-center justify-between z-30 border-b border-white/10" data-statusbar-tone="light" style={{ paddingTop: 'max(1rem, var(--chrome-top))' }}>
                     <BackButton onClick={() => { setMode('classroom'); setReviewingQuiz(null); }} className="text-white/80 hover:text-white" />
                     <div className="text-center">
                         <div className="text-white font-bold text-sm">批改结果</div>
@@ -1438,7 +1438,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                 </div>
 
                 {/* Bottom Bar */}
-                <div className="absolute bottom-0 w-full bg-[#1a1a1a]/95 backdrop-blur-xl border-t border-white/10 p-4 z-30 pb-safe">
+                <div className="absolute bottom-0 left-0 w-full bg-[#1a1a1a]/95 backdrop-blur-xl border-t border-white/10 p-4 short:pt-2 short-kb:hidden pl-[max(1rem,var(--safe-left,0px))] pr-[max(1rem,var(--safe-right,0px))] z-30 pb-safe">
                     <button onClick={() => { setMode('classroom'); setReviewingQuiz(null); }} className="w-full h-12 bg-emerald-600 hover:bg-emerald-500 text-white rounded-2xl font-bold shadow-lg shadow-emerald-900/30 active:scale-95 transition-all">
                         返回课堂
                     </button>
@@ -1453,7 +1453,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
         return (
             <div className="h-full w-full bg-[#fdfbf7] flex flex-col font-sans relative">
                 {/* Header */}
-                <div className="bg-[#fdfbf7]/90 backdrop-blur-md border-b border-[#e5e5e5] shrink-0 sticky top-0 z-20" style={{ paddingTop: 'var(--chrome-top)' }}>
+                <div className="sully-side-bleed bg-[#fdfbf7]/90 backdrop-blur-md border-b border-[#e5e5e5] shrink-0 sticky top-0 z-20" style={{ paddingTop: 'var(--chrome-top)' }}>
                     <div className="flex items-center px-6 py-3">
                         <div className="flex justify-between items-center w-full">
                             <BackButton onClick={() => {
@@ -1549,7 +1549,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                         </div>
 
                         {/* Submit Bar */}
-                        <div className="absolute bottom-0 w-full bg-[#fdfbf7]/95 backdrop-blur-xl border-t border-slate-200 p-4 z-30 pb-safe">
+                        <div className="absolute bottom-0 left-0 w-full bg-[#fdfbf7]/95 backdrop-blur-xl border-t border-slate-200 p-4 short:pt-2 short-kb:hidden pl-[max(1rem,var(--safe-left,0px))] pr-[max(1rem,var(--safe-right,0px))] z-30 pb-safe">
                             <button
                                 onClick={submitQuiz}
                                 disabled={!!quizLoading}
@@ -1568,7 +1568,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
     if (mode === 'bookshelf') {
         return (
             <div className="h-full w-full bg-[#fdfbf7] flex flex-col font-sans relative">
-                <div className="bg-[#fdfbf7]/90 backdrop-blur-md border-b border-[#e5e5e5] shrink-0 sticky top-0 z-20" style={{ paddingTop: 'var(--chrome-top)' }}>
+                <div className="sully-side-bleed bg-[#fdfbf7]/90 backdrop-blur-md border-b border-[#e5e5e5] shrink-0 sticky top-0 z-20" style={{ paddingTop: 'var(--chrome-top)' }}>
                     <div className="flex items-center px-6 py-3">
                     <div className="flex justify-between items-center w-full">
                         <BackButton onClick={closeApp} className="text-slate-600" />
@@ -1756,7 +1756,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
             <div className="absolute inset-0 opacity-5 pointer-events-none" style={{ backgroundImage: 'linear-gradient(rgba(255,255,255,0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.1) 1px, transparent 1px)', backgroundSize: '40px 40px' }}></div>
 
             {/* Header Overlay */}
-            <div className="absolute top-0 w-full px-4 pb-4 flex justify-between z-30 bg-gradient-to-b from-[#2b2b2b] from-80% to-transparent pointer-events-none" data-statusbar-tone="light" style={{ paddingTop: 'max(1rem, var(--chrome-top))' }}>
+            <div className="absolute top-0 left-0 w-full pl-[calc(1rem+var(--safe-left,0px))] pr-[calc(1rem+var(--safe-right,0px))] pb-4 flex justify-between z-30 bg-gradient-to-b from-[#2b2b2b] from-80% to-transparent pointer-events-none" data-statusbar-tone="light" style={{ paddingTop: 'max(1rem, var(--chrome-top))' }}>
                 <BackButton onClick={() => setMode('bookshelf')} className="text-white/80 hover:text-white pointer-events-auto" />
                 <div className="flex gap-2">
                     <div onClick={() => { trackEvent('打开章节目录'); setShowChapterMenu(true); }} className="bg-black/30 text-white/90 px-4 py-1.5 rounded-full backdrop-blur-md text-xs font-bold border border-white/10 shadow-sm pointer-events-auto cursor-pointer flex items-center gap-2 hover:bg-black/50">
@@ -1774,7 +1774,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
             {showChapterMenu && (
                 <div className="absolute inset-0 z-50 flex">
                     <div className="flex-1 bg-black/50 backdrop-blur-sm" onClick={() => setShowChapterMenu(false)}></div>
-                    <div className="w-64 bg-slate-900 border-l border-white/10 h-full flex flex-col p-4 animate-slide-in-right">
+                    <div className="w-[calc(16rem+var(--safe-right,0px))] bg-slate-900 border-l border-white/10 h-full flex flex-col p-4 pr-[calc(1rem+var(--safe-right,0px))] animate-slide-in-right">
                         <h3 className="text-white font-bold text-sm mb-4 uppercase tracking-widest">课程目录</h3>
                         <div className="flex-1 overflow-y-auto no-scrollbar space-y-2">
                             {activeCourse?.chapters.map((ch, idx) => (
@@ -1795,7 +1795,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
             )}
 
             {/* Main Text Content - Layout Optimized (Removed padding-right to allow full width) */}
-            <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-6 relative z-10" style={{ paddingTop: 'calc(max(1rem, var(--chrome-top)) + 3.5rem)' }}>
+            <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-6 short-kb:!py-0 relative z-10" style={{ paddingTop: 'calc(max(1rem, var(--chrome-top)) + 3.5rem)' }}>
                 <div className="max-w-[100%]">
                     <BlackboardRenderer text={displayedText} isTyping={isTyping} katexRenderer={katexRenderer} />
                     {!hasLecture && !currentText && <GenerationStatus generation={teachGen} onRetry={teachCurrent} tone="dark" className="mt-4" />}
@@ -1810,7 +1810,7 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
 
             {/* 立绘单独占讲义下方一条，不盖正文；右上角按钮可收起，把这一条还给正文 */}
             {showAssistant && (
-                <div className="shrink-0 self-end h-28 w-28 z-20 pointer-events-none flex items-end justify-center transition-all duration-500 animate-slide-in-right" style={{ transform: isTyping ? 'scale(1.05)' : 'scale(1)', opacity: isTyping || teachGen.running ? 1 : 0.8 }}>
+                <div className="shrink-0 self-end h-28 w-28 short:h-16 short:w-16 short-kb:hidden z-20 pointer-events-none flex items-end justify-center transition-all duration-500 animate-slide-in-right" style={{ transform: isTyping ? 'scale(1.05)' : 'scale(1)', opacity: isTyping || teachGen.running ? 1 : 0.8 }}>
                      {currentSprite ? (
                         <TokenImg
                             value={currentSprite}
@@ -1822,14 +1822,14 @@ Answer in character. Be helpful and clear. If they're confused about a concept, 
                         <TokenImg
                             value={selectedChar.avatar}
                             alt=""
-                            className="w-20 h-20 mb-4 rounded-full object-cover border-2 border-white/20 shadow-[0_5px_15px_rgba(0,0,0,0.5)]"
+                            className="w-20 h-20 mb-4 short:w-14 short:h-14 short:mb-1 rounded-full object-cover border-2 border-white/20 shadow-[0_5px_15px_rgba(0,0,0,0.5)]"
                         />
                     ) : null}
                 </div>
             )}
 
             {/* Controls Bar */}
-            <div className="shrink-0 w-full bg-[#1a1a1a]/95 backdrop-blur-xl border-t border-white/10 p-4 z-30 pb-safe">
+            <div className="sully-side-bleed shrink-0 bg-[#1a1a1a]/95 backdrop-blur-xl border-t border-white/10 p-4 short:pt-2 z-30 pb-safe">
                 {(hasLecture || !!currentText) && <GenerationStatus generation={teachGen} onRetry={teachCurrent} layout="inline" tone="dark" className="mb-3" />}
                 <GenerationStatus generation={askGen} onRetry={() => { void handleAskQuestion(); }} layout="inline" tone="dark" className="mb-3" text={{ lead: '脑壳痛... 回答不出来了。' }} />
                 <GenerationStatus generation={quizGen} onRetry={() => { void generateQuiz(); }} layout="inline" tone="dark" className="mb-3" />
