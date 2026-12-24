@@ -12,17 +12,17 @@ vi.mock('./submit', async (load) => ({
   ...await load<typeof import('./submit')>(),
   fetchCustomAppSubmitConfig: async () => ({ discordLogin: false }),
   resolveCustomAppSubmitIdentity: async () => ({ kind: 'token', credential: 'T'.repeat(43), name: '' }),
-  fetchCustomAppSubmitOverview: vi.fn(), deleteCustomApp: vi.fn(), submitCustomAppDescription: vi.fn(), setCustomAppListed: vi.fn(),
+  fetchCustomAppSubmitOverview: vi.fn(), deleteCustomApp: vi.fn(), submitCustomAppDescription: vi.fn(), setCustomAppListed: vi.fn(), runCustomAppUploadJob: vi.fn(),
 }));
 
 import CustomAppSubmitCenter from '../../components/customApps/CustomAppSubmitCenter';
 import { handleLocalBack } from '../localBackHandlers';
-import { CustomAppSubmitError, deleteCustomApp, fetchCustomAppSubmitOverview, setCustomAppListed, submitCustomAppDescription } from './submit';
+import { CustomAppSubmitError, deleteCustomApp, fetchCustomAppSubmitOverview, runCustomAppUploadJob, setCustomAppListed, submitCustomAppDescription } from './submit';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 const app = {
   appId: 'a.b', name: '小日记', version: '1.0', fingerprint: 'a'.repeat(64), revoked: false, revokeReason: '', description: '旧简介',
-  contentFlags: [], screenshots: [], publicListing: false, autoPublish: false, postUrl: '', canPublish: false,
+  contentFlags: [], screenshots: [], publicListing: false, listed: false, autoPublish: false, postUrl: '', canPublish: false,
 };
 const overview = { today: { used: 0, limit: 6 }, limits: { packageBytes: 1e6, screenshots: 4, screenshotBytes: 1e6, notes: 500, description: 300 }, apps: [app], submissions: [] };
 const load = vi.mocked(fetchCustomAppSubmitOverview);
@@ -46,7 +46,9 @@ const type = (label: string, value: string) => act(async () => {
 /** 打开送审页，进到那个 App 的管理页。 */
 const openApp = async (onLateChange?: () => void) => {
   await act(async () => root.render(React.createElement(CustomAppSubmitCenter, { from: 'market', onClose: vi.fn(), onLateChange })));
-  await click('小日记');
+  for (let i = 0; i < 50 && !text().includes('小日记'); i++) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
+  // 被撤销的没有图标，名字前面多一个首字
+  await act(async () => { [...document.querySelectorAll('button')].find((item) => item.textContent!.includes('小日记v'))!.click(); });
   expect(text()).toContain('App 管理');
 };
 
@@ -112,6 +114,41 @@ describe('我的送审', () => {
     await act(async () => fail(new CustomAppSubmitError('review_unavailable', '审核服务暂时无法连接')));
     expect(os.addToast).toHaveBeenCalledWith('「小日记」操作未完成：审核服务暂时无法连接', 'error');
     expect(onLateChange).toHaveBeenCalledOnce();
+  });
+
+  it('标识由其他作者先登记：不标「展示中」，写明原因；被撤销的照旧说等新版本', async () => {
+    load.mockResolvedValue({ ...overview, apps: [{ ...app, publicListing: true, listed: false }] } as any);
+    await openApp();
+    expect(text()).toContain('此标识已由其他作者先登记');
+    await back();
+    expect(text()).not.toContain('展示中');
+    act(() => root.render(null));
+    vi.mocked(setCustomAppListed).mockResolvedValue(false);
+    for (const [revoked, toast] of [[false, '已开启，此标识已由其他作者先登记，不会展示'], [true, '已开启，新版本审核通过后展示']] as const) {
+      load.mockResolvedValue({ ...overview, apps: [{ ...app, revoked }] } as any);
+      await openApp();
+      expect(text()).not.toContain('其他作者先登记');
+      await click('在应用市场展示');
+      expect(os.addToast).toHaveBeenCalledWith(toast, 'success');
+      act(() => root.render(null));
+    }
+    load.mockResolvedValue({ ...overview, apps: [{ ...app, publicListing: true, listed: true }] } as any);
+    await act(async () => root.render(React.createElement(CustomAppSubmitCenter, { from: 'market', onClose: vi.fn() })));
+    for (let i = 0; i < 50 && !text().includes('小日记'); i++) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
+    expect(text()).toContain('展示中');
+  });
+
+  it('重试时后端说已过审或内容变了：各有说法和下一步', async () => {
+    const pkg = { manifest: { id: 'a.b', name: '小日记', version: '1.0', author: '小明', description: '', api: 1, permissions: [], requiredPermissions: [], modelPurposes: [] }, code: 'sully.ready();', icon: '' };
+    await act(async () => root.render(React.createElement(CustomAppSubmitCenter, { from: 'maker', onClose: vi.fn(), initialPackage: pkg } as any)));
+    await settle();
+    vi.mocked(runCustomAppUploadJob).mockRejectedValueOnce(new CustomAppSubmitError('upload_changed', '后端的说法'));
+    await click('提交审核');
+    expect(document.querySelector('[role=alert]')?.textContent).toBe('提交的内容与上次不一致，请重新上传');
+    vi.mocked(runCustomAppUploadJob).mockRejectedValueOnce(new CustomAppSubmitError('already_reviewed', '此包已过审\n安装链接：…', { fingerprint: 'a'.repeat(64) }));
+    await click('重新上传');
+    expect(document.querySelector('[role=alert]')?.textContent).toBe('此版本已通过审核，无需重新送审');
+    expect(text()).toContain('复制安装链接');
   });
 
   it('管理操作后刷新失败，在这一页就能看到', async () => {

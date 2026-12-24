@@ -210,7 +210,7 @@ export async function checkDiscordLogin(loginId: string): Promise<'pending' | 'd
   }
   if (body.status !== 'done') return 'pending';
   const { credential, expiresAt, user } = body;
-  // 结果只给一次，形状不对也不能再问
+  // 编号过期之前再问，得到的是同一张凭证；取到就删，免得这段时间里它一直等同凭证
   clearPendingDiscordLogin();
   if (typeof credential !== 'string' || !SESSION_PATTERN.test(credential) || typeof expiresAt !== 'number') {
     unreadable('读取登录凭证');
@@ -258,7 +258,10 @@ export interface MyCustomApp {
   description: string;
   contentFlags: CustomAppContentFlag[];
   screenshots: string[];
+  /** 作者开没开展示。 */
   publicListing: boolean;
+  /** 应用市场里现在有没有。没撤销、开了展示还是 false，是标识由其他作者先登记。 */
+  listed: boolean;
   autoPublish: boolean;
   /** 论坛帖子；没发过是空串。 */
   postUrl: string;
@@ -308,7 +311,10 @@ export function parseCustomAppSubmitOverview(body: Record<string, unknown>): Cus
       revoked: app.status !== 'reviewed', revokeReason: text(app.revokeReason), description: text(app.description),
       contentFlags: normalizeCustomAppContentFlags(app.contentFlags) ?? [],
       screenshots: Array.isArray(app.screenshots) ? app.screenshots.filter((item): item is string => typeof item === 'string' && FINGERPRINT_PATTERN.test(item)) : [],
-      publicListing: app.publicListing === true, autoPublish: app.autoPublish === true,
+      publicListing: app.publicListing === true,
+      // 旧后端不带 listed：开了展示、没被撤销就当列着
+      listed: typeof app.listed === 'boolean' ? app.listed : app.publicListing === true && app.status === 'reviewed',
+      autoPublish: app.autoPublish === true,
       postUrl: /^https:\/\//.test(text(app.postUrl)) ? text(app.postUrl) : '', canPublish: app.canPublish === true,
     })),
     submissions: submissions.filter(isRecord).filter((item) => text(item.id) && KINDS.includes(item.kind) && STATUSES.includes(item.status)).map((item) => ({
@@ -323,7 +329,7 @@ export const fetchCustomAppSubmitOverview = async (credential: string): Promise<
 
 export const submitCustomAppDescription = (credential: string, appId: string, description: string) =>
   callApps(credential, 'description', { appId, description }, COMMIT_TIMEOUT_MS);
-/** 返回现在列没列出来：同意了展示、但最新版本已撤销时是 false。 */
+/** 返回现在列没列出来：同意了展示、但最新版本已撤销，或标识由其他作者先登记时是 false。 */
 export const setCustomAppListed = async (credential: string, appId: string, listed: boolean): Promise<boolean> =>
   (await callApps(credential, 'consent', { appId, public: listed })).listed === true;
 export const setCustomAppAutoPublish = (credential: string, appId: string, autoPublish: boolean) =>
