@@ -32,6 +32,7 @@
 2. 聊天装扮页和装扮制作器不开放美化，只在文档里写明。
 3. 「选择元素」先在「浏览」状态下打开弹窗，再切到「选择」。
 4. 旧作品里指向从未存在过的类名（`.sully-bubble-text` 等）不补成真名称。
+5. 命名方案（2026-12-24 定）：弹窗整体 `.sully-chat-dialog`、遮罩与内部部件 `.sully-chat-dialog-<部件>`，用 `data-chat-dialog` 区分弹窗、`data-chat-dialog-item` 区分操作菜单按钮；浮动提示 `.sully-toast`（`data-toast`）与状态胶囊 `.sully-pill`（`data-pill`）不带 `sully-chat-` 前缀；聊天提示条 `.sully-chat-strip`（`data-chat-strip`）；多选操作按钮用 `data-selection-action`。各取值以 `utils/chatWhitebox.ts` 的清单为准，手动线校准的弹窗标识用 `waterline`。
 
 ## 做法
 
