@@ -1,4 +1,4 @@
-.beauty-catalog .wardrobe-topline h2 small{font-size:11px;font-weight:400;margin-left:4px;color:#888;white-space:nowrap}
+.beauty-catalog .wardrobe-topline h2 small{font-size:11px;font-weight:400;margin-left:4px;color:#6b6b6b;white-space:nowrap}
 .beauty-catalog .wardrobe-back{font-size:30px;line-height:1}
 .beauty-catalog .wardrobe-cover img{width:100%;height:100%;object-fit:contain;display:block}
 .beauty-catalog .wardrobe-list-caption button{padding:8px;color:#555;min-height:44px}
@@ -7,6 +7,6 @@
 .catalog-claim-status:not(:empty){padding:8px 14px;border-radius:12px;background:#29352f;color:#fff;font-size:13px;line-height:1.45}
 .catalog-preview-button{display:block;margin:16px auto;padding:12px 24px;min-height:44px;background:#fff;border-radius:12px}
 .catalog-accept{display:flex;align-items:center;gap:10px;font-size:13px;min-height:44px}.catalog-accept input{width:18px;height:18px;flex-shrink:0}
-.wardrobe-catalog-entry{width:100%;display:flex;justify-content:space-between;align-items:center;margin:0 0 20px;padding:15px 18px;min-height:54px;border-radius:16px;background:#fff;color:#222;font-size:15px;text-align:left}.wardrobe-catalog-entry small{font-size:11px;color:#888;margin-left:8px}
-.beauty-catalog-consent{margin:16px 0;padding:16px;background:#f5f5f5;border-radius:14px}.beauty-catalog-consent>p{font-size:13px;line-height:1.7;color:#777}
-.catalog-report summary{cursor:pointer;color:#999;font-size:12px;padding:6px 0}.catalog-report p{font-size:12px}.catalog-report-value{font-family:ui-monospace,monospace;color:#555;user-select:all;-webkit-user-select:all}.catalog-report button{margin-left:8px;padding:2px 10px;min-height:28px;border-radius:999px;background:#fff;color:#666;font-size:11px}.catalog-report a{color:#666;text-decoration:underline}
+.wardrobe-catalog-entry{width:100%;display:flex;justify-content:space-between;align-items:center;margin:0 0 20px;padding:15px 18px;min-height:54px;border-radius:16px;background:#fff;color:#222;font-size:15px;text-align:left}.wardrobe-catalog-entry small{font-size:11px;color:#6b6b6b;margin-left:8px}
+.beauty-catalog-consent{margin:16px 0;padding:16px;background:#f5f5f5;border-radius:14px}.beauty-catalog-consent>p{font-size:13px;line-height:1.7;color:#6b6b6b}
+.catalog-report summary{cursor:pointer;color:#6b6b6b;font-size:12px;padding:6px 0}.catalog-report p{font-size:12px}.catalog-report-value{font-family:ui-monospace,monospace;color:#555;user-select:all;-webkit-user-select:all}.catalog-report button{margin-left:8px;padding:2px 10px;min-height:28px;border-radius:999px;background:#fff;color:#666;font-size:12px}.catalog-report a{color:#666;text-decoration:underline}

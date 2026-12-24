@@ -113,7 +113,7 @@ export default function WaterlineCalibrationModal({ charId, name, messages, onCl
                 <p className="whitespace-pre-wrap break-words sully-chat-dialog-desc">{preview(selected)}</p>
                 <p className="sully-chat-dialog-desc">从旧水位到该条（含）共 {through} 条，将全部标为已处理。请确认中间的原文都已整理。</p>
                 <p className="text-xs sully-chat-dialog-note">{pending[through] ? '下一条待整理 · ' + describe(pending[through]) + ' · ' + preview(pending[through]).slice(0, 100) : '已选到当前末尾，下次从新消息继续。'}</p>
-                <button type="button" disabled={saving || stale} onClick={() => { setSelected(null); setError(''); }} className="text-violet-700 underline sully-chat-dialog-action">重新选点</button>
+                <button type="button" disabled={saving || stale} onClick={() => { setSelected(null); setError(''); }} className="relative before:absolute before:-inset-2 before:content-[''] text-violet-700 underline sully-chat-dialog-action">重新选点</button>
             </section> : <section className="space-y-2 sully-chat-dialog-section">
                 <h4 className="font-bold sully-chat-dialog-section-title">选择最后一条已整理的聊天消息</h4>
                 <p className="text-xs sully-chat-dialog-section-desc">请对照上方的日期和内容选点。确认后，自动整理从下一条开始，仍按原档位触发。</p>

@@ -9,7 +9,7 @@ export const isAndroidAlarm = () => Capacitor.isNativePlatform() && Capacitor.ge
 
 function requirePlugin(): void {
     if (!isAndroidAlarm()) throw new Error('系统闹钟需要在安卓 APK 中使用。');
-    if (!Capacitor.isPluginAvailable('SystemAlarm')) throw new Error('当前安装包尚未接入系统闹钟，请更新 APK；仅刷新网页无法启用。');
+    if (!Capacitor.isPluginAvailable('SystemAlarm')) throw new Error('当前安装包尚未接入系统闹钟，请更新 APK。');
 }
 
 export async function checkNativeAlarm(): Promise<void> {

@@ -50,15 +50,13 @@ export interface ApiCallMeta {
  *   - `cloud-instant-chat`：即时对话（用户此刻正等着的那一轮）
  *   - `cloud-emotion-eval`：云端并发情绪评估（随即时对话在 Worker 内并行发给副 API）
  *   - `cloud-proactive`：云端定时触发的主动消息 / 离开后消息 / 见面离开提醒（含模型判定不发的轮次）
- *   - `cloud-plate-consolidate`：门牌整理（记忆宫殿的后台活儿，用的是副 API）
  *   - `cloud-diagnostic`：主动消息 2.0 面板的云端诊断复现测试
- *   - `cloud-generation`：云端生成（本机拼好请求、Worker 代跑），日程 / 人格模拟 / 梦境 / 见面 / 记忆提取 / 事件压缩 / 认知消化 / 哔哔 / 查手机
+ *   - `cloud-generation`：云端生成（本机拼好请求、Worker 代跑），日程 / 人格模拟 / 梦境 / 见面 / 记忆提取 / 事件压缩 / 认知消化 / 门牌整理 / 哔哔 / 查手机
  */
 export type ApiCallRoute =
     | 'cloud-instant-chat'
     | 'cloud-emotion-eval'
     | 'cloud-proactive'
-    | 'cloud-plate-consolidate'
     | 'cloud-diagnostic'
     | 'cloud-generation';
 

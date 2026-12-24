@@ -28,6 +28,7 @@ import {
     type McpConnectionStage,
     type McpServerConfig,
 } from '../../utils/mcpClient';
+import { IS_PACKAGED_APP } from '../../utils/iosPackage';
 
 type TestState = {
     tone: 'running' | 'ok' | 'error' | 'stale';
@@ -386,7 +387,7 @@ const McpConnectionConsole: React.FC<{
                                                     <ApiSecretInput className={`${inputClass} font-mono text-left`} value={server.proxyKey || ''} onApply={next => update(server.id, { proxyKey: next.trim() })} placeholder="PROXY_KEY" />
                                                 </div>
                                             )}
-                                            <p className={FIELD_HELP_CLASS}>用于解决浏览器 CORS 限制。代理由你自行部署，SullyOS·糯米机 不强制经过中央服务器。</p>
+                                            <p className={FIELD_HELP_CLASS}>用于解决{IS_PACKAGED_APP ? '跨域（CORS）' : '浏览器 CORS '}限制。代理由你自行部署，SullyOS·糯米机 不强制经过中央服务器。</p>
                                         </div>
                                     )}
 
@@ -453,7 +454,7 @@ const McpConnectionConsole: React.FC<{
                 })}
             </div>
 
-            <footer className="border-t border-slate-100 px-4 py-3 text-[11px] leading-relaxed text-slate-500">
+            <footer className="border-t border-slate-100 px-4 py-3 text-xs leading-relaxed text-slate-500">
                 URL、Token 与自定义请求头保存在本机；开启主动消息后会同步到你自己的 Worker。使用自己的代理时，请求只经过你指定的转接点。
             </footer>
             {confirmDialog}

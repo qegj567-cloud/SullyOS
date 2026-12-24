@@ -21,17 +21,17 @@
   --lf-tape: rgba(145, 198, 238, 0.44);
 
   --lf-chip-bg: #eaf5fd;
-  --lf-chip-active-bg: #68a8dc;
-  --lf-chip-active-fg: #ffffff;
+  /* 上面压白字（主按钮、选中的日期和标签），各主题都按 4.5 以上取深浅 */
+  --lf-chip-active-bg: #3a79ac;
 
   --lf-ink: #2f4358;
-  --lf-crimson: #4982b8;
+  --lf-crimson: #4372a0;
   --lf-rose: #72a4d4;
   --lf-brass: #7bb3e0;
   --lf-sage: #5ba392;
   --lf-slate: #658eb8;
   --lf-plum: #8d84c8;
-  --lf-muted: #6c8299;
+  --lf-muted: #5c7187;
   --lf-faint: #9cb1c7;
 
   --lf-rule: #d6eaf9;
@@ -64,8 +64,7 @@
   --lf-tape: rgba(180, 166, 232, 0.44);
 
   --lf-chip-bg: #f0edfc;
-  --lf-chip-active-bg: #8b7ac9;
-  --lf-chip-active-fg: #ffffff;
+  --lf-chip-active-bg: #7a66c1;
 
   --lf-ink: #3b3552;
   --lf-crimson: #6d5ab0;
@@ -74,7 +73,7 @@
   --lf-sage: #66a39a;
   --lf-slate: #7688c4;
   --lf-plum: #8b7ac9;
-  --lf-muted: #766f96;
+  --lf-muted: #6e678c;
   --lf-faint: #a8a0c7;
 
   --lf-rule: #e2ddf7;
@@ -98,17 +97,16 @@
   --lf-tape: rgba(240, 182, 201, 0.44);
 
   --lf-chip-bg: #fdeef3;
-  --lf-chip-active-bg: #de879e;
-  --lf-chip-active-fg: #ffffff;
+  --lf-chip-active-bg: #bd4f6c;
 
   --lf-ink: #4f3c42;
-  --lf-crimson: #c26a82;
+  --lf-crimson: #9b5a6c;
   --lf-rose: #dc8fa4;
   --lf-brass: #cfa97e;
   --lf-sage: #71a692;
   --lf-slate: #8198c2;
   --lf-plum: #b388b6;
-  --lf-muted: #8c737b;
+  --lf-muted: #7f676f;
   --lf-faint: #bda4ac;
 
   --lf-rule: #f4dce4;
@@ -132,17 +130,16 @@
   --lf-tape: rgba(132, 214, 190, 0.44);
 
   --lf-chip-bg: #e5f7f1;
-  --lf-chip-active-bg: #4ea892;
-  --lf-chip-active-fg: #ffffff;
+  --lf-chip-active-bg: #3b806f;
 
   --lf-ink: #29463f;
-  --lf-crimson: #3d8f7b;
+  --lf-crimson: #377a6a;
   --lf-rose: #64b39f;
   --lf-brass: #6bc0ab;
   --lf-sage: #4ea892;
   --lf-slate: #5c98a6;
   --lf-plum: #7f8ac4;
-  --lf-muted: #61827a;
+  --lf-muted: #55756d;
   --lf-faint: #94b5ad;
 
   --lf-rule: #d0efe5;
@@ -166,17 +163,16 @@
   --lf-tape: rgba(242, 182, 158, 0.44);
 
   --lf-chip-bg: #ffede5;
-  --lf-chip-active-bg: #de8568;
-  --lf-chip-active-fg: #ffffff;
+  --lf-chip-active-bg: #b7593b;
 
   --lf-ink: #4f3a34;
-  --lf-crimson: #c76f53;
+  --lf-crimson: #9c5c48;
   --lf-rose: #df9178;
   --lf-brass: #d9a17c;
   --lf-sage: #6ea38d;
   --lf-slate: #7e95bd;
   --lf-plum: #b085ad;
-  --lf-muted: #8c6f66;
+  --lf-muted: #82675e;
   --lf-faint: #bfa299;
 
   --lf-rule: #f7dcd1;
@@ -200,17 +196,16 @@
   --lf-tape: rgba(235, 206, 126, 0.45);
 
   --lf-chip-bg: #faf2d4;
-  --lf-chip-active-bg: #c79c3e;
-  --lf-chip-active-fg: #ffffff;
+  --lf-chip-active-bg: #8f6f29;
 
   --lf-ink: #473f2b;
-  --lf-crimson: #ad8328;
+  --lf-crimson: #866929;
   --lf-rose: #cca44b;
   --lf-brass: #d4ae56;
   --lf-sage: #6a9e85;
   --lf-slate: #758fb8;
   --lf-plum: #a483b0;
-  --lf-muted: #827659;
+  --lf-muted: #786d51;
   --lf-faint: #b5a889;
 
   --lf-rule: #f0e3b9;
@@ -234,8 +229,7 @@
   --lf-tape: rgba(152, 168, 226, 0.44);
 
   --lf-chip-bg: #e7ecfb;
-  --lf-chip-active-bg: #6577bf;
-  --lf-chip-active-fg: #ffffff;
+  --lf-chip-active-bg: #5e71bc;
 
   --lf-ink: #2d3552;
   --lf-crimson: #5264ad;
@@ -244,7 +238,7 @@
   --lf-sage: #5d9e96;
   --lf-slate: #6577bf;
   --lf-plum: #8878c2;
-  --lf-muted: #687399;
+  --lf-muted: #5f698e;
   --lf-faint: #9aa4c7;
 
   --lf-rule: #d9e0f5;
@@ -268,17 +262,16 @@
   --lf-tape: rgba(186, 200, 222, 0.45);
 
   --lf-chip-bg: #eef2f8;
-  --lf-chip-active-bg: #6382b8;
-  --lf-chip-active-fg: #ffffff;
+  --lf-chip-active-bg: #5375b1;
 
   --lf-ink: #2b3648;
-  --lf-crimson: #506fa3;
+  --lf-crimson: #4f6ea1;
   --lf-rose: #7c95bf;
   --lf-brass: #8aa2c9;
   --lf-sage: #5d9e89;
   --lf-slate: #6382b8;
   --lf-plum: #8b80ba;
-  --lf-muted: #6e7c91;
+  --lf-muted: #616f83;
   --lf-faint: #9eadc2;
 
   --lf-rule: #e2e8f2;
@@ -490,7 +483,7 @@
 /* ─── 按钮体系 ─── */
 .lf-btn-primary {
   background: var(--lf-chip-active-bg);
-  color: var(--lf-chip-active-fg);
+  color: #ffffff;
   border: 1px solid var(--lf-chip-active-bg);
   border-radius: 999px;
   font-weight: 700;

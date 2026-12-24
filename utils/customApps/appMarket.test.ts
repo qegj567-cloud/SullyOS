@@ -16,7 +16,7 @@ vi.mock('../../components/customApps/CustomAppSubmitCenter', async () => {
   const react = await import('react');
   return { default: ({ onClose }: { onClose(): void }) => react.createElement('button', { onClick: onClose }, '关闭送审页') };
 });
-vi.mock('../iosPackage', () => ({ IS_IOS_PACKAGE: false, packageHas: (feature: string) => !pack.missing.includes(feature) }));
+vi.mock('../iosPackage', () => ({ IS_IOS_PACKAGE: false, IS_PACKAGED_APP: false, packageHas: (feature: string) => !pack.missing.includes(feature) }));
 
 import AppMarketApp from '../../apps/AppMarketApp';
 import { handleLocalBack } from '../localBackHandlers';
@@ -177,7 +177,7 @@ describe('获取与返回', () => {
     await type('app9');
     await click('获取app9');
     expect(download.mock.calls[0][0]).toBe(fp('c'));
-    expect(text()).toContain('所需权限');
+    expect(text()).toContain('申请的权限');
     expect(text()).toContain('查看源码');
     await act(async () => { handleLocalBack(); });
     expect(text()).not.toContain('查看源码');
@@ -281,7 +281,7 @@ describe('详情页', () => {
   it('给了就显示；同一作者的能接着点，逐级返回', async () => {
     await open({ v: 1, apps: [entry('日记', 'a', { updateNotes: '新增夜间模式', permissions: ['chat.read', 'model'], requiredPermissions: ['model'], authorKey: key }), entry('手账', 'b', { permissions: [], authorKey: key })] });
     await show('日记');
-    expect(titles()).toEqual(['更新内容', '简介', '所需权限', '同一作者的其他 App']);
+    expect(titles()).toEqual(['更新内容', '简介', '申请的权限', '同一作者的其他 App']);
     expect(page().querySelectorAll('.absolute')[0].textContent).toContain('必需');
     await act(async () => { page().querySelector('.absolute li button')!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
     expect(text()).toContain('未申请权限');

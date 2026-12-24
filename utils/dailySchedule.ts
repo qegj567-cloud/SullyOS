@@ -1,7 +1,8 @@
 import { CharacterProfile, DailySchedule, ScheduleSlot } from '../types';
-import { contractSlotsForDay, overlayContractSlots } from './contractAppointments';
+import { contractSlotsForDay, overlayContractSlots, stripContractSlots } from './contractAppointments';
 import { DB } from './db';
 import { getLocalDateKey } from './localDate';
+import { fnv1a32Hex } from './memoryPalace/trace';
 import { nowInTimeZone, resolveCharTimeZone } from './timezone';
 
 /**
@@ -72,6 +73,13 @@ export function getDailyScheduleForChar(
 ): Promise<DailySchedule | null> {
     return getLocalDailySchedule(char.id, at, resolveCharTimeZone(char));
 }
+
+/**
+ * 这份日程此刻的版本：哪一次生成的、各时段写了什么。用来认出等生成结果期间日程有没有动过：用户手改、删时段、
+ * 角色自己改、另外生成过一份都会变。小剧场、看板图和时光契约的固定约定不算。还没生成过的是空串。
+ */
+export const scheduleRevision = (schedule: DailySchedule | null): string => schedule?.generatedAt
+    ? `${schedule.generatedAt}:${fnv1a32Hex(JSON.stringify(stripContractSlots(schedule).slots.map(({ theater: _theater, ...slot }) => slot)))}` : '';
 
 export function editDailyScheduleSlot(schedule: DailySchedule, index: number, edits: ScheduleSlot): DailySchedule {
     const previous = schedule.slots[index];

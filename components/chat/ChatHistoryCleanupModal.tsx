@@ -139,9 +139,9 @@ export default function ChatHistoryCleanupModal({ character, onClose, onDeleted,
                         <p className='sully-chat-dialog-desc'>起点：{start ? `${formatRangeTimestamp(start.timestamp)}` : '未选择'}</p>
                         <p className='sully-chat-dialog-desc'>终点：{end ? `${formatRangeTimestamp(end.timestamp)}` : '未选择'}</p>
                         <div className='flex flex-wrap gap-3 text-violet-700'>
-                            <button type='button' className='sully-chat-dialog-action' disabled={preparing || loading} onClick={() => void selectEdge('start')}>从最早一条开始</button>
-                            <button type='button' className='sully-chat-dialog-action' disabled={preparing || loading} onClick={() => void selectEdge('end')}>选到最新一条</button>
-                            <button type='button' className='sully-chat-dialog-action' disabled={preparing} onClick={() => { setStart(null); setEnd(null); }}>重选</button>
+                            <button type='button' className='-mx-1.5 -my-2.5 px-1.5 py-2.5 sully-chat-dialog-action' disabled={preparing || loading} onClick={() => void selectEdge('start')}>从最早一条开始</button>
+                            <button type='button' className='-mx-1.5 -my-2.5 px-1.5 py-2.5 sully-chat-dialog-action' disabled={preparing || loading} onClick={() => void selectEdge('end')}>选到最新一条</button>
+                            <button type='button' className='-mx-1.5 -my-2.5 px-1.5 py-2.5 sully-chat-dialog-action' disabled={preparing} onClick={() => { setStart(null); setEnd(null); }}>重选</button>
                         </div>
                     </div>
                     <SearchField aria-label='搜索聊天内容或日期' placeholder='搜索内容或日期，如 生日 / 2026-03' value={query} disabled={preparing} onChange={value => { setQuery(value); setCursor({}); }} inputClassName='w-full rounded-xl border border-slate-200 p-3 sully-chat-dialog-input' />
@@ -152,11 +152,11 @@ export default function ChatHistoryCleanupModal({ character, onClose, onDeleted,
                         <button type='button' disabled={preparing || loading || !hasNewer || !rows.length} onClick={() => setCursor({ afterId: rows.at(-1)!.id })} className='rounded-lg border px-3 py-2 disabled:opacity-30 sully-chat-dialog-action'>更新</button>
                     </div>
                     {!loading && rows.map(message => <div key={message.id} className={`rounded-xl border p-3 space-y-2 ${start && end && message.id >= Math.min(start.id, end.id) && message.id <= Math.max(start.id, end.id) ? 'border-red-200 bg-red-50' : 'border-slate-200'} sully-chat-dialog-item`}>
-                        <div className='text-[10px] text-slate-400 sully-chat-dialog-item-title'>{message.role === 'user' ? '你' : message.role === 'assistant' ? (group ? group.nameOf(message.charId) : character.name) : '系统'} · {sourceLabel(message)} · {formatRangeTimestamp(message.timestamp)}</div>
+                        <div className='text-[11px] text-slate-500 sully-chat-dialog-item-title'>{message.role === 'user' ? '你' : message.role === 'assistant' ? (group ? group.nameOf(message.charId) : character.name) : '系统'} · {sourceLabel(message)} · {formatRangeTimestamp(message.timestamp)}</div>
                         {message.type === 'secret_note' ? <SecretNote text={message.content}/> : <p className='whitespace-pre-wrap break-normal [overflow-wrap:anywhere] leading-relaxed sully-chat-dialog-item-desc'>{message.content}</p>}
                         <div className='flex gap-4 text-violet-700'>
-                            <button type='button' className='sully-chat-dialog-action' disabled={preparing} onClick={() => setStart(message)}>{start?.id === message.id ? '已设为起点' : '设为起点'}</button>
-                            <button type='button' className='sully-chat-dialog-action' disabled={preparing} onClick={() => setEnd(message)}>{end?.id === message.id ? '已设为终点' : '设为终点'}</button>
+                            <button type='button' className='-mx-1.5 -my-2.5 px-1.5 py-2.5 sully-chat-dialog-action' disabled={preparing} onClick={() => setStart(message)}>{start?.id === message.id ? '已设为起点' : '设为起点'}</button>
+                            <button type='button' className='-mx-1.5 -my-2.5 px-1.5 py-2.5 sully-chat-dialog-action' disabled={preparing} onClick={() => setEnd(message)}>{end?.id === message.id ? '已设为终点' : '设为终点'}</button>
                         </div>
                     </div>)}
                     {!loading && !rows.length && <p className='text-center py-4 sully-chat-dialog-note'>{query.trim() ? '未找到匹配的消息' : '暂无聊天记录'}</p>}

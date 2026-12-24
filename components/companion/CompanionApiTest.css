@@ -1,5 +1,5 @@
 .companion-api-test{margin:16px 0;padding:12px 0 12px 12px;border-left:2px solid #c7bacf;font-size:12px;line-height:1.7}
-.companion-api-test>small{display:block;color:#64586d;font-size:11px;line-height:1.8}
+.companion-api-test>small{display:block;color:#64586d;font-size:12px;line-height:1.8}
 .companion-api-test .companion-setup-actions{align-items:center;margin:10px 0}
 .companion-api-test button:disabled{opacity:.45;cursor:not-allowed}
 .companion-api-test strong{font-weight:500;overflow-wrap:anywhere}

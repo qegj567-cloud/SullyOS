@@ -42,14 +42,14 @@ const DateResumeWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing
     const status = suspended ? (
         <>
             <span className="sully-widget-value block text-[18px] font-bold leading-tight" style={{ color: accent }}>见面尚未结束</span>
-            <span className="sully-widget-meta block text-[11px] opacity-65">点击返回见面</span>
+            <span className="sully-widget-meta block text-[11px] opacity-65">点击继续见面</span>
         </>
     ) : lastAt ? (
         <>
             <span className="sully-widget-label block text-[11px] font-semibold opacity-65">上次见面</span>
             <span className="sully-widget-value block text-[22px] font-bold leading-tight tabular-nums" style={{ color: accent }}>{relativeDaysText(lastAt, todayKey)}</span>
         </>
-    ) : lastAt === null ? <WidgetPlaceholder>尚未见过面，点击前往见面</WidgetPlaceholder> : null;
+    ) : lastAt === null ? <WidgetPlaceholder>尚未见过面，点击开始见面</WidgetPlaceholder> : null;
     const portrait = sprite
         ? <TokenImg value={sprite} hideOnError alt="" className="w-full h-full object-contain object-bottom" loading="lazy" draggable={false} />
         : <WidgetAvatar char={char} className="w-12 h-12 text-lg" />;

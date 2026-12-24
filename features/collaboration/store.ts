@@ -10,6 +10,7 @@ import type {
 } from './types';
 import { DEFAULT_COLLABORATION_SETTINGS } from './types';
 import { validateCollaborationAppearance, type CollaborationAppearance } from './appearance';
+import { IS_PACKAGED_APP } from '../../utils/iosPackage';
 
 const DB_VERSION = 1;
 const STORE_SESSIONS = 'sessions';
@@ -63,7 +64,7 @@ export const openCollaborationSpace = (spaceId = SESSION_SPACE_ID): Promise<IDBD
     };
     request.onblocked = () => {
       if (collaborationConnections.get(spaceId) === pending) collaborationConnections.delete(spaceId);
-      reject(new Error('协同工作数据库被其它标签页占用，请关闭其它页面后重试'));
+      reject(new Error(IS_PACKAGED_APP ? '协同工作数据库正被占用，请重新打开 App 后重试' : '协同工作数据库被其它标签页占用，请关闭其它页面后重试'));
     };
   });
   databasePromise = pending;
@@ -79,7 +80,7 @@ export async function deleteCollaborationSpace(spaceId: string): Promise<void> {
   await new Promise<void>((resolve, reject) => {
     const request = indexedDB.deleteDatabase(spaceDatabaseName('SullyOS_Collaboration', spaceId));
     request.onsuccess = () => resolve(); request.onerror = () => reject(request.error);
-    request.onblocked = () => reject(new Error('请关闭其他 SullyOS 标签页后重试重置'));
+    request.onblocked = () => reject(new Error(IS_PACKAGED_APP ? '本机数据库正被占用，请重新打开 App 后重试重置' : '请关闭其他 SullyOS 标签页后重试重置'));
   });
 }
 

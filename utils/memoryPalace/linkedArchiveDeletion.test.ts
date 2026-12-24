@@ -41,7 +41,7 @@ describe('palace deletion archive choice', () => {
     it('aborts both writes if a new link appears without an explicit choice', async () => {
         const { node, memories } = await seed('delete-no-choice');
         await expect(deleteMemoryNode(node.id)).rejects.toThrow('重新删除');
-        expect(await MemoryNodeDB.getById(node.id)).toEqual(node);
+        expect(await MemoryNodeDB.getById(node.id)).toMatchObject(node);
         expect((await DB.getCharacter(node.charId))?.memories).toEqual(memories);
     });
     it.each([

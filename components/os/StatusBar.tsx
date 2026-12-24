@@ -8,8 +8,9 @@ import { useOS } from '../../context/OSContext';
 import { useOSStatus } from '../../context/osStatus';
 import Modal from './Modal';
 import { resolveStatusBarMode } from '../../utils/iosStandalone';
-import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
-import { NETWORK_SELF_CHECK_STEPS, shouldShowNetworkSelfCheck } from '../../utils/networkFailureDiagnosis';
+import { IS_PACKAGED_APP } from '../../utils/iosPackage';
+import { REMOVE_APP } from '../../utils/platformWording';
+import { networkSelfCheckSteps, shouldShowNetworkSelfCheck } from '../../utils/networkFailureDiagnosis';
 import { readCompactBuildString, serializeSystemLogsExport } from '../../utils/networkRequestSource';
 
 // TypeScript definition for Web Battery API
@@ -228,10 +229,10 @@ const StatusBar: React.FC = () => {
               </div>
           }
       >
-          <div className="mb-2 text-[10px] font-mono text-slate-400">版本：{readCompactBuildString()}</div>
+          <div className="mb-2 text-[11px] font-mono text-slate-500">版本：{readCompactBuildString()}</div>
           <div className="space-y-3">
               {[...[...systemLogs.filter(l => !l.silent), ...systemLogs.filter(l => l.silent)].reduce((acc, log) => {
-                  const result = selfCheck(log, IS_IOS_PACKAGE);
+                  const result = selfCheck(log, IS_PACKAGED_APP);
                   const key = result.title + '\0' + result.action;
                   const existing = acc.get(key);
                   if (existing) existing.count += 1;
@@ -245,25 +246,24 @@ const StatusBar: React.FC = () => {
           <details className="mt-3"><summary className="cursor-pointer py-2 text-xs text-slate-600">技术详情（{systemLogs.length} 条）</summary>
           {hasIndexedDbBackingStoreError && (
               <div className="mb-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
-                  <div className="font-bold mb-1">{IS_IOS_PACKAGE ? '检测到本地存储无法打开' : '检测到浏览器存储无法打开'}</div>
-                  <div>{IS_IOS_PACKAGE
-                      ? '请先不要删除 App、格式化或重置糯米机。从后台彻底关闭 App 后重启设备；若恢复打开，请立即完整导出备份。此错误通常来自系统的本地存储，而不是应用主动删除数据。'
+                  <div className="font-bold mb-1">{IS_PACKAGED_APP ? '检测到本地存储无法打开' : '检测到浏览器存储无法打开'}</div>
+                  <div>{IS_PACKAGED_APP
+                      ? `请先不要${REMOVE_APP}、格式化或重置糯米机。从后台彻底关闭 App 后重启设备；若恢复打开，请立即完整导出备份。此错误通常来自系统的本地存储，而不是应用主动删除数据。`
                       : '请先不要清除浏览器数据、格式化或重置 SullyOS·糯米机。彻底关闭浏览器后重启设备，并确认仍从原来的网址进入；若恢复打开，请立即完整导出备份。此错误通常来自浏览器/WebView 的站点存储，而不是应用主动删除数据。'}</div>
               </div>
           )}
           {hasNetworkFailure && (
               <details className="mb-3 rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs leading-relaxed text-sky-900">
-                  <summary className="font-bold cursor-pointer select-none">网络连接失败？请按以下顺序自查</summary>
+                  <summary className="py-2 -my-2 font-bold cursor-pointer select-none">网络连接失败？请按以下顺序自查</summary>
                   <ol className="mt-2 list-decimal pl-4 space-y-1">
-                      {/* 通用清单里有浏览器扩展、新标签页、换浏览器几步，iOS 安装包里做不了 */}
-                      {(IS_IOS_PACKAGE ? NETWORK_SELF_CHECK_STEPS.filter(step => !/浏览器|标签页/.test(step)).concat('更换手机热点或其他 Wi-Fi 后重试，可判断问题来自「此设备」还是「当前网络」') : NETWORK_SELF_CHECK_STEPS).map(step => <li key={step}>{step}</li>)}
+                      {networkSelfCheckSteps(IS_PACKAGED_APP).map(step => <li key={step}>{step}</li>)}
                   </ol>
                   <div className="mt-2 opacity-80">日志中的「初判」和「连通性复检」两行已缩小问题范围，请先查看。</div>
               </details>
           )}
-          <div className="h-64 bg-slate-900 rounded-xl p-3 overflow-y-auto font-mono text-[10px] space-y-2 no-scrollbar shadow-inner">
+          <div className="h-64 bg-slate-900 rounded-xl p-3 overflow-y-auto font-mono text-xs space-y-2 no-scrollbar shadow-inner">
               {systemLogs.length === 0 ? (
-                  <div className="text-slate-500 text-center mt-20">系统运行正常，暂无错误日志。</div>
+                  <div className="text-slate-400 text-center mt-20">系统运行正常，暂无错误日志。</div>
               ) : (
                   systemLogs.map(log => (
                       <div key={log.id} className="border-b border-white/10 pb-2 mb-2 last:border-0 last:mb-0 last:pb-0">

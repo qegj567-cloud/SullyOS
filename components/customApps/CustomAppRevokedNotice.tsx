@@ -91,7 +91,7 @@ const CustomAppRevokedNotice: React.FC<Props> = ({ app, fingerprint, reason, onC
             <p className="mt-1 whitespace-pre-wrap break-words text-slate-700">{reason}</p>
           </div>
         )}
-        {note && <p className="mt-3 text-xs font-bold text-red-500">{note}</p>}
+        {note && <p className="mt-3 text-xs font-bold text-red-600">{note}</p>}
       </ConfirmDialogCard>
     </div>
   );

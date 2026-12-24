@@ -5,7 +5,7 @@ import SettingsDetailPage, { focusSettingsBackIfNeeded } from './SettingsDetailP
 import AmsgConnectionTransfer, { type AmsgDiscoveryRequest } from './AmsgConnectionTransfer';
 import PushSubscriptionPanel from './PushSubscriptionPanel';
 import PushModeSelector, { thirdPartyPushProvidersForDisplay } from './PushModeSelector';
-import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
+import { IS_IOS_PACKAGE, IS_PACKAGED_APP, packageHas } from '../../utils/iosPackage';
 import AmsgOverview from './AmsgOverview';
 import AmsgCloudGenSettings, { mergeCloudGenSwitch } from './AmsgCloudGenSettings';
 import type { CloudGenSwitchKey } from '../../utils/cloudGen/types';
@@ -284,7 +284,7 @@ const SecretReveal: React.FC<{ value: string; className?: string }> = ({ value, 
       <button
         type="button"
         onClick={() => void handleCopy()}
-        className="shrink-0 text-xs font-bold text-slate-500 active:scale-95 transition-transform"
+        className="relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] shrink-0 text-xs font-bold text-slate-500 active:scale-95 transition-transform"
       >
         {copyState === 'copied' ? '已复制' : copyState === 'failed' ? '复制失败' : '复制'}
       </button>
@@ -1326,7 +1326,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
     if (!cronState) return;
     if (cronState.kind === 'token-missing') {
       // 钥匙还没装，先把补装那一块露出来；装好之后再点就能真的暂停了。
-      addToast(cronState.message || '该 Worker 尚未配置 CF_API_TOKEN，请先在下方补充更新所需的密钥。', 'info');
+      addToast(cronState.message || '该 Worker 尚未配置 CF_API_TOKEN，无法暂停或恢复后台任务。请先在下方补充 Cloudflare API Token。', 'info');
       setAttachOpen(true);
       return;
     }
@@ -1656,7 +1656,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                               <p className="whitespace-pre-line">{item.text}</p>
                               {item.raw ? (
                                 <details className="amsg-details mt-0.5">
-                                  <summary className="text-xs font-bold text-slate-500">原文<AmsgIcon name="chevron" className="amsg-details-chevron" /></summary>
+                                  <summary className="relative before:absolute before:-inset-y-2.5 before:inset-x-0 before:content-[''] text-xs font-bold text-slate-500">原文<AmsgIcon name="chevron" className="amsg-details-chevron" /></summary>
                                   <pre className="mt-1 whitespace-pre-wrap break-all font-mono text-[11px] leading-relaxed text-slate-500 bg-slate-50 rounded-lg p-2 select-text">
                                     {item.raw}
                                   </pre>
@@ -1800,7 +1800,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
 
           <div className="space-y-1 border-t border-slate-100 py-3">
             <div className="flex items-center justify-between gap-2">
-              <code className="font-mono text-[11px] text-slate-600">AMSG_MASTER_KEY</code>
+              <code className="font-mono text-xs text-slate-600">AMSG_MASTER_KEY</code>
               <button
                 type="button"
                 onClick={() => void handleGenerateMasterKey()}
@@ -1822,7 +1822,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
 
           <div className="space-y-1 border-t border-slate-100 py-3">
             <div className="flex items-center justify-between gap-2">
-              <code className="font-mono text-[11px] text-slate-600">VAPID_EMAIL / PUBLIC_KEY / PRIVATE_KEY</code>
+              <code className="font-mono text-xs text-slate-600">VAPID_EMAIL / PUBLIC_KEY / PRIVATE_KEY</code>
               {onOpenVapid ? (
                 <button
                   type="button"
@@ -1839,7 +1839,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
           </div>
 
           <div className="space-y-1 border-t border-slate-100 pt-3">
-            <code className="font-mono text-[11px] text-slate-600">AMSG_SERVER_TOKEN（可选）</code>
+            <code className="font-mono text-xs text-slate-600">AMSG_SERVER_TOKEN（可选）</code>
             <p className="text-xs text-slate-500">
               值为下方「共享密钥」（点击「展开」后显示）中填写的内容，两边一致即可；不配置则端点全部开放。
             </p>
@@ -1856,7 +1856,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
       target="_blank"
       rel="noreferrer"
       onClick={() => trackEvent('打开 2.0 部署外链', { target: 'Token图文教程' })}
-      className="inline-flex items-center gap-1 text-xs font-bold text-primary-text"
+      className="relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] inline-flex items-center gap-1 text-xs font-bold text-primary-text"
     >
       图文教程<ArrowUpRight size={14} aria-hidden="true" />
     </a>
@@ -1930,7 +1930,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
               target="_blank"
               rel="noreferrer"
               onClick={() => trackEvent('打开 2.0 部署外链', { target: '直连教程' })}
-              className="mt-2 mx-1 flex items-center justify-between gap-2 text-xs font-semibold text-slate-500"
+              className="relative before:absolute before:-top-2 before:-bottom-3 before:inset-x-0 before:content-[''] mt-2 mx-1 flex items-center justify-between gap-2 text-xs font-semibold text-slate-500"
             >
               <span>此地址无法连接？查看直连教程</span>
               <ArrowUpRight size={16} className="shrink-0 text-slate-400" aria-hidden="true" />
@@ -1951,7 +1951,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
               onClick={() => setServerTokenOpen((prev) => !prev)}
               className={`${COLLAPSE_ROW_CLASS} min-h-[52px]`}
             >
-              <span>共享密钥 · {config.serverToken ? '已填写' : '未填写'}</span>
+              <span>共享密钥 · {config.serverToken ? '已填' : '未填'}</span>
               <span className="flex items-center gap-1 text-xs font-medium text-slate-500">{serverTokenOpen ? '收起' : '展开'}<CaretRight size={14} className={`text-slate-400 transition-transform ${serverTokenOpen ? 'rotate-90' : ''}`} aria-hidden="true" /></span>
             </button>
             {serverTokenOpen ? (
@@ -1995,7 +1995,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
               onClick={() => setMasterKeyOpen((prev) => !prev)}
               className={`${COLLAPSE_ROW_CLASS} min-h-[52px]`}
             >
-              <span>主密钥 · {config.masterKey ? '已填写' : '未填写'}</span>
+              <span>主密钥 · {config.masterKey ? '已填' : '未填'}</span>
               <span className="flex items-center gap-1 text-xs font-medium text-slate-500">{masterKeyOpen ? '收起' : '展开'}<CaretRight size={14} className={`text-slate-400 transition-transform ${masterKeyOpen ? 'rotate-90' : ''}`} aria-hidden="true" /></span>
             </button>
             {masterKeyOpen ? (
@@ -2079,7 +2079,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                 <p className="mx-1 text-xs leading-[18px] text-slate-500">
                   后端已是较新版本
                   <code className="font-mono"> {workerVersion.deployed} </code>
-                  {IS_IOS_PACKAGE ? '，此 App 仍为旧版（' : '，当前页面仍为旧版（'}<code className="font-mono">{workerVersion.expected}</code>{IS_IOS_PACKAGE ? '），更新 App 后即可使用新版。' : '），刷新页面即可使用新版 App。'}
+                  {IS_PACKAGED_APP ? '，此 App 仍为旧版（' : '，当前页面仍为旧版（'}<code className="font-mono">{workerVersion.expected}</code>{IS_PACKAGED_APP ? '），更新 App 后即可使用新版。' : '），刷新页面即可使用新版 App。'}
                 </p>
               ) : workerVersion?.state === 'current' ? (
                 <p className="mx-1 text-xs leading-[18px] text-slate-500">
@@ -2129,7 +2129,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                     target="_blank"
                     rel="noreferrer"
                     onClick={() => trackEvent('打开 2.0 部署外链', { target: 'CF面板' })}
-                    className="inline-flex items-center gap-1 text-xs font-bold text-primary-text"
+                    className="relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] inline-flex items-center gap-1 text-xs font-bold text-primary-text"
                   >
                     前往 Cloudflare 创建 Token<ArrowUpRight size={14} aria-hidden="true" />
                   </a>
@@ -2270,13 +2270,13 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                         </button>
                       );
                     })}
-                    {!IS_IOS_PACKAGE && <button type="button" aria-label="ntfy（APK 自动连接）" aria-pressed={showNtfyInfo} onClick={() => setShowNtfyInfo(true)} className={ROW_CLASS}>
+                    {!IS_PACKAGED_APP && <button type="button" aria-label="ntfy（APK 自动连接）" aria-pressed={showNtfyInfo} onClick={() => setShowNtfyInfo(true)} className={ROW_CLASS}>
                       <ChoiceMark checked={showNtfyInfo} />
                       <span className={`${ROW_TITLE_CLASS} min-w-0 flex-1`}>ntfy</span><span className={CARD_META_CLASS}>APK 自动连接</span>
                     </button>}
                   </div>}
 
-                  {!nativeApp && showNtfyInfo ? <div className={`${CALLOUT_INFO_CLASS} space-y-2`} role="status">
+                  {!IS_PACKAGED_APP && showNtfyInfo ? <div className={`${CALLOUT_INFO_CLASS} space-y-2`} role="status">
                     <h4 className="font-semibold">ntfy · 在 Android App 中连接</h4>
                     <p>请在 Android App 的「通知与设备 → 第三方推送 App」选择「ntfy（UnifiedPush）」，然后连接通知。</p>
                     <p>网页无法调用 App 的自动连接，请在原设备上检查或重新连接。</p>
@@ -2294,7 +2294,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                         <button
                           type="button"
                           onClick={() => setShowThirdPartyToken((v) => !v)}
-                          className="text-xs font-medium text-slate-500 hover:text-slate-700 px-1"
+                          className="relative before:absolute before:-inset-x-2 before:-top-3.5 before:-bottom-1.5 before:content-[''] text-xs font-medium text-slate-500 hover:text-slate-700 px-1"
                         >
                           {showThirdPartyToken ? '隐藏' : '显示'}
                         </button>
@@ -2401,7 +2401,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
                   href="https://docs.ntfy.sh/subscribe/phone/"
                   target="_blank"
                   rel="noreferrer"
-                  className="block text-xs font-bold text-primary-text underline"
+                  className="relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] block text-xs font-bold text-primary-text underline"
                 >
                   安装并打开 ntfy（选择无 Firebase 版本）
                 </a>
@@ -2412,7 +2412,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
               {pushCheckError ? (
                 <div role="alert" className="space-y-2 text-xs text-orange-700">
                   <p>{pushCheckError}</p>
-                  <button type="button" onClick={() => void refreshPushStatus(config)} className="font-bold underline">
+                  <button type="button" onClick={() => void refreshPushStatus(config)} className="relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] font-bold underline">
                     重试推送检查
                   </button>
                 </div>
@@ -2736,7 +2736,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
         <span className={pushStatusClass}>通知{pushStatusText}</span>
       </div>
       <AmsgTabBar tabs={panelTabs} selected={panelTab} onSelect={setPanelTab} label="主动消息设置分区" prefix={tabPrefix} />
-      {pushCheckError && panelTab !== 'push' && <div role="status" className="text-xs text-amber-700 space-y-2"><p>{pushCheckError}</p><button type="button" onClick={() => void refreshPushStatus(config)} className="font-semibold underline">重试推送检查</button></div>}
+      {pushCheckError && panelTab !== 'push' && <div role="status" className="text-xs text-amber-700 space-y-2"><p>{pushCheckError}</p><button type="button" onClick={() => void refreshPushStatus(config)} className="relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] font-semibold underline">重试推送检查</button></div>}
       {panelTabs.map(tab => <div key={tab.id} id={`${tabPrefix}-panel-${tab.id}`} role="tabpanel" aria-labelledby={`${tabPrefix}-tab-${tab.id}`} hidden={panelTab !== tab.id} className="amsg-config-panel">
         {panelTab === tab.id && <div className="space-y-3">
           {tab.id === 'worker' && <>{deployCard}<h3>后端 Worker</h3><div className={CARD_CLASS}>{workerBody}</div></>}
@@ -2745,7 +2745,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
           {tab.id === 'diagnostics' && (diagnosticsCard || <p className="text-xs text-slate-500 leading-relaxed">连接后端后，可以在这里检查运行状态。</p>)}
           {tab.id === 'privacy' && <><h3>数据存储位置</h3><div className="text-xs leading-relaxed text-slate-600 space-y-3">
             <p>开启 2.0 后，主动消息内容、提示词和相关配置都会进入你自己部署的 Worker 及其 D1 数据库。</p>
-            <p>Worker 和数据库均属于你自己，数据不会存入项目方的服务器。但一键部署、后台调用搜索 / Notion / 飞书{IS_IOS_PACKAGE ? '' : ' / 小红书'}工具时，请求默认经项目的网络代理转发；开启「大陆连接优化」后，发送至 Worker 的请求还会经过官方中转。数据入库后，能够访问该 Worker / 数据库的人（即你自己）可以看到这些内容。</p>
+            <p>Worker 和数据库均属于你自己，数据不会存入项目方的服务器。但一键部署、后台调用搜索 / Notion / 飞书{packageHas('xiaohongshu') ? ' / 小红书' : ''}工具时，请求默认经项目的网络代理转发；开启「大陆连接优化」后，发送至 Worker 的请求还会经过官方中转。数据入库后，能够访问该 Worker / 数据库的人（即你自己）可以看到这些内容。</p>
             <p>如不接受将私密提示词、API Key 存入自己部署的服务，请勿开启 2.0。</p>
           </div></>}
           {tab.id === 'advanced' && <><h3>高级信息与云端管理</h3><div className={CARD_CLASS}>{advancedBody}</div></>}
@@ -2956,7 +2956,7 @@ const ActiveMsgGlobalSettingsModal: React.FC<ActiveMsgGlobalSettingsModalProps> 
         {configLoadError ? (
           <div role="alert" className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3 text-xs text-amber-700 space-y-2">
             <p>{configLoadError}</p>
-            <button type="button" onClick={() => void refresh().catch(() => {})} className="font-bold underline">
+            <button type="button" onClick={() => void refresh().catch(() => {})} className="relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] font-bold underline">
               重试读取配置
             </button>
           </div>

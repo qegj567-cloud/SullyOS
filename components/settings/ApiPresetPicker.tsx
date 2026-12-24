@@ -62,9 +62,7 @@ export default function ApiPresetPicker({ presets, activePresetId, children, onD
     {open && <dialog ref={dialog} tabIndex={-1} autoFocus className="api-preset-dialog api-preset-library" aria-labelledby="api-preset-title"
       onKeyDownCapture={event => { if (event.key === 'Escape' && !(event.target as HTMLElement).closest('[data-settings-select-open]')) { event.preventDefault(); event.stopPropagation(); back(); } }}
       onCancel={event => { event.preventDefault(); back(); }} onClick={event => { if (event.target === event.currentTarget) close(); }}>
-      <div className="api-preset-sheet" onPointerDown={event => {
-        if (document.activeElement === search.current && !(event.target as HTMLElement).closest('.api-preset-search')) search.current?.blur();
-      }}>
+      <div className="api-preset-sheet">
         <header><h3 id="api-preset-title">选择预设 <span>{presets.length}</span></h3><button type="button" onClick={close}>关闭</button></header>
         <p id="api-preset-help" className="api-preset-help">{helpText}</p>
         <div className="api-preset-tools">
@@ -72,11 +70,10 @@ export default function ApiPresetPicker({ presets, activePresetId, children, onD
             {query === null ? (
               <button type="button" onClick={() => setQuery('')}>搜索预设名称</button>
             ) : (
-              // 部分 WebView 会在后台往输入框里填账号，没有焦点时冒出来的文字不收
-              <SearchField ref={search} autoFocus name="preset-name-search" className="flex-1" inputClassName=""
+              <SearchField ref={search} dismissOutside rejectAutofill autoFocus name="preset-name-search" className="flex-1" inputClassName=""
                 {...disableCredentialAutofill} autoCorrect="off" autoCapitalize="none" spellCheck={false}
                 aria-label="搜索全部预设" value={query} placeholder="搜索预设名称"
-                onChange={value => { if (value && document.activeElement !== search.current) return; setQuery(value); setGroup(''); }}
+                onChange={value => { setQuery(value); setGroup(''); }}
                 onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.keyCode !== 229) dialog.current?.focus(); }} />
             )}
           </div>
@@ -84,7 +81,7 @@ export default function ApiPresetPicker({ presets, activePresetId, children, onD
             <SettingsSelect label="分组" value={group} onChange={next => { setQuery(null); setGroup(next); }} options={[{ value: '', label: '全部分组' }, ...groups.map(name => ({ value: name, label: name }))]} />
           </div>
         </div>
-        <div className="api-preset-results" key={`${query ?? ''}:${group}`}>
+        <div className="api-preset-results overflow-y-auto" key={`${query ?? ''}:${group}`}>
           {filtered.map(preset => <div key={preset.id} className="api-preset-row">{children(preset, close)}</div>)}
           {!filtered.length && <p className="api-preset-empty" role="status">未找到匹配的预设</p>}
         </div>

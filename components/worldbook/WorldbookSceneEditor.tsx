@@ -3,7 +3,6 @@ import Switch from '../os/Switch';
 import { CaretRight, CheckCircle, Circle, MinusCircle, WarningCircle } from '@phosphor-icons/react';
 import {
     WORLDBOOK_SCENE_APP_MANAGED_HINT,
-    WORLDBOOK_SCENE_CATEGORIES,
     getWorldbookSceneCategoryState,
     getWorldbookSceneRows,
     isWorldbookSceneRowOn,
@@ -11,9 +10,8 @@ import {
     setWorldbookScene,
     setWorldbookSceneCategory,
     summarizeWorldbookScenes,
-    type WorldbookSceneCategoryId,
-    type WorldbookScenes,
-} from '../../utils/worldbookScenes';
+} from '../../utils/worldbookSceneEditing';
+import { WORLDBOOK_SCENE_CATEGORIES, type WorldbookSceneCategoryId, type WorldbookScenes } from '../../utils/worldbookScenes';
 
 interface WorldbookSceneEditorProps {
     value: WorldbookScenes;
@@ -21,11 +19,11 @@ interface WorldbookSceneEditorProps {
     label?: string;
 }
 
-const pillClass = 'px-2 py-1 rounded-full text-[11px] font-bold border active:scale-95 transition-all';
+const pillClass = 'px-2 py-1 rounded-full text-xs font-bold border active:scale-95 transition-all';
 
 const OnOffButtons: React.FC<{ onAll: () => void; onNone: () => void; scope: string }> = ({ onAll, onNone, scope }) => (
     <div className="flex shrink-0 gap-1">
-        <button type="button" aria-label={`${scope}全选开`} onClick={onAll} className={`${pillClass} bg-primary-light text-primary border-primary/20`}>全选开</button>
+        <button type="button" aria-label={`${scope}全选开`} onClick={onAll} className={`${pillClass} bg-primary-light text-primary-text border-primary/20`}>全选开</button>
         <button type="button" aria-label={`${scope}全选关`} onClick={onNone} className={`${pillClass} bg-white text-slate-500 border-slate-200`}>全选关</button>
     </div>
 );
@@ -58,7 +56,7 @@ const WorldbookSceneEditor: React.FC<WorldbookSceneEditorProps> = ({ value, onCh
                 className="w-full flex items-center justify-between gap-3 py-1 text-left"
             >
                 <span className="text-xs font-bold text-slate-700 shrink-0">{label}</span>
-                <span className={`min-w-0 flex items-center gap-1.5 text-[11px] font-bold ${isOff ? 'text-amber-600' : 'text-slate-400'}`}>
+                <span className={`min-w-0 flex items-center gap-1.5 text-xs font-bold ${isOff ? 'text-amber-700' : 'text-slate-500'}`}>
                     {isOff && <WarningCircle size={14} weight="fill" className="shrink-0" />}
                     <span className="truncate">{summary.text}</span>
                     <CaretRight size={12} weight="bold" className={`shrink-0 transition-transform duration-200 ${open ? 'rotate-90' : ''}`} />
@@ -81,7 +79,7 @@ const WorldbookSceneEditor: React.FC<WorldbookSceneEditorProps> = ({ value, onCh
                                         type="button"
                                         onClick={() => toggleCategory(category.id)}
                                         aria-expanded={expanded}
-                                        className="min-w-0 flex-1 flex items-center gap-2 text-left"
+                                        className="-my-2 py-2 min-w-0 flex-1 flex items-center gap-2 text-left"
                                     >
                                         <CaretRight size={12} weight="bold" className={`shrink-0 text-slate-400 transition-transform duration-200 ${expanded ? 'rotate-90' : ''}`} />
                                         <CategoryIndicator state={getWorldbookSceneCategoryState(value, categoryId)} />
@@ -100,13 +98,13 @@ const WorldbookSceneEditor: React.FC<WorldbookSceneEditorProps> = ({ value, onCh
                                                 return (
                                                     <div key={row.key} className="flex items-center justify-between gap-3 py-2">
                                                         <span className="text-xs text-slate-600 shrink-0">{row.label}</span>
-                                                        <span className="text-[10px] text-slate-400 text-right">{WORLDBOOK_SCENE_APP_MANAGED_HINT}</span>
+                                                        <span className="text-xs text-slate-500 text-right">{WORLDBOOK_SCENE_APP_MANAGED_HINT}</span>
                                                     </div>
                                                 );
                                             }
                                             const on = isWorldbookSceneRowOn(value, row);
                                             return (
-                                                <div key={row.key} className="flex items-center justify-between gap-3 py-1.5">
+                                                <div key={row.key} className="flex items-center justify-between gap-3 py-2">
                                                     <span className="text-xs text-slate-600">{row.label}</span>
                                                     <Switch
                                                         checked={on}

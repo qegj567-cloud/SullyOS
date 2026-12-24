@@ -554,7 +554,7 @@ export interface ActiveMsg2GlobalConfig {
   /** 中转令牌，在 SullyOS 的 Discord 群里用 /中转令牌 领取。绑着 Discord 账号，只存在本机，不随默认备份导出 */
   relayToken?: string;
   /** 哪些经官方主代理的功能也走中转，缺省都不走。路由表见 utils/proxyRelay.ts */
-  relayFeatures?: Partial<Record<import('./utils/amsgRelay').RelayProxyFeature, boolean>>;
+  relayFeatures?: Partial<Record<import('./utils/relayFeatures').RelayProxyFeature, boolean>>;
   /** 读过哪一版中转数据提醒。没有这一项的人（包括以前只为 2.0 开过中转的）再打开任何一项前要先确认一次 */
   relayConsentVersion?: number;
   /**
@@ -3721,6 +3721,13 @@ export interface CharacterProfile {
   scheduleFeatureEnabled?: boolean;
 
   /**
+   * 今日日程由谁发起生成，没有这个字段按自动。
+   * - 'auto'：进聊天时当天还没有日程就生成；用户当天停止过一次的，当天不再自动生成。
+   * - 'manual'：只有用户点生成才生成。
+   */
+  scheduleGenerationMode?: 'auto' | 'manual';
+
+  /**
    * HTML 模块模式（per-character）。
    * - htmlModeEnabled：开启后，给 LLM 注入"用 [html]...[/html] 包裹的富 HTML 卡片"提示词，
    *   AI 输出里的 [html] 块会被解析成单独的 html_card 消息（沙盒 iframe 渲染）。
@@ -4654,7 +4661,7 @@ export interface GameSession {
     lastPlayedAt: number;
 }
 
-export type MessageType = 'contract_card' | 'friend_feed_share_card' | 'friend_feed_card' | 'sully_help_card' | 'secret_note' | 'text' | 'image' | 'emoji' | 'voice' | 'collaboration_file' | 'interaction' | 'transfer' | 'system' | 'social_card' | 'chat_forward' | 'xhs_card' | 'score_card' | 'music_card' | 'mcd_card' | 'luckin_card' | 'html_card' | 'news_card' | 'vr_card' | 'trpg_card' | 'novel_card' | 'world_card' | 'sim_card' | 'phone_card' | 'webpage_card' | 'theater_card' | 'room_card' | 'life_card' | 'group_topic_card' | 'app_shortcut_card';
+export type MessageType = 'contract_card' | 'friend_feed_share_card' | 'friend_feed_card' | 'sully_help_card' | 'secret_note' | 'text' | 'image' | 'emoji' | 'voice' | 'collaboration_file' | 'interaction' | 'transfer' | 'system' | 'social_card' | 'chat_forward' | 'xhs_card' | 'score_card' | 'music_card' | 'mcd_card' | 'luckin_card' | 'html_card' | 'news_card' | 'vr_card' | 'trpg_card' | 'novel_card' | 'world_card' | 'sim_card' | 'phone_card' | 'webpage_card' | 'theater_card' | 'room_card' | 'life_card' | 'group_topic_card' | 'app_shortcut_card' | 'social_profile_card';
 
 export interface Message {
     id: number;

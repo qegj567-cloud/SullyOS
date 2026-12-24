@@ -86,7 +86,7 @@ describe('describeAmsgSelfUpdate', () => {
         },
       }),
     }, NOW);
-    expect(text).toContain('Cloudflare 未通过 CF_API_TOKEN 验证（9109: Invalid access token）');
+    expect(text).toContain('CF_API_TOKEN 未通过 Cloudflare 验证（9109: Invalid access token）');
     expect(text).not.toContain('即可跳过');
   });
 });
@@ -95,13 +95,18 @@ describe('explainCfTokenRejection', () => {
   it('新 Worker 的提示和其他报错都原样保留', () => {
     const current = cfTokenRejectedMessage('9109: Invalid access token', false);
     expect(explainCfTokenRejection(current)).toBe(current);
+    // 没更新的 Worker 返回的是前几版的说法，里面已经写了怎么处理，不再套一层
+    for (const old of [
+      'Cloudflare 不认这枚 CF_API_TOKEN（9109: Invalid access token），多半已经过期或被删了。去 Cloudflare 新建一枚。',
+      'Cloudflare 未通过 CF_API_TOKEN 验证（9109: Invalid access token），该 Token 可能已过期或被删除。',
+    ]) expect(explainCfTokenRejection(old)).toBe(old);
     const denied = '问不到账号列表（9109: Unauthorized to access requested resource）。给 Worker 加一条 CF_ACCOUNT_ID 变量即可跳过这一步。';
     expect(explainCfTokenRejection(denied)).toBe(denied);
   });
 
   it('已经配了 CF_ACCOUNT_ID 的不再建议加它', () => {
     const text = explainCfTokenRejection('在 CF_ACCOUNT_ID 指定的账号里读不到这个 Worker 的配置（9109: Invalid access token）。');
-    expect(text).toContain('Cloudflare 未通过 CF_API_TOKEN 验证');
+    expect(text).toContain('CF_API_TOKEN 未通过 Cloudflare 验证');
     expect(text).not.toContain('CF_ACCOUNT_ID 指定');
     expect(text).not.toContain('添加 CF_ACCOUNT_ID');
   });

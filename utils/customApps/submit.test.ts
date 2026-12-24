@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const packageHas = vi.hoisted(() => vi.fn((_feature: string) => true));
-vi.mock('../iosPackage', () => ({ IS_IOS_PACKAGE: false, packageHas }));
+vi.mock('../iosPackage', () => ({ IS_IOS_PACKAGE: false, IS_PACKAGED_APP: false, packageHas }));
 const deployment = vi.hoisted(() => ({ source: 'official' }));
 vi.mock('../amsgRelay', async (orig) => ({ ...(await orig<object>()), getRelayDeploymentSource: async () => deployment.source }));
 const globalConfig = vi.hoisted(() => ({ relayToken: '' as string | undefined }));
@@ -14,7 +14,7 @@ import { privateLocalExcluded } from '../userSpaceBackup';
 import { isSharedSpaceKey } from '../userSpaces';
 import {
   CUSTOM_APP_SUBMIT_SESSION_KEY, CustomAppSubmitError, checkDiscordLogin, countCharacters, fetchCustomAppSubmitConfig, fetchCustomAppSubmitOverview,
-  parseCustomAppSubmitOverview, readCustomAppSubmitSession, readPendingDiscordLogin, resolveCustomAppSubmitIdentity, runCustomAppUploadJob, startDiscordLogin, type CustomAppUploadJob,
+  logoutCustomAppSubmit, parseCustomAppSubmitOverview, publishCustomApp, readCustomAppSubmitSession, readPendingDiscordLogin, resolveCustomAppSubmitIdentity, runCustomAppSubmitJob, startDiscordLogin, type CustomAppSubmitJob,
 } from './submit';
 
 const CREDENTIAL = `aps_${'a1B2'.repeat(10)}xyz`;
@@ -44,7 +44,7 @@ class FakeXhr {
 
 const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-const job = (): CustomAppUploadJob => ({ kind: 'package', appId: 'a.b', notes: ' 新增夜间模式 ', package: new Blob(['PK']), screenshots: [new Blob(['1']), new Blob(['2'])] });
+const job = (): CustomAppSubmitJob => ({ kind: 'package', appId: 'a.b', text: ' 新增夜间模式 ', package: new Blob(['PK']), screenshots: [new Blob(['1']), new Blob(['2'])] });
 
 /** 测试环境只有 localStorage。 */
 const memoryStorage = () => { const map = new Map<string, string>(); return { getItem: (key: string) => map.get(key) ?? null, setItem: (key: string, value: string) => { map.set(key, value); }, removeItem: (key: string) => { map.delete(key); } }; };
@@ -106,6 +106,15 @@ describe('凭证', () => {
     expect([...warn.mock.calls, ...logged.mock.calls].flat().map(String).join(' ')).not.toContain(CREDENTIAL);
   });
 
+  it('退出登录时没通知到后端：本机照样退出，只记警告，不进「查看报错」', async () => {
+    storeSession();
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+    await logoutCustomAppSubmit(CREDENTIAL);
+    expect(readCustomAppSubmitSession()).toBeNull();
+    expect(warn).toHaveBeenCalledOnce();
+    expect(logged).not.toHaveBeenCalled();
+  });
+
   it('登录：编号只放 sessionStorage，取到凭证后编号作废；登录地址只收网址', async () => {
     const pending = { loginId: 'id', loginUrl: 'https://discord.com/oauth2/authorize?x=1', code: '482 913', expiresAt: Date.now() + 60_000 };
     vi.stubGlobal('fetch', vi.fn(async () => reply(200, { ...pending, loginUrl: 'javascript:alert(1)' })));
@@ -145,7 +154,7 @@ describe('上传和提交', () => {
     }));
     return calls;
   };
-  const run = (item: CustomAppUploadJob, signal = new AbortController().signal, onProgress = vi.fn()) => runCustomAppUploadJob(CREDENTIAL, item, signal, onProgress);
+  const run = (item: CustomAppSubmitJob, signal = new AbortController().signal, onProgress = vi.fn()) => runCustomAppSubmitJob(CREDENTIAL, item, signal, onProgress);
 
   it('先要凭单，传包和图，再带着更新内容提交', async () => {
     const calls = relay([]);
@@ -172,25 +181,20 @@ describe('上传和提交', () => {
     const calls = relay([() => { throw new TypeError('Failed to fetch'); }]);
     const item = job();
     await expect(run(item)).rejects.toMatchObject({ code: 'network' });
-    expect(item.uncertain).toBe(true);
     await run(item);
-    expect(item.uncertain).toBe(false);
     expect(calls.map((call) => [call.action, call.body.uploadId])).toEqual([['upload', undefined], ['submit', 'u1'], ['submit', 'u1']]);
     expect(uploads).toHaveLength(3);
   });
 
-  it('说不清收没收下之后又被限流、登录失效：仍算说不清；后端查过凭单再拒绝的才算定论', async () => {
-    const deny = (code: string) => () => reply(400, { error: code, message: '拒绝' });
-    relay([() => { throw new TypeError('Failed to fetch'); }, deny('rate_limited'), deny('invalid_session'), deny('invalid_package')]);
-    const item = job();
-    const seen: (boolean | undefined)[] = [];
-    for (let i = 0; i < 4; i++) { await run(item).catch(() => {}); seen.push(item.uncertain); }
-    expect(seen).toEqual([true, true, true, false]);
-    // 第一次提交就被限流的没有这个问题
-    relay([deny('rate_limited')]);
-    const fresh = job();
-    await run(fresh).catch(() => {});
-    expect(fresh.uncertain).toBe(false);
+  it('改简介没有要传的文件：直接提交，重试时原样再交一次', async () => {
+    const calls = relay([() => { throw new TypeError('Failed to fetch'); }]);
+    const item: CustomAppSubmitJob = { kind: 'description', appId: 'a.b', text: ' 新简介\n第二行 ', screenshots: [] };
+    const progress = vi.fn();
+    await expect(run(item, undefined, progress)).rejects.toMatchObject({ code: 'network' });
+    await run(item);
+    const sent = { action: 'description', body: { appId: 'a.b', description: '新简介\n第二行' } };
+    expect(calls).toEqual([sent, sent]);
+    expect(progress.mock.calls).toEqual([[{ phase: 'committing' }]]);
   });
 
   it('上一次还在处理时等几秒，用同一张凭单再问', async () => {
@@ -250,13 +254,22 @@ describe('上传和提交', () => {
 });
 
 describe('我的 App 和送审记录', () => {
-  it('有没有列出按后端的 listed；旧后端不带时，开了展示、没被撤销就算列着', () => {
-    const listed = (app: object) => parseCustomAppSubmitOverview({ today: {}, submissions: [], apps: [{ appId: 'a.b', name: '小日记', status: 'reviewed', publicListing: true, ...app }] }).apps[0].listed;
-    expect(listed({ listed: true })).toBe(true);
-    expect(listed({ listed: false })).toBe(false);
-    expect(listed({})).toBe(true);
-    expect(listed({ status: 'revoked' })).toBe(false);
-    expect(listed({ publicListing: false })).toBe(false);
+  it('展示状态、每一版能不能安装都照后端给的，认不出的当没列出来、不可安装', () => {
+    const parsed = parseCustomAppSubmitOverview({
+      today: {},
+      apps: [{ listed: true, unlistedReason: null }, { listed: false, unlistedReason: 'taken' }, { listed: false, unlistedReason: '新原因' }, {}].map((state) => ({ appId: 'a.b', name: '小日记', status: 'reviewed', publicListing: true, ...state })),
+      submissions: [['approved', 'reviewed'], ['approved', 'revoked'], ['rejected', 'reviewed'], ['approved', null]].map(([status, versionStatus], index) => ({ id: String(index), kind: 'package', status, versionStatus })),
+    });
+    expect(parsed.apps.map((app) => [app.listed, app.unlistedReason])).toEqual([[true, null], [false, 'taken'], [false, null], [false, null]]);
+    expect(parsed.submissions.map((item) => item.installable)).toEqual([true, false, false, false]);
+  });
+
+  it('发布到论坛：帖子发了、地址没登记上按失败抛出并记日志；附注带回', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => reply(200, { ok: true, postUrl: 'https://discord.com/channels/1/2', recorded: true, note: '旧帖没改成。' })));
+    expect(await publishCustomApp(CREDENTIAL, 'a.b')).toBe('旧帖没改成。');
+    vi.stubGlobal('fetch', vi.fn(async () => reply(200, { ok: true, postUrl: 'https://discord.com/channels/1/2', recorded: false, note: '' })));
+    await expect(publishCustomApp(CREDENTIAL, 'a.b')).rejects.toMatchObject({ code: 'publish_unrecorded', message: expect.stringContaining('不会重复发帖') });
+    expect(warn).toHaveBeenCalledOnce();
   });
 
   it('认不出的条目跳过，帖子地址只收 https，缺的上限用默认值', () => {

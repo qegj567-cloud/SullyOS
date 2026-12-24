@@ -251,17 +251,17 @@ const PixelHomeMap: React.FC<Props> = ({ homeState, assets, charSprite, userName
         <>
           <button onClick={e => { e.stopPropagation(); setThemePanelOpen(v => !v); }}
             onPointerDown={e => e.stopPropagation()}
-            className="absolute top-2 right-[max(0.5rem,var(--safe-right,0px))] z-50 px-2.5 py-1.5 rounded-lg text-[10px] font-bold text-white/90 bg-slate-800/80 hover:bg-slate-700 active:scale-95 border border-slate-600/50">
+            className="absolute top-2 right-[max(0.5rem,var(--safe-right,0px))] z-50 px-2.5 py-1.5 rounded-lg text-xs font-bold text-white/90 bg-slate-800/80 hover:bg-slate-700 active:scale-95 border border-slate-600/50">
             主题
           </button>
           {themePanelOpen && (
-            <div className="absolute top-12 right-[max(0.5rem,var(--safe-right,0px))] z-50 w-52 p-3 rounded-xl bg-slate-900/95 border border-slate-700 shadow-2xl space-y-2 text-[10px] short:top-10 short:w-96 short:grid short:grid-cols-2 short:gap-x-6 short:gap-y-2 short:space-y-0"
+            <div className="absolute top-12 right-[max(0.5rem,var(--safe-right,0px))] z-50 w-52 p-3 rounded-xl bg-slate-900/95 border border-slate-700 shadow-2xl space-y-2 text-xs short:top-10 short:w-96 short:grid short:grid-cols-2 short:gap-x-6 short:gap-y-2 short:space-y-0"
               onPointerDown={e => e.stopPropagation()}
               onClick={e => e.stopPropagation()}>
               <div className="flex items-center justify-between short:col-span-2">
-                <span className="text-slate-200 font-bold text-[11px]">家园主题</span>
+                <span className="text-slate-200 font-bold text-xs">家园主题</span>
                 <button onClick={() => setThemePanelOpen(false)}
-                  className="text-slate-500 hover:text-slate-200">×</button>
+                  className="relative before:absolute before:-inset-x-4 before:-top-4 before:-bottom-2 before:content-[''] text-slate-400 hover:text-slate-200" aria-label="关闭">×</button>
               </div>
               <ThemeRow label="外围墙体" value={WALL_BORDER} onChange={v => updateTheme({ wallBorder: v })} />
               <ThemeRow label="墙体高光" value={WALL_BORDER_LIGHT} onChange={v => updateTheme({ wallBorderLight: v })} />
@@ -504,11 +504,11 @@ const FloorTexture: React.FC<{ type: string; base: string; alt: string }> = ({ t
 };
 
 const ThemeRow: React.FC<{ label: string; value: string; onChange: (v: string) => void }> = ({ label, value, onChange }) => (
-  <label className="flex items-center justify-between gap-2 py-0.5 cursor-pointer">
+  <label className="flex items-center justify-between gap-2 py-1.5 short:py-0.5 cursor-pointer">
     <span className="text-slate-400">{label}</span>
     <span className="flex items-center gap-1.5">
       <span className="w-4 h-4 rounded border border-slate-600" style={{ backgroundColor: value }} />
-      <span className="text-slate-500 tabular-nums">{value}</span>
+      <span className="text-slate-400 tabular-nums">{value}</span>
       <input type="color" className="sr-only" value={value}
         onChange={e => onChange(e.target.value)} />
     </span>

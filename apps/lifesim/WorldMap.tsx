@@ -165,7 +165,7 @@ const WorldMap: React.FC<{ gameState: LifeSimState }> = ({ gameState }) => {
                             {/* Resident avatars */}
                             {members.length > 0 && !isZoomed && (
                                 <div className="flex flex-wrap justify-center mt-0.5"
-                                    style={{ maxWidth: '52px', fontSize: '10px', lineHeight: 1.1 }}>
+                                    style={{ maxWidth: '64px', fontSize: '10px', lineHeight: 1.1 }}>
                                     {members.slice(0, 4).map(npc => (
                                         <span key={npc.id} title={npc.name}
                                             style={{ filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.6))' }}>
@@ -173,14 +173,14 @@ const WorldMap: React.FC<{ gameState: LifeSimState }> = ({ gameState }) => {
                                         </span>
                                     ))}
                                     {members.length > 4 && (
-                                        <span style={{ color: '#aaa', fontSize: '7px', textShadow: '0 1px 2px #000' }}>
+                                        <span style={{ color: '#d4d8e8', fontSize: '10px', textShadow: '0 1px 2px #000' }}>
                                             +{members.length - 4}
                                         </span>
                                     )}
                                 </div>
                             )}
                             <div className="text-center whitespace-nowrap" style={{
-                                fontSize: '7px', fontWeight: 700, color: '#d4d8e8',
+                                fontSize: isZoomed ? '7px' : '10px', fontWeight: 700, color: '#d4d8e8',
                                 textShadow: '0 1px 3px rgba(0,0,0,0.9), 0 0 6px rgba(100,80,140,0.3)',
                                 letterSpacing: '0.02em',
                             }}>{family.name}</div>
@@ -277,13 +277,13 @@ const WorldMap: React.FC<{ gameState: LifeSimState }> = ({ gameState }) => {
                                 </div>
                                 <div>
                                     <p style={{ fontSize: 11, fontWeight: 700, color: '#444' }}>{zoomedFamily.name}</p>
-                                    <p style={{ fontSize: 9, color: '#999' }}>
+                                    <p style={{ fontSize: 11, color: '#5e5e5e' }}>
                                         {getFamilyAtmosphere(gameState, zoomedFamily.id)} · {zoomedMembers.length}位住户
                                     </p>
                                 </div>
                             </div>
                             <button onClick={() => { setZoomedFamilyId(null); setSelectedFamilyId(null); }}
-                                className="retro-btn" style={{ padding: '2px 6px', fontSize: 9 }}>
+                                className="relative before:absolute before:-inset-[9px] before:content-[''] retro-btn" style={{ padding: '2px 6px', fontSize: 12 }}>
                                 ✕
                             </button>
                         </div>
@@ -310,8 +310,8 @@ const WorldMap: React.FC<{ gameState: LifeSimState }> = ({ gameState }) => {
                                                     <NPCAvatar name={npc.name} size={20} className="rounded" />
                                                 </div>
                                                 <div style={{ minWidth: 0 }}>
-                                                    <p style={{ fontSize: 10, fontWeight: 700, color: '#444' }} className="truncate">{npc.name}</p>
-                                                    <p style={{ color: profInfo.color, fontSize: 8, fontWeight: 600 }}>{profInfo.zh}</p>
+                                                    <p style={{ fontSize: 11, fontWeight: 700, color: '#444' }} className="truncate">{npc.name}</p>
+                                                    <p style={{ color: '#504a61', fontSize: 10, fontWeight: 600 }}>{profInfo.zh}</p>
                                                 </div>
                                             </div>
                                             <div className="flex items-center gap-1">
@@ -320,7 +320,7 @@ const WorldMap: React.FC<{ gameState: LifeSimState }> = ({ gameState }) => {
                                                 }}>
                                                     <div style={{ height: '100%', width: `${moodNorm}%`, background: moodColor, borderRadius: 1, transition: 'all 0.3s' }} />
                                                 </div>
-                                                <span style={{ fontSize: 7, color: moodColor, fontWeight: 600 }}>{moodLabel}</span>
+                                                <span style={{ fontSize: 10, color: '#504a61', fontWeight: 600 }}>{moodLabel}</span>
                                             </div>
                                             {(hasGrudge || hasCrush) && (
                                                 <div className="flex gap-1 mt-0.5">
@@ -333,7 +333,7 @@ const WorldMap: React.FC<{ gameState: LifeSimState }> = ({ gameState }) => {
                                 })}
                             </div>
                         ) : (
-                            <p style={{ color: '#aaa', fontSize: 10, textAlign: 'center', padding: '6px 0' }}>暂无住户</p>
+                            <p style={{ color: '#5e5e5e', fontSize: 12, textAlign: 'center', padding: '6px 0' }}>暂无住户</p>
                         )}
                     </div>
                 </div>

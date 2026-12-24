@@ -1,13 +1,16 @@
-import { IS_IOS_PACKAGE } from '../iosPackage';
+import { IS_IOS_PACKAGE, IS_PACKAGED_APP } from '../iosPackage';
+import { allowInSettings } from '../platformWording';
 import type { SpeechTone } from './doubaoProtocol';
 
-/** 免 Key 的连续听写在界面上的叫法。iOS 的 WebKit 用系统的语音识别实现这个接口，安装包里没有浏览器。 */
-export const BROWSER_STT_LABEL = IS_IOS_PACKAGE ? '系统识别' : '浏览器识别';
+/** 免 Key 的连续听写在界面上的叫法。iOS 的 WebKit 用系统的语音识别实现这个接口；安装包里没有浏览器。 */
+export const BROWSER_STT_LABEL = IS_PACKAGED_APP ? '系统识别' : '浏览器识别';
+
+export const MICROPHONE_DENIED = IS_PACKAGED_APP ? `麦克风权限被拒绝，${allowInSettings('使用麦克风')}` : '麦克风权限未允许';
 
 const recognitionErrorMessage = (code: string): string => {
-  if (code === 'not-allowed') return IS_IOS_PACKAGE ? '麦克风权限被拒绝，请在 iPhone 的「设置」中允许糯米机使用麦克风' : '麦克风权限未允许';
+  if (code === 'not-allowed') return MICROPHONE_DENIED;
   // 没有语音识别权限，或系统没开 Siri 和听写时，WebKit 报这个码；去设置里打开之前，重新开启不会成功
-  if (IS_IOS_PACKAGE && code === 'service-not-allowed') return '语音识别不可用，请在 iPhone 的「设置」中允许糯米机使用语音识别，并开启 Siri 或听写';
+  if (IS_IOS_PACKAGE && code === 'service-not-allowed') return `语音识别不可用，${allowInSettings('使用语音识别')}，并开启 Siri 或听写`;
   return `连续识别中断（${code}），可重新开启或输入文字`;
 };
 

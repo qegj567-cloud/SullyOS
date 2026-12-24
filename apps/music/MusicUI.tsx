@@ -16,7 +16,7 @@ export const C = {
   bg:       '#fbfbff',       // 几乎纯白 (一抹紫灰)
   bgDeep:   '#f3f1fa',       // 轻雾紫
   bgTint:   '#ebe9f5',       // 最深层也只是浅紫雾
-  primary:  '#807c9d',       // 淡紫调灰 — 比深紫更柔，饱和度更低
+  primary:  '#6c678e',       // 淡紫调灰 — 比深紫更柔，饱和度更低
   accent:   '#b3a8ce',       // 淡紫
   soft:     '#e0d9f0',       // secondary container — 紫雾
   glow:     '#cdc6e9',       // 发光淡紫
@@ -25,7 +25,7 @@ export const C = {
   surface:  'rgba(255,255,255,0.65)',
   glass:    'rgba(255,255,255,0.35)',
   text:     '#22232a',       // 正文
-  muted:    '#7c779a',       // 弱文字 (紫调)
+  muted:    '#6b6688',       // 弱文字 (紫调)
   faint:    '#bcb8cc',       // 超弱
   vip:      '#d4a06a',       // VIP
   danger:   '#ba1a1a',
@@ -103,7 +103,7 @@ export const MizuHeader: React.FC<{
       <div style={{ color: C.primary }}><BackButton onClick={onBack} /></div>
     ) : (
       <button
-        className="w-8 h-8 flex items-center justify-center rounded-full transition-all"
+        className="relative before:absolute before:-inset-1 before:content-[''] w-8 h-8 flex items-center justify-center rounded-full transition-all"
         style={{ color: C.primary }}
         onClick={onClose}
         aria-label="关闭"
@@ -222,14 +222,14 @@ export const SongRow: React.FC<{
     <div className="flex-1 min-w-0 text-left">
       <div className="flex items-center gap-1.5 text-sm truncate" style={{ color: C.text }}>
         {isVip && (
-          <span className="text-[8px] px-1.5 py-[1px] rounded-full text-white font-medium shrink-0"
+          <span className="text-[10px] px-1.5 py-[1px] rounded-full text-[#4a2e0d] font-medium shrink-0"
             style={{ background: `linear-gradient(135deg, ${C.vip}, #e0b88a)`, letterSpacing: '0.05em' }}>VIP</span>
         )}
         <span className="truncate font-normal">{name}</span>
       </div>
       <div className="text-[11px] truncate mt-0.5" style={{ color: C.muted }}>{artists} · {album}</div>
     </div>
-    <div className="text-[10px] shrink-0 tabular-nums" style={{ color: C.faint }}>{duration}</div>
+    <div className="text-[11px] shrink-0 tabular-nums" style={{ color: C.muted }}>{duration}</div>
   </button>
   );
 };
@@ -305,7 +305,7 @@ const TogetherHeader: React.FC<{
         </div>
         <TinyAvatar avatar={main?.avatar} name={main?.name || ''} size={30} ring={C.sakura} />
         {extraCount > 0 && (
-          <span className="ml-0.5 text-[9px] px-1.5 py-0.5 rounded-full"
+          <span className="ml-0.5 text-[10px] px-1.5 py-0.5 rounded-full"
             style={{ background: `${C.lavender}33`, color: C.primary, border: `1px solid ${C.lavender}55` }}>
             +{extraCount}
           </span>
@@ -330,7 +330,7 @@ const TogetherHeader: React.FC<{
         <button
           onClick={(e) => { e.stopPropagation(); onKick(main.id); }}
           aria-label={`结束与 ${main.name} 一起听`}
-          className="absolute top-1 right-1.5 p-0.5 rounded-full transition-colors"
+          className="before:absolute before:-top-1 before:-right-1.5 before:-bottom-[22px] before:-left-5 before:content-[''] absolute top-1 right-1.5 p-0.5 rounded-full transition-colors"
           style={{ color: C.primary, background: 'rgba(255,255,255,0.5)' }}
           title="结束一起听"
         >
@@ -394,27 +394,27 @@ export const MiniPlayer: React.FC<{
       <div className="flex-1 min-w-0 text-left">
         <div className="text-xs font-normal truncate" style={{ color: C.text }}>{name}</div>
         {regenStatus ? (
-          <div className="flex items-center gap-1 text-[10px] truncate" style={{ color: C.primary, fontFamily: 'monospace' }}>
+          <div className="flex items-center gap-1 text-[11px] truncate" style={{ color: C.primary, fontFamily: 'monospace' }}>
             <span>● 重录中 ·</span>
             <span className="truncate" style={{ color: C.muted }}>{regenStatus}</span>
           </div>
         ) : (
-          <div className="text-[10px] truncate" style={{ color: C.muted }}>{artists}</div>
+          <div className="text-[11px] truncate" style={{ color: C.muted }}>{artists}</div>
         )}
       </div>
-      <div className="flex items-center gap-1">
-        <button onClick={(e) => { e.stopPropagation(); onPrev(); }} className="p-1.5 rounded-full transition-colors" style={{ color: C.muted }}><SkipBack size={14} weight="fill" /></button>
+      <div className="flex items-center gap-2.5">
+        <button onClick={(e) => { e.stopPropagation(); onPrev(); }} className="relative before:absolute before:-inset-[5px] before:content-[''] p-1.5 rounded-full transition-colors" style={{ color: C.muted }}><SkipBack size={14} weight="fill" /></button>
         <button onClick={(e) => { e.stopPropagation(); onToggle(); }}
-          className="p-2 rounded-full transition-all"
+          className="relative before:absolute before:-inset-[5px] before:content-[''] p-2 rounded-full transition-all"
           style={{ background: `linear-gradient(135deg, ${C.primary}, ${C.accent})`, boxShadow: `0 2px 10px ${C.primary}30` }}>
           {playing ? <Pause size={14} weight="fill" color="white" /> : <Play size={14} weight="fill" color="white" />}
         </button>
-        <button onClick={(e) => { e.stopPropagation(); onNext(); }} className="p-1.5 rounded-full transition-colors" style={{ color: C.muted }}><SkipForward size={14} weight="fill" /></button>
+        <button onClick={(e) => { e.stopPropagation(); onNext(); }} className="relative before:absolute before:-inset-[5px] before:content-[''] p-1.5 rounded-full transition-colors" style={{ color: C.muted }}><SkipForward size={14} weight="fill" /></button>
       </div>
     </div>
     {/* 同款歌单提示 */}
     {(!companions || companions.length === 0) && charsWithSong && charsWithSong.length > 0 && (
-      <div className="mt-1.5 text-[9px] italic truncate" style={{ color: C.muted }}>
+      <div className="mt-1.5 text-xs italic truncate" style={{ color: C.muted }}>
         🎵 {charsWithSong[0].name} 的《{charsWithSong[0].playlistTitle}》里也有
         {charsWithSong.length > 1 && ` · 还有 ${charsWithSong.length - 1} 位`}
       </div>
@@ -479,7 +479,7 @@ export const VinylDisc: React.FC<{
 
     {/* 比特率徽章 (chip) */}
     {bitrate && (
-      <div className="absolute -bottom-2 -right-2 px-2 py-0.5 rounded-sm text-[9px] tracking-[0.2em] shizuku-glass-strong"
+      <div className="absolute -bottom-2 -right-2 px-2 py-0.5 rounded-sm text-[10px] tracking-[0.2em] shizuku-glass-strong"
         style={{
           color: C.primary,
           fontFamily: `'Space Grotesk', 'SF Mono', monospace`,
@@ -503,7 +503,7 @@ export const VinylDisc: React.FC<{
 
 /* ══════════ 时间 / 元数据 chip ══════════ */
 export const MetaChip: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className = '' }) => (
-  <span className={`px-2 py-0.5 text-[9px] tracking-[0.15em] ${className}`}
+  <span className={`px-2 py-0.5 text-[10px] tracking-[0.15em] ${className}`}
     style={{
       color: C.primary,
       background: 'rgba(255,255,255,0.55)',
@@ -530,10 +530,9 @@ export const SubActions: React.FC<{
 }> = ({ onLike, liked, likeStatus = 'ready', onSync, showSync, onDownload, showDownload, playMode = 'loop', onCyclePlayMode, onAdd }) => {
   const Item = ({ icon, label, onClick, active }: { icon: React.ReactNode; label: string; onClick?: () => void; active?: boolean }) => (
     <button onClick={onClick} disabled={!onClick}
-      className="flex flex-col items-center gap-1 transition-opacity active:scale-95"
-      style={{ opacity: active ? 1 : 0.5 }}>
-      <div className="flex items-center justify-center w-8 h-8">{icon}</div>
-      <span className="text-[8px] uppercase tracking-[0.15em]"
+      className="flex flex-col items-center gap-1 min-w-[40px] active:scale-95">
+      <div className="flex items-center justify-center w-8 h-8 transition-opacity" style={{ opacity: active ? 1 : 0.6 }}>{icon}</div>
+      <span className="text-[10px] uppercase tracking-[0.15em]"
         style={{ color: C.primary, fontFamily: `'Space Grotesk', 'SF Mono', monospace` }}>{label}</span>
     </button>
   );
@@ -610,7 +609,7 @@ export const GlassProgress: React.FC<{
   const pct = duration ? (progress / duration) * 100 : 0;
   return (
     <div className="w-full">
-      <div className="relative h-[6px] rounded-full cursor-pointer shizuku-glass"
+      <div className="before:absolute before:inset-x-0 before:-top-1 before:-bottom-4 before:content-[''] relative h-[6px] rounded-full cursor-pointer shizuku-glass"
         style={{ boxShadow: `inset 0 1px 3px rgba(0,0,0,0.06)` }}
         onClick={(e) => {
           const rect = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
@@ -634,8 +633,8 @@ export const GlassProgress: React.FC<{
         </div>
       </div>
       <div className="flex justify-between mt-1.5 px-0.5">
-        <span className="text-[9px] tracking-wider" style={{ color: C.muted, fontFamily: 'monospace' }}>{fmtTime(progress)}</span>
-        <span className="text-[9px] tracking-wider" style={{ color: C.muted, fontFamily: 'monospace' }}>{fmtTime(duration)}</span>
+        <span className="text-[11px] tracking-wider" style={{ color: C.muted, fontFamily: 'monospace' }}>{fmtTime(progress)}</span>
+        <span className="text-[11px] tracking-wider" style={{ color: C.muted, fontFamily: 'monospace' }}>{fmtTime(duration)}</span>
       </div>
     </div>
   );

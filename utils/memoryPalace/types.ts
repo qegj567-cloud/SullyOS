@@ -48,6 +48,28 @@ export const ROOM_LABELS: Record<MemoryRoom, string> = {
     windowsill:  '窗台',
 };
 
+/** 房间颜色：图标、边框、标签底色 */
+export const ROOM_COLORS: Record<MemoryRoom, string> = {
+    living_room: '#22c55e',
+    bedroom:     '#ec4899',
+    study:       '#3b82f6',
+    user_room:   '#f59e0b',
+    self_room:   '#8b5cf6',
+    attic:       '#6b7280',
+    windowsill:  '#f97316',
+};
+
+/** 标签里的小字：各房间颜色的同色系深色，压在以房间颜色淡染的标签底上不低于 4.5:1 */
+export const ROOM_TEXT_COLORS: Record<MemoryRoom, string> = {
+    living_room: '#166534',
+    bedroom:     '#b3175a',
+    study:       '#1d4ed8',
+    user_room:   '#92400e',
+    self_room:   '#6d28d9',
+    attic:       '#4b5563',
+    windowsill:  '#9a3412',
+};
+
 /**
  * 获取房间的动态显示标签。
  * user_room 在有用户名时显示为"【用户名】的房间"，其余房间返回静态标签。
@@ -93,8 +115,9 @@ export interface MemoryNode {
     embedded: boolean;          // 是否已向量化
     createdAt: number;          // timestamp ms
     /**
-     * 从聊天提取的记忆写进库的时刻。提取落后于聊天，createdAt 是对话发生的日期，常常早于上一次消化；
-     * 「上次消化以来新增的」要按这个算（memoryDate.ts 的 isMemoryAddedAfter）。没有它的按 createdAt。
+     * 写进库的时刻，由写库的公共入口记（db.ts 的 putMemoryNode），各处不用自己给。createdAt 是事情发生的日期，常常早于
+     * 上一次消化；「上次消化以来新增的」要按这个算（memoryDate.ts 的 isMemoryAddedAfter）。早先的记忆和成批导入的旧记忆
+     * 没有它，按 createdAt。
      */
     addedAt?: number;
     lastAccessedAt: number;     // timestamp ms

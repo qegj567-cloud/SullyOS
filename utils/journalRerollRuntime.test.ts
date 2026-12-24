@@ -14,7 +14,7 @@ describe('Journal character-page rewrite feedback', () => {
     expect(exchangeSource).toContain('await saveEntry({ silent: true })');
     expect(exchangeSource).not.toContain('saveEntry();');
     expect(exchangeSource).toContain('正在请 ${selectedChar.name} 重新撰写日记');
-    expect(exchangeSource).toContain('角色日记已重新生成 · 已同步至聊天');
+    expect(exchangeSource).toContain('角色日记已重新写好 · 已同步至聊天');
     // 失败原因写在原处并带重试，不再另弹提示
     expect(exchangeSource).not.toMatch(/addToast\([^)]*'error'\)[^]*addToast\([^)]*'error'\)/);
     expect(source).toContain('generation={replyRun} onRetry={() => void handleExchange(true)}');

@@ -222,7 +222,7 @@ export const ValentinePopup: React.FC<ValentinePopupProps> = ({ onView, onDismis
     return (
         <div className="fixed inset-0 z-[9998] flex items-center justify-center p-5 animate-fade-in">
             <div className="absolute inset-0 bg-black/50 backdrop-blur-md" />
-            <div className="relative w-full max-w-sm bg-white/95 backdrop-blur-xl rounded-[2.5rem] shadow-2xl border border-pink-200/50 overflow-hidden animate-slide-up short:!max-h-full short:!overflow-y-auto">
+            <div className="relative w-full max-w-sm bg-white/95 backdrop-blur-xl rounded-[2.5rem] shadow-2xl border border-pink-200/50 overflow-hidden animate-slide-up short:max-h-full short:overflow-y-auto">
                 {/* 装饰性心形背景 */}
                 <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-bl from-pink-100/60 to-transparent rounded-bl-full pointer-events-none" />
                 <div className="absolute bottom-0 left-0 w-24 h-24 bg-gradient-to-tr from-red-50/40 to-transparent rounded-tr-full pointer-events-none" />
@@ -801,7 +801,7 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
                 {/* 返回按钮 */}
                 <button
                     onClick={(e) => { e.stopPropagation(); onClose(); }}
-                    className="absolute top-14 left-4 w-9 h-9 flex items-center justify-center rounded-full bg-white/10 backdrop-blur-md border border-white/20 active:scale-90 transition-transform control-zone"
+                    className="before:absolute before:-inset-[3px] before:content-[''] absolute top-14 left-4 w-9 h-9 flex items-center justify-center rounded-full bg-white/10 backdrop-blur-md border border-white/20 active:scale-90 transition-transform control-zone"
                     title="返回"
                 >
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 text-white/70">
@@ -811,7 +811,7 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
                 {/* 立绘调整按钮 */}
                 <button
                     onClick={(e) => { e.stopPropagation(); setShowSpriteSettings(s => !s); }}
-                    className="absolute top-14 right-4 w-9 h-9 flex items-center justify-center rounded-full bg-white/10 backdrop-blur-md border border-white/20 active:scale-90 transition-transform control-zone"
+                    className="before:absolute before:-inset-[3px] before:content-[''] absolute top-14 right-4 w-9 h-9 flex items-center justify-center rounded-full bg-white/10 backdrop-blur-md border border-white/20 active:scale-90 transition-transform control-zone"
                     title="调整立绘"
                 >
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 text-white/70">
@@ -827,7 +827,7 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
                     <div className="bg-black/70 backdrop-blur-xl rounded-2xl border border-white/15 p-4 w-56 shadow-2xl">
                         <div className="flex items-center justify-between mb-3">
                             <span className="text-[11px] font-bold text-white/80 tracking-wide">立绘调整</span>
-                            <button onClick={(e) => { e.stopPropagation(); handleSaveSpriteConfig(); }} className="text-[10px] text-pink-400 font-bold">完成</button>
+                            <button onClick={(e) => { e.stopPropagation(); handleSaveSpriteConfig(); }} className="relative before:absolute before:-inset-x-3 before:-inset-y-2.5 before:content-[''] text-xs text-pink-400 font-bold">完成</button>
                         </div>
                         <div className="space-y-3">
                             <div>
@@ -851,7 +851,7 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
                                 </div>
                                 <input type="range" min="-50" max="50" step="1" value={localSpriteY} onChange={(e) => setLocalSpriteY(parseInt(e.target.value))} className="w-full h-1 bg-white/20 rounded-full appearance-none cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-pink-400" />
                             </div>
-                            <button onClick={(e) => { e.stopPropagation(); setLocalSpriteScale(1); setLocalSpriteX(0); setLocalSpriteY(0); }} className="w-full text-[10px] text-white/40 hover:text-white/60 py-1.5 transition-colors">
+                            <button onClick={(e) => { e.stopPropagation(); setLocalSpriteScale(1); setLocalSpriteX(0); setLocalSpriteY(0); }} className="w-full text-xs text-white/60 hover:text-white/60 py-1.5 transition-colors">
                                 重置默认
                             </button>
                         </div>
@@ -945,20 +945,20 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
                 <div className="absolute inset-0 z-[60] flex flex-col bg-black/90 backdrop-blur-sm animate-fade-in" onClick={(e) => e.stopPropagation()}>
                     {/* 顶部工具栏 */}
                     <div className="shrink-0 flex items-center justify-between px-4 pt-12 pb-3">
-                        <button onClick={() => setShowRecord(false)} className="p-2 rounded-full bg-white/10 active:scale-90 transition-transform">
+                        <button onClick={() => setShowRecord(false)} className="relative before:absolute before:-inset-0.5 before:content-[''] p-2 rounded-full bg-white/10 active:scale-90 transition-transform">
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5 text-white/80"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>
                         </button>
                         <div className="flex items-center gap-2">
                             <button
                                 onClick={() => void handleRegenerate()}
-                                className="px-3 py-1.5 rounded-full bg-white/10 text-white/60 text-[11px] font-bold active:scale-95 transition-transform"
+                                className="px-3 py-1.5 rounded-full bg-white/10 text-white/60 text-xs font-bold active:scale-95 transition-transform"
                             >
                                 重新生成
                             </button>
                             <button
                                 onClick={handleExportImage}
                                 disabled={isExporting}
-                                className="px-3 py-1.5 rounded-full bg-pink-500/80 text-white text-[11px] font-bold active:scale-95 transition-transform flex items-center gap-1 disabled:opacity-50"
+                                className="px-3 py-1.5 rounded-full bg-pink-500/80 text-white text-xs font-bold active:scale-95 transition-transform flex items-center gap-1 disabled:opacity-50"
                             >
                                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-3.5 h-3.5"><path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" /></svg>
                                 {isExporting ? '导出中...' : '导出长图'}
@@ -1592,7 +1592,7 @@ export const ChristmasReplayChoiceModal: React.FC<{
                 >
                     <span>
                         <b className="block text-sm font-semibold">去圣诞约会 · 第五分钟</b>
-                        <small className="block text-[11px] opacity-80">开始或继续约会，保留旧守夜和邮戳</small>
+                        <small className="block text-xs opacity-80">开始或继续约会，保留旧守夜和邮戳</small>
                     </span>
                     <span aria-hidden="true">↗</span>
                 </button>
@@ -1606,7 +1606,7 @@ export const ChristmasReplayChoiceModal: React.FC<{
                 >
                     <span>
                         <b className="block text-sm font-semibold">重温旧版守夜</b>
-                        <small className="block text-[11px] opacity-80">{onReplay ? '不调用模型，可直达守夜窗或从头重看' : '旧记录不完整，无法重看'}</small>
+                        <small className="block text-xs opacity-80">{onReplay ? '不调用模型，可直达守夜窗或从头重看' : '旧记录不完整，无法重看'}</small>
                     </span>
                     <span aria-hidden="true">→</span>
                 </button>
@@ -1614,7 +1614,7 @@ export const ChristmasReplayChoiceModal: React.FC<{
             <button
                 type="button"
                 onClick={onCancel}
-                className="w-full mt-3 py-2 text-xs text-center"
+                className="relative before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] w-full mt-3 py-2 text-xs text-center"
                 style={{ color: '#92a5bf' }}
             >
                 先不推门

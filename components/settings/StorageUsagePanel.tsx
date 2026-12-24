@@ -21,13 +21,11 @@ import {
 import { optimizeReadMessage, optimizeResourceStorage, orphanGcOutcomeLabel, type OptimizeProgress, type OptimizeResult } from '../../utils/storageOptimize';
 import { isLargeValueReadError } from '../../utils/indexedDbRead';
 import { trackEvent } from '../../utils/analytics';
-import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
+import { IS_PACKAGED_APP } from '../../utils/iosPackage';
+import { HOST } from '../../utils/platformWording';
 import { isAutoBackupSupported, subscribeAutoBackup } from '../../utils/autoBackup';
 import { formatAutoBackupTime, readAutoBackupState } from '../../utils/autoBackupState';
 import { scanDuplicateChatVoices, mergeDuplicateChatVoices, type VoiceScan } from '../../utils/duplicateChatVoices';
-
-/** 本机用量由谁提供。 */
-const USAGE_SOURCE = IS_IOS_PACKAGE ? '系统' : '浏览器';
 
 /**
  * 算好的结果放模块级缓存：SettingsSection 收起时会把子树整个卸载，
@@ -113,8 +111,8 @@ const AutoBackupStatusRow: React.FC = () => {
     return (
         <div className="border-t border-slate-100 py-3 flex items-center gap-1.5 min-w-0">
             <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${ok ? 'bg-emerald-500' : 'bg-amber-500'}`} />
-            <span className="text-[11px] font-bold text-slate-600 shrink-0">自动备份</span>
-            <span className={`text-[11px] font-bold tabular-nums truncate ${ok ? 'text-emerald-700' : 'text-amber-700'}`}>
+            <span className="text-xs font-bold text-slate-600 shrink-0">自动备份</span>
+            <span className={`text-xs font-bold tabular-nums truncate ${ok ? 'text-emerald-700' : 'text-amber-700'}`}>
                 {!state.enabled ? '已关' : ok ? formatAutoBackupTime(state.lastSuccessAt) : '未备份'}
             </span>
         </div>
@@ -201,7 +199,7 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
             await refreshOverview();
         } catch (error) {
             if (!aliveRef.current) return;
-            const retry = IS_IOS_PACKAGE ? '请重新打开 App 后重试。' : '请关闭其他糯米机页面后重试。';
+            const retry = IS_PACKAGED_APP ? '请重新打开 App 后重试。' : '请关闭其他糯米机页面后重试。';
             setOptimizeError(isLargeValueReadError(error)
                 ? `部分本机数据无法读取，优化已停止。${retry}如果仍然失败，请先前往「备份与恢复」尝试导出，请勿清理本机数据。`
                 : optimizeReadMessage(error));
@@ -294,12 +292,12 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
 
             <p className="text-xs text-slate-500 mb-3">
                 {overview == null
-                    ? `正在读取${USAGE_SOURCE}提供的用量…`
+                    ? `正在读取${HOST}提供的用量…`
                     : !overview.supported
-                        ? `${USAGE_SOURCE}未提供存储用量信息`
+                        ? `${HOST}未提供存储用量信息`
                         : quota != null
-                            ? `上限 ${formatBytes(quota)}${percent != null ? ` · 已占 ${percent.toFixed(1)}%` : ''} · 数字由${USAGE_SOURCE}估算`
-                            : `${USAGE_SOURCE}未提供上限 · 数字由${USAGE_SOURCE}估算`}
+                            ? `上限 ${formatBytes(quota)}${percent != null ? ` · 已占 ${percent.toFixed(1)}%` : ''} · 数字由${HOST}估算`
+                            : `${HOST}未提供上限 · 数字由${HOST}估算`}
             </p>
             {isUsageEstimateInflated(usage, breakdown?.totalBytes ?? null) && (
                 <p role="status" className="-mt-1.5 mb-3 text-xs leading-relaxed text-amber-700">
@@ -315,8 +313,8 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
                             <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                                 persisted === true ? 'bg-emerald-500' : persisted === false ? 'bg-amber-500' : 'bg-slate-300'
                             }`} />
-                            <span className="text-[11px] font-bold text-slate-600">持久化许可</span>
-                            <span className={`text-[11px] font-bold ${
+                            <span className="text-xs font-bold text-slate-600">持久化许可</span>
+                            <span className={`text-xs font-bold ${
                                 persisted === true ? 'text-emerald-700' : persisted === false ? 'text-amber-700' : 'text-slate-500'
                             }`}>
                                 {persisted === true ? '已获得' : persisted === false ? '未获得' : '无法查询'}
@@ -337,8 +335,8 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
                         {persisted === true
                             ? '系统清理存储空间时不会删除你的数据。'
                             : attempt === 'denied'
-                                ? (IS_IOS_PACKAGE ? '系统本次未批准，请稍后再试。' : '浏览器本次未批准。将 SullyOS·糯米机 添加到主屏幕或允许通知后再次申请，可明显提高通过率。')
-                                : (IS_IOS_PACKAGE ? '存储空间不足时，系统可能会清除你的数据。' : '存储空间不足时，系统可能会清除你的数据。将 SullyOS·糯米机 添加到主屏幕或允许通知，可提高申请通过率。')}
+                                ? (IS_PACKAGED_APP ? '系统本次未批准，请稍后再试。' : '浏览器本次未批准。将 SullyOS·糯米机 添加到主屏幕或允许通知后再次申请，可明显提高通过率。')
+                                : (IS_PACKAGED_APP ? '存储空间不足时，系统可能会清除你的数据。' : '存储空间不足时，系统可能会清除你的数据。将 SullyOS·糯米机 添加到主屏幕或允许通知，可提高申请通过率。')}
                     </p>
                 </div>
             )}
@@ -346,7 +344,7 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
             {/* ── 优化资源存储（一次性迁移，幂等可重跑） ── */}
             <div className="border-t border-slate-100 py-3">
                 <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold text-slate-600">优化资源存储</span>
+                    <span className="text-xs font-bold text-slate-600">优化资源存储</span>
                     <button
                         type="button"
                         onClick={handleOptimize}
@@ -365,12 +363,12 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
                             ? optimizeError
                             : optimizeResult
                                 ? describeOptimizeResult(optimizeResult)
-                                : '将旧版格式的图片和记忆数据转换为更省空间的格式，合并重复的图片，并清理未使用的图片（不影响画质与聊天记录；保存不满三天的图片不会清理）。清理仅在未打开其他标签页或窗口时进行；合并后多余的图片需再次点击才会清理。导入旧备份后可再次优化。'}
+                                : '将旧版格式的图片和记忆数据转换为更省空间的格式，合并重复的图片，并清理未使用的图片（不影响画质与聊天记录；保存不满三天的图片不会清理）。' + (IS_PACKAGED_APP ? '' : '清理仅在未打开其他标签页或窗口时进行；') + '合并后多余的图片需再次点击才会清理。导入旧备份后可再次优化。'}
                 </p>
                 <div className="mt-3 border-t border-slate-100 pt-3">
                     <button type="button" disabled={optimizing || voiceBusy || mergeReloadScheduled} onClick={() => void handleVoices()}
                         className="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-600 disabled:opacity-50">扫描重复语音</button>
-                    <p role="status" className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
+                    <p role="status" className="mt-1.5 text-xs leading-relaxed text-slate-500">
                         {voiceStatus || '检查当前用户空间的旧私聊录音，先预估可省空间；合并后仍可从原消息回听。'}
                     </p>
                     {voiceScan && <button type="button" disabled={optimizing || voiceBusy || mergeReloadScheduled}
@@ -400,7 +398,7 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
             <button
                 type="button"
                 onClick={handleToggle}
-                className="w-full flex items-center gap-1.5 text-[11px] font-bold text-slate-500 py-1 active:scale-[0.99] transition-all"
+                className="w-full flex items-center gap-1.5 text-xs font-bold text-slate-500 py-1 active:scale-[0.99] transition-all"
             >
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className={`w-3 h-3 text-slate-300 transition-transform ${expanded ? 'rotate-180' : ''}`}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
@@ -421,7 +419,7 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
                         </div>
                     ) : breakdownError ? (
                         <div className="px-1 py-3">
-                            <p className="text-xs text-red-600 mb-2">无法读取各项占用（数据库可能正被其他标签页占用）。</p>
+                            <p className="text-xs text-red-600 mb-2">{IS_PACKAGED_APP ? '无法读取各项占用。' : '无法读取各项占用（数据库可能正被其他标签页占用）。'}</p>
                             <button type="button" onClick={() => void runBreakdown()} className="px-2.5 py-1 rounded-lg bg-slate-100 text-xs font-bold text-slate-600 active:scale-95 transition-all">
                                 重试
                             </button>
@@ -434,7 +432,7 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
                                         <span className="text-[11px] text-slate-500 truncate">{c.label}</span>
                                         {/* 字体只能在外观里删（要处理引用它的设置），这里给个直达入口。 */}
                                         {c.key === 'fonts' && onManageFonts && (
-                                            <button type="button" onClick={onManageFonts} className="mr-auto text-xs font-bold text-primary-text">管理</button>
+                                            <button type="button" onClick={onManageFonts} className="relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] mr-auto text-xs font-bold text-primary-text">管理</button>
                                         )}
                                         <span className="text-[11px] text-slate-600 font-medium tabular-nums shrink-0">
                                             {c.estimated ? '约 ' : ''}{formatBytes(c.bytes)}

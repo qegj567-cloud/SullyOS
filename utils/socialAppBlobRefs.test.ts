@@ -14,7 +14,7 @@ const SOCIAL_APP = readFileSync(path.resolve(__dirname, '../apps/SocialApp.tsx')
 describe('Spark 主页背景与头像存 blobref 令牌', () => {
     it('写端产出令牌，不再往 assets 行里塞 data URL', () => {
         expect(SOCIAL_APP).toContain("import { processImageToBlob } from '../utils/file'");
-        expect(SOCIAL_APP).toContain("import { putImageBlob } from '../utils/blobRef'");
+        expect(SOCIAL_APP).toMatch(/import \{[^}]*\bputImageBlob\b[^}]*\} from '\.\.\/utils\/blobRef'/);
 
         // 背景图：blob → 令牌 → 存 assets 行
         expect(SOCIAL_APP).toContain("const blob = await processImageToBlob(file, { skipCompression: true })");

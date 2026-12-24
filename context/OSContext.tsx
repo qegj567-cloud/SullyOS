@@ -109,7 +109,8 @@ import { isGlobalStreamEnabled, shouldUpgradeChatRequestToStream, upgradeChatBod
 import type { LlmRequestInit } from '../utils/llmEndpoint';
 import { rewriteStaleWorkerUrl } from '../utils/proxyWorker';
 import { gateXhsForPackage } from '../utils/xhsMcpConfig';
-import { IS_IOS_PACKAGE, packageHas } from '../utils/iosPackage';
+import { IS_IOS_PACKAGE, IS_PACKAGED_APP, packageHas } from '../utils/iosPackage';
+import { HOST } from '../utils/platformWording';
 import {
   ApplicationErrorReport,
   buildConsoleErrorSystemLog,
@@ -166,7 +167,6 @@ import { isViewingChatWith } from '../utils/appLockChatVisibility';
 import { runLocalAwayMessages } from '../utils/awayMessage';
 import { LIFE_REMINDER_INPUTS_CHANGED, LifeReminderSyncError, syncLifeReminders } from '../utils/lifeReminders';
 import { parseLifeReminderTarget } from '../utils/lifeReminderCore';
-import { parseDateReplyTarget } from '../utils/dateReplyTarget';
 import { useSuspendedDate } from '../hooks/useSuspendedDate';
 import { startLocalDateLeaveTimer } from '../utils/dateLeaveReminder';
 import { appShortcutLaunch } from '../utils/appShortcutLaunch';
@@ -184,7 +184,7 @@ import { ActiveMsgClient, holdCloudWrites } from '../utils/activeMsgClient';
 import { resolveCharTimeZone } from '../utils/timezone';
 import { ActiveMsgStore, backupHasBackendConnection, exportAmsg2GlobalConfig } from '../utils/activeMsgStore';
 import { exportSubtitleSettings } from '../utils/chatTranslationStyle';
-import { charMayHaveCloudState, purgeCharCloudState, purgeCloudCharById, purgeInFlightPlateJob } from '../utils/amsg2CharCleanup';
+import { charMayHaveCloudState, purgeCharCloudState, purgeCloudCharById } from '../utils/amsg2CharCleanup';
 import { parseCharCredId } from '../utils/amsgLlmCredentials';
 import { SAR_MODULE_RUNTIME_CHANGED_EVENT, type SarModuleRuntimeChangedDetail } from '../utils/sarModuleRuntimeEvents';
 import { CONTRACT_APPOINTMENTS_CHANGED } from '../utils/contractAppointments';
@@ -1459,7 +1459,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           const identifyFailure = () => identifyNetworkRequestSource({
               url: urlStr, method, headers: effectiveHeaders, body: sendArgs[1]?.body,
               explicitMeta: explicitMetaAtStart, ambientMeta: ambientMetaAtStart,
-              isIosPackage: IS_IOS_PACKAGE,
+              isPackagedApp: IS_PACKAGED_APP,
           });
           // 给界面看的原因：按 API 配置归因，认不出是哪个 API 时只按状态码说
           const adviseCaller = (status: number, bodyText: string, returnedUrl = '') => requestErrorAdvice(routesAtStart, urlStr, returnedUrl, status, bodyText,
@@ -1607,7 +1607,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                                       visibilityAtEnd,
                                       backgroundedDuringRequest: lastDocumentHiddenAt >= fetchStartedAt,
                                       caller: callerAtStart,
-                                      isIosPackage: IS_IOS_PACKAGE,
+                                      isPackagedApp: IS_PACKAGED_APP,
                                       responseHeadersReceived: headersSnapshot,
                                       recentSuccessfulSameRequest: recentSuccessfulFetches.get(requestComparisonKey),
                                   });
@@ -1778,7 +1778,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                       responseHeadersReceived: receivedResponseHeaders,
                       recentSuccessfulSameRequest: recentSuccessfulFetches.get(requestComparisonKey),
                       advice: routeAdvice,
-                      isIosPackage: IS_IOS_PACKAGE,
+                      isPackagedApp: IS_PACKAGED_APP,
                   });
                   if (kind === 'aborted') {
                       // 用户在原处点了停止，没有要排查的
@@ -1795,7 +1795,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   if (shouldProbeReachability(kind)) {
                       void (async () => {
                           const verdict = await probeOriginReachability(urlStr, originalFetch);
-                          const line = describeReachabilityProbe(verdict, parseTargetUrl(urlStr).host, method, IS_IOS_PACKAGE);
+                          const line = describeReachabilityProbe(verdict, parseTargetUrl(urlStr).host, method, IS_PACKAGED_APP);
                           setSystemLogs(prev => prev.map(item => (
                               item.id === logId
                                   ? {
@@ -2249,7 +2249,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
             if (healedKeys.includes('vr_schedules')) {
                 VRScheduler.resume();
             }
-            setTimeout(() => addToast(`检测到本地设置曾被${IS_IOS_PACKAGE ? '系统' : '浏览器'}清除，已自动恢复 ${healedKeys.length} 项（主题 / API 等）`, 'info'), 2500);
+            setTimeout(() => addToast(`检测到本地设置曾被${HOST}清除，已自动恢复 ${healedKeys.length} 项（主题 / API 等）`, 'info'), 2500);
         }
         // canary 连续两次没启动成功，正式版的跳转脚本已把通道改回来（docs/canary-channel.md）。
         if (consumeCanaryFallbackNotice()) {
@@ -2715,14 +2715,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           }
           openingNotification = true;
           try {
-              const { routeCharacterNotification } = await import('../utils/userSpaceNavigation');
-              const dateCharId = parseDateReplyTarget(charId);
-              const result = await routeCharacterNotification(dateCharId ?? charId, charId);
-              if (result === 'current' && dateCharId) openDateReply(dateCharId);
-              else if (result === 'current') {
-                  setActiveApp(AppID.Chat);
-                  setActiveCharacterId(charId);
-              } else if (result === 'missing') addToast('该通知对应的角色已不在本机', 'info');
+              const { openNotice } = await import('../utils/openNotice');
+              const result = await openNotice(charId, {
+                  app: openApp, date: openDateReply,
+                  chat: (id) => { setActiveApp(AppID.Chat); setActiveCharacterId(id); },
+              });
+              if (result === 'missing') addToast('该通知对应的角色已不在本机', 'info');
           } catch (error) {
               addToast(error instanceof Error ? error.message : '打开通知失败，请重试', 'error');
           } finally { openingNotification = false; }
@@ -3347,8 +3345,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           setLastMsgTimestamp(Date.now());
       };
       window.addEventListener(PHONE_EVIDENCE_SYNCED, phoneEvidenceSyncHandler);
-      // 人格模拟的云端剧本在 React 外落了库：只把这条 simLog 并回内存（按 id 去重），其余字段保留内存值。
-      // 再存一次，以免落地读库与前台整份写回交错时，库里那条被旧内存盖掉。
+      // 人格模拟的新剧本已经写进库：只把这条 simLog 并回内存（按 id 去重），其余字段保留内存值。
+      // 再并一次库，以免归档与前台整份写回交错时，库里那条被旧内存盖掉。只并这一条、不整份写回：
+      // 内存里没有别的标签页刚归档的那几条。
       const personaSimLogLandedHandler = (event: Event) => {
           const { charId, log } = ((event as CustomEvent).detail || {}) as Partial<PersonaSimLogLandedDetail>;
           if (!charId || !log) return;
@@ -3357,9 +3356,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               const phoneState = mergePersonaSimLogs(character.phoneState, [log]);
               if (phoneState === character.phoneState) return character;
               const next = { ...character, phoneState };
-              DB.saveCharacter(next).then(() => {
+              DB.updatePhoneStates([{ charId, change: saved => mergePersonaSimLogs(saved, [log]) ?? null }]).then(() => {
                   markAmsgStateDirty({ char: next, userProfile: userProfileRef.current, groups: groupsRef.current, realtimeConfig: realtimeConfigRef.current });
-              }).catch(error => console.warn('[PersonaSim] cloud log sync save failed', error));
+              }).catch(error => console.warn('[PersonaSim] 生活记录没能再并进库', error));
               return next;
           }));
       };
@@ -4061,7 +4060,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
             const cloudCleanup = await purgeCharCloudState(target);
             if (cloudCleanup.status === 'failed') {
               console.warn('[deleteCharacter] 云端状态清理失败（角色照常删除）', cloudCleanup.error);
-              addToast('ta 在云端的聊天上下文清除失败，可前往「设置 → 主动消息 2.0 → 云端数据管理」检查', 'error');
+              addToast('TA 在云端的聊天上下文清除失败，可前往「设置 → 主动消息 2.0 → 云端数据管理」检查', 'error');
             }
           })();
         }
@@ -4074,17 +4073,17 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           if (localTaskUuids.length > 0) {
             const { failed } = await ActiveMsgClient.cancelAllTasksForChar(id, localTaskUuids);
             if (failed.size > 0) {
-              addToast(`ta 有 ${failed.size} 个主动消息任务未能在远端取消，可能仍会按时推送，可前往「设置 → 主动消息 2.0 → 云端数据管理」检查`, 'error');
+              addToast(`TA 有 ${failed.size} 个主动消息任务未能在远端取消，可能仍会按时推送，可前往「设置 → 主动消息 2.0 → 云端数据管理」检查`, 'error');
             }
           }
           const cloudCleanup = await purgeCharCloudState(target);
           if (cloudCleanup.status === 'failed') {
             console.warn('[deleteCharacter] 云端状态清理失败（角色照常删除）', cloudCleanup.error);
-            addToast('ta 在云端的聊天上下文清除失败，可前往「设置 → 主动消息 2.0 → 云端数据管理」检查', 'error');
+            addToast('TA 在云端的聊天上下文清除失败，可前往「设置 → 主动消息 2.0 → 云端数据管理」检查', 'error');
           }
         } catch (err) {
           console.warn('[deleteCharacter] 远端主动消息任务清理失败', err);
-          addToast('ta 的主动消息任务未能在远端取消，可能仍会按时推送，请检查 Worker 连接', 'error');
+          addToast('TA 的主动消息任务未能在远端取消，可能仍会按时推送，请检查 Worker 连接', 'error');
         }
       })();
     }
@@ -4095,14 +4094,13 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     // 没配主动消息 2.0 时上面不会清理，而本机生成、还没看的梦也存在那里。没有在飞的代跑就不发请求；上面清过的再调一次是空跑。
     void import('../utils/cloudGen/registry').then(m => m.purgeCloudGenJobsForChar(id))
         .catch(err => console.warn('[deleteCharacter] 还没看的生成结果清理失败（不影响角色删除）', err));
-    void purgeInFlightPlateJob(id); // 门牌整理的在飞记号同理
     // 表情分类不随角色级联删除会留下「幽灵专属包」：单聊面板被可见性过滤掉（删不掉），
     // 群聊面板/提示词却还能看到。删完角色顺手按剩余角色清一次残留（详见 DB.cleanupEmojiResidue）。
     try {
         const remainingIds = characters.filter(c => c.id !== id).map(c => c.id);
         const report = await DB.cleanupEmojiResidue(remainingIds);
         if (report.removedCategories.length > 0) {
-            addToast(`已连带清理 ta 的专属表情分类：${report.removedCategories.map(c => `「${c.name}」`).join('')}`, 'info');
+            addToast(`已连带清理 TA 的专属表情分类：${report.removedCategories.map(c => `「${c.name}」`).join('')}`, 'info');
         }
     } catch (err) {
         console.warn('[deleteCharacter] 表情包残留清理失败（不影响角色删除）', err);
@@ -4372,7 +4370,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   : 502)
               : 0);
       const route = endpoint && requestErrorAdvice(errorRoutes.current, endpoint.baseUrl, '', inferredStatus || 0, details, endpoint.model);
-      const resolvedAdvice = textErrorAdvice(title, details, IS_IOS_PACKAGE) ?? route;
+      const resolvedAdvice = textErrorAdvice(title, details, IS_PACKAGED_APP) ?? route;
       setErrorDialog({ title, details, advice: resolvedAdvice });
 
       // 弹窗关闭后用户在顶部「报错自检」和设置底部仍可回看与一键复制（例如 HTTP 200 返回 HTML/无效 JSON 等未走网络报错的故障）
@@ -6430,7 +6428,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     } catch (e) {
       releaseCloudWrites();
       console.error(e);
-      addToast(IS_IOS_PACKAGE ? '重置失败，可删除 App 后重新安装以清空数据' : '重置失败，请手动清除浏览器数据', 'error');
+      addToast(IS_IOS_PACKAGE ? '重置失败，可删除 App 后重新安装以清空数据' : IS_PACKAGED_APP ? '重置失败，可在手机的应用设置中清除应用数据' : '重置失败，请手动清除浏览器数据', 'error');
       return { status: 'failed' };
     }
   };

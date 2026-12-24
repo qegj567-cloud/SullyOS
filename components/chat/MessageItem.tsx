@@ -45,6 +45,7 @@ import { cleanBubbleText, hasVisibleBubbleText, hasVisibleCharacter } from '../.
 import TokenImg from '../os/TokenImg';
 import EmojiImage from './EmojiImage';
 import ChatImage from './ChatImage';
+import { tapArea } from './tapArea';
 import { useImageViewer } from '../os/ImageViewer';
 import { SARSpeechSwitch } from '../sar/SARSpeechSwitch';
 import McdCard from './McdCard';
@@ -63,6 +64,7 @@ import {FriendFeedNote} from './FriendFeedNote';
 import { ChatTranslationText } from './ChatSubtitleLayer';
 import type { ChatTranslationStyle } from '../../utils/chatTranslationStyle';
 import FriendFeedShareCard from './FriendFeedShareCard';
+import SparkProfileCard from './SparkProfileCard';
 import { DB } from '../../utils/db';
 import ThinkingActionsMenu from './ThinkingActionsMenu';
 import VoiceTranslationStatus from './VoiceTranslationStatus';
@@ -457,7 +459,7 @@ export const ThinkingChainBlock: React.FC<{
                         {copyStatusLabel}
                     </span>
                     <button type="button" className="sully-psyche-actions-button" aria-label="心象操作" style={{ color: spec.subtext, background: 'none', border: 0, minWidth: 28, minHeight: 28, padding: 0 }}
-                        onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); setActionsOpen(true); }}>···</button>
+                        onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); setActionsOpen(true); }}>···{tapArea('-ml-[26px] -mr-3.5 w-10 min-w-10')}</button>
                 </div>
 
                 {/* 装饰横线 */}
@@ -573,12 +575,12 @@ const ForwardCard: React.FC<{
                 <div data-chat-dialog="forward-records" className="sully-side-inset fixed inset-0 z-[100] bg-slate-50 text-slate-800 flex flex-col animate-fade-in sully-chat-dialog" style={{ paddingBottom: 'var(--safe-bottom)' }} onClick={(e) => e.stopPropagation()}>
                     {/* Header */}
                     <div className="sully-side-bleed pt-[calc(var(--safe-top)+0.75rem)] pb-3 px-4 bg-white border-b border-slate-100 shrink-0 flex items-center gap-3 sully-chat-dialog-header">
-                        <button onClick={() => setExpanded(false)} className="p-2 -ml-2 rounded-full hover:bg-slate-100 text-slate-600 sully-chat-dialog-close">
+                        <button onClick={() => setExpanded(false)} className="relative before:absolute before:-inset-0.5 before:content-[''] p-2 -ml-2 rounded-full hover:bg-slate-100 text-slate-600 sully-chat-dialog-close">
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
                         </button>
                         <div className="flex-1 min-w-0">
                             <div className="text-sm font-bold text-slate-700 truncate sully-chat-dialog-title">{title}</div>
-                            <div className="text-[10px] text-slate-400 sully-chat-dialog-note">共 {forwardData.count || 0} 条消息</div>
+                            <div className="text-[11px] text-slate-500 sully-chat-dialog-note">共 {forwardData.count || 0} 条消息</div>
                         </div>
                     </div>
 
@@ -1034,7 +1036,7 @@ const Like520ChatCard: React.FC<{ data: any }> = ({ data }) => {
                             animation: 'l520-card-pop-in .35s cubic-bezier(.4,1.4,.5,1)',
                         }}
                     >
-                        <button
+                        <button className="before:absolute before:-inset-1.5 before:content-['']"
                             onClick={() => setOpen(false)}
                             title="关闭"
                             style={{
@@ -2280,9 +2282,9 @@ const MessageItem = React.memo(({
         // 来自小程序的卡片 (proposal / cart / candidate) → 主聊天里只渲染一张漂亮的"刷卡"占位
         // 真实可交互内容只在小程序界面里展示, 主聊天里点小程序按钮回到那个界面看。
         if (kind === 'proposal' || kind === 'cart' || kind === 'candidate' || meta.fromMcdMiniApp) {
-            const label = kind === 'proposal' ? '推荐商品'
-                : kind === 'cart' ? '待下单购物车'
-                : kind === 'candidate' ? '征求意见'
+            const label = kind === 'proposal' ? '推荐了几样'
+                : kind === 'cart' ? '想下单的购物车'
+                : kind === 'candidate' ? '问问意见'
                 : '麦当劳卡片';
             const summary = kind === 'proposal' && Array.isArray(meta.mcdProposal?.items)
                 ? `${meta.mcdProposal.items.length} 件: ${meta.mcdProposal.items.slice(0, 3).map((i: any) => i.name).join(' / ')}${meta.mcdProposal.items.length > 3 ? '…' : ''}`
@@ -2331,9 +2333,9 @@ const MessageItem = React.memo(({
         const kind = meta.luckinCardKind;
         // 来自小程序的卡片 (proposal / cart / candidate) → 主聊天里只渲染一张"刷卡"占位
         if (kind === 'proposal' || kind === 'cart' || kind === 'candidate' || meta.fromLuckinMiniApp) {
-            const label = kind === 'proposal' ? '推荐商品'
-                : kind === 'cart' ? '待下单购物车'
-                : kind === 'candidate' ? '征求意见'
+            const label = kind === 'proposal' ? '推荐了几样'
+                : kind === 'cart' ? '想下单的购物车'
+                : kind === 'candidate' ? '问问意见'
                 : '瑞幸卡片';
             const summary = kind === 'proposal' && Array.isArray(meta.luckinProposal?.items)
                 ? `${meta.luckinProposal.items.length} 件: ${meta.luckinProposal.items.slice(0, 3).map((i: any) => i.name).join(' / ')}${meta.luckinProposal.items.length > 3 ? '…' : ''}`
@@ -2421,7 +2423,7 @@ const MessageItem = React.memo(({
                             <blockquote className="my-2.5 px-2.5 py-2 border-l-2 border-rose-700/45 bg-[#e8ddce] text-[11px] leading-relaxed text-stone-700 sully-chat-card-quote" style={{ fontFamily: "'Noto Serif SC',serif" }}>“{sarNote.highlight}”</blockquote>
                             <p className="text-[11px] leading-[1.65] text-stone-600 sully-chat-card-desc">{activity}</p>
                             <details className="group mt-2 border-t border-dashed border-stone-400/50 pt-2 [&_summary]:list-none [&::-webkit-details-marker]:hidden">
-                                <summary className="cursor-pointer select-none text-[9px] font-bold text-teal-800/70 sully-chat-card-action">展开完整事故与 TA 的随笔 <span className="inline-block transition-transform group-open:rotate-90">›</span></summary>
+                                <summary className="cursor-pointer select-none text-[9px] font-bold text-teal-800/70 sully-chat-card-action">{tapArea('-mr-32 w-32 min-w-32', 'h-9 -my-[18px]')}展开完整事故与 TA 的随笔 <span className="inline-block transition-transform group-open:rotate-90">›</span></summary>
                                 <div className="mt-2 space-y-2.5">
                                     <div className="sully-chat-card-item"><div className="text-[8px] tracking-[0.14em] text-stone-400 sully-chat-card-label">事情经过</div><p className="mt-1 whitespace-pre-wrap text-[11px] leading-[1.75] text-stone-600 sully-chat-card-desc">{sarNote.story}</p></div>
                                     <div className="border-t border-stone-300/70 pt-2 sully-chat-card-item"><div className="text-[8px] tracking-[0.14em] text-rose-800/55 sully-chat-card-label">柜中随笔</div><p className="mt-1 whitespace-pre-wrap text-[11px] leading-[1.75] text-stone-700 sully-chat-card-desc" style={{ fontFamily: "'Noto Serif SC',serif" }}>{sarNote.notes}</p></div>
@@ -2483,7 +2485,7 @@ const MessageItem = React.memo(({
                         {md.privateWords && <blockquote className="mt-2 border-l-2 border-teal-200/50 pl-2 text-[12px] leading-relaxed text-indigo-50 whitespace-pre-wrap sully-chat-card-quote">{md.privateWords}</blockquote>}
                         {md.fishing?.sale && <React.Suspense fallback={null}><AivenFishSaleReceipt sale={md.fishing.sale} sellerName={charName || 'Ta'} sellerWords={md.fishing.sale.sellerWords}/></React.Suspense>}
                         {(md.marketActivity || md.marketEventId) && <details className="mt-2 text-[11px] text-indigo-200/80">
-                            <summary className="cursor-pointer sully-chat-card-action">展开经过与原话</summary>
+                            <summary className="cursor-pointer sully-chat-card-action">{tapArea('-mr-24 w-24 min-w-24', 'h-9 -my-[18px]')}展开经过与原话</summary>
                             <p className="mt-2 whitespace-pre-wrap break-words leading-relaxed sully-chat-card-desc">{m.content}</p>
                         </details>}
                         {Array.isArray(md.boardPosts) && md.boardPosts.length > 0 && (
@@ -3059,6 +3061,10 @@ const MessageItem = React.memo(({
         );
     }
 
+    if (m.type === 'social_profile_card' && m.metadata?.sparkProfile) {
+        return commonLayout(<SparkProfileCard profile={m.metadata.sparkProfile} />);
+    }
+
     // --- Score Card Rendering (Songwriting & Quiz) ---
     if (m.type === 'score_card') {
         const pack = stickerCard(m);
@@ -3580,12 +3586,12 @@ const MessageItem = React.memo(({
                         {isShowingTarget ? (
                             <>
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-3 h-3"><path fillRule="evenodd" d="M7.793 2.232a.75.75 0 0 1-.025 1.06L3.622 7.25h10.003a5.375 5.375 0 0 1 0 10.75H10.75a.75.75 0 0 1 0-1.5h2.875a3.875 3.875 0 0 0 0-7.75H3.622l4.146 3.957a.75.75 0 0 1-1.036 1.085l-5.5-5.25a.75.75 0 0 1 0-1.085l5.5-5.25a.75.75 0 0 1 1.06.025Z" clipRule="evenodd" /></svg>
-                                <span>原文</span>
+                                <span>{tapArea('-ml-6 -mr-7 w-[52px] min-w-[52px]')}原文</span>
                             </>
                         ) : (
                             <>
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-3 h-3"><path d="M7.75 2.75a.75.75 0 0 0-1.5 0v1.258a32.987 32.987 0 0 0-3.599.278.75.75 0 1 0 .198 1.487A31.545 31.545 0 0 1 8.7 5.545 19.381 19.381 0 0 1 7.257 9.04a19.391 19.391 0 0 1-1.727-2.29.75.75 0 1 0-1.29.77 20.9 20.9 0 0 0 2.023 2.684 19.549 19.549 0 0 1-3.158 2.57.75.75 0 1 0 .86 1.229A21.056 21.056 0 0 0 7.5 11.03c1.1.95 2.3 1.79 3.593 2.49a.75.75 0 1 0 .69-1.331A19.545 19.545 0 0 1 8.46 9.89a20.893 20.893 0 0 0 1.91-4.644h2.38a.75.75 0 0 0 0-1.5h-3v-1a.75.75 0 0 0-.75-.75Z" /><path d="M12.75 10a.75.75 0 0 1 .692.462l2.5 6a.75.75 0 1 1-1.384.576l-.532-1.278h-3.052l-.532 1.278a.75.75 0 1 1-1.384-.576l2.5-6A.75.75 0 0 1 12.75 10Zm-1.018 4.26h2.036L12.75 11.6l-1.018 2.66Z" /></svg>
-                                <span>翻译</span>
+                                <span>{tapArea('-ml-6 -mr-7 w-[52px] min-w-[52px]')}翻译</span>
                             </>
                         )}
                     </button>
@@ -3662,7 +3668,7 @@ const MessageItem = React.memo(({
                                         if (!showVoiceText) trackEvent('把语音条转成文字');
                                     }}
                                 >
-                                    {showVoiceText ? '收起' : '转文字'}
+                                    {tapArea('-ml-[14px] -mr-9 w-[50px] min-w-[50px]')}{showVoiceText ? '收起' : '转文字'}
                                 </div>
                             </button>
                             {/* Expandable text area — shows spoken text + Chinese translation */}
@@ -3740,6 +3746,7 @@ const MessageItem = React.memo(({
                                     style={{ backgroundColor: vbBg ? 'rgba(255,255,255,0.25)' : 'rgba(148,163,184,0.2)' }}
                                 >
                                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill={vbBtn || '#64748b'} className="w-3 h-3 ml-0.5"><path d="M6.3 2.84A1.5 1.5 0 0 0 4 4.11v11.78a1.5 1.5 0 0 0 2.3 1.27l9.344-5.891a1.5 1.5 0 0 0 0-2.538L6.3 2.841Z" /></svg>
+                                    {tapArea('-ml-[27px] -mr-[13px] w-10 min-w-10')}
                                 </button>
                                 <div className="sully-voice-bar-wave flex-1 flex items-center gap-[3px] h-5 overflow-hidden">
                                     {[4, 10, 6, 14, 8, 12, 5, 11, 7, 13, 4, 9, 6, 11, 5, 8, 10, 7, 12, 6].map((h, i) => (
@@ -3755,7 +3762,7 @@ const MessageItem = React.memo(({
                                         }}
                                         onClick={(e) => { e.stopPropagation(); e.preventDefault(); setShowVoiceText(v => !v); if (!showVoiceText) trackEvent('把语音条转成文字'); }}
                                     >
-                                        {showVoiceText ? '收起' : '转文字'}
+                                        {tapArea('-ml-[14px] -mr-9 w-[50px] min-w-[50px]')}{showVoiceText ? '收起' : '转文字'}
                                     </div>
                                 ) : (
                                     <span className="text-[9px] shrink-0" style={{ color: vbText || 'rgba(100,116,139,0.7)' }}>语音</span>

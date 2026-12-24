@@ -63,7 +63,8 @@ import {
 } from '../../utils/amsg2TimeAwarenessGate';
 import { buildUserCancelledNotices } from '../../utils/amsg2TaskContext';
 import { trackEvent } from '../../utils/analytics';
-import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
+import { IS_PACKAGED_APP } from '../../utils/iosPackage';
+import { allowInSettings } from '../../utils/platformWording';
 import {
   applyRemoteTaskDelta,
   applyScheduledTask,
@@ -171,9 +172,9 @@ const describeSetupHint = (pushStatus: Awaited<ReturnType<typeof ActiveMsgClient
   const pushProblem = pushStatus.transport === 'third-party'
     ? (pushStatus.hasSubscription ? '' : '第三方推送尚未配置完成。')
     : !pushStatus.supported
-      ? `${IS_IOS_PACKAGE ? '当前设备无法接收系统推送' : '当前浏览器无法接收网页推送'}，可在系统设置中改用第三方推送 App。`
+      ? `${IS_PACKAGED_APP ? '当前设备无法接收系统推送' : '当前浏览器无法接收网页推送'}，可在系统设置中改用第三方推送 App。`
       : pushStatus.permission === 'denied'
-        ? (IS_IOS_PACKAGE ? '通知权限已被拒绝，请在 iPhone 的「设置 → 通知」中重新允许。' : '通知权限已被拒绝，请在浏览器设置中重新允许。')
+        ? (IS_PACKAGED_APP ? `通知权限已被拒绝，${allowInSettings('发送通知')}。` : '通知权限已被拒绝，请在浏览器设置中重新允许。')
         : pushStatus.permission !== 'granted'
           ? '尚未开启通知权限。'
           : pushStatus.hasSubscription ? '' : '此设备尚未开启推送。';
@@ -612,7 +613,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
         instantChatEnabled: instantChatOn,
       });
       if (outcome.cleanupFailed) {
-        addToast('清除 ta 的云端聊天上下文失败，可稍后重新打开面板并再次关闭。', 'error');
+        addToast('清除 TA 的云端聊天上下文失败。请稍后重新开启主动消息 2.0 再关闭，以重试清除。', 'error');
       }
       onSave((prev) => outcome.applyToConfig(prev, {
         instantChatEnabled: instantChatOn ? undefined : false,
@@ -962,7 +963,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
           <section className={`${cardClass} sully-chat-dialog-section`} aria-label="消息排期">
             <div className={CARD_HEADER_CLASS}><h4 className={`${CARD_TITLE_CLASS} sully-chat-dialog-section-title`}>消息排期</h4><span className={`${CARD_META_CLASS} sully-chat-dialog-note`}>{tasks.length} 项</span></div>
             {tasks.length === 0 && <div className="border-t border-slate-100 py-6 text-center">
-              <p className="text-[13px] font-semibold text-slate-500 sully-chat-dialog-note">暂无排期</p><span className="mt-1 block text-xs text-slate-400 sully-chat-dialog-note">TA 或你安排的消息会显示在这里。</span>
+              <p className="text-[13px] font-semibold text-slate-500 sully-chat-dialog-note">暂无排期</p><span className="mt-1 block text-xs text-slate-500 sully-chat-dialog-note">TA 或你安排的消息会显示在这里。</span>
             </div>}
             {/* 一次 render 内所有任务用同一个 now，免得同屏卡片踩在不同的时刻上判定。 */}
             <div>
@@ -1034,8 +1035,8 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
                         原文收在这里，排查或者截图问人时点开就能看到全文。stale 是个机器词，没有原文可看。 */}
                     {remoteErrorText && remoteInfo?.lastError?.reason && remoteInfo.lastError.reason !== 'stale' ? (
                       <details className="mt-0.5">
-                        <summary className="cursor-pointer text-xs font-bold text-slate-500 sully-chat-dialog-action">原文</summary>
-                        <pre className="mt-1 whitespace-pre-wrap break-all font-mono text-[11px] leading-relaxed text-slate-500 bg-slate-50 rounded-lg p-2 select-text sully-chat-dialog-callout">
+                        <summary className="relative before:absolute before:-inset-y-2.5 before:inset-x-0 before:content-[''] cursor-pointer text-xs font-bold text-slate-500 sully-chat-dialog-action">原文</summary>
+                        <pre className="mt-1 whitespace-pre-wrap break-all font-mono text-xs leading-relaxed text-slate-500 bg-slate-50 rounded-lg p-2 select-text sully-chat-dialog-callout">
                           {remoteInfo.lastError.reason}
                         </pre>
                       </details>

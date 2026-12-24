@@ -134,7 +134,7 @@ export interface CanaryJoinContext {
 /** 为什么不能加入；能加入返回 null。文案直接显示在按钮下面。 */
 export const describeCanaryJoinBlocker = (context: CanaryJoinContext): string | null => {
   if (context.native) return 'canary 仅提供网页版。';
-  if (context.hostname !== CANARY_HOST) return `canary 仅在 ${CANARY_HOST} 上提供，当前网址的数据无法在该网址使用。`;
+  if (context.hostname !== CANARY_HOST) return `canary 仅在 ${CANARY_HOST} 上提供。当前网址的数据不会自动转移，可导出备份后在该网址导入。`;
   if (context.amsg) {
     if (!context.amsg.selfUpdateSupported) return '主动消息 2.0 的 Worker 未开启自动更新，无法更换为 canary 版本。';
     if (!context.amsg.workerChannel) return '主动消息 2.0 的 Worker 版本过旧，请先更新 Worker。';

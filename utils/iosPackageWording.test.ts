@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 // 回归守卫：iOS 包和 App Store 构建的界面、预览样例、给模型看的说明不提没带的功能，也不提安卓和浏览器（docs/ios-package.md）。
-// 按构建变量重新载入模块，和打包时走的是同一个判断。
+// 按构建变量重新载入模块，和打包时走的是同一个判断。全仓的源码扫描在 platformWordingScan.test.ts。
 import { readFileSync } from 'node:fs';
 import { createElement, type ComponentType } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import ts from 'typescript';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PackageFeature } from './iosPackage';
 
 vi.mock('../context/OSContext', () => ({ useOS: () => ({ closeApp: () => {}, addToast: () => {} }) }));
 vi.mock('../components/SullyHelpDesk', () => ({ SullyHelpDesk: () => null }));
@@ -16,11 +16,19 @@ const build = (env: Record<string, string>) => {
     for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
     vi.resetModules();
 };
+/** 安卓安装包没有构建变量，运行时按 Capacitor 认。 */
+const android = () => {
+    vi.doMock('@capacitor/core', async importOriginal => {
+        const actual = await importOriginal<typeof import('@capacitor/core')>();
+        return { ...actual, Capacitor: new Proxy(actual.Capacitor, { get: (target, key) => key === 'isNativePlatform' ? () => true : key === 'getPlatform' ? () => 'android' : Reflect.get(target, key) }) };
+    });
+    vi.resetModules();
+};
 const noop = () => {};
 const textOf = (component: ComponentType<any>, props = {}) => renderToStaticMarkup(createElement(component, props)).replace(/<[^>]+>/g, '');
 
 beforeEach(() => { vi.resetModules(); });
-afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.doUnmock('@capacitor/core'); });
 
 describe('App Store 构建不露出自定义 App', () => {
     it('白框说明里的状态胶囊用中性叫法，取值不变', async () => {
@@ -60,18 +68,46 @@ describe('App Store 构建不露出自定义 App', () => {
 
 describe('iOS 包不露出网易云', () => {
     it('组件库不列「TA 在听」，种类仍认得，已摆好的照常画', async () => {
-        const web = await import('./launcherWidgetKinds');
-        expect(web.BUILTIN_WIDGET_KINDS.charListening.inGallery).not.toBe(false);
+        const load = async () => {
+            const { launcherWidgetKinds } = await import('./launcherWidgetKinds');
+            const { isInWidgetGallery } = await import('./launcherWidgetGallery');
+            return { kinds: launcherWidgetKinds({}), isInWidgetGallery };
+        };
+        const web = await load();
+        expect(web.isInWidgetGallery(web.kinds.charListening)).toBe(true);
         build(TESTFLIGHT);
-        const ios = await import('./launcherWidgetKinds');
-        expect(ios.launcherWidgetKinds({}).charListening).toMatchObject({ name: 'TA 在听', inGallery: false });
-        expect(ios.BUILTIN_WIDGET_KINDS.music.inGallery).not.toBe(false);
+        const ios = await load();
+        expect(ios.kinds.charListening).toMatchObject({ name: 'TA 在听' });
+        expect(ios.isInWidgetGallery(ios.kinds.charListening)).toBe(false);
+        expect(ios.isInWidgetGallery(ios.kinds.music)).toBe(true);
     });
 
     it('自定义网络代理的说明里，音乐和它的地址输入框两句都按构建判断', () => {
         const source = readFileSync('apps/Settings.tsx', 'utf8');
         expect(source).toContain("{packageHas('neteaseMusic') ? ' / 音乐' : ''}");
         expect(source).toContain("{packageHas('neteaseMusic') && '（音乐播放器中另有独立的地址输入框");
+    });
+});
+
+describe('更新说明按提到的功能逐构建隐藏', () => {
+    // 更新说明页是静态文件，条目的 mentions 漏写时这里报出来
+    const WORDS: Record<PackageFeature, RegExp | null> = {
+        postOffice: /邮局|漂流瓶/, signalPoetry: /写诗|诗集|信号坠落/, neteaseMusic: /网易云/, xiaohongshu: /小红书/, weibo: /微博/,
+        beautySubmission: /美化投稿/, tipping: /赞赏|打赏/, homeIconEditor: /主屏图标/, customAppMaker: /App 制作/, unreviewedCustomApps: null, restrictedCustomApps: null, // 后两项随 customApps 一起提到
+        customApps: /应用市场|自定义 App/,
+    };
+
+    it('条目登记了说明页里提到的全部功能，每份构建只留它带得齐的', async () => {
+        const { CHANGELOG_ENTRIES } = await import('../apps/FAQApp');
+        for (const entry of CHANGELOG_ENTRIES.filter(item => item.src)) {
+            const text = `${entry.title}${entry.subtitle}${readFileSync(`public/${entry.src}`, 'utf8').replace(/<style[\s\S]*?<\/style>/g, '')}`;
+            const found = Object.entries(WORDS).filter(([, words]) => words?.test(text)).map(([feature]) => feature);
+            expect({ src: entry.src, features: [...(entry.mentions ?? [])].sort() }).toEqual({ src: entry.src, features: found.sort() });
+        }
+        const visible = async () => (await import('../apps/FAQApp')).VISIBLE_CHANGELOG_ENTRIES.map(entry => entry.date);
+        expect(await visible()).toHaveLength(CHANGELOG_ENTRIES.length);
+        build(TESTFLIGHT);
+        expect(await visible()).toEqual(['2026-12-24', '2026-10-07', '2026-09-11', '2026-08-30', '2026-08-10', '2026-06-26', '2026-06-14', '2026-05-10', '2026-05']);
     });
 });
 
@@ -118,49 +154,18 @@ describe('iOS 包的界面不提安卓和浏览器', () => {
             return [refused, missing, error.mock.calls.at(-1)![0], companionCameraError(denied), companionCameraError(new Error(''))].join('\n');
         };
         for (const text of (await messages()).split('\n')) expect(text).toContain('浏览器');
+        android();
+        const onAndroid = await messages();
+        expect(onAndroid).toContain('未获得相机权限，请在手机的应用设置中允许糯米机访问相机后重试。');
+        expect(onAndroid).toContain('麦克风权限被拒绝，请在手机的应用设置中允许糯米机使用麦克风');
+        expect(onAndroid).not.toMatch(/浏览器|iPhone|HTTPS/);
+        vi.doUnmock('@capacitor/core');
         build(TESTFLIGHT);
         const text = await messages();
         expect(text).toContain('未获得相机权限，请在 iPhone 的「设置」');
         expect(text).toContain('未获得摄像头权限，请在 iPhone 的「设置」');
         expect(text).toContain('麦克风权限被拒绝，请在 iPhone 的「设置」');
         expect(text).not.toMatch(OTHER_PLATFORM);
-    });
-
-    // 这些句子要特定状态才画得出来，直接读源码：按语法树收集界面文字，遇到 IS_IOS_PACKAGE 的分写只走 iOS 那一支
-    it('只有特定状态才出现的提示和版本公告，iOS 那一支不提其他平台', () => {
-        const files = ['apps/Chat.tsx', 'apps/CallApp.tsx', 'apps/CompanionApp.tsx', 'components/date/DateSession.tsx', 'components/chat/ChatCamera.tsx',
-            'components/chat/VoiceFavoritesPortal.tsx', 'components/chat/ActiveMsg2SettingsModal.tsx', 'components/os/GameNightUpdatePopup.tsx', 'components/os/ChristmasUpdatePopup.tsx',
-            'components/companion/CompanionApiTest.tsx', 'components/companion/CompanionCameraSource.tsx', 'components/companion/CompanionMicMeter.tsx', 'components/companion/CompanionSetupGuide.tsx',
-            'components/companion/CompanionVideoSettings.tsx', 'components/settings/StorageUsagePanel.tsx', 'features/collaboration/CollaborationWindow.tsx', 'utils/amsgDiagnostics.ts',
-            'utils/cameraPreview.ts', 'utils/speechToText.ts', 'utils/voicePlayback.ts', 'utils/companion/cameraSource.ts', 'utils/companion/doubaoListening.ts', 'utils/companion/listening.ts',
-            'utils/companion/useCompanionWakeLock.ts', 'utils/companion/videoConnection.ts', 'utils/companion/voice.ts'];
-        const elsewhere = /安卓|Android|APK|浏览器|\bEdge\b|冻结网页|地址栏/;
-        const leaksOf = (source: string) => {
-            const leaks: string[] = [];
-            /** 条件在 iOS 包里的真假；和构建无关时为 undefined。 */
-            const onIos = (node: ts.Node): boolean | undefined => {
-                if (ts.isParenthesizedExpression(node)) return onIos(node.expression);
-                if (ts.isIdentifier(node) && node.text === 'IS_IOS_PACKAGE') return true;
-                if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.ExclamationToken) { const value = onIos(node.operand); return value === undefined ? undefined : !value; }
-                if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) return onIos(node.left) === false || onIos(node.right) === false ? false : undefined;
-                return undefined;
-            };
-            const visit = (node: ts.Node): void => {
-                if (ts.isImportDeclaration(node)) return;
-                if (ts.isConditionalExpression(node) && onIos(node.condition) !== undefined) return visit(onIos(node.condition) ? node.whenTrue : node.whenFalse);
-                if (ts.isBinaryExpression(node) && onIos(node) === false) return;
-                if ((ts.isStringLiteralLike(node) || ts.isJsxText(node) || ts.isTemplateHead(node) || ts.isTemplateMiddleOrTemplateTail(node)) && elsewhere.test(node.text)) leaks.push(node.text.trim().slice(0, 120));
-                ts.forEachChild(node, visit);
-            };
-            visit(ts.createSourceFile('source.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX));
-            return leaks;
-        };
-        // 先核对扫描本身：注释不算，字符串里的 /* 不会吞掉后文，正反两种分写都走对分支，同一行后面的文字照查
-        expect(leaksOf("a('image/*'); say('请检查浏览器'); b('*/'); // 浏览器")).toEqual(['请检查浏览器']);
-        expect(leaksOf("say(IS_IOS_PACKAGE ? '甲' : '浏览器'); say(!IS_IOS_PACKAGE ? '浏览器' : '甲')")).toEqual([]);
-        expect(leaksOf("say(IS_IOS_PACKAGE ? '浏览器' : '甲'); say(!IS_IOS_PACKAGE ? '甲' : 'Edge')")).toEqual(['浏览器', 'Edge']);
-        expect(leaksOf('const a = <p>{!IS_IOS_PACKAGE && <b>安卓</b>}地址栏{ready && !IS_IOS_PACKAGE && <i>APK</i>}</p>')).toEqual(['地址栏']);
-        expect(files.flatMap(file => leaksOf(readFileSync(file, 'utf8')).map(text => `${file}: ${text}`))).toEqual([]);
     });
 
     it('同行的听写被系统拒绝时指向 iPhone 的设置，其他错误照旧', async () => {
@@ -184,6 +189,9 @@ describe('iOS 包的界面不提安卓和浏览器', () => {
 
     it('同行的听写平台叫法按构建分写', async () => {
         expect((await import('./companion/listening')).BROWSER_STT_LABEL).toBe('浏览器识别');
+        android();
+        expect((await import('./companion/listening')).BROWSER_STT_LABEL).toBe('系统识别');
+        vi.doUnmock('@capacitor/core');
         build(TESTFLIGHT);
         expect((await import('./companion/listening')).BROWSER_STT_LABEL).toBe('系统识别');
     });

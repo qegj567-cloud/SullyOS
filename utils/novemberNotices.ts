@@ -6,4 +6,5 @@ export const HELP_STICKERS_UPDATE_KEY = 'sullyos_update_20261119_help_stickers_s
 export const GAME_NIGHT_UPDATE_KEY = 'sullyos_update_20261204_game_night_seen';
 export const PET_UPDATE_KEY = 'sullyos_update_20261216_desktop_pet_seen';
 export const CHRISTMAS_UPDATE_KEY = 'sullyos_update_20261221_christmas_seen';
+export const RELEASE_V324_UPDATE_KEY = 'sullyos_update_20261224_v324_seen';
 export const CHRISTMAS_MOMENT_LAUNCH_KEY = 'sullyos_update_20261224_christmas_moment_seen';

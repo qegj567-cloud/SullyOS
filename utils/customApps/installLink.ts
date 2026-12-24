@@ -2,7 +2,7 @@
 // 粘贴安装链接和带着 ?install-app= 打开网页走同一条路，下载到的包之后照导入文件一样进安装页。
 // 设计见 docs/custom-apps.md「安装的几条路」。
 import { PACKAGE_MAX_BYTES } from './limits';
-import { CUSTOM_APP_INSTALL_PARAM, CUSTOM_APP_RESTRICTED_MESSAGE, CUSTOM_APP_UNSUPPORTED_MESSAGE, FINGERPRINT_PATTERN, customAppFingerprint, customAppPackageUrl, customAppReviewStatus } from './review';
+import { CUSTOM_APP_INSTALL_PARAM, CUSTOM_APP_RESTRICTED_MESSAGE, CUSTOM_APP_UNSUPPORTED_MESSAGE, FINGERPRINT_PATTERN, customAppFingerprint, customAppInstallLink, customAppPackageUrl, customAppReviewStatus } from './review';
 import { packageHas } from '../iosPackage';
 import { fetchCustomAppReviewList } from './reviewList';
 import type { CustomAppPackage } from './types';
@@ -31,6 +31,19 @@ export function takeCustomAppInstallParam(): string | null {
   // 带上原来的 history.state：浏览器返回守卫的标记记在里面
   window.history.replaceState(window.history.state, '', url.toString());
   return FINGERPRINT_PATTERN.test(value) ? value : null;
+}
+
+/** 复制一个过审版本的安装链接，返回复制成没成。 */
+export async function copyCustomAppInstallLink(fingerprint: string): Promise<boolean> {
+  try {
+    // 非安全上下文里没有 clipboard，按失败处理
+    if (!navigator.clipboard) throw new Error('此环境没有 clipboard');
+    await navigator.clipboard.writeText(customAppInstallLink(fingerprint));
+    return true;
+  } catch (error) {
+    console.warn('[customApps] 复制安装链接失败', error);
+    return false;
+  }
 }
 
 export type CustomAppLinkFailure = 'list-unavailable' | 'revoked' | 'not-listed' | 'platform-restricted' | 'download-failed' | 'mismatch' | 'invalid-package';

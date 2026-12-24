@@ -117,16 +117,8 @@ export function MomentLobby({events,characters,groups,current,memory,close,block
     const saved=useMemo(()=>key?matches.filter(c=>hasRecord(c,key)):[],[matches,key]);
     const rows=view.recorded?saved:matches;
     const grouped=folders.length>0;
-    // 点别处或滑动列表时收键盘。按下时不收：键盘一收标题重新出现、列表下移，抬手会选中上一位。
-    // 等 click（目标已定）或 pointercancel（浏览器开始滚动）再收；从搜索框里拖选文字到外面不算。
-    const fromSearch=useRef(false);
-    useEffect(()=>{if(blocked)input.current?.blur();},[blocked]); // 长按弹出确认框时没有 click
-    const inSearch=(target:EventTarget)=>!!input.current?.parentElement?.contains(target as Node);
-    const dismissKeyboard=(e:React.SyntheticEvent)=>{
-        if(!fromSearch.current&&!inSearch(e.target))input.current?.blur();
-    };
-    return <section className="sm-lobby" data-kind={event?.kind} aria-label="特别时光"
-        onPointerDownCapture={e=>{fromSearch.current=inSearch(e.target);}} onClickCapture={dismissKeyboard} onPointerCancelCapture={dismissKeyboard}>
+    useEffect(()=>{if(blocked)input.current?.blur();},[blocked]); // 长按弹出确认框时没有 click，键盘不会自己收
+    return <section className="sm-lobby" data-kind={event?.kind} aria-label="特别时光">
         <header className="sm-header">
             <button type="button" onClick={()=>event?back():close()} aria-label={direct?'返回':event?'返回活动列表':'回到桌面'}><Icon name="back"/></button>
             <h1 ref={heading} tabIndex={-1}>{event?invitationLabel(event.kind,today).title:'特别时光'}</h1>
@@ -151,7 +143,7 @@ export function MomentLobby({events,characters,groups,current,memory,close,block
             <div className="sm-tools">
                 <div className="sm-search">
                     <Icon name="find"/>
-                    <SearchField ref={input} icon={false} inputClassName="" enterKeyHint="search" placeholder="搜索名字或备注" aria-label="搜索名字或备注"
+                    <SearchField ref={input} dismissOutside icon={false} inputClassName="" enterKeyHint="search" placeholder="搜索名字或备注" aria-label="搜索名字或备注"
                         spellCheck={false} value={query} onChange={value=>filter({query:value})}/>
                 </div>
                 {grouped&&<label className="sm-groups" data-filtered={group!==GROUP_FILTER_ALL}>
@@ -180,7 +172,6 @@ export function MomentLobby({events,characters,groups,current,memory,close,block
 }
 
 // 只加载可见头像及前后几行。行高以 rem 标尺实测，字体和横竖屏变动时重新计算。
-// 键盘弹着时只放行带 overflow-y-auto 类名的滚动区（见 utils/iosStandalone.ts），不带就滑不动、也收不了键盘。
 function MomentRows({event,rows,top,last,groupNames,current,blocked,choose,onHold}:{
     event:Invitation; rows:CharacterProfile[]; top:number; last?:string; current?:string; blocked:boolean;
     groupNames:Map<string,string>; choose:(id:string,top:number)=>void; onHold?:LobbyProps['onHold'];

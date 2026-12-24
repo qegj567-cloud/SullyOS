@@ -10,7 +10,7 @@ import type { HelpDeskSettings } from './sullyHelpSettings';
 import discordRulesText from '../docs/sully-11-discord.md?raw';
 import { HelpImageError, helpVisionSettings, prepareHelpImages, type HelpAttachment } from './sullyHelpAttachments';
 import { isVisionInputUnsupportedError } from './userCameraSnapshot';
-import { IS_IOS_PACKAGE, packageHas, type IosOmittedFeature } from './iosPackage';
+import { IS_IOS_PACKAGE, IS_PACKAGED_APP, packageHas, type PackageFeature } from './iosPackage';
 
 export type HelpDeskMessage = { role: 'user' | 'assistant'; content: string; attachment?: HelpAttachment };
 export type HelpDeskCategory = 'app' | 'system' | 'community';
@@ -43,10 +43,12 @@ function titleTerms(text: string) {
 }
 
 // 「构建：」行登记这一页或这一区说的是哪个功能，这份构建不带就整块不收：目录、检索和给 11 号的资料都来自这里。
-// 「非 iOS」用于 packageHas 没有登记、只在网页版或安卓包里有的内容。写错名字在 sullyHelpDesk.package.test.ts 里报出来。
+// packageHas 没有登记的内容，只在网页版里有的写「网页版」，网页版和安卓包都有的写「非 iOS」。写错名字在 sullyHelpDesk.package.test.ts 里报出来。
 function inThisBuild(raw: string) {
     const feature = /^构建：(.+)$/m.exec(raw)?.[1].trim();
-    return !feature || (feature === '非 iOS' ? !IS_IOS_PACKAGE : packageHas(feature as IosOmittedFeature));
+    if (!feature) return true;
+    if (feature === '网页版') return !IS_PACKAGED_APP;
+    return feature === '非 iOS' ? !IS_IOS_PACKAGE : packageHas(feature as PackageFeature);
 }
 
 /** 区里只有个别行说的是那个功能时，行首写「（构建：功能名）」：不带就去掉这一行，带就去掉标记。 */

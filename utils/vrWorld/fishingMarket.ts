@@ -13,6 +13,8 @@ import type { DinosaurGarden, DinoOrigin } from './dinosaurTypes';
 import { readDinosaurGarden } from './dinosaurStorage';
 import { AIVEN_FISH_SALE_REPLIES, validAivenFishSale, type AivenFishSale } from './fishingSale';
 import { marketEncounterText, realizeMarketEncounter, validMarketEncounter, validMarketEncounterResult, validMarketPersona, type MarketNPCPersona, type MarketEncounter, type MarketEncounterResult } from './marketEncounters';
+import { IS_PACKAGED_APP } from '../iosPackage';
+import { HOST, REMOVE_APP } from '../platformWording';
 
 // A leaf module: importing the backup adapter must not pull in DB/prompt execution.
 export const FISHING_MARKET_STORAGE_KEY = LEGACY_MARKET_KEY;
@@ -225,7 +227,7 @@ export const saveFishingMarketState = (state: FishingMarketState, storage: Pick<
         storage.setItem(FISHING_MARKET_STORAGE_KEY, value);
     } catch (error) {
         if ((error as { name?: string } | null)?.name !== 'QuotaExceededError') throw error;
-        const failure = new Error('浏览器的本地存储（localStorage）额度不足，本次彼方存档未写入。请先备份，不要清空网站数据或反复刷新。', { cause: error });
+        const failure = new Error(`${HOST}的本地存储（localStorage）额度不足，本次彼方存档未写入。请先备份，不要${IS_PACKAGED_APP ? REMOVE_APP : '清空网站数据或反复刷新'}。`, { cause: error });
         failure.name = 'QuotaExceededError';
         throw failure;
     }
@@ -369,7 +371,7 @@ export const marketCatchSnapshot = (state: FishingMarketState, c: FishingCatch):
 });
 const requireCatch = (state: FishingMarketState, actor: MarketActor, id: string, now = Date.now()) => {
     const c = availableCatches(state, actor.id, now).find(c => c.id === id);
-    if (!c) throw new Error('该藏品未持有、正在孵化或已挂板'); return c;
+    if (!c) throw new Error('这件藏品不在手里、正在孵化，或已挂板'); return c;
 };
 const capacity = (state: FishingMarketState, actorId: string) => {
     if (state.listings.filter(p => p.status === 'open' && p.sellerId === actorId).length + state.requests.filter(p => p.status === 'open' && p.authorId === actorId).length >= 12)
@@ -377,7 +379,7 @@ const capacity = (state: FishingMarketState, actorId: string) => {
 };
 export const createListing = (state: FishingMarketState, seller: MarketActor, caught: FishingCatch | null, price: number, note = '', now = Date.now(), customLabel = '', alias = ''): FishingMarketState => {
     capacity(state, seller.id); money(price); if (caught) caught = requireCatch(state, seller, caught.id, now);
-    const label = caught ? speciesById(caught.speciesId)!.name : txt(customLabel); if (!label) throw new Error('请填写出售的物品');
+    const label = caught ? speciesById(caught.speciesId)!.name : txt(customLabel); if (!label) throw new Error('写下要卖的东西');
     const p: MarketListing = { id: marketId('listing'), sellerId: seller.id, sellerName: seller.name, catchId: caught?.id, itemLabel: label,
         price, note: txt(note), alias: txt(alias, 24) || undefined, createdAt: now, expiresAt: now + MARKET_DAY_MS, status: 'open', comments: [],
         ...(caught ? { catchSnapshot: marketCatchSnapshot(state, caught) } : {}) };
@@ -385,15 +387,15 @@ export const createListing = (state: FishingMarketState, seller: MarketActor, ca
         [seller.id], note ? [{ name: p.alias || seller.name, content: p.note! }] : undefined, now);
 };
 const transfer = (state: FishingMarketState, from: string, to: string, amount: number) => {
-    money(amount); if (from === to) throw new Error('无法与自己成交');
+    money(amount); if (from === to) throw new Error('不能和自己成交');
     if (!Number.isSafeInteger(state.accounts[from]) || !Number.isSafeInteger(state.accounts[to])) throw new Error('交易方钱包尚未接入');
     if (state.accounts[from] < amount) throw new Error('付款方余额不足');
     return { ...state.accounts, [from]: state.accounts[from] - amount, [to]: creditSARWallet(state.accounts[to], amount) };
 };
 export const buyListing = (state: FishingMarketState, id: string, buyer: MarketActor, now = Date.now(), reaction = ''): FishingMarketState => {
     const p = state.listings.find(p => p.id === id && p.status === 'open' && p.expiresAt > now);
-    if (!p) throw new Error('该挂单已失效或已成交');
-    if (p.catchId && !state.inventory.some(c => c.id === p.catchId && c.ownerId === p.sellerId)) throw new Error('卖家已不持有该物品');
+    if (!p) throw new Error('这张挂单已失效或已成交');
+    if (p.catchId && !state.inventory.some(c => c.id === p.catchId && c.ownerId === p.sellerId)) throw new Error('卖家已没有这件东西');
     const accounts = transfer(state, buyer.id, p.sellerId, p.price);
     const encounterResult = p.encounter ? realizeMarketEncounter(p.encounter, buyer, reaction) : undefined;
     const acquired = p.catchId ? state.inventory.find(c => c.id === p.catchId) : undefined;
@@ -408,7 +410,7 @@ export const createRequest = (state: FishingMarketState, actor: MarketActor, spe
     if (kind === 'item' && !speciesById(speciesId || '')) throw new Error('请选择有效物种');
     if (kind !== 'tip' && (state.accounts[actor.id] || 0) < offer) throw new Error('出价超过当前余额');
     if (kind === 'tip' && offer === 0) throw new Error('求打赏请填写大于 0 的金额');
-    if (!txt(itemLabel)) throw new Error('请填写需求内容');
+    if (!txt(itemLabel)) throw new Error('写下你想要什么');
     const p: MarketRequest = { id: marketId('request'), authorId: actor.id, authorName: actor.name, kind,
         speciesId: kind === 'item' ? speciesId : undefined, itemLabel: txt(itemLabel), offer, body: txt(body),
         alias: txt(alias, 24) || undefined, createdAt: now, expiresAt: now + MARKET_DAY_MS, status: 'open', comments: [] };
@@ -417,8 +419,8 @@ export const createRequest = (state: FishingMarketState, actor: MarketActor, spe
 };
 export const commentOnPost = (state: FishingMarketState, id: string, actor: MarketActor, content: string, alias = '', now = Date.now()): FishingMarketState => {
     const p = [...state.listings, ...state.requests].find(p => p.id === id && p.status === 'open' && p.expiresAt > now);
-    if (!p) throw new Error('该便笺已封存'); if (!txt(content)) throw new Error('请先填写内容');
-    if (p.comments.length >= 40) throw new Error('该便笺已达 40 条回复上限');
+    if (!p) throw new Error('这张便笺已经封存'); if (!txt(content)) throw new Error('先写一句话');
+    if (p.comments.length >= 40) throw new Error('便笺上的 40 条回复写满了');
     const isOwner = ('sellerId' in p ? p.sellerId : p.authorId) === actor.id;
     const c: MarketComment = { id: marketId('comment'), authorId: actor.id, authorName: actor.name,
         alias: txt(alias, 24) || (isOwner ? p.alias : undefined), content: txt(content), createdAt: now };
@@ -429,13 +431,13 @@ export const commentOnPost = (state: FishingMarketState, id: string, actor: Mark
 };
 export const fulfillRequest = (state: FishingMarketState, id: string, actor: MarketActor, submission = '', now = Date.now(), catchId = '', reaction = ''): FishingMarketState => {
     const p = state.requests.find(p => p.id === id && p.status === 'open' && p.expiresAt > now);
-    if (!p) throw new Error('需求已失效或已完成'); if (p.authorId === actor.id) throw new Error('无法响应自己的需求');
+    if (!p) throw new Error('需求已失效或已完成'); if (p.authorId === actor.id) throw new Error('不能响应自己的需求');
     const eligible = p.kind === 'item' ? availableCatches(state, actor.id, now).filter(c => c.speciesId === p.speciesId) : [];
-    if (p.kind === 'item' && !catchId && eligible.length > 1) throw new Error('请先选择要交付的藏品');
+    if (p.kind === 'item' && !catchId && eligible.length > 1) throw new Error('请先选择要交付的那件藏品');
     const c = catchId ? eligible.find(c => c.id === catchId) : eligible[0];
-    if (p.kind === 'item' && catchId && !c) throw new Error('选中的藏品已无法交付，请重新选择；未使用其他藏品替代');
-    if (p.kind === 'item' && !c) throw new Error('未持有对方所需的物品');
-    if (p.kind === 'favor' && !p.encounter && !txt(submission)) throw new Error('请填写交付内容');
+    if (p.kind === 'item' && catchId && !c) throw new Error('选中的藏品已不可交付，请重新选择；没有用其他藏品替代');
+    if (p.kind === 'item' && !c) throw new Error('手里没有对方要的东西');
+    if (p.kind === 'favor' && !p.encounter && !txt(submission)) throw new Error('写下你交付的内容');
     const accounts = p.kind === 'tip' ? transfer(state, actor.id, p.authorId, p.offer) : transfer(state, p.authorId, actor.id, p.offer);
     const encounterResult = p.encounter ? realizeMarketEncounter(p.encounter, actor, reaction) : undefined;
     if (c) state = recordFishingAcquisition(state, { id: p.authorId, name: p.authorName }, c.speciesId, 'fulfillment_' + p.id, now);
@@ -448,7 +450,7 @@ export const fulfillRequest = (state: FishingMarketState, id: string, actor: Mar
 };
 export const removeMarketPost = (state: FishingMarketState, id: string, actorId: string, now = Date.now()): FishingMarketState => {
     const p = [...state.listings, ...state.requests].find(p => p.id === id && p.status === 'open');
-    if (!p || ('sellerId' in p ? p.sellerId : p.authorId) !== actorId) throw new Error('仅可撤下自己的便笺');
+    if (!p || ('sellerId' in p ? p.sellerId : p.authorId) !== actorId) throw new Error('只能撤下自己的便笺');
     const close = <T extends MarketPostBase>(p: T): T => p.id === id ? { ...p, status: 'removed', closedAt: now } : p;
     return logMarketEvent({ ...state, listings: state.listings.map(close), requests: state.requests.map(close) }, '「' + p.itemLabel + '」已撤下，原文保存在发帖方本地档案。', [actorId], undefined, now);
 };
@@ -458,7 +460,7 @@ export const handleCollection = (state: FishingMarketState, actor: MarketActor, 
     if (action === 'sell' || action === 'release') {
         const value = action === 'sell' ? catchValue(state, c) : 0;
         const remaining = remainingSARBuyback(state.buybackBudgets, actor.id, now);
-        if (value > remaining) throw new Error(`今日剩余回收额度为 ${remaining} 鳞币，该藏品需要 ${value}；可留至明日或挂板转让`);
+        if (value > remaining) throw new Error(`今日回收额度还剩 ${remaining} 鳞币，这件藏品需要 ${value}；可以留到明天或挂板转让`);
         const balance = creditSARWallet(state.accounts[actor.id] ?? 0, value);
         const buybackBudgets = value ? { ...state.buybackBudgets, [actor.id]: { day: state.buybackBudgets?.[actor.id]?.day && state.buybackBudgets[actor.id].day > sarEconomyDay(now) ? state.buybackBudgets[actor.id].day : sarEconomyDay(now), earned: SAR_DAILY_BUYBACK - remaining + value } } : state.buybackBudgets;
         return logMarketEvent({ ...state, buybackBudgets, inventory: state.inventory.filter(item => item.id !== id),
@@ -466,18 +468,18 @@ export const handleCollection = (state: FishingMarketState, actor: MarketActor, 
         actor.name + (action === 'sell' ? '按今日鱼价卖出' : '放生') + f.name + (action === 'sell' ? '，获得 ' + value + ' 鳞币' : '') + '。图鉴发现记录保留。', [actor.id], undefined, now);
     }
     if (action === 'study') {
-        if (f.category !== 'time-relic' || c.studied) throw new Error('该藏品无需重复研究');
+        if (f.category !== 'time-relic' || c.studied) throw new Error('这件藏品无需重复研究');
         return logMarketEvent({ ...state, inventory: state.inventory.map(item => item.id === id ? { ...item, studied: true } : item),
             research: { ...state.research, [actor.id]: (state.research[actor.id] || 0) + 1 } },
         actor.name + '为' + f.name + '制作橡皮泥模型观察记录，研究进度 +1；藏品仍保留，可陈列或交易。', [actor.id], undefined, now);
     }
-    if (action === 'incubate' && c.speciesId !== 'dinosaur-egg') throw new Error('仅恐龙蛋可以孵化');
+    if (action === 'incubate' && c.speciesId !== 'dinosaur-egg') throw new Error('只有恐龙蛋可以孵化');
     return logMarketEvent({ ...state, inventory: state.inventory.map(item => item.id === id ? action === 'display' ? { ...item, displayed: !item.displayed } : { ...item, incubatingUntil: now + 6 * 3_600_000 } : item) },
         actor.name + (action === 'display' ? c.displayed ? '收起了' : '陈列了' : '开始孵化') + f.name + (action === 'incubate' ? '，六小时后可揭晓' : '') + '。', [actor.id], undefined, now);
 };
 export const hatchEgg = (state: FishingMarketState, actor: MarketActor, id: string, now = Date.now()): FishingMarketState => {
     const egg = state.inventory.find(c => c.id === id && c.ownerId === actor.id);
-    if (!egg?.incubatingUntil || egg.speciesId !== 'dinosaur-egg' || egg.incubatingUntil > now) throw new Error('恐龙蛋尚未孵化完成');
+    if (!egg?.incubatingUntil || egg.speciesId !== 'dinosaur-egg' || egg.incubatingUntil > now) throw new Error('蛋还没有孵化完成');
     const species = FISH_CATALOG.filter(f => f.category === 'time-relic' && !['dinosaur-egg', 'dinosaur-fossil'].includes(f.id));
     const f = species[marketHash(id) % species.length];
     state = recordFishingAcquisition(state, actor, f.id, 'hatch_' + id, now);
@@ -489,10 +491,10 @@ export function sellFishBatchToAiven(state: FishingMarketState, actor: MarketAct
     if (!catchIds.length || new Set(catchIds).size !== catchIds.length) throw new Error('请选择不重复的鱼获');
     const current = ensureMarketDay(state, at);
     const catches = catchIds.map(id => requireCatch(current, actor, id, at));
-    if (catches.some(c => speciesById(c.speciesId)?.category !== 'fish')) throw new Error('艾文仅收购鱼类，橡皮泥恐龙可收藏或挂板转让');
+    if (catches.some(c => speciesById(c.speciesId)?.category !== 'fish')) throw new Error('艾文这里只收鱼，橡皮泥恐龙可以收藏或挂板转让');
     const total = catches.reduce((sum, c) => sum + catchValue(current, c), 0);
     const remaining = remainingSARBuyback(current.buybackBudgets, actor.id, at);
-    if (total > remaining) throw new Error(`今日剩余回收额度为 ${remaining} 鳞币，这批鱼需要 ${total}；可减少数量或挂板转让`);
+    if (total > remaining) throw new Error(`今日回收额度还剩 ${remaining} 鳞币，这批鱼需要 ${total}；可以减少数量或挂板转让`);
     const balance = creditSARWallet(current.accounts[actor.id] ?? 0, total);
     const day = sarEconomyDay(at), previousDay = current.buybackBudgets?.[actor.id]?.day;
     const ids = new Set(catchIds);
@@ -513,7 +515,7 @@ export function sellFishBatchToAiven(state: FishingMarketState, actor: MarketAct
 export function sellFishToAiven(state: FishingMarketState, actor: MarketActor, catchId: string, at = Date.now(), words = ''): { state: FishingMarketState; sale: AivenFishSale } {
     const current = ensureMarketDay(state, at);
     const caught = requireCatch(current, actor, catchId, at);
-    if (speciesById(caught.speciesId)?.category !== 'fish') throw new Error('艾文仅收购鱼类，橡皮泥恐龙可收藏或挂板转让');
+    if (speciesById(caught.speciesId)?.category !== 'fish') throw new Error('艾文这里只收鱼，橡皮泥恐龙可以收藏或挂板转让');
     const sale = { amount: catchValue(current, caught), at, replyIndex: marketHash(`${catchId}:${at}`) % AIVEN_FISH_SALE_REPLIES.length };
     const next = handleCollection(current, actor, catchId, 'sell', at);
     const reply = AIVEN_FISH_SALE_REPLIES[sale.replyIndex];
@@ -569,10 +571,10 @@ export function beginFishingTrip(state: FishingMarketState, actor: MarketActor, 
 }
 export function settleFishingTrip(state: FishingMarketState, actor: MarketActor, catchId: string, result: FishingReaction, at = Date.now()): FishingMarketState {
     const trip = state.fishingTrips?.find(t => t.catch.id === catchId && t.catch.ownerId === actor.id);
-    if (!trip) throw new Error('此角色当前未在处理该鱼获');
+    if (!trip) throw new Error('这不是该角色正在处理的鱼获');
     if (trip.status === 'settled') return state;
     if (result.disposition === 'release' && speciesById(trip.catch.speciesId)?.category !== 'fish') throw new Error('橡皮泥模型不能放生');
-    if (!['keep', 'release', 'sell'].includes(result.disposition)) throw new Error('未能识别本次鱼获的去向');
+    if (!['keep', 'release', 'sell'].includes(result.disposition)) throw new Error('没有识别这次鱼获的去向');
     if (!state.inventory.some(c => c.id === catchId && c.ownerId === actor.id)) throw new Error('本次鱼获已不在收藏中');
     const next = { ...state, fishingTrips: state.fishingTrips!.map(t => t === trip ? { ...t, status: 'settled' as const, result, settledAt: at } : t) };
     let settled = result.disposition === 'release' ? handleCollection(next, actor, catchId, 'release', at) : next;

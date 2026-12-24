@@ -38,7 +38,7 @@
 // | messages 表 | content（type 为 image / emoji 的聊天图与表情消息；卡片行的 content 是 JSON，
 // |             |   里面还有 charAvatar / photoDataUrl）/ metadata.cameraSnapshotRef /
 // |             |   metadata.scoreCard 的同名两字段 / metadata.characterAvatar /
-// |             |   metadata.post（authorAvatar 与 comments[].authorAvatar） | 分页逐行（表大，不 getAll 全量占内存） |
+// |             |   metadata.post（authorAvatar 与 comments[].authorAvatar）/ metadata.sparkProfile.avatar | 分页逐行（表大，不 getAll 全量占内存） |
 // | emojis 表 | url（表情库；http 外链不是令牌，一并逐字吐过去也无妨） | 分页逐行 |
 // | cc_custom_parts 表 | src / shadowSrc | 分页逐行 |
 // | songs 表 | coverImage | 分页逐行 |
@@ -81,6 +81,7 @@ import { blobStore } from './blobStore';
 import { tryAcquireMaintenanceLock, releaseMaintenanceLock, currentMaintenanceHolder } from './maintenanceLock';
 import { userSpaceSessionLock } from './userSpaces';
 import { storageKeys } from './storageKeyList';
+import { IS_PACKAGED_APP } from './iosPackage';
 
 // 引用面的数据表。名字与 db.ts 的 STORE_* 常量值一一对应
 // （STORE_CHARACTERS / STORE_MESSAGES / STORE_CC_PARTS / STORE_SONGS / STORE_GALLERY /
@@ -181,13 +182,13 @@ const SESSION_LOCK_PREFIX = userSpaceSessionLock('');
  */
 async function otherPagesOpen(): Promise<string | null> {
     const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
-    if (typeof locks?.query !== 'function') return '此浏览器无法确认是否有其他标签页打开，为避免误删图片，已跳过此步骤';
+    if (typeof locks?.query !== 'function') return IS_PACKAGED_APP ? '无法确认图片是否仍在使用，为避免误删，已跳过此步骤' : '此浏览器无法确认是否有其他标签页打开，为避免误删图片，已跳过此步骤';
     const { held = [], pending = [] } = await locks.query();
     const sessions = [...held, ...pending].filter(lock => lock.name?.startsWith(SESSION_LOCK_PREFIX));
     const pages = new Set(sessions.map(lock => lock.clientId));
-    if (pages.size > 1) return '有其他标签页或窗口仍处于打开状态，请关闭后重新清理';
+    if (pages.size > 1) return IS_PACKAGED_APP ? '有其他页面仍处于打开状态，请重新打开 App 后再次清理' : '有其他标签页或窗口仍处于打开状态，请关闭后重新清理';
     // 拿不到页面标识就没法把两个页面分开数，同样算确认不了
-    if (pages.size === 0 || sessions.some(lock => !lock.clientId)) return '无法确认是否有其他标签页打开，为避免误删图片，已跳过此步骤';
+    if (pages.size === 0 || sessions.some(lock => !lock.clientId)) return IS_PACKAGED_APP ? '无法确认图片是否仍在使用，为避免误删，已跳过此步骤' : '无法确认是否有其他标签页打开，为避免误删图片，已跳过此步骤';
     return null;
 }
 

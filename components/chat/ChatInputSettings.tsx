@@ -14,7 +14,7 @@ const ChatInputSettings: React.FC<ChatInputSettingsProps> = ({ value, onChange, 
     const [openHelp, setOpenHelp] = useState<keyof ChatInputPreferences | null>(null);
     return (
         <div className="space-y-1">
-            <p className="mb-2 text-[10px] text-slate-400 sully-chat-dialog-note">{scope === 'group' ? '以下设置与私聊共用' : '发送方式和表情联想与群聊共用，语音键和链接设置用于私聊'}</p>
+            <p className="mb-2 text-xs leading-relaxed text-slate-500 sully-chat-dialog-note">{scope === 'group' ? '以下设置与私聊共用' : '发送方式和表情联想与群聊共用，语音键和链接设置用于私聊'}</p>
             {([
                 {
                     key: 'sendButtonGenerates',
@@ -71,7 +71,7 @@ const ChatInputSettings: React.FC<ChatInputSettingsProps> = ({ value, onChange, 
                             <Question size={18} weight="bold" />
                         </button>
                     </div>
-                    <p id={`chat-input-help-${key}`} hidden={openHelp !== key} className="rounded-xl bg-slate-50 px-3 py-2 text-[11px] leading-relaxed text-slate-500 sully-chat-dialog-callout">{help}</p>
+                    <p id={`chat-input-help-${key}`} hidden={openHelp !== key} className="rounded-xl bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-500 sully-chat-dialog-callout">{help}</p>
                 </div>
             ))}
         </div>

@@ -2,7 +2,7 @@ import {renderCollaborationBeautySample} from '../../features/collaboration/Coll
 import {resolveChatInputCss} from '../../utils/chatInputCssCompatibility';
 import {avatarFrameLayer,readAvatarFrameSlots} from '../../utils/avatarFrameTarget';
 import JournalThemeArtwork from '../journal/JournalThemeArtwork';
-import {meetingAppearance, MEETING_READING_CSS, meetingCustomCss} from '../../utils/meetingAppearance';
+import {meetingAppearance, MEETING_READING_CSS, meetingCustomCss, STORY_TEXT_SIZE_CSS} from '../../utils/meetingAppearance';
 import {resolveJournalAppearanceCss,JOURNAL_APPEARANCE_SAFETY_CSS} from '../../utils/journalAppearance';
 import {ScheduleCardView} from '../schedule/ScheduleCard';
 import React from 'react';
@@ -60,7 +60,7 @@ export function renderChatDecorationSample(value:unknown,sceneId:string,thumbnai
     </div></header>
     <div className="meeting-reading-page flex-1 min-h-0 overflow-hidden px-5 py-4"><div className="meeting-prose"><p>窗边的灯亮了，书页上留下了一小片暖色。</p><p>“今天读到哪里了？”</p></div></div>
     <footer className="meeting-story-footer border-t px-4 py-3">
-      <div className="meeting-story-note mb-2 rounded-2xl border px-3 py-2"><strong className="meeting-story-label block">本轮关系备注 · 可选</strong><span className="meeting-story-meta">请先选择角色，再分别填写你与 TA 的关系变化</span></div>
+      <div className="meeting-story-note mb-2 rounded-2xl border px-3 py-2"><strong className="meeting-story-label block">本轮关系备注 · 可选</strong><span className="meeting-story-meta">请先选择角色，再分别填写你对 TA 的变化</span></div>
       <div className="meeting-story-composer flex items-end gap-2 rounded-2xl border p-2"><button type="button">继续</button><textarea className="meeting-story-input min-w-0 flex-1 bg-transparent" rows={2} readOnly placeholder="写下动作、对白……"/><button type="button" aria-label="推进">➤</button></div>
     </footer>
   </main> : <main className="meeting-reading" data-reading-preset={style.id}>
@@ -69,7 +69,7 @@ export function renderChatDecorationSample(value:unknown,sceneId:string,thumbnai
       <div className="meeting-prose"><p>窗边的灯亮了，书页上留下了一小片暖色。</p><p>“今天读到哪里了？”</p><p>他把书签夹好，往旁边挪了挪杯子。窗外的雨渐渐停了，只有屋檐还偶尔落下一滴水。</p><p>“刚好到这里。你呢？”</p></div>
     </div>
   </main>);
-  return {markup,css:baseCss+'\n'+MEETING_READING_CSS+'\n'+meetingCustomCss(p.date||p.story)};
+  return {markup,css:baseCss+STORY_TEXT_SIZE_CSS+MEETING_READING_CSS+'\n'+meetingCustomCss(p.date||p.story)};
  }
  if(thumbnailPart==='journal'||sceneId==='journal-app'){
   const preset=p.journal?.preset||'original';

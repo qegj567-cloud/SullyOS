@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // 原处生成交云端后的收尾守卫：落地返回上下文、失败写明原因、记录消失要说明、停止取消任务；
-// 上传途中停止要等任务建好再撤；同角色同功能已有一份时在本机生成；开始写库后不能再停；页面重开后接得回来。
+// 上一份好了直接用、在跑就接着等；停止之后马上能再发起；开始写库后不能再停；判丢后晚到的撤掉失败提示；页面重开后接得回来。
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -11,10 +11,10 @@ vi.mock('../activeMsgClient', () => ({ ActiveMsgClient: { cancelTask: h.cancelTa
 vi.mock('./analytics', () => ({ trackCloudGenOutcome: h.track }));
 
 import { useCloudGenResume } from '../../hooks/useCloudGenResume';
-import { describeGenerationError, dismissGeneration, GenerationTurn, getGenerationState } from '../generationRuns';
+import { describeGenerationError, dismissGeneration, GenerationTurn, getGenerationState, runGeneration } from '../generationRuns';
 import { createOutputLimitError } from '../outputLimit';
-import { getCloudGenJobById, isCloudGenJobDone, markCloudGenJobFailed, putCloudGenJob, removeCloudGenJob, updateCloudGenJob } from './registry';
-import { awaitCloudGenRun, claimCloudGenSave, runCloudGeneration } from './run';
+import { claimCloudGenSave, closeCloudGenJob, CLOUD_GEN_LOST, getCloudGenJobById, isCloudGenJobClosed, markCloudGenJobFailed, putCloudGenJob, updateCloudGenJob } from './registry';
+import { runCloudGeneration } from './run';
 import type { CloudGenSubmitInput } from './types';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -24,7 +24,7 @@ const put = (jobId: string) => putCloudGenJob({
   status: 'running', notify: true, context: { type: 'call' },
 });
 const accept = (jobId: string) => h.submit.mockImplementationOnce(async () => { put(jobId); return { route: 'cloud', jobId }; });
-const land = (jobId: string) => updateCloudGenJob(jobId, { status: 'landed', settledAt: Date.now(), context: { type: 'call', message: '已刷新' } });
+const land = (jobId: string) => updateCloudGenJob(jobId, { status: 'landed', settledAt: Date.now(), error: undefined, seen: undefined, context: { type: 'call', message: '已刷新' } });
 const flush = () => new Promise((resolve) => setTimeout(resolve));
 
 beforeEach(() => {
@@ -66,7 +66,7 @@ describe('等到结论', () => {
     const turn = runCloudGeneration(input, new GenerationTurn());
     turn.catch(() => {});
     await flush();
-    removeCloudGenJob('j1');
+    closeCloudGenJob('j1');
     await expect(turn).rejects.toThrow('本次结果未采用');
   });
 
@@ -79,50 +79,28 @@ describe('等到结论', () => {
     expect(gen.abort()).toBe(true);
   });
 
-  it('同角色同功能已有一份在云端：这件在本机生成并留痕，不动在跑的那份', async () => {
-    put('other');
-    h.submit.mockResolvedValueOnce({ route: 'busy', jobId: 'other' });
-    expect(await runCloudGeneration(input, new GenerationTurn())).toEqual({ route: 'local' });
-    expect(h.track).toHaveBeenCalledWith('check-phone', 'local', 'occupied');
-    expect(getCloudGenJobById('other')?.status).toBe('running');
-  });
-});
-
-describe('另一个标签页已经把同一件事交给云端', () => {
-  const sameType = (context: unknown) => (context as { type?: string } | null)?.type === 'call';
-
-  it('接着等那一份，不在本机再生成；不是同一件的照旧在本机', async () => {
+  it.each(['landed', 'busy'])('提交口说用上一份（%s）：等的就是它，不在本机再生成', async (route) => {
     put('theirs');
-    h.submit.mockResolvedValue({ route: 'busy', jobId: 'theirs' });
-    const turn = runCloudGeneration(input, new GenerationTurn(), sameType);
+    if (route === 'landed') land('theirs');
+    h.submit.mockResolvedValue({ route, jobId: 'theirs' });
+    const turn = runCloudGeneration(input, new GenerationTurn());
     await flush();
-    expect(h.track).not.toHaveBeenCalled();
-    land('theirs');
+    if (route === 'busy') land('theirs');
     expect(await turn).toEqual({ route: 'cloud', context: { type: 'call', message: '已刷新' } });
-
-    updateCloudGenJob('theirs', { status: 'running', context: { type: 'order' } });
-    expect(await runCloudGeneration(input, new GenerationTurn(), sameType)).toEqual({ route: 'local' });
+    expect(h.cancelTask).not.toHaveBeenCalled();
   });
 
-  it('那一份是这一页刚停下、还没撤完的：不去等它，在本机生成', async () => {
-    vi.useFakeTimers();
-    try {
-      put('mine');
-      let uploaded!: () => void; // 停下时还在上传，超过下一轮肯等的 10 秒
-      h.submit.mockImplementationOnce(() => new Promise((resolve) => { uploaded = () => resolve({ route: 'local', reason: 'submit-failed' }); }));
-      const gen = new GenerationTurn();
-      runCloudGeneration(input, gen, sameType).catch(() => {});
-      await vi.advanceTimersByTimeAsync(0);
-      gen.abort();
-      h.submit.mockResolvedValue({ route: 'busy', jobId: 'mine' });
-      const next = runCloudGeneration(input, new GenerationTurn(), sameType);
-      await vi.advanceTimersByTimeAsync(11_000);
-      expect(await next).toEqual({ route: 'local' });
-      uploaded();
-      await vi.advanceTimersByTimeAsync(0);
-    } finally {
-      vi.useRealTimers();
-    }
+  it('判丢之后结果晚到：原处的失败提示撤掉', async () => {
+    const key = 'checkphone:c:call';
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    accept('j1');
+    const turn = runGeneration(key, '正在生成', (gen) => runCloudGeneration(input, gen));
+    await flush();
+    markCloudGenJobFailed('j1', CLOUD_GEN_LOST);
+    await turn;
+    expect(getGenerationState(key).status).toBe('failed');
+    land('j1');
+    expect(getGenerationState(key).status).toBe('idle');
   });
 });
 
@@ -135,32 +113,24 @@ describe('停止', () => {
     const turn = runCloudGeneration(input, gen);
     turn.catch(() => {});
     await flush();
-    const record = getCloudGenJobById('j1')!;
     expect(gen.abort()).toBe(true);
     await expect(turn).rejects.toMatchObject({ name: 'AbortError' });
-    expect(isCloudGenJobDone('j1')).toBe(true);
-    expect(claimCloudGenSave(record)).toBeNull();
+    expect(isCloudGenJobClosed('j1')).toBe(true);
+    expect(claimCloudGenSave('j1')).toBe(false);
     await vi.waitFor(() => expect(h.cancelTask).toHaveBeenCalled());
     expect(h.cancelTask).toHaveBeenCalledWith('uuid-j1', { allowWhenDisabled: true });
     revoked();
   });
 
-  it('上传途中停止：任务建好之后仍然撤掉，下一次等它撤完再交', async () => {
-    let uploaded!: () => void;
-    h.submit.mockImplementationOnce(() => new Promise((resolve) => { uploaded = () => { put('j1'); resolve({ route: 'cloud', jobId: 'j1' }); }; }));
+  it('停止之后马上能再发起，不等上一份撤完', async () => {
+    accept('j1');
+    h.cancelTask.mockImplementation(() => new Promise(() => {}));
     const gen = new GenerationTurn();
-    const turn = runCloudGeneration(input, gen);
-    turn.catch(() => {});
+    runCloudGeneration(input, gen).catch(() => {});
     await flush();
     gen.abort();
-    await expect(turn).rejects.toMatchObject({ name: 'AbortError' });
     h.submit.mockResolvedValueOnce({ route: 'local', reason: 'feature-off' });
-    const next = runCloudGeneration(input, new GenerationTurn());
-    await flush();
-    expect(h.submit).toHaveBeenCalledTimes(1);
-    uploaded();
-    expect(await next).toEqual({ route: 'local' });
-    expect(h.cancelTask).toHaveBeenCalledWith('uuid-j1', { allowWhenDisabled: true });
+    expect(await runCloudGeneration(input, new GenerationTurn())).toEqual({ route: 'local' });
   });
 
   it('落地函数开始写库之后不能再停', async () => {
@@ -168,7 +138,7 @@ describe('停止', () => {
     const gen = new GenerationTurn();
     const turn = runCloudGeneration(input, gen);
     await flush();
-    expect(claimCloudGenSave(getCloudGenJobById('j1')!)).not.toBeNull();
+    expect(claimCloudGenSave('j1')).toBe(true);
     expect(gen.abort()).toBe(false);
     land('j1');
     expect(await turn).toMatchObject({ route: 'cloud' });
@@ -210,24 +180,5 @@ describe('页面重开后', () => {
     await (await mount()).unmount();
     expect(getGenerationState(key).status).toBe('idle');
     expect(getCloudGenJobById('j2')?.seen).toBe(true);
-  });
-
-  it('接回来的那一轮停止后，下一次同样等它撤完再交；正在收尾的不当成在跑的接回来', async () => {
-    let revoked!: () => void;
-    h.cancelTask.mockImplementationOnce(() => new Promise((resolve) => { revoked = () => resolve({}); }));
-    put('j1');
-    const gen = new GenerationTurn();
-    awaitCloudGenRun(getCloudGenJobById('j1')!, gen).catch(() => {});
-    gen.abort();
-    h.submit.mockResolvedValue({ route: 'local', reason: 'feature-off' });
-    const next = runCloudGeneration(input, new GenerationTurn());
-    await flush();
-    expect(h.submit).not.toHaveBeenCalled();
-    put('j2'); // 相当于停止时还在上传、登记仍是 running 的那种
-    const page = await mount();
-    expect(getGenerationState(key).status).toBe('idle');
-    await page.unmount();
-    revoked();
-    expect(await next).toEqual({ route: 'local' });
   });
 });

@@ -102,9 +102,8 @@ describe('CallApp runtime references', () => {
     expect(preferenceSheetSource).toContain('语音和视频通话仅在点击“播放语音”时生成');
   });
 
-  it('opens call preferences directly from the existing entry without an update notice', () => {
+  it('opens call preferences directly from the existing entry', () => {
     const source = readFileSync(path.resolve(__dirname, '../apps/CallApp.tsx'), 'utf8');
-    expect(source).not.toContain('<CallUpdateAnnouncement');
     expect(source).toContain('onClick={openCallPreferencesPanel} title="通话偏好"');
     expect(source).toContain('setShowCallPreferences(true)');
   });
@@ -202,7 +201,8 @@ describe('CallApp runtime references', () => {
     expect(source).toContain('<CallSnapshotImage imageRef={item.cameraSnapshotRef} expired={item.cameraSnapshotExpired} />');
     expect(source).toContain('for (const snapshotRef of snapshotRefs) await deleteBlobRef(snapshotRef)');
     expect(source).toContain('data-testid="user-camera-emotion-readout"');
-    expect(source).toContain('className="absolute right-[max(1rem,var(--safe-right,0px))] top-4 z-30"');
+    // 右上角是舞台工具键，层级更高；小窗要再往左让 3.25rem，切换摄像头才不会被整个盖住
+    expect(source).toContain('className="absolute right-[calc(max(0.75rem,var(--safe-right,0px))+3.25rem)]');
     expect(source).toContain('data-testid="user-camera-preview-size-picker"');
     expect(source).toContain('data-testid={`user-camera-preview-size-${option.id}`}');
     expect(source).toContain("return saved === 'small' || saved === 'medium' || saved === 'large' ? saved : 'medium'");
@@ -245,7 +245,7 @@ describe('CallApp runtime references', () => {
     expect(guideSource).toContain('校准构图、动作与真·衣橱');
     expect(guideSource).toContain('下次打开时恢复为关闭');
     expect(guideSource).toContain('本地情绪仅注入');
-    expect(guideSource).toContain('虚拟摄像头不会随消息发送');
+    expect(guideSource).toContain('静态画面的图片不会随消息发送');
     expect(stageSource).toContain('testId="video-call-static-portrait-stage"');
     expect(stageSource).toContain('staticAvatarActive ? `static-${staticAvatarSource}`');
   });

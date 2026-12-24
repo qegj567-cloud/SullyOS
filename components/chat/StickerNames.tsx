@@ -191,7 +191,7 @@ export default function StickerNames({
                                     setNames((prev) => new Map(prev).set(row.name, value));
                                 }}
                             />
-                            {errors.get(row.name) && <small>{errors.get(row.name)}</small>}
+                            {errors.get(row.name) && <small style={{ fontSize: 12 }}>{errors.get(row.name)}</small>}
                         </div>
                     </label>
                 ))}

@@ -49,6 +49,7 @@ function WardrobeTile({ entry, onOpen, getUsage, ...actions }: WardrobeActions &
   </button>{error&&<p className="wardrobe-credit" role="alert">{error}</p>}<CardActions entry={entry} origin={loaded?.origin} {...actions}/ >{loaded?.share && <BeautyRepoBadge share={loaded.share}/>}</article>;
 }
 
+const CARD_ACTION_HIT="[&>button]:relative [&>button]:before:absolute [&>button]:before:-inset-x-[5px] [&>button]:before:-inset-y-[3px]";
 function CardActions({entry,origin,onEdit,onShare,onDelete,onUpdate,updateHints}:WardrobeActions & {entry:WardrobeEntry;origin?:DecorationOrigin}){
  const [checking,setChecking]=useState(false);
  const share=origin?.kind==='imported'?origin.share:undefined;
@@ -65,9 +66,9 @@ function CardActions({entry,origin,onEdit,onShare,onDelete,onUpdate,updateHints}
  // Unknown permissions must not unlock editing or sharing.
  // 二次确认由上层的 BeautyConfirmDialog 负责
  const remove = onDelete && <button className="is-danger" onClick={()=>onDelete(entry)}>删除</button>;
- if(!origin)return onDelete?<div className="wardrobe-card-actions" aria-label={`${entry.name}的操作`}>{remove}</div>:null;
+ if(!origin)return onDelete?<div className={`wardrobe-card-actions ${CARD_ACTION_HIT}`} aria-label={`${entry.name}的操作`}>{remove}</div>:null;
  if(origin.kind==='builtin')return null;
- return <div className="wardrobe-card-actions" aria-label={`${entry.name}的操作`}>
+ return <div className={`wardrobe-card-actions ${CARD_ACTION_HIT}`} aria-label={`${entry.name}的操作`}>
   {origin.kind==='imported'&&origin.share&&onUpdate&&<button disabled={checking} aria-label={hasUpdate?'检查更新，有新版本':undefined} onClick={async()=>{setChecking(true);try{await onUpdate(entry);}finally{setChecking(false);}}}>{checking?'检查中…':'检查更新'}{hasUpdate&&<span className="wardrobe-update-dot" aria-hidden="true"/>}</button>}
   {onEdit&&<button disabled={!canEditDecoration(origin)} title={!canEditDecoration(origin)?'作者禁止二改':undefined} onClick={()=>onEdit(entry)}>编辑</button>}
   {origin.kind==='self'&&onShare&&<button onClick={()=>onShare(entry)}>分享</button>}

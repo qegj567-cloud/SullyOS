@@ -651,7 +651,7 @@ describe('last_skip 新原因', () => {
     expect(withLimit).toMatchObject({ reason: 'empty-generation', outputLimit: true });
     expect(describeLastSkip(withLimit!, fmt)).toBe(`T${base.occurrenceMs} 的主动消息未发送：${outputLimitMessage()}`);
     expect(describeLastSkip({ ...base, reason: 'empty-generation' }, fmt))
-      .toBe(`T${base.occurrenceMs} 的主动消息未发送：ta 本次未生成可发送的内容。`);
+      .toBe(`T${base.occurrenceMs} 的主动消息未发送：TA 本次未生成可发送的内容。`);
   });
 
   it('describeLastSkip 对每个原因都有人话（面板一行说明）', () => {

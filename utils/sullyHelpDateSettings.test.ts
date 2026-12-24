@@ -8,7 +8,7 @@ vi.mock('./activeMsgStore', async importOriginal => {
     return { ...actual, ActiveMsgStore: { ...actual.ActiveMsgStore, getGlobalConfig: vi.fn(async () => null) } };
 });
 const ios = vi.hoisted(() => ({ on: false }));
-vi.mock('./iosPackage', async importOriginal => ({ ...await importOriginal<typeof import('./iosPackage')>(), get IS_IOS_PACKAGE() { return ios.on; } }));
+vi.mock('./iosPackage', async importOriginal => ({ ...await importOriginal<typeof import('./iosPackage')>(), get IS_IOS_PACKAGE() { return ios.on; }, get IS_PACKAGED_APP() { return ios.on; } }));
 const os = { isDataLoaded: true, apiConfig: {}, memoryPalaceConfig: { lightLLM: {}, embedding: {} }, realtimeConfig: {}, theme: {} } as any;
 
 it('Sully-11 读取当前角色的见面设置，保留范围说明而不带私人正文或素材', async () => {
@@ -61,5 +61,16 @@ it('Sully-11 的设置摘要带上应用锁的名单、开关人数和角色自�
     expect(result).toMatchObject({ 应用锁: { 可被锁的App数: 1, 联系人聊天窗口: true, 同时锁定电话: true, 同时锁定见面: false, 允许上锁的角色数: 1, 正在生效的锁数: 1 } });
     expect(result.指定角色设置).toMatchObject({ 应用锁: { 允许上锁: true, 允许主动上锁: true } });
     expect(JSON.stringify(result)).not.toContain('PRIVATE');
+    localStorage.clear();
+});
+
+it('Sully-11 的设置摘要带上日程的风格、生成方式和今天有没有停止过', async () => {
+    localStorage.clear();
+    const { markScheduleStoppedToday } = await import('./scheduleFeature');
+    const summary = async (char: Partial<CharacterProfile>) => ((await readHelpDeskSettings(os, { id: 'a', name: 'PRIVATE_NAME', ...char } as CharacterProfile)).指定角色设置 as any).日程与情绪;
+    expect(await summary({})).toBe('关闭');
+    expect(await summary({ scheduleFeatureEnabled: true })).toEqual({ 风格: '生活系', 生成方式: '自动', 今天停止过生成: false });
+    markScheduleStoppedToday({ id: 'a' });
+    expect(await summary({ scheduleStyle: 'mindful', scheduleGenerationMode: 'manual' })).toEqual({ 风格: '意识系', 生成方式: '手动', 今天停止过生成: true });
     localStorage.clear();
 });

@@ -98,9 +98,9 @@ function PackPreview({ name, scenes, draw, cancel, confirm }: {
         ) : <Gift weight="duotone" size={58}/>}
       </div>
       <strong>给你挑了 {scenes.length} 张专属表情，请查收！</strong>
-      <p>卡片将发送至你们的私聊。重复的表情会跳过，对方下次回复时签收。</p>
+      <p>卡片会送到你们的私聊。重复的会跳过，等对方下次回复再签收。</p>
       <div className="sw-actions">
-        <button type="button" onClick={cancel}>重新选择</button>
+        <button type="button" onClick={cancel}>再选选</button>
         <button type="button" onClick={confirm}><PaperPlaneTilt weight="fill"/>寄到私聊</button>
       </div>
     </div>

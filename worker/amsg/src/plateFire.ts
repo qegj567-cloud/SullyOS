@@ -1,5 +1,8 @@
 /**
- * 门牌整理任务在 worker 这一侧。
+ * 旧格式的门牌整理任务（plate-consolidate）在 worker 这一侧。
+ *
+ * 前端不再交这种任务，门牌整理走代跑（cloudGenFire.ts 的 memory-plate）。这里留着跑完升级前交出去的、以及还没更新的
+ * 前端交上来的；什么时候删见 utils/memoryPalace/roomPlateCloud.ts 的 applyPlateConsolidateResult，两侧一起删。
  *
  * 客户端把「现有条目 + 新材料 + 身份上下文」装成一份 job 写进 client_state，再建一条
  * 标了 `amsgKind: 'plate-consolidate'` 的任务。到点这里把 job 读回来拼提示词，LLM 跑完
@@ -17,15 +20,17 @@ import {
   PLATE_CONSOLIDATE_RESULT_KIND,
   type PlateJobInput,
   buildPlateConsolidateResult,
-  buildPlateJobMessages,
   parsePlateJobInput,
   plateJobKey,
 } from '../../../utils/amsgPlateJob';
 import { unpackStateValue } from '../../../utils/amsgFirePack';
-import { PLATE_LLM_TIMEOUT_MS, parsePlateLlmReply } from '../../../utils/memoryPalace/roomPlateCore';
+import { buildPlateMessages, parsePlateLlmReply } from '../../../utils/memoryPalace/roomPlateCore';
 import { describeOutputLimit } from '../../../utils/outputLimit';
 import type { FireKindHandler, KindFireCtx, KindSessionCtx, KindWriteState } from './fireKinds';
 import { logSkipDiagnostic } from './skipDiagnostics';
+
+/** 这种任务单次模型调用的总时限。 */
+export const PLATE_JOB_TIMEOUT_MS = 120_000;
 
 /** 跨到 onLLMOutput 的上下文。 */
 export interface PlateFireState {
@@ -104,11 +109,8 @@ export const plateConsolidateHandler: FireKindHandler = {
     }
 
     return {
-      messages: buildPlateJobMessages(job),
-      // 跟浏览器那条路同一个超时（叶子里那个常量）。不显式交上去的话这一次 fire 会落到
-      // 库自己的默认值（四分钟），同一件活儿两条路的耐心不一样，而且改那个常量对云端
-      // 毫无影响——「本地什么样云端就什么样」这条线得自己拉齐。
-      totalTimeoutMs: PLATE_LLM_TIMEOUT_MS,
+      messages: buildPlateMessages({ ...job, plates: job.rooms }),
+      totalTimeoutMs: PLATE_JOB_TIMEOUT_MS,
       state: { jobId, job } satisfies PlateFireState,
     };
   },

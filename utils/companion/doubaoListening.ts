@@ -1,8 +1,8 @@
 import type { CompanionSttConfig } from '../../types';
 import { getProxyWorkerUrl } from '../proxyWorker';
-import { IS_IOS_PACKAGE } from '../iosPackage';
+import { IS_PACKAGED_APP } from '../iosPackage';
 import { asrPacket, asrStartPacket, AsrTranscript, parseAsrPacket } from './doubaoProtocol';
-import type { ListeningCallbacks, ListeningDiagnostics } from './listening';
+import { MICROPHONE_DENIED, type ListeningCallbacks, type ListeningDiagnostics } from './listening';
 
 export function doubaoRelayUrl(location = window.location) {
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
@@ -25,7 +25,7 @@ export function startDoubaoListening(config: CompanionSttConfig, callbacks: List
   onFinished?: (text?: string) => void;
 } = {}) {
   if (!config.apiKey.trim()) throw new Error('请先在「设置 → 其他 API」填写豆包语音 Key');
-  if (!canUseDoubaoListening()) throw new Error(IS_IOS_PACKAGE ? '当前设备不支持豆包连续收音，请使用文字输入' : '此浏览器不支持豆包连续收音，请使用新版浏览器或文字输入');
+  if (!canUseDoubaoListening()) throw new Error(IS_PACKAGED_APP ? '当前设备不支持豆包连续收音，请使用文字输入' : '此浏览器不支持豆包连续收音，请使用新版浏览器或文字输入');
   let stopped = false, ready = false;
   let finishing = false;
   let stream: MediaStream | undefined, socket: WebSocket | undefined, node: AudioWorkletNode | undefined;
@@ -154,8 +154,8 @@ export function startDoubaoListening(config: CompanionSttConfig, callbacks: List
       socket.onclose = () => fail('豆包识别连接已结束，请重新开启连续听');
       for (const track of stream.getAudioTracks()) track.onended = () => fail('麦克风已断开');
     } catch (error) {
-      fail(error instanceof Error && error.name === 'NotAllowedError' ? (IS_IOS_PACKAGE ? '麦克风权限被拒绝，请在 iPhone 的「设置」中允许糯米机使用麦克风' : '麦克风权限未允许')
-        : (IS_IOS_PACKAGE ? '豆包收音未能启动，请检查麦克风后重试' : '豆包收音未能启动，请检查麦克风和浏览器支持'));
+      fail(error instanceof Error && error.name === 'NotAllowedError' ? MICROPHONE_DENIED
+        : (IS_PACKAGED_APP ? '豆包收音未能启动，请检查麦克风后重试' : '豆包收音未能启动，请检查麦克风和浏览器支持'));
     }
   })();
   return Object.assign(stop, { finish() {

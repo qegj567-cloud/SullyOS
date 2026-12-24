@@ -153,19 +153,19 @@ const WhiteboxSoundEditor: React.FC<Props> = ({ sound, onChangeSound, showBind =
     };
 
     const chipCls = (active: boolean) =>
-        `rounded-full px-3 py-1.5 text-[11px] font-semibold transition-all active:scale-95 ${
-            active ? 'bg-primary-fill text-on-primary shadow-sm' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
+        `rounded-full px-3 py-1.5 text-xs font-semibold transition-all active:scale-95 ${
+            active ? 'bg-primary-fill text-on-primary shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
         }`;
 
     return (
         <div className="space-y-4">
-            <div className="rounded-2xl border border-amber-100 bg-amber-50/70 px-3.5 py-2.5 text-[11px] leading-relaxed text-amber-700">
+            <div className="rounded-2xl border border-amber-100 bg-amber-50/70 px-3.5 py-2.5 text-xs leading-relaxed text-amber-700">
                 {hint ?? <>🔔 提示音仅在 <b>ta 新发的消息成为最新一条</b> 时响一次；自己发送消息或查看旧记录时不会响。</>}
             </div>
 
             {/* 内置音效 */}
             <div>
-                <div className="mb-2 text-[11px] font-bold text-slate-500">内置音效 <span className="font-normal text-slate-400">· 点击试听并选用</span></div>
+                <div className="mb-2 text-xs font-bold text-slate-500">内置音效 <span className="font-normal text-slate-500">· 点击试听并选用</span></div>
                 <div className="flex flex-wrap gap-1.5">
                     {Object.entries(BUILTIN_SOUNDS).map(([key, s]) => (
                         <button key={key} onClick={() => pickBuiltin(key)} className={chipCls(isBuiltin && src === key)}>
@@ -177,16 +177,16 @@ const WhiteboxSoundEditor: React.FC<Props> = ({ sound, onChangeSound, showBind =
 
             {/* 上传 / URL */}
             <div>
-                <div className="mb-2 text-[11px] font-bold text-slate-500">自定义 <span className="font-normal text-slate-400">· 上传音频（≤200KB）或填直链</span></div>
+                <div className="mb-2 text-xs font-bold text-slate-500">自定义 <span className="font-normal text-slate-500">· 上传音频（≤200KB）或填直链</span></div>
                 <div className="flex flex-wrap items-center gap-2">
                     <input ref={fileRef} type="file" accept={AUDIO_FILE_ACCEPT} className="hidden" onChange={handleUpload} />
                     <button
                         onClick={() => fileRef.current?.click()}
                         disabled={busy}
-                        className="rounded-xl border border-primary/20 bg-primary/10 px-3 py-1.5 text-[11px] font-semibold text-primary hover:bg-primary/15 disabled:opacity-50"
+                        className="rounded-xl border border-primary/20 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary-text hover:bg-primary/15 disabled:opacity-50"
                     >{busy ? '读取中…' : '⬆ 上传音频文件'}</button>
                     {isUpload && (
-                        <span className="rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-600">已内嵌上传音频 ✓</span>
+                        <span className="rounded-full bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-700">已内嵌上传音频 ✓</span>
                     )}
                 </div>
                 <div className="mt-2 flex items-center gap-1.5">
@@ -195,17 +195,17 @@ const WhiteboxSoundEditor: React.FC<Props> = ({ sound, onChangeSound, showBind =
                         onChange={(e) => setUrlDraft(e.target.value)}
                         onKeyDown={(e) => { if (e.key === 'Enter') applyUrl(); }}
                         placeholder="https://…/ding.mp3"
-                        className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-[11px] text-slate-600 outline-none focus:border-primary/40"
+                        className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-600 outline-none focus:border-primary/40"
                     />
-                    <button onClick={applyUrl} className="shrink-0 rounded-xl bg-slate-100 px-3 py-1.5 text-[11px] font-semibold text-slate-500 hover:bg-slate-200">用此链接</button>
+                    <button onClick={applyUrl} className="shrink-0 rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-200">用此链接</button>
                 </div>
             </div>
 
             {/* 音量 + 试听 + 关闭 */}
             <div>
                 <div className="mb-2 flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-slate-500">音量</span>
-                    <span className="text-[10px] text-slate-400">{Math.round(volume * 100)}%</span>
+                    <span className="text-xs font-bold text-slate-500">音量</span>
+                    <span className="text-[11px] text-slate-500">{Math.round(volume * 100)}%</span>
                 </div>
                 <input
                     type="range" min={0} max={1} step={0.05} value={volume}
@@ -217,12 +217,12 @@ const WhiteboxSoundEditor: React.FC<Props> = ({ sound, onChangeSound, showBind =
                     <button
                         onClick={() => { unlockWhiteboxAudio(); playWhiteboxSound(sound); }}
                         disabled={!src}
-                        className="rounded-xl bg-primary-fill px-4 py-1.5 text-[11px] font-bold text-on-primary hover:bg-primary-fill-focus disabled:opacity-40"
+                        className="rounded-xl bg-primary-fill px-4 py-1.5 text-xs font-bold text-on-primary hover:bg-primary-fill-focus disabled:opacity-40"
                     >▶ 试听</button>
                     {src && (
-                        <button onClick={() => { if (isUpload) setPendingOverwrite({ kind: 'clear' }); else clearSound(); }} className="rounded-xl px-3 py-1.5 text-[11px] font-semibold text-rose-400 hover:bg-rose-50 hover:text-rose-500">关闭提示音</button>
+                        <button onClick={() => { if (isUpload) setPendingOverwrite({ kind: 'clear' }); else clearSound(); }} className="rounded-xl px-3 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 hover:text-rose-700">关闭提示音</button>
                     )}
-                    <span className="ml-auto text-[10px] text-slate-400">
+                    <span className="ml-auto text-xs text-slate-500">
                         {src ? (isBuiltin ? '当前：内置音效' : '当前：自定义音频') : '当前：无'}
                     </span>
                 </div>
@@ -256,7 +256,7 @@ const WhiteboxSoundEditor: React.FC<Props> = ({ sound, onChangeSound, showBind =
                     <div className="flex items-start justify-between gap-3">
                         <span className="min-w-0">
                             <span className="block text-[12px] font-bold text-slate-700">绑定到进阶样式一起分享</span>
-                            <span className="block text-[10px] leading-snug text-slate-400">
+                            <span className="block text-xs leading-snug text-slate-500">
                                 {bound
                                     ? '已绑定：分享此样式时会附带提示音（上传的音频会写入分享码，体积可能增大）。'
                                     : '未绑定：样式分享码仅含界面样式，体积较小；提示音可通过下方分享码单独分享。'}
@@ -269,23 +269,23 @@ const WhiteboxSoundEditor: React.FC<Props> = ({ sound, onChangeSound, showBind =
 
             {/* 提示音独立分享码 */}
             <div className="flex flex-wrap gap-2">
-                <label className="cursor-pointer rounded-lg px-2.5 py-1 text-[10px] font-semibold text-primary">图片导入
+                <label className="cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold text-primary-text">图片导入
                     <input type="file" accept=".png,.txt,image/png,text/plain" className="sr-only" onChange={async event => {
                         const file = event.target.files?.[0]; event.target.value = ''; if (!file) return;
                         try { importSoundCode(await readShareText(file, 'whitebox-sound')); }
                         catch (error: any) { addToast(error?.message || '提示音导入失败', 'error'); }
                     }} />
                 </label>
-                <button disabled={!sound} className="rounded-lg px-2.5 py-1 text-[10px] font-semibold text-primary disabled:opacity-30" onClick={async () => {
+                <button disabled={!sound} className="rounded-lg px-2.5 py-1 text-xs font-semibold text-primary-text disabled:opacity-30" onClick={async () => {
                     if (!sound) return;
                     try { await shareOrDownloadFile({ content: encodeSoundShare(sound), fileName: '白框提示音.txt', mimeType: 'text/plain', card: { kind: 'whitebox-sound', title: '白框提示音' } }); }
                     catch (error: any) { addToast(error?.message || '提示音导出失败', 'error'); }
                 }}>图片分享</button>
             </div>
-            <div className="flex items-center gap-2">
-                <button onClick={handleShareImport} className="rounded-lg px-2.5 py-1 text-[10px] font-semibold text-slate-400 hover:bg-slate-100 hover:text-slate-600">导入分享码</button>
-                <button onClick={handleShareExport} disabled={!sound} className={`rounded-lg px-2.5 py-1 text-[10px] font-semibold ${sound ? 'text-slate-400 hover:bg-slate-100 hover:text-slate-600' : 'text-slate-300'}`}>导出分享码</button>
-                <span className="ml-auto text-[10px] text-slate-300">SULLYSND1 · 单独分享提示音</span>
+            <div className="flex flex-wrap items-center gap-2">
+                <button onClick={handleShareImport} className="rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-600">导入分享码</button>
+                <button onClick={handleShareExport} disabled={!sound} className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${sound ? 'text-slate-600 hover:bg-slate-100 hover:text-slate-600' : 'text-slate-300'}`}>导出分享码</button>
+                <span className="px-2.5 text-xs text-slate-500">SULLYSND1 · 单独分享提示音</span>
             </div>
             {importDraft !== null && (
                 <div className="flex items-center gap-1.5">

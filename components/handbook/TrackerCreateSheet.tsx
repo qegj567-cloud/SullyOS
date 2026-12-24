@@ -145,7 +145,7 @@ const TrackerCreateSheet: React.FC<Props> = ({ visible, existingTrackers, onCanc
                         新 建 Tracker ♡
                     </WashiTape>
                     <div
-                        className="text-[11px] mt-3"
+                        className="text-xs mt-3"
                         style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}
                     >
                         从模板挑一个 · 或者从零造一个属于你的
@@ -160,7 +160,7 @@ const TrackerCreateSheet: React.FC<Props> = ({ visible, existingTrackers, onCanc
                         style={{
                             ...CUTE_STACK,
                             background: tab === 'template' ? PAPER_TONES.accentLavender : 'transparent',
-                            color: tab === 'template' ? '#fff' : PAPER_TONES.inkSoft,
+                            color: tab === 'template' ? PAPER_TONES.ink : PAPER_TONES.inkSoft,
                             border: `1.5px solid ${PAPER_TONES.accentLavender}`,
                         }}
                     >
@@ -172,7 +172,7 @@ const TrackerCreateSheet: React.FC<Props> = ({ visible, existingTrackers, onCanc
                         style={{
                             ...CUTE_STACK,
                             background: tab === 'custom' ? PAPER_TONES.accentLavender : 'transparent',
-                            color: tab === 'custom' ? '#fff' : PAPER_TONES.inkSoft,
+                            color: tab === 'custom' ? PAPER_TONES.ink : PAPER_TONES.inkSoft,
                             border: `1.5px solid ${PAPER_TONES.accentLavender}`,
                         }}
                     >
@@ -200,7 +200,7 @@ const TrackerCreateSheet: React.FC<Props> = ({ visible, existingTrackers, onCanc
 
                 {/* 底部 cancel */}
                 <div
-                    className="sticky short-kb:!static bottom-0 px-5 py-3 flex justify-center"
+                    className="sticky short-kb:static bottom-0 px-5 py-3 flex justify-center"
                     style={{ background: PAPER_TONES.paper, borderTop: `1.5px solid ${PAPER_TONES.spine}` }}
                 >
                     <button
@@ -260,7 +260,7 @@ const TemplateGallery: React.FC<{
                             {tpl.name}
                         </div>
                         <div
-                            className="text-[11px] mt-0.5"
+                            className="text-xs mt-0.5"
                             style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}
                         >
                             {tpl.blurb}
@@ -268,17 +268,17 @@ const TemplateGallery: React.FC<{
                     </div>
                     <div className="shrink-0">
                         {added ? (
-                            <span className="flex items-center gap-1 text-[10px] font-bold" style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}>
+                            <span className="flex items-center gap-1 text-xs font-bold" style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}>
                                 <Check className="w-3 h-3" weight="bold" />
                                 已添加
                             </span>
                         ) : (
                             <span
-                                className="flex items-center gap-1 text-[10px] font-bold px-2.5 py-1 rounded-full"
+                                className="flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full"
                                 style={{
                                     ...CUTE_STACK,
                                     background: tpl.color,
-                                    color: '#fff',
+                                    color: PAPER_TONES.ink,
                                 }}
                             >
                                 <Plus className="w-3 h-3" weight="bold" />
@@ -349,7 +349,7 @@ const CustomBuilder: React.FC<{
                     <button
                         key={s.name}
                         onClick={() => setColor(s.value)}
-                        className="w-7 h-7 rounded-full active:scale-95 transition"
+                        className="relative before:absolute before:-inset-1 before:content-[''] w-7 h-7 rounded-full active:scale-95 transition"
                         style={{
                             background: s.value,
                             border: color === s.value ? '2.5px solid #fff' : '2px solid transparent',
@@ -380,7 +380,7 @@ const CustomBuilder: React.FC<{
                             <div className="text-[13px] font-bold" style={{ ...CUTE_STACK, color: PAPER_TONES.ink }}>
                                 {fk.label}
                             </div>
-                            <div className="text-[10px] mt-0.5" style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}>
+                            <div className="text-xs mt-0.5" style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}>
                                 {fk.hint}
                             </div>
                         </button>
@@ -436,7 +436,7 @@ const CustomBuilder: React.FC<{
             style={{
                 ...CUTE_STACK,
                 background: `linear-gradient(135deg, ${color} 0%, ${PAPER_TONES.accentBlush} 100%)`,
-                color: '#fff',
+                color: PAPER_TONES.ink,
                 boxShadow: `0 2px 6px ${color}66`,
             }}
         >
@@ -448,7 +448,7 @@ const CustomBuilder: React.FC<{
 
 const Label: React.FC<{ children: React.ReactNode }> = ({ children }) => (
     <div
-        className="text-[11px] mb-2 tracking-widest"
+        className="text-xs mb-2 tracking-widest"
         style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}
     >
         ◆ {children}

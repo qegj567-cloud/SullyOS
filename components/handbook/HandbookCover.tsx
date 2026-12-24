@@ -294,7 +294,7 @@ const HandbookCover: React.FC<CoverProps> = ({
                                     style={{
                                         ...CUTE_STACK,
                                         background: `linear-gradient(135deg, ${PAPER_TONES.accentBlush} 0%, ${PAPER_TONES.accentRose} 100%)`,
-                                        color: '#fff',
+                                        color: PAPER_TONES.ink,
                                         boxShadow: '0 2px 6px rgba(242,157,176,0.4)',
                                     }}
                                 >
@@ -355,7 +355,7 @@ const HandbookCover: React.FC<CoverProps> = ({
                     <div className="text-center py-10" style={{ color: PAPER_TONES.inkSoft }}>
                         <Notebook className="w-9 h-9 mx-auto mb-2 opacity-40" weight="thin" />
                         <div className="text-[13px]" style={CUTE_STACK}>之前还没有记过</div>
-                        <div className="text-[11px] mt-1 opacity-70" style={CUTE_STACK}>
+                        <div className="text-xs mt-1 opacity-90" style={CUTE_STACK}>
                             没关系 · 想翻的时候再翻 ♡
                         </div>
                     </div>
@@ -385,7 +385,7 @@ const HandbookCover: React.FC<CoverProps> = ({
 
                                     {/* 侧出的 tab 标签 */}
                                     <div
-                                        className="absolute right-0 top-3 px-2 py-0.5 text-[9px] font-bold tracking-widest z-10"
+                                        className="absolute right-0 top-3 px-2 py-0.5 text-[10px] font-bold tracking-widest z-10"
                                         style={{
                                             background: tab,
                                             color: PAPER_TONES.ink,
@@ -421,7 +421,7 @@ const HandbookCover: React.FC<CoverProps> = ({
                                             <span
                                                 style={{
                                                     ...MONO_STACK,
-                                                    fontSize: 9,
+                                                    fontSize: 11,
                                                     letterSpacing: '0.25em',
                                                     color: PAPER_TONES.inkSoft,
                                                 }}

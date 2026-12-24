@@ -63,6 +63,7 @@ import {
   CLOUD_GEN_NAMESPACE,
   CLOUD_GEN_PURPOSE_META_KEY,
   CLOUD_GEN_PURPOSES,
+  CLOUD_GEN_SUBJECT_META_KEY,
   CLOUD_GEN_TTL_DAYS,
   cloudGenSerializeKey,
 } from '../../../utils/amsgCloudGenJob';
@@ -2301,7 +2302,7 @@ export const amsgHooks = {
     if (instant) {
       const filled = await fillChatBlobs(ctx.readState, instantChatMessages);
       if (filled.missing > 0) {
-        throw fail('本轮所带图片已超过云端保留期并被清理，请重新发送', { missingBlobs: filled.missing });
+        throw fail('本轮所带图片在云端已不存在，请重新发送', { missingBlobs: filled.missing });
       }
       instantChatMessages = filled.messages;
     }
@@ -3703,8 +3704,8 @@ export const amsgSerializeKey = (task: { metadata?: Record<string, unknown> | nu
   const charId = typeof task.metadata?.charId === 'string' ? task.metadata.charId : null;
   if (!charId) return null;
   const kind = readTaskKind(task.metadata);
-  // 代跑再按用途分组：一次人格模拟不该挡住同一角色的日程。
-  if (kind === CLOUD_GEN_KIND) return cloudGenSerializeKey(charId, String(task.metadata?.[CLOUD_GEN_PURPOSE_META_KEY] ?? ''));
+  // 代跑再按用途和「哪一件事」分组：一次人格模拟不该挡住同一角色的日程，刷新一个手机应用也不该挡住另一个。
+  if (kind === CLOUD_GEN_KIND) return cloudGenSerializeKey(charId, String(task.metadata?.[CLOUD_GEN_PURPOSE_META_KEY] ?? ''), task.metadata?.[CLOUD_GEN_SUBJECT_META_KEY]);
   return kind ? `${charId}#${kind}` : charId;
 };
 
@@ -4223,6 +4224,8 @@ export default {
           cloudGen: true,
           // 这份代码认识哪些功能。不认识的交上来会被当成坏输入，连失败结果都送不回去，所以前端按功能问。
           cloudGenPurposes: CLOUD_GEN_PURPOSES,
+          // 分组里带不带「哪一件事」：不带的话同一功能的第二件会排在第一件后面，前端据此不同时交两件。
+          cloudGenBySubject: true,
           // 这份代码认不认识用药和饮水提醒（metadata.amsgLifeReminder，见 lifeReminderFire.ts）。
           // 前端据此决定能不能开提醒；报的是这份代码有没有，不是版本号。
           lifeReminder: true,

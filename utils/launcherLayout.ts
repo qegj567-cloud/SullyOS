@@ -24,6 +24,7 @@ import {
     type WidgetSize,
 } from './launcherWidgetKinds';
 import { parseCustomAppWidgetKind } from './customApps/widgets';
+import { isInWidgetGallery } from './launcherWidgetGallery';
 
 export type { LauncherLayout, LauncherLayoutItem, LauncherOrientation };
 export { LAUNCHER_GRID };
@@ -826,7 +827,7 @@ export function addWidgetPatch(
         if (removed.includes(defaultId)) patch.launcherRemovedWidgets = removed.filter(id => id !== defaultId);
         if (Object.keys(patch).length) return { id: defaultId, patch };
     }
-    if (def.inGallery === false) return null;
+    if (!isInWidgetGallery(def)) return null;
     const instances = instancesOf(theme.launcherWidgetInstances);
     const id = newWidgetInstanceId(kind, [...Object.keys(instances), ...storedLayoutIds(theme.launcherLayouts)], random);
     return { id, patch: { launcherWidgetInstances: { ...instances, [id]: {} } } };

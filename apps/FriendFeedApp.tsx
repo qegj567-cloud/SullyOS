@@ -305,13 +305,19 @@ export default function FriendFeedApp({embedded = false, initialCharacterId, onB
         catch(e){if(alive.current)setError(e instanceof Error?e.message:'保存失败');}
         finally{saving.current=false;if(alive.current)setBusy(false);}
     };
+    const shownPost=(id:string)=>feed.posts.find(p=>p.id===id&&syncedPostEnabled(feed,p)&&(!settings.hideRealPosts||sourceFilter==='weibo'||!(p.synced||p.authorKind==='external')));
+    const shownPostRef=useRef(shownPost);shownPostRef.current=shownPost;
     const inbox=friendUserInbox(feed), unread=inbox.filter(row=>!row.notice.read).length;
     useEffect(()=>{
         if(embedded||!loaded)return;
         const receive=()=>{const target=consumeFriendInbox();if(!target)return;
+            const {postId,commentId}=target;
             panelHistory.current=[];
-            setProfileId('');setPostFilter('all');setError('');setReturnToPost('');setReturnToInbox(!!target.postId);
-            detailOriginProfile.current='';setPanel(target.postId?{kind:'detail',postId:target.postId,focusComment:target.commentId?{id:target.commentId}:undefined}:{kind:'inbox'});
+            setProfileId('');setPostFilter('all');setError('');setReturnToPost('');setReturnToInbox(!!commentId);setShowSetup(false);
+            detailOriginProfile.current='';
+            // 动态列表：指明要去的，或者要看的那条动态已经删了、不再显示
+            if(target.list||postId&&!shownPostRef.current(postId)){setPanel(undefined);if(scroller.current)scroller.current.scrollTop=0;return;}
+            setPanel(postId?{kind:'detail',postId,focusComment:commentId?{id:commentId}:undefined}:{kind:'inbox'});
         };
         const stop=subscribeFriendInboxOpen(receive);receive();return stop;
     },[embedded,loaded]);
@@ -359,7 +365,7 @@ export default function FriendFeedApp({embedded = false, initialCharacterId, onB
     };
     const removePost = (postId: string) => void confirmDelete('删除动态', '此动态及其评论将一并删除。', () => deleteFriendPost(postId));
     const removeComment = (postId: string, comment: {id: string; text: string; authorName: string}) => void confirmDelete('删除评论',
-        <>删除 {comment.authorName} 的此条评论？其他人的回复会保留。<span className="block mt-2 line-clamp-3 text-slate-400">「{comment.text}」</span></>,
+        <>将删除 {comment.authorName} 的这条评论，其他人的回复会保留。<span className="block mt-2 line-clamp-3 text-slate-400">「{comment.text}」</span></>,
         () => deleteFriendComment(postId, comment.id, comment.text));
     const commentPost=panel?.kind==='comment'?feed.posts.find(p=>p.id===panel.postId):undefined;
     const replyTarget=panel?.kind==='comment'?panel.replyTarget:undefined;
@@ -396,7 +402,7 @@ export default function FriendFeedApp({embedded = false, initialCharacterId, onB
                 onApi={()=>open({kind:'api'})} onCharacters={()=>openApp(AppID.Character)}
                 onPreferences={section=>{open({kind:'settings',section});setSettingsSection(section);}} onWeibo={weiboInPackage?()=>open({kind:'weibo'}):undefined} onDone={()=>void finishSetup()}/>}
             {panel?.kind==='inbox'?<FriendFeedInbox feed={feed} onOpen={(postId,commentId)=>open({kind:'detail',postId,focusComment:{id:commentId}})} onReadAll={ids=>{void markFriendInboxRead(ids).catch(e=>setError(e instanceof Error?e.message:'标记已读失败'));}}/>
-            : panel?.kind==='detail'?<FriendFeedPostDetail expanded={panel.expanded ?? collapsedThreads} onExpand={setThreadExpanded} onReadVisible={readVisibleComments} key={panel.postId} focusComment={panel.focusComment} post={feed.posts.find(p=>p.id===panel.postId&&syncedPostEnabled(feed,p)&&(!settings.hideRealPosts||sourceFilter==='weibo'||!(p.synced||p.authorKind==='external')))} characters={displayCharacters} user={displayUser}
+            : panel?.kind==='detail'?<FriendFeedPostDetail expanded={panel.expanded ?? collapsedThreads} onExpand={setThreadExpanded} onReadVisible={readVisibleComments} key={panel.postId} focusComment={panel.focusComment} post={shownPost(panel.postId)} characters={displayCharacters} user={displayUser}
                 onProfile={(id,accountId)=>{if(openRealProfile(id))return;setProfileReturnPost(panel.postId);setProfileId(accountProfile(id,accountId));setPanel(undefined);}} onComment={()=>open({kind:'comment',postId:panel.postId})}
                 onShare={()=>open({kind:'share',postId:panel.postId})}
                 onEdit={comment=>{open({kind:'edit-comment',postId:panel.postId,commentId:comment.id,original:comment.text,authorName:comment.authorName});setBody(comment.text);}}

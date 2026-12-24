@@ -26,11 +26,11 @@ interface ReaderTheme {
 }
 
 const READER_THEMES: ReaderTheme[] = [
-    { id: 'paper', name: '纸白', bg: '#e9e3d6', paper: '#f7f3ea', text: '#322d25', sub: '#8a7f6c', accent: '#a0673b', annBg: '#efe7d4' },
-    { id: 'sepia', name: '羊皮', bg: '#d8c6a3', paper: '#ece0c6', text: '#48381f', sub: '#917a52', accent: '#8a5a2b', annBg: '#e2d3b2' },
-    { id: 'green', name: '护眼', bg: '#bcd4bc', paper: '#d6e8d4', text: '#26331f', sub: '#5d7350', accent: '#3f6b3a', annBg: '#cadfc6' },
-    { id: 'night', name: '夜阅', bg: '#15161a', paper: '#1f2128', text: '#cfc9bd', sub: '#7d7869', accent: '#c0915a', annBg: '#262932' },
-    { id: 'ink', name: '墨黑', bg: '#0a0a0e', paper: '#131319', text: '#b9b4ab', sub: '#6f6a78', accent: '#8b9bff', annBg: '#1a1a24' },
+    { id: 'paper', name: '纸白', bg: '#e9e3d6', paper: '#f7f3ea', text: '#322d25', sub: '#6a6253', accent: '#a0673b', annBg: '#efe7d4' },
+    { id: 'sepia', name: '羊皮', bg: '#d8c6a3', paper: '#ece0c6', text: '#48381f', sub: '#5e4f35', accent: '#8a5a2b', annBg: '#e2d3b2' },
+    { id: 'green', name: '护眼', bg: '#bcd4bc', paper: '#d6e8d4', text: '#26331f', sub: '#495a3e', accent: '#3f6b3a', annBg: '#cadfc6' },
+    { id: 'night', name: '夜阅', bg: '#15161a', paper: '#1f2128', text: '#cfc9bd', sub: '#949083', accent: '#c0915a', annBg: '#262932' },
+    { id: 'ink', name: '墨黑', bg: '#0a0a0e', paper: '#131319', text: '#b9b4ab', sub: '#85818d', accent: '#8b9bff', annBg: '#1a1a24' },
 ];
 const FONT_SIZES = [13, 15, 17, 20];
 const READER_THEME_KEY = 'vr_reader_theme';
@@ -118,7 +118,7 @@ const AnnotationCard: React.FC<{
                     cancel();
                     onMenu(ann);
                 }}
-                className="shrink-0 -mr-1 -mt-0.5 rounded-md p-1 opacity-55 hover:opacity-100 active:opacity-100"
+                className="relative before:absolute before:-inset-2 before:content-[''] shrink-0 -mr-1 -mt-0.5 rounded-md p-1 opacity-55 hover:opacity-100 active:opacity-100"
                 style={{ color: theme.sub }}
             >
                 <DotsThree size={16} weight="bold" />
@@ -306,8 +306,8 @@ export const VRNovelReader: React.FC<{
         setMenuAnnotation(null);
         const author = nameOf(target.authorId) || target.authorName;
         const confirmed = await requestConfirm({
-            title: `删除 ${author} 的批注？`,
-            message: '书页中的该批注将被移除；若对应动态卡片仍在，卡片上的批注摘要也会同步移除。',
+            title: '删除此批注？',
+            message: `仅移除 ${author} 在此处的一条批注；若对应动态卡片仍在，卡片上该批注的摘要也会同步移除。`,
             confirmText: '删除',
             cancelText: '取消',
             variant: 'danger',
@@ -335,7 +335,7 @@ export const VRNovelReader: React.FC<{
                 >
                     <div className="w-full max-w-md p-3 text-white" style={{ paddingBottom: vrBottomPad('0.75rem') }} onClick={e => e.stopPropagation()}>
                         <div className="rounded-2xl overflow-hidden" style={{ background: 'linear-gradient(180deg,#1b1830,#120f22)', border: '1px solid rgba(255,255,255,.12)' }}>
-                            <div className="px-4 py-2.5 text-[11px] text-white/55 text-center border-b border-white/10 line-clamp-2 leading-snug">
+                            <div className="px-4 py-2.5 text-xs text-white/70 text-center border-b border-white/10 line-clamp-2 leading-snug">
                                 {nameOf(menuAnnotation.authorId) || menuAnnotation.authorName}：{stripLeakedAttrs(menuAnnotation.content)}
                             </div>
                             <button
@@ -370,7 +370,7 @@ export const VRNovelReader: React.FC<{
             )}
             {editingAnnotation && (
                 <div
-                    className="fixed inset-0 z-[330] flex items-center justify-center bg-black/60 p-5 short-kb:!p-2 backdrop-blur-sm"
+                    className="fixed inset-0 z-[330] flex items-center justify-center bg-black/60 p-5 short-kb:p-2 backdrop-blur-sm"
                     role="dialog"
                     aria-modal="true"
                     aria-label="编辑批注"
@@ -385,7 +385,7 @@ export const VRNovelReader: React.FC<{
                         <div className="text-[14px] font-semibold text-white">
                             编辑 {nameOf(editingAnnotation.authorId) || editingAnnotation.authorName} 的批注
                         </div>
-                        <p className="mt-1 text-[11px] text-white/50">保存后会同步更新对应动态卡片上的摘要。</p>
+                        <p className="mt-1 text-xs text-white/70">保存后会同步更新对应动态卡片上的摘要。</p>
                         <textarea
                             autoFocus
                             aria-label="批注内容"
@@ -423,20 +423,20 @@ export const VRNovelReader: React.FC<{
         <div className="sully-side-inset fixed inset-0 z-50 flex flex-col" style={{ background: theme.bg }}>
             {/* 浅色阅读主题要显式写 dark，才压得过彼方主顶栏上一直挂着的 light */}
             <div className="flex items-center gap-2 px-4 pb-2 shrink-0" data-statusbar-tone={theme.id === 'night' || theme.id === 'ink' ? 'light' : 'dark'} style={{ borderBottom: `1px solid ${theme.accent}22`, paddingTop: VR_TOP }}>
-                <button onClick={onClose} aria-label="关闭阅读器" className="p-1.5 -ml-1.5 rounded-full active:bg-black/5" style={{ color: theme.text }}><X size={20} weight="bold" /></button>
+                <button onClick={onClose} aria-label="关闭阅读器" className="relative before:absolute before:-inset-1 before:content-[''] p-1.5 -ml-1.5 rounded-full active:bg-black/5" style={{ color: theme.text }}><X size={20} weight="bold" /></button>
                 <div className="min-w-0 flex-1">
                     <div className="text-[14px] font-bold truncate" style={{ color: theme.text }}>{novel.title}</div>
-                    <div className="text-[10px]" style={{ color: theme.sub }}>
+                    <div className="text-[11px]" style={{ color: theme.sub }}>
                         {mode === 'page'
                             ? `第 ${page * PAGE_SIZE + 1}~${Math.min((page + 1) * PAGE_SIZE, total)} 段 / 共 ${total} 段`
                             : `读到第 ${topSeg + 1} 段 / 共 ${total} 段 · ${Math.round((topSeg / Math.max(1, total)) * 100)}%`}
                     </div>
                 </div>
-                <button onClick={() => setShowCtl(s => !s)} aria-label="阅读外观设置" className="p-1.5 rounded-full active:bg-black/5" style={{ color: theme.accent }}><Palette size={18} weight="bold" /></button>
+                <button onClick={() => setShowCtl(s => !s)} aria-label="阅读外观设置" className="relative before:absolute before:-inset-[5px] before:content-[''] p-1.5 rounded-full active:bg-black/5" style={{ color: theme.accent }}><Palette size={18} weight="bold" /></button>
             </div>
 
             {peek && (
-                <div className="sully-side-bleed px-4 py-1.5 shrink-0 text-[11px] text-center" style={{ background: `${theme.accent}1a`, color: theme.accent }}>
+                <div className="sully-side-bleed px-4 py-1.5 shrink-0 text-xs text-center" style={{ background: `${theme.accent}1a`, color: theme.text }}>
                     正在查看批注位置 · 不会改动你的书签
                 </div>
             )}
@@ -448,7 +448,7 @@ export const VRNovelReader: React.FC<{
                         <div className="flex gap-1.5 flex-1">
                             {READER_THEMES.map(t => (
                                 <button key={t.id} onClick={() => setThemeId(t.id)}
-                                    className="flex-1 h-8 rounded-lg flex items-center justify-center text-[10px] font-bold transition-all"
+                                    className="flex-1 h-8 rounded-lg flex items-center justify-center text-xs font-bold transition-all"
                                     style={{ background: t.paper, color: t.text, border: themeId === t.id ? `2px solid ${t.accent}` : `1px solid ${t.accent}33` }}>
                                     {t.name}
                                 </button>
@@ -469,21 +469,21 @@ export const VRNovelReader: React.FC<{
                         <div className="flex gap-1.5">
                             {(['page', 'scroll'] as const).map(m => (
                                 <button key={m} onClick={() => switchMode(m)}
-                                    className="px-2.5 h-7 rounded-lg text-[11px] font-bold transition-all"
+                                    className="px-2.5 h-7 shrink-0 whitespace-nowrap rounded-lg text-xs font-bold transition-all"
                                     style={{ background: mode === m ? theme.accent : 'transparent', color: mode === m ? theme.paper : theme.sub, border: `1px solid ${theme.accent}44` }}>
                                     {m === 'page' ? '翻页' : '滚动'}
                                 </button>
                             ))}
                         </div>
                     </div>
-                    <div className="text-[10px] leading-snug pt-0.5" style={{ color: theme.sub }}>书中的批注由角色阅读时留下；长按或点击批注右侧「···」可编辑或删除（暂不支持自行新建批注）。</div>
+                    <div className="text-xs leading-snug pt-0.5" style={{ color: theme.sub }}>书中的批注由角色阅读时留下；长按或点击批注右侧「···」可编辑或删除（暂不支持自行新建批注）。</div>
                 </div>
             )}
 
             <div ref={scrollRef} onScroll={mode === 'scroll' ? onScroll : undefined}
                 className="flex-1 overflow-y-auto vr-reader-scroll px-5 py-4" style={{ background: theme.bg, fontFamily: `'Noto Serif SC','Songti SC','Noto Serif','Georgia',serif` }}>
                 {mode === 'scroll' && winStart > 0 && (
-                    <div className="text-center text-[10px] mb-3" style={{ color: theme.sub }}>—— 上滑加载更早内容 ——</div>
+                    <div className="text-center text-xs mb-3" style={{ color: theme.sub }}>—— 上滑加载更早内容 ——</div>
                 )}
                 {renderSegs.map(seg => (
                     <SegBlock
@@ -501,15 +501,15 @@ export const VRNovelReader: React.FC<{
 
             {mode === 'page' ? (
                 <div className="sully-side-bleed flex items-center justify-between px-5 py-2.5 shrink-0" style={{ background: theme.paper, borderTop: `1px solid ${theme.accent}22`, paddingBottom: vrBottomPad('0.625rem') }}>
-                    <button disabled={page === 0} onClick={() => setPage(p => Math.max(0, p - 1))} className="text-[12px] disabled:opacity-30 font-semibold" style={{ color: theme.accent }}>‹ 上一页</button>
+                    <button disabled={page === 0} onClick={() => setPage(p => Math.max(0, p - 1))} className="relative before:absolute before:-inset-x-3 before:-inset-y-2.5 before:content-[''] text-[12px] disabled:opacity-30 font-semibold" style={{ color: theme.accent }}>‹ 上一页</button>
                     <span className="text-[11px]" style={{ color: theme.sub }}>{page + 1} / {totalPages}</span>
-                    <button disabled={page >= totalPages - 1} onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))} className="text-[12px] disabled:opacity-30 font-semibold" style={{ color: theme.accent }}>下一页 ›</button>
+                    <button disabled={page >= totalPages - 1} onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))} className="relative before:absolute before:-inset-x-3 before:-inset-y-2.5 before:content-[''] text-[12px] disabled:opacity-30 font-semibold" style={{ color: theme.accent }}>下一页 ›</button>
                 </div>
             ) : (
                 <div className="sully-side-bleed flex items-center justify-center gap-4 px-5 py-2 shrink-0" style={{ background: theme.paper, borderTop: `1px solid ${theme.accent}22`, paddingBottom: vrBottomPad('0.5rem') }}>
                     <button onClick={() => { setWinStart(0); setWinEnd(Math.min(total, 30)); setTopSeg(0); if (scrollRef.current) scrollRef.current.scrollTop = 0; }}
-                        className="text-[11px] font-semibold" style={{ color: theme.accent }}>↑ 从头</button>
-                    <span className="text-[10px]" style={{ color: theme.sub }}>滚动阅读 · 自动记录位置</span>
+                        className="relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] text-xs font-semibold" style={{ color: theme.accent }}>↑ 从头</button>
+                    <span className="text-xs" style={{ color: theme.sub }}>滚动阅读 · 自动记录位置</span>
                 </div>
             )}
             {overlays}

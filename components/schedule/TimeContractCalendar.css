@@ -7,7 +7,8 @@
     --selected-ink: #fdfaf3;
     --rule: #dfd7cb;
     --rule-frame: #c4d5e3;
-    --muted: #908077;
+    --muted: #6a5a52;
+    --accent-text: color-mix(in srgb, var(--accent) 60%, var(--ink));
     background: var(--page);
     color: var(--ink);
     border: 1px solid var(--rule);
@@ -42,7 +43,7 @@
     --accent: #b36b7e;
     --rule: #ebd6dc;
     --rule-frame: #e7c6d0;
-    --muted: #9c7c80;
+    --muted: #7a585b;
 }
 
 .time-contract-calendar[data-theme="minimal"] {
@@ -51,7 +52,7 @@
     --accent: #68869c;
     --rule: #e2ded6;
     --rule-frame: #cad6df;
-    --muted: #847d76;
+    --muted: #59534e;
 }
 
 .time-contract-calendar[data-dark="true"]:not([data-translucent="true"]) {
@@ -196,13 +197,15 @@
 }
 
 .contract-key button {
+    position: relative;
     padding: 2px 9px;
     border-radius: 999px;
     background: var(--today-bg);
-    color: var(--accent);
+    color: var(--ink);
     font-weight: 600;
-    font-size: 11px;
+    font-size: 12px;
 }
+.contract-key button::before { content: ""; position: absolute; inset: -6px -8px -10px; }
 
 .contract-agenda {
     padding: 12px 0 14px;
@@ -240,7 +243,7 @@
 .contract-record:hover { background: var(--today-bg); }
 
 .contract-entry-date {
-    color: var(--accent);
+    color: var(--accent-text);
     font: 600 12px/1.6 system-ui, sans-serif;
     font-variant-numeric: tabular-nums;
 }
@@ -261,7 +264,7 @@
     .contract-agenda { padding-block: 5px; }
     .contract-agenda-heading { padding-bottom: 3px; }
 }
-.contract-agenda-filter { display:flex; gap:2px; font-size:10px; }
+.contract-agenda-filter { display:flex; gap:2px; font-size:12px; }
 .contract-agenda-filter button { padding:5px 3px; }
-.contract-agenda-filter button[aria-pressed=true] { color:var(--accent); text-decoration:underline; text-underline-offset:3px; }
+.contract-agenda-filter button[aria-pressed=true] { color:var(--accent-text); text-decoration:underline; text-underline-offset:3px; }
 .contract-month-heading h2 small { font-size:11px; overflow-wrap:anywhere; }

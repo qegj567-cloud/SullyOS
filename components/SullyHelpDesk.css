@@ -98,7 +98,7 @@
 .s11-pending { justify-content: space-between; padding: 5px 10px; border-left: 3px solid #a38abb; background: #f6f2f9; }
 .s11-pending figure { display: flex; align-items: center; gap: 8px; }
 .s11-pending figure img { max-width: 45px; max-height: 45px; }
-.s11-pending button, .s11-stickers header button { flex: none; padding: 8px; }
+.s11-pending > button, .s11-stickers header button { flex: none; padding: 13px; margin: -5px -4px; }
 .s11-stickers { max-height: min(32vh, 250px); overflow-y: auto; padding: 6px 4px; border-bottom: 1px solid var(--line); font-size: 13px; }
 .s11-stickers header { justify-content: space-between; }
 .s11-stickers input { width: 100%; padding: 5px 8px; background: #f3f1f5; border-radius: 7px; }
@@ -106,7 +106,7 @@
 .s11-sticker-list button { min-width: 0; padding: 6px; }
 .s11-sticker-list img { width: 44px; height: 44px; object-fit: contain; margin: auto; }
 .s11-sticker-list span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
-.s11-disclosure { margin: 5px 4px 0; font-size: 10px; line-height: 1.4; color: var(--muted); }
+.s11-disclosure { margin: 5px 4px 0; font-size: 12px; line-height: 1.4; color: var(--muted); }
 @media (prefers-reduced-motion: no-preference) {
     .s11 button { transition: background-color .14s ease, transform .14s ease; }
     .s11 button:active:not(:disabled) { transform: translateY(1px); }

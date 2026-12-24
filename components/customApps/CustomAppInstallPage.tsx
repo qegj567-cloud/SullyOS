@@ -21,7 +21,7 @@ export const sectionTitle = 'mb-2 text-xs font-bold text-slate-500';
 export const rowButton = 'w-full flex items-center justify-between rounded-2xl bg-white border border-slate-100 px-4 py-3.5 text-sm text-slate-700 active:bg-slate-50';
 
 export const UnreviewedBadge = () => (
-  <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">未经审核</span>
+  <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-700">未经审核</span>
 );
 
 /** 名字、作者、版本，安装页和详情页的头部。详情页传 onIconClick：点图标就是换图标；note 放在作者那行下面。 */
@@ -111,7 +111,7 @@ const CustomAppInstallPage: React.FC<{ pkg: CustomAppPackage; origin: CustomAppI
         {!reviewed && <p className="px-1 text-xs text-slate-500">此 App 未经审核。</p>}
         <Description text={manifest.description} />
         <section className={card}>
-          <h2 className={sectionTitle}>所需权限</h2>
+          <h2 className={sectionTitle}>申请的权限</h2>
           <CustomAppPermissions permissions={manifest.permissions} requiredPermissions={manifest.requiredPermissions} modelPurposes={manifest.modelPurposes} writePurposes={manifest.writePurposes} imageUrls={manifest.imageUrls} requests={manifest.requests} secrets={manifest.secrets} shortcuts={manifest.shortcuts} />
         </section>
         {!!manifest.widgets?.length && (

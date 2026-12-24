@@ -206,7 +206,7 @@ const WhiteDayPopup: React.FC<WhiteDayPopupProps> = ({ onView, onDismiss, onChec
     return (
         <div className="fixed inset-0 z-[9998] flex items-center justify-center p-5 animate-fade-in">
             <div className="absolute inset-0 bg-black/50 backdrop-blur-md" />
-            <div className="relative w-full max-w-sm bg-white/95 backdrop-blur-xl rounded-[2.5rem] shadow-2xl border border-amber-200/50 overflow-hidden animate-slide-up short:!max-h-full short:!overflow-y-auto">
+            <div className="relative w-full max-w-sm bg-white/95 backdrop-blur-xl rounded-[2.5rem] shadow-2xl border border-amber-200/50 overflow-hidden animate-slide-up short:max-h-full short:overflow-y-auto">
                 {/* 装饰性背景 */}
                 <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-bl from-amber-100/60 to-transparent rounded-bl-full pointer-events-none" />
                 <div className="absolute bottom-0 left-0 w-24 h-24 bg-gradient-to-tr from-orange-50/40 to-transparent rounded-tr-full pointer-events-none" />
@@ -340,7 +340,7 @@ const SpriteDialogBox: React.FC<SpriteDialogBoxProps> = ({
             {/* 立绘调整按钮（没立绘时隐藏，避免调整一个看不见的东西） */}
             {onSpriteConfigChange && hasSprite && (
                 <button
-                    className="absolute top-5 right-4 z-30 w-8 h-8 flex items-center justify-center rounded-full bg-white/10 border border-white/20 control-zone"
+                    className="before:absolute before:-inset-[5px] before:content-[''] absolute top-5 right-4 z-30 w-8 h-8 flex items-center justify-center rounded-full bg-white/10 border border-white/20 control-zone"
                     onClick={(e) => { e.stopPropagation(); setShowSettings(s => !s); }}
                 >
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 text-white/60">
@@ -356,7 +356,7 @@ const SpriteDialogBox: React.FC<SpriteDialogBoxProps> = ({
                     <div className="bg-black/70 backdrop-blur-xl rounded-2xl border border-white/15 p-4 w-52 shadow-2xl">
                         <div className="flex items-center justify-between mb-3">
                             <span className="text-[11px] font-bold text-white/80">立绘调整</span>
-                            <button onClick={(e) => { e.stopPropagation(); onSaveSpriteConfig?.(); setShowSettings(false); }} className="text-[10px] text-amber-400 font-bold">完成</button>
+                            <button onClick={(e) => { e.stopPropagation(); onSaveSpriteConfig?.(); setShowSettings(false); }} className="relative before:absolute before:-inset-x-3 before:-inset-y-2.5 before:content-[''] text-xs text-amber-400 font-bold">完成</button>
                         </div>
                         <div className="space-y-3">
                             <div>
@@ -380,7 +380,7 @@ const SpriteDialogBox: React.FC<SpriteDialogBoxProps> = ({
                                 </div>
                                 <input type="range" min="-50" max="50" step="1" value={spriteY} onChange={(e) => onSpriteConfigChange(spriteScale, spriteX, parseInt(e.target.value))} className="w-full h-1 bg-white/20 rounded-full appearance-none cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-amber-400" />
                             </div>
-                            <button onClick={(e) => { e.stopPropagation(); onSpriteConfigChange(1, 0, 0); }} className="w-full text-[10px] text-white/40 py-1.5">重置默认</button>
+                            <button onClick={(e) => { e.stopPropagation(); onSpriteConfigChange(1, 0, 0); }} className="w-full text-xs text-white/60 py-1.5">重置默认</button>
                         </div>
                     </div>
                 </div>
@@ -1707,7 +1707,7 @@ ${answerSummary}
                             </div>
                             <button
                                 onClick={() => setCustomImage(null)}
-                                className="mt-2 text-xs text-red-400/80 underline"
+                                className="relative before:absolute before:-inset-x-3 before:-top-2 before:-bottom-4 before:content-[''] mt-2 text-xs text-red-600 underline"
                             >
                                 移除图片
                             </button>
@@ -1756,7 +1756,7 @@ ${answerSummary}
                     <button
                         onClick={generateComment}
                         disabled={commentRun.running}
-                        className="w-full py-2.5 rounded-2xl border border-rose-200 text-rose-500 text-xs bg-white active:bg-rose-50 disabled:opacity-60"
+                        className="w-full py-2.5 rounded-2xl border border-rose-200 text-rose-600 text-xs bg-white active:bg-rose-50 disabled:opacity-60"
                     >
                         听听 {char?.name} 怎么评价这块巧克力 👀
                     </button>
@@ -1896,13 +1896,13 @@ ${answerSummary}
                         </button>
                         <button
                             onClick={() => void confirmRestartQuiz()}
-                            className="w-full py-2.5 rounded-2xl text-amber-500 text-xs border border-amber-200 bg-white active:bg-amber-50"
+                            className="w-full py-2.5 rounded-2xl text-amber-700 text-xs border border-amber-200 bg-white active:bg-amber-50"
                         >
                             重新答题（换一套题目）
                         </button>
                         <button
                             onClick={onClose}
-                            className="text-xs text-amber-400 text-center py-2"
+                            className="relative before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] text-xs text-amber-700 text-center py-2"
                         >
                             我会永远在意你
                         </button>
@@ -2055,7 +2055,7 @@ ${answerSummary}
                         </button>
                         <button
                             onClick={() => void confirmRestartQuiz()}
-                            className="w-full py-2.5 rounded-2xl text-amber-500 text-xs border border-amber-200 bg-white active:bg-amber-50"
+                            className="w-full py-2.5 rounded-2xl text-amber-700 text-xs border border-amber-200 bg-white active:bg-amber-50"
                         >
                             重新答题（换一套题目）
                         </button>

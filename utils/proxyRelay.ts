@@ -6,7 +6,8 @@
  * 开关和令牌在「设置 → 大陆连接优化」，设计见 docs/amsg2-relay.md「其他联网功能」。
  */
 import { ActiveMsgStore } from './activeMsgStore';
-import { isRelayActive, relayProxyUrl, type RelayProxyFeature } from './amsgRelay';
+import { isRelayActive, relayProxyUrl } from './amsgRelay';
+import type { RelayProxyFeature } from './relayFeatures';
 import { DEFAULT_PROXY_WORKER } from './proxyWorker';
 import { noteProxyRoute, type RelayFailureReason } from './proxyRelayAnalytics';
 

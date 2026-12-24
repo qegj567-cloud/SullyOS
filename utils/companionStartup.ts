@@ -322,6 +322,6 @@ export const requestCompanionStartupDraft = async (options: {
     purpose: '生成开机自启台词与演出',
   });
   const parsed = parseCompanionStartupResponse(data, modelActions);
-  if (!parsed) throw new Error('主模型未返回可用的开机台词；请缩短提示后重试');
+  if (!parsed) throw new Error(`主模型未返回可用的开机台词，请${hint.trim() ? '缩短提示后' : ''}重试`);
   return parsed;
 };

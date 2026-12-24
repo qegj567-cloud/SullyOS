@@ -4,7 +4,7 @@ import { MIRRORED_KEYS, healLocalStorageMirror, snapshotLocalStorageMirror } fro
 import { healAllMemoryPalaceHighWaterMarks, setReliableMemoryPalaceHighWaterMark } from './memoryPalace/highWaterMark';
 
 // localStorage 镜像：模拟"浏览器清了 localStorage 但 IndexedDB 幸存"的用户现场
-// （主题回初始 / 盲盒收藏册清空 / API 配置丢失导致「更新今日房间」无反应）。
+// （主题回初始 / 盲盒收藏册清空 / API 配置丢失导致「更新这一天」无反应）。
 describe('localStorage IndexedDB 镜像 (lsMirror)', () => {
     beforeEach(async () => {
         localStorage.clear();

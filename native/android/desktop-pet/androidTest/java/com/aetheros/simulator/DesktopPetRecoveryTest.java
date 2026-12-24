@@ -437,7 +437,7 @@ public class DesktopPetRecoveryTest {
                 assertTrue(pet.performLongClick());
                 assertTrue(menuText(popup(pet),"点心铺").performClick());
                 assertTrue(menuText(popup(pet),"口袋饼干 · 免费").performClick());
-                assertNotNull(menuText(popup(pet),"正在投喂点心，不会重复投喂。"));
+                assertNotNull(menuText(popup(pet),"点心还在送，只会喂一次。"));
                 JSONObject claim = DesktopPetService.claim("test-session","test-ticket");
                 assertEquals("feed",claim.optString("kind"));
                 assertTrue(claim.optLong("expiresAt")>System.currentTimeMillis());

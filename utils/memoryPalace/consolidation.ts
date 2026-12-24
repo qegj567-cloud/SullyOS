@@ -125,7 +125,7 @@ export async function runConsolidation(
             node.room = 'bedroom';
             await MemoryNodeDB.save(node);
             result.promoted.push(node.id);
-            console.log(`⬆️ [Consolidation] Promoted to bedroom: "${node.content.slice(0, 30)}..."`);
+            console.log(`⬆️ [Consolidation] Promoted to bedroom: ${node.id}`);
         }
     }
 
@@ -149,7 +149,7 @@ export async function runConsolidation(
                 node.room = 'attic';
                 await MemoryNodeDB.save(node);
                 result.evicted.push(node.id);
-                console.log(`📦 [Consolidation] Evicted to attic: "${node.content.slice(0, 30)}..."`);
+                console.log(`📦 [Consolidation] Evicted to attic: ${node.id}`);
             }
         }
     }

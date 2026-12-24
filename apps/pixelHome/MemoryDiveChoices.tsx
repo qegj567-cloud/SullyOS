@@ -42,7 +42,7 @@ const MemoryDiveChoices: React.FC<Props> = ({ choices, visible, disabled, onPick
               <span className="text-amber-400 mr-2">▸</span>
               {choice.text}
               {choice.action && (
-                <span className="ml-2 text-[9px] text-slate-500">
+                <span className="ml-2 text-[11px] text-slate-400">
                   ({labelForAction(choice.action)})
                 </span>
               )}

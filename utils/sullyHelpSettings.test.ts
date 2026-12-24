@@ -9,7 +9,7 @@ vi.mock('./activeMsgStore', async importOriginal => {
     return { ...actual, ActiveMsgStore: { ...actual.ActiveMsgStore, getGlobalConfig: vi.fn(async () => null) } };
 });
 const ios = vi.hoisted(() => ({ on: false, store: false }));
-vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return ios.on; }, packageHas: (feature: string) => !ios.on || (feature === 'customApps' && !ios.store) }));
+vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return ios.on; }, get IS_PACKAGED_APP() { return ios.on; }, packageHas: (feature: string) => !ios.on || (feature === 'customApps' && !ios.store) }));
 const installed = vi.hoisted(() => ({ snapshot: { apps: [] as unknown[], loaded: false } }));
 vi.mock('./customApps/installed', () => ({ getInstalledCustomAppsSnapshot: () => installed.snapshot }));
 
@@ -133,6 +133,20 @@ it('Live2D 校准答疑只读取数量，模型作者的分组和部件名称留
         已归纳分组数: 1, 已分配部件数: 1, 手画区域数: 0,
     } } });
     expect(JSON.stringify(summary)).not.toContain('PRIVATE');
+});
+
+it('自动记忆整理因问不到后台停住时写进摘要，只写到停住的角色；开着分步维护时不写', async () => {
+    const { CLOUD_GEN_STALLED_MS, putCloudGenJob } = await import('./cloudGen/registry');
+    const read = async (id: string, config = base) => {
+        const result = await readHelpDeskSettings(config, { id } as any) as any;
+        return [result.全局记忆服务.有角色因无法连接后台而暂停自动整理, result.指定角色设置.因无法连接后台而暂停自动整理];
+    };
+    expect(await read('a')).toEqual([false, false]);
+    const at = Date.now() - CLOUD_GEN_STALLED_MS;
+    putCloudGenJob({ jobId: 'j', purpose: 'memory-extract', charId: 'a', charName: '小明', uuid: 'u', submittedAt: at, snapshotAt: at, status: 'running', notify: false, context: null, unreachableSince: at });
+    expect(await read('a')).toEqual([true, true]);
+    expect(await read('b')).toEqual([true, false]);
+    expect(await read('a', { ...base, memoryPalaceConfig: { ...base.memoryPalaceConfig, manualMaintenance: true } })).toEqual([false, false]);
 });
 
 it('云端生成的每一行开关都在摘要里，记忆整理只有开关一项', async () => {

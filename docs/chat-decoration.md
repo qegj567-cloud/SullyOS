@@ -136,7 +136,24 @@ CSS 编辑器的旧预设及分享格式不迁移。CSS 分类保留 body portal
 
 `ChatDecorationSample.tsx` 通过 React 静态渲染复用真实 MessageItem，不挂载副作用或事件处理，不读取聊天 DB，不发送消息、不生成语音、不执行支付和跳转。`BeautyPresetPreview` 将样例与作者 CSS 放入 Shadow DOM；个性装扮、白框编辑器和协同作品预览共用。缩略图只渲染首个相关场景，切换作品时不可沿用不受支持的场景。心象外观目录从 MessageItem 提取，避免再复制预设颜色。
 
-基础工具类单独编译为 `components/chat/chatPreview.generated.css`，不依赖浏览器 CDN Tailwind 是否扫描过某条真实消息，也不复制当前角色的自定义 CSS。命令 `pnpm build:chat-preview`；`pnpm dev` 和 `pnpm build` 自动先生成。新增布局类后需重新生成，不手改生成文件。
+基础工具类单独编译为 `components/chat/chatPreview.generated.css`，不依赖浏览器 CDN Tailwind 是否扫描过某条真实消息，也不复制当前角色的自定义 CSS。命令 `pnpm build:chat-preview`；`pnpm dev` 和 `pnpm build` 自动先生成。新增布局类后需重新生成，不手改生成文件。同一条命令还生成真实聊天用的 `chatRuntime.generated.css`，见下一节。
+
+### 样式的先后
+
+真实聊天里，一个元素上的样式按下面的顺序叠加，优先级相同时后面的盖过前面的：
+
+1. **预编译工具类**（`components/chat/chatRuntime.generated.css`）：由 `components/chat/ChatRuntimeStyle.tsx` 装到 `<head>` 最前面，装一次后留着。它和第 3 项是同一批类名，只负责聊天第一次渲染时就有正确的布局，不用等浏览器编译；编译完成后以第 3 项为准。
+2. `index.html` 里的公共规则和入口 CSS。
+3. **页面 Tailwind** 在浏览器里生成的工具类，含 `short:`、`sm:` 等变体。同一元素上有两个同类的类（如 `w-2 w-5`）时，两份工具类都按类名排序，结果一致。
+4. 按需加载的组件 CSS（`components/chat/*.css` 等）。
+5. `ChatRuntimeStyle` 写在聊天节点里的三段：提示条兼容（`ChatNoticeCompat.css`）、左右让位（`chatSideInset.css`）、横屏收紧（`chatShort.css`）。它们要改掉工具类的结果，又要让作者的 CSS 盖得过，所以在页面样式之后、作品之前。
+6. **作者的 CSS**：布局微调、心象、白框、气泡、头像框，最后是守护样式。
+
+预编译工具类不放进聊天节点里：那样它排在第 3、4 项之后，叠在聊天上的弹窗、协同窗口里写的响应式类和组件 CSS 会被同名的普通类盖掉。第 5 项里也不放工具类。组件 CSS 里给卡片、面板兜底的规则写成 `:where(…)`，不和元素自己的工具类比先后（例：`ChatCardSurface.css` 的 `max-width`）。
+
+没有用 CSS 层叠层（`@layer`）：层里的规则输给所有不在层里的规则，包括页面 Tailwind 自带的基础重置，第一次渲染时工具类会被重置盖掉。
+
+`utils/chatRuntimeStyle.test.ts` 检查第 1 项的位置，以及第 5 项里没有放工具类。
 
 HTML 卡片仍在独立 iframe 沙盒中；白框控制其外层和排版，不越过沙盒修改 HTML 内容。预览头部/输入栏是有同名钩子的示例外壳，卡片内容复用真实渲染器。
 
@@ -349,7 +366,7 @@ HTML 卡片仍在独立 iframe 沙盒中；白框控制其外层和排版，不�
 
 ### 剧情放映厅的阅读美化
 
-制作器在 `.meeting-reading` 下展示角色摘要 `.meeting-story-summary`、底栏 `.meeting-story-footer`、备注 `.meeting-story-note`、输入框容器 `.meeting-story-composer` 和输入文字 `.meeting-story-input`。统一底色时在根上设置 `--meeting-paper`，卡片和底栏默认跟随纸色。用 `--meeting-story-bar`、`--meeting-story-card`、`--meeting-story-line` 单独调整底色或边线，标签、说明与输入字号分别用 `--meeting-story-label-size`、`--meeting-story-meta-size`、`--meeting-story-input-size`。在单个容器上重设变量即可局部覆盖。校验、预览与安装沿用剧情美化包格式。
+制作器在 `.meeting-reading` 下展示角色摘要 `.meeting-story-summary`、底栏 `.meeting-story-footer`、备注 `.meeting-story-note`、输入框容器 `.meeting-story-composer` 和输入文字 `.meeting-story-input`。统一底色时在根上设置 `--meeting-paper`，卡片和底栏默认跟随纸色。用 `--meeting-story-bar`、`--meeting-story-card`、`--meeting-story-line` 单独调整底色或边线，标签、说明与输入字号分别用 `--meeting-story-label-size`（默认 12px）、`--meeting-story-meta-size`（默认 11px）、`--meeting-story-input-size`（默认 14px）。默认值统一写在 `utils/meetingAppearance.ts`，套不套美化都用同一份，元素上不写字号类；11px 是横屏 36px 高的摘要行里两行文字刚好放下的大小。在单个容器上重设变量即可局部覆盖。校验、预览与安装沿用剧情美化包格式。
 
 ## 横屏的左右让位
 

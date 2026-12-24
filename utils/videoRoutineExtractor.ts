@@ -2,6 +2,7 @@ import type { APIConfig, WorkoutMove, WorkoutRoutine } from '../types';
 import { migrateDataUrlToRef } from './blobRef';
 import { throwIfAborted } from './abortSignal';
 import { callLifeAiCompletion, extractLooseJson } from './lifeAiParser';
+import { HOST } from './platformWording';
 
 const makeRoutineId = () => `routine-${Date.now()}-${Math.floor(Math.random() * 1e4)}`;
 const makeMoveId = (idx: number) => `move-${Date.now()}-${idx}-${Math.floor(Math.random() * 1e3)}`;
@@ -116,7 +117,7 @@ function seekVideoFrame(video: HTMLVideoElement, timeSec: number): Promise<void>
             resolve();
         }, 2500);
         const onSeeked = () => { cleanup(); resolve(); };
-        const onError = () => { cleanup(); reject(new Error('视频抽帧解码失败，请确认浏览器支持该视频格式（推荐 MP4）')); };
+        const onError = () => { cleanup(); reject(new Error(`视频抽帧解码失败，请确认${HOST}支持该视频格式（推荐 MP4）`)); };
         const cleanup = () => {
             window.clearTimeout(timer);
             video.removeEventListener('seeked', onSeeked);
@@ -148,7 +149,7 @@ function loadOffscreenVideo(objectUrl: string): Promise<HTMLVideoElement> {
         };
         const onError = () => {
             cleanup();
-            reject(new Error('浏览器无法解码此视频文件（如 HEVC 编码），可改用标准 MP4 或直接粘贴动作文字'));
+            reject(new Error(`${HOST}无法解码此视频文件（如 HEVC 编码），可改用标准 MP4 或直接粘贴动作文字`));
         };
         const cleanup = () => {
             window.clearTimeout(timer);
@@ -220,7 +221,7 @@ export async function extractWorkoutRoutineFromVideo(opts: {
             canvas.width = cols * tileW;
             canvas.height = rows * tileH;
             const ctx = canvas.getContext('2d');
-            if (!ctx) throw new Error('浏览器画布初始化失败');
+            if (!ctx) throw new Error(`${HOST}画布初始化失败`);
             ctx.fillStyle = '#1e1b18';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { trackEvent } from '../../utils/analytics';
+import { tapArea } from './tapArea';
 
 /**
  * 麦当劳 MCP 工具结果卡片
@@ -157,22 +158,23 @@ const MenuItemRow: React.FC<MenuItemRowProps> = ({ item, qty, onAdd, onSub, onCa
                                 onClick={onCandidate}
                                 title="询问角色对此商品的看法"
                                 className="px-1.5 py-0.5 rounded-md bg-white border border-yellow-300 text-yellow-700 text-[10px] font-bold active:scale-95 transition-transform sully-chat-card-action"
-                            >💭 问 ta</button>
+                            >{tapArea('-ml-3 -mr-[52px] w-16 min-w-16', 'h-[41px] -mt-[19px] -mb-[22px]')}💭 问 ta</button>
                         )}
                         {showStepper && (
-                            <div className="flex items-center bg-white border border-yellow-300 rounded-md overflow-hidden">
+                            <div className="flex items-center bg-white border border-yellow-300 rounded-md">
+                                {/* z-[1]：减号的点按范围盖住右侧数字的一角，否则会被数字挡住 */}
                                 <button
                                     type="button"
                                     onClick={onSub}
                                     disabled={q <= 0}
-                                    className={`w-6 h-6 flex items-center justify-center text-[14px] font-bold ${q <= 0 ? 'text-slate-300' : 'text-yellow-700 active:bg-yellow-100'} sully-chat-card-action`}
-                                >−</button>
+                                    className={`z-[1] w-6 h-6 rounded-l-[5px] flex items-center justify-center text-[14px] font-bold ${q <= 0 ? 'text-slate-300' : 'text-yellow-700 active:bg-yellow-100'} sully-chat-card-action`}
+                                >−{tapArea('-ml-[21px] -mr-[17px] w-[38px] min-w-[38px]')}</button>
                                 <span className="min-w-[20px] text-center text-[11px] font-bold text-slate-700 sully-chat-card-value">{q}</span>
                                 <button
                                     type="button"
                                     onClick={onAdd}
-                                    className="w-6 h-6 flex items-center justify-center text-[14px] font-bold text-yellow-700 active:bg-yellow-100 sully-chat-card-action"
-                                >+</button>
+                                    className="w-6 h-6 rounded-r-[5px] flex items-center justify-center text-[14px] font-bold text-yellow-700 active:bg-yellow-100 sully-chat-card-action"
+                                >+{tapArea('-ml-[26px] -mr-[18px] w-11 min-w-11')}</button>
                             </div>
                         )}
                     </div>
@@ -323,7 +325,7 @@ const MenuList: React.FC<{ items: any[]; pageSize?: number; onSendCart?: (items:
                             disabled={safePage === 0}
                             onClick={() => setPage(p => Math.max(0, p - 1))}
                             className={`w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold transition ${safePage === 0 ? 'text-slate-300' : 'text-yellow-700 active:bg-yellow-200/60 active:scale-90'} sully-chat-card-action`}
-                        >‹</button>
+                        >‹{tapArea('-ml-[25px] -mr-[19px] w-11 min-w-11')}</button>
                         <div className="text-[11px] text-yellow-800 font-bold sully-chat-card-value">
                             第 {safePage + 1} / {totalPages} 页
                             <span className="text-[9px] text-yellow-700/60 font-normal ml-1.5">（共 {items.length} 项）</span>
@@ -333,7 +335,7 @@ const MenuList: React.FC<{ items: any[]; pageSize?: number; onSendCart?: (items:
                             disabled={safePage >= totalPages - 1}
                             onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))}
                             className={`w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold transition ${safePage >= totalPages - 1 ? 'text-slate-300' : 'text-yellow-700 active:bg-yellow-200/60 active:scale-90'} sully-chat-card-action`}
-                        >›</button>
+                        >›{tapArea('-ml-[25px] -mr-[19px] w-11 min-w-11')}</button>
                     </div>
                 )}
             </div>
@@ -347,7 +349,7 @@ const MenuList: React.FC<{ items: any[]; pageSize?: number; onSendCart?: (items:
                         type="button"
                         onClick={() => { setSelected({}); trackEvent('清空麦当劳购物车'); }}
                         className="text-[10px] text-yellow-700 px-2 py-1.5 active:scale-95 sully-chat-card-action"
-                    >清空</button>
+                    >{tapArea('-ml-3 -mr-8 w-11 min-w-11')}清空</button>
                     <button
                         type="button"
                         onClick={handleSend}
@@ -507,7 +509,7 @@ const TextResultCard: React.FC<{ text: string; toolName: string }> = ({ text, to
             <pre className={`text-[10px] text-slate-700 leading-snug font-mono whitespace-pre-wrap break-all ${expanded ? '' : 'max-h-40 overflow-hidden'} sully-chat-card-desc`}>{expanded ? text : preview}</pre>
             {isLong && (
                 <button onClick={() => setExpanded(v => !v)} className="mt-1 text-[10px] text-yellow-700 active:scale-95 sully-chat-card-action">
-                    {expanded ? '▲ 收起' : '▼ 展开全部'}
+                    {tapArea('-ml-2.5 -mr-[62px] w-[72px] min-w-[72px]')}{expanded ? '▲ 收起' : '▼ 展开全部'}
                 </button>
             )}
         </div>
@@ -621,7 +623,7 @@ const UnrecognizedDiag: React.FC<{ data: any; rawText?: string; toolName: string
             {fullJson && (
                 <div className="flex items-center border-t border-orange-200/60">
                     <button onClick={() => setExpanded(v => !v)} className="flex-1 text-left px-2 py-1 text-[10px] text-orange-600 active:scale-[0.99]">
-                        {expanded ? '▼ 收起原始' : '▶ 展开原始 JSON'}
+                        {tapArea('-mr-[100%] w-full min-w-full')}{expanded ? '▼ 收起原始' : '▶ 展开原始 JSON'}
                     </button>
                     <button
                         onClick={handleCopy}
@@ -629,7 +631,7 @@ const UnrecognizedDiag: React.FC<{ data: any; rawText?: string; toolName: string
                             copyState === 'ok' ? 'text-emerald-600' : copyState === 'err' ? 'text-red-500' : 'text-orange-600'
                         }`}
                     >
-                        {copyState === 'ok' ? '✓ 已复制' : copyState === 'err' ? '× 失败' : '📋 复制'}
+                        {tapArea('-ml-2.5 -mr-[54px] w-16 min-w-16')}{copyState === 'ok' ? '✓ 已复制' : copyState === 'err' ? '× 失败' : '📋 复制'}
                     </button>
                 </div>
             )}
@@ -666,7 +668,7 @@ const McdCard: React.FC<McdCardProps> = ({ toolName, args, result, error, rawTex
                     <span className="text-lg sully-chat-card-icon">💭</span>
                     <div className="flex-1 min-w-0">
                         <div className="text-[11px] font-bold text-yellow-900 sully-chat-card-label">麦当劳</div>
-                        <div className="text-[9px] text-yellow-900/70 sully-chat-card-title">征求意见</div>
+                        <div className="text-[9px] text-yellow-900/70 sully-chat-card-title">想问问你的意见</div>
                     </div>
                 </div>
                 <div className="p-3 flex items-center gap-2 sully-chat-card-body">
@@ -735,7 +737,7 @@ const McdCard: React.FC<McdCardProps> = ({ toolName, args, result, error, rawTex
                         <div className="text-[11px] text-red-600 leading-relaxed whitespace-pre-wrap sully-chat-card-note">{error}</div>
                         {args && Object.keys(args).length > 0 && (
                             <details className="bg-red-50/60 border border-red-200 rounded-lg">
-                                <summary className="text-[10px] text-red-700 px-2 py-1 cursor-pointer font-bold">▶ 模型本次传入的参数</summary>
+                                <summary className="text-[10px] text-red-700 px-2 py-1 cursor-pointer font-bold">{tapArea('-mr-40 w-40 min-w-40')}▶ 模型本次传入的参数</summary>
                                 <pre className="text-[10px] text-slate-700 px-2 pb-2 overflow-auto max-h-48 leading-tight whitespace-pre-wrap break-all font-mono">{(() => { try { return JSON.stringify(args, null, 2); } catch { return String(args); } })()}</pre>
                             </details>
                         )}
@@ -767,7 +769,7 @@ const McdCard: React.FC<McdCardProps> = ({ toolName, args, result, error, rawTex
                 )}
                 {!isError && args && Object.keys(args).length > 0 && (
                     <details className="text-[9px] text-slate-400 font-mono">
-                        <summary className="cursor-pointer truncate select-none active:text-yellow-700">
+                        <summary className="-my-2.5 cursor-pointer truncate select-none py-2.5 active:text-yellow-700">
                             参数: {Object.keys(args).join(', ')}
                         </summary>
                         <pre className="text-[10px] text-slate-600 mt-1 px-1 py-1 bg-slate-50/80 rounded overflow-auto max-h-40 whitespace-pre-wrap break-all">{(() => { try { return JSON.stringify(args, null, 2); } catch { return String(args); } })()}</pre>

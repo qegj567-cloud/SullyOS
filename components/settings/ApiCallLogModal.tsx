@@ -25,7 +25,7 @@ import type {
 import { trackEvent } from '../../utils/analytics';
 import { outputLimitTruncatedNote } from '../../utils/outputLimit';
 import { shareOrDownloadFile } from '../../utils/shareExport';
-import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
+import { IS_PACKAGED_APP, packageHas } from '../../utils/iosPackage';
 import { CaretRight, Check, Clock, Cloud, Hourglass, Minus, X } from '@phosphor-icons/react';
 import Switch from '../os/Switch';
 
@@ -173,11 +173,11 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
             <div className="mb-3 rounded-2xl border border-primary/10 bg-primary/5 px-4 py-3">
                 <div className="flex items-start justify-between gap-2">
                     <p className="text-xs text-slate-500 leading-relaxed">
-                        仅保留最近 <span className="font-semibold text-slate-700">5 天</span>的调用，超期自动删除。记录保存在{IS_IOS_PACKAGE ? '此设备上' : '你的本地浏览器中'}，不上传。
+                        仅保留最近 <span className="font-semibold text-slate-700">5 天</span>的调用，超期自动删除。记录保存在{IS_PACKAGED_APP ? '此设备上' : '你的本地浏览器中'}，不上传。
                     </p>
                     <button
                         onClick={() => setShowHelp(v => !v)}
-                        className={`shrink-0 w-6 h-6 rounded-full text-xs font-bold leading-none flex items-center justify-center transition-colors ${
+                        className={`relative before:absolute before:-inset-2 before:content-[''] shrink-0 w-6 h-6 rounded-full text-xs font-bold leading-none flex items-center justify-center transition-colors ${
                             showHelp ? 'bg-primary-fill text-on-primary' : 'bg-white text-slate-500 ring-1 ring-inset ring-slate-200'
                         }`}
                         aria-label="字段说明"
@@ -222,7 +222,7 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
                     <div className="pt-2 border-t border-amber-200/60 space-y-2">
                         <p className="font-bold text-slate-700">带「云端」标记的记录</p>
                         <p>
-                            开启主动消息 2.0 后，<span className="font-semibold">即时对话、云端情绪评估、定时主动消息（含模型判定不发但实际消耗了额度的轮次）、后台门牌整理与主动消息诊断测试</span>均由你自己的 Worker 在云端发起。发送后即可关闭页面，完成后结果与用量会一并同步至此处。此类调用与本地直连有以下不同：
+                            开启主动消息 2.0 后，<span className="font-semibold">即时对话、云端情绪评估、定时主动消息（含模型判定不发但实际消耗了额度的轮次）、云端生成（日程、人格模拟、梦境、见面、哔哔、查手机、记忆整理）与主动消息诊断测试</span>均由你自己的 Worker 在云端发起。发送后即可关闭页面，完成后结果与用量会一并同步至此处。此类调用与本地直连有以下不同：
                         </p>
                         <p>
                             <span className="font-semibold">「生成中」</span>：云端已接收任务，尚未返回结果。收到结果后才会变为成功。
@@ -234,7 +234,7 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
                             <span className="font-semibold text-amber-700">「用量不完整」</span>：部分请求没有返回用量，或旧版 Worker 只回传了末次请求，已知数字不能当作完整账单。旧记录没有逐次明细，不能事后拆分。
                         </p>
                         <p>
-                            <span className="font-semibold">「已顶替」</span>：收到回复前你又发送了消息，云端将两条合并为一次回复，本轮不再单独等待回复。
+                            <span className="font-semibold">「已顶替」</span>：收到回复前你又发送了消息，云端将两条合并为一次回复，本轮不再单独等待回复。云端生成被停止或取消、未能开始而改在本机生成时，也显示为此项。
                         </p>
                     </div>
                 </div>
@@ -252,7 +252,7 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
             ) : summary.count === 0 ? (
                 <div className="py-10 text-center text-sm text-slate-500">
                     暂无调用记录。<br />
-                    <span className="text-xs">{IS_IOS_PACKAGE ? '与角色聊天后，此处会显示记录。' : '与角色聊天或让角色浏览小红书后，此处会显示记录。'}</span>
+                    <span className="text-xs">{!packageHas('xiaohongshu') ? '与角色聊天后，此处会显示记录。' : '与角色聊天或让角色浏览小红书后，此处会显示记录。'}</span>
                 </div>
             ) : (
                 <>
@@ -323,8 +323,8 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
                                 </div>
                                 {e.outputLimit && <p className="mt-1 pl-[26px] text-xs leading-relaxed text-red-600">达到输出上限（max_tokens），未生成正文</p>}
                                 {e.outputTruncated && !e.outputLimit && <p className="mt-1 pl-[26px] text-xs leading-relaxed text-amber-700">{outputLimitTruncatedNote()}</p>}
-                                {e.cloudCallIndex != null && <p className="mt-1 pl-[26px] text-[11px] text-slate-500">本轮第 {e.cloudCallIndex} 次模型调用 · 用量仅计本次请求</p>}
-                                {e.cloudCallIndex != null && e.totalTokens == null && e.promptTokens == null && e.completionTokens == null && <p className="mt-1 pl-[26px] text-[11px] text-slate-500">未收到本次请求的 Token 用量</p>}
+                                {e.cloudCallIndex != null && <p className="mt-1 pl-[26px] text-xs text-slate-500">本轮第 {e.cloudCallIndex} 次模型调用 · 用量仅计本次请求</p>}
+                                {e.cloudCallIndex != null && e.totalTokens == null && e.promptTokens == null && e.completionTokens == null && <p className="mt-1 pl-[26px] text-xs text-slate-500">未收到本次请求的 Token 用量</p>}
                                 {e.cloudUsageAggregated && <p className="mt-1 pl-[26px] text-xs leading-relaxed text-amber-700">旧版 Worker 未提供逐次用量，暂按整轮显示。更新 Worker 后，新对话会逐次显示。</p>}
                             </div>
                         );
@@ -528,7 +528,7 @@ const OneShotCapturePanel: React.FC<{
                             {section.path || (section.messageIndex != null ? `messages[${section.messageIndex}]` : '请求体')}
                         </span>
                     </span>
-                    <span className="mt-0.5 shrink-0 text-[11px] text-slate-400" aria-hidden="true">{expanded ? '▲' : '▼'}</span>
+                    <span className="mt-0.5 shrink-0 text-[11px] text-slate-500" aria-hidden="true">{expanded ? '▲' : '▼'}</span>
                 </button>
                 {expanded && (
                     <CaptureSectionContent
@@ -566,7 +566,7 @@ const OneShotCapturePanel: React.FC<{
                     </span>
                 </div>
                 {armed && capture && (
-                    <p className="mt-1 pl-4 text-[11px] text-slate-500">下方为上一次结果，下一次调用会将其覆盖。</p>
+                    <p className="mt-1 pl-4 text-xs text-slate-500">下方为上一次结果，下一次调用会将其覆盖。</p>
                 )}
 
                 {capture && (
@@ -584,7 +584,7 @@ const OneShotCapturePanel: React.FC<{
                                     <div className="text-[11px] font-semibold text-slate-500">本次输入 Token</div>
                                     <div className="mt-0.5 text-xl font-bold tracking-tight text-slate-700">{promptTokenValue}</div>
                                 </div>
-                                <div className="pb-0.5 text-right text-[11px] leading-relaxed text-slate-500">
+                                <div className="pb-0.5 text-right text-xs leading-relaxed text-slate-500">
                                     <div>模型响应自报</div>
                                     <div>不是字符换算</div>
                                 </div>
@@ -605,7 +605,7 @@ const OneShotCapturePanel: React.FC<{
                                         ? '✓ 客户端发出前未发现完全重复的大段内容'
                                         : `! 客户端请求内发现 ${duplicateSummary.groups} 组重复大段`}
                                 </div>
-                                <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
+                                <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
                                     {duplicateSummary.groups === 0
                                         ? '若服务商后台仍显示同一提示词出现两份，重复发生在请求离开客户端之后。'
                                         : `重复内容额外占用 ${fmt(duplicateSummary.extraChars)} 字符；请在下方逐段核对来源。`}
@@ -639,9 +639,9 @@ const OneShotCapturePanel: React.FC<{
                             <div className="mt-4 border-t border-slate-200/70 pt-3">
                                 <div className="flex items-baseline justify-between gap-2">
                                     <h4 className="text-xs font-bold text-slate-700">可变化内容组成</h4>
-                                    <span className="text-[11px] text-slate-500">仅比较动态内容 · 非 Token</span>
+                                    <span className="text-xs text-slate-500">仅比较动态内容 · 非 Token</span>
                                 </div>
-                                <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+                                <p className="mt-1 text-xs leading-relaxed text-slate-500">
                                     此处仅统计随聊天变化的历史、记忆和场景；固定基础指令已单独收起，不参与占比。
                                 </p>
                                 <div className="mt-2.5 space-y-2.5">
@@ -683,7 +683,7 @@ const OneShotCapturePanel: React.FC<{
                                             <span className="text-xs font-bold text-slate-700">基础固定指令</span>
                                             <span className="rounded-full bg-violet-50 px-1.5 py-0.5 text-[11px] font-semibold text-violet-700">稳定基线</span>
                                         </span>
-                                        <span className="mt-0.5 block text-[11px] leading-relaxed text-slate-500">
+                                        <span className="mt-0.5 block text-xs leading-relaxed text-slate-500">
                                             应用和预设正常工作所需，通常不会随聊天轮数持续增长；已合并显示，不作为首要膨胀项。
                                         </span>
                                     </span>
@@ -702,7 +702,7 @@ const OneShotCapturePanel: React.FC<{
                         <div className="mt-4 border-t border-slate-200/70 pt-3">
                             <div className="mb-2">
                                 <h4 className="text-xs font-bold text-slate-700">动态内容与请求配置</h4>
-                                <p className="mt-0.5 text-[11px] text-slate-500">按实际发送顺序列出；分区与来源按正文标题识别。世界书正文中的小标题保留在原分区内，核对实际发送内容可查看完整请求 JSON。</p>
+                                <p className="mt-0.5 text-xs leading-relaxed text-slate-500">按实际发送顺序列出；分区与来源按正文标题识别。世界书正文中的小标题保留在原分区内，核对实际发送内容可查看完整请求 JSON。</p>
                             </div>
                             <div className="divide-y divide-slate-100 border-y border-slate-100">
                             {detailSections.map(renderSection)}
@@ -715,7 +715,7 @@ const OneShotCapturePanel: React.FC<{
                                 >
                                     <span className="shrink-0 rounded-md bg-slate-800 px-1.5 py-0.5 text-[11px] font-semibold text-white">原始</span>
                                     <span className="min-w-0 flex-1 truncate text-xs font-semibold text-slate-700">完整请求 JSON（核对所有字段）</span>
-                                    <span className="shrink-0 text-[11px] text-slate-400" aria-hidden="true">{expandedSectionId === rawId ? '▲' : '▼'}</span>
+                                    <span className="shrink-0 text-[11px] text-slate-500" aria-hidden="true">{expandedSectionId === rawId ? '▲' : '▼'}</span>
                                 </button>
                                 {expandedSectionId === rawId && (
                                     <CaptureSectionContent
@@ -742,7 +742,7 @@ const OneShotCapturePanel: React.FC<{
 const CaptureSectionContent: React.FC<{ content: string; mono?: boolean; onCopy: (value: string) => void }> = ({ content, mono, onCopy }) => (
     <div className="mb-2.5 rounded-xl bg-slate-50 p-2.5">
         <div className="mb-2 flex justify-end">
-            <button type="button" onClick={() => onCopy(content)} className="rounded-lg bg-white px-2 py-1 text-[11px] font-semibold text-primary-text shadow-sm ring-1 ring-slate-200">
+            <button type="button" onClick={() => onCopy(content)} className="rounded-lg bg-white px-2 py-1 text-xs font-semibold text-primary-text shadow-sm ring-1 ring-slate-200">
                 复制本区
             </button>
         </div>
@@ -774,10 +774,10 @@ const PromptBreakdownView: React.FC<{ blocks: PromptBlockStat[]; promptTokens?: 
     const fmt = (n: number) => n.toLocaleString('en-US');
     return (
         <div className="mt-2 pt-2 border-t border-slate-100 space-y-1.5" onClick={(ev) => ev.stopPropagation()}>
-            <div className="flex items-baseline justify-between">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2">
                 <span className="text-xs font-bold text-slate-600">输入构成 · 共 {fmt(totalChars)} 字符</span>
                 {promptTokens != null && (
-                    <span className="text-[11px] text-slate-500">token 列为按字符占比折算的估算</span>
+                    <span className="text-xs text-slate-500">token 列为按字符占比折算的估算</span>
                 )}
             </div>
             {rows.map((b, i) => {

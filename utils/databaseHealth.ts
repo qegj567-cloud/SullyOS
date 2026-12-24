@@ -1,4 +1,5 @@
 import { recordDatabaseRead } from './databaseOpenDiagnostics';
+import { HOST } from './platformWording';
 
 // No database imports: db.ts can report failures without introducing a cycle.
 export type DatabaseFailure = { name: string; message: string };
@@ -15,7 +16,7 @@ export function databaseFailure(error: unknown): DatabaseFailure {
         return { name, message: rec.message.trim() };
       }
       if (typeof Event !== 'undefined' && error instanceof Event) {
-        return { name: error.type || name, message: `浏览器存储事件异常 (${error.type || 'error'})` };
+        return { name: error.type || name, message: `${HOST}存储事件异常 (${error.type || 'error'})` };
       }
       if (typeof rec.code === 'string' || typeof rec.code === 'number') {
         return { name, message: `code=${String(rec.code)}` };

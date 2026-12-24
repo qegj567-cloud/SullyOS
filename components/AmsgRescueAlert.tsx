@@ -104,12 +104,12 @@ const TraceList: React.FC<{ record: StoredRescueRecord }> = ({ record }) => {
   if (episode) rows.push(['首次发现', formatLocalTime(episode.firstSeenAt)]);
   rows.push(['当前状态', statusText(record)]);
   if (episode) {
-    rows.push(['导出', episode.exportCount > 0 ? `${episode.exportCount} 次，最近一次 ${formatLocalTime(episode.lastExportAt)}` : '暂无记录']);
-    rows.push(['读取数据', episode.itemReads > 0 ? `${episode.itemReads} 条，最近一次 ${formatLocalTime(episode.lastReadAt)}` : '暂无记录']);
+    rows.push(['导出', episode.exportCount > 0 ? `${episode.exportCount} 次，最近一次 ${formatLocalTime(episode.lastExportAt)}` : '无']);
+    rows.push(['读取数据', episode.itemReads > 0 ? `${episode.itemReads} 条，最近一次 ${formatLocalTime(episode.lastReadAt)}` : '无']);
     rows.push(['口令错误', `${episode.failedAttempts} 次`]);
     rows.push(['开启通知', episode.pushedAt
       ? `推送给 ${episode.pushTargets} 台设备，成功 ${episode.pushDelivered} 台`
-      : '暂无推送记录']);
+      : '无']);
   }
   return (
     <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 space-y-1.5">
@@ -240,7 +240,7 @@ export default function AmsgRescueAlert() {
               href={AUDIT_LOG_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-block text-[13px] font-bold text-red-700 underline underline-offset-2"
+              className="relative before:absolute before:-inset-x-2 before:-inset-y-2 before:content-[''] inline-block text-[13px] font-bold text-red-700 underline underline-offset-2"
             >
               打开 Cloudflare 审计日志
             </a>

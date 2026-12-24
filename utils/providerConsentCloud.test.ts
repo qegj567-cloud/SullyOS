@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('./iosPackage', async (original) => ({ ...await original<object>(), IS_IOS_PACKAGE: true }));
+vi.mock('./iosPackage', async (original) => ({ ...await original<object>(), IS_IOS_PACKAGE: true, IS_PACKAGED_APP: true }));
 const { reiClient } = vi.hoisted(() => ({
   reiClient: {
     init: vi.fn(),

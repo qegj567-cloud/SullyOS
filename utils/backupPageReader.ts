@@ -1,9 +1,9 @@
 // 导出时按字节封页读一张表：每页一个独立的只读事务，游标逐条读，到预算就结束事务，下一页从上一页最后一个主键接着读。
 // 只读事务跨不过异步写盘（一回到事件循环就自动提交），所以没有整表快照；代价见 docs/backup-pipeline.md「取舍」第 1 条。
 
-import { IS_IOS_PACKAGE } from './iosPackage';
 import type { BackupStoreScan } from './backupReadSnapshot';
 import { isLargeValueReadError, scanStoreByKey } from './indexedDbRead';
+import { RELOAD } from './platformWording';
 
 /** 一页的字节预算。单条超过预算时独占一页。 */
 export const PAGE_BYTE_BUDGET = 4 * 1024 * 1024;
@@ -107,7 +107,7 @@ export async function forEachSnapshotPage(scan: BackupStoreScan, table: string,
     await visit(page.rows, index, page);
 }
 
-const RETRY_HINT = IS_IOS_PACKAGE ? '请重新打开 App 后重试；如仍出现此问题，请将此信息发送给开发者。' : '请刷新页面后重试；如仍出现此问题，请将此信息发送给开发者。';
+const RETRY_HINT = `请${RELOAD}后重试；如仍出现此问题，请将此信息发送给开发者。`;
 
 /**
  * 逐页读整张表，上一页处理完（含异步写盘）才开下一页的事务。

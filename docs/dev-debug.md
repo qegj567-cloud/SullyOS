@@ -145,7 +145,7 @@ sullyos.devDebug.log.v1.<branch>        ← 分类捕获日志（各类混存，
 
 面板里的「假模型」区用来把全局主对话 API 一键换成 `worker/fake-llm` 假模型，测完一键换回。场景清单、各链路读哪个 API 槽位、怎么起假模型，见 [`fake-llm.md`](./fake-llm.md)。
 
-- 填地址 → 「获取场景」（请求 `<地址>/models`）→ 选场景 →「换成 fake/…」；测完点「换回 <原来的域名>」。
+- 填地址 → 「获取场景」（请求 `<地址>/models`）→ 选场景 →「切换为 fake/…」；测完点「恢复为 <原来的域名>」。
 - 换过去和换回来都走设置页保存 API 的同一出口：`updateApiConfig` 写本机，再 `syncAmsgLlmCredentials` 强制覆盖云端凭据，云端的 Worker 跟着换。不要在这里直接写 `os_api_config`，那样云端拿到的还是真 API（`utils/fakeLlmSwitch.test.ts` 有一条检查）。
 - 换之前把整套连接字段（地址、Key、模型、接口类型、流式、温度、输出上限、预设引用）备份到 `sullyos_dev_fake_llm_v1`。已经在假模型上换场景时不覆盖备份；换回来写完才删。这个键全局共用、不按分支隔离：全局 API 不分分支，备份分了分支的话，构建一换分支就找不回原来的 Key。它不进备份导出。
 - 「恢复为」之前绝不能丢真 Key：`utils/fakeLlmSwitch.test.ts` 钉住「换过去再换回来，配置和原来一模一样」「连换几个场景备份不变」「备份写不进去就不换」。
@@ -346,7 +346,7 @@ LLM 日志里的聊天历史动辄几十条，整段塞进 localStorage 很快�
 
 | 字段 | 在哪条记录上 | 说明 |
 |---|---|---|
-| `trigger` | `runtime-flush-start` | 这趟冲刷是谁发起的。`生成前收件` 是聊天组装上下文前的本机收件（当前角色没有待收消息时不留这条）；`SW通知` 是推送直达的那条；`本地巡查` 是页面自己隔几秒数收件箱数出来的（见下）；`第三方补收` 是第三方推送模式下页面在前台时定期去云端账本拉回来的（见下）；`云端生成补收` 是有云端生成在等结果时页面在前台去云端账本拉回来的，每 60 秒一次，等见面回复时交出 5 秒后每 3 秒一次，点名超过 20 分钟的任务前也会拉一次；其余（`回到前台` / `启动` / `轮询补收` / `上线补收`…）各自带着更长的固有延迟 |
+| `trigger` | `runtime-flush-start` | 这趟冲刷是谁发起的。`生成前收件` 是聊天组装上下文前的本机收件（当前角色没有待收消息时不留这条）；`SW通知` 是推送直达的那条；`本地巡查` 是页面自己隔几秒数收件箱数出来的（见下）；`第三方补收` 是第三方推送模式下页面在前台时定期去云端账本拉回来的（见下）；`云端生成补收` 是有云端生成在等结果时页面在前台去云端账本拉回来的，每 60 秒一次，用户在原处等的（见面、哔哔、查手机，和正在等云端结果的手动记忆整理）交出 5 秒后每 3 秒一次，去问任务状态、发现任务不在跑了时也会拉一次（跑了超过 20 分钟的巡查，和重新发起之前先问上一份）；其余（`回到前台` / `启动` / `轮询补收` / `上线补收`…）各自带着更长的固有延迟 |
 | `waitedMs` | `runtime-inbox-message` | 这条消息在收件箱里躺了多久才轮到它。跟正文长短无关，纯粹是「没人来捞」的时间。算的是它**第一次**落到这台设备的时刻——补收把同一条重新写一遍时会保住这个值，否则它永远显示「刚到」 |
 | `charId` / `waitedMs` | `runtime-before-chat-inbox-timeout` | 生成前收件等待达到 30 秒，本轮先继续，原收件管线仍在工作。这一趟跑完之前，同角色后续的生成不再等、也不再记这条 |
 | `charId` / `count` | `runtime-before-chat-inbox-pending` | 生成前收件结束时，当前角色还有 `count` 条留在收件箱（多段没到齐被扣住，或处理失败等重试）；本轮先继续 |
@@ -493,7 +493,7 @@ SW 跑在自己的 context，没法直接访问 page 的 `localStorage` / `appen
 - **哪些类要复检看 `shouldProbeReachability()`**：主动取消 / 混合内容 / 地址非法 / 离线已经有确定结论，再打一次纯属浪费。
 - 判定全是纯函数，回归守卫在 `utils/networkFailureDiagnosis.test.ts`——改文案时先看那份测试想守的是什么。
 - **输出上限太小的自检**：`textErrorAdvice` 认出「输出上限（max_tokens）太小」（公共层统一文案，见 [`api-call-log.md`](./api-call-log.md)「达到输出上限且没有正文」）或「用完输出额度」时，归成「输出上限太小」，建议调大这项功能用的最大输出（多数在 API 配置「高级」的「私聊最大生成 Token」，剧情见面等有自己的「最大输出」），或调低、关闭思考；上限写死的短版文案（按固定片段 `OUTPUT_LIMIT_FIXED_MARKER`「此功能的上限是固定的」认出）只建议调低思考并反馈；排在通用「回复被截断」之前。「被截断」那条也指向调上限：额度不够时原样重新生成大概率还是一样。`errorSelfCheck.ts` 引 `utils/outputLimit.ts` 只用一个字符串常量；`outputLimit.ts` 里不放顶层拼接出来的常量，免得被一起打进 amsg Worker。
-- **iOS 安装包文案靠调用方传参**：`networkFailureDiagnosis.ts` 和 `errorSelfCheck.ts` 有一部分会被打进 amsg Worker，所以这两个文件不读平台、不引用 `utils/iosPackage.ts`。客户端调用方（`OSContext.tsx`、`StatusBar.tsx`）把 `IS_IOS_PACKAGE` 作为 `isIosPackage` 传进来，为 true 时「浏览器」换成「系统」，扩展相关的原因和排查项去掉；不传时与网页版逐字一致。`networkRequestSource.ts` 的来源识别和自检提示沿用同一个参数，影响范围里的「浏览器」换成「应用」。
+- **安装包文案靠调用方传参**：`networkFailureDiagnosis.ts` 和 `errorSelfCheck.ts` 有一部分会被打进 amsg Worker，所以这两个文件不读平台、不引用 `utils/iosPackage.ts`。客户端调用方（`OSContext.tsx`、`StatusBar.tsx`）把 `IS_PACKAGED_APP` 作为 `isPackagedApp` 传进来（iOS 与安卓安装包都为 true），为 true 时「浏览器」换成「系统」，扩展相关的原因和排查项去掉；不传时与网页版逐字一致。`networkRequestSource.ts` 的来源识别和自检提示沿用同一个参数，影响范围里的「浏览器」换成「应用」。
 
 ### 哪些失败进「查看报错」
 
@@ -505,6 +505,7 @@ SW 跑在自己的 context，没法直接访问 page 的 `localStorage` / `appen
 - **云端代跑**：
   - 记忆提取在云端报错、截断、空正文、解析不出来的，与本机自动提取失败一样 `console.error`，用同一张诊断卡（`utils/memoryPalace/extractionCloud.ts` 的 `reportCloudExtractionFailure`）。
   - 事件压缩在云端报错、截断、解析不出来，与本机一样 `console.error`；等结果期间原料被改而作废只 warn。认知消化与本机自动消化一样只 warn。送达失败、写库失败的分法同下一条。
+  - 门牌整理与本机整理失败一样只 warn，门牌保持不动。
   - 任务丢失、结果取不回、输入丢失这类送达失败，过了 30 分钟的失败间隔会重新提取，只 `console.warn`。向量化或写库失败时结果留着下次再处理，也只 warn；连续 5 次入不了库、放弃这份结果时才 `console.error`。
   - 见面的云端回复失败，页面在等时按下面「原处已提示」记（`logShownInPlace`）；页面已经关掉的先只有 warn，重新打开后回到那一场时再按「原处已提示」记。落地时 SAR 外显与事件写不回去、见面回执没能销账、云端快照没能打脏，都只 warn，回复照常保存。
 - **取消、`AbortError`、远程图片或图床取不到而界面已有兜底的**：不进错误池。界面自己提示失败的取图请求带 `__sullyHandlesFailure`（例如聊天大图的「保存图片」）；`shareOrDownloadBlob` 同理传 `handlesFailure: true`，分享出错只记 warn、照常抛给调用方。
@@ -539,8 +540,8 @@ SW 跑在自己的 context，没法直接访问 page 的 `localStorage` / `appen
 
 ### 用户侧自查清单
 
-`NETWORK_SELF_CHECK_STEPS` 同时被调试终端（`components/os/StatusBar.tsx`，网络类错误时折叠展示）复用。
-改文案改那一处即可，两边不会不同步。
+`networkSelfCheckSteps`（`utils/networkFailureDiagnosis.ts`）给调试终端（`components/os/StatusBar.tsx`，网络类错误时折叠展示）用。
+步骤表里只在网页版或只在安装包里做得到的几步用 `only` 登记，不要在界面上按文字过滤。
 
 ## SAR 剧情与表情校对
 

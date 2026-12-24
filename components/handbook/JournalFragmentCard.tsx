@@ -162,9 +162,8 @@ const JournalFragmentCard: React.FC<Props> = ({ fragment, page, char, role, isHe
                     <span
                         style={{
                             ...HANDWRITTEN_STACK,
-                            fontSize: fontSize - 3,
-                            color: PAPER_TONES.inkFaint,
-                            opacity: 0.75,
+                            fontSize: Math.max(10, fontSize - 3),
+                            color: PAPER_TONES.inkSoft,
                         }}
                     >
                         {time}
@@ -304,8 +303,8 @@ const JournalFragmentCard: React.FC<Props> = ({ fragment, page, char, role, isHe
                         <span
                             style={{
                                 ...HANDWRITTEN_STACK,
-                                fontSize: 10,
-                                color: PAPER_TONES.inkFaint,
+                                fontSize: 11,
+                                color: PAPER_TONES.inkSoft,
                                 display: 'block',
                                 marginTop: 4,
                             }}

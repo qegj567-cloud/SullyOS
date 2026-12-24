@@ -4,6 +4,7 @@ import { useChatDraftText, type ChatDraft } from '../../hooks/useChatDraft';
 import EmojiExportDialog from './EmojiExportDialog';
 import EmojiHealthDialog from './EmojiHealthDialog';
 import EmojiImage from './EmojiImage';
+import { tapArea } from './tapArea';
 import ChatCamera from './ChatCamera';
 import ChatVoiceInput from './ChatVoiceInput';
 import './chatInputIcon.css';
@@ -25,6 +26,8 @@ import { findEmojiSuggestions } from '../../utils/emojiSuggestions';
 import { useEmojiThumbnailCache } from '../../utils/useEmojiThumbnailCache';
 import { useReducedBlur } from '../../utils/blurPolicy';
 import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
+import { isSoftKeyboardOpen } from '../../utils/iosStandalone';
+import { onOutsideGesture } from '../../utils/outsideGesture';
 import { useAiReplyLabel } from '../../hooks/useAiReplyLabel';
 
 const EMOJI_PAGE_SIZE = 40;
@@ -167,20 +170,16 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
         if (showPanel === 'none' || cameraOpen || exportEmojis) return;
         // 不依赖输入框焦点、输入法或自动回复开关；capture 也能接到消息子项的触摸。
         // 从工具栏弹出的对话框 / Portal（分享照片、表情管理、确认窗等）与外挂辅助条不触发外部收起。
-        const closePanelOutside = (event: PointerEvent) => {
-            const target = event.target;
-            if (!(target instanceof Node)) return;
-            if (inputBarRef.current?.contains(target) || suggestionsRef.current?.contains(target)) return;
-            if (target instanceof Element && target.closest('[role="dialog"], [aria-modal="true"], .chat-camera-backdrop, .pet-stage')) return;
-            setShowPanel('none');
-        };
-        document.addEventListener('pointerdown', closePanelOutside, true);
-        return () => document.removeEventListener('pointerdown', closePanelOutside, true);
+        return onOutsideGesture(
+            target => !!inputBarRef.current?.contains(target) || !!suggestionsRef.current?.contains(target)
+                || !!target.closest('[role="dialog"], [aria-modal="true"], .chat-camera-backdrop, .pet-stage'),
+            () => setShowPanel('none'),
+        );
     }, [showPanel, setShowPanel, cameraOpen, exportEmojis]);
 
     // 横屏键盘上方放不下功能面板和表情面板，iOS 点按钮又不会让输入框失焦：打开时先收起键盘，面板才看得到。
     const togglePanel = (panel: 'actions' | 'emojis') => {
-        if (showPanel !== panel && document.documentElement.hasAttribute('data-sully-short') && document.body.classList.contains('ios-keyboard-open')) (document.activeElement as HTMLElement | null)?.blur();
+        if (showPanel !== panel && document.documentElement.hasAttribute('data-sully-short') && isSoftKeyboardOpen()) (document.activeElement as HTMLElement | null)?.blur();
         setShowPanel(showPanel === panel ? 'none' : panel);
     };
 
@@ -195,16 +194,12 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
     useEffect(() => {
         if (!canEndEditing || !isInputFocused) return;
         // 移动浏览器点非可聚焦区域不一定失焦，明确让「点聊天空白处」结束编辑。
-        const blurOnOutsidePointer = (event: PointerEvent) => {
-            const target = event.target;
-            if (!(target instanceof Node)) return;
-            if (textareaRef.current?.contains(target) || sendButtonRef.current?.contains(target) || suggestionsRef.current?.contains(target)) return;
-            // 桌宠自己处理按压和拖动。捕获阶段先失焦会在手指下重排输入栏。
-            if (target instanceof Element && target.closest('.pet-stage .pet-actor')) return;
-            textareaRef.current?.blur();
-        };
-        document.addEventListener('pointerdown', blurOnOutsidePointer, true);
-        return () => document.removeEventListener('pointerdown', blurOnOutsidePointer, true);
+        // 桌宠自己处理按压和拖动，点它不结束编辑。
+        return onOutsideGesture(
+            target => !!textareaRef.current?.contains(target) || !!sendButtonRef.current?.contains(target)
+                || !!suggestionsRef.current?.contains(target) || !!target.closest('.pet-stage .pet-actor'),
+            () => textareaRef.current?.blur(),
+        );
     }, [canEndEditing, isInputFocused]);
     const [selectedActionsPage, setActionsPage] = useState(previewActionsPage);
     // 气泡样式面板：搜索 + 两步确认删除（防止 hover 小 × 误删）
@@ -754,7 +749,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                     <div className="flex items-center justify-between gap-2">
                         <span className="text-[10px]">表情联想 · 点击发送</span>
                         <button type="button" aria-label="收起表情联想" onClick={() => setDismissedSuggestionInput(input)}
-                            className="-mr-2 flex h-8 w-8 items-center justify-center rounded-full text-base hover:bg-slate-400/10">×</button>
+                            className="-mr-2 flex h-8 w-8 items-center justify-center rounded-full text-base hover:bg-slate-400/10">×{tapArea('-ml-5 -mr-5 w-10 min-w-10')}</button>
                     </div>
                     <div className="flex gap-2 overflow-x-auto overscroll-x-contain pb-1">
                         {suggestedEmojis.map(emoji => (
@@ -870,7 +865,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
             {/* Panels — always mounted, height transitions for smooth open/close */}
             {!selectionMode && (
                 <div
-                    className={`sully-side-bleed sully-chat-panel ${panelClass} ${typingInPanel ? '' : 'short-kb:!max-h-0'} overflow-hidden relative z-0 flex flex-col will-change-[max-height] transition-[max-height] duration-200 ease-out`}
+                    className={`sully-side-bleed sully-chat-panel ${panelClass} ${typingInPanel ? '' : 'short-kb:!max-h-[0px]'} overflow-hidden relative z-0 flex flex-col will-change-[max-height] transition-[max-height] duration-200 ease-out`}
                     style={{ maxHeight: showPanel !== 'none' && showPanel !== 'voice' ? '18rem' : '0px' }}
                 >
 
@@ -904,7 +899,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                                             )}
                                         </button>
                                     ))}
-                                    <button onClick={() => onPanelAction('add-category')} className={categoryAddButtonClass}>+</button>
+                                    <button aria-label="新增分组" onClick={() => onPanelAction('add-category')} className={`relative ${categoryAddButtonClass}`}>+{/* 有作品给「面板按钮的第一个子元素」固定 48px 并画底色，绝对定位、宽度上限加透明才不会撑宽这一行或露出来 */}<i aria-hidden className="opacity-0 absolute -inset-[7px] max-w-[calc(100%+14px)]" /></button>
                                 </OverflowRow>
                                 {emojiSelectionMode ? (
                                     <div
@@ -916,6 +911,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                                     >
                                         <button
                                             onClick={(e) => { e.stopPropagation(); setEmojiSelectionMode(false); }}
+                                            aria-label="退出批量管理"
                                             className={`w-6 h-6 rounded-full flex items-center justify-center transition-colors shadow-sm ${
                                                 isPixelStyle ? 'bg-[#c99872] text-[#fff7ed] hover:bg-[#b07d57]' :
                                                 isDiscordStyle ? 'bg-slate-700 text-slate-300 hover:bg-slate-600' :
@@ -925,6 +921,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-3.5 h-3.5">
                                               <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
                                             </svg>
+                                            {tapArea('-ml-[23px] -mr-[17px] w-10 min-w-10')}
                                         </button>
                                     </div>
                                 ) : (
@@ -933,13 +930,14 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                                         <button
                                             onClick={(e) => { e.stopPropagation(); if (onManageEmojis) onManageEmojis(); else setEmojiSelectionMode(true); }}
                                             aria-label="批量管理表情"
-                                            className={`w-6 h-6 rounded-full flex items-center justify-center transition-colors shadow-sm ${
+                                            className={`relative w-6 h-6 rounded-full flex items-center justify-center transition-colors shadow-sm ${
                                                 isPixelStyle ? 'bg-[#c99872] text-[#fff7ed] hover:bg-[#b07d57]' :
                                                 isDiscordStyle ? 'bg-slate-700 text-slate-300 hover:bg-slate-600' :
                                                 'bg-white/90 text-slate-600 hover:bg-slate-100 backdrop-blur-sm border border-slate-200/50'
                                             }`}
                                         >
                                             <PencilSimple className="w-3.5 h-3.5" weight="bold" />
+                                            <i aria-hidden className="opacity-0 absolute -inset-2 max-w-[calc(100%+1rem)]" />
                                         </button>
                                     </div>
                                 )}
@@ -993,7 +991,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                                             onClick={() => setEmojiPaging({category: activeCategory, page: Math.max(0, emojiPage - 1)})}
                                             className="w-8 h-7 rounded-full border border-current/20 disabled:opacity-30 active:scale-95"
                                         >
-                                            ‹
+                                            ‹{tapArea('-mx-[22px] w-11 min-w-11')}
                                         </button>
                                         <span>
                                             {emojiPage + 1}/{emojiPageCount} 页 · {emojiPageStart + 1}-{Math.min(emojiPageStart + EMOJI_PAGE_SIZE, emojis.length)}/{emojis.length}
@@ -1005,7 +1003,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                                             onClick={() => setEmojiPaging({category: activeCategory, page: Math.min(emojiPageCount - 1, emojiPage + 1)})}
                                             className="w-8 h-7 rounded-full border border-current/20 disabled:opacity-30 active:scale-95"
                                         >
-                                            ›
+                                            ›{tapArea('-mx-[22px] w-11 min-w-11')}
                                         </button>
                                     </div>
                                 )}
@@ -1036,7 +1034,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                           <div className="flex items-center justify-center gap-3 pb-3 -mt-2">
                             {Array.from({length: actionPageCount}, (_, page) => (
                               <button key={page} type="button" aria-label={`第 ${page + 1} 页`} aria-current={actionsPage === page ? 'page' : undefined} data-active={actionsPage === page ? 'true' : undefined} onClick={() => setActionsPage(page)}
-                                className={`sully-chat-page-dot w-2 h-2 rounded-full transition-all ${actionsPage === page ? (isDiscordStyle ? 'bg-slate-200 w-5' : 'bg-slate-500 w-5') : (isDiscordStyle ? 'bg-slate-600' : 'bg-slate-300')}`} />
+                                className={`sully-chat-page-dot w-2 h-2 rounded-full transition-all ${actionsPage === page ? (isDiscordStyle ? 'bg-slate-200 w-5' : 'bg-slate-500 w-5') : (isDiscordStyle ? 'bg-slate-600' : 'bg-slate-300')}`}><i aria-hidden className="-mx-1.5 -mb-3 -mt-4 block h-9" /></button>
                             ))}
                           </div>
                         </div>
@@ -1118,7 +1116,7 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
                                                             aria-label={`删除气泡 ${t.name}`}
                                                             className={`pr-2.5 pl-1 py-2 text-sm leading-none opacity-45 hover:opacity-100 transition-opacity ${activeThemeId === t.id ? 'text-white' : 'text-indigo-400'}`}
                                                         >
-                                                            ×
+                                                            ×{tapArea('-ml-4 -mr-2.5 w-[26px] min-w-[26px]')}
                                                         </button>
                                                     )}
                                                 </div>

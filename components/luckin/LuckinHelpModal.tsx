@@ -15,10 +15,10 @@ const LuckinHelpModal: React.FC<{ open: boolean; onClose: () => void }> = ({ ope
                         <span className="text-xl sully-chat-dialog-icon">🦌</span>
                         <div>
                             <div className="text-[13px] font-bold text-white sully-chat-dialog-title">瑞一杯 · 使用说明</div>
-                            <div className="text-[9px] text-white/70 sully-chat-dialog-subtitle">与麦当劳的点单方式不同</div>
+                            <div className="text-xs text-white/70 sully-chat-dialog-subtitle">与麦当劳的点单方式不同</div>
                         </div>
                     </div>
-                    <button onClick={onClose} className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center text-white active:scale-90 sully-chat-dialog-close">✕</button>
+                    <button onClick={onClose} className="relative before:absolute before:-inset-1 before:content-[''] w-8 h-8 rounded-full bg-white/20 flex items-center justify-center text-white active:scale-90 sully-chat-dialog-close">✕</button>
                 </div>
 
                 <div className="flex-1 overflow-y-auto p-4 space-y-3 text-[12px] text-slate-700 leading-relaxed sully-chat-dialog-body">
@@ -26,7 +26,7 @@ const LuckinHelpModal: React.FC<{ open: boolean; onClose: () => void }> = ({ ope
                     <div className="bg-white rounded-xl border border-[#E6DFCF] p-3 sully-chat-dialog-section">
                         <div className="text-[12px] font-bold text-[#0B1F3A] mb-1 sully-chat-dialog-section-title">☕ 告诉 ta "门店 + 饮品" 即可点单</div>
                         <div className="sully-chat-dialog-desc">瑞幸与麦当劳不同——<b>无法获取完整菜单</b>。请告诉角色想喝的饮品和所在位置, ta 会自动匹配门店、完成点单, 并生成微信付款二维码。</div>
-                        <div className="mt-2 bg-[#0B1F3A]/5 rounded-lg px-2.5 py-2 text-[11px] text-[#0B1F3A] sully-chat-dialog-callout">
+                        <div className="mt-2 bg-[#0B1F3A]/5 rounded-lg px-2.5 py-2 text-xs leading-relaxed text-[#0B1F3A] sully-chat-dialog-callout">
                             举例：<br />「帮我点一杯<b>花溪公园附近门店</b>的<b>无糖冰美式</b>」
                         </div>
                     </div>
@@ -49,11 +49,11 @@ const LuckinHelpModal: React.FC<{ open: boolean; onClose: () => void }> = ({ ope
                         <div className="sully-chat-dialog-desc"><b>目前为测试版</b>：无法使用瑞幸官方的门店优惠, <b>仅你账号内的优惠券</b>可自动抵扣。</div>
                     </div>
 
-                    <div className="text-[10px] text-slate-400 text-center pt-1 sully-chat-dialog-note">下单 / 支付均在最后的「结账卡」上操作, 商品卡仅供查看</div>
+                    <div className="text-xs text-slate-600 text-center pt-1 sully-chat-dialog-note">下单 / 支付均在最后的「结账卡」上操作, 商品卡仅供查看</div>
                 </div>
 
                 <div className="border-t border-[#DDD3BC] bg-gradient-to-r from-[#EFE9DC] to-[#E7DFC9] px-3 py-2.5 shrink-0 sully-chat-dialog-footer">
-                    <button onClick={onClose} className="w-full px-3 py-2.5 bg-[#0B1F3A] text-white text-[13px] font-bold rounded-xl active:scale-95 sully-chat-dialog-primary">知道了</button>
+                    <button onClick={onClose} className="w-full px-3 py-2.5 bg-[#0B1F3A] text-white text-[13px] font-bold rounded-xl active:scale-95 sully-chat-dialog-primary">知道啦, 开点</button>
                 </div>
             </div>
         </div>

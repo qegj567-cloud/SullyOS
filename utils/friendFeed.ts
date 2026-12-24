@@ -365,7 +365,9 @@ export async function commentOnFriendPost(postId: string, authorName: string, bo
         const replySelf=random()<.8||!npcCount;
         const jobs=executor?[{id:`${id}:${executor.id}`,postId,triggerId:id,charId:executor.id,replySelf,npcCount,createdAt:post.comments.at(-1)!.createdAt,delivery:'immediate' as const}]:[];
         // Completed jobs aren't needed for replay: the user comment ID is the idempotency key.
-        state.replyJobs = [...(state.replyJobs || []).filter(j => !j.done), ...jobs];
+        // Failed ones stay for their lifetime: they can be retried, and a late cloud result still needs its job.
+        const now = post.comments.at(-1)!.createdAt;
+        state.replyJobs = [...(state.replyJobs || []).filter(j => !j.done || j.failed && now - (j.createdAt ?? 0) < FRIEND_REPLY_JOB_TTL), ...jobs];
     });
     announceFriendFeedHistory(changed);
     return id;

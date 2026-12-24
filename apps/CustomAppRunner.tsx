@@ -214,14 +214,14 @@ const CustomAppRunner: React.FC = () => {
       {fullscreen && <div className="shrink-0" style={{ height: 'var(--chrome-top)' }} />}
       <div hidden={fullscreen} className="sully-side-bleed bg-white border-b border-slate-100 shrink-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
         <div className="h-14 flex items-center gap-2 px-4">
-          <button onClick={closeApp} aria-label="关闭" className="p-2 -ml-2 rounded-full hover:bg-black/5 active:scale-90 transition-transform">
+          <button onClick={closeApp} aria-label="关闭" className="relative before:absolute before:-inset-1 before:content-[''] p-2 -ml-2 rounded-full hover:bg-black/5 active:scale-90 transition-transform">
             <X size={22} weight="bold" className="text-slate-600" />
           </button>
           <div className="flex-1 min-w-0 flex items-center justify-center gap-2">
             <CustomAppIcon name={name} icon={app.icon} className="w-7 h-7 rounded-lg text-sm" />
             <span className="min-w-0 truncate text-base font-semibold text-slate-800">{name}</span>
             {unreviewed && (
-              <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">未经审核</span>
+              <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-700">未经审核</span>
             )}
           </div>
           <button onClick={() => setPanel(panel === 'menu' ? null : 'menu')} aria-label="更多" className="p-2 -mr-2 rounded-full hover:bg-black/5 active:scale-90 transition-transform">
@@ -248,7 +248,7 @@ const CustomAppRunner: React.FC = () => {
             title={`「${name}」已停止运行`}
             detail={STOP_REASON_TEXT[stopReason]}
             extra={stopReason === 'worker-error' && (
-              <button onClick={() => setPanel('logs')} className="mt-3 text-sm font-bold text-slate-700 underline underline-offset-2">
+              <button onClick={() => setPanel('logs')} className="relative before:absolute before:-inset-x-2 before:-inset-y-2 before:content-[''] mt-3 text-sm font-bold text-slate-700 underline underline-offset-2">
                 查看日志
               </button>
             )}
@@ -265,7 +265,7 @@ const CustomAppRunner: React.FC = () => {
         <button
           onClick={() => setPanel(panel === 'menu' ? null : 'menu')}
           aria-label="更多"
-          className="absolute right-[max(0.75rem,var(--safe-right,0px))] z-[26] flex h-8 w-8 items-center justify-center rounded-full bg-black/40 text-white active:scale-90 transition-transform"
+          className="before:absolute before:-inset-1 before:content-[''] absolute right-[max(0.75rem,var(--safe-right,0px))] z-[26] flex h-8 w-8 items-center justify-center rounded-full bg-black/40 text-white active:scale-90 transition-transform"
           style={{ top: 'calc(var(--chrome-top) + 0.5rem)' }}
         >
           <DotsThree size={22} weight="bold" />
@@ -283,7 +283,7 @@ const CustomAppRunner: React.FC = () => {
             {fullscreen && (
               <div className="flex items-center gap-2 border-b border-slate-100 px-4 py-2.5">
                 <span className="min-w-0 flex-1 truncate text-xs font-semibold text-slate-500">{name}</span>
-                {unreviewed && <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">未经审核</span>}
+                {unreviewed && <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-700">未经审核</span>}
               </div>
             )}
             {menuItems.map(([label, action]) => (
@@ -318,12 +318,12 @@ const CustomAppRunner: React.FC = () => {
           </div>
           <div className="flex-1 min-h-0 overflow-y-auto p-3 select-text">
             {logsRef.current.length === 0 ? (
-              <p className="pt-10 text-center text-sm text-slate-400">暂无日志</p>
+              <p className="pt-10 text-center text-sm text-slate-500">暂无日志</p>
             ) : (
               logsRef.current.map((line, index) => (
                 <div key={index} className="flex gap-2 border-b border-slate-100 py-1.5 font-mono text-[11px] leading-relaxed">
-                  <span className="shrink-0 text-slate-400">{clock(line.time)}</span>
-                  <span className={`shrink-0 w-10 ${line.level === 'error' ? 'text-red-500' : line.level === 'warn' ? 'text-amber-600' : 'text-slate-500'}`}>{line.level}</span>
+                  <span className="shrink-0 text-slate-500">{clock(line.time)}</span>
+                  <span className={`shrink-0 w-10 ${line.level === 'error' ? 'text-red-600' : line.level === 'warn' ? 'text-amber-700' : 'text-slate-500'}`}>{line.level}</span>
                   <span className="min-w-0 whitespace-pre-wrap break-all text-slate-700">{line.text}</span>
                 </div>
               ))

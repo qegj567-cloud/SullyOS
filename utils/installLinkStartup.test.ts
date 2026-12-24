@@ -31,7 +31,7 @@ vi.mock('../components/UpdateNotificationEvent', async () => {
 });
 vi.mock('./iosPackage', async original => {
     const actual = await original<typeof import('./iosPackage')>();
-    return { ...actual, get IS_IOS_PACKAGE() { return shell.iosPackage; } };
+    return { ...actual, get IS_IOS_PACKAGE() { return shell.iosPackage; }, get IS_PACKAGED_APP() { return shell.iosPackage; } };
 });
 vi.mock('@capacitor/app', () => ({ App: { addListener: async (name: string, listener: any) => {
     if (name === 'appUrlOpen') shell.openUrl = listener;

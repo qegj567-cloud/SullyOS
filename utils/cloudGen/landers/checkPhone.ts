@@ -2,23 +2,26 @@
  * 查手机「刷新数据」的代跑落地。
  *
  * 解析、甄别联系人和写库用的是本机那一份（landPhoneAppGeneration）。结果晚到时另外看三件事，不成立就丢弃：
- * 角色还在；虚构应用没被卸载；等待期间这个 App 没有被另外刷新过。
+ * 角色还在；虚构应用没被卸载；交出去之后这个 App 没有被另外刷新过。
+ *
+ * 落到哪个 App、完成通知去哪、卸载保护都看登记上下文里的 `type`；`subject` 另外带着虚构应用的说明和版式，只管再刷新时
+ * 上一份还能不能用。
  */
 
-import { AppID, type CharacterProfile, type PhoneContact } from '../../../types';
-import { appShortcutLaunch } from '../../appShortcutLaunch';
+import type { CharacterProfile, PhoneContact } from '../../../types';
 import { DB } from '../../db';
+import { openNoticeTarget } from '../../openNotice';
 import { createOutputLimitError, isEmptyCompletionAtOutputLimit } from '../../outputLimit';
 import { landPhoneAppGeneration } from '../../phoneAppGeneration';
-import { getCloudGenJobById, updateCloudGenJob } from '../registry';
-import { claimCloudGenSave, type CloudGenRunContext } from '../run';
+import { fnv1a32Hex } from '../../memoryPalace/trace';
+import { acceptsCloudGenResult, cancelCloudGenJob, claimCloudGenSave, listCloudGenJobs, updateCloudGenJob } from '../registry';
 import type { CloudGenLander } from '../types';
 
 const HEADER = '[cloud-gen:check-phone]';
 const BUILTIN_TYPES = new Set(['chat', 'contacts', 'call', 'order', 'delivery', 'social']);
 
 /** 随登记表存着的上下文。 */
-export interface CheckPhoneCloudContext extends CloudGenRunContext {
+export interface CheckPhoneCloudContext {
   type: string;
   logPrefix: string;
   /** 「生成中」那句话，页面重开后接着显示。 */
@@ -35,6 +38,18 @@ export const slimPhoneContacts = (contacts: PhoneContact[] = []): PhoneContact[]
   affinity: c.affinity, status: c.status, lastInteraction: c.lastInteraction, createdAt: c.createdAt,
 }));
 
+/** 登记里的「哪一件事」：内置 App 是它的类型；虚构应用还带上说明和版式，改过之后按旧说明生成的那份就不再是同一件事。 */
+export const checkPhoneSubject = (type: string, app?: { prompt: string; layout?: string }): string =>
+  app ? `${type}#${fnv1a32Hex(JSON.stringify([app.prompt, app.layout ?? 'generic']))}` : type;
+
+/** 刷新某个 App 之前调用：按旧说明、旧版式生成的那几份用不上了，停掉。留着的话，它晚到落地会被当成这个 App 又刷新过，新的这份反而作废。 */
+export const dropOutdatedPhoneJobs = (charId: string, type: string, subject: string): void => {
+  for (const job of listCloudGenJobs()) {
+    if (job.purpose === 'check-phone' && job.charId === charId && acceptsCloudGenResult(job) && job.subject !== subject
+      && (job.context as Partial<CheckPhoneCloudContext> | null)?.type === type) void cancelCloudGenJob(job.jobId);
+  }
+};
+
 const recordIdPrefix = (jobId: string): string => `rec-${jobId}`;
 
 const changedMeanwhile = (char: CharacterProfile, type: string, since: number, ownPrefix: string): boolean =>
@@ -43,8 +58,8 @@ const changedMeanwhile = (char: CharacterProfile, type: string, since: number, o
 
 export const lander: CloudGenLander = {
   async land(response, record) {
-    const context = record?.context as Partial<CheckPhoneCloudContext> | null | undefined;
-    if (!record || typeof context?.type !== 'string' || typeof context.logPrefix !== 'string') return 'discarded';
+    const context = record.context as Partial<CheckPhoneCloudContext> | null;
+    if (typeof context?.type !== 'string' || typeof context.logPrefix !== 'string') return 'discarded';
     const { type, logPrefix } = context;
     const prefix = recordIdPrefix(record.jobId);
     const [char, characters, user] = await Promise.all([DB.getCharacter(record.charId), DB.getAllCharacters(), DB.getUserProfile()]);
@@ -59,7 +74,7 @@ export const lander: CloudGenLander = {
         // 头像没随任务带上，拿此刻的当基线：真实角色换过头像时照样更新
         baseContacts: context.contacts?.map((c) => ({ ...c, avatar: char.phoneState?.contacts?.find((now) => now.id === c.id)?.avatar })) ?? char.phoneState?.contacts ?? [],
       }, () => {
-        stopped = !claimCloudGenSave(record);
+        stopped = !claimCloudGenSave(record.jobId);
         if (stopped) throw new Error('已停止生成');
       });
     } catch (error) {
@@ -68,14 +83,11 @@ export const lander: CloudGenLander = {
       console.warn(`${HEADER} 没能保存（job ${record.jobId}）`, error);
       return { failed: { code: error instanceof DOMException ? 'save-failed' : 'invalid-output', message: error instanceof Error ? error.message : '生成内容未保存。请重试。' } };
     }
-    const current = getCloudGenJobById(record.jobId);
-    if (current) updateCloudGenJob(record.jobId, { context: { ...(current.context as CheckPhoneCloudContext), message } });
+    updateCloudGenJob(record.jobId, { context: { ...context, message } });
     return 'landed';
   },
 
   open(record, openApp) {
-    const type = (record.context as Partial<CheckPhoneCloudContext> | null)?.type;
-    appShortcutLaunch.request({ appId: AppID.CheckPhone, characterId: record.charId, entryId: type ?? 'home' });
-    openApp(AppID.CheckPhone);
+    openNoticeTarget({ kind: 'check-phone', charId: record.charId, type: (record.context as Partial<CheckPhoneCloudContext> | null)?.type ?? 'home' }, openApp);
   },
 };

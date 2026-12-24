@@ -58,32 +58,32 @@ const LuckinLocationModal: React.FC<{
                     <div className="flex items-center gap-2">
                         <span className="text-xl sully-chat-dialog-icon">🦌</span>
                         <div>
-                            <div className="text-[13px] font-bold text-white sully-chat-dialog-title">瑞一杯 · 选择位置</div>
-                            <div className="text-[9px] text-white/70 sully-chat-dialog-subtitle">瑞幸按位置查询门店, 选择城市后由 ta 为你点单</div>
+                            <div className="text-[13px] font-bold text-white sully-chat-dialog-title">瑞一杯 · 你在哪儿？</div>
+                            <div className="text-xs leading-snug break-keep text-white/70 sully-chat-dialog-subtitle">瑞幸按位置查询门店, 选择城市后由 ta 为你点单</div>
                         </div>
                     </div>
-                    <button onClick={onClose} className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center text-white active:scale-90 sully-chat-dialog-close">✕</button>
+                    <button onClick={onClose} className="relative before:absolute before:-inset-1 before:content-[''] w-8 h-8 rounded-full bg-white/20 flex items-center justify-center text-white active:scale-90 sully-chat-dialog-close">✕</button>
                 </div>
 
                 <div className="flex-1 overflow-y-auto p-3 space-y-3 sully-chat-dialog-body">
                     <button onClick={useGeo} disabled={locating}
                         className="w-full p-3 rounded-xl bg-white border border-[#E6DFCF] text-[13px] font-bold text-[#0B1F3A] active:scale-[0.98] disabled:opacity-60 sully-chat-dialog-secondary">
                         {locating ? '定位中…' : '📡 使用我的定位'}
-                        <span className="block text-[10px] font-normal text-slate-400 mt-0.5 sully-chat-dialog-note">开启手机精确定位时使用 GPS, 不受网络代理影响; 关闭时使用 IP 定位, 可能因网络代理出现偏差</span>
+                        <span className="block text-xs font-normal leading-relaxed text-slate-500 mt-0.5 sully-chat-dialog-note">开启手机精确定位时使用 GPS, 不受网络代理影响; 关闭时使用 IP 定位, 可能因网络代理出现偏差</span>
                     </button>
 
-                    {err && <div className="text-[11px] text-red-600 bg-red-50 rounded-lg p-2 sully-chat-dialog-note">{err}</div>}
+                    {err && <div className="text-xs text-red-700 bg-red-50 rounded-lg p-2 sully-chat-dialog-note">{err}</div>}
 
                     {geo && (() => {
                         const accKm = geo.acc / 1000;
                         const poor = geo.acc > 2000; // >2km 基本是 IP/WiFi 兜底 (可能被梯子带偏)
                         return (
                             <div className={`rounded-xl p-2.5 border ${poor ? 'bg-amber-50 border-amber-200' : 'bg-emerald-50 border-emerald-200'} sully-chat-dialog-callout`}>
-                                <div className="text-[11px] font-bold text-slate-700 sully-chat-dialog-section-title">
+                                <div className="text-xs font-bold text-slate-700 sully-chat-dialog-section-title">
                                     {poor ? '⚠️ 定位精度较低' : '✅ 定位成功'} · 精度 ±{geo.acc >= 1000 ? `${accKm.toFixed(1)}km` : `${Math.round(geo.acc)}m`}
                                 </div>
-                                <div className="text-[10px] text-slate-500 font-mono mt-0.5 sully-chat-dialog-value">{geo.lat.toFixed(5)}, {geo.lng.toFixed(5)}</div>
-                                {poor && <div className="text-[10px] text-amber-700 mt-1 leading-snug sully-chat-dialog-note">当前可能为 IP 定位 (可能因网络代理出现偏差)。请开启手机精确定位后重试, 或在下方选择城市。</div>}
+                                <div className="text-[11px] text-slate-500 font-mono mt-0.5 sully-chat-dialog-value">{geo.lat.toFixed(5)}, {geo.lng.toFixed(5)}</div>
+                                {poor && <div className="text-xs text-amber-700 mt-1 leading-snug sully-chat-dialog-note">当前可能为 IP 定位 (可能因网络代理出现偏差)。请开启手机精确定位后重试, 或在下方选择城市。</div>}
                                 <button onClick={() => onPick(geo.lng, geo.lat, poor ? '我的定位(粗略)' : '我的定位')}
                                     className="mt-1.5 w-full py-1.5 bg-[#0B1F3A] text-white text-[12px] font-bold rounded-lg active:scale-95 sully-chat-dialog-primary">
                                     使用此定位
@@ -93,20 +93,20 @@ const LuckinLocationModal: React.FC<{
                     })()}
 
                     <div>
-                        <div className="text-[11px] font-bold text-[#0B1F3A]/60 mb-1.5 sully-chat-dialog-label">选择城市</div>
+                        <div className="text-[11px] font-bold text-[#0B1F3A]/70 mb-1.5 sully-chat-dialog-label">选择城市</div>
                         <div className="grid grid-cols-2 gap-2">
                             {CITIES.map((c) => (
                                 <button key={c.name} onClick={() => onPick(c.lng, c.lat, c.name)}
                                     className="p-2 rounded-xl bg-white border border-[#E6DFCF] text-left active:scale-95 active:bg-[#FAF7F0] sully-chat-dialog-item">
                                     <div className="text-[12px] font-bold text-[#16386F] sully-chat-dialog-item-title">{c.name}</div>
-                                    {c.note && <div className="text-[9px] text-[#B8860B] sully-chat-dialog-item-desc">{c.note}</div>}
+                                    {c.note && <div className="text-[11px] text-[#8a6508] sully-chat-dialog-item-desc">{c.note}</div>}
                                 </button>
                             ))}
                         </div>
                     </div>
 
-                    <details className="text-[11px] text-slate-500">
-                        <summary className="cursor-pointer text-[#16386F] sully-chat-dialog-action">手动输入经纬度</summary>
+                    <details className="text-xs text-slate-500">
+                        <summary className="relative before:absolute before:-bottom-2 before:-top-3 before:inset-x-0 before:content-[''] cursor-pointer text-[#16386F] sully-chat-dialog-action">手动输入经纬度</summary>
                         <div className="flex gap-2 mt-2">
                             <input value={lng} onChange={e => setLng(e.target.value)} placeholder="经度 lng" className="flex-1 bg-white border border-[#E6DFCF] rounded-lg px-2 py-1.5 text-[12px] text-slate-800 placeholder:text-slate-400 sully-chat-dialog-input" />
                             <input value={lat} onChange={e => setLat(e.target.value)} placeholder="纬度 lat" className="flex-1 bg-white border border-[#E6DFCF] rounded-lg px-2 py-1.5 text-[12px] text-slate-800 placeholder:text-slate-400 sully-chat-dialog-input" />

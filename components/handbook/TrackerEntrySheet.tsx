@@ -84,7 +84,7 @@ const TrackerEntrySheet: React.FC<Props> = ({
                                     <span className="text-2xl leading-none">{c.emoji || ''}</span>
                                     {c.label && (
                                         <span
-                                            className="text-[10px] mt-1"
+                                            className="text-xs mt-1"
                                             style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}
                                         >
                                             {c.label}
@@ -133,7 +133,7 @@ const TrackerEntrySheet: React.FC<Props> = ({
                                     className="px-3 py-1.5 rounded-full transition active:scale-95 flex items-center gap-1"
                                     style={{
                                         background: active ? tracker.color : 'rgba(253,246,231,0.6)',
-                                        color: active ? '#fff' : PAPER_TONES.ink,
+                                        color: PAPER_TONES.ink,
                                         border: `1px solid ${active ? tracker.color : PAPER_TONES.spine}`,
                                         ...CUTE_STACK,
                                         fontSize: 12,
@@ -161,7 +161,7 @@ const TrackerEntrySheet: React.FC<Props> = ({
                                     className="flex-1 py-2 rounded-xl transition active:scale-95"
                                     style={{
                                         background: active ? tracker.color : 'rgba(253,246,231,0.6)',
-                                        color: active ? '#fff' : PAPER_TONES.ink,
+                                        color: PAPER_TONES.ink,
                                         border: `1.5px solid ${active ? tracker.color : PAPER_TONES.spine}`,
                                         ...CUTE_STACK,
                                         fontSize: 13,
@@ -228,7 +228,7 @@ const TrackerEntrySheet: React.FC<Props> = ({
     return (<>
         {photoPicker.input}
         <div
-            className="sully-side-inset absolute inset-0 short-kb:!fixed short-kb:max-h-[var(--visual-viewport-height,100dvh)] z-50 flex items-end justify-center"
+            className="sully-side-inset absolute inset-0 short-kb:fixed short-kb:max-h-[var(--visual-viewport-height,100dvh)] z-50 flex items-end justify-center"
             style={{ background: 'rgba(122,90,114,0.4)', backdropFilter: 'blur(6px)' }}
             onClick={onCancel}
         >
@@ -271,7 +271,7 @@ const TrackerEntrySheet: React.FC<Props> = ({
                     {tracker.schema.map(field => (
                         <div key={field.key}>
                             <div
-                                className="text-[11px] mb-2 tracking-widest"
+                                className="text-xs mb-2 tracking-widest"
                                 style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}
                             >
                                 {field.required ? '◆ ' : ''}{field.label}
@@ -283,7 +283,7 @@ const TrackerEntrySheet: React.FC<Props> = ({
 
                 {/* 底部操作 */}
                 <div
-                    className="sticky short-kb:!static bottom-0 px-5 py-3 flex gap-2"
+                    className="sticky short-kb:static bottom-0 px-5 py-3 flex gap-2"
                     style={{
                         background: PAPER_TONES.paper,
                         borderTop: `1.5px solid ${tracker.color}`,
@@ -330,7 +330,7 @@ const TrackerEntrySheet: React.FC<Props> = ({
                         style={{
                             ...CUTE_STACK,
                             background: `linear-gradient(135deg, ${tracker.color} 0%, ${PAPER_TONES.accentBlush} 100%)`,
-                            color: '#fff',
+                            color: PAPER_TONES.ink,
                             boxShadow: '0 2px 6px rgba(242,157,176,0.4)',
                         }}
                     >

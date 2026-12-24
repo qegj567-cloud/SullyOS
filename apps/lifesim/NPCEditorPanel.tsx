@@ -48,10 +48,11 @@ const NPCEditorPanel: React.FC<{
             style={{ background: 'rgba(0,0,0,0.34)' }}
             onClick={event => { if (event.target === event.currentTarget) onClose(); }}
         >
+            {/* overflow 带 ! 才压得过 LifeSimApp 里 .retro-window 的 overflow:hidden */}
             <div
                 className="retro-window w-full mx-2 mb-2 short:!max-h-[calc(100%-var(--chrome-top,0px)-0.5rem)] short-kb:!block short-kb:!overflow-y-auto"
                 style={{
-                    maxHeight: '78vh',
+                    maxHeight: 'min(82vh, calc(100% - 3rem))', // 弹出键盘时外层会缩短，vh 不会
                     display: 'flex',
                     flexDirection: 'column',
                     boxShadow: '4px 4px 0 rgba(0,0,0,0.2), inset 0 0 0 1px rgba(255,255,255,0.5)',
@@ -59,7 +60,7 @@ const NPCEditorPanel: React.FC<{
             >
                 <div className="retro-titlebar">
                     <span>npc-editor.cfg</span>
-                    <button
+                    <button className="relative before:absolute before:-top-[3px] before:-bottom-[21px] before:-right-2 before:-left-4 before:content-['']"
                         onClick={onClose}
                         style={{
                             display: 'inline-flex',
@@ -82,20 +83,20 @@ const NPCEditorPanel: React.FC<{
                         <NPCAvatar name={name || npc.name} size={42} className="rounded-lg" />
                         <div>
                             <div style={{ fontSize: 12, fontWeight: 700, color: '#544f63' }}>{name || npc.name}</div>
-                            <div style={{ fontSize: 9, color: '#8d859d', marginTop: 2 }}>
+                            <div style={{ fontSize: 12, color: '#666170', marginTop: 2 }}>
                                 长按居民卡可改设定
                             </div>
                         </div>
                     </div>
 
-                    <div style={{ fontSize: 10, fontWeight: 700, color: '#666', marginBottom: 4 }}>名字</div>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: '#666', marginBottom: 4 }}>名字</div>
                     <input
                         value={name}
                         onChange={event => setName(event.target.value)}
                         style={{
                             width: '100%',
                             padding: '6px 8px',
-                            fontSize: 10,
+                            fontSize: 12,
                             background: 'white',
                             border: '2px solid rgba(0,0,0,0.15)',
                             borderRadius: 4,
@@ -105,7 +106,7 @@ const NPCEditorPanel: React.FC<{
                         }}
                     />
 
-                    <div style={{ fontSize: 10, fontWeight: 700, color: '#666', margin: '10px 0 4px' }}>性别</div>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: '#666', margin: '10px 0 4px' }}>性别</div>
                     <div className="flex gap-1.5 flex-wrap">
                         {GENDER_OPTIONS.map(option => (
                             <button
@@ -114,7 +115,7 @@ const NPCEditorPanel: React.FC<{
                                 className="retro-btn"
                                 style={{
                                     padding: '3px 10px',
-                                    fontSize: 10,
+                                    fontSize: 12,
                                     ...(gender === option.value ? {
                                         background: 'linear-gradient(180deg, #a594d0, #8b7bb8)',
                                         color: 'white',
@@ -127,7 +128,7 @@ const NPCEditorPanel: React.FC<{
                         ))}
                     </div>
 
-                    <div style={{ fontSize: 10, fontWeight: 700, color: '#666', margin: '10px 0 4px' }}>性格</div>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: '#666', margin: '10px 0 4px' }}>性格</div>
                     <div className="flex flex-wrap gap-1">
                         {PERSONALITY_OPTIONS.map(item => {
                             const active = personality.includes(item);
@@ -138,7 +139,7 @@ const NPCEditorPanel: React.FC<{
                                     className="retro-btn"
                                     style={{
                                         padding: '2px 8px',
-                                        fontSize: 9,
+                                        fontSize: 12,
                                         ...(active ? {
                                             background: 'linear-gradient(180deg, #a594d0, #8b7bb8)',
                                             color: 'white',
@@ -152,7 +153,7 @@ const NPCEditorPanel: React.FC<{
                         })}
                     </div>
 
-                    <div style={{ fontSize: 10, fontWeight: 700, color: '#666', margin: '10px 0 4px' }}>简介</div>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: '#666', margin: '10px 0 4px' }}>简介</div>
                     <textarea
                         value={bio}
                         onChange={event => setBio(event.target.value)}
@@ -160,7 +161,7 @@ const NPCEditorPanel: React.FC<{
                         style={{
                             width: '100%',
                             padding: '6px 8px',
-                            fontSize: 10,
+                            fontSize: 12,
                             background: 'white',
                             border: '2px solid rgba(0,0,0,0.15)',
                             borderRadius: 4,
@@ -171,7 +172,7 @@ const NPCEditorPanel: React.FC<{
                         }}
                     />
 
-                    <div style={{ fontSize: 10, fontWeight: 700, color: '#666', margin: '10px 0 4px' }}>背景</div>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: '#666', margin: '10px 0 4px' }}>背景</div>
                     <textarea
                         value={backstory}
                         onChange={event => setBackstory(event.target.value)}
@@ -179,7 +180,7 @@ const NPCEditorPanel: React.FC<{
                         style={{
                             width: '100%',
                             padding: '6px 8px',
-                            fontSize: 10,
+                            fontSize: 12,
                             background: 'white',
                             border: '2px solid rgba(0,0,0,0.15)',
                             borderRadius: 4,

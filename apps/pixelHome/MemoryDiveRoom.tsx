@@ -328,7 +328,7 @@ const SpritePerson: React.FC<{
       </div>
       {/* 标签 */}
       <div className="absolute left-1/2 -translate-x-1/2 -bottom-4">
-        <span className={`text-[8px] px-1 rounded-sm text-white/90 whitespace-nowrap ${labelColor}`}>
+        <span className={`text-[10px] px-1 rounded-sm text-white/90 whitespace-nowrap ${labelColor}`}>
           {label}
         </span>
       </div>

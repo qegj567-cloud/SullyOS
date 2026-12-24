@@ -3,7 +3,7 @@
  *
  * 浏览器已经把这次请求的 messages 拼好、和参数一起交上来，这里不理解任何业务：
  * 到点把 messages 原样交给模型（大图在云端另存，先填回去），模型回来把正文、思考、结束原因存成附件，用 emitResult
- * 把附件引用送回客户端。推送文案也是客户端给的，Worker 只照着发。
+ * 把附件引用送回客户端。推送文案和点开后的去处也是客户端给的，Worker 只照着发。
  *
  * 失败也必须送回去：代跑不做生成重试（maxGenerationRetries = 0），客户端那边有一条
  * 「云端生成中」的登记在等，不告诉它就只能等 20 分钟的点名兜底。所以 fire 收尾时
@@ -26,7 +26,6 @@ import {
 } from '../../../utils/amsgCloudGenJob';
 import { unpackStateValue } from '../../../utils/amsgFirePack';
 import { makeModelCall } from '../../../utils/amsgApiCallRecords';
-import { dateReplyTarget } from '../../../utils/dateReplyTarget';
 import { readAssistantMessage } from '../../../utils/assistantThinking';
 import { readFinishReason } from '../../../utils/outputLimit';
 import { fillChatBlobs } from './chatBlobFill';
@@ -71,7 +70,8 @@ const usageOf = (usage: unknown, response: unknown): CloudGenUsage | undefined =
 };
 
 /**
- * 完成通知。用户在原处等的功能一轮一条，照私聊按角色折叠、页面可见时不响；每条都是新的一轮，
+ * 完成通知。用户在原处等的功能一轮一条，照私聊折叠、页面可见时不响。同一处的才折叠（见面的下一轮、同一个手机应用
+ * 再刷新一次），同一角色的两个手机应用、两条动态会同时跑，各留一条；没给去处的按角色折叠。每条都是新的一轮，
  * 所以都带 renotify，否则会悄悄顶掉上一条而不出声。推了就一定弹，前台也不例外（订阅约定，
  * 见 instantChat.ts 的 NOTIFICATION_ALWAYS）。
  */
@@ -80,7 +80,7 @@ const completionNotification = (job: CloudGenJobInput): Record<string, unknown> 
   return {
     show: 'always', title: job.notify.title, body: job.notify.body,
     ...(isWaitedInPlaceCloudGenPurpose(job.purpose)
-      ? { tag: `amsg-cloud-gen-${job.purpose}-${job.charId}`, silent: NOTIFICATION_SILENT_WHEN_VISIBLE, renotify: true }
+      ? { tag: `amsg-cloud-gen-${job.purpose}-${job.notify.target ?? job.charId}`, silent: NOTIFICATION_SILENT_WHEN_VISIBLE, renotify: true }
       : {}),
   };
 };
@@ -121,7 +121,7 @@ export const cloudGenHandler: FireKindHandler = {
     const filled = await fillChatBlobs(ctx.readState, job.messages)
       .catch((error) => failOnImages('云端无法读取本轮所带图片，请重试', `的图片读取失败：${String(error)}`));
     if (filled.missing > 0) {
-      return failOnImages('本轮所带图片已超过云端保留期并被清理，请重试', `的图片在云端缺 ${filled.missing} 段`);
+      return failOnImages('本轮所带图片在云端已不存在，请重试', `的图片在云端缺 ${filled.missing} 段`);
     }
 
     return {
@@ -155,8 +155,8 @@ export const cloudGenHandler: FireKindHandler = {
       ...buildCloudGenResult({
         ok: true, jobId, purpose: job.purpose, charId: job.charId, attachment, ...(usage ? { usage } : {}),
       }),
-      // 安卓端点通知只读 metadata.charId；顶层 charId 仍是角色编号，结果按它分流和落地。
-      ...(job.purpose === 'date' ? { metadata: { charId: dateReplyTarget(job.charId) } } : {}),
+      // 点通知时各平台带回的就是 metadata.charId 这一格，去处由客户端给、照着放；顶层 charId 仍是角色编号，结果按它分流和落地。
+      ...(job.notify?.target ? { metadata: { charId: job.notify.target } } : {}),
       notification: completionNotification(job),
     });
     if (ctx.scratch) ctx.scratch[EMITTED_SCRATCH_KEY] = true;

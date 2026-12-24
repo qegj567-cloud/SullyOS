@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { APIConfig, CharacterProfile } from '../types';
 import { VoiceTextQueue, streamElevenLabsSequence, streamElevenLabsDialogue, streamElevenLabsSpeech, type DialogueLine, type StreamedVoice, type VoiceStreamOptions } from '../utils/elevenLabsStream';
 import { PcmVoicePlayer, type VoiceCue } from '../utils/voiceStream';
+import { DEVICE } from '../utils/platformWording';
 
 export interface StreamingVoiceState {
   id: string;
@@ -21,7 +22,7 @@ export function useStreamingVoice(owner: string | undefined) {
   const getContext = useCallback(() => {
     if (contextRef.current && contextRef.current.state !== 'closed') return contextRef.current;
     const Ctor = window.AudioContext || (window as any).webkitAudioContext;
-    if (!Ctor) throw new Error('当前浏览器不支持流式音频播放');
+    if (!Ctor) throw new Error(`当前${DEVICE}不支持流式音频播放`);
     return contextRef.current = new Ctor() as AudioContext;
   }, []);
   // Prime the same context from the original gesture, before translation/LLM awaits.

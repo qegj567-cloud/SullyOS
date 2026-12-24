@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildFcmMessage, createHybridPushTransport, fcmTokenFromEndpoint } from './nativeFcm';
+import { buildFcmMessage, buildThirdPartyPushRequest, createHybridPushTransport, fcmTokenFromEndpoint } from './nativeFcm';
 import { buildApnsRelayEndpoint } from '../../../utils/amsgApnsPush';
 import {
   buildThirdPartyPushEndpoint,
@@ -119,6 +119,15 @@ describe('AMSG2 native FCM & third-party push transport', () => {
     });
   });
 
+  it('第三方推送的跳转网址带的是点开后的去处', async () => {
+    const parsed = parseThirdPartyPushEndpoint('bark:https://api.day.app/DeviceKey888')!;
+    const request = buildThirdPartyPushRequest(parsed, { clickUrl: 'https://sullyos.example.com/' }, JSON.stringify({
+      messageKind: 'result', charId: 'c1', metadata: { charId: 'app:friend-feed:c1:p%3A1' }, notification: { title: '哔哔', body: '评论接话已完成' },
+    }))!;
+    expect(new URL(request.body.url).searchParams.get('activeMsgCharId')).toBe('app:friend-feed:c1:p%3A1');
+    expect(request.body.group).toBe('amsg-c1');
+  });
+
   it('bark: 端点通过 Bark push API 发送通知，并在有公开 http(s) 头像时附带 icon', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(JSON.stringify({ code: 200, message: 'success' }), { status: 200 }),
@@ -234,15 +243,15 @@ describe('iOS 原生推送转发点通道', () => {
     expect(utf8Bytes(body)).toBeLessThanOrEqual(2000);
   });
 
-  it('最坏情况（标题正文全是要转义的字符、角色 ID 很长）加密后也不超过转发点的 2900 字节', async () => {
+  it('最坏情况（标题正文全是要转义的字符、角色 ID 和去处很长）加密后也不超过转发点的 2900 字节', async () => {
     const sendNotification = vi.fn().mockResolvedValue(undefined);
     const transport = createHybridPushTransport({}, { sendNotification });
     await transport.sendNotification(relay, JSON.stringify({
       notification: { title: '"\\\u0001'.repeat(500), body: '\u0001\n"'.repeat(5000), silent: true },
-      metadata: { charId: 'c'.repeat(200) },
+      charId: 'c'.repeat(200), metadata: { charId: 't'.repeat(300) },
     }));
     const content: string = sendNotification.mock.calls[0][1];
-    expect(JSON.parse(content).charId).toBe('c'.repeat(200));
+    expect(JSON.parse(content)).toMatchObject({ charId: 'c'.repeat(200), target: 't'.repeat(300) });
     expect(utf8Bytes(content) + AES128GCM_OVERHEAD).toBeLessThanOrEqual(2900);
   });
 

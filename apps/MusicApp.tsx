@@ -185,10 +185,10 @@ const MusicApp: React.FC = () => {
         title="未来音楽"
         onClose={closeApp}
         right={
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-2">
             <button
               onClick={() => setView('profile')}
-              className="p-1.5 rounded-full transition-all"
+              className="relative before:absolute before:-inset-y-1.5 before:-left-1.5 before:-right-1 before:content-[''] p-1.5 rounded-full transition-all"
               style={{ color: C.primary }}
               title="我的"
             >
@@ -196,7 +196,7 @@ const MusicApp: React.FC = () => {
             </button>
             <button
               onClick={() => setView('settings')}
-              className="p-1.5 rounded-full transition-all"
+              className="relative before:absolute before:-inset-y-1.5 before:-left-1 before:-right-1.5 before:content-[''] p-1.5 rounded-full transition-all"
               style={{ color: C.primary }}
             >
               <Gear size={16} weight="bold" />
@@ -211,7 +211,7 @@ const MusicApp: React.FC = () => {
         <div className="px-5 -mt-1 mb-1.5 flex items-center gap-1.5 relative z-10">
           <button
             onClick={() => setView('profile')}
-            className="inline-flex items-center gap-2 pl-0.5 pr-3 py-0.5 rounded-full text-[10px] shizuku-glass cursor-pointer"
+            className="inline-flex items-center gap-2 pl-0.5 pr-3 py-0.5 rounded-full text-xs shizuku-glass cursor-pointer"
             style={{ color: C.muted }}
           >
             {profile.avatarUrl ? (
@@ -225,8 +225,8 @@ const MusicApp: React.FC = () => {
         <div className="px-5 -mt-1 mb-1.5 relative z-10">
           <button
             onClick={() => setView('profile')}
-            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] cursor-pointer"
-            style={{ background: `${C.vip}18`, color: C.vip, border: `1px solid ${C.vip}30` }}
+            className="relative before:absolute before:-inset-x-1 before:-inset-y-2 before:content-[''] inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs cursor-pointer"
+            style={{ background: `${C.vip}18`, color: '#8f5f2a', border: `1px solid ${C.vip}30` }}
           >
             未登录 — 点击登录网易云
           </button>
@@ -317,10 +317,10 @@ const MusicApp: React.FC = () => {
               >
                 <div className="text-center space-y-1.5 px-3">
                   <div className="w-7 h-7 mx-auto border-2 border-white border-t-transparent rounded-full animate-spin" />
-                  <div className="text-[10px] tracking-[0.2em] text-white font-semibold" style={{ fontFamily: 'Georgia, serif' }}>
+                  <div className="text-xs tracking-[0.2em] text-white font-semibold" style={{ fontFamily: 'Georgia, serif' }}>
                     正在重录
                   </div>
-                  <div className="text-[9px] text-white/80 truncate max-w-[120px]" style={{ fontFamily: 'monospace' }}>
+                  <div className="text-[11px] text-white/80 truncate max-w-[120px]" style={{ fontFamily: 'monospace' }}>
                     {regeneratingStatus || '处理中…'}
                   </div>
                 </div>
@@ -330,7 +330,7 @@ const MusicApp: React.FC = () => {
 
           {/* 横幅形式的重录提示 — 进入播放页第一时间看到状态 */}
           {isCurrentRegenerating && (
-            <div className="mt-3 px-3 py-1.5 rounded-full flex items-center gap-2 text-[10px] tracking-wider short:row-start-1 short:col-span-2 short:justify-self-center short:mt-0 short:mb-1"
+            <div className="mt-3 px-3 py-1.5 rounded-full flex items-center gap-2 text-xs tracking-wider short:row-start-1 short:col-span-2 short:justify-self-center short:mt-0 short:mb-1"
               style={{
                 background: `linear-gradient(135deg, ${C.primary}15, ${C.lavender}25)`,
                 border: `1px solid ${C.glow}60`,
@@ -348,7 +348,7 @@ const MusicApp: React.FC = () => {
               style={{ color: C.primary, fontFamily: `'Noto Serif','Georgia',serif`, fontSize: '22px' }}>
               {current.name}
             </h2>
-            <p className="text-[10px] uppercase opacity-70"
+            <p className="text-[11px] uppercase opacity-100"
               style={{ color: C.muted, fontFamily: `'Space Grotesk','SF Mono',monospace`, letterSpacing: '0.2em' }}>
               {current.artists}
             </p>
@@ -363,9 +363,9 @@ const MusicApp: React.FC = () => {
             }}
           >
             {lyric.length === 0 ? (
-              <div className="pt-6 short:pt-2 flex flex-col items-center gap-2" style={{ color: C.faint }}>
+              <div className="pt-6 short:pt-2 flex flex-col items-center gap-2" style={{ color: C.muted }}>
                 <Sparkle size={12} color={C.glow} />
-                <span className="text-[11px] italic tracking-wider" style={{ fontFamily: `'Noto Serif','Georgia',serif` }}>
+                <span className="text-xs italic tracking-wider" style={{ fontFamily: `'Noto Serif','Georgia',serif` }}>
                   {loadingSong ? '加载中…' : '暂无歌词'}
                 </span>
               </div>
@@ -500,41 +500,41 @@ const MusicApp: React.FC = () => {
         <MizuHeader title="设置" onBack={() => setView('search')} />
         <div className="flex-1 overflow-y-auto px-4 py-4 space-y-5 text-sm relative z-10 shizuku-scrollbar">
           <div className="rounded-2xl p-3.5 shizuku-glass" style={{ boxShadow: `0 2px 16px ${C.glow}08` }}>
-            <div className="text-[10px] mb-2 tracking-wider flex items-center justify-between" style={{ color: C.muted }}>
+            <div className="text-xs mb-2 tracking-wider flex items-center justify-between" style={{ color: C.muted }}>
               <span className="flex items-center gap-1.5"><Sparkle size={6} color={C.glow} delay={0} /> 服务地址</span>
               {!followsCentral && (
                 <button onClick={() => setDraft({ workerUrl: '' })}
-                  className="text-[9px] underline" style={{ color: C.muted }}>改为跟随网络代理</button>
+                  className="relative before:absolute before:-inset-x-2 before:-top-3 before:-bottom-2 before:content-[''] text-xs underline" style={{ color: C.muted }}>改为跟随网络代理</button>
               )}
             </div>
             <input className="w-full rounded-xl px-3 py-2 outline-none text-xs shizuku-glass" value={cfg.workerUrl}
               onChange={e => setDraft({ workerUrl: e.target.value })} placeholder={effectiveWorkerUrl}
               style={{ color: C.text, border: FIELD_BORDER }} />
-            <div className="text-[9px] mt-1.5 italic" style={{ color: C.faint }}>
+            <div className="text-xs break-words mt-2 leading-relaxed italic" style={{ color: C.muted }}>
               {followsCentral
                 ? <>跟随「设置 → 网络代理」：{effectiveWorkerUrl}</>
                 : <>此地址仅用于音乐，不随「设置 → 网络代理」更改</>}
             </div>
           </div>
           <div className="rounded-2xl p-3.5 shizuku-glass" style={{ boxShadow: `0 2px 16px ${C.glow}08` }}>
-            <div className="text-[10px] mb-2 tracking-wider flex items-center justify-between" style={{ color: C.muted }}>
+            <div className="text-xs mb-2 tracking-wider flex items-center justify-between" style={{ color: C.muted }}>
               <span className="flex items-center gap-1.5">
                 <Sparkle size={6} color={C.sakura} delay={0.5} /> 会员 Cookie
               </span>
               {cfg.cookie.trim() && showMusicCookie ? (
-                <button type="button" onClick={() => setShowMusicCookie(false)} className="text-[10px] underline" style={{ color: C.primary }}>
+                <button type="button" onClick={() => setShowMusicCookie(false)} className="relative before:absolute before:-inset-x-2 before:-top-3 before:-bottom-2 before:content-[''] text-xs underline" style={{ color: C.primary }}>
                   隐藏
                 </button>
               ) : null}
             </div>
             {cfg.cookie.trim() && !showMusicCookie ? (
-              <div className="w-full rounded-xl px-3 py-2.5 text-[11px] shizuku-glass flex items-center justify-between" style={{ color: C.muted }}>
+              <div className="w-full rounded-xl px-3 py-2.5 text-xs shizuku-glass flex items-center justify-between" style={{ color: C.muted }}>
                 <span>已填写（{cfg.cookie.trim().length} 字符，已隐藏）</span>
-                <button type="button" onClick={() => setShowMusicCookie(true)} className="text-[10px] font-medium shrink-0 ml-2" style={{ color: C.primary }}>显示 / 编辑</button>
+                <button type="button" onClick={() => setShowMusicCookie(true)} className="relative before:absolute before:-inset-2.5 before:content-[''] text-xs font-medium shrink-0 ml-2" style={{ color: C.primary }}>显示 / 编辑</button>
               </div>
             ) : (
               <textarea
-                className="w-full rounded-xl px-3 py-2 outline-none text-[10px] shizuku-glass"
+                className="w-full rounded-xl px-3 py-2 outline-none text-xs shizuku-glass"
                 rows={3}
                 value={cfg.cookie}
                 onFocus={() => setShowMusicCookie(true)}
@@ -547,18 +547,18 @@ const MusicApp: React.FC = () => {
                 style={{ color: C.text, fontFamily: 'monospace', resize: 'none', border: FIELD_BORDER }}
               />
             )}
-            <div className="text-[9px] mt-1.5 italic" style={{ color: C.faint }}>
+            <div className="text-xs mt-2 leading-relaxed italic" style={{ color: C.muted }}>
               也可在「我的」页面扫码或使用手机号登录，自动填入 Cookie
             </div>
           </div>
           <div className="rounded-2xl p-3.5 shizuku-glass" style={{ boxShadow: `0 2px 16px ${C.glow}08` }}>
-            <div className="text-[10px] mb-2 tracking-wider flex items-center gap-1.5" style={{ color: C.muted }}>
+            <div className="text-xs mb-2 tracking-wider flex items-center gap-1.5" style={{ color: C.muted }}>
               <Sparkle size={6} color={C.lavender} delay={1} /> 音质
             </div>
             <div className="grid grid-cols-5 gap-1.5">
               {QUALITY_OPTIONS.map(([q, label]) => (
                 <button key={q} onClick={() => { setDraft({ quality: q }); trackEvent('切换音质档位', { quality: q }); }}
-                  className="py-2 rounded-xl text-[10px] transition-all"
+                  className="py-2 rounded-xl text-xs transition-all"
                   style={{
                     background: cfg.quality === q ? `linear-gradient(135deg, ${C.primary}, ${C.accent})` : C.glass,
                     color: cfg.quality === q ? 'white' : C.muted,
@@ -569,7 +569,7 @@ const MusicApp: React.FC = () => {
                 >{label}</button>
               ))}
             </div>
-            <div className="text-[9px] mt-1.5 italic" style={{ color: C.faint }}>无损 / Hi-Res 需要黑胶 SVIP</div>
+            <div className="text-xs mt-2 leading-relaxed italic" style={{ color: C.muted }}>无损 / Hi-Res 需要黑胶 SVIP</div>
           </div>
           <div className="space-y-3 pt-1">
             <button
@@ -619,16 +619,16 @@ const MusicApp: React.FC = () => {
                 setDiagLines(lines);
                 setDiagRunning(false);
               }}
-              className="w-full py-2.5 rounded-2xl text-[10px] tracking-wider shizuku-glass transition-all disabled:opacity-60"
-              style={{ color: C.vip, border: `1px solid ${C.vip}30` }}
+              className="w-full py-2.5 rounded-2xl text-xs tracking-wider shizuku-glass transition-all disabled:opacity-60"
+              style={{ color: '#8f5f2a', border: `1px solid ${C.vip}30` }}
             >{diagRunning ? '诊断中…' : '诊断（搜索晴天）'}</button>
             {diagLines && (
               <div className="rounded-2xl p-3 shizuku-glass" style={{ border: `1px solid ${C.vip}30` }}>
                 <div className="flex items-center justify-between mb-1.5">
-                  <span className="text-[10px] tracking-wider" style={{ color: C.muted }}>诊断结果</span>
-                  <button type="button" onClick={() => setDiagLines(null)} className="text-[10px] underline" style={{ color: C.primary }}>收起</button>
+                  <span className="text-[11px] tracking-wider" style={{ color: C.muted }}>诊断结果</span>
+                  <button type="button" onClick={() => setDiagLines(null)} className="relative before:absolute before:-inset-x-2 before:-top-3 before:-bottom-2 before:content-[''] text-xs underline" style={{ color: C.primary }}>收起</button>
                 </div>
-                <pre className="text-[10px] whitespace-pre-wrap break-all select-text" style={{ color: C.text, fontFamily: 'monospace' }}>{diagLines.join('\n')}</pre>
+                <pre className="text-[11px] whitespace-pre-wrap break-all select-text" style={{ color: C.text, fontFamily: 'monospace' }}>{diagLines.join('\n')}</pre>
               </div>
             )}
             <button onClick={commit}
@@ -715,12 +715,12 @@ const MusicApp: React.FC = () => {
             <div className="sully-side-bleed relative z-10 shizuku-glass-strong"
               style={{ borderBottom: `1px solid rgba(255,255,255,0.3)`, paddingTop: 'var(--chrome-top)' }}>
               <div className="flex items-center justify-between h-12 px-4">
-                <button onClick={() => setShowLyricSync(false)} className="text-[11px] px-2 py-1 rounded-full" style={{ color: C.muted }}>取消</button>
+                <button onClick={() => setShowLyricSync(false)} className="text-xs px-2 py-1 rounded-full" style={{ color: C.muted }}>取消</button>
                 <div className="flex items-center gap-1.5">
                   <Crosshair size={13} weight="duotone" color={C.primary} />
                   <span className="text-[12px] tracking-[0.25em]" style={{ color: C.primary, fontFamily: 'Georgia, serif' }}>歌词对轴</span>
                 </div>
-                <button onClick={saveSync} className="text-[11px] font-bold px-3 py-1 rounded-full"
+                <button onClick={saveSync} className="text-xs font-bold px-3 py-1 rounded-full"
                   style={{
                     background: `linear-gradient(135deg, ${C.primary}, ${C.accent})`,
                     color: 'white',
@@ -743,11 +743,11 @@ const MusicApp: React.FC = () => {
                   {playing ? <PauseIcon size={14} weight="fill" /> : <PlayIcon size={14} weight="fill" />}
                 </button>
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between text-[10px] mb-1" style={{ color: C.muted, fontFamily: 'monospace' }}>
+                  <div className="flex items-center justify-between text-[11px] mb-1" style={{ color: C.muted, fontFamily: 'monospace' }}>
                     <span style={{ color: C.primary, fontWeight: 600 }}>{fmt(progress)}</span>
                     <span>{fmt(duration)}</span>
                   </div>
-                  <div className="h-1 rounded-full shizuku-glass cursor-pointer relative"
+                  <div className="before:absolute before:inset-x-0 before:-top-5 before:-bottom-1.5 before:content-[''] h-1 rounded-full shizuku-glass cursor-pointer relative"
                     onClick={(e) => {
                       const rect = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
                       seek((e.clientX - rect.left) / rect.width);
@@ -762,10 +762,10 @@ const MusicApp: React.FC = () => {
                 </div>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <button onClick={resetAuto} className="text-[10px] underline" style={{ color: C.muted }}>
+                <button onClick={resetAuto} className="relative before:absolute before:-inset-x-1 before:-top-2 before:-bottom-3 before:content-[''] shrink-0 text-xs underline" style={{ color: C.muted }}>
                   重置为均匀分布
                 </button>
-                <p className="text-[10px] flex-1 text-right" style={{ color: C.muted }}>
+                <p className="text-xs flex-1 text-right" style={{ color: C.muted }}>
                   播放时点击 ⊙，将当前时间设为该句的时间
                 </p>
               </div>
@@ -774,7 +774,7 @@ const MusicApp: React.FC = () => {
             {/* Lyric list with tap-to-set */}
             <div className="flex-1 overflow-y-auto px-3 pb-6 shizuku-scrollbar relative z-10 pt-1">
               {lyric.length === 0 ? (
-                <div className="text-center text-[11px] py-12" style={{ color: C.faint }}>暂无可对轴的歌词</div>
+                <div className="text-center text-xs py-12" style={{ color: C.muted }}>暂无可对轴的歌词</div>
               ) : (
                 <div className="space-y-1.5">
                   {lyric.map((l, i) => {
@@ -791,7 +791,7 @@ const MusicApp: React.FC = () => {
                           boxShadow: isActive ? `0 2px 12px ${C.glow}30` : 'none',
                         }}
                       >
-                        <span className="text-[9px] tabular-nums w-5 text-center shrink-0" style={{ color: C.faint }}>{i + 1}</span>
+                        <span className="text-[11px] tabular-nums w-5 text-center shrink-0" style={{ color: C.muted }}>{i + 1}</span>
                         <button
                           onClick={() => tapCurrent(i)}
                           className="w-9 h-9 rounded-full flex items-center justify-center shrink-0 active:scale-90 transition-all"
@@ -809,21 +809,21 @@ const MusicApp: React.FC = () => {
                             {l.text}
                           </div>
                           <div className="flex items-center gap-1.5 mt-0.5">
-                            <span className="text-[9px] tabular-nums" style={{ color: C.muted, fontFamily: 'monospace' }}>{fmt(t)}</span>
+                            <span className="text-[11px] tabular-nums" style={{ color: C.muted, fontFamily: 'monospace' }}>{fmt(t)}</span>
                             <button
                               onClick={() => setLineTime(i, t - 0.2)}
-                              className="text-[9px] px-1 rounded"
-                              style={{ color: C.faint }}
+                              className="relative before:absolute before:-inset-x-[3px] before:-top-3 before:-bottom-2 before:content-[''] text-xs px-1 rounded"
+                              style={{ color: C.muted }}
                             >−.2s</button>
                             <button
                               onClick={() => setLineTime(i, t + 0.2)}
-                              className="text-[9px] px-1 rounded"
-                              style={{ color: C.faint }}
+                              className="relative before:absolute before:-inset-x-[3px] before:-top-3 before:-bottom-2 before:content-[''] text-xs px-1 rounded"
+                              style={{ color: C.muted }}
                             >+.2s</button>
                             <button
                               onClick={() => seek(duration > 0 ? t / duration : 0)}
-                              className="text-[9px] px-1 rounded ml-auto"
-                              style={{ color: C.accent }}
+                              className="relative before:absolute before:-inset-x-[3px] before:-top-3 before:-bottom-2 before:content-[''] text-xs px-1 rounded ml-auto"
+                              style={{ color: C.primary }}
                             >跳到此处</button>
                           </div>
                         </div>

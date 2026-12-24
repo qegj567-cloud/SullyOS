@@ -30,7 +30,7 @@ const StoryAttachments: React.FC<{
                     <span style={{ fontSize: compact ? 8 : 9, fontWeight: 700, color: '#7a6f95', letterSpacing: '0.06em' }}>
                         ATTACHMENTS
                     </span>
-                    <span style={{ fontSize: compact ? 8 : 9, color: '#aaa' }}>{attachments.length}</span>
+                    <span style={{ fontSize: compact ? 10 : 10, color: '#5e5e5e' }}>{attachments.length}</span>
                 </div>
                 <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
                     {attachments.map(item => {
@@ -72,12 +72,12 @@ const StoryAttachments: React.FC<{
                                 )}
                                 <div className="flex items-center gap-1">
                                     <Icon size={11} weight="bold" style={{ color: accent, flexShrink: 0 }} />
-                                    <span style={{ fontSize: 8, fontWeight: 700, color: accent }}>{meta.label}</span>
+                                    <span style={{ fontSize: 10, fontWeight: 700, color: '#504a61' }}>{meta.label}</span>
                                 </div>
-                                <div style={{ fontSize: compact ? 9 : 10, fontWeight: 700, color: '#4c4658', marginTop: 3, lineHeight: 1.3, overflowWrap: 'anywhere' }}>
+                                <div style={{ fontSize: compact ? 11 : 12, fontWeight: 700, color: '#4c4658', marginTop: 3, lineHeight: 1.3, overflowWrap: 'anywhere' }}>
                                     {item.title}
                                 </div>
-                                <div style={{ fontSize: 8, color: '#7d7887', marginTop: 3, lineHeight: 1.4, overflowWrap: 'anywhere' }}>
+                                <div style={{ fontSize: 11, color: '#666170', marginTop: 3, lineHeight: 1.4, overflowWrap: 'anywhere' }}>
                                     {item.summary}
                                 </div>
                             </button>
@@ -115,7 +115,7 @@ const StoryAttachments: React.FC<{
                     >
                         <div className="retro-titlebar">
                             <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{active.title}</span>
-                            <button
+                            <button className="relative before:absolute before:-top-1 before:-bottom-5 before:-right-[9px] before:-left-[15px] before:content-['']"
                                 onClick={() => setActive(null)}
                                 style={{
                                     display: 'inline-flex',
@@ -148,21 +148,21 @@ const StoryAttachments: React.FC<{
                                 />
                             )}
 
-                            <div style={{ fontSize: 10, color: '#6e6780', fontWeight: 700, marginBottom: 4 }}>
+                            <div style={{ fontSize: 11, color: '#6e6780', fontWeight: 700, marginBottom: 4 }}>
                                 {KIND_META[active.kind].label} · {(active.rarity || 'common').toUpperCase()}
                             </div>
 
                             {(active.kind === 'fanfic' || active.kind === 'evidence') && active.detail ? (
                                 <>
                                     <div className="retro-inset" style={{ padding: '8px 10px', marginTop: 2 }}>
-                                        <div style={{ fontSize: 10, color: '#777', fontWeight: 700, marginBottom: 4 }}>
+                                        <div style={{ fontSize: 11, color: '#5e5e5e', fontWeight: 700, marginBottom: 4 }}>
                                             原文
                                         </div>
-                                        <div style={{ fontSize: 11, color: '#4f4b58', lineHeight: 1.75, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                                        <div style={{ fontSize: 12, color: '#4f4b58', lineHeight: 1.75, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
                                             {active.detail}
                                         </div>
                                     </div>
-                                    <div style={{ fontSize: 10, color: '#7b7387', lineHeight: 1.6, marginTop: 9, overflowWrap: 'anywhere' }}>
+                                    <div style={{ fontSize: 12, color: '#625b6e', lineHeight: 1.6, marginTop: 9, overflowWrap: 'anywhere' }}>
                                         {active.summary}
                                     </div>
                                 </>
@@ -173,10 +173,10 @@ const StoryAttachments: React.FC<{
                                     </div>
                                     {active.detail && (
                                         <div className="retro-inset" style={{ padding: '8px 10px', marginTop: 10 }}>
-                                            <div style={{ fontSize: 10, color: '#777', fontWeight: 700, marginBottom: 4 }}>
+                                            <div style={{ fontSize: 11, color: '#5e5e5e', fontWeight: 700, marginBottom: 4 }}>
                                                 展开内容
                                             </div>
-                                            <div style={{ fontSize: 11, color: '#4f4b58', lineHeight: 1.7, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                                            <div style={{ fontSize: 12, color: '#4f4b58', lineHeight: 1.7, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
                                                 {active.detail}
                                             </div>
                                         </div>

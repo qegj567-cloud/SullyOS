@@ -168,6 +168,28 @@ describe('v2 真实链路：分片 → 组装 → importFullData', () => {
             await seedStore('tasks', []);
         }
     });
+    it('Spark 主页卡片连同头像随聊天记录导出并恢复', async () => {
+        const avatar = await putImageBlob(new Blob([new Uint8Array([1,2,3])], {type:'image/png'}));
+        const sparkProfile = {name:'晚风', avatar, sparkId:'10240816', bio:'收集傍晚的云', followingCount:'86', followerCount:'12.5k', likeCount:'8902'};
+        const card = {charId:'spark-reader', role:'user' as const, type:'social_profile_card' as const, content:'[用户分享了自己的 Spark 主页]', metadata:{sparkProfile}};
+        try {
+            await DB.saveMessage(card);
+            await DB.saveMessage({...card, charId:'user', groupId:'spark-group'});
+            const zip = new FakeZip(), refs = new Set<string>();
+            const manifest = await writeV2Backup(zip, await DB.exportFullData() as any, {onSerialized: text => collectBlobRefs(text,refs)});
+            await writeBlobsToZip(zip,refs,getBlobForRef);
+            await deleteBlobRef(avatar);
+            await seedStore('messages', []);
+            await restoreBlobsFromZip(zip, await readBlobsIndex(zip), restoreBlobRef);
+            await DB.importFullData(await assembleV2Backup(zip, manifest) as any);
+            expect((await DB.getMessagesByCharId('spark-reader',true))[0]).toMatchObject(card);
+            expect((await DB.getGroupMessages('spark-group'))[0]).toMatchObject({type:card.type, metadata:card.metadata});
+            expect((await getBlobForRef(avatar))?.size).toBe(3);
+        } finally {
+            await deleteBlobRef(avatar);
+            await seedStore('messages', []);
+        }
+    });
     it('群游戏战报只发一次，画稿和可读结果随群消息恢复', async () => {
         const groupId = 'drawing-table';
         const recap = { text: '你画我猜：猜中的是小雨，谜底是帽子。', html: '<svg viewBox="0 0 30 20"><path d="M2 14 Q15 1 28 14" /></svg>' };

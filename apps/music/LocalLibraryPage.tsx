@@ -90,7 +90,7 @@ const LocalLibraryPage: React.FC<Props> = ({ onBack, onOpenPlayer }) => {
     <button
       onClick={() => inputRef.current?.click()}
       disabled={importing}
-      className="p-1.5 rounded-full transition-all disabled:opacity-40"
+      className="relative before:absolute before:-inset-1.5 before:content-[''] p-1.5 rounded-full transition-all disabled:opacity-40"
       style={{ color: C.primary }}
       title="导入"
     >
@@ -111,7 +111,7 @@ const LocalLibraryPage: React.FC<Props> = ({ onBack, onOpenPlayer }) => {
             <Sparkle size={24} className="mx-auto" color={C.glow} delay={0} />
             <div className="space-y-1.5">
               <div className="text-sm" style={{ color: C.text }}>暂无导入的音乐</div>
-              <div className="text-[11px] leading-relaxed" style={{ color: C.muted }}>
+              <div className="text-xs leading-relaxed" style={{ color: C.muted }}>
                 文件仅保存在此设备上，不包含在备份中
               </div>
             </div>
@@ -156,8 +156,8 @@ const LocalLibraryPage: React.FC<Props> = ({ onBack, onOpenPlayer }) => {
               </button>
               <button
                 onClick={() => void remove(s)}
-                className="text-[10px] px-1.5 py-0.5 rounded shrink-0 transition-colors"
-                style={{ color: C.faint }}
+                className="relative before:absolute before:-left-2 before:-right-3 before:-inset-y-3 before:content-[''] text-xs px-1.5 py-0.5 rounded shrink-0 transition-colors"
+                style={{ color: C.muted }}
                 title="删除"
               >
                 ✕

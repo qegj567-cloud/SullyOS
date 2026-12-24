@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ recordApiCall: vi.fn() }));
 
-vi.mock('./iosPackage', async importOriginal => ({ ...await importOriginal<typeof import('./iosPackage')>(), IS_IOS_PACKAGE: true }));
+vi.mock('./iosPackage', async importOriginal => ({ ...await importOriginal<typeof import('./iosPackage')>(), IS_IOS_PACKAGE: true, IS_PACKAGED_APP: true }));
 vi.mock('./apiCallLog', () => ({ recordApiCall: mocks.recordApiCall, getApiCallAmbientContext: () => ({}) }));
 vi.mock('./amsgStateSync', () => ({ syncAmsgLlmCredentials: vi.fn() }));
 

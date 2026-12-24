@@ -193,7 +193,7 @@ ContextBuilder 读取当前角色档案中的记忆与召回结果；消息范�
 
 1. 在 `apps/` 里新建一个 `YourApp.tsx`
 2. 在 `types.ts` 的 `AppID` 枚举里加个 ID
-3. 在 `constants.tsx` 的 `INSTALLED_APPS` 数组里注册（图标、名字、颜色）
+3. 在 `constants.tsx` 的 `ALL_APPS` 数组里注册（图标、名字、颜色）
 4. 在 `App.tsx` 的 `renderApp()` 里加 case
 5. 涉及角色生成时，使用下面的统一请求入口。不要自行拼世界书，也不要将完整历史压成一段字符串后声称支持消息深度。
 
@@ -318,6 +318,10 @@ VITE_HIDE_BUILD_BADGE=1 npm run build
 用户举报自定义 App 时，举报发给作者的转发点 `report.atsully.to0v0.com`（部署入口 [`worker/app-report/`](./worker/app-report/)），限速后转进维护者的 Discord 私密频道，说明见 [出站数据流](docs/data-flows.md#自定义-app-举报-reportatsullyto0v0com)。前端地址常量是 `utils/customApps/report.ts` 的 `CUSTOM_APP_REPORT_URL`，构建时设环境变量 `VITE_APP_REPORT_URL`（填转发点的根地址，`/report` 由代码拼上）就能换走；不设或留空都用作者的默认地址，没有关掉举报的开关。作者的转发点只收官方网页版和安卓包的请求，部署在别的域名上时举报发不出去，面板改给可复制的文字和联系邮箱，这个邮箱是 `utils/legalConsent.ts` 的 `LEGAL_CONTACT_EMAIL`，也是作者的。
 
 **要把二改版本提供给他人使用，请换成你自己部署的 `worker/app-report/`**：改 `wrangler.toml` 里的域名和 `src/index.ts` 里放行的来源，`wrangler secret put DISCORD_WEBHOOK_URL` 填你自己的 webhook，再用 `VITE_APP_REPORT_URL` 指过去；联系邮箱也换成你自己的。不想要举报的话，得自己把举报入口从代码里拿掉。
+
+**⑤ 自定义 App 的审核名单、应用市场和包下载：连的是官方后端**
+
+打开应用管理、安装页或某个自定义 App 时会拉审核名单，打开应用市场时会拉目录、图标和宣传图，获取、更新和用链接安装时下载过审的包，都发往作者的审核后端 `apps.atsully.to0v0.com`（部署入口 [`worker/app-review/`](./worker/app-review/)），说明见 [自定义 App](docs/custom-apps.md#审核后端) 和 [出站数据流](docs/data-flows.md)。前端地址常量是 `utils/customApps/review.ts` 的 `CUSTOM_APP_REVIEW_URL`。这几个读取接口不限来源，自用不用改；应用内送审只对官方网址和官方安卓包开放，自部署的站点不显示入口。要把二改版本提供给他人使用，请换成你自己部署的审核后端，或者去掉应用市场和链接安装：过没过审由名单说了算，连着官方名单，就是由作者替你的用户判断哪些 App 可信。
 
 > 叮叮叮！检测到有人白嫖！数据库正在咕咕咕咕咕……
 

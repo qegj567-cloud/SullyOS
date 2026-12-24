@@ -6,10 +6,10 @@
  --sar-ui-surface:hsl(var(--sar-ui-hue),var(--sar-ui-sat),95%);
  --sar-ui-line:hsl(var(--sar-ui-hue),var(--sar-ui-sat),88%);
  --sar-ui-ink:hsl(var(--sar-ui-hue),min(var(--sar-ui-sat),22%),27%);
- --sar-ui-muted:hsl(var(--sar-ui-hue),min(var(--sar-ui-sat),16%),43%);
+ --sar-ui-muted:hsl(var(--sar-ui-hue),min(var(--sar-ui-sat),16%),38%);
  --sar-ui-faint:hsl(var(--sar-ui-hue),min(var(--sar-ui-sat),16%),57%);
  --sar-ui-disabled:hsl(var(--sar-ui-hue),min(var(--sar-ui-sat),16%),72%);
- --sar-ui-accent:hsl(var(--sar-ui-hue),var(--sar-ui-sat),clamp(30%,var(--primary-lightness,65%),42%));
+ --sar-ui-accent:hsl(var(--sar-ui-hue),var(--sar-ui-sat),clamp(30%,var(--primary-lightness,65%),36%));
 }
 .sar-hub-panel.is-collection{--hub-ink:var(--sar-ui-ink);--hub-muted:var(--sar-ui-muted);background:var(--sar-ui-bg);color:var(--sar-ui-ink)}
 .sar-hub-panel.is-collection .sar-hub-header{border-color:var(--sar-ui-line)}
@@ -26,7 +26,7 @@
 .sar-collection .sar-collection-categories i{background:var(--sar-ui-line)}
 .sar-collection .sar-collection-categories i>b{background:var(--sar-ui-accent)}
 .sar-collection .sar-collection-item>strong{color:var(--sar-ui-ink)}
-.sar-collection .sar-collection-item.is-missing>strong{color:var(--sar-ui-faint)}
+.sar-collection .sar-collection-item.is-missing>strong{color:var(--sar-ui-muted)}
 .sar-collection .sar-collection-item.is-missing .sar-hub-item-art,.sar-collection .sar-collection-large-art{color:var(--sar-ui-disabled)}
 
 .sar-collection .sar-collection-total strong,.sar-collection .sar-collection-category-progress>strong{color:var(--sar-ui-ink)}

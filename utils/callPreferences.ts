@@ -6,7 +6,6 @@ export interface CallPreferences {
 }
 
 export const CALL_PREFERENCES_KEY = 'sully-call-preferences-v1';
-export const CALL_UPDATE_ANNOUNCEMENT_KEY = 'sully-call-update-preferences-2026-08-v2';
 
 export const DEFAULT_CALL_PREFERENCES: CallPreferences = {
   characterInitiative: true,
@@ -41,21 +40,5 @@ export const saveCallPreferences = (preferences: CallPreferences): void => {
     localStorage.setItem(CALL_PREFERENCES_KEY, JSON.stringify(preferences));
   } catch {
     // Safari private mode and embedded WebViews may reject localStorage writes.
-  }
-};
-
-export const shouldShowCallUpdateAnnouncement = (): boolean => {
-  try {
-    return localStorage.getItem(CALL_UPDATE_ANNOUNCEMENT_KEY) !== 'seen';
-  } catch {
-    return true;
-  }
-};
-
-export const markCallUpdateAnnouncementSeen = (): void => {
-  try {
-    localStorage.setItem(CALL_UPDATE_ANNOUNCEMENT_KEY, 'seen');
-  } catch {
-    // If storage is unavailable, showing the notice again is safer than hiding it forever.
   }
 };

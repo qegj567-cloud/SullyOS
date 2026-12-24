@@ -74,7 +74,6 @@ if (!localStorage.getItem('voice-qa-seeded')) {
   await DB.saveMessage({ charId: characters[0].id, role: 'assistant', type: 'text', content: '<语音>点我试听同步字幕。</语音>' });
   localStorage.setItem('os_api_config', JSON.stringify(config));
   localStorage.setItem('os_last_active_char_id', characters[0].id);
-  localStorage.setItem('sully-call-update-preferences-2026-08-v2', 'seen');
   localStorage.setItem('voice-qa-seeded', '1');
 }
 function Lab() {

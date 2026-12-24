@@ -5,7 +5,7 @@ import { ArrowClockwise, Newspaper, WarningCircle, ArrowSquareOut } from '@phosp
 import { DB } from '../utils/db';
 import { RealtimeContextManager } from '../utils/realtimeContext';
 import { trackEvent } from '../utils/analytics';
-import { IS_IOS_PACKAGE } from '../utils/iosPackage';
+import { IS_PACKAGED_APP } from '../utils/iosPackage';
 import type { HotNewsSnapshot, HotNewsItem } from '../types';
 
 const SLOT_WINDOW = ['00:00–04:00', '04:00–08:00', '08:00–12:00', '12:00–16:00', '16:00–20:00', '20:00–24:00'];
@@ -25,7 +25,7 @@ const HotNewsApp: React.FC = () => {
             let snap = await DB.getHotNewsSnapshot(id);
             if (!snap) snap = await DB.getLatestHotNewsSnapshot();
             setSnapshot(snap);
-            if (!snap) setError(IS_IOS_PACKAGE ? '暂时无法获取热点，可能是网络问题，请稍后再试。' : '暂时无法获取热点（可能受网络或浏览器限制）。请改用安卓端，或稍后再试。');
+            if (!snap) setError(IS_PACKAGED_APP ? '暂时无法获取热点，可能是网络问题，请稍后再试。' : '暂时无法获取热点（可能受网络或浏览器限制）。请改用安卓端，或稍后再试。');
         } catch (e: any) {
             setError(e?.message || '加载失败');
         } finally {
@@ -107,14 +107,14 @@ const HotNewsApp: React.FC = () => {
                     <p className="text-[10px] tracking-[0.4em] text-stone-500 uppercase">SullyOS·糯米机 Daily</p>
                     <h2 className="text-3xl font-black tracking-tight mt-1">今 日 热 点</h2>
                     {snapshot && (
-                        <p className="text-[11px] text-stone-500 mt-1.5">
+                        <p className="text-[11px] text-stone-600 mt-1.5">
                             {snapshot.date} · {snapshot.slotLabel}版（{SLOT_WINDOW[snapshot.slot] || ''}） · 更新于 {fetchedTime}
                         </p>
                     )}
                 </div>
 
                 {/* 可视化声明 */}
-                <div className="my-3 bg-stone-800 text-stone-100 rounded-lg px-3 py-2.5 text-[11px] leading-relaxed flex gap-2">
+                <div className="my-3 bg-stone-800 text-stone-100 rounded-lg px-3 py-2.5 text-xs leading-relaxed flex gap-2">
                     <WarningCircle size={16} weight="fill" className="shrink-0 mt-0.5 text-amber-300" />
                     <span>
                         此处仅为<b>热点可视化</b>。聊天时角色会知道<b>这些热点</b>，但不一定会主动提及。
@@ -127,11 +127,11 @@ const HotNewsApp: React.FC = () => {
 
                 {/* 内容 */}
                 {loading && !snapshot && (
-                    <div className="text-center text-stone-400 py-16 text-sm">正在获取热点…</div>
+                    <div className="text-center text-stone-600 py-16 text-sm">正在获取热点…</div>
                 )}
 
                 {error && !snapshot && (
-                    <div className="text-center text-stone-500 py-12 px-6 text-sm leading-relaxed">
+                    <div className="text-center text-stone-600 py-12 px-6 text-sm leading-relaxed">
                         <WarningCircle size={32} weight="thin" className="mx-auto mb-3 text-stone-400" />
                         {error}
                     </div>
@@ -144,7 +144,7 @@ const HotNewsApp: React.FC = () => {
                                 <h3 className="text-sm font-black text-stone-800 mb-2 flex items-center gap-2 before:content-[''] before:w-1 before:h-4 before:bg-red-700 before:rounded">
                                     {source}
                                 </h3>
-                                <ol className="space-y-2">
+                                <ol className="space-y-3">
                                     {items.map((it, i) => (
                                         <li key={i} className="flex gap-2 text-[13px] leading-snug">
                                             <span className="font-black text-red-700 w-5 shrink-0 text-right">{i + 1}</span>
@@ -154,7 +154,7 @@ const HotNewsApp: React.FC = () => {
                                                         href={it.url}
                                                         target="_blank"
                                                         rel="noreferrer"
-                                                        className="text-stone-800 hover:text-red-700 hover:underline decoration-stone-400 inline-flex items-start gap-1"
+                                                        className="relative before:absolute before:-inset-x-1 before:-inset-y-1.5 before:content-[''] text-stone-800 hover:text-red-700 hover:underline decoration-stone-400 inline-flex items-start gap-1"
                                                     >
                                                         <span>{it.title}</span>
                                                         <ArrowSquareOut size={11} weight="bold" className="shrink-0 mt-1 text-stone-400" />
@@ -163,7 +163,7 @@ const HotNewsApp: React.FC = () => {
                                                     <span className="text-stone-800">{it.title}</span>
                                                 )}
                                                 {it.desc && it.desc !== it.title && (
-                                                    <p className="text-[11px] text-stone-500/90 leading-snug mt-0.5">{it.desc}</p>
+                                                    <p className="text-xs text-stone-600 leading-snug mt-0.5">{it.desc}</p>
                                                 )}
                                             </div>
                                         </li>
@@ -175,7 +175,7 @@ const HotNewsApp: React.FC = () => {
                 )}
 
                 {snapshot && (
-                    <p className="text-center text-[10px] text-stone-400 mt-6 tracking-wide">
+                    <p className="text-center text-[11px] text-stone-600 mt-6 tracking-wide">
                         — 数据来自 news.orz.ai 多平台热榜 · 每天 6 个时段自动更新 · 点右上角可手动刷新 —
                     </p>
                 )}

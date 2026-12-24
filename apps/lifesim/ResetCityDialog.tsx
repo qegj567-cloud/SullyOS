@@ -19,6 +19,7 @@ const ResetCityDialog: React.FC<{
             style={{ background: 'rgba(0,0,0,0.35)' }}
             onClick={event => { if (event.target === event.currentTarget) onCancel(); }}
         >
+            {/* overflow 带 ! 才压得过 LifeSimApp 里 .retro-window 的 overflow:hidden */}
             <div
                 className="retro-window w-full short:max-h-full short:!overflow-y-auto"
                 style={{
@@ -30,7 +31,7 @@ const ResetCityDialog: React.FC<{
                     <span className="flex items-center gap-1">
                         <WarningCircle size={11} weight="fill" /> reset-city.exe
                     </span>
-                    <button
+                    <button className="relative before:absolute before:-top-[3px] before:-bottom-[21px] before:-right-2 before:-left-4 before:content-['']"
                         onClick={onCancel}
                         style={{
                             display: 'inline-flex',
@@ -52,12 +53,12 @@ const ResetCityDialog: React.FC<{
                     <p style={{ fontSize: 12, fontWeight: 700, color: '#4d475c', lineHeight: 1.5 }}>
                         是否结束这场游戏，并生成小结？
                     </p>
-                    <p style={{ fontSize: 10, color: '#7d778a', lineHeight: 1.6, marginTop: 6 }}>
+                    <p style={{ fontSize: 12, color: '#666170', lineHeight: 1.6, marginTop: 6 }}>
                         当前参与角色 {participantCount} 个，已记录主线 {mainPlotCount} 条。
                     </p>
 
                     <div className="retro-inset" style={{ padding: '7px 9px', marginTop: 8 }}>
-                        <p style={{ fontSize: 9, color: '#7d746d', lineHeight: 1.6 }}>
+                        <p style={{ fontSize: 12, color: '#655c56', lineHeight: 1.6 }}>
                             “确定” 会把这局《都市人生》浓缩成一张像素风结算小卡片，并发送到参与角色的聊天记录里。
                         </p>
                     </div>
@@ -88,7 +89,7 @@ const ResetCityDialog: React.FC<{
                             padding: '7px 12px',
                             background: 'linear-gradient(180deg, #e8d8d8, #d3b6b6)',
                             borderColor: '#b78585',
-                            color: '#7b4a4a',
+                            color: '#673636',
                             opacity: processing ? 0.6 : 1,
                         }}
                     >

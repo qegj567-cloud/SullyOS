@@ -665,7 +665,7 @@ Structure:
             if (chatCardMessageId !== updatedEntry.chatCardMessageId) {
                 await DB.updateDiary(currentEntry.id, latest => ({ ...latest, chatCardMessageId }));
             }
-            addToast(isRewrite ? '角色日记已重新生成 · 已同步至聊天' : '对方已回复 · 已同步至聊天', 'success');
+            addToast(isRewrite ? '角色日记已重新写好 · 已同步至聊天' : '对方已回复 · 已同步至聊天', 'success');
             return true;
         });
         // 结果由 onSettled 按库里最新的刷新；翻到角色页只在用户还停在这本、这一篇时做
@@ -893,7 +893,7 @@ ${charPart}
                                 <>
                                     {/* Delete Button (Top Right) */}
                                     <div 
-                                        className="absolute -top-3 -right-3 w-6 h-6 bg-red-500 text-white rounded-full flex items-center justify-center text-xs shadow-md cursor-pointer pointer-events-auto"
+                                        className="before:absolute before:-top-3 before:-right-3 before:-bottom-1 before:-left-1 before:content-[''] absolute -top-3 -right-3 w-6 h-6 bg-red-500 text-white rounded-full flex items-center justify-center text-xs shadow-md cursor-pointer pointer-events-auto"
                                         onClick={(e) => { e.stopPropagation(); removeStickerFromPage(s.id); }}
                                     >×</div>
                                     
@@ -981,12 +981,12 @@ ${charPart}
                 <div className="space-y-3 text-sm text-slate-700 leading-relaxed max-h-[60vh] overflow-y-auto no-scrollbar pr-1">
                     {/* 顶部一行: 数据流向示意 */}
                     {archiveResult.summaryOrigin === 'palace_bullets' ? (
-                        <div className="rounded-xl bg-gradient-to-r from-emerald-50 to-purple-50 border border-emerald-200/60 px-3 py-2 text-[11px] text-slate-600">
+                        <div className="rounded-xl bg-gradient-to-r from-emerald-50 to-purple-50 border border-emerald-200/60 px-3 py-2 text-xs text-slate-600">
                             ✓ 本次归档已同时写入 <b className="text-emerald-700">神经链接</b> 和 <b className="text-purple-700">记忆宫殿</b>,
                             两处使用 <b>同一组提取内容</b> —— 本次提取的记忆会一并存入神经链接。
                         </div>
                     ) : (
-                        <div className="rounded-xl bg-emerald-50/70 border border-emerald-100 px-3 py-2 text-[11px] text-slate-600">
+                        <div className="rounded-xl bg-emerald-50/70 border border-emerald-100 px-3 py-2 text-xs text-slate-600">
                             本次归档仅写入 <b className="text-emerald-700">神经链接</b>, 内容为主 API 生成的散文式总结。原因见下方"记忆宫殿"部分。
                         </div>
                     )}
@@ -994,13 +994,13 @@ ${charPart}
                     {/* 神经链接 */}
                     <div className="rounded-2xl border border-emerald-100 bg-emerald-50/70 px-4 py-3 space-y-2">
                         <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-[10px] font-bold tracking-widest uppercase text-emerald-700">● 神经链接</span>
-                            <span className="text-[10px] text-emerald-600/70">写入 1 条 · 日期 {archiveResult.date}</span>
+                            <span className="text-xs font-bold tracking-widest uppercase text-emerald-700">● 神经链接</span>
+                            <span className="text-[11px] text-emerald-700">写入 1 条 · 日期 {archiveResult.date}</span>
                         </div>
                         <p className="text-[13px] text-slate-700 leading-relaxed whitespace-pre-wrap" style={{ fontFamily: archiveResult.summaryOrigin === 'palace_bullets' ? 'inherit' : 'ui-serif, Georgia, serif' }}>
                             {archiveResult.summary}
                         </p>
-                        <p className="text-[10px] text-emerald-700/70">
+                        <p className="text-xs text-emerald-700">
                             ↑ 此条会显示在「{archiveResult.charName}」的本月详细记录中, 并随聊天上下文自动发送给模型。
                             {archiveResult.summaryOrigin === 'palace_bullets'
                                 ? ' 每个要点对应下方记忆宫殿中的一个节点。'
@@ -1015,7 +1015,7 @@ ${charPart}
                         : palaceStatus.tone === 'warn' ? 'border-amber-100 bg-amber-50/70'
                         : 'border-red-100 bg-red-50/70'
                     }`}>
-                        <div className={`text-[10px] font-bold tracking-widest uppercase ${
+                        <div className={`text-xs font-bold tracking-widest uppercase ${
                             palaceStatus.tone === 'on' ? 'text-purple-700'
                             : palaceStatus.tone === 'off' ? 'text-slate-500'
                             : palaceStatus.tone === 'warn' ? 'text-amber-700'
@@ -1029,15 +1029,15 @@ ${charPart}
                                 {palaceNodes.map((n, i) => (
                                     <div key={i} className="rounded-xl bg-white/80 border border-purple-100 px-3 py-2">
                                         <div className="flex items-center gap-2 mb-1">
-                                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-100 text-purple-700">{getRoomLabel(n.room, userName)}</span>
-                                            <span className="text-[9px] font-mono text-purple-500/70">重要度 {n.importance}/10</span>
-                                            {n.mood && <span className="text-[9px] text-slate-400">· {n.mood}</span>}
+                                            <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-purple-100 text-purple-700">{getRoomLabel(n.room, userName)}</span>
+                                            <span className="text-[11px] font-mono text-purple-700">重要度 {n.importance}/10</span>
+                                            {n.mood && <span className="text-[11px] text-slate-500">· {n.mood}</span>}
                                         </div>
                                         <p className="text-[12px] text-slate-700 leading-snug">{n.content}</p>
                                         {n.tags?.length > 0 && (
                                             <div className="flex flex-wrap gap-1 mt-1.5">
                                                 {n.tags.slice(0, 6).map((t, ti) => (
-                                                    <span key={ti} className="text-[9px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">#{t}</span>
+                                                    <span key={ti} className="text-[11px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">#{t}</span>
                                                 ))}
                                             </div>
                                         )}
@@ -1146,7 +1146,7 @@ ${charPart}
                                         e.stopPropagation();
                                         void handleDeleteDiary(d);
                                     }}
-                                    className="w-8 h-8 rounded-full text-slate-400 hover:text-red-500 hover:bg-red-50 transition-colors flex items-center justify-center"
+                                    className="relative before:absolute before:-inset-1 before:content-[''] w-8 h-8 rounded-full text-slate-400 hover:text-red-500 hover:bg-red-50 transition-colors flex items-center justify-center"
                                     title="删除日记"
                                     aria-label="删除日记"
                                 >
@@ -1240,7 +1240,7 @@ ${charPart}
 
             {/* Main Page Area */}
             <div className={`sully-journal-editor-stage flex-1 relative w-full overflow-hidden flex flex-col ${journalOwnChrome === undefined ? 'short-kb:pt-[var(--chrome-top)]' : ''}`}>
-                <div className={`flex-1 w-full mx-auto px-2 pb-4 pt-2 short:pb-2 short-kb:!py-0 flex flex-col relative ${journalUsesScrapbookLayout ? 'max-w-5xl' : 'max-w-xl'}`}>
+                <div className={`flex-1 w-full mx-auto px-2 pb-4 pt-2 short:pb-2 short-kb:py-0 flex flex-col relative ${journalUsesScrapbookLayout ? 'max-w-5xl' : 'max-w-xl'}`}>
                     <div className="flex-1 relative rounded-3xl transition-all duration-500">
                         {journalUsesScrapbookLayout ? (
                             <div className="sully-journal-spread">
@@ -1267,7 +1267,7 @@ ${charPart}
                 </div>
             </div>
 
-            {/* Bottom Controls */}
+            {/* Bottom Controls。short-kb:!hidden 带 ! 才压得过主题 CSS 给这一栏写的 display */}
             <div className={`sully-side-bleed sully-journal-bottom-controls shrink-0 bg-[#222] border-t border-white/5 pb-safe pt-2 short:pt-1.5 short-kb:!hidden z-30 ${journalShortRow.bar}`}>
                 <div className={`sully-journal-tabs flex justify-center gap-4 mb-4 px-4 ${journalShortRow.tabs}`}>
                     <button 
@@ -1295,7 +1295,7 @@ ${charPart}
                                 style={PAPER_SWATCH_PREVIEW[s.id]}
                                 title={s.name}
                                 aria-label={s.name}
-                            />
+                            ><i aria-hidden className="-m-[5px] block h-10 w-10" /></button>
                         ))}
                     </div>
                     

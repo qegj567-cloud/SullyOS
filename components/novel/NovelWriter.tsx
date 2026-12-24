@@ -111,9 +111,9 @@ const PersonaPanel: React.FC<PersonaPanelProps> = ({
     if (isEditing) {
         return (
             <div className="bg-gradient-to-b from-slate-50 to-white border-b border-black/5 overflow-hidden">
-                <div className="max-h-[45vh] short:max-h-[38vh] short-kb:!max-h-20 short-kb:py-1 overflow-y-auto p-4 overscroll-contain">
+                <div className="max-h-[45vh] short:max-h-[38vh] short-kb:max-h-20 short-kb:py-1 overflow-y-auto p-4 overscroll-contain">
                     <textarea value={draft} onChange={e => setDraft(e.target.value)} className="w-full h-56 bg-white border border-slate-200 rounded-2xl p-3 text-sm leading-relaxed resize-none outline-none focus:border-slate-400" />
-                    <button onClick={() => setDraft(analyzeWriterPersonaSimple(char))} className="text-xs text-slate-400 underline mt-1">重置为自动分析</button>
+                    <button onClick={() => setDraft(analyzeWriterPersonaSimple(char))} className="min-h-[40px] text-xs text-slate-500 underline mt-1">重置为自动分析</button>
                 </div>
                 <div className="px-4 py-3 border-t border-slate-100 bg-white/80 flex gap-2">
                     <button onClick={() => setIsEditing(false)} className="flex-1 bg-slate-100 text-slate-500 py-2.5 rounded-xl text-sm font-bold active:scale-95 transition-transform">取消</button>
@@ -126,7 +126,7 @@ const PersonaPanel: React.FC<PersonaPanelProps> = ({
     return (
         <div className="bg-gradient-to-b from-slate-50 to-white border-b border-black/5 overflow-hidden">
             <div className="max-h-[45vh] short:max-h-[38vh] overflow-y-auto p-4 space-y-3 overscroll-contain">
-                {sections.length === 0 ? <div className="text-center py-8 text-slate-400 text-sm">暂无详细风格数据<br/><span className="text-xs">点击下方按钮生成</span></div> :
+                {sections.length === 0 ? <div className="text-center py-8 text-slate-500 text-sm">暂无详细风格数据<br/><span className="text-xs">点击下方按钮生成</span></div> :
                     <PersonaSections sections={sections} />
                 }
             </div>
@@ -570,7 +570,7 @@ ${chapterText.substring(0, 200000)}
             {/* Header */}
             {/* Removed 'sticky top-0' to fix layout overlap. It is now a standard flex child. */}
             <div
-                className={`sully-side-bleed flex flex-col short-kb:!hidden border-b border-black/5 shrink-0 z-20 backdrop-blur-md ${activeTheme.bg}/90 transition-all`}
+                className={`sully-side-bleed flex flex-col short-kb:hidden border-b border-black/5 shrink-0 z-20 backdrop-blur-md ${activeTheme.bg}/90 transition-all`}
                 data-statusbar-tone={activeTheme.id === 'midnight' ? 'light' : undefined}
                 style={{ paddingTop: 'var(--chrome-top)' }}
             >
@@ -582,8 +582,8 @@ ${chapterText.substring(0, 200000)}
                             <PencilSimple size={15} className="shrink-0" />
                         </span>
                         <span className="flex items-center gap-2">
-                            <span className={`text-[10px] opacity-60 ${activeTheme.text}`}>第 {chapterCount} 章</span>
-                            {!!lastTokenUsage && <span className={`text-[9px] px-1.5 py-0.5 rounded opacity-50 font-mono border border-current ${activeTheme.text}`} title="上一轮用量">{lastTokenUsage} tok</span>}
+                            <span className={`text-[11px] opacity-80 ${activeTheme.text}`}>第 {chapterCount} 章</span>
+                            {!!lastTokenUsage && <span className={`text-[10px] px-1.5 py-0.5 rounded opacity-80 font-mono border border-current ${activeTheme.text}`} title="上一轮用量">{lastTokenUsage} tok</span>}
                         </span>
                     </button>
                     <div className="flex items-center gap-1">
@@ -593,7 +593,7 @@ ${chapterText.substring(0, 200000)}
                 </div>
                 <OverflowRow className="px-4 pb-3 short:pb-1.5 flex gap-3 overflow-x-auto no-scrollbar" arrowClassName={activeTheme.id === 'midnight' ? 'text-white/70' : undefined}>
                     {collaborators.map(c => (
-                        <button key={c.id} onClick={() => setTargetCharId(c.id)} className={`flex items-center gap-2 px-3 py-1.5 rounded-full border transition-all relative ${targetCharId === c.id ? 'bg-slate-800 text-white border-slate-800' : 'bg-white/50 border-black/5 hover:bg-white text-slate-600'}`}>
+                        <button key={c.id} onClick={() => setTargetCharId(c.id)} className={`flex items-center gap-2 px-3 py-1.5 rounded-full border transition-all relative ${targetCharId === c.id ? 'bg-slate-800 text-white border-slate-800' : `bg-white/50 border-black/5 hover:bg-white ${activeTheme.id === 'midnight' ? 'text-slate-900' : 'text-slate-600'}`}`}>
                             <TokenImg value={c.avatar} className="w-6 h-6 rounded-full object-cover" />
                             <span className="text-xs font-bold whitespace-nowrap">{c.name}</span>
                             {c.writerPersona && <span className="absolute -top-1 -right-1 w-2 h-2 bg-purple-500 rounded-full border border-white"></span>}
@@ -608,7 +608,7 @@ ${chapterText.substring(0, 200000)}
                     <div className="flex items-center gap-3 overflow-x-auto no-scrollbar flex-1 mr-4">
                         <div className="flex items-center gap-2 shrink-0">
                             {targetChar && <TokenImg value={targetChar.avatar} className="w-6 h-6 rounded-full object-cover" />}
-                            <span className="text-xs font-bold text-slate-700">{targetChar?.name ? `${targetChar.name}的风格` : '未选择角色'}</span>
+                            <span className={`text-xs font-bold ${activeTheme.text}`}>{targetChar?.name ? `${targetChar.name}的风格` : '未选择角色'}</span>
                         </div>
                         <div className="flex-1 flex gap-2 overflow-x-auto no-scrollbar">
                             {targetChar && extractWritingTags(targetChar).slice(0, 3).map((tag, idx) => {
@@ -616,11 +616,11 @@ ${chapterText.substring(0, 200000)}
                                 if (['快节奏','慢节奏','节奏'].some(k => tag.includes(k))) colorClass = "bg-blue-50 text-blue-700 border-blue-100";
                                 if (['冷峻','温情','治愈','燃','致郁'].some(k => tag.includes(k))) colorClass = "bg-pink-50 text-pink-700 border-pink-100";
                                 if (['对话','心理','白描','意识流'].some(k => tag.includes(k))) colorClass = "bg-amber-50 text-amber-700 border-amber-100";
-                                return <span key={idx} className={`px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap border ${colorClass}`}>{tag}</span>;
+                                return <span key={idx} className={`px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap border ${colorClass}`}>{tag}</span>;
                             })}
                         </div>
                     </div>
-                    <button onClick={() => setIsStyleExpanded(!isStyleExpanded)} className="shrink-0 text-[10px] bg-white border border-slate-200 px-2 py-1 rounded-full hover:bg-slate-50 text-slate-600 flex items-center gap-1 transition-colors">详情 <span className={`transform transition-transform ${isStyleExpanded ? 'rotate-180' : ''}`}>▼</span></button>
+                    <button onClick={() => setIsStyleExpanded(!isStyleExpanded)} className="relative before:absolute before:inset-x-0 before:-inset-y-2 before:content-[''] shrink-0 text-xs bg-white border border-slate-200 px-2 py-1 rounded-full hover:bg-slate-50 text-slate-600 flex items-center gap-1 transition-colors">详情 <span className={`transform transition-transform ${isStyleExpanded ? 'rotate-180' : ''}`}>▼</span></button>
                 </div>
                 {/* 里面有输入框：正在这里打字时不能跟着收起，否则键盘会立刻关掉 */}
                 <div className={`transition-all duration-300 ease-out overflow-hidden short-kb:overflow-y-auto short-kb:[&:not(:focus-within)]:hidden ${isStyleExpanded ? 'max-h-[60vh] opacity-100' : 'max-h-0 opacity-0'}`}>
@@ -632,13 +632,13 @@ ${chapterText.substring(0, 200000)}
                         addToast={addToast}
                         apiConfig={apiConfig}
                         updateCharacter={updateCharacter}
-                    /> : <div className="p-4 text-center text-xs text-slate-400">请先选择一个角色</div>}
+                    /> : <div className={`p-4 text-center text-xs opacity-80 ${activeTheme.text}`}>请先选择一个角色</div>}
                 </div>
             </div>
 
             {/* Content Stream */}
             <div className="flex-1 overflow-y-auto p-4 space-y-6 no-scrollbar pb-40 short:pb-24" ref={scrollRef}>
-                {displaySegments.length === 0 && <div className="text-center py-20 opacity-40"><p className="text-sm italic font-serif">第 {chapterCount} 章<br/>提笔写下新的开始...</p></div>}
+                {displaySegments.length === 0 && <div className={`text-center py-20 opacity-80 ${activeTheme.text}`}><p className="text-sm italic font-serif">第 {chapterCount} 章<br/>提笔写下新的开始...</p></div>}
                 {displaySegments.map(seg => {
                     const isUser = seg.authorId === 'user';
                     const char = !isUser ? characters.find(c => c.id === seg.authorId) : null;
@@ -652,8 +652,8 @@ ${chapterText.substring(0, 200000)}
 
                     if (role === 'writer') return (
                         <div key={seg.id} {...menuProps} className={`p-6 rounded-sm shadow-sm leading-loose text-justify text-[17px] relative transition-all ${touchNoSelect} ${activeTheme.paper} ${activeTheme.text} ${isUser ? 'border-l-4 border-slate-300' : ''}`}>
-                            <div className="absolute -top-3 left-4 bg-white/90 border border-black/5 px-2 py-0.5 rounded text-[9px] font-sans font-bold uppercase tracking-wider text-slate-500 shadow-sm flex items-center gap-1.5">
-                                {isUser ? null : <TokenImg value={char?.avatar} className="w-3 h-3 rounded-full object-cover" />}<span>{isUser ? '我' : char?.name} 执笔</span>{!isUser && seg.meta?.mood && <span className="bg-slate-100 px-1.5 rounded text-[9px] text-slate-600 normal-case">{seg.meta.mood}</span>}
+                            <div className="absolute -top-3 left-4 bg-white/90 border border-black/5 px-2 py-0.5 rounded text-[11px] font-sans font-bold uppercase tracking-wider text-slate-600 shadow-sm flex items-center gap-1.5">
+                                {isUser ? null : <TokenImg value={char?.avatar} className="w-3 h-3 rounded-full object-cover" />}<span>{isUser ? '我' : char?.name} 执笔</span>{!isUser && seg.meta?.mood && <span className="bg-slate-100 px-1.5 rounded text-[11px] text-slate-600 normal-case">{seg.meta.mood}</span>}
                             </div>
                             <div className="whitespace-pre-wrap">{seg.content}</div>
                         </div>
@@ -666,8 +666,8 @@ ${chapterText.substring(0, 200000)}
                     );
                     if (role === 'analyst') return (
                         <div key={seg.id} {...menuProps} className={`mx-4 bg-gradient-to-br from-slate-50 to-blue-50/30 rounded-xl border border-slate-200 p-4 text-xs font-sans text-slate-600 shadow-sm relative ${touchNoSelect}`}>
-                            <div className="flex items-center gap-2 mb-2 pb-2 border-b border-slate-200"><img src={twemojiUrl('1f9e0')} alt="" className="w-5 h-5" /><span className="font-bold text-slate-800">{char?.name} 的分析</span>{seg.focus && <span className="bg-blue-100 text-blue-700 px-2 py-0.5 rounded text-[10px] font-bold">{seg.focus}</span>}</div>
-                            {seg.meta?.reaction && <div className="mb-2 pb-2 border-b border-dashed border-slate-200"><span className="text-slate-400 text-[10px] uppercase">第一反应</span><p className="text-sm font-bold text-slate-700 mt-0.5">"{seg.meta.reaction}"</p></div>}<p className="leading-relaxed whitespace-pre-wrap">{seg.content}</p>
+                            <div className="flex items-center gap-2 mb-2 pb-2 border-b border-slate-200"><img src={twemojiUrl('1f9e0')} alt="" className="w-5 h-5" /><span className="font-bold text-slate-800">{char?.name} 的分析</span>{seg.focus && <span className="bg-blue-100 text-blue-700 px-2 py-0.5 rounded text-[11px] font-bold">{seg.focus}</span>}</div>
+                            {seg.meta?.reaction && <div className="mb-2 pb-2 border-b border-dashed border-slate-200"><span className="text-slate-500 text-[11px] uppercase">第一反应</span><p className="text-sm font-bold text-slate-700 mt-0.5">"{seg.meta.reaction}"</p></div>}<p className="leading-relaxed whitespace-pre-wrap">{seg.content}</p>
                         </div>
                     );
                     return null;
@@ -677,7 +677,7 @@ ${chapterText.substring(0, 200000)}
             </div>
 
             {/* Input */}
-            <div className={`short:flex short:items-end short-kb:peer-[:focus-within]/style:!hidden absolute bottom-0 left-0 w-full pl-[var(--safe-left,0px)] pr-[var(--safe-right,0px)] bg-white/95 backdrop-blur-xl border-t border-slate-200 z-30 transition-transform duration-300 font-sans shadow-[0_-5px_20px_rgba(0,0,0,0.05)] pb-safe`}>
+            <div className={`short:flex short:items-end short-kb:peer-[:focus-within]/style:hidden absolute bottom-0 left-0 w-full pl-[var(--safe-left,0px)] pr-[var(--safe-right,0px)] bg-white/95 backdrop-blur-xl border-t border-slate-200 z-30 transition-transform duration-300 font-sans shadow-[0_-5px_20px_rgba(0,0,0,0.05)] pb-safe`}>
                 <div className="flex gap-2 px-4 py-2 short:shrink-0 short:py-4 short:pr-0 text-xs border-b border-slate-100 short:border-b-0 overflow-x-auto no-scrollbar">
                     <button onClick={() => setGenOptions({...genOptions, write: !genOptions.write})} className={`px-3 py-1.5 rounded-full text-xs font-bold border flex items-center gap-1.5 ${genOptions.write ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-500 border-slate-200'}`}>续写正文</button>
                     <button onClick={() => setGenOptions({...genOptions, comment: !genOptions.comment})} className={`px-3 py-1.5 rounded-full text-xs font-bold border flex items-center gap-1.5 ${genOptions.comment ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-500 border-slate-200'}`}>角色吐槽</button>
@@ -715,18 +715,18 @@ ${chapterText.substring(0, 200000)}
             <Modal isOpen={showHistoryModal} title="历史章节" onClose={() => { setShowHistoryModal(false); setSelectedChapterIds(new Set()); }}>
                 {historicalSummaries.length > 0 && (
                     <div className="flex items-center justify-between mb-3 px-1">
-                        <button onClick={toggleSelectAllChapters} className="text-xs font-bold text-slate-500 hover:text-slate-800 flex items-center gap-1.5 transition-colors">
+                        <button onClick={toggleSelectAllChapters} className="relative before:absolute before:-inset-y-3 before:-inset-x-1 before:content-[''] text-xs font-bold text-slate-500 hover:text-slate-800 flex items-center gap-1.5 transition-colors">
                             <span className={`w-4 h-4 rounded border flex items-center justify-center transition-colors ${allChaptersSelected ? 'bg-indigo-500 border-indigo-500 text-white' : 'border-slate-300 bg-white'}`}>{allChaptersSelected && <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-3 h-3"><path fillRule="evenodd" d="M16.704 4.153a.75.75 0 0 1 .143 1.052l-8 10.5a.75.75 0 0 1-1.127.075l-4.5-4.5a.75.75 0 0 1 1.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 0 1 1.05-.143Z" clipRule="evenodd" /></svg>}</span>
                             {allChaptersSelected ? '取消全选' : '全选'}
                         </button>
-                        <button onClick={openForwardModal} disabled={selectedChapterIds.size === 0} className="text-[10px] bg-indigo-500 text-white px-3 py-1.5 rounded-lg font-bold shadow-sm hover:bg-indigo-600 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center gap-1">
+                        <button onClick={openForwardModal} disabled={selectedChapterIds.size === 0} className="text-xs bg-indigo-500 text-white px-3 py-1.5 rounded-lg font-bold shadow-sm hover:bg-indigo-600 disabled:opacity-40 disabled:cursor-not-allowed transition-all flex items-center gap-1">
                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-3 h-3"><path d="M3.105 2.288a.75.75 0 0 0-.826.95l1.414 4.926A1.5 1.5 0 0 0 5.135 9.25h6.115a.75.75 0 0 1 0 1.5H5.135a1.5 1.5 0 0 0-1.442 1.086l-1.414 4.926a.75.75 0 0 0 .826.95 28.897 28.897 0 0 0 15.293-7.155.75.75 0 0 0 0-1.114A28.897 28.897 0 0 0 3.105 2.288Z" /></svg>
                             转发到聊天 ({selectedChapterIds.size})
                         </button>
                     </div>
                 )}
                 <div className="max-h-[55vh] overflow-y-auto space-y-4 p-1">
-                    {historicalSummaries.length === 0 && <div className="text-center text-slate-400 py-4 text-xs">暂无历史章节</div>}
+                    {historicalSummaries.length === 0 && <div className="text-center text-slate-500 py-4 text-xs">暂无历史章节</div>}
                     {historicalSummaries.map((s, i) => {
                         const selected = selectedChapterIds.has(s.id);
                         return (
@@ -736,7 +736,7 @@ ${chapterText.substring(0, 200000)}
                                         <span className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${selected ? 'bg-indigo-500 border-indigo-500 text-white' : 'border-slate-300 bg-white'}`}>{selected && <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-3 h-3"><path fillRule="evenodd" d="M16.704 4.153a.75.75 0 0 1 .143 1.052l-8 10.5a.75.75 0 0 1-1.127.075l-4.5-4.5a.75.75 0 0 1 1.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 0 1 1.05-.143Z" clipRule="evenodd" /></svg>}</span>
                                         <div className="font-bold text-sm text-slate-700">第 {i + 1} 章</div>
                                     </div>
-                                    <button onClick={(e) => { e.stopPropagation(); setReadingChapterIndex(i); setShowHistoryModal(false); }} className="text-[10px] bg-indigo-50 text-indigo-600 px-2.5 py-1 rounded-lg font-bold hover:bg-indigo-100 border border-indigo-100 transition-colors">阅读原文</button>
+                                    <button onClick={(e) => { e.stopPropagation(); setReadingChapterIndex(i); setShowHistoryModal(false); }} className="relative before:absolute before:-inset-2 before:content-[''] text-xs bg-indigo-50 text-indigo-600 px-2.5 py-1 rounded-lg font-bold hover:bg-indigo-100 border border-indigo-100 transition-colors">阅读原文</button>
                                 </div>
                                 <div className="text-xs text-slate-600 leading-relaxed whitespace-pre-wrap line-clamp-4">{s.content}</div>
                             </div>
@@ -751,7 +751,7 @@ ${chapterText.substring(0, 200000)}
                     {isForwarding ? <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div> 转发中...</> : `转发 ${selectedChapterIds.size} 章给 ${forwardTargets.size} 位角色`}
                 </button>
             }>
-                <p className="text-xs text-slate-400 mb-3">章节归档会进入所选角色的聊天记录，之后聊天时 Ta 就"读过"这本书了。共创者已默认勾选。</p>
+                <p className="text-xs text-slate-500 mb-3">章节归档会进入所选角色的聊天记录，之后聊天时 Ta 就"读过"这本书了。共创者已默认勾选。</p>
                 <CharacterGroupFilterBar characters={characters} groups={characterGroups} value={forwardGroupId} onChange={setForwardGroupId} className="mb-3" />
                 <div className="max-h-[45vh] overflow-y-auto space-y-2 p-1">
                     {filterCharactersByGroup(characters, characterGroups, forwardGroupId).map(c => {
@@ -761,7 +761,7 @@ ${chapterText.substring(0, 200000)}
                             <button key={c.id} onClick={() => setForwardTargets(prev => { const n = new Set(prev); n.has(c.id) ? n.delete(c.id) : n.add(c.id); return n; })} className={`w-full flex items-center gap-3 p-3 rounded-xl border shadow-sm active:scale-[0.98] transition-all text-left ${checked ? 'bg-indigo-50/70 border-indigo-200' : 'bg-white border-slate-100 hover:border-slate-200'}`}>
                                 <TokenImg value={c.avatar} className="w-9 h-9 rounded-full object-cover" />
                                 <div className="flex-1 min-w-0">
-                                    <div className="font-bold text-sm text-slate-700 flex items-center gap-2">{c.name}{isCollab && <span className="text-[9px] bg-amber-50 text-amber-600 border border-amber-100 px-1.5 py-0.5 rounded-full font-bold">共创者</span>}</div>
+                                    <div className="font-bold text-sm text-slate-700 flex items-center gap-2">{c.name}{isCollab && <span className="text-[10px] bg-amber-50 text-amber-700 border border-amber-100 px-1.5 py-0.5 rounded-full font-bold">共创者</span>}</div>
                                 </div>
                                 <span className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${checked ? 'bg-indigo-500 border-indigo-500 text-white' : 'border-slate-300 bg-white'}`}>{checked && <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-3 h-3"><path fillRule="evenodd" d="M16.704 4.153a.75.75 0 0 1 .143 1.052l-8 10.5a.75.75 0 0 1-1.127.075l-4.5-4.5a.75.75 0 0 1 1.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 0 1 1.05-.143Z" clipRule="evenodd" /></svg>}</span>
                             </button>
@@ -780,7 +780,7 @@ ${chapterText.substring(0, 200000)}
                                 const char = !isUser ? characters.find(c => c.id === seg.authorId) : null;
                                 return (
                                     <div key={seg.id} className={`${activeTheme.paper} p-5 rounded-sm leading-loose text-justify text-[15px] ${activeTheme.text} ${isUser ? 'border-l-4 border-slate-300' : ''}`}>
-                                        <div className="text-[9px] font-sans font-bold uppercase tracking-wider text-slate-400 mb-2 flex items-center gap-1.5">
+                                        <div className="text-[11px] font-sans font-bold uppercase tracking-wider opacity-80 mb-2 flex items-center gap-1.5">
                                             {!isUser && char && <TokenImg value={char.avatar} className="w-3 h-3 rounded-full object-cover" />}
                                             <span>{isUser ? '我' : char?.name} 执笔</span>
                                         </div>
@@ -789,12 +789,12 @@ ${chapterText.substring(0, 200000)}
                                 );
                             })}
                             <div className="bg-indigo-50 p-4 rounded-xl border border-indigo-100 mt-4">
-                                <div className="text-[10px] font-bold text-indigo-400 uppercase mb-2">章节总结</div>
+                                <div className="text-[11px] font-bold text-indigo-600 uppercase mb-2">章节总结</div>
                                 <div className="text-xs text-indigo-700 leading-relaxed whitespace-pre-wrap">{chapterContentList[readingChapterIndex].summary}</div>
                             </div>
                             <div className="flex justify-between pt-2">
-                                <button onClick={() => setReadingChapterIndex(Math.max(0, (readingChapterIndex ?? 0) - 1))} disabled={readingChapterIndex === 0} className="text-xs text-slate-400 disabled:opacity-30 px-3 py-1.5 rounded-lg hover:bg-slate-100">← 上一章</button>
-                                <button onClick={() => setReadingChapterIndex(Math.min(chapterContentList.length - 1, (readingChapterIndex ?? 0) + 1))} disabled={readingChapterIndex === chapterContentList.length - 1} className="text-xs text-slate-400 disabled:opacity-30 px-3 py-1.5 rounded-lg hover:bg-slate-100">下一章 →</button>
+                                <button onClick={() => setReadingChapterIndex(Math.max(0, (readingChapterIndex ?? 0) - 1))} disabled={readingChapterIndex === 0} className="text-xs text-slate-600 disabled:opacity-30 px-3 py-1.5 rounded-lg hover:bg-slate-100">← 上一章</button>
+                                <button onClick={() => setReadingChapterIndex(Math.min(chapterContentList.length - 1, (readingChapterIndex ?? 0) + 1))} disabled={readingChapterIndex === chapterContentList.length - 1} className="text-xs text-slate-600 disabled:opacity-30 px-3 py-1.5 rounded-lg hover:bg-slate-100">下一章 →</button>
                             </div>
                         </>
                     )}

@@ -1696,7 +1696,7 @@ public final class DesktopPetService extends Service {
             long now = SystemClock.elapsedRealtime();
             if (pet.ticket != null && now - pet.issued < CARE_TIMEOUT_MS) {
                 if (!"settle".equals(kind)) {
-                    if ("feed".equals(pet.command)) say("正在投喂点心，不会重复投喂。");
+                    if ("feed".equals(pet.command)) say("点心还在送，只会喂一次。");
                     else say("正在处理上一项操作，请稍后再试。");
                 }
                 return;
@@ -1710,7 +1710,7 @@ public final class DesktopPetService extends Service {
             boolean feed = "feed".equals(kind);
             if (!pet.emit("care",ticket)) {
                 pet.ticket = null;
-                if (feed) careDone(now,"无法连接糯米机，此点心尚未投喂。","snacks");
+                if (feed) careDone(now,"无法连接糯米机，点心尚未投喂。","snacks");
                 else say("请回应用打开伙伴菜单");
                 return;
             }
@@ -1722,7 +1722,7 @@ public final class DesktopPetService extends Service {
                 // Once claimed, a write could have committed without its receipt. Never replay it.
                 if (!feed) view.careDone(now,"请回应用核对进度",null);
                 else if (pet.claimed) view.careDone(now,"尚未收到投喂结果，请先核对手记。","journal");
-                else view.careDone(now,"糯米机未响应，此点心尚未投喂。","snacks");
+                else view.careDone(now,"糯米机未响应，点心尚未投喂。","snacks");
             },CARE_TIMEOUT_MS);
         }
 

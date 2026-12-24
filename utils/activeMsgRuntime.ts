@@ -41,8 +41,7 @@ import {
   settleLateCloudEmotionEvalLog,
 } from './amsgInstantChat';
 import { recordCompletedCloudApiCall } from './apiCallLog';
-import { hasPlateJobWaitingLongerThan } from './memoryPalace/roomPlateCloud';
-import { CLOUD_GEN_STALE_MS, endCloudGenJobsWithoutWorker, isCloudGenJobStale, listCloudGenJobs, sweepStaleCloudGenJobs } from './cloudGen/registry';
+import { CLOUD_GEN_STALE_MS, endUnreachableCloudGenJobs, isCloudGenJobAwaited, isCloudGenJobStale, listCloudGenJobs, sweepStaleCloudGenJobs } from './cloudGen/registry';
 import { isWaitedInPlaceCloudGenPurpose } from './amsgCloudGenJob';
 import { resolveDialogueApi } from './characterApi';
 import { dispatchAmsgResult } from './amsgResults';
@@ -490,7 +489,7 @@ export const handleInstantErrorPushMessage = async (data: unknown): Promise<void
  */
 export const describeMultipartFailure = (reason: unknown): string => {
   if (reason === MULTIPART_FAILURE_REASON.TTL_EXPIRED) {
-    return '有一条消息未接收完整（分片未在时限内到齐），请重新打开后重试';
+    return '有一条消息未接收完整（分片未在时限内到齐），可重新打开应用查看';
   }
   if (reason === MULTIPART_FAILURE_REASON.STORAGE_FAILED) {
     return '有一条消息未接收完整：本机存储无法写入，请清理空间后重试';
@@ -2428,6 +2427,9 @@ export const OUTBOX_CATCH_UP_MIN_INTERVAL_MS = 60_000;
 /** 上一趟账本拉取的时刻（不分入口，点名那几条也记在这儿）。0 = 这个会话还没拉过。 */
 let lastOutboxDrainAt = 0;
 
+/** 前台巡查上一次去问云端生成任务状态的时刻。 */
+let lastCloudGenAskAt = 0;
+
 /** 第几趟拉取，用来判断一趟在飞的请求是不是在某个时刻之后才发出的。 */
 let outboxDrainSeq = 0;
 /** 最近一趟还没跑完的拉取。 */
@@ -2436,6 +2438,7 @@ let outboxDrainInFlight: { seq: number; done: Promise<AmsgOutboxEntry[] | null> 
 /** 只给单测用：把节流时钟拨回从没拉过的状态。 */
 export const resetOutboxCatchUpThrottleForTesting = (): void => {
   lastOutboxDrainAt = 0;
+  lastCloudGenAskAt = 0;
   outboxDrainInFlight = null;
   scheduledTasksCache = null;
 };
@@ -2590,44 +2593,37 @@ export const sweepThirdPartyOutbox = async (now = Date.now()): Promise<boolean> 
 // 不会再跑（它只在冷启动和回到前台时跑），结果就一直躺在账本上，等到 20 分钟超时点名才被
 // 判成失败。所以有云端生成在等、页面可见时，每 60 秒自己去账本拉一次；跟其它几类共用节流
 // 时钟，刚拉过就不拉。刚交出的那一分钟不拉，那时结果还没跑完。
-// 用户在原处盯着等的功能（见面、哔哔、查手机，见 isWaitedInPlaceCloudGenPurpose）拉得勤：交出 5 秒后开始，
+// 用户在原处盯着等的功能（见面、哔哔、查手机，见 isWaitedInPlaceCloudGenPurpose），和此刻有手动整理在等的那几份，拉得勤：交出 5 秒后开始，
 // 每 3 秒一次。不通知的结果和所有失败结果都不发推送，iOS 上 SW 喊页面那一声也常丢，这几种都只能
 // 靠自己拉。超过 20 分钟的退回每 60 秒，那时多半是 Worker 出了问题。
-// 超过 20 分钟的顺手点一次名，不用等下次打开应用或下次交任务才去问。
-// 2.0 不能用了（关了总开关、清空了 Worker 地址）就不再拉，在飞的当场按失败收掉。
+// 超过 20 分钟的点一次名，不用等下次打开应用或下次交任务才去问。点名间隔相同、时钟单独记：第三方推送和 iOS
+// 系统推送每分钟都在前一步拉过账本，跟着拉账本的时钟走就永远轮不到点名。
+// 2.0 不能用了（关了总开关、清空或换了 Worker 地址）的，在飞的当场按失败收掉。
 // 挂在本地巡查那条 3 秒链上，不另起定时器；后台时不拉，推送模式不限。
 export const CLOUD_GEN_FOREGROUND_DRAIN_INTERVAL_MS = 60_000;
 /** 用户在原处等的功能，交出多久后开始勤拉。 */
 export const CLOUD_GEN_INTERACTIVE_DRAIN_LEAD_MS = 5_000;
 
-/** 上次看有没有门牌整理在等结果的时刻：要扫一遍本机键名，不跟着 3 秒一跳的巡查跑。 */
-let plateJobCheckedAt = 0;
-
 /** 有云端生成在等结果时，到点拉一次云端账本。返回这一跳有没有真去拉（只为单测断言）。 */
 export const sweepCloudGenOutbox = async (now = Date.now()): Promise<boolean> => {
   try {
     if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return false;
-    const running = listCloudGenJobs().filter((r) => r.status === 'running');
-    // 排在节流前面：关掉 2.0 之后结果再也取不回来，用户还在原处等着。
-    if (running.length > 0 && !isAmsg2WorkerActive(await ActiveMsgStore.getGlobalConfig())) {
-      await endCloudGenJobsWithoutWorker();
-      return false;
-    }
-    const eager = running.some((r) => isWaitedInPlaceCloudGenPurpose(r.purpose)
+    const listRunning = () => listCloudGenJobs().filter((r) => r.status === 'running');
+    // 排在节流前面：关掉 2.0、换了 Worker 之后结果再也取不回来，用户还在原处等着。
+    if (listRunning().length > 0) await endUnreachableCloudGenJobs();
+    const running = listRunning();
+    const eager = running.some((r) => (isWaitedInPlaceCloudGenPurpose(r.purpose) || isCloudGenJobAwaited(r.jobId))
       && now - r.submittedAt >= CLOUD_GEN_INTERACTIVE_DRAIN_LEAD_MS && now - r.submittedAt <= CLOUD_GEN_STALE_MS);
     const interval = eager ? THIRD_PARTY_PENDING_DRAIN_INTERVAL_MS : CLOUD_GEN_FOREGROUND_DRAIN_INTERVAL_MS;
-    if (lastOutboxDrainAt > 0 && now - lastOutboxDrainAt < interval) return false;
-    let waiting = eager || running.some((r) => now - r.submittedAt >= CLOUD_GEN_FOREGROUND_DRAIN_INTERVAL_MS);
-    if (!waiting && now - plateJobCheckedAt >= CLOUD_GEN_FOREGROUND_DRAIN_INTERVAL_MS) {
-      plateJobCheckedAt = now;
-      waiting = hasPlateJobWaitingLongerThan(CLOUD_GEN_FOREGROUND_DRAIN_INTERVAL_MS, now);
-    }
-    if (!waiting) return false;
-    if (!isAmsg2WorkerActive(await ActiveMsgStore.getGlobalConfig())) return false;
-    await drainOutboxAndFlush('云端生成补收');
+    const drainDue = !(lastOutboxDrainAt > 0 && now - lastOutboxDrainAt < interval)
+      && (eager || running.some((r) => now - r.submittedAt >= CLOUD_GEN_FOREGROUND_DRAIN_INTERVAL_MS));
+    if (drainDue) await drainOutboxAndFlush('云端生成补收');
     // 先拉账本再点名：结果就在账本上的话，先落地，免得被判成「结果没送回来」。
-    if (running.some((r) => isCloudGenJobStale(r, now))) await sweepStaleCloudGenJobs(now);
-    return true;
+    if (now - lastCloudGenAskAt >= interval && running.some((r) => isCloudGenJobStale(r, now))) {
+      lastCloudGenAskAt = now;
+      await sweepStaleCloudGenJobs(now);
+    }
+    return drainDue;
   } catch (e) {
     log.warn('云端生成的前台补收没跑成（下一跳还会再来）', { error: e });
     return false;

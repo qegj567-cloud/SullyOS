@@ -32,6 +32,7 @@ import {
     type SARIdentityCard,
     type SARSimulationRun,
 } from '../../utils/vrWorld/sarSimulation';
+import { IS_PACKAGED_APP } from '../../utils/iosPackage';
 
 type CabinetView = 'assemble' | 'cards' | 'card' | 'note' | 'session';
 type CabinetShelf = 'mine' | 'characters';
@@ -250,7 +251,7 @@ const CharacterNoteView: React.FC<{ note: CharacterCabinetNoteRecord; actor?: Ch
             <section className="is-handwritten"><small>PRIVATE MARGIN NOTES</small><h3>{note.actorName} 留在柜子里的随笔</h3><p>{note.notes}</p></section>
             <div className="flex items-center gap-4 flex-wrap">
                 <button type="button" className="sarc-library-retry" disabled={busy || !actor} onClick={() => void confirmRewrite()}>{busy ? '处理中…' : '重新生成随笔'}</button>
-                <button type="button" className="px-2 py-2 text-sm" disabled={busy} onClick={() => void remove()}>删除随笔</button>
+                <button type="button" className="relative before:absolute before:-inset-1 before:content-[''] px-2 py-2 text-sm" disabled={busy} onClick={() => void remove()}>删除随笔</button>
             </div>
             {error && <p role="alert">{error}</p>}
             <GenerationStatus generation={rewriting} onRetry={() => void rewrite()} layout="inline" className="mt-3" />
@@ -287,7 +288,7 @@ export const SARAssemblyCabinetOverlay: React.FC<{
     const openUnsaved = () => {
         if (!unsavedForge) return;
         setActiveNote(null); setActiveCard(unsavedForge.card); setView('card');
-        setError(unsavedForge.message + ' 身份卡尚未存进史册，刷新页面后会丢失。请释放空间后点击进入故事重试保存，无需重新铸造。');
+        setError(unsavedForge.message + ` 身份卡尚未存进史册，${IS_PACKAGED_APP ? '关闭 App ' : '刷新页面'}后会丢失。请释放空间后点击进入故事重试保存，无需重新铸造。`);
     };
     const forging = useGeneration('sar:forge', { onSettled: () => { setSimulationState(readSARSimulationState()); if (viewRef.current !== 'session') openUnsaved(); } });
     useEffect(() => {
@@ -518,7 +519,7 @@ export const SARAssemblyCabinetOverlay: React.FC<{
             {loading && view === 'assemble' && <div className="sarc-processing" aria-live="polite"><div className="sarc-processing__rings"><i /><i /><i /></div><span>正在编译异世界坐标</span><div className="sarc-processing__steps"><b>铸造双身份</b><b>写下开场</b><b>写入钢印</b></div><div className="mt-7 flex gap-3">
                 <button type="button" onClick={forging.stop} disabled={!forging.canStop} className={`min-h-[40px] rounded-full border border-[#729ca9] px-5 text-[13px] text-[#c7dce2] ${forging.canStop ? '' : 'invisible'}`}>停止</button>
                 <button type="button" onClick={() => setView('cards')} className="min-h-[40px] rounded-full border border-[#729ca9]/40 px-5 text-[13px] text-[#9fb9c1]">先去史册</button>
-            </div><p className="mt-3 text-[11px] text-[#73919b]">可以先离开，完成后收进史册</p></div>}
+            </div><p className="mt-3 text-xs text-[#73919b]">可以先离开，完成后收进史册</p></div>}
             {view === 'cards' && !loading && unsavedForge && <button type="button" onClick={openUnsaved} className="fixed left-[max(1rem,var(--safe-left,0px))] right-[max(1rem,var(--safe-right,0px))] z-20 mx-auto min-h-[44px] max-w-md rounded-2xl bg-red-50 px-4 text-[13px] text-red-700 shadow-lg bottom-[calc(var(--safe-bottom,0px)+1rem)]">「{unsavedForge.card.profile.title}」尚未存进史册，点此查看</button>}
             {view === 'cards' && <GenerationStatus generation={forging} onRetry={openAssembly} text={{ retry: '返回铸造台' }} layout="inline" className="fixed left-[max(1rem,var(--safe-left,0px))] right-[max(1rem,var(--safe-right,0px))] z-20 mx-auto max-w-md shadow-lg bottom-[calc(var(--safe-bottom,0px)+1rem)]" />}
         </div>

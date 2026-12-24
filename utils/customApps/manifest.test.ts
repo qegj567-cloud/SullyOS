@@ -81,7 +81,7 @@ describe('validateManifest', () => {
 
   it('api 过高', () => {
     expect(CUSTOM_APP_API_VERSION).toBe(4);
-    expect(errorOf({ ...validRaw(), api: 5 })).toBe('此 App 需要更新版本的应用才能安装');
+    expect(errorOf({ ...validRaw(), api: 5 })).toBe('此 App 需要更高版本的应用才能安装。如已是最新版本，说明所需功能仍在 canary 测试中，正式版暂不支持');
   });
 
   it.each([0, 1.5, '1', undefined])('api 不是正整数：%s', api => {

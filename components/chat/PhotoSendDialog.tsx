@@ -46,7 +46,7 @@ export default function PhotoSendDialog({ files, truncated, onSend, onClose }: {
                 {urls[0] && <img src={urls[0]} alt="" draggable={false} className="relative w-full h-full object-cover rounded-xl border-4 border-white bg-slate-100 shadow-lg sully-chat-dialog-image" />}
                 {multiple && <span className="absolute -right-2 -top-2 min-w-[1.5rem] h-6 px-1.5 rounded-full bg-primary-fill text-on-primary text-xs font-bold flex items-center justify-center shadow sully-chat-dialog-badge">{files.length}</span>}
             </button>
-            {truncated && <p className="text-xs text-amber-600 sully-chat-dialog-note">一次最多 {MAX_ALBUM_PHOTOS} 张，已选前 {MAX_ALBUM_PHOTOS} 张。</p>}
+            {truncated && <p className="text-xs text-amber-700 sully-chat-dialog-note">一次最多 {MAX_ALBUM_PHOTOS} 张，已选前 {MAX_ALBUM_PHOTOS} 张。</p>}
             <label className="flex items-center gap-2 sully-chat-dialog-item">
                 <Switch size="sm" className="sully-chat-dialog-switch" checked={allOriginal} disabled={busy} onChange={next => setOriginals(files.map(() => next))} />发送原图
                 {multiple && originalCount > 0 && !allOriginal && <span className="text-xs text-slate-500 tabular-nums sully-chat-dialog-value">{originalCount}/{files.length}</span>}

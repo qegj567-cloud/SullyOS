@@ -73,8 +73,16 @@ export function outputLimitPushMessage(): string {
     return `模型未生成回复：${OUTPUT_LIMIT_MARKER}，可调低思考或调大「私聊最大生成 Token」。`;
 }
 
-/** 识别短版文案用的片段：自检按它给「设置调不了」的建议，改文案时别动这几个字。 */
+/** 短版文案里说明「上限写死、设置调不了」的那句。只用来写文案，识别走 isFixedOutputLimitText。 */
 export const OUTPUT_LIMIT_FIXED_MARKER = '此功能的上限是固定的';
+
+/**
+ * 这段报错说的是不是「上限写死在功能里」。报错过了 Worker 或存进记录就只剩文字，只能按文字认。
+ * 「这项功能」是 2026-12-22 之前的说法，还没更新的 Worker 和旧记录里仍是它；再改文案时把旧说法留在这里。
+ */
+export function isFixedOutputLimitText(text: string): boolean {
+    return text.includes(OUTPUT_LIMIT_FIXED_MARKER) || text.includes('这项功能的上限是固定的');
+}
 
 /**
  * 一句话的短提示：提示条（toast）这类停几秒就消失的地方用。完整说明由报错日志进「查看报错」的自检。
@@ -127,12 +135,9 @@ export function isOutputLimitError(error: unknown): error is OutputLimitError {
  */
 export function shortenOutputLimitText(text: string): string {
     if (typeof text !== 'string' || !text.includes(OUTPUT_LIMIT_MARKER)) return text;
-    const escape = (part: string) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const [head, tail] = outputLimitMessageFixed().split(OUTPUT_LIMIT_MARKER);
-    // 短版文案可能带「（本次为 N）」
-    const fixedPattern = new RegExp(`${escape(head + OUTPUT_LIMIT_MARKER)}(?:（本次为 \\d+）)?${escape(tail)}`, 'g');
-    return text.split(outputLimitMessage()).join(outputLimitShortMessage())
-        .replace(fixedPattern, outputLimitShortMessage(true));
+    // 两种版本都是「模型未写出正文：<片段>……请向我们反馈。」这一整段；「没有写出」是旧 Worker 和旧记录里的说法
+    return text.replace(new RegExp(`模型(?:未|没有)写出正文：${OUTPUT_LIMIT_MARKER}[^\\n]*?请向我们反馈。`, 'g'),
+        (message) => outputLimitShortMessage(isFixedOutputLimitText(message)));
 }
 
 /** 请求体里的 max_tokens（或 max_completion_tokens）；拿不到返回 undefined。 */

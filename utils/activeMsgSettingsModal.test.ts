@@ -35,7 +35,7 @@ vi.mock('./activeMsgStore', async () => ({
 vi.mock('./analytics', async (importOriginal) => ({ ...await importOriginal<typeof import('./analytics')>(), trackEvent: vi.fn() }));
 // 默认按网页版跑；iOS 包的用例单独打开。
 const ios = vi.hoisted(() => ({ on: false }));
-vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return ios.on; }, packageHas: () => !ios.on }));
+vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return ios.on; }, get IS_PACKAGED_APP() { return ios.on; }, packageHas: () => !ios.on }));
 const deployment = vi.hoisted(() => ({ source: 'official' as 'official' | 'unofficial' | 'unknown' }));
 vi.mock('./deploymentSource', async (importOriginal) => ({
   ...await importOriginal<typeof import('./deploymentSource')>(),
@@ -577,7 +577,7 @@ describe('主动消息 2.0 配置入口', () => {
     expect(host.querySelector('input[placeholder="https://amsg.你的账号.workers.dev"]')).not.toBeNull();
     expect(host.querySelector('button[aria-label="仅在 Worker 配置了 AMSG_SERVER_TOKEN 时需要填写"]')).toBeNull();
     expect(Array.from(host.querySelectorAll('button')).some((item) => item.textContent === '随机')).toBe(false);
-    expect(host.textContent).toContain('共享密钥 · 已填写');
+    expect(host.textContent).toContain('共享密钥 · 已填');
     await expand('共享密钥');
     expect(readApiSecret(host.querySelector<HTMLInputElement>('button[aria-label="仅在 Worker 配置了 AMSG_SERVER_TOKEN 时需要填写"]')!)).toBe('deployed-token');
     expect(Array.from(host.querySelectorAll('button')).some((item) => item.textContent === '随机')).toBe(true);

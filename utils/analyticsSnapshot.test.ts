@@ -14,7 +14,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 // 连续使用提醒只在 iOS 安装包里上报，用可切换的假值覆盖两种构建。
 const ios = vi.hoisted(() => ({ on: false, store: false }));
-vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return ios.on; }, packageHas: (feature: string) => !ios.on || (feature === 'customApps' && !ios.store) }));
+vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return ios.on; }, get IS_PACKAGED_APP() { return ios.on; }, packageHas: (feature: string) => !ios.on || (feature === 'customApps' && !ios.store) }));
 // 自定义 App 的安装列表：快照只读内存里已经加载好的那份，用可切换的假值代替。
 const installedApps = vi.hoisted(() => ({ snapshot: { apps: [] as Array<{ grants: Record<string, unknown>; permissions: string[]; shortcuts: unknown[] }>, loaded: false } }));
 vi.mock('./customApps/installed', () => ({ getInstalledCustomAppsSnapshot: () => installedApps.snapshot }));
@@ -675,6 +675,14 @@ describe('当前角色设置 · 不泄漏角色内容', () => {
             'c1',
         );
         expect(quiet.离开后消息).toBe('有人开·带勿扰');
+    });
+
+    it('日程生成方式并在「日程与情绪」一格，只报固定取值；关着日程的角色不算', () => {
+        const report = (...extra: Record<string, unknown>[]) => collectCharSettings(extra.map(x => poisonedChar(x)), 'c1').日程与情绪;
+        expect(report({ scheduleGenerationMode: 'manual' })).toBe('都没开');
+        expect(report({ scheduleFeatureEnabled: true }, { scheduleGenerationMode: 'manual' })).toBe('有人开');
+        expect(report({ scheduleFeatureEnabled: true }, { scheduleFeatureEnabled: true, scheduleGenerationMode: 'manual' })).toBe('有人开·有人手动生成');
+        expect(report({ scheduleFeatureEnabled: true, scheduleGenerationMode: POISON.key })).toBe('有人开');
     });
 
     it('世界书限定场景只报有没有，不带条目标题、正文或场景令牌', () => {

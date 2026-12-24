@@ -69,23 +69,21 @@ export const normalizeChatApiUrl = (baseUrl: string, apiType?: LlmApiType): stri
  *   instant  即时对话，使用当轮请求终值（OpenAI 兼容模式可包含 -thinking 后缀）。
  *            与 chat 分开，防止刷新配置时覆盖正在生成的这一轮请求。
  *   emotion  即时对话那一轮的情绪评估（副 API；没单独配就回落到全局聊天 API）
- *   memory   记忆宫殿的后台活儿（门牌整理这类）。用的是记忆宫殿副 API
- *            （memoryPalaceConfig.lightLLM），跟上面三份都不是同一个——它现在是全局
- *            一份配置，但照旧按角色存一行：删角色时跟着一起清，将来真做成分角色也不用动。
+ *   memory   旧版门牌整理用的那一行，已经不再写入，留在清单里只为删角色时一起清掉。
  *   gen-*    代跑（本机拼、云端代跑）各功能这一次实际使用的那套 API，每次交任务都覆盖：
  *            gen-schedule（日程）、gen-persona-sim（人格模拟）、gen-dream（梦境）、gen-date（见面）、
- *            gen-memory-extract（记忆提取）、gen-memory-compress（事件压缩）、gen-memory-digest（认知消化）、
+ *            gen-memory-extract（记忆提取）、gen-memory-compress（事件压缩）、gen-memory-digest（认知消化）、gen-memory-plate（门牌整理）、
  *            gen-friend-feed（哔哔）、gen-friend-reply（哔哔接话）、gen-check-phone（查手机）。各功能用的 API 不一样（人格模拟走查手机独立 API），
  *            不能借用 chat 那一行。
  */
 export type LlmCredentialPurpose =
   | 'chat' | 'instant' | 'emotion' | 'memory'
-  | 'gen-schedule' | 'gen-persona-sim' | 'gen-dream' | 'gen-date' | 'gen-memory-extract' | 'gen-memory-compress' | 'gen-memory-digest'
+  | 'gen-schedule' | 'gen-persona-sim' | 'gen-dream' | 'gen-date' | 'gen-memory-extract' | 'gen-memory-compress' | 'gen-memory-digest' | 'gen-memory-plate'
   | 'gen-friend-feed' | 'gen-friend-reply' | 'gen-check-phone';
 
 export const ALL_CREDENTIAL_PURPOSES: readonly LlmCredentialPurpose[] = [
   'chat', 'instant', 'emotion', 'memory',
-  'gen-schedule', 'gen-persona-sim', 'gen-dream', 'gen-date', 'gen-memory-extract', 'gen-memory-compress', 'gen-memory-digest',
+  'gen-schedule', 'gen-persona-sim', 'gen-dream', 'gen-date', 'gen-memory-extract', 'gen-memory-compress', 'gen-memory-digest', 'gen-memory-plate',
   'gen-friend-feed', 'gen-friend-reply', 'gen-check-phone',
 ];
 
@@ -171,23 +169,6 @@ export const buildCharEmotionCredRow = (
   const source = resolvedEmotion ?? resolvedMain;
   const value = toCredentialValue(source);
   return value ? { credId: charCredId(charId, 'emotion'), value } : null;
-};
-
-/**
- * 记忆宫殿后台活儿那一行的值：优先解析记忆宫殿副 API（memoryPalaceConfig.lightLLM，含 presetId 引用）；
- * 若副 API 留空且调用方提供了有效主 API（fallbackApi），回退使用主 API，与本地全链路回退口径保持一致。
- */
-export const buildCharMemoryCredRow = (
-  charId: string,
-  lightLLM: { baseUrl?: string; apiKey?: string; model?: string; apiType?: LlmApiType; presetId?: string; presetFp?: string } | null | undefined,
-  fallbackApi?: Pick<APIConfig, 'baseUrl' | 'apiKey' | 'model' | 'apiType' | 'presetId' | 'presetFp'> | null,
-): LlmCredentialRow | null => {
-  const resolvedLight = resolveEffectiveSlot(lightLLM);
-  const resolvedFallback = fallbackApi ? resolveGlobalMainApi(fallbackApi as APIConfig) : null;
-  const source = resolvedLight ?? resolvedFallback;
-  if (!source?.baseUrl || !source.apiKey) return null;
-  const value = toCredentialValue(source);
-  return value ? { credId: charCredId(charId, 'memory'), value } : null;
 };
 
 /**

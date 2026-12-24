@@ -95,9 +95,9 @@ export default function AppLockSettingsSection() {
                 </div>
             </div>
 
-            <div className="border-t border-slate-100 pt-3 space-y-3">
+            <div className="border-t border-slate-100 pt-3 space-y-4">
                 <SwitchRow label="联系人聊天窗口" checked={settings.chat} onChange={chat => save({ chat })} />
-                <div className="pl-3 space-y-3">
+                <div className="pl-3 space-y-4">
                     <SwitchRow label="同时锁定电话" checked={settings.chatAlsoCall} disabled={!settings.chat} onChange={chatAlsoCall => save({ chatAlsoCall })} />
                     <SwitchRow label="同时锁定见面" checked={settings.chatAlsoDate} disabled={!settings.chat} onChange={chatAlsoDate => save({ chatAlsoDate })} />
                 </div>

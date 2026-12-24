@@ -12,8 +12,11 @@ import { safeFetchJson, extractContent, extractJson } from '../utils/safeApi';
 import { getGenerationState, runGeneration } from '../utils/generationRuns';
 import { useGeneration } from '../hooks/useGeneration';
 import { useCloudGenResume } from '../hooks/useCloudGenResume';
-import { runCloudGeneration } from '../utils/cloudGen/run';
-import { slimPhoneContacts, type CheckPhoneCloudContext } from '../utils/cloudGen/landers/checkPhone';
+import { reuseCloudGeneration, runCloudGeneration } from '../utils/cloudGen/run';
+import { cancelCloudGenJob } from '../utils/cloudGen/registry';
+import { checkPhoneSubject, dropOutdatedPhoneJobs, slimPhoneContacts, type CheckPhoneCloudContext } from '../utils/cloudGen/landers/checkPhone';
+import { noticeTarget } from '../utils/noticeTarget';
+import { getShortcutEntry } from '../utils/navigationShortcuts';
 import { landPhoneAppGeneration, syncLandedPhoneGeneration } from '../utils/phoneAppGeneration';
 import GenerationStatus from '../components/os/GenerationStatus';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
@@ -25,8 +28,8 @@ import {
 } from '../utils/relationshipChat';
 import PersonaSim, { LifeLog, generatePersonaScript, personaSimKey } from './PersonaSim';
 import type { PhoneStateStep } from '../utils/phoneGeneration';
-import { usePersonaSim, usePersonaSimDeepLink, personaSimStore } from '../utils/personaSimStore';
-import { createPersonaSimLog, getPersonaSimBeatIndex } from '../utils/personaSimLog';
+import { usePersonaSim, personaSimStore } from '../utils/personaSimStore';
+import { archivePersonaSimLog, createPersonaSimLog, getPersonaSimBeatIndex } from '../utils/personaSimLog';
 import { getLastInnerState } from '../utils/emotionApply';
 import { trackEvent } from '../utils/analytics';
 import { normalizePhoneEvidence, PHONE_EVIDENCE_UNTITLED, phoneFieldToText } from '../utils/phoneEvidence';
@@ -189,7 +192,7 @@ const TermHeader: React.FC<{ title: string; sub?: string; accent: string; onBack
                 </button>
                 <div className="flex-1 text-center px-2">
                     <div className="text-[15px] font-semibold text-white tracking-wide truncate">{title}</div>
-                    {sub && <div className="text-[10px] tracking-[0.2em] uppercase mt-0.5" style={{ color: accent }}>{sub}</div>}
+                    {sub && <div className="text-[11px] tracking-[0.2em] uppercase mt-0.5" style={{ color: accent }}>{sub}</div>}
                 </div>
                 <div className="min-w-9 shrink-0 flex justify-end">{right}</div>
             </div>
@@ -222,7 +225,7 @@ const unsentAiLines = new Map<string, string>();
 const GenBadge: React.FC<{ genKey: string }> = ({ genKey }) => {
     const { running, failure } = useGeneration(genKey);
     if (!running && !failure) return null;
-    return <span className={`text-[10px] shrink-0 ${failure ? 'text-rose-300' : 'text-white/60'}`}>{failure ? '生成失败' : '生成中'}</span>;
+    return <span className={`text-xs shrink-0 ${failure ? 'text-rose-300' : 'text-white/60'}`}>{failure ? '生成失败' : '生成中'}</span>;
 };
 
 const FLOATING_STATUS = 'pointer-events-auto w-full max-w-sm !bg-[#22252d] border border-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.5)]';
@@ -260,7 +263,7 @@ const SubAppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 const EmptyState: React.FC<{ text: string }> = ({ text }) => (
     <div className="flex flex-col items-center justify-center h-64 text-white/30 gap-3">
         <Tray size={44} weight="light" />
-        <span className="text-xs tracking-wide">{text}</span>
+        <span className="text-xs text-white/60 tracking-wide">{text}</span>
     </div>
 );
 
@@ -269,7 +272,7 @@ const DelBtn: React.FC<{ onDelete: () => void }> = ({ onDelete }) => (
     <button
         aria-label="删除此记录"
         onClick={(e) => { e.stopPropagation(); onDelete(); }}
-        className="absolute top-2 right-2 w-6 h-6 bg-rose-500/85 text-white rounded-full flex items-center justify-center text-[13px] leading-none opacity-100 sm:[@media(hover:hover)]:opacity-0 sm:[@media(hover:hover)]:group-hover:opacity-100 transition z-10"
+        className="before:absolute before:content-[''] before:-inset-y-2 before:-right-2 before:-left-1 absolute top-2 right-2 w-6 h-6 bg-rose-500/85 text-white rounded-full flex items-center justify-center text-[13px] leading-none opacity-100 sm:[@media(hover:hover)]:opacity-0 sm:[@media(hover:hover)]:group-hover:opacity-100 transition z-10"
     >×</button>
 );
 
@@ -397,7 +400,6 @@ const CheckPhone: React.FC = () => {
 
     // 人格模拟：演出脚本在全局 store 后台生成，生成期间用户可离开查手机/切到别的 OS App
     const sim = usePersonaSim(targetChar?.id ?? '');
-    const simDeepLink = usePersonaSimDeepLink();
     const [showInner, setShowInner] = useState(false);
 
     // 当前打开的联系人对话、智能体会话、角色卡各自的生成状态；离开再回来照常显示
@@ -550,7 +552,10 @@ const CheckPhone: React.FC = () => {
     useAppShortcut(ShortcutAppID.CheckPhone, intent => {
         const target = characters.find(c => c.id === intent.characterId);
         if (!target) { setView('select'); return; }
-        handleSelectChar(target); setActiveAppId(intent.entryId || 'home');
+        // 虚构应用可能已经卸载，认不出的页面停在手机桌面
+        const page = intent.entryId ?? 'home';
+        const exists = getShortcutEntry(ShortcutAppID.CheckPhone, page) || target.phoneState?.customApps?.some(app => app.id === page);
+        handleSelectChar(target); setActiveAppId(exists ? page : 'home');
     });
 
     const handleExitPhone = () => {
@@ -756,7 +761,6 @@ const CheckPhone: React.FC = () => {
         setNewAppLayout('generic');
         setPage(1);
         addToast(`已${editingAppId ? '保存' : '添加'} ${newAppName}`, 'success');
-        if (!editingAppId) trackEvent('安装自定义 App', { layout: newAppLayout });
     };
 
     // --- Core Generation Logic ---
@@ -774,6 +778,16 @@ const CheckPhone: React.FC = () => {
 
         const saved = await runGeneration(genKey, `正在${label}`, async gen => {
             if (!effectiveApiConfig.apiKey) throw new Error(NO_API);
+            /** 云端那份落地后，并回内存、返回给用户看的结果。 */
+            const fromCloud = async ({ message }: CheckPhoneCloudContext) => {
+                await syncLandedPhoneGeneration(targetChar.id, type);
+                return message;
+            };
+            // 排在记忆召回前面：上一份好了就用它，还在跑就接着等，这些都不用做
+            const subject = checkPhoneSubject(type, customPrompt ? { prompt: customPrompt, layout } : undefined);
+            dropOutdatedPhoneJobs(targetChar.id, type, subject);
+            const previous = await reuseCloudGeneration<CheckPhoneCloudContext>({ purpose: 'check-phone', charId: targetChar.id, subject }, gen);
+            if (previous) return fromCloud(previous);
             const snapshotAt = Date.now();
             await injectMemoryPalace(targetChar);
             const msgs = await loadCharacterContextMessages(targetChar);
@@ -900,15 +914,12 @@ ${realCharRule}
             const meta = { appId: 'checkphone', appName: '查手机', charId: targetChar.id, charName: targetChar.name, purpose: purposeLabel };
             // 交上了就等落地函数写完（cloudGen/landers/checkPhone.ts），页面关掉也不断；没交上照旧在本机生成
             const cloud = await runCloudGeneration<CheckPhoneCloudContext>({
-                purpose: 'check-phone', char: targetChar, messages, params, apiMeta: meta, snapshotAt,
+                purpose: 'check-phone', char: targetChar, subject, messages, params, apiMeta: meta, snapshotAt,
                 api: { baseUrl: effectiveApiConfig.baseUrl, apiKey: effectiveApiConfig.apiKey, model: effectiveApiConfig.model, apiType: effectiveApiConfig.apiType },
                 context: { type, logPrefix, label: `正在${label}`, ...(type === 'contacts' ? { contacts: slimPhoneContacts(targetChar.phoneState?.contacts) } : {}) } satisfies CheckPhoneCloudContext,
-                notifyCopy: { title: `${targetChar.name}的手机`, body: `「${logPrefix}」已更新` },
-            }, gen, other => (other as CheckPhoneCloudContext | null)?.type === type);
-            if (cloud.route === 'cloud') {
-                await syncLandedPhoneGeneration(targetChar.id, type);
-                return cloud.context.message;
-            }
+                notifyCopy: { title: `${targetChar.name}的手机`, body: `「${logPrefix}」已更新`, target: noticeTarget({ kind: 'check-phone', charId: targetChar.id, type }) },
+            }, gen);
+            if (cloud.route === 'cloud') return fromCloud(cloud.context);
 
             const data = await safeFetchJson(`${effectiveApiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST',
@@ -2027,48 +2038,29 @@ ${olderText}
     const runSim = async (m: 'daily' | 'event', t: string, presence: 'default' | 'light' | 'none' = 'default', tone: 'mix' | 'depressive' | 'darkhumor' | 'cute' = 'mix') => {
         if (!targetChar) return;
         if (!effectiveApiConfig.apiKey) { addToast('请先配置 API', 'error'); return; }
-        const cid = targetChar.id, cname = targetChar.name;
+        const cid = targetChar.id, cname = targetChar.name, key = personaSimKey(cid);
+        if (getGenerationState(key).status === 'running') return;
         personaSimStore.set({ status: 'loading', mode: m, theme: t, charId: cid, charName: cname });
         // 只报模式（日常/事件）这个固定枚举；主题 t 是用户自己写的文本，不上报
         trackEvent('生成人格模拟演出', { mode: m });
-        try {
-            const generated = await generatePersonaScript({
+        // 返回 null：交给云端了（或上一份还在云端跑、刚刚落地），之后的进度看代跑登记表
+        const log = await runGeneration(key, '正在编排演出', async gen => {
+            const script = await generatePersonaScript({
                 char: targetChar, userProfile, apiConfig: effectiveApiConfig as any, mode: m, theme: t, userPresence: presence, tone,
-                runLocal: task => runGeneration(personaSimKey(cid), '正在编排演出', async gen => {
-                    const script = await task(gen.signal);
-                    gen.commit();
-                    return script;
-                }),
-            });
-            if (generated === undefined) {
-                if (getGenerationState(personaSimKey(cid)).status !== 'failed') {
-                    // 用户停止：本机这一格若已让给别的角色就不动
-                    if (personaSimStore.get().charId === cid) personaSimStore.reset();
-                    return;
-                }
-                personaSimStore.set({ status: 'error', mode: m, theme: t, presence, tone, charId: cid, charName: cname });
-                // 停在演出页的在原处看原因；去了别处的在等通知，说一声
-                if (viewingRef.current.charId !== cid || viewingRef.current.appId !== 'persona') addToast(`「${cname}」的演出未能生成，可打开人格模拟查看原因`, 'error');
-                return;
-            }
-            if (!generated) {
-                // 交给云端了（或这个角色已有一份在云端跑）：进度改由代跑登记表驱动，让出本机这一格。
-                if (personaSimStore.get().charId === cid) personaSimStore.reset();
-                return;
-            }
-            const log = createPersonaSimLog(generated, m, t);
-            updateCharacter(cid, cur => ({
-                phoneState: {
-                    ...cur.phoneState, records: cur.phoneState?.records || [],
-                    simLogs: [log, ...(cur.phoneState?.simLogs || [])],
-                },
-            }));
-            personaSimStore.set({ status: 'ready', mode: m, theme: t, script: generated, logId: log.id, charId: cid, charName: cname });
-            addToast('演出已就绪', 'success');
-        } catch (e) {
-            console.error(e);
+            }, gen);
+            if (!script) { gen.continuesInCloud = true; return null; }
+            gen.commit();
+            const made = createPersonaSimLog(script, m, t);
+            return await archivePersonaSimLog(cid, made) ? made : null; // 生成期间角色已删除：不留
+        });
+        if (log) {
+            personaSimStore.set({ status: 'ready', mode: m, theme: t, script: log.script, logId: log.id, charId: cid, charName: cname });
+        } else if (getGenerationState(key).status === 'failed') {
             personaSimStore.set({ status: 'error', mode: m, theme: t, presence, tone, charId: cid, charName: cname });
-            addToast('演出生成失败，请重试', 'error');
+            // 停在演出页的在原处看原因；去了别处的在等通知，说一声
+            if (viewingRef.current.charId !== cid || viewingRef.current.appId !== 'persona') addToast(`「${cname}」的演出未能生成，可打开人格模拟查看原因`, 'error');
+        } else if (personaSimStore.get().charId === cid) {
+            personaSimStore.reset(); // 停止、交给云端：让出本机这一格。已经让给别的角色的不动
         }
     };
 
@@ -2092,19 +2084,6 @@ ${olderText}
             },
         });
     };
-
-    // 全局指示条点击后请求深链：直接进入对应角色的演出
-    useEffect(() => {
-        if (simDeepLink) {
-            const c = characters.find(x => x.id === simDeepLink);
-            if (c) {
-                setTargetChar(c);
-                setView('phone');
-                setActiveAppId('persona');
-            }
-            personaSimStore.clearDeepLink();
-        }
-    }, [simDeepLink, characters]);
 
     // ============================================================
     //  DERIVED STATS  (drive the "living" home screen)
@@ -2216,11 +2195,11 @@ ${olderText}
                         <button onClick={() => askConfirm({
                             title: '清空全部聊天记录？', desc: `将删除此手机中归档的全部 ${list.length} 段聊天记录，且无法恢复。`,
                             confirmLabel: '清空', danger: true, onConfirm: handleClearAllChats,
-                        })} className="text-rose-300/80 active:scale-90 transition"><Trash size={18} weight="bold" /></button>
+                        })} className="relative before:absolute before:content-[''] before:-inset-[11px] text-rose-300/80 active:scale-90 transition"><Trash size={18} weight="bold" /></button>
                     ) : undefined} />
                 {/* 归档说明：旧的 Messages 模式已不再更新，新的对话走「人际关系」 */}
                 <div className="px-4 pt-1 pb-2 shrink-0">
-                    <div className="rounded-xl px-3 py-2 bg-white/[0.04] border border-white/[0.07] text-[11px] text-white/55 leading-relaxed">
+                    <div className="rounded-xl px-3 py-2 bg-white/[0.04] border border-white/[0.07] text-xs text-white/60 leading-relaxed">
                         旧版聊天归档，已停止更新。新对话请在「联系人」中发起，也可将归档记录绑定到联系人。
                     </div>
                 </div>
@@ -2248,7 +2227,7 @@ ${olderText}
                                 <div className="flex-1 min-w-0">
                                     <div className="flex justify-between items-baseline gap-2">
                                         <span className="font-semibold text-[13.5px] text-white/95 truncate">{r.title}</span>
-                                        <span className="text-[10px] text-white/35 tabular-nums shrink-0">{fmtClock(r.timestamp)}</span>
+                                        <span className="text-[11px] text-white/50 tabular-nums shrink-0">{fmtClock(r.timestamp)}</span>
                                     </div>
                                     <div className="text-[11.5px] text-white/45 truncate mt-0.5">{last}</div>
                                 </div>
@@ -2284,7 +2263,7 @@ ${olderText}
                 <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3 no-scrollbar overscroll-contain min-h-0">
                     {hiddenCount > 0 && (
                         <button onClick={() => setTranscriptExpanded(true)}
-                            className="w-full py-2 mb-1 rounded-xl text-[11.5px] font-semibold text-white/55 bg-white/[0.04] border border-white/[0.07] active:scale-[0.99] transition">
+                            className="w-full py-2 mb-1 rounded-xl text-xs font-semibold text-white/55 bg-white/[0.04] border border-white/[0.07] active:scale-[0.99] transition">
                             ▲ 展开更早的 {hiddenCount} 条消息
                         </button>
                     )}
@@ -2372,7 +2351,7 @@ ${olderText}
                                     : <div className="w-12 h-12 rounded-full flex items-center justify-center text-white font-semibold" style={{ background: accent }}>{charName.slice(0, 1)}</div>}
                                 <div className="min-w-0">
                                     <div className="text-[15px] font-semibold text-white/95">{charName}</div>
-                                    <div className="text-[11px] text-white/35 mt-0.5">{r.title || dateText}</div>
+                                    <div className="text-[11px] text-white/50 mt-0.5">{r.title || dateText}</div>
                                 </div>
                             </div>
                             <div className="py-6 text-[15px] leading-8 text-white/85 whitespace-pre-wrap break-words">
@@ -2392,13 +2371,13 @@ ${olderText}
                                 </div>
                                 <div className="min-w-0 flex-1 pt-0.5">
                                     <div className="text-[18px] leading-7 font-semibold text-white/95 break-words" style={isNovel ? { fontFamily: "'Shippori Mincho','Noto Sans SC',serif" } : undefined}>{r.title}</div>
-                                    <div className="text-[11px] text-white/35 mt-1.5">{isCall ? callDirection : isCommerce ? '订单记录' : isNovel ? '阅读记录' : '内容记录'}</div>
+                                    <div className="text-[11px] text-white/50 mt-1.5">{isCall ? callDirection : isCommerce ? '订单记录' : isNovel ? '阅读记录' : '内容记录'}</div>
                                     {r.value && <div className="text-[18px] font-bold mt-2" style={{ color: accent }}>{r.value}</div>}
                                 </div>
                             </div>
 
                             <section className="py-6 border-b border-white/[0.07]">
-                                <div className="text-[10px] tracking-[0.22em] uppercase mb-3" style={{ color: accent }}>
+                                <div className="text-[11px] tracking-[0.22em] uppercase mb-3" style={{ color: accent }}>
                                     {isCall ? '通话备注' : isCommerce ? '完整订单信息' : isNovel ? '完整正文' : '完整内容'}
                                 </div>
                                 <div className="text-[14px] leading-7 text-white/75 whitespace-pre-wrap break-words" style={isNovel ? { fontFamily: "'Shippori Mincho','Noto Sans SC',serif" } : undefined}>
@@ -2408,13 +2387,13 @@ ${olderText}
 
                             {isCall && (
                                 <div className="grid grid-cols-2 gap-6 py-5 border-b border-white/[0.07]">
-                                    <div><div className="text-[10px] text-white/30">通话方向</div><div className="text-[14px] text-white/80 mt-1">{callDirection}</div></div>
-                                    <div><div className="text-[10px] text-white/30">通话时长</div><div className="text-[14px] text-white/80 mt-1">{callDuration}</div></div>
+                                    <div><div className="text-[11px] text-white/50">通话方向</div><div className="text-[14px] text-white/80 mt-1">{callDirection}</div></div>
+                                    <div><div className="text-[11px] text-white/50">通话时长</div><div className="text-[14px] text-white/80 mt-1">{callDuration}</div></div>
                                 </div>
                             )}
                             {isCommerce && (
                                 <div className="py-5 border-b border-white/[0.07]">
-                                    <div className="text-[10px] text-white/30 mb-3">订单进度</div>
+                                    <div className="text-[11px] text-white/50 mb-3">订单进度</div>
                                     <div className="flex items-center text-[11px] text-white/55">
                                         {['已下单', '处理中', isDelivery ? '已送达' : r.detail?.includes('签收') || r.detail?.includes('送达') ? '已完成' : '等待更新'].map((step, i) => (
                                             <React.Fragment key={step}>
@@ -2429,16 +2408,16 @@ ${olderText}
                     )}
 
                     <dl className="py-5 space-y-3 text-[11px]">
-                        <div className="flex justify-between gap-4"><dt className="text-white/30">记录时间</dt><dd className="text-white/60 text-right">{dateText}</dd></div>
-                        <div className="flex justify-between gap-4"><dt className="text-white/30">来源 App</dt><dd className="text-white/60 text-right">{title}</dd></div>
-                        <div className="flex justify-between gap-4"><dt className="text-white/30">记录编号</dt><dd className="text-white/40 text-right font-mono">#{r.id.slice(-8).toUpperCase()}</dd></div>
+                        <div className="flex justify-between gap-4"><dt className="text-white/50">记录时间</dt><dd className="text-white/60 text-right">{dateText}</dd></div>
+                        <div className="flex justify-between gap-4"><dt className="text-white/50">来源 App</dt><dd className="text-white/60 text-right">{title}</dd></div>
+                        <div className="flex justify-between gap-4"><dt className="text-white/50">记录编号</dt><dd className="text-white/60 text-right font-mono">#{r.id.slice(-8).toUpperCase()}</dd></div>
                     </dl>
 
                     <button onClick={() => void syncEvidenceRecordToChat(r)} disabled={evidenceSyncBusy}
                         className="w-full mt-2 py-3 rounded-2xl text-[12px] font-semibold text-sky-100 bg-sky-400/10 border border-sky-300/20 active:scale-[0.99] transition flex items-center justify-center gap-2 disabled:text-white/30 disabled:bg-white/[0.03] disabled:border-white/[0.06]">
                         <PaperPlaneTilt size={15} weight="bold" /> {evidenceSyncBusy ? '同步中…' : r.systemMessageId ? '检查并补同步到私聊' : '同步到私聊'}
                     </button>
-                    <p className="mt-2 text-center text-[10px] text-white/40">私聊卡片已删除时可补发，仍在时不会重复发送。</p>
+                    <p className="mt-2 text-center text-xs text-white/60">私聊卡片已删除时可补发，仍在时不会重复发送。</p>
                     <button onClick={() => askConfirm({
                         title: '删除此记录？', desc: '删除「' + r.title + '」后无法恢复。', confirmLabel: '删除', danger: true,
                         onConfirm: () => handleDeleteRecord(r),
@@ -2464,20 +2443,20 @@ ${olderText}
                         const c = isMissed ? '#fb7185' : accent;
                         return (
                             <div key={r.id} {...evidenceEntryProps(r, 'call')}
-                                className="group relative flex items-center gap-3.5 rounded-2xl p-3.5 pr-8 bg-white/[0.035] border border-white/[0.06] animate-fade-in cursor-pointer active:scale-[0.99] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60">
+                                className="group relative flex items-center gap-3.5 rounded-2xl p-3.5 pr-9 bg-white/[0.035] border border-white/[0.06] animate-fade-in cursor-pointer active:scale-[0.99] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60">
                                 <div className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
                                     style={{ background: `${c}1f`, color: c }}>
                                     <Phone size={19} weight="fill" />
                                 </div>
                                 <div className="flex-1 min-w-0">
                                     <div className="font-semibold text-[13.5px] truncate" style={{ color: isMissed ? '#fb7185' : 'rgba(255,255,255,0.95)' }}>{r.title}</div>
-                                    <div className="text-[10.5px] text-white/40 flex items-center gap-1.5 mt-0.5">
+                                    <div className="text-[11px] text-white/50 flex items-center gap-1.5 mt-0.5">
                                         <span>{isMissed ? '未接来电' : (isOutgoing ? '呼出' : '呼入')}</span>
                                         {r.value && !isMissed && <span>· {r.value.replace(/.*?\((.*?)\).*/, '$1')}</span>}
                                     </div>
-                                    {r.detail && <div className="text-[10.5px] text-white/30 mt-1 italic truncate">“{r.detail}”</div>}
+                                    {r.detail && <div className="text-[11px] text-white/50 mt-1 italic truncate">“{r.detail}”</div>}
                                 </div>
-                                <span className="text-[10px] text-white/30 tabular-nums shrink-0">{fmtClock(r.timestamp)}</span>
+                                <span className="text-[11px] text-white/50 tabular-nums shrink-0">{fmtClock(r.timestamp)}</span>
                                 <DelBtn onDelete={() => confirmDeleteRecord(r)} />
                             </div>
                         );
@@ -2502,7 +2481,7 @@ ${olderText}
                         <Storefront size={26} weight="fill" style={{ color: accent }} />
                         <div className="min-w-0">
                             <div className="text-[13px] font-semibold text-white">{charName} 的购物车</div>
-                            <div className="text-[10.5px] text-white/50">{list.length} 件商品 · 待付款 / 待收货</div>
+                            <div className="text-[11px] text-white/50">{list.length} 件商品 · 待付款 / 待收货</div>
                         </div>
                     </div>
                 </div>
@@ -2510,17 +2489,17 @@ ${olderText}
                     {list.length === 0 && <EmptyState text="暂无订单" />}
                     {list.map(r => (
                         <div key={r.id} {...evidenceEntryProps(r, 'taobao')}
-                            className="group relative flex gap-3 rounded-2xl p-3 pr-8 bg-white/[0.035] border border-white/[0.06] animate-slide-up cursor-pointer active:scale-[0.99] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-400/60">
+                            className="group relative flex gap-3 rounded-2xl p-3 pr-9 bg-white/[0.035] border border-white/[0.06] animate-slide-up cursor-pointer active:scale-[0.99] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-400/60">
                             <div className="w-16 h-16 rounded-xl shrink-0 flex items-center justify-center"
                                 style={{ background: `linear-gradient(135deg, ${accent}33, ${accent}0d)` }}>
                                 <Package size={26} weight="light" style={{ color: accent }} />
                             </div>
                             <div className="flex-1 min-w-0 flex flex-col">
                                 <div className="text-[13px] font-medium text-white/95 leading-snug line-clamp-2">{r.title}</div>
-                                <div className="text-[10.5px] text-white/40 mt-0.5 line-clamp-1">{r.detail}</div>
+                                <div className="text-[11px] text-white/50 mt-0.5 line-clamp-1">{r.detail}</div>
                                 <div className="mt-auto flex items-center justify-between pt-1.5">
                                     <span className="text-[14px] font-bold" style={{ color: accent }}>{r.value || '¥ --'}</span>
-                                    <span className="text-[9px] px-2 py-0.5 rounded-full bg-white/[0.06] text-white/50 tracking-wider flex items-center gap-0.5">已下单 <CaretRight size={10} /></span>
+                                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-white/[0.06] text-white/50 tracking-wider flex items-center gap-0.5">已下单 <CaretRight size={10} /></span>
                                 </div>
                             </div>
                             <DelBtn onDelete={() => confirmDeleteRecord(r)} />
@@ -2543,7 +2522,7 @@ ${olderText}
                     {list.length === 0 && <EmptyState text="暂无外卖记录" />}
                     {list.map(r => (
                         <div key={r.id} {...evidenceEntryProps(r, 'waimai')}
-                            className="group relative rounded-2xl p-3.5 pr-8 bg-white/[0.035] border border-white/[0.06] animate-slide-up cursor-pointer active:scale-[0.99] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60">
+                            className="group relative rounded-2xl p-3.5 pr-9 bg-white/[0.035] border border-white/[0.06] animate-slide-up cursor-pointer active:scale-[0.99] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60">
                             <div className="flex items-center gap-3">
                                 <div className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
                                     style={{ background: `linear-gradient(135deg, ${accent}33, ${accent}0d)` }}>
@@ -2551,11 +2530,11 @@ ${olderText}
                                 </div>
                                 <div className="flex-1 min-w-0">
                                     <div className="text-[13.5px] font-semibold text-white/95 truncate">{r.title}</div>
-                                    <div className="text-[10px] text-white/35 mt-0.5">{fmtClock(r.timestamp)} · 已送达</div>
+                                    <div className="text-[11px] text-white/50 mt-0.5">{fmtClock(r.timestamp)} · 已送达</div>
                                 </div>
                                 {r.value && <span className="text-[14px] font-bold shrink-0" style={{ color: accent }}>{r.value}</span>}
                             </div>
-                            <div className="text-[11.5px] text-white/50 mt-2.5 leading-relaxed pl-1 border-l-2" style={{ borderColor: `${accent}55` }}>
+                            <div className="text-xs text-white/60 mt-2.5 leading-relaxed pl-1 border-l-2" style={{ borderColor: `${accent}55` }}>
                                 <span className="pl-2">{r.detail}</span>
                             </div>
                             <DelBtn onDelete={() => confirmDeleteRecord(r)} />
@@ -2578,21 +2557,21 @@ ${olderText}
                     {list.length === 0 && <EmptyState text="暂无动态" />}
                     {list.map(r => (
                         <div key={r.id} {...evidenceEntryProps(r, 'social')}
-                            className="group relative rounded-2xl p-4 pr-8 bg-white/[0.035] border border-white/[0.06] animate-slide-up cursor-pointer active:scale-[0.99] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/60">
+                            className="group relative rounded-2xl p-4 pr-9 bg-white/[0.035] border border-white/[0.06] animate-slide-up cursor-pointer active:scale-[0.99] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/60">
                             <div className="flex items-center gap-3 mb-2.5">
                                 {targetChar?.avatar
                                     ? <TokenImg value={targetChar.avatar} className="w-9 h-9 rounded-full object-cover" />
                                     : <div className="w-9 h-9 rounded-full" style={{ background: accent }} />}
                                 <div className="min-w-0">
                                     <div className="text-[13px] font-semibold text-white/95">{charName}</div>
-                                    <div className="text-[10px] text-white/35">{r.title || fmtClock(r.timestamp)}</div>
+                                    <div className="text-[11px] text-white/50">{r.title || fmtClock(r.timestamp)}</div>
                                 </div>
                             </div>
                             <div className="text-[13px] text-white/80 leading-relaxed whitespace-pre-wrap">{r.detail}</div>
                             <div className="flex items-center gap-5 mt-3 pt-2.5 border-t border-white/[0.06] text-white/40">
-                                <span className="flex items-center gap-1.5 text-[11px]"><Heart size={14} weight="fill" style={{ color: accent }} /> {3 + (r.id.length % 30)}</span>
-                                <span className="flex items-center gap-1.5 text-[11px]"><ChatCircle size={14} /> {1 + (r.id.length % 9)}</span>
-                                <span className="ml-auto flex items-center gap-0.5 text-[10px]" style={{ color: accent }}>查看详情 <CaretRight size={10} /></span>
+                                <span className="flex items-center gap-1.5 text-[11px] text-white/50"><Heart size={14} weight="fill" style={{ color: accent }} /> {3 + (r.id.length % 30)}</span>
+                                <span className="flex items-center gap-1.5 text-[11px] text-white/50"><ChatCircle size={14} /> {1 + (r.id.length % 9)}</span>
+                                <span className="ml-auto flex items-center gap-0.5 text-[11px]" style={{ color: accent }}>查看详情 <CaretRight size={10} /></span>
                             </div>
                             <DelBtn onDelete={() => confirmDeleteRecord(r)} />
                         </div>
@@ -2621,33 +2600,33 @@ ${olderText}
                 <TermHeader title={contactSelectMode ? `已选 ${selectedContactIds.length}` : '联系人'} sub={contactSelectMode ? '多选模式' : `${list.length} 位联系人`} accent={accent}
                     onBack={() => { if (contactSelectMode) exitContactSelect(); else setActiveAppId('home'); }}
                     right={contactSelectMode
-                        ? <button onClick={exitContactSelect} className="text-[12px] font-semibold text-white/80 active:scale-90 transition">取消</button>
-                        : <button onClick={() => setShowContactModal(true)} className="text-white/80 active:scale-90 transition"><UserPlus size={20} weight="bold" /></button>} />
+                        ? <button onClick={exitContactSelect} className="relative before:absolute before:content-[''] before:-inset-[11px] text-[12px] font-semibold text-white/80 active:scale-90 transition">取消</button>
+                        : <button onClick={() => setShowContactModal(true)} className="relative before:absolute before:content-[''] before:-inset-2.5 text-white/80 active:scale-90 transition"><UserPlus size={20} weight="bold" /></button>} />
                 {/* 约束开关：是否允许虚构 NPC */}
                 <div className="px-4 pt-1 pb-2 shrink-0">
                     <div className="w-full flex items-center gap-2 rounded-xl px-3 py-2 bg-white/[0.04] border border-white/[0.07]">
-                        <button onClick={toggleAllowFictional} className="flex-1 min-w-0 text-left active:scale-[0.99] transition">
-                            <span className="text-[11px] text-white/55">{allowFictional ? '允许 TA 结交虚构 NPC' : '仅与神经链接里的真实角色来往'}</span>
+                        <button onClick={toggleAllowFictional} className="relative before:absolute before:content-[''] before:-inset-y-2 before:inset-x-0 flex-1 min-w-0 text-left active:scale-[0.99] transition">
+                            <span className="text-xs text-white/60">{allowFictional ? '允许 TA 结交虚构 NPC' : '仅与神经链接里的真实角色来往'}</span>
                         </button>
                         <button onClick={() => setShowFictionHelp(v => !v)} aria-label="说明"
-                            className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 transition ${showFictionHelp ? 'text-white/80' : 'text-white/35 active:text-white/70'}`}>
+                            className={`relative before:absolute before:content-[''] before:-inset-y-3 before:-left-4 before:-right-1 w-4 h-4 rounded-full flex items-center justify-center shrink-0 transition ${showFictionHelp ? 'text-white/80' : 'text-white/35 active:text-white/70'}`}>
                             <Question size={13} weight="bold" />
                         </button>
-                        <button onClick={toggleAllowFictional} aria-label="切换" className="relative w-9 h-5 rounded-full transition shrink-0" style={{ background: allowFictional ? accent : 'rgba(255,255,255,0.15)' }}>
+                        <button onClick={toggleAllowFictional} aria-label="切换" className="before:absolute before:content-[''] before:-inset-y-2.5 before:-inset-x-1 relative w-9 h-5 rounded-full transition shrink-0" style={{ background: allowFictional ? accent : 'rgba(255,255,255,0.15)' }}>
                             <span className="absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all" style={{ left: allowFictional ? '18px' : '2px' }} />
                         </button>
                     </div>
                     {showFictionHelp && (
-                        <div className="mt-1.5 rounded-xl px-3 py-2.5 bg-white/[0.03] border border-white/[0.06] text-[10.5px] text-white/55 leading-relaxed space-y-1">
+                        <div className="mt-1.5 rounded-xl px-3 py-2.5 bg-white/[0.03] border border-white/[0.06] text-xs text-white/60 leading-relaxed space-y-1">
                             <p><span className="font-semibold text-white/75">开：</span>允许 TA 的通讯录中出现按人设虚构的联系人（如同事、网友、中间人，神经链接里并不存在），社交圈更丰富。</p>
                             <p><span className="font-semibold text-white/75">关：</span>TA 仅与神经链接里<span className="text-white/75">真实存在的角色</span>来往；扫描/生成时会丢弃所有虚构联系人。</p>
                         </div>
                     )}
                     {/* 旧版 Message 聊天归档：废弃 App，收在这里做不起眼的入口 */}
                     <button onClick={openChat}
-                        className="w-full flex items-center gap-2 mt-1.5 px-3 py-1.5 text-white/35 active:text-white/60 transition">
+                        className="w-full flex items-center gap-2 mt-1.5 px-3 py-1.5 text-white/50 active:text-white/80 transition">
                         <ChatCircleDots size={13} weight="light" className="shrink-0" />
-                        <span className="text-[10.5px] flex-1 text-left">旧版聊天归档{chatRecords.length ? ` · ${chatRecords.length}` : ''}</span>
+                        <span className="text-xs flex-1 text-left">旧版聊天归档{chatRecords.length ? ` · ${chatRecords.length}` : ''}</span>
                         <CaretRight size={11} weight="bold" className="shrink-0" />
                     </button>
                 </div>
@@ -2682,17 +2661,17 @@ ${olderText}
                                 <div className="flex-1 min-w-0">
                                     <div className="flex items-center gap-2">
                                         <span className="font-semibold text-[13.5px] text-white/95 truncate">{contactDisplayName(c)}</span>
-                                        <span className="flex items-center gap-1 text-[9px] px-1.5 py-0.5 rounded-full shrink-0" style={{ color: badge.color, background: `${badge.color}1f` }}>{badge.icon}{badge.label}</span>
-                                        {c.status === 'deleted' && <span className="text-[9px] text-rose-300/80 shrink-0">已删</span>}
-                                        {c.status === 'blocked' && <span className="text-[9px] text-rose-300/80 shrink-0">已拉黑</span>}
+                                        <span className="flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full shrink-0" style={{ color: badge.color, background: `${badge.color}1f` }}>{badge.icon}{badge.label}</span>
+                                        {c.status === 'deleted' && <span className="text-[11px] text-rose-300/80 shrink-0">已删</span>}
+                                        {c.status === 'blocked' && <span className="text-[11px] text-rose-300/80 shrink-0">已拉黑</span>}
                                         <GenBadge genKey={talkKey(targetChar?.id, c)} />
                                     </div>
-                                    <div className="text-[11px] text-white/40 truncate mt-0.5">{c.note || c.identity || '—'}</div>
+                                    <div className="text-[11px] text-white/50 truncate mt-0.5">{c.note || c.identity || '—'}</div>
                                     <div className="flex items-center gap-2 mt-1.5">
                                         <div className="h-1 flex-1 rounded-full bg-white/[0.08] overflow-hidden">
                                             <div className="h-full rounded-full" style={{ width: `${(c.affinity + 100) / 2}%`, background: affColor(c.affinity) }} />
                                         </div>
-                                        <span className="text-[9px] tabular-nums shrink-0" style={{ color: affColor(c.affinity) }}>{c.affinity > 0 ? '+' : ''}{c.affinity}</span>
+                                        <span className="text-[11px] tabular-nums shrink-0" style={{ color: affColor(c.affinity) }}>{c.affinity > 0 ? '+' : ''}{c.affinity}</span>
                                     </div>
                                 </div>
                             </div>
@@ -2742,13 +2721,13 @@ ${olderText}
                                 className={`flex-1 rounded-2xl px-2 py-2.5 border transition active:scale-[0.97] ${active ? 'text-white' : 'border-white/[0.07] bg-white/[0.03] text-white/55'}`}
                                 style={active ? { background: `linear-gradient(135deg, ${s.accent}33, ${s.accent}0d)`, borderColor: `${s.accent}66` } : undefined}>
                                 <Icon size={18} weight={active ? 'fill' : 'light'} style={{ color: active ? s.accent : undefined }} className="mx-auto" />
-                                <div className="text-[10.5px] font-semibold mt-1">{s.name}</div>
+                                <div className="text-xs font-semibold mt-1">{s.name}</div>
                             </button>
                         );
                     })}
                 </div>
                 <div className="flex-1 overflow-y-auto px-4 pt-1 no-scrollbar pb-40 overscroll-contain space-y-2.5">
-                    <div className="text-[11px] text-white/45 px-1 pb-0.5">{svc.tagline}</div>
+                    <div className="text-xs text-white/60 px-1 pb-0.5">{svc.tagline}</div>
                     {/* 酒馆角色卡橱窗（点击看 TA 玩这张 / 长按编辑删除 / ＋自己加一张） */}
                     {aiService === 'tavern' && (
                         <div className="flex gap-2.5 overflow-x-auto no-scrollbar pb-1 -mx-1 px-1">
@@ -2758,20 +2737,20 @@ ${olderText}
                                     className="shrink-0 w-36 rounded-2xl p-3 border border-white/[0.07] bg-white/[0.035] cursor-pointer active:scale-[0.98] transition select-none">
                                     <div className="flex items-center justify-between">
                                         <div className="text-2xl">{c.emoji}</div>
-                                        <span className="text-[8px] px-1.5 py-0.5 rounded-full bg-rose-400/20 text-rose-200/90">{c.kind === 'world' ? '世界卡' : '角色卡'}</span>
+                                        <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-rose-400/20 text-rose-200/90">{c.kind === 'world' ? '世界卡' : '角色卡'}</span>
                                     </div>
                                     <div className="text-[12.5px] font-semibold text-white mt-1.5 truncate">{c.name}</div>
-                                    {c.basedOnUser ? <div className="text-[9px] text-rose-300/90 mt-0.5">⚑ 照着你捏的</div>
-                                        : c.basedOn ? <div className="text-[9px] text-rose-300/90 mt-0.5 truncate">⚑ 照着「{c.basedOn}」</div> : null}
-                                    <div className="text-[10px] text-white/45 mt-1 line-clamp-2 leading-snug">{c.persona}</div>
-                                    {c.scenario && <div className="text-[9.5px] text-white/35 mt-1 line-clamp-2 italic leading-snug">场景：{c.scenario}</div>}
+                                    {c.basedOnUser ? <div className="text-[11px] text-rose-300/90 mt-0.5">⚑ 照着你捏的</div>
+                                        : c.basedOn ? <div className="text-[11px] text-rose-300/90 mt-0.5 truncate">⚑ 照着「{c.basedOn}」</div> : null}
+                                    <div className="text-[11px] text-white/60 mt-1 line-clamp-2 leading-snug">{c.persona}</div>
+                                    {c.scenario && <div className="text-[11px] text-white/50 mt-1 line-clamp-2 italic leading-snug">场景：{c.scenario}</div>}
                                 </div>
                             ))}
                             {/* 用户自己加一张卡 */}
                             <button onClick={() => setAiEdit({ kind: 'card', id: '__new__', emoji: '🎭', name: '', persona: '', scenario: '', cardKind: 'character' })}
                                 className="shrink-0 w-24 rounded-2xl p-3 border border-dashed border-white/15 bg-white/[0.02] flex flex-col items-center justify-center gap-1.5 active:scale-[0.98] transition self-stretch">
                                 <Plus size={20} weight="light" className="text-white/55" />
-                                <span className="text-[10px] text-white/45">添加角色卡</span>
+                                <span className="text-xs text-white/60">添加角色卡</span>
                             </button>
                         </div>
                     )}
@@ -2795,9 +2774,9 @@ ${olderText}
                                     <div className="flex items-center justify-between gap-2">
                                         <div className="font-semibold text-[13.5px] text-white/95 truncate">{s.title}</div>
                                         <GenBadge genKey={sessionKey(targetChar?.id, s.id)} />
-                                        <span className="text-[10px] text-white/30 tabular-nums shrink-0">{fmtClock(s.updatedAt)}</span>
+                                        <span className="text-[11px] text-white/50 tabular-nums shrink-0">{fmtClock(s.updatedAt)}</span>
                                     </div>
-                                    <div className="text-[10.5px] text-white/40 mt-0.5">{s.serviceName} · {lines.length} 条</div>
+                                    <div className="text-[11px] text-white/50 mt-0.5">{s.serviceName} · {lines.length} 条</div>
                                     {last && <div className="text-[11px] text-white/55 mt-1 truncate italic">「{last.text}」</div>}
                                 </div>
                                 <button onClick={(e) => { e.stopPropagation(); askConfirm({ title: `删除会话「${s.title}」？`, desc: '此对话记录将被删除，无法撤销。', confirmLabel: '删除', danger: true, onConfirm: () => handleDeleteAiSession(s.id) }); }}
@@ -2864,7 +2843,7 @@ ${olderText}
                         )}
                         <div className="min-w-0 text-center">
                             <div className="text-[15px] font-semibold tracking-wide truncate">{isTavern ? s.title : t.label}</div>
-                            <div className="text-[10px] tracking-[0.15em] uppercase truncate" style={{ color: t.accent }}>
+                            <div className="text-[11px] tracking-[0.15em] uppercase truncate" style={{ color: t.accent }}>
                                 {isTavern ? `${partnerName} · 潜入对戏` : `${s.title} · 你来当 AI`}
                             </div>
                         </div>
@@ -2875,7 +2854,7 @@ ${olderText}
                                 <PaintBrush size={16} />
                             </button>
                         )}
-                        <button onClick={() => askConfirm({ title: `删除会话「${s.title}」？`, desc: '此对话记录将被删除，无法撤销。', confirmLabel: '删除', danger: true, onConfirm: () => handleDeleteAiSession(s.id) })} className="w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition" style={{ color: t.sub }}>
+                        <button onClick={() => askConfirm({ title: `删除会话「${s.title}」？`, desc: '此对话记录将被删除，无法撤销。', confirmLabel: '删除', danger: true, onConfirm: () => handleDeleteAiSession(s.id) })} className="relative before:absolute before:content-[''] before:-inset-y-0.5 before:left-0 before:-right-1 w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition" style={{ color: t.sub }}>
                             <Trash size={16} />
                         </button>
                     </div>
@@ -2892,7 +2871,7 @@ ${olderText}
                                         className={`rounded-xl p-3 text-left border transition ${tavernStyle === st.key ? 'border-white/40' : 'border-white/10'}`}
                                         style={{ background: st.bg }}>
                                         <div className="text-[13px] font-semibold" style={{ color: st.text, fontFamily: st.font }}>{st.label}</div>
-                                        <div className="text-[10px] mt-1" style={{ color: st.sub }}>{st.layout === 'card' ? '楼层卡片' : st.indent ? '书页排版' : '素文排版'}</div>
+                                        <div className="text-[11px] mt-1" style={{ color: st.sub }}>{st.layout === 'card' ? '楼层卡片' : st.indent ? '书页排版' : '素文排版'}</div>
                                         <div className="mt-1.5 h-1 w-10 rounded-full" style={{ background: st.accent }} />
                                     </button>
                                 ))}
@@ -2907,21 +2886,21 @@ ${olderText}
                             <div className="min-w-0 flex-1">
                                 <div className="text-[12.5px] font-semibold flex items-center gap-1.5 flex-wrap" style={{ color: t.text }}>
                                     {card.name}
-                                    <span className="text-[8.5px] px-1.5 py-0.5 rounded-full" style={{ background: `${t.accent}26`, color: t.accent }}>{card.kind === 'world' ? '世界卡 · 跑团' : '角色卡'}</span>
-                                    {card.basedOnUser ? <span className="text-[8.5px] px-1.5 py-0.5 rounded-full" style={{ background: `${t.accent}26`, color: t.accent }}>⚑ 照着你捏的</span>
-                                        : card.basedOn ? <span className="text-[8.5px] px-1.5 py-0.5 rounded-full" style={{ background: `${t.accent}26`, color: t.accent }}>⚑ 照着「{card.basedOn}」捏的</span> : null}
+                                    <span className="text-[10px] px-1.5 py-0.5 rounded-full" style={{ background: `${t.accent}26`, color: t.accent }}>{card.kind === 'world' ? '世界卡 · 跑团' : '角色卡'}</span>
+                                    {card.basedOnUser ? <span className="text-[10px] px-1.5 py-0.5 rounded-full" style={{ background: `${t.accent}26`, color: t.accent }}>⚑ 照着你捏的</span>
+                                        : card.basedOn ? <span className="text-[10px] px-1.5 py-0.5 rounded-full" style={{ background: `${t.accent}26`, color: t.accent }}>⚑ 照着「{card.basedOn}」捏的</span> : null}
                                 </div>
-                                <div className="text-[10px] mt-0.5 line-clamp-2 short:line-clamp-1" style={{ color: t.sub }}>{card.persona}</div>
-                                {card.scenario && <div className="text-[10px] mt-1 line-clamp-2 short:hidden italic" style={{ color: t.sub }}>场景：{card.scenario}</div>}
+                                <div className="text-[11px] mt-0.5 line-clamp-2 short:line-clamp-1" style={{ color: t.sub }}>{card.persona}</div>
+                                {card.scenario && <div className="text-[11px] mt-1 line-clamp-2 short:hidden italic" style={{ color: t.sub }}>场景：{card.scenario}</div>}
                             </div>
                         </div>
                     </div>
                 )}
-                <div className="flex-1 overflow-y-auto px-4 py-3 short-kb:!py-0 space-y-3 no-scrollbar overscroll-contain min-h-0">
+                <div className="flex-1 overflow-y-auto px-4 py-3 short-kb:py-0 space-y-3 no-scrollbar overscroll-contain min-h-0">
                     {/* 前情提要：长会话自动总结出的小说梗概（可展开被折叠的早期原文） */}
                     {!!s.summaries?.length && (
                         <div className="rounded-2xl p-3.5 space-y-2" style={{ background: `${t.accent}10`, border: `1px dashed ${t.accent}55` }}>
-                            <div className="text-[10px] tracking-[0.25em] uppercase font-bold" style={{ color: t.accent }}>前情提要 · {s.summaries.length} 段</div>
+                            <div className="text-[11px] tracking-[0.25em] uppercase font-bold" style={{ color: t.accent }}>前情提要 · {s.summaries.length} 段</div>
                             {s.summaries.map((sm, i) => (
                                 <p key={sm.id} className="text-[12px] leading-[1.85] whitespace-pre-wrap" style={{ color: t.sub }}>
                                     {s.summaries!.length > 1 && <span className="font-semibold" style={{ color: t.accent }}>{i + 1}. </span>}{sm.content}
@@ -2929,7 +2908,7 @@ ${olderText}
                             ))}
                             {!!s.archived && (
                                 <button onClick={() => setAiArchiveOpen(o => !o)}
-                                    className="text-[11px] font-semibold pt-1 active:scale-95 transition" style={{ color: t.accent }}>
+                                    className="relative before:absolute before:content-[''] before:-inset-y-2 before:-inset-x-2 text-xs font-semibold pt-1 active:scale-95 transition" style={{ color: t.accent }}>
                                     {aiArchiveOpen ? '收起折叠的原文 ▲' : '展开折叠的原文 ▼'}
                                 </button>
                             )}
@@ -2950,7 +2929,7 @@ ${olderText}
                                 <div key={i} {...longPress(() => setAiTurnMenu(i))} className="px-1 py-1.5 select-none">
                                     <div className="flex items-center gap-1.5 mb-1">
                                         <span className="text-[12px] font-semibold" style={{ color: f.isMe ? t.accent : t.text }}>{who}</span>
-                                        {f.isMe && <span className="text-[9px]" style={{ color: t.sub }}>· 玩家</span>}
+                                        {f.isMe && <span className="text-[10px]" style={{ color: t.sub }}>· 玩家</span>}
                                     </div>
                                     <div className="text-[14px] whitespace-pre-wrap" style={{ color: t.text, lineHeight: 1.95, textIndent: tStyle.indent ? '2em' : undefined }}>{renderProse(f.text)}</div>
                                 </div>
@@ -2965,7 +2944,7 @@ ${olderText}
                                         {f.isMe ? <TokenImg value={targetChar.avatar} className="w-7 h-7 object-cover" /> : <span className="text-base">{partnerEmoji}</span>}
                                     </div>
                                     <span className="text-[12.5px] font-semibold" style={{ color: f.isMe ? t.accent : t.text }}>{who}</span>
-                                    {f.isMe && <span className="text-[9px] px-1.5 py-0.5 rounded-full" style={{ background: `${t.accent}26`, color: t.accent }}>玩家</span>}
+                                    {f.isMe && <span className="text-[10px] px-1.5 py-0.5 rounded-full" style={{ background: `${t.accent}26`, color: t.accent }}>玩家</span>}
                                 </div>
                                 <div className="text-[13px] leading-[1.95] whitespace-pre-wrap" style={{ color: t.text }}>{renderProse(f.text)}</div>
                             </div>
@@ -3069,7 +3048,7 @@ ${olderText}
                             {avatarNode('w-9 h-9', 'text-base')}
                             <div className="min-w-0 text-left">
                                 <div className="text-[14px] font-semibold text-white truncate leading-tight">{contactDisplayName(c)}</div>
-                                <div className="text-[9.5px] text-white/40 leading-tight">{badge.label} · 轻触头像查看资料</div>
+                                <div className="text-xs text-white/60 leading-tight mt-0.5">{badge.label} · 轻触头像查看资料</div>
                             </div>
                         </button>
                         <button onClick={() => setShowProfile(true)} aria-label="资料" className="w-9 h-9 rounded-full flex items-center justify-center text-white/70 bg-white/[0.05] border border-white/[0.08] active:scale-90 transition shrink-0">
@@ -3083,12 +3062,12 @@ ${olderText}
                     {parsed.length === 0 && !talkGen.running && (
                         <div className="flex flex-col items-center justify-center h-full gap-2.5 text-white/30">
                             <ChatCircleDots size={42} weight="light" />
-                            <span className="text-[12px] tracking-wide">{isReal ? '还没聊过 · 在下面发起对话' : '还没偷看过 · 下面偷看一段'}</span>
+                            <span className="text-[12px] text-white/60 tracking-wide">{isReal ? '还没聊过 · 在下面发起对话' : '还没偷看过 · 下面偷看一段'}</span>
                         </div>
                     )}
                     {hidden > 0 && (
                         <button onClick={() => setConvExpanded(true)}
-                            className="w-full py-2 rounded-xl text-[11.5px] font-semibold text-white/55 bg-white/[0.04] border border-white/[0.07] active:scale-[0.99] transition">
+                            className="w-full py-2 rounded-xl text-xs font-semibold text-white/55 bg-white/[0.04] border border-white/[0.07] active:scale-[0.99] transition">
                             ▲ 展开更早的 {hidden} 条消息
                         </button>
                     )}
@@ -3172,9 +3151,9 @@ ${olderText}
                                 {avatarNode('w-20 h-20', 'text-2xl')}
                                 <div className="text-[17px] font-semibold text-white text-center">{contactDisplayName(c)}</div>
                                 <div className="flex items-center gap-2 flex-wrap justify-center">
-                                    <span className="flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full" style={{ color: badge.color, background: `${badge.color}1f` }}>{badge.icon}{badge.label}</span>
+                                    <span className="flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full" style={{ color: badge.color, background: `${badge.color}1f` }}>{badge.icon}{badge.label}</span>
                                     {c.identity && <span className="text-[11px] text-white/55">{c.identity}</span>}
-                                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/[0.06] text-white/55">{statusLabel}</span>
+                                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-white/[0.06] text-white/55">{statusLabel}</span>
                                 </div>
                             </div>
 
@@ -3194,8 +3173,8 @@ ${olderText}
                             {isReal && (
                                 <div className="rounded-2xl p-4 bg-white/[0.04] border border-white/[0.06]">
                                     <div className="flex items-center justify-between mb-1.5">
-                                        <span className="text-[10px] tracking-[0.2em] uppercase text-white/40">备注名 / 关系</span>
-                                        <button onClick={() => { setEditingIdentity(!editingIdentity); setIdentityDraft(c.identity || ''); }} className="text-white/50 active:scale-90 transition" aria-label="编辑备注名">
+                                        <span className="text-[11px] tracking-[0.2em] uppercase text-white/50">备注名 / 关系</span>
+                                        <button onClick={() => { setEditingIdentity(!editingIdentity); setIdentityDraft(c.identity || ''); }} className="relative before:absolute before:content-[''] before:-inset-x-[13px] before:-top-4 before:-bottom-2.5 text-white/50 active:scale-90 transition" aria-label="编辑备注名">
                                             <PencilSimple size={14} weight="bold" />
                                         </button>
                                     </div>
@@ -3204,7 +3183,7 @@ ${olderText}
                                             <input value={identityDraft} onChange={e => setIdentityDraft(e.target.value)} placeholder="例如：学长、前任、彼方网友"
                                                 className="w-full bg-white/[0.05] border border-white/[0.08] rounded-xl p-2.5 text-[12px] text-white/90" />
                                             <button onClick={() => handleSaveIdentity(c)} className="w-full py-2 rounded-xl text-[12px] font-semibold text-white" style={{ background: accent }}>保存</button>
-                                            <p className="text-[9.5px] text-white/30">留空保存将恢复显示真名；手动保存后，扫描和角色互聊均会沿用此称呼</p>
+                                            <p className="text-xs text-white/60 leading-relaxed">留空保存将恢复显示真名；手动保存后，扫描和角色互聊均会沿用此称呼</p>
                                         </div>
                                     ) : (
                                         <p className="text-[12.5px] text-white/70 leading-relaxed">{c.identity || `（显示真名：${linkedCharOf(c)?.name || c.name}）`}</p>
@@ -3215,8 +3194,8 @@ ${olderText}
                             {/* 备注（事实，可编辑） */}
                             <div className="rounded-2xl p-4 bg-white/[0.04] border border-white/[0.06]">
                                 <div className="flex items-center justify-between mb-1.5">
-                                    <span className="text-[10px] tracking-[0.2em] uppercase text-white/40">备注</span>
-                                    <button onClick={() => { setEditingNote(!editingNote); setNoteDraft(c.note || ''); }} className="text-white/50 active:scale-90 transition"><PencilSimple size={14} weight="bold" /></button>
+                                    <span className="text-[11px] tracking-[0.2em] uppercase text-white/50">备注</span>
+                                    <button onClick={() => { setEditingNote(!editingNote); setNoteDraft(c.note || ''); }} className="relative before:absolute before:content-[''] before:-inset-x-[13px] before:-top-4 before:-bottom-2.5 text-white/50 active:scale-90 transition"><PencilSimple size={14} weight="bold" /></button>
                                 </div>
                                 {editingNote ? (
                                     <div className="space-y-2">
@@ -3233,26 +3212,26 @@ ${olderText}
                             {c.topicBox && c.topicBox.length > 0 && (
                                 <div className="rounded-2xl p-4 bg-white/[0.03] border border-white/[0.06]">
                                     <div className="flex items-center justify-between mb-2">
-                                        <span className="text-[10px] tracking-[0.2em] uppercase text-white/40">话题盒 · 聊天记忆</span>
-                                        <span className="text-[9px] text-white/30">长按编辑/删除</span>
+                                        <span className="text-[11px] tracking-[0.2em] uppercase text-white/50">话题盒 · 聊天记忆</span>
+                                        <span className="text-xs text-white/60">长按编辑/删除</span>
                                     </div>
                                     <div className="space-y-2">
                                         {c.topicBox.map(t => (
                                             <div key={t.id} {...longPress(() => setTopicEdit({ contactId: c.id, topicId: t.id, text: t.text }))}
                                                 onClick={() => { if (lpFired.current) { lpFired.current = false; } }}
                                                 className="rounded-xl px-3 py-2 bg-white/[0.03] border border-white/[0.05] active:bg-white/[0.06] transition select-none cursor-pointer">
-                                                <p className="text-[11.5px] text-white/60 leading-relaxed whitespace-pre-wrap">{t.text}</p>
+                                                <p className="text-xs text-white/60 leading-relaxed whitespace-pre-wrap">{t.text}</p>
                                             </div>
                                         ))}
                                     </div>
-                                    <p className="text-[9.5px] text-white/25 mt-2">※ 每聊满 {ARCHIVE_EVERY} 条自动总结为一条第一人称记忆供 TA 记住；原文仍可在聊天中查看</p>
+                                    <p className="text-xs text-white/60 mt-2 leading-relaxed">※ 每聊满 {ARCHIVE_EVERY} 条自动总结为一条第一人称记忆供 TA 记住；原文仍可在聊天中查看</p>
                                 </div>
                             )}
 
                             {/* 了解（印象，未必属实，自动累积） */}
                             <div className="rounded-2xl p-4 bg-white/[0.02] border border-white/[0.06] border-dashed">
                                 <div className="flex items-center justify-between mb-1.5">
-                                    <span className="text-[10px] tracking-[0.2em] uppercase text-white/40">了解 · {targetChar.name} 眼中的 TA</span>
+                                    <span className="text-[11px] tracking-[0.2em] uppercase text-white/50">了解 · {targetChar.name} 眼中的 TA</span>
                                     {c.learned && c.learned.trim() && (
                                         <button onClick={() => askConfirm({
                                             title: '清空对 TA 的了解？',
@@ -3261,16 +3240,16 @@ ${olderText}
                                             danger: true,
                                             onConfirm: () => mutateContacts(cs => cs.map(x => x.id === c.id ? { ...x, learned: '' } : x)),
                                         })}
-                                            className="text-white/40 active:scale-90 transition" aria-label="清空了解"><Trash size={13} weight="bold" /></button>
+                                            className="relative before:absolute before:content-[''] before:-inset-x-3.5 before:-top-4 before:-bottom-[11px] text-white/40 active:scale-90 transition" aria-label="清空了解"><Trash size={13} weight="bold" /></button>
                                     )}
                                 </div>
                                 {c.learned && c.learned.trim() ? (
                                     <>
                                         <p className="text-[12px] text-white/55 leading-relaxed whitespace-pre-wrap">{c.learned}</p>
-                                        <p className="text-[9.5px] text-white/30 mt-1.5">※ 来自相处的印象，是 TA 自己说的，未必属实</p>
+                                        <p className="text-xs text-white/60 mt-1.5">※ 来自相处的印象，是 TA 自己说的，未必属实</p>
                                     </>
                                 ) : (
-                                    <p className="text-[11.5px] text-white/30 leading-relaxed">还没聊出对 TA 的了解 · 多聊几句会自动累积（未必属实）</p>
+                                    <p className="text-xs text-white/60 leading-relaxed">还没聊出对 TA 的了解 · 多聊几句会自动累积（未必属实）</p>
                                 )}
                             </div>
 
@@ -3278,10 +3257,10 @@ ${olderText}
                             <button onClick={() => { closeProfile(); setShowRebindModal(true); }}
                                 className="w-full flex items-center gap-2 rounded-xl px-3 py-2.5 bg-white/[0.04] border border-white/[0.07] active:scale-[0.99] transition">
                                 <LinkSimple size={13} weight="bold" className="shrink-0 text-white/50" />
-                                <span className="text-[11px] text-white/55 flex-1 text-left truncate">
+                                <span className="text-xs text-white/60 flex-1 text-left truncate">
                                     {isReal ? `绑定真实角色：${linkedCharOf(c)?.name || '已绑定'}` : '虚构联系人（未绑定真实角色）'}
                                 </span>
-                                <span className="text-[11px] font-semibold shrink-0" style={{ color: accent }}>更改绑定</span>
+                                <span className="text-xs font-semibold shrink-0" style={{ color: accent }}>更改绑定</span>
                             </button>
 
                             {/* 关系操作 */}
@@ -3334,14 +3313,14 @@ ${olderText}
             case 'shop':
                 return (
                     <div key={r.id} {...evidenceEntryProps(r, app.id)}
-                        className="group relative flex gap-3 rounded-2xl p-3 pr-8 bg-white/[0.035] border border-white/[0.06] animate-slide-up cursor-pointer active:scale-[0.99] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40">
+                        className="group relative flex gap-3 rounded-2xl p-3 pr-9 bg-white/[0.035] border border-white/[0.06] animate-slide-up cursor-pointer active:scale-[0.99] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40">
                         <div className="w-16 h-16 rounded-xl shrink-0 flex items-center justify-center text-2xl" style={{ background: `linear-gradient(135deg, ${accent}33, ${accent}0d)` }}>{app.icon}</div>
                         <div className="flex-1 min-w-0 flex flex-col">
                             <div className="text-[13px] font-medium text-white/95 leading-snug line-clamp-2">{r.title}</div>
-                            <div className="text-[10.5px] text-white/40 mt-0.5 line-clamp-1">{r.detail}</div>
+                            <div className="text-[11px] text-white/50 mt-0.5 line-clamp-1">{r.detail}</div>
                             <div className="mt-auto flex items-center justify-between pt-1.5">
                                 <span className="text-[14px] font-bold" style={{ color: accent }}>{r.value || '¥ --'}</span>
-                                <span className="text-[9px] px-2 py-0.5 rounded-full bg-white/[0.06] text-white/50 tracking-wider">已下单</span>
+                                <span className="text-[11px] px-2 py-0.5 rounded-full bg-white/[0.06] text-white/50 tracking-wider">已下单</span>
                             </div>
                         </div>
                         <DelBtn onDelete={() => confirmDeleteRecord(r)} />
@@ -3350,18 +3329,18 @@ ${olderText}
             case 'feed':
                 return (
                     <div key={r.id} {...evidenceEntryProps(r, app.id)}
-                        className="group relative rounded-2xl p-4 pr-8 bg-white/[0.035] border border-white/[0.06] animate-slide-up cursor-pointer active:scale-[0.99] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40">
+                        className="group relative rounded-2xl p-4 pr-9 bg-white/[0.035] border border-white/[0.06] animate-slide-up cursor-pointer active:scale-[0.99] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40">
                         <div className="flex items-center gap-3 mb-2.5">
                             <div className="w-9 h-9 rounded-full flex items-center justify-center text-lg" style={{ background: `linear-gradient(135deg, ${accent}55, ${accent}15)` }}>{app.icon}</div>
                             <div className="min-w-0">
                                 <div className="text-[13px] font-semibold text-white/95">{charName}</div>
-                                <div className="text-[10px] text-white/35">{r.title || fmtClock(r.timestamp)}</div>
+                                <div className="text-[11px] text-white/50">{r.title || fmtClock(r.timestamp)}</div>
                             </div>
                         </div>
                         <div className="text-[13px] text-white/80 leading-relaxed whitespace-pre-wrap">{r.detail}</div>
                         <div className="flex items-center gap-5 mt-3 pt-2.5 border-t border-white/[0.06] text-white/40">
-                            <span className="flex items-center gap-1.5 text-[11px]"><Heart size={14} weight="fill" style={{ color: accent }} /> {3 + (r.id.length % 30)}</span>
-                            <span className="flex items-center gap-1.5 text-[11px]"><ChatCircle size={14} /> {1 + (r.id.length % 9)}</span>
+                            <span className="flex items-center gap-1.5 text-[11px] text-white/50"><Heart size={14} weight="fill" style={{ color: accent }} /> {3 + (r.id.length % 30)}</span>
+                            <span className="flex items-center gap-1.5 text-[11px] text-white/50"><ChatCircle size={14} /> {1 + (r.id.length % 9)}</span>
                         </div>
                         <DelBtn onDelete={() => confirmDeleteRecord(r)} />
                     </div>
@@ -3369,13 +3348,13 @@ ${olderText}
             case 'forum':
                 return (
                     <div key={r.id} {...evidenceEntryProps(r, app.id)}
-                        className="group relative rounded-2xl p-4 pr-8 bg-white/[0.035] border border-white/[0.06] animate-slide-up cursor-pointer active:scale-[0.99] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40">
+                        className="group relative rounded-2xl p-4 pr-9 bg-white/[0.035] border border-white/[0.06] animate-slide-up cursor-pointer active:scale-[0.99] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40">
                         <div className="flex items-start justify-between gap-2 mb-1.5">
                             <span className="text-[14px] font-semibold text-white/95 leading-snug line-clamp-2 flex-1">{r.title}</span>
-                            {r.value && <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md shrink-0" style={{ color: accent, background: `${accent}1f` }}>{r.value}</span>}
+                            {r.value && <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md shrink-0" style={{ color: accent, background: `${accent}1f` }}>{r.value}</span>}
                         </div>
                         <div className="text-[12px] text-white/55 leading-relaxed line-clamp-3 whitespace-pre-wrap">{r.detail}</div>
-                        <div className="flex items-center gap-3 mt-2.5 text-[10px] text-white/35">
+                        <div className="flex items-center gap-3 mt-2.5 text-[11px] text-white/50">
                             <span className="flex items-center gap-1">{app.icon} {charName}</span>
                             <span>· {1 + (r.id.length % 200)} 回复</span>
                             <span>· {fmtClock(r.timestamp)}</span>
@@ -3386,11 +3365,11 @@ ${olderText}
             case 'novel':
                 return (
                     <div key={r.id} {...evidenceEntryProps(r, app.id)}
-                        className="group relative rounded-2xl p-4 pr-8 bg-white/[0.035] border border-white/[0.06] animate-slide-up cursor-pointer active:scale-[0.99] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40" style={{ boxShadow: `inset 0 0 30px ${accent}10` }}>
-                        <div className="text-[10px] tracking-[0.2em] uppercase mb-1" style={{ color: accent }}>Chapter {total - idx}</div>
+                        className="group relative rounded-2xl p-4 pr-9 bg-white/[0.035] border border-white/[0.06] animate-slide-up cursor-pointer active:scale-[0.99] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40" style={{ boxShadow: `inset 0 0 30px ${accent}10` }}>
+                        <div className="text-[11px] tracking-[0.2em] uppercase mb-1" style={{ color: accent }}>Chapter {total - idx}</div>
                         <div className="text-[15px] font-semibold text-white/95 mb-2" style={{ fontFamily: "'Shippori Mincho','Noto Sans SC',serif" }}>{r.title}</div>
                         <div className="text-[12.5px] text-white/60 leading-loose line-clamp-4 whitespace-pre-wrap" style={{ fontFamily: "'Shippori Mincho','Noto Sans SC',serif" }}>{r.detail}</div>
-                        <div className="flex items-center justify-between mt-3 pt-2 border-t border-white/[0.06] text-[10px] text-white/30">
+                        <div className="flex items-center justify-between mt-3 pt-2 border-t border-white/[0.06] text-[11px] text-white/50">
                             <span>{r.value || '连载中'}</span>
                             <span className="tabular-nums">{fmtClock(r.timestamp)}</span>
                         </div>
@@ -3400,13 +3379,13 @@ ${olderText}
             default:
                 return (
                     <div key={r.id} {...evidenceEntryProps(r, app.id)}
-                        className="group relative rounded-2xl p-4 pr-8 bg-white/[0.035] border border-white/[0.06] animate-slide-up cursor-pointer active:scale-[0.99] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40" style={{ boxShadow: `inset 0 0 24px ${accent}14` }}>
+                        className="group relative rounded-2xl p-4 pr-9 bg-white/[0.035] border border-white/[0.06] animate-slide-up cursor-pointer active:scale-[0.99] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40" style={{ boxShadow: `inset 0 0 24px ${accent}14` }}>
                         <div className="flex justify-between items-start gap-2 mb-1.5">
                             <span className="text-[13.5px] font-semibold text-white/95 line-clamp-1">{r.title}</span>
                             {r.value && <span className="text-[12px] font-bold px-2 py-0.5 rounded-full shrink-0" style={{ color: accent, background: `${accent}1f` }}>{r.value}</span>}
                         </div>
                         <div className="text-[12px] text-white/55 leading-relaxed whitespace-pre-wrap">{r.detail}</div>
-                        <div className="text-[9.5px] text-white/25 mt-2 text-right tabular-nums">{fmtClock(r.timestamp)}</div>
+                        <div className="text-[11px] text-white/50 mt-2 text-right tabular-nums">{fmtClock(r.timestamp)}</div>
                         <DelBtn onDelete={() => confirmDeleteRecord(r)} />
                     </div>
                 );
@@ -3460,7 +3439,7 @@ ${olderText}
             {innerQuote ? (
                 <button onClick={() => setShowInner(true)} className="block w-full text-left mb-5 group">
                     <p className="text-[13px] text-white/65 italic leading-relaxed line-clamp-1">「{innerQuote}」</p>
-                    <span className="text-[9px] tracking-wider text-white/30 group-active:text-white/55">有些话没说出口 · 轻触</span>
+                    <span className="text-[11px] tracking-wider text-white/55 group-active:text-white/80">有些话没说出口 · 轻触</span>
                 </button>
             ) : (
                 <p className="text-[13px] text-white/55 italic mb-5 leading-relaxed">{fallbackQuote}</p>
@@ -3474,12 +3453,12 @@ ${olderText}
                 <div className="relative z-10">
                     <div className="text-[10px] tracking-[0.3em] uppercase text-white/55">Persona Simulation</div>
                     <div className="text-[18px] font-light text-white mt-1.5" style={{ fontFamily: "'Shippori Mincho','Noto Sans SC',serif" }}>成为 TA 的一段人生</div>
-                    <div className="text-[11px] text-white/55 mt-1.5">不是查看 TA 的手机 · 是用 TA 的手机活一次</div>
+                    <div className="text-xs text-white/60 mt-1.5">不是查看 TA 的手机 · 是用 TA 的手机活一次</div>
                     <div className="flex items-center justify-between mt-4">
-                        <span className="text-[11px] text-white/45 flex items-center gap-1.5">
+                        <span className="text-[11px] text-white/60 flex items-center gap-1.5">
                             <ClockCounterClockwise size={13} /> 生活记录 · {simLogCount}
                         </span>
-                        <span className="text-[11px] font-semibold flex items-center gap-1" style={{ color: '#c9b6ff' }}>进入演出 <CaretRight size={11} weight="bold" /></span>
+                        <span className="text-xs font-semibold flex items-center gap-1" style={{ color: '#c9b6ff' }}>进入演出 <CaretRight size={11} weight="bold" /></span>
                     </div>
                 </div>
             </button>
@@ -3518,13 +3497,13 @@ ${olderText}
                 <button onClick={() => openCustomAppEditor()}
                     className={`${customApps.length ? '' : 'col-span-2'} rounded-[20px] p-4 border border-dashed border-white/15 bg-white/[0.02] flex flex-col items-center justify-center gap-2 active:scale-[0.98] transition min-h-[90px]`}>
                     <Plus size={22} weight="light" className="text-white/60" />
-                    <span className="text-[11px] tracking-[0.25em] uppercase text-white/50">添加虚构应用</span>
+                    <span className="text-xs tracking-[0.25em] uppercase text-white/60">添加虚构应用</span>
                 </button>
                 {customApps.length > 0 && (
                     <button onClick={() => setPage(1)}
                         className="rounded-[20px] p-4 border border-white/[0.07] bg-white/[0.03] flex flex-col items-center justify-center gap-2 active:scale-[0.98] transition min-h-[90px]">
                         <DotsThree size={26} weight="bold" className="text-white/60" />
-                        <span className="text-[11px] tracking-[0.25em] uppercase text-white/50">虚构应用 · {customApps.length}</span>
+                        <span className="text-xs tracking-[0.25em] uppercase text-white/60">虚构应用 · {customApps.length}</span>
                     </button>
                 )}
             </div>
@@ -3532,12 +3511,12 @@ ${olderText}
             {/* Today's activity */}
             <div className="rounded-[22px] p-4 border border-white/[0.07] bg-white/[0.025] backdrop-blur-xl mb-6">
                 <div className="flex items-center justify-between mb-3.5">
-                    <span className="text-[10px] tracking-[0.25em] uppercase text-white/45">今日活动</span>
+                    <span className="text-[11px] tracking-[0.25em] uppercase text-white/50">今日活动</span>
                     <span className="text-[10px] text-white/35 flex items-center gap-0.5">更多 <CaretRight size={10} weight="bold" /></span>
                 </div>
                 <div className="flex gap-4">
                     <div className="flex-1 min-w-0 space-y-2.5">
-                        {activity.length === 0 && <div className="text-[11px] text-white/30">尚无活动记录</div>}
+                        {activity.length === 0 && <div className="text-xs text-white/60">尚无活动记录</div>}
                         {activity.map((a, i) => (
                             <div key={i} className="flex items-center gap-3">
                                 <div className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: i === activity.length - 1 ? '#c084fc' : 'rgba(255,255,255,0.3)' }} />
@@ -3559,7 +3538,7 @@ ${olderText}
                             </defs>
                         </svg>
                         <div className="absolute inset-0 flex flex-col items-center justify-center">
-                            <span className="text-[8px] tracking-[0.15em] uppercase text-white/40">屏幕时间</span>
+                            <span className="text-[10px] tracking-[0.15em] uppercase text-white/50">屏幕时间</span>
                             <span className="text-[14px] font-light text-white tabular-nums">{stH}h {stM}m</span>
                         </div>
                     </div>
@@ -3569,7 +3548,7 @@ ${olderText}
             {/* Last seen */}
             <div className="flex items-center justify-center gap-1.5 text-white/35">
                 <LockSimple size={12} weight="fill" />
-                <span className="text-[11px] tracking-wide">{lastSeenText}</span>
+                <span className="text-[11px] text-white/50 tracking-wide">{lastSeenText}</span>
             </div>
         </div>
     );
@@ -3599,19 +3578,19 @@ ${olderText}
                                 </div>
                                 <div className="relative z-10">
                                     <div className="text-[14px] font-semibold text-white truncate">{app.name}</div>
-                                    <div className="text-[10.5px] text-white/40 mt-0.5">{count} 条记录</div>
+                                    <div className="text-[11px] text-white/50 mt-0.5">{count} 条记录</div>
                                     <div className="h-[3px] w-8 rounded-full mt-2" style={{ background: `linear-gradient(90deg, ${accent}, transparent)` }} />
                                 </div>
                             </button>
                             <button onClick={() => handleDeleteApp(app.id)}
-                                className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-rose-500 text-white rounded-full flex items-center justify-center text-[12px] leading-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 transition z-20 shadow-md">×</button>
+                                className="before:absolute before:content-[''] before:-top-2.5 before:-bottom-2.5 before:-left-3.5 before:-right-1.5 absolute -top-1.5 -right-1.5 w-5 h-5 bg-rose-500 text-white rounded-full flex items-center justify-center text-[12px] leading-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 transition z-20 shadow-md">×</button>
                         </div>
                     );
                 })}
                 <button onClick={() => openCustomAppEditor()}
                     className="rounded-[24px] p-4 border border-dashed border-white/15 bg-white/[0.02] flex flex-col items-center justify-center gap-2 active:scale-[0.98] transition min-h-[130px]">
                     <Plus size={24} weight="light" className="text-white/60" />
-                    <span className="text-[11px] tracking-[0.2em] uppercase text-white/50">添加虚构应用</span>
+                    <span className="text-xs tracking-[0.2em] uppercase text-white/60">添加虚构应用</span>
                 </button>
             </div>
         </div>
@@ -3661,7 +3640,7 @@ ${olderText}
                     <div className="absolute bottom-[88px] left-1/2 -translate-x-1/2 flex gap-2 z-40">
                         {Array.from({ length: totalPages }).map((_, i) => (
                             <button key={i} onClick={() => setPage(i)}
-                                className="rounded-full transition-all"
+                                className="relative before:absolute before:content-[''] before:-top-6 before:-bottom-1 before:-inset-x-1 rounded-full transition-all"
                                 style={{ width: page === i ? 18 : 6, height: 6, background: page === i ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.3)' }} />
                         ))}
                     </div>
@@ -3752,7 +3731,7 @@ ${olderText}
                                     <div className="flex items-center gap-2">
                                         {Array.from({ length: pageCount }, (_, pi) => (
                                             <button key={pi} onClick={() => setSelectPage(pi)} aria-label={`第 ${pi + 1} 页`}
-                                                className={`h-2 rounded-full transition-all active:scale-90 ${pi === cur ? 'w-5 bg-violet-400' : 'w-2 bg-white/25'}`} />
+                                                className={`relative before:absolute before:content-[''] before:-inset-y-3.5 before:-inset-x-1 h-2 rounded-full transition-all active:scale-90 ${pi === cur ? 'w-5 bg-violet-400' : 'w-2 bg-white/25'}`} />
                                         ))}
                                     </div>
                                     <button onClick={() => setSelectPage(Math.min(pageCount - 1, cur + 1))} disabled={cur === pageCount - 1}
@@ -3803,7 +3782,8 @@ ${olderText}
                     {activeAppId === 'ai_session' && renderAiSession()}
                     {activeAppId === 'persona' && targetChar && (
                         <PersonaSim key={targetChar.id} targetChar={targetChar} onExit={() => setActiveAppId('home')} openLifeLog={() => setActiveAppId('lifelog')}
-                            sim={sim} onStart={runSim} onConsumed={() => personaSimStore.consume(sim)} />
+                            sim={sim} onStart={runSim} onConsumed={() => personaSimStore.consume(sim)}
+                            onStopCloud={sim.cloud?.canStop ? () => { void cancelCloudGenJob(sim.cloud!.jobId); } : undefined} />
                     )}
                     {activeAppId === 'lifelog' && targetChar && (
                         <LifeLog targetChar={targetChar} onBack={() => setActiveAppId('home')}
@@ -3862,7 +3842,7 @@ ${olderText}
                                 disabled={evidenceSyncBusy}
                                 className="w-full px-4 py-3.5 text-left text-[14px] text-sky-300 active:bg-white/5 transition flex items-center gap-3 disabled:text-white/30"
                             ><PaperPlaneTilt size={17} /> {evidenceSyncBusy ? '同步中…' : evidenceMenu.record.systemMessageId ? '检查并补同步到私聊' : '同步到私聊'}</button>
-                            <p className="px-4 pb-3 text-[11px] text-white/40">卡片删除后可补发；私聊里仍有卡片时不会重复发送。</p>
+                            <p className="px-4 pb-3 text-xs text-white/60 leading-relaxed">卡片删除后可补发；私聊里仍有卡片时不会重复发送。</p>
                             <button onClick={() => {
                                 const record = evidenceMenu.record;
                                 setEvidenceMenu(null);
@@ -3935,7 +3915,7 @@ ${olderText}
                 footer={<button onClick={handleSaveAiEdit} className="w-full py-3 bg-violet-500 text-white font-bold rounded-2xl">{aiEdit?.id === '__new__' ? '创建' : '保存'}</button>}>
                 {aiEdit && (aiEdit.kind === 'session' ? (
                     <div className="space-y-2">
-                        <label className="text-[10px] font-bold text-slate-400 uppercase block">标题</label>
+                        <label className="text-xs font-bold text-slate-500 uppercase block">标题</label>
                         <input value={aiEdit.title || ''} onChange={e => setAiEdit({ ...aiEdit, title: e.target.value })} className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm" />
                     </div>
                 ) : (
@@ -3955,11 +3935,11 @@ ${olderText}
                             <input value={aiEdit.name || ''} onChange={e => setAiEdit({ ...aiEdit, name: e.target.value })} placeholder="卡片名" className="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm" />
                         </div>
                         <div>
-                            <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">人设 / 设定</label>
+                            <label className="text-xs font-bold text-slate-500 uppercase block mb-1">人设 / 设定</label>
                             <textarea value={aiEdit.persona || ''} onChange={e => setAiEdit({ ...aiEdit, persona: e.target.value })} className="w-full h-20 bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs resize-none" />
                         </div>
                         <div>
-                            <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">场景</label>
+                            <label className="text-xs font-bold text-slate-500 uppercase block mb-1">场景</label>
                             <textarea value={aiEdit.scenario || ''} onChange={e => setAiEdit({ ...aiEdit, scenario: e.target.value })} className="w-full h-16 bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs resize-none" />
                         </div>
                     </div>
@@ -3982,22 +3962,22 @@ ${olderText}
                                 <div className="text-3xl shrink-0">{c.emoji}</div>
                                 <div className="min-w-0">
                                     <div className="text-base font-bold text-slate-800 flex items-center gap-2 flex-wrap">{c.name}
-                                        <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-500">{c.kind === 'world' ? '世界卡' : '角色卡'}</span>
+                                        <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700">{c.kind === 'world' ? '世界卡' : '角色卡'}</span>
                                     </div>
-                                    {(c.basedOnUser || c.basedOn) && <div className="text-[11px] text-rose-400 mt-0.5">⚑ 照着{c.basedOnUser ? '你' : `「${c.basedOn}」`}捏的</div>}
+                                    {(c.basedOnUser || c.basedOn) && <div className="text-[11px] text-rose-600 mt-0.5">⚑ 照着{c.basedOnUser ? '你' : `「${c.basedOn}」`}捏的</div>}
                                 </div>
                             </div>
                             {c.persona && <div className="text-[12px] text-slate-600 leading-relaxed bg-slate-50 rounded-xl p-3 whitespace-pre-wrap">{c.persona}</div>}
                             {c.scenario && <div className="text-[12px] text-slate-500 leading-relaxed bg-slate-50 rounded-xl p-3 italic whitespace-pre-wrap">场景：{c.scenario}</div>}
                             <div>
-                                <div className="text-[10px] font-bold text-slate-400 uppercase mb-1.5">TA 用这张卡玩过 · {plays.length}</div>
-                                {plays.length === 0 && <div className="text-[12px] text-slate-400">还没有对戏记录——点下面「用这张卡开一局」让 TA 玩起来。</div>}
+                                <div className="text-[11px] font-bold text-slate-500 uppercase mb-1.5">TA 用这张卡玩过 · {plays.length}</div>
+                                {plays.length === 0 && <div className="text-[12px] text-slate-500">还没有对戏记录——点下面「用这张卡开一局」让 TA 玩起来。</div>}
                                 <div className="space-y-1.5 max-h-48 overflow-y-auto no-scrollbar">
                                     {plays.map(s => (
                                         <button key={s.id} onClick={() => { setAiCardView(null); setSelectedAiSessionId(s.id); setActiveAppId('ai_session'); }}
                                             className="w-full text-left rounded-xl p-2.5 bg-slate-50 active:bg-slate-100 transition">
                                             <div className="text-[13px] font-semibold text-slate-700 truncate">{s.title}</div>
-                                            <div className="text-[10px] text-slate-400">{parseTranscript(s.transcript).length} 条 · {fmtClock(s.updatedAt)}</div>
+                                            <div className="text-[11px] text-slate-500">{parseTranscript(s.transcript).length} 条 · {fmtClock(s.updatedAt)}</div>
                                         </button>
                                     ))}
                                 </div>
@@ -4025,29 +4005,29 @@ ${olderText}
                         </div>
                     </div>
                     <div>
-                        <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">功能指令 (AI Prompt)</label>
+                        <label className="text-xs font-bold text-slate-500 uppercase block mb-1">功能指令 (AI Prompt)</label>
                         <textarea
                             value={newAppPrompt}
                             onChange={e => setNewAppPrompt(e.target.value)}
                             placeholder="例如: 显示该用户的存款余额、近期的转账记录以及理财收益。"
                             className="w-full h-24 bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs resize-none"
                         />
-                        <p className="text-[9px] text-slate-400 mt-1">AI 将根据此指令生成该应用内部的数据。</p>
+                        <p className="text-xs text-slate-500 mt-1">AI 将根据此指令生成该应用内部的数据。</p>
                     </div>
                     <div>
-                        <label className="text-[10px] font-bold text-slate-400 uppercase block mb-2">界面样板 (UI Style)</label>
-                        <div className="grid grid-cols-2 gap-2">
+                        <label className="text-xs font-bold text-slate-500 uppercase block mb-2">界面样板 (UI Style)</label>
+                        <div className="grid grid-cols-2 auto-rows-fr gap-2">
                             {APP_LAYOUTS.map(l => {
                                 const active = newAppLayout === l.id;
                                 return (
                                     <button key={l.id} type="button" onClick={() => setNewAppLayout(l.id)}
-                                        className={`text-left rounded-xl p-2.5 border transition flex items-center gap-2.5 ${active ? 'border-transparent text-white' : 'border-slate-200 bg-slate-50 text-slate-600'}`}
+                                        className={`text-left rounded-xl p-2.5 border transition ${active ? 'border-transparent text-white' : 'border-slate-200 bg-slate-50 text-slate-600'}`}
                                         style={active ? { background: newAppColor } : undefined}>
-                                        <span className="text-lg leading-none shrink-0">{l.icon}</span>
-                                        <div className="min-w-0">
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-lg leading-none shrink-0">{l.icon}</span>
                                             <div className="text-[12px] font-bold leading-tight">{l.name}</div>
-                                            <div className={`text-[9px] leading-tight truncate ${active ? 'text-white/80' : 'text-slate-400'}`}>{l.desc}</div>
                                         </div>
+                                        <div className={`text-xs leading-snug mt-1.5 ${active ? 'text-white' : 'text-slate-500'}`}>{l.desc}</div>
                                     </button>
                                 );
                             })}
@@ -4060,10 +4040,10 @@ ${olderText}
             {showContactModal && (
                 <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 short-kb:p-2 animate-fade-in">
                     <div className="absolute inset-0 bg-black/40" onClick={() => setShowContactModal(false)} />
-                    <div role="dialog" aria-modal="true" aria-label="添加联系人" className="relative w-full max-w-sm short:max-h-full short:overflow-y-auto rounded-[28px] bg-[#1c1d22] border border-white/10 shadow-2xl p-5 space-y-4 text-white animate-slide-up short-kb:!space-y-2 short-kb:!p-3">
+                    <div role="dialog" aria-modal="true" aria-label="添加联系人" className="relative w-full max-w-sm short:max-h-full short:overflow-y-auto rounded-[28px] bg-[#1c1d22] border border-white/10 shadow-2xl p-5 space-y-4 text-white animate-slide-up short-kb:space-y-2 short-kb:p-3">
                         <h3 className="text-[16px] font-semibold text-center text-white/90 short-kb:hidden">添加联系人</h3>
                         <div className="short-kb:hidden">
-                            <label className="text-[10px] font-bold text-white/40 block mb-2">类型</label>
+                            <label className="text-xs font-bold text-white/60 block mb-2">类型</label>
                             <div className="grid grid-cols-2 gap-2">
                                 {([
                                     { id: 'npc', name: 'NPC', desc: '虚构路人' },
@@ -4074,7 +4054,7 @@ ${olderText}
                                         <button key={opt.id} type="button" onClick={() => setNcKind(opt.id)}
                                             className={`text-left rounded-xl p-2.5 border transition ${active ? 'border-transparent bg-pink-500 text-white' : 'border-white/10 bg-white/[0.04] text-white/70'}`}>
                                             <div className="text-[12px] font-bold leading-tight">{opt.name}</div>
-                                            <div className={`text-[9px] leading-tight ${active ? 'text-white/80' : 'text-white/40'}`}>{opt.desc}</div>
+                                            <div className={`text-xs leading-tight ${active ? 'text-white' : 'text-white/60'}`}>{opt.desc}</div>
                                         </button>
                                     );
                                 })}
@@ -4082,12 +4062,12 @@ ${olderText}
                         </div>
                         {ncKind === 'real' ? (
                             <div>
-                                <label className="text-[10px] font-bold text-white/40 block mb-1">绑定真实角色</label>
+                                <label className="text-xs font-bold text-white/60 block mb-1">绑定真实角色</label>
                                 <select value={ncLinkedId} onChange={e => setNcLinkedId(e.target.value)} className="w-full px-3 py-2 bg-white/[0.05] border border-white/10 rounded-lg text-sm text-white/85 [color-scheme:dark] [&_option]:bg-[#1c1d22] [&_option]:text-white">
                                     <option value="">— 选择角色 —</option>
                                     {characters.filter(c => c.id !== targetChar?.id).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                                 </select>
-                                <p className="text-[9px] text-white/40 mt-1">绑定后双方可互相对话，对话会同步到对方手机。</p>
+                                <p className="text-xs text-white/60 mt-1">绑定后双方可互相对话，对话会同步到对方手机。</p>
                             </div>
                         ) : (
                             <input value={ncName} onChange={e => setNcName(e.target.value)} placeholder="联系人名字（虚构）" className="w-full px-3 py-2 bg-white/[0.05] border border-white/10 rounded-lg text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-pink-400/60" />
@@ -4104,7 +4084,7 @@ ${olderText}
             <Modal isOpen={showRebindModal} title="更改绑定" onClose={() => setShowRebindModal(false)}>
                 {selectedContact && (
                     <div className="space-y-3">
-                        <p className="text-[11.5px] text-slate-500 leading-relaxed">
+                        <p className="text-xs text-slate-500 leading-relaxed">
                             甄别或绑定有误时可在此更改。对话、备注、了解和好感会保留；绑定到角色后，对话将同步到对方手机，原错绑角色手机中的记录会清除。
                         </p>
                         {/* 转为虚构 */}
@@ -4115,15 +4095,15 @@ ${olderText}
                             <span className="w-8 h-8 rounded-lg bg-slate-200 flex items-center justify-center text-slate-500 shrink-0"><User size={16} weight="bold" /></span>
                             <div className="min-w-0">
                                 <div className="text-[13px] font-bold text-slate-700">转为虚构联系人</div>
-                                <div className="text-[10px] text-slate-400">不绑定真实角色 · 作为 NPC{selectedContact.kind === 'npc' ? '（当前）' : ''}</div>
+                                <div className="text-xs text-slate-500">不绑定真实角色 · 作为 NPC{selectedContact.kind === 'npc' ? '（当前）' : ''}</div>
                             </div>
                         </button>
                         {/* 绑定到真实角色 */}
                         <div>
-                            <div className="text-[10px] font-bold text-slate-400 uppercase mb-1.5">绑定到真实角色</div>
+                            <div className="text-xs font-bold text-slate-500 uppercase mb-1.5">绑定到真实角色</div>
                             <div className="max-h-64 overflow-y-auto space-y-1.5 no-scrollbar">
                                 {characters.filter(c => c.id !== targetChar?.id).length === 0 && (
-                                    <p className="text-[11px] text-slate-400 px-1 py-2">神经链接里暂无其他可绑定的角色。</p>
+                                    <p className="text-xs text-slate-500 px-1 py-2">神经链接里暂无其他可绑定的角色。</p>
                                 )}
                                 {characters.filter(c => c.id !== targetChar?.id).map(rc => {
                                     const current = selectedContact.kind === 'real' && selectedContact.linkedCharId === rc.id;
@@ -4134,7 +4114,7 @@ ${olderText}
                                             className={`w-full flex items-center gap-2.5 rounded-xl p-2.5 border text-left transition ${current ? 'border-pink-300 bg-pink-50' : 'border-slate-200 bg-slate-50 active:scale-[0.99]'}`}>
                                             <TokenImg value={rc.avatar} alt="" className="w-8 h-8 rounded-lg object-cover shrink-0" />
                                             <span className="text-[13px] font-semibold text-slate-700 flex-1 truncate">{rc.name}</span>
-                                            {current && <span className="text-[10px] font-bold text-pink-500 shrink-0">当前绑定</span>}
+                                            {current && <span className="text-xs font-bold text-pink-700 shrink-0">当前绑定</span>}
                                         </button>
                                     );
                                 })}
@@ -4172,7 +4152,7 @@ ${olderText}
                 ) : undefined}>
                 {topicEdit && (
                     <div className="space-y-2">
-                        <p className="text-[11px] text-slate-400">这是角色第一人称、带主观色彩的一段聊天记忆（用作上下文）。可改写或删除。</p>
+                        <p className="text-xs text-slate-500 leading-relaxed">这是角色第一人称、带主观色彩的一段聊天记忆（用作上下文）。可改写或删除。</p>
                         <textarea value={topicEdit.text} onChange={e => setTopicEdit({ ...topicEdit, text: e.target.value })}
                             className="w-full h-32 bg-slate-50 border border-slate-200 rounded-xl p-3 text-[13px] resize-none" />
                     </div>

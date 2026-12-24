@@ -4,14 +4,14 @@
  */
 import { bucketSessionMessages, trackEvent } from './analytics';
 import { decisionShareBucket } from './decisionAnalytics';
-import type { RelayProxyFeature } from './amsgRelay';
+import { RELAY_FEATURES, type RelayFeature, type RelayProxyFeature } from './relayFeatures';
 
 export type RelayFailureReason = '令牌失效' | '限额' | '代理不通' | '连不上' | '超时' | '其他';
 type RelayLine = '中转' | '直连';
 
-const FEATURE_LABELS: Record<RelayProxyFeature, '点单' | '小红书' | '网易云' | '搜索与笔记'> = {
-  ordering: '点单', xhs: '小红书', music: '网易云', search: '搜索与笔记',
-};
+// 主动消息那项在看板里一直叫「主动消息2.0」，不跟着简称改
+const featureName = (feature: RelayFeature) =>
+  feature === 'amsg2' ? '主动消息2.0' : RELAY_FEATURES.find(item => item.id === feature)!.name;
 
 export const relayElapsedBucket = (ms: number): '1秒内' | '1到3秒' | '3到8秒' | '8秒以上' =>
   ms < 1000 ? '1秒内' : ms < 3000 ? '1到3秒' : ms < 8000 ? '3到8秒' : '8秒以上';
@@ -25,7 +25,7 @@ function report(): void {
   for (const tally of tallies.values()) {
     const sorted = [...tally.elapsed].sort((a, b) => a - b);
     const props = {
-      功能: FEATURE_LABELS[tally.feature],
+      功能: featureName(tally.feature),
       线路: tally.line,
       次数: bucketSessionMessages(sorted.length),
       失败占比: decisionShareBucket(tally.failed, sorted.length),
@@ -52,8 +52,8 @@ export function noteProxyRoute(feature: RelayProxyFeature, line: RelayLine, elap
 }
 
 /** 用户亲手拨某一项中转开关。 */
-export const trackRelaySwitch = (feature: RelayProxyFeature | 'amsg2', on: boolean): void =>
-  trackEvent('切换大陆连接优化', { 功能: feature === 'amsg2' ? '主动消息2.0' : FEATURE_LABELS[feature], 状态: on ? '开' : '关' });
+export const trackRelaySwitch = (feature: RelayFeature, on: boolean): void =>
+  trackEvent('切换大陆连接优化', { 功能: featureName(feature), 状态: on ? '开' : '关' });
 
 /** 打开中转前那道数据提醒的结局。 */
 export const trackRelayConsent = (accepted: boolean): void =>

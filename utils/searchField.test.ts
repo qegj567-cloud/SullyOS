@@ -37,6 +37,7 @@ afterEach(async () => {
 });
 
 it('组字期间只更新框里的文字，组字结束报一次', () => {
+  vi.useFakeTimers();
   compose('compositionstart');
   type('sheng');
   type('sheng ri');
@@ -44,8 +45,66 @@ it('组字期间只更新框里的文字，组字结束报一次', () => {
   expect(reported).not.toHaveBeenCalled();
   type('生日');
   compose('compositionend');
+  act(() => { vi.runAllTimers(); });
   expect(reported.mock.calls).toEqual([['生日']]);
   expect(input().value).toBe('生日');
+});
+
+it('没选字就去点结果，等这次点击落定再上报，列表不会先换掉', () => {
+  vi.useFakeTimers();
+  const row = document.body.appendChild(document.createElement('button'));
+  const point = (name: string) => act(() => { row.dispatchEvent(new MouseEvent(name, { bubbles: true })); });
+  compose('compositionstart');
+  type('xiao li');
+  // 鼠标：按着的时候输入框就失焦、组字结束了
+  point('pointerdown');
+  compose('compositionend');
+  act(() => { vi.runAllTimers(); });
+  expect(reported).not.toHaveBeenCalled();
+  expect(input().value).toBe('xiao li');
+  point('pointerup');
+  point('click');
+  expect(reported).not.toHaveBeenCalled();
+  act(() => { vi.runAllTimers(); });
+  expect(reported.mock.calls).toEqual([['xiao li']]);
+  // 触屏：抬手之后才失焦，同一个任务里接着派发 click
+  compose('compositionstart');
+  type('xiao liang');
+  point('pointerdown');
+  point('pointerup');
+  compose('compositionend');
+  point('click');
+  expect(reported).toHaveBeenCalledTimes(1);
+  act(() => { vi.runAllTimers(); });
+  expect(reported).toHaveBeenLastCalledWith('xiao liang');
+  row.remove();
+});
+
+it('点外面收键盘；在框里拖选文字、到外面才松手不算点外面', () => {
+  act(() => root.render(React.createElement(SearchField, { 'aria-label': '搜索', value: '', onChange: reported, dismissOutside: true })));
+  const send = (type: string, on: Element) => act(() => { on.dispatchEvent(new MouseEvent(type, { bubbles: true })); });
+  input().focus();
+  send('pointerdown', input());
+  send('click', document.body);
+  expect(document.activeElement).toBe(input());
+  send('pointerdown', document.body);
+  expect(document.activeElement).toBe(input());
+  send('click', document.body);
+  expect(document.activeElement).not.toBe(input());
+});
+
+it('拒收自动填充时，组字刚结束就失焦也不丢字', () => {
+  vi.useFakeTimers();
+  act(() => root.render(React.createElement(SearchField, { 'aria-label': '搜索', value: '', onChange: reported, rejectAutofill: true })));
+  type('someone@example.test');
+  expect(reported).not.toHaveBeenCalled();
+  input().focus();
+  compose('compositionstart');
+  type('gpt');
+  compose('compositionend');
+  act(() => input().blur());
+  act(() => { vi.runAllTimers(); });
+  expect(reported.mock.calls).toEqual([['gpt']]);
 });
 
 it('安卓键盘打英文一直处于组字状态，停顿后按当前文字筛选', () => {

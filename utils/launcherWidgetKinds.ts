@@ -7,7 +7,7 @@
  */
 import type { OSTheme } from '../types';
 import { readDisabledApps } from './disabledApps';
-import { packageHas } from './iosPackage';
+import type { PackageFeature } from './iosPackage';
 
 export type LauncherOrientation = 'portrait' | 'landscape';
 
@@ -46,6 +46,11 @@ export interface LauncherWidgetKind {
     fields?: WidgetField[];
     /** false = 不出现在组件库里（默认 true） */
     inGallery?: boolean;
+    /**
+     * 靠哪个功能取数：这份构建不带它时，组件库里不列（launcherWidgetGallery.ts 的 isInWidgetGallery）。
+     * 这里只登记、不判断：审核 Worker 校验 App 包时也用这张表，那边没有构建变量，判断写在这里会让整个 Worker 起不来。
+     */
+    feature?: PackageFeature;
     /** false = 整理模式里不能移除（默认 true） */
     removable?: boolean;
 }
@@ -118,7 +123,7 @@ export const BUILTIN_WIDGET_KINDS: Readonly<Record<string, LauncherWidgetKind>> 
     { kind: 'storage', name: '存储空间', app: 'settings', description: '在此设备上占用的存储空间。', sizes: sizes('2x1', '2x2') },
     { kind: 'guidebookProgress', name: '攻略进度', app: 'guidebook', description: '最近一局攻略的好感和回合。', sizes: sizes('2x2'), fields: ['character'] },
     // 角色的音乐人格只在网易云页面里生成，不带网易云的构建里新用户加了永远是空的，所以不进组件库；已经在桌面上的照常显示
-    { kind: 'charListening', name: 'TA 在听', app: 'music', description: '角色此刻在听的歌。', sizes: sizes('2x1', '2x2'), fields: ['character'], inGallery: packageHas('neteaseMusic') },
+    { kind: 'charListening', name: 'TA 在听', app: 'music', description: '角色此刻在听的歌。', sizes: sizes('2x1', '2x2'), fields: ['character'], feature: 'neteaseMusic' },
     { kind: 'roomTodo', name: 'TA 的今日待办', app: 'room', description: '角色今天的待办。', sizes: sizes('2x2', '4x2'), fields: ['character'] },
     { kind: 'roomNote', name: 'TA 的小纸条', app: 'room', description: '角色在小小窝里留下的最新纸条。', sizes: sizes('2x1', '2x2'), fields: ['character'] },
     { kind: 'battery', name: '电量', app: 'system', description: '此设备的电量和充电状态。', sizes: sizes('2x1', '2x2') },

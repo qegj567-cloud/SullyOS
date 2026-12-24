@@ -9,6 +9,7 @@ import { ActiveMsgStore } from './activeMsgStore';
 import { clearEmojiOriginals } from './emojiOriginals';
 import { LIFE_REMINDER_MARKS_KEY, parseLifeReminderMarks } from './lifeReminderMarks';
 import { deleteSpaceSafetySnapshots } from './characterSafetySnapshots';
+import { IS_PACKAGED_APP } from './iosPackage';
 
 type Deletion = {
     characters: Array<{ id: string; name: string }>;
@@ -26,7 +27,7 @@ function saveJournal(id: string, value: Deletion) {
 /** Requires the UI's two confirmations. Local data is retained until cloud retirement is accepted. */
 export async function deleteUserSpace(id: string, progress: (message: string) => void = () => {}) {
     if (id === SESSION_SPACE_ID) throw new Error('请先切换至其他用户，再删除该用户');
-    if (!canCoordinateAssetDeletion()) throw new Error('此浏览器暂不支持安全删除用户，请使用支持 Web Locks 的浏览器');
+    if (!canCoordinateAssetDeletion()) throw new Error(IS_PACKAGED_APP ? '此设备暂不支持安全删除用户' : '此浏览器暂不支持安全删除用户，请使用支持 Web Locks 的浏览器');
     const run = () => withSharedAssetLock('exclusive', async () => {
         const spaces = listUserSpaces();
         if (spaces.length <= 1) throw new Error('至少需要保留一个用户');

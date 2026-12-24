@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // 存储里的原值不改。闸落在配置的来源处（gateXhsForPackage），这里钉住它下游的几个判定。
 const pkg = vi.hoisted(() => ({ hasXhs: false }));
 vi.mock('./iosPackage', () => ({
-    get IS_IOS_PACKAGE() { return !pkg.hasXhs; },
+    get IS_IOS_PACKAGE() { return !pkg.hasXhs; }, get IS_PACKAGED_APP() { return !pkg.hasXhs; },
     packageHas: (feature: string) => feature === 'xiaohongshu' ? pkg.hasXhs : true,
 }));
 vi.mock('./dailySchedule', () => ({ getDailyScheduleForChar: vi.fn(async () => null) }));

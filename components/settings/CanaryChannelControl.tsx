@@ -192,7 +192,7 @@ const CanaryChannelControl: React.FC<{ unlocked: boolean }> = ({ unlocked }) => 
                 </>)}
             </div>
             {inCanary && (
-                <div className="flex items-center gap-2 text-[11px] text-slate-500">
+                <div className="flex items-center gap-2 text-xs text-slate-500">
                     <span>右下角显示 canary 黄点</span>
                     <Switch size="sm" aria-label="右下角显示 canary 黄点" checked={!dotHidden} onChange={next => {
                         writeCanaryDotHidden(!next);

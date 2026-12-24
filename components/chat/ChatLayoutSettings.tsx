@@ -311,7 +311,7 @@ const choices = {
 
 const cardButton = (active: boolean) =>
     `rounded-2xl border px-3 py-2 text-left transition-all active:scale-[0.98] ${
-        active ? 'border-primary/40 bg-primary/10 text-primary shadow-sm' : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300'
+        active ? 'border-primary/40 bg-primary/10 text-primary-text shadow-sm' : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300'
     }`;
 
 const ChoiceGroup: React.FC<{
@@ -321,12 +321,12 @@ const ChoiceGroup: React.FC<{
     onPick: (value: string) => void;
 }> = ({ title, items, value, onPick }) => (
     <div>
-        <div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">{title}</div>
-        <div className="flex flex-wrap gap-2">
+        <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">{title}</div>
+        <div className={items.length % 2 === 0 && items[0].desc ? 'grid grid-cols-2 gap-2' : 'flex flex-wrap gap-2'}>
             {items.map((item) => (
                 <button key={item.value} onClick={() => onPick(item.value)} className={cardButton(value === item.value)}>
-                    <div className="text-[11px] font-bold">{item.label}</div>
-                    {item.desc && <div className="mt-0.5 text-[9px] opacity-70">{item.desc}</div>}
+                    <div className="text-xs font-bold">{item.label}</div>
+                    {item.desc && <div className="mt-0.5 text-xs leading-snug">{item.desc}</div>}
                 </button>
             ))}
         </div>
@@ -355,7 +355,7 @@ export default function ChatLayoutSettings({theme,updateTheme}:{theme:OSTheme;up
     const showToolTrace = theme.chatHideToolTrace !== true;
 
 return <div><details className="chat-decoration-layout-group"><summary>内置布局</summary><div>
-                    <p className="mb-3 text-[10px] text-slate-400">一键更换整套聊天壳（含头像、气泡、间距与细节微调），切换预设时会先清除已有微调。</p>
+                    <p className="mb-3 text-xs text-slate-500">一键更换整套聊天壳（含头像、气泡、间距与细节微调），切换预设时会先清除已有微调。</p>
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                         {presets.map((preset) => (
                             <button
@@ -364,7 +364,7 @@ return <div><details className="chat-decoration-layout-group"><summary>内置布
                                 className="rounded-2xl border border-slate-200 bg-slate-50 p-3 text-left transition-all hover:border-primary/30 hover:bg-white active:scale-[0.98]"
                             >
                                 <div className="text-xs font-bold text-slate-700">{preset.name}</div>
-                                <div className="mt-1 text-[10px] text-slate-400">{preset.desc}</div>
+                                <div className="mt-1 text-xs text-slate-500">{preset.desc}</div>
                             </button>
                         ))}
                     </div>
@@ -388,12 +388,12 @@ return <div><details className="chat-decoration-layout-group"><summary>内置布
                 </div>
                 <div className="mt-4 flex items-center justify-between rounded-2xl bg-slate-50 px-3 py-2.5">
                     <div className="min-w-0 pr-3">
-                        <div className="text-[11px] font-bold text-slate-700">显示情绪栏</div>
-                        <div className="mt-0.5 text-[10px] text-slate-400">角色名下方的情绪 buff 胶囊；关闭后顶栏更简洁（位置/样式也可在「进阶」中通过 .sully-chat-buffs 调整）。</div>
+                        <div className="text-xs font-bold text-slate-700">显示情绪栏</div>
+                        <div className="mt-0.5 text-xs text-slate-500">角色名下方的情绪 buff 胶囊；关闭后顶栏更简洁（位置/样式也可在「进阶」中通过 .sully-chat-buffs 调整）。</div>
                     </div>
                     <button
                         onClick={() => updateTheme({ chatHideHeaderBuffs: showHeaderBuffs })}
-                        className={`chat-layout-switch relative h-6 w-11 shrink-0 rounded-full transition-colors ${showHeaderBuffs ? 'bg-primary' : 'bg-slate-300'}`}
+                        className={`chat-layout-switch relative before:absolute before:-inset-y-2 before:inset-x-0 before:content-[''] h-6 w-11 shrink-0 rounded-full transition-colors ${showHeaderBuffs ? 'bg-primary' : 'bg-slate-300'}`}
                         aria-pressed={showHeaderBuffs}
                     >
                         <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${showHeaderBuffs ? 'left-[22px]' : 'left-0.5'}`} />
@@ -416,20 +416,20 @@ return <div><details className="chat-decoration-layout-group"><summary>内置布
                 </div>
                 <div className="mt-4">
                     <ChoiceGroup title="时间戳" items={choices.timestamp} value={showTimestamp} onPick={(value) => updateTheme({ chatShowTimestamp: value as OSTheme['chatShowTimestamp'], chatTimestampLayoutManual: true })} />
-                    <p className="mt-1.5 text-[10px] text-slate-400">如白框隐藏了时间，点击「始终显示」即可恢复显示，不影响头像和引用美化。</p>
+                    <p className="mt-1.5 text-xs text-slate-500">如白框隐藏了时间，点击「始终显示」即可恢复显示，不影响头像和引用美化。</p>
                 </div>
                 <div className="mt-4">
                     <ChoiceGroup title="时间位置" items={choices.timestampPosition} value={timestampPosition} onPick={(value) => updateTheme({ chatTimestampPosition: value as OSTheme['chatTimestampPosition'], ...(showTimestamp !== 'never' ? { chatTimestampLayoutManual: true } : {}) })} />
-                    <p className="mt-1.5 text-[10px] text-slate-400">具体字号、胶囊底色或装饰可在「白框」里用 .sully-chat-time-divider 与 .sully-chat-timestamp 自定义。</p>
+                    <p className="mt-1.5 text-xs text-slate-500">具体字号、胶囊底色或装饰可在「白框」里用 .sully-chat-time-divider 与 .sully-chat-timestamp 自定义。</p>
                 </div>
                 <div className="mt-4 flex items-center justify-between rounded-2xl bg-slate-50 px-3 py-2.5">
                     <div className="min-w-0 pr-3">
-                        <div className="text-[11px] font-bold text-slate-700">显示工具调用</div>
-                        <div className="mt-0.5 text-[10px] text-slate-400">云端回复时，如角色搜索过网页、查阅过记忆或安排过消息，会在该轮最后一条气泡下方标注（样式可通过 .sully-chat-tool-trace 调整）。</div>
+                        <div className="text-xs font-bold text-slate-700">显示工具调用</div>
+                        <div className="mt-0.5 text-xs text-slate-500">云端回复时，如角色搜索过网页、查阅过记忆或安排过消息，会在该轮最后一条气泡下方标注（样式可通过 .sully-chat-tool-trace 调整）。</div>
                     </div>
                     <button
                         onClick={() => updateTheme({ chatHideToolTrace: showToolTrace })}
-                        className={`chat-layout-switch relative h-6 w-11 shrink-0 rounded-full transition-colors ${showToolTrace ? 'bg-primary' : 'bg-slate-300'}`}
+                        className={`chat-layout-switch relative before:absolute before:-inset-y-2 before:inset-x-0 before:content-[''] h-6 w-11 shrink-0 rounded-full transition-colors ${showToolTrace ? 'bg-primary' : 'bg-slate-300'}`}
                         aria-pressed={showToolTrace}
                         aria-label="显示工具调用"
                     >
@@ -440,7 +440,7 @@ return <div><details className="chat-decoration-layout-group"><summary>内置布
 <details className="chat-decoration-layout-group" open><summary>细节微调</summary><div><ChatFineTunePanel value={theme} onChange={updateTheme}/><button className="chat-decoration-link" onClick={()=>updateTheme({...FINE_TUNE_DEFAULTS})}>微调恢复默认</button></div></details>
 <details className="chat-decoration-layout-group"><summary>表情包与输入栏</summary><div>
                     <ChoiceGroup title="表情包大小" items={choices.emojiSize} value={theme.chatEmojiSize || 'small'} onPick={(value) => updateTheme({ chatEmojiSize: value as OSTheme['chatEmojiSize'] })} />
-                    <p className="mt-2 text-[10px] text-slate-400">调整当前范围内的表情包图片尺寸；全局默认也会用于群聊。通过自定义 CSS 调整过尺寸的美化会继续覆盖此处的设置。</p>
+                    <p className="mt-2 text-xs text-slate-500">调整当前范围内的表情包图片尺寸；全局默认也会用于群聊。通过自定义 CSS 调整过尺寸的美化会继续覆盖此处的设置。</p>
                     <div className="mt-4">
                         <ChoiceGroup title="输入栏风格" items={choices.input} value={inputStyle} onPick={(value) => updateTheme({ chatInputStyle: value as OSTheme['chatInputStyle'] })} />
                     </div>
