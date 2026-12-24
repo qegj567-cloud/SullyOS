@@ -4845,7 +4845,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             {/* 思考链设置 Modal — 入口：聊天加号面板「展示思考」按钮长按 / 思考链卡片右上齿轮 */}
             {char && (
                 <ThinkingChainSettingsModal
-                    key={char.id}
+                    key={`thinking:${char.id}`}
                     isOpen={showThinkingChainModal}
                     onClose={() => setShowThinkingChainModal(false)}
                     translationApi={apiConfig.thinkingTranslationApi}
