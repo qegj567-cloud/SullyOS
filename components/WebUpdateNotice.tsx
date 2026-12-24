@@ -25,7 +25,7 @@ export default function WebUpdateNotice() {
       <p>{confirming ? '请先保存正在编辑的内容。聊天记录和角色数据会保留。' : '可立即更新，也可稍后前往「设置」点击「检查网页更新」。'}</p>
       {state.message && state.message !== UPDATE_READY_MESSAGE && <p role="status">{state.message}</p>}
       <div>
-        <button type="button" disabled={state.working} onClick={() => confirming ? void webUpdateSession.apply() : setConfirming(true)}>{state.working ? '正在更新…' : confirming ? '已保存，立即刷新' : '立即更新'}</button>
+        <button type="button" disabled={state.working} onClick={() => confirming ? void webUpdateSession.apply() : setConfirming(true)}>{state.working ? '正在更新…' : confirming ? '确认已保存，立即刷新' : '立即更新'}</button>
         <button type="button" disabled={state.working} onClick={() => { setConfirming(false); webUpdateSession.dismiss(); }}>稍后</button>
       </div>
     </aside>, document.body,

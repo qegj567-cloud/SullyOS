@@ -425,7 +425,7 @@ const GlobalMiniPlayer: React.FC = () => {
             data-mini-player-action="hide"
             className="sully-mini-player-action p-1.5 rounded-full text-white/70 active:scale-95 transition-transform"
             aria-label="隐藏播放器（切换到下一首时重新显示）"
-            title="隐藏（下一首时重新显示）"
+            title="隐藏（切换到下一首时重新显示）"
           >
             <X size={14} weight="bold" />
             <i aria-hidden className="block h-10 w-8 -mt-[27px] -mb-[13px] -mx-[9px]" />
