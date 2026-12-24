@@ -10,6 +10,7 @@ import CustomAppSubmitEntry from '../components/customApps/CustomAppSubmitEntry'
 import BackButton from '../components/os/BackButton';
 import { useOS } from '../context/OSContext';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
+import { useOnlineRetry } from '../hooks/useOnlineRetry';
 import { trackCustomAppCatalogOpened, trackCustomAppImport, trackCustomAppLinkInstall, trackCustomAppShare } from '../utils/customAppAnalytics';
 import { fetchCustomAppCatalog, readStoredCustomAppCatalog, type CustomAppCatalog, type CustomAppCatalogEntry } from '../utils/customApps/catalog';
 import { CustomAppLinkError, fetchReviewedCustomAppPackage } from '../utils/customApps/installLink';
@@ -35,6 +36,8 @@ const AppMarketApp: React.FC = () => {
   // 先显示本机存的，再拉新的；拉不到就留着本机那份
   const [catalog, setCatalog] = useState<CustomAppCatalog | null>(readStoredCustomAppCatalog);
   const [loading, setLoading] = useState(true);
+  /** 上次没拉到，显示的是本机存的。 */
+  const [stale, setStale] = useState(false);
   // 同时拉了两次时只用后一次的
   const loadRef = useRef(0);
   const load = async (first: boolean) => {
@@ -51,8 +54,10 @@ const AppMarketApp: React.FC = () => {
       setDownload(null);
     }
     setCatalog(shown);
+    setStale(!fresh);
     setLoading(false);
   };
+  useOnlineRetry(stale, () => void load(false));
   useEffect(() => { void load(true); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [showSensitive, setShowSensitive] = useState(false);
@@ -157,7 +162,8 @@ const AppMarketApp: React.FC = () => {
       {stack.map((item, index) => item.kind === 'detail' && (
         <div key={index} className={`sully-side-inset absolute inset-0 ${item === page ? '' : 'invisible'}`}>
           <AppMarketDetail
-            entry={catalog?.apps.find((entry) => entry.appId === item.entry.appId) ?? item.entry}
+            // iOS 包里 sensitive 是空的：新目录把这个 App 标成敏感时，留着点进来时的那一份，不换成敏感版的内容
+            entry={[...(plain ?? []), ...sensitive].find((entry) => entry.appId === item.entry.appId) ?? item.entry}
             entries={[...(plain ?? []), ...(showSensitive ? sensitive : [])]}
             market={market}
             onCopyLink={copyLink}

@@ -3,12 +3,14 @@ import React, { useState } from 'react';
 import { CircleNotch } from '@phosphor-icons/react';
 import { customAppCatalogIconUrl, customAppCatalogInstallState, type CustomAppCatalogEntry } from '../../utils/customApps/catalog';
 import { canOpenCustomApp, type InstalledCustomAppsSnapshot } from '../../utils/customApps/installed';
+import { useOnlineRetry } from '../../hooks/useOnlineRetry';
 import BackButton from '../os/BackButton';
 import CustomAppFlagBadges from './CustomAppFlagBadges';
 import { customAppInitial } from './CustomAppIcon';
 
 export const CatalogIcon: React.FC<{ entry: CustomAppCatalogEntry; className: string }> = ({ entry, className }) => {
   const [failed, setFailed] = useState(false);
+  useOnlineRetry(failed, () => setFailed(false));
   return failed
     ? <div className={`${className} bg-slate-200 text-slate-600 font-bold flex items-center justify-center shrink-0`}>{customAppInitial(entry.name)}</div>
     : <img src={customAppCatalogIconUrl(entry.fingerprint)} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} className={`${className} object-cover shrink-0 bg-slate-100`} />;

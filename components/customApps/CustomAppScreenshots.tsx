@@ -1,12 +1,14 @@
 // 自定义 App 的宣传图：横排一行，点开全屏看。图片来自审核后端，不可信，只进 <img src>；加载失败的不显示。
 import React, { useState } from 'react';
 import { customAppCatalogScreenshotUrl } from '../../utils/customApps/catalog';
+import { useOnlineRetry } from '../../hooks/useOnlineRetry';
 import { useImageViewer } from '../os/ImageViewer';
 import OverflowRow from '../os/OverflowRow';
 
 const CustomAppScreenshots: React.FC<{ appName: string; screenshots: readonly string[] }> = ({ appName, screenshots }) => {
   const { show, viewer } = useImageViewer();
   const [failed, setFailed] = useState<readonly string[]>([]);
+  useOnlineRetry(failed.length > 0, () => setFailed([]));
   const [loaded, setLoaded] = useState<readonly string[]>([]);
   // 看图时的序号按显示出来的这几张算，和点的那一张对得上
   const shown = screenshots.filter((sha256) => !failed.includes(sha256));
