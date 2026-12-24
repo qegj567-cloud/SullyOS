@@ -66,11 +66,11 @@ export default function DateExperiencePicker({ char, value, presets = [], onChan
             <label className="flex items-center gap-2 text-xs py-3"><input type="checkbox" checked={value.digDeeper !== false} onChange={e => patch({ digDeeper: e.target.checked })} />细节深挖引导</label>
         </section>}
         {children}
-        {!hidePreset && presets.length > 0 && <details className="py-3"><summary className="cursor-pointer text-xs">应用我的预设</summary>
+        {!hidePreset && presets.length > 0 && <details className="py-3"><summary className="py-2.5 cursor-pointer text-xs">应用我的预设</summary>
             <DatePresetPicker label="选择陪伴体验" presets={presets} onSelect={applyPreset} placeholder="选择已保存的预设…" dark={dark} />
         </details>}
         {onSaveDefault && <div className="space-y-2 border-t border-current/10 pt-3">
-            <p className="text-[11px] opacity-60 leading-relaxed">场景、氛围、文风和细节深挖仅用于本场，也可存为角色默认。</p>
+            <p className="text-xs opacity-80 leading-relaxed">场景、氛围、文风和细节深挖仅用于本场，也可存为角色默认。</p>
             <div className="flex flex-wrap gap-3 text-xs">
                 {onReset && <button type="button" disabled={saving} onClick={() => { setConfirmDefault(false); onReset(); }} className="min-h-10 underline underline-offset-4">恢复角色默认</button>}
                 <button type="button" disabled={saving} className="min-h-10 underline underline-offset-4 disabled:opacity-40" onClick={async () => {
@@ -79,7 +79,7 @@ export default function DateExperiencePicker({ char, value, presets = [], onChan
                     try { await onSaveDefault(); setConfirmDefault(false); } catch { setError('保存失败，请重试'); } finally { setSaving(false); }
                 }}>{saving ? '正在保存…' : confirmDefault ? '确认覆盖角色默认体验' : '设为角色默认'}</button>
             </div>
-            {error && <p role="alert" className="text-xs text-red-500">{error}</p>}
+            {error && <p role="alert" className={`text-xs ${dark ? 'text-red-400' : 'text-red-600'}`}>{error}</p>}
         </div>}
     </div>;
 }
