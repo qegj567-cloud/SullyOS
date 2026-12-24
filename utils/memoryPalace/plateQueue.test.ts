@@ -150,12 +150,18 @@ describe('消化尾声的全量整理', () => {
         expect(await plate('user_room')).toEqual([]);
     });
 
-    it('在飞的就是全量整理：不再排一遍', async () => {
-        await summary('a');
-        await consolidate();
+    it('在飞的也是全量整理：照样排队，两次之间新增的记忆不会没人整理', async () => {
+        await consolidateAllPlates(charId, '小梨', '小明', llm, {}, 0);
+        const [between] = [{ ...await summary('between', 'user_room'), isBoxSummary: false, createdAt: 200 }];
+        await MemoryNodeDB.save(between);
+        await consolidate(); // 回看起点 123：这条是上次之后新增的
         await consolidate();
         expect(h.schedule).toHaveBeenCalledTimes(1);
-        expect(readPlateQueue(charId)).toEqual([]);
+        expect(readPlateQueue(charId)).toEqual([expect.objectContaining({ kind: 'all', sinceTs: 123 })]);
+        await land(0, ['第一条认知']);
+        await vi.waitFor(() => expect(h.schedule).toHaveBeenCalledTimes(2));
+        expect(input(1).materials.find(m => m.room === 'user_room')!.lines).toEqual(['总结-between']);
+        await vi.waitFor(() => expect(readPlateQueue(charId)).toEqual([]));
     });
 });
 
