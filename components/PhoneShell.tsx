@@ -753,8 +753,9 @@ const PhoneShell: React.FC = () => {
 
   // 网页带着 ?install-app=<指纹> 打开：解锁、版本公告这些都过了，再进应用管理走链接安装（docs/custom-apps.md「安装的几条路」）。
   // 排在版本公告之后，免得公告盖在安装弹窗上；参数在这一刻读走并从地址栏去掉，刷新不重复触发。
+  // 只等本次要弹的那条（deferLauncher）：每次启动只弹一条，等整个队列看完（beforeBackupBlocked）的话，剩下的未读会让链接一直得不到处理。
   const installLinkTaken = useRef(false);
-  const installLinkReady = !beforeBackupBlocked && isDataLoaded && !isLocked && (bootDone || !bootAnimationEnabled);
+  const installLinkReady = !beforeUpdateBlocked && !deferLauncher && isDataLoaded && !isLocked && (bootDone || !bootAnimationEnabled);
   useEffect(() => {
     if (installLinkTaken.current || !installLinkReady) return;
     installLinkTaken.current = true;
@@ -1215,8 +1216,9 @@ const PhoneShell: React.FC = () => {
           {/* App Container */}
           {/* data-sully-foreground-app：前台 App 只挂在这一个容器里（AppEnterStage 按 appStageKey 换 key），
               index.html 的状态栏字色规则只认这里面的 data-statusbar-tone，别处残留的声明不生效；
-              值是当前 App 的 id，桌面（launcher）之外状态栏默认深字 */}
-          <div data-sully-foreground-app={activeApp} className="flex-1 relative overflow-hidden" style={{ contain: useIOSStandaloneLayout ? undefined : 'layout style paint' }}>
+              值是当前 App 的 id，桌面（launcher）之外状态栏默认深字。
+              iOS 主屏幕版平时不加 contain；新手引导占着上方时要加，App 里 fixed 的弹窗才以引导以下为界，不被它盖住 */}
+          <div data-sully-foreground-app={activeApp} className="flex-1 relative overflow-hidden" style={{ contain: useIOSStandaloneLayout && !firstUseGuideActive ? undefined : 'layout style paint' }}>
             <AppErrorBoundary onCloseApp={closeApp} resetKey={`${appStageKey}:${activeCharacterId || 'none'}`}>
               <Suspense fallback={<AppLoadingFallback key={activeApp} onReturn={closeApp} animationEnabled={theme.appLoadingAnimationEnabled !== false} />}>
                 {/* 除桌面和随行桌宠外，切入 App 时按 key 重新挂载并淡入。

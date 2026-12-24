@@ -3115,7 +3115,7 @@ ${sentencePlan}`;
         )}
 
         <div
-          className="relative z-10 flex h-full min-h-0 flex-col overflow-hidden px-5 short:overflow-y-auto short:overscroll-contain short:!pt-[max(0.75rem,var(--chrome-top))]"
+          className="relative z-10 flex h-full min-h-0 flex-col overflow-x-hidden overflow-y-auto overscroll-contain px-5 short:!pt-[max(0.75rem,var(--chrome-top))]"
           data-statusbar-tone={lightTheme ? undefined : 'light'}
           style={{
             paddingTop: 'max(2.5rem, var(--chrome-top))',

@@ -522,7 +522,8 @@ export default function BankApp() {
             data-layout={layout}
             style={posterStyle(studio?.posterTheme)}
         >
-            <header className="cafe-head" data-statusbar-tone={studio?.posterTheme === 'band' || studio?.posterTheme === 'felt' ? 'dark' : 'light'}>
+            {/* 深底顶栏换白字：夜场票根全程深底，深蓝毛毡只有料理台是浅底 */}
+            <header className="cafe-head" data-statusbar-tone={studio?.posterTheme === 'band' || (studio?.posterTheme === 'felt' && activeTab !== 'studio') ? 'light' : undefined}>
                 <button className="cafe-back" onClick={() => activeTab === 'manage' && staffRoom ? setStaffRoom(false) : closeApp()} aria-label={activeTab === 'manage' && staffRoom ? '返回店务' : '返回桌面'}>
                     <CaretLeft size={18} weight="bold" />返回
                 </button>

@@ -175,6 +175,7 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
   };
 
   return (
+    <>
     <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
       <AppHeading
         name={app.name}
@@ -262,16 +263,18 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
         <button onClick={() => void uninstall()} className="flex-1 py-3 rounded-2xl bg-red-50 text-sm font-bold text-red-600 active:scale-[0.98] transition-transform">卸载</button>
       </div>
       <button onClick={() => setReporting(true)} className="block w-full py-2 text-center text-xs font-bold text-slate-400 active:opacity-60">举报</button>
-      {confirmDialog}
-      {/* 从这里举报没有被拒的写入；举报不改变 App 的任何状态 */}
-      {reporting && <CustomAppReportPanel appId={app.id} onClose={() => setReporting(false)} />}
-      <Modal isOpen={sharing && !!reviewedFingerprint} title="分享" onClose={() => setSharing(false)}>
-        <div className="space-y-2">
-          <button onClick={() => reviewedFingerprint && copyInstallLink(reviewedFingerprint)} className={rowButton}>复制安装链接</button>
-          <button onClick={() => void exportPackage()} className={rowButton}>导出文件</button>
-        </div>
-      </Modal>
     </div>
+    {/* 弹层放在上面的 space-y-3 外面：间距会加到铺满的遮罩上，顶部露出一条 */}
+    {/* 从这里举报没有被拒的写入；举报不改变 App 的任何状态 */}
+    {reporting && <CustomAppReportPanel appId={app.id} onClose={() => setReporting(false)} />}
+    <Modal isOpen={sharing && !!reviewedFingerprint} title="分享" onClose={() => setSharing(false)}>
+      <div className="space-y-2">
+        <button onClick={() => reviewedFingerprint && copyInstallLink(reviewedFingerprint)} className={rowButton}>复制安装链接</button>
+        <button onClick={() => void exportPackage()} className={rowButton}>导出文件</button>
+      </div>
+    </Modal>
+    {confirmDialog}
+    </>
   );
 };
 

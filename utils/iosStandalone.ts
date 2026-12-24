@@ -6,6 +6,8 @@ let hasInstalledIOSStandaloneWorkaround = false;
 // 没弹键盘时的可视高度，按窗口宽度各记一个。手机转成横屏后高度从八百多掉到四百，
 // 拿竖屏那份去比会被当成弹了键盘；转回来时换回原来那份，键盘开着转回来也判得对。
 const stableStandaloneHeights = new Map<number, number>();
+// 开着键盘第一次量到的宽度：基线是按整屏高度估的，不再输入后要用实测值换掉
+const assumedHeightWidths = new Set<number>();
 // 仅在移动端装载。由同一次视口测量同步键盘态标记和外层滚动拦截。
 let syncKeyboardMode: ((open: boolean) => void) | undefined;
 let nativeAndroidDvh = false;
@@ -113,7 +115,14 @@ export const isLandscapeViewport = (): boolean => {
 };
 
 // 只有 iPhone 横屏没有状态栏、键盘上方只剩一百多像素；iPad 横屏照样有状态栏，剩下的高度也大得多。
-const isIPhoneLandscape = () => /iPhone|iPod/.test(navigator.userAgent || '') && isLandscapeViewport();
+const isIPhone = () => /iPhone|iPod/.test(navigator.userAgent || '');
+const isIPhoneLandscape = () => isIPhone() && isLandscapeViewport();
+
+/** iPhone 全屏时，当前窗口宽度对应的整屏高度：宽度超过屏幕短边就是横着，最高只有短边。 */
+const iPhoneScreenHeight = () => {
+    const { width, height } = window.screen;
+    return window.innerWidth > Math.min(width, height) ? Math.min(width, height) : Math.max(width, height);
+};
 
 /** 悬浮在界面上的球和浮条要让开的安全区。顶部优先用 setViewportVars 写好的值，它写过 0 就是 0，还没写过才按 44px 兜底。 */
 export const readOverlaySafeInsets = (): SafeInsets => {
@@ -176,9 +185,12 @@ const setRootLength = (key: string, value: string) => {
 const setViewportVars = () => {
     if (typeof document === 'undefined') return;
     const shouldStabilizeHeight = isIOSStandaloneWebApp();
-    const innerHeight = Math.round(window.innerHeight);
+    // 转屏时宽高若不在同一次事件里更新，会读到「横屏的宽配竖屏的高」。这个高度记成基线，
+    // 横屏就一直被判成弹着键盘，所以 iPhone 上的高度不超过这个宽度下的整屏高度。
+    const maxHeight = shouldStabilizeHeight && isIPhone() ? iPhoneScreenHeight() || Infinity : Infinity;
+    const innerHeight = Math.min(maxHeight, Math.round(window.innerHeight));
     const invalidViewport = transientAndroidViewport();
-    const viewportHeight = invalidViewport ? innerHeight : Math.round(window.visualViewport?.height || innerHeight);
+    const viewportHeight = invalidViewport ? innerHeight : Math.min(maxHeight, Math.round(window.visualViewport?.height || innerHeight));
     const viewportOffsetTop = invalidViewport ? 0 : Math.round(window.visualViewport?.offsetTop || 0);
     const containedStatusBar = document.documentElement.hasAttribute('data-ios-status-bar-contained');
     const minUsableHeight = minUsableViewportHeight();
@@ -205,13 +217,17 @@ const setViewportVars = () => {
     let keyboardOpen: boolean;
 
     if (shouldStabilizeHeight) {
+        const typingOnIPhone = Number.isFinite(maxHeight) && isTextEntryElement(document.activeElement);
+        if (!typingOnIPhone && assumedHeightWidths.delete(window.innerWidth)) stableStandaloneHeight = 0;
         // 全屏 PWA 没有地址栏，窗口宽度不变时，可视高度只在软键盘弹出时变矮。基线取这个宽度下「见过的最大可视高度」。
         // Changing viewport-fit settles asynchronously on the phone (874 → 812).
         // A small non-keyboard shrink must replace the old cover baseline too.
         if (!stableStandaloneHeight || viewportHeight > stableStandaloneHeight ||
             (containedStatusBar && viewportHeight > minUsableHeight && stableStandaloneHeight - viewportHeight < 100)) {
-            // 开着键盘第一次转到这个方向时，可视区可能已经是键盘上方那一截，窗口高度还是完整的
-            stableStandaloneHeight = stableStandaloneHeight ? viewportHeight : Math.max(viewportHeight, innerHeight);
+            // 开着键盘第一次转到这个方向时，可视区可能已经是键盘上方那一截。窗口高度多半还完整；
+            // iOS 26 会把它也一起缩短，所以 iPhone 上正在输入时先以整屏高度为准，不再输入后重量
+            if (!stableStandaloneHeight && typingOnIPhone) assumedHeightWidths.add(window.innerWidth);
+            stableStandaloneHeight = stableStandaloneHeight ? viewportHeight : Math.max(viewportHeight, typingOnIPhone ? maxHeight : innerHeight);
             stableStandaloneHeights.set(window.innerWidth, stableStandaloneHeight);
         }
         // 键盘态判据用「可视高度变矮」而非 obscuredHeight：iOS 26 起 standalone 会把 layout viewport 也一起缩，

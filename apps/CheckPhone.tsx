@@ -191,7 +191,7 @@ const TermHeader: React.FC<{ title: string; sub?: string; accent: string; onBack
                     <div className="text-[15px] font-semibold text-white tracking-wide truncate">{title}</div>
                     {sub && <div className="text-[10px] tracking-[0.2em] uppercase mt-0.5" style={{ color: accent }}>{sub}</div>}
                 </div>
-                <div className="w-9 flex justify-end">{right}</div>
+                <div className="min-w-9 shrink-0 flex justify-end">{right}</div>
             </div>
         </div>
     );
