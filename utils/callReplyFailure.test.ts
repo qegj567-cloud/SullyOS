@@ -99,8 +99,8 @@ it('重新生成：用户那句只带一次，要换掉的旧回复不带', asyn
     await waitFor(() => { expect(host.textContent).toContain('喂？'); expect(button('发送')).toBeTruthy(); });
     await say('今晚看星星吗');
     await waitFor(() => expect(host.textContent).toContain('旧的回答。'));
-    await waitFor(() => expect(button('重新生成')).toBeTruthy());
-    await click('重新生成');
+    await waitFor(() => expect(button('换个说法')).toBeTruthy());
+    await click('换个说法');
     await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('[role=dialog] button, [role=alertdialog] button')].find(item => item.textContent === '重新生成')!.click(); });
     await waitFor(() => expect(host.textContent).toContain('新的回答。'));
     const { messages } = JSON.parse(mocks.request.mock.calls[2][1].body);

@@ -668,7 +668,7 @@ const McdCard: React.FC<McdCardProps> = ({ toolName, args, result, error, rawTex
                     <span className="text-lg sully-chat-card-icon">💭</span>
                     <div className="flex-1 min-w-0">
                         <div className="text-[11px] font-bold text-yellow-900 sully-chat-card-label">麦当劳</div>
-                        <div className="text-[9px] text-yellow-900/70 sully-chat-card-title">征求意见</div>
+                        <div className="text-[9px] text-yellow-900/70 sully-chat-card-title">想问问你的意见</div>
                     </div>
                 </div>
                 <div className="p-3 flex items-center gap-2 sully-chat-card-body">

@@ -610,7 +610,7 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
         {partial && <div className="companion-partial">{partial}</div>}
         {pendingInput && <div className="companion-pending" role="status" aria-label="下一轮待发送"><strong>下一轮待发送</strong> {pendingInput}</div>}
         {composerOpen && <form data-call-composer onSubmit={event => { event.preventDefault(); send(); }}>
-          <input aria-label="对同行伙伴说" placeholder={listening ? '正在聆听，也可输入文字…' : '输入内容…'} value={input} onChange={event => {
+          <input aria-label="对同行伙伴说" placeholder={listening ? '正在听，也可以打字…' : '说点什么…'} value={input} onChange={event => {
             draftSpeechAt.current = undefined; draftText.current = event.target.value; draftTones.current = []; setInput(event.target.value);
           }}/>
           <button type="button" aria-label="收起输入框" onClick={() => { appendDictation(interim.current); stopMic(); setComposerOpen(false); }}>×</button>
@@ -625,7 +625,7 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
       </footer>
     </div>
     {foreground && introOpen && !service && <CompanionDialog title="开始同行" toolDetail close={dismissIntro}>
-      <p>如需角色查看画面、聆听语音，可在此配置。</p>
+      <p>想让角色看街景、听你说话，可以在这里选配。</p>
       {serviceLinks}
       <button type="button" className="companion-primary" onClick={dismissIntro}>进入同行</button>
     </CompanionDialog>}

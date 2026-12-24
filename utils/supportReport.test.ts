@@ -44,7 +44,7 @@ it('opens the matching page without exposing the payment fields, memo or directo
         }
         act(() => { input(amount, '6.25'); input(time, '2026-11-30T23:59'); });
         await act(async () => { submit(); });
-        expect(host.querySelector('[role="alert"]')?.textContent).toContain('未找到');
+        expect(host.querySelector('[role="alert"]')?.textContent).toContain('没有找到');
         expect(amount.value).toBe('6.25');
         expect(host.querySelector('[role="alert"]')?.textContent).toContain('12 月的感谢名单');
         expect(JSON.parse(lookup.mock.calls[1][1].body)).toEqual({ cents: 625, minute: '2026-11-30T23:59', zone: 'Asia/Shanghai' });
