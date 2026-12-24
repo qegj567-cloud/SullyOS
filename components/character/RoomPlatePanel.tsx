@@ -240,7 +240,7 @@ const RoomPlatePanel: React.FC<RoomPlatePanelProps> = ({ charId, userName }) => 
             {notice && (
                 <div className="flex items-start gap-2 bg-amber-50 border border-amber-100 rounded-2xl px-4 py-3">
                     <p className="flex-1 text-xs text-amber-700 leading-relaxed">{notice}</p>
-                    <button onClick={() => setNotice(null)} className="shrink-0 text-[11px] font-bold text-amber-700 px-2 py-0.5">知道了</button>
+                    <button onClick={() => setNotice(null)} className="relative before:absolute before:-inset-y-2.5 before:-inset-x-1 before:content-[''] shrink-0 text-xs font-bold text-amber-700 px-2 py-0.5">知道了</button>
                 </div>
             )}
 
@@ -328,7 +328,7 @@ const RoomPlatePanel: React.FC<RoomPlatePanelProps> = ({ charId, userName }) => 
                                                         )}
                                                         <button
                                                             onClick={() => setMenuEntryId(menuEntryId === e.id ? null : e.id)}
-                                                            className="text-primary-text p-0.5"
+                                                            className="relative before:absolute before:-inset-[9px] before:content-[''] text-primary-text p-0.5"
                                                             title="更多操作"
                                                         >
                                                             <DotsThree size={18} weight="bold" />
@@ -341,13 +341,13 @@ const RoomPlatePanel: React.FC<RoomPlatePanelProps> = ({ charId, userName }) => 
                                                 <div className="flex justify-end gap-2 pb-3 -mt-1 animate-fade-in">
                                                     <button
                                                         onClick={() => { setMenuEntryId(null); setEditing({ room, entryId: e.id, draft: e.text }); }}
-                                                        className="flex items-center gap-1 text-[11px] font-bold text-primary-text bg-primary/5 border border-primary/20 rounded-xl px-3 py-1.5"
+                                                        className="relative before:absolute before:top-0 before:-bottom-3 before:-inset-x-1 before:content-[''] flex items-center gap-1 text-xs font-bold text-primary-text bg-primary/5 border border-primary/20 rounded-xl px-3 py-1.5"
                                                     >
                                                         <PencilSimple size={12} weight="bold" /> 改写
                                                     </button>
                                                     <button
                                                         onClick={() => void removeEntry(room, e)}
-                                                        className="flex items-center gap-1 text-[11px] font-bold text-red-700 bg-red-50 border border-red-100 rounded-xl px-3 py-1.5"
+                                                        className="relative before:absolute before:top-0 before:-bottom-3 before:-inset-x-1 before:content-[''] flex items-center gap-1 text-xs font-bold text-red-700 bg-red-50 border border-red-100 rounded-xl px-3 py-1.5"
                                                     >
                                                         <Trash size={12} weight="bold" /> 删除
                                                     </button>
