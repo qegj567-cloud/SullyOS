@@ -326,7 +326,8 @@ export const revokeRemoteCloudGenJob = async (record: CloudGenJobRecord): Promis
     console.warn(`${HEADER} 撤回云端输入失败（等 TTL 兜底）`, which, error);
   }
   // 见面那条回复按角色共用一个键：已经交了下一轮的，由下一轮覆盖，这里不清
-  if (record.purpose !== 'date' || getCloudGenJob(record.charId, 'date')) return;
+  const next = getCloudGenJob(record.charId, 'date');
+  if (record.purpose !== 'date' || (next && next.jobId !== record.jobId && next.status !== 'failed')) return;
   // 回复可能刚在云端写完、还没落到本机：Worker 记下的那条留着的话，之后的见面离开提醒会提到一句用户没见过的话。
   try { await ActiveMsgClient.clearClientStateValue(CLOUD_GEN_NAMESPACE, cloudGenDateReplyKey(record.charId), options); } catch (error) {
     console.warn(`${HEADER} 撤回云端记下的见面回复失败（等 TTL 兜底）`, which, error);
