@@ -19,3 +19,13 @@
 @keyframes home-phone-buzz{0%,100%{transform:rotate(0)}15%,45%,75%{transform:translateX(-2px) rotate(-1deg)}30%,60%,90%{transform:translateX(2px) rotate(1deg)}}@media(prefers-reduced-motion:reduce){.home-phone.is-buzzing,.home-phone-launch.is-buzzing{animation:home-phone-notice .6s ease-out}}@keyframes home-phone-notice{50%{filter:brightness(1.12)}}
 
 .home-phone.is-buzzing,.home-phone-launch.is-buzzing{animation:home-phone-unread 2.4s ease-in-out infinite}@keyframes home-phone-unread{0%,24%,100%{transform:none}4%,12%,20%{transform:translateX(-2px) rotate(-1deg)}8%,16%{transform:translateX(2px) rotate(1deg)}}@media(prefers-reduced-motion:reduce){.home-phone.is-buzzing,.home-phone-launch.is-buzzing{animation:home-phone-notice 2.4s ease-in-out infinite}}
+
+/* 横过来的手机：入口缩小放到右下角，不压右侧工具；打开后高度用满。 */
+html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .home-phone-launch{bottom:max(12px,var(--safe-bottom,0px))}
+html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .home-phone-launch svg{width:42px;height:52px}
+html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .home-phone{bottom:max(6px,var(--safe-bottom,0px));height:calc(100% - var(--chrome-top,0px) - max(6px,var(--safe-bottom,0px)) - 4px);padding-bottom:8px}
+html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .home-phone-top{height:36px}
+html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .home-phone-homebar{margin-top:6px}
+/* 横屏弹出键盘后只剩一百多像素，收起听筒栏和底部横条，全部留给聊天。 */
+html[data-sully-short] body.ios-keyboard-open .home-island:not(.homely-scene,.homely-desktop) .home-phone{padding:6px}
+html[data-sully-short] body.ios-keyboard-open .home-island:not(.homely-scene,.homely-desktop) :is(.home-phone-top,.home-phone-homebar){display:none}

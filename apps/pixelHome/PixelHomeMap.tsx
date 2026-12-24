@@ -13,6 +13,10 @@ import type { MemoryRoom } from '../../utils/memoryPalace/types';
 import { ROOM_META, ROOM_SIZES } from './roomTemplates';
 import TokenImg from '../../components/os/TokenImg';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
+import { isLandscapeViewport } from '../../utils/iosStandalone';
+
+// 横屏高度只有竖屏的三分之一左右，下限不放宽的话上下两层房间会落在画面外
+const minScale = () => isLandscapeViewport() ? 0.2 : 0.4;
 
 interface Props {
   homeState: PixelHomeState;
@@ -142,7 +146,7 @@ const PixelHomeMap: React.FC<Props> = ({ homeState, assets, charSprite, userName
     if (!el) return;
     const handler = (e: WheelEvent) => {
       e.preventDefault();
-      setScale(s => Math.max(0.4, Math.min(3, s + (e.deltaY > 0 ? -0.15 : 0.15))));
+      setScale(s => Math.max(minScale(), Math.min(3, s + (e.deltaY > 0 ? -0.15 : 0.15))));
     };
     el.addEventListener('wheel', handler, { passive: false });
     return () => el.removeEventListener('wheel', handler);
@@ -189,7 +193,7 @@ const PixelHomeMap: React.FC<Props> = ({ homeState, assets, charSprite, userName
       const dy = e.touches[0].clientY - e.touches[1].clientY;
       const dist = Math.sqrt(dx * dx + dy * dy);
       if (initialPinchDist.current > 0) {
-        setScale(Math.max(0.4, Math.min(3, initialPinchScale.current * (dist / initialPinchDist.current))));
+        setScale(Math.max(minScale(), Math.min(3, initialPinchScale.current * (dist / initialPinchDist.current))));
       }
     } else if (e.touches.length === 1 && isDragging.current && !isPinching.current) {
       setOffset({ x: dragStart.current.ox + (e.touches[0].clientX - dragStart.current.x), y: dragStart.current.oy + (e.touches[0].clientY - dragStart.current.y) });
@@ -214,7 +218,7 @@ const PixelHomeMap: React.FC<Props> = ({ homeState, assets, charSprite, userName
     const ch = el.clientHeight;
     // 以宽度为主，同时确保高度不超出
     const fitScale = Math.min(cw / totalW, ch / totalH) * 0.95;
-    setScale(Math.max(0.4, Math.min(3, fitScale)));
+    setScale(Math.max(minScale(), Math.min(3, fitScale)));
     setOffset({ x: 0, y: 0 });
   }, []);
 
@@ -251,10 +255,10 @@ const PixelHomeMap: React.FC<Props> = ({ homeState, assets, charSprite, userName
             主题
           </button>
           {themePanelOpen && (
-            <div className="absolute top-12 right-[max(0.5rem,var(--safe-right,0px))] z-50 w-52 p-3 rounded-xl bg-slate-900/95 border border-slate-700 shadow-2xl space-y-2 text-[10px]"
+            <div className="absolute top-12 right-[max(0.5rem,var(--safe-right,0px))] z-50 w-52 p-3 rounded-xl bg-slate-900/95 border border-slate-700 shadow-2xl space-y-2 text-[10px] short:top-10 short:w-96 short:grid short:grid-cols-2 short:gap-x-6 short:gap-y-2 short:space-y-0"
               onPointerDown={e => e.stopPropagation()}
               onClick={e => e.stopPropagation()}>
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between short:col-span-2">
                 <span className="text-slate-200 font-bold text-[11px]">家园主题</span>
                 <button onClick={() => setThemePanelOpen(false)}
                   className="text-slate-500 hover:text-slate-200">×</button>
@@ -272,7 +276,7 @@ const PixelHomeMap: React.FC<Props> = ({ homeState, assets, charSprite, userName
                 });
                 if (ok) updateTheme(DEFAULT_HOME_THEME);
               }}
-                className="w-full py-1.5 rounded-md bg-slate-700 hover:bg-slate-600 text-slate-300">
+                className="w-full py-1.5 rounded-md bg-slate-700 hover:bg-slate-600 text-slate-300 short:col-span-2">
                 还原默认
               </button>
             </div>

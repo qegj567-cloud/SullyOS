@@ -333,7 +333,7 @@ const PhoneModal: React.FC<{
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm" data-statusbar-tone="light" onClick={onClose}>
             <div className="relative" onClick={e => e.stopPropagation()}>
                 {/* 手机壳 */}
-                <div className="w-[min(360px,92vw)] h-[min(760px,86vh)] rounded-[2.6rem] bg-gradient-to-b from-zinc-800 to-zinc-950 p-[7px] shadow-[0_24px_60px_rgba(0,0,0,.6),inset_0_1px_1px_rgba(255,255,255,.18)]">
+                <div className="w-[min(360px,92vw)] h-[min(760px,86vh)] short:h-[calc(var(--visual-viewport-height,100dvh)_-_1rem_-_var(--safe-bottom,0px))] rounded-[2.6rem] bg-gradient-to-b from-zinc-800 to-zinc-950 p-[7px] shadow-[0_24px_60px_rgba(0,0,0,.6),inset_0_1px_1px_rgba(255,255,255,.18)]">
                     <div className="relative w-full h-full rounded-[2.15rem] overflow-hidden flex flex-col" style={{ background: 'linear-gradient(170deg,#101426 0%,#1b2138 60%,#232a47 100%)' }}>
                         {/* 灵动岛 */}
                         <div className="absolute top-2 left-1/2 -translate-x-1/2 w-20 h-[18px] rounded-full bg-black z-20" />
@@ -555,7 +555,7 @@ const PhoneModal: React.FC<{
 
                         {/* 编辑/删除生成内容的底部弹层 */}
                         {editing && (
-                            <div className="absolute inset-0 z-30 flex items-end bg-black/40 backdrop-blur-[2px]" onClick={() => setEditing(null)}>
+                            <div className="absolute inset-0 z-30 flex items-end short-kb:!block short-kb:!overflow-y-auto bg-black/40 backdrop-blur-[2px]" onClick={() => setEditing(null)}>
                                 <div className="w-full rounded-t-3xl bg-[#f7f3ea] p-4 shadow-2xl" onClick={e => e.stopPropagation()}>
                                     <div className="flex items-center justify-between mb-2">
                                         <h4 className="text-[13px] font-black text-stone-800">{editing.title}</h4>
@@ -999,7 +999,7 @@ const WorldEditor: React.FC<{
 
             {/* 渐变底色铺满整宽、跟编辑页的淡紫底接上；按钮本身仍限宽居中 */}
             <div
-                className="fixed bottom-0 left-0 right-0 p-3 bg-gradient-to-t from-[#f7f2fb] via-[#f7f2fb]/95 to-transparent"
+                className="fixed short-kb:!static bottom-0 left-0 right-0 p-3 bg-gradient-to-t from-[#f7f2fb] via-[#f7f2fb]/95 to-transparent"
                 style={{ paddingBottom: 'calc(0.75rem + var(--safe-bottom, 0px))' }}
             >
                 <div className="flex gap-2.5 max-w-md mx-auto">
@@ -1516,7 +1516,7 @@ const WorldView: React.FC<{
             )}
             {rerollTarget && (
                 <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 backdrop-blur-sm p-6" onClick={() => { setRerollTarget(null); setRerollDir(''); }}>
-                    <div className="w-full max-w-[320px] rounded-2xl bg-[#f6f2fb] shadow-2xl overflow-hidden" onClick={e => e.stopPropagation()}>
+                    <div className="w-full max-w-[320px] rounded-2xl bg-[#f6f2fb] shadow-2xl overflow-hidden short:max-h-full short:overflow-y-auto" onClick={e => e.stopPropagation()}>
                         <div className="px-4 pt-4 pb-3">
                             <div className="text-[14px] font-black text-stone-800 flex items-center gap-1.5"><Sparkle size={15} weight="fill" className="text-violet-500" />重演 {rerollTarget.charName} 这一段</div>
                             <p className="text-[10.5px] text-stone-400 mt-1.5 leading-relaxed">会替换 TA 这一轮的剧情、发出的私信与群消息、伏笔及关系变化，并同步聊天里的观测卡片。其他人的这一段保持原样。可以给个重写方向（选填）。</p>
@@ -2071,7 +2071,7 @@ const WorldHomeApp: React.FC<{ embedded?: boolean; launchWorldId?: string; onLau
             {/* 顶栏：内嵌进「小小窝」时，列表页只留齿轮/新建；进世界（正式开始玩）整条隐去做全屏，
                 返回靠世界视图里的浮动返回键。 */}
             {!(embedded && view === 'world') && (
-            <div className="sully-side-bleed shrink-0 sticky top-0 z-10" style={{ background: headerBg, paddingTop: embedded && view === 'list' ? undefined : 'var(--chrome-top)' }}>
+            <div className="sully-side-bleed short-kb:!hidden shrink-0 sticky top-0 z-10" style={{ background: headerBg, paddingTop: embedded && view === 'list' ? undefined : 'var(--chrome-top)' }}>
             <div className={embedded ? `${view === 'list' ? 'h-12' : 'h-20'} flex items-end pb-3 px-4` : 'flex items-center px-4 py-3'}>
                 <div className="flex items-center gap-2 w-full">
                     {!(embedded && view === 'list') && (

@@ -19,7 +19,7 @@ const MemoryDiveChoices: React.FC<Props> = ({ choices, visible, disabled, onPick
   if (!visible || !choices || choices.length === 0) return null;
 
   return (
-    <div className="absolute inset-x-0 bottom-0 z-30 pointer-events-none">
+    <div className="absolute inset-x-0 bottom-0 z-30 pointer-events-none short:max-h-full short:overflow-y-auto">
       {/* 底部渐变压暗，让选项跳出来 */}
       <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/30 to-transparent" />
 

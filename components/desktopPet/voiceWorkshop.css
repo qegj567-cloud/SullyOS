@@ -193,3 +193,6 @@ dialog.pet-voice,button.pet-voice-badge {
 .pet-vision .pet-mute-grid{margin-top:8px;max-height:188px;overflow:auto}
 .pet-vision .pet-pills button[aria-pressed=true]{background:var(--pet-accent-deep);color:white}
 .pet-vision-stop{padding:7px;border:1px solid var(--pet-line);border-radius:13px;color:var(--pet-accent-deep)}
+
+/* 横屏弹出键盘：贴着屏幕上沿、只到键盘为止，整张滚动 */
+html[data-sully-short] body.ios-keyboard-open dialog.pet-voice[open] { display:block; margin-top:4px; max-height:calc(var(--visual-viewport-height,100dvh) - 8px); overflow-y:auto }
