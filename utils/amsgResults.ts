@@ -124,11 +124,12 @@ const dispatchOne = async (payload: unknown, context?: AmsgResultContext): Promi
         return await applyAmsgActionResult(payload);
       }
       case PLATE_CONSOLIDATE_RESULT_KIND: {
+        // 旧格式的门牌整理，什么时候删见 applyPlateConsolidateResult；代跑版走下面的 CLOUD_GEN_RESULT_KIND。
         const { applyPlateConsolidateResult } = await import('./memoryPalace/roomPlateCloud');
         return await applyPlateConsolidateResult(payload, context);
       }
       case CLOUD_GEN_RESULT_KIND: {
-        // 代跑（本机拼、云端代跑）的结果：各功能的落地函数自己锁自己的数据，底账挡重放。
+        // 代跑（本机拼、云端代跑）的结果：各功能的落地函数自己锁自己的数据，登记表挡重放。
         const { applyCloudGenResult } = await import('./cloudGen/results');
         return await applyCloudGenResult(payload, context);
       }

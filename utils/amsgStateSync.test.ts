@@ -655,6 +655,21 @@ describe('清空云端数据', () => {
     expect(result.push).toBe('reregistered');
   });
 
+  it('在飞的云端生成当场给出结论；任务没取消干净时不动，它可能还在跑', async () => {
+    const { getCloudGenJobById, putCloudGenJob } = await import('./cloudGen/registry');
+    putCloudGenJob({
+      jobId: 'gen-1', purpose: 'check-phone', charId: 'c1', charName: '小明', uuid: 'u-gen', submittedAt: Date.now(), snapshotAt: Date.now(),
+      status: 'running', notify: false, context: { type: 'call' },
+    });
+    (ActiveMsgClient.listAllTasks as any).mockRejectedValue(new Error('offline'));
+    (ActiveMsgClient.clearClientState as any).mockResolvedValue({ deleted: 0, toolConfigRestored: true });
+    await wipeAmsgCloudData(undefined, { pushRegistered: true });
+    expect(getCloudGenJobById('gen-1')?.status).toBe('running');
+    (ActiveMsgClient.listAllTasks as any).mockResolvedValue([{ uuid: 'u-gen' }]);
+    await wipeAmsgCloudData(undefined, { pushRegistered: true });
+    expect(getCloudGenJobById('gen-1')).toMatchObject({ status: 'failed', error: { code: 'cloud-cleared', message: expect.stringContaining('云端数据已清空') } });
+  });
+
   it('凭据行删不掉时，前后几样照样各清各的', async () => {
     (ActiveMsgClient.listAllTasks as any).mockResolvedValue([{ uuid: 'u-1' }]);
     (ActiveMsgClient.clearClientState as any).mockResolvedValue({ deleted: 2, toolConfigRestored: true });

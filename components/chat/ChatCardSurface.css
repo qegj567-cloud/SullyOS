@@ -8,4 +8,5 @@
   max-width:100%;
 }
 .sully-chat-card-content { min-width:0; max-width:100%; overflow-wrap:anywhere; }
-.sully-chat-card-content > * { max-width:100%; }
+/* 只是兜底：卡片自己写了 max-w-* 时以它为准，所以不带优先级 */
+:where(.sully-chat-card-content) > * { max-width:100%; }

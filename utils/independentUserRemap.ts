@@ -9,6 +9,7 @@ import { isSelfPet } from './desktopPet/self';
 import type { PetState } from './desktopPet/state';
 import { MARKET_RECORD_ID } from './vrWorld/marketStore';
 import { isCloudGenStorageKey } from './cloudGen/types';
+import { SCHEDULE_STOPPED_KEY } from './scheduleFeature';
 import { isDisposableLocalKey, parseLegacyCreatorDraftKey } from './localDocumentKeys';
 import { isChatDraft } from './localDocumentBackup';
 
@@ -18,7 +19,7 @@ export const newImportedBlobId = () => `b_${Date.now().toString(36)}_${createLoc
 /** Connections and pending deliveries belong to the original installation, not the copied history. */
 export const canMigrateLocalKey = (key: string) => !isSharedSpaceKey(key) && !isCanaryDeviceStorageKey(key)
     && !isDisposableLocalKey(key) && !parseLegacyCreatorDraftKey(key)
-    && key !== NAV_APPEARANCE_KEY && !isCloudGenStorageKey(key)
+    && key !== NAV_APPEARANCE_KEY && key !== SCHEDULE_STOPPED_KEY && !isCloudGenStorageKey(key)
     && !/location|geolocation|latitude|longitude|privacy|user_spaces_catalog|import.*progress|^sully_(?:user_spaces|active_user_space|space_)|amsg|active.?msg|push_|notification_target|pending.*(?:job|result)/i.test(key);
 
 const referenceField = (key: string) => /(?:Ids?|_ids?)$/.test(key)

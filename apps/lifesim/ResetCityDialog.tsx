@@ -19,6 +19,7 @@ const ResetCityDialog: React.FC<{
             style={{ background: 'rgba(0,0,0,0.35)' }}
             onClick={event => { if (event.target === event.currentTarget) onCancel(); }}
         >
+            {/* overflow 带 ! 才压得过 LifeSimApp 里 .retro-window 的 overflow:hidden */}
             <div
                 className="retro-window w-full short:max-h-full short:!overflow-y-auto"
                 style={{

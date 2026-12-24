@@ -1,17 +1,19 @@
 // utils/dreamSimStore.test.ts
 // 梦境接入云端生成的回归守卫：本机与云端共用同一份参数和校验；云端结果落进「还没看的梦」，
 // 刷新后还在、只播一次；两个角色的梦互不覆盖；云端小条文案只认 Worker 已收下且没选「不再提醒」；
-// 角色删了丢弃；云端失败与没通过校验都走原来的报错界面。
+// 角色删了丢弃；云端失败与没通过校验都走原来的报错界面；判丢后晚到的照样成形；云端在跑的能停，停掉的不收。
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   readAttachment: vi.fn(),
+  status: vi.fn(),
   getCharacter: vi.fn(),
 }));
 
-vi.mock('./activeMsgClient', () => ({ ActiveMsgClient: { readAttachment: h.readAttachment } }));
+vi.mock('./activeMsgClient', () => ({ ActiveMsgClient: { readAttachment: h.readAttachment, getRemoteTaskStatus: h.status, cancelTask: async () => ({}), clearClientStateValue: async () => {} } }));
+vi.mock('./activeMsgRuntime', () => ({ drainOutboxAndFlush: async () => [] }));
 vi.mock('./db', () => ({ DB: { getCharacter: h.getCharacter } }));
 vi.mock('./analytics', () => ({ trackEvent: vi.fn() }));
 vi.mock('./apiCallLog', async (importOriginal) => ({
@@ -22,10 +24,12 @@ vi.mock('./apiCallLog', async (importOriginal) => ({
 import { applyCloudGenResult } from './cloudGen/results';
 import { setCloudGenHintOff } from './cloudGen/hint';
 import { readCloudGenPending, writeCloudGenPending } from './cloudGen/pending';
-import { getCloudGenJobById, markCloudGenJobFailed, purgeCloudGenJobsForChar, putCloudGenJob } from './cloudGen/registry';
+import { cancelCloudGenJob, CLOUD_GEN_STALE_MS, getCloudGenJobById, markCloudGenJobFailed, purgeCloudGenJobsForChar, putCloudGenJob, sweepStaleCloudGenJobs, updateCloudGenJob } from './cloudGen/registry';
 import { lander } from './cloudGen/landers/dream';
 import { DREAM_REQUEST_PARAMS, fetchDreamScript } from './dreamScript';
 import { dreamSimStore } from './dreamSimStore';
+import { roomLaunch } from './roomLaunch';
+import { AppID } from '../types';
 
 const SCRIPT = {
   archetype: 'ocean', title: '潮汐', afterglow: '喉咙发紧',
@@ -48,6 +52,9 @@ const record = (overrides: Record<string, unknown> = {}) => ({
   context: { archetype: 'ocean' }, ...overrides,
 });
 
+/** 登记过的一份直接落地。 */
+const land: typeof lander.land = (data, job, info) => { putCloudGenJob(job); return lander.land(data, job, info); };
+
 const localFetch = async (data: unknown) => {
   const fetchMock = vi.fn(async () => new Response(JSON.stringify(data), { status: 200, headers: { 'content-type': 'application/json' } }));
   vi.stubGlobal('fetch', fetchMock);
@@ -63,7 +70,6 @@ beforeEach(() => {
   setCloudGenHintOff('dream', false); // 顺带让 store 丢掉上一个用例的快照（直接清 localStorage 它看不见）
   dreamSimStore.clear('c1');
   dreamSimStore.clear('c2');
-  dreamSimStore.clearDeepLink();
   dreamSimStore.release('c1');
   dreamSimStore.release('c2');
   h.readAttachment.mockReset();
@@ -77,14 +83,14 @@ describe('本机与云端共用同一份校验', () => {
     const body = JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
     expect(body).toMatchObject({ model: 'm', ...DREAM_REQUEST_PARAMS });
 
-    expect(await lander.land(response(THINK_CONTENT), record(), { jobId: 'job-1', purpose: 'dream', charId: 'c1' })).toBe('landed');
+    expect(await land(response(THINK_CONTENT), record(), {})).toBe('landed');
     expect(readCloudGenPending<any>('dream', 'c1')?.script).toEqual(result);
   });
 
   it('数组形态的 content 两条路都能解析', async () => {
     const parts = [{ type: 'text', text: JSON.stringify(SCRIPT) }];
     expect((await localFetch(response(parts))).result).toEqual(SCRIPT);
-    expect(await lander.land(response(parts), record(), { jobId: 'job-1', purpose: 'dream', charId: 'c1' })).toBe('landed');
+    expect(await land(response(parts), record(), {})).toBe('landed');
   });
 
   it.each([
@@ -93,7 +99,7 @@ describe('本机与云端共用同一份校验', () => {
     ['不是 JSON', response('今晚没做梦'), '梦境解析失败'],
   ])('%s：本机抛同一条原因，云端按失败收尾、不进还没看的梦', async (_label, data, reason) => {
     await expect(localFetch(data)).rejects.toThrow(reason);
-    expect(await lander.land(data, record(), { jobId: 'job-1', purpose: 'dream', charId: 'c1' }))
+    expect(await land(data, record(), {}))
       .toEqual({ failed: { code: 'invalid-output', message: expect.stringContaining(reason) } });
     expect(readCloudGenPending<any>('dream', 'c1')).toBeNull();
   });
@@ -101,13 +107,13 @@ describe('本机与云端共用同一份校验', () => {
   it('深眠允许没有碎片（两条路一致）', async () => {
     const deep = response(JSON.stringify({ archetype: 'deepsleep', title: '', afterglow: '睡得很沉' }));
     expect((await localFetch(deep)).result.fragments).toEqual([]);
-    expect(await lander.land(deep, record(), { jobId: 'job-1', purpose: 'dream', charId: 'c1' })).toBe('landed');
+    expect(await land(deep, record(), {})).toBe('landed');
   });
 
   it('DreamTheater 的本机路径和交云端用的是同一份 messages 与参数', () => {
     const source = readFileSync(fileURLToPath(new URL('../apps/DreamTheater.tsx', import.meta.url)), 'utf8');
     expect(source).toContain('fetchDreamScript(apiConfig, char, messages, gen.signal)');
-    expect(source).toMatch(/trySubmitCloudGeneration\(\{[\s\S]*?messages, params: DREAM_REQUEST_PARAMS/);
+    expect(source).toMatch(/submitCloudGeneration\(\{[\s\S]*?messages, params: DREAM_REQUEST_PARAMS/);
     expect(source).not.toMatch(/parseDream\(|message\.content/);
   });
 });
@@ -177,7 +183,7 @@ describe('云端结果落进还没看的梦', () => {
 
   it('角色已删：丢弃，不留还没看的梦', async () => {
     h.getCharacter.mockResolvedValue(undefined);
-    expect(await lander.land(response(JSON.stringify(SCRIPT)), record(), { jobId: 'job-1', purpose: 'dream', charId: 'c1' })).toBe('discarded');
+    expect(await land(response(JSON.stringify(SCRIPT)), record(), {})).toBe('discarded');
     expect(readCloudGenPending('dream', 'c1')).toBeNull();
   });
 
@@ -189,6 +195,34 @@ describe('云端结果落进还没看的梦', () => {
     expect(dreamSimStore.get().status).toBe('idle');
     expect(dreamSimStore.consume('c1')).toMatchObject({ status: 'error', cloudJobId: 'job-1' });
     expect(getCloudGenJobById('job-1')).toBeNull();
+  });
+
+  it('判丢：打开时取到失败，之后不再提；结果晚到照样成形', async () => {
+    putCloudGenJob(record({ acceptedAt: Date.now() }));
+    h.status.mockResolvedValue({ state: 'gone' });
+    await sweepStaleCloudGenJobs(Date.now() + CLOUD_GEN_STALE_MS + 1);
+    expect(dreamSimStore.consume('c1')).toMatchObject({ status: 'error', cloudJobId: 'job-1' });
+    expect(dreamSimStore.consume('c1')).toBeNull();
+    expect(dreamSimStore.getFor('c1').status).toBe('idle');
+    h.readAttachment.mockResolvedValue(output(JSON.stringify(SCRIPT)));
+    expect(await applyCloudGenResult(okResult())).toBe(true);
+    expect(dreamSimStore.get()).toMatchObject({ status: 'ready', charId: 'c1', script: SCRIPT });
+  });
+
+  it('云端在跑的能停：马上回到没在做梦，之后到的不收；开始存了就不能停', async () => {
+    putCloudGenJob(record({ acceptedAt: Date.now() }));
+    const { stoppableJobId } = dreamSimStore.getFor('c1') as { stoppableJobId?: string };
+    expect(stoppableJobId).toBe('job-1');
+    void cancelCloudGenJob(stoppableJobId!);
+    expect(dreamSimStore.getFor('c1').status).toBe('idle');
+    h.readAttachment.mockResolvedValue(output(JSON.stringify(SCRIPT)));
+    expect(await applyCloudGenResult(okResult())).toBe(true);
+    expect(readCloudGenPending('dream', 'c1')).toBeNull();
+
+    putCloudGenJob(record({ jobId: 'job-2' }));
+    updateCloudGenJob('job-2', { saving: Date.now() });
+    expect(dreamSimStore.getFor('c1')).toMatchObject({ status: 'loading' });
+    expect(dreamSimStore.getFor('c1')).not.toHaveProperty('stoppableJobId');
   });
 
   it('云端明确失败：小条消失，打开时取到失败并收走那条', () => {
@@ -266,11 +300,11 @@ describe('两个角色的梦互不覆盖', () => {
     expect(dreamSimStore.consume('c1')).toMatchObject({ status: 'ready', charId: 'c1' });
   });
 
-  it('深链指向点的那个角色', () => {
-    dreamSimStore.set({ status: 'ready', charId: 'c1', charName: '小明', script: SCRIPT as any });
-    dreamSimStore.set({ status: 'loading', charId: 'c2', charName: '小红' });
-    dreamSimStore.requestOpen('c2');
-    expect(dreamSimStore.get()).toMatchObject({ charId: 'c2', deepLink: true });
+  it('「进入」打开点的那个角色的剧场', () => {
+    const openApp = vi.fn();
+    lander.open!(record({ charId: 'c2' }), openApp);
+    expect(roomLaunch.consume()).toMatchObject({ charId: 'c2', openDream: true });
+    expect(openApp).toHaveBeenCalledWith(AppID.Room);
   });
 });
 

@@ -8,7 +8,7 @@ import { isSidechannelKey } from '../../../utils/amsgClientStateDelete';
 import { parsePlateJobInput } from '../../../utils/amsgPlateJob';
 import { CLOUD_GEN_NAMESPACE, parseCloudGenJobInput, readCloudGenDateReplyCharId } from '../../../utils/amsgCloudGenJob';
 import { CHAT_BLOB_NAMESPACE } from '../../../utils/amsgChatBlobs';
-import { parseDateReplyTarget } from '../../../utils/dateReplyTarget';
+import { parseNoticeTarget } from '../../../utils/noticeTarget';
 
 export interface SullyCloudResourceInput {
   type: string;
@@ -98,8 +98,8 @@ export async function resolveSullyCloudOwnership(input: SullyCloudResourceInput)
     const metadata = record(payload.metadata);
     const target = text(metadata.charId) ?? text(payload.charId);
     if (!target) return null;
-    // 见面回复的结果在角色编号那一格写的是点通知后的去处。
-    const id = parseDateReplyTarget(target) ?? target;
+    // 云端生成的结果在角色编号那一格写的可能是点通知后的去处，角色编号在去处里。
+    const id = parseNoticeTarget(target)?.charId ?? target;
     // 应用自己发的提醒借用了角色编号那一格，不属于任何角色。
     if (parseLifeReminderTarget(id)) return { owner: null, kind: 'global-state' };
     const kind = input.type === 'outbox'

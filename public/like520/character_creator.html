@@ -557,7 +557,7 @@
         <div class="layer layer-decor"        id="layer-decor"></div>
         <div class="stage-empty-hint" id="emptyHint">
           投币·开始定制 ♥<br>
-          <span style="font-size:11px; opacity:0.7;">请从下方选择肤色</span>
+          <span style="font-size:11px; opacity:0.7;">从下方选个肤色开始～</span>
         </div>
       </div>
     </div>
@@ -2316,7 +2316,7 @@ function randomizeAll() {
   renderPanel();
   renderCharacter();
 }
-document.getElementById("btnRandom").onclick = () => { randomizeAll(); toast("✨ 已随机搭配"); };
+document.getElementById("btnRandom").onclick = () => { randomizeAll(); toast("✨ 随机搭配好啦"); };
 
 /* headless：随机一套 + 直接导出透明立绘并回传父框架，供「彼方·剧院」程序化 roll NPC 用
    （不弹导出弹窗、不需要用户交互）。 */
@@ -2367,7 +2367,7 @@ document.getElementById('btnRestoreSaved').onclick = () => {
 
 document.getElementById("btnSave").onclick = async () => {
   const any = Object.values(state.selected).some(v => Array.isArray(v) ? v.length > 0 : v !== null);
-  if (!any) { toast("请先选择配件再保存"); return; }
+  if (!any) { toast("先选几个配件再保存哦~"); return; }
   const btn = document.getElementById("btnSave");
   const origText = btn.innerHTML;
   // 立即反馈 loading（手机上 html2canvas 比较慢，不给反馈 user 会以为没响应）
@@ -2712,7 +2712,7 @@ function exportTracingTemplate() {
     a.href = c.toDataURL('image/png');
     a.download = '描线模板_body_' + Date.now() + '.png';
     a.click();
-    toast('模板已导出 ♥ 请在模板上绘制部件');
+    toast('模板已导出 ♥ 在上面画你的部件');
   };
   img.onerror = () => toast('导出失败');
   img.src = src;

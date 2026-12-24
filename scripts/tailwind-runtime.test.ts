@@ -71,6 +71,17 @@ describe('bundled Tailwind runtime', () => {
         expect(sheet.firstChild).toBe(firstText);
     });
 
+    it('orders same-property utilities by class name, whichever page introduced them first', async () => {
+        const { window, notify } = await loadRuntime();
+        const { document } = window;
+        const box = document.body.firstElementChild!;
+        for (const name of ['w-8', 'w-5', 'w-2']) { box.className = name; await notify(); }
+        const css = document.head.querySelector('style')!.textContent!;
+        const order = ['.w-2{', '.w-5{', '.w-8{'].map(rule => css.replace(/\s*\{/g, '{').indexOf(rule));
+        expect(order[0]).toBeGreaterThan(-1);
+        expect(order).toEqual([...order].sort((a, b) => a - b));
+    });
+
     it('scans only changed elements and added subtrees after startup', async () => {
         const { window, notify, rule } = await loadRuntime();
         const { document } = window;

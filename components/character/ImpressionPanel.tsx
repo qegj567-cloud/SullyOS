@@ -168,7 +168,7 @@ const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, generatio
                         <h3 className="text-sm font-bold text-slate-700 flex items-center gap-2">
                             <img src={twemojiUrl('1f9e9')} alt="" className="w-5 h-5" /> MBTI 侧写
                         </h3>
-                        <span className="text-2xl font-black text-slate-800 tracking-tighter bg-primary/10 px-2 rounded-lg text-primary-text">
+                        <span className="text-2xl font-black text-slate-800 tracking-tighter bg-primary/10 px-2 rounded-lg">
                             {safeImpression.mbti_analysis.type}
                         </span>
                     </div>

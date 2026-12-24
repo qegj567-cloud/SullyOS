@@ -21,6 +21,7 @@ import { normalizePhoneAiSession } from '../../../../utils/phoneTranscript';
 import { phoneFieldToText } from '../../../../utils/phoneEvidence';
 import { matchRealChar, parseTranscript, runNpcConversation, runRealConversation, summarizeConversation, upsertContact } from '../../../../utils/relationshipChat';
 import { generatePersonaScript } from '../../../../apps/PersonaSim';
+import { GenerationTurn } from '../../../../utils/generationRuns';
 import { buildMemoryText, validatePersonaScriptResponse } from '../../../../utils/personaSimLog';
 import { buildDreamMessages } from '../../../../apps/DreamTheater';
 import { fetchDreamScript } from '../../../../utils/dreamScript';
@@ -999,7 +1000,7 @@ it('关系记忆：第一人称，只摘这段聊天的原话；求助语句跳�
 it('人格模拟：每个预设都有对得上的完整一场，自己写的主题落到不说破的那份', async () => {
     installDemoTransport();
     const run = async (mode: 'daily' | 'event', theme: string) => {
-        const script = (await generatePersonaScript({ char: { ...speakers[0] }, userProfile: user, apiConfig: DEMO_API, mode, theme }))!;
+        const script = (await generatePersonaScript({ char: { ...speakers[0] }, userProfile: user, apiConfig: DEMO_API, mode, theme }, new GenerationTurn()))!;
         expectClean(JSON.stringify(script));
         expect(script.beats.length).toBeGreaterThanOrEqual(24);
         expect(script.beats.filter(beat => beat.kind === 'end')).toHaveLength(1);

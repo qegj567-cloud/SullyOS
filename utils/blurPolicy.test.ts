@@ -432,7 +432,6 @@ describe('多层毛玻璃去重与滚动列表滤镜守卫', () => {
             expect(poke?.className).toContain('bg-white/60');
             const compatCss = readSource('../components/chat/ChatNoticeCompat.css');
             expect(compatCss).toMatch(/\.sully-chat-poke,\s*\.sully-chat-system-notice,[^{]*\{[^}]*[^-]backdrop-filter: none;/);
-            expect(readSource('../components/chat/ChatRuntimeStyle.tsx')).toContain("css + '\\n' + noticeCompatCss");
         });
 
         it('bubbleVariant="ios" 在常规环境保留内联 backdropFilter，在 data-reduced-blur 下省略', async () => {

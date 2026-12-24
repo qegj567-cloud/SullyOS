@@ -31,6 +31,12 @@ describe('parseCloudGenJobInput 的消息', () => {
   });
 });
 
+it('点通知的去处随文案原样读回；没带、空的或类型不对时没有这个字段', () => {
+  const read = (notify: unknown) => parseCloudGenJobInput({ v: 1, jobId: 'j1', purpose: 'dream', charId: 'c1', messages: [{ role: 'user', content: '你好' }], notify })?.notify;
+  expect(read({ title: 't', body: 'b', target: 'app:date:c1' })).toEqual({ title: 't', body: 'b', target: 'app:date:c1' });
+  for (const target of [undefined, '', 1, null]) expect(read({ title: 't', body: 'b', target })).toStrictEqual({ title: 't', body: 'b' });
+});
+
 describe('见面重掷换掉的旧正文 dateRerollReplaces', () => {
   const base = { jobId: 'j1', purpose: 'date' as const, charId: 'c1', messages: [{ role: 'user' as const, content: '你好' }], notify: null };
   const read = (extra: Record<string, unknown>) => parseCloudGenJobInput({ v: 1, ...base, ...extra });

@@ -5,10 +5,12 @@ https://cdn.tailwindcss.com/3.4.17 (downloaded 2026-10-02).
 
 Upstream SHA-256: `176e894661aa9cdc9a5cba6c720044cbbf7b8bd80d1c9a142a7c24b1b6c50d15`.
 
-The local patches near the end of the bundle serialize builds and collect new
+The local patches near the end of the bundle (plus one call in the middle,
+`sortRulesByCandidate(...)` around the `stylesheetCache` assignment) serialize builds and collect new
 classes from DOM mutations. They skip explicitly hand-styled elements
 (`data-tw-static="self"`) or subtrees (`data-tw-static=""`) and keep the
-style text when the compiled CSS is unchanged. Preserve these patches and run
+style text when the compiled CSS is unchanged. Utilities that set the same
+property are ordered by class name, as the CLI does. Preserve these patches and run
 `pnpm vitest run scripts/tailwind-runtime.test.ts`. See
 [the runtime notes](../../docs/static-resource-cache.md#tailwind-动态样式生成).
 

@@ -39,7 +39,7 @@ const CAMERA_OPTIONS: Array<{
   data: string;
 }> = [
   { id: 'off', index: '0', title: '不打开', detail: '默认与最私密的选择', data: '不采集 · 不注入' },
-  { id: 'fake', index: '1', title: '虚拟摄像头', detail: '使用一张图片，仅用于通话画面和截图', data: '图片不发送' },
+  { id: 'fake', index: '1', title: '静态画面', detail: '使用一张图片，仅用于通话画面和截图', data: '图片不发送' },
   { id: 'emotion', index: '2', title: '本地情绪', detail: '本机识别表情，用文字轻量矫正回复', data: '仅注入情绪文字' },
   { id: 'snapshot', index: '3', title: '每轮快照', detail: '点击发送时截取一帧；本地记录仅保留最近 3 轮', data: '旧图显示 [图片]' },
 ];
@@ -271,7 +271,7 @@ const CallSetupGuide: React.FC<CallSetupGuideProps> = ({
                 );
               })}
               <p className="border-t px-5 py-3 text-xs leading-5" style={{ borderColor: line, color: muted }}>
-                本地情绪仅注入“识别到的情绪”文字，不上传摄像头画面；每轮快照会在点击发送时截取一帧，并仅在本机记录保留最近 3 轮。虚拟摄像头不会随消息发送。
+                本地情绪仅注入“识别到的情绪”文字，不上传摄像头画面；每轮快照会在点击发送时截取一帧，并仅在本机记录保留最近 3 轮。静态画面的图片不会随消息发送。
               </p>
             </section>
           )}
@@ -292,7 +292,7 @@ const CallSetupGuide: React.FC<CallSetupGuideProps> = ({
             className="keep-white flex min-h-12 items-center justify-center gap-2 rounded-2xl px-4 text-[13px] font-semibold text-white transition active:scale-[.98] disabled:opacity-40"
             style={{ background: `linear-gradient(100deg, ${accentColor}c8, ${accentColor})`, boxShadow: `0 10px 28px ${accentColor}2f` }}
           >
-            {step === 'model' ? '下一步：设置我的镜头' : fakeImageMissing ? '请先选择静态图片' : '按此方案接通'} <ArrowRight size={15} weight="bold" />
+            {step === 'model' ? '下一步：设置我的镜头' : fakeImageMissing ? '请先选择图片' : '按此方案接通'} <ArrowRight size={15} weight="bold" />
           </button>
         </footer>
       </div>

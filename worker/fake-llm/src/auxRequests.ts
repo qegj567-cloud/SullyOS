@@ -6,8 +6,9 @@
 //
 // 标记全部抄自真实提示词代码（出处写在每条后面）。顺序有讲究：情绪评估的提示词里整段包着
 // 主回复的系统提示词，所以先认辅助请求；都不像就当主回复。默认回复尽量是空操作
-// （空数组、changed:false），因为格式对但内容是假的回复会覆盖真实的记忆数据。
-// 改了这些提示词的开头，auxRequests.test.ts 会挂。
+// （空数组、changed:false），因为格式对但内容是假的回复会覆盖真实的记忆数据。只往里添新条目、不改旧数据的
+// （评论接话、查手机）给一两条测试内容，这样才看得到落库和界面。
+// 改了这些提示词的开头，auxRequests.test.ts 会挂；交云端代跑的请求由 cloudGen.test.ts 用真实的提示词和落地代码逐种核对。
 //
 // 会显示出来的文字分两套：demo=true 是应用内演示模式（模型名 fake/demo），审核人员和新用户看得到，
 // 用面向用户的「演示」措辞；其他 fake/* 是开发调试，保留「假模型」字样，一眼认出是假模型写的。
@@ -23,6 +24,8 @@ interface AuxDef {
 }
 
 const has = (...markers: string[]) => (text: string) => markers.some(m => text.includes(m));
+/** 查手机的提示词里先有一整段聊天记录，任务写在 `### [Task]` 之后，只看这一段。 */
+const phoneTask = (lastUser: string) => lastUser.split('### [Task]').pop() ?? '';
 /** 按模式挑文案：调试用的那句在前，演示用的在后。 */
 const say = (demo: boolean | undefined, debug: string, shown: string) => demo ? shown : debug;
 
@@ -114,6 +117,39 @@ export const AUX_KINDS = {
         // utils/friendFeedEmotion.ts；friendFeedAction:null 表示这轮不动作
         match: has('## 参与哔哔（用户主动刷新', '这条动态的评论区已刷新。本轮仅一次请求'),
         reply: () => JSON.stringify({ friendFeedAction: null }),
+    },
+    'friend-reply': {
+        describe: '哔哔 · 评论接话（本地或云端代跑）',
+        // utils/friendFeedEmotion.ts：任务编号、本人能不能接话在动作示例里，要接的动态写在「本轮优先回应动态」后面
+        match: has('## 参与哔哔（公开评论接话）'),
+        // utils/friendFeedReplies.ts landFriendReply 按任务编号对账。同一个人在同一条动态下重复同一句会被跳过，所以带上编号的开头
+        reply: (text, _u, demo) => {
+            const [, requestId, kind] = text.match(/"friendFeedAction":\s*\{"requestId":"([^"]+)","kind":"(\w+)"/) ?? [];
+            const postId = text.match(/本轮优先回应动态 (\S+) 下的评论/)?.[1];
+            if (!requestId || !postId) return JSON.stringify({ friendFeedAction: null });
+            const line = say(demo, `假模型的接话 ${requestId.slice(0, 8)}`, '这是演示模式的示例接话。');
+            return JSON.stringify({
+                friendFeedAction: kind === 'comment'
+                    ? { requestId, kind, accountId: 'main', postId, comment: line, npcActions: [] }
+                    : { requestId, kind: 'none', npcActions: [{ kind: 'comment', name: say(demo, '假模型路人', '示例路人'), postId, text: line }] },
+            });
+        },
+    },
+    'check-phone': {
+        describe: '查手机 · 刷新 App 数据、扫描通讯录（本地或云端代跑）',
+        // apps/CheckPhone.tsx handleGenerate 的 perspectiveLock，内置 App 和虚构应用共用
+        match: has('自己手机里的东西**——你自己的生活、社交、记录。'),
+        // utils/phoneAppGeneration.ts landPhoneAppGeneration：要一个 JSON 数组，空数组只在「不许虚构联系人」时收
+        reply: (_t, lastUser, demo) => {
+            const task = phoneTask(lastUser);
+            const detail = say(demo, '假模型写的一条测试记录。', '演示模式的示例记录。');
+            // 联系人按名字合并进通讯录。只加一位固定名字的，不碰已有的联系人
+            if (task.includes('"kind": "real|npc"')) return task.includes('禁止虚构任何 NPC') ? '[]' : JSON.stringify([
+                { title: say(demo, '假模型联系人', '示例联系人'), kind: 'npc', linkedName: '', identity: say(demo, '测试联系人', '示例'), detail },
+            ]);
+            const value = task.includes('¥') ? '¥1.00' : task.includes('**通话记录**') ? '未接' : undefined;
+            return JSON.stringify([1, 2].map(n => ({ title: `${say(demo, '假模型记录', '示例记录')} ${n}`, detail, value })));
+        },
     },
     'format-fix': {
         describe: '本轮格式修复',

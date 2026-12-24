@@ -58,7 +58,7 @@ const LuckinLocationModal: React.FC<{
                     <div className="flex items-center gap-2">
                         <span className="text-xl sully-chat-dialog-icon">🦌</span>
                         <div>
-                            <div className="text-[13px] font-bold text-white sully-chat-dialog-title">瑞一杯 · 选择位置</div>
+                            <div className="text-[13px] font-bold text-white sully-chat-dialog-title">瑞一杯 · 你在哪儿？</div>
                             <div className="text-xs leading-snug break-keep text-white/70 sully-chat-dialog-subtitle">瑞幸按位置查询门店, 选择城市后由 ta 为你点单</div>
                         </div>
                     </div>

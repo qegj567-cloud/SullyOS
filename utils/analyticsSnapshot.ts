@@ -1,6 +1,7 @@
 import { hasCustomPlacement } from './callRolePlacement';
 import { hiddenFeatures, supportsHairBase } from './desktopPet/faceVisibility';
 import { resolveTimeContractTheme } from './timeContract';
+import { isScheduleManual } from './scheduleFeature';
 import { getThinkingChainSettings } from './thinkingChainPrompt';
 import { loadChatInputPreferences } from './chatInputPreferences';
 import { readFloatingSettingsUsage } from './floatingSettings';
@@ -313,7 +314,8 @@ export function collectCharSettings(
         群聊心象: anyCharToggle(groups.map(g => g.psycheEnabled), false),
         // 群设置里的「译文」「语音」，都按群存、默认关；两项压成一格：有没有哪个群开着哪一项。
         群聊译文语音: groupOutputModes(groups),
-        日程与情绪: anyOn(x => x.scheduleFeatureEnabled),
+        // 开着的人里有没有把生成方式改成手动；并在同一格，这条事件已到属性上限。
+        日程与情绪: characters.some(x => x.scheduleFeatureEnabled && isScheduleManual(x)) ? '有人开·有人手动生成' : anyOn(x => x.scheduleFeatureEnabled),
         HTML卡片: anyOn(x => x.htmlModeEnabled),
         角色级聊天装扮: anyOn(x => x.chatFineTune?.enabled),
         日常聊天协同: anyOn(x => x.chatCollaborationEnabled),

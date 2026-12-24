@@ -233,7 +233,7 @@ export function SullyHelpDesk({ knowledge }: { knowledge: ReturnType<typeof buil
     const welcome = <div className={'s11-welcome' + (topic ? ' s11-topic' : '') + (thread.length ? ' s11-compact' : '')} aria-label="当前咨询">
         <div><span>{topic ? 'Sully-11 · 当前正在咨询' : thread.length ? 'Sully-11 · 当前咨询' : '糯米机答疑'}</span>
             <h2>{topic ? helpTopicLabel(topic.title) : thread.length ? '自动找入口' : 'Sully-11'}</h2>
-            {!thread.length && <p>{topic ? '想问「' + topic.areas.slice(0, 2).map(a => a.label).join('」或「') + '」？也可以直接说你卡在哪一步。' : <>卡在哪一步啦？<br />我可以帮忙翻手册。</>}</p>}
+            {!thread.length && <p>{topic ? '想问「' + topic.areas.slice(0, 2).map(a => a.label).join('」或「') + '」？也可以直接说你卡在哪一步。' : <>卡在哪一步啦？<br />你说，我去翻手册。</>}</p>}
         </div><img src={SULLY_HELP_DESK_AVATAR} alt="戴墨镜的 11 号黑猫" />
     </div>;
 

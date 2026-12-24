@@ -222,7 +222,7 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
                     <div className="pt-2 border-t border-amber-200/60 space-y-2">
                         <p className="font-bold text-slate-700">带「云端」标记的记录</p>
                         <p>
-                            开启主动消息 2.0 后，<span className="font-semibold">即时对话、云端情绪评估、定时主动消息（含模型判定不发但实际消耗了额度的轮次）、后台门牌整理与主动消息诊断测试</span>均由你自己的 Worker 在云端发起。发送后即可关闭页面，完成后结果与用量会一并同步至此处。此类调用与本地直连有以下不同：
+                            开启主动消息 2.0 后，<span className="font-semibold">即时对话、云端情绪评估、定时主动消息（含模型判定不发但实际消耗了额度的轮次）、云端生成（日程、人格模拟、梦境、见面、哔哔、查手机、记忆整理）与主动消息诊断测试</span>均由你自己的 Worker 在云端发起。发送后即可关闭页面，完成后结果与用量会一并同步至此处。此类调用与本地直连有以下不同：
                         </p>
                         <p>
                             <span className="font-semibold">「生成中」</span>：云端已接收任务，尚未返回结果。收到结果后才会变为成功。
@@ -234,7 +234,7 @@ const ApiCallLogModal: React.FC<ApiCallLogModalProps> = ({ isOpen, onClose, embe
                             <span className="font-semibold text-amber-700">「用量不完整」</span>：部分请求没有返回用量，或旧版 Worker 只回传了末次请求，已知数字不能当作完整账单。旧记录没有逐次明细，不能事后拆分。
                         </p>
                         <p>
-                            <span className="font-semibold">「已顶替」</span>：收到回复前你又发送了消息，云端将两条合并为一次回复，本轮不再单独等待回复。
+                            <span className="font-semibold">「已顶替」</span>：收到回复前你又发送了消息，云端将两条合并为一次回复，本轮不再单独等待回复。云端生成被停止或取消、未能开始而改在本机生成时，也显示为此项。
                         </p>
                     </div>
                 </div>

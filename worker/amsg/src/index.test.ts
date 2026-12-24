@@ -2746,7 +2746,7 @@ describe('self_log — 角色自述回写', () => {
     expect(daily).toMatchObject({ v: 1, day: '2026-07-25', sends: 2, llmCalls: 2 });
   });
 
-  it('每日计数：失败的那一跳发送失败，但调过的模型照记', async () => {
+  it('每日计数：失败的那一跳没发出去，但调过的模型照记', async () => {
     const store = makeStore(slottedFirePack());
     const { scratch } = await runFire(store, {
       sendAt: '2026-07-25T12:00:00.000Z', llmOutput: '说到一半', skipAfterSend: true,
@@ -2837,7 +2837,7 @@ describe('self_log — 角色自述回写', () => {
         skipAfterSend: true,
       });
       expect(decision.decision).toBe('finish');
-      expect(store.selfLog(), '推送还发送失败，不能已经记了「说过」').toBeNull();
+      expect(store.selfLog(), '推送还没发出去，不能已经记了「说过」').toBeNull();
       expect((scratch.fire as any).selfLogTexts).toEqual(['刚看到楼下那只猫又来了']);
 
       await amsgFireSettled({ sentCount: 1, scratch, writeState: store.writeState });
@@ -3820,7 +3820,7 @@ describe('fire 侧取消 / 改期任务', () => {
 
 // ⑤ 没发出去也留痕：模型返回空 / 纯拒答、或者只做了副作用没说话时，上游都把任务当成功
 // 消费，面板过去无从解释。现在 skip-push 分支写一条 last_skip，两种成因分开记。
-describe('发送失败时写 last_skip', () => {
+describe('没发出去时写 last_skip', () => {
   const runEmptyFire = async (opts: {
     writeStateFails?: boolean;
     llmOutputText?: string;

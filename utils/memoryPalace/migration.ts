@@ -495,7 +495,7 @@ export async function migrateOldMemories(
         // 透传 remoteConfig，让每条新节点的向量也 fire-and-forget upsert 到 Supabase。
         let vecResult: Awaited<ReturnType<typeof vectorizeAndStore>>;
         try {
-            vecResult = await vectorizeAndStore(chunkNodes, embeddingConfig, remoteConfig);
+            vecResult = await vectorizeAndStore(chunkNodes, embeddingConfig, remoteConfig, { imported: true });
         } catch (err: any) {
             if (signal?.aborted) { remaining.push(currentLabel); continue; }
             console.warn(`🏰 [Migration] ${currentLabel} 向量化失败:`, err);

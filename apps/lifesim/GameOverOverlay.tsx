@@ -9,6 +9,7 @@ import { Buildings, ArrowCounterClockwise } from '@phosphor-icons/react';
 const GameOverOverlay: React.FC<{ reason?: string; onRestart: () => void }> = ({ reason, onRestart }) => (
     <div className="absolute inset-0 flex items-center justify-center z-[45] px-4"
         style={{ background: 'rgba(0,0,0,0.4)' }}>
+        {/* overflow 带 ! 才压得过 LifeSimApp 里 .retro-window 的 overflow:hidden */}
         <div className="retro-window w-full short:max-h-full short:!overflow-y-auto" style={{
             maxWidth: 280,
             borderColor: '#b85050',

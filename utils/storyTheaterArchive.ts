@@ -5,7 +5,7 @@ import { getCharNameById } from './charNameRegistry';
 import { DB, openDB } from './db';
 import { getMemoryPalaceHighWaterMark } from './memoryPalace/pipeline';
 import type { VectorBatchCommit } from './memoryPalace/vectorStore';
-import { vecForStorage } from './memoryPalace/db';
+import { vecForStorage, withAddedAt } from './memoryPalace/db';
 import { notifyStoryVectorsSaved } from './storyTheaterVectorMemory';
 import { extractContent, safeFetchJson } from './safeApi';
 import { isOutputLimitReason, readFinishReason } from './outputLimit';
@@ -492,7 +492,7 @@ async function runCommitArchiveBatchTx(options: {
                         if (node.charId !== threadId || vector.charId !== threadId || node.id !== vector.memoryId) {
                             throw new Error('独立向量与本剧情不匹配，未保存');
                         }
-                        tx.objectStore('memory_nodes').add(node);
+                        tx.objectStore('memory_nodes').add(withAddedAt(node));
                         tx.objectStore('memory_vectors').add({ ...vector, vector: vecForStorage(vector.vector) });
                     }
                 }

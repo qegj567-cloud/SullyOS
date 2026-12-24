@@ -3369,7 +3369,7 @@ const SongwritingApp: React.FC = () => {
 
                 {showStructureGuide && (
                     <div
-                        className="sully-side-bleed shrink-0 z-20 px-5 py-3 short:py-2 flex short-kb:!hidden gap-2 overflow-x-auto no-scrollbar"
+                        className="sully-side-bleed shrink-0 z-20 px-5 py-3 short:py-2 flex short-kb:hidden gap-2 overflow-x-auto no-scrollbar"
                         style={{ background: paper.sheet, borderBottom: `1px solid ${paper.rule}` }}
                     >
                         {isFreeNotebook ? (

@@ -72,7 +72,7 @@ const mountRestored = async (pendingTurn: Promise<unknown>, restoredTurn: 'send'
         onSendMessage: vi.fn(async () => ''), onReroll: vi.fn(async () => ''), onExit: () => {}, onEditMessage: () => {},
         onDeleteMessage: () => {}, onDeleteMessages: async () => {}, onSettings: () => {}, ...handlers,
     };
-    const render = (next: any[]) => act(async () => root.render(React.createElement(DateSession, { ...base, messages: next } as any)));
+    const render = (next: any[], extra: object = {}) => act(async () => root.render(React.createElement(DateSession, { ...base, ...extra, messages: next } as any)));
     await render(messages);
     return { snapshotRef, render };
 };
@@ -112,6 +112,24 @@ it('等的是重掷：失败后重试仍是重掷', async () => {
     await mountRestored(Promise.reject(new Error('云端超时')), 'reroll', [userRow(1), row(2, OLD_REPLY)], { onReroll });
     await act(async () => { button('重试')!.click(); });
     expect(onReroll).toHaveBeenCalledOnce();
+});
+
+it('失败原因写在画面上之后回复又到了：接上那一轮，撤掉原因、播新的回复；停在原来那句的不从头重播', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { snapshotRef, render } = await mountRestored(Promise.reject(new Error('云端任务已结束，但未收到结果')), 'send', [row(1, OLD_REPLY), userRow(2)]);
+    expect(host.textContent).toContain('未收到结果');
+    let settle!: () => void;
+    const late = new Promise<void>(resolve => { settle = resolve; });
+    await render([row(1, OLD_REPLY), userRow(2)], { pendingTurn: late });
+    expect(host.textContent).not.toContain('未收到结果');
+    expect(host.querySelector('[aria-label="停止生成"]')).toBeTruthy();
+    expect(snapshotRef.current?.currentText).toBe('第三句。');
+    await act(async () => settle());
+    expect(host.querySelector('[aria-label="停止生成"]')).toBeNull();
+    expect(snapshotRef.current?.currentText).toBe('第三句。');
+    await render([row(1, OLD_REPLY), userRow(2), row(3, '[normal] 刚才走神了。')], { pendingTurn: late });
+    expect(snapshotRef.current?.currentText).toBe('刚才走神了。');
+    expect(button('重试')).toBeUndefined();
 });
 
 it('等回复期间自动重试：提示写在停止按钮那一条里，等完收起', async () => {

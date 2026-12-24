@@ -48,6 +48,7 @@ const NPCEditorPanel: React.FC<{
             style={{ background: 'rgba(0,0,0,0.34)' }}
             onClick={event => { if (event.target === event.currentTarget) onClose(); }}
         >
+            {/* overflow 带 ! 才压得过 LifeSimApp 里 .retro-window 的 overflow:hidden */}
             <div
                 className="retro-window w-full mx-2 mb-2 short:!max-h-[calc(100%-var(--chrome-top,0px)-0.5rem)] short-kb:!block short-kb:!overflow-y-auto"
                 style={{

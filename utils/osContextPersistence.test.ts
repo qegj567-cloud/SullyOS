@@ -166,21 +166,6 @@ it('updateGroup 等待期间群改了名、换了成员不被盖回，解散的�
     expect(await DB.getGroups()).toEqual([]);
 });
 
-it('没配主动消息 2.0 时删角色也清掉门牌整理的在飞记号和底账', async () => {
-    const ref = await mountOS();
-    let id = '';
-    await act(async () => { id = (await ref.os.addCharacter()).id; });
-    const mark = JSON.stringify({ jobId: 'j1', uuid: 'u1', at: Date.now(), snapshotAt: Date.now() });
-    for (const owner of [id, 'other']) {
-        localStorage.setItem(`mp_plateJobInFlight_${owner}`, mark);
-        localStorage.setItem(`mp_plateJobDone_${owner}`, '["j0"]');
-    }
-    await act(async () => { await ref.os.deleteCharacter(id); });
-    await vi.waitFor(() => expect(localStorage.getItem(`mp_plateJobDone_${id}`)).toBeNull());
-    expect(localStorage.getItem(`mp_plateJobInFlight_${id}`)).toBeNull();
-    expect(localStorage.getItem('mp_plateJobInFlight_other')).toBe(mark);
-});
-
 it('没配主动消息 2.0 时删角色也清掉还没看的梦，只清这个角色的，不发请求', async () => {
     const ref = await mountOS();
     let id = '';

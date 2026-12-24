@@ -94,7 +94,7 @@ describe('写进记忆宫殿', () => {
     const [node] = await nodesOf();
     expect(node).toEqual({
       id: node.id, charId: 'c1', content: '多行\n正文', room: 'living_room', tags: [], importance: 5, mood: 'neutral',
-      embedded: true, createdAt: expect.any(Number), lastAccessedAt: node.createdAt, accessCount: 0, pinnedUntil: null, eventBoxId: null, origin: 'system',
+      embedded: true, createdAt: expect.any(Number), addedAt: expect.any(Number), lastAccessedAt: node.createdAt, accessCount: 0, pinnedUntil: null, eventBoxId: null, origin: 'system',
     });
     expect(await MemoryVectorDB.getByMemoryId(node.id)).toMatchObject({ memoryId: node.id, charId: 'c1', model: 'test-embedding' });
     expect((await DB.getCustomAppWrite(id))!.effects).toEqual([{ kind: 'memory_node', id: node.id }]);

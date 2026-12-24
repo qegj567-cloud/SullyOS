@@ -125,6 +125,16 @@ export function isSseResponseText(text: string, contentType?: string | null): bo
     return contentType?.toLowerCase().includes('text/event-stream') === true;
 }
 
+/**
+ * 解析不了的响应体怎么写进错误消息。错误会进日志和「查看报错」，2xx 的响应体可能就是模型写的正文，只写它长什么样；
+ * 其余状态码的是网关或服务商给的说明，照原样带上开头，排查靠它。
+ */
+const describeUnparsedBody = (text: string, status: number): string => {
+    const flat = text.replace(/\s+/g, ' ').trim();
+    if (status < 200 || status >= 300) return flat.slice(0, 160);
+    return `共 ${flat.length} 字，以${/^[{["]/.test(flat) ? `「${flat[0]}」` : '文字'}开头`;
+};
+
 /** safeResponseJson 的纯文本内核：HTML/空响应/SSE/JSON 判定与解析（流式路径复用） */
 function parseRawBodyText(text: string, status: number, contentType?: string | null): any {
     // Detect HTML / XML responses
@@ -146,15 +156,13 @@ function parseRawBodyText(text: string, status: number, contentType?: string | n
     if (isSseResponseText(text, contentType)) {
         const assembled = parseSseToCompletion(text);
         if (assembled) return assembled;
-        const nonHeartbeatPreview = text
+        const events = text
             .split(/\r?\n/)
             .map(line => line.trim())
-            .filter(line => line.length > 0 && !line.startsWith(':'))
-            .join(' ')
-            .slice(0, 160);
+            .filter(line => line.length > 0 && !line.startsWith(':'));
         throw new Error(
-            nonHeartbeatPreview
-                ? `API流式响应未返回有效数据 (HTTP ${status}): ${nonHeartbeatPreview}`
+            events.length > 0
+                ? `API流式响应未返回有效数据 (HTTP ${status}): ${events.length} 行事件，${describeUnparsedBody(events.join(' ').replace(/^data:\s*/, ''), status)}`
                 : `API流式响应未返回有效数据 (HTTP ${status})：仅收到连接心跳或空流`
         );
     }
@@ -167,9 +175,8 @@ function parseRawBodyText(text: string, status: number, contentType?: string | n
                 `API返回了无效JSON (HTTP ${status})：收到的是前端脚本代码，请检查 API 地址是否填成了网页地址`
             );
         }
-        const preview = trimmed.replace(/\s+/g, ' ').slice(0, 160);
         throw new Error(
-            `API返回了无效JSON (HTTP ${status}): ${preview}`
+            `API返回了无效JSON (HTTP ${status}): ${describeUnparsedBody(trimmed, status)}`
         );
     }
 }
@@ -532,7 +539,7 @@ async function readBodyWithStreaming(
         if (pending.trim()) emit(asm.feedLine(pending.trim()));
         const assembled = asm.finish();
         if (assembled) return assembled;
-        // 一个 chunk 都没解析出来 → 按原始文本兜底（保留原 preview 报错行为）
+        // 一个 chunk 都没解析出来 → 按原始文本兜底
     }
     return parseRawBodyText(raw, response.status, contentType);
 }

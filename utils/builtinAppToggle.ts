@@ -30,7 +30,7 @@ export async function setBuiltinAppEnabled(id: string, enabled: boolean): Promis
     if (enabled) latest.delete(id); else latest.add(id);
     writeDisabledApps([...latest]);
     if (!enabled && id === AppID.FriendFeed) {
-        // 正在云端跑的刷新和接话反正不会落库，取消掉，免得停用后还弹一条完成通知
+        // 在云端跑的刷新和接话反正不会落库，取消掉，免得停用后还弹一条完成通知；判丢的也一并收掉，免得重新启用后又冒出来
         for (const job of listCloudGenJobs()) if (job.purpose === 'friend-feed' || job.purpose === 'friend-reply') void cancelCloudGenJob(job.jobId);
     }
     const app = ANALYTICS_NAMES[id];

@@ -803,7 +803,7 @@ ${buildSparkCommentHistory(post)}
                 */}
                 <div className="sully-side-inset flex-1 w-full h-full flex flex-col animate-slide-up relative overflow-hidden">
                     {/* Header —— 自理安全区：--chrome-top 让开刘海和 SullyOS 状态栏（非刘海设备保底 12px） */}
-                    <div className="sully-side-bleed short-kb:!hidden flex items-center justify-between px-4 bg-white/60 backdrop-blur-xl border-b border-white/20 shrink-0 relative z-20" style={{ paddingTop: 'max(12px, var(--chrome-top))', paddingBottom: '12px' }}>
+                    <div className="sully-side-bleed short-kb:hidden flex items-center justify-between px-4 bg-white/60 backdrop-blur-xl border-b border-white/20 shrink-0 relative z-20" style={{ paddingTop: 'max(12px, var(--chrome-top))', paddingBottom: '12px' }}>
                         <BackButton onClick={handleClosePost} className="text-slate-800" />
                         <div className="flex items-center gap-2">
                             <TokenImg value={selectedPost.authorAvatar} className="w-8 h-8 rounded-full object-cover border border-white/50" />
@@ -988,16 +988,16 @@ ${buildSparkCommentHistory(post)}
 
             {/* --- Create Post Modal (Full Screen Overlay) --- */}
             {isCreateOpen && (
-                <div className="sully-side-inset absolute inset-0 z-50 bg-white flex flex-col short-kb:!block short-kb:!overflow-y-auto animate-slide-up">
+                <div className="sully-side-inset absolute inset-0 z-50 bg-white flex flex-col short-kb:block short-kb:overflow-y-auto animate-slide-up">
                     {/* Create Header —— 自理安全区：外层扛 chrome-top + 背景，内层保持 h-14 内容栏（同主栏，避开 border-box 吃 padding） */}
-                    <div className="sully-side-bleed sticky short-kb:!static top-0 z-20 bg-white border-b border-slate-50" style={{ paddingTop: 'var(--chrome-top)' }}>
+                    <div className="sully-side-bleed sticky short-kb:static top-0 z-20 bg-white border-b border-slate-50" style={{ paddingTop: 'var(--chrome-top)' }}>
                         <div className="h-14 flex items-center justify-between px-4">
                             <button onClick={() => setIsCreateOpen(false)} className="relative before:absolute before:content-[''] before:-inset-1.5 text-slate-600 text-sm font-bold px-2 py-1">取消</button>
                             <span className="text-sm font-bold text-slate-800">发布笔记</span>
                             <button
                                 onClick={handleCreatePost}
                                 disabled={!newPostContent.trim()}
-                                className={`px-4 py-1.5 rounded-full text-xs font-bold text-white transition-all ${newPostContent.trim() ? 'bg-[#ff2442] shadow-md shadow-red-200' : 'bg-slate-200 text-slate-400'}`}
+                                className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all ${newPostContent.trim() ? 'text-white bg-[#ff2442] shadow-md shadow-red-200' : 'bg-slate-200 text-slate-400'}`}
                             >
                                 发布
                             </button>
@@ -1044,7 +1044,7 @@ ${buildSparkCommentHistory(post)}
                 {/* Top Nav - Glass —— 自理安全区：外层扛 chrome-top + 背景（无固定高度，padding 正常撑开到刘海/灵动岛下），
                     内层保持 h-11 内容栏、文字居中。不能把 paddingTop 直接加到 h-11 上：border-box 会把 padding 吃进
                     固定高度，content-box 塌成 0，文字被挤到白条下沿、跨在白/渐变交界上被劈开。sticky 必须留在外层。 */}
-                <div className="sully-side-bleed short-kb:!hidden sticky top-0 z-30 bg-white/60 backdrop-blur-xl border-b border-white/20" style={{ paddingTop: 'var(--chrome-top)' }}>
+                <div className="sully-side-bleed short-kb:hidden sticky top-0 z-30 bg-white/60 backdrop-blur-xl border-b border-white/20" style={{ paddingTop: 'var(--chrome-top)' }}>
                     <div className="h-11 flex items-center justify-between px-4">
                         <BackButton onClick={closeApp} className="text-slate-800" />
                         <div className="flex gap-6 text-base font-bold text-slate-300">

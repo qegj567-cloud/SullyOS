@@ -1,4 +1,4 @@
-import { loadCharacterContextMessages } from './chatContextRange';
+import { loadCharacterContextMessages, readLastMessageAt } from './chatContextRange';
 // 人际关系系统 · 核心引擎
 // 查手机「人际关系」模块的纯逻辑 + LLM 链路：真假甄别、好感、双 LLM 私下对话（A 发 B 回）、AI 玩 AI。
 // UI 层（CheckPhone.tsx）负责把这里的结果落库 / 镜像到对方角色，本文件只产数据，不碰 React。
@@ -318,8 +318,7 @@ async function buildSpeakerContext(speaker: CharacterProfile,
 /** 取该角色与用户最后一次互动的时间戳（最近一条消息）。失败/无消息返回 undefined。 */
 async function lastUserInteractionTs(charId: string): Promise<number | undefined> {
     try {
-        const recent = await DB.getRecentMessagesByCharId(charId, 1);
-        return recent[recent.length - 1]?.timestamp;
+        return await readLastMessageAt(charId);
     } catch {
         return undefined;
     }

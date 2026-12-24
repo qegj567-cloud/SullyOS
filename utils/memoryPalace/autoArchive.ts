@@ -167,7 +167,7 @@ export function repairMissingAutoArchiveMemories(
         const nextMemories = mergePalaceFragmentsIntoMemories(character.memories || [], fragments);
         await DB.saveCharacter({ ...character, memories: nextMemories });
         dispatchSync({ charId, fragments });
-        console.log(`[AutoArchiveRepair] ${character.name}: repaired ${fragments.length} missing day(s)`);
+        console.log(`[AutoArchiveRepair] ${charId}: repaired ${fragments.length} missing day(s)`);
         return { fragments: fragments.length, changed: true };
     });
 }

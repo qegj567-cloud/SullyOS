@@ -31,17 +31,17 @@ export async function processAnticipationLifecycle(charId: string): Promise<void
             ant.status = 'anchor';
             ant.anchoredAt = now;
             await AnticipationDB.save(ant);
-            console.log(`🔒 [Anticipation] Anchored: "${ant.content.slice(0, 30)}..."`);
+            console.log(`🔒 [Anticipation] Anchored ${ant.id}`);
         }
     }
 }
 
 /**
- * 标记期盼为已实现 → 转化为卧室温暖记忆
+ * 标记期盼为已实现 → 转化为卧室温暖记忆，返回那条记忆的编号
  */
-export async function fulfillAnticipation(id: string): Promise<void> {
+export async function fulfillAnticipation(id: string): Promise<string | undefined> {
     const ant = await AnticipationDB.getById(id);
-    if (!ant) return;
+    if (!ant) return undefined;
 
     ant.status = 'fulfilled';
     ant.resolvedAt = Date.now();
@@ -65,15 +65,16 @@ export async function fulfillAnticipation(id: string): Promise<void> {
     };
 
     await MemoryNodeDB.save(warmMemory);
-    console.log(`✨ [Anticipation] Fulfilled → bedroom: "${ant.content.slice(0, 30)}..."`);
+    console.log(`✨ [Anticipation] Fulfilled ${id} → bedroom ${warmMemory.id}`);
+    return warmMemory.id;
 }
 
 /**
- * 标记期盼为落空 → 沉入阁楼
+ * 标记期盼为落空 → 沉入阁楼，返回那条记忆的编号
  */
-export async function disappointAnticipation(id: string): Promise<void> {
+export async function disappointAnticipation(id: string): Promise<string | undefined> {
     const ant = await AnticipationDB.getById(id);
-    if (!ant) return;
+    if (!ant) return undefined;
 
     ant.status = 'disappointed';
     ant.resolvedAt = Date.now();
@@ -97,7 +98,8 @@ export async function disappointAnticipation(id: string): Promise<void> {
     };
 
     await MemoryNodeDB.save(heartknot);
-    console.log(`💔 [Anticipation] Disappointed → attic: "${ant.content.slice(0, 30)}..."`);
+    console.log(`💔 [Anticipation] Disappointed ${id} → attic ${heartknot.id}`);
+    return heartknot.id;
 }
 
 /**
@@ -115,6 +117,6 @@ export async function createAnticipation(charId: string, content: string): Promi
     };
 
     await AnticipationDB.save(ant);
-    console.log(`🌟 [Anticipation] Created: "${content.slice(0, 30)}..."`);
+    console.log(`🌟 [Anticipation] Created ${ant.id}`);
     return ant;
 }

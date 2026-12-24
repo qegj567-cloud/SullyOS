@@ -17,7 +17,7 @@ import {
   plateJobKey,
 } from '../../../utils/amsgPlateJob';
 import { AMSG_JOB_ID_KEY, AMSG_JOB_NAMESPACE, AMSG_TASK_KIND_KEY } from '../../../utils/amsgTaskKinds';
-import { PLATE_LLM_TIMEOUT_MS } from '../../../utils/memoryPalace/roomPlateCore';
+import { PLATE_JOB_TIMEOUT_MS } from './plateFire';
 
 const CHAR_ID = 'preset-nyah';
 const JOB_ID = 'job-0001';
@@ -182,12 +182,12 @@ describe('门牌整理 handler', () => {
     await expect(amsgHooks.onBeforeFire(ctx)).rejects.toThrow(/解析失败/);
   });
 
-  it('这次 fire 的超时跟浏览器那条路对齐', async () => {
+  it('这次 fire 的总时限显式交上去', async () => {
     const { ctx } = makeCtx({ jobValue: await packStateValue(JSON.stringify(jobInput())) });
     const result = await amsgHooks.onBeforeFire(ctx) as { totalTimeoutMs?: number };
 
-    expect(result.totalTimeoutMs, '不交上去就落到库自己的四分钟默认值，改那个常量对云端毫无影响')
-      .toBe(PLATE_LLM_TIMEOUT_MS);
+    expect(result.totalTimeoutMs, '不交上去就落到库自己的四分钟默认值')
+      .toBe(PLATE_JOB_TIMEOUT_MS);
   });
 
   // 回归守卫：beforeFire 认定「这份输入坏了」时原先只抛错，行留着。那几种失败是确定性的

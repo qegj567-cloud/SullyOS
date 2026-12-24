@@ -172,7 +172,7 @@ export const buildThirdPartyPushRequest = (
   // 标题、正文、角色与静默判定和 iOS 原生推送共用一套，两边显示的内容不会走岔。
   const display = readPushDisplay(rawPayload);
   if (!display) return null;
-  const { payload, title, body, charId } = display;
+  const { payload, title, body, charId, target } = display;
 
   const rawAvatarUrl = String(
     payload.avatarUrl
@@ -183,7 +183,7 @@ export const buildThirdPartyPushRequest = (
   const avatarUrl = /^https?:\/\//i.test(rawAvatarUrl) ? rawAvatarUrl : undefined;
   const clickUrl = buildThirdPartyClickUrl(
     typeof subscription?.clickUrl === 'string' ? subscription.clickUrl : undefined,
-    charId,
+    target ?? charId,
   );
 
   if (parsed.provider === 'wxpusher') {

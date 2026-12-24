@@ -625,7 +625,7 @@ const VRWorldApp: React.FC = () => {
             {/* 顶栏 —— 外壳不再统一加 safe-area padding，这里用 --chrome-top 让开
                 安全区 + SullyOS 状态栏（时间/电量），退出键落在其下方，不再怼到时钟上面。 */}
             {tab !== 'sar' && <>
-            <div className="vr-topbar short-kb:!hidden relative flex items-center gap-2.5 px-5 pb-2.5 shrink-0 z-10" data-statusbar-tone="light" style={{ paddingTop: VR_TOP }}>
+            <div className="vr-topbar short-kb:hidden relative flex items-center gap-2.5 px-5 pb-2.5 shrink-0 z-10" data-statusbar-tone="light" style={{ paddingTop: VR_TOP }}>
                 <button onClick={closeApp} className="relative before:absolute before:-inset-1 before:content-[''] p-1.5 -ml-1.5 rounded-full text-white/65 active:bg-white/10"><ArrowLeft size={21} weight="regular" /></button>
                 <div className="flex items-center gap-2">
                     <Planet size={17} weight="light" className="text-indigo-100/90" style={{ filter: 'drop-shadow(0 0 7px rgba(165,185,255,.7))' }} />
@@ -643,7 +643,7 @@ const VRWorldApp: React.FC = () => {
             </div>
 
             {/* Tab — 发丝下划线 */}
-            <div className="vr-tabs short-kb:!hidden relative flex px-4 gap-3 sm:px-5 sm:gap-5 shrink-0 z-10 pb-px">
+            <div className="vr-tabs short-kb:hidden relative flex px-4 gap-3 sm:px-5 sm:gap-5 shrink-0 z-10 pb-px">
                 {([['world', '世界'], ['sar', 'SAR'], ['library', '书库'], ['settings', '角色接入'], ['api', 'API']] as [Tab, string][]).map(([t, label]) => (
                     <button key={t} aria-current={tab === t ? 'page' : undefined} onClick={() => { setTab(t); if (t === 'sar' && userProfile?.vrState?.enabled) updateUserProfile({vrState:{...userProfile.vrState,currentRoom:'sar',activity:userProfile.vrState.activity || '在 SAR 活动室闲逛',updatedAt:Date.now()}}); trackEvent('切换彼方顶部标签', { tab: t }); }} className="relative shrink-0 whitespace-nowrap pb-2 text-[13.5px] tracking-[0.12em] sm:tracking-[0.22em] transition-colors"
                         style={{ fontFamily: `'Noto Serif SC',serif`, color: tab === t ? 'rgba(255,255,255,.95)' : 'rgba(255,255,255,.6)' }}>
@@ -2996,7 +2996,7 @@ const RoomScene: React.FC<{
                 <div className="pointer-events-none absolute inset-0" style={{ backgroundImage: 'radial-gradient(1px 1px at 22% 24%, rgba(255,255,255,.5), transparent), radial-gradient(1px 1px at 72% 16%, rgba(210,220,255,.45), transparent), radial-gradient(1px 1px at 60% 66%, rgba(230,225,255,.4), transparent)', animation: 'vrtwinkle 7s ease-in-out infinite' }} />
                 <div className="pointer-events-none absolute inset-0" style={{ background: 'radial-gradient(120% 90% at 50% 30%, transparent 55%, rgba(5,6,14,.45) 100%)' }} />
                 {/* 顶栏 */}
-                <div className="absolute top-0 left-0 right-0 flex short-kb:!hidden items-center gap-2.5 pl-[max(1rem,calc(var(--safe-left,0px)+0.5rem))] pr-[max(1rem,var(--safe-right,0px))] pb-3 z-[120]"
+                <div className="absolute top-0 left-0 right-0 flex short-kb:hidden items-center gap-2.5 pl-[max(1rem,calc(var(--safe-left,0px)+0.5rem))] pr-[max(1rem,var(--safe-right,0px))] pb-3 z-[120]"
                     style={{ background: 'linear-gradient(180deg,rgba(5,6,14,.55),transparent)', paddingTop: VR_TOP }}>
                     <button onClick={onClose} aria-label={`离开 ${room.name}`} className="h-10 w-10 -ml-2 rounded-full bg-white/10 backdrop-blur-md active:bg-white/20 text-white/90 border border-white/10 flex items-center justify-center"><CaretLeft size={20} weight="regular" /></button>
                     <span className="text-[16px] text-white drop-shadow flex items-center gap-1.5 tracking-[0.14em]" style={{ fontFamily: `'Noto Serif SC',serif`, fontWeight: 500 }}>{room.name}</span>
@@ -3127,7 +3127,7 @@ const RoomScene: React.FC<{
                     { label: '删除留言', danger: true, onClick: () => { setDeletingMessage(messageMenu); setMessageMenu(null); } },
                 ]} />
                 <ConfirmDialog open={!!deletingMessage} title="删除此留言？" message="仅删除留言墙上的此条记录。" onCancel={() => { if (!savingMessage) setDeletingMessage(null); }} onConfirm={() => { if (deletingMessage) void changeMessage(deletingMessage, null); }} />
-                {editingMessage && <div className="fixed inset-0 z-[300] bg-black/60 flex items-center justify-center p-5 short-kb:!p-2" role="dialog" aria-modal="true" aria-label="编辑留言">
+                {editingMessage && <div className="fixed inset-0 z-[300] bg-black/60 flex items-center justify-center p-5 short-kb:p-2" role="dialog" aria-modal="true" aria-label="编辑留言">
                     <div className="w-full max-w-md rounded-2xl bg-slate-900 p-4 text-white short:max-h-full short:overflow-y-auto">
                         <h3>编辑留言</h3>
                         <textarea autoFocus aria-label="留言内容" value={messageDraft} onChange={e => setMessageDraft(e.target.value)} className="w-full h-32 my-3 p-3 rounded-xl bg-white/10" />
@@ -3386,7 +3386,7 @@ const UploadModal: React.FC<{
 
     return (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50" onClick={busy ? undefined : onClose}>
-            <div className="w-full max-w-md rounded-t-2xl p-4 max-h-[88vh] short-kb:!max-h-full overflow-y-auto vr-reader-scroll" style={{ background: 'linear-gradient(180deg,#161c2e 0%,#0c1019 100%)', paddingBottom: vrBottomPad('1rem') }} onClick={e => e.stopPropagation()}>
+            <div className="w-full max-w-md rounded-t-2xl p-4 max-h-[88vh] short-kb:max-h-full overflow-y-auto vr-reader-scroll" style={{ background: 'linear-gradient(180deg,#161c2e 0%,#0c1019 100%)', paddingBottom: vrBottomPad('1rem') }} onClick={e => e.stopPropagation()}>
                 <div className="flex items-center mb-3">
                     <span className="text-[15px] font-bold text-white">上传小说</span>
                     {!busy && <button onClick={onClose} className="relative before:absolute before:-inset-[7px] before:content-[''] ml-auto p-1 text-indigo-300/60"><X size={18} /></button>}

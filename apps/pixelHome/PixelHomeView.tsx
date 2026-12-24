@@ -297,7 +297,7 @@ const PixelHomeView: React.FC<Props> = ({ charId, charName, charAvatar, userName
       {/* 顶部导航（潜行模式下隐藏，由 MemoryDiveMode 自带头部）。
           顶栏和页签沿用记忆宫殿的浅色样式，切到「像素家园」时头部不跟着换皮；深色只留给下面的像素画面 */}
       {viewMode !== 'dive' && <div
-        className="sully-side-bleed shrink-0 flex short-kb:!hidden items-center justify-between px-4 pt-[max(3rem,var(--chrome-top))] pb-2 bg-[#faf5ff] short:pt-[var(--chrome-top)] short:pb-0"
+        className="sully-side-bleed shrink-0 flex short-kb:hidden items-center justify-between px-4 pt-[max(3rem,var(--chrome-top))] pb-2 bg-[#faf5ff] short:pt-[var(--chrome-top)] short:pb-0"
       >
         <BackButton
           onClick={() => {

@@ -6,10 +6,10 @@
  * 梦境的本机生成也走这里，同样是看完才收走。这是这台设备上的临时数据，不进备份（见 types.ts 的 isCloudGenStorageKey）。
  */
 
-import { CLOUD_GEN_PENDING_PREFIX, type CloudGenPurpose } from './types';
+import { CLOUD_GEN_PENDING_PREFIX, CLOUD_GEN_PURPOSES, type CloudGenPurpose } from './types';
 
-/** 除了各功能，还有一格给排队等云端的门牌整理（memoryPalace/roomPlateCloud.ts）：它不是代跑，但同样是这台设备上的临时进度。 */
-type PendingSlot = CloudGenPurpose | 'memory-plate';
+/** 除了各功能的结果，还有两格排着等云端的整理：事件盒压缩和门牌整理（memoryPalace 下的 compressionCloud、roomPlateCloud）。 */
+export type PendingSlot = CloudGenPurpose | 'memory-compress-queue' | 'memory-plate-queue';
 
 const keyOf = (purpose: PendingSlot, charId: string) => `${CLOUD_GEN_PENDING_PREFIX}${purpose}:${charId}`;
 
@@ -40,4 +40,9 @@ export const listCloudGenPendingChars = (purpose: PendingSlot): string[] => {
 
 export const clearCloudGenPending = (purpose: PendingSlot, charId: string): void => {
   try { localStorage.removeItem(keyOf(purpose, charId)); } catch { /* 清不掉下次再清 */ }
+};
+
+/** 删角色时：这个角色的全部清掉。 */
+export const clearAllCloudGenPending = (charId: string): void => {
+  for (const slot of [...CLOUD_GEN_PURPOSES, 'memory-compress-queue', 'memory-plate-queue'] as const) clearCloudGenPending(slot, charId);
 };

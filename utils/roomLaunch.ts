@@ -13,6 +13,8 @@ export interface RoomLaunchIntent {
     worldId?: string;
     /** 进该角色房间后直接打开梦境演出 */
     openDream?: boolean;
+    /** 从完成通知或顶部小条进来：关掉剧场留在房间，再返回到选人页。缺省两步都直接回桌面。 */
+    stayInRoom?: boolean;
 }
 
 let pending: RoomLaunchIntent | null = null;

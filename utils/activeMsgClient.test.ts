@@ -239,12 +239,16 @@ describe('ActiveMsgClient.getRemoteTaskStatus', () => {
       data: { iv: 'iv', authTag: 'tag', encryptedData: 'blob' },
     });
     reiClient.decryptPayload.mockResolvedValue({
-      task: { uuid: 'task-1', status: 'pending', retryCount: 2, nextSendAt: '2026-08-05T10:00:00.000Z' },
+      task: {
+        uuid: 'task-1', status: 'pending', retryCount: 2, nextSendAt: '2026-08-05T10:00:00.000Z',
+        createdAt: '2026-08-05T09:00:00.000Z', updatedAt: '2026-08-05T09:04:00.000Z',
+      },
     });
 
     await expect(ActiveMsgClient.getRemoteTaskStatus('task-1')).resolves.toEqual({
       state: 'pending',
       retryCount: 2,
+      touchedAfterMs: 4 * 60_000,
       nextSendAt: '2026-08-05T10:00:00.000Z',
     });
     // 只问状态：不把任务 metadata（几十 KB 的情绪评估提示词）一起拉下来。

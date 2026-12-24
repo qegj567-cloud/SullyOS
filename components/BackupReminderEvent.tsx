@@ -33,10 +33,10 @@ export const BackupReminderPopup: React.FC<BackupReminderPopupProps> = ({ onDism
     return (
         <div className="fixed inset-0 z-[9998] flex items-center justify-center p-5 animate-fade-in">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-md" onClick={onDismiss} />
-            <div className="relative w-full max-w-sm bg-white/95 backdrop-blur-xl rounded-[2.5rem] shadow-2xl border border-white/30 overflow-hidden animate-slide-up short:!flex short:!flex-col short:!max-h-full">
+            <div className="relative w-full max-w-sm bg-white/95 backdrop-blur-xl rounded-[2.5rem] shadow-2xl border border-white/30 overflow-hidden animate-slide-up short:flex short:flex-col short:max-h-full">
                 {/* 顶部渐变头图 + 盾牌图标 */}
-                <div className="relative shrink-0 pt-8 pb-5 short:!py-3 px-6 text-center bg-gradient-to-br from-rose-400 via-orange-300 to-amber-300">
-                    <div className="w-16 h-16 short:!hidden mx-auto mb-3 rounded-3xl bg-white/25 backdrop-blur-sm flex items-center justify-center ring-1 ring-white/40 shadow-lg">
+                <div className="relative shrink-0 pt-8 pb-5 short:py-3 px-6 text-center bg-gradient-to-br from-rose-400 via-orange-300 to-amber-300">
+                    <div className="w-16 h-16 short:hidden mx-auto mb-3 rounded-3xl bg-white/25 backdrop-blur-sm flex items-center justify-center ring-1 ring-white/40 shadow-lg">
                         <svg viewBox="0 0 24 24" fill="none" className="w-9 h-9 text-white" aria-hidden="true">
                             <path d="M12 2.5 5 5.2v5.3c0 4.2 2.9 8.1 7 9.2 4.1-1.1 7-5 7-9.2V5.2L12 2.5Z"
                                 stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
@@ -49,7 +49,7 @@ export const BackupReminderPopup: React.FC<BackupReminderPopupProps> = ({ onDism
                 </div>
 
                 {/* 正文 */}
-                <div className="px-6 pt-5 pb-2 space-y-3 short:!pt-3 short:!min-h-0 short:!overflow-y-auto">
+                <div className="px-6 pt-5 pb-2 space-y-3 short:pt-3 short:min-h-0 short:overflow-y-auto">
                     <div className="bg-gradient-to-br from-rose-50 to-orange-50 border border-rose-100 rounded-2xl p-4 space-y-2.5">
                         <p className="text-[13px] text-slate-700 leading-relaxed">
                             <strong>已到你设定的备份时间。</strong>
@@ -72,7 +72,7 @@ export const BackupReminderPopup: React.FC<BackupReminderPopupProps> = ({ onDism
                 </div>
 
                 {/* 按钮 */}
-                <div className="shrink-0 px-6 pb-7 pt-3 space-y-2 short:!pb-3 short:!space-y-1">
+                <div className="shrink-0 px-6 pb-7 pt-3 space-y-2 short:pb-3 short:space-y-1">
                     <button
                         onClick={onGoBackup}
                         className="w-full py-3.5 font-bold rounded-2xl text-sm text-white bg-gradient-to-r from-rose-500 to-orange-500 shadow-lg shadow-rose-200 active:scale-95 transition-transform"

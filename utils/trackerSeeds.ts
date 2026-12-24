@@ -70,7 +70,7 @@ export const TRACKER_TEMPLATES: TrackerTemplate[] = [
                     { value: 'end',    label: '结束',  emoji: '🍃' },
                 ],
             }),
-            f('cramp', '是否不适', 'boolean'),
+            f('cramp', '不舒服?', 'boolean'),
             f('note', '备注', 'text'),
         ],
     },
@@ -117,7 +117,7 @@ export const TRACKER_TEMPLATES: TrackerTemplate[] = [
         cellRenderField: 'has',
         blurb: '通用症状打卡,可改名换字段',
         schema: [
-            f('has', '是否不适', 'boolean', { required: true }),
+            f('has', '有不舒服?', 'boolean', { required: true }),
             f('what', '哪里', 'text', { placeholder: '头痛 / 肚子痛 / ……' }),
             f('severity', '严重程度', 'rating', {
                 min: 1, max: 5,

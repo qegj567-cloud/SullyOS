@@ -147,9 +147,8 @@ export async function expandAndFormat(
     // ─── 调试：打印最终注入 prompt 的完整列表 ─────────────
     //
     // 打开控制台展开这个 group，能看到：
-    //  - 每条的 rank / score / 所属房间 / 完整文字 / 字数
-    //  - 是独立记忆还是事件盒（盒子会打印 summary + 所有活节点完整内容，
-    //    验证盒内成员有没有真的一起出来）
+    //  - 每条的 rank / score / 编号 / 所属房间 / 字数（不打正文）
+    //  - 是独立记忆还是事件盒（盒子会标出 summary 和活节点的条数）
     //  - 被截断的 item 也会列出来（标 ✂️），方便判断是不是应该注入的事件盒被挤掉了
     const finalTotalChars = finalItems.reduce((s, it) => s + it.body.length, 0);
     const pinnedTotalChars = pinnedNodes.reduce((s, n) => s + n.content.length, 0);
@@ -163,7 +162,7 @@ export async function expandAndFormat(
         for (const p of pinnedNodes) {
             const daysLeft = Math.ceil((p.pinnedUntil! - now) / (24 * 60 * 60 * 1000));
             console.log(
-                `📌 [${p.room}] 剩余 ${daysLeft} 天 · ${p.content.length} 字\n${p.content}`
+                `📌 ${p.id} [${p.room}] 剩余 ${daysLeft} 天 · ${p.content.length} 字`
             );
         }
         console.groupEnd();
@@ -180,13 +179,13 @@ export async function expandAndFormat(
             const meta = it.debugLabel.slice(4 + boxId.length + 1); // "(N live + summary)"
             console.log(
                 `#${i + 1} [${it.room}] score=${scoreStr}`
-                + ` 📦 ${boxId} ${meta} · 命中 ${hitCount} 条 · ${chars} 字\n${it.body}`
+                + ` 📦 ${boxId} ${meta} · 命中 ${hitCount} 条 · ${chars} 字`
             );
         } else {
             const nodeId = it.debugLabel.slice(4); // "mem xxx" → "xxx"
             console.log(
                 `#${i + 1} [${it.room}] score=${scoreStr}`
-                + ` 🔹 独立 ${nodeId} · ${chars} 字\n${it.body}`
+                + ` 🔹 独立 ${nodeId} · ${chars} 字`
             );
         }
     });

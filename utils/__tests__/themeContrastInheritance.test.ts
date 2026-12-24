@@ -39,7 +39,6 @@ import ChatHeaderShell from '../../components/chat/ChatHeaderShell';
 import { ChatCardSurface } from '../../components/chat/ChatCardSurface';
 import ConfirmDialog from '../../components/os/ConfirmDialog';
 import AppIcon from '../../components/os/AppIcon';
-import CallUpdateAnnouncement from '../../components/call/CallUpdateAnnouncement';
 import CallPreferencesSheet from '../../components/call/CallPreferencesSheet';
 import VRoidBetaWarning from '../../components/call/VRoidBetaWarning';
 import Live2DActionSettings from '../../components/call/Live2DActionSettings';
@@ -543,7 +542,7 @@ describe('theme contrast & style inheritance boundaries', () => {
     expect(label2?.style.color).toBe('rgb(68, 85, 102)');
   });
 
-  it('shields dark overlays (including self-elements and spotlight siblings) from CALL_LIGHT_THEME_CSS and styles optgroup options', async () => {
+  it('shields dark overlays (including self-elements and descendants) from CALL_LIGHT_THEME_CSS and styles optgroup options', async () => {
     const baseUtilities = '.text-white{color:#fff}.text-white\\/70{color:rgba(255,255,255,0.7)}.text-white\\/28{color:rgba(255,255,255,0.28)}';
 
     await act(async () => {
@@ -552,11 +551,6 @@ describe('theme contrast & style inheritance boundaries', () => {
           'div',
           { className: 'sully-call-light text-white' },
           React.createElement('style', null, `${baseUtilities}\n${CALL_LIGHT_THEME_CSS}`),
-          React.createElement(CallUpdateAnnouncement, {
-            accentColor: '#c084fc',
-            onDismiss: vi.fn(),
-            onOpenSettings: vi.fn(),
-          }),
           React.createElement(VRoidBetaWarning, {
             fileName: 'avatar.vrm',
             onCancel: vi.fn(),
@@ -566,13 +560,12 @@ describe('theme contrast & style inheritance boundaries', () => {
       );
     });
 
-    const spotlightBubble = host.querySelector('[data-testid="call-settings-spotlight"] .text-white\\/70') as HTMLElement;
-    expect(spotlightBubble).not.toBeNull();
-    expect(getComputedStyle(spotlightBubble).color).toBe('rgba(255, 255, 255, 0.7)');
-
     const vroidDialog = host.querySelector('[aria-labelledby="vroid-beta-title"]') as HTMLElement;
     expect(vroidDialog).not.toBeNull();
     expect(getComputedStyle(vroidDialog).color).toBe('rgb(255, 255, 255)');
+    const vroidBody = vroidDialog.querySelector('.text-white\\/70') as HTMLElement;
+    expect(vroidBody).not.toBeNull();
+    expect(getComputedStyle(vroidBody).color).toBe('rgba(255, 255, 255, 0.7)');
 
     const config: Live2DAvatarConfig = {
       format: 'live2d',

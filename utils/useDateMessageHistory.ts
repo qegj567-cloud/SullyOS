@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type SetStateAction } from 'react';
 import type { Message } from '../types';
+import { sortMessagesChronologically } from './dateHistory';
 import { DB } from './db';
 
 export const DATE_MESSAGE_PAGE_SIZE = 50;
 const merge = (older: Message[], newer: Message[]) =>
-    [...new Map([...older, ...newer].map(row => [row.id, row])).values()].sort((a, b) => a.id - b.id);
+    sortMessagesChronologically([...new Map([...older, ...newer].map(row => [row.id, row])).values()]);
 
-/** UI history only: encounters and model context limits do not hide saved records. */
+/** UI history only: encounters and model context limits do not hide saved records. Paged by id, shown in time order. */
 export function useDateMessageHistory(charId: string | undefined, encounterId: string, active: boolean) {
     const key = active && charId ? `${charId}:${encounterId}` : '';
     const currentKey = useRef(key);
@@ -49,7 +50,7 @@ export function useDateMessageHistory(charId: string | undefined, encounterId: s
         if (!key || !charId || reachedEnd || olderBusy.current) return;
         if (!rows.current.length) { await refresh(); return; }
         olderBusy.current = true; setLoading(true); setError('');
-        const epoch = generation.current, beforeId = rows.current[0].id;
+        const epoch = generation.current, beforeId = Math.min(...rows.current.map(row => row.id));
         try {
             const page = await DB.getRecentMessagesByCharIdAndSource(charId, 'date', DATE_MESSAGE_PAGE_SIZE + 1, beforeId);
             if (currentKey.current !== key || generation.current !== epoch) return;

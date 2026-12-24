@@ -10,28 +10,30 @@
 import { DB } from '../../db';
 import { flushLocalDocuments } from '../../localDocuments';
 import { validateDreamResponse } from '../../dreamScript';
-import { dreamSimStore, type DreamCloudPending } from '../../dreamSimStore';
+import type { DreamCloudPending } from '../../dreamSimStore';
+import { openNoticeTarget } from '../../openNotice';
 import { writeCloudGenPending } from '../pending';
+import { claimCloudGenSave } from '../registry';
 import type { CloudGenLander } from '../types';
 
 export const lander: CloudGenLander = {
-  async land(response, record, info) {
-    const charId = record?.charId ?? info.charId;
+  async land(response, record) {
+    const { charId, jobId } = record;
     const char = await DB.getCharacter(charId);
     if (!char) return 'discarded';
     let pending: DreamCloudPending;
     try {
-      pending = { jobId: info.jobId, charName: char.name, script: validateDreamResponse(response) };
+      pending = { jobId, charName: char.name, script: validateDreamResponse(response) };
     } catch (error) {
       return { failed: { code: 'invalid-output', message: error instanceof Error ? error.message : String(error) } };
     }
+    if (!claimCloudGenSave(jobId)) return 'discarded';
     // 写不进去会抛出：结果不销账，下次上线再落
     writeCloudGenPending('dream', charId, pending);
     await flushLocalDocuments();
     return 'landed';
   },
-  // 只登记深链；打开小屋由调用方负责（梦境胶囊点按时会 openApp(Room)）
-  open(record) {
-    dreamSimStore.requestOpen(record.charId);
+  open(record, openApp) {
+    openNoticeTarget({ kind: 'dream', charId: record.charId }, openApp);
   },
 };

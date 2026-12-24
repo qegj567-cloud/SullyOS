@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DateState } from '../types';
 import { buildDateCloudScene, DATE_CLOUD_SCENE_MAX_CHARS, dropDateCloudScene, findRestorableDate, hasDateCloudScene } from './dateCloudScene';
-import { getCloudGenJobById, putCloudGenJob } from './cloudGen/registry';
+import { CLOUD_GEN_LOST, dismissCloudGenJob, getCloudGenJobById, markCloudGenJobFailed, putCloudGenJob, updateCloudGenJob } from './cloudGen/registry';
 import type { CloudGenJobRecord } from './cloudGen/types';
 
 const state: DateState = {
@@ -60,9 +60,22 @@ describe('还原', () => {
         put({ charId: 'gone', jobId: 'gone' });
         expect(findRestorableDate(characters)).toBeNull();
         put({ charId: 'b', jobId: 'old', submittedAt: Date.now() - 25 * 60 * 60_000 });
+        expect(getCloudGenJobById('old')?.status).toBe('running'); // 登记还留着，等晚到的回复
         expect(findRestorableDate(characters)).toBeNull();
+        expect(hasDateCloudScene('old')).toBe(false);
         put();
         expect(findRestorableDate(characters)?.charId).toBe('a');
+    });
+
+    it('判丢的失败原因看过之后不再还原；晚到的回复落了地，又能回去看', () => {
+        put();
+        markCloudGenJobFailed('j', CLOUD_GEN_LOST);
+        expect(findRestorableDate(characters)?.restoredJobId).toBe('j');
+        dismissCloudGenJob('j');
+        expect(findRestorableDate(characters)).toBeNull();
+        expect(hasDateCloudScene('j')).toBe(false);
+        updateCloudGenJob('j', { status: 'landed', settledAt: Date.now(), error: undefined, seen: undefined });
+        expect(findRestorableDate(characters)?.restoredJobId).toBe('j');
     });
 
     it('几个角色都有时取最近交出的那场', () => {

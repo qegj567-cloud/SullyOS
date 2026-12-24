@@ -368,7 +368,7 @@ const FAQApp: React.FC = () => {
             {/* Tab switcher (hidden when viewing a specific changelog) */}
             {!activeChangelog && (
                 // 横屏时叠进标题行右侧，省出一行；41px 是标题行的高度
-                <div className="sully-side-bleed shrink-0 bg-white/60 backdrop-blur-md border-b border-slate-200/60 px-4 py-2 short:relative short:z-20 short:-mt-[41px] short:flex short:h-[41px] short:items-center short:justify-end short:bg-transparent short:backdrop-blur-none short:pointer-events-none short-kb:!hidden">
+                <div className="sully-side-bleed shrink-0 bg-white/60 backdrop-blur-md border-b border-slate-200/60 px-4 py-2 short:relative short:z-20 short:-mt-[41px] short:flex short:h-[41px] short:items-center short:justify-end short:bg-transparent short:backdrop-blur-none short:pointer-events-none short-kb:hidden">
                     <div className="short:pointer-events-auto inline-flex bg-slate-100 rounded-full p-1 gap-1">
                         <button
                             onClick={() => { setTab('faq'); trackEvent('切换常见问题标签页', { tab: 'faq' }); }}

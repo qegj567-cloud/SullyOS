@@ -30,7 +30,6 @@ vi.mock('./amsg2CharCleanup', () => ({
   disableScheduleCharPurge: (instantLive: boolean) => ({
     clientState: !instantLive,
     credPurposes: instantLive ? ['chat'] : ['chat', 'instant', 'emotion'],
-    inFlightPlateJob: false,
   }),
   purgeCharCloudState: mocks.purgeCharCloudState,
 }));

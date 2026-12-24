@@ -1,5 +1,6 @@
 import type { EmbeddingConfig } from './types';
 import { DB } from '../db';
+import { CLOUD_WAIT_LABEL } from './cloudWork';
 import { processNewMessagesWithAutoArchive } from './autoArchive';
 import { getMemoryPalaceHighWaterMark, getMemoryPalaceUnprocessedBufferCount, type LightLLMConfig, type PipelineResult } from './pipeline';
 
@@ -32,7 +33,8 @@ export async function syncHistoryToMemory(
         embedding: EmbeddingConfig;
         llm: LightLLMConfig;
         userName: string;
-        onRound?: (round: number, remaining: number) => void;
+        /** waiting：这一轮正在等云端那份自动提取的结果 */
+        onRound?: (round: number, remaining: number, waiting: boolean) => void;
         signal?: AbortSignal;
     },
 ): Promise<HistorySyncResult> {
@@ -43,23 +45,27 @@ export async function syncHistoryToMemory(
         const remaining = await getMemoryPalaceUnprocessedBufferCount(charId);
         if (remaining < MIN_REMAINING) break;
         if (!(await DB.getCharacter(charId))?.autoArchiveEnabled) return { status: 'stopped', processed };
-        onRound?.(round, remaining);
+        const report = (waiting: boolean) => onRound?.(round, remaining, waiting);
+        report(false);
 
         const before = getMemoryPalaceHighWaterMark(charId);
         let result: PipelineResult | null;
         let thrown: unknown;
         try {
-            result = await processNewMessagesWithAutoArchive([], charId, charName, embedding, llm, userName, true, undefined, { signal, onError: error => { thrown = error; } });
+            result = await processNewMessagesWithAutoArchive([], charId, charName, embedding, llm, userName, true, stage => report(stage === CLOUD_WAIT_LABEL), { signal, onError: error => { thrown = error; } });
         } catch (error) {
             if (signal?.aborted) return { status: 'cancelled', processed };
             throw error;
         }
         if (result?.skipReason === 'lock') return { status: 'busy', processed };
         if (result?.skipReason) return { status: processed ? 'done' : 'insufficient', processed };
-        if (getMemoryPalaceHighWaterMark(charId) <= before) {
+        // 先用了云端那份的，水位线已经被它推进过，要看其余的有没有做成
+        const cloud = result?.cloudPart;
+        if (cloud ? cloud.restFailed : getMemoryPalaceHighWaterMark(charId) <= before) {
+            processed += cloud?.processedMessages ?? 0;
             const failed = result?.batches.find(batch => !batch.ok);
             const reason = failed?.error
-                || (result ? '这段对话未提取到可保存的记忆。继续聊天后会自动再次整理。' : '记忆向量化或保存未完成。请检查 Embedding API。');
+                || (result?.batches.length ? '这段对话未提取到可保存的记忆。继续聊天后会自动再次整理。' : '记忆向量化或保存未完成。请检查 Embedding API。');
             return { status: 'failed', processed, reason, cause: failed?.cause ?? thrown ?? reason };
         }
         processed += result?.processedMessages || 0;

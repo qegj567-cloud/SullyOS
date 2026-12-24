@@ -34,6 +34,7 @@ import { safeFetchJson, extractContent, extractJson } from '../safeApi';
 import { isStillBusy } from '../requestFailure';
 import { throwIfAborted } from '../abortSignal';
 import { isOutputLimitReason, readFinishReason } from '../outputLimit';
+import { CLOUD_WAIT_LABEL, hasPendingResult } from './cloudWork';
 import { enforceSummaryLengthBudget } from './summaryLengthBudget';
 import { buildSARMemoryBoundaryInstruction } from '../messageFormat';
 import { hasSummaryReasoningLeak } from '../summaryReasoning';
@@ -423,7 +424,7 @@ async function compressEventBox(
     if (liveNodes.length === 0) return false;
     const oldSummaryContent = previousSummary?.content ?? null;
 
-    console.log(`🗜️ [Compression] 开始压缩 ${box.id} "${box.name}"（${liveNodes.length} 条活节点，第 ${box.compressionCount + 1} 次压缩）`);
+    console.log(`🗜️ [Compression] 开始压缩 ${box.id}（${liveNodes.length} 条活节点，第 ${box.compressionCount + 1} 次压缩）`);
 
     // 3. LLM 整合
     // 分步维护是用户点的，请求失败的原因要在弹窗里说明；后台自动压缩照旧自己记日志
@@ -433,7 +434,7 @@ async function compressEventBox(
     if (requestError) throw requestError;
     if (!result && llmConfig.signal?.aborted) return false;
     if (!result) {
-        console.error(`🗜️ [Compression] ${box.id} "${box.name}" LLM 失败，跳过本次压缩 — 活节点 ${liveNodes.length} 条仍未归档，summary 未生成/未向量化`);
+        console.error(`🗜️ [Compression] ${box.id} LLM 失败，跳过本次压缩 — 活节点 ${liveNodes.length} 条仍未归档，summary 未生成/未向量化`);
         return false;
     }
 
@@ -573,11 +574,9 @@ function createSummaryNode(box: EventBox, result: CompressionLLMResult, now: num
     };
 }
 
-/** 手动在本机整合之前：云端正有压缩在跑或排队时，把这个盒子的撤掉。 */
-async function cancelInCloud(box: EventBox): Promise<void> {
-    if (!readCloudGenPending('memory-compress', box.charId) && !getCloudGenJob(box.charId, 'memory-compress')) return;
-    (await import('./compressionCloud')).cancelCloudCompression(box);
-}
+/** 这个角色在云端有没有压缩要了结。没有的就不加载 compressionCloud。 */
+const hasCloudCompression = (charId: string): boolean => !!getCloudGenJob(charId, 'memory-compress')
+    || hasPendingResult('memory-compress', charId) || !!readCloudGenPending('memory-compress-queue', charId);
 
 export interface RegenerateEventBoxSummaryResult {
     box: EventBox;
@@ -592,7 +591,8 @@ export interface RegenerateEventBoxSummaryResult {
  * - 原料始终是 archived + live 的全部成员，不使用旧 summary，避免坏总结自我复制；
  * - 成功后归档本次参与的原始节点，新增归档记一次压缩，达到阈值封盒；
  * - 新总结必须先成功生成 Embedding，才会覆盖旧 summary 节点；
- * - 已封盒同样允许执行。
+ * - 已封盒同样允许执行；
+ * - 云端正有这个盒子的自动压缩时，先等它落库再开始：同时改一个盒子，后落库的那份会作废。
  */
 export async function regenerateEventBoxSummary(
     boxId: string,
@@ -601,9 +601,14 @@ export async function regenerateEventBoxSummary(
     charName: string,
     userName?: string,
     remoteVectorConfig?: RemoteVectorConfig,
+    onProgress?: (stage: string) => void,
 ): Promise<RegenerateEventBoxSummaryResult> {
     const box = await EventBoxDB.getById(boxId);
-    if (box) await cancelInCloud(box);
+    if (box && hasCloudCompression(box.charId)) {
+        const { takeCloudCompression } = await import('./compressionCloud');
+        await takeCloudCompression(box, { signal: llmConfig.signal, onWait: () => onProgress?.(CLOUD_WAIT_LABEL) });
+        onProgress?.('正在重新整合回忆');
+    }
     return withEventBoxCompressionLock(boxId, () => regenerateEventBoxSummaryUnlocked(
         boxId, llmConfig, embeddingConfig, charName, userName, remoteVectorConfig,
     ));
@@ -771,7 +776,8 @@ export async function maybeCompressEventBoxes(
     charName: string,
     userName?: string,
     /**
-     * automatic：日常自动整理，允许交给云端代跑（compressionCloud.ts）；手动的等着当场看结果，一律在本机。
+     * automatic：日常自动整理，允许交给云端代跑（compressionCloud.ts）；手动的等着当场看结果，在本机压，
+     * 只有云端正好有这个盒子的一份时排到它后面。
      * cloud: false 是自动整理里已经试过、没交上云端的那种，压缩本身在本机跑。
      */
     { automatic = false, cloud = automatic }: { automatic?: boolean; cloud?: boolean } = {},
@@ -798,7 +804,10 @@ export async function maybeCompressEventBoxes(
                 const handed = await inCloud?.compressBoxInCloud(touched, llmConfig, charName, userName);
                 cloudJobId ??= handed?.jobId;
                 if (handed && handed.route !== 'local') { skipped++; continue; }
-            } else if (!automatic) await cancelInCloud(touched);
+            } else if (!automatic && hasCloudCompression(touched.charId)) {
+                const { queueBehindCloud } = await import('./compressionCloud');
+                if (await queueBehindCloud(touched, charName, userName)) { skipped++; continue; }
+            }
             const ok = await withEventBoxCompressionLock(id, async () => {
                 const box = await EventBoxDB.getById(id);
                 if (!box || box.liveMemoryIds.length < EVENT_BOX_COMPRESSION_THRESHOLD) return false;

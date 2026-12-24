@@ -1,5 +1,6 @@
 import type { CharacterProfile, Message } from '../types';
 import { DB } from './db';
+import { sortMessagesChronologically } from './dateHistory';
 import { getReplacedReplyIds } from './chatReplyReplacement';
 import { getReliableMemoryPalaceHighWaterMark } from './memoryPalace/highWaterMark';
 
@@ -199,6 +200,13 @@ export const loadCharacterContextMessages = async (
     if (!char) return [];
     return (await loadCharacterContextRange(char)).messages;
 };
+
+/**
+ * 和这个角色最近一次往来的时间，没有返回 undefined。includeProcessed：已经归档进记忆宫殿的也算。
+ * 按时间取，不按编号：见面的云端回复晚到时编号最大，时间却在它自己那一轮；晚到的不会超过几条，多读几条再比。
+ */
+export const readLastMessageAt = async (charId: string, includeProcessed = false): Promise<number | undefined> =>
+    sortMessagesChronologically(await DB.getRecentMessagesByCharId(charId, 20, includeProcessed)).at(-1)?.timestamp;
 
 /** 浏览界面只判断可见性，不加载聊天正文；沿用同一断点失效与范围规则。 */
 export const loadCharacterContextMessageIds = async (char: CharacterProfile, candidates: Pick<Message, 'id'>[]): Promise<Set<number>> => {

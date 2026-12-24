@@ -25,6 +25,7 @@ import {
   splitAwaySegments,
 } from './awayMessageCore';
 import { loadCharacterContextRange } from './chatContextRange';
+import { sortMessagesChronologically } from './dateHistory';
 import { ChatPrompts } from './chatPrompts';
 import { applyAssistantPostProcessing, hasSecondPassTag } from './applyAssistantPostProcessing';
 import { resolveDialogueApi } from './characterApi';
@@ -162,6 +163,9 @@ export const syncCloudAwayTask = async (deps: {
   }
 };
 
+/** 最近的消息（含已归档），按时间升序：见面的云端回复晚到时编号最大，按编号读会把它当成最后一次互动。 */
+const readRecentByTime = async (charId: string) => sortMessagesChronologically(await DB.getRecentMessagesByCharId(charId, 50, true));
+
 /**
  * 见面与通话轮次落库后维护云端离开后消息：从最近消息（含已归档）取最后一次在场互动时刻，
  * 按它新建或改期云端任务。距离已有排期不到 AWAY_RENEW_SLACK_MS（10 分钟）时不发请求。
@@ -173,7 +177,7 @@ export const syncCloudAwayTaskFromRecent = async (
   if (!char.awayMessage?.enabled || cloudInFlight.has(char.id)) return;
   if ((cloudCooldownUntil.get(char.id) ?? 0) > Date.now()) return;
   if (!await isAwayCloudRoute(char) || !char.activeMsg2Config) return;
-  const recent = await DB.getRecentMessagesByCharId(char.id, 50, true);
+  const recent = await readRecentByTime(char.id);
   const lastAnchorAt = getLastAwayAnchorAt(recent);
   if (lastAnchorAt == null) return;
   await syncCloudAwayTask({ ...deps, lastUserAt: lastAnchorAt });
@@ -250,7 +254,7 @@ export const runLocalAwayMessages = async (deps: LocalAwayDeps): Promise<void> =
 const generateLocalAwayMessages = async (char: CharacterProfile, deps: LocalAwayDeps, signal: AbortSignal): Promise<void> => {
   const delayMs = resolveAwayDelayMinutes(char) * 60_000;
   const now = Date.now();
-  const recent = await DB.getRecentMessagesByCharId(char.id, 50, true);
+  const recent = await readRecentByTime(char.id);
   signal.throwIfAborted();
   const lastUserAt = findAwayGapStart(recent, delayMs, now);
   if (lastUserAt == null) return;
@@ -290,7 +294,7 @@ const generateLocalAwayMessages = async (char: CharacterProfile, deps: LocalAway
     place: text => splitAwaySegments(text, slots.length).map((segment, i) => ({ text: segment, at: slots[i] })),
     // 生成期间对方回来说了话：这段离开已经结束，补的消息作废。
     stillWanted: async () => {
-      const recent = await DB.getRecentMessagesByCharId(char.id, 50, true);
+      const recent = await readRecentByTime(char.id);
       return !signal.aborted && !deps.isBusyWith(char.id) && !isCompanionPresent(char.id)
         && findAwayGapStart(recent, delayMs, Date.now()) === lastUserAt;
     },

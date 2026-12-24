@@ -161,7 +161,7 @@ ${buildGroupRulesBlock(groupName, memberNames, userLabel)}
         const parsed = safeParseJsonArray(reply);
 
         if (parsed.length === 0 && reply.trim().length > 0) {
-            console.warn(`🏰 [GroupExtraction] LLM 返回了内容但 JSON 解析为空数组${describeOutputLimit(data)}。原始回复前200字: ${reply.slice(0, 200)}`);
+            console.warn(`🏰 [GroupExtraction] LLM 返回了内容但 JSON 解析为空数组${describeOutputLimit(data)}，回复 ${reply.length} 字`);
         }
 
         const msgTimestamps = messages.map(m => m.timestamp).filter(t => t > 0);

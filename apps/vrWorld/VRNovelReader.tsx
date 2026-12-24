@@ -370,7 +370,7 @@ export const VRNovelReader: React.FC<{
             )}
             {editingAnnotation && (
                 <div
-                    className="fixed inset-0 z-[330] flex items-center justify-center bg-black/60 p-5 short-kb:!p-2 backdrop-blur-sm"
+                    className="fixed inset-0 z-[330] flex items-center justify-center bg-black/60 p-5 short-kb:p-2 backdrop-blur-sm"
                     role="dialog"
                     aria-modal="true"
                     aria-label="编辑批注"

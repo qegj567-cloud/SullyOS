@@ -13,9 +13,17 @@ export class MeetingGeneration extends GenerationTurn {
         if (retryKey) bindLlmRetryNotice(this.signal, retryKey);
     }
 
+    /** 这一轮是不是已经交给云端。由 dateCloudGen.ts 设上；剧场和本机生成的一直是否。 */
+    handedOver: () => boolean = () => false;
+    /** 中断的原因是离开这一场，不是停止。 */
+    left = false;
+
+    /** 离开时已经交给云端的照样跑完、存进见面记录，结局由落地函数记，这里不记「退出」。 */
     stop = (reason: '停止' | '退出'): boolean => {
+        this.left = reason === '退出';
+        const keepsRunning = this.left && this.handedOver();
         if (!this.abort()) return false;
-        trackDateGeneration(this.purpose, reason);
+        if (!keepsRunning) trackDateGeneration(this.purpose, reason);
         return true;
     };
 

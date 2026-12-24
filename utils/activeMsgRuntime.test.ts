@@ -3323,13 +3323,13 @@ describe('上线补收不看有没有在等回复（走真库）', () => {
       expect(list).not.toHaveBeenCalled();
     }, 20000);
 
-    it('等待期间关了总开关：不拉账本，在飞的当场收成失败，界面不会一直转', async () => {
+    it.each(['check-phone', 'memory-plate'] as const)('等待期间关了总开关（%s）：不拉账本，在飞的当场收成失败、撤掉云端那份，界面不会一直转', async (purpose) => {
       await ActiveMsgStore.saveGlobalConfig({ enabled: false });
       try {
         const list = vi.spyOn(ActiveMsgClient, 'listOutboxEntries').mockResolvedValue([]);
         const cancel = vi.spyOn(ActiveMsgClient, 'cancelTask').mockResolvedValue({ uuid: 'x', alreadyGone: false });
         vi.spyOn(ActiveMsgClient, 'clearClientStateValue').mockResolvedValue(undefined);
-        const job = cloudGenJob(Date.now(), 'check-phone'); // 刚交出去的也算，不等下一次拉账本的时间
+        const job = cloudGenJob(Date.now(), purpose); // 刚交出去的也算，不等下一次拉账本的时间
         putCloudGenJob(job);
         await expect(sweepCloudGenOutbox()).resolves.toBe(false);
         expect(getCloudGenJobById(job.jobId)).toMatchObject({ status: 'failed', error: { code: 'amsg2-off' } });
@@ -3338,6 +3338,21 @@ describe('上线补收不看有没有在等回复（走真库）', () => {
       } finally {
         await ActiveMsgStore.saveGlobalConfig({ enabled: true });
       }
+    }, 20000);
+
+    it('第三方推送每分钟都在前一步拉过账本：照样每分钟去问一次任务状态', async () => {
+      await ActiveMsgStore.saveGlobalConfig({ workerUrl: WORKER_URL, pushMode: 'third-party' });
+      vi.spyOn(ActiveMsgClient, 'listOutboxEntries').mockResolvedValue([]);
+      const status = vi.spyOn(ActiveMsgClient, 'getRemoteTaskStatus').mockResolvedValue({ state: 'pending' } as any);
+      const t0 = Date.now();
+      putCloudGenJob(cloudGenJob(t0 - CLOUD_GEN_STALE_MS - 60_000, 'memory-extract'));
+      await expect(sweepThirdPartyOutbox(t0)).resolves.toBe(true);
+      await expect(sweepCloudGenOutbox(t0)).resolves.toBe(false);
+      await expect(sweepCloudGenOutbox(t0 + 3_000)).resolves.toBe(false);
+      expect(status).toHaveBeenCalledTimes(1);
+      await expect(sweepThirdPartyOutbox(t0 + CLOUD_GEN_FOREGROUND_DRAIN_INTERVAL_MS + 100)).resolves.toBe(true);
+      await sweepCloudGenOutbox(t0 + CLOUD_GEN_FOREGROUND_DRAIN_INTERVAL_MS + 100);
+      expect(status).toHaveBeenCalledTimes(2);
     }, 20000);
 
     it('超过 20 分钟的，拉完账本再点名', async () => {

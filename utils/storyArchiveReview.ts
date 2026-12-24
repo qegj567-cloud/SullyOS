@@ -3,7 +3,7 @@ import { DB, openDB } from './db';
 import { crc32 } from './crc32';
 import { makeStoryTheaterId, selectStoryArchiveBatch, storyTheaterThreadId } from './storyTheater';
 import { acquireArchiveLock, generateStoryArchiveSummary, resolveTheaterEntryCharMeta } from './storyTheaterArchive';
-import { runMemoryTransaction, txRequest, vecForStorage } from './memoryPalace/db';
+import { runMemoryTransaction, txRequest, vecForStorage, withAddedAt } from './memoryPalace/db';
 import type { EmbeddingConfig, MemoryNode, MemoryVector, RemoteVectorConfig } from './memoryPalace/types';
 import { vectorizeAndStore } from './memoryPalace/vectorStore';
 import { notifyStoryVectorsSaved, storyVectorReviewContent } from './storyTheaterVectorMemory';
@@ -181,7 +181,7 @@ export function confirmStoryArchiveReview(entryId: string, draftId: string, revi
                 tx.objectStore('messages').put({ ...row, metadata: { ...row.metadata, theaterArchived: true, theaterArchiveStrategy: draft.strategy } });
             }
             for (const { node, vector } of vectors) {
-                tx.objectStore('memory_nodes').add(node);
+                tx.objectStore('memory_nodes').add(withAddedAt(node));
                 tx.objectStore('memory_vectors').add({ ...vector, vector: vecForStorage(vector.vector) });
             }
             return { ...fresh, pendingArchiveReview: undefined, archives: [...fresh.archives, {

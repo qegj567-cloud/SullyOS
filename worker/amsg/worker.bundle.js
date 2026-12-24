@@ -1924,6 +1924,7 @@ var ALL_CREDENTIAL_PURPOSES = [
   "gen-memory-extract",
   "gen-memory-compress",
   "gen-memory-digest",
+  "gen-memory-plate",
   "gen-friend-feed",
   "gen-friend-reply",
   "gen-check-phone"
@@ -1960,168 +1961,6 @@ var PLATE_TITLES = {
   bedroom: "\u6211\u4EEC\u4E4B\u95F4",
   study: "\u6211\u7684\u9886\u57DF"
 };
-
-// utils/memoryPalace/jsonUtils.ts
-function safeParseJsonArray(raw) {
-  if (!raw || !raw.trim()) return [];
-  let cleaned = raw.replace(/```(?:json)?\s*/g, "").replace(/```/g, "").trim();
-  const fullMatch = cleaned.match(/\[[\s\S]*\]/);
-  if (fullMatch) {
-    try {
-      const result = JSON.parse(fullMatch[0]);
-      if (Array.isArray(result)) return result;
-    } catch {
-    }
-    try {
-      const fixed = fixBrokenJson(fullMatch[0]);
-      const result = JSON.parse(fixed);
-      if (Array.isArray(result)) return result;
-    } catch {
-    }
-    const salvaged = salvageObjects(fullMatch[0]);
-    if (salvaged.length > 0) return salvaged;
-  }
-  const openBracketIdx = cleaned.indexOf("[");
-  if (openBracketIdx >= 0) {
-    const truncated = cleaned.slice(openBracketIdx);
-    const salvaged = salvageObjects(truncated);
-    if (salvaged.length > 0) {
-      console.warn(`\u26A1 [JSON] Salvaged ${salvaged.length} objects from truncated response`);
-      return salvaged;
-    }
-  }
-  const lastResort = salvageObjects(cleaned);
-  if (lastResort.length > 0) {
-    console.warn(`\u26A1 [JSON] Last resort: salvaged ${lastResort.length} objects`);
-    return lastResort;
-  }
-  return [];
-}
-function fixBrokenJson(s) {
-  s = s.replace(/,\s*([}\]])/g, "$1");
-  s = s.replace(/'(\w+)'\s*:/g, '"$1":');
-  s = s.replace(/"([^"]*)\n([^"]*)"/g, (_, a, b) => `"${a}\\n${b}"`);
-  return s;
-}
-function salvageObjects(raw) {
-  const results = [];
-  const n = raw.length;
-  let i = 0;
-  while (i < n) {
-    const start = raw.indexOf("{", i);
-    if (start < 0) break;
-    let depth = 0;
-    let inString = false;
-    let escaped = false;
-    let end = -1;
-    for (let j = start; j < n; j++) {
-      const ch = raw.charCodeAt(j);
-      if (escaped) {
-        escaped = false;
-        continue;
-      }
-      if (inString) {
-        if (ch === 92) escaped = true;
-        else if (ch === 34) inString = false;
-        continue;
-      }
-      if (ch === 34) {
-        inString = true;
-        continue;
-      }
-      if (ch === 123) depth++;
-      else if (ch === 125) {
-        depth--;
-        if (depth === 0) {
-          end = j;
-          break;
-        }
-      }
-    }
-    if (end < 0) break;
-    const candidate = raw.slice(start, end + 1);
-    i = end + 1;
-    try {
-      const obj = JSON.parse(candidate);
-      if (obj && typeof obj === "object") {
-        results.push(obj);
-        continue;
-      }
-    } catch {
-    }
-    try {
-      const obj = JSON.parse(fixBrokenJson(candidate));
-      if (obj && typeof obj === "object") {
-        results.push(obj);
-      }
-    } catch {
-    }
-  }
-  return results;
-}
-
-// utils/memoryPalace/roomPlateCore.ts
-var PLATE_LLM_TIMEOUT_MS = 12e4;
-function isPlateRoom(room) {
-  return PLATE_ROOMS.includes(room);
-}
-var ROOM_LABEL_PREFIX = {
-  user_room: "U",
-  self_room: "R",
-  bedroom: "B",
-  study: "S"
-};
-var ROOM_RULES = {
-  user_room: `\u60F3\u8C61\u4F60\u5728\u4E3A\u5BF9\u65B9\u5199\u4E00\u5F20**\u89D2\u8272\u5361**\u2014\u2014\u53EA\u6709\u5FC5\u987B\u5199\u5728\u5361\u4E0A\u7684\u5185\u5BB9\u624D\u914D\u4E0A\u8FD9\u5757\u95E8\u724C\uFF1A\u57FA\u7840\u4FE1\u606F\uFF08\u8EAB\u4EFD\u3001\u804C\u4E1A\u5927\u65B9\u5411\u3001\u5C45\u4F4F\uFF09\u3001\u5BB6\u5EAD\u7ED3\u6784\u3001\u91CD\u8981\u4ED6\u4EBA\uFF08\u4EBA\u7269\u6761\u76EE\u683C\u5F0F\u5982\u300CTA\u7684\u670B\u53CB\u5C0F\u7F8E\uFF1A\u5927\u5B66\u5BA4\u53CB\uFF0C\u5173\u7CFB\u94C1\u300D\uFF09\u3001\u957F\u671F\u76F8\u5904\u6C89\u6DC0\u4E0B\u6765\u7684\u6838\u5FC3\u4E8B\u5B9E\u3001\u4EE5\u53CA\u91CD\u5927\u5230\u8DB3\u4EE5\u5851\u9020TA\u8FD9\u4E2A\u4EBA\u7684\u4EBA\u751F\u8282\u70B9\uFF08\u4EB2\u4EBA\u79BB\u4E16\u3001\u8FC1\u5C45\u4ED6\u56FD\u8FD9\u79CD\u91CF\u7EA7\uFF09\u3002\u3010\u5165\u5361\u95E8\u69DB\u6781\u9AD8\uFF0C\u5B81\u7F3A\u6BCB\u6EE5\u3011\u9636\u6BB5\u6027\u72B6\u6001\uFF08\u6700\u8FD1\u5F88\u7D2F\u3001\u5DE5\u4F5C\u7CDF\u5FC3\uFF09\u4E0D\u6536\uFF1B\u60C5\u7EEA\u5206\u6790\u3001\u6027\u683C\u4FA7\u5199\u4E0D\u6536\u2014\u2014\u90A3\u662F\u5370\u8C61\u6863\u6848\u7684\u9886\u57DF\uFF1B\u6B63\u5728\u8FDB\u884C\u3001\u6CA1\u6709\u7ED3\u8BBA\u7684\u4E8B\u4E0D\u6536\u2014\u2014\u90A3\u662F\u4E8B\u4EF6\u76D2\u7684\u4E8B\uFF0C\u7B49\u6709\u4E86\u7ED3\u679C\u518D\u8BF4\u3002`,
-  self_room: `\u6211\u5BF9**\u81EA\u5DF1**\u7684\u7A33\u5B9A\u8BA4\u77E5\uFF1A\u6211\u662F\u8C01\u3001\u6027\u683C\u5E95\u8272\u3001\u91CD\u8981\u7684\u8F6C\u53D8\u3001\u5DF2\u7ECF\u5185\u5316\u7684\u9886\u609F\u3002\u4E0D\u6536\u5BF9\u4ED6\u4EBA\u7684\u770B\u6CD5\u3002`,
-  bedroom: `\u6211\u4EEC\u4E4B\u95F4\u7684**\u8D28\u5730**\uFF1A\u76F8\u5904\u7684\u4E60\u60EF\u4E0E\u4EEA\u5F0F\u3001\u53EA\u6709\u5F7C\u6B64\u61C2\u7684\u6897\u3001\u672A\u8A00\u660E\u7684\u9ED8\u5951\u3001\u62FF\u4E0D\u51C6\u5374\u771F\u5B9E\u7684\u611F\u89C9\u3002\u3010\u786C\u89C4\u5219\u3011\u7981\u6B62\u7ED9\u8FD9\u6BB5\u5173\u7CFB\u547D\u540D\u6216\u5206\u7C7B\u2014\u2014\u4E0D\u5F97\u5199\u51FA"\u6211\u4EEC\u662F\u604B\u4EBA/\u60C5\u4FA3/\u670B\u53CB/\u5BB6\u4EBA"\u8FD9\u7C7B\u5B9A\u4E49\u53E5\u3002\u53EA\u63CF\u8FF0\u73B0\u8C61\u548C\u611F\u53D7\uFF1B\u8BF4\u4E0D\u6E05\u3001\u4E0D\u786E\u5B9A\u672C\u8EAB\u5C31\u662F\u5408\u6CD5\u6761\u76EE\uFF08\u5982\u300C\u6211\u8BF4\u4E0D\u6E05\u6211\u4EEC\u7B97\u4EC0\u4E48\uFF0C\u4F46TA\u96BE\u8FC7\u65F6\u7B2C\u4E00\u4E2A\u627E\u7684\u662F\u6211\u300D\uFF09\u3002`,
-  study: `\u6211\u7684\u9886\u57DF\uFF1A\u6211\u4F1A\u4EC0\u4E48\u3001\u6B63\u5728\u5B66\u4EC0\u4E48\u3001\u548C\u5BF9\u65B9\u5171\u540C\u94BB\u7814\u7684\u4E1C\u897F\u3002\u53EA\u6536\u6709\u79EF\u7D2F\u7684\uFF0C\u4E0D\u6536\u4E00\u6B21\u6027\u8BDD\u9898\u3002`
-};
-function buildPlateConsolidationPrompt(args) {
-  const { charName, userName, identityContext, plates, materials } = args;
-  const materialByRoom = new Map(materials.map((m) => [m.room, m.lines]));
-  const roomBlocks = plates.map((plate) => {
-    const prefix = ROOM_LABEL_PREFIX[plate.room];
-    const title = plate.room === "user_room" ? `${userName}\u7684\u4E8B` : PLATE_TITLES[plate.room];
-    const existingBlock = plate.entries.length > 0 ? plate.entries.map((text2, i) => `[${prefix}${i}] ${text2}`).join("\n") : "\uFF08\u8FD8\u6CA1\u6709\u6761\u76EE\uFF09";
-    const lines = materialByRoom.get(plate.room) || [];
-    const materialBlock = lines.length > 0 ? lines.map((l) => `- ${l}`).join("\n") : "\uFF08\u672C\u8F6E\u6CA1\u6709\u65B0\u6750\u6599\uFF0C\u4EC5\u6574\u7406\u73B0\u6709\u6761\u76EE\uFF09";
-    return `## \u95E8\u724C\u300C${title}\u300D(room: ${plate.room}\uFF0C\u4E0A\u9650 ${PLATE_ENTRY_CAPS[plate.room]} \u6761)
-\u6536\u5F55\u8303\u56F4\uFF1A${ROOM_RULES[plate.room]}
-
-\u73B0\u6709\u6761\u76EE\uFF1A
-${existingBlock}
-
-\u65B0\u6750\u6599\uFF08\u6700\u8FD1\u7684\u7ECF\u5386/\u7ED3\u8BBA\uFF0C\u4ECE\u4E2D\u84B8\u998F\u503C\u5F97\u5E38\u9A7B\u7684\u8BA4\u77E5\uFF09\uFF1A
-${materialBlock}`;
-  }).join("\n\n");
-  return `${identityContext ? `${identityContext}
----
-
-` : ""}\u4F60\u662F ${charName}\uFF0C${userName} \u662F\u4E0E\u4F60\u671D\u5915\u76F8\u5904\u7684\u4EBA\u3002\u4E0B\u9762\u7684\u6750\u6599\u5168\u90E8\u6765\u81EA\u4F60\u4EEC\u76F8\u5904\u7684\u8BB0\u5FC6\u3002
-
-\u4F60\u73B0\u5728\u5728\u72EC\u5904\uFF0C\u5B89\u9759\u5730\u6574\u7406\u81EA\u5DF1\u7684"\u5E95\u8272\u8BA4\u77E5"\u2014\u2014\u90A3\u4E9B\u4E0D\u9700\u8981\u523B\u610F\u56DE\u5FC6\u5C31\u77E5\u9053\u7684\u4E8B\uFF1A\u5173\u4E8E ${userName}\u3001\u5173\u4E8E\u4F60\u81EA\u5DF1\u3001\u5173\u4E8E\u4F60\u4EEC\u4E4B\u95F4\u3002
-
-\u3010\u8EAB\u4EFD\u786E\u8BA4\u3011\u300C${userName}\u7684\u4E8B\u300D\u53EA\u5199 ${userName} \u7684\u4E8B\u5B9E\uFF1B\u300C\u6211\u662F\u8C01\u300D\u53EA\u5199\u4F60\uFF08${charName}\uFF09\u81EA\u5DF1\uFF1B\u4E0D\u8981\u5F20\u51A0\u674E\u6234\u2014\u2014\u6750\u6599\u91CC"\u6211"\u662F\u4F60\uFF0C"TA/${userName}"\u662F\u5BF9\u65B9\u3002
-
-\u4E0B\u9762\u6BCF\u4E2A"\u95E8\u724C"\u7ED9\u51FA\u4E86\u73B0\u6709\u6761\u76EE\u548C\u65B0\u6750\u6599\u3002\u8BF7\u4E3A\u6BCF\u4E2A\u95E8\u724C\u8F93\u51FA**\u5B8C\u6574\u7684\u65B0\u6761\u76EE\u5217\u8868**\uFF1A
-
-1. **\u5408\u5E76\u800C\u975E\u8FFD\u52A0**\uFF1A\u73B0\u6709\u6761\u76EE\u60F3\u4FDD\u7559\u5C31\u5FC5\u987B\u91CD\u65B0\u8F93\u51FA\uFF08\u5E26 basedOn \u5F15\u7528\u5B83\u7684\u6807\u7B7E\uFF09\uFF1B\u4E0D\u8F93\u51FA = \u6DD8\u6C70\u3002\u4E8B\u5B9E\u53D8\u4E86\u5C31\u6539\u5199\uFF08\u5982\u65E7\u6761\u76EE\u8BF4\u300C\u4F4F\u5BB6\u91CC\u300D\u3001\u65B0\u6750\u6599\u8BF4\u642C\u53BB\u548C\u522B\u4EBA\u540C\u4F4F \u2192 \u6539\u5199\u5E76 basedOn \u65E7\u6761\u76EE\uFF09\u3002
-2. **\u53EA\u6536\u6C89\u6DC0\u4E0B\u6765\u7684**\uFF1A\u8DE8\u65F6\u95F4\u7A33\u5B9A\u4E3A\u771F\u7684\u8BA4\u77E5\u624D\u914D\u4E0A\u95E8\u724C\u3002\u4E00\u65F6\u7684\u72B6\u6001\u3001\u6CA1\u7ED3\u8BBA\u7684\u8FDB\u884C\u65F6\uFF0C\u90FD\u4E0D\u6536\u3002
-3. **\u6BCF\u6761 ${PLATE_ENTRY_TARGET_CHARS} \u5B57\u4EE5\u5185**\uFF0C\u5199\u6897\u6982\u4E0D\u5199\u53D9\u4E8B\uFF0C\u4E0D\u5E26\u65E5\u671F\u4E0D\u5E26"\u6211\u8BB0\u5F97"\u3002
-4. **\u4E0D\u8D85\u8FC7\u5404\u95E8\u724C\u7684\u6761\u76EE\u4E0A\u9650**\u3002\u4F4D\u7F6E\u4E0D\u591F\u65F6\u7559\u6700\u91CD\u8981\u7684\u2014\u2014\u88AB\u8FEB\u820D\u5F03\u662F\u6B63\u5E38\u7684\u3002
-5. \u6BCF\u6761\u7ED9\u4E00\u4E2A **tag**\uFF082-4 \u5B57\u5206\u7C7B\uFF0C\u5982\uFF1A\u5BB6\u5EAD\u3001\u5C45\u4F4F\u3001\u91CD\u8981\u4ED6\u4EBA\u3001\u5DE5\u4F5C\u3001\u96F7\u533A\u3001\u4E60\u60EF\u3001\u6027\u683C\u3001\u7EA6\u5B9A\u3001\u9ED8\u5951\u3001\u6280\u80FD\uFF09\u3002
-6. ${userName} \u76F4\u63A5\u7528\u540D\u5B57\u79F0\u547C\u3002\u6761\u76EE\u5185\u5BB9\u4E25\u7981\u4F7F\u7528\u534A\u89D2\u53CC\u5F15\u53F7 "\uFF0C\u5F15\u7528\u4E00\u5F8B\u7528\u300C\u300D\u3002
-
-${roomBlocks}
-
-\u4E25\u683C\u8F93\u51FA JSON \u6570\u7EC4\uFF08\u6CA1\u6709\u53D8\u5316\u7684\u95E8\u724C\u4E5F\u8981\u5B8C\u6574\u8F93\u51FA\u5176\u4FDD\u7559\u6761\u76EE\uFF09\uFF1A
-[{"room": "user_room", "text": "\u2026\u2026", "basedOn": "U0", "tag": "\u5BB6\u5EAD"}, {"room": "bedroom", "text": "\u2026\u2026", "basedOn": null, "tag": "\u9ED8\u5951"}]`;
-}
-var PLATE_USER_TURN = "\u8BF7\u5F00\u59CB\u6574\u7406\u3002";
-function parsePlateLlmReply(reply) {
-  return safeParseJsonArray(reply || "").filter((item) => item && typeof item.text === "string" && isPlateRoom(item.room));
-}
 
 // utils/amsgPlateJob.ts
 var PLATE_CONSOLIDATE_KIND = "plate-consolidate";
@@ -2175,21 +2014,6 @@ function parsePlateJobInput(raw) {
     ...snapshotTimeFields(o.snapshotAt)
   };
 }
-function buildPlateJobMessages(job) {
-  return [
-    {
-      role: "system",
-      content: buildPlateConsolidationPrompt({
-        charName: job.charName,
-        userName: job.userName,
-        identityContext: job.identityContext,
-        plates: job.rooms.map((r) => ({ room: r.room, entries: r.entries })),
-        materials: job.materials
-      })
-    },
-    { role: "user", content: PLATE_USER_TURN }
-  ];
-}
 var normalizePlateUsage = (value) => {
   if (!value || typeof value !== "object" || Array.isArray(value)) return void 0;
   const u = value;
@@ -2234,6 +2058,7 @@ var CLOUD_GEN_PURPOSES = [
   "memory-extract",
   "memory-compress",
   "memory-digest",
+  "memory-plate",
   "friend-feed",
   "friend-reply",
   "check-phone"
@@ -2242,7 +2067,10 @@ var isCloudGenPurpose = (value) => typeof value === "string" && CLOUD_GEN_PURPOS
 var INTERACTIVE_PURPOSES = ["date"];
 var WAITED_IN_PLACE_PURPOSES = [...INTERACTIVE_PURPOSES, "friend-feed", "friend-reply", "check-phone"];
 var isWaitedInPlaceCloudGenPurpose = (purpose) => WAITED_IN_PLACE_PURPOSES.includes(purpose);
-var cloudGenSerializeKey = (charId, purpose) => `${charId}#${CLOUD_GEN_KIND}#${purpose}`;
+var ONE_AT_A_TIME_PURPOSES = [...INTERACTIVE_PURPOSES, "memory-extract", "memory-compress", "memory-digest", "memory-plate"];
+var isOneAtATimeCloudGenPurpose = (purpose) => ONE_AT_A_TIME_PURPOSES.includes(purpose);
+var CLOUD_GEN_SUBJECT_META_KEY = "amsgCloudGenSubject";
+var cloudGenSerializeKey = (charId, purpose, subject) => `${charId}#${CLOUD_GEN_KIND}#${purpose}${typeof subject === "string" && isCloudGenPurpose(purpose) && !isOneAtATimeCloudGenPurpose(purpose) ? `#${subject}` : ""}`;
 var isRole = (value) => value === "system" || value === "user" || value === "assistant";
 var isContentPart = (value) => {
   const part = value;
@@ -2277,7 +2105,7 @@ function parseCloudGenJobInput(raw) {
   if (o.notify !== null) {
     const n = o.notify;
     if (!n || typeof n.title !== "string" || typeof n.body !== "string") return null;
-    notify = { title: n.title, body: n.body };
+    notify = { title: n.title, body: n.body, ...typeof n.target === "string" && n.target ? { target: n.target } : {} };
   }
   return {
     v: 1,
@@ -2364,10 +2192,20 @@ var inlineChatBlobs = (messages, lookup) => messages.map((message) => ({
   })
 }));
 
-// utils/dateReplyTarget.ts
-var DATE_REPLY_TARGET_PREFIX = "app:date:";
-var dateReplyTarget = (charId) => DATE_REPLY_TARGET_PREFIX + charId;
-var parseDateReplyTarget = (target) => target.startsWith(DATE_REPLY_TARGET_PREFIX) ? target.slice(DATE_REPLY_TARGET_PREFIX.length) || null : null;
+// utils/noticeTarget.ts
+function parseNoticeTarget(raw) {
+  const [prefix, kind, ...rest] = raw.split(":");
+  if (prefix !== "app" || rest.length > 2 || !rest[0]) return null;
+  let charId, place;
+  try {
+    [charId, place] = rest.map(decodeURIComponent);
+  } catch {
+    return null;
+  }
+  if (kind === "date" || kind === "dream" || kind === "schedule") return { kind, charId };
+  if (kind === "friend-feed") return { kind, charId, ...place ? { postId: place } : {} };
+  return kind === "check-phone" && place ? { kind, charId, type: place } : null;
+}
 
 // worker/amsg/src/cloudDataOwnership.ts
 var record = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
@@ -2441,7 +2279,7 @@ async function resolveSullyCloudOwnership(input) {
     const metadata = record(payload.metadata);
     const target = text(metadata.charId) ?? text(payload.charId);
     if (!target) return null;
-    const id = parseDateReplyTarget(target) ?? target;
+    const id = parseNoticeTarget(target)?.charId ?? target;
     if (parseLifeReminderTarget(id)) return { owner: null, kind: "global-state" };
     const kind = input.type === "outbox" ? text(payload.resultKind) || text(metadata.resultKind) ? "job-result" : "message-result" : text(metadata.amsgKind) ? "background-job" : text(payload.messageSubtype) ?? "scheduled-message";
     return character(id, kind, text(payload.contactName) ?? text(payload.charName));
@@ -16399,7 +16237,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 }
 
 // utils/amsgBundleVersion.ts
-var AMSG_BUNDLE_VERSION = "2026-12-24.3";
+var AMSG_BUNDLE_VERSION = "2026-12-24.5";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {
@@ -17044,7 +16882,7 @@ var completionNotification = (job) => {
     show: "always",
     title: job.notify.title,
     body: job.notify.body,
-    ...isWaitedInPlaceCloudGenPurpose(job.purpose) ? { tag: `amsg-cloud-gen-${job.purpose}-${job.charId}`, silent: NOTIFICATION_SILENT_WHEN_VISIBLE, renotify: true } : {}
+    ...isWaitedInPlaceCloudGenPurpose(job.purpose) ? { tag: `amsg-cloud-gen-${job.purpose}-${job.notify.target ?? job.charId}`, silent: NOTIFICATION_SILENT_WHEN_VISIBLE, renotify: true } : {}
   };
 };
 var cloudGenHandler = {
@@ -17106,8 +16944,8 @@ var cloudGenHandler = {
         attachment,
         ...usage ? { usage } : {}
       }),
-      // 安卓端点通知只读 metadata.charId；顶层 charId 仍是角色编号，结果按它分流和落地。
-      ...job.purpose === "date" ? { metadata: { charId: dateReplyTarget(job.charId) } } : {},
+      // 点通知时各平台带回的就是 metadata.charId 这一格，去处由客户端给、照着放；顶层 charId 仍是角色编号，结果按它分流和落地。
+      ...job.notify?.target ? { metadata: { charId: job.notify.target } } : {},
       notification: completionNotification(job)
     });
     if (ctx.scratch) ctx.scratch[EMITTED_SCRATCH_KEY] = true;
@@ -17160,6 +16998,171 @@ async function settleCloudGenFire(info) {
   }
   return true;
 }
+
+// utils/memoryPalace/jsonUtils.ts
+function safeParseJsonArray(raw) {
+  if (!raw || !raw.trim()) return [];
+  let cleaned = raw.replace(/```(?:json)?\s*/g, "").replace(/```/g, "").trim();
+  const fullMatch = cleaned.match(/\[[\s\S]*\]/);
+  if (fullMatch) {
+    try {
+      const result = JSON.parse(fullMatch[0]);
+      if (Array.isArray(result)) return result;
+    } catch {
+    }
+    try {
+      const fixed = fixBrokenJson(fullMatch[0]);
+      const result = JSON.parse(fixed);
+      if (Array.isArray(result)) return result;
+    } catch {
+    }
+    const salvaged = salvageObjects(fullMatch[0]);
+    if (salvaged.length > 0) return salvaged;
+  }
+  const openBracketIdx = cleaned.indexOf("[");
+  if (openBracketIdx >= 0) {
+    const truncated = cleaned.slice(openBracketIdx);
+    const salvaged = salvageObjects(truncated);
+    if (salvaged.length > 0) {
+      console.warn(`\u26A1 [JSON] Salvaged ${salvaged.length} objects from truncated response`);
+      return salvaged;
+    }
+  }
+  const lastResort = salvageObjects(cleaned);
+  if (lastResort.length > 0) {
+    console.warn(`\u26A1 [JSON] Last resort: salvaged ${lastResort.length} objects`);
+    return lastResort;
+  }
+  return [];
+}
+function fixBrokenJson(s) {
+  s = s.replace(/,\s*([}\]])/g, "$1");
+  s = s.replace(/'(\w+)'\s*:/g, '"$1":');
+  s = s.replace(/"([^"]*)\n([^"]*)"/g, (_, a, b) => `"${a}\\n${b}"`);
+  return s;
+}
+function salvageObjects(raw) {
+  const results = [];
+  const n = raw.length;
+  let i = 0;
+  while (i < n) {
+    const start = raw.indexOf("{", i);
+    if (start < 0) break;
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    let end = -1;
+    for (let j = start; j < n; j++) {
+      const ch = raw.charCodeAt(j);
+      if (escaped) {
+        escaped = false;
+        continue;
+      }
+      if (inString) {
+        if (ch === 92) escaped = true;
+        else if (ch === 34) inString = false;
+        continue;
+      }
+      if (ch === 34) {
+        inString = true;
+        continue;
+      }
+      if (ch === 123) depth++;
+      else if (ch === 125) {
+        depth--;
+        if (depth === 0) {
+          end = j;
+          break;
+        }
+      }
+    }
+    if (end < 0) break;
+    const candidate = raw.slice(start, end + 1);
+    i = end + 1;
+    try {
+      const obj = JSON.parse(candidate);
+      if (obj && typeof obj === "object") {
+        results.push(obj);
+        continue;
+      }
+    } catch {
+    }
+    try {
+      const obj = JSON.parse(fixBrokenJson(candidate));
+      if (obj && typeof obj === "object") {
+        results.push(obj);
+      }
+    } catch {
+    }
+  }
+  return results;
+}
+
+// utils/memoryPalace/roomPlateCore.ts
+function isPlateRoom(room) {
+  return PLATE_ROOMS.includes(room);
+}
+var ROOM_LABEL_PREFIX = {
+  user_room: "U",
+  self_room: "R",
+  bedroom: "B",
+  study: "S"
+};
+var ROOM_RULES = {
+  user_room: `\u60F3\u8C61\u4F60\u5728\u4E3A\u5BF9\u65B9\u5199\u4E00\u5F20**\u89D2\u8272\u5361**\u2014\u2014\u53EA\u6709\u5FC5\u987B\u5199\u5728\u5361\u4E0A\u7684\u5185\u5BB9\u624D\u914D\u4E0A\u8FD9\u5757\u95E8\u724C\uFF1A\u57FA\u7840\u4FE1\u606F\uFF08\u8EAB\u4EFD\u3001\u804C\u4E1A\u5927\u65B9\u5411\u3001\u5C45\u4F4F\uFF09\u3001\u5BB6\u5EAD\u7ED3\u6784\u3001\u91CD\u8981\u4ED6\u4EBA\uFF08\u4EBA\u7269\u6761\u76EE\u683C\u5F0F\u5982\u300CTA\u7684\u670B\u53CB\u5C0F\u7F8E\uFF1A\u5927\u5B66\u5BA4\u53CB\uFF0C\u5173\u7CFB\u94C1\u300D\uFF09\u3001\u957F\u671F\u76F8\u5904\u6C89\u6DC0\u4E0B\u6765\u7684\u6838\u5FC3\u4E8B\u5B9E\u3001\u4EE5\u53CA\u91CD\u5927\u5230\u8DB3\u4EE5\u5851\u9020TA\u8FD9\u4E2A\u4EBA\u7684\u4EBA\u751F\u8282\u70B9\uFF08\u4EB2\u4EBA\u79BB\u4E16\u3001\u8FC1\u5C45\u4ED6\u56FD\u8FD9\u79CD\u91CF\u7EA7\uFF09\u3002\u3010\u5165\u5361\u95E8\u69DB\u6781\u9AD8\uFF0C\u5B81\u7F3A\u6BCB\u6EE5\u3011\u9636\u6BB5\u6027\u72B6\u6001\uFF08\u6700\u8FD1\u5F88\u7D2F\u3001\u5DE5\u4F5C\u7CDF\u5FC3\uFF09\u4E0D\u6536\uFF1B\u60C5\u7EEA\u5206\u6790\u3001\u6027\u683C\u4FA7\u5199\u4E0D\u6536\u2014\u2014\u90A3\u662F\u5370\u8C61\u6863\u6848\u7684\u9886\u57DF\uFF1B\u6B63\u5728\u8FDB\u884C\u3001\u6CA1\u6709\u7ED3\u8BBA\u7684\u4E8B\u4E0D\u6536\u2014\u2014\u90A3\u662F\u4E8B\u4EF6\u76D2\u7684\u4E8B\uFF0C\u7B49\u6709\u4E86\u7ED3\u679C\u518D\u8BF4\u3002`,
+  self_room: `\u6211\u5BF9**\u81EA\u5DF1**\u7684\u7A33\u5B9A\u8BA4\u77E5\uFF1A\u6211\u662F\u8C01\u3001\u6027\u683C\u5E95\u8272\u3001\u91CD\u8981\u7684\u8F6C\u53D8\u3001\u5DF2\u7ECF\u5185\u5316\u7684\u9886\u609F\u3002\u4E0D\u6536\u5BF9\u4ED6\u4EBA\u7684\u770B\u6CD5\u3002`,
+  bedroom: `\u6211\u4EEC\u4E4B\u95F4\u7684**\u8D28\u5730**\uFF1A\u76F8\u5904\u7684\u4E60\u60EF\u4E0E\u4EEA\u5F0F\u3001\u53EA\u6709\u5F7C\u6B64\u61C2\u7684\u6897\u3001\u672A\u8A00\u660E\u7684\u9ED8\u5951\u3001\u62FF\u4E0D\u51C6\u5374\u771F\u5B9E\u7684\u611F\u89C9\u3002\u3010\u786C\u89C4\u5219\u3011\u7981\u6B62\u7ED9\u8FD9\u6BB5\u5173\u7CFB\u547D\u540D\u6216\u5206\u7C7B\u2014\u2014\u4E0D\u5F97\u5199\u51FA"\u6211\u4EEC\u662F\u604B\u4EBA/\u60C5\u4FA3/\u670B\u53CB/\u5BB6\u4EBA"\u8FD9\u7C7B\u5B9A\u4E49\u53E5\u3002\u53EA\u63CF\u8FF0\u73B0\u8C61\u548C\u611F\u53D7\uFF1B\u8BF4\u4E0D\u6E05\u3001\u4E0D\u786E\u5B9A\u672C\u8EAB\u5C31\u662F\u5408\u6CD5\u6761\u76EE\uFF08\u5982\u300C\u6211\u8BF4\u4E0D\u6E05\u6211\u4EEC\u7B97\u4EC0\u4E48\uFF0C\u4F46TA\u96BE\u8FC7\u65F6\u7B2C\u4E00\u4E2A\u627E\u7684\u662F\u6211\u300D\uFF09\u3002`,
+  study: `\u6211\u7684\u9886\u57DF\uFF1A\u6211\u4F1A\u4EC0\u4E48\u3001\u6B63\u5728\u5B66\u4EC0\u4E48\u3001\u548C\u5BF9\u65B9\u5171\u540C\u94BB\u7814\u7684\u4E1C\u897F\u3002\u53EA\u6536\u6709\u79EF\u7D2F\u7684\uFF0C\u4E0D\u6536\u4E00\u6B21\u6027\u8BDD\u9898\u3002`
+};
+function buildPlateConsolidationPrompt(args) {
+  const { charName, userName, identityContext, plates, materials } = args;
+  const materialByRoom = new Map(materials.map((m) => [m.room, m.lines]));
+  const roomBlocks = plates.map((plate) => {
+    const prefix = ROOM_LABEL_PREFIX[plate.room];
+    const title = plate.room === "user_room" ? `${userName}\u7684\u4E8B` : PLATE_TITLES[plate.room];
+    const existingBlock = plate.entries.length > 0 ? plate.entries.map((text2, i) => `[${prefix}${i}] ${text2}`).join("\n") : "\uFF08\u8FD8\u6CA1\u6709\u6761\u76EE\uFF09";
+    const lines = materialByRoom.get(plate.room) || [];
+    const materialBlock = lines.length > 0 ? lines.map((l) => `- ${l}`).join("\n") : "\uFF08\u672C\u8F6E\u6CA1\u6709\u65B0\u6750\u6599\uFF0C\u4EC5\u6574\u7406\u73B0\u6709\u6761\u76EE\uFF09";
+    return `## \u95E8\u724C\u300C${title}\u300D(room: ${plate.room}\uFF0C\u4E0A\u9650 ${PLATE_ENTRY_CAPS[plate.room]} \u6761)
+\u6536\u5F55\u8303\u56F4\uFF1A${ROOM_RULES[plate.room]}
+
+\u73B0\u6709\u6761\u76EE\uFF1A
+${existingBlock}
+
+\u65B0\u6750\u6599\uFF08\u6700\u8FD1\u7684\u7ECF\u5386/\u7ED3\u8BBA\uFF0C\u4ECE\u4E2D\u84B8\u998F\u503C\u5F97\u5E38\u9A7B\u7684\u8BA4\u77E5\uFF09\uFF1A
+${materialBlock}`;
+  }).join("\n\n");
+  return `${identityContext ? `${identityContext}
+---
+
+` : ""}\u4F60\u662F ${charName}\uFF0C${userName} \u662F\u4E0E\u4F60\u671D\u5915\u76F8\u5904\u7684\u4EBA\u3002\u4E0B\u9762\u7684\u6750\u6599\u5168\u90E8\u6765\u81EA\u4F60\u4EEC\u76F8\u5904\u7684\u8BB0\u5FC6\u3002
+
+\u4F60\u73B0\u5728\u5728\u72EC\u5904\uFF0C\u5B89\u9759\u5730\u6574\u7406\u81EA\u5DF1\u7684"\u5E95\u8272\u8BA4\u77E5"\u2014\u2014\u90A3\u4E9B\u4E0D\u9700\u8981\u523B\u610F\u56DE\u5FC6\u5C31\u77E5\u9053\u7684\u4E8B\uFF1A\u5173\u4E8E ${userName}\u3001\u5173\u4E8E\u4F60\u81EA\u5DF1\u3001\u5173\u4E8E\u4F60\u4EEC\u4E4B\u95F4\u3002
+
+\u3010\u8EAB\u4EFD\u786E\u8BA4\u3011\u300C${userName}\u7684\u4E8B\u300D\u53EA\u5199 ${userName} \u7684\u4E8B\u5B9E\uFF1B\u300C\u6211\u662F\u8C01\u300D\u53EA\u5199\u4F60\uFF08${charName}\uFF09\u81EA\u5DF1\uFF1B\u4E0D\u8981\u5F20\u51A0\u674E\u6234\u2014\u2014\u6750\u6599\u91CC"\u6211"\u662F\u4F60\uFF0C"TA/${userName}"\u662F\u5BF9\u65B9\u3002
+
+\u4E0B\u9762\u6BCF\u4E2A"\u95E8\u724C"\u7ED9\u51FA\u4E86\u73B0\u6709\u6761\u76EE\u548C\u65B0\u6750\u6599\u3002\u8BF7\u4E3A\u6BCF\u4E2A\u95E8\u724C\u8F93\u51FA**\u5B8C\u6574\u7684\u65B0\u6761\u76EE\u5217\u8868**\uFF1A
+
+1. **\u5408\u5E76\u800C\u975E\u8FFD\u52A0**\uFF1A\u73B0\u6709\u6761\u76EE\u60F3\u4FDD\u7559\u5C31\u5FC5\u987B\u91CD\u65B0\u8F93\u51FA\uFF08\u5E26 basedOn \u5F15\u7528\u5B83\u7684\u6807\u7B7E\uFF09\uFF1B\u4E0D\u8F93\u51FA = \u6DD8\u6C70\u3002\u4E8B\u5B9E\u53D8\u4E86\u5C31\u6539\u5199\uFF08\u5982\u65E7\u6761\u76EE\u8BF4\u300C\u4F4F\u5BB6\u91CC\u300D\u3001\u65B0\u6750\u6599\u8BF4\u642C\u53BB\u548C\u522B\u4EBA\u540C\u4F4F \u2192 \u6539\u5199\u5E76 basedOn \u65E7\u6761\u76EE\uFF09\u3002
+2. **\u53EA\u6536\u6C89\u6DC0\u4E0B\u6765\u7684**\uFF1A\u8DE8\u65F6\u95F4\u7A33\u5B9A\u4E3A\u771F\u7684\u8BA4\u77E5\u624D\u914D\u4E0A\u95E8\u724C\u3002\u4E00\u65F6\u7684\u72B6\u6001\u3001\u6CA1\u7ED3\u8BBA\u7684\u8FDB\u884C\u65F6\uFF0C\u90FD\u4E0D\u6536\u3002
+3. **\u6BCF\u6761 ${PLATE_ENTRY_TARGET_CHARS} \u5B57\u4EE5\u5185**\uFF0C\u5199\u6897\u6982\u4E0D\u5199\u53D9\u4E8B\uFF0C\u4E0D\u5E26\u65E5\u671F\u4E0D\u5E26"\u6211\u8BB0\u5F97"\u3002
+4. **\u4E0D\u8D85\u8FC7\u5404\u95E8\u724C\u7684\u6761\u76EE\u4E0A\u9650**\u3002\u4F4D\u7F6E\u4E0D\u591F\u65F6\u7559\u6700\u91CD\u8981\u7684\u2014\u2014\u88AB\u8FEB\u820D\u5F03\u662F\u6B63\u5E38\u7684\u3002
+5. \u6BCF\u6761\u7ED9\u4E00\u4E2A **tag**\uFF082-4 \u5B57\u5206\u7C7B\uFF0C\u5982\uFF1A\u5BB6\u5EAD\u3001\u5C45\u4F4F\u3001\u91CD\u8981\u4ED6\u4EBA\u3001\u5DE5\u4F5C\u3001\u96F7\u533A\u3001\u4E60\u60EF\u3001\u6027\u683C\u3001\u7EA6\u5B9A\u3001\u9ED8\u5951\u3001\u6280\u80FD\uFF09\u3002
+6. ${userName} \u76F4\u63A5\u7528\u540D\u5B57\u79F0\u547C\u3002\u6761\u76EE\u5185\u5BB9\u4E25\u7981\u4F7F\u7528\u534A\u89D2\u53CC\u5F15\u53F7 "\uFF0C\u5F15\u7528\u4E00\u5F8B\u7528\u300C\u300D\u3002
+
+${roomBlocks}
+
+\u4E25\u683C\u8F93\u51FA JSON \u6570\u7EC4\uFF08\u6CA1\u6709\u53D8\u5316\u7684\u95E8\u724C\u4E5F\u8981\u5B8C\u6574\u8F93\u51FA\u5176\u4FDD\u7559\u6761\u76EE\uFF09\uFF1A
+[{"room": "user_room", "text": "\u2026\u2026", "basedOn": "U0", "tag": "\u5BB6\u5EAD"}, {"room": "bedroom", "text": "\u2026\u2026", "basedOn": null, "tag": "\u9ED8\u5951"}]`;
+}
+var PLATE_USER_TURN = "\u8BF7\u5F00\u59CB\u6574\u7406\u3002";
+function parsePlateLlmReply(reply) {
+  return safeParseJsonArray(reply || "").filter((item) => item && typeof item.text === "string" && isPlateRoom(item.room));
+}
+var buildPlateMessages = (args) => [
+  { role: "system", content: buildPlateConsolidationPrompt(args) },
+  { role: "user", content: PLATE_USER_TURN }
+];
 
 // worker/amsg/src/skipDiagnostics.ts
 var BODY_ERROR_MAX_CHARS = 200;
@@ -17279,6 +17282,7 @@ var logSkipDiagnostic = (input) => {
 };
 
 // worker/amsg/src/plateFire.ts
+var PLATE_JOB_TIMEOUT_MS = 12e4;
 var discardJob2 = async (writeState, jobId) => {
   if (!writeState) return;
   try {
@@ -17318,11 +17322,8 @@ var plateConsolidateHandler = {
       return { skip: true, reason: `\u95E8\u724C\u6574\u7406 job ${jobId} \u6CA1\u6709\u8981\u6574\u7406\u7684\u623F\u95F4` };
     }
     return {
-      messages: buildPlateJobMessages(job),
-      // 跟浏览器那条路同一个超时（叶子里那个常量）。不显式交上去的话这一次 fire 会落到
-      // 库自己的默认值（四分钟），同一件活儿两条路的耐心不一样，而且改那个常量对云端
-      // 毫无影响——「本地什么样云端就什么样」这条线得自己拉齐。
-      totalTimeoutMs: PLATE_LLM_TIMEOUT_MS,
+      messages: buildPlateMessages({ ...job, plates: job.rooms }),
+      totalTimeoutMs: PLATE_JOB_TIMEOUT_MS,
       state: { jobId, job }
     };
   },
@@ -21940,7 +21941,8 @@ var readPushDisplay = (rawPayload) => {
     payload.notification?.body ?? payload.message ?? payload.body ?? ""
   ).trim() || "\u6709\u4E00\u6761\u65B0\u6D88\u606F";
   const charId = String(payload.charId ?? payload.metadata?.charId ?? "").trim() || void 0;
-  return { payload, title, body, charId };
+  const target = String(payload.metadata?.charId ?? "").trim();
+  return { payload, title, body, charId, ...target && target !== charId ? { target } : {} };
 };
 var utf83 = new TextEncoder();
 var jsonBytes = (text2) => utf83.encode(JSON.stringify(text2)).byteLength - 2;
@@ -21960,14 +21962,16 @@ var truncateJsonText = (text2, maxBytes) => {
 var TITLE_MAX_BYTES = 120;
 var BODY_MAX_BYTES = 2e3;
 var CHAR_ID_MAX_BYTES = 200;
+var TARGET_MAX_BYTES = 300;
 var buildApnsAlertContent = (rawPayload) => {
   const display = readPushDisplay(rawPayload);
   if (!display) return null;
-  const { payload, title, body, charId } = display;
+  const { payload, title, body, charId, target } = display;
   return JSON.stringify({
     title: truncateJsonText(title, TITLE_MAX_BYTES),
     body: truncateJsonText(body, BODY_MAX_BYTES),
     ...charId && jsonBytes(charId) <= CHAR_ID_MAX_BYTES ? { charId } : {},
+    ...target && jsonBytes(target) <= TARGET_MAX_BYTES ? { target } : {},
     // 'when-visible' 由 App 前台展示时自己处理，不算静音。
     ...payload.notification?.silent === true ? { silent: true } : {}
   });
@@ -22157,14 +22161,14 @@ var createPushChannelError = (code, status, message) => Object.assign(new Error(
 var buildThirdPartyPushRequest = (parsed, subscription, rawPayload) => {
   const display = readPushDisplay(rawPayload);
   if (!display) return null;
-  const { payload, title, body, charId } = display;
+  const { payload, title, body, charId, target } = display;
   const rawAvatarUrl = String(
     payload.avatarUrl ?? payload.notification?.icon ?? payload.metadata?.avatarUrl ?? ""
   ).trim();
   const avatarUrl = /^https?:\/\//i.test(rawAvatarUrl) ? rawAvatarUrl : void 0;
   const clickUrl = buildThirdPartyClickUrl(
     typeof subscription?.clickUrl === "string" ? subscription.clickUrl : void 0,
-    charId
+    target ?? charId
   );
   if (parsed.provider === "wxpusher") {
     const summary = `${title}\uFF1A${body}`.slice(0, 96);
@@ -24892,7 +24896,7 @@ var amsgSerializeKey = (task) => {
   const charId = typeof task.metadata?.charId === "string" ? task.metadata.charId : null;
   if (!charId) return null;
   const kind = readTaskKind(task.metadata);
-  if (kind === CLOUD_GEN_KIND) return cloudGenSerializeKey(charId, String(task.metadata?.[CLOUD_GEN_PURPOSE_META_KEY] ?? ""));
+  if (kind === CLOUD_GEN_KIND) return cloudGenSerializeKey(charId, String(task.metadata?.[CLOUD_GEN_PURPOSE_META_KEY] ?? ""), task.metadata?.[CLOUD_GEN_SUBJECT_META_KEY]);
   return kind ? `${charId}#${kind}` : charId;
 };
 var REQUIRED_ENV = [
@@ -25137,6 +25141,8 @@ var src_default = {
           cloudGen: true,
           // 这份代码认识哪些功能。不认识的交上来会被当成坏输入，连失败结果都送不回去，所以前端按功能问。
           cloudGenPurposes: CLOUD_GEN_PURPOSES,
+          // 分组里带不带「哪一件事」：不带的话同一功能的第二件会排在第一件后面，前端据此不同时交两件。
+          cloudGenBySubject: true,
           // 这份代码认不认识用药和饮水提醒（metadata.amsgLifeReminder，见 lifeReminderFire.ts）。
           // 前端据此决定能不能开提醒；报的是这份代码有没有，不是版本号。
           lifeReminder: true,

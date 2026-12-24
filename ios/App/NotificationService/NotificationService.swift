@@ -28,8 +28,8 @@ class NotificationService: UNNotificationServiceExtension {
             if let title = display.title { content.title = title }
             content.body = display.body
             if let charId = display.charId { content.threadIdentifier = "amsg-\(charId)" }
-            // 密文用完就丢，只留角色 ID 给点按跳转。
-            content.userInfo = display.charId.map { ["charId": $0] } ?? [:]
+            // 密文用完就丢，只留点按跳转要的那一格：写好的去处，或者角色 ID。
+            content.userInfo = (display.target ?? display.charId).map { ["charId": $0] } ?? [:]
             if display.silent { content.sound = nil }
 
             if #available(iOS 15.0, *),

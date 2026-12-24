@@ -677,6 +677,14 @@ describe('当前角色设置 · 不泄漏角色内容', () => {
         expect(quiet.离开后消息).toBe('有人开·带勿扰');
     });
 
+    it('日程生成方式并在「日程与情绪」一格，只报固定取值；关着日程的角色不算', () => {
+        const report = (...extra: Record<string, unknown>[]) => collectCharSettings(extra.map(x => poisonedChar(x)), 'c1').日程与情绪;
+        expect(report({ scheduleGenerationMode: 'manual' })).toBe('都没开');
+        expect(report({ scheduleFeatureEnabled: true }, { scheduleGenerationMode: 'manual' })).toBe('有人开');
+        expect(report({ scheduleFeatureEnabled: true }, { scheduleFeatureEnabled: true, scheduleGenerationMode: 'manual' })).toBe('有人开·有人手动生成');
+        expect(report({ scheduleFeatureEnabled: true, scheduleGenerationMode: POISON.key })).toBe('有人开');
+    });
+
     it('世界书限定场景只报有没有，不带条目标题、正文或场景令牌', () => {
         const book = (scenes?: string[] | null) => ({
             id: POISON.dbId, title: POISON.myName, content: POISON.token, category: POISON.city, group: POISON.myName, bookDisabled: true, scenes,

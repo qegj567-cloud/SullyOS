@@ -159,6 +159,7 @@ it('明确离开时停止未返回的生成，保留已发消息，下一场不�
     await clickText('确认进入');
     let pending!: Promise<unknown>;
     await act(async () => { pending = mocks.session.onSendMessage('先别回答。'); });
+    await vi.waitFor(() => expect(mocks.fetch).toHaveBeenCalled());
     const init = mocks.fetch.mock.calls[0][1];
     await clickText('退出见面');
     expect(init.signal.aborted).toBe(true);

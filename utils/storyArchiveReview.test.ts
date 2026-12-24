@@ -87,6 +87,7 @@ describe('虚构分支归档前确认', () => {
         const saved = await confirmStoryArchiveReview(entry.id, draft.id, 0, edited, embedding);
         const [node] = await MemoryNodeDB.getByCharId(thread);
         expect(node.content).toBe('剧情时间：第三次循环\n退还的是一枚戒指。');
+        expect(node.addedAt).toEqual(expect.any(Number));
         expect(saved.archives[0]).toMatchObject({ reviewedVector: true, memoryNodeIds: [node.id], strategy: 'vector' });
         expect(saved.archives[0].reviewItems).toBeUndefined();
         expect(saved.archives[0].summary).toBeUndefined();

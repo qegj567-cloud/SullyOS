@@ -58,7 +58,7 @@ export const CLOUD_GEN_TOTAL_TIMEOUT_MS = 600_000;
  * 的 cloudGenPurposes 里报自己认识哪些，前端按用途问（probeCloudGenSupportDetailed）。
  */
 export const CLOUD_GEN_PURPOSES = [
-  'schedule', 'persona-sim', 'dream', 'date', 'memory-extract', 'memory-compress', 'memory-digest',
+  'schedule', 'persona-sim', 'dream', 'date', 'memory-extract', 'memory-compress', 'memory-digest', 'memory-plate',
   'friend-feed', 'friend-reply', 'check-phone',
 ] as const;
 export type CloudGenPurpose = typeof CLOUD_GEN_PURPOSES[number];
@@ -72,17 +72,27 @@ export const isInteractiveCloudGenPurpose = (purpose: CloudGenPurpose): boolean 
 
 /**
  * 用户多半在原处看着等结果的功能：上面那些，加上等的时候可以随便离开、照样弹小条的。Worker 据此给
- * 完成通知带折叠和前台静音（一轮一条，不处理会堆满通知栏）；客户端据此拉账本更勤、问 Worker 不久等。
+ * 完成通知带折叠和前台静音（一轮一条，不处理会堆满通知栏）；客户端据此拉账本更勤。
  */
 const WAITED_IN_PLACE_PURPOSES: readonly CloudGenPurpose[] = [...INTERACTIVE_PURPOSES, 'friend-feed', 'friend-reply', 'check-phone'];
 export const isWaitedInPlaceCloudGenPurpose = (purpose: CloudGenPurpose): boolean => WAITED_IN_PLACE_PURPOSES.includes(purpose);
 
 /**
- * 分组串行键：同一角色同一用途一组。不同用途分开排，一次 24000 token 的人格模拟就挡不住
- * 日程；同组同时只该有一份在飞（客户端在飞登记表把关），否则后一份会被租约挡下、等 cron。
+ * 一次只能做一件的功能：见面的下一轮要接在上一轮后面；记忆整理和门牌的后一份要看到前一份的结果。
+ * 其余功能里互不相干的两件事（刷新两个虚构应用、接两条动态的话）各跑各的。
  */
-export const cloudGenSerializeKey = (charId: string, purpose: string): string =>
-  `${charId}#${CLOUD_GEN_KIND}#${purpose}`;
+const ONE_AT_A_TIME_PURPOSES: readonly CloudGenPurpose[] = [...INTERACTIVE_PURPOSES, 'memory-extract', 'memory-compress', 'memory-digest', 'memory-plate'];
+export const isOneAtATimeCloudGenPurpose = (purpose: CloudGenPurpose): boolean => ONE_AT_A_TIME_PURPOSES.includes(purpose);
+
+/** 任务 metadata 上标「哪一件事」的键（登记表的 subject），Worker 只拿它分组。 */
+export const CLOUD_GEN_SUBJECT_META_KEY = 'amsgCloudGenSubject';
+
+/**
+ * 分组串行键：同组同时只跑一份，后一份会被租约挡下、等 cron，所以客户端照同一个键把关（cloudGen/submit.ts）。
+ * 不同用途分开排，一次 24000 token 的人格模拟挡不住日程；同一用途里互不相干的两件事也分开。
+ */
+export const cloudGenSerializeKey = (charId: string, purpose: string, subject?: unknown): string =>
+  `${charId}#${CLOUD_GEN_KIND}#${purpose}${typeof subject === 'string' && isCloudGenPurpose(purpose) && !isOneAtATimeCloudGenPurpose(purpose) ? `#${subject}` : ''}`;
 
 // ─── 输入（客户端写、Worker 读） ─────────────────────
 
@@ -105,8 +115,8 @@ export interface CloudGenJobInput {
   charName?: string;
   /** 本机那次请求的 messages，原样；大图只留令牌，本体在 `amsg:chat-blob`。 */
   messages: CloudGenMessage[];
-  /** 完成时的通知文案；null = 不通知，只进收件箱。 */
-  notify: { title: string; body: string } | null;
+  /** 完成时的通知文案，和点开后的去处（noticeTarget.ts，不给就进角色私聊）；null = 不通知，只进收件箱。 */
+  notify: { title: string; body: string; target?: string } | null;
   /** 见面重掷：被换掉的那条回复在见面记录里的正文。Worker 随新回复记下，离开提醒据此把旧的换掉。 */
   dateRerollReplaces?: string;
 }
@@ -152,7 +162,7 @@ export function parseCloudGenJobInput(raw: unknown): CloudGenJobInput | null {
   if (o.notify !== null) {
     const n = o.notify as Record<string, unknown> | undefined;
     if (!n || typeof n.title !== 'string' || typeof n.body !== 'string') return null;
-    notify = { title: n.title, body: n.body };
+    notify = { title: n.title, body: n.body, ...(typeof n.target === 'string' && n.target ? { target: n.target } : {}) };
   }
   return {
     v: 1, jobId: o.jobId, purpose: o.purpose, charId: o.charId, messages, notify,

@@ -16,12 +16,12 @@ const AnalyticsNoticePopup: React.FC<{ onAnswer: (participate: boolean) => void 
     aria-labelledby="analytics-notice-title"
   >
     <div className="absolute inset-0 bg-black/60 backdrop-blur-md" />
-    <div className="relative w-full max-w-sm bg-white/95 backdrop-blur-xl rounded-[2.5rem] shadow-2xl border border-white/30 overflow-hidden animate-slide-up short:!flex short:!flex-col short:!max-h-full">
-      <div className="shrink-0 pt-7 pb-3 short:!pt-4 short:!pb-2 px-6 text-center">
+    <div className="relative w-full max-w-sm bg-white/95 backdrop-blur-xl rounded-[2.5rem] shadow-2xl border border-white/30 overflow-hidden animate-slide-up short:flex short:flex-col short:max-h-full">
+      <div className="shrink-0 pt-7 pb-3 short:pt-4 short:pb-2 px-6 text-center">
         <h2 id="analytics-notice-title" className="text-lg font-extrabold text-slate-800">使用统计</h2>
       </div>
 
-      <div className="px-6 pb-4 max-h-[55vh] short:!max-h-none short:!min-h-0 overflow-y-auto no-scrollbar space-y-3">
+      <div className="px-6 pb-4 max-h-[55vh] short:max-h-none short:min-h-0 overflow-y-auto no-scrollbar space-y-3">
         <p className="text-[13px] text-slate-600 leading-relaxed">
           SullyOS·糯米机 会收集使用统计，用于了解各项功能的使用情况，以及配置过程中的常见障碍。
         </p>
@@ -42,7 +42,7 @@ const AnalyticsNoticePopup: React.FC<{ onAnswer: (participate: boolean) => void 
         </p>}
       </div>
 
-      <div className="shrink-0 px-6 pb-7 pt-2 short:!pb-4 space-y-2">
+      <div className="shrink-0 px-6 pb-7 pt-2 short:pb-4 space-y-2">
         <button
           onClick={() => onAnswer(true)}
           className="w-full py-3.5 bg-gradient-to-r from-indigo-500 to-purple-500 text-white font-bold rounded-2xl shadow-lg shadow-indigo-200 active:scale-95 transition-transform text-sm"

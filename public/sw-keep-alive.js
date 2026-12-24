@@ -169,16 +169,6 @@ async function appendDiagnosticEvent(entry) {
   });
 }
 
-// utils/amsgCloudGenJob.ts
-var CLOUD_GEN_RESULT_KIND = "cloud-gen";
-var INTERACTIVE_PURPOSES = ["date"];
-var WAITED_IN_PLACE_PURPOSES = [...INTERACTIVE_PURPOSES, "friend-feed", "friend-reply", "check-phone"];
-
-// utils/dateReplyTarget.ts
-var DATE_REPLY_TARGET_PREFIX = "app:date:";
-var dateReplyTarget = (charId) => DATE_REPLY_TARGET_PREFIX + charId;
-var dateReplyTargetOf = (payload) => payload?.resultKind === CLOUD_GEN_RESULT_KIND && payload.purpose === "date" && typeof payload.charId === "string" && payload.charId ? dateReplyTarget(payload.charId) : null;
-
 // node_modules/.pnpm/@rei-standard+amsg-shared@0.5.0/node_modules/@rei-standard/amsg-shared/dist/index.mjs
 var TEXT_ENCODER = new TextEncoder();
 var TEXT_DECODER = new TextDecoder("utf-8", { fatal: false });
@@ -2332,7 +2322,7 @@ function createStaticCache(deps) {
 
 // worker/sw-keep-alive.ts
 var staticManifest = typeof __STATIC_CACHE_MANIFEST__ === "undefined" ? void 0 : __STATIC_CACHE_MANIFEST__;
-var SW_VERSION = "1.24.0";
+var SW_VERSION = "1.25.0";
 var PING_INTERVAL = 15e3;
 var MAX_MANUAL_ALIVE_MS = 5 * 6e4;
 var ACTIVE_MSG_DB_NAME = "ActiveMsg";
@@ -2812,7 +2802,7 @@ sw.addEventListener("pushsubscriptionchange", (event) => {
 sw.addEventListener("notificationclick", (event) => {
   const payload = event.notification.data?.payload || event.notification.data || {};
   const diagnostic = diagnosticRunId(payload?.metadata);
-  const charId = diagnostic ? "" : dateReplyTargetOf(payload) || payload?.metadata?.charId || payload?.charId || "";
+  const charId = diagnostic ? "" : payload?.metadata?.charId || payload?.charId || "";
   event.notification.close();
   event.waitUntil((async () => {
     const clients = await sw.clients.matchAll({ type: "window", includeUncontrolled: true });

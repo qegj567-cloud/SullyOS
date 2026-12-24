@@ -180,6 +180,9 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
         '--schedule-line': palette.line,
     } as React.CSSProperties;
 
+    // 只有时光契约的固定约定、或时段删光了的，也算还没有今天的日程
+    const generated = !!schedule?.generatedAt && schedule.slots.length > 0;
+
     return (
         <div
             className="sully-schedule-root sully-schedule-card relative rounded-3xl overflow-hidden shadow-2xl"
@@ -228,7 +231,7 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                             {charTzName}
                         </span>
                     )}
-                    {!compact && onReroll && (
+                    {!compact && onReroll && generated && (
                         <button
                             onClick={async () => {
                                 if (schedule?.slots?.length) {
@@ -431,13 +434,18 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                             );
                         })
                     ) : (
-                        <div className="py-12 text-center">
-                            <p className="text-xs opacity-30">暂无日程</p>
-                            {onReroll && (
-                                <button onClick={onReroll} className="mt-2 text-xs font-bold opacity-50 hover:opacity-80 transition-opacity" style={{ color: accentHsl }}>
-                                    {tapArea('-ml-3 -mr-[84px] w-24 min-w-24', 'h-9 -mt-4 -mb-5')}生成今日日程
-                                </button>
-                            )}
+                        <p className="pt-10 pb-3 text-center text-xs opacity-60">暂无日程</p>
+                    )}
+                    {!compact && onReroll && !isGenerating && !generated && (
+                        <div className="py-3 text-center">
+                            <button
+                                type="button"
+                                onClick={onReroll}
+                                className="min-h-[44px] px-5 rounded-full border text-[13px] font-bold transition-transform active:scale-95"
+                                style={{ background: accentBg, borderColor: palette.line }}
+                            >
+                                生成今日日程
+                            </button>
                         </div>
                     )}
 

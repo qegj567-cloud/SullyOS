@@ -9,8 +9,11 @@ import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
 import { isScheduleFeatureOn } from '../utils/scheduleGenerator';
 import { isDevDebugAvailable } from '../utils/devDebug';
 import { useDreamSimFor, dreamSimStore } from '../utils/dreamSimStore';
+import { noticeTarget } from '../utils/noticeTarget';
 import { DREAM_REQUEST_PARAMS, dreamApiMeta, fetchDreamScript } from '../utils/dreamScript';
-import { trySubmitCloudGeneration } from '../utils/cloudGen/submit';
+import { cancelCloudGenJob } from '../utils/cloudGen/registry';
+import { submitCloudGeneration } from '../utils/cloudGen/run';
+import { throwIfAborted } from '../utils/abortSignal';
 import { useGeneration } from '../hooks/useGeneration';
 import GenerationStatus from '../components/os/GenerationStatus';
 import { getGenerationState } from '../utils/generationRuns';
@@ -565,7 +568,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
     const isDeepSleep = script?.archetype === 'deepsleep';
 
     const dreamSim = useDreamSimFor(char.id);
-    // 本机直连那一段的停止和失败；交云端的不经过它
+    // 从发起到本机生成完、或交上云端为止的停止和失败；交上之后看代跑登记表
     const generation = useGeneration(`dream:${char.id}`);
     const mountedRef = useRef(true);
     useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
@@ -589,49 +592,40 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
             }
         }
         setDayPrompt(null);
-        const cid = char.id, cname = char.name;
+        const cid = char.id, cname = char.name, key = `dream:${cid}`;
+        if (getGenerationState(key).status === 'running') return;
         savedRef.current = false; setRevealed(1); setBoxReveal(null);
         setPhase('loading');
         trackEvent('生成一场梦境');
         dreamSimStore.set({ status: 'loading', charId: cid, charName: cname });
         // 原型由应用端抽（dev 强制时优先 dev）：保证多样、不老 roll 同一种、隐藏款按掉率出
         const chosenArchetype = forcedArchetype || rollArchetype(char.dreamLogs);
-        try {
-            // 注意：不在 await 后直接 setState 播放，交给下方 consume effect 统一消费
-            // （这样即使用户已离开、组件卸载，生成照常完成、全局指示条接管）
+        // 不在 await 后直接 setState 播放，交给下方 consume effect 统一消费：用户已离开、组件卸载时
+        // 生成照常完成，全局指示条接管。返回 null = 交给云端了，进度看代跑登记表
+        const s = await generation.run('正在生成梦境', async gen => {
             const messages = await buildDreamMessages({ char, userProfile, forcedArchetype: chosenArchetype });
-            // 先试交给主动消息 2.0 后台在云端生成：交上了（或这个角色已有一份在云端跑）就由代跑登记表接管进度，
-            // 结果回来由 cloudGen/landers/dream 放进「还没看的梦」；没交上照原样在本机生成。
-            const outcome = await trySubmitCloudGeneration({
+            throwIfAborted(gen.signal);
+            // 交上了（或上一份还在云端跑、刚刚落地），结果回来由 cloudGen/landers/dream 放进「还没看的梦」；
+            // 没交上照原样在本机生成。
+            const jobId = await submitCloudGeneration({
                 purpose: 'dream', char: { id: cid, name: cname }, messages, params: DREAM_REQUEST_PARAMS,
                 api: apiConfig, context: { archetype: chosenArchetype }, apiMeta: dreamApiMeta(char),
-                notifyCopy: { title: `${cname}的梦已成形`, body: '点开看看 TA 梦见了什么' },
-            }).catch((e): { route: 'local' } => {
-                // 云端那道门自己出错不能连累本机生成
-                console.warn('[cloud-gen] 梦境交云端出错，改在本机生成', e);
-                return { route: 'local' };
-            });
-            if (outcome.route !== 'local') { dreamSimStore.clear(cid); return; }
-            const s = await generation.run('正在生成梦境', async gen => {
-                const result = await fetchDreamScript(apiConfig, char, messages, gen.signal);
-                gen.commit();
-                return result;
-            });
-            if (!s) {
-                if (getGenerationState(`dream:${cid}`).status !== 'failed') { dreamSimStore.clear(cid); return; } // 用户停止
-                dreamSimStore.set({ status: 'error', charId: cid, charName: cname });
-                // 停在剧场的在原处看原因；去了别处的在等通知，说一声
-                if (!mountedRef.current) addToast('梦没能成形，可回到剧场查看原因', 'error');
-                return;
-            }
-            // 生成期间角色已删除：不再留下这场梦
-            if (!(await DB.getCharacter(cid))) { dreamSimStore.clear(cid); return; }
+                notifyCopy: { title: `${cname}的梦已成形`, body: '点开看看 TA 梦见了什么', target: noticeTarget({ kind: 'dream', charId: cid }) },
+            }, gen);
+            if (jobId) { gen.continuesInCloud = true; return null; }
+            const result = await fetchDreamScript(apiConfig, char, messages, gen.signal);
+            gen.commit();
+            return await DB.getCharacter(cid) ? result : null; // 生成期间角色已删除：不留下这场梦
+        });
+        if (s) {
             dreamSimStore.finish(cid, cname, s);
             addToast('梦已成形', 'success');
-        } catch (e) {
-            console.error('dream gen failed', e);
+        } else if (getGenerationState(key).status === 'failed') {
             dreamSimStore.set({ status: 'error', charId: cid, charName: cname });
-            addToast('梦没能成形，请重试', 'error');
+            // 停在剧场的在原处看原因；去了别处的在等通知，说一声
+            if (!mountedRef.current) addToast('梦没能成形，可回到剧场查看原因', 'error');
+        } else {
+            dreamSimStore.clear(cid); // 停止、交给云端：收起本机的进度
         }
     }, [apiConfig, char, userProfile, addToast, forcedArchetype, generation.run]);
 
@@ -1051,6 +1045,8 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
     //  LOADING
     // ========================================================
     if (phase === 'loading') {
+        const cloudJobId = dreamSim.status === 'loading' ? dreamSim.stoppableJobId : undefined;
+        const stop = generation.running ? generation.canStop && generation.stop : cloudJobId && (() => { void cancelCloudGenJob(cloudJobId); });
         return (
             <Shell bg={THEMES.starry.bg}>
                 <Ambient kind="stars" accent="#cdd6ff" />
@@ -1067,8 +1063,8 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                     <button onClick={onExit} className="mt-2 px-5 py-2.5 rounded-xl text-[12px] text-white/70 bg-white/[0.06] border border-white/[0.08] active:scale-95 transition">
                         先离开 · 好了通知我
                     </button>
-                    {generation.running && generation.canStop && (
-                        <button onClick={generation.stop} className="min-h-[40px] px-5 text-[12px] text-white/60 active:scale-95 transition">停止</button>
+                    {stop && (
+                        <button onClick={stop} className="min-h-[40px] px-5 text-[12px] text-white/60 active:scale-95 transition">停止</button>
                     )}
                     <p className="text-xs text-white/60 leading-relaxed">梦在后台继续编织，<br />成形后顶部会出现提示，点一下就能回来。</p>
                 </div>

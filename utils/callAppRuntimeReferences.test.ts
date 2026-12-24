@@ -102,9 +102,8 @@ describe('CallApp runtime references', () => {
     expect(preferenceSheetSource).toContain('语音和视频通话仅在点击“播放语音”时生成');
   });
 
-  it('opens call preferences directly from the existing entry without an update notice', () => {
+  it('opens call preferences directly from the existing entry', () => {
     const source = readFileSync(path.resolve(__dirname, '../apps/CallApp.tsx'), 'utf8');
-    expect(source).not.toContain('<CallUpdateAnnouncement');
     expect(source).toContain('onClick={openCallPreferencesPanel} title="通话偏好"');
     expect(source).toContain('setShowCallPreferences(true)');
   });
@@ -246,7 +245,7 @@ describe('CallApp runtime references', () => {
     expect(guideSource).toContain('校准构图、动作与真·衣橱');
     expect(guideSource).toContain('下次打开时恢复为关闭');
     expect(guideSource).toContain('本地情绪仅注入');
-    expect(guideSource).toContain('虚拟摄像头不会随消息发送');
+    expect(guideSource).toContain('静态画面的图片不会随消息发送');
     expect(stageSource).toContain('testId="video-call-static-portrait-stage"');
     expect(stageSource).toContain('staticAvatarActive ? `static-${staticAvatarSource}`');
   });

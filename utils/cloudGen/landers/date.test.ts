@@ -1,21 +1,28 @@
-// 见面代跑落地的回归守卫（走真库）：现场变了要丢弃、不合格的按失败、同一份来两次只存一条且只推进一次、
+// 见面代跑落地的回归守卫（走真库）：晚到的放回自己那一轮、那一轮没有位置了才丢弃、不合格的按失败、同一份来两次只存一条且只推进一次、
 // 重掷先存后删、时间戳取云端生成完成的时刻、埋点每轮一次。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ trackEvent: vi.fn(), markDirty: vi.fn(), markNotified: vi.fn(async () => {}) }));
+const h = vi.hoisted(() => ({ trackEvent: vi.fn(), markDirty: vi.fn(), markNotified: vi.fn(async () => {}), taskStatus: vi.fn(), drain: vi.fn(), readAttachment: vi.fn() }));
 vi.mock('../../analytics', () => ({ trackEvent: h.trackEvent }));
 vi.mock('../../amsgStateSync', () => ({ markAmsgStateDirty: h.markDirty }));
-vi.mock('../../activeMsgRuntime', () => ({ loadRealtimeConfigFromLocalStorage: () => ({ marker: 'rt' }) }));
-vi.mock('../../activeMsgStore', () => ({ ActiveMsgStore: { markExpiredNoticesNotified: h.markNotified } }));
+vi.mock('../../activeMsgRuntime', () => ({ loadRealtimeConfigFromLocalStorage: () => ({ marker: 'rt' }), drainOutboxAndFlush: h.drain }));
+vi.mock('../../activeMsgClient', () => ({ ActiveMsgClient: { getRemoteTaskStatus: h.taskStatus, readAttachment: h.readAttachment } }));
+vi.mock('../../amsg2ToolBridge', () => ({ isAmsg2GlobalReady: async () => true }));
+vi.mock('./index', async () => { const { lander } = await import('./date'); return { loadCloudGenLander: async () => lander }; });
+vi.mock('../../activeMsgStore', () => ({ ActiveMsgStore: { markExpiredNoticesNotified: h.markNotified, getGlobalConfig: async () => ({ workerUrl: 'https://worker.invalid', enabled: true }) } }));
 
 import type { CharacterProfile, UserProfile } from '../../../types';
-import { freezeMeetingSarPlan, type DateCloudContext } from '../../dateCloudGen';
+import { dateSubject, freezeMeetingSarPlan, settlePreviousDateReply, type DateCloudContext } from '../../dateCloudGen';
 import { dropDateCloudScene, hasDateCloudScene } from '../../dateCloudScene';
 import { DB } from '../../db';
+import { MeetingGeneration } from '../../meetingGeneration';
+import { sortMessagesChronologically } from '../../dateHistory';
+import { loadCharacterContextMessages } from '../../chatContextRange';
 import { outputLimitMessageFixed } from '../../outputLimit';
 import { installSARModuleOnCharacter, installSARModuleOnUser } from '../../vrWorld/sarModuleRuntime';
 import { SAR_MODULE_CATALOG } from '../../vrWorld/sarModuleShop';
-import { getCloudGenJobById, putCloudGenJob, removeCloudGenJob } from '../registry';
+import { askCloudGenSlot, CLOUD_GEN_LOST, closeCloudGenJob, getCloudGenJobById, markCloudGenJobFailed, putCloudGenJob } from '../registry';
+import { applyCloudGenResult } from '../results';
 import type { CloudGenJobRecord, CloudGenResponse } from '../types';
 import { lander } from './date';
 
@@ -33,13 +40,16 @@ const reply = (content: string, extra: { reasoning?: string; finish?: string } =
 const putJob = (context: Partial<DateCloudContext>): CloudGenJobRecord => {
   const record: CloudGenJobRecord = {
     jobId: `job-${charId}`, purpose: 'date', charId, charName: '小明', uuid: 'u', submittedAt: T0, snapshotAt: T0,
+    subject: dateSubject(context.kind ?? 'send', context.replacesMessageId ?? context.userMessageId!),
     status: 'running', notify: true, context: { kind: 'send', encounterId: 'enc', actionChoices: false, ...context },
   };
   putCloudGenJob(record);
   return record;
 };
 const land = (record: CloudGenJobRecord, response = reply('角色抬起头。'), createdAt?: number) =>
-  lander.land(response, record, { jobId: record.jobId, purpose: 'date', charId, ...(createdAt ? { createdAt } : {}) });
+  lander.land(response, record, createdAt ? { createdAt } : {});
+/** 点名判丢，之后结果才到。 */
+const lose = (record: CloudGenJobRecord) => markCloudGenJobFailed(record.jobId, CLOUD_GEN_LOST)!;
 const events = (name: string) => h.trackEvent.mock.calls.filter(([event]) => event === name).map(([, props]) => props);
 
 beforeEach(async () => {
@@ -79,6 +89,18 @@ describe('发送', () => {
     expect((await dateRows()).at(-1)!.timestamp).toBeLessThanOrEqual(Date.now());
   });
 
+  it('写库之前先占住：从这一刻起不能再停', async () => {
+    const record = putJob({ userMessageId: await say('user', '你好', T0) });
+    const save = DB.saveMessageOnce.bind(DB);
+    let saving: unknown;
+    vi.spyOn(DB, 'saveMessageOnce').mockImplementation(async (...args: Parameters<typeof DB.saveMessageOnce>) => {
+      saving = getCloudGenJobById(record.jobId)?.saving;
+      return save(...args);
+    });
+    expect(await land(record)).toBe('landed');
+    expect(saving).toEqual(expect.any(Number));
+  });
+
   it('没带生成时刻（推送直达）用当前时刻', async () => {
     const before = Date.now();
     await land(putJob({ userMessageId: await say('user', '你好', T0) }));
@@ -95,7 +117,7 @@ describe('发送', () => {
     expect(events('见面行动建议结果')).toEqual([{ 结果: '部分' }]);
 
     await DB.deleteMessage(saved.id);
-    removeCloudGenJob(`job-${charId}`);
+    closeCloudGenJob(`job-${charId}`);
     await land(putJob({ userMessageId, actionChoices: false }), reply(raw));
     expect((await dateRows()).at(-1)).toMatchObject({ content: '角色合上书。', metadata: { dateActionChoices: [] } });
     expect(events('见面行动建议结果')).toHaveLength(1);
@@ -123,16 +145,13 @@ describe('发送', () => {
     expect(hasDateCloudScene(second.jobId)).toBe(false);
   });
 
-  it('同一份结果来两次，或两个标签页同时落：只存一条，SAR 只推进一次，埋点只记一次', async () => {
+  it('同一份结果来两次（落地到一半页面被杀）：只存一条，SAR 只推进一次，埋点只记一次', async () => {
     const sarModule = installSARModuleOnCharacter(SAR_MODULE_CATALOG[0], T0);
     await DB.saveCharacter({ id: charId, name: '小明', vrState: { enabled: true, intervalMinutes: 120, sarModule } } as CharacterProfile);
     const userMessageId = await say('user', '你好', T0);
     const sar = freezeMeetingSarPlan({ character: sarModule, hasActiveEffect: true, hasAfterglow: false, requiresEnvelope: true }, userMessageId, false);
     const record = putJob({ userMessageId, sar });
-    // 没有 Web Locks 的环境靠「存过就不再收尾」挡先后两次；有的环境连同时到达也挡得住
-    const results = (globalThis.navigator as any)?.locks
-      ? await Promise.all([land(record), land(record)]) : [await land(record), await land(record)];
-    expect(results).toEqual(['landed', 'landed']);
+    expect([await land(record), await land(record)]).toEqual(['landed', 'landed']);
     expect((await dateRows()).filter((m) => m.role === 'assistant')).toHaveLength(1);
     expect((await DB.getCharacter(charId))?.vrState?.sarModule?.remainingTurns).toBe(sarModule.remainingTurns - 1);
     expect(events('见面生成结果')).toHaveLength(1);
@@ -167,32 +186,24 @@ describe('发送', () => {
   });
 });
 
-describe('现场变了就丢弃，什么都不写', () => {
-  const expectDiscarded = async (record: CloudGenJobRecord | null, rows: number) => {
-    expect(await lander.land(reply('过时的回复'), record, { jobId: record?.jobId ?? 'x', purpose: 'date', charId })).toBe('discarded');
+describe('那一轮没有它的位置了就丢弃，什么都不写', () => {
+  const expectDiscarded = async (record: CloudGenJobRecord, rows: number) => {
+    expect(await land(record, reply('过时的回复'))).toBe('discarded');
     expect(await dateRows()).toHaveLength(rows);
     expect(h.trackEvent).not.toHaveBeenCalled();
   };
 
-  it('登记表里没有这条', () => expectDiscarded(null, 0));
   it('任务已被停止', async () => {
     const record = putJob({ userMessageId: await say('user', '你好', T0) });
-    removeCloudGenJob(record.jobId);
+    closeCloudGenJob(record.jobId);
     await expectDiscarded(record, 1);
   });
-  it('写库那一下被停止：刚存的那条删掉，不推进、不记成功', async () => {
-    const userMessageId = await say('user', '你好', T0);
-    const record = putJob({ userMessageId, inPersonNoticeIds: ['n1'] });
-    const save = DB.saveMessageOnce.bind(DB);
-    vi.spyOn(DB, 'saveMessageOnce').mockImplementation(async (...args: Parameters<typeof DB.saveMessageOnce>) => {
-      const id = await save(...args);
-      removeCloudGenJob(record.jobId);
-      return id;
-    });
-    expect(await land(record)).toBe('discarded');
+  it('读库那一会儿被停止：不写', async () => {
+    const record = putJob({ userMessageId: await say('user', '你好', T0) });
+    const landing = land(record, reply('过时的回复'));
+    closeCloudGenJob(record.jobId);
+    expect(await landing).toBe('discarded');
     expect((await dateRows()).map(m => m.role)).toEqual(['user']);
-    expect(h.markNotified).not.toHaveBeenCalled();
-    expect(events('见面生成结果')).toEqual([]);
   });
 
   it('角色已删除', async () => {
@@ -206,17 +217,13 @@ describe('现场变了就丢弃，什么都不写', () => {
     await DB.deleteMessage(userMessageId);
     await expectDiscarded(record, 0);
   });
-  it.each([['同一场', 'enc'], ['另一场', 'enc-2']])('用户已经在%s往下走了', async (_, encounterId) => {
+  it('这一轮已经有别的回复（在本机重新生成过）', async () => {
     const record = putJob({ userMessageId: await say('user', '你好', T0) });
-    await say('user', '下一句', T0 + 1, encounterId);
-    await expectDiscarded(record, 2);
+    await say('assistant', '本机的回复', T0 + 1000);
+    await say('user', '下一句', T0 + 2000);
+    await expectDiscarded(lose(record), 3);
   });
-  it('私聊里的新消息不算往下走', async () => {
-    const record = putJob({ userMessageId: await say('user', '你好', T0) });
-    await DB.saveMessage({ charId, role: 'user', type: 'text', content: '私聊' } as any);
-    expect(await land(record)).toBe('landed');
-  });
-  it('重掷：旧回复已删除；旧回复之后又有新消息', async () => {
+  it('重掷：用户已经接着旧回复往下说；旧回复已删除', async () => {
     const userMessageId = await say('user', '你好', T0);
     const replacesMessageId = await say('assistant', '旧回复', T0 + 1);
     const record = putJob({ kind: 'reroll', userMessageId, replacesMessageId });
@@ -225,6 +232,121 @@ describe('现场变了就丢弃，什么都不写', () => {
     await DB.deleteMessage(next);
     await DB.deleteMessage(replacesMessageId);
     await expectDiscarded(record, 1);
+  });
+});
+
+describe('晚到的放回自己那一轮', () => {
+  it.each([
+    ['用户在同一场接着说了，那一句也已经有回复', 'enc'],
+    ['另开了一场，开场白已经存下', 'enc-2'],
+  ])('%s：排在后面的消息前面，界面和模型上下文都对', async (_, encounterId) => {
+    const userMessageId = await say('user', '你好', T0);
+    const record = lose(putJob({ userMessageId }));
+    if (encounterId === 'enc') await say('user', '下一句', T0 + 10_000, encounterId);
+    await say('assistant', '后面的内容', T0 + 20_000, encounterId);
+    expect(await land(record, reply('晚到的回复'), T0 + 30_000)).toBe('landed');
+    const rows = await dateRows();
+    const saved = rows.at(-1)!; // 编号最大
+    expect(saved).toMatchObject({ content: '晚到的回复', timestamp: T0 + (encounterId === 'enc' ? 10_000 : 20_000) - 1 });
+    expect(saved.metadata.dateEncounterId).toBe('enc');
+    const expected = ['你好', '晚到的回复', ...(encounterId === 'enc' ? ['下一句'] : []), '后面的内容'];
+    expect(sortMessagesChronologically(rows).map((m) => m.content)).toEqual(expected);
+    expect((await loadCharacterContextMessages((await DB.getCharacter(charId))!)).map((m) => m.content)).toEqual(expected);
+  });
+
+  it('下一句紧跟着发出（只差一毫秒）：仍排在两句中间', async () => {
+    const record = lose(putJob({ userMessageId: await say('user', '你好', T0) }));
+    await say('user', '下一句', T0 + 1);
+    await land(record, reply('晚到的回复'));
+    expect(sortMessagesChronologically(await dateRows()).map((m) => m.content)).toEqual(['你好', '晚到的回复', '下一句']);
+  });
+
+  it('等的时候用户在私聊里说了话：照样落地，排在那句话前面', async () => {
+    const record = putJob({ userMessageId: await say('user', '你好', T0) });
+    await DB.saveMessage({ charId, role: 'user', type: 'text', content: '私聊', timestamp: T0 + 5000 } as any);
+    expect(await land(record, reply('回复'))).toBe('landed');
+    expect((await loadCharacterContextMessages((await DB.getCharacter(charId))!)).map((m) => m.content)).toEqual(['你好', '回复', '私聊']);
+  });
+
+  it('重掷的旧回复在上一场，另开一场之后照样换掉', async () => {
+    const userMessageId = await say('user', '你好', T0);
+    const replacesMessageId = await say('assistant', '旧回复', T0 + 1000);
+    const record = lose(putJob({ kind: 'reroll', userMessageId, replacesMessageId }));
+    await say('assistant', '新的开场白', T0 + 5000, 'enc-2');
+    expect(await land(record, reply('新回复'))).toBe('landed');
+    expect(sortMessagesChronologically(await dateRows()).map((m) => m.content)).toEqual(['你好', '新回复', '新的开场白']);
+  });
+
+  it('收尾与按时落地相同：SAR 推进一次、回执销账、快照打脏；判丢时记过失败，不再记成功', async () => {
+    const sarModule = installSARModuleOnCharacter(SAR_MODULE_CATALOG[0], T0);
+    await DB.saveCharacter({ id: charId, name: '小明', vrState: { enabled: true, intervalMinutes: 120, sarModule } } as CharacterProfile);
+    const userMessageId = await say('user', '你好', T0);
+    const sar = freezeMeetingSarPlan({ character: sarModule, hasActiveEffect: true, hasAfterglow: false, requiresEnvelope: true }, userMessageId, false);
+    const record = lose(putJob({ userMessageId, sar, inPersonNoticeIds: ['n1'] }));
+    await say('user', '下一句', T0 + 10_000);
+    await land(record);
+    expect((await DB.getCharacter(charId))?.vrState?.sarModule?.remainingTurns).toBe(sarModule.remainingTurns - 1);
+    expect(h.markNotified).toHaveBeenCalledWith(charId, ['n1']);
+    expect(h.markDirty).toHaveBeenCalledOnce();
+    expect(events('见面生成结果')).toEqual([]);
+  });
+});
+
+describe('发起新的一轮之前问到上一份已经好了（从账本到落库走一遍）', () => {
+  /** 任务行已经没了，结果躺在账本上，拉账本时交给 results.ts。 */
+  const waitingInOutbox = (record: CloudGenJobRecord) => {
+    h.taskStatus.mockResolvedValue({ state: 'missing' });
+    h.readAttachment.mockResolvedValue(JSON.stringify({ v: 1, content: '晚到的回复', reasoning: '', finishReason: 'stop' }));
+    h.drain.mockImplementation(async () => {
+      expect(await applyCloudGenResult({
+        resultKind: 'cloud-gen', v: 1, jobId: record.jobId, purpose: 'date', charId, ok: true,
+        attachment: { version: 1, namespace: 'amsg:attachments', key: 'k', taskUuid: 'u', occurrenceMs: 1, expiresAt: 2 },
+      }, { createdAt: T0 + 90_000 } as any)).toBe(true);
+      return [];
+    });
+  };
+
+  it('新的一句已经存库：旧回复排在它前面，登记标成已落地', async () => {
+    const record = lose(putJob({ userMessageId: await say('user', '你好', T0) }));
+    waitingInOutbox(record);
+    const next = await say('user', '再说一句', T0 + 40_000);
+    expect(await settlePreviousDateReply(charId, dateSubject('send', next), new MeetingGeneration('见面对话'))).toEqual({ reply: null });
+    expect((await loadCharacterContextMessages((await DB.getCharacter(charId))!)).map((m) => m.content)).toEqual(['你好', '晚到的回复', '再说一句']);
+    expect(getCloudGenJobById(record.jobId)).toMatchObject({ status: 'landed' });
+    expect(events('见面生成结果')).toEqual([]);
+  });
+
+  it('同一句话重试：直接用它，这一次记一次成功', async () => {
+    const userMessageId = await say('user', '你好', T0);
+    waitingInOutbox(lose(putJob({ userMessageId })));
+    const used = await settlePreviousDateReply(charId, dateSubject('send', userMessageId), new MeetingGeneration('见面对话'));
+    expect(used?.reply).toMatchObject({ route: 'landed', reply: { content: '晚到的回复' } });
+    expect(events('见面生成结果')).toEqual([{ 阶段: '回复', 结果: '成功' }]);
+    expect(await dateRows()).toHaveLength(2);
+  });
+
+  it('同一句话重试，问的途中先改回在跑、随即落地：仍只记一次成功', async () => {
+    const userMessageId = await say('user', '你好', T0);
+    const record = lose(putJob({ userMessageId }));
+    waitingInOutbox(record);
+    const arrive = h.drain.getMockImplementation()!;
+    // 第一趟拉账本没落成（账本还留着这条），按在跑算；随后推送把它带到
+    h.drain.mockImplementationOnce(async () => [{ push: { jobId: record.jobId } }]);
+    const pending = settlePreviousDateReply(charId, dateSubject('send', userMessageId), new MeetingGeneration('见面对话'));
+    await vi.waitFor(() => expect(getCloudGenJobById(record.jobId)).toMatchObject({ status: 'running', lostAt: expect.any(Number) }));
+    await arrive();
+    expect((await pending)?.reply).toMatchObject({ route: 'landed' });
+    expect(events('见面生成结果')).toEqual([{ 阶段: '回复', 结果: '成功' }]);
+  });
+
+  it('判过丢又改回在跑、没有人重试等它：落地不再记成功', async () => {
+    const record = lose(putJob({ userMessageId: await say('user', '你好', T0) }));
+    h.taskStatus.mockResolvedValue({ state: 'pending' });
+    await askCloudGenSlot({ purpose: 'date', charId });
+    waitingInOutbox(record);
+    await h.drain();
+    expect(getCloudGenJobById(record.jobId)).toMatchObject({ status: 'landed' });
+    expect(events('见面生成结果')).toEqual([]);
   });
 });
 

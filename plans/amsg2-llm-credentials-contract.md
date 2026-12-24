@@ -179,8 +179,9 @@ purpose」的组合，会产出既无引用可解析、又无内联凭据的空�
 - 凭据行分用途：`char:<id>/chat`（定时类任务：定时主动消息、离开后消息、见面离开提醒；取角色默认对话 API，没设时用聊天主 API；真的发思考参数时模型名带 `-thinking` 后缀，即 `utils/dialogueLlmParams.ts` 的 `withThinkingModelSuffix`，原生 Anthropic 端点保留真实模型 ID；走内联凭据的老任务，`primaryModel` 按同一规则带后缀）、
   `char:<id>/instant`（即时对话，当轮请求终值，含思考模式的 `-thinking` 模型名）、
   `char:<id>/emotion`（情绪评估，`emotionConfig.api` 缺省时回落主 API）、
-  `char:<id>/memory`（门牌整理这类记忆宫殿后台活儿，用记忆宫殿副 API
-  `memoryPalaceConfig.lightLLM`；没配副 API 就不建这一行、这类活儿不上云，不回落主 API）。
+  `char:<id>/gen-<用途>`（云端生成，每个用途一行，提交时每次覆盖，用这个入口本机请求实际用的那套 API；
+  记忆整理的几种用记忆宫殿副 API `memoryPalaceConfig.lightLLM`，没设时用全局主对话 API）。
+  `char:<id>/memory` 只有旧格式的门牌任务引用，没有代码写入，留在清单里供删角色时一起清掉。
   chat / instant 仍分行，避免配置同步覆盖正在生成的即时回复。
   **2026-10-02：主动消息单独 API 已下线**，旧角色 / 旧备份的副 API 字段不再生效。
   页面内定时主动消息（1.0）同时移除独立 API 开关，使用实时的聊天主 API。

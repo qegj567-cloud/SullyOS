@@ -4,17 +4,18 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import Chat from '../apps/Chat';
 import { AppID, type Message } from '../types';
+import { appShortcutLaunch } from './appShortcutLaunch';
 import { DB } from './db';
 
-const state = vi.hoisted(() => ({ characters: [] as any[], close: vi.fn(), open: vi.fn() }));
+const state = vi.hoisted(() => ({ characters: [] as any[], active: 'missing', close: vi.fn(), open: vi.fn() }));
 vi.mock('../context/OSContext', () => { const context = {
-    activeApp: 'chat', activeCharacterId: 'missing',
+    activeApp: 'chat',
     theme: {}, userProfile: { name: '测试用户', avatar: '', bio: '' },
     apiConfig: {}, apiPresets: [], availableModels: [], customThemes: [], groups: [], characterGroups: [],
     unreadMessages: {}, realtimeConfig: {}, memoryPalaceConfig: {}, remoteVectorConfig: {},
     closeApp: state.close, openApp: state.open, clearUnread: vi.fn(), setActiveCharacterId: vi.fn(),
     addToast: vi.fn(), updateCharacter: vi.fn(), updateUserProfile: vi.fn(),
-}; return { useOS: () => ({ ...context, characters: state.characters }) }; });
+}; return { useOS: () => ({ ...context, characters: state.characters, activeCharacterId: state.active }) }; });
 vi.mock('../hooks/useChatAI', () => ({ useChatAI: () => ({
     isTyping: false, streamingBubbles: [], streamingThinking: '', streamingHandoverIds: [], triggerAI: vi.fn(),
     setLastTokenUsage: vi.fn(), setLastDigestResult: vi.fn(), setMemoryPalaceResult: vi.fn(),
@@ -29,7 +30,7 @@ vi.mock('../components/chat/MemoryContextSelfCheck', () => ({ default: () => nul
 vi.mock('../components/chat/ChatHeaderShell', () => ({ default: () => React.createElement('header', null, '聊天标题') }));
 vi.mock('../components/chat/ChatInputArea', () => ({ default: () => React.createElement('footer', null, '聊天输入') }));
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
-afterEach(() => { state.characters = []; vi.restoreAllMocks(); vi.clearAllMocks(); });
+afterEach(() => { state.characters = []; state.active = 'missing'; appShortcutLaunch.consume(AppID.Chat); vi.restoreAllMocks(); vi.clearAllMocks(); });
 
 it('renders an empty space and remains stable when characters appear and disappear', async () => {
     vi.spyOn(DB, 'initializeEmojiData').mockResolvedValue(undefined);
@@ -112,4 +113,42 @@ it.each(['confirmed', 'rejected'])('reviews just the life card without reloading
         expect(scroller.scrollTop).toBe(123);
         expect(host.querySelector('footer')).toBe(input);
     } finally { await act(async () => root.unmount()); }
+});
+
+it('日程完成通知直达那个角色的日程面板；没挂载时留着，进了别人的聊天就作罢；内嵌的聊天不接', async () => {
+    const character = (id: string) => ({ id, name: id, avatar: '', memories: [], description: '', systemPrompt: '' });
+    state.characters = [character('甲'), character('乙')];
+    vi.spyOn(DB, 'initializeEmojiData').mockResolvedValue(undefined);
+    vi.spyOn(DB, 'getEmojis').mockResolvedValue([]);
+    vi.spyOn(DB, 'getEmojiCategories').mockResolvedValue([]);
+    const ask = (characterId: string) => appShortcutLaunch.request({ appId: AppID.Chat, characterId, entryId: 'schedule' });
+    const host = document.body.appendChild(document.createElement('div')); let root = createRoot(host);
+    const show = (active: string, props = {}) => act(async () => { state.active = active; root.render(React.createElement(Chat, props)); });
+    const remount = async () => { await act(async () => root.unmount()); root = createRoot(host); };
+    const panel = () => [...document.querySelectorAll('[role="dialog"]')].map(node => node.textContent).find(text => text?.includes('の日程/情绪')) ?? '';
+    try {
+        // 聊天正开着另一个角色：切换和打开面板一起生效
+        await show('甲');
+        expect(panel()).toBe('');
+        await act(async () => { ask('乙'); state.active = '乙'; root.render(React.createElement(Chat)); });
+        expect(panel()).toContain('乙の日程/情绪');
+
+        // 点通知时聊天没挂载（没打开，或被应用内锁挡着）
+        await remount();
+        ask('甲');
+        await show('甲');
+        expect(panel()).toContain('甲の日程/情绪');
+        await remount();
+        ask('甲');
+        await show('乙');
+        expect(panel()).toBe('');
+        await show('甲');
+        expect(panel()).toBe('');
+
+        await remount();
+        ask('甲');
+        await show('甲', { homePhone: { characterId: '甲', onBack: () => {} } });
+        expect(panel()).toBe('');
+        expect(appShortcutLaunch.consume(AppID.Chat)).toMatchObject({ characterId: '甲' });
+    } finally { await act(async () => root.unmount()); host.remove(); }
 });

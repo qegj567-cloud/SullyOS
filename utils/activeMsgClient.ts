@@ -51,6 +51,8 @@ import {
 } from '../types';
 import { getLastRealUserMessageAt } from './amsg2ExpireGuard';
 import { getLastAwayAnchorAt } from './awayMessageCore';
+import { throwIfAborted } from './abortSignal';
+import { sortMessagesChronologically } from './dateHistory';
 import { AMSG_BUNDLE_VERSION, compareBundleVersions } from './amsgBundleVersion';
 import { recordRescueFromConfigCheck } from './amsgRescueAlert';
 import { describeD1LimitCode } from './amsgD1Limits';
@@ -368,11 +370,20 @@ const stepSignal = (outer: AbortSignal | undefined, timeoutMs: number): AbortSig
 
 /** 给收不了 signal 的 Promise 加个出口：signal 先到就以它的原因 reject，原 Promise 自己跑完。 */
 const untilAborted = <T>(work: Promise<T>, signal: AbortSignal): Promise<T> => new Promise<T>((resolve, reject) => {
-  if (signal.aborted) { reject(signal.reason); return; }
+  if (signal.aborted) reject(signal.reason);
   const onAbort = () => reject(signal.reason);
   signal.addEventListener('abort', onAbort, { once: true });
   work.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
 });
+
+const timeoutSignal = (ms: number): AbortSignal | undefined =>
+  typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(ms) : undefined;
+
+/** SDK 自己发的请求收不了 signal：到点先走，由调用方按失败处理。 */
+const withinTimeout = <T>(work: Promise<T>, ms: number): Promise<T> => {
+  const signal = timeoutSignal(ms);
+  return signal ? untilAborted(work, signal) : work;
+};
 
 const isAbortLike = (error: unknown): boolean =>
   (error as { name?: string } | null)?.name === 'AbortError' || (error as { name?: string } | null)?.name === 'TimeoutError';
@@ -598,7 +609,14 @@ const ensureWorkerReady = async (options?: { allowWhenDisabled?: boolean }) => {
  * 「这台 worker 认不认识后台任务」的探测结果（见 probeBackgroundJobSupport）。
  * 只在内存里存，换 workerUrl 自然作废——用户中途换后端时不该拿旧结论当数。
  */
-let backgroundJobProbe: { workerUrl: string; supported: boolean; cloudGenPurposes: readonly unknown[]; at: number } | null = null;
+let backgroundJobProbe: { workerUrl: string; supported: boolean; cloudGenPurposes: readonly unknown[]; cloudGenBySubject: boolean; at: number } | null = null;
+/** 探测最多等这么久：用户多半在原处等着，本机本来几秒就能开始生成。 */
+const BACKGROUND_JOB_PROBE_TIMEOUT_MS = 5_000;
+/** 问不到之后这么久内不再问。Worker 连不通时每一次发起都要重等一遍；只记这一小会儿，抖一下不会把整个会话钉在本机。 */
+const BACKGROUND_JOB_UNREACHABLE_BACKOFF_MS = 60_000;
+let backgroundJobUnreachable: { workerUrl: string; at: number } | null = null;
+/** 每次作废结论加一，在那之前发出去的探测晚到了不再写回来。 */
+let backgroundJobProbeEpoch = 0;
 
 /** 还不报 cloudGenPurposes 的 Worker 认识的代跑功能（只报一个 `cloudGen: true`）。 */
 const LEGACY_CLOUD_GEN_PURPOSES: readonly CloudGenPurpose[] = ['schedule', 'persona-sim', 'dream'];
@@ -627,7 +645,9 @@ const BACKGROUND_JOB_UNSUPPORTED_RECHECK_MS = 5 * 60_000;
  * 从零部署那条路不用调：它换的是 workerUrl 本身，键一变旧缓存自然作废。
  */
 export const forgetBackgroundJobProbe = (): void => {
+  backgroundJobProbeEpoch++;
   backgroundJobProbe = null;
+  backgroundJobUnreachable = null;
   sharedWorkerReads.clear();
 };
 
@@ -674,7 +694,7 @@ const invalidateClientCache = () => { cachedClientEntry = null; };
 const createAndInitClient = async (config: ActiveMsg2GlobalConfig) => {
   const client = createClient(config);
   try {
-    await client.init();
+    await withinTimeout(client.init(), WORKER_READ_TIMEOUT_MS);
   } catch (error) {
     throw normalizeActiveMsgApiError(error, '获取用户密钥', config.workerUrl);
   }
@@ -1211,7 +1231,8 @@ const stripRecallDayDistance = (text: string): string => text
 
 const buildTimeGapHint = async (charId: string) => {
   // includeProcessed=true：最近的互动刚被自动归档进记忆宫殿时，锚点时间戳也不能丢。
-  const recentMessages = await DB.getRecentMessagesByCharId(charId, 200, true);
+  // 见面回复可能晚到、编号更大但时间更早，按时间排才认得出最后一次互动。
+  const recentMessages = sortMessagesChronologically(await DB.getRecentMessagesByCharId(charId, 200, true));
   return {
     // 时间差在渲染时刻才算（formatTimeSinceUser），这里只取原始时间戳——
     // 满血链路会把它放进 fire_pack，worker 到点用「fire 时刻」重算，不吃排程时的陈旧值。
@@ -2686,7 +2707,13 @@ export const maybeGzipRequestBody = async (
 };
 
 /**
- * 带鉴权头请求 worker，同时把 HTTP 状态一起交出来。
+ * 发往 Worker 的小请求（查询、取消）最多等这么久。调用方不必各自掐表：弱网下请求会一直挂到浏览器自己放弃，
+ * 界面就停在那里。留得宽是因为隔久了的第一次请求会撞上 D1 冷启动。带请求体的不设，按内容大小各有各的规矩。
+ */
+const WORKER_READ_TIMEOUT_MS = 15_000;
+
+/**
+ * 带鉴权头请求 worker，同时把 HTTP 状态一起交出来。没有请求体、调用方也没给 signal 的，到 WORKER_READ_TIMEOUT_MS 按超时失败。
  * 状态只有「连接」那条路用得上（401/404/其它要引导用户去改的地方不同），
  * 其余调用方走下面那层薄壳，签名跟以前一样只拿 body。
  */
@@ -2707,6 +2734,7 @@ const fetchWithAuthRaw = async (
   try {
     const response = await fetch(`${resolveWorkerFetchBase(config.workerUrl, config.useRelay, config.relayToken)}/${path}`, {
       ...init,
+      signal: init.signal ?? (body == null ? timeoutSignal(WORKER_READ_TIMEOUT_MS) : undefined),
       headers,
       body,
     });
@@ -2799,6 +2827,9 @@ const forgetWorkerFeatures = async (client: ReiClient): Promise<void> => {
   void ActiveMsgClient.probeWorkerVersion().catch(() => {});
 };
 
+/** 读一份结果附件最多等这么久。正文可能有几十 KB，比查询类放宽；仍要早于结果分发队列放行的 60 秒（amsgResults.ts），挂住时不挡着别的结果。 */
+const ATTACHMENT_READ_TIMEOUT_MS = 30_000;
+
 /** 「读不懂请求体」的错误码。都在动手之前返回（信封没解开之前没有东西可以落库），换个写法重发不会重复执行。 */
 const UNREADABLE_BODY_CODES: ReadonlySet<unknown> = new Set([
   'INVALID_PAYLOAD_FORMAT', 'DECRYPTION_FAILED', // 上游各端点
@@ -2851,12 +2882,13 @@ export interface InstantChatProbeResult {
 
 /**
  * 单条任务此刻的状态（`getRemoteTaskStatus` 的答案）。
- *   pending   —— 行在且还会跑（可能正在重试等待里，retryCount>0）
+ *   pending   —— 行在，还没跑、正在跑、或在等重试（retryCount>0），上游都记成 pending，分不出来。
+ *                 touchedAfterMs：建好之后多久云端最后动过它，被领走去跑也算。两头都是服务器的钟，不受本机的钟影响
  *   completed —— 行在但已经出清（对一次性任务就等于失败：发成功的行会被删掉）
  *   gone      —— 行没了（发成功后被删 / 被取消 / 被顶替）
  */
 export type RemoteTaskStatus =
-  | { state: 'pending'; retryCount?: number; nextSendAt?: string }
+  | { state: 'pending'; retryCount?: number; nextSendAt?: string; touchedAfterMs?: number }
   /**
    * lastError：amsg-server 2.6.0-next.15 起 409 的 error.details 带的行级失败摘要
    * （查询本来就按 uuid 点名，必然是这一行的）。旧 worker 不带 → null，调用方退回
@@ -3636,10 +3668,12 @@ export const ActiveMsgClient = {
     // 才建客户端——判定成 gone / completed 的那两条路省掉一次 get-user-key 往返。
     const client = await initializeClient(config);
     const task = (await client.decryptPayload(response.data))?.task ?? {};
+    const touchedAfterMs = Date.parse(task.updatedAt) - Date.parse(task.createdAt);
     return {
       state: 'pending',
       ...(typeof task.retryCount === 'number' ? { retryCount: task.retryCount } : {}),
       ...(typeof task.nextSendAt === 'string' ? { nextSendAt: task.nextSendAt } : {}),
+      ...(Number.isFinite(touchedAfterMs) ? { touchedAfterMs } : {}),
     };
   },
 
@@ -4098,13 +4132,9 @@ export const ActiveMsgClient = {
    * 跑、卡在「本次任务指令缺失」终态失败，而那条任务行不在用户的清单里——面板一片正常，
    * 活儿却永远不干。这道门就是为了别走到那儿。
    *
-   * 探不到（网络抖 / 没连上）是单独一种结论 `unknown`，不跟「不支持」混：后台活儿本来
-   * 就有本地那条路，宁可这一轮在本地跑掉也别建一条注定失败的任务——但「这次没问到」时
-   * 手上可能还有一份任务正在云端跑，那时候退回本地是有害的（见 plateCloudGate）。
-   *
-   * 「问不到」也**不写进缓存**——只有拿到明确答复（不管支不支持）才按 workerUrl 记下来。
-   * 混着缓存的话，一次代理切换、一次 CF 边缘抖动、一次 D1 冷启动超时，就能把整个会话
-   * 钉死在本地整理，只有刷新页面才翻得回来。
+   * 探不到（网络抖 / 没连上）时一分钟内不再问（见 BACKGROUND_JOB_UNREACHABLE_BACKOFF_MS），沿用上一次的明确答复：
+   * 一次慢不说明 Worker 变了。从来没问到过才是 `unknown`，不跟「不支持」混。等不及先走了的那次，答复晚到照样记下，
+   * 之后马上能用：隔久了的第一次请求会撞上 D1 冷启动，常常超过这里等的时间。
    *
    * 缓存本身只为省掉「一轮里连着提交好几个 job」时的重复请求——这类任务几十轮才跑一次。
    */
@@ -4115,41 +4145,43 @@ export const ActiveMsgClient = {
     } catch {
       return 'unknown';
     }
-    const cached = backgroundJobProbe;
+    const known = () => (backgroundJobProbe?.workerUrl === config.workerUrl ? backgroundJobProbe : null);
+    const answer = (): BackgroundJobProbeOutcome => {
+      const probe = known();
+      return !probe ? 'unknown' : probe.supported ? 'supported' : 'unsupported';
+    };
+    const cached = known();
     if (
-      cached?.workerUrl === config.workerUrl
+      cached
       // 「不支持」只当阶段性结论：worker 可能在这个会话里被别的路径换掉了
       // （见 BACKGROUND_JOB_UNSUPPORTED_RECHECK_MS）。代跑能力同理。
       && ((cached.supported && CLOUD_GEN_PURPOSES.every((purpose) => cached.cloudGenPurposes.includes(purpose))) || Date.now() - cached.at < BACKGROUND_JOB_UNSUPPORTED_RECHECK_MS)
-    ) {
-      return cached.supported ? 'supported' : 'unsupported';
-    }
-    try {
-      // 这里的「不支持」本来就允许旧上几分钟，合用几秒内的答案不改变结论的时效。
-      const { status, body } = await readWorkerEndpoint('config-check', config, '后台任务能力探测', { share: true });
-      if (status !== 200 || body?.success !== true) {
-        console.warn(`${ACTIVE_MSG_RUNTIME_HEADER} 后台任务能力问不到（HTTP ${status}），不记缓存`);
-        return 'unknown';
-      }
-      // 后台任务以 instant 任务交上去，老 bundle 会在请求里当场跑完它，所以两样都要有。
-      const supported = body?.data?.backgroundJobs === true && body?.data?.instantBackground === true;
+    ) return answer();
+    if (backgroundJobUnreachable?.workerUrl === config.workerUrl && Date.now() - backgroundJobUnreachable.at < BACKGROUND_JOB_UNREACHABLE_BACKOFF_MS) return answer();
+    const epoch = backgroundJobProbeEpoch;
+    // 这里的「不支持」本来就允许旧上几分钟，合用几秒内的答案不改变结论的时效。
+    const asking = readWorkerEndpoint('config-check', config, '后台任务能力探测', { share: true }).then(({ status, body }) => {
+      if (status !== 200 || body?.success !== true) throw new Error(`HTTP ${status}`);
+      if (epoch !== backgroundJobProbeEpoch) return; // 问的途中 bundle 换过，这是换之前的答复
+      backgroundJobUnreachable = null;
       const purposes = body?.data?.cloudGenPurposes;
       backgroundJobProbe = {
         workerUrl: config.workerUrl,
-        supported,
+        // 后台任务以 instant 任务交上去，老 bundle 会在请求里当场跑完它，所以两样都要有。
+        supported: body?.data?.backgroundJobs === true && body?.data?.instantBackground === true,
         cloudGenPurposes: body?.data?.cloudGen !== true ? [] : Array.isArray(purposes) ? purposes : LEGACY_CLOUD_GEN_PURPOSES,
+        cloudGenBySubject: body?.data?.cloudGenBySubject === true,
         at: Date.now(),
       };
-      return supported ? 'supported' : 'unsupported';
+    });
+    try {
+      const signal = timeoutSignal(BACKGROUND_JOB_PROBE_TIMEOUT_MS);
+      await (signal ? untilAborted(asking, signal) : asking);
     } catch (error) {
-      console.warn(`${ACTIVE_MSG_RUNTIME_HEADER} 后台任务能力探测没发出去，不记缓存`, error);
-      return 'unknown';
+      console.warn(`${ACTIVE_MSG_RUNTIME_HEADER} 后台任务能力问不到，接下来一分钟不再问${known() ? '，沿用上次的答复' : ''}`, error);
+      backgroundJobUnreachable = { workerUrl: config.workerUrl, at: Date.now() };
     }
-  },
-
-  /** 只问「能不能交」的那一版：问不到当不能交。要区分「问不到」用上面那个。 */
-  async probeBackgroundJobSupport(): Promise<boolean> {
-    return (await this.probeBackgroundJobSupportDetailed()) === 'supported';
+    return answer();
   },
 
   /**
@@ -4161,6 +4193,9 @@ export const ActiveMsgClient = {
     if (outcome !== 'supported') return outcome;
     return backgroundJobProbe?.cloudGenPurposes.includes(purpose) ? 'supported' : 'unsupported';
   },
+
+  /** 这台 worker 能不能同时跑同一角色同一功能的两件事。看上面那次探测的结果，不另发请求。 */
+  runsCloudGenBySubject: (): boolean => backgroundJobProbe?.cloudGenBySubject === true,
 
   /**
    * 代跑交任务之前把图片备齐：问云端缺哪几段、只补传缺的，还在的由云端顺手续期。
@@ -4239,6 +4274,10 @@ export const ActiveMsgClient = {
     metadata?: Record<string, unknown>;
     /** 不看指纹底账、每次都覆盖云端那行凭据（用户这次实际用的那套 API）。 */
     forceCredUpload?: boolean;
+    /** 建这条任务的同时取消旧的那条（同一事务）。旧的已经不在了也不算错。 */
+    supersedesUuid?: string;
+    /** 中断后不再往下走：任务还没建的不建了。已经发出去的建任务请求不掐断，建没建成由调用方照撤回处理。 */
+    signal?: AbortSignal;
   }): Promise<{ uuid: string; dispatch?: AmsgInstantDispatch }> {
     const assertWriteCurrent = captureCloudWriteCheck([params.charId]);
     const globalConfig = await ensureWorkerReady();
@@ -4265,6 +4304,7 @@ export const ActiveMsgClient = {
 
     const payload: Record<string, any> = {
       ...(params.uuid ? { uuid: params.uuid } : {}),
+      ...(params.supersedesUuid ? { supersedesUuid: params.supersedesUuid } : {}),
       contactName: params.charName,
       // instant：落库即到期，到期时间由服务端自己盖，上游落库后马上叫醒起跳器开跑，不等
       // cron。不带 firstSendTime——客户端算的时刻在上传输入、传凭据、加密、发请求这一路上
@@ -4292,6 +4332,7 @@ export const ActiveMsgClient = {
 
     const postSchedule = async () => (await sendEnvelope(client, async (gzip) => {
       const encrypted = await encryptPayload(client, payload, { gzip });
+      throwIfAborted(params.signal);
       try {
         return await fetchWithAuthRaw('schedule-message', globalConfig, {
           method: 'POST',
@@ -5499,7 +5540,7 @@ export const ActiveMsgClient = {
   async readAttachment(ref: { version: 1; namespace: string; key: string; taskUuid: string; occurrenceMs: number; expiresAt: number }): Promise<string | null> {
     const globalConfig = await ensureWorkerReady();
     const client = await initializeClient(globalConfig);
-    return client.getAttachment(ref);
+    return withinTimeout(client.getAttachment(ref), ATTACHMENT_READ_TIMEOUT_MS);
   },
 
   async readClientStateValue(namespace: string, key: string): Promise<string | null> {
@@ -5595,7 +5636,7 @@ export const ActiveMsgClient = {
     const config = await ensureWorkerReady(options);
     const client = await initializeClient(config);
     const value = (await isClientStateDeleteReady()) ? null : '';
-    await putCloudClientState(client, [{ namespace, key, value, updatedAt: stampStateUpdatedAt() }]);
+    await withinTimeout(putCloudClientState(client, [{ namespace, key, value, updatedAt: stampStateUpdatedAt() }]), WORKER_READ_TIMEOUT_MS);
   },
 
   /**

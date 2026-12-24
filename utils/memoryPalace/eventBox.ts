@@ -256,7 +256,7 @@ export async function bindMemoriesIntoEventBox(
                 console.log(`📦 [EventBox] 前任 ${predecessor.id} ${reason}，${target.id} 作为延续新建`);
             }
             await EventBoxDB.save(target);
-            console.log(`📦 [EventBox] 新建 ${target.id} "${target.name}"（${existingNodes.length + 1} 条初始成员）`);
+            console.log(`📦 [EventBox] 新建 ${target.id}（${existingNodes.length + 1} 条初始成员）`);
         } else if (openBoxes.length === 1) {
             target = openBoxes[0];
         } else {

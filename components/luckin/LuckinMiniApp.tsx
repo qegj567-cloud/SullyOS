@@ -141,7 +141,7 @@ const LocationStep: React.FC<{ onPick: (lng: number, lat: number) => void }> = (
 
     return (
         <div className="px-4 py-6 space-y-4">
-            <div className="text-[20px] font-bold text-[#0B1F3A] text-center">📍 选择位置</div>
+            <div className="text-[20px] font-bold text-[#0B1F3A] text-center">📍 你在哪儿？</div>
             <div className="text-[12px] text-[#0B1F3A]/60 text-center -mt-2">瑞幸按位置查询附近门店</div>
             <button onClick={useGeo} disabled={locating}
                 className="w-full p-4 rounded-2xl bg-gradient-to-br from-[#0B1F3A] to-[#1E4D8C] text-white font-bold active:scale-[0.98] transition disabled:opacity-60">
@@ -669,7 +669,7 @@ const ReviewStep: React.FC<{
                     onClick={handleOrder}
                     disabled={lines.length === 0 || orderLoading}
                     className="px-5 py-2.5 bg-[#0B1F3A] text-white text-[13px] font-bold rounded-xl shadow active:scale-95 disabled:opacity-40 disabled:active:scale-100"
-                >{orderLoading ? '下单中...' : '确认下单 →'}</button>
+                >{orderLoading ? '下单中...' : '敲定 →'}</button>
             </div>
         </div>
     );
@@ -750,7 +750,7 @@ const ProposalCard: React.FC<{
     return (
         <div className="bg-gradient-to-br from-[#FAF7F0] to-[#F2EEE3] border border-[#DDD3BC] rounded-2xl overflow-hidden">
             <div className="px-2.5 py-1.5 bg-[#EFE9DC] border-b border-[#E0D8C4]/70 flex items-center justify-between">
-                <span className="text-[10px] font-bold text-[#0B1F3A]">📋 推荐商品</span>
+                <span className="text-[10px] font-bold text-[#0B1F3A]">📋 这些怎么样？</span>
                 <button onClick={handleAll} className="text-[10px] px-2 py-0.5 bg-[#0B1F3A] text-white rounded-full font-bold active:scale-95">全部加</button>
             </div>
             {payload.overall_note && (

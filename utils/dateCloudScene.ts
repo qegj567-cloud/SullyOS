@@ -1,12 +1,12 @@
 /**
  * 等云端回复的那场见面，页面被关掉后怎么找回来（见 docs/date-leave-reminder.md）。
  *
- * 场次快照随登记表里那条见面记录存（context.scene），保留期、备份排除、按用户空间隔离都跟着登记表。
- * 只放开关和编号：开场白和对话在库里，回到见面时按场次编号读。快照不在了（另开了一场、记录被收走或过期）
- * 就不能再恢复。
+ * 场次快照随登记表里那条见面记录存（context.scene），备份排除、按用户空间隔离都跟着登记表。
+ * 只放开关和编号：开场白和对话在库里，回到见面时按场次编号读。快照不在了（另开了一场、记录被收走）、失败原因
+ * 已经看过、或交出去超过一天，就不能再恢复。登记本身留得更久（registry.ts），那是为了收晚到的回复。
  */
 import type { CharacterProfile, DateExperienceConfig, DateState, SuspendedDate } from '../types';
-import { getCloudGenJobById, listCloudGenJobs, updateCloudGenJob } from './cloudGen/registry';
+import { CLOUD_GEN_RECORD_MAX_AGE_MS, getCloudGenJobById, listCloudGenJobs, updateCloudGenJob } from './cloudGen/registry';
 import type { CloudGenJobRecord } from './cloudGen/types';
 import type { DateCloudContext } from './dateCloudGen';
 import { dateSessionOptions } from './dateExperience';
@@ -42,7 +42,11 @@ export const buildDateCloudScene = (
 const sceneOf = (record: CloudGenJobRecord | null): DateCloudScene | undefined =>
     record?.purpose === 'date' ? (record.context as DateCloudContext | null)?.scene : undefined;
 
-export const hasDateCloudScene = (jobId: string): boolean => !!sceneOf(getCloudGenJobById(jobId));
+/** 还能不能从这条登记回到见面。 */
+const isRestorable = (record: CloudGenJobRecord | null): record is CloudGenJobRecord =>
+    !!sceneOf(record) && !record!.seen && Date.now() - record!.submittedAt <= CLOUD_GEN_RECORD_MAX_AGE_MS;
+
+export const hasDateCloudScene = (jobId: string): boolean => isRestorable(getCloudGenJobById(jobId));
 
 /** 这一场已经结束：记录留着等回复落地，但不能再从它回到见面。 */
 export const dropDateCloudScene = (jobId: string): void => {
@@ -65,7 +69,7 @@ export const getOpenMeeting = (): string | null => openMeeting;
 export const findRestorableDate = (characters: Pick<CharacterProfile, 'id' | 'name'>[]): SuspendedDate | null => {
     const nameOf = (charId: string) => characters.find(c => c.id === charId)?.name;
     const record = listCloudGenJobs()
-        .filter(r => sceneOf(r) && nameOf(r.charId) !== undefined)
+        .filter(r => isRestorable(r) && nameOf(r.charId) !== undefined)
         .sort((a, b) => b.submittedAt - a.submittedAt)[0];
     if (!record) return null;
     const { encounterId } = record.context as DateCloudContext;

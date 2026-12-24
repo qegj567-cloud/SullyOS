@@ -72,7 +72,7 @@ export async function getEmbeddings(texts: string[], config: EmbeddingConfig): P
     const truncatedNotes: string[] = [];
     const safeTexts = texts.map((t, i) => {
         if (t.length <= MAX_ITEM_CHARS) return t;
-        truncatedNotes.push(`第${i + 1}条(${t.length}字, 开头"${t.slice(0, 30).replace(/\n/g, ' ')}")`);
+        truncatedNotes.push(`第${i + 1}条(${t.length}字)`);
         return t.slice(0, MAX_ITEM_CHARS);
     });
     // 正常聊天 query（≤2000 字）和记忆内容（LLM 总结, 几百字）都够不着这条线，

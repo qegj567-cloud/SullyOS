@@ -1639,7 +1639,7 @@ const GuidebookApp: React.FC = () => {
             />
 
             {/* Log Area */}
-            <div ref={logsRef} className="flex-1 overflow-y-auto p-4 short-kb:!py-0 space-y-3 no-scrollbar">
+            <div ref={logsRef} className="flex-1 overflow-y-auto p-4 short-kb:py-0 space-y-3 no-scrollbar">
                 {/* Opening recap */}
                 {openingSegments.length > 0 && (
                     <div className="space-y-2 pb-3">
@@ -1722,7 +1722,7 @@ const GuidebookApp: React.FC = () => {
                     </button>
 
                     {!inputCollapsed && (
-                        <div className="p-3 pt-1.5 space-y-2.5 short:pb-0 short:space-y-1.5 short:max-h-[45dvh] short-kb:!max-h-[calc(var(--visual-viewport-height,100dvh)-var(--chrome-top))] short:overflow-y-auto">
+                        <div className="p-3 pt-1.5 space-y-2.5 short:pb-0 short:space-y-1.5 short:max-h-[45dvh] short-kb:max-h-[calc(var(--visual-viewport-height,100dvh)-var(--chrome-top))] short:overflow-y-auto">
                             {/* Tappable scenario row */}
                             <button onClick={() => { setEditingScenario(true); setEditScenarioText(roundScenario); }}
                                 className="w-full flex gap-2 items-start active:scale-[0.98] transition-transform"
@@ -1758,7 +1758,7 @@ const GuidebookApp: React.FC = () => {
                                 className="w-full rounded-xl px-3 py-2 text-xs focus:outline-none"
                                 style={{ background: 'rgba(255,255,255,0.5)', border: '1px dashed rgba(200,185,190,0.3)', color: '#5a4a50' }} />
 
-                            <div className="flex gap-2 short:sticky short:bottom-0 short-kb:!static short:z-10 short:-mx-3 short:px-3 short:py-1.5 short:bg-[#efe9ea]">
+                            <div className="flex gap-2 short:sticky short:bottom-0 short-kb:static short:z-10 short:-mx-3 short:px-3 short:py-1.5 short:bg-[#efe9ea]">
                                 <button onClick={handleAIAssist} disabled={playGen.running}
                                     className="flex-1 py-2 bg-white/70 text-xs font-bold rounded-xl active:scale-95 transition-transform shadow-sm" style={{ color: '#6f5f63', border: '1px solid rgba(200,185,190,0.3)' }}>
                                     <Sparkle size={12} weight="fill" className="inline" /> AI 一键填入
@@ -1769,6 +1769,7 @@ const GuidebookApp: React.FC = () => {
                                 </button>
                             </div>
 
+                            {/* short:!mb-2 带 ! 才压得过父级 space-y 给的外边距 */}
                             <button onClick={handleEndGame} disabled={playGen.running || !session.rounds.length}
                                 className="w-full py-2 short:!mb-2 bg-white/50 text-xs rounded-xl active:scale-95 transition-transform disabled:opacity-30" style={{ color: '#6f5f63', border: '1px solid rgba(200,185,190,0.2)' }}>
                                 就到这吧 · 生成结算卡片
@@ -1849,7 +1850,7 @@ const GuidebookApp: React.FC = () => {
                                     onChange={e => setEditOptText(e.target.value)}
                                     rows={8}
                                     placeholder={`${charName}的行为...`}
-                                    className="w-full short:h-28 short-kb:!h-16 rounded-2xl px-3.5 py-3 text-sm focus:outline-none resize-none"
+                                    className="w-full short:h-28 short-kb:h-16 rounded-2xl px-3.5 py-3 text-sm focus:outline-none resize-none"
                                     style={{ background: 'rgba(255,255,255,0.8)', border: '1.5px solid rgba(200,185,190,0.4)', color: '#5a4a50', lineHeight: '1.8' }}
                                 />
                             </div>
@@ -1869,7 +1870,7 @@ const GuidebookApp: React.FC = () => {
                                 />
                             </div>
                         </div>
-                        <div className="flex gap-2 px-5 pb-5 short:sticky short:bottom-0 short-kb:!static short:pt-2 short:pb-3 short:bg-[#ece6e9]">
+                        <div className="flex gap-2 px-5 pb-5 short:sticky short:bottom-0 short-kb:static short:pt-2 short:pb-3 short:bg-[#ece6e9]">
                             <button onClick={() => setEditingOptIdx(null)}
                                 className="flex-1 py-2.5 bg-white/80 text-xs font-bold rounded-2xl active:scale-95 transition-transform" style={{ color: '#6f5f63', border: '1px solid rgba(200,185,190,0.3)' }}>
                                 取消
@@ -1908,11 +1909,11 @@ const GuidebookApp: React.FC = () => {
                                 onChange={e => setEditScenarioText(e.target.value)}
                                 rows={10}
                                 placeholder="比如: 雨天在咖啡馆偶遇 / 一起被困在电梯里 / 在图书馆发现对方的秘密日记..."
-                                className="w-full short:h-40 short-kb:!h-16 rounded-2xl px-3.5 py-3 text-sm focus:outline-none resize-none"
+                                className="w-full short:h-40 short-kb:h-16 rounded-2xl px-3.5 py-3 text-sm focus:outline-none resize-none"
                                 style={{ background: 'rgba(255,255,255,0.8)', border: '1.5px solid rgba(200,185,190,0.4)', color: '#5a4a50', lineHeight: '1.8' }}
                             />
                         </div>
-                        <div className="flex gap-2 px-5 pb-5 short:sticky short:bottom-0 short-kb:!static short:pt-2 short:pb-3 short:bg-[#ece6e9]">
+                        <div className="flex gap-2 px-5 pb-5 short:sticky short:bottom-0 short-kb:static short:pt-2 short:pb-3 short:bg-[#ece6e9]">
                             <button onClick={() => setEditingScenario(false)}
                                 className="flex-1 py-2.5 bg-white/80 text-xs font-bold rounded-2xl active:scale-95 transition-transform" style={{ color: '#6f5f63', border: '1px solid rgba(200,185,190,0.3)' }}>
                                 取消

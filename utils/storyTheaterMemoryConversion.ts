@@ -6,7 +6,7 @@ import {storySummaryBoxes} from './storySummaryBoxes';
 import {extractMemoriesFromBuffer} from './memoryPalace/extraction';
 import {buildAutoArchiveFragments,mergePalaceFragmentsIntoMemories,type LightLLMConfig} from './memoryPalace/pipeline';
 import {vectorizeAndStore} from './memoryPalace/vectorStore';
-import {ensureFloat32} from './memoryPalace/db';
+import {ensureFloat32,withAddedAt} from './memoryPalace/db';
 import {bm25Index} from './memoryPalace/bm25Index';
 import {notifyMemoryNodesChanged} from './memoryPalace/nodeChanges';
 import {MEMORY_AUTO_ARCHIVE_SYNC_EVENT} from './memoryPalace/autoArchive';
@@ -65,7 +65,7 @@ export async function commitStoryMemoryConversion(snapshot:StoryTheaterEntry,arc
     for(const {node,vector} of entries){
      if(node.charId!==char.id||vector.charId!==char.id||node.id!==vector.memoryId)throw new Error('记忆所属角色不匹配');
      const floats=ensureFloat32(vector.vector);
-     tx.objectStore('memory_nodes').put(node);
+     tx.objectStore('memory_nodes').put(withAddedAt(node));
      tx.objectStore('memory_vectors').put({...vector,vector:new Uint8Array(floats.buffer.slice(floats.byteOffset,floats.byteOffset+floats.byteLength))});
     }
     if(fragments.length)tx.objectStore('characters').put({...character,memories:mergePalaceFragmentsIntoMemories(character.memories??[],fragments)});

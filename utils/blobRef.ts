@@ -88,7 +88,7 @@ export async function restoreBlobRef(token: string, blob: Blob): Promise<void> {
  * 所以调用方需自行确认无人再引用后才删，否则会删出「碎图」。多数消费方从简：不主动删，
  * 残留孤儿 Blob 由后续 GC 处理，宁可占一点空间也不冒破图风险。
  *
- * 少数字段（桌面静态形象 / 视频舞台背景 / 桌面背景 / 通话快照 / 虚拟摄像头图）确实会在
+ * 少数字段（桌面静态形象 / 视频舞台背景 / 桌面背景 / 通话快照 / 静态画面图）确实会在
  * 换图时直接删掉旧 Blob——它们的图来自用户当场选的文件，一份令牌只归自己。这批字段
  * 登记在 utils/blobDedupe.ts 的 collectUnmergeableRefs 里，令牌合并会整组绕开它们。
  * 新增这类裸删调用点时，记得把字段一并登记过去。

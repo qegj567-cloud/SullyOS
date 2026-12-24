@@ -5,14 +5,14 @@
  * （memoryPalace/extractionCloud.ts）；这次没做成的，下一次开始提取前会先处理它。
  */
 
-import { flushLocalDocuments } from '../../localDocuments';
+import { holdMemoryResult } from '../../memoryPalace/cloudWork';
 import { EXTRACTION_TRUNCATED_MESSAGE } from '../../memoryPalace/extraction';
 import { markExtractionFailed } from '../../memoryPalace/pipeline';
 import {
   reportCloudExtractionFailure,
   settlePendingExtraction,
-  stashExtractionResult,
   type ExtractionCloudContext,
+  type PendingExtraction,
 } from '../../memoryPalace/extractionCloud';
 import { isOutputLimitReason, readFinishReason } from '../../outputLimit';
 import { CLOUD_GEN_DELIVERY_FAILURES, type CloudGenLander } from '../types';
@@ -21,14 +21,15 @@ const invalid = (message: string) => ({ failed: { code: 'invalid-output', messag
 
 export const lander: CloudGenLander = {
   async land(response, record, info) {
-    if (!record) return 'discarded';
     const finishReason = readFinishReason(response);
     if (isOutputLimitReason(finishReason)) return invalid(EXTRACTION_TRUNCATED_MESSAGE);
     const content = response.choices?.[0]?.message?.content;
     if (!content?.trim()) return invalid('API返回了空响应');
-    stashExtractionResult(content, finishReason, record, info);
-    await flushLocalDocuments();
-    void settlePendingExtraction(record.charId);
+    await holdMemoryResult<PendingExtraction>(record, {
+      content, finishReason, resultAt: info.createdAt ?? Date.now(), context: record.context as ExtractionCloudContext,
+    });
+    void settlePendingExtraction(record.charId)
+      .catch((error) => console.warn('🏰 [提取:云端] 入库没做完，下次日常整理再来', error));
     return 'landed';
   },
   async onFailed(record, error) {

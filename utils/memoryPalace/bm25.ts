@@ -216,7 +216,7 @@ export function bm25SearchDualRun(
 
     if (mismatch) {
         console.warn('[bm25:dual-run] mismatch detected', {
-            query: query.slice(0, 50),
+            queryLength: query.length,
             nodeCount: nodes.length,
             naiveTop: naive.slice(0, 5).map(r => ({ id: r.node.id, s: r.score.toFixed(4) })),
             indexedTop: indexed.slice(0, 5).map(r => ({ id: r.node.id, s: r.score.toFixed(4) })),

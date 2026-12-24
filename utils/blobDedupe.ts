@@ -194,7 +194,7 @@ export async function rewriteBlobRefs(
  * | characters.videoCallBackground      | apps/CallApp.tsx（换 / 清视频舞台背景） |
  * | characters.companionBackground      | components/os/CompanionHome.tsx（换 / 清桌面背景） |
  * | messages.metadata.cameraSnapshotRef | apps/CallApp.tsx（快照替换 / 过期淘汰 / 删通话记录） |
- * | localStorage 虚拟摄像头图片            | apps/CallApp.tsx（换图 / 移除虚拟摄像头） |
+ * | localStorage 静态画面的图片            | apps/CallApp.tsx（换图 / 移除静态画面） |
  *
  * ⚠️ 新增 deleteBlobRef 的裸删调用点时，把那个字段一并加进来（blobRef.ts 的
  *    deleteBlobRef 注释里也指着这份清单）。漏登记的后果是那个字段的图可能被别处删掉。
