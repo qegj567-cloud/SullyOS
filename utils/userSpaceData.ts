@@ -1,5 +1,6 @@
 import { prepareInheritedHistory } from './characterTransferHistory';
 import { DB, openSpaceDB } from './db';
+import { writeBackupPage } from './backupPageWriter';
 import type { CharacterProfile } from '../types';
 import { createLocalId } from './localId';
 import { migrateDataUrlToRef } from './blobRef';
@@ -65,22 +66,10 @@ export function commitSpaceRows(db: IDBDatabase, tables: Record<string, any[]>, 
  * 替换模式下清空一张表。keepIds 是本机专属、导出时被滤掉的行（如 assets 的 ls_mirror_v1、user_spaces_catalog_v1），
  * 和清空放在同一个事务里补回去：之后逐页写入时中途失败，这些行也还在。
  */
-export function clearSpaceTable(db: IDBDatabase, table: string, keepIds: string[] = [], firstRows: readonly unknown[] = []): Promise<void> {
-    return new Promise<void>((resolve, reject) => {
-        const tx = db.transaction(table, 'readwrite'), store = tx.objectStore(table);
-        // 请求按发出顺序执行：先读出要留的行，清空完成后再写回。
-        const kept = keepIds.map(id => store.get(id));
-        store.clear().onsuccess = () => {
-            try {
-                for (const req of kept) if (req.result !== undefined) store.put(req.result);
-                for (const row of firstRows) store.put(row);
-            } catch (error) { tx.abort(); reject(error); }
-        };
-        tx.oncomplete = () => resolve(); tx.onerror = tx.onabort = () => reject(tx.error || new Error('用户空间保存失败'));
-    }).then(async () => {
-        const spaceId = spaceIdFromDbName(db.name);
-        if (spaceId && table === 'characters') await deleteSpaceSafetySnapshots(spaceId);
-    });
+export async function clearSpaceTable(db: IDBDatabase, table: string, keepIds: readonly string[] = [], firstRows: readonly any[] = []): Promise<void> {
+    await writeBackupPage(db, table, [...firstRows], true, undefined, keepIds);
+    const spaceId = spaceIdFromDbName(db.name);
+    if (spaceId && table === 'characters') await deleteSpaceSafetySnapshots(spaceId);
 }
 const waitUntilVisible = (doc: Document) => new Promise<void>(resolve => {
     if (doc.visibilityState !== 'hidden') { resolve(); return; }

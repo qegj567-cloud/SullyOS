@@ -93,7 +93,7 @@ import { exportDesktopSkinLocal, importDesktopSkinLocal } from './desktopSkinBac
 import { isMediaOnlyBackup, pendingBackupField, readBackupField } from './backupFormat';
 import { legacyPictureBytes } from './backupBlobs';
 import { applyImagePatches, createPatchReport, logPatchReport, pickImages, type ImagePatch, type PatchReport } from './backupImagePatch';
-import { emptyThemeAsset, isTextAsset, readThemeSetting, restoreMediaAssets } from './backupMediaAssets';
+import { absentCharacters, emptyThemeAsset, isTextAsset, readThemeSetting, restoreMediaAssets } from './backupMediaAssets';
 import type { UnmatchedMedia } from './backupImportPolicy';
 import { MARKET_RECORD_ID, updateMarketRaw } from './vrWorld/marketStore';
 import { editLibrary, VR_LIBRARY_RECORD, type LibraryEdit } from './vrWorld/library';
@@ -5333,6 +5333,8 @@ export const DB = {
           onUnmatchedMedia?: (unmatched: UnmatchedMedia) => void;
           /** 图片补丁没填上的数量。传了就由调用方连同本地设置的一起写日志。 */
           patchReport?: PatchReport;
+          /** 包里已损坏的 assets 行。整表替换时本机有的留着。 */
+          damagedAssets?: ReadonlySet<string>;
           beforeWrite?: (root: any, label: string) => Promise<void>;
           beforeWriteOnlyForLegacyPictures?: boolean;
           backupAssetSize?: (path: string) => number | undefined;
@@ -5416,6 +5418,7 @@ export const DB = {
 
       const mediaOnly = isMediaOnlyBackup(data);
       const patched = mediaOnly && data.imagePatches !== undefined;
+      const patchReport = options.patchReport ?? createPatchReport();
       // Reject a broken privacy circle before writing any restored data; never silently drop protection.
       const userLocationSettings = !mediaOnly && data.userLocationSettings !== undefined
           ? validateUserLocationConfig(data.userLocationSettings) : undefined;
@@ -5503,6 +5506,7 @@ export const DB = {
           previous = 0,
           reportTotal = items?.length ?? 0,
           replace = false,
+          keep: readonly string[] = [],
       ) => {
           if (!hasStore(storeName) || !items) return;
           items = await loaded(items);
@@ -5536,7 +5540,7 @@ export const DB = {
                   await restoreMessageMedia(db, chunk);
               } else if (mediaOnly && storeName === STORE_GALLERY) {
                   await restoreGalleryMedia(db, chunk);
-              } else await writeBackupPage(db, storeName, chunk, clearOnCommit);
+              } else await writeBackupPage(db, storeName, chunk, clearOnCommit, undefined, keep);
               clearOnCommit = false;
               if (storeName === STORE_CHARACTERS) {
                   for (const char of chunk) {
@@ -5744,6 +5748,7 @@ export const DB = {
           const source = data.assets!, total = source.length;
           // 逐页写，歌曲和录音不同时留在内存里。整合备份的清表和首批写入在同一个事务里。
           const pages = pendingBackupField(source)?.pages ?? (async function* () { yield source as any[]; });
+          const absent = patched && data.mediaAssets ? await absentCharacters(db, (await readBackupField(data.mediaAssets)).map(media => media.charId)) : [];
           let done = 0, replace = !mediaOnly;
           for await (const page of pages()) {
               const count = page.length;
@@ -5751,16 +5756,16 @@ export const DB = {
               if (patched) {
                   const rows = page.filter(row => row?.id !== 'ls_mirror_v1');
                   for await (const batch of prepareMessageBatches((async function* () { yield rows; })(), items => beforeWrite(items, '系统资源', true), true, options.backupAssetSize)) {
-                      await restoreMediaAssets(db, batch, readThemeSetting(localStorage));
+                      await restoreMediaAssets(db, batch, { theme: readThemeSetting(localStorage), absent, report: patchReport });
                   }
               } else if (mediaOnly) await restoreLegacyMediaAssets(page);
               else if (count) {
-                  await putItems(STORE_ASSETS, page.map(withoutPetObservation), '系统资源', true, done, total, replace);
+                  await putItems(STORE_ASSETS, page.map(withoutPetObservation), '系统资源', true, done, total, replace, [...options.damagedAssets ?? []]);
                   replace = false;
               }
               report('系统资源', 'items', done += count, total);
           }
-          if (replace) await clearStore(STORE_ASSETS);
+          if (replace) await writeBackupPage(db, STORE_ASSETS, [], true, undefined, [...options.damagedAssets ?? []]);
           data.assets = undefined;
       }, data.assets?.length || 0);
       section('客服咨询记录', !mediaOnly && ['helpDeskHistory'], async () => {
@@ -6275,7 +6280,6 @@ export const DB = {
           const pages = pendingBackupField(source)?.pages ?? (async function* () { yield await loaded(source); });
           // 单独存的主题图片按本机主题判断哪些位置空着，见 backupMediaAssets.ts。
           const emptyRow = emptyThemeAsset(readThemeSetting(localStorage));
-          const patchReport = options.patchReport ?? createPatchReport();
           let done = 0, collaboration: IDBDatabase | undefined;
           for await (const batch of prepareMessageBatches(pages(), rows => beforeWrite(rows, '图片补丁', true), true, options.backupAssetSize)) {
               for (let i = 0; i < batch.length;) {
@@ -6291,7 +6295,7 @@ export const DB = {
               report('图片补丁', 'items', done += batch.length, total);
           }
           data.imagePatches = undefined;
-          if (patchReport.missingCharacters) options.onUnmatchedMedia?.({ characters: patchReport.missingCharacters, users: 0 });
+          if (patchReport.missingCharacters.size) options.onUnmatchedMedia?.({ characters: patchReport.missingCharacters.size, users: 0 });
           if (!options.patchReport) logPatchReport(patchReport);
       }, data.imagePatches?.length || 0);
       await runSections();

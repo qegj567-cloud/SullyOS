@@ -111,3 +111,6 @@ export function localDocumentLabel(key: string): string {
     const prefix = [...documentPrefixes, ...cachedPrefixes].find(item => key.startsWith(item));
     return prefix ? prefix + '…' : '未登记的键';
 }
+
+/** 输入框里还没发出的文字。各种备份都原样进出，不解析、不置空。 */
+export const isChatDraft = (key: string) => /^(?:group)?chat_draft_.+/.test(key);

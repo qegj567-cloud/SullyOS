@@ -70,15 +70,30 @@ it('包里的用户都在本机：列出覆盖的用户，用本机现在的名�
     expect(await character('u_first')).toMatchObject({ name: '备份' });
 });
 
-it('没改过名字的默认用户写成「默认用户」，目录里存成「用户」的也一样', async () => {
+it('没改过名字的默认用户写成「默认用户」，目录里存成「用户」的也一样；其他空间照用户起的名字', async () => {
+    const named = { id: 'u_first', name: '用户' };
     for (const name of ['默认用户', '用户']) {
-        const file = await prepare('full', [{ id: 'default', name }], [{ id: 'default', name }]);
+        const file = await prepare('full', [{ id: 'default', name }, named], [{ id: 'default', name }, named]);
         await commitSpaceRows(await openSpaceDB('default'), { user_profile: [{ id: 'me', name: '用户' }] });
         const { plans, done } = await restore(file);
         await done;
-        expect(plans, name).toMatchObject([{ overwrite: [{ name: '默认用户' }] }]);
-        expect((plans[0] as any).overwrite[0], name).not.toHaveProperty('backupName');
+        expect((plans[0] as any).overwrite, name).toEqual([{ name: '默认用户' }, { name: '用户' }]);
     }
+});
+
+it('云端恢复在导入阶段失败时只记一条错误，带着原始原因', async () => {
+    const file = await prepare('media_only', [first], [here]);
+    const webdav = await import('./webdavClient'), error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const download = vi.spyOn(webdav, 'downloadBackup').mockResolvedValue({ blob: file, dispose: async () => undefined } as any);
+    const run = () => withApp(os => os.cloudRestoreFromWebDAV({ name: 'users.zip' } as any, { confirmRestore: () => true }));
+    const logged = () => error.mock.calls.filter(([label]) => /Import Error|CloudBackup/.test(String(label)));
+    await expect(run()).rejects.toThrow('媒体备份中的用户不在本机');
+    expect(logged()).toEqual([['Import Error:', expect.objectContaining({ message: expect.stringContaining('媒体备份中的用户不在本机') })]]);
+    error.mockClear();
+    const cause = new Error('连接中断');
+    download.mockRejectedValue(cause);
+    await expect(run()).rejects.toThrow('连接中断');
+    expect(logged()).toEqual([['[CloudBackup] 云端恢复失败:', cause]]);
 });
 
 it('部分不在本机：分开列出覆盖和新建的用户', async () => {
@@ -113,14 +128,21 @@ it('已经删完的用户算作新建', async () => {
 
 it('取消时不写任何数据', async () => {
     const file = await prepare('full', [here, first], [here]);
-    await withApp(async () => undefined); // 启动本身会写几项设置
-    const before = JSON.stringify(Object.entries(localStorage).sort());
+    // 启动本身会写几项设置，主题写得稍晚，等它写完、前后两次都一样了再取基准
+    const settings = () => JSON.stringify(Object.entries(localStorage).sort());
+    let before = '';
+    await withApp(() => vi.waitFor(() => {
+        const previous = before;
+        before = settings();
+        expect(localStorage.getItem('os_theme')).not.toBeNull();
+        expect(before).toBe(previous);
+    }, { interval: 100, timeout: 20_000 }));
     const { plans, done } = await restore(file, false);
     await expect(done).rejects.toMatchObject({ name: 'BackupImportCancelledError' });
     expect(plans).toHaveLength(1);
     expect(await character('default')).toMatchObject({ name: '本机', avatar: '' });
     expect(await character('u_first')).toBeUndefined();
-    expect(JSON.stringify(Object.entries(localStorage).sort())).toBe(before);
+    expect(settings()).toBe(before);
 });
 
 it('媒体备份只补本机已有的用户，不新建、不切换', async () => {

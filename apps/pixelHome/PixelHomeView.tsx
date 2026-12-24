@@ -9,7 +9,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useOS } from '../../context/OSContext';
 import type { PixelHomeState, PixelHomeViewMode, PixelAsset, PlacedFurniture } from './types';
 import type { MemoryRoom } from '../../utils/memoryPalace/types';
-import { getOrCreateHomeState, PixelLayoutDB, PixelAssetDB } from './pixelHomeDb';
+import { getOrCreateHomeState, PixelLayoutDB, PixelAssetDB, pixelCharKey } from './pixelHomeDb';
 import { ROOM_META } from './roomTemplates';
 import { downloadPreset, importPreset, readFileAsText } from './presetManager';
 import PixelHomeMap from './PixelHomeMap';
@@ -75,7 +75,7 @@ const PixelHomeView: React.FC<Props> = ({ charId, charName, charAvatar, userName
         const [state, allAssets, savedChar, savedUser, savedTheme] = await Promise.all([
           getOrCreateHomeState(charId),
           PixelAssetDB.getAll(),
-          DB.getAsset(`pixel_char_${charId}`),
+          DB.getAsset(pixelCharKey(charId)),
           // 用户自己的像素小人是全局的，所有角色/房间共享
           DB.getAsset(`pixel_char_user`),
           // 家园主题色按角色保存
@@ -119,7 +119,7 @@ const PixelHomeView: React.FC<Props> = ({ charId, charName, charAvatar, userName
         setPixelUserSprite(imageUri);
         addToast?.('你的像素形象已保存', 'success');
       } else {
-        await DB.saveAsset(`pixel_char_${charId}`, JSON.stringify(cfg));
+        await DB.saveAsset(pixelCharKey(charId), JSON.stringify(cfg));
         setPixelCharConfig(cfg);
         setPixelCharSprite(imageUri);
         addToast?.(`${charName}的像素形象已保存`, 'success');

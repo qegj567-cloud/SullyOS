@@ -3,7 +3,7 @@ import type { GalleryImage, Message } from '../types';
 import { patchSentSticker } from './emojiBackup';
 import { patchStickerCard } from './desktopPet/stickerCard';
 import { approxRecordBytes, PAGE_BYTE_BUDGET } from './backupPageReader';
-import { isBackupImage } from './backupExport';
+import { stripBackupImages } from './backupExport';
 
 function patchMessageMedia(current: Message | undefined, saved: Message): Message | undefined {
     if (!current || (!saved.charId && !saved.groupId) || !saved.role || !Number.isFinite(saved.timestamp)
@@ -87,7 +87,7 @@ export function patchRowsInPlace<Saved, Row>(
 export function isPlainBackupMessage(row: any, textOnly: boolean, spaceFormat = false): boolean {
     const plainString = (s: string, key: string) => {
         if (spaceFormat) return key !== 'assetId' && !s.startsWith('data:') && !s.includes('blobref:') && !/^\s*[\[{]/.test(s);
-        return textOnly ? !isBackupImage(s) : !s.startsWith('data:image/');
+        return textOnly ? stripBackupImages(s) === s : !s.startsWith('data:image/');
     };
     if (!row || typeof row !== 'object') return false;
     for (const key in row) {

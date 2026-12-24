@@ -10,7 +10,9 @@
  */
 
 import { VOICE_FAVORITE_AUDIO_PREFIX, VOICE_FAVORITES_INDEX_ASSET_ID } from './voiceFavorites';
+import { VOICE_BACKUP_MARKER } from './backupExport';
 import { indexSizeMatches } from './blobBytes';
+export { VOICE_BACKUP_MARKER } from './backupExport';
 import { isCompanionVoiceAssetId } from './companionVoiceAssets';
 
 export const VOICE_MESSAGE_ASSET_PREFIX = 'voice_msg_';
@@ -19,7 +21,6 @@ export const VOICE_BACKUP_DIR = 'assets/voice-favorites';
 export const ASSET_BLOB_BACKUP_DIR = 'asset-blobs';
 export const COMPANION_VOICE_BACKUP_DIR = 'assets/companion-voices';
 const LEGACY_VOICE_BACKUP_DIR = 'assets/chat-voices';
-export const VOICE_BACKUP_MARKER = '__sullyChatVoiceBlobV1';
 
 export interface VoiceBackupBlobMarker {
     [VOICE_BACKUP_MARKER]: true;
@@ -142,30 +143,43 @@ export async function externalizeVoiceMessageBlobs(
 /** 一行还原后要占的字节数，恢复按它分批。 */
 export const voiceRowBytes = (row: any): number => isVoiceBackupBlobMarker(row?.data?.blob) ? row.data.blob.size : 0;
 
-/** 写库前核对语音和歌曲文件：都在、CRC 和大小相符，读完一份就丢，不留在内存里。 */
-export async function checkVoiceMessageBlobs(rows: readonly any[], readFile: ReadBinaryFile): Promise<void> {
-    for (const row of rows) if (isVoiceBackupBlobMarker(row?.data?.blob)) await restoreVoiceMessageBlobs([{ ...row, data: { ...row.data } }], readFile);
+/** 单份文件损坏时跳过那一行，不影响其余内容。skip 只吞掉内容损坏，读文件失败照常抛出，见 backupFormat.ts 的 createDamagedPictureGuard。 */
+export interface DamagedVoiceHandling {
+    skip: <T>(read: () => Promise<T>) => Promise<T | null>;
+    onDamaged: (assetId: string) => void;
 }
 
-/** Restore ZIP-backed markers to real Blobs before IndexedDB import begins. */
+/** 写库前核对语音和歌曲文件，读完一份就丢，不留在内存里。缺文件时抛错。 */
+export async function checkVoiceMessageBlobs(rows: readonly any[], readFile: ReadBinaryFile, damaged?: DamagedVoiceHandling): Promise<void> {
+    for (const row of rows) if (isVoiceBackupBlobMarker(row?.data?.blob)) await restoreVoiceMessageBlobs([{ ...row, data: { ...row.data } }], readFile, damaged);
+}
+
+/** 把标记换回 Blob。损坏的那几行交给 damaged 处理并从 assets 里去掉；没传 damaged 时抛错。 */
 export async function restoreVoiceMessageBlobs(
     assets: unknown,
     readFile: ReadBinaryFile,
+    damaged?: DamagedVoiceHandling,
 ): Promise<number> {
     if (!Array.isArray(assets)) return 0;
 
     let restored = 0;
+    const dropped = new Set<unknown>();
     for (const raw of assets) {
         const asset = raw as AssetRecord;
         if (typeof asset?.id !== 'string' || !asset.data || !isVoiceBackupBlobMarker(asset.data.blob)) continue;
 
         const marker = asset.data.blob;
-        const bytes = await readFile(marker.path);
-        if (!bytes) {
-            throw new Error(`损坏的备份包：缺少语音文件 ${marker.path}，已中止导入。`);
-        }
-        if (!indexSizeMatches(marker.size, bytes.byteLength)) {
-            throw new Error(`损坏的备份包：语音文件 ${marker.path} 大小不符，已中止导入。`);
+        const read = async () => {
+            const bytes = await readFile(marker.path);
+            if (!bytes) throw new Error(`损坏的备份包：缺少语音文件 ${marker.path}，已中止导入。`);
+            return bytes;
+        };
+        const bytes = await (damaged ? damaged.skip(read) : read());
+        if (!bytes || !indexSizeMatches(marker.size, bytes.byteLength)) {
+            if (!damaged) throw new Error(`损坏的备份包：语音文件 ${marker.path} 大小不符，已中止导入。`);
+            damaged.onDamaged(asset.id);
+            dropped.add(raw);
+            continue;
         }
         // Copy into a fresh ArrayBuffer: TS 5.7 models an arbitrary Uint8Array's
         // backing store as ArrayBufferLike (possibly SharedArrayBuffer), while
@@ -174,6 +188,11 @@ export async function restoreVoiceMessageBlobs(
         ownedBytes.set(bytes);
         asset.data.blob = new Blob([ownedBytes.buffer], { type: marker.mimeType || 'audio/mpeg' });
         restored++;
+    }
+    if (dropped.size) {
+        let kept = 0;
+        for (const row of assets) if (!dropped.has(row)) assets[kept++] = row;
+        assets.length = kept;
     }
     return restored;
 }

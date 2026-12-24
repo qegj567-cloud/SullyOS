@@ -70,7 +70,7 @@ describe('写库', () => {
         await applyImagePatches(db, 'groups', patches, report);
         await applyImagePatches(db, 'characters', [imagePatch('characters', 'id', { id: 'x', avatar: a })!], report);
         await applyImagePatches(db, 'future', [{ store: 'future', key: 'x', images: a }], report);
-        expect(report).toEqual({ skipped: { groups: 3, characters: 1, future: 1 }, missingCharacters: 1 });
+        expect(report).toEqual({ skipped: { groups: 3, characters: 1, future: 1 }, missingCharacters: new Set(['x']) });
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         logPatchReport(report);
         expect(warn).toHaveBeenCalledOnce();

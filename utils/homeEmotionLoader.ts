@@ -4,11 +4,12 @@ import {safeFetchJson} from './safeApi';
 import {MIN_FIXED_OUTPUT_TOKENS} from './outputLimit';
 import {resolveAuxiliaryApi} from './apiSlots';
 import {emotionMaterial,homeEmotionEnabled,parseHomeEmotion,structuredHomeEmotion,type TimedHomeEmotion} from './homeEmotion';
+export const homeEmotionKey=(charId:string)=>'home-emotion-v1:'+charId;
 export async function loadHomeEmotion(char:CharacterProfile,api:APIConfig|undefined,signal:AbortSignal,localOnly=false):Promise<TimedHomeEmotion|undefined>{
  if(!homeEmotionEnabled(char))return;
  const direct=structuredHomeEmotion(char.activeBuffs||[]);if(direct)return direct;
  if(!char.activeBuffs?.length&&!char.buffInjection?.trim())return;
- const fingerprint=emotionMaterial(char),key='home-emotion-v1:'+char.id,cache=await DB.getAssetRaw(key);
+ const fingerprint=emotionMaterial(char),key=homeEmotionKey(char.id),cache=await DB.getAssetRaw(key);
  if(cache?.fingerprint===fingerprint){const value=parseHomeEmotion(cache.value);return value&&Number.isFinite(cache.at)?{value,at:cache.at}:undefined;}
  if(localOnly)return;
  const config=api&&resolveAuxiliaryApi(api.emotionApi,api);

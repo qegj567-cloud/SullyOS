@@ -4,7 +4,7 @@
  * 文字包把图片置空，媒体包按同一条规则（isBackupImage）把这些图片连同所在位置收成补丁，恢复时填回本机同一条记录里空着的位置。
  * 只看值，不看表名和字段名：新增图片字段、数据表或本地设置不用在这里登记。
  */
-import { isBackupImage, isBackupMedia, isEmptiedMedia } from './backupExport';
+import { isBackupImage, isBackupMedia, isEmptiedMedia, parseJsonText } from './backupExport';
 import { patchRowsInPlace } from './backupMessageRows';
 import { isChatDraft, MUSIC_DOCUMENT_KEYS } from './localDocumentBackup';
 
@@ -44,10 +44,10 @@ export interface ImagePatch {
 export interface PatchReport {
     /** 表名 → 没填上的处数：记录不在、编号已被另一条记录重用、数组元素对不上。 */
     skipped: Record<string, number>;
-    /** 包里有图、本机没有对应编号的角色数。 */
-    missingCharacters: number;
+    /** 包里有图、本机没有对应编号的角色。 */
+    missingCharacters: Set<string>;
 }
-export const createPatchReport = (): PatchReport => ({ skipped: {}, missingCharacters: 0 });
+export const createPatchReport = (): PatchReport => ({ skipped: {}, missingCharacters: new Set() });
 const noteSkipped = (report: PatchReport, store: string, count: number) => {
     if (count) report.skipped[store] = (report.skipped[store] ?? 0) + count;
 };
@@ -56,11 +56,6 @@ export function logPatchReport({ skipped }: PatchReport): void {
     if (stores.length) console.warn(`[backup] 媒体备份有图片在本机没有对应的位置，未恢复：${stores.map(([store, count]) => `${store} ${count} 处`).join('、')}`);
 }
 
-const JSON_TEXT = /^\s*[\[{]/;
-const parseJsonText = (text: string): unknown => {
-    if (!JSON_TEXT.test(text)) return undefined;
-    try { return JSON.parse(text); } catch { return undefined; } // 只是以括号开头的普通文字
-};
 const hasOwn = (value: object, key: string) => Object.prototype.hasOwnProperty.call(value, key);
 const itemId = (item: any): string | number | undefined =>
     item && typeof item === 'object' && (typeof item.id === 'string' || typeof item.id === 'number') ? item.id : undefined;
@@ -222,16 +217,15 @@ export async function applyImagePatches(db: IDBDatabase, table: string, patches:
     const { store } = patches[0];
     // 更新的版本才有的表，或这一版改由别的途径恢复的表。
     if (!isImagePatchStore(store) || !db.objectStoreNames.contains(table)) return noteSkipped(report, store, patches.length);
-    let skipped = 0, missingCharacters = 0;
+    let skipped = 0;
     await patchRowsInPlace(db, table, patches, patch => patch.key, (existing: any, patch) => {
         const current = existing ?? emptyRow?.(patch.key);
-        if (!current && store === 'characters') missingCharacters++;
+        if (!current && store === 'characters') report.missingCharacters.add(String(patch.key));
         if (!current || IMAGE_PATCH_IDENTITY[store]?.some(field => current[field] !== patch.identity?.[field])) { skipped++; return undefined; }
         const next = fillImages(current, patch.images, () => { skipped++; });
         return next === current ? undefined : next;
     });
     noteSkipped(report, store, skipped);
-    report.missingCharacters += missingCharacters;
 }
 
 /** 聊天草稿原样进出，不置空；本地作品的封面按歌曲编号和录音核对，见 localDocumentBackup.ts 的 musicCoverPatches。 */

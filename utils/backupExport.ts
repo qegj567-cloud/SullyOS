@@ -1,3 +1,6 @@
+import { isChatDraft } from './localDocumentKeys';
+import { isChristmasPhotoRef } from './vrWorld/kanataChristmasMedia';
+
 // 备份导出链路的纯函数小工具。这里刻意不碰 DOM / Capacitor / JSZip，
 // 把两块容易出错的逻辑——「原地抽取素材」和「手机端 3 字节对齐分片」——
 // 拆出来，好在 node 测试环境里单测钉住。
@@ -17,7 +20,7 @@ export type BackupObjectPath = Array<string | number>;
 
 /**
  * 文字备份会置空、由媒体备份按位置补回的字符串：内嵌的二进制媒体（图片、音频、视频、字体），和指向图片池的 blobref: 令牌。
- * 单用户剥图、多用户打包和媒体补丁（backupImagePatch.ts）都用这一个判断，改了口径三处一起变。
+ * 置空（stripBackupImages）和媒体补丁（backupImagePatch.ts）都用这一个判断。
  * data: 后面必须是媒体类型加 ; 或 ,。text/* 之类是正文，正文里碰巧以 data: 开头的一句话也不算。
  * application 只认不带类型的二进制和老式的字体类型。
  */
@@ -28,20 +31,41 @@ export const isBackupImage = (value: string): boolean =>
 export const isBackupMedia = (value: unknown): value is string | Blob => typeof value === 'string' ? isBackupImage(value) : value instanceof Blob;
 /** 文字备份在原位置留下的空位：字符串留空串，二进制留 null。 */
 export const emptiedMedia = (value: string | Blob): '' | null => typeof value === 'string' ? '' : null;
+/** 单用户备份把语音和歌曲放在 JSON 之外，原位置换成带这个键的对象。 */
+export const VOICE_BACKUP_MARKER = '__sullyChatVoiceBlobV1';
 /**
- * current 是不是一个空位，能不能把备份里的 saved 填进去。图片字符串只认空串；备份里是二进制、本机这里不是，就没有可用的内容：
- * 可能是文字备份留下的 null，也可能是旧版本恢复时留下的空对象或文件标记。
+ * current 是不是一个空位，能不能把备份里的 saved 填进去。图片字符串只认空串。二进制认文字备份留下的 null，
+ * 和旧版本恢复时留下的空对象、文件标记；令牌、网址、data: 和 ArrayBuffer 都是有效内容。
  */
-export const isEmptiedMedia = (current: unknown, saved: string | Blob): boolean => typeof saved === 'string' ? current === '' : !(current instanceof Blob);
+export const isEmptiedMedia = (current: unknown, saved: string | Blob): boolean => typeof saved === 'string' ? current === ''
+    : current === null || isRecord(current) && (Object.keys(current).length === 0 || VOICE_BACKUP_MARKER in current);
 
-/** 文字备份逐字段剥图；嵌套的通讯录、完整聊天原文、话题盒都必须保留。 */
-export function stripBackupImages(obj: any): any {
-    if (isBackupMedia(obj)) return emptiedMedia(obj);
-    if (Array.isArray(obj)) return obj.map(stripBackupImages);
-    if (obj !== null && typeof obj === 'object') {
-        return Object.fromEntries(Object.entries(obj).map(([key, value]) => [key, stripBackupImages(value)]));
+/** 普通对象。Blob、Date、ArrayBuffer 的键也是空的，不能当成空对象或拆开重建。 */
+const isRecord = (value: unknown): value is Record<string, unknown> => Object.prototype.toString.call(value) === '[object Object]';
+/** 字符串里嵌的 JSON 对象或数组；不是 JSON 时返回 undefined。 */
+export const parseJsonText = (text: string): unknown => {
+    if (!/^\s*[\[{]/.test(text)) return undefined;
+    try { return JSON.parse(text); } catch { return undefined; } // 只是以括号开头的普通文字
+};
+
+/**
+ * 文字备份的置空，单用户和多用户共用：对象、数组和字符串里嵌的 JSON 都逐字段进去，其余内容不变。聊天草稿不动。
+ * 圣诞合照的令牌留着：存档校验不接受空的照片字段，图片本身由媒体备份带。
+ */
+export function stripBackupImages(value: any, field = ''): any {
+    if (isChatDraft(field)) return value;
+    if (isBackupMedia(value)) return emptiedMedia(value);
+    if (typeof value === 'string') {
+        const parsed = /blobref:|data:/i.test(value) ? parseJsonText(value) : undefined;
+        if (parsed === undefined) return value;
+        const stripped = JSON.stringify(stripBackupImages(parsed, field));
+        return stripped === JSON.stringify(parsed) ? value : stripped;
     }
-    return obj;
+    if (Array.isArray(value)) return value.map(item => stripBackupImages(item));
+    if (!isRecord(value)) return value;
+    const stripped = Object.fromEntries(Object.entries(value).map(([key, item]) => [key, stripBackupImages(item, key)]));
+    if (field === 'kanataChristmas' && isChristmasPhotoRef(value.photo)) stripped.photo = value.photo;
+    return stripped;
 }
 
 export function extractImagesInPlace(

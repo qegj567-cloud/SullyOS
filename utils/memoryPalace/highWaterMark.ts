@@ -2,7 +2,7 @@ import { DB, openDB } from '../db';
 import type { Message } from '../../types';
 
 const LOCAL_KEY = (charId: string) => `mp_lastMsgId_${charId}`;
-const MIRROR_KEY = (charId: string) => `mp_hwm_v1_${charId}`;
+export const highWaterMarkKey = (charId: string) => `mp_hwm_v1_${charId}`;
 
 interface HighWaterMarkMirror {
     version: 1;
@@ -18,7 +18,7 @@ function normalizeMessageId(value: unknown): number {
 
 /** 仅用于只读扫描。沿用旧版数字镜像与对象镜像，不校准、不补写本地值。 */
 export async function readMemoryPalaceMirror(charId: string): Promise<number> {
-    const mirror: Partial<HighWaterMarkMirror> | number | null = await DB.getAssetRaw(MIRROR_KEY(charId));
+    const mirror: Partial<HighWaterMarkMirror> | number | null = await DB.getAssetRaw(highWaterMarkKey(charId));
     return normalizeMessageId(typeof mirror === 'number' ? mirror : mirror?.msgId);
 }
 
@@ -45,7 +45,7 @@ export async function getReliableMemoryPalaceHighWaterMark(charId: string): Prom
         return await new Promise<number>((resolve, reject) => {
             const tx = db.transaction('assets', 'readwrite');
             const assets = tx.objectStore('assets');
-            const request = assets.get(MIRROR_KEY(charId));
+            const request = assets.get(highWaterMarkKey(charId));
             let reliableValue = 0;
             request.onsuccess = () => {
                 const mirror = request.result?.data as Partial<HighWaterMarkMirror> | number | null;
@@ -53,7 +53,7 @@ export async function getReliableMemoryPalaceHighWaterMark(charId: string): Prom
                 const localValue = getLocalMemoryPalaceHighWaterMark(charId);
                 reliableValue = Math.max(localValue, mirroredValue);
                 if (reliableValue > mirroredValue) {
-                    assets.put({ id: MIRROR_KEY(charId), data: {
+                    assets.put({ id: highWaterMarkKey(charId), data: {
                         version: 1, charId, msgId: reliableValue, updatedAt: Date.now(),
                     } satisfies HighWaterMarkMirror });
                 }
@@ -83,7 +83,7 @@ async function advanceWaterline(charId: string, target: number, review?: Calibra
     await new Promise<void>((resolve, reject) => {
         const tx = db.transaction(review ? ['assets', 'messages'] : ['assets'], 'readwrite');
         const assets = tx.objectStore('assets');
-        const mirror = assets.get(MIRROR_KEY(charId));
+        const mirror = assets.get(highWaterMarkKey(charId));
         let committed = 0;
         const changed = () => {
             tx.abort();
@@ -101,7 +101,7 @@ async function advanceWaterline(charId: string, target: number, review?: Calibra
             const data = mirror.result?.data;
             const current = Math.max(getLocalMemoryPalaceHighWaterMark(charId), normalizeMessageId(typeof data === 'number' ? data : data?.msgId));
             committed = Math.max(target, current);
-            const save = () => assets.put({ id: MIRROR_KEY(charId), data: {
+            const save = () => assets.put({ id: highWaterMarkKey(charId), data: {
                 version: 1, charId, msgId: committed, updatedAt: Date.now(),
             } satisfies HighWaterMarkMirror });
             if (!review) { save(); return; }
@@ -147,7 +147,7 @@ export async function setReliableMemoryPalaceHighWaterMark(charId: string, msgId
     }
 
     try {
-        await DB.saveAssetRaw(MIRROR_KEY(charId), {
+        await DB.saveAssetRaw(highWaterMarkKey(charId), {
             version: 1,
             charId,
             msgId: normalized,
