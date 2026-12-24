@@ -379,6 +379,55 @@ describe('iOS 全屏 PWA 键盘态', () => {
             expect(appHeight()).toBe(`${LANDSCAPE_KEYBOARD_VISIBLE_H}px`);
         });
 
+        it('开着键盘第一次转横屏，窗口高度跟着缩短时也认得出键盘，收起后高度正确', async () => {
+            await install();
+            focusTextarea().focus();
+            emitViewportResize(SCREEN_H - KEYBOARD_H);
+            visualViewport.height = LANDSCAPE_KEYBOARD_VISIBLE_H;
+            Object.defineProperty(window, 'innerWidth', { value: SCREEN_H, configurable: true, writable: true });
+            Object.defineProperty(window, 'innerHeight', { value: LANDSCAPE_KEYBOARD_VISIBLE_H, configurable: true, writable: true });
+            safeInsets = { paddingTop: '0px', paddingBottom: '21px' };
+            window.dispatchEvent(new Event('resize'));
+            expect(inKeyboardMode()).toBe(true);
+            expect(appHeight()).toBe(`${LANDSCAPE_KEYBOARD_VISIBLE_H}px`);
+            Object.defineProperty(window, 'innerHeight', { value: SCREEN_W, configurable: true, writable: true });
+            emitViewportResize(SCREEN_W);
+            expect(inKeyboardMode()).toBe(false);
+            expect(appHeight()).toBe(`${SCREEN_W + 21}px`);
+        });
+
+        it('按整屏高度估的基线，不再输入后换成实测高度', async () => {
+            await install();
+            const textarea = focusTextarea();
+            textarea.focus();
+            const height = SCREEN_W - 40; // 窗口比整屏矮一截
+            Object.defineProperty(window, 'innerWidth', { value: SCREEN_H, configurable: true, writable: true });
+            Object.defineProperty(window, 'innerHeight', { value: LANDSCAPE_KEYBOARD_VISIBLE_H, configurable: true, writable: true });
+            safeInsets = { paddingTop: '0px', paddingBottom: '21px' };
+            emitViewportResize(LANDSCAPE_KEYBOARD_VISIBLE_H);
+            expect(inKeyboardMode()).toBe(true);
+            textarea.blur();
+            window.innerHeight = height;
+            emitViewportResize(height);
+            expect(inKeyboardMode()).toBe(false);
+            expect(visibleAppHeight()).toBe(`${height}px`);
+        });
+
+        it('转屏时宽度先变、高度后变，横屏不会一直停在键盘态', async () => {
+            await install();
+            Object.defineProperty(window, 'innerWidth', { value: SCREEN_H, configurable: true, writable: true });
+            window.dispatchEvent(new Event('resize'));
+            rotate(true);
+            expect(inKeyboardMode()).toBe(false);
+            expect(document.documentElement.dataset.sullyOrientation).toBe('landscape');
+            // 转回竖屏时同样的中间态也不留下错误高度
+            Object.defineProperty(window, 'innerWidth', { value: SCREEN_W, configurable: true, writable: true });
+            window.dispatchEvent(new Event('resize'));
+            rotate(false);
+            expect(inKeyboardMode()).toBe(false);
+            expect(appHeight()).toBe(`${SCREEN_H + SAFE_BOTTOM}px`);
+        });
+
         it('iPad 横屏仍有状态栏：顶部读到 0 时照样兜 44px 并继续重读', async () => {
             Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X)', configurable: true });
             Object.defineProperty(window, 'screen', { value: { width: 820, height: 1180 }, configurable: true });

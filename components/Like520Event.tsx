@@ -2754,6 +2754,7 @@ const DoneView: React.FC<{
                 );
             })}
 
+            <div className="absolute inset-0 overflow-y-auto">
             <div className="relative flex flex-col items-center justify-center min-h-full px-6 py-12 max-w-md mx-auto" style={{ animation: 'l520-done-fadein 0.8s ease-out' }}>
                 {/* 头像 + chibi 合影 */}
                 <div className="flex items-end justify-center gap-2 mb-5" style={{ animation: 'l520-done-pulse 3.5s ease-in-out infinite' }}>
@@ -2839,6 +2840,7 @@ const DoneView: React.FC<{
                 <div style={{ marginTop: 10, fontSize: 10, color: '#9D7585', letterSpacing: 1 }}>
                     TA 一直在的 ♥
                 </div>
+            </div>
             </div>
         </div>
     );

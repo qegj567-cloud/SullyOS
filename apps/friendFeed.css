@@ -61,7 +61,6 @@
 .friend-feed-header-actions button { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; }
 .friend-feed-header h1 { display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 23px; font-weight: 800; letter-spacing: .06em; margin: 0; }
 .friend-feed-header h1 svg { color: #b29765; }
-.friend-feed-header span { display: block; font-size: 10px; color: var(--ff-muted); letter-spacing: .08em; margin-top: 4px; }
 .friend-feed-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: none; padding-bottom: 24px; background-image: radial-gradient(#bdae852b .75px, transparent .75px); background-size: 7px 7px; }
 .friend-feed-circles { display: flex; overflow-x: auto; gap: 8px; padding: 5px 18px 14px; background: var(--ff-bg); }
 .friend-feed-circles button { white-space: nowrap; padding: 8px 13px; border-radius: 18px; font-size: 12px; color: var(--ff-muted); }
@@ -249,7 +248,6 @@
 .friend-feed:where([data-theme]:not([data-theme=island])) .friend-feed-header { padding: 12px 16px; border-bottom: 1px solid var(--ff-line); }
 .friend-feed:where([data-theme]:not([data-theme=island])) .friend-feed-header h1 { font-size: 20px; letter-spacing: 0; font-weight: 650; }
 .friend-feed:where([data-theme]:not([data-theme=island])) .friend-feed-header h1 svg { display: none; }
-.friend-feed:where([data-theme]:not([data-theme=island])) .friend-feed-header span { font-size: 10px; letter-spacing: 0; }
 .friend-feed:where([data-theme]:not([data-theme=island])) .friend-feed-header button { background: transparent; color: var(--ff-ink); border-radius: 6px; box-shadow: none; }
 .friend-feed:where([data-theme]:not([data-theme=island])) .friend-feed-header button:hover { transform: none; background: var(--ff-line); }
 .friend-feed:where([data-theme]:not([data-theme=island])) .friend-feed-circle { border-radius: 0; background: var(--ff-bg); grid-template-columns: 1fr; gap: 0; }
@@ -358,7 +356,6 @@
 .friend-feed[data-theme=journal] { --ff-bg: #fafaf7; --ff-paper: #fafaf7; --ff-ink: #17191d; --ff-accent: #2349eb; --ff-muted: #71747d; --ff-line: #dfe0df; }
 .friend-feed[data-theme=journal] .friend-feed-header { border-bottom: 1px solid var(--ff-ink); padding: 15px 18px; }
 .friend-feed[data-theme=journal] .friend-feed-header h1 { font-size: 27px; font-weight: 900; letter-spacing: -.06em; }
-.friend-feed[data-theme=journal] .friend-feed-header span { display: none; }
 .friend-feed[data-theme=journal] .friend-feed-circle { padding: 25px 22px 17px; margin: 0; background: var(--ff-accent); color: #fff; }
 .friend-feed[data-theme=journal] .friend-feed-circle-label { display: block; background: none; padding: 0; border-radius: 0; transform: none; color: #dce3ff; font-size: 10px; letter-spacing: .16em; margin-bottom: 18px; }
 .friend-feed[data-theme=journal] .friend-feed-circle h2 { font-size: clamp(32px, 9vw, 44px); font-weight: 900; letter-spacing: -.05em; line-height: 1.15; margin: 0; max-width: 7em; }

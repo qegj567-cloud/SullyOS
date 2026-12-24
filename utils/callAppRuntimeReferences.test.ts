@@ -143,7 +143,8 @@ describe('CallApp runtime references', () => {
   it('pins voice and video setup actions to the same viewport bottom edge', () => {
     const source = readFileSync(path.resolve(__dirname, '../apps/CallApp.tsx'), 'utf8');
 
-    expect(source).toContain('relative z-10 flex h-full min-h-0 flex-col overflow-hidden px-5');
+    // 展开「模型画质」后内容超过一屏，要能滚到按钮；没超过时角色列表撑满，按钮照样贴底
+    expect(source).toContain('relative z-10 flex h-full min-h-0 flex-col overflow-x-hidden overflow-y-auto overscroll-contain px-5');
     expect(source).toContain("paddingBottom: 'max(1.25rem, var(--safe-bottom, 0px))'");
     expect(source).toContain('className="shrink-0 pt-4 space-y-2.5" data-testid="call-role-actions"');
   });

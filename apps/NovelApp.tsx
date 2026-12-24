@@ -351,7 +351,8 @@ const NovelApp: React.FC = () => {
                     </div>
                     </div>
                 </div>
-                <div className="p-6 grid grid-cols-2 gap-5 overflow-y-auto pb-24">
+                {/* 行高按内容定：自动行高在总高超过一屏时会缩到卡片的最小高度，把卡片底部的按钮裁掉 */}
+                <div className="p-6 grid grid-cols-2 auto-rows-max gap-5 overflow-y-auto pb-24">
                     {novels.map(book => {
                         const style = getTheme(book.coverStyle);
                         const wordCount = book.segments.reduce((acc, seg) => acc + (seg.type === 'story' ? seg.content.length : 0), 0);
