@@ -789,7 +789,7 @@ const Character: React.FC<{ profileCharacterId?: string }> = ({ profileCharacter
           );
           const failedBatch = result.batches.find(batch => !batch.ok);
           if (failedBatch) {
-              throw new Error(`第 ${failedBatch.index} / ${failedBatch.total} 批清洗失败，本次未写入任何记忆。原因：${failureText(failedBatch.cause)}`);
+              throw new Error(`第 ${failedBatch.index} / ${failedBatch.total} 批清洗失败，本次未写入任何记忆。原因：${failureText(failedBatch.cause)}`, { cause: failedBatch.cause });
           }
           if (result.memories.length === 0) {
               throw new Error('未整理出可导入的记忆。请检查文本内容。');
