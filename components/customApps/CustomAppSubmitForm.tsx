@@ -218,7 +218,13 @@ function useScreenshots(limits: { screenshots: number; screenshotBytes: number }
   return { shots, field, reading: picker.reading };
 }
 
-interface PickedPackage { blob: Blob; pkg: CustomAppPackage; iconCustomized: boolean }
+interface PickedPackage {
+  blob: Blob;
+  pkg: CustomAppPackage;
+  iconCustomized: boolean;
+  /** 进来时自动带上的，不是用户在这一页选的。 */
+  auto?: boolean;
+}
 
 /** 把已装的 App 或「App 制作」的作品打成包。打完再按导入的规则读一遍，读出来的就是审核人会看到的。 */
 async function packInstalled(app: Parameters<typeof buildCustomAppPackageExport>[0], iconCustomized: boolean): Promise<PickedPackage> {
@@ -262,10 +268,10 @@ export const CustomAppPackageForm: React.FC<{
       setReading(false);
     }
   };
-  const pickInstalled = (app: CustomAppSummary) => pick(async () => {
+  const pickInstalled = (app: CustomAppSummary, auto = false) => pick(async () => {
     const row = await DB.getCustomApp(app.id);
     if (!row) throw new Error('此 App 已被卸载');
-    return packInstalled(row, app.iconCustomized);
+    return { ...await packInstalled(row, app.iconCustomized), auto };
   });
   const pickFile = (file?: File) => {
     if (fileRef.current) fileRef.current.value = '';
@@ -276,19 +282,20 @@ export const CustomAppPackageForm: React.FC<{
     });
   };
   useEffect(() => {
-    if (initialPackage) { autoPicked.current = true; void pick(() => packInstalled(initialPackage, false)); }
+    if (initialPackage) { autoPicked.current = true; void pick(async () => ({ ...await packInstalled(initialPackage, false), auto: true })); }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const matching = appId ? candidates.find((app) => app.id === appId) : undefined;
   useEffect(() => {
     if (!matching || autoPicked.current) return;
     autoPicked.current = true;
-    void pickInstalled(matching);
+    void pickInstalled(matching, true);
   }, [matching]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const run = upload.run;
   const running = run.phase === 'uploading' || run.phase === 'committing';
   const locked = running || (run.phase === 'failed' && run.uncertain);
-  useLeaveGuard(ctx, upload, !!picked || !!notes.trim() || shots.length > 0);
+  // 自动带上的包和更新内容再进来还有，不算填写过
+  useLeaveGuard(ctx, upload, locked || (!!picked && !picked.auto) || (!!notes.trim() && notes !== initialNotes) || shots.length > 0);
 
   const quotaFull = !!overview && overview.today.used >= overview.today.limit;
   const notesLength = countCharacters(notes);

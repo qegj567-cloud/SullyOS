@@ -4,10 +4,10 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const os = vi.hoisted(() => ({ addToast: vi.fn() }));
+const os = vi.hoisted(() => ({ addToast: vi.fn(), requestConfirm: vi.fn(async () => true) }));
 vi.mock('../../context/OSContext', () => ({ useOS: () => os }));
 vi.mock('./installed', async (load) => ({ ...await load<typeof import('./installed')>(), useInstalledCustomApps: () => ({ apps: [], loaded: true }) }));
-vi.mock('../../hooks/useConfirmDialog', () => ({ useConfirmDialog: () => ({ requestConfirm: async () => true, confirmDialog: null }) }));
+vi.mock('../../hooks/useConfirmDialog', () => ({ useConfirmDialog: () => ({ requestConfirm: os.requestConfirm, confirmDialog: null }) }));
 vi.mock('./submit', async (load) => ({
   ...await load<typeof import('./submit')>(),
   fetchCustomAppSubmitConfig: async () => ({ discordLogin: false }),
@@ -32,6 +32,11 @@ const text = () => document.body.textContent!;
 const click = (label: string) => act(async () => {
   [...document.querySelectorAll('button')].find((item) => item.getAttribute('aria-label') === label || item.textContent!.startsWith(label))!.click();
 });
+/** 等带进来的包打好、读完。 */
+const settle = async () => {
+  for (let i = 0; i < 100 && !text().includes('更换'); i++) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
+  expect(text()).toContain('更换');
+};
 const back = () => act(async () => { handleLocalBack(); });
 const type = (label: string, value: string) => act(async () => {
   const field = document.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${label}"]`)!;
@@ -65,6 +70,21 @@ describe('我的送审', () => {
     await type('更新内容', '写到一半');
     await act(async () => finish(true));
     expect(document.querySelector('textarea')?.value).toBe('写到一半');
+  });
+
+  it('从「App 制作」带着包进来、什么都没填：返回不问；填过再返回才问', async () => {
+    const pkg = { manifest: { id: 'a.b', name: '小日记', version: '1.0', author: '小明', description: '', api: 1, permissions: [], requiredPermissions: [], modelPurposes: [] }, code: 'sully.ready();', icon: '' };
+    await act(async () => root.render(React.createElement(CustomAppSubmitCenter, { from: 'maker', onClose: vi.fn(), initialPackage: pkg } as any)));
+    await settle();
+    await back();
+    expect(os.requestConfirm).not.toHaveBeenCalled();
+    expect(document.querySelector('textarea')).toBeNull();
+    act(() => root.render(null));
+    await act(async () => root.render(React.createElement(CustomAppSubmitCenter, { from: 'maker', onClose: vi.fn(), initialPackage: pkg } as any)));
+    await settle();
+    await type('更新内容', '写了一句');
+    await back();
+    expect(os.requestConfirm).toHaveBeenCalledWith(expect.objectContaining({ title: '放弃填写的内容？' }));
   });
 
   it('改简介提交中离开：结果用提示条说；没等到回音的不说成没送成', async () => {
