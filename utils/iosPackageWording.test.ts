@@ -29,7 +29,15 @@ describe('App Store 构建不露出自定义 App', () => {
         for (const text of [WHITEBOX_AI_PROMPT, getCollaborationMakerPrompt('whitebox-css')]) {
             expect(text).toContain('app 应用生成');
             expect(text).not.toContain('自定义应用');
+            expect(text).toContain('app_shortcut_card');
+            expect(text).toContain('应用写进私聊的消息');
         }
+        build(STORE);
+        const store = await import('./chatWhitebox');
+        const maker = await import('../features/collaboration/makers');
+        for (const text of [store.WHITEBOX_AI_PROMPT, maker.getCollaborationMakerPrompt('whitebox-css')]) expect(text).not.toMatch(/app_shortcut_card|应用写进私聊的消息/);
+        // 名称登记对所有构建相同，旧卡片上的样式照常通过校验
+        expect(store.CHAT_CARD_KINDS).toContain('app_shortcut_card');
     });
 
     it('装扮预览没有「应用快捷方式」样例，备份带来的旧卡片在选择元素里仍有名字', async () => {
@@ -94,21 +102,54 @@ describe('iOS 包的界面不提安卓和浏览器', () => {
             createCameraPreview({ video: () => null, getUserMedia: () => Promise.reject(denied), ready: noop, error, status: noop }).start('user');
             await vi.waitFor(() => expect(error).toHaveBeenCalledWith(expect.stringContaining('权限')));
             const { companionCameraError } = await import('./companion/cameraSource');
-            return [error.mock.calls.at(-1)![0], companionCameraError(denied), companionCameraError(new Error(''))].join('\n');
+            const { startStt } = await import('./speechToText');
+            const microphone = async (navigatorStub: object) => {
+                const onError = vi.fn();
+                vi.stubGlobal('navigator', navigatorStub);
+                vi.stubGlobal('AudioContext', class { resume = async () => {}; close = async () => {}; });
+                await startStt('zh-CN', { onError } as any, { sttProvider: 'fishaudio', fishAudioApiKey: 'k' } as any);
+                expect(onError).toHaveBeenCalledWith(expect.stringContaining('麦克风'));
+                return onError.mock.calls[0][0];
+            };
+            const refused = await microphone({ mediaDevices: { getUserMedia: () => Promise.reject(denied) } });
+            const missing = await microphone({});
+            vi.unstubAllGlobals();
+            return [refused, missing, error.mock.calls.at(-1)![0], companionCameraError(denied), companionCameraError(new Error(''))].join('\n');
         };
-        expect(await messages()).toContain('浏览器');
+        for (const text of (await messages()).split('\n')) expect(text).toContain('浏览器');
         build(TESTFLIGHT);
         const text = await messages();
-        expect(text).toContain('iPhone 的「设置」');
+        expect(text).toContain('未获得相机权限，请在 iPhone 的「设置」');
+        expect(text).toContain('未获得摄像头权限，请在 iPhone 的「设置」');
+        expect(text).toContain('麦克风权限被拒绝，请在 iPhone 的「设置」');
         expect(text).not.toMatch(OTHER_PLATFORM);
     });
 
-    it('只有特定状态才出现的提示和版本公告，提到安卓或浏览器的句子都按构建分写', () => {
-        const files = ['apps/Chat.tsx', 'apps/CallApp.tsx', 'components/date/DateSession.tsx', 'components/chat/ChatCamera.tsx', 'components/chat/VoiceFavoritesPortal.tsx',
-            'components/chat/ActiveMsg2SettingsModal.tsx', 'components/os/GameNightUpdatePopup.tsx', 'components/os/ChristmasUpdatePopup.tsx', 'features/collaboration/CollaborationWindow.tsx'];
-        const isComment = (line: string) => /^\s*(?:\/\/|\/?\*|\{\/\*)/.test(line);
-        const leaks = files.flatMap(file => readFileSync(file, 'utf8').split('\n')
-            .filter(line => /安卓|浏览器/.test(line.replace(/\/\/.*$/, '')) && !isComment(line) && !line.includes('IS_IOS_PACKAGE')).map(line => `${file}: ${line.trim()}`));
+    // 这些句子要特定状态才画得出来，直接读源码：先把每处分写换成 iOS 那一支，剩下的文字里不能再有这两个词
+    it('只有特定状态才出现的提示和版本公告，iOS 那一支不提安卓和浏览器', () => {
+        const files = ['apps/Chat.tsx', 'apps/CallApp.tsx', 'apps/CompanionApp.tsx', 'components/date/DateSession.tsx', 'components/chat/ChatCamera.tsx',
+            'components/chat/VoiceFavoritesPortal.tsx', 'components/chat/ActiveMsg2SettingsModal.tsx', 'components/os/GameNightUpdatePopup.tsx', 'components/os/ChristmasUpdatePopup.tsx',
+            'components/companion/CompanionCameraSource.tsx', 'components/companion/CompanionSetupGuide.tsx', 'components/companion/CompanionVideoSettings.tsx',
+            'components/settings/StorageUsagePanel.tsx', 'features/collaboration/CollaborationWindow.tsx', 'utils/amsgDiagnostics.ts', 'utils/cameraPreview.ts', 'utils/speechToText.ts',
+            'utils/voicePlayback.ts', 'utils/companion/cameraSource.ts', 'utils/companion/listening.ts', 'utils/companion/useCompanionWakeLock.ts', 'utils/companion/videoConnection.ts'];
+        const literal = "(?:'[^'\\n]*'|\"[^\"\\n]*\"|`[^`\\n]*`)";
+        const branch = new RegExp(`IS_IOS_PACKAGE \\? (${literal}) : ${literal}`, 'g');
+        const iosView = (source: string) => source
+            .replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/([;,{}()]\s*)\/\/.*$/gm, '$1')
+            .replace(branch, '$1').replace(/\{!IS_IOS_PACKAGE && <details>[\s\S]*?<\/details>\}/g, '').replace(/\{!IS_IOS_PACKAGE && .*\}$/gm, '');
+        expect(iosView("say(IS_IOS_PACKAGE ? '请检查浏览器' : '甲')")).toContain('浏览器');
+        expect(iosView("say(IS_IOS_PACKAGE ? '甲' : '请检查浏览器')")).not.toContain('浏览器');
+        const leaks = files.flatMap(file => iosView(readFileSync(file, 'utf8')).split('\n').filter(line => /安卓|浏览器/.test(line)).map(line => `${file}: ${line.trim().slice(0, 160)}`));
         expect(leaks).toEqual([]);
+    });
+
+    it('同行的听写平台叫法按构建分写', async () => {
+        expect((await import('./companion/listening')).BROWSER_STT_LABEL).toBe('浏览器识别');
+        build(TESTFLIGHT);
+        expect((await import('./companion/listening')).BROWSER_STT_LABEL).toBe('系统识别');
+    });
+
+    it('小红书链接解析失败的提示不提包里没有的小红书配置', () => {
+        expect(readFileSync('apps/Chat.tsx', 'utf8')).toContain("${packageHas('xiaohongshu') ? '，并检查网络代理与小红书 Lite 配置' : ''}");
     });
 });

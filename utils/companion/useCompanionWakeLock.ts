@@ -16,7 +16,7 @@ export function useCompanionWakeLock(enabled: boolean) {
     };
     const sync = async () => {
       release();
-      if (document.hidden) { setStatus('回到网页后恢复亮屏'); return; }
+      if (document.hidden) { setStatus('回到前台后恢复亮屏'); return; }
       const request = generation;
       setStatus('正在申请保持亮屏');
       try {
@@ -37,5 +37,5 @@ export function useCompanionWakeLock(enabled: boolean) {
     return () => { document.removeEventListener('visibilitychange', sync); release(); };
   }, [enabled, supported]);
 
-  return { supported, hint: supported ? status || '网页在前台时，防止屏幕自动熄灭' : '当前浏览器不支持保持亮屏' };
+  return { supported, hint: supported ? status || '应用在前台时，防止屏幕自动熄灭' : '当前环境不支持保持亮屏' };
 }

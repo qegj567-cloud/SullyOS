@@ -1,4 +1,8 @@
+import { IS_IOS_PACKAGE } from '../iosPackage';
 import type { SpeechTone } from './doubaoProtocol';
+
+/** 免 Key 的连续听写在界面上的叫法。iOS 的 WebKit 用系统的语音识别实现这个接口，安装包里没有浏览器。 */
+export const BROWSER_STT_LABEL = IS_IOS_PACKAGE ? '系统识别' : '浏览器识别';
 
 /** Browser-only streaming recognizer for the demo. Paid file STT is not relabelled as realtime. */
 export interface ListeningDiagnostics {
@@ -25,7 +29,7 @@ export function canListenContinuously() {
 
 export function startCompanionListening(callbacks: ListeningCallbacks) {
   const Ctor = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-  if (!Ctor) throw new Error('此浏览器不支持连续识别，请使用文字输入');
+  if (!Ctor) throw new Error('此设备不支持连续识别，请使用文字输入');
   let stopped = false;
   let restart: ReturnType<typeof setTimeout> | undefined;
   let finalize: ReturnType<typeof setTimeout> | undefined;

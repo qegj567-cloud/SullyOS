@@ -470,14 +470,14 @@ const startApiStt = async (
   cb: SttCallbacks,
 ): Promise<SttSession> => {
   if (!isAudioRecordingSupported()) {
-    cb.onError?.('当前环境不支持麦克风录音，请检查浏览器权限或改用 HTTPS 访问');
+    cb.onError?.(IS_IOS_PACKAGE ? '当前设备无法使用麦克风录音' : '当前环境不支持麦克风录音，请检查浏览器权限或改用 HTTPS 访问');
     cb.onEnd?.();
     return { stop: () => {} };
   }
 
   const AudioCtx = (window as any).AudioContext || (window as any).webkitAudioContext;
   if (!AudioCtx) {
-    cb.onError?.('当前浏览器不支持 WebAudio 录音');
+    cb.onError?.('当前环境不支持录音');
     cb.onEnd?.();
     return { stop: () => {} };
   }

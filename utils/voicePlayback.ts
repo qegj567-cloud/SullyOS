@@ -72,7 +72,7 @@ export function stopVoiceAudio(audio: HTMLAudioElement): void {
 
 export function voicePlaybackErrorMessage(error: unknown, replayLabel = '语音条'): string {
   if ((error as { name?: string })?.name === 'NotAllowedError') {
-    return `浏览器未允许播放，请点击“${replayLabel}”继续；无需重新生成语音。`;
+    return `播放被阻止，请点击“${replayLabel}”继续；无需重新生成语音。`;
   }
   return `音频加载或播放失败，请点击“${replayLabel}”重试播放；若是旧音频链接，可能已过期。`;
 }

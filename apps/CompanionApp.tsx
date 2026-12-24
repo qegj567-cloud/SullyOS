@@ -14,7 +14,7 @@ import { CompanionSession, type CompanionLine, type CompanionPorts, type IdleCon
 import { createCompanionRequests } from '../utils/companion/requests';
 import { outputLimitTruncatedNote } from '../utils/outputLimit';
 import { CompanionVoice } from '../utils/companion/voice';
-import { canListenContinuously, startCompanionListening, type ListeningCallbacks } from '../utils/companion/listening';
+import { BROWSER_STT_LABEL, canListenContinuously, startCompanionListening, type ListeningCallbacks } from '../utils/companion/listening';
 import { CompanionMicLevels, LiveCompanionMicMeter } from '../components/companion/CompanionMicMeter';
 import { canUseDoubaoListening, startDoubaoListening } from '../utils/companion/doubaoListening';
 import type { SpeechTone } from '../utils/companion/doubaoProtocol';
@@ -519,7 +519,7 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
     {([
       ['dialogue', SlidersHorizontal, resolveDialogueApi(api, char, api.companionDialogueApi).model || '待配置'],
       ['video', VideoCamera, COMPANION_VIDEO_PROVIDERS[videoProvider].name],
-      ['stt', Microphone, speechProvider === 'browser' ? '浏览器' : getSttProviderLabel(speechProvider)],
+      ['stt', Microphone, speechProvider === 'browser' ? BROWSER_STT_LABEL : getSttProviderLabel(speechProvider)],
       ['voice', SpeakerHigh, ttsName],
     ] as const).map(([target, Icon, detail]) => <button type="button" key={target} ref={lastService === target ? serviceTrigger : undefined}
       aria-label={serviceTitles[target]} className="companion-tool-row" onClick={() => openService(target)}>
@@ -600,7 +600,7 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
         {error && <div className="companion-error" role="alert">
           <span>{typeof error === 'string' ? error : error.setting === 'camera' ? <>
             {error.message}{cameraSettingLink('摄像头来源')}选择设备。
-            {error.suggestVts && <>使用 VTS 时，请先开启虚拟输出，再选择{cameraSettingLink('VTubeStudioCam')}。</>}
+            {error.suggestVts && !IS_IOS_PACKAGE && <>使用 VTS 时，请先开启虚拟输出，再选择{cameraSettingLink('VTubeStudioCam')}。</>}
           </> : <>{error.message} <button type="button" className="companion-error-action" onClick={() => error.setting === 'stt' ? openSettings('stt', speechProvider) : openService('dialogue')}>{error.setting === 'stt' ? '语音识别设置' : '对话模型设置'}</button></>}</span>
           {typeof error === 'string' && error.startsWith('回复失败') && session.current?.unanswered && <button type="button" className="companion-error-action" onClick={() => {
             setError(''); primeVoice(); void session.current?.retryUnanswered(quickEnabled);
