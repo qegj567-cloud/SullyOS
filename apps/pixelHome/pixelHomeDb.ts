@@ -33,6 +33,26 @@ export const PixelAssetDB = {
     });
   },
 
+  /** 读最新一份再改，同一事务写回：改名和加标签连着发生时，后一次不会用旧内容盖掉前一次。change 返回 null 表示不用改。返回是否写入。 */
+  async update(id: string, change: (asset: PixelAsset) => PixelAsset | null): Promise<boolean> {
+    const db = await openDB();
+    const tx = db.transaction(STORE_ASSETS, 'readwrite');
+    const store = tx.objectStore(STORE_ASSETS);
+    const req = store.get(id);
+    let written = false;
+    req.onsuccess = () => {
+      const next = req.result ? change(req.result) : null;
+      if (!next) return;
+      store.put(next);
+      written = true;
+    };
+    return new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve(written);
+      // 只听 abort：error 事件先到，那时 tx.error 还是空的，会丢掉原因
+      tx.onabort = () => reject(tx.error ?? new Error('像素素材保存中断'));
+    });
+  },
+
   async saveBatch(assets: PixelAsset[]): Promise<void> {
     const db = await openDB();
     const tx = db.transaction(STORE_ASSETS, 'readwrite');
