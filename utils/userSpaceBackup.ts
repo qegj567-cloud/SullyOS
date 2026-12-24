@@ -660,6 +660,8 @@ export type ImportUserSpacesOptions = {
     onRolledBack?: () => void;
     /** A picture whose bytes are corrupt inside the archive was skipped like a missing one; the rest still restores. */
     onDamagedAsset?: (id: string) => void;
+    /** 要求更新版本应用的自定义 App 没有恢复，参数是它们的名字。 */
+    onOutdatedCustomApps?: (names: string[]) => void;
     /** 每页、图片和大表写入批次均有进度；检查阶段也会回调，这时还没写库。 */
     onProgress?: (progress: UserSpaceRestoreProgress) => void;
     /** 正式版遇到 canary 导出的备份时，在写第一行数据库前请求用户确认。 */
@@ -1211,8 +1213,9 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                 if (mediaOnly && MEDIA_MERGE_STORES.has(store)) rows = (await Promise.all(rows.map(row => mergeMediaRow(db, store, row)))).filter(Boolean);
                 // 包的行先过一遍清洗（utils/customApps/restoredApps.ts）；媒体包只补本机行的图标，不经过这里。
                 if (!mediaOnly && store === 'custom_apps') {
-                    const { apps, droppedIds } = sanitizeRestoredCustomApps(rows);
+                    const { apps, droppedIds, outdatedNames } = sanitizeRestoredCustomApps(rows);
                     rows = apps;
+                    if (outdatedNames.length) options.onOutdatedCustomApps?.(outdatedNames);
                     for (const id of droppedIds) droppedCustomAppIds.add(id);
                 }
                 timing.unpackMs += performance.now() - since; since = performance.now();

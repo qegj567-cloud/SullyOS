@@ -301,7 +301,7 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
   - 主库和协同库之外的独立库不进备份。音乐 App 的本地曲库 `sully-local-music` 放的是用户导入的音频文件，可以重新导入，放进备份会让体积膨胀几百 MB，所以单独建库、不进备份，见 [`local-music.md`](./local-music.md)。
 - **本地设置**：多用户格式把每个空间自己的设置键和各空间共用的设置键全部带上，只排除 `privateLocalExcluded` 登记的键：设备状态（推送令牌、时钟水位、进度标记等）和隐私（定位等）。仅媒体模式只带外观相关的几个前缀。凭据按「带走后端连接」和「带走 API 密钥」两个偏好处理，见「API 密钥」。`userSpaceExportStreaming.test.ts` 钉住：没登记的新键进包，排除名单里的键不进。下面逐条记着排除或特殊处理的键：
   - 悬浮球外观 `sully_navigation_ball_appearance_v1` 是按用户空间隔离的设备设置。颜色和本机图片缩略图不进本地设置镜像、文字包、媒体包、整合包或云备份。恢复保留本机外观，迁入独立用户使用默认外观。开关、位置和槽位的备份规则保持原样。
-  - 这次改造新增的本机状态键 `sullyos_notice_restore_damaged_assets_v1`（恢复时跳过的坏图清单，重启后提示一次就清掉）属于设备状态。
+  - 这次改造新增的本机状态键 `sullyos_notice_restore_damaged_assets_v1`（恢复时跳过的坏图清单，和因为应用版本过旧没有恢复的自定义 App 名字，重启后提示一次就清掉）属于设备状态。
   - 导出中断留痕 `sullyos_notice_export_progress_v1`（见第四期）属于设备状态：它描述的是这台设备上一次没走完的导出。
   - 主动消息 2.0 救援模式警告的本机副本 `amsg2_rescue_alert_v1`（Worker 报过的救援留痕和已确认记录，见 `utils/amsgRescueAlert.ts`）属于设备状态：恢复到新设备后，新设备会自己去问 Worker；跟着备份走反而会把旧设备的「已确认」带过去，让新设备少弹一次警告。
   - 主动消息任务行的写入留底 `sullyos_notice_amsg_task_refresh_v1`（上次写成功的内容和云端更新时刻，不含 API Key，见 `utils/amsgTaskRefreshMarks.ts`）属于设备状态：它只说明这台设备写过什么，没有它只是启动时多写一遍任务行。`sullyos_notice_` 前缀让各用户空间共用，多用户导出由 `privateLocalExcluded` 排除，`userSpaceExportStreaming.test.ts` 钉住。

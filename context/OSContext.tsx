@@ -5734,10 +5734,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       const noteDamagedAsset = (id: string) => {
           if (!damagedAssets.some(item => item.id === id)) damagedAssets.push({ id, locations: [], reason: 'damaged' });
       };
+      const outdatedApps: string[] = [];
+      const onOutdatedCustomApps = (names: string[]) => { outdatedApps.push(...names.filter(name => !outdatedApps.includes(name))); };
       const reportDamagedAssets = () => {
-          if (!damagedAssets.length) return;
-          console.warn('[backup] 备份包里已损坏、恢复时跳过的素材:', damagedAssets.map(item => item.id));
-          saveRestoreDamagedAssets(damagedAssets);
+          if (damagedAssets.length) console.warn('[backup] 备份包里已损坏、恢复时跳过的素材:', damagedAssets.map(item => item.id));
+          saveRestoreDamagedAssets(damagedAssets, localStorage, outdatedApps);
       };
 
       // 两条用户空间路径共用：写库前一刻才记标记；迁入为新用户失败时新空间已删干净，本机数据原样，标记随之清掉。
@@ -5750,6 +5751,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           },
           onRolledBack: () => importMarker.clear(),
           onDamagedAsset: (id: string) => noteDamagedAsset(id),
+          onOutdatedCustomApps,
           // 检查阶段也会回调；importMarker.update 在 beginWrite 之前什么都不写，所以不会提前留下「导入中」标记。
           onProgress: (p: import('../utils/userSpaceBackup').UserSpaceRestoreProgress) => {
               showImportProgress('database', `${p.stage}...`, spaceStart + p.ratio * (98 - spaceStart), {
@@ -6008,6 +6010,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           await DB.importFullData(data, {
               allowBackendConnection,
               onMarketRestored: () => { importedMarket = true; },
+              onOutdatedCustomApps,
               beforeWrite: restoreAssetsInPlace,
               backupAssetSize: path => zip?.file(path)?.uncompressedSize,
               beforeWriteOnlyForLegacyPictures: true,
