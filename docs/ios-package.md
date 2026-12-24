@@ -123,7 +123,7 @@ AI 生成的 HTML 卡片、协同工作作品、美化装扮、桌面的自制�
 - 粘贴小红书分享链接仍会变成卡片：卡片内容取自分享文案和公开链接，不用登录凭据。解析失败时的提示在 iOS 包里不提小红书配置。
 - 小红书没有统一的启用判断，闸在配置的来源处：`gateXhsForPackage`（`utils/xhsMcpConfig.ts`）让界面、提示词、聊天工具和云端快照读到的小红书配置一律是关闭，存储和备份导出用原值。新增直接读 `os_realtime_config` 的地方也要过这道闸。
 - 邮局、诗集、微博、网易云、美化投稿的闸在各自的请求出口和「是否已接入」的判定处；彼方的房间用 `vrRoomInPackage`（`utils/vrWorld/constants.ts`）。
-- 自定义 App（[`custom-apps.md`](./custom-apps.md)）的入口在 TestFlight 构建里都开着：应用管理在桌面上，拉审核名单，安装链接和通用链接都能进链接安装，启动时照常提示「上次没有正常退出」，冷启动快照报安装数。闸用 `packageHas('unreviewedCustomApps')`、`packageHas('restrictedCustomApps')` 和 `packageHas('customAppMaker')` 判断，落在这几处：
+- 自定义 App（[`custom-apps.md`](./custom-apps.md)）的入口在 TestFlight 构建里都开着：应用管理在桌面上，拉审核名单，安装链接和通用链接都能进链接安装，启动时照常提示「上次未正常退出」，冷启动快照报安装数。闸用 `packageHas('unreviewedCustomApps')`、`packageHas('restrictedCustomApps')` 和 `packageHas('customAppMaker')` 判断，落在这几处：
   - 安装：`installCustomApp`（`utils/customApps/installed.ts`）在写库之前现拉一次名单，不在「过审」里就拒装并给出「此版本仅支持安装通过审核的应用」；拉不到名单也拒装。不用本机存的那份，那份可能是撤销之前的。
   - 运行：`checkCustomAppBeforeLaunch`（`utils/customApps/reviewSync.ts`）照常限时拉名单，拉不到用本机存的；一份名单都没有、核对失败或不在「过审」里，运行页不启动 App 的代码，只显示「此版本仅支持运行通过审核的应用」和返回。撤销的照常弹撤销提示，但没有「继续作为未审 App 使用」，只有「导出数据并停用」和「返回」；在网页版点过的「继续使用」在 iOS 包里不算数。
   - 带敏感内容标签的版本：本机记成未审（`reviewSourceOf`），安装和运行因此走上面两道闸，拦下时的文案换成「此应用包含敏感内容，不支持在此版本中使用」；链接安装在下载之前就拦（`installLink.ts`）；应用市场滤掉带标条目（`apps/AppMarketApp.tsx`）。
@@ -141,7 +141,7 @@ AI 生成的 HTML 卡片、协同工作作品、美化装扮、桌面的自制�
   - 联网：审核名单、目录、举报三个请求出口（`reviewList.ts`、`catalog.ts`、`report.ts`）不发请求。App 的调模型、识图、朗读、联网和写入都由运行页代做，不运行就都没有。
   - 应用管理：默认导出换成只有内置应用开关的一页（`apps/AppManagerApp.tsx`）。
   - 应用市场：桌面、快捷导航都没有它，也打不开；存着的桌面位置原样留着。
-  - 启动时不提示「上次没有正常退出」（`takeCustomAppRunning`）；冷启动快照的安装数报 0；十一号的设置摘要写「此版本不支持自定义应用」。
+  - 启动时不提示「上次未正常退出」（`takeCustomAppRunning`）；冷启动快照的安装数报 0；十一号的设置摘要写「此版本不支持自定义应用」。
 - 音乐 App 在 iOS 包里只有本地导入的音频，见 [`local-music.md`](./local-music.md)。
 - 公开装扮库的举报入口见 [`beauty-share.md`](./beauty-share.md)。读者给作者的留言（Repo）经人工审核后才转交，iOS 包保留。
 
