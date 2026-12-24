@@ -646,7 +646,7 @@ const DayScroll = React.memo<{ slots: { time: string; text: string; passed: bool
                     ))}
                 </div>
             ) : (
-                <p className="text-xs leading-relaxed" style={{ fontFamily: FONT_CN, color: PAL.grape }}>{manual ? '今天的日程还没生成——去聊天的日程面板里点一下，ta 的一天就会长出来。' : '今天的日程还没生成——去聊两句，ta 的一天就会长出来。'}</p>
+                <p className="text-xs leading-relaxed" style={{ fontFamily: FONT_CN, color: PAL.grape }}>{manual ? '今天的日程还没生成，可以在聊天的日程面板里生成。' : '今天的日程还没生成，聊上几句就会有了。'}</p>
             )}
         </div>
     </>
