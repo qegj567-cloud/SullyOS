@@ -213,6 +213,7 @@ describe('complete whitebox contract',()=>{
   expect(WHITEBOX_AI_PROMPT).toContain('diary_card');
   expect(WHITEBOX_AI_PROMPT).toContain('其他 App 卡片仅在用户明确点名时增加样式');
   expect(WHITEBOX_AI_PROMPT).toContain('完整接口说明');
+  expect(WHITEBOX_AI_PROMPT).toContain('横屏展开面板或弹出键盘时应用会将该内边距清零');
  });
  it.each(CHAT_PREVIEW_SCENES.map(scene=>[scene.id,scene.label]))('renders real fixture %s (%s) without network or data writes',(id)=>{
   const fetchSpy=vi.spyOn(globalThis,'fetch').mockRejectedValue(Error('Preview must not fetch'));

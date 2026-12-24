@@ -254,6 +254,7 @@ export const WHITEBOX_DESIGN_RULES=`白框默认沿用聊天背景、顶栏、�
 心象使用 .sully-psyche-card/title/preview/body，保留折叠与展开的可读性。图片、表情保持比例。
 转账 data-status 为 pending/accepted/returned，金额与接收/退回操作不可隐藏。详情操作区用 .sully-chat-transfer-detail-actions 定位，避免通过查找后代按钮区分各行。语音应覆盖加载、播放与字幕。
 360—430px 窄屏，长文本换行；顶栏保留 var(--safe-top)，输入栏保留安全区。覆盖内联样式时使用 !important。禁止全局 body/html/* 选择器和持续模糊动画，不要使用 @import，禁止隐藏返回、发送及操作按钮。
+手机横屏时可用高度约为竖屏的一半，左右有刘海时 .sully-chat-root 的左右内边距由应用设定，作品写的不生效。.sully-chat-inputbar 保持在文档流中，不要写成 position:absolute 或 position:fixed 再靠 .sully-chat-messages 的 padding-bottom 留位：横屏展开面板或弹出键盘时应用会将该内边距清零，最后一条消息会被输入栏挡住；悬浮外观用外边距、圆角和阴影实现。竖屏弹出键盘时也可能命中 @media (orientation: landscape)，不要用它区分横竖屏。data-sully-* 属性和 .sully-side-* 类名是应用内部用的，不要依赖。
 头像装饰放 .sully-chat-avatar-wrap::after，pointer-events:none；容器 overflow:visible，裁剪仅作用于图片。组首头像使用 .sully-chat-turn-avatar-slot，不依赖元素序号。
 `;
 export const WHITEBOX_AI_PROMPT=`你是 SullyOS 糯米机的聊天白框设计师。以下是完整接口说明，供理解可定制范围，并不要求把所有接口都写进作品。\n${WHITEBOX_SELECTOR_GROUPS.map(group=>group.label+'：'+group.selectors.join('、')).join('\n')}\n${WHITEBOX_LAYOUT_REFERENCE}\n${WHITEBOX_OPTIONAL_CARD_REFERENCE}\n【实际输出要求】\n${WHITEBOX_DESIGN_RULES}\n直接输出可用的 CSS，可以带少量注释，不需要长篇解释。\n我想要的风格：______`;
