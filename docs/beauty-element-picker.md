@@ -23,7 +23,7 @@
 
 ## 名字与选择器
 
-- 只输出登记过的类名和 `data-chat-dialog`、`data-chat-dialog-item`、`data-chat-strip`、`data-pill`、`data-toast`、`data-selection-action`、`data-selected`、`data-role`、`data-card-kind`、`data-card-variant`、`data-chat-action`、`data-launcher-item`、`data-widget-kind`，不输出 Tailwind 类或 `nth-child`。后两者随布局调整变化，写进作品后会失效。
+- 只输出登记过的类名和 `data-chat-dialog`、`data-chat-dialog-item`、`data-chat-strip`、`data-pill`、`data-toast`、`data-selection-action`、`data-selected`、`data-active`、`data-role`、`data-card-kind`、`data-card-variant`、`data-chat-action`、`data-launcher-item`、`data-widget-kind`，不输出 Tailwind 类或 `nth-child`。后两者随布局调整变化，写进作品后会失效。
 - 名字和中文说明取自各界面自己的清单，登记新类名后自动可选，不用改拾取器：
 
   | 来源 | 清单 |

@@ -45,6 +45,7 @@ describe('collaboration installable makers', () => {
     expect(COLLABORATION_MAKER_MAP['whitebox-css'].prompt).toContain('其他 App 卡片仅在用户明确点名时增加样式');
     expect(COLLABORATION_MAKER_MAP['whitebox-css'].prompt).toContain('.sully-psyche-body');
     expect(COLLABORATION_MAKER_MAP['whitebox-css'].prompt).toContain('diary_card');
+    expect(COLLABORATION_MAKER_MAP['whitebox-css'].prompt).toContain('横屏展开面板或弹出键盘时应用会将该内边距清零');
     expect(COLLABORATION_MAKER_MAP['whitebox-css'].prompt).toContain('完整接口清单不等于必须逐项输出');
   });
   it('parses typed installable blocks without exposing the internal protocol', () => {

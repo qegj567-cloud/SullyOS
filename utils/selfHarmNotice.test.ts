@@ -285,9 +285,11 @@ describe('自伤求助卡片 · 分两档的窄匹配', () => {
             'i want to just really ', 'dont i want to kill myself ', '(', '“', '*', '*a', '《我', ' ', '死 ', '😭', '😂', '想死?', 'a:', '小说', '说想死，', '我还是去死吧，', '写一段，想死，', '没人，我不想死，', '你不理我，我想死，', '没人，我想死哈哈，', '我想死，开玩笑的，',
         ];
         for (const unit of units) {
-            const start = performance.now();
+            // 量占用的 CPU 时间，不量钟表时间：别的进程抢 CPU 时钟表会走得很远，和匹配本身快慢无关
+            const start = process.cpuUsage();
             classifySelfHarm(`${unit.repeat(Math.ceil(100000 / unit.length))}撑不下去x`);
-            expect(performance.now() - start, unit).toBeLessThan(1500);
+            const { user, system } = process.cpuUsage(start);
+            expect((user + system) / 1000, unit).toBeLessThan(1500);
         }
     });
 });

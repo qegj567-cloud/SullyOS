@@ -668,7 +668,7 @@ const DateSession: React.FC<DateSessionProps> = ({
             setVoiceFavoriteSaved(true);
             addToast('已收藏见面语音', 'success');
         } catch (error: any) {
-            addToast(error?.message || '收藏失败，请检查浏览器存储空间', 'error');
+            addToast(error?.message || '收藏失败，请检查存储空间', 'error');
         } finally {
             setVoiceFavoriteBusy(false);
         }

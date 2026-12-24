@@ -250,6 +250,15 @@ describe('上传和提交', () => {
 });
 
 describe('我的 App 和送审记录', () => {
+  it('有没有列出按后端的 listed；旧后端不带时，开了展示、没被撤销就算列着', () => {
+    const listed = (app: object) => parseCustomAppSubmitOverview({ today: {}, submissions: [], apps: [{ appId: 'a.b', name: '小日记', status: 'reviewed', publicListing: true, ...app }] }).apps[0].listed;
+    expect(listed({ listed: true })).toBe(true);
+    expect(listed({ listed: false })).toBe(false);
+    expect(listed({})).toBe(true);
+    expect(listed({ status: 'revoked' })).toBe(false);
+    expect(listed({ publicListing: false })).toBe(false);
+  });
+
   it('认不出的条目跳过，帖子地址只收 https，缺的上限用默认值', () => {
     const parsed = parseCustomAppSubmitOverview({
       today: { used: 2, limit: 6 },

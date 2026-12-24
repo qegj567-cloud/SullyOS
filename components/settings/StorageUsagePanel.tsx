@@ -26,6 +26,9 @@ import { isAutoBackupSupported, subscribeAutoBackup } from '../../utils/autoBack
 import { formatAutoBackupTime, readAutoBackupState } from '../../utils/autoBackupState';
 import { scanDuplicateChatVoices, mergeDuplicateChatVoices, type VoiceScan } from '../../utils/duplicateChatVoices';
 
+/** 本机用量由谁提供。 */
+const USAGE_SOURCE = IS_IOS_PACKAGE ? '系统' : '浏览器';
+
 /**
  * 算好的结果放模块级缓存：SettingsSection 收起时会把子树整个卸载，
  * 不缓存的话用户每收一次再展开就得重算一遍。要最新数字点「重新计算」。
@@ -291,12 +294,12 @@ const StorageUsagePanel: React.FC<{ onManageFonts?: () => void }> = ({ onManageF
 
             <p className="text-xs text-slate-500 mb-3">
                 {overview == null
-                    ? '正在读取浏览器提供的用量…'
+                    ? `正在读取${USAGE_SOURCE}提供的用量…`
                     : !overview.supported
-                        ? '此浏览器不提供存储用量信息'
+                        ? `${USAGE_SOURCE}未提供存储用量信息`
                         : quota != null
-                            ? `上限 ${formatBytes(quota)}${percent != null ? ` · 已占 ${percent.toFixed(1)}%` : ''} · 数字由浏览器估算`
-                            : '浏览器未提供上限 · 数字由浏览器估算'}
+                            ? `上限 ${formatBytes(quota)}${percent != null ? ` · 已占 ${percent.toFixed(1)}%` : ''} · 数字由${USAGE_SOURCE}估算`
+                            : `${USAGE_SOURCE}未提供上限 · 数字由${USAGE_SOURCE}估算`}
             </p>
             {isUsageEstimateInflated(usage, breakdown?.totalBytes ?? null) && (
                 <p role="status" className="-mt-1.5 mb-3 text-xs leading-relaxed text-amber-700">

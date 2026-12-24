@@ -14,7 +14,7 @@ import { CompanionSession, type CompanionLine, type CompanionPorts, type IdleCon
 import { createCompanionRequests } from '../utils/companion/requests';
 import { outputLimitTruncatedNote } from '../utils/outputLimit';
 import { CompanionVoice } from '../utils/companion/voice';
-import { canListenContinuously, startCompanionListening, type ListeningCallbacks } from '../utils/companion/listening';
+import { BROWSER_STT_LABEL, canListenContinuously, startCompanionListening, type ListeningCallbacks } from '../utils/companion/listening';
 import { CompanionMicLevels, LiveCompanionMicMeter } from '../components/companion/CompanionMicMeter';
 import { canUseDoubaoListening, startDoubaoListening } from '../utils/companion/doubaoListening';
 import type { SpeechTone } from '../utils/companion/doubaoProtocol';
@@ -50,6 +50,7 @@ import { CompanionSetupGuide, serviceTitles, type CompanionService } from '../co
 import { companionSpeechProvider, companionDialogueReady, openCompanionSetupTarget, type CompanionSetupTarget } from '../utils/companion/setup';
 import './companion.css';
 import { useCallComposerViewport } from '../components/call/useCallComposerViewport';
+import { IS_IOS_PACKAGE } from '../utils/iosPackage';
 import { markAmsgStateDirty } from '../utils/amsgStateSync';
 import { runCallMemoryPalacePostFlow } from '../utils/memoryPalace/callPostFlow';
 
@@ -419,7 +420,7 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
     setError(''); setCameraPending(true);
     const generation = ++cameraGeneration.current;
     try {
-      if (!navigator.mediaDevices?.getUserMedia) throw new Error('当前浏览器无法使用摄像头，请通过 HTTPS 页面打开');
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error(IS_IOS_PACKAGE ? '当前设备无法使用摄像头' : '当前浏览器无法使用摄像头，请通过 HTTPS 页面打开');
       const stream = await navigator.mediaDevices.getUserMedia(companionCameraConstraints(deviceId));
       if (generation !== cameraGeneration.current || !mounted.current) { stream.getTracks().forEach(track => track.stop()); return; }
       mediaRef.current = stream;
@@ -518,7 +519,7 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
     {([
       ['dialogue', SlidersHorizontal, resolveDialogueApi(api, char, api.companionDialogueApi).model || '待配置'],
       ['video', VideoCamera, COMPANION_VIDEO_PROVIDERS[videoProvider].name],
-      ['stt', Microphone, speechProvider === 'browser' ? '浏览器' : getSttProviderLabel(speechProvider)],
+      ['stt', Microphone, speechProvider === 'browser' ? BROWSER_STT_LABEL : getSttProviderLabel(speechProvider)],
       ['voice', SpeakerHigh, ttsName],
     ] as const).map(([target, Icon, detail]) => <button type="button" key={target} ref={lastService === target ? serviceTrigger : undefined}
       aria-label={serviceTitles[target]} className="companion-tool-row" onClick={() => openService(target)}>
@@ -599,7 +600,7 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
         {error && <div className="companion-error" role="alert">
           <span>{typeof error === 'string' ? error : error.setting === 'camera' ? <>
             {error.message}{cameraSettingLink('摄像头来源')}选择设备。
-            {error.suggestVts && <>使用 VTS 时，请先开启虚拟输出，再选择{cameraSettingLink('VTubeStudioCam')}。</>}
+            {error.suggestVts && !IS_IOS_PACKAGE && <>使用 VTS 时，请先开启虚拟输出，再选择{cameraSettingLink('VTubeStudioCam')}。</>}
           </> : <>{error.message} <button type="button" className="companion-error-action" onClick={() => error.setting === 'stt' ? openSettings('stt', speechProvider) : openService('dialogue')}>{error.setting === 'stt' ? '语音识别设置' : '对话模型设置'}</button></>}</span>
           {typeof error === 'string' && error.startsWith('回复失败') && session.current?.unanswered && <button type="button" className="companion-error-action" onClick={() => {
             setError(''); primeVoice(); void session.current?.retryUnanswered(quickEnabled);
@@ -694,7 +695,7 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
             savePreference({ companionKeepAwake: event.target.checked }); trackEvent('开关同行保持亮屏', { 状态: event.target.checked ? '开' : '关' });
           }}/>
         </label>
-        <label className="companion-tool-row"><span className="companion-tool-copy"><strong>暂离时继续同行</strong><small id="companion-away-hint">切到桌面或其他应用时，已开启的镜头和麦克风会继续向所选服务发送。手机锁屏或冻结网页时可能暂停。</small></span>
+        <label className="companion-tool-row"><span className="companion-tool-copy"><strong>暂离时继续同行</strong><small id="companion-away-hint">切到桌面或其他应用时，已开启的镜头和麦克风会继续向所选服务发送。{IS_IOS_PACKAGE ? '手机锁屏或系统暂停 App 时可能中断。' : '手机锁屏或冻结网页时可能暂停。'}</small></span>
           <input className="companion-switch" type="checkbox" aria-label="暂离时继续同行" aria-describedby="companion-away-hint" checked={continueAway} onChange={event => {
             savePreference({ companionContinueAway: event.target.checked }); trackEvent('开关同行暂离继续', { 状态: event.target.checked ? '开' : '关' });
           }}/>

@@ -1342,7 +1342,9 @@ describe('自定义 App 在多用户备份里原样进出', () => {
         const zip = await openBackupZip(await exportUserSpaces('full', 'current'));
         try {
             await commitSpaceRows(await openSpaceDB('default'), { custom_apps: [], custom_app_data: [], custom_app_writes: [] }, true);
-            const [space] = await importUserSpaces(zip, false, { asNewUsers });
+            const onOutdatedCustomApps = vi.fn();
+            const [space] = await importUserSpaces(zip, false, { asNewUsers, onOutdatedCustomApps });
+            expect(onOutdatedCustomApps.mock.calls).toEqual([[[app.manifest.name]]]);
             const { apps, data, writes: restoredWrites } = await restored(space.id);
             expect(apps).toEqual([{ ...app, grants: { characters: ['c1'] }, modelLimits: { autoPerDay: 200, userPerMinute: 5 } }]);
             expect(sortRows(data)).toEqual(sortRows(rows));

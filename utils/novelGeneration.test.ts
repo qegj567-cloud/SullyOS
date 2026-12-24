@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // 小说：重新生成先拿到新内容再换掉旧段落；章节总结失败时报错不进正文、不能归档。
+import { settleTurns } from './testSettle';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -18,7 +19,7 @@ const segment = (id: string, authorId: string, content: string): NovelSegment =>
 const char = { id: 'c1', name: '角色', avatar: '', memories: [] } as any;
 let host: HTMLDivElement, root: Root, segments: NovelSegment[], updateCharacter: ReturnType<typeof vi.fn>;
 let answer: (response: Response) => void;
-const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+const settle = () => act(async () => { await settleTurns(20); });
 const ok = (content: string) => Response.json({ choices: [{ message: { content } }] });
 const reply = async (response: Response) => { answer(response); await settle(); };
 

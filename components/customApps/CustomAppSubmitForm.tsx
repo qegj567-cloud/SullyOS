@@ -42,7 +42,13 @@ export interface SubmitPageContext {
 /** 底部操作栏和滚动区的下边距：让开系统的底部安全区。 */
 export const SUBMIT_BOTTOM_STYLE: React.CSSProperties = { paddingBottom: 'calc(var(--safe-bottom, 0px) + 1rem)' };
 
-export const submitErrorText = (error: unknown): string => (error instanceof Error && error.message ? error.message : '操作失败，请重试');
+/** 重试时才会遇到的两种结果，后端的说法是写给 Discord 的，这里换成界面上能照着做的。其余照后端给的说。 */
+const RETRY_RESULT_TEXT: Record<string, string> = {
+  already_reviewed: '此版本已通过审核，无需重新送审',
+  upload_changed: '提交的内容与上次不一致，请重新上传',
+};
+const errorCode = (error: unknown): string => (error instanceof CustomAppSubmitError ? error.code : '');
+export const submitErrorText = (error: unknown): string => RETRY_RESULT_TEXT[errorCode(error)] ?? (error instanceof Error && error.message ? error.message : '操作失败，请重试');
 
 type Run = { phase: 'idle' } | CustomAppUploadProgress | { phase: 'failed'; error: unknown; uncertain: boolean };
 
@@ -149,7 +155,7 @@ const RunFooter: React.FC<{ upload: UploadRun; label: string; disabled: boolean;
         <p role="status" className="py-3.5 text-center text-sm font-semibold text-slate-700">正在提交，可能需要几分钟</p>
       ) : run.phase === 'failed' ? (
         <>
-          <p role="alert" className={CALLOUT_DANGER_CLASS}>
+          <p role="alert" className={errorCode(error) === 'already_reviewed' ? CALLOUT_INFO_CLASS : CALLOUT_DANGER_CLASS}>
             {submitErrorText(run.error)}
             {run.uncertain && '\n此次提交可能已送达。请重试以确认结果，重试不会重复送审。'}
           </p>
@@ -157,7 +163,7 @@ const RunFooter: React.FC<{ upload: UploadRun; label: string; disabled: boolean;
             {run.uncertain && <button type="button" onClick={onHome} className={MODAL_SECONDARY_BUTTON_CLASS}>查看送审记录</button>}
             {fingerprint
               ? <button type="button" onClick={() => copy(customAppInstallLink(fingerprint))} className={MODAL_PRIMARY_BUTTON_CLASS}>复制安装链接</button>
-              : <button type="button" onClick={onRetry} disabled={reading} className={MODAL_PRIMARY_BUTTON_CLASS}>重试</button>}
+              : <button type="button" onClick={onRetry} disabled={reading} className={MODAL_PRIMARY_BUTTON_CLASS}>{errorCode(error) === 'upload_changed' ? '重新上传' : '重试'}</button>}
           </div>
           {copied && <p role="status" className="mt-2 text-center text-xs text-slate-500">{copied}</p>}
         </>
@@ -218,7 +224,13 @@ function useScreenshots(limits: { screenshots: number; screenshotBytes: number }
   return { shots, field, reading: picker.reading };
 }
 
-interface PickedPackage { blob: Blob; pkg: CustomAppPackage; iconCustomized: boolean }
+interface PickedPackage {
+  blob: Blob;
+  pkg: CustomAppPackage;
+  iconCustomized: boolean;
+  /** 进来时自动带上的，不是用户在这一页选的。 */
+  auto?: boolean;
+}
 
 /** 把已装的 App 或「App 制作」的作品打成包。打完再按导入的规则读一遍，读出来的就是审核人会看到的。 */
 async function packInstalled(app: Parameters<typeof buildCustomAppPackageExport>[0], iconCustomized: boolean): Promise<PickedPackage> {
@@ -262,10 +274,10 @@ export const CustomAppPackageForm: React.FC<{
       setReading(false);
     }
   };
-  const pickInstalled = (app: CustomAppSummary) => pick(async () => {
+  const pickInstalled = (app: CustomAppSummary, auto = false) => pick(async () => {
     const row = await DB.getCustomApp(app.id);
     if (!row) throw new Error('此 App 已被卸载');
-    return packInstalled(row, app.iconCustomized);
+    return { ...await packInstalled(row, app.iconCustomized), auto };
   });
   const pickFile = (file?: File) => {
     if (fileRef.current) fileRef.current.value = '';
@@ -276,19 +288,21 @@ export const CustomAppPackageForm: React.FC<{
     });
   };
   useEffect(() => {
-    if (initialPackage) { autoPicked.current = true; void pick(() => packInstalled(initialPackage, false)); }
+    if (initialPackage) { autoPicked.current = true; void pick(async () => ({ ...await packInstalled(initialPackage, false), auto: true })); }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const matching = appId ? candidates.find((app) => app.id === appId) : undefined;
   useEffect(() => {
     if (!matching || autoPicked.current) return;
     autoPicked.current = true;
-    void pickInstalled(matching);
+    void pickInstalled(matching, true);
   }, [matching]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const run = upload.run;
   const running = run.phase === 'uploading' || run.phase === 'committing';
   const locked = running || (run.phase === 'failed' && run.uncertain);
-  useLeaveGuard(ctx, upload, !!picked || !!notes.trim() || shots.length > 0);
+  // 自动带上的包和更新内容再进来还有，不算填写过；已经过审的没有要保留的
+  const settled = run.phase === 'failed' && errorCode(run.error) === 'already_reviewed';
+  useLeaveGuard(ctx, upload, !settled && (locked || (!!picked && !picked.auto) || (!!notes.trim() && notes !== initialNotes) || shots.length > 0));
 
   const quotaFull = !!overview && overview.today.used >= overview.today.limit;
   const notesLength = countCharacters(notes);

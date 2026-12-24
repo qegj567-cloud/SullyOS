@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // 记忆类的生成要等几秒到几十分钟。期间同一位角色的记忆还会被用户手改、删除，或由别处写入新的：
 // 结果写回时只能合并这次生成的那部分，不能拿发起时的快照整份盖回去；角色已删除时不写。
+import { settleTurns } from './testSettle';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -270,7 +271,7 @@ describe('神经链接：记忆页的几种生成', () => {
         await open();
         expect(host.textContent).toContain('正在总结 2026-03-03（2 / 3）');
         await stopLater(batchKey);
-        await act(async () => { llm.release(1, '三日总结'); await new Promise(resolve => setTimeout(resolve, 20)); });
+        await act(async () => { llm.release(1, '三日总结'); await settleTurns(20); });
         expect(latest().memories.map(item => item.summary)).toContain('二日总结');
         expect(latest().memories.map(item => item.summary)).not.toContain('三日总结');
         expect(recallRunInput(batchKey)).toMatchObject({ dates: ['2026-03-03', '2026-03-04'] });
@@ -475,7 +476,7 @@ describe('交换日记', () => {
         await act(async () => { drawer!.click(); });
         expect(stickersOnPage()).toBe(before + 1);
         await stopLater('journal:d1:reply');
-        await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+        await act(async () => { await settleTurns(20); });
         expect(stickersOnPage()).toBe(before + 1);
     });
 
@@ -515,7 +516,7 @@ describe('交换日记', () => {
         expect(sent).toContain('今天下雨');
         expect(sent).not.toContain('旧的角色页');
         await stopLater('journal:d1:reply');
-        await act(async () => { llm.release(0, '{"text":"半截"}'); await new Promise(resolve => setTimeout(resolve, 20)); });
+        await act(async () => { llm.release(0, '{"text":"半截"}'); await settleTurns(20); });
         expect((await byId('d1'))?.charPage?.text).toBe('2026-03-01 角色页');
 
         request.mockRejectedValueOnce(Object.assign(new Error('API Error 429'), { httpStatus: 429 }));

@@ -44,6 +44,8 @@ export const RelayUnofficialNotice: React.FC = () => (
 export const RelayConsentDialog: React.FC<{ isOpen: boolean; onConfirm: () => void; onCancel: () => void }> = ({ isOpen, onConfirm, onCancel }) => {
   const cancel = () => { trackRelayConsent(false); onCancel(); };
   useLocalBackHandler(() => { cancel(); return true; }, 60, isOpen);
+  // 只写这份构建有的功能，和下面的开关列表同一判断；去掉几项不算数据范围变大，不动 RELAY_CONSENT_VERSION
+  const cookieApps = [packageHas('xiaohongshu') && '小红书', packageHas('neteaseMusic') && '网易云'].filter(Boolean).join('、');
   return (
     <ConfirmDialog
       isOpen={isOpen}
@@ -52,7 +54,7 @@ export const RelayConsentDialog: React.FC<{ isOpen: boolean; onConfirm: () => vo
         // 共用弹窗的正文默认是小号浅灰字；这份提醒要逐条读完，字号、颜色都提一档，重点加粗
         <ul className="list-disc pl-5 space-y-2.5 text-left text-[15px] leading-relaxed font-medium text-slate-700">
           <li>已打开的功能，请求会先发送至<strong className="font-bold text-slate-900">维护者在美国的中转服务器</strong>，再转发至你的 Worker 或官方网络代理。</li>
-          <li>中转过程需要解密，<strong className="font-bold text-slate-900">技术上可以看到经过的全部内容</strong>：主动消息 2.0 的聊天、提示词、API Key 和后端密钥；点单的 token 和订单；小红书、网易云的登录 Cookie；搜索词、链接，以及 Notion、飞书的密钥和笔记。中转<strong className="font-bold text-slate-900">不保存这些内容</strong>，也不会转发你的 IP。</li>
+          <li>中转过程需要解密，<strong className="font-bold text-slate-900">技术上可以看到经过的全部内容</strong>：主动消息 2.0 的聊天、提示词、API Key 和后端密钥；点单的 token 和订单；{cookieApps && `${cookieApps}的登录 Cookie；`}搜索词、链接，以及 Notion、飞书的密钥和笔记。中转<strong className="font-bold text-slate-900">不保存这些内容</strong>，也不会转发你的 IP。</li>
           <li>需先在 SullyOS 的 Discord 群中，使用<strong className="font-bold text-slate-900">已验证的账号</strong>发送 /中转令牌 领取令牌。中转<strong className="font-bold text-slate-900">仅按账号、按天记录流量和请求次数</strong>，保存 90 天，可随时查询。令牌 30 天未使用会失效，可随时重新领取。</li>
           <li>中转由<strong className="font-bold text-slate-900">维护者自费搭建</strong>，不保证一直可用，但会尽力维护。每一项均可单独关闭，关闭后恢复直连。</li>
           <li className="text-red-600 marker:text-red-600"><strong className="font-bold">中转只允许正常使用这些功能。恶意滥用会被禁止使用中转，严重的会被移出社区！</strong></li>

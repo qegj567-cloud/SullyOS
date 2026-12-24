@@ -3415,12 +3415,13 @@ ${olderText}
 
     const renderCustomApp = (app: PhoneCustomApp) => {
         const accent = app.color || '#8b9cff';
-        const layout = app.layout || 'generic';
-        const layoutMeta = APP_LAYOUTS.find(l => l.id === layout);
+        // 没存版式或存了认不出的版式时按「通用卡片」显示，副标题和内容用同一个结论
+        const layoutMeta = APP_LAYOUTS.find(l => l.id === app.layout) ?? APP_LAYOUTS[0];
+        const layout = layoutMeta.id;
         const list = records.filter(r => r.type === app.id).sort((a, b) => b.timestamp - a.timestamp);
         return (
             <SubAppShell>
-                <TermHeader title={app.name} sub={layoutMeta?.name || '虚构应用'} accent={accent} onBack={() => setActiveAppId('home')}
+                <TermHeader title={app.name} sub={layoutMeta.name} accent={accent} onBack={() => setActiveAppId('home')}
                     right={<button onClick={() => openCustomAppEditor(app)} className="px-3 py-2 text-xs" aria-label={`编辑${app.name}`}>编辑</button>} />
                 <div className="flex-1 overflow-y-auto px-4 pt-2 no-scrollbar pb-40 overscroll-contain space-y-3">
                     {list.length === 0 && <EmptyState text="暂无数据" />}

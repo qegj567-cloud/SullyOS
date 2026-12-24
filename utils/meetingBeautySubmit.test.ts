@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { settleTurns } from './testSettle';
 import React,{act} from 'react';
 import {createRoot} from 'react-dom/client';
 import {describe,it,expect,vi} from 'vitest';
@@ -17,7 +18,7 @@ import MeetingAppearanceControl from '../components/date/MeetingAppearanceContro
 import {OSPreviewProvider} from '../context/OSContext';
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
 async function waitForUi(ready:()=>boolean){
- for(let attempt=0;attempt<50&&!ready();attempt++)await act(async()=>{await new Promise(resolve=>setTimeout(resolve,20));});
+ for(let attempt=0;attempt<50&&!ready();attempt++)await act(async()=>{await settleTurns(20);});
  expect(ready()).toBe(true);
 }
 

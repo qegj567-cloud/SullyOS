@@ -56,7 +56,7 @@ export function CompanionApiTest({ label, description, config, disabled, begin, 
     try {
       void run(controller.signal, progress).then(result => finish('success', result.summary, result.detail), error => {
         const text = error instanceof Error ? error.message : '未知错误';
-        const message = /Failed to fetch|NetworkError|Load failed/i.test(text) ? '无法连接接口，请检查地址、网络及服务商是否允许浏览器访问（CORS）'
+        const message = /Failed to fetch|NetworkError|Load failed/i.test(text) ? '无法连接接口，请检查地址、网络及服务商是否允许跨域访问（CORS）'
           : error?.name === 'AbortError' || /^aborted$/i.test(text) ? '接口等待超时，请检查网络或模型响应速度后重试' : text;
         const hint = /\b401\b/.test(text) ? '鉴权失败，请检查是否使用了对应平台的 API Key，以及 Key 是否过期。'
           : /\b403\b/.test(text) ? '请求被拒绝，请检查账号权限、服务开通状态或模型访问限制。'
