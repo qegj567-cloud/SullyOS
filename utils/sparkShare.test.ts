@@ -32,7 +32,7 @@ const PROFILE_TEXT = `[用户分享了自己的 Spark 主页]
 昵称: 晚风
 Spark 号: 10240816
 简介: 收集傍晚的云
-关注: 86 | 粉丝: 12.5k | 获赞与收藏: 8902`;
+关注: 86 | 粉丝: - | 获赞与收藏: -`;
 
 const clear = async (...stores: string[]) => {
     const db = await openDB();
@@ -92,7 +92,7 @@ describe('从 Spark 分享到聊天', () => {
         await vi.waitFor(() => expect(h.os.addToast).toHaveBeenCalledWith('分享成功', 'success'));
         const [message] = await DB.getMessagesByCharId('char-a', true);
         expect(message).toMatchObject({ role: 'user', type: 'social_profile_card', content: PROFILE_TEXT,
-            metadata: { sparkProfile: { name: '晚风', avatar, sparkId: '10240816', bio: '收集傍晚的云', followingCount: '86', followerCount: '12.5k', likeCount: '8902' } } });
+            metadata: { sparkProfile: { name: '晚风', avatar, sparkId: '10240816', bio: '收集傍晚的云', followingCount: '86', followerCount: '-', likeCount: '-' } } });
         expect(message.groupId).toBeUndefined();
         expect(h.dirty.mock.calls.map(([snapshot]) => snapshot.char.id)).toEqual(['char-a']);
         expect(h.track).toHaveBeenCalledWith('分享 Spark 主页到聊天', { 对象: '私聊' });
@@ -189,7 +189,8 @@ describe('主页卡片在聊天里', () => {
     it('卡片显示主页信息，列表摘要是短句，搜索只认卡片上的字', () => {
         const markup = render(card);
         expect(markup).toContain('data-card-kind="social_profile_card"');
-        for (const text of ['晚风', 'Spark 号：10240816', '收集傍晚的云', '86', '12.5k', '8902']) expect(markup).toContain(text);
+        for (const text of ['晚风', 'Spark 号：10240816', '收集傍晚的云', '>86<', '>-<']) expect(markup).toContain(text);
+        expect(markup).not.toMatch(/12\.5k|8902/); // 页面上的默认数不进卡片
         expect(markup).not.toContain('用户分享了');
         expect(chatPreviewText(card)).toBe('[分享 Spark 主页]');
         expect(buildReplySnapshotContent(card)).toBe('[分享 Spark 主页]');

@@ -6,18 +6,18 @@
  */
 import type { SocialAppProfile, SocialPost } from '../types';
 
-/** 「我的」页三个数字：用户可在编辑资料里改，没填时显示这里的默认数 */
+/** 「我的」页三个数字：用户可在编辑资料里改，没填时页面显示这里的默认数，主页卡片写「-」 */
 export const SPARK_PROFILE_STATS = [
     ['followingCount', '关注', '142'],
     ['followerCount', '粉丝', '12.5k'],
     ['likeCount', '获赞与收藏', '8902'],
 ] as const;
 
-/** 主页卡片的内容：分享那一刻「我的」页上的样子，之后改资料不影响已发出的卡片。头像只存图片引用。 */
+/** 主页卡片的内容：分享那一刻的主页资料，之后改资料不影响已发出的卡片。头像只存图片引用。 */
 export type SparkProfileShare = Required<SocialAppProfile> & { sparkId: string };
 
 export function sparkProfileShare(profile: SocialAppProfile, sparkId: string): SparkProfileShare {
-    const stats = Object.fromEntries(SPARK_PROFILE_STATS.map(([key, , fallback]) => [key, profile[key]?.trim() || fallback])) as Record<typeof SPARK_PROFILE_STATS[number][0], string>;
+    const stats = Object.fromEntries(SPARK_PROFILE_STATS.map(([key]) => [key, profile[key]?.trim() || '-'])) as Record<typeof SPARK_PROFILE_STATS[number][0], string>;
     return { name: profile.name, avatar: profile.avatar, bio: profile.bio?.trim() || '', sparkId, ...stats };
 }
 
