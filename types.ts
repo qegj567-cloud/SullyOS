@@ -554,7 +554,7 @@ export interface ActiveMsg2GlobalConfig {
   /** 中转令牌，在 SullyOS 的 Discord 群里用 /中转令牌 领取。绑着 Discord 账号，只存在本机，不随默认备份导出 */
   relayToken?: string;
   /** 哪些经官方主代理的功能也走中转，缺省都不走。路由表见 utils/proxyRelay.ts */
-  relayFeatures?: Partial<Record<import('./utils/amsgRelay').RelayProxyFeature, boolean>>;
+  relayFeatures?: Partial<Record<import('./utils/relayFeatures').RelayProxyFeature, boolean>>;
   /** 读过哪一版中转数据提醒。没有这一项的人（包括以前只为 2.0 开过中转的）再打开任何一项前要先确认一次 */
   relayConsentVersion?: number;
   /**
