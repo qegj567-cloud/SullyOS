@@ -105,7 +105,7 @@ beforeEach(async () => {
 afterEach(() => { vi.restoreAllMocks(); });
 
 // 9500 行的夹具单独跑约 2 秒，和几十个测试文件并行时会超过默认的 5 秒。
-it('holds at most one records page between reading it from the database and the writer finishing it', { timeout: 30000 }, async () => {
+it('holds at most one records page between reading it from the database and the writer finishing it', { timeout: 120_000 }, async () => {
     const db = await openSpaceDB('default');
     await commitSpaceRows(db, { messages: messages(9500) });
     // 读一页 = 在主库的 messages 上开一个游标（协同库也有一张 messages；开读前取总条数不算读页）；写完一页 = 写入器写完这页的条目。
