@@ -80,10 +80,12 @@ const NowPlayingSquareWidget: React.FC<{ contentColor: string }> = ({ contentCol
 
         {/* 控件：圆形 AC 按钮 */}
         <div className="flex items-center justify-center gap-3">
+          {/* 组件的字号、结构供组件样式选用；点按范围由图标后的透明块扩大，不占位 */}
           <button aria-label="Previous" onClick={handlePrev} onMouseDown={stopProp} disabled={!hasSong}
             className="w-7 h-7 rounded-full flex items-center justify-center active:scale-90 transition disabled:opacity-30"
             style={{ background: '#fff', border: '2px solid #e0d6c0', color: '#725d42' }}>
             <SkipBack size={12} weight="fill" />
+            <span aria-hidden="true" className="h-10 w-10 shrink-0 -ml-[26px] -mr-[14px]" />
           </button>
           <button aria-label={playing ? 'Pause' : 'Play'} onClick={handlePlay} onMouseDown={stopProp}
             className="w-9 h-9 rounded-full flex items-center justify-center active:scale-95 transition"
@@ -94,6 +96,7 @@ const NowPlayingSquareWidget: React.FC<{ contentColor: string }> = ({ contentCol
             className="w-7 h-7 rounded-full flex items-center justify-center active:scale-90 transition disabled:opacity-30"
             style={{ background: '#fff', border: '2px solid #e0d6c0', color: '#725d42' }}>
             <SkipForward size={12} weight="fill" />
+            <span aria-hidden="true" className="h-10 w-10 shrink-0 -ml-[26px] -mr-[14px]" />
           </button>
         </div>
       </div>
@@ -266,6 +269,7 @@ const NowPlayingSquareWidget: React.FC<{ contentColor: string }> = ({ contentCol
             disabled={!hasSong}
           >
             <SkipBack size={14} weight="fill" />
+            <span aria-hidden="true" className="h-10 w-10 shrink-0 -ml-[27px] -mr-[13px]" />
           </button>
           <button
             aria-label={playing ? 'Pause' : 'Play'}
@@ -288,6 +292,7 @@ const NowPlayingSquareWidget: React.FC<{ contentColor: string }> = ({ contentCol
             disabled={!hasSong}
           >
             <SkipForward size={14} weight="fill" />
+            <span aria-hidden="true" className="h-10 w-10 shrink-0 -ml-[27px] -mr-[13px]" />
           </button>
         </div>
       </div>

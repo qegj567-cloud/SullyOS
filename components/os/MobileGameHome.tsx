@@ -327,11 +327,11 @@ const MobileGameHome: React.FC = () => {
                     </div>
                     <div className="flex items-center gap-3">
                         <button onClick={() => setMgPaletteOpen(v => !v)} aria-label="界面配色"
-                            className="w-7 h-7 rounded-full flex items-center justify-center active:scale-90 transition-transform"
+                            className="relative before:absolute before:-inset-[7px] before:content-[''] w-7 h-7 rounded-full flex items-center justify-center active:scale-90 transition-transform"
                             style={{ background: 'var(--mg-chip)', border: '1px solid var(--mg-chip-line)', color: PAL.grape }}>
                             <span className="w-4 h-4">{MG_PALETTE_ICON}</span>
                         </button>
-                        <button onClick={() => openApp(AppID.Appearance)} aria-label="菜单" className="flex flex-col items-end gap-[3.5px] py-2 active:opacity-60 transition-opacity">
+                        <button onClick={() => openApp(AppID.Appearance)} aria-label="菜单" className="relative before:absolute before:-inset-y-1.5 before:-left-1.5 before:-right-3.5 before:content-[''] flex flex-col items-end gap-[3.5px] py-2 active:opacity-60 transition-opacity">
                             <span className="w-5 h-[2px] rounded-full" style={{ background: PAL.grape }} />
                             <span className="w-5 h-[2px] rounded-full" style={{ background: PAL.grape }} />
                             <span className="w-5 h-[2px] rounded-full" style={{ background: PAL.grape }} />
@@ -364,12 +364,12 @@ const MobileGameHome: React.FC = () => {
                                                 <span className="absolute inset-x-4 bottom-1.5 h-[2px] rounded-full" style={{ background: pv.line, opacity: 0.5 }} />
                                                 {active && <span className="text-[9px]" style={{ color: pv.line }}>✦</span>}
                                             </span>
-                                            <span className="text-[8.5px] leading-none" style={{ fontFamily: FONT_CN, color: active ? PAL.grape : PAL.lilac }}>{s.name}</span>
+                                            <span className="text-[11px] leading-none" style={{ fontFamily: FONT_CN, color: active ? PAL.grape : PAL.ink }}>{s.name}</span>
                                         </button>
                                     );
                                 })}
                             </div>
-                            <p className="text-[8.5px] leading-relaxed mt-2 text-center" style={{ color: PAL.lilac, fontFamily: FONT_CN }}>
+                            <p className="text-xs leading-relaxed mt-2 text-center" style={{ color: PAL.ink, fontFamily: FONT_CN }}>
                                 暗色方案适合夜间使用 ✦ 亮色方案会透出壁纸
                             </p>
                         </div>
@@ -401,7 +401,7 @@ const MobileGameHome: React.FC = () => {
                                 <span className="w-2 h-2 rounded-full" style={{ background: '#7cd992', boxShadow: '0 0 5px #7cd992' }} />ONLINE
                             </span>
                         </div>
-                        <p className="text-[12px] leading-snug mt-1 truncate" style={{ color: PAL.lilac }}>{tagline}</p>
+                        <p className="text-[12px] leading-snug mt-1 truncate" style={{ color: PAL.ink }}>{tagline}</p>
                     </div>
 
                     <div className="flex flex-col items-end gap-2 shrink-0">
@@ -442,7 +442,7 @@ const MobileGameHome: React.FC = () => {
                     <Sparkles items={[[12, 22, 16, '#fff', 0.95], [22, 50, 10, '#fff', 0.8], [40, 16, 12, '#fff', 0.85], [86, 26, 14, '#fff', 0.9], [70, 60, 9, PAL.pink, 0.8], [50, 78, 8, '#fff', 0.7]]} />
 
                     {/* 日期 pill */}
-                    <div className="absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full text-[10px] font-bold whitespace-nowrap"
+                    <div className="absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full text-[11px] font-bold whitespace-nowrap"
                         style={{ background: 'var(--mg-pill)', color: PAL.grape, letterSpacing: '0.16em', border: '1px solid rgba(255,255,255,0.35)' }}>
                         {dayName} · {dateNum} {monthName}
                     </div>
@@ -498,7 +498,7 @@ const MobileGameHome: React.FC = () => {
                             <span className="text-[14px]" style={{ fontFamily: FONT_CN, color: PAL.grape }}>最新公告</span>
                             <span className="px-1.5 py-px rounded text-[8px] font-bold tracking-wider" style={{ background: `linear-gradient(135deg, ${PAL.pink}, ${PAL.hot})`, color: '#fff' }}>NEW</span>
                         </div>
-                        <p className="text-[11px] leading-relaxed line-clamp-2" style={{ color: PAL.lilac }}>{announcement}</p>
+                        <p className="text-xs leading-relaxed line-clamp-2" style={{ color: PAL.ink }}>{announcement}</p>
                     </div>
                     <div className="w-8 h-8 shrink-0 rounded-full flex items-center justify-center" style={{ background: 'var(--mg-chip)', border: '1px solid var(--mg-chip-line)' }}>
                         <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke={PAL.hot} strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" /></svg>
@@ -566,7 +566,7 @@ const MobileGameHome: React.FC = () => {
                 <div className="sully-side-inset absolute inset-0 z-40 flex flex-col animate-fade-in" style={{ background: 'var(--mg-drawer)', backdropFilter: 'blur(24px)', WebkitBackdropFilter: 'blur(24px)' }} onClick={() => setDrawerOpen(false)}>
                     <div className="flex items-center justify-between px-6 short:!pt-[var(--chrome-top)]" style={{ paddingTop: 'calc(var(--safe-top, 0px) + 1.25rem)', paddingBottom: '0.5rem' }}>
                         <h2 className="text-lg tracking-wide" style={{ fontFamily: FONT_CN, color: PAL.grape }}>全部应用</h2>
-                        <button onClick={(e) => { e.stopPropagation(); setDrawerOpen(false); }} aria-label="关闭" className="w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition-transform" style={{ background: 'var(--mg-chip)', border: '1px solid var(--mg-chip-line)' }}>
+                        <button onClick={(e) => { e.stopPropagation(); setDrawerOpen(false); }} aria-label="关闭" className="relative before:absolute before:-inset-[3.5px] before:content-[''] w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition-transform" style={{ background: 'var(--mg-chip)', border: '1px solid var(--mg-chip-line)' }}>
                             <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke={PAL.ink} strokeWidth="2.5"><path strokeLinecap="round" d="M6 6l12 12M18 6L6 18" /></svg>
                         </button>
                     </div>
@@ -584,7 +584,7 @@ const MobileGameHome: React.FC = () => {
 };
 
 const UnreadBadge = ({count}:{count:number}) => count > 0 ? (
-    <span className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center text-[9px] font-bold text-white"
+    <span className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center text-[10px] font-bold text-white"
         style={{ background: `linear-gradient(135deg, ${PAL.pink}, ${PAL.hot})`, border: '1px solid #fff' }}>
         {count > 99 ? '99+' : count}
     </span>

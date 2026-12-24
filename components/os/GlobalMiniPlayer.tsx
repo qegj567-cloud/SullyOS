@@ -381,14 +381,15 @@ const GlobalMiniPlayer: React.FC = () => {
           <div className="sully-mini-player-subtitle text-[9px] truncate text-white/60">{current.artists}</div>
         </div>
 
-        {/* 控制 */}
-        <div className="flex items-center gap-0.5 shrink-0">
+        {/* 控制。按钮样式供美化选用，点按范围由图标后的透明块扩到 32×40，不占位 */}
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             onClick={(e) => { e.stopPropagation(); prevSong(); }}
             data-mini-player-action="prev"
             className="sully-mini-player-action p-1.5 rounded-full text-white/80 active:scale-95 transition-transform"
           >
             <SkipBack size={14} weight="fill" />
+            <span aria-hidden="true" className="block h-10 w-8 -mt-[27px] -mb-[13px] -mx-[9px]" />
           </button>
           <button
             onClick={(e) => { e.stopPropagation(); togglePlay(); }}
@@ -397,6 +398,7 @@ const GlobalMiniPlayer: React.FC = () => {
             style={{ background: 'rgba(255,255,255,0.15)' }}
           >
             {playing ? <Pause size={14} weight="fill" /> : <Play size={14} weight="fill" />}
+            <span aria-hidden="true" className="block h-10 w-8 -mt-[27px] -mb-[13px] -mx-[9px]" />
           </button>
           <button
             onClick={(e) => { e.stopPropagation(); nextSong(); }}
@@ -404,6 +406,7 @@ const GlobalMiniPlayer: React.FC = () => {
             className="sully-mini-player-action p-1.5 rounded-full text-white/80 active:scale-95 transition-transform"
           >
             <SkipForward size={14} weight="fill" />
+            <span aria-hidden="true" className="block h-10 w-8 -mt-[27px] -mb-[13px] -mx-[9px]" />
           </button>
           {/* 折叠按钮 */}
           <button
@@ -414,6 +417,7 @@ const GlobalMiniPlayer: React.FC = () => {
             title="收起为小球"
           >
             <CaretDown size={14} weight="bold" />
+            <span aria-hidden="true" className="block h-10 w-8 -mt-[27px] -mb-[13px] -mx-[9px]" />
           </button>
           {/* 隐藏按钮 */}
           <button
@@ -424,6 +428,7 @@ const GlobalMiniPlayer: React.FC = () => {
             title="隐藏（下一首时重新显示）"
           >
             <X size={14} weight="bold" />
+            <span aria-hidden="true" className="block h-10 w-8 -mt-[27px] -mb-[13px] -mx-[9px]" />
           </button>
         </div>
 

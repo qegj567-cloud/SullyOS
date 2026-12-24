@@ -98,7 +98,7 @@ const ErrorDialog: React.FC<ErrorDialogProps> = ({ isOpen, title, details, advic
                     {hasTechnicalTrace && (
                         <details key={`${cleanedDetails}:${copyState === 'manual'}`} open={copyState === 'manual' ? true : undefined} className="mt-3 text-left">
                             <summary className="cursor-pointer text-xs text-slate-500 text-center">技术详情</summary>
-                            <pre className="mt-1.5 bg-slate-50 rounded-xl px-3 py-2.5 text-[11px] leading-relaxed text-slate-700 whitespace-pre-wrap break-words max-h-[40vh] overflow-y-auto font-mono select-text">
+                            <pre className="mt-1.5 bg-slate-50 rounded-xl px-3 py-2.5 text-xs leading-relaxed text-slate-700 whitespace-pre-wrap break-words max-h-[40vh] overflow-y-auto font-mono select-text">
                                 {copyState === 'manual' ? buildCopyPayload() : cleanedDetails}
                             </pre>
                         </details>
