@@ -46,6 +46,10 @@ describe('使用帮助只收当前构建带的功能', () => {
     it('TestFlight 构建留着应用市场和应用管理，不列没带的功能', async () => {
         const { labels, directory, bodies } = await helpDeskOf(TESTFLIGHT);
         expect(bodies.filter(body => /「App 制作」|码分享 → 投稿/.test(body))).toEqual([]);
+        // Spark、相册、大陆连接优化这几区只有个别行说小红书，按行去掉
+        const inPages = bodies.filter(body => /^(?:Spark|相册|设置) · /.test(body));
+        expect(inPages.length).toBeGreaterThan(5);
+        expect(inPages.filter(body => /小红书|网易云/.test(body)).map(body => body.split('\n')[0])).toEqual([]);
         for (const text of [labels, directory]) {
             expect(text).toContain('应用市场');
             expect(text).toContain('应用管理');
