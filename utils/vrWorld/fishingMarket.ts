@@ -14,7 +14,7 @@ import { readDinosaurGarden } from './dinosaurStorage';
 import { AIVEN_FISH_SALE_REPLIES, validAivenFishSale, type AivenFishSale } from './fishingSale';
 import { marketEncounterText, realizeMarketEncounter, validMarketEncounter, validMarketEncounterResult, validMarketPersona, type MarketNPCPersona, type MarketEncounter, type MarketEncounterResult } from './marketEncounters';
 import { IS_PACKAGED_APP } from '../iosPackage';
-import { HOST } from '../platformWording';
+import { HOST, REMOVE_APP } from '../platformWording';
 
 // A leaf module: importing the backup adapter must not pull in DB/prompt execution.
 export const FISHING_MARKET_STORAGE_KEY = LEGACY_MARKET_KEY;
@@ -227,7 +227,7 @@ export const saveFishingMarketState = (state: FishingMarketState, storage: Pick<
         storage.setItem(FISHING_MARKET_STORAGE_KEY, value);
     } catch (error) {
         if ((error as { name?: string } | null)?.name !== 'QuotaExceededError') throw error;
-        const failure = new Error(`${HOST}的本地存储（localStorage）额度不足，本次彼方存档未写入。请先备份，不要${IS_PACKAGED_APP ? '删除或卸载 App' : '清空网站数据或反复刷新'}。`, { cause: error });
+        const failure = new Error(`${HOST}的本地存储（localStorage）额度不足，本次彼方存档未写入。请先备份，不要${IS_PACKAGED_APP ? REMOVE_APP : '清空网站数据或反复刷新'}。`, { cause: error });
         failure.name = 'QuotaExceededError';
         throw failure;
     }

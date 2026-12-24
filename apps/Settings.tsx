@@ -3316,7 +3316,7 @@ const Settings: React.FC = () => {
                 </div>
                 <p className="text-xs text-slate-500 leading-relaxed">
                     仅统计页面打开和功能使用的次数，以及记忆条数 / 角色数所在的区间。
-                    {!IS_PACKAGED_APP && '网页版另外记录此设备打开页面的耗时（由浏览器测量，单位为毫秒），安装包不记录此项。'}
+                    {!IS_PACKAGED_APP && ' 网页版另外记录此设备打开页面的耗时（由浏览器测量，单位为毫秒），安装包不记录此项。 '}
                     不收集你和角色的任何对话、记忆、设定，不收集你输入的任何文字，不收集 API 和 MCP 配置。
                 </p>
                 <p className="text-xs text-slate-500 leading-relaxed">
@@ -4160,7 +4160,7 @@ const Settings: React.FC = () => {
               <div className="bg-amber-50/60 rounded-xl p-3 space-y-1.5">
                   <p className="font-bold text-amber-700">🚧 测试连接报「Failed to fetch」？</p>
                   <p>
-                      通常是{IS_PACKAGED_APP ? '' : '浏览器的 '}CORS 跨域限制所致。如可修改服务器，请在服务器端配置 CORS；
+                      通常是{IS_PACKAGED_APP ? ' ' : '浏览器的 '}CORS 跨域限制所致。如可修改服务器，请在服务器端配置 CORS；
                       如无法修改，请在配置中填写「代理 URL」：可在本地运行代理，或将仓库中的 Worker 代理部署至你自己的
                       Cloudflare 账号，具体步骤见教程。
                   </p>

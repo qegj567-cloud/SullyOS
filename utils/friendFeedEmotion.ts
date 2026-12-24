@@ -9,7 +9,7 @@ import {createLocalId} from './localId.js';
 import {FRIEND_FEED_KEY, announceFriendFeedChanged, normalizePublicFriendFeed, friendPostsForCharacter, parseFriendFeed, readFriendFeed, type FriendFeedState} from './friendFeed';
 import {recentSourceComments, type FriendSourceReply} from './friendFeedSourceComments';
 import {readWeiboConnection, syncWeiboComments} from './friendFeedWeibo';
-import { packageHas } from './iosPackage';
+import {packageHas} from './iosPackage';
 import {DEFAULT_FRIEND_FEED_PROMPT, DEFAULT_FRIEND_NPC_PROMPT, resolveFriendFeedSettings, friendAccounts, friendAccountPrompt, type FriendRefreshKind} from './friendFeedSettings';
 import {addFriendFeedNote, announceFriendFeedHistory} from './friendFeedNotes';
 import {FRIEND_FEED_MAIN_PROMPT_PREFIX, normalizeFriendFeedAction} from './friendFeedReplyFormat';

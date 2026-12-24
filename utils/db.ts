@@ -94,6 +94,7 @@ import { isMediaOnlyBackup, pendingBackupField, readBackupField } from './backup
 import { MARKET_RECORD_ID, updateMarketRaw } from './vrWorld/marketStore';
 import { editLibrary, VR_LIBRARY_RECORD, type LibraryEdit } from './vrWorld/library';
 import { IS_PACKAGED_APP } from './iosPackage';
+import { RELOAD } from './platformWording';
 
 const DB_NAME = spaceDatabaseName('AetherOS_Data');
 // v67：两条并行线各自用掉了 v65/v66（A线: blob_assets + 生活记录；B线: room_plates 门牌 + digest_reports 消化日志），
@@ -390,7 +391,7 @@ function makeSpaceOpener(DB_NAME: string, watchLoss: boolean) {
         recordDatabaseOpen('open-timeout', openVersions);
         settled = true;
         if (dbPromise === promise) dbPromise = null;
-        reject(new Error('本地数据库连接超时，请关闭其他糯米机页面后重试；无需清理数据'));
+        reject(new Error(`本地数据库连接超时，请${IS_PACKAGED_APP ? RELOAD : '关闭其他糯米机页面'}后重试；无需清理数据`));
     }, 20_000);
 
     request.onerror = () => {

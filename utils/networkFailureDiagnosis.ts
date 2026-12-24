@@ -878,7 +878,7 @@ export interface BuildFetchFailureSystemLogInput {
     responseHeadersReceived?: ReceivedResponseHeadersInfo;
     recentSuccessfulSameRequest?: { timestamp: number; status: number };
     advice?: { title: string; action: string };
-    /** 宿主是 iOS 安装包时传 true，诊断文案不提浏览器和扩展。 */
+    /** 宿主是安装包（iOS 与安卓）时传 true，诊断文案不提浏览器和扩展。 */
     isPackagedApp?: boolean;
     endpoints?: ConfiguredEndpointSnapshot;
     pageOrigin?: string;

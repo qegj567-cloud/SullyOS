@@ -288,7 +288,7 @@ export const SARAssemblyCabinetOverlay: React.FC<{
     const openUnsaved = () => {
         if (!unsavedForge) return;
         setActiveNote(null); setActiveCard(unsavedForge.card); setView('card');
-        setError(unsavedForge.message + ` 身份卡尚未存进史册，${IS_PACKAGED_APP ? '关闭 App' : '刷新页面'}后会丢失。请释放空间后点击进入故事重试保存，无需重新铸造。`);
+        setError(unsavedForge.message + ` 身份卡尚未存进史册，${IS_PACKAGED_APP ? '关闭 App ' : '刷新页面'}后会丢失。请释放空间后点击进入故事重试保存，无需重新铸造。`);
     };
     const forging = useGeneration('sar:forge', { onSettled: () => { setSimulationState(readSARSimulationState()); if (viewRef.current !== 'session') openUnsaved(); } });
     useEffect(() => {

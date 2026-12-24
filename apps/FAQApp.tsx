@@ -29,7 +29,7 @@ import {
 } from '../components/UpdateNotificationEvent';
 import { RELEASE_V324, RELEASE_V324_HIGHLIGHTS } from '../utils/releaseV324';
 import { trackEvent } from '../utils/analytics';
-import { IS_IOS_PACKAGE, IS_PACKAGED_APP, packageHas, type PackageFeature } from '../utils/iosPackage';
+import { IS_PACKAGED_APP, packageHas, type PackageFeature } from '../utils/iosPackage';
 
 const FAQ_DATA = [
     {
@@ -61,10 +61,10 @@ const FAQ_DATA = [
         color: 'bg-violet-50 text-violet-700',
     },
     {
-        q: IS_IOS_PACKAGE ? "1. 白屏 / 点击无响应" : "1. 无法打开网页 / 白屏 / 点击无响应",
+        q: IS_PACKAGED_APP ? "1. 白屏 / 点击无响应" : "1. 无法打开网页 / 白屏 / 点击无响应",
         supportAnswer: "先问整台小手机还是单个页面白屏、在哪个操作后发生；只凭白屏无法确认是网络还是界面加载问题。",
-        reason: IS_IOS_PACKAGE ? "可能是某个页面加载出错，或当前网络无法连接对应的服务。" : "通常是网络连接不畅。",
-        solution: IS_IOS_PACKAGE ? "1. 完全退出 App 后重新打开。\n2. 若仅角色回复或图片无法加载，请检查网络连接后重试。\n3. 仍可复现时，请记录所在页面和操作步骤，按第 7 条反馈。" : "需借助网络代理工具（俗称“梯子/魔法”）才能连接外网。\n如不了解相关概念，请自行搜索。\n此问题由网络不通引起，并非软件故障。",
+        reason: IS_PACKAGED_APP ? "可能是某个页面加载出错，或当前网络无法连接对应的服务。" : "通常是网络连接不畅。",
+        solution: IS_PACKAGED_APP ? "1. 完全退出 App 后重新打开。\n2. 若仅角色回复或图片无法加载，请检查网络连接后重试。\n3. 仍可复现时，请记录所在页面和操作步骤，按第 7 条反馈。" : "需借助网络代理工具（俗称“梯子/魔法”）才能连接外网。\n如不了解相关概念，请自行搜索。\n此问题由网络不通引起，并非软件故障。",
         icon: twemojiUrl('1fa84'),
         color: "bg-blue-50 text-blue-700"
     },

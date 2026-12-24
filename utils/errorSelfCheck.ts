@@ -281,7 +281,7 @@ export function textErrorAdvice(message: string, detail = '', isPackagedApp = fa
     }
     if (/backing store|indexeddb\.open/i.test(text)) {
         return isPackagedApp
-            ? advice('系统暂时无法打开本地数据', '请勿删除或卸载 App，重启设备后再打开糯米机。')
+            ? advice('系统暂时无法打开本地数据', '请勿删除 App 或清除其数据，重启设备后再打开糯米机。')
             : advice('浏览器暂时无法打开本地数据', '请先保留浏览器数据，重启设备后再打开糯米机。');
     }
     if (/Failed to fetch weather:/i.test(message)) {

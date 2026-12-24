@@ -4,7 +4,7 @@ import FriendFeedCharacterPicker, {FriendFeedGroupedList} from './FriendFeedGrou
 import {createLocalId} from '../utils/localId.js';
 import type {FriendFeedSettings, FriendIdentity} from '../utils/friendFeedSettings';
 import FriendFeedUserAccounts from './FriendFeedUserAccounts';
-import { packageHas } from '../utils/iosPackage';
+import {packageHas} from '../utils/iosPackage';
 
 const tags = (text: string) => text.split(/[,，、\n]/).map(t => t.trim()).filter(Boolean).slice(0, 8);
 export default function FriendFeedAccounts({value, onChange, characters, groups = [], disabled, section}: {

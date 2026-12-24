@@ -6,7 +6,7 @@ import {
 } from '../utils/databaseHealth';
 import { trackEvent } from '../utils/analytics';
 import { IS_IOS_PACKAGE, IS_PACKAGED_APP } from '../utils/iosPackage';
-import { HOST } from '../utils/platformWording';
+import { HOST, REMOVE_APP } from '../utils/platformWording';
 import DatabaseRescue from './DatabaseRescue';
 import DatabaseDiagnosticDetails from './DatabaseDiagnosticDetails';
 import { AUTO_BACKUP_LOCATION_TEXT } from './settings/AutoBackupOptions';
@@ -91,11 +91,11 @@ export default function DatabaseGuard({ children, readiness }: { children: React
       <span className="database-guard-label">SULLYOS · 本地存档</span>
       <h1 id="database-guard-title">暂时无法读取本地数据</h1>
       {/* 安装包里数据在 App 自己的存储中，也没有网页更新可查，说法换成对 App 成立的。 */}
-      <p role="alert">{IS_PACKAGED_APP ? '读取失败不代表数据已被清空。主界面已暂停加载，请勿删除或卸载 App。' : '读取失败不代表数据已被清空。主界面已暂停加载，请先保留当前浏览器和原访问网址。'}</p>
-      {duplicateIndex && <p>{IS_PACKAGED_APP ? '系统报告数据库内部索引冲突。目前无法确认存档是否完整；删除或卸载 App 无法保留原存档。' : '浏览器报告数据库内部索引冲突。目前无法确认存档是否完整；清理网站数据无法保留原存档。'}</p>}
+      <p role="alert">{IS_PACKAGED_APP ? `读取失败不代表数据已被清空。主界面已暂停加载，请勿${REMOVE_APP}。` : '读取失败不代表数据已被清空。主界面已暂停加载，请先保留当前浏览器和原访问网址。'}</p>
+      {duplicateIndex && <p>{IS_PACKAGED_APP ? `系统报告数据库内部索引冲突。目前无法确认存档是否完整；${REMOVE_APP}无法保留原存档。` : '浏览器报告数据库内部索引冲突。目前无法确认存档是否完整；清理网站数据无法保留原存档。'}</p>}
       {missingFile && <p>{HOST}报告本地数据文件缺失，目前无法确认受损范围。可先在下方生成抢救备份，保存仍能读取的数据；已经丢失的文件无法保证恢复。</p>}
       <ul>
-        <li>{IS_PACKAGED_APP ? '请勿删除或卸载 App，也请勿用空备份覆盖已有备份。' : '请勿卸载应用、清除网站数据或用空备份覆盖已有备份。'}</li>
+        <li>{IS_PACKAGED_APP ? `请勿${REMOVE_APP}，也请勿用空备份覆盖已有备份。` : '请勿卸载应用、清除网站数据或用空备份覆盖已有备份。'}</li>
         <li>{IS_PACKAGED_APP ? '可从后台彻底关闭 App 后重新打开' : '可关闭同站点的其他标签页与桌面入口，再重试'}；持续失败请先导出抢救备份并反馈诊断。</li>
       </ul>
       <div className="database-guard-actions">

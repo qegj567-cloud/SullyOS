@@ -85,16 +85,17 @@ describe('iOS 包不露出网易云', () => {
 
 describe('更新说明按提到的功能逐构建隐藏', () => {
     // 更新说明页是静态文件，条目的 mentions 漏写时这里报出来
-    const WORDS: Partial<Record<PackageFeature, RegExp>> = {
+    const WORDS: Record<PackageFeature, RegExp | null> = {
         postOffice: /邮局|漂流瓶/, signalPoetry: /写诗|诗集|信号坠落/, neteaseMusic: /网易云/, xiaohongshu: /小红书/, weibo: /微博/,
-        beautySubmission: /美化投稿/, tipping: /赞赏|打赏/, customApps: /应用市场|自定义 App/,
+        beautySubmission: /美化投稿/, tipping: /赞赏|打赏/, homeIconEditor: /主屏图标/, customAppMaker: /App 制作/, unreviewedCustomApps: null, restrictedCustomApps: null, // 后两项随 customApps 一起提到
+        customApps: /应用市场|自定义 App/,
     };
 
     it('条目登记了说明页里提到的全部功能，每份构建只留它带得齐的', async () => {
         const { CHANGELOG_ENTRIES } = await import('../apps/FAQApp');
         for (const entry of CHANGELOG_ENTRIES.filter(item => item.src)) {
             const text = `${entry.title}${entry.subtitle}${readFileSync(`public/${entry.src}`, 'utf8').replace(/<style[\s\S]*?<\/style>/g, '')}`;
-            const found = Object.entries(WORDS).filter(([, words]) => words.test(text)).map(([feature]) => feature);
+            const found = Object.entries(WORDS).filter(([, words]) => words?.test(text)).map(([feature]) => feature);
             expect({ src: entry.src, features: [...(entry.mentions ?? [])].sort() }).toEqual({ src: entry.src, features: found.sort() });
         }
         const visible = async () => (await import('../apps/FAQApp')).VISIBLE_CHANGELOG_ENTRIES.map(entry => entry.date);

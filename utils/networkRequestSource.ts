@@ -95,7 +95,7 @@ export interface IdentifyNetworkRequestInput {
     ambientMeta?: ApiCallMeta;
     pageOrigin?: string;
     endpoints?: ConfiguredEndpointSnapshot;
-    /** 宿主是 iOS 安装包时传 true，提示文案不提浏览器。 */
+    /** 宿主是安装包（iOS 与安卓）时传 true，提示文案不提浏览器。 */
     isPackagedApp?: boolean;
 }
 

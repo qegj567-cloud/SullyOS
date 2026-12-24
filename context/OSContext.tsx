@@ -6431,7 +6431,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     } catch (e) {
       releaseCloudWrites();
       console.error(e);
-      addToast(IS_PACKAGED_APP ? '重置失败，可删除 App 后重新安装以清空数据' : '重置失败，请手动清除浏览器数据', 'error');
+      addToast(IS_IOS_PACKAGE ? '重置失败，可删除 App 后重新安装以清空数据' : IS_PACKAGED_APP ? '重置失败，可在手机的应用设置中清除应用数据' : '重置失败，请手动清除浏览器数据', 'error');
       return { status: 'failed' };
     }
   };
