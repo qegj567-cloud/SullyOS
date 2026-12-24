@@ -362,7 +362,7 @@ export const CollaborationStore = {
   /** Restore only the sections present in a backup; media-only restores upsert files. */
   importBackup: async (
     snapshot: CollaborationBackupSnapshot,
-    options: { replaceAssets?: boolean } = {},
+    options: { replaceAssets?: boolean; /** 本机已有的附件不覆盖。 */ keepExistingAssets?: boolean } = {},
   ): Promise<void> => {
     const db = await openCollaborationDatabase();
     const names: string[] = [];
@@ -386,7 +386,11 @@ export const CollaborationStore = {
     if (assets) {
       const store = transaction.objectStore(STORE_ASSETS);
       if (options.replaceAssets) store.clear();
-      assets.forEach(asset => store.put(asset));
+      assets.forEach(asset => {
+        if (!options.keepExistingAssets) { store.put(asset); return; }
+        const existing = store.getKey(asset.id);
+        existing.onsuccess = () => { if (existing.result === undefined) store.put(asset); };
+      });
     }
     await commitTransaction(transaction);
   },

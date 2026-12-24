@@ -1377,7 +1377,7 @@ const GridLauncher: React.FC<{ staticPreview: boolean; onHome?:()=>void }> = ({ 
                       {/* 自由贴纸：一层叠在内容上的装饰，不进网格模型（z-20 浮在组件之上） */}
                       {renderPage(pageIndex) && pageIndex === decorationPage && theme.desktopDecorations && theme.desktopDecorations.length > 0 && (
                         <div className="absolute inset-0 pointer-events-none overflow-hidden z-20">
-                          {theme.desktopDecorations.map(deco => (
+                          {theme.desktopDecorations.filter(deco => deco.content).map(deco => (
                             <img
                               key={deco.id}
                               src={deco.content}

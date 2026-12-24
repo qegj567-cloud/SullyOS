@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-// 不变量：文字备份加媒体备份先后恢复，图片与原记录相同。库里每一张表都跑，加表、加图片字段不用改这里。
+// 不变量：文字备份加媒体备份先后恢复，图片与原记录相同；媒体备份只填空位，不动本机后来的改动。
+// 库里每一张表都跑，加表、加图片字段不用改这里。
 // 确实不该带的表写进 backupImagePatch.ts 的 IMAGE_PATCH_EXEMPT，并写明理由。
 import { Blob as NodeBlob, File as NodeFile } from 'node:buffer';
 import JSZip from 'jszip';
 import { createElement } from 'react';
-import { renderToString } from 'react-dom/server';
+import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OSProvider, useOS } from '../context/OSContext';
 import { openCollaborationSpace } from '../features/collaboration/store';
@@ -15,7 +16,7 @@ import { getBlobForRef } from './blobRef';
 import { openSpaceDB } from './db';
 import { putSharedImage } from './spaceAssets';
 import { exportUserSpaces, importUserSpaces } from './userSpaceBackup';
-import { commitSpaceRows, readSpaceRow } from './userSpaceData';
+import { commitSpaceRows, readSpaceRow, readSpaceStore } from './userSpaceData';
 import { createSpaceStorage, saveUserSpaces } from './userSpaces';
 import { createFishingMarketState } from './vrWorld/fishingMarket';
 import { MARKET_RECORD_ID } from './vrWorld/marketStore';
@@ -42,8 +43,17 @@ const pictures = async () => ({
 /** 只有对形状有要求的表才在这里写明，其余的表用通用样本。 */
 const SHAPES: Record<string, () => Promise<any[]>> = {
     messages: async () => [{ id: 7, charId: 'probe', role: 'assistant', type: 'vr_card', timestamp: 7, content: JSON.stringify({ charAvatar: await stored() }), metadata: await pictures() }],
-    // 应用数据表按编号分流：活动记录是文字包里的 JSON 文本，其余的整行随媒体包走。
-    assets: async () => [{ id: 'home_visits_v1', data: JSON.stringify(await pictures()) }, { id: 'probe_picture', data: await stored() }],
+    // 应用数据表按编号分流，每一类放一行：活动记录、咨询记录、聊天收藏、界面设置，以及文字包不带的素材。
+    assets: async () => [
+        { id: 'home_visits_v1', data: JSON.stringify(await pictures()) },
+        { id: 'sully-11-history-v1', data: [{ id: 'h', role: 'user', text: '附图', attachment: { kind: 'image', name: '图', url: inline() } }] },
+        { id: 'content_favorites_index_v1', data: { version: 1, items: [{ id: 'f', snapshot: await pictures() }] } },
+        { id: 'appearance_preset_probe', data: JSON.stringify({ id: 'probe', name: '预设', createdAt: 1, theme: await pictures() }) },
+        { id: 'icon_probe', data: await stored() }, { id: 'spark_user_bg', data: await stored() },
+        { id: 'spark_social_profile', data: JSON.stringify({ name: '我', avatar: await stored() }) },
+        { id: 'room_custom_assets_list', data: JSON.stringify([{ id: 'r', name: '素材', image: await stored(), visibility: 'public' }]) },
+        { id: 'probe_picture', data: await stored() },
+    ],
     vr_settings: async () => [{ id: 'probe', ...await pictures() },
         { id: MARKET_RECORD_ID, raw: JSON.stringify({ ...createFishingMarketState(17), probe: await pictures() }) }],
     user_profile: async () => [{ id: 'me', name: '小明', ...await pictures() }],
@@ -54,12 +64,18 @@ const SHAPES: Record<string, () => Promise<any[]>> = {
     collab_settings: async () => [{ id: 'main', ...await pictures() }],
 };
 
-function osSettings() {
-    let value!: ReturnType<typeof useOS>;
-    function Capture() { value = useOS(); return null; }
-    renderToString(createElement(OSProvider, { children: createElement(Capture) }));
-    return value;
+/** 真的启动一次应用再做事：启动时会读出、整理并写回一部分记录和设置，补图要经得起这一步。 */
+async function withApp<T>(work: (os: ReturnType<typeof useOS>) => Promise<T>): Promise<T> {
+    let os: ReturnType<typeof useOS> | undefined;
+    function Capture() { os = useOS(); return null; }
+    const root = createRoot(document.createElement('div'));
+    root.render(createElement(OSProvider, { children: createElement(Capture) }));
+    try {
+        await vi.waitFor(() => expect(os?.isDataLoaded).toBe(true), { timeout: 30_000, interval: 10 });
+        return await work(os!);
+    } finally { root.unmount(); }
 }
+const restart = () => withApp(async () => undefined);
 
 const spaceOf = (format: Format) => format === '多用户的另一位用户' ? 'u_probe' : 'default';
 async function databases(space: string): Promise<Array<[prefix: string, db: IDBDatabase]>> {
@@ -76,10 +92,9 @@ const useCatalog = (format: Format) => {
 };
 async function transfer(format: Format) {
     if (format === '单用户') {
-        const { exportSystem, importSystem } = osSettings();
         return {
-            pack: async (mode: Mode) => new File([await exportSystem(mode)], `${mode}.zip`),
-            restore: (file: File) => importSystem(file),
+            pack: (mode: Mode) => withApp(async os => new File([await os.exportSystem(mode)], `${mode}.zip`)),
+            restore: (file: File) => withApp(os => os.importSystem(file)),
         };
     }
     return {
@@ -91,9 +106,9 @@ async function transfer(format: Format) {
     };
 }
 
-type Seeded = { store: string; db: IDBDatabase; table: string; key: IDBValidKey; row: any };
+type Seeded = { store: string; db: IDBDatabase; table: string; key: IDBValidKey; row: any; /** 供「删掉的记录」用例使用的那条的主键首段 */ dropped?: IDBValidKey };
 /** 给库里实际存在的每一张表放样本。 */
-async function seedEveryTable(space: string): Promise<Seeded[]> {
+async function seedEveryTable(space: string, withDropped = false): Promise<Seeded[]> {
     const seeded: Seeded[] = [];
     for (const [prefix, db] of await databases(space)) for (const table of Array.from(db.objectStoreNames)) {
         const store = prefix + table;
@@ -101,8 +116,11 @@ async function seedEveryTable(space: string): Promise<Seeded[]> {
         const { keyPath } = db.transaction(table).objectStore(table);
         const paths = Array.isArray(keyPath) ? keyPath : [String(keyPath)];
         const rows = await SHAPES[store]?.() ?? [{ ...Object.fromEntries(paths.map(path => [path, 'probe'])), ...await pictures() }];
+        // 单条的状态表（life_sim 之类）没有第二条记录，其余的多放一条。
+        const extra = withDropped && (!SHAPES[store] || store === 'messages') ? { ...rows[0], ...await pictures(), [paths[0]]: store === 'messages' ? 8 : 'dropped' } : undefined;
+        if (extra) rows.push(extra);
         await commitSpaceRows(db, { [table]: rows }, true);
-        for (const row of rows) seeded.push({ store, db, table, key: Array.isArray(keyPath) ? paths.map(path => row[path]) : row[paths[0]], row });
+        for (const row of rows) seeded.push({ store, db, table, key: Array.isArray(keyPath) ? paths.map(path => row[path]) : row[paths[0]], row, dropped: extra?.[paths[0]] });
     }
     return seeded;
 }
@@ -134,6 +152,7 @@ async function readFiles(value: unknown) {
 beforeEach(async () => {
     vi.stubGlobal('Blob', NodeBlob);
     vi.stubGlobal('File', NodeFile);
+    Object.assign(URL, { createObjectURL: () => 'blob:test', revokeObjectURL: () => undefined });
     vi.stubGlobal('FileReader', undefined); // jsdom 的读取器不认 Node 的 Blob，改走 arrayBuffer
     await wipe();
 });
@@ -152,9 +171,41 @@ describe.each(FORMATS)('%s', format => {
         for (const files of [[text, media], [full]]) {
             await wipe();
             useCatalog(format);
-            for (const file of files) await restore(file);
+            for (const file of files) { await restore(file); await restart(); }
             expect(await mismatches(seeded, bytes), files.length === 1 ? '整合备份' : '文字加媒体').toEqual([]);
         }
+    });
+
+    it('每一张表都只填空位：换过的图、改过的文字、新增和删除的记录恢复媒体备份后都不变', async () => {
+        useCatalog(format);
+        const { pack, restore } = await transfer(format);
+        const seeded = await seedEveryTable(spaceOf(format), true);
+        const text = await pack('text_only'), media = await pack('media_only');
+        await wipe();
+        useCatalog(format);
+        await restore(text);
+        await restart();
+        // 每个空位换上新图，每段说明改掉；另加一条图片空着的记录；带 dropped 的那条删掉。
+        const json = (text: string) => { try { return /^\s*[\[{]/.test(text) && JSON.parse(text); } catch { return undefined; } };
+        const changed = (value: any): any => typeof value === 'string'
+            ? value === '' ? inline() : json(value) ? JSON.stringify(changed(json(value))) : value.replace('说明', '改过的说明')
+            : Array.isArray(value) ? value.map(changed)
+            : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, changed(item)])) : value;
+        const tables = new Map(seeded.map(item => [item.store, item]));
+        for (const { store, db, table, dropped } of tables.values()) {
+            const { keyPath } = db.transaction(table).objectStore(table), [first] = Array.isArray(keyPath) ? keyPath : [String(keyPath)];
+            const rows = (await readSpaceStore(db, table)).filter(row => !dropped || row[first] !== dropped);
+            const added = rows.length ? [{ ...rows[0], [first]: typeof rows[0][first] === 'number' ? 99 : 'added' }] : [];
+            await commitSpaceRows(db, { [table]: [...rows.map(changed), ...added] }, true);
+        }
+        await restart();
+        const snapshot = async () => Object.fromEntries(await Promise.all([...tables.values()].map(async ({ store, db, table }) =>
+            // 本机设置的镜像由应用定时写；单用户文字备份不带素材行，缺的由媒体备份补上。
+            [store, (await readSpaceStore(db, table)).filter(row => row.id !== 'ls_mirror_v1' && row.id !== 'probe_picture').map(sorted)] as const)));
+        const before = await snapshot();
+        await restore(media);
+        const after = await snapshot();
+        for (const store of Object.keys(before)) expect(after[store], store).toEqual(before[store]);
     });
 
     it('本地设置里的图片同样能恢复', async () => {
@@ -174,6 +225,37 @@ describe.each(FORMATS)('%s', format => {
         await restore(media);
         for (const [key, value] of Object.entries(saved)) expect(JSON.parse(storage().getItem(key)!), key).toEqual(value);
         for (const [ref, content] of bytes) expect(await (await getBlobForRef(ref))?.text()).toBe(content);
+    });
+
+    it('壁纸、锁屏、贴纸和组件图：启动过一次仍能补回，换过的不动', async () => {
+        useCatalog(format);
+        const { pack, restore } = await transfer(format);
+        const db = await openSpaceDB(spaceOf(format)), storage = () => createSpaceStorage(localStorage, spaceOf(format));
+        const [wallpaper, lock, sticker, widget, photo] = [await stored(), await stored(), await stored(), await stored(), await stored()];
+        const settings = { desktopVariant: 'paper', launcherWidgets: { tl: widget }, launcherWidgetInstances: { 'widget:photo#a': { config: { image: photo } } },
+            desktopDecorations: [{ id: 'd', type: 'image', content: sticker, x: 1, y: 2, scale: 1, rotation: 0, opacity: 1, zIndex: 1 }] };
+        const theme = () => JSON.parse(storage().getItem('os_theme')!);
+        const row = async (id: string) => (await readSpaceRow(db, 'assets', id))?.data;
+        await commitSpaceRows(db, { assets: [{ id: 'wallpaper', data: wallpaper }, { id: 'lock_wallpaper', data: lock }, { id: 'widget_tl', data: widget }] });
+        storage().setItem('os_theme', JSON.stringify({ ...settings, wallpaper: '' }));
+        const bytes = await readFiles([settings, wallpaper, lock]);
+        const text = await pack('text_only'), media = await pack('media_only');
+        const afterText = async () => { await wipe(); useCatalog(format); await restore(text); await restart(); };
+
+        await afterText();
+        await restore(media);
+        expect([await row('wallpaper'), await row('lock_wallpaper'), await row('widget_tl')]).toEqual([wallpaper, lock, widget]);
+        expect(theme()).toMatchObject(settings);
+        for (const [ref, content] of bytes) expect(await (await getBlobForRef(ref))?.text()).toBe(content);
+
+        await afterText();
+        const changed = await stored();
+        await commitSpaceRows(db, { assets: [{ id: 'lock_wallpaper', data: changed }] });
+        await new Promise<void>(resolve => { const tx = db.transaction('assets', 'readwrite'); tx.objectStore('assets').delete('wallpaper'); tx.oncomplete = () => resolve(); });
+        storage().setItem('os_theme', JSON.stringify({ ...theme(), hue: 7, wallpaper: 'https://example.test/a.png', lockWallpaper: '', launcherWidgets: { tl: changed } }));
+        await restore(media);
+        expect([await row('wallpaper'), await row('lock_wallpaper')]).toEqual([undefined, changed]);
+        expect(theme()).toMatchObject({ hue: 7, wallpaper: 'https://example.test/a.png', launcherWidgets: { tl: changed } });
     });
 
     it('只填空着的位置：换过的图、改过的文字和已删除的记录都不动', async () => {

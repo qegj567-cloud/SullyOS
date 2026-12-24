@@ -65,7 +65,8 @@ import { clampClaudeTemperature, modelRejectsSamplingParams, stripSamplingParams
 import { buildMalformedImageDiagnostics, extractImagesInPlace, deepCloneForExport, stripBackupImages, parseImageDataUrlForBackup, type BackupObjectPath, type MalformedBackupImageDiagnostic } from '../utils/backupExport';
 import { isBlobRef, getBlobForRef, restoreBlobRef, migrateDataUrlToRef, migrateAppearancePresetBlobRefs, migrateThemeWidgetImages, stripInlineThemeWidgetImages, migrateChatThemeBlobRefs, resolveBlobRefsDeep, resolveRefToDataUrl, BLOBREF_PREFIX, deleteBlobRefIfUnreferenced } from '../utils/blobRef';
 import { resolveBlobRefsInRequestBody } from '../utils/apiBlobRefs';
-import { applyLocalImagePatches, imagePatch, isImagePatchStore, localImagePatches } from '../utils/backupImagePatch';
+import { applyLocalImagePatches, createPatchReport, imagePatch, isImagePatchStore, localImagePatches, logPatchReport } from '../utils/backupImagePatch';
+import { isPatchedAsset, isSettingsAsset } from '../utils/backupMediaAssets';
 import { indexSizeMatches } from '../utils/blobBytes';
 import { planSpaceRestore, spaceAfterRestore, type BackupRestorePlan } from '../utils/backupRestorePlan';
 import { createRestoreImageCache, collectBlobRefs, writeBlobsToZip, readBlobsIndex, restoreBlobsFromZip, restoreAssetFilesInPlace } from '../utils/backupBlobs';
@@ -77,7 +78,8 @@ import { stripImageMetadataInText } from '../utils/imageMetadata';
 import { withCleanHomeShortcuts } from '../utils/homeShortcuts';
 import { homeWidgetMediaOnly, mergeHomeWidgetMedia } from '../utils/homeWidgetMedia';
 import { initPwaIcon, clearPwaIcon } from '../utils/appIcon';
-import { LEGACY_DEFAULT_WALLPAPER, isLegacyDefaultWallpaper, shouldPreserveLegacyDefaultWallpaper } from '../utils/wallpaperCompat';
+import { DEFAULT_WALLPAPER, LEGACY_DEFAULT_WALLPAPER, isLegacyDefaultWallpaper, isPaperWallpaper, shouldPreserveLegacyDefaultWallpaper } from '../utils/wallpaperCompat';
+export { DEFAULT_WALLPAPER, isPaperWallpaper };
 import { migrateSharkpanAssets } from '../utils/sharkpanAssetMigration';
 import { stripCompanionChatStyleResidue } from '../utils/companionThemeIsolation';
 import { SULLY_DEFAULT_AVATAR_URL, shouldMigrateSullyAvatar } from '../utils/sullyAvatar';
@@ -636,20 +638,6 @@ interface OSContextType {
 /** 从桌面图标或应用管理打开自定义 App 时的启动参数。 */
 const LAUNCHER_LAUNCH: CustomAppLaunch = { source: 'launcher' };
 
-const PREVIOUS_DEFAULT_WALLPAPER = [
-  'radial-gradient(120% 85% at 12% 0%, rgba(255,255,255,0.72) 0%, rgba(255,255,255,0) 58%)',
-  'repeating-linear-gradient(0deg, rgba(92,72,49,0.018) 0px, rgba(92,72,49,0.018) 1px, transparent 1px, transparent 4px)',
-  'linear-gradient(145deg, #f3ecdf 0%, #e9dfcf 52%, #dfd2bf 100%)',
-].join(', ');
-
-// 默认桌面使用低对比暖米纸纹：只靠同色系层次与极细纤维感建立质感，
-// 不再用粉绿撞色渐变。字符串同时作为“仍在使用系统默认壁纸”的稳定标记。
-export const DEFAULT_WALLPAPER = [
-  'radial-gradient(120% 85% at 12% 0%, rgba(255,255,255,0.64) 0%, rgba(255,255,255,0) 58%)',
-  'repeating-linear-gradient(0deg, rgba(76,69,60,0.010) 0px, rgba(76,69,60,0.010) 1px, transparent 1px, transparent 4px)',
-  'linear-gradient(145deg, #fdfcf9 0%, #f8f6f1 54%, #f1eee8 100%)',
-].join(', ');
-
 /** 纸感桌面的唯一默认配色来源；外观 App 的“默认风格”也直接复用，避免再次漂回旧粉蓝配置。 */
 export const DEFAULT_PAPER_APPEARANCE = {
   hue: 88,
@@ -685,20 +673,6 @@ const migrateLegacyDefaultPalette = (theme: OSTheme): OSTheme => {
     next.lightness = DEFAULT_PAPER_APPEARANCE.lightness;
   }
   return next;
-};
-
-export const isPaperWallpaper = (wallpaper?: string) => {
-  if (!wallpaper) return false;
-  if (wallpaper === DEFAULT_WALLPAPER || wallpaper === PREVIOUS_DEFAULT_WALLPAPER) return true;
-  const compact = wallpaper.toLowerCase().replace(/\s+/g, '');
-  return (
-    compact.includes('#f3ecdf') ||
-    compact.includes('rgb(243,236,223)') ||
-    compact.includes('#faf7f1') ||
-    compact.includes('rgb(250,247,241)') ||
-    compact.includes('#fdfcf9') ||
-    compact.includes('rgb(253,252,249)')
-  );
 };
 
 // 壁纸改存 Blob（见 utils/blobRef.ts）：assets store 的 'wallpaper' 记录只存一个指针值
@@ -2219,7 +2193,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                             return restored ? { ...d, content: restored } : d;
                         }
                         return d;
-                    }).filter(d => d.content && d.content !== '');
+                    }); // 只恢复了文字备份时图片为空，条目留着等媒体备份补回，桌面上不显示
                 }
             }
         } catch (e) {
@@ -4891,19 +4865,6 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               return obj;
           };
 
-          const isRedundantManagedAssetId = (id: string) => (
-              id === 'wallpaper' ||
-              id === 'launcherWidgetImage' ||
-              id === 'custom_font_data' ||
-              id === 'spark_social_profile' ||
-              id === 'spark_user_bg' ||
-              id === 'room_custom_assets_list' ||
-              id.startsWith('widget_') ||
-              id.startsWith('deco_') ||
-              id.startsWith('icon_') ||
-              id.startsWith('appearance_preset_')
-          );
-
           // 1. Define Stores to Process based on Mode
           let storesToProcess: string[] = [];
           // 这些表只收图片补丁，不整行进包
@@ -5270,15 +5231,16 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   // text_only 不带图片：内存里的壁纸是 blob: objectURL（会话临时，恢复端认不得），
                   // blobref 令牌 stripBase64 已清空——这里补清 blob: 避免导出一个死链接壁纸。
                   if (strippedTheme.wallpaper && strippedTheme.wallpaper.startsWith('blob:')) strippedTheme.wallpaper = '';
+                  if (strippedTheme.lockWallpaper?.startsWith('blob:')) strippedTheme.lockWallpaper = '';
                   backupData.theme = strippedTheme;
-                  // Restore preset SVGs and remove image decorations (they have no data in text mode)
+                  // Restore preset SVGs. 图片贴纸的图置空、条目留着，媒体备份按编号补回
                   if (strippedTheme.desktopDecorations && savedPresetDecos) {
                       strippedTheme.desktopDecorations = strippedTheme.desktopDecorations
                           .map(d => {
                               const saved = savedPresetDecos.find(p => p.id === d.id);
                               return saved ? { ...d, content: saved.content } : d;
                           })
-                          .filter(d => d.content && d.content !== '');
+                          .filter(d => d.content || d.type === 'image');
                   }
               }
           }
@@ -5368,12 +5330,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           const patchWriter = mode === 'media_only' ? createV2ArrayFieldWriter(zip, 'imagePatches', {
               limits: { maxLen: 4 * 1024 * 1024, maxItems: 1000, hardMaxLen: 256 * 1024 * 1024 }, onSerialized: collectSerialized,
           }) : undefined;
-          const isTextAsset = (id: unknown) => typeof id === 'string' && (id === 'content_favorites_index_v1' || isActivityTextAsset(id));
           const patchKeyPath = (database: IDBDatabase, table: string) => database.transaction(table).objectStore(table).keyPath;
           const addImagePatch = (storeName: string, keyPath: string | string[] | null, item: any) => {
-              // assets 表在文字包里只带活动文字和收藏索引，别的行由媒体包整行带走。
+              // assets 表里属于记录和设置的行，文字包经各自的字段带走；其余素材由媒体包整行带走。
               if (storeName === 'assets') {
-                  if (!isTextAsset(item?.id)) return;
+                  if (!isPatchedAsset(item?.id)) return;
                   item = withoutPetObservation(item);
               }
               const patch = imagePatch(storeName, keyPath, item, collectSerialized);
@@ -5408,7 +5369,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               if (mode === 'media_only' && typeof id === 'string' && isActivityTextAsset(id)) return false;
               if (typeof id !== 'string') return true;
               if (mode === 'text_only') return isActivityTextAsset(id) && id !== 'friend_feed_v1';
-              return !isRedundantManagedAssetId(id) && mayIncludeVoiceAsset(id, true)
+              return !isSettingsAsset(id) && mayIncludeVoiceAsset(id, true)
                   && (!isCompanionVoiceAssetId(id) || companionVoiceAssetIdsForBackup.has(id));
           };
 
@@ -5460,7 +5421,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                       : storeName === 'assets' && mode === 'text_only' ? 'activityTextAssets' : arrayField;
                   prewrittenStores[field] = await streamBackupArrayStore(zip, storeName, field, {
                       scan: graphSnapshot?.scan,
-                      acceptKey: storeName === 'assets' ? id => acceptAssetKey(id) || patches && isTextAsset(id)
+                      acceptKey: storeName === 'assets' ? id => acceptAssetKey(id) || patches && isPatchedAsset(id)
                           : storeName === 'vr_settings' ? id => id !== MARKET_RECORD_ID : undefined,
                       onSerialized: collectSerialized,
                       transform: (item, index) => {
@@ -5475,7 +5436,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                               filterBackupMirror(item, backupData.localDocuments, SESSION_SPACE_ID, !!backupData.sarLocalState);
                           }
                           item = portableEmojiRow(storeName, item, stickerLinks);
-                          if (patches) addImagePatch(storeName, keyPath, item);
+                          if (patches) addImagePatch(storeName, keyPath, includeApiKeys ? item : stripStoreRow(storeName, item));
                           if (mode === 'media_only' && storeName === 'bank_data') item = bankMediaRow(item);
                           if (!includeApiKeys) item = stripStoreRow(storeName, item);
                           if (storeName === 'characters') {
@@ -5951,6 +5912,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
           // importFullData 会逐项释放字段，在写库前识别旧补图包，供恢复收尾使用。
           const mediaOnly = isMediaOnlyBackup(data);
+          // 带补丁的媒体包：下面这些字段留给旧版本应用读，图片已在补丁里，设置不跟着回滚（docs/backup-pipeline.md「媒体包按值带图」）。
+          const patchReport = mediaOnly && data.imagePatches !== undefined ? createPatchReport() : undefined;
+          if (patchReport) for (const field of ['theme', 'customIcons', 'appearancePresets', 'socialAppData', 'roomCustomAssets', 'desktopSkinLocal'] as const) delete data[field];
           const replacesPrimaryHistory = !mediaOnly
               && (Object.prototype.hasOwnProperty.call(data, 'characters')
                   || Object.prototype.hasOwnProperty.call(data, 'messages'));
@@ -6098,6 +6062,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               onMarketRestored: () => { importedMarket = true; },
               onOutdatedCustomApps,
               onUnmatchedMedia,
+              patchReport,
               beforeWrite: restoreAssetsInPlace,
               backupAssetSize: path => zip?.file(path)?.uncompressedSize,
               beforeWriteOnlyForLegacyPictures: true,
@@ -6142,6 +6107,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   assets: collaborationAssetRecords,
               }, {
                   replaceAssets: data.collaborationBackupMode === 'full',
+                  keepExistingAssets: !!patchReport,
               });
           }
           
@@ -6168,11 +6134,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   ? withoutCustomAppWidgets(restoredTheme, customAppWidgetKeeper(installedRows.map(row => ({ id: row.id, widgets: row.manifest?.widgets }))))
                   : restoredTheme);
           }
-          if (mediaOnly && data.localImagePatches) {
-              // 主题和音乐封面先按已有规则恢复，再填仍空着的位置。
+          if (patchReport) {
               await restoreAssetsInPlace(data.localImagePatches, '本地设置');
               const { privateLocalExcluded } = await import('../utils/userSpaceBackup');
-              applyLocalImagePatches(localStorage, data.localImagePatches, key => !privateLocalExcluded(key));
+              applyLocalImagePatches(localStorage, data.localImagePatches, key => !privateLocalExcluded(key), patchReport);
+              logPatchReport(patchReport);
           }
           if (data.apiConfig) updateApiConfig(data.apiConfig);
           if (data.checkPhoneApi !== undefined) setCheckPhoneApi(data.checkPhoneApi ?? null);
@@ -6310,7 +6276,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               
               // Restore heavy assets to DB
               if (data.socialAppData.userProfile) await DB.saveAsset('spark_social_profile', JSON.stringify(data.socialAppData.userProfile));
-              if (data.socialAppData.userBg) await DB.saveAsset('spark_user_bg', data.socialAppData.userBg);
+              if (data.socialAppData.userBg !== undefined) await DB.saveAsset('spark_user_bg', data.socialAppData.userBg);
           }
           
           // Restore Room Custom Assets to DB (migrate old format on import)

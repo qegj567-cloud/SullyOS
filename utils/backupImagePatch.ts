@@ -24,11 +24,12 @@ export const isImagePatchStore = (store: string) => !Object.hasOwn(IMAGE_PATCH_E
 
 /**
  * 编号可能被另一条记录重用的表，恢复时还要核对这些字段：自增编号的表必须登记（backupMediaComplete.test.ts 核对）；
- * 相册沿用已有的补图核对条件。
+ * 相册和表情沿用已有的补图核对条件。
  */
 export const IMAGE_PATCH_IDENTITY: Readonly<Record<string, readonly string[]>> = {
     messages: ['charId', 'groupId', 'role', 'type', 'timestamp'],
     gallery: ['charId', 'timestamp', 'sourceMessageId'],
+    emojis: ['contentHash'],
 };
 
 export interface ImagePatch {
@@ -39,14 +40,54 @@ export interface ImagePatch {
     identity?: Record<string, unknown>;
 }
 
+/** 补丁落到本机的情况。只有表名和数量，不带内容。 */
+export interface PatchReport {
+    /** 表名 → 没填上的处数：记录不在、编号已被另一条记录重用、数组元素对不上。 */
+    skipped: Record<string, number>;
+    /** 包里有图、本机没有对应编号的角色数。 */
+    missingCharacters: number;
+}
+export const createPatchReport = (): PatchReport => ({ skipped: {}, missingCharacters: 0 });
+const noteSkipped = (report: PatchReport, store: string, count: number) => {
+    if (count) report.skipped[store] = (report.skipped[store] ?? 0) + count;
+};
+export function logPatchReport({ skipped }: PatchReport): void {
+    const stores = Object.entries(skipped);
+    if (stores.length) console.warn(`[backup] 媒体备份有图片在本机没有对应的位置，未恢复：${stores.map(([store, count]) => `${store} ${count} 处`).join('、')}`);
+}
+
 const JSON_TEXT = /^\s*[\[{]/;
+const parseJsonText = (text: string): unknown => {
+    if (!JSON_TEXT.test(text)) return undefined;
+    try { return JSON.parse(text); } catch { return undefined; } // 只是以括号开头的普通文字
+};
 const hasOwn = (value: object, key: string) => Object.prototype.hasOwnProperty.call(value, key);
 const itemId = (item: any): string | number | undefined =>
     item && typeof item === 'object' && (typeof item.id === 'string' || typeof item.id === 'number') ? item.id : undefined;
 
+/** 没有 id 的数组元素在补丁里带这一项：元素里图片以外的文字的摘要，用来确认下标指的还是同一个元素。 */
+const TEXT_DIGEST = '#';
+/** 只看文字，不看数字和开关：应用读出旧记录时会补默认值，不能因此当成换了元素。空串和图片都不算文字。 */
+function textDigest(value: unknown): string | undefined {
+    let hash = 0x811c9dc5, found = false;
+    const visit = (current: unknown, path: string) => {
+        if (typeof current === 'string') {
+            if (!current || isBackupImage(current)) return;
+            const parsed = parseJsonText(current);
+            if (parsed !== undefined) return visit(parsed, path);
+            found = true;
+            const text = path + '\n' + current + '\n';
+            for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
+        } else if (Array.isArray(current)) current.forEach((item, index) => visit(item, `${path}/${index}`));
+        else if (current && typeof current === 'object') for (const key of Object.keys(current).sort()) visit((current as any)[key], `${path}/${key}`);
+    };
+    visit(value, '');
+    return found ? (hash >>> 0).toString(36) : undefined;
+}
+
 /**
- * 取出 value 里会被文字包置空的图片，保留路径：对象只留通往图片的键；数组保持原下标，空位为 null，元素有 id 的一并带上；
- * 字符串里嵌的 JSON 拆开继续找。没有图片时返回 undefined。
+ * 取出 value 里会被文字包置空的图片，保留路径：对象只留通往图片的键；数组保持原长度，没有图的位置为 null，
+ * 元素有 id 的带上 id，没有的带上文字摘要；字符串里嵌的 JSON 拆开继续找。没有图片时返回 undefined。
  * onText 收到其余含有 blobref: 的字符串（令牌夹在正文、样式或 JSON 里，文字包原样保留），调用方据此把对应的二进制也带上。
  */
 export function pickImages(value: unknown, onText?: (text: string) => void): unknown {
@@ -54,10 +95,7 @@ export function pickImages(value: unknown, onText?: (text: string) => void): unk
         if (isBackupImage(value)) return value;
         const refs = value.includes('blobref:');
         if (refs) onText?.(value);
-        if ((!refs && !value.includes('data:')) || !JSON_TEXT.test(value)) return undefined;
-        let parsed: unknown;
-        try { parsed = JSON.parse(value); } catch { return undefined; } // 只是以括号开头的普通文字
-        return pickImages(parsed);
+        return refs || value.includes('data:') ? pickImages(parseJsonText(value)) : undefined;
     }
     if (!value || typeof value !== 'object') return undefined;
     if (Array.isArray(value)) {
@@ -66,8 +104,11 @@ export function pickImages(value: unknown, onText?: (text: string) => void): unk
             const images = pickImages(item, onText);
             if (images === undefined) return null;
             found = true;
+            if (!images || typeof images !== 'object' || Array.isArray(images) || !item || typeof item !== 'object') return images;
             const id = itemId(item);
-            return id !== undefined && images && typeof images === 'object' && !Array.isArray(images) ? { id, ...images } : images;
+            if (id !== undefined) return { id, ...images };
+            const digest = textDigest(item);
+            return digest === undefined ? images : { [TEXT_DIGEST]: digest, ...images };
         });
         return found ? items : undefined;
     }
@@ -82,43 +123,63 @@ export function pickImages(value: unknown, onText?: (text: string) => void): unk
     return Object.fromEntries(entries);
 }
 
-/** 数组元素两边都有 id 时按 id 找，否则按下标。同一个 id 出现多次时只认下标也对得上的那个。 */
+/**
+ * 补丁数组里第 index 个元素对应本机数组的哪一个，对不上返回 -1。
+ * 两边元素都有 id 时按 id 找，同一个 id 出现多次时只认下标也对得上的那个；
+ * 没有 id 时按下标，但两边长度要相同、元素里的文字要没变过，否则元素可能已被删掉或挪动。
+ */
 function matchingIndex(local: unknown[], images: unknown[], index: number): number {
     const id = itemId(images[index]);
-    if (id === undefined || !local.some(item => itemId(item) !== undefined)) return index;
-    const same = (items: unknown[]) => items.flatMap((item, at) => itemId(item) === id ? [at] : []);
-    const matches = same(local);
-    return matches.length === 1 && same(images).length === 1 ? matches[0] : matches.includes(index) ? index : -1;
+    if (id !== undefined && local.some(item => itemId(item) !== undefined)) {
+        const same = (items: unknown[]) => items.flatMap((item, at) => itemId(item) === id ? [at] : []);
+        const matches = same(local);
+        return matches.length === 1 && same(images).length === 1 ? matches[0] : matches.includes(index) ? index : -1;
+    }
+    if (local.length !== images.length) return -1;
+    const digest = (images[index] as any)?.[TEXT_DIGEST];
+    return digest === undefined || digest === textDigest(local[index]) ? index : -1;
 }
 
-/** 把 images 填进 local 里现在为空串的同一位置。不新增键和元素，不动已有内容；没有变化时返回 local 本身。 */
-export function fillImages<T>(local: T, images: unknown): T {
+/** 单用户文字包删掉通话截图、改记「已过期」，没有空串可填；补回截图时把标记一起去掉。 */
+const isExpiredSnapshot = (current: any, key: string) => key === 'cameraSnapshotRef' && !current[key] && current.cameraSnapshotExpired === true;
+
+/**
+ * 把 images 填进 local 里现在为空串的同一位置。不新增键和元素，不动已有内容；没有变化时返回 local 本身。
+ * onSkip 在图片找不到对应位置时调用；那里已经有别的图不算。
+ */
+export function fillImages<T>(local: T, images: unknown, onSkip?: () => void): T {
     const fill = (current: any, saved: any): any => {
         if (typeof saved === 'string') return current === '' && isBackupImage(saved) ? saved : current;
-        if (!saved || typeof saved !== 'object' || !current) return current;
+        if (!saved || typeof saved !== 'object') return current;
         if (typeof current === 'string') {
-            if (!JSON_TEXT.test(current)) return current;
-            let parsed: unknown;
-            try { parsed = JSON.parse(current); } catch { return current; } // 本机这一处已不是 JSON，没有可填的位置
+            const parsed = parseJsonText(current);
+            if (parsed === undefined) { onSkip?.(); return current; }
             const next = fill(parsed, saved);
             return next === parsed ? current : JSON.stringify(next);
         }
-        if (typeof current !== 'object' || Array.isArray(current) !== Array.isArray(saved)) return current;
+        if (!current || typeof current !== 'object' || Array.isArray(current) !== Array.isArray(saved)) { onSkip?.(); return current; }
         let next = current;
-        const put = (key: string | number, item: unknown) => {
-            if (item === current[key]) return;
-            if (next === current) next = Array.isArray(current) ? [...current] : { ...current };
-            next[key] = item;
-        };
+        const change = () => { if (next === current) next = Array.isArray(current) ? [...current] : { ...current }; return next; };
         if (Array.isArray(saved)) {
             saved.forEach((item, index) => {
                 if (item === null) return;
                 const at = matchingIndex(current, saved, index);
-                if (at >= 0 && at < current.length) put(at, fill(current[at], item));
+                if (at < 0) { onSkip?.(); return; }
+                const filled = fill(current[at], item);
+                if (filled !== current[at]) change()[at] = filled;
             });
         } else {
-            if (hasOwn(saved, 'updatedAt') && saved.updatedAt !== current.updatedAt) return current;
-            for (const key of Object.keys(saved)) if (hasOwn(current, key)) put(key, fill(current[key], saved[key]));
+            if (hasOwn(saved, 'updatedAt') && saved.updatedAt !== current.updatedAt) { onSkip?.(); return current; }
+            for (const key of Object.keys(saved)) {
+                if (key === 'id' || key === 'updatedAt' || key === TEXT_DIGEST) continue;
+                if (isExpiredSnapshot(current, key) && typeof saved[key] === 'string') {
+                    delete change().cameraSnapshotExpired;
+                    next[key] = saved[key];
+                } else if (hasOwn(current, key)) {
+                    const filled = fill(current[key], saved[key]);
+                    if (filled !== current[key]) change()[key] = filled;
+                } else onSkip?.();
+            }
         }
         return next;
     };
@@ -139,14 +200,26 @@ export function imagePatch(store: string, keyPath: string | string[] | null, row
     };
 }
 
-/** 填回一张表。读和写在同一个事务里，本机没有的记录跳过。 */
-export function applyImagePatches(db: IDBDatabase, table: string, patches: readonly ImagePatch[]): Promise<void> {
-    if (!patches.length || !db.objectStoreNames.contains(table)) return Promise.resolve();
-    return patchRowsInPlace(db, table, patches, patch => patch.key, (current: any, patch) => {
-        if (!current || IMAGE_PATCH_IDENTITY[patch.store]?.some(field => current[field] !== patch.identity?.[field])) return undefined;
-        const next = fillImages(current, patch.images);
+/**
+ * 填回一张表。读和写在同一个事务里，本机没有的记录跳过，数量记进 report。
+ * emptyRow 只给 assets 用：主题的图存在单独的行里，主题记着「这里没有图」而那一行又不在时，给出一条空行来填（themeMediaSlots.ts）。
+ */
+export async function applyImagePatches(db: IDBDatabase, table: string, patches: readonly ImagePatch[], report: PatchReport,
+    emptyRow?: (key: IDBValidKey) => unknown): Promise<void> {
+    if (!patches.length) return;
+    const { store } = patches[0];
+    // 更新的版本才有的表，或这一版改由别的途径恢复的表。
+    if (!isImagePatchStore(store) || !db.objectStoreNames.contains(table)) return noteSkipped(report, store, patches.length);
+    let skipped = 0, missingCharacters = 0;
+    await patchRowsInPlace(db, table, patches, patch => patch.key, (existing: any, patch) => {
+        const current = existing ?? emptyRow?.(patch.key);
+        if (!current && store === 'characters') missingCharacters++;
+        if (!current || IMAGE_PATCH_IDENTITY[store]?.some(field => current[field] !== patch.identity?.[field])) { skipped++; return undefined; }
+        const next = fillImages(current, patch.images, () => { skipped++; });
         return next === current ? undefined : next;
     });
+    noteSkipped(report, store, skipped);
+    report.missingCharacters += missingCharacters;
 }
 
 /** 聊天草稿原样进出，不置空；本地作品的封面按歌曲编号和录音核对，见 localDocumentBackup.ts 的 musicCoverPatches。 */
@@ -161,13 +234,15 @@ export function localImagePatches(entries: Record<string, string>, onText?: (tex
     return picked.length ? Object.fromEntries(picked) : undefined;
 }
 
-export function applyLocalImagePatches(storage: Pick<Storage, 'getItem' | 'setItem'>, patches: unknown, accepts: (key: string) => boolean): void {
+export function applyLocalImagePatches(storage: Pick<Storage, 'getItem' | 'setItem'>, patches: unknown, accepts: (key: string) => boolean, report: PatchReport): void {
     if (!patches || typeof patches !== 'object') return;
+    let skipped = 0;
     for (const [key, images] of Object.entries(patches)) {
         if (!isImagePatchLocalKey(key) || !accepts(key)) continue;
         const current = storage.getItem(key);
-        if (current === null) continue;
-        const next = fillImages(current, images);
+        if (current === null) { skipped++; continue; }
+        const next = fillImages(current, images, () => { skipped++; });
         if (next !== current) storage.setItem(key, next);
     }
+    noteSkipped(report, '本地设置', skipped);
 }

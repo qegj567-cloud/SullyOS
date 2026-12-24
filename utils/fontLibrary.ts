@@ -7,7 +7,7 @@ import { trackEvent } from './analytics';
 export interface SavedFont { id: string; name: string; /** 字体文件原始字节数；旧索引没有这一项时在对账时补上。 */ bytes?: number }
 interface FontFile { id: string; name: string; mime: string; base64: string }
 const PREFIX = 'font_library_';
-const INDEX = 'font_library_index_v1';
+export const FONT_LIBRARY_INDEX_ID = 'font_library_index_v1';
 export type SavedFontId = `font_library_${string}`;
 // 收窄成模板字面量类型：否定分支里普通字符串（网络地址、data URL）的类型保持 string，不会被收窄成 never。
 export const isSavedFontId = (value: unknown): value is SavedFontId => typeof value === 'string' && /^font_library_[a-f0-9]{64}$/.test(value);
@@ -49,7 +49,7 @@ const asBytes = (font: FontFile) => Uint8Array.from(atob(font.base64), c => c.ch
 
 async function readIndex(): Promise<SavedFont[]> {
     const { DB } = await import('./db');
-    const raw = await DB.getAsset(INDEX);
+    const raw = await DB.getAsset(FONT_LIBRARY_INDEX_ID);
     let list: unknown = [];
     try { list = raw ? JSON.parse(raw) : []; } catch { list = []; }
     return Array.isArray(list)
@@ -89,7 +89,7 @@ async function reconcile(): Promise<SavedFont[]> {
         rows.push({ id, name: font.name, bytes: base64Bytes(font.base64) });
         changed = true; fixes.add('补回漏记');
     }
-    if (changed) await DB.saveAsset(INDEX, JSON.stringify(rows));
+    if (changed) await DB.saveAsset(FONT_LIBRARY_INDEX_ID, JSON.stringify(rows));
     for (const fix of fixes) trackEvent('修正字体库索引', { 情况: fix });
     return rows;
 }
@@ -126,7 +126,7 @@ export async function rememberFontDataUrl(dataUrl: string, name: string): Promis
         const existing = list.find(row => row.id === font.id);
         if (existing) return existing;
         const row: SavedFont = { id: font.id, name: font.name, bytes: bytes.byteLength };
-        await DB.saveAssetBatch([{ id: font.id, data: JSON.stringify(font) }, { id: INDEX, data: JSON.stringify([...list, row]) }]);
+        await DB.saveAssetBatch([{ id: font.id, data: JSON.stringify(font) }, { id: FONT_LIBRARY_INDEX_ID, data: JSON.stringify([...list, row]) }]);
         return row;
     });
 }
@@ -148,7 +148,7 @@ export function deleteSavedFont(id: string): Promise<void> {
     return enqueue(async () => {
         const { DB } = await import('./db');
         const list = await reconcile();
-        await DB.commitAssetChanges([{ id: INDEX, data: JSON.stringify(list.filter(row => row.id !== id)) }], [id]);
+        await DB.commitAssetChanges([{ id: FONT_LIBRARY_INDEX_ID, data: JSON.stringify(list.filter(row => row.id !== id)) }], [id]);
     });
 }
 
