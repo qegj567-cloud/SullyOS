@@ -84,19 +84,15 @@ function submitFixture() {
         for (const [index, shot] of shots.entries()) expect((await put(id, `shot-${index + 1}`, shot)).res.status).toBe(200);
         return id;
     };
-    const inspect = (uploadId: string, authorId: string | undefined = AUTHOR) => f.admin('/admin/inspect', { uploadId, authorId });
-    const approve = (uploadId: string, authorId = AUTHOR) => f.admin('/admin/approve', { uploadId, authorId, reviewerId: REVIEWER });
-    let message = 1000;
-    const submission = (body: Json = {}) =>
-        f.admin('/admin/submissions/add', { messageId: String(++message), kind: 'package', authorId: AUTHOR, appId: 'demo.app', name: '小工具', version: '1.0.0', ...body });
-    const decide = (messageId: string, decision: string, note?: string) => f.admin('/admin/submissions/decide', { messageId, decision, note });
-    const history = async (authorId = AUTHOR) => (await f.admin(`/admin/submissions/history?author=${authorId}`)).value.submissions as Json[];
+    const submitUpload = (uploadId: unknown, body: Json = {}) => f.submit('package', { attachmentUrl: undefined, uploadId, ...body });
+    /** 通过用这张凭单的那条送审。 */
+    const approve = async (uploadId: string) => f.admin('/admin/approve', {
+        submissionId: (f.db.prepare('SELECT id FROM submissions WHERE upload_id = ?').get(uploadId) as { id: string } | undefined)?.id ?? f.pending({ uploadId }), reviewerId: REVIEWER });
     const count = (table: string) => (f.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
     const uploadFiles = () => [...f.objects.keys()].filter(key => key.startsWith('uploads/')).sort();
 
     return {
-        ...f, discord, app, start, callback, confirmValue, confirm, result, login, dump, ticket, put, uploaded, inspect, approveUpload: approve,
-        submission, decide, history, count, uploadFiles,
+        ...f, discord, app, start, callback, confirmValue, confirm, result, login, dump, ticket, put, uploaded, submitUpload, approveUpload: approve, count, uploadFiles,
         session: async (credential: unknown, end?: boolean) => (await f.admin('/admin/session', { credential, end })).value.authorId,
         scheduled: () => worker.scheduled(null, f.env),
     };
@@ -488,7 +484,7 @@ describe('上传文件', () => {
         const f = submitFixture();
         const zip = await zipOf();
         const id = await f.uploaded(zip, [JPEG]);
-        const { view } = (await f.inspect(id)).value.upload as { view: string };
+        const { view } = (await f.submitUpload(id)).value.upload as { view: string };
         expect(view).toMatch(/^\/uploads\/view\/[0-9a-f]{32}$/);
         expect(view).not.toContain(id);
         for (const [name, bytes, type] of [['package', zip, 'application/zip'], ['package.zip', zip, 'application/zip'], ['shot-1', JPEG, 'image/jpeg']] as const) {
@@ -508,22 +504,21 @@ describe('上传文件', () => {
 });
 
 describe('用上传的文件送审', () => {
-    it('inspect 的结果和走 Discord 附件的一样，另带文件大小和查看地址；再验一次只多出凭单的时间，不存包', async () => {
+    it('结果和走 Discord 附件的一样，另带文件大小和查看地址；不存包', async () => {
         const f = submitFixture();
         const zip = await zipOf('parent.sullyMenu()\n');
         const id = await f.uploaded(zip, [PNG, JPEG]);
-        const { res, value } = await f.inspect(id);
+        const { res, value } = await f.submitUpload(id);
         expect(res.status).toBe(200);
-        const { upload, package: pkg, ...rest } = value as Json;
-        expect(upload).toEqual({ view: expect.any(String), packageBytes: zip.byteLength, screenshots: [{ bytes: PNG.byteLength, contentType: 'image/png' }, { bytes: JPEG.byteLength, contentType: 'image/jpeg' }], retrySince: null });
+        const { upload, package: pkg, submission, ...rest } = value as Json;
+        expect(upload).toEqual({ view: expect.any(String), packageBytes: zip.byteLength, screenshots: [{ bytes: PNG.byteLength, contentType: 'image/png' }, { bytes: JPEG.byteLength, contentType: 'image/jpeg' }] });
         expect(pkg).toEqual({ manifest: expect.objectContaining({ id: 'demo.app', version: '1.0.0' }), zip: zip.byteLength, code: 'parent.sullyMenu()\n'.length, menu: true });
-        // 不是第一次提交：机器人据此在审核频道里找上一次发出去的消息
-        const { created_at: createdAt } = f.db.prepare('SELECT created_at FROM uploads').get() as { created_at: number };
-        expect((await f.inspect(id)).value).toEqual({ ...value, upload: { ...upload, retrySince: createdAt } });
+        expect(submission).toMatchObject({ uploadId: id, repeat: false });
         expect(f.uploadFiles()).toHaveLength(f.objects.size);
 
         f.fetch.mockImplementation(async () => new Response(zip, { status: 200 }));
-        expect((await f.admin('/admin/inspect', { attachmentUrl: ATTACHMENT })).value).toEqual(rest);
+        const { submission: _submission, ...discord } = (await f.submit('package')).value;
+        expect(discord).toEqual(rest);
     });
 
     it('别人的、种类不符的、不存在的编号 404，不会被锁定；没带作者 400', async () => {
@@ -531,11 +526,10 @@ describe('用上传的文件送审', () => {
         const id = await f.uploaded(await zipOf());
         const shots = await f.uploaded(null, [PNG]);
         for (const [uploadId, author] of [[id, OTHER], [shots, AUTHOR], ['a'.repeat(32), AUTHOR]]) {
-            expect((await f.inspect(uploadId, author)).res.status).toBe(404);
-            expect((await f.approveUpload(uploadId, author)).res.status).toBe(404);
+            expect((await f.submitUpload(uploadId, { authorId: author })).res.status).toBe(404);
         }
-        expect((await f.admin('/admin/inspect', { uploadId: 5, authorId: AUTHOR })).res.status).toBe(404);
-        expect((await f.admin('/admin/inspect', { uploadId: id })).res.status).toBe(400);
+        expect((await f.submitUpload(5)).res.status).toBe(404);
+        expect((await f.submitUpload(id, { authorId: undefined })).res.status).toBe(400);
         expect((await f.put(id, 'package', await zipOf('console.log(2)'))).res.status).toBe(200);
         expect(f.count('apps')).toBe(0);
     });
@@ -544,14 +538,14 @@ describe('用上传的文件送审', () => {
         const f = submitFixture();
         const id = await f.ticket('package', 2);
         await f.put(id, 'shot-1', PNG);
-        const noPackage = await f.inspect(id);
+        const noPackage = await f.submitUpload(id);
         expect([noPackage.res.status, noPackage.value.error]).toEqual([404, 'App 包尚未上传完成']);
         const zip = await zipOf();
         await f.put(id, 'package', zip);
-        const noShot = await f.inspect(id);
+        const noShot = await f.submitUpload(id);
         expect([noShot.res.status, noShot.value.error]).toEqual([404, '第 2 张截图尚未上传完成']);
         expect((await f.put(id, 'shot-2', JPEG)).res.status).toBe(200);
-        expect((await f.inspect(id)).res.status).toBe(200);
+        expect((await f.submitUpload(id)).res.status).toBe(200);
         for (const [name, bytes] of [['package', await zipOf('console.log(2)')], ['shot-1', WEBP]] as const) {
             const { res, value } = await f.put(id, name, bytes);
             expect([res.status, value.error]).toEqual([409, 'upload_locked']);
@@ -560,34 +554,33 @@ describe('用上传的文件送审', () => {
         expect(f.objects.get(`uploads/${id}/shot-1`)).toEqual(PNG);
     });
 
-    it('提交过的凭单过了 2 小时照样能重试，到 22 小时为止；没提交过的不行', async () => {
+    it('提交过的凭单一直能重试，没提交过的过了 2 小时就不行', async () => {
         const f = submitFixture();
-        const [locked, fresh] = [await f.uploaded(await zipOf()), await f.uploaded(await zipOf())];
-        await f.inspect(locked);
-        later(3 * 60 * MINUTE_MS);
-        expect((await f.inspect(locked)).value).toMatchObject({ upload: { retrySince: expect.any(Number) } });
-        expect((await f.inspect(fresh)).value.code).toBe('upload_expired');
-        later(19 * 60 * MINUTE_MS + 1000);
-        expect((await f.inspect(locked)).value.code).toBe('upload_expired');
+        const [submitted, fresh] = [await f.uploaded(await zipOf()), await f.uploaded(await zipOf('console.log(2)'))];
+        const first = ((await f.submitUpload(submitted)).value.submission as Json).id;
+        later(30 * 60 * MINUTE_MS);
+        await f.scheduled();
+        expect((await f.submitUpload(submitted)).value.submission).toMatchObject({ id: first, repeat: true });
+        expect((await f.submitUpload(fresh)).value.code).toBe('upload_expired');
     });
 
-    it('包不合规时 inspect 回原因，不锁定，可以改了重传', async () => {
+    it('包不合规时回原因，不锁定，可以改了重传', async () => {
         const f = submitFixture();
         const id = await f.uploaded(new Uint8Array([0x50, 0x4b, 3, 4, 0, 0]));
-        expect((await f.inspect(id)).res.status).toBe(422);
+        expect((await f.submitUpload(id)).res.status).toBe(422);
         expect((await f.put(id, 'package', await zipOf())).res.status).toBe(200);
-        expect((await f.inspect(id)).res.status).toBe(200);
+        expect((await f.submitUpload(id)).res.status).toBe(200);
     });
 
-    it.each([['包', 'package'], ['第二张截图', 'shot-2']])('验过之后%s被换掉：approve 回 409，什么都不登记；换回原样才放行', async (_what, name) => {
+    it.each([['包', 'package'], ['第二张截图', 'shot-2']])('验过之后%s被换掉：通过回 409，什么都不登记；换回原样才放行', async (_what, name) => {
         const f = submitFixture();
         const id = await f.uploaded(await zipOf(), [pngShot(1), pngShot(2)]);
-        expect((await f.inspect(id)).res.status).toBe(200);
+        expect((await f.submitUpload(id)).res.status).toBe(200);
         const key = `uploads/${id}/${name}`;
         const original = f.objects.get(key)!;
         f.objects.set(key, name === 'package' ? await zipOf('console.log("换过")') : pngShot(3));
         expect((await f.approveUpload(id)).res.status).toBe(409);
-        expect((await f.inspect(id)).res.status).toBe(409);
+        expect((await f.submitUpload(id)).res.status).toBe(409);
         expect(f.count('apps') + f.count('app_screenshots')).toBe(0);
         expect(f.uploadFiles()).toHaveLength(f.objects.size);
         expect((await f.list()).value).toEqual({ v: 1, reviewed: [], restricted: {}, revoked: {} });
@@ -595,7 +588,7 @@ describe('用上传的文件送审', () => {
         expect((await f.approveUpload(id)).res.status).toBe(200);
     });
 
-    it('没验过的直接 approve 回 409', async () => {
+    it('没验过的直接通过回 409', async () => {
         const f = submitFixture();
         const id = await f.uploaded(await zipOf());
         expect((await f.approveUpload(id)).res.status).toBe(409);
@@ -618,7 +611,7 @@ describe('用上传的文件送审', () => {
             },
         }, { highWaterMark: 0 }));
         await started;
-        const { view } = (await f.inspect(id)).value.upload as { view: string };
+        const { view } = (await f.submitUpload(id)).value.upload as { view: string };
         finish();
         await slow;
         expect(new Uint8Array(await (await f.call(`${view}/package`)).arrayBuffer())).toEqual(zip);
@@ -631,17 +624,14 @@ describe('用上传的文件送审', () => {
         const f = submitFixture();
         const zip = await zipOf();
         const shots = [pngShot(2), pngShot(1)];
-        const [id, unrecorded] = [await f.uploaded(zip, shots), await f.uploaded(await zipOf('console.log(2)'))];
-        const { fingerprint } = (await f.inspect(id)).value;
-        await f.inspect(unrecorded);
-        await f.submission({ uploadId: id, fingerprint, notes: '新增夜间模式' });
+        const id = await f.uploaded(zip, shots);
+        const { fingerprint } = (await f.submitUpload(id, { notes: '新增夜间模式' })).value;
         later(3 * DAY_MS);
-        expect((await f.approveUpload(unrecorded)).res.status).toBe(404);
 
         const { res, value } = await f.approveUpload(id);
         expect(res.status).toBe(200);
         const hashes = await Promise.all(shots.map(hashOf));
-        expect(value).toMatchObject({ fingerprint, appId: 'demo.app', authorId: AUTHOR, already: false, screenshots: hashes });
+        expect(value).toMatchObject({ fingerprint, appId: 'demo.app', authorId: AUTHOR, repeat: false });
         expect(new Uint8Array(await (await f.call(`/packages/${fingerprint}.zip`)).arrayBuffer())).toEqual(zip);
         for (const [index, hash] of hashes.entries()) expect(new Uint8Array(await (await f.call(`/screenshots/${hash}`)).arrayBuffer())).toEqual(shots[index]);
         expect((await f.list()).value).toMatchObject({ reviewed: [fingerprint] });
@@ -649,26 +639,23 @@ describe('用上传的文件送审', () => {
         expect((await f.catalog()).value.apps).toEqual([expect.objectContaining({ fingerprint, screenshots: hashes, updateNotes: '新增夜间模式' })]);
     });
 
-    it('单独换截图：先验不生效并锁定，apply 才换；被换掉、没验过、别人的都不行', async () => {
+    it('单独换截图：送审时不生效并锁定，通过才换；被换掉、没验过、别人的都不行', async () => {
         const f = submitFixture();
         const packageId = await f.uploaded(await zipOf(), [pngShot(1)]);
-        await f.inspect(packageId);
+        await f.submitUpload(packageId);
         await f.approveUpload(packageId);
         const id = await f.uploaded(null, [pngShot(2), JPEG]);
-        const change = (uploadId: string, apply: boolean, authorId = AUTHOR) =>
-            f.admin('/admin/screenshots', { appId: 'demo.app', authorId, uploadId, apply, ...(apply ? { reviewerId: REVIEWER } : {}) });
+        const change = async (uploadId: string, apply: boolean, authorId = AUTHOR) => (apply ? f.approveUpload(uploadId) : f.submit('screenshots', { authorId, uploadId }));
         const current = async () => ((await f.admin('/admin/lookup?q=demo.app')).value.results as Json[])[0].screenshots;
         const old = [await hashOf(pngShot(1))];
 
-        expect((await change(id, true)).res.status).toBe(409);
         expect((await change(id, false, OTHER)).res.status).toBe(404);
         expect((await change(packageId, false)).res.status).toBe(404);
         const checked = await change(id, false);
-        expect(checked.value).toEqual({ appId: 'demo.app', name: '小工具', count: 2, upload: {
-            view: expect.stringMatching(/^\/uploads\/view\//), packageBytes: null, retrySince: null,
+        expect(checked.value).toEqual({ appId: 'demo.app', name: '小工具', submission: expect.objectContaining({ kind: 'screenshots', uploadId: id, repeat: false }), upload: {
+            view: expect.stringMatching(/^\/uploads\/view\//), packageBytes: null,
             screenshots: [{ bytes: pngShot(2).byteLength, contentType: 'image/png' }, { bytes: JPEG.byteLength, contentType: 'image/jpeg' }],
         } });
-        expect((await change(id, false)).value).toMatchObject({ upload: { view: (checked.value as Json).upload.view, retrySince: expect.any(Number) } });
         expect((await f.put(id, 'shot-1', PNG)).value.error).toBe('upload_locked');
 
         f.objects.set(`uploads/${id}/shot-2`, WEBP);
@@ -685,82 +672,6 @@ describe('用上传的文件送审', () => {
         const missing = await f.ticket('screenshots', 2);
         await f.put(missing, 'shot-1', PNG);
         expect((await change(missing, false)).res.status).toBe(404);
-    });
-});
-
-describe('应用里看的送审记录', () => {
-    it('同一张凭单只记一条：第二次失败，也不把第一条标成失效；按凭单查得到，只给本人', async () => {
-        const f = submitFixture();
-        const uploadId = 'b'.repeat(32);
-        const find = async (author = AUTHOR) => (await f.admin(`/admin/submissions?upload=${uploadId}&author=${author}`)).value.submission;
-        expect(await find()).toBeNull();
-        expect((await f.submission({ messageId: '1', uploadId })).value).toEqual({ superseded: [] });
-        expect((await f.submission({ messageId: '2', uploadId })).res.ok).toBe(false);
-        expect(await find()).toMatchObject({ kind: 'package', appId: 'demo.app', version: '1.0.0', decision: null, uploadId });
-        expect(await find(OTHER)).toBeNull();
-        expect((await f.history()).map(row => [row.id, row.status])).toEqual([['1', 'pending']]);
-        // 换一张凭单才算新的送审；没有凭单的（Discord 里送的）不受影响
-        expect((await f.submission({ messageId: '3', uploadId: 'c'.repeat(32) })).value).toEqual({ superseded: ['1'] });
-        for (const messageId of ['4', '5']) expect((await f.submission({ messageId, appId: 'other.app' })).res.status).toBe(200);
-    });
-
-    it('审核人先处理了还没登记的消息：之后补登记不报错，结果保留，作者看得到', async () => {
-        const f = submitFixture();
-        await f.submission({ messageId: '1', version: '0.9.0' });
-        await f.decide('2', 'rejected', '请去掉混淆');
-        expect((await f.submission({ messageId: '2', uploadId: 'b'.repeat(32), notes: '更新' })).value).toEqual({ superseded: ['1'] });
-        expect((await f.history()).find(row => row.id === '2')).toMatchObject({ status: 'rejected', note: '请去掉混淆', version: '1.0.0', text: '更新' });
-        // 登记过的不会被另一条改掉
-        await f.submission({ messageId: '2', authorId: OTHER, version: '6.6.6' });
-        expect((await f.history()).find(row => row.id === '2')).toMatchObject({ version: '1.0.0' });
-        expect(await f.history(OTHER)).toEqual([]);
-    });
-
-    it('同一个包另有一条送审时，通过哪条就公开哪条写的更新内容；没登记的那条不借用别人的', async () => {
-        const f = submitFixture();
-        const [first, second] = [await f.uploaded(await zipOf()), await f.uploaded(await zipOf())];
-        const fingerprint = (await f.inspect(first)).value.fingerprint as string;
-        await f.inspect(second);
-        await f.submission({ messageId: '1', fingerprint, uploadId: first, notes: '审过的文字' });
-        await f.submission({ messageId: '2', fingerprint, uploadId: second, notes: '没审过的文字', keep: ['1'] });
-        const notesAfter = async (messageId: string) => {
-            expect((await f.admin('/admin/approve', { uploadId: first, authorId: AUTHOR, reviewerId: REVIEWER, messageId })).res.status).toBe(200);
-            return (f.db.prepare('SELECT update_notes FROM apps').get() as { update_notes: string | null }).update_notes;
-        };
-        expect(await notesAfter('404')).toBeNull();
-        expect(await notesAfter('1')).toBe('审过的文字');
-        expect((await f.admin('/admin/approve', { uploadId: first, authorId: AUTHOR, reviewerId: REVIEWER, messageId: 'x' })).res.status).toBe(400);
-    });
-
-    it('处理结果带附言和时间，只认第一次；历史只有本人的，新的在前，最多 20 条', async () => {
-        const f = submitFixture();
-        const at = Date.now();
-        const add = (messageId: string, body: Json) => { later(1000); return f.submission({ messageId, ...body }); };
-        await add('1', { version: '1.0.0', notes: '第一版' });
-        await add('2', { version: '1.1.0' });
-        await add('3', { appId: 'other.app' });
-        await add('4', { appId: 'demo.app', authorId: OTHER });
-        await add('5', { kind: 'description', notes: '新简介' });
-        later(1000);
-        expect((await f.decide('2', 'rejected', '请去掉混淆过的代码')).value.claimed).toBe(true);
-        expect((await f.decide('2', 'approved', '晚了一步')).value).toEqual({ claimed: false, submission: null });
-        expect((await f.decide('3', 'approved')).value.claimed).toBe(true);
-        expect((await f.decide('5', 'approved', '字'.repeat(501))).res.status).toBe(400);
-
-        const rows = await f.history();
-        expect(rows.map(row => [row.id, row.status, row.note, row.text, row.decidedAt === null])).toEqual([
-            ['5', 'pending', null, '新简介', true], ['3', 'approved', null, null, false],
-            ['2', 'rejected', '请去掉混淆过的代码', null, false], ['1', 'superseded', null, '第一版', false],
-        ]);
-        expect(rows[2]).toMatchObject({ kind: 'package', appId: 'demo.app', name: '小工具', version: '1.1.0', createdAt: at + 2000, decidedAt: at + 6000 });
-        expect(rows[3].decidedAt).toBe(at + 2000);
-        expect((await f.history(OTHER)).map(row => row.id)).toEqual(['4']);
-        expect((await f.admin('/admin/submissions/history')).res.status).toBe(400);
-
-        for (let i = 10; i < 31; i++) await add(String(i), { kind: 'screenshots' });
-        const latest = await f.history();
-        expect(latest).toHaveLength(20);
-        expect(latest[0].id).toBe('30');
     });
 });
 
@@ -784,9 +695,8 @@ describe('定时清理', () => {
     it('没提交的上传放满一天删对象和行；提交过的跟着送审记录走，记录还在就不删', async () => {
         const f = submitFixture();
         const [abandoned, pending, decided] = [await f.uploaded(await zipOf(), [PNG]), await f.uploaded(await zipOf(), [PNG]), await f.uploaded(null, [PNG, JPEG])];
-        await f.submission({ messageId: '1', uploadId: pending });
-        await f.submission({ messageId: '2', kind: 'screenshots', uploadId: decided });
-        await f.decide('2', 'approved');
+        f.pending({ uploadId: pending });
+        await f.admin('/admin/submissions/reject', { submissionId: f.pending({ kind: 'screenshots', uploadId: decided }), note: '重拍' });
         const ids = () => (f.db.prepare('SELECT id FROM uploads').all() as Array<{ id: string }>).map(row => row.id).sort();
         const filesOf = (...uploads: string[]) => f.uploadFiles().filter(key => uploads.some(id => key.startsWith(`uploads/${id}/`)));
 

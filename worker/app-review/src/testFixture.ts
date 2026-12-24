@@ -91,7 +91,7 @@ export function fixture(options: { token?: string; migrations?: number } = {}) {
         async head(key) { return objects.has(key) ? {} : null; },
         async delete(keys) { for (const key of [keys].flat()) objects.delete(key); },
     };
-    const env: Env = { DB, PACKAGES, ADMIN_TOKEN: 'token' in options ? options.token : TOKEN, SITE_URL: 'https://friedsully.com/' };
+    const env: Env = { DB, PACKAGES, ADMIN_TOKEN: 'token' in options ? options.token : TOKEN };
     let attachment: () => Response = () => new Response('missing', { status: 404 });
     // 截图按地址各发各的，没登记的地址走 attachment（包）
     const served = new Map<string, () => Response>();
@@ -112,7 +112,26 @@ export function fixture(options: { token?: string; migrations?: number } = {}) {
         const res = await call(path, body === undefined ? { headers } : { method: 'POST', headers, body: JSON.stringify(body) });
         return { res, value: await res.json() as Record<string, unknown> & { error?: string } };
     };
-    const approve = (body: Record<string, unknown> = {}) => admin('/admin/approve', { attachmentUrl: ATTACHMENT, reviewerId: REVIEWER, authorId: AUTHOR, ...body });
+    let messages = 0;
+    /** 直接在库里放一条已经发到审核频道的送审，不经送审接口（那条路在 submissions.test.ts 里整条走）。 */
+    const pending = (fields: Partial<Record<'kind' | 'authorId' | 'appId' | 'notes' | 'uploadId', unknown>> = {}) => {
+        const id = (++messages).toString(16).padStart(32, '0');
+        db.prepare(`INSERT INTO submissions (id, message_id, kind, author_discord_id, app_id, notes, upload_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+            .run(id, String(messages), fields.kind ?? 'package', fields.authorId ?? AUTHOR, fields.appId ?? 'demo.app', fields.notes ?? null, fields.uploadId ?? null, Date.now());
+        return id;
+    };
+    /** 送审再通过。authorId、notes 这些记在送审记录上，其余交给通过接口。 */
+    const approve = ({ kind, authorId, appId, notes, uploadId, ...body }: Record<string, unknown> = {}) =>
+        admin('/admin/approve', { submissionId: pending({ kind, authorId, appId, notes, uploadId }), attachmentUrl: ATTACHMENT, reviewerId: REVIEWER, ...body });
+    /** 走送审接口：kind 是 package、screenshots、description。 */
+    const submit = (kind: string, body: Record<string, unknown> = {}) =>
+        admin(`/admin/submissions/${kind}`, { authorId: AUTHOR, ...(kind === 'package' ? { attachmentUrl: ATTACHMENT } : { appId: 'demo.app' }), ...body });
+    /** 换截图、改简介：送审再通过。没送成的直接回那次的结果。 */
+    const change = async (kind: 'screenshots' | 'description', body: Record<string, unknown>) => {
+        const opened = await submit(kind, body);
+        if (opened.res.status !== 200) return opened;
+        return admin('/admin/approve', { submissionId: (opened.value.submission as { id: string }).id, reviewerId: REVIEWER, screenshotUrls: body.screenshotUrls });
+    };
     const revoke = (fingerprint: string, reason = '藏了按日期切换的逻辑') => admin('/admin/revoke', { fingerprint, reason, reviewerId: REVIEWER });
     /** 断言原样的 JSON；同时确认客户端的解析器认得这份名单。 */
     const list = async () => {
@@ -135,5 +154,5 @@ export function fixture(options: { token?: string; migrations?: number } = {}) {
         expect(res.status).toBe(200);
         return value.fingerprint as string;
     };
-    return { db, env, objects, contentTypes, served, prepared, fetch, serve, serveShots, serveResponse, call, admin, approve, revoke, list, catalog, setFlags, consent, approveZip };
+    return { db, env, objects, contentTypes, served, prepared, fetch, serve, serveShots, serveResponse, call, admin, pending, approve, submit, change, revoke, list, catalog, setFlags, consent, approveZip };
 }

@@ -198,7 +198,7 @@ export const uploadKey = (id: string, name: string) => `uploads/${id}/${name}`;
 const UPLOAD_PATH = /^\/uploads\/([0-9a-f]{32})\/(package|shot-([1-4]))$/;
 const VIEW_PATH = /^\/uploads\/view\/([0-9a-f]{32})\/(package|shot-[1-4])(?:\.zip)?$/;
 
-/** 收一个文件。这里只看大小和文件头，包合不合规在提交时由 /admin/inspect 整个验。 */
+/** 收一个文件。这里只看大小和文件头，包合不合规在提交时由 /admin/submissions/package 整个验。 */
 async function receiveFile(request: Request, id: string, name: string, shot: string | undefined, env: Env): Promise<unknown> {
     const upload = await env.DB.prepare('SELECT kind, screenshots, files, created_at FROM uploads WHERE id = ?').bind(id)
         .first<{ kind: string; screenshots: number; files: string | null; created_at: number }>();
@@ -207,7 +207,12 @@ async function receiveFile(request: Request, id: string, name: string, shot: str
     if (shot ? Number(shot) > upload.screenshots : upload.kind !== 'package') throw new Failure(400, 'invalid_request', '不在此次上传的文件范围内');
     const maxBytes = shot ? SCREENSHOT_MAX_BYTES : PACKAGE_MAX_BYTES;
     let bytes: Awaited<ReturnType<typeof readLimited>>;
-    try { bytes = await readLimited(request, maxBytes); } catch { throw new Failure(400, 'interrupted', '上传中断，请重试'); }
+    try {
+        bytes = await readLimited(request, maxBytes);
+    } catch (error) {
+        console.warn('upload interrupted:', error);
+        throw new Failure(400, 'interrupted', '上传中断，请重试');
+    }
     if (bytes === 'too_large') throw new Failure(413, 'too_large', `${shot ? '每张截图' : 'App 包'}最多 ${maxBytes / 1024 / 1024} MB`);
     const image = shot ? sniffImageMime(bytes) : null;
     if (shot && (!image || !SCREENSHOT_TYPES.has(image))) throw new Failure(422, 'not_image', '截图仅支持 PNG、JPEG、WebP 格式');
