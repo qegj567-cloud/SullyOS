@@ -6,6 +6,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { OSProvider, useOS } from '../context/OSContext';
 import type { BackupRestorePlan } from './backupRestorePlan';
+import { flushDatabaseOpenDiagnostics } from './databaseOpenDiagnostics';
 import { openSpaceDB } from './db';
 import { exportUserSpaces } from './userSpaceBackup';
 import { commitSpaceRows, readSpaceRow } from './userSpaceData';
@@ -128,10 +129,11 @@ it('已经删完的用户算作新建', async () => {
 
 it('取消时不写任何数据', async () => {
     const file = await prepare('full', [here, first], [here]);
-    // 启动本身会写几项设置，主题写得稍晚，等它写完、前后两次都一样了再取基准
+    // 启动本身会写几项设置，主题写得稍晚，等它写完、前后两次都一样了再取基准；打开数据库的记录攒一秒才落盘，先让它写下来
     const settings = () => JSON.stringify(Object.entries(localStorage).sort());
     let before = '';
     await withApp(() => vi.waitFor(() => {
+        flushDatabaseOpenDiagnostics();
         const previous = before;
         before = settings();
         expect(localStorage.getItem('os_theme')).not.toBeNull();
