@@ -111,7 +111,7 @@ const CustomAppSubmitIdentity: React.FC<{ discordLogin: boolean; reason?: string
         <h2 className={`${CARD_TITLE_CLASS} mb-3`}>中转令牌</h2>
         <ApiSecretInput value="" onApply={(value) => void saveToken(value)} aria-label="中转令牌" placeholder="填写中转令牌" className={`${FIELD_CLASS} font-mono`} />
         {error && <p role="alert" className="mt-2 mx-1 text-xs font-bold text-red-600">{error}</p>}
-        <p className={FIELD_HELP_CLASS}>在官方 Discord 社区发送 /中转令牌 领取，与「设置 → 大陆连接优化」中的令牌相同。重新领取后，之前的令牌失效。</p>
+        <p className={FIELD_HELP_CLASS}>在官方 Discord 社区发送 /中转令牌 领取，与「设置 → 大陆连接优化」中的令牌相同。重新领取后，之前的令牌失效。使用中转令牌送审时，请求经过中转。</p>
       </section>
     </div>
   );

@@ -12,7 +12,7 @@
 
 角色手机桌面上除了固定的几个 App，还能添加虚构应用：用户填名称、图标、颜色、生成指令和一种布局，内容由模型生成，不运行任何代码，存在 `phoneState.customApps`。界面和文档一律称「虚构应用」。
 
-「自定义 App」只指用户制作、经应用管理或应用市场安装、真正会运行代码的第三方小应用，见 [`custom-apps.md`](./custom-apps.md)。字段名 `customApps`、类型 `PhoneCustomApp` 和统计事件「安装自定义 App」指虚构应用，涉及旧数据和统计口径，保持这个名称。
+「自定义 App」只指用户制作、经应用管理或应用市场安装、真正会运行代码的第三方小应用，见 [`custom-apps.md`](./custom-apps.md)。字段名 `customApps`、类型 `PhoneCustomApp` 指虚构应用，涉及旧数据，保持这个名称。
 
 ## 生成保存
 

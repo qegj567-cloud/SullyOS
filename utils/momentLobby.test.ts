@@ -95,3 +95,25 @@ it('滚动取消长按，真正长按有记录角色只触发确认且不会打�
     expect(remove).toHaveBeenCalledWith('c515');
     expect(pick).not.toHaveBeenCalled();
 });
+// 键盘一收标题就重新出现、把列表往下推，按下时就收的话抬手选中的是上一个人。
+it('开着键盘点角色，按下时不收键盘，点击落定或开始滑动才收',()=>{
+    const {root,click,pick}=mount();
+    click('.sm-invite');
+    const input=root.querySelector('input')!;
+    const row=()=>root.querySelectorAll<HTMLButtonElement>('.sm-row button')[2];
+    const send=(type:string,on:Element=row())=>act(()=>{on.dispatchEvent(new MouseEvent(type,{bubbles:true}));});
+    act(()=>input.focus());
+    send('pointerdown');
+    expect(document.activeElement).toBe(input);
+    const id=characters.find(c=>c.name===row().title)!.id;
+    send('click');
+    expect(pick).toHaveBeenCalledWith(id);
+    expect(document.activeElement).not.toBe(input);
+    act(()=>input.focus());
+    send('pointerdown',input);
+    send('click',input);
+    expect(document.activeElement).toBe(input);
+    send('pointerdown');
+    send('pointercancel');
+    expect(document.activeElement).not.toBe(input);
+});

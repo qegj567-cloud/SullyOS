@@ -239,9 +239,11 @@ const stubKeyboard=(full:number)=>{
   return {
     async resize(height:number,layout:{top?:number;height?:number}={}){
       Object.assign(viewport,{height});Object.assign(page,{top:0,height:full},layout);
+      // 键盘是否弹着由 utils/iosStandalone.ts 判断并挂标记，错误读数不挂
+      document.body.classList.toggle('ios-keyboard-open',height===360);
       await act(async()=>{viewport.dispatchEvent(new Event('resize'));});
     },
-    restore:()=>rect.mockRestore(),
+    restore:()=>{document.body.classList.remove('ios-keyboard-open');rect.mockRestore();},
   };
 };
 it('keeps the dragged bar above the keyboard and puts it back afterwards',async()=>{

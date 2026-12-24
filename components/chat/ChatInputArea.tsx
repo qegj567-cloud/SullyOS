@@ -25,6 +25,8 @@ import { findEmojiSuggestions } from '../../utils/emojiSuggestions';
 import { useEmojiThumbnailCache } from '../../utils/useEmojiThumbnailCache';
 import { useReducedBlur } from '../../utils/blurPolicy';
 import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
+import { isSoftKeyboardOpen } from '../../utils/iosStandalone';
+import { onOutsideGesture } from '../../utils/outsideGesture';
 import { useAiReplyLabel } from '../../hooks/useAiReplyLabel';
 
 const EMOJI_PAGE_SIZE = 40;
@@ -167,20 +169,16 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
         if (showPanel === 'none' || cameraOpen || exportEmojis) return;
         // 不依赖输入框焦点、输入法或自动回复开关；capture 也能接到消息子项的触摸。
         // 从工具栏弹出的对话框 / Portal（分享照片、表情管理、确认窗等）与外挂辅助条不触发外部收起。
-        const closePanelOutside = (event: PointerEvent) => {
-            const target = event.target;
-            if (!(target instanceof Node)) return;
-            if (inputBarRef.current?.contains(target) || suggestionsRef.current?.contains(target)) return;
-            if (target instanceof Element && target.closest('[role="dialog"], [aria-modal="true"], .chat-camera-backdrop, .pet-stage')) return;
-            setShowPanel('none');
-        };
-        document.addEventListener('pointerdown', closePanelOutside, true);
-        return () => document.removeEventListener('pointerdown', closePanelOutside, true);
+        return onOutsideGesture(
+            target => !!inputBarRef.current?.contains(target) || !!suggestionsRef.current?.contains(target)
+                || !!target.closest('[role="dialog"], [aria-modal="true"], .chat-camera-backdrop, .pet-stage'),
+            () => setShowPanel('none'),
+        );
     }, [showPanel, setShowPanel, cameraOpen, exportEmojis]);
 
     // 横屏键盘上方放不下功能面板和表情面板，iOS 点按钮又不会让输入框失焦：打开时先收起键盘，面板才看得到。
     const togglePanel = (panel: 'actions' | 'emojis') => {
-        if (showPanel !== panel && document.documentElement.hasAttribute('data-sully-short') && document.body.classList.contains('ios-keyboard-open')) (document.activeElement as HTMLElement | null)?.blur();
+        if (showPanel !== panel && document.documentElement.hasAttribute('data-sully-short') && isSoftKeyboardOpen()) (document.activeElement as HTMLElement | null)?.blur();
         setShowPanel(showPanel === panel ? 'none' : panel);
     };
 
@@ -195,16 +193,12 @@ const ChatInputArea: React.FC<ChatInputAreaProps> = ({
     useEffect(() => {
         if (!canEndEditing || !isInputFocused) return;
         // 移动浏览器点非可聚焦区域不一定失焦，明确让「点聊天空白处」结束编辑。
-        const blurOnOutsidePointer = (event: PointerEvent) => {
-            const target = event.target;
-            if (!(target instanceof Node)) return;
-            if (textareaRef.current?.contains(target) || sendButtonRef.current?.contains(target) || suggestionsRef.current?.contains(target)) return;
-            // 桌宠自己处理按压和拖动。捕获阶段先失焦会在手指下重排输入栏。
-            if (target instanceof Element && target.closest('.pet-stage .pet-actor')) return;
-            textareaRef.current?.blur();
-        };
-        document.addEventListener('pointerdown', blurOnOutsidePointer, true);
-        return () => document.removeEventListener('pointerdown', blurOnOutsidePointer, true);
+        // 桌宠自己处理按压和拖动，点它不结束编辑。
+        return onOutsideGesture(
+            target => !!textareaRef.current?.contains(target) || !!sendButtonRef.current?.contains(target)
+                || !!suggestionsRef.current?.contains(target) || !!target.closest('.pet-stage .pet-actor'),
+            () => textareaRef.current?.blur(),
+        );
     }, [canEndEditing, isInputFocused]);
     const [selectedActionsPage, setActionsPage] = useState(previewActionsPage);
     // 气泡样式面板：搜索 + 两步确认删除（防止 hover 小 × 误删）

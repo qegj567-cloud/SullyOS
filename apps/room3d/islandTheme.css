@@ -186,5 +186,7 @@ html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .home3d:h
 html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .home3d .h3-sheet{padding:10px 14px}
 html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .h3-sheet header,html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .h3-sheet .h3-furniture-search{margin-bottom:6px}
 html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .h3-sheet .h3-furniture-search{padding:7px 12px}
+/* 布置模式的顶栏底色铺到屏幕两端，文字和按钮照旧让开刘海。 */
+html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .home3d:not(.h3-playing) .h3-top{left:0;right:0;padding-left:calc(max(14px,var(--safe-left,0px)) + 12px);padding-right:calc(max(14px,var(--safe-right,0px)) + 12px)}
 /* 摆放失败的提示原本居中，会被左侧一列盖住开头。 */
 html[data-sully-short] .home-island:not(.homely-scene,.homely-desktop) .home3d:has(.h3-sheet,.h3-object-bar) .h3-status:has(.error){left:calc(max(12px,var(--safe-left,0px)) + 280px);top:calc(var(--chrome-top,0px) + 174px)}

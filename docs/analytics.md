@@ -1612,7 +1612,6 @@ push endpoint）留在 toast 和 console 里，一个字都不进上报。
 - 切换智能体服务分类
 - 切换酒馆阅读皮肤
 - 刷新生成手机 App 数据
-- 安装自定义 App（在角色手机里添加虚构应用；`layout`：`generic` / `shop` / `feed` / `forum` / `novel`）
 - 手动添加一位联系人
 - 打开查手机子应用
 - 打开联系人对话详情
