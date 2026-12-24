@@ -274,7 +274,7 @@ async function requestText(input: DateRequest, task: string, part: number | 'gif
     check(signal);
     const final = part === 4;
     const result = await safeFetchJson(api.baseUrl.replace(/\/+$/, '') + '/chat/completions', {
-        method: 'POST', signal,
+        method: 'POST', signal, __sullyFixedOutputLimit: true,
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + api.apiKey },
         body: JSON.stringify({
             model: api.model, messages, stream: true, temperature: 0.85, max_tokens: part === 'gift' ? 4800 : final ? 8000 : 12000,
