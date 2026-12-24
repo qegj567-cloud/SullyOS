@@ -113,25 +113,25 @@ export function shopPrompt(place: Place): string {
 export function parseShop(place: Place, value: unknown): StoreText | null {
     if (!value || typeof value !== 'object' || Array.isArray(value) || !places.includes(place)) return null;
     const out: StoreText = {};
-    function read(field: string, limit: number) {
+    function read(field: string) {
         if (!Object.prototype.hasOwnProperty.call(value, field)) return null;
         const raw = (value as StoreText)[field];
-        if (typeof raw !== 'string' || raw.length > limit || !raw.trim() ||
+        if (typeof raw !== 'string' || !raw.trim() ||
             /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069<>]|(?:https?|data|javascript|file|blob):|\bsk-[a-z\d_-]{12}/i.test(raw)) return null;
         return raw.trim().replace(/\s+/gu, ' ');
     }
     for (const field of Object.keys(briefs[place].fields)) {
-        const text = read(field, ['title','price','appeal','alias','reverse','genre','latin'].includes(field) ? 48 : 420);
+        const text = read(field);
         if (!text) return null;
         out[field] = text;
     }
     if (place === 'shop') return { ...out, ...parseBazaarExtras(read) };
     // Old records and shortened model replies can omit any of the extra attractions.
     for (const key of Object.keys(sides[place])) {
-        const text = read(key, ['baitA','baitB','prop'].includes(key) ? 48 : 320);
+        const text = read(key);
         if (text) out[key] = text;
     }
-    const art = read('art', 8);
+    const art = read('art');
     if (art && motifs[place].includes(art)) out.art = art;
     return out;
 }
