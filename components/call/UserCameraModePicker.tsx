@@ -58,12 +58,12 @@ const UserCameraModePicker: React.FC<UserCameraModePickerProps> = ({
         aria-modal="true"
         aria-labelledby="user-camera-mode-title"
         tabIndex={-1}
-        className={`sully-side-inset relative w-full overflow-hidden rounded-t-[2rem] border-t outline-none ${lightTheme ? 'border-[#4d4760]/12 bg-[#f7f4fc] text-[#2d2838]' : 'border-white/12 bg-[#100b1c] text-white'}`}
+        className={`sully-side-inset relative w-full overflow-hidden short:flex short:max-h-[94%] short:flex-col rounded-t-[2rem] border-t outline-none ${lightTheme ? 'border-[#4d4760]/12 bg-[#f7f4fc] text-[#2d2838]' : 'border-white/12 bg-[#100b1c] text-white'}`}
         style={{ paddingBottom: 'max(1rem, var(--safe-bottom))' }}
         onClick={event => event.stopPropagation()}
       >
         <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-current opacity-15" />
-        <div className="px-5 pb-3 pt-4">
+        <div className="px-5 pb-3 pt-4 short:shrink-0 short:pb-2 short:pt-1">
           <div className="flex items-start justify-between gap-4">
             <div>
               <span className="text-[9px] font-semibold tracking-[0.24em] opacity-40">USER CAMERA / PRIVACY</span>
@@ -74,7 +74,7 @@ const UserCameraModePicker: React.FC<UserCameraModePickerProps> = ({
           <p className="mt-2 text-[11px] leading-5 opacity-48">默认关闭；虚拟摄像头的静态图片不会发送。仅你主动选择的情绪文字或单帧快照会进入当前请求；快照会在本机记录中保留最近 3 轮。</p>
         </div>
 
-        <div className="border-y border-current/10">
+        <div className="border-y border-current/10 short:min-h-0 short:overflow-y-auto short:overscroll-contain">
           {MODES.map(option => {
             const active = mode === option.id;
             const fakeNeedsImage = option.id === 'fake' && !hasFakeImage;
