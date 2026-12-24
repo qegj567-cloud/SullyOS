@@ -1195,7 +1195,7 @@ const WorldbookApp: React.FC = () => {
                     <summary><Info size={18} aria-hidden="true" />使用说明<CaretRight size={16} aria-hidden="true" /></summary>
                     <div>
                         <p><strong>挂载到角色</strong>在「神经链接」的角色编辑页打开「扩展设定」，挂载整本书或单条词条。世界书按条件提供补充设定，与角色记忆独立。</p>
-                        <p><strong>按组管理</strong>可使用「分组」归类世界书，统一启停整组，也可单独开关某一本。</p>
+                        <p><strong>按组管理</strong>添加世界书后，可使用「分组」归类，统一启停整组，也可单独开关某一本。</p>
                         <p><strong>随机概率</strong>关闭「启用随机概率」时，满足其他条件的词条会按 100% 通过。</p>
                     </div>
                 </details>

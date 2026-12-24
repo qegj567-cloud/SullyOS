@@ -37,3 +37,30 @@ it('hit-tests a transformed video-call model in model space and displays its fee
     host.remove();
   }
 });
+
+it('模型文件残缺时直接给出重新导入的入口，其他加载失败先自动重试一次', async () => {
+  const render = async () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+    await act(async () => root.render(React.createElement(Stage, {
+      characterName: '示例', motionState: 'idle', accentColor: '#fff', model: createBuiltinSullyLive2DConfig(),
+      onChooseModel: vi.fn(), onChooseLive2DFolder: vi.fn(),
+    })));
+    const fail = (message: string, filesMissing?: boolean) => act(async () => canvas.mock.lastCall![0].onError(message, filesMissing));
+    return { host, fail, close: () => act(async () => { root.unmount(); host.remove(); }) };
+  };
+
+  const broken = await render();
+  await broken.fail('模型包缺少 model.moc3，请重新导入完整的模型。', true);
+  expect(broken.host.textContent).toContain('需要重新导入');
+  expect(broken.host.textContent).toContain('L2D 整个文件夹');
+  await broken.close();
+
+  const transient = await render();
+  await transient.fail('贴图加载失败');
+  expect(transient.host.textContent).not.toContain('加载失败');
+  await transient.fail('贴图加载失败');
+  expect(transient.host.textContent).toContain('重新加载模型');
+  await transient.close();
+});

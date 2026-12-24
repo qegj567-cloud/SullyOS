@@ -613,7 +613,7 @@ const ActiveMsg2SettingsModal: React.FC<ActiveMsg2SettingsModalProps> = ({
         instantChatEnabled: instantChatOn,
       });
       if (outcome.cleanupFailed) {
-        addToast('清除 ta 的云端聊天上下文失败，可稍后重新打开面板并再次关闭。', 'error');
+        addToast('清除 TA 的云端聊天上下文失败。请稍后重新开启主动消息 2.0 再关闭，以重试清除。', 'error');
       }
       onSave((prev) => outcome.applyToConfig(prev, {
         instantChatEnabled: instantChatOn ? undefined : false,

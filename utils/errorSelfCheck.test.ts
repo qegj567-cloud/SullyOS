@@ -127,6 +127,22 @@ it('formats non-Error objects, DOM events, MediaError, FastAPI arrays and Error.
     expect(formatUnknownError([{ loc: ['body', { nested: true }, 'input'], msg: 'Invalid field' }])).toBe('body.input: Invalid field');
 });
 
+// 报错只剩文字时靠这几种说法归类；左边是现在的说法，右边是旧记录和没更新的 Worker 里的
+it('模型回复格式有误的各种说法都归到同一条建议', () => {
+    for (const text of [
+        'LLM 未返回可用的艺人信息，可能是返回格式有误',
+        '评估模型的输出格式有误，无法解析，可更换评估模型后重试',
+        '模型返回的内容格式有误。请重试。',
+        '模型返回的章节格式无法解析。请重试，或更换模型。',
+        '模型未返回完整 JSON 数组', '模型返回的内容无法解析。请重试，或更换模型。', '模型回复格式不完整，未保存',
+        '模型未按剧本格式回复', '模型没有按剧本格式回复。请重试。',
+        '模型回复中未找到 JSON', '模型回复里找不到 JSON',
+        '模型回复格式错误', '模型返回的格式不对', '模型没有返回完整 JSON 数组',
+    ]) expect(textErrorAdvice(text)?.title, text).toContain('格式有误');
+    // 说的是模型文件或模型列表，不是模型的回复
+    for (const text of ['模型列表为空或格式不兼容', '切换模型格式失败', '模型包内未找到 model3.json，请重新导入。']) expect(textErrorAdvice(text), text).toBeUndefined();
+});
+
 // iOS 安装包里没有浏览器，打不开本地数据时不能叫人去「保留浏览器数据」。
 it('iOS 安装包里的本地数据报错不提浏览器', () => {
     const ios = textErrorAdvice('Internal error opening backing store for indexedDB.open.', '', true);

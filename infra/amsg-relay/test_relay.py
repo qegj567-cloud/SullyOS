@@ -1249,7 +1249,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("id", edit[2]["components"][0]["components"][0])
         self.assertIn("浏览页里展示", self.final_text(calls))
         # 不是作者：审核 Worker 回 404，按钮不动
-        self.review_routes["/admin/set-consent"] = (404, {"error": "未找到该作者登记的此 App"})
+        self.review_routes["/admin/set-consent"] = (404, {"error": "该作者名下未登记此 App"})
         calls = await self.fire(self.consent_it(mode="off", user="9"))
         self.assertEqual(self.review_seen[-1]["json"], {"appId": "app.diary", "authorId": "9", "public": False})
         self.assertIn("仅作者本人", self.final_text(calls))
@@ -1351,7 +1351,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.review_seen[-2]["json"], {"appId": "app.diary", "authorId": "5", "autoPublish": True})
         self.assertIn("已开启自动发布", shown["content"])
         self.assertIn("app_review:manage_auto:off:app.diary", self.button_ids(shown))
-        self.review_routes["/admin/set-auto-publish"] = (404, {"error": "未找到该作者登记的此 App"})
+        self.review_routes["/admin/set-auto-publish"] = (404, {"error": "该作者名下未登记此 App"})
         self.assertIn("操作未完成", (await self.view(self.manage_it("manage_auto:on:app.diary", user="6")))["content"])
         self.review_routes["/admin/set-consent"] = (200, {"name": "日记", "public": False, "listed": False, "unlistedReason": "off"})
         self.assertIn("不再在应用内展示", (await self.view(self.manage_it("manage_consent:off:app.diary")))["content"])
@@ -1630,8 +1630,8 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.review_seen[-1]["json"]["screenshotUrls"], [f"{self.cdn}/a.png", f"{self.cdn}/b.png"])
 
     async def test_shots_command_posts_for_review_and_records_app_id(self):
-        self.review_routes["/admin/submissions/screenshots"] = (404, {"error": "未找到该作者登记的此 App"})
-        self.assertIn("未找到该作者登记", self.final_text(await self.fire(self.shots_it())))
+        self.review_routes["/admin/submissions/screenshots"] = (404, {"error": "该作者名下未登记此 App"})
+        self.assertIn("该作者名下未登记", self.final_text(await self.fire(self.shots_it())))
         self.review_routes["/admin/submissions/screenshots"] = (200, {"appId": "app.diary", "name": "日记"})
         calls = await self.fire(self.shots_it(shots=("one.png", "two.png")))
         self.assertEqual(self.review_seen[-1]["json"], {"appId": "app.diary", "authorId": "5",
@@ -1979,7 +1979,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(any(s["path"] == "/admin/delete-app" for s in self.review_seen))  # 只是问，不删
 
     async def test_delete_confirm_revokes_and_replaces_first_posts(self):
-        self.review_routes["/admin/delete-app"] = (404, {"error": "未找到该作者登记的此 App"})
+        self.review_routes["/admin/delete-app"] = (404, {"error": "该作者名下未登记此 App"})
         self.assertIn("仅作者本人可删除", self.final_text(await self.fire(self.delete_button_it(user="6"))))
         self.assertEqual(self.review_seen[-1]["json"], {"appId": "app.diary", "authorId": "6"})
         self.review_routes["/admin/delete-app"] = (200, {

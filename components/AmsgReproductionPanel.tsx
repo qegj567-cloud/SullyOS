@@ -17,7 +17,7 @@ const observations = [['banner', '已弹出'], ['center-only', '仅在通知中�
 // 一条消息从云端到你眼前要走的路，按先后排。
 const stages = [
   ['fire-start', '云端开始生成'], ['llm-output', 'AI 已生成'], ['push-accepted', '推送已发出'],
-  ['sw-received', '手机已收到'], ['notification-resolved', '已请求系统显示通知'], ['page-received', '返回此页后收到消息'],
+  ['sw-received', '手机已收到'], ['notification-resolved', '已请求系统显示通知'], ['page-received', '应用已收到消息'],
 ] as const;
 type Report = Awaited<ReturnType<typeof collectReproductionReport>>;
 // 已安排的任务过了这个窗口早就跑完了，再点取消云端只会回「不存在」，本机却被标成已取消。

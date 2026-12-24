@@ -139,7 +139,7 @@ export default function NavigationSlotPicker({ slot, characters, loadWorlds, res
     if (isWorld) return worlds.map(world => ({ id: world.id, name: world.name, detail: '进入此家园世界', icon: 'WorldHome', onChoose: () => onSelect({ appId, roomTab, worldId: world.id, targetName: world.name }) }));
     if (isResource) return (resources[appId] || []).map(item => ({ id: item.id, name: item.name, icon: appIcon, detail: `打开${modeName || appName}中的此项内容`, onChoose: () => onSelect({ ...destination(), resourceId: item.id, targetName: item.name }) }));
     return characters.map(character => ({ id: character.id, name: character.name, avatar: character.avatar || undefined,
-      detail: appId === AppID.Chat ? '进入与 ta 的聊天' : `打开 ta 的${modeName || appName}`,
+      detail: appId === AppID.Chat ? '进入与 TA 的聊天' : `打开 TA 的${modeName || appName}`,
       onChoose: () => onSelect({ appId, roomTab, ...(entryId ? { entryId } : {}), characterId: character.id, targetName: character.name }) }));
   }, [appId, roomTab, entryId, characters, worlds, resources, onSelect]);
   const searchKeys = useMemo(() => options.map(option => normalizeSearchText(`${option.name} ${option.detail} ${option.id} ${option.aliases || ''}`)), [options]);

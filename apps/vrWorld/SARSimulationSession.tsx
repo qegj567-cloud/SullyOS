@@ -322,7 +322,7 @@ export const SARSimulationSession: React.FC<{
                 </>:replyAction.mode==='regenerate'?<>
                     <p>重新生成这一幕的回复与旁白，会覆盖当前的回复内容。后续已有剧情保留。</p>
                     <div><button type="button" disabled={sending} onClick={()=>setReplyAction(null)}>取消</button><button type="button" disabled={sending||!char} onClick={()=>void send(replyAction.message.id)}>确认重新生成</button></div>
-                </>:<><p>删除这一幕的回复与旁白，保留你的输入。之后点击「生成」可重试这一幕，后续已有剧情保留。</p><button type="button" className="sars-reply-submit" disabled={sending} onClick={()=>void saveReply(true)}>确认删除回复</button></>}
+                </>:<><p>删除这一幕的回复与旁白，保留你的输入。之后点击「生成这一幕」可重新生成，后续已有剧情保留。</p><button type="button" className="sars-reply-submit" disabled={sending} onClick={()=>void saveReply(true)}>确认删除回复</button></>}
                 {error&&<p role="alert" className="sars-error">{error}</p>}
             </section></div>}
             {archiveConfirm&&<div className="sars-confirm" role="alertdialog" aria-modal="true" aria-label="确认提前封存"><section><button type="button" className="sars-confirm-close" aria-label="取消封存" onClick={()=>setArchiveConfirm(false)}><X size={18}/></button><h2>把故事收在这里？</h2><p>已完成 {run.interactionsUsed} 次互动。原文会完整保留，封存后当前无法直接续写。</p><div><button type="button" onClick={()=>setArchiveConfirm(false)}>继续演绎</button><button type="button" onClick={()=>{archive();setPage('story');}}>确认封存</button></div></section></div>}

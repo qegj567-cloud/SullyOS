@@ -371,7 +371,7 @@ export const marketCatchSnapshot = (state: FishingMarketState, c: FishingCatch):
 });
 const requireCatch = (state: FishingMarketState, actor: MarketActor, id: string, now = Date.now()) => {
     const c = availableCatches(state, actor.id, now).find(c => c.id === id);
-    if (!c) throw new Error('该藏品未持有、正在孵化或已挂板'); return c;
+    if (!c) throw new Error('未持有该藏品，或该藏品正在孵化、已挂板'); return c;
 };
 const capacity = (state: FishingMarketState, actorId: string) => {
     if (state.listings.filter(p => p.status === 'open' && p.sellerId === actorId).length + state.requests.filter(p => p.status === 'open' && p.authorId === actorId).length >= 12)

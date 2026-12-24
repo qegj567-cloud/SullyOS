@@ -284,7 +284,7 @@ export function ChristmasCamera({user, characters, onClose, onEdit, paused, back
                         <div className="k-photo-grid">{[...CHRISTMAS_COSTUMES, {id:null,name:'日常装扮'}].map(c => <button key={c.id || 'none'}
                             aria-pressed={current.costume===c.id} onClick={() => edit(current.id,{costume:c.id})}>{c.name}</button>)}</div>
                         {onEdit && (currentCharacter || selected === 'user') && <button className="k-photo-edit" onClick={() => onEdit(currentCharacter)}>
-                            {current.avatar ? '当前以雪人代替，前往设置' : '编辑'}{selected === 'user'?'我的':current.name+'的'}彼方形象</button>}
+                            {current.avatar ? '当前以雪人代替 · 设置' : '编辑'}{selected === 'user'?'我的':current.name+'的'}彼方形象</button>}
                         <p>换装只用在这张照片里。</p>
                     </> : <p>点一下想换装的小人。</p>}
                 </div>

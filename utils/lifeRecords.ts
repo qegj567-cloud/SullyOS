@@ -806,7 +806,7 @@ export const executeLifeDirectives = async (
             await replyStep(async () => (replyRun?.saveMessage ?? DB.saveMessage)({
                 ...stamp,
                 charId: char.id, role: 'system', type: 'text',
-                content: `[系统: ${char.name}尝试记录「${summary}」，但${reason}，本次未能记录]`,
+                content: `[系统: ${char.name}尝试为你记录「${summary}」，但${reason}，本次未能记录]`,
                 metadata: withInherited({ lifeRecordSkipped: true }),
             }));
         } catch (e) {

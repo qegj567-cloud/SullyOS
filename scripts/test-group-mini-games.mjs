@@ -143,7 +143,7 @@ try {
     await radios.first().waitFor();
     assert(!(await page.getByRole('dialog').innerText()).includes(hiddenReason));
     await returnToMenu();
-    await button('接着玩').click();
+    await button('继续游戏').click();
     await radios.first().waitFor();
     await returnToMenu(); await button('退出本局').click();
     assert.equal((await chatMessages()).length, 0);

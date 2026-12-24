@@ -730,7 +730,7 @@ describe('截图', () => {
 
         // 别人、没登记过的标识：404；参数不合规：400
         expect((await update(f, { authorId: '111111', screenshotUrls })).res.status).toBe(404);
-        expect((await update(f, { appId: 'none.app', screenshotUrls })).value.error).toBe('未找到该作者登记的此 App');
+        expect((await update(f, { appId: 'none.app', screenshotUrls })).value.error).toBe('该作者名下未登记此 App');
         for (const body of [{ screenshotUrls: [] }, { screenshotUrls, authorId: 'x' }, { screenshotUrls, appId: 'Demo App' }]) {
             expect((await update(f, body)).res.status, JSON.stringify(body)).toBe(400);
         }

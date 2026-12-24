@@ -514,7 +514,7 @@ const VRWorldApp: React.FC = () => {
         try {
             const novel = await DB.getVRNovel(novelId);
             if (generation !== readerLoadGeneration.current) return;
-            if (!novel) { addToast?.('该书籍已不存在，请刷新书库', 'info'); return; }
+            if (!novel) { addToast?.('该书已不存在，请刷新书库', 'info'); return; }
             if (segIdx === undefined) setReaderNovel(novel);
             else setReaderJump({ novel, seg: segIdx });
         } catch {
@@ -3411,7 +3411,7 @@ const UploadModal: React.FC<{
                         <p className="text-xs text-indigo-200/70 mt-1.5 leading-snug line-clamp-2">{fileInfo.preview}…</p>
                         {!busy && fileInfo.kind === 'text' && (
                             <div className="flex items-center gap-1.5 mt-2">
-                                <span className="text-xs text-indigo-300/80 shrink-0">更换编码</span>
+                                <span className="text-xs text-indigo-300/80 shrink-0">乱码？更换编码</span>
                                 <select value={chosenEncoding} onChange={e => redecode(e.target.value)}
                                     className="flex-1 text-xs bg-[#1b2236] text-indigo-100 [color-scheme:dark] border border-indigo-300/25 rounded px-1.5 py-1 outline-none">
                                     <option value="auto" className="bg-[#1b2236] text-indigo-100">自动识别</option>

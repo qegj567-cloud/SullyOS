@@ -577,7 +577,7 @@ describe('主动消息 2.0 配置入口', () => {
     expect(host.querySelector('input[placeholder="https://amsg.你的账号.workers.dev"]')).not.toBeNull();
     expect(host.querySelector('button[aria-label="仅在 Worker 配置了 AMSG_SERVER_TOKEN 时需要填写"]')).toBeNull();
     expect(Array.from(host.querySelectorAll('button')).some((item) => item.textContent === '随机')).toBe(false);
-    expect(host.textContent).toContain('共享密钥 · 已填写');
+    expect(host.textContent).toContain('共享密钥 · 已填');
     await expand('共享密钥');
     expect(readApiSecret(host.querySelector<HTMLInputElement>('button[aria-label="仅在 Worker 配置了 AMSG_SERVER_TOKEN 时需要填写"]')!)).toBe('deployed-token');
     expect(Array.from(host.querySelectorAll('button')).some((item) => item.textContent === '随机')).toBe(true);

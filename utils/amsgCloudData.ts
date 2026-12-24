@@ -152,6 +152,6 @@ export function describeCloudOperation(operation: CloudCleanupOperation) {
   const failed = operation.counts.reduce((sum, row) => sum + row.failed, 0);
   const complete = operation.status === 'completed' && remaining === 0 && failed === 0 && operation.errors.length === 0;
   const label = complete ? '清理完成' : operation.status === 'pending' ? '等待云端处理'
-    : operation.status === 'running' ? '云端清理中' : '尚未清理完成';
+    : operation.status === 'running' ? '云端清理中' : '未能全部清理';
   return { complete, label, deleted, remaining, failed };
 }

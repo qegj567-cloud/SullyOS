@@ -183,6 +183,9 @@ type ParsedPackage = {
 
 export type Live2DImportProgress = (stage: string) => void;
 
+/** 播放时发现本机没有模型包，或包里缺 model3.json、.moc3、贴图：重新加载没用，要重新导入。通话舞台据此显示导入入口。 */
+export class Live2DStoredModelIncompleteError extends Error {}
+
 const normalizePath = (value: string): string => {
   // ZIP tools on macOS/iOS may store decomposed Unicode while model3.json uses
   // composed characters. They are the same visible filename, so compare in NFC.
@@ -603,7 +606,7 @@ export const extractStreamingLive2DRuntimeArchive = async (
   try {
     const normalizedModelPath = normalizePath(modelPath);
     const modelEntry = opened.entries.find(entry => normalizePath(entry.filename) === normalizedModelPath);
-    if (!modelEntry) throw new Error('模型包内未找到 model3.json，请重新导入。');
+    if (!modelEntry) throw new Live2DStoredModelIncompleteError('模型包内未找到 model3.json，请重新导入。');
     const modelBlob = await extractStreamingZipEntry(modelEntry);
     let settings: Model3Json;
     try {
@@ -1158,7 +1161,7 @@ export const saveLive2DModelFromZip = async (
 /** Restores the stored package into browser Files with the original relative paths. */
 export const loadLive2DModelFiles = async (config: Live2DAvatarConfig): Promise<File[]> => {
   const packageBlob = await DB.getBlobAsset(config.assetId);
-  if (!packageBlob) throw new Error('Live2D 模型文件已丢失，请重新导入。');
+  if (!packageBlob) throw new Live2DStoredModelIncompleteError('Live2D 模型文件已丢失，请重新导入。');
   const opened = await openStreamingLive2DZip(packageBlob);
   try {
     const files: File[] = [];
@@ -1372,7 +1375,7 @@ const getLive2DRuntimePackage = async (
         source = config.runtimePackageEncoding === 'zip-v1' ? 'source-zip' : 'legacy-zip';
       }
     }
-    if (!packageBlob) throw new Error('Live2D 模型文件已丢失，请重新导入。');
+    if (!packageBlob) throw new Live2DStoredModelIncompleteError('Live2D 模型文件已丢失，请重新导入。');
     const unpackStartedAt = nowMs();
     const optimized = await extractStreamingLive2DRuntimeArchive(
       packageBlob,
@@ -1498,7 +1501,7 @@ export const prewarmLive2DModelSource = async (
   const { runtimePackage } = packageResult;
   const manifestStartedAt = nowMs();
   const settingsBlob = runtimePackage.entries.get(config.modelPath);
-  if (!settingsBlob) throw new Error('模型包内未找到 model3.json，请重新导入。');
+  if (!settingsBlob) throw new Live2DStoredModelIncompleteError('模型包内未找到 model3.json，请重新导入。');
   const settings = JSON.parse(await settingsBlob.text()) as Model3Json & Record<string, any>;
   const textureRefs = settings.FileReferences?.Textures || [];
   const manifestMs = nowMs() - manifestStartedAt;
@@ -1506,7 +1509,7 @@ export const prewarmLive2DModelSource = async (
   await Promise.all(textureRefs.map((reference: string) => {
     const path = resolveModelReference(config.modelPath, reference);
     const blob = runtimePackage.entries.get(path);
-    if (!blob) throw new Error(`模型包缺少 ${reference}`);
+    if (!blob) throw new Live2DStoredModelIncompleteError(`模型包缺少 ${reference}，请重新导入完整的模型。`);
     return getRuntimeTextureUrl(runtimePackage, path, blob);
   }));
   const textureMs = nowMs() - textureStartedAt;
@@ -1572,7 +1575,7 @@ export const loadLive2DModelSource = async (
   const entries = runtimePackage.entries;
   const manifestStartedAt = nowMs();
   const settingsBlob = entries.get(config.modelPath);
-  if (!settingsBlob) throw new Error('模型包内未找到 model3.json，请重新导入。');
+  if (!settingsBlob) throw new Live2DStoredModelIncompleteError('模型包内未找到 model3.json，请重新导入。');
   const settings = JSON.parse(await settingsBlob.text()) as Model3Json & Record<string, any>;
   const refs = settings.FileReferences;
   if (!refs) throw new Error('model3.json 缺少 FileReferences。');
@@ -1630,7 +1633,7 @@ export const loadLive2DModelSource = async (
   const resolveBlob = (reference: string): { path: string; blob: Blob } => {
     const path = resolveModelReference(config.modelPath, reference);
     const blob = entries.get(path);
-    if (!blob) throw new Error(`模型包缺少 ${reference}`);
+    if (!blob) throw new Live2DStoredModelIncompleteError(`模型包缺少 ${reference}，请重新导入完整的模型。`);
     return { path, blob };
   };
   const toObjectUrl = (reference?: string): string | undefined => {

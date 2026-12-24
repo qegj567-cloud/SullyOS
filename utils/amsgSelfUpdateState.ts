@@ -49,15 +49,16 @@ export const findCfTokenRejection = (text: string): string | null =>
   /\d+: invalid (access|api) token/i.exec(text)?.[0] ?? null;
 
 export const cfTokenRejectedMessage = (detail: string, hasAccountId: boolean): string =>
-  `Cloudflare 未通过 CF_API_TOKEN 验证（${detail}），该 Token 可能已过期或被删除。` +
+  `CF_API_TOKEN 未通过 Cloudflare 验证（${detail}），该 Token 可能已过期或被删除。` +
   '请在 Cloudflare 新建 API Token（仅授予 Workers Scripts 的 Read 和 Edit 权限），并替换 Worker 中的 CF_API_TOKEN。' +
   (hasAccountId ? '' : '如使用以 cfat_ 开头的账号令牌，请更换为普通 API Token，或为 Worker 添加 CF_ACCOUNT_ID。');
 
 /** token 失效的 Worker 更新不了，会一直报旧提示，所以界面这边按原话再换一次。 */
 export const explainCfTokenRejection = (message: string): string => {
   const rejected = findCfTokenRejection(message);
-  // 「Cloudflare 不认」是旧版 Worker 的说法，尚未更新的 Worker 仍会返回
-  if (!rejected || /^Cloudflare (?:未通过|不认)/.test(message)) return message;
+  // 已经是说明 Token 被拒的那段就原样返回。各版 Worker 的措辞不同（「Cloudflare 不认这枚…」「Cloudflare 未通过…」），
+  // 共同点是第一句就点名 CF_API_TOKEN，按它认
+  if (!rejected || /^[^，。]*CF_API_TOKEN/.test(message)) return message;
   return cfTokenRejectedMessage(rejected, message.includes('CF_ACCOUNT_ID 指定'));
 };
 

@@ -323,7 +323,7 @@ ${opts.nameHint ? `用户提示品名：${opts.nameHint}\n` : ''}${opts.barcodeH
         imageUrls: [opts.imageUrl],
     });
     const parsed = extractLooseJson<Record<string, any>>(raw);
-    if (!parsed) throw new Error('未能识别包装营养成分表，请靠近营养表重新拍摄，或拍摄餐食进行估算');
+    if (!parsed) throw new Error('未能识别包装营养成分表，请靠近营养表重新拍摄，或返回后使用「拍餐食」进行估算');
 
     const rawMetrics = (parsed.metrics && typeof parsed.metrics === 'object') ? { ...parsed.metrics } : {};
     const kcalDirect = Number(parsed.energyKcal ?? rawMetrics.kcal);

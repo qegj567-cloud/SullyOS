@@ -30,7 +30,7 @@ try{
     await offer('aiven','A1-02');await button('与艾文交谈').click();await idle();assert.equal((await state()).scene,'A1-02');await button('继续对话').click();await idle();await shot('04-aiven-topic');
     await reveal();await button('那我不说了').click();await idle();await button('继续对话').click();
     await button('卖鱼').waitFor();await button('离开').click();await page.locator('.srf-dialog').waitFor({state:'detached'});
-    await button('打开仓库').click();await button('知道了').click();
+    await button('打开仓库').click();await button('知道了，开始玩').click();
     await button('打开收集图鉴').click();await button('名册').click();await button('回忆 1').click();
     await button('回顾彼方也太方便了吧').waitFor();await shot('05-root-roster');
     const before=await page.evaluate(async()=>(await import('/utils/vrWorld/fishingMarket.ts')).readFishingMarketState());

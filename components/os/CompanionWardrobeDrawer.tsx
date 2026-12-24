@@ -241,7 +241,7 @@ const CompanionWardrobeDrawer: React.FC<CompanionWardrobeDrawerProps> = ({
           {((staticMode && staticOutfits.length === 0) || (!staticMode && modelOutfits.length === 0 && wardrobeActions.length === 0)) && (
             <div className="companion-wardrobe-empty">
               <TShirt weight="duotone" />
-              <strong>{staticSource === 'date' ? '暂无见面衣服' : staticMode ? '单张图片没有额外衣服' : '暂无服装动作'}</strong>
+              <strong>{staticSource === 'date' ? '暂无见面衣服' : staticMode ? '单张图片没有额外衣服' : '暂无已标记的服装动作'}</strong>
               <span>{staticSource === 'date' ? '请前往见面模式添加默认立绘或新皮肤，每套衣服可以准备五种基础表情。' : staticMode ? '你可以继续使用当前图片，或进入场景与构图调整桌面。' : '请前往动作库预览模型按键，将换装动作加入衣橱。'}</span>
             </div>
           )}

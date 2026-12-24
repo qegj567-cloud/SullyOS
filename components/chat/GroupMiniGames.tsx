@@ -273,7 +273,7 @@ function GameTable({ group, characters, user, apiConfig, onPublish, onClose }: P
         if (!round || confirming.current || controller.current) return;
         confirming.current = true;
         const confirmed = await requestConfirm({
-            title: '现在揭晓谜底？', message: '揭晓后无法继续猜测此画。', confirmText: '揭晓谜底', cancelText: '继续猜', variant: 'info',
+            title: '现在揭晓谜底？', message: '揭晓后无法继续猜测。', confirmText: '揭晓谜底', cancelText: '继续猜', variant: 'info',
         });
         confirming.current = false;
         if (confirmed) run(round.kind, 'reveal', signal => revealGameRound(round, model, signal), keepRound);
@@ -345,7 +345,7 @@ function GameTable({ group, characters, user, apiConfig, onPublish, onClose }: P
                                     <li key={index}><b>{players.find(m => m.id === g.memberId)?.name}</b> 猜「{g.text}」</li>)}</ul>}
                             </>}
                             <form className="gg-form" onSubmit={e => { e.preventDefault(); submit(); }}>
-                                {round.kind === 'avoid' ? <fieldset disabled={!!busy}><legend>选择一个你认为其他人不会选的选项</legend>
+                                {round.kind === 'avoid' ? <fieldset disabled={!!busy}><legend>请选出你认为其他人不会选的一项</legend>
                                     {round.options.map((option, i) => <label className="gg-option" key={option}>
                                         <input type="radio" name="group-game-choice" checked={choice === option} onChange={() => setAnswer(option)} />
                                         <span className="gg-letter" aria-hidden="true">{String.fromCharCode(65 + i)}</span>

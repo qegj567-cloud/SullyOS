@@ -69,7 +69,7 @@ try {
     await sidebar.getByRole('tab', { name: '后台管理', exact: true }).click();
     await subnav.getByRole('tab', { name: '后台连接', exact: true }).click();
   };
-  const startGuide = config.getByRole('button', { name: /第一次用/ });
+  const startGuide = config.getByRole('button', { name: /^首次使用/ });
   // 首次部署先答网络环境和账号两问，再过建 Token 教程，才到粘贴 Token 那一屏。
   const walkToTokenStep = async () => {
     await config.getByRole('radio', { name: '否', exact: true }).click();
@@ -347,7 +347,7 @@ try {
   await category.selectOption('friends');
   assert.equal(await pageNumber.inputValue(), '0');
   await search.fill('角色 ３００');
-  await config.getByText('没有符合条件的角色。', { exact: true }).waitFor();
+  await config.getByText('未找到匹配的角色', { exact: true }).waitFor();
   await category.selectOption('__ungrouped__');
   assert.equal(await config.locator('[data-amsg-character-row]').count(), 1);
   await config.getByRole('button', { name: '配置 角色 300 的主动消息', exact: true }).waitFor();
