@@ -1,13 +1,25 @@
+const READ_CHUNK_BYTES = 8 * 1024 * 1024;
+
 /**
  * 用户从系统选来的文件存库前读成自己的一份，大小以读到的字节数为准。
  * 安卓模拟器实测（Chrome、WebView 158）：来源晚一步才给出大小时 File.size 是 0，直接入库会存成空文件；来源不提供大小时，
- * 用流读会提前结束且不报错，存下截断的文件，arrayBuffer 则明确报错。所以这里用 arrayBuffer，一次一份。
+ * 用流读会提前结束且不报错，存下截断的文件，arrayBuffer 则明确报错。所以用 arrayBuffer：知道大小时逐段读并核对总数，
+ * 模型和音频不必整份放进脚本内存；大小是 0 时不知道有多长，只能整份读。
  * 库里已有的 Blob 不经过这里，导出仍用流读：逐块写进归档，不必整份读进内存；曾有大小记为 0、用流能读出完整内容的旧附件，成因没有复现，保持能读出的做法。
  */
 export async function ownBlobBytes(blob: Blob): Promise<Blob> {
     if (!(typeof File !== 'undefined' && blob instanceof File)) return blob;
-    try { return new Blob([await blob.arrayBuffer()], { type: blob.type }); }
-    catch (cause) {
+    try {
+        const { size, type } = blob;
+        if (!size) return new Blob([await blob.arrayBuffer()], { type });
+        const parts: Blob[] = [];
+        for (let start = 0; start < size; start += READ_CHUNK_BYTES) {
+            parts.push(new Blob([await blob.slice(start, start + READ_CHUNK_BYTES).arrayBuffer()]));
+        }
+        const whole = new Blob(parts, { type });
+        if (whole.size !== size) throw new Error(`读到 ${whole.size} 字节，文件大小是 ${size} 字节`);
+        return whole;
+    } catch (cause) {
         // 内存或空间不足不是文件的问题，原样抛出
         const { name, message } = cause as { name?: string; message?: string };
         if (name === 'RangeError' || name === 'QuotaExceededError' || /memory|allocation/i.test(message ?? '')) throw cause;

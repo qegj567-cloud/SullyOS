@@ -987,10 +987,26 @@ const PendingPicture: React.FC<{ blob: Blob; onOpen: () => void }> = ({ blob, on
   return <button type="button" aria-label="查看大图" onClick={onOpen} className="h-9 w-9 shrink-0 cursor-zoom-in overflow-hidden rounded-lg bg-slate-200"><img src={url || undefined} alt="" className="h-full w-full object-cover" /></button>;
 };
 
+/** 旧记录里的大小可能是 0，显示时改读文件本身的大小，不改聊天记录。 */
+const useAttachmentSize = ({ assetId, size }: Pick<CollaborationAttachment, 'assetId' | 'size'>): number => {
+  const [actual, setActual] = useState(size);
+  useEffect(() => {
+    setActual(size);
+    if (size) return;
+    let live = true;
+    CollaborationStore.getAsset(assetId)
+      .then(blob => { if (live && blob) setActual(blob.size); })
+      .catch(error => console.warn('[协同工作] 附件大小读取失败', error));
+    return () => { live = false; };
+  }, [assetId, size]);
+  return actual;
+};
+
 const AttachmentButton: React.FC<{
   attachment: CollaborationAttachment;
   onOpen: () => void;
 }> = ({ attachment, onOpen }) => {
+  const size = useAttachmentSize(attachment);
   const isImage = /^image\//i.test(attachment.mimeType);
   const isPdf = attachment.format === 'pdf' || /pdf/i.test(attachment.mimeType);
   return (
@@ -1000,7 +1016,7 @@ const AttachmentButton: React.FC<{
     </span>
     <span className="min-w-0 flex-1">
       <span className="block truncate text-xs font-semibold">{attachment.name}</span>
-      <span className="mt-0.5 block text-[11px] text-slate-500">{attachment.kind === 'installable' ? `${attachment.installableKind ? COLLABORATION_MAKER_MAP[attachment.installableKind].label : '可安装作品'} · 点击预览` : `${isImage ? '参考图 · ' : ''}${readableSize(attachment.size)}${attachment.pageCount ? ` · ${attachment.pageCount} 页` : ''}`}</span>
+      <span className="mt-0.5 block text-[11px] text-slate-500">{attachment.kind === 'installable' ? `${attachment.installableKind ? COLLABORATION_MAKER_MAP[attachment.installableKind].label : '可安装作品'} · 点击预览` : `${isImage ? '参考图 · ' : ''}${readableSize(size)}${attachment.pageCount ? ` · ${attachment.pageCount} 页` : ''}`}</span>
     </span>
     {attachment.kind === 'installable' || isPicture(attachment) ? <Eye size={17} className="shrink-0 text-slate-400" /> : <DownloadSimple size={17} className="shrink-0 text-slate-400" />}
   </button>
@@ -1444,6 +1460,7 @@ const CollaborationLibraryRow: React.FC<{
   onOpen: () => void;
   onLongPress: () => void;
 }> = ({ file, onOpen, onLongPress }) => {
+  const size = useAttachmentSize(file);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressedRef = useRef(false);
   const clearTimer = () => {
@@ -1482,7 +1499,7 @@ const CollaborationLibraryRow: React.FC<{
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[13px] font-semibold text-slate-700">{file.name}</span>
-        <span className="mt-1 block truncate text-[11px] text-slate-500">{file.kind === 'installable' && file.installableKind ? COLLABORATION_MAKER_MAP[file.installableKind]?.label || '可安装作品' : file.sessionTitle} · {collaborationFileSize(file.size)} · {new Date(file.createdAt).toLocaleDateString()}</span>
+        <span className="mt-1 block truncate text-[11px] text-slate-500">{file.kind === 'installable' && file.installableKind ? COLLABORATION_MAKER_MAP[file.installableKind]?.label || '可安装作品' : file.sessionTitle} · {collaborationFileSize(size)} · {new Date(file.createdAt).toLocaleDateString()}</span>
       </span>
       {file.kind === 'installable' || isPicture(file) ? <Eye size={18} className="shrink-0 text-slate-300" /> : <DownloadSimple size={18} className="shrink-0 text-slate-300" />}
     </button>

@@ -58,12 +58,28 @@ it('用户选来的文件存库前读成自己的一份，读不出时说明原�
     expect(await ownBlobBytes(generated)).toBe(generated);
 
     const cause = new DOMException('gone', 'NotReadableError');
-    const lost = Object.assign(cutShort(new File([content], '丢失.docx')), { arrayBuffer: async () => { throw cause; } });
+    const unreadable = (error: unknown) => Object.assign(new File([content], '丢失.docx'), { slice: () => ({ arrayBuffer: async () => { throw error; } }) });
+    const lost = unreadable(cause);
     await expect(CollaborationStore.saveAsset({ id: 'lost', blob: lost, createdAt: 1 })).rejects.toMatchObject({ message: '文件内容无法读取，请重新选择文件', cause });
     expect(await CollaborationStore.getAsset('lost')).toBeNull();
     // 内存不足不是文件的问题，不能让用户去重新选文件。
     const memory = new RangeError('Array buffer allocation failed');
-    await expect(ownBlobBytes(Object.assign(new File([content], '大.zip'), { arrayBuffer: async () => { throw memory; } }))).rejects.toBe(memory);
+    await expect(ownBlobBytes(unreadable(memory))).rejects.toBe(memory);
+    // 读到的比大小少：不存截断的文件。
+    const short = Object.assign(new File([content], '截断.docx'), { slice: () => new Blob(['少']) });
+    await expect(ownBlobBytes(short)).rejects.toThrow('文件内容无法读取，请重新选择文件');
+});
+
+it('知道大小的文件逐段读，不把整份放进脚本内存', async () => {
+    const megabyte = 1024 * 1024, data = new Uint8Array(20 * megabyte + 7).map((_, index) => index % 251);
+    const file = new File([data], '模型.vrm', { type: 'model/gltf-binary' }), whole = vi.fn(), pieces: number[] = [];
+    const slice = file.slice.bind(file);
+    Object.assign(file, { arrayBuffer: whole, slice: (start: number, end: number) => { const part = slice(start, end); pieces.push(part.size); return part; } });
+    const owned = await ownBlobBytes(file);
+    expect(whole).not.toHaveBeenCalled();
+    expect(Math.max(...pieces)).toBeLessThanOrEqual(8 * megabyte);
+    expect([owned.size, owned.type]).toEqual([data.length, 'model/gltf-binary']);
+    expect(Buffer.from(await owned.arrayBuffer()).equals(Buffer.from(data))).toBe(true);
 });
 
 it('选入文件时读到 0 字节按读取失败处理；恢复和导出 0 字节的旧附件照常', async () => {
@@ -89,7 +105,7 @@ it('协同附件存库、提取正文和处理图片都用读好的那一份，�
     const huge = new Uint8Array(30 * 1024 * 1024 + 1), late = Object.defineProperty(new File([huge], '大.pdf'), 'size', { value: 0 });
     await expect(readCollaborationSource(late)).rejects.toThrow('文件超过 30 MB，无法读取');
     const read = vi.fn();
-    await expect(readCollaborationSource(Object.assign(new File([huge], '大.pdf'), { arrayBuffer: read }))).rejects.toThrow('文件超过 30 MB，无法读取');
+    await expect(readCollaborationSource(Object.assign(new File([huge], '大.pdf'), { arrayBuffer: read, slice: read }))).rejects.toThrow('文件超过 30 MB，无法读取');
     expect(read).not.toHaveBeenCalled(); // 选来时就知道超过上限的不读
 });
 

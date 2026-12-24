@@ -42,7 +42,7 @@ describe('本地曲库', () => {
     it('读不出的文件跳过并说明，后面的照常导入', async () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         const cause = new DOMException('gone', 'NotReadableError');
-        const lost = Object.assign(new File(['x'], '丢失.mp3', { type: 'audio/mpeg' }), { arrayBuffer: async () => { throw cause; } });
+        const lost = Object.assign(new File(['x'], '丢失.mp3', { type: 'audio/mpeg' }), { slice: () => ({ arrayBuffer: async () => { throw cause; } }) });
         const { imported, failed } = await importLocalTracks([lost, new File([], '空的.mp3', { type: 'audio/mpeg' }), new File(['ok'], '后一首.mp3', { type: 'audio/mpeg' })]);
         expect(imported.map(track => track.name)).toEqual(['后一首']);
         expect(failed).toEqual([{ name: '丢失.mp3', reason: '文件内容无法读取，请重新选择文件' }, { name: '空的.mp3', reason: '文件内容为空或无法读取，请重新选择文件' }]);
