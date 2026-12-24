@@ -3,6 +3,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import Settings from '../apps/Settings';
+import type { BackupRestorePlan } from './backupRestorePlan';
 
 const context = vi.hoisted(() => ({
     isDataLoaded: true, // 设置页要等数据读完才渲染
@@ -80,7 +81,37 @@ it('offers independent migration explicitly while the original import button kee
     expect(normal.type).toBe('file');
     Object.defineProperty(normal, 'files', { value: [file], configurable: true });
     await act(async () => normal.dispatchEvent(new Event('change', { bubbles: true })));
-    expect(context.importSystem).toHaveBeenCalledTimes(1);
-    await clickButton('确认覆盖');
     expect(context.importSystem).toHaveBeenLastCalledWith(file, expect.objectContaining({ asNewUsers: false }));
+});
+
+it('lists exactly which users a backup touches before restoring it', async () => {
+    await act(async () => root.render(createElement(Settings)));
+    const section = Array.from(host.querySelectorAll('section')).find(node => node.querySelector('h2')?.textContent === '备份与恢复')!;
+    await act(async () => section.querySelector('button')!.click());
+    const normal = host.querySelector('input[aria-label="迁入独立用户备份"]')!.previousElementSibling?.previousElementSibling as HTMLInputElement;
+    const ask = async (plan: BackupRestorePlan, answer: string) => {
+        let confirmed: unknown;
+        context.importSystem.mockImplementation(async (_file, options) => { confirmed = await options.confirmRestore(plan); });
+        Object.defineProperty(normal, 'files', { value: [new File(['zip'], 'users.zip')], configurable: true });
+        await act(async () => normal.dispatchEvent(new Event('change', { bubbles: true })));
+        const text = host.querySelector('[role="dialog"],[role="alertdialog"]')?.textContent ?? host.textContent!;
+        await clickButton(answer);
+        return { text, confirmed };
+    };
+    const covering = await ask({ kind: 'spaces', overwrite: ['甲'], create: ['乙'], sharedSettings: true }, '确认覆盖');
+    expect(covering.confirmed).toBe(true);
+    expect(covering.text).toContain('将覆盖的用户：甲');
+    expect(covering.text).toContain('将新建的用户：乙');
+    expect(covering.text).toContain('各用户共用的设置会替换');
+    expect(covering.text).not.toContain('当前用户');
+
+    const creating = await ask({ kind: 'spaces', overwrite: [], create: ['乙', '丙'], sharedSettings: false, leaves: { current: '甲', next: '乙' } }, '取消');
+    expect(creating.confirmed).toBe(false);
+    expect(creating.text).not.toContain('将覆盖的用户');
+    expect(creating.text).toContain('备份不包含当前用户「甲」，当前用户的数据不受影响。恢复完成后将切换到「乙」');
+
+    const media = await ask({ kind: 'media', fill: ['甲'], skip: ['丁'] }, '确认导入');
+    expect(media.text).toContain('将补充图片的用户：甲');
+    expect(media.text).toContain('不在本机、将跳过的用户：丁');
+    expect(media.text).toContain('不新建用户');
 });

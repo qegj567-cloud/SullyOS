@@ -67,6 +67,7 @@ import { isBlobRef, getBlobForRef, restoreBlobRef, migrateDataUrlToRef, migrateA
 import { resolveBlobRefsInRequestBody } from '../utils/apiBlobRefs';
 import { applyLocalImagePatches, imagePatch, isImagePatchStore, localImagePatches } from '../utils/backupImagePatch';
 import { indexSizeMatches } from '../utils/blobBytes';
+import { planSpaceRestore, spaceAfterRestore, type BackupRestorePlan } from '../utils/backupRestorePlan';
 import { createRestoreImageCache, collectBlobRefs, writeBlobsToZip, readBlobsIndex, restoreBlobsFromZip, restoreAssetFilesInPlace } from '../utils/backupBlobs';
 import { missingBackupAssetsSummary, writeMissingBackupAssets, type BackupExportOptions, type BackupMissingAsset } from '../utils/backupMissingAssets';
 import { resolveBackupInclude } from '../utils/backupPreferences';
@@ -429,6 +430,8 @@ export type DeleteCharacterResult = { status: 'deleted'; cloudPending?: boolean;
 export interface ImportSystemOptions {
   /** 从其他网址/App 迁入：自动建立独立用户，保留经历并重新分配身份编号。 */
   asNewUsers?: boolean;
+  /** 读出包的格式后、写库前确认一次，说明会覆盖谁、新建谁。迁入为独立用户不经过它。 */
+  confirmRestore?: (plan: BackupRestorePlan) => boolean | Promise<boolean>;
   /**
    * 备份里带着 Worker 后端连接（地址 + 共享密钥 + 主密钥 + 用户 id）时问一句要不要连上。
    *
@@ -5827,6 +5830,11 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           },
       };
 
+      const confirmRestore = async (plan: BackupRestorePlan) => {
+          if (importOptions.asNewUsers || !importOptions.confirmRestore) return;
+          if (!await importOptions.confirmRestore(plan)) throw new BackupImportCancelledError();
+      };
+
       const countZipAssetFiles = (zip: BackupZipReader) => (
           Object.values(zip.files).filter(file => !file.dir && file.name.startsWith('assets/')).length
       );
@@ -5839,6 +5847,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
           if (typeof fileOrJson === 'string') {
               data = JSON.parse(fileOrJson);
+              await confirmRestore({ kind: 'current' });
           } else {
               // 按文件头判断格式，不看文件名：云端下载落盘的临时文件名不带 .zip。
               if (await detectBackupFileKind(fileOrJson) === 'json') {
@@ -5848,6 +5857,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   } catch (e) {
                       throw new Error("无效的文件格式，请上传 .zip 或 .json");
                   }
+                  await confirmRestore({ kind: 'current' });
               } else {
                   // 只读包尾的目录，条目用到才按字节范围读；动态加载，zip.js 不进主包。
                   const { openBackupZip } = await import('../utils/backupZipReader');
@@ -5855,6 +5865,9 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                   if (loadedZip.file('user-spaces.json')) {
                       const { importUserSpaces } = await import('../utils/userSpaceBackup');
                       const spaceManifest = JSON.parse(await loadedZip.file('user-spaces.json')!.async('string'));
+                      const plan = planSpaceRestore(spaceManifest);
+                      // 媒体包里的用户都不在本机时没有可确认的内容，由 importUserSpaces 说明原因。
+                      if (plan.kind !== 'media' || plan.fill.length) await confirmRestore(plan);
                       await enforceCanaryBackupGate(spaceManifest, { confirmCanaryRestore: importOptions.confirmCanaryRestore });
                       if (importOptions.confirmLegacyEmotionApi
                           && await spaceArchiveHasLegacyEmotionApi(spaceManifest, path => loadedZip.file(path)?.async('string') ?? Promise.resolve(null))
@@ -5863,13 +5876,17 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                           ? await importOptions.confirmBackendRestore(String(spaceManifest.backend.workerUrl).trim()) : false;
                       const imported = await importUserSpaces(loadedZip, allowBackend, { ...userSpaceWriteHooks, asNewUsers: importOptions.asNewUsers });
                       await localDocuments.flushLocalDocuments();
-                      if (importOptions.asNewUsers) selectUserSpace(imported[0].id);
+                      // 本页的数据库和本地设置绑定在打开时的用户上，切换只影响刷新后打开谁，下面的收尾仍写在原来的用户里。
+                      const next = importOptions.asNewUsers ? imported[0].id
+                          : spaceManifest.mode === 'media_only' ? SESSION_SPACE_ID : spaceAfterRestore(imported);
+                      if (next !== SESSION_SPACE_ID) selectUserSpace(next);
                       importMarker.clear();
                       setSysOperation({ status: 'idle', message: '', progress: 0 });
                       reportDamagedAssets();
                       window.location.reload();
                       return;
                   }
+                  await confirmRestore({ kind: 'current' });
                   totalAssetFiles = countZipAssetFiles(loadedZip);
                   // 旧格式三代都从这里进：v2/v3 的分片字段先是占位、写库用到时才读，v1 的 data.json 整个读入。
                   // 校验不过直接抛错——此时 importFullData 还没调，DB 一字未动。
