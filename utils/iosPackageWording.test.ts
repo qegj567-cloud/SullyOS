@@ -60,12 +60,18 @@ describe('App Store 构建不露出自定义 App', () => {
 
 describe('iOS 包不露出网易云', () => {
     it('组件库不列「TA 在听」，种类仍认得，已摆好的照常画', async () => {
-        const web = await import('./launcherWidgetKinds');
-        expect(web.BUILTIN_WIDGET_KINDS.charListening.inGallery).not.toBe(false);
+        const load = async () => {
+            const { launcherWidgetKinds } = await import('./launcherWidgetKinds');
+            const { isInWidgetGallery } = await import('./launcherWidgetGallery');
+            return { kinds: launcherWidgetKinds({}), isInWidgetGallery };
+        };
+        const web = await load();
+        expect(web.isInWidgetGallery(web.kinds.charListening)).toBe(true);
         build(TESTFLIGHT);
-        const ios = await import('./launcherWidgetKinds');
-        expect(ios.launcherWidgetKinds({}).charListening).toMatchObject({ name: 'TA 在听', inGallery: false });
-        expect(ios.BUILTIN_WIDGET_KINDS.music.inGallery).not.toBe(false);
+        const ios = await load();
+        expect(ios.kinds.charListening).toMatchObject({ name: 'TA 在听' });
+        expect(ios.isInWidgetGallery(ios.kinds.charListening)).toBe(false);
+        expect(ios.isInWidgetGallery(ios.kinds.music)).toBe(true);
     });
 
     it('自定义网络代理的说明里，音乐和它的地址输入框两句都按构建判断', () => {
