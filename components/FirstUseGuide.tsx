@@ -143,7 +143,7 @@ export default function FirstUseGuide({ blocked = false }: { blocked?: boolean }
     }, [step, activeApp, secondaryReady, sully?.memoryPalaceEnabled, sully?.autoArchiveEnabled, collapsed, demoOn]);
     if (step === null) return null;
     const ready = step === 0 ? hasGuideApi(apiConfig) : step === 1 ? demoSkipsVector || (hasGuideApi(memoryPalaceConfig.embedding) && secondaryReady) : step === 2 ? !!(sully?.memoryPalaceEnabled && sully.autoArchiveEnabled) : step === 4 ? activeApp === AppID.Chat && targetReady : step !== 3 && step !== 5;
-    return <aside aria-label="首次使用引导" className="relative z-[70] shrink-0 bg-white border-b border-slate-200 px-4 py-3 text-slate-700" style={{ maxHeight: '40%', overflowY: 'auto', paddingTop: 'max(12px, var(--safe-top, 0px))' }}>
+    return <aside aria-label="首次使用引导" className="relative z-[70] shrink-0 bg-white border-b border-slate-200 pl-[max(1rem,var(--safe-left,0px))] pr-[max(1rem,var(--safe-right,0px))] py-3 text-slate-700" style={{ maxHeight: '40%', overflowY: 'auto', paddingTop: 'max(12px, var(--safe-top, 0px))' }}>
         <style>{`
             /* 框画在目标自己的边界里面：目标常紧贴着正文（如行内按钮），往外扩会压住旁边的字；呼吸只变颜色深浅，不改位置 */
             .first-use-highlight { outline-style: solid !important; outline-width: 2px !important; outline-color: hsl(var(--primary-hue), var(--primary-sat), var(--primary-lightness)); outline-offset: -2px !important; border-radius: 12px; animation: first-use-beacon 1.8s ease-in-out infinite !important; }
@@ -154,11 +154,11 @@ export default function FirstUseGuide({ blocked = false }: { blocked?: boolean }
         {targetHint && !targetHint.inline && !ready && createPortal(<div aria-hidden="true" style={{ position: 'fixed', zIndex: 10000, pointerEvents: 'none', left: targetHint.left, top: targetHint.top, transform: 'translateX(-50%)', maxWidth: 208, padding: '7px 12px', borderRadius: 12, background: 'hsl(var(--primary-hue), var(--primary-sat), var(--primary-lightness))', color: 'white', fontSize: 12, fontWeight: 700, textAlign: 'center', boxShadow: '0 4px 16px #0f172a33' }}>
             {targetHint.below ? '↑ ' : '↓ '}{targetHint.text}
         </div>, document.body)}
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-3 short:pr-24">
             <strong className="text-sm">{shortPath && step > 2 ? step : step + 1}/{shortPath ? 6 : 7} · {step === 6 && skippedVector ? '以后可在此聊天，记忆可稍后配置' : step === 0 && demoOn ? '演示模式已开启' : titles[step]}</strong>
             <button className="text-xs shrink-0 text-primary" onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed}>{collapsed ? '展开引导' : '收起'}</button>
         </div>
-        <div className="flex justify-end mt-2">
+        <div className="flex justify-end mt-2 short:!mt-0 short:absolute short:top-2 short:right-[max(1rem,var(--safe-right,0px))]">
             <button type="button" onClick={() => { setGuideStep('done'); openApp(AppID.Launcher); }} className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-600">跳过引导</button>
         </div>
         {!collapsed && <>
@@ -170,7 +170,7 @@ export default function FirstUseGuide({ blocked = false }: { blocked?: boolean }
             </>}
             {step === 6 && <div className="mt-3 space-y-3">{MEMORY_GUIDE_SECTIONS.map(([title, text]) => <section key={title}><strong className="text-xs">{title}</strong><p className="mt-1 text-xs leading-relaxed">{text}</p></section>)}</div>}
             {step === 6 && <p className="text-xs leading-relaxed mt-2">聊天「＋」→ 设置里的「一键存入记忆宫殿」等是进阶手动工具。全自动用户通常无需操作，请仅在明确了解用途和影响时使用。</p>}
-            <div className="flex items-center gap-3 mt-3 text-xs">
+            <div className="flex items-center gap-3 mt-3 text-xs short:sticky short:-bottom-3 short:mt-1 short:py-1.5 short:bg-white">
                 {step > 0 && <button onClick={() => setGuideStep(step === 3 && skippedVector ? 1 : step - 1)}>上一步</button>}
                 <button onClick={() => navigate(step)} className="text-primary">回到本步页面</button>
                 <button disabled={!ready} onClick={() => { if (step === 1 && demoSkipsVector) { setVectorGuideSkipped(true); setGuideStep(3); return; } if (step === 1) setVectorGuideSkipped(false); if (step === 6) { setGuideStep('done'); openApp(AppID.Launcher); } else setGuideStep(step + 1); }} className="ml-auto rounded-xl px-4 py-2 bg-primary-fill text-on-primary disabled:opacity-40">{step === 6 ? '完成引导' : step === 4 ? '知道了，返回桌面' : '下一步'}</button>

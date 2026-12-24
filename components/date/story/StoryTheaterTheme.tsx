@@ -172,6 +172,14 @@ const STORY_THEME_CSS = `
 body.ios-keyboard-open .story-theme .story-safe-footer { padding-bottom: 12px !important; }
 body.ios-keyboard-open .story-theme .story-safe-sheet { padding-bottom: 18px !important; }
 body.ios-keyboard-open .story-theme .story-quick-preset { bottom: 112px !important; }
+/* 手机横屏：顶栏不留最小边距，底栏和面板的下边距只让开安全区，把高度留给正文 */
+html[data-sully-short] .story-theme .story-safe-header { padding-top: var(--chrome-top); }
+html[data-sully-short] .story-theme .story-safe-footer { padding-bottom: max(8px, var(--safe-bottom)); }
+html[data-sully-short] .story-theme .story-safe-sheet { padding-bottom: max(12px, var(--safe-bottom)); }
+html[data-sully-short] .story-theme .story-quick-preset { bottom: calc(max(8px, var(--safe-bottom)) + 76px); }
+/* 弹出键盘后只剩一百多像素高，顶栏整条收起 */
+html[data-sully-short] body.ios-keyboard-open .story-theme .story-safe-header { display: none; }
+html[data-sully-short] body.ios-keyboard-open .story-theme :is(.story-safe-footer, .story-safe-sheet) { padding-bottom: 6px !important; }
 @media (prefers-reduced-motion: reduce) {
   .story-theme *, .story-theme *::before, .story-theme *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }

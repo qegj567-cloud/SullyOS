@@ -72,3 +72,11 @@
 @media(prefers-reduced-motion:no-preference) {
     .fish-art--vector.is-swimming .fish-vector-tail { transform-box:fill-box; transform-origin:right center; animation:fish-tail 1.7s ease-in-out infinite; }
 }
+
+/* 横过来的手机：水面不响应滚动手势，抛竿按钮要和水面同屏。 */
+html[data-sully-short] :is(.fishing-water-content,.fishing-game){flex:1 0 auto;min-height:0}
+html[data-sully-short] .fishing-game-toolbar{min-height:44px;padding-block:2px}
+html[data-sully-short] .fishing-water{min-height:138px}
+html[data-sully-short] .fishing-game-controls{padding-block:6px}
+html[data-sully-short] .fishing-catch{flex-direction:row;gap:14px}
+html[data-sully-short] .fishing-catch :is(.fish-art,.fish-relic){transform:scale(.72);margin-block:-24px}

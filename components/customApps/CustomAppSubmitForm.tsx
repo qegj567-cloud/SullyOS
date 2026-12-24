@@ -134,7 +134,7 @@ const RunFooter: React.FC<{ upload: UploadRun; label: string; disabled: boolean;
   const [copied, setCopied] = useState('');
   const copy = (value: string) => void (navigator.clipboard?.writeText(value) ?? Promise.reject()).then(() => setCopied('已复制安装链接'), () => setCopied('复制失败'));
   return (
-    <div className="sully-side-bleed shrink-0 border-t border-slate-100 bg-white p-4" style={SUBMIT_BOTTOM_STYLE}>
+    <div className="sully-side-bleed short-kb:hidden shrink-0 border-t border-slate-100 bg-white p-4" style={SUBMIT_BOTTOM_STYLE}>
       {run.phase === 'uploading' ? (
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">

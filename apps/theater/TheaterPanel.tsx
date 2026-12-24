@@ -69,11 +69,11 @@ const TSelect: React.FC<{ value: string; onChange: (v: string) => void; options:
 const TModal: React.FC<{ open: boolean; title?: React.ReactNode; width?: number; maskClosable?: boolean; footer?: React.ReactNode; onClose?: () => void; children?: React.ReactNode }> = ({ open, title, width = 360, maskClosable = true, footer, onClose, children }) => {
     if (!open) return null;
     return (
-        <div onClick={() => maskClosable && onClose?.()} style={{ position: 'fixed', inset: 0, zIndex: 320, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, background: 'rgba(10,4,7,.62)', backdropFilter: 'blur(4px)' }}>
-            <div onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: width, position: 'relative', background: TH.bg2, color: TH.text, border: `1px solid ${TH.line}`, borderRadius: 14, boxShadow: '0 20px 50px rgba(0,0,0,.6)', padding: 18, paddingTop: title ? 28 : 18 }}>
+        <div onClick={() => maskClosable && onClose?.()} className="short-kb:!block short-kb:!max-h-[var(--visual-viewport-height,100dvh)] short-kb:!overflow-y-auto short-kb:!px-6 short-kb:!pb-2 short-kb:!pt-4" style={{ position: 'fixed', inset: 0, zIndex: 320, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, background: 'rgba(10,4,7,.62)', backdropFilter: 'blur(4px)' }}>
+            <div onClick={e => e.stopPropagation()} className="short:flex short:max-h-full short:flex-col short-kb:!mx-auto short-kb:!block short-kb:!max-h-none short-kb:!pb-2 short-kb:!pt-5" style={{ width: '100%', maxWidth: width, position: 'relative', background: TH.bg2, color: TH.text, border: `1px solid ${TH.line}`, borderRadius: 14, boxShadow: '0 20px 50px rgba(0,0,0,.6)', padding: 18, paddingTop: title ? 28 : 18 }}>
                 {title && <div style={{ position: 'absolute', top: -13, left: '50%', transform: 'translateX(-50%)', padding: '4px 20px', background: `linear-gradient(180deg,${TH.gold},#b98f4e)`, color: '#2a1810', fontWeight: 800, fontSize: 13.5, fontFamily: SERIF, borderRadius: 8, whiteSpace: 'nowrap', boxShadow: '0 3px 10px rgba(0,0,0,.4)' }}>{title}</div>}
-                <div>{children}</div>
-                {footer && <div style={{ marginTop: 16 }}>{footer}</div>}
+                <div className="short:min-h-0 short:overflow-y-auto short-kb:!overflow-visible">{children}</div>
+                {footer && <div className="short:shrink-0 short-kb:!mt-2" style={{ marginTop: 16 }}>{footer}</div>}
             </div>
         </div>
     );
@@ -182,7 +182,7 @@ const TheaterPanel: React.FC<{ addToast?: (m: string, t?: any) => void }> = ({ a
             <div className="absolute left-[max(0.75rem,var(--safe-left,0px))] right-[max(0.75rem,var(--safe-right,0px))] z-20 rounded-[14px] overflow-hidden flex flex-col"
                 style={{ top: 'calc(var(--chrome-top) + 3.75rem)', bottom: 'calc(var(--safe-bottom) + 0.75rem)', background: TH.bg, border: `1px solid ${TH.line}`, color: TH.text, fontFamily: `'Nunito','Noto Sans SC',sans-serif`, boxShadow: '0 12px 34px rgba(0,0,0,.55)' }}>
                 {/* 招牌（烫金衬线，正式） */}
-                <div className="shrink-0" style={{ background: 'linear-gradient(180deg,#2c0f17,#1c0a10)', borderBottom: `1px solid ${TH.line}`, padding: '9px 12px' }}>
+                <div className={`shrink-0 ${playMode ? 'short:hidden' : ''}`} style={{ background: 'linear-gradient(180deg,#2c0f17,#1c0a10)', borderBottom: `1px solid ${TH.line}`, padding: '9px 12px' }}>
                     <div style={{ textAlign: 'center', fontWeight: 800, fontSize: 17, letterSpacing: '.42em', color: TH.gold, fontFamily: SERIF, textShadow: '0 1px 2px #000', paddingLeft: '.42em' }}>剧 场</div>
                     <div style={{ textAlign: 'center', fontSize: 8.5, letterSpacing: '.34em', color: TH.goldSoft, marginTop: 3 }}>· THÉÂTRE · 今 日 上 演 ·</div>
                 </div>
@@ -471,12 +471,12 @@ const StageView: React.FC<{ script: VRScript; ctx: TheaterCtx; apiConfig: any; a
             {npcEdit && (() => {
                 const a = assign[npcEdit.roleName];
                 return (
-                    <div style={{ position: 'fixed', inset: 0, zIndex: 330, background: '#180810', display: 'flex', flexDirection: 'column' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px max(12px, var(--safe-right, 0px)) 10px max(12px, var(--safe-left, 0px))', borderBottom: `1px solid ${TH.line}`, color: TH.text, paddingTop: 'calc(var(--chrome-top) + 4px)' }}>
+                    <div className="short-kb:!max-h-[var(--visual-viewport-height,100dvh)]" style={{ position: 'fixed', inset: 0, zIndex: 330, background: '#180810', display: 'flex', flexDirection: 'column' }}>
+                        <div className="short-kb:!hidden" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px max(12px, var(--safe-right, 0px)) 10px max(12px, var(--safe-left, 0px))', borderBottom: `1px solid ${TH.line}`, color: TH.text, paddingTop: 'calc(var(--chrome-top) + 4px)' }}>
                             <span style={{ fontWeight: 800, fontFamily: SERIF, fontSize: 14, color: TH.gold }}>捏个群演 · {a?.actorName || 'NPC'}</span>
                             <button onClick={() => setNpcEdit(null)} style={{ marginLeft: 'auto', color: TH.goldSoft, padding: 4 }}><X size={20} /></button>
                         </div>
-                        <div style={{ flex: 1, minHeight: 0 }}>
+                        <div style={{ flex: 1, minHeight: 0, paddingLeft: 'var(--safe-left, 0px)', paddingRight: 'var(--safe-right, 0px)' }}>
                             <CreatorIframe mode="char" charName={a?.actorName || 'NPC'} draftKey={`theater_npc_${script.id}_${npcEdit.roleName}`} title="捏个群演" subtitle="THEATER NPC"
                                 onConfirm={(res) => { applyNpcChibi(npcEdit.roleName, res.transparentDataUrl); setNpcEdit(null); addToast?.('NPC 形象已更新', 'success'); }} />
                         </div>
@@ -587,7 +587,7 @@ const PlaybackView: React.FC<{ play: VRStagedPlay; characters: CharacterProfile[
             )}
 
             {/* 大舞台 */}
-            <div style={{ height: 'min(58vh, 460px)', borderRadius: 12, position: 'relative', overflow: 'hidden', marginBottom: 12, background: 'radial-gradient(120% 80% at 50% 0%, #4a1018 0%, #2a0a10 45%, #140406 100%)', border: `1px solid ${TH.line}`, boxShadow: 'inset 0 0 60px rgba(0,0,0,.6)' }}>
+            <div className="short:!h-[160px]" style={{ height: 'min(58vh, 460px)', borderRadius: 12, position: 'relative', overflow: 'hidden', marginBottom: 12, background: 'radial-gradient(120% 80% at 50% 0%, #4a1018 0%, #2a0a10 45%, #140406 100%)', border: `1px solid ${TH.line}`, boxShadow: 'inset 0 0 60px rgba(0,0,0,.6)' }}>
                 {/* 顶部檐幕 + 金穗 */}
                 <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 30, background: 'linear-gradient(180deg,#8a1224,#5e0d18)', boxShadow: '0 3px 10px rgba(0,0,0,.5)' }} />
                 <div style={{ position: 'absolute', top: 28, left: 0, right: 0, height: 8, background: `repeating-linear-gradient(90deg, ${TH.gold} 0 3px, transparent 3px 12px)`, opacity: .65 }} />
@@ -599,7 +599,7 @@ const PlaybackView: React.FC<{ play: VRStagedPlay; characters: CharacterProfile[
 
                 {/* 台词 / 旁白 */}
                 {!ended && beat && (
-                    <div style={{ position: 'absolute', left: 16, right: 16, top: 44, zIndex: 10 }}>
+                    <div className="short:!top-2.5" style={{ position: 'absolute', left: 16, right: 16, top: 44, zIndex: 10 }}>
                         {beat.kind === 'narration' ? (
                             <div style={{ textAlign: 'center', fontSize: 11.5, color: 'rgba(255,236,206,.9)', fontStyle: 'italic', fontFamily: SERIF, padding: '7px 14px', borderRadius: 10, background: 'rgba(0,0,0,.45)', border: `1px solid ${TH.line}` }}>（{beat.text}）</div>
                         ) : beat.kind === 'line' ? (
@@ -614,7 +614,7 @@ const PlaybackView: React.FC<{ play: VRStagedPlay; characters: CharacterProfile[
                 )}
 
                 {/* 演员（大、有纵深、蹦跶） */}
-                <div style={{ position: 'absolute', bottom: 26, left: 0, right: 0, display: 'flex', alignItems: 'flex-end', justifyContent: 'center', gap: 14, padding: '0 22px' }}>
+                <div className="short:[zoom:0.5]" style={{ position: 'absolute', bottom: 26, left: 0, right: 0, display: 'flex', alignItems: 'flex-end', justifyContent: 'center', gap: 14, padding: '0 22px' }}>
                     {stageArr.map((name, idx) => {
                         const c = chibiOf(name);
                         const active = name === speaker;
@@ -627,7 +627,7 @@ const PlaybackView: React.FC<{ play: VRStagedPlay; characters: CharacterProfile[
                                 ) : (
                                     <div style={{ height: 64, width: 64, borderRadius: 999, background: TH.gold, color: '#2a1810', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22, fontWeight: 800 }}>{displayName(name).slice(0, 1)}</div>
                                 )}
-                                <span style={{ fontSize: 8.5, color: 'rgba(255,245,235,.9)', marginTop: 3, background: 'rgba(0,0,0,.4)', padding: '1px 7px', borderRadius: 999 }}>{displayName(name)}</span>
+                                <span className="short:[zoom:2]" style={{ fontSize: 8.5, color: 'rgba(255,245,235,.9)', marginTop: 3, background: 'rgba(0,0,0,.4)', padding: '1px 7px', borderRadius: 999 }}>{displayName(name)}</span>
                             </div>
                         );
                     })}
@@ -752,7 +752,7 @@ const WriteScriptModal: React.FC<{ open: boolean; onClose: () => void; onSave: (
     };
     return (
         <TModal open={open} title="我来写一出" width={360} onClose={onClose} footer={<div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}><TButton onClick={onClose}>取消</TButton><TButton variant="primary" onClick={submit}>投稿</TButton></div>}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: '52vh', overflowY: 'auto' }}>
+            <div className="short:[&>*]:shrink-0" style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: '52vh', overflowY: 'auto' }}>
                 <TInput value={title} onChange={e => setTitle(e.target.value)} placeholder="剧名" />
                 <TInput value={logline} onChange={e => setLogline(e.target.value)} placeholder="一句话简介（可空）" />
                 <textarea value={rolesText} onChange={e => setRolesText(e.target.value)} rows={2} placeholder="登场角色，每行一个：角色名|性格" style={taStyle} />

@@ -206,21 +206,21 @@ const WhiteDayPopup: React.FC<WhiteDayPopupProps> = ({ onView, onDismiss, onChec
     return (
         <div className="fixed inset-0 z-[9998] flex items-center justify-center p-5 animate-fade-in">
             <div className="absolute inset-0 bg-black/50 backdrop-blur-md" />
-            <div className="relative w-full max-w-sm bg-white/95 backdrop-blur-xl rounded-[2.5rem] shadow-2xl border border-amber-200/50 overflow-hidden animate-slide-up">
+            <div className="relative w-full max-w-sm bg-white/95 backdrop-blur-xl rounded-[2.5rem] shadow-2xl border border-amber-200/50 overflow-hidden animate-slide-up short:!max-h-full short:!overflow-y-auto">
                 {/* 装饰性背景 */}
                 <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-bl from-amber-100/60 to-transparent rounded-bl-full pointer-events-none" />
                 <div className="absolute bottom-0 left-0 w-24 h-24 bg-gradient-to-tr from-orange-50/40 to-transparent rounded-tr-full pointer-events-none" />
 
                 {/* Header */}
-                <div className="pt-8 pb-4 px-6 text-center relative">
-                    <div className="text-4xl mb-3 animate-bounce">🍫</div>
+                <div className="pt-8 pb-4 short:pt-5 px-6 text-center relative">
+                    <div className="text-4xl mb-3 short:hidden animate-bounce">🍫</div>
                     <h2 className="text-lg font-extrabold text-slate-800">{sullyName || 'Sully'}好像有事找你？</h2>
                     <p className="text-[11px] text-amber-400 mt-1.5 font-medium">2026 White Day Special</p>
                     <p className="text-[10px] text-slate-400 mt-2 leading-relaxed">想听其他角色的心声？可以在桌面「特别时光」中找到</p>
                 </div>
 
                 {/* Buttons */}
-                <div className="px-6 pb-8 pt-2 space-y-3 relative">
+                <div className="px-6 pb-8 pt-2 short:pb-4 space-y-3 relative">
                     <button
                         onClick={onView}
                         className="w-full py-3.5 bg-gradient-to-r from-amber-500 to-orange-500 text-white font-bold rounded-2xl shadow-lg shadow-amber-200 active:scale-95 transition-transform text-sm flex items-center justify-center gap-2"
@@ -1542,7 +1542,7 @@ ${answerSummary}
         const score = reviewData?.finalScore ?? 0;
         return (
             <div className="fixed inset-0 z-[9997] bg-gradient-to-b from-amber-50 to-white flex flex-col items-center justify-center p-6 animate-fade-in">
-                <div className="text-5xl mb-4">😮‍💨</div>
+                <div className="text-5xl mb-4 short:hidden">😮‍💨</div>
                 <h2 className="text-xl font-bold text-amber-800 mb-2">答对了 {score} 题</h2>
                 <p className="text-sm text-amber-600 text-center mb-8">
                     还差一点！再好好想想，答对 {QUIZ_PASS_SCORE} 题就能装饰巧克力了～
@@ -1570,7 +1570,7 @@ ${answerSummary}
     // 装饰界面
     if (phase === 'decorate') {
         return (
-            <div className="fixed inset-0 z-[9997] bg-gradient-to-b from-rose-50 via-white to-pink-50 flex flex-col animate-fade-in">
+            <div className="fixed inset-0 z-[9997] bg-gradient-to-b from-rose-50 via-white to-pink-50 flex flex-col animate-fade-in short:overflow-y-auto">
                 {/* Header */}
                 <div className="h-14 flex items-center justify-between px-4 border-b border-rose-100 bg-white/80 backdrop-blur-sm shrink-0"
                     style={{ paddingTop: 'var(--chrome-top)', boxSizing: 'content-box' }}>
@@ -1594,10 +1594,10 @@ ${answerSummary}
                 </div>
 
                 {/* 画布区域 */}
-                <div className="flex-1 overflow-hidden flex items-center justify-center p-4">
+                <div className="flex-1 overflow-hidden flex items-center justify-center p-4 short:h-56 short:flex-none">
                     <div
                         ref={canvasRef}
-                        className="relative overflow-hidden bg-white"
+                        className="relative overflow-hidden bg-white short:!w-auto short:h-full short:max-h-[340px]"
                         style={{
                             width: '100%',
                             maxWidth: '340px',

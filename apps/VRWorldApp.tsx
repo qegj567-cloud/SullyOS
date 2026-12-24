@@ -624,7 +624,7 @@ const VRWorldApp: React.FC = () => {
             {/* 顶栏 —— 外壳不再统一加 safe-area padding，这里用 --chrome-top 让开
                 安全区 + SullyOS 状态栏（时间/电量），退出键落在其下方，不再怼到时钟上面。 */}
             {tab !== 'sar' && <>
-            <div className="vr-topbar relative flex items-center gap-2.5 px-5 pb-2.5 shrink-0 z-10" data-statusbar-tone="light" style={{ paddingTop: VR_TOP }}>
+            <div className="vr-topbar short-kb:!hidden relative flex items-center gap-2.5 px-5 pb-2.5 shrink-0 z-10" data-statusbar-tone="light" style={{ paddingTop: VR_TOP }}>
                 <button onClick={closeApp} className="p-1.5 -ml-1.5 rounded-full text-white/65 active:bg-white/10"><ArrowLeft size={21} weight="regular" /></button>
                 <div className="flex items-center gap-2">
                     <Planet size={17} weight="light" className="text-indigo-100/90" style={{ filter: 'drop-shadow(0 0 7px rgba(165,185,255,.7))' }} />
@@ -642,7 +642,7 @@ const VRWorldApp: React.FC = () => {
             </div>
 
             {/* Tab — 发丝下划线 */}
-            <div className="vr-tabs relative flex px-4 gap-3 sm:px-5 sm:gap-5 shrink-0 z-10 pb-px">
+            <div className="vr-tabs short-kb:!hidden relative flex px-4 gap-3 sm:px-5 sm:gap-5 shrink-0 z-10 pb-px">
                 {([['world', '世界'], ['sar', 'SAR'], ['library', '书库'], ['settings', '角色接入'], ['api', 'API']] as [Tab, string][]).map(([t, label]) => (
                     <button key={t} aria-current={tab === t ? 'page' : undefined} onClick={() => { setTab(t); if (t === 'sar' && userProfile?.vrState?.enabled) updateUserProfile({vrState:{...userProfile.vrState,currentRoom:'sar',activity:userProfile.vrState.activity || '在 SAR 活动室闲逛',updatedAt:Date.now()}}); trackEvent('切换彼方顶部标签', { tab: t }); }} className="relative shrink-0 whitespace-nowrap pb-2 text-[13.5px] tracking-[0.12em] sm:tracking-[0.22em] transition-colors"
                         style={{ fontFamily: `'Noto Serif SC',serif`, color: tab === t ? 'rgba(255,255,255,.95)' : 'rgba(255,255,255,.38)' }}>
@@ -726,7 +726,7 @@ const VRWorldApp: React.FC = () => {
             </React.Suspense>}
             {holidayCharacter && holiday && <div className="fixed inset-0 z-[550] flex items-end bg-black/50" role="presentation" onClick={() => setHolidayCharacter(null)}>
                 <section role="dialog" aria-modal="true" aria-label={holidayCharacter.name + (holiday === 'christmas' ? '的圣诞节' : '的万圣节')}
-                    className="kanata-season-sheet w-full rounded-t-2xl p-5 pl-[max(1.25rem,var(--safe-left,0px))] pr-[max(1.25rem,var(--safe-right,0px))] text-white bg-[#1a2236]" style={{ paddingBottom: vrBottomPad('1rem') }} onClick={e => e.stopPropagation()}>
+                    className="kanata-season-sheet short:max-h-[90%] short:overflow-y-auto short:overscroll-contain w-full rounded-t-2xl p-5 pl-[max(1.25rem,var(--safe-left,0px))] pr-[max(1.25rem,var(--safe-right,0px))] text-white bg-[#1a2236]" style={{ paddingBottom: vrBottomPad('1rem') }} onClick={e => e.stopPropagation()}>
                     <div className="flex items-center justify-between"><strong>{holidayCharacter.name}</strong>
                         <button className="p-3" onClick={() => setHolidayCharacter(null)} aria-label="关闭角色弹窗"><X size={20}/></button>
                     </div>
@@ -766,10 +766,10 @@ const VRWorldApp: React.FC = () => {
             {incomingSarModule && (() => {
                 const source = characters.find(character => character.id === incomingSarModule.charId);
                 return (
-                    <div className="fixed inset-0 z-[620] grid place-items-center bg-[#03070b]/75 px-8 backdrop-blur-md" data-statusbar-tone="light" role="dialog" aria-modal="true" aria-label="角色对你装载了模块">
+                    <div className="fixed inset-0 z-[620] grid place-items-center bg-[#03070b]/75 px-8 backdrop-blur-md short:py-3" data-statusbar-tone="light" role="dialog" aria-modal="true" aria-label="角色对你装载了模块">
                         <style>{`@keyframes sar-user-approach{0%{opacity:0;transform:translateX(-52px) scale(.78)}65%{opacity:1;transform:translateX(0) scale(1.04)}100%{transform:none}}@keyframes sar-user-chip{0%{opacity:0;transform:translate(72px,-45px) rotate(45deg)}55%{opacity:1;transform:translate(28px,-10px) rotate(45deg)}100%{opacity:0;transform:translate(12px,0) rotate(45deg) scale(.3)}}`}</style>
-                        <section className="w-full max-w-[330px] border border-emerald-100/20 bg-[#101b20] px-5 py-6 text-center shadow-[0_22px_80px_rgba(0,0,0,.65)]">
-                            <div className="relative mx-auto grid h-36 w-48 place-items-center">
+                        <section className="w-full max-w-[330px] short:max-h-full short:overflow-y-auto border border-emerald-100/20 bg-[#101b20] px-5 py-6 text-center shadow-[0_22px_80px_rgba(0,0,0,.65)]">
+                            <div className="relative mx-auto grid h-36 short:h-24 w-48 place-items-center">
                                 <div className="h-20 w-20 overflow-hidden rounded-full border border-emerald-100/30 bg-white/10 shadow-[0_0_36px_rgba(120,220,205,.2)]" style={{ animation: 'sar-user-approach .75s cubic-bezier(.2,.8,.2,1) both' }}>
                                     {source?.avatar ? <TokenImg value={source.avatar} alt={source.name} className="h-full w-full object-cover" /> : <span className="grid h-full place-items-center text-2xl text-white/80">{incomingSarModule.charName[0]}</span>}
                                 </div>
@@ -1040,6 +1040,10 @@ const useLongPress = (onLong: () => void, ms = 500) => {
     return { pressing, handlers: { onPointerDown: start, onPointerUp: cancel, onPointerLeave: cancel, onPointerCancel: cancel } };
 };
 
+// 横过来的手机：弹层留出上下边距和 home 条，卡片不超过一屏、整张可滚。
+const SHORT_OVERLAY = 'short:pt-3 short:pb-[max(0.75rem,var(--safe-bottom,0px))]';
+const SHORT_CARD = 'short:max-h-full short:overflow-y-auto short:overscroll-contain';
+
 const ConfirmDialog: React.FC<{
     open: boolean; title: string; message?: string;
     confirmText?: string; cancelText?: string; zIndex?: number;
@@ -1049,8 +1053,8 @@ const ConfirmDialog: React.FC<{
     useEffect(()=>{if(!open)return;const prior=document.activeElement as HTMLElement|null;root.current?.focus();return()=>prior?.focus();},[open]);
     if (!open) return null;
     return (
-        <div ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} style={{zIndex}} data-statusbar-tone="light" className="fixed inset-0 flex items-center justify-center px-8 bg-black/55 backdrop-blur-sm" onClick={onCancel} onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();onCancel();}}}>
-            <div className="w-full max-w-[300px] rounded-2xl p-4 text-center" onClick={e => e.stopPropagation()}
+        <div ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} style={{zIndex}} data-statusbar-tone="light" className={`fixed inset-0 flex items-center justify-center px-8 bg-black/55 backdrop-blur-sm ${SHORT_OVERLAY}`} onClick={onCancel} onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();onCancel();}}}>
+            <div className={`w-full max-w-[300px] rounded-2xl p-4 text-center ${SHORT_CARD}`} onClick={e => e.stopPropagation()}
                 style={{ background: 'linear-gradient(180deg,#1b1830 0%,#100d20 100%)', border: '1px solid rgba(255,255,255,.12)', boxShadow: '0 16px 50px rgba(0,0,0,.6)' }}>
                 <div className="text-[14px] font-semibold text-white tracking-wide" style={{ fontFamily: `'Noto Serif SC',serif` }}>{title}</div>
                 {message && <p className="text-[11.5px] text-white/55 mt-1.5 leading-relaxed whitespace-pre-wrap">{message}</p>}
@@ -1072,14 +1076,14 @@ const ActionSheet: React.FC<{
     if (!open) return null;
     return (
         <div className="fixed inset-0 z-[300] flex items-end justify-center bg-black/50 backdrop-blur-sm" onClick={onClose}>
-            <div className="w-full max-w-md p-3" style={{ paddingBottom: vrBottomPad('0.75rem') }} onClick={e => e.stopPropagation()}>
-                <div className="rounded-2xl overflow-hidden" style={{ background: 'linear-gradient(180deg,#1b1830,#120f22)', border: '1px solid rgba(255,255,255,.12)' }}>
+            <div className="w-full max-w-md p-3 short:flex short:max-h-full short:flex-col" style={{ paddingBottom: vrBottomPad('0.75rem') }} onClick={e => e.stopPropagation()}>
+                <div className="rounded-2xl overflow-hidden short:min-h-0 short:overflow-y-auto" style={{ background: 'linear-gradient(180deg,#1b1830,#120f22)', border: '1px solid rgba(255,255,255,.12)' }}>
                     {title && <div className="px-4 py-2.5 text-[11px] text-white/45 text-center border-b border-white/8 whitespace-pre-wrap leading-snug">{title}</div>}
                     {actions.map((a, i) => (
                         <button key={i} onClick={() => { a.onClick(); }} className={`w-full py-3 text-[13.5px] active:bg-white/5 ${i > 0 ? 'border-t border-white/8' : ''} ${a.danger ? 'text-rose-400 font-semibold' : 'text-white/90'}`}>{a.label}</button>
                     ))}
                 </div>
-                <button onClick={onClose} className="w-full mt-2 rounded-2xl py-3 text-[13.5px] text-white/80 font-medium" style={{ background: 'rgba(40,36,60,.9)', border: '1px solid rgba(255,255,255,.1)' }}>取消</button>
+                <button onClick={onClose} className="w-full mt-2 shrink-0 rounded-2xl py-3 text-[13.5px] text-white/80 font-medium" style={{ background: 'rgba(40,36,60,.9)', border: '1px solid rgba(255,255,255,.1)' }}>取消</button>
             </div>
         </div>
     );
@@ -1127,8 +1131,8 @@ const LetterEditModal: React.FC<{ letter: VRLetter; onSave: (pen: string, conten
     const [pen, setPen] = useState(letter.pen);
     const [content, setContent] = useState(letter.content);
     return (
-        <div className="fixed inset-0 z-[300] flex items-center justify-center px-6 bg-black/55 backdrop-blur-sm" onClick={onCancel}>
-            <div className="w-full max-w-[340px] rounded-2xl p-4" onClick={e => e.stopPropagation()} style={{ background: 'linear-gradient(180deg,#221b12,#15100a)', border: '1px solid rgba(220,190,120,.28)', boxShadow: '0 16px 50px rgba(0,0,0,.6)' }}>
+        <div className={`fixed inset-0 z-[300] flex items-center justify-center px-6 bg-black/55 backdrop-blur-sm ${SHORT_OVERLAY}`} onClick={onCancel}>
+            <div className={`w-full max-w-[340px] rounded-2xl p-4 ${SHORT_CARD}`} onClick={e => e.stopPropagation()} style={{ background: 'linear-gradient(180deg,#221b12,#15100a)', border: '1px solid rgba(220,190,120,.28)', boxShadow: '0 16px 50px rgba(0,0,0,.6)' }}>
                 <div className="text-[13px] font-semibold text-amber-100 mb-2.5" style={{ fontFamily: `'Noto Serif SC',serif` }}>{title}</div>
                 <label className="text-[10px] text-amber-200/60">笔名</label>
                 <input value={pen} onChange={e => setPen(e.target.value)} className="w-full mt-1 mb-2.5 rounded-lg bg-black/25 px-3 py-2 text-[12.5px] text-amber-50 outline-none" style={{ border: '1px solid rgba(220,190,120,.2)' }} />
@@ -1155,8 +1159,8 @@ const IdentityModal: React.FC<{ onImport: (code: string) => void; onClose: () =>
     };
     return (
         <>
-            <div className="fixed inset-0 z-[300] flex items-center justify-center px-6 bg-black/55 backdrop-blur-sm" onClick={onClose}>
-                <div className="w-full max-w-[340px] rounded-2xl p-4" onClick={e => e.stopPropagation()} style={{ background: 'linear-gradient(180deg,#221b12,#15100a)', border: '1px solid rgba(220,190,120,.28)', boxShadow: '0 16px 50px rgba(0,0,0,.6)' }}>
+            <div className={`fixed inset-0 z-[300] flex items-center justify-center px-6 bg-black/55 backdrop-blur-sm ${SHORT_OVERLAY}`} onClick={onClose}>
+                <div className={`w-full max-w-[340px] rounded-2xl p-4 ${SHORT_CARD}`} onClick={e => e.stopPropagation()} style={{ background: 'linear-gradient(180deg,#221b12,#15100a)', border: '1px solid rgba(220,190,120,.28)', boxShadow: '0 16px 50px rgba(0,0,0,.6)' }}>
                     <div className="text-[13px] font-semibold text-amber-100 mb-1" style={{ fontFamily: `'Noto Serif SC',serif` }}>邮局身份</div>
                     <p className="text-[10px] text-white/45 leading-snug mb-2.5">此「身份码」代表你在邮局的匿名身份。请复制保存，更换设备或清除数据后导入，可恢复「我寄出的信」及其归属。</p>
                     <label className="text-[10px] text-amber-200/60">我的身份码</label>
@@ -1204,8 +1208,8 @@ const AdminModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         catch (e: any) { setErr('删除失败：' + (e?.message || '请检查网络')); }
     };
     return (
-        <div className="fixed inset-0 z-[300] flex items-center justify-center px-6 bg-black/55 backdrop-blur-sm" onClick={onClose}>
-            <div className="w-full max-w-[400px] max-h-[82vh] flex flex-col rounded-2xl p-4" onClick={e => e.stopPropagation()} style={{ background: 'linear-gradient(180deg,#221b12,#15100a)', border: '1px solid rgba(220,190,120,.28)', boxShadow: '0 16px 50px rgba(0,0,0,.6)' }}>
+        <div className={`fixed inset-0 z-[300] flex items-center justify-center px-6 bg-black/55 backdrop-blur-sm ${SHORT_OVERLAY}`} onClick={onClose}>
+            <div className="w-full max-w-[400px] max-h-[82vh] short:max-h-full flex flex-col rounded-2xl p-4" onClick={e => e.stopPropagation()} style={{ background: 'linear-gradient(180deg,#221b12,#15100a)', border: '1px solid rgba(220,190,120,.28)', boxShadow: '0 16px 50px rgba(0,0,0,.6)' }}>
                 <div className="text-[13px] font-semibold text-amber-100 mb-1 shrink-0" style={{ fontFamily: `'Noto Serif SC',serif` }}>邮局后台</div>
                 <p className="text-[10px] text-white/45 leading-snug mb-2.5 shrink-0">用 worker 的 <b className="text-amber-200/70">ADMIN_TOKEN</b> 查看后端全部信件（按踩数、时间倒序，最多 200 条），可逐条删除。token 仅保存在本机。</p>
                 <div className="flex gap-1.5 mb-3 shrink-0">
@@ -1340,17 +1344,17 @@ const ReplyComposeModal: React.FC<{ letter: VRLetter; defaultPen: string; initia
     const [pen, setPen] = useState(defaultPen);
     const [content, setContent] = useState(initialContent);
     return (
-        <div className="fixed inset-0 z-[300] flex items-center justify-center px-6 bg-black/55 backdrop-blur-sm" onClick={onCancel}>
-            <div className="w-full max-w-[340px] rounded-2xl p-4" onClick={e => e.stopPropagation()} style={{ background: 'linear-gradient(180deg,#221b12,#15100a)', border: '1px solid rgba(220,190,120,.28)', boxShadow: '0 16px 50px rgba(0,0,0,.6)' }}>
+        <div className={`fixed inset-0 z-[300] flex items-center justify-center px-6 bg-black/55 backdrop-blur-sm ${SHORT_OVERLAY}`} onClick={onCancel}>
+            <div className={`w-full max-w-[340px] rounded-2xl p-4 ${SHORT_CARD}`} onClick={e => e.stopPropagation()} style={{ background: 'linear-gradient(180deg,#221b12,#15100a)', border: '1px solid rgba(220,190,120,.28)', boxShadow: '0 16px 50px rgba(0,0,0,.6)' }}>
                 <div className="text-[13px] font-semibold text-amber-100 mb-2" style={{ fontFamily: `'Noto Serif SC',serif` }}>{title}</div>
-                <div className="rounded-lg bg-black/25 px-3 py-2 mb-3 text-[10.5px] text-white/55 leading-snug max-h-24 overflow-y-auto vr-reader-scroll" style={{ border: '1px solid rgba(255,255,255,.08)' }}>
+                <div className="rounded-lg bg-black/25 px-3 py-2 mb-3 text-[10.5px] text-white/55 leading-snug max-h-24 short:max-h-12 overflow-y-auto vr-reader-scroll" style={{ border: '1px solid rgba(255,255,255,.08)' }}>
                     原信（{letter.pen}）：{letter.content}
                 </div>
                 <label className="text-[10px] text-amber-200/60">你的笔名（寄出时匿名）</label>
                 <input value={pen} onChange={e => setPen(e.target.value)} className="w-full mt-1 mb-2.5 rounded-lg bg-black/25 px-3 py-2 text-[12.5px] text-amber-50 outline-none" style={{ border: '1px solid rgba(220,190,120,.2)' }} />
                 <label className="text-[10px] text-amber-200/60">回信正文</label>
                 <textarea value={content} onChange={e => setContent(e.target.value)} rows={5} autoFocus placeholder="写下你想对这位陌生人说的话…"
-                    className="w-full mt-1 rounded-lg bg-black/25 px-3 py-2 text-[12.5px] text-amber-50 placeholder-white/25 outline-none resize-none vr-reader-scroll" style={{ border: '1px solid rgba(220,190,120,.2)' }} />
+                    className="w-full mt-1 short:h-[4.25rem] rounded-lg bg-black/25 px-3 py-2 text-[12.5px] text-amber-50 placeholder-white/25 outline-none resize-none vr-reader-scroll" style={{ border: '1px solid rgba(220,190,120,.2)' }} />
                 <div className="flex gap-2 mt-3.5">
                     <button onClick={onCancel} className="flex-1 rounded-full py-2 text-[12.5px] text-white/70" style={{ border: '1px solid rgba(255,255,255,.16)' }}>取消</button>
                     <button onClick={() => onSave(pen, content)} disabled={!content.trim()} className="flex-1 rounded-full py-2 text-[12.5px] font-semibold text-black disabled:opacity-40" style={{ background: 'linear-gradient(120deg,#f3d08a,#e8b75e)' }}>{cta}</button>
@@ -1929,7 +1933,8 @@ export const PostOfficePanel: React.FC<{ addToast?: (m: string, t?: any) => void
     };
 
     return (
-        <div className="absolute left-[max(0.75rem,var(--safe-left,0px))] right-[max(0.75rem,var(--safe-right,0px))] z-20 rounded-2xl overflow-hidden flex flex-col backdrop-blur-md"
+        // 毛玻璃会让里面 fixed 的弹窗只能铺满面板本身。横过来的手机上面板太矮，弹窗打开时去掉毛玻璃、抬到顶栏之上，让弹窗用整屏。
+        <div className="absolute left-[max(0.75rem,var(--safe-left,0px))] right-[max(0.75rem,var(--safe-right,0px))] z-20 rounded-2xl overflow-hidden flex flex-col backdrop-blur-md short:has-[>.fixed]:z-[150] short:has-[>.fixed]:backdrop-filter-none"
             style={{ top: VR_ROOM_PANEL_TOP, bottom: vrBottomPad('0.75rem'), background: 'rgba(30,24,14,0.66)', border: '1px solid rgba(220,190,120,0.25)', boxShadow: '0 8px 26px rgba(0,0,0,.45)' }}>
             {/* 动作行 */}
             <div className="flex items-center gap-1.5 px-3 py-2 border-b border-white/10 shrink-0">
@@ -2542,7 +2547,7 @@ const SignalPanel: React.FC<{ addToast?: (m: string, t?: any) => void; character
     const { muted: bgmMuted, toggle: toggleBgm } = useSignalBGM(!offline, bgmActNo);
 
     return (
-        <div className="absolute left-[max(0.75rem,var(--safe-left,0px))] right-[max(0.75rem,var(--safe-right,0px))] z-20 rounded-2xl overflow-hidden flex flex-col backdrop-blur-md"
+        <div className="absolute left-[max(0.75rem,var(--safe-left,0px))] right-[max(0.75rem,var(--safe-right,0px))] z-20 rounded-2xl overflow-hidden flex flex-col backdrop-blur-md short:!bottom-[calc(0.75rem+var(--safe-bottom,0px))]"
             style={{ top: VR_ROOM_PANEL_TOP, bottom: vrBottomPad('4rem'), background: 'linear-gradient(165deg,#241c31 0%,#17111f 52%,#0e0a15 100%)', border: '1px solid rgba(201,168,106,0.32)', boxShadow: '0 10px 30px rgba(0,0,0,.5), inset 0 0 60px rgba(0,0,0,.45)' }}>
             {/* 复古质感层（重返1999调性）：纸纹微噪 + 暗角 + 顶部铜金微光 */}
             <div className="pointer-events-none absolute inset-0 z-0 opacity-[0.05]" style={{ backgroundImage: 'radial-gradient(circle at 50% -10%, rgba(230,213,168,.9), transparent 55%), repeating-linear-gradient(0deg, rgba(255,255,255,.6) 0 1px, transparent 1px 3px)' }} />
@@ -2594,7 +2599,7 @@ const SignalPanel: React.FC<{ addToast?: (m: string, t?: any) => void; character
                 {/* 参与：指定角色去接一句（黄铜压印质感）。首次参与先过一道知情提醒。
                     活动落幕后写入停止，这里换成一条安静的落幕缎带 */}
                 {SIGNAL_EVENT_ENDED ? (
-                    <div className="mt-3 w-full rounded-md py-2 text-center text-[11px] tracking-[0.2em]"
+                    <div className="mt-3 w-full rounded-md py-2 text-center text-[11px] tracking-[0.2em] short:hidden"
                         style={{ fontFamily: `'Noto Serif SC',serif`, color: 'rgba(232,214,171,.75)', border: '1px dashed rgba(201,168,106,.4)', background: 'rgba(201,168,106,.06)' }}>
                         ❦ 活动已落幕 · 诗集永远开放
                     </div>
@@ -2989,7 +2994,7 @@ const RoomScene: React.FC<{
                 <div className="pointer-events-none absolute inset-0" style={{ backgroundImage: 'radial-gradient(1px 1px at 22% 24%, rgba(255,255,255,.5), transparent), radial-gradient(1px 1px at 72% 16%, rgba(210,220,255,.45), transparent), radial-gradient(1px 1px at 60% 66%, rgba(230,225,255,.4), transparent)', animation: 'vrtwinkle 7s ease-in-out infinite' }} />
                 <div className="pointer-events-none absolute inset-0" style={{ background: 'radial-gradient(120% 90% at 50% 30%, transparent 55%, rgba(5,6,14,.45) 100%)' }} />
                 {/* 顶栏 */}
-                <div className="absolute top-0 left-0 right-0 flex items-center gap-2.5 pl-[max(1rem,calc(var(--safe-left,0px)+0.5rem))] pr-[max(1rem,var(--safe-right,0px))] pb-3 z-[120]"
+                <div className="absolute top-0 left-0 right-0 flex short-kb:!hidden items-center gap-2.5 pl-[max(1rem,calc(var(--safe-left,0px)+0.5rem))] pr-[max(1rem,var(--safe-right,0px))] pb-3 z-[120]"
                     style={{ background: 'linear-gradient(180deg,rgba(5,6,14,.55),transparent)', paddingTop: VR_TOP }}>
                     <button onClick={onClose} aria-label={`离开 ${room.name}`} className="h-10 w-10 -ml-2 rounded-full bg-white/10 backdrop-blur-md active:bg-white/20 text-white/90 border border-white/10 flex items-center justify-center"><CaretLeft size={20} weight="regular" /></button>
                     <span className="text-[16px] text-white drop-shadow flex items-center gap-1.5 tracking-[0.14em]" style={{ fontFamily: `'Noto Serif SC',serif`, fontWeight: 500 }}>{room.name}</span>
@@ -3120,8 +3125,8 @@ const RoomScene: React.FC<{
                     { label: '删除留言', danger: true, onClick: () => { setDeletingMessage(messageMenu); setMessageMenu(null); } },
                 ]} />
                 <ConfirmDialog open={!!deletingMessage} title="删除此留言？" message="仅删除留言墙上的此条记录。" onCancel={() => { if (!savingMessage) setDeletingMessage(null); }} onConfirm={() => { if (deletingMessage) void changeMessage(deletingMessage, null); }} />
-                {editingMessage && <div className="fixed inset-0 z-[300] bg-black/60 flex items-center justify-center p-5" role="dialog" aria-modal="true" aria-label="编辑留言">
-                    <div className="w-full max-w-md rounded-2xl bg-slate-900 p-4 text-white">
+                {editingMessage && <div className="fixed inset-0 z-[300] bg-black/60 flex items-center justify-center p-5 short-kb:!p-2" role="dialog" aria-modal="true" aria-label="编辑留言">
+                    <div className="w-full max-w-md rounded-2xl bg-slate-900 p-4 text-white short:max-h-full short:overflow-y-auto">
                         <h3>编辑留言</h3>
                         <textarea autoFocus aria-label="留言内容" value={messageDraft} onChange={e => setMessageDraft(e.target.value)} className="w-full h-32 my-3 p-3 rounded-xl bg-white/10" />
                         <div className="flex justify-end gap-4"><button disabled={savingMessage} onClick={() => setEditingMessage(null)}>取消</button><button disabled={savingMessage || !messageDraft.trim()} onClick={() => void changeMessage(editingMessage, messageDraft.trim())}>{savingMessage ? '保存中…' : '保存'}</button></div>
@@ -3184,7 +3189,7 @@ const RoomScene: React.FC<{
             {/* 角色活动详情 —— 盖在 chibi 之上（zIndex 高于任何 chibi） */}
             {detail && (
                 <div className="absolute inset-0 flex items-end bg-black/45" style={{ zIndex: 200 }} onClick={() => setDetail(null)}>
-                    <div className="w-full rounded-t-2xl p-4 pl-[max(1rem,var(--safe-left,0px))] pr-[max(1rem,var(--safe-right,0px))] text-white" style={{ background: 'linear-gradient(180deg,#1a2236 0%,#0d1119 100%)', paddingBottom: vrBottomPad('1rem') }} onClick={e => e.stopPropagation()}>
+                    <div className="w-full rounded-t-2xl p-4 short:max-h-[90%] short:overflow-y-auto short:overscroll-contain pl-[max(1rem,var(--safe-left,0px))] pr-[max(1rem,var(--safe-right,0px))] text-white" style={{ background: 'linear-gradient(180deg,#1a2236 0%,#0d1119 100%)', paddingBottom: vrBottomPad('1rem') }} onClick={e => e.stopPropagation()}>
                         <div className="flex items-center gap-2 mb-2">
                             {detail.avatar ? <TokenImg value={detail.avatar} className="h-9 w-9 rounded-full object-cover" alt="" /> : <div className="h-9 w-9 rounded-full bg-indigo-400/40" />}
                             <span className="font-bold">{detail.name}</span>
@@ -3379,7 +3384,7 @@ const UploadModal: React.FC<{
 
     return (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50" onClick={busy ? undefined : onClose}>
-            <div className="w-full max-w-md rounded-t-2xl p-4 max-h-[88vh] overflow-y-auto vr-reader-scroll" style={{ background: 'linear-gradient(180deg,#161c2e 0%,#0c1019 100%)', paddingBottom: vrBottomPad('1rem') }} onClick={e => e.stopPropagation()}>
+            <div className="w-full max-w-md rounded-t-2xl p-4 max-h-[88vh] short-kb:!max-h-full overflow-y-auto vr-reader-scroll" style={{ background: 'linear-gradient(180deg,#161c2e 0%,#0c1019 100%)', paddingBottom: vrBottomPad('1rem') }} onClick={e => e.stopPropagation()}>
                 <div className="flex items-center mb-3">
                     <span className="text-[15px] font-bold text-white">上传小说</span>
                     {!busy && <button onClick={onClose} className="ml-auto p-1 text-indigo-300/60"><X size={18} /></button>}
@@ -3488,11 +3493,11 @@ const ChibiEditor: React.FC<{
         return (
             // 捏人器本身是奶油粉底，顶栏跟它同色接上，不用彼方的深藏青，免得上下割裂
             <div className="fixed inset-0 z-[60] flex flex-col bg-[#FFF1E6]">
-                <div data-statusbar-tone="dark" className="flex items-center gap-2 pl-[max(1rem,var(--safe-left,0px))] pr-[max(1rem,var(--safe-right,0px))] pb-2 shrink-0 text-[#C76182]" style={{ background: '#FFF1E6', paddingTop: VR_TOP }}>
+                <div data-statusbar-tone="dark" className="flex items-center gap-2 pl-[max(1rem,var(--safe-left,0px))] pr-[max(1rem,var(--safe-right,0px))] pb-2 shrink-0 text-[#C76182] short-kb:hidden" style={{ background: '#FFF1E6', paddingTop: VR_TOP }}>
                     <BackButton onClick={() => existing?.img ? setCreating(false) : onClose()} />
                     <span className="text-[14px] font-bold">捏 {char.name} 的小人</span>
                 </div>
-                <div className="flex-1 min-h-0">
+                <div className="flex-1 min-h-0 pl-[var(--safe-left,0px)] pr-[var(--safe-right,0px)]">
                     <CreatorIframe mode="char" charName={char.name} isSully={isSully} presets={presets}
                         savedState={existing?.state}
                         draftKey={`vr_${char.id}`} title={`捏一个小人 · ${char.name}`} subtitle="彼方 · CHIBI"
@@ -3505,14 +3510,14 @@ const ChibiEditor: React.FC<{
     return (
         <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/55" onClick={onClose}>
             <VRStyleTag />
-            <div className="w-full max-w-md rounded-t-2xl p-4" style={{ background: 'linear-gradient(180deg,#161c2e 0%,#0c1019 100%)', paddingBottom: vrBottomPad('1rem') }} onClick={e => e.stopPropagation()}>
+            <div className={`w-full max-w-md rounded-t-2xl p-4 ${SHORT_CARD}`} style={{ background: 'linear-gradient(180deg,#161c2e 0%,#0c1019 100%)', paddingBottom: vrBottomPad('1rem') }} onClick={e => e.stopPropagation()}>
                 <div className="flex items-center mb-1">
                     <span className="text-[15px] font-bold text-white">{char.name} 的彼方形象</span>
                     <button onClick={onClose} className="ml-auto p-1 text-indigo-300/60"><X size={18} /></button>
                 </div>
                 <p className="text-[10.5px] text-indigo-300/60 mb-3">这个 Q 版小人会站在彼方的房间里。可以重新捏，或微调站位。</p>
 
-                <div className="relative rounded-xl h-48 overflow-hidden mb-3 flex items-end justify-center" style={{ background: 'linear-gradient(180deg,#2a2350,#15132b)' }}>
+                <div className="relative rounded-xl h-48 overflow-hidden mb-3 flex items-end justify-center short:[zoom:0.55]" style={{ background: 'linear-gradient(180deg,#2a2350,#15132b)' }}>
                     <div className="absolute inset-0 opacity-50" style={{ backgroundImage: 'radial-gradient(1.5px 1.5px at 30% 30%, rgba(255,255,255,.5), transparent), radial-gradient(1.5px 1.5px at 70% 50%, rgba(200,220,255,.4), transparent)' }} />
                     {img && <TokenImg value={img} alt="" className="object-contain mb-3" style={{ height: 140 * scale, transform: `scaleX(${flip ? -1 : 1}) translateY(${offsetY}px)`, filter: 'drop-shadow(0 4px 8px rgba(0,0,0,.5))', animation: 'vrfloat 3.2s ease-in-out infinite' }} />}
                     <div className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-[50%]" style={{ width: 76, height: 17, background: 'radial-gradient(ellipse,rgba(0,0,0,.5),transparent)' }} />
@@ -3522,8 +3527,8 @@ const ChibiEditor: React.FC<{
                     <PencilSimple size={14} weight="bold" /> 重新捏小人
                 </button>
 
-                <div className="space-y-2.5 mb-3">
-                    <label className="flex items-center gap-2 text-[11px] text-indigo-200/80">
+                <div className="space-y-2.5 mb-3 short:flex short:items-center short:gap-3 short:space-y-0">
+                    <label className="flex items-center gap-2 text-[11px] text-indigo-200/80 short:flex-1">
                         <UploadSimple size={14} className="rotate-90" /> 大小
                         <input type="range" min={0.5} max={1.6} step={0.05} value={scale} onChange={e => setScale(Number(e.target.value))} className="flex-1 accent-indigo-400" />
                     </label>
@@ -3564,11 +3569,11 @@ const UserChibiEditor: React.FC<{
     if (creating) {
         return (
             <div className="fixed inset-0 z-[60] flex flex-col bg-[#FFF1E6]">
-                <div data-statusbar-tone="dark" className="flex items-center gap-2 pl-[max(1rem,var(--safe-left,0px))] pr-[max(1rem,var(--safe-right,0px))] pb-2 shrink-0 text-[#C76182]" style={{ background: '#FFF1E6', paddingTop: VR_TOP }}>
+                <div data-statusbar-tone="dark" className="flex items-center gap-2 pl-[max(1rem,var(--safe-left,0px))] pr-[max(1rem,var(--safe-right,0px))] pb-2 shrink-0 text-[#C76182] short-kb:hidden" style={{ background: '#FFF1E6', paddingTop: VR_TOP }}>
                     <BackButton onClick={() => existing?.img ? setCreating(false) : onClose()} />
                     <span className="text-[14px] font-bold">捏你自己的小人</span>
                 </div>
-                <div className="flex-1 min-h-0">
+                <div className="flex-1 min-h-0 pl-[var(--safe-left,0px)] pr-[var(--safe-right,0px)]">
                     <CreatorIframe mode="user" charName={userName} presets={presets}
                         savedState={existing?.state}
                         draftKey="vr_user" title={`捏一个你自己 · ${userName}`} subtitle="彼方 · 你的 CHIBI"
@@ -3580,21 +3585,21 @@ const UserChibiEditor: React.FC<{
 
     return (
         <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/55" data-statusbar-tone="light" onClick={onClose}>
-            <div className="w-full max-w-md rounded-t-2xl p-4" style={{ background: 'linear-gradient(180deg,#161c2e 0%,#0c1019 100%)', paddingBottom: vrBottomPad('1rem') }} onClick={e => e.stopPropagation()}>
+            <div className={`w-full max-w-md rounded-t-2xl p-4 ${SHORT_CARD}`} style={{ background: 'linear-gradient(180deg,#161c2e 0%,#0c1019 100%)', paddingBottom: vrBottomPad('1rem') }} onClick={e => e.stopPropagation()}>
                 <div className="flex items-center gap-2 mb-2">
                     <span className="text-[15px] font-bold text-white">你的彼方形象</span>
                     <button onClick={onClose} className="ml-auto p-1 text-indigo-300/60"><X size={18} /></button>
                 </div>
                 <p className="text-[10.5px] text-indigo-300/60 mb-3">这个 Q 版小人就是「你」在彼方里的化身，会站在你挂着的房间里。</p>
-                <div className="relative rounded-xl h-48 overflow-hidden mb-3 flex items-end justify-center" style={{ background: 'linear-gradient(180deg,#2a2350,#15132b)' }}>
+                <div className="relative rounded-xl h-48 overflow-hidden mb-3 flex items-end justify-center short:[zoom:0.55]" style={{ background: 'linear-gradient(180deg,#2a2350,#15132b)' }}>
                     {img && <TokenImg value={img} alt="" className="object-contain mb-3" style={{ height: 140 * scale, transform: `scaleX(${flip ? -1 : 1}) translateY(${offsetY}px)`, filter: 'drop-shadow(0 4px 8px rgba(0,0,0,.5))', animation: 'vrfloat 3.2s ease-in-out infinite' }} />}
                     <div className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-[50%]" style={{ width: 76, height: 17, background: 'radial-gradient(ellipse,rgba(0,0,0,.5),transparent)' }} />
                 </div>
                 <button onClick={() => setCreating(true)} className="w-full rounded-lg border border-indigo-300/40 py-2 mb-3 text-[12px] text-indigo-100 flex items-center justify-center gap-1.5 active:bg-white/5">
                     <PencilSimple size={14} weight="bold" /> 重新捏小人
                 </button>
-                <div className="space-y-2.5 mb-3">
-                    <label className="flex items-center gap-2 text-[11px] text-indigo-200/80">
+                <div className="space-y-2.5 mb-3 short:flex short:items-center short:gap-3 short:space-y-0">
+                    <label className="flex items-center gap-2 text-[11px] text-indigo-200/80 short:flex-1">
                         <UploadSimple size={14} className="rotate-90" /> 大小
                         <input type="range" min={0.5} max={1.6} step={0.05} value={scale} onChange={e => setScale(Number(e.target.value))} className="flex-1 accent-indigo-400" />
                     </label>
