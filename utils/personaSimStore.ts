@@ -1,7 +1,7 @@
 // 全局「人格模拟」演出生成状态。
 // 放在模块作用域而非 CheckPhone 内部，这样：
 //   1. 生成中即使离开查手机 App（甚至切到别的 OS App），状态/提示依旧存在；
-//   2. PhoneShell 里的全局指示条可以随处显示进度，点一下深链回到演出。
+//   2. PhoneShell 里的全局指示条可以随处显示进度，点一下回到演出（去处见 openNotice.ts）。
 //
 // 两个来源：本机生成和生活记录重播共用一格（local）；云端代跑的进度从代跑登记表派生，
 // 关掉页面重开还在，每个角色各一份，重播写那一格也盖不掉它。
@@ -25,7 +25,6 @@ export type GlobalSimState = SimState & {
 
 const IDLE: GlobalSimState = { status: 'idle' };
 let local: GlobalSimState = IDLE;
-let deepLinkCharId: string | null = null;
 /** 云端剧本落地时顺手留一份，同一次打开页面里直接播，不用等内存里的角色刷新。 */
 const landedScripts = new Map<string, SimScript>();
 
@@ -35,7 +34,6 @@ let pill: GlobalSimState = IDLE;
 const byChar = new Map<string, GlobalSimState>();
 
 const listeners = new Set<() => void>();
-const emit = () => listeners.forEach(l => l());
 
 function toCloudState(record: CloudGenJobRecord, hintOff: boolean): GlobalSimState | null {
     const ctx = (record.context || {}) as Partial<PersonaSimCloudContext>;
@@ -66,7 +64,7 @@ function derive(): GlobalSimState[] {
     return cloud;
 }
 
-const invalidate = () => { cloud = null; emit(); };
+const invalidate = () => { cloud = null; listeners.forEach(l => l()); };
 subscribeCloudGenJobs(invalidate);
 // 「不再提醒」的开关变了也会走这里。
 subscribeCloudGenSheet(invalidate);
@@ -96,10 +94,6 @@ export const personaSimStore = {
         if (s === local) personaSimStore.reset();
     },
     rememberCloudScript: (jobId: string, script: SimScript) => { landedScripts.set(jobId, script); },
-    /** 请求查手机直接进入这个角色的演出（全局指示条、云端结果的「进入」都走这里）。 */
-    requestOpen: (charId: string) => { deepLinkCharId = charId; emit(); },
-    getDeepLink: (): string | null => deepLinkCharId,
-    clearDeepLink: () => { if (deepLinkCharId) { deepLinkCharId = null; emit(); } },
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
 };
 
@@ -107,8 +101,4 @@ export const personaSimStore = {
 export function usePersonaSim(charId?: string): GlobalSimState {
     const get = () => charId === undefined ? personaSimStore.pill() : personaSimStore.forChar(charId);
     return useSyncExternalStore(personaSimStore.subscribe, get, get);
-}
-
-export function usePersonaSimDeepLink(): string | null {
-    return useSyncExternalStore(personaSimStore.subscribe, personaSimStore.getDeepLink, personaSimStore.getDeepLink);
 }

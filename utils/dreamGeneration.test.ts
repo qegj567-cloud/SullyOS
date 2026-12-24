@@ -84,6 +84,7 @@ it('交上云端之后：进度跟着登记走，停止键停的是云端那份'
     });
     await click('走进 TA 的梦');
     await act(async () => { await vi.waitFor(() => expect(getGenerationState('dream:c1').status).toBe('idle')); });
+    expect(h.submit.mock.calls[0][0].notifyCopy).toEqual({ title: '小明的梦已成形', body: '点开看看 TA 梦见了什么', target: 'app:dream:c1' });
     await click('停止');
     expect(getCloudGenJobById('j1')).toBeNull();
     expect(button('走进 TA 的梦')).toBeDefined();

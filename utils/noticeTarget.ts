@@ -7,9 +7,13 @@
  */
 export type NoticeTarget =
   | { kind: 'date'; charId: string }
+  /** 小屋里那个角色的梦境剧场。 */
+  | { kind: 'dream'; charId: string }
+  /** 那个角色的私聊，日程面板打开着。 */
+  | { kind: 'schedule'; charId: string }
   /** 哔哔。带 postId 进那条动态，不带进动态列表。 */
   | { kind: 'friend-feed'; charId: string; postId?: string }
-  /** 查手机。type 是刷新的那个手机应用，虚构应用是它的编号。 */
+  /** 查手机。type 是刷新的那个手机应用，虚构应用是它的编号，人格模拟是 persona。 */
   | { kind: 'check-phone'; charId: string; type: string };
 
 export const noticeTarget = (target: NoticeTarget): string => {
@@ -28,7 +32,7 @@ export function parseNoticeTarget(raw: string): NoticeTarget | null {
   } catch {
     return null; // 转义不完整，不是这里编出来的
   }
-  if (kind === 'date') return { kind, charId };
+  if (kind === 'date' || kind === 'dream' || kind === 'schedule') return { kind, charId };
   if (kind === 'friend-feed') return { kind, charId, ...(place ? { postId: place } : {}) };
   return kind === 'check-phone' && place ? { kind, charId, type: place } : null;
 }

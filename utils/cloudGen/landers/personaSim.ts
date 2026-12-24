@@ -7,6 +7,7 @@
  * 落地常在 React 之外（重开页面后补收），归档和同步回内存都由 archivePersonaSimLog 做。
  */
 
+import { openNoticeTarget } from '../../openNotice';
 import {
     archivePersonaSimLog,
     createPersonaSimLog,
@@ -53,7 +54,7 @@ export const lander: CloudGenLander = {
         window.dispatchEvent(new CustomEvent(PERSONA_SIM_CLOUD_FAILED, { detail: { charId: record.charId } }));
     },
 
-    open(record) {
-        personaSimStore.requestOpen(record.charId);
+    open(record, openApp) {
+        openNoticeTarget({ kind: 'check-phone', charId: record.charId, type: 'persona' }, openApp);
     },
 };

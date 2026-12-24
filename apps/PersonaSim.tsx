@@ -12,6 +12,7 @@ import { useGeneration } from '../hooks/useGeneration';
 import GenerationStatus from '../components/os/GenerationStatus';
 import { buildMemoryText, canResumePersonaSim, getPersonaSimBeatIndex, hasCompletedPersonaSim, validatePersonaScriptResponse } from '../utils/personaSimLog';
 import { submitCloudGeneration } from '../utils/cloudGen/run';
+import { noticeTarget } from '../utils/noticeTarget';
 import { throwIfAborted } from '../utils/abortSignal';
 import type { GenerationTurn } from '../utils/generationRuns';
 import { fnv1a32Hex } from '../utils/memoryPalace/trace';
@@ -123,7 +124,7 @@ export async function generatePersonaScript(opts: {
         api: { baseUrl: apiConfig.baseUrl, apiKey: apiConfig.apiKey, model: apiConfig.model, apiType: apiConfig.apiType },
         context: { mode, theme } satisfies PersonaSimCloudContext,
         apiMeta: meta,
-        notifyCopy: { title: `${char.name}的演出已就绪`, body: `「${theme}」可以开演了` },
+        notifyCopy: { title: `${char.name}的演出已就绪`, body: `「${theme}」可以开演了`, target: noticeTarget({ kind: 'check-phone', charId: char.id, type: 'persona' }) },
         snapshotAt,
     }, gen);
     // 交上了，或上一份还在云端跑、刚刚落地：进度和结果都照那份显示，本机不再生成。

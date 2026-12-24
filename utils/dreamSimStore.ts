@@ -1,7 +1,7 @@
 // 全局「梦境」生成状态，按角色各一份。
 // 放在模块作用域而非 DreamTheater 内部，这样：
 //   1. 生成中即使离开小屋 App（甚至切到别的 OS App），状态/提示依旧存在；
-//   2. PhoneShell 里的全局指示条可以随处显示进度，点一下深链回到那场梦。
+//   2. PhoneShell 里的全局指示条可以随处显示进度，点一下回到那场梦（去处见 openNotice.ts）。
 // 两个来源合在一起：本机生成的进度放在内存里，云端生成的进度由代跑登记表推出来；做好的梦不论在哪
 // 生成都存进「还没看的梦」（cloudGen/pending），看完才收走，刷新页面后照样在。按角色分开：B 开始做梦不会冲掉 A 那场还没看的梦。
 import { useSyncExternalStore } from 'react';
@@ -20,10 +20,6 @@ export type DreamGenState =
 
 /** cloudJobId：「还没看的梦」里这份的编号（云端是代跑编号，本机是 local- 开头），看完（或确认放弃）时按它收走。 */
 export type DreamSimEntry = Exclude<DreamGenState, { status: 'idle' }> & { cloudJobId?: string };
-
-export type GlobalDreamState = (DreamGenState | DreamSimEntry) & {
-    deepLink?: boolean; // 用户点了全局指示条，请求小屋直接进入那场梦
-};
 
 /** 做好了、还没看的梦。云端没通过校验的不进这里，登记表标 failed，打开时走原来的报错界面。 */
 export type DreamCloudPending = { jobId: string; charName: string; script: DreamScript };
@@ -60,22 +56,17 @@ const fromCloud = (): Map<string, DreamSimEntry> => {
 const local = new Map<string, DreamSimEntry>();
 // 剧场正在播的梦（按角色）。只在内存里：刷新或被杀之后没了，指示条重新露出那场还没看完的梦。
 const watching = new Set<string>();
-let deepLinkCharId: string | null = null;
-let snapshot: { byChar: Map<string, DreamSimEntry>; featured: GlobalDreamState } | null = null;
+let snapshot: { byChar: Map<string, DreamSimEntry>; featured: DreamGenState | DreamSimEntry } | null = null;
 const listeners = new Set<() => void>();
 
 const compute = () => {
     // 同一角色本机那份优先：上传那几秒本机记着 loading，此时登记表里也有一条还没收下的
     const byChar = new Map([...fromCloud(), ...local]);
     const all = [...byChar.values()];
-    const linked = deepLinkCharId ? byChar.get(deepLinkCharId) : undefined;
-    // 要深链的那份已经没了：作废，免得这个角色下次再有梦时小屋自己跳进去
-    if (!linked) deepLinkCharId = null;
     // 指示条只露一个：好了的优先，其次在做的
     // 正在看的那场不再挂「梦已成形」
     const ready = all.find(e => e.status === 'ready' && !(e.cloudJobId && watching.has(e.charId)));
-    const featured: GlobalDreamState = linked ? { ...linked, deepLink: true }
-        : ready ?? all.find(e => e.status === 'loading') ?? IDLE;
+    const featured: DreamGenState | DreamSimEntry = ready ?? all.find(e => e.status === 'loading') ?? IDLE;
     return { byChar, featured };
 };
 const snap = () => (snapshot ??= compute());
@@ -85,8 +76,8 @@ subscribeCloudGenJobs(invalidate);
 subscribeCloudGenSheet(invalidate); // 「本功能不再提醒」改了，胶囊文案跟着变
 
 export const dreamSimStore = {
-    /** 指示条与小屋深链用的那一份。 */
-    get: (): GlobalDreamState => snap().featured,
+    /** 指示条用的那一份。 */
+    get: (): DreamGenState | DreamSimEntry => snap().featured,
     getFor: (charId: string): DreamGenState => snap().byChar.get(charId) ?? IDLE,
     /** 本机生成的进度。 */
     set: (entry: DreamSimEntry) => { local.set(entry.charId, entry); invalidate(); },
@@ -130,15 +121,10 @@ export const dreamSimStore = {
     },
     /** 剧场关了：没看完的那场留着，指示条重新露出来。 */
     release: (charId: string) => { if (watching.delete(charId)) invalidate(); },
-    requestOpen: (charId?: string) => {
-        const target = charId ?? (snap().featured.status === 'idle' ? null : (snap().featured as DreamSimEntry).charId);
-        if (target) { deepLinkCharId = target; invalidate(); }
-    },
-    clearDeepLink: () => { if (deepLinkCharId) { deepLinkCharId = null; invalidate(); } },
     subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
 };
 
-export function useDreamSim(): GlobalDreamState {
+export function useDreamSim(): DreamGenState | DreamSimEntry {
     return useSyncExternalStore(dreamSimStore.subscribe, dreamSimStore.get, dreamSimStore.get);
 }
 

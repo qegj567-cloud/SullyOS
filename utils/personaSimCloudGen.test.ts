@@ -6,7 +6,7 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CharacterProfile, PhoneSimLog, SimScript } from '../types';
+import { AppID, type CharacterProfile, type PhoneSimLog, type SimScript } from '../types';
 
 const h = vi.hoisted(() => ({
     submit: vi.fn(),
@@ -34,6 +34,7 @@ import { getCloudGenSheet, closeCloudGenSheet, setCloudGenHintOff } from './clou
 import { cancelCloudGenJob, CLOUD_GEN_STALE_MS, markCloudGenJobFailed, getCloudGenJobById, putCloudGenJob, sweepStaleCloudGenJobs, updateCloudGenJob } from './cloudGen/registry';
 import { applyCloudGenResult } from './cloudGen/results';
 import { CLOUD_GEN_JOBS_KEY, type CloudGenJobRecord, type CloudGenResponse, type CloudGenSubmitInput } from './cloudGen/types';
+import { appShortcutLaunch } from './appShortcutLaunch';
 import { DB } from './db';
 import { GenerationTurn } from './generationRuns';
 import { archivePersonaSimLog, createPersonaSimLog, mergePersonaSimLogs, PERSONA_SIM_CLOUD_FAILED, PERSONA_SIM_LOG_LANDED, validatePersonaScriptResponse } from './personaSimLog';
@@ -59,7 +60,7 @@ const char = (overrides: Partial<CharacterProfile> = {}) => ({
 beforeEach(async () => {
     localStorage.clear();
     personaSimStore.reset();
-    personaSimStore.clearDeepLink();
+    appShortcutLaunch.consume(AppID.CheckPhone);
     closeCloudGenSheet();
     h.submit.mockReset();
     h.openApp.mockClear();
@@ -88,6 +89,7 @@ describe('本机与云端共用一份校验', () => {
             purpose: 'persona-sim', messages: h.messages, params: { temperature: 0.98, max_tokens: 24000 },
             api: apiConfig, context: { mode: 'event', theme: '雨天' },
             apiMeta: { appId: 'personasim', appName: '人格模拟', purpose: '生成人格模拟剧本' },
+            notifyCopy: { title: '小明的演出已就绪', body: '「雨天」可以开演了', target: 'app:check-phone:c1:persona' },
         });
 
         // 没交成时本机直连：同一份消息和参数，结果走同一道校验。
@@ -313,14 +315,19 @@ describe('全局指示条', () => {
     it.each([
         ['还在上传（Worker 没确认）', () => putCloudGenJob(record({ acceptedAt: undefined }))],
         ['选了本功能不再提醒', () => { setCloudGenHintOff('persona-sim', true); putCloudGenJob(record()); }],
-    ])('%s：保持本机文案，点一下深链回到演出', async (_label, setup) => {
+    ])('%s：保持本机文案，点一下回到演出，和完成通知同一处', async (_label, setup) => {
         setup();
         await render();
         expect(host.textContent).toContain('演出生成中 · 小明');
         await act(async () => host.querySelector('button')!.click());
         expect(getCloudGenSheet()).toBeNull();
-        expect(personaSimStore.getDeepLink()).toBe('c1');
-        expect(h.openApp).toHaveBeenCalled();
+        const page = { appId: AppID.CheckPhone, characterId: 'c1', entryId: 'persona' };
+        expect(appShortcutLaunch.consume(AppID.CheckPhone)).toEqual(page);
+        expect(h.openApp).toHaveBeenCalledWith(AppID.CheckPhone);
+        const openApp = vi.fn();
+        lander.open!(record(), openApp);
+        expect(appShortcutLaunch.consume(AppID.CheckPhone)).toEqual(page);
+        expect(openApp).toHaveBeenCalledWith(AppID.CheckPhone);
     });
 
     it('云端失败时弹出与本机失败相同的提示', async () => {

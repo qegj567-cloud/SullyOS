@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CharacterProfile, DailySchedule, UserProfile } from '../types';
 import { DB } from './db';
+import { noticeTarget } from './noticeTarget';
 import { getScheduleDateKey } from './scheduleTime';
 import {
     generateDailyScheduleForChar,
@@ -129,6 +130,8 @@ describe('本机与云端用同一份请求', () => {
         expect(input.api).toBe(config);
         expect(input.apiMeta).toEqual(localMeta);
         expect(input.context).toEqual({ date: getScheduleDateKey(char), force: true, homePrompt: false });
+        // 文字与提交口的缺省一致，只多了点开后的去处
+        expect(input.notifyCopy).toEqual({ title: 'same-cloud', body: '日程已生成', target: 'app:schedule:same-cloud' });
     });
 
     it('同一份响应，云端落地和本机解析出的日程一样（generatedAt 取交出时刻）', async () => {
@@ -180,6 +183,14 @@ describe('本机与云端用同一份请求', () => {
 });
 
 describe('落地规则', () => {
+    it('「日程已完成 · 进入」和点完成通知是同一个去处', () => {
+        const opened = vi.fn();
+        vi.stubGlobal('window', new EventTarget());
+        window.addEventListener('active-msg-open', event => opened((event as CustomEvent).detail));
+        lander.open!(record('open:1', { date: '2026-11-24' }), () => {});
+        expect(opened).toHaveBeenCalledWith({ charId: noticeTarget({ kind: 'schedule', charId: 'open:1' }) });
+    });
+
     it('兼容旧包：零点留白，固定约定覆盖它；原有凌晨活动仍按原时刻开始', async () => {
         const char = makeChar('land-old-midnight');
         const date = getScheduleDateKey(char);

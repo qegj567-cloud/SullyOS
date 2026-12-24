@@ -3,8 +3,8 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import CheckPhone from '../apps/CheckPhone';
-import { AppID, type CharacterProfile, type SimScript } from '../types';
-import { appShortcutLaunch } from './appShortcutLaunch';
+import type { CharacterProfile, SimScript } from '../types';
+import { openNoticeTarget } from './openNotice';
 import { personaSimStore } from './personaSimStore';
 import { DB } from './db';
 import { getGenerationState, stopGeneration, type GenerationTurn } from './generationRuns';
@@ -69,7 +69,7 @@ const savedLogs = async (id: string) => (await DB.getCharacter(id))?.phoneState?
 
 async function openPersona(characterId: string) {
     await act(async () => {
-        appShortcutLaunch.request({ appId: AppID.CheckPhone, entryId: 'persona', characterId });
+        openNoticeTarget({ kind: 'check-phone', charId: characterId, type: 'persona' }, () => {});
         root.render(React.createElement(CheckPhone));
     });
 }

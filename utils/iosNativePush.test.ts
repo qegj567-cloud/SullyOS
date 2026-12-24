@@ -167,10 +167,13 @@ describe('initIosNativePush', () => {
     h.emit('pushNotificationActionPerformed', { actionId: 'tap', notification: { data: { charId: 'char-1' } } });
     await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
     // 完成通知：扩展把去处放进同一格，原样交给界面
-    h.emit('pushNotificationActionPerformed', { actionId: 'tap', notification: { data: { charId: 'app:friend-feed:char-1:p1' } } });
-    await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(2));
+    const targets = ['app:friend-feed:char-1:p1', 'app:dream:char-1', 'app:schedule:char-1'];
+    for (const [i, charId] of targets.entries()) {
+      h.emit('pushNotificationActionPerformed', { actionId: 'tap', notification: { data: { charId } } });
+      await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(i + 2));
+    }
     dispose();
-    expect(order).toEqual(['catch-up', 'open:char-1', 'catch-up', 'open:app:friend-feed:char-1:p1']);
+    expect(order).toEqual(['char-1', ...targets].flatMap(target => ['catch-up', `open:${target}`]));
   });
 
   it('点通知冷启动时界面还没挂上，这次点按留到界面订阅时再交出去', async () => {

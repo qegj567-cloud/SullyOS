@@ -28,6 +28,8 @@ import { cancelCloudGenJob, CLOUD_GEN_STALE_MS, getCloudGenJobById, markCloudGen
 import { lander } from './cloudGen/landers/dream';
 import { DREAM_REQUEST_PARAMS, fetchDreamScript } from './dreamScript';
 import { dreamSimStore } from './dreamSimStore';
+import { roomLaunch } from './roomLaunch';
+import { AppID } from '../types';
 
 const SCRIPT = {
   archetype: 'ocean', title: '潮汐', afterglow: '喉咙发紧',
@@ -68,7 +70,6 @@ beforeEach(() => {
   setCloudGenHintOff('dream', false); // 顺带让 store 丢掉上一个用例的快照（直接清 localStorage 它看不见）
   dreamSimStore.clear('c1');
   dreamSimStore.clear('c2');
-  dreamSimStore.clearDeepLink();
   dreamSimStore.release('c1');
   dreamSimStore.release('c2');
   h.readAttachment.mockReset();
@@ -299,11 +300,11 @@ describe('两个角色的梦互不覆盖', () => {
     expect(dreamSimStore.consume('c1')).toMatchObject({ status: 'ready', charId: 'c1' });
   });
 
-  it('深链指向点的那个角色', () => {
-    dreamSimStore.set({ status: 'ready', charId: 'c1', charName: '小明', script: SCRIPT as any });
-    dreamSimStore.set({ status: 'loading', charId: 'c2', charName: '小红' });
-    dreamSimStore.requestOpen('c2');
-    expect(dreamSimStore.get()).toMatchObject({ charId: 'c2', deepLink: true });
+  it('「进入」打开点的那个角色的剧场', () => {
+    const openApp = vi.fn();
+    lander.open!(record({ charId: 'c2' }), openApp);
+    expect(roomLaunch.consume()).toMatchObject({ charId: 'c2', openDream: true });
+    expect(openApp).toHaveBeenCalledWith(AppID.Room);
   });
 });
 

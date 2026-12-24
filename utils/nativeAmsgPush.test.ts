@@ -38,7 +38,7 @@ describe('native AMSG2 payload bridge', () => {
     const opened = vi.fn();
     window.addEventListener('active-msg-open', (event) => opened((event as CustomEvent).detail));
     await initNativeAmsgPush();
-    for (const target of ['app:friend-feed:c1:p1', 'app:check-phone:c1:order', 'app:date:c1']) {
+    for (const target of ['app:friend-feed:c1:p1', 'app:check-phone:c1:persona', 'app:date:c1', 'app:dream:c1', 'app:schedule:c1']) {
       h.listeners.pushNotificationActionPerformed({ notification: { body: 'x', data: { amsgPayload: JSON.stringify({ messageKind: 'result', charId: 'c1', metadata: { charId: target } }) } } });
       await vi.waitFor(() => expect(opened).toHaveBeenLastCalledWith({ charId: target }));
     }

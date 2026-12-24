@@ -9,6 +9,7 @@ import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
 import { isScheduleFeatureOn } from '../utils/scheduleGenerator';
 import { isDevDebugAvailable } from '../utils/devDebug';
 import { useDreamSimFor, dreamSimStore } from '../utils/dreamSimStore';
+import { noticeTarget } from '../utils/noticeTarget';
 import { DREAM_REQUEST_PARAMS, dreamApiMeta, fetchDreamScript } from '../utils/dreamScript';
 import { cancelCloudGenJob } from '../utils/cloudGen/registry';
 import { submitCloudGeneration } from '../utils/cloudGen/run';
@@ -609,7 +610,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
             const jobId = await submitCloudGeneration({
                 purpose: 'dream', char: { id: cid, name: cname }, messages, params: DREAM_REQUEST_PARAMS,
                 api: apiConfig, context: { archetype: chosenArchetype }, apiMeta: dreamApiMeta(char),
-                notifyCopy: { title: `${cname}的梦已成形`, body: '点开看看 TA 梦见了什么' },
+                notifyCopy: { title: `${cname}的梦已成形`, body: '点开看看 TA 梦见了什么', target: noticeTarget({ kind: 'dream', charId: cid }) },
             }, gen);
             if (jobId) { gen.continuesInCloud = true; return null; }
             const result = await fetchDreamScript(apiConfig, char, messages, gen.signal);

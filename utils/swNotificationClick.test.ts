@@ -30,6 +30,9 @@ const TARGETS: NoticeTarget[] = [
   { kind: 'friend-feed', charId: 'c1' },
   { kind: 'friend-feed', charId: 'c1', postId: 'emotion-1:2/条' },
   { kind: 'check-phone', charId: 'c1', type: 'order' },
+  { kind: 'check-phone', charId: 'c1', type: 'persona' },
+  { kind: 'dream', charId: 'c1' },
+  { kind: 'schedule', charId: 'c1' },
 ];
 const completed = (target?: NoticeTarget) => ({
   messageKind: 'result', resultKind: 'cloud-gen', charId: 'c1', jobId: 'j', ...(target ? { metadata: { charId: noticeTarget(target) } } : {}),

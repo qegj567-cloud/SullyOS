@@ -19,7 +19,8 @@ import {buildHomeSchedulePrompt, hasHomeSchedulePositions, parseHomePosition} fr
 import type { ApiCallMeta } from './apiCallLog';
 import type { LlmApiType } from './llmEndpoint';
 import { acceptsCloudGenResult, askCloudGenSlot, cancelCloudGenJob, getCloudGenJob, listCloudGenJobs, subscribeCloudGenJobs } from './cloudGen/registry';
-import type { CloudGenJobRecord } from './cloudGen/types';
+import { CLOUD_GEN_PURPOSE_META, type CloudGenJobRecord } from './cloudGen/types';
+import { noticeTarget } from './noticeTarget';
 import { relayLlmRetryNotice } from './llmRetryNotice';
 import { isShownInPlace, logShownInPlace, markSignalShownInPlace } from './requestFailure';
 
@@ -608,6 +609,7 @@ export async function requestDailySchedule(
                 api: apiConfig,
                 context,
                 apiMeta: request.meta,
+                notifyCopy: { title: char.name, body: `${CLOUD_GEN_PURPOSE_META.schedule.label}已生成`, target: noticeTarget({ kind: 'schedule', charId: char.id }) },
                 snapshotAt: request.snapshotAt,
                 signal: roundSignal,
             }).catch(error => {

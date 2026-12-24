@@ -5,6 +5,8 @@ import { noticeTarget, parseNoticeTarget, type NoticeTarget } from './noticeTarg
 
 it.each<NoticeTarget>([
   { kind: 'date', charId: 'c1' },
+  { kind: 'dream', charId: 'char:1' },
+  { kind: 'schedule', charId: 'char:1' },
   { kind: 'friend-feed', charId: 'c1' },
   { kind: 'friend-feed', charId: 'char:1', postId: 'weibo:12:34%3A/条' },
   { kind: 'check-phone', charId: 'app:date:x', type: 'app-1700000000' },
@@ -12,7 +14,7 @@ it.each<NoticeTarget>([
   expect(parseNoticeTarget(noticeTarget(target))).toEqual(target);
 });
 
-it.each(['c1', '', 'char:1', 'app', 'app:date', 'app:date:', 'app:check-phone:c1', 'app:date:%', 'app:friend-feed:c1:p:extra', 'app:unknown:c1',
+it.each(['c1', '', 'char:1', 'app', 'app:date', 'app:date:', 'app:dream', 'app:schedule:', 'app:check-phone:c1', 'app:date:%', 'app:friend-feed:c1:p:extra', 'app:unknown:c1',
   lifeReminderTarget('med')])('不是去处的返回 null：%j', (raw) => {
   expect(parseNoticeTarget(raw)).toBeNull();
 });

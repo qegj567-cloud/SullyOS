@@ -28,7 +28,7 @@ import {
 } from '../utils/relationshipChat';
 import PersonaSim, { LifeLog, generatePersonaScript, personaSimKey } from './PersonaSim';
 import type { PhoneStateStep } from '../utils/phoneGeneration';
-import { usePersonaSim, usePersonaSimDeepLink, personaSimStore } from '../utils/personaSimStore';
+import { usePersonaSim, personaSimStore } from '../utils/personaSimStore';
 import { archivePersonaSimLog, createPersonaSimLog, getPersonaSimBeatIndex } from '../utils/personaSimLog';
 import { getLastInnerState } from '../utils/emotionApply';
 import { trackEvent } from '../utils/analytics';
@@ -400,7 +400,6 @@ const CheckPhone: React.FC = () => {
 
     // 人格模拟：演出脚本在全局 store 后台生成，生成期间用户可离开查手机/切到别的 OS App
     const sim = usePersonaSim(targetChar?.id ?? '');
-    const simDeepLink = usePersonaSimDeepLink();
     const [showInner, setShowInner] = useState(false);
 
     // 当前打开的联系人对话、智能体会话、角色卡各自的生成状态；离开再回来照常显示
@@ -2083,19 +2082,6 @@ ${olderText}
             },
         });
     };
-
-    // 全局指示条点击后请求深链：直接进入对应角色的演出
-    useEffect(() => {
-        if (simDeepLink) {
-            const c = characters.find(x => x.id === simDeepLink);
-            if (c) {
-                setTargetChar(c);
-                setView('phone');
-                setActiveAppId('persona');
-            }
-            personaSimStore.clearDeepLink();
-        }
-    }, [simDeepLink, characters]);
 
     // ============================================================
     //  DERIVED STATS  (drive the "living" home screen)

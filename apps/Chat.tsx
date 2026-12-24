@@ -105,7 +105,7 @@ import { isModelReply } from '../utils/customApps/chatMessage';
 import { previewTurnRevision } from '../utils/chatTurnGeneration';
 import MemoryRepairPortal, {type CalibrationTab} from '../components/chat/MemoryRepairPortal';
 import FavoritesPortal from '../components/chat/VoiceFavoritesPortal';
-import { appShortcutLaunch } from '../utils/appShortcutLaunch';
+import { appShortcutLaunch, useAppShortcut } from '../utils/appShortcutLaunch';
 import ForwardTargetModal from '../components/chat/ForwardTargetModal';
 import ChatModals from '../components/chat/ChatModals';
 import ChatHistoryCleanupModal from '../components/chat/ChatHistoryCleanupModal';
@@ -461,6 +461,17 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         setProfileCharacterId(char.id);
     }, [char?.id]);
     useEffect(() => { setProfileCharacterId(null); }, [char?.id, activeApp]);
+    // 日程完成通知直达日程面板。先记下是谁的，等切换角色生效后再开：聊天被锁时这里没有挂载，解锁后进的若是别人的聊天就作罢。
+    const [scheduleRequest, setScheduleRequest] = useState<{ charId?: string } | null>(null);
+    useAppShortcut(homePhone ? null : AppID.Chat, intent => { if (intent.entryId === 'schedule') setScheduleRequest({ charId: intent.characterId }); });
+    useEffect(() => {
+        if (!scheduleRequest) return;
+        setScheduleRequest(null);
+        if (scheduleRequest.charId !== osActiveCharacterId) return;
+        // 这几页盖在弹窗上面，不收起就看不到日程面板
+        setCollaborationOpen(false); setSearchPage('closed'); setFavoritesPage('closed');
+        setShowPanel('none'); setProfileCharacterId(null); setModalType('schedule');
+    }, [scheduleRequest, osActiveCharacterId]);
     // 自定义 App 以角色名义写的消息不是模型的回复：记忆诊断和本轮校准的气泡都只看模型那一轮。
     const memoryRepairRound = useMemo(() => {
         let assistantIndex = -1;

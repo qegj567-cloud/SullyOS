@@ -14,6 +14,7 @@
 
 import { DB } from '../../db';
 import { getDailyScheduleForChar } from '../../dailySchedule';
+import { noticeTarget } from '../../noticeTarget';
 import { getScheduleDateKey } from '../../scheduleTime';
 import {
   SCHEDULE_LANDED_EVENT,
@@ -101,7 +102,7 @@ export const lander: CloudGenLander = {
   },
 
   open(record) {
-    // 与通知点开同一条路：按用户空间找到角色，打开 TA 的聊天。日程面板没有现成的深链，不另做。
-    window.dispatchEvent(new CustomEvent('active-msg-open', { detail: { charId: record.charId } }));
+    // 要先切到这个角色再开面板，所以走点通知那一整条路，不只是打开应用
+    window.dispatchEvent(new CustomEvent('active-msg-open', { detail: { charId: noticeTarget({ kind: 'schedule', charId: record.charId }) } }));
   },
 };

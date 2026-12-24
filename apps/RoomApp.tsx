@@ -27,7 +27,6 @@ import { FURNITURE_ICONS } from '../utils/furnitureIcons';
 const Home3DView = React.lazy(() => import('./room3d/Home3DSetupEntry'));
 import WorldHomeApp from './WorldHomeApp';
 import DreamTheater from './DreamTheater';
-import { useDreamSim, dreamSimStore } from '../utils/dreamSimStore';
 import { roomLaunch } from '../utils/roomLaunch';
 import { characterLaunch } from '../utils/characterLaunch';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
@@ -649,21 +648,7 @@ const RoomApp: React.FC = () => {
         trackEvent('生成今天的房间');
     };
 
-    // 梦境全局指示条深链：点一下 → 直接进入对应角色的房间并打开梦境演出
-    const dreamSim = useDreamSim();
-    const dreamSimCharId = dreamSim.status === 'idle' ? undefined : dreamSim.charId;
-    useEffect(() => {
-        if (!dreamSim.deepLink || !dreamSimCharId) return;
-        const c = characters.find(x => x.id === dreamSimCharId);
-        if (c) {
-            setHomeTab('room');
-            handleEnterRoom(c);   // 设激活角色 + 进房间 + 载入家具（不阻塞生成）
-            setShowDream(true);
-        }
-        dreamSimStore.clearDeepLink();
-    }, [dreamSim.deepLink, dreamSimCharId, characters]);
-
-    // 桌面主题（TamagotchiHome）的世界化入口：挂载时消费一次「进小屋意图」，
+    // 桌面主题（TamagotchiHome）的世界化入口，以及梦境的完成通知和顶部小条：消费一次「进小屋意图」，
     // 落到指定 tab / 指定角色 / 直接开梦境。viewState/homeTab 已由惰性初始化到位，
     // 这里只补做需要副作用的部分（设激活角色、载家具、开梦境），并清空意图。
     // 用 useLayoutEffect 在浏览器绘制前跑完，避免任何中间态闪现。
@@ -673,7 +658,7 @@ const RoomApp: React.FC = () => {
             const isInitial = initial; initial = false;
             const intent = roomLaunch.consume();
             if (!intent) return;
-            launchedFromDesktopRef.current = true;
+            launchedFromDesktopRef.current = !intent.stayInRoom;
             const tab = intent.tab || 'room';
             setHomeTab(tab); setShowDream(false); setWorldHomeFull(false);
             if (tab === 'worldHome') {
@@ -2062,7 +2047,7 @@ ${!shouldGenerateTodo ? `(系统: 今日待办已存在，无需生成，请忽�
             )}
 
             {/* 梦境演出 · 全屏覆盖（角色不记得梦，但用户偷看到了） */}
-            {showDream && char && <DreamTheater char={char} onExit={() => { setShowDream(false); if (launchedFromDesktopRef.current) closeApp(); }} />}
+            {showDream && char && <DreamTheater key={char.id} char={char} onExit={() => { setShowDream(false); if (launchedFromDesktopRef.current) closeApp(); }} />}
 
             {/* Sidebar Toggle Button */}
             <button onClick={() => setShowSidebar(true)} className={`absolute right-0 top-1/2 -translate-y-1/2 bg-white/90 p-3 pr-[calc(0.75rem+var(--safe-right,0px))] rounded-l-2xl shadow-lg border border-r-0 border-slate-200 transition-transform duration-300 z-[300] ${showSidebar ? 'translate-x-full' : 'translate-x-0'}`}>
