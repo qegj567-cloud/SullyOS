@@ -363,7 +363,7 @@ export const CollaborationStore = {
   /** Restore only the sections present in a backup; media-only restores upsert files. */
   importBackup: async (
     snapshot: CollaborationBackupSnapshot,
-    options: { replaceAssets?: boolean; /** 本机已有内容的附件不覆盖，只补缺的和文字备份留下的空位。 */ keepExistingAssets?: boolean } = {},
+    options: { replaceAssets?: boolean; /** 本机已有内容的附件不覆盖，只补缺的和文字备份留下的空位。 */ keepExistingAssets?: boolean; /** 整表替换时留下的本机附件：包里的那份已损坏。 */ keepAssetIds?: readonly string[] } = {},
   ): Promise<void> => {
     const db = await openCollaborationDatabase();
     const names: string[] = [];
@@ -386,7 +386,10 @@ export const CollaborationStore = {
     if (snapshot.settings !== undefined) replaceRows(STORE_SETTINGS, [snapshot.settings]);
     if (assets) {
       const store = transaction.objectStore(STORE_ASSETS);
-      if (options.replaceAssets) store.clear();
+      if (options.replaceAssets) {
+        const kept = (options.keepAssetIds ?? []).map(id => store.get(id));
+        store.clear().onsuccess = () => kept.forEach(({ result }) => { if (result) store.put(result); });
+      }
       assets.forEach(asset => {
         if (!options.keepExistingAssets) { store.put(asset); return; }
         const existing = store.get(asset.id);
