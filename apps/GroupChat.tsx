@@ -181,6 +181,7 @@ import WhiteboxSoundEditor from '../components/chat/WhiteboxSoundEditor';
 import { WhiteboxSound, parseWhiteboxSound, upsertWhiteboxSound, stripWhiteboxSoundDirective, unlockWhiteboxAudio } from '../utils/whiteboxSound';
 import { buildHtmlPrompt } from '../utils/htmlPrompt';
 import { materializeVisionDescriptions } from '../utils/visionApi';
+import { systemCssText, useSystemStyleState } from '../utils/systemStyleState';
 import {
     buildGroupTopicContext,
     buildGroupTopicPrompt,
@@ -231,6 +232,9 @@ const GroupChat: React.FC = () => {
     const { closeApp, groups, createGroup, updateGroup, deleteGroup, characters, updateCharacter, apiConfig, memoryPalaceConfig, addToast, userProfile, characterGroups, theme: osTheme, updateTheme, customThemes, realtimeConfig } = useOS();
     const reducedBlur = useReducedBlur();
     const [view, setView] = useState<'list' | 'chat'>('list');
+    // 系统样式管着整个系统，只有生效的、写到群聊列表顶栏的才算作者接管，不让横屏铺底叠上去
+    const systemCss = systemCssText(osTheme.systemCustomCss), systemCssRejected = useSystemStyleState(systemCss).rejected;
+    const ownListHeader = !systemCssRejected && systemCss.includes('.sully-group-list-header');
     const [activeGroup, setActiveGroup] = useState<GroupProfile | null>(null);
     const currentGroupId = useRef<string | undefined>(undefined);
     const openGroupId = view === 'chat' ? activeGroup?.id : undefined;
@@ -2166,7 +2170,7 @@ const GroupChat: React.FC = () => {
 
     if (view === 'list') {
         return (
-            <div className="sully-group-list h-full w-full bg-slate-50 flex flex-col font-light">
+            <div data-sully-own-chrome={ownListHeader ? '' : undefined} className="sully-group-list h-full w-full bg-slate-50 flex flex-col font-light">
                 <ChatRuntimeStyle />
                 {/* 顶部让位用 chrome-top（安全区 + SullyOS 状态栏），透明 + backdrop-blur，下方列表透出+模糊，避免 header 白 bg 在刘海下铺一条突兀白带 */}
                 <div className="sully-group-list-header sully-side-bleed shrink-0 z-10 sticky top-0">

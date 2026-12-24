@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // 往期活动的重新生成：一次点击只发一次请求，旧记录在新内容完成前保留。
+import { settleTurns } from './testSettle';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -28,7 +29,7 @@ import { dismissGeneration } from './generationRuns';
 
 const failed = () => new Response('{}', { status: 504 });
 const reply = (content: string) => new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200 });
-const settle = () => act(async () => { await new Promise(done => setTimeout(done, 20)); });
+const settle = () => act(async () => { await settleTurns(20); });
 const click = async (text: string) => {
     const button = [...document.querySelectorAll('button')].find(item => item.textContent?.includes(text))!;
     expect(button).toBeDefined();

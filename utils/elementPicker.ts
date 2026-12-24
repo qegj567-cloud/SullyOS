@@ -3,7 +3,7 @@
 import {HIDDEN_APP_NAMES,INSTALLED_APPS} from '../constants';
 import {CHAT_PREVIEW_SCENES} from './chatPreviewFixtures';
 import {describeProfileClass} from './chatProfileAppearance';
-import {CHAT_ACTIONS,CHAT_DIALOGS,CHAT_DIALOG_ITEMS,CHAT_STRIPS,PILLS,SELECTION_ACTIONS,describeChatClass} from './chatWhitebox';
+import {CHAT_ACTIONS,CHAT_DIALOGS,CHAT_DIALOG_ITEMS,CHAT_STRIPS,PILLS,SELECTION_ACTIONS,TOASTS,describeChatClass} from './chatWhitebox';
 import {compactCssImages} from './cssImagePlaceholders';
 import {getInstalledCustomAppsSnapshot} from './customApps/installed';
 import {describeJournalClass} from './journalAppearance';
@@ -35,8 +35,8 @@ export interface PickNameSource {
   narrow:(element:Element,className:string,label:string)=>{candidates:PickCandidate[];suffix?:string};
 }
 
-// 预览场景里没有同名场景、或场景名只说了其中一种的卡片
-const CARD_KIND_LABELS:Record<string,string>={score_card:'成绩与纪念',call_card:'通话回忆',sully_help_card:'使用帮助'};
+// 预览场景里没有同名场景、场景名只说了其中一种，或样例只在部分构建里有的卡片（备份带来的旧卡片仍要有名字）
+const CARD_KIND_LABELS:Record<string,string>={score_card:'成绩与纪念',call_card:'通话回忆',sully_help_card:'使用帮助',app_shortcut_card:'应用快捷方式'};
 // 桌宠发来的卡片也存成 score_card，预览场景里没有样例
 const PET_CARD_LABELS=new Map([['pet_sticker_pack','桌宠表情'],['pet_postcard','桌宠旅行'],['pet_view_card','桌宠观察']]);
 export function describeCardKind(kind:string,variant=''):string|undefined{
@@ -46,13 +46,12 @@ export function describeCardKind(kind:string,variant=''):string|undefined{
 }
 
 const labelIn=(labels:Record<string,string>,id:string)=>Object.prototype.hasOwnProperty.call(labels,id)?labels[id]:undefined;
-const TOAST_LABELS:Record<string,string>={success:'成功',error:'失败',info:'普通'};
 /** 弹窗、提示条、胶囊在各处共用一套部件名，用外框上的标识收窄到点到的那一个。 */
 const FRAMES=[
   {names:/^sully-chat-(?:dialog(?:-|$)|generation$)/,part:/^弹窗/,attribute:'data-chat-dialog',root:'sully-chat-dialog',where:(id:string)=>labelIn(CHAT_DIALOGS,id)&&`「${labelIn(CHAT_DIALOGS,id)}」弹窗`},
   {names:/^sully-chat-strip(?:-|$)/,part:/^聊天提示条/,attribute:'data-chat-strip',root:'sully-chat-strip',where:(id:string)=>labelIn(CHAT_STRIPS,id)&&`「${labelIn(CHAT_STRIPS,id)}」提示条`},
   {names:/^sully-pill(?:-|$)/,part:/^状态胶囊/,attribute:'data-pill',root:'sully-pill',where:(id:string)=>labelIn(PILLS,id)&&`「${labelIn(PILLS,id)}」胶囊`},
-  {names:/^sully-toast(?:-|$)/,part:/^浮动提示/,attribute:'data-toast',root:'sully-toast',where:(id:string)=>labelIn(TOAST_LABELS,id)&&`${labelIn(TOAST_LABELS,id)}提示`},
+  {names:/^sully-toast(?:-|$)/,part:/^浮动提示/,attribute:'data-toast',root:'sully-toast',where:(id:string)=>labelIn(TOASTS,id)&&`${labelIn(TOASTS,id)}提示`},
 ];
 /** 这两个弹窗的内部还会再开一个弹窗，只按外层标识收窄会连里面那个一起改。 */
 const NESTED_DIALOGS:Record<string,string>={schedule:'schedule-item','subtitle-settings':'subtitle-save'};

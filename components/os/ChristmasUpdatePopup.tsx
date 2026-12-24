@@ -5,6 +5,7 @@ import { useUpdateDialog } from './useUpdateDialog';
 import './ChristmasUpdatePopup.css';
 
 import { CHRISTMAS_UPDATE_KEY } from '../../utils/novemberNotices';
+import { IS_IOS_PACKAGE } from '../../utils/iosPackage';
 
 const version = { 版本: 'changelog-2026-12-21-christmas' };
 
@@ -31,7 +32,7 @@ const pages = [
         label: '更多更新',
         entries: [
             ['01', '换衣服，留住旧造型', '换衣保存会保留旧发型和五官。原来的单件和整套穿搭都能从「导入」选回。'],
-            ['02', '桌宠陪你，也能回元气', '桌面陪伴和投喂都能恢复元气。后发浅色层可以关了，安卓悬浮时的前发描边也修好了。'],
+            ['02', '桌宠陪你，也能回元气', `桌面陪伴和投喂都能恢复元气。后发浅色层可以关了${IS_IOS_PACKAGE ? '' : '，安卓悬浮时的前发描边也修好了'}。`],
             ['03', '存档与日常修复', '优化存储和备份恢复，减少钓鱼、布告板报错。修复彼方漫游卡住、小屋错位和笔友会旧书稿无法编辑的问题。'],
         ],
     },

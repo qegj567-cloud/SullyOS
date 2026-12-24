@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // 小小窝「更新今日房间」：失败不动当天已有的房间，也不为了补一句问候再花一次额度。
+import { settleTurns } from './testSettle';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -49,7 +50,7 @@ const mount = async (saved?: typeof complete) => {
 const click = async (find: (button: HTMLButtonElement) => boolean) => {
     const button = [...document.querySelectorAll('button')].find(find)!;
     expect(button).toBeDefined();
-    await act(async () => { button.click(); await new Promise(done => setTimeout(done, 20)); });
+    await act(async () => { button.click(); await settleTurns(20); });
 };
 const forceRefresh = async () => {
     await click(button => button.title === '强制刷新今日');

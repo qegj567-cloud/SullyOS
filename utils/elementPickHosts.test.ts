@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 /** 「选择元素」各出发点：离开编辑器、切到别的 App、回到原编辑器且草稿原样（docs/beauty-element-picker.md）。 */
+import { settleTurns } from './testSettle';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -43,7 +44,7 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => { endElementPick(); root.unmount(); }); document.body.innerHTML = ''; vi.unstubAllGlobals(); });
 
-const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 40)); });
+const settle = () => act(async () => { await settleTurns(40); });
 const render = async (node: React.ReactNode) => { await act(async () => root.render(React.createElement(React.StrictMode, null, node, React.createElement(Targets), React.createElement(ElementPickerSlot)))); await settle(); };
 const press = async (scope: ParentNode, label: string) => {
     const button = [...scope.querySelectorAll('button')].filter(item => item.textContent === label || item.getAttribute('aria-label') === label).pop();

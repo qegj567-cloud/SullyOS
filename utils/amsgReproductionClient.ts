@@ -6,6 +6,7 @@ import { APP_VERSION, BUILD_LABEL } from './buildInfo';
 import { readAllInstantTraces } from './instantTraceLog';
 import { safeDiagnosticError, summarizeReproduction, type DiagnosticEvent } from './amsgReproduction';
 import { appendDiagnosticEvent, listDiagnosticEvents, listDiagnosticRuns, pruneDiagnosticRuns, saveDiagnosticRun, updateDiagnosticRun, type DiagnosticRun } from './amsgReproductionStore';
+import { IS_IOS_PACKAGE } from './iosPackage';
 
 /** 任一探针失联不拖住整份报告，也不把「没有取得」写成正常。 */
 async function bounded<T>(work: Promise<T>, ms = 10000): Promise<T> {
@@ -118,7 +119,7 @@ export async function collectReproductionReport(runId: string) {
       }
       : {}),
     task: status ? { state: status.state, ...('lastError' in status && status.lastError ? { lastError: { at: status.lastError.at, occurrence: status.lastError.occurrence, ...safeDiagnosticError({ status: status.lastError.pushStatus, code: status.lastError.errorCode }) } } : {}), ...('retryCount' in status ? { retryCount: status.retryCount, nextSendAt: status.nextSendAt } : {}) } : { unavailable: true },
-    scope: ['真实云端调度、所选 API 生成、正式分段、推送发送、SW 或 Android 原生接收和通知接口、本机收件与补收', '固定测试提示词；不复刻角色上下文、主动频率门禁、MCP、工具副作用、情绪和记忆', '通知接口成功不代表系统实际显示横幅；以用户观察为准', '时间戳来自不同设备时钟，跨端耗时仅供参考；云端记录保留7天，本机最多10轮'],
+    scope: [`真实云端调度、所选 API 生成、正式分段、推送发送、SW 或${IS_IOS_PACKAGE ? '' : ' Android '}原生接收和通知接口、本机收件与补收`, '固定测试提示词；不复刻角色上下文、主动频率门禁、MCP、工具副作用、情绪和记忆', '通知接口成功不代表系统实际显示横幅；以用户观察为准', '时间戳来自不同设备时钟，跨端耗时仅供参考；云端记录保留7天，本机最多10轮'],
     events,
   };
 }

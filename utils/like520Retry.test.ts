@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // 520 活动：失败不自动重发、不删旧记录，也不把占位文字当成正式的信。
+import { settleTurns } from './testSettle';
 import { readFileSync } from 'node:fs';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -22,7 +23,7 @@ import { runLike520CallA, runLike520CallB } from './like520/prompts';
 const char: any = { id: 'c', name: '小明', avatar: '' };
 const api: any = { baseUrl: 'https://api.test', apiKey: 'k', model: 'm' };
 let request: ReturnType<typeof vi.fn>;
-const settle = () => act(async () => { await new Promise(done => setTimeout(done, 20)); });
+const settle = () => act(async () => { await settleTurns(20); });
 const click = async (text: string) => {
     const button = [...document.querySelectorAll('button')].find(item => item.textContent?.replace(/\s/g, '').includes(text))!;
     expect(button).toBeDefined();

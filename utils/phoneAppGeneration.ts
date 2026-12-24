@@ -9,7 +9,7 @@ import { matchRealChar, normName, upsertContact } from './relationshipChat';
 import { extractContent, extractJson } from './safeApi';
 
 export interface PhoneAppGenerationTask {
-    /** 内置 App 的类型，或自定义 App 的编号。 */
+    /** 内置 App 的类型，或虚构应用的编号。 */
     type: string;
     /** 私聊卡片上写的 App 名。 */
     logPrefix: string;

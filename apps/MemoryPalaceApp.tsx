@@ -3527,7 +3527,7 @@ export default function MemoryPalaceApp() {
         const backTarget: 'palace' | 'picker' = isGlobal ? 'picker' : 'palace';
         const backLabel = isGlobal ? '返回选择角色' : '返回宫殿';
         return (
-            <div data-guide={guideSetup ? 'memory-apis' : undefined} style={{ ...(guideSetup ? { paddingLeft: 16, paddingRight: 16 } : safeSidePad(16)), paddingBottom: 16, paddingTop: guideSetup ? 16 : SAFE_PAD_TOP, maxHeight: '100%', overflowY: 'auto' }}>
+            <div data-guide={guideSetup ? 'memory-apis' : undefined} style={{ ...safeSidePad(16), paddingBottom: 16, paddingTop: guideSetup ? 16 : SAFE_PAD_TOP, maxHeight: '100%', overflowY: 'auto' }}>
                 {!guideSetup && <>
                 <div style={{ marginBottom: 8 }}>
                     <BackButton onClick={() => setView(backTarget)} aria-label={backLabel} className={MP_BACK_CLS} />

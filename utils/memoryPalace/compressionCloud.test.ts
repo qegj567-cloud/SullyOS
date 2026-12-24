@@ -14,7 +14,7 @@ vi.mock('../activeMsgClient', () => ({
 vi.mock('./roomPlates', () => ({ isPlateRoom: (room: string) => room === 'bedroom', updatePlateFromBoxSummary: h.plate }));
 
 import { readCloudGenPending } from '../cloudGen/pending';
-import { getCloudGenJob, isCloudGenJobDone, markCloudGenJobDone, markCloudGenJobFailed, putCloudGenJob, removeCloudGenJob } from '../cloudGen/registry';
+import { cancelCloudGenJob, getCloudGenJob, isCloudGenJobDone, markCloudGenJobDone, markCloudGenJobFailed, putCloudGenJob, removeCloudGenJob } from '../cloudGen/registry';
 import { lander } from '../cloudGen/landers/memoryCompress';
 import type { CloudGenSubmitInput } from '../cloudGen/types';
 import { DB } from '../db';
@@ -22,6 +22,7 @@ import * as safeApi from '../safeApi';
 import { dropCloudMemoryWork } from './cloudWork';
 import { resumeCloudCompression, stashCompressionResult, type PendingCompression } from './compressionCloud';
 import { EventBoxDB, MemoryNodeDB, MemoryVectorDB } from './db';
+import { manuallyBindMemories, unbindAllLiveMemories } from './eventBox';
 import { maybeCompressEventBoxes, regenerateEventBoxSummary } from './eventBoxCompression';
 import { applyMemorySideEffects, lockMemoryForTurnRevision, processNewMessages } from './pipeline';
 import type { EventBox, MemoryNode } from './types';
@@ -177,6 +178,108 @@ describe('交任务', () => {
     });
 });
 
+describe('排队的用轮到那一刻的内容，看到多少就归档多少', () => {
+    const join = async (box: EventBox, id: string) => {
+        await MemoryNodeDB.save(node(id, { eventBoxId: box.id }));
+        const saved = (await EventBoxDB.getById(box.id))!;
+        await EventBoxDB.save({ ...saved, liveMemoryIds: [...saved.liveMemoryIds, id] });
+    };
+    const sent = (n: number) => JSON.stringify(submitted(n).messages);
+
+    it('排队期间加入的进请求、随之归档；交出去之后才加入的留在活池，凑够 4 条再压一次', async () => {
+        const [a, b] = [await seedBox('a'), await seedBox('b')];
+        await auto(a, b);
+        await join(b, `${b.id}-5`);
+        await land(reply(summaryOf('a 的总结')));
+        await vi.waitFor(() => expect(h.submit).toHaveBeenCalledTimes(2));
+        await settled();
+        expect(sent(1)).toContain(`正文-${b.id}-5`);
+
+        const late = [6, 7, 8, 9].map(i => `${b.id}-${i}`);
+        for (const id of late) await join(b, id);
+        await auto(b); // 又碰到它，前一份还在飞：排队
+        await land(reply(summaryOf('b 的总结')));
+        await vi.waitFor(() => expect(h.submit).toHaveBeenCalledTimes(3));
+        await settled();
+        expect(await EventBoxDB.getById(b.id)).toMatchObject({ archivedMemoryIds: [...b.liveMemoryIds, `${b.id}-5`], liveMemoryIds: late });
+        for (const id of late) {
+            expect((await MemoryNodeDB.getById(id))!.archived).toBe(false);
+            expect(sent(2)).toContain(`正文-${id}`);
+        }
+    });
+
+    it('等精简期间加入的同样留在活池', async () => {
+        const box = await seedBox('a');
+        await auto(box);
+        await land(reply(summaryOf('长'.repeat(2000))));
+        await vi.waitFor(() => expect(h.submit).toHaveBeenCalledTimes(2));
+        await settled();
+        await join(box, `${box.id}-5`);
+        await land(reply('精简后的总结'));
+        expect(await EventBoxDB.getById(box.id)).toMatchObject({ archivedMemoryIds: box.liveMemoryIds, liveMemoryIds: [`${box.id}-5`] });
+    });
+
+    it('排队期间盒子并进另一个：成员一条不少，跟着新盒子压', async () => {
+        const [a, b, c] = [await seedBox('a'), await seedBox('b'), await seedBox('c')];
+        await auto(a, b, c);
+        const merged = (await manuallyBindMemories(charId, b.liveMemoryIds[0], c.liveMemoryIds[0]))!;
+        await auto(merged);
+        await land(reply(summaryOf('a 的总结')));
+        await vi.waitFor(() => expect(h.submit).toHaveBeenCalledTimes(2));
+        await settled();
+        for (const id of [...b.liveMemoryIds, ...c.liveMemoryIds]) expect(sent(1)).toContain(`正文-${id}`);
+        await land(reply(summaryOf('合并后的总结')));
+        await vi.waitFor(() => expect(pending()).toBeNull());
+        expect(h.submit).toHaveBeenCalledTimes(2);
+        expect((await EventBoxDB.getById(merged.id))!.archivedMemoryIds).toHaveLength(8);
+    });
+
+    it('排队期间盒子被拆开或删掉：不再压，原来的记忆都没归档', async () => {
+        const [a, b, c] = [await seedBox('a'), await seedBox('b'), await seedBox('c')];
+        await auto(a, b, c);
+        await unbindAllLiveMemories(b.id);
+        await EventBoxDB.delete(c.id);
+        await land(reply(summaryOf('a 的总结')));
+        await vi.waitFor(() => expect(pending()).toBeNull());
+        await settled();
+        expect(h.submit).toHaveBeenCalledTimes(1);
+        for (const id of [...b.liveMemoryIds, ...c.liveMemoryIds]) expect((await MemoryNodeDB.getById(id))!.archived).toBe(false);
+    });
+
+    it('还没轮到页面就关了：在飞的登记过期之后，下一次日常整理开头接着交', async () => {
+        const [a, b] = [await seedBox('a'), await seedBox('b')];
+        await auto(a, b);
+        removeCloudGenJob(job()!.jobId);
+        await processNewMessages([], charId, '小梨', embedding, llm, '小明');
+        expect((submitted(1).context as any).box.id).toBe(b.id);
+    });
+
+    it.each<[string, (box: EventBox) => Promise<unknown>]>([
+        ['原料被改，结果作废', async box => {
+            await MemoryNodeDB.save(node(box.liveMemoryIds[0], { eventBoxId: box.id, content: '用户改过' }));
+            await land(reply(summaryOf('过期的')));
+        }],
+        ['云端失败或超时', async () => {
+            const failed = markCloudGenJobFailed(job()!.jobId, { code: 'timeout', message: '超时' })!;
+            await lander.onFailed!(failed, failed.error!);
+        }],
+        ['任务撤回', async () => cancelCloudGenJob(job()!.jobId)],
+        ['连续 5 次落不了库，放弃', async () => {
+            embedOk = false;
+            await land(reply(summaryOf('一起看海')));
+            for (let i = 0; i < 4; i++) await resumeCloudCompression(charId);
+        }],
+    ])('%s：什么都没归档，下次碰到这个盒子整盒重压', async (_name, fail) => {
+        const box = await seedBox('a');
+        await auto(box);
+        await fail(box);
+        await settled();
+        expect((await EventBoxDB.getById(box.id))!.liveMemoryIds).toEqual(box.liveMemoryIds);
+        await auto(box);
+        expect((submitted(1).context as any).sources.map((s: any) => s.id)).toEqual(box.liveMemoryIds);
+    });
+});
+
 describe('落库', () => {
     /** 除了随机编号和时刻，盒子与记忆的最终样子 */
     const shape = async (box: EventBox) => {
@@ -311,6 +414,19 @@ describe('落库', () => {
         await land(reply(summaryOf('一起看海')));
         expect((await EventBoxDB.getById(box.id))?.liveMemoryIds).toEqual(['late-9']);
         expect((await MemoryNodeDB.getById('late-9'))?.archived).toBe(false);
+    });
+
+    it.each([
+        ['无法解析', reply('他们在海边说了悄悄话')],
+        ['没写完', reply(summaryOf('他们在海边说了悄悄话'), 'length')],
+        ['正常、落库成功', reply(summaryOf('他们在海边说了悄悄话'))],
+    ])('回复%s：日志只带盒子编号，不带盒名、角色名和正文', async (_name, response) => {
+        const box = await seedBox('a');
+        await auto(box);
+        await land(response);
+        const logged = (['log', 'warn', 'error'] as const).flatMap(level => vi.mocked(console[level]).mock.calls).flat().map(String).join('\n');
+        expect(logged).toContain(box.id);
+        expect(logged).not.toMatch(/旧名|小梨|悄悄话/);
     });
 
     it('后台把原料和旧总结从客厅挪去卧室，不算被改', async () => {
@@ -466,6 +582,19 @@ describe('与「应用纠正」的次序', () => {
         expect((await MemoryNodeDB.getById(target))?.content).toContain('纠正：其实是湖');
         await land(reply(summaryOf('一起看海')));
         expect((await EventBoxDB.getById(box.id))?.compressionCount).toBe(1);
+    });
+
+    it('上传途中用户另外改过那条：同一轮的纠正不把这处改动一起认下，结果作废', async () => {
+        const box = await seedBox('a');
+        const handOver = h.submit.getMockImplementation()!;
+        h.submit.mockImplementation(async input => {
+            const outcome = await handOver(input);
+            await MemoryNodeDB.save(node(box.liveMemoryIds[0], { eventBoxId: box.id, content: '用户改过' }));
+            return outcome;
+        });
+        const target = await run(box, '其实是湖');
+        await land(reply(summaryOf('过期的总结')));
+        expect(await MemoryNodeDB.getById(target)).toMatchObject({ content: expect.stringMatching(/^用户改过\n（.*其实是湖）$/), archived: false });
     });
 
     it('同一轮纠正的是旧总结：与本机一样，纠正落在新总结末尾', async () => {

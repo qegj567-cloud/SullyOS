@@ -26,7 +26,9 @@ vi.mock('./analytics', () => ({
   trackEvent: mocks.track,
 }));
 const ios = vi.hoisted(() => ({ on: false }));
-vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return ios.on; }, packageHas: () => !ios.on }));
+vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return ios.on; }, get IS_PACKAGED_APP() { return ios.on; }, packageHas: () => !ios.on }));
+// 模块载入时就定下的说法，跟着上面的开关走
+vi.mock('./platformWording', async original => ({ ...await original<object>(), get HOST() { return ios.on ? '系统' : '浏览器'; } }));
 
 let root: Root | undefined;
 let host: HTMLDivElement;

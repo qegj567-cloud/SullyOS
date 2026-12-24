@@ -11,10 +11,10 @@
  * 总开关关掉时例外，所有行一律标红——这是用户主动暂停，表要一眼说明「现在什么都不会发」。
  */
 
-import { CLOUD_GEN_PURPOSE_META, CLOUD_GEN_VISIBLE_PURPOSES, type CloudGenPurpose } from './cloudGen/types';
+import { CLOUD_GEN_SWITCHES, type CloudGenSwitchKey } from './cloudGen/types';
 
 export type AmsgCapabilityState = 'ok' | 'bad' | 'off' | 'checking';
-/** instant 是私聊的云端生成（全局即时对话开关），cloudGen 是日程、人格模拟、梦境、见面、哔哔、查手机的云端生成。 */
+/** instant 是私聊的云端生成（全局即时对话开关），cloudGen 是日程、人格模拟、梦境、见面、哔哔、查手机、记忆整理的云端生成。 */
 export type AmsgCapabilityId = 'worker' | 'push' | 'schedule' | 'instant' | 'cloudGen' | 'away' | 'date' | 'mcp';
 
 /** 红叉的原因落在哪个开关或页面上，点这一行就去那儿。 */
@@ -42,8 +42,8 @@ export interface AmsgCapabilityInput {
   instantOn: boolean;
   /** 私聊云端生成开着但被挡住的原因（Worker 不支持等），没有为空 */
   instantBlocked: string;
-  /** 「云端生成」开着的功能（日程 / 人格模拟 / 梦境 / 见面 / 哔哔 / 查手机） */
-  cloudGenOn: CloudGenPurpose[];
+  /** 「云端生成」开着的功能（日程 / 人格模拟 / 梦境 / 见面 / 哔哔 / 查手机 / 记忆整理） */
+  cloudGenOn: CloudGenSwitchKey[];
   /** 开着的功能里有没有打开「完成时通知」的。只有这一项要靠推送。 */
   cloudGenNotify: boolean;
   /** 开着的功能这台 Worker 是不是都认识（ActiveMsgClient.probeCloudGenSupportDetailed）；unknown = 这一刻问不到 */
@@ -60,7 +60,7 @@ const LABELS: Record<AmsgCapabilityId, string> = {
   push: '此设备的通知',
   schedule: '定时主动消息',
   instant: '私聊云端生成',
-  cloudGen: '云端生成（日程 / 人格模拟 / 梦境 / 见面 / 哔哔 / 查手机）',
+  cloudGen: '云端生成（日程 / 人格模拟 / 梦境 / 见面 / 哔哔 / 查手机 / 记忆整理）',
   away: '离开后消息',
   date: '见面离开提醒',
   mcp: '后台调用 MCP 工具',
@@ -107,10 +107,10 @@ export function buildAmsgCapabilityRows(input: AmsgCapabilityInput): AmsgCapabil
    * 代跑由起跳器当场开跑，不靠定时触发，所以不看 cronPaused。生成本身不靠推送：
    * 通知没开时结果照样回来（回到应用就能看到），只是「完成时通知」弹不出来，红字写的是这一句。
    */
-  const cloudGenOn = CLOUD_GEN_VISIBLE_PURPOSES.filter(purpose => input.cloudGenOn.includes(purpose));
+  const cloudGenOn = CLOUD_GEN_SWITCHES.filter(({ key }) => input.cloudGenOn.includes(key));
   let cloudGen = dependent('cloudGen', cloudGenOn.length, {
     offNote: '均在本机生成',
-    okNote: cloudGenOn.length === CLOUD_GEN_VISIBLE_PURPOSES.length ? '' : `已开启：${cloudGenOn.map(purpose => CLOUD_GEN_PURPOSE_META[purpose].label).join(' / ')}`,
+    okNote: cloudGenOn.length === CLOUD_GEN_SWITCHES.length ? '' : `已开启：${cloudGenOn.map(({ label }) => label).join(' / ')}`,
     needsPush: input.cloudGenNotify,
   });
   // 后台本身没问题时再看它认不认识代跑：不认识的话什么都交不上去，比通知没开更要紧。

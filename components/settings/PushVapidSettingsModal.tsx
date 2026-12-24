@@ -8,6 +8,8 @@ import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { generateVapidKeyPair } from '../../utils/vapidGen';
 import { loadPushVapid, savePushVapid, clearPushVapid } from '../../utils/pushVapid';
 import { trackEvent } from '../../utils/analytics';
+import { IS_PACKAGED_APP } from '../../utils/iosPackage';
+import { DEVICE } from '../../utils/platformWording';
 
 // 标签行右侧的「复制 / 显示」文字按钮；和标签对齐，所以抵掉标签的下边距。
 const KEY_ACTION_CLASS = 'relative before:absolute before:-inset-x-1.5 before:-top-3.5 before:-bottom-1.5 mb-1.5 text-xs font-semibold hover:opacity-80';
@@ -166,9 +168,9 @@ export const PushVapidSettingsModal: React.FC<PushVapidSettingsModalProps> = ({ 
           <p className="mb-2 font-semibold text-slate-700">部署与维护后端时使用</p>
           <p className="mb-2">一键部署会自动准备这对密钥。此处没有本机副本，不代表 App 的通知通道不可用。</p>
           <p>
-            浏览器订阅 push 用<b>公钥</b>; Worker 签名 push 用<b>私钥</b>.
+            {IS_PACKAGED_APP ? '' : '浏览器'}订阅 push 用<b>公钥</b>; Worker 签名 push 用<b>私钥</b>.
             主动消息 2.0 部署 Worker 时<b>使用此密钥对</b> ——
-            Worker 上的公钥与浏览器订阅绑定的公钥不一致时, 推送会被拒绝 (403).
+            Worker 上的公钥与{IS_PACKAGED_APP ? '' : '浏览器'}订阅绑定的公钥不一致时, 推送会被拒绝 (403).
           </p>
           <p className="mt-1">
             生成或更改后, 你的 Cloudflare Worker 环境变量 (<code>VAPID_PUBLIC_KEY</code> + <code>VAPID_PRIVATE_KEY</code>) 也需同步更新, 否则签名校验会失败.
@@ -223,7 +225,7 @@ export const PushVapidSettingsModal: React.FC<PushVapidSettingsModalProps> = ({ 
               </div>
             )}
             <p className={FIELD_HELP_CLASS}>
-              私钥保存在当前浏览器中，方便部署或更新 Worker 时随时复制。
+              私钥保存在当前{DEVICE}{IS_PACKAGED_APP ? '上' : '中'}，方便部署或更新 Worker 时随时复制。
             </p>
           </div>
           {/* 次要按钮的 slate-100 底和页面底色几乎一样，放在卡片白底上才看得出是按钮 */}

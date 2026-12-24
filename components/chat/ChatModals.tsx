@@ -1122,7 +1122,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
             <Modal
                 isOpen={modalType === 'schedule'} chatDialog="schedule" title={`${activeCharacter?.name || '角色'}の日程/情绪`} onClose={() => setModalType('none')}
             >
-                <div className="max-h-[70vh] overflow-y-auto -mx-2 px-2">
+                <div>
                     {/* 总开关：关闭时不调副 API、不生成日程、不注入情绪 buff */}
                     {onToggleScheduleFeature && (
                         <div className="mb-4 bg-slate-50 border border-slate-200 rounded-2xl p-3 sully-chat-dialog-item">

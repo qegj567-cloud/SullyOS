@@ -1,5 +1,5 @@
 import { ApiInput } from './ApiInput';
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { buildModelPickerView } from '../../utils/modelPickerView';
 import { disableCredentialAutofill } from '../../utils/credentialAutofill';
 import { FIELD_CLASS } from '../os/fieldStyles';
@@ -9,7 +9,6 @@ export default function ModelPicker({ availableModels, localModel, setLocalModel
  availableModels: string[]; localModel: string; setLocalModel: (model: string) => void; confirmModelPicker: (model: string) => void;
 }) {
  const [modelFilter, setModelFilter] = useState('');
- const search = useRef<HTMLInputElement>(null);
  const modelPickerView = useMemo(() => buildModelPickerView(availableModels, modelFilter), [availableModels, modelFilter]);
  return <>
         {(() => {
@@ -33,13 +32,12 @@ export default function ModelPicker({ availableModels, localModel, setLocalModel
                         </button>
                     </div>
                     {availableModels.length > 0 && (
-                        // 部分 WebView 会在后台往输入框里填账号，没有焦点时冒出来的文字不收
                         <SearchField
-                            ref={search}
+                            rejectAutofill
                             {...disableCredentialAutofill} autoCorrect="off" autoCapitalize="none" spellCheck={false}
                             aria-label="搜索模型"
                             value={modelFilter}
-                            onChange={value => { if (!value || document.activeElement === search.current) setModelFilter(value); }}
+                            onChange={setModelFilter}
                             placeholder={`搜索 ${availableModels.length} 个模型`}
                         />
                     )}

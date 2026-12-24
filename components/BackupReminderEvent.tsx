@@ -12,7 +12,8 @@
 
 import React from 'react';
 import { daysSinceLastBackup, getBackupReminderState } from '../utils/backupReminder';
-import { IS_IOS_PACKAGE } from '../utils/iosPackage';
+import { IS_PACKAGED_APP } from '../utils/iosPackage';
+import { REMOVE_APP } from '../utils/platformWording';
 
 interface BackupReminderPopupProps {
     /** 「知道了 / 稍后」——外层会 markBackupReminderShown 并关闭 */
@@ -55,10 +56,10 @@ export const BackupReminderPopup: React.FC<BackupReminderPopupProps> = ({ onDism
                         </p>
                         <p className="text-[12.5px] text-slate-600 leading-relaxed">
                             糯米机的数据完全由<strong className="text-rose-500">你自己保管</strong>：
-                            角色、聊天记录、记忆、设置均仅保存在{IS_IOS_PACKAGE ? '此设备上' : '此设备的浏览器中'}，我们无法查看，也无法帮你找回。
+                            角色、聊天记录、记忆、设置均仅保存在{IS_PACKAGED_APP ? '此设备上' : '此设备的浏览器中'}，我们无法查看，也无法帮你找回。
                         </p>
                         <p className="text-[12.5px] text-slate-600 leading-relaxed">
-                            {IS_IOS_PACKAGE ? '一旦删除 App、更换手机或系统出现异常，' : '一旦清理浏览器缓存、卸载重装、更换手机或系统出现异常，'}
+                            {IS_PACKAGED_APP ? `一旦${REMOVE_APP}、更换手机或系统出现异常，` : '一旦清理浏览器缓存、卸载重装、更换手机或系统出现异常，'}
                             <strong className="text-rose-500">未备份的数据将全部丢失，无法恢复</strong>。
                         </p>
                         <p className="text-[12px] text-slate-500 leading-relaxed">

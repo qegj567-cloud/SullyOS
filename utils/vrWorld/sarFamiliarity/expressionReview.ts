@@ -3,6 +3,7 @@ import { familiarityScene } from './catalog';
 import { dialogueSentences } from './dialogueText';
 import type { FamiliarityNpc } from './types';
 import { isSARExpressionReviewEnabled } from './devPreview';
+import { IS_PACKAGED_APP } from '../../iosPackage';
 
 export type ExpressionAddress = {
     sceneId: string;
@@ -118,7 +119,7 @@ export function readExpressionEdits(): ExpressionEdit[] {
     if (!isExpressionReviewAvailable()) return [];
     let raw: string | null;
     try { raw = localStorage.getItem(EXPRESSION_REVIEW_STORAGE_KEY); }
-    catch { throw new Error('无法读取本地表情修改记录，请检查浏览器存储权限。'); }
+    catch { throw new Error(`无法读取本地表情修改记录，请检查${IS_PACKAGED_APP ? '设备剩余空间' : '浏览器存储权限'}。`); }
     if (raw === null) return [];
     let saved: unknown;
     try { saved = JSON.parse(raw); }
@@ -132,7 +133,7 @@ export function readExpressionEdits(): ExpressionEdit[] {
 
 function persist(edits: ExpressionEdit[]): void {
     try { localStorage.setItem(EXPRESSION_REVIEW_STORAGE_KEY, JSON.stringify({ version: 1, edits })); }
-    catch { throw new Error('表情修改保存失败，请检查浏览器存储权限或剩余空间。'); }
+    catch { throw new Error(`表情修改保存失败，请检查${IS_PACKAGED_APP ? '设备剩余空间' : '浏览器存储权限或剩余空间'}。`); }
     if (typeof window !== 'undefined') window.dispatchEvent(new Event(EXPRESSION_REVIEW_EVENT));
 }
 

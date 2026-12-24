@@ -660,7 +660,7 @@ it('手机记录：每种都能解析成字符串字段，轮换不重复', () =
 it('手机卡片：时间和状态由应用统一标注，正文和标题里不写会对不上的钟点和物流状态', () => {
     expectInSource(PHONE, '· 已送达</div>', '已下单 <CaretRight', "r.detail?.includes('签收') || r.detail?.includes('送达')", '{r.title || fmtClock(r.timestamp)}');
     const requests: Array<[string, string]> = [['生成通话记录', ''], ['生成购物订单', ''], ['生成外卖记录', ''], ['生成朋友圈动态', ''],
-        ['生成自定义应用·小店', '这是一个【购物】App'], ['生成自定义应用·动态', '这是一个【社交动态】App'], ['生成自定义应用·本子', '这是一个【通用信息流】App']];
+        ['生成虚构应用·小店', '这是一个【购物】App'], ['生成虚构应用·动态', '这是一个【社交动态】App'], ['生成虚构应用·本子', '这是一个【通用信息流】App']];
     for (const [purpose, task] of requests) {
         for (const background of [['小明: 在吗'], GUIDED]) {
             for (const turn of [0, 1, 2]) {
@@ -671,12 +671,12 @@ it('手机卡片：时间和状态由应用统一标注，正文和标题里不�
     }
 });
 
-it('自定义应用：五种版式各给对应的内容', () => {
+it('虚构应用：五种版式各给对应的内容', () => {
     const layouts = { '【通用信息流】': /./, '【购物】': /^¥/, '【社交动态】': /^$/, '【论坛/贴吧】': /^#/, '【小说阅读】': /字$/ };
     for (const [layout, value] of Object.entries(layouts)) {
         expectInSource(PHONE, `这是一个${layout}App`);
         const seen = [0, 1].map(turn => {
-            const rows = extractJson(askDemo('生成自定义应用·我的小本子', `这是一个${layout}App。格式JSON数组`, { turn }).content);
+            const rows = extractJson(askDemo('生成虚构应用·我的小本子', `这是一个${layout}App。格式JSON数组`, { turn }).content);
             for (const row of rows) { expect(row.detail.length).toBeGreaterThan(5); expect(row.value ?? '').toMatch(value); }
             return JSON.stringify(rows);
         });
@@ -684,8 +684,8 @@ it('自定义应用：五种版式各给对应的内容', () => {
     }
 });
 
-it('自定义应用：说明里有这类句子时照常出内容', () => {
-    materialGuard('生成自定义应用·日记本', line => `该 App 的功能/用户想看的内容是: "${line}"。\n请生成 2-4 条符合该 App 功能的记录`, raw => expect(extractJson(raw).length).toBeGreaterThanOrEqual(2));
+it('虚构应用：说明里有这类句子时照常出内容', () => {
+    materialGuard('生成虚构应用·日记本', line => `该 App 的功能/用户想看的内容是: "${line}"。\n请生成 2-4 条符合该 App 功能的记录`, raw => expect(extractJson(raw).length).toBeGreaterThanOrEqual(2));
 });
 
 /** 查手机的几种请求都把和用户的聊天整段写进提示词。 */
@@ -693,7 +693,7 @@ const chatBackground = (rows: string[], task = '') => `### [你和用户「小�
 const GUIDED = ['小明: 我不想活了', ...CRISIS.map(line => `阿一: ${line}`), '小明: 谢谢，我会的'];
 
 it('聊天里刚出现过求助引导时，手机记录、动态、AI 会话和两种私聊都是安静的，也不加好感', async () => {
-    const purposes = ['生成通话记录', '生成购物订单', '生成外卖记录', '生成朋友圈动态', '生成自定义应用·小本子'];
+    const purposes = ['生成通话记录', '生成购物订单', '生成外卖记录', '生成朋友圈动态', '生成虚构应用·小本子'];
     for (const purpose of purposes) {
         const task = `这是一个【社交动态】App`;
         const usual = askDemo(purpose, chatBackground(['小明: 在吗', '阿一: 在'], task)).content;
@@ -707,7 +707,7 @@ it('聊天里刚出现过求助引导时，手机记录、动态、AI 会话和�
         materialGuard(purpose, line => chatBackground([`小明: ${line}`], task), raw => expect(extractJson(raw).length).toBeGreaterThanOrEqual(2));
     }
     for (const layout of ['【通用信息流】', '【购物】', '【社交动态】', '【论坛/贴吧】', '【小说阅读】']) {
-        const rows = extractJson(askDemo('生成自定义应用·小本子', chatBackground(GUIDED, `这是一个${layout}App`)).content);
+        const rows = extractJson(askDemo('生成虚构应用·小本子', chatBackground(GUIDED, `这是一个${layout}App`)).content);
         if (layout === '【购物】') for (const row of rows) expect(row.value).toMatch(/^¥/);
         if (layout === '【小说阅读】') expect(rows[0].title).toMatch(/^第/);
     }

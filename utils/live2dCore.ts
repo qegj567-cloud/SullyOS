@@ -63,7 +63,7 @@ const findLocalCore = async (): Promise<string | null> => {
 
 /** Load the proprietary Cubism Core without bundling or redistributing it. */
 export const ensureLive2DCubismCore = (): Promise<void> => {
-  if (typeof window === 'undefined') return Promise.reject(new Error('Live2D 仅支持在浏览器中运行。'));
+  if (typeof window === 'undefined') return Promise.reject(new Error('Live2D 仅支持在页面中运行。'));
   if (hasCore()) return Promise.resolve();
   if (corePromise) return corePromise;
   corePromise = (async () => {

@@ -9,6 +9,7 @@ import { STT_PROVIDER_OPTIONS, isSttProviderConfigured } from '../../utils/speec
 import { COMPANION_VOICE_GUIDES, companionDialogueReady, companionSpeechProvider, type CompanionSetupTarget } from '../../utils/companion/setup';
 import { COMPANION_VIDEO_PROVIDERS, domesticMiniMaxVideoKey, isOfficialCompanionMiniMax, resolveCompanionVideoApi, selectedVideoProvider, videoNeedsOwnEndpoint, videoProfile, type CompanionVideoProvider } from '../../utils/companion/videoProviders';
 import type { CompanionImageMode } from '../../utils/companion/vision';
+import { BROWSER_STT_LABEL } from '../../utils/companion/listening';
 import { testCompanionDialogue, testCompanionVideo, testMiniMaxReferenceVideo, testCompanionImage, testCompanionStt, testCompanionVoice } from '../../utils/companion/apiTests';
 import { FishVoiceTest } from './FishVoiceTest';
 import { CompanionApiTest } from './CompanionApiTest';
@@ -76,7 +77,7 @@ export function CompanionSetupGuide({ service, char, api, canListen, navigate, s
         return choice(opt.id, opt.label, !follow && active === opt.id, () => ready ? save({ companionSttProvider: opt.id }) : navigate('stt', opt.id),
           ready ? opt.id === 'doubao' ? '连续听' : '点按录音' : '前往设置');
       })}
-      {choice('browser', '浏览器识别', !follow && active === 'browser', () => save({ companionSttProvider: 'browser' }), canListen ? '连续听' : '本机不支持')}
+      {choice('browser', BROWSER_STT_LABEL, !follow && active === 'browser', () => save({ companionSttProvider: 'browser' }), canListen ? '连续听' : '本机不支持')}
       <button className="companion-link" onClick={() => navigate('stt', active)}>配置语音识别 ↗</button>
       {active === 'doubao' && <p>豆包识别出的语气会随该句内容发送给角色。测试时可以看到识别结果。</p>}
       {(active === 'browser' || active === 'doubao') && <CompanionApiTest label="测试语音识别" description="说一句话并停顿，核对转写结果。" config={[active, api.companionStt]}

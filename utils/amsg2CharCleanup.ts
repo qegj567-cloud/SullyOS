@@ -200,7 +200,7 @@ export const purgeCloudCharById = async (
 };
 
 /** 撤掉这个角色还在云端跑的门牌整理（细节见 cancelPlateJob）。角色都没了，「落过地的」那本底账一起清掉。 */
-const purgeInFlightPlateJob = async (charId: string): Promise<void> => {
+export const purgeInFlightPlateJob = async (charId: string): Promise<void> => {
   try {
     const { cancelPlateJob, clearPlateJobDone } = await import('./memoryPalace/roomPlateCloud');
     await cancelPlateJob(charId);

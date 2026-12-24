@@ -23,13 +23,16 @@ export const CLOUD_GEN_DONE_KEY = 'amsg2_cloud_gen_done_v1';
 export const CLOUD_GEN_HINT_OFF_KEY = 'amsg2_cloud_gen_hint_off_v1';
 /** 已落地、还没被用户打开的结果（如还没看的梦），按功能 + 角色各一份（见 pending.ts）。 */
 export const CLOUD_GEN_PENDING_PREFIX = 'amsg2_cloud_gen_pending_v1:';
+/** 门牌整理的在飞记号和已落地底账，按角色各一份（见 memoryPalace/roomPlateCloud.ts）。 */
+export const PLATE_JOB_INFLIGHT_PREFIX = 'mp_plateJobInFlight_';
+export const PLATE_JOB_DONE_PREFIX = 'mp_plateJobDone_';
 
 /**
- * 这是不是代跑的本机键。它们描述的是这台设备上在飞或刚落地的任务、这台设备上的提醒偏好，不进备份。
+ * 这是不是代跑（含门牌整理）的本机键。它们描述的是这台设备上在飞或刚落地的任务、这台设备上的提醒偏好，不进备份。
  */
 export const isCloudGenStorageKey = (key: string): boolean =>
   key === CLOUD_GEN_JOBS_KEY || key === CLOUD_GEN_DONE_KEY || key === CLOUD_GEN_HINT_OFF_KEY
-  || key.startsWith(CLOUD_GEN_PENDING_PREFIX);
+  || key.startsWith(CLOUD_GEN_PENDING_PREFIX) || key.startsWith(PLATE_JOB_INFLIGHT_PREFIX) || key.startsWith(PLATE_JOB_DONE_PREFIX);
 
 export interface CloudGenPurposeMeta {
   label: '日程' | '人格模拟' | '梦境' | '见面' | '记忆提取' | '记忆压缩' | '记忆消化' | '哔哔' | '哔哔接话' | '查手机';
@@ -37,7 +40,7 @@ export interface CloudGenPurposeMeta {
   defaultNotify: boolean;
   /** 用户停在对话里等下一句：不弹顶部小条。名单在 amsgCloudGenJob.ts，Worker 也用。 */
   interactive?: true;
-  /** 后台整理，用户不在场：不进设置清单、不通知、不弹小条，只跟随 2.0 总开关。 */
+  /** 后台整理，用户不在场：不通知、不弹小条，几种用途在设置里合用「记忆整理」一个开关。 */
   silent?: true;
 }
 
@@ -59,8 +62,25 @@ export const CLOUD_GEN_PURPOSE_META = Object.fromEntries(CLOUD_GEN_PURPOSES.map(
   purpose, { ...PURPOSE_META[purpose], ...(isInteractiveCloudGenPurpose(purpose) ? { interactive: true } : {}) },
 ])) as Record<CloudGenPurpose, CloudGenPurposeMeta>;
 
-/** 用户在设置里看得到、能单独开关的功能。 */
-export const CLOUD_GEN_VISIBLE_PURPOSES = CLOUD_GEN_PURPOSES.filter((purpose) => !CLOUD_GEN_PURPOSE_META[purpose].silent);
+/** 「记忆整理」开关的键：管所有后台整理用途，以及不走代跑的门牌整理（memoryPalace/roomPlateCloud.ts）。 */
+export const MEMORY_CLOUD_GEN_SWITCH = 'memory';
+export type CloudGenSwitchKey = CloudGenPurpose | typeof MEMORY_CLOUD_GEN_SWITCH;
+
+export interface CloudGenSwitchRow {
+  key: CloudGenSwitchKey;
+  label: string;
+  /** 这个开关管的用途。问 Worker 支不支持时逐个问。 */
+  purposes: readonly CloudGenPurpose[];
+  /** 没有「完成时通知」，也没有顶部小条可恢复。 */
+  silent?: true;
+}
+
+/** 设置里「云端生成」的各行，每个用途都归其中一行管。记忆的几种用途对用户是同一件事，合成一行。 */
+export const CLOUD_GEN_SWITCHES: readonly CloudGenSwitchRow[] = [
+  ...CLOUD_GEN_PURPOSES.filter((purpose) => !CLOUD_GEN_PURPOSE_META[purpose].silent)
+    .map((purpose) => ({ key: purpose, label: CLOUD_GEN_PURPOSE_META[purpose].label, purposes: [purpose] })),
+  { key: MEMORY_CLOUD_GEN_SWITCH, label: '记忆整理', purposes: CLOUD_GEN_PURPOSES.filter((purpose) => CLOUD_GEN_PURPOSE_META[purpose].silent), silent: true },
+];
 
 /** 在飞登记表里的一条。持久化在 localStorage，关掉页面重开还在。 */
 export interface CloudGenJobRecord {

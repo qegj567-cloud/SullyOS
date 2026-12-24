@@ -289,7 +289,7 @@ const FavoritesPortal: React.FC<FavoritesPortalProps> = ({ onClose, onJumpToMess
             setPlayingId(item.id);
         } catch {
             stopPlayback();
-            setAudioError('浏览器阻止了播放，请再次点击。');
+            setAudioError('播放被阻止，请再次点击。');
         }
     };
 

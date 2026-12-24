@@ -2404,6 +2404,11 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
           left:max(1rem,calc(var(--safe-left,0px) + .5rem)) !important; right:calc(var(--safe-right,0px) + 10rem) !important;
           bottom:calc(var(--safe-bottom,0px) + 4.75rem) !important;
         }
+        /* 没设形象时（VRMVideoCallStage 的空状态）：信息卡和底栏之间只剩一百多像素，去掉头像和说明，只留标题和导入按钮，排在底栏上方；
+           默认外框以外的底部还有一张行程卡，再抬高一截 */
+        html[data-sully-short] [data-companion-frame] .companion-empty-stage { justify-content:flex-end; padding-bottom:calc(var(--safe-bottom,0px) + 5.25rem); }
+        html[data-sully-short] [data-companion-frame]:not([data-companion-frame='tech']) .companion-empty-stage { padding-bottom:calc(var(--safe-bottom,0px) + 10.5rem); }
+        html[data-sully-short] [data-companion-frame] .companion-empty-stage > :is(p, .rounded-full:not(button)) { display:none; }
         html[data-sully-short] [data-companion-frame] [data-testid='companion-app-star-panel'] { left:max(.75rem,var(--safe-left,0px)); right:max(.75rem,var(--safe-right,0px)); }
 
         @media (prefers-reduced-motion: reduce) {

@@ -303,8 +303,9 @@ export type CustomWidgetValidation = { ok: true; widget: LauncherCustomWidget } 
 /**
  * 安装模板前的校验。通过时返回只含认识字段的干净对象（未知字段丢掉，名字去空白，尺寸规范化去重）。
  * 不通过时返回一句给用户和 AI 看的中文报错。任何输入都不抛错。
+ * omittedApps 是别的构建有、这份没有的 App，open 填了照常通过，报错里不列出。
  */
-export function validateCustomWidget(raw: unknown, options: { allowedApps?: readonly string[] } = {}): CustomWidgetValidation {
+export function validateCustomWidget(raw: unknown, options: { allowedApps?: readonly string[]; omittedApps?: readonly string[] } = {}): CustomWidgetValidation {
     const fail = (error: string): CustomWidgetValidation => ({ ok: false, error });
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return fail('模板组件应为一个对象，包含 id、name、sizes、html、css 字段。');
     const { id, name, sizes, html, css, open } = raw as Record<string, unknown>;
@@ -343,7 +344,7 @@ export function validateCustomWidget(raw: unknown, options: { allowedApps?: read
             return fail('open 是点击组件后打开的 App 的 id，应为简短文本；不需要点击打开时请删除该项。');
         }
         openApp = open.trim();
-        if (options.allowedApps && !options.allowedApps.includes(openApp)) {
+        if (options.allowedApps && !options.allowedApps.includes(openApp) && !options.omittedApps?.includes(openApp)) {
             return fail(`open 中的「${openApp.slice(0, 30)}」不是可打开的 App。可用的 App：${options.allowedApps.join('、')}。`);
         }
     }

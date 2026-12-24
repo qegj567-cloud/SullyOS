@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const iosPackage = vi.hoisted(() => ({ on: false }));
-vi.mock('../iosPackage', () => ({ get IS_IOS_PACKAGE() { return iosPackage.on; }, packageHas: (feature: string) => !iosPackage.on || feature === 'customApps' }));
+vi.mock('../iosPackage', () => ({ get IS_IOS_PACKAGE() { return iosPackage.on; }, get IS_PACKAGED_APP() { return iosPackage.on; }, packageHas: (feature: string) => !iosPackage.on || feature === 'customApps' }));
 
 import { canMigrateLocalKey } from '../independentUserRemap';
 import { privateLocalExcluded } from '../userSpaceBackup';

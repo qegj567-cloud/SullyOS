@@ -88,7 +88,7 @@ import ConfirmDialog from '../components/os/ConfirmDialog';
 import Checkbox from '../components/os/Checkbox';
 import SelfHarmNoticeCard from '../components/chat/SelfHarmNoticeCard';
 import { useSelfHarmNotice } from '../hooks/useSelfHarmNotice';
-import { IS_IOS_PACKAGE } from '../utils/iosPackage';
+import { IS_IOS_PACKAGE, packageHas } from '../utils/iosPackage';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { claimLargeImageRoundNotice, LARGE_IMAGE_ROUND_NOTICE } from '../utils/chatImageBudget';
 import { loadChatInputPreferences, saveChatInputPreferences } from '../utils/chatInputPreferences';
@@ -989,7 +989,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             trackEvent('收藏语音条');
         } catch (e) {
             console.warn('[Chat] favorite voice failed', e);
-            addToast('收藏失败，请检查浏览器存储空间', 'error');
+            addToast('收藏失败，请检查存储空间', 'error');
         }
     };
 
@@ -1787,7 +1787,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
                     }
                     xhsCardCreated = true;
                 } else {
-                    addToast(`小红书链接解析失败，原消息已保留。通常是网络或代理导致短链无法展开：请尝试开启或关闭网络代理工具、切换 Wi‑Fi/流量，并检查网络代理与小红书 Lite 配置。${shortLinkError ? `（${shortLinkError}）` : ''}`, 'error');
+                    addToast(`小红书链接解析失败，原消息已保留。通常是网络或代理导致短链无法展开：请尝试开启或关闭网络代理工具、切换 Wi‑Fi/流量${packageHas('xiaohongshu') ? '，并检查网络代理与小红书 Lite 配置' : ''}。${shortLinkError ? `（${shortLinkError}）` : ''}`, 'error');
                 }
             }
 
@@ -4846,7 +4846,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             {/* 思考链设置 Modal — 入口：聊天加号面板「展示思考」按钮长按 / 思考链卡片右上齿轮 */}
             {char && (
                 <ThinkingChainSettingsModal
-                    key={char.id}
+                    key={`thinking:${char.id}`}
                     isOpen={showThinkingChainModal}
                     onClose={() => setShowThinkingChainModal(false)}
                     translationApi={apiConfig.thinkingTranslationApi}

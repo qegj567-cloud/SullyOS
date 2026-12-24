@@ -118,7 +118,8 @@ const STORY_THEME_CSS = `
 .story-theme .text-slate-500, .story-theme .text-slate-400 { color: var(--story-muted) !important; }
 .story-theme .text-slate-300 { color: var(--story-faint) !important; }
 .story-theme .border-slate-100, .story-theme .border-slate-200, .story-theme .border-slate-300 { border-color: var(--story-line) !important; }
-.story-theme .sully-side-bleed.sully-side-bleed { border-left-color: transparent !important; border-right-color: transparent !important; }
+/* 横屏铺底靠左右透明边框占位（index.html 的 .sully-side-bleed），别让上面的分隔线颜色染上去。竖屏和自写过剧情美化的不管，边框颜色按作品来 */
+:where(html[data-sully-side-notch]) .story-theme:not(:where([data-sully-own-chrome])) .sully-side-bleed.sully-side-bleed { border-inline-color: transparent !important; }
 .story-theme .divide-slate-200 > :not([hidden]) ~ :not([hidden]) { border-color: var(--story-line) !important; }
 .story-theme .text-violet-500, .story-theme .text-violet-600, .story-theme .text-violet-700 { color: var(--story-accent-ink) !important; }
 .story-theme .bg-violet-50, .story-theme .bg-violet-100 { background-color: var(--story-accent-soft) !important; }
@@ -191,6 +192,7 @@ export const StoryTheaterThemeProvider: React.FC<React.PropsWithChildren> = ({ c
     const {theme} = useOS();
     const reading = meetingAppearance(theme.storyAppearance);
     const color = reading.id === 'none' ? appearance.color : reading.id === 'night' ? 'dark' : 'light';
+    const customCss = meetingCustomCss(theme.storyAppearance);
 
     useEffect(() => {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(appearance));
@@ -203,8 +205,8 @@ export const StoryTheaterThemeProvider: React.FC<React.PropsWithChildren> = ({ c
     }), [appearance]);
 
     return <StoryThemeContext.Provider value={value}>
-        <div className={`story-theme story-theme-${color} story-decor-${appearance.decor} h-full w-full min-h-0 ${reading.id!=='none'?'meeting-reading':''}`} data-reading-preset={reading.id} data-statusbar-tone={color === 'dark' ? 'light' : undefined}>
-            <style>{STORY_THEME_CSS + MEETING_READING_CSS + '\n' + meetingCustomCss(theme.storyAppearance)}</style>
+        <div data-sully-own-chrome={customCss ? '' : undefined} className={`story-theme story-theme-${color} story-decor-${appearance.decor} h-full w-full min-h-0 ${reading.id!=='none'?'meeting-reading':''}`} data-reading-preset={reading.id} data-statusbar-tone={color === 'dark' ? 'light' : undefined}>
+            <style>{STORY_THEME_CSS + MEETING_READING_CSS + '\n' + customCss}</style>
             {children}
         </div>
     </StoryThemeContext.Provider>;

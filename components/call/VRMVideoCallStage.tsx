@@ -575,7 +575,7 @@ const VRMVideoCallStage: React.FC<VRMVideoCallStageProps> = ({
       ) : (
         <>
         {rolePlacement && placeCharacter(<div className="flex h-full items-center justify-center">{fallbackPortrait}</div>)}
-        <div className={`absolute inset-0 flex flex-col items-center px-8 text-center ${rolePlacement ? 'pointer-events-none justify-end pb-14 short:items-end short:pb-[calc(0.75rem+var(--call-stage-bottom,0px))] short:pr-[max(1rem,var(--safe-right,0px))] short:[&_p]:hidden [&_button]:pointer-events-auto' : 'justify-center'}`}>
+        <div className={`absolute inset-0 flex flex-col items-center px-8 text-center ${rolePlacement ? 'pointer-events-none justify-end pb-14 short:items-end short:pb-[calc(0.75rem+var(--call-stage-bottom,0px))] short:pr-[max(1rem,var(--safe-right,0px))] short:[&_p]:hidden [&_button]:pointer-events-auto' : 'companion-empty-stage justify-center'}`}>
           {!rolePlacement && fallbackPortrait}
           {(modelMissing || modelError || onChooseModel) && <div className={`${companionMode ? 'mt-5' : 'mt-3'} text-sm font-medium text-white/85`}>
             {modelMissing ? '模型文件已丢失，需要重新导入' : modelError ? '模型暂时加载失败' : companionMode ? '为 ta 设置陪伴形象' : '为该角色导入视频模型'}

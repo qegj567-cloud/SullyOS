@@ -152,6 +152,8 @@ export async function resetAllUserSpaces() {
     for(const space of spaces)await forgetSpacePetFolder(space.id);
     await resetLocalDocuments();
     rawSpaceStorage?.clear();
+    // 随后只是刷新页面，会话存储不会自己清：里面有没完成的送审登录编号、通知要跳去的角色等
+    try { window.sessionStorage.clear(); } catch (error) { console.warn('[reset] 会话存储清理失败', error); }
 }
 export async function switchUserSpace(id: string) {
     if (id === SESSION_SPACE_ID) return;

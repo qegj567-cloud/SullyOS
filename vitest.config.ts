@@ -8,8 +8,9 @@ export default defineConfig({
     css: { include: [/ChatNoticeCompat\.css/, /chatInputIcon\.css/, /ChatCharacterProfile\.css/, /chat(?:Runtime|Preview)\.generated\.css/, /silver-halo(?:-spacing)?\.css/, /lavender-card-palette\.css/] },
     // Transform the UI library's CSS modules in browser component tests.
     server: { deps: { inline: ['animal-island-ui'] } },
-    // 默认的 5 秒只够单独跑：全量并行时 CPU 占满，几千行读写 fake-indexeddb、首次加载大组件的用例要慢三到五倍，会随机超时。
-    testTimeout: 30_000,
+    // 默认的 5 秒只够单独跑：全量并行时 CPU 占满，几千行读写 fake-indexeddb、首次加载大组件的用例会随机超时；
+    // 同一台机器上还有别的重活时，单独 2 秒的模块加载也会超过 30 秒。这个数只用来发现卡死，不当性能指标。
+    testTimeout: 120_000,
     environment: 'node',
     setupFiles: ['./test-setup.ts'],
     include: [

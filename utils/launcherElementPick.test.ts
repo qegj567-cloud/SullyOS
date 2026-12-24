@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 /** 真实桌面上的「选择元素」：从组件库的「组件样式」出发，回来时重新进整理模式、打开组件库并停在那一页。 */
+import { settleTurns } from './testSettle';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -41,7 +42,7 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => { endElementPick(); root.unmount(); }); document.body.innerHTML = ''; vi.unstubAllGlobals(); });
 
-const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+const settle = () => act(async () => { await settleTurns(50); });
 const button = (scope: ParentNode, label: string) => [...scope.querySelectorAll('button')].filter(item => item.textContent === label || item.getAttribute('aria-label') === label).pop();
 const press = async (scope: ParentNode, label: string) => { const found = button(scope, label); expect(found, label).toBeTruthy(); await act(async () => found!.click()); await settle(); };
 const picker = () => document.querySelector('[role=dialog][aria-label="选择元素"]')!.shadowRoot!;

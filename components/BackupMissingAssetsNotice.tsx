@@ -27,7 +27,7 @@ export function BackupMissingAssetsNotice({ items, context = 'export', total = i
 }
 
 /**
- * 启动后的「恢复完成」提示：上次恢复跳过了备份包里已损坏的素材。恢复写完库立刻刷新页面，清单存在本机，
+ * 启动后的「恢复完成」提示：上次恢复跳过了备份包里已损坏的素材，或有自定义 App 要求更新版本的应用、没有恢复。恢复写完库立刻刷新页面，清单存在本机，
  * 这里读到就弹一次，弹出即清掉。blocked 期间（免责声明、导入中断提示还开着）先不弹。
  */
 export function RestoreDamagedAssetsStartupNotice({ blocked }: { blocked: boolean }) {
@@ -45,6 +45,11 @@ export function RestoreDamagedAssetsStartupNotice({ blocked }: { blocked: boolea
             </div>
             <div className="px-6 max-h-[58vh] overflow-y-auto no-scrollbar text-left">
                 <BackupMissingAssetsNotice items={damaged.items} total={damaged.total} context="restore" />
+                {damaged.outdatedApps && <div role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 select-text">
+                    <p className="font-bold">有 {damaged.outdatedApps.length} 个自定义 App 未恢复</p>
+                    <p className="mt-2 leading-relaxed break-words">当前应用版本过旧，不支持：{damaged.outdatedApps.join('、')}。</p>
+                    <p className="mt-2 leading-relaxed">备份文件中仍保留这些 App 及其数据，更新应用后重新恢复此备份即可找回。重新恢复会替换当前数据。</p>
+                </div>}
             </div>
             <div className="px-6 pb-7 pt-2">
                 <button onClick={() => setDamaged(null)} className="w-full py-3 bg-slate-100 text-slate-600 font-bold rounded-2xl active:scale-95 transition-transform text-sm">知道了</button>

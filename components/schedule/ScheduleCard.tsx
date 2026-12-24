@@ -188,6 +188,8 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
                 background: palette.background,
                 color: contentColor,
                 border: `1px solid ${palette.line}`,
+                // 圆角照样裁切，但不算滚动容器，长按菜单才能吸附到外层滚动区；不支持的旧系统沿用 overflow-hidden
+                overflow: 'clip',
             }}
         >
 
@@ -450,14 +452,14 @@ export const ScheduleCardView: React.FC<ScheduleCardProps & {theme:OSTheme;previ
 
             </div>
 
-            {/* 长按菜单：修改 / 删除 */}
+            {/* 长按菜单：修改 / 删除。日程卡可能比弹窗高，菜单吸附在看得见的那一段里 */}
             {actionIdx !== null && schedule && schedule.slots[actionIdx] && (
                 <div
                     data-chat-dialog="schedule-item" className="absolute inset-0 z-30 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm sully-chat-dialog-backdrop"
                     onClick={() => setActionIdx(null)}
                 >
                     <div
-                        data-chat-dialog="schedule-item" className="w-full sm:w-64 bg-white text-slate-800 rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden sully-chat-dialog"
+                        data-chat-dialog="schedule-item" className="sticky top-2 bottom-8 w-full sm:w-64 bg-white text-slate-800 rounded-t-2xl rounded-b-2xl sm:rounded-2xl shadow-2xl overflow-hidden sully-chat-dialog"
                         onClick={(e) => e.stopPropagation()}
                     >
                         <div className="px-4 py-3 border-b border-slate-100 sully-chat-dialog-header">

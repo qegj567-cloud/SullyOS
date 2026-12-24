@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // 电子宠物桌面「偷看此刻」：生成成功后不闪失败提示，日程重读失败也照样播放。
+import { settleTurns } from './testSettle';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
@@ -44,7 +45,7 @@ it('生成成功后直接播放', async () => {
         observer.observe(document.body, { subtree: true, childList: true });
         answer({ choices: [{ message: { content: '[📖] 翻过一页。\n[☕] 喝口水。' } }] });
         await vi.waitFor(() => expect(document.body.textContent).toContain('同步仍在进行中'));
-        await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+        await act(async () => { await settleTurns(50); });
         expect(document.querySelector('[role=alert]')).toBeNull();
         expect(flashed).toBe(false);
     } finally { observer.disconnect(); await act(async () => root.unmount()); host.remove(); warn.mockRestore(); vi.unstubAllGlobals(); }

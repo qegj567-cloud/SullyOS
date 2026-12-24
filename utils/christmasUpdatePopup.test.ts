@@ -92,7 +92,7 @@ it('只挂载一个静态页，翻页不计阅读或触发下载，确认后结�
     expect(vi.mocked(analytics.trackEvent).mock.calls).toEqual([['弹出版本更新提醒',version],['查看更新说明',version]]);
     act(() => root.render(null));
     await mount();
-    expect(host.textContent).toContain('打赏报告');
+    expect(host.textContent).toContain('v3.24');
 });
 
 it('点击后先离开公告，再通过快捷入口进入彼方 SAR，重复点击只跳一次', async () => {

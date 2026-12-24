@@ -28,6 +28,7 @@ import {
     type McpTransportTarget,
 } from './mcpFireCore';
 import { isWorkerReachableUrl } from './amsgToolPack';
+import { IS_PACKAGED_APP } from './iosPackage';
 
 export { MCP_REQUEST_TIMEOUT_MS, normalizeMcpToolArguments };
 export type { McpToolResult };
@@ -289,7 +290,7 @@ const targetFor = (server: McpServerConfig): McpTransportTarget => ({
     // 直连时 fetch 抛 TypeError 十有八九是 CORS，把排查方向直接告诉用户
     fetchErrorHint: server.proxyUrl
         ? '请检查代理 URL 是否可访问、代理密钥是否正确。'
-        : '可能是浏览器 CORS 限制。请在该服务器的「代理 URL」中配置代理（本地 node scripts/mcp-proxy.mjs 或自部署 worker/mcp-proxy）。',
+        : `可能是${IS_PACKAGED_APP ? '跨域（CORS）' : '浏览器 CORS '}限制。请在该服务器的「代理 URL」中配置代理（本地 node scripts/mcp-proxy.mjs 或自部署 worker/mcp-proxy）。`,
 });
 
 // ========== 公开 API ==========

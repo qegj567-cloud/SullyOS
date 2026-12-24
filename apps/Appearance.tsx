@@ -1022,7 +1022,7 @@ const Appearance: React.FC = () => {
                                 <div className="text-xs font-bold text-slate-700">减弱模糊</div>
                                 <div className="mt-0.5 text-xs leading-relaxed text-slate-500">
                                     {reducedBlurAuto
-                                        ? '浏览器或系统设置已自动关闭毛玻璃效果，此开关不影响当前显示。'
+                                        ? `${IS_PACKAGED_APP ? '' : '浏览器或'}系统设置已自动关闭毛玻璃效果，此开关不影响当前显示。`
                                         : '关闭毛玻璃效果，改用纯色背景。滚动更流畅，也更省电。默认关闭。'}
                                 </div>
                             </div>
@@ -1878,3 +1878,4 @@ const Appearance: React.FC = () => {
 export default Appearance;
 import { useAppShortcut } from '../utils/appShortcutLaunch';
 import { AppID as ShortcutAppID } from '../types';
+import { IS_PACKAGED_APP } from '../utils/iosPackage';

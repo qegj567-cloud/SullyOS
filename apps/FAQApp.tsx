@@ -27,8 +27,9 @@ import {
     CHANGELOG_2026_08_10,
     CHANGELOG_2026_08_30,
 } from '../components/UpdateNotificationEvent';
+import { RELEASE_V324, RELEASE_V324_HIGHLIGHTS } from '../utils/releaseV324';
 import { trackEvent } from '../utils/analytics';
-import { IS_IOS_PACKAGE } from '../utils/iosPackage';
+import { IS_PACKAGED_APP, packageHas, type PackageFeature } from '../utils/iosPackage';
 
 const FAQ_DATA = [
     {
@@ -48,7 +49,7 @@ const FAQ_DATA = [
     {
         q: 'iPhone 上怎么退出见面的浅色阅读和头像设置？',
         reason: '「当前美化」「浅色阅读模式」「阅读模式显示头像」都在见面的「场景布置」页。',
-        solution: IS_IOS_PACKAGE ? '点状态栏下方左上角的返回箭头。' : '点状态栏下方左上角的返回箭头。若旧页面的箭头仍贴着系统状态栏，重新打开糯米机或刷新网页，载入更新后再进入场景布置。',
+        solution: IS_PACKAGED_APP ? '点状态栏下方左上角的返回箭头。' : '点状态栏下方左上角的返回箭头。若旧页面的箭头仍贴着系统状态栏，重新打开糯米机或刷新网页，载入更新后再进入场景布置。',
         icon: twemojiUrl('1f4f1'),
         color: 'bg-teal-50 text-teal-700',
     },
@@ -60,10 +61,10 @@ const FAQ_DATA = [
         color: 'bg-violet-50 text-violet-700',
     },
     {
-        q: "1. 无法打开网页 / 白屏 / 点击无响应",
+        q: IS_PACKAGED_APP ? "1. 白屏 / 点击无响应" : "1. 无法打开网页 / 白屏 / 点击无响应",
         supportAnswer: "先问整台小手机还是单个页面白屏、在哪个操作后发生；只凭白屏无法确认是网络还是界面加载问题。",
-        reason: "通常是网络连接不畅。",
-        solution: "需借助网络代理工具（俗称“梯子/魔法”）才能连接外网。\n如不了解相关概念，请自行搜索。\n此问题由网络不通引起，并非软件故障。",
+        reason: IS_PACKAGED_APP ? "可能是某个页面加载出错，或当前网络无法连接对应的服务。" : "通常是网络连接不畅。",
+        solution: IS_PACKAGED_APP ? "1. 完全退出 App 后重新打开。\n2. 若仅角色回复或图片无法加载，请检查网络连接后重试。\n3. 仍可复现时，请记录所在页面和操作步骤，按第 7 条反馈。" : "需借助网络代理工具（俗称“梯子/魔法”）才能连接外网。\n如不了解相关概念，请自行搜索。\n此问题由网络不通引起，并非软件故障。",
         icon: twemojiUrl('1fa84'),
         color: "bg-blue-50 text-blue-700"
     },
@@ -137,7 +138,7 @@ const FAQ_DATA = [
         q: "11. 点击聊天输入框无响应 / 无法唤起键盘？",
         supportAnswer: "询问是否在导入美化后发生。先试默认气泡和关闭该角色聊天背景。若考虑「设置 → 外观恢复 → 一键还原全部聊天白框美化」，先说明它会重置全局和所有角色的白框 CSS，让用户决定是否保留自己的搭配。",
         reason: "通常由随备份导入的美化引起：白框自定义 CSS、气泡主题或聊天背景遮挡或禁用了输入框。此类数据随备份保存，因此重启或重新导入备份均无效，而未导入数据的全新页面显示正常。",
-        solution: "按顺序排查：\n1. 【设置】→【外观恢复】→ **一键还原全部聊天白框美化**（清除全局和所有角色的白框 CSS）。\n2. 点击顶部角色名 → 将「气泡样式」恢复为默认。\n3. 关闭该角色的聊天背景图。\n4. " + (IS_IOS_PACKAGE ? "若仍可复现，请按第 7 条将备份 JSON 发送给作者。" : "若仍未解决，请更换浏览器（如 Safari）打开同一链接并导入备份；仍可复现时，请按第 7 条将备份 JSON 发送给作者。"),
+        solution: "按顺序排查：\n1. 【设置】→【外观恢复】→ **一键还原全部聊天白框美化**（清除全局和所有角色的白框 CSS）。\n2. 点击顶部角色名 → 将「气泡样式」恢复为默认。\n3. 关闭该角色的聊天背景图。\n4. " + (IS_PACKAGED_APP ? "若仍可复现，请按第 7 条将备份 JSON 发送给作者。" : "若仍未解决，请更换浏览器（如 Safari）打开同一链接并导入备份；仍可复现时，请按第 7 条将备份 JSON 发送给作者。"),
         icon: twemojiUrl('2328'),
         color: "bg-teal-50 text-teal-700"
     }
@@ -148,17 +149,31 @@ interface ChangelogEntry {
     title: string;
     subtitle: string;
     date: string;
-    src: string;
     accent: string;
+    /** 说明页：各构建共用的静态文件。 */
+    src?: string;
+    /** 按构建取舍的条目，直接画在使用帮助里，不用静态文件。 */
+    highlights?: readonly { title: string; text: string }[];
+    /** 说明页里提到的、只有部分构建带的功能。说明页是各构建共用的静态文件，没法只删其中几句，这份构建少一项就整条不列。 */
+    mentions?: PackageFeature[];
 }
 
-const CHANGELOG_ENTRIES: ChangelogEntry[] = [
+export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
+    {
+        id: RELEASE_V324.id,
+        title: `${RELEASE_V324.dateText} · ${RELEASE_V324.version}`,
+        subtitle: RELEASE_V324_HIGHLIGHTS.map(item => item.title).join(' · '),
+        date: RELEASE_V324.date,
+        highlights: RELEASE_V324_HIGHLIGHTS,
+        accent: 'from-sky-100 to-indigo-100 border-sky-200',
+    },
     {
         id: 'changelog-2026-11-24',
         title: '2026 年 11 月 24 日 · 主动消息 2.0 · 同一个人',
         subtitle: '云端消息的温度、回复长度、心象跟随 API 设置 · 云端看到的聊天记录更准（译文、表情识图、世界书）· 定时消息后心情跟着更新 · 离开后消息与见面离开提醒分清你怎么走开 · 隔着手机也知道你那边几点 · MCP 破坏性工具的云端开关 · 换 API 云端马上跟上',
         date: '2026-11-24',
         src: 'changelogs/2026-11-24.html',
+        mentions: ['xiaohongshu'],
         accent: 'from-sky-100 to-violet-100 border-sky-200',
     },
     {
@@ -199,6 +214,7 @@ const CHANGELOG_ENTRIES: ChangelogEntry[] = [
         subtitle: '角色到点自己发消息，App 关着也收得到 · 三种排任务的方式（面板 / 聊天里说一句 / 角色给自己排）· 到点现取时间天气节日热搜与当天作息 · 连发不重样、只做事时不推空消息 · 后台照样能用 MCP 与搜索 · 想找话说的那类会让路，闹钟和承诺照发 · 需自部署 Cloudflare Worker + D1',
         date: '2026-08-03',
         src: 'changelogs/2026-8-3.html',
+        mentions: ['xiaohongshu'],
         accent: 'from-violet-100 to-sky-100 border-violet-200',
     },
     {
@@ -207,6 +223,7 @@ const CHANGELOG_ENTRIES: ChangelogEntry[] = [
         subtitle: '档案「生活统计」四模块 + 角色注入代记 · 彼方全服写诗 · 捏人换画风 + PSD 批量导入 + 手办区 · 神经链接角色分组 · 小屋装修大升级 + 家园「凌晨」段 · 记忆宫殿门牌（测试中）· 专属提示铃声 · 壁纸/小屋图改存 Blob · 一大批 iOS 适配与散修',
         date: '2026-07-10',
         src: 'changelogs/2026-7-10.html',
+        mentions: ['signalPoetry'],
         accent: 'from-rose-100 to-violet-100 border-rose-200',
     },
     {
@@ -223,6 +240,7 @@ const CHANGELOG_ENTRIES: ChangelogEntry[] = [
         subtitle: '查手机 UI 翻新 + 新增「人格模拟」（可指定一场 Screenlife 演出，设置里可选是否发送给角色）· 外观新增手游风 · 小红书 Lite 可直接分享帖子给角色',
         date: '2026-06-21',
         src: 'changelogs/2026-6-21.html',
+        mentions: ['xiaohongshu'],
         accent: 'from-violet-100 to-fuchsia-100 border-violet-200',
     },
     {
@@ -239,6 +257,7 @@ const CHANGELOG_ENTRIES: ChangelogEntry[] = [
         subtitle: '角色自主登入的 VR 小世界 · 邮局漂流信 · 留言簿原话上墙 · 隐藏小人',
         date: '2026-06-05',
         src: 'changelogs/2026-6-5.html',
+        mentions: ['postOffice'],
         accent: 'from-indigo-100 to-purple-100 border-indigo-200',
     },
     {
@@ -247,6 +266,7 @@ const CHANGELOG_ENTRIES: ChangelogEntry[] = [
         subtitle: '情绪 buff 也接入 Instant Push · 发完即走，聊天和情绪都不用一直开着 App（附配置视频）',
         date: '2026-05-27',
         src: 'changelogs/2026-5-27.html',
+        mentions: ['xiaohongshu'],
         accent: 'from-rose-100 to-amber-100 border-rose-200',
     },
     {
@@ -255,6 +275,7 @@ const CHANGELOG_ENTRIES: ChangelogEntry[] = [
         subtitle: 'Instant Push 上线 · 发完文本就能锁屏走人，AI 回复自己回来',
         date: '2026-05-17',
         src: 'changelogs/2026-5-17.html',
+        mentions: ['xiaohongshu'],
         accent: 'from-teal-100 to-sky-100 border-teal-200',
     },
     {
@@ -279,14 +300,12 @@ const CHANGELOG_ENTRIES: ChangelogEntry[] = [
         subtitle: '向量记忆 · 更新说明与配置指南',
         date: '2026-04',
         src: 'changelogs/2026-4.html',
+        mentions: ['xiaohongshu', 'neteaseMusic'],
         accent: 'from-indigo-100 to-purple-100 border-indigo-200',
     },
 ];
 
-// iOS 包不显示提到包里没有的功能（小红书、网易云、彼方邮局与全服写诗）的更新说明（docs/ios-package.md）。
-// 说明页是和网页版共用的静态文件，没法只删其中几句，所以整条隐藏。
-const IOS_HIDDEN_CHANGELOG_SRC = new Set(['2026-11-24', '2026-8-3', '2026-7-10', '2026-6-21', '2026-6-5', '2026-5-27', '2026-5-17', '2026-4'].map(date => `changelogs/${date}.html`));
-const VISIBLE_CHANGELOG_ENTRIES = IS_IOS_PACKAGE ? CHANGELOG_ENTRIES.filter(entry => !IOS_HIDDEN_CHANGELOG_SRC.has(entry.src)) : CHANGELOG_ENTRIES;
+export const VISIBLE_CHANGELOG_ENTRIES = CHANGELOG_ENTRIES.filter(entry => !entry.mentions?.some(feature => !packageHas(feature)));
 
 const helpDeskKnowledge = buildHelpDeskKnowledge(FAQ_DATA, VISIBLE_CHANGELOG_ENTRIES);
 
@@ -383,7 +402,16 @@ const FAQApp: React.FC = () => {
             <div className={tab === 'support' && !activeChangelog ? 'flex min-h-0 flex-1' : 'hidden'}>
                 <SullyHelpDesk knowledge={helpDeskKnowledge} />
             </div>
-            {activeChangelog ? (
+            {activeChangelog?.highlights ? (
+                <article className="flex-1 overflow-y-auto bg-[#faf7f2] px-6 py-8 text-slate-700">
+                    <div className="mx-auto max-w-2xl space-y-7 pb-16">
+                        {activeChangelog.highlights.map(item => <section key={item.title}>
+                            <h2 className="text-lg font-bold text-slate-800">{item.title}</h2>
+                            <p className="mt-2 text-sm leading-7">{item.text}</p>
+                        </section>)}
+                    </div>
+                </article>
+            ) : activeChangelog ? (
                 <div className="flex-1 bg-[#faf7f2] overflow-hidden">
                     <iframe
                         key={activeChangelog.id}

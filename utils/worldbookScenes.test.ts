@@ -1,16 +1,21 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { WORLDBOOK_SCENE_CATEGORIES, isWorldbookSceneAllowed, isWorldbookSceneEnabled, sanitizeWorldbookScenes } from './worldbookScenes';
 import {
-    WORLDBOOK_SCENE_CATEGORIES,
     getWorldbookSceneCategoryState,
-    isWorldbookSceneAllowed,
-    isWorldbookSceneEnabled,
     getWorldbookSceneRows,
     normalizeWorldbookScenes,
-    sanitizeWorldbookScenes,
     setAllWorldbookScenes,
     setWorldbookScene,
     setWorldbookSceneCategory,
-} from './worldbookScenes';
+} from './worldbookSceneEditing';
+
+/** 按构建变量重新载入面板用的函数。 */
+const editingIn = async (env: Record<string, string>) => {
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+    vi.resetModules();
+    return import('./worldbookSceneEditing');
+};
+afterEach(() => { vi.unstubAllEnvs(); });
 
 describe('世界书生效场景 · 令牌语义', () => {
     it('undefined / null 表示所有场景，[] 表示哪里都不生效', () => {
@@ -76,6 +81,24 @@ describe('世界书生效场景 · 开关规整', () => {
         expect(rows.flatMap(row => row.sceneIds)).not.toContain('apps.unknown');
         expect(setWorldbookScene(['apps.trpg'], rows.at(-1)!.sceneIds, true)).toEqual(['apps.trpg', 'apps.bank', 'apps.handbook']);
         expect(getWorldbookSceneRows('memory').some(row => row.label === '其他')).toBe(false);
+    });
+
+    it('App Store 构建不单列自定义 App，收进「其他」一起开关', async () => {
+        const store = await editingIn({ VITE_NATIVE_TARGET: 'ios', VITE_IOS_STORE: '1' });
+        const rows = store.getWorldbookSceneRows('apps');
+        expect(rows.map(row => row.label)).not.toContain('自定义 App');
+        expect(rows.at(-1)).toMatchObject({ label: '其他', sceneIds: ['apps.freeRoam', 'apps.customApps', 'apps.bank', 'apps.handbook'] });
+        expect(store.summarizeWorldbookScenes(['apps.customApps', 'apps.trpg'])).toEqual({ kind: 'some', text: '跑团' });
+    });
+
+    it('iOS 包不单列只给小红书用的「自由活动」，收进「其他」；彼方的自由活动和自定义 App 照常列', async () => {
+        expect(getWorldbookSceneRows('apps').map(row => row.label)).toContain('自由活动');
+        const ios = await editingIn({ VITE_NATIVE_TARGET: 'ios' });
+        const rows = ios.getWorldbookSceneRows('apps');
+        expect(rows.map(row => row.label)).not.toContain('自由活动');
+        expect(rows.map(row => row.label)).toEqual(expect.arrayContaining(['彼方·自由活动', '自定义 App']));
+        expect(rows.at(-1)).toMatchObject({ label: '其他', sceneIds: ['apps.freeRoam', 'apps.bank', 'apps.handbook'] });
+        expect(ios.summarizeWorldbookScenes(['apps.freeRoam', 'apps.trpg'])).toEqual({ kind: 'some', text: '跑团' });
     });
 
     // 回归守卫：可见开关全开、「其他」没开时，分类不能显示成全开（实际 QQ 桥不生效）。

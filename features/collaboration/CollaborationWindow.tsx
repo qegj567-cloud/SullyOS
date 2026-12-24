@@ -1898,7 +1898,7 @@ const CollaborationWindow: React.FC<CollaborationWindowProps> = ({
         await audio.play();
         setPlayingVoiceId(message.id);
       } catch {
-        notify('语音播放被浏览器拦截，请再次点击', 'info');
+        notify('语音播放被阻止，请再次点击', 'info');
       }
       return;
     }

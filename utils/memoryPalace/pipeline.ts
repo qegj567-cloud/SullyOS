@@ -2130,11 +2130,14 @@ export async function storeExtractedMemories({ charId, memories, unpinNodes, mes
     let committingStory = false;
     const vectorResult = await vectorizeAndStore(memories, embeddingConfig, getRemoteVectorConfig(), {
         skipDedup,
-        commit: storyCommit && (async entries => {
+        commit: storyCommit ? async entries => {
             committingStory = true;
             onProgress?.('正在将独立向量和剧情楼层一起写入本机…');
             await storyCommit(entries);
-        }),
+        } : entries => {
+            const addedAt = Date.now(); // 到写库这一刻才取：等向量期间开始的消化看不到这一批
+            return MemoryNodeDB.saveVectorizedMany(entries.map(({ node, vector }) => ({ node: { ...node, addedAt }, vector })));
+        },
     }).catch(error => {
         if (!storyCommit) throw error;
         const stage = committingStory ? '本机归档未完成' : 'Embedding 向量化失败';
@@ -2390,7 +2393,7 @@ export async function processNewMessages(
         await drainPlateQueue(charId).catch(error => console.warn('🚪 [Pipeline] 排队的门牌整理没做完', error));
     }
     if (!await clearCloudExtraction(charId, automatic) || processingLocks.has(charId)) {
-        console.log(`🏰 [Pipeline] 跳过：${charName} 的云端提取还没收尾`);
+        console.log(`🏰 [Pipeline] 跳过：角色 ${charId} 的云端提取还没收尾`);
         return makeSkipResult('lock');
     }
     // 排在了结云端那一份之后：已经付过钱的结果不用等间隔，刚判定失败的那份也在这一轮就算进来。

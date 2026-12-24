@@ -100,6 +100,7 @@ describe('自定义 App 的单用户备份', () => {
 
     it('恢复时清洗包里的行：逐次询问和写入不再询问都不带回来、上限夹回档位、来源记成文件，manifest 不合法的连同数据和写入记录不入库', async () => {
         const broken = { ...app, id: 'demo.broken', manifest: { ...app.manifest, id: 'demo.broken', api: 999 } };
+        const onOutdatedCustomApps = vi.fn();
         await DB.importFullData({
             customApps: [
                 { ...app, source: 'reviewed', grants: { characters: ['c1'], modelNoAsk: true, writeNoAsk: ['say|c1'] }, modelLimits: { autoPerDay: 1e9, autoWritePerDay: 1e9 } },
@@ -107,7 +108,8 @@ describe('自定义 App 的单用户备份', () => {
             ],
             customAppData: [rows[0], { ...rows[1], appId: broken.id }],
             customAppWrites: [writeRecord, { ...writeRecord, id: 'write-broken', appId: broken.id }],
-        } as any);
+        } as any, { onOutdatedCustomApps });
+        expect(onOutdatedCustomApps.mock.calls).toEqual([[['记账本']]]); // 要求更新版本应用的报给恢复流程去提示
         expect(await DB.getCustomApps()).toEqual([{ ...app, grants: { characters: ['c1'] }, modelLimits: { autoPerDay: 200, autoWritePerDay: 100 } }]);
         expect(await DB.listCustomAppDataKeys(app.id)).toEqual(['cover']);
         expect(await DB.listCustomAppDataKeys(broken.id)).toEqual([]);

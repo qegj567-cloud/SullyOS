@@ -658,8 +658,8 @@ describe('SystemLog 组装与关键排障守卫', () => {
     });
 });
 
-// iOS 安装包里没有浏览器，传了 isIosPackage 的影响范围和切后台提示不能再提浏览器。
-describe('iOS 安装包的来源提示', () => {
+// 安装包里没有浏览器，传了 isPackagedApp 的影响范围和切后台提示不能再提浏览器。
+describe('安装包的来源提示', () => {
     const urls = [
         'https://amsg-relay.friedsully.com/t/abcdefghijklmnopqrstuvwxyz/sullyos-amsg.louis810.workers.dev/instant-chat',
         'https://sullyos-amsg.louis810.workers.dev/client-state',
@@ -668,7 +668,7 @@ describe('iOS 安装包的来源提示', () => {
 
     it('中转、直连 Worker、直连 MCP 三条影响范围不提浏览器，不传参数时照旧', () => {
         for (const url of urls) {
-            const ios = identifyNetworkRequestSource({ url, method: 'POST', endpoints: baseEndpoints, isIosPackage: true });
+            const ios = identifyNetworkRequestSource({ url, method: 'POST', endpoints: baseEndpoints, isPackagedApp: true });
             const web = identifyNetworkRequestSource({ url, method: 'POST', endpoints: baseEndpoints });
             expect(ios.impactHint).toContain('应用');
             expect(ios.impactHint).not.toMatch(/浏览器|扩展|无痕/);
@@ -678,8 +678,8 @@ describe('iOS 安装包的来源提示', () => {
     });
 
     it('切后台断连的建议不提浏览器', () => {
-        const identity = identifyNetworkRequestSource({ url: urls[1], endpoints: baseEndpoints, isIosPackage: true });
-        const ios = buildIdentityErrorAdvice({ identity, failureKind: 'blocked', backgroundedDuringRequest: true, isIosPackage: true });
+        const identity = identifyNetworkRequestSource({ url: urls[1], endpoints: baseEndpoints, isPackagedApp: true });
+        const ios = buildIdentityErrorAdvice({ identity, failureKind: 'blocked', backgroundedDuringRequest: true, isPackagedApp: true });
         expect(ios?.action).not.toMatch(/浏览器|扩展|无痕/);
         expect(buildIdentityErrorAdvice({ identity, failureKind: 'blocked', backgroundedDuringRequest: true })?.action)
             .toBe('移动端浏览器进入后台或锁屏时会切断进行中的请求，请保持页面在前台重试一次。');
@@ -689,7 +689,7 @@ describe('iOS 安装包的来源提示', () => {
         const { log } = buildFetchFailureSystemLog({
             url: urls[2], method: 'POST', error: new TypeError('Failed to fetch'), startedAtPerf: 0,
             endpoints: baseEndpoints, online: true, pageOrigin: 'https://sullyos.example.com', pageProtocol: 'https:',
-            perf: { getEntriesByName: () => [] }, isIosPackage: true,
+            perf: { getEntriesByName: () => [] }, isPackagedApp: true,
         });
         expect(`${log.detail}\n${log.advice?.action ?? ''}`).not.toMatch(/浏览器|无痕/);
     });

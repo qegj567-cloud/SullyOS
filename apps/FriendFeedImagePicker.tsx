@@ -3,6 +3,7 @@ import {ImageSquare, X} from '@phosphor-icons/react';
 import {processImageToBlob} from '../utils/file';
 import {FRIEND_POST_IMAGE_LIMIT} from '../utils/friendFeedImages';
 import ImageViewer from '../components/os/ImageViewer';
+import { packageHas } from '../utils/iosPackage';
 
 function DraftPhoto({blob}: {blob: Blob}) {
     const [url,setUrl] = useState('');
@@ -37,7 +38,7 @@ export default function FriendFeedImagePicker({value,onChange,disabled,onBusy,on
             <button type="button" aria-label={`移除配图 ${i+1}`} disabled={disabled||processing} onClick={()=>onChange(value.filter((_,n)=>n!==i))}><X size={16}/></button></div>)}</div>}
         <label className="ff-add-photos"><ImageSquare size={22}/>{processing?'正在处理图片…':`添加图片 · ${value.length}/9`}
             <input type="file" aria-label="添加动态配图" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/avif" disabled={disabled||processing||value.length>=9} onChange={select}/></label>
-        <small>图片保存在本机，不会发布到微博。可以只发图片。</small>
+        <small>图片保存在本机{packageHas('weibo') && '，不会发布到微博'}。可以只发图片。</small>
         {viewing&&<ImageViewer images={viewing.urls.map(url=>({sources:[url],name:'动态配图'}))} initial={viewing.at} onClose={()=>setViewing(null)}/>}
     </div>;
 }

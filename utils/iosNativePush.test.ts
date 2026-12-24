@@ -34,7 +34,7 @@ vi.mock('@capacitor/core', () => ({
   registerPlugin: () => h.nativePush,
 }));
 vi.mock('@capacitor/push-notifications', () => ({ PushNotifications: h.push }));
-vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true }));
+vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true, IS_PACKAGED_APP: true, packageHas: () => false }));
 vi.mock('./activeMsgStore', () => ({ ActiveMsgStore: { getGlobalConfig: async () => h.config.value } }));
 vi.mock('./amsgGlobalGate', () => ({ isAmsg2WorkerActive: (config: any) => Boolean(config?.workerUrl) }));
 vi.mock('./activeMsgClient', () => ({ ActiveMsgClient: { registerPushSubscription: h.registerPushSubscription } }));

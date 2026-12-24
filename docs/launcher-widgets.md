@@ -79,7 +79,7 @@
 | `apiUsage` | API 用量 | settings | 2x2 | — | 今天的调用次数、失败次数、Token | 打开设置的 API 调用记录 |
 | `storage` | 存储空间 | settings | 2x1、2x2 | — | 本机已用空间、配额、是否持久化（iOS 包换成自动备份的状态） | 打开设置的「使用情况」页 |
 | `music` | 正在播放 | music | 2x2 | — | 音乐播放状态 | 打开音乐；卡上的按键控制播放 |
-| `charListening` | TA 在听 | music | 2x1、2x2 | 角色 | 角色此刻在听的歌（不显示远程封面） | 切到这个角色打开音乐 |
+| `charListening` | TA 在听 | music | 2x1、2x2 | 角色 | 角色此刻在听的歌（不显示远程封面）。iOS 包的组件库不列 | 切到这个角色打开音乐 |
 | `sparkHot` | Spark 热帖 | social | 2x2、4x2 | 刷新方式 | 点赞最多的帖子 | 打开 Spark；手动刷新模式下右上角按钮刷新 |
 | `roomTodo` | TA 的今日待办 | room | 2x2、4x2 | 角色 | 角色今天在小小窝里列的待办 | 切到这个角色打开小小窝 |
 | `roomNote` | TA 的小纸条 | room | 2x1、2x2 | 角色 | 小小窝里最新一张纸条 | 切到这个角色打开小小窝 |
@@ -244,7 +244,7 @@
 | `sizes` | 1 到 6 个「宽x高」，宽 1 到 4、高 1 到 6，第一个是默认；重复的去掉 |
 | `html` | 不能为空，最多 20000 个字符 |
 | `css` | 可以是空串，最多 50000 个字符 |
-| `open` | 可选。点击后打开的 App id，必须是已安装的 App；写 `chat` 且实例对应某个角色时，进这个角色的聊天 |
+| `open` | 可选。点击后打开的 App id，必须是已安装的 App；别的构建有、这份构建不带的 App（`LAUNCHER_WIDGET_OMITTED_APPS`）也收，点击不起作用，免得分享来的模板整份装不上；写 `chat` 且实例对应某个角色时，进这个角色的聊天 |
 
 完整的示例模板是 `SAMPLE_CUSTOM_WIDGET`（`utils/launcherWidgetTemplate.ts`），制作提示词也用它。
 

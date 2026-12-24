@@ -79,7 +79,8 @@ export default function FirstUseGuide({ blocked = false }: { blocked?: boolean }
                 // Settings is lazy-mounted. Its runtime styles must lay out the scroll pane first.
                 cancelAnimationFrame(scrollFrame);
                 scrollFrame = requestAnimationFrame(() => {
-                    current?.scrollIntoView({ block: 'center', inline: 'nearest' });
+                    // 创建窗口里名称栏排在地址栏上面，居中会把它滚出去
+                    current?.scrollIntoView({ block: current.closest('[data-api-preset-editor]') ? 'nearest' : 'center', inline: 'nearest' });
                     placeHint();
                 });
             } else {
@@ -143,11 +144,15 @@ export default function FirstUseGuide({ blocked = false }: { blocked?: boolean }
     }, [step, activeApp, secondaryReady, sully?.memoryPalaceEnabled, sully?.autoArchiveEnabled, collapsed, demoOn]);
     if (step === null) return null;
     const ready = step === 0 ? hasGuideApi(apiConfig) : step === 1 ? demoSkipsVector || (hasGuideApi(memoryPalaceConfig.embedding) && secondaryReady) : step === 2 ? !!(sully?.memoryPalaceEnabled && sully.autoArchiveEnabled) : step === 4 ? activeApp === AppID.Chat && targetReady : step !== 3 && step !== 5;
-    return <aside aria-label="首次使用引导" className="relative z-[70] shrink-0 bg-white border-b border-slate-200 pl-[max(1rem,var(--safe-left,0px))] pr-[max(1rem,var(--safe-right,0px))] py-3 text-slate-700" style={{ maxHeight: '40%', overflowY: 'auto', paddingTop: 'max(12px, var(--safe-top, 0px))' }}>
+    return <aside aria-label="首次使用引导" className="first-use-guide relative z-[70] shrink-0 bg-white border-b border-slate-200 pl-[max(1rem,var(--safe-left,0px))] pr-[max(1rem,var(--safe-right,0px))] py-3 text-slate-700" style={{ maxHeight: '40%', overflowY: 'auto', paddingTop: 'max(12px, var(--safe-top, 0px))' }}>
         <style>{`
             /* 框画在目标自己的边界里面：目标常紧贴着正文（如行内按钮），往外扩会压住旁边的字；呼吸只变颜色深浅，不改位置 */
             .first-use-highlight { outline-style: solid !important; outline-width: 2px !important; outline-color: hsl(var(--primary-hue), var(--primary-sat), var(--primary-lightness)); outline-offset: -2px !important; border-radius: 12px; animation: first-use-beacon 1.8s ease-in-out infinite !important; }
             @keyframes first-use-beacon { 50% { outline-color: hsla(var(--primary-hue), var(--primary-sat), var(--primary-lightness), 0.35); } }
+            /* 引导在文档流里，占多高表单就少多高。iPhone 打字时只留顶部安全区那一条（下面的页面不一定自己让位），横屏开着弹窗时只留标题一行 */
+            body.ios-standalone.ios-keyboard-open .first-use-guide { padding-bottom: 0; }
+            body.ios-standalone.ios-keyboard-open .first-use-guide > *,
+            html[data-sully-short][data-sully-modal-open] .first-use-guide-body { display: none; }
             @media (prefers-reduced-motion: reduce) { .first-use-highlight { animation: none !important; } }
         `}</style>
         {/* 这一步已经完成时收起气泡，不让它留在原处 */}
@@ -156,12 +161,12 @@ export default function FirstUseGuide({ blocked = false }: { blocked?: boolean }
         </div>, document.body)}
         <div className="flex items-center justify-between gap-3 short:pr-24">
             <strong className="text-sm">{shortPath && step > 2 ? step : step + 1}/{shortPath ? 6 : 7} · {step === 6 && skippedVector ? '以后可在此聊天，记忆可稍后配置' : step === 0 && demoOn ? '演示模式已开启' : titles[step]}</strong>
-            <button className="relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] text-xs shrink-0 text-primary-text" onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed}>{collapsed ? '展开引导' : '收起'}</button>
+            <button className="first-use-guide-body relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] text-xs shrink-0 text-primary-text" onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed}>{collapsed ? '展开引导' : '收起'}</button>
         </div>
         <div className="flex justify-end mt-2 short:!mt-0 short:absolute short:top-2 short:right-[max(1rem,var(--safe-right,0px))]">
             <button type="button" onClick={() => { setGuideStep('done'); openApp(AppID.Launcher); }} className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-600">跳过引导</button>
         </div>
-        {!collapsed && <>
+        {!collapsed && <div className="first-use-guide-body">
             {targetHint?.inline && !ready && <p className="text-xs font-bold text-primary-text mt-2">→ {targetHint.text}</p>}
             <p className="text-xs leading-relaxed mt-2">{step === 6 && skippedVector ? '你已跳过向量记忆，本次引导未开启全自动记忆。以后可在此处与 Sully 聊天，点击「完成引导」回到桌面；之后可前往「记忆宫殿」配置 Embedding API，再开启 Sully 的记忆宫殿和全自动记忆。查看和更改角色记忆可前往「神经链接」。' : step === 0 && demoOn ? '演示模式使用固定的示例内容，无需配置 API，可直接点击「下一步」。接入自己的模型服务前，请先退出演示。' : descriptions[step]}</p>
             {step === 1 && demoSkipsVector && <p className="text-xs leading-relaxed mt-2 font-semibold">演示模式无需配置向量记忆，可直接点击「下一步」。</p>}
@@ -176,6 +181,6 @@ export default function FirstUseGuide({ blocked = false }: { blocked?: boolean }
                 <button disabled={!ready} onClick={() => { if (step === 1 && demoSkipsVector) { setVectorGuideSkipped(true); setGuideStep(3); return; } if (step === 1) setVectorGuideSkipped(false); if (step === 6) { setGuideStep('done'); openApp(AppID.Launcher); } else setGuideStep(step + 1); }} className="ml-auto rounded-xl px-4 py-2 bg-primary-fill text-on-primary disabled:opacity-40">{step === 6 ? '完成引导' : step === 4 ? '知道了，返回桌面' : '下一步'}</button>
             </div>
             {!ready && <p className="mt-2 text-xs text-slate-500">{step <= 1 ? '请填写并保存完整配置后继续（保存不代表已验证连通性）。' : step === 2 ? '请开启 Sully 的两个记忆开关后继续。' : step === 4 ? '等待聊天页面显示生成按钮；离开后可点击「回到本步页面」。' : '请按上方说明点击页面入口，以继续引导。'}</p>}
-        </>}
+        </div>}
     </aside>;
 }

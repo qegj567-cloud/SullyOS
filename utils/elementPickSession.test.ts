@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { settleTurns } from './testSettle';
 import React,{act} from 'react';
 import {createRoot,type Root} from 'react-dom/client';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
@@ -40,7 +41,7 @@ function Host({children}:{children:React.ReactNode}){
     open&&React.createElement(ElementPickOrigin.Provider,{key:round,value:{appId:AppID.Chat,characterId:'c1',close:()=>setOpen(false),onError:os.addToast}},children),
     React.createElement(ElementPickerSlot));
 }
-const settle=()=>act(async()=>{await new Promise(resolve=>setTimeout(resolve,40));});
+const settle=()=>act(async()=>{await settleTurns(40);});
 const render=async(editor:React.ReactNode)=>{await act(async()=>root.render(React.createElement(React.StrictMode,null,React.createElement(Host,null,editor))));await settle();};
 const press=async(scope:ParentNode,label:string)=>{const button=[...scope.querySelectorAll('button')].filter(item=>item.textContent===label).pop();expect(button,label).toBeTruthy();await act(async()=>button!.click());await settle();};
 const overlay=()=>document.querySelector('[role=dialog][aria-label="选择元素"]') as HTMLElement|null;
@@ -238,9 +239,11 @@ const stubKeyboard=(full:number)=>{
   return {
     async resize(height:number,layout:{top?:number;height?:number}={}){
       Object.assign(viewport,{height});Object.assign(page,{top:0,height:full},layout);
+      // 键盘是否弹着由 utils/iosStandalone.ts 判断并挂标记，错误读数不挂
+      document.body.classList.toggle('ios-keyboard-open',height===360);
       await act(async()=>{viewport.dispatchEvent(new Event('resize'));});
     },
-    restore:()=>rect.mockRestore(),
+    restore:()=>{document.body.classList.remove('ios-keyboard-open');rect.mockRestore();},
   };
 };
 it('keeps the dragged bar above the keyboard and puts it back afterwards',async()=>{

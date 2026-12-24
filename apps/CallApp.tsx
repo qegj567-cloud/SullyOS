@@ -162,6 +162,7 @@ import { streamElevenLabsSpeech, type StreamedVoice } from '../utils/elevenLabsS
 import { getVoiceFavorite, removeVoiceFavorite, saveVoiceFavorite } from '../utils/voiceFavorites';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import AppLockScreen from '../components/os/AppLockScreen';
+import { IS_PACKAGED_APP } from '../utils/iosPackage';
 import { findAppLock, readAppLockSettings, useAppLocks } from '../utils/appLock';
 type CallState = 'idle' | 'connecting' | 'listening' | 'thinking' | 'speaking' | 'ended' | 'error';
 type CallMode = 'voice' | 'video';
@@ -702,7 +703,7 @@ const CallApp: React.FC = () => {
   const startUserCamera = async (nextMode: Extract<UserCameraMode, 'emotion' | 'snapshot'>, facing = userCameraFacing) => {
     if (userCameraLoading) return;
     if (!navigator.mediaDevices?.getUserMedia) {
-      addToast('当前浏览器不支持摄像头，或页面不是安全连接', 'error');
+      addToast(IS_PACKAGED_APP ? '当前设备无法使用摄像头' : '当前浏览器不支持摄像头，或页面不是安全连接', 'error');
       return;
     }
     const requestId = ++userCameraRequestRef.current;
@@ -1355,7 +1356,7 @@ const CallApp: React.FC = () => {
       return;
     }
     if (!isAudioRecordingSupported()) {
-      addToast('当前环境不支持麦克风录音，请检查浏览器权限或使用 HTTPS 访问', 'info');
+      addToast(IS_PACKAGED_APP ? '当前设备无法使用麦克风录音' : '当前环境不支持麦克风录音，请检查浏览器权限或使用 HTTPS 访问', 'info');
       return;
     }
     try {
@@ -2301,7 +2302,7 @@ ${sentencePlan}`;
       addToast('已收藏通话语音', 'success');
       trackEvent('收藏通话语音');
     } catch (error: any) {
-      addToast(error?.message || '收藏失败，请检查浏览器存储空间', 'error');
+      addToast(error?.message || '收藏失败，请检查存储空间', 'error');
     } finally {
       setVoiceFavoriteBusy(false);
     }
@@ -3740,7 +3741,8 @@ ${sentencePlan}`;
             lightTheme={lightTheme}
           />
           {userCameraMode !== 'off' && (
-            <div className="absolute right-[max(1rem,var(--safe-right,0px))] top-4 z-30" data-testid="user-camera-preview">
+            // 右上角是舞台工具键（VRMVideoCallStage，层级更高），小窗排在它左边，切换摄像头才点得到
+            <div className="absolute right-[calc(max(0.75rem,var(--safe-right,0px))+3.25rem)] short:right-[calc(max(0.75rem,var(--safe-right,0px))+2.75rem)] top-4 z-30" data-testid="user-camera-preview">
               <div
                 className={`${USER_CAMERA_PREVIEW_SIZES.find(option => option.id === userCameraPreviewSize)?.frameClass || USER_CAMERA_PREVIEW_SIZES[1].frameClass} relative overflow-hidden rounded-[1.15rem] border border-white/30 bg-black/45 shadow-[0_14px_38px_rgba(0,0,0,.48)] ring-1 ring-black/20 transition-[width,height] duration-200`}
                 data-testid={`user-camera-preview-${userCameraPreviewSize}`}

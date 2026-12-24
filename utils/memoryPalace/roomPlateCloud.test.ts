@@ -26,6 +26,9 @@ vi.mock('../activeMsgClient', () => ({
     (error as Record<string, unknown> | null)?.['__amsgBackgroundJobMaybeCreated'] === true,
 }));
 vi.mock('../amsg2ToolBridge', () => ({ isAmsg2GlobalReady: vi.fn(async () => true) }));
+/** 设置里的云端生成开关；空的就是没存过，缺省开。 */
+const globalConfig = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
+vi.mock('../activeMsgStore', () => ({ ActiveMsgStore: { getGlobalConfig: async () => globalConfig.value } }));
 // 提交要记一笔「API 调用记录」，那份最终写 IndexedDB。这里只关心提交本身。
 vi.mock('../apiCallLog', () => ({
   cloudApiCallLogId: (id: string) => `cloud-${id}`,
@@ -101,6 +104,7 @@ const submit = (over: Record<string, unknown> = {}) => submitPlateConsolidation(
 } as any);
 
 beforeEach(() => {
+  globalConfig.value = {};
   scheduleBackgroundJob.mockClear().mockResolvedValue({ uuid: 'remote-uuid' });
   probeBackgroundJobSupportDetailed.mockClear().mockResolvedValue('supported');
   getCronTriggerState.mockClear().mockResolvedValue({ supported: true, enabled: true });
@@ -297,6 +301,24 @@ describe('同一角色同时只许一份整理在飞', () => {
     getCronTriggerState.mockResolvedValue({ supported: false });
     await submit();
     expect(await gate(), '一次没问到就退本地，会跟在飞那份撞车').toBe('skip');
+  });
+
+  it('设置里关掉「记忆整理」→ 在本机整理，不问 Worker', async () => {
+    globalConfig.value = { cloudGen: { memory: { enabled: false } } };
+
+    expect(await gate()).toBe('local');
+    expect(probeBackgroundJobSupportDetailed).not.toHaveBeenCalled();
+  });
+
+  it('关掉「记忆整理」时有一份在飞 → 等它落地，本机不重复整理；落地之后在本机', async () => {
+    await submit();
+    globalConfig.value = { cloudGen: { memory: { enabled: false } } };
+    expect(await gate(), '退回本地就是同一份快照付两次钱、两份结果互相盖').toBe('skip');
+
+    // 问 Worker 的途中落地的那一次也不能再交云端
+    probeBackgroundJobSupportDetailed.mockImplementationOnce(async () => { clearPlateJobInFlight('c1'); return 'supported'; });
+    expect(await gate()).toBe('local');
+    expect(await gate()).toBe('local');
   });
 });
 

@@ -4,7 +4,7 @@
  */
 import React, { useRef, useState } from 'react';
 import type { LauncherCustomWidget } from '../../types';
-import { LAUNCHER_WIDGET_ALLOWED_APPS } from '../../constants';
+import { LAUNCHER_WIDGET_ALLOWED_APPS, LAUNCHER_WIDGET_OMITTED_APPS } from '../../constants';
 import { useOS } from '../../context/OSContext';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { trackEvent } from '../../utils/analytics';
@@ -85,7 +85,7 @@ export function CustomWidgetManager() {
             trackEvent('导入桌面组件模板', { 结果: '失败', 原因: '不是JSON' });
             return;
         }
-        const result = validateCustomWidget(parsed, { allowedApps: LAUNCHER_WIDGET_ALLOWED_APPS });
+        const result = validateCustomWidget(parsed, { allowedApps: LAUNCHER_WIDGET_ALLOWED_APPS, omittedApps: LAUNCHER_WIDGET_OMITTED_APPS });
         if (!result.ok) {
             setError(result.error);
             // 报错原文和模板内容都不上报，只记一个固定的大类

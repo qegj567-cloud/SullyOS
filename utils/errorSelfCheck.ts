@@ -272,7 +272,7 @@ export function errorDetails(error: unknown): string {
     return redactRelayTokensInText(result);
 }
 
-export function textErrorAdvice(message: string, detail = '', isIosPackage = false): ErrorAdvice | undefined {
+export function textErrorAdvice(message: string, detail = '', isPackagedApp = false): ErrorAdvice | undefined {
     const text = message + '\n' + detail;
     if (/损坏的备份包/.test(text)) return advice('此备份文件已损坏', '请更换备份文件，或重新导出、重新下载后再导入。');
     // iOS 把页面挂起后会中止进行中的写库事务，中止时不带原因（真机实测：恢复途中切走约一分钟）
@@ -280,8 +280,8 @@ export function textErrorAdvice(message: string, detail = '', isIosPackage = fal
         return advice('恢复被系统中断', '通常是恢复过程中离开此页面过久，系统中断了写入，数据仅恢复了一部分。请重新恢复，过程中保持屏幕亮起并停留在此页面。');
     }
     if (/backing store|indexeddb\.open/i.test(text)) {
-        return isIosPackage
-            ? advice('系统暂时无法打开本地数据', '请勿删除 App，重启设备后再打开糯米机。')
+        return isPackagedApp
+            ? advice('系统暂时无法打开本地数据', '请勿删除 App 或清除其数据，重启设备后再打开糯米机。')
             : advice('浏览器暂时无法打开本地数据', '请先保留浏览器数据，重启设备后再打开糯米机。');
     }
     if (/Failed to fetch weather:/i.test(message)) {
@@ -397,6 +397,6 @@ export function siliconAdvice(status: number, body: string) {
         : '请确认硅基流动账号已实名认证且余额充足，然后重试。超过 12 小时仍有问题，请反馈给糯米机作者。';
     return advice('记忆宫殿调用硅基流动失败', action);
 }
-export function selfCheck(log: SystemLog, isIosPackage = false) {
-    return log.advice ?? textErrorAdvice(log.message, log.detail, isIosPackage) ?? advice(log.type === 'network' ? '请求失败' : '操作时发生错误', '请重试。反复出现时，请复制技术详情反馈给糯米机作者。');
+export function selfCheck(log: SystemLog, isPackagedApp = false) {
+    return log.advice ?? textErrorAdvice(log.message, log.detail, isPackagedApp) ?? advice(log.type === 'network' ? '请求失败' : '操作时发生错误', '请重试。反复出现时，请复制技术详情反馈给糯米机作者。');
 }

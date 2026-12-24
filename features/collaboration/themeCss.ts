@@ -11,6 +11,8 @@ export const COLLABORATION_UI_THEME_CSS = `
 .collab-ui-kimi{--collab-bg:#f6f8fc;--collab-panel:rgba(255,255,255,.96);--collab-panel-solid:#fff;--collab-ink:#202331;--collab-muted:#7b8193;--collab-line:#e7eaf1;--collab-accent:#2864ff;--collab-user:#e9efff;--collab-user-ink:#172453}
 .collab-ui-deepseek{--collab-bg:#f5f7fb;--collab-panel:rgba(255,255,255,.96);--collab-panel-solid:#fff;--collab-ink:#202739;--collab-muted:#778099;--collab-line:#e3e8f2;--collab-accent:#4d6bfe;--collab-user:#e8edff;--collab-user-ink:#20367d}
 .collab-ui-root:where(:not(.collab-ui-sully)) .collab-ui-header,.collab-ui-root:where(:not(.collab-ui-sully)) .collab-ui-composer,.collab-ui-root:where(:not(.collab-ui-sully)) .collab-settings-panel{background:var(--collab-panel)!important;border-color:var(--collab-line)!important;color:var(--collab-ink)!important}
+/* 横屏时通栏的顶栏、底栏用左右透明边框铺到刘海下面（index.html 的 .sully-side-bleed），别让各主题的边框色染上去。深色主题按工具类改边框色（appearance.css），类名写三遍才压得过 */
+:where(html[data-sully-side-notch]) .collab-ui-root:not(:where([data-sully-own-chrome])) .sully-side-bleed.sully-side-bleed.sully-side-bleed{border-inline-color:transparent!important}
 .collab-ui-root:where(:not(.collab-ui-sully)) .collab-entry-chooser{background:var(--collab-bg);color:var(--collab-ink)}
 .collab-ui-root:where(:not(.collab-ui-sully)) .collab-entry-chooser h2,.collab-ui-root:where(:not(.collab-ui-sully)) .collab-entry-chooser button span{color:var(--collab-ink)}
 .collab-ui-root:where(:not(.collab-ui-sully)) .collab-entry-chooser p,.collab-ui-root:where(:not(.collab-ui-sully)) .collab-entry-chooser button span+span{color:var(--collab-muted)}

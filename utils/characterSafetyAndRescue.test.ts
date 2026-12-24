@@ -100,6 +100,13 @@ function simulateMissingExternalFiles(
   };
 }
 
+it('格式化系统连会话存储一起清：没完成的送审登录编号不留到刷新之后', async () => {
+  const items = new Map([['sullyos_custom_app_submit_login_v1', '{"id":"1"}']]);
+  vi.stubGlobal('window', { sessionStorage: { clear: () => items.clear() } });
+  try { await resetAllUserSpaces(); } finally { vi.unstubAllGlobals(); }
+  expect(items.size).toBe(0);
+});
+
 describe('角色档案三槽错峰安全快照与启动自愈', () => {
   beforeEach(async () => {
     localStorage.clear();

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // 查手机生成 App 数据接入云端代跑的回归守卫：请求与本机同一份；落地形态与本机相同、重复到达只写一次；
 // 晚到时角色已删、App 已卸载、已经另外刷新过的丢弃；期间删掉的联系人不加回来；页面重开后接得回来、能停。
+import { settleTurns } from './testSettle';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -76,7 +77,7 @@ describe('落地', () => {
     expect(got).toMatchObject([{ charId: 'a', generation: { records: [{ title: '同事' }, { title: '家里' }] } }]);
   });
 
-  it('晚到且现场已变：角色删了、自定义 App 卸载了、这个 App 另外刷新过，都丢弃', async () => {
+  it('晚到且现场已变：角色删了、虚构应用卸载了、这个 App 另外刷新过，都丢弃', async () => {
     const custom = put({ type: 'app-1', logPrefix: '日记本' });
     await saveChar('a', '小明', { customApps: [] });
     expect(await land(custom, CALLS)).toBe('discarded');
@@ -129,7 +130,7 @@ describe('查手机页面', () => {
     const button = (label: string) => [...host.querySelectorAll('button')].find((node) => node.textContent?.includes(label));
     return { host, button, unmount: () => act(async () => { root.unmount(); host.remove(); }) };
   };
-  const settle = () => act(async () => { for (let i = 0; i < 30; i++) await new Promise((r) => setTimeout(r, 0)); });
+  const settle = () => act(() => settleTurns());
 
   it('先试着交云端，消息与参数和本机那次一致；没交上照旧在本机生成', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(response(CALLS)));

@@ -93,6 +93,8 @@ import { exportDesktopSkinLocal, importDesktopSkinLocal } from './desktopSkinBac
 import { isMediaOnlyBackup, pendingBackupField, readBackupField } from './backupFormat';
 import { MARKET_RECORD_ID, updateMarketRaw } from './vrWorld/marketStore';
 import { editLibrary, VR_LIBRARY_RECORD, type LibraryEdit } from './vrWorld/library';
+import { IS_PACKAGED_APP } from './iosPackage';
+import { RELOAD } from './platformWording';
 
 const DB_NAME = spaceDatabaseName('AetherOS_Data');
 // v67：两条并行线各自用掉了 v65/v66（A线: blob_assets + 生活记录；B线: room_plates 门牌 + digest_reports 消化日志），
@@ -389,7 +391,7 @@ function makeSpaceOpener(DB_NAME: string, watchLoss: boolean) {
         recordDatabaseOpen('open-timeout', openVersions);
         settled = true;
         if (dbPromise === promise) dbPromise = null;
-        reject(new Error('本地数据库连接超时，请关闭其他糯米机页面后重试；无需清理数据'));
+        reject(new Error(`本地数据库连接超时，请${IS_PACKAGED_APP ? RELOAD : '关闭其他糯米机页面'}后重试；无需清理数据`));
     }, 20_000);
 
     request.onerror = () => {
@@ -488,7 +490,7 @@ function makeSpaceOpener(DB_NAME: string, watchLoss: boolean) {
         console.warn('[DB] open blocked —— 另一个 tab 仍持有旧版本连接未关闭');
         if (dbPromise === promise) dbPromise = null;
         settled = true;
-        reject(new Error('本机数据库被其他标签页占用，请关闭其他标签页后重试'));
+        reject(new Error(IS_PACKAGED_APP ? '本机数据库正被占用，请重新打开 App 后重试' : '本机数据库被其他标签页占用，请关闭其他标签页后重试'));
     };
 
     request.onupgradeneeded = (event) => {
@@ -951,7 +953,7 @@ export const DB = {
           // 应用自己删的库，之后从零重建不算数据丢失。
           req.onsuccess = () => { forgetDatabase(name); resolve(); };
           req.onerror = () => reject(req.error);
-          req.onblocked = () => reject(new Error('请关闭其他 SullyOS 标签页后重试重置'));
+          req.onblocked = () => reject(new Error(IS_PACKAGED_APP ? '本机数据库正被占用，请重新打开 App 后重试重置' : '请关闭其他 SullyOS 标签页后重试重置'));
       });
   },
 
@@ -5318,6 +5320,8 @@ export const DB = {
       data: FullBackupData,
       options: {
           onMarketRestored?: () => void;
+          /** 要求更新版本应用的自定义 App 没有恢复，参数是它们的名字。 */
+          onOutdatedCustomApps?: (names: string[]) => void;
           beforeWrite?: (root: any, label: string) => Promise<void>;
           beforeWriteOnlyForLegacyPictures?: boolean;
           backupAssetSize?: (path: string) => number | undefined;
@@ -6209,8 +6213,9 @@ export const DB = {
       await runSection('自定义 App', !mediaOnly && data.customApps !== undefined, async () => {
           const rows = await loaded(data.customApps);
           if (Array.isArray(rows)) {
-              const { apps, droppedIds } = sanitizeRestoredCustomApps(rows);
+              const { apps, droppedIds, outdatedNames } = sanitizeRestoredCustomApps(rows);
               droppedCustomAppIds = droppedIds;
+              if (outdatedNames.length) options.onOutdatedCustomApps?.(outdatedNames);
               await clearAndAdd(STORE_CUSTOM_APPS, apps, '自定义 App', true);
           }
           data.customApps = undefined;

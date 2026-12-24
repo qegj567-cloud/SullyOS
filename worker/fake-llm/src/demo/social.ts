@@ -595,7 +595,7 @@ const MOMENTS: PhoneRow[][] = [
     [['第二盘成功了', '', '第一盘曲奇不予评价，它为大家牺牲了。'], ['桥上', '', '风很大，把所有人的头发都吹成了同一种发型，忽然觉得陌生人也挺亲切。']],
 ];
 
-/** 自定义应用的五种版式，识别句在 apps/CheckPhone.tsx layoutHint。 */
+/** 虚构应用的五种版式，识别句在 apps/CheckPhone.tsx layoutHint。 */
 const CUSTOM_APPS: Array<[layout: string, rows: PhoneRow[][]]> = [
     ['【通用信息流】', [
         [['晨间散步', '+3200 步', '绕着公园走了一圈半，另外半圈在看人下棋。'], ['睡前阅读', '第 18 天', '只读了两页就睡着了，按规则也算完成。'], ['少喝一杯咖啡', '未达成', '开会的时候破功了。']],
@@ -1872,7 +1872,7 @@ export const social: DemoGroup = {
         生成外卖记录: phoneList('deliveries', DELIVERIES),
         生成朋友圈动态: phoneList('moments', MOMENTS),
         扫描通讯录联系人: contacts,
-        '生成自定义应用·*': customApp,
+        '生成虚构应用·*': customApp,
         生成TA的AI会话: aiSessions,
         酒馆角色卡开场: tavernOpening,
         TA的AI助手回复: aiReply,

@@ -1,3 +1,5 @@
+import { allowInSettings } from './platformWording';
+
 type Facing = 'user' | 'environment';
 type Options = {
   video: () => HTMLVideoElement | null;
@@ -133,7 +135,7 @@ export function createCameraPreview(options: Options) {
         if (name === 'NotReadableError' || name === 'OverconstrainedError' || name === 'AbortError') {
           recover('摄像头暂时不可用，请关闭其他使用相机的页面或应用后重试。'); return;
         }
-        fail(name === 'NotAllowedError' ? '未获得相机权限，请在浏览器设置中允许访问相机后重试。'
+        fail(name === 'NotAllowedError' ? `未获得相机权限，${allowInSettings('访问相机')}后重试。`
           : name === 'NotFoundError' ? '未找到可用摄像头。'
           : error instanceof Error ? error.message : '无法打开相机，请重试。');
       });

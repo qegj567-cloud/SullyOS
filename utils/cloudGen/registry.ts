@@ -193,6 +193,13 @@ export const markCloudGenJobDone = (jobId: string): void => {
 export const markCloudGenPendingSettled = (jobId: string): void => markCloudGenJobDone(`settled:${jobId}`);
 export const isCloudGenPendingSettled = (jobId: string): boolean => isCloudGenJobDone(`settled:${jobId}`);
 
+/**
+ * 这份已经撤回。另记一笔是给还在上传的那一方看的（可能是另一个标签页）：撤回赶在任务建成之前就发完了，等它建成要再撤一次。
+ * 「登记没了」和底账都认不出来，正常落地的也会记底账、删登记。门牌整理（roomPlateCloud）也用。
+ */
+export const markCloudGenJobRevoked = (jobId: string): void => markCloudGenJobDone(`revoked:${jobId}`);
+export const isCloudGenJobRevoked = (jobId: string): boolean => isCloudGenJobDone(`revoked:${jobId}`);
+
 // ─── 交任务的请求还没返回的那几份 ─────────────────────
 
 const submitting = new Set<string>();
@@ -307,7 +314,8 @@ export const releaseCloudGenSlot = async (charId: string, purpose: CloudGenPurpo
  * 撤掉云端那一头：取消任务行、清输入。失败只记日志（漏网的结果由底账或登记表挡住，输入有 TTL 兜底）。
  * 总开关刚关掉时也照发，否则云端照样跑完、照样计费；Worker 地址已清空的撤不了。
  */
-const revokeRemoteCloudGenJob = async (record: CloudGenJobRecord): Promise<void> => {
+export const revokeRemoteCloudGenJob = async (record: CloudGenJobRecord): Promise<void> => {
+  markCloudGenJobRevoked(record.jobId); // 要在第一个 await 之前
   const options = { allowWhenDisabled: true };
   const which = { purpose: record.purpose, jobId: record.jobId, uuid: record.uuid };
   const { ActiveMsgClient } = await import('../activeMsgClient');
@@ -317,7 +325,9 @@ const revokeRemoteCloudGenJob = async (record: CloudGenJobRecord): Promise<void>
   try { await ActiveMsgClient.clearClientStateValue(CLOUD_GEN_NAMESPACE, cloudGenJobKey(record.jobId), options); } catch (error) {
     console.warn(`${HEADER} 撤回云端输入失败（等 TTL 兜底）`, which, error);
   }
-  if (record.purpose !== 'date') return;
+  // 见面那条回复按角色共用一个键：已经交了下一轮的，由下一轮覆盖，这里不清
+  const next = getCloudGenJob(record.charId, 'date');
+  if (record.purpose !== 'date' || (next && next.jobId !== record.jobId && next.status !== 'failed')) return;
   // 回复可能刚在云端写完、还没落到本机：Worker 记下的那条留着的话，之后的见面离开提醒会提到一句用户没见过的话。
   try { await ActiveMsgClient.clearClientStateValue(CLOUD_GEN_NAMESPACE, cloudGenDateReplyKey(record.charId), options); } catch (error) {
     console.warn(`${HEADER} 撤回云端记下的见面回复失败（等 TTL 兜底）`, which, error);
@@ -330,7 +340,7 @@ const revokeRemoteCloudGenJob = async (record: CloudGenJobRecord): Promise<void>
  * 本机收尾在第一个 await 之前同步做完：底账先记上，之后到达的结果一律挡在落地函数外面；登记表那条
  * 随之消失，同一功能可以马上再交一份。调用记录记成「已顶替」，不算失败。云端那一头尽力而为，不抛错。
  *
- * 在 trySubmitCloudGeneration 返回 `cloud` 之后再调：上传途中取消，任务可能在取消之后才建起来。
+ * 上传途中也能调：那时任务还没建成，由 trySubmitCloudGeneration 在上传返回后补撤。
  */
 export const cancelCloudGenJob = async (jobId: string): Promise<void> => {
   const record = getCloudGenJobById(jobId);
@@ -380,8 +390,9 @@ export const purgeCloudGenJobsForChar = async (charId: string): Promise<void> =>
   // 本机生成的结果没有登记记录，也要让界面知道刚清掉的那份没了
   if (records.length === 0) { notify(); return; }
   writeAll(readAll().filter((r) => r.charId !== charId));
-  for (const record of records.filter((r) => r.status === 'running')) {
+  // 一起撤，不逐份等：撤回记号要当场全打上，还在上传的那几份返回时才认得出
+  await Promise.all(records.filter((r) => r.status === 'running').map((record) => {
     settleCloudApiCall({ id: cloudApiCallLogId(record.jobId), ok: false });
-    await revokeRemoteCloudGenJob(record);
-  }
+    return revokeRemoteCloudGenJob(record);
+  }));
 };

@@ -173,7 +173,7 @@ import {
 import type { AmsgEmotionEvalSpec } from '../worker/amsg/src/emotionEval';
 import type { AmsgSarModuleSnapshot } from './vrWorld/sarEnvelopeCore';
 import { listRecallableMonths } from './agenticTools';
-import { ChatPrompts } from './chatPrompts';
+import { ChatPrompts, resolvePromptLookups } from './chatPrompts';
 import { nowInTimeZone, resolveCharTimeZone, tzAwarenessNote } from './timezone';
 import { DB } from './db';
 import { copyWorkerBundleToClipboard } from './workerDeploy';
@@ -198,6 +198,7 @@ import {
   validateThirdPartyPushConfig,
   type ThirdPartyPushProvider,
 } from './amsgThirdPartyPush';
+import { IS_PACKAGED_APP } from './iosPackage';
 
 export const NATIVE_PUSH_TOKEN_STORAGE_KEY = 'amsg2_fcm_token_v1';
 const nativePushBuildEnabled = () => import.meta.env.VITE_AMSG_NATIVE_PUSH === 'true';
@@ -1452,6 +1453,13 @@ export const buildFirePack = async (
     ? `- 你的记忆库里存着这些月份的经历：${recallableMonths.join('、')}。想聊起其中某段时，先输出 [[RECALL: 年-月]] 把细节取回来再写，别凭印象编。`
     : null;
 
+  // 只提角色设定里真的教了的能力（和 chatPrompts 同一份判断）；一项都没有时不写这条规则。
+  const lookups = resolvePromptLookups(char, realtimeConfig, true);
+  const lookupNames = [
+    showRecallPrompt && '查记忆', (lookups.notionEnabled || lookups.feishuEnabled) && '读日记', lookups.notionNotesEnabled && '看对方的笔记',
+    lookups.searchEnabled && '联网搜索', lookups.xhsEnabled && '逛小红书',
+  ].filter(Boolean).join('、');
+
   // 只带真的渲染进模板的那几条（没命中关键词的不进）。
   const worldbookRolls = templateStub ? [] : collectDeferredWorldbookRolls(char.mountedWorldbooks)
     .filter((roll) => hasWorldbookRollMarker(systemPrompt, roll.id));
@@ -1473,7 +1481,7 @@ export const buildFirePack = async (
     '- 可以用换行拆成多个聊天气泡，但不要写时间戳、名字前缀、系统提示。',
     '- 不要出现“作为AI”“系统提示”等元话语。',
     '- 语气更像真人突然想起对方时发来的私聊，不要像在完成任务。',
-    `- 角色设定里描述的${showRecallPrompt ? '查记忆、' : ''}读日记、联网搜索、逛小红书等能力照常可用：需要时正常输出对应标签，系统会取回结果后让你继续写。`,
+    ...(lookupNames ? [`- 角色设定里描述的${lookupNames}等能力照常可用：需要时正常输出对应标签，系统会取回结果后让你继续写。`] : []),
     ...(recallHint ? [recallHint] : []),
     '',
     '【角色系统设定】',
@@ -1982,7 +1990,7 @@ export const describeInstantChatFailure = (status: number, body: any): string =>
   }
   if (code === 'INSTANT_CHAT_STATE_STALE') {
     return '即时对话发送失败：云端状态比此设备的更新，对齐后重发仍无法覆盖。'
-      + '如另一台设备或另一个标签页正打开同一角色，请先将其关闭后重新发送；如仅使用此设备，'
+      + `如另一台设备${IS_PACKAGED_APP ? '' : '或另一个标签页'}正打开同一角色，请先将其关闭后重新发送；如仅使用此设备，`
       + '请检查设备是否已开启「自动设置时间」。';
   }
   return `即时对话发送失败（HTTP ${status}${code ? ` / ${code}` : ''}）${detail ? `：${detail}` : '。'}`;

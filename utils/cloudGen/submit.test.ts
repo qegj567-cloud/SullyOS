@@ -47,11 +47,16 @@ vi.mock('../apiCallLog', () => ({
   settleCloudApiCall: h.settleCloudApiCall,
 }));
 vi.mock('../analytics', () => ({ trackEvent: h.trackEvent }));
+vi.mock('./landers', () => ({ loadCloudGenLander: async () => ({}) }));
 
 import { resetInteractiveProbeBackoffForTesting, trySubmitCloudGeneration } from './submit';
-import { getCloudGenJob, getCloudGenJobById, isCloudGenJobDone, isCloudGenJobStale, putCloudGenJob, sweepStaleCloudGenJobs } from './registry';
+import {
+  cancelCloudGenJob, getCloudGenJob, getCloudGenJobById, isCloudGenJobDone, isCloudGenJobStale, markCloudGenJobDone, purgeCloudGenJobsForChar,
+  putCloudGenJob, removeCloudGenJob, sweepStaleCloudGenJobs,
+} from './registry';
 import { bucketCloudGenElapsed, buildCloudGenAnalytics, trackCloudGenSwitch } from './analytics';
-import { CLOUD_GEN_NAMESPACE } from '../amsgCloudGenJob';
+import { CLOUD_GEN_NAMESPACE, CLOUD_GEN_PURPOSES, type CloudGenPurpose } from '../amsgCloudGenJob';
+import { CLOUD_GEN_SWITCHES } from './types';
 
 const API = { baseUrl: 'https://api.example/v1', apiKey: 'sk-test', model: 'some-model' };
 const input = (overrides: Record<string, unknown> = {}) => ({
@@ -119,10 +124,24 @@ describe('门的顺序', () => {
     expect((await trySubmitCloudGeneration(input())).route).toBe('cloud');
   });
 
-  it('后台用途（记忆提取）没有开关：存着关也照交，永远不通知', async () => {
-    h.config = { cloudGen: { 'memory-extract': { enabled: false, notify: true } } };
-    expect((await trySubmitCloudGeneration(input({ purpose: 'memory-extract' }))).route).toBe('cloud');
-    expect(h.schedule.mock.calls[0][0].jobInput.notify).toBeNull();
+  // 新用途没归进任何一行，用户就没有地方关掉它。
+  it('每个用途恰好归设置里的一行管，关掉那一行就在本机跑', async () => {
+    expect(CLOUD_GEN_SWITCHES.flatMap((row) => row.purposes).sort()).toEqual([...CLOUD_GEN_PURPOSES].sort());
+    for (const { key, purposes } of CLOUD_GEN_SWITCHES) {
+      h.config = { cloudGen: { [key]: { enabled: false } } };
+      for (const purpose of purposes) {
+        expect(await trySubmitCloudGeneration(input({ purpose })), purpose).toEqual({ route: 'local', reason: 'feature-off' });
+      }
+    }
+    expect(h.schedule).not.toHaveBeenCalled();
+  });
+
+  it('记忆的几种用途合用「记忆整理」：没存过就是开，只关别的不受影响，永远不通知', async () => {
+    h.config = { cloudGen: { schedule: { enabled: false }, memory: { notify: true } } };
+    for (const purpose of ['memory-extract', 'memory-compress', 'memory-digest']) {
+      expect((await trySubmitCloudGeneration(input({ purpose }))).route, purpose).toBe('cloud');
+    }
+    expect(h.schedule.mock.calls.map(([job]) => job.jobInput.notify)).toEqual([null, null, null]);
     expect(h.schedule.mock.calls[0][0].credRow.credId).toBe('char:c1/gen-memory-extract');
   });
 
@@ -329,6 +348,107 @@ describe('交出去', () => {
   });
 });
 
+describe('上传途中被别处撤回', () => {
+  /** 交任务，停在上传那一步；finish 决定上传怎么收场。order 记下任务建成和取消的先后。 */
+  const upload = async (purpose: CloudGenPurpose = 'schedule') => {
+    const order: string[] = [];
+    let finish!: (end: { dispatch: string } | Error) => void;
+    h.schedule.mockImplementation(() => new Promise((resolve, reject) => {
+      finish = (end) => {
+        order.push('上传返回');
+        if (end instanceof Error) reject(end); else resolve({ uuid: 'ignored', ...end });
+      };
+    }));
+    h.cancelTask.mockImplementation(async () => { order.push('取消'); return { alreadyGone: false }; });
+    const calls = h.schedule.mock.calls.length;
+    const turn = trySubmitCloudGeneration(input({ purpose }));
+    await vi.waitFor(() => expect(h.schedule.mock.calls.length).toBe(calls + 1));
+    return { turn, order, finish, record: getCloudGenJob('c1', purpose)! };
+  };
+
+  it.each(CLOUD_GEN_PURPOSES)('%s：任务建成后再取消一次，不转本机、不算交出过', async (purpose) => {
+    const { turn, order, finish, record } = await upload(purpose);
+    await cancelCloudGenJob(record.jobId);
+    finish({ dispatch: 'kicked' });
+    expect(await turn).toEqual({ route: 'cloud', jobId: record.jobId });
+    await vi.waitFor(() => expect(order).toEqual(['取消', '上传返回', '取消']));
+    expect(h.cancelTask).toHaveBeenLastCalledWith(record.uuid, { allowWhenDisabled: true });
+    await vi.waitFor(() => expect(h.clearClientStateValue).toHaveBeenLastCalledWith(
+      CLOUD_GEN_NAMESPACE, purpose === 'date' ? 'date-reply:c1' : `gen:${record.jobId}`, { allowWhenDisabled: true }));
+    expect(getCloudGenJob('c1', purpose)).toBeNull();
+    expect(h.trackEvent).not.toHaveBeenCalled();
+  });
+
+  it('删角色撤的也补', async () => {
+    const { turn, order, finish } = await upload();
+    await purgeCloudGenJobsForChar('c1');
+    finish({ dispatch: 'kicked' });
+    await turn;
+    await vi.waitFor(() => expect(order).toEqual(['取消', '上传返回', '取消']));
+  });
+
+  it('删角色时有两份在传：前一份的取消还没返回，后一份没交成也不转本机', async () => {
+    const first = await upload('dream');
+    const second = await upload('schedule');
+    h.cancelTask.mockReturnValue(new Promise(() => {})); // 取消请求挂着
+    void purgeCloudGenJobsForChar('c1');
+    await vi.waitFor(() => expect(getCloudGenJob('c1', 'schedule')).toBeNull());
+    second.finish(new Error('400'));
+    expect(await second.turn).toEqual({ route: 'cloud', jobId: second.record.jobId });
+    first.finish({ dispatch: 'kicked' });
+    await first.turn;
+  });
+
+  it('见面补撤时已经交了下一轮：不清按角色共用的那条回复', async () => {
+    const { turn, finish, record } = await upload('date');
+    await cancelCloudGenJob(record.jobId);
+    h.clearClientStateValue.mockClear();
+    putCloudGenJob({ ...record, jobId: 'next', uuid: 'next-uuid' });
+    finish({ dispatch: 'kicked' });
+    await turn;
+    await vi.waitFor(() => expect(h.clearClientStateValue).toHaveBeenCalledWith(CLOUD_GEN_NAMESPACE, `gen:${record.jobId}`, { allowWhenDisabled: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(h.clearClientStateValue).not.toHaveBeenCalledWith(CLOUD_GEN_NAMESPACE, 'date-reply:c1', expect.anything());
+  });
+
+  it.each([
+    ['服务端明确拒了', new Error('400'), false],
+    ['没等到答复', new Error('timeout'), true],
+    ['没能立刻开跑', { dispatch: 'kick_failed' }, false],
+  ])('%s：同样撤云端，不在本机生成已经撤回的事', async (_name, end, maybeCreated) => {
+    h.maybeCreated = maybeCreated;
+    const { turn, order, finish, record } = await upload();
+    await cancelCloudGenJob(record.jobId);
+    finish(end);
+    expect(await turn).toEqual({ route: 'cloud', jobId: record.jobId });
+    await vi.waitFor(() => expect(order).toEqual(['取消', '上传返回', '取消']));
+    expect(getCloudGenJob('c1', 'schedule')).toBeNull();
+  });
+
+  it('补撤失败留下日志', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { turn, finish, record } = await upload();
+    await cancelCloudGenJob(record.jobId);
+    warn.mockClear();
+    const offline = new Error('断网');
+    h.cancelTask.mockRejectedValue(offline);
+    finish({ dispatch: 'kicked' });
+    await turn;
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledWith(expect.stringContaining('取消云端任务失败'), expect.objectContaining({ jobId: record.jobId }), offline));
+  });
+
+  it('上传返回之前结果就已正常落地的不是撤回：不去取消', async () => {
+    const { turn, order, finish, record } = await upload('memory-extract');
+    // 后台用途落地后与撤回一样：底账记上、登记删掉（见 results.ts）
+    markCloudGenJobDone(record.jobId);
+    removeCloudGenJob(record.jobId);
+    finish({ dispatch: 'kicked' });
+    expect(await turn).toEqual({ route: 'cloud', jobId: record.jobId });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(order).toEqual(['上传返回']);
+  });
+});
+
 describe('与本机请求一致', () => {
   it('Claude 温度按本机出口规则封顶到 1；其余字段原样进 extraBody', async () => {
     await trySubmitCloudGeneration(input({
@@ -413,10 +533,12 @@ describe('埋点只报写死的枚举', () => {
   it('切换云端生成：改了哪个开关报哪个，认不出的功能不报', () => {
     trackCloudGenSwitch('dream', { enabled: false });
     trackCloudGenSwitch('schedule', { notify: true });
+    trackCloudGenSwitch('memory', { enabled: false });
     trackCloudGenSwitch('POISON' as any, { enabled: true });
     expect(h.trackEvent.mock.calls).toEqual([
       ['切换云端生成', { 功能: '梦境', 开关: '云端生成', 动作: '关' }],
       ['切换云端生成', { 功能: '日程', 开关: '完成时通知', 动作: '开' }],
+      ['切换云端生成', { 功能: '记忆整理', 开关: '云端生成', 动作: '关' }],
     ]);
   });
 

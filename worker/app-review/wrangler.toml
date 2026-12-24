@@ -1,4 +1,4 @@
-# SullyOS 自定义 App 审核库：发布过审名单（GET /list）和浏览页目录（GET /catalog），托管过审的包（GET /packages/<指纹>.zip）、图标（GET /icons/<指纹>）和截图（GET /screenshots/<哈希>），
+# SullyOS 自定义 App 审核库：发布过审名单（GET /list）和应用市场的目录（GET /catalog），托管过审的包（GET /packages/<指纹>.zip）、图标（GET /icons/<指纹>）和截图（GET /screenshots/<哈希>），
 # 审核机器人用管理接口（/admin/*）验包、通过、撤销、改敏感标签、更新截图、改简介、作者删除、记帖子地址、查询。设计见 docs/custom-apps.md「审核后端」。
 #
 # 和举报 Worker（worker/app-report）部署在同一个 Cloudflare 账号上，域名 to0v0.com 和 yukine.cc 要已经托管在这个账号里。
@@ -38,7 +38,6 @@ enabled = false
 crons = ["0 20 * * *"]
 
 [vars]
-SITE_URL = "https://friedsully.com"
 # 这个 Worker 自己的地址。Discord 登录的回调地址是它加 /login/callback，要原样登记在 Discord 应用后台。
 PUBLIC_URL = "https://apps.atsully.to0v0.com"
 

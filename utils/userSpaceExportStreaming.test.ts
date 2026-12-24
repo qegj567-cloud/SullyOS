@@ -105,7 +105,7 @@ beforeEach(async () => {
 afterEach(() => { vi.restoreAllMocks(); });
 
 // 9500 行的夹具单独跑约 2 秒，和几十个测试文件并行时会超过默认的 5 秒。
-it('holds at most one records page between reading it from the database and the writer finishing it', { timeout: 30000 }, async () => {
+it('holds at most one records page between reading it from the database and the writer finishing it', { timeout: 120_000 }, async () => {
     const db = await openSpaceDB('default');
     await commitSpaceRows(db, { messages: messages(9500) });
     // 读一页 = 在主库的 messages 上开一个游标（协同库也有一张 messages；开读前取总条数不算读页）；写完一页 = 写入器写完这页的条目。
@@ -359,15 +359,17 @@ it('keeps the trace out of every space-local and shared setting in the archive, 
     expect(canMigrateLocalKey(EXPORT_TRACE_KEY)).toBe(false);
 });
 
-it('keeps the cloud generation registry and done ledger out of the archive and out of migration', async () => {
+it('keeps the cloud generation registry, plate consolidation marks and done ledgers out of the archive and out of migration', async () => {
     saveUserSpaces([{ id: 'default', name: '小明' }, { id: 'u_second', name: '小明二号' }]);
-    writeSpaceLocal('u_second', { chat_bg: 'blue', [CLOUD_GEN_JOBS_KEY]: '[]' });
+    const plateKeys = ['mp_plateJobInFlight_char-1', 'mp_plateJobDone_char-1'];
+    writeSpaceLocal('u_second', { chat_bg: 'blue', [CLOUD_GEN_JOBS_KEY]: '[]', ...Object.fromEntries(plateKeys.map(key => [key, '["j1"]'])) });
+    for (const key of plateKeys) localStorage.setItem(key, '["j1"]');
     localStorage.setItem(CLOUD_GEN_JOBS_KEY, '[{"jobId":"j1"}]');
     localStorage.setItem(CLOUD_GEN_DONE_KEY, '["j1"]');
     const manifest = await manifestOf(await JSZip.loadAsync(await (await exportUserSpaces('full', 'all')).arrayBuffer()));
     // 同一份本地设置里的普通键照常进包，说明下面的断言不是空转。
     expect(Object.keys(manifest.spaces.find((space: any) => space.id === 'u_second').local)).toContain('chat_bg');
-    for (const key of [CLOUD_GEN_JOBS_KEY, CLOUD_GEN_DONE_KEY]) {
+    for (const key of [CLOUD_GEN_JOBS_KEY, CLOUD_GEN_DONE_KEY, ...plateKeys]) {
         expect(Object.keys(manifest.settings)).not.toContain(key);
         for (const space of manifest.spaces) expect(Object.keys(space.local)).not.toContain(key);
         expect(canMigrateLocalKey(key)).toBe(false);

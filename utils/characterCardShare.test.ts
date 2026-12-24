@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { settleTurns } from './testSettle';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -203,7 +204,7 @@ it.each([
     await close();
     expect(dialog()).toBeNull();
     // 等放弃之后的那几步都走完再看
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+    await act(async () => { await settleTurns(20); });
     expect(images.size).toBe(0);
     expect(save).not.toHaveBeenCalled();
     expect(mocks.os.addWorldbook).not.toHaveBeenCalled();
