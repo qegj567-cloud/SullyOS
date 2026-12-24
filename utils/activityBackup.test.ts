@@ -206,12 +206,10 @@ describe('October release: Settings backup categories', () => {
         restoreSARLocalBackup(undefined,{replaceMissing:false}); expect(readFishingMarketState()).toEqual(actual);
     });
 
-    it('Settings export uses the tested category filters and feed image split', () => {
+    it('Settings export uses the tested feed media and activity record helpers', () => {
         const source=readFileSync('context/OSContext.tsx','utf8');
-        expect(source).toContain("friendFeed: mode === 'text_only' ? stripBackupImages(await readFriendFeed())");
         expect(source).toContain("friendFeedMedia: mode === 'media_only' ? collectFriendFeedMedia(await readFriendFeed())");
         expect(source).toContain("return exportActivityTextAsset(item)");
-        expect(source).toContain("mode === 'media_only' && typeof id === 'string' && isActivityTextAsset(id)");
         // 字体库是媒体：媒体包要带，纯文字包不带（见 docs/font-library.md）
         expect(isActivityTextAsset('font_library_sample')).toBe(false);
         expect(exportActivityTextAsset({ id: 'font_library_sample', data: '{}' })).toBeUndefined();

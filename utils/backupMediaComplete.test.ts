@@ -22,6 +22,7 @@ import { CONTENT_FAVORITES_INDEX_ASSET_ID } from './contentFavorites';
 import { DECORATION_STORE, decorationAppliedKey, decorationSlotsKey, originAssets } from './decorationLibrary';
 import { companionPolicyKey } from './homeCompanionPolicy';
 import { homeEmotionKey } from './homeEmotionLoader';
+import { HOME_VISITS_KEY } from './homeVisits';
 import { WHITEBOX_PRESETS } from './legacyWhiteboxPresets';
 import { highWaterMarkKey } from './memoryPalace/highWaterMark';
 import { USAGE_STATS_KEY } from './usageStats';
@@ -424,12 +425,13 @@ describe.each(['单用户', '多用户'] as const)('应用数据表的行 · %s'
             { id: homeEmotionKey(char.id), data: { fingerprint: 'f', value: {}, at: 1 } }, { id: calibratedDeliveryKey(char.id, 'm'), data: { sent: 1 } },
             { id: USAGE_STATS_KEY, data: { version: 1 } }, { id: SULLY_BIBI_UPGRADE_KEY, data: '1' }, { id: decorationAppliedKey(char.id), data: 'local-chat-1' },
             { id: CONTENT_FAVORITES_INDEX_ASSET_ID, data: { version: 1, items: [{ id: 'f', snapshot: { text: '收藏原文', image: await stored() } }] } },
+            { id: HOME_VISITS_KEY, data: JSON.stringify({ visits: [{ id: 'v', note: '串门记录', image: await stored() }] }) },
             { id: 'future_progress_v1', data: '{"done":1}' }, // 从没登记过、不带媒体的新键
         ];
         const bytes = await readFiles(works);
         await commitSpaceRows(db, { characters: [char], assets: [...works, ...kept] });
         const text = await pack('text_only'), media = await pack('media_only');
-        await edited(media, async zip => { for (const file of Object.values(zip.files)) expect(await file.async('string'), file.name).not.toContain('收藏原文'); });
+        await edited(media, async zip => { for (const file of Object.values(zip.files)) expect(await file.async('string'), file.name).not.toMatch(/收藏原文|串门记录/); });
 
         await again();
         await commitSpaceRows(db, { characters: [char] });

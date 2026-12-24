@@ -72,7 +72,7 @@ export interface MediaAssetOptions { theme?: unknown; absent?: readonly string[]
 /** 媒体包里的一行 assets 该怎么落到本机，不用动时返回 undefined。hasOwner：衣柜贴图所属的藏品还在不在。 */
 export function restoreMediaAsset(current: any, saved: any, hasOwner: boolean, { theme, absent = [], report }: MediaAssetOptions = {}): any | undefined {
     if (saved?.id === HELP_HISTORY_KEY) return current && { id: saved.id, data: restoreHelpMedia(current.data, saved.data) };
-    if (typeof saved?.id !== 'string') return undefined;
+    if (typeof saved?.id !== 'string' || isActivityTextAsset(saved.id)) return undefined; // 活动文字记录的图走补丁
     if (!current) {
         if (!isMediaAsset(saved) || closetPictureOwner(saved.id) && !hasOwner) return undefined;
         // 主题已经用着别的图时，单独存的那一行不能补，补了会盖过它
