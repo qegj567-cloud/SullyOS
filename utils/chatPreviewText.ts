@@ -7,6 +7,8 @@ export const chatPreviewText = (message: Pick<Message, 'type' | 'content'> & { r
     if (message.type === 'image') return '[图片]';
     if (message.type === 'emoji') return '[表情]';
     if (message.type === 'friend_feed_share_card') return '[分享好友圈帖子]';
+    if (message.type === 'social_card') return '[分享帖子]';
+    if (message.type === 'social_profile_card') return '[分享 Spark 主页]';
     // 正文整句就是一个方括号里的占位文字，原样给
     if (message.type === 'app_shortcut_card') return message.content;
     if (/^(blobref:|data:image\/|blob:)/i.test(message.content)) return '[图片]';

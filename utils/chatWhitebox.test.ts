@@ -41,6 +41,7 @@ const CARD_MUST_HAVE:Record<string,string>={
  friend_feed_card:'header icon title action desc item label',
  collaboration_file:'badge footer .sully-collaboration-file-name',
  social_card:'title body avatar subtitle desc footer source',
+ social_profile_card:'body header avatar title subtitle desc item value label footer source',
  chat_forward:'header icon title body item footer note action',
  xhs_card:'label body title desc avatar subtitle value footer source action',
  score_card:'icon title body note desc footer',
@@ -114,7 +115,7 @@ describe('stable class names',()=>{
   expect(WHITEBOX_AI_PROMPT).toContain('data-toast 区分，可取 success 成功、error 失败、info 普通');
   // 拼出来的标识核对不到，也进不了快照。公共 Modal 转交调用方的标识，不算
   expect(sources.filter(source=>!source.includes('const Modal:')).join('\n')).not.toMatch(/(?:data-(?:chat-dialog(?:-item)?|pill|chat-strip|selection-action)|chatDialog)=\{/);
-  for(const [attribute,labels] of Object.entries({'data-chat-action':CHAT_ACTIONS,'data-chat-dialog':CHAT_DIALOGS,'data-chat-dialog-item':CHAT_DIALOG_ITEMS,'data-pill':PILLS,'data-chat-strip':CHAT_STRIPS,'data-selection-action':SELECTION_ACTIONS,'data-toast':TOASTS}))
+  for(const [attribute,labels] of Object.entries({'data-card-kind':Object.fromEntries(CHAT_CARD_KINDS.map(kind=>[kind,kind])),'data-chat-action':CHAT_ACTIONS,'data-chat-dialog':CHAT_DIALOGS,'data-chat-dialog-item':CHAT_DIALOG_ITEMS,'data-pill':PILLS,'data-chat-strip':CHAT_STRIPS,'data-selection-action':SELECTION_ACTIONS,'data-toast':TOASTS}))
    expect(Object.keys(labels).sort(),`${attribute} 的取值不得改名或删除，新登记的须写进 beautyNamesSnapshot.ts`).toEqual([...BEAUTY_VALUES_SNAPSHOT[attribute]].sort());
  });
  it('passes a dialog id to every shared modal opened inside a chat',()=>{

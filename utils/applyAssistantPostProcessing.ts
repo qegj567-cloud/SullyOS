@@ -74,6 +74,7 @@ import {consumeHomeVisitReply} from './homeVisitReply';
 import { parseCustomAppShortcutTags, saveCustomAppShortcutCards, type CustomAppShortcutTags } from './customApps/shortcuts';
 import { buildDuplicateToolMessage, buildToolResultMessage, neverRan, toolCallFingerprint, type ToolCallRecord } from './agenticToolFeedback';
 import { TOOL_ROUND_PLACEHOLDER } from './amsg2ToolLoop';
+import { chatPreviewText } from './chatPreviewText';
 // 标签识别、轮数上限、去重阈值和收尾提示直接用云端工具循环那几份（都是不带浏览器依赖的叶子），
 // 本地回连链跟云端不各写一套。
 import { classifyLLMOutput, type ToolCall } from '../worker/amsg/src/classifier';
@@ -97,6 +98,8 @@ export function buildReplySnapshotContent(msg: { type?: string; content: string 
     const looksLikeMedia = /^(data:|https?:\/\/)/i.test(trimmed) || isBlobRef(trimmed);
     if (msg.type === 'emoji') return '[表情包]';
     if (msg.type === 'image' || looksLikeMedia) return '[图片]';
+    // 正文是写给模型的整段文字，截前几个字没有意义，用列表里那句摘要
+    if (msg.type === 'social_card' || msg.type === 'social_profile_card') return chatPreviewText({ type: msg.type, content });
     return content.length > 10 ? content.slice(0, 10) + '...' : content;
 }
 

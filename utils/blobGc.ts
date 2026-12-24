@@ -38,7 +38,7 @@
 // | messages 表 | content（type 为 image / emoji 的聊天图与表情消息；卡片行的 content 是 JSON，
 // |             |   里面还有 charAvatar / photoDataUrl）/ metadata.cameraSnapshotRef /
 // |             |   metadata.scoreCard 的同名两字段 / metadata.characterAvatar /
-// |             |   metadata.post（authorAvatar 与 comments[].authorAvatar） | 分页逐行（表大，不 getAll 全量占内存） |
+// |             |   metadata.post（authorAvatar 与 comments[].authorAvatar）/ metadata.sparkProfile.avatar | 分页逐行（表大，不 getAll 全量占内存） |
 // | emojis 表 | url（表情库；http 外链不是令牌，一并逐字吐过去也无妨） | 分页逐行 |
 // | cc_custom_parts 表 | src / shadowSrc | 分页逐行 |
 // | songs 表 | coverImage | 分页逐行 |

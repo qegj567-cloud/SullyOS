@@ -1168,8 +1168,8 @@ const SUBMISSION_COLUMNS = `id, message_id AS messageId, kind, author_discord_id
     upload_id AS uploadId, decision, created_at AS createdAt`;
 const SUBMISSION_KEEP_DAYS = 90;
 const NOTES_MAX_LENGTH = 500;
-/** 退回原因、通过时的附言。 */
-const REVIEW_NOTE_MAX_LENGTH = 500;
+/** 退回原因、通过时的附言。中转的 REVIEW_NOTE_MAX 同值。 */
+const REVIEW_NOTE_MAX_LENGTH = 1000;
 /** 每天的送审次数按北京时间切日。 */
 const BEIJING_OFFSET_MS = 8 * 3_600_000;
 

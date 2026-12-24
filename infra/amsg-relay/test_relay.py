@@ -1064,7 +1064,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         modal = calls[0][2]
         self.assertEqual((modal["type"], modal["data"]["custom_id"]), (9, "app_review:note_modal:approve:5"))
         text_input = modal["data"]["components"][0]["component"]
-        self.assertEqual((text_input["custom_id"], text_input["required"], text_input["max_length"]), ("note", True, 500))
+        self.assertEqual((text_input["custom_id"], text_input["required"], text_input["max_length"]), ("note", True, R.REVIEW_NOTE_MAX))
         self.assertEqual(self.review_seen, [])  # 只弹窗，不认领、不调审核 Worker
         # 空附言、不认识的「通过」动作：不认领
         self.assertIn("未收到附言", self.immediate_text(await self.fire(self.note_modal_it("  "))))
@@ -1081,14 +1081,23 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn(f"/?install-app={FP}", dm[2]["content"])
         self.assertIn("已被处理", self.final_text(await self.fire(self.note_modal_it("又一条", user="2"))))
 
-    async def test_long_note_keeps_install_link_in_review_message(self):
+    async def test_long_note_keeps_install_link(self):
         self.review_routes["/admin/approve"] = (200, self.APPROVE_OK)
-        it = self.note_modal_it("!" * 500)  # 转义后翻倍
-        it["message"]["content"] = "送" * R.REVIEW_TEXT_MAX
-        edit = next(c for c in await self.fire(it) if c[:2] == ("PATCH", f"/channels/{REVIEW_CH}/messages/rm1"))
-        self.assertLessEqual(len(edit[2]["content"]), 2000)
-        self.assertTrue(edit[2]["content"].endswith("\\!" * 500))
-        self.assertIn(f"/?install-app={FP}", edit[2]["content"])
+        # 普通文字写满上限要完整送达；全是标点时转义后翻倍，附言截断，安装链接和指纹仍在
+        for note, shown in (("字" * R.REVIEW_NOTE_MAX, "字" * R.REVIEW_NOTE_MAX), ("!" * R.REVIEW_NOTE_MAX, "\\!…")):
+            with self.subTest(note[0]):
+                self.subs["rm1"] = self.sub()
+                it = self.note_modal_it(note)
+                it["message"]["content"] = "送" * R.REVIEW_TEXT_MAX
+                calls = await self.fire(it)
+                edit = next(c for c in calls if c[:2] == ("PATCH", f"/channels/{REVIEW_CH}/messages/rm1"))
+                dm = next(c for c in calls if c[1] == "/channels/dm1/messages")
+                self.assertTrue(edit[2]["content"].endswith(shown))
+                self.assertIn(shown, dm[2]["content"])
+                self.assertIn("可随时通过 /应用展示 关闭", dm[2]["content"])
+                for text in (edit[2]["content"], dm[2]["content"]):
+                    self.assertLessEqual(len(text), 2000)
+                    self.assertIn(f"/?install-app={FP}", text)
 
     async def test_mark_with_note_and_note_on_screenshot_update(self):
         self.review_routes["/admin/approve"] = (200, {**self.APPROVE_OK, "contentFlags": ["adult"]})
@@ -1117,7 +1126,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(modal["type"], 9)
         self.assertEqual(modal["data"]["custom_id"], "app_review:reject_modal:5")
         text_input = modal["data"]["components"][0]["component"]
-        self.assertEqual((text_input["type"], text_input["style"], text_input["max_length"]), (4, 2, 500))
+        self.assertEqual((text_input["type"], text_input["style"], text_input["max_length"]), (4, 2, R.REVIEW_NOTE_MAX))
         self.assertTrue(text_input["required"])
         self.subs["rm1"] = self.sub()
         calls = await self.fire(self.modal_it("缺少隐私说明"))
@@ -1131,6 +1140,17 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.review_seen, [])  # 退回只记处理结果，不动登记
         self.review_routes["/admin/approve"] = (200, self.APPROVE_OK)
         self.assertIn("已被处理", self.final_text(await self.fire(self.button_it("approve"))))
+
+    async def test_long_reject_reason_is_shown_in_full(self):
+        reason = "字" * R.REVIEW_NOTE_MAX
+        self.subs["rm1"] = self.sub()
+        it = self.modal_it(reason)
+        it["message"]["content"] = "送" * R.REVIEW_TEXT_MAX
+        calls = await self.fire(it)
+        for path in (f"/channels/{REVIEW_CH}/messages/rm1", "/channels/dm1/messages"):
+            text = next(c for c in calls if c[1] == path)[2]["content"]
+            self.assertLessEqual(len(text), 2000)
+            self.assertTrue(text.endswith(reason))
 
     async def test_publish_only_by_author_and_not_when_revoked_or_posted(self):
         self.review_routes["/admin/lookup"] = (200, {"results": [self.lookup_row()]})

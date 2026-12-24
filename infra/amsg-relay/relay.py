@@ -218,9 +218,12 @@ REVIEW_STATUS_LABELS = {"reviewed": "已通过", "revoked": "已撤销"}
 REVIEW_SUBMITS_PER_DAY = 6
 # Discord 单次请求的上限；再大的包机器人传不到审核频道，也不该整个读进中转的内存（服务上限 150 MB）
 REVIEW_ZIP_MAX = 25 * 1024 * 1024
-REVIEW_REJECT_REASON_MAX = 500
-# 审核人通过时选填的附言，和退回原因同一个上限
-REVIEW_NOTE_MAX = 500
+# Discord 一条消息的字数上限
+MESSAGE_MAX = 2000
+# 审核人写给作者的话：退回原因、通过时的附言。审核 Worker 的 REVIEW_NOTE_MAX_LENGTH 同值，再校验一遍
+REVIEW_NOTE_MAX = 1000
+# 上面那段话转义后最多占多少字：标点都要加反斜杠，最坏会翻倍，得给同一条私聊里的安装链接、指纹和说明留位置
+REVIEW_NOTE_SHOWN_MAX = 1400
 # 「附言通过」能接在哪几种「通过」后面：送审包、截图更新、简介更新
 REVIEW_NOTE_TARGETS = ("approve", "shots_ok", "desc_ok")
 REVIEW_NOTES_MAX = 500
@@ -347,17 +350,28 @@ def note_field(required: bool) -> dict:
         "type": 4, "custom_id": "note", "style": 2, "required": required, "max_length": REVIEW_NOTE_MAX}}
 
 
+def review_note_text(note: str) -> str:
+    """附言、退回原因放进消息前的转义和截断。"""
+    text = md_text(note, REVIEW_NOTE_MAX)
+    return text if len(text) <= REVIEW_NOTE_SHOWN_MAX else text[:REVIEW_NOTE_SHOWN_MAX - 1].rstrip("\\") + "…"
+
+
+def with_result(message: dict, result: str) -> str:
+    """审核消息原文后面接上处理结果；放不下时截原文，结果保持完整。"""
+    return message.get("content", "")[:MESSAGE_MAX - len(result)] + result
+
+
 def note_lines(note: str) -> tuple[str, str]:
     """附言接在审核消息和给作者的私聊后面的那一行；没有附言是两个空串。"""
     if not note:
         return "", ""
-    text = md_text(note, REVIEW_NOTE_MAX)
+    text = review_note_text(note)
     return f"\n附言：{text}", f"\n审核人附言：{text}"
 
 
 def review_message(text: str, public: bool = False, components: list | None = None) -> dict:
     """机器人发出的审核相关消息：一律不解析提及，超长截断。"""
-    data = {"content": text[:2000], "allowed_mentions": NO_MENTIONS}
+    data = {"content": text[:MESSAGE_MAX], "allowed_mentions": NO_MENTIONS}
     if not public:
         data["flags"] = 64
     if components is not None:
@@ -2148,12 +2162,10 @@ class Relay:
             cleared = result.get("clearedPostUrl") if thread_id_of(result.get("clearedPostUrl")) else None
             moved_reviewer, moved_author = self.moved_post_notes(cleared, bool(publish)) if cleared else ("", "")
             note_review, note_dm = note_lines(note)
-            # 附言接在最后，原文让出位置，免得整条超过 2000 字时把安装链接截掉
             await self.bot_api("PATCH", f"/channels/{it['channel_id']}/messages/{message['id']}", "review edit",
-                               json=review_message(
-                                   f"{message.get('content', '')[:REVIEW_TEXT_MAX - len(note_review)]}\n\n✅ **已通过** · "
-                                   f"审核人 {mention(reviewer_id)}\n{flag_line}安装链接：{url}"
-                                   + (f"\n{moved_reviewer}" if cleared else "") + note_review,
+                               json=review_message(with_result(
+                                   message, f"\n\n✅ **已通过** · 审核人 {mention(reviewer_id)}\n{flag_line}安装链接：{url}"
+                                   + (f"\n{moved_reviewer}" if cleared else "") + note_review),
                                    public=True, components=[]))
             # 作者开了自动发布的，过审后直接发。同一个包换论坛频道的（cleared）要先等审核人删旧帖，仍由作者手动发
             publish_dm = publish_reply = ""
@@ -2207,8 +2219,8 @@ class Relay:
             title = f"**{md_text(result.get('name'))}** 的{what}"
             note_review, note_dm = note_lines(note)
             await self.bot_api("PATCH", f"/channels/{it['channel_id']}/messages/{message['id']}", "review edit",
-                               json=review_message(f"{message.get('content', '')[:REVIEW_TEXT_MAX - len(note_review)]}\n\n"
-                                                   f"✅ **已通过** · 审核人 {mention(reviewer_id)}{note_review}", public=True, components=[]))
+                               json=review_message(with_result(
+                                   message, f"\n\n✅ **已通过** · 审核人 {mention(reviewer_id)}{note_review}"), public=True, components=[]))
             lines = [f"✅ 你提交的 {title} 已通过审核。如已同意在应用内展示，浏览页里的{noun}已更新。{note_dm}"]
             # 简介更新不动帖子上的图；新截图取不到时不改首楼，免得留着旧图却说已更新
             files = await self.stored_shots(result.get("screenshots")) if kind == "shots" else None
@@ -2279,7 +2291,7 @@ class Relay:
             "custom_id": f"{REVIEW_PREFIX}reject_modal:{author_id}", "title": "退回送审",
             "components": [{"type": 18, "label": "退回原因（将私聊发送给作者）", "component": {
                 "type": 4, "custom_id": "reason", "style": 2, "required": True,
-                "max_length": REVIEW_REJECT_REASON_MAX}}]}})
+                "max_length": REVIEW_NOTE_MAX}}]}})
 
     async def review_reject_submit(self, it: dict, reviewer_id: str, author_id: str):
         message = it.get("message", {})  # 从按钮打开的输入框，提交时带着那条送审消息
@@ -2288,7 +2300,7 @@ class Relay:
         if not message.get("id") or not reason:
             await self.reply(it, review_message("未收到退回原因，请重新点击「退回」。"))
             return
-        reason_text = md_text(reason, REVIEW_REJECT_REASON_MAX)
+        reason_text = review_note_text(reason)
 
         async def job():
             status, result = await self.call_review("POST", "/admin/submissions/reject",
@@ -2299,9 +2311,9 @@ class Relay:
                 return self.review_error(status, result)
             title = self.submission_label(result.get("submission"))
             await self.bot_api("PATCH", f"/channels/{it['channel_id']}/messages/{message['id']}", "review edit",
-                               json=review_message(
-                                   f"{message.get('content', '')[:REVIEW_TEXT_MAX]}\n\n❌ **已退回** · 审核人 {mention(reviewer_id)}\n"
-                                   f"原因：{reason_text}", public=True, components=[]))
+                               json=review_message(with_result(
+                                   message, f"\n\n❌ **已退回** · 审核人 {mention(reviewer_id)}\n原因：{reason_text}"),
+                                   public=True, components=[]))
             if await self.send_dm(author_id, review_message(f"❌ 你送审的 {title} 未通过审核。\n原因：{reason_text}",
                                                             public=True)):
                 return "❌ 已退回，原因已私聊告知作者。"
