@@ -145,7 +145,7 @@
 
 | 接口 | 做什么 |
 |---|---|
-| `GET overview` | 今天的送审次数、各项上限、名下过审的 App（最多 25 个，自己删除的不列）、最近 20 条送审和结果。`publicListing` 是作者开没开展示，`listing` 是应用市场里现在的状态和没列出来的原因；每条送审的 `versionStatus` 是那一版自己现在的登记 |
+| `GET overview` | 今天的送审次数、各项上限、名下过审的 App（最多 25 个，自己删除的不列）、最近 20 条送审和结果。`publicListing` 是作者开没开展示，`listed` 是应用市场里现在有没有，没有时 `unlistedReason` 是原因；每条送审的 `versionStatus` 是那一版自己现在的登记 |
 | `POST upload` | 要一张上传凭单，回上传地址。次数已满的在这里就拒绝，不用白传 |
 | `POST submit` | 送审新版本：凭单编号加更新内容 |
 | `POST screenshots` | 换宣传图：App 标识加凭单编号 |
@@ -260,18 +260,19 @@
 
 ### 送审编号的部署顺序
 
-送审记录多了 `id`、`content_sha256` 两列，送审、通过、退回的管理接口换了地址和参数，`_apps` 的 `overview`、`consent`、`publish` 返回的字段也变了。没有新的环境变量；`SITE_URL` 不再使用。
-
-开始前先清一下手边的审核频道：没审完的能审就先审掉，不是必须，旧的审核消息和按钮之后照常可用。
+送审记录多了 `id`、`content_sha256` 两列，送审、通过、退回的管理接口换了地址和参数。应用调用的 `_apps` 接口只加字段：`overview` 的 `unlistedReason`、`versionStatus`，`consent` 的 `unlistedReason`，`publish` 的 `recorded`、`note`。没有新的环境变量；`SITE_URL` 不再使用。
 
 1. 备份：在 `worker/app-review/` 下 `npx wrangler d1 export sullyos-app-review --remote --output <本机路径>`，另记下现在的 Worker 版本号（`npx wrangler deployments list`），中转机上把 `relay.py` 复制一份。导出的文件含作者的 Discord ID，不要进仓库。
-2. 跑迁移：`npx wrangler d1 migrations apply sullyos-app-review --remote`（`0011_submission_id.sql`）。只加列、加索引和回填，旧 Worker 照常工作。
-3. 部署审核 Worker：`npx wrangler deploy`。从这时到第 4 步之间，旧的中转不认新接口：送审会提示提交失败、不留审核消息，通过送审包照常，通过截图更新、简介更新和退回会报错，稍后再点即可。所以第 4 步紧接着做。
-4. 更新中转机上的 `relay.py` 并重启 `amsg-relay`。
-5. 把补编号那句再跑一遍，补上第 2、3 步之间旧 Worker 写进来的记录：`npx wrangler d1 execute sullyos-app-review --remote --command "UPDATE submissions SET id = message_id WHERE id IS NULL"`。可以重复执行。
-6. 发前端。旧前端遇到新字段按没有处理，送审照常。
+2. 看有没有送到一半的：`npx wrangler d1 execute sullyos-app-review --remote --command "SELECT COUNT(*) AS n FROM uploads u WHERE files IS NOT NULL AND created_at > (unixepoch() - 86400) * 1000 AND NOT EXISTS (SELECT 1 FROM submissions s WHERE s.upload_id = u.id)"`。结果是 0 就继续。不是 0，说明有送审验过了包、还没有登记，审核消息可能已经发出：到审核频道看有没有登记不上的那条，有就删掉，作者重试时会重新发一条。
+3. 跑迁移：`npx wrangler d1 migrations apply sullyos-app-review --remote`（`0011_submission_id.sql`）。只加列、加索引和回填，旧 Worker 照常工作。
+4. 部署审核 Worker：`npx wrangler deploy`。从这时到第 5 步之间，旧的中转不认新接口：送审、换宣传图、改简介会提示服务出错，不留审核消息，已上传的文件还在，稍后重试即可；通过送审包照常，通过截图更新、简介更新和退回会报错，稍后再点。所以第 5 步紧接着做。
+5. 更新中转机上的 `relay.py` 并重启 `amsg-relay`。
+6. 把补编号那句再跑一遍，补上第 3、4 步之间旧 Worker 写进来的记录：`npx wrangler d1 execute sullyos-app-review --remote --command "UPDATE submissions SET id = message_id WHERE id IS NULL"`。可以重复执行。
+7. 发前端，在第 5 步之后，隔多久都可以。新前端不能先发：它会把旧后端没带 `recorded` 的发布结果当成没登记上。
 
-退回旧版：先换回旧的 `relay.py` 并重启，再 `npx wrangler rollback <版本号>`，两边要一起退。数据库不用动，旧 Worker 不看多出来的列。新版期间发出去的审核消息，按钮里多了送审编号，旧的中转处理不了，请作者重新提交；之后再升级时从第 3 步起重做，第 5 步必须跑。
+还没更新的前端照常能用，送审、换宣传图、改简介、展示开关和状态都对，断网重试也不会多出审核消息。它不认新字段，有三处和新前端不同：帖子发了但没登记上时仍提示「已发布到论坛」，按钮还在，再点只补登记；「复制安装链接」仍按这个 App 的最新版本有没有撤销来给；没等到回音时仍锁住表单。
+
+退回旧版：先换回旧的 `relay.py` 并重启，再 `npx wrangler rollback <版本号>`，两边要一起退。数据库不用动，旧 Worker 不看多出来的列。新版期间发出去的审核消息，按钮里多了送审编号，旧的中转处理不了，请作者重新提交；前端不用退。之后再升级时从第 4 步起重做，第 6 步必须跑。
 
 审核 Worker 的 `DEV_ORIGINS`（额外放行的前端来源）和 `DISCORD_URL`（假的 Discord 地址）只在本机联调时配，线上不配。
 

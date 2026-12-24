@@ -1073,12 +1073,12 @@ class Relay:
         if rows is None or state is None or status != 200 or not isinstance(history, dict):
             raise Refused("review_unavailable", self.STATE_FAILED, 502)
         keep = ("appId", "name", "version", "fingerprint", "status", "revokeReason", "description", "zipBytes",
-                "approvedAt", "contentFlags", "screenshots", "postUrl", "listing")
+                "approvedAt", "contentFlags", "screenshots", "postUrl", "listed", "unlistedReason")
         return {
             "today": {"used": state.get("today", 0), "limit": REVIEW_SUBMITS_PER_DAY},
             "limits": {"packageBytes": REVIEW_PACKAGE_MAX, "screenshots": REVIEW_SHOTS_MAX,
                        "screenshotBytes": REVIEW_SHOT_MAX, "notes": REVIEW_NOTES_MAX, "description": REVIEW_DESCRIPTION_MAX},
-            # publicListing 是作者开没开展示，listing 是应用市场里现在的状态和没列出来的原因
+            # publicListing 是作者开没开展示，listed 是应用市场里现在有没有，没有时 unlistedReason 写着原因
             "apps": [{**{k: r.get(k) for k in keep}, "publicListing": bool(r.get("publicListing")),
                       "autoPublish": bool(r.get("autoPublish")),
                       "canPublish": r.get("status") == "reviewed" and not r.get("postUrl")
@@ -1115,7 +1115,7 @@ class Relay:
     async def apps_consent(self, user_id: str, body: dict) -> dict:
         return await self.apps_switch("/admin/set-consent", {
             "appId": self.apps_field(body, "appId"), "authorId": user_id, "public": self.apps_field(body, "public", bool)},
-            ("public", "listing"))
+            ("public", "listed", "unlistedReason"))
 
     async def apps_auto_publish(self, user_id: str, body: dict) -> dict:
         return await self.apps_switch("/admin/set-auto-publish", {
@@ -2171,7 +2171,7 @@ class Relay:
             public = bool(result.get("publicListing"))
             buttons = [b for b in (publish, consent_button(str(result.get("appId")), public)) if b]
             consent_note = ("你已同意此 App 在应用内展示，但标识由其他作者先登记，目前不会展示。如需展示，请更换标识后重新送审。"
-                            if result.get("listing") == "taken" else
+                            if result.get("unlistedReason") == "taken" else
                             "你已同意此 App 在应用内展示，新版本将自动替换旧版本。" if public else
                             "同意在应用内展示后，此 App 及之后过审的新版本会出现在 SullyOS 应用管理的浏览页里；"
                             "可随时通过 /应用展示 关闭。发布到论坛不视为同意展示。")
@@ -2610,8 +2610,8 @@ class Relay:
         live = row.get("status") == "reviewed"
         flags = normalize_flags(row.get("contentFlags"))
         public, auto = bool(row.get("publicListing")), bool(row.get("autoPublish"))
-        # listing 是审核 Worker 给的展示状态，取值见它的 listingOf
-        taken = "（标识由其他作者先登记，目前不会展示）" if row.get("listing") == "taken" else ""
+        # 没列在应用市场里的原因由审核 Worker 给，取值见它的 unlistedReason
+        taken = "（标识由其他作者先登记，目前不会展示）" if row.get("unlistedReason") == "taken" else ""
         posted = thread_id_of(row.get("postUrl"))
         self.desc_prefill[user_id] = (app_id, str(row.get("description") or ""))
         lines = [notice + "\n"] if notice else []
@@ -2664,10 +2664,9 @@ class Relay:
         name = f"**{md_text(result.get('name'))}**"
         if not public:
             return f"{name} 不再在应用内展示。", True
-        listing = result.get("listing")
-        if listing == "listed":
+        if result.get("listed"):
             return f"{name} 及之后过审的新版本会在 SullyOS 应用管理的浏览页里展示。如需取消，请使用 /应用展示 关闭。", True
-        if listing == "revoked":
+        if result.get("unlistedReason") == "revoked":
             return f"已记录同意。{name} 最新的版本审核已撤销，目前不会展示。", True
         return f"已记录同意。{name} 的标识由其他作者先登记，目前不会展示。如需展示，请更换标识后重新送审。", True
 

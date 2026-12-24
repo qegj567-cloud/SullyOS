@@ -241,15 +241,16 @@ async function callApps(credential: string, action: AppsAction, body?: unknown, 
 export type CustomAppSubmissionKind = 'package' | 'screenshots' | 'description';
 export type CustomAppSubmissionStatus = 'pending' | 'approved' | 'rejected' | 'superseded';
 
-const LISTINGS = ['listed', 'off', 'revoked', 'taken', 'outdated'] as const;
-/**
- * 在应用市场里现在的状态，由审核后端给出（worker/app-review 的 listingOf）：展示中、未开启展示、审核已撤销、
- * 标识由其他作者先登记、有更新的版本。认不出的当未开启。
- */
-export type CustomAppListing = typeof LISTINGS[number];
-const listingFrom = (value: unknown): CustomAppListing => LISTINGS.find((item) => item === value) ?? 'off';
+const UNLISTED_REASONS = ['off', 'revoked', 'taken', 'outdated'] as const;
+/** 没列在应用市场里的原因，由审核后端给出（worker/app-review 的 unlistedReason）：未开启展示、审核已撤销、标识由其他作者先登记、有更新的版本。 */
+export type CustomAppUnlistedReason = typeof UNLISTED_REASONS[number];
+/** 应用市场里现在有没有，没有时是什么原因；认不出的原因是 null。 */
+export interface CustomAppListing { listed: boolean; unlistedReason: CustomAppUnlistedReason | null }
+const listingFrom = (value: Record<string, unknown>): CustomAppListing => ({
+  listed: value.listed === true, unlistedReason: UNLISTED_REASONS.find((item) => item === value.unlistedReason) ?? null,
+});
 
-export interface MyCustomApp {
+export interface MyCustomApp extends CustomAppListing {
   appId: string;
   name: string;
   version: string;
@@ -261,7 +262,6 @@ export interface MyCustomApp {
   screenshots: string[];
   /** 作者开没开展示。 */
   publicListing: boolean;
-  listing: CustomAppListing;
   autoPublish: boolean;
   /** 论坛帖子；没发过是空串。 */
   postUrl: string;
@@ -314,7 +314,7 @@ export function parseCustomAppSubmitOverview(body: Record<string, unknown>): Cus
       contentFlags: normalizeCustomAppContentFlags(app.contentFlags) ?? [],
       screenshots: Array.isArray(app.screenshots) ? app.screenshots.filter((item): item is string => typeof item === 'string' && FINGERPRINT_PATTERN.test(item)) : [],
       publicListing: app.publicListing === true,
-      listing: listingFrom(app.listing),
+      ...listingFrom(app),
       autoPublish: app.autoPublish === true,
       postUrl: /^https:\/\//.test(text(app.postUrl)) ? text(app.postUrl) : '', canPublish: app.canPublish === true,
     })),
@@ -329,9 +329,9 @@ export function parseCustomAppSubmitOverview(body: Record<string, unknown>): Cus
 export const fetchCustomAppSubmitOverview = async (credential: string): Promise<CustomAppSubmitOverview> =>
   parseCustomAppSubmitOverview(await callApps(credential, 'overview'));
 
-/** 返回改完之后在应用市场里的状态：同意了展示也可能没列出来。 */
+/** 返回改完之后列没列出来：同意了展示也可能没有。 */
 export const setCustomAppListed = async (credential: string, appId: string, listed: boolean): Promise<CustomAppListing> =>
-  listingFrom((await callApps(credential, 'consent', { appId, public: listed })).listing);
+  listingFrom(await callApps(credential, 'consent', { appId, public: listed }));
 export const setCustomAppAutoPublish = (credential: string, appId: string, autoPublish: boolean) =>
   callApps(credential, 'auto-publish', { appId, autoPublish });
 /** 返回另外没办成的小事，没有是空串。帖子发了、但帖子地址没登记上的按失败抛出，再发布一次后端只补登记，不会重复发帖。 */

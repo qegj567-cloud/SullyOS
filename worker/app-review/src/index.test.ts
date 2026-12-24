@@ -100,7 +100,7 @@ describe('通过审核', () => {
         const expected = await customAppFingerprint(await readCustomAppPackage(new Blob([zip])));
         expect(value).toEqual({
             fingerprint: expected, appId: 'demo.app', name: '小工具', version: '1.0.0', authorId: AUTHOR, postUrl: null, clearedPostUrl: null,
-            publicListing: false, listing: 'off', autoPublish: false, contentFlags: [], superseded: [], repeat: false,
+            publicListing: false, listed: false, unlistedReason: 'off', autoPublish: false, contentFlags: [], superseded: [], repeat: false,
         });
         expect(f.fetch.mock.calls[0][0]).toBe(ATTACHMENT);
 
@@ -398,7 +398,7 @@ describe('应用市场的目录与展示同意', () => {
 
         const { res, value } = await f.consent('demo.app', true);
         expect(res.status).toBe(200);
-        expect(value).toEqual({ appId: 'demo.app', name: '小工具', public: true, listing: 'listed' });
+        expect(value).toEqual({ appId: 'demo.app', name: '小工具', public: true, listed: true, unlistedReason: null });
         const row = f.db.prepare('SELECT zip_bytes, approved_at FROM apps WHERE fingerprint = ?').get(first) as { zip_bytes: number; approved_at: number };
         expect((await f.catalog()).value).toEqual({ v: 1, apps: [{
             fingerprint: first, appId: 'demo.app', name: '小工具', version: '1.0.0', author: '小明', description: '一个小工具',
@@ -409,7 +409,7 @@ describe('应用市场的目录与展示同意', () => {
         f.serve(await zipOf('console.log(2)', { version: '1.1.0' }));
         await new Promise(resolve => setTimeout(resolve, 2));
         const second = await f.approve();
-        expect(second.value).toMatchObject({ publicListing: true, listing: 'listed' });
+        expect(second.value).toMatchObject({ publicListing: true, listed: true, unlistedReason: null });
         expect((await f.catalog()).value.apps.map(app => [app.fingerprint, app.version])).toEqual([[second.value.fingerprint, '1.1.0']]);
         const { value: found } = await f.admin(`/admin/lookup?q=${second.value.fingerprint}`);
         expect((found.results as Array<Record<string, unknown>>)[0].publicListing).toBe(1);
@@ -417,7 +417,7 @@ describe('应用市场的目录与展示同意', () => {
         // 最新版本被撤销：不退回去展示旧版本
         await f.revoke(second.value.fingerprint as string);
         expect((await f.catalog()).value.apps).toEqual([]);
-        expect((await f.consent('demo.app', true)).value).toMatchObject({ public: true, listing: 'revoked' });
+        expect((await f.consent('demo.app', true)).value).toMatchObject({ public: true, listed: false, unlistedReason: 'revoked' });
     });
 
     it('同意按作者记：别人用同一个标识的版本不沾这份同意，也改不了别人的；撤回后从目录消失', async () => {
@@ -438,7 +438,7 @@ describe('应用市场的目录与展示同意', () => {
             expect((await f.admin('/admin/set-consent', body)).res.status).toBe(400);
         }
 
-        expect((await f.consent('demo.app', false)).value).toEqual({ appId: 'demo.app', name: '小工具', public: false, listing: 'off' });
+        expect((await f.consent('demo.app', false)).value).toEqual({ appId: 'demo.app', name: '小工具', public: false, listed: false, unlistedReason: 'off' });
         expect((await f.catalog()).value.apps.map(app => app.fingerprint)).toEqual([another]);
         expect(f.db.prepare('SELECT app_id FROM app_consents').all().map(row => (row as { app_id: string }).app_id)).toEqual(['other.app']);
     });
@@ -449,19 +449,19 @@ describe('应用市场的目录与展示同意', () => {
         await new Promise(resolve => setTimeout(resolve, 2));
         const theirs = await f.approveZip(await zipOf('console.log(2)', { version: '9.0.0' }), { authorId: '111111' });
         const listed = async (author: string) => ((await f.admin(`/admin/lookup?author=${author}`)).value.results as Array<Record<string, unknown>>)
-            .map(row => [row.publicListing, row.listing]);
+            .map(row => [row.publicListing, row.listed, row.unlistedReason]);
         // 同意照记，但如实说没有列出来，不能让作者以为已经在展示
-        expect((await f.consent('demo.app', true, '111111')).value).toMatchObject({ public: true, listing: 'taken' });
+        expect((await f.consent('demo.app', true, '111111')).value).toMatchObject({ public: true, listed: false, unlistedReason: 'taken' });
         expect((await f.catalog()).value.apps).toEqual([]);
-        expect(await listed('111111')).toEqual([[1, 'taken']]);
-        expect((await f.consent('demo.app', true)).value).toMatchObject({ public: true, listing: 'listed' });
+        expect(await listed('111111')).toEqual([[1, false, 'taken']]);
+        expect((await f.consent('demo.app', true)).value).toMatchObject({ public: true, listed: true, unlistedReason: null });
         expect((await f.catalog()).value.apps.map(app => app.fingerprint)).toEqual([mine]);
-        expect([await listed(AUTHOR), await listed('111111')]).toEqual([[[1, 'listed']], [[1, 'taken']]]);
+        expect([await listed(AUTHOR), await listed('111111')]).toEqual([[[1, true, null]], [[1, false, 'taken']]]);
         f.serve(await zipOf('console.log(2)', { version: '9.0.0' }));
-        expect((await f.approve({ authorId: '111111' })).value).toMatchObject({ fingerprint: theirs, publicListing: true, listing: 'taken' });
+        expect((await f.approve({ authorId: '111111' })).value).toMatchObject({ fingerprint: theirs, publicListing: true, listed: false, unlistedReason: 'taken' });
         // 带标签的在另一栏，也算列出来了
         await f.setFlags(mine, ['adult']);
-        expect(await listed(AUTHOR)).toEqual([[1, 'listed']]);
+        expect(await listed(AUTHOR)).toEqual([[1, true, null]]);
     });
 
     it('每条登记的状态和目录对得上；目录里别处出现的指纹不算展示中', async () => {
@@ -473,9 +473,9 @@ describe('应用市场的目录与展示同意', () => {
         // 简介里贴了另一个 App 的安装链接，目录的 JSON 里就有它的指纹
         await f.change('description', { description: `另见 https://friedsully.com/?install-app=${hidden}` });
         const listing = async () => Object.fromEntries(((await f.admin('/admin/lookup?q=demo.app')).value.results as Array<Record<string, string>>)
-            .concat((await f.admin('/admin/lookup?q=hidden.app')).value.results as Array<Record<string, string>>).map(row => [row.fingerprint, row.listing]));
+            .concat((await f.admin('/admin/lookup?q=hidden.app')).value.results as Array<Record<string, string>>).map(row => [row.fingerprint, row.listed ? '展示中' : row.unlistedReason]));
         expect((await f.catalog()).value.apps.map(app => app.fingerprint)).toEqual([latest]);
-        expect(await listing()).toEqual({ [old]: 'outdated', [latest]: 'listed', [hidden]: 'off' });
+        expect(await listing()).toEqual({ [old]: 'outdated', [latest]: '展示中', [hidden]: 'off' });
         await f.revoke(latest);
         expect(await listing()).toEqual({ [old]: 'outdated', [latest]: 'revoked', [hidden]: 'off' });
         expect((await f.catalog()).value.apps).toEqual([]);

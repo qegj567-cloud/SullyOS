@@ -49,16 +49,15 @@ const rebuildList = (db: Database): Statement => db.prepare(`
 `);
 
 /**
- * 一条过审登记现在在应用市场里的状态。拼目录时选 listed 的，回给作者和机器人的也是它，「列什么」的条件只写这一处：
+ * 一条过审登记现在为什么没列在应用市场里，列着的是 NULL。拼目录、回给作者和机器人的都是它，「列什么」的条件只写这一处：
  *   revoked  审核已撤销
  *   off      作者没有开启展示（没登记作者的版本没有人能开启，也是它）
  *   taken    标识由别的作者先登记。同一个标识只列最早登记的那位：客户端按标识认「已安装 / 更新」，
  *            两位作者并列会让人把别人的包装到原 App 的数据上
  *   outdated 同一位作者有更新的版本。每份同意只列最新通过的那个；它被撤销，说明这个 App 或作者出了问题，不退回去展示更早的
- *   listed   展示中
  * alias 是 apps 行在这条查询里的别名。
  */
-const listingOf = (alias: string) => `(CASE
+const unlistedReason = (alias: string) => `(CASE
     WHEN ${alias}.status != 'reviewed' THEN 'revoked'
     WHEN NOT EXISTS (SELECT 1 FROM app_consents c WHERE c.app_id = ${alias}.app_id AND c.author_discord_id = ${alias}.author_discord_id) THEN 'off'
     WHEN ${alias}.author_discord_id != (
@@ -67,11 +66,11 @@ const listingOf = (alias: string) => `(CASE
     WHEN ${alias}.fingerprint != (
         SELECT latest.fingerprint FROM apps latest WHERE latest.app_id = ${alias}.app_id AND latest.author_discord_id = ${alias}.author_discord_id
         ORDER BY latest.approved_at DESC, latest.fingerprint LIMIT 1) THEN 'outdated'
-    ELSE 'listed' END)`;
+    END)`;
 
 /**
  * 重拼应用市场的目录，整份写进 catalog 那一行；和 rebuildList 一样，总跟改登记、改同意的语句放进同一个 batch。
- * 列哪些见 listingOf。截图跟着「App 标识 + 作者」走，按 position 排成哈希数组。
+ * 列哪些见 unlistedReason。截图跟着「App 标识 + 作者」走，按 position 排成哈希数组。
  *
  * 选出的条目按敏感标签分流：无标的进 apps（字段不变），带标的进 restrictedApps（多一个 contentFlags）。
  * 最新版本带标就整个进 restrictedApps，不退回去在 apps 里列更早的无标版本，和「最新版本被撤销不退回」同一条规矩：
@@ -103,7 +102,7 @@ function effectiveDescription(alias: string): string {
 }
 
 const rebuildCatalog = (db: Database): Statement => db.prepare(`
-    WITH listed AS (SELECT a.* FROM apps a WHERE ${listingOf('a')} = 'listed')
+    WITH listed AS (SELECT a.* FROM apps a WHERE ${unlistedReason('a')} IS NULL)
     INSERT INTO catalog (id, body, version)
     VALUES (1, json_object(
         'v', 1,
@@ -671,11 +670,11 @@ const leftover = (error: unknown) => console.warn('cleanup failed:', error);
 async function approvedInfo(env: Env, fingerprint: string, extra: Record<string, unknown>): Promise<Response> {
     const row = (await env.DB.prepare(`
         SELECT fingerprint, app_id AS appId, name, version, author_discord_id AS authorId, post_url AS postUrl, content_flags AS contentFlags,
-               ${PUBLIC_LISTING} AS publicListing, ${listingOf('apps')} AS listing, ${AUTO_PUBLISH} AS autoPublish
+               ${PUBLIC_LISTING} AS publicListing, ${unlistedReason('apps')} AS unlistedReason, ${AUTO_PUBLISH} AS autoPublish
         FROM apps WHERE fingerprint = ?
-    `).bind(fingerprint).first<{ contentFlags: string; publicListing: number; autoPublish: number }>())!;
+    `).bind(fingerprint).first<{ contentFlags: string; publicListing: number; autoPublish: number; unlistedReason: string | null }>())!;
     return json(200, {
-        ...row, publicListing: Boolean(row.publicListing), autoPublish: Boolean(row.autoPublish), contentFlags: parseFlags(row.contentFlags),
+        ...row, publicListing: Boolean(row.publicListing), listed: row.unlistedReason === null, autoPublish: Boolean(row.autoPublish), contentFlags: parseFlags(row.contentFlags),
         clearedPostUrl: null, superseded: [], ...extra,
     });
 }
@@ -782,9 +781,9 @@ async function handleSetConsent(request: Request, env: Env): Promise<Response> {
             : env.DB.prepare('DELETE FROM app_consents WHERE app_id = ? AND author_discord_id = ?').bind(appId, authorId),
         rebuildCatalog(env.DB),
     ]);
-    // listing：改完之后在应用市场里的状态。同意了也可能没列出来，见 listingOf
-    const { listing } = (await env.DB.prepare(`SELECT ${listingOf('apps')} AS listing FROM apps WHERE fingerprint = ?`).bind(latest.fingerprint).first<{ listing: string }>())!;
-    return json(200, { appId, name: latest.name, public: body.public, listing });
+    // 同意了也可能没列出来，原因见 unlistedReason
+    const { reason } = (await env.DB.prepare(`SELECT ${unlistedReason('apps')} AS reason FROM apps WHERE fingerprint = ?`).bind(latest.fingerprint).first<{ reason: string | null }>())!;
+    return json(200, { appId, name: latest.name, public: body.public, listed: reason === null, unlistedReason: reason });
 }
 
 /** 作者开关「过审后自动发布到论坛」。这里只记设置，发帖由机器人在通过之后做；目录和名单里没有它，不用重拼。 */
@@ -1103,7 +1102,7 @@ async function handleLookup(url: URL, env: Env): Promise<Response> {
         SELECT fingerprint, app_id AS appId, name, version, author, ${effectiveDescription('apps')} AS description, code_sha256 AS codeSha256, zip_bytes AS zipBytes,
                status, content_flags AS contentFlags, revoke_reason AS revokeReason, post_url AS postUrl, author_discord_id AS authorDiscordId,
                reviewer_discord_id AS reviewerDiscordId, revoker_discord_id AS revokerDiscordId,
-               ${PUBLIC_LISTING} AS publicListing, ${listingOf('apps')} AS listing, ${AUTO_PUBLISH} AS autoPublish,
+               ${PUBLIC_LISTING} AS publicListing, ${unlistedReason('apps')} AS unlistedReason, ${AUTO_PUBLISH} AS autoPublish,
                approved_at AS approvedAt, revoked_at AS revokedAt,
                COALESCE(update_notes, (SELECT s.notes FROM submissions s
                 WHERE s.fingerprint = apps.fingerprint AND s.author_discord_id = apps.author_discord_id AND s.decision = 'approved' AND s.notes IS NOT NULL
@@ -1113,10 +1112,10 @@ async function handleLookup(url: URL, env: Env): Promise<Response> {
                    WHERE s.app_id = apps.app_id AND s.author_discord_id = apps.author_discord_id ORDER BY s.position)) AS screenshots
         FROM apps WHERE ${where}
         ORDER BY approved_at DESC LIMIT ${limit}
-    `).bind(arg).all<{ screenshots: string; contentFlags: string }>();
+    `).bind(arg).all<{ screenshots: string; contentFlags: string; unlistedReason: string | null }>();
     // 子查询和 content_flags 出来的都是 JSON 文本
     return json(200, { results: results.map(row => ({
-        ...row, contentFlags: parseFlags(row.contentFlags), screenshots: JSON.parse(row.screenshots) as string[],
+        ...row, listed: row.unlistedReason === null, contentFlags: parseFlags(row.contentFlags), screenshots: JSON.parse(row.screenshots) as string[],
     })) });
 }
 

@@ -595,7 +595,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
                   "description": "写日记", "status": "none", "sameApp": []}
     APPROVE_OK = {"fingerprint": FP, "appId": "app.diary", "name": "日记", "version": "1.0.0", "author": "小明",
                   "description": "写日记", "authorId": "5", "postUrl": None,
-                  "publicListing": False, "listing": "off", "autoPublish": False, "superseded": []}
+                  "publicListing": False, "listed": False, "unlistedReason": "off", "autoPublish": False, "superseded": []}
 
     def lookup_row(self, fingerprint=FP, author="5", status="reviewed", post=None, version="1.0.0"):
         return {"fingerprint": fingerprint, "appId": "app.diary", "name": "日记", "version": version,
@@ -1030,13 +1030,13 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.button_ids(dm[2]), ["app_review:consent:on:app.diary"])
 
     async def test_approve_already_consented_shows_withdraw_button(self):
-        self.review_routes["/admin/approve"] = (200, {**self.APPROVE_OK, "publicListing": True, "listing": "listed"})
+        self.review_routes["/admin/approve"] = (200, {**self.APPROVE_OK, "publicListing": True, "listed": True, "unlistedReason": None})
         calls = await self.fire(self.button_it("approve"))
         dm = next(c for c in calls if c[1] == "/channels/dm1/messages")
         self.assertEqual(self.button_ids(dm[2])[1], "app_review:consent:off:app.diary")
         self.assertIn("已同意此 App 在应用内展示", dm[2]["content"])
         # 标识由别人先登记的，不说「自动替换旧版本」
-        self.review_routes["/admin/approve"] = (200, {**self.APPROVE_OK, "publicListing": True, "listing": "taken"})
+        self.review_routes["/admin/approve"] = (200, {**self.APPROVE_OK, "publicListing": True, "listed": False, "unlistedReason": "taken"})
         self.subs.clear()
         dm = next(c for c in await self.fire(self.button_it("approve")) if c[1] == "/channels/dm1/messages")
         self.assertIn("标识由其他作者先登记", dm[2]["content"])
@@ -1221,7 +1221,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_consent_button_by_author_flips_button(self):
         self.review_routes["/admin/set-consent"] = (200, {"appId": "app.diary", "name": "日记", "public": True,
-                                                          "listing": "listed"})
+                                                          "listed": True, "unlistedReason": None})
         calls = await self.fire(self.consent_it())
         self.assertEqual(self.review_seen[-1]["json"], {"appId": "app.diary", "authorId": "5", "public": True})
         edit = next(c for c in calls if c[:2] == ("PATCH", "/channels/dm1/messages/dmmsg"))
@@ -1239,15 +1239,15 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("小写字母", self.immediate_text(await self.fire(self.show_it(app_id="日记"))))
         self.assertEqual(self.review_seen, [])
         self.review_routes["/admin/set-consent"] = (200, {"appId": "app.diary", "name": "日记", "public": False,
-                                                          "listing": "off"})
+                                                          "listed": False, "unlistedReason": "off"})
         calls = await self.fire(self.show_it(show=False))
         self.assertEqual(self.review_seen[-1]["json"], {"appId": "app.diary", "authorId": "5", "public": False})
         self.assertIn("不再在应用内展示", self.final_text(calls))
         self.review_routes["/admin/set-consent"] = (200, {"appId": "app.diary", "name": "日记", "public": True,
-                                                          "listing": "taken"})
+                                                          "listed": False, "unlistedReason": "taken"})
         self.assertIn("标识由其他作者先登记", self.final_text(await self.fire(self.show_it())))
         self.review_routes["/admin/set-consent"] = (200, {"appId": "app.diary", "name": "日记", "public": True,
-                                                          "listing": "revoked"})
+                                                          "listed": False, "unlistedReason": "revoked"})
         self.assertIn("审核已撤销，目前不会展示", self.final_text(await self.fire(self.show_it())))
 
     def manage_it(self, action=None, user="5", values=None, channel="700"):
@@ -1289,10 +1289,10 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("app_review:manage_pick", self.button_ids(await self.view(self.manage_it())))
 
     async def test_manage_says_when_id_belongs_to_another_author(self):
-        for row, text in (({"publicListing": 1, "listing": "taken"}, "应用内展示：开（标识由其他作者先登记，目前不会展示）"),
-                          ({"publicListing": 1, "listing": "listed"}, "应用内展示：开\n"),
-                          ({"publicListing": 0, "listing": "off"}, "应用内展示：关\n"),
-                          ({"publicListing": 1, "listing": "revoked", "status": "revoked"}, "应用内展示：开\n")):
+        for row, text in (({"publicListing": 1, "listed": False, "unlistedReason": "taken"}, "应用内展示：开（标识由其他作者先登记，目前不会展示）"),
+                          ({"publicListing": 1, "listed": True, "unlistedReason": None}, "应用内展示：开\n"),
+                          ({"publicListing": 0, "listed": False, "unlistedReason": "off"}, "应用内展示：关\n"),
+                          ({"publicListing": 1, "listed": False, "unlistedReason": "revoked", "status": "revoked"}, "应用内展示：开\n")):
             self.my_apps({**self.lookup_row(), **row})
             self.assertIn(text, (await self.view(self.manage_it()))["content"])
 
@@ -1333,7 +1333,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("app_review:manage_auto:off:app.diary", self.button_ids(shown))
         self.review_routes["/admin/set-auto-publish"] = (404, {"error": "未找到该作者登记的此 App"})
         self.assertIn("操作未完成", (await self.view(self.manage_it("manage_auto:on:app.diary", user="6")))["content"])
-        self.review_routes["/admin/set-consent"] = (200, {"name": "日记", "public": False, "listing": "off"})
+        self.review_routes["/admin/set-consent"] = (200, {"name": "日记", "public": False, "listed": False, "unlistedReason": "off"})
         self.assertIn("不再在应用内展示", (await self.view(self.manage_it("manage_consent:off:app.diary")))["content"])
         self.review_routes["/admin/set-post"] = (200, {})
         self.assertIn("/th9", (await self.view(self.manage_it("manage_publish:app.diary")))["content"])
@@ -2481,11 +2481,11 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.subs["rm1"] = self.sub()
         await self.fire(self.modal_it("请去掉*混淆*"))
         self.review_routes["/admin/lookup"] = (200, {"results": [
-            {**self.lookup_row(), "contentFlags": [], "publicListing": 1, "listing": "listed", "autoPublish": 0, "reviewerDiscordId": "1"}]})
+            {**self.lookup_row(), "contentFlags": [], "publicListing": 1, "listed": True, "unlistedReason": None, "autoPublish": 0, "reviewerDiscordId": "1"}]})
         status, got, _ = await self.apps("overview")
         self.assertEqual(got["submissions"][0]["note"], "请去掉*混淆*")  # 原文，不带 Discord 的转义
         app = got["apps"][0]
-        self.assertEqual((app["publicListing"], app["listing"], app["autoPublish"], app["canPublish"]), (True, "listed", False, True))
+        self.assertEqual((app["publicListing"], app["listed"], app["unlistedReason"], app["autoPublish"], app["canPublish"]), (True, True, None, False, True))
         self.assertEqual(got["submissions"][0]["versionStatus"], "reviewed")
         self.assertNotIn("reviewerDiscordId", app)
 
@@ -2499,9 +2499,9 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.review_routes["/admin/submissions/description"] = (200, {"name": "日记", "description": "旧"})
         self.assertEqual((await self.apps("description", {"appId": "app.diary", "description": "新简介"}))[1], {"ok": True, "superseded": 0})
         self.assertEqual([(v["kind"], v["notes"]) for v in self.subs.values()], [("screenshots", None), ("description", "新简介")])
-        self.review_routes["/admin/set-consent"] = (200, {"public": True, "listing": "listed", "name": "日记"})
+        self.review_routes["/admin/set-consent"] = (200, {"public": True, "listed": True, "unlistedReason": None, "name": "日记"})
         self.assertEqual((await self.apps("consent", {"appId": "app.diary", "public": True}))[1],
-                         {"ok": True, "public": True, "listing": "listed"})
+                         {"ok": True, "public": True, "listed": True, "unlistedReason": None})
         self.assertEqual(self.review_seen[-1]["json"], {"appId": "app.diary", "authorId": "5", "public": True})
         self.assertEqual((await self.apps("consent", {"appId": "app.diary", "public": "yes"}))[1]["error"], "invalid_request")
         self.review_routes["/admin/set-auto-publish"] = (404, {"code": "app_not_found", "error": "没有"})

@@ -23,7 +23,7 @@ import { CustomAppSubmitError, deleteCustomApp, fetchCustomAppSubmitOverview, pu
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 const app = {
   appId: 'a.b', name: '小日记', version: '1.0', fingerprint: 'a'.repeat(64), revoked: false, revokeReason: '', description: '旧简介',
-  contentFlags: [], screenshots: [], publicListing: false, listing: 'off', autoPublish: false, postUrl: '', canPublish: false,
+  contentFlags: [], screenshots: [], publicListing: false, listed: false, unlistedReason: 'off', autoPublish: false, postUrl: '', canPublish: false,
 };
 const overview = { today: { used: 0, limit: 6 }, limits: { packageBytes: 1e6, screenshots: 4, screenshotBytes: 1e6, notes: 500, description: 300 }, apps: [app], submissions: [] };
 const load = vi.mocked(fetchCustomAppSubmitOverview);
@@ -122,14 +122,14 @@ describe('我的送审', () => {
   });
 
   it('标识由其他作者先登记：不标「展示中」，写明原因；被撤销的照旧说等新版本', async () => {
-    load.mockResolvedValue({ ...overview, apps: [{ ...app, publicListing: true, listing: 'taken' }] } as any);
+    load.mockResolvedValue({ ...overview, apps: [{ ...app, publicListing: true, listed: false, unlistedReason: 'taken' }] } as any);
     await openApp();
     expect(text()).toContain('此标识已由其他作者先登记');
     await back();
     expect(text()).not.toContain('展示中');
     act(() => root.render(null));
-    for (const [revoked, listing, toast] of [[false, 'taken', '已开启，此标识已由其他作者先登记，不会展示'], [true, 'revoked', '已开启，新版本审核通过后展示'], [false, 'listed', '已在应用市场展示']] as const) {
-      vi.mocked(setCustomAppListed).mockResolvedValue(listing);
+    for (const [revoked, unlistedReason, toast] of [[false, 'taken', '已开启，此标识已由其他作者先登记，不会展示'], [true, 'revoked', '已开启，新版本审核通过后展示'], [false, null, '已在应用市场展示']] as const) {
+      vi.mocked(setCustomAppListed).mockResolvedValue({ listed: !unlistedReason, unlistedReason });
       load.mockResolvedValue({ ...overview, apps: [{ ...app, revoked }] } as any);
       await openApp();
       expect(text()).not.toContain('其他作者先登记');
@@ -137,7 +137,7 @@ describe('我的送审', () => {
       expect(os.addToast).toHaveBeenCalledWith(toast, 'success');
       act(() => root.render(null));
     }
-    load.mockResolvedValue({ ...overview, apps: [{ ...app, publicListing: true, listing: 'listed' }] } as any);
+    load.mockResolvedValue({ ...overview, apps: [{ ...app, publicListing: true, listed: true, unlistedReason: null }] } as any);
     await act(async () => root.render(React.createElement(CustomAppSubmitCenter, { from: 'market', onClose: vi.fn() })));
     for (let i = 0; i < 50 && !text().includes('小日记'); i++) await act(async () => { await settleTurns(10); });
     expect(text()).toContain('展示中');
@@ -193,7 +193,7 @@ describe('我的送审', () => {
 
   it('安装链接看那一版自己的状态：旧版被撤销只藏旧版的', async () => {
     const row = (id: string, version: string, installable: boolean) => ({ id, kind: 'package', appId: 'a.b', name: '小日记', version, fingerprint: id.repeat(64), status: 'approved', note: '', text: '', createdAt: 1, installable });
-    load.mockResolvedValue({ ...overview, apps: [{ ...app, revoked: true, listing: 'revoked' }], submissions: [row('c', '1.1', false), row('d', '1.0', true)] } as any);
+    load.mockResolvedValue({ ...overview, apps: [{ ...app, revoked: true, unlistedReason: 'revoked' }], submissions: [row('c', '1.1', false), row('d', '1.0', true)] } as any);
     await act(async () => root.render(React.createElement(CustomAppSubmitCenter, { from: 'market', onClose: vi.fn() })));
     for (let i = 0; i < 50 && !text().includes('v1.1'); i++) await act(async () => { await settleTurns(10); });
     expect([...document.querySelectorAll('button')].filter((item) => item.textContent === '复制安装链接')).toHaveLength(1);
@@ -217,7 +217,7 @@ describe('我的送审', () => {
 
   it('管理操作后刷新失败，在这一页就能看到', async () => {
     await openApp();
-    vi.mocked(setCustomAppListed).mockResolvedValue('listed');
+    vi.mocked(setCustomAppListed).mockResolvedValue({ listed: true, unlistedReason: null });
     load.mockRejectedValue(new CustomAppSubmitError('network', '网络连接失败'));
     await click('在应用市场展示');
     expect(os.addToast).toHaveBeenCalledWith('已在应用市场展示', 'success');

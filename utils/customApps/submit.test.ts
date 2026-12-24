@@ -254,13 +254,13 @@ describe('上传和提交', () => {
 });
 
 describe('我的 App 和送审记录', () => {
-  it('展示状态、每一版能不能安装都照后端给的，认不出的当未开启、不可安装', () => {
+  it('展示状态、每一版能不能安装都照后端给的，认不出的当没列出来、不可安装', () => {
     const parsed = parseCustomAppSubmitOverview({
       today: {},
-      apps: ['listed', 'taken', 'revoked', '新状态', undefined].map((listing) => ({ appId: 'a.b', name: '小日记', status: 'reviewed', publicListing: true, listing })),
+      apps: [{ listed: true, unlistedReason: null }, { listed: false, unlistedReason: 'taken' }, { listed: false, unlistedReason: '新原因' }, {}].map((state) => ({ appId: 'a.b', name: '小日记', status: 'reviewed', publicListing: true, ...state })),
       submissions: [['approved', 'reviewed'], ['approved', 'revoked'], ['rejected', 'reviewed'], ['approved', null]].map(([status, versionStatus], index) => ({ id: String(index), kind: 'package', status, versionStatus })),
     });
-    expect(parsed.apps.map((app) => app.listing)).toEqual(['listed', 'taken', 'revoked', 'off', 'off']);
+    expect(parsed.apps.map((app) => [app.listed, app.unlistedReason])).toEqual([[true, null], [false, 'taken'], [false, null], [false, null]]);
     expect(parsed.submissions.map((item) => item.installable)).toEqual([true, false, false, false]);
   });
 

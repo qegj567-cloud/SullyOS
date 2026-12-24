@@ -182,7 +182,7 @@ describe('处理结果', () => {
         const f = records();
         const first = await f.sendZip(await zipOf(), { notes: '第一版' });
         const passed = await f.pass(first.id, { ...ATTACHED, note: '写得很好' });
-        expect(passed.value).toMatchObject({ version: '1.0.0', listing: 'off', repeat: false });
+        expect(passed.value).toMatchObject({ version: '1.0.0', listed: false, unlistedReason: 'off', repeat: false });
         const rows = await f.history();
         expect(rows).toMatchObject([{ id: first.id, status: 'approved', note: '写得很好', text: '第一版', versionStatus: 'reviewed' }]);
         const approvedAt = (await f.currentApp()).approvedAt;

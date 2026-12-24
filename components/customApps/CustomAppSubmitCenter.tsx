@@ -13,7 +13,7 @@ import { copyCustomAppInstallLink } from '../../utils/customApps/installLink';
 import {
   CustomAppSubmitError, deleteCustomApp, fetchCustomAppSubmitConfig, fetchCustomAppSubmitOverview, isCredentialError, logoutCustomAppSubmit,
   publishCustomApp, resolveCustomAppSubmitIdentity, setCustomAppAutoPublish, setCustomAppListed,
-  type CustomAppListing, type CustomAppSubmitIdentity, type CustomAppSubmitOverview, type CustomAppSubmissionStatus, type MyCustomApp, type MyCustomAppSubmission,
+  type CustomAppSubmitIdentity, type CustomAppSubmitOverview, type CustomAppSubmissionStatus, type MyCustomApp, type MyCustomAppSubmission,
 } from '../../utils/customApps/submit';
 import type { CustomAppPackage } from '../../utils/customApps/types';
 import BackButton from '../os/BackButton';
@@ -123,7 +123,7 @@ const HomePage: React.FC<{
           <button key={app.appId} type="button" onClick={() => onOpen({ kind: 'app', appId: app.appId })} className={ROW_CLASS}>
             <RemoteIcon key={app.fingerprint} app={app} className="h-10 w-10 rounded-xl text-base" />
             <span className="min-w-0 flex-1"><span className={`${ROW_TITLE_CLASS} truncate`}>{app.name}</span><span className={`${ROW_SUB_CLASS} truncate`}>v{app.version}</span></span>
-            {app.revoked ? <Badge className="bg-red-100 text-red-700">已撤销</Badge> : app.listing === 'listed' && <Badge className="bg-slate-100 text-slate-600">展示中</Badge>}
+            {app.revoked ? <Badge className="bg-red-100 text-red-700">已撤销</Badge> : app.listed && <Badge className="bg-slate-100 text-slate-600">展示中</Badge>}
             <CaretRight size={16} className="shrink-0 text-slate-400" />
           </button>
         ))}
@@ -138,12 +138,6 @@ const HomePage: React.FC<{
 };
 
 // ---- 一个过审的 App ----
-
-/** 开关「在应用市场展示」之后，按后端给的现状说结果。 */
-const LISTING_DONE: Record<CustomAppListing, string> = {
-  listed: '已在应用市场展示', off: '已停止展示', revoked: '已开启，新版本审核通过后展示',
-  taken: '已开启，此标识已由其他作者先登记，不会展示', outdated: '已开启，新版本审核通过后展示',
-};
 
 const AppPage: React.FC<{ ctx: SubmitPageContext; app: MyCustomApp; reloadError: string; onOpen: (page: Page) => void; onChanged: () => Promise<void>; onDeleted: () => void }> = ({ ctx, app, reloadError, onOpen, onChanged, onDeleted }) => {
   const { addToast } = useOS();
@@ -186,7 +180,11 @@ const AppPage: React.FC<{ ctx: SubmitPageContext; app: MyCustomApp; reloadError:
     const confirmed = await ctx.requestConfirm(next
       ? { title: '在应用市场展示？', message: app.revoked ? '最新版本的审核已撤销，目前不会展示。之后审核通过的新版本将在应用市场展示，所有人均可看到并安装。' : '所有人均可在应用市场中看到并安装此 App，之后审核通过的新版本也会展示。', confirmText: '展示', variant: 'info' }
       : { title: '停止在应用市场展示？', message: '此 App 将从应用市场移除。已安装的不受影响，安装链接仍然有效。', confirmText: '停止展示', variant: 'warning' });
-    if (confirmed) await run(next ? 'list' : 'unlist', async () => LISTING_DONE[await setCustomAppListed(ctx.credential, app.appId, next)]);
+    if (confirmed) await run(next ? 'list' : 'unlist', async () => {
+      const { listed, unlistedReason } = await setCustomAppListed(ctx.credential, app.appId, next);
+      if (!next) return '已停止展示';
+      return listed ? '已在应用市场展示' : unlistedReason === 'taken' ? '已开启，此标识已由其他作者先登记，不会展示' : '已开启，新版本审核通过后展示';
+    });
   };
   const toggleAutoPublish = async (next: boolean) => {
     if (next && !await ctx.requestConfirm({ title: '自动发布新版本？', message: '之后的新版本审核通过后，会自动发布到官方 Discord 社区的论坛。', confirmText: '开启', variant: 'info' })) return;
@@ -237,7 +235,7 @@ const AppPage: React.FC<{ ctx: SubmitPageContext; app: MyCustomApp; reloadError:
           <span className="min-w-0 flex-1"><span className={ROW_TITLE_CLASS}>在应用市场展示</span></span>
           <Switch checked={app.publicListing} disabled={disabled} aria-label="在应用市场展示" onChange={(next) => void toggleListing(next)} />
         </div>
-        {app.listing === 'taken' && <p className={`${FIELD_HELP_CLASS} !mx-0 pb-3`}>此标识已由其他作者先登记，此 App 不在应用市场展示。如需展示，请更换标识后重新送审。</p>}
+        {app.unlistedReason === 'taken' && <p className={`${FIELD_HELP_CLASS} !mx-0 pb-3`}>此标识已由其他作者先登记，此 App 不在应用市场展示。如需展示，请更换标识后重新送审。</p>}
         <div className={ROW_CLASS}>
           <span className="min-w-0 flex-1"><span className={ROW_TITLE_CLASS}>新版本自动发布到论坛</span></span>
           <Switch checked={app.autoPublish} disabled={disabled} aria-label="新版本自动发布到论坛" onChange={(next) => void toggleAutoPublish(next)} />
