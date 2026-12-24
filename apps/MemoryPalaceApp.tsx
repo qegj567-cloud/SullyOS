@@ -4442,7 +4442,7 @@ export default function MemoryPalaceApp() {
 
                     return (
                         <div
-                            className="short-kb:!max-h-[var(--visual-viewport-height,100dvh)]"
+                            className="short-kb:max-h-[var(--visual-viewport-height,100dvh)]"
                             style={{
                                 position: 'fixed', inset: 0, zIndex: 210,
                                 display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -4477,7 +4477,7 @@ export default function MemoryPalaceApp() {
                                             <Icon name="x" size={18} />
                                         </button>
                                     </div>
-                                    <div className="short-kb:!hidden" style={{ fontSize: 12, color: '#7c3aed' }}>{char.name} · 点击一条消息，再选择「设为起点 / 终点」</div>
+                                    <div className="short-kb:hidden" style={{ fontSize: 12, color: '#7c3aed' }}>{char.name} · 点击一条消息，再选择「设为起点 / 终点」</div>
 
                                     <SearchField
                                         className="mt-2.5"
@@ -5604,7 +5604,7 @@ export default function MemoryPalaceApp() {
                                 setAnticipationDraft('');
                             }
                         }}
-                        className="short-kb:!max-h-[var(--visual-viewport-height,100dvh)]"
+                        className="short-kb:max-h-[var(--visual-viewport-height,100dvh)]"
                         style={{
                             position: 'fixed', inset: 0, zIndex: 120,
                             background: 'rgba(15,23,42,0.42)', backdropFilter: 'blur(4px)',

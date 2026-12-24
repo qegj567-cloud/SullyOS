@@ -4061,6 +4061,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
              )}
 
 
+             {/* 带 ! 才压得过 homePhone.css 给这条顶栏写的 display */}
              {homePhone ? <header className="home-phone-chat-header short-kb:!hidden">
                  <span className="home-phone-chat-avatar" aria-hidden="true">{char.name.slice(0, 1)}</span>
                  <div><strong>{chatCharacterDisplayName(char)}</strong><small>{isTyping || instantChatPending ? '正在输入…' : '在家，也想给你发消息'}</small></div>

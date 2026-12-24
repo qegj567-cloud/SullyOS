@@ -163,7 +163,7 @@ export default function FirstUseGuide({ blocked = false }: { blocked?: boolean }
             <strong className="text-sm">{shortPath && step > 2 ? step : step + 1}/{shortPath ? 6 : 7} · {step === 6 && skippedVector ? '以后可在此聊天，记忆可稍后配置' : step === 0 && demoOn ? '演示模式已开启' : titles[step]}</strong>
             <button className="first-use-guide-body relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] text-xs shrink-0 text-primary-text" onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed}>{collapsed ? '展开引导' : '收起'}</button>
         </div>
-        <div className="flex justify-end mt-2 short:!mt-0 short:absolute short:top-2 short:right-[max(1rem,var(--safe-right,0px))]">
+        <div className="flex justify-end mt-2 short:mt-0 short:absolute short:top-2 short:right-[max(1rem,var(--safe-right,0px))]">
             <button type="button" onClick={() => { setGuideStep('done'); openApp(AppID.Launcher); }} className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-600">跳过引导</button>
         </div>
         {!collapsed && <div className="first-use-guide-body">

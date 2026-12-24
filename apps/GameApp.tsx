@@ -1616,7 +1616,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
 
             {/* --- NEW: Party HUD (Collapsible) --- */}
             {showParty && (
-                <div className={`sully-side-bleed flex gap-4 p-3 short:py-1 short-kb:!hidden overflow-x-auto no-scrollbar border-b ${theme.border} ${activeGame.theme === 'modern' ? 'bg-slate-100/90' : 'bg-black/20'} backdrop-blur-sm z-10 shrink-0 animate-slide-down`}>
+                <div className={`sully-side-bleed flex gap-4 p-3 short:py-1 short-kb:hidden overflow-x-auto no-scrollbar border-b ${theme.border} ${activeGame.theme === 'modern' ? 'bg-slate-100/90' : 'bg-black/20'} backdrop-blur-sm z-10 shrink-0 animate-slide-down`}>
                     {/* User Avatar */}
                     <div className="relative group shrink-0">
                         <TokenImg value={userProfile.avatar} className={`w-10 h-10 short:w-7 short:h-7 rounded-full border-2 ${activeGame.theme === 'modern' ? 'border-slate-300' : 'border-white/20'} object-cover shadow-sm`} />
@@ -1848,7 +1848,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
                 
                 {/* AI Suggested Options Area */}
                 {activeGame.suggestedActions && activeGame.suggestedActions.length > 0 && !isTyping && (
-                    <div className={`flex gap-2 mb-3 short:mb-1.5 overflow-x-auto no-scrollbar pb-1 short:pb-0 short-kb:!hidden ${showTools ? 'short:hidden' : ''}`}>
+                    <div className={`flex gap-2 mb-3 short:mb-1.5 overflow-x-auto no-scrollbar pb-1 short:pb-0 short-kb:hidden ${showTools ? 'short:hidden' : ''}`}>
                         {activeGame.suggestedActions.map((opt, idx) => {
                             let styleClass = theme.optionNormal;
                             if (opt.type === 'chaotic') styleClass = theme.optionChaotic;
@@ -1870,7 +1870,7 @@ Output: A concise summary in Chinese (e.g. "探索了地牢并击败了史莱姆
 
                 {/* Collapsible Action Toolbar — 快捷动作 (执行时自动骰 D20) */}
                 {showTools && (
-                    <div className="flex flex-wrap short:flex-nowrap gap-2 mb-3 short:mb-1.5 short-kb:!hidden animate-fade-in items-center">
+                    <div className="flex flex-wrap short:flex-nowrap gap-2 mb-3 short:mb-1.5 short-kb:hidden animate-fade-in items-center">
                         <span className={`text-xs opacity-80 flex items-center gap-1 basis-full short:basis-auto short:shrink-0 ${activeGame.diceDisabled ? 'opacity-80 line-through' : theme.accent}`}>
                             <DiceFive size={16} weight="fill" /> {activeGame.diceDisabled ? '骰子已关' : '自动骰点'}
                             {!activeGame.diceDisabled && lastRoll !== null && <span className="font-mono font-bold no-underline">上次 {lastRoll}</span>}

@@ -111,7 +111,7 @@ const PersonaPanel: React.FC<PersonaPanelProps> = ({
     if (isEditing) {
         return (
             <div className="bg-gradient-to-b from-slate-50 to-white border-b border-black/5 overflow-hidden">
-                <div className="max-h-[45vh] short:max-h-[38vh] short-kb:!max-h-20 short-kb:py-1 overflow-y-auto p-4 overscroll-contain">
+                <div className="max-h-[45vh] short:max-h-[38vh] short-kb:max-h-20 short-kb:py-1 overflow-y-auto p-4 overscroll-contain">
                     <textarea value={draft} onChange={e => setDraft(e.target.value)} className="w-full h-56 bg-white border border-slate-200 rounded-2xl p-3 text-sm leading-relaxed resize-none outline-none focus:border-slate-400" />
                     <button onClick={() => setDraft(analyzeWriterPersonaSimple(char))} className="min-h-[40px] text-xs text-slate-500 underline mt-1">重置为自动分析</button>
                 </div>
@@ -570,7 +570,7 @@ ${chapterText.substring(0, 200000)}
             {/* Header */}
             {/* Removed 'sticky top-0' to fix layout overlap. It is now a standard flex child. */}
             <div
-                className={`sully-side-bleed flex flex-col short-kb:!hidden border-b border-black/5 shrink-0 z-20 backdrop-blur-md ${activeTheme.bg}/90 transition-all`}
+                className={`sully-side-bleed flex flex-col short-kb:hidden border-b border-black/5 shrink-0 z-20 backdrop-blur-md ${activeTheme.bg}/90 transition-all`}
                 data-statusbar-tone={activeTheme.id === 'midnight' ? 'light' : undefined}
                 style={{ paddingTop: 'var(--chrome-top)' }}
             >
@@ -677,7 +677,7 @@ ${chapterText.substring(0, 200000)}
             </div>
 
             {/* Input */}
-            <div className={`short:flex short:items-end short-kb:peer-[:focus-within]/style:!hidden absolute bottom-0 left-0 w-full pl-[var(--safe-left,0px)] pr-[var(--safe-right,0px)] bg-white/95 backdrop-blur-xl border-t border-slate-200 z-30 transition-transform duration-300 font-sans shadow-[0_-5px_20px_rgba(0,0,0,0.05)] pb-safe`}>
+            <div className={`short:flex short:items-end short-kb:peer-[:focus-within]/style:hidden absolute bottom-0 left-0 w-full pl-[var(--safe-left,0px)] pr-[var(--safe-right,0px)] bg-white/95 backdrop-blur-xl border-t border-slate-200 z-30 transition-transform duration-300 font-sans shadow-[0_-5px_20px_rgba(0,0,0,0.05)] pb-safe`}>
                 <div className="flex gap-2 px-4 py-2 short:shrink-0 short:py-4 short:pr-0 text-xs border-b border-slate-100 short:border-b-0 overflow-x-auto no-scrollbar">
                     <button onClick={() => setGenOptions({...genOptions, write: !genOptions.write})} className={`px-3 py-1.5 rounded-full text-xs font-bold border flex items-center gap-1.5 ${genOptions.write ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-500 border-slate-200'}`}>续写正文</button>
                     <button onClick={() => setGenOptions({...genOptions, comment: !genOptions.comment})} className={`px-3 py-1.5 rounded-full text-xs font-bold border flex items-center gap-1.5 ${genOptions.comment ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-500 border-slate-200'}`}>角色吐槽</button>

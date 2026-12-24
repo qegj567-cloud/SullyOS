@@ -1240,7 +1240,7 @@ ${charPart}
 
             {/* Main Page Area */}
             <div className={`sully-journal-editor-stage flex-1 relative w-full overflow-hidden flex flex-col ${journalOwnChrome === undefined ? 'short-kb:pt-[var(--chrome-top)]' : ''}`}>
-                <div className={`flex-1 w-full mx-auto px-2 pb-4 pt-2 short:pb-2 short-kb:!py-0 flex flex-col relative ${journalUsesScrapbookLayout ? 'max-w-5xl' : 'max-w-xl'}`}>
+                <div className={`flex-1 w-full mx-auto px-2 pb-4 pt-2 short:pb-2 short-kb:py-0 flex flex-col relative ${journalUsesScrapbookLayout ? 'max-w-5xl' : 'max-w-xl'}`}>
                     <div className="flex-1 relative rounded-3xl transition-all duration-500">
                         {journalUsesScrapbookLayout ? (
                             <div className="sully-journal-spread">
@@ -1267,7 +1267,7 @@ ${charPart}
                 </div>
             </div>
 
-            {/* Bottom Controls */}
+            {/* Bottom Controls。short-kb:!hidden 带 ! 才压得过主题 CSS 给这一栏写的 display */}
             <div className={`sully-side-bleed sully-journal-bottom-controls shrink-0 bg-[#222] border-t border-white/5 pb-safe pt-2 short:pt-1.5 short-kb:!hidden z-30 ${journalShortRow.bar}`}>
                 <div className={`sully-journal-tabs flex justify-center gap-4 mb-4 px-4 ${journalShortRow.tabs}`}>
                     <button 

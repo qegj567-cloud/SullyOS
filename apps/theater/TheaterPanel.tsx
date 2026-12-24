@@ -69,10 +69,10 @@ const TSelect: React.FC<{ value: string; onChange: (v: string) => void; options:
 const TModal: React.FC<{ open: boolean; title?: React.ReactNode; width?: number; maskClosable?: boolean; footer?: React.ReactNode; onClose?: () => void; children?: React.ReactNode }> = ({ open, title, width = 360, maskClosable = true, footer, onClose, children }) => {
     if (!open) return null;
     return (
-        <div onClick={() => maskClosable && onClose?.()} className="short-kb:!block short-kb:!max-h-[var(--visual-viewport-height,100dvh)] short-kb:!overflow-y-auto short-kb:!px-6 short-kb:!pb-2 short-kb:!pt-4" style={{ position: 'fixed', inset: 0, zIndex: 320, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, background: 'rgba(10,4,7,.62)', backdropFilter: 'blur(4px)' }}>
-            <div onClick={e => e.stopPropagation()} className="short:flex short:max-h-full short:flex-col short-kb:!mx-auto short-kb:!block short-kb:!max-h-none short-kb:!pb-2 short-kb:!pt-5" style={{ width: '100%', maxWidth: width, position: 'relative', background: TH.bg2, color: TH.text, border: `1px solid ${TH.line}`, borderRadius: 14, boxShadow: '0 20px 50px rgba(0,0,0,.6)', padding: 18, paddingTop: title ? 28 : 18 }}>
+        <div onClick={() => maskClosable && onClose?.()} className="short-kb:!block short-kb:max-h-[var(--visual-viewport-height,100dvh)] short-kb:overflow-y-auto short-kb:!px-6 short-kb:!pb-2 short-kb:!pt-4" style={{ position: 'fixed', inset: 0, zIndex: 320, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, background: 'rgba(10,4,7,.62)', backdropFilter: 'blur(4px)' }}>
+            <div onClick={e => e.stopPropagation()} className="short:flex short:max-h-full short:flex-col short-kb:mx-auto short-kb:block short-kb:max-h-none short-kb:!pb-2 short-kb:!pt-5" style={{ width: '100%', maxWidth: width, position: 'relative', background: TH.bg2, color: TH.text, border: `1px solid ${TH.line}`, borderRadius: 14, boxShadow: '0 20px 50px rgba(0,0,0,.6)', padding: 18, paddingTop: title ? 28 : 18 }}>
                 {title && <div style={{ position: 'absolute', top: -13, left: '50%', transform: 'translateX(-50%)', padding: '4px 20px', background: `linear-gradient(180deg,${TH.gold},#b98f4e)`, color: '#2a1810', fontWeight: 800, fontSize: 13.5, fontFamily: SERIF, borderRadius: 8, whiteSpace: 'nowrap', boxShadow: '0 3px 10px rgba(0,0,0,.4)' }}>{title}</div>}
-                <div className="short:min-h-0 short:overflow-y-auto short-kb:!overflow-visible">{children}</div>
+                <div className="short:min-h-0 short:overflow-y-auto short-kb:overflow-visible">{children}</div>
                 {footer && <div className="short:shrink-0 short-kb:!mt-2" style={{ marginTop: 16 }}>{footer}</div>}
             </div>
         </div>
@@ -471,7 +471,7 @@ const StageView: React.FC<{ script: VRScript; ctx: TheaterCtx; apiConfig: any; a
             {npcEdit && (() => {
                 const a = assign[npcEdit.roleName];
                 return (
-                    <div className="short-kb:!max-h-[var(--visual-viewport-height,100dvh)]" style={{ position: 'fixed', inset: 0, zIndex: 330, background: '#180810', display: 'flex', flexDirection: 'column' }}>
+                    <div className="short-kb:max-h-[var(--visual-viewport-height,100dvh)]" style={{ position: 'fixed', inset: 0, zIndex: 330, background: '#180810', display: 'flex', flexDirection: 'column' }}>
                         <div className="short-kb:!hidden" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px max(12px, var(--safe-right, 0px)) 10px max(12px, var(--safe-left, 0px))', borderBottom: `1px solid ${TH.line}`, color: TH.text, paddingTop: 'calc(var(--chrome-top) + 4px)' }}>
                             <span style={{ fontWeight: 800, fontFamily: SERIF, fontSize: 14, color: TH.gold }}>捏个群演 · {a?.actorName || 'NPC'}</span>
                             <button className="relative before:absolute before:-inset-1.5 before:content-['']" onClick={() => setNpcEdit(null)} style={{ marginLeft: 'auto', color: TH.goldSoft, padding: 4 }}><X size={20} /></button>

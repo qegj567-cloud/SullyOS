@@ -2916,7 +2916,7 @@ ${olderText}
                         </div>
                     </div>
                 )}
-                <div className="flex-1 overflow-y-auto px-4 py-3 short-kb:!py-0 space-y-3 no-scrollbar overscroll-contain min-h-0">
+                <div className="flex-1 overflow-y-auto px-4 py-3 short-kb:py-0 space-y-3 no-scrollbar overscroll-contain min-h-0">
                     {/* 前情提要：长会话自动总结出的小说梗概（可展开被折叠的早期原文） */}
                     {!!s.summaries?.length && (
                         <div className="rounded-2xl p-3.5 space-y-2" style={{ background: `${t.accent}10`, border: `1px dashed ${t.accent}55` }}>
@@ -4059,7 +4059,7 @@ ${olderText}
             {showContactModal && (
                 <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 short-kb:p-2 animate-fade-in">
                     <div className="absolute inset-0 bg-black/40" onClick={() => setShowContactModal(false)} />
-                    <div role="dialog" aria-modal="true" aria-label="添加联系人" className="relative w-full max-w-sm short:max-h-full short:overflow-y-auto rounded-[28px] bg-[#1c1d22] border border-white/10 shadow-2xl p-5 space-y-4 text-white animate-slide-up short-kb:!space-y-2 short-kb:!p-3">
+                    <div role="dialog" aria-modal="true" aria-label="添加联系人" className="relative w-full max-w-sm short:max-h-full short:overflow-y-auto rounded-[28px] bg-[#1c1d22] border border-white/10 shadow-2xl p-5 space-y-4 text-white animate-slide-up short-kb:space-y-2 short-kb:p-3">
                         <h3 className="text-[16px] font-semibold text-center text-white/90 short-kb:hidden">添加联系人</h3>
                         <div className="short-kb:hidden">
                             <label className="text-xs font-bold text-white/60 block mb-2">类型</label>
