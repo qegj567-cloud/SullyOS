@@ -12,14 +12,14 @@ import { isAndroidAlarm } from '../../utils/nativeAlarm';
 import SystemAlarmDialog, { type AlarmTarget } from '../schedule/SystemAlarmDialog';
 import { FourPointStar, LifeIcons } from './OrnatePrimitives';
 
-const INK = 'var(--lf-ink, #2f4358)';
-const FADE = 'var(--lf-muted, #5c7187)';
-const FAINT = 'var(--lf-faint, #9cb1c7)';
-const ACCENT = 'var(--lf-crimson, #4372a0)';
-const RULE = 'var(--lf-rule, #d6eaf9)';
-const RULE_STRONG = 'var(--lf-rule-strong, #b6d7f2)';
-const CARD = 'var(--lf-card, #ffffff)';
-const CARD_ALT = 'var(--lf-card-alt, #f2f8fe)';
+const INK = 'var(--lf-ink)';
+const FADE = 'var(--lf-muted)';
+const FAINT = 'var(--lf-faint)';
+const ACCENT = 'var(--lf-crimson)';
+const RULE = 'var(--lf-rule)';
+const RULE_STRONG = 'var(--lf-rule-strong)';
+const CARD = 'var(--lf-card)';
+const CARD_ALT = 'var(--lf-card-alt)';
 
 const fmtRange = (start?: string, end?: string) => {
     const cleanEnd = end?.slice(0, 10);
@@ -120,7 +120,7 @@ export default function PersonalTodoModule({ allTasks, day, onSelectDay }: { all
                     <span
                         className="mt-0.5 w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0"
                         style={task.isCompleted ? {
-                            background: 'var(--lf-chip-active-bg, #68a8dc)',
+                            background: 'var(--lf-chip-active-bg)',
                             color: '#ffffff',
                         } : {
                             background: '#ffffff',
@@ -209,7 +209,7 @@ export default function PersonalTodoModule({ allTasks, day, onSelectDay }: { all
             {/* 顶栏标题 + 右侧「＋ 新建待办」按钮（点击弹出，不再常驻表单） */}
             <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
-                    <FourPointStar size={9} color="var(--lf-chip-active-bg, #68a8dc)" />
+                    <FourPointStar size={9} color="var(--lf-chip-active-bg)" />
                     <h2 className="text-[14.5px] font-bold" style={{ color: INK }}>我的区间待办</h2>
                 </div>
                 <button
@@ -266,7 +266,7 @@ export default function PersonalTodoModule({ allTasks, day, onSelectDay }: { all
                                 onClick={() => onSelectDay(date)}
                                 className="flex flex-col items-center gap-0.5 py-1.5 rounded-xl text-xs"
                                 style={active ? {
-                                    background: 'var(--lf-chip-active-bg, #68a8dc)',
+                                    background: 'var(--lf-chip-active-bg)',
                                     color: '#ffffff',
                                 } : {
                                     background: CARD,
