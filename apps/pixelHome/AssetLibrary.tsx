@@ -9,7 +9,7 @@ import React, { useState, useCallback, useMemo } from 'react';
 import { useOS } from '../../context/OSContext';
 import type { PixelAsset } from './types';
 import type { MemoryRoom } from '../../utils/memoryPalace/types';
-import { PixelAssetDB } from './pixelHomeDb';
+import { PixelAssetDB, PRESET_ASSET_TAG } from './pixelHomeDb';
 import PixelAssetGenerator from './PixelAssetGenerator';
 import AssetEditSheet from './AssetEditSheet';
 import AssetTagRow from './AssetTagRow';
@@ -355,7 +355,7 @@ const AssetLibrary: React.FC<Props> = ({ assets, onChanged, onSelectAsset, isSel
                     )}
                   </div>
 
-                  <AssetTagRow tags={asset.tags} />
+                  <AssetTagRow tags={asset.tags.filter(tag => tag !== PRESET_ASSET_TAG)} />
 
                   {/* 调色板 */}
                   <div className="flex h-1 rounded-full overflow-hidden">
