@@ -751,8 +751,9 @@ const PhoneShell: React.FC = () => {
 
   // 网页带着 ?install-app=<指纹> 打开：解锁、版本公告这些都过了，再进应用管理走链接安装（docs/custom-apps.md「安装的几条路」）。
   // 排在版本公告之后，免得公告盖在安装弹窗上；参数在这一刻读走并从地址栏去掉，刷新不重复触发。
+  // 只等本次要弹的那条（deferLauncher）：每次启动只弹一条，等整个队列看完（beforeBackupBlocked）的话，剩下的未读会让链接一直得不到处理。
   const installLinkTaken = useRef(false);
-  const installLinkReady = !beforeBackupBlocked && isDataLoaded && !isLocked && (bootDone || !bootAnimationEnabled);
+  const installLinkReady = !beforeUpdateBlocked && !deferLauncher && isDataLoaded && !isLocked && (bootDone || !bootAnimationEnabled);
   useEffect(() => {
     if (installLinkTaken.current || !installLinkReady) return;
     installLinkTaken.current = true;
