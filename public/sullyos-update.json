@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "versionCode": 30548,
-  "versionName": "3.5.48",
-  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.48/SullyOS-Android-v3.5.48.apk",
-  "sha256": "64b1279548907c726a688dddfafbae10d76240dea2ff802607a537614e318ac3",
-  "sizeBytes": 126343734,
-  "publishedAt": "2026-12-22T01:39:18Z",
+  "versionCode": 30549,
+  "versionName": "3.5.49",
+  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.49/SullyOS-Android-v3.5.49.apk",
+  "sha256": "44805d2fd3265cb13dec6a4041582febc8e877e413e9865b8579d0f5f79268e1",
+  "sizeBytes": 135847222,
+  "publishedAt": "2026-12-24T02:02:12Z",
   "releaseNotes": [
-    "小小窝新增 6 种宠物。打开「宠物 → 认识新伙伴」，可以领养兔子、小鼠、小鹿、金鱼、小恐龙和星糖史莱姆。",
-    "在宠物衣柜里可以给它们戴上红白圣诞帽。宠物模型按需加载，加载失败可直接重试，之前填写的名字和性格会保留。",
-    "调整「雪夜星铃」的灯光。打开小手机拍照，在「镜头」中选择「圣诞拍立得」，还能自定义相纸上的文字。"
+    "特别时光上线圣诞夜《第五分钟》活动，新增四轨圣诞配乐、雾窗手写签名、静态票根卡与 12 月 24–25 日首登弹窗。",
+    "随行桌宠补齐私聊等待与新回复互动、连戳炸毛、打盹点醒、打工/学习敲电脑、投喂后开心蹦跳及同伴相遇打招呼，并同步安卓系统桌面悬浮窗的单人互动与扩展台词。",
+    "补齐虚构剧场分支归档与独立向量归档修复、彼方读书卡与家园造型体验，优化本机存储诊断与断线重试。"
   ]
 }
