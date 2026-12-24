@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { settleTurns } from '../testSettle';
 import {act,createElement} from 'react';
 import {createRoot} from 'react-dom/client';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
@@ -311,7 +312,7 @@ it('吐槽当前页时气泡里能停止；失败写明原因，点重试再发�
     mocks.capture.mockResolvedValue({text:'这一页'});
     const ui=await mount();
     ui.state.muted=[];
-    const press=(text:string)=>act(async()=>{[...ui.host.querySelectorAll('button')].find(b=>b.textContent===text)!.click();await new Promise(done=>setTimeout(done,60));});
+    const press=(text:string)=>act(async()=>{[...ui.host.querySelectorAll('button')].find(b=>b.textContent===text)!.click();await settleTurns(60);});
     try{
         await ui.emit({open:true});
         await press('吐槽当前页');

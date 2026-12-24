@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // 「我的送审」页里容易丢内容、误报结果的几条路（docs/custom-apps.md「在应用里送审」）。
+import { settleTurns } from '../testSettle';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -34,7 +35,7 @@ const click = (label: string) => act(async () => {
 });
 /** 等带进来的包打好、读完。 */
 const settle = async () => {
-  for (let i = 0; i < 100 && !text().includes('更换'); i++) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
+  for (let i = 0; i < 100 && !text().includes('更换'); i++) await act(async () => { await settleTurns(10); });
   expect(text()).toContain('更换');
 };
 const back = () => act(async () => { handleLocalBack(); });
@@ -46,7 +47,7 @@ const type = (label: string, value: string) => act(async () => {
 /** 打开送审页，进到那个 App 的管理页。 */
 const openApp = async (onLateChange?: () => void) => {
   await act(async () => root.render(React.createElement(CustomAppSubmitCenter, { from: 'market', onClose: vi.fn(), onLateChange })));
-  for (let i = 0; i < 50 && !text().includes('小日记'); i++) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
+  for (let i = 0; i < 50 && !text().includes('小日记'); i++) await act(async () => { await settleTurns(10); });
   // 被撤销的没有图标，名字前面多一个首字
   await act(async () => { [...document.querySelectorAll('button')].find((item) => item.textContent!.includes('小日记v'))!.click(); });
   expect(text()).toContain('App 管理');
@@ -134,7 +135,7 @@ describe('我的送审', () => {
     }
     load.mockResolvedValue({ ...overview, apps: [{ ...app, publicListing: true, listed: true }] } as any);
     await act(async () => root.render(React.createElement(CustomAppSubmitCenter, { from: 'market', onClose: vi.fn() })));
-    for (let i = 0; i < 50 && !text().includes('小日记'); i++) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
+    for (let i = 0; i < 50 && !text().includes('小日记'); i++) await act(async () => { await settleTurns(10); });
     expect(text()).toContain('展示中');
   });
 

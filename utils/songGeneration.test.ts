@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // 写歌：等模型期间手改的其他句子、换到的另一首歌都不受影响。
+import { settleTurns } from './testSettle';
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -24,7 +25,7 @@ const song = (id: string, title: string): SongSheet => ({
 let host: HTMLDivElement, root: Root, stored: SongSheet[];
 let answer: (response: Response) => void;
 const addToast = vi.fn();
-const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+const settle = () => act(async () => { await settleTurns(20); });
 const reply = async (content: unknown) => { answer(Response.json({ choices: [{ message: { content: JSON.stringify(content) } }] })); await settle(); };
 const click = async (node: Element | null | undefined) => { expect(node).toBeTruthy(); await act(async () => (node as HTMLElement).click()); await settle(); };
 const button = (text: string) => [...document.querySelectorAll('button')].find(item => item.textContent?.trim().startsWith(text));

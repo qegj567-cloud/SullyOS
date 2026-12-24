@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { settleTurns } from './testSettle';
 import { readFileSync } from 'node:fs';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -24,7 +25,7 @@ const ESCAPE = '.sully-bubble-ai{ html:has(&){display:none} }';
 const dialog = () => document.querySelector<HTMLElement>('.sully-confirm');
 /** 每一步单独放进 act：渲染要等 act 结束才落到页面上。 */
 const wait = async (ready: () => unknown) => {
-    for (let attempt = 0; attempt < 100 && !ready(); attempt++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+    for (let attempt = 0; attempt < 100 && !ready(); attempt++) await act(async () => { await settleTurns(20); });
     expect(ready()).toBeTruthy();
 };
 /** 等确认框出来，按下写着 label 的按钮；返回框里的文字。 */

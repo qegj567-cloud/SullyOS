@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { settleTurns } from '../testSettle';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -269,7 +270,7 @@ describe('详情页', () => {
       await act(async () => root.render(React.createElement(AppMarketApp)));
       await show('日记');
       expect(page().querySelector('.absolute')!.textContent).toContain('日记的简介');
-      await act(async () => { arrive(new Response(JSON.stringify({ v: 1, apps: [], restrictedApps: [flagged] }))); await new Promise((resolve) => setTimeout(resolve, 20)); });
+      await act(async () => { arrive(new Response(JSON.stringify({ v: 1, apps: [], restrictedApps: [flagged] }))); await settleTurns(20); });
       expect(localStorage.getItem(CUSTOM_APP_CATALOG_KEY)).toContain('敏感版简介');
       expect(page().querySelector('.absolute')!.textContent).toContain(shown);
       act(() => root.unmount());
