@@ -2904,7 +2904,7 @@ const SongwritingApp: React.FC = () => {
                                     fontFamily: 'Georgia, serif',
                                 }}
                             >
-                                ❤︎ {isLikedToMusic ? '保存并播放' : '加入并播放'}
+                                ❤︎ {isLikedToMusic ? '保存并前往播放' : '加入并前往播放'}
                             </button>
                         </div>
                     </div>

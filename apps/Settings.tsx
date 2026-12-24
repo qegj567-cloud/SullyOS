@@ -2341,7 +2341,7 @@ const Settings: React.FC = () => {
             {backupTab === 'local' ? <>
             {/* 自动备份目前只有 iOS 安装包有，见 docs/auto-backup.md */}
             {isAutoBackupSupported() && <AutoBackupSettings />}
-            {listUserSpaces().length > 1 && <fieldset className="mb-1"><legend className={FIELD_LABEL_CLASS}>选择导出范围</legend><SegmentedControl aria-label="导出范围" value={exportUserScope} onChange={setExportUserScope} options={[{ value: 'current', label: '当前用户' }, { value: 'all', label: '所有用户' }]} /><p className={FIELD_HELP_CLASS}>再选择下方的导出样式。共享素材仅打包一次。</p></fieldset>}
+            {listUserSpaces().length > 1 && <fieldset className="mb-1"><legend className={FIELD_LABEL_CLASS}>选择导出范围</legend><SegmentedControl aria-label="导出范围" value={exportUserScope} onChange={setExportUserScope} options={[{ value: 'current', label: '当前用户' }, { value: 'all', label: '所有用户' }]} /><p className={FIELD_HELP_CLASS}>导出样式在下方选择。共享素材仅打包一次。</p></fieldset>}
             <BackupMissingAssetsNotice items={exportMissingAssets} />
 
             <div className="flex items-center gap-3 py-3">

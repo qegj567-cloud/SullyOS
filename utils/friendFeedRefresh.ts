@@ -133,7 +133,7 @@ export async function refreshFriendFeed(user: UserProfile, globalApi: APIConfig,
                 const alternatives = friendCommentPool(characters.filter(c =>
                     friendPostsForCharacter(current,c.id).some(p => p.id === post.id)),post,eligibleSettings,current);
                 char = weightedFriendPick(alternatives.map(c => ({value:c,weight:settings.characterWeights[c.id]??10})),random);
-                if (!char) return {warnings,message:'最后一条评论已由该角色发布，本次未调用 API。请先回复该评论，或在设置中允许其他角色参与评论。'};
+                if (!char) return {warnings,message:'最后一条评论已由该角色发布，本次未调用 API。请先发表一条评论，或在设置中调高其他角色的权重。'};
             }
             charId = char.id;
             const api = await resolveFriendFeedApi(globalApi, char);

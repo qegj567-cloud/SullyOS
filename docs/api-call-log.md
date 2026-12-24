@@ -24,7 +24,7 @@ Live2D 触摸校准的「AI 归纳分组」使用副 API，未配置时使用全
    - `cloud-diagnostic`：主动消息诊断复现测试（`utils/activeMsgRuntime.ts` + `worker/amsg/src/reproduction.ts`）
    - `cloud-generation`：云端生成（本机拼好请求、Worker 代跑），日程 / 人格模拟 / 梦境 / 见面（对话与重掷回复）/ 记忆提取、事件压缩、认知消化（日常自动触发的）、门牌整理 / 哔哔（刷新动态、刷新评论、评论接话）/ 查手机（刷新 App 数据）（`utils/cloudGen/submit.ts` + `utils/cloudGen/results.ts` + `worker/amsg/src/cloudGenFire.ts`）。用途和归属沿用入口本机请求的 `__sullyMeta`；没能开跑、撤回后在本机生成的那次标「已顶替」，本机那次另记一笔；已经在跑、被停止的也标「已顶替」，不算失败（在原处停止见面、日程、人格模拟、梦境、哔哔或查手机的生成，停止正在等云端结果的手动记忆整理，停用哔哔，关掉或清空记忆宫殿，等待期间关掉主动消息 2.0、换了 Worker 或清空云端数据）。没等到结果的记失败；用户发起的等满 7 天仍没有结论的也在到期时记失败，不会一直停在「生成中」。重新发起时用了上一份的不另记一笔：没有第二次请求
 
-自定义 App 调模型（[`custom-apps.md`](./custom-apps.md)「调用模型」）由宿主在本机代发，走浏览器本地直连通道（`utils/customApps/hostData.ts`）。`appId` 固定为 `custom-app`，`appName` 是这个 App 的名字加后缀「（自定义 App）」；以角色身份生成时带 `charId` / `charName`。`purpose` 由宿主拼成「自定义 App · 用途名」，用途名是包里登记的 `label`：名字和用途名都来自第三方包，只作为本机列表里的展示文字，前缀让它不会被当成内置 App 的同名用途。
+自定义 App 调模型（[`custom-apps.md`](./custom-apps.md)「调模型」）由宿主在本机代发，走浏览器本地直连通道（`utils/customApps/hostData.ts`）。`appId` 固定为 `custom-app`，`appName` 是这个 App 的名字加后缀「（自定义 App）」；以角色身份生成时带 `charId` / `charName`。`purpose` 由宿主拼成「自定义 App · 用途名」，用途名是包里登记的 `label`：名字和用途名都来自第三方包，只作为本机列表里的展示文字，前缀让它不会被当成内置 App 的同名用途。
 
 自定义 App 识图（[`custom-apps.md`](./custom-apps.md)「识图与语音合成」）走用户的独立识图 API，经 `describeImageWithVisionApi` 发出（`utils/customApps/hostData.ts` 的 `describeImage`），显式传 `meta`：`appId` / `appName` 同上，`purpose` 同样是「自定义 App · 用途名」，不带 `charId` / `charName`。识图的输出上限写死（`MIN_FIXED_OUTPUT_TOKENS`），达到上限没写出正文时由识图入口按写死的上限抛错，App 收到 `output_limit`。自定义 App 的语音合成不进这份记录，和下文「不纳入此面板的接口」里的语音合成同一口径。
 
@@ -163,7 +163,7 @@ Live2D 触摸校准的「AI 归纳分组」使用副 API，未配置时使用全
 
 **短提示**：提示条（toast）只停三秒左右，放不下整段说明。`outputLimitShortMessage()` 是一句话的版本（原因加去处，与推送横幅同一句），`outputLimitShortMessage(true)` 是上限写死时的版本，不提调不到的设置。`OSContext` 的 `addToast` 统一用 `shortenOutputLimitText` 过一遍，文字里出现整段说明（通用版或短版）就换成对应的短提示，所以「X 失败：${e.message}」这类提示条不用逐个改；需要不带前缀的，调用点直接用 `outputLimitShortMessage(e.fixedLimit)`。完整说明靠调用点把原错误 `console.error` 出去，进「查看报错」的自检。
 
-**私聊里的那条系统消息**：私聊没写出正文时会同时弹出报错自检（完整说明），聊天里只落一句短的 `outputLimitChatNote()`：「[没有生成回复：输出上限（max_tokens）太小。怎么调见顶部「查看报错」]」，同一段话不出现两遍。没有报错弹窗可用的入口照旧落「[回复处理失败: …]」，其它错误也照旧。
+**私聊里的那条系统消息**：私聊没写出正文时会同时弹出报错自检（完整说明），聊天里只落一句短的 `outputLimitChatNote()`：「[未生成回复：输出上限（max_tokens）太小。调整方法见顶部「查看报错」]」，同一段话不出现两遍。没有报错弹窗可用的入口照旧落「[回复处理失败: …]」，其它错误也照旧。
 
 **写死的上限不低于 4000**：代码里写死的输出上限不低于 `MIN_FIXED_OUTPUT_TOKENS`（4000），各调用点引用这个常量。上限只管「最多能写多少」，调大不会让不思考的模型多写，只是给思考留出余地；回答多长继续靠各自的提示词约束。用户在设置里填的上限不受这条约束，填多少就是多少。接口本身对这个参数有更小的限制、或请求里已经关掉思考的专用接口（如豆包视频理解）可以例外，例外登记在 `utils/outputLimit.test.ts` 的源码守卫里，守卫扫源码中写死的数，低于常量又没登记的会挂。
 
@@ -202,6 +202,6 @@ Live2D 触摸校准的「AI 归纳分组」使用副 API，未配置时使用全
 - 群聊：导演模式一次请求生成多位的发言，标在整轮最后一条正文上；轮流模式每位成员各自一次请求，标在被截断那位的最后一条上。群聊发言的上限跟随对话 API 的「私聊最大生成 Token」（见 [角色默认对话 API](./character-api.md)），小字配去处提示。
 - 见面、通话、同行：这几处的台词不在私聊气泡里显示，用各自现有的提示通道（见面和通话弹提示、同行写在提示条上）说同一句话，内容照常用、照常朗读。
 
-**要求返回 JSON 的任务**：会把报错给用户看的，确认是被截断（`isTruncatedCompletionAtOutputLimit(data)`）导致解析失败时，整句换成 `outputLimitIncompleteMessage()`：「达到输出上限（max_tokens），回复被截断，内容不完整。」加去处，不说「请重试」（原样重试没用）；不是截断导致的，原报错一字不变。目前是群聊导演模式的「AI 输出格式无法解析，请重试」和群话题盒的「总结格式无法解析」（话题盒的上限写死，用 `(true)` 版）。只进日志的，报错后面接 `describeOutputLimit(data)`：结束原因是上限就补「（达到输出上限（max_tokens），回复被截断）」，否则是空串。接了记忆宫殿的人格审视、群记忆提取、记忆迁移，以及云端门牌整理（Worker 日志）。记忆提取、事件压缩、外部记忆清洗在解析之前就先认了上限、给了专门的报错；记忆消化解析失败时按「没有变化」静默收场，本机门牌整理的报错处拿不到响应，这几处没接。
+**要求返回 JSON 的任务**：会把报错给用户看的，确认是被截断（`isTruncatedCompletionAtOutputLimit(data)`）导致解析失败时，整句换成 `outputLimitIncompleteMessage()`：「达到输出上限（max_tokens），回复被截断，内容不完整。」加去处，不说「请重试」（原样重试没用）；不是截断导致的，原报错一字不变。目前是群聊导演模式和群话题盒的「模型返回的内容格式有误」（话题盒的上限写死，用 `(true)` 版）。只进日志的，报错后面接 `describeOutputLimit(data)`：结束原因是上限就补「（达到输出上限（max_tokens），回复被截断）」，否则是空串。接了记忆宫殿的人格审视、群记忆提取、记忆迁移，以及云端门牌整理（Worker 日志）。记忆提取、事件压缩、外部记忆清洗在解析之前就先认了上限、给了专门的报错；记忆消化解析失败时按「没有变化」静默收场，本机门牌整理的报错处拿不到响应，这几处没接。
 
 **调用记录**：被截断但有正文的请求仍记成功，带 `outputTruncated: true`，列表上多一行「达到输出上限（max_tokens），回复被截断」。整包和流式两条读法都认，两笔记录合并时结论一致。

@@ -8,7 +8,7 @@
 
 import { throwIfAborted } from '../abortSignal';
 import { dismissGeneration, type GenerationTurn } from '../generationRuns';
-import { createOutputLimitError, OUTPUT_LIMIT_FIXED_MARKER, OUTPUT_LIMIT_MARKER } from '../outputLimit';
+import { createOutputLimitError, isFixedOutputLimitText, OUTPUT_LIMIT_MARKER } from '../outputLimit';
 import {
   acceptsCloudGenResult, askCloudGenSlot, cancelCloudGenJob, getCloudGenJobById, markCloudGenJobAwaited, subscribeCloudGenJobs, updateCloudGenJob,
   type CloudGenSlotQuery,
@@ -48,7 +48,7 @@ export const waitForCloudGenJob = (
 export const cloudGenFailure = ({ error }: CloudGenJobRecord): Error => {
   const message = error?.message || '云端生成失败';
   return message.includes(OUTPUT_LIMIT_MARKER)
-    ? createOutputLimitError({ message, fixed: message.includes(OUTPUT_LIMIT_FIXED_MARKER) })
+    ? createOutputLimitError({ message, fixed: isFixedOutputLimitText(message) })
     : new Error(message);
 };
 

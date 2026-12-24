@@ -145,7 +145,7 @@ sullyos.devDebug.log.v1.<branch>        ← 分类捕获日志（各类混存，
 
 面板里的「假模型」区用来把全局主对话 API 一键换成 `worker/fake-llm` 假模型，测完一键换回。场景清单、各链路读哪个 API 槽位、怎么起假模型，见 [`fake-llm.md`](./fake-llm.md)。
 
-- 填地址 → 「获取场景」（请求 `<地址>/models`）→ 选场景 →「换成 fake/…」；测完点「换回 <原来的域名>」。
+- 填地址 → 「获取场景」（请求 `<地址>/models`）→ 选场景 →「切换为 fake/…」；测完点「恢复为 <原来的域名>」。
 - 换过去和换回来都走设置页保存 API 的同一出口：`updateApiConfig` 写本机，再 `syncAmsgLlmCredentials` 强制覆盖云端凭据，云端的 Worker 跟着换。不要在这里直接写 `os_api_config`，那样云端拿到的还是真 API（`utils/fakeLlmSwitch.test.ts` 有一条检查）。
 - 换之前把整套连接字段（地址、Key、模型、接口类型、流式、温度、输出上限、预设引用）备份到 `sullyos_dev_fake_llm_v1`。已经在假模型上换场景时不覆盖备份；换回来写完才删。这个键全局共用、不按分支隔离：全局 API 不分分支，备份分了分支的话，构建一换分支就找不回原来的 Key。它不进备份导出。
 - 「恢复为」之前绝不能丢真 Key：`utils/fakeLlmSwitch.test.ts` 钉住「换过去再换回来，配置和原来一模一样」「连换几个场景备份不变」「备份写不进去就不换」。

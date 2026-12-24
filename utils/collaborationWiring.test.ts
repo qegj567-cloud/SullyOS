@@ -308,7 +308,7 @@ describe('collaboration sidecar wiring', () => {
     expect(prompts).toContain('if (char.chatCollaborationEnabled)');
     expect(prompts).toContain('不要在这里假装制作');
     expect(windowSourceForDailyMode()).toContain('日常聊天感知');
-    expect(windowSourceForDailyMode()).toContain('不会向普通聊天注入制作规则，普通聊天中也无法进行制作');
+    expect(windowSourceForDailyMode()).toContain('不会向普通聊天注入制作规则，普通聊天中也无法处理协同任务');
   });
 
   it('uses the same iOS safe-top contract as ChatApp for every collaboration header', () => {

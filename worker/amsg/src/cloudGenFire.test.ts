@@ -132,7 +132,7 @@ describe('代跑任务带图片', () => {
     expect(String(error)).toMatch(/图片在云端缺 1 段/);
     const emitResult = await settle(made, error);
     expect(emitResult).toHaveBeenCalledWith(expect.objectContaining({
-      ok: false, error: { code: 'input-missing', message: '本轮所带图片已超过云端保留期并被清理，请重试' },
+      ok: false, error: { code: 'input-missing', message: '本轮所带图片在云端已不存在，请重试' },
     }));
     expect(made.writeState).toHaveBeenCalledWith(CLOUD_GEN_NAMESPACE, [{ key: cloudGenJobKey(JOB_ID), value: null }]);
   });

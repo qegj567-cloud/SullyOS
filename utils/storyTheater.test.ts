@@ -54,13 +54,13 @@ describe('剧情接口报错诊断', () => {
         expect(isStoryUserLastCompatibilityError('API Error 400: context_length_exceeded')).toBe(false);
     });
 
-    it('空正文会暴露 finish_reason，而不是统一叫用户盲目重试', () => {
+    it('空正文按原因分别说明，不把 finish_reason 字段给用户看', () => {
         expect(describeEmptyStoryCompletion({ choices: [{ finish_reason: 'length', message: { content: '' } }] }))
             .toContain('已用完输出额度');
         expect(describeEmptyStoryCompletion({ choices: [{ finish_reason: 'content_filter', message: { content: '' } }] }))
             .toContain('内容过滤');
         expect(describeEmptyStoryCompletion({ choices: [{ finish_reason: 'stop', message: { content: '' } }] }))
-            .toContain('finish_reason=stop');
+            .toBe('未生成正文：接口返回了空内容，请重试');
     });
 });
 

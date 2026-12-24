@@ -2702,7 +2702,7 @@ export default function MemoryPalaceApp() {
             if (result.error === 'lock') throw new Error('该角色有其他记忆任务正在运行。请稍后再试。');
             if (result.error === 'no_memories') throw new Error('未整理出可导入的记忆。请检查原文内容。');
             const failedBatch = result.batches.find(batch => !batch.ok);
-            if (failedBatch) throw new Error(`第 ${failedBatch.index} / ${failedBatch.total} 批清洗失败，本次未写入任何记忆。原因：${failureText(failedBatch.cause)}`);
+            if (failedBatch) throw new Error(`第 ${failedBatch.index} / ${failedBatch.total} 批清洗失败，本次未写入任何记忆。原因：${failureText(failedBatch.cause)}`, { cause: failedBatch.cause });
             if (result.error) throw result.cause ?? new Error(result.error);
             // 向量已经入库，这时才点停止也要把同一批写进档案，否则宫殿里有、神经链接里没有。
             // 与全自动总结水位线共用同一个桥接器：把本次真正写入向量库的同一批节点按日期合并进角色 memories。

@@ -489,7 +489,7 @@ export const handleInstantErrorPushMessage = async (data: unknown): Promise<void
  */
 export const describeMultipartFailure = (reason: unknown): string => {
   if (reason === MULTIPART_FAILURE_REASON.TTL_EXPIRED) {
-    return '有一条消息未接收完整（分片未在时限内到齐），请重新打开后重试';
+    return '有一条消息未接收完整（分片未在时限内到齐），可重新打开应用查看';
   }
   if (reason === MULTIPART_FAILURE_REASON.STORAGE_FAILED) {
     return '有一条消息未接收完整：本机存储无法写入，请清理空间后重试';

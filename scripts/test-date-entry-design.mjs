@@ -86,7 +86,7 @@ try {
     await page.screenshot({ path: join(output, '390-writing-settings.png'), fullPage: true });
     await page.getByText('我的预设 · 保存与管理', { exact: true }).click();
     await page.getByRole('button', { name: '自定义补充预设', exact: true }).click();
-    assert.match(await page.getByRole('listbox', { name: '自定义补充预设列表' }).textContent(), /还没有预设/);
+    assert.match(await page.getByRole('listbox', { name: '自定义补充预设列表' }).textContent(), /暂无预设/);
     await page.getByRole('button', { name: '自定义补充预设', exact: true }).press('Escape');
     await page.getByLabel('补充预设名称').fill('雨夜书房');
     await page.getByRole('button', { name: '存为新预设', exact: true }).click();

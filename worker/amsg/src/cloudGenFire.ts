@@ -121,7 +121,7 @@ export const cloudGenHandler: FireKindHandler = {
     const filled = await fillChatBlobs(ctx.readState, job.messages)
       .catch((error) => failOnImages('云端无法读取本轮所带图片，请重试', `的图片读取失败：${String(error)}`));
     if (filled.missing > 0) {
-      return failOnImages('本轮所带图片已超过云端保留期并被清理，请重试', `的图片在云端缺 ${filled.missing} 段`);
+      return failOnImages('本轮所带图片在云端已不存在，请重试', `的图片在云端缺 ${filled.missing} 段`);
     }
 
     return {
