@@ -73,8 +73,10 @@ function getRerankConfig(): { baseUrl: string; apiKey: string; model: string; to
     } catch { return undefined; }
 }
 import { buildExtractionRequest, extractMemoriesFromBuffer, splitExtractionMessages } from './extraction';
-import { cancelCloudGenJob, dismissCloudGenJob, getCloudGenJob, releaseCloudGenSlot } from '../cloudGen/registry';
+import { askCloudGenSlot, dismissCloudGenJob, getCloudGenJob } from '../cloudGen/registry';
 import { readCloudGenPending } from '../cloudGen/pending';
+import { CLOUD_WAIT_LABEL, MemoryWorkBusyError } from './cloudWork';
+import type { CloudExtraction } from './extractionCloud';
 import type { RelatedMemoryRef, PinnedMemoryRef } from './extraction';
 import { fetchRelatedMemoriesForExtraction, sampleSnippetsFromMessages, splitMessagesToSpikes } from './relatedMemories';
 import { getReceiptIdsInRange } from './recallReceipts';
@@ -1796,7 +1798,7 @@ export function clearExtractionBackoff(charId: string): void {
 
 function isExtractionBackedOff(charId: string): boolean {
     const job = getCloudGenJob(charId, 'memory-extract');
-    const cloudFailedAt = job?.status === 'failed' ? job.settledAt ?? 0 : 0;
+    const cloudFailedAt = job?.status === 'failed' && !job.seen ? job.settledAt ?? 0 : 0; // seen：之后已经提取成功过
     return Date.now() - Math.max(extractionFailedAt.get(charId) ?? 0, cloudFailedAt) < EXTRACTION_RETRY_BACKOFF_MS;
 }
 
@@ -2337,23 +2339,30 @@ export interface ProcessNewMessagesOptions {
 }
 
 /**
- * 开始提取之前，先了结这个角色在云端的那一份。返回 false = 这一轮不用往下走。
- * 在占锁之前调：入库那一步要占同一把锁。
+ * 自动提取开始之前，先了结这个角色在云端的那一份：已经回来的入库；还在跑（含问不到）、没入成库的让路，返回 false。
+ * 已经付过钱的结果不用等失败后的间隔；间隔里不去问，刚问出失败的这一轮就算进间隔。
  */
-async function clearCloudExtraction(charId: string, automatic: boolean): Promise<boolean> {
-    // 已经回来、还没入库的：先入库，不重付一次提取的钱。没处理成（向量接口不通等）时日常路径等下一轮，手动的照跑。
-    if (readCloudGenPending('memory-extract', charId)) {
+async function clearCloudExtraction(charId: string): Promise<boolean> {
+    const settle = async () => {
+        if (!readCloudGenPending('memory-extract', charId)) return true;
         const { settlePendingExtraction } = await import('./extractionCloud');
-        if (!await settlePendingExtraction(charId) && automatic) return false;
-    }
-    if (automatic) {
-        // 点名时刚落地的，正在后台入库
-        return await releaseCloudGenSlot(charId, 'memory-extract') && !readCloudGenPending('memory-extract', charId);
-    }
-    // 手动操作不等云端那份；晚到的结果由已落地底账挡掉。撤云端那一头要发请求，不等。
-    const job = getCloudGenJob(charId, 'memory-extract');
-    if (job?.status === 'running') void cancelCloudGenJob(job.jobId);
-    return true;
+        return (await settlePendingExtraction(charId)).done;
+    };
+    if (!await settle() || isExtractionBackedOff(charId)) return false;
+    if ((await askCloudGenSlot({ purpose: 'memory-extract', charId }))?.status === 'running') return false;
+    return await settle() && !isExtractionBackedOff(charId);
+}
+
+/** 手动提取先收下的云端那份，算进这次的结果。 */
+function withCloudExtraction(result: PipelineResult | null, taken: CloudExtraction | undefined): PipelineResult | null {
+    if (!taken || !result || result.skipReason === 'lock') return result;
+    const { skipReason: _nothingLeft, ...rest } = result; // 剩下的不够再提取一次，不等于这次没有整理
+    return {
+        ...rest,
+        stored: taken.stored + result.stored,
+        processedMessages: taken.processedMessages + (result.processedMessages ?? 0),
+        memories: [...taken.memories, ...result.memories],
+    };
 }
 
 export async function processNewMessages(
@@ -2380,7 +2389,7 @@ export async function processNewMessages(
     // 只有日常自动触发的提取能交云端；手动的（带停止信号的也是）靠同步返回值判断结果，一律在本机跑。
     const automatic = !force && !options.drainBuffer && !options.manualMaintenanceStep && !signal;
     // 上次没做完的云端整理先接着做：要占同一把锁，排在提取前面，不会让这一轮提取白白跳过。
-    if (automatic && readCloudGenPending('memory-compress', charId)) {
+    if (automatic && (readCloudGenPending('memory-compress', charId) || readCloudGenPending('memory-compress-queue', charId))) {
         const { resumeCloudCompression } = await import('./compressionCloud');
         await resumeCloudCompression(charId).catch(error => console.warn('🗜️ [Pipeline] 云端压缩的收尾没做完', error));
     }
@@ -2388,19 +2397,49 @@ export async function processNewMessages(
         const { settleCloudDigestion } = await import('./digestionCloud');
         await settleCloudDigestion(charId).catch(error => console.warn('🧠 [Pipeline] 云端消化的收尾没做完', error));
     }
-    if (automatic && readCloudGenPending('memory-plate', charId)) {
+    if (automatic && readCloudGenPending('memory-plate-queue', charId)) {
         const { drainPlateQueue } = await import('./roomPlates');
         await drainPlateQueue(charId).catch(error => console.warn('🚪 [Pipeline] 排队的门牌整理没做完', error));
     }
-    if (!await clearCloudExtraction(charId, automatic) || processingLocks.has(charId)) {
-        console.log(`🏰 [Pipeline] 跳过：角色 ${charId} 的云端提取还没收尾`);
-        return makeSkipResult('lock');
+    // 云端那份提取也排在占锁之前了结：入库要占同一把锁。
+    let taken: CloudExtraction | undefined;
+    if (automatic) {
+        if (!await clearCloudExtraction(charId)) return makeSkipResult('lock');
+    } else if (readCloudGenPending('memory-extract', charId) || getCloudGenJob(charId, 'memory-extract')) {
+        try {
+            const { takeCloudExtraction } = await import('./extractionCloud');
+            taken = await takeCloudExtraction(charId, { signal, onWait: () => onProgress?.(CLOUD_WAIT_LABEL) });
+        } catch (error) {
+            throwIfAborted(signal);
+            if (error instanceof MemoryWorkBusyError) return makeSkipResult('lock');
+            return reportPipelineFailure(charId, error, options);
+        }
     }
-    // 排在了结云端那一份之后：已经付过钱的结果不用等间隔，刚判定失败的那份也在这一轮就算进来。
-    if (automatic && isExtractionBackedOff(charId)) return makeSkipResult('lock');
+    if (processingLocks.has(charId)) return makeSkipResult('lock');
     throwIfAborted(signal);
     processingLocks.add(charId);
+    try {
+        return withCloudExtraction(await processBuffer(charId, charName, embeddingConfig, llmConfig, userName, force, onProgress, options, automatic), taken);
+    } finally {
+        processingLocks.delete(charId);
+    }
+}
 
+/** 整轮出错：有人接着就把原始错误交给它在原处说明，没有就进「查看报错」。 */
+function reportPipelineFailure(charId: string, error: unknown, { onError }: ProcessNewMessagesOptions): null {
+    if (onError) {
+        logShownInPlace(`❌ [Pipeline] processNewMessages 失败 (charId=${charId})`, error);
+        onError(error);
+    } else console.error(`❌ [Pipeline] processNewMessages 失败 (charId=${charId}):`, error);
+    return null;
+}
+
+/** processNewMessages 占住锁之后的部分：取缓冲区 → 提取 → 入库 → 推进水位。 */
+async function processBuffer(
+    charId: string, charName: string, embeddingConfig: EmbeddingConfig, llmConfig: LightLLMConfig, userName: string, force: boolean,
+    onProgress: ((stage: string) => void) | undefined, options: ProcessNewMessagesOptions, automatic: boolean,
+): Promise<PipelineResult | null> {
+    const { signal } = options;
     try {
         // 1. 加载全部消息（含已处理的），计算热区和缓冲区
         //    过滤：保留任何有语义的消息类型（文字、带转写的语音、卡片、系统事件等），
@@ -2563,13 +2602,7 @@ export async function processNewMessages(
 
     } catch (err: any) {
         throwIfAborted(signal);
-        if (options.onError) {
-            logShownInPlace(`❌ [Pipeline] processNewMessages 失败 (charId=${charId})`, err);
-            options.onError(err);
-        } else console.error(`❌ [Pipeline] processNewMessages 失败 (charId=${charId}):`, err);
-        return null;
-    } finally {
-        processingLocks.delete(charId);
+        return reportPipelineFailure(charId, err, options);
     }
 }
 

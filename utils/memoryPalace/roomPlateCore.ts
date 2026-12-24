@@ -1,16 +1,11 @@
 /**
  * roomPlateCore — 门牌整理的提示词、解析与合并（环境无关叶子模块）
  *
- * 门牌整理这件事有两个地方要做：浏览器里（没配主动消息 2.0 的用户照旧本地跑）和
- * 用户自己的 CF Worker 里（页面关着也能跑完）。两边必须是同一份提示词、同一套解析、
- * 同一份合并语义——各写一份的话，同一批材料在两条路上会整理出不一样的门牌，而这种
- * 漂移在界面上完全看不出来。所以「怎么问、怎么读、怎么并」全住在这里。
+ * 门牌整理的请求有时在本机发，有时交给用户自己的 CF Worker 代跑。两条路必须是同一份提示词、
+ * 同一套解析、同一份合并语义——各写一份的话，同一批材料在两条路上会整理出不一样的门牌，而这种
+ * 漂移在界面上完全看不出来。所以「怎么问、怎么读、怎么并」全住在这里。这里**不发请求**。
  *
- * 这里**不发请求**：浏览器侧继续走 safeFetchJson（那份带着「设置 → API 调用记录」的
- * 埋点），worker 侧的请求由上游 amsg-server 按任务里的凭据引用去发。叶子只负责把
- * 提示词拼出来、把回复读回来。
- *
- * 往这里加代码前先确认：不 import 任何带浏览器依赖的模块（db / safeApi / context 等）。
+ * 旧格式的整理任务（worker/amsg/src/plateFire.ts）还在 Worker 里拼提示词、解析回复，所以往这里加代码前先确认：不 import 任何带浏览器依赖的模块（db / safeApi / context 等）。
  * `pnpm build:workers` 会把这份打进 amsg worker bundle，带进浏览器依赖会在构建期直接暴露。
  * 现在只依赖 ./types（纯常量与类型）和 ./jsonUtils（纯解析），两者都是零 import。
  */
@@ -31,11 +26,7 @@ import { safeParseJsonArray } from './jsonUtils';
 export const PLATE_LLM_TEMPERATURE = 0.3;
 /** 四块门牌全量输出一次要不少字，给足 */
 export const PLATE_LLM_MAX_TOKENS = 8000;
-/**
- * 单次整理的硬超时。两条路都用这一个值：浏览器侧交给 safeFetchJson，worker 侧作为这次
- * fire 的 `totalTimeoutMs` 交给上游（见 worker/amsg/src/plateFire.ts 的 beforeFire）。
- * 不显式交上去的话云端会落到库自己的默认值（四分钟），改这个常量对云端毫无影响。
- */
+/** 本机单次整理的硬超时。云端代跑按代跑统一的总时限（amsgCloudGenJob 的 CLOUD_GEN_TOTAL_TIMEOUT_MS）。 */
 export const PLATE_LLM_TIMEOUT_MS = 120_000;
 
 // ─── 基础工具 ─────────────────────────────────────────
@@ -225,8 +216,8 @@ export function remapBasedOnLabels(
  * 只换文本，别的都不动：条目照常参与这一轮的保留/淘汰、tag 照常更新，只是「它现在写着
  * 什么」由本地那份说了算。判据是条目的 updatedAt 晚于快照时刻。
  *
- * @param snapshotAt 快照是什么时候读的（epoch 毫秒）。`0` = 无从查起（结果迟到太久、
- *   在飞记号已经不在了），那时按「谁都可能被改过」保守处理：凡是有过改动痕迹的条目
+ * @param snapshotAt 快照是什么时候读的（epoch 毫秒）。`0` = 无从查起（旧 Worker 送回的
+ *   旧格式结果不带它），那时按「谁都可能被改过」保守处理：凡是有过改动痕迹的条目
  *   一律留本地文本，只有从没被改过的才让结果改写。
  */
 function keepLocalEditsOverStaleRewrites(
@@ -445,3 +436,9 @@ export function parsePlateLlmReply(reply: string): PlateLLMItem[] {
     return safeParseJsonArray(reply || '')
         .filter(item => item && typeof item.text === 'string' && isPlateRoom(item.room)) as PlateLLMItem[];
 }
+
+/** 一次整理要发给模型的两条消息。本机直接发出；交给云端代跑时原样交出去。 */
+export const buildPlateMessages = (args: Parameters<typeof buildPlateConsolidationPrompt>[0]): Array<{ role: 'system' | 'user'; content: string }> => [
+    { role: 'system', content: buildPlateConsolidationPrompt(args) },
+    { role: 'user', content: PLATE_USER_TURN },
+];

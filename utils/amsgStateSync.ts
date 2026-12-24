@@ -39,7 +39,6 @@ import { AmsgChatPresence, CHAT_PRESENCE_HEARTBEAT_MS } from './amsgChatPresence
 import {
   buildCharChatCredRow,
   buildCharEmotionCredRow,
-  buildCharMemoryCredRow,
   knownCredIds,
   parseCharCredId,
   pickChangedCredRows,
@@ -696,11 +695,10 @@ export const buildCredentialRowsToResync = async (
   characters?: CharacterProfile[],
 ): Promise<LlmCredentialRow[]> => {
   const resolvedMain = resolveGlobalMainApi(apiConfig);
-  const lightLLM = readStoredMemoryLightLlm();
   const wanted = knownCredIds()
     .map(parseCharCredId)
-    .filter((parsed): parsed is { charId: string; purpose: 'chat' | 'emotion' | 'memory' } =>
-      !!parsed && (parsed.purpose === 'chat' || parsed.purpose === 'emotion' || parsed.purpose === 'memory'));
+    .filter((parsed): parsed is { charId: string; purpose: 'chat' | 'emotion' } =>
+      !!parsed && (parsed.purpose === 'chat' || parsed.purpose === 'emotion'));
   const all = characters ?? await allSpaceCharacters();
   // 备份恢复 / 换设备时可能没有本地凭据底账，仍需覆盖云端旧副 API。
   for (const char of all) {
@@ -715,9 +713,7 @@ export const buildCredentialRowsToResync = async (
     if (!char) continue;
     const row = purpose === 'chat'
       ? buildCharChatCredRow(char, char.activeMsg2Config, resolvedMain)
-      : purpose === 'emotion'
-      ? buildCharEmotionCredRow(charId, resolvedMain.emotionApi, resolvedMain)
-      : buildCharMemoryCredRow(charId, lightLLM, resolvedMain);
+      : buildCharEmotionCredRow(charId, resolvedMain.emotionApi, resolvedMain);
     if (!row) continue;
     // 后台补传只跳过、不弹卡：用户没在发东西，等他发起请求时再问，同意后会触发一次补传。
     // 逐行看而不是整批看：一家没同意，不能让其余服务商的新凭据也传不上去。

@@ -10,6 +10,9 @@ import { EventBoxDB } from '../../utils/memoryPalace/db';
 import { hasRunnableMemoryPalaceLlm, resolveMemoryPalaceLlm } from '../../utils/memoryPalace/pipeline';
 import { EVENT_BOX_COMPRESSION_THRESHOLD } from '../../utils/memoryPalace/types';
 import { maybeCompressEventBoxes } from '../../utils/memoryPalace/eventBoxCompression';
+import { CLOUD_WAIT_LABEL } from '../../utils/memoryPalace/cloudWork';
+import { takeCloudCompression } from '../../utils/memoryPalace/compressionCloud';
+import { waitForCloudPlates } from '../../utils/memoryPalace/roomPlateCloud';
 import { consolidateAllPlates } from '../../utils/memoryPalace/roomPlates';
 
 const labels = ['提取记忆', '压缩事件盒', '整理门牌', '本轮完成'];
@@ -39,6 +42,8 @@ export default function MemoryMaintenancePanel({ config, update, char, userName,
         await generation.run(`正在${labels[step]}`, async gen => {
             const llm = { ...resolvedLlm, deferPlateMaintenance: true, signal: gen.signal };
             const emb = config.embedding;
+            // 自动整理交出去的那一份还在云端跑时先等它
+            const waiting = { signal: gen.signal, onWait: () => gen.progress(CLOUD_WAIT_LABEL) };
             if (step === 0) {
                 let thrown: unknown;
                 const result = await processNewMessagesWithAutoArchive([], char.id, char.name, emb, llm, userName, false, stage => gen.progress(stage), { manualMaintenanceStep: true, requireAllBatches: true, signal: gen.signal, onError: error => { thrown = error; } });
@@ -52,12 +57,16 @@ export default function MemoryMaintenancePanel({ config, update, char, userName,
                 const eligible = boxes.filter(box => box.liveMemoryIds.length >= EVENT_BOX_COMPRESSION_THRESHOLD);
                 if (!eligible.length) done(2, '暂无待压缩的事件盒。下一步整理门牌。');
                 else {
-                    const result = await maybeCompressEventBoxes([eligible[0].id], llm, emb, char.name, userName);
+                    const byCloud = await takeCloudCompression(eligible[0], waiting);
+                    gen.progress(`正在${labels[step]}`);
+                    const result: { compressed: number; error?: unknown } = byCloud ? { compressed: 1 } : await maybeCompressEventBoxes([eligible[0].id], llm, emb, char.name, userName);
                     if (!result.compressed) throw result.error ?? new Error('该事件盒未完成压缩。原内容已保留，请稍后重试。');
                     const remaining = (await EventBoxDB.getByCharId(char.id)).filter(box => box.liveMemoryIds.length >= EVENT_BOX_COMPRESSION_THRESHOLD).length;
                     done(remaining ? 1 : 2, '已压缩 1 个事件盒。' + (remaining ? '还有 ' + remaining + ' 个，点击下一步继续压缩。' : '下一步整理门牌。'));
                 }
             } else if (step === 2) {
+                await waitForCloudPlates(char.id, waiting);
+                gen.progress(`正在${labels[step]}`);
                 const result = await consolidateAllPlates(char.id, char.name, userName, llm);
                 done(3, '本轮完成，更新了 ' + result.updated.length + ' 块门牌。');
             }

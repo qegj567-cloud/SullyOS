@@ -18,6 +18,7 @@ import ApiSlotEditor from '../components/settings/ApiSlotEditor';
 import { normalizeApiBaseUrl, normalizeApiCredential, normalizeApiModel } from '../utils/apiConfigNormalize';
 import { isBlankApiSlot } from '../utils/apiSlots';
 import { hasRunnableMemoryPalaceLlm, resolveMemoryPalaceLlm } from '../utils/memoryPalace/pipeline';
+import { CLOUD_WAIT_LABEL } from '../utils/memoryPalace/cloudWork';
 import { useFirstUseGuideStep, GUIDE_SULLY_ID } from '../utils/firstUseGuide';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import { useOS } from '../context/OSContext';
@@ -1480,6 +1481,7 @@ export default function MemoryPalaceApp() {
         await runGeneration(memoryRunKey.eventBox(box.id), '正在重新整合回忆', async gen => {
             const result = await regenerateEventBoxSummary(
                 box.id, { ...lightApi, signal: gen.signal }, embedding, char.name, userProfile?.name, remoteVectorConfig,
+                stage => gen.progress(stage),
             );
             addToast(`已重新整合并归档 ${result.sourceCount} 条原始记忆，语义向量已更新`, 'success');
         });
@@ -2051,7 +2053,7 @@ export default function MemoryPalaceApp() {
             const { syncHistoryToMemory } = await import('../utils/memoryPalace/historySync');
             const { status, processed, cause } = await syncHistoryToMemory({
                 charId, charName, embedding, llm, userName: userProfile.name, signal: gen.signal,
-                onRound: (round, remaining) => gen.progress(`正在同步第 ${round} 轮，剩余 ${remaining} 条`),
+                onRound: (round, remaining, waiting) => gen.progress(waiting ? CLOUD_WAIT_LABEL : `正在同步第 ${round} 轮，剩余 ${remaining} 条`),
             });
             const kept = processed ? `已同步 ${processed} 条消息` : '';
             if (status === 'done') addToast(`历史消息同步完成，处理了 ${processed} 条消息`, 'success');

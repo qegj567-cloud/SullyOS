@@ -39,8 +39,6 @@ export interface CharCloudPurgePlan {
   clientState: boolean;
   /** 要删掉的凭据用途。 */
   credPurposes: readonly LlmCredentialPurpose[];
-  /** 撤掉还在飞的记忆宫殿门牌整理（任务行 + 它那份一次性输入）。 */
-  inFlightPlateJob: boolean;
   /** 撤掉还在飞的云端生成（各功能都算），本机登记表里的记录一并删掉。 */
   inFlightCloudGen?: boolean;
 }
@@ -49,7 +47,6 @@ export interface CharCloudPurgePlan {
 export const FULL_CHAR_PURGE: CharCloudPurgePlan = {
   clientState: true,
   credPurposes: ALL_CREDENTIAL_PURPOSES,
-  inFlightPlateJob: true,
   inFlightCloudGen: true,
 };
 
@@ -67,7 +64,6 @@ export const FULL_CHAR_PURGE: CharCloudPurgePlan = {
 export const disableScheduleCharPurge = (instantChatStillLive: boolean): CharCloudPurgePlan => ({
   clientState: !instantChatStillLive,
   credPurposes: instantChatStillLive ? ['chat'] : ['chat', 'instant', 'emotion'],
-  inFlightPlateJob: false,
 });
 
 export type CharCloudStateCleanup =
@@ -168,11 +164,8 @@ export const purgeCloudCharById = async (
     }
   }
 
-  // 后台任务的一次性输入不住在角色命名空间里（它按 job 编号存在共用的 amsg:job 下，
-  // 见 amsgTaskKinds），所以下面那趟清不到它。里面装的是这个角色的门牌全文、蒸馏材料
-  // 和身份上下文——正是删除确认框承诺会清掉的那类东西，不能让它躺满 3 天等 TTL。
-  if (plan.inFlightPlateJob) await purgeInFlightPlateJob(charId);
-  // 云端生成的输入同样不在角色命名空间里（在 amsg:cloud-gen 下），装的是整份上下文。
+  // 云端生成的一次性输入不住在角色命名空间里（在共用的 amsg:cloud-gen 下），下面那趟清不到它。里面装的是
+  // 整份上下文，正是删除确认框承诺会清掉的那类东西，不能让它躺着等 TTL。
   if (plan.inFlightCloudGen) {
     try {
       await (await import('./cloudGen/registry')).purgeCloudGenJobsForChar(charId);
@@ -196,16 +189,5 @@ export const purgeCloudCharById = async (
     return { status: 'cleared', keys };
   } catch (error) {
     return { status: 'failed', error };
-  }
-};
-
-/** 撤掉这个角色还在云端跑的门牌整理（细节见 cancelPlateJob）。角色都没了，「落过地的」那本底账一起清掉。 */
-export const purgeInFlightPlateJob = async (charId: string): Promise<void> => {
-  try {
-    const { cancelPlateJob, clearPlateJobDone } = await import('./memoryPalace/roomPlateCloud');
-    await cancelPlateJob(charId);
-    clearPlateJobDone(charId);
-  } catch (error) {
-    console.warn('[Amsg2CharCleanup] 删角色时清在飞的门牌整理失败（等 TTL 兜底）', error);
   }
 };

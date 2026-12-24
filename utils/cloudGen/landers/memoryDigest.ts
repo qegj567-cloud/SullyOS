@@ -3,18 +3,18 @@
  * （memoryPalace/digestionCloud.ts）。
  */
 
-import { flushLocalDocuments } from '../../localDocuments';
-import { settleCloudDigestion, stashDigestionResult } from '../../memoryPalace/digestionCloud';
+import { holdMemoryResult } from '../../memoryPalace/cloudWork';
+import { settleCloudDigestion, type DigestionCloudContext, type PendingDigestion } from '../../memoryPalace/digestionCloud';
 import { readFinishReason } from '../../outputLimit';
 import type { CloudGenLander } from '../types';
 
 export const lander: CloudGenLander = {
   async land(response, record) {
-    if (!record) return 'discarded';
     const content = response.choices?.[0]?.message?.content;
     if (!content?.trim()) return { failed: { code: 'invalid-output', message: 'API返回了空响应' } };
-    stashDigestionResult(content, readFinishReason(response), record);
-    await flushLocalDocuments();
+    await holdMemoryResult<PendingDigestion>(record, {
+      content, finishReason: readFinishReason(response), snapshotAt: record.snapshotAt, context: record.context as DigestionCloudContext,
+    });
     void settleCloudDigestion(record.charId)
       .catch((error) => console.warn('🧠 [Digest:云端] 写回没做完，下次日常整理再来', error));
     return 'landed';

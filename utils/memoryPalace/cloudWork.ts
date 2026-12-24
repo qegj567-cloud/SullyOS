@@ -1,31 +1,212 @@
-/** 记忆整理各环节上云共用的两件事：交任务、整体撤回。 */
+/**
+ * 记忆整理四个环节（提取、事件盒压缩、认知消化、门牌整理）上云共用的部分：交任务、把回来的结果存下再处理、
+ * 手动整理等云端那一份、整体撤回。各环节只管自己的业务。
+ *
+ * 提取、压缩、消化的结果先存后处理：处理要等向量请求，收结果的队列里等不起。落地函数把正文放进「待处理」
+ * （cloudGen/pending，按用途和角色各一份）就返回，没处理成的留着，下一次整理开始前先处理它，模型的钱不用再付一次。
+ */
 
-import { clearCloudGenPending, listCloudGenPendingChars } from '../cloudGen/pending';
-import { cancelCloudGenJob, getCloudGenJob, listCloudGenJobs } from '../cloudGen/registry';
-import type { CloudGenPurpose, CloudGenSubmitInput } from '../cloudGen/types';
-import { dropPlateWork } from './roomPlateCloud';
+import { throwIfAborted } from '../abortSignal';
+import { clearCloudGenPending, listCloudGenPendingChars, readCloudGenPending, writeCloudGenPending, type PendingSlot } from '../cloudGen/pending';
+import {
+    askCloudGenSlot, cancelCloudGenJob, closeCloudGenJob, getCloudGenJob, giveUpLostCloudGenJobs,
+    isCloudGenJobClosed, listCloudGenJobs, updateCloudGenJob, type CloudGenSlotQuery,
+} from '../cloudGen/registry';
+import type { CloudGenJobRecord, CloudGenPurpose, CloudGenSubmitInput } from '../cloudGen/types';
+import { flushLocalDocuments } from '../localDocuments';
+import { runExclusive } from '../webLock';
 
-const MEMORY_PURPOSES: readonly CloudGenPurpose[] = ['memory-extract', 'memory-compress', 'memory-digest'];
+const HEADER = '🏰 [记忆:云端]';
+const MEMORY_PURPOSES: readonly CloudGenPurpose[] = ['memory-extract', 'memory-compress', 'memory-digest', 'memory-plate'];
 
-/** 'cloud' 已交出；'busy' 这个角色这一环已有一份在跑；'local' 没交上，照常在本机跑。 */
+// ─── 交任务 ───────────────────────────────────────────
+
+/**
+ * 'cloud' 已交出；'local' 没交上，照常在本机跑；'busy' 这一次先不做：这个角色这一环已有一份在跑（同一件事或别的），
+ * 或者上一份刚刚落地、结果还没处理。
+ */
 export async function submitMemoryRequest(input: CloudGenSubmitInput): Promise<'cloud' | 'busy' | 'local'> {
     try {
         const { trySubmitCloudGeneration } = await import('../cloudGen/submit');
-        return (await trySubmitCloudGeneration(input)).route;
+        const outcome = await trySubmitCloudGeneration(input);
+        return outcome.route === 'landed' || (outcome.route === 'local' && outcome.reason === 'occupied') ? 'busy' : outcome.route;
     } catch (error) {
-        console.warn(`🏰 [MemoryCloud] ${input.purpose} 交云端出错`, error);
+        console.warn(`${HEADER} ${input.purpose} 交云端出错`, error);
         // 交到一半出错时登记可能已经写下：那份按在飞算，本机不再跑第二遍。
-        return getCloudGenJob(input.char.id, input.purpose)?.status === 'running' ? 'cloud' : 'local';
+        const job = getCloudGenJob(input.char.id, input.purpose);
+        if (job?.status !== 'running') return 'local';
+        return job.subject === input.subject ? 'cloud' : 'busy';
     }
 }
 
-/** 关掉这个角色的记忆宫殿、清空宫殿时：没处理完的结果清掉，在飞的撤回。不给 charId 就是全部角色。 */
+// ─── 存下结果，再处理 ─────────────────────────────────
+
+/** 「待处理」里的一份。各环节再加自己的字段。 */
+export interface PendingResult {
+    jobId: string;
+    /** 处理失败过几次 */
+    failures?: number;
+}
+
+/** 有没有等着处理的结果。 */
+export const hasPendingResult = (purpose: CloudGenPurpose, charId: string): boolean => readCloudGenPending(purpose, charId) !== null;
+
+/** done 为 false 是这份还没处理完、留着：有 error 是处理出错，没有就是别的整理正占着。 */
+export type SettleOutcome = { done: true } | { done: false; error?: unknown };
+const DONE: SettleOutcome = { done: true };
+
+/**
+ * 处理连着失败这么多次就放弃这份结果。留着的那份文字不会变，被向量接口按内容拒绝的话重试多少次都一样，
+ * 而它在的时候这个角色的这一环一直让路；放弃之后由下一次整理重新来过。
+ */
+const MAX_FAILURES = 5;
+
+/** 已经处理完的那份（别的标签页做的，本页缓存里还留着）：处理完时登记收成 closed。 */
+const isAlreadySettled = ({ jobId }: PendingResult): boolean => isCloudGenJobClosed(jobId);
+
+/** 放进「待处理」。写不进去、或上一份还没处理完时抛错：结果不销账，下次再落，不能盖掉已经付过费的那份。 */
+export function stashMemoryResult<P extends PendingResult>(purpose: CloudGenPurpose, charId: string, result: Omit<P, 'failures'>): void {
+    const held = readCloudGenPending<PendingResult>(purpose, charId);
+    if (held && held.jobId !== result.jobId && !isAlreadySettled(held)) {
+        throw new Error(`上一份结果（job ${held.jobId}）还没处理完，这一份留到下次`);
+    }
+    writeCloudGenPending(purpose, charId, result);
+}
+
+/** 结果已经在手上：登记先记成落地，接着往下交的才不会把它当成还在跑。分发那边随后会再记一遍同样的结论。 */
+export const markMemoryJobLanded = (jobId: string): void => {
+    updateCloudGenJob(jobId, { status: 'landed', settledAt: Date.now(), error: undefined, seen: undefined });
+};
+
+/** 落地函数用：把结果存稳。之后由调用方不等待地触发处理。 */
+export async function holdMemoryResult<P extends PendingResult>(
+    { purpose, charId, jobId }: CloudGenJobRecord, result: Omit<P, 'jobId' | 'failures'>,
+): Promise<void> {
+    stashMemoryResult(purpose, charId, { ...result, jobId });
+    await flushLocalDocuments();
+    markMemoryJobLanded(jobId);
+}
+
+/** 各环节的整理锁只在本页有效，开着几个标签页时再按角色排队。锁被别的整理占着就先不做。 */
+export const withMemoryWork = (
+    purpose: CloudGenPurpose, charId: string, lock: (charId: string) => (() => void) | null, work: () => Promise<SettleOutcome>,
+): Promise<SettleOutcome> => runExclusive(`sully-${purpose}-cloud:${charId}`, async () => {
+    const unlock = lock(charId);
+    if (!unlock) return { done: false };
+    try { return await work(); } finally { unlock(); }
+});
+
+/** 本页最近处理完的那份的产出，等在原处的手动整理拿它说明结果。作废的、别的标签页处理的没有。 */
+const settledHere = new Map<string, { jobId: string; value: unknown }>();
+const settledKey = (purpose: CloudGenPurpose, charId: string) => `${purpose}:${charId}`;
+
+/**
+ * 处理「待处理」里的那份，在 withMemoryWork 里调。`work` 正常返回就是处理完了，返回值是给用户看的产出，
+ * 判定作废的返回 undefined；抛错的留着重试。后面还有不能重做的步骤时，work 先调 written 销掉这一份再往下走。
+ */
+export async function settleHeldResult<P extends PendingResult>(
+    purpose: CloudGenPurpose, charId: string, work: (pending: P, written: () => void) => Promise<unknown>,
+): Promise<SettleOutcome> {
+    const pending = readCloudGenPending<P>(purpose, charId);
+    if (!pending) return DONE;
+    const { jobId } = pending;
+    const latest = () => {
+        const held = readCloudGenPending<P>(purpose, charId);
+        return held?.jobId === jobId ? held : null; // 已经销掉、处理期间被清空，或换上了下一份
+    };
+    const finish = (): SettleOutcome => {
+        closeCloudGenJob(jobId);
+        if (latest()) clearCloudGenPending(purpose, charId);
+        return DONE;
+    };
+    if (isAlreadySettled(pending)) return finish();
+    try {
+        settledHere.set(settledKey(purpose, charId), { jobId, value: await work(pending, finish) });
+        return finish();
+    } catch (error) {
+        const held = latest();
+        if (!held) {
+            console.warn(`${HEADER} ${purpose} 的后续步骤出错（job ${jobId}）`, error);
+            return DONE;
+        }
+        const failures = (held.failures ?? 0) + 1;
+        if (failures >= MAX_FAILURES) {
+            console.error(`${HEADER} ${purpose} 的结果连续 ${failures} 次没能写入，已放弃（job ${jobId}）`, error);
+            return finish();
+        }
+        writeCloudGenPending(purpose, charId, { ...held, failures });
+        console.warn(`${HEADER} ${purpose} 的结果没能写入，留着下次再处理（job ${jobId}，第 ${failures} 次）`, error);
+        return { done: false, error };
+    }
+}
+
+// ─── 手动整理等云端那一份 ─────────────────────────────
+
+/** 等云端结果时的进度文字。 */
+export const CLOUD_WAIT_LABEL = '正在等待云端整理结果';
+
+/** 云端那份的结果到手了，但别的整理正占着这个角色。 */
+export class MemoryWorkBusyError extends Error {
+    constructor() { super('该角色有其他记忆任务正在运行。请稍后重试。'); }
+}
+
+/**
+ * 手动整理开始之前，先了结云端那一份：已经回来的处理完，在跑的（问不到也算）等到有结论再处理完，不撤掉、
+ * 也不在本机另做一份。返回它的产出；没有、失败、作废都是 undefined，由调用方在本机跑。
+ *
+ * 结果在手上却处理不成（向量接口不通、别的整理占着）时抛出原因：留着的那份下次还能用，在本机重做就是再付一次。
+ * signal 中断时停的就是正在等的那一份，之后再发起就在本机跑，这是一直连不上云端时的出路。
+ * mine：待处理的那份是不是这件事的（事件盒压缩一个角色有好几个盒子）。
+ */
+export async function takeCloudResult<T>(
+    query: CloudGenSlotQuery & { charId: string },
+    settle: () => Promise<SettleOutcome>,
+    { signal, onWait, mine = () => true }: { signal?: AbortSignal; onWait?: () => void; mine?: (held: PendingResult) => boolean } = {},
+): Promise<T | undefined> {
+    const { purpose, charId, subject } = query;
+    const jobIds = new Set<string>();
+    const heldResult = () => {
+        const held = readCloudGenPending<PendingResult>(purpose, charId);
+        return held && mine(held) ? held : null;
+    };
+    for (;;) {
+        throwIfAborted(signal);
+        const held = heldResult();
+        if (held) {
+            jobIds.add(held.jobId);
+            const outcome = await settle();
+            if (!outcome.done) throw outcome.error ?? new MemoryWorkBusyError();
+        }
+        // 事件盒的正文太长时处理完又交了一份精简，所以每处理完一份都再问
+        const previous = await askCloudGenSlot(query, signal);
+        if (!previous) {
+            if (heldResult()) continue; // 问的时候收到精简没成，改用第一次的完整正文
+            break;
+        }
+        jobIds.add(previous.jobId);
+        if (previous.status !== 'running') continue;
+        onWait?.();
+        const { waitForCloudGenJob } = await import('../cloudGen/run');
+        await waitForCloudGenJob(previous.jobId, signal);
+    }
+    const last = settledHere.get(settledKey(purpose, charId));
+    if (last && last.value !== undefined && jobIds.has(last.jobId)) return last.value as T;
+    giveUpLostCloudGenJobs(charId, purpose, subject);
+    return undefined;
+}
+
+// ─── 撤回 ─────────────────────────────────────────────
+
+/** 关掉这个角色的记忆宫殿、清空宫殿时：排队的、没处理完的清掉，在飞的撤回。不给 charId 就是全部角色。 */
 export function dropCloudMemoryWork(charId?: string): void {
-    for (const purpose of MEMORY_PURPOSES) {
-        for (const id of charId ? [charId] : listCloudGenPendingChars(purpose)) clearCloudGenPending(purpose, id);
+    const slots: readonly PendingSlot[] = [...MEMORY_PURPOSES, 'memory-compress-queue', 'memory-plate-queue'];
+    for (const slot of slots) {
+        for (const id of charId ? [charId] : listCloudGenPendingChars(slot)) clearCloudGenPending(slot, id);
     }
     for (const job of listCloudGenJobs()) {
-        if (MEMORY_PURPOSES.includes(job.purpose) && (!charId || job.charId === charId)) void cancelCloudGenJob(job.jobId);
+        if (MEMORY_PURPOSES.includes(job.purpose) && (!charId || job.charId === charId)) {
+            void cancelCloudGenJob(job.jobId); // 还没结论的
+            closeCloudGenJob(job.jobId); // 已经落地、处理到一半的
+        }
     }
-    dropPlateWork(charId);
 }

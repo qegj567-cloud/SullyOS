@@ -39,6 +39,8 @@ import { describeOutputLimit } from '../outputLimit';
 import { isExplicitEmptyArray, safeParseJsonArray } from './jsonUtils';
 import { readCloudGenPending } from '../cloudGen/pending';
 import { getCloudGenJob } from '../cloudGen/registry';
+import { CLOUD_WAIT_LABEL, MemoryWorkBusyError } from './cloudWork';
+import type { CloudDigestion } from './digestionCloud';
 
 /** 从 localStorage 读取远程向量配置（与 pipeline.ts 同一份来源） */
 function getRemoteVectorConfig(): RemoteVectorConfig | undefined {
@@ -93,10 +95,20 @@ const FRESH_CANDIDATE_CAP = 20;
 /** 阁楼每次审视的条数上限：按重要性优先。未入选的困惑仍在阁楼里，等下轮 */
 const ATTIC_CANDIDATE_CAP = 12;
 
+const DIGEST_CHANGES = [
+    'resolved', 'deepened', 'faded', 'fulfilled', 'disappointed', 'internalized', 'synthesizedUser',
+    'selfInsights', 'selfConfused', 'worries', 'aspirations', 'distilled',
+] as const;
+
 /** 这次消化产生了几条变化。0 = 没有可以昭告的 */
-export const countDigestChanges = (r: DigestResult): number =>
-    [r.resolved, r.deepened, r.faded, r.fulfilled, r.disappointed, r.internalized, r.synthesizedUser,
-        r.selfInsights, r.selfConfused, r.worries, r.aspirations, r.distilled].reduce((n, list) => n + list.length, 0);
+export const countDigestChanges = (r: DigestResult): number => DIGEST_CHANGES.reduce((n, key) => n + r[key].length, 0);
+
+/** 手动消化分两段做完时（云端那份 + 本机审剩下的），合成一份给用户看。 */
+const mergeDigestResults = (a: DigestResult, b: DigestResult): DigestResult => ({
+    ...Object.fromEntries(DIGEST_CHANGES.map(key => [key, [...a[key], ...b[key]]])) as unknown as DigestResult,
+    plateUpdated: [...new Set([...a.plateUpdated ?? [], ...b.plateUpdated ?? []])],
+    plateCloudPending: a.plateCloudPending || b.plateCloudPending,
+});
 
 /** 单条消化条目（带内容快照，用于 UI 展示） */
 export interface DigestEntry {
@@ -210,8 +222,10 @@ export function indexDigestMaterial(material: DigestMaterial): DigestIndex {
     };
 }
 
-async function gatherDigestMaterial(charId: string): Promise<DigestMaterial & { recentContext: MemoryNode[] }> {
+/** @param reviewed 云端那次消化刚审过的，不再送审 */
+async function gatherDigestMaterial(charId: string, reviewed: ReadonlySet<string> = new Set()): Promise<DigestMaterial & { recentContext: MemoryNode[] }> {
     const allNodes = await MemoryNodeDB.getByCharId(charId);
+    const unreviewed = allNodes.filter(n => !reviewed.has(n.id));
 
     // 已经被消化过一次的源节点不再进入候选池，否则同一源会被反复
     // synthesize/insight 出近似条目。两代标记并用：
@@ -232,30 +246,30 @@ async function gatherDigestMaterial(charId: string): Promise<DigestMaterial & { 
 
     // 阁楼：未化解的困惑反复参与，直到 resolve/fade。按重要性优先取 cap 条，
     // 防长期用户的困惑积压撑爆 prompt（落选的还在阁楼，等下轮）
-    const atticNodes = allNodes
+    const atticNodes = unreviewed
         .filter(n => n.room === 'attic')
         .sort((a, b) => b.importance - a.importance || b.createdAt - a.createdAt)
         .slice(0, ATTIC_CANDIDATE_CAP);
 
     // 窗台期盼：active 和 anchor 的
     const allAnts = await AnticipationDB.getByCharId(charId);
-    const anticipations = allAnts.filter(a => a.status === 'active' || a.status === 'anchor');
+    const anticipations = allAnts.filter(a => (a.status === 'active' || a.status === 'anchor') && !reviewed.has(a.id));
 
     // 书房：高访问次数的知识（accessCount >= 3 说明被反复提及），且未被内化过
     const studyNodes = capByRecency(
-        allNodes.filter(n => n.room === 'study' && n.accessCount >= 3 && isFreshCandidate(n)),
+        unreviewed.filter(n => n.room === 'study' && n.accessCount >= 3 && isFreshCandidate(n)),
         FRESH_CANDIDATE_CAP,
     );
 
     // 用户房间：未消化过的用户信息，按时近取 cap 条——长期用户的整库积压不进 prompt
     const userRoomNodes = capByRecency(
-        allNodes.filter(n => n.room === 'user_room' && isFreshCandidate(n)),
+        unreviewed.filter(n => n.room === 'user_room' && isFreshCandidate(n)),
         FRESH_CANDIDATE_CAP,
     );
 
     // 自我房间：未反刍过的自我认知，同上
     const selfRoomNodes = capByRecency(
-        allNodes.filter(n => n.room === 'self_room' && isFreshCandidate(n)),
+        unreviewed.filter(n => n.room === 'self_room' && isFreshCandidate(n)),
         FRESH_CANDIDATE_CAP,
     );
 
@@ -270,7 +284,7 @@ async function gatherDigestMaterial(charId: string): Promise<DigestMaterial & { 
     // 窗口左边界 = 上次消化时间（mp_lastDigest_），50 轮消化一次时自然对应
     // "这段时间我们经历了什么"。cap 防爆（首次消化 sinceTs=0 会圈住全部历史）。
     const sinceTs = getLastDigestTs(charId);
-    const recentEpisodes = allNodes
+    const recentEpisodes = unreviewed
         .filter(n => (n.room === 'living_room' || n.room === 'bedroom') && !n.archived && isMemoryAddedAfter(n, sinceTs))
         .sort((a, b) => b.createdAt - a.createdAt)
         .slice(0, REFLECT_EPISODE_CAP)
@@ -997,9 +1011,19 @@ export async function runCognitiveDigestion(
     };
     if (digestionLocks.has(charId)) return alreadyRunning();
     // 云端那一份先了结：写回结果要占同一把锁，所以排在上锁前面。
-    if (readCloudGenPending('memory-digest', charId) || getCloudGenJob(charId, 'memory-digest')?.status === 'running') {
-        const { clearCloudDigestion } = await import('./digestionCloud');
-        if (!await clearCloudDigestion(charId, manualTrigger)) return alreadyRunning();
+    let fromCloud: CloudDigestion | undefined;
+    if (readCloudGenPending('memory-digest', charId) || getCloudGenJob(charId, 'memory-digest')) {
+        const { clearCloudDigestion, takeCloudDigestion } = await import('./digestionCloud');
+        if (!manualTrigger) {
+            if (!await clearCloudDigestion(charId)) return alreadyRunning();
+        } else {
+            try {
+                fromCloud = await takeCloudDigestion(charId, { signal: llmConfig.signal, onWait: () => onProgress?.(CLOUD_WAIT_LABEL) });
+            } catch (error) {
+                if (error instanceof MemoryWorkBusyError) return alreadyRunning();
+                throw error;
+            }
+        }
     }
     const unlock = lockDigestion(charId);
     if (!unlock) return alreadyRunning();
@@ -1016,7 +1040,7 @@ export async function runCognitiveDigestion(
     try {
     // 收集材料
     const snapshotAt = Date.now();
-    const material = await gatherDigestMaterial(charId);
+    const material = await gatherDigestMaterial(charId, fromCloud?.reviewed);
 
     // 如果没有任何待消化的东西（含回看窗口），仍然做一次孤儿节点向量化（历史遗留的 embedded:false 补齐）
     if (material.atticNodes.length === 0 &&
@@ -1025,6 +1049,7 @@ export async function runCognitiveDigestion(
         material.userRoomNodes.length === 0 &&
         material.selfRoomNodes.length === 0 &&
         material.recentEpisodes.length === 0) {
+        if (fromCloud) return fromCloud.result;
         if (embeddingConfig) await vectorizeOrphanedNodes(charId, embeddingConfig);
         const emptyResult: DigestResult = { resolved: [], deepened: [], faded: [], fulfilled: [], disappointed: [], internalized: [], synthesizedUser: [], selfInsights: [], selfConfused: [], worries: [], aspirations: [], distilled: [] };
         // 早退分支不跑门牌整理：回看窗口（客厅+卧室）都空 = 上次消化以来门牌房间
@@ -1057,7 +1082,8 @@ export async function runCognitiveDigestion(
         if (manualTrigger) throw err;
         return null;
     }
-    return await finishDigestion({ charId, charName, userName, trigger, material, executed, llmConfig, embeddingConfig, onProgress, digestedAt: snapshotAt });
+    const result = await finishDigestion({ charId, charName, userName, trigger, material, executed, llmConfig, embeddingConfig, onProgress, digestedAt: snapshotAt });
+    return fromCloud ? mergeDigestResults(fromCloud.result, result) : result;
     } finally {
         unlock();
     }

@@ -1,5 +1,6 @@
 import type { EmbeddingConfig } from './types';
 import { DB } from '../db';
+import { CLOUD_WAIT_LABEL } from './cloudWork';
 import { processNewMessagesWithAutoArchive } from './autoArchive';
 import { getMemoryPalaceHighWaterMark, getMemoryPalaceUnprocessedBufferCount, type LightLLMConfig, type PipelineResult } from './pipeline';
 
@@ -32,7 +33,8 @@ export async function syncHistoryToMemory(
         embedding: EmbeddingConfig;
         llm: LightLLMConfig;
         userName: string;
-        onRound?: (round: number, remaining: number) => void;
+        /** waiting：这一轮正在等云端那份自动提取的结果 */
+        onRound?: (round: number, remaining: number, waiting: boolean) => void;
         signal?: AbortSignal;
     },
 ): Promise<HistorySyncResult> {
@@ -43,13 +45,14 @@ export async function syncHistoryToMemory(
         const remaining = await getMemoryPalaceUnprocessedBufferCount(charId);
         if (remaining < MIN_REMAINING) break;
         if (!(await DB.getCharacter(charId))?.autoArchiveEnabled) return { status: 'stopped', processed };
-        onRound?.(round, remaining);
+        const report = (waiting: boolean) => onRound?.(round, remaining, waiting);
+        report(false);
 
         const before = getMemoryPalaceHighWaterMark(charId);
         let result: PipelineResult | null;
         let thrown: unknown;
         try {
-            result = await processNewMessagesWithAutoArchive([], charId, charName, embedding, llm, userName, true, undefined, { signal, onError: error => { thrown = error; } });
+            result = await processNewMessagesWithAutoArchive([], charId, charName, embedding, llm, userName, true, stage => report(stage === CLOUD_WAIT_LABEL), { signal, onError: error => { thrown = error; } });
         } catch (error) {
             if (signal?.aborted) return { status: 'cancelled', processed };
             throw error;

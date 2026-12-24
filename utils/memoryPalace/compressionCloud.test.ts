@@ -5,22 +5,26 @@ const h = vi.hoisted(() => ({
     submit: vi.fn(),
     cancelTask: vi.fn(async () => ({ alreadyGone: false })),
     getRemoteTaskStatus: vi.fn(async (): Promise<unknown> => ({ state: 'pending' })),
+    drain: vi.fn(async (): Promise<unknown[] | null> => []),
     plate: vi.fn(async () => {}),
 }));
 vi.mock('../cloudGen/submit', () => ({ trySubmitCloudGeneration: h.submit }));
 vi.mock('../activeMsgClient', () => ({
     ActiveMsgClient: { cancelTask: h.cancelTask, clearClientStateValue: async () => {}, getRemoteTaskStatus: h.getRemoteTaskStatus },
 }));
+vi.mock('../amsg2ToolBridge', () => ({ isAmsg2GlobalReady: async () => true }));
+/** 问云端时拉的那一趟账本；默认什么都没有 */
+vi.mock('../activeMsgRuntime', () => ({ drainOutboxAndFlush: h.drain }));
 vi.mock('./roomPlates', () => ({ isPlateRoom: (room: string) => room === 'bedroom', updatePlateFromBoxSummary: h.plate }));
 
 import { readCloudGenPending } from '../cloudGen/pending';
-import { cancelCloudGenJob, getCloudGenJob, isCloudGenJobDone, markCloudGenJobDone, markCloudGenJobFailed, putCloudGenJob, removeCloudGenJob } from '../cloudGen/registry';
+import { cancelCloudGenJob, closeCloudGenJob, CLOUD_GEN_JOBS_KEY, getCloudGenJob, getCloudGenJobById, isCloudGenJobClosed, listCloudGenJobs, markCloudGenJobFailed, putCloudGenJob } from '../cloudGen/registry';
 import { lander } from '../cloudGen/landers/memoryCompress';
 import type { CloudGenSubmitInput } from '../cloudGen/types';
 import { DB } from '../db';
 import * as safeApi from '../safeApi';
-import { dropCloudMemoryWork } from './cloudWork';
-import { resumeCloudCompression, stashCompressionResult, type PendingCompression } from './compressionCloud';
+import { CLOUD_WAIT_LABEL, dropCloudMemoryWork, holdMemoryResult, stashMemoryResult } from './cloudWork';
+import { resumeCloudCompression, takeCloudCompression, type PendingCompression } from './compressionCloud';
 import { EventBoxDB, MemoryNodeDB, MemoryVectorDB } from './db';
 import { manuallyBindMemories, unbindAllLiveMemories } from './eventBox';
 import { maybeCompressEventBoxes, regenerateEventBoxSummary } from './eventBoxCompression';
@@ -61,7 +65,9 @@ const seedBox = async (name: string, { withSummary = false } = {}): Promise<Even
 };
 const auto = (...boxes: EventBox[]) => maybeCompressEventBoxes(boxes.map(box => box.id), llm, embedding, '小梨', '小明', { automatic: true });
 const job = () => getCloudGenJob(charId, 'memory-compress');
-const pending = () => readCloudGenPending<{ queue: { boxId: string }[]; result?: PendingCompression }>('memory-compress', charId);
+const pending = () => readCloudGenPending<PendingCompression>('memory-compress', charId);
+const queued = () => (readCloudGenPending<{ boxId: string }[]>('memory-compress-queue', charId) ?? []).map(item => item.boxId);
+const expectNothingLeft = () => { expect(pending()).toBeNull(); expect(queued()).toEqual([]); };
 const submitted = (n: number): CloudGenSubmitInput => h.submit.mock.calls[n][0];
 const settled = () => vi.waitFor(() => {
     const unlock = lockMemoryForTurnRevision(charId);
@@ -71,9 +77,8 @@ const settled = () => vi.waitFor(() => {
 /** 让在飞的那份带着结果落地（走真的落地函数），等后台落库结束。 */
 const land = async (response: ReturnType<typeof reply>, createdAt?: number) => {
     const record = job()!;
-    const outcome = await lander.land(response, record, { jobId: record.jobId, purpose: 'memory-compress', charId, ...(createdAt ? { createdAt } : {}) });
+    const outcome = await lander.land(response, record, createdAt ? { createdAt } : {});
     if (typeof outcome === 'object') await lander.onFailed!(markCloudGenJobFailed(record.jobId, outcome.failed)!, outcome.failed);
-    else removeCloudGenJob(record.jobId);
     await settled();
     return outcome;
 };
@@ -87,15 +92,19 @@ beforeEach(async () => {
     h.plate.mockClear();
     h.cancelTask.mockClear();
     h.submit.mockReset().mockImplementation(async (input: CloudGenSubmitInput) => {
-        if (getCloudGenJob(input.char.id, input.purpose)?.status === 'running') return { route: 'busy', jobId: 'x' };
+        // 与真的提交口一样：同一件事在跑是 busy，另一件在跑是 local（occupied）
+        const running = listCloudGenJobs().find(r => r.charId === input.char.id && r.purpose === input.purpose && r.status === 'running');
+        if (running) return running.subject === input.subject ? { route: 'busy', jobId: running.jobId } : { route: 'local', reason: 'occupied' };
         const jobId = `job-${++jobSeq}`;
         putCloudGenJob({
             jobId, purpose: input.purpose, charId: input.char.id, charName: input.char.name, uuid: `u-${jobId}`,
             submittedAt: Date.now(), snapshotAt: input.snapshotAt ?? 0, status: 'running', notify: false,
-            context: JSON.parse(JSON.stringify(input.context)),
+            context: JSON.parse(JSON.stringify(input.context)), subject: input.subject,
         });
         return { route: 'cloud', jobId };
     });
+    h.getRemoteTaskStatus.mockReset().mockResolvedValue({ state: 'pending' });
+    h.drain.mockReset().mockResolvedValue([]);
     for (const level of ['log', 'warn', 'error'] as const) vi.spyOn(console, level).mockImplementation(() => {});
     vi.stubGlobal('fetch', vi.fn(async (_url: string, init: any) => {
         if (!embedOk) return new Response('{}', { status: 401 });
@@ -116,7 +125,7 @@ describe('交任务', () => {
         expect(input).toMatchObject({ purpose: 'memory-compress', char: { id: charId, name: '小梨' }, api: llm, apiMeta: { purpose: '事件压缩', charId } });
         expect(JSON.stringify(input.context)).not.toMatch(/正文-|旧总结/);
 
-        removeCloudGenJob(job()!.jobId);
+        closeCloudGenJob(job()!.jobId);
         goLocal();
         await auto(box);
         const { model, stream, messages, ...params } = JSON.parse((local.mock.calls[0][1] as any).body);
@@ -133,24 +142,27 @@ describe('交任务', () => {
         expect((await EventBoxDB.getById(box.id))?.liveMemoryIds).toEqual([]);
     });
 
-    it('手动的（不带 automatic）不交云端；这个盒子在飞的撤掉', async () => {
-        const box = await seedBox('a');
-        await auto(box);
-        const { jobId } = job()!;
-        vi.spyOn(safeApi, 'safeFetchJson').mockResolvedValue(reply(summaryOf('本机压的')));
-        expect(await maybeCompressEventBoxes([box.id], llm, embedding, '小梨')).toMatchObject({ compressed: 1 });
-        expect(h.submit).toHaveBeenCalledTimes(1);
-        expect(job()).toBeNull();
-        expect(isCloudGenJobDone(jobId)).toBe(true);
-    });
-
-    it('重新整合全部回忆：在飞的撤掉，别的盒子排队的留着', async () => {
+    it('手动的（不带 automatic）不交云端；只是排着队的拿掉，在本机压', async () => {
         const [a, b] = [await seedBox('a'), await seedBox('b')];
         await auto(a, b);
-        vi.spyOn(safeApi, 'safeFetchJson').mockResolvedValue(reply(summaryOf('重新整合的')));
-        await regenerateEventBoxSummary(a.id, llm, embedding, '小梨');
-        expect(job()).toBeNull();
-        expect(pending()?.queue.map(item => item.boxId)).toEqual([b.id]);
+        vi.spyOn(safeApi, 'safeFetchJson').mockResolvedValue(reply(summaryOf('本机压的')));
+        expect(await maybeCompressEventBoxes([b.id], llm, embedding, '小梨')).toMatchObject({ compressed: 1 });
+        expect(h.submit).toHaveBeenCalledTimes(1);
+        expect((job()!.context as any).box.id).toBe(a.id);
+        expect(queued()).toEqual([]);
+    });
+
+    it('手动提取顺带碰到云端正在压的盒子：不撤掉也不另压一份，排到它后面', async () => {
+        const box = await seedBox('a');
+        await auto(box);
+        const local = vi.spyOn(safeApi, 'safeFetchJson');
+        expect(await maybeCompressEventBoxes([box.id], llm, embedding, '小梨')).toMatchObject({ compressed: 0, skipped: 1 });
+        expect(local).not.toHaveBeenCalled();
+        expect(h.cancelTask).not.toHaveBeenCalled();
+        expect(queued()).toEqual([box.id]);
+        await land(reply(summaryOf('一起看海')));
+        await vi.waitFor(expectNothingLeft); // 压完不够 4 条了，排队的那次不再压
+        expect(h.submit).toHaveBeenCalledTimes(1);
     });
 
     it('几个盒子：先交一个，落库后接着交下一个，每个只交一次', async () => {
@@ -164,7 +176,7 @@ describe('交任务', () => {
         expect((submitted(1).context as any).box.id).toBe(b.id);
         await land(reply(summaryOf('b 的总结')));
         for (const box of [a, b]) expect((await EventBoxDB.getById(box.id))?.compressionCount).toBe(1);
-        expect(pending()).toBeNull();
+        expectNothingLeft();
     });
 
     it('排队的盒子轮到时交不上云端：在本机压', async () => {
@@ -174,7 +186,7 @@ describe('交任务', () => {
         vi.spyOn(safeApi, 'safeFetchJson').mockResolvedValue(reply(summaryOf('b 的总结')));
         await land(reply(summaryOf('a 的总结')));
         await vi.waitFor(async () => expect((await EventBoxDB.getById(b.id))?.compressionCount).toBe(1));
-        expect(pending()).toBeNull();
+        expectNothingLeft();
     });
 });
 
@@ -229,7 +241,7 @@ describe('排队的用轮到那一刻的内容，看到多少就归档多少', (
         await settled();
         for (const id of [...b.liveMemoryIds, ...c.liveMemoryIds]) expect(sent(1)).toContain(`正文-${id}`);
         await land(reply(summaryOf('合并后的总结')));
-        await vi.waitFor(() => expect(pending()).toBeNull());
+        await vi.waitFor(expectNothingLeft);
         expect(h.submit).toHaveBeenCalledTimes(2);
         expect((await EventBoxDB.getById(merged.id))!.archivedMemoryIds).toHaveLength(8);
     });
@@ -240,7 +252,7 @@ describe('排队的用轮到那一刻的内容，看到多少就归档多少', (
         await unbindAllLiveMemories(b.id);
         await EventBoxDB.delete(c.id);
         await land(reply(summaryOf('a 的总结')));
-        await vi.waitFor(() => expect(pending()).toBeNull());
+        await vi.waitFor(expectNothingLeft);
         await settled();
         expect(h.submit).toHaveBeenCalledTimes(1);
         for (const id of [...b.liveMemoryIds, ...c.liveMemoryIds]) expect((await MemoryNodeDB.getById(id))!.archived).toBe(false);
@@ -249,7 +261,7 @@ describe('排队的用轮到那一刻的内容，看到多少就归档多少', (
     it('还没轮到页面就关了：在飞的登记过期之后，下一次日常整理开头接着交', async () => {
         const [a, b] = [await seedBox('a'), await seedBox('b')];
         await auto(a, b);
-        removeCloudGenJob(job()!.jobId);
+        closeCloudGenJob(job()!.jobId);
         await processNewMessages([], charId, '小梨', embedding, llm, '小明');
         expect((submitted(1).context as any).box.id).toBe(b.id);
     });
@@ -313,13 +325,13 @@ describe('落库', () => {
         await land(reply(summaryOf('一起看海')), at);
         const [saved, nodes] = [await EventBoxDB.getById(box.id), await MemoryNodeDB.getByCharId(charId)];
         embedOk = false; // 再落一次不该需要向量请求
-        localStorage.removeItem('amsg2_cloud_gen_done_v1'); // 收尾那一笔没来得及记
+        localStorage.removeItem(CLOUD_GEN_JOBS_KEY); // 收尾那一笔没来得及记
         putCloudGenJob(record);
         await land(reply(summaryOf('一起看海')), at);
         expect(await EventBoxDB.getById(box.id)).toEqual(saved);
         expect(await MemoryNodeDB.getByCharId(charId)).toHaveLength(nodes.length);
         expect(h.plate).toHaveBeenCalledTimes(2);
-        expect(pending()).toBeNull();
+        expectNothingLeft();
     });
 
     it('别的标签页已经做完、本页缓存还留着那份：直接清掉，不再做一遍', async () => {
@@ -327,10 +339,10 @@ describe('落库', () => {
         await auto(box);
         const record = job()!;
         await land(reply(summaryOf('一起看海')));
-        stashCompressionResult(JSON.stringify(summaryOf('一起看海')), 'stop', record);
+        stashMemoryResult<PendingCompression>('memory-compress', charId, { jobId: record.jobId, content: JSON.stringify(summaryOf('一起看海')), resultAt: Date.now(), context: record.context as any });
         await resumeCloudCompression(charId);
         expect(h.plate).toHaveBeenCalledTimes(1);
-        expect(pending()).toBeNull();
+        expectNothingLeft();
     });
 
     it('等结果期间别的盒子并了进来：新总结的日期只算这次压进去的几条，不随并进来的成员变宽', async () => {
@@ -345,32 +357,49 @@ describe('落库', () => {
         expect(new Date(range.start).getFullYear()).toBe(2026);
     });
 
-    it('在飞超过 20 分钟没下文：撤掉，盒子重新排队再交', async () => {
+    it('前一份在跑或问不到：排队的接着等，不撤掉它', async () => {
         const [a, b] = [await seedBox('a'), await seedBox('b')];
         await auto(a, b);
         const stuck = job()!;
-        putCloudGenJob({ ...stuck, submittedAt: Date.now() - 21 * 60_000 });
+        putCloudGenJob({ ...stuck, submittedAt: Date.now() - 3 * 60 * 60_000 });
         h.getRemoteTaskStatus.mockRejectedValueOnce(new Error('Worker 不通'));
-        await resumeCloudCompression(charId);
-        expect(isCloudGenJobDone(stuck.jobId)).toBe(true);
-        expect((job()!.context as any).box.id).toBe(b.id);
-        expect(pending()?.queue.map(item => item.boxId)).toEqual([a.id]);
+        for (let i = 0; i < 2; i++) await resumeCloudCompression(charId);
+        expect(job()).toMatchObject({ jobId: stuck.jobId, status: 'running' });
+        expect(h.cancelTask).not.toHaveBeenCalled();
+        expect(h.submit).toHaveBeenCalledTimes(1);
+        expect(queued()).toEqual([b.id]);
     });
 
-    it('在飞超过 20 分钟、点名时收到的是失败：按平常的失败算，那个盒子不重交', async () => {
+    it('前一份云端查不到了：排队的接着交；那一份晚到了照样落库', async () => {
         const [a, b] = [await seedBox('a'), await seedBox('b')];
         await auto(a, b);
-        const stuck = job()!;
-        putCloudGenJob({ ...stuck, submittedAt: Date.now() - 21 * 60_000 });
-        h.getRemoteTaskStatus.mockImplementationOnce(async () => {
-            // 账本送来的失败结果：先标失败、再记底账（results.ts 的 failJob）
-            markCloudGenJobFailed(stuck.jobId, { code: 'invalid-output', message: '截断' });
-            markCloudGenJobDone(stuck.jobId);
-            throw new Error('已经收过');
-        });
+        const lost = job()!;
+        h.getRemoteTaskStatus.mockResolvedValue({ state: 'gone' });
         await resumeCloudCompression(charId);
-        expect((submitted(1).context as any).box.id).toBe(b.id);
-        expect(pending()).toBeNull();
+        expect((job()!.context as any).box.id).toBe(b.id);
+        expect(getCloudGenJobById(lost.jobId)).toMatchObject({ status: 'failed', error: { code: 'lost' } });
+
+        await lander.land(reply(summaryOf('晚到的')), getCloudGenJobById(lost.jobId)!, {});
+        await settled();
+        await vi.waitFor(async () => expect((await EventBoxDB.getById(a.id))?.compressionCount).toBe(1));
+        expect((job()!.context as any).box.id).toBe(b.id);
+    });
+
+    it('上一份还没落库，又来了一份：不盖掉，后来的不销账', async () => {
+        const [a, b] = [await seedBox('a'), await seedBox('b')];
+        await auto(a, b);
+        const lost = job()!;
+        h.getRemoteTaskStatus.mockResolvedValue({ state: 'gone' });
+        await resumeCloudCompression(charId);
+        embedOk = false;
+        await land(reply(summaryOf('b 的总结')));
+        await expect(lander.land(reply(summaryOf('a 的总结')), getCloudGenJobById(lost.jobId)!, {})).rejects.toThrow('还没处理完');
+        expect(pending()?.context.box.id).toBe(b.id);
+        embedOk = true;
+        await resumeCloudCompression(charId);
+        expect(await lander.land(reply(summaryOf('a 的总结')), getCloudGenJobById(lost.jobId)!, {})).toBe('landed');
+        await vi.waitFor(async () => expect((await EventBoxDB.getById(a.id))?.compressionCount).toBe(1));
+        expect((await EventBoxDB.getById(b.id))?.compressionCount).toBe(1);
     });
 
     it('排队的盒子转本机压时服务商一直忙：停下，其余的不再各撞一次', async () => {
@@ -380,7 +409,7 @@ describe('落库', () => {
         const busy = Object.assign(new Error('HTTP 429'), { httpStatus: 429 });
         const local = vi.spyOn(safeApi, 'safeFetchJson').mockRejectedValue(busy);
         await land(reply(summaryOf('a 的总结')));
-        await vi.waitFor(() => expect(pending()).toBeNull());
+        await vi.waitFor(expectNothingLeft);
         await settled();
         expect(local).toHaveBeenCalledTimes(1);
         expect(await EventBoxDB.getById(boxes[3].id)).toEqual(boxes[3]);
@@ -401,7 +430,7 @@ describe('落库', () => {
         await land(reply(summaryOf('过期的总结')));
         expect(await EventBoxDB.getById(box.id)).toEqual(before);
         expect(await MemoryNodeDB.getByCharId(charId)).toEqual(nodes);
-        expect(pending()).toBeNull();
+        expectNothingLeft();
         expect(h.submit).toHaveBeenCalledTimes(1);
         expect(h.plate).not.toHaveBeenCalled();
     });
@@ -442,7 +471,7 @@ describe('落库', () => {
         await auto(box);
         embedOk = false;
         await land(reply(summaryOf('一起看海')));
-        expect(pending()?.result?.failures).toBe(1);
+        expect(pending()?.failures).toBe(1);
         expect(await EventBoxDB.getById(box.id)).toEqual(box);
         embedOk = true;
         await processNewMessages([], charId, '小梨', embedding, llm, '小明');
@@ -454,7 +483,7 @@ describe('落库', () => {
         embedOk = false;
         await land(reply(summaryOf('b')));
         for (let i = 0; i < 4; i++) await resumeCloudCompression(charId);
-        expect(pending()).toBeNull();
+        expectNothingLeft();
         expect(await EventBoxDB.getById(other.id)).toEqual(other);
     });
 
@@ -463,7 +492,7 @@ describe('落库', () => {
         await auto(box);
         await land(response);
         expect(await EventBoxDB.getById(box.id)).toEqual(box);
-        expect(pending()).toBeNull();
+        expectNothingLeft();
         expect(h.submit).toHaveBeenCalledTimes(1);
     });
 
@@ -484,7 +513,7 @@ describe('落库', () => {
         await lander.onFailed!(markCloudGenJobFailed(job()!.jobId, error)!, error);
         await settled();
         expect(h.submit).toHaveBeenCalledTimes(1);
-        expect(pending()).toBeNull();
+        expectNothingLeft();
         expect(await EventBoxDB.getById(b.id)).toEqual(b);
     });
 
@@ -494,7 +523,7 @@ describe('落库', () => {
         await DB.saveCharacter({ id: charId, name: '小梨', memories: [], memoryPalaceEnabled: false } as any);
         await land(reply(summaryOf('一起看海')));
         expect(await EventBoxDB.getById(box.id)).toEqual(box);
-        expect(pending()).toBeNull();
+        expectNothingLeft();
     });
 });
 
@@ -531,9 +560,10 @@ describe('二次压缩', () => {
         h.submit.mockImplementationOnce(async (input: CloudGenSubmitInput) => {
             const record = {
                 jobId: 'fast', purpose: input.purpose, charId, charName: '小梨', uuid: 'u-fast', submittedAt: Date.now(),
-                snapshotAt: 0, status: 'running' as const, notify: false, context: JSON.parse(JSON.stringify(input.context)),
+                snapshotAt: 0, status: 'running' as const, notify: false, context: JSON.parse(JSON.stringify(input.context)), subject: input.subject,
             };
-            stashCompressionResult('短一点的回忆', 'stop', record);
+            putCloudGenJob(record);
+            await holdMemoryResult<PendingCompression>(record, { content: '短一点的回忆', resultAt: Date.now(), context: record.context });
             return { route: 'cloud', jobId: 'fast' };
         });
         await land(reply(summaryOf(long)));
@@ -541,17 +571,28 @@ describe('二次压缩', () => {
         expect(await summary(box)).toBe('短一点的回忆');
     });
 
-    it('在飞的精简没了下文：拿第一次的完整正文落库', async () => {
+    it('在飞的精简没了下文：拿第一次的完整正文落库，接着交排队的', async () => {
         const [box, other] = [await seedBox('a'), await seedBox('b')];
         await auto(box, other);
         await land(reply(summaryOf(long)));
         await vi.waitFor(() => expect((job()?.context as any)?.draft).toBeTruthy());
         await settled();
-        putCloudGenJob({ ...job()!, submittedAt: Date.now() - 21 * 60_000 });
-        h.getRemoteTaskStatus.mockRejectedValueOnce(new Error('Worker 不通'));
+        h.getRemoteTaskStatus.mockResolvedValue({ state: 'gone' });
         await resumeCloudCompression(charId);
-        expect(await summary(box)).toBe(long);
-        expect((job()!.context as any).box.id).toBe(other.id);
+        await vi.waitFor(async () => expect(await summary(box)).toBe(long));
+        await vi.waitFor(() => expect((job()!.context as any).box.id).toBe(other.id));
+    });
+
+    it('要精简时云端正忙着别的盒子：在本机精简，不互相等', async () => {
+        const [box, other] = [await seedBox('a'), await seedBox('b')];
+        await auto(box, other);
+        const lost = job()!;
+        h.getRemoteTaskStatus.mockResolvedValue({ state: 'gone' });
+        await resumeCloudCompression(charId); // 判丢了，other 交了出去
+        const local = vi.spyOn(safeApi, 'safeFetchJson').mockResolvedValue(reply('本机精简'));
+        await lander.land(reply(summaryOf(long)), getCloudGenJobById(lost.jobId)!, {});
+        await vi.waitFor(async () => expect(await summary(box)).toBe('本机精简'));
+        expect(local).toHaveBeenCalledTimes(1);
     });
 
     it('精简交不上云端：在本机精简', async () => {
@@ -562,6 +603,96 @@ describe('二次压缩', () => {
         await land(reply(summaryOf(long)));
         expect(local).toHaveBeenCalledTimes(1);
         expect(await summary(box)).toBe('本机精简');
+    });
+});
+
+describe('手动整合时云端已有这个盒子的一份', () => {
+    const progress = vi.fn();
+    beforeEach(() => { progress.mockClear(); });
+    const take = (box: EventBox, signal?: AbortSignal) => takeCloudCompression(box, { signal, onWait: () => progress(CLOUD_WAIT_LABEL) });
+    const waitForCloud = () => vi.waitFor(() => expect(progress).toHaveBeenCalledWith(CLOUD_WAIT_LABEL));
+
+    it('接着等到它落库，算云端压好了；不撤掉、本机不调模型', async () => {
+        const box = await seedBox('a');
+        await auto(box);
+        const local = vi.spyOn(safeApi, 'safeFetchJson');
+        const run = take(box);
+        await waitForCloud();
+        await land(reply(summaryOf('一起看海')));
+        expect(await run).toBe(true);
+        expect((await EventBoxDB.getById(box.id))?.compressionCount).toBe(1);
+        expect(local).not.toHaveBeenCalled();
+        expect(h.cancelTask).not.toHaveBeenCalled();
+    });
+
+    it('正文太长、又交了一份精简：一直等到精简落库', async () => {
+        const box = await seedBox('a');
+        await auto(box);
+        const run = take(box);
+        await waitForCloud();
+        await land(reply(summaryOf('长'.repeat(2000))));
+        await vi.waitFor(() => expect(progress).toHaveBeenCalledTimes(2));
+        await land(reply('短一点的回忆'));
+        expect(await run).toBe(true);
+    });
+
+    it('云端在跑的是别的盒子：不等；这个盒子排着队的拿掉', async () => {
+        const [a, b] = [await seedBox('a'), await seedBox('b')];
+        await auto(a, b);
+        expect(await take(b)).toBe(false);
+        expect(progress).not.toHaveBeenCalled();
+        expect(queued()).toEqual([]);
+        expect((job()!.context as any).box.id).toBe(a.id);
+    });
+
+    it.each(['失败', '作废'])('云端那份%s：由调用方在本机压', async kind => {
+        const box = await seedBox('a');
+        await auto(box);
+        const run = take(box);
+        await waitForCloud();
+        if (kind === '失败') markCloudGenJobFailed(job()!.jobId, { code: 'LLM_CALL_FAILED', message: '没成' });
+        else {
+            await MemoryNodeDB.save(node(box.liveMemoryIds[0], { eventBoxId: box.id, content: '用户改过' }));
+            await land(reply(summaryOf('过期的')));
+        }
+        expect(await run).toBe(false);
+    });
+
+    it('等的时候停止：撤掉的就是在等的那一份', async () => {
+        const box = await seedBox('a');
+        await auto(box);
+        const { jobId } = job()!;
+        const stop = new AbortController();
+        const run = take(box, stop.signal);
+        await waitForCloud();
+        stop.abort();
+        await expect(run).rejects.toMatchObject({ name: 'AbortError' });
+        expect(isCloudGenJobClosed(jobId)).toBe(true);
+        expect(await take(box)).toBe(false);
+    });
+
+    it('结果回来了、向量接口不通：抛出原因，不让调用方再付一次', async () => {
+        const box = await seedBox('a');
+        await auto(box);
+        embedOk = false;
+        await land(reply(summaryOf('一起看海')));
+        await expect(take(box)).rejects.toThrow();
+        embedOk = true;
+        expect(await take(box)).toBe(true);
+    });
+
+    it('重新整合全部回忆：先等云端那份落库，再用全部原文重写', async () => {
+        const box = await seedBox('a');
+        await auto(box);
+        const local = vi.spyOn(safeApi, 'safeFetchJson').mockResolvedValue(reply(summaryOf('重新整合的')));
+        const run = regenerateEventBoxSummary(box.id, llm, embedding, '小梨', '小明', undefined, progress);
+        await waitForCloud();
+        expect(local).not.toHaveBeenCalled();
+        await land(reply(summaryOf('云端压的')));
+        expect((await run).summary.content).toBe('重新整合的');
+        expect(progress).toHaveBeenLastCalledWith('正在重新整合回忆');
+        expect(await EventBoxDB.getById(box.id)).toMatchObject({ archivedMemoryIds: box.liveMemoryIds, liveMemoryIds: [] });
+        expect(h.cancelTask).not.toHaveBeenCalled();
     });
 });
 
@@ -634,7 +765,7 @@ it('关掉记忆宫殿：排队的和待处理的清掉，在飞的撤回', asyn
     await auto(a, b);
     const { jobId } = job()!;
     dropCloudMemoryWork(charId);
-    expect(pending()).toBeNull();
+    expectNothingLeft();
     expect(job()).toBeNull();
-    expect(isCloudGenJobDone(jobId)).toBe(true);
+    expect(isCloudGenJobClosed(jobId)).toBe(true);
 });

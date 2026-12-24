@@ -5,27 +5,31 @@ const h = vi.hoisted(() => ({
     submit: vi.fn(),
     cancelTask: vi.fn(async () => ({ alreadyGone: false })),
     getRemoteTaskStatus: vi.fn(async (): Promise<unknown> => ({ state: 'pending' })),
+    drain: vi.fn(async (): Promise<unknown[] | null> => []),
     plates: vi.fn(async (): Promise<{ updated: string[]; cloudPending?: boolean }> => ({ updated: [], cloudPending: true })),
 }));
 vi.mock('../cloudGen/submit', () => ({ trySubmitCloudGeneration: h.submit }));
 vi.mock('../activeMsgClient', () => ({
     ActiveMsgClient: { cancelTask: h.cancelTask, clearClientStateValue: async () => {}, getRemoteTaskStatus: h.getRemoteTaskStatus },
 }));
+vi.mock('../amsg2ToolBridge', () => ({ isAmsg2GlobalReady: async () => true }));
+/** 问云端时拉的那一趟账本；默认什么都没有 */
+vi.mock('../activeMsgRuntime', () => ({ drainOutboxAndFlush: h.drain }));
 vi.mock('./roomPlates', () => ({ consolidateAllPlates: h.plates }));
 
 import { readCloudGenPending } from '../cloudGen/pending';
-import { getCloudGenJob, isCloudGenJobDone, markCloudGenJobFailed, putCloudGenJob, removeCloudGenJob } from '../cloudGen/registry';
+import { closeCloudGenJob, getCloudGenJob, isCloudGenJobClosed, markCloudGenJobFailed, putCloudGenJob } from '../cloudGen/registry';
 import { lander } from '../cloudGen/landers/memoryDigest';
 import type { CloudGenSubmitInput } from '../cloudGen/types';
 import { DB } from '../db';
 import * as safeApi from '../safeApi';
-import { dropCloudMemoryWork } from './cloudWork';
+import { CLOUD_WAIT_LABEL, dropCloudMemoryWork, stashMemoryResult } from './cloudWork';
 import { AnticipationDB, DigestReportDB, MemoryNodeDB } from './db';
 import {
     AUTO_DIGEST_ROUNDS, getDigestRoundCount, getLastDigestTs, incrementDigestRound, lockDigestion,
     MEMORY_DIGEST_FINISHED_EVENT, runCognitiveDigestion,
 } from './digestion';
-import { settleCloudDigestion, stashDigestionResult, type PendingDigestion } from './digestionCloud';
+import { settleCloudDigestion, type PendingDigestion } from './digestionCloud';
 import { storeExtractedMemories } from './pipeline';
 import type { Anticipation, MemoryNode } from './types';
 
@@ -74,9 +78,8 @@ const settled = () => vi.waitFor(() => {
 });
 const land = async (response: ReturnType<typeof reply>) => {
     const record = job()!;
-    const outcome = await lander.land(response, record, { jobId: record.jobId, purpose: 'memory-digest', charId });
+    const outcome = await lander.land(response, record, {});
     if (typeof outcome === 'object') await lander.onFailed!(markCloudGenJobFailed(record.jobId, outcome.failed)!, outcome.failed);
-    else removeCloudGenJob(record.jobId);
     await settled();
     return outcome;
 };
@@ -94,8 +97,11 @@ beforeEach(async () => {
     localStorage.setItem('os_memory_palace_config', JSON.stringify({ embedding, lightLLM: llm }));
     events.length = 0;
     h.plates.mockReset().mockResolvedValue({ updated: [], cloudPending: true });
+    h.cancelTask.mockClear();
+    h.getRemoteTaskStatus.mockReset().mockResolvedValue({ state: 'pending' });
+    h.drain.mockReset().mockResolvedValue([]);
     h.submit.mockReset().mockImplementation(async (input: CloudGenSubmitInput) => {
-        const jobId = `job-${input.char.id}`;
+        const jobId = h.submit.mock.calls.length > 1 ? `job-${input.char.id}-${h.submit.mock.calls.length}` : `job-${input.char.id}`;
         putCloudGenJob({
             jobId, purpose: input.purpose, charId: input.char.id, charName: input.char.name, uuid: `u-${jobId}`,
             submittedAt: Date.now(), snapshotAt: input.snapshotAt ?? 0, status: 'running', notify: false,
@@ -124,7 +130,7 @@ describe('交任务', () => {
         expect(input).toMatchObject({ purpose: 'memory-digest', api: llm, apiMeta: { purpose: '记忆消化', charId } });
         expect(JSON.stringify(input.context)).not.toMatch(/正文-|去看海/);
 
-        removeCloudGenJob(job()!.jobId);
+        closeCloudGenJob(job()!.jobId);
         goLocal();
         await digest();
         const { model, stream, messages, ...params } = JSON.parse((local.mock.calls[0][1] as any).body);
@@ -133,26 +139,100 @@ describe('交任务', () => {
         expect(local.mock.calls[0][4]).toEqual(input.apiMeta);
     });
 
-    it('手动触发留在本机；在飞的撤掉', async () => {
-        await digest();
-        const { jobId } = job()!;
+    it('手动触发留在本机', async () => {
         vi.spyOn(safeApi, 'safeFetchJson').mockResolvedValue(reply([{ id: 'A0', action: 'deepen', reflection: '手动' }]));
         expect((await digest(true))?.deepened).toHaveLength(1);
-        expect(h.submit).toHaveBeenCalledTimes(1);
-        expect(job()).toBeNull();
-        expect(isCloudGenJobDone(jobId)).toBe(true);
+        expect(h.submit).not.toHaveBeenCalled();
     });
 
-    it('已有一份在飞：自动触发让路，不清计数；超过 20 分钟没下文的撤掉重交', async () => {
+    it('已有一份在跑（跑了再久、问不到云端也算）：自动触发让路，不清计数、不撤掉、不重交', async () => {
         await digest();
         incrementDigestRound(charId);
         expect(await digest()).toBeNull();
-        expect(h.submit).toHaveBeenCalledTimes(1);
-        expect(getDigestRoundCount(charId)).toBe(1);
-        putCloudGenJob({ ...job()!, submittedAt: Date.now() - 21 * 60_000 });
+        putCloudGenJob({ ...job()!, submittedAt: Date.now() - 3 * 60 * 60_000 });
         h.getRemoteTaskStatus.mockRejectedValue(new Error('Worker 不通'));
+        expect(await digest()).toBeNull();
+        expect(h.submit).toHaveBeenCalledTimes(1);
+        expect(h.cancelTask).not.toHaveBeenCalled();
+        expect(getDigestRoundCount(charId)).toBe(1);
+    });
+
+    it('云端查不到了：重新交；晚到的那份已经被取代，不收', async () => {
+        await digest();
+        const { jobId } = job()!;
+        h.getRemoteTaskStatus.mockResolvedValue({ state: 'gone' });
         await digest();
         expect(h.submit).toHaveBeenCalledTimes(2);
+        expect(isCloudGenJobClosed(jobId)).toBe(true);
+    });
+
+    it('问的时候刚落地：先写回，再审视这之后新增的', async () => {
+        await digest();
+        h.getRemoteTaskStatus.mockResolvedValue({ state: 'completed' });
+        h.drain.mockImplementationOnce(async () => { await lander.land(reply(ACTIONS), job()!, {}); return []; });
+        await digest();
+        expect((await fresh('attic')).content).toBe('越想越重');
+        expect(h.submit).toHaveBeenCalledTimes(2);
+        expect(h.submit.mock.calls[1][0].context.refs.U).toEqual([]);
+    });
+});
+
+describe('手动消化时云端已有一份', () => {
+    const progress = vi.fn();
+    beforeEach(() => { progress.mockClear(); });
+    const waitForCloud = () => vi.waitFor(() => expect(progress).toHaveBeenCalledWith(CLOUD_WAIT_LABEL));
+
+    it('等它写回；没有剩下没审过的，直接给云端那份的结果，本机不调模型', async () => {
+        await digest();
+        const local = vi.spyOn(safeApi, 'safeFetchJson');
+        const run = digest(true, progress);
+        await waitForCloud();
+        await land(reply(ACTIONS));
+        // 云端那次新长出来的困惑、期盼和卧室记忆也不再审
+        expect(await run).toMatchObject({ deepened: [{ content: '越想越重' }], worries: [{ content: '担心下次见面' }], aspirations: [{ content: '再去一次海边' }], fulfilled: [{ content: '去看海' }] });
+        expect(local).not.toHaveBeenCalled();
+        expect(h.cancelTask).not.toHaveBeenCalled();
+        expect(await reports()).toHaveLength(1);
+    });
+
+    it('等的时候又有新的：只把没审过的在本机再审，两份结果合在一起', async () => {
+        await digest();
+        const local = vi.spyOn(safeApi, 'safeFetchJson').mockResolvedValue(reply([{ id: 'U0', action: 'synthesize_user', category: '家庭', reflection: '还有个弟弟' }]));
+        const run = digest(true, progress);
+        await waitForCloud();
+        await storeExtractedMemories({
+            charId, unpinNodes: [], messageCount: 2, embeddingConfig: embedding, skipDedup: true,
+            memories: [node('late-user', { room: 'user_room', embedded: false })],
+        });
+        await land(reply(ACTIONS));
+        expect(await run).toMatchObject({ synthesizedUser: [{ content: '有个妹妹' }, { content: '还有个弟弟' }], deepened: [{ content: '越想越重' }] });
+        const sent = JSON.stringify(JSON.parse((local.mock.calls[0][1] as any).body).messages);
+        expect(sent).toContain('正文-late-user');
+        expect(sent).not.toMatch(/正文-(attic|user1|study|self)|越想越重/);
+        expect((await fresh('late-user')).digestedAt).toBeTruthy();
+    });
+
+    it('等的时候停止：撤掉的就是在等的那一份；再点在本机跑', async () => {
+        await digest();
+        const { jobId } = job()!;
+        const stop = new AbortController();
+        const run = runCognitiveDigestion(charId, '小梨', '人设', { ...llm, signal: stop.signal }, true, '小明', embedding, progress);
+        await waitForCloud();
+        stop.abort();
+        await expect(run).rejects.toMatchObject({ name: 'AbortError' });
+        expect(isCloudGenJobClosed(jobId)).toBe(true);
+        vi.spyOn(safeApi, 'safeFetchJson').mockResolvedValue(reply([{ id: 'A0', action: 'deepen', reflection: '手动' }]));
+        expect((await digest(true))?.deepened).toEqual([expect.objectContaining({ content: '手动' })]);
+    });
+
+    it('云端失败：在本机审视', async () => {
+        await digest();
+        const local = vi.spyOn(safeApi, 'safeFetchJson').mockResolvedValue(reply([]));
+        const run = digest(true, progress);
+        await waitForCloud();
+        markCloudGenJobFailed(job()!.jobId, { code: 'LLM_CALL_FAILED', message: '没成' });
+        expect(await run).toBeTruthy();
+        expect(local).toHaveBeenCalledTimes(1);
     });
 });
 
@@ -266,23 +346,23 @@ describe('写回', () => {
         expect(h.submit).toHaveBeenCalledTimes(1);
     });
 
-    it('写回没成、用户又手动消化：旧的那份不再写回', async () => {
+    it('写回没成、用户又手动消化：接着写回那一份，不在本机再付一次；写不进去时报原因', async () => {
         await digest();
         const commit = vi.spyOn(MemoryNodeDB, 'commitGuarded').mockRejectedValue(new Error('IDB 出错'));
-        await land(reply(ACTIONS));
-        vi.spyOn(safeApi, 'safeFetchJson').mockResolvedValue(reply([]));
+        await land(reply(ACTIONS.filter(({ id }) => id !== 'W0')));
+        const local = vi.spyOn(safeApi, 'safeFetchJson');
         await expect(digest(true)).rejects.toThrow('IDB 出错');
-        expect(pending()).toBeNull();
         commit.mockRestore();
-        await settleCloudDigestion(charId);
-        expect(await fresh('attic')).toMatchObject({ content: '正文-attic' });
+        expect(await digest(true)).toMatchObject({ deepened: [{ content: '越想越重' }] });
+        expect(pending()).toBeNull();
+        expect(local).not.toHaveBeenCalled();
     });
 
     it('别的标签页已经写回、本页缓存还留着那份：直接清掉', async () => {
         await digest();
         const record = job()!;
         await land(reply(ACTIONS));
-        stashDigestionResult(JSON.stringify(ACTIONS), 'stop', record);
+        stashMemoryResult<PendingDigestion>('memory-digest', charId, { jobId: record.jobId, content: JSON.stringify(ACTIONS), snapshotAt: record.snapshotAt, context: record.context as any });
         await settleCloudDigestion(charId);
         expect(h.plates).toHaveBeenCalledTimes(1);
         expect(pending()).toBeNull();
@@ -326,7 +406,7 @@ describe('写回', () => {
         const record = job()!;
         // 第一次在整理门牌时中断：写回已完成，后半程没走完
         h.plates.mockImplementationOnce(() => new Promise(() => {}));
-        void lander.land(reply(ACTIONS), record, { jobId: record.jobId, purpose: 'memory-digest', charId });
+        void lander.land(reply(ACTIONS), record, {});
         await vi.waitFor(() => expect(h.plates).toHaveBeenCalledTimes(1));
         expect(pending()?.executed?.plateSubmissions).toEqual({ self_room: ['学会了等待'], user_room: ['[家庭] 有个妹妹'] });
         const nodes = (await MemoryNodeDB.getByCharId(charId)).length;

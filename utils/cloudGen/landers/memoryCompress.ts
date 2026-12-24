@@ -3,9 +3,9 @@
  * （memoryPalace/compressionCloud.ts）。
  */
 
-import { flushLocalDocuments } from '../../localDocuments';
+import { holdMemoryResult, stashMemoryResult } from '../../memoryPalace/cloudWork';
 import { COMPRESSION_INCOMPLETE_MESSAGE, isIncompleteSummaryResponse } from '../../memoryPalace/eventBoxCompression';
-import { dropQueuedCompression, resumeCloudCompression, stashCompressionResult, type CompressionCloudContext } from '../../memoryPalace/compressionCloud';
+import { dropQueuedCompression, resumeCloudCompression, type CompressionCloudContext, type PendingCompression } from '../../memoryPalace/compressionCloud';
 import { readFinishReason } from '../../outputLimit';
 import { CLOUD_GEN_DELIVERY_FAILURES, type CloudGenLander } from '../types';
 
@@ -15,21 +15,22 @@ const resume = (charId: string) => void resumeCloudCompression(charId)
 
 export const lander: CloudGenLander = {
   async land(response, record, info) {
-    if (!record) return 'discarded';
     if (isIncompleteSummaryResponse(response)) return invalid(COMPRESSION_INCOMPLETE_MESSAGE);
     const content = response.choices?.[0]?.message?.content;
     if (!content?.trim()) return invalid('API返回了空响应');
-    stashCompressionResult(content, readFinishReason(response), record, info);
-    await flushLocalDocuments();
+    await holdMemoryResult<PendingCompression>(record, {
+      content, finishReason: readFinishReason(response), resultAt: info.createdAt ?? Date.now(), context: record.context as CompressionCloudContext,
+    });
     resume(record.charId);
     return 'landed';
   },
   async onFailed(record, error) {
-    const { box, draft } = record.context as CompressionCloudContext;
+    const context = record.context as CompressionCloudContext;
+    const { box, draft } = context;
     if (draft) {
       // 二次压缩只是精简：没成就用第一次的完整正文，与本机相同
       console.warn(`🗜️ [Compression:云端] 二次压缩未完成，保留完整正文: ${error.message}`);
-      stashCompressionResult(null, undefined, record);
+      stashMemoryResult<PendingCompression>('memory-compress', record.charId, { jobId: record.jobId, content: null, resultAt: Date.now(), context });
     } else {
       const message = `🗜️ [Compression:云端] ${box.id} 本次压缩未完成，活节点原样保留: ${error.message}（job ${record.jobId}）`;
       if (CLOUD_GEN_DELIVERY_FAILURES.has(error.code)) console.warn(message);

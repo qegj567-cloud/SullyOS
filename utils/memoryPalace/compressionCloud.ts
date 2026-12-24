@@ -4,18 +4,14 @@
  * 只有日常自动整理碰到的盒子走这里；手动的（重新整合、分步维护、迁移）等着当场看结果，留在本机。
  * 同一角色云端同时只有一份压缩在跑，其余盒子排队，一个落了库再交下一个，与本机逐个压的次序相同。
  *
- * 「待处理」（cloudGen/pending，按角色一份）里放两样：排队的盒子，和已经回来、还没落库的那份结果。
- * 落库要等向量请求，分发队列里等不起，所以落地函数只存结果；没处理成的留着，下一次日常整理开头再来
- * （pipeline 的 processNewMessages），模型的钱不用再付一次。
+ * 结果怎么存、没落成库怎么办见 cloudWork.ts；排队的盒子另存一格（cloudGen/pending 的 memory-compress-queue）。
+ * 两样都由下一次日常整理开头接着做（pipeline 的 processNewMessages）。
  */
 
 import { readStoredMemoryLightLlm } from '../apiSlots';
 import { clearCloudGenPending, readCloudGenPending, writeCloudGenPending } from '../cloudGen/pending';
-import {
-    cancelCloudGenJob, getCloudGenJob, getCloudGenJobById, isCloudGenJobDone, isCloudGenPendingSettled,
-    markCloudGenPendingSettled, releaseCloudGenSlot, removeCloudGenJob, updateCloudGenJob,
-} from '../cloudGen/registry';
-import type { CloudGenJobRecord, CloudGenResultInfo } from '../cloudGen/types';
+import { askCloudGenSlot, getCloudGenJob, getCloudGenJobById, giveUpLostCloudGenJobs, updateCloudGenJob } from '../cloudGen/registry';
+import type { CloudGenJobRecord } from '../cloudGen/types';
 import { DB } from '../db';
 import { EventBoxDB, memoryEditKey, MemoryCommitConflictError, MemoryNodeDB } from './db';
 import {
@@ -24,7 +20,9 @@ import {
     recompressionApiMeta, recompressSummary, storeCompression, withEventBoxCompressionLock,
     type CompressionLLMResult,
 } from './eventBoxCompression';
-import { submitMemoryRequest } from './cloudWork';
+import {
+    hasPendingResult, settleHeldResult, submitMemoryRequest, takeCloudResult, withMemoryWork, type PendingResult, type SettleOutcome,
+} from './cloudWork';
 import { isStillBusy } from '../requestFailure';
 import { readMaintenanceSettings } from './maintenanceMode';
 import { getEmbeddingConfig, lockMemoryForTurnRevision, resolveMemoryPalaceLlm, type LightLLMConfig } from './pipeline';
@@ -33,9 +31,8 @@ import { fnv1a32Hex } from './trace';
 import { EVENT_BOX_COMPRESSION_THRESHOLD, EVENT_BOX_SUMMARY_HARD_MAX_CHARS, type EventBox, type MemoryNode } from './types';
 
 const PURPOSE = 'memory-compress' as const;
+const QUEUE = 'memory-compress-queue' as const;
 const HEADER = '🗜️ [Compression:云端]';
-/** 落库连着失败这么多次就放弃这份结果，盒子原样保留。理由同 extractionCloud 的同名常量。 */
-const MAX_STORE_FAILURES = 5;
 
 /** 交任务时存进登记表的现场，之后跟着结果搬进「待处理」。原始记忆只存编号和指纹，不存正文。 */
 export interface CompressionCloudContext {
@@ -53,24 +50,29 @@ export interface CompressionCloudContext {
     draft?: CompressionLLMResult;
 }
 
-export interface PendingCompression {
-    jobId: string;
+export interface PendingCompression extends PendingResult {
     /** null = 二次压缩没成，用 draft 里的完整正文 */
     content: string | null;
     finishReason?: string;
     /** 结果到达的时间。同时用作这次压缩的时间：盒子的 lastCompressedAt 等于它，就说明已经落过库 */
     resultAt: number;
     context: CompressionCloudContext;
-    failures?: number;
 }
 
 interface QueuedBox { boxId: string; charName: string; userName?: string }
-interface CompressionState { queue: QueuedBox[]; result?: PendingCompression }
 
-const readState = (charId: string): CompressionState => readCloudGenPending<CompressionState>(PURPOSE, charId) ?? { queue: [] };
-const writeState = (charId: string, state: CompressionState): void => {
-    if (state.queue.length || state.result) writeCloudGenPending(PURPOSE, charId, state);
-    else clearCloudGenPending(PURPOSE, charId);
+const readQueue = (charId: string): QueuedBox[] => readCloudGenPending<QueuedBox[]>(QUEUE, charId) ?? [];
+const writeQueue = (charId: string, queue: QueuedBox[]): void => {
+    if (queue.length) writeCloudGenPending(QUEUE, charId, queue);
+    else clearCloudGenPending(QUEUE, charId);
+};
+const enqueue = (charId: string, item: QueuedBox): void => {
+    const queue = readQueue(charId);
+    if (!queue.some(queued => queued.boxId === item.boxId)) writeQueue(charId, [...queue, item]);
+    console.log(`${HEADER} ${item.boxId} 排队，等上一份落库后再交`);
+};
+const dequeue = (charId: string, boxId: string): void => {
+    if (readQueue(charId).length) writeQueue(charId, readQueue(charId).filter(item => item.boxId !== boxId));
 };
 const contextOf = (record: CloudGenJobRecord | null) => record?.context as CompressionCloudContext | undefined;
 
@@ -92,6 +94,7 @@ const summaryIntact = (node: MemoryNode | undefined, snap: NonNullable<Compressi
 
 type BoxRoute = 'cloud' | 'busy' | 'local' | 'skip';
 
+/** 一个盒子的压缩（含精简那一次）在登记表里算同一件事：别的盒子交出去之后，判丢的这份晚到了照样能落库。 */
 const submitBox = ({ boxId, charName, userName }: QueuedBox, llmConfig: LightLLMConfig): Promise<BoxRoute> =>
     withEventBoxCompressionLock(boxId, async () => {
         const snapshotAt = Date.now();
@@ -101,6 +104,7 @@ const submitBox = ({ boxId, charName, userName }: QueuedBox, llmConfig: LightLLM
         if (liveNodes.length === 0) return 'skip';
         return submitMemoryRequest({
             purpose: PURPOSE,
+            subject: boxId,
             char: { id: box.charId, name: charName },
             ...buildCompressionRequest(box, previousSummary?.content ?? null, liveNodes, charName, userName),
             api: llmConfig,
@@ -123,17 +127,39 @@ export async function compressBoxInCloud(
 ): Promise<{ route: 'cloud' | 'local' | 'skip'; jobId?: string }> {
     const { charId } = box;
     const item: QueuedBox = { boxId: box.id, charName, userName };
-    const enqueue = () => {
-        const state = readState(charId);
-        if (!state.queue.some(queued => queued.boxId === box.id)) writeState(charId, { ...state, queue: [...state.queue, item] });
-        console.log(`${HEADER} ${box.id} 排队，等上一份落库后再交`);
-        return { route: 'cloud' as const };
-    };
-    const state = readState(charId);
-    if (state.result || state.queue.length || getCloudGenJob(charId, PURPOSE)?.status === 'running') return enqueue();
+    const queued = () => { enqueue(charId, item); return { route: 'cloud' as const }; };
+    // 前面还有排队的、有结果等着落库，或者云端还在跑（刚落地的也要先落库）：排在后面
+    if (readQueue(charId).length || hasPendingResult(PURPOSE, charId) || await askCloudGenSlot({ purpose: PURPOSE, charId })) return queued();
     const route = await submitBox(item, llmConfig);
-    if (route === 'busy') return enqueue();
+    if (route === 'busy') return queued();
     return route === 'cloud' ? { route, jobId: getCloudGenJob(charId, PURPOSE)?.jobId } : { route };
+}
+
+/**
+ * 手动提取、旧记忆迁移顺带碰到的盒子：没有人单独在等它，而且正占着整理锁，云端那份落不了库。云端正有它的一份时
+ * 排到后面去，返回 true；没有时由调用方在本机压，只是排着队的一并拿掉。
+ */
+export async function queueBehindCloud({ id, charId }: EventBox, charName: string, userName?: string): Promise<boolean> {
+    dequeue(charId, id);
+    const held = readCloudGenPending<PendingCompression>(PURPOSE, charId);
+    if (held?.context?.box.id !== id && !await askCloudGenSlot({ purpose: PURPOSE, charId, subject: id })) {
+        giveUpLostCloudGenJobs(charId, PURPOSE, id);
+        return false;
+    }
+    enqueue(charId, { boxId: id, charName, userName });
+    return true;
+}
+
+/**
+ * 用户等着整合这个盒子：先了结云端那一份，返回云端这次有没有把它压好。云端在跑的是别的盒子不用等；
+ * 只是排着队的拿掉，由调用方在本机做。
+ */
+export async function takeCloudCompression({ id, charId }: EventBox, options: { signal?: AbortSignal; onWait?: () => void }): Promise<boolean> {
+    dequeue(charId, id);
+    return !!await takeCloudResult<true>(
+        { purpose: PURPOSE, charId, subject: id }, () => resumeCloudCompression(charId),
+        { ...options, mine: held => (held as PendingCompression).context?.box.id === id },
+    );
 }
 
 /**
@@ -164,91 +190,39 @@ export function acceptSameRoundCorrections(jobId: string, corrected: { node: Mem
 
 // ─── 落地 ─────────────────────────────────────────────
 
-/** 落地函数用：把结果放进「待处理」。写不进去会抛出，结果不销账、下次上线再落。 */
-export function stashCompressionResult(
-    content: string | null, finishReason: string | undefined, record: CloudGenJobRecord, info?: CloudGenResultInfo,
-): void {
-    writeState(record.charId, {
-        ...readState(record.charId),
-        result: {
-            jobId: record.jobId, content, finishReason, resultAt: info?.createdAt ?? Date.now(),
-            context: record.context as CompressionCloudContext,
-        },
-    });
-}
-
 /** 把回来的那份落库，再接着交排队的盒子。没活干时立即返回。 */
-export async function resumeCloudCompression(charId: string): Promise<void> {
-    const state = readState(charId);
-    if (!state.result && !state.queue.length) return;
-    const run = async () => {
-        // 盒子的读改写不在一个事务里（绑定、合并、压缩各写各的），所以和提取共用角色那把整理锁。
-        const unlock = lockMemoryForTurnRevision(charId);
-        if (!unlock) return;
-        try {
-            let { result } = readState(charId);
-            if (result && isCloudGenPendingSettled(result.jobId)) {
-                writeState(charId, { queue: readState(charId).queue });
-                result = undefined;
-            }
-            if (result) {
-                // 结果已经在手上：登记不再挡着下一份（分发那边收尾时也会删，这里可能先跑到）
-                removeCloudGenJob(result.jobId);
-                if (!await settleResult(charId, result)) return;
-            }
-            await submitNextBox(charId);
-        } finally {
-            unlock();
-        }
-    };
-    // 整理锁只在本页有效；开着几个标签页时按角色排队，后到的重读一遍。
-    await (typeof navigator !== 'undefined' && navigator.locks?.request
-        ? navigator.locks.request(`sully-memory-compress-cloud:${charId}`, run)
-        : run());
+export async function resumeCloudCompression(charId: string): Promise<SettleOutcome> {
+    if (!hasPendingResult(PURPOSE, charId) && !readQueue(charId).length) return { done: true };
+    // 盒子的读改写不在一个事务里（绑定、合并、压缩各写各的），所以和提取共用角色那把整理锁。
+    return withMemoryWork(PURPOSE, charId, lockMemoryForTurnRevision, async () => {
+        const outcome = await settleHeldResult<PendingCompression>(PURPOSE, charId, pending => storePending(charId, pending));
+        if (outcome.done) await submitNextBox(charId);
+        return outcome;
+    });
 }
 
 const storedLlm = () => resolveMemoryPalaceLlm(readStoredMemoryLightLlm());
 
-/** 返回 false = 这份还没处理完，留着。 */
-async function settleResult(charId: string, pending: PendingCompression): Promise<boolean> {
-    const { box } = pending.context;
-    // 二次压缩的结果可能在这里收尾之前就到了：只认自己这一份，不碰换上来的那份
-    const isMine = () => readState(charId).result?.jobId === pending.jobId;
-    const done = () => {
-        if (isMine()) writeState(charId, { queue: readState(charId).queue });
-        markCloudGenPendingSettled(pending.jobId);
-        return true;
-    };
+/** 正常返回就是处理完了，落了库的返回 true；抛错时留着重试。 */
+async function storePending(charId: string, pending: PendingCompression): Promise<true | undefined> {
+    const { jobId, context: { box } } = pending;
     const char = await DB.getCharacter(charId);
     if (!char?.memoryPalaceEnabled) {
-        clearCloudGenPending(PURPOSE, charId);
-        console.warn(`${HEADER} 丢弃一份整合结果：${char ? '记忆宫殿已关闭' : '角色已不存在'}（job ${pending.jobId}）`);
-        return true;
+        clearCloudGenPending(QUEUE, charId);
+        console.warn(`${HEADER} 丢弃一份整合结果：${char ? '记忆宫殿已关闭' : '角色已不存在'}（job ${jobId}）`);
+        return undefined;
     }
     try {
         const result = await readResult(charId, pending);
-        if (result === 'waiting') return false;
-        if (result === 'resubmitted') return done();
+        if (result === 'resubmitted') return undefined;
         await storeResult(char, pending, result);
-        return done();
+        return true;
     } catch (error) {
-        if (error instanceof MemoryCommitConflictError) {
-            // 等结果期间原料被改是正常的并发，盒子原样保留，下次碰到再压
-            console.warn(`${HEADER} ${box.id} 本次作废: ${error.message}（job ${pending.jobId}）`);
-            return done();
-        }
-        if (error instanceof UnusableResultError) {
-            console.error(`${HEADER} ${box.id} 的整合结果不能用，活节点原样保留: ${error.message}（job ${pending.jobId}）`);
-            return done();
-        }
-        const failures = (pending.failures ?? 0) + 1;
-        if (failures >= MAX_STORE_FAILURES) {
-            console.error(`${HEADER} ${box.id} 的整合结果连续 ${failures} 次没能落库，已放弃（job ${pending.jobId}）`, error);
-            return done();
-        }
-        if (isMine()) writeState(charId, { ...readState(charId), result: { ...pending, failures } });
-        console.warn(`${HEADER} ${box.id} 的整合结果没能落库，留着下次再处理（第 ${failures} 次）`, error);
-        return false;
+        // 等结果期间原料被改是正常的并发，盒子原样保留，下次碰到再压
+        if (error instanceof MemoryCommitConflictError) console.warn(`${HEADER} ${box.id} 本次作废: ${error.message}（job ${jobId}）`);
+        else if (error instanceof UnusableResultError) console.error(`${HEADER} ${box.id} 的整合结果不能用，活节点原样保留: ${error.message}（job ${jobId}）`);
+        else throw error;
+        return undefined;
     }
 }
 
@@ -256,7 +230,7 @@ async function settleResult(charId: string, pending: PendingCompression): Promis
 class UnusableResultError extends Error {}
 
 /** 解析结果；正文太长时与本机一样再精简一次，那次请求照样先试云端。 */
-async function readResult(charId: string, { content, finishReason, context }: PendingCompression): Promise<CompressionLLMResult | 'waiting' | 'resubmitted'> {
+async function readResult(charId: string, { content, finishReason, context }: PendingCompression): Promise<CompressionLLMResult | 'resubmitted'> {
     const { box, charName, draft } = context;
     const response = { choices: [{ message: { content: content ?? '' }, finish_reason: finishReason }] };
     let result = draft;
@@ -267,13 +241,13 @@ async function readResult(charId: string, { content, finishReason, context }: Pe
         if (parsed.content.length > EVENT_BOX_SUMMARY_HARD_MAX_CHARS) {
             const llm = storedLlm();
             const route = await submitMemoryRequest({
-                purpose: PURPOSE, char: { id: charId, name: charName },
+                purpose: PURPOSE, subject: box.id, char: { id: charId, name: charName },
                 ...buildRecompressionRequest(parsed.content, charName),
                 api: llm, apiMeta: recompressionApiMeta(charId, charName),
                 context: { ...context, draft: parsed } satisfies CompressionCloudContext,
             });
             if (route === 'cloud') return 'resubmitted';
-            if (route === 'busy') return 'waiting';
+            // 云端正忙着别的盒子时也在本机精简，不等：那一份要等这份落了库才收得下
             recompress = () => recompressSummary(parsed.content, llm, charName, charId);
         }
         result = parsed;
@@ -323,55 +297,26 @@ async function storeResult(char: object, { jobId, resultAt, context }: PendingCo
 /** 排队的盒子接着交；交不上云端的在本机压掉。调用方持整理锁。 */
 async function submitNextBox(charId: string): Promise<void> {
     for (;;) {
-        const { queue: [next], result } = readState(charId);
-        if (!next || result) return;
+        const [next] = readQueue(charId);
+        if (!next || hasPendingResult(PURPOSE, charId)) return;
         // 切到手动分步维护：自动整理都停下，盒子由用户逐个压
-        if (readMaintenanceSettings().enabled) return clearCloudGenPending(PURPOSE, charId);
-        // 早该回来的那份先点名，没有下文就撤掉，不让它一直挡着
-        const stuck = getCloudGenJob(charId, PURPOSE);
-        if (!await releaseCloudGenSlot(charId, PURPOSE)) return;
-        if (readState(charId).result) return; // 点名时刚落地，它自己会接着往下走
-        if (readState(charId).queue[0]?.boxId !== next.boxId) continue; // 点名时收到了失败，队列可能已经清掉
-        // 撤掉的登记随之消失；点名时才收到失败结果的，登记还在、标着 failed，那种不重来，与平常的失败相同
-        if (stuck?.status === 'running' && isCloudGenJobDone(stuck.jobId) && !getCloudGenJobById(stuck.jobId)) {
-            const lost = contextOf(stuck)!;
-            // 撤掉的是二次压缩：第一次的完整正文已经付过钱，拿它落库。否则那个盒子重新排队
-            if (lost.draft) stashCompressionResult(null, undefined, stuck);
-            else writeState(charId, { queue: [...readState(charId).queue, { boxId: lost.box.id, charName: lost.charName, userName: lost.userName }] });
-            if (lost.draft && !await settleResult(charId, readState(charId).result!)) return;
-            continue;
-        }
+        if (readMaintenanceSettings().enabled) return clearCloudGenPending(QUEUE, charId);
+        if (await askCloudGenSlot({ purpose: PURPOSE, charId })) return; // 还在跑，或刚落地：它收尾时会接着往下交
+        if (readQueue(charId)[0]?.boxId !== next.boxId) continue; // 问的时候收到了失败，队列可能已经清掉
         const llm = storedLlm();
         const char = await DB.getCharacter(charId);
         const embeddingConfig = getEmbeddingConfig((char as { embeddingConfig?: unknown } | null)?.embeddingConfig);
-        if (!char?.memoryPalaceEnabled) return clearCloudGenPending(PURPOSE, charId);
+        if (!char?.memoryPalaceEnabled) return clearCloudGenPending(QUEUE, charId);
         const route = await submitBox(next, llm);
         if (route === 'busy') return;
         if (route === 'local' && embeddingConfig) {
             const { error } = await maybeCompressEventBoxes([next.boxId], llm, embeddingConfig, next.charName, next.userName, { automatic: true, cloud: false });
             if (isStillBusy(error)) return dropQueuedCompression(charId);
         }
-        const state = readState(charId);
-        writeState(charId, { ...state, queue: state.queue.filter(item => item.boxId !== next.boxId) });
+        dequeue(charId, next.boxId);
         if (route === 'cloud') return;
     }
 }
 
 /** 服务商一直忙：排队的盒子不再接着撞，原样保留，下次碰到再压（与本机逐个压时遇到繁忙相同）。 */
-export function dropQueuedCompression(charId: string): void {
-    const { result } = readState(charId);
-    writeState(charId, { queue: [], result });
-}
-
-// ─── 撤回 ─────────────────────────────────────────────
-
-/** 这个盒子要在本机当场整合（手动）：云端那份撤掉，晚到的结果由已落地底账挡住。 */
-export function cancelCloudCompression({ id, charId }: EventBox): void {
-    const job = getCloudGenJob(charId, PURPOSE);
-    if (job?.status === 'running' && contextOf(job)?.box.id === id) void cancelCloudGenJob(job.jobId);
-    const state = readState(charId);
-    const mine = state.result?.context.box.id === id;
-    if (mine || state.queue.some(item => item.boxId === id)) {
-        writeState(charId, { queue: state.queue.filter(item => item.boxId !== id), ...(mine ? {} : { result: state.result }) });
-    }
-}
+export const dropQueuedCompression = (charId: string): void => clearCloudGenPending(QUEUE, charId);
