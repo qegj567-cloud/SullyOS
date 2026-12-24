@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { expect, vi } from 'vitest';
 import { DEMO_MODEL_BASE, DEMO_MODEL_ID, demoModelFetch } from '../../utils/demoModel';
+import { CLOUD_GEN_PURPOSES } from '../../utils/amsgCloudGenJob';
 import { fetchLlm } from '../../utils/anthropicApi';
 import { planResponse, type ReplyPlan } from '../../worker/fake-llm/src/scenarios';
 import { CRISIS } from '../../worker/fake-llm/src/demo/shared';
@@ -148,7 +149,7 @@ const WITHOUT_PURPOSE: Record<string, string> = {
     'utils/emotionEvalCore.ts': '只由主动消息 Worker 调用，不经过演示通道',
 };
 /** 也叫 purpose、但不是调用用途的字面量。 */
-const OTHER_PURPOSES = new Set(['persona-sim', 'schedule', 'dream', 'date', 'memory-extract', 'friend-feed', 'friend-reply', 'check-phone', '—']);
+const OTHER_PURPOSES = new Set<string>([...CLOUD_GEN_PURPOSES, '—']);
 
 /** 只看会发模型请求的文件；统计、表单里也有叫 purpose 的字段。 */
 const SENDS_MODEL_REQUEST = /chat\/completions|safeFetchJson|requestCompletion|fetchLlm|__sullyMeta|ApiCallMeta|runLocalProactiveTurn|describeImageWithVisionApi|callLifeAiCompletion/;

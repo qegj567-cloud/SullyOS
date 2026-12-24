@@ -16,8 +16,11 @@ import type { CloudGenJobRecord } from './cloudGen/types';
 export type GlobalSimState = SimState & {
     charId?: string;
     charName?: string;
-    /** 云端代跑的那份。hint：Worker 已确认收下且这个功能没选「不再提醒」，小条显示「云端生成」。 */
-    cloud?: { jobId: string; notify: boolean; hint: boolean };
+    /**
+     * 云端代跑的那份。hint：Worker 已确认收下且这个功能没选「不再提醒」，小条显示「云端生成」。
+     * canStop：还没有开始存。
+     */
+    cloud?: { jobId: string; notify: boolean; hint: boolean; canStop: boolean };
 };
 
 const IDLE: GlobalSimState = { status: 'idle' };
@@ -40,14 +43,14 @@ function toCloudState(record: CloudGenJobRecord, hintOff: boolean): GlobalSimSta
         mode: ctx.mode === 'event' ? 'event' as const : 'daily' as const,
         theme: typeof ctx.theme === 'string' ? ctx.theme : '',
         charId: record.charId, charName: record.charName,
-        cloud: { jobId: record.jobId, notify: record.notify, hint: !!record.acceptedAt && !hintOff },
+        cloud: { jobId: record.jobId, notify: record.notify, hint: !!record.acceptedAt && !hintOff, canStop: record.status === 'running' && !record.saving },
     };
     if (record.status === 'running') return { status: 'loading', ...base };
     if (record.status === 'landed' && typeof ctx.logId === 'string') {
         const script = landedScripts.get(record.jobId);
         return { status: 'ready', ...base, logId: ctx.logId, ...(script ? { script } : {}) };
     }
-    return null; // 失败的：提示已经弹过，小条收起
+    return null; // 失败的：提示已经弹过，小条收起。判丢之后晚到的落地时变成 landed，照常显示就绪
 }
 
 function derive(): GlobalSimState[] {

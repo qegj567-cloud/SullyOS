@@ -18,7 +18,7 @@ import { getFlowNarrativeKey, isScheduleFeatureOn, UNPLANNED_MIDNIGHT_SLOT } fro
 import {buildHomeSchedulePrompt, hasHomeSchedulePositions, parseHomePosition} from './homeSchedule';
 import type { ApiCallMeta } from './apiCallLog';
 import type { LlmApiType } from './llmEndpoint';
-import { getCloudGenJob, subscribeCloudGenJobs } from './cloudGen/registry';
+import { askCloudGenSlot, getCloudGenJob, giveUpLostCloudGenJobs, subscribeCloudGenJobs } from './cloudGen/registry';
 import { relayLlmRetryNotice } from './llmRetryNotice';
 import { isShownInPlace, logShownInPlace, markSignalShownInPlace } from './requestFailure';
 
@@ -259,6 +259,9 @@ export interface ScheduleCloudContext {
     homePrompt: boolean;
 }
 
+/** 云端日程里的「同一件事」：同一天、同一种风格。换了风格就不拿上一份顶替。 */
+export const scheduleSubject = (date: string, char: Pick<CharacterProfile, 'scheduleStyle'>): string => `${date}#${char.scheduleStyle || 'lifestyle'}`;
+
 /** 拼好的一次日程请求。本机直连和交云端用的是同一份。 */
 interface DailyScheduleRequest {
     fixed?: RequestedAppointment[];
@@ -331,12 +334,12 @@ async function buildDailyScheduleRequest(char: CharacterProfile, userProfile: Us
 /**
  * 把模型响应落成这一天的日程并写库，本机直连和云端代跑共用。
  * `char` 取落地这一刻的角色：家园位置按它当时的房间校验，已删掉的房间不会被写进日程。
- * 返回 null = 这份不能用，原日程保留；写库出错照常抛出，由调用方决定重试还是算失败。
+ * beforeSave 在写库前一刻调用，抛错就不写。返回 null = 这份不能用，原日程保留；写库出错照常抛出，由调用方决定重试还是算失败。
  */
 export async function landDailyScheduleResponse(
     data: unknown,
     char: CharacterProfile,
-    opts: { date: string; homePrompt: boolean; generatedAt: number; fixed?: RequestedAppointment[] },
+    opts: { date: string; homePrompt: boolean; generatedAt: number; fixed?: RequestedAppointment[]; beforeSave?: () => void },
 ): Promise<DailySchedule | null> {
     // 与主链路对齐：extractContent 会剥掉思维链模型(<think>...)并回落 reasoning_content，
     // extractJson 负责去围栏 / 从 prose 里抽 {...} / 修截断 + 尾逗号等多重兜底。
@@ -399,6 +402,7 @@ export async function landDailyScheduleResponse(
     // Missing or stale room IDs must not overwrite a usable old schedule.
     if (opts.homePrompt && !hasHomeSchedulePositions(schedule, char)) return null;
     const {submitScheduleHomeVisits}=await import('./homeVisits');
+    opts.beforeSave?.();
     await submitScheduleHomeVisits(char,schedule.date,parsed.homeVisits,schedule);
     // 以落库时继承的头图为准，避免生成期间的换图或清理被旧值覆盖。
     schedule.coverImage = (await DB.getDailySchedule(char.id, schedule.date))?.coverImage;
@@ -452,6 +456,11 @@ export async function generateDailyScheduleForChar(
     if (running) return waitForRound(running, signal);
     if (isScheduleGeneratingFor(char.id)) return null;
     return waitForRound(startRound(char.id, async roundSignal => {
+        // 上一份云端日程没等到的，先问一次：好了就用，还在跑就不在本机再生成一份
+        const subject = scheduleSubject(getScheduleDateKey(char), char);
+        const previous = await askCloudGenSlot({ purpose: 'schedule', charId: char.id, subject }, roundSignal);
+        if (previous) return previous.status === 'landed' ? getDailyScheduleForChar(char) : null;
+        giveUpLostCloudGenJobs(char.id, 'schedule', subject);
         const request = await buildDailyScheduleRequest(char, userProfile);
         return runDailyScheduleRequestLocally(char, apiConfig, request, roundSignal);
     }), signal);
@@ -546,7 +555,7 @@ export const subscribeScheduleGenerating = (cb: () => void): (() => void) => {
  * 聊天里的日程生成入口：进聊天自动生成（force=false）、手动重新生成和换风格（force=true）。
  * 能交云端就交云端，交不了在本机生成。
  *
- * 返回此刻就能用的日程：已有的，或本机刚生成的。交了云端、这个角色正在生成、退避中都返回 null；
+ * 返回此刻就能用的日程：已有的，或本机刚生成的。交了云端、上一份刚刚落地、这个角色正在生成、退避中都返回 null；
  * 云端那份落地后由 SCHEDULE_LANDED_EVENT 通知界面（见 utils/cloudGen/landers/schedule.ts）。
  * 本机生成失败：手动（force）原样抛出，由界面写明原因；自动只记日志，返回 null。两者都计入退避，停止不计。
  */
@@ -576,17 +585,19 @@ export async function requestDailySchedule(
             const outcome = await trySubmitCloudGeneration({
                 purpose: 'schedule',
                 char: { id: char.id, name: char.name },
+                subject: scheduleSubject(request.date, char),
                 messages: request.messages,
                 params: request.params,
                 api: apiConfig,
                 context,
                 apiMeta: request.meta,
                 snapshotAt: request.snapshotAt,
+                signal: roundSignal,
             }).catch(error => {
                 console.warn('[Schedule] 交云端出错，改在本机生成', error);
                 return null;
             });
-            if (outcome?.route === 'cloud' || outcome?.route === 'busy') return null;
+            if (outcome && outcome.route !== 'local') return null;
             // 交云端中途出错时登记可能已经写下：那份按在飞算，本机不再生成第二份。
             if (!outcome && getCloudGenJob(char.id, 'schedule')?.status === 'running') return null;
             throwIfAborted(roundSignal);

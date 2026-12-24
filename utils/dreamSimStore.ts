@@ -13,7 +13,8 @@ import { dismissCloudGenJob, listCloudGenJobs, subscribeCloudGenJobs } from './c
 export type DreamGenState =
     | { status: 'idle' }
     // cloudSheet：这份在云端跑、Worker 已收下且没选「不再提醒」→ 胶囊写「云端生成 · 梦境」，点开说明页
-    | { status: 'loading'; charId: string; charName: string; cloudSheet?: { notify: boolean } }
+    // stoppableJobId：在云端跑、还没开始存的那份，停止键按它取消
+    | { status: 'loading'; charId: string; charName: string; cloudSheet?: { notify: boolean }; stoppableJobId?: string }
     | { status: 'ready'; charId: string; charName: string; script: DreamScript }
     | { status: 'error'; charId: string; charName: string };
 
@@ -46,10 +47,11 @@ const fromCloud = (): Map<string, DreamSimEntry> => {
         const base = { charId: r.charId, charName: r.charName, cloudJobId: r.jobId };
         if (pending) out.set(r.charId, pendingEntry(r.charId, pending));
         else if (r.status === 'running') out.set(r.charId, {
-            ...base, status: 'loading',
+            ...base, status: 'loading', ...(r.saving ? {} : { stoppableJobId: r.jobId }),
             ...(r.acceptedAt && !isCloudGenHintOff('dream') ? { cloudSheet: { notify: r.notify } } : {}),
         });
-        else if (r.status === 'failed') out.set(r.charId, { ...base, status: 'error' });
+        // 看过的失败不再提：判丢的那条留在登记表里只为等晚到的结果
+        else if (r.status === 'failed' && !r.seen) out.set(r.charId, { ...base, status: 'error' });
         // landed 而没有 pending = 已经看过（或 pending 被清掉），什么也不显示
     }
     return out;

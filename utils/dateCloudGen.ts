@@ -1,32 +1,32 @@
 /**
  * 见面的「对话」「重掷回复」交云端生成后，页面这一侧怎么等。
  *
- * 写库、销账、埋点都在 cloudGen/landers/date.ts，页面关着也能做完；这里只把请求交出去、等登记表给出结论，
- * 再把落地的那条回复交还给见面页，让这一轮的 Promise 照本机生成那样收尾。停止和退出都经 MeetingGeneration
- * 的 signal 传进来，一中断就取消云端任务。
+ * 写库、销账、埋点都在 cloudGen/landers/date.ts，页面关着也能做完；这里把请求交出去、等登记表给出结论（cloudGen/run.ts），
+ * 再把落地的那条回复交还给见面页，让这一轮的 Promise 照本机生成那样收尾。停止和离开都经 MeetingGeneration 的 signal
+ * 传进来：停止取消云端任务，离开不取消。
  */
 import type { Message } from '../types';
 import { throwIfAborted } from './abortSignal';
-import { cancelCloudGenJob, dismissCloudGenJob, getCloudGenJob, getCloudGenJobById, subscribeCloudGenJobs } from './cloudGen/registry';
-import { trySubmitCloudGeneration } from './cloudGen/submit';
+import {
+    acceptsCloudGenResult, askCloudGenSlot, cancelCloudGenJob, dismissCloudGenJob, getCloudGenJobById, giveUpLostCloudGenJobs,
+    listCloudGenJobs, subscribeCloudGenJobs,
+} from './cloudGen/registry';
+import { cloudGenFailure, submitCloudGeneration, waitForCloudGenJob } from './cloudGen/run';
 import type { CloudGenJobRecord, CloudGenSubmitInput } from './cloudGen/types';
 import { dropDateCloudScene, type DateCloudScene } from './dateCloudScene';
+import { sortMessagesChronologically } from './dateHistory';
+import { findDateReplySlot, type DateTurnRef } from './dateSessionHistory';
 import { DB } from './db';
+import { GenerationTurn } from './generationRuns';
 import type { MeetingGeneration } from './meetingGeneration';
-import { createOutputLimitError, OUTPUT_LIMIT_MARKER } from './outputLimit';
 import { logShownInPlace } from './requestFailure';
 import { createSARModuleEventMeta, toSARModuleSurfaceSource, type AmsgSarModuleSnapshot, type SARModuleRuntimePlan } from './vrWorld/sarModuleRuntime';
 
 const HEADER = '[cloud-gen:date]';
 
 /** 随登记表存着、落地时用的上下文。只放编号和开关，不放正文。 */
-export interface DateCloudContext {
+export interface DateCloudContext extends DateTurnRef {
     kind: 'send' | 'reroll';
-    encounterId: string;
-    /** 触发这一轮的用户消息。 */
-    userMessageId: number;
-    /** 重掷时要换掉的那条旧回复。 */
-    replacesMessageId?: number;
     /** 发请求时冻结的 SAR 模块计划；两边都没有模块时不带。 */
     sar?: AmsgSarModuleSnapshot;
     /** 这一轮交给过角色的见面回执，落地后销账。 */
@@ -51,16 +51,25 @@ export const freezeMeetingSarPlan = (plan: SARModuleRuntimePlan, userMessageId: 
         reroll,
     } : undefined;
 
+/** 登记里的「哪一件事」：对话认用户那条消息，重掷认被换掉的那条回复。 */
+export const dateSubject = (kind: DateCloudContext['kind'], messageId: number): string => `${kind}:${messageId}`;
+
+const dateJobs = (charId: string): CloudGenJobRecord[] => listCloudGenJobs().filter(r => r.purpose === 'date' && r.charId === charId);
+
+/** 某条消息的正文被改过：对着旧正文生成、还没等到的那份回复不再要。 */
+export const forgetLostDateReply = (charId: string, messageId: number): void => {
+    for (const kind of ['send', 'reroll'] as const) giveUpLostCloudGenJobs(charId, 'date', dateSubject(kind, messageId));
+};
+
 /**
- * 一场结束、或开始新的一场时调用：收走这个角色留下的、已有结论的见面记录。
- * 页面被关掉时还在跑的那份不取消，只去掉场次快照（不能再回到那一场）：回复到了照样进见面记录；
- * 用户先发了新的一句的，由交任务时的 busy 分支取消，落地函数也会因为后面有了新消息而丢弃。
+ * 一场结束、或开始新的一场时调用：收走这个角色留下的、已有结论的见面记录，去掉场次快照（不能再回到那一场）。
+ * 还在跑的、没等到结果的留着登记，回复到了照样存进它那一场的见面记录。
  */
 export const dropMeetingCloudJob = (charId: string): void => {
-    const jobId = getCloudGenJob(charId, 'date')?.jobId;
-    if (!jobId) return;
-    dismissCloudGenJob(jobId); // 还在跑的不动
-    dropDateCloudScene(jobId);
+    for (const { jobId } of dateJobs(charId)) {
+        dismissCloudGenJob(jobId);
+        dropDateCloudScene(jobId);
+    }
 };
 
 /** 用户此刻正看着和谁的见面。 */
@@ -71,69 +80,44 @@ let viewing: string | null = null;
  */
 export const viewMeeting = (charId: string | null): void => {
     viewing = charId;
-    const jobId = charId && getCloudGenJob(charId, 'date')?.jobId;
-    if (jobId) dismissCloudGenJob(jobId);
+    if (charId) for (const { jobId } of dateJobs(charId)) dismissCloudGenJob(jobId);
 };
 
+/** 结论在画面上看得到了就收走登记。 */
+const dismissIfViewing = ({ jobId, charId }: CloudGenJobRecord): void => { if (viewing === charId) dismissCloudGenJob(jobId); };
+
+export interface LandedDateReply { route: 'landed'; reply: Message; truncated: boolean }
 export type DateCloudOutcome =
     /** 没交上，照原来的路在本机生成。 */
     | { route: 'local' }
     /** 现场变了，结果没有落库：这一轮作废，不算失败。 */
     | { route: 'discarded' }
-    | { route: 'landed'; reply: Message; truncated: boolean };
+    | LandedDateReply;
 
-/** 等到登记记录有结论；记录不在了返回 null。signal 中断时取消云端任务，撤回结束后抛中断。 */
-const waitForJob = (jobId: string, generation: MeetingGeneration): Promise<CloudGenJobRecord | null> => new Promise((resolve, reject) => {
-    const { signal } = generation;
-    const check = () => {
-        const record = getCloudGenJobById(jobId);
-        // 回复已经存进库、还在收尾：与本机拿到正文后一样不能再停，否则会显示停止了、回复却留在记录里。
-        // commit 也让 finish 不再记埋点，成功、失败由落地函数记
-        if (!signal.aborted && (record?.status !== 'running' || (record.context as DateCloudContext).replyMessageId)) generation.commit();
-        if (!signal.aborted && record?.status === 'running') return;
-        unsubscribe();
-        signal.removeEventListener('abort', check);
-        if (!signal.aborted) { resolve(record); return; }
-        cancelCloudGenJob(jobId)
-            .catch(error => console.warn(`${HEADER} 停止后撤回云端任务失败`, { jobId, error }))
-            .finally(() => reject(new DOMException('已停止生成', 'AbortError')));
-    };
-    const unsubscribe = subscribeCloudGenJobs(check);
-    signal.addEventListener('abort', check);
-    check();
-});
-
-const submitAndWait = async (input: CloudGenSubmitInput, generation: MeetingGeneration): Promise<DateCloudOutcome> => {
-    const { signal } = generation;
-    const submit = () => {
-        throwIfAborted(signal);
-        // 带图时交之前要补传图片，可能要几十秒：停止要能中断它，不然旧的一轮传完再登记会顶掉新的一轮
-        return trySubmitCloudGeneration({ ...input, signal }).catch((error): { route: 'local' } => {
-            throwIfAborted(signal); // 停止不算没交上，不转本机
-            console.warn(`${HEADER} 交云端出错，改在本机生成`, error);
-            return { route: 'local' };
-        });
-    };
-    let outcome = await submit();
-    if (outcome.route === 'busy') {
-        // 更早的那一轮多半是页面关掉之前留下的，新的一轮开始了就不再要它
-        await cancelCloudGenJob(outcome.jobId);
-        outcome = await submit();
-    }
-    if (outcome.route !== 'cloud') return { route: 'local' };
-    // 上传途中按了停止的，等到这里任务确实建好了才取消得掉
-    return awaitReply(outcome.jobId, generation);
+/**
+ * 交给公共等待函数的那一份停止信号。它一中断，等着的云端任务就取消：停止时照传；离开这一场时，`keepOnLeave`
+ * 说还要的不传，页面不再等，任务照跑，回复到了存进见面记录。
+ */
+const cloudTurn = (generation: MeetingGeneration, keepOnLeave: () => boolean): GenerationTurn => {
+    throwIfAborted(generation.signal);
+    const turn = new GenerationTurn();
+    generation.signal.addEventListener('abort', () => { if (!(generation.left && keepOnLeave())) turn.abort(); }, { once: true });
+    return turn;
 };
+const always = () => true;
 
 /** 等一份已经交出去的任务，把结论变成回复或错误。 */
 const awaitReply = async (jobId: string, generation: MeetingGeneration): Promise<Exclude<DateCloudOutcome, { route: 'local' }>> => {
-    const record = await waitForJob(jobId, generation);
+    // 回复开始写库就不能再停，与本机拿到正文后一样。commit 也让 finish 不再记埋点，成功、失败由落地函数记
+    const commit = () => { if (!generation.signal.aborted) generation.commit(); };
+    const record = await waitForCloudGenJob(jobId, cloudTurn(generation, always).signal, commit);
+    throwIfAborted(generation.signal);
+    commit();
     if (!record) return { route: 'discarded' };
-    if (viewing === record.charId) dismissCloudGenJob(jobId);
+    dismissIfViewing(record);
     if (record.status === 'failed') {
-        const { code, message } = record.error ?? { code: 'unknown', message: '云端生成失败' };
-        const error = message.includes(OUTPUT_LIMIT_MARKER) ? createOutputLimitError({ message, fixed: true }) : new Error(message);
-        logShownInPlace(`${HEADER} 见面云端生成失败（job ${jobId}，${code}）`, error);
+        const error = cloudGenFailure(record);
+        logShownInPlace(`${HEADER} 见面云端生成失败（job ${jobId}，${record.error?.code}）`, error);
         throw error;
     }
     const { replyMessageId, truncated } = record.context as DateCloudContext;
@@ -141,30 +125,88 @@ const awaitReply = async (jobId: string, generation: MeetingGeneration): Promise
     return reply ? { route: 'landed', reply, truncated: truncated === true } : { route: 'discarded' };
 };
 
-/** 上一轮。停下的那一轮可能还在上传或撤回，下一轮要等它收完尾再交，否则撤回会落在任务建起来之前。 */
-let lastTurn: Promise<unknown> = Promise.resolve();
-/** 最多等这么久：撤回请求没有超时，网络卡住时不能一直挡着下一轮。 */
-const WIND_DOWN_MAX_MS = 10_000;
+/**
+ * 发起新的一轮之前调用：这个角色还有没落地的上一份，先等它有结论。云端同一角色的见面一次只跑一份，而且新的这一轮
+ * 要看得见上一份回复，所以不管是哪一场、哪一句都等。在这之前用户的新消息已经存库，等待途中页面被关掉也不会丢；
+ * 上一份落地时按时间排在新消息前面。
+ *
+ *   null              没有上一份，什么都没做
+ *   { reply: null }   等到了结论（落地、失败或没了），记录可能变了，接着处理新的这一轮
+ *   { reply }         上一份就是这一轮（失败后重试），直接用，不再生成
+ *
+ * 等的时候按停止，停的是正在等的那一份。
+ */
+export const settlePreviousDateReply = async (
+    charId: string, subject: string, generation: MeetingGeneration,
+): Promise<{ reply: LandedDateReply | null } | null> => {
+    const open = () => dateJobs(charId).filter(acceptsCloudGenResult);
+    if (open().length === 0) return null;
+    for (const { jobId, context, submittedAt } of open()) {
+        const turn = context as DateCloudContext;
+        const { messages } = await DB.getMessagesFromId(charId, turn.userMessageId);
+        // 落地也没有位置了（比如用户已经接着重掷前的旧回复往下说）：等到了也用不上。回复已经存下、收尾被打断的留给落地函数补完
+        const saved = messages.some(m => m.metadata?.deliveryId === jobId);
+        if (!saved && !findDateReplySlot(messages, turn, submittedAt)) void cancelCloudGenJob(jobId);
+    }
+    const own = open().find(r => r.subject === subject);
+    const ownRunning = () => !!own && getCloudGenJobById(own.jobId)?.status === 'running';
+    generation.handedOver = ownRunning;
+    const { signal } = cloudTurn(generation, always);
+    const settle = async () => {
+        for (;;) {
+            const previous = await askCloudGenSlot({ purpose: 'date', charId }, signal);
+            throwIfAborted(generation.signal);
+            if (!previous) return;
+            const isOwn = previous.jobId === own?.jobId;
+            await waitForCloudGenJob(previous.jobId, signal, () => { if (isOwn && ownRunning() && !generation.signal.aborted) generation.commit(); });
+            throwIfAborted(generation.signal);
+            if (!isOwn) dismissIfViewing(previous);
+        }
+    };
+    await generation.wait(settle());
+    if (!own || getCloudGenJobById(own.jobId)?.status !== 'landed') return { reply: null };
+    // 判丢后才落地的，落地函数不记成功（那一次已经记过失败）；这一次重试的成功在这里记
+    if (own.status === 'failed') generation.finish(true);
+    const outcome = await awaitReply(own.jobId, generation);
+    return { reply: outcome.route === 'landed' ? outcome : null };
+};
 
 /** 试着把这一轮交给云端并等到结论。按停止时立刻抛中断，撤回在背后做完。 */
-export const generateDateReplyInCloud = (input: CloudGenSubmitInput, generation: MeetingGeneration): Promise<DateCloudOutcome> => {
-    const windDown = Promise.race([lastTurn, new Promise(resolve => { setTimeout(resolve, WIND_DOWN_MAX_MS); })]);
-    const turn = windDown.then(() => submitAndWait(input, generation));
-    lastTurn = turn.catch(() => { /* 只用来排队；失败由发起这一轮的一方处理 */ });
-    return generation.wait(turn);
+export const generateDateReplyInCloud = (input: CloudGenSubmitInput & { subject: string }, generation: MeetingGeneration): Promise<DateCloudOutcome> => {
+    generation.handedOver = () => dateJobs(input.char.id).some(r => r.status === 'running' && r.subject === input.subject);
+    const run = async (): Promise<DateCloudOutcome> => {
+        const jobId = await submitCloudGeneration(input, cloudTurn(generation, generation.handedOver));
+        throwIfAborted(generation.signal);
+        return jobId ? awaitReply(jobId, generation) : { route: 'local' };
+    };
+    return generation.wait(run());
 };
 
-/** 页面重开后回到场次：接着等登记表里那份任务。已经有结论的立刻给出。 */
+/** 接着等登记表里那份任务：页面重开后回到场次，或判丢之后晚到的回复落地了。已经有结论的立刻给出。 */
 export const resumeDateReplyInCloud = (jobId: string, generation: MeetingGeneration) => {
-    const turn = awaitReply(jobId, generation);
-    lastTurn = turn.catch(() => { /* 只用来排队；失败由发起这一轮的一方处理 */ });
-    return generation.wait(turn);
+    generation.handedOver = () => getCloudGenJobById(jobId)?.status === 'running';
+    return generation.wait(awaitReply(jobId, generation));
 };
 
-/** 交出这一轮时画面上的那条角色回复：重掷的旧回复还在就是它，否则是用户那句之前的最后一条。没有返回 null。 */
+/** 盯着这个角色判丢的那几份：结果晚到、落了地就回调。已经写明失败原因的画面靠它把提示换成回复。返回取消。 */
+export const watchLateDateReplies = (charId: string, onLanded: (record: CloudGenJobRecord) => void): (() => void) => {
+    const lost = new Set<string>();
+    const check = () => {
+        for (const record of dateJobs(charId)) {
+            if (record.status === 'failed' && acceptsCloudGenResult(record)) lost.add(record.jobId);
+            else if (record.status === 'landed' && lost.delete(record.jobId)) onLanded(record);
+        }
+    };
+    check();
+    return subscribeCloudGenJobs(check);
+};
+
+/** 交出这一轮时画面上的那条角色回复：重掷的旧回复还在就是它，否则是同一场里用户那句之前的最后一条。没有返回 null。 */
 export const readReplyBeforeTurn = async (charId: string, context: DateCloudContext): Promise<Message | null> => {
     const replaced = context.replacesMessageId ? await DB.getMessageById(context.replacesMessageId) : null;
     if (replaced) return replaced;
-    const before = await DB.getRecentMessagesByCharIdAndSource(charId, 'date', 50, context.userMessageId);
-    return before.filter(m => m.role === 'assistant' && m.metadata?.dateEncounterId === context.encounterId).at(-1) ?? null;
+    const rows = sortMessagesChronologically(await DB.getRecentMessagesByCharIdAndSource(charId, 'date', 50))
+        .filter(m => m.metadata?.dateEncounterId === context.encounterId);
+    const at = rows.findIndex(m => m.id === context.userMessageId);
+    return rows.slice(0, at < 0 ? undefined : at).filter(m => m.role === 'assistant').at(-1) ?? null;
 };

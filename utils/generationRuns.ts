@@ -20,7 +20,12 @@ export class GenerationTurn {
     readonly signal = this.controller.signal;
     private closed = false;
 
-    constructor(private readonly onCommit?: () => void, private readonly onProgress?: (label: string) => void) {}
+    constructor(
+        private readonly onCommit?: () => void,
+        private readonly onProgress?: (label: string) => void,
+        /** 这一轮的状态 key。不经 runGeneration 发起的没有。 */
+        readonly key?: string,
+    ) {}
 
     /** 停止。已停止、已 commit 的返回 false。 */
     abort(): boolean {
@@ -121,7 +126,7 @@ export async function runGeneration<T>(key: string, label: string, task: (gen: G
         if (turns.get(key) !== turn || state.status !== 'running' || change.label === state.label) return;
         setState(key, { ...state, ...change });
     };
-    const turn: GenerationTurn = new GenerationTurn(() => update({ canStop: false }), next => update({ label: next }));
+    const turn: GenerationTurn = new GenerationTurn(() => update({ canStop: false }), next => update({ label: next }), key);
     markSignalShownInPlace(turn.signal);
     watchLlmRetry(turn.signal, notice => {
         if (notice && turns.get(key) === turn) autoRetried.add(key);

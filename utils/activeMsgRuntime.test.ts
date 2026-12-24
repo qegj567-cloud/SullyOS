@@ -3323,13 +3323,13 @@ describe('上线补收不看有没有在等回复（走真库）', () => {
       expect(list).not.toHaveBeenCalled();
     }, 20000);
 
-    it('等待期间关了总开关：不拉账本，在飞的当场收成失败，界面不会一直转', async () => {
+    it.each(['check-phone', 'memory-plate'] as const)('等待期间关了总开关（%s）：不拉账本，在飞的当场收成失败、撤掉云端那份，界面不会一直转', async (purpose) => {
       await ActiveMsgStore.saveGlobalConfig({ enabled: false });
       try {
         const list = vi.spyOn(ActiveMsgClient, 'listOutboxEntries').mockResolvedValue([]);
         const cancel = vi.spyOn(ActiveMsgClient, 'cancelTask').mockResolvedValue({ uuid: 'x', alreadyGone: false });
         vi.spyOn(ActiveMsgClient, 'clearClientStateValue').mockResolvedValue(undefined);
-        const job = cloudGenJob(Date.now(), 'check-phone'); // 刚交出去的也算，不等下一次拉账本的时间
+        const job = cloudGenJob(Date.now(), purpose); // 刚交出去的也算，不等下一次拉账本的时间
         putCloudGenJob(job);
         await expect(sweepCloudGenOutbox()).resolves.toBe(false);
         expect(getCloudGenJobById(job.jobId)).toMatchObject({ status: 'failed', error: { code: 'amsg2-off' } });

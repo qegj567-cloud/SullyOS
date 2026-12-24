@@ -12,8 +12,11 @@ import { safeFetchJson, extractContent, extractJson } from '../utils/safeApi';
 import { getGenerationState, runGeneration } from '../utils/generationRuns';
 import { useGeneration } from '../hooks/useGeneration';
 import { useCloudGenResume } from '../hooks/useCloudGenResume';
-import { runCloudGeneration } from '../utils/cloudGen/run';
+import { reuseCloudGeneration, runCloudGeneration } from '../utils/cloudGen/run';
+import { cancelCloudGenJob } from '../utils/cloudGen/registry';
 import { slimPhoneContacts, type CheckPhoneCloudContext } from '../utils/cloudGen/landers/checkPhone';
+import { noticeTarget } from '../utils/noticeTarget';
+import { getShortcutEntry } from '../utils/navigationShortcuts';
 import { landPhoneAppGeneration, syncLandedPhoneGeneration } from '../utils/phoneAppGeneration';
 import GenerationStatus from '../components/os/GenerationStatus';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
@@ -550,7 +553,10 @@ const CheckPhone: React.FC = () => {
     useAppShortcut(ShortcutAppID.CheckPhone, intent => {
         const target = characters.find(c => c.id === intent.characterId);
         if (!target) { setView('select'); return; }
-        handleSelectChar(target); setActiveAppId(intent.entryId || 'home');
+        // 虚构应用可能已经卸载，认不出的页面停在手机桌面
+        const page = intent.entryId ?? 'home';
+        const exists = getShortcutEntry(ShortcutAppID.CheckPhone, page) || target.phoneState?.customApps?.some(app => app.id === page);
+        handleSelectChar(target); setActiveAppId(exists ? page : 'home');
     });
 
     const handleExitPhone = () => {
@@ -774,6 +780,14 @@ const CheckPhone: React.FC = () => {
 
         const saved = await runGeneration(genKey, `正在${label}`, async gen => {
             if (!effectiveApiConfig.apiKey) throw new Error(NO_API);
+            /** 云端那份落地后，并回内存、返回给用户看的结果。 */
+            const fromCloud = async ({ message }: CheckPhoneCloudContext) => {
+                await syncLandedPhoneGeneration(targetChar.id, type);
+                return message;
+            };
+            // 排在记忆召回前面：上一份好了就用它，还在跑就接着等，这些都不用做
+            const previous = await reuseCloudGeneration<CheckPhoneCloudContext>({ purpose: 'check-phone', charId: targetChar.id, subject: type }, gen);
+            if (previous) return fromCloud(previous);
             const snapshotAt = Date.now();
             await injectMemoryPalace(targetChar);
             const msgs = await loadCharacterContextMessages(targetChar);
@@ -900,15 +914,12 @@ ${realCharRule}
             const meta = { appId: 'checkphone', appName: '查手机', charId: targetChar.id, charName: targetChar.name, purpose: purposeLabel };
             // 交上了就等落地函数写完（cloudGen/landers/checkPhone.ts），页面关掉也不断；没交上照旧在本机生成
             const cloud = await runCloudGeneration<CheckPhoneCloudContext>({
-                purpose: 'check-phone', char: targetChar, messages, params, apiMeta: meta, snapshotAt,
+                purpose: 'check-phone', char: targetChar, subject: type, messages, params, apiMeta: meta, snapshotAt,
                 api: { baseUrl: effectiveApiConfig.baseUrl, apiKey: effectiveApiConfig.apiKey, model: effectiveApiConfig.model, apiType: effectiveApiConfig.apiType },
                 context: { type, logPrefix, label: `正在${label}`, ...(type === 'contacts' ? { contacts: slimPhoneContacts(targetChar.phoneState?.contacts) } : {}) } satisfies CheckPhoneCloudContext,
-                notifyCopy: { title: `${targetChar.name}的手机`, body: `「${logPrefix}」已更新` },
-            }, gen, other => (other as CheckPhoneCloudContext | null)?.type === type);
-            if (cloud.route === 'cloud') {
-                await syncLandedPhoneGeneration(targetChar.id, type);
-                return cloud.context.message;
-            }
+                notifyCopy: { title: `${targetChar.name}的手机`, body: `「${logPrefix}」已更新`, target: noticeTarget({ kind: 'check-phone', charId: targetChar.id, type }) },
+            }, gen);
+            if (cloud.route === 'cloud') return fromCloud(cloud.context);
 
             const data = await safeFetchJson(`${effectiveApiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST',
@@ -2052,7 +2063,7 @@ ${olderText}
                 return;
             }
             if (!generated) {
-                // 交给云端了（或这个角色已有一份在云端跑）：进度改由代跑登记表驱动，让出本机这一格。
+                // 交给云端了（或上一份还在云端跑、刚刚落地）：进度改由代跑登记表驱动，让出本机这一格。
                 if (personaSimStore.get().charId === cid) personaSimStore.reset();
                 return;
             }
@@ -3803,7 +3814,8 @@ ${olderText}
                     {activeAppId === 'ai_session' && renderAiSession()}
                     {activeAppId === 'persona' && targetChar && (
                         <PersonaSim key={targetChar.id} targetChar={targetChar} onExit={() => setActiveAppId('home')} openLifeLog={() => setActiveAppId('lifelog')}
-                            sim={sim} onStart={runSim} onConsumed={() => personaSimStore.consume(sim)} />
+                            sim={sim} onStart={runSim} onConsumed={() => personaSimStore.consume(sim)}
+                            onStopCloud={sim.cloud?.canStop ? () => { void cancelCloudGenJob(sim.cloud!.jobId); } : undefined} />
                     )}
                     {activeAppId === 'lifelog' && targetChar && (
                         <LifeLog targetChar={targetChar} onBack={() => setActiveAppId('home')}

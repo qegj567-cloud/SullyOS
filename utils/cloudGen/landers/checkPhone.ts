@@ -2,23 +2,22 @@
  * 查手机「刷新数据」的代跑落地。
  *
  * 解析、甄别联系人和写库用的是本机那一份（landPhoneAppGeneration）。结果晚到时另外看三件事，不成立就丢弃：
- * 角色还在；虚构应用没被卸载；等待期间这个 App 没有被另外刷新过。
+ * 角色还在；虚构应用没被卸载；交出去之后这个 App 没有被另外刷新过。
  */
 
-import { AppID, type CharacterProfile, type PhoneContact } from '../../../types';
-import { appShortcutLaunch } from '../../appShortcutLaunch';
+import type { CharacterProfile, PhoneContact } from '../../../types';
 import { DB } from '../../db';
+import { openNoticeTarget } from '../../openNotice';
 import { createOutputLimitError, isEmptyCompletionAtOutputLimit } from '../../outputLimit';
 import { landPhoneAppGeneration } from '../../phoneAppGeneration';
-import { getCloudGenJobById, updateCloudGenJob } from '../registry';
-import { claimCloudGenSave, type CloudGenRunContext } from '../run';
+import { claimCloudGenSave, updateCloudGenJob } from '../registry';
 import type { CloudGenLander } from '../types';
 
 const HEADER = '[cloud-gen:check-phone]';
 const BUILTIN_TYPES = new Set(['chat', 'contacts', 'call', 'order', 'delivery', 'social']);
 
 /** 随登记表存着的上下文。 */
-export interface CheckPhoneCloudContext extends CloudGenRunContext {
+export interface CheckPhoneCloudContext {
   type: string;
   logPrefix: string;
   /** 「生成中」那句话，页面重开后接着显示。 */
@@ -43,8 +42,8 @@ const changedMeanwhile = (char: CharacterProfile, type: string, since: number, o
 
 export const lander: CloudGenLander = {
   async land(response, record) {
-    const context = record?.context as Partial<CheckPhoneCloudContext> | null | undefined;
-    if (!record || typeof context?.type !== 'string' || typeof context.logPrefix !== 'string') return 'discarded';
+    const context = record.context as Partial<CheckPhoneCloudContext> | null;
+    if (typeof context?.type !== 'string' || typeof context.logPrefix !== 'string') return 'discarded';
     const { type, logPrefix } = context;
     const prefix = recordIdPrefix(record.jobId);
     const [char, characters, user] = await Promise.all([DB.getCharacter(record.charId), DB.getAllCharacters(), DB.getUserProfile()]);
@@ -59,7 +58,7 @@ export const lander: CloudGenLander = {
         // 头像没随任务带上，拿此刻的当基线：真实角色换过头像时照样更新
         baseContacts: context.contacts?.map((c) => ({ ...c, avatar: char.phoneState?.contacts?.find((now) => now.id === c.id)?.avatar })) ?? char.phoneState?.contacts ?? [],
       }, () => {
-        stopped = !claimCloudGenSave(record);
+        stopped = !claimCloudGenSave(record.jobId);
         if (stopped) throw new Error('已停止生成');
       });
     } catch (error) {
@@ -68,14 +67,11 @@ export const lander: CloudGenLander = {
       console.warn(`${HEADER} 没能保存（job ${record.jobId}）`, error);
       return { failed: { code: error instanceof DOMException ? 'save-failed' : 'invalid-output', message: error instanceof Error ? error.message : '生成内容未保存。请重试。' } };
     }
-    const current = getCloudGenJobById(record.jobId);
-    if (current) updateCloudGenJob(record.jobId, { context: { ...(current.context as CheckPhoneCloudContext), message } });
+    updateCloudGenJob(record.jobId, { context: { ...context, message } });
     return 'landed';
   },
 
   open(record, openApp) {
-    const type = (record.context as Partial<CheckPhoneCloudContext> | null)?.type;
-    appShortcutLaunch.request({ appId: AppID.CheckPhone, characterId: record.charId, entryId: type ?? 'home' });
-    openApp(AppID.CheckPhone);
+    openNoticeTarget({ kind: 'check-phone', charId: record.charId, type: (record.context as Partial<CheckPhoneCloudContext> | null)?.type ?? 'home' }, openApp);
   },
 };

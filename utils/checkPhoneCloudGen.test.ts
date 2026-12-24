@@ -1,18 +1,22 @@
 // @vitest-environment jsdom
 // 查手机生成 App 数据接入云端代跑的回归守卫：请求与本机同一份；落地形态与本机相同、重复到达只写一次；
 // 晚到时角色已删、App 已卸载、已经另外刷新过的丢弃；期间删掉的联系人不加回来；页面重开后接得回来、能停。
+// 再刷新时先问上一份：好了就用、在跑就等、确定没有才再发起；判丢后晚到的照样落地，失败提示随之撤掉。
 import { settleTurns } from './testSettle';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ submit: vi.fn(), useOS: vi.fn(), toast: vi.fn(), cancelTask: vi.fn(async () => ({})), clearValue: vi.fn(async () => {}) }));
+const h = vi.hoisted(() => ({ submit: vi.fn(), useOS: vi.fn(), toast: vi.fn(), cancelTask: vi.fn(async () => ({})), clearValue: vi.fn(async () => {}),
+  status: vi.fn(), readAttachment: vi.fn(), drain: vi.fn(), recall: vi.fn() }));
 vi.mock('../context/OSContext', () => ({ useOS: h.useOS }));
 vi.mock('./cloudGen/submit', () => ({ trySubmitCloudGeneration: h.submit }));
-vi.mock('./activeMsgClient', () => ({ ActiveMsgClient: { cancelTask: h.cancelTask, clearClientStateValue: h.clearValue } }));
+vi.mock('./activeMsgClient', () => ({ ActiveMsgClient: { cancelTask: h.cancelTask, clearClientStateValue: h.clearValue, getRemoteTaskStatus: h.status, readAttachment: h.readAttachment } }));
+vi.mock('./activeMsgRuntime', () => ({ drainOutboxAndFlush: h.drain }));
+vi.mock('./amsg2ToolBridge', () => ({ isAmsg2GlobalReady: async () => true }));
 vi.mock('../apps/PersonaSim', () => ({ default: () => null, LifeLog: () => null, generatePersonaScript: vi.fn() }));
 vi.mock('./context', () => ({ ContextBuilder: { buildCharacterRequest: async (_input: unknown, messages: unknown[]) => messages } }));
-vi.mock('./memoryPalace/pipeline', () => ({ injectMemoryPalace: vi.fn() }));
+vi.mock('./memoryPalace/pipeline', () => ({ injectMemoryPalace: h.recall }));
 vi.mock('./analytics', () => ({ trackEvent: vi.fn() }));
 vi.mock('../components/os/TokenImg', () => ({ default: () => null }));
 
@@ -20,12 +24,13 @@ import CheckPhone from '../apps/CheckPhone';
 import { AppID, type CharacterProfile, type PhoneContact, type UserProfile } from '../types';
 import { appShortcutLaunch } from './appShortcutLaunch';
 import { lander, slimPhoneContacts, type CheckPhoneCloudContext } from './cloudGen/landers/checkPhone';
-import { cancelCloudGenJob, getCloudGenJobById, putCloudGenJob, updateCloudGenJob } from './cloudGen/registry';
+import { cancelCloudGenJob, CLOUD_GEN_STALE_MS, getCloudGenJobById, putCloudGenJob, sweepStaleCloudGenJobs, updateCloudGenJob } from './cloudGen/registry';
+import { applyCloudGenResult } from './cloudGen/results';
 import type { CloudGenJobRecord, CloudGenResponse, CloudGenSubmitInput } from './cloudGen/types';
 import { DB } from './db';
 import { PHONE_GENERATION_COMMITTED } from './phoneGeneration';
 import { syncLandedPhoneGeneration } from './phoneAppGeneration';
-import { dismissGeneration } from './generationRuns';
+import { dismissGeneration, getGenerationState } from './generationRuns';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 const contact = (id: string, name: string, extra: Partial<PhoneContact> = {}) =>
@@ -35,11 +40,11 @@ const response = (value: unknown): CloudGenResponse => ({ choices: [{ message: {
 const put = (context: Partial<CheckPhoneCloudContext>, jobId = 'job-1'): CloudGenJobRecord => {
   putCloudGenJob({
     jobId, purpose: 'check-phone', charId: 'a', charName: '小明', uuid: `uuid-${jobId}`, submittedAt: Date.now(), snapshotAt: Date.now(),
-    acceptedAt: Date.now(), status: 'running', notify: true, context: { type: 'call', logPrefix: '通话记录', label: '正在生成通话记录', ...context },
+    acceptedAt: Date.now(), status: 'running', notify: true, subject: context.type ?? 'call', context: { type: 'call', logPrefix: '通话记录', label: '正在生成通话记录', ...context },
   });
   return getCloudGenJobById(jobId)!;
 };
-const land = (record: CloudGenJobRecord, value: unknown) => lander.land(response(value), record, { jobId: record.jobId, purpose: 'check-phone', charId: 'a' });
+const land = (record: CloudGenJobRecord, value: unknown) => lander.land(response(value), record, {});
 const phone = async () => (await DB.getCharacter('a'))!.phoneState!;
 const cards = async () => (await DB.getMessagesByCharId('a')).filter((m) => m.type === 'phone_card');
 const CALLS = [{ title: '同事', value: '未接', detail: '忘了回' }, { title: '家里', value: '呼入', detail: '报平安' }];
@@ -47,7 +52,7 @@ const CALLS = [{ title: '同事', value: '未接', detail: '忘了回' }, { titl
 beforeEach(async () => {
   localStorage.clear();
   vi.clearAllMocks();
-  h.submit.mockReset();
+  h.submit.mockReset(); h.status.mockReset().mockResolvedValue({ state: 'pending' }); h.readAttachment.mockReset(); h.drain.mockReset().mockResolvedValue([]);
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   dismissGeneration('checkphone:a:call');
@@ -105,7 +110,7 @@ describe('落地', () => {
 
   it('格式不对、输出上限写光：按失败收尾，不写入；停止后到的结果不写入', async () => {
     expect(await land(put({}), { not: 'array' })).toMatchObject({ failed: { message: '模型返回的内容格式有误。请重试。' } });
-    expect(await lander.land({ choices: [{ message: { role: 'assistant', content: '' }, finish_reason: 'length' }] }, put({}), { jobId: 'job-1', purpose: 'check-phone', charId: 'a' }))
+    expect(await lander.land({ choices: [{ message: { role: 'assistant', content: '' }, finish_reason: 'length' }] }, put({}), {}))
       .toMatchObject({ failed: { message: expect.stringContaining('输出上限') } });
     const record = put({});
     await cancelCloudGenJob('job-1');
@@ -140,25 +145,108 @@ describe('查手机页面', () => {
     await vi.waitFor(async () => { await settle(); expect((await phone()).records).toHaveLength(2); });
     const body = JSON.parse(String(fetchSpy.mock.calls[0][1]!.body));
     const input = h.submit.mock.calls[0][0] as CloudGenSubmitInput;
-    expect(input).toMatchObject({ purpose: 'check-phone', messages: body.messages, params: { temperature: body.temperature }, context: { type: 'call', logPrefix: '通话记录' } });
+    expect(input).toMatchObject({ purpose: 'check-phone', messages: body.messages, params: { temperature: body.temperature }, context: { type: 'call', logPrefix: '通话记录' }, notifyCopy: { target: 'app:check-phone:a:call' } });
     expect(Object.keys(body).sort()).toEqual(['messages', 'model', 'temperature']);
     await page.unmount();
     fetchSpy.mockRestore();
+  });
+
+  it('从完成通知或顶部小条进来，停在刷新的那个应用；虚构应用已卸载时停在手机桌面', async () => {
+    const page = await mount();
+    const openApp = vi.fn();
+    const enter = async (type: string) => {
+      await act(async () => { lander.open!(put({ type }), openApp); });
+      await settle();
+    };
+    await enter('order');
+    expect(page.button('刷新订单')).toBeDefined();
+    await enter('app-1');
+    expect(page.button('刷新数据')).toBeDefined();
+    await enter('gone');
+    expect(page.button('刷新')).toBeUndefined();
+    expect(page.host.textContent).toContain('日记本');
+    expect(openApp).toHaveBeenCalledWith(AppID.CheckPhone);
+    await page.unmount();
   });
 
   it('页面打开之后，别的标签页把同一个 App 交给了云端：这里再刷新时等那一份，不另外请求模型', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(response(CALLS)));
     const page = await mount();
     const record = put({});
-    h.submit.mockResolvedValue({ route: 'busy', jobId: record.jobId });
     await act(async () => page.button('刷新通话')!.click());
-    await vi.waitFor(async () => { await settle(); expect(h.submit).toHaveBeenCalled(); });
+    await vi.waitFor(async () => { await settle(); expect(h.status).toHaveBeenCalledWith('uuid-job-1'); });
     await act(async () => { await land(record, CALLS); updateCloudGenJob('job-1', { status: 'landed', settledAt: Date.now() }); });
     await vi.waitFor(async () => { await settle(); expect(h.toast).toHaveBeenCalledWith('已刷新 2 条数据', 'success'); });
     expect(fetchSpy).not.toHaveBeenCalled();
+    expect(h.submit).not.toHaveBeenCalled();
+    expect(h.cancelTask).not.toHaveBeenCalled();
+    expect(h.recall).not.toHaveBeenCalled();
     expect((await phone()).records).toHaveLength(2);
     await page.unmount();
     fetchSpy.mockRestore();
+  });
+
+  /** 结果真的送到：走与线上相同的收件路。 */
+  const arrive = (value: unknown, jobId = 'job-1') => {
+    h.readAttachment.mockResolvedValue(JSON.stringify({ v: 1, content: JSON.stringify(value), reasoning: '', finishReason: 'stop' }));
+    return applyCloudGenResult({ resultKind: 'cloud-gen', v: 1, jobId, purpose: 'check-phone', charId: 'a', ok: true,
+      attachment: { version: 1, namespace: 'amsg:attachments', key: 'k', taskUuid: 'tu', occurrenceMs: 1, expiresAt: 2 } });
+  };
+  /** 点刷新、交上去，然后云端查不到、账本上也没有：判丢。 */
+  const refreshAndLose = async (page: Awaited<ReturnType<typeof mount>>) => {
+    h.submit.mockImplementationOnce(async () => { put({}); return { route: 'cloud', jobId: 'job-1' }; });
+    await act(async () => page.button('刷新通话')!.click());
+    await vi.waitFor(async () => { await settle(); expect(getCloudGenJobById('job-1')).not.toBeNull(); });
+    h.status.mockResolvedValue({ state: 'gone' });
+    await act(async () => { await sweepStaleCloudGenJobs(Date.now() + CLOUD_GEN_STALE_MS + 1); });
+    await vi.waitFor(async () => { await settle(); expect(page.host.textContent).toContain('未收到结果'); });
+  };
+
+  it('判丢之后晚到：照样写入，失败提示撤掉，内存跟着更新；页面关着时提示也一样撤掉', async () => {
+    let page = await mount();
+    await refreshAndLose(page);
+    const committed = vi.fn();
+    window.addEventListener(PHONE_GENERATION_COMMITTED, committed);
+    await act(async () => { expect(await arrive(CALLS)).toBe(true); });
+    await vi.waitFor(async () => { await settle(); expect(h.toast).toHaveBeenCalledWith('已刷新 2 条数据', 'success'); });
+    expect(committed).toHaveBeenCalledTimes(2); // 写库那次，加上页面把库里的并回内存那次
+    expect(page.host.textContent).not.toContain('未收到结果');
+    expect((await phone()).records).toHaveLength(2);
+    await page.unmount();
+
+    await saveChar('a', '小明', {});
+    page = await mount();
+    await refreshAndLose(page);
+    await page.unmount();
+    committed.mockClear();
+    expect(await arrive(CALLS)).toBe(true);
+    window.removeEventListener(PHONE_GENERATION_COMMITTED, committed);
+    expect(committed).toHaveBeenCalledTimes(1);
+    expect(getGenerationState('checkphone:a:call').status).toBe('idle');
+    expect((await phone()).records).toHaveLength(2);
+  });
+
+  it('判丢之后重试：上一份好了直接用，不再交；确定没有了才重新发起，旧的再到不写入', async () => {
+    let page = await mount();
+    await refreshAndLose(page);
+    h.drain.mockImplementationOnce(async () => { await arrive(CALLS); return [{ push: { jobId: 'job-1' } }]; });
+    await act(async () => page.button('重试')!.click());
+    await vi.waitFor(async () => { await settle(); expect(h.toast).toHaveBeenCalledWith('已刷新 2 条数据', 'success'); });
+    expect(h.submit).toHaveBeenCalledTimes(1);
+    expect((await phone()).records).toHaveLength(2);
+    await page.unmount();
+
+    await saveChar('a', '小明', {});
+    page = await mount();
+    await refreshAndLose(page);
+    h.submit.mockImplementationOnce(async () => { put({}, 'job-2'); return { route: 'cloud', jobId: 'job-2' }; });
+    await act(async () => page.button('重试')!.click());
+    await vi.waitFor(async () => { await settle(); expect(getCloudGenJobById('job-2')).not.toBeNull(); });
+    expect(await arrive(CALLS)).toBe(true);
+    expect((await phone()).records).toHaveLength(0);
+    await act(async () => { await arrive([CALLS[0]], 'job-2'); });
+    await vi.waitFor(async () => { await settle(); expect(h.toast).toHaveBeenCalledWith('已刷新 1 条数据', 'success'); });
+    await page.unmount();
   });
 
   it('页面重开：在跑的仍显示生成中，落地后提示；能停止', async () => {

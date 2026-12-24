@@ -18,7 +18,7 @@ import {
     type PersonaSimLogLandedDetail,
 } from '../../personaSimLog';
 import { personaSimStore } from '../../personaSimStore';
-import { dismissCloudGenJob, updateCloudGenJob } from '../registry';
+import { claimCloudGenSave, dismissCloudGenJob, updateCloudGenJob } from '../registry';
 import type { CloudGenLander } from '../types';
 
 /** 入口交任务时存进登记表的上下文；logId 在落地后补上，重开页面时指示条靠它显示「就绪」。 */
@@ -30,7 +30,6 @@ export interface PersonaSimCloudContext {
 
 export const lander: CloudGenLander = {
     async land(response, record) {
-        if (!record) return 'discarded';
         const ctx = (record.context || {}) as Partial<PersonaSimCloudContext>;
         const mode = ctx.mode === 'event' ? 'event' : 'daily';
         const theme = typeof ctx.theme === 'string' ? ctx.theme : '';
@@ -45,6 +44,7 @@ export const lander: CloudGenLander = {
 
         const char = await DB.getCharacter(record.charId);
         if (!char) return 'discarded';
+        if (!claimCloudGenSave(record.jobId)) return 'discarded';
         // id 跟着 job 走：落地中途断掉、结果再来一次也只留一条。
         const log = { ...createPersonaSimLog(script, mode, theme), id: `sim-${record.jobId}` };
         await DB.saveCharacter({ ...char, phoneState: mergePersonaSimLogs(char.phoneState, [log]) });
@@ -55,7 +55,7 @@ export const lander: CloudGenLander = {
     },
 
     async onFailed(record) {
-        // 失败提示走全局指示条（与本机失败同一句），这条记录留着没用，收走让小条消失。
+        // 失败提示走全局指示条（与本机失败同一句），之后不用再提。判丢的留在登记表里，结果晚到还能落地。
         dismissCloudGenJob(record.jobId);
         window.dispatchEvent(new CustomEvent(PERSONA_SIM_CLOUD_FAILED, { detail: { charId: record.charId } }));
     },

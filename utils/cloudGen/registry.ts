@@ -1,62 +1,88 @@
 /**
- * 代跑的在飞登记表 + 已落地底账（localStorage，按用户空间各存一份）。
+ * 代跑登记表（localStorage，按用户空间各存一份）：每交一次记一条，从交出到不再用得着都在这一处。
  *
- * 登记表：每交一次代跑记一条，界面的「云端生成」小条读它。交任务之前就写下（答复丢在
- * 路上时它是唯一的痕迹），running → landed / failed 之后留着，等界面收走（dismissCloudGenJob）
- * 或超过保留期；没人收也不挡下一次提交。标了 silent 的功能没有界面收，落地成功即删。
- * 同一角色同一功能只留一条：新交的一份顶掉旧的那条已结束记录；running 的那条挡住重复提交。
+ *   running  已交出（或正在交），还没有结论
+ *   landed   落地了，等界面或后台整理收走
+ *   failed   没成。点名判丢的（lost）只是没等到，晚到的结果照样收
+ *   closed   不再用得着：停止、撤回、作废、被同一件事的下一份取代、收走。只留编号，用来认出重放和晚到的结果
  *
- * 底账：哪些 job 已经落过地。同一份结果会到达不止一次（推送直达一次、补收又一次），
- * 落地不是幂等的，见过的直接销账。
+ * 交任务之前就写下 running：答复丢在路上时它是唯一的痕迹。记录不删，同一份结果会到达不止一次
+ * （推送直达一次、补收又一次），落地不是幂等的，靠它认出来。closed 是终点，之后谁也改不动。
  *
- * 两个键都是这台设备的进度，不进备份、不随迁入为新用户带走（见 userSpaceBackup 的
- * privateLocalExcluded 与 independentUserRemap 的 canMigrateLocalKey）。
+ * 同一件事（角色 + 功能 + subject）云端同时只跑一份。上一份还没有结论时，新的一份发起之前先问一次云端
+ * （askCloudGenSlot），全部用途都走这一处。
+ *
+ * 描述的是这台设备上的进度，不进备份、不随迁入为新用户带走（见 userSpaceBackup 的 privateLocalExcluded
+ * 与 independentUserRemap 的 canMigrateLocalKey）。
  */
 
+import { throwIfAborted } from '../abortSignal';
 import { cloudApiCallLogId, settleCloudApiCall } from '../apiCallLog';
-import { CLOUD_GEN_NAMESPACE, CLOUD_GEN_PURPOSES, cloudGenDateReplyKey, cloudGenJobKey, isCloudGenPurpose, isWaitedInPlaceCloudGenPurpose } from '../amsgCloudGenJob';
+import { CLOUD_GEN_NAMESPACE, cloudGenDateReplyKey, cloudGenJobKey, cloudGenSerializeKey, isCloudGenPurpose, isWaitedInPlaceCloudGenPurpose } from '../amsgCloudGenJob';
+import { heldLockNames, runExclusive } from '../webLock';
 import { trackCloudGenOutcome } from './analytics';
-import { CLOUD_GEN_DONE_KEY, CLOUD_GEN_JOBS_KEY, type CloudGenJobRecord, type CloudGenPurpose } from './types';
+import { CLOUD_GEN_JOBS_KEY, CLOUD_GEN_PURPOSE_META, type CloudGenJobRecord, type CloudGenPurpose } from './types';
 
-export { CLOUD_GEN_DONE_KEY, CLOUD_GEN_JOBS_KEY, isCloudGenStorageKey } from './types';
+export { CLOUD_GEN_JOBS_KEY, isCloudGenStorageKey } from './types';
 
-/** running 超过这么久就去问一次云端任务状态。 */
+/** running 超过这么久，前台巡查就去问一次云端任务状态。只管巡查多久问一次，能不能重新发起看问到的结果。 */
 export const CLOUD_GEN_STALE_MS = 20 * 60_000;
 /**
- * 用户在原处等、交任务时又没等到 Worker 答复的那种，过这么久就去点名：任务多半没建成，
+ * 用户在原处等、交任务时又没等到 Worker 答复的那种，过这么久巡查就去问：任务多半没建成，
  * 按 20 分钟算的话界面会一直停在等待中。请求还没返回的不算（见 whileSubmittingCloudGen），没等到答复的从断开那一刻起算。
  */
 export const CLOUD_GEN_UNACCEPTED_STALE_MS = 30_000;
 
-/** 这条在飞记录该不该去问云端了。 */
+/** 前台巡查该不该去问这一条了。 */
 export const isCloudGenJobStale = (record: CloudGenJobRecord, now = Date.now()): boolean =>
   record.status === 'running' && (isWaitedInPlaceCloudGenPurpose(record.purpose) && !record.acceptedAt
     ? now - (record.unansweredAt ?? record.submittedAt) > CLOUD_GEN_UNACCEPTED_STALE_MS
     : now - record.submittedAt > CLOUD_GEN_STALE_MS);
-/** 记录最多留这么久（从结束时算，没结束的从交出时算），界面没收走也清掉。 */
+
+/** 落地、失败的记录留这么久（从有结论时算），界面没收走也收掉。 */
 export const CLOUD_GEN_RECORD_MAX_AGE_MS = 24 * 60 * 60_000;
-/** 底账留几条：够挡住重放和几份结果先后回来。 */
-const DONE_KEEP = 50;
+/** 还可能有结果回来的（在跑的、判丢的）从交出时算留这么久：关掉应用过个周末再打开，那份已经付过费的结果还收得下。 */
+export const CLOUD_GEN_OPEN_MAX_AGE_MS = 7 * 24 * 60 * 60_000;
+/** closed 留几条：够挡住重放和几份结果先后回来。 */
+const CLOSED_KEEP = 50;
+
+/** 点名没有下文。只是没等到，结果晚到仍然收。 */
+export const CLOUD_GEN_LOST: { code: string; message: string } = { code: 'lost', message: '云端任务已结束，但未收到结果' };
 
 const HEADER = '[cloud-gen]';
 
 // ─── 登记表 ───────────────────────────────────────────
 
+const STATUSES: ReadonlySet<unknown> = new Set(['running', 'landed', 'failed', 'closed']);
 const isRecord = (value: unknown): value is CloudGenJobRecord => {
   const r = value as Partial<CloudGenJobRecord> | null;
   return !!r && typeof r.jobId === 'string' && typeof r.charId === 'string' && isCloudGenPurpose(r.purpose)
     && typeof r.uuid === 'string' && typeof r.submittedAt === 'number' && typeof r.snapshotAt === 'number'
-    && (r.status === 'running' || r.status === 'landed' || r.status === 'failed');
+    && STATUSES.has(r.status);
 };
 
-/** running 的也一样：一份跑了一整天的代跑不可能还在跑，留着只会一直挡住这个功能。 */
-const isExpired = (record: CloudGenJobRecord, now: number): boolean =>
-  now - (record.settledAt ?? record.submittedAt) > CLOUD_GEN_RECORD_MAX_AGE_MS;
+/** 晚到的结果还收不收：在跑的、点名判丢的收；落过地的、停止的、被取代的、云端明确报失败的不收。只有这一处判断。 */
+export const acceptsCloudGenResult = (record: CloudGenJobRecord): boolean =>
+  record.status === 'running' || (record.status === 'failed' && record.error?.code === CLOUD_GEN_LOST.code);
+
+/** 后台整理落地之后还要在队列外处理，由处理的一方收走，不按时间收：closed 就是处理过了。 */
+const isExpired = (record: CloudGenJobRecord, now: number): boolean => acceptsCloudGenResult(record)
+  ? now - record.submittedAt > CLOUD_GEN_OPEN_MAX_AGE_MS
+  : !(record.status === 'landed' && CLOUD_GEN_PURPOSE_META[record.purpose].silent) && now - (record.settledAt ?? record.submittedAt) > CLOUD_GEN_RECORD_MAX_AGE_MS;
+
+const toClosed = (r: CloudGenJobRecord, now: number): CloudGenJobRecord => ({
+  jobId: r.jobId, purpose: r.purpose, charId: r.charId, charName: '', uuid: r.uuid,
+  submittedAt: r.submittedAt, snapshotAt: r.snapshotAt, status: 'closed', notify: false, context: null, settledAt: now,
+  ...(r.subject === undefined ? {} : { subject: r.subject }),
+  ...(r.revoked ? { revoked: true as const } : {}),
+});
 
 const readAll = (): CloudGenJobRecord[] => {
   try {
     const parsed = JSON.parse(localStorage.getItem(CLOUD_GEN_JOBS_KEY) || '[]');
-    return Array.isArray(parsed) ? parsed.filter(isRecord) : [];
+    const now = Date.now();
+    return Array.isArray(parsed)
+      ? parsed.filter(isRecord).map((r) => (r.status !== 'closed' && isExpired(r, now) ? toClosed(r, now) : r)) : [];
   } catch {
     return [];
   }
@@ -66,8 +92,9 @@ const listeners = new Set<() => void>();
 const notify = () => { for (const cb of listeners) { try { cb(); } catch { /* 一个订阅者出错不连累别的 */ } } };
 
 const writeAll = (records: CloudGenJobRecord[]): void => {
-  const now = Date.now();
-  const kept = records.filter((r) => !isExpired(r, now));
+  const closed = records.filter((r) => r.status === 'closed').sort((a, b) => (b.settledAt ?? 0) - (a.settledAt ?? 0));
+  const dropped = new Set(closed.slice(CLOSED_KEEP));
+  const kept = dropped.size ? records.filter((r) => !dropped.has(r)) : records;
   try {
     if (kept.length === 0) localStorage.removeItem(CLOUD_GEN_JOBS_KEY);
     else localStorage.setItem(CLOUD_GEN_JOBS_KEY, JSON.stringify(kept));
@@ -77,18 +104,18 @@ const writeAll = (records: CloudGenJobRecord[]): void => {
   notify();
 };
 
-/** 全部记录（已过保留期的不算）。 */
-export const listCloudGenJobs = (): CloudGenJobRecord[] => {
-  const now = Date.now();
-  return readAll().filter((r) => !isExpired(r, now));
-};
+/** 还用得着的记录（closed 的不算）。 */
+export const listCloudGenJobs = (): CloudGenJobRecord[] => readAll().filter((r) => r.status !== 'closed');
 
-/** 这个角色这个功能的那一条（每对只留一条）。 */
+/** 这个角色这个功能最近的那一条。 */
 export const getCloudGenJob = (charId: string, purpose: CloudGenPurpose): CloudGenJobRecord | null =>
-  listCloudGenJobs().find((r) => r.charId === charId && r.purpose === purpose) ?? null;
+  listCloudGenJobs().filter((r) => r.charId === charId && r.purpose === purpose).sort((a, b) => b.submittedAt - a.submittedAt)[0] ?? null;
 
 export const getCloudGenJobById = (jobId: string): CloudGenJobRecord | null =>
   listCloudGenJobs().find((r) => r.jobId === jobId) ?? null;
+
+/** 登记过、已经不再用得着。没登记过的返回 false。 */
+export const isCloudGenJobClosed = (jobId: string): boolean => readAll().some((r) => r.jobId === jobId && r.status === 'closed');
 
 /** 登记表有变化时回调（本页写入和别的标签页写入都算）。返回取消订阅。 */
 export const subscribeCloudGenJobs = (cb: () => void): (() => void) => {
@@ -131,109 +158,100 @@ const installLeaveWatch = (): void => {
 export const cloudGenJobLeftPage = (record: CloudGenJobRecord): boolean =>
   record.leftPage === true || record.submittedAt < PAGE_STARTED_AT;
 
-/** 新交一份：同一角色同一功能的旧记录一并顶掉。 */
+/** 新交一份。这个角色这个功能已有结论的旧记录随之收走；还可能有结果回来的只收同一件事的那条，另一件事晚到的照样能落地。 */
 export const putCloudGenJob = (record: CloudGenJobRecord): void => {
   installLeaveWatch();
+  const now = Date.now();
   writeAll([
-    ...readAll().filter((r) => r.jobId !== record.jobId && !(r.charId === record.charId && r.purpose === record.purpose)),
+    ...readAll().filter((r) => r.jobId !== record.jobId).map((r) => (
+      r.status !== 'closed' && r.charId === record.charId && r.purpose === record.purpose
+        && (!acceptsCloudGenResult(r) || r.subject === record.subject) ? toClosed(r, now) : r)),
     record,
   ]);
 };
 
-/** 改一条；不在了（被界面收走、被顶掉）就什么都不做，返回 null。 */
+/** 改一条；不在了或已经 closed 就什么都不做，返回 null。 */
 export const updateCloudGenJob = (jobId: string, patch: Partial<CloudGenJobRecord>): CloudGenJobRecord | null => {
   const all = readAll();
-  const index = all.findIndex((r) => r.jobId === jobId);
+  const index = all.findIndex((r) => r.jobId === jobId && r.status !== 'closed');
   if (index < 0) return null;
-  const next = { ...all[index], ...patch, jobId };
-  all[index] = next;
+  all[index] = { ...all[index], ...patch, jobId };
   writeAll(all);
-  return next;
+  return all[index];
 };
 
-export const removeCloudGenJob = (jobId: string): void => {
+/** 这一份不再用得着：之后到达的结果一律不收，同一件事可以马上再发起。 */
+export const closeCloudGenJob = (jobId: string): void => {
   const all = readAll();
-  if (all.some((r) => r.jobId === jobId)) writeAll(all.filter((r) => r.jobId !== jobId));
+  const index = all.findIndex((r) => r.jobId === jobId && r.status !== 'closed');
+  if (index < 0) return;
+  all[index] = toClosed(all[index], Date.now());
+  writeAll(all);
 };
 
-/** 界面收走一条（用户点了「进入」或关掉了小条）。running 的不收：结果回来还要它。 */
+/** 给登记表里没有的一份留个编号（别的设备交的、旧格式的门牌整理），同一份再到就认得出。 */
+export const noteClosedCloudGenJob = ({ jobId, charId, purpose }: Pick<CloudGenJobRecord, 'jobId' | 'charId' | 'purpose'>): void => {
+  const all = readAll();
+  if (all.some((r) => r.jobId === jobId)) return;
+  const now = Date.now();
+  writeAll([...all, { jobId, charId, purpose, charName: '', uuid: '', submittedAt: now, snapshotAt: now, status: 'closed', notify: false, context: null, settledAt: now }]);
+};
+
+/** 界面收走一条（用户点了「进入」、关掉小条，或原因已经看过）。在跑的不收；判丢的只标看过，结果晚到还要它。 */
 export const dismissCloudGenJob = (jobId: string): void => {
   const record = getCloudGenJobById(jobId);
-  if (record && record.status !== 'running') removeCloudGenJob(jobId);
+  if (!record || record.status === 'running') return;
+  if (acceptsCloudGenResult(record)) updateCloudGenJob(jobId, { seen: true });
+  else closeCloudGenJob(jobId);
 };
 
-/** 标成失败（调用记录那笔由调用方收）。记录已不在时返回 null。 */
+/** 标成失败（调用记录那笔由调用方收）。不在了返回 null。 */
 export const markCloudGenJobFailed = (jobId: string, error: { code: string; message: string }): CloudGenJobRecord | null =>
-  updateCloudGenJob(jobId, { status: 'failed', error, settledAt: Date.now() });
-
-// ─── 已落地底账 ───────────────────────────────────────
-
-const readDone = (): string[] => {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(CLOUD_GEN_DONE_KEY) || '[]');
-    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : [];
-  } catch {
-    return [];
-  }
-};
-
-export const isCloudGenJobDone = (jobId: string): boolean => readDone().includes(jobId);
-
-export const markCloudGenJobDone = (jobId: string): void => {
-  try {
-    const next = [jobId, ...readDone().filter((id) => id !== jobId)].slice(0, DONE_KEEP);
-    localStorage.setItem(CLOUD_GEN_DONE_KEY, JSON.stringify(next));
-  } catch { /* 记不下就退回没有这道闸：重放会再落一次地 */ }
-};
+  updateCloudGenJob(jobId, { status: 'failed', error, settledAt: Date.now(), saving: undefined });
 
 /**
- * 「待处理」（pending.ts）的那份已经做完。另记一笔是因为「待处理」存在文档库里，别的标签页的缓存要等广播才更新，
- * 而底账是原生 localStorage，拿到跨页锁的后来者马上看得到，不会把同一份再做一遍。
+ * 落地函数写库之前调用：同步占住这份结果。返回 false 表示已经被停止、撤掉或收成失败，不能再写。
+ * 等在原处的那一轮随之收起停止键，不会出现「显示已停止、内容却写进去了」。
+ * 上次写到一半、或别的标签页写完了的（landed）照样放行，由落地函数自己认出已经写过。
  */
-export const markCloudGenPendingSettled = (jobId: string): void => markCloudGenJobDone(`settled:${jobId}`);
-export const isCloudGenPendingSettled = (jobId: string): boolean => isCloudGenJobDone(`settled:${jobId}`);
+export const claimCloudGenSave = (jobId: string): boolean => {
+  const record = getCloudGenJobById(jobId);
+  if (!record || !acceptsCloudGenResult(record) && record.status !== 'landed') return false;
+  return !!updateCloudGenJob(jobId, { saving: true });
+};
 
-/**
- * 这份已经撤回。另记一笔是给还在上传的那一方看的（可能是另一个标签页）：撤回赶在任务建成之前就发完了，等它建成要再撤一次。
- * 「登记没了」和底账都认不出来，正常落地的也会记底账、删登记。门牌整理（roomPlateCloud）也用。
- */
-export const markCloudGenJobRevoked = (jobId: string): void => markCloudGenJobDone(`revoked:${jobId}`);
-export const isCloudGenJobRevoked = (jobId: string): boolean => isCloudGenJobDone(`revoked:${jobId}`);
+// ─── 此刻有人在原处等的那几份 ─────────────────────────
 
-// ─── 交任务的请求还没返回的那几份 ─────────────────────
+const awaited = new Map<string, number>();
+/** 等待期间登记一下，前台巡查对它拉得勤。返回取消登记。 */
+export const markCloudGenJobAwaited = (jobId: string): (() => void) => {
+  awaited.set(jobId, (awaited.get(jobId) ?? 0) + 1);
+  return () => { const left = (awaited.get(jobId) ?? 1) - 1; if (left > 0) awaited.set(jobId, left); else awaited.delete(jobId); };
+};
+export const isCloudGenJobAwaited = (jobId: string): boolean => awaited.has(jobId);
 
-const submitting = new Set<string>();
+// ─── 正在交、正在落地的那几份 ─────────────────────
+
 const submitLock = (jobId: string): string => `sully-cloud-gen-submit:${jobId}`;
+const landLock = (jobId: string): string => `sully-cloud-gen-land:${jobId}`;
 
 /**
- * 交任务的请求（上传输入、建任务）放在这里跑。弱网下它可能超过半分钟，这期间云端还没有这一行，去点名会误判成丢失，
- * 随后任务照样建成、照样计费。登记是各标签页共用的，所以另持一把浏览器锁：页面被杀时锁自己释放，那份照常点名。
+ * 交任务的请求（上传输入、建任务）放在这里跑。弱网下它可能超过半分钟，这期间云端还没有这一行，去问会误判成丢失，
+ * 随后任务照样建成、照样计费。登记是各标签页共用的，所以持一把浏览器锁：页面被杀时锁自己释放，那份照常去问。
  */
-export const whileSubmittingCloudGen = async <T>(jobId: string, submit: () => Promise<T>): Promise<T> => {
-  submitting.add(jobId);
-  try {
-    return typeof navigator !== 'undefined' && navigator.locks?.request
-      ? await navigator.locks.request(submitLock(jobId), submit) as T
-      : await submit();
-  } finally {
-    submitting.delete(jobId);
-  }
-};
+export const whileSubmittingCloudGen = <T>(jobId: string, submit: () => Promise<T>): Promise<T> => runExclusive(submitLock(jobId), submit);
 
-/** 去掉交任务的请求还没返回的。不支持浏览器锁时只认得出本页的。 */
-const withoutSubmitting = async (records: CloudGenJobRecord[]): Promise<CloudGenJobRecord[]> => {
+/** 落地放在这里跑（results.ts）：同一份会同时从推送和补收两条腿到，开着几个标签页时每页都会到。 */
+export const whileLandingCloudGen = <T>(jobId: string, land: () => Promise<T>): Promise<T> => runExclusive(landLock(jobId), land);
+
+/** 去掉哪个标签页正在交、或正在落地的。 */
+const withoutBusy = async (records: CloudGenJobRecord[], locks: Array<(jobId: string) => string>): Promise<CloudGenJobRecord[]> => {
   if (records.length === 0) return records;
-  const held = typeof navigator !== 'undefined' && navigator.locks?.query ? (await navigator.locks.query()).held : undefined;
-  return records.filter(({ jobId }) => !submitting.has(jobId) && !held?.some((lock) => lock.name === submitLock(jobId)));
+  const held = await heldLockNames();
+  return records.filter(({ jobId }) => !locks.some((lock) => held.has(lock(jobId))));
 };
 
-/**
- * 正在落地的那几份（只管本页）。results.ts 用它挡住另一条腿送来的同一份：全局分发队列超时只放行不取消，
- * 没有这道闸两份会并行落地。收掉在飞的也看它，免得界面报失败、内容却写进去了。
- */
-export const landingCloudGenJobs = new Set<string>();
-
-// ─── 收尾 ─────────────────────────────────────────────
+// ─── 问云端 ───────────────────────────────────────────
 
 /** 云端报失败以外的失败（点名没下文、2.0 关了）也走落地函数的失败收尾：用户发起的功能靠它弹提示、还回占着的东西。 */
 const runFailedHook = async (failed: CloudGenJobRecord, error: { code: string; message: string }): Promise<void> => {
@@ -246,76 +264,132 @@ const runFailedHook = async (failed: CloudGenJobRecord, error: { code: string; m
 };
 
 /**
- * 跑太久的 running 去问一次云端：行没了（结果早该到了却没到）或已出清（失败）就标失败。
- * 还在排队、或这次问不到，都原样留着。交任务前和界面打开时各调一次，前台巡查里也会调。
+ * 问一次云端，把有结论的几份收掉：结果好了的当场落地，任务失败或没了的标失败。还在跑、问不到的记成 running。
  *
- * 任务行消失时结果多半正躺在账本上：离开很久再回来，这里往往比上线补收先跑完。所以标失败之前
- * 先拉一次账本，让结果先落地；账本没读成就不下结论。这一趟排在查状态之后，查之前刚写进账本的
- * 结果也不会漏。
+ * 任务行消失时结果多半正躺在账本上，所以下结论之前先拉一次账本，让结果先落地；账本没读成就不下结论。
+ * 这一趟排在查状态之后，查之前刚写进账本的结果也不会漏。
  */
-export const sweepStaleCloudGenJobs = async (now = Date.now()): Promise<void> => {
-  const stale = await withoutSubmitting(readAll().filter((r) => isCloudGenJobStale(r, now)));
-  if (stale.length === 0) return;
+const consultCloud = async (records: CloudGenJobRecord[], now = Date.now()): Promise<void> => {
+  const asked = await withoutBusy(records, [submitLock]);
+  if (asked.length === 0) return;
   const { ActiveMsgClient } = await import('../activeMsgClient');
+  /** 没有结论的：判丢过的也改回在跑，巡查会接着问，用户随时可以停止。 */
+  const stillRunning = (record: CloudGenJobRecord) => {
+    if (record.status === 'failed') updateCloudGenJob(record.jobId, { status: 'running', error: undefined, settledAt: undefined, seen: undefined });
+  };
   const ended: Array<{ record: CloudGenJobRecord; error: { code: string; message: string } }> = [];
-  for (const record of stale) {
-    let status;
+  await Promise.all(asked.map(async (record) => {
     try {
-      status = await ActiveMsgClient.getRemoteTaskStatus(record.uuid);
-    } catch {
-      continue;
+      const status = await ActiveMsgClient.getRemoteTaskStatus(record.uuid);
+      if (status.state === 'pending') return stillRunning(record);
+      ended.push({
+        record,
+        error: status.state === 'completed'
+          ? { code: status.lastError?.errorCode || 'generation-failed', message: status.lastError?.reason || '云端生成失败' }
+          : CLOUD_GEN_LOST,
+      });
+    } catch (error) {
+      console.warn(`${HEADER} ${record.purpose} 问不到云端任务的状态，按还在跑算（job ${record.jobId}）`, error);
+      stillRunning(record);
     }
-    if (status.state === 'pending') continue;
-    ended.push({
-      record,
-      error: status.state === 'completed'
-        ? { code: status.lastError?.errorCode || 'generation-failed', message: status.lastError?.reason || '云端生成失败' }
-        : { code: 'lost', message: '云端任务已结束，但未收到结果' },
-    });
-  }
+  }));
   if (ended.length === 0) return;
   const { drainOutboxAndFlush } = await import('../activeMsgRuntime');
   const entries = await drainOutboxAndFlush('云端生成补收');
-  if (!entries) return;
   for (const { record, error } of ended) {
-    if (getCloudGenJobById(record.jobId)?.status !== 'running') continue; // 刚落地、被取消，或另一趟点名已经收过
-    if (entries.some((entry) => entry.push?.jobId === record.jobId)) continue; // 结果在账本上，只是这次没落成，下次再落
-    console.warn(`${HEADER} ${record.purpose} 跑了 ${Math.round((now - record.submittedAt) / 60_000)} 分钟没回来，标为失败`, record.jobId);
-    const failed = markCloudGenJobFailed(record.jobId, error);
-    if (failed) {
-      settleCloudApiCall({ id: cloudApiCallLogId(record.jobId), ok: false });
-      // 点名时不知道云端是什么时候结束的，用时报「未知」。
-      trackCloudGenOutcome(record.purpose, 'failed', { error, leftPage: cloudGenJobLeftPage(failed) });
-      await runFailedHook(failed, error);
+    const current = getCloudGenJobById(record.jobId);
+    if (!current || !acceptsCloudGenResult(current)) continue; // 刚落地、被取消，或另一趟已经收过
+    // 账本没读成，或结果就在账本上、只是这次没落成：下次再来
+    if (!entries || entries.some((entry) => entry.push?.jobId === record.jobId)) { stillRunning(current); continue; }
+    if (current.status === 'failed') { // 早就判过丢，提示和收尾都做过
+      if (error.code !== CLOUD_GEN_LOST.code) updateCloudGenJob(record.jobId, { error });
+      continue;
     }
+    console.warn(`${HEADER} ${record.purpose} 跑了 ${Math.round((now - record.submittedAt) / 60_000)} 分钟没有结果，标为失败`, record.jobId);
+    const failed = markCloudGenJobFailed(record.jobId, error);
+    if (!failed) continue;
+    settleCloudApiCall({ id: cloudApiCallLogId(record.jobId), ok: false });
+    // 不知道云端是什么时候结束的，用时报「未知」。
+    trackCloudGenOutcome(record.purpose, 'failed', { error, leftPage: cloudGenJobLeftPage(failed) });
+    await runFailedHook(failed, error);
   }
 };
 
+/** 跑太久的 running 去问一次云端。界面打开时调一次，前台巡查里到点也调。 */
+export const sweepStaleCloudGenJobs = async (now = Date.now()): Promise<void> => {
+  await consultCloud(readAll().filter((r) => isCloudGenJobStale(r, now)), now);
+};
+
+/** 要找哪一份：功能必给；角色不给就是全部角色（哔哔刷新每次随机抽角色）；subject 给了只认同一件事。 */
+export interface CloudGenSlotQuery {
+  purpose: CloudGenPurpose;
+  charId?: string;
+  subject?: string;
+}
+
 /**
- * 给下一份腾位置：这个角色这个功能还有一份在跑、没到点名时限的，返回 false。早该回来的点一次名（结果可能就在
- * 账本上），仍没有下文就撤掉：2.0 关了或 Worker 不通时，等登记自己过期要一天。返回 true 时结果可能刚落地，
- * 调用方自己看一眼「待处理」。
+ * 发起新的一份之前问一次：上一份还没有结论的话，现在到底怎么样了。各用途能不能重新发起只看这里的回答。
+ *   null            没有上一份，或已经失败、云端查不到了：可以发起
+ *   status running  还在跑，或这一刻问不到云端：接着等它，不交新的。问不到不等于没有，再交一份就是付两次钱；
+ *                   一直问不到时用户可以停止，停止之后再发起就不再问
+ *   status landed   刚刚落地：直接用
+ *
+ * 只在有没落地的上一份时才发请求。用户亲手停止的、已经落地的不算上一份：前者就是不要了，后者再点是要一份新的。
+ * 问的半路 signal 中断时连上一份一起停：界面上显示着的就是它。
  */
-export const releaseCloudGenSlot = async (charId: string, purpose: CloudGenPurpose): Promise<boolean> => {
-  const running = () => {
-    const job = getCloudGenJob(charId, purpose);
-    return job?.status === 'running' ? job : null;
-  };
-  let job = running();
-  if (!job) return true;
-  if (Date.now() - job.submittedAt <= CLOUD_GEN_STALE_MS) return false;
-  await sweepStaleCloudGenJobs().catch((error) => console.warn(`${HEADER} ${purpose} 点名失败`, error));
-  job = running();
-  if (job) void cancelCloudGenJob(job.jobId); // 撤云端那一头要发请求，不等
-  return true;
+export const askCloudGenSlot = async ({ purpose, charId, subject }: CloudGenSlotQuery, signal?: AbortSignal): Promise<CloudGenJobRecord | null> => {
+  const open = listCloudGenJobs().filter((r) => r.purpose === purpose && (charId === undefined || r.charId === charId)
+    && acceptsCloudGenResult(r) && (subject === undefined || r.subject === subject));
+  if (open.length === 0) return null;
+  const { isAmsg2GlobalReady } = await import('../amsg2ToolBridge');
+  // 2.0 已停用：结果取不回来了，在飞的按停用收掉，这一次在本机生成
+  if (!await isAmsg2GlobalReady()) { await endCloudGenJobsWithoutWorker(); return null; }
+  const stop = () => { for (const { jobId } of open) void cancelCloudGenJob(jobId); };
+  signal?.addEventListener('abort', stop, { once: true });
+  try { await consultCloud(open); } finally { signal?.removeEventListener('abort', stop); }
+  throwIfAborted(signal);
+  const now = open.map((r) => getCloudGenJobById(r.jobId));
+  const found = now.find((r) => r?.status === 'running') ?? now.find((r) => r?.status === 'landed') ?? null;
+  // 后台整理每轮触发都来问一次，在跑就让路，报出来只是同一份反复计数
+  if (found && !(found.status === 'running' && CLOUD_GEN_PURPOSE_META[purpose].silent)) {
+    trackCloudGenOutcome(purpose, 'reused', found.status === 'running' ? 'waiting' : 'landed');
+  }
+  return found;
+};
+
+/** 这件事改在本机做了：判丢的那份不再等，免得结果晚到又写一遍。 */
+export const giveUpLostCloudGenJobs = (charId: string, purpose: CloudGenPurpose, subject?: string): void => {
+  for (const r of listCloudGenJobs()) {
+    if (r.charId === charId && r.purpose === purpose && r.subject === subject && r.status === 'failed' && acceptsCloudGenResult(r)) closeCloudGenJob(r.jobId);
+  }
+};
+
+// ─── 收尾 ─────────────────────────────────────────────
+
+/** 正在上传的一方查它（可能是另一个标签页）：撤回赶在任务建成之前就发完了，等它建成要再撤一次。 */
+export const isCloudGenJobRevoked = (jobId: string): boolean => readAll().some((r) => r.jobId === jobId && r.revoked === true);
+
+/** 同一分组里刚停下的那一份的任务编号。撤回可能还没发到，下一份建任务时顺带顶替它，免得被它挡在分组串行后面。 */
+export const stoppedCloudGenTaskUuid = (charId: string, purpose: CloudGenPurpose, subject?: string): string | undefined => {
+  const group = cloudGenSerializeKey(charId, purpose, subject);
+  const last = readAll().filter((r) => r.uuid && cloudGenSerializeKey(r.charId, r.purpose, r.subject) === group).sort((a, b) => b.submittedAt - a.submittedAt)[0];
+  return last?.revoked ? last.uuid : undefined;
+};
+
+/** 本机这一头先收：收走登记、记下已撤回。要在第一个 await 之前调。 */
+const closeAsRevoked = (jobId: string): void => {
+  const all = readAll();
+  const index = all.findIndex((r) => r.jobId === jobId);
+  if (index < 0 || all[index].revoked) return;
+  all[index] = toClosed({ ...all[index], revoked: true }, Date.now());
+  writeAll(all);
 };
 
 /**
- * 撤掉云端那一头：取消任务行、清输入。失败只记日志（漏网的结果由底账或登记表挡住，输入有 TTL 兜底）。
+ * 撤掉云端那一头：取消任务行、清输入。失败只记日志（漏网的结果由登记表挡住，输入有 TTL 兜底）。
  * 总开关刚关掉时也照发，否则云端照样跑完、照样计费；Worker 地址已清空的撤不了。
  */
 export const revokeRemoteCloudGenJob = async (record: CloudGenJobRecord): Promise<void> => {
-  markCloudGenJobRevoked(record.jobId); // 要在第一个 await 之前
   const options = { allowWhenDisabled: true };
   const which = { purpose: record.purpose, jobId: record.jobId, uuid: record.uuid };
   const { ActiveMsgClient } = await import('../activeMsgClient');
@@ -335,20 +409,19 @@ export const revokeRemoteCloudGenJob = async (record: CloudGenJobRecord): Promis
 };
 
 /**
- * 停止一条已交云端的生成（用户按了停止，或入口判断不再需要）。只管还在跑的，已结束或查不到的不动。
+ * 停止一条已交云端的生成（用户按了停止，或入口判断不再需要）。已经有结论的不动，判丢的也算没结论。
  *
- * 本机收尾在第一个 await 之前同步做完：底账先记上，之后到达的结果一律挡在落地函数外面；登记表那条
- * 随之消失，同一功能可以马上再交一份。调用记录记成「已顶替」，不算失败。云端那一头尽力而为，不抛错。
+ * 本机收尾在第一个 await 之前同步做完：登记收走，之后到达的结果一律挡在落地函数外面，同一功能可以
+ * 马上再交一份。调用记录记成「已顶替」，不算失败。云端那一头尽力而为，不抛错。
  *
  * 上传途中也能调：那时任务还没建成，由 trySubmitCloudGeneration 在上传返回后补撤。
  */
 export const cancelCloudGenJob = async (jobId: string): Promise<void> => {
   const record = getCloudGenJobById(jobId);
-  if (record?.status !== 'running') return;
-  markCloudGenJobDone(jobId);
-  removeCloudGenJob(jobId);
+  if (!record || !acceptsCloudGenResult(record)) return;
+  closeAsRevoked(jobId);
   settleCloudApiCall({ id: cloudApiCallLogId(jobId), ok: false, superseded: true });
-  // 与撤云端各走各的：那两步没有超时，本机占着的东西不该跟着等
+  // 与撤云端各走各的：本机占着的东西不该跟着网络等
   void import('./landers')
     .then(async ({ loadCloudGenLander }) => (await loadCloudGenLander(record.purpose)).onStopped?.(record))
     .catch((error) => console.warn(`${HEADER} ${record.purpose} 停止后的本机收尾出错`, error));
@@ -356,20 +429,17 @@ export const cancelCloudGenJob = async (jobId: string): Promise<void> => {
 };
 
 /**
- * 2.0 不能用了（关了总开关、清空了 Worker 地址）：之后不再向 Worker 发请求，结果取不回来，点名也问不到。
+ * 2.0 不能用了（关了总开关、清空了 Worker 地址）：之后不再向 Worker 发请求，结果取不回来，也问不到。
  * 在飞的当场按失败收尾，原因给用户看，可以重试（那时在本机生成）；云端那一头照停止的规矩撤掉，不等它。
  * 不当成停止静默收走：没有人按停止，结果没了要说明。但也不是故障，调用记录写「已顶替」，不进埋点。
  *
- * 任务还没建好的先不动，否则撤回会落在建任务之前；正在落地的让它写完（别的标签页在写的看 saving，
- * 写到一半被杀的到了点名时限照收）。前台巡查会再来。
+ * 任务还没建好的先不动，否则撤回会落在建任务之前；正在落地的让它写完。前台巡查会再来。
  */
 export const endCloudGenJobsWithoutWorker = async (): Promise<void> => {
   const error = { code: 'amsg2-off', message: '主动消息 2.0 已停用，本次云端生成已取消。请重试。' };
-  for (const { jobId } of await withoutSubmitting(listCloudGenJobs().filter((r) => r.status === 'running'))) {
+  for (const { jobId } of await withoutBusy(listCloudGenJobs().filter((r) => r.status === 'running'), [submitLock, landLock])) {
     const record = getCloudGenJobById(jobId); // 前一条收尾时可能已落地或被停止，重读
-    if (record?.status !== 'running' || landingCloudGenJobs.has(jobId)) continue;
-    if ((record.context as { saving?: true } | null)?.saving && !isCloudGenJobStale(record)) continue;
-    markCloudGenJobDone(jobId);
+    if (record?.status !== 'running') continue;
     const failed = markCloudGenJobFailed(jobId, error);
     if (!failed) continue;
     console.warn(`${HEADER} ${failed.purpose} 等待期间主动消息 2.0 已停用，取消`, jobId);
@@ -380,18 +450,20 @@ export const endCloudGenJobsWithoutWorker = async (): Promise<void> => {
 };
 
 /**
- * 删角色时：撤掉这个角色还在飞的代跑（取消任务行、清输入），登记表里的记录一并删掉。
+ * 删角色时：撤掉这个角色还在飞的代跑（取消任务行、清输入），登记和待处理的结果一并收走。
  * best-effort，失败只记日志（输入有 TTL 兜底）。
  */
 export const purgeCloudGenJobsForChar = async (charId: string): Promise<void> => {
-  const { clearCloudGenPending } = await import('./pending');
-  for (const purpose of [...CLOUD_GEN_PURPOSES, 'memory-plate'] as const) clearCloudGenPending(purpose, charId);
-  const records = readAll().filter((r) => r.charId === charId);
+  const { clearAllCloudGenPending } = await import('./pending');
+  clearAllCloudGenPending(charId);
+  const records = listCloudGenJobs().filter((r) => r.charId === charId);
   // 本机生成的结果没有登记记录，也要让界面知道刚清掉的那份没了
   if (records.length === 0) { notify(); return; }
-  writeAll(readAll().filter((r) => r.charId !== charId));
-  // 一起撤，不逐份等：撤回记号要当场全打上，还在上传的那几份返回时才认得出
-  await Promise.all(records.filter((r) => r.status === 'running').map((record) => {
+  const open = records.filter(acceptsCloudGenResult);
+  // 一起收，不逐份等：还在上传的那几份返回时要认得出已撤回
+  for (const { jobId } of open) closeAsRevoked(jobId);
+  for (const { jobId } of records) closeCloudGenJob(jobId);
+  await Promise.all(open.map((record) => {
     settleCloudApiCall({ id: cloudApiCallLogId(record.jobId), ok: false });
     return revokeRemoteCloudGenJob(record);
   }));

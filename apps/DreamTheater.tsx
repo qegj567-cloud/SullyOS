@@ -10,6 +10,7 @@ import { isScheduleFeatureOn } from '../utils/scheduleGenerator';
 import { isDevDebugAvailable } from '../utils/devDebug';
 import { useDreamSimFor, dreamSimStore } from '../utils/dreamSimStore';
 import { DREAM_REQUEST_PARAMS, dreamApiMeta, fetchDreamScript } from '../utils/dreamScript';
+import { cancelCloudGenJob } from '../utils/cloudGen/registry';
 import { trySubmitCloudGeneration } from '../utils/cloudGen/submit';
 import { useGeneration } from '../hooks/useGeneration';
 import GenerationStatus from '../components/os/GenerationStatus';
@@ -600,7 +601,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
             // 注意：不在 await 后直接 setState 播放，交给下方 consume effect 统一消费
             // （这样即使用户已离开、组件卸载，生成照常完成、全局指示条接管）
             const messages = await buildDreamMessages({ char, userProfile, forcedArchetype: chosenArchetype });
-            // 先试交给主动消息 2.0 后台在云端生成：交上了（或这个角色已有一份在云端跑）就由代跑登记表接管进度，
+            // 先试交给主动消息 2.0 后台在云端生成：交上了（或上一份还在云端跑、刚刚落地）就由代跑登记表接管进度，
             // 结果回来由 cloudGen/landers/dream 放进「还没看的梦」；没交上照原样在本机生成。
             const outcome = await trySubmitCloudGeneration({
                 purpose: 'dream', char: { id: cid, name: cname }, messages, params: DREAM_REQUEST_PARAMS,
@@ -1051,6 +1052,8 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
     //  LOADING
     // ========================================================
     if (phase === 'loading') {
+        const cloudJobId = dreamSim.status === 'loading' ? dreamSim.stoppableJobId : undefined;
+        const stop = generation.running ? generation.canStop && generation.stop : cloudJobId && (() => { void cancelCloudGenJob(cloudJobId); });
         return (
             <Shell bg={THEMES.starry.bg}>
                 <Ambient kind="stars" accent="#cdd6ff" />
@@ -1067,8 +1070,8 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                     <button onClick={onExit} className="mt-2 px-5 py-2.5 rounded-xl text-[12px] text-white/70 bg-white/[0.06] border border-white/[0.08] active:scale-95 transition">
                         先离开 · 好了通知我
                     </button>
-                    {generation.running && generation.canStop && (
-                        <button onClick={generation.stop} className="min-h-[40px] px-5 text-[12px] text-white/50 active:scale-95 transition">停止</button>
+                    {stop && (
+                        <button onClick={stop} className="min-h-[40px] px-5 text-[12px] text-white/50 active:scale-95 transition">停止</button>
                     )}
                     <p className="text-[10px] text-white/30 leading-relaxed">梦在后台继续编织，<br />成形后顶部会出现提示，点一下就能回来。</p>
                 </div>

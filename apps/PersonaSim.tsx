@@ -46,6 +46,8 @@ interface Props {
     sim: SimState;
     onStart: (mode: 'daily' | 'event', theme: string, presence: 'default' | 'light' | 'none', tone: 'mix' | 'depressive' | 'darkhumor' | 'cute') => void;
     onConsumed: () => void;
+    /** 停止云端在跑的那份；不在云端跑、或已经开始存的没有。 */
+    onStopCloud?: () => void;
 }
 
 const DAILY = ['平凡的周二', '周末宅家', '深夜失眠', '上班的一天', '放学后的傍晚'];
@@ -112,6 +114,8 @@ export async function generatePersonaScript(opts: {
     const outcome = await trySubmitCloudGeneration({
         purpose: 'persona-sim',
         char: { id: char.id, name: char.name },
+        // 换了内容就不是同一件事，上一份没等到的不拿来顶替
+        subject: [mode, opts.userPresence ?? 'default', opts.tone ?? 'mix', theme].join('|'),
         messages, params,
         api: { baseUrl: apiConfig.baseUrl, apiKey: apiConfig.apiKey, model: apiConfig.model, apiType: apiConfig.apiType },
         context: { mode, theme } satisfies PersonaSimCloudContext,
@@ -119,7 +123,7 @@ export async function generatePersonaScript(opts: {
         notifyCopy: { title: `${char.name}的演出已就绪`, body: `「${theme}」可以开演了` },
         snapshotAt,
     });
-    // busy：这个角色已有一份在云端跑，进度照那份显示，本机不再生成第二份。
+    // 上一份还在云端跑、或刚刚落地：进度和结果都照那份显示，本机不再生成。
     if (outcome.route !== 'local') return null;
 
     const { runLocal = task => task() } = opts;
@@ -155,7 +159,7 @@ async function buildPersonaScriptMessages(opts: Parameters<typeof generatePerson
 // ============================================================
 //  COMPONENT
 // ============================================================
-const PersonaSim: React.FC<Props> = ({ targetChar, onExit, openLifeLog, sim, onStart, onConsumed }) => {
+const PersonaSim: React.FC<Props> = ({ targetChar, onExit, openLifeLog, sim, onStart, onConsumed, onStopCloud }) => {
     const { updateCharacter, addToast } = useOS();
     const generation = useGeneration(personaSimKey(targetChar.id));
 
@@ -521,6 +525,7 @@ const PersonaSim: React.FC<Props> = ({ targetChar, onExit, openLifeLog, sim, onS
     // ========================================================
     if (phase === 'idle') {
         const t = sim.status === 'loading' ? sim.theme : theme;
+        const stop = generation.running ? generation.canStop && generation.stop : onStopCloud;
         return (
             <Shell>
                 <TopBar onBack={onExit} />
@@ -534,8 +539,8 @@ const PersonaSim: React.FC<Props> = ({ targetChar, onExit, openLifeLog, sim, onS
                     <button onClick={onExit} className="mt-3 px-5 py-2.5 rounded-xl text-[12px] text-white/75 bg-white/[0.06] border border-white/[0.08] active:scale-95 transition">
                         先去别处逛逛 · 好了通知我
                     </button>
-                    {generation.running && generation.canStop && (
-                        <button onClick={generation.stop} className="min-h-[40px] px-5 text-[12px] text-white/50 active:scale-95 transition">停止</button>
+                    {stop && (
+                        <button onClick={stop} className="min-h-[40px] px-5 text-[12px] text-white/50 active:scale-95 transition">停止</button>
                     )}
                 </div>
             </Shell>

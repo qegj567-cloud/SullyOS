@@ -12,10 +12,10 @@ const h = vi.hoisted(() => ({
   schedule: vi.fn(),
   cancelTask: vi.fn(async () => ({ alreadyGone: false })),
   clearClientStateValue: vi.fn(async () => {}),
-  getRemoteTaskStatus: vi.fn(async () => ({ state: 'pending' })),
+  getRemoteTaskStatus: vi.fn(async (): Promise<unknown> => ({ state: 'pending' })),
+  drain: vi.fn(async (): Promise<unknown[]> => []),
   maybeCreated: false,
-  /** 探测一直不回来（Worker 连不通时的样子）。 */
-  probeHangs: false,
+  bySubject: true,
   probeGate: null as Promise<void> | null,
   probeCalls: 0,
   recordCloudApiCall: vi.fn(),
@@ -24,15 +24,16 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('../amsg2ToolBridge', () => ({ isAmsg2GlobalReady: async () => h.ready }));
+vi.mock('../activeMsgRuntime', () => ({ drainOutboxAndFlush: h.drain }));
 vi.mock('../activeMsgStore', () => ({ ActiveMsgStore: { getGlobalConfig: async () => h.config } }));
 vi.mock('../activeMsgClient', () => ({
   ActiveMsgClient: {
     probeCloudGenSupportDetailed: async (purpose: string) => {
       h.probeCalls++;
       await h.probeGate;
-      if (h.probeHangs) await new Promise(() => {});
       return h.knownPurposes && !h.knownPurposes.includes(purpose) ? 'unsupported' : h.support;
     },
+    runsCloudGenBySubject: () => h.bySubject,
     scheduleBackgroundJob: h.schedule,
     cancelTask: h.cancelTask,
     clearClientStateValue: h.clearClientStateValue,
@@ -49,10 +50,10 @@ vi.mock('../apiCallLog', () => ({
 vi.mock('../analytics', () => ({ trackEvent: h.trackEvent }));
 vi.mock('./landers', () => ({ loadCloudGenLander: async () => ({}) }));
 
-import { resetInteractiveProbeBackoffForTesting, trySubmitCloudGeneration } from './submit';
+import { trySubmitCloudGeneration } from './submit';
 import {
-  cancelCloudGenJob, getCloudGenJob, getCloudGenJobById, isCloudGenJobDone, isCloudGenJobStale, markCloudGenJobDone, purgeCloudGenJobsForChar,
-  putCloudGenJob, removeCloudGenJob, sweepStaleCloudGenJobs,
+  cancelCloudGenJob, getCloudGenJob, getCloudGenJobById, closeCloudGenJob, CLOUD_GEN_LOST, isCloudGenJobClosed, isCloudGenJobStale, listCloudGenJobs, purgeCloudGenJobsForChar,
+  putCloudGenJob, sweepStaleCloudGenJobs, updateCloudGenJob,
 } from './registry';
 import { bucketCloudGenElapsed, buildCloudGenAnalytics, trackCloudGenSwitch } from './analytics';
 import { CLOUD_GEN_NAMESPACE, CLOUD_GEN_PURPOSES, type CloudGenPurpose } from '../amsgCloudGenJob';
@@ -77,14 +78,14 @@ beforeEach(() => {
   h.support = 'supported';
   h.knownPurposes = null;
   h.maybeCreated = false;
-  h.probeHangs = false;
+  h.bySubject = true;
   h.probeGate = null;
   h.probeCalls = 0;
-  resetInteractiveProbeBackoffForTesting();
   h.schedule.mockReset().mockResolvedValue({ uuid: 'ignored', dispatch: 'kicked' });
   h.cancelTask.mockClear();
   h.clearClientStateValue.mockClear();
   h.getRemoteTaskStatus.mockReset().mockResolvedValue({ state: 'pending' });
+  h.drain.mockReset().mockResolvedValue([]);
   h.recordCloudApiCall.mockClear();
   h.settleCloudApiCall.mockClear();
   h.trackEvent.mockClear();
@@ -98,8 +99,7 @@ const running = (overrides: Record<string, unknown> = {}) => ({
 });
 
 describe('门的顺序', () => {
-  it('这套 API 没配齐 → 本机，连 2.0 开没开都不问', async () => {
-    h.ready = false;
+  it('这套 API 没配齐 → 本机', async () => {
     expect(await trySubmitCloudGeneration(input({ api: { ...API, apiKey: '' } }))).toEqual({ route: 'local', reason: 'no-credentials' });
   });
 
@@ -112,9 +112,8 @@ describe('门的顺序', () => {
     expect(h.schedule).not.toHaveBeenCalled();
   });
 
-  it('Worker 不认识代跑 → 本机（哪怕有在飞的：路断了就该本机干活）', async () => {
+  it('Worker 不认识代跑 → 本机', async () => {
     h.support = 'unsupported';
-    putCloudGenJob(running());
     expect(await trySubmitCloudGeneration(input())).toEqual({ route: 'local', reason: 'worker-unsupported' });
   });
 
@@ -138,35 +137,117 @@ describe('门的顺序', () => {
 
   it('记忆的几种用途合用「记忆整理」：没存过就是开，只关别的不受影响，永远不通知', async () => {
     h.config = { cloudGen: { schedule: { enabled: false }, memory: { notify: true } } };
-    for (const purpose of ['memory-extract', 'memory-compress', 'memory-digest']) {
+    for (const purpose of ['memory-extract', 'memory-compress', 'memory-digest', 'memory-plate']) {
       expect((await trySubmitCloudGeneration(input({ purpose }))).route, purpose).toBe('cloud');
     }
-    expect(h.schedule.mock.calls.map(([job]) => job.jobInput.notify)).toEqual([null, null, null]);
+    expect(h.schedule.mock.calls.map(([job]) => job.jobInput.notify)).toEqual([null, null, null, null]);
     expect(h.schedule.mock.calls[0][0].credRow.credId).toBe('char:c1/gen-memory-extract');
   });
 
-  it('有在飞的 → busy；问不到 Worker 时也先看在飞', async () => {
+  it('上一份还在跑 → busy，不交新的也不撤旧的；关了开关、没配 API、Worker 连不通都一样：那一份已经付过费', async () => {
     putCloudGenJob(running());
     expect(await trySubmitCloudGeneration(input())).toEqual({ route: 'busy', jobId: 'old-job' });
+    h.getRemoteTaskStatus.mockRejectedValue(new Error('offline'));
     h.support = 'unknown';
-    expect(await trySubmitCloudGeneration(input())).toEqual({ route: 'busy', jobId: 'old-job' });
+    h.config = { cloudGen: { schedule: { enabled: false } } };
+    expect(await trySubmitCloudGeneration(input({ api: { ...API, apiKey: '' } }))).toEqual({ route: 'busy', jobId: 'old-job' });
+    expect(h.schedule).not.toHaveBeenCalled();
+    expect(h.cancelTask).not.toHaveBeenCalled();
+  });
+
+  it('上一份刚交出去就已经好了 → landed，直接用', async () => {
+    putCloudGenJob(running());
+    h.getRemoteTaskStatus.mockResolvedValue({ state: 'gone' });
+    h.drain.mockImplementation(async () => { updateCloudGenJob('old-job', { status: 'landed', settledAt: Date.now() }); return []; });
+    expect(await trySubmitCloudGeneration(input())).toEqual({ route: 'landed', jobId: 'old-job' });
     expect(h.schedule).not.toHaveBeenCalled();
   });
 
-  it('两件事同时过门：先登记的那份留着，后到的返回 busy', async () => {
+  it('上一份失败、或云端查不到 → 重新发起', async () => {
+    for (const status of [{ state: 'gone' }, { state: 'completed', lastError: { errorCode: 'LLM_CALL_FAILED', reason: '429' } }]) {
+      putCloudGenJob(running());
+      h.getRemoteTaskStatus.mockResolvedValue(status);
+      expect((await trySubmitCloudGeneration(input())).route).toBe('cloud');
+      localStorage.clear();
+    }
+    expect(h.schedule).toHaveBeenCalledTimes(2);
+  });
+
+  it('没有没落地的上一份：不多发请求', async () => {
+    await trySubmitCloudGeneration(input());
+    expect(h.getRemoteTaskStatus).not.toHaveBeenCalled();
+    expect(h.drain).not.toHaveBeenCalled();
+  });
+
+  it('同一角色同一功能的两件不同的事：都交；同一件事只交一份', async () => {
+    const send = (subject: string) => trySubmitCloudGeneration(input({ purpose: 'check-phone', subject }));
+    expect((await send('call')).route).toBe('cloud');
+    expect((await send('order')).route).toBe('cloud');
+    expect((await send('call')).route).toBe('busy');
+    expect(h.schedule).toHaveBeenCalledTimes(2);
+    expect(h.schedule.mock.calls.map(([job]) => job.metadata.amsgCloudGenSubject)).toEqual(['call', 'order']);
+    expect(listCloudGenJobs().map((r) => [r.subject, r.status])).toEqual([['call', 'running'], ['order', 'running']]);
+  });
+
+  it('Worker 还不会分开排、或这个功能一次只能做一件：第二件不交', async () => {
+    h.bySubject = false;
+    await trySubmitCloudGeneration(input({ purpose: 'check-phone', subject: 'call' }));
+    expect(await trySubmitCloudGeneration(input({ purpose: 'check-phone', subject: 'order' }))).toEqual({ route: 'local', reason: 'occupied' });
+    h.bySubject = true;
+    await trySubmitCloudGeneration(input({ purpose: 'memory-compress', subject: 'box-1' }));
+    expect(await trySubmitCloudGeneration(input({ purpose: 'memory-compress', subject: 'box-2' }))).toEqual({ route: 'local', reason: 'occupied' });
+  });
+
+  it('同一件事两处同时过门：先登记的那份留着，后到的返回 busy', async () => {
     let answer!: () => void;
     h.probeGate = new Promise<void>((resolve) => { answer = resolve; });
     const turns = [];
-    for (const type of ['call', 'order']) {
-      turns.push(trySubmitCloudGeneration(input({ purpose: 'check-phone', context: { type } })));
+    for (const from of ['一', '二']) {
+      turns.push(trySubmitCloudGeneration(input({ purpose: 'check-phone', subject: 'call', context: { from } })));
       await vi.waitFor(() => expect(h.probeCalls).toBe(turns.length));
     }
     answer();
     const [first, second] = await Promise.all(turns);
     expect(first.route).toBe('cloud');
     expect(second).toEqual({ route: 'busy', jobId: (first as { jobId: string }).jobId });
-    expect(getCloudGenJob('c1', 'check-phone')).toMatchObject({ status: 'running', context: { type: 'call' } });
+    expect(getCloudGenJob('c1', 'check-phone')).toMatchObject({ status: 'running', context: { from: '一' } });
     expect(h.schedule).toHaveBeenCalledTimes(1);
+  });
+
+  it('判丢过、这次改在本机做：不再等那一份，免得晚到又写一遍', async () => {
+    putCloudGenJob(running({ status: 'failed', settledAt: Date.now(), error: CLOUD_GEN_LOST }));
+    h.getRemoteTaskStatus.mockResolvedValue({ state: 'gone' });
+    h.support = 'unknown';
+    expect((await trySubmitCloudGeneration(input())).route).toBe('local');
+    expect(isCloudGenJobClosed('old-job')).toBe(true);
+  });
+
+  it('停止后重来：新任务顺带顶替刚停下的那条，不等它撤完', async () => {
+    putCloudGenJob(running());
+    h.cancelTask.mockReturnValueOnce(new Promise(() => {}) as never);
+    void cancelCloudGenJob('old-job');
+    expect((await trySubmitCloudGeneration(input())).route).toBe('cloud');
+    expect(h.schedule.mock.calls[0][0].supersedesUuid).toBe('u-old');
+    // 之后再发起的，前面那条已经正常结束，不再带
+    closeCloudGenJob(getCloudGenJob('c1', 'schedule')!.jobId);
+    await trySubmitCloudGeneration(input());
+    expect(h.schedule.mock.calls[1][0]).not.toHaveProperty('supersedesUuid');
+  });
+
+  it('上传途中按停止：登记当场收走，任务建成后补撤', async () => {
+    let created!: () => void;
+    h.schedule.mockImplementation(() => new Promise((resolve) => { created = () => resolve({ uuid: 'ignored', dispatch: 'kicked' }); }));
+    const controller = new AbortController();
+    const turn = trySubmitCloudGeneration(input({ signal: controller.signal }));
+    await vi.waitFor(() => expect(created).toBeDefined());
+    const { uuid } = getCloudGenJob('c1', 'schedule')!;
+    controller.abort();
+    expect(getCloudGenJob('c1', 'schedule')).toBeNull();
+    await vi.waitFor(() => expect(h.cancelTask).toHaveBeenCalledTimes(1));
+    created();
+    await turn;
+    await vi.waitFor(() => expect(h.cancelTask).toHaveBeenCalledTimes(2));
+    expect(h.cancelTask).toHaveBeenLastCalledWith(uuid, { allowWhenDisabled: true });
   });
 
   it('问不到 Worker 且没有在飞的 → 本机', async () => {
@@ -185,29 +266,6 @@ describe('门的顺序', () => {
     await expect(trySubmitCloudGeneration(input({ signal: controller.signal }))).rejects.toMatchObject({ name: 'AbortError' });
     expect(getCloudGenJob('c1', 'schedule')).toBeNull();
     expect(h.schedule).not.toHaveBeenCalled();
-  });
-
-  it('在原处等的功能问不到 Worker：等 4 秒就转本机，之后一分钟不再问', async () => {
-    vi.useFakeTimers();
-    try {
-      h.probeHangs = true;
-      const first = trySubmitCloudGeneration(input({ purpose: 'date' }));
-      await vi.advanceTimersByTimeAsync(3_900);
-      await expect(Promise.race([first, Promise.resolve('pending')])).resolves.toBe('pending');
-      await vi.advanceTimersByTimeAsync(200);
-      expect(await first).toEqual({ route: 'local', reason: 'worker-unreachable' });
-      expect(h.probeCalls).toBe(1);
-
-      expect(await trySubmitCloudGeneration(input({ purpose: 'date' }))).toEqual({ route: 'local', reason: 'worker-unreachable' });
-      expect(h.probeCalls).toBe(1);
-
-      h.probeHangs = false;
-      await vi.advanceTimersByTimeAsync(60_000);
-      expect((await trySubmitCloudGeneration(input({ purpose: 'date' }))).route).toBe('cloud');
-      expect(h.probeCalls).toBe(2);
-    } finally {
-      vi.useRealTimers();
-    }
   });
 
   it('消息里有文本和图片以外的内容 → 本机', async () => {
@@ -246,9 +304,9 @@ describe('交出去', () => {
     expect(h.recordCloudApiCall).toHaveBeenCalledWith(expect.objectContaining({ route: 'cloud-generation' }));
   });
 
-  it('完成通知开着时把文案交给 Worker', async () => {
-    await trySubmitCloudGeneration(input({ purpose: 'dream', notifyCopy: { title: '小明', body: '梦做好了' } }));
-    expect(h.schedule.mock.calls[0][0].jobInput.notify).toEqual({ title: '小明', body: '梦做好了' });
+  it('完成通知开着时把文案和点开后的去处交给 Worker', async () => {
+    await trySubmitCloudGeneration(input({ purpose: 'dream', notifyCopy: { title: '小明', body: '梦做好了', target: 'app:date:c1' } }));
+    expect(h.schedule.mock.calls[0][0].jobInput.notify).toEqual({ title: '小明', body: '梦做好了', target: 'app:date:c1' });
     expect(h.schedule.mock.calls[0][0].credRow.credId).toBe('char:c1/gen-dream');
   });
 
@@ -341,10 +399,10 @@ describe('交出去', () => {
     let jobId = '';
     h.schedule.mockImplementation(async (args: any) => { uuid = args.uuid; jobId = args.jobId; return { uuid, dispatch: 'kick_failed' }; });
     expect(await trySubmitCloudGeneration(input())).toEqual({ route: 'local', reason: 'kick-failed' });
-    expect(h.cancelTask).toHaveBeenCalledWith(uuid);
-    expect(h.clearClientStateValue).toHaveBeenCalledWith(CLOUD_GEN_NAMESPACE, `gen:${jobId}`);
+    await vi.waitFor(() => expect(h.clearClientStateValue).toHaveBeenCalledWith(CLOUD_GEN_NAMESPACE, `gen:${jobId}`, { allowWhenDisabled: true }));
+    expect(h.cancelTask).toHaveBeenCalledWith(uuid, { allowWhenDisabled: true });
     expect(getCloudGenJob('c1', 'schedule')).toBeNull();
-    expect(isCloudGenJobDone(jobId)).toBe(true);
+    expect(isCloudGenJobClosed(jobId)).toBe(true);
   });
 });
 
@@ -439,9 +497,7 @@ describe('上传途中被别处撤回', () => {
 
   it('上传返回之前结果就已正常落地的不是撤回：不去取消', async () => {
     const { turn, order, finish, record } = await upload('memory-extract');
-    // 后台用途落地后与撤回一样：底账记上、登记删掉（见 results.ts）
-    markCloudGenJobDone(record.jobId);
-    removeCloudGenJob(record.jobId);
+    closeCloudGenJob(record.jobId); // 后台用途处理完就收走
     finish({ dispatch: 'kicked' });
     expect(await turn).toEqual({ route: 'cloud', jobId: record.jobId });
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -474,6 +530,14 @@ describe('埋点只报写死的枚举', () => {
     expect(buildCloudGenAnalytics('schedule', 'local', 'no-credentials')).toBeNull();
     expect(buildCloudGenAnalytics('dream', 'local', 'kick-failed')).toEqual({ 功能: '梦境', 结果: '转本机', 原因: '没能开跑' });
     expect(buildCloudGenAnalytics('persona-sim', 'landed')).toEqual({ 功能: '人格模拟', 结果: '已落地', 云端用时: '未知' });
+  });
+
+  it('沿用上一份报原因；判丢后晚到的另带一项', () => {
+    expect(buildCloudGenAnalytics('check-phone', 'reused', 'landed')).toEqual({ 功能: '查手机', 结果: '沿用上一份', 原因: '已经落地' });
+    expect(buildCloudGenAnalytics('memory-plate', 'reused', 'waiting')).toEqual({ 功能: '门牌整理', 结果: '沿用上一份', 原因: '接着等' });
+    expect(buildCloudGenAnalytics('schedule', 'reused', 'POISON' as any)).toBeNull();
+    expect(buildCloudGenAnalytics('date', 'landed', { late: true })).toMatchObject({ 结果: '已落地', 晚到: '是' });
+    expect(buildCloudGenAnalytics('date', 'landed', { late: false })).not.toHaveProperty('晚到');
   });
 
   it('用时分档的边界', () => {

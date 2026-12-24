@@ -37,11 +37,14 @@ import { trackEvent } from '../utils/analytics';
 import { MeetingGeneration, MeetingStoppedError } from '../utils/meetingGeneration';
 import { throwIfAborted } from '../utils/abortSignal';
 import {
-    dropMeetingCloudJob, freezeMeetingSarPlan, generateDateReplyInCloud, readReplyBeforeTurn, resumeDateReplyInCloud, viewMeeting,
-    type DateCloudContext, type DateCloudOutcome,
+    dateSubject, dropMeetingCloudJob, forgetLostDateReply, freezeMeetingSarPlan, generateDateReplyInCloud, readReplyBeforeTurn,
+    resumeDateReplyInCloud, settlePreviousDateReply, viewMeeting, watchLateDateReplies,
+    type DateCloudContext, type LandedDateReply,
 } from '../utils/dateCloudGen';
 import { buildDateCloudScene, setOpenMeeting } from '../utils/dateCloudScene';
 import { getCloudGenJobById } from '../utils/cloudGen/registry';
+import type { CloudGenJobRecord } from '../utils/cloudGen/types';
+import { noticeTarget } from '../utils/noticeTarget';
 import { extractDateActionChoices, type DateActionChoice } from '../utils/dateActionChoices';
 import { markAmsgStateDirty, startAmsgChatPresence, stopAmsgChatPresence } from '../utils/amsgStateSync';
 import { hasActiveAiTask } from '../utils/amsg2Tasks';
@@ -70,6 +73,7 @@ import {
     formatDateHistoryExport,
     formatDateHistoryTime,
     makeDateHistoryFileName,
+    sortMessagesChronologically,
     type DateHistoryGroup,
     type DateHistorySortOrder,
     type DateHistoryView,
@@ -93,7 +97,9 @@ const DateApp: React.FC = () => {
     // 打开见面的入口会把当前角色一起切回去，所以角色对不上的只能是别处另开了一场见面，那就不恢复。
     const [resumed] = useState(() => suspendedDate && suspendedDate.charId === activeCharacterId ? suspendedDate : null);
     // 页面重开后还原的那场（restoredJobId）没有台词和在途的 Promise：上一条回复读回来、接上云端任务之后才有画面。
-    const [restored, setRestored] = useState<{ state: DateState; pendingTurn: Promise<unknown>; kind: DateCloudContext['kind'] } | null>(null);
+    const [restored, setRestored] = useState<{ state: DateState } | null>(null);
+    // 从登记表接回来的那一轮：上面这种，或失败原因已经写在画面上之后回复才晚到。
+    const [reattached, setReattached] = useState<{ encounterId: string; pendingTurn: Promise<unknown>; kind: DateCloudContext['kind'] } | null>(null);
 
     // 是否由聊天「见面」按钮进入：为真时，退出见面流程回到聊天而非见面选择页/桌面。
     // 用本地 state（而非 context）承载：DateApp 切走即卸载，标记随之消失，不会泄漏到
@@ -112,6 +118,8 @@ const DateApp: React.FC = () => {
     // 直接闭包里的 charForHook 是回复开始时捕获的，会读到 stale memoryPalaceEnabled=true。
     const charactersRef = useRef(characters);
     charactersRef.current = characters;
+    const userProfileRef = useRef(userProfile);
+    userProfileRef.current = userProfile;
     const activeCharacterIdRef = useRef(activeCharacterId);
     activeCharacterIdRef.current = activeCharacterId;
     
@@ -370,15 +378,37 @@ const DateApp: React.FC = () => {
         }) : null;
         // 读库期间又走开了，或另开了一场
         if (!mountedRef.current || encounterIdRef.current !== scene.encounterId) return;
-        const rerolling = context?.kind === 'reroll';
+        reattachTurn(jobId, context?.kind ?? 'send', scene.encounterId, target);
+        setRestored({ state: rebuildDateState(scene.state!, previousReply, target) });
+    };
+    const reattachTurn = (jobId: string, kind: DateCloudContext['kind'], encounterId: string, target: CharacterProfile) => {
+        const rerolling = kind === 'reroll';
         const pendingTurn = startTurn(rerolling ? '重随见面回复' : '见面对话', async generation => {
             const outcome = await resumeDateReplyInCloud(jobId, generation);
             if (outcome.route !== 'landed') throw new MeetingStoppedError();
             return acceptCloudReply(outcome, target);
         });
-        refreshAfterTurn(pendingTurn, scene.encounterId);
-        setRestored({ state: rebuildDateState(scene.state!, previousReply, target), pendingTurn, kind: rerolling ? 'reroll' : 'send' });
+        refreshAfterTurn(pendingTurn, encounterId);
+        setReattached({ encounterId, pendingTurn, kind });
     };
+
+    // 判丢的那一轮，回复晚到时画面上还写着失败原因：接回来播，原因随之撤掉。已经说到后面去了、或那是别的一场，
+    // 回复已经在它自己那一轮里，重读记录就行。
+    const showLateReplyRef = useRef<(record: CloudGenJobRecord) => Promise<void>>(async () => {});
+    showLateReplyRef.current = async ({ jobId, context }) => {
+        const { encounterId, kind, replyMessageId } = context as DateCloudContext;
+        const onScreen = () => mountedRef.current && !pendingTurnRef.current && encounterIdRef.current === encounterId;
+        if (char && onScreen() && (await readLastInEncounter(char.id, encounterId))?.id === replyMessageId && onScreen()) {
+            reattachTurn(jobId, kind, encounterId, char);
+        } else await refreshDateMessagesRef.current();
+    };
+    const lateReplyCharId = mode === 'session' && !restoring ? char?.id : undefined;
+    useEffect(() => {
+        if (!lateReplyCharId) return;
+        return watchLateDateReplies(lateReplyCharId, record => {
+            showLateReplyRef.current(record).catch(error => console.warn('[date] 晚到的回复没能接到画面上', { jobId: record.jobId, error }));
+        });
+    }, [lateReplyCharId]);
 
     // 打开见面时取走挂起的那场：恢复了就是它，没恢复（别处另开了一场）就扔掉，顶部的条随之消失。
     // 挂起前那次回复落定后再读一次记录：发它的是已经卸载的那份页面，刷新落不到这里。
@@ -396,10 +426,10 @@ const DateApp: React.FC = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    const loadRecentDateMessages = async (charId: string, limit = DATE_SESSION_MESSAGE_LIMIT) => {
-        return (await DB.getRecentMessagesByCharIdAndSource(charId, 'date', limit))
-            .sort((a, b) => a.timestamp - b.timestamp);
-    };
+    /** 这一场里最后一条。晚到的回复编号更大，按时间却在前面，所以按时间认。 */
+    const readLastInEncounter = async (charId: string, encounterId: string): Promise<Message | undefined> =>
+        sortMessagesChronologically((await DB.getRecentMessagesByCharIdAndSource(charId, 'date', DATE_SESSION_MESSAGE_LIMIT))
+            .filter(m => m.metadata?.dateEncounterId === encounterId)).at(-1);
 
     useEffect(() => () => { peekRequestRef.current++; peekGeneration.current?.stop('退出'); }, []);
 
@@ -463,15 +493,15 @@ const DateApp: React.FC = () => {
     const replyFromCloud = async (messages: ApiMessage[], temperature: number, speaker: CharacterProfile, generation: MeetingGeneration, context: DateCloudContext, dateRerollReplaces?: string): Promise<string | null> => {
         const api = resolveDialogueApi(apiConfig, speaker);
         const outcome = await generateDateReplyInCloud({
-            purpose: 'date', char: speaker, messages, api,
+            purpose: 'date', char: speaker, messages, api, subject: dateSubject(context.kind, context.replacesMessageId ?? context.userMessageId),
             context: { ...context, scene: buildDateCloudScene({ cameFromChat, openingMode, experience, state: snapshotRef.current }) },
             params: { temperature, max_tokens: 8000, stream: api.stream ?? false },
             apiMeta: { appId: 'date', appName: '见面', charId: speaker.id, charName: speaker.name, purpose: generation.purpose },
-            notifyCopy: { title: speaker.name, body: '见面回复已生成' },
+            notifyCopy: { title: speaker.name, body: '见面回复已生成', target: noticeTarget({ kind: 'date', charId: speaker.id }) },
             dateRerollReplaces,
         }, generation);
         if (outcome.route === 'local') return null;
-        const refresh = async () => { if (encounterIdRef.current === context.encounterId) await loadDateMessages(); };
+        const refresh = () => refreshRecords(context.encounterId);
         if (outcome.route === 'discarded') {
             // 等这一轮先结束再刷新：对话画面在等待期间收到的新回复不会播
             setTimeout(() => void refresh());
@@ -479,13 +509,23 @@ const DateApp: React.FC = () => {
         }
         return acceptCloudReply(outcome, speaker, refresh);
     };
+    const refreshRecords = async (encounterId: string) => { if (encounterIdRef.current === encounterId) await refreshDateMessagesRef.current(); };
     /** 云端回复到手后页面要做的事。页面重开后接回来的那一轮由 refreshAfterTurn 刷新记录。 */
-    const acceptCloudReply = async (outcome: Extract<DateCloudOutcome, { route: 'landed' }>, speaker: CharacterProfile, refresh?: () => Promise<void>): Promise<string> => {
+    const acceptCloudReply = async (outcome: LandedDateReply, speaker: CharacterProfile, refresh?: () => Promise<void>): Promise<string> => {
         if (outcome.truncated) addToast(outputLimitTruncatedNote(), 'info');
         markDateTurnDirty(speaker);
         await refresh?.();
         runMemoryPalacePostHook(speaker);
         return outcome.reply.metadata?.sarModuleSurface?.surface || outcome.reply.content;
+    };
+    /** 发起新的一轮之前先等这个角色没落地的上一份。它就是这一轮（失败后重试）时返回那条回复，不再生成；否则返回 null。 */
+    const takePreviousReply = async (subject: string, speaker: CharacterProfile, encounterId: string, generation: MeetingGeneration): Promise<string | null> => {
+        const previous = await settlePreviousDateReply(speaker.id, subject, generation);
+        if (!previous) return null;
+        const refresh = () => refreshRecords(encounterId);
+        if (previous.reply) return acceptCloudReply(previous.reply, speaker, refresh);
+        await refresh();
+        return null;
     };
 
     // 每次进入独立记次；模型上下文仍由共享管线决定。
@@ -664,23 +704,17 @@ const DateApp: React.FC = () => {
     const handleSendMessage = async (generation: MeetingGeneration, text: string, kind?: 'continue'): Promise<string> => {
         const currentEncounterId = encounterIdRef.current;
         if (!char) throw new Error("No char");
-        const sarModulePlan = getSARModuleRuntimePlan(char, userProfile);
 
-        // 重发场景：如果 DB 里最后一条已经是这条 user 消息（上一轮发送后 API 失败 / 网络抖动等），
+        // 重发场景：如果这一场最后一条已经是这条 user 消息（上一轮发送后 API 失败 / 网络抖动等），
         // 就跳过重复落库，直接走 API。与 chat app 行为对齐，让用户按发送键即可重新触发 LLM。
-        const recentCheck = await DB.getRecentMessagesByCharIdAndSource(char.id, 'date', 1);
-        const isRetry = recentCheck.length > 0
-            && recentCheck[0].metadata?.dateEncounterId === currentEncounterId
-            && recentCheck[0].role === 'user'
-            && recentCheck[0].content === text
-            && recentCheck[0].metadata?.source === 'date';
+        const last = await readLastInEncounter(char.id, currentEncounterId);
+        const retried = last?.role === 'user' && last.content === text ? last : undefined;
         // API 中断后的重试只会带回显示文本；从已落库标记恢复“继续”的完整语义。
-        const isContinueTurn = kind === 'continue'
-            || (isRetry && recentCheck[0].metadata?.meetingContinue === true);
+        const isContinueTurn = kind === 'continue' || retried?.metadata?.meetingContinue === true;
 
-        let userMessageId = isRetry ? recentCheck[0]?.id : undefined;
-        if (!isRetry) {
-            // 1. Save User Msg
+        let userMessageId = retried?.id;
+        if (userMessageId === undefined) {
+            // 1. Save User Msg。先存库再等上一份回复：等的时候页面被关掉，这句话也不会丢
             userMessageId = await DB.saveMessage({
                 charId: char.id,
                 role: 'user',
@@ -696,6 +730,12 @@ const DateApp: React.FC = () => {
         // 'allMsgs' will now correctly contain: [History..., Opening, UserMsg]
         if (encounterIdRef.current === currentEncounterId) await loadDateMessages();
         throwIfAborted(generation.signal);
+        const previousReply = await takePreviousReply(dateSubject('send', userMessageId), char, currentEncounterId, generation);
+        if (previousReply !== null) return previousReply;
+        // 上一份回复落地时可能推进了 SAR 回合，等完再取
+        const speaker = charactersRef.current.find(c => c.id === char.id) ?? char;
+        const user = userProfileRef.current;
+        const sarModulePlan = getSARModuleRuntimePlan(speaker, user);
         const allMsgs = await generation.wait(loadCharacterContextMessages(char));
         const preparedAllMsgs = await generation.wait(materializeVisionDescriptions(allMsgs, apiConfig.visionApi, {
             appId: 'date',
@@ -712,8 +752,8 @@ const DateApp: React.FC = () => {
         // 读不到台账不挡见面：这几条本来就是可提可不提的。
         const inPerson = await generation.wait(collectInPersonNotices(char.id, userProfile?.name).catch(() => null));
         const { messages } = await generation.wait(DatePrompts.buildSessionPayload({
-            char: withDateExperience(char, experience),
-            userProfile,
+            char: withDateExperience(speaker, experience),
+            userProfile: user,
             allMsgs: preparedAllMsgs,
             emojis,
             userText: modelText,
@@ -723,8 +763,8 @@ const DateApp: React.FC = () => {
         }));
         const temperature = resolveDialogueApi(apiConfig, char).temperature ?? 0.85;
         const cloudReply = await replyFromCloud(messages, temperature, char, generation, {
-            kind: 'send', encounterId: currentEncounterId, userMessageId: userMessageId!,
-            sar: freezeMeetingSarPlan(sarModulePlan, userMessageId!, false),
+            kind: 'send', encounterId: currentEncounterId, userMessageId,
+            sar: freezeMeetingSarPlan(sarModulePlan, userMessageId, false),
             inPersonNoticeIds: inPerson?.ids, actionChoices: char.dateActionChoicesEnabled === true,
         });
         if (cloudReply !== null) return cloudReply;
@@ -735,7 +775,7 @@ const DateApp: React.FC = () => {
             ? createSARModuleSurfaceMeta(sarModulePlan.user, parsed.userSurface)
             : undefined;
         // 外显和事件只是附在消息上的记录，写不进去不能拦住角色回复落库
-        if (userMessageId && (sarModuleEvents.length > 0 || userSurface)) {
+        if (sarModuleEvents.length > 0 || userSurface) {
             await DB.updateMessageMetadata(userMessageId, previous => ({
                 ...(previous || {}),
                 ...(userSurface ? { sarModuleSurface: userSurface } : {}),
@@ -777,6 +817,11 @@ const DateApp: React.FC = () => {
 
         const lastMsg = dateMessages[dateMessages.length - 1];
         if (lastMsg.role !== 'assistant' || lastMsg.metadata?.dateEncounterId !== currentEncounterId) throw new Error("Cannot reroll user message");
+
+        const previousReply = await takePreviousReply(dateSubject('reroll', lastMsg.id), char, currentEncounterId, generation);
+        if (previousReply !== null) return previousReply;
+        const speaker = charactersRef.current.find(c => c.id === char.id) ?? char;
+        const user = userProfileRef.current;
 
         // Keep the old reply until the replacement request succeeds.
         const allMsgs = await generation.wait(loadCharacterContextMessages(char));
@@ -824,14 +869,14 @@ const DateApp: React.FC = () => {
         if (!lastUserMsg || lastUserMsg.role !== 'user') throw new Error("Context lost");
 
         // 和 handleSendMessage 一样先冻结模块计划：等回复期间停用彼方的话，现取的计划是空的，信封会原文落库
-        const sarPlan = getSARModuleRuntimePlan(char, userProfile);
+        const sarPlan = getSARModuleRuntimePlan(speaker, user);
         // Call API logic（与 handleSendMessage 共用 buildSessionPayload，只差 variant）
         // 历史裁到被重掷的那一轮为止：见面回复之后用户又在普通聊天里发过消息时，
         // validMsgs（全来源）的尾巴不是这条 date user，直接传进去会把那条聊天消息当成
         // 「待重发的最后一条」砍掉，同时 date user 又被追加一次（丢一条、重一条）。
         const { messages } = await generation.wait(DatePrompts.buildSessionPayload({
-            char: withDateExperience(char, experience),
-            userProfile,
+            char: withDateExperience(speaker, experience),
+            userProfile: user,
             allMsgs: trimHistoryThrough(preparedValidMsgs, lastUserMsg.id),
             emojis,
             userText: lastUserMsg.metadata?.meetingContinue ? buildInPersonContinueInstruction(userProfile?.name, char.name) : lastUserMsg.content,
@@ -900,6 +945,7 @@ const DateApp: React.FC = () => {
     const confirmEditMessage = async () => {
         if (!editTargetMsg) return;
         await DB.updateMessage(editTargetMsg.id, editContent);
+        forgetLostDateReply(editTargetMsg.charId, editTargetMsg.id);
         setDateMessages(prev => prev.map(m => m.id === editTargetMsg.id ? { ...m, content: editContent } : m));
         markDateTurnDirty(char, { syncAway: false });
         setIsEditModalOpen(false);
@@ -950,6 +996,7 @@ const DateApp: React.FC = () => {
     const handleHistoryEditConfirm = async () => {
         if (!historyEditMsg) return;
         await DB.updateMessage(historyEditMsg.id, historyEditContent);
+        forgetLostDateReply(historyEditMsg.charId, historyEditMsg.id);
         setHistoryMessages(prev => prev.map(m => (
             m.id === historyEditMsg.id ? { ...m, content: historyEditContent } : m
         )));
@@ -1451,6 +1498,7 @@ const DateApp: React.FC = () => {
     if (mode === 'session') {
         if (restoring) return <div className="h-full w-full bg-black" data-statusbar-tone="light" />;
         const fromResumed = resumed?.encounterId === encounterIdRef.current ? restored ?? resumed : null;
+        const fromRegistry = reattached?.encounterId === encounterIdRef.current ? reattached : null;
         return (
             <>
                 <DateSession
@@ -1462,8 +1510,8 @@ const DateApp: React.FC = () => {
                     peekStatus={peekStatus}
                     initialState={fromResumed?.state ?? undefined}
                     snapshotRef={snapshotRef}
-                    pendingTurn={fromResumed?.pendingTurn}
-                    restoredTurn={fromResumed ? restored?.kind : undefined}
+                    pendingTurn={fromRegistry ? fromRegistry.pendingTurn : resumed?.encounterId === encounterIdRef.current ? resumed.pendingTurn : undefined}
+                    restoredTurn={fromRegistry?.kind}
                     encounterId={encounterIdRef.current}
                     onSendMessage={(text, kind) => startTurn('见面对话', generation => handleSendMessage(generation, text, kind))}
                     onReroll={() => startTurn(dateMessages.at(-1)?.metadata?.isOpening ? '重随见面开场' : '重随见面回复', handleReroll)}

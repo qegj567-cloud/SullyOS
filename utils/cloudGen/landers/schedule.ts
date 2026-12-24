@@ -4,12 +4,12 @@
  * 解析和写库用的是本机直连那一份（scheduleGenerator 的 landDailyScheduleResponse），只多几道「结果晚到」的判断：
  *   - 角色不在了、日程关了、角色当地已经翻到下一天：丢弃。昨天的日程不该盖到今天。
  *   - 自动生成的那份回来时这一天已经有日程了（用户手动生成过、别的路径先落了）：丢弃。
- *     手动重新生成、换风格（force）照样覆盖。
+ *     手动重新生成、换风格（force）照样覆盖，除非那份日程是交出去之后才生成的，或日程风格已经换过。
  *   - 家园位置按落地这一刻的房间校验：请求之后删掉的房间不会写进日程，这次要了位置却对不上就丢弃、原日程保留。
  *   - generatedAt 取交出请求的时刻：日程按「请求那一刻的当天」拼的，读取时也按它判断属于哪一天。
  * 解析不出来、串门申请不合规这类永久失败按失败计（进退避）后丢弃；读写库出错抛出，结果留着下次再落。
  *
- * 落地期间登记表那条还是 running，聊天里的生成闸门一直关着，本机不会同时再生成一份，所以这里不另外加锁。
+ * 不另外加锁：在跑的落地期间，聊天里的生成闸门一直关着，本机不会同时再生成一份；判丢后晚到的靠上面的生成时刻认出更新的那份。
  */
 
 import { DB } from '../../db';
@@ -20,10 +20,12 @@ import {
   isScheduleFeatureOn,
   landDailyScheduleResponse,
   markScheduleGenerationFailed,
+  scheduleSubject,
   type ScheduleCloudContext,
   type ScheduleLandedEventDetail,
 } from '../../scheduleGenerator';
 import type { CharacterProfile } from '../../../types';
+import { claimCloudGenSave } from '../registry';
 import type { CloudGenLander } from '../types';
 
 const HEADER = '[cloud-gen:schedule]';
@@ -52,23 +54,29 @@ const markCloudStateDirty = async (char: CharacterProfile): Promise<void> => {
 
 export const lander: CloudGenLander = {
   async land(response, record) {
-    // 没开 acceptsOrphanResults，record 不会是 null。
-    const context = readContext(record?.context);
-    if (!record || !context) return 'discarded';
+    const context = readContext(record.context);
+    if (!context) return 'discarded';
     const char = await DB.getCharacter(record.charId);
     if (!char || !isScheduleFeatureOn(char)) return 'discarded';
     if (getScheduleDateKey(char) !== context.date) return 'discarded';
-    if (!context.force && (await getDailyScheduleForChar(char))?.generatedAt) return 'discarded';
+    if (record.subject && record.subject !== scheduleSubject(context.date, char)) return 'discarded';
+    const existingAt = (await getDailyScheduleForChar(char))?.generatedAt;
+    if (existingAt && (!context.force || existingAt > record.submittedAt)) return 'discarded';
 
-    let schedule;
+    let schedule, stopped = false;
     try {
       schedule = await landDailyScheduleResponse(response, char, {
         date: context.date,
         homePrompt: context.homePrompt,
         generatedAt: record.submittedAt,
         fixed: context.fixed,
+        beforeSave: () => {
+          stopped = !claimCloudGenSave(record.jobId);
+          if (stopped) throw new Error('已停止生成');
+        },
       });
     } catch (error) {
+      if (stopped) return 'discarded';
       // 读写库出错是一时的，抛出去下次再落；其余（串门申请冲突、格式不对）再来一次也一样，按失败收掉。
       if (error instanceof DOMException) throw error;
       console.warn(`${HEADER} 日程没能落地`, error);

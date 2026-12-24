@@ -44,7 +44,7 @@ import { voiceTranslationKey } from '../components/chat/VoiceTranslationStatus';
 import { isOutputLimitReason, outputLimitShortMessage, readFinishReason } from '../utils/outputLimit';
 import { buildChatFineTuneCss, mergeChatFineTune } from '../utils/chatFineTuneCss';
 import TokenImg from '../components/os/TokenImg';
-import { getCloudGenJob } from '../utils/cloudGen/registry';
+import { cancelCloudGenJob, getCloudGenJob, subscribeCloudGenJobs, updateCloudGenJob } from '../utils/cloudGen/registry';
 import { isScheduleFeatureOn, isScheduleGeneratingFor, requestDailySchedule, SCHEDULE_LANDED_EVENT, subscribeScheduleGenerating, type ScheduleLandedEventDetail } from '../utils/scheduleGenerator';
 import { CONTRACT_APPOINTMENTS_CHANGED } from '../utils/contractAppointments';
 import { editDailyScheduleSlot, getDailyScheduleForChar } from '../utils/dailySchedule';
@@ -206,6 +206,7 @@ function DontRemindAgain({ onChange }: { onChange: (next: boolean) => void }) {
 
 export interface HomePhoneChatProps {characterId:string;getContext:()=>string;onBack:()=>void}
 const scheduleGenerationKey = (charId: string) => 'chat:schedule:' + charId;
+const SCHEDULE_GENERATING_LABEL = '正在生成今日日程';
 
 const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     const playChatNotificationSound = useChatNotificationSound();
@@ -2451,22 +2452,29 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
             markAmsgStateDirty({ char: latest, userProfile, groups, realtimeConfig });
         };
         // 自动生成失败不打扰，requestDailySchedule 自己记日志；用户点的那次在日程面板里写明原因
-        if (forceRegenerate) await runGeneration(scheduleGenerationKey(targetChar.id), '正在生成今日日程', gen => generate(gen.signal));
+        if (forceRegenerate) await runGeneration(scheduleGenerationKey(targetChar.id), SCHEDULE_GENERATING_LABEL, gen => generate(gen.signal));
         else await generate().catch(error => console.error('[Schedule] Generation error:', error));
     };
 
     // 手动重新生成交了云端、又没成功：原因留在代跑登记表里。之后又生成过，或用户关掉提示，就不再显示。
-    const [dismissedScheduleJob, setDismissedScheduleJob] = useState('');
+    useSyncExternalStore(subscribeCloudGenJobs, () => {
+        const job = getCloudGenJob(activeCharacterId, 'schedule');
+        return job ? [job.jobId, job.status, job.saving, job.seen].join() : '';
+    }, () => '');
     const scheduleJob = getCloudGenJob(activeCharacterId, 'schedule');
-    const cloudScheduleFailure = scheduleJob?.status === 'failed' && scheduleJob.jobId !== dismissedScheduleJob
+    const cloudScheduleFailure = scheduleJob?.status === 'failed' && !scheduleJob.seen
         && (scheduleJob.context as Partial<{ force: boolean; date: string }> | null)?.force
         && (scheduleJob.context as { date?: string }).date === charDateKey
         && (scheduleJob.settledAt ?? 0) > (scheduleData?.generatedAt ?? 0)
         ? describeGenerationError(new Error(scheduleJob.error?.message ?? '')) : null;
     const scheduleGeneration: GenerationView = {
         ...scheduleRun,
+        // 交出去之后本机那一轮就结束了，进度和停止改跟云端那份走；自动生成的也一样
+        ...(!scheduleRun.running && scheduleJob?.status === 'running' ? {
+            running: true, label: SCHEDULE_GENERATING_LABEL, canStop: !scheduleJob.saving, stop: () => { void cancelCloudGenJob(scheduleJob.jobId); },
+        } : {}),
         failure: isScheduleGenerating ? null : scheduleRun.failure ?? cloudScheduleFailure,
-        dismiss: () => { scheduleRun.dismiss(); if (scheduleJob) setDismissedScheduleJob(scheduleJob.jobId); },
+        dismiss: () => { scheduleRun.dismiss(); if (scheduleJob?.status === 'failed') updateCloudGenJob(scheduleJob.jobId, { seen: true }); },
     };
 
     const handleScheduleStyleChange = async (style: 'lifestyle' | 'mindful') => {

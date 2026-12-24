@@ -2,6 +2,7 @@ import { resolveCharTimeZone, socialReadingClock } from './timezone';
 import {FRIEND_POST_TEXT_LIMIT, FRIEND_COMMENT_TEXT_LIMIT} from './friendFeedLimits';
 import {AppID, type CharacterProfile, type UserProfile} from '../types';
 import {isAppDisabled} from './disabledApps';
+import {CLOUD_GEN_OPEN_MAX_AGE_MS} from './cloudGen/registry';
 import type {ApiCallMeta} from './apiCallLog';
 import type {CustomAppWriteEffect, CustomAppWriteOrigin} from './customApps/types';
 import {DB, openDB} from './db';
@@ -49,6 +50,8 @@ interface BrowseRequest {
     refreshPostCount?: number;
 }
 interface BrowseState {requests: BrowseRequest[]}
+/** 刷新的结果可能过几天才从云端取回，与登记表收得下的时限一致：先清掉就认不出是哪一轮了。 */
+const requestLifetime = (request: BrowseRequest) => request.refreshLeaseId ? CLOUD_GEN_OPEN_MAX_AGE_MS : REQUEST_LIFETIME;
 const postSignature = (post: FriendFeedState['posts'][number]) => JSON.stringify([post.circleId, post.authorId, post.authorName, post.text, post.source, publicFriendPhotos(post.images),post.imageCards,post.discussionRevision]);
 const localCommentSignature=(comment:FriendFeedState['posts'][number]['comments'][number])=>JSON.stringify([comment.id,comment.authorId,comment.authorName,comment.text]);
 const triggerSignature = (feed: FriendFeedState, postId: string, triggerId: string) =>
@@ -74,7 +77,7 @@ async function transact<T>(charId: string, update: (
                 normalizePublicFriendFeed(feed, charsRead.result);
                 const state: BrowseState = requestsRead.result ? JSON.parse(requestsRead.result.data) : {requests: []};
                 if (!Array.isArray(state.requests)) throw new Error('哔哔浏览记录无法读取');
-                state.requests = state.requests.filter(r => Number.isFinite(r.createdAt) && Date.now() - r.createdAt < REQUEST_LIFETIME);
+                state.requests = state.requests.filter(r => Number.isFinite(r.createdAt) && Date.now() - r.createdAt < requestLifetime(r));
                 result = update(feed, state, charsRead.result.find((c: CharacterProfile) => c.id === charId), tx, charsRead.result, userRead.result);
                 assets.put({id: FRIEND_FEED_KEY, data: JSON.stringify(feed), widgetDigest: friendFeedWidgetDigest(feed)});
                 assets.put({id: requestKey(charId), data: JSON.stringify(state)});
@@ -191,7 +194,8 @@ export async function prepareFriendFeedEmotionTask(
         const fingerprint = JSON.stringify([identityStamp,source, refreshKind, circle.id, style, circleStyle, settings.npcPrompt, settings.npcEnabled, circle.realContentEnabled, settings.identities[charId], job?.id,
             candidates.map(p => [p.id, p.text,p.imageCards, p.comments.map(c => c.id),recentSourceComments(p)]),identityEvidence,identityRecall]);
         // 上一次刷新被打断时留下的请求不挡这一次：它的占用标记已经换了，结果不会再发布
-        if (state.requests.some(r => r.fingerprint === fingerprint && now - r.createdAt < RESERVATION_TIME
+        // 接话是不是正被占着由任务自己的 lease 说了算（上面已经看过）：判丢的那一轮会把请求留着等结果，不能挡住重试
+        if (!job && state.requests.some(r => r.fingerprint === fingerprint && now - r.createdAt < RESERVATION_TIME
             && (!r.refreshLeaseId || r.refreshLeaseId === feed.refreshLease?.id))) return;
         const id = createLocalId();
         const manual=source==='refresh'||source==='comments';
