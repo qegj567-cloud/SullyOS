@@ -75,7 +75,7 @@ function getRerankConfig(): { baseUrl: string; apiKey: string; model: string; to
 import { buildExtractionRequest, extractMemoriesFromBuffer, splitExtractionMessages } from './extraction';
 import { askCloudGenSlot, dismissCloudGenJob, getCloudGenJob } from '../cloudGen/registry';
 import { readCloudGenPending } from '../cloudGen/pending';
-import { CLOUD_WAIT_LABEL, MemoryWorkBusyError } from './cloudWork';
+import { CLOUD_WAIT_LABEL, hasPendingResult, MemoryWorkBusyError } from './cloudWork';
 import type { CloudExtraction } from './extractionCloud';
 import type { RelatedMemoryRef, PinnedMemoryRef } from './extraction';
 import { fetchRelatedMemoriesForExtraction, sampleSnippetsFromMessages, splitMessagesToSpikes } from './relatedMemories';
@@ -576,17 +576,13 @@ export async function retrieveMemories(
             console.log(`   (被过滤的 ${userIntent.length - effectiveSpikes.length} 条：长度 < ${MIN_SPIKE_LEN} 字或重复内容)`);
         }
         effectiveSpikes.forEach(s => {
-            console.log(`  🎯 ${s.label} (${s.text.length} 字): ${s.text.replace(/\n/g, ' ↵ ')}`);
+            console.log(`  🎯 ${s.label} (${s.text.length} 字)`);
         });
         routerSpikes.forEach(s => {
-            console.log(`  🧭 ${s.label} [${s.scope}|w=${s.weight.toFixed(2)}${s.source ? `|${s.source}` : ''}] (${s.text.length} 字): ${s.text.replace(/\n/g, ' ↵ ')}`);
+            console.log(`  🧭 ${s.label} [${s.scope}|w=${s.weight.toFixed(2)}${s.source ? `|${s.source}` : ''}] (${s.text.length} 字)`);
         });
-        console.log(`📄 context query (${contextQuery.length} 字，${contextTurns.length} 条 context 消息):`);
-        console.log(contextQuery || '(空)');
-        if (fallbackQuery) {
-            console.log(`⚠️  fallback query (${fallbackQuery.length} 字):`);
-            console.log(fallbackQuery);
-        }
+        console.log(`📄 context query (${contextQuery.length} 字，${contextTurns.length} 条 context 消息)`);
+        if (fallbackQuery) console.log(`⚠️  fallback query (${fallbackQuery.length} 字)`);
         console.groupEnd();
 
         // 2. 混合搜索（并行）
@@ -607,10 +603,9 @@ export async function retrieveMemories(
         const now = Date.now();
         const fmt = (r: ScoredMemory, prefix: string = '') => {
             const ageDays = Math.floor((now - r.node.createdAt) / (1000 * 60 * 60 * 24));
-            const preview = r.node.content.slice(0, 50).replace(/\n/g, ' ');
-            return `${prefix}[${r.node.room}|imp=${r.node.importance}|${ageDays}d前] `
+            return `${prefix}${r.node.id} [${r.node.room}|imp=${r.node.importance}|${ageDays}d前] `
                 + `sim=${r.similarity.toFixed(3)} bm25=${r.bm25Score.toFixed(3)} `
-                + `→ final=${r.finalScore.toFixed(3)}  "${preview}${r.node.content.length > 50 ? '...' : ''}"`;
+                + `→ final=${r.finalScore.toFixed(3)}`;
         };
 
         let results: ScoredMemory[] = [];
@@ -781,7 +776,7 @@ export async function retrieveMemories(
             spikeResultsArr.forEach((spikeResults, idx) => {
                 const s = searchPaths[idx];
                 const icon = s.kind === 'router' ? '🧭' : '🎯';
-                console.groupCollapsed(`🏰 [Retrieve] ${icon} ${s.label} 搜命中 ${spikeResults.length} 条 ("${s.text.slice(0, 30).replace(/\n/g, ' ')}${s.text.length > 30 ? '...' : ''}")`);
+                console.groupCollapsed(`🏰 [Retrieve] ${icon} ${s.label} 搜命中 ${spikeResults.length} 条`);
                 spikeResults.forEach((r, i) => console.log(fmt(r, `#${i + 1} `)));
                 console.groupEnd();
             });
@@ -996,7 +991,7 @@ export async function retrieveMemories(
             const queryForDates = [userQueryJoined, contextQuery, fallbackQuery].filter(Boolean).join('\n');
             const ranges = resolveDateReferences(queryForDates);
             if (ranges.length > 0) {
-                console.log(`📅 [Retrieve] 检测到日期引用 ${ranges.length} 个：${ranges.map(r => `${r.label}→[${new Date(r.start).toLocaleDateString('zh-CN')}..${new Date(r.end - 1).toLocaleDateString('zh-CN')}]`).join('、')}`);
+                console.log(`📅 [Retrieve] 检测到日期引用 ${ranges.length} 个：${ranges.map(r => `[${new Date(r.start).toLocaleDateString('zh-CN')}..${new Date(r.end - 1).toLocaleDateString('zh-CN')}]`).join('、')}`);
                 const dateHits = await loadMemoriesByDateRanges(charId, ranges);
                 const DATE_BOOST = 0.3;
                 const DATE_BASE = 0.5;
@@ -1119,15 +1114,13 @@ export async function retrieveMemories(
                 // F12 调试日志：能看到 rerank 选了哪几条、模型打的相关性分、
                 // 以及它们原本在 hybrid 里的 finalScore
                 console.groupCollapsed(
-                    `🎯 [Rerank] ${rerankConfig!.model} · 独立检索池 ${pool.length} 条 · 去重后追加 ${rerankPicks.length} 条 ("${joinedUserQuery.slice(0, 40).replace(/\n/g, ' ')}${joinedUserQuery.length > 40 ? '…' : ''}")`
+                    `🎯 [Rerank] ${rerankConfig!.model} · 独立检索池 ${pool.length} 条 · 去重后追加 ${rerankPicks.length} 条`
                 );
                 rerankPicks.forEach((p, i) => {
-                    const preview = p.sm.node.content.slice(0, 50).replace(/\n/g, ' ');
                     const ageDays = Math.floor((Date.now() - p.sm.node.createdAt) / (1000 * 60 * 60 * 24));
                     console.log(
-                        `#${i + 1} [${p.sm.node.room}|imp=${p.sm.node.importance}|${ageDays}d前] `
-                        + `rerank=${p.rerankScore.toFixed(3)} hybrid=${p.sm.finalScore.toFixed(3)}  `
-                        + `"${preview}${p.sm.node.content.length > 50 ? '...' : ''}"`
+                        `#${i + 1} ${p.sm.node.id} [${p.sm.node.room}|imp=${p.sm.node.importance}|${ageDays}d前] `
+                        + `rerank=${p.rerankScore.toFixed(3)} hybrid=${p.sm.finalScore.toFixed(3)}`
                     );
                 });
                 if (rerankPicks.length === 0) {
@@ -1840,6 +1833,11 @@ export interface PipelineResult {
     skipReason?: 'lock' | 'hot_zone' | 'threshold' | 'manual';
     /** 入库之后收到停止信号：本次结果完整有效，照常写回，调用方不要再开下一轮 */
     stopped?: true;
+    /**
+     * 手动整理先用了云端那一份：它入库的条数、覆盖的消息数，已经算进 stored / processedMessages / memories，水位线也跟着推进了。
+     * restFailed：接着在本机整理其余消息没成，这一段什么都没写。原因在 batches 里，或者已经交给 onError。
+     */
+    cloudPart?: { stored: number; processedMessages: number; restFailed?: true };
 }
 
 /** 构造一个"软跳过"结果，统一 caller 的分支处理 */
@@ -2132,14 +2130,11 @@ export async function storeExtractedMemories({ charId, memories, unpinNodes, mes
     let committingStory = false;
     const vectorResult = await vectorizeAndStore(memories, embeddingConfig, getRemoteVectorConfig(), {
         skipDedup,
-        commit: storyCommit ? async entries => {
+        commit: storyCommit && (async entries => {
             committingStory = true;
             onProgress?.('正在将独立向量和剧情楼层一起写入本机…');
             await storyCommit(entries);
-        } : entries => {
-            const addedAt = Date.now(); // 到写库这一刻才取：等向量期间开始的消化看不到这一批
-            return MemoryNodeDB.saveVectorizedMany(entries.map(({ node, vector }) => ({ node: { ...node, addedAt }, vector })));
-        },
+        }),
     }).catch(error => {
         if (!storyCommit) throw error;
         const stage = committingStory ? '本机归档未完成' : 'Embedding 向量化失败';
@@ -2270,7 +2265,7 @@ export async function applyMemorySideEffects(
                     await MemoryNodeDB.save(node);
                     toRevectorize.push(node);
                     corrected.push({ node, added });
-                    console.log(`✏️ [Pipeline] 纠正应用 ${targetId}: "${noteText.slice(0, 40)}…"`);
+                    console.log(`✏️ [Pipeline] 纠正应用 ${targetId}（${noteText.length} 字）`);
                 }
 
                 if (compressionJobId) {
@@ -2332,7 +2327,7 @@ export interface ProcessNewMessagesOptions {
      *   只省掉还没做的事件盒压缩与门牌整理。
      */
     signal?: AbortSignal;
-    /** 出错返回 null 时把原始错误交出来，由界面在原处说明；传了它就不再点亮「查看报错」 */
+    /** 整轮出错时把原始错误交出来，由界面在原处说明；传了它就不再点亮「查看报错」。这时返回 null，或只有云端那一份的结果（cloudPart） */
     onError?: (error: unknown) => void;
     /** 测试或刚完成设置写入时可显式覆盖；常规路径会按 charId 从 IndexedDB 读取。 */
     waterline?: MemoryPalaceWaterlineConfig;
@@ -2344,7 +2339,7 @@ export interface ProcessNewMessagesOptions {
  */
 async function clearCloudExtraction(charId: string): Promise<boolean> {
     const settle = async () => {
-        if (!readCloudGenPending('memory-extract', charId)) return true;
+        if (!hasPendingResult('memory-extract', charId)) return true;
         const { settlePendingExtraction } = await import('./extractionCloud');
         return (await settlePendingExtraction(charId)).done;
     };
@@ -2353,15 +2348,16 @@ async function clearCloudExtraction(charId: string): Promise<boolean> {
     return await settle() && !isExtractionBackedOff(charId);
 }
 
-/** 手动提取先收下的云端那份，算进这次的结果。 */
-function withCloudExtraction(result: PipelineResult | null, taken: CloudExtraction | undefined): PipelineResult | null {
-    if (!taken || !result || result.skipReason === 'lock') return result;
-    const { skipReason: _nothingLeft, ...rest } = result; // 剩下的不够再提取一次，不等于这次没有整理
+/** 手动提取先用了云端那份：和接着在本机整理的（null = 出错）合成一份结果。 */
+function withCloudExtraction({ stored, processedMessages, memories }: CloudExtraction, result: PipelineResult | null, restFailed: boolean): PipelineResult {
+    const { skipReason: _nothingLeft, ...rest } = result ?? { skipped: 0, batches: [] }; // 剩下的不够再提取一次，不等于这次没有整理
+    const local = restFailed ? null : result;
     return {
         ...rest,
-        stored: taken.stored + result.stored,
-        processedMessages: taken.processedMessages + (result.processedMessages ?? 0),
-        memories: [...taken.memories, ...result.memories],
+        stored: stored + (local?.stored ?? 0),
+        processedMessages: processedMessages + (local?.processedMessages ?? 0),
+        memories: [...memories, ...local?.memories ?? []],
+        cloudPart: { stored, processedMessages, ...(restFailed ? { restFailed } : {}) },
     };
 }
 
@@ -2383,17 +2379,17 @@ export async function processNewMessages(
     if (!force && !options.manualMaintenanceStep && readMaintenanceSettings().enabled) return makeSkipResult('manual');
     // 并发锁：同一角色同时只能跑一次
     if (processingLocks.has(charId)) {
-        console.log(`🏰 [Pipeline] 跳过：${charName} 已有处理任务在运行`);
+        console.log(`🏰 [Pipeline] 跳过：${charId} 已有处理任务在运行`);
         return makeSkipResult('lock');
     }
     // 只有日常自动触发的提取能交云端；手动的（带停止信号的也是）靠同步返回值判断结果，一律在本机跑。
     const automatic = !force && !options.drainBuffer && !options.manualMaintenanceStep && !signal;
     // 上次没做完的云端整理先接着做：要占同一把锁，排在提取前面，不会让这一轮提取白白跳过。
-    if (automatic && (readCloudGenPending('memory-compress', charId) || readCloudGenPending('memory-compress-queue', charId))) {
+    if (automatic && (hasPendingResult('memory-compress', charId) || readCloudGenPending('memory-compress-queue', charId))) {
         const { resumeCloudCompression } = await import('./compressionCloud');
         await resumeCloudCompression(charId).catch(error => console.warn('🗜️ [Pipeline] 云端压缩的收尾没做完', error));
     }
-    if (automatic && readCloudGenPending('memory-digest', charId)) {
+    if (automatic && hasPendingResult('memory-digest', charId)) {
         const { settleCloudDigestion } = await import('./digestionCloud');
         await settleCloudDigestion(charId).catch(error => console.warn('🧠 [Pipeline] 云端消化的收尾没做完', error));
     }
@@ -2405,7 +2401,7 @@ export async function processNewMessages(
     let taken: CloudExtraction | undefined;
     if (automatic) {
         if (!await clearCloudExtraction(charId)) return makeSkipResult('lock');
-    } else if (readCloudGenPending('memory-extract', charId) || getCloudGenJob(charId, 'memory-extract')) {
+    } else if (hasPendingResult('memory-extract', charId) || getCloudGenJob(charId, 'memory-extract')) {
         try {
             const { takeCloudExtraction } = await import('./extractionCloud');
             taken = await takeCloudExtraction(charId, { signal, onWait: () => onProgress?.(CLOUD_WAIT_LABEL) });
@@ -2415,13 +2411,25 @@ export async function processNewMessages(
             return reportPipelineFailure(charId, error, options);
         }
     }
-    if (processingLocks.has(charId)) return makeSkipResult('lock');
-    throwIfAborted(signal);
-    processingLocks.add(charId);
+    const processRest = async (): Promise<PipelineResult | null> => {
+        if (processingLocks.has(charId)) return taken ? reportPipelineFailure(charId, new MemoryWorkBusyError(), options) : makeSkipResult('lock');
+        throwIfAborted(signal);
+        processingLocks.add(charId);
+        try {
+            return await processBuffer(charId, charName, embeddingConfig, llmConfig, userName, force, onProgress, options, automatic);
+        } finally {
+            processingLocks.delete(charId);
+        }
+    };
+    if (!taken) return processRest();
+    const before = getMemoryPalaceHighWaterMark(charId);
     try {
-        return withCloudExtraction(await processBuffer(charId, charName, embeddingConfig, llmConfig, userName, force, onProgress, options, automatic), taken);
-    } finally {
-        processingLocks.delete(charId);
+        const rest = await processRest();
+        // 送去提取了（有批次）而水位线没动，就是没做成
+        return withCloudExtraction(taken, rest, !rest || (rest.batches.length > 0 && getMemoryPalaceHighWaterMark(charId) <= before));
+    } catch (error) {
+        if (!signal?.aborted) throw error;
+        return { ...withCloudExtraction(taken, null, false), stopped: true }; // 云端那份已经入库，停止只省掉其余的
     }
 }
 
@@ -2727,7 +2735,7 @@ export async function importExternalMemoryText(
             extraction.memories,
             embeddingConfig,
             getRemoteVectorConfig(),
-            { skipDedup: false },
+            { imported: true },
         );
 
         // 只拿本次真正写入的节点建链；被向量去重跳过的候选不能留下悬空边。
@@ -2807,7 +2815,7 @@ export async function processMessageRange(
 ): Promise<RangeProcessResult> {
     // 复用同一把并发锁：避免和自动总结 / 另一次手动总结同时写同角色记忆产生竞态
     if (processingLocks.has(charId)) {
-        console.log(`🏰 [Pipeline] 手动区间总结跳过：${charName} 已有处理任务在运行`);
+        console.log(`🏰 [Pipeline] 手动区间总结跳过：${charId} 已有处理任务在运行`);
         return { stored: 0, skipped: 0, processedMessages: 0, memories: [], batches: [], error: 'lock' };
     }
     processingLocks.add(charId);

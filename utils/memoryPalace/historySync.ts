@@ -59,10 +59,13 @@ export async function syncHistoryToMemory(
         }
         if (result?.skipReason === 'lock') return { status: 'busy', processed };
         if (result?.skipReason) return { status: processed ? 'done' : 'insufficient', processed };
-        if (getMemoryPalaceHighWaterMark(charId) <= before) {
+        // 先用了云端那份的，水位线已经被它推进过，要看其余的有没有做成
+        const cloud = result?.cloudPart;
+        if (cloud ? cloud.restFailed : getMemoryPalaceHighWaterMark(charId) <= before) {
+            processed += cloud?.processedMessages ?? 0;
             const failed = result?.batches.find(batch => !batch.ok);
             const reason = failed?.error
-                || (result ? '这段对话未提取到可保存的记忆。继续聊天后会自动再次整理。' : '记忆向量化或保存未完成。请检查 Embedding API。');
+                || (result?.batches.length ? '这段对话未提取到可保存的记忆。继续聊天后会自动再次整理。' : '记忆向量化或保存未完成。请检查 Embedding API。');
             return { status: 'failed', processed, reason, cause: failed?.cause ?? thrown ?? reason };
         }
         processed += result?.processedMessages || 0;

@@ -55,7 +55,7 @@ import {
   cancelCloudGenJob, getCloudGenJob, getCloudGenJobById, closeCloudGenJob, CLOUD_GEN_LOST, isCloudGenJobClosed, isCloudGenJobStale, listCloudGenJobs, purgeCloudGenJobsForChar,
   putCloudGenJob, sweepStaleCloudGenJobs, updateCloudGenJob,
 } from './registry';
-import { bucketCloudGenElapsed, buildCloudGenAnalytics, trackCloudGenSwitch } from './analytics';
+import { bucketCloudGenElapsed, buildCloudGenAnalytics, trackCloudGenSwitch, trackMemoryResultUnused } from './analytics';
 import { CLOUD_GEN_NAMESPACE, CLOUD_GEN_PURPOSES, type CloudGenPurpose } from '../amsgCloudGenJob';
 import { CLOUD_GEN_SWITCHES } from './types';
 
@@ -575,6 +575,20 @@ describe('埋点只报写死的枚举', () => {
     expect(reasonOf('lost')).toBe('任务丢失');
     expect(reasonOf('input-missing')).toBe('输入丢失');
     expect(buildCloudGenAnalytics('schedule', 'failed')?.原因).toBe('其他');
+  });
+
+  it('记忆整理落地之后没用上的：三种固定原因，与收尾时的原因不同名；认不出的不报', () => {
+    for (const reason of ['voided', 'unusable', 'write-failed'] as const) trackMemoryResultUnused('memory-compress', reason);
+    expect(h.trackEvent.mock.calls).toEqual([
+      ['云端生成', { 功能: '记忆压缩', 结果: '已丢弃', 原因: '整理作废' }],
+      ['云端生成', { 功能: '记忆压缩', 结果: '失败', 原因: '内容不可用' }],
+      ['云端生成', { 功能: '记忆压缩', 结果: '失败', 原因: '写入失败' }],
+    ]);
+    for (const poison of ['POISON-小明-sk-test', 'constructor']) {
+      trackMemoryResultUnused('memory-compress', poison as any);
+      trackMemoryResultUnused(poison as any, 'voided');
+    }
+    expect(h.trackEvent).toHaveBeenCalledTimes(3);
   });
 
   it('运行时字符串混进来也不会出现在上报里', () => {

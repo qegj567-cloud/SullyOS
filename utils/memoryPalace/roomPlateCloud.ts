@@ -15,7 +15,7 @@ import { cloudApiCallLogId, settleCloudApiCall } from '../apiCallLog';
 import { clearCloudGenPending, readCloudGenPending, writeCloudGenPending } from '../cloudGen/pending';
 import { CLOUD_GEN_OPEN_MAX_AGE_MS, isCloudGenJobClosed, noteClosedCloudGenJob } from '../cloudGen/registry';
 import { DB } from '../db';
-import { submitMemoryRequest, takeCloudResult } from './cloudWork';
+import { submitMemoryRequest, waitForCloudResult } from './cloudWork';
 import { MemoryNodeDB, ROOM_PLATES_UPDATED_EVENT, mutatePlate } from './db';
 import type { LightLLMConfig } from './pipeline';
 import {
@@ -79,37 +79,45 @@ export const submitPlateConsolidation = ({ charId, charName, userName, identityC
  * 与本机逐个整理的次序相同。
  *   box  把一条事件盒总结沉淀进它所在房间的门牌。只记编号，轮到时现读，期间删掉的就不做了。
  *   all  四块全量整理。在飞的也是全量整理时照样排：它没看过之后新增的记忆，而回看起点已经往前走了。
+ * started：正在做。之后新来的不能并进它，它已经读过库了，看不到新来的那份要整理的内容。
  */
-export type PlateQueueItem =
+export type PlateQueueItem = (
   | { kind: 'box'; summaryId: string; charName: string; userName?: string }
-  | { kind: 'all'; sinceTs: number; extra?: Partial<Record<PlateRoom, string[]>>; charName: string; userName?: string };
+  | { kind: 'all'; sinceTs: number; extra?: Partial<Record<PlateRoom, string[]>>; charName: string; userName?: string }
+) & { started?: true };
 
 export const readPlateQueue = (charId: string): PlateQueueItem[] =>
   readCloudGenPending<PlateQueueItem[]>(QUEUE, charId) ?? [];
-
-const sameItem = (a: PlateQueueItem, b: PlateQueueItem): boolean =>
-  a.kind === 'box' ? b.kind === 'box' && a.summaryId === b.summaryId : b.kind === 'all';
+const writePlateQueue = (charId: string, queue: PlateQueueItem[]): void => {
+  if (queue.length) writeCloudGenPending(QUEUE, charId, queue);
+  else clearCloudGenPending(QUEUE, charId);
+};
 
 export const enqueuePlateWork = (charId: string, item: PlateQueueItem): void => {
   const queue = readPlateQueue(charId);
-  if (item.kind === 'all') {
-    // 已经排着一份全量的：两次消化的候选并在一起，回看起点取早的那个
-    const queued = queue.find((other): other is Extract<PlateQueueItem, { kind: 'all' }> => other.kind === 'all');
-    if (queued) {
-      queued.sinceTs = Math.min(queued.sinceTs, item.sinceTs);
-      for (const [room, lines] of Object.entries(item.extra ?? {}) as [PlateRoom, string[]][]) {
-        queued.extra = { ...queued.extra, [room]: [...new Set([...(queued.extra?.[room] ?? []), ...lines])] };
-      }
-      return writeCloudGenPending(QUEUE, charId, queue);
-    }
-  } else if (queue.some((other) => sameItem(other, item))) return;
-  writeCloudGenPending(QUEUE, charId, [...queue, item]);
+  const same = queue.find((other) => !other.started && (item.kind === 'box'
+    ? other.kind === 'box' && other.summaryId === item.summaryId : other.kind === 'all'));
+  if (!same) return writePlateQueue(charId, [...queue, item]);
+  if (same.kind === 'box' || item.kind === 'box') return;
+  // 已经排着一份全量的：两次消化的候选并在一起，回看起点取早的那个
+  same.sinceTs = Math.min(same.sinceTs, item.sinceTs);
+  for (const [room, lines] of Object.entries(item.extra ?? {}) as [PlateRoom, string[]][]) {
+    same.extra = { ...same.extra, [room]: [...new Set([...(same.extra?.[room] ?? []), ...lines])] };
+  }
+  writePlateQueue(charId, queue);
 };
 
-export const removePlateWork = (charId: string, item: PlateQueueItem): void => {
-  const queue = readPlateQueue(charId).filter((other) => !sameItem(other, item));
-  if (queue.length) writeCloudGenPending(QUEUE, charId, queue);
-  else clearCloudGenPending(QUEUE, charId);
+/** 取队首的开始做。 */
+export const startPlateWork = (charId: string): PlateQueueItem | undefined => {
+  const [head, ...rest] = readPlateQueue(charId);
+  if (head) writePlateQueue(charId, [{ ...head, started: true }, ...rest]);
+  return head;
+};
+
+/** 队首的做完了（或已经交出去）就拿掉；没做成的留着。期间队列可能被清空。 */
+export const finishPlateWork = (charId: string, done: boolean): void => {
+  const [head, ...rest] = readPlateQueue(charId);
+  if (head?.started) writePlateQueue(charId, done ? rest : [{ ...head, started: undefined }, ...rest]);
 };
 
 /** 位子空出来了：排队的接着交。在分发队列里调，不等它。调用前这一份的登记要已经有结论，否则会被当成还在跑。 */
@@ -120,9 +128,8 @@ export const resumePlateQueue = (charId: string): void => {
 };
 
 /** 手动整理门牌之前：云端还在跑的等它合并完，再拿当前的门牌整理。 */
-export const waitForCloudPlates = async (charId: string, options: { signal?: AbortSignal; onWait?: () => void }): Promise<void> => {
-  await takeCloudResult({ purpose: PURPOSE, charId }, async () => ({ done: true }), options);
-};
+export const waitForCloudPlates = (charId: string, options: { signal?: AbortSignal; onWait?: () => void }): Promise<void> =>
+  waitForCloudResult({ purpose: PURPOSE, charId }, options);
 
 // ─── 落地 ─────────────────────────────────────────────
 

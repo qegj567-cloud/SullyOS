@@ -53,6 +53,8 @@ export async function vectorizeAndStore(
          * 其余只改 embedded，不拿旧对象整份写回。
          */
         existingOnly?: boolean;
+        /** 成批搬进来的旧记忆：不记进库时刻（见 db.ts 的 putMemoryNode） */
+        imported?: boolean;
     } = {},
 ): Promise<VectorizeAndStoreResult> {
     if (nodes.length === 0) return { stored: 0, skipped: 0, storedIds: [], skippedIds: [] };
@@ -83,7 +85,7 @@ export async function vectorizeAndStore(
         );
 
         if (isDuplicate) {
-            console.log(`♻️ [VectorStore] Skipping duplicate memory: "${node.content.slice(0, 30)}..."`);
+            console.log(`♻️ [VectorStore] Skipping duplicate memory: ${node.id}`);
             skippedIds.push(node.id);
             continue;
         }
@@ -112,7 +114,7 @@ export async function vectorizeAndStore(
         const writtenById = new Map(written.map(node => [node.id, node]));
         committed = entries.filter(entry => writtenById.has(entry.node.id))
             .map(entry => ({ ...entry, node: writtenById.get(entry.node.id)! }));
-    } else await MemoryNodeDB.saveVectorizedMany(entries);
+    } else await MemoryNodeDB.saveVectorizedMany(entries, { imported: options.imported });
     const committedIds = new Set(committed.map(entry => entry.node.id));
     for (const node of nodes) if (committedIds.has(node.id)) node.embedded = true;
     // Only publish remote state after the local batch committed successfully.

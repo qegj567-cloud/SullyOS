@@ -117,7 +117,7 @@ export function mergePlateEntries(
             text = text.slice(0, PLATE_ENTRY_HARD_MAX_CHARS);
         }
         if (room === 'bedroom' && violatesBedroomRule(text)) {
-            console.warn(`🚪 [RoomPlate] 卧室门牌拦截关系命名条目: "${text.slice(0, 40)}"`);
+            console.warn(`🚪 [RoomPlate] 卧室门牌拦截关系命名条目（${text.length} 字）`);
             continue;
         }
         const tag = (item.tag || '').replace(/\s+/g, '').slice(0, 6) || undefined;

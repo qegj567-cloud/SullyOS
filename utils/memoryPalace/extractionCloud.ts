@@ -11,6 +11,7 @@
 
 import type { Message } from '../../types';
 import { readStoredMemoryLightLlm } from '../apiSlots';
+import { trackMemoryResultUnused } from '../cloudGen/analytics';
 import { DB } from '../db';
 import { getVoiceTranscript, isMessageSemanticallyRelevant } from '../messageFormat';
 import { persistAutoArchiveResult } from './autoArchive';
@@ -130,6 +131,7 @@ export const takeCloudExtraction = (charId: string, options: { signal?: AbortSig
 async function storePending(charId: string, { jobId, content, finishReason, resultAt, context }: PendingExtraction, written: () => void): Promise<CloudExtraction | undefined> {
     const discard = (reason: string) => {
         console.warn(`${HEADER} 丢弃一份提取结果：${reason}（job ${jobId}，${new Date(resultAt).toISOString()} 返回）`);
+        trackMemoryResultUnused(PURPOSE, 'voided');
         return undefined;
     };
 
@@ -163,6 +165,7 @@ async function storePending(charId: string, { jobId, content, finishReason, resu
     } catch (error) {
         markExtractionFailed(charId);
         reportCloudExtractionFailure(context, error, true);
+        trackMemoryResultUnused(PURPOSE, 'unusable');
         return;
     }
     clearExtractionBackoff(charId);
@@ -183,6 +186,7 @@ async function storePending(charId: string, { jobId, content, finishReason, resu
         // 与本机一致：空数组、只有指令的照样往下推进水位；回了内容却没有一条能用的不推进，隔一段再试。
         if (stored === 0 && !extraction.nothingNew) {
             markExtractionFailed(charId);
+            trackMemoryResultUnused(PURPOSE, 'unusable');
             return;
         }
     }

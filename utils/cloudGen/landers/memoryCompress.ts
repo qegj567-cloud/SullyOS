@@ -30,7 +30,8 @@ export const lander: CloudGenLander = {
     if (draft) {
       // 二次压缩只是精简：没成就用第一次的完整正文，与本机相同
       console.warn(`🗜️ [Compression:云端] 二次压缩未完成，保留完整正文: ${error.message}`);
-      stashMemoryResult<PendingCompression>('memory-compress', record.charId, { jobId: record.jobId, content: null, resultAt: Date.now(), context });
+      // 换个编号存：没成的那份登记随时会收走，用原编号的话这份正文会被当成已经处理过
+      stashMemoryResult<PendingCompression>('memory-compress', record.charId, { jobId: `${record.jobId}-draft`, content: null, resultAt: Date.now(), context });
     } else {
       const message = `🗜️ [Compression:云端] ${box.id} 本次压缩未完成，活节点原样保留: ${error.message}（job ${record.jobId}）`;
       if (CLOUD_GEN_DELIVERY_FAILURES.has(error.code)) console.warn(message);

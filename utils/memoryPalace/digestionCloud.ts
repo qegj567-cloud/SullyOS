@@ -9,6 +9,7 @@
  */
 
 import { readStoredMemoryLightLlm } from '../apiSlots';
+import { trackMemoryResultUnused } from '../cloudGen/analytics';
 import { writeCloudGenPending } from '../cloudGen/pending';
 import { askCloudGenSlot } from '../cloudGen/registry';
 import { DB } from '../db';
@@ -45,14 +46,17 @@ export interface PendingDigestion extends PendingResult {
     /** 读送审材料的时刻 */
     snapshotAt: number;
     context: DigestionCloudContext;
-    /** 记忆已经写回，只剩后半程 */
-    executed?: ExecutedDigestion;
+    /**
+     * 记忆已经写回，只剩后半程。reviewed：审过的条目，和写回时新长出来的（化解、困惑、期盼）。写回会改正文，
+     * 被打断后接着做时已经比不出哪些审过，所以当时就存下
+     */
+    executed?: ExecutedDigestion & { reviewed: string[] };
 }
 
 /** 云端那次消化的产出，等在原处的手动消化拿它接着审。 */
 export interface CloudDigestion {
     result: DigestResult;
-    /** 这次审过的条目，和写回时新长出来的（化解、困惑、期盼）。手动消化不再审它们 */
+    /** 这次审过的和新长出来的，手动消化不再审它们 */
     reviewed: ReadonlySet<string>;
 }
 
@@ -131,22 +135,17 @@ async function loadIntactMaterial({ refs }: DigestionCloudContext): Promise<Dige
     };
 }
 
-/** 这个角色现在的全部记忆和期盼，期间刚好提取入库的（带 addedAt）能认出来 */
-const allEntries = async (charId: string): Promise<{ id: string; addedAt?: number }[]> =>
-    [...await MemoryNodeDB.getByCharId(charId), ...await AnticipationDB.getByCharId(charId)];
-
-/** 正常返回 = 这份处理完了，判定作废的没有返回值；抛错 = 留着重试。调用方持消化锁。 */
+/** 正常返回 = 这份处理完了，没用上的没有返回值；抛错 = 留着重试。调用方持消化锁。 */
 async function settle(charId: string, pending: PendingDigestion): Promise<CloudDigestion | undefined> {
     const { jobId, content, finishReason, snapshotAt, context } = pending;
     const { charName, userName, refs } = context;
     const char = await DB.getCharacter(charId);
     if (!char?.memoryPalaceEnabled) {
         console.warn(`${HEADER} 丢弃一份审视结果：${char ? '记忆宫殿已关闭' : '角色已不存在'}（job ${jobId}）`);
+        trackMemoryResultUnused(PURPOSE, 'voided');
         return;
     }
     const material = await loadIntactMaterial(context);
-    const intact = new Set(Object.values(material).flatMap((items: { id: string }[]) => items.map(item => item.id)));
-    const before = new Set((await allEntries(charId)).map(({ id }) => id));
     let { executed } = pending;
     if (!executed) {
         const index = Object.fromEntries(Object.entries(refs).map(([letter, items]) => [letter, items.map(([id]) => id)])) as DigestIndex;
@@ -156,13 +155,14 @@ async function settle(charId: string, pending: PendingDigestion): Promise<CloudD
         } catch (error) {
             // 与本机自动消化失败一样：什么都不标记，送审的记忆等下一个 50 轮
             console.warn(`${HEADER} 审视结果不能用（job ${jobId}）`, error);
+            trackMemoryResultUnused(PURPOSE, 'unusable');
             return;
         }
-        executed = await executeActions(actions.filter(action => intact.has(action.id)), charId, material);
+        const intact = new Set(Object.values(material).flatMap((items: { id: string }[]) => items.map(item => item.id)));
+        const done = await executeActions(actions.filter(action => intact.has(action.id)), charId, material);
+        executed = { ...done, reviewed: [...intact, ...done.producedIds] };
         writeCloudGenPending(PURPOSE, charId, { ...pending, executed });
     }
-    const produced = (await allEntries(charId)).filter(({ id, addedAt }) => !before.has(id) && addedAt === undefined);
-    const reviewed = new Set([...intact, ...produced.map(({ id }) => id)]);
     const result = await finishDigestion({
         charId, charName, userName, trigger: 'auto', material, executed,
         llmConfig: resolveMemoryPalaceLlm(readStoredMemoryLightLlm()),
@@ -172,5 +172,5 @@ async function settle(charId: string, pending: PendingDigestion): Promise<CloudD
     if (context.announce && typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent(MEMORY_DIGEST_FINISHED_EVENT, { detail: { charId, result } }));
     }
-    return { result, reviewed };
+    return { result, reviewed: new Set(executed.reviewed) };
 }

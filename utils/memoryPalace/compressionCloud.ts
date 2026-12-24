@@ -1,7 +1,7 @@
 /**
  * 事件压缩走云端那条路：交出去 → 结果先放进「待处理」 → 落库 → 接着交下一个盒子。
  *
- * 只有日常自动整理碰到的盒子走这里；手动的（重新整合、分步维护、迁移）等着当场看结果，留在本机。
+ * 只有日常自动整理碰到的盒子走这里；手动的（重新整合、分步维护、迁移）在本机做，云端正有这个盒子的一份时先等它。
  * 同一角色云端同时只有一份压缩在跑，其余盒子排队，一个落了库再交下一个，与本机逐个压的次序相同。
  *
  * 结果怎么存、没落成库怎么办见 cloudWork.ts；排队的盒子另存一格（cloudGen/pending 的 memory-compress-queue）。
@@ -10,7 +10,8 @@
 
 import { readStoredMemoryLightLlm } from '../apiSlots';
 import { clearCloudGenPending, readCloudGenPending, writeCloudGenPending } from '../cloudGen/pending';
-import { askCloudGenSlot, getCloudGenJob, getCloudGenJobById, giveUpLostCloudGenJobs, updateCloudGenJob } from '../cloudGen/registry';
+import { trackMemoryResultUnused } from '../cloudGen/analytics';
+import { askCloudGenSlot, getCloudGenJob, getCloudGenJobById, updateCloudGenJob } from '../cloudGen/registry';
 import type { CloudGenJobRecord } from '../cloudGen/types';
 import { DB } from '../db';
 import { EventBoxDB, memoryEditKey, MemoryCommitConflictError, MemoryNodeDB } from './db';
@@ -21,7 +22,7 @@ import {
     type CompressionLLMResult,
 } from './eventBoxCompression';
 import {
-    hasPendingResult, settleHeldResult, submitMemoryRequest, takeCloudResult, withMemoryWork, type PendingResult, type SettleOutcome,
+    hasPendingResult, readPendingResult, settleHeldResult, submitMemoryRequest, takeCloudResult, withMemoryWork, type PendingResult, type SettleOutcome,
 } from './cloudWork';
 import { isStillBusy } from '../requestFailure';
 import { readMaintenanceSettings } from './maintenanceMode';
@@ -141,9 +142,8 @@ export async function compressBoxInCloud(
  */
 export async function queueBehindCloud({ id, charId }: EventBox, charName: string, userName?: string): Promise<boolean> {
     dequeue(charId, id);
-    const held = readCloudGenPending<PendingCompression>(PURPOSE, charId);
-    if (held?.context?.box.id !== id && !await askCloudGenSlot({ purpose: PURPOSE, charId, subject: id })) {
-        giveUpLostCloudGenJobs(charId, PURPOSE, id);
+    const held = readPendingResult<PendingCompression>(PURPOSE, charId);
+    if (held?.context.box.id !== id && !await askCloudGenSlot({ purpose: PURPOSE, charId, subject: id })) {
         return false;
     }
     enqueue(charId, { boxId: id, charName, userName });
@@ -151,15 +151,18 @@ export async function queueBehindCloud({ id, charId }: EventBox, charName: strin
 }
 
 /**
- * 用户等着整合这个盒子：先了结云端那一份，返回云端这次有没有把它压好。云端在跑的是别的盒子不用等；
- * 只是排着队的拿掉，由调用方在本机做。
+ * 用户等着整合这个盒子：先了结云端那一份，返回调用方读出 `box` 之后它有没有被压好（看盒子本身，别的标签页压好的也算）。
+ * 云端在跑的是别的盒子不用等；只是排着队的拿掉，由调用方在本机做。
  */
-export async function takeCloudCompression({ id, charId }: EventBox, options: { signal?: AbortSignal; onWait?: () => void }): Promise<boolean> {
+export async function takeCloudCompression(box: EventBox, options: { signal?: AbortSignal; onWait?: () => void }): Promise<boolean> {
+    const { id, charId } = box;
     dequeue(charId, id);
-    return !!await takeCloudResult<true>(
+    await takeCloudResult<true>(
         { purpose: PURPOSE, charId, subject: id }, () => resumeCloudCompression(charId),
-        { ...options, mine: held => (held as PendingCompression).context?.box.id === id },
+        { ...options, mine: held => (held as PendingCompression).context.box.id === id },
     );
+    const fresh = await EventBoxDB.getById(id);
+    return !!fresh && fresh.lastCompressedAt !== box.lastCompressedAt;
 }
 
 /**
@@ -210,6 +213,7 @@ async function storePending(charId: string, pending: PendingCompression): Promis
     if (!char?.memoryPalaceEnabled) {
         clearCloudGenPending(QUEUE, charId);
         console.warn(`${HEADER} 丢弃一份整合结果：${char ? '记忆宫殿已关闭' : '角色已不存在'}（job ${jobId}）`);
+        trackMemoryResultUnused(PURPOSE, 'voided');
         return undefined;
     }
     try {
@@ -219,9 +223,13 @@ async function storePending(charId: string, pending: PendingCompression): Promis
         return true;
     } catch (error) {
         // 等结果期间原料被改是正常的并发，盒子原样保留，下次碰到再压
-        if (error instanceof MemoryCommitConflictError) console.warn(`${HEADER} ${box.id} 本次作废: ${error.message}（job ${jobId}）`);
-        else if (error instanceof UnusableResultError) console.error(`${HEADER} ${box.id} 的整合结果不能用，活节点原样保留: ${error.message}（job ${jobId}）`);
-        else throw error;
+        if (error instanceof MemoryCommitConflictError) {
+            console.warn(`${HEADER} ${box.id} 本次作废: ${error.message}（job ${jobId}）`);
+            trackMemoryResultUnused(PURPOSE, 'voided');
+        } else if (error instanceof UnusableResultError) {
+            console.error(`${HEADER} ${box.id} 的整合结果不能用，活节点原样保留: ${error.message}（job ${jobId}）`);
+            trackMemoryResultUnused(PURPOSE, 'unusable');
+        } else throw error;
         return undefined;
     }
 }

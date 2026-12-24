@@ -19,12 +19,12 @@ vi.mock('../activeMsgClient', () => ({
     mayHaveCreatedBackgroundJob: (error: { maybe?: boolean }) => !!error?.maybe,
     resolveChatMessagesForUpload: async (messages: unknown) => messages,
 }));
-vi.mock('../amsg2ToolBridge', () => ({ isAmsg2GlobalReady: async () => h.ready }));
+vi.mock('../activeMsgStore', () => ({ ActiveMsgStore: { getGlobalConfig: async () => ({ workerUrl: 'https://w.test', enabled: h.ready }) } }));
 vi.mock('../activeMsgRuntime', () => ({ drainOutboxAndFlush: h.drain }));
 
 import { buildCloudGenResult } from '../amsgCloudGenJob';
 import {
-    CLOUD_GEN_JOBS_KEY, endCloudGenJobsWithoutWorker, getCloudGenJob, getCloudGenJobById, isCloudGenJobClosed, markCloudGenJobFailed, purgeCloudGenJobsForChar,
+    CLOUD_GEN_JOBS_KEY, endUnreachableCloudGenJobs, getCloudGenJob, getCloudGenJobById, isCloudGenJobClosed, markCloudGenJobFailed, purgeCloudGenJobsForChar,
 } from '../cloudGen/registry';
 import { applyCloudGenResult } from '../cloudGen/results';
 import { DB } from '../db';
@@ -33,7 +33,7 @@ import { dropCloudMemoryWork } from './cloudWork';
 import { MemoryNodeDB, RoomPlateDB, mutatePlate } from './db';
 import { readPlateQueue, waitForCloudPlates, type PlateCloudContext } from './roomPlateCloud';
 import { PLATE_LLM_MAX_TOKENS, PLATE_LLM_TEMPERATURE } from './roomPlateCore';
-import { consolidateAllPlates, drainPlateQueue, plateApiMeta, updatePlateFromBoxSummary } from './roomPlates';
+import { consolidateAllPlates, drainPlateQueue, keepPlateSubmissions, plateApiMeta, updatePlateFromBoxSummary } from './roomPlates';
 import type { MemoryNode, PlateRoom } from './types';
 
 const llm = { baseUrl: 'https://llm.invalid/v1', apiKey: 'k', model: 'm', apiType: 'openai' as const };
@@ -221,11 +221,11 @@ describe('排队', () => {
         await summary('a');
         await consolidate({}, 0);
         await MemoryNodeDB.save({ ...await summary('between', 'user_room'), isBoxSummary: false, createdAt: 200 });
-        await consolidate({ user_room: ['[家庭] 有个妹妹'], study: ['会画画'] }, 150);
         await consolidate({ user_room: ['[居住] 搬了家'] }, 300);
+        await consolidate({ user_room: ['[家庭] 有个妹妹'], study: ['会画画'] }, 150);
         expect(h.schedule).toHaveBeenCalledTimes(1);
         expect(readPlateQueue(charId)).toEqual([expect.objectContaining({
-            kind: 'all', sinceTs: 150, extra: { user_room: ['[家庭] 有个妹妹', '[居住] 搬了家'], study: ['会画画'] },
+            kind: 'all', sinceTs: 150, extra: { user_room: ['[居住] 搬了家', '[家庭] 有个妹妹'], study: ['会画画'] },
         })]);
         await land(0, ['第一条认知']);
         await vi.waitFor(() => expect(h.schedule).toHaveBeenCalledTimes(2));
@@ -241,6 +241,43 @@ describe('排队', () => {
         await land(0, ['第一条认知']);
         await vi.waitFor(async () => expect(await plate('bedroom')).toEqual(['本机整理的']));
         expect(local).toHaveBeenCalledTimes(1);
+        await vi.waitFor(() => expect(readPlateQueue(charId)).toEqual([]));
+    });
+
+    it('上一份刚有结论、队里还有更早的：新来的排到它们后面', async () => {
+        const [a, b, c] = [await summary('a'), await summary('b'), await summary('c')];
+        await settleBox(a);
+        await settleBox(b);
+        h.status.mockResolvedValueOnce({ state: 'completed' });
+        h.drain.mockImplementationOnce(async () => { await land(0, ['第一条认知']); return []; });
+        expect(await settleBox(c)).toMatchObject({ cloudPending: true });
+        await vi.waitFor(() => expect(h.schedule).toHaveBeenCalledTimes(2));
+        expect(prompt(1)).toContain('总结-b');
+        expect(prompt(1)).not.toContain('总结-c');
+        await vi.waitFor(() => expect(readPlateQueue(charId)).toEqual([expect.objectContaining({ summaryId: c.id })]));
+        await land(1, ['第一条认知']);
+        await vi.waitFor(() => expect(h.schedule).toHaveBeenCalledTimes(3));
+        expect(prompt(2)).toContain('总结-c');
+    });
+
+    it('队里的全量整理正在本机做，又来了一次全量：另排一份，不并进已经读过库的那份', async () => {
+        await settleBox(await summary('a'));
+        await consolidate({}, 100);
+        h.support.mockResolvedValue('unsupported');
+        const prompts: string[] = [];
+        vi.spyOn(safeApi, 'safeFetchJson').mockImplementation(async (_url, init: any) => {
+            prompts.push(JSON.parse(init.body).messages[0].content);
+            if (prompts.length === 1) {
+                await MemoryNodeDB.save({ ...await summary('late', 'user_room'), isBoxSummary: false });
+                void consolidate({}, 200);
+                await vi.waitFor(() => expect(readPlateQueue(charId).length).toBeGreaterThanOrEqual(1));
+            }
+            return { choices: [{ message: { content: JSON.stringify([{ room: 'bedroom', text: '本机整理的' }]) } }] };
+        });
+        await land(0, ['第一条认知']);
+        await vi.waitFor(() => expect(prompts).toHaveLength(2));
+        expect(prompts[0]).not.toContain('总结-late');
+        expect(prompts[1]).toContain('总结-late');
         await vi.waitFor(() => expect(readPlateQueue(charId)).toEqual([]));
     });
 
@@ -300,16 +337,20 @@ describe('先问上一份', () => {
         expect(prompt(1)).toContain('第一条认知');
     });
 
-    it('云端查不到了：接着交下一份；那一份晚到了照样合并，后来的内容不丢', async () => {
+    it('云端查不到了：登记收走，接着交下一份', async () => {
         const [a, b] = [await summary('a'), await summary('b')];
         await settleBox(a);
         h.status.mockResolvedValue({ state: 'gone' });
         await settleBox(b);
         expect(h.schedule).toHaveBeenCalledTimes(2);
-        await land(1, ['第二条认知']);
-        expect(getCloudGenJobById(jobId(0))).toMatchObject({ status: 'failed', error: { code: 'lost' } });
+        expect(isCloudGenJobClosed(jobId(0))).toBe(true);
+    });
+
+    it('判丢之后结果晚到：照样合并', async () => {
+        await settleBox(await summary('a'));
+        markCloudGenJobFailed(jobId(0), { code: 'lost', message: '云端任务已结束，但未收到结果' });
         await land(0, ['第一条认知']);
-        expect(await plate('bedroom')).toEqual(['第一条认知', '第二条认知']);
+        expect(await plate('bedroom')).toEqual(['第一条认知']);
         expect(isCloudGenJobClosed(jobId(0))).toBe(true);
     });
 
@@ -319,7 +360,7 @@ describe('先问上一份', () => {
         const { uuid } = job()!;
         const local = localReply([{ room: 'bedroom', text: '本机整理的' }]);
         h.ready = false;
-        await endCloudGenJobsWithoutWorker();
+        await endUnreachableCloudGenJobs();
         await vi.waitFor(() => expect(h.cancelTask).toHaveBeenCalledWith(uuid, { allowWhenDisabled: true }));
         await vi.waitFor(async () => expect(await plate('bedroom')).toEqual(['本机整理的']));
         expect(local).toHaveBeenCalledTimes(1);
@@ -421,6 +462,27 @@ describe('撤回', () => {
         await vi.waitFor(() => expect(readPlateQueue(charId)).toEqual([]));
         expect(h.schedule).toHaveBeenCalledTimes(1);
         expect(local).not.toHaveBeenCalled();
+        // 之后用户自己做到门牌那一步，或者切回自动，清掉的那条总结仍在材料里
+        await consolidateAllPlates(charId, '小梨', '小明', llm);
+        expect(JSON.parse((local.mock.calls[0][1] as any).body).messages[0].content).toContain('总结-b');
+        localStorage.setItem('os_memory_palace_config', JSON.stringify({ lightLLM: llm }));
+        await consolidate();
+        expect(prompt(1)).toContain('总结-b');
+    });
+
+    it('切到低频维护之后才压好的盒子：不自动整理门牌', async () => {
+        localStorage.setItem('os_memory_palace_config', JSON.stringify({ lightLLM: llm, manualMaintenance: true }));
+        const local = localReply([{ room: 'bedroom', text: '不该出现' }]);
+        expect(await settleBox(await summary('a'))).toEqual({ updated: [] });
+        expect(local).not.toHaveBeenCalled();
+        expect(h.schedule).not.toHaveBeenCalled();
+    });
+
+    it('消化时切到低频维护：候选并进门牌，不调模型', async () => {
+        const local = localReply([]);
+        expect(await keepPlateSubmissions(charId, { user_room: ['[家庭] 有个妹妹'] })).toEqual({ updated: ['user_room'] });
+        expect(await plate('user_room')).toEqual(['有个妹妹']);
+        expect(local).not.toHaveBeenCalled();
     });
 
     it('手动整理门牌之前：云端还在跑的等它合并完', async () => {
@@ -432,6 +494,24 @@ describe('撤回', () => {
         await waiting;
         expect(await plate('bedroom')).toEqual(['第一条认知']);
         expect(h.cancelTask).not.toHaveBeenCalled();
+    });
+
+    it('手动整理门牌之前：没有在飞的立刻返回；旧版留在同一格的队列（数组）不挡路', async () => {
+        localStorage.setItem(`amsg2_cloud_gen_pending_v1:memory-plate:${charId}`, JSON.stringify([{ kind: 'all', sinceTs: 1, charName: '小梨' }]));
+        let polled = 0;
+        const signal = { get aborted() { if (++polled > 1000) throw new Error('一直在转'); return false; }, addEventListener() {}, removeEventListener() {} } as unknown as AbortSignal;
+        await waitForCloudPlates(charId, { signal });
+        expect(h.schedule).not.toHaveBeenCalled();
+    });
+
+    it('等的时候关掉了记忆宫殿：按中断处理', async () => {
+        await settleBox(await summary('a'));
+        const onWait = vi.fn();
+        const waiting = waitForCloudPlates(charId, { onWait });
+        waiting.catch(() => {});
+        await vi.waitFor(() => expect(onWait).toHaveBeenCalled());
+        dropCloudMemoryWork(charId);
+        await expect(waiting).rejects.toMatchObject({ name: 'AbortError' });
     });
 });
 

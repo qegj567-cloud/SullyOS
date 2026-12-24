@@ -11,7 +11,7 @@ vi.mock('../cloudGen/submit', () => ({ trySubmitCloudGeneration: h.submit }));
 vi.mock('../activeMsgClient', () => ({
     ActiveMsgClient: { cancelTask: h.cancelTask, clearClientStateValue: async () => {}, getRemoteTaskStatus: h.getRemoteTaskStatus },
 }));
-vi.mock('../amsg2ToolBridge', () => ({ isAmsg2GlobalReady: async () => true }));
+vi.mock('../activeMsgStore', () => ({ ActiveMsgStore: { getGlobalConfig: async () => ({ workerUrl: 'https://w.test', enabled: true }) } }));
 /** 问云端时拉的那一趟账本；默认什么都没有 */
 vi.mock('../activeMsgRuntime', () => ({ drainOutboxAndFlush: h.drain }));
 
@@ -29,6 +29,8 @@ import { getReliableMemoryPalaceHighWaterMark, setReliableMemoryPalaceHighWaterM
 import { syncHistoryToMemory } from './historySync';
 import { EXTRACTION_RETRY_BACKOFF_MS, lockMemoryForTurnRevision, processMessageRange, processNewMessages } from './pipeline';
 import * as related from './relatedMemories';
+import { assertVectorizeSucceeded } from '../vectorizeFailure';
+import * as cloudAnalytics from '../cloudGen/analytics';
 import type { MemoryNode } from './types';
 import { wipeAllMemoryPalace } from './wipe';
 
@@ -283,7 +285,7 @@ describe('已有一份在飞', () => {
         await daily();
         h.getRemoteTaskStatus.mockResolvedValue({ state: 'gone' });
         expect(await daily()).toMatchObject({ skipReason: 'lock' });
-        expect(job()).toMatchObject({ status: 'failed', error: { code: 'lost' } });
+        expect(job()).toBeNull();
         later(EXTRACTION_RETRY_BACKOFF_MS + 1);
         await daily();
         expect(h.submit).toHaveBeenCalledTimes(2);
@@ -330,6 +332,83 @@ describe('手动提取时云端已有一份', () => {
         expect(result).toMatchObject({ stored: 1, processedMessages: 40 });
         expect(result?.skipReason).toBeUndefined();
         expect(local).not.toHaveBeenCalled();
+    });
+
+    it('问的时候它刚好落地、入库也做完了：照样算进这次的结果', async () => {
+        await daily();
+        h.getRemoteTaskStatus.mockResolvedValue({ state: 'completed' });
+        h.drain.mockImplementationOnce(async () => { await landReply([memory('一起看海')]); await vi.waitFor(() => expect(pending()).toBeNull()); return []; });
+        vi.spyOn(safeApi, 'safeFetchJson').mockResolvedValue(chatReply([memory('热区里的')]));
+        expect(await oneClick()).toMatchObject({ stored: 2, processedMessages: 60, cloudPart: { stored: 1, processedMessages: 40 } });
+    });
+
+    it('等的时候关掉了记忆宫殿：按中断处理，不在本机跑', async () => {
+        await daily();
+        const local = vi.spyOn(safeApi, 'safeFetchJson');
+        const onError = vi.fn();
+        const run = processNewMessages([], charId, '小梨', embedding, llm, '小明', true, progress, { waterline, drainBuffer: true, onError });
+        await waitForCloud();
+        dropCloudMemoryWork(charId);
+        expect(await run).toBeNull();
+        expect(onError).toHaveBeenCalledWith(expect.objectContaining({ name: 'AbortError' }));
+        expect(local).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['请求失败', () => vi.spyOn(safeApi, 'safeFetchJson').mockRejectedValue(new Error('接口超时'))],
+        ['向量接口不通', () => { vi.spyOn(safeApi, 'safeFetchJson').mockImplementation(async () => { embedOk = false; return chatReply([memory('热区里的')]); }); }],
+    ])('入库之后，接着在本机整理其余的没成（%s）：结果里有云端存入的，也说得出原因', async (_name, breakLocal) => {
+        await daily();
+        breakLocal();
+        const onError = vi.fn();
+        const run = processNewMessages([], charId, '小梨', embedding, llm, '小明', true, progress, { waterline, drainBuffer: true, requireAllBatches: true, onError });
+        await waitForCloud();
+        await landReply([memory('一起看海')]);
+        const result = await run;
+        expect(result).toMatchObject({ stored: 1, processedMessages: 40, cloudPart: { stored: 1, processedMessages: 40, restFailed: true } });
+        expect(result!.batches.some(batch => !batch.ok) || onError.mock.calls.length > 0).toBe(true);
+        expect(() => assertVectorizeSucceeded(result, onError.mock.calls[0]?.[0])).toThrow('云端已整理 40 条消息、存入 1 条记忆，其余消息未处理');
+        expect(await hwm()).toBe(ids[39]);
+    });
+
+    it.each(['开始其余的之前', '其余的跑到一半'])('入库之后按了停止（%s）：返回已经存入的，标记停止', async when => {
+        await daily();
+        const stop = new AbortController();
+        const local = vi.spyOn(safeApi, 'safeFetchJson').mockImplementation(async () => { stop.abort(); throw new DOMException('停', 'AbortError'); });
+        if (when === '开始其余的之前') vi.spyOn(window, 'dispatchEvent').mockImplementation(event => { if (event.type === MEMORY_EXTRACTION_STORED_EVENT) stop.abort(); return true; });
+        const run = oneClick(stop.signal);
+        await waitForCloud();
+        await landReply([memory('一起看海')]);
+        expect(await run).toMatchObject({ stored: 1, processedMessages: 40, stopped: true });
+        expect(local).toHaveBeenCalledTimes(when === '开始其余的之前' ? 0 : 1);
+        expect(await hwm()).toBe(ids[39]);
+    });
+
+    it('问云端的途中它入了库、随后按了停止：同样返回已经存入的', async () => {
+        await daily();
+        const stop = new AbortController();
+        h.getRemoteTaskStatus.mockResolvedValue({ state: 'completed' });
+        h.drain.mockImplementationOnce(async () => {
+            await landReply([memory('一起看海')]);
+            await vi.waitFor(() => expect(pending()).toBeNull());
+            stop.abort();
+            return [];
+        });
+        expect(await oneClick(stop.signal)).toMatchObject({ stored: 1, processedMessages: 40, stopped: true });
+    });
+
+    it('同步历史：云端那份存好了、接着在本机跑的失败，当场报失败，不再跑一轮', async () => {
+        await DB.saveCharacter({ ...(await DB.getCharacter(charId))!, memoryPalaceWaterline: waterline });
+        await daily();
+        await seed(30);
+        const local = vi.spyOn(safeApi, 'safeFetchJson').mockRejectedValue(new Error('接口超时'));
+        const onRound = vi.fn();
+        const run = syncHistoryToMemory({ charId, charName: '小梨', embedding, llm, userName: '小明', onRound });
+        await vi.waitFor(() => expect(onRound).toHaveBeenCalledWith(1, expect.any(Number), true));
+        await landReply([memory('一起看海')]);
+        expect(await run).toMatchObject({ status: 'failed', processed: 40, cause: new Error('接口超时') });
+        expect(onRound.mock.calls.every(([round]) => round === 1)).toBe(true);
+        expect(local).toHaveBeenCalledTimes(1);
     });
 
     it('同步历史：把云端那份算进已处理的条数', async () => {
@@ -996,4 +1075,19 @@ describe('自动提取失败后的间隔', () => {
         expect(waitNotes()).toEqual([]);
         expect(await hwm()).toBe(0);
     });
+});
+
+it('收到之后没用上的补一条统计：现场变了、没有一条能用的；用上的不补', async () => {
+    const unused = vi.spyOn(cloudAnalytics, 'trackMemoryResultUnused');
+    await submitAndLand([memory('一起看海')]);
+    expect(unused).not.toHaveBeenCalled();
+    await seed(40);
+    await submitAndLand([{ room: 'study' }]);
+    expect(unused.mock.calls).toEqual([['memory-extract', 'unusable']]);
+    later(EXTRACTION_RETRY_BACKOFF_MS + 1);
+    await daily();
+    await DB.saveCharacter({ ...(await DB.getCharacter(charId))!, memoryPalaceEnabled: false });
+    await landReply([memory('晚到的')]);
+    await settled();
+    expect(unused).toHaveBeenLastCalledWith('memory-extract', 'voided');
 });

@@ -8,9 +8,10 @@
 
 import { throwIfAborted } from '../abortSignal';
 import { clearCloudGenPending, listCloudGenPendingChars, readCloudGenPending, writeCloudGenPending, type PendingSlot } from '../cloudGen/pending';
+import { trackMemoryResultUnused } from '../cloudGen/analytics';
 import {
-    askCloudGenSlot, cancelCloudGenJob, closeCloudGenJob, getCloudGenJob, giveUpLostCloudGenJobs,
-    isCloudGenJobClosed, listCloudGenJobs, updateCloudGenJob, type CloudGenSlotQuery,
+    askCloudGenSlot, cancelCloudGenJob, closeCloudGenJob, getCloudGenJob, isCloudGenJobClosed, isCloudGenJobRevoked,
+    listCloudGenJobs, noteClosedCloudGenJob, updateCloudGenJob, type CloudGenSlotQuery,
 } from '../cloudGen/registry';
 import type { CloudGenJobRecord, CloudGenPurpose, CloudGenSubmitInput } from '../cloudGen/types';
 import { flushLocalDocuments } from '../localDocuments';
@@ -48,8 +49,20 @@ export interface PendingResult {
     failures?: number;
 }
 
+/**
+ * 读「待处理」只走这里。形状不对的当场清掉：canary 上一版的压缩把排队的盒子也存在同一格（`{ queue, result }`），
+ * 照着往下处理会一直出错。那些盒子的内容都还在库里，下次碰到再整理。
+ */
+export const readPendingResult = <P extends PendingResult>(purpose: CloudGenPurpose, charId: string): P | null => {
+    const pending = readCloudGenPending<P>(purpose, charId);
+    if (!pending || typeof pending.jobId === 'string') return pending;
+    console.warn(`${HEADER} ${purpose} 的「待处理」认不出来，清掉`);
+    clearCloudGenPending(purpose, charId);
+    return null;
+};
+
 /** 有没有等着处理的结果。 */
-export const hasPendingResult = (purpose: CloudGenPurpose, charId: string): boolean => readCloudGenPending(purpose, charId) !== null;
+export const hasPendingResult = (purpose: CloudGenPurpose, charId: string): boolean => readPendingResult(purpose, charId) !== null;
 
 /** done 为 false 是这份还没处理完、留着：有 error 是处理出错，没有就是别的整理正占着。 */
 export type SettleOutcome = { done: true } | { done: false; error?: unknown };
@@ -66,7 +79,7 @@ const isAlreadySettled = ({ jobId }: PendingResult): boolean => isCloudGenJobClo
 
 /** 放进「待处理」。写不进去、或上一份还没处理完时抛错：结果不销账，下次再落，不能盖掉已经付过费的那份。 */
 export function stashMemoryResult<P extends PendingResult>(purpose: CloudGenPurpose, charId: string, result: Omit<P, 'failures'>): void {
-    const held = readCloudGenPending<PendingResult>(purpose, charId);
+    const held = readPendingResult(purpose, charId);
     if (held && held.jobId !== result.jobId && !isAlreadySettled(held)) {
         throw new Error(`上一份结果（job ${held.jobId}）还没处理完，这一份留到下次`);
     }
@@ -102,20 +115,21 @@ const settledKey = (purpose: CloudGenPurpose, charId: string) => `${purpose}:${c
 
 /**
  * 处理「待处理」里的那份，在 withMemoryWork 里调。`work` 正常返回就是处理完了，返回值是给用户看的产出，
- * 判定作废的返回 undefined；抛错的留着重试。后面还有不能重做的步骤时，work 先调 written 销掉这一份再往下走。
+ * 没有产出的（作废、不能用）返回 undefined；抛错的留着重试。后面还有不能重做的步骤时，work 先调 written 销掉这一份再往下走。
  */
 export async function settleHeldResult<P extends PendingResult>(
     purpose: CloudGenPurpose, charId: string, work: (pending: P, written: () => void) => Promise<unknown>,
 ): Promise<SettleOutcome> {
-    const pending = readCloudGenPending<P>(purpose, charId);
+    const pending = readPendingResult<P>(purpose, charId);
     if (!pending) return DONE;
     const { jobId } = pending;
     const latest = () => {
-        const held = readCloudGenPending<P>(purpose, charId);
+        const held = readPendingResult<P>(purpose, charId);
         return held?.jobId === jobId ? held : null; // 已经销掉、处理期间被清空，或换上了下一份
     };
     const finish = (): SettleOutcome => {
         closeCloudGenJob(jobId);
+        noteClosedCloudGenJob({ jobId, charId, purpose }); // 二次压缩没成、改用完整正文的那种不在登记表里
         if (latest()) clearCloudGenPending(purpose, charId);
         return DONE;
     };
@@ -132,6 +146,7 @@ export async function settleHeldResult<P extends PendingResult>(
         const failures = (held.failures ?? 0) + 1;
         if (failures >= MAX_FAILURES) {
             console.error(`${HEADER} ${purpose} 的结果连续 ${failures} 次没能写入，已放弃（job ${jobId}）`, error);
+            trackMemoryResultUnused(purpose, 'write-failed');
             return finish();
         }
         writeCloudGenPending(purpose, charId, { ...held, failures });
@@ -150,49 +165,82 @@ export class MemoryWorkBusyError extends Error {
     constructor() { super('该角色有其他记忆任务正在运行。请稍后重试。'); }
 }
 
+type CloudWait = { signal?: AbortSignal; onWait?: () => void };
+
+/** 还没了结的那几份的编号。问的途中它可能落地、处理完、登记也收走了，之后就问不到了，所以要在问之前记下。 */
+const openJobIds = ({ purpose, charId, subject }: CloudGenSlotQuery): Set<string> => new Set(listCloudGenJobs()
+    .filter(job => job.purpose === purpose && job.charId === charId && (subject === undefined || job.subject === subject)).map(job => job.jobId));
+
+/** 等的途中被撤回（关掉或清空了宫殿、删了角色、在别的标签页停止）：不要的就是这件事本身，不能转到本机再做一份。 */
+const throwIfRevoked = (jobIds: ReadonlySet<string>): void => {
+    if ([...jobIds].some(isCloudGenJobRevoked)) throw new DOMException('云端的整理已被撤回', 'AbortError');
+};
+
+/** 问一次云端，还在跑（问不到也算）就等到有结论。返回问到的那份的编号，没有返回 null。 */
+async function askAndWait(query: CloudGenSlotQuery, { signal, onWait }: CloudWait): Promise<string | null> {
+    const job = await askCloudGenSlot(query, { signal });
+    if (job?.status === 'running') {
+        onWait?.();
+        const { waitForCloudGenJob } = await import('../cloudGen/run');
+        await waitForCloudGenJob(job.jobId, signal);
+    }
+    return job?.jobId ?? null;
+}
+
+/** 手动整理之前先等云端那一份有结论。落地时就写完的（门牌）用它，落地之后还要处理的用 takeCloudResult。 */
+export async function waitForCloudResult(query: CloudGenSlotQuery, options: CloudWait): Promise<void> {
+    const jobIds = openJobIds(query);
+    await askAndWait(query, options);
+    throwIfRevoked(jobIds);
+}
+
 /**
- * 手动整理开始之前，先了结云端那一份：已经回来的处理完，在跑的（问不到也算）等到有结论再处理完，不撤掉、
- * 也不在本机另做一份。返回它的产出；没有、失败、作废都是 undefined，由调用方在本机跑。
+ * 手动整理开始之前，先了结云端那一份：已经回来的处理完，在跑的等到有结论再处理完，不撤掉、也不在本机另做一份。
+ * 返回它的产出；没有、失败、作废都是 undefined，由调用方在本机跑。
  *
  * 结果在手上却处理不成（向量接口不通、别的整理占着）时抛出原因：留着的那份下次还能用，在本机重做就是再付一次。
- * signal 中断时停的就是正在等的那一份，之后再发起就在本机跑，这是一直连不上云端时的出路。
+ * signal 中断时停的就是正在等的那一份，之后再发起就在本机跑，这是一直连不上云端时的出路。中断之前已经写进去的
+ * 照样返回产出，由调用方看 signal 收尾。
  * mine：待处理的那份是不是这件事的（事件盒压缩一个角色有好几个盒子）。
  */
 export async function takeCloudResult<T>(
     query: CloudGenSlotQuery & { charId: string },
     settle: () => Promise<SettleOutcome>,
-    { signal, onWait, mine = () => true }: { signal?: AbortSignal; onWait?: () => void; mine?: (held: PendingResult) => boolean } = {},
+    { mine = () => true, ...options }: CloudWait & { mine?: (held: PendingResult) => boolean } = {},
 ): Promise<T | undefined> {
-    const { purpose, charId, subject } = query;
-    const jobIds = new Set<string>();
+    const { purpose, charId } = query;
+    const { signal } = options;
+    const jobIds = openJobIds(query);
     const heldResult = () => {
-        const held = readCloudGenPending<PendingResult>(purpose, charId);
+        const held = readPendingResult(purpose, charId);
         return held && mine(held) ? held : null;
     };
-    for (;;) {
-        throwIfAborted(signal);
-        const held = heldResult();
-        if (held) {
-            jobIds.add(held.jobId);
-            const outcome = await settle();
-            if (!outcome.done) throw outcome.error ?? new MemoryWorkBusyError();
+    const taken = () => {
+        const last = settledHere.get(settledKey(purpose, charId));
+        return last && jobIds.has(last.jobId) ? last.value as T | undefined : undefined;
+    };
+    try {
+        for (;;) {
+            throwIfAborted(signal);
+            throwIfRevoked(jobIds);
+            const held = heldResult();
+            if (held) {
+                jobIds.add(held.jobId);
+                const outcome = await settle();
+                if (!outcome.done) throw outcome.error ?? new MemoryWorkBusyError();
+            }
+            const asked = await askAndWait(query, options);
+            if (asked) jobIds.add(asked);
+            // 事件盒的正文太长时，处理完（可能就在问的途中）又交了一份精简；精简没成，又存下第一次的完整正文。都要接着了结
+            const added = [...openJobIds(query)].filter(jobId => !jobIds.has(jobId));
+            for (const jobId of added) jobIds.add(jobId);
+            if (!asked && !added.length && !heldResult()) break;
         }
-        // 事件盒的正文太长时处理完又交了一份精简，所以每处理完一份都再问
-        const previous = await askCloudGenSlot(query, signal);
-        if (!previous) {
-            if (heldResult()) continue; // 问的时候收到精简没成，改用第一次的完整正文
-            break;
-        }
-        jobIds.add(previous.jobId);
-        if (previous.status !== 'running') continue;
-        onWait?.();
-        const { waitForCloudGenJob } = await import('../cloudGen/run');
-        await waitForCloudGenJob(previous.jobId, signal);
+        throwIfRevoked(jobIds);
+    } catch (error) {
+        if (!signal?.aborted || taken() === undefined) throw error;
     }
-    const last = settledHere.get(settledKey(purpose, charId));
-    if (last && last.value !== undefined && jobIds.has(last.jobId)) return last.value as T;
-    giveUpLostCloudGenJobs(charId, purpose, subject);
-    return undefined;
+    return taken();
 }
 
 // ─── 撤回 ─────────────────────────────────────────────
@@ -206,7 +254,9 @@ export function dropCloudMemoryWork(charId?: string): void {
     for (const job of listCloudGenJobs()) {
         if (MEMORY_PURPOSES.includes(job.purpose) && (!charId || job.charId === charId)) {
             void cancelCloudGenJob(job.jobId); // 还没结论的
-            closeCloudGenJob(job.jobId); // 已经落地、处理到一半的
+            // 已经落地、处理到一半的。同样记成撤回，等着它的手动整理才知道不用再做
+            updateCloudGenJob(job.jobId, { revoked: true });
+            closeCloudGenJob(job.jobId);
         }
     }
 }

@@ -34,7 +34,7 @@ import { safeFetchJson, extractContent, extractJson } from '../safeApi';
 import { isStillBusy } from '../requestFailure';
 import { throwIfAborted } from '../abortSignal';
 import { isOutputLimitReason, readFinishReason } from '../outputLimit';
-import { CLOUD_WAIT_LABEL } from './cloudWork';
+import { CLOUD_WAIT_LABEL, hasPendingResult } from './cloudWork';
 import { enforceSummaryLengthBudget } from './summaryLengthBudget';
 import { buildSARMemoryBoundaryInstruction } from '../messageFormat';
 import { hasSummaryReasoningLeak } from '../summaryReasoning';
@@ -424,7 +424,7 @@ async function compressEventBox(
     if (liveNodes.length === 0) return false;
     const oldSummaryContent = previousSummary?.content ?? null;
 
-    console.log(`🗜️ [Compression] 开始压缩 ${box.id} "${box.name}"（${liveNodes.length} 条活节点，第 ${box.compressionCount + 1} 次压缩）`);
+    console.log(`🗜️ [Compression] 开始压缩 ${box.id}（${liveNodes.length} 条活节点，第 ${box.compressionCount + 1} 次压缩）`);
 
     // 3. LLM 整合
     // 分步维护是用户点的，请求失败的原因要在弹窗里说明；后台自动压缩照旧自己记日志
@@ -434,7 +434,7 @@ async function compressEventBox(
     if (requestError) throw requestError;
     if (!result && llmConfig.signal?.aborted) return false;
     if (!result) {
-        console.error(`🗜️ [Compression] ${box.id} "${box.name}" LLM 失败，跳过本次压缩 — 活节点 ${liveNodes.length} 条仍未归档，summary 未生成/未向量化`);
+        console.error(`🗜️ [Compression] ${box.id} LLM 失败，跳过本次压缩 — 活节点 ${liveNodes.length} 条仍未归档，summary 未生成/未向量化`);
         return false;
     }
 
@@ -576,7 +576,7 @@ function createSummaryNode(box: EventBox, result: CompressionLLMResult, now: num
 
 /** 这个角色在云端有没有压缩要了结。没有的就不加载 compressionCloud。 */
 const hasCloudCompression = (charId: string): boolean => !!getCloudGenJob(charId, 'memory-compress')
-    || !!readCloudGenPending('memory-compress', charId) || !!readCloudGenPending('memory-compress-queue', charId);
+    || hasPendingResult('memory-compress', charId) || !!readCloudGenPending('memory-compress-queue', charId);
 
 export interface RegenerateEventBoxSummaryResult {
     box: EventBox;

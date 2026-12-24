@@ -1,6 +1,6 @@
 /**
  * 代跑的使用统计，属性全是写死的枚举（见 docs/analytics.md）：
- *   云端生成       每个结局一次（交出、转本机、沿用上一份、落地、丢弃、失败）
+ *   云端生成       每个结局一次（交出、转本机、沿用上一份、落地、丢弃、失败）；记忆整理落地之后没用上的再补一条
  *   云端生成提示   小条和说明页上的点按
  *   切换云端生成   设置里按功能的「云端生成」「完成时通知」开关
  *
@@ -132,6 +132,27 @@ export const trackCloudGenOutcome = (
 ): void => {
   const data = buildCloudGenAnalytics(purpose, outcome, detail);
   if (data) trackEvent('云端生成', data);
+};
+
+/**
+ * 提取、压缩、消化的结果收到后先存着，再在本机入库，「已落地」报的是收到。之后没用上的补这一条，原因与别处都不同名：
+ *   voided       整理作废：等待期间原料被改、角色或宫殿没了
+ *   unusable     内容不可用：解析不了，或没有一条能用的
+ *   write-failed 写入失败：连续几次没能写进库，放弃了
+ * 真正用上的 = 已落地 − 这三种。收到结果那一刻已经报过用时和离开过，这里不再带。
+ */
+export type MemoryResultUnusedReason = 'voided' | 'unusable' | 'write-failed';
+
+const UNUSED_LABELS: Record<MemoryResultUnusedReason, { 结果: string; 原因: string }> = {
+  voided: { 结果: '已丢弃', 原因: '整理作废' },
+  unusable: { 结果: '失败', 原因: '内容不可用' },
+  'write-failed': { 结果: '失败', 原因: '写入失败' },
+};
+
+export const trackMemoryResultUnused = (purpose: CloudGenPurpose, reason: MemoryResultUnusedReason): void => {
+  const feature = featureOf(purpose);
+  const labels = own(UNUSED_LABELS, reason);
+  if (feature && labels) trackEvent('云端生成', { 功能: feature, ...labels });
 };
 
 /** 小条和说明页上的点按：点开说明、本功能不再提醒、日程「好了 · 进入」。 */

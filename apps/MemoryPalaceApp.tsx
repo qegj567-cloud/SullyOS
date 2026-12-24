@@ -2401,6 +2401,7 @@ export default function MemoryPalaceApp() {
                 // 他看到的就是整理阶段一闪而过、门牌纹丝不动，跟没跑过一模一样。
                 if (result.plateCloudPending) parts.push('门牌整理正在云端进行，结果将在几分钟后更新');
                 setNote(key, parts.length > 0 ? `[ok]${parts.join('，')}` : '没有变化');
+                if (result.restError) throw new Error(`云端已审视的部分已写入，其余记忆未审视。${failureText(result.restError)}`);
             }
         });
     };

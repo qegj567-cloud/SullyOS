@@ -4,6 +4,7 @@ import Switch from '../os/Switch';
 import GenerationStatus from '../os/GenerationStatus';
 import { useGeneration } from '../../hooks/useGeneration';
 import { memoryRunKey, recallRunInput, rememberRunInput } from '../../utils/memoryRuns';
+import { assertVectorizeSucceeded } from '../../utils/vectorizeFailure';
 import type { MemoryPalaceGlobalConfig } from '../../context/OSContext';
 import { processNewMessagesWithAutoArchive } from '../../utils/memoryPalace/autoArchive';
 import { EventBoxDB } from '../../utils/memoryPalace/db';
@@ -48,6 +49,7 @@ export default function MemoryMaintenancePanel({ config, update, char, userName,
                 let thrown: unknown;
                 const result = await processNewMessagesWithAutoArchive([], char.id, char.name, emb, llm, userName, false, stage => gen.progress(stage), { manualMaintenanceStep: true, requireAllBatches: true, signal: gen.signal, onError: error => { thrown = error; } });
                 const failed = result?.batches.find(batch => !batch.ok);
+                if (result?.cloudPart && (failed || thrown)) assertVectorizeSucceeded(result, thrown); // 云端那份已经存入，和其余的失败一起说明
                 if (failed) throw failed.cause ?? new Error(failed.error);
                 if (!result) throw thrown ?? new Error('提取未完成，原文仍保留。请稍后重试。');
                 if (result.skipReason === 'lock') throw new Error('已有提取任务正在运行。请稍后再试。');

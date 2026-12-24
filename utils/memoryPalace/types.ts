@@ -93,8 +93,9 @@ export interface MemoryNode {
     embedded: boolean;          // 是否已向量化
     createdAt: number;          // timestamp ms
     /**
-     * 从聊天提取的记忆写进库的时刻。提取落后于聊天，createdAt 是对话发生的日期，常常早于上一次消化；
-     * 「上次消化以来新增的」要按这个算（memoryDate.ts 的 isMemoryAddedAfter）。没有它的按 createdAt。
+     * 写进库的时刻，由写库的公共入口记（db.ts 的 putMemoryNode），各处不用自己给。createdAt 是事情发生的日期，常常早于
+     * 上一次消化；「上次消化以来新增的」要按这个算（memoryDate.ts 的 isMemoryAddedAfter）。早先的记忆和成批导入的旧记忆
+     * 没有它，按 createdAt。
      */
     addedAt?: number;
     lastAccessedAt: number;     // timestamp ms
