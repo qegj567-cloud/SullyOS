@@ -34,7 +34,7 @@ export const SparkRefreshFieldEditor = ({ config, onChange }: {
                         className={`w-full min-h-[44px] flex flex-col justify-center px-3 py-2 rounded-2xl text-left transition-colors ${active ? 'bg-[#4b4136] text-white' : 'bg-[#f6f2ec] text-[#4b4136]'}`}
                     >
                         <span className="text-sm font-semibold">{option.label}</span>
-                        <span className={`text-[11px] ${active ? 'text-white/75' : 'text-[#8a7a66]'}`}>{option.detail}</span>
+                        <span className={`text-xs ${active ? 'text-white/75' : 'text-[#6b5d4d]'}`}>{option.detail}</span>
                     </button>
                 );
             })}
@@ -54,7 +54,7 @@ export const SparkRefreshFieldEditor = ({ config, onChange }: {
                 </div>
             )}
             {mode !== 'cache' && (
-                <p className="px-1 pt-1 text-[11.5px] leading-relaxed text-[#a0522d]">
+                <p className="px-1 pt-1 text-xs leading-relaxed text-[#a0522d]">
                     刷新将调用 Spark 使用的模型 API（设置 → API 配置中的对话 API），每次均消耗额度。
                 </p>
             )}

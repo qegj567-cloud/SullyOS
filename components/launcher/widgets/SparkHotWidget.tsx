@@ -82,6 +82,7 @@ const SparkHotWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing, 
                 style={{ color: accent, WebkitTapHighlightColor: 'transparent' }}
             >
                 {running ? <X weight="bold" className="w-4 h-4" aria-hidden="true" /> : <ArrowClockwise weight="bold" className="w-4 h-4" aria-hidden="true" />}
+                <span aria-hidden="true" className="h-10 w-10 shrink-0 -ml-7 -mr-3" />
             </button>
         </div>
     );

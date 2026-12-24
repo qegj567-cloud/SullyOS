@@ -541,7 +541,7 @@ export const ScheduleFullscreenViewer: React.FC<ScheduleFullscreenViewerProps> =
                 </div>
                 <button
                     onClick={onClose}
-                    className="w-9 h-9 rounded-full flex items-center justify-center transition-transform active:scale-90"
+                    className="relative before:absolute before:-inset-1 before:content-[''] w-9 h-9 rounded-full flex items-center justify-center transition-transform active:scale-90"
                     style={{
                         background: 'rgba(255,255,255,0.12)',
                         border: '1px solid rgba(255,255,255,0.18)',
@@ -590,7 +590,7 @@ export const ScheduleFullscreenViewer: React.FC<ScheduleFullscreenViewerProps> =
                                         )}
                                     </div>
                                     <span
-                                        className={`text-[10px] truncate max-w-full font-semibold tracking-wide ${isActive ? 'opacity-100' : 'opacity-45'}`}
+                                        className={`text-[10px] truncate max-w-full font-semibold tracking-wide ${isActive ? 'opacity-100' : 'opacity-70'}`}
                                     >
                                         {c.name}
                                     </span>
@@ -612,7 +612,7 @@ export const ScheduleFullscreenViewer: React.FC<ScheduleFullscreenViewerProps> =
                     contentColor={contentColor}
                     compact={true}
                 />
-                <div className="text-[10px] text-center opacity-40 mt-4 tracking-widest">
+                <div className="text-xs text-center opacity-70 mt-4 tracking-widest">
                     TAP OUTSIDE TO CLOSE · 点击空白处关闭
                 </div>
             </div>

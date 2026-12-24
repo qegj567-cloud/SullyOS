@@ -37,7 +37,7 @@ export function CustomWidgetPreview({ widget, cell = PREVIEW_CELL }: { widget: L
                         <div className="w-full" style={{ aspectRatio: `${width} / ${height}` }}>
                             <TemplateWidgetFrame widget={widget} data={SAMPLE_DATA} sizeKey={sizeKey} />
                         </div>
-                        <figcaption className="text-[10px] font-semibold text-[#4b4136]/70">{size.w}×{size.h}</figcaption>
+                        <figcaption className="text-[11px] font-semibold text-[#4b4136]">{size.w}×{size.h}</figcaption>
                     </figure>
                 );
             })}
@@ -171,15 +171,15 @@ export function CustomWidgetManager() {
                                 <div className="flex items-center gap-2">
                                     <span className="flex-1 min-w-0">
                                         <span className="block text-sm font-semibold text-[#4b4136] truncate">{widget.name || widget.id}</span>
-                                        <span className="block text-[10px] text-[#8a7a66] truncate">{sizes || '无可用尺寸'}</span>
+                                        <span className="block text-[11px] text-[#6b5d4d] truncate">{sizes || '无可用尺寸'}</span>
                                         {!validation.ok && (
-                                            <span className="block text-[10px] leading-4 text-rose-600">
+                                            <span className="block text-xs leading-4 text-rose-700">
                                                 <span className="font-bold">模板有误</span>：{firstSentence(validation.error)}
                                             </span>
                                         )}
                                     </span>
-                                    <button type="button" onClick={() => void copy(widget)} className="min-w-[44px] min-h-[44px] text-[11px] font-bold text-[#4b4136]">复制</button>
-                                    <button type="button" onClick={() => void remove(widget)} className="min-w-[44px] min-h-[44px] text-[11px] font-bold text-rose-600">删除</button>
+                                    <button type="button" onClick={() => void copy(widget)} className="min-w-[44px] min-h-[44px] text-xs font-bold text-[#4b4136]">复制</button>
+                                    <button type="button" onClick={() => void remove(widget)} className="min-w-[44px] min-h-[44px] text-xs font-bold text-rose-700">删除</button>
                                 </div>
                                 {copyFallback?.id === widget.id && (
                                     <textarea
@@ -206,7 +206,7 @@ export function CustomWidgetManager() {
                 placeholder={'粘贴模板 JSON：{ "id": …, "name": …, "sizes": […], "html": …, "css": … }'}
                 className="w-full resize-y rounded-2xl border border-[#e3dbcf] bg-white p-3 font-mono text-[11px] leading-5 text-[#4b4136] outline-none focus:border-[#8a7a66]"
             />
-            {error && <div role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-[11px] leading-5 text-rose-600">{error}</div>}
+            {error && <div role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-xs leading-5 text-rose-700">{error}</div>}
             <div className="flex gap-2">
                 <button type="button" onClick={() => fileRef.current?.click()} className="min-h-[44px] px-4 rounded-2xl bg-[#f6f2ec] text-xs font-bold text-[#4b4136]">选择文件</button>
                 <button type="button" disabled={!text.trim()} onClick={() => void importText(text)} className="min-h-[44px] flex-1 rounded-2xl bg-[#4b4136] text-sm font-bold text-white disabled:opacity-40">导入模板</button>
@@ -216,11 +216,11 @@ export function CustomWidgetManager() {
             {imported && (
                 <div className="space-y-2">
                     <CustomWidgetPreview widget={imported} />
-                    <p className="text-[11px] leading-5 text-[#6b5d4d]">「{imported.name}」已导入。在上方「自制」分组中选择尺寸，即可添加到桌面。</p>
+                    <p className="text-xs leading-5 text-[#6b5d4d]">「{imported.name}」已导入。在上方「自制」分组中选择尺寸，即可添加到桌面。</p>
                 </div>
             )}
 
-            <p className="text-[11px] leading-5 text-[#8a7a66]">也可在「协同工作」中选择「桌面组件」制作器，由角色协助编写模板。</p>
+            <p className="text-xs leading-5 text-[#6b5d4d]">也可在「协同工作」中选择「桌面组件」制作器，由角色协助编写模板。</p>
             {confirmDialog}
         </div>
     );

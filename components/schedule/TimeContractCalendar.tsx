@@ -80,18 +80,18 @@ export default function TimeContractCalendar({ contentColor, openApp, anniversar
             </div>
             <div className="contract-key flex justify-between"><span>○ 纪念日　· 约定{!contractsOnly && ' / 待办'}</span><button onClick={() => { setMonth(today.slice(0, 7)); setSelectedDate(today); setPage(0); }}>今天</button></div>
         </div>
-        <div className="contract-agenda flex flex-col flex-1 min-h-0 overflow-hidden">
+        <div className="contract-agenda flex flex-col flex-1 min-h-0">
             <div className="contract-agenda-heading flex items-center gap-2 shrink-0">
                 <h3 className="flex-1">{selectedDate ? `${monthLabel}${Number(selectedDate.slice(-2))}日` : '本月记事'} <span> / {visibleEntries.length} 项</span></h3>
                 {!contractsOnly && <div className="contract-agenda-filter" aria-label="记事筛选">
                     {([['all','全部'],['contract','契约'],['personal','待办']] as const).map(([key,label])=><button key={key}
                         aria-pressed={key===filter} onClick={()=>{setFilter(key);setPage(0);}}>{label}</button>)}</div>}
-                {selectedDate && <button className="text-[11px] py-2" onClick={() => { setSelectedDate(null); setPage(0); }}>整月</button>}
+                {selectedDate && <button className="relative before:absolute before:-inset-y-1 before:-left-1 before:-right-3 before:content-[''] text-xs py-2" onClick={() => { setSelectedDate(null); setPage(0); }}>整月</button>}
             </div>
             <div key={`${month}-${selectedDate}-${filter}-${safePage}`} data-calendar-list className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain no-scrollbar">
                 {visibleEntries.slice(safePage * 50, safePage * 50 + 50).map(entry => <button key={`${entry.kind}-${entry.id}`} onClick={() => openEntry(!!entry.personal,entry.kind === 'anniversary',entry.id,entry.characterId)} className="contract-record flex gap-3 w-full py-3 text-left">
                     <span className="contract-entry-date shrink-0">{entry.date.slice(5).replace('-', '/')}</span>
-                    <span className="min-w-0"><span className="block text-sm font-medium break-words">{entry.title}</span><span className="block text-[10px] mt-1 opacity-70">{entry.kind === 'anniversary' ? '纪念日' : entry.personal ? '待办' : '约定'}{characters.find(c => c.id === entry.characterId)?.name ? ` · ${characters.find(c => c.id === entry.characterId)?.name}` : ''}</span></span>
+                    <span className="min-w-0"><span className="block text-sm font-medium break-words">{entry.title}</span><span className="block text-[11px] mt-1 opacity-70">{entry.kind === 'anniversary' ? '纪念日' : entry.personal ? '待办' : '约定'}{characters.find(c => c.id === entry.characterId)?.name ? ` · ${characters.find(c => c.id === entry.characterId)?.name}` : ''}</span></span>
                 </button>)}
                 {!visibleEntries.length && <p className="text-xs opacity-70 py-5 text-center">{selectedDate ? '当天暂无安排' : '本月暂无安排'}</p>}
             </div>
@@ -99,7 +99,7 @@ export default function TimeContractCalendar({ contentColor, openApp, anniversar
             {[false,true].map(personal=>{
                 const rows = undated.filter(t=>isPersonalTodo(t)===personal);
                 if (!rows.length || (filter !== 'all' && !contractsOnly && (filter === 'personal') !== personal)) return null;
-                return <button key={String(personal)} className="shrink-0 text-[11px] pt-2 text-left opacity-75"
+                return <button key={String(personal)} className="shrink-0 text-xs py-2 -mb-2 text-left opacity-75"
                     onClick={()=>openEntry(personal,false,undefined,contractsOnly ? rows[0].appointment?.charId || rows[0].supervisorId : undefined)}>另有 {rows.length} 项未设日期的{personal ? '待办' : '约定'} ›</button>;
             })}
         </div>
