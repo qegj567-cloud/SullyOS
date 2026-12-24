@@ -468,6 +468,19 @@ describe('与「应用纠正」的次序', () => {
         expect((await EventBoxDB.getById(box.id))?.compressionCount).toBe(1);
     });
 
+    it('上传途中用户另外改过那条：同一轮的纠正不把这处改动一起认下，结果作废', async () => {
+        const box = await seedBox('a');
+        const handOver = h.submit.getMockImplementation()!;
+        h.submit.mockImplementation(async input => {
+            const outcome = await handOver(input);
+            await MemoryNodeDB.save(node(box.liveMemoryIds[0], { eventBoxId: box.id, content: '用户改过' }));
+            return outcome;
+        });
+        const target = await run(box, '其实是湖');
+        await land(reply(summaryOf('过期的总结')));
+        expect(await MemoryNodeDB.getById(target)).toMatchObject({ content: expect.stringMatching(/^用户改过\n（.*其实是湖）$/), archived: false });
+    });
+
     it('同一轮纠正的是旧总结：与本机一样，纠正落在新总结末尾', async () => {
         const runOnSummary = async (box: EventBox) => {
             const fresh = node(`${box.id}-new9`);
