@@ -79,8 +79,8 @@ describe('合并语义', () => {
     });
 
     it('空文本/纯空白条目丢弃', () => {
-        const merged = merge('user_room', [], [{ text: '   ' }, { text: '' }], NOW);
-        expect(merged).toHaveLength(0);
+        expect(merge('user_room', [], [{ text: '   ' }, { text: '' }, { text: '新事实' }], NOW)).toHaveLength(1);
+        expect(merge('user_room', [], [{ text: '   ' }, { text: '' }], NOW)).toBeNull(); // 一条能用的都没有：门牌不动
     });
 
     it('同一旧条目被 basedOn 引用两次：第二次按新条目处理，不重复消费', () => {
