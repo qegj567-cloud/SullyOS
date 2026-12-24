@@ -211,3 +211,10 @@ describe('叶子纪律', () => {
         expect(src.match(/\bimport\s*\(/g) ?? []).toEqual([]);
     });
 });
+
+it('模型给的条目全被拦下（卧室规则、空文本）：门牌不动，不清空', () => {
+    const current = ['a', 'b'].map(id => ({ id, text: `旧${id}`, firstLearnedAt: 1, updatedAt: 1, sourceCount: 1 }));
+    for (const items of [[{ text: '我们是恋人', basedOn: 'B0' }], [{ text: '  ' }]]) {
+        expect(mergePlateItems('bedroom', current as never, items as never, { entryIds: ['a', 'b'], at: 5 }, 10)).toBeNull();
+    }
+});

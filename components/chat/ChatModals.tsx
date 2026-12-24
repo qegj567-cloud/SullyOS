@@ -1200,7 +1200,7 @@ const ChatModals: React.FC<ChatModalsProps> = ({
                                         onChange={onScheduleModeChange}
                                     />
                                     {!isScheduleManual(activeCharacter) && (
-                                        <p className="mt-1.5 text-[11px] text-slate-500 leading-relaxed sully-chat-dialog-note">进入聊天时，若当天暂无日程则生成一次。</p>
+                                        <p className="mt-1.5 text-xs text-slate-500 leading-relaxed sully-chat-dialog-note">进入聊天时，若当天暂无日程则生成一次。</p>
                                     )}
                                 </div>
                             )}

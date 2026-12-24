@@ -261,7 +261,7 @@ describe('落地规则', () => {
     ])('等待期间日程动过（%s）：晚到的不写入，现在那份保留', async (label, change, kept) => {
         const { char, job } = await regenerate(`land-changed-${label}`);
         await change(char, (await getDailyScheduleForChar(char))!);
-        expect(await land(reply(PAYLOAD), job)).toBe('discarded');
+        expect(await land(reply(PAYLOAD), job)).toMatchObject({ failed: { code: 'schedule-changed' } });
         expect((await getDailyScheduleForChar(char))!.slots.map(s => s.activity).join()).toBe(kept);
         expect(isScheduleRetryBackedOff(char.id, getScheduleDateKey(char))).toBe(false);
     });
@@ -716,5 +716,36 @@ describe('失败退避', () => {
         expect(isScheduleRetryBackedOff(other.id, date)).toBe(true);
         vi.setSystemTime(Date.now() + SCHEDULE_RETRY_BACKOFF_MS + 1000);
         expect(isScheduleRetryBackedOff(other.id, date)).toBe(false);
+    });
+});
+
+describe('停止与作废时界面看到什么', () => {
+    it('自动那份上传途中按停止：马上不算在生成', async () => {
+        const char = makeChar('stop-uploading');
+        let finish!: () => void;
+        mocks.submit.mockImplementation((input: CloudGenSubmitInput) => new Promise((resolve) => {
+            putCloudGenJob(record(char.id, input.context, { submittedAt: Date.now() }));
+            finish = () => resolve({ route: 'cloud', jobId: `job-${char.id}` });
+        }));
+        const turn = requestDailySchedule(char, user, config, false);
+        await vi.waitFor(() => expect(mocks.submit).toHaveBeenCalled());
+        const { signal } = mocks.submit.mock.calls[0][0] as CloudGenSubmitInput;
+        signal!.addEventListener('abort', () => { void cancelCloudGenJob(`job-${char.id}`); }); // 提交口做的事
+        scheduleStopper(char)!();
+        await vi.waitFor(() => expect(isScheduleGeneratingFor(char)).toBe(false));
+        expect(isScheduleStoppedToday(char)).toBe(true);
+        finish();
+        await turn;
+    });
+
+    it('手动重新生成等待期间日程被改过：不覆盖，并留下原因给面板显示', async () => {
+        const char = makeChar('force-changed');
+        await DB.saveCharacter(char);
+        const old = existingSchedule(char);
+        await DB.saveDailySchedule(old);
+        const job = record(char.id, { date: old.date, force: true, base: scheduleRevision(await getDailyScheduleForChar(char)), homePrompt: false });
+        await DB.saveDailySchedule({ ...old, slots: [{ startTime: '08:00', activity: '改过' }] });
+        expect(await land(reply(PAYLOAD), job)).toEqual({ failed: { code: 'schedule-changed', message: expect.stringContaining('等待期间日程已被修改') } });
+        expect((await getDailyScheduleForChar(char))?.slots[0].activity).toBe('改过');
     });
 });

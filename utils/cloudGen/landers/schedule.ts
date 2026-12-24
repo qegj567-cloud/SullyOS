@@ -79,7 +79,9 @@ export const lander: CloudGenLander = {
         },
       });
     } catch (error) {
-      if (stopped || error instanceof ScheduleChangedError) return 'discarded';
+      if (stopped) return 'discarded';
+      // 用户点的那次要说明为什么没换上，面板按失败显示；自动的没有人在等，静默丢弃
+      if (error instanceof ScheduleChangedError) return context.force ? { failed: { code: 'schedule-changed', message: error.message } } : 'discarded';
       // 读写库出错是一时的，抛出去下次再落；其余（串门申请冲突、格式不对）再来一次也一样，按失败收掉。
       if (error instanceof DOMException) throw error;
       console.warn(`${HEADER} 日程没能落地`, error);

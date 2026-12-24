@@ -64,6 +64,7 @@ const FAIL_CODE_LABELS: Record<string, string> = {
   LLM_CALL_FAILED: '模型报错',
   'invalid-output': '结果不合格',
   'save-failed': '保存失败',
+  'schedule-changed': '现场变了',
   'attachment-missing': '结果取不回',
   lost: '任务丢失',
   'not-started': '一直没开跑',

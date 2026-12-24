@@ -185,7 +185,8 @@ export function mergePlateItems(
         }
     }
     if (dropped > 0) console.warn(`🚪 [RoomPlate] 「${room}」丢掉 ${dropped} 条陈旧结果：它们保留的条目在快照之后已经被删掉了`);
-    if (dropped > 0 && dropped === items.length) return null;
+    // 一条能用的都没有（保留的条目已删、被卧室规则拦下、空文本）：门牌不动，拿空列表落库会把整块抹掉
+    if (merged.length === 0) return null;
 
     const cap = PLATE_ENTRY_CAPS[room];
     const result = merged.slice(0, cap);

@@ -590,10 +590,11 @@ const canAutoGenerateSchedule = (char: CharacterProfile): boolean =>
 
 /** 日程面板的停止键：停云端在跑的那份，或本机自动生成的那一轮。没有可停的返回 null；用户在原处等的那一轮由 generationRuns 停。 */
 export const scheduleStopper = (char: CharacterProfile): (() => void) | null => {
-    const job = getScheduleCloudJob(char);
-    if (job?.status === 'running') return () => { markScheduleStoppedToday(char); void cancelCloudGenJob(job.jobId); };
+    // 本机那一轮还没结束的先停它：上传途中登记已经写下，只撤登记的话这一轮要等上传返回才算完。它一停，提交口会撤掉云端那份
     const round = localGenerating.get(char.id);
-    return round?.subject === currentScheduleSubject(char) ? round.stop ?? null : null;
+    if (round?.stop && round.subject === currentScheduleSubject(char)) return round.stop;
+    const job = getScheduleCloudJob(char);
+    return job?.status === 'running' ? () => { markScheduleStoppedToday(char); void cancelCloudGenJob(job.jobId); } : null;
 };
 
 /** 这个角色今天的日程是不是正在生成（本机在跑，或云端有一份在飞）。 */
