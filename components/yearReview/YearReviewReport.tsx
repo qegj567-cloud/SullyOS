@@ -135,7 +135,7 @@ export default function YearReviewReport({ initialPhoto, onPhotoChange, preferre
 
     const onTap = (event: React.MouseEvent<HTMLElement>) => {
         if (swiped.current) { swiped.current = false; return; }
-        if ((event.target as Element).closest('button, a, input')) return;
+        if ((event.target as Element).closest('button, a, input, [data-no-turn]')) return;
         const rect = event.currentTarget.getBoundingClientRect();
         go(event.clientX < rect.left + rect.width / 2 ? -1 : 1);
     };
@@ -153,7 +153,7 @@ export default function YearReviewReport({ initialPhoto, onPhotoChange, preferre
 
     const pad = (n: number) => String(n).padStart(2, '0');
     const isSummary = page.id === 'summary';
-    // 末页是自带雪景的海报，其余各页都铺整页雪景
+    // 末页是自带雪景的海报，其余各页都铺整页景
     const snowy = !isSummary;
     const [full, setFull] = useState(false);
     useEffect(() => {
@@ -215,7 +215,7 @@ export default function YearReviewReport({ initialPhoto, onPhotoChange, preferre
                     letter={letter} onOpenLetter={openLetter}
                     badge={badges[badgeAt % badges.length]} onSwapBadge={badges.length > 1 ? () => setBadgeAt(at => at + 1) : undefined}
                     open={open} onToggleSecret={SHOWN_WHILE_READING.includes(pageId) || share || exporting ? undefined : () => setSecretOpen(value => !value)} />
-                {page.reply && !isSummary && <ReplyBubble text={page.reply} name={userName || '你'} avatar={userAvatar} onEdit={() => setReplying(true)} />}
+                {page.reply && !isSummary && <ReplyBubble text={page.reply} name={userName || '你'} avatar={userAvatar} replyTo={page.speech[0]?.speaker} onEdit={() => setReplying(true)} />}
             </div>
         </main>
 
@@ -252,6 +252,7 @@ export default function YearReviewReport({ initialPhoto, onPhotoChange, preferre
             bundle={whole && { secret: whole.some(p => p.secret), text: whole.map(p => p.plainText).join('\n\n') }}
             captureTarget={() => isSummary ? captureRef.current?.querySelector<HTMLElement>('.yr-poster') ?? null : captureRef.current} onClose={closeShare} />}
         {replying && <ReplySheet title={page.speech.length ? `回复 ${page.speech[0].speaker}` : '写评论'}
+            speaker={page.speech[0]?.speaker}
             saved={replies[pageId] ?? ''}
             onSave={async text => {
                 const saved = await onReply(pageId, text);

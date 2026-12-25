@@ -1,15 +1,18 @@
 /**
- * 年度报告铺满整页的雪景：远山、松树、小屋和雪，纸飞机一架接一架地飞过。
+ * 年度报告整页背景：按章节切换四种轻氛围（冬日雪原、暖阳晨笺、暮霞信笺、静谧星夜），
+ * 仅使用纯色扁平矢量图形与轻量飘雪/纸飞机，保证 html2canvas 存图一致且不吃渲染。
  * 取舍见 docs/year-review.md「整页雪景」。
  */
 import React, { useEffect, useRef, useState } from 'react';
 import type { YearReviewPageId } from '../../utils/yearReview/copy';
 
-export function Pine({ x, y, size, leaf = '#557666', trunk = '#79674f' }: { x: number; y: number; size: number; leaf?: string; trunk?: string }) {
+export type YearReviewTheme = 'day' | 'dawn' | 'dusk' | 'night';
+
+export function Pine({ x, y, size, leaf = '#557666', trunk = '#79674f', snow = '#fffdf4' }: { x: number; y: number; size: number; leaf?: string; trunk?: string; snow?: string }) {
     return <g transform={`translate(${x} ${y}) scale(${size})`}>
         <path d="M-2 0V-23H2V0Z" fill={trunk} />
         <path d="M0-76L-14-48L-8-49L-20-30L-12-31L-25-9Q0-4 25-9L12-31L20-30L8-49L14-48Z" fill={leaf} />
-        <path d="M0-76L-14-48L-6-50L0-55L8-50L14-48ZM-12-43L-20-30L-10-32L-3-37L-14-35ZM13-25L24-9L14-12L5-18L17-15Z" fill="#fffdf4" />
+        <path d="M0-76L-14-48L-6-50L0-55L8-50L14-48ZM-12-43L-20-30L-10-32L-3-37L-14-35ZM13-25L24-9L14-12L5-18L17-15Z" fill={snow} />
     </g>;
 }
 
@@ -22,26 +25,40 @@ export function Cottage({ wall = '#c37a55' }: { wall?: string }) {
     </>;
 }
 
-// 每章的天色，和有人出镜时两人的动作。
+// 每章的视觉主题，以及有人出镜时两人的主题动作。相邻章节成组过渡，动作跟着该页主题走。
 export const chapters = {
-    firstDay: ['dawn', 'hello'], total: ['day', 'chat'], topChar: ['dusk', 'nod'],
-    withChar: ['dusk', 'lean'], firstTalk: ['dawn', 'hello'], bestMonth: ['day', 'chat'],
+    cover: ['day', 'lean'],
+    firstDay: ['dawn', 'hello'], total: ['dawn', 'chat'],
+    topChar: ['dusk', 'cheer'], withChar: ['dusk', 'lean'], firstTalk: ['dusk', 'hello'], bestMonth: ['dusk', 'cheer'],
     hours: ['night', 'sleep'], lights: ['night', 'stars'],
-    phrases: ['dawn', 'chat'], habits: ['day', 'dance'], apart: ['dusk', 'lean'], notes: ['dusk', 'letter'], once: ['dawn', 'nod'], meet: ['day', 'hello'], memory: ['night', 'stars'],
-    neural: ['night', 'stars'], recalled: ['dusk', 'lean'], story: ['dawn', 'chat'], wishes: ['day', 'dance'],
-    life: ['dawn', 'dance'], achievements: ['night', 'dance'], everyone: ['day', 'dance'], keywords: ['dusk', 'chat'],
-    letter: ['dusk', 'letter'], cover: ['day', 'lean'], summary: ['day', 'pose'],
-} as const satisfies Record<YearReviewPageId, readonly [string, string]>;
+    phrases: ['dawn', 'chat'], habits: ['dawn', 'dance'],
+    apart: ['dusk', 'wait'], notes: ['dusk', 'letter'],
+    meet: ['day', 'hello'],
+    memory: ['night', 'stars'], neural: ['night', 'stars'], recalled: ['night', 'think'],
+    story: ['dawn', 'think'], once: ['dawn', 'wish'],
+    wishes: ['dusk', 'wish'],
+    life: ['day', 'dance'], achievements: ['night', 'cheer'], everyone: ['day', 'dance'],
+    keywords: ['dusk', 'wish'], letter: ['dusk', 'letter'],
+    summary: ['day', 'pose'],
+} as const satisfies Record<YearReviewPageId, readonly [YearReviewTheme, string]>;
 
-// 铺满整页后文字直接压在景上，所以天色都偏浅，夜晚也保持浅底深字。
-export const PALETTES = {
-    dawn: { sky: '#faeadb', far: '#ecd3bd', near: '#d8b29b', snow: '#f8f0e6', front: '#fffcf6', sun: '#fffbd4', leaf: '#6f8069', trunk: '#86694f', wall: '#bf7352', line: '#9c6f57', fold: '#e3c1aa' },
-    day: { sky: '#dbece9', far: '#b9d5ca', near: '#94b8aa', snow: '#f3f5ee', front: '#fffef8', sun: '#fff2bd', leaf: '#557666', trunk: '#79674f', wall: '#c37a55', line: '#557a6d', fold: '#a5c4b7' },
-    dusk: { sky: '#f5e2df', far: '#dfc4c7', near: '#c3a5b0', snow: '#f6edee', front: '#fffbfa', sun: '#fff3d0', leaf: '#75798a', trunk: '#75636a', wall: '#b5705f', line: '#8b6878', fold: '#dabcc6' },
-    night: { sky: '#cfd9e9', far: '#b7c4db', near: '#9badc9', snow: '#edf0f6', front: '#fbfcff', sun: '#fff4cf', leaf: '#5b7390', trunk: '#6b6677', wall: '#a9776a', line: '#56698c', fold: '#a3b3d0' },
+export const pageTheme = (page: YearReviewPageId): YearReviewTheme => chapters[page][0];
+
+export const PALETTES: Record<YearReviewTheme, {
+    sky: string; far: string; near: string; snow: string; front: string; sun: string;
+    leaf: string; trunk: string; wall: string; line: string; fold: string; plane: string;
+}> = {
+    // 冬日雪原（经典原味）
+    day: { sky: '#dbece9', far: '#b9d5ca', near: '#94b8aa', snow: '#f3f5ee', front: '#fffef8', sun: '#fff2bd', leaf: '#557666', trunk: '#79674f', wall: '#c37a55', line: '#557a6d', fold: '#a5c4b7', plane: '#fffef7' },
+    // 暖阳晨笺（浅暖杏底）
+    dawn: { sky: '#faeadb', far: '#ecd3bd', near: '#d8b29b', snow: '#f8f0e6', front: '#fffcf6', sun: '#fffbd4', leaf: '#6f8069', trunk: '#86694f', wall: '#bf7352', line: '#9c6f57', fold: '#e3c1aa', plane: '#fffef7' },
+    // 暮霞信笺（浅柔粉底）
+    dusk: { sky: '#f5e2df', far: '#dfc4c7', near: '#c3a5b0', snow: '#f6edee', front: '#fffbfa', sun: '#fff3d0', leaf: '#75798a', trunk: '#75636a', wall: '#b5705f', line: '#8b6878', fold: '#dabcc6', plane: '#fffef7' },
+    // 静谧浅夜（浅蓝星夜底，保持深字高对比）
+    night: { sky: '#cfd9e9', far: '#b7c4db', near: '#9badc9', snow: '#edf0f6', front: '#fbfcff', sun: '#fff4cf', leaf: '#5b7390', trunk: '#6b6677', wall: '#a9776a', line: '#56698c', fold: '#a3b3d0', plane: '#fffef7' },
 };
 
-export const snowSky = (page: YearReviewPageId) => PALETTES[chapters[page][0]].sky;
+export const snowSky = (page: YearReviewPageId) => PALETTES[pageTheme(page)].sky;
 
 interface Route { d: string; seconds: number; from: number; to?: number; /** 往左飞，机身上下翻过来才不会倒着 */ left?: boolean; /** 按页面底边对齐，沿着雪地飞 */ low?: boolean }
 
@@ -64,11 +81,11 @@ const LOW_ROUTES: Route[] = [
 ];
 
 /** 机头朝右上的纸飞机：远侧机翼、折面、近侧机翼。年度海报也用这一架。 */
-export function PaperPlane({ line, fold }: { line: string; fold: string }) {
+export function PaperPlane({ line, fold, body = '#fffef7' }: { line: string; fold: string; body?: string }) {
     return <g stroke={line} strokeWidth="1.6" strokeLinejoin="round">
-        <path d="M-38-10L34-30L-17-1Z" fill="#fffef7" />
+        <path d="M-38-10L34-30L-17-1Z" fill={body} />
         <path d="M-17-1L34-30L-10 2L-18 13Z" fill={fold} />
-        <path d="M-10 2L34-30L8 12Z" fill="#fffef7" />
+        <path d="M-10 2L34-30L8 12Z" fill={body} />
     </g>;
 }
 
@@ -77,7 +94,7 @@ const WAIT_SECONDS = 2.5;
 const MAX_SCALE = 1.15;
 
 /** 一架接一架地飞，每架随机换一条航线，起飞时按当时的屏幕尺寸摆好。 */
-function Flights({ routes, line, fold }: { routes: Route[]; line: string; fold: string }) {
+function Flights({ routes, line, fold, body }: { routes: Route[]; line: string; fold: string; body: string }) {
     const host = useRef<HTMLDivElement>(null);
     const [size, setSize] = useState<[number, number]>();
     const [flight, setFlight] = useState(() => ({ count: 0, at: Math.floor(Math.random() * routes.length) }));
@@ -91,11 +108,11 @@ function Flights({ routes, line, fold }: { routes: Route[]; line: string; fold: 
         return () => clearTimeout(timer);
     }, [flight, routes, route]);
     return <div ref={host} className="yr-flight">
-        {size && <Flight key={flight.count} route={route} width={size[0]} height={size[1]} line={line} fold={fold} />}
+        {size && <Flight key={flight.count} route={route} width={size[0]} height={size[1]} line={line} fold={fold} body={body} />}
     </div>;
 }
 
-function Flight({ route: { d, seconds, from, to = from, left, low }, width, height, line, fold }: { route: Route; width: number; height: number; line: string; fold: string }) {
+function Flight({ route: { d, seconds, from, to = from, left, low }, width, height, line, fold, body }: { route: Route; width: number; height: number; line: string; fold: string; body: string }) {
     const scale = Math.min(width / 390, MAX_SCALE);
     const path = d.replace(/(-?[\d.]+) (-?[\d.]+)/g, (_, x, y) =>
         `${x * width / 390} ${low ? height - (844 - y) * scale : y * scale}`);
@@ -115,7 +132,7 @@ function Flight({ route: { d, seconds, from, to = from, left, low }, width, heig
                 <g>
                     <animateTransform attributeName="transform" type="scale" values={`${from * scale};${to * scale}`} {...run} {...ease} />
                     {/* 转 29.6 度后机头正对前进方向 */}
-                    <g transform={`scale(1 ${left ? -1 : 1}) rotate(29.6)`}><PaperPlane line={line} fold={fold} /></g>
+                    <g transform={`scale(1 ${left ? -1 : 1}) rotate(29.6)`}><PaperPlane line={line} fold={fold} body={body} /></g>
                 </g>
             </g>
         </g>
@@ -128,53 +145,109 @@ const SNOW = ([[22, 1.2, 23, .75], [13, 2, 16, .9], [6, 3, 11, .95]] as const).m
     ({ id: `yr-flakes-${layer}`, seconds, opacity, flakes: Array.from({ length: count }, (_, i) =>
         <circle key={i} cx={(i * 149 + layer * 83 + i * i * 7) % 382 + 4} cy={(i * 97 + layer * 131 + i * i * 13) % 414 + 4} r={r * (.75 + i % 3 * .25)} />) }));
 
+const STAR_PATH = 'M0-8L2-2L7 0L2 2L0 8L-2 2L-7 0L-2-2Z';
+
 /**
  * full：这一页字多，景物往下沉一些，飞机只走边上和底下。yr-parked 是减弱动态效果和存图时停着的那架。
  * 存图时由分享面板把这一层搬进截图范围，换成静止的样子，见 YearReviewShareSheet 的 capturePage。
  */
 export default function YearSnowBackdrop({ page, full }: { page: YearReviewPageId; full: boolean }) {
-    const c = PALETTES[chapters[page][0]];
-    const night = chapters[page][0] === 'night';
+    const theme = pageTheme(page);
+    const c = PALETTES[theme];
+    const night = theme === 'night';
     const pine = { leaf: c.leaf, trunk: c.trunk };
     const ground = '0 560 390 284';
     // 定位都放在外层 div 上：html2canvas 会把算好的定位写进导出的 SVG，直接定位的 SVG 会在图里偏出画面。
-    // 宽屏上只有山和雪地横向拉开，树、小屋、日月保持比例，贴着两边。
-    return <div className="yr-backdrop" aria-hidden="true">
+    // 宽屏上只有山/云和雪地横向拉开，树、小屋、日月保持比例，贴着两边。
+    return <div className="yr-backdrop" data-theme={theme} aria-hidden="true">
         <div className="yr-sky">
             <svg viewBox="0 0 390 300" preserveAspectRatio="xMaxYMin meet">
-                <g style={{ opacity: night ? 1 : 0 }}>
-                    <path d="M338 101A21 21 0 1 0 359 124A17.5 17.5 0 1 1 338 101Z" fill={c.sun} />
-                    {[[44, 132, .8], [150, 112, .6], [212, 128, .8], [372, 250, .6], [16, 236, .5]].map(([x, y, size]) =>
-                        <path key={x} transform={`translate(${x} ${y}) scale(${size})`} d="M0-8L2-2L7 0L2 2L0 8L-2 2L-7 0L-2-2Z" fill="#fffdf2" />)}
-                </g>
-                {!full && <g className="yr-parked" transform="translate(292 190)"><PaperPlane line={c.line} fold={c.fold} /></g>}
+                {night && <g>
+                    <path d="M338 89A21 21 0 1 0 359 112A17.5 17.5 0 1 1 338 89Z" fill={c.sun} />
+                    {[[44, 118, .9], [142, 92, .65], [218, 124, .85], [370, 232, .65], [26, 224, .55], [278, 72, .5]].map(([x, y, size]) =>
+                        <path key={`${x}-${y}`} transform={`translate(${x} ${y}) scale(${size})`} d={STAR_PATH} fill="#fffdf2" />)}
+                </g>}
+                {theme === 'dawn' && <g>
+                    <circle cx="322" cy="96" r="56" fill="#fff4c7" opacity=".45" />
+                    <circle cx="322" cy="96" r="32" fill="#fff8dc" opacity=".88" />
+                    {[[58, 108, .7], [176, 86, .55], [264, 152, .6]].map(([x, y, size]) =>
+                        <path key={`${x}-${y}`} transform={`translate(${x} ${y}) scale(${size})`} d={STAR_PATH} fill="#fffdf6" opacity=".85" />)}
+                </g>}
+                {theme === 'dusk' && <g>
+                    <circle cx="326" cy="98" r="44" fill="#fff2d6" opacity=".45" />
+                    <path d="M334 80A16 16 0 1 0 350 98A13.5 13.5 0 1 1 334 80Z" fill="#fff7dd" opacity=".9" />
+                    {[[46, 116, .65], [156, 94, .5], [242, 134, .6], [358, 186, .5]].map(([x, y, size]) =>
+                        <path key={`${x}-${y}`} transform={`translate(${x} ${y}) scale(${size})`} d={STAR_PATH} fill="#fffbf2" opacity=".8" />)}
+                </g>}
+                {!full && <g className="yr-parked" transform="translate(292 190)"><PaperPlane line={c.line} fold={c.fold} body={c.plane} /></g>}
             </svg>
         </div>
         <div className="yr-ground" style={{ transform: full ? 'translateY(21.8%)' : 'none' }}>
-            <svg viewBox={ground} preserveAspectRatio="xMaxYMax meet">
-                <circle cx="318" cy="610" r="30" fill={c.sun} style={{ opacity: night ? 0 : 1 }} />
-            </svg>
-            <svg viewBox={ground} preserveAspectRatio="none">
-                <path fill={c.far} d="M0 640Q60 590 130 632T265 628T390 604V844H0Z" />
-                <path fill={c.near} d="M0 668Q80 698 160 672T300 670T390 648V844H0Z" />
-                <path fill={c.snow} d="M0 728Q90 692 190 720T390 702V844H0Z" />
-                <path fill={c.front} d="M0 782Q100 750 210 776T390 760V844H0Z" />
-            </svg>
-            <svg viewBox={ground} preserveAspectRatio="xMinYMax meet">
-                <Pine x={36} y={762} size={1.55} {...pine} /><Pine x={84} y={745} size={.95} {...pine} />
-            </svg>
-            <svg viewBox={ground} preserveAspectRatio="xMaxYMax meet">
-                <Pine x={360} y={752} size={1.3} {...pine} /><Pine x={326} y={736} size={.75} {...pine} />
-                <g transform="translate(-92 594) scale(1.25)"><Cottage wall={c.wall} /></g>
-                {full && <g className="yr-parked" transform="translate(196 690) scale(.7)"><PaperPlane line={c.line} fold={c.fold} /></g>}
-            </svg>
+            {theme === 'day' && <>
+                <svg viewBox={ground} preserveAspectRatio="xMaxYMax meet">
+                    <circle cx="318" cy="610" r="30" fill={c.sun} />
+                </svg>
+                <svg viewBox={ground} preserveAspectRatio="none">
+                    <path fill={c.far} d="M0 640Q60 590 130 632T265 628T390 604V844H0Z" />
+                    <path fill={c.near} d="M0 668Q80 698 160 672T300 670T390 648V844H0Z" />
+                    <path fill={c.snow} d="M0 728Q90 692 190 720T390 702V844H0Z" />
+                    <path fill={c.front} d="M0 782Q100 750 210 776T390 760V844H0Z" />
+                </svg>
+                <svg viewBox={ground} preserveAspectRatio="xMinYMax meet">
+                    <Pine x={36} y={762} size={1.55} {...pine} /><Pine x={84} y={745} size={.95} {...pine} />
+                </svg>
+                <svg viewBox={ground} preserveAspectRatio="xMaxYMax meet">
+                    <Pine x={360} y={752} size={1.3} {...pine} /><Pine x={326} y={736} size={.75} {...pine} />
+                    <g transform="translate(-92 594) scale(1.25)"><Cottage wall={c.wall} /></g>
+                    {full && <g className="yr-parked" transform="translate(196 690) scale(.7)"><PaperPlane line={c.line} fold={c.fold} body={c.plane} /></g>}
+                </svg>
+            </>}
+            {theme === 'dawn' && <>
+                <svg viewBox={ground} preserveAspectRatio="none">
+                    <path fill="#fff8ec" opacity=".7" d="M-10 688Q45 646 108 666Q165 636 228 662Q300 644 398 672V844H-10Z" />
+                    <path fill={c.far} d="M0 688Q95 648 196 676T390 664V844H0Z" />
+                    <path fill={c.near} d="M0 724Q110 694 220 718T390 706V844H0Z" />
+                    <path fill={c.snow} d="M0 758Q95 734 205 754T390 742V844H0Z" />
+                    <path fill={c.front} d="M0 794Q115 774 235 790T390 782V844H0Z" />
+                </svg>
+                <svg viewBox={ground} preserveAspectRatio="xMaxYMax meet">
+                    {full && <g className="yr-parked" transform="translate(196 698) scale(.7)"><PaperPlane line={c.line} fold={c.fold} body={c.plane} /></g>}
+                </svg>
+            </>}
+            {theme === 'dusk' && <>
+                <svg viewBox={ground} preserveAspectRatio="none">
+                    <path fill="#fff5f7" opacity=".72" d="M-10 676Q58 632 132 658Q198 624 276 654Q340 638 400 664V844H-10Z" />
+                    <path fill={c.far} d="M0 684Q90 656 184 680T390 664V844H0Z" />
+                    <path fill={c.near} d="M0 722Q100 698 214 720T390 704V844H0Z" />
+                    <path fill={c.snow} d="M0 758Q110 738 228 754T390 744V844H0Z" />
+                    <path fill={c.front} d="M0 796Q100 778 212 792T390 784V844H0Z" />
+                </svg>
+                <svg viewBox={ground} preserveAspectRatio="xMaxYMax meet">
+                    {full && <g className="yr-parked" transform="translate(196 698) scale(.7)"><PaperPlane line={c.line} fold={c.fold} body={c.plane} /></g>}
+                </svg>
+            </>}
+            {night && <>
+                <svg viewBox={ground} preserveAspectRatio="none">
+                    <path fill={c.far} d="M0 648Q70 598 148 638T282 630T390 612V844H0Z" />
+                    <path fill={c.near} d="M0 684Q85 708 175 680T312 686T390 662V844H0Z" />
+                    <path fill={c.snow} d="M0 742Q95 712 205 734T390 720V844H0Z" />
+                    <path fill={c.front} d="M0 792Q105 768 215 786T390 776V844H0Z" />
+                </svg>
+                <svg viewBox={ground} preserveAspectRatio="xMinYMax meet">
+                    <Pine x={36} y={768} size={1.35} {...pine} />
+                </svg>
+                <svg viewBox={ground} preserveAspectRatio="xMaxYMax meet">
+                    <Pine x={356} y={760} size={1.2} {...pine} />
+                    {full && <g className="yr-parked" transform="translate(196 694) scale(.7)"><PaperPlane line={c.line} fold={c.fold} body={c.plane} /></g>}
+                </svg>
+            </>}
         </div>
-        {SNOW.map(({ id, seconds, opacity, flakes }) => <div key={id} className="yr-flakes" style={{ animationDuration: `${seconds}s` }}>
+        {(theme === 'day' || night) && SNOW.map(({ id, seconds, opacity, flakes }) => <div key={id} className="yr-flakes" style={{ animationDuration: `${seconds}s` }}>
             <svg width="100%" height="100%">
                 <pattern id={id} width="390" height="422" patternUnits="userSpaceOnUse" fill="#fff" fillOpacity={opacity}>{flakes}</pattern>
                 <rect width="100%" height="100%" fill={`url(#${id})`} />
             </svg>
         </div>)}
-        <Flights key={`${page}${full}`} routes={full ? LOW_ROUTES : night ? NIGHT_ROUTES : DAY_ROUTES} line={c.line} fold={c.fold} />
+        <Flights key={`${page}${full}`} routes={full ? LOW_ROUTES : night ? NIGHT_ROUTES : DAY_ROUTES} line={c.line} fold={c.fold} body={c.plane} />
     </div>;
 }

@@ -118,3 +118,42 @@ it('章节动作与两份桌宠工程分开传递，切换页面时释放上一�
     }
     expect(release).toHaveBeenCalledTimes(4);
 });
+
+it('点顶部小人从头重播刚才的动作，不重建桌宠播放器，拖拽不误触', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    ensemble.mockClear().mockResolvedValue(release);
+    const host = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(host);
+    const figure = (id: string) => ({ id, name: id, project: { id }, look: { label: '桌宠', src: '/pet.png' } });
+    const photo = { user: figure('user'), char: figure('char-b') };
+    try {
+        await act(async () => { root.render(React.createElement(YearPhotoScene, { photo, page: 'cover', open: true })); });
+        const scene = host.querySelector<HTMLElement>('.yr-scene')!;
+        expect(scene.hasAttribute('data-no-turn')).toBe(true);
+        const petHost = ensemble.mock.calls[0][0] as HTMLElement;
+        const tap = (clientX: number) => act(() => {
+            scene.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX, clientY: 60 }));
+        });
+        tap(80);
+        expect(scene.dataset.pokeLeft).toBe('a');
+        expect(scene.dataset.pokeRight).toBe('a');
+        expect(petHost.dataset.poke).toBe('replay:1');
+        // 再点一次：翻转并递增值重播，不重跑 mountPetEnsemble
+        tap(220);
+        expect(scene.dataset.pokeLeft).toBe('b');
+        expect(scene.dataset.pokeRight).toBe('b');
+        expect(petHost.dataset.poke).toBe('replay:2');
+        expect(ensemble).toHaveBeenCalledTimes(1);
+        // 滑动超过 10px 不触发重播
+        act(() => {
+            scene.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 220, clientY: 60 }));
+            scene.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 120, clientY: 60 }));
+        });
+        expect(petHost.dataset.poke).toBe('replay:2');
+    } finally {
+        act(() => root.unmount());
+        host.remove();
+        vi.unstubAllGlobals();
+    }
+});

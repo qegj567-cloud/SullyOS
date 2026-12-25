@@ -115,15 +115,15 @@ function HourChart({ distribution, peak }: { distribution: number[]; peak: numbe
     </div>;
 }
 
-/** 你和 TA 各说了多少字：两根柱子按字数定高低，有小人时各坐一根。 */
+/** 你和 TA 各说了多少字：两根柱子按字数定高低，有小人时各趴一根。 */
 function CharsChart({ page, withChar, photo }: { page: YearReviewPageText; withChar: YearReviewWithChar; photo: YearPhoto | null }) {
     const values = [withChar.userChars, withChar.charChars];
     const max = Math.max(...values, 1);
-    return <div className="flex items-end justify-center gap-9" style={{ paddingTop: photo ? ROOM.sit : 0 }}>
+    return <div className="flex items-end justify-center gap-9" style={{ paddingTop: photo ? ROOM.lieBubble : 0 }}>
         {page.items.map((item, i) => <div key={i} className="flex w-28 flex-col items-center gap-0.5">
             <div className="relative w-full" style={{ height: 44 + 106 * values[i] / max }}>
                 <div className="yr-rise absolute inset-0 rounded-t-[14px]" style={{ background: i ? '#8b6878' : '#dfae9b', animationDelay: `${.2 + i * .2}s` }} />
-                {photo && <Perch figure={i ? photo.char : photo.user} pose="sit" x="50%" dir={i ? -1 : 1} delay={.8 + i * .2} />}
+                {photo && <Perch figure={i ? photo.char : photo.user} pose="lieBubble" x="50%" dir={i ? -1 : 1} delay={.8 + i * .2} />}
             </div>
             <span className="mt-2 max-w-full truncate text-xs text-slate-500">{item.label}</span>
             <span className="whitespace-nowrap text-xl font-bold text-slate-800">{item.value}</span>
@@ -351,9 +351,8 @@ export default function YearReviewPageView({ page, numbers, char, topCharAvatar,
                     <Title>{page.title}</Title>
                     {first && <Block block={first} bigSize="min(72px, 18cqw)" />}
                 </div>
-                <Ledge photo={perched} spots={[{ slot: 'user', pose: 'sit', x: '22%' }, { slot: 'char', pose: 'sit', x: '78%', dir: -1 }]}>
-                    {/* 上面留 30 像素给垂下来的脚 */}
-                    <div className="yr-night px-2 pb-2" style={{ paddingTop: perched ? 30 : 8 }}><div className="mx-auto max-w-[460px]"><YearLights year={numbers.year} lights={numbers.lights ?? ''} /></div></div>
+                <Ledge photo={perched} spots={[{ slot: 'user', pose: 'lieBubble', x: '36%' }, { slot: 'char', pose: 'lieBubble', x: '64%', dir: -1 }]}>
+                    <div className="yr-night px-2 py-2"><div className="mx-auto max-w-[460px]"><YearLights year={numbers.year} lights={numbers.lights ?? ''} /></div></div>
                 </Ledge>
             </>;
 
@@ -566,11 +565,11 @@ export default function YearReviewPageView({ page, numbers, char, topCharAvatar,
             const [speech] = page.speech;
             return <>
                 <Title>{page.title}</Title>
-                {speech && <Ledge photo={perched} spots={[{ slot: 'user', pose: 'lieBubble', x: '25%' }, { slot: 'char', pose: 'sit', x: '78%', dir: -1 }]}>
+                {speech && <Ledge photo={perched} spots={[{ slot: 'user', pose: 'lieBubble', x: '36%' }, { slot: 'char', pose: 'lieBubble', x: '64%', dir: -1 }]}>
                     {/* 信没拆也先占好位置，拆开时标题和小人不会跳 */}
                     <div className="relative" style={{ minHeight: letter === 'open' ? undefined : 'calc(100cqw * 214 / 342)' }}>
                         {letter !== 'open' && <div className="absolute inset-x-0 top-0"><Envelope opening={letter === 'opening'} onOpen={onOpenLetter} /></div>}
-                        <div className={`${letter === 'open' ? 'yr-letter' : 'invisible'} flex flex-col gap-4 rounded-[28px] px-[22px] py-6 ${CARD}`} style={perched?.char && { paddingTop: 34 }}>
+                        <div className={`${letter === 'open' ? 'yr-letter' : 'invisible'} flex flex-col gap-4 rounded-[28px] px-[22px] py-6 ${CARD}`}>
                             {speech.text.split(/\n+/).map((paragraph, i) => <p key={i} className={`${letter === 'open' ? 'yr-step' : ''} m-0 break-words text-base leading-[1.9] text-slate-700`} style={{ animationDelay: `${.35 + i * .35}s` }}>{paragraph}</p>)}
                             <div className="mt-1 flex items-center justify-end gap-2.5">
                                 <span className="min-w-0 truncate text-[15px] font-bold text-slate-800">{speech.speaker}</span>

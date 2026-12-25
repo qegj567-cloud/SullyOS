@@ -15,21 +15,27 @@ export function FigureImage({ figure, lazy }: { figure: PhotoFigure; lazy?: bool
         className="h-auto max-h-full w-auto max-w-full" onError={() => setFailed(src)} />;
 }
 
+type PokePhase = 'a' | 'b';
+
 // 底下保留已解码的静态图，减少动态、加载失败和导出时都能直接显示。
-export function LivePet({ project, partner, gesture, motion, dir }: {
+export const LivePet = React.memo(function LivePet({ project, partner, gesture, motion, dir, poke }: {
     project: Project;
     partner?: Project;
     gesture?: string;
     /** 一个人时循环做的动作，默认站着 */
     motion?: string;
     dir?: number;
+    /** 戳小人信号，只写入已有容器的 dataset 供帧循环顺带读取，不触发重挂载 */
+    poke?: string;
 }) {
     const host = useRef<HTMLSpanElement>(null);
+    const targetRef = useRef<HTMLSpanElement | null>(null);
     useEffect(() => {
         const root = host.current;
         // 按板块保存时一页页翻得很快，图里用的又是底下的静态图，不必载入动作
         if (!root || root.closest('.yr-exporting') || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
         const target = document.createElement('span');
+        targetRef.current = target;
         if (gesture) target.dataset.gesture = gesture;
         if (motion) target.dataset.motionLoop = '';
         root.append(target);
@@ -51,12 +57,16 @@ export function LivePet({ project, partner, gesture, motion, dir }: {
         return () => {
             active = false;
             delete root.dataset.ready;
+            if (targetRef.current === target) targetRef.current = null;
             dispose?.();
             target.remove();
         };
     }, [project, partner, gesture, motion, dir]);
+    useEffect(() => {
+        if (poke && targetRef.current) targetRef.current.dataset.poke = poke;
+    }, [poke]);
     return <span ref={host} className={partner ? "yr-pair" : "yr-live"} data-html2canvas-ignore="true" aria-hidden="true" />;
-}
+});
 
 function Heart() {
     return <g transform="translate(180 21) scale(.85)">
@@ -90,7 +100,7 @@ function Winter({ pair }: { pair: boolean }) {
     </svg>;
 }
 
-// 报告里小人直接站在整页雪景上：脚下一小堆雪，加上这一章的小道具。viewBox 与 .yr-scene 的长宽比一致。
+// 报告里小人直接站在整页景上：脚下一小堆雪，加上跟着这一章主题走的轻小道具。viewBox 与 .yr-scene 的长宽比一致。
 function Mound({ page, pair, compact }: { page: YearReviewPageId; pair: boolean; compact?: boolean }) {
     const [time, action] = chapters[page];
     const ink = PALETTES[time].line;
@@ -102,13 +112,40 @@ function Mound({ page, pair, compact }: { page: YearReviewPageId; pair: boolean;
             <path d="M84 103C108 92 140 87 180 87S252 92 276 103Q180 114 84 103Z" fill="#fffef8" />
             {action === 'letter' ? <g transform="translate(100 35) rotate(-12)" stroke="#b67d70" strokeWidth="1.4">
                 <rect width="23" height="15" rx="2" fill="#fffbef"/><path d="M1 1l10.5 8L22 1" fill="none"/>
-            </g> : action === 'chat' ? <g transform="translate(98 25)" fill="#fffefa">
+            </g> : action === 'chat' ? <g transform="translate(96 24)" fill="#fffefa">
                 <rect width="30" height="18" rx="9"/><path d="M19 16l7 5-2-7Z"/>
                 {[8,15,22].map(cx=><circle key={cx} cx={cx} cy="9" r="1.7" fill={ink}/>)}
             </g> : action === 'dance' ? <>
                 <path d="M105 39V22l15-4v16M105 26l15-4" fill="none" stroke={ink} strokeWidth="3" strokeLinecap="round"/>
                 <g fill={ink}><ellipse cx="101" cy="39" rx="5" ry="3.6"/><ellipse cx="116" cy="34" rx="5" ry="3.6"/></g>
-            </> : null}
+            </> : action === 'cheer' ? <g fill="#e6b34e">
+                <path transform="translate(106 28)" d="M0-9L2.2-2.2L9 0L2.2 2.2L0 9L-2.2 2.2L-9 0L-2.2-2.2Z" />
+                <path transform="translate(254 24) scale(.75)" d="M0-9L2.2-2.2L9 0L2.2 2.2L0 9L-2.2 2.2L-9 0L-2.2-2.2Z" />
+                <circle cx="122" cy="18" r="2.2" fill={ink} opacity=".6" />
+                <circle cx="240" cy="36" r="2" fill="#dc797a" opacity=".75" />
+            </g> : action === 'sleep' ? <g fill={ink} fontFamily="system-ui, sans-serif" fontWeight="700">
+                <text x="102" y="36" fontSize="14" opacity=".85">Z</text>
+                <text x="115" y="25" fontSize="10" opacity=".6">z</text>
+            </g> : action === 'stars' ? <g fill="#f0c96a">
+                <path transform="translate(108 24) scale(.85)" d="M0-8L2-2L8 0L2 2L0 8L-2 2L-8 0L-2-2Z" />
+                <path transform="translate(252 22) scale(.65)" d="M0-8L2-2L8 0L2 2L0 8L-2 2L-8 0L-2-2Z" />
+                <circle cx="242" cy="34" r="1.8" fill="#fffdf4" />
+            </g> : action === 'wish' ? <g>
+                <path transform="translate(180 15)" d="M0-9L2.2-2.2L9 0L2.2 2.2L0 9L-2.2 2.2L-9 0L-2.2-2.2Z" fill="#e6b34e" />
+                <circle cx="164" cy="20" r="1.6" fill="#fffdf4" />
+                <circle cx="196" cy="20" r="1.6" fill="#fffdf4" />
+            </g> : action === 'think' ? <g fill="#fffefa" stroke={ink} strokeWidth="1.4">
+                <circle cx="116" cy="40" r="2.3" stroke="none" fill={ink} opacity=".5" />
+                <circle cx="112" cy="33" r="3.4" stroke="none" fill={ink} opacity=".65" />
+                <path d="M97 24a6 6 0 0 1 4-10.5 7 7 0 0 1 13-1 5.5 5.5 0 0 1 4 9.5H97Z" />
+            </g> : action === 'wait' ? <g fill="#fffefa">
+                <rect x="234" y="24" width="28" height="16" rx="8" />
+                <circle cx="243" cy="32" r="1.6" fill={ink} opacity=".7" />
+                <circle cx="248" cy="32" r="1.6" fill={ink} opacity=".7" />
+                <circle cx="253" cy="32" r="1.6" fill={ink} opacity=".7" />
+            </g> : action === 'hello' ? <g stroke={ink} strokeWidth="1.8" strokeLinecap="round" opacity=".75">
+                <path d="M102 25l-6-4M106 20l-2-6M258 25l6-4M254 20l2-6" />
+            </g> : null}
         </>}
     </svg>;
 }
@@ -125,14 +162,45 @@ export default function YearPhotoScene({ photo, page = 'cover', compact, open = 
     const members = photoMembers(photo);
     const pair = members.length === 2;
     const left = photo.user?.project, right = photo.char?.project;
-    return <div className="yr-scene" data-compact={compact || undefined} data-open={open || undefined} data-pair={pair || undefined} role="img" aria-label={members.length ? '年度合影，' + members.map(m => m.figure.name).join('、') : '冬日雪景'}>
+    const [poke, setPoke] = useState<{
+        left?: PokePhase;
+        right?: PokePhase;
+        signal?: string;
+    }>({});
+    const down = useRef<{ x: number; y: number } | null>(null);
+    const seq = useRef(0);
+    useEffect(() => {
+        setPoke({});
+    }, [page]);
+    const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+        down.current = { x: event.clientX, y: event.clientY };
+    };
+    const onClick = (event: React.MouseEvent<HTMLDivElement>) => {
+        const start = down.current;
+        down.current = null;
+        // 横向滑翻页或上下滑动时不触发重播
+        if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) return;
+        const nextId = ++seq.current;
+        const flip = (phase?: PokePhase): PokePhase => (phase === 'a' ? 'b' : 'a');
+        setPoke(prev => ({
+            left: flip(prev.left),
+            right: pair ? flip(prev.right) : prev.right,
+            signal: `replay:${nextId}`,
+        }));
+    };
+    return <div className="yr-scene" data-compact={compact || undefined} data-open={open || undefined} data-pair={pair || undefined}
+        data-no-turn={members.length ? '' : undefined}
+        data-poke-left={poke.left} data-poke-right={poke.right}
+        onPointerDown={members.length ? onPointerDown : undefined}
+        onClick={members.length ? onClick : undefined}
+        role="img" aria-label={members.length ? '年度合影，' + members.map(m => m.figure.name).join('、') : '冬日雪景'}>
         {!poster && (open ? <Mound page={page} pair={pair} compact={compact} /> : <Winter pair={pair} />)}
         {!open && <div className="yr-snow" aria-hidden="true" />}
-        {left && right && <LivePet project={left} partner={right} gesture={chapters[page][1]} />}
+        {left && right && <LivePet project={left} partner={right} gesture={chapters[page][1]} poke={poke.signal} />}
         <div className="yr-cast">{members.map(({ slot, figure }) =>
             <div key={slot + figure.id + figure.look.label} className="yr-figure"
                 data-body={(figure.project?.figure as { body?: string } | undefined)?.body}>
-                {!(left && right) && figure.project && <LivePet project={figure.project} />}
+                {!(left && right) && figure.project && <LivePet project={figure.project} poke={poke.signal} />}
                 <FigureImage figure={figure} />
             </div>)}</div>
     </div>;

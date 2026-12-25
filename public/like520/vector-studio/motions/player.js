@@ -173,7 +173,7 @@ function prepareLift(model,rigs,stopPeek){
 export function singlePlayer(host,model,legacy){
   const rigs=new Map();
   let stop=()=>{},active=null,talking=false,previousLayers=[],lastPose=null;
-  let dockPose,endExit;
+  let dockPose,endExit,lastPoke=host.dataset.poke||'',phaseOffset=0;
   function cancelExit(){endExit?.();endExit=undefined;}
   function play(name,dir=1,onStride,onEnd,song){
     const swing=stop()||0;
@@ -258,27 +258,30 @@ export function singlePlayer(host,model,legacy){
         root.setAttribute('viewBox',[x-236,feet[1]-14,472,472].join(' '));
       }
       draw=(t,floating=false)=>{
+        const rawPoke=host.dataset.poke||'';
+        if(rawPoke && rawPoke!==lastPoke){lastPoke=rawPoke;phaseOffset=t;}
+        const playT=((t-phaseOffset)%p.duration+p.duration)%p.duration;
         if(floating && p.id==='idle'){
-          const frame={plant:true,...idleGlance(t),mouth:model.project.mouthStyle,restMouth:true};
+          const frame={plant:true,...idleGlance(playT),mouth:model.project.mouthStyle,restMouth:true};
           if(lastPose)rig.glance(frame);else rig.apply(frame);
           lastPose=frame;
           return;
         }
-        const frame=resolve(p===touch?touch.at(t,L,from):p.at(t,L,dir,edgeX),rig);
+        const frame=resolve(p===touch?touch.at(playT,L,from):p.at(playT,L,dir,edgeX),rig);
         if(floating && p.id==='lift')delete frame.root;
         if(dropping){
           // The standalone landing starts 58 drawing units in the air.
           // The pointer has already placed this pet. Carry its last swing
           // into a small rebound and keep the authored knee bend.
-          frame.root.y*=Math.min(1,t*1.5);
-          if(swing && t<.2){
-            frame.root.rot=swing*(1-t/.2)**2;
+          frame.root.y*=Math.min(1,playT*1.5);
+          if(swing && playT<.2){
+            frame.root.rot=swing*(1-playT/.2)**2;
             frame.root.pivot='crown';
           }
         }
         if(p===touch || p.id==='idle')lastPose=frame;
         if(bottom){
-          const u=Math.min(1,t/2.55);
+          const u=Math.min(1,playT/2.55);
           const ease=Math.min(1,u*4,(1-u)*4);
           frame.y+=(frame.edge-L.head[1]-110)*(1-ease*ease*(3-2*ease));
         }
@@ -405,7 +408,11 @@ function yearPhotoPair(host,models){
   });
   const idle=single.get('idle');
   const ease=x=>{const u=Math.max(0,Math.min(1,x));return u*u*(3-2*u);};
-  const stop=timeline(t=>{
+  let lastPoke=host.dataset.poke||'',phaseOffset=0;
+  const stop=timeline(rawT=>{
+    const rawPoke=host.dataset.poke||'';
+    if(rawPoke && rawPoke!==lastPoke){lastPoke=rawPoke;phaseOffset=rawT;}
+    const t=((rawT-phaseOffset)%idle.duration+idle.duration)%idle.duration;
     cast.forEach((rig,i)=>{
       const dir=i?-1:1, local=t-i*.43;
       const look=ease((local-.25)/.52)-ease((local-3.15)/.8);
@@ -421,48 +428,194 @@ function yearPhotoPair(host,models){
       pose.mouth=smile?'mouth_02':models[i].project.mouthStyle;
       // Keep gestures in the standing rig so hair, sleeves and feet follow the pose.
       const wave=Math.sin(local*Math.PI*2);
+      const outer=i?'armR':'armL',inner=i?'armL':'armR';
+      const u=((local%idle.duration)+idle.duration)%idle.duration/idle.duration;
       switch(host.dataset.gesture){
-        case 'hello':
-          pose.head+=dir*4*wave*look;
-          pose[i?'armR':'armL']=[13*lean,8*lean];
-          pose.headY-=6*lean;
+        case 'hello': {
+          // 明显挥手打招呼：高举外侧球球手左右摆动 + 开心笑眼
+          const hi=ease((u-.04)/.14)-ease((u-.72)/.2);
+          const sw=Math.sin(u*Math.PI*10)*hi;
+          pose.lean=-dir*4*hi+1.5*sw;
+          pose.head=-dir*7*hi+5*sw;
+          pose.headY=-6*hi;
+          pose.gaze=[0,-2*hi];
+          pose.pawLift=hi;
+          pose.raised=[outer];
+          pose[outer]=[54*hi,42*hi+26*sw];
+          pose[inner]=[-8*hi,-6*hi];
+          if(hi>.55){pose.eyes='happy';pose.mouth='mouth_02';pose.restMouth=false;}
           break;
+        }
         case 'chat': {
-          const talking=(t<1.5 || (t>2.6 && t<3.5))!==!!i;
-          pose.restMouth=!(talking && look>.5 && wave>-.25);
-          pose.mouth='mouth_05';
-          pose.headY+=(talking?2:6)*wave*look;
-          pose.eyes='open';
+          // 一唱一和聊天：轮流张嘴比划小手说话，另一只倾身点头倾听
+          const turnA=u<.46,mine=turnA?!i:!!i;
+          const active=mine?ease((u-(turnA?.03:.5))/.08)-ease((u-(turnA?.4:.88))/.08):0;
+          const bob=Math.sin(t*Math.PI*3.4);
+          if(mine){
+            pose.lean=dir*5*active;
+            pose.head=dir*(5*active+3*bob*active);
+            pose.headY=(2+4*Math.abs(bob))*active;
+            pose.gaze=[dir*7*active,-1*active];
+            pose.pawLift=active;
+            pose[inner]=[36*active+10*bob*active,22*active];
+            pose[outer]=[12*active,6*active];
+            pose.eyes=active>.6 && bob>.45?'happy':'open';
+            pose.mouth='mouth_05';
+            pose.restMouth=!(active>.35 && bob>-.2);
+          }else{
+            const nod=Math.max(0,Math.sin(t*Math.PI*1.8));
+            pose.lean=dir*3*look;
+            pose.head=dir*5*look;
+            pose.headY=8*nod*look;
+            pose.gaze=[dir*7*look,2*nod];
+            pose.eyes=nod>.7?'happy':'open';
+            pose.restMouth=true;
+          }
+          break;
+        }
+        case 'cheer': {
+          // 欢呼庆祝：双手高举 + 离地轻蹦两下 + 弯眼大笑
+          const beat1=Math.max(0,Math.sin(((u-.06)/.22)*Math.PI))*(u>.06&&u<.28?1:0);
+          const beat2=Math.max(0,Math.sin(((u-.36)/.22)*Math.PI))*(u>.36&&u<.58?1:0);
+          const air=beat1+beat2;
+          const up=ease((u-.02)/.1)-ease((u-.72)/.2);
+          pose.root={y:-22*air};
+          pose.lean=dir*3*Math.sin(u*Math.PI*6)*up;
+          pose.head=-dir*4*up+4*Math.sin(u*Math.PI*6)*up;
+          pose.headY=-5*air;
+          pose.fringe=3*air;
+          pose.pawLift=up;
+          pose.raised=['armL','armR'];
+          pose.armL=[(58+12*air)*up,16*up];
+          pose.armR=[(58+12*air)*up,16*up];
+          pose.gaze=[0,-3*up];
+          if(up>.35){pose.eyes='happy';pose.mouth=air>.15?'mouth_10':'mouth_02';pose.restMouth=false;}
           break;
         }
         case 'nod':
-        case 'letter':
-          pose.headY+=10*(1-wave)*lean;
-          pose.gaze[1]=6*look;
-          if(lean>.8)pose.eyes='soft';
+        case 'letter': {
+          // 一起看纸条/信：凑近彼此低头认真读，内侧手轻举递信感
+          const read=ease((u-.05)/.16)-ease((u-.76)/.18);
+          const nod=Math.max(0,Math.sin(u*Math.PI*6))*read;
+          pose.lean=dir*6*read;
+          pose.head=dir*7*read;
+          pose.headY=10*read+6*nod;
+          pose.gaze=[dir*4*read,7*read];
+          pose.pawLift=read*.85;
+          pose[inner]=[28*read,18*read];
+          pose[outer]=[8*read,-6*read];
+          if(read>.45){pose.eyes=nod>.65?'happy':'soft';pose.mouth='mouth_04';pose.restMouth=false;}
           break;
-        case 'sleep':
-          pose.headY+=14*lean;
-          if(lean>.52)pose.eyes='soft';
-          pose.restMouth=true;
+        }
+        case 'sleep': {
+          // 犯困打瞌睡：头慢慢沉下去打盹，中途突然一激灵抬头再继续困
+          const drowse=ease((u-.05)/.26)-ease((u-.56)/.07)+ease((u-.66)/.16)-ease((u-.9)/.1);
+          const jolt=ease((u-.54)/.05)-ease((u-.62)/.08);
+          pose.lean=dir*(4*drowse-2*jolt);
+          pose.head=dir*(9*drowse-6*jolt);
+          pose.headY=16*drowse-8*jolt;
+          pose.gaze=[0,4*drowse-2*jolt];
+          pose.armL=[-8*drowse,-10*drowse];
+          pose.armR=[-8*drowse,-10*drowse];
+          pose.eyes=jolt>.35?'open':drowse>.35?'soft':'open';
+          pose.mouth=jolt>.35?'mouth_05':'mouth_06';
+          pose.restMouth=drowse<.35 && jolt<.35;
           break;
-        case 'stars':
-          pose.head=-dir*8*look;
-          pose.gaze=[6*look,-7*look];
-          pose.headY-=7*look;
-          pose.eyes='open';
+        }
+        case 'stars': {
+          // 仰望星空：抬头看天、外侧手指指星星，偶尔互看一眼微笑
+          const gazeUp=ease((u-.05)/.16)-ease((u-.74)/.2);
+          const point=ease((u-.16)/.14)-ease((u-.56)/.16);
+          pose.lean=-dir*3*gazeUp;
+          pose.head=-dir*11*gazeUp;
+          pose.headY=-9*gazeUp;
+          pose.gaze=[dir*4*gazeUp,-8*gazeUp];
+          pose.pawLift=point;
+          if(point>.1)pose.raised=[outer];
+          pose[outer]=[56*point,18*point];
+          pose[inner]=[10*gazeUp,4*gazeUp];
+          pose.eyes=u>.76&&u<.92?'happy':'open';
+          if(u>.76&&u<.92){pose.mouth='mouth_02';pose.restMouth=false;}
           break;
-        case 'dance':
-          pose.head=6*wave*look;
-          pose.lean=5*wave*look;
-          pose.headY+=7*Math.abs(wave)*look;
-          pose.armL=[(7+6*wave)*look,6*look];
-          pose.armR=[(7-6*wave)*look,6*look];
+        }
+        case 'dance': {
+          // 开心摇摆跳舞：同频大幅左右摆、双臂一上一下跟着踩拍轻弹
+          const beat=Math.sin(t*Math.PI*2.2);
+          const bounce=Math.abs(beat);
+          const on=ease((u-.02)/.1)-ease((u-.88)/.12);
+          pose.root={y:-9*bounce*on};
+          pose.lean=8*beat*on;
+          pose.head=10*beat*on;
+          pose.headY=-3*bounce*on;
+          pose.pawLift=on;
+          pose.armL=[(24+28*Math.max(0,beat))*on,18*on];
+          pose.armR=[(24+28*Math.max(0,-beat))*on,18*on];
+          pose.gaze=[5*beat*on,-2*on];
+          if(on>.35){pose.eyes='happy';pose.mouth='mouth_02';pose.restMouth=false;}
           break;
-        case 'pose':
-          pose.gaze=[0,0];
-          pose[i?'armR':'armL']=[13*lean,9*lean];
+        }
+        case 'wait': {
+          // 想念/等待：先左右张望找人，后半段靠拢挥手重逢笑
+          const search=ease((u-.03)/.12)-ease((u-.48)/.12);
+          const reunite=ease((u-.52)/.14)-ease((u-.88)/.12);
+          const scan=Math.sin(u*Math.PI*6)*search;
+          pose.lean=dir*(5*reunite)+3*scan;
+          pose.head=10*scan+dir*7*reunite;
+          pose.headY=3*search-4*reunite;
+          pose.gaze=[8*scan+dir*7*reunite,-1*reunite];
+          pose.pawLift=reunite;
+          pose[inner]=[34*reunite,18*reunite];
+          pose[outer]=[14*reunite,6*reunite];
+          pose.eyes=reunite>.45?'happy':'open';
+          if(reunite>.45){pose.mouth='mouth_02';pose.restMouth=false;}
+          else if(search>.4){pose.mouth='mouth_08';pose.restMouth=false;}
           break;
+        }
+        case 'think': {
+          // 回味/想起来了：先歪头抬手托脸思考，接着眼睛一亮抬头笑
+          const ponder=ease((u-.04)/.14)-ease((u-.5)/.1);
+          const aha=ease((u-.52)/.12)-ease((u-.86)/.14);
+          pose.lean=-dir*3*ponder+dir*3*aha;
+          pose.head=-dir*13*ponder+dir*5*aha;
+          pose.headY=3*ponder-7*aha;
+          pose.gaze=[-dir*4*ponder,-3*ponder-2*aha];
+          pose.pawLift=Math.max(ponder,aha);
+          pose[outer]=[44*ponder+34*aha,56*ponder+18*aha];
+          pose[inner]=[24*aha,10*aha];
+          if(aha>.35){pose.eyes='happy';pose.mouth='mouth_02';pose.restMouth=false;}
+          else if(ponder>.35){pose.eyes='open';pose.mouth='mouth_08';pose.restMouth=false;}
+          break;
+        }
+        case 'wish': {
+          // 许愿/期盼：双手并拢收在胸前轻闭眼微摇，再睁眼微笑仰望
+          const pray=ease((u-.05)/.16)-ease((u-.62)/.14);
+          const shine=ease((u-.64)/.14)-ease((u-.9)/.1);
+          const sway=Math.sin(u*Math.PI*4)*pray;
+          pose.lean=3*sway+dir*3*shine;
+          pose.head=5*sway-dir*5*shine;
+          pose.headY=4*pray-5*shine;
+          pose.gaze=[0,-6*shine];
+          pose.pawLift=Math.max(pray,shine*.8);
+          pose.armL=[28*pray+22*shine,46*pray+10*shine];
+          pose.armR=[28*pray+22*shine,46*pray+10*shine];
+          if(pray>.4){pose.eyes='soft';pose.mouth='mouth_04';pose.restMouth=false;}
+          else if(shine>.35){pose.eyes='happy';pose.mouth='mouth_02';pose.restMouth=false;}
+          break;
+        }
+        case 'pose': {
+          // 海报合影摆 Pose：外侧手高举比心/挥手、歪头看镜头笑
+          const hold=ease((u-.04)/.16)-ease((u-.82)/.16);
+          pose.lean=dir*4*hold;
+          pose.head=-dir*8*hold;
+          pose.headY=-4*hold;
+          pose.gaze=[0,-1*hold];
+          pose.pawLift=hold;
+          pose.raised=[outer];
+          pose[outer]=[54*hold,32*hold];
+          pose[inner]=[16*hold,8*hold];
+          if(hold>.35){pose.eyes='happy';pose.mouth='mouth_02';pose.restMouth=false;}
+          break;
+        }
       }
       rig.apply(pose);
     });

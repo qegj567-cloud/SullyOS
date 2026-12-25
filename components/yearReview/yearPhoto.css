@@ -161,13 +161,26 @@
     left: 0;
     top: 15%;
     border-radius: 0;
+    overflow: visible;
 }
 
-/* 和数字待在一起的小人，位置由 YearPerch 算好。 */
+/* 和数字待在一起的小人，位置由 YearPerch 算好。外框不拦点击，只给小人身体开一小块防误翻和轻互动热区。 */
 .yr-perch { position: absolute; z-index: 1; pointer-events: none; }
 .yr-perch img { width: 100%; height: 100%; }
+.yr-perch > :is(img, .yr-live) { transform-origin: 50% var(--yr-ledge, 65%); }
+.yr-perch-hit {
+    position: absolute;
+    z-index: 2;
+    pointer-events: auto;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
 
-/* 整页雪景。天空贴顶、雪地贴底，中间随屏幕高度伸缩。 */
+/* 顶部小人展示与趴栏小人的防误翻与点击反馈：仅用 transform，不重绘 SVG 也不额外开动画循环。 */
+.yr-scene[data-no-turn] { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.yr-figure > img { transform-origin: 50% 95%; }
+
+/* 整页雪景。天空贴顶、雪地贴底，中间随屏幕高度伸缩。文字与卡片色保持原始浅底深字。 */
 .yr-snowy { --yr-bar: #a0abbf; --yr-track: #ffffffb8; transition: background-color .6s; }
 .yr-snowy > :is(header, main, footer) .text-slate-500 { color: #475569; }
 .yr-backdrop {
@@ -189,10 +202,49 @@
 @media (prefers-reduced-motion: no-preference) {
     .yr-flakes { animation: yr-drift linear infinite; }
     .yr-perch { animation: yr-arrive 420ms backwards; }
+    /* 静态手办/图片没有矢量动作可重播时，轻弹一下作为点击反馈；矢量桌宠直接从头重播当前动作，不再额外弹跳 */
+    .yr-scene[data-poke-left="a"] .yr-figure:first-child > img {
+        --poke-tilt: 3deg;
+        animation: yr-poke-a 420ms cubic-bezier(.22, 1, .36, 1);
+    }
+    .yr-scene[data-poke-left="b"] .yr-figure:first-child > img {
+        --poke-tilt: 3deg;
+        animation: yr-poke-b 420ms cubic-bezier(.22, 1, .36, 1);
+    }
+    .yr-scene[data-poke-right="a"] .yr-figure:nth-child(2) > img {
+        --poke-tilt: -3deg;
+        animation: yr-poke-a 420ms cubic-bezier(.22, 1, .36, 1);
+    }
+    .yr-scene[data-poke-right="b"] .yr-figure:nth-child(2) > img {
+        --poke-tilt: -3deg;
+        animation: yr-poke-b 420ms cubic-bezier(.22, 1, .36, 1);
+    }
+    .yr-perch[data-poke="a"] > img {
+        --poke-tilt: var(--yr-dir-tilt, 3deg);
+        animation: yr-poke-a 420ms cubic-bezier(.22, 1, .36, 1);
+    }
+    .yr-perch[data-poke="b"] > img {
+        --poke-tilt: var(--yr-dir-tilt, 3deg);
+        animation: yr-poke-b 420ms cubic-bezier(.22, 1, .36, 1);
+    }
 }
 @media (prefers-reduced-motion: reduce) {
     .yr-flight { display: none; }
     .yr-parked { opacity: 1; }
+}
+@keyframes yr-poke-a {
+    0% { transform: none; }
+    16% { transform: translate3d(0, 2px, 0) scale(1.07, .91); }
+    46% { transform: translate3d(0, -11px, 0) scale(.95, 1.06) rotate(var(--poke-tilt, 3deg)); }
+    72% { transform: translate3d(0, 1px, 0) scale(1.03, .97) rotate(calc(var(--poke-tilt, 3deg) * -.35)); }
+    100% { transform: none; }
+}
+@keyframes yr-poke-b {
+    0% { transform: none; }
+    16% { transform: translate3d(0, 2px, 0) scale(1.07, .91); }
+    46% { transform: translate3d(0, -11px, 0) scale(.95, 1.06) rotate(var(--poke-tilt, 3deg)); }
+    72% { transform: translate3d(0, 1px, 0) scale(1.03, .97) rotate(calc(var(--poke-tilt, 3deg) * -.35)); }
+    100% { transform: none; }
 }
 @keyframes yr-drift {
     50% { transform: translate3d(9px, 211px, 0); }

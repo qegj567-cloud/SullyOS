@@ -73,16 +73,27 @@ describe('整页雪景', () => {
         expect(host.querySelectorAll('.yr-scene')).toHaveLength(1);
     });
 
-    it('能摆姿势的桌宠才和数字待在一起，有一个不是就都留在雪堆上', () => {
+    it('只在少数重点页双人并排换到新地方，其余各页稳在顶部老地方不拆散', () => {
         const pet = (id: string, body?: string) => ({ id, name: id, look: { label: '桌宠', src: '/pet.png' }, ...(body && { project: { figure: { body } } }) });
-        const busy = { ...numbers, total: { ...numbers.total, messages: 5 } };
-        expect(perching('total', busy, { user: pet('user', '01'), char: pet('c1', '02') })).toBe(true);
-        expect(perching('total', busy, { user: pet('user', '01'), char: pet('c1') })).toBe(false);
-        expect(perching('total', busy, { user: pet('user', 'original') })).toBe(false);
-        expect(perching('total', busy, {})).toBe(false);
-        // 没有大数字可趴、或者这一页没有排位置
-        expect(perching('total', numbers, { user: pet('user', '01') })).toBe(false);
-        expect(perching('memory', busy, { user: pet('user', '01') })).toBe(false);
+        const withLights = {
+            ...numbers,
+            lights: '1'.repeat(365),
+            withChar: { name: 'Sully', messages: 10, userChars: 50, charChars: 60, chatDays: 3, first: null, months: Array(12).fill(1), streak: null },
+        };
+        const pair = { user: pet('user', '01'), char: pet('c1', '02') };
+        expect(perching('withChar', withLights, pair)).toBe(true);
+        expect(perching('lights', withLights, pair)).toBe(true);
+        expect(perching('letter', withLights, pair)).toBe(true);
+        // 其余页不拆散乱钻，稳在顶部老地方
+        expect(perching('total', { ...numbers, total: { ...numbers.total, messages: 5 } }, pair)).toBe(false);
+        expect(perching('hours', { ...numbers, hours: { ...numbers.hours, peakHour: 22 } }, pair)).toBe(false);
+        expect(perching('memory', withLights, pair)).toBe(false);
+        // 有一个不是分片素体，或这一页没有对应元素时都留在顶部
+        expect(perching('lights', withLights, { user: pet('user', '01'), char: pet('c1') })).toBe(false);
+        expect(perching('lights', withLights, { user: pet('user', 'original') })).toBe(false);
+        expect(perching('lights', numbers, pair)).toBe(false);
+        expect(perching('withChar', numbers, pair)).toBe(false);
+        expect(perching('letter', withLights, {})).toBe(false);
     });
 
     it('具体的记忆默认收着，翻页和打开分享面板时重新收起来', () => {
@@ -142,5 +153,43 @@ describe('整页雪景', () => {
         expect(numbersIn(first)[1]).toBeCloseTo(1000 - 92 * 1.15);
         act(() => { vi.advanceTimersByTime(12_000); });
         expect(route()).not.toBe(first);
+    });
+
+    it('轻戳顶部小人展示区不触发翻页，点正文区和横向滑动仍可翻页', () => {
+        open({
+            user: { id: 'user', name: '我', look: { label: '手办', src: '/u.png' } },
+            char: { id: 'c1', name: 'Sully', look: { label: '手办', src: '/c.png' } },
+        });
+        const pageNum = () => host.querySelector('header')?.textContent ?? '';
+        expect(pageNum()).toContain('01 /');
+        const main = host.querySelector('main')!;
+        vi.spyOn(main, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 390, height: 700, right: 390, bottom: 700, x: 0, y: 0, toJSON: () => {} });
+        const scene = host.querySelector<HTMLElement>('.yr-scene')!;
+        vi.spyOn(scene, 'getBoundingClientRect').mockReturnValue({ left: 24, top: 20, width: 342, height: 171, right: 366, bottom: 191, x: 24, y: 20, toJSON: () => {} });
+
+        // 轻戳封面小人右半边：不翻页，只触发互动
+        act(() => { scene.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 280, clientY: 90 })); });
+        expect(pageNum()).toContain('01 /');
+        expect(scene.dataset.pokeRight).toBe('a');
+
+        // 轻触正文右半屏：正常翻到第 2 页
+        const title = host.querySelector('main p')!;
+        act(() => { title.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 300, clientY: 400 })); });
+        expect(pageNum()).toContain('02 /');
+
+        // 第 2 页顶部紧凑小人区同样保护不误翻
+        const topScene = host.querySelector<HTMLElement>('.yr-scene[data-compact]')!;
+        vi.spyOn(topScene, 'getBoundingClientRect').mockReturnValue({ left: 24, top: 20, width: 342, height: 102, right: 366, bottom: 122, x: 24, y: 20, toJSON: () => {} });
+        act(() => { topScene.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 300, clientY: 60 })); });
+        expect(pageNum()).toContain('02 /');
+        expect(topScene.dataset.pokeRight).toBe('a');
+
+        // 从顶部小人区横向左滑超过阈值：照常翻到第 3 页，且后续轻触正文不受残留状态影响
+        act(() => {
+            topScene.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 300, clientY: 60 }));
+            topScene.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 180, clientY: 62 }));
+            topScene.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 180, clientY: 62 }));
+        });
+        expect(pageNum()).toContain('03 /');
     });
 });
