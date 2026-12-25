@@ -3,7 +3,7 @@
  * 新加的键不用登记。正文、进度和缓存留在文字包里（docs/backup-pipeline.md「媒体包按值带图」）。
  */
 import { closetPictureOwner, isActivityTextAsset } from './activityBackup';
-import { addOrFill, pickImages, type PatchReport } from './backupImagePatch';
+import { addOrFill, isImagePatchStore, pickImages, type PatchReport } from './backupImagePatch';
 import { patchRowsInPlace } from './backupMessageRows';
 import { FONT_LIBRARY_INDEX_ID, isFontLibraryAsset } from './fontLibrary';
 import { HELP_HISTORY_KEY, restoreHelpMedia } from './sullyHelpBackup';
@@ -38,11 +38,11 @@ export const isMediaAsset = (row: any): boolean => {
 };
 
 /**
- * 整张表都是美化或素材的表：协同附件、气泡主题、手账贴纸、捏人部件、像素家具和像素小屋的布置。只导入媒体包时，
+ * 整张表都是美化或素材的表：协同附件、表情和它们的分类、气泡主题、手账贴纸、捏人部件、像素家具和像素小屋的布置。只导入媒体包时，
  * 本机没有的行整行补上；assets 表混着各种内容，再逐行用 isMediaAsset 判断。其余的表是正文，媒体包只填图、不新建。
  * 新加的表归哪一类，由 backupMediaComplete.test.ts 逼着做出选择。
  */
-export const MATERIAL_STORES: ReadonlySet<string> = new Set(['assets', 'collab_assets', 'themes', 'journal_stickers', 'cc_custom_parts', 'pixel_home_assets', 'pixel_home_layouts']);
+export const MATERIAL_STORES: ReadonlySet<string> = new Set(['assets', 'collab_assets', 'emojis', 'emoji_categories', 'themes', 'journal_stickers', 'cc_custom_parts', 'pixel_home_assets', 'pixel_home_layouts']);
 
 /** 包里有、本机没有的角色。 */
 export const absentCharacters = (db: IDBDatabase, ids: readonly string[]): Promise<string[]> => new Promise((resolve, reject) => {
@@ -78,8 +78,16 @@ function mergeIndex(id: string, current: any, saved: any): any | undefined {
     return items && { ...current, data: { ...current.data, items } };
 }
 
-/** absent：包里有、本机没有的角色，它们的素材不新建，记进 report。 */
-export interface MaterialOptions { theme?: unknown; absent?: readonly string[]; report?: PatchReport }
+/** absent：包里有、本机没有的角色，它们的素材不新建，记进 report。stickers：恢复开始前本机已有的表情图。 */
+export interface MaterialOptions { theme?: unknown; absent?: readonly string[]; stickers?: ReadonlySet<string>; report?: PatchReport }
+
+const stickerPictures = (row: any): string[] => [row?.contentHash, row?.url].filter((value): value is string => typeof value === 'string' && value !== '');
+/** 本机已有的表情图。表情以名字为主键，改过名字的要按图认，免得按原名再多出一份；包里自己同图不同名的不受影响，所以只在开始时取一次。 */
+export const localStickers = (db: IDBDatabase): Promise<Set<string>> => new Promise((resolve, reject) => {
+    const request = db.transaction('emojis').objectStore('emojis').getAll();
+    request.onsuccess = () => resolve(new Set(request.result.flatMap(stickerPictures)));
+    request.onerror = () => reject(request.error);
+});
 
 /** 媒体包里的一行 assets 该怎么落到本机，不用动时返回 undefined。hasOwner：衣柜贴图所属的藏品还在不在。 */
 export function restoreMediaAsset(current: any, saved: any, hasOwner: boolean, options: MaterialOptions = {}): any | undefined {
@@ -95,12 +103,14 @@ export function restoreMediaAsset(current: any, saved: any, hasOwner: boolean, o
     return addOrFill(current, saved);
 }
 
-/** 恢复 MATERIAL_STORES 里的一批行：本机没有的整行补上，已有的只填空位。table 是库里的表名，不带 collab_ 前缀。 */
+/** 恢复 MATERIAL_STORES 里的一批行：本机没有的整行补上，已有的只填空位（收图片补丁的表由补丁去填，那边会核对身份）。table 是库里的表名，不带 collab_ 前缀。 */
 export function restoreMaterials(db: IDBDatabase, store: string, table: string, rows: readonly any[], options: MaterialOptions = {}): Promise<void> {
     if (store === 'assets') return restoreAssetRows(db, rows, options);
     const { keyPath } = db.transaction(table).objectStore(table);
     const keyOf = (row: any): IDBValidKey => Array.isArray(keyPath) ? keyPath.map(field => row[field]) : row[String(keyPath)];
-    return patchRowsInPlace<any, any>(db, table, rows, keyOf, (current, saved) => current === undefined && isOrphan(keyOf(saved), options) ? undefined : addOrFill(current, saved));
+    return patchRowsInPlace<any, any>(db, table, rows, keyOf, (current, saved) => current === undefined
+        ? isOrphan(keyOf(saved), options) || store === 'emojis' && stickerPictures(saved).some(picture => options.stickers?.has(picture)) ? undefined : saved
+        : isImagePatchStore(store) ? undefined : addOrFill(current, saved));
 }
 
 function restoreAssetRows(db: IDBDatabase, rows: readonly any[], options: MaterialOptions): Promise<void> {

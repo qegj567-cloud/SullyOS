@@ -12,6 +12,7 @@ import { isCloudGenStorageKey } from './cloudGen/types';
 import { SCHEDULE_STOPPED_KEY } from './scheduleFeature';
 import { isDisposableLocalKey, parseLegacyCreatorDraftKey } from './localDocumentKeys';
 import { isChatDraft } from './localDocumentBackup';
+import { isPrivateLocationKey } from './userLocationPrivacy';
 
 // 「迁入为新用户」改编号规则的唯一一份。整份数据一次改完的 remapIndependentUser（independentUserImport.ts）也调用这里。
 export const newImportedBlobId = () => `b_${Date.now().toString(36)}_${createLocalId().replace(/-/g, '')}`;
@@ -20,7 +21,7 @@ export const newImportedBlobId = () => `b_${Date.now().toString(36)}_${createLoc
 export const canMigrateLocalKey = (key: string) => !isSharedSpaceKey(key) && !isCanaryDeviceStorageKey(key)
     && !isDisposableLocalKey(key) && !parseLegacyCreatorDraftKey(key)
     && key !== NAV_APPEARANCE_KEY && key !== SCHEDULE_STOPPED_KEY && !isCloudGenStorageKey(key)
-    && !/location|geolocation|latitude|longitude|privacy|user_spaces_catalog|import.*progress|^sully_(?:user_spaces|active_user_space|space_)|amsg|active.?msg|push_|notification_target|pending.*(?:job|result)/i.test(key);
+    && !isPrivateLocationKey(key) && !/user_spaces_catalog|import.*progress|^sully_(?:user_spaces|active_user_space|space_)|amsg|active.?msg|push_|notification_target|pending.*(?:job|result)/i.test(key);
 
 const referenceField = (key: string) => /(?:Ids?|_ids?)$/.test(key)
     || ['id', 'key', 'sender', 'author', 'owner', 'speaker', 'target', 'from', 'to', 'members', 'participants', 'deliveredTo', 'romanticPairs', 'relatedTo', 'bubbleStyle', 'recordedBy'].includes(key);

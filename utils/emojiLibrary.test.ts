@@ -240,7 +240,8 @@ it('restores text then matching media and preserves newer role assignment; full 
     await DB.importFullData({ collaborationBackupMode: 'media_only', characters: [], messages: [{ ...sent }] } as any);
     expect(await DB.getCharacter('reader')).toMatchObject({ id: 'reader' });
     expect((await DB.getMessagesByCharId('another'))[0].content).toBe('同 ID 的另一条消息');
-    expect(await DB.getEmojis()).toHaveLength(0);
+    // 删掉的表情由媒体备份补回，名字和分类齐全
+    expect((await DB.getEmojis()).map(e => [e.name, e.categoryId, e.url]).sort()).toEqual([['开心', group.id, original.url], ['远程', group.id, link]].sort());
     await importUserSpaces(full);
     expect((await DB.getCharacter('reader'))?.stickerVision).toBe(true);
     expect((await DB.getEmojiCategories())[0].personalOnly).toBe(true);

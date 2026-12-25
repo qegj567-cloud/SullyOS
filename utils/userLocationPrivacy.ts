@@ -20,6 +20,9 @@ export interface UserLocationConfig {
 }
 export interface LocationFix { latitude: number; longitude: number; accuracy: number }
 export const USER_LOCATION_STORAGE_KEY = 'os_user_location_privacy_v1';
+/** 位置和隐私设置，不随本机设置备份。名字里有 location、内容只是显示偏好或已看过标记的除外。 */
+export const isPrivateLocationKey = (key: string): boolean => /location|latitude|longitude|privacy/i.test(key)
+    && key !== 'chat_location_pin_visible' && key !== 'sullyos_real_location_intro_v1_seen';
 export const USER_LOCATION_LOOKUP_URL = 'https://api.bigdatacloud.net/data/reverse-geocode-client';
 export const GEOAPIFY_LOCATION_ENDPOINT = 'https://api.geoapify.com/v1/geocode/reverse';
 export const MAX_PRIVACY_REGIONS = 12;

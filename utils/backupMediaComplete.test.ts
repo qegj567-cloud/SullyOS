@@ -25,6 +25,7 @@ import { companionPolicyKey } from './homeCompanionPolicy';
 import { homeEmotionKey } from './homeEmotionLoader';
 import { HOME_VISITS_KEY } from './homeVisits';
 import { WHITEBOX_PRESETS } from './legacyWhiteboxPresets';
+import { VECTOR_COMPACT_SCAN_KEY } from './memoryPalace/db';
 import { highWaterMarkKey } from './memoryPalace/highWaterMark';
 import { USAGE_STATS_KEY } from './usageStats';
 import { voiceFavoriteAudioAssetId } from './voiceFavorites';
@@ -124,6 +125,8 @@ async function databases(space: string): Promise<Array<[prefix: string, db: IDBD
 }
 async function wipe() {
     localStorage.clear();
+    // 启动两秒后应用会在后台把旧格式的向量转成字节；机器慢时会赶在导出前改掉样本，而 jsdom 读回的字节数组不是同一个类，导出认不出
+    localStorage.setItem(VECTOR_COMPACT_SCAN_KEY, String(Date.now()));
     for (const space of ['default', 'u_probe']) for (const [, db] of await databases(space)) {
         await commitSpaceRows(db, Object.fromEntries(Array.from(db.objectStoreNames).map(name => [name, []])), true);
     }
@@ -226,7 +229,7 @@ afterEach(async () => {
 /** 只导媒体包时不新建的表：聊天、角色、动态、日程等正文，图片只填进本机已有的记录。加表时在这里和 MATERIAL_STORES 之间选一个。 */
 const BODY_STORES = `
     anniversaries anticipations bank_data bank_transactions character_groups characters collab_categories collab_messages collab_sessions collab_settings
-    courses custom_app_data custom_app_writes custom_apps daily_schedule diaries digest_reports emoji_categories emojis event_boxes gallery games groups
+    courses custom_app_data custom_app_writes custom_apps daily_schedule diaries digest_reports event_boxes gallery games groups
     guidebook handbook hotnews_snapshots life_record_settings life_records life_sim med_plans memory_batches memory_links memory_nodes memory_vectors
     messages novels quizzes room_notes room_plates room_todos scheduled_messages social_posts songs story_theater_masks story_theater_presets
     story_theaters tasks topic_boxes tracker_entries trackers user_profile vr_annotations vr_guestbook vr_letters vr_music vr_novels vr_plays vr_presets

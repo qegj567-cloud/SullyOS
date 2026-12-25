@@ -257,16 +257,19 @@ export interface RestoreDamagedAssets {
     /** 要求更新版本应用、没有恢复的自定义 App 名字 */
     outdatedApps?: string[];
     unmatched?: UnmatchedMedia;
+    /** 地址与本机不同、密钥没有填回的设置类别 */
+    unfilledSecrets?: string[];
 }
 
-export function saveRestoreDamagedAssets(items: readonly BackupMissingAsset[], storage: Pick<Storage, 'setItem'> = localStorage, outdatedApps: readonly string[] = [], unmatched?: UnmatchedMedia): void {
+export function saveRestoreDamagedAssets(items: readonly BackupMissingAsset[], storage: Pick<Storage, 'setItem'> = localStorage, outdatedApps: readonly string[] = [], unmatched?: UnmatchedMedia, unfilledSecrets: readonly string[] = []): void {
     const notMatched = !!unmatched && (unmatched.characters > 0 || unmatched.users > 0);
-    if (!items.length && !outdatedApps.length && !notMatched) return;
+    if (!items.length && !outdatedApps.length && !notMatched && !unfilledSecrets.length) return;
     try {
         storage.setItem(RESTORE_DAMAGED_ASSETS_KEY, JSON.stringify({
             total: items.length, items: items.slice(0, DAMAGED_ASSETS_KEPT),
             ...(outdatedApps.length ? { outdatedApps: outdatedApps.slice(0, DAMAGED_ASSETS_KEPT) } : {}),
             ...(notMatched ? { unmatched } : {}),
+            ...(unfilledSecrets.length ? { unfilledSecrets: [...unfilledSecrets] } : {}),
         } satisfies RestoreDamagedAssets));
     } catch { /* 存不下就不提示，恢复本身不受影响 */ }
 }
@@ -282,9 +285,10 @@ export function readRestoreDamagedAssets(storage: Pick<Storage, 'getItem'> = loc
         const count = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : 0;
         const unmatched = { characters: count(parsed.unmatched?.characters), users: count(parsed.unmatched?.users) };
         const notMatched = unmatched.characters > 0 || unmatched.users > 0;
-        return items.length || apps.length || notMatched ? {
+        const unfilledSecrets: string[] = Array.isArray(parsed.unfilledSecrets) ? parsed.unfilledSecrets.filter((name: unknown) => typeof name === 'string') : [];
+        return items.length || apps.length || notMatched || unfilledSecrets.length ? {
             total: Math.max(Number(parsed.total) || 0, items.length), items,
-            ...(apps.length ? { outdatedApps: apps } : {}), ...(notMatched ? { unmatched } : {}),
+            ...(apps.length ? { outdatedApps: apps } : {}), ...(notMatched ? { unmatched } : {}), ...(unfilledSecrets.length ? { unfilledSecrets } : {}),
         } : null;
     } catch {
         return null;

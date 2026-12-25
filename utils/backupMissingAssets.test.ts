@@ -129,6 +129,14 @@ it('tells how many characters and users of a media archive had no match on this 
     expect(localStorage.getItem(RESTORE_DAMAGED_ASSETS_KEY)).toBeNull();
 });
 
+it('lists the kinds of settings whose keys were not filled in', () => {
+    saveRestoreDamagedAssets([], localStorage, [], undefined, ['模型接口', '云端备份']);
+    const text = renderToStaticMarkup(createElement(Notice, { blocked: false }));
+    localStorage.removeItem(RESTORE_DAMAGED_ASSETS_KEY);
+    expect(text).toContain('部分服务的地址与本机不同，密钥未填入，请重新填写。');
+    expect(text).toContain('涉及的设置：模型接口、云端备份。');
+});
+
 it('names the custom apps a restore left out because this version is too old', async () => {
     (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
     saveRestoreDamagedAssets([], localStorage, ['邮件', '记账本']);

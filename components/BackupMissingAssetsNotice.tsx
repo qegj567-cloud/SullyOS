@@ -45,6 +45,10 @@ export function RestoreDamagedAssetsStartupNotice({ damaged, blocked, onClose }:
             </div>
             <div className="px-6 max-h-[58vh] overflow-y-auto no-scrollbar text-left">
                 <BackupMissingAssetsNotice items={damaged.items} total={damaged.total} context="restore" />
+                {damaged.unfilledSecrets && <div role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 select-text">
+                    <p className="font-bold">部分服务的地址与本机不同，密钥未填入，请重新填写。</p>
+                    <p className="mt-2 leading-relaxed break-words">涉及的设置：{damaged.unfilledSecrets.join('、')}。</p>
+                </div>}
                 {damaged.outdatedApps && <div role="status" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 select-text">
                     <p className="font-bold">有 {damaged.outdatedApps.length} 个自定义 App 未恢复</p>
                     <p className="mt-2 leading-relaxed break-words">当前版本暂不支持：{damaged.outdatedApps.join('、')}。</p>

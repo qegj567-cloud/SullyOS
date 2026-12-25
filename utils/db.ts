@@ -93,7 +93,7 @@ import { exportDesktopSkinLocal, importDesktopSkinLocal } from './desktopSkinBac
 import { isMediaOnlyBackup, pendingBackupField, readBackupField } from './backupFormat';
 import { legacyPictureBytes } from './backupBlobs';
 import { applyImagePatches, createPatchReport, logPatchReport, pickImages, type ImagePatch, type PatchReport } from './backupImagePatch';
-import { absentCharacters, emptyThemeAsset, isTextAsset, MATERIAL_STORES, readThemeSetting, restoreMaterials } from './backupMediaAssets';
+import { absentCharacters, emptyThemeAsset, isTextAsset, localStickers, MATERIAL_STORES, readThemeSetting, restoreMaterials } from './backupMediaAssets';
 import type { UnmatchedMedia } from './backupImportPolicy';
 import { MARKET_RECORD_ID, updateMarketRaw } from './vrWorld/marketStore';
 import { editLibrary, VR_LIBRARY_RECORD, type LibraryEdit } from './vrWorld/library';
@@ -944,7 +944,7 @@ async function healAllCharactersOnReadFailure(db: IDBDatabase, spaceId: string, 
 const isReminderRecord = (record: LifeRecord): boolean => record.module === 'med' || record.module === 'water';
 
 /** 带补丁的媒体包仍要读的媒体字段：backupMediaAssets.ts 的 MATERIAL_STORES 对应的字段、自定义 App 的图标和补丁。其余的只给旧版本应用用。 */
-const PATCHED_MEDIA_FIELDS: ReadonlySet<string> = new Set(['assets', 'customThemes', 'savedJournalStickers', 'customCreatorParts', 'pixelHomeAssets', 'pixelHomeLayouts', 'customAppIcons', 'imagePatches']);
+const PATCHED_MEDIA_FIELDS: ReadonlySet<string> = new Set(['assets', 'savedEmojis', 'emojiCategories', 'customThemes', 'savedJournalStickers', 'customCreatorParts', 'pixelHomeAssets', 'pixelHomeLayouts', 'customAppIcons', 'imagePatches']);
 
 export const DB = {
   deleteDB: async (spaceId = SESSION_SPACE_ID): Promise<void> => {
@@ -5597,12 +5597,13 @@ export const DB = {
 
       /** 带补丁的媒体包恢复素材表：缺的整行补上，已有的只填空位。按展开后的图片体积分批。 */
       const restoreMaterialRows = async (storeName: string, rows: any[], label: string) => {
+          if (storeName === STORE_EMOJIS) stickers ??= await localStickers(db);
           absent ??= data.mediaAssets ? await absentCharacters(db, (await readBackupField(data.mediaAssets)).map(media => media.charId)) : [];
           for await (const batch of prepareMessageBatches((async function* () { yield rows; })(), items => beforeWrite(items, label, true), true, options.backupAssetSize)) {
-              await restoreMaterials(db, storeName, storeName, batch, { theme: readThemeSetting(localStorage), absent, report: patchReport });
+              await restoreMaterials(db, storeName, storeName, batch, { theme: readThemeSetting(localStorage), absent, stickers, report: patchReport });
           }
       };
-      let absent: string[] | undefined;
+      let absent: string[] | undefined, stickers: Set<string> | undefined;
 
       const mergeStore = async (
           storeName: string,
@@ -5738,7 +5739,7 @@ export const DB = {
           data.customThemes = undefined;
       }, data.customThemes?.length || 0);
       section('表情包', ['savedEmojis'], async () => {
-          if (mediaOnly) {
+          if (mediaOnly && !patched) {
               const rows = (await loaded(data.savedEmojis)) || [];
               await beforeWrite(rows, '表情包', true);
               await withStore(STORE_EMOJIS, store => {
@@ -5750,7 +5751,7 @@ export const DB = {
           } else await mergeStore(STORE_EMOJIS, data.savedEmojis, '表情包', true);
           data.savedEmojis = undefined;
       }, data.savedEmojis?.length || 0);
-      section('表情分类', !mediaOnly && ['emojiCategories'], async () => {
+      section('表情分类', (!mediaOnly || patched) && ['emojiCategories'], async () => {
           await mergeStore(STORE_EMOJI_CATEGORIES, data.emojiCategories, '表情分类', false);
           data.emojiCategories = undefined;
       }, data.emojiCategories?.length || 0);
