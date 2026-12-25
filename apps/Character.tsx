@@ -41,6 +41,7 @@ import { fetchMiniMaxVoices, MiniMaxVoiceItem } from '../utils/minimaxVoice';
 import { resolveMiniMaxApiKey } from '../utils/minimaxApiKey';
 import { normalizeElevenLabsVoiceId, synthesizeSpeechElevenLabsDetailed } from '../utils/elevenLabsTts';
 import { isElevenLabsV4Model } from '../utils/elevenLabsModels';
+import { resolveFishModel, supportsFishSpeed } from '../utils/fishAudioTts';
 import { normalizeUserImpression } from '../utils/impression';
 import { parseGeneratedImpression } from '../utils/impressionGeneration';
 import { writeBackToCharacter } from '../utils/characterWriteBack';
@@ -1824,6 +1825,8 @@ ${isInitialGeneration ? `
                                    <p className={FIELD_HELP_CLASS}>
                                        {apiConfig.ttsProvider === 'elevenlabs' && isElevenLabsV4Model(apiConfig.elevenLabsModel)
                                            ? '当前 ElevenLabs v4 不支持数值语速，此值将保留给其他模型。v4 请用 [measured]、[Quick, light, playful pace] 等 Audio Tags 控制节奏。'
+                                           : apiConfig.ttsProvider === 'fishaudio' && !supportsFishSpeed(resolveFishModel(formData, apiConfig))
+                                           ? '当前鱼声免费模型不支持调整语速，按 1.0 合成。此数值保留给其他模型。'
                                            : '数值越小，语速越慢；1.0 为正常语速。如语速偏快，可调至 0.85–0.95。MiniMax、鱼声与支持语速参数的 ElevenLabs 模型共用该角色的语速。'}
                                    </p>
                                </div>
