@@ -20,6 +20,8 @@ import type { InstalledCustomApp } from './customApps/types';
 
 const APP_ID = 'com.example.cloud-mood';
 const CHAR_ID = 'shortcut-cloud-char';
+/** 这几行没有经过安装，存着的指纹是空的。 */
+const versionOf = (id: string) => ({ id });
 const TAG = `[[APP:${APP_ID}:log-mood|mood=开心|note=散步]]`;
 const app = (id: string, characters: string[]): InstalledCustomApp => ({
   id, code: '', icon: '', source: 'reviewed', installedAt: 1, updatedAt: 1, disabled: false,
@@ -60,7 +62,7 @@ describe('云端回复里的快捷方式落成卡片', () => {
   it('定时类的模板教了写法，假模型照着发起，云端收尾后手机落得出卡片', async () => {
     const charId = 'shortcut-cloud-e2e', char = { id: charId, name: '阿一', memories: [] } as any;
     await DB.saveCharacter(char);
-    await setCustomAppGrants(APP_ID, { characters: [CHAR_ID, charId], shortcutCharacters: [CHAR_ID, charId] });
+    await setCustomAppGrants(versionOf(APP_ID), { characters: [CHAR_ID, charId], shortcutCharacters: [CHAR_ID, charId] });
     const { template } = await buildFirePack(char, { name: '小明' } as any, [], undefined, { all: [], categories: [] });
     const { plan } = planResponse({ model: 'fake/tag-app-shortcut', messages: [{ role: 'user', content: template }] });
     await deliver(processLLMRound(createFireSessionState(), (plan as { content: string }).content, build(charId)), charId, 'cloud-shortcut-e2e');
@@ -80,7 +82,7 @@ describe('云端回复里的快捷方式落成卡片', () => {
   it('只写了标签：走动作结果，落一张卡片、没有空气泡；重复送达不多落', async () => {
     const charId = 'shortcut-cloud-only-tag';
     await DB.saveCharacter({ id: charId, name: '阿一' } as any);
-    await setCustomAppGrants(APP_ID, { characters: [CHAR_ID, charId], shortcutCharacters: [CHAR_ID, charId] });
+    await setCustomAppGrants(versionOf(APP_ID), { characters: [CHAR_ID, charId], shortcutCharacters: [CHAR_ID, charId] });
     const decision = processLLMRound(createFireSessionState(), TAG, build(charId));
     if (decision.decision !== 'skip-push') throw new Error(decision.decision);
     const { dispatchAmsgResult } = await import('./amsgResults');
@@ -110,14 +112,14 @@ describe('清单或状态变了，云端快照重传', () => {
     await clearCustomAppData(SYNC_ID);
     await setCustomAppDisabled(SYNC_ID, true);
     await setCustomAppDisabled(SYNC_ID, false);
-    await setCustomAppGrants(SYNC_ID, { characters: ['sync-on', 'sync-two'], shortcutCharacters: ['sync-two'] });
+    await setCustomAppGrants(versionOf(SYNC_ID), { characters: ['sync-on', 'sync-two'], shortcutCharacters: ['sync-two'] });
     expect(changes.slice(1)).toEqual([['sync-on'], ['sync-on'], ['sync-on'], ['sync-on', 'sync-two']]);
     changes.length = 0;
-    await setCustomAppGrants(SYNC_ID, { characters: ['sync-on'], shortcutCharacters: [] });
+    await setCustomAppGrants(versionOf(SYNC_ID), { characters: ['sync-on'], shortcutCharacters: [] });
     await setCustomAppQuota(SYNC_ID, 2_000_000);
     await status('没人看得到');
     expect(changes).toEqual([['sync-two']]);
-    await setCustomAppGrants(SYNC_ID, { characters: ['sync-on'], shortcutCharacters: ['sync-on'] });
+    await setCustomAppGrants(versionOf(SYNC_ID), { characters: ['sync-on'], shortcutCharacters: ['sync-on'] });
     await uninstallCustomApp(SYNC_ID);
     expect(changes.slice(1)).toEqual([['sync-on'], ['sync-on']]);
   });

@@ -78,11 +78,11 @@ it('Sully-11 读到自定义 App 的个数，App 的名字、标识和授权给�
         apps: [
             { id: 'PRIVATE_ID', name: 'PRIVATE_NAME', disabled: false, grants: { modelNoAsk: true, characters: ['PRIVATE_CHAR'], shortcutCharacters: ['PRIVATE_CHAR'] } },
             { id: 'PRIVATE_ID2', name: 'PRIVATE_NAME2', disabled: true, grants: { modelNoAsk: 'PRIVATE_FLAG' } },
-            { id: 'PRIVATE_ID3', name: 'PRIVATE_NAME3', disabled: false, grants: {} },
+            { id: 'PRIVATE_ID3', name: 'PRIVATE_NAME3', disabled: false, grants: {}, heldGrants: { grants: { characters: ['PRIVATE_CHAR'] } } },
         ],
     };
     const result = await readHelpDeskSettings(base);
-    expect((result as Record<string, unknown>).自定义App).toEqual({ 已安装数: 3, 停用数: 1, 关了调模型逐次询问的数: 1, 打开了供角色使用的数: 1, 联网代理已配置: false });
+    expect((result as Record<string, unknown>).自定义App).toEqual({ 已安装数: 3, 停用数: 1, 关了调模型逐次询问的数: 1, 更新后有上次的授权待沿用的数: 1, 打开了供角色使用的数: 1, 联网代理已配置: false });
     expect(JSON.stringify(result)).not.toContain('PRIVATE');
 });
 

@@ -70,7 +70,7 @@ it('详情页：收回主机；密钥能填能改，框里不带旧值；删除�
   const run = async (action: () => Promise<void>) => { await action(); return true; };
   await render(React.createElement(CustomAppGrants, { app, run, requestConfirm }));
   await click(button('收回'));
-  expect(setGrants).toHaveBeenCalledWith('test.net', { networkHosts: ['b.example.com'] });
+  expect(setGrants).toHaveBeenCalledWith(expect.objectContaining({ id: 'test.net' }), { networkHosts: ['b.example.com'] });
 
   await click(button('修改'));
   const input = host.querySelector('input') as HTMLInputElement;
@@ -79,14 +79,14 @@ it('详情页：收回主机；密钥能填能改，框里不带旧值；删除�
   expect(button('保存').disabled).toBe(true);
   await type(input, 'NEWKEY');
   await click(button('保存'));
-  expect(setSecret).toHaveBeenLastCalledWith('test.net', 'key', 'NEWKEY');
+  expect(setSecret).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'test.net' }), 'key', 'NEWKEY');
   expect(host.querySelector('input')).toBeNull();
 
   setSecret.mockClear();
   await click(button('删除'));
   expect(setSecret).not.toHaveBeenCalled();
   await click(button('删除'));
-  expect(setSecret).toHaveBeenCalledWith('test.net', 'key', '');
+  expect(setSecret).toHaveBeenCalledWith(expect.objectContaining({ id: 'test.net' }), 'key', '');
 });
 
 it('联网代理：填了一半不写进设置，两项都填好才写，都清空就删掉', async () => {

@@ -21,7 +21,7 @@ export type { Database, Deps, Env, PackageBucket, Statement } from './common';
 // ─── 名单 ───
 
 // 格式同 utils/customApps/review.ts 的 CustomAppReviewList
-const EMPTY_LIST = { v: 1, reviewed: [], restricted: {}, revoked: {} };
+const EMPTY_LIST = { v: 1, reviewed: [], restricted: {}, revoked: {}, owners: {} };
 
 /**
  * 按登记表重拼公开名单，整份写进 review_list 那一行。总是和改登记的语句放进同一个 batch：
@@ -31,8 +31,12 @@ const EMPTY_LIST = { v: 1, reviewed: [], restricted: {}, revoked: {} };
  * 带敏感标签的过审版本不进 reviewed，单放进 restricted（指纹 → 标签数组）：旧客户端只认 reviewed，
  * 对它们来说这些版本就是没过审，已发出的 iOS 安装包也装不上、跑不起来。
  *
- * shortcut: 整份名单放在 D1 的一行里，单行上限 2 MB。过审的指纹每条约 67 字节（约三万条），
- * 撤销的一条带原因最多约 1.6 KB（约一千二百条）。接近上限之前，改成把名单写进 R2 的一个对象（/list 仍是一次读），
+ * owners 是指纹 → 归属编号，客户端更新 App 时用它认新旧两版是不是同一位作者的，决定授权能不能自动沿用。
+ * 编号取这个「App 标识 + 作者」名下最小的指纹，不用目录里的 authorKey：名单含没同意展示的版本，还写着敏感标签，
+ * 用全局的作者编号，别人就能看出应用市场里的某位作者还有哪些没公开的 App。已撤销的也列，换了作者的包才认得出来。
+ *
+ * shortcut: 整份名单放在 D1 的一行里，单行上限 2 MB。过审的指纹连同归属每条约 200 字节（约一万条），
+ * 撤销的一条带原因最多约 1.7 KB（约一千一百条）。接近上限之前，改成把名单写进 R2 的一个对象（/list 仍是一次读），
  * 或者按指纹前缀拆成几行。
  */
 const rebuildList = (db: Database): Statement => db.prepare(`
@@ -43,7 +47,10 @@ const rebuildList = (db: Database): Statement => db.prepare(`
             SELECT fingerprint FROM apps WHERE status = 'reviewed' AND content_flags = '[]' ORDER BY fingerprint))),
         'restricted', json((SELECT json_group_object(fingerprint, json(content_flags)) FROM (
             SELECT fingerprint, content_flags FROM apps WHERE status = 'reviewed' AND content_flags != '[]' ORDER BY fingerprint))),
-        'revoked', json((SELECT json_group_object(fingerprint, revoke_reason) FROM apps WHERE status = 'revoked'))
+        'revoked', json((SELECT json_group_object(fingerprint, revoke_reason) FROM apps WHERE status = 'revoked')),
+        'owners', json((SELECT json_group_object(fingerprint, owner) FROM (
+            SELECT fingerprint, MIN(fingerprint) OVER (PARTITION BY app_id, author_discord_id) AS owner
+            FROM apps WHERE author_discord_id IS NOT NULL ORDER BY fingerprint)))
     ), 1)
     ON CONFLICT (id) DO UPDATE SET body = excluded.body, version = review_list.version + 1
 `);
@@ -832,6 +839,7 @@ const BACKFILL_PAGE = 3;
 /**
  * 给旧版本补上后来才开始存的东西：图标、接口版本，和目录里的权限清单、作者编号。一次看几个过审版本，
  * 都有的跳过；回 next 时带着它再调一次，next 为 null 就扫完了。
+ * 每次都重拼名单和目录：给它们加了新字段的版本部署之后，跑一次这个接口，新字段就在里面了，不用等下一次审核。
  * 重复跑没有副作用。
  */
 async function handleBackfill(request: Request, env: Env): Promise<Response> {
@@ -862,7 +870,7 @@ async function handleBackfill(request: Request, env: Env): Promise<Response> {
         }
     }
     const next = results.length === BACKFILL_PAGE ? results[results.length - 1].fingerprint : null;
-    await env.DB.batch([env.DB.prepare(`${ADD_AUTHORS} WHERE author_discord_id IS NOT NULL GROUP BY author_discord_id`), rebuildCatalog(env.DB)]);
+    await env.DB.batch([env.DB.prepare(`${ADD_AUTHORS} WHERE author_discord_id IS NOT NULL GROUP BY author_discord_id`), rebuildList(env.DB), rebuildCatalog(env.DB)]);
     return json(200, { checked: results.length, stored, details, failed, next });
 }
 

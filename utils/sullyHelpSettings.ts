@@ -102,6 +102,7 @@ function customAppSummary() {
         已安装数: installed.apps.length,
         停用数: installed.apps.filter(app => app.disabled).length,
         关了调模型逐次询问的数: installed.apps.filter(app => app.grants.modelNoAsk === true).length,
+        更新后有上次的授权待沿用的数: installed.apps.filter(app => !!app.heldGrants).length,
         打开了供角色使用的数: installed.apps.filter(app => !!app.grants.shortcutCharacters?.length || !!app.grants.shortcutGroups?.length).length,
         // 只有网页版用得上，安装包里没有这个设置
         ...(Capacitor.isNativePlatform() ? {} : { 联网代理已配置: !!activeCustomAppProxy() }),

@@ -21,7 +21,9 @@ import {
     trackCustomAppFullscreen,
     trackCustomAppGuideDownload,
     trackCustomAppIconChanged,
+    trackCustomAppHeldGrants,
     trackCustomAppImport,
+    trackCustomAppUpdateGrants,
     trackCustomAppLinkInstall,
     trackCustomAppCatalogOpened,
     trackCustomAppShare,
@@ -95,6 +97,18 @@ describe('自定义 App 统计', () => {
             ['应用管理导入 App', { 结果: '新装', 来源: '协同' }],
             ['应用管理导入 App', { 结果: '进入安装页', 来源: '链接' }],
             ['应用管理导入 App', { 结果: '新装', 来源: '浏览' }],
+        ]);
+    });
+
+    it('更新后授权的去留只报四种固定结果；旧版没有授权、认不出的不报', () => {
+        for (const outcome of ['kept', 'partial', 'held', 'reset', 'none', SECRET, 'toString', undefined]) trackCustomAppUpdateGrants(outcome, 'catalog');
+        trackCustomAppUpdateGrants('kept', SECRET as any);
+        trackCustomAppHeldGrants('restored', 'launch');
+        trackCustomAppHeldGrants('discarded', 'manager');
+        expect(trackEvent.mock.calls).toEqual([
+            ...['全部沿用', '部分沿用', '留待确认', '重新授权'].map((结果) => ['更新自定义 App 的授权', { 结果, 来源: '浏览' }]),
+            ['自定义 App 上次的授权', { 答复: '沿用', 位置: '启动前' }],
+            ['自定义 App 上次的授权', { 答复: '不沿用', 位置: '应用管理' }],
         ]);
     });
 

@@ -16,7 +16,9 @@ import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
 import { readCustomAppPackage } from '../utils/customApps/package';
 import {
   clearCustomAppData,
+  discardHeldCustomAppGrants,
   resetCustomAppIcon,
+  restoreHeldCustomAppGrants,
   setCustomAppDisabled,
   setCustomAppIcon,
   setCustomAppQuota,
@@ -25,7 +27,7 @@ import {
   type CustomAppSummary,
 } from '../utils/customApps/installed';
 import type { CustomAppPackage, InstalledCustomApp } from '../utils/customApps/types';
-import { trackCustomAppGuideDownload, trackCustomAppIconChanged, trackCustomAppImport, trackCustomAppShare, trackCustomAppUninstalled, type CustomAppImportOrigin, type CustomAppLinkEntry } from '../utils/customAppAnalytics';
+import { trackCustomAppGuideDownload, trackCustomAppHeldGrants, trackCustomAppIconChanged, trackCustomAppImport, trackCustomAppShare, trackCustomAppUninstalled, type CustomAppImportOrigin, type CustomAppLinkEntry } from '../utils/customAppAnalytics';
 import { CUSTOM_APP_DEV_GUIDE_DOWNLOAD } from '../utils/customApps/devGuide';
 import { shareOrDownloadBlob } from '../utils/shareExport';
 import { processImage } from '../utils/file';
@@ -39,6 +41,7 @@ import SettingsSelect from '../components/settings/SettingsSelect';
 import Switch from '../components/os/Switch';
 import BackButton from '../components/os/BackButton';
 import CustomAppGrants from '../components/customApps/CustomAppGrants';
+import CustomAppHeldGrants, { HELD_GRANTS_REFUSED_TEXT } from '../components/customApps/CustomAppHeldGrants';
 import CustomAppWriteLog from '../components/customApps/CustomAppWriteLog';
 import CustomAppReportPanel from '../components/customApps/CustomAppReportPanel';
 import CustomAppLinkInstall from '../components/customApps/CustomAppLinkInstall';
@@ -121,6 +124,17 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
     }
   };
 
+  // 两个都不另弹确认：要恢复的逐项列在按钮上面，恢复之后能逐项收回；不沿用的以后用到时照常会问
+  const restoreGrants = async () => {
+    let restored = false;
+    if (!(await run(async () => { restored = !!(await restoreHeldCustomAppGrants(app)); }, '恢复失败，请稍后再试'))) return;
+    if (restored) trackCustomAppHeldGrants('restored', 'manager');
+    else addToast(HELD_GRANTS_REFUSED_TEXT, 'info');
+  };
+  const discardGrants = async () => {
+    if (await run(() => discardHeldCustomAppGrants(app), '修改失败，请稍后再试')) trackCustomAppHeldGrants('discarded', 'manager');
+  };
+
   const flags = installedFlags(app);
   // iOS 包只跑过审的 App（从网页版备份带来的未审 App 留着，能导出、能卸载）
   const canOpen = canOpenCustomApp(app);
@@ -199,6 +213,11 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
       <Description text={app.description} />
 
       {iconPicker.element}
+
+      <CustomAppHeldGrants appId={app.id} className={card}>
+        <button onClick={() => void discardGrants()} className="flex-1 py-2.5 rounded-xl bg-slate-100 text-sm font-bold text-slate-600 active:scale-95 transition-transform">不沿用</button>
+        <button onClick={() => void restoreGrants()} className="flex-1 py-2.5 rounded-xl bg-primary-fill text-sm font-bold text-on-primary active:scale-95 transition-transform">沿用</button>
+      </CustomAppHeldGrants>
 
       <section className={card}>
         <h2 className={sectionTitle}>存储</h2>

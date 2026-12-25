@@ -22,6 +22,9 @@ const STORE_LAYOUTS = 'pixel_home_layouts';
 
 // ─── 资产 CRUD ──────────────────────────────────────
 
+/** 随预设导入的素材自带的标签。素材卡片上不显示（几乎每件都有，占掉唯一的一行），编辑面板里照常列出 */
+export const PRESET_ASSET_TAG = 'default';
+
 export const PixelAssetDB = {
   async save(asset: PixelAsset): Promise<void> {
     const db = await openDB();
@@ -186,7 +189,7 @@ async function trySeedDefaultHome(charId: string): Promise<boolean> {
         ...a,
         originalImage: a.pixelImage,
         createdAt: Date.now(),
-        tags: ['default'],
+        tags: [PRESET_ASSET_TAG],
       }));
     if (toSave.length > 0) await PixelAssetDB.saveBatch(toSave);
   }

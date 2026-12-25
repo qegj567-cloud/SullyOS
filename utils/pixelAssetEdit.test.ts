@@ -47,7 +47,7 @@ beforeEach(async () => {
     vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) { return textWidth(this); });
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(95);
     for (const old of await PixelAssetDB.getAll()) await PixelAssetDB.delete(old.id);
-    await PixelAssetDB.saveBatch([asset('空', []), asset('两个', ['卧室', '复古']), asset('很多', ['卧室', '复古', '地毯', '冬天', '毛绒']), asset('长标签', ['冬天的毛绒大地毯', '卧室'])]);
+    await PixelAssetDB.saveBatch([asset('空', []), asset('两个', ['卧室', '复古']), asset('很多', ['卧室', '复古', '地毯', '冬天', '毛绒']), asset('长标签', ['冬天的毛绒大地毯', '卧室']), asset('预设', ['default', '卧室'])]);
     host = document.createElement('div'); document.body.append(host);
     root = createRoot(host);
     await act(async () => root.render(React.createElement(Library)));
@@ -125,4 +125,10 @@ it('键盘弹出、面板变矮后，正在输入的框滚回可见范围', asyn
 it('多选时不显示「编辑」', async () => {
     await click('多选');
     expect(button('编辑两个')).toBeUndefined();
+});
+
+it('随预设导入的 default 标签不在卡片上显示，编辑面板里照常列出', async () => {
+    expect(shownTags('预设')).toEqual(['卧室']);
+    await click('编辑预设');
+    expect(sheet()!.textContent).toContain('default');
 });

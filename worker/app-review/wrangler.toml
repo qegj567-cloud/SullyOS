@@ -9,7 +9,7 @@
 #   4. npx wrangler d1 migrations apply sullyos-app-review --remote  # 建表
 #   5. npx wrangler secret put ADMIN_TOKEN                           # 粘贴一串随机长密钥（如 openssl rand -hex 32），同一串配给中转服务器的审核命令
 #   6. npx wrangler deploy                                           # 首次部署时 Cloudflare 自动建 DNS 记录和证书
-#   7. curl -i https://apps.atsully.to0v0.com/list                     # 应回 200 和 {"v":1,"reviewed":[],"restricted":{},"revoked":{}}
+#   7. curl -i https://apps.atsully.to0v0.com/list                     # 应回 200 和 {"v":1,"reviewed":[],"restricted":{},"revoked":{},"owners":{}}
 #      curl -i 'https://apps.atsully.to0v0.com/admin/lookup?q=demo.app' # 不带密钥应回 401
 # 没设密钥时管理接口一律回 503；公开接口不受影响。
 #
