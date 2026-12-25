@@ -134,6 +134,9 @@ export const resolveFishModel = (char: CharacterProfile | null | undefined, apiC
 
 export const isFishS3Model = (model: string): boolean => /^s3-pro(-free)?$/i.test(model.trim());
 
+/** 免费模型只接受默认语速 1.0 和默认音量，带上自定义数值会被鱼声以 HTTP 400 拒绝。 */
+export const supportsFishSpeed = (model: string): boolean => !/-free$/i.test(model.trim());
+
 /**
  * 「S3 表演指引」此刻是否生效：开关没被关掉（缺省开），且实际用的模型是 S3 系列。
  * 缺省开：这是鱼声官方给 S3 的写法，有问题尽早在真实使用里暴露。
@@ -513,8 +516,11 @@ export async function synthesizeSpeechFishDetailed(
   };
   // 语速：角色配了就用角色的；没配则默认 0.9（比 1.0 慢一档）——鱼声默认读得偏赶，
   // 尤其外语长段落容易"一口气念完"，稍微放慢更像真人说话、段落停顿也更听得出。
-  const speed = (typeof vp?.speed === 'number' && vp.speed > 0) ? vp.speed : 0.9;
-  payload.prosody = { speed: Math.max(0.5, Math.min(2, speed)) };
+  // 免费模型不接受自定义语速，整个 prosody 都不传。
+  if (supportsFishSpeed(model)) {
+    const speed = (typeof vp?.speed === 'number' && vp.speed > 0) ? vp.speed : 0.9;
+    payload.prosody = { speed: Math.max(0.5, Math.min(2, speed)) };
+  }
 
   const cacheKey = hashTtsParams({
     kind: 'fishaudio-tts',
