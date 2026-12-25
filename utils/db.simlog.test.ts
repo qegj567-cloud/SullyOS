@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { DB } from './db';
 import type { CharacterProfile } from '../types';
+import { readLegacyFullData } from '../test/fixtures/legacyBackupWriter';
 
 // 复现「人格模拟生活记录导出再导入后消失」的报障：
 // simLogs 存在 char.phoneState.simLogs，应随角色一起 round-trip。
@@ -30,7 +31,7 @@ describe('生活记录 (phoneState.simLogs) 导出/导入 round-trip', () => {
     await DB.saveCharacter(char);
 
     // 1) 导出（DB 层路径，等价于设置-导出读 characters store 的内容）
-    const exported = await DB.exportFullData();
+    const exported = await readLegacyFullData();
     // 2) 模拟写文件 + 读文件
     const onDisk = JSON.parse(JSON.stringify(exported));
 

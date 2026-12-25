@@ -1,9 +1,9 @@
 /**
  * 备份里的 API 密钥：登记表、导出时去掉、恢复时留下本机已有的。设计见 docs/backup-pipeline.md「API 密钥」。
  *
- * 「导出文件包含 API 密钥」关掉时，两种备份格式的每条导出路径都经过这里去掉登记过的字段，
- * 包头记 `apiKeysStripped: true`。恢复这样的备份时，先把本机现有的密钥抄一份，写完库再填回
- * 恢复后仍为空的位置；本机没有的就空着等用户重填。迁入为独立用户不填回，免得把别的用户的密钥带进新空间。
+ * 「导出文件包含 API 密钥」关掉时，每条导出路径都经过这里去掉登记过的字段，
+ * 包头记 `apiKeysStripped: true`。恢复这样的备份时，先把本机现有的密钥抄一份，设置和表行都在写入之前填进
+ * 仍为空的位置，中途失败时库里不会留下密钥已空的记录；本机没有的就空着等用户重填。迁入为独立用户不填回，免得把别的用户的密钥带进新空间。
  *
  * 写在网址里的密钥（utils/urlSecrets.ts）不用逐个字段登记：登记过的本地设置里，整个值是网址的都算设置；
  * 数据库的行里混着正文，只认和登记过的密钥放在同一个对象里的网址（如 baseUrl 与 apiKey）。正文和图片的网址不动。
@@ -11,6 +11,7 @@
  * 只认登记过的位置，不按字段名在全库里猜：恢复时要按位置把本机的值填回去，猜出来的位置填不回。
  * 新加存密钥的地方，在下面三张表里登记一行，backupSecrets.test.ts 的覆盖测试会提醒。
  */
+import { addressKeyOf } from './backendAddresses';
 import { USER_LOCATION_STORAGE_KEY } from './userLocationPrivacy';
 import { readBackupField } from './backupFormat';
 import { storageKeys } from './storageKeyList';
@@ -27,7 +28,7 @@ const URL_ONLY = /(?!)/;
 /** 各处的 API 配置：主对话、识图、语音、预设、副 API、角色独立 API……字段名都以 apiKey 结尾。 */
 const API_KEY = /apiKey$/i;
 
-/** 本地设置键（localStorage）。两种格式都按这张表处理，单用户格式里的同名字段见 SINGLE_FIELDS。 */
+/** 本地设置键（localStorage）。导出和两种格式的恢复都按这张表处理，旧的单用户格式里的同名字段见 SINGLE_FIELDS。 */
 export const LOCAL_SECRET_KEYS: Readonly<Record<string, SecretRule>> = {
     os_api_config: API_KEY,
     os_api_presets: API_KEY,
@@ -101,8 +102,9 @@ export const STORE_SECRETS: Readonly<Record<string, { rows?: readonly string[]; 
 
 const LS_MIRROR_ID = 'ls_mirror_v1';
 
+
 /**
- * 单用户格式里按字段名存的设置：值是某个本地设置键原样的内容（字符串）或对应的规则。
+ * 旧的单用户格式里按字段名存的设置：值是某个本地设置键原样的内容（字符串）或对应的规则。
  * `*Local` / `eventNotifFlags` 这类「键 → 原始字符串」的字段在 SINGLE_KEY_MAPS 里按键处理。
  */
 const SINGLE_FIELDS: Readonly<Record<string, string | RegExp>> = {
@@ -275,8 +277,6 @@ function fill(value: unknown, { secrets, addresses }: SavedSecrets, onRefused: (
     return out;
 }
 
-/** 整个值是密钥、地址存在另一个键里的。 */
-const ADDRESS_OF: Readonly<Record<string, string>> = { 'qqBridge:token': 'qqBridge:wsUrl', vr_po_admin_token: 'vr_po_base' };
 /** 提示里给用户看的设置类别，其余的都是模型接口。 */
 const LABELS: Readonly<Record<string, string>> = {
     'qqBridge:token': 'QQ 桥接', vr_po_admin_token: '邮局', 'aetheros.mcp.servers': 'MCP 服务器', os_realtime_config: '实时感知', os_remote_vector_config: '远端记忆库',
@@ -304,7 +304,7 @@ export function stripLocalValue(key: string, value: string): string | undefined 
     return mapSecrets(value, rule, true, blank) as string;
 }
 
-/** 已经解析成对象的本地设置（单用户格式的字段、多用户格式的定位设置）按那个键的规则去掉密钥。返回 undefined 表示整个不该导出。 */
+/** 已经解析成对象的本地设置（如定位设置）按那个键的规则去掉密钥。返回 undefined 表示整个不该导出。 */
 export function stripLocalSetting<T>(key: string, value: T): T | undefined {
     const rule = localSecretRule(key);
     if (!rule) return value;
@@ -322,7 +322,7 @@ export function stripLocalEntries(entries: Record<string, string>): Record<strin
     return out;
 }
 
-/** 一行表数据去掉密钥（多用户格式的表名，协同库加 collab_ 前缀）。返回副本，不改传进来的行。 */
+/** 一行表数据去掉密钥（协同库的表名加 collab_ 前缀）。返回副本，不改传进来的行。 */
 export function stripStoreRow<T>(store: string, row: T): T {
     const record = row as Record<string, unknown> | null;
     if (!record || typeof record !== 'object') return row;
@@ -334,20 +334,7 @@ export function stripStoreRow<T>(store: string, row: T): T {
     return mapSecrets(row, entry.fields, !!entry.rows, blank, true) as T;
 }
 
-/** 单用户格式的设置字段原地去掉密钥（表数据在逐行打包时走 stripStoreRow）。 */
-export function stripSingleBackupSettings(data: Record<string, any>): void {
-    for (const [field, target] of Object.entries(SINGLE_FIELDS)) {
-        if (data[field] === undefined || data[field] === null) continue;
-        const stripped = typeof target === 'string' ? stripLocalSetting(target, data[field]) : mapSecrets(data[field], target, false, blank);
-        if (stripped === undefined) delete data[field];
-        else data[field] = stripped;
-    }
-    for (const field of SINGLE_KEY_MAPS) {
-        if (isPlainObject(data[field])) data[field] = stripLocalEntries(data[field] as Record<string, string>);
-    }
-}
-
-// ── 恢复：抄下本机的，写完再填回 ──
+// ── 恢复：抄下本机的，写入之前填好 ──
 
 export interface SecretTarget {
     /** 这个用户空间看到的本地设置（共用键和私有键都在里面）。 */
@@ -359,8 +346,8 @@ export interface SecretTarget {
 export interface SecretSnapshot {
     /** 本地设置键 → 整个值（整个是密钥的键）或各位置上的值 */
     local: Record<string, string | SavedSecrets>;
-    /** 表名 → [主键, 各位置上的值] */
-    stores: Record<string, Array<[IDBValidKey, SavedSecrets]>>;
+    /** 表名 → 主键字段名，和「主键 → 各位置上的值」 */
+    stores: Record<string, { keyPath: string; rows: Map<IDBValidKey, SavedSecrets> }>;
     /** 整个是密钥的键，它的地址当时的值 */
     addresses: Record<string, string>;
     /** 因为地址不同没有填回的设置类别，给恢复结果提示用 */
@@ -391,7 +378,8 @@ export async function captureLocalSecrets(target: SecretTarget): Promise<SecretS
             if (!rule || !value) continue;
             if (rule === 'whole') {
                 snapshot.local[key] = value;
-                if (ADDRESS_OF[key]) snapshot.addresses[key] = storage.getItem(ADDRESS_OF[key]) ?? '';
+                const address = addressKeyOf(key);
+                if (address) snapshot.addresses[key] = storage.getItem(address) ?? '';
                 continue;
             }
             const found = collect(value, rule, true);
@@ -402,12 +390,13 @@ export async function captureLocalSecrets(target: SecretTarget): Promise<SecretS
         const located = storeOf(target, store);
         if (!located) continue;
         const [db, table] = located;
-        const rows: Array<[IDBValidKey, SavedSecrets]> = [];
+        const rows = new Map<IDBValidKey, SavedSecrets>();
         const tx = db.transaction(table, 'readonly');
         const objectStore = tx.objectStore(table);
+        const keyPath = objectStore.keyPath as string;
         const visit = (row: any) => {
             const found = collect(row, entry.fields, !!entry.rows, true);
-            if (Object.keys(found).length) rows.push([row[objectStore.keyPath as string], saveSecrets(row, found)]);
+            if (Object.keys(found).length) rows.set(row[keyPath], saveSecrets(row, found));
         };
         if (entry.rows) {
             for (const id of entry.rows) {
@@ -424,14 +413,14 @@ export async function captureLocalSecrets(target: SecretTarget): Promise<SecretS
             };
         }
         await done(tx);
-        if (rows.length) snapshot.stores[store] = rows;
+        if (rows.size) snapshot.stores[store] = { keyPath, rows };
     }
     return snapshot;
 }
 
 /**
  * 写入前算出每个设置填好本机密钥后的最终值，中途写不下也不会留下密钥已空的设置。整个是密钥的键备份里没有，补上本机的。
- * 数据库的行由 restoreLocalSecrets 在表写完后填。
+ * 数据库的行由 fillStoreRows 填。
  */
 export function fillLocalEntries(entries: Record<string, string>, snapshot: SecretSnapshot | undefined, accepts: (key: string) => boolean = () => true): Record<string, string> {
     if (!snapshot) return entries;
@@ -439,7 +428,7 @@ export function fillLocalEntries(entries: Record<string, string>, snapshot: Secr
     for (const [key, saved] of Object.entries(snapshot.local)) {
         const refused = () => { snapshot.unfilled.add(labelOf(key)); };
         if (typeof saved === 'string') {
-            const address = out[ADDRESS_OF[key]];
+            const address = out[addressKeyOf(key) ?? ''];
             // 地址换成了别处的，本机的这份也不能留
             if (isEmpty(out[key]) && address && !sameAddress(address, snapshot.addresses[key] ?? '')) { out[key] = ''; refused(); }
             else if (isEmpty(out[key]) && accepts(key)) out[key] = saved;
@@ -448,7 +437,7 @@ export function fillLocalEntries(entries: Record<string, string>, snapshot: Secr
     return out;
 }
 
-/** 单用户格式里仍按字段恢复的设置，同样先填好再写。 */
+/** 旧的单用户格式里按字段恢复的设置，同样先填好再写。 */
 export async function fillSingleBackupSettings(data: Record<string, any>, snapshot: SecretSnapshot): Promise<void> {
     for (const [field, key] of Object.entries(SINGLE_FIELDS)) {
         const saved = typeof key === 'string' ? snapshot.local[key] : undefined;
@@ -459,37 +448,65 @@ export async function fillSingleBackupSettings(data: Record<string, any>, snapsh
     for (const field of SINGLE_KEY_MAPS) if (isPlainObject(data[field])) data[field] = fillLocalEntries(data[field] as Record<string, string>, snapshot, () => false);
 }
 
-/** 恢复写完后，把抄下来的密钥填回仍为空的位置。备份里带了值的位置不动。 */
-export async function restoreLocalSecrets(target: SecretTarget, snapshot: SecretSnapshot): Promise<void> {
-    const storage = target.storage;
-    if (storage) {
-        for (const [key, saved] of Object.entries(snapshot.local)) {
-            const current = storage.getItem(key);
-            if (typeof saved === 'string') {
-                const address = ADDRESS_OF[key] && storage.getItem(ADDRESS_OF[key]);
-                if (isEmpty(current) && (!address || sameAddress(address, snapshot.addresses[key] ?? ''))) storage.setItem(key, saved);
-                continue;
-            }
-            if (isEmpty(current)) continue;
-            const next = fill(current, saved, () => { snapshot.unfilled.add(labelOf(key)); }) as string;
-            if (next !== current) storage.setItem(key, next);
-        }
+/**
+ * 单用户格式的设置当成「键 → 原始字符串」交给 change，再按原来的字段写回。只经过已经是对象或文字的字段：
+ * 预设这类数组在包里是分片，里面也没有后端地址。
+ */
+export function mapSingleSettings(data: Record<string, any>, change: (entries: Record<string, string>) => Record<string, string>): void {
+    for (const [field, key] of Object.entries(SINGLE_FIELDS)) {
+        if (typeof key !== 'string' || !isPlainObject(data[field])) continue;
+        const text = JSON.stringify(data[field]), next = change({ [key]: text })[key];
+        if (next === undefined) delete data[field]; else if (next !== text) data[field] = JSON.parse(next);
     }
-    for (const [store, rows] of Object.entries(snapshot.stores)) {
-        const located = storeOf(target, store);
-        if (!located) continue;
-        const [db, table] = located;
+    for (const field of SINGLE_KEY_MAPS) if (isPlainObject(data[field])) data[field] = change(data[field] as Record<string, string>);
+}
+
+/** 一批表行在写库之前填好本机的密钥，返回新的一批。备份里带了值的位置不动。 */
+export function fillStoreRows<T>(store: string, rows: T[], snapshot: SecretSnapshot | undefined): T[] {
+    const saved = snapshot?.stores[store];
+    if (!saved) return rows;
+    return rows.map(row => {
+        const secrets = saved.rows.get((row as any)?.[saved.keyPath]);
+        return secrets ? fill(row, secrets, () => { snapshot!.unfilled.add(labelOf(store)); }) as T : row;
+    });
+}
+
+/**
+ * 整表替换期间要留着的本机记录：表是先清空再一页页写的，写到一半失败时，还没轮到的角色已不在库里，
+ * 用同一份备份重试也抄不到密钥。所以清空时留下带密钥的记录，写到它们时覆盖，全部写完再删掉备份里没有的。
+ */
+export class PendingSecretRows {
+    private readonly keyPath: string;
+    private readonly pending: Set<IDBValidKey>;
+    constructor(store: string, snapshot: SecretSnapshot | undefined) {
+        const saved = snapshot?.stores[store];
+        this.keyPath = saved?.keyPath ?? 'id';
+        this.pending = new Set(saved?.rows.keys());
+    }
+    /** 清空时留下的主键。 */
+    get keys(): IDBValidKey[] { return [...this.pending]; }
+    written(rows: readonly any[]): void { for (const row of rows) this.pending.delete(row?.[this.keyPath]); }
+    /** 整张表写完后调用。 */
+    async removeRest(db: IDBDatabase, table: string): Promise<void> {
+        if (!this.pending.size) return;
         const tx = db.transaction(table, 'readwrite');
-        const objectStore = tx.objectStore(table);
-        for (const [key, secrets] of rows) {
-            const request = objectStore.get(key);
-            request.onsuccess = () => {
-                const row = request.result;
-                if (!row) return;
-                const next = fill(row, secrets, () => { snapshot.unfilled.add(labelOf(store)); });
-                if (next !== row) objectStore.put(next);
-            };
-        }
+        for (const key of this.pending) tx.objectStore(table).delete(key);
         await done(tx);
+    }
+}
+
+/** 恢复写完后，把抄下来的密钥填回仍为空的本地设置（定位这类由各自的流程写入的）。备份里带了值的位置不动。 */
+export function restoreLocalSecrets(storage: Storage | null | undefined, snapshot: SecretSnapshot): void {
+    if (!storage) return;
+    for (const [key, saved] of Object.entries(snapshot.local)) {
+        const current = storage.getItem(key);
+        if (typeof saved === 'string') {
+            const address = addressKeyOf(key) && storage.getItem(addressKeyOf(key)!);
+            if (isEmpty(current) && (!address || sameAddress(address, snapshot.addresses[key] ?? ''))) storage.setItem(key, saved);
+            continue;
+        }
+        if (isEmpty(current)) continue;
+        const next = fill(current, saved, () => { snapshot.unfilled.add(labelOf(key)); }) as string;
+        if (next !== current) storage.setItem(key, next);
     }
 }

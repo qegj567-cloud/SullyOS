@@ -6,13 +6,14 @@ import { listUserSpaces, saveUserSpaces, readSpaceLocal } from './userSpaces';
 import { importUserSpaces } from './userSpaceBackup';
 import { importLegacyAsIndependentUser } from './legacyIndependentUserImport';
 import { LEGACY_MARKET_KEY, MARKET_RECORD_ID } from './vrWorld/marketStore';
-import { writeV2Backup, openLegacyBackup, pendingBackupField } from './backupFormat';
+import { openLegacyBackup, pendingBackupField } from './backupFormat';
 import { openBackupZip } from './backupZipReader';
 import { remapIndependentUser } from './independentUserImport';
 import { openCollaborationSpace } from '../features/collaboration/store';
 import * as activeMsgStore from './activeMsgStore';
 import * as spaceData from './userSpaceData';
 import * as archiveWriter from './backupArchiveWriter';
+import { writeV2Backup } from '../test/fixtures/legacyBackupWriter';
 
 beforeEach(async () => {
     localStorage.clear();

@@ -47,16 +47,6 @@ export function partitionCreatorDrafts(spaces: { id: string; local: Local }[]) {
     }
 }
 
-export function collectSingleDocuments(mode: Mode, keys: string[]) {
-    const local: Local = Object.create(null);
-    for (const key of keys) {
-        if (!isPortableDocument(key)) continue;
-        const value = localStorage.getItem(key);
-        if (value !== null) local[key] = value;
-    }
-    return collectLocalDocuments(mode, local);
-}
-
 const parse = (raw: string) => {
     try { return JSON.parse(raw); } catch { return raw; } // 受损原串仍可随整合包导出
 };
@@ -67,7 +57,7 @@ const songs = (key: string, value: any): any[] => {
 const matchable = (song: any) => song?.local === true && Number.isSafeInteger(song.id)
     && typeof song.localAssetKey === 'string' && song.localAssetKey.length > 0;
 
-// 单用户沿用显式白名单，歌曲先解开 JSON，交给原来的抽图、去图、blobref 归档路径。
+// 媒体包只带歌曲封面；歌曲先解开 JSON，旧的单用户备份恢复时也用这个形状。
 export function collectLocalDocuments(mode: Mode, local: Local): Record<string, unknown> | undefined {
     const result: Record<string, unknown> = Object.create(null);
     for (const [key, raw] of Object.entries(local)) {

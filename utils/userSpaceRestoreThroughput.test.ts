@@ -81,8 +81,8 @@ it('keeps graph remapping, nested packed values and last-write-wins on unordered
     expect(seen.filter(p => p.current?.endsWith('memory_links') && p.stage === '正在写入').map(p => p.rowsDone)).toEqual([0, 3]);
 });
 
-it('rejects invalid keys and deeply serialized binary references before writing', async () => {
-    for (const row of [{ id: null }, { id: 'a', extra: JSON.stringify({ x: [{ __spaceBinary: 'shared/absent.bin' }] }) }]) {
+it('rejects invalid keys and deeply nested binary references before writing', async () => {
+    for (const row of [{ id: null }, { id: 'a', extra: { x: [{ __spaceBinary: 'shared/absent.bin' }] } }]) {
         const onBeforeWrite = vi.fn();
         const zip = archive({ memory_links: [{ id: 'z' }, row] });
         await expect(importUserSpaces(zip, false, { onBeforeWrite })).rejects.toThrow(/编号无效|二进制文件缺失/);

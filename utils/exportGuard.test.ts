@@ -83,10 +83,10 @@ describe('scanPlaintextSecrets', () => {
 describe('assessExport', () => {
   const dirty = { emotionConfig: { api: { apiKey: 'sk-AAAA1111BBBB2222CCCC' } } };
 
-  it('安全内容 → safe + 可分享文案', () => {
+  it('没有密钥 → safe，提示核对个人信息', () => {
     const a = assessExport({ name: 'x' });
     expect(a.level).toBe('safe');
-    expect(a.message).toBe('该导出内容安全，可以用于分享');
+    expect(a.message).toBe('未检出 API 密钥。分享前请确认内容不含个人信息');
   });
 
   it('备份含密钥（预期内）→ contains-secret + 别发给任何人', () => {

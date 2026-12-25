@@ -3,7 +3,6 @@ import type { GalleryImage, Message } from '../types';
 import { patchSentSticker } from './emojiBackup';
 import { patchStickerCard } from './desktopPet/stickerCard';
 import { approxRecordBytes, PAGE_BYTE_BUDGET } from './backupPageReader';
-import { stripBackupImages } from './backupExport';
 
 function patchMessageMedia(current: Message | undefined, saved: Message): Message | undefined {
     if (!current || (!saved.charId && !saved.groupId) || !saved.role || !Number.isFinite(saved.timestamp)
@@ -81,33 +80,6 @@ export function patchRowsInPlace<Saved, Row>(
         next();
     });
 }
-
-/** Common messages contain only scalars and a shallow metadata object. Keep
- * the full recursive media handling for nested records or format-specific values. */
-export function isPlainBackupMessage(row: any, textOnly: boolean, spaceFormat = false): boolean {
-    const plainString = (s: string, key: string) => {
-        if (spaceFormat) return key !== 'assetId' && !s.startsWith('data:') && !s.includes('blobref:') && !/^\s*[\[{]/.test(s);
-        return textOnly ? stripBackupImages(s) === s : !s.startsWith('data:image/');
-    };
-    if (!row || typeof row !== 'object') return false;
-    for (const key in row) {
-        if (!Object.hasOwn(row, key)) continue;
-        const value = row[key];
-        if (typeof value === 'string') {
-            if (!plainString(value, key)) return false;
-        } else if (value && typeof value === 'object') {
-            if (key !== 'metadata' || Object.getPrototypeOf(value) !== Object.prototype) return false;
-            for (const name in value) {
-                if (!Object.hasOwn(value, name)) continue;
-                const item = value[name];
-                if ((!spaceFormat && textOnly && name === 'cameraSnapshotRef')
-                    || (item && typeof item === 'object') || (typeof item === 'string' && !plainString(item, name))) return false;
-            }
-        }
-    }
-    return true;
-}
-
 
 /** Resolve old assets/ references before comparing a message. Bound expanded
  * data URLs by bytes and release their source slots as the archive page drains. */

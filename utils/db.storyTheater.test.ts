@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { StoryTheaterEntry, StoryTheaterMask, StoryTheaterPreset } from '../types';
 import { DB } from './db';
+import { readLegacyFullData } from '../test/fixtures/legacyBackupWriter';
 
 describe('剧情剧场数据与糯米机原生预设备份', () => {
     it('完整备份 round-trip 后条目与自定义预设仍存在', async () => {
@@ -64,7 +65,7 @@ describe('剧情剧场数据与糯米机原生预设备份', () => {
                 theaterAffinityInputs: [{ charId: 'char-a', delta: 2, reason: 'noticed change', awareness: 'noticed' }],
             },
         });
-        const exported = JSON.parse(JSON.stringify(await DB.exportFullData()));
+        const exported = JSON.parse(JSON.stringify(await readLegacyFullData()));
         expect(exported.storyTheaters).toContainEqual(entry);
         expect(exported.storyTheaterPresets).toContainEqual(preset);
         expect(exported.storyTheaterMasks).toContainEqual(mask);

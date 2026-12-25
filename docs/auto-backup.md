@@ -26,7 +26,7 @@ Capacitor 的数据（IndexedDB、localStorage、OPFS）全在 WKWebView 的网�
 - 「文件」App 里的位置：我的 iPhone › 糯米机 › 自动备份。`Info.plist` 打开了 `UIFileSharingEnabled` 和 `LSSupportsOpeningDocumentsInPlace`，`Documents` 才会出现在这里。
 - 文件夹标了 `isExcludedFromBackup`，不进 iCloud 设备备份：里面是整份数据的副本，网页数据库本身已经在设备备份里，再备一份只是白占用户的 iCloud 空间。
 - 写的过程中文件名带 `.partial`，写完核对大小才改成 `.zip`。
-- 内容和手动的「整合导出」一样：`exportSystem('full', { userScope: 'all' })`，单用户走单用户格式，多用户走多用户格式，全部用户。带不带 API 密钥和后端连接见下面「带不带后端连接和 API 密钥」。
+- 内容和手动的「整合导出」一样：`exportSystem('full', { userScope: 'all' })`，全部用户。带不带 API 密钥和后端连接见下面「带不带后端连接和 API 密钥」。
 
 ## 什么时候跑
 
@@ -64,7 +64,6 @@ Capacitor 的数据（IndexedDB、localStorage、OPFS）全在 WKWebView 的网�
 - 模拟器实测 `appendFile` 不会重写整个文件，吞吐超过 500 MB/s；真正的风险是内存，base64 字符串会堆起来（1 GiB 测试里网页进程涨了约 460 MB）。所以每次追加不超过 1 MiB，等这次追加返回才收下一块，桥上最多一块在途，每追加 8 块让出一次主线程；转 base64 优先用 `Uint8Array.prototype.toBase64`，没有就用 `FileReader.readAsDataURL`，不手写 `btoa` 循环。
 - 写完用 `stat` 核对磁盘上的大小等于写出的字节数，对上了才改名。任何失败或中止都删掉 `.partial`；中止时先等在途的那次追加落地再删，免得删完又被它建回来。
 - 写原生文件的导出返回 `{ path, size }`，不给 Blob。
-- 单用户格式里的记忆向量：向量字节直接流进 ZIP，向量索引不落 OPFS 临时文件，攒在内存里（每条约两百字节）。
 
 ## 带不带后端连接和 API 密钥
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DB } from './db';
 import type { XhsActivityRecord, XhsOwnedPost } from '../types';
+import { readLegacyFullData } from '../test/fixtures/legacyBackupWriter';
 
 describe('XHS character profile persistence', () => {
     it('keeps owned posts after the character activity history is cleared', async () => {
@@ -50,7 +51,7 @@ describe('XHS character profile persistence', () => {
 
         expect(await DB.getXhsOwnedPosts(first.characterId)).toEqual([first]);
         expect(await DB.getXhsOwnedPosts(second.characterId)).toEqual([second]);
-        expect((await DB.exportFullData()).xhsOwnedPosts).toEqual(
+        expect((await readLegacyFullData()).xhsOwnedPosts).toEqual(
             expect.arrayContaining([first, second]),
         );
     });

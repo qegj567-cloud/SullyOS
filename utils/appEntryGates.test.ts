@@ -16,7 +16,7 @@ vi.mock('./iosNativePush', () => ({ initIosNativePush: started.push }));
 vi.mock('./iosHaptics', () => ({ installIosHaptics: () => {} }));
 vi.mock('./keepAlive', () => ({ KeepAlive: { init: async () => {} } }));
 vi.mock('./db', () => ({ openDB: async () => {} }));
-vi.mock('./databaseHealth', () => ({ checkDatabaseReadable: async () => {} }));
+vi.mock('./databaseHealth', () => ({ checkDatabaseReadable: async () => {}, pendingDatabaseLoss: () => null }));
 vi.mock('./userSpaceData', () => ({ restoreSpaceCatalog: async () => {} }));
 vi.mock('./userSpaces', () => ({ prepareSpaceDocuments: async () => {} }));
 vi.mock('./analytics', () => ({ initAnalytics: () => {} }));

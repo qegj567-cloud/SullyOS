@@ -4,7 +4,8 @@ import {ensureDinosaurGarden,editDino,findGardenSpace,gardenResidents,gardenSlot
 import {applyGardenVisit,prepareGardenVisit,parseGardenVisit} from './dinosaurCharacter';
 import {activeGardenMap} from './dinosaurTypes';
 import {DINO_GRID,snapDinoPose} from './dinosaurGrid';
-import {collectSARLocalBackup,restoreSARLocalBackup} from './sarBackup';
+import { restoreSARLocalBackup } from './sarBackup';
+import { collectSARLocalBackup } from '../../test/fixtures/legacySarBackup';
 const user:MarketActor={id:'user',name:'我',kind:'user'},char:MarketActor={id:'noir',name:'Noir',kind:'character'};
 const now=1790000000000;
 const caught=(id:string,owner=user,species='tyrannosaurus'):FishingCatch=>({id,speciesId:species,ownerId:owner.id,ownerName:owner.name,caughtAt:now,weather:'clear',weatherLabel:'晴',weatherSource:'simulated',sizeCm:12,quality:1,origin:{kind:'fished',actorId:owner.id,actorName:owner.name,at:now}});

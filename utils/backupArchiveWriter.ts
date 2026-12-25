@@ -8,7 +8,7 @@ import { DEVICE } from './platformWording';
 export type BackupArchiveEntryData = string | Uint8Array | Blob | ReadableStream<Uint8Array>;
 
 export interface BackupArchiveEntryOptions {
-    /** 与 createBackupArchive 的 compression 同义：STORE 不压缩，默认 DEFLATE（级别 6）。 */
+    /** STORE 不压缩，默认 DEFLATE（级别 6）。 */
     compression?: 'STORE' | 'DEFLATE';
 }
 
@@ -61,8 +61,11 @@ export interface OpenBackupArchiveWriterOptions {
 
 /** 估算说放不下时，不超过这个大小的备份才退回内存（与 backupDownload 同一口径）。 */
 const MEMORY_FALLBACK_LIMIT = 256 * 1024 * 1024;
-/** 内存降级时的输出片段大小，与 createBackupArchive 一致。 */
+/** 内存降级时的输出片段大小。 */
 const OUTPUT_PART_BYTES = 1024 * 1024;
+
+/** 与压缩 Worker 之间每次交换的字节数。每块都要一来一回，zip.js 默认的 64 KiB 会让大条目把时间花在等消息上。 */
+const CODEC_CHUNK_BYTES = 128 * 1024;
 
 /** 原生文件每次追加的大小。追加要把字节转成 base64 过桥，一块越大，桥上同时压着的字符串越大。 */
 export const NATIVE_APPEND_BYTES = 1024 * 1024;
@@ -138,6 +141,23 @@ async function openNativeFileSink(target: NativeBackupFileTarget) {
     };
 }
 
+/**
+ * 归档仍是一项一项写，这里让读取端不用干等：add 等上一项写完就返回，这一项在后台压缩写出，读取端接着准备下一项。
+ * 内存里最多是正在写的一项加正在准备的一项。写出失败在下一次 add 或 settle 时抛出；中止归档或收尾之前必须先 settle。
+ */
+export function overlapArchiveWrites(zip: Pick<BackupArchiveWriter<unknown>, 'add'>) {
+    let writing: Promise<void> = Promise.resolve();
+    return {
+        async add(name: string, data: BackupArchiveEntryData, options?: BackupArchiveEntryOptions, onWritten?: (bytes: number) => void): Promise<void> {
+            await writing;
+            writing = zip.add(name, data, options).then(onWritten);
+            writing.catch(() => undefined); // 留到下一次 add 或 settle 再抛，这里只防未处理的拒绝
+        },
+        settle: () => writing,
+    };
+}
+export type OverlappedArchiveWrites = ReturnType<typeof overlapArchiveWrites>;
+
 export function openBackupArchiveWriter(options: OpenBackupArchiveWriterOptions & { nativeFile: NativeBackupFileTarget }): Promise<BackupArchiveWriter<NativeBackupFile>>;
 export function openBackupArchiveWriter(options?: OpenBackupArchiveWriterOptions & { nativeFile?: undefined }): Promise<BackupArchiveWriter>;
 export function openBackupArchiveWriter(options?: OpenBackupArchiveWriterOptions): Promise<BackupArchiveWriter<BackupArchiveFile | NativeBackupFile>>;
@@ -147,7 +167,7 @@ export async function openBackupArchiveWriter(options: OpenBackupArchiveWriterOp
     // Worker 和 WASM 都随应用打包，离线也能使用。
     const { default: wasmURI } = await import('@zip.js/zip.js/dist/zip-module.wasm?url');
     const { default: workerURI } = await import('@zip.js/zip.js/dist/zip-web-worker.js?url');
-    configure({ wasmURI, workerURI });
+    configure({ wasmURI, workerURI, chunkSize: CODEC_CHUNK_BYTES });
 
     // estimate() 在 Safari 上是随写入次数虚增的账面数，只用来把小文件挪进内存，不用来拦大文件；
     // 大文件真放不下，由写入时的配额错误报出（见 docs/backup-pipeline.md「平台事实」）。
@@ -221,7 +241,7 @@ export async function openBackupArchiveWriter(options: OpenBackupArchiveWriterOp
         output = new WritableStream<Uint8Array<ArrayBuffer>>({
             write(chunk) {
                 written += chunk.byteLength;
-                if (options.limitMemoryFallback && written > MEMORY_FALLBACK_LIMIT) throw new Error(`当前${DEVICE}无法使用磁盘临时文件，备份超过 256 MiB。请释放存储空间或在支持本地文件的环境重试。`);
+                if (options.limitMemoryFallback && written > MEMORY_FALLBACK_LIMIT) throw new Error(`当前${DEVICE}无法使用磁盘临时文件，不能生成超过 256 MiB 的备份。可改用「纯文字备份」，并在「视频模型 · 单独备份」中导出模型；升级系统后可生成完整备份。`);
                 for (let offset = 0; offset < chunk.byteLength;) {
                     const length = Math.min(OUTPUT_PART_BYTES - pendingBytes, chunk.byteLength - offset);
                     // 压缩库可能复用输出缓冲，留下的必须是自己的一份。

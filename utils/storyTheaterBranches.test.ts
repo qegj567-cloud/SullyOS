@@ -3,7 +3,6 @@ import JSZip from 'jszip';
 import type { StoryTheaterArchive, StoryTheaterEntry } from '../types';
 import { DB, openDB } from './db';
 import { encodeVectorsForBackup, EventBoxDB, MemoryNodeDB, MemoryVectorDB } from './memoryPalace/db';
-import { assembleV2Backup, writeV2Backup } from './backupFormat';
 import type { MemoryNode } from './memoryPalace/types';
 import { createStoryTheaterDraft, storyTheaterThreadId } from './storyTheater';
 import { saveStoryTheaterPreservingArchives } from './storyTheaterArchive';
@@ -11,6 +10,8 @@ import { forkStoryBranch, getStoryBranchFamily } from './storyTheaterBranches';
 import { deleteStoryTheaterData } from './storyTheaterDeletion';
 import { remapIndependentUser } from './independentUserImport';
 import { currentStoryAnchor } from './storyChronology';
+import { readLegacyFullData } from '../test/fixtures/legacyBackupWriter';
+import { assembleV2Backup, writeV2Backup } from '../test/fixtures/legacyBackupWriter';
 
 async function seed(legacy = false) {
     const entry = createStoryTheaterDraft();
@@ -171,7 +172,7 @@ describe('fictional story branches', () => {
         await DB.saveStoryTheater(fork);
         const zip = new JSZip();
         const exported = {
-            ...await DB.exportFullData(), memoryNodes: await DB.getRawStoreData('memory_nodes'),
+            ...await readLegacyFullData(), memoryNodes: await DB.getRawStoreData('memory_nodes'),
             eventBoxes: await DB.getRawStoreData('event_boxes'),
         };
         const vectors = encodeVectorsForBackup(await DB.getRawStoreData('memory_vectors'));

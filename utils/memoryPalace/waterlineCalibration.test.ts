@@ -1,12 +1,13 @@
 import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
 import { DB, openDB } from '../db';
-import { assembleV2Backup, writeV2Backup } from '../backupFormat';
 import { loadCharacterContextRange } from '../chatContextRange';
 import type { CharacterProfile } from '../../types';
 import { advanceProcessedWaterline, getReliableMemoryPalaceHighWaterMark, setReliableMemoryPalaceHighWaterMark } from './highWaterMark';
 import { getMemoryPalaceOneShotPendingCount, lockMemoryForTurnRevision } from './pipeline';
 import { calibrateWaterline, loadCalibrationMemories, WaterlineBusyError, WaterlineChangedError } from './waterlineCalibration';
+import { readLegacyFullData } from '../../test/fixtures/legacyBackupWriter';
+import { assembleV2Backup, writeV2Backup } from '../../test/fixtures/legacyBackupWriter';
 
 const send = (charId: string, content: string) => DB.saveMessage({ charId, role: 'user', type: 'text', content });
 
@@ -42,7 +43,7 @@ describe('手动线校准', () => {
         expect(await DB.getMessagesByCharId(charId, true)).toHaveLength(4);
 
         const zip = new JSZip();
-        const manifest = await writeV2Backup(zip, await DB.exportFullData());
+        const manifest = await writeV2Backup(zip, await readLegacyFullData());
         const archive = await JSZip.loadAsync(await zip.generateAsync({ type: 'uint8array' }));
         localStorage.removeItem('mp_lastMsgId_' + charId);
         await DB.deleteAsset('mp_hwm_v1_' + charId);

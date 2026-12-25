@@ -445,6 +445,5 @@ describe('主动消息 2.0 全局总开关（amsgGlobalSwitch）', () => {
 
     const osSrc = readSrc('../context/OSContext.tsx');
     expect(osSrc).toContain('isAmsg2WorkerActive(');
-    expect(osSrc).toContain('isAmsg2GloballyEnabled(');
   });
 });

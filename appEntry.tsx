@@ -7,7 +7,8 @@ import { restoreSpaceCatalog } from './utils/userSpaceData';
 import { prepareSpaceDocuments } from './utils/userSpaces';
 import { MIRRORED_KEYS } from './utils/lsMirror';
 import { cancelUserSpaceTransition } from './utils/userSpaceTransition';
-import { checkDatabaseReadable } from './utils/databaseHealth';
+import { checkDatabaseReadable, pendingDatabaseLoss } from './utils/databaseHealth';
+import { discardCloudCheck } from './utils/amsgCloudCheckMark';
 import { startDatabaseOpenDiagnostics, releaseDatabaseDiagnosticPersistence, recordDatabaseOpen } from './utils/databaseOpenDiagnostics';
 import { installTranslateCrashGuard } from './utils/translateCrashGuard';
 import { ActiveMsgRuntime } from './utils/activeMsgRuntime';
@@ -42,6 +43,8 @@ const startApp = () => {
   startDatabaseOpenDiagnostics();
   const databaseReady = checkDatabaseReadable(openDB).then(async result => {
     await prepareSpaceDocuments(MIRRORED_KEYS);
+    // 主库刚在上面打开时发现被清空过，那时文档库还没装入
+    if (pendingDatabaseLoss()) discardCloudCheck();
     // 先迁出旧文档，为可能丢失的用户目录留出恢复空间。会话已在入口固定。
     await restoreSpaceCatalog();
     return result;

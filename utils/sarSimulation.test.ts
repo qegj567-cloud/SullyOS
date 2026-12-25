@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SAR_CLUB_STORAGE_KEY } from './vrWorld/sarClub';
 import { SAR_GACHA_STORAGE_KEY } from './vrWorld/sarGacha';
 import { SAR_MODULE_CATALOG, SAR_MODULE_SHOP_STORAGE_KEY } from './vrWorld/sarModuleShop';
-import { collectSARLocalBackup, restoreSARLocalBackup } from './vrWorld/sarBackup';
+import { restoreSARLocalBackup } from './vrWorld/sarBackup';
 import {
     SAR_SIMULATION_STORAGE_KEY,
     archiveSARSimulationRun,
@@ -26,6 +26,7 @@ import {
     saveSARIdentityCard,
     writeSARSimulationState,
 } from './vrWorld/sarSimulation';
+import { collectSARLocalBackup } from '../test/fixtures/legacySarBackup';
 
 const memoryStorage = () => {
     const values = new Map<string, string>();

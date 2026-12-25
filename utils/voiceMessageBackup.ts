@@ -38,7 +38,6 @@ type AssetRecord = {
     [key: string]: unknown;
 };
 
-type WriteBinaryFile = (path: string, bytes: Uint8Array) => void | Promise<void>;
 type ReadBinaryFile = (path: string) => Promise<Uint8Array | null>;
 
 const isVoiceAsset = (asset: AssetRecord): asset is AssetRecord & { id: string } => {
@@ -87,58 +86,6 @@ export const isVoiceBackupBlobMarker = (value: unknown): value is VoiceBackupBlo
         && Number.isSafeInteger(marker.size)
         && (marker.size as number) >= 0;
 };
-
-const safeVoiceFilename = (id: string, index: number): string => {
-    const safeId = id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120) || `voice_${index}`;
-    return `${safeId}_${index}.bin`;
-};
-
-/** Synchronous cursor-safe export. Queue the Blob itself; read it only when its
- * ZIP entry is compressed. Marker semantics match the legacy byte writer. */
-export function externalizeVoiceMessageBlob(
-    value: unknown,
-    index: number,
-    writeBlob: (path: string, blob: Blob) => void,
-): void {
-    const asset = value as AssetRecord;
-    if (typeof asset?.id !== 'string' || asset.id.startsWith('tts_') || !asset.data || !(asset.data.blob instanceof Blob)) return;
-    const blob = asset.data.blob;
-    const backupDir = isCompanionVoiceAssetId(asset.id) ? COMPANION_VOICE_BACKUP_DIR : isVoiceAsset(asset) ? VOICE_BACKUP_DIR : ASSET_BLOB_BACKUP_DIR;
-    const path = `${backupDir}/${safeVoiceFilename(asset.id, index)}`;
-    writeBlob(path, blob);
-    asset.data.blob = { [VOICE_BACKUP_MARKER]: true, path, mimeType: blob.type || 'audio/mpeg', size: blob.size } satisfies VoiceBackupBlobMarker;
-}
-
-/**
- * Mutates the export clone in place. Dedicated favorite audio rows, the legacy
- * per-chat favorite shape, and companion-preset dependencies are externalized;
- * shared `tts_*` entries remain reproducible cache and are never copied.
- */
-export async function externalizeVoiceMessageBlobs(
-    assets: unknown,
-    writeFile: WriteBinaryFile,
-): Promise<number> {
-    if (!Array.isArray(assets)) return 0;
-
-    let written = 0;
-    for (let index = 0; index < assets.length; index++) {
-        const asset = assets[index] as AssetRecord;
-        if (!isVoiceAsset(asset) || !asset.data || !(asset.data.blob instanceof Blob)) continue;
-
-        const blob = asset.data.blob;
-        const backupDir = isCompanionVoiceAssetId(asset.id) ? COMPANION_VOICE_BACKUP_DIR : VOICE_BACKUP_DIR;
-        const path = `${backupDir}/${safeVoiceFilename(asset.id, index)}`;
-        await writeFile(path, new Uint8Array(await blob.arrayBuffer()));
-        asset.data.blob = {
-            [VOICE_BACKUP_MARKER]: true,
-            path,
-            mimeType: blob.type || 'audio/mpeg',
-            size: blob.size,
-        } satisfies VoiceBackupBlobMarker;
-        written++;
-    }
-    return written;
-}
 
 /** 一行还原后要占的字节数，恢复按它分批。 */
 export const voiceRowBytes = (row: any): number => isVoiceBackupBlobMarker(row?.data?.blob) ? row.data.blob.size : 0;

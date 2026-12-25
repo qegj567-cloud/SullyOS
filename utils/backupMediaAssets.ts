@@ -12,11 +12,6 @@ import { mayIncludeVoiceAsset } from './voiceMessageBackup';
 import { categoryOfAssetKey, type StorageCategoryKey } from './storageStats';
 import { isUnsetWallpaper } from './wallpaperCompat';
 
-/** 界面设置里的图片和列表：单用户格式把它们放进主题、图标、外观预设等字段，不放进 assets 清单。 */
-export const isSettingsAsset = (id: string): boolean => id === 'wallpaper' || id === 'lock_wallpaper' || id === 'launcherWidgetImage' || id === 'custom_font_data'
-    || id === 'spark_social_profile' || id === 'spark_user_bg' || id === 'room_custom_assets_list'
-    || /^(?:widget_|deco_|icon_|appearance_preset_)/.test(id);
-
 const hasBlob = (value: unknown): boolean => value instanceof Blob
     || !!value && typeof value === 'object' && !ArrayBuffer.isView(value) && Object.values(value).some(hasBlob);
 /** 只看编号就能排除的：本机镜像、语音、字体、衣柜贴图。游标读坏时也用它决定要不要单独取值。 */

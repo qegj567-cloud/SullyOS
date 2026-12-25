@@ -1,4 +1,5 @@
 import { recordDatabaseRead } from './databaseOpenDiagnostics';
+import { discardCloudCheck } from './amsgCloudCheckMark';
 import { HOST } from './platformWording';
 
 // No database imports: db.ts can report failures without introducing a cycle.
@@ -69,7 +70,11 @@ export function noteDatabaseCreated(name: string, browserReportedLoss: boolean):
     source = browserReportedLoss ? 'reported' : knownDatabases().includes(name) ? 'inferred' : null;
     if (source) localStorage.setItem(LOSS_KEY, source);
   } catch { /* 同上 */ }
-  if (source) for (const listener of lossListeners) listener();
+  if (source) {
+    // 重建出来的库是空的，不能再拿它的角色名单去清云端；用户确认继续之后也一样
+    discardCloudCheck();
+    for (const listener of lossListeners) listener();
+  }
   return source;
 }
 

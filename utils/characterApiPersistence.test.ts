@@ -4,13 +4,13 @@ import JSZip from 'jszip';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { DB, openDB } from './db';
-import { writeV2Backup, assembleV2Backup, createV2ArrayFieldWriter } from './backupFormat';
 import { stripBackupImages } from './backupExport';
 import { normalizeCharacterDefaults, normalizeCharacterImpression } from './impression';
 import { migrateCharacterContextRange } from './chatContextRange';
 import { normalizeApiPreset } from './apiConfigNormalize';
 import { useChatAI } from '../hooks/useChatAI';
 import { safeFetchJson } from './safeApi';
+import { assembleV2Backup, writeV2Backup } from '../test/fixtures/legacyBackupWriter';
 
 vi.mock('../context/MusicContext', () => ({ loadMusicPlaybackSnapshot: () => null, loadMusicHooks: () => null }));
 vi.mock('./keepAlive', () => ({ KeepAlive: { start: vi.fn(), stop: vi.fn() } }));
@@ -40,16 +40,9 @@ it.each(['full', 'text_only'] as const)('%s ZIP restores role credentials and pr
     await DB.saveCharacter(character);
     const zip = new JSZip();
     const data: any = { apiConfig: globalApi, apiPresets: [preset] };
-    const prewrittenStores: any = {};
-    if (mode === 'text_only') {
-        // Same cursor + streaming writer path used by exportSystem(text_only).
-        const writer = createV2ArrayFieldWriter(zip, 'characters');
-        await DB.streamRawStoreData('characters', item => { writer.appendSync([stripBackupImages(item)]); });
-        prewrittenStores.characters = await writer.finish();
-    } else {
-        data.characters = await DB.getRawStoreData('characters');
-    }
-    await writeV2Backup(zip, data, { prewrittenStores });
+    const characters = await DB.getRawStoreData('characters');
+    data.characters = mode === 'text_only' ? characters.map(item => stripBackupImages(item)) : characters;
+    await writeV2Backup(zip, data, { mode });
     const loaded = await JSZip.loadAsync(await zip.generateAsync({ type: 'uint8array' }));
     const restored: any = await assembleV2Backup(loaded, JSON.parse(await loaded.file('manifest.json')!.async('string')));
     expect(restored.apiPresets.map(normalizeApiPreset)).toEqual([preset]);

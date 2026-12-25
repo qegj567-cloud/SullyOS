@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { DB } from './db';
 import { stripBackupImages } from './backupExport';
 import type { CustomAppDataRecord, CustomAppWriteRecord, InstalledCustomApp } from './customApps/types';
+import { readLegacyFullData } from '../test/fixtures/legacyBackupWriter';
 
 const ICON = 'data:image/png;base64,iVBORw0KGgo=';
 
@@ -28,7 +29,7 @@ describe('自定义 App 的单用户备份', () => {
         await DB.saveCustomApp(app);
         for (const row of rows) await DB.putCustomAppData(row);
         await DB.saveCustomAppWrite(writeRecord);
-        const exported = JSON.parse(JSON.stringify(await DB.exportFullData()));
+        const exported = JSON.parse(JSON.stringify(await readLegacyFullData()));
         expect(exported.customApps).toEqual([app]);
         expect(exported.customAppData).toEqual(rows);
         expect(exported.customAppWrites).toEqual([writeRecord]);
@@ -50,7 +51,7 @@ describe('自定义 App 的单用户备份', () => {
         await DB.saveCustomApp(app);
         for (const row of rows) await DB.putCustomAppData(row);
         // 文字包恢复：图标被清空。
-        const text = JSON.parse(JSON.stringify(await DB.exportFullData()));
+        const text = JSON.parse(JSON.stringify(await readLegacyFullData()));
         text.collaborationBackupMode = 'text_only';
         text.customApps = stripBackupImages(text.customApps);
         await DB.importFullData(text);
@@ -85,7 +86,7 @@ describe('自定义 App 的单用户备份', () => {
     it('用户换过图标的 App：文字包清空两张图，媒体包把用户选的和包里原来的一起补回来', async () => {
         const customized = { ...app, id: 'demo.customized', manifest: { ...app.manifest, id: 'demo.customized' }, icon: 'data:image/png;base64,MINE', packageIcon: ICON };
         await DB.saveCustomApp(customized);
-        const text = JSON.parse(JSON.stringify(await DB.exportFullData()));
+        const text = JSON.parse(JSON.stringify(await readLegacyFullData()));
         text.collaborationBackupMode = 'text_only';
         text.customApps = stripBackupImages(text.customApps);
         await DB.importFullData(text);

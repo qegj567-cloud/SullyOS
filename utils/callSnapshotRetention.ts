@@ -9,6 +9,10 @@ export interface ExpiredCallSnapshot {
   ref: string;
 }
 
+/** 这一轮有过快照、图已经不在了：过期清掉的，或只恢复了文字备份、位置还空着等媒体备份补回的。 */
+export const isCallSnapshotGone = (metadata: Message['metadata']): boolean =>
+  metadata?.cameraSnapshotExpired === true || metadata?.cameraSnapshotRef === '';
+
 /**
  * A video-call session keeps only its newest user snapshots. Older turns retain
  * a lightweight marker so the transcript can render `[图片]` without keeping

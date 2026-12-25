@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import JSZip from 'jszip';
-import { assembleV2Backup, writeV2Backup } from './backupFormat';
 import type { Message, StoryTheaterEntry } from '../types';
 import { DB } from './db';
 import { MemoryNodeDB, MemoryVectorDB } from './memoryPalace/db';
@@ -9,6 +8,7 @@ import { createStoryTheaterDraft, storyTheaterThreadId } from './storyTheater';
 import { archiveStoryManually, runStoryAutoArchive, saveStoryTheaterPreservingArchives } from './storyTheaterArchive';
 import { confirmStoryArchiveReview, discardStoryArchiveReview, prepareStoryArchiveReview, saveStoryArchiveReview } from './storyArchiveReview';
 import { updateStoryVectorMemory, deleteStoryVectorMemory, listStoryVectorMemories, storyVectorTimelineItems } from './storyTheaterVectorMemory';
+import { assembleV2Backup, writeV2Backup } from '../test/fixtures/legacyBackupWriter';
 
 vi.mock('./memoryPalace/embedding', async original => ({
     ...await original<typeof import('./memoryPalace/embedding')>(), getEmbeddings: vi.fn(),

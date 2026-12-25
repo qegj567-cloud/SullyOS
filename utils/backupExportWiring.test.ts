@@ -10,7 +10,6 @@ import { markBackupDone } from './backupReminder';
 
 // OSContext 是 5000 行的 Provider，没法直接跑；这里在语法树上检查调用顺序，不依赖缩进或文本位置。
 const osContextSource = readFileSync(path.resolve(__dirname, '../context/OSContext.tsx'), 'utf8');
-const dbSource = readFileSync(path.resolve(__dirname, './db.ts'), 'utf8');
 const sourceFile = ts.createSourceFile('OSContext.tsx', osContextSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 
 const findVariable = (name: string): ts.Expression => {
@@ -42,64 +41,6 @@ const insideProperty = (node: ts.Node, property: string) => {
     }
     return false;
 };
-
-describe('single-space export store list', () => {
-    const allStores = (findVariable('allStores') as ts.ArrayLiteralExpression).elements
-        .filter(ts.isStringLiteral).map(element => element.text);
-    const fieldByStore = Object.fromEntries((findVariable('backupArrayFieldByStore') as ts.ObjectLiteralExpression).properties
-        .filter(ts.isPropertyAssignment)
-        .map(property => [property.name.getText(sourceFile), (property.initializer as ts.StringLiteral).text]));
-
-    it('exports xhs_owned_posts under the field the importer restores', () => {
-        expect(allStores).toContain('xhs_owned_posts');
-        expect(fieldByStore.xhs_owned_posts).toBe('xhsOwnedPosts');
-        expect(dbSource).toContain('clearAndAdd(STORE_XHS_OWNED_POSTS, data.xhsOwnedPosts');
-    });
-
-    it('exports custom apps under the fields the importer restores; only the package row goes through image handling', () => {
-        expect(fieldByStore.custom_apps).toBe('customApps');
-        expect(fieldByStore.custom_app_data).toBe('customAppData');
-        expect(fieldByStore.custom_app_writes).toBe('customAppWrites');
-        expect(allStores).toContain('custom_app_writes');
-        expect(dbSource).toContain('const rows = await loaded(data.customAppWrites)');
-        expect(dbSource).toContain('clearAndAdd(STORE_CUSTOM_APP_WRITES,');
-        expect(dbSource).toContain('const rows = await loaded(data.customApps)');
-        expect(dbSource).toContain("clearAndAdd(STORE_CUSTOM_APPS, apps, '自定义 App', true)");
-        expect(dbSource).toContain('const rows = await loaded(data.customAppData)');
-        expect(dbSource).toContain('clearAndAdd(STORE_CUSTOM_APP_DATA,');
-        const noImageStores = ((findVariable('noImageStores') as ts.NewExpression).arguments![0] as ts.ArrayLiteralExpression).elements
-            .filter(ts.isStringLiteral).map(element => element.text);
-        expect(noImageStores).toContain('custom_app_data');
-        // 写入记录里的内容原文是 App 给的，可能以 data:image 开头，文字包不能把它清空
-        expect(noImageStores).toContain('custom_app_writes');
-        expect(noImageStores).not.toContain('custom_apps');
-    });
-
-    it('media-only exports carry only custom app icons, under the field the importer patches onto installed apps', () => {
-        let mediaStores: string[] | undefined;
-        const visit = (node: ts.Node) => {
-            if (ts.isBinaryExpression(node) && node.left.getText(sourceFile) === 'storesToProcess' && ts.isArrayLiteralExpression(node.right)) {
-                mediaStores = node.right.elements.filter(ts.isStringLiteral).map(element => element.text);
-            }
-            ts.forEachChild(node, visit);
-        };
-        visit(findVariable('exportSystem'));
-        expect(mediaStores).toContain('custom_apps');
-        expect(mediaStores).not.toContain('custom_app_data');
-        expect(osContextSource).toContain("storeName === 'custom_apps' && mode === 'media_only' ? 'customAppIcons'");
-        expect(dbSource).toContain('loaded(data.customAppIcons)');
-    });
-
-    it('media-only exports carry diary photos and theater avatars under their own fields, so older importers never replace whole records', () => {
-        expect(osContextSource).toContain("'custom_apps', 'tracker_entries', 'story_theater_masks'];");
-        expect(osContextSource).toContain("storeName === 'tracker_entries' && mode === 'media_only' ? 'trackerPhotos'");
-        expect(osContextSource).toContain("storeName === 'story_theater_masks' && mode === 'media_only' ? 'storyMaskAvatars'");
-    });
-
-    it('only maps stores that are actually exported', () => {
-        for (const store of Object.keys(fieldByStore)) expect(allStores, store).toContain(store);
-    });
-});
 
 describe('last backup time', () => {
     it('is not recorded while packing, only after a cloud upload succeeds', () => {
@@ -167,25 +108,10 @@ describe('import-in-progress marker', () => {
     });
 });
 
-// 中断留痕的行为（正常结束删、报错删、中途没了留下）由 taskTrace.test.ts 钉住；exportSystem 跑不起来，这里钉它的接线。
+// 中断留痕的行为（正常结束删、报错删、中途没了留下）由 taskTrace.test.ts 钉住，这里钉启动时读取的接线。
 describe('interrupt traces', () => {
-    it('single-space export opens its trace after the multi-space branch returns and clears it in the outer finally', () => {
-        const exportSystem = findVariable('exportSystem');
-        const starts = callsIn(exportSystem, 'startStepTrace');
-        expect(starts.map(call => call.arguments[0].getText(sourceFile))).toEqual(["'singleExport'"]);
-        expect(starts[0].getStart()).toBeGreaterThan(callsIn(exportSystem, 'exportUserSpaces')[0].getStart());
-        expect(starts[0].getStart()).toBeLessThan(callsIn(exportSystem, 'createBackupArchive')[0].getStart());
-        let outer: ts.TryStatement | undefined;
-        const visit = (node: ts.Node) => { if (!outer && ts.isTryStatement(node)) outer = node; else ts.forEachChild(node, visit); };
-        visit(exportSystem);
-        expect(starts[0].getStart()).toBeGreaterThan(outer!.tryBlock.getStart());
-        expect(starts[0].getEnd()).toBeLessThan(outer!.tryBlock.getEnd());
-        expect(outer!.finallyBlock?.getText(sourceFile)).toContain('exportTrace?.clear()');
-    });
-
     it('startup reads every leftover trace through one call', () => {
         expect(callsIn(sourceFile, 'collectStartupTraceReports')).toHaveLength(1);
-        expect(callsIn(sourceFile, 'consumeExportTrace')).toHaveLength(0);
     });
 });
 
@@ -347,6 +273,14 @@ describe('local export', () => {
         link.addEventListener('click', event => event.preventDefault(), { once: true }); // jsdom 不支持真的下载
         await act(async () => link.click());
     };
+
+    it('媒体备份的确认如实说明包含哪些个人内容，不说可以分享', async () => {
+        await openBackup();
+        await act(async () => button('媒体与美化素材').click());
+        const text = host.textContent! + document.body.textContent!;
+        expect(text).toContain('不含 API 密钥和聊天文字，但包含用户名、角色名、头像、相册与聊天图片');
+        expect(text).not.toContain('可以用于分享');
+    });
 
     it.each(['downloaded', 'shared'] as const)('records the backup once the file is handed over (%s)', async outcome => {
         share.mockResolvedValue(outcome);

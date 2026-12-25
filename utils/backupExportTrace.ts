@@ -2,7 +2,7 @@
  * 多空间导出的进度留痕。节流写入、删除、启动时读出都在 taskTrace.ts，这里只管导出报的是哪几项、读出来怎么写。
  * 只记位置和体积，不记任何字段内容。
  */
-import { consumeTaskTrace, formatTraceBytes, openTaskTrace, traceFooter, type TaskTraceBase, type TaskTraceKind, type TraceStorage } from './taskTrace';
+import { formatTraceBytes, openTaskTrace, traceFooter, type TaskTraceBase, type TaskTraceKind, type TraceStorage } from './taskTrace';
 import { rawSpaceStorage } from './userSpaces';
 import { PAGE, RELOAD } from './platformWording';
 
@@ -55,7 +55,7 @@ export function createExportTrace(options: { mode: string; scope: string; onDisk
             trace.stage = 'pack';
             save(page.maxRowBytes >= LARGE_ROW_BYTES);
         },
-        /** 一页写进压缩包之后调用；它同时就是读下一页之前的那次留痕。 */
+        /** 一页交给压缩包之后调用（可能还在后台写出）；它同时就是读下一页之前的那次留痕。 */
         pageWritten() { trace.stage = 'read'; save(); },
         assets() { moveOn(); trace.stage = 'assets'; save(true); },
         written(bytes: number) { trace.writtenBytes = bytes; },
@@ -92,8 +92,3 @@ export const EXPORT_TRACE_KIND: TaskTraceKind<ExportTrace> = {
     describe: describeExportTrace,
 };
 
-/** 启动时调用：有上次没走完的导出留痕就生成日志文本并删掉这个键，同一份只报一次；没有就返回 null。 */
-export function consumeExportTrace(storage: TraceStorage | undefined = rawSpaceStorage): { title: string; detail: string } | null {
-    const report = consumeTaskTrace(EXPORT_TRACE_KIND, storage);
-    return report && { title: report.title, detail: report.detail };
-}

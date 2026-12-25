@@ -3,7 +3,7 @@
  * 只在两个时机清：每次刷新推荐流存完新帖之后（utils/sparkRefresh.ts），以及用户在 Spark 里把设置改严、确认之后。
  * 取舍见 docs/spark-retention.md。
  *
- * 设置存在 localStorage 的 SPARK_RETENTION_KEY，按用户空间各存一份；多用户备份默认带上，单用户备份走
+ * 设置存在 localStorage 的 SPARK_RETENTION_KEY，按用户空间各存一份；随备份带走，旧的单用户备份放在
  * socialAppData.retention。帖子里的图片令牌不在这里删，留给图片池的孤儿清理（social_posts 在 blobGc 的引用面里）。
  */
 import type { SocialPost } from '../types';

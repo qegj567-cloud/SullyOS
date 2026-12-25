@@ -1,0 +1,24 @@
+{
+  "说明": "正式版 050f3573 恢复仅媒体包时认得的表，遇到名单外的会拒绝整个文件。手机上的旧版本不会自己变，这份名单也不改。",
+  "stores": [
+    "characters",
+    "user_profile",
+    "themes",
+    "emojis",
+    "emoji_categories",
+    "journal_stickers",
+    "gallery",
+    "cc_custom_parts",
+    "pixel_home_assets",
+    "pixel_home_layouts",
+    "messages",
+    "assets",
+    "collab_assets",
+    "daily_schedule",
+    "anniversaries",
+    "life_records",
+    "workout_routines",
+    "bank_data",
+    "custom_apps"
+  ]
+}

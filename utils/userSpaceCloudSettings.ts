@@ -13,6 +13,14 @@ async function spaceCharacters(id: string): Promise<CharacterProfile[]> {
     });
 }
 
+export async function spaceCharacterIds(id: string): Promise<string[]> {
+    const db = await openSpaceDB(id);
+    return new Promise((resolve, reject) => {
+        const req = db.transaction('characters').objectStore('characters').getAllKeys();
+        req.onsuccess = () => resolve(req.result.map(String)); req.onerror = () => reject(req.error);
+    });
+}
+
 /** Global connection maintenance must still cover characters behind every frontend space. */
 export async function allSpaceCharacters(): Promise<CharacterProfile[]> {
     return (await Promise.all(listUserSpaces().filter(s => !isUserSpaceDeleting(s.id)).map(space => spaceCharacters(space.id)))).flat();
@@ -26,22 +34,18 @@ export async function collectSpaceToolSettings(realtime: RealtimeConfig | undefi
     const weatherCities: Record<string, string> = {};
     for (const space of listUserSpaces()) {
         if (isUserSpaceDeleting(space.id)) continue;
-        const db = await openSpaceDB(space.id);
-        const charIds = await new Promise<IDBValidKey[]>((resolve, reject) => {
-            const req = db.transaction('characters').objectStore('characters').getAllKeys();
-            req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error);
-        });
+        const charIds = await spaceCharacterIds(space.id);
         const view = createSpaceStorage(rawSpaceStorage, space.id);
         const config = space.id === SESSION_SPACE_ID ? realtime : JSON.parse(view.getItem('os_realtime_config') || 'null');
         for (const charId of charIds) {
-            const city = config?.weatherCities?.[String(charId)];
-            if (typeof city === 'string') weatherCities[String(charId)] = city;
+            const city = config?.weatherCities?.[charId];
+            if (typeof city === 'string') weatherCities[charId] = city;
         }
         const scopedServers = space.id === SESSION_SPACE_ID ? servers : JSON.parse(view.getItem('aetheros.mcp.servers') || '[]');
         for (const server of scopedServers) {
             const audience = audiences.get(server.id);
             if (!audience) continue;
-            for (const charId of charIds) if (!server.charIds?.length || server.charIds.includes(charId)) audience.add(String(charId));
+            for (const charId of charIds) if (!server.charIds?.length || server.charIds.includes(charId)) audience.add(charId);
         }
     }
     return {

@@ -6,9 +6,6 @@ import { DatePrompts } from '../datePrompts';
 import { buildFirePack } from '../activeMsgClient';
 import { renderFirePack } from '../amsgFirePack';
 import { DB } from '../db';
-import { createBackupArchive } from '../backupArchive';
-import { assembleV2Backup, writeV2Backup } from '../backupFormat';
-import { streamBackupVectors } from '../backupStoreStreaming';
 import { createIndependentUserRemap } from '../independentUserRemap';
 import * as safeApi from '../safeApi';
 import { EventBoxDB, MemoryNodeDB, MemoryVectorDB } from './db';
@@ -25,7 +22,9 @@ import { maybeCompressEventBoxes } from './eventBoxCompression';
 import { applyPartialDatePatchToNode } from './memoryDateEdit';
 import { diagnoseRecallIssue, loadRecallRepairSnapshot } from './memoryRepair';
 import { clearReceipts, recordRecallReceipt } from './recallReceipts';
-import type { EventBox, MemoryNode } from './types';
+import type { MemoryNode } from './types';
+import { createLegacyArchive } from '../../test/fixtures/legacyBackupWriter';
+import { assembleV2Backup, writeV2Backup, streamBackupVectors } from '../../test/fixtures/legacyBackupWriter';
 
 const day = (d: number, hour = 12) => new Date(2026, 11, d, hour).getTime();
 const user = { name: '青禾', bio: '' } as UserProfile;
@@ -434,7 +433,7 @@ describe('事件盒摘要真实事件日期与合盒兼容', () => {
         });
         await MemoryNodeDB.saveMany([demotedKeep, demotedNull]);
 
-        const zip = createBackupArchive();
+        const zip = createLegacyArchive();
         const prewrittenVectors = await streamBackupVectors(zip);
         await writeV2Backup(
             zip,

@@ -6,7 +6,7 @@ import { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BackupMissingAssetsNotice, RestoreDamagedAssetsStartupNotice } from '../components/BackupMissingAssetsNotice';
 import { readRestoreDamagedAssets, RESTORE_DAMAGED_ASSETS_KEY, saveRestoreDamagedAssets } from './backupImportPolicy';
-import { backupAssetField, recordMissingBackupAsset, writeMissingBackupAssets, type BackupMissingAsset } from './backupMissingAssets';
+import { backupAssetField, recordMissingBackupAsset, missingBackupAssetFiles, type BackupMissingAsset } from './backupMissingAssets';
 
 /** 与外壳同样的用法：启动时读一次清单，关掉后清空。 */
 function Notice({ blocked }: { blocked: boolean }) {
@@ -21,7 +21,7 @@ it('bounds repeated reference locations while retaining every missing asset', ()
     expect(items.size).toBe(2);
     expect(items.get('one')).toEqual({ id: 'one', locations: ['位置 0', '位置 1', '位置 2', '位置 3', '位置 4'], moreLocations: true });
     const files = new Map<string, string | Uint8Array>();
-    writeMissingBackupAssets({ file: (name, data) => { files.set(name, data); } }, [...items.values()]);
+    for (const [name, text] of missingBackupAssetFiles([...items.values()])) files.set(name, text);
     expect(files.get('缺失素材清单.txt')).toContain('2 份');
     expect(files.get('缺失素材清单.txt')).toContain('此导出路径未记录具体位置');
     expect(JSON.parse(String(files.get('diagnostics/missing-assets.json'))).items).toHaveLength(2);
@@ -36,7 +36,7 @@ it('handles unknown field names without reading inherited object properties', ()
 it('marks damaged files apart from missing ones in the list file and on screen', () => {
     const items: BackupMissingAsset[] = [{ id: 'img_missing', locations: [] }, { id: 'img_damaged', locations: [], reason: 'damaged' }];
     const files = new Map<string, string | Uint8Array>();
-    writeMissingBackupAssets({ file: (name, data) => { files.set(name, data); } }, items);
+    for (const [name, text] of missingBackupAssetFiles(items)) files.set(name, text);
     const text = String(files.get('缺失素材清单.txt'));
     expect(text).toContain('素材：img_damaged（文件损坏）');
     expect(text).toContain('素材：img_missing\n');

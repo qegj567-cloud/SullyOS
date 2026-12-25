@@ -3,6 +3,7 @@ import { DB } from './db';
 import { ContextBuilder } from './context';
 import { toMountedWorldbook, isWorldbookEntryActive } from './worldbook';
 import type { CharacterProfile, Worldbook } from '../types';
+import { readLegacyFullData } from '../test/fixtures/legacyBackupWriter';
 const book = (id: string, category = '同组'): Worldbook => ({ id, title: id, content: '内容', category, createdAt: 1, updatedAt: 1, key: ['月亮'], keysecondary: ['海边'], constant: false, selective: true, selectiveLogic: 3 });
 const char = (id: string, books: Worldbook[]): CharacterProfile => ({ id, name: id, avatar: '', systemPrompt: '保持人设', mountedWorldbooks: books.map(toMountedWorldbook) } as CharacterProfile);
 afterEach(() => vi.restoreAllMocks());
@@ -15,7 +16,7 @@ describe('世界书库与角色缓存事务', () => {
     await DB.saveWorldbook(html);
     await DB.saveWorldbook(divider);
     await DB.saveCharacter(profile);
-    const archive = JSON.parse(JSON.stringify(await DB.exportFullData()));
+    const archive = JSON.parse(JSON.stringify(await readLegacyFullData()));
     await DB.deleteWorldbook(html.id);
     await DB.saveCharacter(char(profile.id, []));
     await DB.importFullData(archive, {});
@@ -94,7 +95,7 @@ describe('世界书库与角色缓存事务', () => {
     await DB.saveWorldbook(wb);
     await DB.saveCharacter(char('backup-wb-char', [wb]));
 
-    const onDisk = JSON.parse(JSON.stringify(await DB.exportFullData()));
+    const onDisk = JSON.parse(JSON.stringify(await readLegacyFullData()));
     await DB.deleteWorldbook(wb.id);
     await DB.saveCharacter(char('backup-wb-char', []));
     await DB.importFullData(onDisk as any, {});

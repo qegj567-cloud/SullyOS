@@ -1,11 +1,11 @@
 import JSZip from 'jszip';
 import { expect, it } from 'vitest';
 import type { FullBackupData, GalleryImage } from '../types';
-import { assembleV2Backup, writeV2Backup } from './backupFormat';
 import { DB, openSpaceDB } from './db';
 import { exportUserSpaces, importUserSpaces } from './userSpaceBackup';
 import { commitSpaceRows, readSpaceStore } from './userSpaceData';
 import { saveUserSpaces } from './userSpaces';
+import { assembleV2Backup, writeV2Backup } from '../test/fixtures/legacyBackupWriter';
 
 const image: GalleryImage = {
     id: 'photo', charId: 'role', sourceMessageId: 7, timestamp: 12,

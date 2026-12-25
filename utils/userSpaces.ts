@@ -75,6 +75,8 @@ const sharedKeys = new Set([
     'sullyos_release_channel', 'sullyos_canary_boot_attempts', 'sullyos_canary_fallback_notice', 'sullyos_channel_arrival',
     'sullyos_canary_welcomed', 'sullyos_canary_dot_hidden', 'sullyos_canary_changelog_seen',
     'amsg2_pending_llm_creds', 'amsg2_llm_cred_fingerprints', 'amsg2_pending_tool_config', 'amsg2_pending_tool_config_version', 'amsg2_state_clock_watermark',
+    // 恢复备份后的云端对账标记：云端只有一份，恢复后可能切到别的用户，打开哪个用户都要能接着做。
+    'amsg2_owner_check_after_import',
     // 救援模式警告跟着全局那一份 2.0 后台走，切用户空间不能让它消失。
     'amsg2_rescue_alert_v1',
     // 调试面板换假模型前的 API 备份：os_api_config 是全局的，备份也得全局，换了用户空间照样能换回来。

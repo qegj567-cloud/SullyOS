@@ -167,7 +167,7 @@
 
 ### 数据与删除
 
-- 只有用户亲手发起的操作才会真删：重置、删角色、点清理按钮。推断出来的失效（换了 Worker 地址、角色成了孤儿）一律只提示、留线索，不动手。
+- 只有用户亲手发起的操作才会真删：重置、删角色、点清理按钮，以及恢复备份（放弃恢复前的角色，规则见 [云端数据管理](../plans/amsg2-cloud-data-management-contract.md) 的「恢复备份后的清理」）。推断出来的失效（换了 Worker 地址、角色成了孤儿）一律只提示、留线索，不动手。
 - 云端有哪些数据，以云端实际存储为准。删除失败不能报成功。
 - 即时对话的输入在这一轮结束后立刻删除，7 天过期只是兜底，处理删除失败或这一轮一直没结束的情况。
 - 即时对话和云端生成带的图片按内容哈希单独存在 `amsg:chat-blob` 下，按最后一次被引用保留 7 天，全部图片在库里最多占 250 MB、超了从最久没被引用的清起，不随这一轮删除，也不随删角色清。见 [`amsg2-chat-blobs.md`](./amsg2-chat-blobs.md)。
@@ -242,7 +242,7 @@
 | 用药和饮水提醒 | [`life-reminders.md`](./life-reminders.md) | 改药盒或饮水的到点提醒、它的云端记录和任务前 |
 | API 凭据引用 | [`../plans/amsg2-llm-credentials-contract.md`](../plans/amsg2-llm-credentials-contract.md) | 改凭据上云，或排查「换 Key 后主动消息 401 / 不来了」前 |
 | 发送前同意（iOS 安装包） | [`in-use-notices.md`](./in-use-notices.md#发送前同意) | 新增或改动把模型地址和密钥交给 Worker 的出口前；未同意的域名其地址和密钥不离开手机，不再同意时整套删除云端凭据 |
-| 云端数据管理与角色删除 | [`../plans/amsg2-cloud-data-management-contract.md`](../plans/amsg2-cloud-data-management-contract.md) | 改云端清单、按项清理、删角色、停用与恢复前 |
+| 云端数据管理与角色删除 | [`../plans/amsg2-cloud-data-management-contract.md`](../plans/amsg2-cloud-data-management-contract.md) | 改云端清单、按项清理、删角色、停用与恢复，或恢复备份后的云端对账前 |
 | 数据救援 | [`amsg2-rescue.md`](./amsg2-rescue.md) | 改 `/rescue` 导出、救援留痕、强制警告或把救援文件导回 App 前 |
 | 中转连接 | [`amsg2-relay.md`](./amsg2-relay.md) | 改请求 Worker 的地址拼接、新增 Worker 接口、动 `infra/amsg-relay/` 或 Caddyfile 前 |
 | canary 版本通道 | [`canary-channel.md`](./canary-channel.md) | 改 Worker 的 `bundle_channel`、`/self-update` 的通道参数、冷启动通道对齐或 `deploy-canary.yml` 前 |

@@ -6,7 +6,8 @@ import { SAR_EXPRESSIONS } from './vrWorld/sarArt';
 import { FAMILIARITY_SCENES, familiarityScene } from './vrWorld/sarFamiliarity/catalog';
 import { advanceFamiliarity, readyFamiliarityEvent, saveFamiliarityDraft, startFamiliarity, visitFamiliarity } from './vrWorld/sarFamiliarity/state';
 import { freshFamiliarity } from './vrWorld/sarFamiliarity/storageTypes';
-import { collectSARLocalBackup, restoreSARLocalBackup } from './vrWorld/sarBackup';
+import { restoreSARLocalBackup } from './vrWorld/sarBackup';
+import { collectSARLocalBackup } from '../test/fixtures/legacySarBackup';
 
 const now = new Date(2026,8,11,12).getTime();
 const memory=()=>{const map=new Map<string,string>();return{getItem:(k:string)=>map.get(k)||null,setItem:(k:string,v:string)=>{map.set(k,v);},removeItem:(k:string)=>{map.delete(k);}};};

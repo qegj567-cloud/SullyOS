@@ -4,7 +4,7 @@
  * 文字包把图片置空，媒体包按同一条规则（isBackupImage）把这些图片连同所在位置收成补丁，恢复时填回本机同一条记录里空着的位置。
  * 只看值，不看表名和字段名：新增图片字段、数据表或本地设置不用在这里登记。
  */
-import { isBackupImage, isBackupMedia, isEmptiedMedia, parseJsonText } from './backupExport';
+import { isBackupImage, isBackupMedia, isEmptiedMedia, parseJsonText, spliceJsonText } from './backupExport';
 import { patchRowsInPlace } from './backupMessageRows';
 import { isChatDraft, MUSIC_DOCUMENT_KEYS } from './localDocumentBackup';
 
@@ -102,7 +102,7 @@ const onlyKeys = (item: unknown, keys: unknown) => item && typeof item === 'obje
 /**
  * 取出 value 里会被文字包置空的图片和二进制，保留路径：对象只留通往图片的键；数组保持原长度，没有图的位置为 null，
  * 元素有 id 或别的身份字段的带上它，没有的带上文字摘要；字符串里嵌的 JSON 拆开继续找。没有图片时返回 undefined。
- * blobs 为 false 时不收二进制，单用户格式的补丁是纯 JSON，带不走。
+ * blobs 为 false 时不收二进制，旧的单用户格式的补丁是纯 JSON，带不走。
  * onText 收到其余含有 blobref: 的字符串（令牌夹在正文、样式或 JSON 里，文字包原样保留），调用方据此把对应的二进制也带上。
  */
 export function pickImages(value: unknown, onText?: (text: string) => void, blobs = true): unknown {
@@ -161,7 +161,7 @@ function matchingIndex(local: unknown[], images: unknown[], index: number): numb
     return found.length === 1 && images.filter((item: any) => item?.[TEXT_DIGEST] === digest).length === 1 ? found[0] : -1;
 }
 
-/** 单用户文字包删掉通话截图、改记「已过期」，没有空串可填；补回截图时把标记一起去掉。 */
+/** 旧的单用户文字包删掉通话截图、改记「已过期」，没有空串可填；补回截图时把标记一起去掉。 */
 const isExpiredSnapshot = (current: any, key: string) => key === 'cameraSnapshotRef' && !current[key] && current.cameraSnapshotExpired === true;
 
 /**
@@ -175,8 +175,7 @@ export function fillImages<T>(local: T, images: unknown, onSkip?: () => void): T
         if (typeof current === 'string') {
             const parsed = parseJsonText(current);
             if (parsed === undefined) { onSkip?.(); return current; }
-            const next = fill(parsed, saved);
-            return next === parsed ? current : JSON.stringify(next);
+            return spliceJsonText(current, parsed, fill(parsed, saved));
         }
         if (!current || typeof current !== 'object' || Array.isArray(current) !== Array.isArray(saved)) { onSkip?.(); return current; }
         let next = current;

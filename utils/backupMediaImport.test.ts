@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { OSProvider, useOS } from '../context/OSContext';
+import { ActiveMsgStore } from './activeMsgStore';
+import { AMSG_OWNER_CHECK_AFTER_IMPORT_LS_KEY } from './amsgCloudCheckMark';
+import { IMPORT_IN_PROGRESS_KEY } from './backupImportPolicy';
 import { DB, openDB } from './db';
+import * as localDocuments from './localDocuments';
 import { SAR_CLUB_STORAGE_KEY } from './vrWorld/sarClub';
 import { FISHING_MARKET_STORAGE_KEY } from './vrWorld/fishingMarket';
 
@@ -47,4 +51,31 @@ it('fills the matching photo from a pre-mode media archive and preserves memory 
     // An older full history still deliberately clears progress absent from that history.
     await importSystem(JSON.stringify({ characters: [], messages: [], mediaAssets: [] }));
     for (const key of Object.keys(saved)) expect(localStorage.getItem(key), key).toBeNull();
+});
+
+it('单用户旧包恢复后同样登记主动消息的云端对账，仅媒体的包不登记', async () => {
+    const config = vi.spyOn(ActiveMsgStore, 'getGlobalConfig').mockResolvedValue({ workerUrl: 'https://w.test' } as any);
+    localStorage.removeItem(AMSG_OWNER_CHECK_AFTER_IMPORT_LS_KEY);
+    const importSystem = settingsImport();
+    await importSystem(JSON.stringify({ mediaAssets: [], messages: [] }));
+    expect(localStorage.getItem(AMSG_OWNER_CHECK_AFTER_IMPORT_LS_KEY)).toBeNull();
+    await importSystem(JSON.stringify({ characters: [{ id: 'kept', name: '小明', memories: [] }], messages: [], mediaAssets: [] }));
+    expect(localStorage.getItem(AMSG_OWNER_CHECK_AFTER_IMPORT_LS_KEY)).toBe('https://w.test');
+    expect(JSON.parse(localStorage.getItem('amsg2_pending_sync_char_ids')!)).toEqual(['kept']);
+    // 又恢复一次、写到一半中断：上一次的登记作废
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    // 动第一张表之前，两个标记的改动已经等到提交
+    let committed: Array<string | null> = [];
+    const flush = vi.spyOn(localDocuments, 'flushLocalDocuments').mockImplementation(async () => {
+        committed = [AMSG_OWNER_CHECK_AFTER_IMPORT_LS_KEY, IMPORT_IN_PROGRESS_KEY].map(key => localStorage.getItem(key));
+    });
+    const write = vi.spyOn(DB, 'importFullData').mockImplementation(async () => {
+        expect(committed).toEqual([null, expect.stringContaining('"phase":"database"')]);
+        throw new Error('中断');
+    });
+    await expect(importSystem(JSON.stringify({ characters: [], messages: [], mediaAssets: [] }))).rejects.toThrow('中断');
+    expect(localStorage.getItem(AMSG_OWNER_CHECK_AFTER_IMPORT_LS_KEY)).toBeNull();
+    write.mockRestore();
+    flush.mockRestore();
+    config.mockRestore();
 });

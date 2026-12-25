@@ -9,6 +9,7 @@ import { ContextBuilder } from '../context';
 import { CompanionSession, type CompanionLine } from './session';
 import { loadCharacterContextMessages, loadCharacterContextRange } from '../chatContextRange';
 import { CompanionDebugStore } from './debug';
+import { readLegacyFullData } from '../../test/fixtures/legacyBackupWriter';
 
 vi.mock('../activeMsgRuntime', () => ({ prepareInboxBeforeChat: vi.fn(async () => {}) }));
 afterEach(() => { vi.restoreAllMocks(); localStorage.clear(); });
@@ -249,7 +250,7 @@ it('round-trips walking turns through chat, date and backup using the same real 
   expect(messages.map(row => row.content)).toEqual(['见面时约了来逛花市', '你看这盆花。', '我看见了。', '那盆白花要带回去吗？']);
   expect(await loadCharacterContextMessages(character)).toEqual(messages);
   expect(new Set(messages.map(row => row.id)).size).toBe(4);
-  const backup = await DB.exportFullData();
+  const backup = await readLegacyFullData();
   const exported = backup.messages!.filter(row => row.charId === character.id);
   expect(exported.map(row => row.id)).toEqual(messages.map(row => row.id));
   for (const row of exported) await DB.deleteMessage(row.id);

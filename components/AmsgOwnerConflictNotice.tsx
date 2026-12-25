@@ -6,8 +6,9 @@ import ConfirmDialog from './os/ConfirmDialog';
 import { ActiveMsgStore } from '../utils/activeMsgStore';
 import { AMSG_GLOBAL_CONFIG_EVENT, isAmsg2GloballyEnabled, isAmsg2WorkerActive } from '../utils/amsgGlobalGate';
 import { flushAmsgState, markAmsgStateDirty, syncAmsgLlmCredentials } from '../utils/amsgStateSync';
+import { cleanUpCloudAfterRestore } from '../utils/amsgAfterRestore';
+import { readCloudCheck } from '../utils/amsgCloudCheckMark';
 import {
-  AMSG_OWNER_CHECK_AFTER_IMPORT_LS_KEY,
   AMSG_OWNER_CONFLICT_EVENT,
   findCloudOwnerConflicts,
   keepUsingCloudOwners,
@@ -17,15 +18,10 @@ import {
 /** 启动后稍等再查，别跟开机那一波请求抢。 */
 const STARTUP_CHECK_DELAY_MS = 3000;
 
-const takeImportMark = (): boolean => {
-  try {
-    const marked = localStorage.getItem(AMSG_OWNER_CHECK_AFTER_IMPORT_LS_KEY) === '1';
-    localStorage.removeItem(AMSG_OWNER_CHECK_AFTER_IMPORT_LS_KEY);
-    return marked;
-  } catch { return false; }
-};
-
-/** 本地角色在云端已停用（或代次对不上）时，让用户选「继续使用」还是「删除本机」。 */
+/**
+ * 本地角色在云端已停用（或代次对不上）时，让用户选「继续使用」还是「删除本机」。
+ * 刚恢复过备份的，先清理云端无主的角色，再查这一项。
+ */
 export default function AmsgOwnerConflictNotice() {
   const { characters, isDataLoaded, deleteCharacter, addToast, apiConfig, realtimeConfig, userProfile, groups } = useOS();
   const [conflicts, setConflicts] = useState<CloudOwnerConflict[]>([]);
@@ -46,7 +42,12 @@ export default function AmsgOwnerConflictNotice() {
         setConflicts([]);
         return;
       }
-      if (takeImportMark()) setFromImport(true);
+      if (readCloudCheck() !== null) {
+        setFromImport(true);
+        await cleanUpCloudAfterRestore().catch(err => {
+          console.warn('[amsg2] 恢复备份后的云端清理没有完成（下次启动再做）', err);
+        });
+      }
       const found = await findCloudOwnerConflicts(latest.current.characters);
       setConflicts(found);
       setError('');

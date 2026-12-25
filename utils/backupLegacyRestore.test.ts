@@ -4,15 +4,13 @@ import { SESSION_SPACE_ID } from './userSpaces';
 import JSZip from 'jszip';
 import { DB, openDB } from './db';
 import { putImageBlob, getBlobForRef, deleteBlobRef, restoreBlobRef } from './blobRef';
-import { collectBlobRefs, writeBlobsToZip, readBlobsIndex, restoreBlobsFromZip, restoreAssetFilesInPlace } from './backupBlobs';
-import {
-    writeV2Backup, assembleV2Backup, openLegacyBackup, pendingBackupField, readBackupField, loadAllBackupFields,
-    createDamagedPictureGuard, detectBackupFileKind,
-    type AssembleV2Options, type ShardLimits,
-} from './backupFormat';
+import { collectBlobRefs, readBlobsIndex, restoreBlobsFromZip, restoreAssetFilesInPlace } from './backupBlobs';
+import { openLegacyBackup, pendingBackupField, readBackupField, loadAllBackupFields, createDamagedPictureGuard, detectBackupFileKind, type AssembleV2Options } from './backupFormat';
 import { openBackupZip } from './backupZipReader';
 import { restoreVoiceMessageBlobs, VOICE_BACKUP_DIR, VOICE_BACKUP_MARKER } from './voiceMessageBackup';
 import { createImportProgressMarker, IMPORT_IN_PROGRESS_KEY } from './backupImportPolicy';
+import { readLegacyFullData } from '../test/fixtures/legacyBackupWriter';
+import { assembleV2Backup, writeBlobsToZip, writeV2Backup, type ShardLimits } from '../test/fixtures/legacyBackupWriter';
 
 // 单空间旧格式三代（v1 data.json、v2 / v3 manifest + stores/）的恢复：真 zip 字节 → 按需读包 → 字段懒加载 → importFullData。
 // importSystem 在 5000 行的 Provider 里没法直接跑，这里按它的顺序把同一批模块串起来；调用顺序本身由 backupExportWiring.test.ts 在语法树上钉住。
@@ -132,7 +130,7 @@ async function restoreFrom(zip: Zip, readData: () => Promise<Record<string, any>
     try {
         const data = await readData();
         const blobEntries = await readBlobsIndex(zip);
-        marker.beginWrite();
+        await marker.beginWrite();
         await restoreBlobsFromZip(zip, blobEntries, restoreBlobRef, { onDamaged: entry => { damaged.push(entry.id); } });
         const skipDamaged = createDamagedPictureGuard(zip);
         await DB.importFullData(data as any, {
@@ -142,7 +140,7 @@ async function restoreFrom(zip: Zip, readData: () => Promise<Record<string, any>
                 onDamaged: filename => { if (!damaged.includes(`assets/${filename}`)) damaged.push(`assets/${filename}`); },
             }),
         });
-        marker.clear();
+        await marker.clear();
     } catch (error) {
         marker.update('error');
         throw error;
@@ -412,7 +410,7 @@ describe('懒加载与一次读全写出的库完全一致', () => {
                 return row;
             }));
         }
-        const exported = await DB.exportFullData() as Record<string, any>;
+        const exported = await readLegacyFullData() as Record<string, any>;
         const arrayFields = Object.keys(exported).filter(key => Array.isArray(exported[key]) && exported[key].length > 0);
         expect(arrayFields.length).toBeGreaterThan(40);
         const { bytes, manifest } = await pack(exported);

@@ -60,6 +60,7 @@ import { defaultUserProfile } from './defaultProfiles';
 import { APP_LOCKS_CHANGED_EVENT } from './appLock';
 import { CUSTOM_APP_PROMPT_CHANGED_EVENT } from './customApps/installed';
 import { allSpaceCharacters } from './userSpaceCloudSettings';
+import { createSpaceStorage, rawSpaceStorage } from './userSpaces';
 
 /** 失败重试的退避起点，逐次翻倍（30s → 60s → 120s）。 */
 const RETRY_BASE_MS = 30_000;
@@ -136,11 +137,11 @@ const readPendingCharIds = (): string[] => {
   }
 };
 
-const writePendingCharIds = (ids: string[]) => {
+const writePendingCharIds = (ids: string[], storage: Pick<Storage, 'setItem' | 'removeItem'> = localStorage) => {
   // 存储满 / 隐私模式写不进去就算了：底账只是兜底，失败不能影响内存队列正常同步。
   try {
-    if (ids.length === 0) localStorage.removeItem(AMSG2_PENDING_SYNC_LS_KEY);
-    else localStorage.setItem(AMSG2_PENDING_SYNC_LS_KEY, JSON.stringify(ids));
+    if (ids.length === 0) storage.removeItem(AMSG2_PENDING_SYNC_LS_KEY);
+    else storage.setItem(AMSG2_PENDING_SYNC_LS_KEY, JSON.stringify(ids));
   } catch { /* 见上 */ }
 };
 
@@ -482,6 +483,19 @@ export const resumePendingAmsgStateSync = (scope: {
   }
   // 当场冲刷，不等 markDirty 排的那个微任务——这份欠账已经拖了一次进程生死了。
   if (dirty.size > 0) void flushAmsgState('resume');
+};
+
+/**
+ * 恢复备份换掉了这个用户的内容：把 TA 的角色记进 TA 自己的待传底账，工具凭据也欠上一次。
+ * 底账按用户空间存放，下次打开到这个用户时由 resumePendingAmsgStateSync 用恢复后的数据补传；
+ * 没有待触发 AI 任务的角色在那时筛掉。工具凭据只有全局一份，合并各空间的设置，打开哪个用户都能补。
+ */
+export const markRestoredSpacePending = (spaceId: string, charIds: string[]): void => {
+  if (!rawSpaceStorage) return;
+  writePendingCharIds(charIds, createSpaceStorage(rawSpaceStorage, spaceId));
+  localStorage.setItem(AMSG2_PENDING_TOOL_CONFIG_LS_KEY, '1');
+  // 恢复等于重新保存了一次设置，按新版本上传，不沿用恢复前的版本和冲突状态
+  localStorage.removeItem(TOOL_CONFIG_SYNC_VERSION_KEY);
 };
 
 // ─── 同角色活跃会话租约（Heartbeat）───

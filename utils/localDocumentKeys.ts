@@ -81,6 +81,10 @@ const documents = new Set([
     'vr_schedules', 'vr_last_fire', 'vr_fail_streak', 'world_tick_slots', 'world_tick_fired',
     'vr_last_fire_map', 'world_home_schedules', 'world_home_last_fire_map',
 
+    // 「导入中」标记和恢复后的云端清理标记。恢复动第一张表之前要确定它们已经落盘：浏览器攒一阵才把
+    // localStorage 写进磁盘，整个进程被结束时会丢，而那时主库可能已经换了一半。
+    'sullyos_import_in_progress_v1', 'amsg2_owner_check_after_import',
+
     // 旧应用数据先腾出浏览器空间，交给相应的旧版导入器核对并迁入正式表。
     'room_custom_assets', 'bank_custom_furniture_assets_v1', 'spark_user_bg', 'spark_social_profile',
     'vr_world_api', 'vr_world_api_log',
@@ -99,7 +103,7 @@ const documentPrefixes = [
 
 /**
  * 页面首次读取前由文档库装入。启动选择、协议、数据库升级用到的记忆水位、
- * 跨页锁和中断留痕等需要同步读写的标记留在原处。未登记的键不擅自搬动。
+ * 跨页锁和只作诊断的中断留痕留在原处。未登记的键不擅自搬动。
  */
 export function isLocalDocumentKey(key: string): boolean {
     return documents.has(key) || isCachedDocument(key) || documentPrefixes.some(prefix => key.startsWith(prefix));

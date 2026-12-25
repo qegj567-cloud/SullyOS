@@ -3,10 +3,11 @@ import {expect, it, vi} from 'vitest';
 import {hashBlob} from '@rei-standard/blob-store';
 import {openSpaceDB, DB} from './db';
 import {restoreSharedPictures, sharedBlobId} from './sharedBlobPool';
-import {restoreAssetFilesInPlace, restoreBlobsFromZip, readBlobsIndex, writeBlobsToZip} from './backupBlobs';
-import {BackupCorruptError, createDamagedPictureGuard, openLegacyBackup, pendingBackupField, writeV2Backup} from './backupFormat';
+import { restoreAssetFilesInPlace, restoreBlobsFromZip, readBlobsIndex } from './backupBlobs';
+import { BackupCorruptError, createDamagedPictureGuard, openLegacyBackup, pendingBackupField } from './backupFormat';
 import {openBackupZip} from './backupZipReader';
 import {readSpaceStore} from './userSpaceData';
+import { writeBlobsToZip, writeV2Backup } from '../test/fixtures/legacyBackupWriter';
 
 it('合并写入保留相同字节的每个别名、类型和原首选编号，重导不覆盖冲突素材', async () => {
     const rows = ['a','b','c','d'].map((key,i) => ({id:'b_batch_'+key,

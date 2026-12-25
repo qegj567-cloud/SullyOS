@@ -4,11 +4,12 @@ import {DB,openDB} from './db';
 import {saveLibraryDecoration,readLibraryDecorations,readDecorationOrigin} from './decorationLibrary';
 import {bindBeautySource,readBeautyBinding} from './beautySourceBinding';
 import {rememberBeautyAuthor,readRememberedBeautyAuthor} from './beautyAuthorBackup';
-import {writeV2Backup,assembleV2Backup} from './backupFormat';
-import {collectBlobRefs,writeBlobsToZip,readBlobsIndex,restoreBlobsFromZip} from './backupBlobs';
+import { collectBlobRefs, readBlobsIndex, restoreBlobsFromZip } from './backupBlobs';
 import type {CharacterProfile} from '../types';
 import {restoreChatBackground} from './decorationPriority';
 import {migrateDataUrlToRef,getBlobForRef,restoreBlobRef,deleteBlobRef} from './blobRef';
+import { readLegacyFullData } from '../test/fixtures/legacyBackupWriter';
+import { assembleV2Backup, writeV2Backup, writeBlobsToZip } from '../test/fixtures/legacyBackupWriter';
 it('restores outfit identity, files, attribution, binding and personal preferences from a real backup archive',async()=>{
  const preset={format:'sullyos-chat-decoration' as const,version:1 as const,name:'搬家搭配',parts:{css:'.sully-chat-root {color:red}',background:{image:'data:image/png;base64,AA==',style:'plain' as const},psyche:{styleId:'echo' as const,customCss:'.sully-psyche-card{color:red}'},sound:{src:'pop',volume:.4}}};
  const id=await saveLibraryDecoration(preset,{kind:'self',credit:'作者'},undefined,'outfit');
@@ -25,7 +26,7 @@ it('restores outfit identity, files, attribution, binding and personal preferenc
  const binding={sourceId:id,fingerprint:'test',revision:'one'} as any;await bindBeautySource('A-0123456789ABCDEF','submission',binding);
  rememberBeautyAuthor('A-0123456789ABCDEF','test-password-1234');localStorage.setItem('sully-beauty-repo-status-v1',JSON.stringify({'S-0123456789AB':'manual'}));
  localStorage.setItem('sully_chrome_css_presets_v1',JSON.stringify([{name:'旧白框',code:'.sully-chat-root{color:blue}'}]));
- const exported=await DB.exportFullData();const archive=new JSZip();const refs=new Set<string>();await writeV2Backup(archive,exported as any,{onSerialized:json=>collectBlobRefs(json,refs)});
+ const exported=await readLegacyFullData();const archive=new JSZip();const refs=new Set<string>();await writeV2Backup(archive,exported as any,{onSerialized:json=>collectBlobRefs(json,refs)});
  expect((await writeBlobsToZip(archive,refs,getBlobForRef)).missing).toEqual([]);
  const bytes=await archive.generateAsync({type:'uint8array'});const zip=await JSZip.loadAsync(bytes);const restored=await assembleV2Backup(zip,JSON.parse(await zip.file('manifest.json')!.async('string')));
  const db=await openDB();await new Promise<void>((resolve,reject)=>{const tx=db.transaction('assets','readwrite');tx.objectStore('assets').clear();tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);});localStorage.clear();

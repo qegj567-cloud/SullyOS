@@ -1,11 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import JSZip from 'jszip';
-import type { FullBackupData } from '../types';
 import { DB, openDB } from './db';
 import { isLargeValueReadError } from './indexedDbRead';
-import { createBackupArchive } from './backupArchive';
-import { streamBackupArrayStore } from './backupStoreStreaming';
-import { assembleV2Backup, writeV2Backup } from './backupFormat';
+import { openBackupReadSnapshot, type BackupStoreScan } from './backupReadSnapshot';
 import { forEachStorePage, PAGE_BYTE_BUDGET } from './backupPageReader';
 import { exportUserSpaces, importUserSpaces } from './userSpaceBackup';
 import { commitSpaceRows } from './userSpaceData';
@@ -13,6 +10,12 @@ import { saveUserSpaces } from './userSpaces';
 
 const largeError = () => new DOMException('Failed to read large IndexedDB value', 'UnknownError');
 const records = ['a', 'b', 'c'].map(id => ({ id, data: 'value-' + id }));
+
+/** 导出读记忆三表用的快照扫描。 */
+const scan: BackupStoreScan = async (store, visit, acceptKey) => {
+    const snapshot = openBackupReadSnapshot(await openDB(), [store]);
+    try { await snapshot.scan(store, visit, acceptKey); } finally { await snapshot.close(); }
+};
 
 // Throw inside fake-indexeddb's actual cursor operation so the error event,
 // preventDefault, transaction lifetime and subsequent get requests are real.
@@ -48,31 +51,11 @@ it('只识别大记录读取失败及导出包装的原始错误', () => {
     expect(isLargeValueReadError(new Error('写入 ZIP 失败 ' + largeError().message))).toBe(false);
 });
 
-it('单空间已写出首条后读错，从下一键继续，实际导入唯一且完整的 ZIP 内容', async () => {
-    const hit = failCursorAt('b');
-    const zip = createBackupArchive();
-    const seen: string[] = [];
-    const assets = await streamBackupArrayStore(zip, 'assets', 'assets', {
-        transform: row => { seen.push(row.id); return row; },
-    });
-    expect(hit).toHaveBeenCalledOnce();
-    expect(seen).toEqual(['a', 'b', 'c']);
-    expect(assets.count).toBe(3);
-    await writeV2Backup(zip, { characters: [] }, { mode: 'full', prewrittenStores: { assets } });
-    const loaded = await JSZip.loadAsync(await (await zip.generateBlob()).arrayBuffer(), { checkCRC32: true });
-    const restored = await assembleV2Backup(loaded as any, JSON.parse(await loaded.file('manifest.json')!.async('string')));
-    expect(restored.assets).toEqual(records);
-    vi.restoreAllMocks();
-    await commitSpaceRows(await openDB(), { assets: [] }, true);
-    await DB.importFullData(restored as FullBackupData);
-    expect(await DB.getRawStoreData('assets')).toEqual(records);
-});
-
 it('降级期间异步写入不丢快照，并发更新只在本次导出后可见', async () => {
     failCursorAt('b');
     const rows: any[] = [];
     let update: Promise<unknown> | undefined;
-    await DB.streamRawStoreData('assets', async row => {
+    await scan('assets', async row => {
         if (row.id === 'b') update = DB.putStoreRows('assets', [{ id: 'c', data: 'new' }]);
         await new Promise(resolve => setTimeout(resolve, 2));
         rows.push(row);
@@ -90,20 +73,20 @@ it('重读时仅略过原本不导出的键，普通备份读不出的必需记�
         return original.call(this, key);
     });
     const seen: string[] = [];
-    await DB.streamRawStoreData('assets', row => seen.push(row.id), key => key !== 'b');
+    await scan('assets', row => seen.push(row.id), key => key !== 'b');
     expect(seen).toEqual(['a', 'c']);
     expect(get).not.toHaveBeenCalledWith('b');
-    await expect(DB.streamRawStoreData('assets', () => {})).rejects.toThrow(largeError().message);
+    await expect(scan('assets', () => {})).rejects.toThrow(largeError().message);
     await expect(forEachStorePage(await openDB(), 'assets', () => {})).rejects.toThrow(largeError().message);
 });
 
 it('写 ZIP 失败与其他读取错误均不重跑消费回调', async () => {
     const keys = vi.spyOn(IDBObjectStore.prototype, 'openKeyCursor');
     const write = vi.fn(async () => { throw largeError(); });
-    await expect(DB.streamRawStoreData('assets', write)).rejects.toThrow(largeError().message);
+    await expect(scan('assets', write)).rejects.toThrow(largeError().message);
     expect(write).toHaveBeenCalledOnce();
     failCursorAt('b', new DOMException('unrelated', 'UnknownError'));
-    await expect(DB.streamRawStoreData('assets', () => {})).rejects.toThrow('unrelated');
+    await expect(scan('assets', () => {})).rejects.toThrow('unrelated');
     expect(keys).not.toHaveBeenCalled();
 });
 

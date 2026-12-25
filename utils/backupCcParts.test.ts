@@ -3,7 +3,7 @@ import { DB, openDB } from './db';
 
 // 捏脸自定义部件（cc_custom_parts）的备份往返回归。
 //
-// 部件 src/shadowSrc 是 data:image，media/full 导出时会被 extractImagesInPlace 抽进 zip，
+// 旧单用户备份把部件 src/shadowSrc 的 data:image 抽进 zip，
 // JSON 里只留 assets/*.png 路径。导入必须经 importFullData 的 beforeWrite 钩子把路径还原回
 // base64。历史 bug：这一节 clearAndAdd 把 restoreAssets 传成 false → beforeWrite 早退不还原，
 // 导入回来部件图裂成 assets/*.png 死链。此用例钉死「导入会对 cc 部件调用资产还原」。

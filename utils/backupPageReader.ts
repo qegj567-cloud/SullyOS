@@ -110,7 +110,7 @@ export async function forEachSnapshotPage(scan: BackupStoreScan, table: string,
 const RETRY_HINT = `请${RELOAD}后重试；如仍出现此问题，请将此信息发送给开发者。`;
 
 /**
- * 逐页读整张表，上一页处理完（含异步写盘）才开下一页的事务。
+ * 逐页读整张表，visit 处理完一页才开下一页的事务。visit 返回时那一页可能还在后台写进归档，积压由归档写入器限制。
  * 两道闸只拦「翻页走不到头」：下一页必须从上一页之后开始；给了 guard 时，读到的条数不能远超开读前的总数。
  * 导出期间表会被并发写入，条数略有出入是正常的，所以阈值放宽到两倍再加 1000。
  */
@@ -120,7 +120,7 @@ export async function forEachStorePage(db: IDBDatabase, table: string, visit: (r
     for (let index = 0; ; index++) {
         const page = await readStorePage(db, table, after, undefined, acceptKey);
         // 正好封满一页时，要再开一次游标才能知道已到表尾。
-        // 探测结果不写进 ZIP；空表本身仍保留第一页，供覆盖恢复清空旧行。
+        // 探测出的空页不交给 visit。空表仍交一次空的第一页：调用方不写文件，只在清单里留下空列表，供覆盖恢复清空旧行。
         if (index > 0 && page.done && !page.rows.length) return;
         read += page.rows.length;
         const label = guard?.label ?? table;

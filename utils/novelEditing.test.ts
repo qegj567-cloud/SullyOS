@@ -4,10 +4,10 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import JSZip from 'jszip';
 import { AppID, type FullBackupData, type NovelBook } from '../types';
-import { assembleV2Backup, writeV2Backup } from './backupFormat';
 import { DB, type NovelUpdate } from './db';
 import { appShortcutLaunch } from './appShortcutLaunch';
 import NovelApp from '../apps/NovelApp';
+import { assembleV2Backup, writeV2Backup } from '../test/fixtures/legacyBackupWriter';
 
 const { useOS, toast, processImage } = vi.hoisted(() => ({ useOS: vi.fn(), toast: vi.fn(), processImage: vi.fn() }));
 vi.mock('../context/OSContext', () => ({ useOS }));

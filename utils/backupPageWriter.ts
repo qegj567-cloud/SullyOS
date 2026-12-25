@@ -40,12 +40,14 @@ export function writeBackupPage(db: IDBDatabase, table: string, rows: any[], rep
             }
         }
         if (!replace) { writeGroup(); return; }
-        // 请求按发出顺序执行：先读出要留的，清空后写回，再写新的。
-        const kept = keep.map(key => store.get(key));
-        store.clear().onsuccess = () => {
-            for (const { result } of kept) if (result !== undefined) store.put(result);
-            writeGroup();
-        };
+        // 只删要留的主键之间的区间，不把留下的记录读进内存：角色可能带着几 MB 的内嵌旧图。
+        const kept = [...new Set(keep)].sort((a, b) => indexedDB.cmp(a, b));
+        const cleared = !kept.length ? store.clear() : [
+            IDBKeyRange.upperBound(kept[0], true),
+            ...kept.slice(1).map((key, index) => IDBKeyRange.bound(kept[index], key, true, true)),
+            IDBKeyRange.lowerBound(kept[kept.length - 1], true),
+        ].map(range => store.delete(range)).pop()!;
+        cleared.onsuccess = () => writeGroup();
     });
 }
 

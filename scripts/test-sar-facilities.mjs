@@ -99,7 +99,7 @@ try {
         }
         assert(faces.length >= 3 && new Set(faces).size >= 2, npc + ' daily greeting varies expressions');
     }
-    const prefs = await page.evaluate(async () => (await import('/utils/vrWorld/sarBackup.ts')).collectSARLocalBackup().preferences);
+    const prefs = await page.evaluate(async () => (await import('/test/fixtures/legacySarBackup.ts')).collectSARLocalBackup().preferences);
     for (const id of ['water', 'board', 'garden', 'gacha', 'cabinet', 'modules', 'warehouse']) assert.equal(prefs[`sar-facility-guide-${id}-v1`], 'done');
     assert.deepEqual(errors, []); assert.deepEqual(modelCalls, []);
     writeFileSync(`${out}/report.json`, JSON.stringify({ characters: 60, visibleCharacters: 8, visibleRecords: 6, visibleWarehouseItems: 12, guideCount: 7, lazyNoteReads: true, animatedFishing: true, emptyFishing: true, errors, modelCalls }, null, 2));

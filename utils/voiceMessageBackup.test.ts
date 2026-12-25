@@ -1,17 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import {
-    VOICE_BACKUP_DIR,
-    VOICE_BACKUP_MARKER,
-    externalizeVoiceMessageBlobs,
-    externalizeVoiceMessageBlob,
-    restoreVoiceMessageBlobs,
-    shouldIncludeVoiceRelatedAssetInBackup,
-} from './voiceMessageBackup';
+import { VOICE_BACKUP_DIR, VOICE_BACKUP_MARKER, restoreVoiceMessageBlobs, shouldIncludeVoiceRelatedAssetInBackup } from './voiceMessageBackup';
 import { VOICE_FAVORITE_AUDIO_PREFIX, VOICE_FAVORITES_INDEX_ASSET_ID } from './voiceFavorites';
 import {
     COMPANION_STARTUP_VOICE_ASSET_PREFIX,
     COMPANION_TOUCH_VOICE_ASSET_PREFIX,
 } from './companionVoiceAssets';
+import { externalizeVoiceMessageBlobs, externalizeVoiceMessageBlob } from '../test/fixtures/legacyBackupWriter';
 
 it('逐条语音导出保留 Blob 到 ZIP 读取时，不提前展开完整音频', async () => {
     const original = new Blob([new Uint8Array([1, 4, 9])], { type: 'audio/mpeg' });

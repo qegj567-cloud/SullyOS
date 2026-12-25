@@ -23,6 +23,7 @@ import {
   fillCustomAppWidget,
   parseCustomAppWidgetKind,
 } from './widgets';
+import { readLegacyFullData } from '../../test/fixtures/legacyBackupWriter';
 
 const base = { id: 'com.example.mood', name: '小明的心情', version: '1.0.0', author: '小明', api: 2, permissions: [] };
 const widget = {
@@ -230,7 +231,7 @@ describe('sully.widget.set / get', () => {
     };
     await DB.saveCustomApp(row);
     await call('widget.set', ['today', { mood: '开心' }]);
-    const exported = JSON.parse(JSON.stringify(await DB.exportFullData()));
+    const exported = JSON.parse(JSON.stringify(await readLegacyFullData()));
     await DB.deleteCustomApp(appId);
     expect(await DB.getCustomAppData(appId, customAppWidgetDataKey('today'))).toBeUndefined();
 

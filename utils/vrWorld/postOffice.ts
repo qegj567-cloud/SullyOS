@@ -158,17 +158,6 @@ export const PostOffice = {
     },
 };
 
-// ── 备份用：把邮局的本机配置随「设置 → 导出/导入备份」一起带走 ──────────
-// 带的是【身份 deviceId】（决定"我寄出的信"的归属）和【后端地址】；
-// admin token 是后端管理凭证，故意不写进可被分享的备份里，避免泄露。
-export function exportPostOfficeLocal(): Record<string, string> | undefined {
-    try {
-        const out: Record<string, string> = {};
-        const dev = localStorage.getItem(DEVICE_KEY); if (dev) out[DEVICE_KEY] = dev;
-        const base = localStorage.getItem(BASE_KEY); if (base) out[BASE_KEY] = base;
-        return Object.keys(out).length ? out : undefined;
-    } catch { return undefined; }
-}
 export function importPostOfficeLocal(data: Record<string, string> | null | undefined): void {
     if (!data || typeof data !== 'object') return;
     try {

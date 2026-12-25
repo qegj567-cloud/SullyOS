@@ -1,20 +1,17 @@
-import {readFileSync} from 'node:fs';
-import ts from 'typescript';
-import {expect,it,vi} from 'vitest';
+import { expect, it } from 'vitest';
+import { openCollaborationSpace } from '../features/collaboration/store';
+import { readSpaceArchive } from '../test/helpers/spaceArchive';
+import type { BackupMissingAsset } from './backupMissingAssets';
+import { exportUserSpaces } from './userSpaceBackup';
+import { commitSpaceRows, readSpaceStore } from './userSpaceData';
 
-it('exports readable legacy collaboration attachments and reports null blobs without losing their source rows', async()=>{
- const source=readFileSync(new URL('../context/OSContext.tsx',import.meta.url),'utf8');
- const file=ts.createSourceFile('OSContext.tsx',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
- let loop:ts.ForStatement|undefined;
- const visit=(node:ts.Node)=>{if(ts.isForStatement(node)&&node.getText(file).includes('const asset = collaborationAssets[index]'))loop=node;else ts.forEachChild(node,visit);};visit(file);
- expect(loop).toBeDefined();
- const js=ts.transpileModule(loop!.getText(file),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
- const run=new (Object.getPrototypeOf(async()=>{}).constructor)('collaborationAssets','zip','backupData','missingAssets',js);
- const assets=[{id:'lost',blob:null},{id:'kept',blob:new Blob(['file'],{type:'image/png'}),createdAt:123}];
- const zip={fileBlob:vi.fn()},data={collaborationAssetIndex:[]},missing:any[]=[];
- await run(assets,zip,data,missing);
- expect(zip.fileBlob).toHaveBeenCalledTimes(1);
- expect(data.collaborationAssetIndex).toEqual([expect.objectContaining({id:'kept',mimeType:'image/png',size:4})]);
- expect(missing).toEqual([{id:'collaboration:lost',locations:['协同工作附件']}]);
- expect(assets[0].blob).toBeNull();expect(assets).toHaveLength(2);
+it('协同附件只剩记录、内容已丢时，备份照常导出其余附件，并列进缺失清单', async () => {
+    const db = await openCollaborationSpace('default');
+    await commitSpaceRows(db, { assets: [{ id: 'lost', blob: null, createdAt: 1 }, { id: 'kept', blob: new Blob(['file'], { type: 'image/png' }), createdAt: 123 }] }, true);
+    let missing: BackupMissingAsset[] = [];
+    const pack = await readSpaceArchive(await exportUserSpaces('full', 'current', undefined, undefined, items => { missing = items; }));
+    expect(missing).toEqual([expect.objectContaining({ id: 'collaboration:lost' })]);
+    expect(pack.manifest.missingAssets).toEqual(missing);
+    expect(pack.rows('collab_assets').map(row => [row.id, !!row.blob])).toEqual([['kept', true], ['lost', false]]);
+    expect((await readSpaceStore(db, 'assets')).find(row => row.id === 'lost')).toMatchObject({ blob: null });
 });

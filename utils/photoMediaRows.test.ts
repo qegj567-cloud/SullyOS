@@ -1,10 +1,8 @@
 import JSZip from 'jszip';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StoryTheaterMask, TrackerEntry } from '../types';
-import { collectBlobRefs, readBlobsIndex, restoreAssetFilesInPlace, restoreBlobsFromZip, writeBlobsToZip } from './backupBlobs';
-import { extractImagesInPlace, stripBackupImages } from './backupExport';
-import { assembleV2Backup, writeV2Backup } from './backupFormat';
-import { streamBackupArrayStore } from './backupStoreStreaming';
+import { collectBlobRefs, readBlobsIndex, restoreAssetFilesInPlace, restoreBlobsFromZip } from './backupBlobs';
+import { stripBackupImages } from './backupExport';
 import { rewriteBlobRefs } from './blobDedupe';
 import { runBlobGc } from './blobGc';
 import { deleteBlobRefIfUnreferenced, getBlobForRef, putImageBlob, restoreBlobRef } from './blobRef';
@@ -15,6 +13,7 @@ import { scanPictures } from './spaceManager';
 import { exportUserSpaces, importUserSpaces } from './userSpaceBackup';
 import { commitSpaceRows, readSpaceStore } from './userSpaceData';
 import { saveUserSpaces } from './userSpaces';
+import { assembleV2Backup, writeBlobsToZip, extractImagesInPlace, writeV2Backup, streamBackupArrayStore } from '../test/fixtures/legacyBackupWriter';
 
 const OLD_PHOTO = 'data:image/png;base64,QUJD';
 const image = (text: string) => putImageBlob(new Blob([text], { type: 'image/png' }));

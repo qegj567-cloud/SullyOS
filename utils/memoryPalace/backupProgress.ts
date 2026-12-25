@@ -36,11 +36,6 @@ function storedProgressKeys(): string[] {
     return storageKeys(localStorage).filter(isMemoryProgressKey);
 }
 
-export function collectMemoryPalaceProgress(): Record<string, string> {
-    const values = Object.fromEntries(storedProgressKeys().map(key => [key, localStorage.getItem(key)]));
-    return Object.fromEntries(validatedProgressEntries(values));
-}
-
 export function restoreMemoryPalaceProgress(values: unknown) {
     const saved = new Map(validatedProgressEntries(values));
     for (const key of storedProgressKeys()) {

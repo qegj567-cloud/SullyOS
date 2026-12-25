@@ -5,7 +5,6 @@ import { prepareScheduleWrite, readScheduleCover } from './scheduleCover';
 import { putMessageVoice, readMessageVoice, deleteMessageVoice, type TtsAudioSource, type StoredMessageVoice } from './messageVoiceStorage';
 import { spaceDatabaseName, SESSION_SPACE_ID, DEFAULT_SPACE_ID, createSpaceStorage, rawSpaceStorage, listUserSpaces, assertUserSpaceAvailable } from './userSpaces';
 import { clearEmojiOriginals } from './emojiOriginals';
-import { openBackupReadSnapshot } from './backupReadSnapshot';
 import { restoreBankMedia } from './bank/cafeBackupMedia';
 import { openLegacyMessageRows, prepareMessageBatches, restoreMessageMedia, restoreGalleryMedia } from './backupMessageRows';
 import { restoreBackupTablePages } from './backupTableRestore';
@@ -23,7 +22,7 @@ import { restoreUserProfileMedia } from './userProfileMedia';
 import { legacyStickerGroupOwner, stickerGroupFor } from './desktopPet/stickerCard';
 import { applyFriendFeedMedia, collectFriendFeedMedia, isActivityTextAsset, closetPictureOwner, withoutPetObservation } from './activityBackup';
 import { isFontLibraryAsset } from './fontLibrary';
-import { HELP_HISTORY_KEY, helpTextHistory, restoreHelpMedia } from './sullyHelpBackup';
+import { HELP_HISTORY_KEY, helpTextHistory } from './sullyHelpBackup';
 import { forgetDatabase, noteDatabaseCreated, noteDatabaseOpened, reportDatabaseFailure } from './databaseHealth';
 import { trackEvent } from './analytics';
 import { notifyLifeReminderInputs } from './lifeReminderEvents';
@@ -37,12 +36,11 @@ import {
     writeCharacterSafetySnapshotNow,
 } from './characterSafetySnapshots';
 import { associateDatabaseOpen, beginDatabaseOpen, recordDatabaseOpen } from './databaseOpenDiagnostics';
-import {migrateLegacyWhiteboxPresets} from './legacyWhiteboxPresets';
 import { storageKeys } from './storageKeyList';
 import { filterBackupMirror } from './localDocumentBackup';
 import {restoreDecorationMedia} from './decorationMediaBackup';
-import {exportBeautyPreferences,importBeautyPreferences} from './beautyPreferencesBackup';
-import {exportBeautyAuthorBackup,importBeautyAuthorBackup} from './beautyAuthorBackup';
+import { importBeautyPreferences } from './beautyPreferencesBackup';
+import { importBeautyAuthorBackup } from './beautyAuthorBackup';
 import { toMountedWorldbook, upsertMountedWorldbooks, worldbookSwitchesDiffer } from './worldbook';
 import { persistCharacterWithHomeMessages } from './homeMessageBridge';
 import { buildPhoneEvidenceChatCard, phoneEvidenceDeliveryId, applyPhoneEvidenceChatLink, PHONE_EVIDENCE_SYNCED } from './phoneEvidence';
@@ -68,28 +66,20 @@ import { fillPhotoMedia } from './photoMediaRows';
 
 
 
-import {
-    CharacterProfile, ChatTheme, Message, UserProfile,
-    Task, Anniversary, DiaryEntry, RoomTodo, RoomNote, DailySchedule,
-    GalleryImage, FullBackupData, GroupProfile, SocialPost, StudyCourse, GameSession, Worldbook, NovelBook, Emoji, EmojiCategory,
-    BankTransaction, SavingsGoal, BankFullState, DollhouseState, XhsStockImage, XhsActivityRecord, XhsOwnedPost, SongSheet, QuizSession, GuidebookSession,
-    LifeSimState, HandbookEntry, Tracker, TrackerEntry, HotNewsSnapshot,
-    LifeRecord, MedPlan, LifeRecordSettings, WorkoutRoutine, CharacterGroup,
-    VRWorldNovel, VRLibraryCategory, VRNovelAnnotation, CustomCreatorPart, VRMusicRoomState, VRGuestbookState, VRScript, VRStagedPlay, VRLetter,
-    WorldProfile, WorldEpisode, StoryTheaterEntry, StoryTheaterPreset, StoryTheaterMask
-} from '../types';
-import { exportPostOfficeLocal, importPostOfficeLocal } from './vrWorld/postOffice';
-import { exportSignalLocal, importSignalLocal } from './vrWorld/signal';
-import { exportLuckinLocal, importLuckinLocal } from './luckinMcpClient';
-import { exportMcdLocal, importMcdLocal } from './mcdMcpClient';
-import { exportMcpLocal, importMcpLocal } from './mcpClient';
+import { CharacterProfile, ChatTheme, Message, UserProfile, Task, Anniversary, DiaryEntry, RoomTodo, RoomNote, DailySchedule, GalleryImage, FullBackupData, GroupProfile, SocialPost, StudyCourse, GameSession, Worldbook, NovelBook, Emoji, EmojiCategory, BankTransaction, BankFullState, DollhouseState, XhsStockImage, XhsActivityRecord, XhsOwnedPost, SongSheet, QuizSession, GuidebookSession, LifeSimState, HandbookEntry, Tracker, TrackerEntry, HotNewsSnapshot, LifeRecord, MedPlan, LifeRecordSettings, WorkoutRoutine, CharacterGroup, VRWorldNovel, VRLibraryCategory, VRNovelAnnotation, CustomCreatorPart, VRMusicRoomState, VRGuestbookState, VRScript, VRStagedPlay, VRLetter, WorldProfile, WorldEpisode, StoryTheaterEntry, StoryTheaterPreset, StoryTheaterMask } from '../types';
+import { importPostOfficeLocal } from './vrWorld/postOffice';
+import { importSignalLocal } from './vrWorld/signal';
+import { importLuckinLocal } from './luckinMcpClient';
+import { importMcdLocal } from './mcdMcpClient';
+import { importMcpLocal } from './mcpClient';
 import { exportHome3DLocal, importHome3DLocal, HOME3D_LOCAL_KEYS } from './home3DBackup';
-import { exportAmsg2GlobalConfig, importAmsg2GlobalConfig } from './activeMsgStore';
-import { exportUserLocationSettings, importUserLocationSettings } from './userLocationBackup';
-import { exportSubtitleSettings, importSubtitleSettings } from './chatTranslationStyle';
+import { importAmsg2GlobalConfig } from './activeMsgStore';
+import { importUserLocationSettings } from './userLocationBackup';
+import { importSubtitleSettings } from './chatTranslationStyle';
 import { validateUserLocationConfig } from './userLocationPrivacy';
-import { exportWorldHomeLocal, importWorldHomeLocal } from './worldHome/localBackup';
-import { exportDesktopSkinLocal, importDesktopSkinLocal } from './desktopSkinBackup';
+import { importWorldHomeLocal } from './worldHome/localBackup';
+import { importDesktopSkinLocal } from './desktopSkinBackup';
+import { fillStoreRows, PendingSecretRows, type SecretSnapshot } from './backupSecrets';
 import { isMediaOnlyBackup, pendingBackupField, readBackupField } from './backupFormat';
 import { legacyPictureBytes } from './backupBlobs';
 import { applyImagePatches, createPatchReport, logPatchReport, pickImages, type ImagePatch, type PatchReport } from './backupImagePatch';
@@ -2478,6 +2468,8 @@ export const DB = {
   // IndexedDB 原生支持存 Blob（结构化克隆），比 base64 省 ~33% 空间、不占 JS 堆，
   // 读出后用 URL.createObjectURL 渲染即可。旧库（<v65）可能还没有此 store，读操作做空兜底。
   getBlobAsset: async (id: string): Promise<Blob | null> => (await import('./sharedBlobPool')).readSharedBlob(id),
+  /** 同上，另带图片池编号里的内容哈希，省去为算哈希再读一遍文件。 */
+  getBlobPicture: async (id: string): Promise<{ blob: Blob; hash?: string } | null> => (await import('./sharedBlobPool')).readSharedPicture(id),
   putBlobAsset: async (id: string, blob: Blob): Promise<void> => (await import('./sharedBlobPool')).storeSharedBlob(id, blob),
 
   deleteBlobAsset: async (id: string): Promise<void> => {
@@ -5107,222 +5099,6 @@ export const DB = {
       });
   },
 
-  /**
-   * 在同一个只读事务中逐条消费。分片写入可以返回 Promise，完成后才继续读下一行。
-   */
-  streamRawStoreData: async (
-      storeName: string,
-      onItem: (item: any) => unknown,
-      acceptKey?: (key: IDBValidKey) => boolean,
-  ): Promise<void> => {
-      const db = await openDB();
-      if (!db.objectStoreNames.contains(storeName)) return;
-      const snapshot = openBackupReadSnapshot(db, [storeName]);
-      try { await snapshot.scan(storeName, onItem, acceptKey); } finally { await snapshot.close(); }
-  },
-
-  /**
-   * 游标分批读整表：每攒够 batchSize 条回调一次 onBatch(batch)，回调内消费完即释放，
-   * 绝不像 getRawStoreData 那样把整表一次性 getAll 进内存。导出大 store 时用它，把读取
-   * 峰值从「整个 store」降到「一个 batch」。
-   *
-   * 实现要点——每批一个独立 readonly 事务，按主键升序续读（顺序与 getAll 完全一致）：
-   * IDB 事务在控制权回到事件循环、且没有挂起请求时会自动提交关闭。onBatch 可能是 async
-   * （要 await 写分片 / 让出主线程），await 必然跨过这个提交点把事务关掉，之后再 cursor
-   * .continue() 就会抛 TransactionInactiveError。所以这里先在一个事务内用游标攒满一批、
-   * 让事务自然关闭，await onBatch 消费完，再用 lowerBound(lastKey, true) 开下一个事务从
-   * 断点续读。这是 memoryPalace/db.ts 的 scanAndMigrateLegacy 同款分批事务做法。
-   *
-   * ⚠ 一致性语义（接进导出前必读）：分批跨多个事务 ≠ getAll 的单事务快照。store 静止时
-   * 两者结果一致；但若批次之间有并发写入，key 大于断点的新记录会被带进来、已扫过 key 上的
-   * 增删改会漏掉或读到陈旧值——拼出来的可能是内部不一致的 store。getRawStoreData 的单次
-   * getAll 至少是「每个 store 自带一致快照」。所以把本函数接进备份导出时，必须先保证导出
-   * 期间 store 静止（暂停写入 / 加导出锁），否则要接受「活动中导出 = 尽力而为快照」并补一条
-   * 批间改动的回归测试。当前备份导出仍走 getRawStoreData，未用本函数，此约束留给后续接入时兑现。
-   */
-  getStoreDataChunked: async (
-      storeName: string,
-      onBatch: (batch: any[]) => void | Promise<void>,
-      batchSize = 200,
-  ): Promise<void> => {
-      const db = await openDB();
-      if (!db.objectStoreNames.contains(storeName)) return;
-
-      let lastKey: IDBValidKey | null = null;
-      for (;;) {
-          const { batch, newLastKey, done } = await new Promise<{
-              batch: any[]; newLastKey: IDBValidKey | null; done: boolean;
-          }>((resolve, reject) => {
-              const tx = db.transaction(storeName, 'readonly');
-              const store = tx.objectStore(storeName);
-              const range = lastKey !== null ? IDBKeyRange.lowerBound(lastKey, true) : undefined;
-              const req = store.openCursor(range);
-              const collected: any[] = [];
-              let bLast: IDBValidKey | null = lastKey;
-              let bDone = false;
-              req.onsuccess = () => {
-                  const cursor = req.result;
-                  if (!cursor) { bDone = true; return; } // 走到末尾
-                  if (collected.length >= batchSize) return; // 攒够这批，停 continue 等事务关闭
-                  collected.push(cursor.value);
-                  bLast = cursor.primaryKey;
-                  cursor.continue();
-              };
-              req.onerror = () => reject(req.error);
-              tx.oncomplete = () => resolve({ batch: collected, newLastKey: bLast, done: bDone });
-              tx.onerror = () => reject(tx.error || new Error('getStoreDataChunked tx failed'));
-              tx.onabort = () => reject(tx.error || new Error('getStoreDataChunked tx aborted'));
-          });
-
-          if (batch.length > 0) await onBatch(batch);
-          lastKey = newLastKey;
-          if (done) break;
-      }
-  },
-
-  exportFullData: async (
-      options: { includeBackendConnection?: boolean } = {},
-  ): Promise<Partial<FullBackupData>> => {
-      await migrateLegacyWhiteboxPresets(DB);
-      await (await import('./legacyDocumentMigration')).migrateLegacyAssetDocuments();
-      await (await import('./vrWorld/vrApi')).migrateLegacyVRApi();
-      const db = await openDB();
-      await ensureStoryTimelineRepair(db);
-      
-      const getAllFromStore = (storeName: string): Promise<any[]> => {
-          if (!db.objectStoreNames.contains(storeName)) {
-              return Promise.resolve([]);
-          }
-          return new Promise((resolve) => {
-              const tx = db.transaction(storeName, 'readonly');
-              const store = tx.objectStore(storeName);
-              const req = store.getAll();
-              req.onsuccess = () => resolve(req.result || []);
-              req.onerror = () => resolve([]); 
-          });
-      };
-
-      const [characters, characterGroups, messages, themes, emojis, emojiCategories, assets, galleryImages, userProfiles, diaries, tasks, anniversaries, roomTodos, roomNotes, groups, journalStickers, socialPosts, courses, games, worldbooks, storyTheaters, storyTheaterPresets, storyTheaterMasks, novels, bankTx, bankData, xhsActivities, xhsOwnedPosts, xhsStockImages, songs, quizzes, guidebookSessions, scheduledMessages, lifeSimStates, handbooks, trackers, trackerEntries, hotNewsSnapshots, vrNovels, vrAnnotations, customCreatorParts, vrMusic, vrGuestbook, vrScripts, vrStagedPlays, vrPresets, vrLetters, vrSettings, worlds, worldEpisodes, lifeRecords, medPlans, lifeRecordSettings, customApps, customAppData, customAppWrites, workoutRoutines] = await Promise.all([
-          getAllFromStore(STORE_CHARACTERS),
-          getAllFromStore(STORE_CHAR_GROUPS),
-          getAllFromStore(STORE_MESSAGES),
-          getAllFromStore(STORE_THEMES),
-          getAllFromStore(STORE_EMOJIS),
-          getAllFromStore(STORE_EMOJI_CATEGORIES),
-          getAllFromStore(STORE_ASSETS),
-          getAllFromStore(STORE_GALLERY),
-          getAllFromStore(STORE_USER),
-          getAllFromStore(STORE_DIARIES),
-          getAllFromStore(STORE_TASKS),
-          getAllFromStore(STORE_ANNIVERSARIES),
-          getAllFromStore(STORE_ROOM_TODOS),
-          getAllFromStore(STORE_ROOM_NOTES),
-          getAllFromStore(STORE_GROUPS),
-          getAllFromStore(STORE_JOURNAL_STICKERS),
-          getAllFromStore(STORE_SOCIAL_POSTS),
-          getAllFromStore(STORE_COURSES),
-          getAllFromStore(STORE_GAMES),
-          getAllFromStore(STORE_WORLDBOOKS),
-          getAllFromStore(STORE_STORY_THEATERS),
-          getAllFromStore(STORE_STORY_THEATER_PRESETS),
-          getAllFromStore(STORE_STORY_THEATER_MASKS),
-          getAllFromStore(STORE_NOVELS),
-          getAllFromStore(STORE_BANK_TX),
-          getAllFromStore(STORE_BANK_DATA),
-          getAllFromStore(STORE_XHS_ACTIVITIES),
-          getAllFromStore(STORE_XHS_OWNED_POSTS),
-          getAllFromStore(STORE_XHS_STOCK),
-          getAllFromStore(STORE_SONGS),
-          getAllFromStore(STORE_QUIZZES),
-          getAllFromStore(STORE_GUIDEBOOK),
-          getAllFromStore(STORE_SCHEDULED),
-          getAllFromStore(STORE_LIFE_SIM),
-          getAllFromStore(STORE_HANDBOOK),
-          getAllFromStore(STORE_TRACKERS),
-          getAllFromStore(STORE_TRACKER_ENTRIES),
-          getAllFromStore(STORE_HOTNEWS),
-          getAllFromStore(STORE_VR_NOVELS),
-          getAllFromStore(STORE_VR_ANNOTATIONS),
-          getAllFromStore(STORE_CC_PARTS),
-          getAllFromStore(STORE_VR_MUSIC),
-          getAllFromStore(STORE_VR_GUESTBOOK),
-          getAllFromStore(STORE_VR_SCRIPTS),
-          getAllFromStore(STORE_VR_PLAYS),
-          getAllFromStore(STORE_VR_PRESETS),
-          getAllFromStore(STORE_VR_LETTERS),
-          getAllFromStore(STORE_VR_SETTINGS),
-          getAllFromStore(STORE_WORLDS),
-          getAllFromStore(STORE_WORLD_EPISODES),
-          getAllFromStore(STORE_LIFE_RECORDS),
-          getAllFromStore(STORE_MED_PLANS),
-          getAllFromStore(STORE_LIFE_SETTINGS),
-          getAllFromStore(STORE_CUSTOM_APPS),
-          getAllFromStore(STORE_CUSTOM_APP_DATA),
-          getAllFromStore(STORE_CUSTOM_APP_WRITES),
-          getAllFromStore(STORE_WORKOUT_ROUTINES),
-      ]);
-
-      // Personal backups retain the whole profile, including Chibi/3D slots.
-      // Sharing-card privacy filtering must not be applied to a device backup.
-      const userProfile = userProfiles.length > 0 ? { ...userProfiles[0] } : undefined;
-      if (userProfile) delete userProfile.id;
-
-      const mainState = bankData.find((d: any) => d.id === 'main_state');
-      const dollhouseRecord = bankData.find((d: any) => d.id === 'dollhouse_state');
-
-      filterBackupMirror(assets.find(row => row.id === 'ls_mirror_v1'));
-      return {
-          characters, characterGroups, messages, customThemes: themes, savedEmojis: emojis, emojiCategories, assets: assets.map(withoutPetObservation), galleryImages, userProfile, diaries, tasks, anniversaries, roomTodos, roomNotes, groups, savedJournalStickers: journalStickers, socialPosts, courses, games, worldbooks, storyTheaters, storyTheaterPresets, storyTheaterMasks, novels,
-          bankState: mainState ? { ...mainState, id: undefined } : undefined,
-          bankDollhouse: dollhouseRecord?.data || undefined,
-          bankTransactions: bankTx,
-          xhsActivities,
-          xhsOwnedPosts,
-          xhsStockImages,
-          songs,
-          quizSessions: quizzes,
-          guidebookSessions,
-          scheduledMessages,
-          lifeSimState: lifeSimStates[0] || null,
-          handbooks,
-          trackers,
-          trackerEntries,
-          lifeRecords,
-          medPlans,
-          lifeRecordSettings,
-          workoutRoutines,
-          hotNewsSnapshots,
-          vrNovels,
-          vrAnnotations,
-          customCreatorParts,
-          vrMusicRoom: vrMusic && vrMusic.length ? vrMusic[0] : undefined,
-          vrGuestbook: vrGuestbook && vrGuestbook.length ? vrGuestbook[0] : undefined,
-          vrScripts,
-          vrStagedPlays,
-          vrPresets,
-          vrLetters,
-          vrSettings,
-          vrPostOffice: exportPostOfficeLocal(), // 邮局本机配置（身份/后端地址，存 localStorage）
-          vrSignal: exportSignalLocal(),         // 信号坠落处本机记录（句子归属「你·角色」+ 反复用清单，存 localStorage）
-          worlds,
-          worldEpisodes,
-          customApps,
-          customAppData,
-          customAppWrites,
-          worldHomeLocal: exportWorldHomeLocal(), // 家园本机配置：全局 API + 文风收藏（存 localStorage）
-          luckinLocal: exportLuckinLocal(),       // 瑞幸 token + 启用状态（存 localStorage）
-          mcdLocal: exportMcdLocal(),             // 麦当劳 token + 启用状态（存 localStorage）
-          home3DLocal: exportHome3DLocal(),
-          mcpLocal: exportMcpLocal(),             // 通用 MCP 服务器配置（存 localStorage）
-          amsg2GlobalConfig: await exportAmsg2GlobalConfig(options), // 主动消息 2.0 全局配置（存独立的 ActiveMsg 库；后端连接默认不带走）
-          userLocationSettings: exportUserLocationSettings(),
-          chatSubtitleByChar: exportSubtitleSettings(),
-          beautyAuthorLocal: exportBeautyAuthorBackup(),
-          beautyPreferences: exportBeautyPreferences(),
-          desktopSkinLocal: await exportDesktopSkinLocal(), // 桌面皮肤：界面配色 + 看板 banner（看板图令牌解析为 data URL）
-      };
-  },
-
   importFullData: async (
       data: FullBackupData,
       options: {
@@ -5351,6 +5127,8 @@ export const DB = {
            * 这份文件是谁的，静默连上去的话，ta 的 API 凭据和聊天上下文会写进别人那台 D1。
            */
           allowBackendConnection?: boolean;
+          /** 不含密钥的备份：写库前抄下的本机密钥，写每一批之前填进去。 */
+          keptSecrets?: SecretSnapshot;
       } = {}
   ): Promise<void> => {
       const db = await openDB();
@@ -5498,6 +5276,8 @@ export const DB = {
           return rows;
       };
 
+      /** 整表替换中的表里还留着的本机记录，全部写完后删掉备份里没有的。 */
+      const replacedSecrets = new Map<string, PendingSecretRows>();
       const putItems = async (
           storeName: string,
           items: any[] | undefined | null,
@@ -5536,14 +5316,20 @@ export const DB = {
                   continue;
               }
               await beforeWrite(chunk, label, hydrate);
+              const filled = fillStoreRows(storeName, chunk, options.keptSecrets);
               if (mediaOnly && storeName === STORE_MESSAGES) {
                   await restoreMessageMedia(db, chunk);
               } else if (mediaOnly && storeName === STORE_GALLERY) {
                   await restoreGalleryMedia(db, chunk);
-              } else await writeBackupPage(db, storeName, chunk, clearOnCommit, undefined, keep);
+              } else {
+                  if (clearOnCommit) replacedSecrets.set(storeName, new PendingSecretRows(storeName, options.keptSecrets));
+                  const pending = replacedSecrets.get(storeName);
+                  await writeBackupPage(db, storeName, filled, clearOnCommit, undefined, [...keep, ...pending?.keys ?? []]);
+                  pending?.written(filled);
+              }
               clearOnCommit = false;
               if (storeName === STORE_CHARACTERS) {
-                  for (const char of chunk) {
+                  for (const char of filled) {
                       if (replace) await writeCharacterSafetySnapshotNow(SESSION_SPACE_ID, withoutRuntimeRecall(char), Date.now(), true);
                       else scheduleCharacterSafetySnapshot(SESSION_SPACE_ID, withoutRuntimeRecall(char));
                   }
@@ -5794,7 +5580,7 @@ export const DB = {
               const keys = store.getAllKeys();
               keys.onsuccess = () => {
                   for (const key of keys.result) if (typeof key === 'string' && key !== 'friend_feed_v1' && isActivityTextAsset(key)) store.delete(key);
-                  for (const item of records) store.put(withoutPetObservation(item));
+                  for (const item of fillStoreRows(STORE_ASSETS, records, options.keptSecrets)) store.put(withoutPetObservation(item));
               };
           });
           data.activityTextAssets = undefined;
@@ -5935,7 +5721,7 @@ export const DB = {
       }, data.vrLetters?.length || 0);
       section('彼方设置', ['vrSettings'], async () => {
           if (hasStore(STORE_VR_SETTINGS) && Array.isArray(data.vrSettings)) {
-              for (const rec of await hydrated(data.vrSettings, '彼方设置')) {
+              for (const rec of fillStoreRows(STORE_VR_SETTINGS, await hydrated(data.vrSettings, '彼方设置'), options.keptSecrets)) {
                   if (rec?.id === MARKET_RECORD_ID && mediaOnly) continue;
                   await DB.saveVRSettingRecord(rec);
                   if (rec?.id === MARKET_RECORD_ID) options.onMarketRestored?.();
@@ -6006,11 +5792,12 @@ export const DB = {
           importSubtitleSettings(data.chatSubtitleByChar);
           data.chatSubtitleByChar = undefined;
       }, 1);
-      section('美化偏好', ['beautyPreferences'], async () => {
-          importBeautyPreferences(data.beautyPreferences);data.beautyPreferences=undefined;
-      });
+      // 换成另一位作者时会先清掉原来那位的默认署名，所以排在美化偏好前面
       section('美化作者身份', ['beautyAuthorLocal'], async () => {
           importBeautyAuthorBackup(data.beautyAuthorLocal);data.beautyAuthorLocal=undefined;
+      });
+      section('美化偏好', ['beautyPreferences'], async () => {
+          importBeautyPreferences(data.beautyPreferences);data.beautyPreferences=undefined;
       });
       section('桌面皮肤偏好', ['desktopSkinLocal'], async () => {
           await importDesktopSkinLocal(data.desktopSkinLocal); // 界面配色 + 看板 banner（data URL→本机 blob）
@@ -6038,7 +5825,7 @@ export const DB = {
           await withStore(STORE_LIFE_SIM, store => {
               store.clear();
               if (data.lifeSimState) {
-                  store.put({ ...data.lifeSimState, id: 'main' });
+                  store.put(fillStoreRows(STORE_LIFE_SIM, [{ ...data.lifeSimState, id: 'main' }], options.keptSecrets)[0]);
               }
           });
           data.lifeSimState = undefined;
@@ -6305,6 +6092,7 @@ export const DB = {
           if (!options.patchReport) logPatchReport(patchReport);
       }, data.imagePatches?.length || 0);
       await runSections();
+      for (const [storeName, pending] of replacedSecrets) await pending.removeRest(db, storeName);
       // 导入会覆盖相同 ID 的旧记录，不能复用导入前或中途建立的校正缓存。
       invalidateStoryTimelineRepair(db);
       await ensureStoryTimelineRepair(db);

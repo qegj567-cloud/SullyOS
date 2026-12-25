@@ -2929,6 +2929,16 @@ const OUTBOX_MAX_PAGES = 20;
 /** 单次 ack 的条数上限（服务端 200，超了自己分批）。 */
 const OUTBOX_ACK_BATCH_SIZE = 200;
 
+/** 远端任务能不能按角色核对。老 worker 不投影 charId，全部任务都没有归属，这时抛错让调用方停手。 */
+export const assertTasksCarryCharId = (tasks: any[]): void => {
+  // 解不开的任务（带 error，3.2.0-next.2 起）本来就没有 charId，别拿它当「worker 太旧」的证据：
+  // 换了 Master Key 时任务全是这种，按旧判断会叫用户去重新部署，越部署越乱。
+  const readable = tasks.filter((t) => !t?.error);
+  if (readable.length > 0 && readable.every((t) => t?.charId == null)) {
+    throw new Error('Worker 版本过旧：任务列表缺少角色标识，无法按角色核对，请在「设置 → 主动消息 2.0」点击「更新 Worker」。');
+  }
+};
+
 export const ActiveMsgClient = {
   /** 独立测试配置只存在加密任务里；不重建订阅、不覆盖任何角色凭据。 */
   async scheduleReproduction(runId: string, api: { baseUrl: string; apiKey: string; model: string; temperature?: number }, delaySeconds: number): Promise<{ uuid: string; dueAt: number }> {
@@ -3581,12 +3591,7 @@ export const ActiveMsgClient = {
    */
   async listRemoteTasksForChar(charId: string): Promise<RemoteTaskProjection[]> {
     const tasks = await this.listAllTasks();
-    // 解不开的任务（带 error，3.2.0-next.2 起）本来就没有 charId，别拿它当「worker 太旧」的证据：
-    // 换了 Master Key 时任务全是这种，按旧判断会叫用户去重新部署，越部署越乱。
-    const readable = tasks.filter((t) => !t?.error);
-    if (readable.length > 0 && readable.every((t) => t?.charId == null)) {
-      throw new Error('Worker 版本过旧：任务列表缺少角色标识，无法按角色核对，请在「设置 → 主动消息 2.0」点击「更新 Worker」。');
-    }
+    assertTasksCarryCharId(tasks);
     return tasks
       .filter((t) => t?.charId === charId && typeof t?.uuid === 'string')
       .map((t) => ({

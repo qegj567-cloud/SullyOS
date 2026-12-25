@@ -55,7 +55,7 @@ try {
         const m = await import('/utils/vrWorld/fishingMarket.ts');
         await m.mutateFishingMarket(s => ({ ...s, sarFamiliarity: { ...s.sarFamiliarity, souvenirs: window.realKeepsakes } }));
         const backup = await import('/utils/vrWorld/sarBackup.ts');
-        const saved = backup.collectSARLocalBackup(); backup.restoreSARLocalBackup(saved, { replaceMissing: true });
+        const saved = (await import('/test/fixtures/legacySarBackup.ts')).collectSARLocalBackup(); backup.restoreSARLocalBackup(saved, { replaceMissing: true });
     });
     await button('凯恩').click(); await page.setViewportSize({ width: 320, height: 640 });
     await shot('shelf-320'); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);

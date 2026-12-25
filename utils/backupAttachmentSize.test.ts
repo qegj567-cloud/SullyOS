@@ -7,8 +7,6 @@ import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { OSProvider, useOS } from '../context/OSContext';
 import { CollaborationStore } from '../features/collaboration/store';
-import { createBackupArchive } from './backupArchive';
-import { readBlobsIndex, writeBlobsToZip } from './backupBlobs';
 import { readRestoreDamagedAssets } from './backupImportPolicy';
 import { openBackupZip } from './backupZipReader';
 import { ownBlobBytes, readPickedFile } from './blobBytes';
@@ -16,6 +14,7 @@ import { readCollaborationSource } from '../features/collaboration/files';
 import { DB, openSpaceDB } from './db';
 import { exportUserSpaces, importUserSpaces } from './userSpaceBackup';
 import { commitSpaceRows, readSpaceRow } from './userSpaceData';
+import { exportLegacyBackup } from '../test/fixtures/legacyBackupWriter';
 
 const content = '文档内容';
 const bytes = new TextEncoder().encode(content).byteLength;
@@ -95,7 +94,7 @@ it('选入文件时读到 0 字节按读取失败处理；恢复和导出 0 字�
 
     const old = { id: 'empty', blob: new Blob([], { type: 'text/plain' }), createdAt: 1 }, kept = { id: 'kept', blob: new Blob([content]), createdAt: 1 };
     await CollaborationStore.importBackup({ sessions: [], messages: [], assets: [old, kept] }, { replaceAssets: true });
-    for (const pack of [() => os().exportSystem('full'), () => exportUserSpaces('full', 'all')]) {
+    for (const pack of [() => exportLegacyBackup(os(), 'full'), () => os().exportSystem('full')]) {
         const file = new File([await pack()], 'full.zip');
         await CollaborationStore.importBackup({ sessions: [], messages: [], assets: [] }, { replaceAssets: true });
         await os().importSystem(file);
@@ -116,34 +115,21 @@ it('协同附件存库、提取正文和处理图片都用读好的那一份，�
     expect(read).not.toHaveBeenCalled(); // 选来时就知道超过上限的不读
 });
 
-it('单用户备份的附件索引记实际字节数', async () => {
-    vi.spyOn(CollaborationStore, 'exportBackup').mockResolvedValue({ assets: [{ id: 'doc', blob: zeroSized(), createdAt: 1 }] });
-    await edit(await os().exportSystem('media_only'), async zip => {
-        expect((await indexOf(zip)).items).toMatchObject([{ id: 'doc', size: bytes }]);
-    });
-});
-
-it('图片旁路和多用户共享素材的索引同样记实际字节数', async () => {
-    const archive = createBackupArchive();
-    await writeBlobsToZip(archive, ['blobref:img_zero'], async () => zeroSized('image/png'));
-    const zip = await openBackupZip(await archive.generateBlob());
-    expect(await readBlobsIndex(zip)).toEqual([{ id: 'img_zero', type: 'image/png', size: bytes }]);
-    await zip.close();
-
+it('共享素材的索引记实际字节数', async () => {
     const db = await openSpaceDB('default');
     await commitSpaceRows(db, { groups: [{ id: 'g', avatar: 'blobref:img_zero' }] }, true);
-    vi.spyOn(DB, 'getBlobAsset').mockImplementation(async () => zeroSized('image/png'));
+    vi.spyOn(DB, 'getBlobPicture').mockImplementation(async () => ({ blob: zeroSized('image/png') }));
     await edit(await exportUserSpaces('media_only', 'current'), async packed => {
         expect(JSON.parse(await packed.file('user-spaces.json')!.async('string')).blobs).toMatchObject([{ id: 'img_zero', size: bytes }]);
     });
 });
 
 it('索引记成 0 的附件照实际内容恢复；大小真的对不上时只跳过这一份', async () => {
-    const { exportSystem, importSystem } = os();
+    const app = os(), { importSystem } = app;
     const db = await openSpaceDB('default');
     for (const id of ['zero', 'wrong', 'fine']) await CollaborationStore.saveAsset({ id, blob: new Blob([content]), createdAt: 1 });
     await commitSpaceRows(db, { groups: [{ id: 'g', name: '群聊' }] }, true);
-    const file = await edit(await exportSystem('full'), async zip => {
+    const file = await edit(await exportLegacyBackup(app, 'full'), async zip => {
         const { path, items } = await indexOf(zip);
         for (const item of items) if (item.id !== 'fine') item.size = item.id === 'zero' ? 0 : bytes + 1;
         zip.file(path, JSON.stringify(items));
@@ -158,8 +144,8 @@ it('索引记成 0 的附件照实际内容恢复；大小真的对不上时只�
     expect(readRestoreDamagedAssets()).toMatchObject({ total: 1, items: [{ id: 'collaboration:wrong' }] });
 });
 
-it('附件内容在包里损坏（校验不符）时只跳过这一份，单用户与多用户都一样', async () => {
-    const { exportSystem, importSystem } = os();
+it('附件内容在包里损坏（校验不符）时只跳过这一份，新旧格式都一样', async () => {
+    const app = os(), { importSystem } = app;
     const db = await openSpaceDB('default');
     const seed = async () => {
         await CollaborationStore.importBackup({ assets: [] }, { replaceAssets: true });
@@ -184,7 +170,7 @@ it('附件内容在包里损坏（校验不符）时只跳过这一份，单用�
     };
 
     await seed();
-    const single = await damage(await exportSystem('full')), multiple = await damage(await exportUserSpaces('full', 'current'));
+    const single = await damage(await exportLegacyBackup(app, 'full')), multiple = await damage(await exportUserSpaces('full', 'current'));
     await clear();
     await importSystem(single);
     await check(readRestoreDamagedAssets()?.items.map(item => item.id));

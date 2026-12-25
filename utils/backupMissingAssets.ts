@@ -1,4 +1,3 @@
-import type { ZipFileWriter } from './backupFormat';
 import type { NativeBackupFileTarget } from './backupArchiveWriter';
 
 export interface BackupMissingAsset {
@@ -106,6 +105,3 @@ export function missingBackupAssetFiles(items: readonly BackupMissingAsset[]): A
     ];
 }
 
-export function writeMissingBackupAssets(zip: ZipFileWriter, items: readonly BackupMissingAsset[]): void {
-    for (const [name, text] of missingBackupAssetFiles(items)) zip.file(name, text);
-}

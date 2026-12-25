@@ -702,7 +702,7 @@ describe('space backup and asset ownership', () => {
     });
     it('does not disguise a database read failure as an absent asset or report a completed backup', async () => {
         await commitSpaceRows(await openSpaceDB('default'), { characters: [{ id: 'read-error', avatar: 'blobref:cannot_read' }] });
-        const read = vi.spyOn(DB, 'getBlobAsset').mockRejectedValue(new Error('storage unavailable'));
+        const read = vi.spyOn(DB, 'getBlobPicture').mockRejectedValue(new Error('storage unavailable'));
         const report = vi.fn();
         try {
             await expect(exportUserSpaces('full', 'current', undefined, {includeBackendConnection:false,includeApiKeys:false}, report)).rejects.toThrow('storage unavailable');

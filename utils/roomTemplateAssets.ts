@@ -136,15 +136,3 @@ export function normalizeBuiltInRoomTemplateAssetsInPlace(template: any, templat
     }
 }
 
-/** Normalize legacy built-in URLs on a character clone before backup serialization. */
-export function normalizeCharacterRoomAssetsInPlace(character: any): void {
-    const room = character?.roomConfig;
-    if (!room || typeof room !== 'object') return;
-    room.wallImage = toPortableBuiltinRoomAsset(room.wallImage);
-    room.floorImage = toPortableBuiltinRoomAsset(room.floorImage);
-    if (Array.isArray(room.items)) {
-        for (const item of room.items) {
-            if (item && typeof item === 'object') item.image = toPortableBuiltinRoomAsset(item.image);
-        }
-    }
-}

@@ -7,9 +7,10 @@ import {decorationPatches, portableDecoration, snapshotDecoration, exportDecorat
 import {decorationSourceKey} from './beautyUsage';
 import {checkWorkshopCss} from './decorationWorkshop';
 import {saveLibraryDecorationWithList, saveLibraryDecoration, readLibraryDecorations, deleteLibraryDecoration, readDecorationOrigin} from './decorationLibrary';
-import {collectBlobRefs, writeBlobsToZip, readBlobsIndex, restoreBlobsFromZip} from './backupBlobs';
+import { collectBlobRefs, readBlobsIndex, restoreBlobsFromZip } from './backupBlobs';
 import {runBlobGc} from './blobGc';
 import {PRESET_THEMES} from '../components/chat/ChatConstants';
+import { writeBlobsToZip, readLegacyFullData } from '../test/fixtures/legacyBackupWriter';
 
 const image = 'data:image/webp;base64,UklGRgAAAABXRUJQ';
 const css = `.sully-chat-avatar-wrap::after {background: url('${image}');mask:URL( ${image} );color:red}`;
@@ -89,7 +90,7 @@ it('backs up CSS references and protects images still used by a character after 
     await restoreBlobRef(token,dataUrlToBlob(image));
     const local = css.replaceAll(image,token);
     const id = await saveLibraryDecoration({...preset,parts:{css:local}},{kind:'self'});
-    const refs = new Set<string>(); collectBlobRefs(JSON.stringify(await DB.exportFullData()),refs);
+    const refs = new Set<string>(); collectBlobRefs(JSON.stringify(await readLegacyFullData()),refs);
     expect(refs.has(token)).toBe(true);
     const zip = new JSZip(); await writeBlobsToZip(zip,new Set([token]),getBlobForRef);
     await deleteBlobRef(token);

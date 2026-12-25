@@ -26,8 +26,7 @@ import { healAllMemoryPalaceHighWaterMarks } from './memoryPalace/highWaterMark'
 /**
  * 参与镜像的键。收录标准：用户手动配置或长期积累、丢了没法凭空再生、体积是小段
  * JSON/字符串（严禁 data URI 等大体积——那些本来就该走 assets/blob 存储）。
- * 这份名单与「设置 → 导出备份」带走的 localStorage 键保持同一批（见 OSContext
- * exportFullData / importFullData），新增备份键时记得两边同步。
+ * 备份不靠这份名单：所有本地设置默认进备份（utils/userSpaceBackup.ts 的 privateLocalExcluded 登记例外）。
  */
 export const MIRRORED_KEYS: readonly string[] = [
     ...HOME3D_LOCAL_KEYS,
@@ -160,6 +159,23 @@ let mirrorReadFailed = false;
 let pendingDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
 /**
+ * 镜像里有、这个用户的设置里没有的键，也就是被浏览器清掉、等着补回来的设置。启动回填和导出共用这一条规则。
+ * 文档库里有记录的不算缺，删除也是一条记录；可重新获取的缓存不补。
+ */
+export function missingButMirrored(values: unknown, spaceId: string, storage: Pick<Storage, 'getItem'>): Record<string, string> {
+    const missing: Record<string, string> = {};
+    if (!values || typeof values !== 'object') return missing;
+    for (const key of MIRRORED_KEYS) {
+        const value = (values as Record<string, unknown>)[key];
+        if (typeof value !== 'string') continue;
+        if (hasLocalDocument(spaceId, key) || localDocumentsReady() && isDisposableLocalKey(key)) continue;
+        try { if (storage.getItem(key) === null) missing[key] = value; }
+        catch { /* 存储读不了就当它还在，不拿旧值去补 */ }
+    }
+    return missing;
+}
+
+/**
  * 启动回填：镜像里有、localStorage 里没有的键写回 localStorage。
  * 返回被回填的键名（空数组 = localStorage 完好或没有镜像）。
  * 必须在任何读 localStorage 的初始化逻辑（OSContext.loadSettings 等）之前 await。
@@ -173,19 +189,11 @@ export async function healLocalStorageMirror(): Promise<string[]> {
         mirrorReadFailed = true;
         return [];
     }
-    const data = payload?.data;
-    if (!data || typeof data !== 'object') return [];
-
     const restored: string[] = [];
-    for (const key of MIRRORED_KEYS) {
-        const v = data[key];
-        if (typeof v !== 'string') continue;
-        if (hasLocalDocument(SESSION_SPACE_ID, key) || localDocumentsReady() && isDisposableLocalKey(key)) continue;
+    for (const [key, value] of Object.entries(missingButMirrored(payload?.data, SESSION_SPACE_ID, localStorage))) {
         try {
-            if (localStorage.getItem(key) === null) {
-                localStorage.setItem(key, v);
-                restored.push(key);
-            }
+            localStorage.setItem(key, value);
+            restored.push(key);
         } catch {
             // quota 满 / 私有模式写不进：兜底失败就算了，不能让启动流程挂掉
         }
@@ -226,6 +234,28 @@ export async function snapshotLocalStorageMirror(): Promise<void> {
     try {
         await DB.saveAssetRaw(MIRROR_ASSET_ID, { savedAt: Date.now(), data } satisfies MirrorPayload);
     } catch { /* 镜像写失败不影响主流程 */ }
+}
+
+/**
+ * 从一个用户空间的镜像里去掉指定的键。恢复备份时用：恢复清掉、改写过的设置如果还留在旧镜像里，
+ * 下次打开这个用户，启动回填会把恢复前的值当成被浏览器清掉的设置补回来。
+ * 读和写在同一个事务里，不会盖掉页面同时拍的新快照。
+ */
+export function forgetMirroredKeys(db: IDBDatabase, forget: (key: string) => boolean): Promise<void> {
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction('assets', 'readwrite');
+        const store = tx.objectStore('assets');
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error ?? new Error('本机设置镜像没有更新'));
+        const request = store.get(MIRROR_ASSET_ID);
+        request.onsuccess = () => {
+            const values = request.result?.data?.data;
+            if (!values || typeof values !== 'object') return;
+            const stale = Object.keys(values).filter(forget);
+            for (const key of stale) delete values[key];
+            if (stale.length) store.put(request.result);
+        };
+    });
 }
 
 let listenersAttached = false;

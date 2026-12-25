@@ -1,11 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import JSZip from 'jszip';
-import {
-    createV2ArrayFieldWriter, writeV2Backup, assembleV2Backup, shardFileName,
-    openLegacyBackup, readBackupField, detectBackupFileKind, isZipFile, VECTOR_INDEX_FILE,
-    BACKUP_FORMAT_VERSION, type BackupManifest, type ShardLimits,
-} from './backupFormat';
+import { shardFileName, openLegacyBackup, readBackupField, detectBackupFileKind, isZipFile, VECTOR_INDEX_FILE, type BackupManifest } from './backupFormat';
 import { readBlobsIndex, BLOBS_INDEX_FILE } from './backupBlobs';
+import { assembleV2Backup, createV2ArrayFieldWriter, writeV2Backup, BACKUP_FORMAT_VERSION, type ShardLimits } from '../test/fixtures/legacyBackupWriter';
 
 // 这组用例锁住 v2 分片格式的「写 → 读」往返与各档校验。核心契约：
 //   导入端拼出的 data 必须与导出端喂进去的 backupData 逐字段一致（数组照旧、非数组照旧），

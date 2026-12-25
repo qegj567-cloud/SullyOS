@@ -166,7 +166,7 @@ UI 在保存这条评论后直接调用一次 LLM，并显示接话中 / 结果 
 
 同页事件和 BroadcastChannel 通知两个入口及其他窗口刷新，重新聚焦也会重读。读取带请求代次，卸载和迟到结果不覆盖当前页面。
 
-完整备份随原有 `assets` 保存；文字备份单列 `FullBackupData.friendFeed`，导入使用原 `DB.importFullData` 管线并验证格式。没有修改数据库版本。
+完整备份和文字备份都随 `assets` 表保存，文字备份里图片置空；旧的单用户文字备份单列 `FullBackupData.friendFeed`，经 `DB.importFullData` 恢复并验证格式。没有修改数据库版本。
 
 ### 自定义 App 发的动态
 

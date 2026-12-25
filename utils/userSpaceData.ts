@@ -53,23 +53,22 @@ export function commitSpaceRows(db: IDBDatabase, tables: Record<string, any[]>, 
             for (const row of rows) insertOnly.includes(name) ? store.add(row) : store.put(row);
         }
         } catch (error) { tx.abort(); reject(error); }
-    }).then(async () => {
-        const spaceId = spaceIdFromDbName(db.name);
-        if (!spaceId || !Object.prototype.hasOwnProperty.call(tables, 'characters')) return;
-        if (replace) await deleteSpaceSafetySnapshots(spaceId);
-        for (const row of tables.characters || []) {
-            if (row?.id && typeof row.name === 'string') scheduleCharacterSafetySnapshot(spaceId, row);
-        }
-    });
+    }).then(() => Object.prototype.hasOwnProperty.call(tables, 'characters') ? snapshotWrittenCharacters(db, tables.characters || [], replace) : undefined);
+}
+/** 角色表写入后登记安全快照，整表替换时先删掉原来的。 */
+async function snapshotWrittenCharacters(db: IDBDatabase, rows: readonly any[], replace: boolean) {
+    const spaceId = spaceIdFromDbName(db.name);
+    if (!spaceId) return;
+    if (replace) await deleteSpaceSafetySnapshots(spaceId);
+    for (const row of rows) if (row?.id && typeof row.name === 'string') scheduleCharacterSafetySnapshot(spaceId, row);
 }
 /**
  * 替换模式下清空一张表。keepIds 是本机专属、导出时被滤掉的行（如 assets 的 ls_mirror_v1、user_spaces_catalog_v1），
  * 和清空放在同一个事务里补回去：之后逐页写入时中途失败，这些行也还在。
  */
-export async function clearSpaceTable(db: IDBDatabase, table: string, keepIds: readonly string[] = [], firstRows: readonly any[] = []): Promise<void> {
+export async function clearSpaceTable(db: IDBDatabase, table: string, keepIds: readonly IDBValidKey[] = [], firstRows: readonly any[] = []): Promise<void> {
     await writeBackupPage(db, table, [...firstRows], true, undefined, keepIds);
-    const spaceId = spaceIdFromDbName(db.name);
-    if (spaceId && table === 'characters') await deleteSpaceSafetySnapshots(spaceId);
+    if (table === 'characters') await snapshotWrittenCharacters(db, firstRows, true);
 }
 const waitUntilVisible = (doc: Document) => new Promise<void>(resolve => {
     if (doc.visibilityState !== 'hidden') { resolve(); return; }

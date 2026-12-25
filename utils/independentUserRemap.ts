@@ -1,3 +1,4 @@
+import { spliceJsonText } from './backupExport';
 import { createLocalId } from './localId';
 import { collectBlobRefs } from './backupBlobs';
 import { isSharedSpaceKey } from './userSpaces';
@@ -83,8 +84,7 @@ export function createIndependentUserRemap(blobIds: Map<string, string>) {
                 let parsed: any;
                 try { parsed = JSON.parse(value); } catch { /* Not serialized data. */ }
                 if (parsed && typeof parsed === 'object') {
-                    const next = walk(parsed, key);
-                    return JSON.stringify(next) === JSON.stringify(parsed) ? value : JSON.stringify(next);
+                    return spliceJsonText(value, parsed, walk(parsed, key));
                 }
             }
             const refs = new Set<string>(); collectBlobRefs(value, refs);

@@ -91,15 +91,6 @@ export const isMcdConfigured = (): boolean => {
     return isMcdEnabled() && getMcdToken().length > 0;
 };
 
-// ── 备份用：把麦当劳的 token + 启用状态随「设置 → 导出/导入备份」一起带走（存 localStorage） ──
-export function exportMcdLocal(): Record<string, string> | undefined {
-    try {
-        const out: Record<string, string> = {};
-        const tk = localStorage.getItem(MCP_TOKEN_KEY); if (tk) out[MCP_TOKEN_KEY] = tk;
-        const en = localStorage.getItem(MCP_ENABLED_KEY); if (en) out[MCP_ENABLED_KEY] = en;
-        return Object.keys(out).length ? out : undefined;
-    } catch { return undefined; }
-}
 export function importMcdLocal(data: Record<string, string> | null | undefined): void {
     if (!data || typeof data !== 'object') return;
     try {

@@ -14,7 +14,7 @@ import { landFriendFeedEmotionAction, prepareFriendFeedEmotionTask } from './fri
 import { prepareFriendFeedMainTask } from './friendFeedMain';
 import { availableLauncherWidgets, finalizeLayoutForSave, layoutBaseForSave, resolveLauncherLayout } from './launcherLayout';
 import { launcherWidgetKinds } from './launcherWidgetKinds';
-import { collectSingleDocuments, restoreLocalDocuments } from './localDocumentBackup';
+import { collectLocalDocuments, restoreLocalDocuments } from './localDocumentBackup';
 import { getSARModuleRuntimePlan } from './vrWorld/sarModuleRuntime';
 
 const { track } = vi.hoisted(() => ({ track: vi.fn() }));
@@ -50,10 +50,11 @@ describe('停用名单', () => {
         expect(readDisabledApps().size).toBe(DISABLEABLE_APP_IDS.size);
     });
 
-    it('随单人备份导出，恢复后仍是停用；媒体包不带', () => {
+    it('恢复旧备份后仍是停用；媒体包不带', () => {
         writeDisabledApps([AppID.VRWorld]);
-        const data = collectSingleDocuments('text_only', [DISABLED_APPS_KEY]);
-        expect(collectSingleDocuments('media_only', [DISABLED_APPS_KEY])).toBeUndefined();
+        const local = { [DISABLED_APPS_KEY]: localStorage.getItem(DISABLED_APPS_KEY)! };
+        const data = collectLocalDocuments('text_only', local);
+        expect(collectLocalDocuments('media_only', local)).toBeUndefined();
         localStorage.clear();
         restoreLocalDocuments(data, {}, false);
         expect(isAppDisabled(AppID.VRWorld)).toBe(true);

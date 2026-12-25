@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from 'vitest';
-import { ActiveMsgStore, exportAmsg2GlobalConfig, importAmsg2GlobalConfig } from './activeMsgStore';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
+import { ActiveMsgStore, exportAmsg2GlobalConfig, foreignWorkerAddress, importAmsg2GlobalConfig } from './activeMsgStore';
 import type { Amsg2ExpiredNoticeRecord } from '../types';
 
 // fake-indexeddb 已通过 test-setup.ts 自动注入. 跨测试 deleteDatabase 会被单例连接
@@ -41,7 +41,7 @@ it('同时保存全局配置里的不同字段，谁也不盖掉谁', async () =
     expect(await ActiveMsgStore.getGlobalConfig()).toMatchObject({ workerBundleVersion: '2026-12-20', workerFeatures, instantChatSupported: true });
     // 特性位里记着 Worker 地址：不带后端连接的备份不能把它捎出去。
     await ActiveMsgStore.saveGlobalConfig({ workerUrl: 'https://worker.test' });
-    expect(await exportAmsg2GlobalConfig()).not.toHaveProperty('workerFeatures');
+    expect(await exportAmsg2GlobalConfig() ?? {}).not.toHaveProperty('workerFeatures');
   } finally { await ActiveMsgStore.saveGlobalConfig(previous); }
 });
 
@@ -122,3 +122,79 @@ it('一笔全局配置写入在提交阶段被中止：这一笔报错，后面�
     expect((await ActiveMsgStore.getGlobalConfig()).enabled).toBe(false);
   } finally { await ActiveMsgStore.saveGlobalConfig(previous); }
 }, 5_000);
+
+describe('恢复全局配置：开关按快照，本机与 Worker 的事实不动', () => {
+  const local = { workerUrl: 'https://mine.test', userId: 'mine', masterKey: 'mine', serverToken: 'mine', enabled: true, initializedAt: 1,
+    llmCredentialsSupported: true, sidechannelShellsSweptCharIds: ['c'], instantChatSupported: true, workerBundleVersion: 'v1' };
+  const switches = { instantChatEnabled: true, cloudGen: { dream: { enabled: false } } as any };
+  let previous: Awaited<ReturnType<typeof ActiveMsgStore.getGlobalConfig>>;
+  beforeEach(async () => {
+    previous = await ActiveMsgStore.getGlobalConfig();
+    await ActiveMsgStore.saveGlobalConfig({ ...Object.fromEntries(Object.keys(previous).map(key => [key, undefined])), ...local, ...switches });
+  });
+  afterEach(async () => { await ActiveMsgStore.saveGlobalConfig({ ...Object.fromEntries([...Object.keys(local), ...Object.keys(switches)].map(key => [key, undefined])), ...previous }); });
+  const now = async () => { const { updatedAt: _at, ...config } = await ActiveMsgStore.getGlobalConfig(); return config; };
+
+  it('备份里没有的开关回到默认；整个配置都没有时也一样，连接不受影响', async () => {
+    await importAmsg2GlobalConfig({ instantChatEnabled: false, llmCredentialsSupported: false, initializedAt: 9 } as any, { replaceSettings: true });
+    expect(await now()).toEqual({ ...local, instantChatEnabled: false, cloudGen: undefined });
+    await importAmsg2GlobalConfig(undefined, { replaceSettings: true });
+    expect(await now()).toEqual({ ...local, instantChatEnabled: undefined, cloudGen: undefined });
+  });
+
+  it('没写明全量的旧备份只覆盖带着的，没有配置时什么都不改', async () => {
+    await importAmsg2GlobalConfig(undefined);
+    expect(await now()).toEqual({ ...local, ...switches });
+    await importAmsg2GlobalConfig({ instantChatEnabled: false } as any);
+    expect(await now()).toEqual({ ...local, ...switches, instantChatEnabled: false });
+  });
+
+  it('换到另一台 Worker：备份没带的密钥清空，本机原来的不留；读过的中转提醒以本机为准', async () => {
+    await ActiveMsgStore.saveGlobalConfig({ relayToken: 'mine', useRelay: true, pushMode: 'third-party', thirdPartyPush: { provider: 'bark', token: 'mine' }, relayConsentVersion: 1 });
+    await importAmsg2GlobalConfig({ workerUrl: 'https://theirs.test' } as any, { allowBackendConnection: true });
+    const after = await ActiveMsgStore.getGlobalConfig();
+    expect(JSON.stringify(after)).not.toContain('mine');
+    expect(after).toMatchObject({ workerUrl: 'https://theirs.test', enabled: true, relayConsentVersion: 1, ...switches });
+    expect([after.useRelay, after.pushMode, after.initializedAt, after.sidechannelShellsSweptCharIds]).toEqual([undefined, undefined, undefined, undefined]);
+    await ActiveMsgStore.saveGlobalConfig({ relayConsentVersion: undefined });
+  });
+
+  it('同一台 Worker：推送目标和密钥整组留本机的，连接开关按快照，备份没带的回到默认', async () => {
+    const push = { pushMode: 'third-party', thirdPartyPush: { provider: 'bark', token: 'mine' } } as const;
+    const backup = { workerUrl: 'https://mine.test/', userId: 'theirs', masterKey: 'theirs', serverToken: 'theirs', relayToken: 'theirs', pushMode: 'third-party', thirdPartyPush: { provider: 'meow', token: 'theirs' } } as any;
+    // 本机没设过第三方推送，也不能换成备份里那一位的
+    await importAmsg2GlobalConfig(backup, { allowBackendConnection: true, replaceSettings: true });
+    expect(JSON.stringify(await now())).not.toContain('theirs');
+    expect(await now()).toEqual({ ...local, instantChatEnabled: undefined, cloudGen: undefined, workerUrl: 'https://mine.test/', useRelay: undefined });
+    await ActiveMsgStore.saveGlobalConfig({ ...push, useRelay: true, enabled: false });
+    await importAmsg2GlobalConfig({ ...backup, pushMode: undefined, thirdPartyPush: undefined }); // 旧备份没写明全量，没带的不动
+    expect(await now()).toMatchObject({ ...push, useRelay: true, enabled: true });
+    await importAmsg2GlobalConfig(backup, { replaceSettings: true });
+    expect(await now()).toMatchObject({ ...push, useRelay: undefined });
+  });
+
+  it('不同意连接时本机的连接原样不动；只填了地址、没连接成功过的同样要先问', async () => {
+    await importAmsg2GlobalConfig({ workerUrl: 'https://theirs.test', serverToken: 'theirs' } as any, { allowBackendConnection: false });
+    expect(await now()).toEqual({ ...local, ...switches });
+    const backup = { workerUrl: 'https://mine.test', userId: 'theirs' } as any;
+    // 手动部署的可以没有主密钥，照样算连着
+    await ActiveMsgStore.saveGlobalConfig({ masterKey: undefined });
+    expect(await foreignWorkerAddress(backup)).toBeUndefined();
+    await importAmsg2GlobalConfig(backup, { allowBackendConnection: true });
+    expect((await now()).userId).toBe('mine');
+    await ActiveMsgStore.saveGlobalConfig({ initializedAt: undefined });
+    expect(await foreignWorkerAddress(backup)).toBe('https://mine.test');
+    await importAmsg2GlobalConfig(backup);
+    expect((await now()).userId).toBe('mine');
+    await importAmsg2GlobalConfig(backup, { allowBackendConnection: true });
+    expect(await now()).toMatchObject({ userId: 'theirs', serverToken: undefined });
+  });
+
+  it('没连 Worker 时改过的开关也进备份，不带连接和事实', async () => {
+    expect(await exportAmsg2GlobalConfig()).toEqual(switches);
+    await ActiveMsgStore.saveGlobalConfig({ workerUrl: '' });
+    expect(await exportAmsg2GlobalConfig({ includeBackendConnection: true })).toEqual(switches);
+    await ActiveMsgStore.saveGlobalConfig({ instantChatEnabled: undefined, cloudGen: undefined });
+    expect(await exportAmsg2GlobalConfig()).toBeUndefined();
+  });
+});

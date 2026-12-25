@@ -51,7 +51,7 @@ function calling（例如携带 `tools` 就报 401），关闭它后首轮会直
 | tools 注入 + 客户端工具循环（与瑞幸共用骨架） | `hooks/useChatAI.ts` |
 | 群聊 tools 注入 + 客户端工具循环 | `utils/groupChat/mcp.ts`、`apps/GroupChat.tsx` |
 | 协同工作 tools 注入、结果回传与停止 | `features/collaboration/engine.ts`、`features/collaboration/mcp.ts` |
-| 备份导出/导入 | `utils/db.ts`（`mcpLocal` 段）+ `types.ts` `FullBackupData.mcpLocal` |
+| 备份导出/导入 | 随本地设置进出（`utils/userSpaceBackup.ts`）；旧的单用户备份在 `utils/db.ts` 的 `mcpLocal` 段恢复 |
 | 本地 CORS 代理（支持 `?target=` 通用模式） | `scripts/mcp-proxy.mjs` |
 | 用户自部署 Worker 代理 | `worker/mcp-proxy/` |
 

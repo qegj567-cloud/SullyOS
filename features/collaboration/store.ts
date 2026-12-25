@@ -342,24 +342,6 @@ export const CollaborationStore = {
     return row?.blob || null;
   },
 
-  /** Export the sidecar database for Settings → Export. */
-  exportBackup: async (includeAssets: boolean, includeText = true): Promise<CollaborationBackupSnapshot> => {
-    const [sessions, messages, categories, settings, assets] = await Promise.all([
-      includeText ? getAll<CollaborationSession>(STORE_SESSIONS) : Promise.resolve([]),
-      includeText ? getAll<CollaborationMessage>(STORE_MESSAGES) : Promise.resolve([]),
-      includeText ? getAll<CollaborationCategory>(STORE_CATEGORIES) : Promise.resolve([]),
-      includeText ? CollaborationStore.loadSettings() : Promise.resolve(undefined),
-      includeAssets ? getAll<CollaborationAssetRecord>(STORE_ASSETS) : Promise.resolve([]),
-    ]);
-    return {
-      sessions: includeText ? sessions : undefined,
-      messages: includeText ? messages : undefined,
-      categories: includeText ? categories : undefined,
-      settings: includeText ? settings : undefined,
-      assets: includeAssets ? assets : undefined,
-    };
-  },
-
   /** Restore only the sections present in a backup; media-only restores upsert files. */
   importBackup: async (
     snapshot: CollaborationBackupSnapshot,

@@ -1,8 +1,9 @@
 import { beforeEach, expect, it } from 'vitest';
 import { SAR_FACILITY_IDS, SAR_FACILITY_GUIDES, sarFacilityGuideKey } from './vrWorld/sarFacilityGuides';
-import { collectSARLocalBackup, restoreSARLocalBackup } from './vrWorld/sarBackup';
+import { restoreSARLocalBackup } from './vrWorld/sarBackup';
 import { sarGreetingExpression } from './vrWorld/sarGreetingExpression';
 import { SAR_EXPRESSIONS, type SARExpression } from './vrWorld/sarArt';
+import { collectSARLocalBackup } from '../test/fixtures/legacySarBackup';
 beforeEach(() => localStorage.clear());
 it('七处引导的完成状态跟随 SAR 备份，旧备份不会残留另一台设备的完成标记', () => {
     for (const id of SAR_FACILITY_IDS) localStorage.setItem(sarFacilityGuideKey(id), 'done');

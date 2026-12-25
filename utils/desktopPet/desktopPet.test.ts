@@ -7,7 +7,8 @@ import {
 import {filterPetRoster,sliceVirtualRoster} from './rosterFilter';
 import {localReaction,cleanCorpus,recentExperiences} from './localReactions';
 import {blocked,cleanSummary,effectivePetApi,parseLines} from './commentary';
-import {exportActivityTextAsset,isActivityTextAsset} from '../activityBackup';
+import { isActivityTextAsset } from '../activityBackup';
+import { exportActivityTextAsset } from '../../test/fixtures/legacyBackupWriter';
 
 const char:CharacterProfile={id:'a',name:'阿梨',avatar:'',description:'',systemPrompt:'',memories:[]};
 

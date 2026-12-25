@@ -5,9 +5,10 @@ import { DB } from '../db';
 import { safeFetchJson } from '../safeApi';
 import { buildChatRequestPayload } from '../chatRequestPayload';
 import { createFishingMarketState, ensureActorAccounts, createRequest, readFishingMarketState, saveFishingMarketState } from './fishingMarket';
-import { collectSARLocalBackup, restoreSARLocalBackup } from './sarBackup';
+import { restoreSARLocalBackup } from './sarBackup';
 import { flushFishingDeliveries } from './fishingDelivery';
-import {ensureDinosaurGarden,setGardenVisits,editDino,gardenResidents,findGardenSpace} from './dinosaurGarden';
+import { ensureDinosaurGarden, setGardenVisits, gardenResidents, findGardenSpace } from './dinosaurGarden';
+import { collectSARLocalBackup } from '../../test/fixtures/legacySarBackup';
 const mocks=vi.hoisted(()=>({messages:[] as any[],board:{id:'board',messages:[] as any[],updatedAt:0}}));
 vi.mock('../db',()=>({DB:{
     getCharacter:vi.fn(async(id:string)=>({id})),

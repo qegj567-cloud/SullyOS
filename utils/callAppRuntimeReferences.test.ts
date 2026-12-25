@@ -214,19 +214,6 @@ describe('CallApp runtime references', () => {
     expect(source).toContain("userCameraStreamRef.current?.getTracks().forEach(track => track.stop())");
   });
 
-  it('backs retained call snapshots up as media while text-only exports keep [图片]', () => {
-    const exportSource = readFileSync(path.resolve(__dirname, '../context/OSContext.tsx'), 'utf8');
-
-    // v3 起快照令牌不再逐 store 解析：onSerialized 从落包文本统一收集、二进制走 blobs/* 旁路。
-    // 这里锚收集管线本体——它一旦被移走，cameraSnapshotRef 的二进制就不再随备份。
-    expect(exportSource).toContain('onSerialized: collectSerialized');
-    expect(exportSource).toContain('collectBlobRefs(s, referencedBlobTokens)');
-    expect(exportSource).toContain('await writeBlobsToZip(');
-    expect(exportSource).toContain("metadata.cameraSnapshotExpired = true");
-    expect(exportSource).toMatch(/\|\|\s*(?:!!)?\w+\.metadata\?\.cameraSnapshotRef\b/);
-    expect(exportSource).toContain("companionAvatar: c.companionAvatar");
-  });
-
   it('guides dynamic/static avatar selection, wardrobe and camera privacy before the first video call', () => {
     const source = readFileSync(path.resolve(__dirname, '../apps/CallApp.tsx'), 'utf8');
     const guideSource = readFileSync(path.resolve(__dirname, '../components/call/CallSetupGuide.tsx'), 'utf8');

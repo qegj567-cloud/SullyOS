@@ -79,10 +79,9 @@ describe('collaboration file library and backup', () => {
     await CollaborationStore.saveAsset({ id: assetId, blob: new Blob(['test'], { type: 'application/pdf' }), createdAt: stamp });
     await CollaborationStore.saveSettings({ ...DEFAULT_COLLABORATION_SETTINGS, updatedAt: stamp });
 
-    const snapshot = await CollaborationStore.exportBackup(true, true);
-    expect(snapshot.sessions?.some(row => row.id === session.id)).toBe(true);
-    expect(snapshot.messages?.some(row => row.id === message.id)).toBe(true);
-    expect(snapshot.assets?.some(row => row.id === assetId)).toBe(true);
+    // 旧备份的协同一节恢复时的样子
+    const snapshot = { sessions: [session], messages: [message], categories: [], settings: await CollaborationStore.loadSettings(),
+      assets: [{ id: assetId, blob: new Blob(['test'], { type: 'application/pdf' }), createdAt: stamp }] };
 
     await CollaborationStore.deleteLibraryFile(assetId);
     expect(await CollaborationStore.getAsset(assetId)).toBeNull();

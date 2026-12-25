@@ -138,7 +138,7 @@ import { trackEvent } from '../utils/analytics';
 import { fetchBlobForShare, shareOrDownloadBlob } from '../utils/shareExport';
 import { getPendingReplyText } from '../utils/pendingReply';
 import { setOngoingCall } from '../utils/callLiveActivity';
-import { findExpiredCallSnapshots, loadCallMessages } from '../utils/callSnapshotRetention';
+import { findExpiredCallSnapshots, isCallSnapshotGone, loadCallMessages } from '../utils/callSnapshotRetention';
 import {
   companionAvatarSource,
   companionExpressionKey,
@@ -1485,7 +1485,7 @@ const CallApp: React.FC = () => {
           cameraSnapshotRef: typeof m.metadata?.cameraSnapshotRef === 'string' && m.metadata.cameraSnapshotRef
             ? m.metadata.cameraSnapshotRef
             : undefined,
-          cameraSnapshotExpired: m.metadata?.cameraSnapshotExpired === true,
+          cameraSnapshotExpired: isCallSnapshotGone(m.metadata),
           time: formatTimeByTs(m.timestamp),
           timestamp: m.timestamp,
         })),

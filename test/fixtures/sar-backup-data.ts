@@ -1,8 +1,8 @@
 import { DB } from '../../utils/db';
 import { putImageBlob, dataUrlToBlob, getBlobForRef } from '../../utils/blobRef';
-import { collectSARBackup } from '../../utils/vrWorld/sarBackup';
+import { collectSARLocalBackup } from './legacySarBackup';
 import { createFishingMarketState, ensureActorAccounts } from '../../utils/vrWorld/fishingMarket';
-import { updateMarketRaw } from '../../utils/vrWorld/marketStore';
+import { readMarketForBackup, updateMarketRaw } from '../../utils/vrWorld/marketStore';
 import { ensureDinosaurGarden, editDino, gardenResidents } from '../../utils/vrWorld/dinosaurGarden';
 import { freshFamiliarity } from '../../utils/vrWorld/sarFamiliarity/storageTypes';
 import { ensureSARCommerce, drawSARModuleWithPayment } from '../../utils/vrWorld/sarCommerce';
@@ -46,7 +46,8 @@ export async function seedSARBackup(os: any) {
     saveChatInputPreferences({sendButtonGenerates:true,enterToSend:false,autoReply:true,emojiSuggestions:true,voiceInMenuOnly:true});
 }
 export async function readSARBackup() {
-    const sar = await collectSARBackup();
+    const market = await readMarketForBackup();
+    const sar = collectSARLocalBackup({ getItem: key => key === 'vr_fishing_market_v1' ? market : localStorage.getItem(key), setItem: () => undefined, removeItem: () => undefined });
     const draft = (sar.fishingMarket as any)?.sarFamiliarity?.souvenirs[0]?.draft;
     const imageBytes = async (value: string) => {
         const blob = value?.startsWith('blobref:') ? await getBlobForRef(value) : value?.startsWith('data:') ? dataUrlToBlob(value) : null;

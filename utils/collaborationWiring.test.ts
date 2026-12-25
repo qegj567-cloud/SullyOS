@@ -115,10 +115,9 @@ describe('collaboration sidecar wiring', () => {
     expect(store).toContain('transaction.objectStore(STORE_ASSETS).delete(assetId)');
   });
 
-  it('includes collaboration text, settings and binary files in system backup and restore', () => {
+  it('restores collaboration text, settings and binary files from older system backups', () => {
     const os = read('context/OSContext.tsx');
     const types = read('types.ts');
-    expect(os).toContain('CollaborationStore.exportBackup(');
     expect(os).toContain('collaboration/assets/');
     expect(os).toContain('CollaborationStore.importBackup({');
     expect(types).toContain('collaborationSessions?: any[]');

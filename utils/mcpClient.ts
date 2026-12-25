@@ -202,19 +202,6 @@ export const collectMcpFireServers = (): McpFireServer[] => {
         .filter((s) => s.tools.length > 0);
 };
 
-// ── 备份用：随「设置 → 导出/导入备份」一起带走（存 localStorage） ──
-export function exportMcpLocal(): Record<string, string> | undefined {
-    try {
-        const out: Record<string, string> = {};
-        const servers = localStorage.getItem(MCP_SERVERS_KEY);
-        const useNativeTools = localStorage.getItem(MCP_USE_NATIVE_TOOLS_KEY);
-        const allowCloudDestructive = localStorage.getItem(MCP_ALLOW_CLOUD_DESTRUCTIVE_KEY);
-        if (servers) out[MCP_SERVERS_KEY] = servers;
-        if (useNativeTools) out[MCP_USE_NATIVE_TOOLS_KEY] = useNativeTools;
-        if (allowCloudDestructive) out[MCP_ALLOW_CLOUD_DESTRUCTIVE_KEY] = allowCloudDestructive;
-        return Object.keys(out).length ? out : undefined;
-    } catch { return undefined; }
-}
 export function importMcpLocal(data: Record<string, string> | null | undefined): void {
     if (!data || typeof data !== 'object') return;
     try {

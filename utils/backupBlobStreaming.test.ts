@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
-import { writeBlobsToZip, readBlobsIndex, restoreBlobsFromZip } from './backupBlobs';
-import { createBackupArchive } from './backupArchive';
+import { readBlobsIndex, restoreBlobsFromZip } from './backupBlobs';
 import JSZip from 'jszip';
 import { BackupCorruptError, createDamagedPictureGuard } from './backupFormat';
+import { createLegacyArchive, writeBlobsToZip } from '../test/fixtures/legacyBackupWriter';
 
 it('图片索引与 ZIP 目录声明的长度不同，读取索引时就拒绝恢复', async () => {
     const zip = { file: (name: string) => name === 'blobs/index.json'
@@ -37,11 +37,9 @@ it('遇到一张坏图后原 ZIP 又失效时中止', async () => {
     await expect(guard(damaged)).rejects.toThrow();
 });
 
-it('图片直接排队 Blob，压缩时才逐个读取；旧还原器能读回所有原字节', async () => {
-    const zip = createBackupArchive();
+it('旧包里的图片二进制还原后与原字节相同', async () => {
+    const zip = createLegacyArchive();
     const original = new Blob([new Uint8Array([137, 80, 78, 71, 0, 255])], { type: 'image/png' });
-    // Calling arrayBuffer on a whole source image would eagerly retain all image bytes.
-    original.arrayBuffer = async () => { throw new Error('whole source Blob was materialized'); };
     const token = 'blobref:test_backup_stream';
     await writeBlobsToZip(zip, [token], async () => original);
     const output = await zip.generateBlob();

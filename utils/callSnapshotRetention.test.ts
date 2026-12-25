@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Message } from '../types';
-import { CALL_SNAPSHOT_RETAINED_ROUNDS, findExpiredCallSnapshots } from './callSnapshotRetention';
+import { CALL_SNAPSHOT_RETAINED_ROUNDS, findExpiredCallSnapshots, isCallSnapshotGone } from './callSnapshotRetention';
 
 const snapshotMessage = (id: number, sessionId = 'call-a'): Message => ({
   id,
@@ -53,4 +53,12 @@ describe('call snapshot retention', () => {
         { messageId: 1, ref: 'blobref:snapshot-1' },
       ]);
   });
+});
+
+it('快照被清掉，或只恢复了文字备份时，记录里显示图片已不在；没拍过和图还在的不显示', () => {
+  expect(isCallSnapshotGone({ cameraSnapshotExpired: true })).toBe(true);
+  expect(isCallSnapshotGone({ cameraSnapshotRef: '' })).toBe(true);
+  expect(isCallSnapshotGone({ cameraSnapshotRef: 'blobref:img_1' })).toBe(false);
+  expect(isCallSnapshotGone({ source: 'call' })).toBe(false);
+  expect(isCallSnapshotGone(undefined)).toBe(false);
 });

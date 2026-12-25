@@ -2,6 +2,7 @@ import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { Share, type ShareOptions } from '@capacitor/share';
 import type { RestoredListenerEvent } from '@capacitor/app';
+import { retainBrowserDownload } from './backupArchive';
 import { ANDROID_BACKUP_SHARE_KEY, getBackupReminderState, markBackupDone } from './backupReminder';
 import type { ShareCardOptions } from './pngShare';
 import { stripImageMetadataInText } from './imageMetadata';
@@ -161,6 +162,7 @@ export async function shareOrDownloadBlob(options: ShareOrDownloadBlobOptions): 
         }
     }
 
+    if (!nativePlatform) retainBrowserDownload(blob);
     try {
         const file = new File([blob], fileName, { type: blob.type || 'application/octet-stream' });
         const canShareFile = typeof navigator !== 'undefined'

@@ -3,7 +3,7 @@
 // App 把内存撑爆会连整个页面一起崩，当场没法提示；所以启动前记一笔、正常退出时清掉，
 // 下次启动应用时这笔还在，就说明上次是连页面一起崩的。
 // 它记的是这台设备上次有没有正常退出：sullyos_notice_ 前缀让各用户空间共用、不随迁入独立用户带走，
-// 多用户备份由 userSpaceBackup.ts 的 privateLocalExcluded 排除，单用户备份本来就只带白名单。
+// 由 userSpaceBackup.ts 的 privateLocalExcluded 排除，不进备份。
 
 import { packageHas } from '../iosPackage';
 

@@ -219,7 +219,7 @@ async function monitor(page) {
             if (gap >= 1000) stalls++;
             const { status, message } = window.backupBench.os.sysOperation;
             if (gap >= 800) void window.profileBackupPause?.(Math.round(gap), message.slice(0, 140));
-            const phase = Object.entries({ '记忆向量': 'memory_vectors', '记忆节点': 'memory_nodes', '记忆连接': 'memory_links' }).find(([label]) => message.startsWith('正在打包' + label))?.[1] ?? status;
+            const phase = ['memory_vectors', 'memory_nodes', 'memory_links'].find(table => message.includes(table)) ?? status;
             if (gap >= 250 && slow.length < 100) slow.push({ at: Math.round(last - started), gap: Math.round(gap), message: message.slice(0, 140) });
             phases[phase] = (phases[phase] ?? 0) + gap;
             last = now;

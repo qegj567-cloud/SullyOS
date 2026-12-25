@@ -1,11 +1,12 @@
 import { beforeEach, expect, it } from 'vitest';
 import JSZip from 'jszip';
 import { DB } from './db';
-import { assembleV2Backup, writeV2Backup } from './backupFormat';
 import { healLocalStorageMirror, MIRRORED_KEYS, snapshotLocalStorageMirror } from './lsMirror';
 import { saveUserLocationConfig } from './userLocation';
 import { loadUserLocationConfig, USER_LOCATION_STORAGE_KEY } from './userLocationPrivacy';
 import { exportUserLocationSettings } from './userLocationBackup';
+import { readLegacyFullData } from '../test/fixtures/legacyBackupWriter';
+import { assembleV2Backup, writeV2Backup } from '../test/fixtures/legacyBackupWriter';
 
 beforeEach(async () => {
     localStorage.clear();
@@ -23,7 +24,7 @@ it('real ZIP backup restores saved settings on a fresh device without copying li
     expect(MIRRORED_KEYS).not.toContain(USER_LOCATION_STORAGE_KEY);
     expect((await DB.getAssetRaw('ls_mirror_v1')).data).not.toHaveProperty(USER_LOCATION_STORAGE_KEY);
 
-    const exported = await DB.exportFullData();
+    const exported = await readLegacyFullData();
     const zip = new JSZip(), serialized: string[] = [];
     const manifest = await writeV2Backup(zip as any, exported as any, { mode: 'full', onSerialized: text => { serialized.push(text); } });
     const payload = serialized.join('\n');
@@ -71,5 +72,5 @@ it('rejects broken protection before writing restored characters', async () => {
 it('stops export when saved settings cannot be read instead of silently dropping them', async () => {
     localStorage.setItem(USER_LOCATION_STORAGE_KEY, '{broken');
     expect(() => exportUserLocationSettings()).toThrow('真实定位设置无法读取');
-    await expect(DB.exportFullData()).rejects.toThrow('真实定位设置无法读取');
+    await expect(readLegacyFullData()).rejects.toThrow('真实定位设置无法读取');
 });

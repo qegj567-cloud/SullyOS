@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import Settings from '../apps/Settings';
 import type { BackupRestorePlan } from './backupRestorePlan';
+import { forgetBeautyAuthor, rememberBeautyAuthor } from './beautyAuthorBackup';
 import { createOSStatusStore, OSStatusContext } from '../context/osStatus';
 import { handleLocalBack } from './localBackHandlers';
 
@@ -108,6 +109,25 @@ it('lists exactly which users a backup touches before restoring it', async () =>
     expect(covering.text).toContain('各用户共用的设置会替换');
     expect(covering.text).not.toMatch(/当前用户|不含图片/);
 
+    // 恢复后会清掉的角色、可能不是同一位用户，名单长时只列前几个加总数。
+    const many = Array.from({ length: 30 }, (_, index) => `角色${index + 1}`);
+    const cleared = await ask({ kind: 'spaces', mode: 'full', overwrite: [{ name: '甲', removed: many, unrelated: true }], create: [], sharedSettings: true, clearsSettings: true }, '取消');
+    expect(cleared.text).toContain('「甲」恢复后将清除的本机角色：角色1、角色2、角色3、角色4、角色5、角色6、角色7、角色8 等 30 个');
+    expect(cleared.text).not.toContain('角色9');
+    expect(cleared.text).toContain('此备份可能不属于同一位用户');
+    expect(cleared.text).toContain('备份中没有的会清除');
+    expect((await ask({ kind: 'current', mode: 'full', removed: ['小夏'] }, '取消')).text).toContain('恢复后将清除的本机角色：小夏');
+    expect((await ask({ kind: 'media', fill: ['甲'], skip: [], patched: true, missing: ['小夏', '小秋'] }, '取消')).text).toContain('不在本机、图片将跳过的角色：小夏、小秋');
+    expect((await ask({ kind: 'current', mode: 'media_only', patched: true, missing: ['', ''] }, '取消')).text).toContain('不在本机、图片将跳过的角色：2 个');
+
+    // 连着主动消息后端时说明云端会一并清理，也说明会影响共用后端的其他设备。
+    for (const kind of [{ kind: 'spaces', mode: 'full', overwrite: [{ name: '甲' }], create: [], sharedSettings: false }, { kind: 'current', mode: 'full' }] as BackupRestorePlan[]) {
+        const { text } = await ask({ ...kind, clearsCloud: true } as BackupRestorePlan, '取消');
+        expect(text).toContain('其主动消息的云端任务与数据会一并清除');
+        expect(text).toContain('仅存在于其他设备的角色也会受影响');
+        expect((await ask(kind, '取消')).text).not.toContain('云端任务');
+    }
+
     const creating = await ask({ kind: 'spaces', mode: 'text_only', overwrite: [], create: ['乙', '丙'], sharedSettings: false, leaves: { current: '甲', next: '乙' } }, '取消');
     expect(creating.confirmed).toBe(false);
     expect(creating.text).not.toMatch(/将覆盖的用户|不含图片/);
@@ -127,6 +147,83 @@ it('lists exactly which users a backup touches before restoring it', async () =>
     expect((await ask({ kind: 'current', mode: 'media_only', patched: false }, '确认导入')).text).toContain('替换为备份中的内容');
 });
 
+it('「连接备份中的后端」：两种做法各自生效，取消和返回键停下整个恢复', async () => {
+    let options: any;
+    context.importSystem.mockImplementation(async (_file, given) => { options = given; });
+    await act(async () => root.render(createElement(Settings)));
+    const section = Array.from(host.querySelectorAll('section')).find(node => node.querySelector('h2')?.textContent === '备份与恢复')!;
+    await act(async () => section.querySelector('button')!.click());
+    const normal = host.querySelector('input[aria-label="迁入独立用户备份"]')!.previousElementSibling?.previousElementSibling as HTMLInputElement;
+    Object.defineProperty(normal, 'files', { value: [new File(['zip'], 'users.zip')], configurable: true });
+    await act(async () => normal.dispatchEvent(new Event('change', { bubbles: true })));
+    let replacesWorker = false;
+    const ask = async (answer: () => void) => {
+        let result: Promise<unknown>;
+        await act(async () => { result = options.confirmBackendRestore(['https://worker.test', 'wss://qq.test'], replacesWorker); result.catch(() => undefined); });
+        const text = host.querySelector('[role="dialog"]')!.textContent!;
+        await act(async () => answer());
+        expect(host.querySelector('[role="dialog"]')).toBeNull();
+        return { text, result: result! };
+    };
+    const REPLACED = '本机现有主动消息后端的连接信息与主密钥将被替换';
+    const press = (label: string) => () => { Array.from(host.querySelectorAll('[role="dialog"] button')).find(node => node.textContent === label)!.dispatchEvent(new MouseEvent('click', { bubbles: true })); };
+    const connect = await ask(press('连接后端'));
+    expect(connect.text).toContain('https://worker.test');
+    expect(connect.text).toContain('wss://qq.test');
+    expect(await connect.result).toBe(true);
+    expect(connect.text).not.toContain(REPLACED);
+    replacesWorker = true;
+    expect((await ask(press('连接后端'))).text).toContain(REPLACED);
+    expect(await (await ask(press('仅导入数据'))).result).toBe(false);
+    for (const leave of [press('取消'), () => { handleLocalBack(); }, () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); }]) {
+        await expect((await ask(leave)).result).rejects.toMatchObject({ name: 'BackupImportCancelledError' });
+    }
+});
+
+it('美化作者身份：导出前说明文件里有没有，恢复时两边不同由用户选择', async () => {
+    const mine = 'A-BBBBBBBBBBBBBBBB', theirs = 'A-AAAAAAAAAAAAAAAA';
+    context.exportSystem.mockResolvedValue(new Blob(['zip']));
+    await act(async () => root.render(createElement(Settings)));
+    const section = Array.from(host.querySelectorAll('section')).find(node => node.querySelector('h2')?.textContent === '备份与恢复')!;
+    await act(async () => section.querySelector('button')!.click());
+    const ask = async (label: string) => {
+        await act(async () => Array.from(host.querySelectorAll('button')).find(node => node.textContent?.includes(label))!.click());
+        const text = host.querySelector('[role="dialog"]')!.textContent!;
+        await act(async () => { Array.from(host.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find(node => node.textContent === '取消')!.click(); });
+        return text;
+    };
+    expect(await ask('整合导出 (文字+媒体)')).not.toContain('美化作者身份');
+    rememberBeautyAuthor(mine, 'secret-password-1');
+    expect(await ask('整合导出 (文字+媒体)')).toContain('文件包含美化作者身份（作者码与密码）。');
+    expect(await ask('纯文字备份')).toContain('文件包含美化作者身份');
+    expect(await ask('媒体与美化素材')).not.toContain('美化作者身份');
+    await act(async () => Array.from(host.querySelectorAll<HTMLElement>('[role="switch"]')).find(node => node.getAttribute('aria-label')?.includes('API 密钥') || node.parentElement?.textContent?.includes('导出文件包含 API 密钥'))!.click());
+    expect(await ask('整合导出 (文字+媒体)')).toContain('文件不包含美化作者身份（作者码与密码），请另行保存。');
+    forgetBeautyAuthor();
+
+    let options: any;
+    context.importSystem.mockImplementation(async (_file, given) => { options = given; });
+    const normal = host.querySelector('input[aria-label="迁入独立用户备份"]')!.previousElementSibling?.previousElementSibling as HTMLInputElement;
+    Object.defineProperty(normal, 'files', { value: [new File(['zip'], 'users.zip')], configurable: true });
+    await act(async () => normal.dispatchEvent(new Event('change', { bubbles: true })));
+    const choose = async (backup: string, label: string) => {
+        let result!: Promise<unknown>;
+        await act(async () => { result = options.confirmBeautyAuthorRestore({ local: mine, backup }); result.catch(() => undefined); });
+        const text = host.querySelector('[role="dialog"]')!.textContent!;
+        await act(async () => { Array.from(host.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find(node => node.textContent === label)!.click(); });
+        return { text, result };
+    };
+    const kept = await choose(theirs, '保留本机的');
+    expect(kept.text).toContain(mine);
+    expect(kept.text).toContain(theirs);
+    expect(kept.text).toContain('未另行保存则无法找回');
+    expect(await kept.result).toBe(false);
+    const replaced = await choose(mine, '使用备份中的');
+    expect(replaced.text).toContain('作者码相同，密码不同');
+    expect(await replaced.result).toBe(true);
+    await expect((await choose(theirs, '取消')).result).rejects.toMatchObject({ name: 'BackupImportCancelledError' });
+});
+
 it('离开设置页后，等待确认的恢复按取消处理，不会一直挂着', async () => {
     const asked: Promise<unknown>[] = [];
     let options: any;
@@ -141,8 +238,8 @@ it('离开设置页后，等待确认的恢复按取消处理，不会一直挂�
     await act(async () => root.render(null));
     expect(await asked[0]).toBe(false);
     expect(await options.confirmRestore({ kind: 'current' })).toBe(false);
-    // 「连接后端」答否是只导入数据、继续恢复；离开页面不能当成这个回答。
-    await expect(options.confirmBackendRestore('https://worker.test')).rejects.toMatchObject({ name: 'BackupImportCancelledError' });
+    // 「仅导入数据」会继续恢复；离开页面不能当成这个回答。
+    await expect(options.confirmBackendRestore(['https://worker.test'])).rejects.toMatchObject({ name: 'BackupImportCancelledError' });
 });
 
 it('任务进行中不响应返回，结束后恢复', async () => {
@@ -164,6 +261,6 @@ it('leaves logging a failed restore to importSystem, so one failure is one entry
     const normal = host.querySelector('input[aria-label="迁入独立用户备份"]')!.previousElementSibling?.previousElementSibling as HTMLInputElement;
     Object.defineProperty(normal, 'files', { value: [new File(['zip'], 'users.zip')], configurable: true });
     await act(async () => normal.dispatchEvent(new Event('change', { bubbles: true })));
-    expect(context.showError).toHaveBeenCalledWith('导入失败', expect.stringContaining('媒体备份中的用户不在本机'));
+    expect(context.showError).toHaveBeenCalledWith('导入失败', expect.stringContaining('媒体备份中的用户不在本机'), undefined, expect.stringContaining('媒体备份中的用户不在本机'));
     expect(error).not.toHaveBeenCalled();
 });

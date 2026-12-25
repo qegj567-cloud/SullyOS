@@ -6,7 +6,7 @@ import { finishHalloweenDialogue } from './kanataHalloween';
 import { sarCollectionEntries, sarCollectionProgress } from './sarCollection';
 import { SAR_EXPRESSIONS } from './sarArt';
 import { sarWarehouseItems } from './sarWarehouse';
-import { collectSARLocalBackup } from './sarBackup';
+import { collectSARLocalBackup } from '../../test/fixtures/legacySarBackup';
 
 const at = new Date(2026, 11, 25, 12).getTime();
 const initial = () => createFishingMarketState(42);

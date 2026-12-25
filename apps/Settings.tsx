@@ -9,8 +9,9 @@ import { listUserSpaces } from '../utils/userSpaces';
 import { errorDetails } from '../utils/errorSelfCheck';
 import { BackupMissingAssetsNotice } from '../components/BackupMissingAssetsNotice';
 import type { BackupMissingAsset } from '../utils/backupMissingAssets';
-import { BackupImportCancelledError, isBackupImportCancelled } from '../utils/backupImportPolicy';
-import type { BackupRestorePlan } from '../utils/backupRestorePlan';
+import { backupErrorForLog, BackupImportCancelledError, isBackupImportCancelled, restoreFailureReason } from '../utils/backupImportPolicy';
+import { readRememberedBeautyAuthor, type BeautyAuthorConflict } from '../utils/beautyAuthorBackup';
+import type { BackupRestorePlan, CharacterChange } from '../utils/backupRestorePlan';
 import { readBackupPreferences, updateBackupPreferences } from '../utils/backupPreferences';
 import {CharacterWeatherCities} from '../components/settings/CharacterAwarenessSettings';
 import {cleanCharacterWeatherCities} from '../utils/characterWeather';
@@ -40,7 +41,7 @@ import { extractContent, safeResponseJson } from '../utils/safeApi';
 import { extractModelIds, normalizeModelIds } from '../utils/modelList';
 import { shareOrDownloadBlob } from '../utils/shareExport';
 import { rememberRevertedStyle, systemCssText } from '../utils/systemStyleState';
-import { releaseBackupBlob, retainBrowserBackupDownload } from '../utils/backupArchive';
+import { releaseBackupBlob } from '../utils/backupArchive';
 import { isAnalyticsConfigured, isAnalyticsEnabled, setAnalyticsEnabled, trackEvent } from '../utils/analytics';
 import { isUsageReminderEnabled, setUsageReminderEnabled } from '../utils/usageReminder';
 import { ProviderConsentList } from '../components/os/ProviderConsentCard';
@@ -357,8 +358,6 @@ function PresetNameButton({ onHold, onClick, ...props }: React.ComponentProps<'b
 
 const Settings: React.FC = () => {
   const backupClockStart = useRef(0);
-  const mountedRef = useRef(true);
-  useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
   const floating = React.useContext(FloatingSettingsContext);
   const entry = floating?.entry;
   const section = entry && settingsShortcutSection(entry);
@@ -375,7 +374,7 @@ const Settings: React.FC = () => {
       openApp,
   } = useOS();
   const sysOperation = useOSStatus(s => s.sysOperation);
-  const { requestConfirm, confirmDialog } = useConfirmDialog();
+  const { requestConfirm, requestChoice, confirmDialog } = useConfirmDialog();
   
   const [localKey, setLocalKey] = useState(apiConfig.apiKey);
   const [localUrl, setLocalUrl] = useState(apiConfig.baseUrl);
@@ -1480,7 +1479,7 @@ const Settings: React.FC = () => {
       trackEvent('导出本地备份', { scope: mode, ...(includesSettings ? { API密钥: exportApiKeys ? '带' : '不带' } : {}) });
       try {
           // 二次确认：整包备份（full / text_only）默认包含 API 密钥等设置——这是预期行为，
-          // 但绝不能发给别人。media_only 只有媒体、不含密钥，视为可分享。
+          // 但绝不能发给别人。media_only 不含密钥和聊天文字，仍有名字、相册和聊天图片，如实说明。
           const includesKeys = includesSettings && exportApiKeys;
           const includesBackend = includesSettings && exportBackendConnection;
           const msg = includesKeys && includesBackend
@@ -1491,11 +1490,14 @@ const Settings: React.FC = () => {
               ? '该导出数据包含主动消息 2.0 的后端连接（Worker 地址与主密钥）。获得此文件的人可以连接你的 Worker，请勿发送给任何人'
               : includesSettings
               ? '该导出数据不含 API 密钥，但包含聊天记录等个人数据'
-              : '该导出内容安全，可以用于分享';
+              : '此媒体包不含 API 密钥和聊天文字，但包含用户名、角色名、头像、相册与聊天图片等个人内容';
+          // 作者码和密码丢了无法找回：带走时说明文件里有，不带时提醒另行保存
+          const author = includesSettings && packageHas('beautySubmission') && readRememberedBeautyAuthor()
+              ? includesKeys ? '文件包含美化作者身份（作者码与密码）。' : '文件不包含美化作者身份（作者码与密码），请另行保存。' : '';
           const warn = includesKeys || includesBackend;
           const ok = await requestConfirm({
               title: warn ? '导出前安全提醒' : includesSettings ? '确认导出' : '确认导出媒体包',
-              message: msg,
+              message: author ? <div className="space-y-2"><p>{msg}</p><p>{author}</p></div> : msg,
               confirmText: '继续导出',
               cancelText: '取消',
               variant: warn ? 'warning' : 'info',
@@ -1536,7 +1538,6 @@ const Settings: React.FC = () => {
               // 网页额外保留一条手动下载链接，作为浏览器禁用文件分享/自动下载时的最终救援。
               if (downloadUrlRef.current) URL.revokeObjectURL(downloadUrlRef.current);
               const url = URL.createObjectURL(blob);
-              retainBrowserBackupDownload(blob);
               downloadUrlRef.current = url;
               recordManualBackupRef.current = recordBackupOnce;
               setDownloadUrl(url);
@@ -1562,29 +1563,51 @@ const Settings: React.FC = () => {
       }
   };
 
-  // 本地导入和云端恢复共用。备份里带着 Worker 后端连接时问一句：程序分不清这份文件是自己的
+  // 本地导入和云端恢复共用。备份里带着后端地址时问一句：程序分不清这份文件是自己的
   // 还是别人的（换新设备时用户 id 本来就对不上），只有拿着文件的人知道，所以把话问出去。
-  const confirmBackendRestore = async (workerUrl: string) => {
-      const connect = await askBackendRestore(workerUrl);
-      // 这一问选「仅导入数据」会继续恢复；离开页面得到的「否」不是选择，整个恢复取消。
-      if (!connect && !mountedRef.current) throw new BackupImportCancelledError();
-      return connect;
+  // 「仅导入数据」继续恢复；返回、关闭和离开页面都不是选择，整个恢复取消。
+  const confirmBackendRestore = async (addresses: string[], replacesWorker: boolean) => {
+      const choice = await askBackendRestore(addresses, replacesWorker);
+      if (choice === 'cancel') throw new BackupImportCancelledError();
+      return choice === 'confirm';
   };
-  const askBackendRestore = (workerUrl: string) => requestConfirm({
-      title: '连接备份中的主动消息后端？',
+  const askBackendRestore = (addresses: string[], replacesWorker: boolean) => requestChoice({
+      title: '连接备份中的后端？',
       message: (
           <div className="space-y-2">
-              <p>此备份包含主动消息 2.0 的后端连接：</p>
-              <p className="font-mono text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 break-all text-slate-700">{workerUrl}</p>
+              {/* 地址可能有很多条，放在说明后面，免得把决定怎么选的话挤到滚动区外 */}
               <p>如果此备份由你本人导出，请选择「连接后端」。</p>
-              <p>如果此备份由他人提供，请选择「仅导入数据」。连接后，你的 API 密钥和聊天记录会写入对方的服务器。</p>
-              <p className="text-xs text-slate-500">（不连接不影响其他数据导入，之后可在设置中手动填写。）</p>
+              <p>如果此备份由他人提供，请选择「仅导入数据」。连接后，你的 API 密钥、登录凭据和聊天记录可能发送到对方的服务器。</p>
+              {replacesWorker && <p>连接后，本机现有主动消息后端的连接信息与主密钥将被替换。主密钥未另行保存的，原后端上已加密的数据将无法解密。</p>}
+              <p className="text-xs text-slate-500">选择「仅导入数据」时，以下后端的地址与密钥保留本机现有的设置，其他数据照常导入。</p>
+              <div className="font-mono text-xs bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 break-all text-slate-700 space-y-1">{addresses.map(address => <p key={address}>{address}</p>)}</div>
           </div>
       ),
       confirmText: '连接后端',
-      cancelText: '仅导入数据',
+      alternativeText: '仅导入数据',
       variant: 'warning',
   });
+
+  const confirmBeautyAuthorRestore = async ({ local, backup }: BeautyAuthorConflict) => {
+      const choice = await requestChoice({
+          title: '保留本机的美化作者身份？',
+          message: (
+              <div className="space-y-2">
+                  <p>{backup === local ? '备份与本机的美化作者身份作者码相同，密码不同。' : '备份与本机的美化作者身份不同。'}</p>
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-700 space-y-1">
+                      <p>本机：<span className="font-mono break-all">{local}</span></p>
+                      <p>备份：<span className="font-mono break-all">{backup}</span></p>
+                  </div>
+                  <p>选择「使用备份中的」后，本机现有的作者码与密码将被替换，未另行保存则无法找回。</p>
+              </div>
+          ),
+          confirmText: '保留本机的',
+          alternativeText: '使用备份中的',
+          variant: 'info',
+      });
+      if (choice === 'cancel') throw new BackupImportCancelledError();
+      return choice === 'alternative';
+  };
 
   const confirmCanaryRestore = () => requestConfirm({
       title: '恢复来自 canary 的备份？',
@@ -1619,8 +1642,15 @@ const Settings: React.FC = () => {
    */
   const confirmRestore = (source: string, plan: BackupRestorePlan) => {
       const media = plan.kind === 'media' || plan.kind === 'current' && plan.mode === 'media_only';
-      const line = (label: string, names: string[]) => names.length > 0 && <p className="break-words">{label}：<b>{names.join('、')}</b></p>;
+      // 名单可能很长，只列前几个，其余写总数
+      const list = (names: string[]) => { const named = names.filter(Boolean); return named.length > 8 ? `${named.slice(0, 8).join('、')} 等 ${names.length} 个` : named.join('、') || `${names.length} 个`; };
+      const line = (label: string, names: string[]) => names.length > 0 && <p className="break-words">{label}：<b>{list(names)}</b></p>;
+      const changes = (change: CharacterChange, user = '') => <>
+          {change.unrelated && <p className="break-words font-bold text-red-600">备份中的角色与{user || '当前用户'}在本机的角色全部不同，此备份可能不属于同一位用户。</p>}
+          {change.removed && line(`${user}恢复后将清除的本机角色`, change.removed)}
+      </>;
       const textOnly = <p>此备份不含图片，现有的图片会清空。恢复后可再导入同一时间导出的媒体备份补回。</p>;
+      const cloud = 'clearsCloud' in plan && plan.clearsCloud && <p>恢复后本机不存在的角色，其主动消息的云端任务与数据会一并清除。多台设备共用同一后端时，仅存在于其他设备的角色也会受影响。</p>;
       if (media) return requestConfirm({
           title: '用媒体备份补充图片？',
           message: (
@@ -1631,6 +1661,7 @@ const Settings: React.FC = () => {
                       {line('不在本机、将跳过的用户', plan.skip)}
                       {plan.untouched !== undefined && <p className="break-words">备份不包含当前用户「{plan.untouched}」，当前用户的数据不受影响。</p>}
                   </>}
+                  {plan.missing && line('不在本机、图片将跳过的角色', plan.missing)}
                   <p>{'patched' in plan && plan.patched
                       ? '仅补充空缺的图片与素材，不覆盖现有图片和文字，不新建用户。'
                       : '此备份由旧版本导出：同一角色的头像、立绘与装扮会替换为备份中的内容，不新建用户。'}</p>
@@ -1644,7 +1675,9 @@ const Settings: React.FC = () => {
           message: (
               <div className="space-y-2">
                   <p className="break-words">将导入「{source}」并覆盖当前用户空间数据（主动消息 2.0 救援文件会自动迁入独立用户；如需保留现有数据，请取消并改用「从其他网址 / App 迁入独立用户」）。</p>
+                  {plan.kind === 'current' && changes(plan)}
                   {plan.kind === 'current' && plan.mode === 'text_only' && textOnly}
+                  {cloud}
               </div>
           ),
           confirmText: '确认覆盖',
@@ -1658,10 +1691,12 @@ const Settings: React.FC = () => {
                   <p className="break-words">备份文件：{source}</p>
                   {line('将覆盖的用户', plan.overwrite.map(user => user.backupName ? `${user.name}（备份中的名字：${user.backupName}）` : user.name))}
                   {plan.overwrite.some(user => user.backupName) && <p>名字不同的用户，恢复后使用备份中的名字。</p>}
+                  {plan.overwrite.map((user, index) => <React.Fragment key={index}>{changes(user, `「${user.name}」`)}</React.Fragment>)}
                   {line('将新建的用户', plan.create)}
                   {plan.leaves && <p className="break-words">备份不包含当前用户「{plan.leaves.current}」，当前用户的数据不受影响。恢复完成后将切换到「{plan.leaves.next}」。</p>}
                   {covering && plan.mode === 'text_only' && textOnly}
-                  {plan.sharedSettings && <p>API 配置等各用户共用的设置会替换为备份中的内容。</p>}
+                  {plan.sharedSettings && <p>API 配置等各用户共用的设置会替换为备份中的内容{plan.clearsSettings && '，备份中没有的会清除'}。</p>}
+                  {cloud}
               </div>
           ),
           confirmText: covering ? '确认覆盖' : '确认恢复',
@@ -1677,7 +1712,7 @@ const Settings: React.FC = () => {
 
       // Pass the File object directly to importSystem
       try {
-          await importSystem(file, { asNewUsers, confirmRestore: plan => confirmRestore(file.name, plan), confirmBackendRestore, confirmCanaryRestore, confirmLegacyEmotionApi });
+          await importSystem(file, { asNewUsers, confirmRestore: plan => confirmRestore(file.name, plan), confirmBackendRestore, confirmBeautyAuthorRestore, confirmCanaryRestore, confirmLegacyEmotionApi });
       } catch (err: any) {
           if (isBackupImportCancelled(err)) return; // 失败原因已由 importSystem 记进日志
           // 只上报归类后的固定枚举：报错原文（可能含文件路径/内容片段）只留在 console
@@ -1689,10 +1724,10 @@ const Settings: React.FC = () => {
                   : /缺少 data\.json/.test(rawMessage) ? 'missing_data_json'
                   : /manifest\.json 解析失败/.test(rawMessage) ? 'bad_manifest'
                   : /JSON 格式错误/.test(rawMessage) ? 'json_syntax'
-                  : 'other',
+                  : restoreFailureReason(err) ?? 'other',
           });
           const details = errorDetails(err);
-          showError('导入失败', details);
+          showError('导入失败', details, undefined, backupErrorForLog(err, details));
           addToast('导入失败，错误信息已展开', 'error');
       }
   };
@@ -1915,7 +1950,7 @@ const Settings: React.FC = () => {
       if (!ok) return;
       setShowCloudRestoreModal(false);
       try {
-          await cloudRestoreFromWebDAV(file, { confirmRestore: plan => confirmRestore(file.name, plan), confirmBackendRestore, confirmCanaryRestore, confirmLegacyEmotionApi });
+          await cloudRestoreFromWebDAV(file, { confirmRestore: plan => confirmRestore(file.name, plan), confirmBackendRestore, confirmBeautyAuthorRestore, confirmCanaryRestore, confirmLegacyEmotionApi });
       } catch (err: any) {
           if (isBackupImportCancelled(err)) return;
           // 只区分「下载阶段」还是「导入阶段」，报错原文只进 showError / console
@@ -1924,7 +1959,7 @@ const Settings: React.FC = () => {
               stage: /^恢复失败/.test(String(err?.message || '')) ? 'import' : 'download',
           });
           const details = errorDetails(err);
-          showError('云端恢复失败', details);
+          showError('云端恢复失败', details, undefined, backupErrorForLog(err, details));
       }
   };
 
@@ -2462,12 +2497,12 @@ const Settings: React.FC = () => {
             </div>
 
             <p className="mb-4 border-t border-slate-100 pt-3 text-xs leading-relaxed text-slate-500">
-                • <b>整合导出</b>: {listUserSpaces().length > 1 ? '导出所选用户的文字、图片与引用的模型，共享文件只保存一份。' : '一次性导出文字与图片媒体；VRM / Live2D 模型请使用下方独立备份。'}<br/>
+                • <b>整合导出</b>: 一次性导出文字、图片媒体与角色使用的 VRM / Live2D 模型，相同的文件只保存一份。<br/>
                 • <b>纯文字备份</b>: 包含所有聊天记录、角色设定、剧情数据。所有图片会被移除（减小体积）。<br/>
-                • <b>媒体与美化素材</b>: 导出相册、表情包、聊天图片、头像、主题气泡、壁纸、图标等图片资源和外观配置。<br/>
+                • <b>媒体与美化素材</b>: 导出相册、表情包、聊天图片、头像、主题气泡、壁纸、图标等图片资源，以及角色使用的 VRM / Live2D 模型和外观配置。<br/>
                 • <b>活动与哔哔</b>: 万圣节收集、装扮选择、恐龙箱庭、哔哔正文与设置、家园串门和秘密记录随纯文字/整合备份保存；哔哔上传配图随媒体/整合备份保存，补导媒体不覆盖正文或活动进度。<br/>
                 • <b>装扮与搭配</b>: 整合/媒体备份包含桌面主题、聊天装扮、搭配收藏、旧气泡及实际素材，并保留来源权限{packageHas('beautySubmission') ? '、角色搭配和投稿更新绑定' : '和角色搭配'}。纯文字备份不能完整恢复美化。<br/>
-                {packageHas('beautySubmission') && <>• <b>作者数据迁移</b>: 整合备份还包含 Repo 状态、美化偏好和引导记录；已在作者页开启“记住作者身份”时，也携带作者码与密码。导入后恢复这些数据，不会自动登录或投稿。<br/></>}
+                {packageHas('beautySubmission') && <>• <b>作者数据迁移</b>: 纯文字/整合备份还包含 Repo 状态、美化偏好和引导记录；已在作者页开启“记住作者身份”时，也携带作者码与密码。导入后恢复这些数据，不会自动登录或投稿。<br/></>}
                 • <b>语音范围</b>: 整合/媒体备份仅包含已收藏语音，以及 Live2D 开机、触摸预设实际引用的语音；未收藏的聊天、通话等临时语音不会导出。<br/>
                 • 兼容旧版 JSON 备份文件的导入。
             </p>
@@ -2476,7 +2511,7 @@ const Settings: React.FC = () => {
                 <div className="mb-2 flex items-center justify-between gap-3">
                     <div>
                         <h3 className="text-xs font-bold text-slate-700">视频模型 · 单独备份</h3>
-                        <p className="mt-0.5 text-xs text-slate-500">{listUserSpaces().length > 1 ? '也可单独备份当前用户的 VRM / Live2D' : 'VRM / Live2D 不包含在普通数据包中'}</p>
+                        <p className="mt-0.5 text-xs text-slate-500">整合备份与媒体备份已包含模型，此处可单独备份当前用户的 VRM / Live2D</p>
                     </div>
                     <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-500">
                         {avatarModelInventory

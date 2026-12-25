@@ -5,12 +5,13 @@ import { DB, openSpaceDB } from './db';
 import { commitSpaceRows } from './userSpaceData';
 import { saveUserSpaces } from './userSpaces';
 import { exportUserSpaces, importUserSpaces } from './userSpaceBackup';
-import { exportActivityTextAsset, isActivityTextAsset } from './activityBackup';
-import { assembleV2Backup, writeV2Backup } from './backupFormat';
+import { isActivityTextAsset } from './activityBackup';
 import { appearanceFontCss, collectFontUsage, cssQuotedUrl, deleteSavedFont, isFontLibraryAsset, listSavedFonts, readSavedFont, rememberFontDataUrl, savedFontDataUrl, savedFontObjectUrl, toSavedFontRef } from './fontLibrary';
 import { readSubtitleSettings, saveSubtitleSettings, DEFAULT_SUBTITLE_SETTINGS } from './chatTranslationStyle';
 import { migrateAppearancePresetBlobRefs } from './blobRef';
 import { categoryOfAssetKey } from './storageStats';
+import { readLegacyFullData } from '../test/fixtures/legacyBackupWriter';
+import { assembleV2Backup, exportActivityTextAsset, writeV2Backup } from '../test/fixtures/legacyBackupWriter';
 
 const base64 = readFileSync(new URL('../assets/fonts/subtitle-rounded-bold.woff2', import.meta.url)).toString('base64');
 const source = 'data:font/woff2;base64,' + base64;
@@ -72,7 +73,7 @@ it('keeps font files out of multi-space text ZIPs and brings them back with the 
 it('single-user text backup leaves fonts out and does not touch fonts already on this device', async () => {
     const font = await rememberFontDataUrl(source, '我的字体');
     expect(isActivityTextAsset(font.id)).toBe(false);
-    const exported = await DB.exportFullData();
+    const exported = await readLegacyFullData();
     const activityTextAssets = exported.assets!.map(exportActivityTextAsset).filter(Boolean);
     expect(activityTextAssets.some(asset => isFontLibraryAsset(asset!.id))).toBe(false);
     const zip = new JSZip();
@@ -83,7 +84,7 @@ it('single-user text backup leaves fonts out and does not touch fonts already on
 
 it('still restores fonts from old text backups that carried them in the activity text section', async () => {
     const font = await rememberFontDataUrl(source, '我的字体');
-    const legacyRows = (await DB.exportFullData()).assets!.filter(asset => isFontLibraryAsset(asset.id)) as { id: string; data: string }[];
+    const legacyRows = (await readLegacyFullData()).assets!.filter(asset => isFontLibraryAsset(asset.id)) as { id: string; data: string }[];
     await resetSpace();
     const zip = new JSZip();
     const manifest = await writeV2Backup(zip as any, { activityTextAssets: legacyRows }, { mode: 'text_only' });
@@ -150,7 +151,7 @@ it.each(['single', 'spaces'] as const)('restores appearance font bytes from a %s
         const zip = await JSZip.loadAsync(await (await exportUserSpaces('media_only', 'all')).arrayBuffer());
         restore = () => importUserSpaces(zip);
     } else {
-        const { assets } = await DB.exportFullData();
+        const { assets } = await readLegacyFullData();
         const writer = new JSZip();
         const manifest = await writeV2Backup(writer, { assets, collaborationBackupMode: 'media_only' }, { mode: 'media_only' });
         const zip = await JSZip.loadAsync(await writer.generateAsync({ type: 'uint8array' }));
