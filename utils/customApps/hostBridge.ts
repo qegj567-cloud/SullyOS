@@ -167,7 +167,10 @@ export function startCustomAppSession(options: {
         onMenu: options.onMenu, onMenuAnchor: options.onMenuAnchor,
       });
     },
-    () => { if (!disposed) stop('worker-error'); },
+    (error) => {
+      console.error('[custom-app] 启动前问必需的权限失败', error);
+      if (!disposed) stop('worker-error');
+    },
   );
 
   return { dispose };

@@ -1,5 +1,6 @@
 // 恢复备份、迁入为独立用户时，custom_apps 的每一行入库前都过这一遍。设计见 docs/custom-apps.md「数据」。
 // 备份文件可能是别人给的，行里写的授权、次数上限和来源都只是文件里的字，不能当作本机用户在安装页和应用管理里给过的。
+import { asUnreviewedCustomApp } from './grantCarry';
 import { validateManifest } from './manifest';
 import { keepCustomAppSecrets } from './network';
 import {
@@ -63,8 +64,9 @@ export function sanitizeRestoredCustomApps(rows: readonly unknown[]): { apps: In
   const outdatedNames: string[] = [];
   for (const row of rows) {
     if (!isRecord(row) || typeof row.id !== 'string') continue;
-    // fingerprint 不往下带：文件里写的指纹可以随便填，留着就能让一个没审过的包冒充过审的那个
-    const { grants, modelLimits, storageQuotaBytes, packageIcon, fullscreen, secretValues, fingerprint: _forged, ...rest } = row;
+    // fingerprint 不往下带：文件里写的指纹可以随便填，留着就能让一个没审过的包冒充过审的那个。
+    // 更新后的留底（heldGrants）也不带：界面上会把它说成「上次的授权」，文件里写的证明不了用户在上一版给过；生效的授权照下面的规则保留
+    const { grants, heldGrants: _held, modelLimits, storageQuotaBytes, packageIcon, fullscreen, secretValues, fingerprint: _forged, ...rest } = row;
     const checked = validateManifest(row.manifest);
     if (!checked.ok || checked.manifest.id !== row.id || typeof row.code !== 'string' || typeof row.icon !== 'string') {
       droppedIds.add(row.id);
@@ -100,9 +102,8 @@ export function sanitizeRestoredCustomApps(rows: readonly unknown[]): { apps: In
 export function mergeRestoredCustomAppIcon(existing: InstalledCustomApp, media: { icon: string; packageIcon?: unknown }): InstalledCustomApp {
   const next: InstalledCustomApp = { ...existing, icon: media.icon, ...(typeof media.packageIcon === 'string' ? { packageIcon: media.packageIcon } : {}) };
   if ((next.packageIcon ?? next.icon) === (existing.packageIcon ?? existing.icon)) return next;
-  const { fingerprint: _stale, grants, ...rest } = next;
-  const { writeNoAsk: _dropped, mediaNoAsk: _droppedMedia, networkHosts: _droppedHosts, ...keptGrants } = grants ?? {};
-  return { ...rest, source: 'file', ...(grants ? { grants: keptGrants } : {}) };
+  const { fingerprint: _stale, ...rest } = next;
+  return asUnreviewedCustomApp(rest);
 }
 
 type ReferenceRemap = (id: string) => string;

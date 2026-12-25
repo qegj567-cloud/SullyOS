@@ -2,7 +2,7 @@
 // 授权、次数上限和「什么算用户触发」的规则。每条对应 docs/custom-apps.md「开放接口」「调模型」里的一句话。
 // 用 jsdom 是为了 HTML 卡片的消毒要用 DOMParser。
 import { describe, expect, it, vi } from 'vitest';
-import { createCustomAppHost, type CustomAppHostUi, type CustomAppModelRequest, type CustomAppUsageCounts, type CustomAppWriteRequest } from './hostApi';
+import { createCustomAppHost, RESTORE_HELD_GRANTS, type CustomAppHostUi, type CustomAppModelRequest, type CustomAppUsageCounts, type CustomAppWriteRequest } from './hostApi';
 import { HostApiError } from './protocol';
 import type { CustomAppAudioData } from './audioData';
 import {
@@ -22,6 +22,7 @@ function setup(overrides: {
   modelLimits?: CustomAppModelLimits;
   source?: InstalledCustomApp['source'];
   launch?: CustomAppLaunch;
+  restoreHeldGrants?: () => Promise<CustomAppGrants | null>;
 } = {}) {
   const manifest: CustomAppManifest = {
     id: 'test.app', name: '测试', version: '1', author: '小明', description: '', api: 1,
@@ -47,8 +48,8 @@ function setup(overrides: {
   let time = 1_000_000;
   const counts: CustomAppUsageCounts = { auto: 0, user: 0, ...overrides.usage };
   const ui = {
-    pickCharacter: vi.fn(async (): Promise<string | null> => 'c1'),
-    confirmGrant: vi.fn(async () => true),
+    pickCharacter: vi.fn(async (): Promise<string | null | typeof RESTORE_HELD_GRANTS> => 'c1'),
+    confirmGrant: vi.fn(async (): Promise<boolean | typeof RESTORE_HELD_GRANTS> => true),
     confirmModel: vi.fn(async (_request: { canSkip?: boolean }): Promise<'once' | 'session' | 'always' | 'deny' | 'timeout'> => 'once'),
     pickImage: vi.fn(async (): Promise<CustomAppPickedImage | null> => ({ dataUrl: 'data:image/jpeg;base64,AAAA', width: 10, height: 20 })),
     confirmWrite: vi.fn(async (): Promise<'allow' | 'always' | 'deny' | 'dismissed'> => 'allow'),
@@ -102,6 +103,7 @@ function setup(overrides: {
     track,
     now: () => time,
     ...(overrides.launch ? { launch: overrides.launch } : {}),
+    ...(overrides.restoreHeldGrants ? { restoreHeldGrants: overrides.restoreHeldGrants } : {}),
     openChat,
   });
   const call = (method: string, args: unknown[] = [], tap = false, taps?: number) => host.call(method, args, taps === undefined ? { tap } : { tap, taps });
@@ -172,7 +174,7 @@ describe('必需的权限', () => {
   it('启动前问齐：用户资料同意、挑一个角色，连同标成必需的聊天和记忆一起给', async () => {
     const ctx = setup({ required: ['user.profile', 'characters', 'chat.read', 'memory.recall'] });
     await expect(ctx.ensureRequired()).resolves.toBe(true);
-    expect(ctx.ui.confirmGrant).toHaveBeenCalledWith({ permission: 'user.profile' }, true);
+    expect(ctx.ui.confirmGrant).toHaveBeenCalledWith({ permission: 'user.profile' }, true, false);
     expect(ctx.ui.pickCharacter).toHaveBeenCalledWith({ bundle: ['chat.read', 'memory.recall'], required: true });
     expect(ctx.grants()).toEqual({ userProfile: true, characters: ['c1'], chatRead: ['c1'], memoryRecall: ['c1'] });
     expect(ctx.track).toHaveBeenLastCalledWith({ type: 'launch-gate', passed: true });
@@ -200,6 +202,53 @@ describe('必需的权限', () => {
     const ctx = setup({ required: ['characters'], ui: { pickCharacter: vi.fn(async () => null) } });
     await expect(ctx.ensureRequired()).resolves.toBe(false);
     expect(ctx.grants().characters).toBeUndefined();
+  });
+
+  describe('更新后有上次的授权可以沿用', () => {
+    const asks = <T,>(...answers: T[]) => vi.fn(async (): Promise<T> => answers.shift()!);
+
+    it('在本来就要弹的那个里点沿用：盖得住就直接启动，不再问别的', async () => {
+      const restoreHeldGrants = vi.fn(async () => ({ userProfile: true, characters: ['c2'], chatRead: ['c2'] }));
+      const ctx = setup({ required: ['user.profile', 'characters', 'chat.read'], restoreHeldGrants, ui: { confirmGrant: asks<boolean | typeof RESTORE_HELD_GRANTS>(RESTORE_HELD_GRANTS) } });
+      await expect(ctx.ensureRequired()).resolves.toBe(true);
+      expect(ctx.ui.confirmGrant).toHaveBeenCalledTimes(1);
+      expect(ctx.ui.confirmGrant).toHaveBeenCalledWith({ permission: 'user.profile' }, true, true);
+      expect(ctx.ui.pickCharacter).not.toHaveBeenCalled();
+      // 这次运行里直接能用
+      await expect(ctx.call('chat.recent', ['c2'])).resolves.toHaveLength(1);
+      expect(ctx.track).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'grant' }));
+    });
+
+    it('上次的授权盖不住新标成必需的：剩下的照常问，不再给沿用', async () => {
+      const ctx = setup({
+        required: ['characters', 'chat.read'], restoreHeldGrants: async () => ({ characters: ['c2'] }),
+        ui: { pickCharacter: asks<string | null | typeof RESTORE_HELD_GRANTS>(RESTORE_HELD_GRANTS, 'c2') },
+      });
+      await expect(ctx.ensureRequired()).resolves.toBe(true);
+      expect(ctx.ui.pickCharacter.mock.calls).toEqual([[{ bundle: ['chat.read'], required: true, restorable: true }], [{ bundle: ['chat.read'], required: true }]]);
+      expect(ctx.grants()).toEqual({ characters: ['c2'], chatRead: ['c2'] });
+    });
+
+    it('没恢复成：原因进日志，退回逐项问', async () => {
+      const failure = new Error('QuotaExceededError');
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const ctx = setup({
+        required: ['characters'], restoreHeldGrants: async () => { throw failure; },
+        ui: { pickCharacter: asks<string | null | typeof RESTORE_HELD_GRANTS>(RESTORE_HELD_GRANTS, null) },
+      });
+      await expect(ctx.ensureRequired()).resolves.toBe(false);
+      expect(error).toHaveBeenCalledWith(expect.any(String), failure);
+      error.mockRestore();
+    });
+
+    it('没有留底、或者什么都不缺：弹窗里没有这一项，也不为它多弹', async () => {
+      const plain = setup({ required: ['characters'] });
+      await plain.ensureRequired();
+      expect(plain.ui.pickCharacter).toHaveBeenCalledWith({ bundle: [], required: true });
+      const given = setup({ required: ['characters'], grants: { characters: ['c1'] }, restoreHeldGrants: vi.fn() });
+      await expect(given.ensureRequired()).resolves.toBe(true);
+      expect(given.ui.pickCharacter).not.toHaveBeenCalled();
+    });
   });
 
   it('给过的角色被删了，或者少了必需的那项按角色权限，启动时要重新挑', async () => {

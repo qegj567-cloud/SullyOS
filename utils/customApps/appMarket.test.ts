@@ -8,7 +8,7 @@ const os = vi.hoisted(() => ({ closeApp: vi.fn(), openCustomApp: vi.fn(), addToa
 const local = vi.hoisted(() => ({ apps: [] as any[], loaded: true, broken: false }));
 const pack = vi.hoisted(() => ({ missing: [] as string[] }));
 vi.mock('../../context/OSContext', () => ({ useOS: () => os }));
-vi.mock('./installed', async (load) => ({ ...await load<typeof import('./installed')>(), useInstalledCustomApps: () => local, loadInstalledCustomApps: async () => { if (local.broken) throw new Error('读库失败'); return local.apps; }, installCustomApp: vi.fn() }));
+vi.mock('./installed', async (load) => ({ ...await load<typeof import('./installed')>(), useInstalledCustomApps: () => local, loadInstalledCustomApps: async () => { if (local.broken) throw new Error('读库失败'); return local.apps; }, installCustomApp: vi.fn(async () => ({ grantsOutcome: 'none' })) }));
 vi.mock('./installLink', async (load) => ({ ...await load<typeof import('./installLink')>(), fetchReviewedCustomAppPackage: vi.fn() }));
 const deployment = vi.hoisted(() => ({ source: 'unknown' }));
 vi.mock('../amsgRelay', async (load) => ({ ...await load<typeof import('../amsgRelay')>(), getRelayDeploymentSource: async () => deployment.source }));
@@ -217,7 +217,7 @@ describe('获取与返回', () => {
   it('从详情页装好后回到详情页；安装途中先返回的，装完不再跳页', async () => {
     download.mockResolvedValue(pkg);
     const pending: (() => void)[] = [];
-    vi.mocked(installCustomApp).mockImplementation(() => new Promise<any>((resolve) => { pending.push(() => resolve(undefined)); }));
+    vi.mocked(installCustomApp).mockImplementation(() => new Promise<any>((resolve) => { pending.push(() => resolve({ grantsOutcome: 'none' })); }));
     await open({ v: 1, apps: filler });
     await show('app9');
     const detail = () => page().querySelector('.absolute:not(.invisible) h1')!.textContent;

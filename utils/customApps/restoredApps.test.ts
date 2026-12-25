@@ -59,6 +59,12 @@ describe('恢复备份时清洗自定义 App 的行', () => {
     expect(app.manifest).toEqual(manifest);
   });
 
+  it('更新后的留底不带回来：文件里写的证明不了用户在上一版给过', () => {
+    const { apps } = sanitizeRestoredCustomApps([row({ grants: { characters: ['c1'] }, heldGrants: { grants: { characters: ['c2'], writeNoAsk: ['say|c2'] }, from: ['a'.repeat(64)] } })]);
+    expect(apps[0].grants).toEqual({ characters: ['c1'] });
+    expect(apps[0]).not.toHaveProperty('heldGrants');
+  });
+
   it('自动写入的每日上限按应用管理的档位夹：档位内的值原样留下，负数夹到最低一档', () => {
     const [kept] = sanitizeRestoredCustomApps([row({ modelLimits: { autoWritePerDay: 50 } })]).apps;
     expect(kept.modelLimits).toEqual({ autoWritePerDay: 50 });
@@ -198,5 +204,10 @@ describe('媒体包补图标', () => {
     expect(merged.grants).not.toHaveProperty('writeNoAsk');
     expect(merged.grants).not.toHaveProperty('mediaNoAsk');
     expect(merged.grants).not.toHaveProperty('networkHosts');
+  });
+
+  it('包里的图标变了：留底里只给过审 App 的几项同样作废，其余留着', () => {
+    const merged = mergeRestoredCustomAppIcon(installed({ icon: '', heldGrants: { grants: { characters: ['c2'], writeNoAsk: ['say|c2'] }, from: ['a'.repeat(64)] } }), { icon: 'data:image/png;base64,NEW' });
+    expect(merged.heldGrants).toEqual({ grants: { characters: ['c2'] }, from: ['a'.repeat(64)] });
   });
 });

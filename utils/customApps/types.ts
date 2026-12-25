@@ -149,7 +149,7 @@ export interface CustomAppPackage {
   icon: string;
 }
 
-/** 用户给一个 App 的授权。存在 `custom_apps` 那一行里，从文件更新这个 App 时整份清空。 */
+/** 用户给一个 App 的授权。存在 `custom_apps` 那一行里；更新这个 App 时哪些沿用、哪些留底见 grantCarry.ts，新加一项要在那里登记它放行的是什么。 */
 export interface CustomAppGrants {
   /** 用户在选择器里挑给它的角色。按角色的其余授权都以在这份名单里为前提。 */
   characters?: string[];
@@ -178,6 +178,14 @@ export interface CustomAppGrants {
   shortcutCharacters?: string[];
   /** 「供角色使用」打开了的群聊，记群标识。 */
   shortcutGroups?: string[];
+}
+
+/** 更新后没能自动沿用的授权：不生效，等用户点一次「沿用上次的授权」。 */
+export interface CustomAppHeldGrants {
+  /** 只含现在这个包仍然申请、内容没变过的那些，不和生效的授权重复。 */
+  grants: CustomAppGrants;
+  /** 用户给出这些授权时装着的是哪几个包，没过审的也记：拿它们和现在的包逐个对作者，名单可能晚一步才拿到。 */
+  from: string[];
 }
 
 /** 用户给这个 App 单独调的调模型次数上限；没调过的项用默认值。 */
@@ -266,6 +274,8 @@ export interface InstalledCustomApp extends CustomAppPackage {
   /** 用户换过图标时，`icon` 是他选的那张，包里原来的图标（可能是空串）留在这里；没换过就没有这个字段。 */
   packageIcon?: string;
   grants?: CustomAppGrants;
+  /** 更新后没能自动沿用的授权。不随恢复备份、迁入独立用户带过来。 */
+  heldGrants?: CustomAppHeldGrants;
   modelLimits?: CustomAppModelLimits;
   /**
    * 用户给这个 App 填的密钥，键是「密钥 id|主机」（network.ts 的 customAppSecretKey），空串算没填。App 读不到。
