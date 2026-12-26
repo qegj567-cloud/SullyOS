@@ -149,7 +149,7 @@ const legacyMediaAsset = (id: string) => !id.startsWith(calibratedDeliveryPrefix
 // 「减弱模糊」开关（utils/blurPolicy.ts）是针对这台设备性能做的选择，换一台设备不该被带过去。
 // canary 通道选择、启动计数、黄点与更新日志已读（utils/releaseChannel.ts 的 isCanaryDeviceStorageKey）属于当前设备通道状态，恢复备份不得改写本机通道。
 // 记忆向量「已扫过」记录（utils/memoryPalace/db.ts）描述的是这台设备上的库，恢复到别处要重新扫。
-// 使用统计的告知弹窗状态（utils/analytics.ts）记的是这台设备弹没弹过；带到另一台设备会让那边不告知就开始上报。
+// 使用统计的开关和告知弹窗状态（utils/analytics.ts）记的是这台设备的选择和弹没弹过；带到另一台设备会让那边不告知就开始上报，恢复时清掉会把关掉的统计重新打开。
 // 首次启动确认记录（utils/legalConsent.ts）是这台设备上的确认；新设备上的使用者要自己确认一次。
 // 应用内锁当前的锁（utils/appLock.ts）是最长 24 小时的设备状态；可锁名单是用户设置，照常随备份走。
 // 自定义 App 的「运行中」标记（utils/customApps/running.ts）记的是这台设备上次有没有正常退出，带到别的设备没有意义。
@@ -175,7 +175,7 @@ const legacyMediaAsset = (id: string) => !id.startsWith(calibratedDeliveryPrefix
 // 悬浮球外观包含用户选择的图片，只在本机当前用户空间使用，导出和恢复都跳过。
 const AMSG_PORTABLE_KEYS = new Set(['amsg2_manual_paused_cron', 'amsg2_detached_workers_v1']);
 const DEVICE_STATE_KEYS = new Set(['chat_stopped_reply_uuids_v1', 'vr_schedules', 'vr_last_fire', 'vr_fail_streak', 'world_tick_slots', 'world_tick_fired',
-    'ace-step:last-fire-at', 'sully_api_request_capture_armed_v1', 'signal_whisper', 'os_xhs_spider_v3_circuit',
+    'os_analytics', 'ace-step:last-fire-at', 'sully_api_request_capture_armed_v1', 'signal_whisper', 'os_xhs_spider_v3_circuit',
     'sully-beauty-author-session-v1', 'sully-beauty-repo-device', FEEDBACK_INVITATION_KEY, 'sullyos_instant_push_legacy_cleanup_v1']);
 export const privateLocalExcluded = (key: string) => isDisposableLocalKey(key) || !!parseLegacyCreatorDraftKey(key) || key === NAV_APPEARANCE_KEY
     || isTaskTraceKey(key) || key.startsWith(DATABASE_NOTICE_PREFIX) || isCloudGenStorageKey(key) || isCanaryDeviceStorageKey(key) || key.startsWith('amsg') && !AMSG_PORTABLE_KEYS.has(key) || key.startsWith('sullyos.devDebug.') || DEVICE_STATE_KEYS.has(key) || key === APP_LOCKS_KEY || key === SCHEDULE_STOPPED_KEY || key === LOCAL_GEN_INFLIGHT_KEY || key === ANDROID_BACKUP_SHARE_KEY || key === RESTORE_DAMAGED_ASSETS_KEY || key === CUSTOM_APP_RUNNING_KEY || key === CUSTOM_APP_MODEL_USAGE_KEY || key === 'sullyos_notice_custom_app_review_list_v1' || key === 'sullyos_notice_custom_app_revoke_ack_v1' || key === 'sullyos_notice_custom_app_catalog_v1' || key === 'sullyos_notice_custom_app_submit_session_v1' || key === AMSG_TASK_REFRESH_MARKS_KEY || key === 'sullyos_dev_fake_llm_v1' || key === 'sullyos_reduced_blur_v1' || key === AUTO_BACKUP_KEY || key === 'sullyos_apple_health_v1' || key === 'sullyos_system_style_state_v1' || key === 'sullyos_weather_widget_cache_v1' || key === 'mp_vector_compact_scan_v1' || key === 'sullyos_notice_analytics_v1' || key === LEGAL_CONSENT_KEY || key === 'sullyos_notice_provider_consent_v1' || key === SELF_HARM_BACKOFF_KEY || key === 'sullyos_notice_self_harm_region_v1' || isPrivateLocationKey(key) || isDataMarkKey(key) || /user_spaces_catalog|(?:im|ex)port.*progress/i.test(key);

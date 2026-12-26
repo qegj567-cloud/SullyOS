@@ -206,11 +206,21 @@ describe('本机设置', () => {
 
         it('选「仅导入数据」保留本机地址的，密钥也留着', async () => {
             const kept = await move('theirs.test', 'mine.test', false);
-            expect(kept.filled).toEqual([2, 6, 7, 8, 9, 10, 11]);
+            expect(kept.filled).toEqual([2, 4, 5, 6, 7, 8, 9, 10, 11]);
             expect(kept.text).toContain('wss://mine.test');
             expect(kept.text).toContain('https://mine.test/mcp');
-            for (const label of ['QQ 桥接', '音乐代理', 'MCP 服务器']) expect(kept.unfilled).not.toContain(label);
+            for (const label of ['QQ 桥接', '音乐代理', 'MCP 服务器', '远端记忆库', '云端备份']) expect(kept.unfilled).not.toContain(label);
         });
+    });
+
+    it('关掉的使用统计不会被备份重新打开：导出时没改过、或备份里写着开着，恢复后都仍是关着', async () => {
+        localStorage.setItem('os_analytics', '{"enabled":true}');
+        const file = await pack('full'), old = await edited(file, manifest => { expect(manifest.settings).not.toHaveProperty('os_analytics'); manifest.settings.os_analytics = '{"enabled":true}'; });
+        for (const each of [file, old]) {
+            localStorage.setItem('os_analytics', '{"enabled":false}');
+            await restore(each);
+            expect(localStorage.getItem('os_analytics')).toBe('{"enabled":false}');
+        }
     });
 
     describe('备份里带着别处的后端', () => {
