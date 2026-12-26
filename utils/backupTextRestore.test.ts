@@ -42,8 +42,8 @@ it('模型：本机正在用的继续用，本机没有时才用包里的，另�
     expect(models({ videoAvatar: c }, { videoAvatar: a, videoAvatarWardrobe: [b] })).toEqual([c, []]);
     expect(models({ videoAvatar: b }, { videoAvatar: a, videoAvatarWardrobe: [c] })).toEqual([b, [a]]);
     expect(models({ videoAvatar: b, videoAvatarWardrobe: [vrm('a', '本机改的')] }, { videoAvatar: a })).toEqual([b, [a]]);
-    expect(models({ videoAvatar: { ...vrm('a', '本机改的'), cover: picture('x') } }, { videoAvatar: { ...a, cover: '' } })).toEqual([{ ...a, cover: picture('x') }, []]);
-    expect(models({ videoAvatar: a }, {})).toEqual([a, []]);
+    expect(models({ videoAvatar: { ...vrm('a', '本机改的'), cover: picture('x') } }, { videoAvatar: { ...a, cover: '' } })).toEqual([{ ...a, cover: picture('x') }, undefined]);
+    expect(models({ videoAvatar: a }, {})).toEqual([a, undefined]);
     expect(models({}, { videoAvatar: a, videoAvatarWardrobe: [b] })).toEqual([a, [b]]);
     expect(models({}, {})).toEqual([undefined, undefined]);
 });

@@ -90,8 +90,10 @@ function keepCharacter(row: any, local: any): any {
     next.videoAvatar = pool.get((videoAvatar ?? row.videoAvatar)?.assetId);
     // 其余的收进衣柜。衣柜只列与当前模型同一格式的（companionWardrobe.ts），包里另一种格式的收了也看不到
     const owned = new Set(current.map(model => model.assetId));
-    next.videoAvatarWardrobe = [...pool.values()].filter(model => model !== next.videoAvatar
+    const wardrobe = [...pool.values()].filter(model => model !== next.videoAvatar
         && (owned.has(model.assetId) || !next.videoAvatar || model.format === next.videoAvatar.format));
+    // 备份里没有衣柜、也没有要收的模型时不添空名单，文字与备份保持一致
+    if (row.videoAvatarWardrobe || wardrobe.length) next.videoAvatarWardrobe = wardrobe;
     return next;
 }
 
