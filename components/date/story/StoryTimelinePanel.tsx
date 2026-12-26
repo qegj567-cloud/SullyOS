@@ -156,6 +156,7 @@ export default function StoryTimelinePanel({ entry, entries, initialFloorId, onB
           <fieldset disabled={working} className="min-w-0 mx-auto max-w-xl">
             <section className="py-5 border-b border-slate-200">
                 <h3 className="mb-2 font-semibold">故事分支</h3>
+                {family.some(item => item.entry.branch) && <p className="mb-2 text-xs leading-5 text-slate-500">要删除分支，请返回剧情列表，点对应分支的垃圾桶。其他线会保留。</p>}
                 {family.map(({ entry: item, depth, parent }) => <button key={item.id} type="button" disabled={working || item.id === entry.id} aria-current={item.id === entry.id ? 'true' : undefined}
                     onClick={() => void switchBranch(item)} style={{ paddingLeft: Math.min(depth, 4) * 12 }}
                     className="flex min-h-12 w-full items-center gap-2 text-left">

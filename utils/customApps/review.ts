@@ -43,6 +43,11 @@ export interface CustomAppReviewList {
   restricted: Record<string, CustomAppContentFlag[]>;
   /** 审核被撤销的指纹和撤销原因。原因是审核人写的文字，只当文本显示。 */
   revoked: Record<string, string>;
+  /**
+   * 登记过的指纹（含已撤销的）→ 归属编号：同一个 App 标识、同一位作者的各个版本编号相同，用来认出新旧两版出自同一位作者。
+   * 只在同一份名单里比较才有意义。没登记作者的版本不在里面，旧后端发的名单整个没有这一项。
+   */
+  owners: Record<string, string>;
 }
 
 export const REVOKE_REASON_MAX_LENGTH = 500;
@@ -66,10 +71,10 @@ export function normalizeCustomAppContentFlags(raw: unknown): CustomAppContentFl
   return CUSTOM_APP_CONTENT_FLAGS.filter(flag => raw.includes(flag));
 }
 
-/** 名单是网络上来的，当不可信输入读：格式不对返回 null，条目不合规的丢掉。没有 restricted 的旧名单当它是空的。 */
+/** 名单是网络上来的，当不可信输入读：格式不对返回 null，条目不合规的丢掉。没有 restricted、owners 的旧名单当它们是空的。 */
 export function parseCustomAppReviewList(raw: unknown): CustomAppReviewList | null {
   if (!raw || typeof raw !== 'object') return null;
-  const { v, reviewed, restricted, revoked } = raw as Record<string, unknown>;
+  const { v, reviewed, restricted, revoked, owners } = raw as Record<string, unknown>;
   if (v !== 1 || !Array.isArray(reviewed) || !revoked || typeof revoked !== 'object' || Array.isArray(revoked)) return null;
   const cleanRevoked: Record<string, string> = {};
   for (const [fingerprint, reason] of Object.entries(revoked)) {
@@ -83,12 +88,19 @@ export function parseCustomAppReviewList(raw: unknown): CustomAppReviewList | nu
       if (FINGERPRINT_PATTERN.test(fingerprint) && clean?.length && !(fingerprint in cleanRevoked)) cleanRestricted[fingerprint] = clean;
     }
   }
+  const cleanOwners: Record<string, string> = {};
+  if (owners && typeof owners === 'object' && !Array.isArray(owners)) {
+    for (const [fingerprint, owner] of Object.entries(owners)) {
+      if (FINGERPRINT_PATTERN.test(fingerprint) && typeof owner === 'string' && FINGERPRINT_PATTERN.test(owner)) cleanOwners[fingerprint] = owner;
+    }
+  }
   return {
     v: 1,
     // 同一个指纹两边都有时按撤销算；又在带标里的按带标算，宁可少放行一个平台
     reviewed: reviewed.filter((item): item is string => typeof item === 'string' && FINGERPRINT_PATTERN.test(item) && !(item in cleanRevoked) && !(item in cleanRestricted)),
     restricted: cleanRestricted,
     revoked: cleanRevoked,
+    owners: cleanOwners,
   };
 }
 
@@ -100,6 +112,17 @@ export function customAppReviewStatus(fingerprint: string, list: CustomAppReview
   if (hasOwn(list.revoked, fingerprint)) return 'revoked';
   if (hasOwn(list.restricted, fingerprint)) return 'restricted';
   return list.reviewed.includes(fingerprint) ? 'reviewed' : 'none';
+}
+
+/**
+ * 两个版本是不是同一位作者的，只认审核后端的登记，不看包里写的署名和标识。
+ * 任一版没登记作者、名单是旧格式或一份都没有时是 unknown。
+ */
+export function customAppAuthorRelation(a: string, b: string, list: CustomAppReviewList | null): 'same' | 'different' | 'unknown' {
+  if (a === b) return 'same';
+  const [ownerA, ownerB] = [list?.owners[a], list?.owners[b]];
+  if (!ownerA || !ownerB) return 'unknown';
+  return ownerA === ownerB ? 'same' : 'different';
 }
 
 /** 这个指纹带的敏感标签；没带、没过审、没有名单都是空数组。 */

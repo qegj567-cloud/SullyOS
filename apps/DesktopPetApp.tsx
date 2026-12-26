@@ -7,6 +7,7 @@ import {isSelfPet,withSelfPet} from '../utils/desktopPet/self';
 import {rememberLetter} from '../utils/desktopPet/travelLetter';
 import {PetRaising, TideSnackSvg} from '../components/desktopPet/PetRaising';
 import {PetCompanionPicker} from '../components/desktopPet/PetCompanionPicker';
+import {PetThemeControl} from '../components/desktopPet/PetThemeControl';
 import {PetTripNotice} from '../components/desktopPet/PetTripNotice';
 import {PaperSkiff} from '../components/desktopPet/PetSailing';
 import {cardKey,type Card} from '../utils/desktopPet/raising';
@@ -41,7 +42,6 @@ import {
     touchRecentPet,
     type Motion,
     type PetState,
-    type PetTheme,
 } from '../utils/desktopPet/state';
 import {petEvent} from '../utils/desktopPet/actions';
 import PetFigure from '../components/desktopPet/PetFigure';
@@ -150,12 +150,6 @@ function PetSizeControl({px, save}: {px:number; save:(value:number)=>void}) {
     </section>;
 }
 
-
-const THEMES: ReadonlyArray<{id: PetTheme; label: string}> = [
-    {id: 'sakura', label: '樱花牛奶'},
-    {id: 'mint', label: '薄荷苏打'},
-    {id: 'peach', label: '奶油蜜桃'},
-];
 
 export default function DesktopPetApp() {
     const os = useOS();
@@ -784,12 +778,7 @@ export default function DesktopPetApp() {
                     <button className="pet-tide-row" type="button" onClick={()=>setMore('background')}>
                         更换背景<span>{photo?'自定义':'默认'}<CaretRight/></span>
                     </button>
-                    <div className="pet-tide-row">悬浮桌宠主题色
-                        <div className="pet-theme-dots" role="group" aria-label="悬浮桌宠主题色">
-                            {THEMES.map(t=><button key={t.id} type="button" className={'pet-theme-dot '+t.id} aria-label={t.label}
-                                title={t.label} aria-pressed={theme===t.id} onClick={()=>change(s=>{s.theme=t.id})}/>)}
-                        </div>
-                    </div>
+                    <PetThemeControl theme={theme}/>
                     <button className="pet-roster-btn pet-tide-row" type="button" onClick={()=>openPickerForSlot(null)}>
                         选择伙伴<span>{active.length} / 3 <CaretRight/></span>
                     </button>

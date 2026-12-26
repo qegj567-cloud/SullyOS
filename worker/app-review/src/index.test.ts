@@ -415,6 +415,43 @@ describe('目录里的更新内容、权限和作者编号', () => {
         });
         expect(((await f.admin('/admin/lookup?q=demo.app')).value.results as Array<Record<string, unknown>>)[0]).toMatchObject({ updateNotes: '修了闪退', api: 1 });
         expect((await f.admin('/admin/backfill', {})).value.details).toBe(0);
+        // 库里存着的旧名单没有归属编号，这一次也重拼好
+        expect((await f.list()).owners).toEqual({ [fingerprint]: fingerprint });
+    });
+});
+
+describe('名单里的归属编号', () => {
+    const OTHER = '111111111111111111';
+
+    it('同一标识、同一作者的各版编号相同，撤销了也还在；换了作者或换了标识就不同', async () => {
+        const f = fixture();
+        const v1 = await f.approveZip(await zipOf('console.log(1)'));
+        const v2 = await f.approveZip(await zipOf('console.log(2)', { version: '2.0.0' }));
+        const impostor = await f.approveZip(await zipOf('console.log(3)', { version: '3.0.0' }), { authorId: OTHER });
+        const sibling = await f.approveZip(await zipOf('console.log(4)', { id: 'demo.other' }));
+        await f.revoke(v1);
+        const { owners } = await f.list();
+        expect(Object.keys(owners).sort()).toEqual([v1, v2, impostor, sibling].sort());
+        expect(owners[v1]).toBe(owners[v2]);
+        expect(new Set([owners[v1], owners[impostor], owners[sibling]]).size).toBe(3);
+    });
+
+    it('没登记作者的版本不在里面；名单里没有 Discord ID，也没有目录用的作者编号', async () => {
+        const f = fixture();
+        const fingerprint = await f.approveZip(await zipOf());
+        const orphan = 'e'.repeat(64);
+        f.db.exec(`INSERT INTO apps (fingerprint, app_id, name, version, author, description, code_sha256, zip_bytes, status, reviewer_discord_id, approved_at)
+            VALUES ('${orphan}', 'demo.app', '小工具', '0.9.0', '小明', '', 'c', 1, 'reviewed', '1', 1)`);
+        await f.consent('demo.app', true);
+        await f.admin('/admin/backfill', {});
+        const { value, owners } = await f.list();
+        expect(value.reviewed).toContain(orphan);
+        expect(Object.keys(owners)).toEqual([fingerprint]);
+        const body = JSON.stringify({ value, owners });
+        expect(body).not.toContain(AUTHOR);
+        const authorKey = (await f.catalog()).value.apps[0].authorKey as string;
+        expect(authorKey).toMatch(/^[0-9a-f]{32}$/);
+        expect(body).not.toContain(authorKey);
     });
 });
 

@@ -13,19 +13,15 @@ import { answerCustomAppPrompt, backCustomAppPrompt, canJudgeCustomAppWrite, clo
 import { writeJudgeDisplayText } from '../../utils/customApps/writeJudge';
 import { encodePickedImage } from '../../utils/customApps/imagePick';
 import type { CustomAppModelKind } from '../../utils/customApps/types';
-import type { CustomAppGrantRequest } from '../../utils/customApps/hostApi';
+import { RESTORE_HELD_GRANTS, type CustomAppGrantRequest } from '../../utils/customApps/hostApi';
 import { WRITE_TARGET_RULES } from '../../utils/customApps/writeTargets';
 import Checkbox from '../os/Checkbox';
 import { FIELD_CLASS } from '../os/fieldStyles';
-import TokenImg from '../os/TokenImg';
 import CustomAppHtmlPreview from './CustomAppHtmlPreview';
-import CustomAppIcon, { customAppInitial } from './CustomAppIcon';
+import CustomAppHeldGrants from './CustomAppHeldGrants';
+import CustomAppIcon from './CustomAppIcon';
 import CustomAppReportPanel from './CustomAppReportPanel';
-
-/** 角色头像；没有头像时用名字首字。 */
-export const CharacterAvatar: React.FC<{ name: string; avatar?: string; className: string }> = ({ name, avatar, className }) => avatar
-  ? <TokenImg value={avatar} alt="" className={`${className} object-cover shrink-0`} />
-  : <div className={`${className} bg-slate-200 text-slate-600 font-bold flex items-center justify-center shrink-0`}>{customAppInitial(name)}</div>;
+import { CharacterAvatar } from './CustomAppGrantRows';
 
 type PromptOf<K extends CustomAppPrompt['kind']> = PendingCustomAppPrompt & { prompt: { kind: K } };
 type LayerPrompt = PromptOf<'pick' | 'image' | 'grant' | 'write' | 'network-secret' | 'network-host' | 'network-request' | 'over-limit'>;
@@ -327,6 +323,14 @@ const CustomAppPromptLayer: React.FC<{ appId: string; unreviewed: boolean }> = (
           )}
         </div>
         {body}
+        {/* 更新后第一次打开：在问必需项的这个弹窗里顺带给出，不另弹一个 */}
+        {(prompt.kind === 'pick' || prompt.kind === 'grant') && prompt.restorable && (
+          <div className="mt-4 rounded-xl bg-slate-50 p-3">
+            <CustomAppHeldGrants appId={app.id} listClassName="max-h-[24vh] overflow-y-auto">
+              <button onClick={() => answerCustomAppPrompt(current as PromptOf<'pick' | 'grant'>, RESTORE_HELD_GRANTS)} className={`${button} border border-slate-200 bg-white text-slate-700`}>沿用上次的授权</button>
+            </CustomAppHeldGrants>
+          </div>
+        )}
         <div className="mt-4 flex gap-3">{actions}</div>
       </div>
     </div>

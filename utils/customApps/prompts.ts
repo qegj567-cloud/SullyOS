@@ -5,7 +5,7 @@
 // 这里只是一份模块级的待答列表。界面（调模型的胶囊画在 PhoneShell，其余几种盖在运行页上）订阅它来画，
 // 用户点了以后调 answerCustomAppPrompt。全部画在宿主这一层，App 够不着，也点不了。
 import { useSyncExternalStore } from 'react';
-import type { CustomAppCharacterPermission, CustomAppGrantRequest, CustomAppHostEvent, CustomAppHostUi, CustomAppWriteConfirm } from './hostApi';
+import type { CustomAppCharacterPermission, CustomAppGrantRequest, CustomAppHostEvent, CustomAppHostUi, CustomAppWriteConfirm, RESTORE_HELD_GRANTS } from './hostApi';
 import { PROMPT_TIMEOUT_MS } from './limits';
 import type { CustomAppNetworkPreview } from './network';
 import { HostApiError, ModelOutputTruncatedError } from './protocol';
@@ -16,9 +16,9 @@ import type { RejectedCustomAppWrite } from './report';
 import type { CustomAppModelKind, CustomAppModelPurpose, CustomAppNetworkSecret, CustomAppPickedImage } from './types';
 
 export type CustomAppPrompt =
-  /** bundle：挑了就一起授权的按角色权限。required：启动前的必需项，不给就不启动。 */
-  | { kind: 'pick'; bundle: CustomAppCharacterPermission[]; required: boolean }
-  | { kind: 'grant'; request: CustomAppGrantRequest; required: boolean }
+  /** bundle：挑了就一起授权的按角色权限。required：启动前的必需项，不给就不启动。restorable：弹窗里另有「沿用上次的授权」。 */
+  | { kind: 'pick'; bundle: CustomAppCharacterPermission[]; required: boolean; restorable?: boolean }
+  | { kind: 'grant'; request: CustomAppGrantRequest; required: boolean; restorable?: boolean }
   /** canSkip：识图、语音合成的胶囊上有没有「不再提醒」，只有过审的 App 有。对话不带这一项。 */
   | { kind: 'model'; purpose: CustomAppModelPurpose; characterId?: string; canSkip?: boolean }
   /** sully.images.pick() 的选图弹窗：用户在这里点「选择图片」才拉起系统的文件选择器。 */
@@ -34,9 +34,9 @@ export type CustomAppPrompt =
 
 /** 每种确认的答复；DISMISSED 是没人答时的结果（超时、App 被关掉），一律等于拒绝。写入和联网单记一个值，只为统计上和用户拒绝分开。 */
 interface PromptAnswers {
-  pick: string | null;
+  pick: string | null | typeof RESTORE_HELD_GRANTS;
   image: CustomAppPickedImage | null;
-  grant: boolean;
+  grant: boolean | typeof RESTORE_HELD_GRANTS;
   model: 'once' | 'session' | 'always' | 'deny' | 'timeout';
   write: 'allow' | 'always' | 'deny' | 'dismissed';
   'network-secret': string | null;
@@ -317,7 +317,7 @@ export function createCustomAppPromptUi(
   return {
     pickCharacter: (options) => ask({ kind: 'pick', ...options }),
     pickImage: () => ask({ kind: 'image' }),
-    confirmGrant: (request, required) => ask({ kind: 'grant', request, required }),
+    confirmGrant: (request, required, restorable) => ask({ kind: 'grant', request, required, ...(restorable ? { restorable } : {}) }),
     confirmModel: (request) => ask({ kind: 'model', ...request }),
     confirmWrite: (request) => ask({ kind: 'write', ...request }),
     askNetworkSecret: (secret) => ask({ kind: 'network-secret', secret }),

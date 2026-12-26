@@ -20,6 +20,7 @@ import {
 } from '../../../utils/storyTheater';
 import StoryMaskBox from './StoryMaskBox';
 import StoryPresetMaker from './StoryPresetMaker';
+import StoryPresetMergeDialog from './StoryPresetMergeDialog';
 import { archiveStoryManually, saveStoryTheaterPreservingArchives } from '../../../utils/storyTheaterArchive';
 import StoryTheaterEditor from './StoryTheaterEditor';
 import StoryTheaterSession from './StoryTheaterSession';
@@ -50,9 +51,14 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
     const [archiveErrors, setArchiveErrors] = useState(new Map<string, { lastArchiveId?: string; reason: string }>());
     const [timelineFloor, setTimelineFloor] = useState<number>();
     const [editingPreset, setEditingPreset] = useState<StoryTheaterPreset | null>(null);
+    const [mergeSource, setMergeSource] = useState<StoryTheaterPreset | null>(null);
     const [maskLocked, setMaskLocked] = useState(false);
     const [deletingEntry, setDeletingEntry] = useState<StoryTheaterEntry | null>(null);
     const [deletingStory, setDeletingStory] = useState(false);
+    const branchedRoots = useMemo(() => new Set(entries.flatMap(item => item.branch ? [item.branch.rootId] : [])), [entries]);
+    const lineName = (item: StoryTheaterEntry) => item.branch ? `分支「${item.branch.name}」` : branchedRoots.has(item.id) ? '主线' : '';
+    const deletingLine = deletingEntry ? lineName(deletingEntry) : '';
+    const deleteLabel = deletingEntry?.branch ? '删除分支' : deletingLine ? '删除主线' : '删除整个剧情';
     const importInput = useRef<HTMLInputElement>(null);
     const presets = useMemo(() => withBuiltInStoryPresets(customPresets), [customPresets]);
 
@@ -162,16 +168,17 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
             setView('list');
             addToast(
                 result.remoteVectorDeleteFailures > 0
-                    ? `剧情已删除；${result.remoteVectorDeleteFailures} 条远端向量暂未同步，请检查网络`
-                    : `整个剧情「${deletingEntry.title}」已删除`,
+                    ? `${deletingLine || '剧情'}已删除，${result.remoteVectorDeleteFailures} 条远端向量暂未同步，请检查网络`
+                    : `${deletingLine || `剧情「${deletingEntry.title}」`}已删除`,
                 result.remoteVectorDeleteFailures > 0 ? 'info' : 'success',
             );
         } catch (error: any) {
-            addToast(error?.message || '删除整个剧情失败', 'error');
+            console.error('[StoryTheater] 删除剧情记录失败', error);
+            addToast(error?.message || `${deleteLabel}失败`, 'error');
         } finally {
             setDeletingStory(false);
         }
-    }, [activeEntry?.id, addToast, deletingEntry, deletingStory, remoteVectorConfig]);
+    }, [activeEntry?.id, addToast, deletingEntry, deletingStory, deleteLabel, deletingLine, remoteVectorConfig]);
 
     const selectMask = useCallback((selection: StoryTheaterMaskSelection) => {
         if (maskLocked) return;
@@ -329,15 +336,23 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
                         const youLabel = mask.selection.type === 'user' ? '你' : `你（${mask.name}）`;
                         const vectorEnabled = item.archiveStrategy === 'vector' && !item.writesToCharacterMemory;
                         const hasVectorArchive = vectorEnabled || item.archives.some(archive => archive.strategy === 'vector');
-                        return <div key={item.id} className='w-full py-5 flex items-center gap-2'>
-                            <button onClick={() => { setActiveEntry(item); setView('session'); }} className='min-w-0 flex-1 flex items-center gap-4 text-left'>
+                        const line = lineName(item);
+                        const deleteName = line ? `删除「${item.title}」的${line}` : `删除剧情 ${item.title}`;
+                        return <div key={item.id} className='w-full py-5 flex flex-wrap items-center justify-end gap-2'>
+                            <button onClick={() => { setActiveEntry(item); setView('session'); }} className='min-w-0 flex-auto w-56 flex items-center gap-3 text-left'>
                                 <div className='flex -space-x-2'>{mask.avatar ? <TokenImg value={mask.avatar} alt='' className='w-10 h-10 rounded-full object-cover border-2 border-slate-800 relative z-10' /> : <span className='w-10 h-10 rounded-full bg-slate-800 text-white grid place-items-center border-2 border-slate-800 relative z-10 text-xs font-serif'>{mask.name.slice(0, 1)}</span>}{cast.slice(0, 2).map(char => <TokenImg key={char.id} value={char.avatar} alt='' className='w-10 h-10 rounded-full object-cover border-2 border-stone-100' />)}{cast.length === 0 && <span className='w-10 h-10 rounded-full bg-slate-200 grid place-items-center'><UsersThree size={18} /></span>}</div>
-                                <div className='min-w-0 flex-1'><h3 className='font-serif font-semibold truncate'>{item.title}{item.branch && ' · ' + item.branch.name}</h3><p className='mt-1 text-[11px] text-slate-400 truncate'>{youLabel} · 角色：{cast.map(char => char.name).join('、') || '暂无'} · {item.writesToCharacterMemory ? '进入角色记忆' : vectorEnabled ? '独立向量剧场' : '独立事件盒'}</p></div>
+                                <div className='min-w-0 flex-1'>
+                                    <h3 className='font-serif font-semibold truncate'>{item.title}</h3>
+                                    {line && <p className='mt-1 text-xs font-semibold break-words text-violet-700'>{line}</p>}
+                                    <p className='mt-1 text-[11px] text-slate-400 truncate'>{youLabel} · 角色：{cast.map(char => char.name).join('、') || '暂无'} · {item.writesToCharacterMemory ? '进入角色记忆' : vectorEnabled ? '独立向量剧场' : '独立事件盒'}</p>
+                                </div>
                                 <time className='text-[10px] text-slate-400'>{new Date(item.updatedAt).toLocaleDateString()}</time>
                             </button>
-                            {item.archives.some(archive => archive.strategy === 'summary') && <button onClick={() => { setActiveEntry(item); setView('archives'); }} className='w-10 h-10 shrink-0 rounded-full bg-white border border-slate-200 grid place-items-center text-violet-600' title='查看本剧情事件盒' aria-label='查看本剧情事件盒'><Archive size={17} /></button>}
-                            {hasVectorArchive && <button onClick={() => { setActiveEntry(item); setView('vectors'); }} className='w-10 h-10 shrink-0 rounded-full bg-white border border-slate-200 grid place-items-center text-violet-600' title='查看本剧情向量记忆' aria-label='查看本剧情向量记忆'><Database size={17} /></button>}
-                            <button onClick={() => setDeletingEntry(item)} className='w-10 h-10 shrink-0 rounded-full grid place-items-center text-rose-400 active:bg-rose-50' title='删除整个剧情' aria-label={`删除剧情 ${item.title}`}><Trash size={17} /></button>
+                            <div className='flex shrink-0 items-center gap-2'>
+                                {item.archives.some(archive => archive.strategy === 'summary') && <button onClick={() => { setActiveEntry(item); setView('archives'); }} className='w-10 h-10 shrink-0 rounded-full bg-white border border-slate-200 grid place-items-center text-violet-600' title='查看本剧情事件盒' aria-label='查看本剧情事件盒'><Archive size={17} /></button>}
+                                {hasVectorArchive && <button onClick={() => { setActiveEntry(item); setView('vectors'); }} className='w-10 h-10 shrink-0 rounded-full bg-white border border-slate-200 grid place-items-center text-violet-600' title='查看本剧情向量记忆' aria-label='查看本剧情向量记忆'><Database size={17} /></button>}
+                                <button onClick={() => setDeletingEntry(item)} className='w-10 h-10 shrink-0 rounded-full grid place-items-center text-rose-400 active:bg-rose-50' title={deleteName} aria-label={deleteName}><Trash size={17} /></button>
+                            </div>
                         </div>;
                     })}</div>}
                 </section>
@@ -346,18 +361,39 @@ const StoryTheaterContent: React.FC<Props> = ({ onSwitchCompanion, onClose }) =>
                     <div className='flex items-center justify-between'><div><div className='text-[9px] tracking-[.22em] uppercase font-bold text-violet-500'>Native presets</div><h2 className='mt-1 text-lg font-semibold'>糯米机预设制作器</h2></div><div className='flex gap-2'><button onClick={() => importInput.current?.click()} className='w-10 h-10 rounded-full bg-white border border-slate-200 grid place-items-center'><UploadSimple size={17} /></button><button onClick={() => { setEditingPreset(createBlankStoryPreset()); setView('preset'); }} className='w-10 h-10 rounded-full bg-white border border-slate-200 grid place-items-center'><Plus size={17} /></button></div></div>
                     <p className='mt-2 text-xs leading-5 text-slate-500'>仅支持导入与导出糯米机专属剧情预设文件，不支持其他应用的预设格式。</p>
                     <input ref={importInput} type='file' accept='.json,.png,application/json,image/png' className='hidden' onChange={async event => { const file = event.target.files?.[0]; event.currentTarget.value = ''; if (file) await importPreset(file); }} />
-                    <div className='mt-4 divide-y divide-slate-200'>{presets.map(preset => <div key={preset.id} className='flex items-center gap-2'><button onClick={() => { setEditingPreset(preset); setView('preset'); }} className='min-w-0 flex-1 py-3 flex items-center gap-3 text-left'><span className={`w-2 h-2 rounded-full ${preset.builtIn ? 'bg-amber-400' : 'bg-violet-500'}`} /><span className='min-w-0 flex-1 text-xs font-semibold truncate'>{preset.name}</span><span className='text-[11px] text-slate-400'>{preset.builtIn ? '内置只读' : `${preset.document.prompts.length} 条`}</span></button><button onClick={() => { void downloadStoryPreset(preset); }} className='w-9 h-9 shrink-0 rounded-full grid place-items-center text-slate-400' title={`导出 ${preset.name}`}><DownloadSimple size={15} /></button></div>)}</div>
+                    <div className='mt-4 divide-y divide-slate-200'>{presets.map(preset => <div key={preset.id} className='flex items-center gap-2'>
+                        <button onClick={() => { setEditingPreset(preset); setView('preset'); }} className='min-w-0 flex-1 py-3 flex items-center gap-3 text-left'>
+                            <span className={`w-2 h-2 shrink-0 rounded-full ${preset.builtIn ? 'bg-amber-400' : 'bg-violet-500'}`} />
+                            <span className='min-w-0 flex-1'>
+                                <span className='block text-xs font-semibold break-words'>{preset.name}</span>
+                                <span className='block mt-1 text-[11px] text-slate-400'>{preset.builtIn ? '内置只读' : `${preset.document.prompts.length} 条`}</span>
+                            </span>
+                        </button>
+                        {!preset.builtIn && <button className="shrink-0 py-3 px-1 text-xs font-semibold text-violet-700"
+                            onClick={() => { setMergeSource(preset); trackEvent('打开剧情预设合并'); }}>合并去重</button>}
+                        <button onClick={() => { void downloadStoryPreset(preset); }} className='w-9 h-9 shrink-0 rounded-full grid place-items-center text-slate-400' title={`导出 ${preset.name}`}><DownloadSimple size={15} /></button>
+                    </div>)}</div>
                 </section>
             </div>
         </main>
+        {mergeSource && <StoryPresetMergeDialog source={mergeSource} presets={presets}
+            onClose={() => setMergeSource(null)}
+            onSave={async copy => {
+                await DB.saveStoryTheaterPreset(copy);
+                setCustomPresets(current => [copy, ...current]);
+                setMergeSource(null);
+                addToast('已另存合并副本，可在剧情设置中选用', 'success');
+            }}
+        />}
         {deletingEntry && <div className='fixed inset-0 z-[95] flex items-end justify-center overflow-y-auto overscroll-contain bg-slate-950/35' onClick={() => !deletingStory && setDeletingEntry(null)} role='presentation'>
             <div className='story-safe-sheet max-h-full w-full overflow-y-auto overscroll-contain sm:max-w-sm rounded-t-[28px] bg-stone-100 px-5 pt-5 shadow-2xl' onClick={event => event.stopPropagation()} role='dialog' aria-modal='true' aria-labelledby='delete-story-title'>
-                <div className='flex items-start gap-4'><div className='min-w-0 flex-1'><div className='text-[9px] uppercase tracking-[.2em] font-bold text-rose-500'>删除确认</div><h2 id='delete-story-title' className='mt-1 text-lg font-semibold'>删除整个剧情？</h2></div><button disabled={deletingStory} onClick={() => setDeletingEntry(null)} className='w-9 relative before:absolute before:-inset-0.5 h-9 shrink-0 rounded-full bg-white border border-slate-200 grid place-items-center text-slate-400 disabled:opacity-30' aria-label='关闭删除确认'><X size={16} /></button></div>
-                <p className='mt-4 text-xs leading-6 text-slate-600'>「{deletingEntry.title}」的楼层、事件盒、关系备注和本剧情专属记忆会一起删除。</p>
+                <div className='flex items-start gap-4'><div className='min-w-0 flex-1'><div className='text-[9px] uppercase tracking-[.2em] font-bold text-rose-500'>删除确认</div><h2 id='delete-story-title' className='mt-1 text-lg font-semibold'>{deleteLabel}？</h2></div><button disabled={deletingStory} onClick={() => setDeletingEntry(null)} className='w-9 relative before:absolute before:-inset-0.5 h-9 shrink-0 rounded-full bg-white border border-slate-200 grid place-items-center text-slate-400 disabled:opacity-30' aria-label='关闭删除确认'><X size={16} /></button></div>
+                <p className='mt-4 text-sm font-semibold break-words'>「{deletingEntry.title}」{deletingLine && ` · ${deletingLine}`}</p>
+                <p className='mt-2 text-xs leading-6 text-slate-600'>这条线的楼层、事件盒、关系备注和专属记忆会一起删除。{deletingEntry.branch ? '主线、其他分支和从这里分出的子分支都会保留。' : deletingLine ? '所有分支都会保留。' : ''}</p>
                 {deletingEntry.writesToCharacterMemory && <p className='mt-2 text-xs leading-5 text-amber-700'>同步到角色聊天记录里的剧情陪伴记录也会删除；已经被记忆宫殿总结成长期记忆的内容不会受影响。</p>}
                 {deletingEntry.archives.some(archive => storyArchiveRecipientIds(archive).length > 0) && <p className='mt-2 text-xs leading-5 text-amber-700'>已通过事件盒手动转入记忆宫殿或神经链接的记忆会保留，可到对应角色的记忆页面管理。</p>}
                 <p className='mt-2 text-xs leading-5 text-slate-400'>其它剧情、普通聊天与角色原有向量记忆不会受影响。删除后无法恢复。</p>
-                <div className='mt-5 grid grid-cols-2 gap-3'><button disabled={deletingStory} onClick={() => setDeletingEntry(null)} className='h-12 rounded-2xl border border-slate-200 bg-white text-xs font-bold text-slate-600 disabled:opacity-30'>取消</button><button disabled={deletingStory} onClick={() => void confirmDeleteEntry()} className='h-12 rounded-2xl bg-rose-600 text-white text-xs font-bold disabled:opacity-40'>{deletingStory ? <SpinnerGap size={17} className='mx-auto animate-spin' /> : '删除整个剧情'}</button></div>
+                <div className='mt-5 grid grid-cols-2 gap-3'><button disabled={deletingStory} onClick={() => setDeletingEntry(null)} className='h-12 rounded-2xl border border-slate-200 bg-white text-xs font-bold text-slate-600 disabled:opacity-30'>取消</button><button disabled={deletingStory} onClick={() => void confirmDeleteEntry()} className='h-12 rounded-2xl bg-rose-600 text-white text-xs font-bold disabled:opacity-40'>{deletingStory ? <SpinnerGap size={17} className='mx-auto animate-spin' /> : deleteLabel}</button></div>
             </div>
         </div>}
     </div>;

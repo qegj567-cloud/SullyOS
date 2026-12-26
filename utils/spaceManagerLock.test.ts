@@ -2,7 +2,7 @@ import { beforeEach, expect, it } from 'vitest';
 import { AppID, type Message } from '../types';
 import { APP_LOCKS_KEY } from './appLock';
 import { putImageBlob } from './blobRef';
-import { CONTENT_FAVORITES_INDEX_ASSET_ID, saveGalleryImageContentFavorite, saveMessageContentFavorite } from './contentFavorites';
+import { saveGalleryImageContentFavorite, saveGroupConversationContentFavorite, saveMessageContentFavorite } from './contentFavorites';
 import { DB, openDB } from './db';
 import { picturePreview, scanPictures } from './spaceManager';
 import { commitSpaceRows } from './userSpaceData';
@@ -26,14 +26,8 @@ async function groupImage(): Promise<Message> {
 
 it('群聊合并收藏保留群归属，原消息删除后群聊锁也遮住快照和同文件的其他令牌', async () => {
     const message = await groupImage();
-    // 金丝雀与正式版共用数据库。模拟金丝雀保存过的群聊合并收藏。
-    await DB.saveAssetRaw(CONTENT_FAVORITES_INDEX_ASSET_ID, { version: 1, items: [{
-        id: 'group-snapshot', kind: 'chat', groupId: group.id, charId: message.charId, charName: group.name,
-        messageId: message.id, sourceTimestamp: 100, favoritedAt: 110,
-        conversation: [{ messageId: message.id, role: message.role, timestamp: message.timestamp,
-            type: message.type, content: message.content, senderName: '甲' }],
-    }] });
-    // 正式版再收藏一条私聊消息，写回整个索引也不能丢掉原来的群聊锁归属。
+    await saveGroupConversationContentFavorite([message], group, () => '甲');
+    // 再收藏一条私聊消息，写回整个索引也不能丢掉原来的群聊锁归属。
     await saveMessageContentFavorite({ id: 88, charId: 'other', role: 'user', type: 'text', content: '文字', timestamp: 120 }, '乙');
     await DB.deleteMessage(message.id);
     await DB.saveGalleryImage({ id: 'alias', charId: 'other', url: await picture(), timestamp: 110 });
@@ -47,7 +41,7 @@ it('群聊合并收藏保留群归属，原消息删除后群聊锁也遮住快�
 
 it('群聊单图只剩独立收藏时仍受群聊锁保护', async () => {
     const message = await groupImage();
-    await saveMessageContentFavorite(message, group.name);
+    await saveMessageContentFavorite(message, group.name, { senderName: '甲' });
     await DB.deleteMessage(message.id);
     expect(await scanPictures([])).toMatchObject([{ category: 'favorites', protected: true, source: { charId: 'owner' } }]);
     lock(AppID.GroupChat);

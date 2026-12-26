@@ -7,7 +7,7 @@ import { useOS } from '../../context/OSContext';
 import type { ConfirmRequestOptions } from '../../hooks/useConfirmDialog';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { setCustomAppGrants, setCustomAppModelLimits, setCustomAppSecret, type CustomAppSummary } from '../../utils/customApps/installed';
-import { grantedCharacterIds, parseWriteNoAsk, revokeCustomAppCharacter, revokeCustomAppMediaNoAsk, revokeCustomAppNetworkHost, revokeCustomAppWriteNoAsk, setCustomAppShortcutCharacter, setCustomAppShortcutGroup, stepsWithCurrent } from '../../utils/customApps/grantEdits';
+import { setCustomAppShortcutCharacter, setCustomAppShortcutGroup, stepsWithCurrent } from '../../utils/customApps/grantEdits';
 import { clearCustomAppStatus, readCustomAppStatus, type CustomAppStatus } from '../../utils/customApps/shortcuts';
 import { getCustomAppModelUsage } from '../../utils/customApps/modelUsage';
 import {
@@ -23,7 +23,7 @@ import { ApiInput } from '../settings/ApiInput';
 import SettingsSelect from '../settings/SettingsSelect';
 import { trackCustomAppAutoWriteLimit, trackCustomAppWriteNoAskRevoked } from '../../utils/customAppAnalytics';
 import { CUSTOM_APP_SCENE_TEXT } from './CustomAppPermissions';
-import { CharacterAvatar } from './CustomAppPromptLayer';
+import { CharacterAvatar, CustomAppGrantRowList, useCustomAppGrantRows, type CustomAppGrantRow } from './CustomAppGrantRows';
 
 const READ_PERMISSIONS = ['characters', 'user.profile', 'chat.read', 'memory.recall', 'calendar.read'] as const;
 
@@ -41,88 +41,15 @@ interface Props {
 const FAILURE = '修改失败，请稍后再试';
 
 const GrantsCard: React.FC<Props> = ({ app, run }) => {
-  const { characters } = useOS();
-  const { grants } = app;
-  const save = (next: Grants) => void run(() => setCustomAppGrants(app.id, next), FAILURE);
-  const characterIds = grantedCharacterIds(grants);
-  const writeNoAsk = grants.writeNoAsk ?? [];
-  const mediaNoAsk = grants.mediaNoAsk ?? [];
-  const networkHosts = grants.networkHosts ?? [];
-  const characterName = (id: string | undefined) => (id === undefined ? '' : characters.find((item) => item.id === id)?.name ?? '已删除的角色');
-
+  const rows = useCustomAppGrantRows(app, app.grants);
+  const revoke = ({ key, revoked }: CustomAppGrantRow) => void run(() => setCustomAppGrants(app, revoked), FAILURE)
+    .then((ok) => { if (ok && key.startsWith('write:')) trackCustomAppWriteNoAskRevoked(); });
   return (
     <section className={card}>
       <h2 className={sectionTitle}>已授予的权限</h2>
-      {!grants.userProfile && characterIds.length === 0 && writeNoAsk.length === 0 && mediaNoAsk.length === 0 && networkHosts.length === 0 ? (
-        <p className="text-sm text-slate-500">暂无授权</p>
-      ) : (
-        <ul className="space-y-3">
-          {grants.userProfile && (
-            <li className="flex items-center justify-between gap-3">
-              <span className="text-sm text-slate-700">你的名字和人设</span>
-              <button onClick={() => save({ ...grants, userProfile: false })} className={revokeButton}>收回</button>
-            </li>
-          )}
-          {characterIds.map((id) => {
-            // 角色删了，或迁入为独立用户后编号全换了，都找不到；照样列出来让人收回。
-            const character = characters.find((item) => item.id === id);
-            const name = character?.name ?? '已删除的角色';
-            const extras = [grants.chatRead?.includes(id) && '最近聊天', grants.memoryRecall?.includes(id) && '记忆', grants.calendarRead?.includes(id) && '纪念日'].filter(Boolean);
-            return (
-              <li key={id} className="flex items-center gap-3">
-                <CharacterAvatar name={name} avatar={character?.avatar} className={`w-9 h-9 rounded-full text-sm ${character ? '' : 'opacity-50'}`} />
-                <div className="min-w-0 flex-1">
-                  <p className={`truncate text-sm ${character ? 'text-slate-700' : 'text-slate-500'}`}>{name}</p>
-                  {extras.length > 0 && <p className="mt-0.5 truncate text-xs text-slate-500">另可读取{extras.join('、')}</p>}
-                </div>
-                <button onClick={() => save(revokeCustomAppCharacter(grants, id))} className={revokeButton}>收回</button>
-              </li>
-            );
-          })}
-          {writeNoAsk.map((key) => {
-            const { purposeId, characterId } = parseWriteNoAsk(key);
-            // 包更新后入口没了也照样列出来让人收回
-            const label = app.writePurposes.find((item) => item.id === purposeId)?.label ?? '已移除的入口';
-            const name = characterName(characterId);
-            return (
-              <li key={key} className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="truncate text-sm text-slate-700">{label}</p>
-                  <p className="mt-0.5 truncate text-xs text-slate-500">写入不再询问{name && ` · ${name}`}</p>
-                </div>
-                <button
-                  onClick={() => void run(() => setCustomAppGrants(app.id, revokeCustomAppWriteNoAsk(grants, key)), FAILURE).then((ok) => { if (ok) trackCustomAppWriteNoAskRevoked(); })}
-                  className={revokeButton}
-                >收回</button>
-              </li>
-            );
-          })}
-          {mediaNoAsk.map((key) => {
-            const { purposeId, characterId } = parseWriteNoAsk(key);
-            // 包更新后用途没了也照样列出来让人收回
-            const purpose = app.modelPurposes.find((item) => item.id === purposeId);
-            const name = characterName(characterId);
-            return (
-              <li key={`media:${key}`} className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="truncate text-sm text-slate-700">{purpose?.label ?? '已移除的用途'}</p>
-                  <p className="mt-0.5 truncate text-xs text-slate-500">{purpose ? `${MODEL_KIND_TEXT[modelPurposeKind(purpose)]}不再提醒` : '不再提醒'}{name && ` · ${name}`}</p>
-                </div>
-                <button onClick={() => save(revokeCustomAppMediaNoAsk(grants, key))} className={revokeButton}>收回</button>
-              </li>
-            );
-          })}
-          {networkHosts.map((host) => (
-            <li key={`host:${host}`} className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="break-all text-sm text-slate-700">{host}</p>
-                <p className="mt-0.5 text-xs text-slate-500">允许连接</p>
-              </div>
-              <button onClick={() => save(revokeCustomAppNetworkHost(grants, host))} className={revokeButton}>收回</button>
-            </li>
-          ))}
-        </ul>
-      )}
+      {rows.length === 0
+        ? <p className="text-sm text-slate-500">暂无授权</p>
+        : <CustomAppGrantRowList rows={rows} action={(index) => <button onClick={() => revoke(rows[index])} className={revokeButton}>收回</button>} />}
     </section>
   );
 };
@@ -162,7 +89,7 @@ const ChatUseCard: React.FC<Props> = ({ app, run }) => {
     return () => { alive = false; };
   }, [appId, version]);
 
-  const save = (next: Grants) => void run(() => setCustomAppGrants(appId, next), FAILURE);
+  const save = (next: Grants) => void run(() => setCustomAppGrants(app, next), FAILURE);
   const supports = (scene: CustomAppShortcutScene) => hasStatus || shortcuts.some((shortcut) => shortcut.scenes.includes(scene));
   // 只有过审的 App 的状态进提示词（shortcuts.ts 的 readCustomAppStatusBlock）；变回未审或更新后不再申请的，旧状态照样列出来让人清
   const statusShown = app.source === 'reviewed' && hasStatus;
@@ -283,7 +210,7 @@ const ModelCard: React.FC<Props & { kind: CustomAppModelKind }> = ({ app, run, r
       confirmText: '不再询问',
       variant: 'warning',
     }))) return;
-    await run(() => setCustomAppGrants(app.id, { ...app.grants, modelNoAsk: !next }), FAILURE);
+    await run(() => setCustomAppGrants(app, { ...app.grants, modelNoAsk: !next }), FAILURE);
   };
   const limitRow = (label: string, todayUsed: number | null, item: typeof limits.auto) => (
     <LimitRow app={app} run={run} label={label} todayUsed={todayUsed} value={valueOf(item)} steps={item.steps} limit={item.field} />
@@ -334,12 +261,12 @@ const SecretsCard: React.FC<Props> = ({ app, run, requestConfirm }) => {
   const save = async () => {
     if (!editing?.value.trim() || saving) return;
     setSaving(true);
-    if (await run(() => setCustomAppSecret(app.id, editing.secret.id, editing.value), FAILURE)) close();
+    if (await run(() => setCustomAppSecret(app, editing.secret.id, editing.value), FAILURE)) close();
     setSaving(false);
   };
   const remove = async (secret: CustomAppSummary['secrets'][number]) => {
     if (!(await requestConfirm({ title: '删除此密钥？', message: `「${secret.label}」删除后无法恢复。`, confirmText: '删除' }))) return;
-    await run(() => setCustomAppSecret(app.id, secret.id, ''), FAILURE);
+    await run(() => setCustomAppSecret(app, secret.id, ''), FAILURE);
   };
 
   return (

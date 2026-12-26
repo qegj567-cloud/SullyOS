@@ -28,7 +28,7 @@ const pkg = (id: string, version: string): CustomAppPackage => ({
     icon: 'data:image/png;base64,iVBORw0KGgo=',
 });
 
-const list = (reviewed: string[], revoked: Record<string, string> = {}, restricted: CustomAppReviewList['restricted'] = {}): CustomAppReviewList => ({ v: 1, reviewed, restricted, revoked });
+const list = (reviewed: string[], revoked: Record<string, string> = {}, restricted: CustomAppReviewList['restricted'] = {}): CustomAppReviewList => ({ v: 1, reviewed, restricted, revoked, owners: {} });
 /** 名单接口这次回什么：一份名单，或者 null 表示网络失败。 */
 const serveList = (served: CustomAppReviewList | null) =>
     vi.stubGlobal('fetch', vi.fn(async () => {

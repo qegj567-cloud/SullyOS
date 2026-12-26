@@ -183,14 +183,19 @@ export interface CustomAppPickOptions {
   bundle: CustomAppCharacterPermission[];
   /** 启动前的必需项：取消就不启动。 */
   required: boolean;
+  /** 弹窗里另有「沿用上次的授权」，只在启动前问必需项、又有留底时。 */
+  restorable?: boolean;
 }
+
+/** 用户在启动前的弹窗里点了「沿用上次的授权」。用独有的值，和角色标识、同意与否都不会混。 */
+export const RESTORE_HELD_GRANTS = Symbol('restore-held-grants');
 
 /** 宿主画的确认界面。全部画在 App 够不着的那一层；没人点的超时由实现方按拒绝处理。 */
 export interface CustomAppHostUi {
   /** 用户取消时返回 null。 */
-  pickCharacter(options: CustomAppPickOptions): Promise<string | null>;
-  /** required：启动前的必需项，拒绝就不启动。 */
-  confirmGrant(request: CustomAppGrantRequest, required: boolean): Promise<boolean>;
+  pickCharacter(options: CustomAppPickOptions): Promise<string | null | typeof RESTORE_HELD_GRANTS>;
+  /** required：启动前的必需项，拒绝就不启动。restorable 同 CustomAppPickOptions。 */
+  confirmGrant(request: CustomAppGrantRequest, required: boolean, restorable?: boolean): Promise<boolean | typeof RESTORE_HELD_GRANTS>;
   /**
    * timeout：胶囊一直没人点。和拒绝同样处理，只在统计上分开。
    * 三种胶囊上都有「这次打开期间都同意」（session）；识图和语音合成带了 canSkip（过审的 App）时另有「不再提醒」（always）。
@@ -284,6 +289,8 @@ export interface CustomAppHostOptions {
   modelLimits?: CustomAppModelLimits;
   /** 授权有变化时落库。 */
   saveGrants(grants: CustomAppGrants): Promise<void>;
+  /** 有上次的授权可以沿用时才给：恢复并落库，返回恢复之后的整份授权；这个 App 已经不在了返回 null。 */
+  restoreHeldGrants?(): Promise<CustomAppGrants | null>;
   storage: { call(method: string, args: unknown[]): Promise<unknown> };
   data: CustomAppHostData;
   ui: CustomAppHostUi;
@@ -403,8 +410,9 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
   const hasBundle = (current: CustomAppGrants, id: string) => bundle.every((permission) => !!current[CHARACTER_GRANT_FIELDS[permission]]?.includes(id));
 
   /** 让用户挑一个角色并记进授权；包里标成必需的按角色权限连着一起给。取消或角色已经不在了返回 null。 */
-  const pickAndGrant = async (requiredPick: boolean) => {
-    const id = await ui.pickCharacter({ bundle, required: requiredPick });
+  const pickAndGrant = async (requiredPick: boolean, restorable = false) => {
+    const id = await ui.pickCharacter({ bundle, required: requiredPick, ...(restorable ? { restorable } : {}) });
+    if (id === RESTORE_HELD_GRANTS) return id;
     const character = id === null ? null : await data.character(id);
     track({ type: 'pick', picked: !!character });
     if (!character) return null;
@@ -437,19 +445,36 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
       if (asked) track({ type: 'launch-gate', passed });
       return passed;
     };
-    if (required.includes('user.profile') && !grants.userProfile) {
-      asked = true;
-      const allowed = await ui.confirmGrant({ permission: 'user.profile' }, true);
-      track({ type: 'grant', permission: 'user.profile', allowed });
-      if (!allowed) return finish(false);
-      await updateGrants((current) => ({ ...current, userProfile: true }));
+    // 更新后有上次的授权可以沿用时，缺什么的那个弹窗里顺带给出这个选择，不另弹一个。
+    // 沿用之后从头再看一遍还缺什么：上次给的不一定盖得住这一版标成必需的。沿用过或者没恢复成，就只剩逐项问。
+    let restore = options.restoreHeldGrants;
+    const takeRestored = async () => {
+      const run = restore!;
+      restore = undefined;
+      try {
+        grants = (await run()) ?? grants;
+      } catch (error) {
+        console.error('[custom-app] 恢复上次的授权失败', error);
+      }
+    };
+    for (;;) {
+      if (required.includes('user.profile') && !grants.userProfile) {
+        asked = true;
+        const allowed = await ui.confirmGrant({ permission: 'user.profile' }, true, !!restore);
+        if (allowed === RESTORE_HELD_GRANTS) { await takeRestored(); continue; }
+        track({ type: 'grant', permission: 'user.profile', allowed });
+        if (!allowed) return finish(false);
+        await updateGrants((current) => ({ ...current, userProfile: true }));
+      }
+      // 至少要有一个还在的、必需的按角色权限也给全了的角色
+      if (required.includes('characters') && !(await grantedCharacters()).some((character) => hasBundle(grants, character.id))) {
+        asked = true;
+        const picked = await pickAndGrant(true, !!restore);
+        if (picked === RESTORE_HELD_GRANTS) { await takeRestored(); continue; }
+        if (!picked) return finish(false);
+      }
+      return finish(true);
     }
-    // 至少要有一个还在的、必需的按角色权限也给全了的角色
-    if (required.includes('characters') && !(await grantedCharacters()).some((character) => hasBundle(grants, character.id))) {
-      asked = true;
-      if (!(await pickAndGrant(true))) return finish(false);
-    }
-    return finish(true);
   };
 
   const requirePickedCharacter = (value: unknown): string => {
@@ -477,7 +502,7 @@ export function createCustomAppHost(options: CustomAppHostOptions) {
     let pending = asking.get(key);
     if (!pending) {
       pending = (async () => {
-        const allowed = await ui.confirmGrant(request, false);
+        const allowed = (await ui.confirmGrant(request, false)) === true;
         track({ type: 'grant', permission: request.permission, allowed });
         if (!allowed) {
           deniedThisRun.add(key);

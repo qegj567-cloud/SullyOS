@@ -41,6 +41,23 @@ export function trackCustomAppImport(result: keyof typeof IMPORT_RESULT, origin:
     trackEvent('应用管理导入 App', { 结果: IMPORT_RESULT[result], 来源: IMPORT_ORIGIN[origin] });
 }
 
+// 只有旧版给过授权的更新才报，键和 grantCarry.ts 的 CustomAppGrantsOutcome 同名（none 不报）。
+const UPDATE_GRANTS: Record<string, string> = { kept: '全部沿用', partial: '部分沿用', held: '留待确认', reset: '重新授权' };
+
+/** 更新一个给过授权的 App，旧版的授权怎么了；写库成功后报。 */
+export function trackCustomAppUpdateGrants(outcome: unknown, origin: CustomAppImportOrigin): void {
+    if (typeof outcome !== 'string' || !Object.prototype.hasOwnProperty.call(UPDATE_GRANTS, outcome) || !Object.prototype.hasOwnProperty.call(IMPORT_ORIGIN, origin)) return;
+    trackEvent('更新自定义 App 的授权', { 结果: UPDATE_GRANTS[outcome], 来源: IMPORT_ORIGIN[origin] });
+}
+
+const HELD_GRANTS_ANSWER = { restored: '沿用', discarded: '不沿用' } as const;
+const HELD_GRANTS_PLACE = { manager: '应用管理', launch: '启动前' } as const;
+
+/** 用户决定要不要沿用上次的授权；写库成功后报。 */
+export function trackCustomAppHeldGrants(answer: keyof typeof HELD_GRANTS_ANSWER, place: keyof typeof HELD_GRANTS_PLACE): void {
+    trackEvent('自定义 App 上次的授权', { 答复: HELD_GRANTS_ANSWER[answer], 位置: HELD_GRANTS_PLACE[place] });
+}
+
 /** 卸载在确认之后、真删掉之后才报（docs/destructive-confirmations.md）。 */
 export function trackCustomAppUninstalled(): void {
     trackEvent('应用管理卸载 App');

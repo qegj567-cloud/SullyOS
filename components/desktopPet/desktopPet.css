@@ -2,6 +2,7 @@
 .pet-home,
 .pet-voice,
 .pet-voice-badge,
+.pet-theme-preview,
 .pet-stage {
     --pet-bg: #fff7fa;
     --pet-dot: #ffdce9;
@@ -12,7 +13,7 @@
     --pet-line: #f2d2e0;
     --pet-line-strong: #eaaec8;
     --pet-accent: #e85588;
-    --pet-accent-deep: #c93d6f;
+    --pet-accent-deep: #ac325e;
     --pet-accent-soft: #ffe3ee;
     --pet-stripe-a: #ff85ad;
     --pet-stripe-b: #fff6fa;
@@ -31,7 +32,7 @@
     --pet-line: #c7eae0;
     --pet-line-strong: #9ad8c6;
     --pet-accent: #2ba888;
-    --pet-accent-deep: #1e886d;
+    --pet-accent-deep: #176e5b;
     --pet-accent-soft: #daf6ee;
     --pet-stripe-a: #59cba9;
     --pet-stripe-b: #f4fdf9;
@@ -47,7 +48,7 @@
     --pet-line: #f3d6c3;
     --pet-line-strong: #ebb898;
     --pet-accent: #e56d3d;
-    --pet-accent-deep: #c55326;
+    --pet-accent-deep: #a04422;
     --pet-accent-soft: #ffe6d9;
     --pet-stripe-a: #ff986b;
     --pet-stripe-b: #fffaf5;
@@ -128,28 +129,6 @@
     border: 1.5px solid var(--pet-line) !important;
 }
 .pet-icon-btn::before { content: ""; position: absolute; inset: -3px; }
-
-.pet-theme-dots {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-}
-
-.pet-theme-dot {
-    width: 20px;
-    height: 20px;
-    border-radius: 999px;
-    border: 2px solid #ffffff !important;
-    box-shadow: 0 0 0 1.5px var(--pet-line-strong);
-}
-
-.pet-theme-dot.sakura { background: #ff7aa8; }
-.pet-theme-dot.mint { background: #48c2a1; }
-.pet-theme-dot.peach { background: #ff9462; }
-.pet-theme-dot[aria-pressed="true"] {
-    transform: scale(1.16);
-    box-shadow: 0 0 0 2px var(--pet-ink);
-}
 
 .pet-coin-pill {
     display: inline-flex;
@@ -1828,9 +1807,6 @@
 :is(.pet-home,.pet-stage)[data-pet-theme="mint"] {--pet-accent-deep:#176e5b}
 :is(.pet-home,.pet-stage)[data-pet-theme="peach"] {--pet-accent-deep:#a04422}
 .pet-header h1 {white-space:nowrap;font-size:17px}
-.pet-theme-dot {position:relative}
-.pet-theme-dot::after {content:"";position:absolute;inset:-11px -5px}
-.pet-theme-dots {gap:11px}
 .pet-header {gap:9px}
 .pet-scroll {padding:12px 14px 26px;gap:11px}
 .pet-showcase {
@@ -1890,7 +1866,6 @@
     .pet-scroll {padding-inline:9px}
     .pet-header {padding-inline:9px;gap:6px}
     .pet-header h1 {font-size:15px}
-    .pet-theme-dots {gap:8px}
     .pet-coin-pill {padding-inline:6px}
     .pet-tools button svg {display:none}
     .pet-showcase-bar small {font-size:11px}

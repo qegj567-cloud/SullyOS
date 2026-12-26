@@ -133,12 +133,13 @@ export function fixture(options: { token?: string; migrations?: number } = {}) {
         return admin('/admin/approve', { submissionId: (opened.value.submission as { id: string }).id, reviewerId: REVIEWER, screenshotUrls: body.screenshotUrls });
     };
     const revoke = (fingerprint: string, reason = '藏了按日期切换的逻辑') => admin('/admin/revoke', { fingerprint, reason, reviewerId: REVIEWER });
-    /** 断言原样的 JSON；同时确认客户端的解析器认得这份名单。 */
+    /** 断言原样的 JSON；同时确认客户端的解析器认得这份名单。归属编号（owners）单独给。 */
     const list = async () => {
         const res = await call('/list');
-        const value = await res.json() as Record<string, unknown>;
-        expect(parseCustomAppReviewList(value)).not.toBeNull();
-        return { res, value };
+        const body = await res.json() as Record<string, unknown>;
+        expect(parseCustomAppReviewList(body)).toEqual(body);
+        const { owners, ...value } = body;
+        return { res, value, owners: owners as Record<string, string> };
     };
     const catalog = async () => {
         const res = await call('/catalog');

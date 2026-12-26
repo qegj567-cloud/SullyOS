@@ -58,9 +58,9 @@ it('私聊只列挑过、还在的角色，群聊列全部的群；开关写进�
   await showApp({});
   expect(switches()).toEqual(['私聊 角色甲=true', '群聊 群一=false']);
   await click(host.querySelector('[aria-label="群聊 群一"]')!);
-  expect(setGrants).toHaveBeenLastCalledWith('test.mood', { characters: ['c1', 'gone'], shortcutCharacters: ['c1'], shortcutGroups: ['g1'] });
+  expect(setGrants).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'test.mood' }), { characters: ['c1', 'gone'], shortcutCharacters: ['c1'], shortcutGroups: ['g1'] });
   await click(host.querySelector('[aria-label="私聊 角色甲"]')!);
-  expect(setGrants).toHaveBeenLastCalledWith('test.mood', { characters: ['c1', 'gone'], shortcutCharacters: [] });
+  expect(setGrants).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'test.mood' }), { characters: ['c1', 'gone'], shortcutCharacters: [] });
 });
 
 it('不支持的场合不列；只申请了状态的两组都列；什么都没登记的没有这一块', async () => {

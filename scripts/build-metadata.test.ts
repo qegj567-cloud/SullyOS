@@ -1,4 +1,4 @@
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,6 +7,7 @@ import { build, createServer, type Rollup } from 'vite';
 import { transform } from 'esbuild';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pageBuildDefines, pageBuildMetadataPlugin, type PageBuildMetadata } from './build-metadata';
+import { startupRecoveryPlugin } from './startup-recovery-plugin';
 
 const first: PageBuildMetadata = { buildId: 'm000001-aaaaaaa', branch: 'master', commit: 'aaaaaaa', time: '2026-11-06 10:00 UTC+8' };
 const second: PageBuildMetadata = { buildId: 'm000002-bbbbbbb', branch: 'release', commit: 'bbbbbbb', time: '2026-11-06 11:00 UTC+8' };
@@ -48,6 +49,33 @@ const html = (output: Rollup.RollupOutput['output'], name = 'index.html') => Str
 const inline = (page: string) => page.match(/<script\b[^>]*data-sully-build[^>]*>([\s\S]*?)<\/script>/)![1];
 
 describe('page-scoped build metadata', () => {
+  it.each(['/', './', '/canary/'])('keeps one early UTF-8 declaration ahead of the actual inline startup scripts at %s', async base => {
+    const app = join(root, 'app');
+    await mkdir(join(app, 'public'), { recursive: true });
+    for (const file of ['release-channel-gate.js', 'startup-recovery.js', 'user-space-transition.js']) {
+      await copyFile(new URL('../public/' + file, import.meta.url), join(app, 'public', file));
+    }
+    await copyFile(new URL('../index.html', import.meta.url), join(app, 'index.html'));
+    await writeFile(join(app, 'index.tsx'), 'globalThis.started = true');
+    const channel = base === '/canary/' ? 'canary' : 'stable';
+    const result = await build({
+      root: app, base, configFile: false, logLevel: 'silent',
+      plugins: [startupRecoveryPlugin(first.buildId, channel), pageBuildMetadataPlugin(first)],
+      build: { write: false },
+    }) as Rollup.RollupOutput;
+    const page = html(result.output);
+    const declaration = page.match(/<meta\s+charset=["']utf-8["']\s*\/?>/gi);
+    expect(declaration).toHaveLength(1);
+    expect(Buffer.from(page).subarray(0, 1024).toString()).toMatch(/<head>\s*<meta\s+charset=["']utf-8["']\s*\/?>/i);
+    const order = ['data-sully-build=', `data-channel="${channel}"`, '启动尚未完成', 'sully_space_transition_v1', 'vendor/tailwind-', 'type="module"'];
+    let previous = -1;
+    for (const marker of order) {
+      const index = page.indexOf(marker);
+      expect(index, marker).toBeGreaterThan(previous);
+      previous = index;
+    }
+  });
+
   it('keeps entry and lazy chunk names/bytes identical when only release metadata changes', async () => {
     const a = await bundle(first), b = await bundle(second);
     expect(scripts(a).length).toBeGreaterThanOrEqual(2);

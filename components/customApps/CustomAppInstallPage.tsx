@@ -3,11 +3,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { CaretRight, PencilSimple } from '@phosphor-icons/react';
 import { useOS } from '../../context/OSContext';
-import { trackCustomAppImport, type CustomAppImportOrigin } from '../../utils/customAppAnalytics';
+import { trackCustomAppImport, trackCustomAppUpdateGrants, type CustomAppImportOrigin } from '../../utils/customAppAnalytics';
 import { CustomAppInstallRefusedError, installCustomApp, reviewSourceOf, useInstalledCustomApps } from '../../utils/customApps/installed';
 import { customAppContentFlags, customAppFingerprint, type CustomAppContentFlag } from '../../utils/customApps/review';
 import { readStoredCustomAppReviewList } from '../../utils/customApps/reviewList';
 import { refreshCustomAppReview } from '../../utils/customApps/reviewSync';
+import type { CustomAppGrantsOutcome } from '../../utils/customApps/grantCarry';
 import type { CustomAppPackage } from '../../utils/customApps/types';
 import { removeCustomAppWidgetsPatch } from '../../utils/launcherLayout';
 import CustomAppFlagBadges from './CustomAppFlagBadges';
@@ -19,6 +20,15 @@ import CustomAppWidgetList from './CustomAppWidgetList';
 export const card = 'rounded-2xl bg-white border border-slate-100 p-4';
 export const sectionTitle = 'mb-2 text-xs font-bold text-slate-500';
 export const rowButton = 'w-full flex items-center justify-between rounded-2xl bg-white border border-slate-100 px-4 py-3.5 text-sm text-slate-700 active:bg-slate-50';
+
+/** 更新成功的提示里，授权没有全部沿用时接着说的一句。 */
+const GRANTS_OUTCOME_TEXT: Record<CustomAppGrantsOutcome, string> = {
+  none: '',
+  kept: '',
+  partial: '，部分授权需重新确认',
+  held: '，上次的授权可在应用管理中沿用',
+  reset: '，授权需重新确认',
+};
 
 export const UnreviewedBadge = () => (
   <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-700">未经审核</span>
@@ -82,12 +92,13 @@ const CustomAppInstallPage: React.FC<{ pkg: CustomAppPackage; origin: CustomAppI
     const updating = !!existing;
     setBusy(true);
     try {
-      await installCustomApp(pkg);
+      const { grantsOutcome } = await installCustomApp(pkg);
       // 新包不再登记的组件从桌面清掉；还登记着的留在原位，模板跟着新包换
       const widgets = removeCustomAppWidgetsPatch(theme, pkg.manifest.id, (pkg.manifest.widgets ?? []).map((widget) => widget.id));
       if (widgets) void updateTheme(widgets).catch((error) => console.warn('[customApps] 清理桌面组件失败', error));
       trackCustomAppImport(updating ? 'updated' : 'installed', origin);
-      addToast(updating ? `已更新「${pkg.manifest.name}」` : `已安装「${pkg.manifest.name}」`, 'success');
+      trackCustomAppUpdateGrants(grantsOutcome, origin);
+      addToast(updating ? `已更新「${pkg.manifest.name}」${GRANTS_OUTCOME_TEXT[grantsOutcome]}` : `已安装「${pkg.manifest.name}」`, 'success');
       // 安装途中返回的，页面已经换了，不再跳
       if (aliveRef.current) onInstalled();
     } catch (err) {
