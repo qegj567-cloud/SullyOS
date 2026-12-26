@@ -7,7 +7,7 @@ import { AppID, OSTheme, DesktopDecoration, AppearancePreset, Toast } from '../t
 import { INSTALLED_APPS, Icons } from '../constants';
 import { processImage, processImageToBlob } from '../utils/file';
 import { imageFailure } from '../hooks/useImagePicker';
-import { deleteBlobRef, putImageBlob, useBlobRefUrl } from '../utils/blobRef';
+import { deleteBlobRef, isBlobRef, putImageBlob, useBlobRefUrl } from '../utils/blobRef';
 import { useCropPicker } from '../components/os/ImageCropDialog';
 import TokenImg from '../components/os/TokenImg';
 import {
@@ -772,6 +772,27 @@ const Appearance: React.FC = () => {
       { id: 'Sunset', name: '日落', config: { hue: 20, saturation: 90, lightness: 60 }, color: 'hsl(20, 90%, 60%)' },
   ];
 
+  // 看起来是默认壁纸时，可能只是本次启动暂时读不到原图。只在长按重置时核对。
+  const confirmHiddenWallpaperReset = async (slot: 'wallpaper' | 'lock_wallpaper') => {
+      const lock = slot === 'lock_wallpaper';
+      try {
+          if (!isBlobRef(await DB.getAsset(slot))) {
+              addToast(lock ? '锁屏当前已跟随桌面壁纸' : '当前已是默认壁纸', 'info');
+              return false;
+          }
+      } catch (error) {
+          console.warn('[外观] 无法核对已保存的壁纸', slot, error);
+          addToast('暂时无法核对原壁纸，请稍后重试', 'error');
+          return false;
+      }
+      return requestConfirm({
+          title: lock ? '锁屏恢复跟随桌面？' : '恢复默认手机壁纸？',
+          message: '已保存的壁纸暂时没有显示。继续会移除这张壁纸的设置，想保留请取消并重新打开应用。',
+          confirmText: lock ? '跟随桌面' : '恢复默认',
+          variant: 'warning',
+      });
+  };
+
   const handleWallpaperUpload = async (file: File) => {
       try {
           addToast('正在处理壁纸 (原画质)...', 'info');
@@ -1381,11 +1402,9 @@ const Appearance: React.FC = () => {
                         className="aspect-[9/16] w-1/2 short:w-[39dvh] mx-auto bg-slate-100 rounded-2xl overflow-hidden relative shadow-inner mb-4 group cursor-pointer"
                         onClick={() => wallpaperInputRef.current?.click()}
                         onLongPress={async () => {
-                            if (theme.wallpaper === DEFAULT_WALLPAPER) {
-                                addToast('当前已是默认壁纸', 'info');
-                                return;
-                            }
-                            const ok = await requestConfirm({
+                            const ok = theme.wallpaper === DEFAULT_WALLPAPER
+                              ? await confirmHiddenWallpaperReset('wallpaper')
+                              : await requestConfirm({
                                 title: '恢复默认手机壁纸？',
                                 message: '将把当前桌面壁纸恢复为系统默认壁纸。',
                                 confirmText: '恢复默认',
@@ -1446,10 +1465,7 @@ const Appearance: React.FC = () => {
                         className="aspect-[9/16] w-1/2 short:w-[39dvh] mx-auto bg-slate-100 rounded-2xl overflow-hidden relative shadow-inner mb-4 group cursor-pointer"
                         onClick={() => lockWallpaperInputRef.current?.click()}
                         onLongPress={async () => {
-                            if (!theme.lockWallpaper) {
-                                addToast('锁屏当前已跟随桌面壁纸', 'info');
-                                return;
-                            }
+                            if (!theme.lockWallpaper && !(await confirmHiddenWallpaperReset('lock_wallpaper'))) return;
                             await updateTheme({ lockWallpaper: undefined });
                             addToast('锁屏已恢复跟随桌面壁纸', 'success');
                         }}

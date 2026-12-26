@@ -1585,6 +1585,7 @@ describe('随行桌宠按用户空间导出和恢复',()=>{
     it.each(['text_only','full'] as const)('%s 往返保留阵容、API 与矢量工程，其他空间独立',async mode=>{
         const {emptyPets,parsePets,togglePet}=await import('./desktopPet/state');
         const state=emptyPets();togglePet(state,'pet-a');state.enabled=true;
+        state.theme='#1e7ab6';
         // 旧版存档没有收回名单，放出时仍应显示全部出勤成员。
         delete state.recalledIds;
         const {depart,buyGear,pack}=await import('./desktopPet/raising');
@@ -1625,6 +1626,7 @@ describe('随行桌宠按用户空间导出和恢复',()=>{
         const restored=await DB.getAsset('desktop_pet_v1');
         expect(JSON.parse(restored!)).toEqual(state);
         expect(releasedPets(parsePets(restored))).toEqual(state.active);
+        expect(parsePets(restored).theme).toBe('#1e7ab6');
         expect(JSON.parse((await DB.getAsset('desktop_pet_api'))!).presetId).toBe('fixture');
         const cards=(await DB.getMessagesByCharId('pet-a')).filter(m=>m.type==='score_card');
         expect(cards.map(m=>[m.role,m.metadata?.scoreCard])).toEqual([['user',cardData],['assistant',quoteData]]);

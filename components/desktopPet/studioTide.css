@@ -220,7 +220,8 @@ html #styles button[aria-pressed=true]::after {
 html #styles small { color:var(--muted); background:var(--veil); font-weight:500 }
 html body.eye-workspace[data-eye-step=shine] #styles button { background:#646988; color:#fff }
 html #hairList svg { background:none }
-html #figurePanel .figure-color { background:var(--wash) }
+html #figurePanel .figure-color,
+html #figurePanel .garment-colors label { background:var(--wash); color:var(--ink) }
 html #figureLibrary .wardrobe-heading h2 { color:var(--ink) }
 html body #figureLibrary .wardrobe-library .garment-files button {color:var(--highlight);background:transparent;border:0}
 html body #figureLibrary .wardrobe-library .garment-files button:enabled:hover {background:var(--wash)}

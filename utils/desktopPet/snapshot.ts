@@ -4,6 +4,7 @@ import {observationModes,parseObservation} from './observation';
 import {DB} from '../db';
 import {PET_STATE_KEY, PET_API_KEY, parsePetRecord, releasedPets} from './petRecord';
 import type {PetState} from './state';
+import {petThemeKind} from './theme';
 import {androidPetStatus,hasAndroidPet,hasSavedScreenshotFolder,remembersScreenshotFolder} from './androidPet';
 
 function appearance(s:PetState) {
@@ -25,8 +26,12 @@ export async function petSnapshot() {
         const {cleanCorpus} = await import('./localReactions');
         hasPack = packs.some(pack => Object.keys(cleanCorpus(pack)).length > 0);
     }
+    // Keep the existing snapshot width and the original background labels for legacy palettes.
+    const flags = appearance(s);
+    const kind = petThemeKind(s.theme);
     return {
-        ...appearance(s),
+        ...flags,
+        桌宠背景: kind === '原三色' ? flags.桌宠背景 : `${flags.桌宠背景}·${kind}色`,
         ...(hasAndroidPet()?{桌宠记住截图提醒:remembersScreenshotFolder()?'开':'关'}:{}),
         桌宠语料包: hasPack?'有':'无',
         桌宠借眼: observationModes[parseObservation(s.observation)?.mode??'manual'],
@@ -48,6 +53,7 @@ export async function petHelpSnapshot() {
     })).catch(()=>({手机桌宠:'未能读取'})) : undefined;
     return {
         ...appearance(s),
+        桌宠主题色: petThemeKind(s.theme),
         ...mobile,
         桌宠语料包: Object.values(s.corpora||{}).some(pack=>Object.keys(pack).length)?'有':'无',
         桌宠借眼: s.active.length===1 && isSelfPet(s.active[0]) ? '仅自己出勤，无法借眼' : observationModes[s.observation?.mode??'manual'],

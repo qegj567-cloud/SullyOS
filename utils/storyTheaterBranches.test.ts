@@ -72,6 +72,24 @@ describe('fictional story branches', () => {
         expect((await MemoryNodeDB.getById(nodes[0].id))?.content).toBe('shared');
     });
 
+    it('deletes only the selected branch and keeps its parent, same-name sibling and child', async () => {
+        const { entry, ids } = await seed();
+        const target = await forkStoryBranch({ entryId: entry.id, afterMessageId: ids[4], name: '梦境' });
+        const sibling = await forkStoryBranch({ entryId: entry.id, afterMessageId: ids[1], name: '梦境' });
+        const child = await forkStoryBranch({ entryId: target.id, afterMessageId: (await floors(target))[3].id, name: '梦醒' });
+        const survivors = [entry, sibling, child];
+        const previous = await Promise.all(survivors.map(floors));
+
+        await deleteStoryTheaterData(target);
+
+        expect(await floors(target)).toEqual([]);
+        expect(await MemoryNodeDB.getByCharId(storyTheaterThreadId(target.id))).toEqual([]);
+        expect(getStoryBranchFamily(child, await DB.getStoryTheaters()).map(item => item.id).sort())
+            .toEqual(survivors.map(item => item.id).sort());
+        expect(await Promise.all(survivors.map(floors))).toEqual(previous);
+        expect(await MemoryNodeDB.getByCharId(storyTheaterThreadId(child.id))).toHaveLength(1);
+    });
+
     it('keeps legacy vector boxes at the tip; restores original floors at an earlier fork with uncertain provenance', async () => {
         const { entry, ids } = await seed(true);
         const tip = await forkStoryBranch({ entryId: entry.id, afterMessageId: ids.at(-1)!, name: '续篇', storyDate: '前世' });

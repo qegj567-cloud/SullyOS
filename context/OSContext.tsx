@@ -701,18 +701,20 @@ export const isPaperWallpaper = (wallpaper?: string) => {
 // 变量记住当前 objectURL，换壁纸时回收上一张，避免泄漏。
 let currentWallpaperObjUrl: string | null = null;
 let currentLockWallpaperObjUrl: string | null = null;
+type WallpaperSlot = 'wallpaper' | 'lock_wallpaper';
 
 /**
  * 原子替换壁纸指针；旧令牌在确认已不被桌面、锁屏、外观预设或皮肤备份引用后后台清理。
  * 清理不阻塞换壁纸渲染，且任何引用检查失败都会保守地保留旧 Blob。
  */
-const replaceWallpaperAssetPointer = async (assetId: 'wallpaper' | 'lock_wallpaper', next: string | null): Promise<void> => {
+const replaceWallpaperAssetPointer = async (assetId: WallpaperSlot, next: string | null): Promise<void> => {
     let previous: string | null = null;
     try {
         previous = await DB.getAsset(assetId);
         if (next) await DB.saveAsset(assetId, next);
         else await DB.deleteAsset(assetId);
-    } catch {
+    } catch (error) {
+        console.warn('[壁纸] 更新 assets 失败', assetId, error);
         return;
     }
     if (previous && previous !== next && isBlobRef(previous)) {
@@ -1007,6 +1009,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   // 主题（连同 assets 表里的小组件图）真的从存储读全了没有。启动读取中途出错时 isDataLoaded 照样会变 true，
   // 此时 state 里可能还是默认主题或缺图的主题，自动写主题的迁移要等这个标记，否则会把它写回存储、盖掉用户自己的
   const themeLoadedRef = useRef(false);
+  // 启动时没能显示的本机图片。只供本空间系统备份核对，不写进主题或对外分享。
+  const unreadWallpapers = useRef<Partial<Record<WallpaperSlot, string>>>({});
   const [apiConfig, setApiConfig] = useState<APIConfig>(defaultApiConfig);
   const [isLocked, setIsLocked] = useState(true);
   
@@ -2115,6 +2119,36 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
             if (Array.isArray(assets)) {
                 assets.forEach(a => assetMap[a.id] = a.data);
 
+                // 启动读取与用户主动换图分开。SDK 的 get 会把读库异常也返回为 null，
+                // 这里直接走同一个数据库适配器，既保留原始错误，也不因一次失败清掉指针。
+                const loadLocalWallpaper = async (slot: WallpaperSlot, stored: string) => {
+                    const token = isBlobRef(stored) ? stored : await migrateDataUrlToRef(stored);
+                    if (!isBlobRef(token)) return stored;
+                    let url: string | undefined;
+                    try {
+                        const blob = await DB.getBlobAsset(token.slice(BLOBREF_PREFIX.length));
+                        if (blob) url = URL.createObjectURL(blob);
+                        else console.warn('[壁纸] blob_assets 暂未找到图片，保留原引用', slot);
+                    } catch (error) {
+                        console.warn('[壁纸] 启动读取 blob_assets 失败，保留原引用', slot, error);
+                    }
+                    if (!url) {
+                        if (stored !== token) return stored; // 旧 data URL 本身仍可显示
+                        unreadWallpapers.current[slot] = stored;
+                        return undefined;
+                    }
+                    delete unreadWallpapers.current[slot];
+                    // 只有成功迁移的旧 data URL 需要写回。读取现有令牌连同值也不重写。
+                    if (stored !== token) await replaceWallpaperAssetPointer(slot, token);
+                    const previous = slot === 'wallpaper' ? currentWallpaperObjUrl : currentLockWallpaperObjUrl;
+                    if (slot === 'wallpaper') currentWallpaperObjUrl = url;
+                    else currentLockWallpaperObjUrl = url;
+                    if (previous) {
+                        try { URL.revokeObjectURL(previous); }
+                        catch (error) { console.warn('[壁纸] 释放旧图片失败', slot, error); }
+                    }
+                    return url;
+                };
                 if (assetMap['wallpaper']) {
                     // assets 'wallpaper' 现在存的是指针（blobref 令牌 / 旧 data: / http）。
                     // 解析成可渲染 url（令牌→objectURL；旧 data: 顺手迁移成 Blob）。
@@ -2124,12 +2158,17 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                         loadedTheme.wallpaper = DEFAULT_WALLPAPER;
                         if (legacyAssetWallpaper) loadedTheme = migrateLegacyDefaultPalette(loadedTheme);
                         await DB.deleteAsset('wallpaper');
+                    } else if (isBlobRef(assetMap.wallpaper) || assetMap.wallpaper.startsWith('data:')) {
+                        loadedTheme.wallpaper = await loadLocalWallpaper('wallpaper', assetMap.wallpaper) ?? DEFAULT_WALLPAPER;
                     } else {
                         loadedTheme.wallpaper = await resolveWallpaperStoredValue(assetMap['wallpaper'], preserveNostalgia);
                     }
                 }
                 if (assetMap['lock_wallpaper']) {
-                    loadedTheme.lockWallpaper = await resolveLockWallpaperStoredValue(assetMap['lock_wallpaper']);
+                    const lock = assetMap.lock_wallpaper;
+                    loadedTheme.lockWallpaper = isBlobRef(lock) || lock.startsWith('data:')
+                        ? await loadLocalWallpaper('lock_wallpaper', lock)
+                        : await resolveLockWallpaperStoredValue(lock);
                 }
 
                 // Deprecated legacy asset — purge silently so it can never be rendered again.
@@ -3535,10 +3574,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         const legacyWallpaper = isLegacyDefaultWallpaper(wallpaper);
         const preserveNostalgia = shouldPreserveLegacyDefaultWallpaper(wallpaper, newTheme.desktopVariant);
         newTheme.wallpaper = await resolveWallpaperStoredValue(wallpaper, preserveNostalgia);
+        delete unreadWallpapers.current.wallpaper;
         if (legacyWallpaper && !preserveNostalgia) Object.assign(newTheme, migrateLegacyDefaultPalette(newTheme));
     }
     if ('lockWallpaper' in updates) {
         newTheme.lockWallpaper = await resolveLockWallpaperStoredValue(lockWallpaper);
+        delete unreadWallpapers.current.lock_wallpaper;
     }
     if (!savingShortcut) setTheme(newTheme);
 
@@ -4478,12 +4519,14 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               sanitizedPresetTheme.desktopVariant,
           );
           sanitizedPresetTheme.wallpaper = await resolveWallpaperStoredValue(sanitizedPresetTheme.wallpaper, preserveNostalgia);
+          delete unreadWallpapers.current.wallpaper;
           if (legacyWallpaper && !preserveNostalgia) {
               Object.assign(sanitizedPresetTheme, migrateLegacyDefaultPalette(sanitizedPresetTheme));
           }
       }
       if ('lockWallpaper' in sanitizedPresetTheme) {
           sanitizedPresetTheme.lockWallpaper = await resolveLockWallpaperStoredValue(sanitizedPresetTheme.lockWallpaper);
+          delete unreadWallpapers.current.lock_wallpaper;
       }
       // 外观字体：旧预设、别人分享来的预设里是整份 data URL，先收进字体库换成编号（失败则保留 data URL）。
       // 同时把 custom_font_data 对齐到这次的字体：它在启动时会盖过 localStorage，不处理的话重启又回到上一套的字体。
@@ -4591,6 +4634,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       stopBeautyUsage('appearance'); stopBeautyUsage('chat:*');
       try {
           await resolveLockWallpaperStoredValue(undefined);
+          unreadWallpapers.current = {};
           setTheme(defaultTheme);
           applyCustomFont(undefined);
 
@@ -5217,15 +5261,21 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               // （blobref 令牌 / 旧 data: / http）。旧 data: 值仍走下面 processObject 的
               // data:→assets/* 抽取管线。
               if (backupData.theme) {
+                  // 临时回退只影响显示。备份时再次核对持久引用，其他页面已经换图或重置就不带旧图。
+                  const { wallpaper, lock_wallpaper: lockWallpaper } = unreadWallpapers.current;
                   const wp = (backupData.theme as any).wallpaper;
                   if (typeof wp === 'string' && wp.startsWith('blob:')) {
                       const ptr = await DB.getAsset('wallpaper'); // blobref 令牌 / 旧 data: / http
                       (backupData.theme as any).wallpaper = ptr || '';
+                  } else if (wp === DEFAULT_WALLPAPER && wallpaper && (await DB.getAsset('wallpaper')) === wallpaper) {
+                      (backupData.theme as any).wallpaper = wallpaper;
                   }
                   const lockWp = (backupData.theme as any).lockWallpaper;
                   if (typeof lockWp === 'string' && lockWp.startsWith('blob:')) {
                       const ptr = await DB.getAsset('lock_wallpaper');
                       (backupData.theme as any).lockWallpaper = ptr || undefined;
+                  } else if (!lockWp && lockWallpaper && (await DB.getAsset('lock_wallpaper')) === lockWallpaper) {
+                      (backupData.theme as any).lockWallpaper = lockWallpaper;
                   }
               }
 

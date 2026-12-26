@@ -2,7 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {hexToWheel,wheelAt,wheelToHex,type WheelColor} from '../../utils/colorWheel';
 import './color-wheel.css';
 
-export function ColorWheel({label,value,onChange,onBegin,onEnd}:{label:string;value:string;onChange:(value:string)=>void;onBegin:()=>void;onEnd:()=>void}){
+export function ColorWheel({label,value,onChange,onBegin,onEnd,renderResult}:{label:string;value:string;onChange:(value:string)=>void;onBegin:()=>void;onEnd:()=>void;renderResult?:(hex:string)=>React.ReactNode}){
  const [color,setColor]=useState(()=>hexToWheel(value));
  const panel=useRef<HTMLDivElement>(null);
  const latest=useRef(color),drag=useRef<number|null>(null),brightness=useRef(false);
@@ -24,7 +24,7 @@ export function ColorWheel({label,value,onChange,onBegin,onEnd}:{label:string;va
    onKeyDown={e=>{if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(e.key))return;e.preventDefault();onBegin();const c=latest.current;update({...c,h:(c.h+(e.key==='ArrowLeft'?-3:e.key==='ArrowRight'?3:0)+360)%360,s:e.key==='Home'?0:e.key==='End'?1:Math.max(0,Math.min(1,c.s+(e.key==='ArrowUp'?.03:e.key==='ArrowDown'?-.03:0)))});commit();}}>
    <i style={{left:`${50+Math.cos(angle)*color.s*50}%`,top:`${50+Math.sin(angle)*color.s*50}%`,backgroundColor:wheelToHex(color)}}/>
   </div>
-  <div className="figure-color-result"><span style={{background:wheelToHex(color)}}/><output>{wheelToHex(color).toUpperCase()}</output><small>拖动选色 · 松手应用</small></div>
+  {renderResult ? renderResult(wheelToHex(color)) : <div className="figure-color-result"><span style={{background:wheelToHex(color)}}/><output>{wheelToHex(color).toUpperCase()}</output><small>拖动选色 · 松手应用</small></div>}
   <label className="figure-color-light">明暗<input type="range" min="0" max="100" aria-label={`${label}明暗`} value={Math.round(color.v*100)} style={{'--wheel-track':`linear-gradient(to right,#000,${wheelToHex({...color,v:1})})`} as React.CSSProperties} onChange={e=>{if(!brightness.current){brightness.current=true;onBegin();}update({...latest.current,v:Number(e.target.value)/100});}} onPointerUp={()=>{if(brightness.current){brightness.current=false;commit();}}} onKeyUp={()=>{if(brightness.current){brightness.current=false;commit();}}} onBlur={()=>{if(brightness.current){brightness.current=false;commit();}}} onPointerCancel={()=>{brightness.current=false;update(hexToWheel(value));onEnd();}}/><output>{Math.round(color.v*100)}%</output></label>
  </div>;
 }
