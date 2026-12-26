@@ -7,7 +7,7 @@ import { renderChatDecorationSample } from '../components/chat/ChatDecorationSam
 import { COLLABORATION_MAKER_MAP, installableToChatTheme, parseInstallableArtifactBlocks, validateInstallableArtifact } from '../features/collaboration/makers';
 import { BUBBLE_SELECTOR_GROUPS } from './chatWhitebox';
 import { decorationPatches, parseDecorationText, readBubbleDecoration } from './chatDecoration';
-import { checkWorkshopCss, workshopPrompt } from './decorationWorkshop';
+import { checkWorkshopCss, makeWorkshopPreset, workshopPrompt } from './decorationWorkshop';
 import { scopeBubbleThemeCss } from './bubbleCss';
 import { decorationPreviewScenes } from './decorationPreviewScenes';
 import { withdrawWhiteboxParts } from './whiteboxParts';
@@ -287,4 +287,15 @@ it('matches one side of the right member in groups and in the maker preview, whe
     }
     // 范围外的旧写法保持原来的处理，不因此在群聊里开始生效
     expect(scopeBubbleThemeCss('.sully-chat-message-ai{margin:0}', '.a')).toBe('.a .sully-chat-message-ai{margin:0}');
+});
+
+it('导出气泡前按导入的规则检查，对方无法导入时不导出', async () => {
+    const theme = { ...makeWorkshopPreset('bubbles').parts.bubbles!, id: 'custom-1', name: '示例', type: 'custom' as const, customCss: '.sully-bubble-ai{color:red;&:hover{color:blue}}' };
+    os.customThemes = [theme];
+    await withMaker({}, async host => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        await act(async () => [...host.querySelectorAll('button')].find(button => button.textContent?.includes('我的自定义气泡'))!.click());
+        await click(host, '导出');
+        await vi.waitFor(() => expect(os.addToast.mock.calls).toEqual([['他人将无法导入此作品，请修改后再分享。此气泡样式包含嵌套规则，无法导入：.sully-bubble-ai', 'error']]));
+    });
 });

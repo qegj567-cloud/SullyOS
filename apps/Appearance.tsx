@@ -33,7 +33,8 @@ import { systemCssText, useSystemStyleState } from '../utils/systemStyleState';
 import { readShareFile } from '../utils/pngShare';
 import BeautyShareChannel from '../components/appearance/BeautyShareChannel';
 import { BeautyContentsDialog } from '../components/share/BeautyShareContents';
-import { presetSelectionAnalytics, type BeautyShareSelection } from '../utils/beautyShareContents';
+import { presetSelectionAnalytics, selectBeautyShareContents, type BeautyShareSelection } from '../utils/beautyShareContents';
+import { checkSharedBeauty } from '../utils/importedCssGate';
 import { homeWidgetPatch, isSpecialHome } from '../utils/homeWidgetPage';
 import { hasBeautyReceiveRequest,hasBeautyLibraryRequest } from '../utils/beautyNavigation';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
@@ -357,6 +358,8 @@ const PresetManager: React.FC<PresetManagerProps> = ({ presets, onSave, onApply,
     const handleExport = async (id: string, selection: BeautyShareSelection) => {
         try {
             const preset = presets.find(p => p.id === id);
+            const pack = { type: 'sully_appearance_preset', ...preset };
+            const remoteStyles = checkSharedBeauty(selectBeautyShareContents(pack, selection));
             // 导出前明文密钥体检 + 二次确认（外观预设正常不含密钥 → 提示「安全，可分享」）。
             if (!(await confirmExportSafety(preset))) return;
             const blob = await onExport(id, selection);
@@ -365,8 +368,8 @@ const PresetManager: React.FC<PresetManagerProps> = ({ presets, onSave, onApply,
 
             const result = await shareOrDownloadBlob({ blob, fileName, shareTitle: title, card: { kind: 'appearance', title: preset?.name || '外观预设' } });
             if (result === 'cancelled') return;
-            trackEvent('按内容导出外观预设', presetSelectionAnalytics({ type: 'sully_appearance_preset', ...preset }, selection, 'share'));
-            addToast(result === 'shared' ? '已打开预设分享面板' : '预设已导出', 'success');
+            trackEvent('按内容导出外观预设', presetSelectionAnalytics(pack, selection, 'share'));
+            addToast((result === 'shared' ? '已打开预设分享面板' : '预设已导出') + (remoteStyles && `。${remoteStyles}`), 'success');
         } catch (e: any) {
             addToast(e.message || '导出失败', 'error');
         }

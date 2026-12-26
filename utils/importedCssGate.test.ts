@@ -11,12 +11,14 @@ import { installableCss, parseInstallableArtifactBlocks, validateInstallableArti
 import { trackEvent } from './analytics';
 import { beautyRequest, downloadBeauty } from './beautyShareClient';
 import { cssImportPreset, readLegacyWhiteboxShare } from './beautyCssAttribution';
-import { readLibraryDecorations } from './decorationLibrary';
+import { readLibraryDecorations, saveLibraryDecoration } from './decorationLibrary';
 import { makeWorkshopPreset, replaceWorkshopCss } from './decorationWorkshop';
-import { BeautyImportRejectedError, confirmImportedAppearance, confirmImportedCss, confirmImportedDecorations } from './importedCssGate';
+import { shareOrDownloadBlob } from './shareExport';
+import { BeautyImportRejectedError, checkSharedBeauty, confirmImportedAppearance, confirmImportedCss, confirmImportedDecorations } from './importedCssGate';
 
 vi.mock('./analytics', async importOriginal => ({ ...await importOriginal<object>(), trackEvent: vi.fn() }));
 vi.mock('./beautyShareClient', async importOriginal => ({ ...await importOriginal<object>(), beautyRequest: vi.fn(), downloadBeauty: vi.fn() }));
+vi.mock('./shareExport', async importOriginal => ({ ...await importOriginal<object>(), shareOrDownloadBlob: vi.fn(async () => 'shared') }));
 vi.mock('../components/share/BeautyPresetPreview', () => ({ default: () => null }));
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -129,14 +131,14 @@ describe('导入前的关口', () => {
 });
 
 describe('导入装扮页', () => {
-    const open = async () => {
+    const open = async (page: 'import' | 'share' = 'import', props: Partial<React.ComponentProps<typeof BeautyShareChannel>> = {}) => {
         vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} });
         const host = document.body.appendChild(document.createElement('div'));
         const root = createRoot(host);
         const os = { theme: {}, characters: [], customThemes: [], customIcons: {}, appearancePresets: [], registerBackHandler: () => () => {}, closeApp: () => {} } as any;
-        await act(async () => root.render(React.createElement(OSPreviewProvider, { value: os }, React.createElement(BeautyShareChannel, { presets: [], onExport: async () => new Blob(), onImport: async () => '', onBusyChange: () => {} }))));
+        await act(async () => root.render(React.createElement(OSPreviewProvider, { value: os }, React.createElement(BeautyShareChannel, { presets: [], onExport: async () => new Blob(), onImport: async () => '', onBusyChange: () => {}, ...props }))));
         const button = (label: string) => [...host.querySelectorAll('button')].find(item => item.textContent === label)!;
-        await act(async () => host.querySelector<HTMLButtonElement>('[data-dress-guide="import"]')!.click());
+        await act(async () => host.querySelector<HTMLButtonElement>(`[data-dress-guide="${page}"]`)!.click());
         return { host, button, close: async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); } };
     };
     const paste = async (page: Awaited<ReturnType<typeof open>>, css: string, category = 'bubbles') => {
@@ -171,7 +173,7 @@ describe('导入装扮页', () => {
         const before = (await readLibraryDecorations()).length;
         try {
             await paste(page, ESCAPE);
-            await wait(() => alertText(page.host) === '此气泡样式包含嵌套规则，无法导入');
+            await wait(() => alertText(page.host) === '此气泡样式包含嵌套规则，无法导入：.sully-bubble-ai');
             expect(await readLibraryDecorations()).toHaveLength(before);
         } finally { await page.close(); }
     });
@@ -211,6 +213,92 @@ describe('导入装扮页', () => {
             expect(await readLibraryDecorations()).toHaveLength(before);
         } finally { await page.close(); }
     });
+
+    describe('文件、图片和 CSS 分享', () => {
+        const NESTED = '.sully-psyche-card{color:red;&:hover{color:blue}}';
+        const REASON = '他人将无法导入此作品，请修改后再分享。此心象样式包含嵌套规则，无法导入：.sully-psyche-card';
+        const save = async (name: string, customCss: string) => {
+            const preset = makeWorkshopPreset('psyche');
+            preset.name = name; preset.parts.psyche!.customCss = customCss;
+            await saveLibraryDecoration(preset, { kind: 'self' });
+        };
+        const share = async (name: string, method: string, action: string, props?: Parameters<typeof open>[1]) => {
+            vi.mocked(shareOrDownloadBlob).mockClear();
+            HTMLDialogElement.prototype.close = vi.fn();
+            const writeText = vi.fn(async () => {});
+            Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+            const page = await open('share', props);
+            await act(async () => page.button(method).click());
+            await act(async () => Simulate.change(page.host.querySelector('input[maxlength="60"]')!, { target: { value: '作者' } } as any));
+            const row = () => [...page.host.querySelectorAll<HTMLButtonElement>('.beauty-preset-row')].find(item => item.textContent!.includes(name));
+            await wait(row);
+            await act(async () => row()!.click());
+            await wait(() => page.button(action) && !page.button(action).disabled);
+            await act(async () => page.button(action).click());
+            return { ...page, writeText };
+        };
+        const methods = [['文件分享', '分享预设文件'], ['图片分享', '制作分享图片'], ['文件分享', '复制带署名的 CSS']];
+
+        it.each(methods)('%s「%s」：对方会被拒绝的作品不送出，写明原因', async (method, action) => {
+            await save('嵌套心象', NESTED);
+            const page = await share('嵌套心象', method, action);
+            try {
+                await wait(() => alertText(page.host) === REASON);
+                expect(shareOrDownloadBlob).not.toHaveBeenCalled();
+                expect(page.writeText).not.toHaveBeenCalled();
+                expect(imported()).toEqual([]);
+            } finally { await page.close(); }
+        });
+
+        it.each(methods)('%s「%s」：含 @import 时照常送出，附上提示', async (method, action) => {
+            await save('外部样式心象', '@import "https://fonts.example/a.css"; .sully-psyche-card{color:red}');
+            const page = await share('外部样式心象', method, action);
+            try {
+                await wait(() => [...page.host.querySelectorAll('[role="status"]')].some(item => item.textContent!.endsWith('他人导入时将询问是否允许加载，来源：fonts.example。')));
+                expect(vi.mocked(shareOrDownloadBlob).mock.calls.length + page.writeText.mock.calls.length).toBe(1);
+                expect(alertText(page.host)).toBeUndefined();
+                expect(imported()).toEqual([]);
+            } finally { await page.close(); }
+        });
+
+        it('外观预设按文件分享时同样检查', async () => {
+            const preset = { id: 'ap', name: '夜色', createdAt: 1, theme: { chatPsyche: { styleId: 'custom', customCss: NESTED } } } as any;
+            const zip = new (await import('jszip')).default();
+            zip.file('preset.json', JSON.stringify({ type: 'sully_appearance_preset', version: 1, ...preset }));
+            const file = await zip.generateAsync({ type: 'arraybuffer' });
+            const page = await share('夜色', '文件分享', '分享预设文件', { presets: [preset], onExport: async () => new Blob([file]) });
+            try {
+                await wait(() => alertText(page.host) === REASON);
+                expect(shareOrDownloadBlob).not.toHaveBeenCalled();
+            } finally { await page.close(); }
+        });
+    });
+});
+
+describe('分享前的检查', () => {
+    it('与导入的结论一致，不询问、不计入导入的统计，日志不带选择器', async () => {
+        const nested = (selector: string) => `${selector}{color:red;@media (width > 1px){color:blue}}`;
+        const selectors = { psyche: '.sully-psyche-card', profile: '.chat-profile-sheet', schedule: '.sully-schedule-root', journal: '.sully-journal-root', date: '.meeting-reading', story: '.meeting-reading', collaboration: '.collab-ui-root', bubbles: '.sully-bubble-ai' } as const;
+        const packs = Object.entries(selectors).map(([category, selector]) => {
+            const preset = makeWorkshopPreset(category as keyof typeof selectors);
+            (preset.parts[category as keyof typeof selectors] as { customCss?: string }).customCss = nested(selector);
+            return [preset, selector] as const;
+        });
+        packs.push([cssImportPreset(nested('.sully-chat-avatar-wrap'), '头像框', 'avatar').preset, '.sully-chat-avatar-wrap'], [cssImportPreset(nested('.sully-chat-root'), '背景', 'background').preset, '.sully-chat-root']);
+        for (const [preset, selector] of packs) {
+            const message = await confirmImportedDecorations([preset]).then(() => '', error => error.message as string);
+            expect(message, selector).toMatch(new RegExp(`包含嵌套规则，无法导入：\\${selector}$`));
+            vi.mocked(trackEvent).mockClear(); vi.mocked(console.warn).mockClear();
+            expect(() => checkSharedBeauty(preset), selector).toThrow(message);
+            expect(trackEvent).not.toHaveBeenCalled();
+            expect(vi.mocked(console.warn).mock.calls).toEqual([[expect.stringMatching(/^\[美化分享\] 此.+样式包含嵌套规则，无法导入$/)]]);
+        }
+        expect(() => checkSharedBeauty({ type: 'sully_appearance_preset', theme: { launcherWidgetCss: nested('.sully-widget') } })).toThrow('组件样式不支持嵌套规则');
+        expect(checkSharedBeauty(cssImportPreset('html{color:red;&:hover{color:blue}}', '白框').preset)).toBe('');
+        expect(checkSharedBeauty(cssImportPreset(REMOTE, '白框').preset)).toContain('来源：fonts.example、无法识别的地址');
+        expect(dialog()).toBeNull();
+        expect(trackEvent).not.toHaveBeenCalled();
+    });
 });
 
 describe('协同工作的作品', () => {
@@ -221,7 +309,7 @@ describe('协同工作的作品', () => {
         const good = bubble('.sully-chat-root :is(.sully-bubble-user, .sully-bubble-ai) { box-shadow: 0 3px 10px #2222; }');
         expect(validateInstallableArtifact(good)).toEqual([]);
         await confirmImportedCss(installableCss(good));
-        expect(validateInstallableArtifact(bubble(ESCAPE))).toEqual(['此气泡样式包含嵌套规则，无法导入']);
+        expect(validateInstallableArtifact(bubble(ESCAPE))).toEqual(['此气泡样式包含嵌套规则，无法导入：.sully-bubble-ai']);
         for (const [kind, selector] of [['journal-css', '.sully-journal-root'], ['schedule-css', '.sully-schedule-root'], ['psyche-css', '.sully-psyche-card']]) {
             expect(validateInstallableArtifact(artifact(kind, { css: `${selector}{color:red}` })), kind).toEqual([]);
             expect(validateInstallableArtifact(artifact(kind, { css: `${selector}{color:red}\n){}\nhtml{color:red}` })), kind).toHaveLength(1);
@@ -234,8 +322,8 @@ describe('协同工作的作品', () => {
     });
 });
 
+const between = (file: string, start: string, end: string) => { const text = readFileSync(file, 'utf8'); const from = text.indexOf(start); expect(from, `${file}: ${start}`).toBeGreaterThan(-1); return text.slice(from, text.indexOf(end, from)); };
 it('每个导入入口都在写入之前经过关口', () => {
-    const between = (file: string, start: string, end: string) => { const text = readFileSync(file, 'utf8'); const from = text.indexOf(start); expect(from, `${file}: ${start}`).toBeGreaterThan(-1); return text.slice(from, text.indexOf(end, from)); };
     const channel = 'components/appearance/BeautyShareChannel.tsx';
     const os = 'context/OSContext.tsx';
     // [文件, 流程开头, 第一处写入]
@@ -257,4 +345,19 @@ it('每个导入入口都在写入之前经过关口', () => {
         ['apps/Chat.tsx', 'const handleCollaborationInstall = ', 'await addCustomTheme('],
         // 必须等结果：漏写 await 时调用还在，写入却不会被拦住
     ]) expect(between(file, start, write), `${file}: ${start}`).toMatch(/await (?:\(await import\([^)]*\)\)\.)?confirmImported(?:Css|Decorations|Appearance)\(|confirmImportedCss\([^;]*\)\s*\.then\(/);
+});
+
+it('每个分享出口都在送出之前检查', () => {
+    // [文件, 流程开头, 送出]。提示里的外部样式来源要接住，所以都有返回值
+    for (const [file, start, send] of [
+        ['components/share/BeautySharePanel.tsx', 'const submit = ', 'await beautyRequest<'],
+        ['components/share/BeautySharePanel.tsx', 'const pack=normalizeBeautyPackage(selectedCandidate', 'await beautyRequest<'],
+        ['components/appearance/BeautyShareChannel.tsx', 'const exportEntry=', 'await navigator.clipboard.writeText('],
+        ['components/appearance/BeautyShareChannel.tsx', "if(entry.kind==='appearance'){const {default:JSZip}", 'else{'],
+        ['components/appearance/BeautyShareChannel.tsx', 'else{const preset=await portableDecoration(', 'await shareOrDownloadBlob('],
+        ['apps/Appearance.tsx', 'const handleExport = ', 'await shareOrDownloadBlob('],
+        ['components/chat/ChatDecorationPresets.tsx', 'const share=', 'await shareOrDownloadFile('],
+        ['components/chat/BubbleMaker.tsx', 'const exportSavedTheme = ', 'await shareOrDownloadFile('],
+        ['components/journal/JournalAppearanceEditor.tsx', 'const exportCss = ', 'await shareOrDownloadFile('],
+    ]) expect(between(file, start, send), `${file}: ${start}`).toMatch(/remoteStyles ?= ?checkShared(?:Beauty|Css)\(/);
 });

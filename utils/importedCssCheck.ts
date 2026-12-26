@@ -1,5 +1,5 @@
 /**
- * 导入别人的美化作品时对 CSS 的检查（纯函数）。为什么只在导入时查、白框为什么不查范围，见 docs/beauty-share.md「导入时的检查」。
+ * 美化作品的 CSS 检查（纯函数），导入和分享用同一份。什么时候查、白框为什么不查范围，见 docs/beauty-share.md「导入时的检查」。
  *
  * validateScopedCss 按文字切分选择器，嵌套规则、多余括号、字符串断行、转义的 @ 规则名都能让它看漏规则。
  * 这里先按浏览器的分词方式把字符串、url()、注释和转义换成不影响结构的占位（cssLiterals.ts），再交给 postcss 解析，两边看到的规则就是同一份。
@@ -27,6 +27,8 @@ function importHost(params: string, literals: string[]): string {
 }
 
 export interface ImportedCssProblem { reason: string; selector?: string }
+/** 给用户看的整句。选择器属于作品内容，不进日志。 */
+export const importedCssProblemText = ({ reason, selector }: ImportedCssProblem) => selector ? `${reason}：${selector}` : reason;
 
 const selectorKey = (selector: string) => selector.replace(/"\d+"/g, '""').replace(/\s+/g, ' ').trim();
 /** 按文字切分就能看见的选择器和它出现的次数，也就是作者明写、审核时读得到的那些。 */
@@ -54,10 +56,11 @@ function findProblem(root: Root, name: string, scopes: ReadonlyArray<Pick<RegExp
                 const customProperty = inRule && /^--(?:[\w-]|[^\x00-\x7f])+$/.test(node.prop) && /^\s*:\s*$/.test(node.raws.between ?? '');
                 if ((node.value.includes('{') && !customProperty) || (scoped && !inRule && !(parent?.type === 'atrule' && /^font-face$/i.test(parent.name)))) return { reason: `此${name}样式的属性写法有误，无法导入` };
             } else if (node.type !== 'comment') {
-                if (inRule) return { reason: `此${name}样式包含嵌套规则，无法导入` };
+                // 写出外层规则的选择器：里面那条往往只是 &:hover 或 @media，不好定位
+                if (parent?.type === 'rule') return { reason: `此${name}样式包含嵌套规则，无法导入`, selector: parent.selector };
                 if (node.type === 'rule') {
                     for (const selector of splitCssSelectors(node.selector).map(item => item.trim()).filter(Boolean)) {
-                        if (/&/.test(selector)) return { reason: `此${name}样式包含 & 选择器，无法导入` };
+                        if (/&/.test(selector)) return { reason: `此${name}样式包含 & 选择器，无法导入`, selector };
                         // 名字里的非 ASCII 字符和转义出来的符号都算名字，换成下划线，免得范围名后面接一截也被当成到此为止
                         const plain = selector.replace(/[^\x00-\x7f]/g, '_');
                         if (scopes.some(scope => scope.test(plain)) || tolerate(selector)) continue;
@@ -95,7 +98,7 @@ export function inspectImportedCss(source: string, category: ImportedCssCategory
     catch (error) {
         // 括号没配对，或者夹着 Markdown 代码围栏、--> 这类不是 CSS 的内容。postcss 会把认不出的词拼进原因里，去掉再记
         const { reason, line } = error as { reason?: string; line?: number };
-        console.warn(`[美化导入] ${name}样式解析失败：第 ${line ?? '?'} 行，${String(reason ?? (error as Error)?.name).replace(/^(Unknown word)[\s\S]*/, '$1')}`);
+        console.warn(`[美化样式] ${name}样式解析失败：第 ${line ?? '?'} 行，${String(reason ?? (error as Error)?.name).replace(/^(Unknown word)[\s\S]*/, '$1')}`);
         return reject(`此${name}样式的格式有误，无法导入`);
     }
     if (escapedAtRule) return reject(`此${name}样式的 @ 规则名包含转义字符，无法导入`);
