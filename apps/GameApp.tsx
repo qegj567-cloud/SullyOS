@@ -1033,9 +1033,14 @@ ${logText}
             variant: 'danger',
         })) return;
         
+        // 确认期间新的一轮可能已经写完，把这条旧旁白换掉了：以库里最新的剧情为准，找不到就不动
         const keepUntil = activeGame.logs[index]?.id;
+        const rolledBack = await patchGame(activeGame.id, current => {
+            const at = current.logs.findIndex(l => l.id === keepUntil);
+            return at < 0 ? null : { ...current, logs: current.logs.slice(0, at + 1) };
+        });
+        if (!rolledBack) { addToast('该记录已被替换，剧情未回退。请重新选择。', 'info'); return; }
         forgetRuns(activeGame.id);
-        await patchGame(activeGame.id, current => ({ ...current, logs: current.logs.slice(0, current.logs.findIndex(l => l.id === keepUntil) + 1) }));
         addToast('时间回溯成功', 'success');
         trackEvent('回退剧情到某条记录');
     };

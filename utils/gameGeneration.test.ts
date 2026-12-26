@@ -194,3 +194,16 @@ it('推演时返回大厅，完成后点开存档看得到新旁白，重新推�
     await reply({ gm_narrative: '再来旁白' });
     expect(await contents()).toEqual(['序章', '推门', '旧旁白', '原来的建议', '再来旁白']);
 });
+
+const rollbackButtons = () => [...host.querySelectorAll('button')].filter(item => /回退|Rollback/.test(item.textContent || ''));
+
+it('确认回退前这条旁白已被新的一轮换掉：剧情不动，并说明原因', async () => {
+    await DB.saveGame(game()); await mount(); await reroll();
+    await click(rollbackButtons().at(-1));
+    await reply({ gm_narrative: '新旁白' });
+    await click(button('确认回退'));
+    expect(await contents()).toEqual(['序章', '推门', '新旁白']);
+    const toasts = os.addToast.mock.calls.map(call => call[0]).join();
+    expect(toasts).toContain('该记录已被替换');
+    expect(toasts).not.toContain('时间回溯成功');
+});
