@@ -220,7 +220,8 @@ async function openV2Backup(
         throw new Error('损坏的备份包：metadata.json 解析失败，已中止导入（数据未改动）。');
     }
 
-    if (manifest.mode === 'media_only') data.collaborationBackupMode = 'media_only';
+    // 样式只以清单为准，确认框和恢复都看它；有一段时间导出的 metadata 里没有这个字段
+    if (manifest.mode === 'full' || manifest.mode === 'text_only' || manifest.mode === 'media_only') data.collaborationBackupMode = manifest.mode;
     const stores = manifest.stores || {};
     const fields = Object.keys(stores);
 

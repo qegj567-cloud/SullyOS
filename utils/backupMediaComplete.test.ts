@@ -433,6 +433,27 @@ it.each([
     expect(await mismatches(seeded, bytes, true)).toEqual([]);
 });
 
+it.each(['text_only', 'full'] as const)('旧分片备份的 metadata 里没有样式字段时，以清单为准：%s', async mode => {
+    const { pack } = await transfer('旧的单用户'), db = await openSpaceDB('default'), collab = await openCollaborationSpace('default');
+    const file = (id: string) => ({ id, createdAt: 1, blob: new Blob([id], { type: 'text/plain' }) });
+    const [before, after] = [inline(), inline()];
+    await commitSpaceRows(db, { characters: [{ id: 'c1', name: '导出时', avatar: before }] });
+    await commitSpaceRows(collab, { assets: [file('packed')] });
+    const old = await edited(await pack(mode), async zip => {
+        const data = JSON.parse(await zip.file('metadata.json')!.async('string'));
+        expect(data.collaborationBackupMode).toBe(mode);
+        delete data.collaborationBackupMode;
+        zip.file('metadata.json', JSON.stringify(data));
+    });
+    await commitSpaceRows(db, { characters: [{ id: 'c1', name: '后来改的', avatar: after }] });
+    await commitSpaceRows(collab, { assets: [file('later')] });
+    let plan: any;
+    await withApp(os => os.importSystem(old, { confirmRestore: given => { plan = given; return true; } }));
+    expect(plan.mode).toBe(mode); // 确认框据此写明图片动不动
+    expect(await readSpaceRow(db, 'characters', 'c1')).toMatchObject({ name: '导出时', avatar: mode === 'full' ? before : after });
+    expect((await readSpaceStore(collab, 'assets')).map(row => row.id)).toEqual(mode === 'full' ? ['packed'] : ['later', 'packed']);
+});
+
 it('以前恢复时留下的没有内容的歌曲和附件，媒体备份能补上；内容还在的不动', async () => {
     const [main, collab] = [await openSpaceDB('default'), await openCollaborationSpace('default')];
     const song = { id: 'ace_step_song_old', data: { blob: new Blob(['歌曲'], { type: 'audio/mpeg' }), mimeType: 'audio/mpeg' } }, attachment = { id: 'file', createdAt: 1, blob: new Blob(['附件'], { type: 'text/plain' }) };
