@@ -4,7 +4,6 @@
  */
 import { closetPictureOwner, isActivityTextAsset } from './activityBackup';
 import { addOrFill, isImagePatchStore, pickImages, type PatchReport } from './backupImagePatch';
-import { isBackupMedia } from './backupExport';
 import { patchRowsInPlace } from './backupMessageRows';
 import { FONT_LIBRARY_INDEX_ID, isFontLibraryAsset } from './fontLibrary';
 import { HELP_HISTORY_KEY, restoreHelpMedia } from './sullyHelpBackup';
@@ -20,11 +19,6 @@ export const mayBeTextAsset = (id: unknown): id is string => typeof id === 'stri
     && mayIncludeVoiceAsset(id, false) && !isFontLibraryAsset(id) && !closetPictureOwner(id);
 /** 文字包带走的行。直接存着二进制的（生成的歌曲、录音）置空后没有意义，不进文字包。 */
 export const isTextAsset = (row: any): boolean => mayBeTextAsset(row?.id) && !hasBlob(row);
-/**
- * 恢复文字包时，包里没有也留在本机的行：文字包不带的，和整行就是一张图的（壁纸、图标、动态背景）。其余的是文字记录，按快照清掉。
- */
-export const staysOnTextRestore = (row: any): boolean => !isTextAsset(row) || isBackupMedia(row.data);
-
 /** 装着正文的类别，按存储用量的分类登记判断（docs/storage-usage.md）。 */
 const BODY_CATEGORIES: ReadonlySet<StorageCategoryKey> = new Set<StorageCategoryKey>(['chat', 'favorites', 'friendFeed', 'help']);
 /** 行里可能没有图、本身却是美化作品的：外观预设、装扮和白框收藏、作品来源、各角色选用的部件、像素形象的搭配、像素小屋的主题。 */
@@ -50,12 +44,15 @@ export const absentCharacters = (db: IDBDatabase, ids: readonly string[]): Promi
     request.onsuccess = () => { const local = new Set(request.result); resolve(ids.filter(id => !local.has(id))); };
     request.onerror = () => reject(request.error);
 });
-/** 主键里带着哪个不在本机的角色的编号，如 pixel_char_<角色编号>、[角色编号, 房间]。带着就不新建，记进 report。 */
-const isOrphan = (key: IDBValidKey, { absent = [], report }: MaterialOptions): boolean => {
-    const owner = (Array.isArray(key) ? key : [key]).flatMap(part => absent.filter(character => {
+/** 主键里带着 characters 中哪个角色的编号，如 pixel_char_<角色编号>、[角色编号, 房间]。 */
+export const ownerInKey = (key: IDBValidKey, characters: readonly string[]): string | undefined =>
+    (Array.isArray(key) ? key : [key]).flatMap(part => characters.filter(character => {
         const id = String(part), at = id.lastIndexOf(character);
         return at >= 0 && !/[A-Za-z0-9]/.test(id[at - 1] ?? '') && !/[\w-]/.test(id[at + character.length] ?? '');
     }))[0];
+/** 带着不在本机的角色的编号就不新建，记进 report。 */
+const isOrphan = (key: IDBValidKey, { absent = [], report }: MaterialOptions): boolean => {
+    const owner = ownerInKey(key, absent);
     if (owner !== undefined) report?.missingCharacters.add(owner);
     return owner !== undefined;
 };

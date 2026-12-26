@@ -1649,7 +1649,7 @@ const Settings: React.FC = () => {
           {change.unrelated && <p className="break-words font-bold text-red-600">备份中的角色与{user || '当前用户'}在本机的角色全部不同，此备份可能不属于同一位用户。</p>}
           {change.removed && line(`${user}恢复后将清除的本机角色`, change.removed)}
       </>;
-      const textOnly = <p>此备份仅含文字，本机现有的图片、音频与字体不受影响；备份中没有的记录会连同其中的图片一并清除。仍缺少的图片可再导入同一时间导出的媒体备份补回。</p>;
+      const textOnly = <p>此备份仅含文字，本机现有的图片、音频与字体不受影响，表情、贴纸、装扮等图片素材与相册照片同样保留；备份中没有的角色、聊天等文字记录会连同其中的图片一并清除。仍缺少的图片可再导入同一时间导出的媒体备份补回。</p>;
       const cloud = 'clearsCloud' in plan && plan.clearsCloud && <p>恢复后本机不存在的角色，其主动消息的云端任务与数据会一并清除。多台设备共用同一后端时，仅存在于其他设备的角色也会受影响。</p>;
       if (media) return requestConfirm({
           title: '用媒体备份补充图片？',

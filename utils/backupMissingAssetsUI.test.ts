@@ -134,7 +134,7 @@ it('lists exactly which users a backup touches before restoring it', async () =>
     expect(creating.text).toContain('备份不包含当前用户「甲」，当前用户的数据不受影响。恢复完成后将切换到「乙」');
 
     // 文字备份覆盖已有用户时，说明现有图片保留、多出来的记录会清除。
-    const noImages = '此备份仅含文字，本机现有的图片、音频与字体不受影响；备份中没有的记录会连同其中的图片一并清除。仍缺少的图片可再导入同一时间导出的媒体备份补回';
+    const noImages = '此备份仅含文字，本机现有的图片、音频与字体不受影响，表情、贴纸、装扮等图片素材与相册照片同样保留；备份中没有的角色、聊天等文字记录会连同其中的图片一并清除。仍缺少的图片可再导入同一时间导出的媒体备份补回';
     expect((await ask({ kind: 'spaces', mode: 'text_only', overwrite: [{ name: '甲' }], create: [], sharedSettings: false }, '确认覆盖')).text).toContain(noImages);
     expect((await ask({ kind: 'current', mode: 'text_only' }, '确认覆盖')).text).toContain(noImages);
     expect((await ask({ kind: 'current', mode: 'full' }, '确认覆盖')).text).not.toContain(noImages);

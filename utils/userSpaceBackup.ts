@@ -46,11 +46,11 @@ import { collectBlobRefs } from './backupBlobs';
 import { isBlobRef } from './blobRef';
 import { migrateLegacyAssetDocuments } from './legacyDocumentMigration';
 import { migrateLegacyWhiteboxPresets } from './legacyWhiteboxPresets';
-import { isPlainBackupValue, parseJsonText, spliceJsonText, stripBackupImages } from './backupExport';
+import { isModelMedia, isPlainBackupValue, parseJsonText, spliceJsonText, stripBackupImages } from './backupExport';
 import { indexSizeMatches } from './blobBytes';
 import { emptyThemeAsset, isMediaAsset, isTextAsset, mayBeTextAsset, readThemeSetting, MATERIAL_STORES, localStickers, restoreMaterials, absentCharacters } from './backupMediaAssets';
 import { applyImagePatches, applyLocalImagePatches, createPatchReport, imagePatch, logPatchReport, isImagePatchStore, localImagePatches, type ImagePatch } from './backupImagePatch';
-import { keepsLocalMedia, settingStaysOnTextRestore, settingsWithLocalMedia, TextTableRestore, withLocalMedia } from './backupTextRestore';
+import { finishTextTables, keepsLocalMedia, settingStaysOnTextRestore, settingsWithLocalMedia, TextTableRestore, withLocalMedia } from './backupTextRestore';
 import { createDamagedPictureGuard, assertBackupStillReadable, BackupCorruptError } from './backupFormat';
 import { spaceDisplayName, listUserSpaces, SESSION_SPACE_ID, readSpaceLocal, writeSpaceLocal, rawSpaceStorage, isSharedSpaceKey, saveUserSpaces, sharedSettingForBackup, createSpaceStorage, prepareUserSpaceRestore, assertUserSpaceAvailable, isUserSpaceDeleted, isUserSpaceDeleting, storageKeys, type UserSpace } from './userSpaces';
 import { isDisposableLocalKey, parseLegacyCreatorDraftKey } from './localDocumentKeys';
@@ -512,7 +512,7 @@ async function writeUserSpaces(zip: OverlappedArchiveWrites, archive: BackupArch
         }
         if (Array.isArray(value)) { const out = []; for (const [index, item] of value.entries()) out.push(isPlainBackupValue(item) ? item : await encode(item, '', `${location} → 第 ${index + 1} 项`)); return out; }
         if (value && typeof value === 'object') {
-            if (mode !== 'text_only' && (value.format === 'live2d' || value.format === 'vrm') && value.assetId && !value.builtIn) await addAsset(value.assetId, `${location} → 素材文件`);
+            if (mode !== 'text_only' && isModelMedia(value)) await addAsset(value.assetId, `${location} → 素材文件`);
             const out: Record<string, any> = Object.create(null);
             for (const [k, v] of Object.entries(value)) out[k] = isPlainBackupValue(v, k) ? v : await encode(v, k, `${location} → ${backupAssetField(k)}`);
             return out;
@@ -1394,7 +1394,7 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
         const view = rawSpaceStorage && createSpaceStorage(rawSpaceStorage, space.id);
         if (!mediaOnly) prepareUserSpaceRestore(space.id, true);
         if (!asNewUsers && view) suppressFeedbackInvitation(view);
-        const droppedCustomAppIds = new Set<string>();
+        const droppedCustomAppIds = new Set<string>(), textTables: TextTableRestore[] = [];
         for (const { store, table, collab, paths, rowCount, ordered } of tables) {
             if (mediaOnly && !patched && store === 'emoji_categories' // 旧规则不新建表情，分类跟着本机已有的表情走
                 || patched && !isPatchedMediaStore(store)) { unit += paths.length; continue; }
@@ -1466,12 +1466,18 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
             // 空表没有要留的，走下面整页写入的快路
             const textTable = keepsMedia && keepsLocalMedia(store) && await countRows(storage, table) ? new TextTableRestore(storage, store, table) : undefined;
             textTable?.keep(damagedIds);
+            if (textTable) textTables.push(textTable);
             const pendingSecrets = new PendingSecretRows(store, mediaOnly || textTable ? undefined : secrets);
             const keepRows: IDBValidKey[] = [...pendingSecrets.keys, ...(store === 'assets' ? LOCAL_ONLY_ASSETS : []), ...damagedIds];
             const writeTextRows = async (rows: any[]) => {
-                const characters: any[] = [];
-                await retry(() => { characters.length = 0; return textTable!.write(rows, row => { if (store === 'characters') characters.push(row); }); });
-                if (store === 'characters') await snapshotWrittenCharacters(storage, characters, replaceOnCommit);
+                if (store !== 'characters') return retry(() => textTable!.write(rows));
+                if (replaceOnCommit) await snapshotWrittenCharacters(storage, [], true);
+                // 旧角色可能内嵌几 MB 的图，合并后逐个写，不把整页角色连图一起留在内存里
+                for (const row of rows) {
+                    let written: any;
+                    await retry(() => textTable!.write([row], next => { written = next; }));
+                    await snapshotWrittenCharacters(storage, [written], false);
+                }
             };
             for (const [index, path] of paths.entries()) {
                 startPage(index);
@@ -1533,10 +1539,10 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
             const rest = replaceOnCommit && store === 'vr_settings' && market ? [market] : [];
             if (textTable) {
                 if (rest.length || replaceOnCommit) await writeTextRows(rest);
-                await retry(() => textTable.finish());
             } else if (replaceOnCommit) await retry(() => clearSpaceTable(storage, table, keepRows, rest));
             await retry(() => pendingSecrets.removeRest(storage, table));
         }
+        await retry(() => finishTextTables(textTables, db));
         const emptyRow = emptyThemeAsset(view && readThemeSetting(view));
         for (const { store, table, collab, paths } of patches) for (const [index, path] of paths.entries()) {
             report('正在写入', { space, store }, index + 1, paths.length); unit++;
