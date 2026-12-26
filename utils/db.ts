@@ -70,6 +70,7 @@ import { CharacterProfile, ChatTheme, Message, UserProfile, Task, Anniversary, D
 import { importPostOfficeLocal } from './vrWorld/postOffice';
 import { importSignalLocal } from './vrWorld/signal';
 import { importLuckinLocal } from './luckinMcpClient';
+import { clearLuckinLocations } from './luckinLocation';
 import { importMcdLocal } from './mcdMcpClient';
 import { importMcpLocal } from './mcpClient';
 import { exportHome3DLocal, importHome3DLocal, HOME3D_LOCAL_KEYS } from './home3DBackup';
@@ -108,7 +109,8 @@ const DB_NAME = spaceDatabaseName('AetherOS_Data');
 //      有的测试库在更早的版本号上就建了这两张表，所以建表和建索引都按「不存在才建」写，不看 oldVersion。
 // v80：自定义 App 的写入记录 custom_app_writes（每笔写入一行，按 appId 建索引，见 docs/custom-apps.md「写入记录与撤销」）。
 // v81：api_call_log 改成一次调用一行并加 usageDigest 索引；旧的整份记录 'log' 和 'usage-daily' 升级时直接删掉（见 docs/api-call-log.md「存储」）。
-const DB_VERSION = 81;
+// v82：清掉早先点单记录里存下的设备坐标，规则在 utils/luckinLocation.ts。放在升级里做就只跑一次，且早于任何读取和导出。
+const DB_VERSION = 82;
 
 const STORE_CHARACTERS = 'characters';
 const STORE_CHAR_GROUPS = 'character_groups'; // 角色分组定义（角色通过 groupId 指向；与群聊 groups 无关）
@@ -801,6 +803,8 @@ function makeSpaceOpener(DB_NAME: string, watchLoss: boolean) {
           callLog.delete('log').onsuccess = () => callLog.createIndex(API_CALL_DIGEST_INDEX, 'usageDigest', { unique: false });
       }
 
+      if (event.oldVersion > 0 && event.oldVersion < 82) clearLuckinLocations(messageStore);
+
       // ─── Pixel Home（像素家园）stores ───────────────
       if (!db.objectStoreNames.contains('pixel_home_assets')) {
           const phaStore = db.createObjectStore('pixel_home_assets', { keyPath: 'id' });
@@ -1415,6 +1419,10 @@ export const DB = {
       map: m => sessionId ? m : { ...m, content: m.content.slice(0, 64) },
     });
   },
+
+  /** 某个角色的点单卡片，按时间先后。结账时用来找所选门店的坐标。 */
+  getLuckinCards: async (charId: string): Promise<Message[]> =>
+    readLocalCursor<Message>(await openDB(), STORE_MESSAGES, { index: 'charId_type', query: IDBKeyRange.only([charId, 'luckin_card']) }),
 
   /** Legacy market deduplication only needs IDs, never retain every card body. */
   getVRMarketEventIds: async (charId: string): Promise<string[]> => {

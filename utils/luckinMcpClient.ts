@@ -20,6 +20,7 @@
 import { getProxyWorkerUrl } from './proxyWorker';
 import { formatUnknownError } from './errorSelfCheck';
 import { summarizeHtmlErrorBody } from './networkFailureDiagnosis';
+import { fillLuckinLocation, redactLuckinResult } from './luckinLocation';
 
 // 走中心配置的主代理 worker（用户可在设置里换成自部署实例）
 const mcpProxyUrl = (): string => `${getProxyWorkerUrl()}/mcp/luckin`;
@@ -35,7 +36,6 @@ export interface LuckinToolDef {
 export interface LuckinToolResult {
     success: boolean;
     data?: any;
-    rawText?: string;
     error?: string;
 }
 
@@ -305,8 +305,15 @@ const normalizeLuckinArgs = (args: Record<string, any>): Record<string, any> => 
     return out;
 };
 
-/** 调用一个工具 */
+/** 调用一个工具。用户的位置只在这里进出：发出前填上，结果里去掉。 */
 export const callLuckinTool = async (toolName: string, args: Record<string, any> = {}, signal?: AbortSignal): Promise<LuckinToolResult> => {
+    signal?.throwIfAborted();
+    const sent = fillLuckinLocation(normalizeLuckinToolName(toolName), args);
+    if (!sent) return { success: false, error: '尚未设置位置，请点击「瑞一杯」选择位置后重试' };
+    return redactLuckinResult(await sendLuckinToolCall(toolName, sent, signal), sent);
+};
+
+const sendLuckinToolCall = async (toolName: string, args: Record<string, any>, signal?: AbortSignal): Promise<LuckinToolResult> => {
     signal?.throwIfAborted();
     try {
         const normalizedToolName = normalizeLuckinToolName(toolName);
@@ -322,7 +329,7 @@ export const callLuckinTool = async (toolName: string, args: Record<string, any>
         if (result?.content && Array.isArray(result.content)) {
             const textParts = result.content.filter((c: any) => c?.type === 'text').map((c: any) => c.text || '');
             const fullText = textParts.join('\n').trim();
-            if (result.isError) return { success: false, error: fullText || '瑞幸工具执行失败', rawText: fullText };
+            if (result.isError) return { success: false, error: fullText || '瑞幸工具执行失败' };
 
             // 在混合文本(markdown 说明 + JSON)里挖出 JSON。
             // 这类网关 MCP 习惯在响应前塞一段渲染规范说明, 然后才接真数据。
@@ -480,10 +487,10 @@ export const callLuckinTool = async (toolName: string, args: Record<string, any>
                     console.log(`☕ [Luckin-MCP] 工具结果 ${parseRoute} | rawLen=${fullText.length} | topKeys=${topKeys}`);
                 } catch {
         signal?.throwIfAborted(); /* ignore log errors */ }
-                return { success: true, data: finalData, rawText: fullText };
+                return { success: true, data: finalData };
             }
-            console.warn(`☕ [Luckin-MCP] 工具结果 parse 全失败, rawLen=${fullText.length}, 前 200 字: ${fullText.slice(0, 200)}`);
-            return { success: true, data: fullText, rawText: fullText };
+            console.warn(`☕ [Luckin-MCP] 工具结果 parse 全失败, rawLen=${fullText.length}`);
+            return { success: true, data: fullText };
         }
         return { success: true, data: result };
     } catch (e: any) {

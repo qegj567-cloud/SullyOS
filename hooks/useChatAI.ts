@@ -31,6 +31,7 @@ import { MCD_PROPOSE_TOOL, autoFixProposalCodesByName } from '../utils/mcdToolBr
 // 瑞幸: 与麦当劳同构, 只读 LuckinMiniApp 快照注入 + propose_cart_items UI 钩子工具
 import { LUCKIN_PROPOSE_TOOL, autoFixProposalCodesByName as autoFixLuckinProposalCodesByName, fetchOpenAIToolsForLuckin, inferCardKind as inferLuckinCardKind } from '../utils/luckinToolBridge';
 import { callLuckinTool } from '../utils/luckinMcpClient';
+import { omitCoordinates } from '../utils/luckinLocation';
 import { callMcpTool, getMcpUseNativeTools, hasWorkerUnreachableMcpServer } from '../utils/mcpClient';
 import { buildMcpOpenAITools, buildMcpRejectedToolsFallbackBody, buildMcpTextFallbackBody, extractTextFakedMcpCalls, formatMcpToolResult, MCP_CHAT_MAX_STALLED_ROUNDS, MCP_CHAT_MAX_TOOL_LOOPS, sanitizeMcpLeadInText, shouldRetryMcpWithoutTools, stripTextFakedMcpCalls, type FakedMcpCall } from '../utils/mcpToolBridge';
 import { buildToolResultMessage, normalizeToolCallsForCompat, toolTurnContinuation } from '../utils/toolCallCompat';
@@ -1974,7 +1975,6 @@ export const useChatAI = ({
                 // 12 轮。模型正常给正文会立刻 break，并不是固定多发 12 次请求。
                 const MAX_LOOPS = mcpToolResolve ? MCP_CHAT_MAX_TOOL_LOOPS : 6;
                 let loopMessages = [...baseReqBody.messages];
-                const loc = luckinChatRef?.current;
                 const seenMcpOutcomes = new Set<string>();
                 let stalledMcpRounds = 0;
                 let lastMcpCallSignature: string | null = null;
@@ -2057,11 +2057,8 @@ export const useChatAI = ({
                             loopMessages.push(buildToolResultMessage(tc, `未知工具 ${fname}, 只能使用系统提供的工具。`) as any);
                             continue;
                         }
-                        // 经纬度兜底: 角色漏传就用激活时抓到的定位补上
-                        if (/queryShopList|createOrder/i.test(fname) && loc) {
-                            if (args.longitude == null && loc.longitude != null) args.longitude = loc.longitude;
-                            if (args.latitude == null && loc.latitude != null) args.latitude = loc.latitude;
-                        }
+                        // 位置由 callLuckinTool 在发出前填，模型自己写的不作数，也不存进卡片
+                        args = omitCoordinates(args);
                         // 拦截 createOrder: 不真下单, 引导走结账卡
                         if (/create[-_]?order/i.test(fname)) {
                             loopMessages.push(buildToolResultMessage(
@@ -2087,9 +2084,7 @@ export const useChatAI = ({
                                     luckinToolArgs: args,
                                     luckinToolResult: result.success ? result.data : undefined,
                                     luckinToolError: result.success ? undefined : result.error,
-                                    luckinToolRawText: result.rawText,
                                     luckinCardKind: isPreview ? 'checkout' : inferLuckinCardKind(fname),
-                                    luckinLoc: (loc && loc.longitude != null) ? { longitude: loc.longitude, latitude: loc.latitude } : undefined,
                                 },
                             } as any));
                             setMessages(await replyStep(readRefreshTail));

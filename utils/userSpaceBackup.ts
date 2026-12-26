@@ -13,6 +13,7 @@ import { openBackupArchiveWriter, overlapArchiveWrites, type BackupArchiveEntryD
 import { approxRecordBytes, forEachSnapshotPage, forEachStorePage, PAGE_BYTE_BUDGET, type StorePage } from './backupPageReader';
 import { memoryGraphStores, openBackupReadSnapshot, type BackupStoreScan } from './backupReadSnapshot';
 import { restoreBackupTablePages } from './backupTableRestore';
+import { withoutLuckinLocation } from './luckinLocation';
 import { writeBackupPage } from './backupPageWriter';
 import { createExportTrace, type ExportTraceWriter } from './backupExportTrace';
 import { DISCARD_TRACE_STORAGE, isTaskTraceKey } from './taskTrace';
@@ -632,7 +633,8 @@ async function writeUserSpaces(zip: OverlappedArchiveWrites, archive: BackupArch
         /** 一行在包里的样子，图片还没置空、二进制还没外置。 */
         const portableRow = (store: string, stored: any, as = mode) => {
             const filtered = includeApiKeys ? stored : stripStoreRow(store, stored);
-            const row = store === 'assets' ? withoutPetObservation(filtered) : filtered;
+            // 本机的库打开时已清过点单坐标；抢救导出直接读没升级的库，所以写包时再过一遍
+            const row = store === 'assets' ? withoutPetObservation(filtered) : store === 'messages' ? withoutLuckinLocation(filtered) : filtered;
             const value = as === 'media_only' ? spaceMediaRow(store, row)
                 : as === 'text_only' && store === 'assets' && row.id === HELP_HISTORY_KEY ? { id: row.id, data: helpTextHistory(row.data) } : row;
             return portableEmojiRow(store, value, stickerLinks);
@@ -1426,7 +1428,7 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                             let batch: any[] = [], bytes = 0;
                             let started = performance.now();
                             for (let i = 0; i < rows.length; i++) {
-                                const row = isUnpacked(rows[i]) ? rows[i] : await unpack(rows[i]);
+                                const row = withoutLuckinLocation(isUnpacked(rows[i]) ? rows[i] : await unpack(rows[i]));
                                 rows[i] = undefined;
                                 const size = 2 * approxRecordBytes(row);
                                 if (batch.length && bytes + size > PAGE_BYTE_BUDGET) {
@@ -1471,6 +1473,7 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                 if (!text.includes(PACKED_MARK)) rows = parsed;
                 else rows = await Promise.all(parsed.map((row: any) => isOpaqueStore(store) ? mapOpaqueRow(store, row, unpack) : isUnpacked(row) ? row : unpack(row)));
                 if (store === 'assets') rows = mediaOnly ? rows.filter(row => row.id !== 'ls_mirror_v1') : rows.map(withoutPetObservation);
+                if (store === 'messages') rows = rows.map(withoutLuckinLocation);
                 if (remap && !isOpaqueStore(store)) rows = rows.map(row => collab ? remap.collabRow(row) : remap.row(store, row)).filter(Boolean);
                 if (replaceOnCommit && store === 'vr_settings' && market) rows.push(market);
                 // 写入记录不经通用改写，它记着的角色和数据编号单独跟着换，撤销时才找得到迁过来的数据。

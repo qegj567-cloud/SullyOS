@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { callLuckinTool } from '../../utils/luckinMcpClient';
+import { findLuckinStoreLocation, hasLuckinSessionLocation } from '../../utils/luckinLocation';
+import { DB } from '../../utils/db';
 import { luckinItemEmoji } from '../../utils/luckinEmoji';
 import PayQr from '../luckin/PayQr';
 import { tapArea } from './tapArea';
@@ -57,11 +59,11 @@ const buildLines = (args: any, preview: any): Line[] => {
 };
 
 const LuckinCheckoutCard: React.FC<{
+    charId: string;
     deptId: number | string;
     args: any;            // previewOrder 入参 {deptId, productList}
     preview: any;         // previewOrder 返回
-    loc?: { longitude?: number; latitude?: number };
-}> = ({ deptId, args, preview: initialPreview, loc }) => {
+}> = ({ charId, deptId, args, preview: initialPreview }) => {
     const [lines, setLines] = useState<Line[]>(() => buildLines(args, initialPreview));
     const [preview, setPreview] = useState<any>(initialPreview);
     const [calcing, setCalcing] = useState(false);
@@ -100,8 +102,8 @@ const LuckinCheckoutCard: React.FC<{
         setPaying(true); setPayErr(null);
         try {
             const a: any = { deptId, productList: productList() };
-            if (loc?.longitude != null) a.longitude = loc.longitude;
-            if (loc?.latitude != null) a.latitude = loc.latitude;
+            // 本次点单的定位由 callLuckinTool 填。刷新后定位已丢，改用所选门店自己的坐标
+            if (!hasLuckinSessionLocation()) Object.assign(a, findLuckinStoreLocation(deptId, await DB.getLuckinCards(charId)));
             const coupons = preview?.couponCodeList;
             if (Array.isArray(coupons) && coupons.length) a.couponCodeList = coupons;
             const r = await callLuckinTool('createOrder', a);

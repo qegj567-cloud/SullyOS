@@ -68,6 +68,7 @@ import { mergeLifeRecordReview, resolveLifeRecordCard } from '../utils/lifeRecor
 import { isMcdConfigured } from '../utils/mcdMcpClient';
 import { isMcdActivatedInMessages, MCD_ACTIVATE_TRIGGER, MCD_DEACTIVATE_TRIGGER } from '../utils/mcdToolBridge';
 import { isLuckinConfigured } from '../utils/luckinMcpClient';
+import { setLuckinSessionLocation } from '../utils/luckinLocation';
 import { isLuckinActivatedInMessages, LUCKIN_ACTIVATE_TRIGGER, LUCKIN_DEACTIVATE_TRIGGER } from '../utils/luckinToolBridge';
 import MessageItem, { ThinkingChainBlock } from '../components/chat/MessageItem';
 import McdMiniApp from '../components/mcd/McdMiniApp';
@@ -578,7 +579,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     // 小程序快照 ref: MiniApp 状态变化时塞进来, useChatAI 在 build system prompt 时读取并注入
     const mcdMiniAppRef = useRef<import('../utils/mcdToolBridge').McdMiniAppSnapshot | undefined>(undefined);
     const luckinMiniAppRef = useRef<import('../utils/luckinToolBridge').LuckinMiniAppSnapshot | undefined>(undefined);
-    // 瑞幸聊天点单模式 (点"瑞一杯"激活: 角色直接调真实工具, 注入定位)
+    // 瑞幸聊天点单模式 (点"瑞一杯"激活: 角色直接调真实工具; 坐标不在这里, 见 utils/luckinLocation.ts)
     const luckinChatRef = useRef<import('../utils/luckinToolBridge').LuckinChatState | undefined>(undefined);
 
     // 生成闭包的回落守卫：triggerAI 的异步闭包在用户切到别的角色后才完成时（Chat 内
@@ -2166,9 +2167,10 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         setShowLuckinLoc(true); // 先选定位 (GPS 常抓到机房位置, 让用户选城市)
     }, [addToast]);
 
-    // 选完定位 → 正式激活角色瑞幸模式, 把坐标注入给角色
+    // 选完定位 → 正式激活角色瑞幸模式。坐标只交给宿主代填，角色只知道选的是哪里
     const onLuckinLocationPick = useCallback((lng: number, lat: number, cityName?: string) => {
-        luckinChatRef.current = { active: true, longitude: lng, latitude: lat, cityName };
+        setLuckinSessionLocation({ longitude: lng, latitude: lat });
+        luckinChatRef.current = { active: true, cityName };
         setLuckinMode(true);
         setShowLuckinLoc(false);
         trackEvent('开启瑞一杯聊天点单');
@@ -2183,6 +2185,7 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
     }, [addToast]);
 
     const deactivateLuckin = useCallback(() => {
+        setLuckinSessionLocation(null);
         luckinChatRef.current = { active: false };
         setLuckinMode(false);
     }, []);

@@ -27,7 +27,6 @@ interface LuckinCardProps {
     args?: Record<string, any>;
     result?: any;
     error?: string | null;
-    rawText?: string;
     kind?: 'menu' | 'order' | 'store' | 'coupon' | 'activity' | 'address' | 'generic' | 'cart' | 'candidate';
     /** 用户在菜单上选好商品后点"发送给角色", 把购物车作为新消息发出去 */
     onSendCart?: (items: LuckinCartItem[]) => void;
@@ -238,13 +237,13 @@ const StoreList: React.FC<{ data: any }> = ({ data }) => {
             {stores.slice(0, 5).map((s, i) => {
                 const name = pickFirst<string>(s, ['deptName', 'name', 'storeName', 'shopName']) || '瑞幸门店';
                 const addr = pickFirst<string>(s, ['address', 'storeAddress', 'shopAddress']);
-                // 瑞幸 distance 单位是千米 (number, 如 8.2038)
-                const distance = pickFirst<any>(s, ['distance', 'distanceM']);
+                // 整公里：精确距离在 utils/luckinLocation.ts 里就去掉了
+                const distance = s?.distance;
                 return (
                     <div key={i} className="bg-white/70 rounded-lg p-2 border border-[#EFE9DC] sully-chat-card-item">
                         <div className="flex items-center justify-between">
                             <div className="font-bold text-[12px] text-slate-800 truncate sully-chat-card-title">{name}</div>
-                            {distance != null && <div className="text-[10px] text-[#16386F] shrink-0 ml-2 sully-chat-card-value">📍 {typeof distance === 'number' ? `${distance.toFixed(1)}km` : distance}</div>}
+                            {distance != null && <div className="text-[10px] text-[#16386F] shrink-0 ml-2 sully-chat-card-value">📍 约 {distance}km</div>}
                         </div>
                         {addr && <div className="text-[10px] text-slate-500 line-clamp-2 mt-0.5 sully-chat-card-desc">{addr}</div>}
                     </div>
@@ -571,7 +570,7 @@ const EmptyResultNotice: React.FC<{ toolName: string }> = ({ toolName }) => (
     </div>
 );
 
-const UnrecognizedDiag: React.FC<{ data: any; rawText?: string; toolName: string }> = ({ data, rawText, toolName }) => {
+const UnrecognizedDiag: React.FC<{ data: any; toolName: string }> = ({ data, toolName }) => {
     const [expanded, setExpanded] = useState(false);
     const [copyState, setCopyState] = useState<'idle' | 'ok' | 'err'>('idle');
     const diag = useMemo(() => {
@@ -596,11 +595,11 @@ const UnrecognizedDiag: React.FC<{ data: any; rawText?: string; toolName: string
 
     const fullJson = useMemo(() => {
         if (typeof data === 'string') return data;
-        try { return JSON.stringify(data, null, 2); } catch { return rawText || ''; }
-    }, [data, rawText]);
+        try { return JSON.stringify(data, null, 2); } catch { return ''; }
+    }, [data]);
 
     const handleCopy = async () => {
-        const text = fullJson || rawText || '';
+        const text = fullJson;
         if (!text) return;
         try {
             if (navigator.clipboard?.writeText) {
@@ -657,7 +656,7 @@ const UnrecognizedDiag: React.FC<{ data: any; rawText?: string; toolName: string
 
 // ========== 主入口 ==========
 
-const LuckinCard: React.FC<LuckinCardProps> = ({ toolName, args, result, error, rawText, kind = 'generic', onSendCart, onCandidate, cartItems, candidateItem }) => {
+const LuckinCard: React.FC<LuckinCardProps> = ({ toolName, args, result, error, kind = 'generic', onSendCart, onCandidate, cartItems, candidateItem }) => {
     if (kind === 'cart' && cartItems && cartItems.length) {
         return (
             <div className="sully-chat-card-face w-72 rounded-2xl overflow-hidden border border-[#E6DFCF] shadow-sm bg-gradient-to-br from-[#FAF7F0] to-[#F2EEE3]">
@@ -772,7 +771,7 @@ const LuckinCard: React.FC<LuckinCardProps> = ({ toolName, args, result, error, 
                         ) : isLuckinEnvelope(result) ? (
                             <EnvelopeNotice data={result} />
                         ) : (
-                            <UnrecognizedDiag data={result} rawText={rawText} toolName={toolName} />
+                            <UnrecognizedDiag data={result} toolName={toolName} />
                         )}
                     </>
                 )}

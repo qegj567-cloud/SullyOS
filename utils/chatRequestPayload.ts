@@ -461,7 +461,7 @@ export async function buildChatRequestPayload(input: BuildChatPayloadInput): Pro
         }
     }
 
-    // ── 9c. 瑞幸聊天点单模式 (角色直接调真实工具；含实时定位/会话状态 → 易变尾段) ──
+    // ── 9c. 瑞幸聊天点单模式 (角色直接调真实工具；含选定位置的名称和会话状态 → 易变尾段；坐标不进提示词，见 utils/luckinLocation.ts) ──
     const luckinChatActive = !!luckinChat?.active;
     if (luckinChatActive) {
         const block = buildLuckinChatSystemBlock(luckinChat, recentMsgsHint, userProfile?.name || '用户');
