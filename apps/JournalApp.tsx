@@ -25,7 +25,7 @@ import { warnOnSaveFailure } from '../utils/saveFailureNotice';
 import { throwIfAborted } from '../utils/abortSignal';
 import { runGeneration } from '../utils/generationRuns';
 import { isProviderConsentDeclined } from '../utils/providerConsent';
-import { useGeneration } from '../hooks/useGeneration';
+import { useGeneration, useGenerationsSettled } from '../hooks/useGeneration';
 import { recallRunInput, rememberRunInput } from '../utils/memoryRuns';
 import GenerationStatus from '../components/os/GenerationStatus';
 import BackButton from '../components/os/BackButton';
@@ -150,10 +150,11 @@ const JournalApp: React.FC = () => {
     }, [diaries, deferredDiarySearch]);
 
     // Editor State
+    // 写完时可能已经翻到别的日记，所以按整类订阅：列表里原来那篇也要更新，再点开才不是旧内容
+    useGenerationsSettled('journal:', () => reloadOpenDiary());
     // 状态跟着这一篇走：离开页面、翻到别的日记再回来，仍看得到在写、仍能停
-    const refreshOpenDiary = () => { void reloadOpenDiary().catch(error => console.warn('[Journal] 日记刷新失败', error)); };
-    const replyRun = useGeneration(replyRunKey(currentEntry?.id || ''), { onSettled: refreshOpenDiary });
-    const archiveRun = useGeneration(archiveRunKey(currentEntry?.id || ''), { onSettled: refreshOpenDiary });
+    const replyRun = useGeneration(replyRunKey(currentEntry?.id || ''));
+    const archiveRun = useGeneration(archiveRunKey(currentEntry?.id || ''));
     const isThinking = replyRun.running;
     const [archiveResult, setArchiveResult] = useState<{
         date: string;

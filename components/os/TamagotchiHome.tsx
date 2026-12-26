@@ -9,9 +9,9 @@ import { isChatPreviewMessage } from '../../utils/chatMessageVisibility';
 import { chatPreviewText } from '../../utils/chatPreviewText';
 import { getLastInnerState } from '../../utils/emotionApply';
 import { getFlowNarrativeKey } from '../../utils/scheduleInjection';
-import { generateSlotTheater, isSameSlot, theaterGenerationKey, withLatestTheater } from '../../utils/theaterGenerator';
+import { generateSlotTheater, isSameSlot, THEATER_KEY_PREFIX, theaterGenerationKey, withLatestTheater } from '../../utils/theaterGenerator';
 import { getGenerationState, runGeneration } from '../../utils/generationRuns';
-import { useGeneration } from '../../hooks/useGeneration';
+import { useGeneration, useGenerationsSettled } from '../../hooks/useGeneration';
 import { roomLaunch } from '../../utils/roomLaunch';
 import TheaterPlayer from '../schedule/TheaterPlayer';
 import AppIcon from './AppIcon';
@@ -853,13 +853,13 @@ const TamagotchiHome: React.FC = () => {
     }, [char?.id]);
     // 日程详细演绎（小剧场）：点纸卷里「偷看此刻」时生成并播放
     const [theater, setTheater] = useState<ScheduleSlot | null>(null);
-    const refreshSchedule = () => {
+    // 播放器关掉后生成照常进行，所以按整类重读日程
+    useGenerationsSettled(THEATER_KEY_PREFIX, async () => {
         if (!char) return;
-        const { id } = char;
-        getDailyScheduleForChar(char).then(latest => setSchedule(previous => previous?.charId === id ? latest : previous))
-            .catch(error => console.warn('[Gotchi] 日程刷新失败', error));
-    };
-    const theaterGeneration = useGeneration(schedule && theater ? theaterGenerationKey(schedule, theater) : 'schedule-theater:none', { onSettled: refreshSchedule });
+        const latest = await getDailyScheduleForChar(char);
+        setSchedule(previous => previous?.charId === char.id ? latest : previous);
+    });
+    const theaterGeneration = useGeneration(schedule && theater ? theaterGenerationKey(schedule, theater) : `${THEATER_KEY_PREFIX}none`);
     const shownTheater = theater && (schedule?.slots.find(s => isSameSlot(s, theater)) ?? theater);
     const theaterSlot = shownTheater && schedule ? withLatestTheater(schedule, shownTheater) : shownTheater;
     const [devDebugVisible, setDevDebugVisible] = useState(() => isDevDebugAvailable());

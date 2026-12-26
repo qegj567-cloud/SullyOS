@@ -166,7 +166,8 @@ export function parseTheaterLines(raw: string): TheaterLine[] {
 }
 
 /** 一个时段的演出用一个 key：各时段可同时生成，私聊和桌面看同一份状态。 */
-export const theaterGenerationKey = (schedule: DailySchedule, slot: ScheduleSlot) => `schedule-theater:${schedule.id}:${slot.startTime}`;
+export const THEATER_KEY_PREFIX = 'schedule-theater:';
+export const theaterGenerationKey = (schedule: DailySchedule, slot: ScheduleSlot) => `${THEATER_KEY_PREFIX}${schedule.id}:${slot.startTime}`;
 
 /** 刚写进库的演出。界面重读日程要晚一步，还可能失败，先从这里取，不让播放器落到「没有内容」。 */
 const landedTheaters = new Map<string, { generatedAt: number; slot: ScheduleSlot; theater: SlotTheater }>();

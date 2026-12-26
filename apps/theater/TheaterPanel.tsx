@@ -15,7 +15,7 @@ import { X, CaretLeft, CaretRight, Plus, Trash, Sparkle, Play, FilmSlate, Upload
 import { DB } from '../../utils/db';
 import { SCRIPT_TEMPLATE } from '../../utils/vrWorld/constants';
 import { WRITING_PRESETS, type WritingPreset } from '../../utils/vrWorld/presets';
-import { useGeneration, type Generation } from '../../hooks/useGeneration';
+import { useGeneration, useGenerationsSettled, type Generation } from '../../hooks/useGeneration';
 import GenerationStatus from '../../components/os/GenerationStatus';
 import { resolveTheaterApi, generateScript, polishScript, collectActorNotes, arrangeNotes, charActorCount, runDirector, type TheaterCtx } from '../../utils/vrWorld/theater';
 import { rollNpcChibi, randomNpcName } from '../../utils/vrWorld/npcRoll';
@@ -105,6 +105,8 @@ const stageDrafts = new Map<string, StageDraft>();
 let writeDraft = { brief: '', presetKey: '', presetPrompt: '' };
 const polishDrafts = new Map<string, { presetKey: string; presetPrompt: string; extra: string }>();
 
+const directorKey = (scriptId: string) => `theater:director:${scriptId}`;
+
 const requireApi = async (apiConfig: any) => {
     const api = await resolveTheaterApi(apiConfig);
     if (!api) throw new Error('尚未配置可用的 API。请在彼方「API」或设置中配置后重试。');
@@ -131,7 +133,12 @@ const TheaterPanel: React.FC<{ addToast?: (m: string, t?: any) => void }> = ({ a
     const [writeOpen, setWriteOpen] = useState(false);
     const [llmOpen, setLlmOpen] = useState(false);
 
-    const reload = useCallback(async () => { setScripts(await DB.getVRScripts()); setPlays(await DB.getVRStagedPlays()); }, []);
+    const reload = useCallback(async () => {
+        const [latest, staged] = await Promise.all([DB.getVRScripts(), DB.getVRStagedPlays()]);
+        setScripts(latest); setPlays(staged);
+        setCur(prev => prev && (latest.find(script => script.id === prev.id) ?? prev));
+        return staged;
+    }, []);
     useEffect(() => {
         void reload();
         void (async () => { setEmojis(await DB.getEmojis()); setCategories(await DB.getEmojiCategories()); })();
@@ -148,21 +155,14 @@ const TheaterPanel: React.FC<{ addToast?: (m: string, t?: any) => void }> = ({ a
     // 生成结束时人可能已经换了标签或剧本，只有还停在这出戏的编排页才跳到回放
     const stagingId = useRef<string | null>(null);
     stagingId.current = view === 'stage' ? cur?.id ?? null : null;
-    const onPolished = async (id: string) => {
-        const latest = await DB.getVRScripts();
-        setScripts(latest);
-        const polished = latest.find(script => script.id === id);
-        if (polished) setCur(prev => prev?.id === id ? polished : prev);
-    };
-    const onStaged = async (scriptId: string) => {
-        const latest = await DB.getVRStagedPlays();
-        setPlays(latest);
-        const play = latest.find(item => item.scriptId === scriptId);
-        if (!play) return;
-        if (stagingId.current === scriptId) { setCurPlay(play); setView('play'); }
-        else addToast?.(`《${play.title}》已收进历史舞台剧`, 'success');
-    };
-    const writing = useGeneration('theater:write', { onSettled: outcome => { if (outcome === 'done') void reload(); } });
+    // 编排页可能已经退出，所以剧本和演出由这里按整类重读
+    useGenerationsSettled('theater:', async (key, outcome) => {
+        if (outcome !== 'done') return;
+        const staged = await reload();
+        const play = stagingId.current && key === directorKey(stagingId.current) && staged.find(item => item.scriptId === stagingId.current);
+        if (play) { setCurPlay(play); setView('play'); }
+    });
+    const writing = useGeneration('theater:write');
     const write = async () => {
         const { brief, presetPrompt } = writeDraft;
         const title = await writing.run('编剧正在写这出戏', async gen => {
@@ -257,7 +257,7 @@ const TheaterPanel: React.FC<{ addToast?: (m: string, t?: any) => void }> = ({ a
                     )}
 
                     {view === 'script' && cur && <ScriptView script={cur} onBack={() => setView('list')} onStage={() => setView('stage')} onDelete={async () => { const target = cur; const ok = await requestConfirm({ title: `删除剧本《${target.title}》？`, message: '删除后无法恢复（已上演的历史舞台剧演出会保留）。', confirmText: '确认删除', variant: 'danger' }); if (!ok) return; await DB.deleteVRScript(target.id); await reload(); setView('list'); addToast?.('已删除', 'success'); }} />}
-                    {view === 'stage' && cur && <StageView key={cur.id} script={cur} ctx={ctx} apiConfig={apiConfig} addToast={addToast} onBack={() => setView('list')} onPolished={onPolished} onStaged={onStaged} />}
+                    {view === 'stage' && cur && <StageView key={cur.id} script={cur} ctx={ctx} apiConfig={apiConfig} addToast={addToast} onBack={() => setView('list')} />}
                     {view === 'play' && curPlay && <PlaybackView play={curPlay} characters={characters} onBack={() => { setView('list'); setTab('history'); }} onDelete={async () => { await DB.deleteVRStagedPlay(curPlay.id); await reload(); setView('list'); setTab('history'); addToast?.('已删除这场演出', 'success'); }} />}
                 </div>
             </div>
@@ -285,7 +285,7 @@ const ScriptView: React.FC<{ script: VRScript; onBack: () => void; onStage: () =
 );
 
 // ============ 编排 ============
-const StageView: React.FC<{ script: VRScript; ctx: TheaterCtx; apiConfig: any; addToast?: (m: string, t?: any) => void; onBack: () => void; onPolished: (scriptId: string) => Promise<void>; onStaged: (scriptId: string) => Promise<void> }> = ({ script, ctx, apiConfig, addToast, onBack, onPolished, onStaged }) => {
+const StageView: React.FC<{ script: VRScript; ctx: TheaterCtx; apiConfig: any; addToast?: (m: string, t?: any) => void; onBack: () => void }> = ({ script, ctx, apiConfig, addToast, onBack }) => {
     const [draft, setDraft] = useState<StageDraft>(() => stageDrafts.get(script.id) ?? EMPTY_STAGE);
     // 收意见时人可能不在这一页，草稿以 stageDrafts 为准，界面跟着它
     const updateDraft = (change: (prev: StageDraft) => Partial<StageDraft>) => {
@@ -302,12 +302,8 @@ const StageView: React.FC<{ script: VRScript; ctx: TheaterCtx; apiConfig: any; a
     const mounted = useRef(true);
     useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
     const reading = useGeneration(`theater:notes:${script.id}`, { onSettled: () => setDraft(stageDrafts.get(script.id) ?? EMPTY_STAGE) });
-    const directing = useGeneration(`theater:director:${script.id}`, { onSettled: outcome => { if (outcome === 'done') void onStaged(script.id); } });
-    const polishing = useGeneration(`theater:polish:${script.id}`, { onSettled: outcome => {
-        if (outcome !== 'done') return;
-        setDraft(stageDrafts.get(script.id) ?? EMPTY_STAGE);
-        void onPolished(script.id);
-    } });
+    const directing = useGeneration(directorKey(script.id));
+    const polishing = useGeneration(`theater:polish:${script.id}`, { onSettled: () => setDraft(stageDrafts.get(script.id) ?? EMPTY_STAGE) });
 
     const charOpts = useMemo(() => [{ key: '', label: '— 选演员 —' }, ...ctx.characters.map(c => ({ key: c.id, label: c.name }))], [ctx.characters]);
     const cast = useMemo(() => script.roles.map(r => assign[r.name]).filter(Boolean) as VRCastAssign[], [assign, script.roles]);
@@ -378,8 +374,8 @@ const StageView: React.FC<{ script: VRScript; ctx: TheaterCtx; apiConfig: any; a
             }
             return true;
         });
-        // 人还在这一页时由 onSettled 翻到回放；已经走开的在这里提示一句
-        if (done && !mounted.current) void onStaged(script.id);
+        // 人还在这一页时由 TheaterPanel 翻到回放；已经走开的在这里提示一句
+        if (done && !mounted.current) addToast?.(`《${script.title}》已收进历史舞台剧`, 'success');
     };
 
     const running = reading.running ? reading : directing.running ? directing : null;

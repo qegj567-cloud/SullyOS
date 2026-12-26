@@ -15,7 +15,6 @@ import {
     getSARSimulationPhase,
     getSARWorldNarration,
     loadSARSimulationMessages,
-    readSARSimulationState,
     resolveSARWorldlineProfile,
     runSARSimulationTurn,
     shareSARArchiveWithCharacter,
@@ -50,12 +49,8 @@ export const SARSimulationSession: React.FC<{
     useEffect(() => { trackSARFeature('simulation'); }, []);
     const [messages, setMessages] = useState<Message[]>([]);
     const turn = useGeneration(`sar:run:${run.id}`, {
-        onSettled: outcome => {
-            if (outcome === 'done') {
-                if (lastRetry.get(run.id) === undefined) drafts.delete(run.id);
-                const latest = readSARSimulationState().runs.find(item => item.id === run.id);
-                if (latest) onRunChange(latest);
-            } else setDraftText(drafts.get(run.id) ?? '');
+        onSettled: () => {
+            setDraftText(drafts.get(run.id) ?? '');
             loadSARSimulationMessages(run.id).then(setMessages).catch(cause => setError(cause?.message || '推演记录读取失败'));
         },
     });
@@ -180,10 +175,14 @@ export const SARSimulationSession: React.FC<{
         setError('');
         // 只清输入框，这句话留在 drafts 里，成对存进库之后才删
         if (retryId === undefined) { drafts.set(run.id, text); setDraftText(''); }
-        await turn.run('正在接续这一刻', gen => runSARSimulationTurn({
-            card, run, char, apiConfig, userProfile, userText: text, retryReplyId: retryId, gen,
-            onDelta: () => undefined,
-        }));
+        await turn.run('正在接续这一刻', async gen => {
+            await runSARSimulationTurn({
+                card, run, char, apiConfig, userProfile, userText: text, retryReplyId: retryId, gen,
+                onDelta: () => undefined,
+            });
+            // 在任务里删：写完时这一页可能已经关掉。重写某一幕时输入框里的是另一句没发出的话，留着
+            if (retryId === undefined) drafts.delete(run.id);
+        });
     };
 
     const saveReply = async (deleted = false) => {

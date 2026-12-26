@@ -1,7 +1,7 @@
 import { SARFacilityGuide } from './SARFacilityGuide';
 import { SARIdentityDetails } from './SARIdentityDetails';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useGeneration } from '../../hooks/useGeneration';
+import { useGeneration, useGenerationsSettled } from '../../hooks/useGeneration';
 import GenerationStatus from '../../components/os/GenerationStatus';
 import { BookOpen, CaretLeft, Check, CircleNotch, Eye, Fingerprint, Play, X } from '@phosphor-icons/react';
 import type { APIConfig, CharacterProfile, CharacterGroup, GroupProfile, RealtimeConfig, SARCharacterCabinetNoteMeta, UserProfile } from '../../types';
@@ -190,12 +190,14 @@ const CabinetRecordsView: React.FC<{
     </main>;
 };
 
+const NOTE_KEY_PREFIX = 'sar:note:';
+
 const CharacterNoteView: React.FC<{ note: CharacterCabinetNoteRecord; actor?: CharacterProfile; api: APIConfig; user: UserProfile;
     onChanged: (note: CharacterCabinetNoteRecord) => void; onDeleted: () => void }> = ({ note, actor, api, user, onChanged, onDeleted }) => {
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
     const [deleting, setDeleting] = useState(false);
     const [error, setError] = useState('');
-    const rewriting = useGeneration(`sar:note:${note.messageId}`, { onSettled: outcome => {
+    const rewriting = useGeneration(`${NOTE_KEY_PREFIX}${note.messageId}`, { onSettled: outcome => {
         if (outcome !== 'done') return;
         void DB.getMessageById(note.messageId).then(message => {
             const latest = message?.metadata?.sarCabinetNote;
@@ -290,7 +292,12 @@ export const SARAssemblyCabinetOverlay: React.FC<{
         setActiveNote(null); setActiveCard(unsavedForge.card); setView('card');
         setError(unsavedForge.message + ` 身份卡尚未存进史册，${IS_PACKAGED_APP ? '关闭 App ' : '刷新页面'}后会丢失。请释放空间后点击进入故事重试保存，无需重新铸造。`);
     };
-    const forging = useGeneration('sar:forge', { onSettled: () => { setSimulationState(readSARSimulationState()); if (viewRef.current !== 'session') openUnsaved(); } });
+    // 推演、重写随笔时可能已经退回档案页或柜子，进度和随笔由这里按整类重读
+    useGenerationsSettled('sar:', (key, outcome) => {
+        setSimulationState(readSARSimulationState());
+        if (outcome === 'done' && key.startsWith(NOTE_KEY_PREFIX)) setNotesRetry(value => value + 1);
+    });
+    const forging = useGeneration('sar:forge', { onSettled: () => { if (viewRef.current !== 'session') openUnsaved(); } });
     useEffect(() => {
         const pending = unsavedForge;
         if (!pending) return;
