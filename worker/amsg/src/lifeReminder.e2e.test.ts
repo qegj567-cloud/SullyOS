@@ -324,6 +324,59 @@ it('选的角色排不了时由应用通知顶上，不挡住其他提醒，也�
   await DB.deleteMedPlan(second.id);
 });
 
+it('应用通知改由角色发送时一直失败：反复核对后应用通知仍每天响，角色恢复后换成角色', async () => {
+  const world = await boot();
+  const char = {
+    id: `char-${crypto.randomUUID()}`, name: '小满', systemPrompt: '温柔', memories: [], memoryPalaceEnabled: false,
+    contextRangePolicyVersion: 1, contextRangeMode: 'manual', contextLimit: 30, activeMsg2Config: { enabled: true, tasks: [] },
+  } as any;
+  await DB.saveCharacter(char);
+  const withChar: LifeReminderDeps = {
+    ...deps, characters: [char],
+    apiConfig: { baseUrl: 'https://llm.test/v1', apiKey: 'sk', model: 'm' } as any,
+    realtimeConfig: { weatherEnabled: false, newsEnabled: false, notionEnabled: false } as any,
+  };
+  const med = plan();
+  await DB.saveMedPlan(med);
+  await syncLifeReminders(withChar);
+  const [byApp] = world.tasks();
+
+  await DB.saveMedPlan({ ...med, reminder: { sender: char.id } });
+  const down = vi.spyOn(ActiveMsgClient, 'scheduleCharacterTask').mockRejectedValue(new Error('断网'));
+  for (let round = 1; round <= 4; round += 1) {
+    await expect(syncLifeReminders(withChar)).rejects.toMatchObject({ fallback: true, missing: false });
+    expect(world.tasks().map(task => task.uuid)).toEqual([byApp.uuid]);
+  }
+  expect(await world.tick(at(8))).toBe(1);
+  expect(world.seen.model).toBe(0);
+
+  down.mockRestore();
+  vi.setSystemTime(at(7, 0, 11));
+  await syncLifeReminders(withChar);
+  expect(world.tasks()).toHaveLength(1);
+  expect(world.tasks()[0].uuid).not.toBe(byApp.uuid);
+  expect(await world.tick(at(8, 0, 11))).toBe(1);
+  expect(world.seen.model).toBe(1);
+  await DB.deleteMedPlan(med.id);
+});
+
+it('应用通知顶着时连不上 Worker：说明由应用通知顶着，不误报不会提醒；钟点改了没排上才算没排上', async () => {
+  const world = await boot();
+  const char = { id: 'char-no-api', name: '小满', activeMsg2Config: { enabled: true, tasks: [] } } as any;
+  const withChar = { ...deps, characters: [char] };
+  const med = plan({ reminder: { sender: char.id } });
+  await DB.saveMedPlan(med);
+  vi.spyOn(ActiveMsgClient, 'scheduleCharacterTask').mockRejectedValue(new Error('缺少可用的 API'));
+  await expect(syncLifeReminders(withChar)).rejects.toMatchObject({ missing: false, fallback: true });
+
+  vi.spyOn(ActiveMsgClient, 'probeLifeReminderSupport').mockResolvedValue('unknown' as any);
+  await expect(syncLifeReminders(withChar)).rejects.toMatchObject({ missing: false, fallback: true });
+  await DB.saveMedPlan({ ...med, time: '09:30' });
+  await expect(syncLifeReminders(withChar)).rejects.toMatchObject({ missing: true, fallback: false });
+  expect(await world.tick(at(8))).toBe(1);
+  await DB.deleteMedPlan(med.id);
+});
+
 it('关掉角色的 2.0 不会取消提醒任务；云端被清空后标记过期，下次核对就补回来', async () => {
   const world = await boot();
   const med = plan({ time: '20:00' });

@@ -10,7 +10,7 @@ export interface LifeReminderMark {
   /** 上次写上去的云端记录原文，一样就不重传。空串表示正在改、或上次没改完，下次一定重写。 */
   value: string;
   sender: string;
-  /** 云端可能还在的任务，没改完时新旧都算，好在改完后取消掉。 */
+  /** 云端可能还在的任务，没改完时新旧都算，只用来在改完后取消。建没建好看 value 里的编号。 */
   taskUuids: string[];
 }
 export interface LifeReminderMarks {
