@@ -27,7 +27,7 @@ export const YEAR_REVIEW_ACHIEVEMENTS: Record<YearReviewAchievementKey, { name: 
     chatDays: { name: '聊天天数', unit: '天', tiers: [7, 30, 100, 200, 300] },
     memories: { name: '记忆', unit: '件', tiers: [100, 500, 1000, 2000, 5000], rank: 'palaceMemories' },
     date: { name: '见面说的话', unit: '条', tiers: [100, 500, 1000, 5000, 10000], rank: 'dateMessages' },
-    calls: { name: '通话', unit: '通', tiers: [1, 5, 10, 20, 50], rank: 'calls' },
+    calls: { name: '通话', unit: '通', tiers: [1, 5, 10, 20, 30], rank: 'calls' },
     group: { name: '群聊', unit: '条', tiers: [100, 500, 1000, 5000, 10000], rank: 'groupMessages' },
     diaries: { name: '日记', unit: '篇', tiers: [1, 5, 10, 20, 50], rank: 'diaries' },
 };

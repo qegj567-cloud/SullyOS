@@ -140,7 +140,8 @@ it('什么都没用过：0 和空明确分开，不出排名和书', async () =>
     expect(n.meet).toEqual({ encounters: 0, calls: 0, callSeconds: 0, encounterRank: null, callRank: null });
     expect(n.memory).toEqual({ newThisYear: 0, rank: null, topRoom: null });
     expect(n.life).toEqual({ items: [], topRank: null });
-    expect(n.everyone).toBeNull();
+    // 全体的数来自打进构建的表，和自己用没用过无关
+    expect(n.everyone?.apps.length).toBeGreaterThan(0);
 });
 
 describe('只算和一个角色的部分', () => {

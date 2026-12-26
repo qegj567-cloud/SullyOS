@@ -47,12 +47,23 @@ describe('rankAgainst', () => {
     });
 });
 
-it('按键名查表，表还没生成时为 null', () => {
+it('按键名查表，没有表时为 null', () => {
     const table: YearReviewPercentiles = { cutoff: '2026-12-26', counts: { totalMessages: dist }, features: null };
     expect(rankYearReviewValue(table, 'totalMessages', 1000)).toBe(90);
     expect(rankYearReviewValue(table, 'calls', 1000)).toBeNull();
     expect(rankYearReviewValue(null, 'totalMessages', 1000)).toBeNull();
-    expect(YEAR_REVIEW_PERCENTILES_DATA).toBeNull();
+});
+
+it('正式表：每项分布长度对得上、只增不减、以 100 收尾，热度按占比排好', () => {
+    const table = YEAR_REVIEW_PERCENTILES_DATA!;
+    for (const { edges, cumulative } of Object.values(table.counts)) {
+        expect(cumulative).toHaveLength(edges.length + 2);
+        expect(cumulative).toEqual([...cumulative].sort((a, b) => a - b));
+        expect(cumulative[cumulative.length - 1]).toBe(100);
+    }
+    const shares = table.features!.apps.map(app => app.share);
+    expect(shares).toEqual([...shares].sort((a, b) => b - a));
+    expect(table.features!.peakHours).toHaveLength(24);
 });
 
 describe('yearReviewCutoffText', () => {
