@@ -352,7 +352,7 @@ const ghRequest = async (
     };
 };
 
-const repoName = (config: CloudBackupConfig): string =>
+export const repoName = (config: Pick<CloudBackupConfig, 'githubRepo'>): string =>
     (config.githubRepo || DEFAULT_REPO).trim();
 
 /**

@@ -568,6 +568,8 @@ Blob 是否真的占内存，取决于浏览器引擎，而且两家的行为都
 | 邮局 | `vr_po_base`、`vr_po_admin_token` |
 | 音乐代理 | `sully_music_cfg_v1` 整份 |
 | 小红书接口 | `os_realtime_config` 里的 `xhsMcpConfig`，同一个键里的天气、热点等照常恢复 |
+| 远端记忆库 | `os_remote_vector_config` 整份，新增和修改记忆时自动上传正文 |
+| 云备份 | `os_cloud_backup_config` 整份。网盘按地址加账号比，同一家网盘的地址人人相同；GitHub 没有地址可填，按仓库（账号加仓库名）比 |
 | MCP 服务器 | `aetheros.mcp.servers` 里每台服务器各为一组，直连地址和代理地址有一个不同就算不同 |
 
 - 包里的地址与本机不同时，恢复前列出来问一次，主动消息的 Worker 走同一次询问。与本机相同的、官方地址不问。列出的地址去掉了网址里的密钥。

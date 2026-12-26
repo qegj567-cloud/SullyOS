@@ -232,6 +232,8 @@ describe('本机设置', () => {
                 'qqBridge:wsUrl': `wss://${host}`, 'qqBridge:token': key, vr_po_base: `https://po.${host}`, vr_po_admin_token: key,
                 sully_music_cfg_v1: { workerUrl: `https://music.${host}`, cookie: key, quality: key },
                 os_realtime_config: { weatherEnabled: key === 'theirs', xhsMcpConfig: { enabled: true, serverUrl: `https://xhs.${host}/api`, cookie: key, userXsecToken: key } },
+                os_remote_vector_config: { enabled: true, initialized: true, supabaseUrl: `https://db.${host}`, supabaseAnonKey: key },
+                os_cloud_backup_config: { enabled: true, provider: 'github', webdavUrl: 'https://dav.shared.test/dav/', username: key, password: key, remotePath: '/', githubOwner: key, githubToken: key },
                 'aetheros.mcp.servers': mcp, future_text_setting: key,
             };
             for (const [name, value] of Object.entries(values)) localStorage.setItem(name, typeof value === 'string' ? value : JSON.stringify(value));
@@ -241,7 +243,7 @@ describe('本机设置', () => {
         const seedView = (servers: object[]) => view().setItem('aetheros.mcp.servers', JSON.stringify(servers));
         const read = () => {
             const { future_text_setting: _text, ...all } = Object.fromEntries(['sully_proxy_worker_url_v1', 'sullyos_custom_app_proxy_v1', 'qqBridge:wsUrl', 'qqBridge:token', 'vr_po_base', 'vr_po_admin_token',
-                'sully_music_cfg_v1', 'os_realtime_config', 'future_text_setting'].map(key => [key, localStorage.getItem(key)]));
+                'sully_music_cfg_v1', 'os_realtime_config', 'os_remote_vector_config', 'os_cloud_backup_config', 'future_text_setting'].map(key => [key, localStorage.getItem(key)]));
             return all;
         };
         const theirServers = [server('same', 'shared.test', 'theirs', { charIds: ['c1'] }), server('moved', 'theirs.test', 'theirs', { charIds: ['c1'] }), server('theirs-only', 'theirs.test', 'theirs')];
@@ -268,7 +270,8 @@ describe('本机设置', () => {
             const { file, theirs, mine } = await prepare();
             const { asked } = await run(file, false);
             expect(asked).toHaveLength(1);
-            expect([...asked[0]].sort()).toEqual(['https://theirs.test', 'https://ca.theirs.test', 'wss://theirs.test', 'https://po.theirs.test', 'https://music.theirs.test', 'https://xhs.theirs.test/api', 'https://theirs.test/mcp'].sort());
+            expect([...asked[0]].sort()).toEqual(['https://theirs.test', 'https://ca.theirs.test', 'wss://theirs.test', 'https://po.theirs.test', 'https://music.theirs.test', 'https://xhs.theirs.test/api', 'https://theirs.test/mcp',
+                'https://db.theirs.test', 'https://dav.shared.test/dav/（theirs）', 'https://github.com/theirs/sully-backup'].sort());
             expect(asked[0].join()).not.toContain('k='); // 列给用户看的地址不带密钥
             const realtime = JSON.parse(theirs.os_realtime_config!);
             expect({ ...read(), os_realtime_config: null }).toEqual({ ...mine, os_realtime_config: null });
@@ -321,6 +324,34 @@ describe('本机设置', () => {
             const own = createSpaceStorage(localStorage, space.id);
             for (const key of ['qqBridge:wsUrl', 'qqBridge:token', 'vr_po_base', 'vr_po_admin_token']) expect(own.getItem(key), key).toBeNull();
             expect(own.getItem('future_text_setting')).toBe('theirs');
+        });
+
+        it('云备份按去处认：同一家网盘不同账号、GitHub 不同仓库都要问，去处相同只差写法不问', async () => {
+            const ask = async (theirs: object, mine: object) => {
+                localStorage.setItem('os_cloud_backup_config', JSON.stringify(theirs));
+                const file = await pack('full');
+                localStorage.setItem('os_cloud_backup_config', JSON.stringify(mine));
+                return (await run(file, false)).asked.flat();
+            };
+            const dav = (username: string, webdavUrl = 'https://dav.test/dav/') => ({ webdavUrl, username, password: 'p' }), git = (githubOwner: string, githubRepo?: string) => ({ provider: 'github', webdavUrl: '', githubOwner, githubRepo, githubToken: 't' });
+            expect(await ask(dav('a'), dav('a', 'https://DAV.test/dav'))).toEqual([]);
+            expect(await ask(dav('a'), dav('b'))).toEqual(['https://dav.test/dav/（a）']);
+            expect(await ask(git('Me'), git('me', 'sully-backup'))).toEqual([]);
+            expect(await ask(git('me', 'other'), git('me'))).toEqual(['https://github.com/me/other']);
+            expect(await ask({ provider: 'github', webdavUrl: '', githubToken: 't' }, {})).toEqual(['https://github.com']);
+            expect(JSON.parse(localStorage.getItem('os_cloud_backup_config')!)).toEqual({});
+        });
+
+        it('旧单用户备份：远端记忆库和云备份同样先问，没同意就整份留本机的', async () => {
+            const file = new File([JSON.stringify({ timestamp: Date.now(), characters: [], messages: [], remoteVectorConfig: { enabled: true, initialized: true, supabaseUrl: 'https://db.theirs.test', supabaseAnonKey: 'theirs' },
+                cloudBackupConfig: { provider: 'github', webdavUrl: '', githubOwner: 'theirs', githubToken: 'theirs' } })], 'old.json');
+            const keys = ['os_remote_vector_config', 'os_cloud_backup_config'];
+            seed('mine.test', 'mine', []);
+            const mine = keys.map(key => localStorage.getItem(key));
+            expect((await run(file, false)).asked).toEqual([['https://github.com/theirs/sully-backup', 'https://db.theirs.test'].sort().reverse()]);
+            expect(keys.map(key => localStorage.getItem(key))).toEqual(mine);
+            await run(file, true);
+            for (const key of keys) expect(localStorage.getItem(key)).toContain('theirs');
         });
 
         it('主动消息的 Worker 留本机的，和它配套的 VAPID 密钥对也留着', async () => {

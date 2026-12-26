@@ -5,6 +5,7 @@
  * 主动消息的 Worker 存在另一个库里，走同一个确认（activeMsgStore.ts 的 backupHasBackendConnection）。
  */
 import { DEFAULT_PROXY_WORKER, isLegacyProxyWorkerUrl } from './proxyWorker';
+import { repoName } from './githubClient';
 import { sameAddress, stripUrlSecrets } from './urlSecrets';
 import { isBifangBase } from './vrWorld/bifangConfig';
 
@@ -13,11 +14,20 @@ interface BackendGroup {
     /**
      * 存地址的键 → 地址在 JSON 里的位置；空数组表示整个值就是地址。
      * 位置只有一层的，整个键都属于这个后端；更深的嵌在大设置里，只有最外层那个子对象属于它，同一个键里的其他设置照常恢复。
+     * 光看一个字段认不出去处的，给一个函数从整份设置算出来，整个键都属于这个后端。
      */
-    addresses: Readonly<Record<string, readonly string[]>>;
+    addresses: Readonly<Record<string, readonly string[] | ((config: any) => string[])>>;
     /** 另存一处的配套密钥。 */
     secrets?: readonly string[];
 }
+/**
+ * 云备份存到哪里，两种方式的设置都看，切换过去就会用上。同一家网盘的地址人人相同，要连账号一起比；GitHub 没有地址可填，按仓库比，
+ * 填了令牌还没连接过的只知道是 GitHub。位置固定，逐个对应着比较。
+ */
+const cloudBackupPlaces = (config: any): string[] => [
+    config?.webdavUrl ? String(config.webdavUrl).trim().replace(/\/+$/, '') + (config.username ? `/（${config.username}）` : '') : '',
+    config?.githubOwner || config?.githubToken ? `https://github.com/${config.githubOwner ? `${config.githubOwner}/${repoName(config)}`.toLowerCase() : ''}` : '',
+];
 const GROUPS: readonly BackendGroup[] = [
     { addresses: { sully_proxy_worker_url: [], sully_proxy_worker_url_v1: [] } }, // 联网代理：微博、小红书、音乐的 cookie，各服务的密钥
     { addresses: { sullyos_custom_app_proxy_v1: ['url'] } }, // 自定义 App 的联网代理：代管的联网密钥
@@ -25,6 +35,8 @@ const GROUPS: readonly BackendGroup[] = [
     { addresses: { vr_po_base: [] }, secrets: ['vr_po_admin_token'] }, // 邮局：设备身份、信件、管理员口令
     { addresses: { sully_music_cfg_v1: ['workerUrl'] } }, // 音乐代理：网易云 cookie
     { addresses: { os_realtime_config: ['xhsMcpConfig', 'serverUrl'] } }, // 小红书接口：登录 cookie
+    { addresses: { os_remote_vector_config: ['supabaseUrl'] } }, // 远端记忆库：记忆正文，新增和修改时自动上传
+    { addresses: { os_cloud_backup_config: cloudBackupPlaces } }, // 云备份：整份备份
 ];
 /** 用户自己添加的 MCP 服务器，每台是一组：地址、代理地址、令牌、代理密钥和自定义请求头都在同一条里。 */
 const MCP = 'aetheros.mcp.servers', MCP_SELECTION = `space_selection:${MCP}`;
@@ -37,6 +49,7 @@ export const addressKeyOf = (secretKey: string): string | undefined =>
 
 const parse = (value: unknown): any => { try { return JSON.parse(String(value)); } catch { return undefined; } }; // 读不出来的没有地址可比
 const at = (path: readonly string[], value: unknown): unknown => path.length ? path.reduce((node, field) => node?.[field], parse(value)) : value;
+const placesOf = (path: BackendGroup['addresses'][string], value: unknown): unknown[] => typeof path === 'function' ? path(parse(value)) : [at(path, value)];
 const plain = (address: unknown) => typeof address === 'string' ? stripUrlSecrets(address).trim().replace(/\/+$/, '') : '';
 
 /** 应用自带的官方地址，不是谁的私人服务器，换成它不用问。 */
@@ -50,7 +63,10 @@ function foreign(theirs: unknown, mine: unknown): string[] {
     return address && !sameAddress(address, plain(mine)) && !isOfficial(address) ? [address] : [];
 }
 const foreignIn = (group: BackendGroup, entries: Record<string, unknown>, storage: Reader): string[] => Object.entries(group.addresses)
-    .flatMap(([key, path]) => typeof entries[key] === 'string' ? foreign(at(path, entries[key]), at(path, storage.getItem(key))) : []);
+    .flatMap(([key, path]) => {
+        const mine = placesOf(path, storage.getItem(key));
+        return typeof entries[key] === 'string' ? placesOf(path, entries[key]).flatMap((theirs, index) => foreign(theirs, mine[index])) : [];
+    });
 
 interface Server { id?: string; url?: unknown; proxyUrl?: unknown }
 const servers = (value: unknown): Server[] => {
@@ -90,7 +106,7 @@ export function keepLocalBackends<T extends Record<string, unknown>>(entries: T,
     let out: Record<string, unknown> = { ...entries };
     for (const group of groupsOf(entries)) {
         if (!foreignIn(group, entries, storage).length) continue;
-        const nested = Object.entries(group.addresses).filter(([, path]) => path.length > 1);
+        const nested = Object.entries(group.addresses).filter((entry): entry is [string, readonly string[]] => typeof entry[1] !== 'function' && entry[1].length > 1);
         out = keepLocalKeys(out, storage, [...Object.keys(group.addresses).filter(key => !nested.some(([name]) => name === key)), ...group.secrets ?? []]);
         for (const [key, [part]] of nested) {
             const config = parse(out[key]), mine = at([part], storage.getItem(key));
