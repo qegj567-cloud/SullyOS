@@ -167,25 +167,28 @@ const isExpiredSnapshot = (current: any, key: string) => key === 'cameraSnapshot
 /**
  * 把 images 填进 local 里文字包留下的空位（isEmptiedMedia）。不新增键和元素，不动已有内容；没有变化时返回 local 本身。
  * onSkip 在图片找不到对应位置时调用；那里已经有别的图不算。
+ * addMissing：直接存着图的字段这边没有时也补上，纯图片的数组整组保留。只给恢复文字备份时留住本机的图用（backupTextRestore.ts）；
+ * 字符串里嵌的 JSON 可能是用户写的正文，里面仍然只填空位。
  */
-export function fillImages<T>(local: T, images: unknown, onSkip?: () => void): T {
-    const fill = (current: any, saved: any): any => {
+export function fillImages<T>(local: T, images: unknown, onSkip?: () => void, addMissing = false): T {
+    const fill = (current: any, saved: any, add: boolean): any => {
         if (typeof saved === 'string' || saved instanceof Blob) return isBackupMedia(saved) && isEmptiedMedia(current, saved) ? saved : current;
         if (!saved || typeof saved !== 'object') return current;
         if (typeof current === 'string') {
             const parsed = parseJsonText(current);
             if (parsed === undefined) { onSkip?.(); return current; }
-            return spliceJsonText(current, parsed, fill(parsed, saved));
+            return spliceJsonText(current, parsed, fill(parsed, saved, false));
         }
         if (!current || typeof current !== 'object' || Array.isArray(current) !== Array.isArray(saved)) { onSkip?.(); return current; }
         let next = current;
         const change = () => { if (next === current) next = Array.isArray(current) ? [...current] : { ...current }; return next; };
         if (Array.isArray(saved)) {
+            if (add && saved.every(isBackupMedia) && current.every((item: unknown) => item === '' || item === null)) return saved;
             saved.forEach((item, index) => {
                 if (item === null) return;
                 const at = matchingIndex(current, saved, index);
                 if (at < 0) { onSkip?.(); return; }
-                const filled = fill(current[at], item);
+                const filled = fill(current[at], item, add);
                 if (filled !== current[at]) change()[at] = filled;
             });
         } else {
@@ -196,14 +199,15 @@ export function fillImages<T>(local: T, images: unknown, onSkip?: () => void): T
                     delete change().cameraSnapshotExpired;
                     next[key] = saved[key];
                 } else if (hasOwn(current, key)) {
-                    const filled = fill(current[key], saved[key]);
+                    const filled = fill(current[key], saved[key], add);
                     if (filled !== current[key]) change()[key] = filled;
-                } else onSkip?.();
+                } else if (add && isBackupMedia(saved[key])) change()[key] = saved[key];
+                else onSkip?.();
             }
         }
         return next;
     };
-    return fill(local, images);
+    return fill(local, images, addMissing);
 }
 
 /** 文字包不带、由媒体包整行带走的一行：本机没有就补上，有就只填空位。不用动时返回 undefined。 */
@@ -212,6 +216,10 @@ export function addOrFill<T>(current: T | undefined, saved: T): T | undefined {
     const next = fillImages(current, pickImages(saved));
     return next === current ? undefined : next;
 }
+
+/** 编号会被重用的表：两边是不是同一条记录。 */
+export const sameImageOwner = (store: string, current: any, identity: any): boolean =>
+    !IMAGE_PATCH_IDENTITY[store]?.some(field => current[field] !== identity?.[field]);
 
 /** 一行的补丁。row 是文字包会带走、还没置空图片的那一份；没有图片时返回 undefined。 */
 export function imagePatch(store: string, keyPath: string | string[] | null, row: any, onText?: (text: string) => void, blobs = true): ImagePatch | undefined {
@@ -241,7 +249,7 @@ export async function applyImagePatches(db: IDBDatabase, table: string, patches:
     await patchRowsInPlace(db, table, patches, patch => patch.key, (existing: any, patch) => {
         const current = existing ?? emptyRow?.(patch.key);
         if (!current && store === 'characters') report.missingCharacters.add(String(patch.key));
-        if (!current || IMAGE_PATCH_IDENTITY[store]?.some(field => current[field] !== patch.identity?.[field])) { skipped++; return undefined; }
+        if (!current || !sameImageOwner(store, current, patch.identity)) { skipped++; return undefined; }
         const next = fillImages(current, patch.images, () => { skipped++; });
         return next === current ? undefined : next;
     });
@@ -249,7 +257,7 @@ export async function applyImagePatches(db: IDBDatabase, table: string, patches:
 }
 
 /** 聊天草稿原样进出，不置空；本地作品的封面按歌曲编号和录音核对，见 localDocumentBackup.ts 的 musicCoverPatches。 */
-const isImagePatchLocalKey = (key: string) => !isChatDraft(key) && !MUSIC_DOCUMENT_KEYS.includes(key);
+export const isImagePatchLocalKey = (key: string) => !isChatDraft(key) && !MUSIC_DOCUMENT_KEYS.includes(key);
 
 /** 本地设置（键 → 值）的补丁。调用方先滤掉不进备份的键。 */
 export function localImagePatches(entries: Record<string, string>, onText?: (text: string) => void): Record<string, unknown> | undefined {

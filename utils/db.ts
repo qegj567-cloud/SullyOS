@@ -84,6 +84,7 @@ import { isMediaOnlyBackup, pendingBackupField, readBackupField } from './backup
 import { legacyPictureBytes } from './backupBlobs';
 import { applyImagePatches, createPatchReport, logPatchReport, pickImages, type ImagePatch, type PatchReport } from './backupImagePatch';
 import { absentCharacters, emptyThemeAsset, isTextAsset, localStickers, MATERIAL_STORES, readThemeSetting, restoreMaterials } from './backupMediaAssets';
+import { keepsLocalMedia, TextTableRestore, withLocalMedia } from './backupTextRestore';
 import type { UnmatchedMedia } from './backupImportPolicy';
 import { MARKET_RECORD_ID, updateMarketRaw } from './vrWorld/marketStore';
 import { editLibrary, VR_LIBRARY_RECORD, type LibraryEdit } from './vrWorld/library';
@@ -5196,6 +5197,20 @@ export const DB = {
 
       const mediaOnly = isMediaOnlyBackup(data);
       const patched = mediaOnly && data.imagePatches !== undefined;
+      /** 文字包：文字换成包里的，本机现有的图不动，与多用户格式相同（backupTextRestore.ts）。 */
+      const textOnly = data.collaborationBackupMode === 'text_only';
+      const textTables = new Map<string, TextTableRestore>();
+      const textTable = (storeName: string): TextTableRestore | undefined => {
+          if (!textOnly || !keepsLocalMedia(storeName) || !hasStore(storeName)) return undefined;
+          if (!textTables.has(storeName)) textTables.set(storeName, new TextTableRestore(db, storeName, storeName));
+          return textTables.get(storeName);
+      };
+      /** 只有一两条的状态表：文字包留住本机的图，返回 true；其余备份由调用方照旧写。 */
+      const writeTextRows = async (storeName: string, rows: any[]): Promise<boolean> => {
+          const table = textTable(storeName);
+          await table?.write(rows);
+          return !!table;
+      };
       const patchReport = options.patchReport ?? createPatchReport();
       // Reject a broken privacy circle before writing any restored data; never silently drop protection.
       const userLocationSettings = !mediaOnly && data.userLocationSettings !== undefined
@@ -5269,6 +5284,15 @@ export const DB = {
           return pending ? ((data as any)[pending.field] = await pending.read()) as T : value;
       };
 
+      /** 整张表只有一两条记录：清掉原来的，换成包里的。 */
+      const replaceSingles = async (storeName: string, rows: any[]) => {
+          if (await writeTextRows(storeName, rows)) return textTable(storeName)!.finish();
+          await withStore(storeName, store => { store.clear(); for (const row of rows) store.put(row); });
+      };
+      /** 逐条写入的小表：文字包整批写并留住本机的图。 */
+      const saveRows = async (storeName: string, rows: any[], save: (row: any) => Promise<void>) => {
+          if (!await writeTextRows(storeName, rows)) for (const row of rows) await save(row);
+      };
       /** 逐条写库的小表用：读入后先把 assets/ 路径展开回内嵌图片。 */
       const hydrated = async <T,>(value: T[], label: string): Promise<T[]> => {
           const rows = await loaded(value);
@@ -5317,19 +5341,26 @@ export const DB = {
               }
               await beforeWrite(chunk, label, hydrate);
               const filled = fillStoreRows(storeName, chunk, options.keptSecrets);
+              let written: any[] = filled;
               if (mediaOnly && storeName === STORE_MESSAGES) {
                   await restoreMessageMedia(db, chunk);
               } else if (mediaOnly && storeName === STORE_GALLERY) {
                   await restoreGalleryMedia(db, chunk);
               } else {
-                  if (clearOnCommit) replacedSecrets.set(storeName, new PendingSecretRows(storeName, options.keptSecrets));
-                  const pending = replacedSecrets.get(storeName);
-                  await writeBackupPage(db, storeName, filled, clearOnCommit, undefined, [...keep, ...pending?.keys ?? []]);
-                  pending?.written(filled);
+                  const text = textTable(storeName);
+                  if (text) {
+                      written = [];
+                      await text.write(filled, row => written.push(row));
+                  } else {
+                      if (clearOnCommit) replacedSecrets.set(storeName, new PendingSecretRows(storeName, options.keptSecrets));
+                      const pending = replacedSecrets.get(storeName);
+                      await writeBackupPage(db, storeName, filled, clearOnCommit, undefined, [...keep, ...pending?.keys ?? []]);
+                      pending?.written(filled);
+                  }
               }
               clearOnCommit = false;
               if (storeName === STORE_CHARACTERS) {
-                  for (const char of filled) {
+                  for (const char of written) {
                       if (replace) await writeCharacterSafetySnapshotNow(SESSION_SPACE_ID, withoutRuntimeRecall(char), Date.now(), true);
                       else scheduleCharacterSafetySnapshot(SESSION_SPACE_ID, withoutRuntimeRecall(char));
                   }
@@ -5339,7 +5370,7 @@ export const DB = {
               }
               report(label, 'items', previous + end, reportTotal);
           }
-          if (clearOnCommit) await clearStore(storeName);
+          if (clearOnCommit && !textTable(storeName)) await clearStore(storeName);
       };
 
       const clearAndAdd = async (
@@ -5368,17 +5399,21 @@ export const DB = {
               const total = items.length;
               let first = true;
               let written = 0;
+              const text = textTable(storeName);
               for await (const page of pages()) {
-                  await writeBackupPage(db, storeName, page, first, done => report(label, 'items', written + done, total));
+                  if (text) await text.write(page);
+                  else await writeBackupPage(db, storeName, page, first, done => report(label, 'items', written + done, total));
                   first = false;
                   written += page.length;
                   report(label, 'items', written, total);
               }
-              if (first) await clearStore(storeName);
+              if (text) await text.finish();
+              else if (first) await clearStore(storeName);
               return;
           }
           items = await loaded(items); // 先读到手再清表，读失败时旧数据还在
           await putItems(storeName, items, label, restoreAssets, 0, items.length, true);
+          await textTable(storeName)?.finish();
       };
 
       /** 带补丁的媒体包恢复素材表：缺的整行补上，已有的只填空位。按展开后的图片体积分批。 */
@@ -5501,9 +5536,17 @@ export const DB = {
               const batches = prepareMessageBatches(source.pages(),
                   mediaOnly ? undefined : batch => beforeWrite(batch, '聊天记录', true),
                   options.beforeWriteOnlyForLegacyPictures, options.backupAssetSize);
-              if (!isPatchMode) {
+              const text = textTable(STORE_MESSAGES);
+              if (!isPatchMode && text && !source.orderedRows) {
+                  let done = 0;
+                  for await (const batch of batches) {
+                      await text.write(batch);
+                      report('聊天记录', 'items', done += batch.length, total);
+                  }
+                  await text.finish();
+              } else if (!isPatchMode) {
                   await restoreBackupTablePages(db, STORE_MESSAGES, batches, source.orderedRows === true,
-                      n => report('聊天记录', 'items', n, total));
+                      n => report('聊天记录', 'items', n, total), undefined, text && ((local, row) => withLocalMedia(STORE_MESSAGES, local, row)));
               } else {
                   let done = 0;
                   for await (const batch of batches) {
@@ -5561,7 +5604,8 @@ export const DB = {
           data.assets = undefined;
       }, data.assets?.length || 0);
       section('客服咨询记录', !mediaOnly && ['helpDeskHistory'], async () => {
-          await DB.saveAssetRaw(HELP_HISTORY_KEY, helpTextHistory(data.helpDeskHistory!));
+          const history = { id: HELP_HISTORY_KEY, data: helpTextHistory(data.helpDeskHistory!) };
+          if (!await writeTextRows(STORE_ASSETS, [history])) await DB.saveAssetRaw(history.id, history.data);
       });
       section('应用记录', !mediaOnly && ['textAssets'], async () => {
           await mergeStore(STORE_ASSETS, data.textAssets?.filter(isTextAsset), '应用记录', false);
@@ -5579,16 +5623,21 @@ export const DB = {
           await withStore(STORE_ASSETS, store => {
               const keys = store.getAllKeys();
               keys.onsuccess = () => {
-                  for (const key of keys.result) if (typeof key === 'string' && key !== 'friend_feed_v1' && isActivityTextAsset(key)) store.delete(key);
-                  for (const item of fillStoreRows(STORE_ASSETS, records, options.keptSecrets)) store.put(withoutPetObservation(item));
+                  const saved = new Set<unknown>(textOnly ? records.map(item => item.id) : []);
+                  for (const key of keys.result) if (typeof key === 'string' && key !== 'friend_feed_v1' && isActivityTextAsset(key) && !saved.has(key)) store.delete(key);
+                  for (const item of fillStoreRows(STORE_ASSETS, records, options.keptSecrets).map(withoutPetObservation)) {
+                      if (!textOnly) { store.put(item); continue; }
+                      const read = store.get(item.id);
+                      read.onsuccess = () => store.put(withLocalMedia(STORE_ASSETS, read.result, item));
+                  }
               };
           });
           data.activityTextAssets = undefined;
       });
       section('好友圈', !mediaOnly && ['friendFeed'], async () => {
           const {FRIEND_FEED_KEY, parseFriendFeed} = await import('./friendFeed');
-          const state = parseFriendFeed(JSON.stringify(data.friendFeed));
-          await DB.saveAsset(FRIEND_FEED_KEY, JSON.stringify(state));
+          const feed = { id: FRIEND_FEED_KEY, data: JSON.stringify(parseFriendFeed(JSON.stringify(data.friendFeed))) };
+          if (!await writeTextRows(STORE_ASSETS, [feed])) await DB.saveAsset(feed.id, feed.data);
       });
       section('哔哔图片', ['friendFeedMedia'], async () => {
           const { FRIEND_FEED_KEY, parseFriendFeed } = await import('./friendFeed');
@@ -5598,7 +5647,8 @@ export const DB = {
           data.friendFeedMedia = undefined;
       });
       section('聊天收藏', ['contentFavoritesIndex'], async () => {
-          if (data.contentFavoritesIndex != null) await DB.saveAssetRaw('content_favorites_index_v1', data.contentFavoritesIndex);
+          if (data.contentFavoritesIndex == null || await writeTextRows(STORE_ASSETS, [{ id: 'content_favorites_index_v1', data: data.contentFavoritesIndex }])) return;
+          await DB.saveAssetRaw('content_favorites_index_v1', data.contentFavoritesIndex);
       });
       section('日记贴纸', ['savedJournalStickers'], async () => {
           await mergeStore(STORE_JOURNAL_STICKERS, data.savedJournalStickers, '日记贴纸', true);
@@ -5618,7 +5668,8 @@ export const DB = {
                   replace = false;
                   done += page.length;
               }
-              if (replace) await clearStore(STORE_GALLERY);
+              if (textTable(STORE_GALLERY)) await textTable(STORE_GALLERY)!.finish();
+              else if (replace) await clearStore(STORE_GALLERY);
           } else if (mediaOnly) await mergeStore(STORE_GALLERY, data.galleryImages, '相册图片');
           else await clearAndAdd(STORE_GALLERY, data.galleryImages, '相册图片', true);
           data.galleryImages = undefined;
@@ -5695,24 +5746,24 @@ export const DB = {
       }, data.customCreatorParts?.length || 0);
       section('听歌房', ['vrMusicRoom'], async () => {
           await beforeWrite(data.vrMusicRoom, '听歌房', true);
-          if (hasStore(STORE_VR_MUSIC) && data.vrMusicRoom) await DB.saveVRMusicRoom(data.vrMusicRoom);
+          if (hasStore(STORE_VR_MUSIC) && data.vrMusicRoom && !await writeTextRows(STORE_VR_MUSIC, [{ ...data.vrMusicRoom, id: 'state' }])) await DB.saveVRMusicRoom(data.vrMusicRoom);
           data.vrMusicRoom = undefined;
       }, 1);
       section('留言簿', ['vrGuestbook'], async () => {
           await beforeWrite(data.vrGuestbook, '留言簿', true);
-          if (hasStore(STORE_VR_GUESTBOOK) && data.vrGuestbook) await DB.saveVRGuestbook(data.vrGuestbook);
+          if (hasStore(STORE_VR_GUESTBOOK) && data.vrGuestbook && !await writeTextRows(STORE_VR_GUESTBOOK, [{ ...data.vrGuestbook, id: 'board', messages: data.vrGuestbook.messages || [] }])) await DB.saveVRGuestbook(data.vrGuestbook);
           data.vrGuestbook = undefined;
       }, 1);
       section('剧院剧本', ['vrScripts'], async () => {
-          if (hasStore(STORE_VR_SCRIPTS) && Array.isArray(data.vrScripts)) for (const s of await hydrated(data.vrScripts, '剧院剧本')) await DB.saveVRScript(s);
+          if (hasStore(STORE_VR_SCRIPTS) && Array.isArray(data.vrScripts)) await saveRows(STORE_VR_SCRIPTS, await hydrated<any>(data.vrScripts, '剧院剧本'), s => DB.saveVRScript(s));
           data.vrScripts = undefined;
       }, data.vrScripts?.length || 0);
       section('历史舞台剧', ['vrStagedPlays'], async () => {
-          if (hasStore(STORE_VR_PLAYS) && Array.isArray(data.vrStagedPlays)) for (const p of await hydrated(data.vrStagedPlays, '历史舞台剧')) await DB.saveVRStagedPlay(p);
+          if (hasStore(STORE_VR_PLAYS) && Array.isArray(data.vrStagedPlays)) await saveRows(STORE_VR_PLAYS, await hydrated<any>(data.vrStagedPlays, '历史舞台剧'), p => DB.saveVRStagedPlay(p));
           data.vrStagedPlays = undefined;
       }, data.vrStagedPlays?.length || 0);
       section('剧院预设', ['vrPresets'], async () => {
-          if (hasStore(STORE_VR_PRESETS) && Array.isArray(data.vrPresets)) for (const p of await hydrated(data.vrPresets, '剧院预设')) await DB.saveVRPreset(p);
+          if (hasStore(STORE_VR_PRESETS) && Array.isArray(data.vrPresets)) await saveRows(STORE_VR_PRESETS, await hydrated<any>(data.vrPresets, '剧院预设'), p => DB.saveVRPreset(p));
           data.vrPresets = undefined;
       }, data.vrPresets?.length || 0);
       section('邮局信件', ['vrLetters'], async () => {
@@ -5723,7 +5774,7 @@ export const DB = {
           if (hasStore(STORE_VR_SETTINGS) && Array.isArray(data.vrSettings)) {
               for (const rec of fillStoreRows(STORE_VR_SETTINGS, await hydrated(data.vrSettings, '彼方设置'), options.keptSecrets)) {
                   if (rec?.id === MARKET_RECORD_ID && mediaOnly) continue;
-                  await DB.saveVRSettingRecord(rec);
+                  if (!rec?.id || rec.id === MARKET_RECORD_ID || !await writeTextRows(STORE_VR_SETTINGS, [rec])) await DB.saveVRSettingRecord(rec);
                   if (rec?.id === MARKET_RECORD_ID) options.onMarketRestored?.();
               }
           }
@@ -5822,12 +5873,7 @@ export const DB = {
       section('人生模拟', ['lifeSimState'], async () => {
           if (!hasStore(STORE_LIFE_SIM)) return;
           await beforeWrite(data.lifeSimState, '人生模拟', true);
-          await withStore(STORE_LIFE_SIM, store => {
-              store.clear();
-              if (data.lifeSimState) {
-                  store.put(fillStoreRows(STORE_LIFE_SIM, [{ ...data.lifeSimState, id: 'main' }], options.keptSecrets)[0]);
-              }
-          });
+          await replaceSingles(STORE_LIFE_SIM, data.lifeSimState ? fillStoreRows(STORE_LIFE_SIM, [{ ...data.lifeSimState, id: 'main' }], options.keptSecrets) : []);
           data.lifeSimState = undefined;
       }, data.lifeSimState ? 1 : 0);
       section('银行流水', ['bankTransactions'], async () => {
@@ -6029,19 +6075,13 @@ export const DB = {
       section('用户资料', mediaOnly ? ['userProfileMedia', 'userProfile'] : ['userProfile'], async () => {
           if (!hasStore(STORE_USER)) return;
           await beforeWrite(profile, '用户资料', true);
-          await withStore(STORE_USER, store => {
-              if (mediaOnly) {
-                  if (!profile) return;
-                  const request = store.get('me');
-                  request.onsuccess = () => {
-                      if (request.result) store.put(restoreUserProfileMedia(request.result, profile));
-                  };
-                  return;
-              }
-              store.clear();
-              if (data.userProfile) {
-                  store.put({ ...data.userProfile, id: 'me' });
-              }
+          if (!mediaOnly) await replaceSingles(STORE_USER, data.userProfile ? [{ ...data.userProfile, id: 'me' }] : []);
+          else await withStore(STORE_USER, store => {
+              if (!profile) return;
+              const request = store.get('me');
+              request.onsuccess = () => {
+                  if (request.result) store.put(restoreUserProfileMedia(request.result, profile));
+              };
           });
           data.userProfile = undefined;
           data.userProfileMedia = undefined;
@@ -6050,20 +6090,9 @@ export const DB = {
       section('银行状态', ['bankState', 'bankDollhouse'], async () => {
           if (!hasStore(STORE_BANK_DATA)) return;
           await beforeWrite([data.bankState, data.bankDollhouse], '银行状态', true);
-          await withStore(STORE_BANK_DATA, store => {
-              if (mediaOnly) {
-                  if (data.bankState) restoreBankMedia(store, { ...data.bankState, id: 'main_state' });
-                  if (data.bankDollhouse) restoreBankMedia(store, { id: 'dollhouse_state', data: data.bankDollhouse });
-                  return;
-              }
-              store.clear();
-              if (data.bankState) {
-                  store.put({ ...data.bankState, id: 'main_state' });
-              }
-              if (data.bankDollhouse) {
-                  store.put({ id: 'dollhouse_state', data: data.bankDollhouse });
-              }
-          });
+          const rows = [...(data.bankState ? [{ ...data.bankState, id: 'main_state' }] : []), ...(data.bankDollhouse ? [{ id: 'dollhouse_state', data: data.bankDollhouse }] : [])];
+          if (!mediaOnly) await replaceSingles(STORE_BANK_DATA, rows);
+          else await withStore(STORE_BANK_DATA, store => { for (const row of rows) restoreBankMedia(store, row); });
           data.bankState = undefined;
           data.bankDollhouse = undefined;
       }, (data.bankState ? 1 : 0) + (data.bankDollhouse ? 1 : 0));

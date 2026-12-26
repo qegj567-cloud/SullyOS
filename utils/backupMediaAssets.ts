@@ -4,6 +4,7 @@
  */
 import { closetPictureOwner, isActivityTextAsset } from './activityBackup';
 import { addOrFill, isImagePatchStore, pickImages, type PatchReport } from './backupImagePatch';
+import { isBackupMedia } from './backupExport';
 import { patchRowsInPlace } from './backupMessageRows';
 import { FONT_LIBRARY_INDEX_ID, isFontLibraryAsset } from './fontLibrary';
 import { HELP_HISTORY_KEY, restoreHelpMedia } from './sullyHelpBackup';
@@ -19,6 +20,10 @@ export const mayBeTextAsset = (id: unknown): id is string => typeof id === 'stri
     && mayIncludeVoiceAsset(id, false) && !isFontLibraryAsset(id) && !closetPictureOwner(id);
 /** 文字包带走的行。直接存着二进制的（生成的歌曲、录音）置空后没有意义，不进文字包。 */
 export const isTextAsset = (row: any): boolean => mayBeTextAsset(row?.id) && !hasBlob(row);
+/**
+ * 恢复文字包时，包里没有也留在本机的行：文字包不带的，和整行就是一张图的（壁纸、图标、动态背景）。其余的是文字记录，按快照清掉。
+ */
+export const staysOnTextRestore = (row: any): boolean => !isTextAsset(row) || isBackupMedia(row.data);
 
 /** 装着正文的类别，按存储用量的分类登记判断（docs/storage-usage.md）。 */
 const BODY_CATEGORIES: ReadonlySet<StorageCategoryKey> = new Set<StorageCategoryKey>(['chat', 'favorites', 'friendFeed', 'help']);

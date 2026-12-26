@@ -50,7 +50,7 @@ import { DB, openDB, type NovelUpdate } from '../utils/db';
 import { reportDatabaseFailure } from '../utils/databaseHealth';
 import type { AvatarTouchRecord } from '../utils/avatarTouch';
 import { clampClaudeTemperature, modelRejectsSamplingParams, stripSamplingParams } from '../utils/samplingParamCompat';
-import { deepCloneForExport } from '../utils/backupExport';
+import { deepCloneForExport, isBackupMedia } from '../utils/backupExport';
 import { isBlobRef, getBlobForRef, restoreBlobRef, migrateDataUrlToRef, migrateAppearancePresetBlobRefs, migrateThemeWidgetImages, stripInlineThemeWidgetImages, migrateChatThemeBlobRefs, resolveBlobRefsDeep, resolveRefToDataUrl, BLOBREF_PREFIX, deleteBlobRefIfUnreferenced } from '../utils/blobRef';
 import { resolveBlobRefsInRequestBody } from '../utils/apiBlobRefs';
 import { applyLocalImagePatches, createPatchReport, logPatchReport } from '../utils/backupImagePatch';
@@ -5054,6 +5054,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
           // importFullData 会逐项释放字段，在写库前识别旧补图包，供恢复收尾使用。
           const mediaOnly = isMediaOnlyBackup(data);
+          /** 文字包不动本机现有的图（utils/backupTextRestore.ts）。 */
+          const textOnly = data.collaborationBackupMode === 'text_only';
           // 带补丁的媒体包：下面这些字段留给旧版本应用读，图片已在补丁里，设置不跟着回滚（docs/backup-pipeline.md「媒体包按值带图」）。
           const patchReport = mediaOnly && data.imagePatches !== undefined ? createPatchReport() : undefined;
           if (patchReport) for (const field of ['theme', 'customIcons', 'appearancePresets', 'socialAppData', 'roomCustomAssets', 'desktopSkinLocal'] as const) delete data[field];
@@ -5131,6 +5133,20 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               keptSecrets = await captureLocalSecrets(secretTarget);
               // 设置在写入前就填好本机的密钥，中途写不下也不会留下密钥已空的设置
               await fillSingleBackupSettings(data, keptSecrets);
+          }
+          if (textOnly) {
+              const [{ fillSingleBackupMedia }, { readMarketForBackup }] = await Promise.all([import('../utils/backupTextRestore'), import('../utils/vrWorld/marketStore')]);
+              const market = await readMarketForBackup(), wallpapers = { wallpaper: await DB.getAsset('wallpaper'), lockWallpaper: await DB.getAsset('lock_wallpaper') };
+              await fillSingleBackupMedia(data, {
+                  theme: { ...theme, ...wallpapers }, customIcons, appearancePresets, roomCustomAssets: await DB.getAsset('room_custom_assets_list'),
+                  socialAppData: { userProfile: await DB.getAsset('spark_social_profile'), userBg: await DB.getAsset('spark_user_bg') },
+                  desktopSkinLocal: { tama_board_img: localStorage.getItem('tama_board_img') },
+                  eventNotifFlags: Object.fromEntries(Object.keys(data.eventNotifFlags ?? {}).map(key => [key, localStorage.getItem(key)])),
+                  sarLocalState: { club: localStorage.getItem('vr_sar_club_state_v1'), gacha: localStorage.getItem('vr_sar_gacha_state_v1'), simulations: localStorage.getItem('vr_sar_simulations_v1'),
+                      moduleShop: localStorage.getItem('vr_sar_module_shop_v1'), fishingMarket: market, fishingMarketRaw: market },
+              });
+              // 备份里用着渐变或网址壁纸的，也不删本机的壁纸图
+              for (const [field, value] of Object.entries(wallpapers)) if (data.theme && isBackupMedia(value)) data.theme = { ...data.theme, [field]: value };
           }
           // 只读校验到此全部通过，下面第一次写库（先图片库、后各表），从这里起中断才需要提示重新导入。
           if (replacesPrimaryHistory) discardCloudCheck(); // 角色名单从这里开始不完整，写完再重新登记
@@ -5262,6 +5278,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               }, {
                   replaceAssets: data.collaborationBackupMode === 'full',
                   keepExistingAssets: !!patchReport,
+                  keepLocalMedia: textOnly,
                   keepAssetIds: damagedAttachments,
               });
           }
@@ -5274,7 +5291,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               await restoreSARBackup(sar, { replaceMissing: replacesPrimaryHistory, keepImportedMarket: importedMarket });
           }
           for (const key of MUSIC_DOCUMENT_KEYS) if (data.localDocuments?.[key]) await restoreAssetsInPlace(data.localDocuments[key], '音乐封面');
-          restoreLocalDocuments(data.localDocuments, legacyDocuments, mediaOnly);
+          restoreLocalDocuments(data.localDocuments, legacyDocuments, mediaOnly, textOnly);
           if (data.chatInputPreferences !== undefined) saveChatInputPreferences(data.chatInputPreferences);
           if (typeof data.usageReminderEnabled === 'boolean') setUsageReminderEnabled(data.usageReminderEnabled);
           if (data.appLockSettings && typeof data.appLockSettings === 'object') writeAppLockSettings(data.appLockSettings);

@@ -345,9 +345,20 @@ export const CollaborationStore = {
   /** Restore only the sections present in a backup; media-only restores upsert files. */
   importBackup: async (
     snapshot: CollaborationBackupSnapshot,
-    options: { replaceAssets?: boolean; /** 本机已有内容的附件不覆盖，只补缺的和文字备份留下的空位。 */ keepExistingAssets?: boolean; /** 整表替换时留下的本机附件：包里的那份已损坏。 */ keepAssetIds?: readonly string[] } = {},
+    options: { replaceAssets?: boolean; /** 本机已有内容的附件不覆盖，只补缺的和文字备份留下的空位。 */ keepExistingAssets?: boolean; /** 整表替换时留下的本机附件：包里的那份已损坏。 */ keepAssetIds?: readonly string[]; /** 文字备份：窗口和消息里本机现有的图不动。 */ keepLocalMedia?: boolean } = {},
   ): Promise<void> => {
     const db = await openCollaborationDatabase();
+    if (options.keepLocalMedia) {
+      const { TextTableRestore } = await import('../../utils/backupTextRestore');
+      for (const [table, rows] of [[STORE_SESSIONS, snapshot.sessions], [STORE_MESSAGES, snapshot.messages], [STORE_CATEGORIES, snapshot.categories],
+        [STORE_SETTINGS, snapshot.settings && [snapshot.settings]]] as const) {
+        if (!rows) continue;
+        const restore = new TextTableRestore(db, `collab_${table}`, table);
+        await restore.write(rows);
+        await restore.finish();
+      }
+      return;
+    }
     const names: string[] = [];
     if (snapshot.sessions !== undefined) names.push(STORE_SESSIONS);
     if (snapshot.messages !== undefined) names.push(STORE_MESSAGES);

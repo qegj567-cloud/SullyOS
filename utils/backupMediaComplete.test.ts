@@ -28,7 +28,9 @@ import { WHITEBOX_PRESETS } from './legacyWhiteboxPresets';
 import { VECTOR_COMPACT_SCAN_KEY } from './memoryPalace/db';
 import { highWaterMarkKey } from './memoryPalace/highWaterMark';
 import { USAGE_STATS_KEY } from './usageStats';
-import { voiceFavoriteAudioAssetId } from './voiceFavorites';
+import { voiceFavoriteAudioAssetId, VOICE_FAVORITES_INDEX_ASSET_ID } from './voiceFavorites';
+import { FONT_LIBRARY_INDEX_ID } from './fontLibrary';
+import { HELP_HISTORY_KEY } from './sullyHelpBackup';
 import { pixelCharKey, pixelHomeThemeKey } from '../apps/pixelHome/pixelHomeDb';
 import { getBlobForRef } from './blobRef';
 import { emptyFriendFeed } from './friendFeed';
@@ -182,6 +184,81 @@ describe.each(FORMATS)('%s', format => {
             for (const file of files) { await restore(file); await restart(); }
             expect(await mismatches(seeded, bytes, format === '旧的单用户'), files.length === 1 ? '整合备份' : '文字加媒体').toEqual([]);
         }
+    });
+
+    it('只恢复文字备份：每一张表和设置里本机现有的图都不动，文字回到导出时', async () => {
+        useCatalog(format);
+        const { pack, restore } = await transfer(format), space = spaceOf(format), db = await openSpaceDB(space);
+        const seeded = await seedEveryTable(space), setting = JSON.stringify(await pictures());
+        const storage = createSpaceStorage(localStorage, space);
+        storage.setItem('sullyos_probe_setting_v1', setting);
+        await commitSpaceRows(db, { characters: [{ id: 'c1', name: '导出时', avatar: inline() }] });
+        const text = await pack('text_only');
+
+        // 导出之后：换头像、设背景、改名，多出一位角色；生成歌曲、收藏语音、导入字体、换壁纸和看板图。
+        const [avatar, background, wallpaper, board] = [inline(), await stored(), await stored(), await stored()];
+        await commitSpaceRows(db, { characters: [{ id: 'c1', name: '后来改的', avatar, chatBackground: background }, { id: 'c2', name: '后来加的', avatar: inline() }] });
+        const audio = (name: string) => ({ blob: new Blob([name], { type: 'audio/mpeg' }), mimeType: 'audio/mpeg' });
+        const media = [{ id: 'mmmusic_later', data: audio('歌曲') }, { id: voiceFavoriteAudioAssetId('later'), data: audio('收藏语音') }, { id: 'companion-touch-voice:later', data: audio('陪伴语音') },
+            { id: VOICE_FAVORITES_INDEX_ASSET_ID, data: { version: 1, items: [{ id: 'later' }] } }, { id: FONT_LIBRARY_INDEX_ID, data: '[{"id":"later"}]' }, { id: 'wallpaper', data: wallpaper }];
+        await commitSpaceRows(db, { assets: [...media, { id: 'later_text', data: '后来的文字记录' }] });
+        storage.setItem('tama_board_img', board);
+        const bytes = await readFiles([...seeded.map(item => item.row), setting, background, wallpaper, board]);
+
+        await restore(text);
+        await restart();
+        expect(await mismatches(seeded, bytes, false)).toEqual([]);
+        expect(JSON.parse(storage.getItem('sullyos_probe_setting_v1')!)).toEqual(JSON.parse(setting));
+        expect(await readSpaceRow(db, 'characters', 'c1')).toMatchObject({ name: '导出时', avatar, chatBackground: background });
+        expect(await readSpaceRow(db, 'characters', 'c2')).toBeUndefined();
+        for (const row of media) expect(await plain(await readSpaceRow(db, 'assets', row.id)), row.id).toEqual(await plain(row));
+        expect(storage.getItem('tama_board_img')).toBe(board);
+        // 旧的单用户格式的应用数据表按编号合并，多出来的文字记录留着
+        if (format !== '旧的单用户') expect(await readSpaceRow(db, 'assets', 'later_text')).toBeUndefined();
+        for (const [ref, content] of bytes) expect(await (await getBlobForRef(ref))?.text()).toBe(content);
+    });
+
+    it('十一号咨询记录：文字备份留住本机附图、再导媒体备份、只导媒体备份、空设备四种情形', async () => {
+        useCatalog(format);
+        const { pack } = await transfer(format), db = await openSpaceDB(spaceOf(format));
+        const restore = (file: File) => withApp(os => os.importSystem(file));
+        const [first, second, newer] = [await stored(), await stored(), await stored()];
+        const rows = Array.from({ length: 1205 }, (_, index) => ({ id: `h${index}`, role: 'user', characterId: 'preset-sully-v2', consultationId: 'c', content: `原话${index}`,
+            ...(index < 2 && { attachment: { kind: 'image', name: '截图', url: [first, second][index] } }) }));
+        const history = async () => (await readSpaceRow(db, 'assets', HELP_HISTORY_KEY))?.data;
+        await commitSpaceRows(db, { characters: [{ id: 'c1', name: '导出时' }], worlds: [{ id: 'w', name: '家园' }], user_profile: [{ id: 'me', name: '小明' }], assets: [{ id: HELP_HISTORY_KEY, data: rows }] });
+        const text = await pack('text_only'), media = await pack('media_only');
+        const zip = await JSZip.loadAsync(Buffer.from(await text.arrayBuffer()).toString('binary'));
+        // 旧格式把咨询记录放在单独的分片里，轮到写它时才读入
+        if (format === '旧的单用户') expect(JSON.parse(await zip.file('manifest.json')!.async('string')).stores.helpDeskHistory).toMatchObject({ count: rows.length });
+
+        // 一、本机：第一条的附图还在，第二条换过图，另有后来的一条
+        await commitSpaceRows(db, { characters: [{ id: 'c1', name: '后来改的' }], worlds: [{ id: 'w', name: '后来改的' }], user_profile: [{ id: 'me', name: '后来改的' }],
+            assets: [{ id: HELP_HISTORY_KEY, data: [rows[0], { ...rows[1], content: '改过', attachment: { ...rows[1].attachment, url: newer } }, { id: 'later', role: 'user', content: '后来问的' }] }] });
+        await restore(text);
+        const kept = rows.map((row, index) => index === 1 ? { ...row, attachment: { ...row.attachment, url: newer } } : row);
+        expect(await history()).toEqual(kept);
+        // 排在它后面的表也都恢复了
+        expect([(await readSpaceRow(db, 'characters', 'c1')).name, (await readSpaceRow(db, 'worlds', 'w')).name, (await readSpaceRow(db, 'user_profile', 'me')).name]).toEqual(['导出时', '家园', '小明']);
+        // 二、再导入媒体备份：本机的图不换
+        await restore(media);
+        expect(await history()).toEqual(kept);
+        // 三、只导入媒体备份：没有记录时不新建，有记录时只填空着的图
+        await wipe(); useCatalog(format);
+        await commitSpaceRows(db, { characters: [{ id: 'c1', name: '导出时' }] });
+        await restore(media);
+        expect(await history()).toBeUndefined();
+        const empty = { ...rows[0], content: '本机的话', attachment: { ...rows[0].attachment, url: '' } };
+        await commitSpaceRows(db, { assets: [{ id: HELP_HISTORY_KEY, data: [empty] }] });
+        await restore(media);
+        expect(await history()).toEqual([{ ...empty, attachment: { ...empty.attachment, url: first } }]);
+        // 四、空设备：文字备份只有文字，再导入媒体备份就齐了
+        await wipe(); useCatalog(format);
+        await restore(text);
+        expect(await history()).toEqual(rows.map(row => row.attachment ? { ...row, attachment: { ...row.attachment, url: '' } } : row));
+        await restore(media);
+        expect(await history()).toEqual(rows);
+        expect(await (await getBlobForRef(first))?.text()).toMatch(/^stored-/);
     });
 
     it('只导媒体备份：素材表缺的行整行补上，正文表不新建', async () => {

@@ -1649,7 +1649,7 @@ const Settings: React.FC = () => {
           {change.unrelated && <p className="break-words font-bold text-red-600">备份中的角色与{user || '当前用户'}在本机的角色全部不同，此备份可能不属于同一位用户。</p>}
           {change.removed && line(`${user}恢复后将清除的本机角色`, change.removed)}
       </>;
-      const textOnly = <p>此备份不含图片，现有的图片会清空。恢复后可再导入同一时间导出的媒体备份补回。</p>;
+      const textOnly = <p>此备份仅含文字，本机现有的图片、音频与字体不受影响；备份中没有的记录会连同其中的图片一并清除。仍缺少的图片可再导入同一时间导出的媒体备份补回。</p>;
       const cloud = 'clearsCloud' in plan && plan.clearsCloud && <p>恢复后本机不存在的角色，其主动消息的云端任务与数据会一并清除。多台设备共用同一后端时，仅存在于其他设备的角色也会受影响。</p>;
       if (media) return requestConfirm({
           title: '用媒体备份补充图片？',
@@ -2498,7 +2498,7 @@ const Settings: React.FC = () => {
 
             <p className="mb-4 border-t border-slate-100 pt-3 text-xs leading-relaxed text-slate-500">
                 • <b>整合导出</b>: 一次性导出文字、图片媒体与角色使用的 VRM / Live2D 模型，相同的文件只保存一份。<br/>
-                • <b>纯文字备份</b>: 包含所有聊天记录、角色设定、剧情数据。所有图片会被移除（减小体积）。<br/>
+                • <b>纯文字备份</b>: 包含所有聊天记录、角色设定、剧情数据，不含图片、音频与字体（减小体积）。恢复时本机现有的图片、音频与字体保留。<br/>
                 • <b>媒体与美化素材</b>: 导出相册、表情包、聊天图片、头像、主题气泡、壁纸、图标等图片资源，以及角色使用的 VRM / Live2D 模型和外观配置。<br/>
                 • <b>活动与哔哔</b>: 万圣节收集、装扮选择、恐龙箱庭、哔哔正文与设置、家园串门和秘密记录随纯文字/整合备份保存；哔哔上传配图随媒体/整合备份保存，补导媒体不覆盖正文或活动进度。<br/>
                 • <b>装扮与搭配</b>: 整合/媒体备份包含桌面主题、聊天装扮、搭配收藏、旧气泡及实际素材，并保留来源权限{packageHas('beautySubmission') ? '、角色搭配和投稿更新绑定' : '和角色搭配'}。纯文字备份不能完整恢复美化。<br/>

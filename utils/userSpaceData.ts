@@ -56,7 +56,7 @@ export function commitSpaceRows(db: IDBDatabase, tables: Record<string, any[]>, 
     }).then(() => Object.prototype.hasOwnProperty.call(tables, 'characters') ? snapshotWrittenCharacters(db, tables.characters || [], replace) : undefined);
 }
 /** 角色表写入后登记安全快照，整表替换时先删掉原来的。 */
-async function snapshotWrittenCharacters(db: IDBDatabase, rows: readonly any[], replace: boolean) {
+export async function snapshotWrittenCharacters(db: IDBDatabase, rows: readonly any[], replace: boolean) {
     const spaceId = spaceIdFromDbName(db.name);
     if (!spaceId) return;
     if (replace) await deleteSpaceSafetySnapshots(spaceId);

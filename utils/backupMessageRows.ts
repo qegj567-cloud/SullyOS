@@ -42,6 +42,8 @@ export function patchRowsInPlace<Saved, Row>(
     db: IDBDatabase, table: string, rows: readonly Saved[],
     keyOf: (saved: Saved) => IDBValidKey,
     patchRow: (current: Row | undefined, saved: Saved) => Row | undefined,
+    /** 本机那条记录坏了、读不出来：返回 true 就当作本机没有，否则整批中止。 */
+    skipUnreadable?: (error: unknown) => boolean,
 ): Promise<void> {
     return new Promise((resolve, reject) => {
         const tx = db.transaction(table, 'readwrite'), store = tx.objectStore(table);
@@ -67,12 +69,18 @@ export function patchRowsInPlace<Saved, Row>(
                     seen.add(id);
                     pending++;
                     const request = store.get(key);
-                    request.onsuccess = () => {
+                    const patch = (current: Row | undefined) => {
                         try {
-                            const patch = patchRow(request.result, saved);
-                            if (patch) store.put(patch);
+                            const patched = patchRow(current, saved);
+                            if (patched) store.put(patched);
                             if (--pending === 0) next();
                         } catch (error) { failure = error; tx.abort(); }
+                    };
+                    request.onsuccess = () => patch(request.result);
+                    request.onerror = event => {
+                        if (!skipUnreadable?.(request.error)) return;
+                        event.preventDefault();
+                        patch(undefined);
                     };
                 }
             } catch (error) { failure = error; tx.abort(); }

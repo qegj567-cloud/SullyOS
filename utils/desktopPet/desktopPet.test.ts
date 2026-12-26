@@ -74,7 +74,8 @@ describe('随行桌宠',()=>{
             expect(await DB.getAsset(current)).toBe(second);
             await importUserSpaces(text);
             expect(await readPets()).toMatchObject({tide:'night',glints:false,backdropId:previous});
-            expect(await DB.getAsset(previous)).toBeNull();
+            // 前面的媒体备份已补回这张背景，文字备份不动它
+            expect(await DB.getAsset(previous)).toBe(first);
             await importUserSpaces(media);
             expect(await DB.getAsset(previous)).toBe(first);
             await savePetBackdrop(null);
