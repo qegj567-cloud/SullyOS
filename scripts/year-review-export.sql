@@ -20,7 +20,8 @@
 -- 写法上的讲究（见 infra/README.md 的性能教训）：
 --   * 属性表 event_data 只按 website_event_id 一条一条查（LATERAL），不写
 --     「event_data WHERE website_event_id IN (SELECT ...)」，那种写法线上曾全扫属性表。
---   * 每台设备的活动走 (website_id, session_id, created_at) 索引，同样用 LATERAL 逐台查。
+--   * 每台设备的活动把整段时间的事件顺着扫一遍、按「设备 × 日期」汇总后再接上，不逐台查：
+--     逐台查要按索引零散地读几百万行，顺着扫一遍在一万多台设备上约 40 秒。
 --   * 语句超时 10 分钟、锁等待 10 秒，查不完就报错退出，不会一直挂着。
 
 SET timezone TO 'UTC';
@@ -39,6 +40,23 @@ COPY (
       AND we.created_at < :'end'::timestamptz
       AND we.event_name = '数据规模'
     ORDER BY we.session_id, we.created_at DESC
+  ),
+  daily AS (
+    -- event_type 1 是页面访问；「打开」开头的事件绝大多数是打开 App，
+    -- 另有几条「打开 Sully-11」之类的界面操作，同样是真人在用，一并算活动。
+    SELECT we.session_id, (we.created_at AT TIME ZONE 'Asia/Shanghai')::date AS day,
+           count(*) FILTER (WHERE we.event_type = 1)          AS page_views,
+           count(*) FILTER (WHERE we.event_name LIKE '打开%') AS app_opens
+    FROM website_event we
+    WHERE we.website_id = :'website'
+      AND we.created_at >= :'start'::timestamptz
+      AND we.created_at < :'end'::timestamptz
+    GROUP BY 1, 2
+  ),
+  activity AS (
+    SELECT session_id, sum(page_views) AS page_views, sum(app_opens) AS app_opens, count(*) AS active_days
+    FROM daily
+    GROUP BY 1
   )
   SELECT
     row_number() OVER () AS device,
@@ -69,19 +87,7 @@ COPY (
     FROM event_data ed
     WHERE ed.website_event_id = ls.event_id
   ) p
-  CROSS JOIN LATERAL (
-    -- event_type 1 是页面访问；「打开」开头的事件绝大多数是打开 App，
-    -- 另有几条「打开 Sully-11」之类的界面操作，同样是真人在用，一并算活动。
-    SELECT
-      count(*) FILTER (WHERE we.event_type = 1)            AS page_views,
-      count(*) FILTER (WHERE we.event_name LIKE '打开%')   AS app_opens,
-      count(DISTINCT (we.created_at AT TIME ZONE 'Asia/Shanghai')::date) AS active_days
-    FROM website_event we
-    WHERE we.website_id = :'website'
-      AND we.session_id = ls.session_id
-      AND we.created_at >= :'start'::timestamptz
-      AND we.created_at < :'end'::timestamptz
-  ) a
+  JOIN activity a USING (session_id)
 ) TO STDOUT WITH (FORMAT csv, HEADER);
 \endif
 
