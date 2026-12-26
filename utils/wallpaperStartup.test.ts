@@ -5,7 +5,6 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DEFAULT_WALLPAPER, OSProvider, useOS } from '../context/OSContext';
 import Appearance from '../apps/Appearance';
-import { assembleV2Backup } from './backupFormat';
 import { openBackupZip } from './backupZipReader';
 import { DB } from './db';
 
@@ -143,9 +142,15 @@ it('旧 data 图片迁移后读不到新图时仍可显示原串，读取正常�
     expect(await DB.getAsset('lock_wallpaper')).toMatch(/^blobref:/);
 }, 30_000);
 
-async function unpack(file: Blob) {
+/** 备份里的壁纸和锁屏：各是应用数据表里的一行，没有时是 undefined。 */
+async function packedWallpapers(file: Blob) {
     const zip = await openBackupZip(file);
-    return assembleV2Backup(zip, JSON.parse(await zip.file('manifest.json')!.async('string'))).finally(() => zip.close());
+    try {
+        const { spaces } = JSON.parse(await zip.file('user-spaces.json')!.async('string'));
+        const pages = await Promise.all(spaces[0].stores.assets.map(async (path: string) => JSON.parse(await zip.file(path)!.async('string'))));
+        const rows = new Map(pages.flat().map(row => [row.id, row.data]));
+        return { wallpaper: rows.get('wallpaper'), lockWallpaper: rows.get('lock_wallpaper') };
+    } finally { await zip.close(); }
 }
 
 it('显示回退时外观预设不夹带原图，个人整合备份仍可恢复原图，已移除的引用不复活', async () => {
@@ -162,16 +167,12 @@ it('显示回退时外观预设不夹带原图，个人整合备份仍可恢复�
         return file;
     }
     const file = await backup('full');
-    expect((await unpack(file)).theme).toMatchObject({ wallpaper: desktop, lockWallpaper: lock });
-    expect((await unpack(await backup('media_only'))).theme).toMatchObject({ wallpaper: desktop, lockWallpaper: lock });
-    const text = await unpack(await backup('text_only'));
-    expect(text.theme?.wallpaper).not.toBe(desktop);
-    expect(text.theme?.lockWallpaper).not.toBe(lock);
+    expect(await packedWallpapers(file)).toEqual({ wallpaper: desktop, lockWallpaper: lock });
+    expect(await packedWallpapers(await backup('media_only'))).toEqual({ wallpaper: desktop, lockWallpaper: lock });
+    expect(await packedWallpapers(await backup('text_only'))).toEqual({ wallpaper: '', lockWallpaper: '' });
     await DB.deleteAsset('wallpaper');
     await DB.deleteAsset('lock_wallpaper');
-    const next = await unpack(await backup('media_only'));
-    expect(next.theme?.wallpaper).not.toBe(desktop);
-    expect(next.theme?.lockWallpaper).not.toBe(lock);
+    expect(await packedWallpapers(await backup('media_only'))).toEqual({});
     await DB.deleteBlobAsset('b_desktop');
     await DB.deleteBlobAsset('b_lock');
     await act(async () => { await os.importSystem(file); });
