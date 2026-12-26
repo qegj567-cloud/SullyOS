@@ -12,7 +12,7 @@ import { isAmsg2WorkerActive } from './amsgGlobalGate';
 import { resolveDialogueApi } from './characterApi';
 import { DB } from './db';
 import {
-  LIFE_REMINDER_OFF_VALUE, buildLifeReminderDrafts, type LifeReminderDraft, type LifeReminderRecord,
+  LIFE_REMINDER_OFF_VALUE, buildLifeReminderDrafts, parseLifeReminderRecord, type LifeReminderDraft, type LifeReminderRecord,
 } from './lifeReminderCore';
 import { readLifeReminderMarks, writeLifeReminderMarks, type LifeReminderMark, type LifeReminderMarks } from './lifeReminderMarks';
 import { getLocalDateKey } from './localDate';
@@ -60,7 +60,11 @@ export interface LifeReminderDeps {
   realtimeConfig: RealtimeConfig;
 }
 
-interface Desired { draft: LifeReminderDraft; record: LifeReminderRecord; value: string }
+interface Item { draft: LifeReminderDraft; record: LifeReminderRecord; value: string }
+interface Desired extends Item {
+  /** 选了角色时，角色排不上就由它顶上：同一套钟点改由应用通知。编号含发送方，所以另算一份。 */
+  standIn: Item | null;
+}
 
 const buildDesired = async (deps: LifeReminderDeps, tzId: string): Promise<Desired[]> => {
   const [plans, settings] = await Promise.all([DB.getAllMedPlans(), DB.getLifeRecordSettings()]);
@@ -73,22 +77,25 @@ const buildDesired = async (deps: LifeReminderDeps, tzId: string): Promise<Desir
       return char && isAmsg2EnabledForChar(char) ? sender : 'app';
     },
   });
-  return Promise.all(drafts.map(draft => buildItem(draft, tzId)));
+  return Promise.all(drafts.map(async draft => ({
+    ...await buildItem(draft, tzId),
+    standIn: draft.sender === 'app' ? null : await buildItem({ ...draft, sender: 'app' }, tzId),
+  })));
 };
 
-const buildItem = async (draft: LifeReminderDraft, tzId: string): Promise<Desired> => {
+const buildItem = async (draft: LifeReminderDraft, tzId: string): Promise<Item> => {
   const { times, ...facts } = draft;
   const taskUuids = await Promise.all(times.map(time => lifeReminderTaskUuid([draft.id, time, draft.sender, tzId])));
   const record: LifeReminderRecord = { ...facts, taskUuids, tzId };
   return { draft, record, value: JSON.stringify(record) };
 };
 
-const scheduleTasks = async (deps: LifeReminderDeps, { draft, record }: Desired, tzId: string, known: string[]) => {
+const scheduleTasks = async (deps: LifeReminderDeps, { draft, record }: Item, tzId: string, confirmed: string[]) => {
   const char = deps.characters.find(c => c.id === draft.sender);
   let packReady = false;
   for (const [index, time] of draft.times.entries()) {
     const uuid = record.taskUuids[index];
-    if (known.includes(uuid)) continue;
+    if (confirmed.includes(uuid)) continue;
     if (char?.activeMsg2Config) {
       // 自动对齐，用户没在发东西：未同意这家服务商就不弹卡，抛给上层照「角色排不了」改由应用通知。
       const { baseUrl } = resolveDialogueApi(deps.apiConfig, char);
@@ -110,6 +117,13 @@ const scheduleTasks = async (deps: LifeReminderDeps, { draft, record }: Desired,
   }
 };
 
+/**
+ * 已经确认建好的任务：以写成功的那份云端记录为准。mark.taskUuids 是「可能还在」的，里面会有排到一半
+ * 没建成的，只能用来取消；拿它判断建没建好，会跳过没建成的任务、再把正在响的那条取消掉。
+ */
+const confirmedTaskUuids = (mark: LifeReminderMark | undefined): string[] =>
+  parseLifeReminderRecord(mark?.value)?.taskUuids ?? [];
+
 const union = (...lists: string[][]): string[] => [...new Set(lists.flat())];
 
 /** 写一条本机记录，其余提醒的原样保留。 */
@@ -126,11 +140,11 @@ const patchMark = (id: string, mark: LifeReminderMark | null): void => {
  * 一步都不会变成「新旧都不响」。动手之前先把本机记录的 value 置空：中途断网或页面被关掉后，
  * 即使用户又改回了原来的设置，下次也一定会重写，不会误判成没有变化。
  */
-const applyOne = async (deps: LifeReminderDeps, item: Desired, tzId: string, trusted: LifeReminderMark | undefined) => {
+const applyOne = async (deps: LifeReminderDeps, item: Item, tzId: string, trusted: LifeReminderMark | undefined) => {
   const { id, sender, taskUuids } = item.record;
   const touched = union(readLifeReminderMarks().reminders[id]?.taskUuids ?? [], taskUuids);
   patchMark(id, { value: '', sender, taskUuids: touched });
-  await scheduleTasks(deps, item, tzId, trusted?.value ? trusted.taskUuids : []);
+  await scheduleTasks(deps, item, tzId, confirmedTaskUuids(trusted));
   await ActiveMsgClient.putLifeReminderRecords([{ id, value: item.value }]);
   await cancelAll(touched.filter(uuid => !taskUuids.includes(uuid)));
   patchMark(id, { value: item.value, sender, taskUuids });
@@ -167,17 +181,18 @@ const runSync = async (deps: LifeReminderDeps): Promise<void> => {
   const removed = Object.keys(marks.reminders).filter(id => !wanted.has(id));
   if (changed.length === 0 && removed.length === 0) return;
 
+  const isConfirmed = (item: Item | null) => !!item
+    && item.record.taskUuids.every(uuid => confirmedTaskUuids(marks.reminders[item.record.id]).includes(uuid));
+  /** 选的角色没排上，但这套钟点已有应用通知在响。 */
+  const isStoodIn = (item: Desired) => !isConfirmed(item) && isConfirmed(item.standIn);
   /** 钟点或发送方变了却没排上，和只是打卡进度没传上去，对用户是两回事。 */
-  const isMissing = (item: Desired) => {
-    const mark = marks.reminders[item.record.id];
-    return !mark?.value || item.record.taskUuids.some(uuid => !mark.taskUuids.includes(uuid));
-  };
+  const isMissing = (item: Desired) => !isConfirmed(item) && !isConfirmed(item.standIn);
 
   if (changed.length > 0) {
     const support = await ActiveMsgClient.probeLifeReminderSupport();
     if (support !== 'supported') {
       const reason = support === 'unsupported' ? 'Worker 版本过旧，不支持提醒' : '无法确认 Worker 是否支持提醒';
-      throw new LifeReminderSyncError(reason, changed.some(isMissing), false, support);
+      throw new LifeReminderSyncError(reason, changed.some(isMissing), changed.some(isStoodIn), support);
     }
   }
 
@@ -193,19 +208,19 @@ const runSync = async (deps: LifeReminderDeps): Promise<void> => {
       await applyOne(deps, item, tzId, trusted[id]);
     } catch (error) {
       firstError ??= error;
-      if (item.draft.sender === 'app') { incomplete = true; missing ||= isMissing(item); continue; }
+      const stand = item.standIn;
+      if (!stand) { incomplete = true; missing ||= isMissing(item); continue; }
       try {
         // 角色这条建不起来（没有可用的 API、上下文打包失败等）：先由应用通知顶上，下次再试角色。
-        // 任务编号含发送方，要重算。
-        const stand = await buildItem({ ...item.draft, sender: 'app' }, tzId);
         // 上次就是应用通知顶着、内容也没变：云端不用再写，只把本机记录恢复成写完的样子。
         if (trusted[id]?.value === stand.value) patchMark(id, { ...readLifeReminderMarks().reminders[id], value: stand.value, sender: 'app' });
-        else await applyOne(deps, stand, tzId, trusted[id]?.sender === 'app' ? trusted[id] : undefined);
+        else await applyOne(deps, stand, tzId, trusted[id]);
         fallback = true;
       } catch (fallbackError) {
         console.warn('[LifeReminder] 改用应用通知也没有排上', fallbackError);
         incomplete = true;
         missing ||= isMissing(item);
+        fallback ||= isStoodIn(item);
       }
     }
   }
