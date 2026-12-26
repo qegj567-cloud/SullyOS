@@ -11,7 +11,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SHAPES, inline, nextSerial, plain, record, stored } from '../test/fixtures/backupSamples';
 import { openCollaborationSpace } from '../features/collaboration/store';
 import { collectBlobRefs } from './backupBlobs';
-import { IMAGE_PATCH_EXEMPT } from './backupImagePatch';
+import { isBackupImage } from './backupExport';
+import { BEAUTY_AUTHOR_KEYS } from './beautyAuthorBackup';
 import { openSpaceDB } from './db';
 import { isLocalDocumentKey } from './localDocumentKeys';
 import { LOCAL_DOCUMENT_DB, nativeLocalStorage as native } from './localDocuments';
@@ -298,7 +299,8 @@ const SLOW = 400_000;
 const users = (ids: string[]) => ids.map((id, index) => ({ id, name: ['甲', '乙'][index] }));
 /** 造好数据、打开过一次、导出，记下导出那一刻的样子。round 决定哪一批设置在导出时还不存在。 */
 async function prepare(ids: string[], round: number, modes: Mode[], scope: 'current' | 'all' = 'all') {
-    const absent = settingKeys.filter((_, index) => index % 4 === round % 4);
+    // 备份里没有美化作者身份时保留本机的，是登记过的例外（beautyAuthorBackup.test.ts 核对），这里让它一直在包里
+    const absent = settingKeys.filter((key, index) => index % 4 === round % 4 && !BEAUTY_AUTHOR_KEYS.includes(key));
     const present = settingKeys.filter(key => !absent.includes(key));
     if (ids.length > 1) native!.setItem('sully_user_spaces_v1', JSON.stringify(users(ids)));
     for (const id of ids) { await seed(id); seedSettings(id, present); }
@@ -317,6 +319,24 @@ function mergeDiaries(before: Snapshot, disturbed: Snapshot): Snapshot {
     for (const [name, value] of before) if (name.endsWith(`设置 / ${PENDING_DIARIES}`)) merged.set(name, mergeDiaryDrafts(value, disturbed.get(name) ?? null));
     for (const [name, value] of disturbed) if (name.endsWith(`设置 / ${PENDING_DIARIES}`) && !before.has(name)) merged.set(name, value);
     return merged;
+}
+
+/**
+ * 文字备份不动本机的媒体：同一条记录里换过的图和文件留着，整行就是一张图、一段音频的应用数据和协同附件即使包里没有也留着。
+ * 样本里会被换掉的是 cover、token、file 三处和歌曲的内容（changed）。
+ */
+function withLocalMedia(before: Snapshot, disturbed: Snapshot): Snapshot {
+    const kept = new Map(before);
+    for (const [name, value] of disturbed) {
+        const [, table] = name.split(' / ');
+        if (table === '设置' && isBackupImage(value)) kept.set(name, value); // 整项就是一张图，如看板图
+        if (name.startsWith('图片 / ') || table === '设置') continue;
+        const local = JSON.parse(value), saved = before.has(name) ? JSON.parse(before.get(name)!) : undefined;
+        if (table === 'collab_assets' || table === 'assets' && !saved && (local.data?.blob || /^blobref:/.test(local.data))) kept.set(name, value);
+        else if (table === 'assets' && saved?.data?.blob && local.data?.blob) kept.set(name, JSON.stringify({ ...saved, data: { ...saved.data, blob: local.data.blob } }));
+        else if (saved && 'cover' in saved && 'cover' in local) kept.set(name, JSON.stringify({ ...saved, cover: local.cover, token: local.token, file: local.file }));
+    }
+    return kept;
 }
 
 async function disturbAll(ids: string[], round: number, absent: string[]) {
@@ -383,17 +403,16 @@ describe.each([[['default']], [['default', OTHER]]])('文字包加媒体包，�
         expect(differences(mergeDiaries(before, new Map()), parts)).toEqual([]);
     }, SLOW);
 
-    it('先后恢复到改乱过的本机，与整合包一致', async () => {
+    it('先后恢复到改乱过的本机：文字与整合包一致，本机现有的图片和文件不动', async () => {
         const { packs, before, absent } = await prepare(ids, 0, ['text_only', 'media_only']);
         const disturbed = await disturbAll(ids, 0, absent);
         await restore(packs.text_only); await restart(ids);
         await restore(packs.media_only); await restart(ids);
-        const now = await snapshot(), expected = mergeDiaries(before, disturbed);
-        // 协同附件整张表都是文件，文字包不带（backupImagePatch.ts 的 IMAGE_PATCH_EXEMPT 登记），媒体包只补缺的：本机后来换过、加上的留着
-        const attachments = (name: string) => name.includes(' / collab_assets / ');
-        expect(IMAGE_PATCH_EXEMPT).toHaveProperty('collab_assets');
-        expect(differences(expected, now, name => !attachments(name))).toEqual([]);
-        expect(differences(expected, now, attachments).filter(line => line.startsWith('缺少'))).toEqual([]);
+        const now = await snapshot(), expected = withLocalMedia(mergeDiaries(before, disturbed), disturbed);
+        const picture = (name: string) => name.startsWith('图片 / ');
+        expect(differences(expected, now, name => !picture(name))).toEqual([]);
+        // 用得到的图片都有内容；样本设置里有几张图导出前就没有内容
+        expect([...now].filter(([name, value]) => picture(name) && value === '没有内容' && before.get(name) !== value)).toEqual([]);
     }, SLOW);
 });
 

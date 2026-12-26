@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: December 24, 2026
+Last updated: December 27, 2026
 
 This document is an English translation of the Chinese-language Privacy Policy (隐私政策). In the event of any discrepancy between the two versions, the Chinese version prevails to the extent permitted by applicable law.
 
@@ -15,7 +15,7 @@ SullyOS is an AI character interaction app built around local storage. Before re
 - **No account registration:** You do not need to register a primary account or provide your real name, phone number or email address to use SullyOS. Some optional community or relay features use separate random identifiers or third-party community identities; the specific rules are set out in the relevant sections below.
 - **Core data stays on your device:** Your chat history, character definitions, memory store, app configuration and API keys are all stored locally on your own device. We do not operate servers that store this personal content, and we cannot view or retrieve it.
 - **Model requests go directly from your device:** SullyOS does not itself provide AI model services. The conversation content needed to generate a reply is sent directly from your device to the model provider you have configured, without passing through our servers.
-- **Ancillary services run on demand:** We operate only eight ancillary services: the network proxy, usage analytics, Theme Sharing (美化分享), the Beyond Post Office (彼方邮局), the Mainland China connection relay, iOS notification forwarding, custom app report forwarding and custom app review. Except for usage analytics, each of these services processes requests only when you actively enable or use the corresponding feature.
+- **Ancillary services run on demand:** We operate only nine ancillary services: the network proxy, usage analytics, Theme Sharing (美化分享), the Beyond Post Office (彼方邮局), the Mainland China connection relay, iOS notification forwarding, custom app report forwarding, custom app review and tip receipt lookup. Except for usage analytics, each of these services processes requests only when you actively enable or use the corresponding feature.
 - **Limits on use of data:** We do not sell your data to any third party, do not use your data for personalized advertising, and do not use your data to train artificial intelligence models.
 
 ## 2. Data Stored Only on Your Device
@@ -190,6 +190,15 @@ Custom apps may be submitted by their authors to the project maintainers for rev
   - Installation packages and screenshots are uploaded directly from your device to the review service. Files whose submission is not completed are deleted automatically within about one to two days; submitted files are retained and deleted together with the corresponding submission record, and are not deleted earlier when an approval is revoked or the author deletes the custom app.
 - When an approval is revoked, the review service deletes the installation package and icon made available for download, while the registration information and the reason for revocation continue to be retained so that devices on which that version is installed can learn of the revocation. The reason for revocation is included in the public list.
 - Submitted installation packages and screenshots, direct messages about review results and forum posts are stored by Discord; when the files submitted within SullyOS are large, the installation package is not sent to Discord and reviewers download it from the review service. Discord's handling of the data is governed by its own privacy policy.
+
+### 4.10 Tip Receipt Lookup (not available in the official iOS app)
+
+The in-app tip report lists the names signed by past tippers and lets you look up your receipt.
+
+- **What is sent:** When you open the tip report or turn its pages, the app fetches the list of names from the lookup service we operate and sends only the page number. When you submit a lookup, the app sends the details you entered: the amount paid, the payment time and the time zone of the bill; or the first two characters of your message together with either the amount paid or your full signed name.
+- **Tip records kept by the service:** The amount, the time received (to the minute), the signed name and the message of each tip. Payment accounts are not included. Only signed names are shown in the public list, and tips without one are shown under a randomly assigned name. When a lookup matches exactly one tip, the message of that tip is returned.
+- **Lookup records:** Lookups are not written to a database or logged. To prevent abuse, the service limits the number of lookups per minute by IP address; the counts are held briefly by Cloudflare at its edge nodes.
+- To have your tip record in this service corrected or deleted, please contact us at the email address at the end of this policy.
 
 ## 5. The Proactive Messages Backend You Deploy Yourself
 

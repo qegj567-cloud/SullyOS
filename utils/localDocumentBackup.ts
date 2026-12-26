@@ -111,6 +111,12 @@ export function musicCoverPatches(incoming: Local, storage: Pick<Storage, 'getIt
     return result;
 }
 
+/** 恢复文字包时，本机同一首本地作品的封面留着。 */
+export function withLocalCovers(incoming: Local, storage: Pick<Storage, 'getItem'>): Local {
+    const current = Object.fromEntries(MUSIC_DOCUMENT_KEYS.map(key => [key, storage.getItem(key) ?? '']));
+    return { ...incoming, ...musicCoverPatches(current, { getItem: key => incoming[key] ?? null }) };
+}
+
 // 备份证明不了远端有没有收到这篇日记。保留正文，但不能让导入本身触发对外发送。
 // 设备上已有的任务按原状态保留，同一 id 不重复入队。
 export function mergeDiaryDrafts(incoming: string, current: string | null): string {
@@ -129,9 +135,9 @@ export function mergeDiaryDrafts(incoming: string, current: string | null): stri
     return JSON.stringify(previous);
 }
 
-export function restoreLocalDocuments(data: unknown, mirror: Local, mediaOnly: boolean) {
+export function restoreLocalDocuments(data: unknown, mirror: Local, mediaOnly: boolean, textOnly = false) {
     const entries = { ...mirror, ...documentEntries(data) };
-    const local = mediaOnly ? musicCoverPatches(entries, localStorage) : entries;
+    const local = mediaOnly ? musicCoverPatches(entries, localStorage) : textOnly ? withLocalCovers(entries, localStorage) : entries;
     for (const [key, value] of Object.entries(local)) {
         localStorage.setItem(key, key === PENDING_DIARIES ? mergeDiaryDrafts(value, localStorage.getItem(key)) : value);
     }

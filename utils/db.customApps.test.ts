@@ -54,6 +54,9 @@ describe('自定义 App 的单用户备份', () => {
         const text = JSON.parse(JSON.stringify(await readLegacyFullData()));
         text.collaborationBackupMode = 'text_only';
         text.customApps = stripBackupImages(text.customApps);
+        await DB.importFullData(structuredClone(text));
+        expect((await DB.getCustomApp(app.id))!.icon, '本机的图标留着').toBe(ICON);
+        await DB.deleteCustomApp(app.id);
         await DB.importFullData(text);
         expect((await DB.getCustomApp(app.id))!.icon).toBe('');
 
@@ -89,6 +92,9 @@ describe('自定义 App 的单用户备份', () => {
         const text = JSON.parse(JSON.stringify(await readLegacyFullData()));
         text.collaborationBackupMode = 'text_only';
         text.customApps = stripBackupImages(text.customApps);
+        await DB.importFullData(structuredClone(text));
+        expect(await DB.getCustomApp(customized.id)).toMatchObject({ icon: customized.icon, packageIcon: ICON });
+        await DB.deleteCustomApp(customized.id);
         await DB.importFullData(text);
         expect(await DB.getCustomApp(customized.id)).toMatchObject({ icon: '', packageIcon: '' });
 

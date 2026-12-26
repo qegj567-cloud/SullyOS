@@ -1,3 +1,4 @@
+import JSZip from 'jszip';
 import { describe, expect, it, vi } from 'vitest';
 import type { StoryTheaterPresetPrompt as Prompt } from '../types';
 import { DB } from './db';
@@ -7,6 +8,7 @@ import {
     downloadStoryPreset, duplicateStoryPreset, getStoryPresetPromptGroups, moveStoryPresetPromptToGroup, parseStoryTheaterPreset,
 } from './storyTheater';
 import { planStoryPresetMerge } from './storyPresetMerge';
+import { exportUserSpaces, importUserSpaces } from './userSpaceBackup';
 
 vi.mock('./shareExport', () => ({ shareOrDownloadFile: vi.fn(async () => 'downloaded') }));
 const extra: Prompt = { id: 'mine', name: '我的文风', enabled: true, role: 'system', content: '保留我的段落。' };
@@ -97,9 +99,9 @@ describe('夜班放映室合并去重', () => {
         expect(imported.document.prompts).toEqual(copy.document.prompts);
         expect(planStoryPresetMerge(imported).merge({ name }).document.prompts).toEqual(copy.document.prompts);
         await DB.saveStoryTheaterPreset(copy);
-        const backup = JSON.parse(JSON.stringify(await DB.exportFullData()));
+        const backup = await JSZip.loadAsync(await (await exportUserSpaces('full', 'current')).arrayBuffer());
         await DB.deleteStoryTheaterPreset(copy.id);
-        await DB.importFullData(backup);
+        await importUserSpaces(backup);
         expect(await DB.getStoryTheaterPresets()).toContainEqual(copy);
     });
 });

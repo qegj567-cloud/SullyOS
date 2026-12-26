@@ -52,6 +52,7 @@ it('自己的桌宠直接进个人分组，改名后和同批都去重，备份�
     const archive=async(mode:'text_only'|'media_only'|'full')=>
         JSZip.loadAsync(await (await exportUserSpaces(mode,'current')).arrayBuffer());
     const text=await archive('text_only'),media=await archive('media_only'),full=await archive('full');
+    await commitSpaceRows(await openDB(), { emojis: [] }, true); // 恢复到没有这些内容的设备，本机有的图会留下
     await importUserSpaces(text);
     expect((await DB.getEmojis())[0].chibiSource?.projectRef).toBe('');
     await importUserSpaces(media);
@@ -188,6 +189,7 @@ it('待收卡经文字＋媒体或全量备份还原仍可签收，补图不覆�
     const archive = async (mode: 'full' | 'media_only' | 'text_only') =>
         JSZip.loadAsync(await (await exportUserSpaces(mode, 'current')).arrayBuffer());
     const full = await archive('full'), text = await archive('text_only'), media = await archive('media_only');
+    await commitSpaceRows(await openDB(), { messages: [] }, true); // 恢复到没有这些内容的设备，本机有的图会留下
     await importUserSpaces(text);
     const empty = (await messages())[0];
     expect(stickerCard(empty)!.items[0].url).toBe('');

@@ -50,6 +50,7 @@ import { isPlainBackupValue, parseJsonText, spliceJsonText, stripBackupImages } 
 import { indexSizeMatches } from './blobBytes';
 import { emptyThemeAsset, isMediaAsset, isTextAsset, mayBeTextAsset, readThemeSetting, MATERIAL_STORES, localStickers, restoreMaterials, absentCharacters } from './backupMediaAssets';
 import { applyImagePatches, applyLocalImagePatches, createPatchReport, imagePatch, logPatchReport, isImagePatchStore, localImagePatches, type ImagePatch } from './backupImagePatch';
+import { keepsLocalMedia, settingStaysOnTextRestore, settingsWithLocalMedia, TextTableRestore, withLocalMedia } from './backupTextRestore';
 import { createDamagedPictureGuard, assertBackupStillReadable, BackupCorruptError } from './backupFormat';
 import { spaceDisplayName, listUserSpaces, SESSION_SPACE_ID, readSpaceLocal, writeSpaceLocal, rawSpaceStorage, isSharedSpaceKey, saveUserSpaces, sharedSettingForBackup, createSpaceStorage, prepareUserSpaceRestore, assertUserSpaceAvailable, isUserSpaceDeleted, isUserSpaceDeleting, storageKeys, type UserSpace } from './userSpaces';
 import { isDisposableLocalKey, parseLegacyCreatorDraftKey } from './localDocumentKeys';
@@ -57,7 +58,7 @@ import { flushLocalDocuments, localDocumentsReady, prepareLocalDocumentsForSpace
 import { collectLocalDocuments, documentEntries, filterBackupMirror, isChatDraft, isPortableDocument, mergeDiaryDrafts, musicCoverPatches, partitionCreatorDrafts, PENDING_DIARIES } from './localDocumentBackup';
 import { exportAmsg2GlobalConfig, importAmsg2GlobalConfig, keepsLocalVapid } from './activeMsgStore';
 import { openCollaborationSpace, deleteCollaborationSpace } from '../features/collaboration/store';
-import { commitSpaceRows, persistSpaceCatalog, assertUniqueSpaceCharacters, clearSpaceTable, readSpaceRow, retryAfterSuspend } from './userSpaceData';
+import { commitSpaceRows, persistSpaceCatalog, assertUniqueSpaceCharacters, clearSpaceTable, readSpaceRow, retryAfterSuspend, snapshotWrittenCharacters } from './userSpaceData';
 import { LEGACY_MARKET_KEY, MARKET_RECORD_ID, notifyMarketChange, refreshMarketStore } from './vrWorld/marketStore';
 import { collectFriendFeedMedia, applyFriendFeedMedia, isActivityTextAsset, closetPictureOwner, withoutPetObservation } from './activityBackup';
 import { restorePetMedia } from './desktopPet/media';
@@ -149,7 +150,7 @@ const legacyMediaAsset = (id: string) => !id.startsWith(calibratedDeliveryPrefix
 // 「减弱模糊」开关（utils/blurPolicy.ts）是针对这台设备性能做的选择，换一台设备不该被带过去。
 // canary 通道选择、启动计数、黄点与更新日志已读（utils/releaseChannel.ts 的 isCanaryDeviceStorageKey）属于当前设备通道状态，恢复备份不得改写本机通道。
 // 记忆向量「已扫过」记录（utils/memoryPalace/db.ts）描述的是这台设备上的库，恢复到别处要重新扫。
-// 使用统计的告知弹窗状态（utils/analytics.ts）记的是这台设备弹没弹过；带到另一台设备会让那边不告知就开始上报。
+// 使用统计的开关和告知弹窗状态（utils/analytics.ts）记的是这台设备的选择和弹没弹过；带到另一台设备会让那边不告知就开始上报，恢复时清掉会把关掉的统计重新打开。
 // 首次启动确认记录（utils/legalConsent.ts）是这台设备上的确认；新设备上的使用者要自己确认一次。
 // 应用内锁当前的锁（utils/appLock.ts）是最长 24 小时的设备状态；可锁名单是用户设置，照常随备份走。
 // 自定义 App 的「运行中」标记（utils/customApps/running.ts）记的是这台设备上次有没有正常退出，带到别的设备没有意义。
@@ -175,7 +176,7 @@ const legacyMediaAsset = (id: string) => !id.startsWith(calibratedDeliveryPrefix
 // 悬浮球外观包含用户选择的图片，只在本机当前用户空间使用，导出和恢复都跳过。
 const AMSG_PORTABLE_KEYS = new Set(['amsg2_manual_paused_cron', 'amsg2_detached_workers_v1']);
 const DEVICE_STATE_KEYS = new Set(['chat_stopped_reply_uuids_v1', 'vr_schedules', 'vr_last_fire', 'vr_fail_streak', 'world_tick_slots', 'world_tick_fired',
-    'ace-step:last-fire-at', 'sully_api_request_capture_armed_v1', 'signal_whisper', 'os_xhs_spider_v3_circuit',
+    'os_analytics', 'ace-step:last-fire-at', 'sully_api_request_capture_armed_v1', 'signal_whisper', 'os_xhs_spider_v3_circuit',
     'sully-beauty-author-session-v1', 'sully-beauty-repo-device', FEEDBACK_INVITATION_KEY, 'sullyos_instant_push_legacy_cleanup_v1']);
 export const privateLocalExcluded = (key: string) => isDisposableLocalKey(key) || !!parseLegacyCreatorDraftKey(key) || key === NAV_APPEARANCE_KEY
     || isTaskTraceKey(key) || key.startsWith(DATABASE_NOTICE_PREFIX) || isCloudGenStorageKey(key) || isCanaryDeviceStorageKey(key) || key.startsWith('amsg') && !AMSG_PORTABLE_KEYS.has(key) || key.startsWith('sullyos.devDebug.') || DEVICE_STATE_KEYS.has(key) || key === APP_LOCKS_KEY || key === SCHEDULE_STOPPED_KEY || key === LOCAL_GEN_INFLIGHT_KEY || key === ANDROID_BACKUP_SHARE_KEY || key === RESTORE_DAMAGED_ASSETS_KEY || key === CUSTOM_APP_RUNNING_KEY || key === CUSTOM_APP_MODEL_USAGE_KEY || key === 'sullyos_notice_custom_app_review_list_v1' || key === 'sullyos_notice_custom_app_revoke_ack_v1' || key === 'sullyos_notice_custom_app_catalog_v1' || key === 'sullyos_notice_custom_app_submit_session_v1' || key === AMSG_TASK_REFRESH_MARKS_KEY || key === 'sullyos_dev_fake_llm_v1' || key === 'sullyos_reduced_blur_v1' || key === AUTO_BACKUP_KEY || key === 'sullyos_apple_health_v1' || key === 'sullyos_system_style_state_v1' || key === 'sullyos_weather_widget_cache_v1' || key === 'mp_vector_compact_scan_v1' || key === 'sullyos_notice_analytics_v1' || key === LEGAL_CONSENT_KEY || key === 'sullyos_notice_provider_consent_v1' || key === SELF_HARM_BACKOFF_KEY || key === 'sullyos_notice_self_harm_region_v1' || isPrivateLocationKey(key) || isDataMarkKey(key) || /user_spaces_catalog|(?:im|ex)port.*progress/i.test(key);
@@ -952,6 +953,8 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
         confirmCanaryRestore: options.confirmCanaryRestore,
     });
     const mediaOnly = manifest.mode === 'media_only';
+    /** 文字包恢复到已有的用户：本机现有的媒体不动（backupTextRestore.ts）。 */
+    const keepsMedia = manifest.mode === 'text_only' && !asNewUsers;
     if (asNewUsers && mediaOnly) throw new Error('独立用户迁入需要整合或文字备份，媒体补图包不包含完整存档');
     // 媒体包只补本机已有的记录。本机没有的用户（从未有过，或已经删完）没有可补的位置，整个跳过；删到一半的仍要先删完。
     const absent = new Set<string>();
@@ -1452,15 +1455,24 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                     }
                 }
                 const started = performance.now();
-                await restoreBackupTablePages(storage, table, orderedPages(), true, count => { timing.rows = count; reportRows(count); }, retry);
+                await restoreBackupTablePages(storage, table, orderedPages(), true, count => { timing.rows = count; reportRows(count); }, retry,
+                    keepsMedia && store === 'messages' ? (local, row) => withLocalMedia(store, local, row) : undefined);
                 timing.writeMs = performance.now() - started - timing.readMs - timing.unpackMs;
                 continue;
             }
             let replaceOnCommit = !mediaOnly;
             // 包里损坏的那几份，本机有的话留着
-            const pendingSecrets = new PendingSecretRows(store, mediaOnly ? undefined : secrets);
-            const keepRows: IDBValidKey[] = [...pendingSecrets.keys, ...(store === 'assets' ? LOCAL_ONLY_ASSETS : []),
-                ...[...damagedRows].map(key => JSON.parse(key) as [string, string]).filter(([from]) => from === store).map(([, id]) => id)];
+            const damagedIds = [...damagedRows].map(key => JSON.parse(key) as [string, string]).filter(([from]) => from === store).map(([, id]) => id);
+            // 空表没有要留的，走下面整页写入的快路
+            const textTable = keepsMedia && keepsLocalMedia(store) && await countRows(storage, table) ? new TextTableRestore(storage, store, table) : undefined;
+            textTable?.keep(damagedIds);
+            const pendingSecrets = new PendingSecretRows(store, mediaOnly || textTable ? undefined : secrets);
+            const keepRows: IDBValidKey[] = [...pendingSecrets.keys, ...(store === 'assets' ? LOCAL_ONLY_ASSETS : []), ...damagedIds];
+            const writeTextRows = async (rows: any[]) => {
+                const characters: any[] = [];
+                await retry(() => { characters.length = 0; return textTable!.write(rows, row => { if (store === 'characters') characters.push(row); }); });
+                if (store === 'characters') await snapshotWrittenCharacters(storage, characters, replaceOnCommit);
+            };
             for (const [index, path] of paths.entries()) {
                 startPage(index);
                 let since = performance.now();
@@ -1502,6 +1514,8 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                         await retry(() => restoreMessageMedia(storage, rows));
                     } else if (mediaOnly && store === 'gallery') {
                         await retry(() => restoreGalleryMedia(storage, rows));
+                    } else if (textTable) {
+                        await writeTextRows(rows);
                     } else if (replaceOnCommit && (FILE_STORES.has(store) || keepRows.length)) {
                         await retry(() => clearSpaceTable(storage, table, keepRows, rows));
                     } else if ((memoryGraphStores as readonly string[]).includes(table)) {
@@ -1516,8 +1530,11 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
                 timing.rows += rows.length;
                 reportRows(timing.rows);
             }
-            if (replaceOnCommit) await retry(() => clearSpaceTable(storage, table, keepRows,
-                store === 'vr_settings' && market ? [market] : []));
+            const rest = replaceOnCommit && store === 'vr_settings' && market ? [market] : [];
+            if (textTable) {
+                if (rest.length || replaceOnCommit) await writeTextRows(rest);
+                await retry(() => textTable.finish());
+            } else if (replaceOnCommit) await retry(() => clearSpaceTable(storage, table, keepRows, rest));
             await retry(() => pendingSecrets.removeRest(storage, table));
         }
         const emptyRow = emptyThemeAsset(view && readThemeSetting(view));
@@ -1527,7 +1544,7 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
             const rows = await unpack(packed.filter(row => !damagedPatches.has(JSON.stringify([store, row.key])))) as ImagePatch[];
             await retry(() => applyImagePatches(collab ? collaboration : db, table, rows, patchReport, store === 'assets' ? emptyRow : undefined));
         }
-        if (market && !space.stores.vr_settings) await retry(() => commitSpaceRows(db, { vr_settings: [market] }));
+        if (market && !space.stores.vr_settings) await retry(() => keepsMedia ? new TextTableRestore(db, 'vr_settings', 'vr_settings').write([market]) : commitSpaceRows(db, { vr_settings: [market] }));
         // 被丢掉的 App，它的数据和写入记录也删掉；这两张表在包里排在包之前，所以等整个空间写完再删。
         if (droppedCustomAppIds.size) await retry(() => new Promise<void>((resolve, reject) => {
             const hasWrites = db.objectStoreNames.contains('custom_app_writes');
@@ -1549,7 +1566,8 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
         // 没同意连接包里的后端：地址与本机不同的整组用本机的。迁入为新用户时没有问过，新空间里也没有对应的设置，等于不带。
         const allowed: Record<string, string> = view && (asNewUsers || !allowBackendConnection) ? keepLocalBackends(space.local, view, manifest.settings) : space.local;
         const packed = Object.fromEntries(Object.entries(allowed).filter(([key]) => !privateLocalExcluded(key) && (!mediaOnly || !patched && /^(os_theme|tama_style|companion_frame|companion_layout|mg_style)/.test(key))));
-        const local = mediaOnly ? packed : fillLocalEntries(packed, secrets, key => !isSharedSpaceKey(key) && !privateLocalExcluded(key));
+        let local = mediaOnly ? packed : fillLocalEntries(packed, secrets, key => !isSharedSpaceKey(key) && !privateLocalExcluded(key));
+        if (keepsMedia && view) local = settingsWithLocalMedia(local, view);
         if (mediaOnly && view) Object.assign(local, musicCoverPatches(space.local, view));
         // 被丢掉的 App 自带的桌面组件没有主人了，留着是一块空格子
         if (!mediaOnly && droppedCustomAppIds.size) {
@@ -1566,6 +1584,7 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
             clearsLocal = key => {
                 if (key === PENDING_DIARIES || Object.hasOwn(local, key) || privateLocalExcluded(key)) return false;
                 if (manifest.localDocumentsVersion !== 1 && isPortableDocument(key)) return false;
+                if (keepsMedia && settingStaysOnTextRestore(view.getItem(key))) return false;
                 return replaceLocal || key === LEGACY_MARKET_KEY;
             };
             for (const key of Object.keys(readSpaceLocal(space.id))) if (clearsLocal(key)) view.removeItem(key);
@@ -1614,8 +1633,9 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
         if (keepVapid) shared = keepLocalKeys(shared, rawSpaceStorage, ['push_vapid_v1']);
         settings = fillLocalEntries(Object.fromEntries(Object.entries(shared)
             .filter(([key, value]) => restorable(key) && typeof value === 'string')), keptSecrets[0], restorable);
+        if (keepsMedia) settings = settingsWithLocalMedia(settings as Record<string, string>, rawSpaceStorage);
         // 共用设置也是快照：全部用户都在包里时，导出时没有的一并清掉。还有别的用户时留着，那些设置也属于他们。
-        if (clearsSettings) for (const key of storageKeys(rawSpaceStorage)) if (restorable(key) && !Object.hasOwn(settings, key)) settings[key] = null;
+        if (clearsSettings) for (const key of storageKeys(rawSpaceStorage)) if (restorable(key) && !Object.hasOwn(settings, key) && !(keepsMedia && settingStaysOnTextRestore(rawSpaceStorage.getItem(key)))) settings[key] = null;
         // 换成备份里的作者时，备份没带的默认署名和本机的登录会话一起清掉
         if (replacesLocalBeautyAuthor(...authors)) settings = { ...Object.fromEntries(BEAUTY_AUTHOR_KEYS.map(key => [key, null])), ...settings };
         writeRestoredSettings(settings, rawSpaceStorage);

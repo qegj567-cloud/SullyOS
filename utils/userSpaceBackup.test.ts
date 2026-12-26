@@ -1000,6 +1000,7 @@ it('text backup preserves vector types while stripping nested image strings', as
     await expect(importUserSpaces(zip, false, { onBeforeWrite: beforeWrite })).rejects.toThrow(/向量/);
     expect(beforeWrite).not.toHaveBeenCalled();
     zip.file(sidecar, original);
+    await commitSpaceRows(await openSpaceDB('default'), { assets: [] }, true); // 恢复到没有这些内容的设备，本机有的图会留下
     await importUserSpaces(zip);
     expect((await readSpaceStore(await openSpaceDB('default'), 'memory_vectors'))[0].vector).toEqual(new Float32Array([0.25, 0.5]));
     expect(JSON.parse(await DB.getAssetRaw('nested'))).toEqual({ image: '', text: 'keep' });
@@ -1568,6 +1569,9 @@ describe('随行桌宠按用户空间导出和恢复',()=>{
             expect(content).not.toContain('vector_closet_image_v1_');
         }
         await DB.saveAsset('vector_closet_groups_v1','');
+        await importUserSpaces(text);
+        expect((await DB.getCharacter(char.id))?.chibiStudio?.vectorPet).toEqual(slot);
+        await commitSpaceRows(await openSpaceDB('default'), { characters: [], user_profile: [], assets: [] }, true); // 恢复到没有这些内容的设备，本机有的图会留下
         await importUserSpaces(text);
         expect(await DB.getAsset('vector_closet_groups_v1')).toBe(groups);
         expect((await DB.getCharacter(char.id))?.chibiStudio?.vectorPet?.img).toBe('');

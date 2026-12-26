@@ -1532,15 +1532,17 @@ describe('首次告知弹窗', () => {
         expect(source).not.toMatch(/from ['"][^'"]*analytics['"]/);
     });
 
-    it('告知状态是设备状态：各用户空间共用、不进备份、不随迁入独立用户', async () => {
+    it('开关和告知状态都是设备状态：各用户空间共用、不进备份、不随迁入独立用户', async () => {
         const a = await loadModule(true);
         const { isSharedSpaceKey } = await import('./userSpaces');
         const { privateLocalExcluded } = await import('./userSpaceBackup');
         const { canMigrateLocalKey } = await import('./independentUserRemap');
         expect(a.ANALYTICS_NOTICE_KEY).toBe(NOTICE_KEY);
-        expect(isSharedSpaceKey(NOTICE_KEY)).toBe(true);
-        expect(privateLocalExcluded(NOTICE_KEY)).toBe(true);
-        expect(canMigrateLocalKey(NOTICE_KEY)).toBe(false);
+        for (const key of [NOTICE_KEY, 'os_analytics']) {
+            expect(isSharedSpaceKey(key)).toBe(true);
+            expect(privateLocalExcluded(key)).toBe(true);
+            expect(canMigrateLocalKey(key)).toBe(false);
+        }
     });
 });
 

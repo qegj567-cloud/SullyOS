@@ -107,7 +107,7 @@ it('lists exactly which users a backup touches before restoring it', async () =>
     expect(covering.text).toContain('恢复后使用备份中的名字');
     expect(covering.text).toContain('将新建的用户：乙');
     expect(covering.text).toContain('各用户共用的设置会替换');
-    expect(covering.text).not.toMatch(/当前用户|不含图片/);
+    expect(covering.text).not.toMatch(/当前用户|仅含文字/);
 
     // 恢复后会清掉的角色、可能不是同一位用户，名单长时只列前几个加总数。
     const many = Array.from({ length: 30 }, (_, index) => `角色${index + 1}`);
@@ -130,11 +130,11 @@ it('lists exactly which users a backup touches before restoring it', async () =>
 
     const creating = await ask({ kind: 'spaces', mode: 'text_only', overwrite: [], create: ['乙', '丙'], sharedSettings: false, leaves: { current: '甲', next: '乙' } }, '取消');
     expect(creating.confirmed).toBe(false);
-    expect(creating.text).not.toMatch(/将覆盖的用户|不含图片/);
+    expect(creating.text).not.toMatch(/将覆盖的用户|仅含文字/);
     expect(creating.text).toContain('备份不包含当前用户「甲」，当前用户的数据不受影响。恢复完成后将切换到「乙」');
 
-    // 文字备份覆盖已有用户时，说明现有图片会清空。
-    const noImages = '此备份不含图片，现有的图片会清空。恢复后可再导入同一时间导出的媒体备份补回';
+    // 文字备份覆盖已有用户时，说明现有图片保留、多出来的记录会清除。
+    const noImages = '此备份仅含文字，本机现有的图片、音频与字体不受影响；备份中没有的记录会连同其中的图片一并清除。仍缺少的图片可再导入同一时间导出的媒体备份补回';
     expect((await ask({ kind: 'spaces', mode: 'text_only', overwrite: [{ name: '甲' }], create: [], sharedSettings: false }, '确认覆盖')).text).toContain(noImages);
     expect((await ask({ kind: 'current', mode: 'text_only' }, '确认覆盖')).text).toContain(noImages);
     expect((await ask({ kind: 'current', mode: 'full' }, '确认覆盖')).text).not.toContain(noImages);
