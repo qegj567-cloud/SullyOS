@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
   MESSAGE_EDGES,
-  MEMORY_EDGES,
   SMALL_EDGES,
   FINE_PROPS,
   DESKTOP_APPS,
@@ -96,28 +95,8 @@ function readOutput(file: string) {
 
 const manyDevices = (n: number, overrides: Row = {}) => Array.from({ length: n }, (_, i) => device({ device: String(i + 1), ...overrides }));
 
-describe('档位边界与 utils/analytics.ts 一致', () => {
-  const source = readFileSync(path.join(repoRoot, 'utils/analytics.ts'), 'utf8');
-  const edgesOf = (name: string) => {
-    const m = source.match(new RegExp(`export const ${name} = \\[([^\\]]*)\\]`));
-    expect(m, `${name} 在 utils/analytics.ts 里找不到`).not.toBeNull();
-    return m![1].split(',').map(s => Number(s.trim()));
-  };
-
-  it('三张边界表逐项相同', () => {
-    expect(MESSAGE_EDGES).toEqual(edgesOf('YEAR_REVIEW_MESSAGE_EDGES'));
-    expect(MEMORY_EDGES).toEqual(edgesOf('YEAR_REVIEW_MEMORY_EDGES'));
-    expect(SMALL_EDGES).toEqual(edgesOf('YEAR_REVIEW_SMALL_EDGES'));
-  });
-
-  it('十二个属性名和用的边界表与 yearReviewProps 一致', () => {
-    const rows = [...source.matchAll(/\['([^']+)', (?:y\.\w+|params\.\w+), (YEAR_REVIEW_\w+_EDGES)\]/g)].map(m => [m[1], m[2]]);
-    const byName: Record<string, unknown> = { YEAR_REVIEW_MESSAGE_EDGES: MESSAGE_EDGES, YEAR_REVIEW_MEMORY_EDGES: MEMORY_EDGES, YEAR_REVIEW_SMALL_EDGES: SMALL_EDGES };
-    expect(rows).toHaveLength(12);
-    expect(FINE_PROPS.map((f: { prop: string; edges: number[] }) => [f.prop, f.edges])).toEqual(rows.map(([prop, edges]) => [prop, byName[edges]]));
-  });
-
-  it('档位写法和 bucketFineCount 一致：0、单值档、区间档、不封口档', () => {
+describe('档位表与 App 名单', () => {
+  it('档位写法：0、单值档、区间档、不封口档', () => {
     expect(fineLabels(SMALL_EDGES).slice(0, 4)).toEqual(['0', '1', '2', '3-5']);
     expect(fineLabels(MESSAGE_EDGES).slice(0, 3)).toEqual(['0', '1-100', '101-200']);
     expect(fineLabels(MESSAGE_EDGES).at(-1)).toBe('500000+');

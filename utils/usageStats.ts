@@ -11,9 +11,9 @@ import { DB } from './db';
 import { addLocalDays, getLocalDateKey } from './localDate';
 import { FRIEND_FEED_KEY, parseFriendFeed } from './friendFeed';
 
-// ─── 规模计数（年度报告排名与细档埋点共用的数法） ───
+// ─── 规模计数（年度报告排名用的数法） ───
 
-/** 年终报告排名要的几个行数。全部是 count() 数出来的，数不出来记 null，上报时那一项缺席。 */
+/** 年度报告排名要的几个行数。全部是 count() 数出来的，数不出来记 null，那一项不出排名。 */
 export interface YearReviewCounts {
     totalMessages: number | null;
     groupMessages: number | null;
@@ -28,8 +28,8 @@ export interface YearReviewCounts {
 }
 
 /**
- * 整表或索引各数一次 count()，不读任何一行。全体分布按这种数法攒出来，
- * 报告对照名次时必须用同一个函数，细档埋点删掉后它也留下。
+ * 整表或索引各数一次 count()，不读任何一行。全体分位点表（yearReview/percentilesData.ts）
+ * 就是按这种数法攒出来的，换一种数法，对照出来的名次就不准。
  */
 export async function countYearReviewRows(characters: Pick<CharacterProfile, 'id'>[]): Promise<YearReviewCounts> {
     const orNull = (counting: Promise<number>) => counting.catch(() => null);

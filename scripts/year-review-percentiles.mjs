@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 
 // ===== 档位 =====
 
-// 抄自 utils/analytics.ts 的 YEAR_REVIEW_*_EDGES（.mjs 读不了 .ts），有测试盯着两边一致。
+// 「数据规模」上报细档时用的边界，都按 1-2-5 的步子切。
 export const MESSAGE_EDGES = [100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000];
 export const MEMORY_EDGES = [20, 50, 100, 200, 500, 1000, 2000, 5000];
 export const SMALL_EDGES = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000];
@@ -127,7 +127,7 @@ function readCsv(dir, name, columns) {
 
 // ===== 档位换算 =====
 
-/** 细档的全部写法，顺序与 bucketFineCount 一致：「0」、每个边界一档、最后一档不封口。 */
+/** 细档的全部写法，从低到高：「0」、每个边界一档、最后一档不封口。 */
 export function fineLabels(edges) {
   const labels = ['0'];
   let lower = 1;
