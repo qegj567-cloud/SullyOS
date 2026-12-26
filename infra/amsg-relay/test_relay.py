@@ -4,14 +4,12 @@
 """
 import asyncio
 import gzip
-import io
 import json
 import os
 import socket
 import sys
 import tempfile
 import unittest
-import zipfile
 from datetime import timedelta
 from unittest import mock
 
@@ -25,7 +23,8 @@ import relay as R  # noqa: E402
 GUILD, ROLE, ROLE2, ADMIN_ROLE, REVIEW_ROLE = "100", "200", "201", "300", "400"
 REVIEW_CH, FORUM, MATURE = "500", "600", "700"
 FP, FP_OLD = "a" * 64, "b" * 64
-ZIP_BYTES = b"PK\x03\x04" + b"z" * 2000
+ZIP_BYTES = b"PK\x03\x04" + b"z" * 2000  # 审核 Worker 给的规范包
+RAW_ZIP = b"PK\x03\x04raw"  # 作者附在命令里的原包
 PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"p" * 100
 SHOT_HASH = "e" * 64
 
@@ -64,6 +63,10 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.subs = {}  # 假的审核 Worker 里的送审记录，已经发到审核频道的：消息 ID → 一行
         self.unsent = {}  # 建了记录、还没发到审核频道的：送审编号 → 一行
         self.review_routes = {}  # 接口路径 → (状态码, JSON) 或 async 函数(req)
+        for name, data in (("package.zip", ZIP_BYTES), ("shot-1", PNG_BYTES), ("shot-2", PNG_BYTES)):  # 审核 Worker 存着的一组待审文件
+            async def file(req, data=data):
+                return web.Response(body=data)
+            self.review_routes[f"/uploads/view/vk/{name}"] = file
 
         async def fake_worker(req):
             if req.path.startswith("/review/"):  # 假的审核 Worker
@@ -93,8 +96,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
                         row.update(decision="approved", note=body.get("note"))
                 return web.json_response(value, status=status)
             if req.path.startswith("/cdn/"):  # 假的 Discord 附件
-                return web.Response(body=PNG_BYTES if req.path.lower().endswith(".png")
-                                    else self.__dict__.get("zip_body", ZIP_BYTES))
+                return web.Response(body=PNG_BYTES if req.path.lower().endswith(".png") else RAW_ZIP)
             if req.path == "/instant-chat":  # 流式回复：两段之间隔 0.5 秒
                 resp = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
                 await resp.prepare(req)
@@ -195,7 +197,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
 
     def open_submission(self, kind, value, body):
         content = [body.get("appId"), body.get("notes") or body.get("description"), body.get("attachmentUrl"), body.get("screenshotUrls"),
-                   repr(self.__dict__.get("zip_body"))]
+                   value.get("package")]
         rows = [*self.subs.values(), *self.unsent.values()]
         row = next((v for v in rows if v.get("uploadId") and v["uploadId"] == body.get("uploadId")), None) or next(
             (v for v in rows if not body.get("uploadId") and v["decision"] is None and v.get("content") == content and v["authorId"] == body["authorId"]), None)
@@ -592,7 +594,9 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
     # ---------- 自定义 App 审核 ----------
 
     INSPECT_OK = {"fingerprint": FP, "appId": "app.diary", "name": "日记", "version": "1.0.0", "author": "小明",
-                  "description": "写日记", "status": "none", "sameApp": []}
+                  "description": "写日记", "status": "none", "sameApp": [],
+                  "upload": {"view": "/uploads/view/vk", "packageBytes": 2000, "screenshots": []},
+                  "package": {"manifest": {"api": 4, "permissions": ["characters"]}, "zip": 2000, "code": 10, "menu": False}}
     APPROVE_OK = {"fingerprint": FP, "appId": "app.diary", "name": "日记", "version": "1.0.0", "author": "小明",
                   "description": "写日记", "authorId": "5", "postUrl": None,
                   "publicListing": False, "listed": False, "unlistedReason": "off", "autoPublish": False, "superseded": []}
@@ -780,11 +784,12 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
     async def test_submit_forwards_package_to_review_channel(self):
         self.review_routes["/admin/submissions/package"] = (200, {**self.INSPECT_OK, "name": "@everyone [点我](https://evil.test)"})
         calls = await self.fire(self.submit_it())
-        self.assertEqual(self.review_seen[-1]["json"], {"authorId": "5", "notes": "", "attachmentUrl": f"{self.cdn}/Diary.zip", "screenshotUrls": []})
-        self.assertEqual(self.review_seen[-1]["auth"], "Bearer rtok")
+        self.assertEqual(self.review_seen[0]["json"], {"authorId": "5", "notes": "", "attachmentUrl": f"{self.cdn}/Diary.zip", "screenshotUrls": []})
+        self.assertEqual([(c["path"], c["auth"]) for c in self.review_seen],
+                         [("/admin/submissions/package", "Bearer rtok"), ("/uploads/view/vk/package.zip", None)])  # 取包不带管理令牌
         self.assertEqual(calls[0][2], {"type": 5, "data": {"flags": 64}})
         upload = next(c for c in calls if c[1] == f"/channels/{REVIEW_CH}/messages")
-        self.assertEqual(upload[3]["files[0]"], ZIP_BYTES)  # 包重新传到了审核频道
+        self.assertEqual(upload[3]["files[0]"], ZIP_BYTES)  # 传到审核频道的是审核 Worker 给的那份，不是作者附的原包
         payload = json.loads(upload[3]["payload_json"])
         self.assertIn("<@5>", payload["content"])
         self.assertIn("\\@everyone", payload["content"])  # 不可信文本转义了
@@ -798,6 +803,24 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([b["label"] for b in payload["components"][0]["components"]],
                          ["通过", "附言通过", "标记通过", "退回"])
         self.assertIn("私聊通知", self.final_text(calls))
+
+    async def test_submit_large_package_from_discord_uses_link(self):
+        """超过附件上限的放链接，包不经过中转机；作者附的原包任何时候都不下载。"""
+        self.review_routes["/admin/submissions/package"] = self.upload_inspect(package=R.REVIEW_ATTACH_MAX + 1, shots=())
+        with mock.patch.object(self.relay, "download", side_effect=AssertionError):
+            calls = await self.fire(self.submit_it(size=10 * 1024 * 1024))
+        post = next(c for c in calls if c[1] == f"/channels/{REVIEW_CH}/messages")
+        self.assertIn("/uploads/view/vk/package.zip", post[2]["embeds"][0]["description"])
+        self.assertIn("已提交", self.final_text(calls))
+        self.assertIn("20 MB", self.immediate_text(await self.fire(self.submit_it(size=R.REVIEW_PACKAGE_MAX + 1))))
+
+    async def test_submit_refused_when_review_worker_stores_no_package(self):
+        """审核 Worker 没给规范包（还没更新）：不把原包转给审核人，请作者稍后再试，不占次数。"""
+        self.review_routes["/admin/submissions/package"] = (200, {k: v for k, v in self.INSPECT_OK.items() if k not in ("upload", "package")})
+        calls = await self.fire(self.submit_it())
+        self.assertIn("审核服务正在更新，请稍后再试", self.final_text(calls))
+        self.assertFalse(any(c[1] == f"/channels/{REVIEW_CH}/messages" for c in calls))
+        self.assertEqual(self.sent_today("5"), 0)
 
     async def test_submit_daily_limit_and_failures_not_counted(self):
         self.assertIn(".zip", self.immediate_text(await self.fire(self.submit_it(filename="app.rar"))))
@@ -837,30 +860,26 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("<@77>", flagged[0])
         self.assertIn("可能为冒用", lines[2])  # 历史只列几条，冒用提醒放在开头
 
-    @staticmethod
-    def zip_with(manifest, code=b"x" * 2048):
-        buf = io.BytesIO()
-        with zipfile.ZipFile(buf, "w") as z:
-            z.writestr("manifest.json", json.dumps(manifest))
-            z.writestr("app.js", code)
-        return buf.getvalue()
+    def inspect_manifest(self, manifest, menu=False, **over):
+        """审核 Worker 验过包之后回的话，明细按给的 manifest。"""
+        self.review_routes["/admin/submissions/package"] = (200, {**self.INSPECT_OK, "package": {
+            "manifest": manifest, "zip": 2000, "code": 2048, "menu": menu}, **over})
 
     def review_upload_text(self, calls):
         upload = next(c for c in calls if c[1] == f"/channels/{REVIEW_CH}/messages")
         return json.loads(upload[3]["payload_json"])["content"]
 
     async def test_submit_message_lists_manifest_notes_and_recent_history(self):
-        self.zip_body = self.zip_with({
+        self.inspect_manifest({
             "id": "app.diary", "name": "日记", "version": "1.0.0", "api": 2, "permissions": ["characters", "model", "write"],
             "requiredPermissions": ["characters"],
             "modelPurposes": [{"id": "gen", "label": "写日记", "trigger": "user"},
                               {"id": "look", "label": "看图", "trigger": "auto", "kind": "vision"}],
             "writePurposes": [{"id": "dm", "label": "发给角色 @everyone", "target": "chat.text", "as": "character",
                                "trigger": "auto", "openButton": True}],
-            "imageUrls": ["https://img.test/a.png"], "widgets": [{"id": "w", "name": "今日"}]})
-        self.review_routes["/admin/submissions/package"] = (200, {**self.INSPECT_OK, "sameApp": [
+            "imageUrls": ["https://img.test/a.png"], "widgets": [{"id": "w", "name": "今日"}]}, sameApp=[
             {"fingerprint": c * 64, "version": f"0.{i}", "status": "reviewed", "authorId": "5", "contentFlags": [],
-             "postUrl": f"https://discord.com/channels/{GUILD}/777"} for i, c in zip(range(9, 4, -1), "cdef0")]})
+             "postUrl": f"https://discord.com/channels/{GUILD}/777"} for i, c in zip(range(9, 4, -1), "cdef0")])
         text = self.review_upload_text(await self.fire(self.submit_it(notes="修了排版\n\n加了 [链接](https://x.test)")))
         self.assertTrue(text.startswith("## 送审 · 日记"))
         for part in ("接口 v2", "代码 2.0 KB", "角色资料（必需）、调用模型、写入", "- 写日记 · 手动", "- 看图 · 识图 · **自动**",
@@ -876,8 +895,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn(f"```\n{FP}\n```", text)  # 这次的写全，单独成块方便复制
 
     async def test_submit_message_lists_network_requests_and_secrets(self):
-        self.review_routes["/admin/submissions/package"] = (200, self.INSPECT_OK)
-        self.zip_body = self.zip_with({"api": 3, "permissions": ["network"], "requests": [
+        self.inspect_manifest({"api": 3, "permissions": ["network"], "requests": [
             {"id": "now", "label": "查天气 @everyone", "method": "GET", "url": "https://api.test/{city}?k={secret:key}"},
             {"id": "save", "label": "保存", "method": "POST", "url": "https://api.test/notes",
              "headers": {"Authorization": "Bearer {secret:key}"}, "body": {"text": "{text}\u202e`"}}],
@@ -889,8 +907,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("@everyone", text.replace("\\@everyone", ""))
 
     async def test_submit_message_clips_long_network_requests(self):
-        self.review_routes["/admin/submissions/package"] = (200, self.INSPECT_OK)
-        self.zip_body = self.zip_with({"permissions": ["network"], "requests": [
+        self.inspect_manifest({"permissions": ["network"], "requests": [
             {"id": f"r{i}", "label": "很长", "method": "POST", "url": f"https://api.test/{i}/" + "p" * 480,
              "body": {"text": "长" * 2000}} for i in range(10)]})
         text = self.review_upload_text(await self.fire(self.submit_it()))
@@ -899,28 +916,26 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("（已截断）", text)
         self.assertRegex(text, r"另有 \d+ 条未列出")
         # 简介和更新内容占满时，请求明细列不下，目标主机还在
-        self.zip_body = self.zip_with({"permissions": ["network"], "requests": [
-            {"id": f"r{i}", "label": "查", "method": "GET", "url": f"https://api.test/{i}/" + "p" * 100} for i in range(10)]})
-        self.review_routes["/admin/submissions/package"] = (200, {**self.INSPECT_OK, "description": "长" * 400})
+        self.inspect_manifest({"permissions": ["network"], "requests": [
+            {"id": f"r{i}", "label": "查", "method": "GET", "url": f"https://api.test/{i}/" + "p" * 100} for i in range(10)]}, description="长" * 400)
         text = self.review_upload_text(await self.fire(self.submit_it(notes="改" * 500)))
         self.assertLessEqual(len(text), R.REVIEW_TEXT_MAX)
         self.assertIn("**联网目标**　`api.test`", text)
         self.assertIn("其余明细未列出", text)
 
     async def test_submit_message_lists_shortcuts(self):
-        self.review_routes["/admin/submissions/package"] = (200, self.INSPECT_OK)
         shortcut = {"id": "log", "label": "记录心情", "description": "替用户记一条 @everyone\u200b", "scenes": ["chat.private", "group.groupChat"],
                     "params": [{"name": "mood", "label": "心情"}, {"name": "note", "label": "备注"}]}
-        self.zip_body = self.zip_with({"api": 4, "permissions": ["characters", "status"], "shortcuts": [shortcut]})
+        self.inspect_manifest({"api": 4, "permissions": ["characters", "status"], "shortcuts": [shortcut]})
         text = self.review_upload_text(await self.fire(self.submit_it()))
         for part in ("角色资料、向角色展示状态", "**供角色使用的快捷方式**\n- `记录心情` · 私聊、群聊",
                      "说明 `替用户记一条 @everyone\\u200b`", "参数 `心情、备注`"):
             self.assertIn(part, text)
-        # 旧版本的包里同名的杂字段不列，也不能让送审出错
-        self.zip_body = self.zip_with({"api": 3, "permissions": [], "shortcuts": [{"label": "杂字段", "scenes": 5, "params": 1}]})
+        # 字段的样子不对时不列，也不能让送审出错
+        self.inspect_manifest({"api": 3, "permissions": [], "shortcuts": [{"label": "杂字段", "scenes": 5, "params": 1}]})
         self.assertNotIn("杂字段", self.review_upload_text(await self.fire(self.submit_it())))
         # 登记得很长时只截断，不整段去掉
-        self.zip_body = self.zip_with({"api": 4, "permissions": ["characters"], "shortcuts": [
+        self.inspect_manifest({"api": 4, "permissions": ["characters"], "shortcuts": [
             {**shortcut, "description": "长" * 100, "params": [{"name": f"p{i}", "label": "参" * 40} for i in range(4)]} for _ in range(8)]})
         text = self.review_upload_text(await self.fire(self.submit_it()))
         self.assertLessEqual(len(text), R.REVIEW_TEXT_MAX)
@@ -928,17 +943,15 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertRegex(text, r"另有 \d+ 条未列出")
 
     async def test_submit_message_flags_own_menu_anchor(self):
-        self.review_routes["/admin/submissions/package"] = (200, self.INSPECT_OK)
-        self.zip_body = self.zip_with({"permissions": []}, code=b"x" * 2048)
+        self.inspect_manifest({"permissions": []})
         self.assertNotIn("自绘菜单入口", self.review_upload_text(await self.fire(self.submit_it())))
-        self.zip_body = self.zip_with({"permissions": []}, code=b'b.setAttribute("data-sully-menu", "")')
+        self.inspect_manifest({"permissions": []}, menu=True)
         self.assertIn("**自绘菜单入口**", self.review_upload_text(await self.fire(self.submit_it())))
 
     async def test_submit_message_stays_within_limit(self):
-        self.zip_body = self.zip_with({"permissions": ["write"], "writePurposes": [
+        self.inspect_manifest({"permissions": ["write"], "writePurposes": [
             {"label": "很长的入口" * 8, "target": "feed.post", "trigger": "auto"} for _ in range(8)],
-            "imageUrls": [f"https://img.test/{'p' * 80}{i}.png" for i in range(8)]})
-        self.review_routes["/admin/submissions/package"] = (200, {**self.INSPECT_OK, "description": "长" * 400})
+            "imageUrls": [f"https://img.test/{'p' * 80}{i}.png" for i in range(8)]}, description="长" * 400)
         text = self.review_upload_text(await self.fire(self.submit_it(notes="改" * 500)))
         self.assertLessEqual(len(text), R.REVIEW_TEXT_MAX)
         self.assertIn("其余明细未列出", text)
@@ -992,8 +1005,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
     async def test_approve_edits_review_message_and_dms_author(self):
         self.review_routes["/admin/approve"] = (200, self.APPROVE_OK)
         calls = await self.fire(self.button_it("approve"))
-        self.assertEqual(self.review_seen[-1]["json"], {"attachmentUrl": f"{self.cdn}/review.zip", "screenshotUrls": [],
-                                                        "reviewerId": "1", "note": "", "messageId": "rm1"})
+        self.assertEqual(self.review_seen[-1]["json"], {"reviewerId": "1", "note": "", "messageId": "rm1"})  # 文件在哪由审核 Worker 按记录找，不传附件地址
         edit = next(c for c in calls if c[:2] == ("PATCH", f"/channels/{REVIEW_CH}/messages/rm1"))
         self.assertEqual(edit[2]["components"], [])
         self.assertIn("已通过", edit[2]["content"])
@@ -1546,10 +1558,11 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
     async def test_panel_modal_submits_like_slash_command(self):
         self.review_routes["/admin/submissions/package"] = (200, self.INSPECT_OK)
         slash = await self.fire(self.submit_it(notes="修了排版"))
+        first, self.review_seen = self.review_seen, []
         next(iter(self.subs.values()))["decision"] = "rejected"  # 免得第二次被当成重交，两次回复不同
         modal = await self.fire(self.panel_modal_it(notes="修了排版"))
-        self.assertEqual(self.review_seen[-1]["json"], {"authorId": "5", "notes": "修了排版", "attachmentUrl": f"{self.cdn}/Diary.zip", "screenshotUrls": []})
-        self.assertEqual(self.review_seen[-1], self.review_seen[-2])
+        self.assertEqual(self.review_seen[0]["json"], {"authorId": "5", "notes": "修了排版", "attachmentUrl": f"{self.cdn}/Diary.zip", "screenshotUrls": []})
+        self.assertEqual(self.review_seen, first)
 
         def upload(calls):
             c = next(c for c in calls if c[1] == f"/channels/{REVIEW_CH}/messages")
@@ -1592,9 +1605,9 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         return web.Response(body=PNG_BYTES, content_type="image/png")
 
     async def test_submit_with_screenshots_forwards_images(self):
-        self.review_routes["/admin/submissions/package"] = (200, self.INSPECT_OK)
+        self.review_routes["/admin/submissions/package"] = self.upload_inspect(shots=(1000, 1000))
         calls = await self.fire(self.submit_it(shots=("one.png", "two.PNG")))
-        self.assertEqual(self.review_seen[-1]["json"], {"authorId": "5", "notes": "", "attachmentUrl": f"{self.cdn}/Diary.zip",
+        self.assertEqual(self.review_seen[0]["json"], {"authorId": "5", "notes": "", "attachmentUrl": f"{self.cdn}/Diary.zip",
                                                         "screenshotUrls": [f"{self.cdn}/one.png", f"{self.cdn}/two.PNG"]})
         upload = next(c for c in calls if c[1] == f"/channels/{REVIEW_CH}/messages")
         self.assertEqual(upload[3]["files[0]"], ZIP_BYTES)  # 包仍是第一个附件
@@ -1620,14 +1633,6 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("至少", self.immediate_text(await self.fire(self.shots_it(shots=()))))
         self.assertIn("小写字母", self.immediate_text(await self.fire(self.shots_it(app_id="日记"))))
         self.assertEqual(self.review_seen, [])
-
-    async def test_approve_passes_screenshot_attachments_in_order(self):
-        self.review_routes["/admin/approve"] = (200, self.APPROVE_OK)
-        it = self.button_it("approve")
-        it["message"]["attachments"] += [{"filename": "shot-2.png", "url": f"{self.cdn}/b.png"},
-                                          {"filename": "shot-1.png", "url": f"{self.cdn}/a.png"}]
-        await self.fire(it)
-        self.assertEqual(self.review_seen[-1]["json"]["screenshotUrls"], [f"{self.cdn}/a.png", f"{self.cdn}/b.png"])
 
     async def test_shots_command_posts_for_review_and_records_app_id(self):
         self.review_routes["/admin/submissions/screenshots"] = (404, {"error": "该作者名下未登记此 App"})
@@ -2217,7 +2222,7 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
         """审核 Worker 验过应用里上传的一组文件之后回的话。"""
         return (200, {**self.INSPECT_OK, "upload": {"view": "/uploads/view/vk", "packageBytes": package, "screenshots": [
             {"bytes": n, "contentType": "image/png"} for n in shots]},
-            "package": {"manifest": {"api": 4, "permissions": ["characters"]}, "zip": package, "code": 10, "menu": False}, **over})
+            "package": {**self.INSPECT_OK["package"], "zip": package}, **over})
 
     async def apps(self, action, body=None, token=None, method=None, origin="https://friedsully.com", member=None, discord=None,
                    lose=False, dedupe=True):
@@ -2262,10 +2267,6 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
             self.sent_ids = self.__dict__.get("sent_ids", 0) + 1
             return 200, {"id": f"9{self.sent_ids}"}
         self.review_routes.setdefault("/admin/session", (200, {"authorId": "5"}))
-        for name, data in (("package.zip", ZIP_BYTES), ("shot-1", PNG_BYTES), ("shot-2", PNG_BYTES)):
-            async def file(req, data=data):
-                return web.Response(body=data)
-            self.review_routes[f"/uploads/view/vk/{name}"] = file
         method = method or ("GET" if body is None else "POST")
         with mock.patch.object(self.relay, "bot_api", side_effect=bot_api):
             async with self.http.request(method, f"{self.base}/t/{token or self.CRED}/_apps/{action}", json=body,
@@ -2544,15 +2545,6 @@ class RelayTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await self.apps("description", body))[0], 200)
         status, got, calls = await self.apps("description", body)
         self.assertEqual((status, got["error"], calls), (429, "rate_limited", []))
-
-    async def test_approve_uses_uploaded_files_when_submitted_from_app(self):
-        self.subs["rm1"] = {**self.sub(), "uploadId": "u1"}
-        self.review_routes["/admin/approve"] = (200, self.APPROVE_OK)
-        it = self.button_it("approve")
-        it["message"]["attachments"] = []
-        await self.fire(it)
-        sent = next(c["json"] for c in self.review_seen if c["path"] == "/admin/approve")
-        self.assertEqual(sent, {"reviewerId": "1", "note": "", "messageId": "rm1"})  # 文件在哪由审核 Worker 按记录找
 
     async def test_review_note_is_recorded_for_author(self):
         self.review_routes["/admin/approve"] = (200, self.APPROVE_OK)
