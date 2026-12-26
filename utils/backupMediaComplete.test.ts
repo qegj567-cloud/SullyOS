@@ -254,9 +254,37 @@ describe.each(FORMATS)('%s', format => {
         expect(after.dateSkinSets).toEqual([full.dateSkinSets![0], { id: 's1', name: '一', sprites }]);
         expect(after.companionAvatar).toMatchObject({ source: 'upload', imageRef: full.companionAvatar!.imageRef });
         expect(after.companionAvatar.imageWardrobe).toEqual(full.companionAvatar!.imageWardrobe);
-        // 用着的仍是导出时那个模型，后来导入的收在衣柜里
-        expect([after.videoAvatar, after.videoAvatarWardrobe]).toEqual([model('model_a', { name: '甲' }), [second]]);
+        // 本机正在用的模型继续用，导出时那个收在衣柜里，设置以包里的为准
+        expect([after.videoAvatar, after.videoAvatarWardrobe]).toEqual([second, [model('model_a', { name: '甲' })]]);
         expect(await readSpaceRow(db, 'user_profile', 'me')).toMatchObject({ name: '小明', chibiStudio: { vectorPet: mine } });
+    });
+
+    it('导出之后把 VRM 换成 Live2D：恢复文字备份仍用本机的，空设备先后恢复两份备份得到导出时的模型', async () => {
+        useCatalog(format);
+        const { pack, restore } = await transfer(format), db = await openSpaceDB(spaceOf(format));
+        const old = { format: 'vrm', assetId: 'model_old_vrm', fileName: 'a.vrm', sizeBytes: 3, importedAt: 1 };
+        const now = { format: 'live2d', assetId: 'model_new_live2d', fileName: 'b.zip', modelPath: 'b.model3.json', actions: [] };
+        const file = (text: string) => new Blob([text], { type: 'model/gltf-binary' });
+        await DB.putBlobAsset(old.assetId, file('旧模型'));
+        await commitSpaceRows(db, { characters: [{ id: 'c1', name: '导出时', avatar: '', videoAvatar: old, videoAvatarWardrobe: [] }] });
+        const text = await pack('text_only'), media = await pack('media_only');
+
+        // 跨格式换模型时，原来那个的文件会删掉（useCallAvatarSetup.tsx）
+        await DB.deleteBlobAsset(old.assetId);
+        await DB.putBlobAsset(now.assetId, file('新模型'));
+        await commitSpaceRows(db, { characters: [{ id: 'c1', name: '后来', avatar: '', videoAvatar: now, videoAvatarWardrobe: [] }] });
+        await restore(text);
+        const kept = await readSpaceRow(db, 'characters', 'c1');
+        expect(kept).toMatchObject({ name: '导出时', videoAvatar: now, videoAvatarWardrobe: [] });
+        expect(await (await DB.getBlobAsset(kept.videoAvatar.assetId))?.text()).toBe('新模型');
+
+        await wipe();
+        useCatalog(format);
+        await restore(text);
+        await restore(media);
+        expect(await readSpaceRow(db, 'characters', 'c1')).toMatchObject({ name: '导出时', videoAvatar: old });
+        // 旧的单用户格式不带模型文件，要用单独的模型包
+        if (format !== '旧的单用户') expect(await (await DB.getBlobAsset(old.assetId))?.text()).toBe('旧模型');
     });
 
     it('只恢复文字备份：导出之后添加的图片素材留着，属于已清除角色的和正文记录清掉', async () => {
