@@ -1461,7 +1461,8 @@ async function importUserSpacesUnderLease(zip: any, allowBackendConnection: bool
             let replaceOnCommit = !mediaOnly;
             // 包里损坏的那几份，本机有的话留着
             const damagedIds = [...damagedRows].map(key => JSON.parse(key) as [string, string]).filter(([from]) => from === store).map(([, id]) => id);
-            const textTable = keepsMedia && keepsLocalMedia(store) ? new TextTableRestore(storage, store, table) : undefined;
+            // 空表没有要留的，走下面整页写入的快路
+            const textTable = keepsMedia && keepsLocalMedia(store) && await countRows(storage, table) ? new TextTableRestore(storage, store, table) : undefined;
             textTable?.keep(damagedIds);
             const pendingSecrets = new PendingSecretRows(store, mediaOnly || textTable ? undefined : secrets);
             const keepRows: IDBValidKey[] = [...pendingSecrets.keys, ...(store === 'assets' ? LOCAL_ONLY_ASSETS : []), ...damagedIds];
