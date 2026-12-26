@@ -6,7 +6,7 @@
  */
 import { closetPictureOwner } from './activityBackup';
 import { fillImages, isImagePatchLocalKey, isImagePatchStore, matchingIndex, pickImages, sameImageOwner } from './backupImagePatch';
-import { isBackupMedia, isEmptiedMedia, isModelMedia, parseJsonText, spliceJsonText } from './backupExport';
+import { isBackupMedia, isEmptiedMedia, parseJsonText, spliceJsonText } from './backupExport';
 import { isMediaAsset, MATERIAL_STORES, mayBeTextAsset, ownerInKey } from './backupMediaAssets';
 import { patchRowsInPlace } from './backupMessageRows';
 import { isUnreadableRecordError } from './characterSafetySnapshots';
@@ -80,14 +80,18 @@ function keepCharacter(row: any, local: any): any {
     if (row.companionAvatar?.imageWardrobe && rest.companionAvatar?.imageWardrobe) {
         next.companionAvatar = { ...next.companionAvatar, imageWardrobe: keepSet(row.companionAvatar.imageWardrobe, rest.companionAvatar.imageWardrobe) };
     }
-    // 模型按文件编号认：同一个的带上本机的图；本机多出来的收进衣柜，备份里没有模型时照旧用着
-    const models = new Map<string, any>([videoAvatar, ...videoAvatarWardrobe ?? []].filter(isModelMedia).map(model => [model.assetId, model]));
-    if (!models.size) return next;
-    const same = (model: any) => models.has(model?.assetId) ? keep(model, models.get(model.assetId)) : model;
-    const packed = [row.videoAvatar, ...row.videoAvatarWardrobe ?? []].map((model: any) => model?.assetId);
-    next.videoAvatar = row.videoAvatar ? same(row.videoAvatar) : videoAvatar;
-    const added = [...models.values()].filter(model => !packed.includes(model.assetId) && model !== next.videoAvatar);
-    if (row.videoAvatarWardrobe || added.length) next.videoAvatarWardrobe = [...(row.videoAvatarWardrobe ?? []).map(same), ...added];
+    // 本机正在用的模型继续用：跨格式换模型会删掉原来那个的文件，换回包里的就没有模型可显示了。
+    // 模型按文件编号认，同一个的设置以包里的为准、带上本机的图。
+    const current = [videoAvatar, ...videoAvatarWardrobe ?? []].filter(model => model?.assetId);
+    if (!current.length) return next;
+    const packed = [row.videoAvatar, ...row.videoAvatarWardrobe ?? []].filter(model => model?.assetId);
+    const pool = new Map<string, any>(packed.map(model => [model.assetId, model]));
+    for (const model of current) pool.set(model.assetId, pool.has(model.assetId) ? keep(pool.get(model.assetId), model) : model);
+    next.videoAvatar = pool.get((videoAvatar ?? row.videoAvatar)?.assetId);
+    // 其余的收进衣柜。衣柜只列与当前模型同一格式的（companionWardrobe.ts），包里另一种格式的收了也看不到
+    const owned = new Set(current.map(model => model.assetId));
+    next.videoAvatarWardrobe = [...pool.values()].filter(model => model !== next.videoAvatar
+        && (owned.has(model.assetId) || !next.videoAvatar || model.format === next.videoAvatar.format));
     return next;
 }
 

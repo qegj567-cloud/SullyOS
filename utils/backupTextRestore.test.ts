@@ -35,6 +35,19 @@ it('编号被另一条记录重用、App 换过版本的，不带本机的图', 
     expect(withLocalMedia('custom_apps', { ...app, code: '二', icon: picture('x') }, app).icon).toBe('');
 });
 
+it('模型：本机正在用的继续用，本机没有时才用包里的，另一种格式的不收进衣柜', () => {
+    const vrm = (assetId: string, name = assetId) => ({ format: 'vrm', assetId, name }), live2d = (assetId: string) => ({ format: 'live2d', assetId });
+    const models = (local: object, row: object) => { const { videoAvatar, videoAvatarWardrobe } = withLocalMedia<any>('characters', { id: 'c', ...local }, { id: 'c', ...row }); return [videoAvatar, videoAvatarWardrobe]; };
+    const [a, b, c] = [vrm('a'), vrm('b'), live2d('c')];
+    expect(models({ videoAvatar: c }, { videoAvatar: a, videoAvatarWardrobe: [b] })).toEqual([c, []]);
+    expect(models({ videoAvatar: b }, { videoAvatar: a, videoAvatarWardrobe: [c] })).toEqual([b, [a]]);
+    expect(models({ videoAvatar: b, videoAvatarWardrobe: [vrm('a', '本机改的')] }, { videoAvatar: a })).toEqual([b, [a]]);
+    expect(models({ videoAvatar: { ...vrm('a', '本机改的'), cover: picture('x') } }, { videoAvatar: { ...a, cover: '' } })).toEqual([{ ...a, cover: picture('x') }, []]);
+    expect(models({ videoAvatar: a }, {})).toEqual([a, []]);
+    expect(models({}, { videoAvatar: a, videoAvatarWardrobe: [b] })).toEqual([a, [b]]);
+    expect(models({}, {})).toEqual([undefined, undefined]);
+});
+
 /** 三百条记录，每条一张本机的图；导出后都改过文字，另加一条后来的。 */
 async function library(table: 'messages' | 'groups') {
     const db = await openSpaceDB('default');
