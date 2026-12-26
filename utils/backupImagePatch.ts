@@ -145,7 +145,7 @@ export function pickImages(value: unknown, onText?: (text: string) => void, blob
  * 两边元素都有 id（或补丁记下的身份字段）时按它找，同一个 id 出现多次时只认下标也对得上的那个；
  * 没有时用文字摘要认：同一下标的摘要相同就是它，挪动过的找唯一一个摘要相同的。既没有身份又没有文字的只能按下标，两边长度要相同。
  */
-function matchingIndex(local: unknown[], images: unknown[], index: number): number {
+export function matchingIndex(local: unknown[], images: unknown[], index: number): number {
     const field = (images[index] as any)?.[ID_FIELD] ?? 'id', id = itemId(images[index], field);
     if (id !== undefined && local.some(item => itemId(item, field) !== undefined)) {
         const same = (items: unknown[]) => items.flatMap((item, at) => itemId(item, field) === id ? [at] : []);
@@ -167,28 +167,25 @@ const isExpiredSnapshot = (current: any, key: string) => key === 'cameraSnapshot
 /**
  * 把 images 填进 local 里文字包留下的空位（isEmptiedMedia）。不新增键和元素，不动已有内容；没有变化时返回 local 本身。
  * onSkip 在图片找不到对应位置时调用；那里已经有别的图不算。
- * addMissing：直接存着图的字段这边没有时也补上，纯图片的数组整组保留。只给恢复文字备份时留住本机的图用（backupTextRestore.ts）；
- * 字符串里嵌的 JSON 可能是用户写的正文，里面仍然只填空位。
  */
-export function fillImages<T>(local: T, images: unknown, onSkip?: () => void, addMissing = false): T {
-    const fill = (current: any, saved: any, add: boolean): any => {
+export function fillImages<T>(local: T, images: unknown, onSkip?: () => void): T {
+    const fill = (current: any, saved: any): any => {
         if (typeof saved === 'string' || saved instanceof Blob) return isBackupMedia(saved) && isEmptiedMedia(current, saved) ? saved : current;
         if (!saved || typeof saved !== 'object') return current;
         if (typeof current === 'string') {
             const parsed = parseJsonText(current);
             if (parsed === undefined) { onSkip?.(); return current; }
-            return spliceJsonText(current, parsed, fill(parsed, saved, false));
+            return spliceJsonText(current, parsed, fill(parsed, saved));
         }
         if (!current || typeof current !== 'object' || Array.isArray(current) !== Array.isArray(saved)) { onSkip?.(); return current; }
         let next = current;
         const change = () => { if (next === current) next = Array.isArray(current) ? [...current] : { ...current }; return next; };
         if (Array.isArray(saved)) {
-            if (add && saved.every(isBackupMedia) && current.every((item: unknown) => item === '' || item === null)) return saved;
             saved.forEach((item, index) => {
                 if (item === null) return;
                 const at = matchingIndex(current, saved, index);
                 if (at < 0) { onSkip?.(); return; }
-                const filled = fill(current[at], item, add);
+                const filled = fill(current[at], item);
                 if (filled !== current[at]) change()[at] = filled;
             });
         } else {
@@ -199,15 +196,14 @@ export function fillImages<T>(local: T, images: unknown, onSkip?: () => void, ad
                     delete change().cameraSnapshotExpired;
                     next[key] = saved[key];
                 } else if (hasOwn(current, key)) {
-                    const filled = fill(current[key], saved[key], add);
+                    const filled = fill(current[key], saved[key]);
                     if (filled !== current[key]) change()[key] = filled;
-                } else if (add && isBackupMedia(saved[key])) change()[key] = saved[key];
-                else onSkip?.();
+                } else onSkip?.();
             }
         }
         return next;
     };
-    return fill(local, images, addMissing);
+    return fill(local, images);
 }
 
 /** 文字包不带、由媒体包整行带走的一行：本机没有就补上，有就只填空位。不用动时返回 undefined。 */

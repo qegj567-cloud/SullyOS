@@ -218,6 +218,90 @@ describe.each(FORMATS)('%s', format => {
         for (const [ref, content] of bytes) expect(await (await getBlobForRef(ref))?.text()).toBe(content);
     });
 
+    it('只恢复文字备份：导出之后才有的立绘、背景、模型和重新保存的造型都留着，包里没有的文字不留', async () => {
+        useCatalog(format);
+        const { pack, restore } = await transfer(format), db = await openSpaceDB(spaceOf(format));
+        const model = (assetId: string, extra = {}) => ({ format: 'vrm', assetId, fileName: `${assetId}.vrm`, ...extra });
+        const pet = async (updatedAt: number) => ({ updatedAt, img: inline(), project: { hair: updatedAt, texture: await stored() } });
+        const figure = (updatedAt: number) => ({ updatedAt, img: inline(), state: { hair: updatedAt } });
+        const base = { name: '导出时', avatar: '' };
+        await commitSpaceRows(db, { characters: [
+            { ...base, id: 'bare' },
+            { ...base, id: 'full', roomConfig: { items: [{ id: 'bed', name: '床' }] }, chatAppearance: { fontSize: 1 }, sprites: {}, dateSkinSets: [{ id: 's1', name: '一', sprites: { normal: inline() } }],
+                videoAvatar: model('model_a', { name: '甲' }), companionAvatar: { version: 1, source: 'upload', imageRef: await stored(), imageWardrobe: [{ id: 'p1', imageRef: await stored() }] },
+                chibiStudio: { vectorPet: await pet(1), room: figure(1) } },
+        ], user_profile: [{ id: 'me', name: '小明', chibiStudio: { vectorPet: await pet(1) } }] });
+        const text = await pack('text_only');
+
+        const sprites = { normal: inline(), happy: await stored() }, room = { bgImage: await stored(), items: [{ id: 'desk', name: '桌子', image: inline() }] };
+        const [first, second] = [model('model_a', { name: '后来改的' }), model('model_b')];
+        const pets = { vectorPet: await pet(2), room: figure(2), vr: figure(2) }, mine = await pet(2);
+        const [bare, full] = [
+            { id: 'bare', name: '后来', avatar: '', mood: '后来的文字', phoneState: { records: [{ id: 'r', detail: '后来的记录' }] }, sprites, roomConfig: room, chatAppearance: { chatBackground: inline(), fontSize: 9 }, dateSkinSets: [{ id: 's9', name: '新', sprites }], photos: [inline()], videoAvatar: second, videoAvatarWardrobe: [first] },
+            { id: 'full', name: '后来', avatar: '', sprites, roomConfig: { bgImage: room.bgImage, items: [{ id: 'bed', name: '改过', image: inline() }] }, chatAppearance: { chatBackground: inline(), fontSize: 9 },
+                dateSkinSets: [{ id: 's2', name: '二', sprites }, { id: 's1', name: '改过', sprites }], videoAvatar: second, videoAvatarWardrobe: [first],
+                companionAvatar: { version: 1, source: 'model', imageRef: await stored(), imageWardrobe: [{ id: 'p2', imageRef: await stored() }, { id: 'p1', imageRef: await stored() }] }, chibiStudio: pets },
+        ];
+        await commitSpaceRows(db, { characters: [bare, full], user_profile: [{ id: 'me', name: '后来', chibiStudio: { vectorPet: mine } }] });
+        await restore(text);
+
+        const { mood: _mood, phoneState: _phone, ...media } = bare;
+        const plainChar = await readSpaceRow(db, 'characters', 'bare');
+        expect(plainChar).toMatchObject({ ...media, name: '导出时' }); // 有图的字段整个带上，界面要读的名字和列表都在
+        expect([plainChar.mood, plainChar.phoneState]).toEqual([undefined, undefined]);
+        const after = await readSpaceRow(db, 'characters', 'full');
+        expect(after).toMatchObject({ name: '导出时', sprites, roomConfig: { bgImage: room.bgImage, items: [{ id: 'bed', name: '床' }] }, chatAppearance: { chatBackground: full.chatAppearance.chatBackground, fontSize: 1 }, chibiStudio: pets });
+        expect(after.dateSkinSets).toEqual([full.dateSkinSets![0], { id: 's1', name: '一', sprites }]);
+        expect(after.companionAvatar).toMatchObject({ source: 'upload', imageRef: full.companionAvatar!.imageRef });
+        expect(after.companionAvatar.imageWardrobe).toEqual(full.companionAvatar!.imageWardrobe);
+        // 用着的仍是导出时那个模型，后来导入的收在衣柜里
+        expect([after.videoAvatar, after.videoAvatarWardrobe]).toEqual([model('model_a', { name: '甲' }), [second]]);
+        expect(await readSpaceRow(db, 'user_profile', 'me')).toMatchObject({ name: '小明', chibiStudio: { vectorPet: mine } });
+    });
+
+    it('只恢复文字备份：导出之后添加的图片素材留着，属于已清除角色的和正文记录清掉', async () => {
+        useCatalog(format);
+        const { pack, restore } = await transfer(format), space = spaceOf(format), db = await openSpaceDB(space), storage = createSpaceStorage(localStorage, space);
+        const single = format === '旧的单用户', char = (id: string) => ({ id, name: '角色', avatar: '' });
+        const decoration = (id: string) => ({ _libraryId: id, name: id, css: `.${id}{}` });
+        const sticker = async (id: string) => ({ id, type: 'image', content: await stored(), x: 1, y: 1, scale: 1, rotation: 0, opacity: 1, zIndex: 1 });
+        const [kept, later] = [await sticker('kept'), await sticker('later')];
+        await commitSpaceRows(db, { characters: [char('char-1')], emojis: [{ name: '同名', url: await stored(), contentHash: 'old' }], themes: [{ id: 't', name: '导出时', image: inline() }],
+            assets: [{ id: DECORATION_STORE, data: JSON.stringify([decoration('packed')]) }, { id: WHITEBOX_PRESETS, data: [{ name: '旧', code: '.a{}' }] }] });
+        storage.setItem('os_theme', JSON.stringify({ desktopVariant: 'paper', desktopDecorations: [kept] }));
+        const text = await pack('text_only');
+
+        const image = await stored(), row = (id: string) => ({ id, name: id, image });
+        const same = { name: '同名', url: image, contentHash: 'new' };
+        const added: Record<string, any[]> = {
+            emoji_categories: [{ id: 'cat', name: '后来的分组' }, { id: 'cat-1', name: '专属', allowedCharacterIds: ['char-1', 'char-2'] }], emojis: [{ name: '新表情', url: image, categoryId: 'cat' }, same],
+            themes: [row('later')], journal_stickers: [{ name: 'later', url: image }], cc_custom_parts: [row('later')], pixel_home_assets: [row('later')],
+            pixel_home_layouts: [{ charId: 'char-1', roomId: 'later', wallColor: image }], gallery: [{ id: 'later', charId: 'char-1', timestamp: 1, url: image }],
+            assets: [{ id: 'appearance_preset_later', data: JSON.stringify({ id: 'later', name: '预设', createdAt: 1, theme: {} }) }, { id: pixelCharKey('char-1'), data: '{"hair":1}' }, { id: 'future_material_v1', data: JSON.stringify({ image }) }],
+        };
+        const orphans: Record<string, any[]> = {
+            emoji_categories: [{ id: 'cat-2', name: '专属', allowedCharacterIds: ['char-2'] }], emojis: [{ name: '无主', url: image, categoryId: 'cat-2' }],
+            pixel_home_layouts: [{ charId: 'char-2', roomId: 'bedroom', wallColor: image }], gallery: [{ id: 'orphan', charId: 'char-2', timestamp: 1, url: image }],
+            assets: [{ id: pixelCharKey('char-2'), data: '{"hair":1}' }, { id: 'companion-touch-voice:char-2:a', data: { blob: new Blob(['语音']) } }],
+        };
+        const body: Record<string, any[]> = { characters: [char('char-2')], messages: [{ id: 5, charId: 'char-1', role: 'user', type: 'text', timestamp: 1, content: '后来的' }], daily_schedule: [{ id: 'later', charId: 'char-1', date: '2026-01-01', coverImage: image }], groups: [row('later')] };
+        for (const rows of [added, orphans, body]) for (const [table, list] of Object.entries(rows)) await commitSpaceRows(db, { [table]: list });
+        await commitSpaceRows(db, { themes: [{ id: 't', name: '后来改的', image }], assets: [{ id: DECORATION_STORE, data: JSON.stringify([decoration('later'), decoration('packed')]) }, { id: WHITEBOX_PRESETS, data: [{ name: '新', code: '.b{}' }, { name: '旧', code: '改过' }] }] });
+        storage.setItem('os_theme', JSON.stringify({ desktopVariant: 'paper', desktopDecorations: [kept, later] }));
+        await restore(text);
+
+        const read = async (table: string, value: any) => { const { keyPath } = db.transaction(table).objectStore(table); return readSpaceRow(db, table, Array.isArray(keyPath) ? keyPath.map(path => value[path]) : value[String(keyPath)]); };
+        for (const [table, list] of Object.entries(added)) for (const item of list) expect(await read(table, item), `${table} ${JSON.stringify(item).slice(0, 60)}`).toMatchObject(table === 'assets' ? { id: item.id } : item);
+        for (const [table, list] of Object.entries(body)) for (const item of list) expect(await read(table, item), table).toBeUndefined();
+        // 旧的单用户格式：表情和应用数据本来就按编号合并，不清本机的
+        for (const [table, list] of Object.entries(orphans)) for (const item of list) if (!single || !/^(?:emoji|assets)/.test(table)) expect(await read(table, item), table).toBeUndefined();
+        expect(await readSpaceRow(db, 'themes', 't')).toMatchObject({ name: '导出时', image });
+        const data = async (id: string) => (await readSpaceRow(db, 'assets', id))!.data;
+        expect(JSON.parse(await data(DECORATION_STORE)).map((item: any) => item._libraryId)).toEqual(['later', 'packed']);
+        expect(await data(WHITEBOX_PRESETS)).toEqual([{ name: '新', code: '.b{}' }, { name: '旧', code: '.a{}' }]);
+        expect(JSON.parse(storage.getItem('os_theme')!).desktopDecorations).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'later', content: later.content }), expect.objectContaining({ id: 'kept', content: kept.content })]));
+    });
+
     it('十一号咨询记录：文字备份留住本机附图、再导媒体备份、只导媒体备份、空设备四种情形', async () => {
         useCatalog(format);
         const { pack } = await transfer(format), db = await openSpaceDB(spaceOf(format));
@@ -431,6 +515,27 @@ it.each([
     await wipe();
     for (const [format, file] of [[textFormat, text], [mediaFormat, media]] as const) { await (await transfer(format)).restore(file); await restart(); }
     expect(await mismatches(seeded, bytes, true)).toEqual([]);
+});
+
+it.each(['text_only', 'full'] as const)('旧分片备份的 metadata 里没有样式字段时，以清单为准：%s', async mode => {
+    const { pack } = await transfer('旧的单用户'), db = await openSpaceDB('default'), collab = await openCollaborationSpace('default');
+    const file = (id: string) => ({ id, createdAt: 1, blob: new Blob([id], { type: 'text/plain' }) });
+    const [before, after] = [inline(), inline()];
+    await commitSpaceRows(db, { characters: [{ id: 'c1', name: '导出时', avatar: before }] });
+    await commitSpaceRows(collab, { assets: [file('packed')] });
+    const old = await edited(await pack(mode), async zip => {
+        const data = JSON.parse(await zip.file('metadata.json')!.async('string'));
+        expect(data.collaborationBackupMode).toBe(mode);
+        delete data.collaborationBackupMode;
+        zip.file('metadata.json', JSON.stringify(data));
+    });
+    await commitSpaceRows(db, { characters: [{ id: 'c1', name: '后来改的', avatar: after }] });
+    await commitSpaceRows(collab, { assets: [file('later')] });
+    let plan: any;
+    await withApp(os => os.importSystem(old, { confirmRestore: given => { plan = given; return true; } }));
+    expect(plan.mode).toBe(mode); // 确认框据此写明图片动不动
+    expect(await readSpaceRow(db, 'characters', 'c1')).toMatchObject({ name: '导出时', avatar: mode === 'full' ? before : after });
+    expect((await readSpaceStore(collab, 'assets')).map(row => row.id)).toEqual(mode === 'full' ? ['packed'] : ['later', 'packed']);
 });
 
 it('以前恢复时留下的没有内容的歌曲和附件，媒体备份能补上；内容还在的不动', async () => {

@@ -349,13 +349,13 @@ export const CollaborationStore = {
   ): Promise<void> => {
     const db = await openCollaborationDatabase();
     if (options.keepLocalMedia) {
-      const { TextTableRestore } = await import('../../utils/backupTextRestore');
+      const { finishTextTables, TextTableRestore } = await import('../../utils/backupTextRestore');
       for (const [table, rows] of [[STORE_SESSIONS, snapshot.sessions], [STORE_MESSAGES, snapshot.messages], [STORE_CATEGORIES, snapshot.categories],
         [STORE_SETTINGS, snapshot.settings && [snapshot.settings]]] as const) {
         if (!rows) continue;
         const restore = new TextTableRestore(db, `collab_${table}`, table);
         await restore.write(rows);
-        await restore.finish();
+        await finishTextTables([restore], db);
       }
       return;
     }

@@ -2,7 +2,7 @@
 import { Blob as NodeBlob } from 'node:buffer';
 import JSZip from 'jszip';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { fillImages, pickImages } from './backupImagePatch';
+import { fillImages } from './backupImagePatch';
 import { withLocalMedia } from './backupTextRestore';
 import { openSpaceDB } from './db';
 import { openCollaborationSpace } from '../features/collaboration/store';
@@ -17,11 +17,11 @@ afterEach(async () => { vi.restoreAllMocks(); await wipe(); vi.unstubAllGlobals(
 
 it('只补图：备份里没有的图片字段和纯图片数组也留着，正文里嵌的 JSON 只填空位', () => {
     const [a, b, c] = ['a', 'b', 'c'].map(picture);
-    const keep = (row: unknown, local: unknown) => fillImages(row, pickImages(local), undefined, true);
+    const keep = (row: unknown, local: unknown) => withLocalMedia('groups', local, row);
     expect(keep({ name: '导出时', avatar: '' }, { name: '后来', avatar: a, background: b, mood: '后来的文字' })).toEqual({ name: '导出时', avatar: a, background: b });
     expect(keep({ photos: ['', ''], none: [] }, { photos: [a, b, c], none: [c] })).toEqual({ photos: [a, b, c], none: [c] });
     expect(keep({ avatar: 'https://example.test/a.png' }, { avatar: a })).toEqual({ avatar: 'https://example.test/a.png' });
-    expect(keep('{ "cover": "",  "name": "设定" }', JSON.stringify({ cover: a, extra: b }))).toBe(`{ "cover": "${a}",  "name": "设定" }`);
+    expect(keep({ text: '{ "cover": "",  "name": "设定" }' }, { text: JSON.stringify({ cover: a, extra: b }) })).toEqual({ text: `{ "cover": "${a}",  "name": "设定" }` });
     // 媒体备份补图不走这条规则：没有的字段不新增
     expect(fillImages({ name: 'x' }, { avatar: a })).toEqual({ name: 'x' });
 });

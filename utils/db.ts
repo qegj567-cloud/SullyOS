@@ -85,7 +85,7 @@ import { isMediaOnlyBackup, pendingBackupField, readBackupField } from './backup
 import { legacyPictureBytes } from './backupBlobs';
 import { applyImagePatches, createPatchReport, logPatchReport, pickImages, type ImagePatch, type PatchReport } from './backupImagePatch';
 import { absentCharacters, emptyThemeAsset, isTextAsset, localStickers, MATERIAL_STORES, readThemeSetting, restoreMaterials } from './backupMediaAssets';
-import { keepsLocalMedia, TextTableRestore, withLocalMedia } from './backupTextRestore';
+import { finishTextTables, keepsLocalMedia, TextTableRestore, withLocalMedia } from './backupTextRestore';
 import type { UnmatchedMedia } from './backupImportPolicy';
 import { MARKET_RECORD_ID, updateMarketRaw } from './vrWorld/marketStore';
 import { editLibrary, VR_LIBRARY_RECORD, type LibraryEdit } from './vrWorld/library';
@@ -5215,6 +5215,8 @@ export const DB = {
       /** 文字包：文字换成包里的，本机现有的图不动，与多用户格式相同（backupTextRestore.ts）。 */
       const textOnly = data.collaborationBackupMode === 'text_only';
       const textTables = new Map<string, TextTableRestore>();
+      /** 整表替换的那些，全部写完后删掉包里没有的。 */
+      const replacedTextTables = new Set<TextTableRestore>();
       const textTable = (storeName: string): TextTableRestore | undefined => {
           if (!textOnly || !keepsLocalMedia(storeName) || !hasStore(storeName)) return undefined;
           if (!textTables.has(storeName)) textTables.set(storeName, new TextTableRestore(db, storeName, storeName));
@@ -5224,6 +5226,11 @@ export const DB = {
       const writeTextRows = async (storeName: string, rows: any[]): Promise<boolean> => {
           const table = textTable(storeName);
           await table?.write(rows);
+          return !!table;
+      };
+      const replacesTextTable = (storeName: string): boolean => {
+          const table = textTable(storeName);
+          if (table) replacedTextTables.add(table);
           return !!table;
       };
       const patchReport = options.patchReport ?? createPatchReport();
@@ -5301,7 +5308,7 @@ export const DB = {
 
       /** 整张表只有一两条记录：清掉原来的，换成包里的。 */
       const replaceSingles = async (storeName: string, rows: any[]) => {
-          if (await writeTextRows(storeName, rows)) return textTable(storeName)!.finish();
+          if (await writeTextRows(storeName, rows)) { replacesTextTable(storeName); return; }
           await withStore(storeName, store => { store.clear(); for (const row of rows) store.put(row); });
       };
       /** 逐条写入的小表：文字包整批写并留住本机的图。 */
@@ -5332,7 +5339,8 @@ export const DB = {
           let clearOnCommit = replace;
 
           // Large media can expand into data URLs. Plain tables need fewer disk commits.
-          const CHUNK_SIZE = restoreAssets ? 50 : 512;
+          // 文字包合并后的角色带着本机的图，旧图可能有几 MB，逐个写。
+          const CHUNK_SIZE = storeName === STORE_CHARACTERS && textOnly ? 1 : restoreAssets ? 50 : 512;
           const total = items.length;
           for (let next = 0; next < total;) {
               const i = next;
@@ -5422,13 +5430,12 @@ export const DB = {
                   written += page.length;
                   report(label, 'items', written, total);
               }
-              if (text) await text.finish();
-              else if (first) await clearStore(storeName);
+              if (!replacesTextTable(storeName) && first) await clearStore(storeName);
               return;
           }
           items = await loaded(items); // 先读到手再清表，读失败时旧数据还在
           await putItems(storeName, items, label, restoreAssets, 0, items.length, true);
-          await textTable(storeName)?.finish();
+          replacesTextTable(storeName);
       };
 
       /** 带补丁的媒体包恢复素材表：缺的整行补上，已有的只填空位。按展开后的图片体积分批。 */
@@ -5558,7 +5565,7 @@ export const DB = {
                       await text.write(batch);
                       report('聊天记录', 'items', done += batch.length, total);
                   }
-                  await text.finish();
+                  replacesTextTable(STORE_MESSAGES);
               } else if (!isPatchMode) {
                   await restoreBackupTablePages(db, STORE_MESSAGES, batches, source.orderedRows === true,
                       n => report('聊天记录', 'items', n, total), undefined, text && ((local, row) => withLocalMedia(STORE_MESSAGES, local, row)));
@@ -5683,8 +5690,7 @@ export const DB = {
                   replace = false;
                   done += page.length;
               }
-              if (textTable(STORE_GALLERY)) await textTable(STORE_GALLERY)!.finish();
-              else if (replace) await clearStore(STORE_GALLERY);
+              if (!replacesTextTable(STORE_GALLERY) && replace) await clearStore(STORE_GALLERY);
           } else if (mediaOnly) await mergeStore(STORE_GALLERY, data.galleryImages, '相册图片');
           else await clearAndAdd(STORE_GALLERY, data.galleryImages, '相册图片', true);
           data.galleryImages = undefined;
@@ -6136,6 +6142,7 @@ export const DB = {
           if (!options.patchReport) logPatchReport(patchReport);
       }, data.imagePatches?.length || 0);
       await runSections();
+      await finishTextTables([...replacedTextTables], db);
       for (const [storeName, pending] of replacedSecrets) await pending.removeRest(db, storeName);
       // 导入会覆盖相同 ID 的旧记录，不能复用导入前或中途建立的校正缓存。
       invalidateStoryTimelineRepair(db);

@@ -16,6 +16,8 @@ export const isBackupImage = (value: string): boolean =>
 
 /** 文字备份不带的内容：上面的图片字符串，和直接存在记录里的二进制。 */
 export const isBackupMedia = (value: unknown): value is string | Blob => typeof value === 'string' ? isBackupImage(value) : value instanceof Blob;
+/** 用户导入的 VRM / Live2D 模型：文件在图片池里，记录里只有编号 assetId。应用自带的模型不算。 */
+export const isModelMedia = (value: any): boolean => (value?.format === 'live2d' || value?.format === 'vrm') && !!value.assetId && !value.builtIn;
 /** 文字备份在原位置留下的空位：字符串留空串，二进制留 null。 */
 export const emptiedMedia = (value: string | Blob): '' | null => typeof value === 'string' ? '' : null;
 /** 旧的单用户备份把语音和歌曲放在 JSON 之外，原位置换成带这个键的对象。 */

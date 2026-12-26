@@ -12,6 +12,7 @@ import { SHAPES, inline, nextSerial, plain, record, stored } from '../test/fixtu
 import { openCollaborationSpace } from '../features/collaboration/store';
 import { collectBlobRefs } from './backupBlobs';
 import { isBackupImage } from './backupExport';
+import { isMediaAsset, MATERIAL_STORES } from './backupMediaAssets';
 import { BEAUTY_AUTHOR_KEYS } from './beautyAuthorBackup';
 import { openSpaceDB } from './db';
 import { isLocalDocumentKey } from './localDocumentKeys';
@@ -323,16 +324,21 @@ function mergeDiaries(before: Snapshot, disturbed: Snapshot): Snapshot {
 
 /**
  * 文字备份不动本机的媒体：同一条记录里换过的图和文件留着，整行就是一张图、一段音频的应用数据和协同附件即使包里没有也留着。
- * 样本里会被换掉的是 cover、token、file 三处和歌曲的内容（changed）。
+ * 本身就是图片素材的记录和相册，本机多出来的也留着。样本里会被换掉的是 cover、token、file 三处和歌曲的内容（changed）。
  */
 function withLocalMedia(before: Snapshot, disturbed: Snapshot): Snapshot {
     const kept = new Map(before);
     for (const [name, value] of disturbed) {
         const [, table] = name.split(' / ');
         if (table === '设置' && isBackupImage(value)) kept.set(name, value); // 整项就是一张图，如看板图
+        if (name.endsWith(' / 设置 / os_theme') && before.has(name)) { // 桌面上后来加的图片贴纸
+            const saved = JSON.parse(before.get(name)!), packed = saved.desktopDecorations ?? [];
+            const added = (JSON.parse(value).desktopDecorations ?? []).filter((item: any) => item.type === 'image' && !packed.some((other: any) => other.id === item.id));
+            if (added.length) kept.set(name, JSON.stringify({ ...saved, desktopDecorations: [...added, ...packed] }));
+        }
         if (name.startsWith('图片 / ') || table === '设置') continue;
         const local = JSON.parse(value), saved = before.has(name) ? JSON.parse(before.get(name)!) : undefined;
-        if (table === 'collab_assets' || table === 'assets' && !saved && (local.data?.blob || /^blobref:/.test(local.data))) kept.set(name, value);
+        if (table === 'collab_assets' || !saved && (table === 'assets' ? isMediaAsset(local) : MATERIAL_STORES.has(table) || table === 'gallery')) kept.set(name, value);
         else if (table === 'assets' && saved?.data?.blob && local.data?.blob) kept.set(name, JSON.stringify({ ...saved, data: { ...saved.data, blob: local.data.blob } }));
         else if (saved && 'cover' in saved && 'cover' in local) kept.set(name, JSON.stringify({ ...saved, cover: local.cover, token: local.token, file: local.file }));
     }
@@ -411,8 +417,8 @@ describe.each([[['default']], [['default', OTHER]]])('文字包加媒体包，�
         const now = await snapshot(), expected = withLocalMedia(mergeDiaries(before, disturbed), disturbed);
         const picture = (name: string) => name.startsWith('图片 / ');
         expect(differences(expected, now, name => !picture(name))).toEqual([]);
-        // 用得到的图片都有内容；样本设置里有几张图导出前就没有内容
-        expect([...now].filter(([name, value]) => picture(name) && value === '没有内容' && before.get(name) !== value)).toEqual([]);
+        // 用得到的图片都有内容；样本设置里有几张图恢复之前就没有内容
+        expect([...now].filter(([name, value]) => picture(name) && value === '没有内容' && before.get(name) !== value && disturbed.get(name) !== value)).toEqual([]);
     }, SLOW);
 });
 
