@@ -645,19 +645,23 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
         }
     };
 
-    const updateMedPlan = async (plan: MedPlan) => {
+    const writeMedPlan = async (write: () => Promise<void>) => {
         try {
-            await DB.saveMedPlan(plan);
+            await write();
             dirty();
             await readPlans();
             return true;
-        } catch {
+        } catch (error) {
+            console.warn('[life-record] 药盒计划未能更新', error);
             addToast('药盒计划未能更新，请重新打开核对', 'error');
             return false;
         }
     };
 
-    const [editingPlan, setEditingPlan] = useState<MedPlan>();
+    /** 只传改了的字段：列表和编辑表单能同时开着，整条写回会盖掉另一处刚改的内容。 */
+    const updateMedPlan = (id: string, patch: Partial<Omit<MedPlan, 'id'>>) => writeMedPlan(() => DB.updateMedPlan(id, patch));
+
+    const [editingPlan, setEditingPlan] = useState<Pick<MedPlan, 'id' | 'name'>>();
     const planForm = useRef<HTMLDivElement>(null);
     const loadPlan = (plan?: MedPlan) => {
         setEditingPlan(plan);
@@ -672,24 +676,28 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
         if (plan) planForm.current?.scrollIntoView({ block: 'center' });
     };
 
+    // 顺延在列表和编辑表单里各有一个勾选框，在列表里改了，正在编辑的这一项跟着变
+    const changeCarryForward = (id: string, carryForward: boolean) => {
+        if (editingPlan?.id === id) setPlanCarryForward(carryForward);
+        return updateMedPlan(id, { carryForward });
+    };
+
     const handleAddPlan = async () => {
         if (!planTime || !planStart || (planKind === 'course' && !planEnd)) { addToast('请补全计划日期和时间', 'error'); return; }
         if (!planName.trim()) { addToast('请先填写药名或保健品名', 'error'); return; }
         if (planKind === 'course' && planEnd < planStart) { addToast('疗程结束日期需不早于起始日期', 'error'); return; }
-        const saved = await updateMedPlan({
-            ...editingPlan,
-            id: editingPlan?.id ?? newId('med'),
+        const fields = {
             name: planName.trim(),
             time: planTime,
             dosage: planDosage.trim() || undefined,
-            enabled: editingPlan?.enabled ?? true,
-            createdAt: editingPlan?.createdAt ?? Date.now(),
             planKind,
             intervalDays: planInterval,
             carryForward: planCarryForward,
             startDate: planKind === 'course' || editingPlan ? planStart : today,
             endDate: planKind === 'course' ? planEnd : undefined,
-        });
+        };
+        const saved = await (editingPlan ? updateMedPlan(editingPlan.id, fields)
+            : writeMedPlan(() => DB.saveMedPlan({ id: newId('med'), enabled: true, createdAt: Date.now(), ...fields })));
         if (!saved) return;
         loadPlan();
         addToast(editingPlan ? '已更新计划，历史打卡保留' : '已放入药盒，将按频率出现在待服清单', 'success');
@@ -1974,7 +1982,7 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                             className="py-2" style={{ color: 'var(--lf-crimson)' }}>编辑</button>
                                         <button
                                             type="button"
-                                            onClick={() => void updateMedPlan({ ...p, enabled: !p.enabled })}
+                                            onClick={() => void updateMedPlan(p.id, { enabled: !p.enabled })}
                                             className="relative before:absolute before:-inset-y-2 before:inset-x-0 before:content-[''] text-xs px-2.5 py-0.5 lf-btn-brass shrink-0"
                                         >
                                             {p.enabled ? '启用' : '停用'}
@@ -2002,13 +2010,13 @@ const LifeRecordPanel: React.FC<LifeRecordPanelProps> = ({
                                             <input type="checkbox" className="shrink-0 accent-[var(--lf-crimson)]"
                                                 aria-label={`${p.name} ${p.time} 未打卡顺延`}
                                                 checked={p.carryForward === true}
-                                                onChange={e => void updateMedPlan({ ...p, carryForward: e.target.checked })} />
+                                                onChange={e => void changeCarryForward(p.id, e.target.checked)} />
                                             未打卡顺延
                                             {p.carryForward === true && next && next > recordDate &&
                                                 <span className="ml-auto tabular-nums">下次 {fmtMD(next)}</span>}
                                         </label>
                                         {p.enabled && <LifeReminderField type="med" idTail={`med:${p.id}`} label={`${p.name} ${p.time} 用药提醒`}
-                                            value={p.reminder} onChange={reminder => updateMedPlan({ ...p, reminder })} />}
+                                            value={p.reminder} onChange={reminder => updateMedPlan(p.id, { reminder })} />}
                                     </div>
                                 ))}
 

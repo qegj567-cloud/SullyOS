@@ -34,7 +34,7 @@
 
 ## 数据怎么流
 
-提醒设置存在 `MedPlan.reminder` 和 `LifeRecordSettings.waterReminder`，随备份走。药盒、饮水设置或打卡写库后派发 `life-reminder-inputs-changed`，`context/OSContext.tsx` 收到后调 `syncLifeReminders`；打开应用和切回前台时也核对一次。
+提醒设置存在 `MedPlan.reminder` 和 `LifeRecordSettings.waterReminder`，随备份走。药盒列表、到点提醒和编辑表单能同时改一项计划，各自经 `DB.updateMedPlan` 只写自己的字段，不整条写回。药盒、饮水设置或打卡写库后派发 `life-reminder-inputs-changed`，`context/OSContext.tsx` 收到后调 `syncLifeReminders`；打开应用和切回前台时也核对一次。
 
 云端有两样东西：
 

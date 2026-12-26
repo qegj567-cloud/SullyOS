@@ -3520,6 +3520,13 @@ export const DB = {
       });
   },
 
+  // 药盒列表、编辑表单和到点提醒各改各的字段，合并到库里最新一条，不用打开时的旧副本整条覆盖。计划已删除时抛错。
+  updateMedPlan: async (id: string, patch: Partial<Omit<MedPlan, 'id'>>): Promise<void> => {
+      const updated = await updateStoredRow<MedPlan>(STORE_MED_PLANS, id, plan => ({ ...plan, ...patch }), 'updateMedPlan');
+      if (!updated) throw new Error('药盒计划已不存在');
+      notifyLifeReminderInputs();
+  },
+
   deleteMedPlan: async (id: string): Promise<void> => {
       const db = await openDB();
       return new Promise<void>((resolve, reject) => {
