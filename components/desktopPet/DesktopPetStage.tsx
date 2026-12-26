@@ -15,6 +15,7 @@ import {mayObserve,observationDelay,observerIds} from '../../utils/desktopPet/ob
 import {isSelfPet,selfPetCharacter} from '../../utils/desktopPet/self';
 import {outingName} from '../../utils/desktopPet/raising';
 import PetCardMenu,{type PetMenuTab} from './PetCardMenu';
+import {petThemeStyle} from './petThemeStyle';
 import PetScreenshotDialog from './PetScreenshotDialog';
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {useOS} from '../../context/OSContext';
@@ -404,6 +405,7 @@ export default function Stage({state: saved}: {state: PetState}) {
     const scalePx = resolvePetScalePx(state);
     const roamMode = resolveRoamMode(state);
     const theme = resolvePetTheme(state);
+    const themeStyle = React.useMemo(() => petThemeStyle(theme), [theme]);
     const inChat=os.activeApp===AppID.Chat || os.activeApp===AppID.GroupChat;
     const availableStage=!locked && !menu && !shot && !drag && !busy && !performance && os.activeApp!==AppID.DesktopPet;
     const free=availableStage && !line && action.motion==='idle';
@@ -1232,7 +1234,7 @@ export default function Stage({state: saved}: {state: PetState}) {
             className={'pet-stage pet-size-' + state.size + (compactStage ? ' pet-compact' : '')}
             data-tw-static="self"
             data-pet-theme={theme}
-            style={{'--pet': scalePx + 'px'} as React.CSSProperties}
+            style={{...themeStyle, '--pet': scalePx + 'px'} as React.CSSProperties}
             data-android-menu={!!menu && !locked && !menuAnchor.current || undefined}
             data-android-reading={detachedReading || undefined}
             aria-label="随行桌宠舞台"

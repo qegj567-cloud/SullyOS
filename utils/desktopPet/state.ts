@@ -3,6 +3,8 @@ import {parseObservation,type Observation} from './observation';
 import {settleOuting,type Bag,type Card,type Outing} from './raising';
 import {createLocalId} from '../localId';
 import {AppID, type CharacterProfile} from '../../types';
+import {parsePetTheme,type PetTheme} from './theme';
+export type {PetTheme} from './theme';
 
 import {isPetReleased,parsePetRecord,releasedPets,syncRecalledPets} from './petRecord';
 import {beginEnergyCost,pauseEnergy,recoverEnergy,resumeEnergy,restoreEnergy,SNACK_ENERGY,type EnergyClock} from './energy';
@@ -31,7 +33,6 @@ export const errands = {
 
 export type Task = keyof typeof errands;
 export type RoamMode = 'stroll'|'edge'|'stay';
-export type PetTheme = 'sakura'|'mint'|'peach';
 export type Motion =
     | 'idle' | 'happy' | 'jump' | 'tilt' | 'sigh'
     | 'wave' | 'dance' | 'cheer' | 'sleepy' | 'eat' | 'observe' | 'pout' | 'dizzy' | 'step';
@@ -84,7 +85,7 @@ export const resolveRoamMode = (s: Pick<PetState,'roamMode'>): RoamMode =>
     s.roamMode === 'edge' || s.roamMode === 'stay' || s.roamMode === 'stroll' ? s.roamMode : 'stroll';
 
 export const resolvePetTheme = (s: Pick<PetState,'theme'>): PetTheme =>
-    s.theme === 'mint' || s.theme === 'peach' || s.theme === 'sakura' ? s.theme : 'sakura';
+    parsePetTheme(s.theme) ?? 'sakura';
 
 export function setPetScalePx(s: PetState, px: number) {
     const clamped = clampPetScalePx(px);
@@ -118,7 +119,9 @@ export function normalizePetState(state:PetState):PetState {
     else delete next.observation;
     if (next.scalePx !== undefined) next.scalePx = clampPetScalePx(next.scalePx, PET_SIZE_PX[next.size] ?? PET_SIZE_PX.md);
     if (next.roamMode !== undefined && next.roamMode !== 'stroll' && next.roamMode !== 'edge' && next.roamMode !== 'stay') delete next.roamMode;
-    if (next.theme !== undefined && next.theme !== 'sakura' && next.theme !== 'mint' && next.theme !== 'peach') delete next.theme;
+    const theme = parsePetTheme(next.theme);
+    if (theme) next.theme = theme;
+    else delete next.theme;
     if (Array.isArray(next.recentIds)) next.recentIds = [...new Set(next.recentIds.filter((id): id is string => typeof id === 'string' && id.length > 0))].slice(0, 24);
     else delete next.recentIds;
     return next;

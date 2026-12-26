@@ -4,6 +4,16 @@ import {trackEvent} from '../analytics';
 
 vi.mock('../analytics',()=>({trackEvent:vi.fn()}));
 
+it('色盘只记录打开与应用结果，不传色值或错误',()=>{
+    vi.mocked(trackEvent).mockClear();
+    const actions=['打开桌宠色盘','应用桌宠主题色','主题色写入失败'] as const;
+    actions.forEach(action=>petEvent(action));
+    petEvent('#19abce' as never);
+    petEvent('主题色写入失败：私人内容' as never);
+    expect(vi.mocked(trackEvent).mock.calls).toEqual(actions.map(动作=>['随行桌宠互动',{动作}]));
+    vi.mocked(trackEvent).mockClear();
+});
+
 it('随行衣柜只记固定结果，不记录搜索词、衣服、分类名称或目录',()=>{
     vi.mocked(trackEvent).mockClear();
     const actions=['打开随行衣柜','悬浮打开衣柜','衣柜读取失败','衣柜存整套','衣柜试穿成功','衣柜试穿失败','衣柜换装'] as const;

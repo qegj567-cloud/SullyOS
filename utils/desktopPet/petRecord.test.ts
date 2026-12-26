@@ -125,6 +125,16 @@ it('reports the same fixed startup flags without exposing invalid or private lin
     expect((await petSnapshot()).桌宠语料包).toBe('有');
 });
 
+it.each([['mint','原三色'],['#edc560','新增预设'],['#987abc','自定义'],['私人文字','原三色']])('桌宠主题色只提供固定档位 %s',async(theme,kind)=>{
+    const raw=JSON.stringify({...emptyPets(),theme});
+    vi.spyOn(DB,'getAsset').mockImplementation(async id=>id===PET_STATE_KEY?raw:null);
+    const stats=await petSnapshot();
+    const help=await petHelpSnapshot();
+    expect(stats.桌宠背景).toBe(kind==='原三色'?'默认':`默认·${kind}色`);
+    expect(help.桌宠主题色).toBe(kind);
+    expect(JSON.stringify([stats,help])).not.toContain(theme);
+});
+
 it('只上报固定舞台选项，冷启动不读背景，也不传图片标识或存档原文',async()=>{
     const s = {...emptyPets(),stillIds:['private-char'],tide:'night',glints:false,backdropId:'desktop_pet_bg_967f322c-41c0-4d74-8894-fc6ad3d8ab09'};
     const get=vi.spyOn(DB,'getAsset').mockImplementation(async id=>id===PET_STATE_KEY?JSON.stringify(s):null);
