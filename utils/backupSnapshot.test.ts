@@ -12,6 +12,7 @@ import { SHAPES, inline, nextSerial, plain, record, stored } from '../test/fixtu
 import { openCollaborationSpace } from '../features/collaboration/store';
 import { collectBlobRefs } from './backupBlobs';
 import { isBackupImage } from './backupExport';
+import { BEAUTY_AUTHOR_KEYS } from './beautyAuthorBackup';
 import { openSpaceDB } from './db';
 import { isLocalDocumentKey } from './localDocumentKeys';
 import { LOCAL_DOCUMENT_DB, nativeLocalStorage as native } from './localDocuments';
@@ -298,7 +299,8 @@ const SLOW = 400_000;
 const users = (ids: string[]) => ids.map((id, index) => ({ id, name: ['甲', '乙'][index] }));
 /** 造好数据、打开过一次、导出，记下导出那一刻的样子。round 决定哪一批设置在导出时还不存在。 */
 async function prepare(ids: string[], round: number, modes: Mode[], scope: 'current' | 'all' = 'all') {
-    const absent = settingKeys.filter((_, index) => index % 4 === round % 4);
+    // 备份里没有美化作者身份时保留本机的，是登记过的例外（beautyAuthorBackup.test.ts 核对），这里让它一直在包里
+    const absent = settingKeys.filter((key, index) => index % 4 === round % 4 && !BEAUTY_AUTHOR_KEYS.includes(key));
     const present = settingKeys.filter(key => !absent.includes(key));
     if (ids.length > 1) native!.setItem('sully_user_spaces_v1', JSON.stringify(users(ids)));
     for (const id of ids) { await seed(id); seedSettings(id, present); }
