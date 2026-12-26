@@ -83,5 +83,10 @@ it('年龄确认没通过：不挂载应用，也不启动收件', async () => {
 it('网址直达协议正文时不读地区', async () => {
     acceptLegalConsent();
     window.history.replaceState(null, '', '/?legal=privacy');
-    try { await start(); expect(readRegion()).toBe(0); } finally { window.history.replaceState(null, '', '/'); }
+    try {
+        await start();
+        // 正文是另外加载的，等它显示出来再结束，否则测试环境收掉之后才更新界面
+        await vi.waitFor(async () => { await act(async () => {}); expect(text()).toContain('更新日期'); });
+        expect(readRegion()).toBe(0);
+    } finally { window.history.replaceState(null, '', '/'); }
 });
