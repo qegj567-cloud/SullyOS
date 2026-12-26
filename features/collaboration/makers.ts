@@ -13,7 +13,7 @@ import { INSTALLED_APPS, LAUNCHER_WIDGET_ALLOWED_APPS, LAUNCHER_WIDGET_OMITTED_A
 import { LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS, validateLauncherWidgetCss } from '../../utils/launcherWidgetCss';
 import { SAMPLE_CUSTOM_WIDGET, validateCustomWidget, WIDGET_TEMPLATE_BANNED_TAGS, WIDGET_TEMPLATE_FIELDS } from '../../utils/launcherWidgetTemplate';
 import { validateScopedCss } from '../../utils/scopedCss';
-import { inspectImportedCss, type ImportedCssCategory } from '../../utils/importedCssCheck';
+import { importedCssProblemText, inspectImportedCss, type ImportedCssCategory } from '../../utils/importedCssCheck';
 import { BUBBLE_CSS_SCOPE, BUBBLE_CSS_HINT, BUBBLE_CSS_GUIDE } from '../../utils/bubbleCss';
 import { parseStandardWorldbook, readWorldbookEntries, SULLY_WORLDBOOK_FORMAT, WORLDBOOK_POSITION_LABELS } from '../../utils/worldbook';
 import { CUSTOM_APP_DEV_GUIDE_RULES, CUSTOM_APP_SAMPLE } from '../../utils/customApps/devGuide';
@@ -398,7 +398,7 @@ export const validateInstallableArtifact = (artifact: CollaborationInstallableAr
   }
   if (!errors.length) for (const { category, css } of installableCss(artifact)) {
     const { problem } = inspectImportedCss(css, category);
-    if (problem) errors.push(problem.selector ? `${problem.reason}：${problem.selector}` : problem.reason);
+    if (problem) errors.push(importedCssProblemText(problem));
   }
   return errors;
 };

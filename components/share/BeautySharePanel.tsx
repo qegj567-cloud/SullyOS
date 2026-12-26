@@ -24,7 +24,7 @@ import './BeautySharePanel.css';
 import type { BeautyCategory } from '../../utils/beautyCategories';
 import { packageHas } from '../../utils/iosPackage';
 import { DEVICE } from '../../utils/platformWording';
-import { BeautyImportCancelledError } from '../../utils/importedCssGate';
+import { BeautyImportCancelledError, checkSharedBeauty } from '../../utils/importedCssGate';
 
 export interface BeautySource { id: string; name: string; bindingId?:string; kind?: BeautyKind; categories?: BeautyCategory[]; revision?: unknown; read: () => Promise<unknown>; readCurrent?:()=>Promise<unknown>; beforeSubmit?:()=>Promise<void> }
 interface Props {
@@ -146,13 +146,14 @@ function BeautySharePanelBody({ kind, sources, onReceive, onBusyChange, defaultO
     const selected = sources.find(s => s.id === confirmedWork.source);
     if(confirmedWork.source!=='file')await selected?.beforeSubmit?.();
     const pack = normalizeBeautyPackage(await stripImageMetadataIn(selectedWork), confirmedWork.kind);
+    const remoteStyles = checkSharedBeauty(pack);
     if (!(await confirmExportSafety(pack))) return;
     const fingerprint=await beautyFingerprint(pack,confirmedWork.kind);
     const result=await beautyRequest<{id:string;revision:string}>(editing ? `/submissions/${editing.id}` : '/submissions', { method: 'POST', token: session.token, body: { metadata: m, package: pack, ...(m.allowPublicListing?{catalogCover:validateCatalogCover(catalogCover)}:{}), ...(editing ? { expectedRevision: editing.latestRevision } : {}) } });
     if(selected?.bindingId&&result?.id){try{await bindBeautySource(session.authorCode,result.id,{sourceId:selected.bindingId,kind:confirmedWork.kind,fingerprint,revision:result.revision,selection:confirmedWork.selection});}catch{setError('投稿已成功，但本机关联未保存。请在我的提交中手动选择作品更新。');}}
     trackBeauty('submit',editing?'revision':'new');
     localStorage.setItem(DEFAULTS, JSON.stringify({ ...m, name: '' }));
-    setMetadata(m=>({...m,allowPublicListing:false}));setEditing(null);setConfirmedWork(null); setTab('mine'); setFilter('all'); setQuery(''); setAppliedQuery(''); setNotice('作品已提交，感谢你的分享。人工审核通常需要 1–2 天，通过后即可获得专属美化码。');await refresh(session, 0, 'all', '');
+    setMetadata(m=>({...m,allowPublicListing:false}));setEditing(null);setConfirmedWork(null); setTab('mine'); setFilter('all'); setQuery(''); setAppliedQuery(''); setNotice('作品已提交，感谢你的分享。人工审核通常需要 1–2 天，通过后即可获得专属美化码。'+remoteStyles);await refresh(session, 0, 'all', '');
   });
 
   const checkOriginal=(item:BeautySubmission)=>run(async()=>{
@@ -266,6 +267,7 @@ function BeautySharePanelBody({ kind, sources, onReceive, onBusyChange, defaultO
       if(!session)throw Error('请重新登录作者身份');
       const candidate=updateCandidate;
       const pack=normalizeBeautyPackage(selectedCandidate,candidate.item.kind);
+      const remoteStyles=checkSharedBeauty(pack);
       const fingerprint=await beautyFingerprint(pack,candidate.item.kind);
       await candidate.source.beforeSubmit?.();
       if(!(await confirmExportSafety(pack)))throw Error('尚未确认文件分享');
@@ -273,7 +275,7 @@ function BeautySharePanelBody({ kind, sources, onReceive, onBusyChange, defaultO
       trackBeauty('submit','revision');
       // A submitted snapshot, not a later edit, becomes the comparison baseline.
       try{await bindBeautySource(session.authorCode,candidate.item.id,{sourceId:candidate.source.bindingId!,kind:candidate.item.kind,fingerprint,revision:result.revision,selection:candidate.selection});}catch{setError('新版已提交，但本机关联未保存，请勿重复提交。');}
-      setNotice('新版已送交人工审核，通常需要 1–2 天。通过后原分享码将提供新版，审核期间继续提供已通过的版本。');
+      setNotice('新版已送交人工审核，通常需要 1–2 天。通过后原分享码将提供新版，审核期间继续提供已通过的版本。'+remoteStyles);
       setUpdateCandidate(null);
       try{await refresh();}catch{setError('提交成功，状态刷新失败，请手动刷新。');}
     }}><p>{updateCandidate.item.status==='withdrawn'?'该作品已撤回，是否重新提交审核？':'检测到你的原始装扮已更新，是否提交？'}</p><p>「{updateCandidate.source.name}」</p><BeautyShareContents pack={updateCandidate.pack} selection={updateCandidate.selection} onChange={selection=>setUpdateCandidate({...updateCandidate,selection})}/><p>沿用原投稿的署名和使用规范。需要修改说明时，请使用「选择文件更新」。</p>{!updateCandidate.item.catalogHidden&&updateCandidate.item.metadata.allowPublicListing&&<BeautyCatalogConsent pack={selectedCandidate} cover={candidateCover} onCover={setCandidateCover}/>}<details><summary>查看本次更新预览</summary><BeautyPresetPreview data={selectedCandidate}/></details></BeautyConfirmDialog>}

@@ -2,7 +2,7 @@ import {requestBeautyLibrary} from '../../utils/beautyNavigation';
 import {AppID} from '../../types';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { BeautyImportCancelledError, confirmImportedCss } from '../../utils/importedCssGate';
+import { BeautyImportCancelledError, checkSharedCss, confirmImportedCss } from '../../utils/importedCssGate';
 import { FileOrImageImport } from '../share/FileOrImageImport';
 import {
     ArrowCounterClockwise,
@@ -225,6 +225,9 @@ const JournalAppearancePanel: React.FC<Pick<JournalAppearanceButtonProps, 'previ
             addToast('当前是原版样式，没有可导出的 CSS', 'info');
             return;
         }
+        let remoteStyles = '';
+        try { remoteStyles = checkSharedCss([{ category: 'journal', css }]); }
+        catch (error) { addToast((error as Error).message, 'error'); return; }
         const date = new Date();
         const dateKey = `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}`;
         const fileName = `sullyos-exchange-diary-${dateKey}.css`;
@@ -237,7 +240,7 @@ const JournalAppearancePanel: React.FC<Pick<JournalAppearanceButtonProps, 'previ
                 shareTitle: 'SullyOS·糯米机 交换日记样式',
             });
             if (result === 'cancelled') return;
-            addToast(result === 'shared' ? '已打开 CSS 分享面板' : '完整 CSS 已导出', 'success');
+            addToast((result === 'shared' ? '已打开 CSS 分享面板' : '完整 CSS 已导出') + (remoteStyles && `。${remoteStyles}`), 'success');
         } catch (error: any) {
             if (error?.name !== 'AbortError') addToast('CSS 导出失败，请重试', 'error');
         }

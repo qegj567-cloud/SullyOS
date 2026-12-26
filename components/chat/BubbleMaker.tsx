@@ -14,7 +14,7 @@ import { ChatTheme, BubbleStyle } from '../../types';
 import { processImage } from '../../utils/file';
 import { imageFailure } from '../../hooks/useImagePicker';
 import { validateScopedCss, runCssRenderabilityCheck } from '../../utils/scopedCss';
-import { confirmImportedCss } from '../../utils/importedCssGate';
+import { checkSharedCss, confirmImportedCss } from '../../utils/importedCssGate';
 import { BUBBLE_CSS_SCOPE, BUBBLE_CSS_HINT, BUBBLE_CSS_GUIDE, scopeBubbleThemeCss } from '../../utils/bubbleCss';
 import { trackEvent } from '../../utils/analytics';
 import { resolveBubbleCornerRadii, shouldHideBubbleTail } from '../../utils/bubbleAppearance';
@@ -777,6 +777,9 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
         try {
             const origin=await readDecorationOrigin('bubble-'+theme.id);
             if(origin.allowRedistribute===false){addToast('作者禁止二次传播','error');return;}
+            let remoteStyles = '';
+            try { remoteStyles = checkSharedCss([{ category: 'bubbles', css: portable.customCss }]); }
+            catch (error) { addToast((error as Error).message, 'error'); return; }
             const result = await shareOrDownloadFile({
                 card: { kind: 'chat-theme', title: theme.name || '自定义气泡' },
                 content: JSON.stringify({ kind: 'sullyos-chat-theme', version: 1, theme: portable,beautyOrigin:{...origin,share:undefined} }, null, 2),
@@ -785,7 +788,7 @@ const ThemeMaker: React.FC<ThemeMakerProps> = ({embedded=false,initialTheme,onCl
                 shareTitle: `气泡主题：${theme.name || '自定义气泡'}`,
             });
             if (result === 'cancelled') return;
-            addToast(result === 'shared' ? `已打开「${theme.name}」分享面板` : `已导出「${theme.name}」`, 'success');
+            addToast((result === 'shared' ? `已打开「${theme.name}」分享面板` : `已导出「${theme.name}」`) + (remoteStyles && `。${remoteStyles}`), 'success');
         } catch {
             addToast('导出失败：无法分享或下载文件', 'error');
         }

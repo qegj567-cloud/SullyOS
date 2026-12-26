@@ -1,22 +1,23 @@
 // @vitest-environment jsdom
 import React,{act} from 'react';
 import {createRoot} from 'react-dom/client';
-import {expect,it,vi,beforeEach} from 'vitest';
+import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import BeautySharePanel from '../components/share/BeautySharePanel';
-const mocks=vi.hoisted(()=>({assets:new Map<string,string>(),request:vi.fn(),session:{token:'test-token',authorCode:'test-author'} as any}));
+const mocks=vi.hoisted(()=>({assets:new Map<string,string>(),request:vi.fn(),track:vi.fn(),session:{token:'test-token',authorCode:'test-author'} as any}));
 vi.mock('./beautyShareClient',()=>({beautyRequest:mocks.request,readBeautySession:()=>mocks.session,saveBeautySession:vi.fn(),normalizeBeautyPackage:(v:unknown)=>v,readBeautyPackage:vi.fn(),downloadBeauty:vi.fn()}));
 vi.mock('./db',()=>({DB:{getAsset:async(key:string)=>mocks.assets.get(key)||null,saveAsset:async(key:string,data:string)=>{mocks.assets.set(key,data);}}}));
+vi.mock('./analytics',async importOriginal=>({...await importOriginal<object>(),trackEvent:mocks.track}));
 vi.mock('./exportGuard',()=>({confirmExportSafety:async()=>true}));
 vi.mock('../components/share/BeautyPresetPreview',()=>({default:({data}:any)=>React.createElement('p',{'data-preview':true},data.name)}));
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;
 HTMLDialogElement.prototype.showModal=vi.fn();HTMLDialogElement.prototype.close=vi.fn();
-beforeEach(()=>{mocks.assets.clear();mocks.request.mockReset();mocks.session={token:'test-token',authorCode:'test-author'};localStorage.clear();localStorage.setItem('sully-beauty-author-notice-v1','seen');localStorage.setItem('sully-beauty-author-defaults-v1',JSON.stringify({credit:'测试作者',platforms:['糯米机美化群']}));});
+beforeEach(()=>{mocks.assets.clear();mocks.request.mockReset();mocks.track.mockClear();mocks.session={token:'test-token',authorCode:'test-author'};localStorage.clear();localStorage.setItem('sully-beauty-author-notice-v1','seen');localStorage.setItem('sully-beauty-author-defaults-v1',JSON.stringify({credit:'测试作者',platforms:['糯米机美化群']}));});
 // 投稿前要算内容指纹（crypto.subtle.digest），结果在宏任务里回来，单个 act 不一定等得到：负载高时直接断言会偶发失败
 const settle=(assertion:()=>void)=>vi.waitFor(async()=>{await act(async()=>{});assertion();});
 const pack=()=>({name:'奶油气泡',format:'sullyos-chat-decoration',version:1,parts:{css:'.sully-chat-header{color:red}'}});
-async function mount(read:()=>Promise<unknown>,bindingId?:string,readCurrent?:()=>Promise<unknown>){
+async function mount(read:()=>Promise<unknown>,bindingId?:string,readCurrent?:()=>Promise<unknown>,kind:'chat-decoration'|'appearance'='chat-decoration'){
  const host=document.createElement('div');document.body.append(host);const root=createRoot(host);
- await act(async()=>root.render(React.createElement(BeautySharePanel,{kind:'chat-decoration',surface:'author',defaultOpen:true,initialTab:'submit',sources:[{id:'one',bindingId,kind:'chat-decoration',name:'奶油气泡',read,readCurrent}],onReceive:async()=>{}})));
+ await act(async()=>root.render(React.createElement(BeautySharePanel,{kind,surface:'author',defaultOpen:true,initialTab:'submit',sources:[{id:'one',bindingId,kind,name:'奶油气泡',read,readCurrent}],onReceive:async()=>{}})));
  // Opening the author surface reads its inventory; the assertions below track submission actions.
  mocks.request.mockClear();
  const click=async(label:string)=>act(async()=>{const button=Array.from(host.querySelectorAll('button')).find(b=>b.textContent?.startsWith(label));expect(button).toBeTruthy();button!.click();});
@@ -113,7 +114,7 @@ it('does not guess an original for old submissions with no binding',async()=>{
 });
 
 it('shows every structured section checked by default and submits only the author selection',async()=>{
- const value={...pack(),parts:{...pack().parts,layout:{chatAvatarShape:'square'},background:{image:'https://example.com/bg.png',style:'plain'},psyche:{styleId:'echo'},sound:{src:'bell'},bubbles:{name:'粉'}}};
+ const value={...pack(),parts:{...pack().parts,layout:{chatAvatarShape:'square'},background:{image:'https://example.com/bg.png',style:'plain'},psyche:{styleId:'echo'},sound:{src:'bell'},bubbles:{name:'粉',user:{},ai:{}}}};
  const original=structuredClone(value);const ui=await mount(async()=>value);
  try{
   await ui.click('确认并继续');
@@ -185,4 +186,61 @@ it('查找投稿：确认候选词的回车不搜，单独按回车才按框里�
   expect(mocks.request.mock.calls[0][0]).toContain('q='+encodeURIComponent('月光'));
   expect(ui.host.textContent).toContain('未找到匹配的作品');
  }finally{await ui.close();}
+});
+
+describe('投稿前按领取的规则检查样式',()=>{
+ const NESTED='{color:red;&:hover{color:blue}}';
+ const listing={submissions:[],offset:0,total:0,pageSize:12,nextOffset:null};
+ const importEvents=()=>mocks.track.mock.calls.filter(([name])=>/^(?:美化导入被拒|询问加载外部样式)$/.test(name));
+ const submitted=()=>mocks.request.mock.calls.filter(([path,options])=>path.startsWith('/submissions')&&options?.method==='POST');
+ beforeEach(()=>{vi.spyOn(console,'warn').mockImplementation(()=>{});});
+ afterEach(()=>{vi.restoreAllMocks();});
+
+ it.each([
+  ['心象','.sully-psyche-card',(customCss:string)=>({parts:{psyche:{styleId:'custom',customCss}}})],
+  ['气泡','.sully-bubble-ai',(customCss:string)=>({parts:{bubbles:{user:{},ai:{},customCss}}})],
+  ['日程表','.sully-schedule-root',(customCss:string)=>({parts:{schedule:{preset:'original',customCss}}})],
+ ] as const)('%s含嵌套规则时停下，写明原因和选择器',async(label,selector,make)=>{
+  const ui=await mount(async()=>({...pack(),...make(selector+NESTED)}));
+  try{
+   await ui.click('确认并继续');mocks.request.mockResolvedValue(listing);await ui.click('送交审核');
+   await settle(()=>expect(ui.host.querySelector('[role="alert"]')?.textContent).toBe(`他人将无法导入此作品，请修改后再分享。此${label}样式包含嵌套规则，无法导入：${selector}`));
+   expect(submitted()).toEqual([]);expect(ui.host.textContent).toContain('已确认');expect(importEvents()).toEqual([]);
+  }finally{await ui.close();}
+ });
+
+ it('外观预设同样检查；取消勾选有问题的部分后可以投稿',async()=>{
+  const value={type:'sully_appearance_preset',version:1,name:'夜色',theme:{hue:1,journalAppearance:{preset:'original',customCss:'.sully-journal-root'+NESTED}}};
+  const ui=await mount(async()=>value,undefined,undefined,'appearance');
+  try{
+   await ui.click('确认并继续');mocks.request.mockResolvedValue(listing);await ui.click('送交审核');
+   await settle(()=>expect(ui.host.querySelector('[role="alert"]')?.textContent).toContain('此交换日记样式包含嵌套规则，无法导入：.sully-journal-root'));
+   expect(submitted()).toEqual([]);
+   await act(async()=>{Array.from(ui.host.querySelectorAll('label')).find(item=>item.textContent?.includes('包含交换日记'))!.querySelector<HTMLElement>('[role=checkbox]')!.click();});
+   await ui.click('送交审核');await settle(()=>expect(ui.host.textContent).toContain('作品已提交'));
+   expect(submitted()).toHaveLength(1);
+  }finally{await ui.close();}
+ });
+
+ it('含 @import 时照常投稿，附上提示',async()=>{
+  const ui=await mount(async()=>({...pack(),parts:{css:'@import "https://fonts.example/a.css"; .sully-chat-header{color:red}'}}));
+  try{
+   await ui.click('确认并继续');mocks.request.mockResolvedValue(listing);await ui.click('送交审核');
+   await settle(()=>expect(ui.host.querySelector('[role="status"]')?.textContent).toMatch(/作品已提交.*来源：fonts\.example。$/));
+   expect(submitted()).toHaveLength(1);expect(importEvents()).toEqual([]);
+  }finally{await ui.close();}
+ });
+
+ it('一键更新在上传前同样停下',async()=>{
+  const value={...pack(),parts:{psyche:{styleId:'custom',customCss:'.sully-psyche-card'+NESTED}}};
+  const item={id:'work',kind:'chat-decoration',status:'approved',metadata:{name:'奶油气泡'},latestRevision:'r1',pendingRevision:null};
+  mocks.assets.set('beauty_binding_test-author_work',JSON.stringify({sourceId:'stable',kind:'chat-decoration',fingerprint:'旧内容',revision:'r1'}));
+  mocks.request.mockResolvedValue({...listing,submissions:[item],total:1});const ui=await mount(async()=>value,'stable');
+  try{
+   await ui.click('我的提交');await ui.click('一键更新');await settle(()=>expect(document.querySelector('dialog')).not.toBeNull());
+   await act(async()=>{Array.from(document.querySelectorAll('dialog button')).find(b=>b.textContent==='提交审核')!.dispatchEvent(new MouseEvent('click',{bubbles:true}));});
+   await settle(()=>expect(document.querySelector('dialog [role=alert]')?.textContent).toContain('此心象样式包含嵌套规则，无法导入：.sully-psyche-card'));
+   expect(submitted()).toEqual([]);
+  }finally{await ui.close();}
+ });
 });

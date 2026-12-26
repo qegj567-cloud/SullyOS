@@ -109,9 +109,9 @@ describe('导入时拒绝范围外的规则', () => {
             }
             problem('/* 说明\n第二行 */ .sully-bubble-ai{\n// a\ncolor:red}\nsecretword', 'bubbles');
             expect(warn.mock.calls.map(([text]) => text)).toEqual([
-                '[美化导入] 气泡样式解析失败：第 1 行，Unclosed block', '[美化导入] 气泡样式解析失败：第 1 行，Unexpected }',
-                '[美化导入] 气泡样式解析失败：第 3 行，Unknown word', '[美化导入] 气泡样式解析失败：第 3 行，Unknown word',
-                '[美化导入] 气泡样式解析失败：第 5 行，Unknown word',
+                '[美化样式] 气泡样式解析失败：第 1 行，Unclosed block', '[美化样式] 气泡样式解析失败：第 1 行，Unexpected }',
+                '[美化样式] 气泡样式解析失败：第 3 行，Unknown word', '[美化样式] 气泡样式解析失败：第 3 行，Unknown word',
+                '[美化样式] 气泡样式解析失败：第 5 行，Unknown word',
             ]);
         } finally { warn.mockRestore(); }
     });
