@@ -11,7 +11,7 @@ import { migrateDataUrlToRef } from '../utils/blobRef';
 import { useChatViewportAnchor } from '../utils/useChatViewportAnchor';
 import { matchesSearch } from '../utils/textSearch';
 import { HelpAttachmentView, HelpStickerPicker } from './SullyHelpAttachments';
-import { useGeneration } from '../hooks/useGeneration';
+import { useGeneration, useGenerationsSettled } from '../hooks/useGeneration';
 import GenerationStatus from './os/GenerationStatus';
 import SearchField from './os/SearchField';
 import './SullyHelpDesk.css';
@@ -60,12 +60,14 @@ export function SullyHelpDesk({ knowledge }: { knowledge: ReturnType<typeof buil
         ?? os.characters.find(c => c.id === os.activeCharacterId) ?? os.characters[0];
     const thread = useMemo(() => rows.filter(row => recordConsultation(row) === session.id && sameHelpThread(row, scope, charId)), [rows, session.id, scope, charId]);
     const last = thread[thread.length - 1];
-    // 每段咨询各跑各的：回复期间可以翻目录、看别的咨询或离开，答复写回原来那段
+    // 每段咨询各跑各的：回复期间可以翻目录、看别的咨询或离开，答复写回原来那段。rows 是全部咨询的记录，哪一段答完都重读
+    useGenerationsSettled('sully-help:', async () => {
+        const saved = await loadHelpHistory();
+        // 正在发送的那句写完时会带回最新的全部记录
+        if (alive.current && !working.current) setRows(saved);
+    });
     const generation = useGeneration(['sully-help', session.id, scope.category, scope.topic, charId].join(':'), {
-        onSettled: outcome => {
-            loadHelpHistory().then(saved => { if (alive.current) setRows(saved); }).catch(cause => console.warn('[使用帮助] 咨询记录重读失败', cause));
-            if (outcome === 'done') activate({ ...session, lastActive: Date.now() });
-        },
+        onSettled: outcome => { if (outcome === 'done') activate({ ...session, lastActive: Date.now() }); },
     });
     const generating = generation.running;
     const pendingImages = useMemo(() => {

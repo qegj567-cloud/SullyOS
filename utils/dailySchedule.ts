@@ -81,6 +81,19 @@ export function getDailyScheduleForChar(
 export const scheduleRevision = (schedule: DailySchedule | null): string => schedule?.generatedAt
     ? `${schedule.generatedAt}:${fnv1a32Hex(JSON.stringify(stripContractSlots(schedule).slots.map(({ theater: _theater, ...slot }) => slot)))}` : '';
 
+/**
+ * 用户在日程面板上的修改：在库里最新的那份上改，不把界面手里的整份写回。等确认、选图期间小剧场可能刚写好，角色也可能改过日程。
+ * change 拿到的和返回的都带固定约定，与界面看到的一致；返回 null 表示要改的已经不在，不写入。
+ */
+export async function updateShownSchedule(shown: DailySchedule, change: (latest: DailySchedule) => DailySchedule | null): Promise<DailySchedule | null> {
+    const fixed = shown.slots.filter(slot => slot.contractSourceId).map(({ contractReplacedSlots: _, ...slot }) => slot);
+    const saved = await DB.updateDailySchedule(shown.charId, shown.date, current => {
+        const changed = change(overlayContractSlots(current, fixed));
+        return changed && stripContractSlots(changed);
+    });
+    return saved && overlayContractSlots(saved, fixed);
+}
+
 export function editDailyScheduleSlot(schedule: DailySchedule, index: number, edits: ScheduleSlot): DailySchedule {
     const previous = schedule.slots[index];
     if (!previous || previous.contractSourceId) return schedule;

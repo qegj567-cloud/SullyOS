@@ -38,7 +38,7 @@ import { imageFailure } from '../hooks/useImagePicker';
 import { extractContent, safeFetchJson } from '../utils/safeApi';
 import { throwIfAborted } from '../utils/abortSignal';
 import { describeGenerationError, getGenerationState, runGeneration, type GenerationTurn } from '../utils/generationRuns';
-import { useGeneration, type GenerationView } from '../hooks/useGeneration';
+import { useGeneration, useGenerationsSettled, type GenerationView } from '../hooks/useGeneration';
 import { translateVoiceText } from '../utils/voiceTranslation';
 import { voiceTranslationKey } from '../components/chat/VoiceTranslationStatus';
 import { isOutputLimitReason, outputLimitShortMessage, readFinishReason } from '../utils/outputLimit';
@@ -47,13 +47,13 @@ import TokenImg from '../components/os/TokenImg';
 import { subscribeCloudGenJobs, updateCloudGenJob } from '../utils/cloudGen/registry';
 import { getScheduleCloudJob, isScheduleFeatureOn, isScheduleGeneratingFor, requestDailySchedule, scheduleStopper, scheduleSubject, SCHEDULE_LANDED_EVENT, subscribeScheduleGenerating, type ScheduleLandedEventDetail } from '../utils/scheduleGenerator';
 import { CONTRACT_APPOINTMENTS_CHANGED } from '../utils/contractAppointments';
-import { editDailyScheduleSlot, getDailyScheduleForChar } from '../utils/dailySchedule';
+import { editDailyScheduleSlot, getDailyScheduleForChar, updateShownSchedule } from '../utils/dailySchedule';
 import { isScheduleManual } from '../utils/scheduleFeature';
 import { getScheduleDateKey } from '../utils/scheduleTime';
 import { useLlmRetryNotice } from '../hooks/useLlmRetryNotice';
 import { useLocalDateKey } from '../hooks/useLocalDateKey';
 import { resolveCharTimeZone } from '../utils/timezone';
-import { generateSlotTheater, isSameSlot, theaterGenerationKey, withLatestTheater } from '../utils/theaterGenerator';
+import { generateSlotTheater, isSameSlot, THEATER_KEY_PREFIX, theaterGenerationKey, withLatestTheater } from '../utils/theaterGenerator';
 import TheaterPlayer from '../components/schedule/TheaterPlayer';
 import { buildSARMemoryBoundaryInstruction, formatMessageWithTime, normalizeMessageContent } from '../utils/messageFormat';
 import { getRoomLabel, ROOM_COLORS, ROOM_TEXT_COLORS, type MemoryRoom } from '../utils/memoryPalace/types';
@@ -348,9 +348,9 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
         } catch (error) { console.warn('[Schedule] 刷新日程失败', error); }
     };
     const [theaterSlot, setTheaterSlot] = useState<ScheduleSlot | null>(null);
-    const theaterRun = useGeneration(theaterSlot && scheduleData ? theaterGenerationKey(scheduleData, theaterSlot) : 'schedule-theater:none', {
-        onSettled: () => { void refreshSchedule(); },
-    });
+    // 播放器关掉后生成照常进行，所以按整类重读日程，不跟着打开的时段
+    useGenerationsSettled(THEATER_KEY_PREFIX, refreshSchedule);
+    const theaterRun = useGeneration(theaterSlot && scheduleData ? theaterGenerationKey(scheduleData, theaterSlot) : `${THEATER_KEY_PREFIX}none`);
     // 按角色判断（含云端在飞的那份）：聊天组件切角色时是复用的，共用一个标记会让下一个角色被跳过。
     const scheduleRun = useGeneration(scheduleGenerationKey(char), { onSettled: () => { void refreshSchedule(); } });
     const isScheduleGenerating = useSyncExternalStore(subscribeScheduleGenerating, () => isScheduleGeneratingFor(char), () => false);
@@ -2386,29 +2386,32 @@ const Chat: React.FC<{homePhone?:HomePhoneChatProps}> = ({homePhone}) => {
 
     // 日程表随 fire_pack 一起上云（角色到点按它说自己在干嘛），改完要让云端那份跟上：
     // 用户把「健身」改成「在家养病」，角色晚上还说「刚从健身房回来」就穿帮了。
-    const handleScheduleEdit = async (index: number, slot: ScheduleSlot) => {
-        if (!scheduleData) return;
-        const updated = editDailyScheduleSlot(scheduleData, index, slot);
-        if (updated === scheduleData) return;
-        setScheduleData(updated);
-        await DB.saveDailySchedule(updated);
+    const changeScheduleSlot = async (index: number, change: (latest: DailySchedule, index: number) => DailySchedule) => {
+        const target = scheduleData?.slots[index];
+        if (!scheduleData || !target || target.contractSourceId) return;
+        let updated: DailySchedule | null;
+        try {
+            updated = await updateShownSchedule(scheduleData, latest => {
+                const at = latest.slots.findIndex(slot => isSameSlot(slot, target));
+                return at < 0 ? null : change(latest, at);
+            });
+        } catch (error) {
+            console.error('[Schedule] 日程修改保存失败', error);
+            addToast('日程保存失败，请重试。', 'error');
+            return;
+        }
+        if (!updated) { addToast('该时段已变更，本次修改未保存。请重新操作。', 'info'); void refreshSchedule(); return; }
+        setScheduleData(prev => prev?.id === updated.id ? updated : prev);
         markAmsgStateDirty({ char, userProfile, groups, realtimeConfig });
     };
+    const handleScheduleEdit = (index: number, slot: ScheduleSlot) => changeScheduleSlot(index, (latest, at) => editDailyScheduleSlot(latest, at, slot));
+    const handleScheduleDelete = (index: number) => changeScheduleSlot(index, (latest, at) => ({ ...latest, slots: latest.slots.filter((_, i) => i !== at) }));
 
-    const handleScheduleDelete = async (index: number) => {
-        if (!scheduleData || scheduleData.slots[index]?.contractSourceId) return;
-        const newSlots = scheduleData.slots.filter((_, i) => i !== index);
-        const updated = { ...scheduleData, slots: newSlots };
-        setScheduleData(updated);
-        await DB.saveDailySchedule(updated);
-        markAmsgStateDirty({ char, userProfile, groups, realtimeConfig });
-    };
-
-    const handleScheduleCoverChange = async (dataUrl: string) => {
+    const handleScheduleCoverChange = async (coverImage: string) => {
         if (!scheduleData) return;
-        const updated = { ...scheduleData, coverImage: dataUrl };
-        setScheduleData(updated);
-        await DB.saveDailySchedule(updated);
+        const updated = await updateShownSchedule(scheduleData, latest => ({ ...latest, coverImage }));
+        if (!updated) throw new Error('当天的日程已不存在，看板图未保存');
+        setScheduleData(prev => prev?.id === updated.id ? updated : prev);
     };
 
     // 小剧场：点某个时段的播放按钮。有缓存直接放；没有则先生成再放（forceRegenerate=重演）。

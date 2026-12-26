@@ -22,7 +22,7 @@ import { displayGameLocation } from '../components/game/gameLocation';
 import { MIN_FIXED_OUTPUT_TOKENS } from '../utils/outputLimit';
 import { requestCompletion } from '../utils/chatCompletion';
 import { dismissGeneration, getGenerationState, runGeneration, stopGeneration, type GenerationTurn } from '../utils/generationRuns';
-import { useGeneration } from '../hooks/useGeneration';
+import { useGeneration, useGenerationsSettled } from '../hooks/useGeneration';
 import GenerationStatus from '../components/os/GenerationStatus';
 
 // --- Themes Configuration (Enhanced) ---
@@ -286,18 +286,17 @@ const GameApp: React.FC = () => {
         return saved;
     };
 
-    // 结果由生成任务写库；结束时重新读库刷新，发起它的可能是离开前的那份页面
+    // 结果由生成任务写库；任何一局的一轮结束都重新读库，人在大厅时存档列表也要跟上，否则点进去是旧进度
     const refreshGames = async () => {
         const list = await loadGames();
         setActiveGame(prev => prev && (list.find(g => g.id === prev.id) ?? prev));
     };
-    const onSettled = () => { void refreshGames(); };
+    useGenerationsSettled('game:', refreshGames);
     const activeGameId = activeGame?.id ?? '';
-    const turnGen = useGeneration(turnKey(activeGameId), { onSettled });
+    const turnGen = useGeneration(turnKey(activeGameId));
     const isTyping = turnGen.running;
-    useGeneration(summaryKey(activeGameId), { onSettled });
     const archiveGen = useGeneration(archiveKey(activeGameId));
-    const createGen = useGeneration('game:create', { onSettled });
+    const createGen = useGeneration('game:create');
     const worldGen = useGeneration('game:world', { onSettled: outcome => { if (outcome === 'done') takeGeneratedWorld(); } });
 
     const takeGeneratedWorld = () => {
@@ -331,8 +330,7 @@ const GameApp: React.FC = () => {
         if (activeGame) setSanityLocked(!!activeGame.sanityLocked);
     }, [activeGame?.id]);
 
-    // 每次回到大厅都重读存档列表：列表若停在打开 App 那一刻，再点进去会拿旧进度继续玩，下一轮整份写库就把中间的进度盖掉
-    // 人在大厅时后台回合或自动总结写完库，那两处也会重读
+    // 每次回到大厅都重读存档列表：列表若停在打开 App 那一刻，再点进去会拿旧进度继续玩
     useEffect(() => {
         if (view === 'lobby') loadGames();
     }, [view]);
@@ -1035,9 +1033,14 @@ ${logText}
             variant: 'danger',
         })) return;
         
+        // 确认期间新的一轮可能已经写完，把这条旧旁白换掉了：以库里最新的剧情为准，找不到就不动
         const keepUntil = activeGame.logs[index]?.id;
+        const rolledBack = await patchGame(activeGame.id, current => {
+            const at = current.logs.findIndex(l => l.id === keepUntil);
+            return at < 0 ? null : { ...current, logs: current.logs.slice(0, at + 1) };
+        });
+        if (!rolledBack) { addToast('该记录已被替换，剧情未回退。请重新选择。', 'info'); return; }
         forgetRuns(activeGame.id);
-        await patchGame(activeGame.id, current => ({ ...current, logs: current.logs.slice(0, current.logs.findIndex(l => l.id === keepUntil) + 1) }));
         addToast('时间回溯成功', 'success');
         trackEvent('回退剧情到某条记录');
     };

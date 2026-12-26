@@ -180,3 +180,30 @@ it('归档写到一半失败后重试，不重新总结，已写过的角色不�
     const memories = os.updateCharacter.mock.calls.filter(call => call[0] === 'c1').reduce((all, call) => call[1]({ memories: all }).memories, [] as any[]);
     expect(memories).toHaveLength(1);
 });
+
+const openSaved = () => click([...host.querySelectorAll('.cursor-pointer')].find(item => item.textContent?.includes('旧城')));
+
+it('推演时返回大厅，完成后点开存档看得到新旁白，重新推演只换掉这一轮', async () => {
+    await DB.saveGame(game()); await mount(); await act1();
+    await click(host.querySelector('button.-mr-2')); await click(button('暂时离开'));
+    await reply({ gm_narrative: '新旁白', goldChange: 3 });
+    await openSaved();
+    expect(host.textContent).toContain('新旁白');
+    await reroll();
+    expect(answers).toHaveLength(2);
+    await reply({ gm_narrative: '再来旁白' });
+    expect(await contents()).toEqual(['序章', '推门', '旧旁白', '原来的建议', '再来旁白']);
+});
+
+const rollbackButtons = () => [...host.querySelectorAll('button')].filter(item => /回退|Rollback/.test(item.textContent || ''));
+
+it('确认回退前这条旁白已被新的一轮换掉：剧情不动，并说明原因', async () => {
+    await DB.saveGame(game()); await mount(); await reroll();
+    await click(rollbackButtons().at(-1));
+    await reply({ gm_narrative: '新旁白' });
+    await click(button('确认回退'));
+    expect(await contents()).toEqual(['序章', '推门', '新旁白']);
+    const toasts = os.addToast.mock.calls.map(call => call[0]).join();
+    expect(toasts).toContain('该记录已被替换');
+    expect(toasts).not.toContain('时间回溯成功');
+});

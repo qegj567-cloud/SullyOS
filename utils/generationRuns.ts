@@ -84,7 +84,8 @@ const retries = new Set<string>();
 /** 自动重试过的那些轮，也只给统计用。 */
 const autoRetried = new Set<string>();
 const stateListeners = new Set<() => void>();
-const settledListeners = new Map<string, Set<(outcome: GenerationOutcome) => void>>();
+type SettledListener = (key: string, outcome: GenerationOutcome) => void;
+const settledListeners = new Set<SettledListener>();
 
 function setState(key: string, state: GenerationState): void {
     if (state === IDLE) states.delete(key);
@@ -98,7 +99,7 @@ function settle(key: string, state: GenerationState, outcome: GenerationOutcome,
     const retrying = retries.delete(key), retried = autoRetried.delete(key);
     if (!continuesInCloud) trackGenerationOutcome(key, outcome, retrying, retried, error);
     setState(key, state);
-    settledListeners.get(key)?.forEach(listener => listener(outcome));
+    settledListeners.forEach(listener => listener(key, outcome));
 }
 
 export const getGenerationState = (key: string): GenerationState => states.get(key) ?? IDLE;
@@ -108,11 +109,10 @@ export function subscribeGenerations(listener: () => void): () => void {
     return () => { stateListeners.delete(listener); };
 }
 
-/** 这个 key 的任何一轮结束时调用，不管是哪个页面发起的。 */
-export function onGenerationSettled(key: string, listener: (outcome: GenerationOutcome) => void): () => void {
-    const listeners = settledListeners.get(key) ?? new Set();
-    settledListeners.set(key, listeners.add(listener));
-    return () => { listeners.delete(listener); };
+/** 任何一轮结束时调用，不管是哪个页面发起的。按 key 筛选见 hooks/useGeneration.ts。 */
+export function onGenerationSettled(listener: SettledListener): () => void {
+    settledListeners.add(listener);
+    return () => { settledListeners.delete(listener); };
 }
 
 /**

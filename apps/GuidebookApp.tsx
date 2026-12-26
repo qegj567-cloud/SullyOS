@@ -7,7 +7,7 @@ import { useOS } from '../context/OSContext';
 import { CharacterProfile, GuidebookSession, GuidebookRound, GuidebookOption } from '../types';
 import { extractContent, extractJson } from '../utils/safeApi';
 import { requestCompletion } from '../utils/chatCompletion';
-import { generationText, useGeneration } from '../hooks/useGeneration';
+import { generationText, useGeneration, useGenerationsSettled } from '../hooks/useGeneration';
 import GenerationStatus from '../components/os/GenerationStatus';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
 import {
@@ -586,6 +586,7 @@ const SessionCard: React.FC<{
 // ===== MAIN APP =====
 // 留在模块里，离开后请求照常跑，回来仍能重试、接着写
 const OPENING_KEY = 'guidebook:opening';
+const playKey = (sessionId: string) => `guidebook:play:${sessionId}`;
 let openingRequest: { charId: string; initialAffinity: number; maxRounds: number; scenarioHint: string } | null = null;
 /** 按存档：还没提交的本回合输入。AI 起草的选项、上一回合附带的下回合选项也放这里 */
 interface RoundInput { texts: string[]; scores: number[]; scenario: string; hint: string }
@@ -695,18 +696,18 @@ const GuidebookApp: React.FC = () => {
         if (session?.status === 'playing') roundInputs.set(session.id, { texts: optionTexts, scores: optionScores, scenario: roundScenario, hint: nextDirectionHint });
     };
 
-    // 生成结果由任务写库。结束时重新读库刷新，发起它的可能是离开前的那份页面
-    const openingGen = useGeneration(OPENING_KEY, { onSettled: outcome => { if (outcome === 'done') void loadSessions(); } });
-    const playGen = useGeneration(`guidebook:play:${session?.id ?? ''}`, {
-        onSettled: async outcome => {
-            if (outcome !== 'done' || !session) return;
-            const latest = (await loadSessions()).find(s => s.id === session.id);
-            if (!latest) return;
-            setSession(prev => prev?.id === latest.id ? latest : prev);
-            loadInput(latest.id);
-            if (latest.status === 'ended') setShowEndCard(true);
-            else if (latest.rounds.length > session.rounds.length && latest.currentRound >= latest.maxRounds) setShowExceedWarning(true);
-        },
+    const openingGen = useGeneration(OPENING_KEY);
+    const playGen = useGeneration(playKey(session?.id ?? ''));
+    // 生成结果由任务写库。任何一局写完都重读存档列表，人在大厅时也要跟上，否则点进去是旧进度；当前打开的就是这一局才更新局内
+    useGenerationsSettled('guidebook:', async (key, outcome) => {
+        if (outcome !== 'done') return;
+        const list = await loadSessions();
+        const latest = session && key === playKey(session.id) && list.find(s => s.id === session.id);
+        if (!latest) return;
+        setSession(prev => prev?.id === latest.id ? latest : prev);
+        loadInput(latest.id);
+        if (latest.status === 'ended') setShowEndCard(true);
+        else if (latest.rounds.length > session.rounds.length && latest.currentRound >= latest.maxRounds) setShowExceedWarning(true);
     });
     useEffect(() => {
         const timer = setTimeout(() => logsRef.current?.scrollTo?.({ top: logsRef.current.scrollHeight, behavior: 'smooth' }), 100);

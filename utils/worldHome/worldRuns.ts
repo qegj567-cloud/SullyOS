@@ -2,7 +2,8 @@
 import type { WorldEpisodeResult } from './engine';
 
 /** 同一个世界同时只跑一件事，共用一个 key。 */
-export const worldRunKey = (worldId: string): string => `world:${worldId}`;
+export const WORLD_KEY_PREFIX = 'world:';
+export const worldRunKey = (worldId: string): string => `${WORLD_KEY_PREFIX}${worldId}`;
 
 export type WorldRetry =
     | { kind: 'observe' }

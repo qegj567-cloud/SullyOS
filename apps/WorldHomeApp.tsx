@@ -28,8 +28,8 @@ import { getWorldProgress, isWorldRunning, injectWorldCard, mergeRelationshipEdi
 import { worldTimeLabel, worldTzLabel, isNightWorld, houseOf, NARRATIVE_STYLES, buildNpcRollPrompt, parseRolledNpcs, realObserveTarget, clampRealClockToNow, migrateWorldDaySegs, SEGMENTS_PER_DAY } from '../utils/worldHome/prompts';
 import { COMMON_TIMEZONES } from '../utils/timezone';
 import { chapterDays, dueChapterClock, SIM_CHAPTER_DAYS, SIM_CHAPTER_CLOCKS } from '../utils/worldHome/chapters';
-import { getWorldRetry, setWorldRetry, throwWorldIssue, worldRunKey } from '../utils/worldHome/worldRuns';
-import { generationText, useGeneration } from '../hooks/useGeneration';
+import { getWorldRetry, setWorldRetry, throwWorldIssue, WORLD_KEY_PREFIX, worldRunKey } from '../utils/worldHome/worldRuns';
+import { generationText, useGeneration, useGenerationsSettled } from '../hooks/useGeneration';
 import GenerationStatus from '../components/os/GenerationStatus';
 import { dmThreadsOf, groupThreadOf } from '../utils/worldHome/threads';
 import { safeFetchJson, extractContent } from '../utils/safeApi';
@@ -1268,7 +1268,7 @@ const WorldView: React.FC<{
     useEffect(() => { loadEpisodes(); }, [loadEpisodes]);
 
     // 用户点的观测、重演、补写；离线推进只有 progress，不能停
-    const generation = useGeneration(worldRunKey(world.id), { onSettled: () => { loadEpisodes(); onWorldUpdated(); } });
+    const generation = useGeneration(worldRunKey(world.id), { onSettled: () => { void loadEpisodes(); } });
     const busy = generation.running || !!progress;
 
     useEffect(() => {
@@ -1994,6 +1994,8 @@ const WorldHomeApp: React.FC<{ embedded?: boolean; launchWorldId?: string; onLau
         setWorldsLoaded(true);
     }, []);
     useEffect(() => { reload(); }, [reload]);
+    // 演绎途中可以退回世界列表，所以世界资料由这里按整类重读
+    useGenerationsSettled(WORLD_KEY_PREFIX, reload);
     useEffect(() => {
         if (!worldsLoaded || !launchWorldId || appliedLaunch.current) return;
         appliedLaunch.current = true;

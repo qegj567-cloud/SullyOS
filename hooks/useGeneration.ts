@@ -29,7 +29,8 @@ export const generationText = ({ label, notice }: Pick<GenerationView, 'label' |
 
 /**
  * 订阅一个 key 的生成状态。
- * onSettled：这个 key 的一轮结束（成功、失败、停止）时调用，发起它的可能是已经卸载的那份页面，所以在这里重新读库刷新界面。
+ * onSettled：这个 key 的一轮结束（成功、失败、停止）时调用。只放和这一项有关的界面动作（弹出结果、带回输入）：
+ * 离开这一项后就收不到了。列表、存档的重新读库用 useGenerationsSettled。
  */
 export function useGeneration(key: string, { onSettled }: { onSettled?: (outcome: GenerationOutcome) => void } = {}): Generation {
     const read = () => getGenerationState(key);
@@ -37,7 +38,7 @@ export function useGeneration(key: string, { onSettled }: { onSettled?: (outcome
     const state = useSyncExternalStore(subscribeGenerations, read, read);
     const settledRef = useRef(onSettled);
     settledRef.current = onSettled;
-    useEffect(() => onGenerationSettled(key, outcome => settledRef.current?.(outcome)), [key]);
+    useEffect(() => onGenerationSettled((settled, outcome) => { if (settled === key) settledRef.current?.(outcome); }), [key]);
 
     const run = useCallback<Generation['run']>((label, task) => runGeneration(key, label, task), [key]);
     const stop = useCallback(() => { stopGeneration(key); }, [key]);
@@ -50,4 +51,19 @@ export function useGeneration(key: string, { onSettled }: { onSettled?: (outcome
         canStop: state.status === 'running' && state.canStop,
         run, stop, dismiss,
     }), [state, run, stop, dismiss]);
+}
+
+/**
+ * key 以 prefix 开头的任何一轮结束时调用，用来重新读库；读库出错在这里记日志。
+ * 由持有列表或存档的那一层订阅：生成途中可以退回列表、关掉弹窗、翻到别的条目，那时已经没有人订阅单个 key，
+ * 列表不更新的话，再点开拿到的就是旧内容，会重复请求或把新结果盖掉。
+ */
+export function useGenerationsSettled(prefix: string, onSettled: (key: string, outcome: GenerationOutcome) => void | Promise<void>): void {
+    const settledRef = useRef(onSettled);
+    settledRef.current = onSettled;
+    useEffect(() => onGenerationSettled(async (key, outcome) => {
+        if (!key.startsWith(prefix)) return;
+        try { await settledRef.current(key, outcome); }
+        catch (error) { console.warn(`[生成] 结束后重新读库失败（${key}）`, error); }
+    }), [prefix]);
 }

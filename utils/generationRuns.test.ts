@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import GenerationStatus, { type GenerationStatusProps } from '../components/os/GenerationStatus';
 import { announceLlmRetry } from './llmRetryNotice';
-import { generationText, useGeneration, type Generation } from '../hooks/useGeneration';
+import { generationText, useGeneration, useGenerationsSettled, type Generation } from '../hooks/useGeneration';
 import { describeGenerationError, dismissGeneration, getGenerationState, runGeneration, stopGeneration, type GenerationOutcome, type GenerationTurn } from './generationRuns';
 import { createOutputLimitError } from './outputLimit';
 import { ProviderConsentDeclinedError } from './providerConsent';
@@ -208,6 +208,21 @@ describe('界面', () => {
         act(() => button('停止').click());
         expect(host.textContent).toBe('');
         expect(settled.mock.calls).toEqual([['stopped']]);
+    });
+
+    it('按前缀订阅：同类里任何一项结束都通知，不同类的不通知；读库出错只记日志', async () => {
+        const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const settled = vi.fn(async (_key: string, _outcome: GenerationOutcome) => { throw new Error('读库失败'); });
+        const List = () => { useGenerationsSettled('test:char-1:', settled); return null; };
+        host = document.body.appendChild(document.createElement('div'));
+        root = createRoot(host);
+        act(() => root.render(createElement(List)));
+        await runGeneration('test:char-1:other', '正在生成', async () => 1);
+        await runGeneration('test:char-2:other', '正在生成', async () => 1);
+        await runGeneration(KEY, '正在生成', async () => { throw new Error('模型返回的内容格式有误。'); });
+        dismissGeneration(KEY);
+        expect(settled.mock.calls).toEqual([['test:char-1:other', 'done'], [KEY, 'failed']]);
+        expect(warned).toHaveBeenCalledWith(expect.stringContaining(KEY), expect.objectContaining({ message: '读库失败' }));
     });
 
     it.each(['block', 'inline'] as const)('等自动重试时进度仍在前面且不截断，等完只剩进度（%s）', async layout => {

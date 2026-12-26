@@ -166,7 +166,8 @@
 3. **生成有失败态。** 依赖模型生成的区块要区分「还没生成」「生成中」「失败了」三种状态，失败时给重试入口。不能所有非成功情况都显示「生成中…」。用户点了生成要等模型的地方，统一用 [`hooks/useGeneration.ts`](../hooks/useGeneration.ts) 管状态、[`components/os/GenerationStatus.tsx`](../components/os/GenerationStatus.tsx) 显示：
 
    ```tsx
-   const generation = useGeneration(`checkphone:${char.id}:order`, { onSettled: () => void reload() });
+   useGenerationsSettled('checkphone:', reload); // 写在持有列表的那一层，任何一项写完都重新读库
+   const generation = useGeneration(`checkphone:${char.id}:order`);
    const generate = () => generation.run('正在生成购物订单', async gen => {
        const data = await safeFetchJson(url, { method: 'POST', headers, body, signal: gen.signal }, 0, 0, meta);
        const orders = parseOrders(extractContent(data));
@@ -178,7 +179,7 @@
    ```
 
    - **能停。** 停止后请求中断，不算失败、不提示、不写入结果，原有内容保留。写库之前调 `gen.commit()`，已经停止时它会抛出，后面的写入不执行。刚发起 0.5 秒内的停止不算，防双击误触。
-   - **离开页面照常跑。** 状态按 key 存在模块里，离开再回来仍显示生成中、仍能停，失败原因也还在。结果由 `onSettled` 通知当前挂着的页面重新读库，不靠发起时那份页面的闭包。同一个 key 同时只跑一轮，连点不重发。切换用户空间会重新加载页面，状态随之清空。
+   - **离开页面照常跑。** 状态按 key 存在模块里，离开再回来仍显示生成中、仍能停，失败原因也还在。结果由生成任务写库，不靠发起时那份页面的闭包。列表和存档用 `useGenerationsSettled(前缀, 重新读库)` 刷新，由持有它们的那一层订阅整类 key：生成途中可以退回列表、关掉弹窗、翻到别的条目，那时没有人订阅单个 key，列表停在旧内容上，再点开会重复请求或把新结果盖掉。`useGeneration` 的 `onSettled` 只放和当前这一项有关的动作，如弹出结果、把没发出的话放回输入框；离开后也必须做的（删草稿、清进度）写在生成任务里。等确认、选图期间后台可能刚写完，确认后的修改按库里最新的内容改，不把界面手里的整份写回。同一个 key 同时只跑一轮，连点不重发。切换用户空间会重新加载页面，状态随之清空。
    - **多步任务写出进度。** 每一步调一次 `gen.progress('正在总结第 2 / 7 天')`，离开再回来看到的也是当前这一步。读屏会念出每次更新，所以按步更新一句短话，不按字数或百分比刷新。
    - **失败写在原处，只写一处。** 写明原因和下一步，配重试；不再弹提示条，也不 `console.error`。原始错误照样进日志，见 [`dev-debug.md`](./dev-debug.md#原处已提示)。原因由 `describeGenerationError` 统一给出：任务里抛的中文说明原样显示（第一句是标题），英文原始报错不显示。
    - **重试用原来的输入。** 失败后用户的输入仍在，重试不重复写入用户消息。

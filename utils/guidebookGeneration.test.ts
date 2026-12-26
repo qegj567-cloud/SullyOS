@@ -132,3 +132,28 @@ it('回合可以停止：请求中断、不写入，选项还在', async () => {
     expect(host.textContent).toContain('选项2');
     expect(host.querySelector('[role=alert]')).toBeNull();
 });
+
+it('回合在大厅期间完成，点开存档是最新进度，能接着提交', async () => {
+    await DB.saveGuidebookSession(session('甲'));
+    await mount(); await openArchive();
+    await click(button('AI 一键填入')); await reply({ options });
+    await click(button('提交本回合'));
+    await back();
+    await reply(next);
+    await openArchive();
+    expect(host.textContent).toContain('1/5');
+    await click(button('提交本回合')); await reply(next);
+    expect((await load('甲'))!.rounds).toHaveLength(2);
+    expect(host.querySelector('[role=alert]')).toBeNull();
+});
+
+it('结算在大厅期间完成，点开存档是结算后的样子', async () => {
+    await DB.saveGuidebookSession(session('甲', { rounds: [round('r1')], currentRound: 1 }));
+    await mount(); await openArchive();
+    await click(button('生成结算卡片'));
+    await back(); await click(button('返回大厅') || button('退出') || button('离开'));
+    await reply({ verdict: '很开心', title: '结局', highlights: [], charNewInsight: '新认识' });
+    await openArchive();
+    expect(button('生成结算卡片')).toBeUndefined();
+    expect(button('提交本回合')).toBeUndefined();
+});

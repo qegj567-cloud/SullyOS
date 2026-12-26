@@ -151,3 +151,43 @@ it('停止润色后剧本不变，迟到的结果也不写入', async () => {
     await settle();
     expect((await DB.getVRScripts())[0].body).toBe('原正文');
 });
+
+it('润色时回到戏单，完成后点开是新稿，编排也用新稿', async () => {
+    let finish!: (value: any) => void;
+    vi.mocked(theater.polishScript).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    await click('润色剧本');
+    await click('润色', true);
+    await click('润色', true);
+    await click('先去别处');
+    await click('剧本投稿');
+    await act(async () => finish({ title: '', logline: '', roles: [], body: '新正文' }));
+    await settle();
+    await click('《雨夜》');
+    expect(host.querySelector('pre')?.textContent).toBe('新正文');
+    await click('编排这出戏');
+    await pick(0, 'a'); await pick(1, 'b');
+    vi.mocked(theater.collectActorNotes).mockReset().mockResolvedValueOnce(undefined as any);
+    await click('开始编排');
+    expect(vi.mocked(theater.collectActorNotes).mock.calls[0][0].body).toBe('新正文');
+    await click('重新选角');
+});
+
+it('导演整合时回到戏单：收进历史舞台剧并提示一句，不跳到回放', async () => {
+    const note = (actorId: string, roleName: string) => ({ actorId, actorName: actorId, roleName, note: `意见${actorId}`, cooperative: true });
+    vi.mocked(theater.collectActorNotes).mockReset().mockImplementationOnce(async (_s, _c, _m, _x, _a, options) => {
+        await options!.onNote!(note('a', '店主')); await options!.onNote!(note('b', '客人'));
+    });
+    await pick(0, 'a'); await pick(1, 'b');
+    await click('开始编排');
+    let finish!: (value: any) => void;
+    vi.mocked(theater.runDirector).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const plays = (await DB.getVRStagedPlays()).length;
+    await click('召唤导演');
+    await click('剧本投稿');
+    await act(async () => finish({ stage: [{ kind: 'line', actorName: 'a', text: '谢幕' }], reviews: [], rating: 'A' }));
+    await settle();
+    expect(host.textContent).not.toContain('谢幕');
+    expect(addToast.mock.calls.filter(call => call[0].includes('已收进历史舞台剧'))).toHaveLength(1);
+    await click('历史舞台剧');
+    expect(host.textContent).toContain(`${plays + 1} 场演出`);
+});
