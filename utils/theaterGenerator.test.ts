@@ -1,6 +1,7 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import type { CharacterProfile, DailySchedule, UserProfile } from '../types';
 import { DB } from './db';
+import { editDailyScheduleSlot, updateShownSchedule } from './dailySchedule';
 import { generateSlotTheater, parseTheaterLines, withLatestTheater } from './theaterGenerator';
 
 vi.mock('./memoryPalace/pipeline', () => ({ injectMemoryPalace: vi.fn() }));
@@ -125,5 +126,17 @@ describe('generateSlotTheater 写回', () => {
             ...current, slots: current.slots.map((s, i) => i === 2 ? { ...s, theater: { lines: [{ text: '先落地的一段' }], generatedAt: 1 } } : s),
         })));
         expect((await stored())?.slots.map(s => !!s.theater)).toEqual([true, false, true]);
+    });
+
+    it('界面手里还是生成前那份时改别的时段、换看板图，刚生成的演出不丢；要改的时段已不在就不写入', async () => {
+        await play(1, async () => {});
+        const stale = base();
+        const edited = await updateShownSchedule(stale, latest => editDailyScheduleSlot(latest, 0, { startTime: '08:00', activity: '赖床' }));
+        expect(edited?.slots.map(s => [s.activity, !!s.theater])).toEqual([['赖床', false], ['看书', true], ['午饭', false]]);
+        await updateShownSchedule(stale, latest => ({ ...latest, coverImage: 'blobref:b_cover' }));
+        expect(await stored()).toMatchObject({ coverImage: 'blobref:b_cover', slots: [{ activity: '赖床' }, { theater: { lines: [{ text: '翻过一页。' }] } }, {}] });
+        const before = await stored();
+        expect(await updateShownSchedule(stale, () => null)).toBeNull();
+        expect(await stored()).toEqual(before);
     });
 });

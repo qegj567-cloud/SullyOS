@@ -142,8 +142,10 @@ describe('其余打脏入口接线', () => {
   it('Chat：日程编辑 / 删除 / 跨天重新生成 + 生活记录否决都打脏', () => {
     const src = read('../apps/Chat.tsx');
     for (const [start, end, expected] of [
-      ['const handleScheduleEdit', 'const handleScheduleDelete', 'markAmsgStateDirty('],
-      ['const handleScheduleDelete', 'const handleScheduleCoverChange', 'markAmsgStateDirty('],
+      // 编辑和删除都走它
+      ['const changeScheduleSlot', 'const handleScheduleEdit', 'markAmsgStateDirty('],
+      ['const handleScheduleEdit', 'const handleScheduleDelete', 'changeScheduleSlot('],
+      ['const handleScheduleDelete', 'const handleScheduleCoverChange', 'changeScheduleSlot('],
       ['const generateDailySchedule', 'const handleScheduleStyleChange', 'markAmsgStateDirty('],
       // 生活记录注入所有开了开关的角色 → ForAll
       ['const handleResolveLifeRecord', 'const handleManualTrigger', 'markAmsgStateDirtyForAll('],
