@@ -7,6 +7,7 @@ import { DEFAULT_WALLPAPER, OSProvider, useOS } from '../context/OSContext';
 import Appearance from '../apps/Appearance';
 import { openBackupZip } from './backupZipReader';
 import { DB } from './db';
+import { withSharedAssetLock } from './sharedAssetLock';
 
 const desktop = 'blobref:b_desktop';
 const lock = 'blobref:b_lock';
@@ -51,9 +52,11 @@ beforeEach(async () => {
     await DB.saveAsset('icon_chat', icon);
 });
 
-afterEach(() => {
+afterEach(async () => {
     unmount?.();
     unmount = undefined;
+    // 换掉的旧图在后台排队删除。各条用例用同样的图片编号，不等它删完，会删到下一条刚存好的图
+    await withSharedAssetLock('exclusive', async () => {});
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     localStorage.clear();
