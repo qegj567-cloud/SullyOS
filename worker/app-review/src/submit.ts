@@ -198,7 +198,7 @@ export const uploadKey = (id: string, name: string) => `uploads/${id}/${name}`;
 const UPLOAD_PATH = /^\/uploads\/([0-9a-f]{32})\/(package|shot-([1-4]))$/;
 const VIEW_PATH = /^\/uploads\/view\/([0-9a-f]{32})\/(package|shot-[1-4])(?:\.zip)?$/;
 
-/** 收一个文件。这里只看大小和文件头，包合不合规在提交时由 /admin/submissions/package 整个验。 */
+/** 收一个文件。这里只看大小和文件头，包合不合规在提交时由 /admin/submissions/package 整个验，验过就换成规范包。 */
 async function receiveFile(request: Request, id: string, name: string, shot: string | undefined, env: Env): Promise<unknown> {
     const upload = await env.DB.prepare('SELECT kind, screenshots, files, created_at FROM uploads WHERE id = ?').bind(id)
         .first<{ kind: string; screenshots: number; files: string | null; created_at: number }>();
