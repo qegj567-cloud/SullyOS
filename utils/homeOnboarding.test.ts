@@ -21,7 +21,8 @@ let root: ReturnType<typeof createRoot>;
 afterEach(() => {act(() => root.unmount()); dismissGeneration('home-schedule:a'); mocks.generate.mockReset(); mocks.load.mockReset();vi.unstubAllGlobals();});
 const character = {id: 'a', name: 'A', scheduleFeatureEnabled: true, homeDefinition: {kind: 'real', notes: ''},
     home3D: {version: 1, activeRoomId: 'r', rooms: [{id: 'r', name: '客厅', level: 0, items: []}]}, chibiStudio: {home3D: {state: {selected: {}}, hair: {layers: {}, extras: []}}}} as unknown as CharacterProfile;
-const render = async (char = character) => {root = createRoot(host); await act(async () => {root.render(React.createElement(Home3DSetupEntry, {character: char, onChange: vi.fn(), onDefinitionChange: vi.fn(), onBack: vi.fn()}));});};
+const show = (char = character) => act(async () => {root.render(React.createElement(Home3DSetupEntry, {character: char, onChange: vi.fn(), onDefinitionChange: vi.fn(), onBack: vi.fn()}));});
+const render = async (char = character) => {root = createRoot(host); await show(char);};
 describe('first home entry', () => {
     it.each([['鼠尾草绿！','sage'],['淡紫色！','lilac'],['奶油粉！','blush'],['水蓝色！','aqua'],['黑白紫！','cyber']])('creates a complete home from %s on LAN HTTP',async(label,palette)=>{
         const native=globalThis.crypto;
@@ -91,6 +92,40 @@ describe('first home entry', () => {
         mocks.load.mockResolvedValue(schedule);
         await act(async () => {finish(schedule);});
         expect(mocks.generate).toHaveBeenCalledTimes(1);
+        expect(host.querySelector('[data-testid="scene"]')).not.toBeNull();
+    });
+    // 同一个节点还在，才说明场景没有被卸载过；重新挂载会中断进行中的对话
+    it('keeps the home mounted when the postponed schedule finishes', async () => {
+        let finish!: (value: unknown) => void;
+        mocks.load.mockResolvedValue(null); mocks.generate.mockReturnValue(new Promise(resolve => {finish = resolve;}));
+        await render();
+        await act(async () => {host.querySelector<HTMLButtonElement>('.home-definition-submit')!.click();});
+        act(() => [...host.querySelectorAll('button')].find(button => button.textContent?.includes('稍后'))!.click());
+        const scene = host.querySelector('[data-testid="scene"]');
+        expect(scene).not.toBeNull();
+        const schedule = {slots: [{startTime: '08:00', activity: '休息', homePosition: {kind: 'home', roomId: 'r'}}]};
+        mocks.load.mockResolvedValue(schedule);
+        await act(async () => {finish(schedule);});
+        expect(host.querySelector('[data-testid="scene"]')).toBe(scene);
+    });
+    it('keeps the home mounted when a room is added, even if the new day has no schedule yet', async () => {
+        mocks.load.mockResolvedValue({slots: [{startTime: '08:00', activity: '休息', homePosition: {kind: 'home', roomId: 'r'}}]});
+        await render();
+        const scene = host.querySelector('[data-testid="scene"]');
+        expect(scene).not.toBeNull();
+        mocks.load.mockResolvedValue(null);
+        await show({...character, home3D: {...character.home3D!, rooms: [...character.home3D!.rooms, {...character.home3D!.rooms[0], id: 'r2', name: '书房'}]}});
+        expect(host.querySelector('[data-testid="scene"]')).toBe(scene);
+    });
+    it('explains a failed schedule read, keeps the cause in the log and can check again', async () => {
+        const cause = new Error('读库失败'), warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        mocks.load.mockRejectedValueOnce(cause);
+        await render();
+        expect(host.querySelector('[role="alert"]')?.textContent).toContain('日程读取失败');
+        expect(warn).toHaveBeenCalledWith(expect.any(String), cause);
+        warn.mockRestore();
+        mocks.load.mockResolvedValue({slots: [{startTime: '08:00', activity: '休息', homePosition: {kind: 'away'}}]});
+        await act(async () => {[...host.querySelectorAll('button')].find(button => button.textContent === '重新检查')!.click();});
         expect(host.querySelector('[data-testid="scene"]')).not.toBeNull();
     });
     it('stops the round without reporting a failure', async () => {
