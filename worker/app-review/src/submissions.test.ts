@@ -1,7 +1,7 @@
 // 送审记录：先建记录、再发审核消息、最后填回消息 ID；重试认得出上一次；以作者更晚交的为准。
 import { describe, expect, it, vi } from 'vitest';
 import { pruneSubmissions } from './index';
-import { AUTHOR, REVIEWER, JPEG, MIGRATIONS, fixture, hashOf, migrate, pngShot, zipOf } from './testFixture';
+import { ATTACHMENT, AUTHOR, REVIEWER, JPEG, MIGRATIONS, fixture, hashOf, migrate, pngShot, zipOf } from './testFixture';
 
 const OTHER = '111222333444555666';
 type Json = Record<string, any>;
@@ -32,7 +32,6 @@ function records(options?: Parameters<typeof fixture>[0]) {
     const app = async () => ((await f.admin(`/admin/lookup?author=${AUTHOR}`)).value.results as Json[])[0];
     return { ...f, tick, send, sendZip, pass, reject, state, history, decisions, currentApp: app };
 }
-const ATTACHED = { attachmentUrl: 'https://cdn.discordapp.com/attachments/1/2/demo.zip?ex=1&is=2&hm=3' };
 
 describe('先建记录，再发审核消息', () => {
     it('没发到审核频道的不算次数、不给作者看；填回消息 ID 之后才算，按编号和消息都找得到', async () => {
@@ -155,7 +154,7 @@ describe('以作者更晚交的为准', () => {
             const body = withShots ? { screenshotUrls: f.serveShots([pngShot(3)]) } : {};
             const next = await f.sendZip(await zipOf('console.log(2)', { version: '2.0.0', description: '第二版' }), body);
             expect(next.superseded).toEqual([]); // 新版本可能被退回，所以通过时才顶掉
-            expect((await f.pass(next.id, { ...ATTACHED, ...body })).value.superseded).toEqual(withShots ? [desc.messageId, shots.messageId] : [desc.messageId]);
+            expect((await f.pass(next.id)).value.superseded).toEqual(withShots ? [desc.messageId, shots.messageId] : [desc.messageId]);
             expect((await f.pass(desc.id)).value.code).toBe('already_decided');
             const old = await f.pass(shots.id, { screenshotUrls: f.serveShots([pngShot(2)]) });
             expect(old.res.status).toBe(withShots ? 409 : 200);
@@ -167,13 +166,11 @@ describe('以作者更晚交的为准', () => {
         const f = records();
         await f.approveZip(await zipOf(), { screenshotUrls: f.serveShots([pngShot(1)]) });
         const body = { screenshotUrls: f.serveShots([pngShot(3)]) };
-        const zip = await zipOf('console.log(2)', { version: '2.0.0', description: '第二版' });
-        const next = await f.sendZip(zip, body);
+        const next = await f.sendZip(await zipOf('console.log(2)', { version: '2.0.0', description: '第二版' }), body);
         await f.pass((await f.send('description', { description: '更晚写的' })).id);
         const shots = await f.send('screenshots', { screenshotUrls: f.serveShots([JPEG]) });
         await f.pass(shots.id, { screenshotUrls: f.serveShots([JPEG]) });
-        f.serve(zip);
-        expect((await f.pass(next.id, { ...ATTACHED, screenshotUrls: f.serveShots([pngShot(3)]) })).res.status).toBe(200);
+        expect((await f.pass(next.id)).res.status).toBe(200);
         expect(await f.currentApp()).toMatchObject({ version: '2.0.0', description: '更晚写的', screenshots: [await hashOf(JPEG)] });
         expect(f.objects.has(`screenshots/${await hashOf(pngShot(3))}`)).toBe(false); // 没用上的图不留
     });
@@ -183,13 +180,13 @@ describe('处理结果', () => {
     it('通过：生效和结果一起记下，附言给作者看；回音丢了再点一次不重做，照样拿到结果', async () => {
         const f = records();
         const first = await f.sendZip(await zipOf(), { notes: '第一版' });
-        const passed = await f.pass(first.id, { ...ATTACHED, note: '写得很好' });
+        const passed = await f.pass(first.id, { note: '写得很好' });
         expect(passed.value).toMatchObject({ version: '1.0.0', listed: false, unlistedReason: 'off', repeat: false });
         const rows = await f.history();
         expect(rows).toMatchObject([{ id: first.id, status: 'approved', note: '写得很好', text: '第一版', versionStatus: 'reviewed' }]);
         const approvedAt = (await f.currentApp()).approvedAt;
         f.fetch.mockClear();
-        const { clearedPostUrl: _cleared, ...again } = (await f.pass(first.id, ATTACHED)).value;
+        const { clearedPostUrl: _cleared, ...again } = (await f.pass(first.id)).value;
         expect(again).toEqual({ ...passed.value, clearedPostUrl: undefined, repeat: true });
         expect(f.fetch).not.toHaveBeenCalled();
         expect((await f.currentApp()).approvedAt).toBe(approvedAt);
@@ -205,13 +202,14 @@ describe('处理结果', () => {
     it('没生效就不记成已通过，还能再点', async () => {
         const f = records();
         const sent = await f.sendZip(await zipOf());
-        f.serve(new TextEncoder().encode('broken') as Bytes);
-        expect((await f.pass(sent.id, ATTACHED)).res.status).toBe(422);
+        const [[key, stored]] = [...f.objects];
+        f.objects.set(key, new TextEncoder().encode('broken') as Bytes);
+        expect((await f.pass(sent.id)).res.status).toBe(422);
+        f.objects.set(key, stored);
         vi.spyOn(f.env.DB, 'batch').mockRejectedValueOnce(new Error('D1_ERROR'));
-        f.serve(await zipOf());
-        expect((await f.pass(sent.id, ATTACHED)).res.status).toBe(500);
+        expect((await f.pass(sent.id)).res.status).toBe(500);
         expect(f.decisions()[sent.id]).toBeNull();
-        expect((await f.pass(sent.id, ATTACHED)).res.status).toBe(200);
+        expect((await f.pass(sent.id)).res.status).toBe(200);
     });
 
     it('正在通过时被作者更晚交的顶掉、或者被另一处退回：整批不生效，刚存的文件清掉', async () => {
@@ -225,9 +223,9 @@ describe('处理结果', () => {
                 f.db.exec(`UPDATE submissions SET decision = '${decision}' WHERE id = '${sent.id}'`);
                 return put(...args);
             });
-            expect((await f.pass(sent.id, { ...ATTACHED, screenshotUrls: f.serveShots([pngShot(1)]) })).value.code).toBe('already_decided');
+            expect((await f.pass(sent.id)).value.code).toBe('already_decided');
             expect(f.decisions()[sent.id]).toBe(decision);
-            expect([(await f.list()).value.reviewed, f.objects.size]).toEqual([[], 0]);
+            expect([(await f.list()).value.reviewed, f.hosted()]).toEqual([[], []]);
         }
     });
 
@@ -239,7 +237,7 @@ describe('处理结果', () => {
         };
         const sent = await f.sendZip(await zipOf());
         lost();
-        const { res, value } = await f.pass(sent.id, ATTACHED);
+        const { res, value } = await f.pass(sent.id);
         expect([res.status, value.repeat, value.version]).toEqual([200, true, '1.0.0']);
         expect((await f.call(`/packages/${value.fingerprint}.zip`)).status).toBe(200);
         const shots = await f.send('screenshots', { screenshotUrls: f.serveShots([JPEG]) });
@@ -259,8 +257,7 @@ describe('处理结果', () => {
             await f.pass(shots.id, { screenshotUrls: f.serveShots([JPEG]) });
             return batch(items);
         });
-        f.serve(await zipOf('console.log(2)', { version: '2.0.0', description: '第二版' }));
-        expect((await f.pass(next.id, { ...ATTACHED, screenshotUrls: f.serveShots([pngShot(3)]) })).res.status).toBe(200);
+        expect((await f.pass(next.id)).res.status).toBe(200);
         expect(await f.currentApp()).toMatchObject({ version: '2.0.0', description: '更晚写的', screenshots: [await hashOf(JPEG)] });
         expect(f.objects.has(`screenshots/${await hashOf(pngShot(3))}`)).toBe(false);
     });
@@ -271,9 +268,8 @@ describe('处理结果', () => {
         f.serve(await zipOf('console.log(2)', { version: '2.0.0' }));
         f.tick();
         const { id } = (await f.submit('package')).value.submission as Json;
-        expect((await f.pass(id, ATTACHED)).value.superseded).toEqual([old.messageId]);
-        f.serve(await zipOf());
-        expect((await f.pass(old.id, ATTACHED)).value.code).toBe('already_decided');
+        expect((await f.pass(id)).value.superseded).toEqual([old.messageId]);
+        expect((await f.pass(old.id)).value.code).toBe('already_decided');
         expect((await f.currentApp()).version).toBe('2.0.0');
     });
 
@@ -284,7 +280,7 @@ describe('处理结果', () => {
         await f.sendZip(await zipOf('console.log(3)'), { authorId: OTHER });
         expect((await f.reject({ submissionId: second.id }, '请去掉混淆过的代码')).value.submission).toMatchObject({ name: '小工具', version: '1.1.0' });
         expect((await f.reject({ submissionId: second.id }, '晚了一步')).value.code).toBe('already_decided');
-        expect((await f.pass(second.id, ATTACHED)).value.code).toBe('already_decided');
+        expect((await f.pass(second.id)).value.code).toBe('already_decided');
         expect((await f.history()).map(row => [row.id, row.status, row.note, row.text, row.versionStatus])).toEqual([
             [second.id, 'rejected', '请去掉混淆过的代码', null, null], [first.id, 'superseded', null, '第一版', null],
         ]);
@@ -300,7 +296,7 @@ describe('处理结果', () => {
         for (const version of ['1.0.0', '1.1.0']) {
             const zip = await zipOf(`console.log("${version}")`, { version });
             const sent = await f.sendZip(zip);
-            fingerprints.push((await f.pass(sent.id, ATTACHED)).value.fingerprint as string);
+            fingerprints.push((await f.pass(sent.id)).value.fingerprint as string);
         }
         const statuses = async () => (await f.history()).map(row => [row.version, row.versionStatus]);
         await f.revoke(fingerprints[0]);
@@ -345,30 +341,32 @@ describe('旧库升级', () => {
         f.db.exec(`INSERT INTO submissions (message_id, kind, author_discord_id, app_id, decision, created_at) VALUES ('801', 'description', '${AUTHOR}', 'other.app', NULL, -2), ('802', 'description', '${AUTHOR}', 'other.app', 'approved', -1)`);
         // 更早的“只按消息认领”：没有作者和 App
         f.db.exec(`INSERT INTO submissions (message_id, decision, created_at) VALUES ('900', 'approved', 0)`);
+        // 审着的几条都是它的
+        f.db.exec(`INSERT INTO apps (fingerprint, app_id, name, version, author, description, code_sha256, zip_bytes, status, author_discord_id, reviewer_discord_id, approved_at, content_flags)
+            VALUES ('${'a'.repeat(64)}', 'demo.app', '小工具', '0.9.0', '小明', '一个小工具', '${'b'.repeat(64)}', 1, 'reviewed', '${AUTHOR}', '${REVIEWER}', 1, '[]')`);
         return { ...f, row };
     };
 
-    it('旧记录原样可用：已经发出去的审核消息按消息 ID 通过、退回，作者看得到，也会被新的顶掉', async () => {
+    it('旧记录：已经发出去的截图、简介按消息 ID 通过、退回，作者看得到，也会被新的顶掉；没存下规范包的送审包不能通过', async () => {
         const f = await old();
         for (const name of MIGRATIONS.slice(upgrade)) migrate(f.db, name);
         expect((await f.history()).map(row => [row.id, row.status])).toEqual([['904', 'rejected'], ['903', 'pending'], ['902', 'pending'], ['901', 'pending'], ['802', 'approved'], ['801', 'superseded']]);
         expect((await f.admin('/admin/approve', { messageId: '900', reviewerId: REVIEWER })).value.code).toBe('already_decided');
-        f.serve(await zipOf());
-        const approved = await f.admin('/admin/approve', { messageId: '901', reviewerId: REVIEWER, ...ATTACHED });
-        expect(approved.value).toMatchObject({ appId: 'demo.app', version: '1.0.0', superseded: [] }); // 902、903 比它晚，留着
-        expect(f.db.prepare('SELECT update_notes AS n FROM apps').get()).toEqual({ n: '旧的更新内容' });
+        const refused = await f.admin('/admin/approve', { messageId: '901', reviewerId: REVIEWER, attachmentUrl: ATTACHMENT });
+        expect([refused.res.status, refused.value.error]).toEqual([409, '无法确认存放的文件与审核时一致，请退回并联系作者重新送审']);
+        expect([f.decisions()['901'], (await f.list()).value.reviewed]).toEqual([null, []]); // 名单还没重拼过
         expect((await f.admin('/admin/approve', { messageId: '903', reviewerId: REVIEWER })).value.description).toBe('旧消息里的简介');
         expect((await f.reject({ messageId: '904' })).value.code).toBe('already_decided');
         expect((await f.reject({ messageId: '905' })).value.code).toBe('submission_not_found');
         expect((await f.send('screenshots', { screenshotUrls: f.serveShots([JPEG]) })).superseded).toEqual(['902']);
+        // 同一个包重新送审不算「已经在等审核」，旧的那条作废
+        expect((await f.sendZip(await zipOf(), { notes: '旧的更新内容' })).superseded).toEqual(['901']);
     });
 
     it('旧系统里同一种的两条都在等：先通过新的，旧的跟着失效', async () => {
         const f = await old();
         f.row.run('905', 'description', AUTHOR, '更晚的简介', null, 5);
         for (const name of MIGRATIONS.slice(upgrade)) migrate(f.db, name);
-        f.serve(await zipOf());
-        await f.admin('/admin/approve', { messageId: '901', reviewerId: REVIEWER, ...ATTACHED });
         expect((await f.admin('/admin/approve', { messageId: '905', reviewerId: REVIEWER })).value.superseded).toEqual(['903']);
         expect((await f.admin('/admin/approve', { messageId: '903', reviewerId: REVIEWER })).value.code).toBe('already_decided');
         expect((await f.currentApp()).description).toBe('更晚的简介');
@@ -379,8 +377,6 @@ describe('旧库升级', () => {
         for (const name of MIGRATIONS.slice(upgrade)) migrate(f.db, name);
         f.row.run('906', 'description', AUTHOR, '窗口里交的', null, 6);
         f.db.exec('UPDATE submissions SET id = message_id WHERE id IS NULL');
-        f.serve(await zipOf());
-        await f.admin('/admin/approve', { messageId: '901', reviewerId: REVIEWER, ...ATTACHED });
         expect((await f.pass('906')).value.description).toBe('窗口里交的');
     });
 });

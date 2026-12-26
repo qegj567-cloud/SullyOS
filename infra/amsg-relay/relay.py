@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import io
 import json
 import logging
 import os
@@ -26,7 +25,6 @@ import secrets
 import socket
 import sqlite3
 import time
-import zipfile
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 
@@ -221,8 +219,6 @@ REVIEW_LOOKUP_MAX_ROWS = 8
 REVIEW_MANAGE_MAX = 25
 REVIEW_STATUS_LABELS = {"reviewed": "已通过", "revoked": "已撤销"}
 REVIEW_SUBMITS_PER_DAY = 6
-# Discord 单次请求的上限；再大的包机器人传不到审核频道，也不该整个读进中转的内存（服务上限 150 MB）
-REVIEW_ZIP_MAX = 25 * 1024 * 1024
 # Discord 一条消息的字数上限
 MESSAGE_MAX = 2000
 # 审核人写给作者的话：退回原因、通过时的附言。审核 Worker 的 REVIEW_NOTE_MAX_LENGTH 同值，再校验一遍
@@ -248,10 +244,10 @@ REVIEW_NETWORK_MAX = 800
 REVIEW_SHORTCUTS_MAX = 600
 # 单条请求里地址、请求体各最多显示几个字
 REVIEW_URL_MAX, REVIEW_BODY_MAX = 200, 200
-# 应用里送审的包和截图存在审核 Worker：合计不超过这么多的由机器人取来当附件，消息和从 Discord 送审的一样；
-# 再大的只放链接，不走中转机的流量，也不受机器人附件大小的限制
+# 送审的包和截图存在审核 Worker：合计不超过这么多的由机器人取来当附件，再大的只放链接，
+# 不走中转机的流量，也不受机器人附件大小的限制
 REVIEW_ATTACH_MAX = 4 * 1024 * 1024
-REVIEW_PACKAGE_MAX = 20 * 1024 * 1024   # 审核 Worker 收包的上限，这里只用来告诉应用
+REVIEW_PACKAGE_MAX = 20 * 1024 * 1024   # 审核 Worker 收包的上限
 # 展示截图：每组最多 4 张、单张最多 5 MiB。扩展名只用来提前挡明显不对的，真正的格式由审核 Worker 按文件头判断
 REVIEW_SHOTS_MAX = 4
 REVIEW_SHOT_MAX = 5 * 1024 * 1024
@@ -411,22 +407,6 @@ def quote_lines(text, limit: int, max_lines: int = 10) -> str:
     """作者写的多行文字放进引用块：每行照 md_text 转义，空行去掉。"""
     lines = [line for line in str(text or "")[:limit].splitlines() if line.strip()][:max_lines]
     return "\n".join("> " + md_text(line, limit) for line in lines)
-
-
-def package_summary(data: bytes) -> dict | None:
-    """从包里读出给审核人看的 manifest 和大小。包已经由审核 Worker 校验过，这里只为显示，读不出来就不显示，不拦送审。"""
-    try:
-        with zipfile.ZipFile(io.BytesIO(data)) as z:
-            info = z.getinfo("manifest.json")
-            if info.file_size > 256 * 1024:
-                return None
-            manifest = json.loads(z.read(info))
-            code = z.getinfo("app.js").file_size
-            # 自绘菜单入口（data-sully-menu）能让过审 App 收起全屏的系统按钮，审核人要确认它每页都点得到
-            menu = re.search(rb"sully-menu|sullyMenu", z.read("app.js")) is not None
-    except Exception:  # 坏包、缺文件、加密、不是 JSON：一律当读不出来
-        return None
-    return {"manifest": manifest, "zip": len(data), "code": code, "menu": menu} if isinstance(manifest, dict) else None
 
 
 def manifest_details(manifest: dict) -> list:
@@ -1644,8 +1624,8 @@ class Relay:
         if not attachment or not str(attachment.get("filename", "")).lower().endswith(".zip"):
             await self.reply(it, review_message("仅支持 .zip 格式的 App 包。"))
             return
-        if attachment.get("size", 0) > REVIEW_ZIP_MAX:
-            await self.reply(it, review_message("包过大，机器人无法上传至审核频道。请直接联系审核人。"))
+        if attachment.get("size", 0) > REVIEW_PACKAGE_MAX:
+            await self.reply(it, review_message("App 包最多 20 MB。"))
             return
         problem = shots_problem(shots)
         if problem:
@@ -1738,7 +1718,7 @@ class Relay:
             message.update(nonce=submission["id"][:25], enforce_nonce=True)
             status, sent = await self.send_with_files(
                 "POST", f"/channels/{self.app_review_channel_id}/messages", "review upload", message, files)
-            # 机器人上传受服务器附件上限约束（默认 20 MiB），从 Discord 送审超了只能请作者改从应用里送审或联系审核人
+            # 机器人上传受服务器附件上限约束（默认 20 MiB），从 Discord 换截图时几张大图合起来可能超过
             if status == 413 or (isinstance(sent, dict) and sent.get("code") == 40005):
                 raise Refused("invalid_package", too_big, 422)
             if status >= 300 or not isinstance(sent, dict) or not sent.get("id"):
@@ -1772,7 +1752,7 @@ class Relay:
             after = max(int(m["id"]) for m in page)
 
     async def upload_files(self, info: dict, package_name: str) -> tuple[list, list]:
-        """应用里上传的文件怎么放进审核消息，返回 (附件, embeds)。小的取来当附件，和从 Discord 送审的一样；
+        """审核 Worker 存着的一组文件怎么放进审核消息，返回 (附件, embeds)。小的取来当附件；
         大的不过中转机，放链接，截图由 Discord 按地址自己去取。地址里的编号只写进审核频道，不给作者。"""
         upload = info["upload"]
         base = f"{self.app_review_url}{upload['view']}"
@@ -1812,7 +1792,8 @@ class Relay:
     async def submit_package(self, user_id: str, notes: str, attachment: dict | None = None, shots: list = (),
                              upload_id: str = "") -> int:
         """送审一个包：限额、验包建记录、转到审核频道、顶掉旧版，返回顶掉了几条；不能继续时抛 Refused。
-        文件来自 Discord 附件（attachment、shots），或应用里直传审核 Worker 的一组（upload_id）。"""
+        文件来自 Discord 附件（attachment、shots），或应用里直传审核 Worker 的一组（upload_id）。两种都由审核 Worker 收下、
+        重新打包，审核频道里放的是它给的那份，作者原来的 zip 不转发，这里也不解包：不同的解压工具对同一个 zip 可能读出不同的内容。"""
         state = await self.submission_state(author=user_id, **({"upload": upload_id} if upload_id else {}))
         if not self.delivered((state or {}).get("submission")):  # 已经送到的又试一次，不再看次数
             self.check_quota(state)
@@ -1830,22 +1811,11 @@ class Relay:
             raise Refused("version_revoked", "此版本的审核曾被撤销，无法原样重新送审。请修改后更换版本号再送审。")
         if self.delivered(info["submission"]):
             return 0  # 同样的内容已经在等审核
-        package_name = f"{fingerprint[:16] or 'app'}.zip"
-        if upload_id:
-            files, embeds = await self.upload_files(info, package_name)
-            shot_count, summary = len(info["upload"]["screenshots"]), info.get("package")
-        else:
-            # 命令里的附件地址过几天会失效，审核人可能隔几天才看，所以把包和截图重新传到审核频道
-            package = await self.download(attachment["url"], REVIEW_ZIP_MAX)
-            if package is None:
-                raise Refused("discord_unavailable", "无法获取你的包，请稍后再试。", 502)
-            shot_files = await self.fetch_shots([a["url"] for a in shots])
-            if shot_files is None:
-                raise Refused("discord_unavailable", "无法获取你的截图，请稍后再试。", 502)
-            files, embeds = [(package_name, package, "application/zip"), *shot_files], []
-            shot_count, summary = len(shot_files), package_summary(package)
+        if not info.get("upload"):  # 审核 Worker 还是不存包的旧版本
+            raise Refused("review_unavailable", "审核服务正在更新，请稍后再试。", 502)
+        files, embeds = await self.upload_files(info, f"{fingerprint[:16]}.zip")
         return await self.post_for_review(
-            info["submission"], self.submission_text(user_id, info, shot_count, notes, summary), "approve", files,
+            info["submission"], self.submission_text(user_id, info, notes), "approve", files,
             "包和截图总大小过大，机器人无法上传至审核频道。请减少截图后重试，或直接联系审核人。", markable=True, embeds=embeds,
             reason="作者已送审新版本")
 
@@ -1869,16 +1839,15 @@ class Relay:
             await self.bot_api("PATCH", path, "review supersede", json=payload)
         return len(message_ids)
 
-    def submission_text(self, author_id: str, info: dict, shots: int, notes: str = "",
-                        summary: dict | None = None) -> str:
+    def submission_text(self, author_id: str, info: dict, notes: str = "") -> str:
         """审核频道里的送审消息，给审核人读：标题、概况、简介、更新内容、manifest 明细、截图、历史版本。
         太长时从后往前去掉明细，整条不超过 REVIEW_TEXT_MAX。"""
         meta = [f"作者 {mention(author_id)}", f"标识 {md_code(info.get('appId'))}"]
         if info.get("author"):
             meta.append(f"署名 {md_text(info['author'], 40)}")
-        if summary:
-            meta += [f"接口 v{md_text(summary['manifest'].get('api'), 10)}", f"包 {format_bytes(summary['zip'])}",
-                     f"代码 {format_bytes(summary['code'])}"]
+        package, shots = info["package"], len(info["upload"]["screenshots"])
+        meta += [f"接口 v{md_text(package['manifest'].get('api'), 10)}", f"包 {format_bytes(package['zip'])}",
+                 f"代码 {format_bytes(package['code'])}"]
         head = [f"## 送审 · {md_text(info.get('name'))} {md_text(info.get('version'), 40)}", "-# " + " · ".join(meta)]
         same = info.get("sameApp") or []
         # 别人用过这个标识：可能是冒用。历史只列最近几个，所以整体先提醒一句
@@ -1893,8 +1862,8 @@ class Relay:
             tail_notes = ["**更新内容**\n" + quote_lines(notes, REVIEW_NOTES_MAX, REVIEW_NOTES_MAX)]
         else:
             tail_notes = ["-# 未填写更新内容"] if same else []
-        details = manifest_details(summary["manifest"]) if summary else ["-# 无法读取 manifest，明细请查看送审的包"]
-        if summary and summary.get("menu"):
+        details = manifest_details(package["manifest"])
+        if package.get("menu"):
             details.append("**自绘菜单入口**　全屏时系统的「⋯」会收起，请确认入口在每个页面均可见、可点击")
 
         tail = [f"**截图**　{shots} 张，通过后替换原有截图" if shots else "**截图**　未附，沿用已有截图"]
@@ -2144,12 +2113,8 @@ class Relay:
                              note: str = ""):
         """「通过」「附言通过」「标记通过」共用；flags 是审核人选的敏感标签，没有就是普通通过；note 是给作者的附言。"""
         message = it.get("message", {})
-        attachment = next((a for a in message.get("attachments", [])
-                           if str(a.get("filename", "")).lower().endswith(".zip")), None)
-        # 应用里送审的，审核 Worker 直接用存着的那组文件；从 Discord 送审的用这条消息的附件，没附截图就沿用已有的
+        # 包和截图由审核 Worker 按送审记录取存着的那组，没附截图就沿用已有的
         body = {"reviewerId": reviewer_id, "note": note}
-        if attachment:
-            body.update(attachmentUrl=attachment["url"], screenshotUrls=message_shot_urls(message))
         if flags:
             body["contentFlags"] = flags
 

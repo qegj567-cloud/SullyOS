@@ -3,7 +3,8 @@ import worker from './index';
 import { SESSION_PATTERN, SUBMIT_ORIGINS } from './submit';
 import { DAY_MS, SCREENSHOT_MAX_BYTES } from './common';
 import { PACKAGE_MAX_BYTES } from '../../../utils/customApps/limits';
-import { ATTACHMENT, AUTHOR, GIF, JPEG, PNG, REVIEWER, WEBP, fixture, hashOf, pngShot, zipOf } from './testFixture';
+import { readCustomAppPackage } from '../../../utils/customApps/package';
+import { ATTACHMENT, AUTHOR, GIF, JPEG, PNG, REVIEWER, WEBP, crc32, fixture, hashOf, manifest, packedOf, pngShot, rawEntries, rawZip, zipOf } from './testFixture';
 
 const SELF = 'https://apps.atsully.to0v0.com';
 const ORIGIN = 'https://friedsully.com';
@@ -487,7 +488,7 @@ describe('上传文件', () => {
         const { view } = (await f.submitUpload(id)).value.upload as { view: string };
         expect(view).toMatch(/^\/uploads\/view\/[0-9a-f]{32}$/);
         expect(view).not.toContain(id);
-        for (const [name, bytes, type] of [['package', zip, 'application/zip'], ['package.zip', zip, 'application/zip'], ['shot-1', JPEG, 'image/jpeg']] as const) {
+        for (const [name, bytes, type] of [['package', await packedOf(zip), 'application/zip'], ['package.zip', await packedOf(zip), 'application/zip'], ['shot-1', JPEG, 'image/jpeg']] as const) {
             const res = await f.call(`${view}/${name}`, { headers: { origin: ORIGIN } });
             expect(res.status).toBe(200);
             expect(res.headers.get('content-type')).toBe(type);
@@ -504,21 +505,23 @@ describe('上传文件', () => {
 });
 
 describe('用上传的文件送审', () => {
-    it('结果和走 Discord 附件的一样，另带文件大小和查看地址；不存包', async () => {
+    it('结果和走 Discord 附件的一样，带规范包的大小和查看地址；不托管', async () => {
         const f = submitFixture();
         const zip = await zipOf('parent.sullyMenu()\n');
         const id = await f.uploaded(zip, [PNG, JPEG]);
         const { res, value } = await f.submitUpload(id);
         expect(res.status).toBe(200);
         const { upload, package: pkg, submission, ...rest } = value as Json;
-        expect(upload).toEqual({ view: expect.any(String), packageBytes: zip.byteLength, screenshots: [{ bytes: PNG.byteLength, contentType: 'image/png' }, { bytes: JPEG.byteLength, contentType: 'image/jpeg' }] });
-        expect(pkg).toEqual({ manifest: expect.objectContaining({ id: 'demo.app', version: '1.0.0' }), zip: zip.byteLength, code: 'parent.sullyMenu()\n'.length, menu: true });
+        const packed = await packedOf(zip);
+        expect(upload).toEqual({ view: expect.any(String), packageBytes: packed.byteLength, screenshots: [{ bytes: PNG.byteLength, contentType: 'image/png' }, { bytes: JPEG.byteLength, contentType: 'image/jpeg' }] });
+        expect(pkg).toEqual({ manifest: expect.objectContaining({ id: 'demo.app', version: '1.0.0' }), zip: packed.byteLength, code: 'parent.sullyMenu()\n'.length, menu: true });
         expect(submission).toMatchObject({ uploadId: id, repeat: false });
         expect(f.uploadFiles()).toHaveLength(f.objects.size);
 
         f.fetch.mockImplementation(async () => new Response(zip, { status: 200 }));
-        const { submission: _submission, ...discord } = (await f.submit('package')).value;
-        expect(discord).toEqual(rest);
+        const { submission: _submission, upload: discordUpload, package: discordPackage, ...discord } = (await f.submit('package')).value;
+        expect([discord, discordPackage]).toEqual([rest, pkg]);
+        expect(discordUpload).toMatchObject({ packageBytes: packed.byteLength, screenshots: [] });
     });
 
     it('别人的、种类不符的、不存在的编号 404，不会被锁定；没带作者 400', async () => {
@@ -550,7 +553,7 @@ describe('用上传的文件送审', () => {
             const { res, value } = await f.put(id, name, bytes);
             expect([res.status, value.error]).toEqual([409, 'upload_locked']);
         }
-        expect(f.objects.get(`uploads/${id}/package`)).toEqual(zip);
+        expect(f.objects.get(`uploads/${id}/package`)).toEqual(await packedOf(zip));
         expect(f.objects.get(`uploads/${id}/shot-1`)).toEqual(PNG);
     });
 
@@ -615,7 +618,7 @@ describe('用上传的文件送审', () => {
         const { view } = (await f.submitUpload(id)).value.upload as { view: string };
         finish();
         await slow;
-        expect(new Uint8Array(await (await f.call(`${view}/package`)).arrayBuffer())).toEqual(zip);
+        expect(new Uint8Array(await (await f.call(`${view}/package`)).arrayBuffer())).toEqual(await packedOf(zip));
         // 正好卡在再查一次和写入之间换进来的：和验过的对不上，不发给审核人
         f.objects.set(`uploads/${id}/package`, await zipOf('console.log("给审核人看的")'));
         expect((await f.call(`${view}/package`)).status).toBe(404);
@@ -633,7 +636,7 @@ describe('用上传的文件送审', () => {
         expect(res.status).toBe(200);
         const hashes = await Promise.all(shots.map(hashOf));
         expect(value).toMatchObject({ fingerprint, appId: 'demo.app', authorId: AUTHOR, repeat: false });
-        expect(new Uint8Array(await (await f.call(`/packages/${fingerprint}.zip`)).arrayBuffer())).toEqual(zip);
+        expect(new Uint8Array(await (await f.call(`/packages/${fingerprint}.zip`)).arrayBuffer())).toEqual(await packedOf(zip));
         for (const [index, hash] of hashes.entries()) expect(new Uint8Array(await (await f.call(`/screenshots/${hash}`)).arrayBuffer())).toEqual(shots[index]);
         expect((await f.list()).value).toMatchObject({ reviewed: [fingerprint] });
         await f.consent('demo.app', true);
@@ -673,6 +676,83 @@ describe('用上传的文件送审', () => {
         const missing = await f.ticket('screenshots', 2);
         await f.put(missing, 'shot-1', PNG);
         expect((await change(missing, false)).res.status).toBe(404);
+    });
+});
+
+describe('审核人看到的、机器人读到的、用户装到的是同一份', () => {
+    const [shown, hidden] = ['console.log("给审核人看的");\n', 'console.log("用户装到的");\n'];
+    const describeApp = (permissions: string[]) => JSON.stringify({ ...manifest, permissions });
+    /** Info-ZIP 的 Unicode Path 扩展字段：JSZip 用里面的名字，unzip 和 Python zipfile 看的是原名。 */
+    const unicodePath = (original: string, name: string) => {
+        const field = Buffer.alloc(9);
+        field.writeUInt16LE(0x7075, 0);
+        field.writeUInt16LE(5 + name.length, 2);
+        field.writeUInt8(1, 4);
+        field.writeUInt32LE(crc32(original), 5);
+        return Buffer.concat([field, Buffer.from(name)]);
+    };
+    const tricks: Array<[string, () => Bytes]> = [
+        ['条目名带 ../', () => rawZip([
+            { name: 'manifest.json', data: describeApp([]) }, { name: 'app.js', data: shown },
+            { name: 'assets/../manifest.json', data: describeApp(['characters']) }, { name: 'assets/../app.js', data: hidden },
+        ])],
+        ['用扩展字段改名', () => rawZip([
+            { name: 'manifest.json', data: describeApp([]) }, { name: 'app.js', data: shown },
+            { name: 'yy.json', data: describeApp(['characters']), extra: unicodePath('yy.json', 'manifest.json') },
+            { name: 'zz.js', data: hidden, extra: unicodePath('zz.js', 'app.js') },
+        ])],
+        ['两个同名的 app.js', () => rawZip([
+            { name: 'manifest.json', data: describeApp(['characters']) }, { name: 'app.js', data: shown }, { name: 'app.js', data: hidden },
+        ])],
+    ];
+
+    it.each(tricks.flatMap(([name, make]) => [[name, 'Discord', make], [name, '应用内', make]] as const))('%s，从%s送审', async (_name, from, make) => {
+        const f = submitFixture();
+        const zip = make();
+        // 前提：用户端读到的和按原名看到的确实不同
+        expect((await readCustomAppPackage(new Blob([zip]))).code).toBe(hidden);
+        expect(rawEntries(zip)).toContainEqual(['app.js', shown]);
+
+        f.fetch.mockImplementation(async () => new Response(zip, { status: 200 }));
+        const { res, value } = from === 'Discord' ? await f.submit('package') : await f.submitUpload(await f.uploaded(zip));
+        expect(res.status).toBe(200);
+        const { upload, package: pkg, submission, fingerprint } = value as Json;
+        const viewed = new Uint8Array(await (await f.call(`${upload.view}/package.zip`)).arrayBuffer());
+        expect(rawEntries(viewed)).toEqual([['manifest.json', expect.any(String)], ['app.js', hidden]]);
+        expect(JSON.parse(rawEntries(viewed)[0][1]).permissions).toEqual(['characters']);
+        expect(pkg.manifest.permissions).toEqual(['characters']);
+        expect(viewed.byteLength).toBe(upload.packageBytes);
+
+        const passed = await f.admin('/admin/approve', { submissionId: submission.id, reviewerId: REVIEWER });
+        expect([passed.res.status, passed.value.fingerprint]).toEqual([200, fingerprint]);
+        expect(new Uint8Array(await (await f.call(`/packages/${fingerprint}.zip`)).arrayBuffer())).toEqual(viewed);
+    });
+
+    it('存着作者原包的旧送审（应用内）不能通过；同一个包重新送审是新的一条，旧的作废', async () => {
+        const f = submitFixture();
+        const zip = await zipOf();
+        const id = await f.uploaded(zip);
+        f.db.prepare('UPDATE uploads SET files = ? WHERE id = ?').run(JSON.stringify([await hashOf(zip)]), id);
+        const submissionId = f.pending({ uploadId: id });
+        const refused = await f.admin('/admin/approve', { submissionId, reviewerId: REVIEWER });
+        expect([refused.res.status, refused.value.error]).toEqual([409, '无法确认存放的文件与审核时一致，请退回并联系作者重新送审']);
+        expect(f.hosted()).toEqual([]);
+
+        // 用原来那张凭单重试：请作者重新上传，换一张凭单就是新的一条
+        expect((await f.submitUpload(id)).value.code).toBe('upload_changed');
+        const again = (await f.submitUpload(await f.uploaded(zip))).value.submission as Json;
+        expect(again).toMatchObject({ messageId: null, repeat: false });
+        expect((await f.admin('/admin/submissions/posted', { submissionId: again.id, messageId: '900' })).value.superseded).toHaveLength(1);
+        expect((await f.admin('/admin/approve', { submissionId: again.id, reviewerId: REVIEWER })).res.status).toBe(200);
+    });
+
+    it('从 Discord 送审也占凭单的次数，当天开满了回 429', async () => {
+        const f = submitFixture();
+        for (let i = 0; i < 40; i++) await f.ticket();
+        const zip = await zipOf();
+        f.fetch.mockImplementation(async () => new Response(zip, { status: 200 }));
+        expect((await f.submit('package')).res.status).toBe(429);
+        expect([f.count('submissions'), f.objects.size]).toEqual([0, 0]);
     });
 });
 

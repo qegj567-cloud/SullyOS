@@ -21,6 +21,9 @@ import { handleLocalBack } from '../localBackHandlers';
 import { CustomAppSubmitError, deleteCustomApp, fetchCustomAppSubmitOverview, publishCustomApp, runCustomAppSubmitJob, setCustomAppListed } from './submit';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+// jsdom 换掉了全局的 Uint8Array，TextEncoder 却仍返回 Node 的那种，JSZip 打包时认不出；浏览器里两者是同一个
+const encode = TextEncoder.prototype.encode;
+TextEncoder.prototype.encode = function (text) { return new Uint8Array(encode.call(this, text)); };
 const app = {
   appId: 'a.b', name: '小日记', version: '1.0', fingerprint: 'a'.repeat(64), revoked: false, revokeReason: '', description: '旧简介',
   contentFlags: [], screenshots: [], publicListing: false, listed: false, unlistedReason: 'off', autoPublish: false, postUrl: '', canPublish: false,

@@ -1,7 +1,8 @@
 // 导出的包重新导入必须算回同一个指纹：过审的 App 导出再传给别人，对方导入仍然是过审的。
 import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
-import { buildCustomAppPackageExport } from './packageExport';
+import { PACKAGE_MANIFEST_MAX_BYTES } from './limits';
+import { buildCustomAppPackageExport, packCustomApp } from './packageExport';
 import { readCustomAppPackage } from './package';
 import { customAppFingerprint } from './review';
 import { installedCustomAppFingerprint } from './installed';
@@ -67,5 +68,45 @@ describe('buildCustomAppPackageExport', () => {
     const second = await roundTrip(customizedNoIcon);
     expect(Object.keys(second.zip.files).sort()).toEqual(['app.js', 'manifest.json']);
     expect(await customAppFingerprint(second.pkg)).toBe(await installedCustomAppFingerprint(customizedNoIcon));
+  });
+});
+
+describe('packCustomApp', () => {
+  const sha256 = async (bytes: Uint8Array<ArrayBuffer>) => Buffer.from(await crypto.subtle.digest('SHA-256', bytes)).toString('hex');
+
+  it('同样的内容打出同样的字节：和原包怎么压、什么时候打、文件先后都无关', async () => {
+    const files = { 'manifest.json': manifest, 'app.js': code, 'icon.png': PNG_BYTES };
+    const app = await imported(files);
+    const packed = await packCustomApp(app);
+    // 样本的哈希变了，说明打法变了：审核后端里正在排队的送审会核对不上，部署前先审完，或请作者重新送审
+    expect(await sha256(packed)).toBe('c706f0e36d4e90adec6893e0a5794063dcd6021ef11b354a24c456950add48e1');
+
+    const other = new JSZip();
+    other.file('多余的说明.txt', '不进规范包');
+    for (const [name, content] of Object.entries(files).reverse()) other.file(name, content, { date: new Date(Date.UTC(2001, 1, 3)) });
+    const repacked = await readCustomAppPackage(new Blob([await other.generateAsync({ type: 'uint8array', compression: 'DEFLATE', compressionOptions: { level: 1 } }) as BlobPart]));
+    expect(await packCustomApp(repacked)).toEqual(packed);
+    expect(await packCustomApp(await readCustomAppPackage(new Blob([packed])))).toEqual(packed);
+  });
+
+  it.each([
+    // JSZip 按 16 KB 一段编码字符串，emoji 的两半正好分在两段里
+    ['emoji 跨在 16 KB 的分段处', `//${'a'.repeat(16 * 1024 - 3)}\u{1F600}\n`],
+    ['原文以两个 BOM 开头', '\uFEFF\uFEFFsully.storage.get("k");\n'],
+  ])('%s：再读回来原文和指纹都不变', async (_name, source) => {
+    const app = await imported({ 'manifest.json': manifest, 'app.js': new Uint8Array(new TextEncoder().encode(source)) });
+    expect(app.code).toBe(source.replace('\uFEFF', ''));
+    const pkg = await readCustomAppPackage(new Blob([await packCustomApp(app)]));
+    expect(pkg.code).toBe(app.code);
+    expect(await customAppFingerprint(pkg)).toBe(await customAppFingerprint(app));
+  });
+
+  it('manifest 缩进后超过读包的上限时不缩进，打出来的包仍装得回去', async () => {
+    const body = { list: Array.from({ length: 1500 }, () => [1]) };
+    const requests = Array.from({ length: 10 }, (_, i) => ({ id: `r${i}`, label: '提交', method: 'POST', url: 'https://api.example.com/v1', body }));
+    const app = await imported({ 'manifest.json': JSON.stringify({ ...JSON.parse(manifest), api: 3, permissions: ['network'], modelPurposes: undefined, requests }), 'app.js': code });
+    expect(new TextEncoder().encode(JSON.stringify(app.manifest, null, 2)).length).toBeGreaterThan(PACKAGE_MANIFEST_MAX_BYTES);
+    const pkg = await readCustomAppPackage(new Blob([await packCustomApp(app)]));
+    expect(await customAppFingerprint(pkg)).toBe(await customAppFingerprint(app));
   });
 });

@@ -3,8 +3,11 @@
 import { afterEach, expect, vi } from 'vitest';
 import { createRequire } from 'node:module';
 import { readdirSync, readFileSync } from 'node:fs';
+import { inflateRawSync } from 'node:zlib';
 import JSZip from 'jszip';
 import { handleRequest, type Database, type Env, type PackageBucket, type Statement } from './index';
+import { readCustomAppPackage } from '../../../utils/customApps/package';
+import { packCustomApp } from '../../../utils/customApps/packageExport';
 import { parseCustomAppReviewList } from '../../../utils/customApps/review';
 
 // 仓库里的 @types/node 还没有 node:sqlite，只声明用到的部分
@@ -13,7 +16,10 @@ interface SQLiteDatabase {
     prepare(sql: string): { get(...args: unknown[]): unknown; all(...args: unknown[]): unknown[]; run(...args: unknown[]): unknown };
     close(): void;
 }
-const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as { DatabaseSync: new (path: string) => SQLiteDatabase };
+const require = createRequire(import.meta.url);
+const { DatabaseSync } = require('node:sqlite') as { DatabaseSync: new (path: string) => SQLiteDatabase };
+// crc32 同样还没有类型
+export const { crc32 } = require('node:zlib') as { crc32: (data: string | Uint8Array) => number };
 
 export const TOKEN = 'test-only-admin-token';
 export const ATTACHMENT = 'https://cdn.discordapp.com/attachments/1/2/demo.zip?ex=1&is=2&hm=3';
@@ -42,6 +48,56 @@ export async function zipOf(code = 'document.body.textContent = "你好";\n', ex
     if (icon) zip.file('icon.png', icon);
     return zip.generateAsync({ type: 'uint8array', comment }) as Promise<Uint8Array<ArrayBuffer>>;
 }
+
+/** 手工拼一个 zip（只存不压），条目名和扩展字段按给的原样写进去：打包工具不肯写的名字也写得出来。 */
+export function rawZip(entries: Array<{ name: string; data: string; extra?: Uint8Array }>): Uint8Array<ArrayBuffer> {
+    const locals: Buffer[] = [];
+    const centrals: Buffer[] = [];
+    let offset = 0;
+    for (const { name, data, extra = new Uint8Array(0) } of entries) {
+        const [nameBytes, body] = [Buffer.from(name), Buffer.from(data)];
+        const common = Buffer.alloc(26);
+        common.writeUInt16LE(20, 0);
+        common.writeUInt32LE(crc32(body), 10);
+        common.writeUInt32LE(body.length, 14);
+        common.writeUInt32LE(body.length, 18);
+        common.writeUInt16LE(nameBytes.length, 22);
+        common.writeUInt16LE(extra.length, 24);
+        const local = Buffer.concat([Buffer.from('PK\x03\x04', 'latin1'), common, nameBytes, extra, body]);
+        const tail = Buffer.alloc(14);
+        tail.writeUInt32LE(offset, 10);
+        centrals.push(Buffer.concat([Buffer.from('PK\x01\x02\x14\x00', 'latin1'), common, tail, nameBytes, extra]));
+        locals.push(local);
+        offset += local.length;
+    }
+    const directory = Buffer.concat(centrals);
+    const end = Buffer.alloc(18);
+    end.writeUInt16LE(entries.length, 4);
+    end.writeUInt16LE(entries.length, 6);
+    end.writeUInt32LE(directory.length, 8);
+    end.writeUInt32LE(offset, 12);
+    return new Uint8Array(Buffer.concat([...locals, directory, Buffer.from('PK\x05\x06', 'latin1'), end]));
+}
+
+/** 按写在 zip 目录里的原名列出每个文件，同名的都留着。unzip、Python zipfile 看到的是这个；JSZip 会先规整名字，看到的可能不同。 */
+export function rawEntries(zip: Uint8Array): Array<[name: string, text: string]> {
+    const buf = Buffer.from(zip);
+    const end = buf.lastIndexOf(Buffer.from('PK\x05\x06', 'latin1'));
+    let at = buf.readUInt32LE(end + 16);
+    return Array.from({ length: buf.readUInt16LE(end + 10) }, () => {
+        const [method, size, nameLength, extraLength, commentLength, local] = [
+            buf.readUInt16LE(at + 10), buf.readUInt32LE(at + 20), buf.readUInt16LE(at + 28), buf.readUInt16LE(at + 30), buf.readUInt16LE(at + 32), buf.readUInt32LE(at + 42),
+        ];
+        const name = buf.toString('utf8', at + 46, at + 46 + nameLength);
+        at += 46 + nameLength + extraLength + commentLength;
+        const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+        const body = buf.subarray(start, start + size);
+        return [name, (method === 8 ? inflateRawSync(body) : body).toString('utf8')];
+    });
+}
+
+/** 审核 Worker 收到这个 zip 之后存下、转发、发布的那一份。 */
+export const packedOf = async (zip: Uint8Array<ArrayBuffer>) => packCustomApp(await readCustomAppPackage(new Blob([zip])));
 
 const databases: SQLiteDatabase[] = [];
 afterEach(() => { databases.splice(0).forEach(db => db.close()); vi.restoreAllMocks(); });
@@ -120,9 +176,21 @@ export function fixture(options: { token?: string; migrations?: number } = {}) {
             .run(id, String(messages), fields.kind ?? 'package', fields.authorId ?? AUTHOR, fields.appId ?? 'demo.app', fields.notes ?? null, fields.uploadId ?? null, Date.now());
         return id;
     };
-    /** 送审再通过。authorId、notes 这些记在送审记录上，其余交给通过接口。 */
-    const approve = ({ kind, authorId, appId, notes, uploadId, ...body }: Record<string, unknown> = {}) =>
-        admin('/admin/approve', { submissionId: pending({ kind, authorId, appId, notes, uploadId }), attachmentUrl: ATTACHMENT, reviewerId: REVIEWER, ...body });
+    /** 把正在提供的附件（包和这几张截图）照送审接口存下的样子放到一张凭单名下，返回凭单编号。 */
+    const stage = async (screenshotUrls: string[] = [], authorId: unknown = AUTHOR) => {
+        const id = (0xf000 + ++messages).toString(16).padStart(32, '0');
+        const bytesOf = async (res: Response) => new Uint8Array(await res.arrayBuffer());
+        const files = [await packedOf(await bytesOf(attachment())), ...await Promise.all(screenshotUrls.map(url => bytesOf(served.get(url)!())))];
+        db.prepare(`INSERT INTO uploads (id, view_key, author_discord_id, kind, screenshots, files, created_at) VALUES (?, ?, ?, 'package', ?, ?, ?)`)
+            .run(id, `view-${id}`, authorId, screenshotUrls.length, JSON.stringify(await Promise.all(files.map(hashOf))), Date.now());
+        for (const [index, bytes] of files.entries()) objects.set(`uploads/${id}/${index ? `shot-${index}` : 'package'}`, bytes);
+        return id;
+    };
+    /** 送审再通过。authorId、notes、截图这些记在送审记录上，其余交给通过接口。 */
+    const approve = async ({ kind, authorId, appId, notes, uploadId, screenshotUrls, ...body }: Record<string, unknown> = {}) =>
+        admin('/admin/approve', {
+            submissionId: pending({ kind, authorId, appId, notes, uploadId: uploadId ?? await stage(screenshotUrls as string[] | undefined, authorId) }), reviewerId: REVIEWER, ...body,
+        });
     /** 走送审接口：kind 是 package、screenshots、description。 */
     const submit = (kind: string, body: Record<string, unknown> = {}) =>
         admin(`/admin/submissions/${kind}`, { authorId: AUTHOR, ...(kind === 'package' ? { attachmentUrl: ATTACHMENT } : { appId: 'demo.app' }), ...body });
@@ -132,6 +200,8 @@ export function fixture(options: { token?: string; migrations?: number } = {}) {
         if (opened.res.status !== 200) return opened;
         return admin('/admin/approve', { submissionId: (opened.value.submission as { id: string }).id, reviewerId: REVIEWER, screenshotUrls: body.screenshotUrls });
     };
+    /** 存着的、不属于待审那组的文件：过审后托管的包、图标和截图。 */
+    const hosted = () => [...objects.keys()].filter(key => !key.startsWith('uploads/'));
     const revoke = (fingerprint: string, reason = '藏了按日期切换的逻辑') => admin('/admin/revoke', { fingerprint, reason, reviewerId: REVIEWER });
     /** 断言原样的 JSON；同时确认客户端的解析器认得这份名单。归属编号（owners）单独给。 */
     const list = async () => {
@@ -155,5 +225,5 @@ export function fixture(options: { token?: string; migrations?: number } = {}) {
         expect(res.status).toBe(200);
         return value.fingerprint as string;
     };
-    return { db, env, objects, contentTypes, served, prepared, fetch, serve, serveShots, serveResponse, call, admin, pending, approve, submit, change, revoke, list, catalog, setFlags, consent, approveZip };
+    return { db, env, objects, contentTypes, served, prepared, fetch, serve, serveShots, serveResponse, call, admin, pending, hosted, approve, submit, change, revoke, list, catalog, setFlags, consent, approveZip };
 }

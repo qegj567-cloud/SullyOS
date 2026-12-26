@@ -48,7 +48,7 @@ database_name = "sullyos-app-review"
 database_id = "d527be6a-6024-41d0-a969-a99f1b4985d0"
 migrations_dir = "migrations"
 
-# 私有桶，存审核通过时的原始 zip，键是 packages/<指纹>.zip。
+# 私有桶，存过审的规范包（审核后端按校验过的内容重新打的 zip），键是 packages/<指纹>.zip；待审的文件在 uploads/ 下。
 [[r2_buckets]]
 binding = "PACKAGES"
 bucket_name = "sullyos-app-review-packages"
