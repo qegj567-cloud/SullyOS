@@ -14,12 +14,14 @@
  *   cancelOrder(orderId*)
  *
  * 流程: 定位 → 选门店 → 搜商品(可切规格) → 加购 → 算价确认 → 下单 → 取餐码
- * 瑞幸没有"收货地址/配送模式": 门店按经纬度查, 下单也带经纬度 (取餐码自提模式)。
+ * 瑞幸没有"收货地址/配送模式": 门店按经纬度查, 下单也带经纬度 (取餐码自提模式)。经纬度由 callLuckinTool 填, 这里不经手。
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { callLuckinTool, isLuckinConfigured, listLuckinTools } from '../../utils/luckinMcpClient';
 import { autoFixProposalCodesByName } from '../../utils/luckinToolBridge';
+import { setLuckinSessionLocation } from '../../utils/luckinLocation';
+import { getPositionOutsideHiddenPlaces } from '../../utils/userLocation';
 import { luckinItemEmoji } from '../../utils/luckinEmoji';
 import PayQr from './PayQr';
 import TokenImg from '../os/TokenImg';
@@ -48,8 +50,6 @@ interface CartLine {
 interface OrderContext {
     deptId: number | string;
     storeName?: string;
-    longitude: number;
-    latitude: number;
 }
 
 type Step = 'location' | 'store' | 'menu' | 'review' | 'success';
@@ -123,14 +123,16 @@ const LocationStep: React.FC<{ onPick: (lng: number, lat: number) => void }> = (
     const [lng, setLng] = useState('');
     const [lat, setLat] = useState('');
 
-    const useGeo = () => {
-        if (!navigator.geolocation) { setErr('当前环境不支持定位, 请手动选择城市或输入经纬度'); return; }
+    const useGeo = async () => {
         setLocating(true); setErr(null);
-        navigator.geolocation.getCurrentPosition(
-            (pos) => { setLocating(false); onPick(pos.coords.longitude, pos.coords.latitude); },
-            (e) => { setLocating(false); setErr(`定位失败: ${e.message}。可手动选择城市或输入经纬度`); },
-            { enableHighAccuracy: true, timeout: 8000 }
-        );
+        try {
+            const fix = await getPositionOutsideHiddenPlaces();
+            onPick(fix.longitude, fix.latitude);
+        } catch (e: any) {
+            setErr(e?.message || '定位失败, 请手动选择城市或输入经纬度');
+        } finally {
+            setLocating(false);
+        }
     };
 
     const submitManual = () => {
@@ -173,7 +175,7 @@ const LocationStep: React.FC<{ onPick: (lng: number, lat: number) => void }> = (
 
 // ========== Step 2: 选门店 ==========
 
-const StoreStep: React.FC<{ loc: { lng: number; lat: number }; onPick: (ctx: OrderContext) => void; onBack: () => void }> = ({ loc, onPick, onBack }) => {
+const StoreStep: React.FC<{ onPick: (ctx: OrderContext) => void; onBack: () => void }> = ({ onPick, onBack }) => {
     const [loading, setLoading] = useState(true);
     const [err, setErr] = useState<string | null>(null);
     const [stores, setStores] = useState<any[]>([]);
@@ -182,7 +184,7 @@ const StoreStep: React.FC<{ loc: { lng: number; lat: number }; onPick: (ctx: Ord
     const reload = async (deptName?: string) => {
         setLoading(true); setErr(null);
         try {
-            const args: any = { longitude: loc.lng, latitude: loc.lat };
+            const args: any = {};
             if (deptName) args.deptName = deptName;
             const r = await callLuckinTool('queryShopList', args);
             if (!r.success) throw new Error(r.error || '查询门店失败');
@@ -194,7 +196,7 @@ const StoreStep: React.FC<{ loc: { lng: number; lat: number }; onPick: (ctx: Ord
         }
     };
 
-    useEffect(() => { reload(); /* eslint-disable-next-line */ }, [loc.lng, loc.lat]);
+    useEffect(() => { reload(); /* eslint-disable-next-line */ }, []);
 
     return (
         <div className="flex flex-col h-full">
@@ -216,14 +218,14 @@ const StoreStep: React.FC<{ loc: { lng: number; lat: number }; onPick: (ctx: Ord
                     <div className="text-center py-8 text-[12px] text-slate-500">未找到附近门店, 请更换位置或门店名后重试。</div>
                 ) : stores.map((s: any, i: number) => (
                     <button key={s.deptId || i}
-                        onClick={() => onPick({ deptId: s.deptId, storeName: s.deptName, longitude: loc.lng, latitude: loc.lat })}
+                        onClick={() => onPick({ deptId: s.deptId, storeName: s.deptName })}
                         className="w-full p-3 rounded-xl bg-white border border-[#E6DFCF] active:scale-[0.99] active:bg-[#FAF7F0] transition text-left">
                         <div className="flex items-start gap-2">
                             <span className="text-xl shrink-0 mt-0.5">🏪</span>
                             <div className="flex-1 min-w-0">
                                 <div className="flex items-center justify-between gap-2">
                                     <div className="font-bold text-[13px] text-slate-800 truncate flex-1">{s.deptName || '瑞幸门店'}</div>
-                                    {s.distance != null && <div className="text-[10px] text-[#16386F] shrink-0">{typeof s.distance === 'number' ? `${s.distance.toFixed(1)}km` : s.distance}</div>}
+                                    {s.distance != null && <div className="text-[10px] text-[#16386F] shrink-0">约 {s.distance}km</div>}
                                 </div>
                                 {s.address && <div className="text-[11px] text-slate-600 line-clamp-2 leading-snug mt-0.5">{s.address}</div>}
                                 {(s.workTimeStart || s.workTimeEnd) && <div className="text-[10px] text-slate-400 mt-0.5">🕒 {s.workTimeStart}–{s.workTimeEnd}</div>}
@@ -578,8 +580,6 @@ const ReviewStep: React.FC<{
             const args: any = {
                 deptId: ctx.deptId,
                 productList: productList(),
-                longitude: ctx.longitude,
-                latitude: ctx.latitude,
             };
             const coupons = preview?.couponCodeList;
             if (Array.isArray(coupons) && coupons.length) args.couponCodeList = coupons;
@@ -916,7 +916,6 @@ const InAppChat: React.FC<{
 
 const LuckinMiniApp: React.FC<LuckinMiniAppProps> = ({ open, onClose, char, messages, isTyping, onSendMessage, onStateChange, onConfirmOrder }) => {
     const [step, setStep] = useState<Step>('location');
-    const [loc, setLoc] = useState<{ lng: number; lat: number } | null>(null);
     const [ctx, setCtx] = useState<OrderContext | null>(null);
     const [cart, setCart] = useState<Map<string, CartLine>>(new Map());
     const [menuDict, setMenuDict] = useState<Record<string, { name?: string; price?: string | number; productId?: number | string }>>({});
@@ -925,7 +924,6 @@ const LuckinMiniApp: React.FC<LuckinMiniAppProps> = ({ open, onClose, char, mess
     useEffect(() => {
         if (open) {
             setStep('location');
-            setLoc(null);
             setCtx(null);
             setCart(new Map());
             setMenuDict({});
@@ -1067,10 +1065,10 @@ const LuckinMiniApp: React.FC<LuckinMiniAppProps> = ({ open, onClose, char, mess
 
                 <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
                     {step === 'location' && (
-                        <LocationStep onPick={(lng, lat) => { setLoc({ lng, lat }); setStep('store'); }} />
+                        <LocationStep onPick={(longitude, latitude) => { setLuckinSessionLocation({ longitude, latitude }); setStep('store'); }} />
                     )}
-                    {step === 'store' && loc && (
-                        <StoreStep loc={loc} onBack={() => setStep('location')} onPick={(c: OrderContext) => { setCtx(c); setStep('menu'); }} />
+                    {step === 'store' && (
+                        <StoreStep onBack={() => setStep('location')} onPick={(c: OrderContext) => { setCtx(c); setStep('menu'); }} />
                     )}
                     {step === 'menu' && ctx && (
                         <MenuStep ctx={ctx} cart={cart} onCart={updateCart} onProductsSeen={handleProductsSeen} onBack={() => setStep('store')} onReview={() => setStep('review')} />

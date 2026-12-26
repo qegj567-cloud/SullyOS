@@ -2366,10 +2366,10 @@ const MessageItem = React.memo(({
         if (kind === 'checkout' && meta.luckinToolResult) {
             return commonLayout(
                 <LuckinCheckoutCard
+                    charId={m.charId}
                     deptId={meta.luckinToolArgs?.deptId}
                     args={meta.luckinToolArgs}
                     preview={meta.luckinToolResult}
-                    loc={meta.luckinLoc}
                 />
             );
         }
@@ -2380,7 +2380,6 @@ const MessageItem = React.memo(({
                 args={meta.luckinToolArgs}
                 result={meta.luckinToolResult}
                 error={meta.luckinToolError}
-                rawText={meta.luckinToolRawText}
                 kind={kind || 'generic'}
                 onSendCart={onLuckinSendCart}
                 onCandidate={onLuckinCandidate}

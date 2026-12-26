@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { getCurrentPositionSmart } from '../../utils/geo';
+import { getPositionOutsideHiddenPlaces } from '../../utils/userLocation';
 
 /**
  * 瑞幸定位选择 (点"瑞一杯"时弹出)
  *
  * queryShopList / createOrder 的经纬度必填。浏览器/容器抓到的 GPS 常常是机房位置
- * (实测拿到新加坡), 所以这里让用户显式选城市 / 用定位 / 手输, 把对的坐标交给角色。
+ * (实测拿到新加坡), 所以这里让用户显式选城市 / 用定位 / 手输。坐标只留在内存里 (utils/luckinLocation.ts), 角色看不到。
  */
 
 const CITIES: Array<{ name: string; lng: number; lat: number; note?: string }> = [
@@ -36,7 +36,7 @@ const LuckinLocationModal: React.FC<{
     const useGeo = async () => {
         setLocating(true); setErr(null); setGeo(null);
         try {
-            const r = await getCurrentPositionSmart(); // 原生走 Capacitor 插件(弹权限), 浏览器走 navigator
+            const r = await getPositionOutsideHiddenPlaces(); // 原生走 Capacitor 插件(弹权限), 浏览器走 navigator
             setGeo({ lng: r.longitude, lat: r.latitude, acc: r.accuracy });
         } catch (e: any) {
             setErr(e?.message || '定位失败, 可直接选择城市');

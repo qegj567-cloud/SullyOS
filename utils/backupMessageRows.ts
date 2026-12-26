@@ -3,6 +3,7 @@ import type { GalleryImage, Message } from '../types';
 import { patchSentSticker } from './emojiBackup';
 import { patchStickerCard } from './desktopPet/stickerCard';
 import { approxRecordBytes, PAGE_BYTE_BUDGET } from './backupPageReader';
+import { withoutLuckinLocation } from './luckinLocation';
 
 function patchMessageMedia(current: Message | undefined, saved: Message): Message | undefined {
     if (!current || (!saved.charId && !saved.groupId) || !saved.role || !Number.isFinite(saved.timestamp)
@@ -87,6 +88,7 @@ export async function* prepareMessageBatches(pages: AsyncIterable<any[]>,
     prepare?: (rows: any[]) => Promise<void>, legacyOnly = false,
     sizeOf?: (path: string) => number | undefined) {
     for await (const page of pages) {
+        for (let i = 0; i < page.length; i++) page[i] = withoutLuckinLocation(page[i]);
         const legacy = hasLegacyPicture(page);
         if (legacy && legacyOnly && (prepare || sizeOf)) {
             let batch: any[] = [], bytes = 0, hydrate = false;
