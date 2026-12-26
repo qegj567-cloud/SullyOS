@@ -103,6 +103,13 @@ describe('门的顺序', () => {
     expect(await trySubmitCloudGeneration(input({ api: { ...API, apiKey: '' } }))).toEqual({ route: 'local', reason: 'no-credentials' });
   });
 
+  it.each(['http://localhost:11434/v1', 'http://127.0.0.1:1234/v1', 'http://192.168.1.8:8000/v1', 'http://nas.local/v1'])('模型地址 %s 云端连不到 → 本机，不问 Worker、不上传凭据、不进埋点', async (baseUrl) => {
+    expect(await trySubmitCloudGeneration(input({ api: { ...API, baseUrl } }))).toEqual({ route: 'local', reason: 'api-unreachable' });
+    expect(h.probeCalls).toBe(0);
+    expect(h.schedule).not.toHaveBeenCalled();
+    expect(h.trackEvent).not.toHaveBeenCalled();
+  });
+
   it('2.0 没开 → 本机；功能的云端生成关着 → 本机', async () => {
     h.ready = false;
     expect(await trySubmitCloudGeneration(input())).toEqual({ route: 'local', reason: 'amsg2-off' });

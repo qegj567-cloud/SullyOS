@@ -30,6 +30,7 @@ import {
   isOneAtATimeCloudGenPurpose,
 } from '../amsgCloudGenJob';
 import { buildCharGenCredRow } from '../amsgLlmCredentials';
+import { isWorkerReachableUrl } from '../amsgToolPack';
 import { ensureProviderConsent } from '../providerConsent';
 import { clampClaudeTemperature, modelRejectsSamplingParams, stripSamplingParams } from '../samplingParamCompat';
 import { trackCloudGenOutcome } from './analytics';
@@ -108,6 +109,12 @@ export async function trySubmitCloudGeneration(input: CloudGenSubmitInput): Prom
 
   const switches = await getCloudGenFeatureSwitches(purpose);
   if (!switches.enabled) return local('feature-off');
+
+  // 云端连不到用户自己电脑或局域网里的模型，交上去每次都失败；本机直连得到。
+  if (!isWorkerReachableUrl(credRow.value.apiUrl)) {
+    console.warn(`${HEADER} ${purpose} 的模型地址只有本机或局域网能访问，在本机生成`);
+    return local('api-unreachable');
+  }
 
   if (!input.messages.length || !input.messages.every(isCloudGenMessage)) {
     console.warn(`${HEADER} ${purpose} 的消息里有文本和图片以外的内容，这次在本机生成`);

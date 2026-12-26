@@ -205,6 +205,7 @@ export interface CloudGenSubmitInput {
  *   no-credentials      这套 API 没配齐
  *   amsg2-off           没开主动消息 2.0（或没填 Worker）
  *   feature-off         这个功能的「云端生成」关着
+ *   api-unreachable     模型地址是本机或局域网的，云端连不到
  *   worker-unsupported  Worker 太旧，不认识代跑或不认识这个功能
  *   worker-unreachable  这一刻问不到 Worker
  *   unsupported-content 消息里有文本和图片以外的内容
@@ -214,7 +215,7 @@ export interface CloudGenSubmitInput {
  *   occupied            同一角色同一功能的另一件事正在云端跑，而这个功能一次只能做一件，或 Worker 还不会分开排（见 submit.ts）
  */
 export type CloudGenLocalReason =
-  | 'no-credentials' | 'amsg2-off' | 'feature-off' | 'worker-unsupported' | 'worker-unreachable'
+  | 'no-credentials' | 'amsg2-off' | 'feature-off' | 'api-unreachable' | 'worker-unsupported' | 'worker-unreachable'
   | 'unsupported-content' | 'content-too-large' | 'submit-failed' | 'kick-failed' | 'occupied';
 
 /** 结果没送回来，不是模型那头的错（后三个是用户自己关了 2.0、换了 Worker、清空了云端数据；`not-started` 是任务一直没有开始跑）。后台整理遇到这几种只记日志，不点亮「查看报错」。 */
