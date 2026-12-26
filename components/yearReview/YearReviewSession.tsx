@@ -18,6 +18,7 @@ import { saveYearReviewMemory } from '../../utils/yearReview/memory';
 import { addCharacterNumbers, collectYearReviewNumbers, sortCharactersByYearMessages, type YearReviewNumbers } from '../../utils/yearReview/numbers';
 import { YEAR_REVIEW_YEAR } from '../../utils/yearReview/opening';
 import YearPhotoEditor from './YearPhotoEditor';
+import { YearReviewMusic, YearReviewMusicButton } from './YearReviewMusic';
 import type { YearPhoto } from '../../utils/yearReview/photo';
 import BackButton from '../os/BackButton';
 import UsageLoading from '../settings/UsageLoading';
@@ -58,8 +59,9 @@ const timeText = (at: number) => new Date(at).toLocaleString('zh-CN', { year: 'n
 /** 选人、历史、等待这几页的外框：左上角返回，内容区自己滚动。 */
 const Screen: React.FC<{ onBack: () => void; backLabel: string; children: React.ReactNode }> = ({ onBack, backLabel, children }) => (
     <div className="flex h-full flex-col" style={{ paddingTop: 'var(--chrome-top)' }}>
-        <div className="flex h-12 shrink-0 items-center px-4">
+        <div className="flex h-12 shrink-0 items-center justify-between px-4">
             <BackButton onClick={onBack} aria-label={backLabel} className="text-slate-600" />
+            <YearReviewMusicButton />
         </div>
         <div className="flex min-h-0 flex-1 flex-col gap-6 px-6" style={{ paddingBottom: 'calc(var(--safe-bottom, 0px) + 28px)' }}>{children}</div>
     </div>
@@ -357,7 +359,7 @@ export default function YearReviewSession({ onClose }: { onClose: () => void }) 
     }
 
     return <div className="h-full w-full bg-[#f5f6f4] text-slate-700" style={{ fontFamily: FONT }}>
-        {body}
+        <YearReviewMusic>{body}</YearReviewMusic>
         {confirmDialog}
     </div>;
 }

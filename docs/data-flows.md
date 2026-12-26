@@ -403,7 +403,7 @@ ElevenLabs、Fish Audio、MiniMax（识别）、Replicate、Brave Search、Notio
 | 来源 | 用途 | 位置 |
 |---|---|---|
 | `fonts.googleapis.com`、`fonts.gstatic.com` | 启动时加载字体 | `index.html:31` |
-| jsDelivr、`cdn.statically.io`、`raw.githubusercontent.com` 上的素材仓库 | 内置角色、场景图、BGM，镜像轮换 | `utils/assetUrl.ts:31-37` |
+| jsDelivr、`cdn.statically.io`、`raw.githubusercontent.com` 上的素材仓库 | 内置角色、场景图、BGM，镜像轮换。年度报告仅在未静音时请求选中的配乐文件，不附带报告数据 | `utils/assetUrl.ts`、`components/yearReview/YearReviewMusic.tsx` |
 | `sharkpan.xyz`、cdnjs 的 twemoji、`api.dicebear.com`、`transparenttextures.com`、`p1.music.126.net` | 各 App 的图片；dicebear 的参数是 AI 生成的 NPC 名 | `apps/BankApp.tsx:37`，`apps/BrowserApp.tsx:10`，`apps/SocialApp.tsx:522`，`apps/GameApp.tsx:1218`，`apps/music/NeteaseProfilePage.tsx:457` |
 | `cubism.live2d.com` | 网页版本地没有 Live2D 核心库时加载远程脚本；iOS 包只用包内文件 | `utils/live2dCore.ts:54-58`、`:80-82` |
 | 统计脚本 | 网页版加载，见「使用统计」 | `utils/analytics.ts:342` |

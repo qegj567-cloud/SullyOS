@@ -15,6 +15,7 @@ import { perching } from './YearPerch';
 import YearPhotoScene from './YearPhotoScene';
 import YearSnowBackdrop, { snowSky } from './YearSnowBackdrop';
 import YearPhotoEditor, { PhotoButton } from './YearPhotoEditor';
+import { YearReviewMusicButton } from './YearReviewMusic';
 import type { YearPhoto } from '../../utils/yearReview/photo';
 import BackButton from '../os/BackButton';
 import YearReviewBatchSheet from './YearReviewBatchSheet';
@@ -178,16 +179,18 @@ export default function YearReviewReport({ initialPhoto, onPhotoChange, preferre
     return <div className={`relative isolate flex h-full flex-col bg-[#f5f6f4] ${snowy ? 'yr-snowy' : ''} ${exporting ? 'yr-exporting' : ''}`}
         style={{ paddingTop: 'var(--chrome-top)', backgroundColor: snowy ? snowSky(page.id) : undefined }}>
         {snowy && <YearSnowBackdrop page={page.id} full={full} />}
-        <header className="shrink-0 px-6 pt-3">
+        <header className="shrink-0 px-6 pt-3" style={{ containerType: 'inline-size' }}>
             <div aria-hidden="true" className="flex gap-1">
                 {pages.map((p, i) => <div key={p.id} className="h-[3px] flex-1 rounded-sm" style={{ background: i <= index ? '#66735a' : 'var(--yr-track, #dfe3da)' }} />)}
             </div>
-            <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-slate-500">
-                <div className="flex min-w-0 items-center gap-1">
+            <div className="mt-1.5 flex items-center text-xs text-slate-500">
+                <div className="mr-auto flex min-w-0 items-center gap-1">
                     <BackButton onClick={onExit} aria-label="退出年度报告" className="text-slate-600" />
-                    <span className="truncate tabular-nums">{numbers.year} 年度报告 · {pad(index + 1)} / {pad(pages.length)}</span>
+                    <span className="truncate">{numbers.year}<span className={preferredId ? 'yr-header-title' : undefined}> 年度报告</span></span>
+                    <span className="shrink-0 tabular-nums">· {pad(index + 1)} / {pad(pages.length)}</span>
                 </div>
                 {preferredId && <PhotoButton photo={photo} onOpen={() => setEditingPhoto(true)} />}
+                <YearReviewMusicButton />
                 <button type="button" aria-label="分享这一页" onClick={() => openShare('menu')}
                     className="-mr-3 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-600 active:bg-black/5">
                     <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">

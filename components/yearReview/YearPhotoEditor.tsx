@@ -9,6 +9,7 @@ import { petPortrait, photoMembers, type PhotoFigure, type PhotoSlot, type YearP
 import { YEAR_REVIEW_YEAR } from '../../utils/yearReview/opening';
 import { trackEvent } from '../../utils/analytics';
 import BackButton from '../os/BackButton';
+import { YearReviewMusicButton } from './YearReviewMusic';
 import YearPhotoScene, { FigureImage } from './YearPhotoScene';
 
 const Studio = lazy(() => import('../desktopPet/PetStudio').then(m => ({ default: m.PetStudio })));
@@ -18,7 +19,7 @@ export function PhotoButton({ photo, onOpen }: { photo: YearPhoto; onOpen: () =>
     return <button type="button" aria-label="年度合影" onClick={() => {
         trackEvent('打开年度合影');
         onOpen();
-    }} className="ml-auto flex h-11 items-center gap-1 px-2 font-semibold text-[#526346]">
+    }} className="flex h-11 shrink-0 items-center gap-1 whitespace-nowrap px-2 font-semibold text-[#526346]">
         {members.length ? <span className="flex -space-x-1">{members.map(({ slot, figure }) =>
             <span key={slot} className="flex h-7 w-7 items-center justify-center"><FigureImage figure={figure} /></span>)}</span> : <>
             <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
@@ -127,6 +128,7 @@ export default function YearPhotoEditor({ photo, preferredId, opening, onApply, 
     return <div className="yr-editor flex h-full flex-col text-slate-700" style={{ paddingTop: 'var(--chrome-top)' }}>
         <header className="flex h-12 shrink-0 items-center justify-between px-4">
             <BackButton onClick={back} aria-label="返回" className="text-slate-600" />
+            <div className="ml-auto"><YearReviewMusicButton /></div>
             {opening && <button type="button" className="h-11 px-2 text-sm text-slate-600" onClick={() => finish({})}>跳过</button>}
         </header>
         <div className="min-h-0 flex-1 no-scrollbar overflow-y-auto px-6 pb-2">

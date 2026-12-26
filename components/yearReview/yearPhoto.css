@@ -181,6 +181,10 @@
 .yr-figure > img { transform-origin: 50% 95%; }
 
 /* 整页雪景。天空贴顶、雪地贴底，中间随屏幕高度伸缩。文字与卡片色保持原始浅底深字。 */
+/* 小屏同时显示合影、配乐和分享时，给年份和页码留足空间。 */
+@container (max-width: 316px) {
+    .yr-header-title { display: none; }
+}
 .yr-snowy { --yr-bar: #a0abbf; --yr-track: #ffffffb8; transition: background-color .6s; }
 .yr-snowy > :is(header, main, footer) .text-slate-500 { color: #475569; }
 .yr-backdrop {
