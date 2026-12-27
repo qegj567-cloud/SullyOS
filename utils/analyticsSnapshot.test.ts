@@ -959,7 +959,13 @@ describe('快照事件的属性宽度', () => {
     });
 
     it('SAR 发布功能保持小快照', () => {
-        expect(Object.keys(collectSARFeatureFlags(undefined, true)).length).toBeLessThanOrEqual(15);
+        // 正式版的剧情记忆和开发版的推理强度共用这一组，各占一个固定枚举。
+        const flags = collectSARFeatureFlags({ reasoningEffort: 'high' }, true, true);
+        expect(Object.keys(flags)).toHaveLength(16);
+        expect(flags).toMatchObject({ 剧情记忆自定义: '有', 推理强度: '高' });
+        expect(collectSARFeatureFlags(undefined, true, true).剧情记忆自定义).toBe('有');
+        expect(collectSARFeatureFlags(undefined, null, null).剧情记忆自定义).toBe('读取失败');
+        expect(collectSARFeatureFlags(undefined, false, POISON.key as unknown as boolean).剧情记忆自定义).toBe('无');
         expect(collectSARFeatureFlags({ reasoningEffort: 'high' }).推理强度).toBe('高');
         expect(collectSARFeatureFlags({ reasoningEffort: POISON.key as never }).推理强度).toBe('自动');
         expect(collectSARFeatureFlags(undefined, true).剧情归档前确认).toBe('开');

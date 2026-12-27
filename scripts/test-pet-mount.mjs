@@ -86,6 +86,64 @@ try{
     }
     assert.deepEqual(result.fallback,{ears:2,speaking:true,blush:true,isolated:true});
   }
+  // A browser may accept the animation options but replace the SVG transform
+  // instead of adding to it. Sample the actual displayed matrix, not just attributes.
+  const motionParts=await page.evaluate(async()=>{
+    const {mountVectorPet}=await import('/like520/vector-studio/petRuntime.js');
+    const {newProject}=await import('/like520/vector-studio/geometry.js');
+    const host=document.querySelector('.pet-tide-actor'),results=[];
+    const native=Element.prototype.animate;
+    const read=node=>new DOMMatrix(getComputedStyle(node).transform);
+    const area=m=>m.a*m.d-m.b*m.c;
+    const distance=(a,b)=>Math.max(...['a','b','c','d','e','f'].map(key=>Math.abs(a[key]-b[key])));
+    try{
+      for(const replace of [true,false]){
+        Element.prototype.animate=function(keys,options){
+          const animation=native.call(this,keys,replace?{...options,composite:'replace'}:options);
+          animation.pause();animation.currentTime=0;
+          return animation;
+        };
+        for(const body of ['01','02','original']){
+          const raw=newProject();
+          raw.figure.body=body;
+          raw.figure.clothes={headwear:'cloth-30'};
+          const hat='cloth-30:whole';
+          raw.figure.edits[hat]={x:37,y:-18,angle:19,width:122,height:82,flipX:true};
+          raw.figure.trims=[{id:'trim-1',kind:'button',host:hat,points:[[232,78]]}];
+          const before=JSON.stringify(raw);
+          const player=await mountVectorPet(host,raw);
+          try{
+            player.play('idle');
+            let prior;
+            for(const action of ['dizzy','pout','sigh']){
+              player.play(action);
+              const nodes=[host.querySelector('[data-figure-part="'+hat+'"]'),host.querySelector('[data-trim-host="'+hat+'"]')];
+              const starts=nodes.map(read);
+              const trimOffset=()=>nodes[0].getScreenCTM().inverse().multiply(nodes[1].getScreenCTM());
+              const mounted=trimOffset();
+              for(const [i,node] of nodes.entries()){
+                const base=node.transform.baseVal.getItem(0).matrix;
+                const anim=node.getAnimations()[0],duration=anim.effect.getTiming().duration;
+                const at=t=>{anim.currentTime=t*duration;return read(node);};
+                const first=distance(starts[i],prior?.[i]??base);
+                const mid=at(.22),drift=Math.abs(area(mid)/area(base)-1);
+                const end=distance(at(.99999),base);
+                results.push({body,action,replace,part:i,first,drift,end,motion:distance(mid,base)});
+                at(.52);
+              }
+              if(distance(mounted,trimOffset())>.01)throw Error(body+' '+action+': trim slipped off hat');
+              prior=nodes.map(read);
+            }
+            if(before!==JSON.stringify(raw))throw Error('Motion mutated the saved outfit');
+          }finally{player.dispose();}
+        }
+      }
+      return results;
+    }finally{Element.prototype.animate=native;}
+  });
+  for(const row of motionParts){
+    assert.ok(row.first<.01 && row.drift<.001 && row.end<.01 && row.motion>.01,JSON.stringify(row));
+  }
   // Mouth swaps in both rigs must retain the same face-space offset and ink.
   const mouths=await page.evaluate(async()=>{
     const {mountVectorPet}=await import('/like520/vector-studio/petRuntime.js');

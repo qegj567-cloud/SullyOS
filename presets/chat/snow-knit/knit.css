@@ -1,0 +1,1244 @@
+/* 黑猫织雪 · 冬季针织 */
+/* 弹窗、浮动提示与状态胶囊可能挂在聊天舞台之外，只共享色板。 */
+.sully-chat-root, .sully-chat-transfer-compose, .sully-psyche-actions, .sully-chat-dialog,
+.sully-toast, .sully-pill, .sully-chat-strip {
+    --knit-ink: #6d6472;
+    --knit-title: #5e5664;
+    --knit-rose: #935874;
+    --knit-plum: #763f5c;
+    --knit-blush: #ffeaf2;
+    --knit-milk: #fff5f9;
+    --knit-petal: #fad1e1;
+    --knit-slate: #796d7a;
+    --knit-glow: 0 0 7px 1px #ebafc66b;
+    --knit-shadow: 0 3px 12px #ba7f9c20;
+}
+.sully-chat-root, .sully-chat-transfer-compose {
+    --knit-bow: url("./ribbon.svg");
+    --knit-trim: url("./trim.svg");
+    --knit-charms: url("./charms.svg");
+    --knit-snow: url("./flurry.svg") center / 131px 61px repeat, #ffebf3;
+}
+.sully-chat-root {
+    --knit-panel: #fdf8fc;
+    --knit-cat: url("./cat.svg");
+    --knit-mitten: url("./mitten.svg");
+    --knit-stars: url("./glints.svg");
+    --knit-cloth: #fff2f7 url("./cloth.svg") center / 67.5px 45px;
+    isolation: isolate;
+    background: url("./heart.svg") center calc(50% + 10px) / min(78%, 395px) auto no-repeat,
+        url("./paper.svg") center / 390px 435px repeat,
+        linear-gradient(145deg, #fbf8fd, #f5f6fd 36%, #faf9fd 66%, #fff7fb) !important;
+}
+.sully-chat-root::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 20px 0 0;
+    margin: auto;
+    width: min(78%, 395px);
+    height: auto;
+    aspect-ratio: 1.27;
+    max-height: 100%;
+    pointer-events: none;
+    opacity: .21;
+    /* 独立变量便于安装后逐项替换本地素材地址。 */
+    --knit-yarn: url("./yarn.svg");
+    background: var(--knit-cat) center 38% / 68% auto no-repeat,
+        var(--knit-yarn) center 82% / 54% auto no-repeat;
+}
+
+/* 针织与雪边 */
+.sully-chat-header, .sully-chat-inputbar {
+    background: var(--knit-panel) !important;
+    color: var(--knit-ink) !important;
+    box-shadow: none !important;
+    border: 0 !important;
+    overflow: visible !important;
+    backdrop-filter: none !important;
+}
+.sully-chat-inputbar::before, .sully-chat-header::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    height: 24px;
+    left: 0;
+    width: 100%;
+    background: var(--knit-bow) center 66% / 22px 16px no-repeat,
+        var(--knit-trim) center / 110px 24px repeat-x;
+}
+.sully-chat-inputbar::before { bottom: calc(100% - 12px); }
+.sully-chat-header::after { bottom: -5px; z-index: -1; }
+.sully-chat-header {
+    --snow-top: var(--chrome-top, var(--safe-top, 0px));
+    --snow-hand: "Segoe Print", "Bradley Hand", "Chalkboard SE", "Comic Sans MS", cursive;
+    --snow-edge: 72px;
+    --snow-portrait: 56px;
+    --snow-usage: 66px;
+    --snow-cat: 55px;
+    --snow-cap: url("./snowcap.svg");
+    background: linear-gradient(white, white) top / 100% var(--snow-top) no-repeat,
+        var(--snow-cap) center bottom / 100% 9px no-repeat,
+        linear-gradient(110deg, #fbf8fc, #f8f8fe 64%, #fbf7fb) !important;
+    padding: calc(var(--snow-top) + 11px) 0 13px !important;
+    min-height: 0 !important;
+    isolation: isolate;
+}
+.sully-chat-header::before {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    z-index: -1;
+    height: 17px;
+    inset: var(--snow-top) 0 auto;
+    background: url("./scallop.svg") center top / 137px 17px repeat-x;
+}
+.sully-chat-header-row {
+    display: grid !important;
+    grid-template-columns: 44px minmax(0, 1fr) auto auto;
+    align-items: center;
+    min-height: 70px;
+    gap: 0 !important;
+}
+.sully-chat-back, .sully-chat-trigger, .sully-chat-extra-action {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    color: #868793 !important;
+    background: none !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    align-self: center;
+    position: relative;
+}
+.sully-chat-back { z-index: 1; background: url("./back.svg") center / 17px 23px no-repeat !important; }
+.sully-chat-trigger { background: url("./wish.svg") center / 25px 25px no-repeat !important; }
+.sully-chat-trigger[data-icon="stop"] { background-image: url("./stop.svg") !important; }
+.sully-chat-back svg, .sully-chat-trigger svg { opacity: 0; }
+.sully-chat-back:active, .sully-chat-trigger:active { transform: scale(.91); }
+.sully-chat-selection-bar { color: var(--knit-title); min-height: 70px; padding-inline: 10px; }
+.sully-chat-task-badge, .sully-chat-selection-cancel {
+    color: var(--knit-plum) !important;
+    background: var(--knit-milk) !important;
+    border-color: var(--knit-petal) !important;
+    border-radius: 12px;
+}
+.sully-chat-selection-count { font-variant-numeric: tabular-nums; color: var(--knit-title) !important; }
+.sully-chat-selection-check[data-selected="true"] {
+    border-color: var(--knit-rose) !important;
+    background-color: var(--knit-rose) !important;
+    color: white !important;
+}
+.sully-chat-selection-actions { background: var(--knit-milk) !important; }
+.sully-chat-selection-action { border-radius: 15px; }
+.sully-chat-selection-action[data-selection-action="favorite"]:enabled {
+    background: var(--knit-blush);
+    color: var(--knit-plum);
+}
+.sully-chat-selection-action[data-selection-action="forward"]:enabled {
+    background: var(--knit-rose);
+    color: white;
+}
+
+.sully-chat-header-row:not(:has(.sully-chat-trigger, .sully-chat-extra-action)) { padding-right: 10px; }
+.sully-chat-identity {
+    position: relative;
+    isolation: isolate;
+    display: grid !important;
+    grid-template-columns: var(--snow-portrait) minmax(0, 1fr);
+    gap: 11px !important;
+    padding-right: var(--snow-edge);
+    margin-right: 0;
+    align-self: stretch;
+    align-items: center !important;
+    --snow-friend: url("./snowfriend.svg");
+    background: var(--snow-friend) right calc(var(--snow-edge) * .43) bottom / calc(var(--snow-edge) * .69) auto no-repeat;
+}
+.sully-chat-identity::before, .sully-chat-identity::after {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+}
+.sully-chat-identity::before {
+    z-index: -1;
+    width: calc(var(--snow-portrait) * 1.21);
+    aspect-ratio: 128 / 106;
+    left: calc(var(--snow-portrait) * -.105);
+    top: 50%;
+    transform: translateY(-50%);
+    background: url("./frost.svg") center / contain no-repeat;
+}
+.sully-chat-avatar {
+    --portrait-cutout: url("./heart-mask.svg");
+    width: var(--snow-portrait) !important;
+    height: calc(var(--snow-portrait) * .82) !important;
+    object-fit: cover;
+    border-radius: 0 !important;
+    -webkit-mask: var(--portrait-cutout) center / 100% 100% no-repeat;
+    mask: var(--portrait-cutout) center / 100% 100% no-repeat;
+    justify-self: center;
+    box-shadow: none !important;
+}
+.sully-chat-identity::after {
+    width: var(--snow-cat);
+    aspect-ratio: 179 / 155;
+    right: -2px;
+    bottom: -16px;
+    background: url("./mimi.svg") center / contain no-repeat;
+}
+.sully-chat-info {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: center;
+    justify-items: start;
+    align-items: center !important;
+    padding-top: 5px;
+    row-gap: 0;
+    line-height: 1.15;
+    color: var(--knit-title);
+}
+.sully-chat-original-name { display: none; }
+.sully-chat-name {
+    grid-area: 1 / 1;
+    min-width: 0;
+    max-width: 100%;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap;
+    font-size: 17px !important;
+    font-weight: 700 !important;
+    line-height: 22px;
+    letter-spacing: .01em;
+    color: var(--knit-title) !important;
+}
+.sully-chat-info:not(:has(.sully-chat-buffs, .sully-chat-custom-status)) .sully-chat-name {
+    grid-row: 1 / 3;
+}
+/* 在线点随心形头像移动。自定义状态和群聊仅显示原文。 */
+.sully-chat-info:has(.sully-chat-online-status > span)::before {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    pointer-events: none;
+    left: calc(var(--snow-portrait) * .8);
+    top: calc(50% + var(--snow-portrait) * .18);
+    width: 10px;
+    height: 10px;
+    background: #ccdef9;
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px white;
+}
+.sully-chat-status { display: contents !important; }
+.sully-chat-online-status, .sully-chat-custom-status > span:first-child { display: none !important; }
+.sully-chat-custom-status {
+    grid-area: 2 / 1;
+    max-width: 100%;
+    color: var(--knit-slate) !important;
+    font-size: 12px !important;
+}
+.sully-chat-info:has(.sully-chat-buffs) .sully-chat-custom-status { grid-row: 3; }
+.sully-chat-status span:last-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sully-chat-status > div:not(.sully-chat-online-status,.sully-chat-custom-status,.sully-chat-token) {
+    grid-column: 1 / -1;
+    color: #696f83 !important;
+    background: transparent !important;
+    border: 0 !important;
+    animation: none !important;
+    padding: 0 !important;
+}
+.sully-chat-token {
+    grid-area: 1 / 2 / 3 / 3;
+    justify-self: end;
+    align-self: center;
+    width: var(--snow-usage);
+    padding: 0 6px 0 0 !important;
+    height: 30px;
+    display: grid;
+    place-items: center;
+    color: #895c78 !important;
+    font: 600 11px/1 var(--snow-hand) !important;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: .04em;
+    transform: translate(7px, -2px) rotate(-3deg);
+    border: 0 !important;
+    background: url("./speech.svg") center / 100% 100% no-repeat !important;
+}
+.sully-chat-token-unit {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+/* 名字由聊天备注开关决定。第二行独立收缩，保留整行的点击区域。 */
+.sully-chat-info > :has(> .sully-chat-buffs) {
+    grid-area: 2 / 1;
+    margin: 0 !important;
+    min-width: 0;
+    width: 100%;
+}
+.sully-chat-buffs:has(.sully-chat-buff-signature) .sully-chat-buff-chips { display: none !important; }
+.sully-chat-buff-signature {
+    display: block !important;
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    color: var(--knit-slate);
+    font-size: 12px !important;
+    line-height: 23px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.sully-chat-buff-signature[data-labels] > span { display: none; }
+.sully-chat-buff-signature::before { content: attr(data-labels); }
+.sully-chat-buff-signature[aria-expanded="true"] { color: #925978; }
+.sully-chat-buff-panel, .sully-chat-buff-detail {
+    background: #fffeff !important;
+    border: 0 !important;
+    border-radius: 18px !important;
+    color: var(--knit-ink) !important;
+    box-shadow: 0 5px 18px #636d8c21 !important;
+    margin-top: 17px !important;
+}
+.sully-chat-buff-panel > div:first-child { color: var(--knit-slate) !important; }
+.sully-chat-buff-panel button {
+    color: var(--knit-rose) !important;
+    background: var(--knit-milk) !important;
+    border: 0 !important;
+    font-size: 13px !important;
+    padding: 7px 12px !important;
+    border-radius: 20px !important;
+}
+.sully-chat-buff-detail button, .sully-chat-buff-detail [style*="color"] { color: var(--knit-rose) !important; }
+.sully-chat-header-row:has(.sully-chat-extra-action) {
+    --snow-edge: 58px;
+    --snow-cat: 39px;
+    --snow-portrait: 48px;
+    --snow-usage: 56px;
+}
+@media (max-width: 370px) {
+    .sully-chat-header {
+        --snow-edge: 58px;
+        --snow-portrait: 48px;
+        --snow-usage: 55px;
+        --snow-cat: 43px;
+    }
+    .sully-chat-identity { gap: 10px !important; }
+    .sully-chat-name { font-size: 15px !important; }
+    .sully-chat-buff-signature { font-size: 11px !important; }
+    .sully-chat-token { font-size: 10px !important; letter-spacing: 0; padding-right: 5px !important; }
+    .sully-chat-header-row:has(.sully-chat-extra-action) {
+        --snow-edge: 35px;
+        --snow-usage: 50px;
+        --snow-portrait: 42px;
+        --snow-cat: 35px;
+    }
+    .sully-chat-header-row:has(.sully-chat-extra-action) .sully-chat-identity { background: none; }
+}
+
+/* 雪地 */
+.sully-chat-messages { padding-block: 31px 24px !important; }
+.sully-chat-day-divider { margin: 0 0 22px !important; }
+.sully-chat-time-divider .sully-chat-timestamp, .sully-chat-day-divider time {
+    color: var(--knit-slate) !important;
+    font-size: 11px;
+    letter-spacing: .06em;
+}
+.sully-chat-time-divider .sully-chat-timestamp::before, .sully-chat-day-divider time::before,
+.sully-chat-time-divider .sully-chat-timestamp::after, .sully-chat-day-divider time::after {
+    content: "";
+    display: inline-block;
+    width: 19px;
+    height: 21px;
+    margin: -4px 5px;
+    background: var(--knit-mitten) center / contain no-repeat;
+}
+.sully-chat-time-divider .sully-chat-timestamp::before,
+.sully-chat-day-divider time::before { transform: scaleX(-1); }
+.sully-chat-avatar-timestamp, .sully-chat-timestamp-slot .sully-chat-timestamp,
+.sully-chat-message-sender {
+    color: #70768b !important;
+    background-color: transparent;
+    border-radius: 6px;
+}
+.sully-chat-avatar-timestamp { margin-top: 3px; padding-top: 0 !important; font-size: 10px !important; font-weight: 500; }
+.sully-chat-avatar-wrap { overflow: visible !important; }
+.sully-chat-message-avatar-img { box-shadow: none !important; }
+.sully-chat-avatar-wrap::after {
+    content: "";
+    position: absolute;
+    inset: -20%;
+    background: url("./frame.svg") center / contain no-repeat;
+    pointer-events: none;
+}
+.sully-chat-message-user .sully-chat-avatar-wrap::after { transform: scaleX(-1); }
+.sully-chat-message-avatar-slot, .sully-chat-turn-avatar-slot { color: #6a718c; }
+.sully-chat-message-avatar, .sully-chat-turn-avatar { background: transparent; }
+.sully-chat-avatar-frame { pointer-events: none; }
+.sully-chat-avatar-wrap:has(> .sully-chat-avatar-frame)::after { content: none; }
+.sully-chat-message { scroll-margin-block: 16px; }
+.sully-chat-message-ai .sully-chat-message-sender { color: var(--knit-rose) !important; }
+.sully-chat-message-content { overflow-wrap: anywhere; }
+/* 卡片的定宽子项不能把气泡列撑出窄屏；右侧给滑动引用提示留位。 */
+.sully-chat-message-content > div > div:has(> .sully-chat-card) { max-width: 100%; }
+.sully-chat-message-ai:not(.sully-chat-message-module) .sully-chat-message-content > [aria-hidden="true"] { right: -34px; }
+.sully-chat-message-group-first .sully-chat-message-content { scroll-margin-top: 10px; }
+.sully-chat-message:not(.sully-chat-message-group-first) { padding-top: 4px; }
+.sully-chat-message-module .sully-chat-message-content { color: var(--knit-ink); }
+.sully-chat-message-group-first .sully-chat-message-sender { font-weight: 600; }
+.sully-chat-message-group-last .sully-chat-timestamp-slot { font-variant-numeric: tabular-nums; }
+.sully-chat-tool-trace { margin-top: 9px !important; }
+.sully-chat-tool-trace, .sully-chat-app-open, .sully-chat-history-load,
+.sully-chat-system .sully-chat-system-notice, .sully-chat-interaction .sully-chat-poke,
+.sully-chat-output-limit-note {
+    color: #62697e !important;
+    background: #ffffff !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+}
+.sully-chat-app-open, .sully-chat-history-load { background: var(--knit-blush) !important; }
+.sully-chat-send-progress[data-working="true"], .sully-chat-output-limit-hint { color: var(--knit-plum) !important; }
+.sully-chat-output-limit-hint { line-height: 1.65; white-space: normal; overflow-wrap: anywhere; }
+.sully-chat-history-older, .sully-chat-history-newer { color: var(--knit-plum) !important; }
+.sully-chat-history-end { color: var(--knit-ink); text-shadow: 0 1px 2px white; }
+.sully-chat-history-return, .sully-chat-history-latest { box-shadow: var(--knit-shadow); }
+.sully-chat-history-return { background: white; color: var(--knit-plum); }
+.sully-chat-history-latest { background: var(--knit-rose); color: white; }
+
+/* 雪团的四角随短句收窄。内缘保留纯色底，在素材加载前保持文字可读。 */
+.sully-bubble-ai, .sully-bubble-user {
+    padding: 8px 17px 9px !important;
+    min-width: 52px;
+    min-height: 39px;
+    border: 0 solid transparent !important;
+    box-shadow: none !important;
+    overflow-wrap: anywhere;
+}
+.sully-bubble-ai {
+    color: #70707e !important;
+    background: #fff !important;
+    border-radius: 24px 31px 36px 22px / 21px 20px 25px 23px !important;
+}
+.sully-bubble-user {
+    color: #706f7d !important;
+    background: #fff2f7 !important;
+    border-radius: 23px 34px 20px 17px / 19px 26px 16px 22px !important;
+}
+.sully-bubble-tail-visible {
+    border-width: 8px 9px 7px !important;
+    background-clip: padding-box !important;
+    padding: 0 8px 2px !important;
+}
+.sully-bubble-ai.sully-bubble-tail-visible {
+    border-image: url("./cloud.svg") 21 26 23 31 fill / 21px min(26px, 22%) 23px min(31px, 37%) / 0 0 0 8px stretch !important;
+}
+.sully-bubble-user.sully-bubble-tail-visible {
+    border-image: url("./blush.svg") 21 31 23 26 fill / 21px min(31px, 37%) 23px min(26px, 22%) / 0 8px 0 0 stretch !important;
+}
+.sully-bubble-ai.sully-bubble-tail-hidden:not(.sully-bubble-group-first) { border-top-left-radius: 14px !important; }
+.sully-bubble-user.sully-bubble-tail-hidden:not(.sully-bubble-group-last) { border-bottom-right-radius: 14px !important; }
+.sully-chat-reply {
+    font-size: 11px !important;
+    background: #fff9fb !important;
+    border: 0 !important;
+    border-radius: 12px !important;
+    opacity: 1 !important;
+}
+.sully-chat-prose > .border-t { border: 0 !important; color: var(--knit-ink); background: var(--knit-milk); padding: 7px 10px; border-radius: 8px; }
+.sully-chat-prose > .border-t > .select-none { color: #6c7288; opacity: 1; }
+.sully-chat-reply-name { color: var(--knit-rose) !important; }
+.sully-chat-reply-text { color: #646a7e !important; }
+.sully-emoji-msg { filter: none !important; object-fit: contain; }
+.sully-voice-bar-shell { color: var(--knit-ink); max-width: 100%; }
+.sully-voice-bar, .sully-voice-bar-transcript {
+    border-radius: 20px !important;
+    border: 0 !important;
+    color: var(--knit-ink) !important;
+}
+.sully-voice-bar-transcript, .sully-voice-bar-loading, .sully-voice-bar-placeholder { background: #fff !important; }
+.sully-voice-bar-button { box-shadow: none !important; }
+.sully-voice-bar-toggle { box-shadow: none !important; color: var(--knit-rose) !important; background: var(--knit-blush) !important; }
+.sully-voice-bar-wave { color: #ba7896; }
+.sully-voice-bar-wave-segment { background-color: currentColor !important; }
+
+/* 心象 · 粉色针织信封 */
+.sully-chat-psyche-row { padding-bottom: 7px; }
+.sully-psyche { color: var(--knit-ink); }
+.sully-psyche-card {
+    border: 0 !important;
+    border-radius: 20px !important;
+    background: var(--knit-snow) !important;
+    box-shadow: var(--knit-shadow) !important;
+    padding: 18px 9px 9px !important;
+}
+.sully-psyche-card::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 15px;
+    background: var(--knit-bow) center / 20px 14px no-repeat, var(--knit-trim) center bottom / 96px 21px repeat-x;
+    pointer-events: none;
+}
+.sully-psyche-title, .sully-psyche-status, .sully-psyche-subtitle,
+.sully-psyche-card button, .sully-psyche-translation-tools {
+    color: var(--knit-rose) !important;
+    white-space: nowrap;
+    letter-spacing: .05em !important;
+}
+.sully-psyche-status { opacity: 1 !important; font-size: 11px !important; }
+.sully-psyche-card button[aria-label="心象操作"], .sully-psyche-actions-button { letter-spacing: .12em !important; font-weight: 700; }
+.sully-psyche-title::before {
+    content: "";
+    display: inline-block;
+    width: 26px;
+    height: 26px;
+    vertical-align: middle;
+    background: var(--knit-charms) 33.3333% 75% / 400% 500% no-repeat;
+    margin-right: 5px;
+}
+.sully-psyche-preview, .sully-psyche-body {
+    color: var(--knit-ink) !important;
+    border: 0 !important;
+    border-radius: 13px;
+    background: #fff;
+    padding: 10px 13px !important;
+    font-size: 13px !important;
+    line-height: 1.8 !important;
+}
+.sully-psyche-body {
+    padding-block: 14px !important;
+    overflow-wrap: anywhere;
+    mask-image: none !important;
+    -webkit-mask-image: none !important;
+    text-wrap: pretty;
+}
+.sully-psyche-parallel { overflow-wrap: anywhere; }
+.sully-psyche-parallel-pair + .sully-psyche-parallel-pair { border-top: 1px dashed var(--knit-petal); }
+.sully-psyche-parallel-original { color: var(--knit-ink); opacity: 1; }
+.sully-psyche-parallel-translation, .sully-psyche-preview > span { color: var(--knit-rose) !important; }
+.sully-psyche-translation-error {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    color: #8c3347 !important;
+    background: #fff1f4;
+    border-color: #edb5c4;
+}
+.sully-psyche-actions { background: var(--knit-milk); box-shadow: var(--knit-shadow); }
+.sully-psyche-actions .sully-psyche-actions-title { color: var(--knit-ink); letter-spacing: .12em; }
+.sully-psyche-actions .sully-psyche-actions-item { background: white; color: var(--knit-plum); border-color: var(--knit-blush); }
+.sully-psyche-actions .sully-psyche-actions-cancel { background: var(--knit-blush); color: var(--knit-title); }
+.sully-psyche-view-switch { background: white; border: none; border-radius: 12px; }
+.sully-psyche-view-switch button[aria-pressed="true"] { background: var(--knit-blush); border-radius: 10px; }
+
+/* 转账 · 小猫雪票。原本的状态文案、勾和退回箭头保留。 */
+.sully-chat-transfer-card, .sully-chat-transfer-receipt {
+    --knit-stamp: var(--knit-rose);
+    --knit-seal: var(--knit-blush);
+    max-width: 100%;
+    color: var(--knit-stamp) !important;
+    border: 0 !important;
+    background: #fffdfe !important;
+    border-radius: 21px !important;
+    box-shadow: var(--knit-shadow) !important;
+    overflow-wrap: anywhere;
+}
+.sully-chat-transfer-card[data-status="accepted"], .sully-chat-transfer-receipt[data-status="accepted"] {
+    --knit-stamp: var(--knit-plum);
+    --knit-seal: var(--knit-petal);
+}
+.sully-chat-transfer-card[data-status="returned"], .sully-chat-transfer-receipt[data-status="returned"] {
+    --knit-stamp: #7d6073;
+    --knit-seal: #f7e9f0;
+}
+.sully-chat-transfer-card { isolation: isolate; padding: 11px 15px 12px !important; }
+.sully-chat-transfer-header { margin-bottom: 3px !important; gap: 7px !important; }
+.sully-chat-transfer-card::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: -1;
+    height: 93px;
+    background: var(--knit-trim) center bottom / 96px 21px repeat-x, var(--knit-snow);
+    pointer-events: none;
+}
+.sully-chat-transfer-watermark {
+    color: transparent;
+    top: 15px !important;
+    right: 8px !important;
+    height: 64px;
+    width: 31%;
+    opacity: 1 !important;
+    background: var(--knit-cat) center bottom / contain no-repeat;
+    pointer-events: none;
+}
+.sully-chat-transfer-icon, .sully-chat-transfer-card .sully-chat-transfer-status {
+    background: var(--knit-seal) !important;
+    color: var(--knit-stamp) !important;
+    backdrop-filter: none !important;
+}
+.sully-chat-transfer-card .sully-chat-transfer-icon, .sully-chat-transfer-detail-header > div:has(span) > div {
+    width: 32px;
+    height: 32px;
+    flex: none;
+    background: var(--knit-charms) 66.6667% 0 / 400% 500% no-repeat !important;
+}
+.sully-chat-transfer-header .sully-chat-transfer-icon svg, .sully-chat-transfer-detail-header svg { visibility: hidden; }
+.sully-chat-transfer-status { flex: none; font-size: 11px !important; font-weight: 600; }
+.sully-chat-transfer-card .sully-chat-transfer-status { padding: 3px 10px; }
+.sully-chat-transfer-amount, .sully-chat-transfer-receipt .sully-chat-transfer-status {
+    color: var(--knit-stamp) !important;
+    font-variant-numeric: tabular-nums;
+}
+.sully-chat-transfer-card .sully-chat-transfer-amount {
+    max-width: 68%;
+    line-height: 1.2;
+    font-size: 25px;
+    margin: 0 0 25px 3px;
+}
+.sully-chat-transfer-card[data-status="pending"] .sully-chat-transfer-recipient::after {
+    content: "";
+    position: absolute;
+    right: 16px;
+    bottom: 14px;
+    height: 15px;
+    width: 22px;
+    background: var(--knit-bow) center / contain no-repeat;
+}
+.sully-chat-transfer-brand { color: var(--knit-rose) !important; font-weight: 600 !important; }
+.sully-chat-transfer-note, .sully-chat-transfer-recipient { color: var(--knit-ink) !important; }
+.sully-chat-transfer-note { font-size: 12px !important; margin: 5px 0 !important; }
+.sully-chat-transfer-recipient { padding-right: 6px; font-size: 11px !important; }
+.sully-chat-transfer-card[data-status="pending"] .sully-chat-transfer-recipient { padding-right: 30px; }
+.sully-chat-transfer-receipt { background: var(--knit-milk) !important; }
+.sully-chat-transfer-receipt .sully-chat-transfer-amount { font-size: 12px; }
+.sully-chat-transfer-overlay, .sully-chat-transfer-compose > :first-child {
+    background: #58435654 !important;
+    backdrop-filter: none !important;
+}
+.sully-chat-transfer-dialog, .sully-chat-transfer-compose > div:has(h3) {
+    background: #fffdfe !important;
+    color: var(--knit-ink) !important;
+    box-shadow: 0 9px 30px #794d6821 !important;
+}
+.sully-chat-transfer-dialog { max-height: 100%; overflow-y: auto !important; }
+.sully-chat-transfer-dialog[tabindex="-1"]:focus { outline: none; }
+.sully-chat-transfer-detail-header {
+    background: var(--knit-cat) right 14px bottom 17px / 31% auto no-repeat,
+        var(--knit-stars) right 17px top 14px / 26px auto no-repeat, var(--knit-snow) !important;
+    color: var(--knit-rose) !important;
+    overflow-wrap: anywhere;
+    padding: 20px 22px 32px !important;
+}
+.sully-chat-transfer-detail-header::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 24px;
+    background: var(--knit-bow) center 60% / 21px 15px no-repeat,
+        var(--knit-trim) center / 110px 24px repeat-x;
+    pointer-events: none;
+}
+.sully-chat-transfer-detail-header > .absolute { display: none; }
+.sully-chat-transfer-detail-header > div, .sully-chat-transfer-detail-header span { color: inherit !important; }
+.sully-chat-transfer-detail-header > div:has(span) { margin-bottom: 13px; gap: 6px; }
+.sully-chat-transfer-detail-header > div:not(:has(span)) { max-width: 65%; }
+.sully-chat-transfer-detail-header .sully-chat-transfer-detail-amount {
+    color: var(--knit-plum) !important;
+    font-variant-numeric: tabular-nums;
+    font-size: clamp(24px, 8vw, 32px) !important;
+    line-height: 1.2;
+}
+.sully-chat-transfer-detail-body { overflow-wrap: anywhere; padding: 14px 20px 20px !important; }
+.sully-chat-transfer-detail-note {
+    background: var(--knit-milk) !important;
+    color: var(--knit-ink);
+}
+.sully-chat-transfer-detail-note > div { color: inherit; }
+.sully-chat-transfer-detail-body > div > span:first-child, .sully-chat-transfer-detail-note > div:first-child {
+    color: var(--knit-slate) !important;
+    flex: none;
+    margin-right: 12px;
+}
+.sully-chat-transfer-detail-body > div > span:last-child {
+    color: var(--knit-rose) !important;
+    text-align: right;
+    font-weight: 600;
+}
+.sully-chat-transfer-detail-actions { gap: 10px !important; }
+.sully-chat-transfer-dialog button, .sully-chat-transfer-compose button {
+    background: var(--knit-milk) !important;
+    color: var(--knit-rose) !important;
+    box-shadow: none !important;
+}
+.sully-chat-transfer-dialog button, .sully-chat-transfer-compose button:only-child {
+    min-height: 44px;
+    border-radius: 22px !important;
+}
+.sully-chat-transfer-dialog .sully-chat-transfer-accept, .sully-chat-transfer-compose button:only-child {
+    background: var(--knit-petal) !important;
+    color: var(--knit-plum) !important;
+}
+.sully-chat-transfer-return { font-weight: 500; }
+.sully-chat-transfer-compose > div:has(h3)::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 13px;
+    background: var(--knit-trim) center bottom / 96px 21px repeat-x, var(--knit-snow);
+    pointer-events: none;
+}
+.sully-chat-transfer-compose h3::after {
+    content: "";
+    display: inline-block;
+    margin-left: 8px;
+    width: 22px;
+    height: 17px;
+    background: var(--knit-bow) center / contain no-repeat;
+    vertical-align: middle;
+}
+.sully-chat-transfer-compose h3, .sully-chat-transfer-compose label span { color: var(--knit-rose) !important; }
+.sully-chat-transfer-compose label > span:has(input), .sully-chat-transfer-compose input {
+    background: var(--knit-milk) !important;
+    border: 0 !important;
+}
+.sully-chat-transfer-compose input {
+    color: var(--knit-plum) !important;
+    caret-color: var(--knit-rose);
+    font-size: 16px;
+}
+.sully-chat-transfer-compose input[inputmode="decimal"] { font-size: 24px; }
+.sully-chat-transfer-compose input::placeholder { color: var(--knit-slate); }
+.sully-chat-transfer-compose input:focus { outline: 2px solid transparent; }
+.sully-chat-transfer-compose label > span:focus-within, .sully-chat-transfer-compose input:not([inputmode]):focus {
+    box-shadow: var(--knit-glow);
+}
+
+/* 加号与纸飞机共用单色图。生成、停止和文字按钮沿用各自的语义。 */
+.sully-chat-inputbar[data-panel] { --knit-tools: url("./tools.svg"); }
+.sully-chat-composer { gap: 4px !important; padding: 10px 6px 9px !important; }
+.sully-chat-input-wrap {
+    border: 0 !important;
+    border-radius: 22px !important;
+    background: #fffdfe !important;
+    box-shadow: 0 2px 6px #d7b8c72b !important;
+}
+/* 焦点跟随整条圆角输入栏，避免内层文本框的直角轮廓切过两端。 */
+.sully-chat-input-wrap:focus-within {
+    box-shadow: var(--knit-glow) !important;
+}
+.sully-chat-textarea:focus { outline: none; }
+@media (forced-colors: active), (prefers-contrast: more) {
+    .sully-chat-input-wrap:focus-within {
+        outline: 2px solid Highlight;
+        outline-offset: 1px;
+    }
+}
+.sully-chat-textarea {
+    min-height: 38px;
+    field-sizing: content;
+    padding: 8px 4px 8px 19px !important;
+    color: var(--knit-ink) !important;
+    caret-color: var(--knit-rose);
+    font-size: 16px !important;
+    line-height: 22px !important;
+    box-shadow: none !important;
+}
+.sully-chat-textarea::placeholder { color: #70768b !important; }
+.sully-chat-voice-button, .sully-chat-emoji-button { color: #b6b4c4 !important; }
+.sully-chat-voice-button[aria-expanded="true"], .sully-chat-inputbar[data-panel="emojis"] .sully-chat-emoji-button {
+    background: var(--knit-blush) !important;
+    color: var(--knit-rose) !important;
+    border-radius: 50%;
+}
+.sully-chat-inputbar[data-panel] .sully-chat-actions-button,
+.sully-chat-inputbar[data-panel] .sully-chat-send-button {
+    color: #a6a5b6 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+}
+.sully-chat-inputbar[data-panel] .sully-chat-actions-button {
+    background: var(--knit-tools) left center / 200% 100% no-repeat !important;
+}
+.sully-chat-actions-button svg, .sully-chat-send-button:not([data-guide="generate"]) svg { opacity: 0; }
+.sully-chat-actions-button[aria-expanded="true"] { transform: rotate(45deg); }
+.sully-chat-inputbar[data-panel] .sully-chat-send-button:not([data-guide="generate"]):has(> svg) {
+    background: var(--knit-tools) right center / 200% 100% no-repeat !important;
+}
+.sully-chat-send-button:disabled { opacity: .55 !important; }
+.sully-chat-emoji-suggestions, .sully-chat-auto-reply, .sully-chat-panel {
+    border: 0 !important;
+    background: var(--knit-panel) !important;
+    color: var(--knit-ink) !important;
+    backdrop-filter: none !important;
+}
+.sully-chat-emoji-suggestions button, .sully-chat-panel button { -webkit-tap-highlight-color: #f6cedf66; }
+.sully-chat-action-page {
+    padding: 19px 12px 18px !important;
+    grid-template-rows: repeat(2, 89px) !important;
+    gap: 15px 2px !important;
+}
+.sully-chat-action-page button, .sully-chat-action-page .sully-chat-action {
+    color: #5b6378 !important;
+    gap: 4px !important;
+    justify-content: flex-start;
+}
+.sully-chat-action-page button > span:last-child, .sully-chat-action-label { font-size: 12px; font-weight: 500; }
+.sully-chat-action-page button > [data-action-icon], .sully-chat-action-page .sully-chat-action-icon {
+    width: 57px;
+    height: 57px;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: url("./puff.svg") center / contain no-repeat !important;
+    box-shadow: none !important;
+}
+.sully-chat-action-page [data-action-icon]::before {
+    content: "";
+    width: 40px;
+    height: 40px;
+    background: var(--knit-charms) var(--charm-position) / 400% 500% no-repeat;
+    pointer-events: none;
+}
+.sully-chat-action-page [data-action-icon] > svg { display: none; }
+.sully-chat-action-page [data-action-icon="collaboration"] { --charm-position: 0 0%; }
+.sully-chat-action-page [data-action-icon="meetup"] { --charm-position: 33.3333% 0%; }
+.sully-chat-action-page [data-action-icon="transfer"] { --charm-position: 66.6667% 0%; }
+.sully-chat-action-page [data-action-icon="poke"] { --charm-position: 100% 0%; }
+.sully-chat-action-page [data-action-icon="image"] { --charm-position: 0 25%; }
+.sully-chat-action-page [data-action-icon="settings"] { --charm-position: 33.3333% 25%; }
+.sully-chat-action-page [data-action-icon="reroll"] { --charm-position: 66.6667% 25%; }
+.sully-chat-action-page [data-action-icon="schedule"] { --charm-position: 100% 25%; }
+.sully-chat-action-page [data-action-icon="away-message"] { --charm-position: 0 50%; }
+.sully-chat-action-page [data-action-icon="active-msg-2"] { --charm-position: 33.3333% 50%; }
+.sully-chat-action-page [data-action-icon="mcd"] { --charm-position: 66.6667% 50%; }
+.sully-chat-action-page [data-action-icon="luckin"] { --charm-position: 100% 50%; }
+.sully-chat-action-page [data-action-icon="html-mode-toggle"] { --charm-position: 0 75%; }
+.sully-chat-action-page [data-action-icon="thinking-settings"] { --charm-position: 33.3333% 75%; }
+.sully-chat-action-page [data-action-icon="chrome-css"] { --charm-position: 66.6667% 75%; }
+.sully-chat-action-page [data-action-icon="archive"] { --charm-position: 100% 75%; }
+.sully-chat-action-page [data-action-icon="memory-link"] { --charm-position: 0 100%; }
+.sully-chat-action-page [data-action-icon="favorites"] { --charm-position: 33.3333% 100%; }
+.sully-chat-action-page [data-action-icon="export-chat"] { --charm-position: 66.6667% 100%; }
+.sully-chat-action-page [data-action-icon="send-voice"] { --charm-position: 100% 100%; }
+.sully-chat-action-page .sully-chat-action-voice { color: #787781 !important; }
+.sully-chat-panel .sully-chat-page-dot[data-active="true"] { background: #d890ad !important; }
+.sully-chat-panel .sully-chat-page-dot:not([data-active]) { background: #f7dfe9 !important; }
+.sully-chat-panel .sully-chat-bubble-chip, .sully-chat-panel .sully-chat-bubble-pill {
+    background: #fff !important;
+    border: 0 !important;
+    color: #565e73 !important;
+    box-shadow: none !important;
+}
+.sully-chat-panel .sully-chat-bubble-danger { background: #a44560 !important; }
+.sully-chat-panel .sully-chat-emoji-categories { color: #565e73 !important; border-color: transparent !important; }
+.sully-chat-panel .sully-chat-bubble-chip[data-active="true"], .sully-chat-panel .sully-chat-bubble-pill[data-active="true"] {
+    background: var(--knit-rose) !important;
+    color: white !important;
+    border-color: transparent !important;
+}
+.sully-chat-panel .sully-chat-bubble-search { background: white !important; color: var(--knit-title) !important; }
+.sully-chat-panel .sully-chat-switch-item { border: 0 !important; background: white; }
+.sully-chat-panel .sully-chat-switch-item[data-active="true"] { background: var(--knit-blush) !important; box-shadow: none !important; }
+.sully-chat-switch-title, .sully-chat-switch-description { color: #787781 !important; }
+.sully-chat-switch-name { color: var(--knit-title) !important; }
+.sully-emoji-thumb { object-fit: contain; }
+.sully-chat-switch-avatar { box-shadow: 0 0 0 2px var(--knit-blush); }
+.sully-chat-switch-badge { background: var(--knit-plum) !important; color: white !important; font-variant-numeric: tabular-nums; }
+
+/* 卡面和封面分别处理，活动作品、票根和沙盒保留原稿 */
+.sully-chat-card[data-card-kind="friend_feed_share_card"], .sully-chat-card[data-card-kind="friend_feed_card"],
+.sully-chat-card[data-card-kind="social_card"], .sully-chat-card[data-card-kind="chat_forward"],
+.sully-chat-card[data-card-kind="xhs_card"], .sully-chat-card[data-card-kind="music_card"],
+.sully-chat-card[data-card-kind="mcd_card"], .sully-chat-card[data-card-kind="luckin_card"],
+.sully-chat-card[data-card-kind="news_card"], .sully-chat-card[data-card-kind="vr_card"],
+.sully-chat-card[data-card-kind="trpg_card"], .sully-chat-card[data-card-kind="novel_card"],
+.sully-chat-card[data-card-kind="world_card"], .sully-chat-card[data-card-kind="sim_card"],
+.sully-chat-card[data-card-kind="phone_card"], .sully-chat-card[data-card-kind="webpage_card"],
+.sully-chat-card[data-card-kind="theater_card"], .sully-chat-card[data-card-kind="room_card"],
+.sully-chat-card[data-card-kind="life_card"], .sully-chat-card[data-card-kind="group_topic_card"],
+.sully-chat-card[data-card-kind="collaboration_file"],
+.sully-chat-card[data-card-kind="score_card"]:not(:where(
+    [data-card-variant="qixi_event_card"], [data-card-variant="like520_card"], [data-card-variant="christmas_event_card"]
+)) {
+    --sully-card-radius: 20px;
+    --sully-card-color: var(--knit-ink);
+    --knit-card: #fffcfe;
+}
+.sully-chat-card-surface, .sully-chat-card-content, .sully-chat-contract-card[data-card-kind="contract_card"],
+.sully-chat-card[data-card-kind="html_card"], .sully-html-wrap, .sully-chat-call-card { max-inline-size: 100%; }
+/* 分享卡仅调整排版；卡面上的商品图、活动配色及图标保留。 */
+.sully-chat-card-header, .sully-chat-card-body, .sully-chat-card-footer,
+.sully-chat-card-item, .sully-chat-card-action { min-inline-size: 0; }
+.sully-chat-card-title, .sully-chat-card-subtitle, .sully-chat-card-desc, .sully-chat-card-quote,
+.sully-chat-card-note, .sully-chat-card-source { overflow-wrap: anywhere; }
+.sully-chat-card-label, .sully-chat-card-badge { text-wrap: balance; }
+.sully-chat-card-time, .sully-chat-card-value, .sully-chat-card-price { font-variant-numeric: tabular-nums; }
+.sully-chat-card-avatar, .sully-chat-card-icon { flex-shrink: 0; }
+.sully-chat-card-cover { max-inline-size: 100%; }
+.sully-chat-call-card .sully-chat-card-quote { line-height: 1.7; }
+.sully-html-source-bar { background-color: var(--knit-milk); border-color: var(--knit-petal); }
+.sully-html-source-toggle[aria-expanded="true"], .sully-html-copy-button:enabled { color: var(--knit-plum); }
+/* 不改封面、原作节日卡及具有独立含义的色板、码面和进度。 */
+.sully-chat-card:not(:where([data-card-kind="html_card"], [data-card-variant="qixi_event_card"],
+    [data-card-variant="like520_card"], [data-card-variant="christmas_event_card"])) .sully-chat-card-face {
+    background: var(--knit-card, #fffcfe) !important;
+    border: 0 !important;
+    border-radius: 20px !important;
+    box-shadow: var(--knit-shadow) !important;
+    max-inline-size: 100%;
+    color: var(--knit-ink) !important;
+}
+.sully-chat-card-face .sully-chat-card-media { max-inline-size: 100%; }
+.sully-chat-card-face .sully-chat-card-banner,
+.sully-chat-card:is([data-card-kind="mcd_card"], [data-card-kind="luckin_card"]) .sully-chat-card-face > div:first-child {
+    background: var(--knit-bow) right 13px top 11px / 18px auto no-repeat, var(--knit-snow) !important;
+    color: var(--knit-plum) !important;
+}
+.sully-chat-card-face .sully-chat-card-banner :is(div, span):not(:where(.sully-chat-card-media, .sully-chat-card-media *)),
+.sully-chat-card:is([data-card-kind="mcd_card"], [data-card-kind="luckin_card"]) .sully-chat-card-face > div:first-child :is(div, span),
+.sully-chat-card:is([data-card-kind="mcd_card"], [data-card-kind="luckin_card"]) .sully-chat-card-face > div:last-child:not(:has(*)) {
+    color: var(--knit-plum) !important;
+}
+.sully-chat-card .sully-chat-card-face > .border-t:not(:where(.sully-chat-card-media, [data-card-variant="qixi_event_card"] *,
+    [data-card-variant="like520_card"] *, [data-card-variant="christmas_event_card"] *)) {
+    background: var(--knit-milk) !important;
+    color: var(--knit-rose) !important;
+    border: 0 !important;
+}
+.sully-chat-packet { background-color: var(--knit-milk) !important; }
+.sully-chat-card[data-card-kind="life_card"] .sully-chat-card-face .rounded-full[style*="box-shadow"] {
+    background: var(--knit-blush);
+    box-shadow: none !important;
+}
+.sully-chat-card:is([data-card-kind="life_card"], [data-card-kind="score_card"]) .sully-chat-card-face
+    :where([class*="text-emerald-"], [class*="text-green-"]):not(:where(.sully-chat-card-media *,
+    [data-card-variant="qixi_event_card"] *, [data-card-variant="like520_card"] *, [data-card-variant="christmas_event_card"] *)) {
+    color: var(--knit-rose) !important;
+}
+
+/* 文字类分享卡原有深浅两套行内颜色，标题、正文和脚注同步换色。 */
+.sully-chat-card:where([data-card-kind="vr_card"], [data-card-kind="trpg_card"], [data-card-kind="novel_card"],
+    [data-card-kind="world_card"], [data-card-kind="phone_card"], [data-card-kind="sim_card"],
+    [data-card-kind="theater_card"], [data-card-kind="room_card"], [data-card-kind="group_topic_card"],
+    [data-card-variant="diary_card"], [data-card-variant="whiteday_card"], [data-card-variant="guidebook_card"],
+    [data-card-variant="lifesim_reset_card"]) .sully-chat-card-face
+    :where(div, span, p, small, strong, blockquote, details, summary, button):not(:where(.sully-chat-card-media, .sully-chat-card-media *,
+    .sully-chat-swatch-dot, .sully-chat-badge-dot, .sully-chat-page-dot, .sully-chat-qr-surface,
+    .sully-chat-qr-surface *, .sully-chat-meter-fill, .sully-chat-meter-fill *)) {
+    border-color: transparent !important;
+    color: var(--knit-ink) !important;
+}
+.sully-chat-card:where([data-card-kind="phone_card"], [data-card-kind="theater_card"], [data-card-kind="world_card"],
+    [data-card-kind="sim_card"], [data-card-kind="vr_card"]) .sully-chat-card-face > .absolute.pointer-events-none:empty:not(:where(
+        .sully-chat-swatch-dot, .sully-chat-badge-dot, .sully-chat-page-dot, .sully-chat-meter-fill
+    )) {
+    display: none;
+}
+.sully-chat-card:is([data-card-variant="whiteday_card"], [data-card-variant="diary_card"],
+    [data-card-variant="guidebook_card"], [data-card-variant="lifesim_reset_card"]) .sully-chat-card-face > div:not(:first-child) {
+    background: none !important;
+}
+.sully-chat-card:is([data-card-variant="diary_card"], [data-card-variant="guidebook_card"])
+    .sully-chat-card-face div[style*="border:"] { background: var(--knit-milk) !important; }
+.sully-chat-card[data-card-kind="vr_card"] .sully-chat-card-face blockquote {
+    padding: 7px 10px;
+    background: var(--knit-milk);
+    border-radius: 12px;
+    color: var(--knit-rose) !important;
+}
+.sully-chat-card[data-card-kind="theater_card"] .sully-chat-card-face .flex-shrink-0[style*="background"],
+.sully-chat-card[data-card-kind="sim_card"] .sully-chat-card-face .inline-block.rounded-full[style*="background"] {
+    background: var(--knit-blush) !important;
+}
+.sully-chat-card[data-card-kind="world_card"] .sully-chat-card-face [class*="bg-violet"] {
+    background: var(--knit-blush) !important;
+}
+.sully-chat-card .sully-chat-card-face > .border-b:not(:where(.sully-chat-card-media, [data-card-variant="qixi_event_card"] *,
+    [data-card-variant="like520_card"] *, [data-card-variant="christmas_event_card"] *)),
+.sully-chat-card:is([data-card-variant="diary_card"], [data-card-variant="whiteday_card"],
+    [data-card-variant="guidebook_card"], [data-card-variant="lifesim_reset_card"]) .sully-chat-card-face > div:first-child {
+    background: var(--knit-snow) !important;
+    border: 0 !important;
+}
+.sully-chat-card[data-card-variant="lifesim_reset_card"] .sully-chat-card-face > div:first-child span:empty {
+    background: var(--knit-petal) !important;
+}
+.sully-chat-card:is([data-card-variant="diary_card"], [data-card-variant="guidebook_card"],
+    [data-card-variant="whiteday_card"], [data-card-variant="lifesim_reset_card"])
+    .sully-chat-card-face > div:first-child > .shrink-0[style*="background"] {
+    color: var(--knit-plum) !important;
+    background: white !important;
+    border-radius: 50% !important;
+}
+.sully-chat-card[data-card-variant="whiteday_card"] .sully-chat-card-face :is(.rounded-xl[style*="border:"], .bg-amber-100) {
+    background: var(--knit-milk) !important;
+}
+.sully-chat-card[data-card-kind="score_card"] .sully-chat-card-media[data-default-cover="true"] {
+    background: var(--knit-trim) center bottom / 96px 21px repeat-x, var(--knit-snow) !important;
+    color: var(--knit-plum) !important;
+    padding-bottom: 12px;
+}
+.sully-chat-card[data-card-kind="score_card"] .text-fuchsia-500 { color: var(--knit-rose); }
+.sully-chat-card[data-card-kind="news_card"] .sully-chat-card-face > .border-b-2 { border-color: var(--knit-petal); }
+.sully-chat-card[data-card-kind="news_card"] .sully-chat-card-face .bg-red-700 { background: var(--knit-rose); }
+.sully-chat-card[data-card-kind="music_card"] .sully-chat-card-banner > div.w-full,
+.sully-chat-card[data-card-kind="music_card"] .music-cover-fallback {
+    background: var(--knit-cat) center / 108px auto no-repeat, var(--knit-cloth) !important;
+}
+.sully-chat-card[data-card-kind="music_card"] .sully-chat-card-banner > div.w-full > span,
+.sully-chat-card[data-card-kind="music_card"] .music-cover-fallback > div { visibility: hidden; }
+.sully-chat-card[data-card-kind="music_card"] .sully-chat-card-face > div:first-child {
+    background: var(--knit-snow);
+}
+.sully-chat-card[data-card-kind="music_card"] .sully-chat-card-face > div:first-child > [aria-hidden="true"] { background: none !important; }
+.sully-chat-card[data-card-kind="music_card"] .sully-chat-card-face div[style*="box-shadow"] {
+    box-shadow: 0 0 0 2px #fff !important;
+}
+.sully-chat-card[data-card-kind="music_card"] .animate-pulse {
+    animation: none !important;
+    filter: none !important;
+}
+.sully-chat-card[data-card-kind="music_card"] .sully-chat-card-face :where([style*="color"]):not(:where(.sully-chat-card-media *)),
+.sully-chat-card[data-card-kind="chat_forward"] .text-primary { color: var(--knit-rose) !important; }
+.sully-chat-card-face:is(.friend-feed-note, .friend-feed-share-card) { padding: 12px 15px; text-align: left; }
+.sully-chat-card-face:is(.friend-feed-note, .friend-feed-share-card) summary svg { color: var(--knit-rose); }
+.sully-chat-card-face:is(.friend-feed-note, .friend-feed-share-card) summary:focus-visible { outline-color: var(--knit-rose); }
+.sully-chat-contract-card .tc-chat-ticket[data-theme="system"] {
+    --tc-card: #fffdfe;
+    --tc-card-alt: var(--knit-milk);
+    --tc-ink: var(--knit-title);
+    --tc-ink-soft: var(--knit-ink);
+    --tc-muted: var(--knit-slate);
+    --tc-line: var(--knit-petal);
+    --tc-line-strong: var(--knit-blush);
+    --tc-frame-inner: var(--knit-blush);
+    --tc-accent: var(--knit-rose);
+    --tc-accent-soft: var(--knit-blush);
+    --tc-accent-border: var(--knit-petal);
+}
+.tc-chat-ticket-head, .tc-chat-ticket-foot { flex-wrap: wrap; row-gap: 4px; }
+.tc-chat-ticket-brand, .tc-chat-ticket-badge { white-space: nowrap; }
+.tc-chat-ticket-title, .tc-chat-ticket-note { overflow-wrap: anywhere; }
+.tc-chat-ticket-meta, .tc-chat-ticket-seal { font-variant-numeric: tabular-nums; }
+
+/* 七夕卡窄屏时让出月亮的位置，保留夜空和双方原有的标记色。 */
+.qixi-chat-card { max-inline-size: 100%; }
+.qixi-chat-card__body { overflow-wrap: anywhere; }
+.qixi-chat-card__orbit, .qixi-chat-card__moon { pointer-events: none; }
+.qixi-chat-card__title, .qixi-chat-card__eyebrow, .qixi-chat-card__en { padding-inline-end: 3.5rem; }
+.qixi-chat-card__title { line-height: 1.25; }
+.qixi-chat-card__summary, .qixi-chat-card__nodes > span { overflow-wrap: anywhere; }
+.qixi-chat-card__pair b { min-inline-size: 0; }
+.qixi-chat-card__stats, .qixi-chat-card__footer { flex-wrap: wrap; gap: 4px; font-variant-numeric: tabular-nums; }
+.qixi-chat-card__en, .qixi-chat-card__stats, .qixi-chat-card__nodes > span,
+.qixi-chat-card__footer time { color: #dedbf0; }
+
+.sully-collaboration-file { background: #fffcfe !important; }
+.sully-collaboration-file-icon, .sully-collaboration-file-action {
+    background: var(--knit-blush) !important;
+    color: var(--knit-rose) !important;
+    border: 0 !important;
+}
+.sully-collaboration-file-meta { overflow-wrap: anywhere; }
+.sully-collaboration-file-name { color: var(--knit-ink) !important; }
+.sully-collaboration-file-detail { color: var(--knit-slate) !important; }
+.sully-collaboration-file-action {
+    color: var(--knit-plum) !important;
+    background: var(--knit-petal) !important;
+}
+.sully-collaboration-file-icon > span { background: var(--knit-rose) !important; }
+
+/* 和加号菜单共用同一张小图。只替换装饰图，保留头像和真实商品图片。 */
+.sully-chat-card[data-card-kind="mcd_card"] { --charm-position: 66.6667% 50%; }
+.sully-chat-card[data-card-kind="luckin_card"] { --charm-position: 100% 50%; }
+.sully-chat-card[data-card-kind="theater_card"] { --charm-position: 0 25%; }
+.sully-chat-card[data-card-kind="sim_card"] { --charm-position: 33.3333% 75%; }
+.sully-chat-card[data-card-kind="phone_card"] { --charm-position: 0 75%; }
+.sully-chat-card[data-card-kind="world_card"] { --charm-position: 33.3333% 100%; }
+.sully-chat-card[data-card-kind="group_topic_card"] { --charm-position: 0 100%; }
+.sully-chat-card[data-card-kind="novel_card"], .sully-chat-card[data-card-kind="vr_card"] { --charm-position: 100% 75%; }
+.sully-chat-card[data-card-kind="trpg_card"] { --charm-position: 33.3333% 0; }
+.sully-chat-card:is([data-card-kind="theater_card"], [data-card-kind="sim_card"], [data-card-kind="phone_card"],
+    [data-card-kind="group_topic_card"], [data-card-kind="world_card"], [data-card-kind="trpg_card"],
+    [data-card-kind="novel_card"], [data-card-kind="vr_card"]) .sully-chat-card-face > .border-b > :is(span, .shrink-0):first-child,
+.sully-chat-card:is([data-card-kind="mcd_card"], [data-card-kind="luckin_card"]) .sully-chat-card-face > div:first-child > span:first-child {
+    width: 32px;
+    height: 32px;
+    flex: none;
+    background: var(--knit-charms) var(--charm-position) / 400% 500% no-repeat !important;
+    font-size: 0 !important;
+    filter: none !important;
+}
+.sully-chat-card:is([data-card-kind="trpg_card"], [data-card-kind="novel_card"]) .sully-chat-card-face > .border-b > .shrink-0:first-child > svg { visibility: hidden; }
+.sully-chat-card:is([data-card-kind="mcd_card"], [data-card-kind="luckin_card"]) .sully-chat-card-face > div:first-child {
+    gap: 10px;
+    padding-block: 9px;
+    padding-right: 34px;
+}
+.sully-chat-card:is([data-card-kind="mcd_card"], [data-card-kind="luckin_card"]) .sully-chat-card-face > div:first-child .font-bold {
+    font-size: 13px;
+    margin-top: 3px;
+}
+.sully-chat-card:is([data-card-kind="mcd_card"], [data-card-kind="luckin_card"]) .sully-chat-card-face > div:not(:first-child):not(:has(*)) {
+    font-size: 12px;
+    color: var(--knit-ink) !important;
+    padding-inline: 15px;
+    font-style: normal;
+}
+.sully-chat-card:is([data-card-kind="mcd_card"], [data-card-kind="luckin_card"]) .sully-chat-card-face > div:last-child:not(:has(*)) {
+    font-size: 10px;
+    color: var(--knit-rose) !important;
+}
+.sully-chat-card:is([data-card-kind="life_card"], [data-card-kind="webpage_card"], [data-card-kind="chat_forward"])
+    .sully-chat-card-face :is([class*="text-slate-"], .text-primary) { color: var(--knit-ink) !important; }
+.sully-chat-card[data-card-kind="webpage_card"] .sully-chat-card-face .bg-slate-100 { background: var(--knit-blush); }
+.sully-chat-card:is([data-card-kind="life_card"], [data-card-kind="chat_forward"], [data-card-kind="collaboration_file"])
+    .sully-chat-card-face > .border-t { background: var(--knit-cloth) !important; }
+.sully-chat-card-face:is(.friend-feed-note, .friend-feed-share-card) summary small { color: var(--knit-rose); opacity: 1; }
+.sully-chat-card-face:is(.friend-feed-note, .friend-feed-share-card)[open] summary { padding-bottom: 9px; }
+.sully-chat-card-face:is(.friend-feed-note, .friend-feed-share-card)[open] > div {
+    background: var(--knit-milk);
+    border-radius: 12px;
+    padding: 9px 12px;
+}
+.sully-chat-system .sully-chat-card-face:has(> div > img.rounded-full) {
+    background: var(--knit-snow) !important;
+    border: none !important;
+    border-radius: 20px;
+    color: var(--knit-ink);
+    box-shadow: var(--knit-shadow);
+}
+.sully-chat-system .sully-chat-card-face:has(> div > img.rounded-full) :is(.text-slate-400, .text-slate-500, .text-slate-600) {
+    color: var(--knit-ink);
+    border: none;
+}
+.sully-chat-psyche-row .sully-psyche:focus-visible, .sully-chat-transfer-dialog button:focus-visible,
+.sully-chat-transfer-compose button:focus-visible {
+    outline: 2px solid var(--knit-rose);
+    outline-offset: 2px;
+    border-radius: 20px;
+}
+
+/* 弹窗 · 深色底板和错误提示保留原配色，只给浅色底板换边线、标题和操作色。 */
+.sully-chat-dialog-backdrop, .sully-chat-dialog::backdrop, .sully-psyche-actions::backdrop {
+    background-color: #37233666;
+}
+.sully-chat-dialog { box-shadow: 0 10px 32px #45273b33, inset 0 0 0 1px #f6cadc66; }
+.sully-chat-dialog-header, .sully-chat-dialog-footer, .sully-chat-dialog-section-header {
+    border-color: #e8b8ce66;
+}
+.sully-chat-dialog-title, .sully-chat-dialog-section-title { letter-spacing: .04em; overflow-wrap: anywhere; }
+.sully-chat-dialog.bg-white .sully-chat-dialog-title { color: var(--knit-plum); }
+.sully-chat-dialog-subtitle, .sully-chat-dialog-section-desc, .sully-chat-dialog-desc,
+.sully-chat-dialog-note, .sully-chat-dialog-callout, .sully-chat-dialog-item-desc {
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+.sully-chat-dialog-body { scrollbar-color: #c98ca7 transparent; }
+.sully-chat-dialog-section, .sully-chat-dialog-item, .sully-chat-dialog-item-title { min-inline-size: 0; }
+.sully-chat-dialog-label, .sully-chat-dialog-item-title { overflow-wrap: anywhere; }
+.sully-chat-dialog-item[data-selected="true"], .sully-chat-dialog-choice[data-selected="true"] {
+    box-shadow: inset 0 0 0 1px #c98ca7;
+}
+.sully-chat-dialog-avatar, .sully-chat-dialog-image { box-shadow: 0 0 0 1px #e8b8ce80; }
+.sully-chat-dialog-icon, .sully-chat-dialog-badge { flex-shrink: 0; }
+.sully-chat-dialog-value, .sully-chat-dialog-time { font-variant-numeric: tabular-nums; }
+.sully-chat-dialog-input:focus-visible, .sully-chat-dialog-input-wrap:focus-within {
+    border-color: #c98ca7;
+    box-shadow: 0 0 0 2px #c98ca74d;
+}
+.sully-chat-dialog-slider { accent-color: var(--knit-rose); }
+.sully-chat-dialog-choice-group { box-shadow: inset 0 0 0 1px #e8b8ce66; }
+.sully-chat-dialog-switch[aria-checked="true"], .sully-chat-dialog-check[data-selected="true"],
+.sully-chat-dialog-primary:enabled {
+    color: white !important;
+    background: var(--knit-rose) !important;
+    border-color: var(--knit-rose) !important;
+}
+.sully-chat-dialog.bg-white .sully-chat-dialog-secondary:enabled,
+.sully-chat-dialog.bg-white .sully-chat-dialog-close {
+    color: var(--knit-plum);
+    background: var(--knit-blush);
+}
+.sully-chat-dialog-action:focus-visible, .sully-chat-dialog-close:focus-visible,
+.sully-chat-dialog-danger:focus-visible, .sully-chat-dialog-secondary:focus-visible,
+.sully-chat-dialog-primary:focus-visible { outline: 2px solid #c98ca7; outline-offset: 2px; }
+
+/* 转发记录继续区分两方，不影响正常对话里另选的气泡。 */
+.sully-chat-forward-message { min-inline-size: 0; }
+.sully-chat-forward-sender { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.sully-chat-forward-bubble { background: white; color: var(--knit-ink); box-shadow: var(--knit-shadow); }
+.sully-chat-forward-message[data-role="user"] .sully-chat-forward-bubble {
+    background: var(--knit-blush);
+    color: var(--knit-plum);
+}
+
+/* 提示与进度 · 保留告警、成功和播放状态的图标及语义色。 */
+.sully-toast { background: #fffafc; box-shadow: 0 0 0 1px var(--knit-petal), var(--knit-shadow); }
+.sully-toast[data-toast="info"] .sully-toast-icon { background: var(--knit-blush); color: var(--knit-plum); }
+.sully-toast-text { color: var(--knit-title); }
+.sully-pill { box-shadow: 0 0 0 1px #f6cadc80, var(--knit-shadow); }
+.sully-pill-icon, .sully-pill-dots { flex-shrink: 0; }
+.sully-pill-title { min-inline-size: 0; text-overflow: ellipsis; overflow: hidden; }
+.sully-pill-note { font-variant-numeric: tabular-nums; }
+.sully-chat-strip { border-color: #e8b8ce80; }
+.sully-chat-strip-title, .sully-chat-strip-desc { overflow-wrap: anywhere; }
+.sully-chat-strip-action, .sully-chat-strip-close { flex-shrink: 0; }
+.sully-chat-strip[data-chat-strip="voice"] .sully-chat-strip-action { background: var(--knit-blush); color: var(--knit-plum); }
+.sully-chat-typing { min-inline-size: 0; }
+.sully-chat-typing-avatar { box-shadow: 0 0 0 2px var(--knit-blush); }
+.sully-chat-typing-bubble { background: #fffcfe; box-shadow: var(--knit-shadow); }
+.sully-chat-typing-note { color: var(--knit-ink); overflow-wrap: anywhere; }
+.sully-chat-typing-dot { background: var(--knit-rose); }
+.sully-chat-generation { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+/* 日程小票 */
+.sully-schedule-change {
+    color: var(--knit-ink);
+    background: #fffcfe;
+    border: 0;
+    border-radius: 21px;
+    backdrop-filter: none;
+    box-shadow: 0 4px 12px #636d8c21;
+}
+.sully-schedule-change-shine { display: none; animation: none; }
+.sully-schedule-change-head { gap: 7px; }
+.sully-schedule-change-head::before {
+    content: "";
+    width: 25px;
+    height: 26px;
+    background: var(--knit-mitten) center / contain no-repeat;
+}
+.sully-schedule-change-mark { color: var(--knit-rose); background: var(--knit-blush); border-radius: 50%; box-shadow: none; order: 1; }
+.sully-schedule-change-kicker { color: var(--knit-rose); }
+.sully-schedule-change-count { color: #646a7e; }
+.sully-schedule-change-list { gap: 5px; }
+.sully-schedule-change-row { background: var(--knit-milk); }
+.sully-schedule-change-time { color: var(--knit-rose); font-variant-numeric: tabular-nums; }
+.sully-schedule-change-before { color: var(--knit-slate); }
+.sully-schedule-change-arrow { color: var(--knit-rose); }
+.sully-schedule-change-after { color: var(--knit-ink); }
+
+@media (max-width: 355px) {
+    .sully-chat-composer { gap: 6px !important; padding-inline: 8px !important; }
+    .sully-psyche-subtitle { display: none; }
+    .sully-chat-transfer-watermark { width: 63px; right: 4px !important; }
+    .sully-chat-transfer-watermark svg { visibility: hidden; }
+    .sully-chat-input-wrap { padding-inline: 2px !important; }
+    .sully-chat-textarea { padding-inline: 8px 0 !important; }
+}
+@media (max-height: 510px) {
+    .sully-chat-action-page { gap: 5px !important; padding-block: 10px !important; grid-template-rows: repeat(2, 86px) !important; }
+    .sully-chat-composer { padding-block: 10px 5px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .sully-schedule-change { animation: none; transform: translateX(-50%); }
+}

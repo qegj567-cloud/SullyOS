@@ -46,6 +46,7 @@ dialog.srf-dialog{margin:0;border:0;width:100%;max-width:none;height:100%;max-he
 .kanata-reward-actions{display:flex;justify-content:center;gap:8px;margin-top:4px}
 .kanata-reward-actions button{flex:1;max-width:132px;min-height:44px;padding:6px;border:1px solid var(--sar-choice-border);border-radius:12px;background:var(--sar-choice-bg);color:inherit;font-size:14px;cursor:pointer}
 .kanata-reward-actions button:first-child{background:var(--sar-choice-text);color:var(--sar-choice-bg)}
+.kanata-reward-actions button:nth-child(3){flex:1.7;white-space:nowrap}
 @media(max-width:360px){.kanata-dialogue-reward{padding:0 12px 8px;gap:2px 8px}}
 
 /* The cast stays in place. A prop enters the foreground only for its reveal line. */

@@ -96,10 +96,17 @@ async function readTextByChunk(body: ReadableStream<Uint8Array>, onChunk: () => 
  * Parse a fetch Response as JSON safely (text-first, then JSON.parse).
  * 对话响应达到输出上限且没有正文时抛 OutputLimitError（options 可声明空正文可接受）。
  */
-export async function safeResponseJson(response: Response, info?: LlmResponseInfo, options?: OutputLimitOptions): Promise<any> {
+export async function safeResponseJson(response: Response, info?: LlmResponseInfo, options?: OutputLimitOptions & {
+    /** 仅在流式正文或思考有实质增量时通知，不传递内容。 */
+    onStreamProgress?: () => void;
+}): Promise<any> {
+    const progress = options?.onStreamProgress;
+    const notify = (delta: string) => { if (delta.trim()) progress?.(); };
     let data: any;
     try {
-        data = await readResponseBody(response, info);
+        data = progress && response.ok
+            ? await readBodyWithStreaming(response, { onDelta: notify, onReasoningDelta: notify }, info)
+            : await readResponseBody(response, info);
     } catch (e) {
         annotateReadFailure(e, response);
         throw e;
@@ -460,11 +467,16 @@ export interface StreamHooks {
 async function readBodyWithStreaming(
     response: Response,
     hooks: StreamHooks,
+    info?: LlmResponseInfo,
     timing?: { firstDeltaMs?: number },
     startedAt?: number,
     onChunk?: () => void,
 ): Promise<any> {
-    if (!response.body?.getReader) return readResponseBody(response);
+    if (!response.body?.getReader) return readResponseBody(response, info, onChunk);
+    if (info) {
+        info.status = response.status;
+        info.bodyRead = false;
+    }
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     const asm = new SseAssembler();
@@ -525,10 +537,13 @@ async function readBodyWithStreaming(
             // A few OpenAI-compatible Claude proxies send [DONE]/finish_reason but
             // keep the HTTP socket alive. The completion is already whole; waiting
             // for reader.done would leave the Qixi loader spinning forever.
-            try { await reader.cancel(); } catch { /* completion is already assembled */ }
+            // The API log may still be consuming a clone. Its branch can keep
+            // cancel() pending even though this reader has received the end.
+            void reader.cancel().catch(() => {});
             break;
         }
     }
+    if (info) info.bodyRead = true;
     const tail = decoder.decode();
     if (tail) {
         raw += tail;
@@ -778,7 +793,7 @@ export async function safeFetchJson(
 
             const timing: { firstDeltaMs?: number } = {};
             const data = streamHooks
-                ? await readBodyWithStreaming(response, streamHooks, timing, attemptStartedAt, onBodyChunk)
+                ? await readBodyWithStreaming(response, streamHooks, options.__sullyResponseInfo, timing, attemptStartedAt, onBodyChunk)
                 : await readResponseBody(response, options.__sullyResponseInfo, onBodyChunk);
             const okError = isChat ? readOkBodyError(data) : null;
             if (okError) throw Object.assign(new Error(`API Error ${okError.status}: ${okError.message}`),

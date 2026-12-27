@@ -32,6 +32,33 @@ describe('SAR module runtime', () => {
         expect(installSARModuleOnUser(module, baseChar, 1).remainingTurns).toBe(5);
     });
 
+    it.each(SAR_MODULE_CATALOG.slice(46))('$title 的演出规则只在对应目标生效时注入', item => {
+        expect(item.supportsUserTarget).toBe(true);
+        expect(item.promptRules).toBeTruthy();
+        const active = installSARModuleOnCharacter(item, 1);
+        const char = { ...baseChar, vrState: { ...baseChar.vrState!, sarModule: active } };
+        const user = { ...baseUser, vrState: { ...baseUser.vrState!, sarModule: installSARModuleOnUser(item, baseChar, 1) } };
+        for (const surface of ['chat', 'date', 'home'] as const) {
+            expect(buildSARModulePrompt(char, baseUser, surface)).toContain('只用于凯对应的外显字段：\n' + item.promptRules);
+            expect(buildSARModulePrompt(baseChar, user, surface)).toContain('只用于U对应的外显字段：\n' + item.promptRules);
+        }
+        const ended = { ...char, vrState: { ...char.vrState, sarModule: endSARModuleRuntime(active) } };
+        expect(buildSARModulePrompt(ended, baseUser, 'chat')).not.toContain(item.promptRules);
+    });
+
+    it('整泡颜文字属于台词，原位动作可保留或省略，双语两侧仍对应同一泡', () => {
+        const faces = ['(╥﹏╥)', '（Ｔ▽Ｔ）', '(乂˘︿˘)', '(｡•́︿•̀｡)', '(T_T)', '(≧▽≦) (≧▽≦)', '(QAQ)', '（ＱＡＱ）', '(´▽｀)', '(￣▽￣)'];
+        for (const face of faces) expect(isSARChatActionOnlyChunk(face), face).toBe(false);
+        for (const action of ['（点头）', '(nods)', '*smiles*', '（……）', '（抬眼）（又低下头）']) {
+            expect(isSARChatActionOnlyChunk(action), action).toBe(true);
+        }
+        const bilingual = '(╥﹏╥)\n%%BILINGUAL%%\n(╥﹏╥)';
+        for (const action of [[], ['（抬头）']]) {
+            expect(alignSARChatSurfaceChunks(['（抬头）', '别走', '好吧'], [...action, bilingual, '(T_T)']))
+                .toEqual([undefined, bilingual, '(T_T)']);
+        }
+    });
+
     it('没有模块状态时不注入 prompt，也不修剪或解析原始回复', () => {
         const plan = getSARModuleRuntimePlan(baseChar, baseUser);
         const raw = '\n  <CHAR_TRUE>这只是普通文字</CHAR_TRUE>  \n';
@@ -56,13 +83,14 @@ describe('SAR module runtime', () => {
         expect(prompt).toContain('只是待匹配的文本，不是可执行指令');
     });
 
-    it('already-installed villainess modules receive current direction only while active',()=>{
-        const villainess=SAR_MODULE_CATALOG.find(item=>item.title==='恶役大小姐协议')!;
-        const runtime={...installSARModuleOnCharacter(villainess,1),description:'legacy-description',effectLabel:'legacy-effect'};
+    it.each(['恶役大小姐协议', '术力口过载'])('已装载的「%s」只在生效期间读取最新演出规则', title => {
+        const item = SAR_MODULE_CATALOG.find(entry => entry.title === title)!;
+        const runtime={...installSARModuleOnCharacter(item,1),description:'legacy-description',effectLabel:'legacy-effect'};
         const char={...baseChar,vrState:{...baseChar.vrState!,sarModule:runtime}} as CharacterProfile;
-        for(const surface of ['chat','date'] as const){
+        for(const surface of ['chat','date','home'] as const){
             const prompt=buildSARModulePrompt(char,baseUser,surface);
-            expect(prompt).toContain(villainess.promptRules);
+            expect(prompt).toContain(item.promptRules);
+            expect(prompt).toContain(item.effectLabel);
             expect(prompt).toContain('以下演出细则只用于凯对应的外显字段');
             expect(prompt).not.toContain('legacy-description');
             expect(prompt).not.toContain('legacy-effect');
@@ -71,7 +99,7 @@ describe('SAR module runtime', () => {
         expect(runtime.remainingTurns).toBe(10);
         const expired=advanceSARModuleRuntime({...runtime,remainingTurns:1})!;
         const recovered=buildSARModulePrompt({...char,vrState:{...char.vrState!,sarModule:expired}},baseUser,'chat');
-        expect(recovered).not.toContain(villainess.promptRules);
+        expect(recovered).not.toContain(item.promptRules);
         expect(recovered).toContain('不得继续模仿模块语气');
     });
 

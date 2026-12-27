@@ -3253,7 +3253,7 @@ const MessageItem = React.memo(({
             const gradient = coverGradients[scoreData.coverStyle] || coverGradients.sunset;
             return commonLayout(
                 <div className="sully-chat-card-face w-64 bg-white rounded-xl overflow-hidden shadow-sm border border-slate-100 cursor-pointer active:opacity-90 transition-opacity" {...interactionProps}>
-                    <div className={`sully-chat-card-media h-28 w-full bg-gradient-to-br ${gradient} flex flex-col items-center justify-center text-white relative`}>
+                    <div data-default-cover={scoreData.coverStyle ? undefined : 'true'} className={`sully-chat-card-media h-28 w-full bg-gradient-to-br ${gradient} flex flex-col items-center justify-center text-white relative`}>
                         <div className="text-3xl mb-1 sully-chat-card-icon">{scoreData.genreIcon || <img src={twemojiUrl('1f3b5')} alt="music" className="w-8 h-8" />}</div>
                         <div className="font-bold text-sm sully-chat-card-title">{scoreData.title}</div>
                         {scoreData.subtitle && <div className="text-[10px] opacity-80 sully-chat-card-subtitle">{scoreData.subtitle}</div>}

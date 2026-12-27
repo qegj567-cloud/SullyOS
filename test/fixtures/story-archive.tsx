@@ -13,11 +13,13 @@ window.fetch=async(input,init)=>{
  const url=String(input);
  if(!url.includes('/__story_memory_mock'))return original(input,init);
  requests++;
- const result=url.endsWith('/embeddings')?{data:[{index:0,embedding:[1,0,0,0]}]}:{choices:[{message:{content:JSON.stringify([{content:'在《雨夜车站》的剧情中，我和小雨错过末班车。我们等雨变小后一起走回家。',room:'bedroom',importance:7,tags:['雨夜','车站'],mood:'tender',date:'2099-01-01'}])}}]};
+ if(!url.endsWith('/embeddings'))throw new Error('创作纪念不应调用对话模型');
+ const items=JSON.parse(String(init?.body)).input;
+ const result={data:(Array.isArray(items)?items:[items]).map((_,index)=>({index,embedding:[1,0,0,0]}))};
  return new Response(JSON.stringify(result),{headers:{'Content-Type':'application/json'}});
 };
 function App(){
- const [entry,setEntry]=useState<StoryTheaterEntry>(),[report,setReport]=useState('仅使用演示数据和本地模拟 API；不调用真实模型。');
+ const [entry,setEntry]=useState<StoryTheaterEntry>(),[report,setReport]=useState('本页使用演示数据，所有请求都在本地模拟。');
  const [characters]=useState(()=>[{id:'qa-story-palace',name:'阿泽',memoryPalaceEnabled:true,memories:[],hideBeforeMessageId:70},{id:'qa-story-neural',name:'小北',memoryPalaceEnabled:false,memories:[]}] as unknown as CharacterProfile[]);
  const config={baseUrl:location.origin+'/__story_memory_mock',apiKey:'demo',model:'demo',dimensions:4};
  useEffect(()=>{void(async()=>{
@@ -30,6 +32,6 @@ function App(){
  })();},[]);
  const inspect=async()=>{const c=await DB.getCharacter(characters[0].id),nodes=await MemoryNodeDB.getByCharId(characters[0].id);setReport(JSON.stringify({mockRequests:requests,chatWatermark:localStorage.getItem('mp_lastMsgId_qa-story-palace'),hiddenThrough:c?.hideBeforeMessageId,palace:nodes.map(n=>({content:n.content,date:new Date(n.createdAt).toLocaleDateString()})),neural:c?.memories,receipts:(await DB.getStoryTheaters()).find(e=>e.id==='qa-story-memory')?.archives.map(a=>a.memoryConversions)},null,2));};
  const os={theme:{},characters,userProfile:{name:'小雨'},apiConfig:config,memoryPalaceConfig:{lightLLM:config,embedding:config},remoteVectorConfig:{enabled:false},addToast:(s:string)=>setReport(s),registerBackHandler:()=>()=>{}} as any;
- return <OSPreviewProvider value={os}><div className='qa-layout'><div className='qa-phone'>{entry&&<StoryTheaterThemeProvider><StoryArchivePanel entry={entry} masks={[]} onBack={()=>setReport('返回剧情')} onUpdated={setEntry}/></StoryTheaterThemeProvider>}</div><aside className='qa-report'><h1>事件盒 → 角色记忆</h1><p className='my-4'>模拟 LLM + Embedding，实际界面与 IndexedDB。日期应采用手填值；聊天水位 60、隐藏线 70 应不变。</p><button className='p-3 bg-white rounded-lg' onClick={()=>void inspect()}>检查写入结果</button><pre className='mt-4 text-xs' role='status'>{report}</pre></aside></div></OSPreviewProvider>;
+ return <OSPreviewProvider value={os}><div className='qa-layout'><div className='qa-phone'>{entry&&<StoryTheaterThemeProvider><StoryArchivePanel entry={entry} onBack={()=>setReport('返回剧情')} onUpdated={setEntry}/></StoryTheaterThemeProvider>}</div><aside className='qa-report'><h1>剧情档案与创作纪念</h1><p className='my-4'>保存后检查创作纪念的来源和日期。日期应为实际保存当天，聊天水位应保持 60，隐藏线应保持 70。</p><button className='p-3 bg-white rounded-lg' onClick={()=>void inspect()}>检查写入结果</button><pre className='mt-4 text-xs' role='status'>{report}</pre></aside></div></OSPreviewProvider>;
 }
 const root=createRoot(document.getElementById('root')!);root.render(<App/>);import.meta.hot?.dispose(()=>{root.unmount();window.fetch=original;});

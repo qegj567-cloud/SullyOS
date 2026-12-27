@@ -1,24 +1,49 @@
 import { describe, expect, it } from 'vitest';
 import {
     DEFAULT_SAR_CLUB_STATE,
+    SAR_CLUB_UPDATE_VERSION,
     SAR_CAIAN_INTRO_DIALOGUE,
     getSARDialogueNode,
     patchSARClubState,
     readSARClubState,
     rewindSARIntro,
+    shouldShowSARClubUpdate,
     sarRoomView, nextSARRoomView,
     type SARClubState,
 } from './vrWorld/sarClub';
+import { restoreSARLocalBackup } from './vrWorld/sarBackup';
+import { collectSARLocalBackup } from '../test/fixtures/legacySarBackup';
 
 const memoryStorage = () => {
     const values = new Map<string, string>();
     return {
         getItem: (key: string) => values.get(key) ?? null,
         setItem: (key: string, value: string) => { values.set(key, value); },
+        removeItem: (key: string) => { values.delete(key); },
     };
 };
 
 describe('SAR 活动室状态', () => {
+    it('翻新通知等到开启 NPC 才显示，读完后切换 NPC、回档初见或恢复备份都不重播', () => {
+        const storage = memoryStorage();
+        const nextVisit = (state: SARClubState) => shouldShowSARClubUpdate(state, true);
+        expect(nextVisit(readSARClubState(storage))).toBe(false);
+        const old = patchSARClubState({ npcPreference: 'show', updateSeenVersion: 1, caianMet: true }, storage);
+        expect(shouldShowSARClubUpdate(old, false)).toBe(false);
+        expect(nextVisit(old)).toBe(true);
+        expect(nextVisit(patchSARClubState({ npcPreference: 'hide' }, storage))).toBe(false);
+        expect(nextVisit(patchSARClubState({ npcPreference: 'show' }, storage))).toBe(true);
+        const read = patchSARClubState({ updateSeenVersion: SAR_CLUB_UPDATE_VERSION }, storage);
+        expect(read).toEqual({ ...old, updateSeenVersion: 2 });
+        const restored = memoryStorage();
+        const backup = JSON.parse(JSON.stringify(collectSARLocalBackup(storage)));
+        restoreSARLocalBackup(backup, { replaceMissing: true }, restored);
+        expect(readSARClubState(restored)).toEqual(read);
+        expect(nextVisit(rewindSARIntro(restored))).toBe(false);
+        patchSARClubState({ npcPreference: 'hide' }, restored);
+        expect(nextVisit(patchSARClubState({ npcPreference: 'show' }, restored))).toBe(false);
+        expect(nextVisit({ ...old, updateSeenVersion: SAR_CLUB_UPDATE_VERSION + 1 })).toBe(false);
+    });
     it('cycles the four room views, migrates old hidden labels and preserves the NPC preference',()=>{
         const storage=memoryStorage();
         let state=patchSARClubState({npcPreference:'show',labelsHidden:true},storage);

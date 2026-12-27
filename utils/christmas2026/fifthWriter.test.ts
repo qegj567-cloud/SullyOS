@@ -48,6 +48,18 @@ const results={
 };
 const response=(r:unknown)=>new Response(JSON.stringify({choices:[{message:{content:JSON.stringify(r)}}]}),
     {headers:{'content-type':'application/json'}});
+const useStreamClock=()=>vi.useFakeTimers({toFake:['setTimeout','clearTimeout','performance','Date']});
+function liveReply(){
+    let sink!:ReadableStreamDefaultController<Uint8Array>;
+    const stream=new ReadableStream<Uint8Array>({start(controller){sink=controller;}});
+    const send=(text:string)=>sink.enqueue(new TextEncoder().encode(text));
+    return {
+        response:new Response(stream,{headers:{'content-type':'text/event-stream'}}),
+        send,
+        delta:(delta:Record<string,string>)=>send('data: '+JSON.stringify({choices:[{delta}]})+'\n\n'),
+        close:()=>sink.close(),
+    };
+}
 function game(memory=true,confirm=async(_id:string,_slot:number)=>true,char=actor,lookup=false){
     let t:Night={...makeNight('test-identity',true,memory),stage:'street'};
     const update=(patch:Partial<Night>)=>{t={...t,...patch};};
@@ -711,8 +723,76 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
         expect(g.get().shops.cinema).toEqual(local);
         expect(g.get().shops.awards).toEqual(sampleShop('awards',true));
     });
-    it('窗边台词超时不打断长信，写信最多等待五分钟，超时不自动重发',async()=>{
-        vi.useFakeTimers();
+    it('思考和正文都能续时，跨过两次五分钟仍收下整封信，另一条请求独立超时',async()=>{
+        useStreamClock();
+        const g=game(false),letter=liveReply();
+        try{
+            request.mockImplementationOnce(()=>new Promise<Response>(()=>{})).mockResolvedValueOnce(letter.response);
+            g.update({stage:'unwrap'});
+            g.writer.enter();
+            await vi.advanceTimersByTimeAsync(290_000);
+            expect(g.get().failed).toEqual([4]);
+            const signal=request.mock.calls[1][1]?.signal;
+            letter.delta({reasoning_content:'先想一想'});
+            await vi.advanceTimersByTimeAsync(240_000);
+            expect(signal?.aborted).toBe(false);
+            const text=JSON.stringify(results);
+            letter.delta({content:text.slice(0,36)});
+            await vi.advanceTimersByTimeAsync(210_000);
+            expect(signal?.aborted).toBe(false);
+            letter.delta({content:text.slice(36)});
+            letter.send('data: [DONE]\n\n');
+            await vi.advanceTimersByTimeAsync(300_001);
+            expect(g.get().parcel?.letter).toBe(results.letter);
+            expect(signal?.aborted).toBe(false);
+            expect(g.get().failed).toEqual([4]);
+            expect(request).toHaveBeenCalledTimes(2);
+        }finally{g.writer.stop();vi.useRealTimers();}
+    });
+    it('短请求也按最后一段输出计时，心跳、空白和用量不续时，超时后不自动重发',async()=>{
+        useStreamClock();
+        const g=game(false),chat=liveReply();
+        try{
+            request.mockResolvedValueOnce(chat.response);
+            g.update({stage:'unwrap'});
+            g.writer.enter();
+            await vi.advanceTimersByTimeAsync(110_000);
+            chat.delta({content:'{"wish":'});
+            await vi.advanceTimersByTimeAsync(60_000);
+            chat.send(': ping\n\ndata: {"usage":{"total_tokens":123}}\n\n');
+            chat.delta({content:'  ',reasoning_content:''});
+            await vi.advanceTimersByTimeAsync(59_999);
+            expect(g.get().failed).toEqual([]);
+            await vi.advanceTimersByTimeAsync(1);
+            expect(g.get().issues).toEqual({4:{code:'timeout'}});
+            expect(g.get().parcel?.letter).toBe(results.letter);
+            expect(request).toHaveBeenCalledTimes(2);
+        }finally{chat.close();g.writer.stop();vi.useRealTimers();}
+    });
+    it('超过五分钟仍能手动停止开场，晚到的完整内容不会写入或重启生成',async()=>{
+        useStreamClock();
+        const g=game(false),opening=liveReply();
+        try{
+            request.mockResolvedValueOnce(opening.response);
+            g.writer.enter();
+            await vi.advanceTimersByTimeAsync(290_000);
+            opening.delta({reasoning:'快写好了'});
+            await vi.advanceTimersByTimeAsync(30_000);
+            const signal=request.mock.calls[0][1]?.signal;
+            expect(signal?.aborted).toBe(false);
+            g.writer.stop();
+            expect(signal?.aborted).toBe(true);
+            opening.delta({content:JSON.stringify(results)});
+            opening.close();
+            await vi.advanceTimersByTimeAsync(300_001);
+            expect(g.get().opening).toBeFalsy();
+            expect(g.get().failed).toEqual([]);
+            expect(request).toHaveBeenCalledOnce();
+            expect(vi.getTimerCount()).toBe(0);
+        }finally{g.writer.stop();vi.useRealTimers();}
+    });
+    it('窗边台词超时不打断长信，写信五分钟无输出才超时，超时不自动重发',async()=>{
+        useStreamClock();
         const g=game(false);
         try {
             request.mockImplementation(()=>new Promise<Response>(()=>{}));
@@ -728,7 +808,7 @@ describe('第五分钟 · 全街分配与请求边界',()=>{
         } finally {g.writer.stop();vi.useRealTimers();}
     });
     it('两分钟后仍接收开场和前两店，五分钟超时只记一次，不开始其余批次',async()=>{
-        vi.useFakeTimers();
+        useStreamClock();
         const g=game();
         try{
             request.mockImplementation(()=>new Promise<Response>(()=>{}));

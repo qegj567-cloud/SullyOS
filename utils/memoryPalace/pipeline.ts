@@ -25,7 +25,7 @@ import { loadCharacterContextMessages } from '../chatContextRange';
  *   帮主模型理解当下话语的承接方式，不额外调用 LLM，也不改变旧召回排序
  */
 
-import type { APIConfig, CharacterAccommodationPolicy, DialogueApiConfig, MemoryPalaceWaterlineConfig, Message } from '../../types';
+import type { APIConfig, CharacterAccommodationPolicy, DialogueApiConfig, MemoryPalaceWaterlineConfig, Message, StoryMemorySettings } from '../../types';
 import type { EmbeddingConfig, EventBox, MemoryNode, PersonalityStyle, RemoteVectorConfig, ScoredMemory } from './types';
 import { readStoredMainApi, resolveAuxiliaryApi } from '../apiSlots';
 import type { LlmApiType } from '../llmEndpoint';
@@ -212,10 +212,10 @@ async function loadMemoriesByDateRanges(
             if (n.archived && n.eventBoxId) {
                 const { EventBoxDB } = await import('./db');
                 const box = await EventBoxDB.getById(n.eventBoxId);
-                if (box?.summaryNodeId) {
+                if (box?.charId === charId && box.summaryNodeId) {
                     if (seen.has(box.summaryNodeId)) continue;
                     const sum = await MemoryNodeDB.getById(box.summaryNodeId);
-                    if (sum && !sum.archived) {
+                    if (sum?.charId === charId && !sum.archived) {
                         seen.add(sum.id);
                         out.push(sum);
                         continue;
@@ -420,6 +420,8 @@ function splitLastTurnQueries(messages: Message[]): {
  * @param queryOverride App 自定义上下文（场景、题目等），会与最近一轮对话拼接后一起检索
  */
 export interface RecallRetrievalOptions {
+    /** 仅向虚构剧场提供人物背景。不参与日常时间推断、访问强化和纠错回执。 */
+    fictionalInput?: boolean;
     onRecallReceipt?: (ids: string[]) => void;
     explicitEntityAnalysis?: ExplicitEntityAnalysis;
     /** 预留 Resolver 补救 query：只增加检索支路，不替换原始 user spikes。 */
@@ -444,6 +446,7 @@ export async function retrieveMemories(
     onTelemetry?: (telemetry: RecallRetrievalTelemetry) => void,
     recallOptions?: RecallRetrievalOptions,
 ): Promise<string> {
+    const fictionalInput = recallOptions?.fictionalInput === true;
     // ── 分段计时：定位 memoryPalace 到底是网络慢还是计算慢 ──
     // tag: NET = 远端 API RTT；IDB = IndexedDB 读写；CPU = 纯本地计算
     const perfRetrieveT0 = performance.now();
@@ -991,7 +994,7 @@ export async function retrieveMemories(
         try {
             const { resolveDateReferences } = await import('./dateResolver');
             const queryForDates = [userQueryJoined, contextQuery, fallbackQuery].filter(Boolean).join('\n');
-            const ranges = resolveDateReferences(queryForDates);
+            const ranges = fictionalInput ? [] : resolveDateReferences(queryForDates);
             if (ranges.length > 0) {
                 console.log(`📅 [Retrieve] 检测到日期引用 ${ranges.length} 个：${ranges.map(r => `[${new Date(r.start).toLocaleDateString('zh-CN')}..${new Date(r.end - 1).toLocaleDateString('zh-CN')}]`).join('、')}`);
                 const dateHits = await loadMemoriesByDateRanges(charId, ranges);
@@ -1067,7 +1070,7 @@ export async function retrieveMemories(
         console.groupEnd();
 
         // 5. 反刍
-        const ruminatedNode = await tRetrieve('checkRumination', 'IDB', checkRumination(charId, ruminationTendency));
+        const ruminatedNode = fictionalInput ? null : await tRetrieve('checkRumination', 'IDB', checkRumination(charId, ruminationTendency));
         if (ruminatedNode) {
             const avgScore = results.length > 0
                 ? results.reduce((s, r) => s + r.finalScore, 0) / results.length
@@ -1082,13 +1085,15 @@ export async function retrieveMemories(
         }
 
         // 6+7. 更新访问记录 + 共同激活加强（并发写 IDB）
-        const writeT0 = performance.now();
-        const retrievedIds = results.map(r => r.node.id);
-        await Promise.all([
-            ...retrievedIds.map(id => MemoryNodeDB.touchAccess(id)),
-            retrievedIds.length >= 2 ? strengthenCoActivated(retrievedIds.slice(0, 5)) : Promise.resolve(),
-        ]);
-        retrieveTimings.push({ label: `idbWrites(${retrievedIds.length})`, kind: 'IDB', ms: Math.round(performance.now() - writeT0) });
+        if (!fictionalInput) {
+            const writeT0 = performance.now();
+            const retrievedIds = results.map(r => r.node.id);
+            await Promise.all([
+                ...retrievedIds.map(id => MemoryNodeDB.touchAccess(id)),
+                retrievedIds.length >= 2 ? strengthenCoActivated(retrievedIds.slice(0, 5)) : Promise.resolve(),
+            ]);
+            retrieveTimings.push({ label: `idbWrites(${retrievedIds.length})`, kind: 'IDB', ms: Math.round(performance.now() - writeT0) });
+        }
 
         // 8. Rerank 通道（独立检索 + cross-encoder 二次排序，可选）
         //
@@ -1131,7 +1136,7 @@ export async function retrieveMemories(
                 console.groupEnd();
 
                 // touch 一下让 rerank 选中的也走 accessCount / lastAccessedAt 更新（并发）
-                await Promise.all(rerankPicks.map(p => MemoryNodeDB.touchAccess(p.sm.node.id)));
+                if (!fictionalInput) await Promise.all(rerankPicks.map(p => MemoryNodeDB.touchAccess(p.sm.node.id)));
 
                 // 追加到 results；formatter 的 MAX_OUTPUT_ITEMS 上调到 15 + N
                 // 不改 finalScore：保留 rerank pick 自己 hybridSearch 里的原始分，
@@ -1146,10 +1151,12 @@ export async function retrieveMemories(
         }
 
         // 9. 获取期盼
-        const anticipations = await tRetrieve('AnticipationDB.getByCharId', 'IDB', AnticipationDB.getByCharId(charId));
+        const anticipations = fictionalInput ? [] : await tRetrieve('AnticipationDB.getByCharId', 'IDB', AnticipationDB.getByCharId(charId));
 
         // 10. 格式化
-        const formatted = await tRetrieve('expandAndFormat', 'IDB', expandAndFormat(results, charId, anticipations, userName, formatterCap, { omitDates: recallOptions?.omitDates, onRecallReceipt: recallOptions?.onRecallReceipt }));
+        const formatted = await tRetrieve('expandAndFormat', 'IDB', expandAndFormat(results, charId, anticipations, userName, formatterCap, {
+            fictionalInput, omitDates: recallOptions?.omitDates, onRecallReceipt: recallOptions?.onRecallReceipt,
+        }));
 
         // ── 汇总打印 ──
         const perfTotal = Math.round(performance.now() - perfRetrieveT0);
@@ -1891,13 +1898,15 @@ async function extractAndStoreMemories(
     storyCommit?: VectorBatchCommit,
     /** 日常自动提取才给：允许把提取请求交给云端代跑。waterline / snapshotAt 是读缓冲区那一刻的水位和时间 */
     cloud?: { waterline: number; snapshotAt: number },
+    storyMemory?: StoryMemorySettings,
 ): Promise<ExtractCoreResult> {
         // 5. 构建精简上下文：角色档案 + 用户档案 + 相关已有记忆
         let charContext = '';
         let relatedMemoryRefs: RelatedMemoryRef[] = [];
         try {
-            const charProfile = await DB.getCharacter(charId);
-            const userProfile = await DB.getUserProfile();
+            // A fictional branch has its own cast and timeline. Do not load a real user profile for it.
+            const charProfile = fictionalDates ? undefined : await DB.getCharacter(charId);
+            const userProfile = fictionalDates ? undefined : await DB.getUserProfile();
 
             // 5a. 精简角色档案（姓名、设定、世界观）
             if (charProfile) {
@@ -1940,7 +1949,7 @@ async function extractAndStoreMemories(
             try {
                 const RECEIPT_QUOTA = 5;
                 const RECEIPT_TIME_TOLERANCE_MS = 10 * 60 * 1000; // 消息 ts 与 receipt ts 的容差
-                const tsList = toProcess.map(m => m.timestamp).filter(t => t > 0);
+                const tsList = fictionalDates ? [] : toProcess.map(m => m.timestamp).filter(t => t > 0);
                 if (tsList.length > 0) {
                     const fromTs = Math.min(...tsList) - RECEIPT_TIME_TOLERANCE_MS;
                     const toTs = Math.max(...tsList) + RECEIPT_TIME_TOLERANCE_MS;
@@ -1954,7 +1963,7 @@ async function extractAndStoreMemories(
                             const node = await MemoryNodeDB.getById(id);
                             // 不喂 archived 节点（早被压缩归档了，纠正它没意义；该纠正
                             // 的是 box 的 summary，summary 是非 archived，能正常进来）
-                            if (!node || node.archived) continue;
+                            if (!node || node.charId !== charId || node.archived) continue;
                             receiptRefs.push({
                                 id: node.id,
                                 room: node.room,
@@ -1977,7 +1986,7 @@ async function extractAndStoreMemories(
 
         // 6. 收集当前便利贴（供 LLM 判断是否需要提前摘除）
         const now = Date.now();
-        const allCharNodes = await MemoryNodeDB.getByCharId(charId);
+        const allCharNodes = fictionalDates ? [] : await MemoryNodeDB.getByCharId(charId);
         const pinnedNodes = allCharNodes.filter(n => n.pinnedUntil && n.pinnedUntil > now);
         const pinnedRefs: PinnedMemoryRef[] = pinnedNodes.map(n => ({ id: n.id, content: n.content.slice(0, 80) }));
 
@@ -2023,7 +2032,7 @@ async function extractAndStoreMemories(
 
             try {
                 const extractionResult = await extractMemoriesFromBuffer(
-                    chunk, charId, charName, llmConfig, charContext, userName, relatedMemoryRefs, pinnedRefs, fictionalDates,
+                    chunk, charId, charName, llmConfig, charContext, userName, relatedMemoryRefs, pinnedRefs, fictionalDates, storyMemory,
                 );
                 allMemories.push(...extractionResult.memories);
                 nothingNew &&= !!extractionResult.nothingNew;
@@ -2892,6 +2901,7 @@ export async function processMessageRange(
 export async function storeStoryVectorArchive(
     batch: Message[], title: string, embedding: EmbeddingConfig, llm: LightLLMConfig, userName: string,
     onProgress: ((stage: string) => void) | undefined, dates: ReadonlyMap<number, string>, commit: VectorBatchCommit,
+    storyMemory?: StoryMemorySettings,
 ): Promise<void> {
     const charId = batch[0]?.charId;
     if (!charId?.startsWith('story-theater:') || batch.some(row => row.charId !== charId || row.groupId || row.metadata?.source !== 'story_theater')) {
@@ -2902,7 +2912,7 @@ export async function storeStoryVectorArchive(
     if (processingLocks.has(charId)) throw new Error('这个分支已有记忆整理任务，请稍后重试');
     processingLocks.add(charId);
     try {
-        const core = await extractAndStoreMemories(rows, charId, title, embedding, llm, userName, onProgress, true, true, dates, commit);
+        const core = await extractAndStoreMemories(rows, charId, title, embedding, llm, userName, onProgress, true, true, dates, commit, undefined, storyMemory);
         if (!core.stored) throw new Error('提取模型没有给出可保存的剧情事件，原文仍未归档');
         await applyMemorySideEffects(charId, title, core.memories, core.crossTimeLinks, core.eventBoxHints, core.corrections, embedding, llm, userName);
     } finally {

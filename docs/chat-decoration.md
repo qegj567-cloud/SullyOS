@@ -306,11 +306,21 @@ HTML 卡片仍在独立 iframe 沙盒中；白框控制其外层和排版，不�
 - 弹窗里嵌的 API 配置表单，及其选择预设、编辑预设、选择模型、填写密钥的弹窗和保存提示：与设置共用，样式写坏会影响填写配置。
 - 哔哔新互动提醒、通话中与见面中横条：由系统外壳绘制，未命名。
 
+乐谱未指定 `coverStyle` 时，封面带 `.sully-chat-card-media[data-default-cover="true"]`。黑猫织雪只替换这种默认封面，作者选过的配色继续保留。好友圈分享与评论进入独立预览时会加载对应的折叠卡片样式。
+
 外壳变量不强制抹除各卡片原有的内部背景；需要重画内容区时使用 `.sully-chat-card-content` 的后代选择器并覆盖相应内联样式。不要隐藏转账金额、状态、接收/退回、文件打开或返回/发送按钮。图片和表情保持比例，长文字能换行，避免持续模糊动画。
 
 回归：`pnpm vitest run utils/chatWhitebox.test.ts utils/chatDecoration.test.ts utils/collaborationMakers.test.ts utils/beautyShare.test.ts`；另做手机宽度下的心象、转账、长卡片、滚动和旧预设验证。
 
-内置白框「星轨 · 深空」「星轨 · 雾紫」「银晕」在聊天装扮的全部/白框分类和「我的搭配」选择器中展示。入口由 `utils/builtinWhitebox.ts` 注册，使用本地静态素材，应用沿用角色选择确认流程。「银晕」的布局与配色在 `presets/chat/silver-halo.ts`，它合并同目录下的 `silver-halo.css` 和 `silver-halo-spacing.css` 供预览、安装和导出。图标下的淡星影只作用于加号功能页，发起转账的独立表单通过 `.sully-chat-transfer-compose` 定向适配。
+内置白框「星轨 · 深空」「星轨 · 雾紫」「银晕」「黑猫织雪」在聊天装扮的全部/白框分类和「我的搭配」选择器中展示。入口由 `utils/builtinWhitebox.ts` 注册，使用本地静态素材，应用沿用角色选择确认流程。「银晕」的布局与配色在 `presets/chat/silver-halo.ts`，它合并同目录下的 `silver-halo.css` 和 `silver-halo-spacing.css` 供预览、安装和导出。图标下的淡星影只作用于加号功能页，发起转账的独立表单通过 `.sully-chat-transfer-compose` 定向适配。
+
+「黑猫织雪」的布局和配色在 `presets/chat/snow-knit/index.ts`。同目录 `knit.css` 通过相对路径引用手绘 SVG，装扮加载时将图案内嵌到 CSS，预览、角色安装、单独更换背景和导出都走现有白框流程。围巾猫、蕾丝心垫和毛线团随壁纸撤换。顶栏用心形蒙版裁切头像，在线圆点跟随头像右下角。自定义状态和群聊人数保留原文。名字行沿用聊天备注开关，下面的情绪行超宽时显示省略号。聊天顶栏和输入栏共用带蝴蝶结的雪边。雪人的对话框显示实际 Token 数。生成星星和停止方形根据 `.sully-chat-trigger[data-icon]` 切换。加号与纸飞机使用 `tools.svg` 的左右两半，切换到底部生成或停止时保留操作提示。菜单的小配件共用 `charms.svg`，每格 80 × 80，四列五行，按功能定位。
+
+左右气泡分别使用 `cloud.svg` 和 `blush.svg`，用 `border-image` 九切片保留雪团边缘和小雪点。图案仅用于 `.sully-bubble-tail-visible`。隐藏尾巴、单独替换气泡或素材尚未载入时，文字和底色仍需成对匹配。
+
+标准顶栏沿用 `.sully-chat-name` 的备注开关。备注生效且和原名不同时，白框可显式显示默认隐藏的 `.sully-chat-original-name`。用量单位用 `.sully-chat-token-unit`。情绪栏提供默认隐藏的 `.sully-chat-buff-signature`，用 `display:inline-flex!important` 显示第一条情绪，同时收起同级 `.sully-chat-buff-chips`。需要并列显示时，可将签名按钮设为单行省略，隐藏 `.sully-chat-buff-signature[data-labels] > span`，在按钮的 `::before` 上用 `content: attr(data-labels)` 读取按原顺序用「 | 」连接的全部情绪。签名复用全部状态面板 `.sully-chat-buff-panel` 和详情 `.sully-chat-buff-detail`，不受原本需溢出才能展开的限制。关闭情绪栏或无情绪时不渲染签名。默认白框继续按可用宽度显示胶囊。
+
+`.sully-chat-inputbar[data-panel]` 的当前状态为 `none`、`actions`、`emojis`、`chars` 或 `voice`。私聊普通菜单的图标外层用 `.sully-chat-action-page [data-action-icon="transfer"]` 等选择器，值见 `utils/chatWhitebox.ts` 的布局说明。精简模式和语音偏好都会影响按钮所在页及顺序。只替换直接子 SVG，保留按钮文字、禁用态和角标。自带图案的家园入口和群聊自定义面板沿用原组件。
 
 银晕普通文字气泡按头像高度和时间戳留出间距，单行、自动折行和手动换行共用同一规则。正文行高仍可在聊天细节里调整。旧副本按原版分组高度和间距识别，显示时补上规则，保留个人覆盖，不回写存档。语音条、卡片和多选模式仍使用原布局。
 
@@ -366,7 +376,18 @@ HTML 卡片仍在独立 iframe 沙盒中；白框控制其外层和排版，不�
 
 ### 剧情放映厅的阅读美化
 
-制作器在 `.meeting-reading` 下展示角色摘要 `.meeting-story-summary`、底栏 `.meeting-story-footer`、备注 `.meeting-story-note`、输入框容器 `.meeting-story-composer` 和输入文字 `.meeting-story-input`。统一底色时在根上设置 `--meeting-paper`，卡片和底栏默认跟随纸色。用 `--meeting-story-bar`、`--meeting-story-card`、`--meeting-story-line` 单独调整底色或边线，标签、说明与输入字号分别用 `--meeting-story-label-size`（默认 12px）、`--meeting-story-meta-size`（默认 11px）、`--meeting-story-input-size`（默认 14px）。默认值统一写在 `utils/meetingAppearance.ts`，套不套美化都用同一份，元素上不写字号类；11px 是横屏 36px 高的摘要行里两行文字刚好放下的大小。在单个容器上重设变量即可局部覆盖。校验、预览与安装沿用剧情美化包格式。
+默认剧情使用游戏式输入栏。已有阅读作品保留原布局，输入框仍为 `.meeting-story-composer` 的第二个子元素，`.story-send-button` 仍在末位。原左侧「继续」键的位置由隐藏的占位元素保留。现在只有一个推进键，单独为左侧按钮写的样式需要移到 `.story-send-button[data-action="continue"]`。
+
+选好阅读底稿后，在样式里使用以 `.meeting-reading .meeting-story-v2` 开头的选择器即可启用游戏式输入栏。这个选择适用于整份作品，包括媒体查询里的规则。注释、属性值和正文字符串不参与判断。移除所有这类选择器可以回到原布局。新旧布局都提供下面的通用类名。
+
+```css
+.meeting-reading .meeting-story-v2 .story-speaker { background: #39594f; color: #fffdf6; }
+.meeting-reading .meeting-story-v2 .story-send-button { border-radius: 16px; }
+```
+
+新版输入栏的 `.story-speaker` 是当前身份名牌，`.story-compose-actions` 是操作行，`.story-note-toggle` 和 `.story-preset` 分别是关系和预设入口。推进键的 `data-action` 按当前操作取 `continue`、`send`、`retry`、`opening` 或 `stop`。请按类名和状态选择按钮，避免依赖顺序。样式随原有作品格式和署名 CSS 分享，切换时保留草稿。
+
+制作器在 `.meeting-reading` 下展示角色摘要 `.meeting-story-summary`、底栏 `.meeting-story-footer`、备注 `.meeting-story-note`、输入框容器 `.meeting-story-composer` 和输入文字 `.meeting-story-input`。统一底色时在根上设置 `--meeting-paper`，卡片和底栏默认跟随纸色。用 `--meeting-story-bar`、`--meeting-story-card`、`--meeting-story-line` 单独调整底色或边线，标签、说明与输入字号分别用 `--meeting-story-label-size`、`--meeting-story-meta-size`、`--meeting-story-input-size`。在单个容器上重设变量即可局部覆盖。校验、预览与安装沿用剧情美化包格式。
 
 ## 横屏的左右让位
 

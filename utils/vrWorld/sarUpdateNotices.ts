@@ -1,10 +1,17 @@
 import type { CaianExpression } from './sarArt';
 
-export type SARUpdateNotice = 'cabinet' | 'board';
+export type SARFacilityUpdateNotice = 'cabinet' | 'board';
+export type SARUpdateNotice = SARFacilityUpdateNotice | 'renovation';
 type Line = { expression: CaianExpression; text: string | readonly string[]; emphasis?: string; quoted?: boolean };
 
 /** Authored release messages; kept outside familiarity scenes and their daily/reward state. */
 export const SAR_UPDATE_NOTICES: Record<SARUpdateNotice, readonly Line[]> = {
+    renovation: [
+        { expression: 'curious', text: '话说，这两天彼方的作者好像来过' },
+        { expression: 'normal2', text: '我发现有的东西被翻新了一下' },
+        { expression: 'avoidant', text: '虽然没见到本人……' },
+        { expression: 'happy', text: '总之 尽情享受吧！' },
+    ],
     cabinet: [
         { expression: 'happy', text: '对了！刚刚收到了优化通知。' },
         { expression: 'normal', text: ['异格回复：点「…」可复制、修改、重新生成、删除。', '删除后点生成会重试原来那一幕，不重复扣轮数；生成失败保留旧回复'], emphasis: '异格回复', quoted: true },
@@ -24,19 +31,20 @@ export const SAR_UPDATE_NOTICES: Record<SARUpdateNotice, readonly Line[]> = {
     ],
 };
 
-const acknowledged = new Set<SARUpdateNotice>();
-export const sarUpdateNoticeKey = (notice: SARUpdateNotice) => notice === 'board'
+// 设施各有自己的已读记录。彼方入口的当期公告随 SARClubState.updateSeenVersion 保存。
+const acknowledged = new Set<SARFacilityUpdateNotice>();
+export const sarUpdateNoticeKey = (notice: SARFacilityUpdateNotice) => notice === 'board'
     ? 'sar-feature-update-2026-09-16-bulk-fish-v1:board'
     : `sar-feature-update-september-v1:${notice}`;
 
-export function hasReadSARUpdateNotice(notice: SARUpdateNotice): boolean {
+export function hasReadSARUpdateNotice(notice: SARFacilityUpdateNotice): boolean {
     if (acknowledged.has(notice)) return true;
     try { return localStorage.getItem(sarUpdateNoticeKey(notice)) === 'done'; }
     catch { return false; }
 }
 
 /** Called only after the final line. Interrupted visits leave the notice unread. */
-export function acknowledgeSARUpdateNotice(notice: SARUpdateNotice): void {
+export function acknowledgeSARUpdateNotice(notice: SARFacilityUpdateNotice): void {
     acknowledged.add(notice);
     try { localStorage.setItem(sarUpdateNoticeKey(notice), 'done'); }
     catch { /* Storage unavailable: remember completion for this session. */ }

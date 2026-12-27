@@ -2514,7 +2514,7 @@ function pickStaleStoppedReplyKeys(rows, nowMs = Date.now(), protectKey) {
   return [...stale];
 }
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4.1.1_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-R2CRPRKR.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4_240495f60eac34fb2edb6ed58239f3e6/node_modules/@rei-standard/amsg-server/dist/chunk-R2CRPRKR.mjs
 var CLEANUP_BATCH_LIMIT = 100;
 var UPDATABLE_COLUMNS = /* @__PURE__ */ new Set([
   "user_id",
@@ -3818,7 +3818,7 @@ function stringifyDecisionForError(value) {
   }
 }
 
-// node_modules/.pnpm/@rei-standard+amsg-server@4.1.1_@neondatabase+serverless@1.1.0_pg@8.22.0/node_modules/@rei-standard/amsg-server/dist/chunk-5HOEJWE6.mjs
+// node_modules/.pnpm/@rei-standard+amsg-server@4_240495f60eac34fb2edb6ed58239f3e6/node_modules/@rei-standard/amsg-server/dist/chunk-5HOEJWE6.mjs
 var DAY_MS2 = 24 * 60 * 60 * 1e3;
 var MAX_LISTED_SKIPPED_OCCURRENCES = 32;
 var MAX_ADJUST_STEPS = 32;
@@ -15974,10 +15974,19 @@ var planFromSARModuleSnapshot = (snapshot) => {
   const hasAfterglow = character2?.phase === "afterglow" || user?.phase === "afterglow";
   return { character: character2, user, hasActiveEffect, hasAfterglow, requiresEnvelope: hasActiveEffect };
 };
+var isParenthesizedFace = (text2) => {
+  const body = text2.replace(/[Ａ-Ｚａ-ｚ]/g, (letter) => String.fromCharCode(letter.charCodeAt(0) - 65248));
+  if (/^[QTOqto][Aw_ω.][QTOqto]$/u.test(body)) return true;
+  if (/[a-z]{2}|\p{Script=Han}/iu.test(body.replace(/[乂艸口皿益]/gu, ""))) return false;
+  return (body.match(/[•●◕◉⊙◍°º｡・･╥ಥ눈≧≦><＞＜￣＾^˘˙ᵕ´｀；;¬ಠ꒦꒪TQOo]/gu)?.length ?? 0) >= 2;
+};
 var isPlainSARChatActionOnlyChunk = (text2) => {
   const clean = text2.trim();
-  if (!clean) return false;
-  return /^(?:(?:（[^（）]*）|\([^()]*\)|\*[^*\n]+\*)\s*)+[。！？!?…～~—-]*$/s.test(clean);
+  if (!/^(?:(?:（[^（）]*）|\([^()]*\)|\*[^*\n]+\*)\s*)+[。！？!?…～~—-]*$/s.test(clean)) return false;
+  for (const match of clean.matchAll(/[（(]([^()（）\n]{2,48})[)）]/gu)) {
+    if (isParenthesizedFace(match[1].trim())) return false;
+  }
+  return true;
 };
 var isSARChatActionOnlyChunk = (text2) => {
   const bilingualParts = text2.split(/%%BILINGUAL%%/i).map((part) => part.trim()).filter(Boolean);
@@ -16407,7 +16416,7 @@ function buildScheduledPush(message, build, extraMeta, bannerBody) {
 }
 
 // utils/amsgBundleVersion.ts
-var AMSG_BUNDLE_VERSION = "2026-12-27.2";
+var AMSG_BUNDLE_VERSION = "2026-12-27.3";
 
 // worker/amsg/src/reproduction.ts
 async function writeDiagnosticStage(writeState, runId, event, fields = {}) {

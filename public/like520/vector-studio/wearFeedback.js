@@ -90,17 +90,19 @@ function prepareEars(character){
   }
   slice('face',silhouette+holes.join(''));
 }
-// Conjugate the shared rotation into each part's local axes. Add it after
-// the authored transform so differently scaled or mirrored trims stay mounted.
+// Build complete local transforms. A player that ignores additive composition
+// would otherwise replace the authored SVG placement, even at the first frame.
 function followLayers(character,slots){
   const layers=[],hosts=new Map(),toCharacter=DOMMatrix.fromMatrix(character.getScreenCTM()).inverse();
   function register(node,point,weight){
-    const matrix=toCharacter.multiply(node.getScreenCTM()),inverse=matrix.inverse();
+    const matrix=toCharacter.multiply(node.getScreenCTM());
     const transform=getComputedStyle(node).transform;
     const base=new DOMMatrix(transform==='none'?undefined:transform);
-    layers.push({node,base,rotate(degrees){
+    const toParent=base.multiply(matrix.inverse());
+    if(!Number.isFinite(toParent.a))return;
+    layers.push({node,rest:transform,rotate(degrees){
       const rotation=new DOMMatrix().translate(point.x,point.y).rotate(degrees*weight).translate(-point.x,-point.y);
-      return inverse.multiply(rotation).multiply(matrix).toString();
+      return toParent.multiply(rotation).multiply(matrix).toString();
     }});
   }
   for(const ear of character.querySelectorAll('[data-pet-ear]')){
@@ -187,10 +189,8 @@ export function wearFeedback(character){
   function act(kind='wear',dir=1,onFinish){
     const current=body?getComputedStyle(character).transform:carry || 'none';
     const lift=character.style.translate;
-    const prior=(layers || []).map(({node,base})=>{
-      const current=getComputedStyle(node).transform;
-      return base.inverse().multiply(new DOMMatrix(current==='none'?undefined:current)).toString();
-    });
+    // An interrupted reaction starts at its visible pose, already in parent space.
+    const prior=layers?.map(({node})=>getComputedStyle(node).transform);
     stop();carry=null;
     if(!allowed()){
       if(kind==='happy' || kind==='cheer' || kind==='eat')showBlush(character,700);
@@ -324,12 +324,12 @@ export function wearFeedback(character){
     else if(kind==='dizzy'){blink('dizzy',duration*.92);}
     else if(kind==='observe'){setTimeout(()=>{if(live)blink(false,90);},380);}
 
-    for(const [i,{node,rotate}] of layers.entries()){
-      const startLayer=prior[i] || 'none';
+    for(const [i,{node,rest,rotate}] of layers.entries()){
+      const startLayer=prior?.[i] || rest;
       const followerKeys=oscillate
-        ? [frame(0,startLayer),frame(.22,rotate(-dir*lag)),frame(.52,rotate(dir*lag*.9)),frame(.78,rotate(-dir*lag*.45)),frame(1,'none')]
-        : [frame(0,startLayer),frame(.2,startLayer),frame(.57,rotate(-dir*lag)),frame(.82,rotate(dir*lag*.22)),frame(1,'none')];
-      followers.push(node.animate(followerKeys,{duration:duration+(hold?0:75),composite:'add'}));
+        ? [frame(0,startLayer),frame(.22,rotate(-dir*lag)),frame(.52,rotate(dir*lag*.9)),frame(.78,rotate(-dir*lag*.45)),frame(1,rest)]
+        : [frame(0,startLayer),frame(.2,startLayer),frame(.57,rotate(-dir*lag)),frame(.82,rotate(dir*lag*.22)),frame(1,rest)];
+      followers.push(node.animate(followerKeys,{duration:duration+(hold?0:75)}));
     }
     if(!hold)body.onfinish=()=>{body=null;if(onFinish)onFinish();else idle();};
   }
@@ -342,7 +342,8 @@ export function wearFeedback(character){
   reduced.addEventListener('change',resume);
   document.addEventListener('visibilitychange',resume);
   return {
-    stop,refresh,play:act,setExpression,
+    // The studio can edit transforms in place after stopping the preview.
+    stop(){stop();if(!live)layers=null;},refresh,play:act,setExpression,
     dispose(){live=false;stop();reduced.removeEventListener('change',resume);document.removeEventListener('visibilitychange',resume);},
     mount(interactive,figure){
       slots=clothSlots(figure);live=interactive;

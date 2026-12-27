@@ -5,7 +5,8 @@
  * 不同重要性对应不同的记忆详细程度。
  */
 
-import type { Message } from '../../types';
+import type { Message, StoryMemorySettings } from '../../types';
+import { checkStoryRecording, storyRecordingGuide } from '../storyMemorySettings';
 import type { MemoryEntity, MemoryNode, MemoryRoom } from './types';
 import type { LightLLMConfig } from './pipeline';
 import { extractContent, safeFetchJson } from '../safeApi';
@@ -59,7 +60,7 @@ export function splitExtractionMessages(messages: Message[], charName: string, u
 
 function buildRulesBlock(charName: string, userLabel: string, includeEntities: boolean, fictional = false): string {
     if (fictional) return `## 剧情归档规则
-用第三人称记下正文中发生的独立事件，保留人物名、场景、转折、承诺与未完的线索。以叙述为准，梦境与 IF 线保留原文的限定。不要把剧场标题当成人名，也不要把用户的推进指令当作已经发生的剧情。
+用第三人称记下正文中发生的独立事件，按所选分类保留人名和因果。以叙述为准，梦境与 IF 线保留原文的限定。不要把剧场标题当成人名，也不要把用户的推进指令当作已经发生的剧情。
 剧情时间只依照原文及楼层的标记，写在 content 中，未说明的留白，不输出 date 字段。
 每条事件须有非空 content 和 room。一般剧情用 living_room，亲密关系用 bedroom，冲突用 attic，计划和期盼用 windowsill。按重要性给 1–10 分，mood 写角色主要情绪，tags 选人物、地点和事件关键词。${includeEntities ? '在 entities 中单列明确的专名。' : ''}`;
     const entityRule = includeEntities
@@ -229,7 +230,7 @@ function parseMemoryNodesFromBuffer(
             const pinDays = parseInt(item.pinDays, 10);
             // 置顶 deadline 跟着 per-memory createdAt 算，否则"今天感冒 pinDays 5"
             // 会从 batch 中点起算，跨日 batch 里就直接少算/多算。
-            const pinnedUntil = (pinDays > 0 && pinDays <= 30)
+            const pinnedUntil = (!fictional && pinDays > 0 && pinDays <= 30)
                 ? createdAt + pinDays * 24 * 60 * 60 * 1000
                 : null;
             // (v, a) 非必需：LLM 没给就不写，下游 getEmotionVA 查表兜底
@@ -524,6 +525,7 @@ export interface ExtractionParseInput {
     includeEntities: boolean;
     linkDates: boolean;
     fictional: boolean;
+    storyMemory?: StoryMemorySettings;
     /** 新记忆的编号，不给就随机。云端结果会重放，按任务编号定下来才是覆盖而不是重复入库。 */
     memoryId?: (index: number) => string;
 }
@@ -538,6 +540,7 @@ export function buildExtractionRequest(
     relatedMemories: RelatedMemoryRef[] = [],
     pinnedMemories: PinnedMemoryRef[] = [],
     storyTimes?: ReadonlyMap<number,string>,
+    storyMemory?: StoryMemorySettings,
 ): {
     messages: { role: 'system' | 'user'; content: string }[];
     params: { temperature: number; max_tokens: number };
@@ -577,7 +580,7 @@ export function buildExtractionRequest(
         : '';
 
     const role = fictionalDates
-        ? `你在为虚构剧场《${charName}》整理剧情档案，档案只根据本分支提供的剧情正文生成。`
+        ? `你在为虚构剧场《${charName}》整理剧情档案，档案只根据本分支提供的剧情正文生成。\n${storyRecordingGuide(storyMemory, true)}`
         : `你是 ${charName}。根据给定的对话内容，以你的第一人称视角（"我"）提取值得记住的记忆。${contextBlock}`;
     const systemPrompt = `${role}${relatedBlock}${pinnedBlock}
 
@@ -591,7 +594,7 @@ content 保留原消息的相对时间措辞，不要自行添加日期括号。
 严格 JSON 数组，不要 markdown 包裹：
 [
   {
-    "content": "${fictionalDates ? '故事中发生的事件...' : '我视角的记忆...'}",
+    "content": "${fictionalDates ? '【主线】本段前情提要，含剧情时间、地点、人物、行动与转折...' : '我视角的记忆...'}",
     "room": "living_room",
     "importance": 5,
     "mood": "neutral",
@@ -599,13 +602,12 @@ content 保留原消息的相对时间措辞，不要自行添加日期括号。
     "arousal": 0,
     "tags": ["标签1", "标签2"],${includeEntities ? `
     "entities": [{"name": "明确出现的专名", "type": "person"}],` : ''}
-${fictionalDates ? '' : '    "date": "YYYY-MM-DD",'}
-    "pinDays": 3${relatedToFormat}
+${fictionalDates ? '    "pinDays": 0' : '    "date": "YYYY-MM-DD",\n    "pinDays": 3'}${relatedToFormat}
   }
 ]
 
 ${fictionalDates ? '' : 'date 必填，按该记忆实际发生当天填（参考消息行首的时间戳）。'}
-pinDays 仅在需要置顶时才写，大多数记忆不需要。
+${fictionalDates ? '剧情不用现实天数计算有效期，pinDays 固定为 0。' : 'pinDays 仅在需要置顶时才写，大多数记忆不需要。'}
 ${fictionalDates ? '如果原文只有操作指令、没有任何剧情发生，返回空数组 []。' : '如果对话过于琐碎无值得记忆的内容，返回空数组 []。'}`;
 
     return {
@@ -616,7 +618,7 @@ ${fictionalDates ? '如果原文只有操作指令、没有任何剧情发生，
         // 12000 比 16000 留余量：避免 LLM 顶满 cap 导致 JSON 输出被 truncate
         // buffer 路径 pipeline 上层 CHUNK_SIZE=250 已经在切分 → 单 call 输出可控
         params: { temperature: 0.4, max_tokens: 12000 },
-        parse: { messages, charId, relatedMemories, pinnedMemories, includeEntities, linkDates, fictional: !!fictionalDates },
+        parse: { messages, charId, relatedMemories, pinnedMemories, includeEntities, linkDates, fictional: !!fictionalDates, storyMemory },
     };
 }
 
@@ -632,6 +634,8 @@ export function parseExtractionResponse(data: any, input: ExtractionParseInput):
     if (fictional && !parsed.every(validStoryExtractionItem)) {
         throw new Error('模型返回了缺少事件正文或 room 的条目，本批未归档');
     }
+
+    if (fictional) for (const item of parsed) checkStoryRecording(item.content, input.storyMemory);
 
     // 被内容策略拦下时剩一个空数组，说明不了这批没有可记的
     if (parsed.length === 0 && (readFinishReason(data) === 'content_filter' || !/^\s*(?:```(?:json)?\s*)?\[\s*\]\s*(?:```)?\s*$/i.test(reply))) {
@@ -711,6 +715,7 @@ export async function extractMemoriesFromBuffer(
     relatedMemories?: RelatedMemoryRef[],
     pinnedMemories?: PinnedMemoryRef[],
     storyTimes?: ReadonlyMap<number,string>,
+    storyMemory?: StoryMemorySettings,
 ): Promise<BufferExtractionResult> {
     if (messages.length === 0) return { memories: [], crossTimeLinks: [], eventBoxHints: [], unpinIds: [], corrections: [] };
 
@@ -718,7 +723,7 @@ export async function extractMemoriesFromBuffer(
     if (batches.length > 1) {
         const result: BufferExtractionResult = { memories: [], nothingNew: true, crossTimeLinks: [], eventBoxHints: [], unpinIds: [], corrections: [] };
         for (const batch of batches) {
-            const next = await extractMemoriesFromBuffer(batch, charId, charName, llmConfig, charContext, userName, relatedMemories, pinnedMemories, storyTimes);
+            const next = await extractMemoriesFromBuffer(batch, charId, charName, llmConfig, charContext, userName, relatedMemories, pinnedMemories, storyTimes, storyMemory);
             result.memories.push(...next.memories);
             result.nothingNew &&= next.nothingNew;
             result.crossTimeLinks.push(...next.crossTimeLinks);
@@ -729,7 +734,7 @@ export async function extractMemoriesFromBuffer(
         return result;
     }
 
-    const request = buildExtractionRequest(messages, charId, charName, charContext, userName, relatedMemories, pinnedMemories, storyTimes);
+    const request = buildExtractionRequest(messages, charId, charName, charContext, userName, relatedMemories, pinnedMemories, storyTimes, storyMemory);
     const { fictional } = request.parse;
 
     const responseInfo: LlmResponseInfo = {};

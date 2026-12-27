@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 90 60">
+  <defs>
+    <path id="stitch" d="M1 1Q7 3 6 10 0 7 1 1M13 1Q7 3 8 10q6-3 5-9"/>
+    <g id="rib" fill="#fff" opacity=".46">
+      <use xlink:href="#stitch"/><use xlink:href="#stitch" y="10"/>
+      <use xlink:href="#stitch" y="20"/><use xlink:href="#stitch" y="30"/>
+      <use xlink:href="#stitch" y="40"/><use xlink:href="#stitch" y="50"/>
+    </g>
+    <g id="cable">
+      <path d="M6-6C36 10-6 16 9 32M6 24C36 40-6 46 9 62M6 54Q14 57 16 62" stroke="#f6d8e5" stroke-width="8" fill="none"/>
+      <path d="M6-6C36 10-6 16 9 32M6 24C36 40-6 46 9 62M6 54Q14 57 16 62" stroke="#fffefe" stroke-width="5" fill="none"/>
+      <path d="M16-7C-14 9 28 16 13 30M16 23C-14 39 28 46 13 60M16 53Q8 57 6 61" stroke="#fff8fc" stroke-width="7" fill="none"/>
+    </g>
+    <g id="ice" fill="#ffffff">
+      <path d="M-2-11h4v4h3v3H2v2h3v-3h3v3h4v4H8v3H5V2H2v3h3v3H2v4h-4V8h-3V5h3V2h-3v3h-3V2h-4v-4h4v-3h3v3h3v-2h-3v-3h3Z"/>
+    </g>
+  </defs>
+  <path fill="#ffeff6" d="M0 0h90v60H0z"/>
+  <path fill="#fad9e7" opacity=".56" d="M9 0h23v60H9zm55 0h10v60H64Z"/>
+  <use xlink:href="#rib" x="-5"/><use xlink:href="#rib" x="32"/><use xlink:href="#rib" x="76"/>
+  <use xlink:href="#cable" x="9" opacity=".7"/>
+  <use xlink:href="#ice" x="56" y="15"/>
+  <path fill="white" d="m56 36 5 7-5 7-5-7Z"/>
+  <path d="M69 0v60" stroke="#fff8fc" stroke-width="3" stroke-dasharray="4 4"/>
+</svg>

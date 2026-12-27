@@ -1,0 +1,172 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 320 400" fill="#9999a6">
+  <!-- Four charms per row. Each 80 × 80 view is used by action id, independent of menu order. -->
+  <defs>
+    <path id="heart" d="M0 11C-27-6-7-19 0-7 7-19 27-6 0 11Z"/>
+    <path id="glint" fill="#f0cddb" d="M0-11Q1-1 8 0 1 1 0 11-1 1-8 0-1-1 0-11Z"/>
+    <g id="ribbon">
+      <path fill="#d4a5bc" d="M-3 0-9 15l6-2L0 4l3 10 6 1L3 0Z"/>
+      <path fill="#f2c8d7" d="M0-3Q-17-16-14-4C-17 8-12 10 0 3 13 11 16 6 14-4Q16-16 0-3Z"/>
+      <path fill="#e2aec3" d="M-11-3 0 0-11 3Zm22 0L0 0l11 3Z"/>
+      <circle r="4.4" fill="#ffe6ed"/><circle r="2" cx="-1" cy="-1" fill="white"/>
+    </g>
+    <g id="kitty">
+      <path d="M-22-6q-3-19 3-17 8 2 13 9 6-2 12 0 7-7 14-9 5-1 2 17C34 18 9 18 0 18s-34 0-22-24Z"/>
+      <path fill="#f3cdd6" d="M-18-9v-9l8 6Zm36 0v-9l-8 6Z"/>
+      <g fill="#fffafc"><ellipse cx="-10" cy="2" rx="2.5" ry="3.5"/><ellipse cx="10" cy="2" rx="2.5" ry="3.5"/></g>
+      <g fill="#edb3c6"><ellipse cx="-16" cy="7" rx="4" ry="2"/><ellipse cx="16" cy="7" rx="4" ry="2"/></g>
+      <path stroke="#fffafc" stroke-width="2.3" stroke-linecap="round" fill="none" d="M-5 6q3 4 5 0 2 4 5 0"/>
+    </g>
+    <g id="pad">
+      <path d="M-14 5c-3 12 8 7 14 7s17 5 14-7Q0-15-14 5Z"/>
+      <ellipse cx="-16" cy="-5" rx="4" ry="5.5" transform="rotate(-24 -16 -5)"/><ellipse cx="16" cy="-5" rx="4" ry="5.5" transform="rotate(24 16 -5)"/>
+      <ellipse cx="-6" cy="-13" rx="4" ry="5.5"/><ellipse cx="6" cy="-13" rx="4" ry="5.5"/>
+    </g>
+    <path id="ring" d="M22 25q18-17 36 0" fill="none" stroke="#9999a6" stroke-width="6" stroke-linecap="round"/>
+  </defs>
+
+  <g id="collaboration">
+    <path d="M26 28V17q0-5 6-5h16q6 0 6 5v11Z" fill="none" stroke="#888a9a" stroke-width="6"/>
+    <rect x="8" y="21" width="64" height="46" rx="12"/>
+    <path fill="#b3b8c3" d="M8 34q0-13 12-13h40q12 0 12 13v5Q40 54 8 39Z"/>
+    <g fill="#e3e6ed"><rect x="17" y="21" width="5" height="46" rx="2"/><rect x="58" y="21" width="5" height="46" rx="2"/></g>
+    <use xlink:href="#ribbon" transform="translate(40 45) scale(.95)"/>
+    <use xlink:href="#glint" x="66" y="15"/>
+  </g>
+  <g id="meetup" transform="translate(80)">
+    <use xlink:href="#kitty" transform="translate(26 43) rotate(-12) scale(.84)" fill="#828391"/>
+    <use xlink:href="#kitty" transform="translate(54 46) rotate(13) scale(.83)" fill="#b7c0cf"/>
+    <path fill="#d8e0eb" d="M14 57q23-8 51 1 7 10-4 11H22Q9 69 14 57Z"/>
+    <path fill="#f7f9fc" d="M23 55h5v14h-5zm15-1h5v15h-5zm15 1 5 1v13h-5Z"/>
+    <use xlink:href="#heart" fill="#e6abc0" transform="translate(43 15) rotate(9) scale(.75)"/>
+  </g>
+  <g id="transfer" transform="translate(160)">
+    <circle cx="55" cy="20" r="13" fill="#d2b699"/><circle cx="55" cy="20" r="9" fill="#f4e2c8"/>
+    <path fill="#e7baca" d="M18 29Q-6 67 29 69h23q35-2 10-40Z"/>
+    <path d="M13 37q5-13 17-13h20q11 0 17 13" fill="none" stroke="#9999a6" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="33" cy="20" r="6"/><circle cx="45" cy="20" r="6"/>
+    <path d="m31 37 9 13 9-13m-16 13h14m-14 6h14m-7-6v11" stroke="#ffffff" stroke-width="4" stroke-linecap="round" fill="none"/>
+    <use xlink:href="#glint" x="12" y="17"/>
+  </g>
+  <g id="poke" transform="translate(240)">
+    <g transform="translate(39 38) rotate(24)">
+      <path fill="#898d9e" d="M-20 24C-43-3-25-22-19-16Q-16-34-1-24 13-34 18-18 41-15 22 24Z"/>
+      <use xlink:href="#pad" fill="#efbaca" transform="translate(0 1)"/>
+      <rect x="-23" y="19" width="46" height="15" rx="7" fill="#d6dfe9"/>
+      <use xlink:href="#ribbon" transform="translate(13 25) scale(.76)"/>
+    </g>
+    <use xlink:href="#glint" x="13" y="20"/>
+  </g>
+
+  <g id="image" transform="translate(0 80) rotate(-7 40 40)">
+    <path d="M17 27V11q0-8 17 12h13q14-20 15-12v18Z"/>
+    <rect x="8" y="20" width="64" height="46" rx="11" fill="#c8d3e1"/>
+    <path d="M8 34h64v18H8Z" fill="#f2f4f8"/>
+    <circle cx="39" cy="44" r="19" fill="#fffafc"/><circle cx="39" cy="44" r="15" fill="#838694"/>
+    <circle cx="44" cy="48" r="6" fill="#b9c1ce"/><circle cx="34" cy="38" r="4" fill="white"/>
+    <circle cx="61" cy="28" r="4" fill="white"/><use xlink:href="#glint" x="66" y="14"/>
+  </g>
+  <g id="settings" transform="translate(120 120)">
+    <g id="teeth"><rect x="-7" y="-32" width="14" height="64" rx="4"/><rect x="-32" y="-7" width="64" height="14" rx="4"/></g>
+    <use xlink:href="#teeth" transform="rotate(45)"/>
+    <circle r="25"/><circle r="17" fill="#fffcfe"/>
+    <use xlink:href="#heart" fill="#e5b1c5" transform="scale(.8)"/>
+    <use xlink:href="#ribbon" transform="translate(19 19) rotate(-28) scale(.92)"/>
+  </g>
+  <g id="reroll" transform="translate(160 80)">
+    <path d="M12 37Q17 5 53 12l-2-7 19 17-26 3 5-6Q25 13 12 37Z"/>
+    <path fill="#cbd4df" d="M68 43Q63 75 27 68l2 7-19-17 26-3-5 6Q55 67 68 43Z"/>
+    <use xlink:href="#kitty" transform="translate(40 42) scale(.68)"/>
+  </g>
+  <g id="schedule" transform="translate(240 80)">
+    <rect x="10" y="15" width="60" height="54" rx="10" fill="#e5b7ce"/>
+    <path fill="#fcfefe" d="M14 32h52v27q0 6-6 6H20q-6 0-6-6Z"/>
+    <rect x="21" y="8" width="7" height="17" rx="3"/><rect x="52" y="8" width="7" height="17" rx="3"/>
+    <use xlink:href="#heart" fill="#e2a7bf" transform="translate(40 49) scale(.88)"/>
+    <use xlink:href="#glint" x="68" y="53"/>
+  </g>
+  <g id="away-message" transform="translate(0 160)">
+    <path d="M16 29Q9 6 25 10q8 8-1 15Z" fill="#ead6bc"/>
+    <use xlink:href="#kitty" transform="translate(43 32) scale(.87)"/>
+    <rect x="9" y="34" width="62" height="36" rx="8" fill="#eebace"/>
+    <path fill="#eff2f6" d="M11 36 40 55 69 36Z"/>
+    <use xlink:href="#heart" fill="#e2acc2" transform="translate(40 54) scale(.55)"/>
+  </g>
+  <g id="active-msg-2" transform="translate(80 160)">
+    <path d="M10 26C0 14 20-1 29 12Zm60 0C80 14 60-1 51 12ZM21 53l-6 17h8l8-11zm38 0 6 17h-8l-8-11Z"/>
+    <circle cx="40" cy="41" r="28" fill="#e7afc2"/><circle cx="40" cy="41" r="21" fill="#fff8fc"/>
+    <path d="M40 27v14l11 5" fill="none" stroke="#888c9e" stroke-width="5" stroke-linecap="round"/>
+    <use xlink:href="#ribbon" transform="translate(39 13) scale(.8)"/>
+  </g>
+  <g id="mcd" transform="translate(160 160)">
+    <rect x="9" y="43" width="62" height="24" rx="12" fill="#dba2b0"/>
+    <rect x="8" y="38" width="64" height="16" rx="8" fill="#846269"/>
+    <path fill="#fff1dd" d="M6 34h68v7L53 55 37 43 6 40Z"/>
+    <path fill="#e7adbb" d="M7 34q5 18 18 6 10 11 19 0 11 10 17 0 9 5 13-6Z"/>
+    <path fill="#f5cfd7" d="M8 35C8 3 72 3 72 35Z"/>
+    <path d="M26 24l4-2m8-3 3 2m9 4 3-2" fill="none" stroke="#fff7e7" stroke-width="4" stroke-linecap="round"/>
+    <use xlink:href="#glint" x="63" y="13"/>
+  </g>
+  <g id="luckin" transform="translate(240 160)">
+    <path d="M45 32C83 20 78 59 53 56" fill="none" stroke="#969dab" stroke-width="7"/>
+    <path fill="#f6c4d8" d="M11 27h47v24q0 17-16 17H27Q11 68 11 51Z"/>
+    <use xlink:href="#kitty" transform="translate(35 48) scale(.69)" fill="#848798"/>
+    <path d="M15 27q-2-8 10-8 4-10 15-14-2 7 9 9 10 3 6 13Z" fill="#fef5ed"/>
+    <use xlink:href="#glint" x="63" y="16"/>
+  </g>
+
+  <g id="html-mode-toggle" transform="translate(0 240)">
+    <rect x="7" y="14" width="66" height="53" rx="9"/>
+    <path fill="#cdd8e3" d="M7 29v-6q0-9 9-9h48q9 0 9 9v6Z"/>
+    <g fill="#fff"><circle cx="16" cy="22" r="2.5"/><circle cx="24" cy="22" r="2.5"/></g>
+    <path stroke="#ffeff5" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none" d="m27 40-8 8 8 8m26-16 8 8-8 8m-10-19-6 21"/>
+    <use xlink:href="#ribbon" transform="translate(60 16) rotate(15) scale(.91)"/>
+  </g>
+  <g id="thinking-settings" transform="translate(80 240)">
+    <path fill="#f6d3e2" d="M18 53C-2 51 2 25 14 26 9 8 29 6 34 13 46-3 64 10 61 21 83 22 78 55 61 54 53 65 37 65 30 58Z"/>
+    <circle cx="19" cy="62" r="5" fill="#f6d3e2"/><circle cx="11" cy="71" r="3" fill="#efbfd4"/>
+    <use xlink:href="#kitty" transform="translate(41 36) scale(.82)"/>
+    <use xlink:href="#glint" x="68" y="16"/>
+  </g>
+  <g id="chrome-css" transform="translate(160 240)">
+    <path fill="#e8becd" d="m27 11 13 6 13-6 11 6 13 29-16 7-5-11 2 26H22l2-26-5 11-16-7 13-29Z"/>
+    <path fill="#b3a5bf" d="M22 60h36v8H22ZM3 46l3-7 16 7-3 7Zm74 0-3-7-16 7 3 7Z"/>
+    <path d="M26 11q14 2 28 0 1 18-14 13-15 5-14-13Z"/>
+    <use xlink:href="#ribbon" transform="translate(40 22) scale(.67)"/>
+    <use xlink:href="#heart" fill="#fff" transform="translate(40 45) scale(.72)"/>
+  </g>
+  <g id="archive" transform="translate(240 240)">
+    <path d="M7 18q21-1 33 4 12-5 33-4v48q-19-2-33 4-15-6-33-4Z"/>
+    <path fill="#f0f2f6" d="M12 10q18-1 28 7 10-8 28-7v49q-18-2-28 4-10-6-28-4Z"/>
+    <path d="M40 18v44" stroke="#ced8e4" stroke-width="3"/>
+    <path d="M18 22h14m-14 9h14m-14 9h8" stroke="#979cae" stroke-width="3" stroke-linecap="round"/>
+    <path fill="#d7a2ba" d="M53 11v21l5-4 5 4V10Z"/>
+    <use xlink:href="#heart" fill="#fff" transform="translate(54 44) scale(.64)"/>
+  </g>
+
+  <g id="memory-link" transform="translate(0 320)">
+    <path d="M21 12h21c23 0 23 34 0 34H24L8 55l3-10C-2 35 0 12 21 12Z"/>
+    <path fill="#edc2d4" d="M38 33h20c20 0 25 18 12 31l3 11-15-9H38c-20 0-22-33 0-33Z"/>
+    <use xlink:href="#heart" fill="white" transform="translate(50 51) scale(.69)"/>
+    <circle cx="18" cy="28" r="3" fill="white"/><circle cx="28" cy="28" r="3" fill="white"/>
+  </g>
+  <g id="favorites" transform="translate(80 320)">
+    <path fill="#ebb2cb" d="M34 13q6-12 12 0l7 13 15 3q12 1 2 11L59 50l3 15q1 11-9 5l-13-8-15 8q-10 5-8-6l3-14L9 40Q0 31 12 29l15-3Z"/>
+    <use xlink:href="#heart" fill="#fff6eb" transform="translate(40 44) scale(.85)"/>
+    <use xlink:href="#ribbon" transform="translate(56 23) rotate(30)"/>
+    <use xlink:href="#glint" x="12" y="16"/>
+  </g>
+  <g id="export-chat" transform="translate(160 320)">
+    <rect x="8" y="22" width="64" height="45" rx="8"/>
+    <rect x="15" y="12" width="50" height="44" rx="5" fill="#ebeff5" transform="rotate(-8 40 34)"/>
+    <rect x="21" y="15" width="42" height="34" rx="4" fill="#fff9fb" transform="rotate(9 40 34)"/>
+    <path fill="#e2a7bf" d="m6 27 25 2 7 6h37l-4 27q-1 7-8 7H18q-8 0-9-8Z"/>
+    <use xlink:href="#pad" fill="#fff" transform="translate(39 52) scale(.84)" />
+  </g>
+  <g id="send-voice" transform="translate(240 320)">
+    <path d="M16 33v5a24 24 0 0 0 48 0v-5M40 62v8m-11 1h22" fill="none" stroke="#8e919e" stroke-width="5" stroke-linecap="round"/>
+    <rect x="24" y="6" width="32" height="47" rx="16" fill="#efbbd1"/>
+    <path d="M25 22h7m-7 9h7m16-9h7m-7 9h7" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+    <use xlink:href="#ribbon" transform="translate(58 54) rotate(-24) scale(.8)"/>
+    <use xlink:href="#glint" x="15" y="16"/>
+  </g>
+</svg>

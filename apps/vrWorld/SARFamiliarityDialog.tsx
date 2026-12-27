@@ -17,8 +17,9 @@ import { isSARActivityOccupant } from '../../utils/vrWorld/participation';
 import { expressionOverrides, readExpressionEdits, subscribeExpressionEdits, type ExpressionEdit } from '../../utils/vrWorld/sarFamiliarity/expressionReview';
 import { SARExpressionReview } from './SARExpressionReview';
 
-export function SARFamiliarityDialog({ npc, sceneId, onClose, onEditUserChibi, onSellFish }: {
+export function SARFamiliarityDialog({ npc, sceneId, onClose, onEditUserChibi, onSellFish, onChangeClimate }: {
     npc: FamiliarityNpc; sceneId?: string; onClose: () => void; onEditUserChibi: () => void; onSellFish?: () => void;
+    onChangeClimate?: () => void;
 }) {
     const reviewEnabled=useSARExpressionReviewEnabled();
     const { userProfile, characters } = useOS();
@@ -175,7 +176,9 @@ export function SARFamiliarityDialog({ npc, sceneId, onClose, onEditUserChibi, o
         setPage({key:`${npc}:${sceneId}:${cursor.runId}:${nodeId}:${lineIndex}:false`,index:sentence});setDismissedProp('');
     };
     const choices = serviceText !== null && canSellFish ? <>
-        <button type="button" onClick={onSellFish}>卖鱼</button><button type="button" onClick={onClose}>离开</button>
+        <button type="button" onClick={onSellFish}>卖鱼</button>
+        {onChangeClimate && <button type="button" onClick={onChangeClimate}>修改气候</button>}
+        <button type="button" onClick={onClose}>离开</button>
     </> : showChoices && !reviewOpen ? node?.choices?.map((choice, i) =>
         <button type="button" key={i} disabled={busy} onClick={() => advance(i)}>{familiarityText(choice.label, userName, cursor?.flags)}</button>
     ) : undefined;

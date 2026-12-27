@@ -109,7 +109,8 @@ export const WHITEBOX_SELECTOR_GROUPS = [
     selectors: [
       '.sully-chat-root', '.sully-chat-messages', '.sully-chat-header', '.sully-chat-back', '.sully-chat-avatar',
       '.sully-chat-header-row', '.sully-chat-identity', '.sully-chat-info', '.sully-chat-name', '.sully-chat-status', '.sully-chat-buffs',
-      '.sully-chat-token', '.sully-chat-trigger', '.sully-chat-online-status', '.sully-chat-custom-status', '.sully-chat-extra-action', '.sully-chat-task-badge',
+      '.sully-chat-original-name', '.sully-chat-buff-chips', '.sully-chat-buff-signature', '.sully-chat-buff-panel', '.sully-chat-buff-detail',
+      '.sully-chat-token', '.sully-chat-token-unit', '.sully-chat-trigger', '.sully-chat-online-status', '.sully-chat-custom-status', '.sully-chat-extra-action', '.sully-chat-task-badge',
       '.sully-chat-selection-bar', '.sully-chat-selection-cancel', '.sully-chat-selection-count',
       '.sully-chat-selection-check', '.sully-chat-selection-actions', '.sully-chat-selection-action',
     ],
@@ -120,6 +121,10 @@ export const WHITEBOX_SELECTOR_GROUPS = [
       '.sully-chat-page-dot', '.sully-chat-badge-dot', '.sully-chat-emoji-categories', '.sully-emoji-thumb',
       '.sully-chat-bubble-search', '.sully-chat-bubble-chip', '.sully-chat-bubble-pill', '.sully-chat-bubble-danger', '.sully-chat-swatch-dot',
       '.sully-chat-switch-title', '.sully-chat-switch-item', '.sully-chat-switch-avatar', '.sully-chat-switch-badge', '.sully-chat-switch-name', '.sully-chat-switch-description'],
+  },
+  {
+    label: '输入栏展开状态与功能图标',
+    selectors: ['.sully-chat-inputbar[data-panel]', '.sully-chat-action-page [data-action-icon]'],
   },
   {
     label: '消息布局',
@@ -177,6 +182,8 @@ const CHAT_CLASS_LABELS: Record<string,string> = {
   'sully-chat-selection-check':'多选勾选圆圈', 'sully-chat-selection-actions':'多选操作栏', 'sully-chat-selection-action':'多选操作按钮',
   'sully-chat-root':'聊天界面', 'sully-chat-messages':'消息区', 'sully-chat-header':'顶栏', 'sully-chat-header-row':'顶栏内容行', 'sully-chat-back':'顶栏返回键',
   'sully-chat-avatar':'顶栏头像', 'sully-chat-identity':'顶栏角色信息', 'sully-chat-info':'顶栏文字区', 'sully-chat-name':'顶栏名字', 'sully-chat-status':'顶栏状态行',
+  'sully-chat-original-name':'顶栏角色原名', 'sully-chat-token-unit':'Token 用量单位',
+  'sully-chat-buff-chips':'顶栏情绪标签组', 'sully-chat-buff-signature':'顶栏情绪签名', 'sully-chat-buff-panel':'全部情绪面板', 'sully-chat-buff-detail':'单条情绪详情',
   'sully-chat-online-status':'在线状态', 'sully-chat-custom-status':'自定义状态', 'sully-chat-buffs':'情绪栏', 'sully-chat-token':'Token 用量', 'sully-chat-trigger':'生成按钮',
   'sully-chat-extra-action':'顶栏附加按钮', 'sully-chat-task-badge':'顶栏处理中标签', 'sully-chat-selection-bar':'多选栏', 'sully-chat-selection-cancel':'多选取消键', 'sully-chat-selection-count':'多选数量',
   'sully-chat-inputbar':'底部输入栏', 'sully-chat-composer':'输入框与按键行', 'sully-chat-input-wrap':'输入框外框', 'sully-chat-textarea':'输入框文字区', 'sully-chat-voice-button':'语音键',
@@ -233,10 +240,14 @@ score_card 的 data-card-variant 包括 quiz_card、guidebook_card、whiteday_ca
 时光契约票根使用独立的 .sully-chat-contract-card[data-card-kind="contract_card"]，保留所选信笺主题；内部类名以 .tc-chat-ticket- 开头。七夕卡（data-card-variant="qixi_event_card"）的内部类名以 .qixi-chat-card__ 开头。
 卡片从外到内为：整体 .sully-chat-card、外壳 .sully-chat-card-surface、全部内容 .sully-chat-card-content、绘制底色的底板 .sully-chat-card-face。在指定卡片上声明 --sully-card-background、--sully-card-color、--sully-card-border、--sully-card-radius、--sully-card-shadow 可调整外壳，内部背景需要在 .sully-chat-card-content 内另行覆盖。不要在根节点声明这些变量而无意重画所有卡片。
 HTML 卡片的内容处于沙盒 iframe，只能调整外层和尺寸，下方的源码栏为 .sully-html-source-bar。.sully-html-wrap 与 .sully-chat-message-module 由 HTML 卡片和音乐卡片共用；仅调整 HTML 卡片时使用 .sully-chat-card[data-card-kind="html_card"]。正式文件附件保留文件名、类型与打开入口。日程回执使用 .sully-schedule-change*，系统提示与互动使用 .sully-chat-system / .sully-chat-interaction。
+乐谱未指定封面时可用 .sully-chat-card[data-card-kind="score_card"] .sully-chat-card-media[data-default-cover="true"]，保留作者已选的封面。
 `;
 const listIds=(labels:Record<string,string>)=>Object.entries(labels).map(([id,label])=>`${id} ${label}`).join('、');
 export const WHITEBOX_LAYOUT_REFERENCE = `【布局说明与设计自由度】
+输入栏 data-panel 表示 none、actions、emojis、chars 或 voice。私聊加号菜单按 .sully-chat-action-page [data-action-icon="transfer"] 定位图标，精简菜单会改变顺序。图标值有 collaboration、meetup、transfer、poke、image、settings、reroll、schedule、away-message、active-msg-2、mcd、luckin、html-mode-toggle、thinking-settings、chrome-css、archive、memory-link、favorites、export-chat、send-voice。替换图形时只处理图标内的直接子 svg，保留文字、状态角标、禁用态和可点区域。
 .sully-chat-header 是 position:relative，头像、名字、状态、闪电和 token 可在其中重新布局；顶栏头像 .sully-chat-avatar 是 img，不能在它上面做伪元素。顶栏挂饰需要溢出时设 overflow:visible。
+标准顶栏 .sully-chat-name 按聊天备注开关显示名字或备注。备注生效且与原名不同时可用 .sully-chat-original-name{display:block!important} 另显原名。用量在 .sully-chat-token，单位在 .sully-chat-token-unit。.sully-chat-trigger 的 data-icon 为 lightning 或 stop，换图须区分生成和停止。
+情绪签名可用 .sully-chat-buff-signature{display:inline-flex!important} 显示第一条，配合 .sully-chat-buffs:has(.sully-chat-buff-signature) .sully-chat-buff-chips{display:none!important} 收起胶囊。要在一行显示全部情绪，给 .sully-chat-buff-signature 设置 display:block!important;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis，配合 .sully-chat-buff-signature[data-labels]>span{display:none} 和 .sully-chat-buff-signature::before{content:attr(data-labels)} 读取以「 | 」分隔的情绪。签名点开 .sully-chat-buff-panel 全部情绪，详情用 .sully-chat-buff-detail。保留至少一种入口，用户关闭情绪栏时不补假内容。
 .sully-chat-buffs button 是情绪胶囊，带内联样式；覆盖时需要 !important。输入行使用 .sully-chat-composer，输入框用 .sully-chat-input-wrap / .sully-chat-textarea。输入框内有麦克风时保持横向排列，用 .sully-chat-voice-button 定位麦克风，.sully-chat-emoji-button 定位表情键。用户可把语音键只放在＋菜单；只在 .sully-chat-input-wrap:has(> .sully-chat-voice-button) 下为麦克风留位。＋菜单末页的「发语音」按钮使用独立的 .sully-chat-action-voice。＋菜单每个功能按钮为 .sully-chat-action，内含 .sully-chat-action-icon 与 .sully-chat-action-label；指定某个功能时写 .sully-chat-action[data-chat-action="transfer"]，可取 ${listIds(CHAT_ACTIONS)}。避免用 button:last-child 或 textarea 的父节点猜测按钮功能，保持麦克风可见可点。表情联想和自动回复倒计时是输入栏外的同级区域，不依赖元素序号定位。
 每轮头像在上方时，显示默认隐藏的 .sully-chat-turn-avatar-slot、隐藏 .sully-chat-message-avatar，给 .sully-chat-message-group-first 留出顶部空间，并清零 .sully-chat-message-content 的左右 margin。已有头像贴图 .sully-chat-avatar-frame 可隐藏以免重叠。
 云端即时对话那轮最后一条气泡下方的工具记录胶囊为 .sully-chat-tool-trace，位于气泡列内、时间之上；「布局 → 显示工具调用」可关掉。

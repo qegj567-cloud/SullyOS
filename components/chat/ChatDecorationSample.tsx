@@ -2,7 +2,9 @@ import {renderCollaborationBeautySample} from '../../features/collaboration/Coll
 import {resolveChatInputCss} from '../../utils/chatInputCssCompatibility';
 import {avatarFrameLayer,readAvatarFrameSlots} from '../../utils/avatarFrameTarget';
 import JournalThemeArtwork from '../journal/JournalThemeArtwork';
-import {meetingAppearance, MEETING_READING_CSS, meetingCustomCss, STORY_TEXT_SIZE_CSS} from '../../utils/meetingAppearance';
+import {meetingAppearance, MEETING_READING_CSS, meetingCustomCss, storyComposerAppearance, STORY_TEXT_SIZE_CSS} from '../../utils/meetingAppearance';
+import {StoryComposer} from '../date/story/StoryComposer';
+import composerCss from '../date/story/storyComposer.css?raw';
 import {resolveJournalAppearanceCss,JOURNAL_APPEARANCE_SAFETY_CSS} from '../../utils/journalAppearance';
 import {ScheduleCardView} from '../schedule/ScheduleCard';
 import React from 'react';
@@ -26,6 +28,8 @@ import baseCss from './chatPreview.generated.css?inline';
 import noticeCompatCss from './ChatNoticeCompat.css?inline';
 import inputIconCss from './chatInputIcon.css?inline';
 import cardCss from './ChatCardSurface.css?inline';
+import friendNoteCss from './friendFeedNote.css?inline';
+import friendShareCss from './friendFeedShareCard.css?inline';
 import contractCardCss from './ContractCardMessage.css?inline';
 import qixiCss from './QixiEventCard.css?inline';
 import christmasCss from './ChristmasEventCard.css?inline';
@@ -53,15 +57,18 @@ export function renderChatDecorationSample(value:unknown,sceneId:string,thumbnai
  if(p.collaboration)return renderCollaborationBeautySample(p.collaboration,!!thumbnailPart);
  if(p.date||p.story){
   const style=meetingAppearance(p.date||p.story);
+  const composer=p.story?storyComposerAppearance(p.story):null;
   const markup=renderToStaticMarkup(p.story ? <main className="meeting-reading flex flex-col" data-reading-preset={style.id} style={{height:thumbnailPart?360:600}}>
     <header className="meeting-story-header border-b"><div className="meeting-story-summary flex flex-col px-5 py-3">
       <strong className="meeting-story-label">你 · 角色：林遥</strong>
       <span className="meeting-story-meta">虚构剧场 · 共 1 层 · 1 层未归档</span>
     </div></header>
     <div className="meeting-reading-page flex-1 min-h-0 overflow-hidden px-5 py-4"><div className="meeting-prose"><p>窗边的灯亮了，书页上留下了一小片暖色。</p><p>“今天读到哪里了？”</p></div></div>
-    <footer className="meeting-story-footer border-t px-4 py-3">
-      <div className="meeting-story-note mb-2 rounded-2xl border px-3 py-2"><strong className="meeting-story-label block">本轮关系备注 · 可选</strong><span className="meeting-story-meta">请先选择角色，再分别填写你对 TA 的变化</span></div>
-      <div className="meeting-story-composer flex items-end gap-2 rounded-2xl border p-2"><button type="button">继续</button><textarea className="meeting-story-input min-w-0 flex-1 bg-transparent" rows={2} readOnly placeholder="写下动作、对白……"/><button type="button" aria-label="推进">➤</button></div>
+    <footer className={composer?.game ? 'meeting-story-footer meeting-story-v2 px-3 py-3' + (style.id==='night'?' story-theme-dark':'') : 'meeting-story-footer border-t px-4 py-3'}>
+      <div className="mx-auto max-w-2xl">
+        {!composer?.game && <div className="meeting-story-note mb-2 rounded-2xl border px-3 py-2"><strong className="meeting-story-label block">这轮关系备注 · 可选</strong><span className="meeting-story-meta">先选择角色，再分别填写你对 TA 的变化</span></div>}
+        <StoryComposer game={!!composer?.game} speaker="你" value="" canStart onChange={noop} onSubmit={noop} onPreset={noop} note={{open:false,count:0,toggle:noop}} />
+      </div>
     </footer>
   </main> : <main className="meeting-reading" data-reading-preset={style.id}>
     <div className="meeting-reading-page" style={{height:thumbnailPart?360:600,padding:'28px 24px',overflow:'hidden'}}>
@@ -69,7 +76,7 @@ export function renderChatDecorationSample(value:unknown,sceneId:string,thumbnai
       <div className="meeting-prose"><p>窗边的灯亮了，书页上留下了一小片暖色。</p><p>“今天读到哪里了？”</p><p>他把书签夹好，往旁边挪了挪杯子。窗外的雨渐渐停了，只有屋檐还偶尔落下一滴水。</p><p>“刚好到这里。你呢？”</p></div>
     </div>
   </main>);
-  return {markup,css:baseCss+STORY_TEXT_SIZE_CSS+MEETING_READING_CSS+'\n'+meetingCustomCss(p.date||p.story)};
+  return {markup,css:baseCss+STORY_TEXT_SIZE_CSS+'\n'+(composer?.game?composerCss:'')+MEETING_READING_CSS+'\n'+(composer?.customCss??meetingCustomCss(p.date))};
  }
  if(thumbnailPart==='journal'||sceneId==='journal-app'){
   const preset=p.journal?.preset||'original';
@@ -106,6 +113,8 @@ export function renderChatDecorationSample(value:unknown,sceneId:string,thumbnai
  </main>);
  const background=p.background?.image?`url(${JSON.stringify(p.background.image)}) center/cover`:'#f4f2f5';
  return {markup,css:`${baseCss}\n${cardCss}\n${contractCardCss}\n${qixiCss}\n${christmasCss}\n${sarCss}\n${noticeCompatCss}
+ ${messages.some(m=>m.type==='friend_feed_card') ? friendNoteCss : ''}
+ ${messages.some(m=>m.type==='friend_feed_share_card') ? friendShareCss : ''}
  ${inputIconCss}
  .beauty-preview-body{width:360px;height:600px;font:14px/1.6 system-ui;--app-font:system-ui;--safe-top:0px;--chrome-top:0px;--safe-bottom:0px;--primary-hue:265;--primary-sat:30%;--primary-lightness:60%;--primary-fill:#8467ad;--primary-fill-focus:#6f5298;--on-primary:#ffffff;--primary-text:#7757a2;}
  .sample-chat{height:600px;display:flex;flex-direction:column;background:${background};overflow:hidden;position:relative;color:#38323e}

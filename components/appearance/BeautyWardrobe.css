@@ -1,4 +1,10 @@
 .beauty-wardrobe{color:#253a34;text-align:left;font-size:14px;line-height:1.5}
+/* 只给内置白框成对排版，小屏保留两列，能放下四张时排成一行。 */
+.wardrobe-builtin-whiteboxes { container-type: inline-size; }
+.wardrobe-builtin-whiteboxes .wardrobe-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@container (min-width: 326px) {
+  .wardrobe-builtin-whiteboxes .wardrobe-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
 .wardrobe-cover:has([data-thumbnail-part]){aspect-ratio:1}
 .wardrobe-cover:has([data-thumbnail-part=psyche]){aspect-ratio:2}
 .wardrobe-share-methods{display:flex;gap:24px;border-bottom:1px solid #e5e5e5;margin-bottom:20px}.wardrobe-share-methods button{padding:12px 0;background:transparent;border:0;border-radius:0;color:#6b6b6b}.wardrobe-share-methods button[aria-pressed=true]{color:#222;border-bottom:3px solid #222;font-weight:600}

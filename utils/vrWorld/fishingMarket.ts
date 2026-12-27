@@ -5,6 +5,8 @@ export { retainFishingMarketView } from './marketView';
 import { validateHalloween, type KanataHalloweenState } from './kanataHalloween';
 import { isKanataChristmas, validateChristmas, type KanataChristmasState } from './kanataChristmas';
 import { getLocalDateKey } from '../localDate';
+import { artificialWeather, validateFishingClimate, WEATHER_LABELS, type FishingClimate, type FishingWeather, type FishingWeatherKind } from './fishingClimate';
+export { WEATHER_LABELS, type FishingWeather, type FishingWeatherKind } from './fishingClimate';
 import { isHalloweenFishDay } from './halloweenCalendar';
 import { sarNpcContentEnabled } from './sarNpcPreference';
 import { SAR_STARTING_BALANCE, SAR_WANDERER_BALANCE, SAR_DAILY_BUYBACK, SAR_ECONOMY_VERSION, sarEconomyDay, remainingSARBuyback, creditSARWallet, type SARBuybackBudget } from './sarEconomy';
@@ -19,9 +21,7 @@ import { HOST, REMOVE_APP } from '../platformWording';
 // A leaf module: importing the backup adapter must not pull in DB/prompt execution.
 export const FISHING_MARKET_STORAGE_KEY = LEGACY_MARKET_KEY;
 export const MARKET_DAY_MS = 86_400_000;
-export type FishingWeatherKind = 'clear' | 'cloudy' | 'rain' | 'storm' | 'fog' | 'snow';
 export type FishingRarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'relic';
-export interface FishingWeather { kind: FishingWeatherKind; label: string; detail: string; source: 'real' | 'simulated' }
 export interface FishSpecies {
     id: string; name: string; icon: string; category: 'fish' | 'time-relic'; rarity: FishingRarity;
     season?: 'winter';
@@ -81,6 +81,7 @@ export interface FishingTrip {
     sale?: AivenFishSale;
 }
 export interface FishingMarketState {
+    fishingClimate?: FishingClimate;
     kanataHalloween?: KanataHalloweenState;
     kanataChristmas?: KanataChristmasState;
     sarFamiliarity?: import('./sarFamiliarity/storageTypes').FamiliarityState;
@@ -99,9 +100,6 @@ export interface FishingMarketState {
 }
 export const FISHING_RARITY_LABELS: Record<FishingRarity, string> = {
     common: '常见', uncommon: '少见', rare: '稀有', epic: '奇珍', relic: '橡皮泥藏品',
-};
-export const WEATHER_LABELS: Record<FishingWeatherKind, string> = {
-    clear: '晴朗', cloudy: '多云', rain: '有雨', storm: '雷暴', fog: '起雾', snow: '降雪',
 };
 // Daily prices consume a seeded stream in this order. Append new species so
 // upgrading mid-day never moves an existing species to a different quote.
@@ -209,6 +207,7 @@ const parseFishingMarket = (source: string | null): FishingMarketState => {
     if (raw.sarFamiliarity !== undefined) validateFamiliarity(raw.sarFamiliarity);
     if (raw.kanataHalloween !== undefined) validateHalloween(raw.kanataHalloween);
     if (raw.kanataChristmas !== undefined) validateChristmas(raw.kanataChristmas);
+    if (raw.fishingClimate !== undefined) validateFishingClimate(raw.fishingClimate);
     if ([...raw.listings, ...raw.requests].some(p =>
         (p.npcPersona !== undefined && !validMarketPersona(p.npcPersona))
         || (p.encounter !== undefined && (!validMarketEncounter(p.encounter) || !validMarketPersona(p.npcPersona)))
@@ -318,7 +317,13 @@ export const simulatedFishingWeather = (seed: number, at = Date.now()): FishingW
     const kind: FishingWeatherKind = r < .28 ? 'clear' : r < .52 ? 'cloudy' : r < .72 ? 'rain' : r < .8 ? 'storm' : r < .92 ? 'fog' : 'snow';
     return { kind, label: WEATHER_LABELS[kind], detail: '彼方今日天气', source: 'simulated' };
 };
-export const resolveFishingWeather = async (config: RealtimeConfig | undefined, seed: number): Promise<FishingWeather> => {
+export function fishingWeatherAtCast(state: FishingMarketState, weather?: FishingWeather, now = Date.now()): FishingWeather {
+    return artificialWeather(state.fishingClimate, now) ??
+        (weather && weather.source !== 'artificial' ? weather : simulatedFishingWeather(state.seed, now));
+}
+export const resolveFishingWeather = async (config: RealtimeConfig | undefined, seed: number, climate?: FishingClimate): Promise<FishingWeather> => {
+    const override = artificialWeather(climate);
+    if (override) return override;
     if (config?.weatherEnabled) {
         try {
             const { RealtimeContextManager } = await import('../realtimeContext');
@@ -327,7 +332,7 @@ export const resolveFishingWeather = async (config: RealtimeConfig | undefined, 
                 const kind = weatherFromDescription(result.description);
                 return { kind, label: WEATHER_LABELS[kind], detail: (result.city || config.weatherCity || '当前位置') + ' · ' + result.description + ' · ' + Math.round(result.temp) + '°C', source: 'real' };
             }
-        } catch { /* daily local fallback */ }
+        } catch (error) { console.warn('[彼方] 水域天气同步失败，使用当日模拟天气', error); }
     }
     return { ...simulatedFishingWeather(seed), detail: config?.weatherEnabled ? '真实天气暂不可用 · 使用彼方今日天气' : '未开启天气感知 · 使用彼方今日天气' };
 };
@@ -351,7 +356,7 @@ export const rollFishingCatch = (owner: Pick<MarketActor, 'id' | 'name'>, weathe
 export const addCatchToState = (state: FishingMarketState, caught: FishingCatch): FishingMarketState => {
     if (state.inventory.some(c => c.id === caught.id) || state.ledger.some(e => e.id === 'caught_' + caught.id)) return state;
     const next = logMarketEvent({ ...state, inventory: [...state.inventory, caught], discovered: [...new Set([...state.discovered, caught.speciesId])] },
-        caught.origin?.kind==='gift' ? caught.ownerName+'收到了'+(caught.origin.actorName||'朋友')+'送出的'+speciesById(caught.speciesId)?.name+'橡皮泥模型。' : caught.ownerName + '在彼方水域钓到' + speciesById(caught.speciesId)?.name + '（' + caught.sizeCm + ' cm，' + caught.quality + ' 星）；天气：' + caught.weatherLabel + '，' + (caught.weatherSource === 'real' ? '同步真实天气' : '游戏模拟天气') + '。', [caught.ownerId], undefined, caught.caughtAt);
+        caught.origin?.kind==='gift' ? caught.ownerName+'收到了'+(caught.origin.actorName||'朋友')+'送出的'+speciesById(caught.speciesId)?.name+'橡皮泥模型。' : caught.ownerName + '在彼方水域钓到' + speciesById(caught.speciesId)?.name + '（' + caught.sizeCm + ' cm，' + caught.quality + ' 星）；天气：' + caught.weatherLabel + '，' + (caught.weatherSource === 'real' ? '同步真实天气' : caught.weatherSource === 'artificial' ? '人造气候' : '游戏模拟天气') + '。', [caught.ownerId], undefined, caught.caughtAt);
     next.ledger[next.ledger.length - 1].id = 'caught_' + caught.id;
     return recordFishingAcquisition(next, { id: caught.ownerId, name: caught.ownerName }, caught.speciesId, 'caught_' + caught.id, caught.caughtAt);
 };
@@ -565,7 +570,8 @@ export const pendingFishingTrip = (state: FishingMarketState, actorId: string) =
     state.fishingTrips?.find(t => t.catch.ownerId === actorId && t.status === 'pending');
 export function beginFishingTrip(state: FishingMarketState, actor: MarketActor, weather: FishingWeather, random = Math.random): FishingMarketState {
     if (pendingFishingTrip(state, actor.id)) return state;
-    const caught = rollFishingCatch(actor, weather, random);
+    const now = Date.now();
+    const caught = rollFishingCatch(actor, fishingWeatherAtCast(state, weather, now), random, now);
     const next = addCatchToState(state, caught);
     return { ...next, fishingTrips: [...(next.fishingTrips || []), { catch: caught, status: 'pending' }] };
 }
