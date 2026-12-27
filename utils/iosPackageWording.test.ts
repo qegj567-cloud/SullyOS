@@ -107,7 +107,7 @@ describe('更新说明按提到的功能逐构建隐藏', () => {
         const visible = async () => (await import('../apps/FAQApp')).VISIBLE_CHANGELOG_ENTRIES.map(entry => entry.date);
         expect(await visible()).toHaveLength(CHANGELOG_ENTRIES.length);
         build(TESTFLIGHT);
-        expect(await visible()).toEqual(['2026-12-24', '2026-10-07', '2026-09-11', '2026-08-30', '2026-08-10', '2026-06-26', '2026-06-14', '2026-05-10', '2026-05']);
+        expect(await visible()).toEqual(['2026-12-27', '2026-10-07', '2026-09-11', '2026-08-30', '2026-08-10', '2026-06-26', '2026-06-14', '2026-05-10', '2026-05']);
     });
 });
 

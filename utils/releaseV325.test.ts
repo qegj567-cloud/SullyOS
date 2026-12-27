@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// 回归守卫：v3.24 的启动公告和更新说明在各构建里只写这份构建有的内容；公告不和圣诞两条互相挤掉。
+// 回归守卫：v3.25 的启动公告和更新说明在各构建里只写这份构建有的内容；公告不和圣诞两条互相挤掉。
 import type React from 'react';
 import type { act } from 'react';
 import type { Root } from 'react-dom/client';
@@ -11,7 +11,7 @@ vi.mock('../components/SullyHelpDesk', () => ({ SullyHelpDesk: () => null }));
 
 const TESTFLIGHT = { VITE_NATIVE_TARGET: 'ios' };
 const STORE = { VITE_NATIVE_TARGET: 'ios', VITE_IOS_STORE: '1' };
-const KEY = 'sullyos_update_20261224_v324_seen';
+const KEY = 'sullyos_update_20261227_v325_seen';
 let host: HTMLElement, root: Root;
 let React2: typeof React, act2: typeof act;
 /** 按构建变量重新载入，返回这份构建的公告队列和使用帮助。 */
@@ -51,7 +51,7 @@ it.each([
     expect(localStorage.getItem(KEY)).toBe('1');
 
     const entry = app.FAQ.VISIBLE_CHANGELOG_ENTRIES[0];
-    expect(entry).toMatchObject({ date: '2026-12-24', subtitle: titles.join(' · ') });
+    expect(entry).toMatchObject({ date: '2026-12-27', subtitle: titles.join(' · ') });
     sessionStorage.setItem(app.FAQ_TARGET_SECTION_KEY, entry.id);
     await act2(async () => root.render(React2.createElement(app.FAQ.default)));
     expect([...host.querySelectorAll('article h2')].map(item => item.textContent)).toEqual(titles);
@@ -65,10 +65,10 @@ it('圣诞两条先弹、各占一轮，之后轮到版本公告；关掉后不�
     for (let launch = 0; launch < 3; launch += 1) {
         const onClose = vi.fn();
         await act2(async () => root.render(React2.createElement(app.UpdateNotificationController, { key: launch, onClose })));
-        shown.push(host.querySelector('dialog')!.textContent!.includes('v3.24') ? 'v3.24' : '圣诞');
+        shown.push(host.querySelector('dialog')!.textContent!.includes('v3.25') ? 'v3.25' : '圣诞');
         await act2(async () => { app.back(); });
     }
-    expect(shown).toEqual(['圣诞', '圣诞', 'v3.24']);
+    expect(shown).toEqual(['圣诞', '圣诞', 'v3.25']);
     expect(app.isNoticePending(KEY)).toBe(false);
 });
 
