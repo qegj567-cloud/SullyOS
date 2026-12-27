@@ -2363,12 +2363,10 @@ export interface SongArrangement {
     drumPattern: 'basic' | 'upbeat' | 'halftime' | 'shuffle';
 }
 
-// Provider identifier for AI-generated audio. Each one has its own pricing
-// / length cap / API path; the actual call site decides which to use.
-//   - 'minimax-free' → music-2.6-free, free tier, 60s cap
-//   - 'minimax-paid' → music-2.6, Token-Plan price, 60s cap
-//   - 'ace-step'     → Replicate lucataco/ace-step, $0.015/song, 4-min cap
-export type MusicProvider = 'minimax-free' | 'minimax-paid' | 'ace-step';
+/** 新录制可选的服务。 */
+export type RecordingProvider = 'minimax-paid' | 'ace-step';
+/** 历史歌词本及成品音频仍保留原来的生成来源。 */
+export type MusicProvider = 'minimax-free' | RecordingProvider;
 
 // AI-rendered audio attached to a SongSheet.
 // Audio blob lives in the IndexedDB assets store keyed by `assetKey`,

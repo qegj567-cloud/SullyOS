@@ -365,6 +365,11 @@ describe('当前功能启用 · 不泄漏配置内容', () => {
         expect(fish({ fishAudioModel: 's3-pro-free', fishS3Directions: false }).鱼声S3表演指引).toBe('关');
         expect(fish({ fishAudioModel: 's2.1-pro' }).鱼声S3表演指引).toBe('非S3');
         const poisoned = fish({ fishAudioModel: POISON.myName });
+        expect(poisoned.语音合成).toBe('fishaudio-其他型号');
+        expect(fish({ fishAudioModel: 's3-pro-free' }).语音合成).toBe('fishaudio');
+        const eleven = fish({ ttsProvider: 'elevenlabs', elevenLabsApiKey: POISON.key, elevenLabsModel: POISON.myName });
+        expect(eleven.语音合成).toBe('elevenlabs-其他型号');
+        expectNoLeak(eleven);
         expect(poisoned.鱼声S3表演指引).toBe('非S3');
         expectNoLeak(poisoned);
         expect(collectFeatureFlags(poisonedSources()).鱼声S3表演指引).toBe('没用鱼声');

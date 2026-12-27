@@ -67,6 +67,8 @@ import { readAppLockSettings } from './appLock';
 import { readDisabledApps } from './disabledApps';
 import { describeReasoningEffort } from './reasoningEffort';
 import { fishS3DirectionsActive, isFishS3Model, resolveFishModel } from './fishAudioTts';
+import { FISH_AUDIO_MODEL_IDS } from './fishAudioModels';
+import { ELEVENLABS_MODEL_OPTIONS } from './elevenLabsModels';
 import { sparkRetentionSnapshotValue } from './sparkRetention';
 import { relaySnapshotValue } from './proxyRelayAnalytics';
 import { getInstalledCustomAppsSnapshot } from './customApps/installed';
@@ -490,6 +492,18 @@ const BACKUP_PROVIDERS = ['webdav', 'github'] as const;
 /** 语音合成服务商白名单。 */
 const TTS_PROVIDERS = ['minimax', 'fishaudio', 'elevenlabs'] as const;
 
+// 非内置型号与服务商合并计数，避免冷启动为每个用户多发一个属性。
+function speechProviderBucket(config: APIConfig): string {
+    if (!config.apiKey && !config.minimaxApiKey && !config.fishAudioApiKey && !config.elevenLabsApiKey) return '没配';
+    if (config.ttsProvider === 'fishaudio' && config.fishAudioApiKey) {
+        const model = resolveFishModel(null, config);
+        if (!FISH_AUDIO_MODEL_IDS.some(id => id === model)) return 'fishaudio-其他型号';
+    }
+    if (config.ttsProvider === 'elevenlabs' && config.elevenLabsApiKey && config.elevenLabsModel
+        && !ELEVENLABS_MODEL_OPTIONS.some(m => m.value === config.elevenLabsModel)) return 'elevenlabs-其他型号';
+    return enumOrCustom(config.ttsProvider, TTS_PROVIDERS, 'minimax');
+}
+
 /** 命中白名单就报那个值，否则报 custom；空值报 fallback。 */
 function enumOrCustom(
     value: string | undefined | null,
@@ -772,9 +786,7 @@ export function collectFeatureFlags(src: FeatureSources): Record<string, string>
 
         // ── 模型线路 ──
         // 服务商是枚举，可以报；baseUrl / key / 模型名一律不报。
-        语音合成: src.apiConfig.apiKey || src.apiConfig.minimaxApiKey || src.apiConfig.fishAudioApiKey || src.apiConfig.elevenLabsApiKey
-            ? enumOrCustom(src.apiConfig.ttsProvider, TTS_PROVIDERS, 'minimax')
-            : '没配',
+        语音合成: speechProviderBucket(src.apiConfig),
         // S3 表演指引默认开，这一格是「主动关掉的人占多少」的分母（切换事件只记得住碰过开关的人）。不报模型名。
         鱼声S3表演指引: src.apiConfig.ttsProvider !== 'fishaudio' || !src.apiConfig.fishAudioApiKey ? '没用鱼声'
             : !isFishS3Model(resolveFishModel(null, src.apiConfig)) ? '非S3'

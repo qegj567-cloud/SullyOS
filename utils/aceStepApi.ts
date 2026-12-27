@@ -376,6 +376,8 @@ export interface SynthesizeOptions {
   onStatus?: (status: string, progress?: number) => void;
   /** When true, skip the cache lookup and always make a fresh API call. */
   forceRegenerate?: boolean;
+  /** 写歌页由调用方在同一事务里保存录音和歌曲引用。 */
+  deferSave?: boolean;
 }
 
 export interface SynthesizeResult {
@@ -654,7 +656,8 @@ export async function synthesizeSong(
   if (!blob.size) throw new Error('下载音频为空文件');
 
   // ── 4. Cache & return ──
-  saveCachedSong(cacheKey, blob, mimeType).catch(() => { /* ignore */ });
+  checkAbort(signal);
+  if (!options.deferSave) await saveCachedSong(cacheKey, blob, mimeType);
   onStatus?.('done', 1);
 
   return {

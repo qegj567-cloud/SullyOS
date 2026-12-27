@@ -67,6 +67,20 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
+it('重录时音频和歌曲引用一起提交，写入失败保留原版，记录消失时不重建', async () => {
+    const id = 'song-durable';
+    const key = 'mmmusic_durable';
+    const audio = { assetKey: key, mimeType: 'audio/mpeg' } as any;
+    await expect(DB.commitSongRecording(id, { aceStepCustomTags: '风格' })).rejects.toThrow('作品不存在');
+    await DB.saveSong({ id, title: '原作', audio } as any);
+    await DB.commitSongRecording(id, { audio, aceStepCustomTags: '原版' }, new Blob(['old']));
+    expect((await DB.getAssetRaw(key)).blob.size).toBe(3);
+    abortOnPut('assets');
+    await expect(DB.commitSongRecording(id, { audio, aceStepCustomTags: '新版' }, new Blob(['updated']))).rejects.toBeTruthy();
+    expect((await DB.getAllSongs())[0]).toMatchObject({ title: '原作', aceStepCustomTags: '原版' });
+    expect((await DB.getAssetRaw(key)).blob.size).toBe(3);
+});
+
 describe('写入失败必须让调用方感知（不再静默 resolve）', () => {
     // 五个「一句 put 了事」的保存函数，写法一致，用表格跑
     const cases: { name: string; store: string; run: () => Promise<void> }[] = [

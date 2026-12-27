@@ -5058,6 +5058,31 @@ export const DB = {
       return updated;
   },
 
+  // 确认录制时先落盘风格，完成时在同一事务里替换录音和歌曲引用。
+  // 按 id 读最新歌词，不用生成前的整份旧对象覆盖中途修改，也不复活已删除的作品。
+  commitSongRecording: async (id: string, updates: Partial<SongSheet>, blob?: Blob): Promise<SongSheet> => {
+      const audio = updates.audio;
+      if (blob && !audio?.assetKey) throw new Error('缺少录音编号');
+      const db = await openDB();
+      const tx = db.transaction(blob ? [STORE_SONGS, STORE_ASSETS] : [STORE_SONGS], 'readwrite');
+      const done = transactionDone(tx, 'commitSongRecording');
+      const songs = tx.objectStore(STORE_SONGS);
+      const read = songs.get(id);
+      let saved: SongSheet | undefined;
+      read.onsuccess = () => {
+          if (!read.result) return;
+          const now = Date.now();
+          saved = { ...read.result, ...updates, id, lastActiveAt: now };
+          songs.put(saved);
+          if (blob && audio) tx.objectStore(STORE_ASSETS).put({
+              id: audio.assetKey, data: { blob, mimeType: audio.mimeType, createdAt: now, lastUsedAt: now },
+          });
+      };
+      await done;
+      if (!saved) throw new Error('作品不存在');
+      return saved;
+  },
+
   deleteSong: async (id: string): Promise<void> => {
       const db = await openDB();
       const transaction = db.transaction(STORE_SONGS, 'readwrite');
