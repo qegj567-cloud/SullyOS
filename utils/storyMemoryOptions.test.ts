@@ -10,7 +10,7 @@ import StoryMemoryOptions from '../components/date/story/StoryMemoryOptions';
 import StoryReviewPanel from '../components/date/story/StoryReviewPanel';
 import { saveStoryArchiveReview } from './storyArchiveReview';
 
-vi.mock('@phosphor-icons/react', () => ({ ArrowLeft: () => null, Plus: () => null, Trash: () => null, CaretDown: () => null }));
+vi.mock('@phosphor-icons/react', () => ({ ArrowLeft: () => null, Plus: () => null, Trash: () => null, CaretDown: () => null, MagnifyingGlass: () => null, X: () => null }));
 vi.mock('../context/OSContext', () => ({ useOS: () => ({ memoryPalaceConfig: {}, addToast: vi.fn() }) }));
 vi.mock('../hooks/useLocalBackHandler', () => ({ useLocalBackHandler: vi.fn() }));
 vi.mock('../hooks/useConfirmDialog', () => ({ useConfirmDialog: () => ({}) }));

@@ -50,7 +50,7 @@
         linear-gradient(#e3eae7 10%,transparent 10% 17%,#287771 17% 83%,transparent 83% 90%,#e3eae7 90%),
         repeating-linear-gradient(125deg,#ba413d 0 5px,#fff2d4 5px 10px);
 }
-.sar-snow-can span { font: bold clamp(8px, 2.5vw, 12px) Georgia, serif }
+.sar-snow-can span { font: bold clamp(10px, 2.5vw, 12px) Georgia, serif }
 .sar-snow-nozzle { position: relative; margin: auto; width: 48%; aspect-ratio: 1.4; border-radius: 24% 24% 0 0; background: linear-gradient(90deg,#a93731,#f76a5f,#b73231); border: 2px solid #fff }
 .sar-snow-nozzle::before { content: ''; position: absolute; inset: 28% 65% 28% -6%; background: #372e32; border-radius: 50% }
 .sar-snow-nozzle i { position: absolute; right: 100%; width: 40vw; max-width: 260px; height: 5em; top: 50%; transform-origin: right center; filter: blur(3px); background: linear-gradient(90deg,transparent,#fff); clip-path: polygon(0 0,100% 48%,100% 52%,0 100%); animation: sar-spray .6s ease-out both }
