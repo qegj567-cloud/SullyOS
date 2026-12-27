@@ -15,7 +15,7 @@ export interface ChatDecorationTrial {
 
 export const DecorationTrialContext = createContext<{
   active: boolean;
-  start: (preset: DecorationPreset, origin: DecorationOrigin, beforeCommit?: () => Promise<void>) => Promise<void>;
+  start: (preset: DecorationPreset, origin: DecorationOrigin, beforeCommit?: () => Promise<void>, afterCommit?: () => void) => Promise<void>;
 } | null>(null);
 
 // Temporarily release the modal top layer while keeping the detail and its scroll position mounted.

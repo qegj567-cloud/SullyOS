@@ -9,8 +9,11 @@ export function isBuiltinAppearance(id: string): boolean {
   return BUILTIN_APPEARANCE_PRESETS.some(preset => preset.id === id);
 }
 
+/** Shipped paths in the manifest are relative to the current release channel. */
+export const sullyAssetUrl = (path: string) => import.meta.env.BASE_URL + path.replace(/^\//, '');
+
 async function embeddedImage(url: string): Promise<string> {
-  const response = await fetch(url);
+  const response = await fetch(sullyAssetUrl(url));
   if (!response.ok) throw new Error('内置主题素材未能载入，请重试');
   const blob = await response.blob();
   if (!blob.type.startsWith('image/')) throw new Error('内置主题素材格式不正确，请刷新后重试');

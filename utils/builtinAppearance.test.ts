@@ -12,10 +12,13 @@ const current: OSTheme = { hue: 10, saturation: 50, lightness: 70, wallpaper: 'o
   scheduleCardAppearance: { preset: 'default' as any }, customFont: 'my-font.woff' };
 
 describe('bundled SULLY desktop theme', () => {
-  it('contains both new icons and ships less than 1 MiB of local artwork', () => {
+  it('contains the desktop icons and ships less than 1 MiB of local artwork', () => {
     expect(validateBeautyPackage(bundled).kind).toBe('appearance');
     expect(bundled.customIcons).toHaveProperty('vrworld');
     expect(bundled.customIcons).toHaveProperty('hot_news');
+    for (const app of ['companion', 'space_manager', 'app_manager', 'life_record', 'desktop_pet']) {
+      expect(bundled.customIcons![app]).toBe(`/themes/sully/icon-${app}.webp`);
+    }
     expect(bundled.chatThemes).toBeUndefined();
     expect(Object.keys(bundled.theme).filter(key => key.startsWith('chat'))).toEqual([]);
     const paths = [bundled.theme.wallpaper, ...Object.values(bundled.theme.launcherWidgets!), ...Object.values(bundled.customIcons!)];
@@ -32,7 +35,9 @@ describe('bundled SULLY desktop theme', () => {
     const preset = await readBuiltinAppearance(bundled.id, current);
     expect(preset.theme.wallpaper).toMatch(/^data:image\/webp;base64,/);
     expect(Object.values(preset.customIcons!).every(image => /^data:image\/(webp|png);base64,/.test(image))).toBe(true);
-    expect(preset.customIcons!.vrworld).toMatch(/^data:image\/png;base64,/);
+    expect(preset.customIcons!.vrworld).toMatch(/^data:image\/webp;base64,/);
+    // Existing installs may still refer to the original PNG.
+    expect(statSync('public/themes/sully/icon-vrworld.png').size).toBeGreaterThan(0);
     expect(preset.theme.launcherWidgets!.dsq).toMatch(/^data:image\/webp;base64,/);
     expect(preset.theme.chatAvatarShape).toBe('square');
     expect(preset.theme.scheduleCardAppearance).toEqual(current.scheduleCardAppearance);

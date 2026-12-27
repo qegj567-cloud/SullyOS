@@ -19,7 +19,7 @@ import { noteCloudCheckAfterRestore } from '../utils/amsgAfterRestore';
 import { discardCloudCheck } from '../utils/amsgCloudCheckMark';
 import { AMSG_GLOBAL_CONFIG_EVENT, isAmsg2WorkerActive } from '../utils/amsgGlobalGate';
 import {isBuiltinAppearance, readBuiltinAppearance} from '../utils/builtinAppearance';
-import { sameSullyIconSnapshot, SULLY_BIBI_UPGRADE_KEY, upgradeBuiltinSullyBibiIcon } from '../utils/builtinAppearanceUpgrade';
+import { mergeSullyIcons, sullyIconUpgradeKey, upgradeBuiltinSullyIcons } from '../utils/builtinAppearanceUpgrade';
 import { browserHolidayCache, deviceTimeZone, getUserHolidayReminder } from '../utils/userHolidays';
 
 import { initializeFirstUseGuide } from '../utils/firstUseGuide';
@@ -2191,8 +2191,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                 }
                 setCustomIcons(loadedIcons);
                 initPwaIcon(loadedIcons); // 启动时恢复自定义 PWA 图标（见 utils/appIcon.ts）
-                void upgradeBuiltinSullyBibiIcon(loadedIcons).then(icon => {
-                    if (icon) setCustomIcons(current => sameSullyIconSnapshot(current, loadedIcons) ? { ...current, friend_feed: icon } : current);
+                void upgradeBuiltinSullyIcons(loadedIcons).then(added => {
+                    if (Object.keys(added).length) setCustomIcons(current => mergeSullyIcons(current, loadedIcons, added));
                 }).catch(() => { /* Optional artwork upgrade: retry next startup after offline/storage failures. */ });
                 // Strip deprecated slots that may have been imported via beautification packs.
                 if (loadedTheme.launcherWidgets) {
@@ -4331,7 +4331,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const setCustomIcon = async (appId: string, iconUrl: string | undefined) => {
       stopBeautyUsage('appearance');
       // Explicit edits (including removing the icon) opt out of this one-time backfill.
-      if (appId === AppID.FriendFeed) await DB.saveAsset(SULLY_BIBI_UPGRADE_KEY, '1');
+      const marker = sullyIconUpgradeKey(appId);
+      if (marker) await DB.saveAsset(marker, '1');
       const stored = iconUrl?.startsWith('data:') ? await migrateDataUrlToRef(iconUrl) : iconUrl;
       setCustomIcons(prev => {
           const next = { ...prev };

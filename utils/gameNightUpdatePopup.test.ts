@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { UpdateNotificationController, UPDATE_POPUP_PROGRESS } from '../components/UpdateNotificationEvent';
 import { markUpdateNotificationsSeen } from './updateNoticeQueue';
+import { WINTER_LETTER_KEY } from './novemberNotices';
 import { appShortcutLaunch } from './appShortcutLaunch';
 import { handleLocalBack } from './localBackHandlers';
 import { createSpaceStorage } from './userSpaces';
@@ -22,6 +23,7 @@ beforeEach(() => {
     localStorage.setItem(SULLY_SUPPORT_NOTICE_KEY, '1');
     localStorage.setItem(RELEASE_V324_UPDATE_KEY, '1');
     localStorage.setItem(PET_UPDATE_KEY, '1');
+    localStorage.setItem(WINTER_LETTER_KEY, '1');
     vi.clearAllMocks();
     HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
     HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };

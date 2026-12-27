@@ -1,6 +1,6 @@
 import {it,expect,vi} from 'vitest';
 import {trackEvent} from './analytics';
-import {trackBeauty, trackElementPick, trackElementPickFailure, trackWhiteboxSave, trackBeautyInbox, trackBeautyWithdraw, trackSystemStyleRejected, trackBeautyImportRejected, trackBeautyRemoteStyle} from './beautyAnalytics';
+import {trackBeauty, trackBuiltinWhiteboxApplied, trackElementPick, trackElementPickFailure, trackWhiteboxSave, trackBeautyInbox, trackBeautyWithdraw, trackSystemStyleRejected, trackBeautyImportRejected, trackBeautyRemoteStyle} from './beautyAnalytics';
 vi.mock('./analytics',()=>({trackEvent:vi.fn()}));
 it('emits fixed enums and drops private or unknown values',()=>{
  vi.mocked(trackEvent).mockClear();trackBeauty('apply','bubbles');trackBeauty('submit','revision');
@@ -13,6 +13,17 @@ it('emits fixed enums and drops private or unknown values',()=>{
  expect(trackEvent).toHaveBeenNthCalledWith(3,'导入装扮完成',{分类:'公开装扮库'});
  expect(trackEvent).toHaveBeenCalledTimes(3);
 });
+it('only reports known built-in whiteboxes by fixed event name without any payload', () => {
+  vi.mocked(trackEvent).mockClear();
+  trackBuiltinWhiteboxApplied('builtin-silver-halo');
+  trackBuiltinWhiteboxApplied('builtin-snow-knit');
+  for (const value of ['黑猫织雪', '银晕', 'builtin-snow-knit-copy', 'private-css', 'S-123456789ABC',
+    'constructor', '__proto__', {id: 'builtin-snow-knit', author: 'private'}, null]) {
+    trackBuiltinWhiteboxApplied(value);
+  }
+  expect(vi.mocked(trackEvent).mock.calls).toEqual([['应用内置银晕白框'], ['应用内置黑猫织雪白框']]);
+});
+
 it('counts inbox use without sending any information about its letters or author', () => {
   vi.mocked(trackEvent).mockClear();
   trackBeautyInbox('open');

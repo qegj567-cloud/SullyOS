@@ -13,6 +13,8 @@ import { DesktopPetUpdatePopup } from './os/DesktopPetUpdatePopup';
 import { trackEvent } from '../utils/analytics';
 import { ChristmasMomentPopup } from './os/ChristmasMomentPopup';
 import { ChristmasUpdatePopup } from './os/ChristmasUpdatePopup';
+import { WinterLetter } from './os/WinterLetter';
+import { WINTER_LETTER_KEY, WINTER_CHANGELOG } from '../utils/novemberNotices';
 import { UpdateDialogExit } from './os/useUpdateDialog';
 import { UPDATE_QUEUE_KEYS, isNoticePending, supportsDialog } from '../utils/updateNoticeQueue';
 
@@ -117,6 +119,19 @@ const ReleaseV324Announcement: React.FC<UpdatePopupProps> = ({ onDone, onExit })
     }} />;
 };
 
+const WinterAnnouncement: React.FC<UpdatePopupProps> = ({ onExit }) => {
+    const { openApp } = useOS();
+    return <WinterLetter onDone={onExit} onRead={() => {
+        onExit();
+        try { sessionStorage.setItem(FAQ_TARGET_SECTION_KEY, WINTER_CHANGELOG); } catch { /* 使用帮助仍可手动打开日志。 */ }
+        openApp(AppID.FAQ);
+    }} onVisit={() => {
+        onExit();
+        appShortcutLaunch.request({ appId: AppID.Date, entryId: 'story' });
+        openApp(AppID.Date);
+    }} />;
+};
+
 const GameNightAnnouncement: React.FC<UpdatePopupProps> = ({ onDone, onExit }) => {
     const { openApp } = useOS();
     return <GameNightUpdatePopup onDone={onDone} onVisit={() => { openApp(AppID.GroupChat); onExit(); }} />;
@@ -136,6 +151,7 @@ const RENDERERS: Record<string, React.FC<UpdatePopupProps>> = {
     [CHRISTMAS_MOMENT_LAUNCH_KEY]: ChristmasMomentAnnouncement,
     [CHRISTMAS_UPDATE_KEY]: ChristmasAnnouncement,
     [RELEASE_V324_UPDATE_KEY]: ReleaseV324Announcement,
+    [WINTER_LETTER_KEY]: WinterAnnouncement,
     [SULLY_SUPPORT_NOTICE_KEY]: SullySupportAnnouncement,
     [PET_UPDATE_KEY]: DesktopPetAnnouncement,
     [GAME_NIGHT_UPDATE_KEY]: GameNightAnnouncement,

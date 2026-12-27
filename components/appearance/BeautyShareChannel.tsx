@@ -7,7 +7,7 @@ import {personalAvatarPatch} from '../../utils/chatFineTuneCss';
 import {BUILTIN_SOUNDS} from '../../utils/whiteboxSound';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import {MEETING_APPEARANCES} from '../../utils/meetingAppearance';
-import {trackBeauty} from '../../utils/beautyAnalytics';
+import {trackBeauty, trackBuiltinWhiteboxApplied} from '../../utils/beautyAnalytics';
 import {migrateLegacyWhiteboxPresets, WHITEBOX_PRESETS} from '../../utils/legacyWhiteboxPresets';
 import {trackEvent} from '../../utils/analytics';
 import {BUILTIN_WHITEBOX_PRESETS} from '../../utils/builtinWhitebox';
@@ -99,7 +99,7 @@ export default function BeautyShareChannel({ presets, onExport, onImport, onBusy
   const [guideStep,setGuideStep]=useState<number|null>(()=>!picked&&!initialMaker&&targetCharacterId&&needsDecorationGuide()?0:null);
   const endGuide=()=>{finishDecorationGuide();setGuideStep(null);};
   const [saveCurrent,setSaveCurrent]=useState<{preset:DecorationPreset;key:string}|null>(null);
-  const [received, setReceived] = useState<{ kind: 'appearance'; id: string; name: string } | { kind: 'chat-decoration'; preset: DecorationPreset; name: string; builtinSilverHalo?: boolean } | null>(null);
+  const [received, setReceived] = useState<{ kind: 'appearance'; id: string; name: string } | { kind: 'chat-decoration'; preset: DecorationPreset; name: string; afterApply?: () => void } | null>(null);
   // 「是否立即应用」是手写的全屏弹窗，打开时同样要压住悬浮球
   useModalOpenMarker(!!received);
   const [target, setTarget] = useState(picked?.target || targetCharacterId || activeCharacterId || characters[0]?.id || '');
@@ -374,7 +374,7 @@ export default function BeautyShareChannel({ presets, onExport, onImport, onBusy
   live.current = {characters,applyToCharacters};
   const mounted = useRef(false);
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
-  const startTrial = async (preset: DecorationPreset, origin: DecorationOrigin, beforeCommit?: () => Promise<void>) => {
+  const startTrial = async (preset: DecorationPreset, origin: DecorationOrigin, beforeCommit?: () => Promise<void>, afterCommit?: () => void) => {
     if (!onTrial || !targetCharacter) throw Error('请选择试用角色');
     const frameTarget = readAvatarFrameTarget(preset.parts.css || '');
     const visual = hasAvatarFrameCss(preset)&&!hasSplitAvatarFrames(preset)?withAvatarFrameTarget(preset,frameTarget):preset;
@@ -388,6 +388,7 @@ export default function BeautyShareChannel({ presets, onExport, onImport, onBusy
         if (!character || !mounted.current) throw Error('试用角色已切换，请重新打开预览');
         await writeDecorationOrigin(await decorationSourceKey(preset),origin);
         await live.current.applyToCharacters(preset,[character],origin,frameTarget);
+        afterCommit?.();
         trackBeauty('apply','chat');
       }});
   };
@@ -419,7 +420,7 @@ export default function BeautyShareChannel({ presets, onExport, onImport, onBusy
         await applyToCharacters(received.preset,targets,origin,avatarTarget);
         setNotice(applyAll?`已应用到全部 ${targets.length} 个角色`:`已应用给 ${targets[0].name}`);
       }
-      if (received.kind === 'chat-decoration' && received.builtinSilverHalo) trackEvent('应用内置银晕白框');
+      if (received.kind === 'chat-decoration') received.afterApply?.();
       trackBeauty('apply',received.kind==='appearance'?'appearance':received.preset.parts.collaboration?'collaboration':isAppDecoration(received.preset)?(received.preset.parts.schedule?'schedule':'journal'):'chat');
       setReceived(null);
     } catch (error) { setApplyError(error instanceof Error ? error.message : '应用失败，请重试'); }
@@ -431,10 +432,15 @@ export default function BeautyShareChannel({ presets, onExport, onImport, onBusy
     ...legacyCss.map((preset,index)=>({id:`legacy-${index}`,name:preset.name,kind:'chat-decoration' as const,categories:decorationCategories(preset),contents:decorationContents(preset),revision:preset,attributionKey:()=>decorationSourceKey(preset),read:async()=>preset})),
     ...customThemes.map(bubbles=>({id:'bubble-'+bubbles.id,bindingId:'bubble-'+bubbles.id,name:bubbles.name,kind:'chat-decoration' as const,categories:['bubbles'] as BeautyCategory[],contents:'聊天气泡',revision:bubbles,attributionKey:async()=>'bubble-'+bubbles.id,read:()=>readBubbleDecoration(bubbles)})),
   ];
-  const builtinWhitebox: WardrobeEntry[] = BUILTIN_WHITEBOX_PRESETS.map(item=>({id:item.id,name:item.name,kind:'chat-decoration',categories:['chat','whitebox'],contents:'完整聊天装扮 · 布局、气泡、背景与心象',attributionKey:async()=>'',read:async()=>item.read()}));
+  // 仅内置条目带上回调。预览期间可能重新渲染，按对象引用比对会漏记，按名称比对会误记同名作品。
+  const builtinWhitebox: WardrobeEntry[] = BUILTIN_WHITEBOX_PRESETS.map(item=>({
+    id:item.id, name:item.name, kind:'chat-decoration', categories:['chat','whitebox'],
+    contents:'完整聊天装扮 · 布局、气泡、背景与心象', attributionKey:async()=>'', read:async()=>item.read(),
+    afterApply:()=>trackBuiltinWhiteboxApplied(item.id),
+  }));
   const builtinBubbles: WardrobeEntry[] = Object.values(PRESET_THEMES).map(bubbles=>({id:'builtin-bubble-'+bubbles.id,name:bubbles.name,kind:'chat-decoration',categories:['bubbles'],contents:'聊天气泡',attributionKey:async()=>'',read:async()=>validateDecoration({format:'sullyos-chat-decoration',version:1,name:bubbles.name,parts:{bubbles:structuredClone(bubbles)}})}));
   const builtinSounds:WardrobeEntry[]=[{src:'none',label:'静音（默认）'},...Object.entries(BUILTIN_SOUNDS).map(([src,item])=>({src,label:item.label}))].map(item=>({id:'builtin-sound-'+item.src,name:item.label,kind:'chat-decoration',categories:['sound'],contents:'消息提示音',attributionKey:async()=>'',read:async()=>validateDecoration({format:'sullyos-chat-decoration',version:1,name:item.label,parts:{sound:{src:item.src,volume:.6}}})}));
-  const builtinAppearance: WardrobeEntry[] = BUILTIN_APPEARANCE_PRESETS.map(item=>({id:item.id,name:item.name,kind:'appearance',categories:['appearance'],contents:'紫色星光壁纸、桌面图标与小组件，含彼方和热点图标',attributionKey:async()=>'',read:async()=>structuredClone(item)}));
+  const builtinAppearance: WardrobeEntry[] = BUILTIN_APPEARANCE_PRESETS.map(item=>({id:item.id,name:item.name,kind:'appearance',categories:['appearance'],contents:'紫色星光壁纸、手绘桌面图标与小组件，含同行、空间管家、应用管理、生活记录和随行桌宠',attributionKey:async()=>'',read:async()=>structuredClone(item)}));
   const builtinProfiles: WardrobeEntry[] = PROFILE_PRESETS.map(({id,name,customCss})=>({id:'profile-'+id,name,kind:'chat-decoration',categories:['profile'],contents:'角色名片',attributionKey:async()=>'',read:async()=>validateDecoration({format:'sullyos-chat-decoration',version:1,name,parts:{profile:{customCss}}})}));
   const builtinPsyche: WardrobeEntry[] = PSYCHE_STYLE_LIST.filter(style=>style.id!=='custom').map(style=>({id:'psyche-'+style.id,name:style.name,kind:'chat-decoration',categories:['psyche'],contents:style.sub,attributionKey:async()=>'',read:async()=>({format:'sullyos-chat-decoration',version:1,name:style.name,parts:{psyche:{styleId:style.id,customCss:''}}})}));
   const libraryEntries = entries;
@@ -460,7 +466,7 @@ export default function BeautyShareChannel({ presets, onExport, onImport, onBusy
           if(sourceKey!==presetKey)await writeDecorationOrigin(presetKey,await readDecorationOrigin(sourceKey));
         }
         setApplyError('');setApplyAll(false);
-        setReceived({ kind: 'chat-decoration', preset, name: preset.name, builtinSilverHalo: builtinWhitebox.includes(entry) && entry.id === 'builtin-silver-halo' });
+        setReceived({ kind: 'chat-decoration', preset, name: preset.name, afterApply: entry.afterApply });
       }
     } catch (e) { setError(e instanceof Error ? e.message : '应用失败，请重试'); }
     finally { setBusy(false); onBusyChange(false); }

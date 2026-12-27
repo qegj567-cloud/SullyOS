@@ -6,6 +6,7 @@ import { AppID } from '../types';
 import { markUpdateNotificationsSeen, shouldShowUpdateNotification } from './updateNoticeQueue';
 import { UpdateNotificationController, UPDATE_POPUP_PROGRESS } from '../components/UpdateNotificationEvent';
 import { ChristmasUpdatePopup } from '../components/os/ChristmasUpdatePopup';
+import { WINTER_LETTER_KEY } from './novemberNotices';
 import { CHRISTMAS_MOMENT_LAUNCH_KEY, CHRISTMAS_UPDATE_KEY, PET_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY } from './novemberNotices';
 import { appShortcutLaunch } from './appShortcutLaunch';
 import { handleLocalBack } from './localBackHandlers';
@@ -91,6 +92,7 @@ it('只挂载一个静态页，翻页不计阅读或触发下载，确认后结�
     expect(localStorage.getItem(CHRISTMAS_UPDATE_KEY)).toBe('1');
     expect(vi.mocked(analytics.trackEvent).mock.calls).toEqual([['弹出版本更新提醒',version],['查看更新说明',version]]);
     act(() => root.render(null));
+    localStorage.setItem(WINTER_LETTER_KEY, '1');
     await mount();
     expect(host.textContent).toContain('v3.24');
 });
@@ -120,7 +122,10 @@ it.each(['close','cancel','back'])('任意页面能立即退出，存储写入�
 });
 
 it.each(['throws','silent','older'])('存在 showModal 但弹不出时，释放启动流程，不标已读也不报展示 %s', async mode => {
-    if (mode==='older') localStorage.setItem(CHRISTMAS_UPDATE_KEY,'1');
+    if (mode==='older') {
+        localStorage.setItem(CHRISTMAS_UPDATE_KEY,'1');
+        localStorage.setItem(WINTER_LETTER_KEY,'1');
+    }
     HTMLDialogElement.prototype.showModal = function () { if (mode!=='silent') throw Error('InvalidStateError'); };
     await mount();
     expect(close).toHaveBeenCalledOnce();
