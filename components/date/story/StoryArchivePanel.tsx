@@ -12,6 +12,7 @@ import { trackEvent } from '../../../utils/analytics';
 import { useConfirmDialog } from '../../../hooks/useConfirmDialog';
 import { useGeneration } from '../../../hooks/useGeneration';
 import GenerationStatus from '../../os/GenerationStatus';
+import SearchField from '../../os/SearchField';
 import { DB } from '../../../utils/db';
 import { useLocalBackHandler } from '../../../hooks/useLocalBackHandler';
 
@@ -194,8 +195,8 @@ export default function StoryArchivePanel({ entry, onBack, onUpdated }: Props) {
                 </> : <>
                     <p>只看这一条剧情线的档案。续写会用到这里的前情，普通聊天不会直接读取。</p>
                     {!boxes.length ? <p>还没有档案。自动归档或手动总结后，可以在这里查找。</p> : <>
-                        <input type="search" aria-label="搜索剧情档案" placeholder="搜人物、线索、剧情日期" value={search}
-                            onChange={e => setSearch(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm" />
+                        <SearchField aria-label="搜索剧情档案" placeholder="搜人物、线索、剧情日期" value={search}
+                            onChange={setSearch} inputClassName="rounded-xl border border-slate-200 bg-white p-3 text-sm" />
                         <div className="flex items-center justify-between">
                             <span>找到 {visible.length} 份 · 已选 {chosen.length} 份</span>
                             <button disabled={busy} onClick={() => setSelected(selected.length ? [] : visible.filter(b => b.summary?.trim()).map(b => b.id))}

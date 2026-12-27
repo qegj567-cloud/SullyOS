@@ -9,7 +9,7 @@ import {shareOrDownloadBlob} from './shareExport';
 import {regenerateStoryArchiveSummary,unpackLatestStoryArchive} from './storyTheaterArchive';
 import {trackEvent} from './analytics';
 import {dismissGeneration} from './generationRuns';
-vi.mock('@phosphor-icons/react',()=>({Archive:()=>null,ArrowClockwise:()=>null,ArrowLeft:()=>null,DownloadSimple:()=>null,SpinnerGap:()=>null,X:()=>null}));
+vi.mock('@phosphor-icons/react',()=>({Archive:()=>null,ArrowClockwise:()=>null,ArrowLeft:()=>null,DownloadSimple:()=>null,SpinnerGap:()=>null,X:()=>null,MagnifyingGlass:()=>null}));
 vi.mock('../context/OSContext',()=>({useOS:()=>({characters:[{id:'a',name:'阿泽',memoryPalaceEnabled:true},{id:'b',name:'小北',memoryPalaceEnabled:false}],userProfile:{name:'用户'},apiConfig:{baseUrl:'mock',model:'test'},memoryPalaceConfig:{lightLLM:{baseUrl:'mock',model:'test'},embedding:{}},addToast:vi.fn()})}));
 vi.mock('../components/date/story/StoryTheaterTheme',()=>({StoryAppearanceButton:()=>null}));
 vi.mock('./storyTheaterMemoryConversion',async original=>({...await original<any>(),saveStoryCreationNotes:vi.fn()}));
