@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "versionCode": 30550,
-  "versionName": "3.5.50",
-  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.50/SullyOS-Android-v3.5.50.apk",
-  "sha256": "d85609922d53dbaaaf60799bf158379b34f81adb0a8de892de527642e945011c",
-  "sizeBytes": 136090726,
-  "publishedAt": "2026-12-24T14:38:07Z",
+  "versionCode": 30551,
+  "versionName": "3.5.51",
+  "apkUrl": "https://github.com/qegj567-cloud/SullyOS/releases/download/android-v3.5.51/SullyOS-Android-v3.5.51.apk",
+  "sha256": "9f9d95aa83f45a9b6e7a81528f0f03cfa45c3e34b1b4763aa1e39841aaaac262",
+  "sizeBytes": 135991691,
+  "publishedAt": "2026-12-27T16:56:53Z",
   "releaseNotes": [
-    "特别时光《第五分钟》取消人为输出上限与单字段字数硬拒收，避免长段剧情被截断或拒收。",
-    "优化旧版圣诞活动与圣诞守夜体验：守夜对白输出上限提高到 4000、统一公共思考内容过滤规则，并在达到上限或失败时留下对应说明。",
-    "修复特别时光开着搜索键盘点角色时选错人的问题，以及存在多条未读公告时关闭首条后未能及时处理自定义 App 安装链接的问题。"
+    "同步 SullyOS v3.25，加入年度回顾、剧情记忆和冬日来信，更新彼方雪景与桌面图标。",
+    "长聊天分批加载摘要，减少启动和记忆统计时的重复读取。保留安卓局部样式更新、聊天气泡和表情缩略图复用等渲染优化。",
+    "API 预设支持调节推理强度，语音合成模型列表可刷新。修复部分 Claude 模型的心象显示和参数兼容问题。"
   ]
 }
