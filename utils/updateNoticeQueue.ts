@@ -1,6 +1,7 @@
 import { isChristmasMomentLaunchWindow, isKanataChristmas } from './vrWorld/christmasCalendar';
 import { packageHas } from './iosPackage';
 import { RELEASE_CHANNEL } from './releaseChannel';
+import { WINTER_LETTER_KEY } from './novemberNotices';
 import { CHRISTMAS_MOMENT_LAUNCH_KEY, CHRISTMAS_UPDATE_KEY, AMSG_RECENT_UPDATE_KEY, GAME_NIGHT_UPDATE_KEY, HELP_STICKERS_UPDATE_KEY, PET_UPDATE_KEY, SULLY_SUPPORT_NOTICE_KEY } from './novemberNotices';
 
 /**
@@ -13,6 +14,7 @@ export const UPDATE_QUEUE_KEYS: readonly string[] = [
     CHRISTMAS_MOMENT_LAUNCH_KEY,
     // 圣诞预热季只占一轮启动，未读月度信和常规公告留到下一次。
     CHRISTMAS_UPDATE_KEY,
+    ...(RELEASE_CHANNEL === 'stable' ? [WINTER_LETTER_KEY] : []),
     ...(packageHas('tipping') ? [SULLY_SUPPORT_NOTICE_KEY] : []),
     ...(RELEASE_CHANNEL === 'stable' ? [PET_UPDATE_KEY] : []),
     GAME_NIGHT_UPDATE_KEY,

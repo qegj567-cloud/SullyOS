@@ -14,7 +14,12 @@ import './BeautyWardrobe.css';
 import { BeautyRepoBadge } from '../share/BeautyRepoInvitation';
 import {readDecorationOrigin,originLabel,canEditDecoration,type DecorationOrigin} from '../../utils/decorationLibrary';
 
-export interface WardrobeEntry extends BeautySource { attributionKey: () => Promise<string>; contents?: string; readLocal?: () => Promise<unknown> }
+export interface WardrobeEntry extends BeautySource {
+  attributionKey: () => Promise<string>;
+  contents?: string;
+  readLocal?: () => Promise<unknown>;
+  afterApply?: () => void;
+}
 interface WardrobeActions {updateHints?:BeautyUpdateHints;getUsage?:WardrobeUsageReader;onEdit?:(entry:WardrobeEntry)=>void;onExport?:(entry:WardrobeEntry)=>void;onShare?:(entry:WardrobeEntry)=>void;onDelete?:(entry:WardrobeEntry)=>void;onUpdate?:(entry:WardrobeEntry)=>void|Promise<void>}
 interface Loaded { pack: unknown; share: BeautyShare | null; origin:DecorationOrigin }
 
@@ -121,7 +126,7 @@ function WardrobeDetail({ entry, initial, onClose, onApply,onEdit,onExport,onSha
       <button type="button" className="is-secondary" disabled={!loaded||starting} onClick={async()=>{
         if(!loaded)return;
         setStarting(true);setError('');
-        try{await trial.start(validateDecoration(loaded.pack),loaded.origin);}
+        try{await trial.start(validateDecoration(loaded.pack),loaded.origin,undefined,entry.afterApply);}
         catch(e){setError(e instanceof Error?e.message:'试用失败');}
         finally{setStarting(false);}
       }}>{starting?'准备中…':'试用'}</button>:<span>应用后查看实际效果</span>}<button type="button" disabled={!loaded||starting} onClick={() => { onClose(); onApply(entry); }}>立即应用</button></footer>

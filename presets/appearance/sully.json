@@ -20,13 +20,16 @@
     "lockWallpaper": ""
   },
   "customIcons": {
+    "app_manager": "/themes/sully/icon-app_manager.webp",
     "appearance": "/themes/sully/icon-appearance.webp",
     "bank": "/themes/sully/icon-bank.webp",
     "call": "/themes/sully/icon-call.webp",
     "character": "/themes/sully/icon-character.webp",
     "chat": "/themes/sully/icon-chat.webp",
     "check_phone": "/themes/sully/icon-check_phone.webp",
+    "companion": "/themes/sully/icon-companion.webp",
     "date": "/themes/sully/icon-date.webp",
+    "desktop_pet": "/themes/sully/icon-desktop_pet.webp",
     "faq": "/themes/sully/icon-faq.webp",
     "friend_feed": "/themes/sully/icon-friend_feed.webp",
     "gallery": "/themes/sully/icon-gallery.webp",
@@ -35,6 +38,7 @@
     "guidebook": "/themes/sully/icon-guidebook.webp",
     "handbook": "/themes/sully/icon-handbook.webp",
     "journal": "/themes/sully/icon-journal.webp",
+    "life_record": "/themes/sully/icon-life_record.webp",
     "lifesim": "/themes/sully/icon-lifesim.webp",
     "memory_palace": "/themes/sully/icon-memory_palace.webp",
     "music": "/themes/sully/icon-music.webp",
@@ -44,6 +48,7 @@
     "settings": "/themes/sully/icon-settings.webp",
     "social": "/themes/sully/icon-social.webp",
     "songwriting": "/themes/sully/icon-songwriting.webp",
+    "space_manager": "/themes/sully/icon-space_manager.webp",
     "special_moments": "/themes/sully/icon-special_moments.webp",
     "study": "/themes/sully/icon-study.webp",
     "thememaker": "/themes/sully/icon-thememaker.webp",
@@ -52,6 +57,6 @@
     "xhs_free_roam": "/themes/sully/icon-xhs_free_roam.webp",
     "xhs_stock": "/themes/sully/icon-xhs_stock.webp",
     "hot_news": "/themes/sully/icon-hot_news.webp",
-    "vrworld": "/themes/sully/icon-vrworld.png"
+    "vrworld": "/themes/sully/icon-vrworld-paper.webp"
   }
 }
