@@ -41,7 +41,7 @@ describe('palace deletion archive choice', () => {
     it('aborts both writes if a new link appears without an explicit choice', async () => {
         const { node, memories } = await seed('delete-no-choice');
         await expect(deleteMemoryNode(node.id)).rejects.toThrow('重新删除');
-        expect(await MemoryNodeDB.getById(node.id)).toEqual(node);
+        expect(await MemoryNodeDB.getById(node.id)).toMatchObject(node);
         expect((await DB.getCharacter(node.charId))?.memories).toEqual(memories);
     });
     it.each([
@@ -51,7 +51,7 @@ describe('palace deletion archive choice', () => {
         HTMLDialogElement.prototype.close = vi.fn();
         const answer = askLinkedArchiveDeletion();
         const dialog = document.querySelector('dialog')!;
-        expect(dialog.textContent).toContain('神经链接的日度记忆中，有该记忆的备份');
+        expect(dialog.textContent).toContain('神经链接的日度记忆中有该记忆的备份');
         [...dialog.querySelectorAll('button')].find(button => button.textContent === label)!.click();
         expect(await answer).toBe(choice); expect(document.querySelector('dialog')).toBeNull();
     });

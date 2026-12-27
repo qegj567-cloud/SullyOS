@@ -10,6 +10,8 @@ import {useModalOpenMarker} from '../../utils/modalOpenMarker';
 import {validateDecoration} from '../../utils/chatDecoration';
 import BeautyPresetPreview from '../share/BeautyPresetPreview';
 import type { BeautySource } from '../share/BeautySharePanel';
+import SearchField from '../os/SearchField';
+import { matchesSearch } from '../../utils/textSearch';
 import './BeautyWardrobe.css';
 import { BeautyRepoBadge } from '../share/BeautyRepoInvitation';
 import {readDecorationOrigin,originLabel,canEditDecoration,type DecorationOrigin} from '../../utils/decorationLibrary';
@@ -52,6 +54,7 @@ function WardrobeTile({ entry, onOpen, getUsage, ...actions }: WardrobeActions &
   </button>{error&&<p className="wardrobe-credit" role="alert">{error}</p>}<CardActions entry={entry} origin={loaded?.origin} {...actions}/ >{loaded?.share && <BeautyRepoBadge share={loaded.share}/>}</article>;
 }
 
+const CARD_ACTION_HIT="[&>button]:relative [&>button]:before:absolute [&>button]:before:-inset-x-[5px] [&>button]:before:-inset-y-[3px]";
 function CardActions({entry,origin,onEdit,onShare,onDelete,onUpdate,updateHints}:WardrobeActions & {entry:WardrobeEntry;origin?:DecorationOrigin}){
  const [checking,setChecking]=useState(false);
  const share=origin?.kind==='imported'?origin.share:undefined;
@@ -68,9 +71,9 @@ function CardActions({entry,origin,onEdit,onShare,onDelete,onUpdate,updateHints}
  // Unknown permissions must not unlock editing or sharing.
  // 二次确认由上层的 BeautyConfirmDialog 负责
  const remove = onDelete && <button className="is-danger" onClick={()=>onDelete(entry)}>删除</button>;
- if(!origin)return onDelete?<div className="wardrobe-card-actions" aria-label={`${entry.name}的操作`}>{remove}</div>:null;
+ if(!origin)return onDelete?<div className={`wardrobe-card-actions ${CARD_ACTION_HIT}`} aria-label={`${entry.name}的操作`}>{remove}</div>:null;
  if(origin.kind==='builtin')return null;
- return <div className="wardrobe-card-actions" aria-label={`${entry.name}的操作`}>
+ return <div className={`wardrobe-card-actions ${CARD_ACTION_HIT}`} aria-label={`${entry.name}的操作`}>
   {origin.kind==='imported'&&origin.share&&onUpdate&&<button disabled={checking} aria-label={hasUpdate?'检查更新，有新版本':undefined} onClick={async()=>{setChecking(true);try{await onUpdate(entry);}finally{setChecking(false);}}}>{checking?'检查中…':'检查更新'}{hasUpdate&&<span className="wardrobe-update-dot" aria-hidden="true"/>}</button>}
   {onEdit&&<button disabled={!canEditDecoration(origin)} title={!canEditDecoration(origin)?'作者禁止二改':undefined} onClick={()=>onEdit(entry)}>编辑</button>}
   {origin.kind==='self'&&onShare&&<button onClick={()=>onShare(entry)}>分享</button>}
@@ -109,7 +112,7 @@ function WardrobeDetail({ entry, initial, onClose, onApply,onEdit,onExport,onSha
     <header><button type="button" disabled={starting} onClick={onClose} aria-label="返回我的装扮">‹</button><span>装扮预览</span>{loaded?.share ? <BeautyRepoBadge share={loaded.share}/> : <span className="wardrobe-detail-label" aria-hidden="true"/>}</header>
     <div className="wardrobe-detail-scroll">
       <div className="wardrobe-detail-stage">{loaded ? <BeautyPresetPreview data={loaded.pack}/> : error ? <div role="alert"><p>{error}</p><button onClick={() => setAttempt(v => v + 1)}>重新载入</button></div> : <p role="status">正在载入预览…</p>}</div>
-      <div className="wardrobe-detail-info"><h2 id="wardrobe-detail-title">{entry.name}</h2><p>{metadata ? `作者 · ${metadata.credit}` : '保存在这台设备上的装扮'}</p>
+      <div className="wardrobe-detail-info"><h2 id="wardrobe-detail-title">{entry.name}</h2><p>{metadata ? `作者 · ${metadata.credit}` : '保存在此设备上的装扮'}</p>
         {loaded&&<p>{originLabel(loaded.origin)}{!canEditDecoration(loaded.origin)?' · 作者禁止二改，编辑已锁定':''}</p>}
         <CardActions entry={entry} origin={loaded?.origin} updateHints={updateHints} onEdit={onEdit?item=>{onClose();onEdit(item);}:undefined} onShare={onShare?item=>{onClose();onShare(item);}:undefined} onUpdate={onUpdate?item=>{onClose();onUpdate(item);}:undefined} onDelete={onDelete?item=>{onClose();onDelete(item);}:undefined}/>
         {entry.contents && <p>会应用：{entry.contents}。按作者提供的完整作品应用。</p>}
@@ -138,16 +141,16 @@ export default function BeautyWardrobe({ entries, getUsage, onApply,onEdit,onExp
   useEffect(() => { if (!searchOpen) { setQuery(''); setPage(0); } }, [searchOpen]);
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<{ entry: WardrobeEntry; loaded?: Loaded }>();
-  const filtered = entries.filter(entry => entry.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  const filtered = entries.filter(entry => matchesSearch(entry.name, query));
   const pages = Math.max(1, Math.ceil(filtered.length / 12));
   const current = Math.min(page, pages - 1);
   const list = useRef<HTMLDivElement>(null);
   const turnPage = (value: number) => { setPage(value); list.current?.scrollIntoView({ block: 'start' }); };
   return <div ref={list} className="wardrobe-library">
-    {searchOpen && <input autoFocus className="wardrobe-search" aria-label="查找本机装扮" placeholder="搜索已收藏的装扮" value={query} onChange={e => { setQuery(e.target.value); setPage(0); }}/ >}
+    {searchOpen && <SearchField autoFocus inputClassName="wardrobe-search" aria-label="查找本机装扮" placeholder="搜索已收藏的装扮" value={query} onChange={next => { setQuery(next); setPage(0); }}/>}
     <div className="wardrobe-list-caption"><h3>{title}</h3><span>本机 · {filtered.length} 款</span></div>
     <div className="wardrobe-grid">{filtered.slice(current * 12, current * 12 + 12).map(entry => <WardrobeTile updateHints={updateHints} getUsage={getUsage} key={entry.id} entry={entry} onEdit={onEdit} onShare={onShare} onDelete={onDelete} onUpdate={onUpdate} onOpen={(item, loaded) => setSelected({ entry: item, loaded })}/>)}</div>
-    {!filtered.length && <div className="wardrobe-empty"><span>✧</span><h3>{query ? '没有找到这款装扮' : '把喜欢的装扮留在这里'}</h3><p>{query ? '换个名称试试。' : '保存预设、导入文件或用分享码领取后，就能在这里预览和应用。'}</p></div>}
+    {!filtered.length && <div className="wardrobe-empty"><span>✧</span><h3>{query.trim() ? '未找到匹配的装扮' : '暂无收藏的装扮'}</h3><p>{query.trim() ? '请尝试其他名称。' : '保存预设、导入文件或使用分享码领取后，可在此预览和应用。'}</p></div>}
     {pages > 1 && <nav className="wardrobe-pagination" aria-label="本机装扮分页"><button disabled={current === 0} onClick={() => turnPage(current - 1)}>上一页</button><span>{current + 1} / {pages}</span><button disabled={current + 1 === pages} onClick={() => turnPage(current + 1)}>下一页</button></nav>}
     {selected && <WardrobeDetail updateHints={updateHints} entry={selected.entry} initial={selected.loaded} onClose={() => setSelected(undefined)} onApply={onApply} onEdit={onEdit} onExport={onExport} onShare={onShare} onDelete={onDelete} onUpdate={onUpdate}/>}
   </div>;

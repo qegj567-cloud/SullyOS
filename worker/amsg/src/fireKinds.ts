@@ -16,7 +16,7 @@
 
 import { readTaskKind } from '../../../utils/amsgTaskKinds';
 import { PLATE_CONSOLIDATE_KIND } from '../../../utils/amsgPlateJob';
-import { CLOUD_GEN_KIND } from '../../../utils/amsgCloudGenJob';
+import { CLOUD_GEN_KIND, type CloudGenMessage } from '../../../utils/amsgCloudGenJob';
 import { plateConsolidateHandler } from './plateFire';
 import { cloudGenHandler } from './cloudGenFire';
 import { reproductionHandler } from './reproduction';
@@ -45,7 +45,7 @@ export interface KindFireCtx {
     uuid?: string | null;
     metadata?: Record<string, unknown>;
   };
-  readState: (namespace: string) => Promise<Array<{ key: string; value: string }>>;
+  readState: (namespace: string, options?: { key?: string; keys?: string[] }) => Promise<Array<{ key: string; value: string }>>;
   writeState?: KindWriteState;
   storeAttachment?: KindStoreAttachment;
   now: Date;
@@ -75,7 +75,7 @@ export interface KindSessionCtx {
 export type KindFirePlan =
   | { skip: true; reason: string }
   | {
-      messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
+      messages: CloudGenMessage[];
       /** 跨到 onLLMOutput 的上下文，库把它原样挂在 scratch 上带过去 */
       state: unknown;
       /** 这一次 fire 单独放宽超时（要同步调 claimLeaseMs 的那个值，库自己管） */

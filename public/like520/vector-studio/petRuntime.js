@@ -124,7 +124,7 @@ export async function seedQuickVectorProject(lookName, baseProject=null, options
   const shelf=previewShelves.get(previewList) || await wardrobe();
   const looks=compatibleLooks(shelf,quickBody(baseProject,options));
   const item=lookName?looks.find(v=>v.name===lookName):looks[Math.floor(Math.random()*looks.length)];
-  if(!item)throw Error('当前素体没有这套穿搭');
+  if(!item)throw Error('当前素体没有该穿搭');
   return dressProject(shelf,item,baseProject,options);
 }
 
@@ -459,15 +459,18 @@ export async function renderPetPoses(raw,{size=256,units=544,bottomCut=244,dense
   }finally{host.remove();}
 }
 
+// data-ledge is the height of the surface the pose rests on, as a fraction of the 472-unit stage.
 export async function postcardPose(host,raw,id,time){
   const context=await render(raw),model=motionModel(context);
   if(!model)return null;
-  const [{mountPuppet},{poses,resolve},{embedPortraitImages}]=await Promise.all([
+  const [{mountPuppet},{poses,resolve,sit},{embedPortraitImages}]=await Promise.all([
     import('./motions/rig.js'),import('./motions/poses.js'),import('./portrait.js')
   ]);
-  const pose=poses.find(p=>p.id===id)||poses[0];
+  const pose=[...poses,sit].find(p=>p.id===id)||poses[0];
   const puppet=mountPuppet(host,model,Boolean(pose.flat));
-  puppet.apply({...resolve(pose.at(time,puppet.L),puppet),shadow:false});
+  const frame=resolve(pose.at(time,puppet.L),puppet);
+  puppet.apply({...frame,shadow:false});
+  puppet.root.dataset.ledge=String((frame.edge??puppet.L.seat[1])/472);
   puppet.root.setAttribute('viewBox','62 20 348 424');
   // The slot positions the body. Hair and headwear may extend beyond it;
   // the landscape owns the outer crop, including when serialized for PNG.

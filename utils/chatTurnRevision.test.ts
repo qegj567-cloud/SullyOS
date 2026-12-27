@@ -133,7 +133,7 @@ describe('本轮校准', () => {
     it('rejects malformed patches without touching the source', async () => {
         const id = await save('assistant', '原版');
         model('{"edits":[{"index":2,"replacement":"越界"}]}');
-        await expect(run('format')).rejects.toThrow('对应到原气泡');
+        await expect(run('format')).rejects.toThrow('未能对应原气泡');
         expect((await DB.getMessageById(id))?.content).toBe('原版');
     });
 });

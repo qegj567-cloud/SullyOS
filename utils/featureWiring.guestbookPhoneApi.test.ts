@@ -26,11 +26,10 @@ describe('查手机独立 API 接线', () => {
         expect(source).not.toContain('apiConfig: apiConfig as any');
     });
 
-    it('独立 API 会进入完整/纯文本备份并在导入时恢复', () => {
+    it('旧备份里的独立 API 在导入时恢复', () => {
         const context = read('context/OSContext.tsx');
         const types = read('types.ts');
         expect(types).toContain('checkPhoneApi?: APIConfig | null');
-        expect(context).toContain('checkPhoneApi: (mode === \'text_only\' || mode === \'full\') ? getCheckPhoneApi() : undefined');
         expect(context).toContain('setCheckPhoneApi(data.checkPhoneApi ?? null)');
     });
 });

@@ -21,7 +21,7 @@ export function paletteRole(name,assetId=''){
 }
 export const hasFixedRoomPalette=room=>[room.fixedPalette,room.activityRoom,room.defaultTemplate?.kind].some(kind=>kind==='halloween'||kind==='christmas');
 export function applyRoomPalette(room,key,catalog){
- const palette=ROOM_PALETTES[key];if(!palette)throw Error('找不到这套精装配色');
+ const palette=ROOM_PALETTES[key];if(!palette)throw Error('未找到该精装配色');
  if(hasFixedRoomPalette(room))return room;
  for(const part of ['wall','floor','trim'])room[part]=palette[part];
  for(const i of room.items){if(i.stored)continue;const a=catalog.find(a=>a.id===i.assetId);if(!a?.paletteMaterials?.length)continue;

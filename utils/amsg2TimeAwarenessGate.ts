@@ -135,7 +135,7 @@ export const disableCharacterAmsg2Schedule = async (
       failedCount: 0,
       cleanupFailed: false,
       toastMessage: globalPaused
-        ? '本机已记录关闭；当前全局总开关处于暂停状态，远端任务将在恢复总开关后重开面板时清理。'
+        ? '本机已记录关闭；当前全局总开关处于暂停状态，远端任务将在恢复总开关并重新打开面板时清理。'
         : '主动消息 2.0 已关闭。',
       toastType: 'info',
       applyToConfig: (prev, overrides) => buildDisabledBaseConfig(prev, (list) => list, {
@@ -189,7 +189,7 @@ export const disableCharacterAmsg2Schedule = async (
     failedCount: failed.size,
     cleanupFailed,
     toastMessage: failed.size
-      ? `主动消息 2.0 已关闭，但有 ${failed.size} 个任务远端取消失败，请稍后重开面板重试。`
+      ? `主动消息 2.0 已关闭，但有 ${failed.size} 个任务远端取消失败，请稍后重新打开面板重试。`
       : '主动消息 2.0 已关闭，全部任务已取消。',
     toastType: failed.size ? 'error' : 'info',
     applyToConfig: (prev, overrides) => buildDisabledBaseConfig(

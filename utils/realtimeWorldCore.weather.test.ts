@@ -120,7 +120,7 @@ describe('免费天气实际失败路径', () => {
 
     it('全称和简称都不存在时停止，不查询其他城市天气', async () => {
         fetchMock.mockImplementation(() => Promise.resolve(json({})));
-        await expect(fetchOpenMeteoWeather('不存在市')).rejects.toThrow('找不到城市');
+        await expect(fetchOpenMeteoWeather('不存在市')).rejects.toThrow('未找到城市');
         expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 

@@ -3,17 +3,21 @@ import { prepareLocalDocumentsForSpaces, deleteSpaceDocuments } from './localDoc
 import { openCollaborationSpace } from '../features/collaboration/store';
 import { commitSpaceRows, readSpaceStore, forgetSpacePetFolder } from './userSpaceData';
 import { clearUserSpaceLocal, listUserSpaces, rawSpaceStorage, readSpaceLocal, saveUserSpaces, SESSION_SPACE_ID, SPACE_DELETIONS_KEY, userSpaceSessionLock } from './userSpaces';
+import { collectReferencedIds } from './spaceAssets';
 import { withSharedAssetLock, canCoordinateAssetDeletion } from './sharedAssetLock';
 import { retireCloudCharacter } from './amsgCloudRetirement';
 import { ActiveMsgStore } from './activeMsgStore';
 import { clearEmojiOriginals } from './emojiOriginals';
+import { LIFE_REMINDER_MARKS_KEY, parseLifeReminderMarks } from './lifeReminderMarks';
 import { deleteSpaceSafetySnapshots } from './characterSafetySnapshots';
+import { IS_PACKAGED_APP } from './iosPackage';
 
 type Deletion = {
     characters: Array<{ id: string; name: string }>;
     retired: Record<string, string[]>;
     assets: string[];
     cloudPending?: boolean;
+    /** 用户已删完。这时 assets 是还没清掉的图片，下次删除用户时一并再试，清完为空。 */
     done?: boolean;
 };
 const readJournal = (): Record<string, Deletion> => JSON.parse(rawSpaceStorage?.getItem(SPACE_DELETIONS_KEY) || '{}');
@@ -24,8 +28,8 @@ function saveJournal(id: string, value: Deletion) {
 
 /** Requires the UI's two confirmations. Local data is retained until cloud retirement is accepted. */
 export async function deleteUserSpace(id: string, progress: (message: string) => void = () => {}) {
-    if (id === SESSION_SPACE_ID) throw new Error('请先切换到另一个用户，再删除这个用户');
-    if (!canCoordinateAssetDeletion()) throw new Error('此浏览器暂不支持安全删除用户，请使用支持 Web Locks 的浏览器');
+    if (id === SESSION_SPACE_ID) throw new Error('请先切换至其他用户，再删除该用户');
+    if (!canCoordinateAssetDeletion()) throw new Error(IS_PACKAGED_APP ? '此设备暂不支持安全删除用户' : '此浏览器暂不支持安全删除用户，请使用支持 Web Locks 的浏览器');
     const run = () => withSharedAssetLock('exclusive', async () => {
         const spaces = listUserSpaces();
         if (spaces.length <= 1) throw new Error('至少需要保留一个用户');
@@ -45,10 +49,12 @@ export async function deleteUserSpace(id: string, progress: (message: string) =>
                 const req = poolDB.transaction('blob_assets').objectStore('blob_assets').getAllKeys();
                 req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error);
             });
-            const candidates = new Set<string>();
+            // 整个图片池一起在每段文本里找，不按「图片数 × 记录数」逐个搜。
+            const candidates = new Set<string>(), seen = new Set<string>();
+            const pending = new Set(pool.filter((key): key is string => typeof key === 'string' && !key.startsWith('pool_')));
             const collect = (value: unknown) => {
                 const text = JSON.stringify(value);
-                for (const key of pool) if (typeof key === 'string' && !key.startsWith('pool_') && text.includes(key)) candidates.add(key);
+                if (text) collectReferencedIds(text, pending, candidates, seen);
             };
             collect(readSpaceLocal(id));
             for (const source of [db, collaboration]) for (const table of Array.from(source.objectStoreNames)) {
@@ -82,6 +88,12 @@ export async function deleteUserSpace(id: string, progress: (message: string) =>
             if (result.status === 'accepted') journal.cloudPending ||= !result.completed;
             retired.push(character.id); saveJournal(id, journal);
         }
+        const reminderMarks = parseLifeReminderMarks(readSpaceLocal(id)[LIFE_REMINDER_MARKS_KEY]);
+        if (Object.keys(reminderMarks.reminders).length > 0) {
+            progress('正在关闭用药和饮水提醒…');
+            const { retireLifeReminders } = await import('./lifeReminders');
+            await retireLifeReminders(reminderMarks);
+        }
         // The configured remote memory table is shared: delete only exact character owners.
         const remote = JSON.parse(rawSpaceStorage?.getItem('os_remote_vector_config') || 'null');
         if (remote?.initialized && remote.supabaseUrl && remote.supabaseAnonKey) {
@@ -103,22 +115,34 @@ export async function deleteUserSpace(id: string, progress: (message: string) =>
         await deleteSpaceDocuments(id);
         // Mirror first: a failed write leaves the catalog and journal available for retry.
         if (id !== 'default') await commitSpaceRows(await openSpaceDB('default'), { assets: [{ id: 'user_spaces_catalog_v1', data: JSON.stringify(remaining) }] });
-        // Commit a content-free terminal marker before hiding the user. Closing during
+        // Commit a terminal marker (asset ids only, no content) before hiding the user. Closing during
         // best-effort asset GC must not leave an invisible, impossible-to-resume deletion.
-        saveJournal(id, { characters: [], retired: {}, assets: [], done: true });
+        saveJournal(id, { characters: [], retired: {}, assets: journal.assets, done: true });
         saveUserSpaces(remaining);
         return journal;
     });
     const journal = typeof navigator !== 'undefined' && navigator.locks?.request
         ? await navigator.locks.request(userSpaceSessionLock(id), { mode: 'exclusive', ifAvailable: true }, lock => {
-            if (!lock) throw new Error('这个用户还在其他页面打开，请先关闭那些页面再删除');
+            if (!lock) throw new Error('该用户仍在其他页面打开，请先关闭相关页面再删除');
             return run();
         }) : await run();
-    // Each deletion takes its own reference lock, so never nest it inside the lease above.
+    // 清理自己会取素材锁，不能放进上面那把锁里。
     progress('正在检查闲置素材…');
     let assetsRetained = false;
-    for (const asset of journal.assets) {
-        try { await DB.deleteBlobAsset(asset); } catch { assetsRetained = true; }
+    // 整批一起查：逐张删的话，每张都要把全部用户空间扫一遍，上千张图会卡近一小时。
+    // 以前删完用户却没清掉的也一起再试。
+    const leftovers = Object.entries(readJournal()).filter(([, entry]) => entry.done && entry.assets?.length);
+    const assets = [...new Set([...journal.assets, ...leftovers.flatMap(([, entry]) => entry.assets)])];
+    try {
+        await DB.deleteUnreferencedBlobAssets(assets);
+        // 清理期间用备份恢复了这个用户，它的删除记录已经去掉，不能再写回来。
+        const latest = readJournal();
+        for (const [space, { assets: cleared }] of leftovers) {
+            if (latest[space]?.done) saveJournal(space, { ...latest[space], assets: latest[space].assets.filter(asset => !cleared.includes(asset)) });
+        }
+    } catch (error) {
+        assetsRetained = true;
+        console.warn(`[userSpace] 删除用户后清理闲置素材失败，${assets.length} 份素材暂时保留在 blob_assets 表，下次删除用户时再试`, error);
     }
     return { cloudPending: !!journal.cloudPending, assetsRetained };
 }

@@ -14,7 +14,7 @@
     font-family: inherit;
     color-scheme: light;
     box-sizing: border-box;
-    padding: var(--chrome-top, var(--safe-top, 0px)) 0 var(--safe-bottom, 0px);
+    padding: var(--chrome-top, var(--safe-top, 0px)) var(--safe-right, 0px) var(--safe-bottom, 0px) var(--safe-left, 0px);
     overflow: hidden;
 }
 
@@ -238,6 +238,19 @@
     min-width: 0;
     width: 100%;
     font-size: 14px;
+}
+
+/* 聚焦描边画在外框上，把放大镜和清空键一起框住 */
+.st-library .st-search input:focus-visible { outline: 0; }
+.st-search:has(input:focus-visible) {
+    outline: 2px solid var(--st-accent);
+    outline-offset: 2px;
+}
+
+/* 清空键的点按范围补上外框的内边距 */
+.st-search .search-field > button.search-field-clear {
+    top: -7px;
+    bottom: -7px;
 }
 
 .st-grid {
@@ -477,6 +490,12 @@
     top: 8px;
 }
 
+.st-dismiss::before {
+    content: "";
+    position: absolute;
+    inset: -2px;
+}
+
 .st-large {
     display: block;
     height: 150px;
@@ -534,3 +553,6 @@
     .st-groups > button { grid-column: 2; grid-row: 1; }
     .st-groups .st-picker-panel { grid-column: 1 / -1; }
 }
+/* 横屏弹出键盘：iOS 的 fixed 和 dvh 仍按整个窗口算，这里只用键盘上方的高度 */
+:where(html[data-sully-short] body.ios-keyboard-open) .st-library { max-height: var(--visual-viewport-height, 100dvh); padding-block: 8px 0; }
+:where(html[data-sully-short] body.ios-keyboard-open) .st-library > :is(.st-top, .st-tabs) { display: none; }

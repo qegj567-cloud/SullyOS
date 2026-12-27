@@ -9,10 +9,10 @@ const PostcardView = lazy(() => import('./PostcardView'));
 type PetCardData = { type: string; title: string; text: string; recipe?: Card };
 
 function Summary({ data }: { data: PetCardData }) {
-    return <div className="pet-chat-summary">
-        <small>{data.type === 'pet_view_card' ? '借桌宠看了一眼' : '旅行明信片'}</small>
-        {data.title && <strong>{data.title}</strong>}
-        {data.text && <p>{data.text}</p>}
+    return <div className="pet-chat-summary sully-chat-card-body">
+        <small className="sully-chat-card-label">{data.type === 'pet_view_card' ? '借桌宠看了一眼' : '旅行明信片'}</small>
+        {data.title && <strong className="sully-chat-card-title">{data.title}</strong>}
+        {data.text && <p className="sully-chat-card-desc">{data.text}</p>}
     </div>;
 }
 
@@ -33,7 +33,7 @@ function ChatPostcard({ data, card }: { data: PetCardData; card: Card }) {
         if (started) return;
         return observeMessageMedia(host.current!, near => { if (near) start(true); });
     }, [started]);
-    const placeholder = <div className="pet-chat-placeholder" role="img" aria-label="正在展开明信片" />;
+    const placeholder = <div className="pet-chat-placeholder sully-chat-card-cover" role="img" aria-label="正在展开明信片" />;
     return <div className="pet-chat-postcard" ref={host}>
         {started ? <Suspense fallback={placeholder}><Drawing data={data} card={card} /></Suspense> : placeholder}
     </div>;

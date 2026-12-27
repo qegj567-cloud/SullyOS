@@ -13,7 +13,7 @@ const exportCalls = vi.hoisted(() => [] as Array<[string, Record<string, unknown
 vi.mock('../context/OSContext', () => ({
     useOS: () => ({ exportSystem: async (mode: string, options: Record<string, unknown>) => { exportCalls.push([mode, options]); return { path: 'x', size: 1 }; } }),
 }));
-vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true, packageHas: () => false }));
+vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true, IS_PACKAGED_APP: true, packageHas: () => false }));
 vi.mock('./analytics', () => ({ trackEvent: (name: string, data?: Record<string, unknown>) => native.events.push({ name, data }) }));
 vi.mock('./backupReminder', () => ({ markBackupDone: () => { native.backupDone++; } }));
 vi.mock('@capacitor/core', () => ({

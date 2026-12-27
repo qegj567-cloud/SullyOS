@@ -57,34 +57,34 @@ const AwayMessageSettingsModal: React.FC<AwayMessageSettingsModalProps> = ({ isO
     };
 
     return (
-        <Modal isOpen={isOpen} title="离开后消息" onClose={onClose} footer={
-            <button onClick={handleSave} className={MODAL_PRIMARY_BUTTON_CLASS}>
+        <Modal chatDialog="away-message" isOpen={isOpen} title="离开后消息" onClose={onClose} footer={
+            <button onClick={handleSave} className={`${MODAL_PRIMARY_BUTTON_CLASS} sully-chat-dialog-primary`}>
                 保存
             </button>
         }>
             <div className="space-y-4">
-                <p className="text-xs text-slate-400 leading-relaxed">
-                    你超过设定的时间没说话，{char.name} 就会来找你。一次离开只找一次，你开口后重新计时。
+                <p className="text-xs text-slate-500 leading-relaxed sully-chat-dialog-desc">
+                    你超过设定时间未发送消息时，{char.name} 会主动联系你。每次离开仅联系一次，再次发送消息后重新计时。
                 </p>
 
-                <div className="flex items-center justify-between">
-                    <span className="text-sm font-bold text-slate-700">启用离开后消息</span>
-                    <Switch aria-label="启用离开后消息" checked={enabled} onChange={next => setEnabled(next)} />
+                <div className="flex items-center justify-between sully-chat-dialog-item">
+                    <span className="text-sm font-bold text-slate-700 sully-chat-dialog-item-title">启用离开后消息</span>
+                    <Switch className="sully-chat-dialog-switch" aria-label="启用离开后消息" checked={enabled} onChange={next => setEnabled(next)} />
                 </div>
 
                 {enabled && (
                     <>
                         <div>
-                            <label className="text-sm font-bold text-slate-700 block mb-2">离开多久后</label>
+                            <label className="text-sm font-bold text-slate-700 block mb-2 sully-chat-dialog-label">离开时长</label>
                             <div className="grid grid-cols-4 gap-2">
                                 {AWAY_DELAY_OPTIONS.map(minutes => (
                                     <button
                                         key={minutes}
                                         onClick={() => setDelay(minutes)}
-                                        className={`py-2 px-1 rounded-lg text-xs font-bold transition-all ${delay === minutes
+                                        data-selected={delay === minutes || undefined} className={`py-2 px-1 rounded-lg text-xs font-bold transition-all ${delay === minutes
                                             ? 'bg-primary-fill text-on-primary shadow-md'
                                             : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
-                                        }`}
+                                        } sully-chat-dialog-choice`}
                                     >
                                         {formatDelay(minutes)}
                                     </button>
@@ -93,15 +93,15 @@ const AwayMessageSettingsModal: React.FC<AwayMessageSettingsModalProps> = ({ isO
                         </div>
 
                         <div>
-                            <div className="flex items-center justify-between">
-                                <span className="text-sm font-bold text-slate-700">勿扰时间</span>
-                                <Switch aria-label="勿扰时间" checked={!!quiet} onChange={next => setQuiet(next ? quietDraft : null)} />
+                            <div className="flex items-center justify-between sully-chat-dialog-item">
+                                <span className="text-sm font-bold text-slate-700 sully-chat-dialog-item-title">勿扰时间</span>
+                                <Switch className="sully-chat-dialog-switch" aria-label="勿扰时间" checked={!!quiet} onChange={next => setQuiet(next ? quietDraft : null)} />
                             </div>
                             {quiet && (
                                 <>
                                     <div className="mt-2 grid grid-cols-2 gap-2">
                                         {(['start', 'end'] as const).map(key => (
-                                            <label key={key} className="block text-xs text-slate-500">
+                                            <label key={key} className="block text-xs text-slate-500 sully-chat-dialog-label">
                                                 {key === 'start' ? '开始' : '结束'}
                                                 <input
                                                     type="time"
@@ -112,15 +112,15 @@ const AwayMessageSettingsModal: React.FC<AwayMessageSettingsModalProps> = ({ isO
                                                         if (minutes == null) return;
                                                         updateQuiet({ ...quiet, [key]: minutes });
                                                     }}
-                                                    className={timeInputClass}
+                                                    className={`${timeInputClass} sully-chat-dialog-input`}
                                                 />
                                             </label>
                                         ))}
                                     </div>
                                     {canPickZone && (
                                         <SegmentedControl
-                                            className="mt-2"
-                                            aria-label="勿扰时间按谁的时区"
+                                            className="mt-2 sully-chat-dialog-choice-group" optionClassName="sully-chat-dialog-choice"
+                                            aria-label="勿扰时间使用的时区"
                                             options={[
                                                 { value: 'user', label: `按我的时间（${tzShortLabel(deviceTz)}）` },
                                                 { value: 'char', label: `按 ${char.name} 的时间（${tzShortLabel(charTz!)}）` },
@@ -129,17 +129,17 @@ const AwayMessageSettingsModal: React.FC<AwayMessageSettingsModalProps> = ({ isO
                                             onChange={zone => updateQuiet(zone === 'char' ? { ...quiet, zone } : { start: quiet.start, end: quiet.end })}
                                         />
                                     )}
-                                    <p className="mt-2 text-[11px] text-slate-400 leading-relaxed">
-                                        这段时间里该来的消息推迟到勿扰结束时再发。
+                                    <p className="mt-2 text-xs text-slate-500 leading-relaxed sully-chat-dialog-note">
+                                        此时段内的消息将推迟到勿扰结束时发送。
                                     </p>
                                 </>
                             )}
                         </div>
 
-                        <p className="pt-2 border-t border-slate-100 text-[11px] text-slate-400 leading-relaxed">
+                        <p className="pt-2 border-t border-slate-100 text-xs text-slate-500 leading-relaxed sully-chat-dialog-note">
                             {cloud === null ? '' : cloud
-                                ? `${char.name} 开着主动消息 2.0：到时间会直接推送给你。这一次算作「没回时找你」，受主动频率里的上限管。`
-                                : `你下次打开 SullyOS 时，${char.name} 会补上你不在时发的消息。每次打开，每个开了这项的角色会调一次聊天 API。`}
+                                ? `${char.name} 已开启主动消息 2.0：到时会直接推送给你，计入「未回复时主动联系」的次数，受主动频率中的上限限制。`
+                                : `下次打开 SullyOS 时，${char.name} 会补发你离开期间的消息。每次打开时，每个开启此项的角色会调用一次聊天 API。`}
                         </p>
                     </>
                 )}

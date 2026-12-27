@@ -78,7 +78,7 @@ describe('companion wardrobe', () => {
 
   it('rejects a different model format in the current wardrobe', () => {
     expect(() => addCompanionModelOutfit(character({ videoAvatar: live2d('l2d') }), vrm('vrm')))
-      .toThrow('只能加入同类型模型');
+      .toThrow('仅支持加入同类型模型');
   });
 
   it('commits simultaneous actions to the saved wardrobe model and reports a removed destination', async () => {

@@ -4,7 +4,8 @@ import { SAR_DAILY_BUYBACK, SAR_WALLET_LIMIT, remainingSARBuyback, sarEconomyDay
 import { acquireCharacterModule, consumeCharacterModule, characterModuleAllowance } from './vrWorld/sarCharacterCommerce';
 import { SAR_MODULE_CATALOG, createSARModuleShopState } from './vrWorld/sarModuleShop';
 import { sarWarehouseItems } from './vrWorld/sarWarehouse';
-import { collectSARLocalBackup, restoreSARLocalBackup } from './vrWorld/sarBackup';
+import { restoreSARLocalBackup } from './vrWorld/sarBackup';
+import { collectSARLocalBackup } from '../test/fixtures/legacySarBackup';
 const user: M.MarketActor={id:'user',name:'我',kind:'user'}, char: M.MarketActor={id:'aran',name:'阿岚',kind:'character'};
 const now=new Date(2026,8,10,12).getTime();
 const init=()=>M.ensureMarketDay(M.ensureActorAccounts(M.createFishingMarketState(42),[user,char]),now);

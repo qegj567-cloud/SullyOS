@@ -70,7 +70,7 @@ describe('local fishing economy',()=>{
     it('rejects self purchase, missing goods and insufficient balance without changes',()=>{
         const s=M.createListing(M.addCatchToState(init(),fish()),a,fish(),1001,'',now);const snapshot=JSON.stringify(s);
         expect(()=>M.buyListing(s,s.listings[0].id,b,now)).toThrow('余额');expect(()=>M.buyListing(s,s.listings[0].id,a,now)).toThrow('自己');
-        expect(()=>M.buyListing({...s,inventory:[]},s.listings[0].id,b,now)).toThrow('没有');expect(JSON.stringify(s)).toBe(snapshot);
+        expect(()=>M.buyListing({...s,inventory:[]},s.listings[0].id,b,now)).toThrow('卖家已没有');expect(JSON.stringify(s)).toBe(snapshot);
     });
     it('comments never pay, tips pay responder to poster and retain full archive',()=>{
         let s=M.createRequest(init(),a,undefined,'给我钱',50,'我是宇宙之王',now,'tip','神秘人');const id=s.requests[0].id;

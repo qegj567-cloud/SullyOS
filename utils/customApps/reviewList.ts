@@ -25,9 +25,10 @@ let inflight: Promise<CustomAppReviewList | null> | null = null;
 
 /**
  * 拉一次名单，成功就存进本机。失败、格式不对返回 null，本机那份不动（沿用上次的，撤销等下次拉到再生效）。
- * 同时只发一个请求，几处同时要的共用这一个。
+ * 同时只发一个请求，几处同时要的共用这一个。App Store 构建不带自定义 App，不发请求。
  */
 export function fetchCustomAppReviewList(): Promise<CustomAppReviewList | null> {
+  if (!packageHas('customApps')) return Promise.resolve(null);
   inflight ??= (async () => {
     try {
       const response = await fetch(`${CUSTOM_APP_REVIEW_URL}/list`, {
@@ -38,13 +39,15 @@ export function fetchCustomAppReviewList(): Promise<CustomAppReviewList | null> 
         // 拉不到就用本机那份，不进全局的报错提示
         __sullyHandlesFailure: true,
       } as RequestInit);
-      if (!response.ok) return null;
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const list = parseCustomAppReviewList(await response.json());
-      if (list) {
+      if (!list) console.warn('[customApps] 审核名单格式不对，沿用本机那份');
+      else {
         try { localStorage.setItem(CUSTOM_APP_REVIEW_LIST_KEY, JSON.stringify(list)); } catch { /* 存不下只是下次没有备用的那份 */ }
       }
       return list;
-    } catch {
+    } catch (error) {
+      console.warn('[customApps] 审核名单拉取失败，沿用本机那份', error);
       return null;
     } finally {
       inflight = null;

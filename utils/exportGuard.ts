@@ -5,7 +5,7 @@
  * 导出前深度扫描 payload，判断里面是否含明文密钥，弹二次确认，让用户在点「确定」前先看清。
  *
  * 三态（与产品文案对应）：
- *  - safe             ：没有明文密钥 → 「该导出内容安全，可以用于分享」
+ *  - safe             ：没有明文密钥 → 说明没有检出密钥，内容是否适合分享由用户判断
  *  - contains-secret  ：**预期内**含密钥（仅设置-数据备份这类整包备份）→ 「请不要发送给任何人」
  *  - unexpected-secret：**不该含密钥的分享类导出**却扫到了密钥（说明还有漏洞）→ 「请截图并发送给作者」
  *
@@ -100,7 +100,7 @@ export function scanPlaintextSecrets(obj: unknown, path = '', hits: SecretHit[] 
 export function assessExport(data: unknown, opts: { expectSecrets?: boolean } = {}): ExportSafety {
   const hits = scanPlaintextSecrets(data);
   if (hits.length === 0) {
-    return { level: 'safe', message: '该导出内容安全，可以用于分享', hits };
+    return { level: 'safe', message: '未检出 API 密钥。分享前请确认内容不含个人信息', hits };
   }
   if (opts.expectSecrets) {
     return { level: 'contains-secret', message: '该导出数据包含了明文密钥，请不要发送给任何人', hits };
@@ -138,6 +138,6 @@ export async function confirmExportSafety(
     : null;
   if (!c) return true; // 无 confirm 环境（如单测）默认放行，交由调用方另行处理
 
-  // 三态都弹二次确认：安全给出「可分享」的安心提示，检出密钥给出对应警告。
+  // 三态都弹二次确认：没有检出密钥时提示核对个人信息，检出密钥给出对应警告。
   return c(`${assessment.message}\n\n点「确定」继续导出，「取消」中止。`);
 }

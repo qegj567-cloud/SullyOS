@@ -15,7 +15,7 @@
 .instant-send-demo-bubble { width: fit-content; margin-left: auto; padding: 10px 15px; color: #5b466d; background: #eae2f3; border-radius: 14px 14px 3px 14px; font-size: 13px; }
 .instant-send-demo-meta { display: flex; justify-content: flex-end; gap: 8px; margin-top: 5px; color: #91849c; font-size: 10px; }
 .instant-send-demo-working { color: #826493; }
-.instant-send-demo-caption { margin-top: 14px; text-align: center; color: #908699; font-size: 11px; }
+.instant-send-demo-caption { margin-top: 14px; text-align: center; color: #6b6174; font-size: 12px; }
 .instant-send-help-notice { color: #9a682b; }
 .instant-send-help-close { width: 100%; min-height: 44px; margin-top: 6px; background: #f0ebf5; color: #77598e; border-radius: 10px; font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { .sully-send-dots i { animation: none; } }

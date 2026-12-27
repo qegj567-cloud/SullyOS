@@ -229,6 +229,8 @@ const buildConfig = (mode: string, env: Record<string, string>): UserConfig => (
             // Optional parsers and UI must stay out of the eagerly loaded common vendor.
             if (/[\\/]node_modules[\\/]animal-island-ui[\\/]/.test(id)) return 'vendor-island';
             if (/[\\/]node_modules[\\/]ag-psd[\\/]/.test(id)) return 'vendor-psd';
+            // 内联的字符映射表只有遇到用得上的 PDF 才加载，不跟着解析器一起下载。
+            if (/[\\/]pdfjs-dist[\\/]cmaps[\\/]/.test(id)) return 'vendor-pdf-cmaps';
             if (/[\\/]node_modules[\\/]pdfjs-dist[\\/]/.test(id)) return 'vendor-pdf';
             // Pure-JS gzip fallback is loaded on demand only when native CompressionStream is unavailable or produces incomplete output.
             if (/[\\/]node_modules[\\/]fflate[\\/]/.test(id)) return 'vendor-fflate';

@@ -88,7 +88,7 @@ public final class DesktopPetPlugin extends Plugin {
                 if (Build.VERSION.SDK_INT < 26 || !trustedPage()) {
                     call.resolve(status(false, false, null));
                 } else if (needsForeground && !resumed) {
-                    call.reject("请回到应用前台后再试", "NOT_FOREGROUND");
+                    call.reject("请回到应用前台后重试", "NOT_FOREGROUND");
                 } else {
                     action.run();
                 }
@@ -313,7 +313,7 @@ public final class DesktopPetPlugin extends Plugin {
             call.reject("请选择本机的截图文件夹");
         } else {
             DesktopPetService.watch(getContext(),id,folder,false,ok->{
-                if (!ok) { call.reject("无法监听这个目录，请改用手动选图"); return; }
+                if (!ok) { call.reject("无法监听此目录，请改用手动选图"); return; }
                 JSObject response = currentStatus();
                 response.put("folderSaved", DesktopPetScreenshots.rememberFolder(getContext(),call.getString("scope"),folder));
                 call.resolve(response);

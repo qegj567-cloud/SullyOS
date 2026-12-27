@@ -3,7 +3,9 @@
 // App 把内存撑爆会连整个页面一起崩，当场没法提示；所以启动前记一笔、正常退出时清掉，
 // 下次启动应用时这笔还在，就说明上次是连页面一起崩的。
 // 它记的是这台设备上次有没有正常退出：sullyos_notice_ 前缀让各用户空间共用、不随迁入独立用户带走，
-// 多用户备份由 userSpaceBackup.ts 的 privateLocalExcluded 排除，单用户备份本来就只带白名单。
+// 由 userSpaceBackup.ts 的 privateLocalExcluded 排除，不进备份。
+
+import { packageHas } from '../iosPackage';
 
 export const CUSTOM_APP_RUNNING_KEY = 'sullyos_notice_custom_app_running_v1';
 
@@ -41,8 +43,10 @@ export function clearCustomAppRunning(): void {
 /**
  * 读出并清掉上次留下的标记。内容不是合法的 { id, name } 时当作没有。
  * 标记在调用时当场读下；别的页面正有 App 在跑时返回 null，标记留给那个页面。
+ * App Store 构建不带自定义 App，不提示。
  */
 export async function takeCustomAppRunning(): Promise<RunningCustomApp | null> {
+  if (!packageHas('customApps')) return null;
   let raw: string | null = null;
   try {
     raw = localStorage.getItem(CUSTOM_APP_RUNNING_KEY);

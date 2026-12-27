@@ -11,7 +11,7 @@ export const ROOM_SHORTCUT_MODES = [
   { id: 'home3D', name: '拜访 3D', detail: '进入角色的 3D 家园（测试版）' },
 ] as const;
 type Entry = { id: string; name: string; detail: string; parent?: string; target?: 'characters' | 'resources' };
-const pages = (...items: [string, string, Entry['target']?][]): Entry[] => items.map(([id, name, target]) => ({ id, name, detail: target === 'characters' ? '继续选择角色' : target === 'resources' ? '继续选择具体内容' : '直接打开这个页面', target }));
+const pages = (...items: [string, string, Entry['target']?][]): Entry[] => items.map(([id, name, target]) => ({ id, name, detail: target === 'characters' ? '继续选择角色' : target === 'resources' ? '继续选择具体内容' : '直接打开此页面', target }));
 /** Only destinations with a matching App receiver belong here. No App modules are imported.
  * iOS 包不带的页面（docs/ios-package.md）不列出；已保存的这类快捷入口退回到所在 App 的首页。 */
 export const APP_SHORTCUT_ENTRIES: Partial<Record<AppID, Entry[]>> = {
@@ -54,8 +54,6 @@ export type NavigationShortcut = {
 export type ShortcutCharacter = { id: string; name: string };
 export type ShortcutWorld = { id: string; name: string };
 export type ShortcutResources = Partial<Record<AppID, readonly ShortcutWorld[]>>;
-export const normalizeShortcutSearchText = (value: string) => value.normalize('NFKC').toLocaleLowerCase().trim();
-export const shortcutSearchTerms = (query: string) => normalizeShortcutSearchText(query).split(/\s+/).filter(Boolean);
 const validId = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 256;
 export function normalizeNavigationShortcut(value: unknown): NavigationShortcut | null {
   const raw: Record<string, unknown> | null = typeof value === 'string' ? { appId: value } : value && typeof value === 'object' ? value as Record<string, unknown> : null;
@@ -84,8 +82,4 @@ export function describeNavigationShortcut(shortcut: NavigationShortcut | null, 
     : shortcut.worldId || shortcut.resourceId ? shortcut.targetName || '指定内容' : '';
   const parent = getShortcutEntry(shortcut.appId, entry?.parent);
   return { name: target || mode?.name || entry?.name || app.name, detail: [app.name, parent?.name, mode?.name || entry?.name, target].filter(Boolean).filter((part, index, list) => index === 0 || part !== list[index - 1]).join(' › ') };
-}
-export function matchesShortcutSearch(text: string, query: string) {
-  const haystack = normalizeShortcutSearchText(text);
-  return shortcutSearchTerms(query).every(part => haystack.includes(part));
 }

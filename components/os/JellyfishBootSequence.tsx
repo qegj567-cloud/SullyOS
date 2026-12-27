@@ -19,6 +19,32 @@ const prefersReducedMotion = () =>
   !!window.matchMedia &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/** 开场画面本身，不带计时与埋点；应用挂载前的等待画面（AgeSignalGate）也用它。 */
+export const JellyfishBootScene = () => (
+  <div className="sully-boot-scene">
+    <div className="sully-boot-halo" aria-hidden="true" />
+    {Array.from({ length: 18 }, (_, i) => (
+      <span key={i} className="sully-boot-star" aria-hidden="true" style={{
+        left: ((i * 37 + 7) % 100) + '%', top: ((i * 23 + 11) % 100) + '%',
+        width: i % 4 === 0 ? 2 : 1, height: i % 4 === 0 ? 2 : 1, animationDelay: (-i * .37) + 's',
+      }} />
+    ))}
+    <div className="sully-boot-art" aria-hidden="true">
+      <div className="sully-boot-orbit" />
+      <div className="sully-boot-jelly">
+        <div className="sully-boot-threads"><i /><i /><i /></div>
+        <div className="sully-boot-ribbons"><i /><i /><i /><i /></div>
+        <div className="sully-boot-bell"><div className="sully-boot-facets" /><span>∞</span><i className="sully-boot-shine" /></div>
+      </div>
+      <i className="sully-boot-planet planet-one" /><i className="sully-boot-planet planet-two" /><i className="sully-boot-planet planet-three" />
+      <i className="sully-boot-spark spark-one" /><i className="sully-boot-spark spark-two" /><i className="sully-boot-spark spark-three" />
+    </div>
+    <div className="sully-boot-wordmark">Sully<span>OS<i /></span><small>糯米机</small></div>
+    <div className="sully-boot-rule" aria-hidden="true" />
+    <p className="sully-boot-greeting">欢迎回家</p>
+  </div>
+);
+
 const JellyfishBootSequence: React.FC<Props> = ({ dataReady, onDone, poster }) => {
   const [posterLoaded, setPosterLoaded] = useState(false);
   const [posterFailed, setPosterFailed] = useState(false);
@@ -107,28 +133,7 @@ const JellyfishBootSequence: React.FC<Props> = ({ dataReady, onDone, poster }) =
             }} onError={() => setPosterFailed(true)} />
           <p className="sully-boot-poster-greeting">欢迎回家</p>
         </div>
-      </div> : <div className="sully-boot-scene">
-        <div className="sully-boot-halo" aria-hidden="true" />
-        {Array.from({ length: 18 }, (_, i) => (
-          <span key={i} className="sully-boot-star" aria-hidden="true" style={{
-            left: ((i * 37 + 7) % 100) + '%', top: ((i * 23 + 11) % 100) + '%',
-            width: i % 4 === 0 ? 2 : 1, height: i % 4 === 0 ? 2 : 1, animationDelay: (-i * .37) + 's',
-          }} />
-        ))}
-        <div className="sully-boot-art" aria-hidden="true">
-          <div className="sully-boot-orbit" />
-          <div className="sully-boot-jelly">
-            <div className="sully-boot-threads"><i /><i /><i /></div>
-            <div className="sully-boot-ribbons"><i /><i /><i /><i /></div>
-            <div className="sully-boot-bell"><div className="sully-boot-facets" /><span>∞</span><i className="sully-boot-shine" /></div>
-          </div>
-          <i className="sully-boot-planet planet-one" /><i className="sully-boot-planet planet-two" /><i className="sully-boot-planet planet-three" />
-          <i className="sully-boot-spark spark-one" /><i className="sully-boot-spark spark-two" /><i className="sully-boot-spark spark-three" />
-        </div>
-        <div className="sully-boot-wordmark">Sully<span>OS<i /></span><small>糯米机</small></div>
-        <div className="sully-boot-rule" aria-hidden="true" />
-        <p className="sully-boot-greeting">欢迎回家</p>
-      </div>}
+      </div> : <JellyfishBootScene />}
       {cinematic && !exiting && <div className="sully-boot-hint">轻触进入</div>}
     </div>
   );

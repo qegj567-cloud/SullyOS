@@ -26,6 +26,22 @@ it('regenerates only the last full reply with fresh context, preserving its id a
   expect(lines.at(-1)?.text).toBe(scene);
 });
 
+it('回复失败后重试同一句：不重复写入用户的话，接话已说过的只补正式回复', async () => {
+  const quick = vi.fn(async () => '嗯。'), full = vi.fn(async () => '是的。').mockRejectedValueOnce(new Error('接口返回异常。请稍后重试。'));
+  const saveLine = vi.fn(async (line: CompanionLine) => line.id), error = vi.fn();
+  let lines: CompanionLine[] = [];
+  const session = new CompanionSession({ quick, prepare: async () => '', full, play: async () => {}, saveLine, change(next) { lines = next; }, error });
+  await session.send('在吗');
+  expect(error.mock.calls[0][0].message).toBe('回复失败：接口返回异常。请稍后重试。');
+  expect(lines.map(line => line.text)).toEqual(['在吗', '嗯。']);
+  await session.retryUnanswered(); await session.flushHistory();
+  expect(lines.map(line => line.text)).toEqual(['在吗', '嗯。', '是的。']);
+  expect(quick).toHaveBeenCalledTimes(1);
+  expect(full.mock.calls.map(call => (call as unknown[])[3 + 1])).toEqual([false, false]); // 不当成角色主动开口
+  expect(saveLine.mock.calls.filter(([line]) => line.role === 'user')).toHaveLength(1);
+  expect(session.unanswered).toBeUndefined();
+});
+
 it.each([30, 60] as const)('continues after %i seconds of silence following each delivered full reply', async seconds => {
   vi.useFakeTimers();
   try {
@@ -221,7 +237,7 @@ it('can finish full context after quick generation fails, without inventing an a
     full: async a => { expect(a).toBe(''); return '完整答复'; }, play, change: () => {}, error });
   await session.send('A');
   expect(play).toHaveBeenCalledOnce(); expect(play.mock.calls[0][0]).toBe('完整答复');
-  expect(error.mock.calls[0][0].message).toContain('接话生成失败：HTTP 400');
+  expect(error.mock.calls[0][0].message).toContain('接话生成失败，会继续准备完整回复');
 });
 
 it('keeps performance cues on the displayed line and only carries spoken words into speech and continuation', async () => {

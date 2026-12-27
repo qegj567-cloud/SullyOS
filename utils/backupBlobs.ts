@@ -1,20 +1,13 @@
-// v3 备份的 blob 旁路（纯逻辑，不碰 React / DOM / IndexedDB，node 测试直接测）。
+// 旧的单用户备份里图片的二进制（纯逻辑，不碰 React / DOM / IndexedDB，node 测试直接测）。
 //
-// v2 的做法是导出前把 blobref 令牌解析回 data URL、再由 zip 抽取管线解码成 assets/* 文件，
-// 一来一回两次 base64 编解码，令牌身份也在恢复端丢失（恢复成 data: 后要靠惰性迁移重新
-// 变回 blob，且同一张图的多处引用会各自变成独立副本）。v3 把这条路拆直：
-//   · 令牌原样留在 JSON 里（JSON 分片一个字节不用改写）；
-//   · 二进制以原文件形态直写 zip 的 blobs/<id> 条目（图片本身已压缩，STORE 不再压）；
-//   · blobs/index.json 记 id → { type, size }，导入端用它重建带 mime 的 Blob；
-//   · 导入端按原 id 写回（SDK 的 restore），令牌身份保住，零重编码、去重天然保留。
+// v3 包：blobref 令牌原样留在 JSON 里，二进制是 blobs/<id>，blobs/index.json 记 id → { type, size }，
+// 导入时按原 id 写回，令牌身份保住。v2 包：data: 图片抽成 assets/ 下的文件，JSON 里是路径，写库前换回来。
 //
-// 令牌收集不走对象树扫描，而是从「真正落包的 JSON 文本」里提（backupFormat 的
-// onSerialized 钩子 + SDK 的 extractRefs）——和孤儿 GC 的 mark 阶段同一套认字逻辑，
-// 令牌藏在嵌套 JSON 字符串里（如 assets 表里的 appearance_preset_* JSON）也逐字可见。
-// 这样导出端没有「哪些 store 要处理」的名单可漏：任何字段里的令牌都会被收进来。
+// collectBlobRefs 两种格式共用：从序列化后的文本里认令牌，嵌套在 JSON 字符串里的也逐字可见，不需要字段名单。
 
 import { extractRefs, DEFAULT_PREFIX } from '@rei-standard/blob-store';
-import { createDamagedPictureGuard, type ZipFileWriter, type ZipFileReader } from './backupFormat';
+import { indexSizeMatches } from './blobBytes';
+import { createDamagedPictureGuard, type ZipFileReader } from './backupFormat';
 
 /** blob 旁路索引在 zip 里的固定文件名。v2 老包没有这个文件（读端以此区分，无需看版本号）。 */
 export const BLOBS_INDEX_FILE = 'blobs/index.json';
@@ -36,60 +29,6 @@ export interface BackupBlobIndexEntry {
 /** 从一段已序列化的 JSON 文本里提取全部 blobref 令牌，去重收进 into。 */
 export function collectBlobRefs(serialized: string, into: Set<string>): void {
     for (const ref of extractRefs(serialized)) into.add(ref);
-}
-
-/**
- * 把收集到的令牌对应的 Blob 逐个直写 zip（blobs/<id>，STORE 不压缩），
- * 收尾写 blobs/index.json。一个都没写成时不落索引文件，产物与「无 blob 的包」同形。
- *
- * 解析不到的令牌（图已丢）跳过并计入 missing——死令牌会原样留在 JSON 里，恢复端
- * 渲染为空图，与 v2「置空串」的用户可见结果等价，但这里能把丢图数量如实报给调用方。
- * 字符集不合法的「令牌」同样计入 missing：它写不进合法的 zip 路径，而 extractRefs
- * 收集来的令牌结构上不会命中这条，命中即调用方传了未经收集器的裸字符串。
- *
- * 支持 fileBlob 的写入器只排队 Blob 引用，压缩时才读字节；旧写入器仍使用字节旁路。
- */
-export async function writeBlobsToZip(
-    zip: ZipFileWriter,
-    tokens: Iterable<string>,
-    getBlob: (token: string) => Promise<Blob | null>,
-    opts: {
-        onYield?: () => Promise<void>;
-        onProgress?: (done: number, total: number) => void;
-    } = {},
-): Promise<{ written: number; missing: string[] }> {
-    // 排序让产物字节稳定（同一份数据两次导出 diff 得出来），也方便测试断言。
-    const list = [...tokens].sort();
-    const entries: BackupBlobIndexEntry[] = [];
-    const missing: string[] = [];
-    let done = 0;
-
-    for (const token of list) {
-        done++;
-        const id = token.startsWith(DEFAULT_PREFIX) ? token.slice(DEFAULT_PREFIX.length) : '';
-        if (!ID_CHARSET.test(id)) {
-            missing.push(token);
-            opts.onProgress?.(done, list.length);
-            continue;
-        }
-        const blob = await getBlob(token);
-        if (!blob) {
-            missing.push(token);
-            opts.onProgress?.(done, list.length);
-            continue;
-        }
-        if (zip.fileBlob) zip.fileBlob(blobEntryPath(id), blob, { compression: 'STORE' });
-        else zip.file(blobEntryPath(id), new Uint8Array(await blob.arrayBuffer()), { compression: 'STORE' });
-        await zip.flushIfNeeded?.();
-        entries.push({ id, type: blob.type || '', size: blob.size });
-        opts.onProgress?.(done, list.length);
-        if (opts.onYield) await opts.onYield();
-    }
-
-    if (entries.length > 0) {
-        zip.file(BLOBS_INDEX_FILE, JSON.stringify(entries));
-    }
-    return { written: entries.length, missing };
 }
 
 /**
@@ -120,9 +59,9 @@ export async function readBlobsIndex(zip: ZipFileReader): Promise<BackupBlobInde
         }
         const file = zip.file(blobEntryPath(e.id));
         if (!file) {
-            throw new Error(`损坏的备份包：索引声明了 blobs/${e.id} 但 zip 里没有，已中止导入（数据未改动）。`);
+            throw new Error(`损坏的备份包：索引声明了 blobs/${e.id}，但 zip 中缺少该文件，已中止导入（数据未改动）。`);
         }
-        if (file.uncompressedSize !== undefined && file.uncompressedSize !== e.size) {
+        if (file.uncompressedSize !== undefined && !indexSizeMatches(e.size, file.uncompressedSize)) {
             throw new Error(`损坏的备份包：blobs/${e.id} 大小与索引不符，已中止导入（数据未改动）。`);
         }
     }
@@ -205,7 +144,7 @@ export async function restoreBlobsFromZip(
                 opts.onProgress?.(handled, entries.length, entry.id);
                 continue;
             }
-            if (bytes.byteLength !== entry.size) {
+            if (!indexSizeMatches(entry.size, bytes.byteLength)) {
                 throw new Error(
                     `损坏的备份包：blobs/${entry.id} 实际 ${bytes.byteLength} 字节、索引声明 ${entry.size} 字节，` +
                     '备份可能被截断，已中止导入。',

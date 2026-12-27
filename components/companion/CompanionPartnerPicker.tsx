@@ -38,8 +38,8 @@ export function CompanionPartnerPicker({ archive = companionArchive, onHistoryCh
           <CaretRight size={18} aria-hidden="true"/>
         </button>
       </li>)}</ul> : <div className="companion-picker-empty">
-        <p>{characters.length ? '这个分组还没有角色' : '还没有可以同行的角色'}</p>
-        {!characters.length && onAdd && <button type="button" onClick={onAdd}><UserPlus size={18}/>去神经链接添加角色</button>}
+        <p>{characters.length ? '此分组暂无角色' : '暂无可同行的角色'}</p>
+        {!characters.length && onAdd && <button type="button" onClick={onAdd}><UserPlus size={18}/>前往神经链接添加角色</button>}
       </div>}
     </main>
   </section>;

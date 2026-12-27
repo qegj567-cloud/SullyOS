@@ -29,7 +29,7 @@ const SongLatestWidget: React.FC<LauncherWidgetProps> = ({ size, editing, static
                         <span className="flex-1 min-w-0 truncate text-[10.5px] font-semibold opacity-65">{song.collaborator?.name}</span>
                         <span className="sully-widget-label shrink-0 px-1.5 py-0.5 rounded-md text-[10px] font-bold"
                             style={{ background: `color-mix(in srgb, ${accent} 22%, transparent)`, color: accent }}>
-                            {song.status === 'completed' ? '写完了' : '草稿'}
+                            {song.status === 'completed' ? '已完成' : '草稿'}
                         </span>
                     </span>
                 </>

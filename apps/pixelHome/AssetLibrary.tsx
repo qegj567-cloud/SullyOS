@@ -6,14 +6,20 @@
  */
 
 import React, { useState, useCallback, useMemo } from 'react';
+import { useOS } from '../../context/OSContext';
 import type { PixelAsset } from './types';
 import type { MemoryRoom } from '../../utils/memoryPalace/types';
-import { PixelAssetDB } from './pixelHomeDb';
+import { PixelAssetDB, PRESET_ASSET_TAG } from './pixelHomeDb';
 import PixelAssetGenerator from './PixelAssetGenerator';
+import AssetEditSheet from './AssetEditSheet';
+import AssetTagRow from './AssetTagRow';
 import { trackEvent } from '../../utils/analytics';
 import { shareOrDownloadBlob } from '../../utils/shareExport';
+import { stripImageMetadata } from '../../utils/imageMetadata';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import OverflowRow from '../../components/os/OverflowRow';
+import SearchField from '../../components/os/SearchField';
+import { matchesSearch } from '../../utils/textSearch';
 
 interface Props {
   assets: PixelAsset[];
@@ -47,6 +53,7 @@ const ROOM_OPTIONS: Array<{ id: MemoryRoom | 'all_rooms'; label: string; tag: st
 ];
 
 const AssetLibrary: React.FC<Props> = ({ assets, onChanged, onSelectAsset, isSelecting }) => {
+  const { addToast } = useOS();
   const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
   /** 顶部大 tab：仓库浏览 vs 像素工坊（合并自底部入口，避免混淆） */
   const [subView, setSubView] = useState<'library' | 'workshop'>('library');
@@ -57,9 +64,7 @@ const AssetLibrary: React.FC<Props> = ({ assets, onChanged, onSelectAsset, isSel
   const [roomFilter, setRoomFilter] = useState<string>('all_rooms');
   const [sortBy, setSortBy] = useState<'newest' | 'name'>('newest');
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editName, setEditName] = useState('');
-  const [showTagInput, setShowTagInput] = useState<string | null>(null);
-  const [tagInput, setTagInput] = useState('');
+  const editingAsset = assets.find(a => a.id === editingId);
 
   // 筛选 + 排序
   const filtered = useMemo(() => {
@@ -78,13 +83,7 @@ const AssetLibrary: React.FC<Props> = ({ assets, onChanged, onSelectAsset, isSel
     }
 
     // 搜索
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      list = list.filter(a =>
-        a.name.toLowerCase().includes(q) ||
-        a.tags.some(t => t.toLowerCase().includes(q))
-      );
-    }
+    if (search.trim()) list = list.filter(a => matchesSearch([a.name, ...a.tags].join(' '), search));
 
     // 排序
     if (sortBy === 'newest') {
@@ -109,54 +108,35 @@ const AssetLibrary: React.FC<Props> = ({ assets, onChanged, onSelectAsset, isSel
     }
   }, [selectMode, onSelectAsset]);
 
-  // 重命名
-  const startRename = useCallback((asset: PixelAsset) => {
-    setEditingId(asset.id);
-    setEditName(asset.name);
-  }, []);
-
-  const saveRename = useCallback(async () => {
-    if (!editingId || !editName.trim()) return;
-    const asset = assets.find(a => a.id === editingId);
-    if (asset) {
-      await PixelAssetDB.save({ ...asset, name: editName.trim() });
-      onChanged();
+  // 改名和标签都经这里写库，返回是否有改动落盘
+  const updateAssets = useCallback(async (ids: Iterable<string>, change: (asset: PixelAsset) => PixelAsset | null) => {
+    let changed = false;
+    try {
+      for (const id of ids) if (await PixelAssetDB.update(id, change)) changed = true;
+    } catch (error) {
+      console.error('像素素材的名称或标签保存失败:', error);
+      addToast('素材保存失败，可能是存储空间不足', 'error');
     }
-    setEditingId(null);
-  }, [editingId, editName, assets, onChanged]);
+    if (changed) onChanged();
+    return changed;
+  }, [onChanged, addToast]);
 
-  // 添加标签
-  const addTag = useCallback(async (assetId: string, tag: string) => {
-    const asset = assets.find(a => a.id === assetId);
-    if (!asset || !tag.trim()) return;
+  // 重命名
+  const renameAsset = useCallback((id: string, name: string) => {
+    const next = name.trim();
+    if (next) void updateAssets([id], a => a.name === next ? null : { ...a, name: next });
+  }, [updateAssets]);
+
+  // 添加标签（单件、批量共用）
+  const addTag = useCallback(async (ids: Iterable<string>, tag: string) => {
     const t = tag.trim().toLowerCase();
-    if (asset.tags.includes(t)) return;
-    await PixelAssetDB.save({ ...asset, tags: [...asset.tags, t] });
-    onChanged();
-    setTagInput('');
-    trackEvent('给像素素材加标签');
-  }, [assets, onChanged]);
+    return !!t && updateAssets(ids, a => a.tags.includes(t) ? null : { ...a, tags: [...a.tags, t] });
+  }, [updateAssets]);
 
   // 移除标签
-  const removeTag = useCallback(async (assetId: string, tag: string) => {
-    const asset = assets.find(a => a.id === assetId);
-    if (!asset) return;
-    await PixelAssetDB.save({ ...asset, tags: asset.tags.filter(t => t !== tag) });
-    onChanged();
-  }, [assets, onChanged]);
-
-  // 批量加标签
-  const batchAddTag = useCallback(async (tag: string) => {
-    if (!tag.trim()) return;
-    const t = tag.trim().toLowerCase();
-    for (const id of selectedIds) {
-      const asset = assets.find(a => a.id === id);
-      if (asset && !asset.tags.includes(t)) {
-        await PixelAssetDB.save({ ...asset, tags: [...asset.tags, t] });
-      }
-    }
-    onChanged();
-  }, [selectedIds, assets, onChanged]);
+  const removeTag = useCallback((id: string, tag: string) => {
+    void updateAssets([id], a => ({ ...a, tags: a.tags.filter(t => t !== tag) }));
+  }, [updateAssets]);
 
   // 删除选中
   const handleDeleteSelected = useCallback(async () => {
@@ -183,7 +163,7 @@ const AssetLibrary: React.FC<Props> = ({ assets, onChanged, onSelectAsset, isSel
     for (const asset of toExport) {
       const resp = await fetch(asset.pixelImage);
       const blob = await resp.blob();
-      zip.file(`${asset.name}_${asset.pixelSize}px.png`, blob);
+      zip.file(`${asset.name}_${asset.pixelSize}px.png`, await stripImageMetadata(blob));
     }
     const content = await zip.generateAsync({ type: 'blob' });
     const result = await shareOrDownloadBlob({
@@ -197,13 +177,13 @@ const AssetLibrary: React.FC<Props> = ({ assets, onChanged, onSelectAsset, isSel
 
   // 顶部大 tab
   const SubTabs = (
-    <div className="shrink-0 flex gap-1 bg-slate-800/80 mx-3 mt-2 p-1 rounded-xl">
+    <div className="shrink-0 flex short-kb:hidden gap-1 bg-slate-800/80 mx-3 mt-2 p-1 rounded-xl">
       <button onClick={() => { setSubView('library'); trackEvent('切换仓库与工坊分区', { subView: 'library' }); }}
-        className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold transition-all ${subView === 'library' ? 'bg-amber-500 text-white' : 'text-slate-400 hover:text-slate-200'}`}>
+        className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all ${subView === 'library' ? 'bg-amber-500 text-white' : 'text-slate-400 hover:text-slate-200'}`}>
         仓库 ({assets.length})
       </button>
       <button onClick={() => { setSubView('workshop'); trackEvent('切换仓库与工坊分区', { subView: 'workshop' }); }}
-        className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold transition-all ${subView === 'workshop' ? 'bg-amber-500 text-white' : 'text-slate-400 hover:text-slate-200'}`}>
+        className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition-all ${subView === 'workshop' ? 'bg-amber-500 text-white' : 'text-slate-400 hover:text-slate-200'}`}>
         像素工坊
       </button>
     </div>
@@ -231,7 +211,7 @@ const AssetLibrary: React.FC<Props> = ({ assets, onChanged, onSelectAsset, isSel
           </div>
           <p className="text-sm text-slate-400 text-center">仓库是空的</p>
           <button onClick={() => setSubView('workshop')}
-            className="text-xs text-amber-400 underline hover:text-amber-300">
+            className="relative before:absolute before:-inset-x-1 before:-inset-y-2.5 before:content-[''] text-xs text-amber-400 underline hover:text-amber-300">
             去像素工坊上传图片生成家具
           </button>
         </div>
@@ -240,23 +220,24 @@ const AssetLibrary: React.FC<Props> = ({ assets, onChanged, onSelectAsset, isSel
   }
 
   return (
-    <div className="h-full flex flex-col overflow-hidden">
+    <div className="h-full flex flex-col overflow-hidden short-kb:block short-kb:overflow-y-auto">
       {SubTabs}
       {/* 选择提示 */}
       {isSelecting && (
         <div className="shrink-0 px-4 py-2 bg-amber-600/20 border-b border-amber-600/30 text-center">
-          <span className="text-xs text-amber-400 font-bold">点击素材来放置或替换</span>
+          <span className="text-xs text-amber-400 font-bold">点击素材以放置或替换</span>
         </div>
       )}
 
       {/* 搜索栏 */}
       <div className="shrink-0 px-3 pt-2 pb-1">
-        <input
-          type="text"
+        <SearchField
           value={search}
-          onChange={e => setSearch(e.target.value)}
-          placeholder="搜索名称或标签..."
-          className="w-full px-3 py-1.5 bg-slate-800 border border-slate-700 rounded-lg text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-amber-500/50"
+          onChange={setSearch}
+          aria-label="搜索素材"
+          placeholder="搜索名称或标签"
+          className="text-slate-400"
+          inputClassName="w-full px-3 py-1.5 bg-slate-800 border border-slate-700 rounded-lg text-xs text-slate-200 placeholder-slate-500 outline-none focus:border-amber-500/50"
         />
       </div>
 
@@ -267,7 +248,7 @@ const AssetLibrary: React.FC<Props> = ({ assets, onChanged, onSelectAsset, isSel
           if (cat.id !== 'all' && count === 0) return null;
           return (
             <button key={cat.id} onClick={() => setCategory(cat.id)}
-              className={`shrink-0 px-2 py-1 rounded-md text-[10px] font-bold transition-all ${
+              className={`shrink-0 px-2 py-1 rounded-md text-xs font-bold transition-all ${
                 category === cat.id ? 'bg-amber-500 text-white' : 'bg-slate-800 text-slate-400'
               }`}>
               {cat.label}{count > 0 ? ` ${count}` : ''}
@@ -278,13 +259,13 @@ const AssetLibrary: React.FC<Props> = ({ assets, onChanged, onSelectAsset, isSel
 
       {/* 房间 Tab（只是筛选，不代表别的房间就看不到） */}
       <OverflowRow wrapperClassName="shrink-0" className="px-3 py-1 flex gap-1 overflow-x-auto no-scrollbar" arrowClassName="text-white/70">
-        <span className="shrink-0 text-[9px] text-slate-500 self-center mr-1">按房间</span>
+        <span className="shrink-0 text-[11px] text-slate-400 self-center mr-1">按房间</span>
         {ROOM_OPTIONS.map(r => {
           const count = r.id === 'all_rooms' ? assets.length : assets.filter(a => a.tags.includes(r.tag)).length;
           if (r.id !== 'all_rooms' && count === 0) return null;
           return (
             <button key={r.id} onClick={() => setRoomFilter(r.id)}
-              className={`shrink-0 px-2 py-1 rounded-md text-[10px] font-bold transition-all ${
+              className={`shrink-0 px-2 py-1 rounded-md text-xs font-bold transition-all ${
                 roomFilter === r.id ? 'bg-emerald-500 text-white' : 'bg-slate-800 text-slate-400'
               }`}>
               {r.label}{count > 0 ? ` ${count}` : ''}
@@ -297,39 +278,46 @@ const AssetLibrary: React.FC<Props> = ({ assets, onChanged, onSelectAsset, isSel
       <div className="shrink-0 flex items-center justify-between px-3 py-1 border-b border-slate-700/50">
         <div className="flex gap-1.5 items-center">
           <button onClick={() => { setSelectMode(!selectMode); setSelectedIds(new Set()); }}
-            className={`px-2 py-1 rounded text-[10px] font-bold ${selectMode ? 'bg-amber-500 text-white' : 'bg-slate-700 text-slate-300'}`}>
+            className={`px-2 py-1 rounded text-xs font-bold ${selectMode ? 'bg-amber-500 text-white' : 'bg-slate-700 text-slate-300'}`}>
             {selectMode ? `已选 ${selectedIds.size}` : '多选'}
           </button>
           <button onClick={() => setSortBy(sortBy === 'newest' ? 'name' : 'newest')}
-            className="px-2 py-1 rounded text-[10px] font-bold bg-slate-700 text-slate-300">
+            className="px-2 py-1 rounded text-xs font-bold bg-slate-700 text-slate-300">
             {sortBy === 'newest' ? '按时间' : '按名称'}
           </button>
         </div>
         <div className="flex gap-1.5">
           {selectMode && selectedIds.size > 0 && (
             <>
-              <BatchTagBtn onAdd={batchAddTag} />
+              <BatchTagBtn onAdd={tag => void addTag(selectedIds, tag)} />
               <button onClick={() => void handleDeleteSelected()}
-                className="px-2 py-1 rounded text-[10px] font-bold bg-red-700 text-white active:scale-95">删除</button>
+                className="relative before:absolute before:-inset-x-[3px] before:-inset-y-2 before:content-[''] px-2 py-1 rounded text-xs font-bold bg-red-700 text-white active:scale-95">删除</button>
             </>
           )}
           <button onClick={handleExportZip}
-            className="px-2 py-1 rounded text-[10px] font-bold bg-indigo-700 text-white active:scale-95">导出</button>
+            className="px-2 py-1 rounded text-xs font-bold bg-indigo-700 text-white active:scale-95">导出</button>
         </div>
       </div>
 
       {/* 计数 */}
       <div className="shrink-0 px-3 py-1">
-        <span className="text-[9px] text-slate-500">{filtered.length} 件素材</span>
+        <span className="text-[11px] text-slate-400">{filtered.length} 件素材</span>
       </div>
 
       {/* 网格 */}
-      <div className="flex-1 overflow-y-auto px-3 no-scrollbar" style={{ paddingBottom: 'calc(0.75rem + var(--safe-bottom, 0px))' }}>
+      <div className="flex-1 overflow-y-auto short-kb:overflow-visible px-3 no-scrollbar" style={{ paddingBottom: 'calc(0.75rem + var(--safe-bottom, 0px))' }}>
+        {!filtered.length && (
+          <p className="py-10 text-center text-xs text-slate-400">
+            {search.trim() ? '未找到匹配的素材' : '此分类暂无素材'}
+            {(category !== 'all' || roomFilter !== 'all_rooms') && (
+              <button onClick={() => { setCategory('all'); setRoomFilter('all_rooms'); }}
+                className="relative before:absolute before:-inset-x-1 before:-inset-y-2.5 before:content-[''] ml-2 text-amber-400 underline hover:text-amber-300">显示全部</button>
+            )}
+          </p>
+        )}
         <div className="grid grid-cols-3 gap-2">
           {filtered.map(asset => {
             const isSelected = selectedIds.has(asset.id);
-            const isEditing = editingId === asset.id;
-            const isTagging = showTagInput === asset.id;
             return (
               <div key={asset.id} className={`relative bg-slate-800 rounded-xl overflow-hidden border-2 transition-all ${
                 isSelected ? 'border-amber-500' : 'border-transparent'
@@ -343,7 +331,7 @@ const AssetLibrary: React.FC<Props> = ({ assets, onChanged, onSelectAsset, isSel
                 </button>
 
                 {/* 尺寸标签 */}
-                <span className="absolute top-1 right-1 text-[8px] bg-black/60 text-slate-300 px-1 rounded">
+                <span className="absolute top-1 right-1 text-[10px] bg-black/60 text-slate-300 px-1 rounded">
                   {asset.pixelSize}px
                 </span>
 
@@ -352,53 +340,22 @@ const AssetLibrary: React.FC<Props> = ({ assets, onChanged, onSelectAsset, isSel
                   <div className={`absolute top-1 left-1 w-4 h-4 rounded-full border-2 flex items-center justify-center ${
                     isSelected ? 'bg-amber-500 border-amber-500' : 'border-slate-500 bg-black/30'
                   }`}>
-                    {isSelected && <span className="text-white text-[8px]">✓</span>}
+                    {isSelected && <span className="text-white text-[10px]">✓</span>}
                   </div>
                 )}
 
                 {/* 底部信息区 */}
                 <div className="px-1.5 pb-1.5 space-y-1">
-                  {/* 名称（可编辑） */}
-                  {isEditing ? (
-                    <input value={editName} onChange={e => setEditName(e.target.value)}
-                      onBlur={saveRename} onKeyDown={e => e.key === 'Enter' && saveRename()}
-                      autoFocus className="w-full bg-slate-700 text-[9px] text-white px-1 py-0.5 rounded outline-none" />
-                  ) : (
-                    <div className="flex items-center gap-1">
-                      <span className="text-[9px] text-slate-300 font-medium truncate flex-1">{asset.name}</span>
-                      {!selectMode && (
-                        <button onClick={() => startRename(asset)}
-                          className="text-[8px] text-slate-500 hover:text-slate-300 shrink-0">改名</button>
-                      )}
-                    </div>
-                  )}
-
-                  {/* 标签 */}
-                  <div className="flex flex-wrap gap-0.5 items-center">
-                    {asset.tags.map(t => (
-                      <span key={t} className="inline-flex items-center gap-px text-[8px] bg-slate-700 text-slate-400 px-1 rounded group">
-                        {t}
-                        {!selectMode && (
-                          <button onClick={() => removeTag(asset.id, t)}
-                            className="text-slate-600 hover:text-red-400 hidden group-hover:inline ml-0.5">x</button>
-                        )}
-                      </span>
-                    ))}
-                    {!selectMode && !isTagging && (
-                      <button onClick={() => { setShowTagInput(asset.id); setTagInput(''); }}
-                        className="text-[8px] text-slate-600 hover:text-slate-300">+标签</button>
-                    )}
-                    {isTagging && (
-                      <input value={tagInput} onChange={e => setTagInput(e.target.value)}
-                        onKeyDown={e => {
-                          if (e.key === 'Enter') { addTag(asset.id, tagInput); setShowTagInput(null); }
-                          if (e.key === 'Escape') setShowTagInput(null);
-                        }}
-                        onBlur={() => { if (tagInput.trim()) addTag(asset.id, tagInput); setShowTagInput(null); }}
-                        autoFocus placeholder="输入标签"
-                        className="w-12 bg-slate-700 text-[8px] text-white px-1 py-0.5 rounded outline-none" />
+                  <div className="flex items-center gap-1">
+                    <span className="text-[11px] text-slate-300 font-medium truncate flex-1">{asset.name}</span>
+                    {!selectMode && (
+                      // 可点范围往下扩到标签行（只读），不往上盖住图片按钮
+                      <button onClick={() => setEditingId(asset.id)} aria-label={`编辑${asset.name}`}
+                        className="relative before:absolute before:-left-2.5 before:-right-1.5 before:top-0 before:-bottom-6 before:content-[''] text-xs text-slate-400 hover:text-slate-300 shrink-0">编辑</button>
                     )}
                   </div>
+
+                  <AssetTagRow tags={asset.tags.filter(tag => tag !== PRESET_ASSET_TAG)} />
 
                   {/* 调色板 */}
                   <div className="flex h-1 rounded-full overflow-hidden">
@@ -412,6 +369,16 @@ const AssetLibrary: React.FC<Props> = ({ assets, onChanged, onSelectAsset, isSel
           })}
         </div>
       </div>
+      {editingAsset && (
+        <AssetEditSheet
+          key={editingAsset.id}
+          asset={editingAsset}
+          onRename={name => renameAsset(editingAsset.id, name)}
+          onAddTag={tag => void addTag([editingAsset.id], tag).then(added => { if (added) trackEvent('给像素素材加标签'); })}
+          onRemoveTag={tag => removeTag(editingAsset.id, tag)}
+          onClose={() => setEditingId(null)}
+        />
+      )}
       {confirmDialog}
     </div>
   );
@@ -425,7 +392,7 @@ const BatchTagBtn: React.FC<{ onAdd: (tag: string) => void }> = ({ onAdd }) => {
   if (!open) {
     return (
       <button onClick={() => setOpen(true)}
-        className="px-2 py-1 rounded text-[10px] font-bold bg-slate-700 text-slate-300 active:scale-95">
+        className="px-2 py-1 rounded text-xs font-bold bg-slate-700 text-slate-300 active:scale-95">
         加标签
       </button>
     );
@@ -436,9 +403,9 @@ const BatchTagBtn: React.FC<{ onAdd: (tag: string) => void }> = ({ onAdd }) => {
       <input value={value} onChange={e => setValue(e.target.value)}
         onKeyDown={e => { if (e.key === 'Enter' && value.trim()) { onAdd(value); setOpen(false); setValue(''); } }}
         autoFocus placeholder="标签名"
-        className="w-14 bg-slate-700 text-[10px] text-white px-1.5 py-1 rounded outline-none" />
+        className="w-14 bg-slate-700 text-xs text-white px-1.5 py-1 rounded outline-none" />
       <button onClick={() => { if (value.trim()) { onAdd(value); setOpen(false); setValue(''); } }}
-        className="px-1.5 py-1 rounded text-[10px] font-bold bg-amber-600 text-white">确定</button>
+        className="px-1.5 py-1 rounded text-xs font-bold bg-amber-600 text-white">确定</button>
     </div>
   );
 };

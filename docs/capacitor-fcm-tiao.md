@@ -51,6 +51,17 @@ Worker。普通生产构建不会包含这个地址。
 - Worker 对普通 `https://...` PushSubscription 完整委托原 Web Push 发送器。
 - 只有 endpoint 以 `fcm:` 开头才读取 FCM Secrets 并请求 Google FCM。
 
+## 键盘（给打包电脑）
+
+网页从 `@capacitor/keyboard` 的弹出、收起事件得知键盘是否弹着和键盘高度，不需要新的 Java 代码，也不改 Manifest 和权限。壳里要有两样东西：
+
+1. 依赖：在壳目录运行 `pnpm list @capacitor/keyboard`，没有就 `pnpm add @capacitor/keyboard@^6`（与壳的 Capacitor 主版本一致）。
+2. 配置：壳的 `capacitor.config.json` 里 `plugins.Keyboard.resizeOnFullScreen` 为 `true`（与源码根目录那份相同），隐藏状态栏的全屏模式下窗口才会随键盘变矮。
+
+有改动时照常 `cap sync android` 再构建 APK；两样都已经有的壳，照常发版即可。没有这个插件的安装包按窗口高度判断键盘，仍可使用。
+
+真机检查：横屏打开私聊点输入框，顶栏收起、输入栏贴着键盘上沿；收起键盘后顶栏回来；开着键盘来回转屏、分屏拖动大小、切到后台再回来，底部都不留空白。
+
 ## 桌面图标
 
 外观里切换安卓桌面图标需要壳里的 LauncherIcon 插件和两个 activity-alias，接入步骤见 [`android-launcher-icon.md`](./android-launcher-icon.md)。

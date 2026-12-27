@@ -2,6 +2,8 @@ import React, { useMemo, useState } from 'react';
 import { CaretLeft, CaretRight, MagnifyingGlass } from '@phosphor-icons/react';
 import type { CharacterGroup, CharacterProfile } from '../../types';
 import TokenImg from '../../components/os/TokenImg';
+import SearchField from '../../components/os/SearchField';
+import { matchesSearch } from '../../utils/textSearch';
 import './sar-pagination.css';
 
 export function SARPageNav({ page, pages, onChange, label = '列表', showSinglePage = false }: {
@@ -24,7 +26,7 @@ export function SARCharacterPicker({ characters, groups = [], selectedId, onSele
     const validGroups = useMemo(() => new Set(groups.map(item => item.id)), [groups]);
     const filtered = useMemo(() => characters.filter(char =>
         (group === 'all' || (group === 'ungrouped' ? !char.groupId || !validGroups.has(char.groupId) : char.groupId === group))
-        && (!query.trim() || char.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))), [characters, group, query, validGroups]);
+        && matchesSearch(char.name, query)), [characters, group, query, validGroups]);
     const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)), shownPage = Math.min(page, pages - 1);
     const shown = filtered.slice(shownPage * PAGE_SIZE, (shownPage + 1) * PAGE_SIZE);
     return <section className="sar-character-picker" aria-label="按角色查看柜子">
@@ -34,7 +36,7 @@ export function SARCharacterPicker({ characters, groups = [], selectedId, onSele
                 {groups.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
                 <option value="ungrouped">未分组</option>
             </select></label>
-            <label><MagnifyingGlass size={15}/><input aria-label="搜索角色" placeholder="找角色" value={query} onChange={event => { setQuery(event.target.value); setPage(0); }}/></label>
+            <label><MagnifyingGlass size={15}/><SearchField icon={false} className="flex-1" inputClassName="" aria-label="搜索角色" placeholder="找角色" value={query} onChange={value => { setQuery(value); setPage(0); }}/></label>
         </div>
         <div className="sar-character-picker-grid">{shown.map(char => <button type="button" key={char.id} aria-pressed={selectedId === char.id}
             aria-label={`选择角色 ${char.name}`} onClick={() => onSelect(char.id)}>
@@ -42,7 +44,7 @@ export function SARCharacterPicker({ characters, groups = [], selectedId, onSele
                 {counts?.has(char.id) && <b>{counts.get(char.id)}</b>}</span>
             <strong>{char.name}</strong>
         </button>)}</div>
-        {!shown.length && <p className="sar-character-picker-empty">没有找到角色</p>}
+        {!shown.length && <p className="sar-character-picker-empty">{query.trim() ? '未找到匹配的角色' : '暂无角色'}</p>}
         <SARPageNav page={shownPage} pages={pages} onChange={setPage} label="角色"/>
     </section>;
 }

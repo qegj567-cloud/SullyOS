@@ -22,6 +22,7 @@ import { FIRE_SKIP_RESULT_KIND } from './amsgFireSkipResult';
 import { INSTANT_API_CALLS_RESULT_KIND } from './amsgApiCallRecords';
 import { AMSG_RESCUE_RESULT_KIND } from './amsgRescueState';
 import { CLOUD_GEN_RESULT_KIND } from './amsgCloudGenJob';
+import { LIFE_REMINDER_RESULT_KIND } from './lifeReminderCore';
 
 const HEADER = '[amsg2:result]';
 
@@ -103,6 +104,8 @@ const guardDispatch = async (payload: unknown, context?: AmsgResultContext): Pro
 };
 
 const dispatchOne = async (payload: unknown, context?: AmsgResultContext): Promise<boolean> => {
+  // 应用自己发的提醒：通知就是全部内容，销账即可。它不属于任何角色，要排在按角色分空间之前。
+  if (readResultKind(payload) === LIFE_REMINDER_RESULT_KIND) return true;
   const charId = (payload as any)?.charId ?? (payload as any)?.metadata?.charId;
   if (typeof charId === 'string' && listUserSpaces().length > 1) {
     const { DB } = await import('./db');
@@ -121,11 +124,12 @@ const dispatchOne = async (payload: unknown, context?: AmsgResultContext): Promi
         return await applyAmsgActionResult(payload);
       }
       case PLATE_CONSOLIDATE_RESULT_KIND: {
+        // 旧格式的门牌整理，什么时候删见 applyPlateConsolidateResult；代跑版走下面的 CLOUD_GEN_RESULT_KIND。
         const { applyPlateConsolidateResult } = await import('./memoryPalace/roomPlateCloud');
         return await applyPlateConsolidateResult(payload, context);
       }
       case CLOUD_GEN_RESULT_KIND: {
-        // 代跑（本机拼、云端代跑）的结果：各功能的落地函数自己锁自己的数据，底账挡重放。
+        // 代跑（本机拼、云端代跑）的结果：各功能的落地函数自己锁自己的数据，登记表挡重放。
         const { applyCloudGenResult } = await import('./cloudGen/results');
         return await applyCloudGenResult(payload, context);
       }

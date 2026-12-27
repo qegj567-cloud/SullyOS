@@ -425,6 +425,7 @@ export const NPCAvatar: React.FC<{
     name: string;
     emoji?: string;
     size?: number;
+    /** 圆角由调用方按尺寸给 */
     className?: string;
     style?: React.CSSProperties;
 }> = ({ name, size = 24, className = '', style }) => {
@@ -439,7 +440,7 @@ export const NPCAvatar: React.FC<{
 
     return (
         <div
-            className={`inline-flex items-center justify-center rounded-lg font-bold select-none ${className}`}
+            className={`inline-flex items-center justify-center font-bold select-none ${className}`}
             style={{
                 width: size,
                 height: size,

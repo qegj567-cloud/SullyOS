@@ -199,10 +199,10 @@ export async function runOpfsProbe(uploader?: OpfsProbeUploader): Promise<OpfsPr
             };
         });
     } else {
-        result.readBack = skipped('写入没成功');
+        result.readBack = skipped('写入失败');
     }
 
-    result.appendWrites = !result.write.ok ? skipped('写入没成功') : await attempt(async () => {
+    result.appendWrites = !result.write.ok ? skipped('写入失败') : await attempt(async () => {
         const usage = async () => (typeof storage.estimate === 'function' ? (await storage.estimate()).usage ?? null : null);
         const run = async (chunk: Uint8Array<ArrayBuffer>) => {
             const usageBefore = await usage();

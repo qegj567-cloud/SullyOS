@@ -46,35 +46,35 @@ export default function EmojiHealthDialog({ emojis, onClose, onRemove, onRefresh
     };
     const close = () => { if (!removing) onClose(); };
     const footer = confirming || problemCount > 0 ? <>
-        {confirming && <button className={`${MODAL_SECONDARY_BUTTON_CLASS} flex-1`} disabled={removing} onClick={() => setConfirming(false)}>返回</button>}
-        {problemCount > 0 && <button className={`${MODAL_DANGER_BUTTON_CLASS} flex-1`} disabled={removing}
+        {confirming && <button className={`${MODAL_SECONDARY_BUTTON_CLASS} flex-1 sully-chat-dialog-secondary`} disabled={removing} onClick={() => setConfirming(false)}>返回</button>}
+        {problemCount > 0 && <button className={`${MODAL_DANGER_BUTTON_CLASS} flex-1 sully-chat-dialog-danger`} disabled={removing}
             onClick={confirming ? remove : () => setConfirming(true)}>{removing ? '正在复查并清除…' : confirming ? `确认清除 ${problemCount} 张` : `一键清理（${problemCount} 张）`}</button>}
     </> : undefined;
-    return createPortal(<Modal isOpen title="刷新与排查表情包" onClose={close} footer={footer}>
+    return createPortal(<Modal chatDialog="emoji-health" isOpen title="刷新与排查表情包" onClose={close} footer={footer}>
         <div className="space-y-3 text-sm leading-relaxed text-slate-600">
-            <p>检查当前用户的全部分类，含其他角色的专属分类。</p>
-            {!report ? <div role="status">正在检查 {progress} / {emojis.length} 张…</div> : <>
-                <p role="status">{message || `可用 ${report.usable.length} 张 · 可清理 ${problemCount} 张 · 待重试 ${report.unknown.length} 张`}</p>
-                {!!report.missing.length && <details open>
-                    <summary className="font-medium text-slate-800">确认失效（{report.missing.length}）</summary>
-                    <p className="mt-1 break-words">{report.missing.map(e => e.name).join('、')}</p>
+            <p className="sully-chat-dialog-desc">检查当前用户的全部分类，含其他角色的专属分类。</p>
+            {!report ? <div role="status" className="sully-chat-dialog-note">正在检查 {progress} / {emojis.length} 张…</div> : <>
+                <p role="status" className="sully-chat-dialog-note">{message || `可用 ${report.usable.length} 张 · 可清理 ${problemCount} 张 · 待重试 ${report.unknown.length} 张`}</p>
+                {!!report.missing.length && <details open className="sully-chat-dialog-section">
+                    <summary className="font-medium text-slate-800 sully-chat-dialog-section-title">确认失效（{report.missing.length}）</summary>
+                    <p className="mt-1 break-words sully-chat-dialog-desc">{report.missing.map(e => e.name).join('、')}</p>
                 </details>}
-                {!!report.unavailable.length && <details open>
-                    <summary className="font-medium text-slate-800">当前无法显示（{report.unavailable.length}）</summary>
-                    <p className="mt-1 break-words">{report.unavailable.map(e => e.name).join('、')}</p>
-                    <p className="mt-1 text-xs">这些图片打开失败。图床恢复后可能重新可用。</p>
+                {!!report.unavailable.length && <details open className="sully-chat-dialog-section">
+                    <summary className="font-medium text-slate-800 sully-chat-dialog-section-title">当前无法显示（{report.unavailable.length}）</summary>
+                    <p className="mt-1 break-words sully-chat-dialog-desc">{report.unavailable.map(e => e.name).join('、')}</p>
+                    <p className="mt-1 text-xs sully-chat-dialog-note">这些图片打开失败。图床恢复后可能重新可用。</p>
                 </details>}
-                {!!report.unknown.length && <details>
-                    <summary className="font-medium text-slate-800">待重试（{report.unknown.length}）</summary>
-                    <p className="mt-1 break-words">{report.unknown.map(e => e.name).join('、')}</p>
-                    <p className="mt-1 text-xs">网络、权限或图床响应暂时无法确认，稍后可以再排查。</p>
+                {!!report.unknown.length && <details className="sully-chat-dialog-section">
+                    <summary className="font-medium text-slate-800 sully-chat-dialog-section-title">待重试（{report.unknown.length}）</summary>
+                    <p className="mt-1 break-words sully-chat-dialog-desc">{report.unknown.map(e => e.name).join('、')}</p>
+                    <p className="mt-1 text-xs sully-chat-dialog-note">网络、权限或图床响应暂时无法确认，可稍后重新排查。</p>
                 </details>}
-                {!!report.usable.length && <details>
-                    <summary className="font-medium text-slate-800">可用（{report.usable.length}）</summary>
-                    <p className="mt-1 break-words">{report.usable.map(e => e.name).join('、')}</p>
+                {!!report.usable.length && <details className="sully-chat-dialog-section">
+                    <summary className="font-medium text-slate-800 sully-chat-dialog-section-title">可用（{report.usable.length}）</summary>
+                    <p className="mt-1 break-words sully-chat-dialog-desc">{report.usable.map(e => e.name).join('、')}</p>
                 </details>}
-                {confirming && <p className="text-red-600">将复查这 {problemCount} 张表情，从当前用户的表情库移除仍然打不开的条目。</p>}
-                {error && <p role="alert" className="text-red-600">{error}</p>}
+                {confirming && <p className="text-red-600 sully-chat-dialog-note">将复查这 {problemCount} 张表情，并从当前用户的表情库中移除仍无法打开的条目。</p>}
+                {error && <p role="alert" className="text-red-600 sully-chat-dialog-note">{error}</p>}
             </>}
         </div>
     </Modal>, document.body);

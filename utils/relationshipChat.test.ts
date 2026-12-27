@@ -183,6 +183,6 @@ it('真实互聊按机主提供当前称呼，双方的改名指令只更新自�
         expect(context.mock.calls[0][1][0].content).toContain('「新同学」');
         expect(context.mock.calls[1][1][0].content).toContain('「同桌」');
         expect(result).toMatchObject({ aNewIdentity: '搭档', bNewIdentity: undefined,
-            aDetail: '我: 早点到。\n对方: 好。', bDetail: '对方: 早点到。\n我: 好。' });
+            newDetail: '我: 早点到。\n对方: 好。' });
     } finally { context.mockRestore(); api.mockRestore(); }
 });

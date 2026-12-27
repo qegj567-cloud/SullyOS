@@ -33,7 +33,7 @@ it('archives original formats with safe unique names, supporting remote and loca
 it('rejects missing assets instead of silently delivering a partial archive', async () => {
     vi.mocked(getBlobForRef).mockResolvedValue(null);
     await expect(prepareEmojiExport([{ name: '丢失', url: 'blobref:missing' }])).rejects.toThrow('已丢失');
-    await expect(prepareEmojiExport([])).rejects.toThrow('没有');
+    await expect(prepareEmojiExport([])).rejects.toThrow('暂无可下载的表情');
 });
 it('exports the link alone even when an old backup materialized its cached original', async () => {
     const url = 'https://example.test/wave.gif';

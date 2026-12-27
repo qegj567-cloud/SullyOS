@@ -43,7 +43,7 @@ const flush = async () => { await vi.runOnlyPendingTimersAsync(); await Promise.
 
 it('等待时长限定在 1 到 60 分钟，缺省 5 分钟', () => {
   expect(resolveDateLeaveDelayMinutes({})).toBe(5);
-  expect(resolveDateLeaveDelayMinutes({ dateLeaveReminder: { enabled: true, delayMinutes: 0 } })).toBe(1);
+  expect(resolveDateLeaveDelayMinutes({ dateLeaveReminder: { enabled: true, delayMinutes: 0 } })).toBe(3);
   expect(resolveDateLeaveDelayMinutes({ dateLeaveReminder: { enabled: true, delayMinutes: 999 } })).toBe(60);
 });
 

@@ -10,7 +10,7 @@ import { SARNpcChibi, SARPortrait } from './SARNpcArt';
 import { SARArtifactSeal, SARMemoryObject } from './SARArtifactArt';
 import { FishArt } from './FishArt';
 import { DinoIcon } from './dinosaur/DinoIcon';
-import { useSARPhotoDrag } from './useSARPhotoDrag';
+import { useFrameGesture } from '../../hooks/useFrameGesture';
 import './SARFamiliarityEffects.css';
 import './sar-artifacts.css';
 
@@ -82,7 +82,7 @@ function PhotoStudio(props: SARFamiliarityEffectsProps) {
         currentProps.onDraftChange(next);
     };
     const moveActor = (id: string, patch: Partial<PhotoActor>) => update(value => ({ ...value, actors: value.actors.map(actor => actor.id === id ? { ...actor, ...patch } : actor) }));
-    const drag = useSARPhotoDrag(stage, (id, x, y) => {
+    const drag = useFrameGesture(stage, (id, x, y) => {
         if (id === 'background') update(value => ({ ...value, panX: clamp(x, -24, 24), panY: clamp(y, -24, 24) }));
         else moveActor(id, { x: clamp(x, 6, 94), y: clamp(y, 25, 98) });
     });
@@ -121,7 +121,7 @@ function PhotoStudio(props: SARFamiliarityEffectsProps) {
             <div className="srf-fx-photo-adjust"><label><span>调整</span><select aria-label="选择要调整的人物或背景" value={selected} onChange={event => setSelected(event.target.value)}><option value="background">背景</option>{photo.actors.map(actor => <option key={actor.id} value={actor.id}>{actor.name}</option>)}</select></label><label><span>大小</span><input type="range" aria-label={selected === 'background' ? '背景大小' : '人物大小'} min={selected === 'background' ? 1 : .55} max={selected === 'background' ? 1.8 : 1.7} step=".05" value={selected === 'background' ? photo.zoom : current?.scale || 1} onChange={event => selected === 'background' ? update(value => ({ ...value, zoom: Number(event.target.value) })) : moveActor(selected, { scale: Number(event.target.value) })} /></label>
                 {selected.startsWith('char:') && <button type="button" aria-label="移出合照" onClick={() => { update(value => ({ ...value, actors: value.actors.filter(actor => actor.id !== selected) })); setSelected('user'); }}><Trash size={17} /></button>}
             </div>
-            <p className="srf-fx-hint">拖动人物或背景调整位置，选中人物后也可以用方向键微调。</p>
+            <p className="srf-fx-hint">拖动人物或背景调整位置，选中人物后也可使用方向键微调。</p>
             </details><div className="srf-fx-photo-actions"><button type="button" disabled={!available.length || photo.actors.length >= 10} aria-expanded={adding} onClick={() => setAdding(value => !value)}><Plus size={15} />朋友入镜</button>{onEditUserChibi && !replay && <button type="button" onClick={onEditUserChibi}><User size={15} />我的形象</button>}<button type="button" className="srf-fx-primary" onClick={confirm}><Camera size={17} />拍好了</button></div>
             {adding && <div className="srf-fx-photo-friends" aria-label="选择入镜的朋友">{available.map(actor => <button type="button" key={actor.id} onClick={() => { const id = `char:${actor.id}`; update(value => ({ ...value, actors: [...value.actors, { id, name: actor.name, chibi: actor.chibi, x: 20 + (value.actors.length % 5) * 14, y: 64, scale: .85 }] })); setSelected(id); setAdding(false); }}><TokenImg value={actor.chibi} alt="" /><span>{actor.name}</span></button>)}</div>}
         </div>}

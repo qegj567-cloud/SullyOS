@@ -1,7 +1,7 @@
 /**
  * 继续见面：和这个角色的见面正挂着（中途走开了）时，显示那一刻的立绘，点一下回到那场见面；
  * 没挂着就显示上次见面是哪天（最后一条见面消息），一次都没见过给一句占位。
- * 挂起只在内存里（OSContext 的 suspendedDate，见 docs/date-leave-reminder.md），刷新后就没了；
+ * 挂起的场次在内存里（OSContext 的 suspendedDate，见 docs/date-leave-reminder.md），刷新后只有还在等云端回复、或回复到了还没看的那场会还原；
  * 角色上的 savedDateState 是旧版快照，见面已经不从它恢复，这里不看它。
  * 2×2 立绘在上、状态在下；4×2 立绘在左。点击切到这个角色再打开见面（有挂起的见面时总是回到那一场）。
  */
@@ -29,10 +29,10 @@ const DateResumeWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing
 
     if (!char) {
         return (
-            <WidgetCard kind={KIND} size={size} label="还没有角色，去创建" editing={editing} onClick={() => openApp(AppID.Character)}
+            <WidgetCard kind={KIND} size={size} label="暂无角色，点击创建" editing={editing} onClick={() => openApp(AppID.Character)}
                 className="flex flex-col items-center justify-center gap-2 p-4 text-center">
                 <WidgetAvatar char={null} className="w-10 h-10 text-base" />
-                <WidgetPlaceholder>还没有角色</WidgetPlaceholder>
+                <WidgetPlaceholder>暂无角色</WidgetPlaceholder>
             </WidgetCard>
         );
     }
@@ -41,17 +41,17 @@ const DateResumeWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing
     const open = () => { setActiveCharacterId(char.id); openApp(AppID.Date); };
     const status = suspended ? (
         <>
-            <span className="sully-widget-value block text-[18px] font-bold leading-tight" style={{ color: accent }}>见面还没结束</span>
-            <span className="sully-widget-meta block text-[11px] opacity-65">点一下回到 TA 身边</span>
+            <span className="sully-widget-value block text-[18px] font-bold leading-tight" style={{ color: accent }}>见面尚未结束</span>
+            <span className="sully-widget-meta block text-[11px] opacity-65">点击继续见面</span>
         </>
     ) : lastAt ? (
         <>
             <span className="sully-widget-label block text-[11px] font-semibold opacity-65">上次见面</span>
             <span className="sully-widget-value block text-[22px] font-bold leading-tight tabular-nums" style={{ color: accent }}>{relativeDaysText(lastAt, todayKey)}</span>
         </>
-    ) : lastAt === null ? <WidgetPlaceholder>还没见过面，点一下去见 TA</WidgetPlaceholder> : null;
+    ) : lastAt === null ? <WidgetPlaceholder>尚未见过面，点击开始见面</WidgetPlaceholder> : null;
     const portrait = sprite
-        ? <TokenImg value={sprite} alt="" className="w-full h-full object-contain object-bottom" loading="lazy" draggable={false} />
+        ? <TokenImg value={sprite} hideOnError alt="" className="w-full h-full object-contain object-bottom" loading="lazy" draggable={false} />
         : <WidgetAvatar char={char} className="w-12 h-12 text-lg" />;
 
     if (size.w >= 4) {

@@ -1,7 +1,12 @@
-import { describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { assembleImagePdf, extractSourceFile } from '../features/collaboration/files';
+import { readHelpFile } from './sullyHelpAttachments';
 import {
     extractPdfDocumentText,
+    extractPdfText,
     isPdfFile,
+    PDF_UNREADABLE_MESSAGE,
     pdfItemsToText,
     type PdfDocumentLike,
 } from './pdfText';
@@ -74,7 +79,7 @@ describe('PDF 文本提取', () => {
 
         const result = await extractPdfDocumentText(pdf, { onProgress: progress });
 
-        expect(result).toEqual({ text: '第 1 页\n\n第 2 页', pageCount: 2, extractedPages: 2 });
+        expect(result).toEqual({ text: '第 1 页\n\n第 2 页', pageCount: 2, extractedPages: 2, unreadable: false });
         expect(progress).toHaveBeenNthCalledWith(1, { page: 1, totalPages: 2 });
         expect(progress).toHaveBeenNthCalledWith(2, { page: 2, totalPages: 2 });
         expect(cleanup).toHaveBeenCalledTimes(2);
@@ -90,5 +95,79 @@ describe('PDF 文本提取', () => {
         expect(result.pageCount).toBe(80);
         expect(getPage).toHaveBeenCalledTimes(50);
         expect(getPage).toHaveBeenLastCalledWith(50);
+    });
+});
+
+const repoFile = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url));
+
+/** pdf.js 在 Node 里用同线程的 worker；映射表的 ?url 指向仓库里的文件。 */
+const useRealPdfJs = () => {
+    beforeAll(async () => {
+        vi.stubGlobal('pdfjsWorker', await import('pdfjs-dist/build/pdf.worker.js' as string));
+    });
+    afterEach(() => vi.restoreAllMocks());
+};
+const serveCMaps = () => vi.spyOn(globalThis, 'fetch').mockImplementation(async url => new Response(repoFile(`node_modules/pdfjs-dist/cmaps/${String(url).split('/').pop()}`)));
+
+describe('只写字形编号、不带文字对照的中文 PDF', () => {
+    useRealPdfJs();
+    // 第 1 页按 macOS 系统导出的写法（Identity-H + Adobe-GB1），第 2 页用预定义的 UniGB-UCS2-H。
+    const sample = () => new Uint8Array(repoFile('test/fixtures/pdf-cjk-predefined-cmap.pdf')).buffer;
+
+    it('用随包的字符映射表读出中文，不请求外部地址', async () => {
+        const fetchSpy = serveCMaps();
+        const result = await extractPdfText(sample());
+
+        expect(result.text).toBe('春天的湖面很平静，风吹过柳树。\n\n小船慢慢靠岸，远处有人唱歌。\n\n她把书放回架子，窗外下起了小雨。');
+        expect(result.unreadable).toBe(false);
+        const urls = fetchSpy.mock.calls.map(([url]) => String(url));
+        expect(urls.some(url => url.endsWith('/Adobe-GB1-UCS2.bcmap'))).toBe(true);
+        expect(urls.every(url => /^\/(?!\/)/.test(url))).toBe(true);
+    }, 30_000); // 首次要转换全部映射表模块
+
+    it('映射表加载失败时报错并带上原因，不返回残缺的正文', async () => {
+        const cause = new TypeError('Failed to fetch');
+        vi.spyOn(globalThis, 'fetch').mockRejectedValue(cause);
+        await expect(extractPdfText(sample())).rejects.toMatchObject({ message: 'PDF 字体数据加载失败，请检查网络后重试', cause });
+    });
+});
+
+describe('读不出文字的 PDF', () => {
+    useRealPdfJs();
+    const pages = (texts: string[]): PdfDocumentLike => ({
+        numPages: texts.length,
+        getPage: async pageNumber => ({ getTextContent: async () => ({ items: [{ str: texts[pageNumber - 1] }] }) }),
+    });
+    const unreadable = async (texts: string[]) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        return (await extractPdfDocumentText(pages(texts))).unreadable;
+    };
+    const paragraph = '这一页有完整的一段正文，字数和普通的书页差不多。'.repeat(5);
+
+    it('没有文字、只剩页码、大多数页面空白、只有无法显示的字符时标记为读不出', async () => {
+        expect(await unreadable([''])).toBe(true);
+        expect(await unreadable(['1', '2', '3', '4'])).toBe(true);
+        expect(await unreadable([paragraph, '', '', '', ''])).toBe(true);
+        expect(await unreadable(['\uE001\uE002\u0003'.repeat(40)])).toBe(true);
+    });
+
+    it('短文档、简短的幻灯片和带插图页的书照常读取', async () => {
+        expect(await unreadable(['请假条'])).toBe(false);
+        expect(await unreadable(['产品介绍', paragraph, '谢谢'])).toBe(false);
+        expect(await unreadable([paragraph, '', ''])).toBe(false);
+        expect(await unreadable([paragraph, '', '', paragraph, '', ''])).toBe(false);
+    });
+
+    it('协同上传和使用帮助遇到只有图片的 PDF 时给出提示，不往下传', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const scan = new File([assembleImagePdf([{ bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), width: 1, height: 1 }])], '扫描件.pdf', { type: 'application/pdf' });
+
+        await expect(extractSourceFile(scan)).rejects.toThrow(PDF_UNREADABLE_MESSAGE);
+        await expect(readHelpFile(scan)).rejects.toThrow('无法读取此 PDF 前 8 页的文字');
+    });
+
+    it('自习室提示后停下，不打开课程设置', () => {
+        const study = repoFile('apps/StudyApp.tsx').toString('utf8');
+        expect(study).toMatch(/if \(unreadable\) \{\s*addToast\(PDF_UNREADABLE_MESSAGE, 'error'\);\s*setIsProcessing\(false\);\s*return;/);
     });
 });

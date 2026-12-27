@@ -259,3 +259,6 @@
   .live2d-settings-draft > :last-child { padding-top: .25rem; padding-bottom: .25rem !important; }
   .live2d-settings-draft > :last-child button { padding: .35rem .75rem; }
 }
+/* 手机横屏编辑单个动作时，整页的保存栏先收起，参数列表才有可用高度；保存此动作后恢复。 */
+html[data-sully-short] .live2d-action-settings:has(.live2d-settings-draft) .live2d-settings-footer,
+html[data-sully-short] .live2d-settings-draft > :first-child > :last-child { display: none; }

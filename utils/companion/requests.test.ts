@@ -9,6 +9,7 @@ import { ContextBuilder } from '../context';
 import { CompanionSession, type CompanionLine } from './session';
 import { loadCharacterContextMessages, loadCharacterContextRange } from '../chatContextRange';
 import { CompanionDebugStore } from './debug';
+import { readLegacyFullData } from '../../test/fixtures/legacyBackupWriter';
 
 vi.mock('../activeMsgRuntime', () => ({ prepareInboxBeforeChat: vi.fn(async () => {}) }));
 afterEach(() => { vi.restoreAllMocks(); localStorage.clear(); });
@@ -35,6 +36,22 @@ it('uses the optional preset only for quick replies and follows the full route a
     ['https://character.example/v1/chat/completions', 'same-model', 'Bearer character-key'],
     ['https://character.example/v1/chat/completions', 'same-model', 'Bearer character-key'],
   ]);
+});
+
+it('推理强度只认同行自己的配置：对话槽位的强度不带给没单独配模型的接话', async () => {
+  const call = vi.spyOn(api, 'safeFetchJson').mockResolvedValue({ choices: [{ message: { content: '接住了' } }] });
+  const slot = (model: string, reasoningEffort: string) => ({ baseUrl: 'https://own.example/v1', apiKey: 'k', model, reasoningEffort });
+  const base = context({ ...char('effort'), dialogueApi: slot('role', 'high') });
+  const efforts = async (own: object) => {
+    call.mockClear();
+    const requests = createCompanionRequests({ ...base, api: { ...base.api, ...own } }), signal = new AbortController().signal;
+    await requests.quick([line('好看')], signal);
+    await requests.full({ fullMessages: [] } as any, signal);
+    return call.mock.calls.map(([, init]) => JSON.parse(String(init.body)).reasoning_effort);
+  };
+  expect(await efforts({})).toEqual([undefined, undefined]);
+  expect(await efforts({ companionDialogueApi: slot('talk', 'high') })).toEqual([undefined, 'high']);
+  expect(await efforts({ companionDialogueApi: slot('talk', 'high'), companionQuickApi: slot('quick', 'low') })).toEqual(['low', 'high']);
 });
 
 it('passes confirmed speech tones to both requests for the queued turn only, keeping chat history verbatim', async () => {
@@ -249,7 +266,7 @@ it('round-trips walking turns through chat, date and backup using the same real 
   expect(messages.map(row => row.content)).toEqual(['见面时约了来逛花市', '你看这盆花。', '我看见了。', '那盆白花要带回去吗？']);
   expect(await loadCharacterContextMessages(character)).toEqual(messages);
   expect(new Set(messages.map(row => row.id)).size).toBe(4);
-  const backup = await DB.exportFullData();
+  const backup = await readLegacyFullData();
   const exported = backup.messages!.filter(row => row.charId === character.id);
   expect(exported.map(row => row.id)).toEqual(messages.map(row => row.id));
   for (const row of exported) await DB.deleteMessage(row.id);

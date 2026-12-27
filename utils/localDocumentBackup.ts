@@ -1,12 +1,13 @@
-import { isDisposableLocalKey, parseLegacyCreatorDraftKey } from './localDocumentKeys';
+import { isChatDraft, isDisposableLocalKey, parseLegacyCreatorDraftKey } from './localDocumentKeys';
+export { isChatDraft } from './localDocumentKeys';
 import { hasLocalDocument } from './localDocuments';
+import { DISABLED_APPS_KEY } from './disabledApps';
 import { LS_LOCAL_ALBUM_KEY as ALBUM, LS_STATE_KEY as QUEUE } from './musicStorage';
 
 export const PENDING_DIARIES = 'os_pending_diary_writes';
 export const MUSIC_DOCUMENT_KEYS = [ALBUM, QUEUE];
 const SAR = ['vr_sar_club_state_v1', 'vr_sar_simulations_v1', 'vr_sar_module_shop_v1', 'vr_sar_gacha_state_v1'];
-export const isChatDraft = (key: string) => /^(?:group)?chat_draft_.+/.test(key);
-export const isPortableDocument = (key: string) => MUSIC_DOCUMENT_KEYS.includes(key) || isChatDraft(key) || key === PENDING_DIARIES
+export const isPortableDocument = (key: string) => MUSIC_DOCUMENT_KEYS.includes(key) || isChatDraft(key) || key === PENDING_DIARIES || key === DISABLED_APPS_KEY
     || key.startsWith('like520_cc_draft_') && !parseLegacyCreatorDraftKey(key);
 type Local = Record<string, string>;
 type Mode = 'text_only' | 'media_only' | 'full';
@@ -46,16 +47,6 @@ export function partitionCreatorDrafts(spaces: { id: string; local: Local }[]) {
     }
 }
 
-export function collectSingleDocuments(mode: Mode, keys: string[]) {
-    const local: Local = Object.create(null);
-    for (const key of keys) {
-        if (!isPortableDocument(key)) continue;
-        const value = localStorage.getItem(key);
-        if (value !== null) local[key] = value;
-    }
-    return collectLocalDocuments(mode, local);
-}
-
 const parse = (raw: string) => {
     try { return JSON.parse(raw); } catch { return raw; } // 受损原串仍可随整合包导出
 };
@@ -66,7 +57,7 @@ const songs = (key: string, value: any): any[] => {
 const matchable = (song: any) => song?.local === true && Number.isSafeInteger(song.id)
     && typeof song.localAssetKey === 'string' && song.localAssetKey.length > 0;
 
-// 单用户沿用显式白名单，歌曲先解开 JSON，交给原来的抽图、去图、blobref 归档路径。
+// 媒体包只带歌曲封面；歌曲先解开 JSON，旧的单用户备份恢复时也用这个形状。
 export function collectLocalDocuments(mode: Mode, local: Local): Record<string, unknown> | undefined {
     const result: Record<string, unknown> = Object.create(null);
     for (const [key, raw] of Object.entries(local)) {
@@ -120,6 +111,12 @@ export function musicCoverPatches(incoming: Local, storage: Pick<Storage, 'getIt
     return result;
 }
 
+/** 恢复文字包时，本机同一首本地作品的封面留着。 */
+export function withLocalCovers(incoming: Local, storage: Pick<Storage, 'getItem'>): Local {
+    const current = Object.fromEntries(MUSIC_DOCUMENT_KEYS.map(key => [key, storage.getItem(key) ?? '']));
+    return { ...incoming, ...musicCoverPatches(current, { getItem: key => incoming[key] ?? null }) };
+}
+
 // 备份证明不了远端有没有收到这篇日记。保留正文，但不能让导入本身触发对外发送。
 // 设备上已有的任务按原状态保留，同一 id 不重复入队。
 export function mergeDiaryDrafts(incoming: string, current: string | null): string {
@@ -138,9 +135,9 @@ export function mergeDiaryDrafts(incoming: string, current: string | null): stri
     return JSON.stringify(previous);
 }
 
-export function restoreLocalDocuments(data: unknown, mirror: Local, mediaOnly: boolean) {
+export function restoreLocalDocuments(data: unknown, mirror: Local, mediaOnly: boolean, textOnly = false) {
     const entries = { ...mirror, ...documentEntries(data) };
-    const local = mediaOnly ? musicCoverPatches(entries, localStorage) : entries;
+    const local = mediaOnly ? musicCoverPatches(entries, localStorage) : textOnly ? withLocalCovers(entries, localStorage) : entries;
     for (const [key, value] of Object.entries(local)) {
         localStorage.setItem(key, key === PENDING_DIARIES ? mergeDiaryDrafts(value, localStorage.getItem(key)) : value);
     }

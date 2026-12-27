@@ -3,17 +3,16 @@ import { appShortcutLaunch, useAppShortcut } from '../utils/appShortcutLaunch';
 import UserSpacePanel from '../components/user/UserSpacePanel';
 import BackButton from '../components/os/BackButton';
 
-import React, { useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { useOS } from '../context/OSContext';
-import { processImage } from '../utils/file';
-import { migrateDataUrlToRef } from '../utils/blobRef';
+import { putImageBlobDeduped } from '../utils/blobRef';
+import { useCropPicker } from '../components/os/ImageCropDialog';
 import PerCharAvatarPicker from '../components/user/PerCharAvatarPicker';
 import TokenImg from '../components/os/TokenImg';
 import HomeFigureStudio from '../components/character/HomeFigureStudio';
 
 const UserApp: React.FC = () => {
     const { closeApp, openApp, userProfile, updateUserProfile, addToast } = useOS();
-    const fileInputRef = useRef<HTMLInputElement>(null);
     const [showFigures, setShowFigures] = useState(false);
 
     // 兼容旧快捷入口：跳往已独立的「生活记录」App
@@ -24,25 +23,17 @@ const UserApp: React.FC = () => {
         openApp(AppID.LifeRecord);
     });
 
-    const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (file) {
-            try {
-                const base64 = await processImage(file);
-                const avatar = await migrateDataUrlToRef(base64);
-                // 写库失败的提示由 updateUserProfile 自己给，这里只在真存上了才报成功
-                updateUserProfile({ avatar }).then(() => addToast('头像已更新', 'success')); // 失败由全局提示「用户资料保存失败」
-            } catch (err: any) {
-                addToast(err.message, 'error');
-            }
-        }
-    };
+    const avatarPicker = useCropPicker('我的头像', async blob => {
+        const { token: avatar } = await putImageBlobDeduped(blob);
+        await updateUserProfile({ avatar });
+        addToast('头像已更新', 'success');
+    }, { round: true });
 
     if (showFigures) return <HomeFigureStudio onClose={() => setShowFigures(false)} />;
     return (
         <div className="h-full w-full bg-slate-50 flex flex-col animate-fade-in">
             {/* Header */}
-            <div className="bg-white/70 backdrop-blur-md border-b border-slate-100 shrink-0 sticky top-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
+            <div className="sully-side-bleed short-kb:hidden bg-white/70 backdrop-blur-md border-b border-slate-100 shrink-0 sticky top-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
                 <div className="flex items-center px-4 py-3 gap-2">
                     <BackButton onClick={closeApp} className="text-slate-600" />
                     <h1 className="text-lg font-bold text-slate-700 tracking-wide">个人档案</h1>
@@ -61,7 +52,7 @@ const UserApp: React.FC = () => {
                     {/* Avatar overlapping the banner */}
                     <div className="px-6 pb-6 -mt-12">
                         <div
-                            onClick={() => fileInputRef.current?.click()}
+                            onClick={avatarPicker.open}
                             className="relative w-24 h-24 rounded-full cursor-pointer group mx-auto"
                         >
                             <div className="w-full h-full rounded-full ring-4 ring-white bg-slate-100 overflow-hidden shadow-md">
@@ -74,12 +65,12 @@ const UserApp: React.FC = () => {
                                 </svg>
                             </div>
                         </div>
-                        <input type="file" ref={fileInputRef} className="hidden" accept="image/*" onChange={handleAvatarChange} />
-                        <p className="mt-2 text-center text-[10px] text-slate-400">整体头像：所有聊天的默认。专属头像与额外信息可在下面「在 TA 面前的我」中设置。</p>
+                        {avatarPicker.element}
+                        <p className="mt-2 text-center text-xs text-slate-500">整体头像：所有聊天的默认头像。专属头像与额外信息可在下方「在 TA 面前的我」中设置。</p>
 
                         {/* Name field */}
                         <div className="mt-4">
-                            <label className="text-[11px] font-bold text-slate-400 tracking-widest block text-center mb-1">你的名字</label>
+                            <label className="text-[11px] font-bold text-slate-500 tracking-widest block text-center mb-1">你的名字</label>
                             <div className="relative">
                                 <input
                                     value={userProfile.name}
@@ -100,15 +91,15 @@ const UserApp: React.FC = () => {
                 >
                     <div>
                         <strong className="text-sm text-slate-700">生活记录已独立为桌面 App</strong>
-                        <span className="block text-xs text-slate-400 mt-0.5">全景生活日历、饮食、跟练动作单、饮水、睡眠、待办与周期记录</span>
+                        <span className="block text-xs text-slate-500 mt-0.5">全景生活日历、饮食、跟练动作单、饮水、睡眠、待办与周期记录</span>
                     </div>
-                    <span className="text-sm font-bold text-primary shrink-0">前往 ›</span>
+                    <span className="text-sm font-bold text-primary-text shrink-0">前往 ›</span>
                 </button>
 
                 {/* 在 TA 面前的我：按角色设置用户头像与资料补充。 */}
                 <UserSpacePanel />
                 <PerCharAvatarPicker />
-                <button onClick={() => setShowFigures(true)} className="w-full text-left bg-white rounded-2xl p-5 border border-slate-100"><strong className="text-slate-700">我的手办柜</strong><span className="block text-sm text-slate-400 mt-1">Chibi 与 3D 家园形象</span></button>
+                <button onClick={() => setShowFigures(true)} className="w-full text-left bg-white rounded-2xl p-5 border border-slate-100"><strong className="text-slate-700">我的手办柜</strong><span className="block text-sm text-slate-500 mt-1">Chibi 与 3D 家园形象</span></button>
 
                 {/* About / setting card */}
                 <div className="bg-white rounded-[1.75rem] shadow-[0_10px_30px_-12px_rgba(80,70,120,0.18)] border border-slate-100 p-5">
@@ -120,7 +111,7 @@ const UserApp: React.FC = () => {
                         </span>
                         <h2 className="text-sm font-bold text-slate-700">关于我 / 设定</h2>
                     </div>
-                    <p className="text-[11px] text-slate-400 mb-3 leading-relaxed">这些信息会发送给 AI，以便它更好地了解你（例如：大学生、喜欢吃辣、性格内向）。</p>
+                    <p className="text-xs text-slate-500 mb-3 leading-relaxed">这些信息会发送给 AI，以便它更好地了解你（例如：大学生、喜欢吃辣、性格内向）。</p>
                     <textarea
                         value={userProfile.bio}
                         onChange={(e) => updateUserProfile({ bio: e.target.value })}

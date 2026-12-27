@@ -12,6 +12,10 @@
   inset: 35% 0 auto; translate: 0 -35%;
   height: min(125cqw, 55cqh);
 }
+/* 横屏时舞台铺满整块，角色按整个舞台取高度。 */
+html[data-sully-short] .sully-video-stage-shell :is(.call-model-plane, .call-role-only > .call-placement-host, [data-avatar-format] > .call-placement-host) {
+  inset: 0; translate: none; height: auto;
+}
 .call-placement-settings { min-width: 0; font-size: 14px; }
 .call-placement-settings summary { display: list-item; padding: 12px 0; min-height: 44px; cursor: pointer; font-weight: 600; }
 .call-placement-settings p { margin: 0 0 8px; font-size: 12px; }

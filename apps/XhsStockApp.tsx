@@ -6,6 +6,7 @@ import { XhsStockImage } from '../types';
 import ConfirmDialog from '../components/os/ConfirmDialog';
 import BackButton from '../components/os/BackButton';
 import OverflowRow from '../components/os/OverflowRow';
+import { useImageViewer } from '../components/os/ImageViewer';
 import { trackEvent } from '../utils/analytics';
 
 const XhsStockApp: React.FC = () => {
@@ -20,6 +21,7 @@ const XhsStockApp: React.FC = () => {
         variant: 'danger' | 'warning' | 'info'; onConfirm: () => void;
     } | null>(null);
     const [filterTag, setFilterTag] = useState<string | null>(null);
+    const { show, viewer } = useImageViewer();
 
     const loadImages = useCallback(async () => {
         const imgs = await DB.getXhsStockImages();
@@ -41,7 +43,7 @@ const XhsStockApp: React.FC = () => {
         if (!/^https?:\/\//i.test(url)) { addToast('URL必须以 http(s):// 开头', 'error'); return; }
 
         const tags = newTags.split(/[,，\s#]+/).map(t => t.trim()).filter(Boolean);
-        if (tags.length === 0) { addToast('至少填一个标签', 'error'); return; }
+        if (tags.length === 0) { addToast('请至少填写一个标签', 'error'); return; }
 
         const img: XhsStockImage = {
             id: `xhs_stock_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -64,7 +66,7 @@ const XhsStockApp: React.FC = () => {
         setConfirmDialog({
             isOpen: true,
             title: '删除图片',
-            message: `确定删除这张图片吗？\n标签: ${img.tags.join(', ')}`,
+            message: `确定删除此图片吗？\n标签: ${img.tags.join(', ')}`,
             variant: 'danger',
             onConfirm: async () => {
                 await DB.deleteXhsStockImage(img.id);
@@ -174,34 +176,41 @@ const XhsStockApp: React.FC = () => {
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1} stroke="currentColor" className="w-14 h-14 opacity-40">
                         <path strokeLinecap="round" strokeLinejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" />
                     </svg>
-                    <span className="text-sm">还没有囤图</span>
-                    <span className="text-xs text-slate-300">点右上角 + 添加图片</span>
+                    <span className="text-sm text-slate-500">暂无图片</span>
+                    <span className="text-xs text-slate-500">点击右上角 + 添加图片</span>
                 </div>
             ) : (
                 <div className="grid grid-cols-3 gap-1 p-1">
-                    {filteredImages.map(img => (
+                    {filteredImages.map((img, index) => (
                         <div key={img.id} className="aspect-square bg-slate-100 relative overflow-hidden rounded-sm group">
-                            <img src={img.url} className="w-full h-full object-cover" loading="lazy" alt="" />
+                            <button
+                                type="button"
+                                aria-label="查看大图"
+                                onClick={() => show(filteredImages.map(item => ({ sources: [item.url], name: '小红书图库' })), index)}
+                                className="block w-full h-full cursor-zoom-in"
+                            >
+                                <img src={img.url} className="w-full h-full object-cover" loading="lazy" alt="" />
+                            </button>
                             {/* Used count badge */}
                             {img.usedCount > 0 && (
-                                <div className="absolute top-1 left-1 bg-red-500/80 text-white text-[8px] px-1.5 py-0.5 rounded-full font-bold">
+                                <div className="pointer-events-none absolute top-1 left-1 bg-red-600 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold">
                                     x{img.usedCount}
                                 </div>
                             )}
                             {/* 标签只用这一条常驻的底栏，不再叠一层悬停标签 */}
-                            <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/60 to-transparent px-1.5 pb-1 pt-3">
+                            <div className="pointer-events-none absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/60 to-transparent px-1.5 pb-1 pt-3">
                                 <div className="flex flex-wrap gap-0.5">
                                     {img.tags.slice(0, 2).map((tag, i) => (
-                                        <span key={i} className="text-[8px] text-white/80">#{tag}</span>
+                                        <span key={i} className="text-[10px] text-white">#{tag}</span>
                                     ))}
-                                    {img.tags.length > 2 && <span className="text-[8px] text-white/50">+{img.tags.length - 2}</span>}
+                                    {img.tags.length > 2 && <span className="text-[10px] text-white/90">+{img.tags.length - 2}</span>}
                                 </div>
                             </div>
                             {/* 删除键常驻：手机上没有悬停 */}
                             <button
                                 onClick={(e) => { e.stopPropagation(); handleDelete(img); }}
                                 aria-label="删除图片"
-                                className="absolute top-1 right-1 w-6 h-6 bg-black/40 backdrop-blur-sm rounded-full flex items-center justify-center"
+                                className="before:absolute before:content-[''] before:-top-1 before:-right-1 before:-bottom-3 before:-left-3 absolute top-1 right-1 w-6 h-6 bg-black/40 backdrop-blur-sm rounded-full flex items-center justify-center"
                             >
                                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="white" className="w-3.5 h-3.5">
                                     <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
@@ -227,7 +236,7 @@ const XhsStockApp: React.FC = () => {
             />
 
             {/* Header */}
-            <div className="bg-white/80 backdrop-blur-xl border-b border-slate-100/60 shrink-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
+            <div className="sully-side-bleed short-kb:hidden bg-white/80 backdrop-blur-xl border-b border-slate-100/60 shrink-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
                 <div className="h-14 flex items-center px-4">
                     <BackButton onClick={view === 'add' ? () => setView('list') : closeApp} className="text-slate-600" />
                     <h1 className="text-lg font-semibold text-slate-800 ml-2 tracking-tight">
@@ -249,6 +258,7 @@ const XhsStockApp: React.FC = () => {
             </div>
 
             {view === 'add' ? renderAddForm() : renderList()}
+            {viewer}
         </div>
     );
 };

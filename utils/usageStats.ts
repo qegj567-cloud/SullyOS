@@ -11,9 +11,9 @@ import { DB } from './db';
 import { addLocalDays, getLocalDateKey } from './localDate';
 import { FRIEND_FEED_KEY, parseFriendFeed } from './friendFeed';
 
-// ─── 规模计数（年度报告排名与细档埋点共用的数法） ───
+// ─── 规模计数（年度报告排名用的数法） ───
 
-/** 年终报告排名要的几个行数。全部是 count() 数出来的，数不出来记 null，上报时那一项缺席。 */
+/** 年度报告排名要的几个行数。全部是 count() 数出来的，数不出来记 null，那一项不出排名。 */
 export interface YearReviewCounts {
     totalMessages: number | null;
     groupMessages: number | null;
@@ -28,8 +28,8 @@ export interface YearReviewCounts {
 }
 
 /**
- * 整表或索引各数一次 count()，不读任何一行。全体分布按这种数法攒出来，
- * 报告对照名次时必须用同一个函数，细档埋点删掉后它也留下。
+ * 整表或索引各数一次 count()，不读任何一行。全体分位点表（yearReview/percentilesData.ts）
+ * 就是按这种数法攒出来的，换一种数法，对照出来的名次就不准。
  */
 export async function countYearReviewRows(characters: Pick<CharacterProfile, 'id'>[]): Promise<YearReviewCounts> {
     const orNull = (counting: Promise<number>) => counting.catch(() => null);
@@ -84,9 +84,12 @@ export interface UsageStats {
 
 const SEGMENT_SIZE = 5000;
 const PAGE_SIZE = 2000;
-const CACHE_KEY = 'usage_stats_v1';
+export const USAGE_STATS_KEY = 'usage_stats_v1';
+/** 每条消息的数法变了就加一：指纹只看行数和编号，不换版本旧段会一直沿用旧数法的结果。 */
+const CACHE_VERSION = 2;
 
 interface UsageCache {
+    version?: number;
     timeZone: string;
     segments: Record<string, { count: number; maxId: number; stats: UsageStats }>;
 }
@@ -97,7 +100,7 @@ const add = (cell: UsageCell, field: CellField, n = 1) => {
     if (n) cell[field] = (cell[field] ?? 0) + n;
 };
 
-function categoryOf(m: Message): UsageCategory {
+export function categoryOf(m: Message): UsageCategory {
     if (m.groupId) return 'group';
     const source = m.metadata?.source;
     if (source === 'date') return 'date';
@@ -108,20 +111,23 @@ function categoryOf(m: Message): UsageCategory {
     return 'private';
 }
 
-/** 只数文字消息；图片正文不算，双语消息只数分隔标记前的原文。 */
-function textLength(m: Message): number {
-    if (m.type !== 'text' || typeof m.content !== 'string') return 0;
-    if (/^(blobref:|data:|blob:)/i.test(m.content)) return 0;
+/** 文字消息的原文；图片正文不算，双语消息只取分隔标记前的那半。不是文字消息返回空串。 */
+export function originalText(m: Message): string {
+    if (m.type !== 'text' || typeof m.content !== 'string') return '';
+    if (/^(blobref:|data:|blob:)/i.test(m.content)) return '';
     const marker = m.content.toLowerCase().indexOf('%%bilingual%%');
-    const original = marker === -1 ? m.content : m.content.slice(0, marker);
-    return Array.from(original.trim()).length;
+    return (marker === -1 ? m.content : m.content.slice(0, marker)).trim();
 }
+
+const textLength = (m: Message) => Array.from(originalText(m)).length;
 
 const msOfDay = (timestamp: number) => timestamp - new Date(timestamp).setHours(0, 0, 0, 0);
 
 function addMessage(stats: UsageStats, m: Message) {
     // 没有合法时间的记录落不到任何一天，跳过
     if (!Number.isFinite(m.timestamp)) return;
+    // 1.0 主动消息发出前写给模型的隐藏提示，记在用户名下但没人说过这句话；算进去会多出聊天天数和假的「最晚一次」
+    if (m.metadata?.proactiveHint) return;
     const date = new Date(m.timestamp);
     const dateKey = getLocalDateKey(date);
     const year = String(date.getFullYear());
@@ -192,7 +198,7 @@ const currentTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone |
 
 async function readCache(): Promise<UsageCache | null> {
     try {
-        const raw = await DB.getAsset(CACHE_KEY);
+        const raw = await DB.getAsset(USAGE_STATS_KEY);
         const cache = raw ? JSON.parse(raw) as UsageCache : null;
         return cache && typeof cache.segments === 'object' ? cache : null;
     } catch {
@@ -214,7 +220,7 @@ export async function readCachedUsageStats(): Promise<UsageStats | null> {
 
 /**
  * 核对各段指纹，只重读变了的段，存回缓存并返回整份结果。
- * force 或时区变了就丢掉缓存整表重扫。rowsRead 是这次实际读出来的消息行数。
+ * force、时区变了或数法换了版本就丢掉缓存整表重扫。rowsRead 是这次实际读出来的消息行数。
  * 原地修改的旧消息不改变指纹，发现不了，要靠 force 重算。
  */
 export async function refreshUsageStats(options: {
@@ -223,9 +229,9 @@ export async function refreshUsageStats(options: {
 } = {}): Promise<{ stats: UsageStats; rowsRead: number }> {
     const timeZone = currentTimeZone();
     const cached = options.force ? null : await readCache();
-    const reusable = cached && cached.timeZone === timeZone ? cached.segments : {};
+    const reusable = cached && cached.version === CACHE_VERSION && cached.timeZone === timeZone ? cached.segments : {};
     const fingerprints = await DB.getMessageSegmentFingerprints(SEGMENT_SIZE);
-    const next: UsageCache = { timeZone, segments: {} };
+    const next: UsageCache = { version: CACHE_VERSION, timeZone, segments: {} };
     const stale = fingerprints.filter(f => {
         const old = reusable[f.segment];
         if (old && old.count === f.count && old.maxId === f.maxId) {
@@ -255,7 +261,7 @@ export async function refreshUsageStats(options: {
         // 指纹取自实际读到的行：核对之后又有新消息写进来，下次会再对不上、再读一遍
         if (count) next.segments[segment] = { count, maxId: after, stats };
     }
-    await DB.saveAsset(CACHE_KEY, JSON.stringify(next));
+    await DB.saveAsset(USAGE_STATS_KEY, JSON.stringify(next));
     return { stats: mergeSegments(next), rowsRead: read };
 }
 
@@ -388,6 +394,52 @@ export function summarizeUsage(stats: UsageStats, range: 'all' | number): UsageS
         .map(({ encounterIds, openings, ...object }) => ({ ...object, encounters: encounterIds.size + openings }))
         .sort((a, b) => b.messages - a.messages);
     return summary;
+}
+
+export interface CharacterYearSummary {
+    messages: number;
+    userChars: number;
+    assistantChars: number;
+    /** 用户对 TA 发过言的日期数 */
+    chatDays: number;
+    /** 12 个月各月条数 */
+    months: number[];
+    /** 用户连着发言最长的一段，日期是「YYYY-MM-DD」；一样长取较早的 */
+    streak: { days: number; from: string; to: string } | null;
+    /** 第一条私聊的时间，不受年份影响 */
+    firstPrivateAt: number | null;
+}
+
+/** 某一年里只算和一个角色的部分，口径与 summarizeUsage 的 objects 相同，不含群聊。 */
+export function summarizeCharacterYear(stats: UsageStats, charId: string, year: number): CharacterYearSummary {
+    const summary: CharacterYearSummary = {
+        messages: 0, userChars: 0, assistantChars: 0, chatDays: 0, months: new Array(12).fill(0), streak: null,
+        firstPrivateAt: stats.firstPrivateAt[charId] ?? null,
+    };
+    let run: NonNullable<CharacterYearSummary['streak']> | null = null;
+    for (const dateKey of Object.keys(stats.cells).filter(key => Number(key.slice(0, 4)) === year).sort()) {
+        const cell = stats.cells[dateKey][`c:${charId}`];
+        if (!cell) continue;
+        summary.messages += cell.total ?? 0;
+        summary.userChars += cell.userChars ?? 0;
+        summary.assistantChars += cell.assistantChars ?? 0;
+        summary.months[Number(dateKey.slice(5, 7)) - 1] += cell.total ?? 0;
+        if (!cell.user) continue;
+        summary.chatDays++;
+        run = run && addLocalDays(run.to, 1) === dateKey ? { days: run.days + 1, from: run.from, to: dateKey } : { days: 1, from: dateKey, to: dateKey };
+        if (!summary.streak || run.days > summary.streak.days) summary.streak = run;
+    }
+    return summary;
+}
+
+/** 某一年每天的总条数，从 1 月 1 日排到最后一天；用户没说过话的日子记 0，和聊天天数同口径。 */
+export function summarizeDays(stats: UsageStats, year: number): number[] {
+    const days: number[] = [];
+    for (let key = `${year}-01-01`; key.startsWith(`${year}-`); key = addLocalDays(key, 1)) {
+        const cells = Object.values(stats.cells[key] ?? {});
+        days.push(cells.some(cell => cell.user) ? cells.reduce((sum, cell) => sum + (cell.total ?? 0), 0) : 0);
+    }
+    return days;
 }
 
 // ─── 其余几张表 ───

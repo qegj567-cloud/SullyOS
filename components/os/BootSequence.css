@@ -38,7 +38,7 @@
 .sully-boot-wordmark small { display:block; margin-top:8px; text-align:right; font:italic 600 17px/1.3 system-ui,sans-serif; letter-spacing:.22em; color:#c1a7ef; }
 .sully-boot-greeting { margin:16px 0 0; font:400 11px/1.8 system-ui,sans-serif; letter-spacing:.4em; color:#b6a8cc; }
 .sully-boot-rule { width:48px; height:1px; margin-top:28px; background:linear-gradient(90deg,transparent,#c5a9ff80,transparent); }
-.sully-boot-hint { position:absolute; bottom:max(28px,env(safe-area-inset-bottom)); left:0; right:0; text-align:center; font:10px/1.8 system-ui,sans-serif; letter-spacing:.28em; color:#a69bbb; }
+.sully-boot-hint { position:absolute; bottom:max(28px,env(safe-area-inset-bottom)); left:0; right:0; text-align:center; font:12px/1.8 system-ui,sans-serif; letter-spacing:.28em; color:#a69bbb; }
 .sully-boot-star { position:absolute; border-radius:50%; background:#ddd0ff; opacity:.3; }
 .sully-boot[data-cinematic="true"] .sully-boot-art { animation:sullyArtIn 1000ms ease-out both; }
 .sully-boot[data-cinematic="true"] .sully-boot-jelly { animation:sullyFloat 4s ease-in-out infinite; }

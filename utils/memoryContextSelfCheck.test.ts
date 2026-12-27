@@ -34,7 +34,7 @@ describe('memory context self check', () => {
         render({ id: 'a' }); expect(host.textContent).toBe('');
     });
     it('unclear preserves memories and shows community guidance', () => {
-        render(); click('我看不懂'); expect(disable).not.toHaveBeenCalled();
+        render(); click('不确定'); expect(disable).not.toHaveBeenCalled();
         expect(host.textContent).toContain('暂时无需处理，有疑问时欢迎在 DC 社区反馈。');
         click('关闭'); expect(host.textContent).toBe('');
     });

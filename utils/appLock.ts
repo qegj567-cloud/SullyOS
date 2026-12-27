@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { AppID } from '../types';
 import type { AppLockDirective, AppLockKind } from './appLockParse';
+import { isAppDisabled } from './disabledApps';
 
 export interface AppLock {
     kind: AppLockKind;
@@ -213,7 +214,7 @@ export const executeAppLockDirective = (input: ExecuteAppLockInput): { locks: Ap
 
     // 调用方传进来的 App 列表没滤干净、或名单里混进了设置这类 id 时，也不能把它锁上。
     const listed = resolved.kind === 'app'
-        ? settings.apps.includes(resolved.targetId) && !ALWAYS_OPEN_APP_IDS.has(resolved.targetId)
+        ? settings.apps.includes(resolved.targetId) && !ALWAYS_OPEN_APP_IDS.has(resolved.targetId) && !isAppDisabled(resolved.targetId)
         : settings.chat;
     if (!listed) return skip('not-lockable');
 

@@ -1,7 +1,7 @@
-import React from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import CustomAppCatalogView from '../../components/customApps/CustomAppCatalog';
+const iosPackage = vi.hoisted(() => ({ on: false }));
+vi.mock('../iosPackage', () => ({ get IS_IOS_PACKAGE() { return iosPackage.on; }, get IS_PACKAGED_APP() { return iosPackage.on; }, packageHas: (feature: string) => !iosPackage.on || feature === 'customApps' }));
+
 import { canMigrateLocalKey } from '../independentUserRemap';
 import { privateLocalExcluded } from '../userSpaceBackup';
 import { isSharedSpaceKey } from '../userSpaces';
@@ -10,6 +10,7 @@ import {
   CATALOG_MAX_SCREENSHOTS,
   CUSTOM_APP_CATALOG_KEY,
   customAppCatalogInstallState,
+  customAppsBySameAuthor,
   fetchCustomAppCatalog,
   parseCustomAppCatalog,
   readStoredCustomAppCatalog,
@@ -115,38 +116,44 @@ describe('带敏感标签的条目', () => {
   });
 });
 
-describe('浏览页：带标的默认折叠', () => {
-  const flagged = (over: Record<string, unknown> = {}) => entry({ fingerprint: fp('b'), appId: 'com.example.night', name: '夜话', contentFlags: ['adult'], ...over });
-  // 服务端渲染不跑 effect，页面只显示本机存的那份
-  const render = (catalog: unknown) => {
-    localStorage.setItem(CUSTOM_APP_CATALOG_KEY, JSON.stringify(catalog));
-    return renderToStaticMarkup(React.createElement(CustomAppCatalogView, { installed: [], onSelect: () => {}, onPackage: () => {} }));
-  };
+describe('更新内容、权限、作者编号都是可选的', () => {
+  const read = (over: Record<string, unknown>) => parseCustomAppCatalog({ v: 1, apps: [entry(over)] })!.apps[0];
+  const key = '0a'.repeat(16);
 
-  it('只列无标的，下方给展开行和个数', () => {
-    const html = render({ v: 1, apps: [entry()], restrictedApps: [flagged()] });
-    expect(html).toContain('日记');
-    expect(html).not.toContain('夜话');
-    expect(html).toContain('显示敏感内容（1 个）');
+  it('旧目录没有这些键、新目录给 null、类型不对，条目都照常保留，值当没有', () => {
+    for (const value of [undefined, null, 3, {}]) {
+      const app = read({ updateNotes: value, permissions: value, requiredPermissions: value, authorKey: value });
+      expect(app).toMatchObject({ appId: 'com.example.diary', updateNotes: undefined, permissions: undefined, requiredPermissions: undefined, authorKey: undefined });
+    }
   });
 
-  it('全是带标的：不显示「还没有 App」，给展开按钮', () => {
-    const html = render({ v: 1, apps: [], restrictedApps: [flagged(), flagged({ fingerprint: fp('c'), appId: 'com.example.night2' })] });
-    expect(html).not.toContain('夜话');
-    expect(html).not.toContain('还没有 App');
-    expect(html).toContain('显示敏感内容（2 个）');
+  it('更新内容截到 500 字；作者编号格式不对就不要', () => {
+    expect(Array.from(read({ updateNotes: '😀'.repeat(600) }).updateNotes!)).toHaveLength(500);
+    expect(read({ updateNotes: '  \n' }).updateNotes).toBeUndefined();
+    expect(read({ authorKey: key }).authorKey).toBe(key);
+    expect(read({ authorKey: '小明' }).authorKey).toBeUndefined();
   });
 
-  it('没有带标的就没有展开行', () => {
-    expect(render({ v: 1, apps: [entry()] })).not.toContain('敏感内容');
+  it('权限：空数组是没有申请；不认识的代号忽略，全都不认识时是不知道，不能显示成没有申请', () => {
+    expect(read({ permissions: [] }).permissions).toEqual([]);
+    expect(read({ permissions: ['model', '<script>'] }).permissions).toEqual(['model']);
+    expect(read({ permissions: ['brand.new'] }).permissions).toBeUndefined();
   });
 
-  it('详情页标出标签', () => {
-    const html = renderToStaticMarkup(React.createElement(CustomAppCatalogView, {
-      installed: [], selected: parseCustomAppCatalog({ v: 1, apps: [], restrictedApps: [flagged({ contentFlags: ['gore', 'adult'] })] })!.apps[0], onSelect: () => {}, onPackage: () => {},
-    }));
-    expect(html).toContain('成人 / 暴露');
-    expect(html).toContain('血腥 / 猎奇');
+  it('存进本机再读回来不丢', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ v: 1, apps: [entry({ updateNotes: '修复', permissions: ['model'], requiredPermissions: ['model'], authorKey: key })] }))));
+    await fetchCustomAppCatalog();
+    expect(readStoredCustomAppCatalog()!.apps[0]).toMatchObject({ updateNotes: '修复', permissions: ['model'], requiredPermissions: ['model'], authorKey: key });
+  });
+
+  it('同一作者按编号找，不按署名：署名相同的不算，没有编号时一个都不给', () => {
+    const [self, mine, impostor, unknown] = parseCustomAppCatalog({ v: 1, apps: [
+      entry({ authorKey: key, approvedAt: 4 }), entry({ fingerprint: fp('b'), appId: 'com.example.two', author: '换了署名', authorKey: key, approvedAt: 3 }),
+      entry({ fingerprint: fp('c'), appId: 'com.example.three', authorKey: '1b'.repeat(16), approvedAt: 2 }), entry({ fingerprint: fp('d'), appId: 'com.example.four', approvedAt: 1 }),
+    ] })!.apps;
+    const all = [self, mine, impostor, unknown];
+    expect(customAppsBySameAuthor(all, self)).toEqual([mine]);
+    expect(customAppsBySameAuthor(all, unknown)).toEqual([]);
   });
 });
 
@@ -203,6 +210,19 @@ describe('安装状态', () => {
     expect(customAppCatalogInstallState(item, [{ id: item.appId, fingerprint: fp('a'), version: '0.9' }])).toBe('installed');
     expect(customAppCatalogInstallState(item, [{ id: item.appId, fingerprint: fp('b'), version: '1.0.0' }])).toBe('update');
     expect(customAppCatalogInstallState(item, [{ id: item.appId, fingerprint: fp('b'), version: '0.9' }])).toBe('update');
+  });
+
+  it('本机的版本号更新时不算有更新，免得装回旧版', () => {
+    const state = (version: string) => customAppCatalogInstallState(entry({ version: '1.9.0' }) as CustomAppCatalogEntry, [{ id: item.appId, fingerprint: fp('b'), version }]);
+    expect(state('1.10.0')).toBe('installed');
+    expect(state('1.9.0.1')).toBe('installed');
+    expect(state('1.8.12')).toBe('update');
+    expect(state('beta')).toBe('update');
+    // iOS 包不能运行未审的：照样给更新，能换成过审的
+    iosPackage.on = true;
+    expect(customAppCatalogInstallState(entry({ version: '1.9.0' }) as CustomAppCatalogEntry, [{ id: item.appId, fingerprint: fp('b'), version: '2.0', source: 'file' }])).toBe('update');
+    expect(customAppCatalogInstallState(entry({ version: '1.9.0' }) as CustomAppCatalogEntry, [{ id: item.appId, fingerprint: fp('b'), version: '2.0', source: 'reviewed' }])).toBe('installed');
+    iosPackage.on = false;
   });
 
   it('还没算过指纹的按版本号比', () => {

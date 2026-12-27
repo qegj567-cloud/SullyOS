@@ -81,7 +81,7 @@ export function PetTripNotice({traveler,primary,voyage,letter,closeDeparture,rea
         if(letter)void changePets(state=>{
             const card=state.cards?.find(c=>cardKey(c)===cardKey(letter));
             if(card)delete card.pendingNote;
-        }).catch(()=>os.addToast('未能保存跳过操作，请再试一次','error'));
+        }).catch(()=>os.addToast('未能保存跳过操作，请重试','error'));
         setNotice('可在旅行册补写寄语和见闻。');
         setWriting(false);
     }
@@ -92,7 +92,7 @@ export function PetTripNotice({traveler,primary,voyage,letter,closeDeparture,rea
         closing.current=true;
         void changePets(s=>dismissArrival(s,cardKey(letter))).then(()=>{
             if(view&&owner)read(letter,owner.id);
-        }).catch(()=>{closing.current=false;setWriting(false);os.addToast('暂时无法保存，请再试一次','error');});
+        }).catch(()=>{closing.current=false;setWriting(false);os.addToast('暂时无法保存，请重试','error');});
     }
     useLocalBackHandler(()=>{close();return true;},95,open);
     if(!open)return null;

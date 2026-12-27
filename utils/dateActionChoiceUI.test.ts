@@ -29,6 +29,8 @@ it.each(['', '  \n  '])('空白草稿 %j 使用合并按钮续写；失败可重
         await act(async () => button.click());
         expect(send).toHaveBeenNthCalledWith(1, MEETING_CONTINUE_DISPLAY_TEXT, 'continue');
         expect(host.querySelector('.date-composer__send')!.textContent).toBe('重试');
+        expect(host.querySelector('[role=alert]')!.textContent).toContain('测试失败'); // 阅读模式也看得到原因
+        expect([...host.querySelectorAll('button')].filter(item => item.textContent === '重试')).toHaveLength(1);
         await act(async () => host.querySelector<HTMLButtonElement>('.date-composer__send')!.click());
         expect(send).toHaveBeenNthCalledWith(2, MEETING_CONTINUE_DISPLAY_TEXT, undefined);
         expect(host.querySelector('[aria-label="见面输入"]')).toBeNull();
@@ -45,7 +47,7 @@ it.each(['direct', 'opening', 'resume'] as const)('%s 进入时输入框折叠�
     try {
         await act(async () => root.render(React.createElement(DateSession, props)));
         expect(host.querySelector('[aria-label="见面输入"]')).toBeNull();
-        expect(host.querySelector('.date-input-hint')?.textContent).toBe('点这里展开输入框');
+        expect(host.querySelector('.date-input-hint')?.textContent).toBe('点击此处展开输入框');
         await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="展示输入框"]')!.click());
         expect(host.querySelector('.date-input-hint')).toBeNull();
         expect(host.querySelector<HTMLTextAreaElement>('[aria-label="见面输入"]')!.value).toBe(mode === 'resume' ? '保留草稿。' : '');

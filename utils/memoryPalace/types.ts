@@ -48,6 +48,28 @@ export const ROOM_LABELS: Record<MemoryRoom, string> = {
     windowsill:  '窗台',
 };
 
+/** 房间颜色：图标、边框、标签底色 */
+export const ROOM_COLORS: Record<MemoryRoom, string> = {
+    living_room: '#22c55e',
+    bedroom:     '#ec4899',
+    study:       '#3b82f6',
+    user_room:   '#f59e0b',
+    self_room:   '#8b5cf6',
+    attic:       '#6b7280',
+    windowsill:  '#f97316',
+};
+
+/** 标签里的小字：各房间颜色的同色系深色，压在以房间颜色淡染的标签底上不低于 4.5:1 */
+export const ROOM_TEXT_COLORS: Record<MemoryRoom, string> = {
+    living_room: '#166534',
+    bedroom:     '#b3175a',
+    study:       '#1d4ed8',
+    user_room:   '#92400e',
+    self_room:   '#6d28d9',
+    attic:       '#4b5563',
+    windowsill:  '#9a3412',
+};
+
 /**
  * 获取房间的动态显示标签。
  * user_room 在有用户名时显示为"【用户名】的房间"，其余房间返回静态标签。
@@ -94,6 +116,12 @@ export interface MemoryNode {
     arousal?: number;
     embedded: boolean;          // 是否已向量化
     createdAt: number;          // timestamp ms
+    /**
+     * 写进库的时刻，由写库的公共入口记（db.ts 的 putMemoryNode），各处不用自己给。createdAt 是事情发生的日期，常常早于
+     * 上一次消化；「上次消化以来新增的」要按这个算（memoryDate.ts 的 isMemoryAddedAfter）。早先的记忆和成批导入的旧记忆
+     * 没有它，按 createdAt。
+     */
+    addedAt?: number;
     lastAccessedAt: number;     // timestamp ms
     accessCount: number;
     pinnedUntil?: number | null; // 便利贴置顶截止时间（timestamp ms），null/undefined = 不置顶
@@ -397,6 +425,8 @@ export const PERSONALITY_WEIGHTS: Record<PersonalityStyle, Record<LinkType, numb
 // ─── Embedding 配置（独立于聊天 API） ─────────────────
 
 export interface EmbeddingConfig {
+    /** 本次运行的停止信号，不随配置保存 */
+    signal?: AbortSignal;
     baseUrl: string;            // OpenAI 兼容端点，如 https://api.siliconflow.cn/v1
     apiKey: string;
     model: string;              // 默认 text-embedding-3-small
@@ -410,6 +440,14 @@ export interface RemoteVectorConfig {
     supabaseUrl: string;        // e.g. https://xxxxx.supabase.co
     supabaseAnonKey: string;    // anon / public key
     initialized: boolean;       // 是否已建表
+}
+
+// ─── 模型请求 ─────────────────────────────────────────
+
+/** 一次后台整理要发的模型请求（除模型名和 stream 外的全部内容）。本机直接发，交给云端代跑时原样交出去。 */
+export interface MemoryLlmRequest {
+    messages: { role: 'system' | 'user'; content: string }[];
+    params: { temperature: number; max_tokens: number };
 }
 
 // ─── 检索结果 ─────────────────────────────────────────

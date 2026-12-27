@@ -25,7 +25,7 @@ export async function getNativeAppIcon(): Promise<NativeAppIconStatus> {
     return checkedStatus(await launcherIcon.getIcon());
 }
 export async function setNativeAppIcon(icon: NativeAppIcon): Promise<NativeAppIconStatus> {
-    if (icon !== 'jellyfish' && icon !== 'classic') throw new Error('只支持水母或经典图标。');
+    if (icon !== 'jellyfish' && icon !== 'classic') throw new Error('仅支持水母或经典图标。');
     requirePlugin();
     const status = checkedStatus(await launcherIcon.setIcon({ icon }));
     if (status.icon !== icon) throw new Error('图标切换未完成，请重试。');

@@ -13,7 +13,7 @@ const IMPORT_RESULT = {
     failed: '安装失败',
 } as const;
 
-/** 包是从哪来的：选的文件、协同工作里让模型做的、用安装链接下载的过审包，还是在「浏览 App」里点的安装。 */
+/** 包是从哪来的：选的文件、协同工作里让模型做的、用安装链接下载的过审包，还是在应用市场点的获取、更新。 */
 const IMPORT_ORIGIN = {
     file: '文件',
     maker: '协同',
@@ -39,6 +39,23 @@ export function trackCustomAppImport(result: keyof typeof IMPORT_RESULT, origin:
     const has = (table: object, key: string) => Object.prototype.hasOwnProperty.call(table, key);
     if (!has(IMPORT_RESULT, result) || !has(IMPORT_ORIGIN, origin)) return;
     trackEvent('应用管理导入 App', { 结果: IMPORT_RESULT[result], 来源: IMPORT_ORIGIN[origin] });
+}
+
+// 只有旧版给过授权的更新才报，键和 grantCarry.ts 的 CustomAppGrantsOutcome 同名（none 不报）。
+const UPDATE_GRANTS: Record<string, string> = { kept: '全部沿用', partial: '部分沿用', held: '留待确认', reset: '重新授权' };
+
+/** 更新一个给过授权的 App，旧版的授权怎么了；写库成功后报。 */
+export function trackCustomAppUpdateGrants(outcome: unknown, origin: CustomAppImportOrigin): void {
+    if (typeof outcome !== 'string' || !Object.prototype.hasOwnProperty.call(UPDATE_GRANTS, outcome) || !Object.prototype.hasOwnProperty.call(IMPORT_ORIGIN, origin)) return;
+    trackEvent('更新自定义 App 的授权', { 结果: UPDATE_GRANTS[outcome], 来源: IMPORT_ORIGIN[origin] });
+}
+
+const HELD_GRANTS_ANSWER = { restored: '沿用', discarded: '不沿用' } as const;
+const HELD_GRANTS_PLACE = { manager: '应用管理', launch: '启动前' } as const;
+
+/** 用户决定要不要沿用上次的授权；写库成功后报。 */
+export function trackCustomAppHeldGrants(answer: keyof typeof HELD_GRANTS_ANSWER, place: keyof typeof HELD_GRANTS_PLACE): void {
+    trackEvent('自定义 App 上次的授权', { 答复: HELD_GRANTS_ANSWER[answer], 位置: HELD_GRANTS_PLACE[place] });
 }
 
 /** 卸载在确认之后、真删掉之后才报（docs/destructive-confirmations.md）。 */
@@ -153,7 +170,24 @@ const WRITE_STORED: Record<string, string> = { ok: '成功', failed: '失败', l
 
 const JUDGE_RESULT: Record<string, string> = { done: '完成', failed: '失败', answered: '答复时中止', closed: '关闭时中止' };
 
-/** 一次运行里调了几次模型。自动触发默认每天 25 次，所以 25 单独切一档。 */
+// ---- 联网（docs/custom-apps.md「联网」）----
+
+const NETWORK_HOST_ANSWER: Record<string, string> = { allow: '允许', deny: '拒绝', dismissed: '关闭时结算' };
+
+const NETWORK_CONFIRM_ANSWER: Record<string, string> = { once: '同意这一次', session: '这次打开期间都同意', deny: '拒绝', dismissed: '关闭时结算' };
+
+// 请求没发出去的原因，按宿主回给 App 的短码重新取字面量。
+const NETWORK_BLOCKED: Record<string, string> = {
+    permission_not_declared: '没申请权限',
+    not_reviewed: '没过审',
+    unknown_purpose: '请求不存在',
+    invalid_argument: '填值不合规',
+    limit_reached: '到了次数上限',
+    denied: '这次拒绝过',
+    unavailable: '不可用',
+};
+
+/** 一次运行里调了几次模型、联网几次。自动触发默认每天 25 次，所以 25 单独切一档。 */
 function bucketRunCalls(count: number): string {
     if (count <= 0) return '0';
     if (count === 1) return '1';
@@ -165,12 +199,15 @@ function bucketRunCalls(count: number): string {
 /**
  * 一次运行的统计：运行页给每次运行造一个，track 交给宿主接口和确认界面，App 关掉时调 flush。
  * 挑角色、授权、调模型确认、写入的结局、让 AI 判断是用户亲手点的或每笔都绑着点按和每日上限，逐次报；
+ * 联网的目标提示和带填值确认的答复同样逐次报：都是用户亲手点的，拒绝过这次运行不再问。
  * 被拦下的每种原因一次运行只报一次（App 可能在循环里反复撞上限）；
- * 调完的请求一天能有几百次，逐次报会攒出时间线，只在 flush 时报一条本次运行的汇总，一次都没调过就不报。
+ * 调完的模型请求和联网请求一天能有几百次，逐次报会攒出时间线，只在 flush 时报一条本次运行的汇总，一次都没调过就不报。
  */
 export function createCustomAppUsageTracker(): { track(event: CustomAppHostEvent): void; flush(): void } {
     const reportedBlocks = new Set<string>();
     const reportedWriteBlocks = new Set<string>();
+    const reportedNetworkBlocks = new Set<string>();
+    let network = { calls: 0, failed: false };
     // 按调用类型分开攒：对话、识图、语音合成各报各的汇总
     const runs = new Map<string, { userCalls: number; autoCalls: number; failed: boolean }>();
     return {
@@ -240,6 +277,24 @@ export function createCustomAppUsageTracker(): { track(event: CustomAppHostEvent
                 case 'write-judged-answer':
                     trackEvent('自定义 App 判断后答复', { 判断: event.judge === 'done' ? '完成' : '失败', 答复: event.allowed === true ? '允许' : '拒绝' });
                     return;
+                case 'network-host':
+                    trackEvent('自定义 App 连接提示', { 答复: lookup(NETWORK_HOST_ANSWER, event.answer, '其他') });
+                    return;
+                case 'network-confirm':
+                    trackEvent('自定义 App 联网确认', { 答复: lookup(NETWORK_CONFIRM_ANSWER, event.answer, '其他') });
+                    return;
+                case 'network-blocked': {
+                    // 用户没给密钥时 code 也是 denied，和「拒绝过不再问」分开
+                    const reason = event.missingSecret === true ? '没给密钥' : lookup(NETWORK_BLOCKED, event.code, '其他');
+                    if (reportedNetworkBlocks.has(reason)) return;
+                    reportedNetworkBlocks.add(reason);
+                    trackEvent('自定义 App 联网被拦', { 原因: reason });
+                    return;
+                }
+                case 'network-done':
+                    network.calls += 1;
+                    if (event.ok !== true) network.failed = true;
+                    return;
                 case 'report-pill':
                     trackEvent('弹出自定义 App 举报胶囊');
                     return;
@@ -255,10 +310,51 @@ export function createCustomAppUsageTracker(): { track(event: CustomAppHostEvent
                     类型: kind,
                 });
             }
+            if (network.calls > 0) trackEvent('自定义 App 联网', { 次数: bucketRunCalls(network.calls), 有失败: network.failed ? '是' : '否' });
             // 报过就清空，重复调 flush 不会把同一批再报一遍。
             runs.clear();
+            network = { calls: 0, failed: false };
         },
     };
+}
+
+// ---- 供角色使用（docs/custom-apps.md「供角色使用」）----
+
+const CHAT_SCENE: Record<string, string> = { 'chat.private': '私聊', 'group.groupChat': '群聊' };
+
+// 发起没落成卡片的原因，键是 shortcuts.ts 给的代号。
+const SHORTCUT_DROP = {
+    malformed: '标签写坏',
+    'list-failed': '应用列表读取失败',
+    'not-installed': '没有安装',
+    'cannot-open': '停用或打不开',
+    'unknown-shortcut': '快捷方式不存在',
+    'scene-unsupported': '不支持此场合',
+    'switched-off': '没开开关',
+    'over-limit': '超出一轮上限',
+    'save-failed': '写库失败',
+} as const;
+export type CustomAppShortcutDrop = keyof typeof SHORTCUT_DROP;
+
+/** 角色每发起一次报一个结局。source 是落下卡片的 App 过没过审，没落成的给 dropped。同一轮里重复的发起不报。 */
+export function trackCustomAppShortcutCall(scene: unknown, fromCloud: boolean, outcome: { source: unknown } | { dropped: CustomAppShortcutDrop }): void {
+    trackEvent('角色发起自定义 App 快捷方式', {
+        场合: lookup(CHAT_SCENE, scene, '其他'),
+        经由: fromCloud === true ? '云端下发' : '本地回复',
+        ...('dropped' in outcome
+            ? { 结果: '没落卡片', 原因: lookup(SHORTCUT_DROP, outcome.dropped, '其他') }
+            : { 结果: '落下卡片', 来源: lookup(APP_SOURCE, outcome.source, '其他') }),
+    });
+}
+
+// 这次会话里点开过的卡片，只在内存里，编号不上报。
+const openedShortcutCards = new Set<number>();
+
+/** 用户点了卡片上的「打开」。同一张卡片每次会话只报一次，反复点不会把点开的比例撑大。 */
+export function trackCustomAppShortcutOpened(messageId: number, scene: unknown, source: unknown): void {
+    if (openedShortcutCards.has(messageId)) return;
+    openedShortcutCards.add(messageId);
+    trackEvent('打开自定义 App 快捷方式卡片', { 场合: lookup(CHAT_SCENE, scene, '其他'), 来源: lookup(APP_SOURCE, source, '其他') });
 }
 
 // ---- 写入记录、不再询问、自动写入上限（应用管理）----
@@ -371,7 +467,7 @@ export function trackCustomAppRevokeNoticeAnswer(answer: CustomAppRevokeAnswer):
 
 // ---- 链接安装与分享（docs/custom-apps.md「安装的几条路」「分享」）----
 
-/** 链接安装从哪进的：在应用管理里粘贴、带着安装链接打开网页，还是在「浏览 App」里点的安装。 */
+/** 链接安装从哪进的：在应用管理里粘贴、带着安装链接打开网页，还是在应用市场点的获取、更新。 */
 const LINK_ENTRY = { paste: '粘贴', launch: '启动参数', catalog: '浏览' } as const;
 export type CustomAppLinkEntry = keyof typeof LINK_ENTRY;
 
@@ -403,7 +499,7 @@ const CATALOG_LOAD = { fresh: '新拉到的', stored: '本机存的', none: '没
 export type CustomAppCatalogLoad = keyof typeof CATALOG_LOAD;
 
 /**
- * 打开「浏览 App」，第一次取目录有了结果时报一次：新拉到的、拉不到用本机存的、两样都没有（显示失败）。
+ * 打开应用市场，第一次取目录有了结果时报一次：新拉到的、拉不到用本机存的、两样都没有（显示失败）。
  * 失败后点重试不再报。不带目录里有几个 App、看了哪个。
  */
 export function trackCustomAppCatalogOpened(load: CustomAppCatalogLoad): void {
@@ -414,9 +510,64 @@ export function trackCustomAppCatalogOpened(load: CustomAppCatalogLoad): void {
 const SHARE_METHOD = { link: '复制链接', file: '导出文件' } as const;
 const SHARE_RESULT = { done: '成功', cancelled: '取消', failed: '失败' } as const;
 
-/** 在详情页分享一个 App，每次点按报一个结局。复制链接没有取消。 */
+/** 在应用管理或应用市场的详情页分享一个 App，每次点按报一个结局。复制链接没有取消。 */
 export function trackCustomAppShare(method: keyof typeof SHARE_METHOD, result: keyof typeof SHARE_RESULT, source: unknown): void {
     const has = (table: object, key: string) => Object.prototype.hasOwnProperty.call(table, key);
     if (!has(SHARE_METHOD, method) || !has(SHARE_RESULT, result)) return;
     trackEvent('分享自定义 App', { 方式: SHARE_METHOD[method], 结果: SHARE_RESULT[result], 来源: lookup(APP_SOURCE, source, '其他') });
+}
+
+// ---- 应用内送审（docs/custom-apps.md「在应用里送审」）----
+
+/** 从哪进的送审页：协同工作的「App 制作」，还是应用市场的「我的送审」。 */
+const SUBMIT_ENTRY = { maker: '协同', market: '应用市场' } as const;
+export type CustomAppSubmitEntryPoint = keyof typeof SUBMIT_ENTRY;
+
+const SUBMIT_IDENTITY = { token: '中转令牌', discord: 'Discord 登录', none: '未确认', closed: '未开放' } as const;
+
+/** 打开送审页，查清楚开没开放、用什么身份之后报一次。 */
+export function trackCustomAppSubmitOpened(entry: CustomAppSubmitEntryPoint, identity: keyof typeof SUBMIT_IDENTITY): void {
+    const has = (table: object, key: string) => Object.prototype.hasOwnProperty.call(table, key);
+    if (!has(SUBMIT_ENTRY, entry) || !has(SUBMIT_IDENTITY, identity)) return;
+    trackEvent('打开应用内送审', { 入口: SUBMIT_ENTRY[entry], 身份: SUBMIT_IDENTITY[identity] });
+}
+
+const SUBMIT_LOGIN = { started: '开始', done: '成功', denied: '在登录页取消', cancelled: '在应用里取消', expired: '过期', failed: '失败' } as const;
+
+/** 应用内送审的 Discord 登录：发起算一次开始，之后走到一个结局。发起就失败的只报失败。 */
+export function trackCustomAppSubmitLogin(result: keyof typeof SUBMIT_LOGIN): void {
+    if (!Object.prototype.hasOwnProperty.call(SUBMIT_LOGIN, result)) return;
+    trackEvent('应用内送审登录', { 结果: SUBMIT_LOGIN[result] });
+}
+
+const SUBMIT_KIND = { package: '新版本', screenshots: '宣传图', description: '简介' } as const;
+const SUBMIT_RESULT = { started: '开始', done: '成功', failed: '失败', cancelled: '取消' } as const;
+
+// 后端和本机给的报错代号，按表重新取字面量；认不出的报「其他」
+const SUBMIT_REASON: Record<string, string> = {
+    network: '网络', timeout: '超时', bad_response: '返回有误',
+    invalid_token: '身份失效', invalid_session: '身份失效', not_member: '不在社区', blocked: '被限制',
+    quota_full: '次数用完', rate_limited: '过于频繁', busy: '上一次未处理完',
+    invalid_package: '包不合规', not_zip: '包不合规', not_image: '图片不合规', too_large: '文件过大',
+    already_reviewed: '已过审', version_revoked: '已撤销过',
+    upload_expired: '上传过期', upload_changed: '上传过期', upload_locked: '上传过期',
+    app_not_found: 'App 不存在', app_revoked: '审核已撤销', publish_failed: '发帖失败', publish_unrecorded: '发帖失败',
+    storage_failed: '服务出错', review_unavailable: '服务出错', discord_unavailable: '服务出错', interrupted: '网络',
+    unofficial_client: '未开放', not_open: '未开放', not_relayable: '未开放', invalid_request: '请求有误',
+};
+
+/** 一次提交（或重试）报一条开始、一条结局；失败另带原因。不带 App 的任何信息、字数和大小。 */
+export function trackCustomAppSubmission(kind: keyof typeof SUBMIT_KIND, result: keyof typeof SUBMIT_RESULT, code?: unknown): void {
+    const has = (table: object, key: string) => Object.prototype.hasOwnProperty.call(table, key);
+    if (!has(SUBMIT_KIND, kind) || !has(SUBMIT_RESULT, result)) return;
+    trackEvent('提交应用内送审', { 内容: SUBMIT_KIND[kind], 结果: SUBMIT_RESULT[result], ...(result === 'failed' ? { 原因: lookup(SUBMIT_REASON, code, '其他') } : {}) });
+}
+
+const SUBMIT_MANAGE = { list: '开启展示', unlist: '关闭展示', 'auto-on': '开启自动发布', 'auto-off': '关闭自动发布', publish: '发布到论坛', delete: '删除', link: '复制安装链接' } as const;
+export type CustomAppManageAction = keyof typeof SUBMIT_MANAGE;
+
+/** 在送审页管理自己过审的 App。要确认的动作在确认之后才报。 */
+export function trackCustomAppManaged(action: CustomAppManageAction, ok: boolean, code?: unknown): void {
+    if (!Object.prototype.hasOwnProperty.call(SUBMIT_MANAGE, action)) return;
+    trackEvent('管理过审的 App', { 操作: SUBMIT_MANAGE[action], 结果: ok === true ? '成功' : '失败', ...(ok === true ? {} : { 原因: lookup(SUBMIT_REASON, code, '其他') }) });
 }

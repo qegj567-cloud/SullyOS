@@ -17,6 +17,12 @@ const extractLineFromErrorMessage = (message: string) => {
     return lineMatch ? parseInt(lineMatch[1], 10) : null;
 };
 
+/** 由「类名（不带点）→ 中文说明」的清单得到查表函数，传入时带不带开头的点都可以；没有登记的类名返回 undefined。 */
+export const classDescriber = (labels: Readonly<Record<string, string>>) => (className: string): string | undefined => {
+    const name = className.replace(/^\./, '');
+    return Object.prototype.hasOwnProperty.call(labels, name) ? labels[name] : undefined;
+};
+
 /**
  * @param scope 非 @ 规则的每个选择器都要通过的作用域检查
  * @param scopeHint     报错文案里展示给用户看的作用域说明（如「.sully-bubble-user / .sully-bubble-ai」）

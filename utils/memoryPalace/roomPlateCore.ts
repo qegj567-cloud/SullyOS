@@ -1,16 +1,11 @@
 /**
  * roomPlateCore — 门牌整理的提示词、解析与合并（环境无关叶子模块）
  *
- * 门牌整理这件事有两个地方要做：浏览器里（没配主动消息 2.0 的用户照旧本地跑）和
- * 用户自己的 CF Worker 里（页面关着也能跑完）。两边必须是同一份提示词、同一套解析、
- * 同一份合并语义——各写一份的话，同一批材料在两条路上会整理出不一样的门牌，而这种
- * 漂移在界面上完全看不出来。所以「怎么问、怎么读、怎么并」全住在这里。
+ * 门牌整理的请求有时在本机发，有时交给用户自己的 CF Worker 代跑。两条路必须是同一份提示词、
+ * 同一套解析、同一份合并语义——各写一份的话，同一批材料在两条路上会整理出不一样的门牌，而这种
+ * 漂移在界面上完全看不出来。所以「怎么问、怎么读、怎么并」全住在这里。这里**不发请求**。
  *
- * 这里**不发请求**：浏览器侧继续走 safeFetchJson（那份带着「设置 → API 调用记录」的
- * 埋点），worker 侧的请求由上游 amsg-server 按任务里的凭据引用去发。叶子只负责把
- * 提示词拼出来、把回复读回来。
- *
- * 往这里加代码前先确认：不 import 任何带浏览器依赖的模块（db / safeApi / context 等）。
+ * 旧格式的整理任务（worker/amsg/src/plateFire.ts）还在 Worker 里拼提示词、解析回复，所以往这里加代码前先确认：不 import 任何带浏览器依赖的模块（db / safeApi / context 等）。
  * `pnpm build:workers` 会把这份打进 amsg worker bundle，带进浏览器依赖会在构建期直接暴露。
  * 现在只依赖 ./types（纯常量与类型）和 ./jsonUtils（纯解析），两者都是零 import。
  */
@@ -31,11 +26,7 @@ import { safeParseJsonArray } from './jsonUtils';
 export const PLATE_LLM_TEMPERATURE = 0.3;
 /** 四块门牌全量输出一次要不少字，给足 */
 export const PLATE_LLM_MAX_TOKENS = 8000;
-/**
- * 单次整理的硬超时。两条路都用这一个值：浏览器侧交给 safeFetchJson，worker 侧作为这次
- * fire 的 `totalTimeoutMs` 交给上游（见 worker/amsg/src/plateFire.ts 的 beforeFire）。
- * 不显式交上去的话云端会落到库自己的默认值（四分钟），改这个常量对云端毫无影响。
- */
+/** 本机单次整理的硬超时。云端代跑按代跑统一的总时限（amsgCloudGenJob 的 CLOUD_GEN_TOTAL_TIMEOUT_MS）。 */
 export const PLATE_LLM_TIMEOUT_MS = 120_000;
 
 // ─── 基础工具 ─────────────────────────────────────────
@@ -98,210 +89,119 @@ export function violatesBedroomRule(text: string): boolean {
 // ─── 合并逻辑（纯函数，可测） ─────────────────────────
 
 /**
- * 把 LLM 输出的完整新列表合并进现有门牌条目。
- *
- * - basedOn 命中现有标签 → 继承 id/firstLearnedAt，sourceCount+1，
- *   文本未变时连 updatedAt 也不动（纯保留不算更新）
- * - 无 basedOn → 新条目
- * - 现有条目未被任何输出引用且未被原样保留 → 淘汰（容量压力语义）
- * - 超长截断、卧室命名过滤、cap 裁剪
+ * 模型整理时看到的那份门牌：提示词是拿它拼的，回复里的 `basedOn: "U0"` 说的是**其中的第 0 条**。
+ * 云端的结果可能隔很久才回来，本机的也要等一次请求，这中间门牌可能已经被别的路径动过（另一份结果落地、
+ * 封盒、门牌面板的手改），所以落库时一律拿它对照当前条目，两条路同一套规则。
  */
-export function mergePlateEntries(
-    room: PlateRoom,
-    existing: PlateEntry[],
-    items: Array<{ text: string; basedOn?: string | null; tag?: string | null }>,
-    now: number,
-): PlateEntry[] {
-    const prefix = ROOM_LABEL_PREFIX[room];
-    const byLabel = new Map<string, PlateEntry>();
-    existing.forEach((e, i) => byLabel.set(`${prefix}${i}`, e));
+export interface PlateSnapshotRef {
+    /** 那一刻的条目编号，顺序就是标签顺序 */
+    entryIds: string[];
+    /** 读出来的时刻（epoch 毫秒）。`0` = 无从查起（旧格式的结果可能不带），按「谁都可能被改过」处理 */
+    at: number;
+}
 
+/**
+ * `basedOn` 标签指的是快照里的哪一条。没标、指到快照之外（模型把序号编大了）、标签写坏的返回 undefined，
+ * 当新条目收：认错来历比丢一次来历更糟。
+ */
+const snapshotIdOf = (room: PlateRoom, basedOn: string | null | undefined, entryIds: string[]): string | undefined => {
+    const label = String(basedOn ?? '').trim().toUpperCase();
+    const prefix = ROOM_LABEL_PREFIX[room];
+    // 只认「前缀 + 纯数字」。别拿 Number() 直接转：Number('') 是 0，光秃秃的前缀会被当成第 0 条。
+    const digits = label.startsWith(prefix) ? label.slice(prefix.length) : '';
+    return /^\d+$/.test(digits) ? entryIds[Number(digits)] : undefined;
+};
+
+/**
+ * 这条在快照之后被本地改过（门牌面板的人工纠错），文本以本地那份为准：这份结果照着改之前的内容生成，
+ * 照它改写就是把用户刚改对的字盖回去。条目照常参与保留 / 淘汰，标签照常更新。
+ *
+ * 建出来之后一个字没动过的不算改过：交云端之前，消化刚提交的候选会先并进门牌，那批的时刻必然晚于快照，
+ * 而改写它们正是这一轮整理的主要目的。
+ */
+const editedSince = (entry: PlateEntry, at: number): boolean => entry.updatedAt !== entry.firstLearnedAt && entry.updatedAt > at;
+
+/**
+ * 把模型输出的完整新列表合并进当前的门牌。本机整理和云端整理共用，落库只有这一套规则。
+ *
+ * 快照里有的条目，由这份列表说了算：
+ * - basedOn 引用了它 → 继承 id/firstLearnedAt，sourceCount+1，文本没变时连 updatedAt 也不动；
+ * - 没被引用、也没被原样写出 → 淘汰（容量压力语义）。
+ *
+ * 快照之后的变化，模型没见过，谈不上「决定」：
+ * - 新增的条目留着，排在整理结果后面，等下一轮一起重排；
+ * - 改过的条目，文本以本地那份为准（见 editedSince）；
+ * - 删掉的条目，引用它的那一项整条丢掉。当新条目收就是让用户刚删的又长回来。
+ *
+ * 超长截断、卧室命名过滤、容量上限照常。
+ *
+ * @returns null = 模型保留的全是已经被删掉的条目，门牌不动：拿空列表落库会把整块抹掉
+ */
+export function mergePlateItems(
+    room: PlateRoom,
+    current: PlateEntry[],
+    items: Array<Pick<PlateLLMItem, 'text' | 'basedOn' | 'tag'>>,
+    snapshot: PlateSnapshotRef,
+    now: number,
+): PlateEntry[] | null {
+    const byId = new Map(current.map(e => [e.id, e]));
     const merged: PlateEntry[] = [];
     const usedIds = new Set<string>();
+    let dropped = 0;
 
     for (const item of items) {
+        const baseId = snapshotIdOf(room, item.basedOn, snapshot.entryIds);
+        const base = baseId === undefined ? undefined : byId.get(baseId);
+        if (baseId !== undefined && !base) { dropped++; continue; }
+
         let text = (item.text || '').replace(/\s+/g, ' ').trim();
         if (!text) continue;
+        if (base && base.text !== text && editedSince(base, snapshot.at)) {
+            console.warn(`🚪 [RoomPlate] 「${room}」这条在快照之后被本地改过，保留本地那份文本`);
+            text = base.text;
+        }
         if (text.length > PLATE_ENTRY_HARD_MAX_CHARS) {
             text = text.slice(0, PLATE_ENTRY_HARD_MAX_CHARS);
         }
         if (room === 'bedroom' && violatesBedroomRule(text)) {
-            console.warn(`🚪 [RoomPlate] 卧室门牌拦截关系命名条目: "${text.slice(0, 40)}"`);
+            console.warn(`🚪 [RoomPlate] 卧室门牌拦截关系命名条目（${text.length} 字）`);
             continue;
         }
         const tag = (item.tag || '').replace(/\s+/g, '').slice(0, 6) || undefined;
 
-        const base = item.basedOn ? byLabel.get(String(item.basedOn).trim().toUpperCase()) : undefined;
-        if (base && !usedIds.has(base.id)) {
-            usedIds.add(base.id);
-            const changed = base.text !== text;
+        // 没标 basedOn、但同文本的条目已经在：按原样保留，不当新条目重开
+        const kept = base && !usedIds.has(base.id) ? base : current.find(e => e.text === text && !usedIds.has(e.id));
+        if (kept) {
+            usedIds.add(kept.id);
             merged.push({
-                ...base,
+                ...kept,
                 text,
-                tag: tag ?? base.tag,
-                updatedAt: changed ? now : base.updatedAt,
-                sourceCount: base.sourceCount + 1,
+                tag: tag ?? kept.tag,
+                updatedAt: kept.text === text ? kept.updatedAt : now,
+                sourceCount: kept.sourceCount + 1,
             });
         } else {
-            // 同文本条目已存在但 LLM 忘了标 basedOn → 按原样保留而不是当新条目重开
-            const sameText = existing.find(e => e.text === text && !usedIds.has(e.id));
-            if (sameText) {
-                usedIds.add(sameText.id);
-                merged.push({ ...sameText, tag: tag ?? sameText.tag, sourceCount: sameText.sourceCount + 1 });
-            } else {
-                merged.push({
-                    id: generateEntryId(),
-                    text,
-                    tag,
-                    firstLearnedAt: now,
-                    updatedAt: now,
-                    sourceCount: 1,
-                });
-            }
+            merged.push({ id: generateEntryId(), text, tag, firstLearnedAt: now, updatedAt: now, sourceCount: 1 });
         }
     }
-
-    return merged.slice(0, PLATE_ENTRY_CAPS[room]);
-}
-
-/**
- * 把 basedOn 从「提交时的标签」改写成「现在的标签」。
- *
- * 上云那条路，提示词是拿提交那一刻的门牌快照拼的，LLM 回的 `basedOn: "U0"` 说的是
- * **快照里的第 0 条**。结果晚几分钟甚至几小时才回来，这中间门牌可能已经被别的路径
- * 动过（手动回填就在本地跑），此时 `U0` 指的已经是另一条认知了——直接拿去合并，
- * 两条认知的来历（firstLearnedAt / sourceCount）会被悄悄接错。
- *
- * 所以提交时把快照每条的 id 一起带上，回来时按 id 在当前列表里找它现在排第几，
- * 把标签改写过去。标签指到快照之外（模型把序号编大了）就把 basedOn 抹成 null，
- * 当新条目收进去——认错来历比丢一次来历更糟。
- *
- * **快照里有、现在没了的那种要整条丢掉**，不能当新条目收：那说明这条认知在提交之后
- * 被删掉了（用户在门牌面板上手删，或者被上一份整理结果淘汰）。这份结果照着旧快照
- * 生成，它「保留」的是一条已经不该在的认知，收进去就是原地复活——而门牌面板恰恰是
- * 用户手删的地方，删完还眼看着它长回来。删除比这份陈旧结果新，删除说了算。
- *
- * @param snapshotEntryIds 提交时该房间的条目 id，顺序即当时的标签顺序
- * @param current 现在的条目（合并要写进去的那一份）
- */
-export function remapBasedOnLabels(
-    room: PlateRoom,
-    items: PlateLLMItem[],
-    snapshotEntryIds: string[],
-    current: PlateEntry[],
-): PlateLLMItem[] {
-    const prefix = ROOM_LABEL_PREFIX[room];
-    const currentIndexById = new Map(current.map((e, i) => [e.id, i]));
-
-    return items.flatMap(item => {
-        if (!item.basedOn) return [item];
-        const label = String(item.basedOn).trim().toUpperCase();
-        if (!label.startsWith(prefix)) return [{ ...item, basedOn: null }];
-        // 只认「前缀 + 纯数字」。别拿 Number() 直接转：Number('') 是 0，光秃秃的前缀
-        // （模型把数字掉了，回一个 "U"）会被当成第 0 条，把一条无关认知的来历接过去。
-        const digits = label.slice(prefix.length);
-        if (!/^\d+$/.test(digits)) return [{ ...item, basedOn: null }];
-        const snapshotIndex = Number(digits);
-
-        const entryId = snapshotEntryIds[snapshotIndex];
-        if (entryId === undefined) return [{ ...item, basedOn: null }];
-
-        const currentIndex = currentIndexById.get(entryId);
-        if (currentIndex === undefined) {
-            console.warn(`🚪 [RoomPlate] 「${room}」丢掉一条陈旧结果：它保留的条目在提交之后已经被删掉了`);
-            return [];
-        }
-        return [{ ...item, basedOn: `${prefix}${currentIndex}` }];
-    });
-}
-
-/**
- * 提交之后被本地改过的条目，文本以本地那份为准。
- *
- * 门牌面板是人工纠错的口子——蒸错的事实一旦常驻，角色会自信地重复很久。用户在等结果的
- * 这几分钟里把一条改对了，而这份结果是照着改之前那份快照生成的：照常合并就是拿旧认知
- * 把刚纠正的那条又盖回去，用户看着自己刚敲的字变回原样，还不知道是谁改的。
- *
- * 只换文本，别的都不动：条目照常参与这一轮的保留/淘汰、tag 照常更新，只是「它现在写着
- * 什么」由本地那份说了算。判据是条目的 updatedAt 晚于快照时刻。
- *
- * @param snapshotAt 快照是什么时候读的（epoch 毫秒）。`0` = 无从查起（结果迟到太久、
- *   在飞记号已经不在了），那时按「谁都可能被改过」保守处理：凡是有过改动痕迹的条目
- *   一律留本地文本，只有从没被改过的才让结果改写。
- */
-function keepLocalEditsOverStaleRewrites(
-    room: PlateRoom,
-    current: PlateEntry[],
-    items: Array<{ text: string; basedOn?: string | null; tag?: string | null }>,
-    snapshotAt: number,
-): Array<{ text: string; basedOn?: string | null; tag?: string | null }> {
-    const prefix = ROOM_LABEL_PREFIX[room];
-    const byLabel = new Map<string, PlateEntry>();
-    current.forEach((e, i) => byLabel.set(`${prefix}${i}`, e));
-
-    return items.map(item => {
-        if (!item.basedOn) return item;
-        const base = byLabel.get(String(item.basedOn).trim().toUpperCase());
-        if (!base || base.text === item.text) return item;
-        // 从建出来到现在一个字都没被改过的条目不算「本地改过」：它现在写着什么，快照里
-        // 就写着什么。这条豁免不能省——交云端之前送达保证会先把消化刚提交的候选机械并进
-        // 门牌（见 roomPlates 的 fallbackMergeSubmissions），那批的 updatedAt 就是并入
-        // 那一刻、必然晚于快照。不豁免的话，云端把这批粗糙候选改写成人话的结果会被原样
-        // 退回去，而改写它们正是那一轮整理最主要的目的。
-        if (base.updatedAt === base.firstLearnedAt) return item;
-        if (base.updatedAt <= snapshotAt) return item;
-        console.warn(`🚪 [RoomPlate] 「${room}」这条在快照之后被本地改过，保留本地那份文本`);
-        return { ...item, text: base.text };
-    });
-}
-
-/**
- * 上云那条路专用的合并：在 mergePlateEntries 之上，护住**快照之后才出现的条目**。
- *
- * 合并语义是「LLM 输出的完整新列表说了算，没被重新输出的条目淘汰」。本地那条路上这是
- * 对的——LLM 看到的就是当前全部条目。上云之后不成立了：LLM 看到的是**提交那一刻**的
- * 快照，而结果一两分钟后才回来，这中间封盒、手动回填、上一份结果落地都可能往门牌里
- * 写了新条目。那些条目 LLM 压根没见过，谈不上「决定淘汰」，照原样合并就是把它们静默
- * 抹掉，用户这边看到的是刚沉淀的认知凭空消失。
- *
- * 所以按 id 分两类：在快照里的，照常参与淘汰；不在快照里的（= 提交之后新增的），
- * 没被引用也保留，排在整理结果后面，等下一轮整理再一起重排。
- *
- * 「提交之后被改过」的条目另算：那批还在快照里，照常参与淘汰，只是文本以本地那份为准
- * （见 keepLocalEditsOverStaleRewrites）。
- *
- * @param snapshotEntryIds 提交时该房间的条目 id（顺序即当时的标签顺序）
- * @param snapshotAt 快照是什么时候读的（epoch 毫秒），`0` = 无从查起。
- *   见 keepLocalEditsOverStaleRewrites。
- */
-export function mergeCloudPlateEntries(
-    room: PlateRoom,
-    current: PlateEntry[],
-    alignedItems: Array<{ text: string; basedOn?: string | null; tag?: string | null }>,
-    snapshotEntryIds: string[],
-    now: number,
-    snapshotAt: number,
-): PlateEntry[] {
-    const items = keepLocalEditsOverStaleRewrites(room, current, alignedItems, snapshotAt);
-    const merged = mergePlateEntries(room, current, items, now);
-    const snapshotIds = new Set(snapshotEntryIds);
-    const mergedIds = new Set(merged.map(e => e.id));
-    // 同文本原样保留那条支路也会把新条目收进 merged，所以要连 mergedIds 一起排除，
-    // 否则同一条会出现两次。
-    const born = current.filter(e => !snapshotIds.has(e.id) && !mergedIds.has(e.id));
-    if (born.length === 0) return merged;
+    if (dropped > 0) console.warn(`🚪 [RoomPlate] 「${room}」丢掉 ${dropped} 条陈旧结果：它们保留的条目在快照之后已经被删掉了`);
+    // 一条能用的都没有（保留的条目已删、被卧室规则拦下、空文本）：门牌不动，拿空列表落库会把整块抹掉
+    if (merged.length === 0) return null;
 
     const cap = PLATE_ENTRY_CAPS[room];
-    // 裁之前先给 born 留位子。直接 [...merged, ...born].slice(0, cap) 的话，整理结果占满
-    // 上限时 born 会被整批扔掉——而它们的来源节点早就打过 digestedAt，不会再有第二次，
-    // 「等下轮整理再收」是等不到的，那批认知就这么永久没了。
-    // 留一半封顶：born 是还没被整理过的粗糙条目，也不该把 LLM 刚排好的那份整块挤出去。
+    const result = merged.slice(0, cap);
+    const seen = new Set([...snapshot.entryIds, ...result.map(e => e.id)]);
+    const born = current.filter(e => !seen.has(e.id));
+    if (born.length === 0) return result;
+
+    // 裁之前先给新增的留位子：整理结果占满上限时直接截断会把它们整批扔掉，而它们的来源早就打过 digestedAt，
+    // 不会再有第二次。留一半封顶：它们还没被整理过，也不该把刚排好的那份整块挤出去。
     const bornQuota = Math.min(born.length, Math.max(1, Math.floor(cap / 2)));
-    const kept = [...merged.slice(0, cap - bornQuota), ...born].slice(0, cap);
+    const kept = [...result.slice(0, cap - bornQuota), ...born].slice(0, cap);
 
     const keptIds = new Set(kept.map(e => e.id));
     const lostBorn = born.filter(e => !keptIds.has(e.id)).length;
-    const lostMerged = merged.filter(e => !keptIds.has(e.id)).length;
+    const lostMerged = result.filter(e => !keptIds.has(e.id)).length;
     if (lostBorn > 0) {
         console.warn(`🚪 [RoomPlate] 「${room}」快照之后新增的条目有 ${lostBorn} 条挤不进上限，已经丢掉（来源已消化，不会再来一次）`);
     }
@@ -336,8 +236,11 @@ export function mergeSubmissionsIntoEntries(
     const entries = [...existing];
     const seen = new Set(entries.map(e => e.text));
     let added = 0;
-    for (const line of lines) {
-        if (entries.length >= PLATE_ENTRY_CAPS[room]) break;
+    for (const [i, line] of lines.entries()) {
+        if (entries.length >= PLATE_ENTRY_CAPS[room]) {
+            console.warn(`🚪 [RoomPlate] 「${room}」已满，还有 ${lines.length - i} 条候选没有先并进去，只能靠这一轮整理`);
+            break;
+        }
         const { text: rawText, tag } = parseSubmissionLine(line);
         const text = rawText.replace(/\s+/g, ' ').trim().slice(0, PLATE_ENTRY_HARD_MAX_CHARS);
         if (!text || seen.has(text)) continue;
@@ -445,3 +348,9 @@ export function parsePlateLlmReply(reply: string): PlateLLMItem[] {
     return safeParseJsonArray(reply || '')
         .filter(item => item && typeof item.text === 'string' && isPlateRoom(item.room)) as PlateLLMItem[];
 }
+
+/** 一次整理要发给模型的两条消息。本机直接发出；交给云端代跑时原样交出去。 */
+export const buildPlateMessages = (args: Parameters<typeof buildPlateConsolidationPrompt>[0]): Array<{ role: 'system' | 'user'; content: string }> => [
+    { role: 'system', content: buildPlateConsolidationPrompt(args) },
+    { role: 'user', content: PLATE_USER_TURN },
+];

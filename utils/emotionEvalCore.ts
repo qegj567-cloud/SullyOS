@@ -9,12 +9,13 @@
  */
 
 import { isEmptyCompletionAtOutputLimit, outputLimitMessageFixed, readFinishReason } from './outputLimit';
+import { withReasoningEffort, type ReasoningEffort } from './reasoningEffort';
 
 /** 评估请求写死的输出上限：部分中转不传 max_tokens 时默认很小，评估输出很长，会被截成半截 JSON。 */
 const EVAL_MAX_TOKENS = 8000;
 
 /** 副 API 凭据（没单独配就是主 API 那一份）。 */
-export interface EmotionEvalApi { baseUrl: string; apiKey: string; model: string }
+export interface EmotionEvalApi { baseUrl: string; apiKey: string; model: string; reasoningEffort?: ReasoningEffort }
 
 export const EMOTION_EVAL_SYSTEM_SLOT = '__EMOTION_EVAL_SYSTEM_PROMPT__';
 export const EMOTION_EVAL_HISTORY_SLOT = '__EMOTION_EVAL_HISTORY__';
@@ -130,13 +131,13 @@ export const requestEmotionEval = async (
         'Content-Type': 'application/json',
         Authorization: `Bearer ${api.apiKey || 'sk-none'}`,
       },
-      body: JSON.stringify({
+      body: JSON.stringify(withReasoningEffort({
         model: api.model,
         messages: [{ role: 'user', content: promptContent }],
         temperature: 0.85,
         max_tokens: EVAL_MAX_TOKENS,
         stream: false,
-      }),
+      }, api)),
       signal: controller.signal,
     });
     if (!res.ok) {
@@ -175,7 +176,7 @@ export const requestEmotionEval = async (
     // utils/emotionApply.ts 的 extractAssistantText 同一套兜底。
     const message = data?.choices?.[0]?.message;
     const raw = flattenEvalContent(message?.content)
-      || (typeof message?.reasoning_content === 'string' ? message.reasoning_content : '');
+      || (!message?.anthropic_thinking?.length && typeof message?.reasoning_content === 'string' ? message.reasoning_content : '');
     if (!raw.trim()) {
       return {
         raw: null,
@@ -191,8 +192,8 @@ export const requestEmotionEval = async (
     // 异常消息同样过打码：fetch 异常一般不含请求头，但 URL 解析类错误会回显传入的
     // 地址，用户把 key 拼在 baseUrl 里时不打码就漏了。
     const reason = controller.signal.aborted
-      ? `评估超时（${Math.round(timeoutMs / 1000)} 秒没回来）`
-      : `评估请求没发出去：${maskAndSnip(error instanceof Error ? error.message : String(error), api.apiKey)}`;
+      ? `评估超时（${Math.round(timeoutMs / 1000)} 秒未返回）`
+      : `评估请求发送失败：${maskAndSnip(error instanceof Error ? error.message : String(error), api.apiKey)}`;
     return { raw: null, error: reason };
   } finally {
     clearTimeout(timer);

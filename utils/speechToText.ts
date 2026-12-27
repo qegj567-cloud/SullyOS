@@ -17,6 +17,8 @@ import type { APIConfig, SttProvider } from '../types';
 import { normalizeApiKey } from './minimaxApiKey';
 import { getMinimaxRegion, normalizeMinimaxRegion } from './minimaxEndpoint';
 import { getProxyWorkerUrl } from './proxyWorker';
+import { IS_PACKAGED_APP } from './iosPackage';
+import { allowInSettings } from './platformWording';
 import { isStaticWebDeployment } from './staticWebDeployment';
 import { formatUnknownError } from './errorSelfCheck';
 import { summarizeHtmlErrorBody } from './networkFailureDiagnosis';
@@ -51,7 +53,7 @@ export interface SttProviderOption {
 }
 
 export const STT_PROVIDER_OPTIONS: SttProviderOption[] = [
-  { id: 'doubao', label: '豆包流式语音识别 2.0', shortLabel: '豆包', desc: '边说边转写', keyHint: '请先填写豆包语音 Key' },
+  { id: 'doubao', label: '豆包流式语音识别 2.0', shortLabel: '豆包', desc: '实时转写', keyHint: '请先填写豆包语音 Key' },
   {
     id: 'minimax',
     label: 'MiniMax ASR',
@@ -166,8 +168,8 @@ export const isAudioRecordingSupported = (): boolean =>
   typeof navigator.mediaDevices.getUserMedia === 'function';
 
 const microphoneError = (raw: string): string => {
-  if (/not.?allowed|permission|denied/i.test(raw)) return '麦克风权限被拒绝，请在浏览器或系统设置里放行';
-  if (/not.?found|audio-capture/i.test(raw)) return '找不到可用麦克风';
+  if (/not.?allowed|permission|denied/i.test(raw)) return IS_PACKAGED_APP ? `麦克风权限被拒绝，${allowInSettings('使用麦克风')}` : '麦克风权限被拒绝，请在浏览器或系统设置中允许';
+  if (/not.?found|audio-capture/i.test(raw)) return '未找到可用的麦克风';
   return `无法启动麦克风（${raw}）`;
 };
 
@@ -469,14 +471,14 @@ const startApiStt = async (
   cb: SttCallbacks,
 ): Promise<SttSession> => {
   if (!isAudioRecordingSupported()) {
-    cb.onError?.('当前环境不支持麦克风录音，请检查浏览器权限或改用 HTTPS 访问');
+    cb.onError?.(IS_PACKAGED_APP ? '当前设备无法使用麦克风录音' : '当前环境不支持麦克风录音，请检查浏览器权限或改用 HTTPS 访问');
     cb.onEnd?.();
     return { stop: () => {} };
   }
 
   const AudioCtx = (window as any).AudioContext || (window as any).webkitAudioContext;
   if (!AudioCtx) {
-    cb.onError?.('当前浏览器不支持 WebAudio 录音');
+    cb.onError?.('当前环境不支持录音');
     cb.onEnd?.();
     return { stop: () => {} };
   }
@@ -549,7 +551,7 @@ const startApiStt = async (
   if (!flowing) {
     console.warn('[STT] 麦克风没有送来声音', { context: audioCtx.state, track: track?.readyState, muted: track?.muted });
     release();
-    cb.onError?.('麦克风没有开始收音，请再试一次');
+    cb.onError?.('麦克风未开始收音，请重试');
     cb.onEnd?.();
     return { stop: () => {} };
   }
@@ -571,7 +573,7 @@ const startApiStt = async (
 
     const estimated16kSamples = Math.round((totalSamples / sampleRate) * 16000);
     if (estimated16kSamples < MIN_RECORDING_SAMPLES_AT_16K) {
-      cb.onError?.('录音时间太短，请再说一次');
+      cb.onError?.('录音时间过短，请重新录音');
       cb.onEnd?.();
       return;
     }
@@ -584,7 +586,7 @@ const startApiStt = async (
         cb.onRecording?.(wavBlob);
         cb.onFinal?.(transcript);
       } else {
-        cb.onError?.('没听清刚才那句话，请靠近麦克风再试一次');
+        cb.onError?.('未能识别语音，请靠近麦克风后重试');
       }
     } catch (err: any) {
       cb.onError?.(err?.message || '语音转写失败');
@@ -630,7 +632,7 @@ export const startStt = async (
       if (text && (!cb.onRecording || chunks.length)) {
         if (cb.onRecording) cb.onRecording(pcmWave(chunks, 16000));
         cb.onFinal?.(text);
-      } else if (cb.onRecording) cb.onError?.('没听清刚才那句话，请再试一次');
+      } else if (cb.onRecording) cb.onError?.('未能识别语音，请重试');
       cb.onEnd?.();
     };
     const publish = () => cb.onPartial?.(confirmed + partial);

@@ -47,9 +47,14 @@
 - `VRActivityPicker.tsx`：两级手动菜单与高级选项。高级选项使用函数式角色更新，避免快速连续勾选覆盖上一项。
 - 手动链路为 `triggerNow(charId, room, letterId, sarActivity)` → 回调 `(charId, room, letterId, manual, sarActivity)` → `runVRSession.forcedSARActivity`。原邮局指定信件的参数位置保持不变。
 - `runSession.ts`：自动活动在房间层和 SAR 层都过滤；指定的房间/活动不可用时跳过，不随机替换成另一项。
-- `participation.ts`：活动结果落库保留最新排除设置。
+- `participation.ts`：活动结果只写入这次产生的足迹（房间、时间、子活动、书签），其余角色设置（形象、称号、阅读偏好、排除项等）以落库那一刻的最新值为准。听歌乐评追加到最新的音乐资料上。
+- 邮局：等待期间来信已有回信（用户亲手写的，或另一名角色先回的）或已删除时，这次的回信不写入。读回信没有写出感触时不封存，也不释放后端的信。
+- 用户手动发起的活动能停，原因写在发起处：去逛一次写在角色接入那一行（`vr:visit:<角色 id>`），指定回信写在那封信下（`vr:letter:<信 id>`），水域和布告板、箱庭写在各自面板。`utils/vrWorld/visitRuns.ts` 管 key、重试和原因说明，`runVRSession` 收到 `gen` 时才走这条路。自动活动不传 `gen`，失败只留日志和调用记录。
+- 等待期间角色已删除时，整轮不写入。
+- 没有按格式写出信件或剧本时，这次活动按失败处理，不留活动卡。
+- 剧院：没有给出意见的演员在界面上显示占位，不写进私聊、不交给导演、不随演出保存；已收到的意见随到随存，停止、失败或离开后只向缺的演员补读；一份都没收到时留在选角页。收到后可「重新选角」，没换的演员意见保留；润色成功后旧意见作废，选角保留。导演没有交出终本时不保存演出。润色结果替换剧本库里的正文，开始前先确认；没有完整正文标签的回复不会替换原稿。
 - 模块商店独立使用逛店说明，不混入芯片演绎操作；没有改动角色经济额度、模块购买结算或主动消息系统。
 
-验证：`activityChoices.test.ts`、`fishingSession.test.ts` 覆盖过滤、全禁用零模型调用、手动绕过、完整路由、旧概率、旧参数兼容及最新配置保护。`scripts/test-vr-activities.mjs` 在隔离浏览器验证菜单、持久化、备份和安全区。
+验证：`sessionWriteBack.test.ts`、`theater.test.ts`、`theaterPanel.test.ts` 覆盖写回与失败处理；`activityChoices.test.ts`、`fishingSession.test.ts` 覆盖过滤、全禁用零模型调用、手动绕过、完整路由、旧概率、旧参数兼容及最新配置保护。`scripts/test-vr-activities.mjs` 在隔离浏览器验证菜单、持久化、备份和安全区。
 
 布告板手动刷新中的多人路人生成见 [布告板路人群像](./sar-market-npcs.md)。这条路径一轮生成多位路人的公开互动，自家角色仍沿用本页的独立活动流程。

@@ -5,6 +5,7 @@ import React, { act } from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GUIDE_KEY, GUIDE_SULLY_ID, initializeFirstUseGuide, readGuideStep, setGuideStep } from './firstUseGuide';
+import { DEMO_MODEL_BASE, DEMO_MODEL_ID } from './demoModel';
 import { AppID } from '../types';
 import FirstUseGuide from '../components/FirstUseGuide';
 import { MainApiMemoryChoice, SkipVectorMemoryChoice } from '../components/MemoryGuideActions';
@@ -70,7 +71,7 @@ describe('first-use memory guide', () => {
         await click('收起');
         const previous = JSON.stringify(mocked.os.memoryPalaceConfig);
         mocked.os.openApp.mockClear(); mocked.os.updateMemoryPalaceConfig.mockClear();
-        await click('直接跳过引导');
+        await click('跳过引导');
         expect(localStorage.getItem(GUIDE_KEY)).toBe('done');
         expect(document.querySelector('[aria-label="首次使用引导"]')).toBeNull();
         // 回到桌面，后面只在桌面弹的邀请才排得上。
@@ -94,7 +95,7 @@ describe('first-use memory guide', () => {
         expect(send.classList.contains('first-use-highlight')).toBe(true);
         expect(card.classList.contains('first-use-highlight')).toBe(false);
         expect(document.body.textContent).toContain('点击「发消息」进入聊天');
-        await click('直接跳过引导');
+        await click('跳过引导');
         expect(send.classList.contains('first-use-highlight')).toBe(false);
         expect(document.body.textContent).not.toContain('点击「发消息」进入聊天');
         card.remove(); send.remove();
@@ -123,7 +124,7 @@ describe('first-use memory guide', () => {
         await click('下一步'); expect(readGuideStep()).toBe(1);
         mocked.os.memoryPalaceConfig.embedding = { ...mocked.os.apiConfig, model: 'embedding' };
         await render(); await click('下一步'); expect(readGuideStep()).toBe(1);
-        await click('我想暂时只用主 API');
+        await click('暂时仅使用主 API');
         expect(mocked.os.memoryPalaceConfig.lightLLM).toEqual({ baseUrl: '', apiKey: '', model: '' });
         await render(); await click('下一步');
         await click('下一步'); expect(readGuideStep()).toBe(2);
@@ -138,7 +139,7 @@ describe('first-use memory guide', () => {
         mocked.os.apiConfig = { baseUrl: 'https://example.test/v1', apiKey: 'test', model: 'chat' };
         setGuideStep(1); await render();
         await click('暂时跳过向量记忆'); expect(readGuideStep()).toBe(1);
-        await click('我想暂时只用主 API'); await render();
+        await click('暂时仅使用主 API'); await render();
         await click('暂时跳过向量记忆');
         expect(readGuideStep()).toBe(3);
         expect(mocked.os.characters[0].autoArchiveEnabled).toBeUndefined();
@@ -153,11 +154,36 @@ describe('first-use memory guide', () => {
         expect(host.textContent).toContain('3/7');
     });
 
+    it('演示模式没有模型服务可填：向量记忆这一步可以直接继续，按跳过处理，不改任何配置', async () => {
+        mocked.os.apiConfig = { baseUrl: DEMO_MODEL_BASE, apiKey: 'fake-llm', model: DEMO_MODEL_ID };
+        const create = document.createElement('button'); create.dataset.guide = 'api-create-preset'; document.body.append(create);
+        setGuideStep(0); await render();
+        // 第 1 步不再教新建预设，步数从头到尾按 6 步算
+        expect(host.textContent).toContain('1/6 · 演示模式已开启');
+        expect(host.textContent).not.toContain('新建预设');
+        expect(create.classList.contains('first-use-highlight')).toBe(false);
+        create.remove();
+        await click('下一步');
+        expect(host.textContent).toContain('2/6');
+        expect(host.textContent).toContain('演示模式无需配置向量记忆');
+        await click('下一步');
+        expect(readGuideStep()).toBe(3);
+        expect(host.textContent).toContain('3/6');
+        expect(mocked.os.updateMemoryPalaceConfig).not.toHaveBeenCalled();
+        expect(mocked.os.characters[0].autoArchiveEnabled).toBeUndefined();
+        // 已经配好向量模型的，照常进下一步去开记忆开关
+        mocked.os.memoryPalaceConfig = { embedding: { baseUrl: 'https://example.test/v1', apiKey: 'test', model: 'embedding' }, lightLLM: { baseUrl: 'https://example.test/v1', apiKey: 'test', model: 'chat' } };
+        await act(async () => setGuideStep(1)); await render();
+        expect(host.textContent).not.toContain('演示模式无需配置向量记忆');
+        await click('下一步');
+        expect(readGuideStep()).toBe(2);
+    });
+
     it('does not claim automatic memory is enabled after skipping vector setup', async () => {
         mocked.os.memoryPalaceConfig.lightLLM = { baseUrl: 'https://example.test/v1', apiKey: 'test', model: 'chat' };
         setGuideStep(1); await render(); await click('暂时跳过向量记忆');
         await act(async () => setGuideStep(6));
-        expect(host.textContent).toContain('本次引导没有为你开启全自动记忆');
+        expect(host.textContent).toContain('本次引导未开启全自动记忆');
         expect(host.textContent).not.toContain('7/7');
         await click('完成引导'); expect(host.textContent).toBe('');
     });
@@ -172,14 +198,14 @@ describe('first-use memory guide', () => {
         await render();
         expect(readGuideStep()).toBe(4);
         expect(generate.classList.contains('first-use-highlight')).toBe(true);
-        await click('知道了，回桌面');
+        await click('知道了，返回桌面');
         expect(readGuideStep()).toBe(5);
         expect(mocked.os.openApp).toHaveBeenLastCalledWith(AppID.Launcher);
         await render();
         await click('下一步'); expect(readGuideStep()).toBe(5);
         mocked.os.activeApp = AppID.Chat; await render();
         expect(readGuideStep()).toBe(6);
-        expect(host.textContent).toContain('全自动用户大部分时候不需要操作');
+        expect(host.textContent).toContain('全自动用户通常无需操作');
         await click('完成引导');
         expect(host.textContent).toBe('');
         expect(mocked.os.openApp).toHaveBeenLastCalledWith(AppID.Launcher);
@@ -200,6 +226,20 @@ it('首次 API 引导从新建入口转到创建窗口地址栏', async () => {
  expect(address.classList.contains('first-use-highlight')).toBe(true);
  expect(create.classList.contains('first-use-highlight')).toBe(false);
  expect(mocked.os.apiConfig).toEqual({});
+});
+
+it('创建窗口里圈出地址栏时不居中，名称栏不会被滚出去；弹窗以引导以下为界', async () => {
+ const nextFrame = () => new Promise(resolve => requestAnimationFrame(() => resolve(null)));
+ setGuideStep(0); await render(); await render();
+ const editor = document.createElement('div'); editor.setAttribute('data-api-preset-editor', '');
+ const address = document.createElement('label'); address.dataset.apiField = 'base-url'; editor.append(address);
+ const scroll = vi.fn(); address.scrollIntoView = scroll;
+ await act(async () => { host.append(editor); });
+ await act(async () => { await nextFrame(); });
+ expect(scroll).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
+ // iOS 主屏幕版的 App 容器平时不加 contain，fixed 弹窗会按整屏居中、顶到引导底下
+ const shell = readFileSync(path.resolve(__dirname, '../components/PhoneShell.tsx'), 'utf8');
+ expect(shell).toContain("contain: useIOSStandaloneLayout && !firstUseGuideActive ? undefined : 'layout style paint'");
 });
 
 it('首启弹窗开着时引导不出现也不跳页，弹窗关掉后才从记录的步骤开始', async () => {

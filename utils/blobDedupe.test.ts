@@ -191,7 +191,7 @@ describe('入参体检（改错不可逆，一律拒绝）', () => {
         const ghost = `${BLOBREF_PREFIX}b_ghost`;
         await seedStore('characters', [{ id: 'c1', avatar: dup }]);
 
-        await expect(rewriteBlobRefs(new Map([[dup, ghost]]))).rejects.toThrow(/读不到 Blob/);
+        await expect(rewriteBlobRefs(new Map([[dup, ghost]]))).rejects.toThrow(/无法读取 Blob/);
         expect((await readRow('characters', 'c1')).avatar).toBe(dup);
     });
 });
@@ -203,7 +203,7 @@ describe('与孤儿 GC 的配合', () => {
         expect(REF_SOURCE_STORES.length).toBeGreaterThan(0);
         expect([...REF_SOURCE_STORES]).toEqual(
             [
-                'daily_schedule', 'anniversaries', 'life_records', 'workout_routines', 'characters', 'messages', 'cc_custom_parts', 'songs', 'gallery', 'assets', 'themes', 'emojis',
+                'daily_schedule', 'anniversaries', 'life_records', 'tracker_entries', 'workout_routines', 'characters', 'messages', 'cc_custom_parts', 'songs', 'gallery', 'assets', 'themes', 'emojis',
                 'user_profile', 'social_posts', 'groups', 'character_groups', 'story_theater_masks',
                 'bank_data', 'guidebook', 'life_sim', 'pixel_home_assets',
             ],

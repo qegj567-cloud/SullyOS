@@ -103,7 +103,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
             <div className="flex items-center justify-between mb-3">
                 <button
                     onClick={goPrevMonth}
-                    className="w-8 h-8 flex items-center justify-center rounded-full active:scale-95 transition"
+                    className="relative before:absolute before:-inset-1 before:content-[''] w-8 h-8 flex items-center justify-center rounded-full active:scale-95 transition"
                     style={{ background: 'rgba(253,246,231,0.7)', color: PAPER_TONES.ink }}
                     aria-label="上一月"
                 >
@@ -133,7 +133,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
                         {year}<span className="mx-1" style={{ color: accentColor }}>·</span>{pad2(month + 1)}
                     </div>
                     {title && (
-                        <div className="text-[11px] mt-1" style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}>
+                        <div className="text-xs mt-1" style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}>
                             {title}
                         </div>
                     )}
@@ -141,7 +141,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
                 <div className="flex gap-1">
                     <button
                         onClick={goToday}
-                        className="w-8 h-8 flex items-center justify-center rounded-full active:scale-95 transition"
+                        className="relative before:absolute before:-inset-y-1 before:-left-1.5 before:-right-0.5 before:content-[''] w-8 h-8 flex items-center justify-center rounded-full active:scale-95 transition"
                         style={{ background: 'rgba(253,246,231,0.7)', color: PAPER_TONES.ink }}
                         aria-label="回到今天"
                         title="回到今天"
@@ -150,7 +150,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
                     </button>
                     <button
                         onClick={goNextMonth}
-                        className="w-8 h-8 flex items-center justify-center rounded-full active:scale-95 transition"
+                        className="relative before:absolute before:-inset-y-1 before:-left-0.5 before:-right-1.5 before:content-[''] w-8 h-8 flex items-center justify-center rounded-full active:scale-95 transition"
                         style={{ background: 'rgba(253,246,231,0.7)', color: PAPER_TONES.ink }}
                         aria-label="下一月"
                     >
@@ -164,7 +164,7 @@ const CalendarView: React.FC<CalendarViewProps> = ({
                 {WEEK_LABELS.map((w, i) => (
                     <div
                         key={i}
-                        className="text-center text-[10px] py-1 tracking-widest"
+                        className="text-center text-[11px] py-1 tracking-widest"
                         style={{
                             ...CUTE_STACK,
                             color: i === 0 || i === 6 ? accentColor : PAPER_TONES.inkSoft,
@@ -225,8 +225,8 @@ const CalendarView: React.FC<CalendarViewProps> = ({
 
             {/* 底部小提示 */}
             <div
-                className="text-[10px] text-center mt-3 italic"
-                style={{ ...CUTE_STACK, color: PAPER_TONES.inkFaint }}
+                className="text-xs text-center mt-3 italic"
+                style={{ ...CUTE_STACK, color: PAPER_TONES.inkSoft }}
             >
                 点哪天 · 写哪天 ♡
             </div>

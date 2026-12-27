@@ -16,8 +16,8 @@ const DemoModelRow: React.FC = () => {
                 <div className="text-sm font-bold text-slate-700">{on ? '演示模式已开启' : '演示模式'}</div>
                 <p className="mt-1 text-xs leading-relaxed text-slate-500">
                     {on
-                        ? '现在的回复是固定的演示内容，不是 AI 生成的。接入自己的模型服务前先退出演示。'
-                        : '还没有模型服务时，用固定的演示回复看看聊天流程。回复在本机生成，不联网。'}
+                        ? '当前各项功能使用固定的示例内容，并非 AI 生成。接入自己的模型服务前，请先退出演示。'
+                        : '尚未接入模型服务时，可通过固定的示例内容体验大部分功能。示例由本机提供，不联网。'}
                 </p>
             </div>
             <button

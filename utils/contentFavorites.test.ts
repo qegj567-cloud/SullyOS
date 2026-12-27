@@ -2,9 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { GalleryImage, Message } from '../types';
 import { DB, openDB } from './db';
 import JSZip from 'jszip';
-import { writeV2Backup, assembleV2Backup } from './backupFormat';
 import { stripBackupImages } from './backupExport';
-import { collectBlobRefs, writeBlobsToZip, readBlobsIndex, restoreBlobsFromZip } from './backupBlobs';
+import { collectBlobRefs, readBlobsIndex, restoreBlobsFromZip } from './backupBlobs';
 import { getBlobForRef, deleteBlobRef, restoreBlobRef } from './blobRef';
 import {
     CONTENT_FAVORITES_INDEX_ASSET_ID,
@@ -18,6 +17,8 @@ import {
     saveConversationContentFavorite,
     saveGroupConversationContentFavorite,
 } from './contentFavorites';
+import { readLegacyFullData } from '../test/fixtures/legacyBackupWriter';
+import { assembleV2Backup, writeV2Backup, writeBlobsToZip } from '../test/fixtures/legacyBackupWriter';
 
 const CHAR_ID = 'content-favorite-test-char';
 
@@ -61,7 +62,7 @@ describe('content favorites reference index', () => {
         expect(imageRef).toMatch(/^blobref:/);
         await DB.clearMessages(CHAR_ID);
         expect(await DB.getMessageById(user.id)).toBeFalsy();
-        const data = mode === 'full' ? await DB.exportFullData() : {
+        const data = mode === 'full' ? await readLegacyFullData() : {
             contentFavoritesIndex: stripBackupImages(await DB.getAssetRaw(CONTENT_FAVORITES_INDEX_ASSET_ID)),
         };
         const zip = new JSZip();

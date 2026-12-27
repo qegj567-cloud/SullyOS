@@ -211,7 +211,7 @@ export const UnifiedLifeCalendar: React.FC<UnifiedLifeCalendarProps> = ({
                             type="button"
                             aria-label="上一周"
                             onClick={() => shiftStep(-1)}
-                            className="w-6 h-6 rounded-full flex items-center justify-center text-sm font-bold bg-white/80 active:scale-90"
+                            className="relative before:absolute before:-inset-2 before:content-[''] w-6 h-6 rounded-full flex items-center justify-center text-sm font-bold bg-white/80 active:scale-90"
                             style={{ color: 'var(--lf-crimson)', border: '1px solid var(--lf-rule)' }}
                         >
                             ‹
@@ -226,7 +226,7 @@ export const UnifiedLifeCalendar: React.FC<UnifiedLifeCalendarProps> = ({
                             type="button"
                             aria-label="下一周"
                             onClick={() => shiftStep(1)}
-                            className="w-6 h-6 rounded-full flex items-center justify-center text-sm font-bold bg-white/80 active:scale-90"
+                            className="relative before:absolute before:-inset-2 before:content-[''] w-6 h-6 rounded-full flex items-center justify-center text-sm font-bold bg-white/80 active:scale-90"
                             style={{ color: 'var(--lf-crimson)', border: '1px solid var(--lf-rule)' }}
                         >
                             ›
@@ -241,7 +241,7 @@ export const UnifiedLifeCalendar: React.FC<UnifiedLifeCalendarProps> = ({
                                     onSelectDate(today);
                                     setViewMonth(today.slice(0, 7));
                                 }}
-                                className="text-[10.5px] font-bold px-2.5 py-1 rounded-full bg-white/85"
+                                className="text-xs font-bold px-2.5 py-1 rounded-full bg-white/85"
                                 style={{ color: 'var(--lf-crimson)', border: '1px solid var(--lf-rule)' }}
                             >
                                 回今天
@@ -253,7 +253,7 @@ export const UnifiedLifeCalendar: React.FC<UnifiedLifeCalendarProps> = ({
                                 setViewMonth(selectedDate.slice(0, 7));
                                 setExpanded(true);
                             }}
-                            className="text-[11px] font-semibold px-3 py-1 rounded-full bg-white/90 shadow-sm"
+                            className="text-xs font-semibold px-3 py-1 rounded-full bg-white/90 shadow-sm"
                             style={{ color: 'var(--lf-crimson)', border: '1px solid var(--lf-rule)' }}
                         >
                             月历 ▾
@@ -287,7 +287,7 @@ export const UnifiedLifeCalendar: React.FC<UnifiedLifeCalendarProps> = ({
                                 className="relative z-[1] flex flex-col items-center gap-1 py-0.5 active:scale-95"
                             >
                                 <span
-                                    className="text-[10px] font-semibold"
+                                    className="text-[11px] font-semibold"
                                     style={{ color: isSel ? 'var(--lf-crimson)' : 'var(--lf-muted)' }}
                                 >
                                     {WEEK_LABELS[idx]}
@@ -417,7 +417,7 @@ export const UnifiedLifeCalendar: React.FC<UnifiedLifeCalendarProps> = ({
 
                 {f === 'expense' && txDay && (txDay.exp > 0 || txDay.inc > 0) ? (
                     <span
-                        className="text-[8px] leading-none tabular-nums truncate max-w-full px-0.5 font-semibold"
+                        className="text-[10px] leading-none tabular-nums truncate max-w-full px-0.5 font-semibold"
                         style={{ color: isSel ? '#ffffff' : 'var(--lf-crimson)' }}
                     >
                         {txDay.exp > 0 ? `-${formatMoney(txDay.exp)}` : `+${formatMoney(txDay.inc)}`}
@@ -444,7 +444,7 @@ export const UnifiedLifeCalendar: React.FC<UnifiedLifeCalendarProps> = ({
                         type="button"
                         aria-label="上个月"
                         onClick={() => shiftStep(-1)}
-                        className="w-6 h-6 rounded-full flex items-center justify-center text-sm font-bold lf-btn-brass"
+                        className="relative before:absolute before:-inset-2 before:content-[''] w-6 h-6 rounded-full flex items-center justify-center text-sm font-bold lf-btn-brass"
                     >
                         ‹
                     </button>
@@ -455,7 +455,7 @@ export const UnifiedLifeCalendar: React.FC<UnifiedLifeCalendarProps> = ({
                         type="button"
                         aria-label="下个月"
                         onClick={() => shiftStep(1)}
-                        className="w-6 h-6 rounded-full flex items-center justify-center text-sm font-bold lf-btn-brass"
+                        className="relative before:absolute before:-inset-2 before:content-[''] w-6 h-6 rounded-full flex items-center justify-center text-sm font-bold lf-btn-brass"
                     >
                         ›
                     </button>
@@ -469,7 +469,7 @@ export const UnifiedLifeCalendar: React.FC<UnifiedLifeCalendarProps> = ({
                                 onSelectDate(today);
                                 setViewMonth(today.slice(0, 7));
                             }}
-                            className="text-[10.5px] font-bold px-2.5 py-1 rounded-full lf-btn-brass"
+                            className="text-xs font-bold px-2.5 py-1 rounded-full lf-btn-brass"
                         >
                             回今天
                         </button>
@@ -477,7 +477,7 @@ export const UnifiedLifeCalendar: React.FC<UnifiedLifeCalendarProps> = ({
                     <button
                         type="button"
                         onClick={() => setExpanded(false)}
-                        className="text-[10.5px] font-bold px-3 py-1 rounded-full lf-btn-primary"
+                        className="text-xs font-bold px-3 py-1 rounded-full lf-btn-primary"
                     >
                         收起周历 ▴
                     </button>
@@ -492,7 +492,7 @@ export const UnifiedLifeCalendar: React.FC<UnifiedLifeCalendarProps> = ({
                             key={key}
                             type="button"
                             onClick={() => setLayerFilter(key)}
-                            className={`shrink-0 px-2.5 py-1 text-[10.5px] ${active ? 'lf-btn-primary' : 'lf-btn-brass'}`}
+                            className={`shrink-0 px-2.5 py-1 text-xs ${active ? 'lf-btn-primary' : 'lf-btn-brass'}`}
                         >
                             {label}
                         </button>
@@ -502,7 +502,7 @@ export const UnifiedLifeCalendar: React.FC<UnifiedLifeCalendarProps> = ({
 
             <div className="grid grid-cols-7 text-center mb-1">
                 {WEEK_LABELS.map(w => (
-                    <span key={w} className="text-[10px] font-semibold" style={{ color: 'var(--lf-faint)' }}>{w}</span>
+                    <span key={w} className="text-[11px] font-semibold" style={{ color: 'var(--lf-muted)' }}>{w}</span>
                 ))}
             </div>
 
@@ -512,7 +512,7 @@ export const UnifiedLifeCalendar: React.FC<UnifiedLifeCalendarProps> = ({
 
             {/* 经期 / 预测经期 / 排卵期 清晰图例 */}
             <div
-                className="flex flex-wrap items-center justify-between gap-2 mt-2.5 pt-2 text-[10px] border-t border-dashed"
+                className="flex flex-wrap items-center justify-between gap-2 mt-2.5 pt-2 text-[11px] border-t border-dashed"
                 style={{ borderColor: 'var(--lf-rule)', color: 'var(--lf-muted)' }}
             >
                 <div className="flex flex-wrap items-center gap-2.5">
@@ -532,10 +532,10 @@ export const UnifiedLifeCalendar: React.FC<UnifiedLifeCalendarProps> = ({
                 </div>
                 <span>
                     {layerFilter === 'period'
-                        ? '点过去日期可补记经期'
+                        ? '点击过去日期可补记经期'
                         : activeCharacterCount > 0
                             ? `${activeCharacterCount} 位角色感知中`
-                            : '点任意日期查阅'}
+                            : '点击任意日期查阅'}
                 </span>
             </div>
         </section>

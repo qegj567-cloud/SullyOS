@@ -312,7 +312,7 @@ describe('speechToText microphone start-up (API providers)', () => {
     await vi.advanceTimersByTimeAsync(3000);
     await started;
     expect(env.cb.onListening).not.toHaveBeenCalled();
-    expect(env.cb.onError).toHaveBeenCalledWith('麦克风没有开始收音，请再试一次');
+    expect(env.cb.onError).toHaveBeenCalledWith('麦克风未开始收音，请重试');
     expect(env.cb.onEnd).toHaveBeenCalledTimes(1);
     expect(env.track.stop).toHaveBeenCalled();
     expect(env.contexts[0].close).toHaveBeenCalled();

@@ -15,6 +15,7 @@ import { isExpense, parseLedgerAmount } from '../utils/bankLedger';
 import { getLocalDateKey } from '../utils/localDate';
 import { sumMoney, roundMoney } from '../utils/format';
 import { useLocalDateKey } from '../hooks/useLocalDateKey';
+import { useGeneration } from '../hooks/useGeneration';
 import { useAppShortcut } from '../utils/appShortcutLaunch';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { trackEvent } from '../utils/analytics';
@@ -23,8 +24,8 @@ import { loadCharacterContextMessages } from '../utils/chatContextRange';
 import { dialogueMaxTokens, resolveDialogueApi } from '../utils/characterApi';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
 import { safeFetchJson, extractContent } from '../utils/safeApi';
-import { processImage } from '../utils/file';
-import { isBlobRef } from '../utils/blobRef';
+import { useCropPicker } from '../components/os/ImageCropDialog';
+import { blobToDataUrl, isBlobRef } from '../utils/blobRef';
 import Modal from '../components/os/Modal';
 import TokenImg from '../components/os/TokenImg';
 import { Cake, ChartBar, ClipboardText, Storefront, CaretLeft, Plus } from '@phosphor-icons/react';
@@ -139,9 +140,10 @@ export default function BankApp() {
             alive.current = false;
         };
     }, [today, retry]);
-    async function update(fn: (p: BankFullState) => BankFullState) {
+    /** whenClosed：已付费的生成结果在离开店铺后仍要落库。 */
+    async function update(fn: (p: BankFullState) => BankFullState, whenClosed = false) {
         return serial(async () => {
-            if (!alive.current) throw new Error('店铺已关闭');
+            if (!alive.current && !whenClosed) throw new Error('店铺已关闭');
             const saved = await DB.getBankState();
             if (!saved?.shop.patisserieStudio) throw new Error('请重新打开店铺');
             const next = fn(saved);
@@ -149,7 +151,7 @@ export default function BankApp() {
             if (alive.current) setState(next);
             return next;
         }).catch((e) => {
-            if (alive.current) addToast('店铺保存失败，请重试', 'error');
+            if (alive.current && !whenClosed) addToast('店铺保存失败，请重试', 'error');
             throw e;
         });
     }
@@ -167,7 +169,6 @@ export default function BankApp() {
 
     // Staff Edit Form
     const [editingStaff, setEditingStaff] = useState<ShopStaff | null>(null);
-    const staffImageInputRef = useRef<HTMLInputElement>(null);
 
     const owners = new Set(characters.map((char) => char.id));
     const pendingCards = (state.shop.patisserieStudio?.dailyZines || [])
@@ -207,7 +208,7 @@ export default function BankApp() {
         try {
             const amount = parseLedgerAmount(txAmount);
             if (amount === null || !txNote.trim()) {
-                addToast('请填写大于零的金额（最多两位小数）和内容哦', 'error');
+                addToast('请填写大于零的金额（最多两位小数）和内容', 'error');
                 return;
             }
 
@@ -254,7 +255,7 @@ export default function BankApp() {
         const tx = transactions.find((t) => t.id === id);
         if (!tx) return;
         const confirmed = await requestConfirm({
-            title: '删除这条账目？',
+            title: '删除此账目？',
             message: `确定删除「${tx.note || '未备注'}」（${state.config.currencySymbol}${tx.amount}）吗？删除后无法恢复。`,
             confirmText: '删除',
             variant: 'danger',
@@ -321,16 +322,11 @@ export default function BankApp() {
         }));
         setShowStaffEdit(false);
     };
-    const handleStaffImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (file && editingStaff && !editingStaff.inHouseCat && !editingStaff.recruitRarity)
-            try {
-                const avatar = await processImage(file);
-                setEditingStaff({ ...editingStaff, avatar, showMochi: false });
-            } catch {
-                addToast('图片读取失败', 'error');
-            }
-    };
+    const staffImageTargetRef = useRef<string | null>(null);
+    const staffImagePicker = useCropPicker('店员头像', async blob => {
+        const avatar = await blobToDataUrl(blob);
+        setEditingStaff((prev) => (prev && prev.id === staffImageTargetRef.current ? { ...prev, avatar, showMochi: false } : prev));
+    });
     const studio = state.shop.patisserieStudio;
     const layout = studio?.layoutMode || 'editorial';
     const toggleLayout = async () => {
@@ -353,7 +349,15 @@ export default function BankApp() {
             addToast(`店长已拍板！今日值班手记定稿，领到 ${shiftDecisionReward} 甜点币`, 'success');
         }
     }
+    const guestbookGeneration = useGeneration('bank:guestbook', { onSettled: outcome => {
+        // 可能是离开前发起的那一轮，界面要重新读
+        if (outcome === 'done') void serial(async () => {
+            const saved = await DB.getBankState();
+            if (saved && alive.current) setState(saved);
+        }).catch(error => console.warn('[bank] 店铺刷新失败', error));
+    } });
     async function handleRefreshGuestbook(preferredCharId?: string) {
+        if (guestbookGeneration.running) return;
         if (state.shop.actionPoints < guestbookRefreshCost) {
             addToast(`甜点币不足（需 ${guestbookRefreshCost} 币），先去茶席出餐或记一笔账吧`, 'error');
             return;
@@ -367,11 +371,11 @@ export default function BankApp() {
             addToast('请先创建至少一位角色再来邀请串门', 'error');
             return;
         }
-        try {
+        await guestbookGeneration.run('AI 生成客评中', async gen => {
             const char = structuredClone(visitor);
             const api = resolveDialogueApi(apiConfig, char);
             if (!api.baseUrl || !api.model) throw new Error('请先配置角色对话 API');
-            await injectMemoryPalace(char);
+            await gen.wait(injectMemoryPalace(char));
             const recentMessages = await loadCharacterContextMessages(char);
             const chatSnippet = summarizeRecentChatForGuestbook(recentMessages);
             const curStudio = state.shop.patisserieStudio;
@@ -417,6 +421,7 @@ export default function BankApp() {
                         max_tokens: Math.max(800, dialogueMaxTokens(api)),
                         stream: api.stream ?? false,
                     }),
+                    signal: gen.signal,
                 },
                 0,
                 0,
@@ -430,27 +435,10 @@ export default function BankApp() {
             );
             const rawReply = extractContent(result);
             if (typeof rawReply !== 'string' || !rawReply.trim()) {
-                throw new Error('没有收到留言正文，甜点币未扣除');
+                throw new Error('未收到留言正文，甜点币未扣除');
             }
             const newEntries = parseGuestbookResponse(rawReply, char);
-            if (!alive.current) return;
-
-            for (const entry of newEntries) {
-                if (entry.isChar && entry.charId) {
-                    try {
-                        const msgId = await DB.saveMessage({
-                            charId: entry.charId,
-                            role: 'system',
-                            type: 'text',
-                            content: `[系统: ${entry.authorName} 拜访了${userProfile.name || '店长'}的记账App咖啡馆，并表示："${entry.content}"]`,
-                        });
-                        entry.systemMessageId = msgId;
-                    } catch {
-                        // Non-fatal if private system note fails to append.
-                    }
-                }
-            }
-
+            gen.commit();
             let committed = false;
             await update((p) => {
                 if (p.shop.actionPoints < guestbookRefreshCost) return p;
@@ -472,14 +460,33 @@ export default function BankApp() {
                         },
                     },
                 };
-            });
-            if (committed) {
-                trackEvent('手动刷新店铺情报志');
-                addToast(`${char.name}与客人们在留言簿留下了新反应！`, 'success');
+            }, true);
+            if (!committed) throw new Error('甜点币不足，本次留言未保存');
+            trackEvent('手动刷新店铺情报志');
+            addToast(`${char.name}与客人们在留言簿留下了新反应！`, 'success');
+
+            // 留言存好才写私聊，私聊里不会出现留言簿上没有的话。写不进去不影响留言。
+            const own = newEntries.find((e) => e.isChar && e.charId);
+            if (own) {
+                try {
+                    const systemMessageId = await DB.saveMessage({
+                        charId: own.charId!,
+                        role: 'system',
+                        type: 'text',
+                        content: `[系统: ${own.authorName} 拜访了${userProfile.name || '店长'}的记账App咖啡馆，并表示："${own.content}"]`,
+                    });
+                    await update((p) => ({
+                        ...p,
+                        shop: {
+                            ...p.shop,
+                            guestbook: (p.shop.guestbook || []).map((g) => g.id === own.id ? { ...g, systemMessageId } : g),
+                        },
+                    }), true);
+                } catch (error) {
+                    console.warn('[bank] 串门留言写入私聊失败', error);
+                }
             }
-        } catch (e) {
-            addToast(e instanceof Error ? e.message : '刷新留言簿失败', 'error');
-        }
+        });
     }
     async function handleDeleteGuestbookEntry(entryId: string) {
         const entry = (state.shop.guestbook || []).find((g) => g.id === entryId);
@@ -515,7 +522,8 @@ export default function BankApp() {
             data-layout={layout}
             style={posterStyle(studio?.posterTheme)}
         >
-            <header className="cafe-head" data-statusbar-tone={studio?.posterTheme === 'band' || studio?.posterTheme === 'felt' ? 'dark' : 'light'}>
+            {/* 深底顶栏换白字：夜场票根全程深底，深蓝毛毡只有料理台是浅底 */}
+            <header className="cafe-head" data-statusbar-tone={studio?.posterTheme === 'band' || (studio?.posterTheme === 'felt' && activeTab !== 'studio') ? 'light' : undefined}>
                 <button className="cafe-back" onClick={() => activeTab === 'manage' && staffRoom ? setStaffRoom(false) : closeApp()} aria-label={activeTab === 'manage' && staffRoom ? '返回店务' : '返回桌面'}>
                     <CaretLeft size={18} weight="bold" />返回
                 </button>
@@ -592,11 +600,12 @@ export default function BankApp() {
                             }}
                             onResolveShift={handleResolveShift}
                             onRefreshGuestbook={handleRefreshGuestbook}
+                            guestbookGeneration={guestbookGeneration}
                             onDeleteGuestbook={handleDeleteGuestbookEntry}
                             onDeleteIssue={async (id) => {
                                 if (
                                     !(await confirmRemoval(
-                                        '删除这篇往期手记？',
+                                        '删除此往期手记？',
                                         '删除后将从往期值班手账中移除。',
                                     ))
                                 )
@@ -703,7 +712,7 @@ export default function BankApp() {
                                 trackEvent('打开新增心愿弹窗');
                             }}
                             onDeleteGoal={async (id) => {
-                                if (await confirmRemoval('删除存钱心愿？', '删除后无法恢复这只心愿罐。'))
+                                if (await confirmRemoval('删除存钱心愿？', '此心愿罐删除后无法恢复。'))
                                     await update((p) => ({
                                         ...p,
                                         goals: p.goals.filter((g) => g.id !== id),
@@ -793,7 +802,7 @@ export default function BankApp() {
                                 if (
                                     !(await confirmRemoval(
                                         '解雇店员？',
-                                        '档案会留在离职员工中，可随时复聘。',
+                                        '档案会保留在离职员工中，可随时复聘。',
                                     ))
                                 )
                                     return;
@@ -910,7 +919,7 @@ export default function BankApp() {
                             value={txNote}
                             onChange={(e) => setTxNote(e.target.value)}
                             className="w-full bg-[#FDF6E3] border-2 border-[#E8DCC8] rounded-2xl px-4 py-4 text-base font-medium text-[#5D4037] focus:border-[#FF7043] outline-none transition-colors"
-                            placeholder={txType === 'income' ? '收入来源（工资 / 奖金…）' : '买什么了？'}
+                            placeholder={txType === 'income' ? '收入来源（工资 / 奖金…）' : '支出内容'}
                         />
                     </div>
                 </div>
@@ -1020,11 +1029,11 @@ export default function BankApp() {
                                         ? 'group cursor-pointer'
                                         : ''
                                 }`}
-                                onClick={() =>
-                                    !editingStaff.inHouseCat &&
-                                    !editingStaff.recruitRarity &&
-                                    staffImageInputRef.current?.click()
-                                }
+                                onClick={() => {
+                                    if (editingStaff.inHouseCat || editingStaff.recruitRarity) return;
+                                    staffImageTargetRef.current = editingStaff.id;
+                                    staffImagePicker.open();
+                                }}
                             >
                                 {/* 店员头像可能是图床直链 / base64 / blobref 令牌，三种都算图；其余当团子立绘显示。 */}
                                 {!editingStaff.inHouseCat &&
@@ -1041,20 +1050,11 @@ export default function BankApp() {
                                     <StaffPortrait staff={editingStaff} />
                                 )}
                                 {!editingStaff.inHouseCat && !editingStaff.recruitRarity && (
-                                    <>
-                                        <div className="absolute inset-0 bg-black/30 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                                            <span className="text-white text-xs font-bold bg-black/40 px-2 py-1 rounded-lg">
-                                                上传图
-                                            </span>
-                                        </div>
-                                        <input
-                                            type="file"
-                                            ref={staffImageInputRef}
-                                            className="hidden"
-                                            accept="image/*"
-                                            onChange={handleStaffImageUpload}
-                                        />
-                                    </>
+                                    <div className="absolute inset-0 bg-black/30 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                                        <span className="text-white text-xs font-bold bg-black/40 px-2 py-1 rounded-lg">
+                                            上传图
+                                        </span>
+                                    </div>
                                 )}
                             </div>
                             <div className="flex-1 space-y-3">
@@ -1114,6 +1114,7 @@ export default function BankApp() {
                     </p>
                 </div>
             </Modal>
+            {staffImagePicker.element}
             {confirmDialog}
         </div>
     );

@@ -207,7 +207,7 @@ try {
     const fontBytes = readFileSync('assets/fonts/subtitle-rounded-bold.woff2');
     await page.evaluate(async data => window.subtitleQA.DB.saveAsset('custom_font_data', data), 'data:font/woff2;base64,' + fontBytes.toString('base64'));
     await page.getByRole('button', { name: '字幕设置与预览' }).click();
-    await page.getByRole('option', { name: '外观里正在使用的字体' }).waitFor({ state: 'attached' });
+    await page.getByRole('option', { name: '外观中正在使用的字体' }).waitFor({ state: 'attached' });
     await page.getByLabel('字幕字体', { exact: true }).selectOption('appearance-current');
     await page.waitForFunction(() => document.querySelector('select[aria-label="字幕字体"]').value.startsWith('font_library_'));
     const importedId = await page.getByLabel('字幕字体', { exact: true }).inputValue();

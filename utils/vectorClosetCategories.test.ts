@@ -42,7 +42,7 @@ it('本地衣柜支持个人分类与名称搜索，分类删除仅解除归属�
   await saveClosetOutfit(saved(),'蓝色外套',a);
   await updateClosetCategories({action:'add',name:'下雨天',id},a);
   await updateClosetCategories({action:'add',name:'放假'},a);
-  await expect(updateClosetCategories({action:'rename',name:'下雨天',newName:'放假'},a)).rejects.toThrow(/已有/);
+  await expect(updateClosetCategories({action:'rename',name:'下雨天',newName:'放假'},a)).rejects.toThrow(/已存在/);
   await updateClosetCategories({action:'rename',name:'下雨天',newName:' 冬季 '},a);
   const first=await loadClosetIndex(a);
   expect(first.categories).toEqual(['冬季','放假']);

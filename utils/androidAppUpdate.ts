@@ -80,7 +80,7 @@ export const parseAndroidUpdateManifest = (input: unknown): AndroidUpdateManifes
   const sha256 = typeof value.sha256 === 'string'
     ? value.sha256.trim().replace(/^sha256:/i, '').toLowerCase()
     : '';
-  if (Number(value.schemaVersion) !== 1) throw new Error('暂不支持这份更新清单');
+  if (Number(value.schemaVersion) !== 1) throw new Error('暂不支持该更新清单');
   if (!Number.isSafeInteger(versionCode) || versionCode <= 0 || !versionName) throw new Error('更新版本号无效');
   if (!/^https:\/\//i.test(apkUrl)) throw new Error('APK 下载地址必须使用 HTTPS');
   if (!/^[a-f0-9]{64}$/.test(sha256)) throw new Error('APK SHA-256 无效');
@@ -104,7 +104,7 @@ export const getInstalledAndroidAppInfo = (): Promise<InstalledAndroidAppInfo> =
 
 export const fetchAndroidUpdateManifest = async (): Promise<AndroidUpdateManifest> => {
   const manifestUrl = getAndroidUpdateManifestUrl();
-  if (!/^https:\/\//i.test(manifestUrl)) throw new Error('当前安装包没有配置更新地址');
+  if (!/^https:\/\//i.test(manifestUrl)) throw new Error('当前安装包未配置更新地址');
   const url = new URL(manifestUrl);
   url.searchParams.set('_', String(Date.now()));
   const response = await fetch(url.toString(), { cache: 'no-store' });

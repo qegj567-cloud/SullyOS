@@ -1,5 +1,6 @@
 import { hashBlob } from '@rei-standard/blob-store';
-import type { CharacterProfile, Emoji, EmojiCategory, Message } from '../../types';
+import { AppID, type CharacterProfile, type Emoji, type EmojiCategory, type Message } from '../../types';
+import { isAppDisabled } from '../disabledApps';
 import { clearStaleMemoryMirror, openDB } from '../db';
 import { getBlobForRef, isBlobRef, putImageBlobDeduped } from '../blobRef';
 import { withSharedAssetLock } from '../sharedAssetLock';
@@ -56,7 +57,7 @@ async function changeCollection<T>(charId: string, change: (
         let result: T, error: unknown;
         rows.onsuccess = () => {
             try {
-                if (!owner.result) throw new Error('找不到收件角色');
+                if (!owner.result) throw new Error('未找到收件角色');
                 const target = stickerGroupFor(owner.result, group.result);
                 if (target.personalOnly || target.allowedCharacterIds?.length !== 1 || target.allowedCharacterIds[0] !== charId)
                     throw new Error('请先将专属表情分组设为仅该角色可用');
@@ -72,7 +73,7 @@ export async function deliverStickerPack(char: Owner, samples: readonly Sample[]
     options: { project: Blob; sully: boolean; signal?: AbortSignal }) {
     const { signal, project, sully } = options;
     if (isSelfPet(char.id)) throw new Error('自己的桌宠请直接加入我的表情');
-    if (!char.id || !samples.length || !project.size) throw new Error('请先选好要寄出的表情');
+    if (!char.id || !samples.length || !project.size) throw new Error('请先选择要寄出的表情');
     signal?.throwIfAborted();
     return withSharedAssetLock('shared', async () => {
         const projectRef = (await putImageBlobDeduped(project)).token;
@@ -120,6 +121,7 @@ export async function deliverStickerPack(char: Owner, samples: readonly Sample[]
 }
 
 export async function prepareStickerDelivery(charId: string) {
+    if (isAppDisabled(AppID.DesktopPet)) return; // 礼物保持待收，重新启用后再送
     const cards = (await waiting(charId)).map(row => row.metadata.scoreCard)
         .filter(card => card.items.every(item => isBlobRef(item.url)));
     if (!cards.length) return;

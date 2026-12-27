@@ -9,7 +9,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const flags = vi.hoisted(() => ({ netease: false }));
-vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true, packageHas: () => flags.netease }));
+vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true, IS_PACKAGED_APP: true, packageHas: () => flags.netease }));
 const os = { characters: [], userProfile: {}, addToast: vi.fn(), closeApp: vi.fn() };
 vi.mock('../context/OSContext', () => ({ useOS: () => os }));
 

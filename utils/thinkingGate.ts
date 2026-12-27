@@ -19,6 +19,13 @@
 export const modelRejectsThinkingWithTools = (model: string): boolean =>
   /gemini/i.test(model || '');
 
+/**
+ * 指定推理强度时，这个模型会不会因为请求里带着工具而打回。除了上面那些，OpenAI 从 GPT-5.4 起
+ * /chat/completions 带工具时 reasoning_effort 只能是 none。强度为「自动」时不看这一条。
+ */
+export const modelRejectsEffortWithTools = (model: string): boolean =>
+  modelRejectsThinkingWithTools(model) || /\bgpt-?(?:5\.(?:[4-9]|\d\d)|[6-9])/i.test(model || '');
+
 export const shouldSendThinkingParams = (input: {
   /** 用户在角色设置里开的「思考过程展示」。 */
   thinkingActive: boolean;

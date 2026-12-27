@@ -19,6 +19,14 @@ import {
   MODEL_MAX_MESSAGES,
   MODEL_USER_PER_DAY_DEFAULT,
   MODEL_USER_PER_MINUTE_DEFAULT,
+  NETWORK_BODY_MAX_BYTES,
+  NETWORK_HEADER_VALUE_MAX_LENGTH,
+  NETWORK_PER_DAY,
+  NETWORK_PER_MINUTE,
+  NETWORK_RESPONSE_MAX_BYTES,
+  NETWORK_TIMEOUT_MS,
+  NETWORK_VALUES_MAX_BYTES,
+  NETWORK_VALUES_MAX_DEPTH,
   PACKAGE_CODE_MAX_BYTES,
   PACKAGE_ICON_MAX_BYTES,
   PACKAGE_MAX_BYTES,
@@ -26,8 +34,13 @@ import {
   RENDER_MAX_MESSAGES_PER_SECOND,
   RENDER_MAX_NODES,
   RENDER_MAX_STRING_LENGTH,
+  SHORTCUT_ARG_MAX_LENGTH,
+  SHORTCUT_DESCRIPTION_MAX_LENGTH,
+  SHORTCUT_PARAMS_MAX,
+  SHORTCUTS_MAX,
   SPEECH_AUTO_PER_DAY_DEFAULT,
   SPEECH_TEXT_MAX_LENGTH,
+  STATUS_TEXT_MAX_LENGTH,
   SPEECH_USER_PER_DAY_DEFAULT,
   SPEECH_USER_PER_MINUTE_DEFAULT,
   STORAGE_DEFAULT_QUOTA_BYTES,
@@ -52,7 +65,7 @@ import { API_VERSION_FEATURES } from './manifest';
 import { PACKAGE_ICON_NAMES } from './package';
 import { HOST_ERROR_CODES, type HostErrorCode } from './protocol';
 import { EVENTS, GLOBAL_ATTRS, HTML_TAGS, INPUT_TYPES, SVG_ATTRS, SVG_TAGS, TAG_ATTRS } from './renderer';
-import { CUSTOM_APP_PERMISSIONS, CUSTOM_APP_WRITE_TARGETS, type CustomAppManifest, type CustomAppPermission, type CustomAppWidget, type CustomAppWriteTarget } from './types';
+import { CUSTOM_APP_PERMISSIONS, CUSTOM_APP_SHORTCUT_SCENES, CUSTOM_APP_WRITE_TARGETS, type CustomAppManifest, type CustomAppPermission, type CustomAppShortcutScene, type CustomAppWidget, type CustomAppWriteTarget } from './types';
 import { WRITE_LIFE_CATEGORIES } from './writeTargets';
 import { FRIEND_POST_TEXT_LIMIT } from '../friendFeedLimits';
 import { WIDGET_TEMPLATE_BANNED_TAGS } from '../launcherWidgetTemplate';
@@ -80,6 +93,12 @@ export const MANIFEST_RULES = {
   writePurposesMax: 10,
   imageUrlsMax: 16,
   imageUrlMaxLength: 300,
+  requestsMax: 10,
+  requestUrlMaxLength: 500,
+  requestHeadersMax: 10,
+  requestHeaderMaxLength: 300,
+  requestBodyMaxKb: 8,
+  secretsMax: 5,
 } as const;
 
 /** 每个短码给 App 作者的说明。新加短码不补这里就编译不过。 */
@@ -89,22 +108,24 @@ export const HOST_ERROR_HELP: Record<HostErrorCode, string> = {
   internal_error: '宿主这边出了意外，稍后可以重试',
   invalid_key: `存储的键不是 1–${STORAGE_KEY_MAX_LENGTH} 个字符的字符串`,
   not_serializable: '值存不成 JSON（undefined、函数、循环引用等）',
-  value_too_large: `单条值超过 ${mb(STORAGE_VALUE_MAX_BYTES)}；组件的文字超过 ${WIDGET_TEXT_MAX_LENGTH} 字`,
+  value_too_large: `单条值超过 ${mb(STORAGE_VALUE_MAX_BYTES)}；组件的文字超过 ${WIDGET_TEXT_MAX_LENGTH} 字；状态超过 ${STATUS_TEXT_MAX_LENGTH} 字`,
   quota_exceeded: '超出这个 App 的存储配额',
-  rate_limited: `存储写得太频繁（set、remove、clear、widget.set 合计每 ${seconds(STORAGE_WRITE_WINDOW_MS)}最多 ${STORAGE_WRITES_PER_WINDOW} 次）`,
+  rate_limited: `存储写得太频繁（set、remove、clear、widget.set、status.set 合计每 ${seconds(STORAGE_WRITE_WINDOW_MS)}最多 ${STORAGE_WRITES_PER_WINDOW} 次）`,
   invalid_argument: '参数的类型或形状不对；写入时也指内容不合第 9 节字段表的规矩',
   permission_not_declared: 'manifest 的 permissions 里没申请这项权限',
   denied: '用户拒绝了；调模型时也可能是确认一直没人点',
   character_not_granted: '这个角色不是用户挑给本 App 的，或者已经被删除',
-  unknown_purpose: 'generate 的 purpose 不是 modelPurposes 里登记过的 id，或者 write 的入口 id 不在 writePurposes 里',
+  unknown_purpose: '用途、写入入口或联网请求的 id 没在 manifest 里登记过',
+  not_reviewed: '本 App 没过审，不能联网，也不能写状态。重试没用，提示用户安装过审的版本',
+  network_failed: '联网请求连不上、超时、被跨域拦下、对方要跳转或响应太大，分不出是哪一种',
   not_user_triggered: '用途或写入入口登记的 trigger 是 user，或者调的是 navigate.chat，这次调用前却没有对应的点按（写入是没有剩下的名额）',
   busy: '已经有一个模型请求在跑（等确认也算），选择器正开着，或者同时在播的声音满了',
-  limit_reached: '碰到调模型（对话、识图、语音合成各算各的）、召回记忆或自动写入的次数上限',
+  limit_reached: '碰到调模型（对话、识图、语音合成各算各的）、召回记忆、自动写入或联网的次数上限',
   input_too_long: `system 加全部消息超过 ${MODEL_INPUT_MAX_LENGTH} 字；或者图片、提问、朗读的文字、声音超长`,
   no_api: '用户还没配置可用的对话 API；识图时是没配识图 API',
   model_failed: '模型、识图或语音合成请求失败、返回空，或者 App 关闭时请求被中止',
   output_limit: '模型把输出上限用完了还没写出回答（多半是思考用光了额度）。别传太小的 maxTokens，或提示用户调低、关闭思考',
-  unavailable: '这项能力用户没开（没开记忆宫殿、没配向量模型；没打开过哔哔；角色没配音色或没配语音服务），或者声音放不出来',
+  unavailable: '这项能力用户没开（没开记忆宫殿、没配向量模型；没打开过哔哔或停用了哔哔；角色没配音色或没配语音服务），或者声音放不出来',
   duplicate: '写进记忆宫殿的内容和已有记忆太像，没写',
 };
 
@@ -121,10 +142,12 @@ const PERMISSION_HELP: Record<CustomAppPermission, string> = {
   'images.pick': '让用户选一张图片：sully.images.pick',
   audio: '播放自带的声音：sully.audio.play / stop。申请了就能用，不弹授权',
   write: '把内容写回主应用：sully.write(入口 id, 内容)，入口登记在 writePurposes；sully.worldbook.mine',
+  network: '联网：sully.network.request，请求登记在 requests。只有过审的 App 能用',
+  status: '写一小段给聊天里的角色看的状态：sully.status.set。申请了就能用，不弹授权。只有过审的 App 能用',
 };
 
-/** 能标成必需的权限：读取类的几项。调模型、识图、语音合成、选图和写入每次都要用户当场确认，播放声音没有可问的授权，都不能标。 */
-const UNREQUIRABLE: readonly CustomAppPermission[] = ['model', 'vision', 'speech', 'images.pick', 'audio', 'write'];
+/** 能标成必需的权限：读取类的几项。调模型、识图、语音合成、选图和写入每次都要用户当场确认，播放声音没有可问的授权，联网启动前没有可问的，写状态没有可问的授权，都不能标。 */
+const UNREQUIRABLE: readonly CustomAppPermission[] = ['model', 'vision', 'speech', 'images.pick', 'audio', 'write', 'network', 'status'];
 const REQUIRABLE_PERMISSIONS = CUSTOM_APP_PERMISSIONS.filter((permission) => !UNREQUIRABLE.includes(permission));
 
 // ---- 写入 ----
@@ -231,7 +254,7 @@ export const WRITE_TARGET_DOCS: Record<CustomAppWriteTarget, WriteTargetDoc> = {
       { name: 'title', type: '字符串', required: true, rule: '纪念日名字', example: '第一次见面', singleLine: true },
       { name: 'date', type: '字符串', required: true, rule: 'YYYY-MM-DD，过去和将来都可以', example: '2027-02-14' },
     ],
-    host: '编号，日期类型记成只记这一次',
+    host: '编号，日期类型记成「单次」',
     notes: ['纪念日是按角色存的。不能带约定：内容里出现 appointment 或 proposedAppointment 字段就抛 invalid_argument。'],
   },
   'feed.post': {
@@ -242,7 +265,7 @@ export const WRITE_TARGET_DOCS: Record<CustomAppWriteTarget, WriteTargetDoc> = {
     }],
     host: '发布者（总是用户的主号）、发到公共广场、时间和编号；不能带图',
     notes: [
-      '用户还没打开过哔哔时抛 unavailable，确认框不弹，也不消耗名额。提示用户先打开一次哔哔再回来。',
+      '用户还没打开过哔哔，或在应用管理里停用了哔哔时抛 unavailable，确认框不弹，也不消耗名额。提示用户先启用并打开一次哔哔再回来。',
       '和用户手发的动态一样，角色和路人可能会来评论，角色评论时私聊里会收到一张记忆卡。用户撤销这笔写入时，动态连同它引出的评论和记忆卡一起删掉。',
     ],
   },
@@ -299,7 +322,8 @@ export const CUSTOM_APP_SAMPLE: { manifest: CustomAppManifest; code: string } = 
     version: '1.0.0',
     author: '示例',
     description: '记下此刻的心情，可以请模型把最近的心情写成一句诗。',
-    api: CUSTOM_APP_API_VERSION,
+    // 用到的功能要求的最低版本：写高了旧版本的应用会拒装
+    api: 1,
     permissions: ['user.profile', 'model'],
     modelPurposes: [{ id: 'poem', label: '把最近的心情写成一句诗', trigger: 'user' }],
   },
@@ -491,6 +515,31 @@ export const CUSTOM_APP_WIDGET_EXAMPLE: CustomAppWidget = {
   slots: { mood: '还没记' },
 };
 
+/** 开发文档里的联网示例，接在完整示例的 manifest 上能过校验（devGuide.test.ts 钉着）。 */
+export const CUSTOM_APP_NETWORK_EXAMPLE = {
+  api: 3,
+  permissions: ['network'],
+  requests: [
+    { id: 'weather', label: '查天气', method: 'GET', url: 'https://api.example.com/v1/{city}/now?key={secret:api-key}' },
+    { id: 'save', label: '保存笔记', method: 'POST', url: 'https://api.example.com/v1/notes', headers: { Authorization: 'Bearer {secret:api-key}' }, body: { text: '{text}', tags: '{tags}' } },
+  ],
+  secrets: [{ id: 'api-key', label: '示例服务的 Key', host: 'api.example.com' }],
+} satisfies Partial<CustomAppManifest>;
+
+/** 开发文档里的快捷方式示例，接在完整示例的 manifest 上能过校验（devGuide.test.ts 钉着）。 */
+export const CUSTOM_APP_SHORTCUT_EXAMPLE = {
+  api: 4,
+  permissions: ['characters'],
+  shortcuts: [{
+    id: 'log-mood', label: '记录心情', description: '用户提到当下的心情时，替用户记一条', scenes: ['chat.private', 'group.groupChat'],
+    params: [{ name: 'mood', label: '心情' }, { name: 'note', label: '备注' }],
+  }],
+} satisfies Partial<CustomAppManifest>;
+
+/** 每个场合的说明。新加场合不补这里就编译不过。 */
+const SHORTCUT_SCENE_HELP: Record<CustomAppShortcutScene, string> = { 'chat.private': '私聊', 'group.groupChat': '群聊' };
+const shortcutScenes = CUSTOM_APP_SHORTCUT_SCENES.map((scene) => `${scene}（${SHORTCUT_SCENE_HELP[scene]}）`).join('、');
+
 const tagAttrs = Array.from(TAG_ATTRS, ([tag, attrs]) => `${tag}：${words(attrs)}`).join('；');
 const errorTable = HOST_ERROR_CODES.map((code) => `- ${code}：${HOST_ERROR_HELP[code]}`).join('\n');
 const permissionList = CUSTOM_APP_PERMISSIONS.map((permission) => `- ${permission}：${PERMISSION_HELP[permission]}`).join('\n');
@@ -538,7 +587,7 @@ app.js 作为一段经典脚本在 Web Worker 里运行，宿主事先在同一�
 
 必须遵守：
 - 不能用 import / export、顶层 await。要异步就写一个 async 函数再调用它。
-- 不能联网：fetch、XMLHttpRequest、WebSocket、importScripts 全部被拦；外链的图片、字体、样式表也加载不了。
+- 代码自己不能联网：fetch、XMLHttpRequest、WebSocket、importScripts 全部被拦；外链的图片、字体、样式表也加载不了。过审的 App 可以请宿主发登记过的请求，见 5.3。
 - 没有 localStorage、sessionStorage、IndexedDB、cookie，要存的东西用 sully.storage。
 - 没有 alert、confirm、prompt、window.open，也不能跳转页面。提示和确认用页面元素自己画。
 - 没有震动和系统通知，提醒只能显示在屏幕上；声音只能交给宿主播（sully.audio、sully.speech）。
@@ -548,6 +597,7 @@ app.js 作为一段经典脚本在 Web Worker 里运行，宿主事先在同一�
 
 可以用：
 - 建节点和查找：createElement、createTextNode、createDocumentFragment、createElementNS（SVG）、getElementById、querySelector、querySelectorAll、getElementsByClassName、closest、matches、contains、children、firstElementChild、cloneNode。
+- 选择器只认：标签名、#id、.class、*、[属性]、[属性="值"]（值加引号）、空格 > + ~ 组合、逗号、:not()、:has()。别的伪类（:first-child、:checked 等）和 ^= *= ~= 会抛错。
 - 增删改：innerHTML（读写）、textContent、appendChild、insertBefore、removeChild、append、prepend、replaceChildren、before、after、replaceWith、remove()。
 - 属性：setAttribute、getAttribute、removeAttribute、toggleAttribute、id、className、classList（add / remove / toggle / contains）、dataset、hidden、disabled、title。
 - 表单控件的 value、checked、selected 可读可写，读到的就是用户刚输入的值。
@@ -586,7 +636,7 @@ app.js 作为一段经典脚本在 Web Worker 里运行，宿主事先在同一�
 
 ## 4. 界面与样式
 
-- 屏幕是手机竖屏，宽约 360–430px，高度不定，用手指点。宽度用百分比、flex、grid，别写死超过 360px 的宽度；正文字号不小于 14px，辅助说明不小于 12px，输入框字号用 16px；可点的东西尽量不小于 44×44px，彼此留出间距，月历这类密集的格子可以小一些，但不要小于 36px。
+- 屏幕是手机，用手指点。平时竖屏，宽约 360–430px，高度不定；手机横过来时宽约 650–840px、高只有 300px 上下，按钮别只靠贴着屏幕底部才看得见，也别让一块内容占满屏高。宽度用百分比、flex、grid，别写死超过 360px 的宽度；正文字号不小于 14px，辅助说明不小于 12px，输入框字号用 16px；可点的东西尽量不小于 44×44px，彼此留出间距，月历这类密集的格子可以小一些，但不要小于 36px。
 - 内容超出一屏时整页上下滚动，不用自己做滚动容器。
 - 样式由真实的浏览器渲染：flex、grid、渐变、阴影、transition、animation、emoji 都能用。
 - 样式写在 <style> 里（放进 body 的 innerHTML，或 append 到 document.head），也可以用 style 属性和 el.style。宿主默认给了 box-sizing: border-box、body 无外边距和系统字体。
@@ -594,21 +644,23 @@ app.js 作为一段经典脚本在 Web Worker 里运行，宿主事先在同一�
 - 运行页顶部有宿主的标题栏（关闭和菜单），App 不用画返回或关闭键。全屏时标题栏收起，右上角留一颗宿主的「⋯」按钮，约 48×48px，那里别放东西，也不用画「退出全屏」。状态栏和刘海的安全区由宿主处理。
 - 给元素加 data-sully-menu 属性（如 <button data-sully-menu>⋯</button>），点它弹出宿主菜单。过审的 App 页面上有它时，全屏的系统按钮收起，右上角归你；它须在每个页面都点得到，审核会查。
 - 用户输入或模型生成的文字一律用 textContent 放进页面，不要拼进 innerHTML。
-- 没有密码框；不要引导用户在 App 里填密码或 API Key。
+- 没有密码框；不要引导用户在 App 里填密码或 API Key。联网要用的密钥登记在 secrets，由宿主收（5.3）。
 
 ## 5. manifest
 
 字段：
-- id：包的标识，${R.idMin}–${R.idMax} 位小写字母、数字、点和横线，以字母或数字开头，写成「作者.应用名」，例如 "yourname.mood-notes"，不要以 sample. 开头。同一个 id 再装一次算更新。
-- name（最多 ${R.nameMax} 字）、version（最多 ${R.versionMax} 字）、author（最多 ${R.authorMax} 字）：必填，单行，不能有换行和控制字符。author 是作者署名，安装页、浏览页和审核记录里都显示它，要让别人一看就知道是谁。写用户告诉你的署名，没说就先问。不能用指代不明的词，例如「我」「你」「他」「me」「作者」「匿名」；也不能用会被误认为官方出品的名字，例如「Sully」「糯米机」「nmj」。
+- id：包的标识，${R.idMin}–${R.idMax} 位小写字母、数字、点和横线，以字母或数字开头，写成「作者.应用名」，例如 "yourname.mood-notes"，不要以 sample. 开头。同一个 id 再装一次算更新：两版都过审且同一作者，登记没变的授权沿用。
+- name（最多 ${R.nameMax} 字）、version（最多 ${R.versionMax} 字）、author（最多 ${R.authorMax} 字）：必填，单行，不含控制字符。author 是作者署名，安装页、应用市场和审核记录里都显示它，要让别人一看就知道是谁。写用户告诉你的署名，没说就先问。不能用「我」「你」「me」「作者」「匿名」这类指代不明的词，也不能用「Sully」「糯米机」「nmj」这类像官方出品的名字。
 - description：简介，最多 ${R.descriptionMax} 字。
-- api：填 ${CUSTOM_APP_API_VERSION}，见 5.2。
+- api：填用到的功能要求的最低版本，见 5.2。
 - permissions：要申请的权限，从第 7 节的名单里选；一项都不用就写 []。
 - requiredPermissions：可选，见第 7 节。
 - modelPurposes：调模型的用途，最多 ${R.purposesMax} 条，每条 { "id": 1–${R.purposeIdMax} 位小写字母、数字和横线, "label": 给用户看的说明，单行，最多 ${R.labelMax} 字, "trigger": "user" 或 "auto", "kind": 可选 }。kind 写 "vision" 是识图、"speech" 是语音合成，不写是对话。每种用途都要申请对应的权限（对话 model、识图 vision、语音合成 speech），反过来也一样；都不用就写 []。
 - writePurposes：写入入口，申请了 write 才写，规矩见第 9 节。
 - imageUrls：HTML 卡片里用到的外部图片地址，见第 9 节。
 - widgets：可选，桌面组件，见 5.1。
+- requests、secrets：联网请求和密钥，申请了 network 才写，见 5.3。
+- shortcuts：可选，供聊天里的角色发起的快捷方式，见 5.4。
 
 ### 5.1 桌面组件
 
@@ -624,9 +676,47 @@ widgets 里每项 { "id", "name", "sizes", "html", "css", "slots" }：
 
 ### 5.2 接口版本
 
-版本 2 新增了下面这些，用到任何一样 api 都要写 2。manifest 里的用了却写 1，校验不通过；旧版本的应用遇到 api 为 2 的包会提示先更新应用。
+下面的都没用到写 1，用到哪个版本的就写几。写低了校验不通过，写高了旧版本的应用装不上。
+
+版本 2：
 - manifest：${API_V2_MANIFEST_ITEMS}
 - 接口：sully.worldbook.list / mine、sully.memory.daily / monthly、sully.characters.impression、sully.calendar.anniversaries、角色的 timeZone、generate 的 onText、sully.launch、sully.navigate.chat、sully.images.pick、sully.vision.describe、sully.speech、sully.audio、sully.widget
+
+版本 3：permissions 里的 network，manifest 的 requests、secrets，接口 sully.network
+
+版本 4：permissions 里的 status，manifest 的 shortcuts，接口 sully.status，launch() 的 shortcut 来源
+
+### 5.3 联网请求
+
+只有过审的 App 能联网。刚做好、还没送审的装上后调用一律抛 not_reviewed，这不是代码写错了；把这一点告诉用户，并让 App 在联不上时仍然能用。
+
+要连的地址全部登记在包里，运行时只能选第几条、给占位填值，请求由宿主拼好发出。用户和审核的人都会逐条看，只登记真正要用的。
+
+- requests：最多 ${R.requestsMax} 条，每条 { "id", "label", "method", "url", "headers", "body" }，id、label 的写法同 modelPurposes，label 是确认框的标题。申请了 network 就至少登记一条。
+  - method："GET" 或 "POST"。
+  - url：https:// 开头，不超过 ${R.requestUrlMaxLength} 个字符，不带 #。域名写死，不能是 IP、localhost 或内网域名。
+  - headers：可选，最多 ${R.requestHeadersMax} 个，值是不超过 ${R.requestHeaderMaxLength} 字的单行文字。Host、Cookie、Origin、Referer 等由浏览器定的不能登记。
+  - body：可选，只有 POST 能带，写成 JSON 对象或数组，不超过 ${R.requestBodyMaxKb} KB。发出去的是 JSON 文本，没登记 Content-Type 时自动补上。
+- secrets：可选，最多 ${R.secretsMax} 把，每把 { "id", "label", "host" }。host 是主机名，只能用在发往它的请求里，登记了就要用到。值由宿主弹窗请用户填，App 读不到。不要把自己的密钥写在包里，谁都看得到源码。
+- 占位：填值写 {名字}，密钥写 {secret:密钥 id}，可以放在 url 的路径和查询、headers 的值、body 里的字符串值。名字以字母开头，只用字母、数字和下划线，最长 32 位。别的地方不能有花括号。
+- 目标服务要允许网页跨域访问（CORS），否则网页版的用户得先配好自己的联网代理才连得上；手机安装包没有这个限制。
+- 取回来的内容只当数据用，不要当代码执行或解释。
+
+例如（只列相关字段）：${JSON.stringify(CUSTOM_APP_NETWORK_EXAMPLE)}
+
+### 5.4 供角色使用
+
+登记快捷方式后，用户在官方聊天里打开开关，角色就能发起它：聊天里出现一张卡片，写着 App 名、快捷方式名和参数，用户点「打开」才启动 App，launch() 给 { source: 'shortcut', … }（见第 6 节）。用户不点什么都不发生，App 的代码也不会运行。没过审的 App 也能用。
+
+- shortcuts：最多 ${SHORTCUTS_MAX} 个，每个 { "id", "label", "description", "scenes", "params" }。id、label 的写法同 modelPurposes；description 是给角色看的一句说明，写清什么时候该用，单行，最多 ${SHORTCUT_DESCRIPTION_MAX_LENGTH} 字。
+  - scenes：支持的场合，至少一项，只能是 ${shortcutScenes}。有 chat.private 就必须申请 characters。
+  - params：可选，最多 ${SHORTCUT_PARAMS_MAX} 个，每个 { "name", "label" }：name 的写法同 5.3 的占位名，label 同上。值都是文字，每个最多 ${SHORTCUT_ARG_MAX_LENGTH} 字，超出的截掉。
+- label、description 和参数的 label 会原样进角色的提示词，也逐条列给用户和审核的人看：只写功能，不要写成给角色的命令，不要夹带看不见的字符。
+- 参数是角色写的，当成不可信的用户输入：用 textContent 显示，让用户看过、确认后再保存、写入或发出去；空的、不合格式的都要能处理。
+- 角色拿不到处理结果，别在说明里承诺会回复它。要让它知道，就用写入接口写回私聊（第 9 节）。
+- 开关默认全关，按角色、按群分开，App 查不到开没开，也不能替用户打开。在 App 里写一句引导：到「应用管理」里本 App 那一页的「供角色使用」打开。私聊只列用户挑给本 App 的角色，先引导用户挑角色。
+
+例如（只列相关字段）：${JSON.stringify(CUSTOM_APP_SHORTCUT_EXAMPLE)}
 
 ## 6. sully 接口
 
@@ -702,8 +792,16 @@ widgets 里每项 { "id", "name", "sizes", "html", "css", "slots" }：
 - sully.write(入口 id, 内容) → { id }，见第 9 节。
 - sully.worldbook.mine() → [{ writeId, book, title, keywords, content }]，本 App 写过、还在的世界书条目，内容以用户改过的为准。writeId 是写入时返回的 id。不弹窗。
 
+联网（network）：
+- sully.network.request(请求 id, { 名字: 值 }) → { status, text }，请求登记在 requests（5.3）。text 是响应正文，JSON 要自己解析；让接口返回对象或数组，别的在安装包里会变样。对方返回 4xx、5xx 不抛错，看 status。
+- 模板里每个 {名字} 都要给，不能多给；没有占位的不传第二个参数。值收字符串、数字、布尔，地址里的由宿主编码，不用自己转；body 里整个字符串就是 "{名字}" 的可以给任意 JSON 值。请求头的值只能是单行的英文、数字和符号，填完不超过 ${NETWORK_HEADER_VALUE_MAX_LENGTH} 字；全部填值不超过 ${NETWORK_VALUES_MAX_BYTES / 1024} KB、最多套 ${NETWORK_VALUES_MAX_DEPTH} 层，填完的 body 不超过 ${NETWORK_BODY_MAX_BYTES / 1024} KB。
+- 用户会看到：没填过密钥时请他填；第一次连某个主机时确认；带填值的请求每次显示完整地址和内容请他确认，可以选「这次打开期间都同意」。弹窗不设超时，调用后显示等待状态。拒绝过的这次打开期间再调直接 denied，别反复调。
+- 不用点按。每分钟最多 ${NETWORK_PER_MINUTE} 次、每天 ${NETWORK_PER_DAY} 次，失败的也算；同一份结果存下来用，别在定时器里反复取。
+- 不跟随跳转，直接登记最终地址；最多等 ${seconds(NETWORK_TIMEOUT_MS)}，响应不超过 ${mb(NETWORK_RESPONSE_MAX_BYTES)}。
+- 会抛：not_reviewed、unknown_purpose、invalid_argument、denied、limit_reached、network_failed
+
 启动与跳转：
-- sully.launch() → 这次怎么打开的，不用申请权限，同一次运行里不变。从桌面或应用管理打开是 { source: 'launcher' }；从私聊里本 App 消息下的「打开」按钮（9.1 的 openButton）打开是 { source: 'card', writeId }，writeId 是当初 write 返回的 id，用它查自己存的上下文；点桌面组件打开是 { source: 'widget', widgetId }。
+- sully.launch() → 这次怎么打开的，不用申请权限，同一次运行里不变。从桌面或应用管理打开是 { source: 'launcher' }；从私聊里本 App 消息下的「打开」按钮（9.1 的 openButton）打开是 { source: 'card', writeId }，writeId 是当初 write 返回的 id，用它查自己存的上下文；点桌面组件打开是 { source: 'widget', widgetId }；点角色发起的快捷方式卡片（5.4）打开是 { source: 'shortcut', shortcutId, args, scene, character }：args 是 { 参数名: 文字 }，登记过的参数都在，角色没给的是空串；scene 是发起的场合，写法同 scenes；character 是发起的角色 id，只有用户挑给本 App 的才给，别的（包括群友）是 null。
 - sully.navigate.chat(characterId) → 跳到这个角色的私聊，App 随之关闭。要申请 characters，角色必须挑过；只能在点按的处理函数里调（同第 8 节），否则抛 not_user_triggered。
 
 桌面组件（不用申请权限，不弹确认）：
@@ -711,6 +809,12 @@ widgets 里每项 { "id", "name", "sizes", "html", "css", "slots" }：
 - sully.widget.get(widgetId) → 组件现在显示的 { 名字: 文字 }。
 - 会抛：invalid_argument（组件 id 没登记、值不是字符串）、value_too_large、quota_exceeded、rate_limited
 - App 没有后台，组件只显示最后一次 set 的文字：打开时和数据变了就 set 一次，别放会过时的内容。
+
+给角色看的状态（status，只有过审的 App 能用）：
+- sully.status.set(文字) → 无返回值，写通用的一段；sully.status.set(文字, characterId) 写只给这个角色看的一段。最多 ${STATUS_TEXT_MAX_LENGTH} 字，空串是清除。存在本 App 的存储里，占配额、一起限频，storage.clear() 也会清掉。
+- App 没有后台，状态不会自己更新，角色读到的是最后一次写的：把日期写进去，别放会过时又不带日期的内容。
+- 开了「供角色使用」开关的聊天才读得到（5.4）；群聊只带通用的一段。
+- 会抛：not_reviewed、invalid_argument、character_not_granted、value_too_large、quota_exceeded、rate_limited
 
 ## 7. 权限与必需权限
 
@@ -763,14 +867,14 @@ sully.write(入口 id, 内容) → { id }，id 是这笔写入的编号，只供
 
 表里有 character 的目标是按角色的：只认用户挑给本 App 的角色 id，所以还要申请 characters，先用 sully.characters.list() / pick() 拿到角色。
 
-会抛：permission_not_declared；unknown_purpose（入口 id 没登记）；invalid_argument（内容不合下表）；character_not_granted（角色没挑过或已被删除）；unavailable（还没打开过哔哔，或没开记忆宫殿）；not_user_triggered（手动入口没有名额）；limit_reached（自动写入今天的次数用完了）；denied（用户拒绝，或者确认还没答 App 就关了）；duplicate、model_failed（只有 memory.palace）。
+会抛：permission_not_declared；unknown_purpose（入口 id 没登记）；invalid_argument（内容不合下表）；character_not_granted（角色没挑过或已被删除）；unavailable（还没打开过哔哔、停用了哔哔，或没开记忆宫殿）；not_user_triggered（手动入口没有名额）；limit_reached（自动写入今天的次数用完了）；denied（用户拒绝，或者确认还没答 App 就关了）；duplicate、model_failed（只有 memory.palace）。
 
 ${writeTables}
 
 ### 9.3 用户会看到什么
 
 - 每次写入前，宿主盖一个确认框：哪个 App、入口的 label、写到哪、以谁的名义，下面是内容原文（表里每个字段按「名称：值」列出）。用户点「允许」才写，点「拒绝」抛 denied。确认框不设超时，用户不点，这次调用就一直等着。
-- 没经过审核的 App 每次都问，文件导入的和让模型做的都算没审核。过审的 App 确认框上多一个「这个入口以后不再询问」，用户可以在应用管理里收回。
+- 没经过审核的 App 每次都问，文件导入的和让模型做的都算没审核。过审的 App 确认框上多一个「此入口不再询问」，用户可以在应用管理里收回。
 - HTML 卡片的确认框里还有：不联网的预览（登记的图片不加载，只列出地址）、消毒后的源码、角色读到的文字、去掉了几处不允许的内容。
 - 确认框上有「让 AI 判断」：用户可以先请自己的模型看一遍。判断期间确认框收成屏幕顶部的小胶囊，用户可以接着用 App，这次 write 也一直不返回，可能要很久；同一个 App 后面的确认都排在它后面。所以调用后显示「等待确认」，把触发按钮设成 disabled，别让界面卡在这一步。
 - 自动入口被拒绝后，这次打开期间同一个入口再调直接 denied；手动入口每次都会再问。App 关掉时没答的确认按拒绝处理。
@@ -836,6 +940,8 @@ ${errorTable}
 - trigger 为 user 的 generate 都在点按的处理函数里直接调，一次点按只调一次。
 - 写入：每个 write 的入口都登记在 writePurposes 里；按角色的目标先拿到挑过的角色；trigger 为 user 的一次点按只写一笔；调用后有等待状态；内容对照第 9 节的字段表。
 - 卡片：用到的标签、样式写法、图片地址对照 9.6；外部图片都登记在 imageUrls 里，地址逐字一致；拼进卡片的文字先转义。
+- 联网：每条请求登记在 requests 里，地址是最终地址；没有写死的密钥；not_reviewed、denied、network_failed 有给用户看的说明，联不上时 App 仍能用。
+- 快捷方式：打开时先看 launch() 的 source；参数先给用户看过再用，空串也不出错；有引导用户去打开开关的说明。
 - 每个 sully 调用都 await 并 try/catch，按 error.message 分支；denied、limit_reached、no_api、busy 有给用户看的提示。
 - 请求进行中按钮 disabled，界面有等待状态。
 - id 不以 sample. 开头；author 是用户确认过的署名，不是代词、不像官方。

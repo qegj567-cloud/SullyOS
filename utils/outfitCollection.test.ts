@@ -13,8 +13,8 @@ it('paginates, searches, clamps after deleting the last page, and previews witho
   await render();expect(host.querySelectorAll('article')).toHaveLength(6);await click('下一页');await click('下一页');expect(host.querySelectorAll('article')).toHaveLength(1);
   await click('搭配 13');expect(choose).toHaveBeenCalledWith(entries[12]);await click('删除');expect(remove).toHaveBeenCalledWith(entries[12]);
   entries=entries.slice(0,12);await render();expect((host.querySelector('select') as HTMLSelectElement).value).toBe('1');expect(host.querySelectorAll('article')).toHaveLength(6);
-  await act(async()=>Simulate.change(host.querySelector('input')!,{target:{value:'搭配 2'}} as any));expect(host.querySelectorAll('article')).toHaveLength(1);expect((host.querySelector('select') as HTMLSelectElement).value).toBe('0');
-  await act(async()=>Simulate.change(host.querySelector('input')!,{target:{value:'不存在'}} as any));expect(host.textContent).toContain('没有找到');
+  await act(async()=>Simulate.change(host.querySelector('input')!,{target:{value:'搭配 11'}} as any));expect(host.querySelectorAll('article')).toHaveLength(1);expect((host.querySelector('select') as HTMLSelectElement).value).toBe('0');
+  await act(async()=>Simulate.change(host.querySelector('input')!,{target:{value:'不存在'}} as any));expect(host.textContent).toContain('未找到匹配的搭配');
   await act(async()=>Simulate.change(host.querySelector('input')!,{target:{value:''}} as any));expect(host.querySelectorAll('article')).toHaveLength(6);
  }finally{await act(async()=>root.unmount());host.remove();}
 });

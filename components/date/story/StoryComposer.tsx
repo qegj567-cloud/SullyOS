@@ -55,14 +55,14 @@ export function StoryComposer({
             : action === 'send' ? <PaperPlaneTilt aria-hidden size={17} weight="fill" />
             : game ? <CaretDoubleRight aria-hidden size={16} weight="bold" /> : <span className="text-xs">{text}</span>}
     </button>;
-    if (!game) return <div className="meeting-story-composer flex items-end gap-2 p-2 rounded-2xl bg-white border border-slate-200 shadow-sm">
+    if (!game) return <div className="meeting-story-composer flex items-end gap-2 p-2 short:min-w-0 short:flex-1 short:p-1 short-kb:[.meeting-story-note:focus-within~&]:hidden rounded-2xl bg-white border border-slate-200 shadow-sm">
         {/* Preserve the input and send button positions used by older child selectors. */}
         <span hidden aria-hidden="true" />
         {field}
         {button}
     </div>;
 
-    return <div className="meeting-story-composer story-composer">
+    return <div className="meeting-story-composer story-composer short-kb:[.meeting-story-note:focus-within~&]:hidden">
         <div className="story-speaker" title={speaker}>
             <Feather aria-hidden size={16} weight="duotone" /><span>{speaker || '你'}</span>
         </div>

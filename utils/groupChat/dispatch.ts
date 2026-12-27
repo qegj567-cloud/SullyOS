@@ -17,7 +17,11 @@ import { normalizeAssistantEmojiFormatting } from '../assistantActionFormat';
 import { extractHtmlBlocks } from '../htmlPrompt';
 import { resolveEmojiForSend } from '../applyAssistantPostProcessing';
 import { ChatParser } from '../chatParser';
-import { normalizeTranslationTags, normalizeVoiceTags } from '../sanitize';
+import { bilingualBubbleContent, hasVisibleBubbleText, normalizeTranslationTags, normalizeVoiceTags } from '../sanitize';
+import { parseCustomAppShortcutTags, saveCustomAppShortcutCards, stripCustomAppShortcutText } from '../customApps/shortcuts';
+import { stripShortcutsInPrivate } from './appShortcuts';
+import type { GroupRoundLanding } from './reroll';
+import { replacedInGroupRound } from './roundRegistry';
 
 interface EmojiItem { name: string; url: string; categoryId?: string }
 
@@ -48,7 +52,17 @@ export interface DispatchContext {
     outputLimitTruncated?: boolean;
     /** 流式预览已经把这些发言显示过：跳过打字延迟一次落库，免得预览收走后再一条条慢慢弹（同私聊 instantRender）。 */
     instant?: boolean;
+    /** 这一轮已经落过的应用快捷方式。轮询模式逐条派发，整轮传同一个，同一次发起只落一张卡片。 */
+    seenShortcuts?: Set<string>;
+    /** 这一轮落库的消息都记在这里，重新生成中途停止时按它撤掉半截。 */
+    landing?: GroupRoundLanding;
 }
+
+const saveLanded = async (ctx: DispatchContext, message: Parameters<typeof DB.saveMessage>[0]): Promise<number> => {
+    const id = await DB.saveMessage(message);
+    ctx.landing?.[message.groupId ? 'groupIds' : 'privateIds'].push(id);
+    return id;
+};
 
 /**
  * 逐条执行成员动作：解析 [[PRIVATE:]] 进私聊频道、[[SEND_EMOJI:]] 发表情、
@@ -58,7 +72,12 @@ export interface DispatchContext {
 export async function dispatchMemberActions(actions: DirectorAction[], ctx: DispatchContext): Promise<void> {
     const { groupId, memberIds, characters, emojis, categories, refresh, addToast, signal, resolveQuote } = ctx;
     let lastTextId: number | undefined;
-    const wait = (ms: number) => ctx.instant ? Promise.resolve() : new Promise(r => setTimeout(r, ms));
+    const seenShortcuts = ctx.seenShortcuts ?? new Set<string>();
+    // 点停止时不等打字延迟走完：重新生成要靠这一轮收尾才把旧回复显示回来
+    const wait = (ms: number) => ctx.instant ? Promise.resolve() : new Promise<void>(resolve => {
+        const timer = setTimeout(resolve, ms);
+        signal?.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
+    });
     // 心象挂在该成员本轮第一条落进群里的文字、表情或卡片上（与私聊同一字段 metadata.thinkingChain）。
     // 成员的第一个动作可能只有悄悄话或红包，所以按成员记着，遇到第一条群气泡再挂。
     const pendingPsyche = new Map<string, string>();
@@ -80,7 +99,7 @@ export async function dispatchMemberActions(actions: DirectorAction[], ctx: Disp
         const charName = npc?.name || characters.find(c => c.id === targetId)?.name || '成员';
 
         // 0. Check for Private Message Command (Regex updated for robustness)
-        let publicContent = action.content;
+        let publicContent = stripShortcutsInPrivate(action.content);
         const privateMatches: RegExpExecArray[] = [];
         // Handle multiple private messages in one block or mixed content
         const privateRegex = /\[\[PRIVATE\s*[:：]\s*([\s\S]*?)\]\]/g;
@@ -91,10 +110,10 @@ export async function dispatchMemberActions(actions: DirectorAction[], ctx: Disp
 
         if (privateMatches.length > 0) {
             for (const m of privateMatches) {
-                const privateContent = m[1].trim();
+                const privateContent = stripCustomAppShortcutText(m[1]).trim();
                 if (privateContent && !npc) {
                     // Save to private chat (no groupId)
-                    await DB.saveMessage({
+                    await saveLanded(ctx, {
                         charId: targetId,
                         role: 'assistant',
                         type: 'text',
@@ -125,6 +144,16 @@ export async function dispatchMemberActions(actions: DirectorAction[], ctx: Disp
             await executePacketCommand(cmd, targetId, charName, ctx);
         }
 
+        // 0.8 自定义 App 快捷方式：走到这里的都是最终上屏的话。卡片和表情、HTML 卡片一样排在这条的文字气泡前面
+        const shortcutTags = parseCustomAppShortcutTags(publicContent);
+        await saveCustomAppShortcutCards(shortcutTags, { scene: 'group.groupChat', groupId }, async card => {
+            if (signal?.aborted) return;
+            await saveLanded(ctx, { ...card, charId: targetId, groupId, role: 'assistant' });
+            await refresh();
+            await wait(300);
+        }, seenShortcuts);
+        publicContent = stripCustomAppShortcutText(shortcutTags.text).trim();
+
         if (!publicContent) continue;
 
         publicContent = normalizeAssistantEmojiFormatting(publicContent);
@@ -150,7 +179,7 @@ export async function dispatchMemberActions(actions: DirectorAction[], ctx: Disp
             const foundEmoji = resolveEmojiForSend(emojiName, charVisibleEmojis, visibleCats);
             if (foundEmoji) {
                 const psycheMeta = takePsyche(targetId);
-                await DB.saveMessage({
+                await saveLanded(ctx, {
                     charId: targetId,
                     groupId,
                     role: 'assistant',
@@ -171,7 +200,7 @@ export async function dispatchMemberActions(actions: DirectorAction[], ctx: Disp
             contentForText = cleanedContent;
             for (const block of blocks) {
                 if (signal?.aborted) return;
-                await DB.saveMessage({
+                await saveLanded(ctx, {
                     charId: targetId,
                     groupId,
                     role: 'assistant',
@@ -216,7 +245,7 @@ export async function dispatchMemberActions(actions: DirectorAction[], ctx: Disp
                 if (signal?.aborted) return;
 
                 const psycheMeta = takePsyche(targetId);
-                lastTextId = await DB.saveMessage({
+                lastTextId = await saveLanded(ctx, {
                     charId: targetId,
                     groupId,
                     role: 'assistant',
@@ -248,7 +277,7 @@ const VOICE_MARKUP = /<[语語]音[^>]*>/;
  * - 写歪的 <翻译> / <语音> 标签先自愈（normalizeTranslationTags / normalizeVoiceTags），配不成对的剥掉标签留正文；
  * - 每个 <翻译><原文>A</原文><译文>B</译文></翻译> 是一条 `A\n%%BILINGUAL%%\nB`，两侧各自 sanitize；
  * - <语音>…</语音>(<字幕>…</字幕>) 整块是一个气泡（chunkText 的原子块保护），并照私聊 sanitize；
- * - 其余行原样一行一个气泡，和以前一样不 sanitize（粗体等交给 MessageItem 显示时处理）。
+ * - 其余行原样一行一个气泡，不 sanitize（粗体等交给 MessageItem 显示时处理）；画出来没有字的行不要。
  */
 export function splitGroupTextChunks(text: string): string[] {
     const normalized = normalizeTranslationTags(normalizeVoiceTags(text));
@@ -256,7 +285,7 @@ export function splitGroupTextChunks(text: string): string[] {
     const addPlain = (segment: string) => {
         for (const chunk of ChatParser.chunkText(segment)) {
             const content = VOICE_MARKUP.test(chunk) ? ChatParser.sanitize(chunk) : chunk;
-            if (content) chunks.push(content);
+            if (hasVisibleBubbleText(content)) chunks.push(content);
         }
     };
     let last = 0;
@@ -264,7 +293,8 @@ export function splitGroupTextChunks(text: string): string[] {
         addPlain(normalized.slice(last, match.index));
         const original = ChatParser.sanitize(match[1].trim());
         const translated = ChatParser.sanitize(match[2].trim());
-        if (original || translated) chunks.push(original && translated ? `${original}\n%%BILINGUAL%%\n${translated}` : (original || translated));
+        const pair = bilingualBubbleContent(original, translated);
+        if (pair) chunks.push(pair);
         last = match.index! + match[0].length;
     }
     addPlain(normalized.slice(last));
@@ -316,7 +346,7 @@ async function executePacketCommand(
             note: cmd.send.note,
             now: Date.now(),
         });
-        await DB.saveMessage({ charId: actorId, groupId, role: 'assistant', type: 'transfer', content: '[红包]', metadata: meta });
+        await saveLanded(ctx, { charId: actorId, groupId, role: 'assistant', type: 'transfer', content: '[红包]', metadata: meta });
         await refresh();
         return;
     }
@@ -324,7 +354,8 @@ async function executePacketCommand(
     // grab / return
     const msgs = await DB.getGroupMessages(groupId);
     const now = Date.now();
-    const packets = msgs.filter(m => m.type === 'transfer' && (m.metadata as GroupPacketMeta | undefined)?.packet);
+    const replaced = replacedInGroupRound(groupId);
+    const packets = msgs.filter(m => !replaced.has(m.id) && m.type === 'transfer' && (m.metadata as GroupPacketMeta | undefined)?.packet);
     const newestFirst = [...packets].reverse();
     // 发给自己的 direct 优先；其次（仅 grab）还没抢过的 lucky
     const directTargeted = newestFirst.find(m => {
@@ -361,7 +392,7 @@ async function executePacketCommand(
         claimantName: actorName,
         senderName,
     };
-    await DB.saveMessage({
+    await saveLanded(ctx, {
         charId: actorId,
         groupId,
         role: 'assistant',

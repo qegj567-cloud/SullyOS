@@ -4,7 +4,7 @@ import { queryAmapLocation } from './amapUserLocation';
 import { getUserLocationContext, invalidateUserLocationContext, saveUserLocationConfig } from './userLocation';
 
 // iOS 包的对话定位上限放宽到 12 秒：原生插件单次高精度取坐标常超过 5 秒。
-vi.mock('./iosPackage', async original => ({ ...await original<typeof import('./iosPackage')>(), IS_IOS_PACKAGE: true }));
+vi.mock('./iosPackage', async original => ({ ...await original<typeof import('./iosPackage')>(), IS_IOS_PACKAGE: true, IS_PACKAGED_APP: true }));
 vi.mock('./geo', async original => ({ ...await original<typeof import('./geo')>(), getCurrentPositionSmart: vi.fn() }));
 vi.mock('./amapUserLocation', async original => ({ ...await original<typeof import('./amapUserLocation')>(), queryAmapLocation: vi.fn() }));
 

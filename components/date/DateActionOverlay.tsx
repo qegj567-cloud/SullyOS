@@ -39,7 +39,7 @@ export default function DateActionOverlay({ choices, onSelect, onClose, light = 
                     <svg className="date-actions__arrow" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m8 5 5 5-5 5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
                 </button>)}
             </div>
-            <p>选一句，补充后再发送</p>
+            <p>选择一条建议，补充后再发送</p>
         </div>
     </div>;
 }

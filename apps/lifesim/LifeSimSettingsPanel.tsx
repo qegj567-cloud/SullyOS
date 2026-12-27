@@ -48,12 +48,12 @@ const LifeSimSettingsPanel: React.FC<{
 
     return (
         <div
-            className="absolute inset-0 z-40 flex items-end justify-center"
+            className="sully-side-inset absolute inset-0 z-40 flex items-end justify-center"
             style={{ background: 'rgba(0,0,0,0.3)' }}
             onClick={event => { if (event.target === event.currentTarget) onClose(); }}
         >
             <div
-                className="retro-window w-full mx-2 mb-2"
+                className="retro-window w-full mx-2 mb-2 short:!max-h-[calc(100%-var(--chrome-top,0px)-0.5rem)]"
                 style={{
                     maxHeight: '82vh',
                     display: 'flex',
@@ -66,7 +66,7 @@ const LifeSimSettingsPanel: React.FC<{
                     <span className="flex items-center gap-1">
                         <Gear size={11} weight="bold" /> lifesim.settings
                     </span>
-                    <button
+                    <button className="relative before:absolute before:-top-[3px] before:-bottom-[21px] before:-right-2 before:-left-4 before:content-['']"
                         onClick={onClose}
                         style={{
                             display: 'inline-flex',
@@ -86,20 +86,20 @@ const LifeSimSettingsPanel: React.FC<{
 
                 <div className="overflow-y-auto overflow-x-hidden no-scrollbar flex-1" style={{ padding: 10 }}>
                     <div className="retro-inset" style={{ padding: '6px 8px', marginBottom: 10 }}>
-                        <p style={{ fontSize: 10, color: '#6a6181', lineHeight: 1.6 }}>
-                            这里可以分别控制这局 LifeSim 允许哪些角色参与，以及是否给 LifeSim 单独指定一套 API（所有改动自动保存）。
+                        <p style={{ fontSize: 12, color: '#6a6181', lineHeight: 1.6 }}>
+                            可在此设置本局 LifeSim 的参与角色，以及是否为 LifeSim 单独指定一套 API（所有改动自动保存）。
                         </p>
                     </div>
 
-                    <div style={{ fontSize: 10, fontWeight: 700, color: '#6f6780', marginBottom: 6, letterSpacing: '0.04em' }}>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: '#6f6780', marginBottom: 6, letterSpacing: '0.04em' }}>
                         参与角色
                     </div>
 
                     <div className="flex gap-2 mb-2">
-                        <button onClick={() => { onSelectAll(); trackEvent('全选参与角色'); }} className="retro-btn" style={{ padding: '4px 10px', fontSize: 10 }}>
+                        <button onClick={() => { onSelectAll(); trackEvent('全选参与角色'); }} className="relative before:absolute before:inset-x-0 before:-inset-y-[7px] before:content-[''] retro-btn" style={{ padding: '4px 10px', fontSize: 12 }}>
                             全选
                         </button>
-                        <button onClick={() => { onSelectNone(); trackEvent('清空参与角色'); }} className="retro-btn" style={{ padding: '4px 10px', fontSize: 10 }}>
+                        <button onClick={() => { onSelectNone(); trackEvent('清空参与角色'); }} className="relative before:absolute before:inset-x-0 before:-inset-y-[7px] before:content-[''] retro-btn" style={{ padding: '4px 10px', fontSize: 12 }}>
                             清空
                         </button>
                     </div>
@@ -128,8 +128,8 @@ const LifeSimSettingsPanel: React.FC<{
                                 >
                                     <TokenImg value={char.avatar} alt={char.name} style={{ width: 32, height: 32, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }} />
                                     <div style={{ flex: 1, minWidth: 0 }}>
-                                        <div style={{ fontSize: 11, fontWeight: 700, color: '#504a61' }}>{char.name}</div>
-                                        <div style={{ fontSize: 9, color: '#8b8499', lineHeight: 1.5, overflowWrap: 'anywhere' }}>
+                                        <div style={{ fontSize: 12, fontWeight: 700, color: '#504a61' }}>{char.name}</div>
+                                        <div style={{ fontSize: 12, color: '#6a6378', lineHeight: 1.5, overflowWrap: 'anywhere' }}>
                                             {char.description || '暂无描述'}
                                         </div>
                                     </div>
@@ -143,7 +143,7 @@ const LifeSimSettingsPanel: React.FC<{
 
                     <div className="retro-divider" style={{ margin: '12px 0 10px' }} />
 
-                    <div style={{ fontSize: 10, fontWeight: 700, color: '#6f6780', marginBottom: 6, letterSpacing: '0.04em' }}>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: '#6f6780', marginBottom: 6, letterSpacing: '0.04em' }}>
                         LifeSim 独立 API
                     </div>
 
@@ -153,13 +153,13 @@ const LifeSimSettingsPanel: React.FC<{
                             value={useIndependent ? independentApi : undefined}
                             onCommit={(next) => onSaveApiSettings(next)}
                             followButtonLabel="恢复跟随全局主 API"
-                            helperText="未配置时使用全局主对话 API；绑定预设或填写后自动保存进当前存档。"
+                            helperText="未配置时使用全局主对话 API；绑定预设或填写后自动保存至当前存档。"
                             meta={{ appId: 'lifesim', appName: '模拟人生' }}
                         />
                     </div>
                 </div>
 
-                <div style={{ padding: '6px 10px', borderTop: '1px solid rgba(0,0,0,0.08)' }}>
+                <div className="shrink-0 short-kb:hidden" style={{ padding: '6px 10px', borderTop: '1px solid rgba(0,0,0,0.08)' }}>
                     <button
                         onClick={onClose}
                         className="retro-btn w-full"

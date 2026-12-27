@@ -12,7 +12,7 @@ export interface SwitchProps {
     className?: string;
 }
 
-/** 全站滑动开关，打开态跟随主题色。 */
+/** 全站滑动开关，打开态跟随主题色。伪元素把点按高度上下各扩 8px（44×40，小号 36×36）。 */
 const Switch: React.FC<SwitchProps> = ({ checked, onChange, size = 'md', disabled, className = '', id, ...aria }) => {
     const trackCls = size === 'sm' ? 'w-9 h-5' : 'w-11 h-6';
     const knobCls = size === 'sm'
@@ -28,7 +28,7 @@ const Switch: React.FC<SwitchProps> = ({ checked, onChange, size = 'md', disable
             aria-describedby={aria['aria-describedby']}
             disabled={disabled}
             onClick={event => onChange(!checked, event)}
-            className={`relative inline-flex shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-50 ${trackCls} ${checked ? 'bg-primary' : 'bg-slate-200'} ${className}`}
+            className={`relative before:absolute before:inset-x-0 before:-inset-y-2 before:content-[''] inline-flex shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:opacity-50 ${trackCls} ${checked ? 'bg-primary' : 'bg-slate-200'} ${className}`}
         >
             <span className={`block rounded-full bg-white shadow-sm ring-1 ring-black/5 transition-transform duration-200 ${knobCls}`} />
         </button>

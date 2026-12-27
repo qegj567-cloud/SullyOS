@@ -41,6 +41,15 @@ it('translates only this visible thinking text and records explicit purpose/char
     expect(saved.metadata.thinkingChain).toBe(message.metadata.thinkingChain);
     expect(saved.metadata.untouched).toBe(true);
 });
+it('翻译 API 自己设了推理强度才发，改用对话 API 时不带', async () => {
+    const effortOf = () => JSON.parse(vi.mocked(safeFetchJson).mock.lastCall![1]!.body as string).reasoning_effort;
+    await translateThinkingMessage(message, { ...api, reasoningEffort: 'low' });
+    expect(effortOf()).toBe('low');
+    const id = await DB.saveMessage({ charId: 'thinking-qa', role: 'assistant', type: 'text', content: '好', metadata: { thinkingChain: 'Another thought.' } });
+    await translateThinkingMessage((await DB.getMessageById(id))!, undefined, undefined, { ...api, reasoningEffort: 'high' });
+    expect(safeFetchJson).toHaveBeenCalledTimes(2);
+    expect(effortOf()).toBeUndefined();
+});
 it('deduplicates simultaneous taps and reuses saved text even after API removal', async () => {
     const first = translateThinkingMessage(message, api);
     expect(translateThinkingMessage(message, api)).toBe(first);

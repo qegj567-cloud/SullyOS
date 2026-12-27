@@ -1,22 +1,21 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import JSZip from 'jszip';
-import { readFileSync } from 'node:fs';
 import { DB, openDB } from './db';
-import { applyFriendFeedMedia, collectFriendFeedMedia, exportActivityTextAsset, isActivityTextAsset } from './activityBackup';
+import { applyFriendFeedMedia, collectFriendFeedMedia, isActivityTextAsset } from './activityBackup';
 import { FRIEND_FEED_KEY, parseFriendFeed, type FriendFeedState } from './friendFeed';
 import { stripBackupImages } from './backupExport';
-import { streamBackupArrayStore } from './backupStoreStreaming';
-import { assembleV2Backup, writeV2Backup } from './backupFormat';
-import { collectBlobRefs, readBlobsIndex, restoreAssetFilesInPlace, restoreBlobsFromZip, writeBlobsToZip } from './backupBlobs';
-import { deleteBlobRef, getBlobForRef, putImageBlob, restoreBlobRef } from './blobRef';
+import { collectBlobRefs, readBlobsIndex, restoreAssetFilesInPlace, restoreBlobsFromZip } from './backupBlobs';
+import { getBlobForRef, putImageBlob, restoreBlobRef } from './blobRef';
 import { assignHalloweenCostume, finishHalloweenDialogue, giveHalloweenCandy } from './vrWorld/kanataHalloween';
 import { assignChristmasCostume, finishChristmasDialogue } from './vrWorld/kanataChristmas';
 import { addCatchToState, createFishingMarketState, readFishingMarketState, rollFishingCatch, saveFishingMarketState } from './vrWorld/fishingMarket';
 import { ensureDinosaurGarden } from './vrWorld/dinosaurGarden';
-import { collectSARLocalBackup, restoreSARLocalBackup } from './vrWorld/sarBackup';
+import { restoreSARLocalBackup } from './vrWorld/sarBackup';
 import { sarCollectionEntries } from './vrWorld/sarCollection';
 import {defaultFriendFeedSettings} from './friendFeedSettings';
 import { removeSharedBlob } from './sharedBlobPool';
+import { assembleV2Backup, exportActivityTextAsset, streamBackupArrayStore, writeV2Backup, writeBlobsToZip } from '../test/fixtures/legacyBackupWriter';
+import { collectSARLocalBackup } from '../test/fixtures/legacySarBackup';
 
 const feed = (image = 'blobref:picture'): FriendFeedState => ({version:1, circles:[], posts:[{
     id:'post', authorId:'user', authorName:'我', text:'新的日常', createdAt:123,
@@ -206,15 +205,13 @@ describe('October release: Settings backup categories', () => {
         restoreSARLocalBackup(undefined,{replaceMissing:false}); expect(readFishingMarketState()).toEqual(actual);
     });
 
-    it('Settings export uses the tested category filters and feed image split', () => {
-        const source=readFileSync('context/OSContext.tsx','utf8');
-        expect(source).toContain("friendFeed: mode === 'text_only' ? stripBackupImages(await readFriendFeed())");
-        expect(source).toContain("friendFeedMedia: mode === 'media_only' ? collectFriendFeedMedia(await readFriendFeed())");
-        expect(source).toContain("if (mode === 'text_only') return exportActivityTextAsset(item)");
-        expect(source).toContain("mode === 'media_only' && typeof id === 'string' && isActivityTextAsset(id)");
+    it('fonts are media, feed settings are text', () => {
         // 字体库是媒体：媒体包要带，纯文字包不带（见 docs/font-library.md）
         expect(isActivityTextAsset('font_library_sample')).toBe(false);
-        expect(exportActivityTextAsset({ id: 'font_library_sample', data: '{}' })).toBeUndefined();
         expect(isActivityTextAsset('friend_feed_api')).toBe(true);
+        // 年度报告历史是文字：进纯文字备份，导入媒体包时不覆盖本机这份
+        expect(isActivityTextAsset('year_review_history_v1')).toBe(true);
+        const history = JSON.stringify([{ id: 'yr_1', year: 2026, charId: 'c1', charName: '小明', createdAt: 1, numbers: {}, ai: { letter: '写给你' } }]);
+        expect(exportActivityTextAsset({ id: 'year_review_history_v1', data: history })).toEqual({ id: 'year_review_history_v1', data: history });
     });
 });

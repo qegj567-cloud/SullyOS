@@ -67,7 +67,7 @@ function describeMissingFields(fields: PresetField[], draft: DialogueApiConfig):
   if (!fields.length) return null;
   const badUrl = fields.includes('url') && Boolean(normalizeApiBaseUrl(draft.baseUrl));
   const missing = fields.filter(field => !(field === 'url' && badUrl)).map(field => PRESET_FIELD_NAMES[field]);
-  const message = [missing.length ? `还缺：${missing.join('、')}` : '', badUrl ? 'API 地址需以 http:// 或 https:// 开头' : '']
+  const message = [missing.length ? `请填写${missing.join('、')}` : '', badUrl ? 'API 地址需以 http:// 或 https:// 开头' : '']
     .filter(Boolean).join('；');
   return { fields, message };
 }
@@ -234,7 +234,7 @@ export default function ApiPresetEditorModal({
     if (mode === 'edit' && !latestStateRef.current.copying && dirtyRef.current) {
       const outcome = flushEditCommit(undefined, true);
       if (outcome === 'incomplete') {
-        addToast('预设还有必填项未填完，未完成的修改未生效', 'info');
+        addToast('预设有必填项未填写，未完成的修改未生效', 'info');
       }
     }
     requestVersionRef.current += 1;
@@ -412,7 +412,7 @@ export default function ApiPresetEditorModal({
       ? `当前有 ${count} 处正在使用「${preset.name}」（${[
         ...usage!.currentSpaceLabels,
         ...(usage!.otherSpacesCount > 0 ? [`其他用户空间 ${usage!.otherSpacesCount} 处`] : []),
-      ].join('、')}）。删除后这些位置不会断网，会自动保留删除前的连接配置继续运行。`
+      ].join('、')}）。删除后，这些位置会保留删除前的连接配置并继续运行。`
       : `确定要删除预设「${preset.name}」吗？`;
     const confirmed = await requestConfirm({
       title: '删除预设',
@@ -466,28 +466,28 @@ export default function ApiPresetEditorModal({
         <ApiSaveFeedback revision={saveRevision} />
         <div className="space-y-4 text-slate-800" data-api-preset-editor>
           {!inline && mode === 'edit' && !copying && preset && (
-            <div className="rounded-2xl bg-amber-50 border border-amber-200/80 px-3.5 py-2.5 text-[11px] text-amber-900 leading-relaxed space-y-1.5">
+            <div className="rounded-2xl bg-amber-50 border border-amber-200/80 px-3.5 py-2.5 text-xs text-amber-900 leading-relaxed space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-bold">修改会同时更新所有使用此预设的位置</span>
                 <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={startCopyMode}
-                    className="text-[11px] font-bold text-primary-text hover:underline"
+                    className="relative before:absolute before:-inset-x-1 before:-inset-y-3 before:content-[''] text-xs font-bold text-primary-text hover:underline"
                   >
                     复制预设
                   </button>
                   <button
                     type="button"
                     onClick={handleDelete}
-                    className="text-[11px] font-bold text-red-600 hover:underline"
+                    className="relative before:absolute before:-inset-x-1 before:-inset-y-3 before:content-[''] text-xs font-bold text-red-600 hover:underline"
                   >
                     删除预设
                   </button>
                 </div>
               </div>
               {usage && usage.totalCount > 0 ? (
-                <p className="text-[11px] text-amber-800 break-words">
+                <p className="text-xs leading-relaxed text-amber-800 break-words">
                   正在使用（共 {usage.totalCount} 处）：
                   {[
                     ...usage.currentSpaceLabels,
@@ -495,7 +495,7 @@ export default function ApiPresetEditorModal({
                   ].join('、')}
                 </p>
               ) : (
-                <p className="text-[11px] text-amber-700">当前暂无位置绑定此预设；修改会自动保存。</p>
+                <p className="text-xs leading-relaxed text-amber-700">当前暂无位置绑定此预设；修改会自动保存。</p>
               )}
             </div>
           )}
@@ -579,7 +579,7 @@ export default function ApiPresetEditorModal({
           <DialogueApiFields
             value={draft}
             onChange={(patch) => {
-              const immediate = patch.apiType !== undefined || patch.stream !== undefined || patch.apiKey !== undefined;
+              const immediate = patch.apiType !== undefined || patch.stream !== undefined || patch.apiKey !== undefined || 'reasoningEffort' in patch;
               updateDraft(patch, immediate);
             }}
             onUrlBlur={handleUrlBlur}
@@ -602,7 +602,7 @@ export default function ApiPresetEditorModal({
 
           {!footerActions && missingNotice}
           {hint && !missing && (
-            <p className="text-[11px] text-slate-500" data-testid="preset-editor-hint">
+            <p className="text-xs leading-relaxed text-slate-500" data-testid="preset-editor-hint">
               {hint}
             </p>
           )}

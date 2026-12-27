@@ -6,7 +6,8 @@ import type { APIConfig, CharacterProfile } from '../types';
 import { isAmsg2EnabledForChar } from './amsg2Tasks';
 import { dialogueMaxTokens } from './characterApi';
 import { isAnthropicEndpoint } from './llmEndpoint';
-import { shouldSendThinkingParams } from './thinkingGate';
+import { MIN_THINKING_BUDGET, normalizeReasoningEffort, reasoningFields } from './reasoningEffort';
+import { modelRejectsEffortWithTools, shouldSendThinkingParams } from './thinkingGate';
 
 /**
  * 开思考时的模型名：packycode / anyrouter 等第三方 Claude 中转认模型名的 -thinking 后缀，
@@ -19,15 +20,17 @@ export const withThinkingModelSuffix = (model: string, baseUrl: string): string 
 export interface DialogueLlmParams {
   /** 请求体终值：兼容模式下 claude 系开思考时带 -thinking 后缀。 */
   model: string;
-  /** 开思考时不带（Claude 系开思考只接受默认温度）。 */
+  /** 开思考时不带（Claude 系开思考只接受默认温度）；指定了推理强度时按模型决定。 */
   temperature?: number;
   maxTokens: number;
-  /** 思考三件套（thinking / reasoning_effort / extra_body），不同代理认不同入口。 */
+  /**
+   * 思考参数。推理强度是「自动」且开着心象时是三件套（thinking / reasoning_effort / extra_body），
+   * 不同代理认不同入口；指定了强度时只有这个模型认的那一种。
+   */
   extraBody?: Record<string, unknown>;
 }
 
-/** 思考预算的上下限：Anthropic 要求 budget_tokens 不小于 1024；超过 4000 对聊天回复没有必要。 */
-const MIN_THINKING_BUDGET = 1024;
+/** 「自动」档的思考预算上限：超过 4000 对聊天回复没有必要，想要更多由用户指定强度。 */
 const MAX_THINKING_BUDGET = 4000;
 
 /**
@@ -41,22 +44,39 @@ export const thinkingBudgetFor = (maxTokens: number): number | null => {
 };
 
 export const resolveDialogueLlmParams = (input: {
-  api: { baseUrl: string; model: string; temperature?: number; maxTokens?: number };
+  api: { baseUrl: string; model: string; temperature?: number; maxTokens?: number; reasoningEffort?: APIConfig['reasoningEffort'] };
   thinkingActive: boolean;
   legacyToolModeActive: boolean;
   amsg2ToolsInjected: boolean;
 }): DialogueLlmParams => {
   const maxTokens = dialogueMaxTokens(input.api);
   const model = input.api.model || '';
+  const temperature = input.api.temperature ?? 0.85;
   const budget = thinkingBudgetFor(maxTokens);
-  if (budget === null || !shouldSendThinkingParams({
+  const blockedByTools = input.legacyToolModeActive
+    || (input.amsg2ToolsInjected && modelRejectsEffortWithTools(model));
+  // 选了强度但这一轮被工具挡住时，也不退回「自动」那组参数，发了一样会被打回
+  const effortBlocked = blockedByTools && !!normalizeReasoningEffort(input.api.reasoningEffort);
+  const thinkingAllowed = budget !== null && !effortBlocked && shouldSendThinkingParams({
     thinkingActive: input.thinkingActive,
     legacyToolModeActive: input.legacyToolModeActive,
     amsg2ToolsInjected: input.amsg2ToolsInjected,
     model,
-  })) {
-    return { model, temperature: input.api.temperature ?? 0.85, maxTokens };
+  });
+  // 指定了强度就按强度发，跟心象开没开无关：心象只管显示。模型名后缀仍只跟心象走，
+  // 没开心象的用户不一定有带后缀的模型可用。
+  const effort = reasoningFields(input.api.reasoningEffort, {
+    model, baseUrl: input.api.baseUrl, maxTokens, blockedByTools,
+  });
+  if (effort) {
+    return {
+      model: thinkingAllowed ? withThinkingModelSuffix(model, input.api.baseUrl) : model,
+      ...(effort.dropSampling ? {} : { temperature }),
+      maxTokens,
+      extraBody: effort.body,
+    };
   }
+  if (!thinkingAllowed) return { model, temperature, maxTokens };
   const thinking = { type: 'enabled', budget_tokens: budget };
   return {
     model: withThinkingModelSuffix(model, input.api.baseUrl),
@@ -88,7 +108,7 @@ export const registerScheduledToolEnv = (provider: ((charId: string) => Schedule
  */
 export const resolveScheduledLlmParams = (
   char: Pick<CharacterProfile, 'id' | 'showThinkingChain' | 'activeMsg2Config'>,
-  api: Pick<APIConfig, 'baseUrl' | 'model' | 'temperature' | 'maxTokens'>,
+  api: Pick<APIConfig, 'baseUrl' | 'model' | 'temperature' | 'maxTokens' | 'reasoningEffort'>,
 ): DialogueLlmParams => {
   const env = scheduledToolEnv?.(char.id) ?? { cloudMcp: false, nativeTools: true };
   return resolveDialogueLlmParams({

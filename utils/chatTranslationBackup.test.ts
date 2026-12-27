@@ -4,7 +4,8 @@ import { createSpaceStorage, readSpaceLocal, saveUserSpaces } from './userSpaces
 import { exportUserSpaces, importUserSpaces } from './userSpaceBackup';
 import { readChatTranslationStyle, readSubtitleSettings, saveSubtitleSettings, normalizeSubtitleSettings, DEFAULT_SUBTITLE_SETTINGS } from './chatTranslationStyle';
 import { DB } from './db';
-import { assembleV2Backup, writeV2Backup } from './backupFormat';
+import { readLegacyFullData } from '../test/fixtures/legacyBackupWriter';
+import { assembleV2Backup, writeV2Backup } from '../test/fixtures/legacyBackupWriter';
 
 it('keeps subtitle preferences private to each user and restores them through a real backup', async () => {
     localStorage.clear();
@@ -31,7 +32,7 @@ it('single-user ZIP carries subtitle size, colors and font, while old and media 
     localStorage.clear();
     const settings = { fontSize: 24, font: 'system' as const, color: '#ffddcc', outlineColor: '#222222' };
     saveSubtitleSettings('subtitle-fixture', settings);
-    const data = await DB.exportFullData(), zip = new JSZip();
+    const data = await readLegacyFullData(), zip = new JSZip();
     const manifest = await writeV2Backup(zip as any, data as any, { mode: 'full' });
     const copy = await JSZip.loadAsync(await zip.generateAsync({ type: 'uint8array' }));
     localStorage.clear();

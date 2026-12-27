@@ -53,7 +53,7 @@ export function applyRoomLayout(home,roomId,incoming,catalog){
  for(const edge of ['left','right','front','back']){const other=neighbor(next,target,edge);if(other)room.boundaries={...room.boundaries,[edge]:clone(boundary(other,OPPOSITE[edge]))};}
  next.rooms[index]=room;
  const validated=validateHome(next,catalog),result=validated.rooms[index];
- for(const item of room.items){const actual=result.items.find(i=>i.id===item.id);if(['x','y','z','rotation','stored'].some(k=>actual[k]!==item[k]))throw Error('当前房间的共用墙面不适合这份布局，未修改房间');}
+ for(const item of room.items){const actual=result.items.find(i=>i.id===item.id);if(['x','y','z','rotation','stored'].some(k=>actual[k]!==item[k]))throw Error('当前房间的共用墙面不适合此布局，未修改房间');}
  const error=layoutError(validated,catalog);if(error)throw Error('布局无法应用：'+error);
  return validated;
 }

@@ -9,6 +9,15 @@ describe('buildChatFineTuneCss', () => {
         expect(buildChatFineTuneCss({ chatAvatarVisibility: 'both', chatAvatarPlacement: 'beside', chatAvatarAlign: 'bottom', chatAvatarOffsetY: 0, chatBubbleFontSize: 0, chatBubbleLineHeight: 0, chatBubbleIndent: 0 })).toBe('');
     });
 
+    it('数值字段写成字符串时按未设置处理，带不进别的规则', () => {
+        const evil = '0px)} html{display:none} .x{transform:translateY(0' as any;
+        const fields = { chatAvatarOffsetY: evil, chatBubbleIndent: evil, chatBubbleFontSize: evil, chatBubbleLineHeight: evil };
+        expect(buildChatFineTuneCss(fields)).toBe('');
+        expect(buildChatFineTuneCss({ ...fields, chatAvatarAlign: 'center', chatAvatarLayoutManual: true })).toBe(buildChatFineTuneCss({ chatAvatarAlign: 'center', chatAvatarLayoutManual: true }));
+        expect(buildChatFineTuneCss({ chatAvatarOffsetY: Infinity, chatBubbleFontSize: NaN })).toBe('');
+        expect(buildChatFineTuneCss({ chatAvatarOffsetY: -3, chatBubbleFontSize: 15 })).toMatch(/translateY\(-3px\)[\s\S]*font-size: 15px/);
+    });
+
     it('隐藏角色侧头像只影响 justify-start；贴边只收隐藏侧空位', () => {
         const css = buildChatFineTuneCss({ chatAvatarVisibility: 'hide_ai', chatSnapToEdge: true });
         expect(css).toContain('.group.justify-start > [class~="absolute"][class~="z-0"] { display: none');

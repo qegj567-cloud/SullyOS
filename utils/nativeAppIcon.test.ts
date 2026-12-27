@@ -23,7 +23,7 @@ describe('native launcher icon bridge', () => {
         expect(await setNativeAppIcon('classic')).toEqual({icon:'classic'}); expect(mocks.set).toHaveBeenCalledWith({icon:'classic'});
     });
     it('rejects arbitrary component or image values', async () => {
-        await expect(setNativeAppIcon('MainActivity' as any)).rejects.toThrow('只支持'); expect(mocks.set).not.toHaveBeenCalled();
+        await expect(setNativeAppIcon('MainActivity' as any)).rejects.toThrow('仅支持'); expect(mocks.set).not.toHaveBeenCalled();
     });
     it('does not claim success on inconsistent or malformed state', async () => {
         mocks.set.mockResolvedValue({icon:'jellyfish'}); await expect(setNativeAppIcon('classic')).rejects.toThrow('未完成');

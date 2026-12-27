@@ -249,7 +249,7 @@ describe('locateScript', () => {
 
     expect(located.ok).toBe(false);
     if (located.ok) return;
-    expect(located.message).toContain('Cloudflare 不认这枚 CF_API_TOKEN');
+    expect(located.message).toContain('CF_API_TOKEN 未通过 Cloudflare 验证');
     expect(located.message).toContain('9109: Invalid access token');
     expect(located.message).not.toContain('即可跳过');
   });
@@ -259,8 +259,8 @@ describe('locateScript', () => {
 
     expect(located.ok).toBe(false);
     if (located.ok) return;
-    expect(located.message).toContain('Cloudflare 不认这枚 CF_API_TOKEN');
-    expect(located.message).not.toContain('读不到这个 Worker');
+    expect(located.message).toContain('CF_API_TOKEN 未通过 Cloudflare 验证');
+    expect(located.message).not.toContain('无法读取此 Worker');
   });
 
   it('同样是 9109，权限不够时不算 token 失效', async () => {
@@ -268,7 +268,7 @@ describe('locateScript', () => {
 
     expect(located.ok).toBe(false);
     if (located.ok) return;
-    expect(located.message).toContain('问不到账号列表');
+    expect(located.message).toContain('无法获取账号列表');
     expect(located.message).toContain('CF_ACCOUNT_ID');
   });
 });

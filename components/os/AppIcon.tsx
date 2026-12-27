@@ -56,7 +56,7 @@ export function AppIconLabel({ name, appearance, size = 'md', contentColor, clas
   const text = appearance.isNook
     ? `${size === 'sm' ? 'text-[9px] tracking-wide' : 'text-[10.5px] tracking-wide'} font-bold`
     : `${size === 'sm' ? 'text-[8.5px]' : 'text-[10px]'} ${appearance.isPaperDesktop ? 'tracking-[0.08em] font-semibold opacity-75' : 'tracking-widest font-bold uppercase opacity-80 text-shadow-md'} transition-opacity`;
-  return <span className={`${text} max-w-full truncate ${className}`} style={{ color: contentColor }}>{name}</span>;
+  return <span className={`sully-app-icon-label ${text} max-w-full truncate ${className}`} style={{ color: contentColor }}>{name}</span>;
 }
 
 /** 图标方块的边长，和桌面上 App 组件下面名字的位置同一个来源（utils/appIconMetrics.ts）。 */
@@ -97,18 +97,18 @@ export const AppIconView = React.memo(({ app, onClick, size = 'md', hideLabel = 
       <button
         onClick={handleClick}
         onPointerDown={handlePointerDown}
-        className="flex flex-col items-center group relative active:scale-95 transition-transform duration-200"
+        className="sully-app-icon flex flex-col items-center group relative active:scale-95 transition-transform duration-200"
         style={ICON_BUTTON_STYLE}
       >
         {/* NookPhone 圆角方块瓦片：纯平面，无边框/无阴影/无高光（对齐参考图） */}
         <div
-          className="relative flex items-center justify-center overflow-hidden"
+          className="sully-app-icon-tile relative flex items-center justify-center overflow-hidden"
           style={{ ...iconBoxStyle(size), backgroundColor: tileColor, borderRadius: '34%' }}
         >
           {packageIconUrl
-            ? <img src={packageIconUrl} alt="" className="w-full h-full object-cover pointer-events-none" />
+            ? <img src={packageIconUrl} alt="" className="sully-app-icon-image w-full h-full object-cover pointer-events-none" />
             : (
-              <div className="w-[78%] h-[78%] relative" style={initial ? { color: '#FFF8E7' } : undefined}>
+              <div className="sully-app-icon-glyph w-[78%] h-[78%] relative" style={initial ? { color: '#FFF8E7' } : undefined}>
                 {initial ?? getAcnhIcon(app.id)}
               </div>
             )}
@@ -124,12 +124,12 @@ export const AppIconView = React.memo(({ app, onClick, size = 'md', hideLabel = 
     <button
       onClick={handleClick}
       onPointerDown={handlePointerDown}
-      className="flex flex-col items-center group relative active:scale-95 transition-transform duration-200"
+      className="sully-app-icon flex flex-col items-center group relative active:scale-95 transition-transform duration-200"
       style={ICON_BUTTON_STYLE}
     >
       {/* #409 的“保留透明图标原轮廓”改为可选；默认继续使用原来的系统圆角底框。 */}
       <div
-        className={`relative flex items-center justify-center ${preserveCustomOutline ? '' : isPaperDesktop ? `
+        className={`sully-app-icon-tile relative flex items-center justify-center ${preserveCustomOutline ? '' : isPaperDesktop ? `
           rounded-[1.1rem] border
           transition-[transform,background-color,box-shadow] duration-200
           group-hover:-translate-y-0.5
@@ -149,21 +149,21 @@ export const AppIconView = React.memo(({ app, onClick, size = 'md', hideLabel = 
 
         {/* 图标里的图都不接触摸：手指按到的是外面的按钮，长按才会进整理模式，而不是弹出系统的图片菜单。 */}
         {packageIconUrl ? (
-            <img src={packageIconUrl} className="w-full h-full object-cover rounded-[1.2rem] pointer-events-none" alt={app.name} loading="lazy" />
+            <img src={packageIconUrl} className="sully-app-icon-image w-full h-full object-cover rounded-[1.2rem] pointer-events-none" alt={app.name} loading="lazy" />
         ) : customIconUrl ? (
             <img
               src={customIconUrl}
-              className={`pointer-events-none w-full h-full ${preserveCustomOutline ? 'object-contain' : 'object-cover rounded-[1.2rem]'}`}
+              className={`sully-app-icon-image pointer-events-none w-full h-full ${preserveCustomOutline ? 'object-contain' : 'object-cover rounded-[1.2rem]'}`}
               alt={app.name}
               loading={customIconUrl.startsWith('blob:') ? 'eager' : 'lazy'}
             />
         ) : pending ? null : (
             <div 
                 className={isPaperDesktop
-                  ? 'w-[47%] h-[47%] opacity-80'
+                  ? 'sully-app-icon-glyph w-[47%] h-[47%] opacity-80'
                   : reducedBlur
-                    ? 'w-[50%] h-[50%] opacity-90'
-                    : 'w-[50%] h-[50%] drop-shadow-[0_2px_5px_rgba(0,0,0,0.3)] opacity-90'}
+                    ? 'sully-app-icon-glyph w-[50%] h-[50%] opacity-90'
+                    : 'sully-app-icon-glyph w-[50%] h-[50%] drop-shadow-[0_2px_5px_rgba(0,0,0,0.3)] opacity-90'}
                 style={{ color: contentColor }}
             >
                  {initial ?? <IconComponent className="w-full h-full" />}

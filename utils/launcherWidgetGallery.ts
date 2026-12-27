@@ -10,6 +10,11 @@ import {
     type LauncherWidgetKind,
     type WidgetSize,
 } from './launcherWidgetKinds';
+import { packageHas } from './iosPackage';
+import { matchesSearch } from './textSearch';
+
+/** 组件库里列不列这种组件，能不能从组件库加到桌面。已经摆在桌面上的不受影响。 */
+export const isInWidgetGallery = (def: LauncherWidgetKind): boolean => def.inGallery !== false && (!def.feature || packageHas(def.feature));
 
 /** 组件库里的一种组件，连同它在当前方向下能选的尺寸（至少一个）。 */
 export interface GalleryWidget {
@@ -46,7 +51,7 @@ export function galleryApps(
 ): GalleryApp[] {
     const byApp = new Map<string, GalleryWidget[]>();
     for (const def of Object.values(kinds)) {
-        if (def.inGallery === false) continue;
+        if (!isInWidgetGallery(def)) continue;
         const sizes = widgetSizesFor(def, orientation);
         if (!sizes.length) continue;
         const list = byApp.get(def.app);
@@ -101,13 +106,9 @@ export function recommendedGalleryPages(apps: readonly GalleryApp[], count = 4):
     return picked.slice(0, count).map(({ def }) => ({ def, size: { w: 2, h: 2 } }));
 }
 
-/** 搜索：组件名、App 名、说明里出现关键词（不分大小写、全半角）的 App 行。空关键词返回全部。 */
+/** 搜索：组件名、App 名、说明里命中关键词的 App 行。空关键词返回全部。 */
 export function searchGalleryApps(apps: readonly GalleryApp[], query: string): GalleryApp[] {
-    const normalize = (text: string) => text.normalize('NFKC').toLowerCase();
-    const needle = normalize(query.trim());
-    if (!needle) return [...apps];
-    return apps.filter(app => normalize(app.name).includes(needle)
-        || app.widgets.some(({ def }) => normalize(def.name).includes(needle) || normalize(def.description).includes(needle)));
+    return apps.filter(app => matchesSearch([app.name, ...app.widgets.flatMap(({ def }) => [def.name, def.description])].join(' '), query));
 }
 
 /** 桌面一格的大小和格子间距（px）。 */

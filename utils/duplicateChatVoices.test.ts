@@ -1,9 +1,9 @@
 import { beforeEach, expect, it } from 'vitest';
-import JSZip from 'jszip';
 import { DB, openDB } from './db';
 import { scanDuplicateChatVoices, mergeDuplicateChatVoices } from './duplicateChatVoices';
-import { createBackupArchive } from './backupArchive';
-import { externalizeVoiceMessageBlob, restoreVoiceMessageBlobs, shouldIncludeVoiceRelatedAssetInBackup } from './voiceMessageBackup';
+import { openBackupZip } from './backupZipReader';
+import { readSpaceArchive } from '../test/helpers/spaceArchive';
+import { exportUserSpaces, importUserSpaces } from './userSpaceBackup';
 import { getVoiceFavoriteBlob, saveVoiceFavorite, VOICE_FAVORITE_AUDIO_PREFIX } from './voiceFavorites';
 import { hashTtsParams } from './ttsCache';
 
@@ -59,22 +59,12 @@ it('round-trips old and new favorites through the media ZIP after merging ordina
     const voice = await DB.getMessageVoice(2);
     const favorite = await saveVoiceFavorite({ source: 'chat', sourceKey: '2', charId: 'test', charName: '测试',
         sourceTimestamp: 1, originalText: '收藏', blob: voice!.blob! });
-    const db = await openDB();
-    const request = db.transaction('assets').objectStore('assets').getAll();
-    const rows = await new Promise<any[]>((resolve, reject) => {
-        request.onsuccess = () => resolve(request.result.filter(row => shouldIncludeVoiceRelatedAssetInBackup(row)));
-        request.onerror = () => reject(request.error);
-    });
+    const file = await exportUserSpaces('media_only', 'current'), rows = (await readSpaceArchive(file)).rows('assets');
     expect(rows.some(row => row.id === VOICE_FAVORITE_AUDIO_PREFIX + favorite.id)).toBe(true);
     expect(rows.some(row => row.id === 'voice_msg_2')).toBe(false);
-    const archive = createBackupArchive();
-    rows.forEach((row, i) => externalizeVoiceMessageBlob(row, i, archive.fileBlob));
-    archive.file('assets.json', JSON.stringify(rows));
-    const zip = await JSZip.loadAsync(await (await archive.generateBlob()).arrayBuffer());
     await clearAssets();
-    const restored = JSON.parse(await zip.file('assets.json')!.async('string'));
-    await restoreVoiceMessageBlobs(restored, path => zip.file(path)!.async('uint8array'));
-    for (const row of restored) await DB.saveAssetRaw(row.id, row.data);
+    const zip = await openBackupZip(file);
+    await importUserSpaces(zip).finally(() => zip.close());
     expect(await (await DB.getMessageVoice(3))?.blob?.text()).toBe('favorite');
     expect(await (await getVoiceFavoriteBlob(favorite.id))?.text()).toBe('favorite');
 });

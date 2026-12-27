@@ -106,10 +106,10 @@ describe('writer persona identity and worldbook request', () => {
     });
 
     it('surfaces API failure instead of reporting a successful local fallback', async () => {
-        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('offline', {status: 502})));
+        vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('offline', {status: 504})));
         vi.spyOn(console, 'error').mockImplementation(() => {});
         const update = vi.fn();
-        await expect(generateWriterPersonaDeep(char(), user, api, update, true)).rejects.toThrow('API Error: 502');
+        await expect(generateWriterPersonaDeep(char(), user, api, update, true)).rejects.toThrow('504');
         expect(update).not.toHaveBeenCalled();
     });
 });

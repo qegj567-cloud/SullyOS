@@ -32,7 +32,7 @@ export async function runHomeSocialRound(args:{editor:HomeEditor;owner:Character
   saved=true;void waitForHomeSecretOrigin(person.id,[input,reply],signal).then(resolveOrigin);
   if(!result.silent)editor.showHomeBubble?.(person.id,result.text);
   const actions=result.actionIds??(result.actionId?[result.actionId]:[]);
-  if(actions.length){if(editor.getHomeScene().manualRevision!==scene.manualRevision)throw Error('回复已保存，但现场被手动改变，动作未执行');const outcome=await editor.performResidentActions(person.id,actions,reply.id,signal);if(outcome!=='completed')throw Error(person.name+'的回复已保存，但动作未完成，交流已停止');}
+  if(actions.length){if(editor.getHomeScene().manualRevision!==scene.manualRevision)throw Error('回复已保存，但现场被手动改变，动作未执行');const outcome=await editor.performResidentActions(person.id,actions,reply.id,signal);if(outcome!=='completed')throw Error('角色「'+person.name+'」的回复已保存，但动作未完成，交流已停止');}
   }finally{if(!saved)resolveOrigin(undefined);}
  }
 }

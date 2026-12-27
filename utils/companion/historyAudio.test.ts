@@ -6,7 +6,7 @@ afterEach(() => vi.unstubAllGlobals());
 it('downloads a single recorded take with its exact original bytes and MIME type', async () => {
   const audio = new Blob(['original'], { type: 'audio/mpeg' });
   expect(await companionHistoryAudio([audio])).toBe(audio);
-  await expect(companionHistoryAudio([])).rejects.toThrow('还没有语音');
+  await expect(companionHistoryAudio([])).rejects.toThrow('暂无语音');
 });
 
 it('joins independently encoded clips in order into one playable mono WAV', async () => {

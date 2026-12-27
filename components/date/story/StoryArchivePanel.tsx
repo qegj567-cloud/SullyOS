@@ -10,6 +10,10 @@ import { StoryAppearanceButton } from './StoryTheaterTheme';
 import { buildUnpackStoryArchiveConfirmMessage, getLatestUnpackableStoryArchive, regenerateStoryArchiveSummary, unpackLatestStoryArchive } from '../../../utils/storyTheaterArchive';
 import { trackEvent } from '../../../utils/analytics';
 import { useConfirmDialog } from '../../../hooks/useConfirmDialog';
+import { useGeneration } from '../../../hooks/useGeneration';
+import GenerationStatus from '../../os/GenerationStatus';
+import SearchField from '../../os/SearchField';
+import { DB } from '../../../utils/db';
 import { useLocalBackHandler } from '../../../hooks/useLocalBackHandler';
 
 interface Props {
@@ -27,9 +31,19 @@ export default function StoryArchivePanel({ entry, onBack, onUpdated }: Props) {
     const [writing, setWriting] = useState(false);
     const [search, setSearch] = useState('');
     const [vectors, setVectors] = useState<MemoryNode[]>([]);
-    const [busy, setBusy] = useState(false), [status, setStatus] = useState(''), [error, setError] = useState('');
+    const generation = useGeneration(`story-archive:${entry.id}`, { onSettled: outcome => {
+        if (outcome !== 'done') return;
+        // 任务可能由上次打开的页面发起，回来后从存档刷新结果。
+        void DB.getStoryTheaters().then(rows => {
+            const saved = rows.find(row => row.id === entry.id);
+            if (saved) onUpdated(saved);
+        }).catch(error => console.warn('[StoryTheater] 剧情档案刷新失败', error));
+    } });
+    const [retryBox, setRetryBox] = useState<string | null>(null);
+    const [unpacking, setBusy] = useState(false), [status, setStatus] = useState(''), [error, setError] = useState('');
     const [regeneratingId, setRegeneratingId] = useState<string | null>(null);
     const [unpackingId, setUnpackingId] = useState<string | null>(null);
+    const busy = unpacking || generation.running;
     const running = useRef(false);
     const hasVectors = entry.archives.some(row => row.strategy === 'vector');
     useEffect(() => {
@@ -49,7 +63,7 @@ export default function StoryArchivePanel({ entry, onBack, onUpdated }: Props) {
     const drafts = eligible.map(source => ({ source, note: notes[source.id] || '' }));
     const toggle = (id: string) => setSelected(current => current.includes(id) ? current.filter(x => x !== id) : [...current, id]);
     const unpack=async(id:string)=>{
-        if(running.current)return;
+        if(running.current||generation.running)return;
         const target=boxes.find(b=>b.id===id);
         if(!target)return;
         const batch=entry.archives.find(archive=>archive.id===target.batchId);
@@ -76,10 +90,11 @@ export default function StoryArchivePanel({ entry, onBack, onUpdated }: Props) {
             setStatus('');
         }finally{running.current=false;setBusy(false);setUnpackingId(null);}
     };
-    const regenerate=async(id:string)=>{
-        if(running.current)return;
+    const regenerate=async(id:string, confirmed=false)=>{
+        if(running.current||generation.running)return;
         const target=boxes.find(b=>b.id===id);
-        if(target?.summary?.trim()){
+        if (!target || target.strategy !== 'summary' || target.reviewItemId) return;
+        if(target.summary?.trim() && !confirmed){
             const ok=await requestConfirm({
                 title:`重新总结事件盒 ${target.label.slice(4)}？`,
                 message:'将从该事件盒的原文重新提炼摘要，成功后会替换当前摘要并消耗一次 API 调用（失败时保留原内容）。',
@@ -88,35 +103,39 @@ export default function StoryArchivePanel({ entry, onBack, onUpdated }: Props) {
             });
             if(!ok||running.current)return;
         }
-        running.current=true;setBusy(true);setRegeneratingId(id);setError('');setStatus('正在从这个事件盒的原文重新总结…');
-        try{
-            const updated=await regenerateStoryArchiveSummary(entry.id,id,apiConfig);
-            onUpdated(updated);setStatus('事件盒已重新总结，续写将使用新摘要。');addToast('事件盒已重新总结','success');
-        }catch(e:any){setError(e?.message||'重新总结失败，旧摘要已保留，请重试');setStatus('');}
-        finally{running.current=false;setBusy(false);setRegeneratingId(null);}
+        setRegeneratingId(id); setRetryBox(id); setError(''); setStatus('');
+        const updated = await generation.run('正在从这个事件盒的原文重新总结', gen =>
+            regenerateStoryArchiveSummary(entry.id, id, apiConfig, gen.signal));
+        setRegeneratingId(null);
+        if (!updated) return;
+        onUpdated(updated);
+        setStatus('事件盒已重新总结，续写将使用新摘要。');
+        addToast('事件盒已重新总结', 'success');
     };
 
     const save = async () => {
-        if (running.current || !char || !drafts.length) return;
+        if (running.current || busy || !char || !drafts.length || drafts.some(d => !d.note.trim())) return;
         const ok = await requestConfirm({
             title: '保存到' + char.name + '的记忆宫殿？',
             message: '仅保存预览里的 ' + drafts.length + ' 条创作纪念，按实际保存时间记。之后普通聊天可能召回这些摘记。修改、删除剧情都不会撤回纪念。',
             confirmText: '确认保存纪念', variant: 'warning',
         });
         if (!ok || running.current) return;
-        running.current = true;
-        setBusy(true); setError(''); setStatus('正在保存创作纪念…');
-        try {
-            const updated = await saveStoryCreationNotes(entry, char, drafts, memoryPalaceConfig.embedding, remoteVectorConfig);
-            onUpdated(updated);
-            setWriting(false); setSelected([]); setCharId(''); setNotes({});
-            setStatus('已保存 ' + drafts.length + ' 条创作纪念。剧情仍然独立。');
-            trackEvent('保存剧情创作纪念', { 结果: '成功' });
-        } catch (e) {
-            setError(e instanceof Error ? e.message : '未能保存，请重试');
-            setStatus('');
-            trackEvent('保存剧情创作纪念', { 结果: '失败' });
-        } finally { running.current = false; setBusy(false); }
+        setRetryBox(null); setError(''); setStatus('');
+        const updated = await generation.run('正在保存创作纪念', async gen => {
+            try {
+                const result = await saveStoryCreationNotes(entry, char, drafts, memoryPalaceConfig.embedding, remoteVectorConfig, gen.signal);
+                trackEvent('保存剧情创作纪念', { 结果: '成功' });
+                return result;
+            } catch (error) {
+                if (!gen.signal.aborted) trackEvent('保存剧情创作纪念', { 结果: '失败' });
+                throw error;
+            }
+        });
+        if (!updated) return;
+        onUpdated(updated);
+        setWriting(false); setSelected([]); setCharId(''); setNotes({});
+        setStatus('已保存 ' + drafts.length + ' 条创作纪念。剧情仍然独立。');
     };
     const exportSelected = async () => {
         if (!chosen.length) return;
@@ -129,7 +148,7 @@ export default function StoryArchivePanel({ entry, onBack, onUpdated }: Props) {
         } catch (e) { setError(e instanceof Error ? e.message : '导出失败，请重试'); }
     };
     const back = async () => {
-        if (busy) return;
+        if (unpacking) return;
         if (writing) { setWriting(false); setError(''); }
         else if (!Object.values(notes).some(note => note.trim()) || await requestConfirm({
             title: '放弃未保存的摘记？', message: '退出档案后将丢弃这次填写的创作纪念，原剧情保留。', confirmText: '放弃摘记', variant: 'warning',
@@ -137,15 +156,17 @@ export default function StoryArchivePanel({ entry, onBack, onUpdated }: Props) {
     };
     useLocalBackHandler(() => { void back(); return true; }, 55);
     return <div className="flex h-full w-full flex-col bg-stone-100 text-slate-800">
-        <header className="story-safe-header shrink-0 border-b border-slate-200">
-            <div className="flex h-16 items-center gap-3 px-4">
-                <button disabled={busy} onClick={back} aria-label={writing ? '返回档案' : '返回剧情'} className="grid h-11 w-11 place-items-center"><ArrowLeft size={20} /></button>
+        <header className="sully-side-bleed story-safe-header shrink-0 border-b border-slate-200">
+            <div className="flex h-16 short:h-11 items-center gap-3 px-4">
+                <button disabled={unpacking} onClick={back} aria-label={writing ? '返回档案' : '返回剧情'} className="grid h-11 w-11 place-items-center"><ArrowLeft size={20} /></button>
                 <div className="min-w-0 flex-1">
                     <h1 className="font-semibold">{writing ? '创作纪念' : '剧情档案'}</h1>
                     <p className="truncate text-xs text-slate-500">{entry.title} · {entry.branch?.name || '主线'}</p>
                 </div>
                 <StoryAppearanceButton />
             </div>
+            <GenerationStatus generation={generation} layout="inline" className="mx-5 mb-2"
+                onRetry={writing ? () => void save() : retryBox ? () => void regenerate(retryBox, true) : undefined} />
             {error && <p role="alert" className="px-5 pb-3 text-xs text-rose-700">{error}</p>}
             {status && <p role="status" className="flex gap-2 px-5 pb-3 text-xs text-violet-700">{busy && <SpinnerGap className="animate-spin" />}{status}</p>}
         </header>
@@ -174,8 +195,8 @@ export default function StoryArchivePanel({ entry, onBack, onUpdated }: Props) {
                 </> : <>
                     <p>只看这一条剧情线的档案。续写会用到这里的前情，普通聊天不会直接读取。</p>
                     {!boxes.length ? <p>还没有档案。自动归档或手动总结后，可以在这里查找。</p> : <>
-                        <input type="search" aria-label="搜索剧情档案" placeholder="搜人物、线索、剧情日期" value={search}
-                            onChange={e => setSearch(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm" />
+                        <SearchField aria-label="搜索剧情档案" placeholder="搜人物、线索、剧情日期" value={search}
+                            onChange={setSearch} inputClassName="rounded-xl border border-slate-200 bg-white p-3 text-sm" />
                         <div className="flex items-center justify-between">
                             <span>找到 {visible.length} 份 · 已选 {chosen.length} 份</span>
                             <button disabled={busy} onClick={() => setSelected(selected.length ? [] : visible.filter(b => b.summary?.trim()).map(b => b.id))}
@@ -205,14 +226,14 @@ export default function StoryArchivePanel({ entry, onBack, onUpdated }: Props) {
                                         <Archive size={15} />{unpackingId === box.id ? '正在拆开…' : box.reviewItemId ? '拆开本批事件盒' : '拆开事件盒'}
                                     </button>}
                                 </div>
-                                {latest && boxes.at(-1)?.strategy === 'vector' && <p>后面还有一批独立向量归档，无法拆开中间的事件盒。</p>}
+                                {latest && boxes.at(-1)?.strategy === 'vector' && <p>其后还有一批独立向量归档，无法拆开中间的事件盒。</p>}
                             </section>;
                         })}
                     </>}
                 </>}
             </div>
         </main>
-        {!!boxes.length && <footer className="flex shrink-0 gap-3 border-t border-slate-200 px-5 pb-[max(16px,env(safe-area-inset-bottom))] pt-3 text-xs">
+        {!!boxes.length && <footer className="sully-side-bleed story-safe-footer flex shrink-0 gap-3 border-t border-slate-200 px-5 pt-3 text-xs">
             {writing ? <button disabled={busy || !char || !drafts.length || drafts.some(d => !d.note.trim())} onClick={() => void save()}
                 className="min-h-11 flex-1 rounded-xl bg-violet-700 text-white disabled:opacity-30">核对并保存 {drafts.length} 条纪念</button> : <>
                 <button disabled={busy || !chosen.length} onClick={() => void exportSelected()} className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-violet-700 text-white disabled:opacity-30">

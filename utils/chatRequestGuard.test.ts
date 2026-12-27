@@ -4,7 +4,7 @@ import { assertChatHasDialogue } from './chatRequestGuard';
 describe('chat request empty dialogue guard', () => {
     it('blocks the reported four-system request with recovery instructions', () => {
         const messages = Array.from({ length: 4 }, () => ({ role: 'system', content: '角色提示词' }));
-        expect(() => assertChatHasDialogue(messages)).toThrow('请再发一条消息');
+        expect(() => assertChatHasDialogue(messages)).toThrow('请再发送一条消息');
         expect(messages).toHaveLength(4);
     });
 
@@ -14,7 +14,7 @@ describe('chat request empty dialogue guard', () => {
             [{ role: 'tool', content: '成功' }],
             [{ role: 'user', content: '  ' }, { role: 'assistant', content: null }],
             [{ role: 'user', content: [{ type: 'text', text: ' ' }, { type: 'image_url', image_url: { url: '' } }] }],
-        ]) expect(() => assertChatHasDialogue(messages)).toThrow('没有找到可以回复的聊天内容');
+        ]) expect(() => assertChatHasDialogue(messages)).toThrow('未找到可以回复的聊天内容');
     });
 
     it('allows user text, assistant continuation and image-only requests without mutation', () => {

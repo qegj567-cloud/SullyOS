@@ -17,7 +17,7 @@ export interface BackupDownloadSink {
 /** 写临时文件时空间不足。换一种方式重新下载也救不了，调用方应直接报给用户。 */
 export class BackupSpaceError extends Error {
     constructor() {
-        super('设备存储空间不足，备份没能下载完整。请清理空间后重试。');
+        super('设备存储空间不足，备份未能完整下载。请清理空间后重试。');
     }
 }
 

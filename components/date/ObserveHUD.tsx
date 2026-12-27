@@ -85,7 +85,7 @@ const THEMES: Record<DateObserveStyleId, Theme> = {
         dotClass: 'bg-cyan-300',
         glyphClass: 'text-cyan-300/90 drop-shadow-[0_0_4px_rgba(125,211,252,0.5)]',
         enClass: 'text-cyan-200/60',
-        cnClass: 'text-violet-200/40',
+        cnClass: 'text-violet-200/70',
         valueClass: 'text-slate-100/90',
         btnClass: 'text-cyan-200/70 hover:text-cyan-100 hover:bg-white/10',
         cornerClasses: ['border-cyan-300/60', 'border-fuchsia-300/50', 'border-violet-300/50', 'border-cyan-300/60'],
@@ -107,7 +107,7 @@ const THEMES: Record<DateObserveStyleId, Theme> = {
         dotClass: 'bg-[#b04a3a]',
         glyphClass: 'text-[#b04a3a]/80',
         enClass: 'text-[#a8946f]',
-        cnClass: 'text-[#8a7553]',
+        cnClass: 'text-[#786445]',
         valueClass: 'text-[#3a3027]',
         btnClass: 'text-[#9c8a6a] hover:text-[#5a4a30] hover:bg-black/5',
         cornerClasses: ['border-[#b04a3a]/40', 'border-[#b04a3a]/40', 'border-[#b04a3a]/40', 'border-[#b04a3a]/40'],
@@ -129,7 +129,7 @@ const THEMES: Record<DateObserveStyleId, Theme> = {
         dotClass: 'bg-fuchsia-400',
         glyphClass: 'text-cyan-300 drop-shadow-[0_0_6px_rgba(34,211,238,0.9)]',
         enClass: 'text-fuchsia-300/80',
-        cnClass: 'text-cyan-300/50',
+        cnClass: 'text-cyan-300/75',
         valueClass: 'text-cyan-50',
         btnClass: 'text-fuchsia-300/80 hover:text-fuchsia-200 hover:bg-fuchsia-500/15',
         cornerClasses: ['border-fuchsia-400/70', 'border-cyan-300/70', 'border-cyan-300/70', 'border-fuchsia-400/70'],
@@ -153,7 +153,7 @@ const THEMES: Record<DateObserveStyleId, Theme> = {
         dotClass: 'bg-fuchsia-200',
         glyphClass: 'text-fuchsia-100 drop-shadow-[0_0_6px_rgba(251,207,232,0.8)]',
         enClass: 'text-white/70',
-        cnClass: 'text-white/45',
+        cnClass: 'text-white/75',
         valueClass: 'text-white drop-shadow-[0_1px_2px_rgba(120,80,160,0.4)]',
         btnClass: 'text-white/70 hover:text-white hover:bg-white/20',
         cornerClasses: ['border-white/60', 'border-white/60', 'border-white/60', 'border-white/60'],
@@ -175,7 +175,7 @@ const THEMES: Record<DateObserveStyleId, Theme> = {
         dotClass: 'bg-emerald-400',
         glyphClass: 'text-emerald-500',
         enClass: 'text-emerald-500/70',
-        cnClass: 'text-emerald-700/70',
+        cnClass: 'text-emerald-500/90',
         valueClass: 'text-emerald-300',
         btnClass: 'text-emerald-500/80 hover:text-emerald-300 hover:bg-emerald-500/10',
         cornerClasses: ['border-emerald-500/50', 'border-emerald-500/50', 'border-emerald-500/50', 'border-emerald-500/50'],
@@ -202,7 +202,7 @@ const CRYSTAL_LIGHT_CARD_THEME: Theme = {
     dotClass: 'bg-fuchsia-500',
     glyphClass: 'text-fuchsia-600/90',
     enClass: 'text-purple-700/70',
-    cnClass: 'text-purple-900/65',
+    cnClass: 'text-purple-900/80',
     valueClass: 'text-slate-800',
     btnClass: 'text-purple-700/75 hover:text-purple-900 hover:bg-purple-500/10',
     cornerClasses: ['border-fuchsia-300/60', 'border-fuchsia-300/60', 'border-fuchsia-300/60', 'border-fuchsia-300/60'],
@@ -239,7 +239,7 @@ const ObserveRow: React.FC<{ theme: Theme; glyph: string; en: string; cn: string
         <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
                 <span className={`text-[8px] font-bold tracking-[0.25em] ${theme.enClass}`}>{en}</span>
-                <span className={`text-[9px] ${theme.cnClass}`}>{cn}</span>
+                <span className={`text-[11px] ${theme.cnClass}`}>{cn}</span>
             </div>
             <p className={`text-[12px] leading-snug tracking-wide whitespace-pre-wrap break-words ${theme.valueClass}`}>{value}</p>
         </div>
@@ -276,7 +276,7 @@ const ObserveHUD: React.FC<ObserveHUDProps> = ({ observation, variant = 'hud', c
     const stop = (e: React.MouseEvent) => e.stopPropagation();
 
     const body = (dense: boolean) => (
-        <div className={`${dense ? 'px-3 py-1' : 'px-4 py-2'} ${theme.fontClass}`}>
+        <div className={`${dense ? 'px-3 py-1 short:min-h-0 short:overflow-y-auto short:overscroll-contain' : 'px-4 py-2'} ${theme.fontClass}`}>
             {rows.map(r => (
                 <ObserveRow key={r.key} theme={theme} glyph={r.glyph} en={r.en} cn={r.cn} value={r.value} />
             ))}
@@ -300,7 +300,7 @@ const ObserveHUD: React.FC<ObserveHUDProps> = ({ observation, variant = 'hud', c
         <>
             <div
                 onClick={stop}
-                className={`control-panel relative w-[208px] overflow-hidden animate-fade-in ${theme.containerClass}`}
+                className={`control-panel relative w-[208px] overflow-hidden animate-fade-in short:flex short:max-h-[calc(var(--visual-viewport-height,100dvh)-15rem)] short:flex-col ${theme.containerClass}`}
                 style={theme.container}
             >
                 {theme.corners && <CornerBrackets theme={theme} />}
@@ -313,14 +313,14 @@ const ObserveHUD: React.FC<ObserveHUDProps> = ({ observation, variant = 'hud', c
                             <button
                                 onClick={() => setExpanded(true)}
                                 aria-label="放大查看"
-                                className={`w-5 h-5 rounded-md flex items-center justify-center transition-colors active:scale-90 ${theme.btnClass}`}
+                                className={`relative before:absolute before:-inset-y-2.5 before:-left-4 before:right-0 before:content-[''] w-5 h-5 rounded-md flex items-center justify-center transition-colors active:scale-90 ${theme.btnClass}`}
                             >
                                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor" className="w-3 h-3"><path strokeLinecap="round" strokeLinejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M20.25 20.25v-4.5m0 4.5h-4.5m4.5 0L15 15M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75v4.5m0-4.5h-4.5m4.5 0L15 9" /></svg>
                             </button>
                             <button
                                 onClick={() => setCollapsed(c => !c)}
                                 aria-label={collapsed ? '展开' : '折叠'}
-                                className={`w-5 h-5 rounded-md flex items-center justify-center transition-colors active:scale-90 ${theme.btnClass}`}
+                                className={`relative before:absolute before:-inset-y-2.5 before:-left-1 before:-right-3 before:content-[''] w-5 h-5 rounded-md flex items-center justify-center transition-colors active:scale-90 ${theme.btnClass}`}
                             >
                                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={`w-3 h-3 transition-transform ${collapsed ? '' : 'rotate-180'}`}><path strokeLinecap="round" strokeLinejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg>
                             </button>
@@ -342,7 +342,7 @@ const ObserveHUD: React.FC<ObserveHUDProps> = ({ observation, variant = 'hud', c
                     data-statusbar-tone="light"
                     className="fixed inset-0 z-[300] flex items-center justify-center p-6 bg-black/70 backdrop-blur-sm animate-fade-in"
                 >
-                    <div onClick={stop} className={`relative w-full max-w-sm overflow-hidden ${theme.containerClass} ${theme.fontClass}`} style={theme.container}>
+                    <div onClick={stop} className={`relative flex max-h-full w-full max-w-sm flex-col overflow-hidden ${theme.containerClass} ${theme.fontClass}`} style={theme.container}>
                         {theme.corners && <CornerBrackets theme={theme} />}
                         {theme.topLineClass && <div className={`absolute inset-x-0 top-0 h-px ${theme.topLineClass}`} />}
                         <PanelHeader
@@ -352,19 +352,19 @@ const ObserveHUD: React.FC<ObserveHUDProps> = ({ observation, variant = 'hud', c
                                 <button
                                     onClick={() => setExpanded(false)}
                                     aria-label="关闭"
-                                    className={`w-6 h-6 rounded-md flex items-center justify-center transition-colors active:scale-90 ${theme.btnClass}`}
+                                    className={`relative before:absolute before:-top-2.5 before:-bottom-2 before:-left-2 before:-right-3 before:content-[''] w-6 h-6 rounded-md flex items-center justify-center transition-colors active:scale-90 ${theme.btnClass}`}
                                 >
                                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-3.5 h-3.5"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>
                                 </button>
                             }
                         />
-                        <div className="px-5 py-3">
+                        <div className="min-h-0 overflow-y-auto overscroll-contain px-5 py-3">
                             {rows.map(r => (
                                 <div key={r.key} className={`py-2.5 border-b last:border-0 ${theme.headerBorderClass}`}>
                                     <div className="flex items-center gap-2 mb-1">
                                         <span className={`text-base leading-none ${theme.glyphClass}`}>{r.glyph}</span>
                                         <span className={`text-[9px] font-bold tracking-[0.3em] ${theme.enClass}`}>{r.en}</span>
-                                        <span className={`text-[10px] ${theme.cnClass}`}>{r.cn}</span>
+                                        <span className={`text-[11px] ${theme.cnClass}`}>{r.cn}</span>
                                     </div>
                                     <p className={`text-[14px] leading-relaxed tracking-wide whitespace-pre-wrap break-words pl-6 ${theme.valueClass}`}>{r.value}</p>
                                 </div>

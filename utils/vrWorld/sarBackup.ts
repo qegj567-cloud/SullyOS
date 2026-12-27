@@ -1,11 +1,9 @@
 import { SAR_FACILITY_IDS, sarFacilityGuideKey } from './sarFacilityGuides';
-import { SAR_CLUB_STORAGE_KEY, readSARClubState } from './sarClub';
-import { SAR_GACHA_STORAGE_KEY, readSARGachaState } from './sarGacha';
-import { SAR_MODULE_SHOP_STORAGE_KEY, readSARModuleShopState } from './sarModuleShop';
+import { SAR_CLUB_STORAGE_KEY } from './sarClub';
+import { SAR_GACHA_STORAGE_KEY } from './sarGacha';
+import { SAR_MODULE_SHOP_STORAGE_KEY } from './sarModuleShop';
 import { FISHING_MARKET_STORAGE_KEY, readFishingMarketState, type FishingMarketState } from './fishingMarket';
-import { readMarketForBackup, updateMarketRaw } from './marketStore';
-import { isChristmasPhotoRef } from './kanataChristmasMedia';
-import { stripBackupImages } from '../backupExport';
+import { updateMarketRaw } from './marketStore';
 
 // 与 sarSimulation.ts 的公开键保持一致。这里故意不反向 import 推演执行器，
 // 避免 OSContext 的备份入口把整条聊天 Prompt / LLM 管线提前拉进启动包。
@@ -24,16 +22,8 @@ export type SARLocalBackup = {
     preferences?: Record<string, string>;
 };
 
-/** Only keep the print's identity. Media restore fills this alias without rewriting the market. */
-export function sarTextBackup(backup: SARLocalBackup): SARLocalBackup {
-    const stripped = stripBackupImages(backup);
-    const photo = (backup.fishingMarket as FishingMarketState | undefined)?.kanataChristmas?.photo;
-    if (isChristmasPhotoRef(photo)) stripped.fishingMarket.kanataChristmas.photo = photo;
-    return stripped;
-}
-
 // 仅允许 SAR 自己的偏好，不能让导入内容写入任意 localStorage 键。
-const SAR_PREFERENCES: Record<string, readonly string[]> = {
+export const SAR_PREFERENCES: Record<string, readonly string[]> = {
     vr_fishing_simple_mode: ['true', 'false'],
     vr_sar_session_theme_v1: ['dark', 'light'],
     'sar-garden-guide-v1': ['done'],
@@ -41,17 +31,6 @@ const SAR_PREFERENCES: Record<string, readonly string[]> = {
 };
 
 const has = (storage: Pick<Storage, 'getItem'>, key: string) => storage.getItem(key) !== null;
-
-// 整合和文字包仍使用旧版的 sarLocalState 结构。每次导出只读一次已提交的市场，
-// 连同商店和抽卡都从这同一份快照读取，不把大存档暂存进 localStorage。
-export async function collectSARBackup(): Promise<SARLocalBackup> {
-    const raw = await readMarketForBackup();
-    return collectSARLocalBackup({
-        getItem: key => key === FISHING_MARKET_STORAGE_KEY ? raw : localStorage.getItem(key),
-        setItem: () => { throw new Error('备份期间不能修改活动室存档'); },
-        removeItem: () => { throw new Error('备份期间不能修改活动室存档'); },
-    });
-}
 
 // 对刚读出的备份行操作，保留镜像里的其余设置。旧版整合包可能只剩这份抢救副本。
 export function takeLegacyMarketMirror(row: any): string | undefined {
@@ -62,37 +41,6 @@ export function takeLegacyMarketMirror(row: any): string | undefined {
     delete values[FISHING_MARKET_STORAGE_KEY];
     return raw;
 }
-
-export const collectSARLocalBackup = (storage: StorageLike = localStorage): SARLocalBackup => {
-    const backup: SARLocalBackup = { version: 1 };
-    let source = storage;
-    if (has(storage, FISHING_MARKET_STORAGE_KEY)) {
-        try { backup.fishingMarket = readFishingMarketState(storage); }
-        catch {
-            backup.fishingMarketRaw = storage.getItem(FISHING_MARKET_STORAGE_KEY)!;
-            source = { getItem: key => key === FISHING_MARKET_STORAGE_KEY ? null : storage.getItem(key), setItem: (key, value) => storage.setItem(key, value), removeItem: key => storage.removeItem(key) };
-        }
-    }
-    if (has(storage, SAR_CLUB_STORAGE_KEY)) backup.club = readSARClubState(storage);
-    const commerce = (backup.fishingMarket as ReturnType<typeof readFishingMarketState> | undefined)?.sarCommerce;
-    if (has(storage, SAR_GACHA_STORAGE_KEY) || commerce?.gacha) backup.gacha = readSARGachaState(source);
-    // 商店的 UI 读取会按当天刷新货架。备份只复制已保存的货架，不能在导出时额外 roll。
-    if (commerce?.moduleShop) backup.moduleShop = structuredClone(commerce.moduleShop);
-    else if (has(storage, SAR_MODULE_SHOP_STORAGE_KEY)) {
-        try { backup.moduleShop = JSON.parse(storage.getItem(SAR_MODULE_SHOP_STORAGE_KEY)!); }
-        catch { backup.moduleShop = readSARModuleShopState(source); }
-    }
-    if (has(storage, SAR_SIMULATION_STORAGE_KEY)) {
-        try { backup.simulations = JSON.parse(storage.getItem(SAR_SIMULATION_STORAGE_KEY) || 'null'); }
-        catch { backup.simulations = { version: 1, records: [] }; }
-    }
-    backup.preferences = {};
-    for (const [key, allowed] of Object.entries(SAR_PREFERENCES)) {
-        const value = storage.getItem(key);
-        if (value !== null && allowed.includes(value)) backup.preferences[key] = value;
-    }
-    return backup;
-};
 
 const restoreLocalFields = (
     backup: SARLocalBackup | undefined,

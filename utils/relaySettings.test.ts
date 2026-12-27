@@ -16,10 +16,11 @@ vi.mock('./deploymentSource', async (importOriginal) => ({
 const track = vi.hoisted(() => vi.fn());
 vi.mock('./analytics', async (importOriginal) => ({ ...await importOriginal<typeof import('./analytics')>(), trackEvent: track }));
 const ios = vi.hoisted(() => ({ on: false }));
-vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return ios.on; }, packageHas: () => !ios.on }));
+vi.mock('./iosPackage', () => ({ get IS_IOS_PACKAGE() { return ios.on; }, get IS_PACKAGED_APP() { return ios.on; }, packageHas: () => !ios.on }));
 
 import RelaySettingsSection from '../components/settings/RelaySettings';
-import { checkRelayDeployment } from './amsgRelay';
+import { checkRelayDeployment, RELAY_CONSENT_VERSION } from './amsgRelay';
+import { relaySeesText } from './relayFeatures';
 
 let host: HTMLElement; let root: Root;
 const render = async () => { await act(async () => { root.render(React.createElement(RelaySettingsSection)); }); };
@@ -45,10 +46,11 @@ it('新用户全部默认关；第一次打开任意一项弹一次提醒，之�
   await render();
   expect([...host.querySelectorAll('[role="switch"]')].map(item => item.getAttribute('aria-checked'))).toEqual(Array(5).fill('false'));
   await flip('小红书');
-  expect(host.textContent).toContain('技术上看得到经过的全部内容');
+  expect(host.textContent).toContain('技术上可以看到经过的全部内容');
+  expect(host.textContent).toContain('点单的 token 和订单；小红书、网易云的登录 Cookie；搜索词、链接');
   expect(button('我已了解，打开')!.disabled).toBe(true);
   expect(store.config.relayFeatures).toBeUndefined();
-  await act(async () => { button('先不开')!.click(); });
+  await act(async () => { button('暂不打开')!.click(); });
   expect(store.config.relayConsentVersion).toBeUndefined();
   expect(toggle('小红书')!.getAttribute('aria-checked')).toBe('false');
 
@@ -56,7 +58,7 @@ it('新用户全部默认关；第一次打开任意一项弹一次提醒，之�
   expect(store.config).toMatchObject({ relayFeatures: { xhs: true }, relayConsentVersion: 1 });
   expect(store.config.useRelay).toBeUndefined();
   await flip('网易云音乐');
-  expect(host.textContent).not.toContain('技术上看得到经过的全部内容');
+  expect(host.textContent).not.toContain('技术上可以看到经过的全部内容');
   expect(store.config.relayFeatures).toEqual({ xhs: true, music: true });
   await flip('小红书');
   expect(store.config.relayFeatures).toEqual({ xhs: false, music: true });
@@ -82,4 +84,19 @@ it('非官方版本不能开；iOS 包不列它没有的小红书和网易云', 
   expect(toggle('小红书')).toBeNull(); expect(toggle('网易云音乐')).toBeNull();
   expect(toggle('搜索与笔记')!.disabled).toBe(true);
   expect(host.textContent).toContain('非官方版本不能使用官方中转');
+});
+
+it('iOS 包的提醒正文不提小红书和网易云，确认后记的版本不变', async () => {
+  ios.on = true;
+  await render();
+  await flip('瑞幸、麦当劳点单');
+  expect(host.textContent).toContain('点单的 token 和订单；搜索词、链接');
+  expect(host.textContent).not.toMatch(/小红书|网易云|Cookie/);
+  await confirm();
+  expect(store.config).toMatchObject({ relayFeatures: { ordering: true }, relayConsentVersion: 1 });
+});
+
+// 读过提醒的人不会再看一遍：中转能看到的范围变大时，这句和 RELAY_CONSENT_VERSION 一起改
+it('提醒里能看到的范围和提醒版本绑在一起', () => {
+  expect([relaySeesText(), RELAY_CONSENT_VERSION]).toEqual(['主动消息 2.0 的聊天、提示词、API Key 和后端密钥；点单的 token 和订单；小红书、网易云的登录 Cookie；搜索词、链接，以及 Notion、飞书的密钥和笔记', 1]);
 });

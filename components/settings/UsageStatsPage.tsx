@@ -10,6 +10,9 @@ import OverflowRow from '../os/OverflowRow';
 import { trackEvent } from '../../utils/analytics';
 import { readCachedUsageStats, readFeatureCounts, refreshUsageStats, summarizeUsage, type FeatureCount, type FeatureCounts, type UsageStats } from '../../utils/usageStats';
 import { buildUsageRanking } from '../../utils/usageRanking';
+import { useDisabledApps } from '../../utils/disabledApps';
+import { appShortcutLaunch } from '../../utils/appShortcutLaunch';
+import { isYearReviewOpen, YEAR_REVIEW_YEAR } from '../../utils/yearReview/opening';
 import StorageUsagePanel from './StorageUsagePanel';
 import UsageLoading from './UsageLoading';
 
@@ -22,7 +25,7 @@ const RANKING_PREVIEW = 5;
 
 const formatNumber = (n: number) => n.toLocaleString('zh-CN');
 const formatDate = (timestamp: number) => new Date(timestamp).toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' });
-const countText = (n: number, unit: string) => (n > 0 ? `${formatNumber(n)} ${unit}` : '还没有');
+const countText = (n: number, unit: string) => (n > 0 ? `${formatNumber(n)} ${unit}` : '暂无');
 
 const Card: React.FC<{ title?: string; children: React.ReactNode }> = ({ title, children }) => (
     <section className="rounded-3xl border border-slate-200/80 bg-[#fffefe] p-5 shadow-[0_8px_24px_rgba(15,23,42,0.05)]">
@@ -67,7 +70,7 @@ export default function UsageStatsPage({ initialTab, onManageFonts }: { initialT
 }
 
 function UsageStatsTab() {
-    const { characters, groups } = useOS();
+    const { characters, groups, openApp } = useOS();
     const [range, setRange] = useState<Range>('all');
     const [stats, setStats] = useState<UsageStats | null>(null);
     const [statsFailed, setStatsFailed] = useState(false);
@@ -145,10 +148,26 @@ function UsageStatsTab() {
         { label: '字数', value: countText(summary.userChars + summary.assistantChars, '字') },
         { label: '聊天天数', value: countText(summary.chatDays, '天') },
         { label: '最长连续', value: countText(summary.longestStreak, '天') },
-        { label: range === 'all' ? '第一次发言' : '这一年第一次发言', value: summary.firstUserMessageAt === null ? '还没有' : formatDate(summary.firstUserMessageAt) },
+        { label: range === 'all' ? '第一次发言' : '这一年第一次发言', value: summary.firstUserMessageAt === null ? '暂无' : formatDate(summary.firstUserMessageAt) },
     ];
 
+    const disabledApps = useDisabledApps();
+    const openYearReview = () => {
+        trackEvent('打开年度报告', { 入口: '使用情况页' });
+        appShortcutLaunch.request({ appId: AppID.SpecialMoments, entryId: 'yearReview' });
+        openApp(AppID.SpecialMoments);
+    };
+
     return <div className="space-y-5">
+        {isYearReviewOpen() && !disabledApps.has(AppID.SpecialMoments) && <button type="button" onClick={openYearReview}
+            className="flex w-full items-center justify-between gap-3 rounded-3xl bg-[#66735a] px-5 py-4 text-left text-white shadow-[0_8px_24px_rgba(15,23,42,0.08)]">
+            <span className="min-w-0">
+                <span className="block text-[10px] font-semibold tracking-[0.3em] opacity-90">{YEAR_REVIEW_YEAR}</span>
+                <span className="block text-base font-bold">年度报告</span>
+            </span>
+            <span aria-hidden="true" className="text-lg opacity-80">›</span>
+        </button>}
+
         <OverflowRow role="radiogroup" aria-label="时间范围" className="-mx-1 flex gap-2 overflow-x-auto px-1 no-scrollbar">
             {(['all', ...years] as Range[]).map(item => <button key={item} type="button" role="radio" aria-checked={range === item} onClick={() => selectRange(item)}
                 className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all ${range === item ? 'border-primary-fill bg-primary-fill text-on-primary' : 'border-slate-200 bg-white text-slate-600 active:bg-slate-50'}`}>
@@ -159,7 +178,7 @@ function UsageStatsTab() {
         {/* 还没有任何结果时，总览和排行合成一张卡，显示进度或失败 */}
         {!summary && <Card>
             {statsFailed
-                ? <p className="py-6 text-center text-xs leading-relaxed text-slate-500">聊天记录没能统计出来，可以点下方「重新统计」再试。</p>
+                ? <p className="py-6 text-center text-xs leading-relaxed text-slate-500">聊天记录统计失败，可点击下方「重新统计」重试。</p>
                 : <UsageLoading text="正在统计聊天记录">
                     {progress && <>
                         <p className="text-[11px] tabular-nums text-slate-500">{formatNumber(progress.read)} / {formatNumber(progress.total)} 条</p>
@@ -171,7 +190,7 @@ function UsageStatsTab() {
         </Card>}
 
         {overview && <Card title="总览">
-            {statsFailed && <p className="mb-3 text-[11px] text-slate-500">这次没能更新，显示的是上次统计的结果。</p>}
+            {statsFailed && <p className="mb-3 text-xs text-slate-500">本次更新失败，当前显示上次统计的结果。</p>}
             <dl className="grid grid-cols-2 gap-2">
                 {overview.map(item => <div key={item.label} className="min-w-0 rounded-xl bg-slate-50 px-3 py-2.5 last:odd:col-span-2">
                     <dt className="text-[11px] text-slate-500">{item.label}</dt>
@@ -182,7 +201,7 @@ function UsageStatsTab() {
 
         {summary && <Card title="角色排行">
             {ranking.length === 0
-                ? <p className="text-xs text-slate-500">{range === 'all' ? '还没有聊天记录' : '这一年还没有聊天记录'}</p>
+                ? <p className="text-xs text-slate-500">{range === 'all' ? '暂无聊天记录' : '这一年暂无聊天记录'}</p>
                 : <>
                     <ol className="space-y-3">
                         {visibleRanking.map((row, index) => {
@@ -221,7 +240,7 @@ function UsageStatsTab() {
                     </dd>
                 </div>)}
             </dl>
-            {featuresFailed && <p className="mt-2 text-[11px] leading-relaxed text-slate-500">记忆宫殿、日记、相册、记账、写歌、好友圈这几项没能读出来。</p>}
+            {featuresFailed && <p className="mt-2 text-xs leading-relaxed text-slate-500">记忆宫殿、日记、相册、记账、写歌、好友圈的数据读取失败。</p>}
         </Card>
 
         <button type="button" disabled={refreshing} onClick={() => { trackEvent('重新统计使用情况'); void refresh(true); }}
@@ -229,6 +248,6 @@ function UsageStatsTab() {
             {refreshing ? `正在统计${percent !== null ? ` ${percent}%` : '…'}` : '重新统计'}
         </button>
 
-        <p className="text-center text-[11px] text-slate-500">数的是这台设备上现有的记录。</p>
+        <p className="text-center text-xs text-slate-500">仅统计此设备上现有的记录。</p>
     </div>;
 }

@@ -1,11 +1,15 @@
-import { resolveDialogueApi } from '../characterApi';
+import { splitInlineThinking } from '../assistantThinking';
+import { resolveAuxiliaryApi } from '../apiSlots';
+import { resolveAppDialogueApi } from '../characterApi';
+import { withReasoningEffort } from '../reasoningEffort';
 import type { APIConfig, CharacterProfile, GroupProfile, Message, RealtimeConfig, UserProfile } from '../../types';
 import { findSARPendingReply, isSARDeletedReply, replaceSARSimulationReply, resolveSARReplyRetry } from './sarSimulationEdits';
 import { DB } from '../db';
 import { flushLocalDocuments } from '../localDocuments';
 import { RoomPlateDB } from '../memoryPalace/db';
 import { formatRoomPlatesSection } from '../memoryPalace/roomPlates';
-import { safeFetchJson } from '../safeApi';
+import { safeFetchJson, extractContent } from '../safeApi';
+import type { GenerationTurn } from '../generationRuns';
 import { isOutputLimitReason, readFinishReason } from '../outputLimit';
 import { getSARModuleById, readSARGachaState, type SARModuleDefinition } from './sarGacha';
 import { getVRApi, logVRApiCall } from './vrApi';
@@ -119,7 +123,7 @@ const cleanText = (value: unknown, max: number) => typeof value === 'string'
     : '';
 
 const parseJsonCandidates = (raw: string) => {
-    const withoutThinking = (raw || '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+    const withoutThinking = splitInlineThinking(raw || '').content.trim();
     const candidates = [withoutThinking];
     const fenced = withoutThinking.match(/```(?:json)?\s*([\s\S]*?)```/i)?.[1];
     if (fenced) candidates.push(fenced.trim());
@@ -150,7 +154,7 @@ export type SARSimulationReply = {
 export const parseSARSimulationReply = (raw: string): SARSimulationReply | null => {
     // 正文用独立标签承载，避免长剧情里的引号和换行破坏整份 JSON。
     // 必须收齐外层与角色层；不补齐截断内容，也不把内部事实当正文。
-    const scene = (raw || '').replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi, '').trim()
+    const scene = splitInlineThinking(raw || '').content.trim()
         .replace(/^```(?:xml|html|json)?\s*([\s\S]*?)\s*```$/i, '$1').trim();
     if (!/^[\[{]/.test(scene) && /<\/?(?:SAR_SCENE|worldNarration|character|directorState)\b/i.test(scene)) {
         const envelope = scene.match(/<SAR_SCENE\s*>([\s\S]*?)<\/SAR_SCENE\s*>/i)?.[1];
@@ -189,7 +193,7 @@ export const parseSARSimulationReply = (raw: string): SARSimulationReply | null 
             if (parsed && typeof parsed === 'object') return null;
         } catch { /* 尝试下一个候选 JSON */ }
     }
-    const withoutThinking = cleanText((raw || '').replace(/<think>[\s\S]*?<\/think>/gi, ''), 12000);
+    const withoutThinking = cleanText(splitInlineThinking(raw || '').content, 12000);
     // Broken structured output must never expose internal director records as prose.
     if (/^[\[{]|^```/.test(withoutThinking) || /"(?:directorState|worldNarration|character)"\s*:/.test(withoutThinking)) return null;
     return withoutThinking ? { worldNarration: '', character: withoutThinking } : null;
@@ -597,6 +601,8 @@ export type ForgeSARIdentityInput = {
     userProfile: UserProfile;
     groups: GroupProfile[];
     realtimeConfig?: RealtimeConfig;
+    /** 能停的一轮：保存前会 commit */
+    gen?: GenerationTurn;
 };
 
 /**
@@ -852,17 +858,17 @@ ${directorState ? JSON.stringify(directorState) : '暂无独立记录，依据�
 </SAR_SCENE>`;
 
 export const resolveSARSimulationApi = (char: CharacterProfile, vrGlobalApi: APIConfig | null, chatApi: APIConfig): APIConfig =>
-    resolveDialogueApi(chatApi, char, vrGlobalApi?.baseUrl ? vrGlobalApi : undefined);
+    resolveAppDialogueApi(chatApi, char, vrGlobalApi?.baseUrl ? vrGlobalApi : undefined);
 
 export async function forgeSARIdentityCard(input: ForgeSARIdentityInput): Promise<SARIdentityCard> {
-    const { char, variant, story, apiConfig, userProfile } = input;
+    const { char, variant, story, apiConfig, userProfile, gen } = input;
     if (variant.pool !== 'variant' || story.pool !== 'story') throw new Error('模块槽位类型不匹配');
     const collection = readSARGachaState().collection;
     if (!collection[variant.id] || !collection[story.id]) throw new Error('装入的模块不在陈列收藏中');
 
     const vrGlobalApi = await getVRApi();
     // 铸造身份卡是系统任务，保持彼方 / 全局配置。
-    const api = vrGlobalApi?.baseUrl ? vrGlobalApi : apiConfig;
+    const api = resolveAuxiliaryApi(vrGlobalApi, apiConfig);
     if (!api?.baseUrl || !api.model) throw new Error('请先在「彼方 → API」配置可用模型');
 
     const longTermContext = await prepareSARDoorplateContext(char, userProfile, true);
@@ -872,9 +878,9 @@ export async function forgeSARIdentityCard(input: ForgeSARIdentityInput): Promis
     let data: any;
     try {
         data = await safeFetchJson(`${baseUrl}/chat/completions`, {
-            method: 'POST',
+            method: 'POST', signal: gen?.signal,
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${api.apiKey || 'sk-none'}` },
-            body: JSON.stringify({
+            body: JSON.stringify(withReasoningEffort({
                 model: api.model,
                 messages: [
                     { role: 'system', content: systemPrompt },
@@ -883,16 +889,16 @@ export async function forgeSARIdentityCard(input: ForgeSARIdentityInput): Promis
                 temperature: 0.88,
                 max_tokens: 8000,
                 stream: false,
-            }),
+            }, api)),
             __sullyFixedOutputLimit: true,
         }, 2, 0, { appName: '彼方', charId: char.id, charName: char.name, purpose: 'SAR 异世界异格铸造' });
         void logVRApiCall({ ts: callStart, charId: char.id, charName: char.name, room: 'sar-cabinet', model: api.model, baseUrl, ok: true, ms: Date.now() - callStart });
     } catch (error: any) {
-        void logVRApiCall({ ts: callStart, charId: char.id, charName: char.name, room: 'sar-cabinet', model: api.model, baseUrl, ok: false, ms: Date.now() - callStart, error: (error?.message || String(error)).slice(0, 160) });
+        void logVRApiCall({ ts: callStart, charId: char.id, charName: char.name, room: 'sar-cabinet', model: api.model, baseUrl, ok: false, ms: Date.now() - callStart, error: gen?.signal.aborted ? '已停止' : (error?.message || String(error)).slice(0, 160) });
         throw error;
     }
 
-    const raw = data?.choices?.[0]?.message?.content || '';
+    const raw = extractContent(data);
     const profile = parseSARIdentityProfile(raw);
     if (!profile) throw new Error('模型没有返回完整的异格身份卡，请重试');
     const now = Date.now();
@@ -906,6 +912,7 @@ export async function forgeSARIdentityCard(input: ForgeSARIdentityInput): Promis
         updatedAt: now,
         profile,
     };
+    gen?.commit();
     try { saveSARIdentityCard(card); await flushLocalDocuments(); }
     catch (cause) { throw new SARIdentitySaveError(card, cause); }
     return card;
@@ -920,6 +927,7 @@ export type RunSARSimulationTurnInput = {
     userText: string;
     onDelta?: (fullText: string) => void;
     retryReplyId?: number;
+    gen?: GenerationTurn;
 };
 
 const extractSARAssistantRaw = (data: any) => {
@@ -929,7 +937,7 @@ const extractSARAssistantRaw = (data: any) => {
         : Array.isArray(content)
             ? content.map(part => typeof part === 'string' ? part : (part?.text || '')).join('')
             : '';
-    return text.replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi, '').trim();
+    return splitInlineThinking(text).content.trim();
 };
 
 const generatingRuns = new Set<string>();
@@ -941,7 +949,7 @@ export async function runSARSimulationTurn(input: RunSARSimulationTurnInput) {
 }
 
 async function generateSARSimulationTurn(input: RunSARSimulationTurnInput) {
-    const { card, run, char, userProfile, apiConfig, onDelta } = input;
+    const { card, run, char, userProfile, apiConfig, onDelta, gen } = input;
     const allMessages = await loadSARSimulationMessages(run.id);
     const retry = input.retryReplyId !== undefined ? resolveSARReplyRetry(allMessages, input.retryReplyId) : undefined;
     if (!retry && findSARPendingReply(allMessages)) throw new Error('请先重新生成已删除的回复');
@@ -985,17 +993,17 @@ async function generateSARSimulationTurn(input: RunSARSimulationTurnInput) {
     let data: any;
     try {
         data = await safeFetchJson(`${baseUrl}/chat/completions`, {
-            method: 'POST',
+            method: 'POST', signal: gen?.signal,
             // 下面自己认「达到输出上限」，提示里还交代了「未消耗互动次数」
             __sullyAllowEmptyOutput: true,
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${api.apiKey || 'sk-none'}` },
-            body: JSON.stringify({
+            body: JSON.stringify(withReasoningEffort({
                 model: api.model,
                 messages: [{ role: 'system', content: systemPrompt }, ...apiMessages],
                 temperature: api.temperature ?? 0.88,
                 max_tokens: 8000,
                 stream: api.stream === true,
-            }),
+            }, api)),
         }, 0, 0, {
             appName: '彼方',
             charId: char.id,
@@ -1007,7 +1015,7 @@ async function generateSARSimulationTurn(input: RunSARSimulationTurnInput) {
         } : undefined);
         void logVRApiCall({ ts: callStart, charId: char.id, charName: char.name, room: 'sar-simulation', model: api.model, baseUrl, ok: true, ms: Date.now() - callStart });
     } catch (error: any) {
-        void logVRApiCall({ ts: callStart, charId: char.id, charName: char.name, room: 'sar-simulation', model: api.model, baseUrl, ok: false, ms: Date.now() - callStart, error: (error?.message || String(error)).slice(0, 160) });
+        void logVRApiCall({ ts: callStart, charId: char.id, charName: char.name, room: 'sar-simulation', model: api.model, baseUrl, ok: false, ms: Date.now() - callStart, error: gen?.signal.aborted ? '已停止' : (error?.message || String(error)).slice(0, 160) });
         throw error;
     }
 
@@ -1020,36 +1028,43 @@ async function generateSARSimulationTurn(input: RunSARSimulationTurnInput) {
     // Another tab may have deleted the archive while this network request was in flight.
     const latestState = readSARSimulationState();
     const latestCard = latestState.cards.find(item => item.id === card.id);
-    if (!latestCard || latestCard.deletionPending || !latestState.runs.some(item => item.id === run.id)) {
+    const latestRun = latestState.runs.find(item => item.id === run.id);
+    if (!latestCard || latestCard.deletionPending || !latestRun) {
         throw new Error('这张档案已删除或正在删除，本轮回复未保存');
     }
+    if (!retry && (latestRun.status !== 'active' || latestRun.interactionsUsed !== run.interactionsUsed)) {
+        throw new Error('推演进度已变化，本轮回复未保存，请重新进入');
+    }
+    gen?.commit();
 
     if (retry) {
         await replaceSARSimulationReply(run.id, retry.reply, { content: reply, worldNarration: parsedReply.worldNarration, directorState: parsedReply.directorState });
-        return { reply, run: persisted, messages: await loadSARSimulationMessages(run.id) };
+        return { reply, run: latestRun, messages: await loadSARSimulationMessages(run.id) };
     }
     const turn = run.interactionsUsed + 1;
-    let userMessageId: number | null = null;
+    // 两条消息与互动次数一起成败，次数没记上时撤回这一轮
+    const savedIds: number[] = [];
+    let updatedRun: SARSimulationRun;
     try {
-        userMessageId = await DB.saveMessage({
+        savedIds.push(await DB.saveMessage({
             charId: threadId,
             role: 'user',
             type: 'text',
             content: userText,
             metadata: { source: SAR_SIMULATION_MESSAGE_SOURCE, sarRunId: run.id, sarCardId: card.id, sarMode: 'offline', sarTurn: turn },
-        });
-        await DB.saveMessage({
+        }));
+        savedIds.push(await DB.saveMessage({
             charId: threadId,
             role: 'assistant',
             type: 'text',
             content: reply,
             metadata: { source: SAR_SIMULATION_MESSAGE_SOURCE, sarRunId: run.id, sarCardId: card.id, sarMode: 'offline', sarTurn: turn, sarWorldNarration: parsedReply.worldNarration, ...(parsedReply.directorState ? { sarDirectorState: parsedReply.directorState } : {}) },
-        });
+        }));
+        updatedRun = completeSARSimulationTurn(run.id, run.interactionsUsed);
     } catch (error) {
-        if (userMessageId !== null) await DB.deleteMessages([userMessageId]).catch(() => undefined);
+        if (savedIds.length) await DB.deleteMessages(savedIds).catch(cause => console.warn('[SAR] 撤回未完成的一轮失败', cause));
         throw error;
     }
-    const updatedRun = completeSARSimulationTurn(run.id, run.interactionsUsed);
     await flushLocalDocuments();
     return { reply, run: updatedRun, messages: await loadSARSimulationMessages(run.id) };
 }

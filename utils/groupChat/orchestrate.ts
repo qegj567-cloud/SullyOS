@@ -1,10 +1,13 @@
 // 轮询模式的整轮编排：成员并行写草稿 → 一次编排排成时间线（顺带写群友的话）→ 被点名的成员依次补改 → 按序播放。
 // 纯函数，设计见 docs/group-chat.md「轮询模式」。
+import { describeGenerationError } from '../generationRuns';
 import type { GroupNpc, Message } from '../../types';
 import { splitInlineThinking } from '../assistantThinking';
 import { isOutputLimitError, outputLimitIncompleteMessage, outputLimitShortMessage, outputLimitTruncatedNote } from '../outputLimit';
 import { describeRevisionBubble } from '../chatRerollPrompt';
 import { extractPacketCommands } from './redpacket';
+import { stripCustomAppShortcutText } from '../customApps/shortcutText';
+import { describeShortcutTags, stripShortcutsInPrivate } from './appShortcuts';
 
 // ─── 草稿 ───
 
@@ -18,7 +21,7 @@ export interface MemberDraft {
     kind: DraftKind;
     /** kind 为 say 时的发言，一项一个气泡单位，按草稿顺序。 */
     lines: string[];
-    /** 只有悄悄话的几条：不编号、不给编排和别人看，播放时放在这位成员第一条群发言之前（没有就放最后）。 */
+    /** 只有悄悄话、或只有写坏的快捷方式标签的几条：不编号、不给编排和别人看，播放时放在这位成员第一条群发言之前（没有就放最后）。 */
     privateLines?: string[];
     /** [[WAIT: 理由]] 的理由，只给编排看，不显示。 */
     waitReason?: string;
@@ -119,14 +122,17 @@ const PRIVATE_BLOCK = /\[\[\s*PRIVATE\s*[:：][\s\S]*?\]\]/gi;
 /** 去掉悄悄话：编排和其他成员只能看到这一部分。 */
 export const withoutPrivate = (content: string) => content.replace(PRIVATE_BLOCK, '').trim();
 
-/** 这条会不会在群里落一条气泡（文字、表情或卡片）：悄悄话和红包命令都不算。心象要挂在这样的一条上。 */
+/** 去掉悄悄话、红包命令和应用快捷方式标签后剩下的。 */
+const spokenPart = (content: string) => stripCustomAppShortcutText(extractPacketCommands(withoutPrivate(content)).text).trim();
+
+/** 这条会不会在群里落一条气泡（文字、表情或 HTML 卡片）：悄悄话、红包命令和应用快捷方式都不算。心象要挂在这样的一条上。 */
 export function lineMakesBubble(content: string): boolean {
-    return !!extractPacketCommands(withoutPrivate(content)).text.trim();
+    return !!spokenPart(content);
 }
 
 /** 这条会不会落一条文字气泡：截断标记只挂在文字气泡上（同 dispatch 的 lastTextId）。 */
 export function lineMakesText(content: string): boolean {
-    return !!extractPacketCommands(withoutPrivate(content)).text
+    return !!spokenPart(content)
         .replace(/\[html\][\s\S]*?\[\/html\]/gi, '')
         .replace(/\[{1,2}\s*SEND_EMOJI\s*[:：][^\]]*\]{1,2}/gi, '')
         .replace(/\[{1,2}\s*(?:QUOTE|引用)\s*[:：][^\]]*\]{1,2}/gi, '')
@@ -149,9 +155,11 @@ export function parseMemberDraft(
         const reason = Array.from((wait[1] || '').trim()).slice(0, GROUP_WAIT_REASON_MAX).join('');
         return { ...base, kind: 'wait', ...(reason ? { waitReason: reason } : {}) };
     }
-    const units = splitDraftLines(reply.content);
-    const lines = units.filter(unit => withoutPrivate(unit));
-    const privateLines = units.filter(unit => !withoutPrivate(unit));
+    const units = splitDraftLines(stripShortcutsInPrivate(reply.content));
+    // 只有写坏的快捷方式标签的那条去掉标签就是空的，和悄悄话放一起：不占编号，播放时照样走派发、留下日志
+    const isVisible = (unit: string) => !!describeShortcutTags(withoutPrivate(unit));
+    const lines = units.filter(isVisible);
+    const privateLines = units.filter(unit => !isVisible(unit));
     const withPrivate = privateLines.length ? { privateLines } : {};
     return lines.length ? { ...base, ...withPrivate, kind: 'say', lines } : { ...base, ...withPrivate, kind: 'skip' };
 }
@@ -289,6 +297,8 @@ export function buildOrchestratorSystemPrompt(input: {
     npcs: readonly Pick<GroupNpc, 'id' | 'name' | 'persona'>[];
     emojiContextStr: string;
     mixedClock?: boolean;
+    /** 应用快捷方式清单（buildGroupShortcutPrompt），只在有群友时传：编排只写群友的话。 */
+    shortcutPrompt?: string;
 }): string {
     const npcBlock = input.npcs.length
         ? `群友（普通网友，不是主角，由你来写他们的话）：\n${input.npcs.map(npc => `- ${npc.name}（ID: ${npc.id}）：${npc.persona.trim() || '普通群友'}`).join('\n')}`
@@ -307,7 +317,7 @@ ${npcBlock}
 2. **成员的话只能用编号引用**（如 A1、B2），按草稿原文发出。你绝不能替成员写话、改成员的话。没排进时间线的草稿会被系统补在末尾，所以不想让某条出现在前面，就把它排到合适的位置。同一位成员自己的几条保持草稿里的先后。
 3. **群友的话由你来写**：短、随意、口语化，像 QQ 群里的普通网友，可以接梗、起哄、吐槽、发表情包 \`[[SEND_EMOJI: 表情名称]]\`（可用表情：${input.emojiContextStr}）。群友是配角，不抢成员的戏，大多数时候零到两位开口；可以一句不写，也可以等成员先说再接。群友不发私聊，不发、不抢、不退红包。
 4. **点名（callbacks）**：你看过了每个人的草稿和此刻的状态。只有你作为模拟真人的编排者，判断某位成员此刻**应该**开口时才点名：不只是因为有人提到了 TA，还要看事情的先后、TA 的作息和当地时间、TA 这会儿是否在看手机、会不会点开这个群。明确说了要走、要下线的人不要点。写了「等待」的成员是首选。被点名表示你认为 TA 该说话（TA 仍可以不说）。每人每轮最多点一次。点名的人会在你的时间线排好之后，看着整条时间线再决定补什么、放在哪。
-5. **全员都在等待或没参与时**，通常要让人说点什么（写群友的话和 / 或点名）；只有真的就该冷场（比如尴尬到没人接得住）时，才什么都不排。
+5. **全员都在等待或没参与时**，通常要让人说点什么（写群友的话和 / 或点名）；只有真的就该冷场（比如尴尬到没人接得住）时，才什么都不排。${input.shortcutPrompt || ''}
 
 ### 输出格式
 只输出一个 JSON 对象，不要解释：
@@ -333,19 +343,19 @@ export function describeOrchestratorMemberState(input: {
     return `- ${input.letter} ${input.name}：${parts.length ? parts.join('；') : '（不知道 TA 那边几点、在做什么）'}`;
 }
 
-/** 编排的尾段：此刻各成员的状态、群里隔了多久、所有草稿（带编号）、等待理由与没参与的人。 */
-export function buildOrchestratorTail(input: { groupGap: string; memberStates: readonly string[]; drafts: readonly MemberDraft[] }): string {
+/** 编排的尾段：此刻各成员的状态、群里隔了多久、所有草稿（带编号）、等待理由与没参与的人。appStatus 同 shortcutPrompt，只在有群友时传。 */
+export function buildOrchestratorTail(input: { groupGap: string; memberStates: readonly string[]; drafts: readonly MemberDraft[]; appStatus?: string }): string {
     const draftBlock = input.drafts.map(draft => {
         if (draft.kind === 'wait') return `${draft.letter} ${draft.name}：【等待】想先看看别人怎么说${draft.waitReason ? `（理由：${draft.waitReason}）` : ''}`;
         if (draft.kind === 'skip') return `${draft.letter} ${draft.name}：【没参与】这会儿不说话`;
-        // 悄悄话只给本人和用户，编排看不到
-        return `${draft.letter} ${draft.name}：\n${draft.lines.map((line, i) => `  ${draftRef(draft, i)}: ${withoutPrivate(line).replace(/\n/g, '\n      ')}`).join('\n')}`;
+        // 悄悄话只给本人和用户，编排看不到；快捷方式标签换成一句说明
+        return `${draft.letter} ${draft.name}：\n${draft.lines.map((line, i) => `  ${draftRef(draft, i)}: ${describeShortcutTags(withoutPrivate(line)).replace(/\n/g, '\n      ')}`).join('\n')}`;
     }).join('\n');
     return `### 【本轮实时状态】
 （每轮更新。）
 ${input.groupGap ? `- 群聊时间流逝感知: ${input.groupGap}\n` : ''}#### 成员此刻
 ${input.memberStates.join('\n')}
-
+${input.appStatus ? `\n${input.appStatus}\n` : ''}
 #### 这一轮的草稿（成员彼此看不到对方的草稿）
 ${draftBlock}`;
 }
@@ -370,7 +380,7 @@ export function assembleOrchestratorMessages(input: {
 export function buildOrchestratorRerollPrompt(originals: readonly Message[], nameOf: (message: Message) => string): string {
     const draft = originals.map(row => {
         const type = row.type || 'text';
-        const bubble = ['text', 'emoji', 'html_card'].includes(type) ? describeRevisionBubble({ ...row, type }) : `[${type}]`;
+        const bubble = ['text', 'emoji', 'html_card', 'app_shortcut_card'].includes(type) ? describeRevisionBubble({ ...row, type }) : `[${type}]`;
         return `${nameOf(row)}：${bubble}`;
     });
     return [
@@ -384,7 +394,7 @@ export function buildOrchestratorRerollPrompt(originals: readonly Message[], nam
 
 /**
  * 给被点名成员看的待发时间线：带序号和说话人，本人的几条标出来。别人的悄悄话去掉，只剩悄悄话的那条整条不显示、
- * 也不占序号（TA 不该知道有过）；indexMap 把看到的序号对回真实位置，交给 mapCallbackOps。
+ * 也不占序号（TA 不该知道有过）；快捷方式标签只有本人看得到原样，改自己那条时才不会丢。indexMap 把看到的序号对回真实位置，交给 mapCallbackOps。
  */
 export function buildCallbackView(
     timeline: readonly TimelineLine[],
@@ -395,7 +405,7 @@ export function buildCallbackView(
     const rows: string[] = [];
     timeline.forEach((line, i) => {
         const own = line.speaker === 'member' && line.charId === callerId;
-        const content = own ? line.content : withoutPrivate(line.content);
+        const content = own ? line.content : describeShortcutTags(withoutPrivate(line.content));
         if (!content) return;
         indexMap.push(i);
         rows.push(`${indexMap.length}. ${nameOf(line.charId)}${own ? '（你）' : ''}: ${content.replace(/\n/g, '\n   ')}`);
@@ -452,7 +462,7 @@ const OP_NAMES: Record<string, CallbackOp['op']> = { insert: 'insert', 插入: '
  * 但看起来是在复述带序号的时间线时不收，免得把别人的话当成 TA 的。
  */
 export function parseCallbackOps(raw: string, timelineLength: number): CallbackOp[] | 'skip' {
-    const text = stripWrapping(raw).replace(/\[\[\s*SKIP\s*\]\]/gi, '').trim();
+    const text = stripShortcutsInPrivate(stripWrapping(raw)).replace(/\[\[\s*SKIP\s*\]\]/gi, '').trim();
     if (!text || WAIT_PATTERN.test(text)) return 'skip';
     const ops: CallbackOp[] = [];
     let current: { op: CallbackOp['op']; a: number; b?: number; content: string[] } | null = null;
@@ -589,7 +599,7 @@ export function roundFailureTone(error: unknown): 'soft' | 'explicit' {
 }
 
 /**
- * 失败原因放进提示条的那半句。输出上限分两种说：回复写到一半被截断（编排解析不出来时抛的就是这种）说截断，
+ * 失败原因的那半句，英文原始报错换成中文说明。输出上限分两种说：回复写到一半被截断（编排解析不出来时抛的就是这种）说截断，
  * 一个字没写出来说没写出回复。
  */
 export function describeRoundError(error: unknown): string {
@@ -598,7 +608,8 @@ export function describeRoundError(error: unknown): string {
             ? outputLimitIncompleteMessage(error.fixedLimit)
             : outputLimitShortMessage(error.fixedLimit);
     }
-    return String((error as Error)?.message || error);
+    const advice = describeGenerationError(error);
+    return advice ? [advice.title, advice.action].filter(Boolean).join('。') : '请求已中断';
 }
 
 /** 一轮只弹一条提示，几段用「；」接起来；每段末尾自带的句号去掉，免得接成「。；」。 */

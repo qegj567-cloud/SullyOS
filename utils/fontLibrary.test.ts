@@ -5,12 +5,13 @@ import { DB, openSpaceDB } from './db';
 import { commitSpaceRows } from './userSpaceData';
 import { saveUserSpaces } from './userSpaces';
 import { exportUserSpaces, importUserSpaces } from './userSpaceBackup';
-import { exportActivityTextAsset, isActivityTextAsset } from './activityBackup';
-import { assembleV2Backup, writeV2Backup } from './backupFormat';
-import { collectFontUsage, deleteSavedFont, isFontLibraryAsset, listSavedFonts, readSavedFont, rememberFontDataUrl, savedFontDataUrl, savedFontObjectUrl, toSavedFontRef } from './fontLibrary';
+import { isActivityTextAsset } from './activityBackup';
+import { appearanceFontCss, collectFontUsage, cssQuotedUrl, deleteSavedFont, isFontLibraryAsset, listSavedFonts, readSavedFont, rememberFontDataUrl, savedFontDataUrl, savedFontObjectUrl, toSavedFontRef } from './fontLibrary';
 import { readSubtitleSettings, saveSubtitleSettings, DEFAULT_SUBTITLE_SETTINGS } from './chatTranslationStyle';
 import { migrateAppearancePresetBlobRefs } from './blobRef';
 import { categoryOfAssetKey } from './storageStats';
+import { readLegacyFullData } from '../test/fixtures/legacyBackupWriter';
+import { assembleV2Backup, exportActivityTextAsset, writeV2Backup } from '../test/fixtures/legacyBackupWriter';
 
 const base64 = readFileSync(new URL('../assets/fonts/subtitle-rounded-bold.woff2', import.meta.url)).toString('base64');
 const source = 'data:font/woff2;base64,' + base64;
@@ -19,6 +20,15 @@ const fileCount = async () => (await DB.listAssetKeys('font_library_')).filter(i
 beforeEach(async () => {
     localStorage.clear(); saveUserSpaces([{ id: 'default', name: '测试' }]);
     await resetSpace();
+});
+
+it('外观字体的地址拼进 CSS 时带不进别的规则，正常地址不变', () => {
+    for (const url of [source, 'https://font.example/a.woff2?v=1&x=%20#f', 'blob:https://app.example/1-2']) expect(cssQuotedUrl(url)).toBe(url);
+    expect(cssQuotedUrl("x')} html{display:none} .a{b:url('")).toBe('x%27%29} html{display:none} .a{b:url%28%27');
+    expect(cssQuotedUrl('a\\\n"')).toBe('a%5C%0A%22');
+    expect(cssQuotedUrl(["x')}"] as any)).toBe('x%27%29}');
+    expect(appearanceFontCss("x')} html{display:none} .a{b:url('")).toContain("src: url('x%27%29} html{display:none} .a{b:url%28%27');");
+    expect(readFileSync('context/OSContext.tsx', 'utf8')).toContain('style.textContent = appearanceFontCss(fontData);');
 });
 
 it('deduplicates the same imported file and persists only its ID in subtitle preferences', async () => {
@@ -63,7 +73,7 @@ it('keeps font files out of multi-space text ZIPs and brings them back with the 
 it('single-user text backup leaves fonts out and does not touch fonts already on this device', async () => {
     const font = await rememberFontDataUrl(source, '我的字体');
     expect(isActivityTextAsset(font.id)).toBe(false);
-    const exported = await DB.exportFullData();
+    const exported = await readLegacyFullData();
     const activityTextAssets = exported.assets!.map(exportActivityTextAsset).filter(Boolean);
     expect(activityTextAssets.some(asset => isFontLibraryAsset(asset!.id))).toBe(false);
     const zip = new JSZip();
@@ -74,7 +84,7 @@ it('single-user text backup leaves fonts out and does not touch fonts already on
 
 it('still restores fonts from old text backups that carried them in the activity text section', async () => {
     const font = await rememberFontDataUrl(source, '我的字体');
-    const legacyRows = (await DB.exportFullData()).assets!.filter(asset => isFontLibraryAsset(asset.id)) as { id: string; data: string }[];
+    const legacyRows = (await readLegacyFullData()).assets!.filter(asset => isFontLibraryAsset(asset.id)) as { id: string; data: string }[];
     await resetSpace();
     const zip = new JSZip();
     const manifest = await writeV2Backup(zip as any, { activityTextAssets: legacyRows }, { mode: 'text_only' });
@@ -141,7 +151,7 @@ it.each(['single', 'spaces'] as const)('restores appearance font bytes from a %s
         const zip = await JSZip.loadAsync(await (await exportUserSpaces('media_only', 'all')).arrayBuffer());
         restore = () => importUserSpaces(zip);
     } else {
-        const { assets } = await DB.exportFullData();
+        const { assets } = await readLegacyFullData();
         const writer = new JSZip();
         const manifest = await writeV2Backup(writer, { assets, collaborationBackupMode: 'media_only' }, { mode: 'media_only' });
         const zip = await JSZip.loadAsync(await writer.generateAsync({ type: 'uint8array' }));

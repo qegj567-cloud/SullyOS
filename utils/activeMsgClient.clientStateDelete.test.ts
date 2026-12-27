@@ -13,6 +13,7 @@ const { reiClient } = vi.hoisted(() => ({
   reiClient: {
     init: vi.fn(),
     putClientState: vi.fn(),
+    syncClientState(entries: any): any { return this.putClientState(entries); },
     getClientState: vi.fn(),
     getCapabilities: vi.fn(),
     putLlmCredentials: vi.fn(),
@@ -168,6 +169,7 @@ describe('clearNamespaceValuesOrThrow（删角色）', () => {
   const fakeClient = (entries: unknown[]) => ({
     getClientState: vi.fn().mockResolvedValue({ success: true, data: { entries } }),
     putClientState: vi.fn().mockResolvedValue({ success: true }),
+    syncClientState(entries: any): any { return this.putClientState(entries); },
     getKnownServerFeatures: () => null,
   });
   const ROWS = [
@@ -204,12 +206,12 @@ describe('clearNamespaceValuesOrThrow（删角色）', () => {
 
   it('行数超过单批上限 → 切批发', async () => {
     globalConfig.clientStateDeleteSupported = true;
-    const client = fakeClient(shellEntries(450));
+    const client = fakeClient(shellEntries(30));
 
     const cleared = await clearNamespaceValuesOrThrow(client as any, NAMESPACE);
 
-    expect(cleared).toHaveLength(450);
-    expect(client.putClientState.mock.calls.map(([entries]: any[]) => entries.length)).toEqual([200, 200, 50]);
+    expect(cleared).toHaveLength(30);
+    expect(client.putClientState.mock.calls.map(([entries]: any[]) => entries.length)).toEqual([12, 12, 6]);
   });
 });
 
@@ -269,12 +271,12 @@ describe('存量空壳清理（挂在 syncCharFirePacks 末尾）', () => {
 
   it('空壳超过单批上限 → 切批发', async () => {
     globalConfig.clientStateDeleteSupported = true;
-    remoteHas(shellEntries(450));
+    remoteHas(shellEntries(30));
 
     await sync();
 
     const batches = reiClient.putClientState.mock.calls.slice(1).map(([entries]) => entries as any[]);
-    expect(batches.map((b) => b.length)).toEqual([200, 200, 50]);
+    expect(batches.map((b) => b.length)).toEqual([12, 12, 6]);
     expect(batches.flat().every((e) => e.value === null)).toBe(true);
     expect(sweptListSaves()).toEqual([[CHAR_ID]]);
   });

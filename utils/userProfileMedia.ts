@@ -1,30 +1,17 @@
 import type { UserProfile, VectorPetStudioSlot } from '../types';
+import { pickImages } from './backupImagePatch';
 import { restorePetMedia } from './desktopPet/media';
 
 export type UserProfileMedia = Partial<Pick<UserProfile, 'avatar' | 'perCharAvatars' | 'chibiStudio'>> & {
     vrState?: { chibi?: { img?: string } };
 };
 
-// 保留图片所在的路径与数组下标，补图时按造型版本和位置填空。配色、素材名、变换等留在文字包。
-function imageTree(value: unknown): unknown {
-    if (typeof value === 'string') return /^(?:data:image\/|blobref:)/.test(value) ? value : undefined;
-    if (!value || typeof value !== 'object') return undefined;
-    if (Array.isArray(value)) {
-        const items = value.map(imageTree);
-        return items.some(item => item !== undefined) ? items : undefined;
-    }
-    const images = Object.entries(value).flatMap(([key, item]) => {
-        const image = imageTree(item);
-        return image === undefined ? [] : [[key, image]];
-    });
-    return images.length ? Object.fromEntries(images) : undefined;
-}
-
+// 只带图片和它们的位置，补图时按造型版本填空。配色、素材名、变换等留在文字包。
 export function userProfileMedia(profile: UserProfileMedia): UserProfileMedia {
     const { avatar, perCharAvatars, chibiStudio } = profile;
     const { vectorPet, home3D } = chibiStudio ?? {};
-    const project = imageTree(vectorPet?.project) as VectorPetStudioSlot['project'] | undefined;
-    const img = imageTree(vectorPet?.img) as string | undefined;
+    const project = pickImages(vectorPet?.project) as VectorPetStudioSlot['project'] | undefined;
+    const img = pickImages(vectorPet?.img) as string | undefined;
     const pet = vectorPet && (img || project) ? { updatedAt: vectorPet.updatedAt, project: project ?? {}, img } : undefined;
     const chibi = profile.vrState?.chibi?.img;
     return {

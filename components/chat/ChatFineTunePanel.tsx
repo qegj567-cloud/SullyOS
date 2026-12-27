@@ -16,9 +16,9 @@ type Props = {
 
 const OptionButton: React.FC<{ active: boolean; label: string; desc?: string; onClick: () => void }> = ({ active, label, desc, onClick }) => (
     <button type="button" aria-pressed={active} onClick={onClick}
-        className={`px-3 py-2 text-[11px] font-bold rounded-xl border transition-all active:scale-95 ${active ? 'bg-primary/10 text-primary border-primary/30 ring-1 ring-primary/20' : 'bg-white text-slate-500 border-slate-200 hover:border-slate-300'}`}>
+        className={`px-2.5 py-2 text-xs font-bold rounded-xl border transition-all active:scale-95 ${active ? 'bg-primary/10 text-primary-text border-primary/30 ring-1 ring-primary/20' : 'bg-white text-slate-500 border-slate-200 hover:border-slate-300'}`}>
         <div>{label}</div>
-        {desc && <div className="text-[9px] font-normal mt-0.5 opacity-70">{desc}</div>}
+        {desc && <div className="text-xs font-normal mt-0.5">{desc}</div>}
     </button>
 );
 
@@ -42,14 +42,14 @@ export const ChatAvatarControls: React.FC<{value:ChatAvatarChoice;onChange:(patc
         <div className="space-y-4">
             <div>
                 <h3 className="text-[11px] font-bold text-slate-500 mb-2">头像显示</h3>
-                <p className="mb-2 text-[10px] text-slate-500">白框隐藏了头像？点「全部显示」或重新选一次头像位置，就能显示出来。</p>
+                <p className="mb-2 text-xs text-slate-500">如白框隐藏了头像，点击「全部显示」或重新选择头像位置即可恢复显示。</p>
                 <div className="flex gap-2 flex-wrap">
                     {([['both', '全部显示'], ['hide_ai', '隐藏角色侧'], ['hide_user', '隐藏我的'], ['hide_both', '全部隐藏']] as const).map(([v, label]) => (
                         <OptionButton key={v} active={(value.chatAvatarVisibility || 'both') === v} label={label} onClick={() => chooseVisibility(v)} />
                     ))}
                 </div>
                 {(value.chatAvatarVisibility || 'both') !== 'both' && (
-                    <label className="flex items-center gap-2 mt-2 text-[11px] text-slate-500">
+                    <label className="flex items-center gap-2 mt-2 text-xs text-slate-500">
                         <Switch size="sm" checked={!!value.chatSnapToEdge} onChange={(next) => onChange({ chatSnapToEdge: next, ...(value.chatAvatarLayoutManual ? { chatAvatarLayoutManual: true } : {}) })} />
                         隐藏的一侧气泡贴边（收回头像空位）
                     </label>
@@ -116,9 +116,9 @@ export const ChatFineTunePanel: React.FC<Props> = ({ value, onChange }) => (
                 <h3 className="text-[11px] font-bold text-slate-500 mb-2">HTML / 心象 / 音乐卡片位置</h3>
                 <div className="flex gap-2 flex-wrap">
                     <OptionButton active={(value.chatModuleAlign || 'center') === 'center'} label="水平居中（默认）" desc="卡片类内容居中显示" onClick={() => onChange({ chatModuleAlign: 'center' })} />
-                    <OptionButton active={value.chatModuleAlign === 'anchor'} label="贴气泡列" desc="跟气泡同侧，旧版观感" onClick={() => onChange({ chatModuleAlign: 'anchor' })} />
+                    <OptionButton active={value.chatModuleAlign === 'anchor'} label="贴气泡列" desc="与气泡同侧，旧版样式" onClick={() => onChange({ chatModuleAlign: 'anchor' })} />
                 </div>
-                <p className="mt-1.5 text-[10px] text-slate-400">角色发的 HTML 卡片、心象（思考链）卡片和音乐（一起听）卡片的横向位置。可在白框进阶预览里切换对应卡片查看效果。</p>
+                <p className="mt-1.5 text-xs text-slate-500">角色发送的 HTML 卡片、心象（思考链）卡片和音乐（一起听）卡片的横向位置。可在白框进阶预览里切换对应卡片查看效果。</p>
             </div>
         </div>
     );

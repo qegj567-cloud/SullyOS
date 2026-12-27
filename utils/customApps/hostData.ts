@@ -158,9 +158,9 @@ export function createCustomAppHostData(app: { id: string; name: string; source:
       }, stream ? { onDelta: (_delta, fullText) => forward(visibleStreamText(fullText)) } : undefined);
       text = extractContent(data);
     } catch (error) {
-      throw isOutputLimitError(error) ? new ModelOutputTruncatedError() : new HostApiError('model_failed');
+      throw isOutputLimitError(error) ? new ModelOutputTruncatedError({ cause: error }) : new HostApiError('model_failed', { cause: error });
     }
-    if (!text) throw new HostApiError('model_failed');
+    if (!text) throw new HostApiError('model_failed', { cause: new Error('模型未返回内容。请重试。') });
     // 扣着没给的尾巴（以及没开流式时的整段）在返回之前补上
     forward(text);
     return text;
@@ -329,7 +329,7 @@ export function createCustomAppHostData(app: { id: string; name: string; source:
         }, { ...(prompt !== undefined ? { prompt } : {}), signal });
       } catch (error) {
         // 识图的输出上限是写死的，达到上限没写出正文时公共层抛带标记的错误；其余失败一律 model_failed，不外漏原文
-        throw isOutputLimitError(error) ? new ModelOutputTruncatedError() : new HostApiError('model_failed');
+        throw isOutputLimitError(error) ? new ModelOutputTruncatedError({ cause: error }) : new HostApiError('model_failed', { cause: error });
       }
     },
 
@@ -343,7 +343,7 @@ export function createCustomAppHostData(app: { id: string; name: string; source:
       const { apiConfig } = getState();
       if (!canSynthesizeSpeech(char, apiConfig)) throw new HostApiError('unavailable');
       // 和聊天语音条一样按服务商清洗（各家认的语气标签不同），语种用角色私聊的语音设置
-      const spoken = cleanTextForTtsProvider(text, apiConfig);
+      const spoken = cleanTextForTtsProvider(text, apiConfig, char);
       if (!spoken.trim()) throw new HostApiError('invalid_argument');
       try {
         return await synthesizeSpeech(spoken, char, apiConfig, {
@@ -351,9 +351,9 @@ export function createCustomAppHostData(app: { id: string; name: string; source:
           groupId: apiConfig.minimaxGroupId || undefined,
           signal,
         });
-      } catch {
-        // 服务商的报错原文可能带着账号信息，不外漏
-        throw new HostApiError('model_failed');
+      } catch (error) {
+        // 服务商的报错原文可能带着账号信息，不外漏给 App
+        throw new HostApiError('model_failed', { cause: error });
       }
     },
 

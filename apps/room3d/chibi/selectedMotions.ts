@@ -8,7 +8,7 @@ export interface SelectedClip {version:number;id:string;source?:'meshy-text-to-m
 export interface MotionFrame {rotations:Record<string,T.Quaternion>;position:T.Vector3;points:Record<string,T.Vector3>;hipHeight:number}
 const cache=new Map<string,Promise<SelectedClip>>();
 export function loadSelectedMotion(id:string){
- const entry=catalog.find(e=>e.id===id);if(!entry)return Promise.reject(Error('这个动作没有被选中'));
+ const entry=catalog.find(e=>e.id===id);if(!entry)return Promise.reject(Error('不支持该动作'));
  if(!cache.has(id))cache.set(id,fetch(`${import.meta.env.BASE_URL}room3d/motions/selected/${entry.file}`).then(async r=>{
   if(!r.ok)throw Error('动作读取失败，请重试');const clip=await r.json() as SelectedClip;
   if(clip.version!==1||clip.id!==id||clip.actors.length!==entry.participants)throw Error('动作数据不匹配');return clip;

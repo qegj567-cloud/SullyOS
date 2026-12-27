@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { trackEvent } from '../utils/analytics';
-import { IS_IOS_PACKAGE } from '../utils/iosPackage';
+import { IS_PACKAGED_APP } from '../utils/iosPackage';
 import type { DatabaseRescueResult } from '../utils/databaseRescueExport';
 import type { RescueExportOptions } from '../utils/userSpaceBackup';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
@@ -55,13 +55,13 @@ export default function DatabaseRescue({ settings }: RescueProps) {
         nativeChunked: true,
       });
       if (outcome === 'shared') {
-        setSaveStatus('已拉起系统分享。请确认文件已保存，并保留原存档和旧备份。');
+        setSaveStatus('已打开系统分享。请确认文件已保存，并保留原存档和旧备份。');
         trackEvent('保存数据库抢救备份', { 结果: '已分享' });
       } else if (outcome === 'downloaded') {
         setSaveStatus('已开始下载抢救备份。请确认下载完成，并保留原存档和旧备份。');
         trackEvent('保存数据库抢救备份', { 结果: '已下载' });
       } else {
-        setSaveStatus('已取消保存，可再次保存这份抢救备份。');
+        setSaveStatus('已取消保存，可再次保存此抢救备份。');
         trackEvent('保存数据库抢救备份', { 结果: '取消' });
       }
     } catch (error) {
@@ -81,7 +81,7 @@ export default function DatabaseRescue({ settings }: RescueProps) {
   const action = rescueResult ? (
     <button type="button" onClick={handleSaveRescueFile} disabled={busy}
       className={primaryButton ?? 'database-guard-primary'}>
-      {savingFile ? '正在调起保存…' : '保存抢救备份 (.zip)'}
+      {savingFile ? '正在打开保存界面…' : '保存抢救备份 (.zip)'}
     </button>
   ) : (
     <button type="button" onClick={handleStartRescue} disabled={busy}
@@ -100,11 +100,11 @@ export default function DatabaseRescue({ settings }: RescueProps) {
     const { scope, includeApiKeys } = settings.options;
     return <Modal isOpen title={rescueResult || rescuing ? '本地抢救备份' : '部分本地数据读取失败'} onClose={close} footer={action}>
       <div className="space-y-3 text-sm leading-relaxed text-slate-700 break-words">
-        {!rescueResult && !rescuing && <p>本次备份未完成。{IS_IOS_PACKAGE
-          ? '请彻底关闭 App 后重新打开再试。'
-          : '请关闭本站的其他标签页和桌面入口，重新打开后再试。'}保留旧备份，先别清除数据或卸载。</p>}
+        {!rescueResult && !rescuing && <p>本次备份未完成。{IS_PACKAGED_APP
+          ? '请彻底关闭 App，重新打开后重试。'
+          : '请关闭本站的其他标签页和桌面入口，重新打开后重试。'}请保留旧备份，暂勿清除数据或卸载。</p>}
         {status}
-        <p>抢救包会整合<strong>{scope === 'all' ? '所有用户' : '当前用户'}</strong>可读取的聊天、角色、设置和媒体。读不到的记录可能被跳过，请查看包内报告，先迁入独立用户核对，避免覆盖原存档。</p>
+        <p>抢救包会整合<strong>{scope === 'all' ? '所有用户' : '当前用户'}</strong>可读取的聊天、角色、设置和媒体。无法读取的记录可能被跳过，请查看包内报告，先迁入独立用户核对，避免覆盖原存档。</p>
         <p className="rounded-xl bg-slate-50 p-3 text-xs leading-relaxed">
           {includeApiKeys ? '含明文 API 密钥' : '不含 API 密钥'}，不含主动消息 2.0 的后端连接。<strong>文件含私人数据，请勿发给他人。</strong>
         </p>

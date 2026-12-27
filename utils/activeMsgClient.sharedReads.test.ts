@@ -50,7 +50,7 @@ describe('/config-check 合用', () => {
     ]);
     expect(instant).toBe(true);
     expect(version.deployed).toBe('2026-01-01');
-    await expect(ActiveMsgClient.probeCloudGenSupportDetailed()).resolves.toBe('supported');
+    await expect(ActiveMsgClient.probeCloudGenSupportDetailed('schedule')).resolves.toBe('supported');
     expect(hits('config-check')).toBe(1);
   });
 
@@ -93,7 +93,7 @@ describe('/config-check 合用', () => {
     const impatient = ActiveMsgClient.probeWorkerVersion({ share: true, timeoutMs: 20 });
     const patient = ActiveMsgClient.probeInstantChatSupport({ share: true });
     await expect(impatient).resolves.toMatchObject({ state: 'unknown' });
-    expect(fetchMock.mock.calls[0][1].signal).toBeUndefined();
+    expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(false);
     answer(reply());
     await expect(patient).resolves.toBe(true);
     expect(hits('config-check')).toBe(1);

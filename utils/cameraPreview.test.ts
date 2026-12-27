@@ -131,5 +131,5 @@ it('does not enable shutter for an empty video and bounds the no-frame timeout',
   f.video.videoWidth = 0; f.video.readyState = 0;
   f.session.start('environment'); await flush(); await vi.advanceTimersByTimeAsync(22000);
   expect(f.getUserMedia).toHaveBeenCalledTimes(2); expect(f.ready).not.toHaveBeenCalledWith(true);
-  expect(f.error).toHaveBeenLastCalledWith(expect.stringContaining('没有返回画面')); f.session.stop();
+  expect(f.error).toHaveBeenLastCalledWith(expect.stringContaining('未返回画面')); f.session.stop();
 });

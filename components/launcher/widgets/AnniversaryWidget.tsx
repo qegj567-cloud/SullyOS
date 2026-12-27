@@ -22,7 +22,7 @@ const AnniversaryWidget: React.FC<LauncherWidgetProps> = ({ size, config, editin
 
     if (!pick) {
         const missingTarget = pick === null && !!config.anniversaryId;
-        const prompt = missingTarget ? '纪念日已删除，点此重选' : '还没有纪念日，去添加';
+        const prompt = missingTarget ? '纪念日已删除，点击重新选择' : '暂无纪念日，点击添加';
         return (
             <WidgetCard {...(config.style === 'classic' ? {} : paper)} kind={KIND} size={size} label={pick === null ? prompt : '纪念日'} editing={editing} onClick={missingTarget ? onSettings : open}
                 className={(config.style === 'classic' ? 'anniversary-classic' : 'anniversary-paper') + ' flex flex-col justify-center gap-1'}>

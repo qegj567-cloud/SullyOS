@@ -17,13 +17,13 @@ function report(options: { meta?: unknown; content?: Blob; pkg?: Blob; manifest?
     const { meta = baseMeta(), content, pkg, manifest, origin = ORIGIN, method = 'POST', path = '/report', ip = '203.0.113.7' } = options;
     const headers: Record<string, string> = { 'cf-connecting-ip': ip };
     if (origin) headers.origin = origin;
-    if (method !== 'POST') return new Request(`https://report.yukine.cc${path}`, { method, headers });
+    if (method !== 'POST') return new Request(`https://report.atsully.to0v0.com${path}`, { method, headers });
     const form = new FormData();
     form.append('meta', typeof meta === 'string' ? meta : JSON.stringify(meta));
     if (content) form.append('content', content, 'whatever.txt');
     if (pkg) form.append('package', pkg, '../../evil.exe');
     if (manifest) form.append('manifest', manifest, '../evil.json');
-    return new Request(`https://report.yukine.cc${path}`, { method, headers, body: form });
+    return new Request(`https://report.atsully.to0v0.com${path}`, { method, headers, body: form });
 }
 
 const discordOk = () => vi.fn(async (_url: string, _init: RequestInit) => new Response('{"id":"1"}', { status: 200 }));
@@ -281,7 +281,7 @@ describe('app-report 转发', () => {
     });
 
     it('请求体声明超过总上限 → 413，不读不转发', async () => {
-        const request = new Request('https://report.yukine.cc/report', {
+        const request = new Request('https://report.atsully.to0v0.com/report', {
             method: 'POST',
             headers: { origin: ORIGIN, 'content-type': 'multipart/form-data; boundary=x', 'content-length': String(2 * ATTACHMENT_MAX_BYTES + 1024 * 1024) },
             body: 'x',
@@ -292,7 +292,7 @@ describe('app-report 转发', () => {
     });
 
     it('不是 multipart → 415', async () => {
-        const request = new Request('https://report.yukine.cc/report', { method: 'POST', headers: { origin: ORIGIN, 'content-type': 'application/json' }, body: '{}' });
+        const request = new Request('https://report.atsully.to0v0.com/report', { method: 'POST', headers: { origin: ORIGIN, 'content-type': 'application/json' }, body: '{}' });
         expect((await send(request)).res.status).toBe(415);
     });
 });

@@ -34,21 +34,57 @@ const PURPOSES_BY_LABEL = {
     记忆归档: ['单日记忆归档', '单日记忆强制归档', '批量记忆总结', '月度核心记忆提炼'],
     小剧场: ['小剧场生成'],
     交换日记: ['交换日记回信'],
+    情绪评估: ['情绪评估'],
+    私聊附带: [
+        '心象翻译', '语音字幕翻译', '表情识图', '识图', '本轮重新生成', '本轮格式修复', '角色触碰回应', '离开后消息', '见面离开提醒',
+    ],
+    群聊: ['生成群友', '群话题归档总结'],
+    通话: ['语音通话', '视频通话', '生成视频表演人格', '视频动作排练'],
+    同行: ['轻量接话', '完整上下文续答', '空闲主动开口', '视频片段理解', '视频截图辅助识图'],
+    彼方: ['自由活动', '夜间剧场', '布告板路人来访', 'SAR 异世界异格铸造', '重写芯片随笔'],
+    家园: [
+        '家园交流', '家园陪伴倾向', '情绪行为解释', '小屋进房状态生成', '小屋降级问候', '探访生成', '剧本生成', '情绪结算',
+    ],
+    Spark: ['刷新推荐流', '刷新推荐流（桌面组件）', '生成帖子评论', '回复用户评论'],
+    记忆其他: [
+        '记忆关联', '人格审视', '外部记忆清洗', '记忆迁移', '记忆召回诊断', '记忆召回路由', '关系记忆整理', '剧情事件盒总结',
+        '提取剧情归档草稿', '协同归档记忆总结', '日记归档总结', '生成用户印象档案',
+    ],
+    创作游戏: [
+        '拆分教材大纲', '生成章节讲义', '课堂提问答疑', '结课辅导日记', '生成随堂测验', '测验批改评语', '错题追问讲解',
+        '跑团世界观生成', '跑团开局', '跑团回合推进', '跑团前情总结', '跑团结局结算',
+        '攻略本开篇', '攻略本灵感建议', '攻略本剧情推进', '攻略本结局结算',
+        '写歌创作讨论', '歌词合作填词', '全曲完稿乐评', '编曲风格标签生成',
+        '小说共写生成', '小说章节总结', '生成写手文风设定', '剧情生成', '自由活动生成',
+    ],
+    协同: ['协同角色发言', '协同工具续写'],
+    自定义App: [],
 } as const;
+
+/** 用途后面拼了别的内容的（世界名、应用名、序号、多个回连动作用「、」相连），只认开头，拼接的部分不进上报。 */
+const LABEL_BY_PREFIX: readonly (readonly [prefix: string, label: KnownLabel])[] = [
+    ['生成虚构应用·', '查手机'],
+    ['自定义 App · ', '自定义App'],
+    ['群聊', '群聊'],
+    ['视频通话·', '通话'],
+    ['剧院', '彼方'],
+    ['SAR 正式推演 ', '彼方'],
+    ...['演绎 · ', 'NPC世界引擎 · ', '重演 · ', '结卷总结 · ', 'roll NPC · '].map(prefix => [prefix, '家园'] as const),
+    ...['调阅记忆', '联网搜索', '翻阅日记', '翻阅笔记', '小红书搜索', '小红书浏览', '小红书主页', '小红书详情', '回连']
+        .map(prefix => [prefix, '私聊附带'] as const),
+];
 
 type KnownLabel = keyof typeof PURPOSES_BY_LABEL;
 export type LocalGenLabel = KnownLabel | '其他';
 
 const ALL_LABELS: readonly LocalGenLabel[] = [...Object.keys(PURPOSES_BY_LABEL) as KnownLabel[], '其他'];
 const LABEL_BY_PURPOSE = new Map<string, KnownLabel>(
-    (Object.keys(PURPOSES_BY_LABEL) as KnownLabel[]).flatMap(label => PURPOSES_BY_LABEL[label].map(purpose => [purpose, label] as const)),
+    (Object.keys(PURPOSES_BY_LABEL) as KnownLabel[]).flatMap(label => (PURPOSES_BY_LABEL[label] as readonly string[]).map(purpose => [purpose, label] as const)),
 );
 
 export function localGenPurposeLabel(purpose: unknown): LocalGenLabel {
     if (typeof purpose !== 'string') return '其他';
-    // 查手机自定义应用把应用名拼在用途后面，只认前缀。
-    if (purpose.startsWith('生成自定义应用·')) return '查手机';
-    return LABEL_BY_PURPOSE.get(purpose) ?? '其他';
+    return LABEL_BY_PURPOSE.get(purpose) ?? LABEL_BY_PREFIX.find(([prefix]) => purpose.startsWith(prefix))?.[1] ?? '其他';
 }
 
 export interface LocalGenRequest { label: LocalGenLabel; url: string; hiddenCountAtStart: number }
@@ -73,7 +109,7 @@ function snapshotInFlight(): void {
 
 /** 连接测试、拉模型列表这类不是生成，不统计。 */
 export function beginLocalGen(input: { url: string; method: string; purpose: unknown }): LocalGenRequest | undefined {
-    if (input.method.toUpperCase() !== 'POST' || input.purpose === '测试连接') return undefined;
+    if (input.method.toUpperCase() !== 'POST' || input.purpose === '测试连接' || input.purpose === '测试预设连接') return undefined;
     const request: LocalGenRequest = { label: localGenPurposeLabel(input.purpose), url: input.url, hiddenCountAtStart: hiddenCount };
     inFlight.add(request);
     return request;

@@ -1,4 +1,5 @@
 import type { DietMetricKey } from '../types';
+import { matchesSearch } from './textSearch';
 
 export type ChinaFoodCategory =
     | 'breakfast'
@@ -92,12 +93,6 @@ export const CHINA_QUICK_FOODS: readonly QuickFoodEntry[] = [
 ];
 
 export function searchChinaQuickFoods(query: string, category: 'all' | ChinaFoodCategory = 'all'): QuickFoodEntry[] {
-    const q = query.trim().toLowerCase();
-    return CHINA_QUICK_FOODS.filter(item => {
-        if (category !== 'all' && item.category !== category) return false;
-        if (!q) return true;
-        return item.name.toLowerCase().includes(q)
-            || item.keywords.toLowerCase().includes(q)
-            || item.portionLabel.toLowerCase().includes(q);
-    });
+    return CHINA_QUICK_FOODS.filter(item => (category === 'all' || item.category === category)
+        && matchesSearch(`${item.name} ${item.keywords} ${item.portionLabel}`, query));
 }

@@ -10,3 +10,4 @@
 .friend-feed .ff-profile-cover { position:relative; }
 .friend-feed .ff-classic-cover > .ff-cover-profile { z-index:2; }
 .friend-feed .ff-classic-profile:not(.ff-moments-profile) > .ff-profile-landscape { position:relative; flex:0 0 calc(100% + 40px); height:150px; margin:-26px -20px 4px; overflow:hidden; }
+html[data-sully-short] .friend-feed .ff-cover-preview { width:min(100%,89dvh); margin-inline:auto; }

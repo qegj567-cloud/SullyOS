@@ -19,10 +19,13 @@ const HtmlCard: React.FC<{ html: string; cspImageUrls?: readonly string[] }> = (
     const [sourceExpanded, setSourceExpanded] = useState(false);
     const [copyState, setCopyState] = useState<'idle' | 'ok' | 'error'>('idle');
     const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const resizeObserverRef = useRef<ResizeObserver | null>(null);
     const srcDoc = buildHtmlCardDocument(html, cspImageUrls);
 
     useEffect(() => () => {
         if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+        // 卡片离开页面后框里的文档还会留一阵，不断开就继续给一个已经不在页面里的框量高度
+        resizeObserverRef.current?.disconnect();
     }, []);
 
     const copyHtmlSource = async (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -77,7 +80,7 @@ const HtmlCard: React.FC<{ html: string; cspImageUrls?: readonly string[] }> = (
                 style={{ height: 200 }}
                 onLoad={(e) => {
                     try {
-                        const f = e.currentTarget as HTMLIFrameElement & { __htmlCardRO?: ResizeObserver };
+                        const f = e.currentTarget;
                         const doc = f.contentDocument;
                         if (!doc || !doc.body) return;
                         // 量内容真实高度并把 iframe 调成等高，避免内部滚动。
@@ -110,12 +113,12 @@ const HtmlCard: React.FC<{ html: string; cspImageUrls?: readonly string[] }> = (
                         fit();
                         // 交互卡片（:checked 展开 / 折叠）、动画、字体晚到都会改变高度，
                         // 用 ResizeObserver 持续跟随，让高度始终自适应而不是只量一次。
-                        f.__htmlCardRO?.disconnect();
+                        resizeObserverRef.current?.disconnect();
                         if (typeof ResizeObserver !== 'undefined') {
                             const ro = new ResizeObserver(() => fit());
                             ro.observe(doc.body);
                             if (doc.documentElement) ro.observe(doc.documentElement);
-                            f.__htmlCardRO = ro;
+                            resizeObserverRef.current = ro;
                         }
                     } catch { /* 同源也读不到时静默 */ }
                 }}

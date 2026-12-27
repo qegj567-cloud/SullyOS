@@ -8,7 +8,28 @@ import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
 import { isScheduleFeatureOn } from '../utils/scheduleGenerator';
 import { isDevDebugAvailable } from '../utils/devDebug';
 import { useDreamSimFor, dreamSimStore } from '../utils/dreamSimStore';
+import { noticeTarget } from '../utils/noticeTarget';
 import { DREAM_REQUEST_PARAMS, dreamApiMeta, fetchDreamScript } from '../utils/dreamScript';
+import { DB } from '../utils/db';
+import { cancelCloudGenJob } from '../utils/cloudGen/registry';
+import { submitCloudGeneration } from '../utils/cloudGen/run';
+import { throwIfAborted } from '../utils/abortSignal';
+import { useGeneration } from '../hooks/useGeneration';
+import GenerationStatus from '../components/os/GenerationStatus';
+import { getGenerationState } from '../utils/generationRuns';
+import sweet from '../assets/dream-box/sweet.webp';
+import nightmare from '../assets/dream-box/nightmare.webp';
+import flower from '../assets/dream-box/flower.webp';
+import flying from '../assets/dream-box/flying.webp';
+import falling from '../assets/dream-box/falling.webp';
+import starry from '../assets/dream-box/starry.webp';
+import ocean from '../assets/dream-box/ocean.webp';
+import childhood from '../assets/dream-box/childhood.webp';
+import anxiety from '../assets/dream-box/anxiety.webp';
+import forgotten from '../assets/dream-box/forgotten.webp';
+import prophetic from '../assets/dream-box/prophetic.webp';
+import lucid from '../assets/dream-box/lucid.webp';
+import deepsleep from '../assets/dream-box/deepsleep.webp';
 import { DREAM_CATS, LOST_DREAMS, SERIES, dreamSeries, isLostDream, rollArchetype, type DreamSeries } from '../utils/dreamWeave';
 import { nextPrinting, type Printing } from './dream/dreamLayout';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
@@ -18,8 +39,6 @@ import { NightTrain, Afterlight, Signal, Ornament } from './dream/StationPrint';
 import { Night, CatMoon, EyeMark, PaperGrain, Pencil, Snips } from './dream/DreamType';
 import './dream/dream-theater.css';
 import './dream/dream.css';
-import { trySubmitCloudGeneration } from '../utils/cloudGen/submit';
-import CdnImg from '../components/os/CdnImg';
 import { trackEvent } from '../utils/analytics';
 import { dreamFailure, dreamResult, seriesName } from '../utils/dreamAnalytics';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
@@ -77,26 +96,12 @@ const archetypeNo = (a: DreamArchetype): string => {
 
 // ============================================================
 //  盲盒收藏册 (Dream Blind Box) — 做完一场梦抽到对应原型的小猫，集齐成图鉴。
-//  图床沿用项目惯例（jsDelivr，定期活动同款），文件名带空格需编码。
+//  图片随应用发布，在 assets/dream-box/。
 // ============================================================
-// 仓库相对路径前缀（文件名带空格，encodeURIComponent 后交给 CdnImg 走多 CDN 镜像兜底）。
-const DREAM_BOX_DIR = 'img/DREAMS/';
-const DREAM_BOX_FILE: Record<DreamCatArchetype, string> = {
-    sweet: '01 Sweet Dream .png',
-    nightmare: '02 Nightmare .png',
-    flower: '03 Flower Dream.png',
-    flying: '04 Flying Dream.png',
-    falling: '05 Falling Dream .png',
-    starry: '06 Starry Dream.png',
-    ocean: '07 Ocean Dream.png',
-    childhood: '08 Childhood Dream.png',
-    anxiety: '09 Anxiety Dream.png',
-    forgotten: '10 Forgotten Dream .png',
-    prophetic: '11 Prophetic Dream .png',
-    lucid: '12 Lucid Dream.png',
-    deepsleep: 'Deep Sleep .png',
+const DREAM_BOX_ART: Record<DreamCatArchetype, string> = {
+    sweet, nightmare, flower, flying, falling, starry, ocean,
+    childhood, anxiety, forgotten, prophetic, lucid, deepsleep,
 };
-const boxPath = (a: DreamCatArchetype): string => DREAM_BOX_DIR + encodeURIComponent(DREAM_BOX_FILE[a]);
 
 // 旧版图鉴的标题和图片路径沿用第一期。
 const DREAM_BOX_SERIES = { id: 'dreamcats-01', title: '小小梦境 · 喵梦盲盒', sub: 'Dream Cats' };
@@ -140,7 +145,7 @@ function SeriesSwitch({ current, onChange, album = false }: { current: DreamSeri
 const BoxCat: React.FC<{ archetype: DreamCatArchetype; size?: number; className?: string }> = ({ archetype, size = 128, className }) => (
     <div className={`relative flex items-center justify-center ${className || ''}`} style={{ width: size, height: size }}>
         <div className="absolute inset-0 rounded-2xl" style={{ background: `radial-gradient(circle at 50% 40%, ${THEMES[archetype].accent}22, transparent 70%)` }} />
-        <CdnImg path={boxPath(archetype)} alt={THEMES[archetype].label} loading="lazy"
+        <img src={DREAM_BOX_ART[archetype]} alt={THEMES[archetype].label} loading="lazy"
             className="relative w-full h-full object-contain"
             style={{ filter: 'drop-shadow(0 8px 22px rgba(0,0,0,0.45))' }}
             onError={(e) => { (e.currentTarget as HTMLImageElement).style.visibility = 'hidden'; }} />
@@ -444,7 +449,7 @@ const CollageItem: React.FC<{ frag: DreamFragment; theme: DreamTheme; index: num
                         ))}
                     </span>
                     {/* slug：内景/外景 · 地点 — 时间 */}
-                    <span className="block text-[9.5px] tracking-[0.28em] uppercase mt-2 mb-2.5 pb-1.5 border-b"
+                    <span className="block text-[11px] tracking-[0.28em] uppercase mt-2 mb-2.5 pb-1.5 border-b"
                         style={{ color: tint, borderColor: `${tint}24`, fontFamily: MONO }}>▸ {slug}</span>
                     <span className="flex flex-col gap-2.5 items-stretch">
                         {body.map((l, k) => {
@@ -457,8 +462,8 @@ const CollageItem: React.FC<{ frag: DreamFragment; theme: DreamTheme; index: num
                                 const paren = pm ? pm[2] : '';
                                 return (
                                     <span key={k} className="flex flex-col items-center gap-0.5 text-center">
-                                        <span className="text-[9px] tracking-[0.22em] uppercase" style={{ color: `${tint}cc` }}>
-                                            {nm}{paren && <span className="text-white/35 tracking-normal lowercase">（{paren}）</span>}
+                                        <span className="text-[11px] tracking-[0.22em] uppercase" style={{ color: `${tint}cc` }}>
+                                            {nm}{paren && <span className="text-white/60 tracking-normal lowercase">（{paren}）</span>}
                                         </span>
                                         <span className="text-[14px] text-white/85 leading-relaxed" style={{ fontFamily: ff }}>{speech}</span>
                                     </span>
@@ -474,14 +479,14 @@ const CollageItem: React.FC<{ frag: DreamFragment; theme: DreamTheme; index: num
     } else if (frag.kind === 'diary') {
         inner = <span className="inline-block rounded-lg px-4 py-3 text-left bg-white/[0.035] border border-white/[0.08]"
             style={{ boxShadow: `0 6px 28px ${tint}10`, maxWidth: 244 }}>
-            {frag.date && <span className="block text-[9.5px] text-white/30 mb-1.5 tracking-wide" style={{ fontFamily: ff }}>{frag.date}</span>}
+            {frag.date && <span className="block text-[11px] text-white/60 mb-1.5 tracking-wide" style={{ fontFamily: ff }}>{frag.date}</span>}
             <span className="block text-[13.5px] text-white/80 leading-loose whitespace-pre-wrap" style={{ fontFamily: ff }}>{frag.text}</span>
         </span>;
     } else if (frag.kind === 'message') {
         inner = <span className="inline-flex flex-col items-end gap-1">
-            {frag.date && <span className="text-[9.5px] text-white/30 pr-1">{frag.date}</span>}
+            {frag.date && <span className="text-[11px] text-white/60 pr-1">{frag.date}</span>}
             <span className="px-3.5 py-2 rounded-2xl rounded-br-md text-[13.5px] leading-relaxed text-[#15121c]" style={{ background: tint, maxWidth: 230 }}>{frag.text}</span>
-            <span className="text-[8.5px] text-white/25 pr-1">· 未送达 ·</span>
+            <span className="text-[10px] text-white/60 pr-1">· 未送达 ·</span>
         </span>;
     } else { // image — 不画图片占位框，配文本身就是诗：只渲染拼贴诗，留一点点色调点缀
         const it = frag.tint || tint;
@@ -505,7 +510,7 @@ const CollageItem: React.FC<{ frag: DreamFragment; theme: DreamTheme; index: num
 //  SHELL
 // ============================================================
 const Shell: React.FC<{ children: React.ReactNode; bg: string }> = ({ children, bg }) => (
-    <div className="dt-shell absolute inset-0 z-[400] flex flex-col overflow-hidden text-white" data-statusbar-tone="light" style={{ background: bg }}>
+    <div className="dt-shell sully-side-inset absolute inset-0 z-[400] flex flex-col overflow-hidden text-white" data-statusbar-tone="light" style={{ background: bg }}>
         <div className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(120% 90% at 50% 50%, transparent 40%, rgba(0,0,0,0.55) 100%)' }} />
         <div className="relative z-10 flex flex-col flex-1 min-h-0">{children}</div>
     </div>
@@ -527,9 +532,9 @@ const TopBar: React.FC<{ onBack: () => void; right?: React.ReactNode }> = ({ onB
 // 梦境系统内统一的小弹窗（不用浏览器原生 confirm/alert）——暗色玻璃，居中浮起。
 const DreamPopup: React.FC<{ title: string; onClose: () => void; children: React.ReactNode; actions?: React.ReactNode }> =
     ({ title, onClose, children, actions }) => (
-    <div className="absolute inset-0 z-[60] flex items-center justify-center p-7" onClick={onClose}>
+    <div className="absolute inset-0 z-[60] flex items-center justify-center p-7 short:p-4" onClick={onClose}>
         <div className="absolute inset-0 bg-black/65 backdrop-blur-sm" />
-        <div className="relative w-full max-w-[300px] max-h-full overflow-y-auto rounded-3xl border border-white/[0.12] p-5 animate-slide-up"
+        <div className="relative w-full max-w-[300px] short:max-w-[440px] max-h-full overflow-y-auto rounded-3xl border border-white/[0.12] p-5 animate-slide-up"
             style={{ background: 'linear-gradient(160deg, #1c1a28, #121019)', boxShadow: '0 20px 60px rgba(0,0,0,0.5)' }}
             onClick={e => e.stopPropagation()}>
             <h3 className="text-[15px] font-semibold text-white text-center mb-2.5" style={{ fontFamily: SERIF }}>{title}</h3>
@@ -579,7 +584,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
     const finishingRef = useRef(false);
     const saveTimeRef = useRef<number | null>(null);
     const [rewardFailed, setRewardFailed] = useState(false);
-    /** 正在播的那场云端梦（jobId）。本机生成的为 null。 */
+    /** 正在播的那场还没看完的梦（「还没看的梦」里的编号）。只在内存里的为 null。 */
     const playingCloudJobRef = useRef<string | null>(null);
     const scrollRef = useRef<HTMLDivElement | null>(null);
     // 长按检测（梦的残页删除）：计时 + 已触发标记（防止松手时又触发 replay）
@@ -596,6 +601,10 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
     const isDeepSleep = script?.archetype === 'deepsleep';
 
     const dreamSim = useDreamSimFor(char.id);
+    // 从发起到本机生成完、或交上云端为止的停止和失败；交上之后看代跑登记表
+    const generation = useGeneration(`dream:${char.id}`);
+    const mountedRef = useRef(true);
+    useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
 
     // ----- generate（后台进行：生成期间用户可离开小屋，好了全局提示 + 深链回来）-----
     const start = useCallback(async (opts?: { override?: boolean }) => {
@@ -616,42 +625,52 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
             }
         }
         setDayPrompt(null);
-        const cid = char.id, cname = char.name;
+        const cid = char.id, cname = char.name, key = `dream:${cid}`;
+        if (getGenerationState(key).status === 'running') return;
         savedRef.current = false; setRevealed(1); setBoxReveal(null);
         setPhase('loading');
         trackEvent('生成一场梦境', { 系列: seriesName(series) });
         dreamSimStore.set({ status: 'loading', charId: cid, charName: cname });
         // 原型由应用端抽（dev 强制时优先 dev）：保证多样、不老 roll 同一种、隐藏款按掉率出
         const chosenArchetype = forcedArchetype || rollArchetype(series, char.dreamLogs);
-        try {
-            // 注意：不在 await 后直接 setState 播放，交给下方 consume effect 统一消费
-            // （这样即使用户已离开、组件卸载，生成照常完成、全局指示条接管）
-            const messages = await buildDreamMessages({ char, userProfile, forcedArchetype: chosenArchetype });
-            // 先试交给主动消息 2.0 后台在云端生成：交上了（或这个角色已有一份在云端跑）就由代跑登记表接管进度，
-            // 结果回来由 cloudGen/landers/dream 放进「还没看的梦」；没交上照原样在本机生成。
-            const outcome = await trySubmitCloudGeneration({
-                purpose: 'dream', char: { id: cid, name: cname }, messages, params: DREAM_REQUEST_PARAMS,
-                api: apiConfig, context: { archetype: chosenArchetype }, apiMeta: dreamApiMeta(char),
-                notifyCopy: { title: `${cname}的梦已成形`, body: '点开看看 TA 梦见了什么' },
-            }).catch((e): { route: 'local' } => {
-                // 云端那道门自己出错不能连累本机生成
-                console.warn('[cloud-gen] 梦境交云端出错，改在本机生成', e);
-                return { route: 'local' };
-            });
-            if (outcome.route !== 'local') { dreamSimStore.clear(cid); return; }
-            const s = await fetchDreamScript(apiConfig, char, messages, chosenArchetype);
-            dreamSimStore.set({ status: 'ready', charId: cid, charName: cname, script: s });
+        // 不在 await 后直接 setState 播放，交给下方 consume effect 统一消费：用户已离开、组件卸载时
+        // 生成照常完成，全局指示条接管。返回 null = 交给云端了，进度看代跑登记表
+        let failure: unknown;
+        const s = await generation.run('正在生成梦境', async gen => {
+            try {
+                const messages = await buildDreamMessages({ char, userProfile, forcedArchetype: chosenArchetype });
+                throwIfAborted(gen.signal);
+                // 交上了（或上一份还在云端跑、刚刚落地），结果回来由 cloudGen/landers/dream 放进「还没看的梦」；
+                // 没交上照原样在本机生成。
+                const jobId = await submitCloudGeneration({
+                    purpose: 'dream', char: { id: cid, name: cname }, messages, params: DREAM_REQUEST_PARAMS,
+                    api: apiConfig, context: { archetype: chosenArchetype }, apiMeta: dreamApiMeta(char),
+                    notifyCopy: { title: `${cname}的梦已成形`, body: '点开看看 TA 梦见了什么', target: noticeTarget({ kind: 'dream', charId: cid }) },
+                }, gen);
+                if (jobId) { gen.continuesInCloud = true; return null; }
+                const result = await fetchDreamScript(apiConfig, char, messages, gen.signal, chosenArchetype);
+                gen.commit();
+                return await DB.getCharacter(cid) ? result : null; // 生成期间角色已删除：不留下这场梦
+            } catch (error) {
+                failure = error;
+                throw error;
+            }
+        });
+        if (s) {
+            dreamSimStore.finish(cid, cname, s);
             addToast('梦已成形', 'success');
-        } catch (e) {
-            console.error('dream gen failed', e);
-            dreamFailure(series, e);
+        } else if (getGenerationState(key).status === 'failed') {
+            dreamFailure(series, failure);
             dreamSimStore.set({ status: 'error', charId: cid, charName: cname });
-            addToast('梦没能成形，请重试', 'error');
+            // 停在剧场的在原处看原因；去了别处的在等通知，说一声
+            if (!mountedRef.current) addToast('梦没能成形，可回到剧场查看原因', 'error');
+        } else {
+            dreamSimStore.clear(cid); // 停止、交给云端：收起本机的进度
         }
-    }, [apiConfig, char, userProfile, addToast, forcedArchetype, series]);
+    }, [apiConfig, char, userProfile, addToast, forcedArchetype, series, generation.run]);
 
     // ----- consume：把全局生成结果落到本地播放（含深链回来后的首次消费）-----
-    // 本机的在内存里，取走即清；云端的在「还没看的梦」里，只是借出来播，看完或确认放弃才收走
+    // 做好的梦在「还没看的梦」里，只是借出来播，看完或确认放弃才收走
     // （见 persist 与 handlePlayExit），中途刷新、被杀下次从头再播。
     useEffect(() => {
         const taken = dreamSimStore.consume(char.id);
@@ -671,11 +690,13 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
             if (taken.cloudJobId) addToast('梦没能成形，请重试', 'error');
         } else if (dreamSim.status === 'loading') {
             setPhase(p => (p === 'idle' || p === 'error') ? 'loading' : p);
+        } else if (dreamSim.status === 'idle') {
+            setPhase(p => p === 'loading' ? 'idle' : p); // 用户停止了
         }
     }, [dreamSim, char.id, addToast, play]);
     useEffect(() => () => dreamSimStore.release(char.id), [char.id]);
 
-    /** 借出来播的那场云端梦收走：看完已写进梦境记录，或用户确认放弃。 */
+    /** 借出来播的那场梦收走：看完已写进梦境记录，或用户确认放弃。 */
     const settleCloudDream = useCallback(() => {
         const jobId = playingCloudJobRef.current;
         if (!jobId) return;
@@ -877,7 +898,10 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                             {lost ? <NightTrain/> : <CatMoon/>}
                         </div>
                         <SeriesSwitch current={series} onChange={s => { setSeries(s); setForcedArchetype(null); }}/>
-                        {phase === 'error' && <div role="alert" className="text-xs text-rose-200">梦没能成形…… 再试一次？</div>}
+                        {generation.failure
+                            ? <GenerationStatus generation={generation} onRetry={() => start({ override: true })} tone="dark" className="w-full max-w-[280px] short:col-start-2"
+                                text={{ lead: '梦没能成形……', retry: '再试一次' }} />
+                            : phase === 'error' && <div role="alert" className="text-xs text-rose-200">梦没能成形…… 再试一次？</div>}
                         <button className="dream-enter" onClick={() => start()}>
                             {!lost && <EyeMark/>} {forcedArchetype ? `测试：${THEMES[forcedArchetype].label}` : '走进 TA 的梦'}
                         </button>
@@ -1009,7 +1033,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                 <div className="px-7 pb-3 shrink-0">
                     <div className="text-[9px] tracking-[0.3em] uppercase" style={{ color: '#cdd6ff' }}>{DREAM_BOX_SERIES.sub} · Blind Box</div>
                     <h2 className="text-[19px] font-light text-white mt-1" style={{ fontFamily: SERIF }}>{DREAM_BOX_SERIES.title}</h2>
-                    <p className="text-[11px] text-white/40 mt-1 leading-relaxed">做完一场梦，就抽到那种梦的小猫。集齐它们。</p>
+                    <p className="text-xs text-white/60 mt-1 leading-relaxed">做完一场梦，就抽到那种梦的小猫。集齐它们。</p>
                     <div className="h-[3px] rounded-full bg-white/[0.07] overflow-hidden mt-3">
                         <div className="h-full rounded-full transition-all duration-700" style={{ width: `${(collectedCount / total) * 100}%`, background: '#cdd6ff' }} />
                     </div>
@@ -1030,7 +1054,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                                             : { borderColor: 'rgba(255,255,255,0.07)', background: 'rgba(255,255,255,0.02)' }}>
                                     {/* 隐藏款角标：无论解锁与否都标出来，制造「特别款」的存在感 */}
                                     {isSecret && (
-                                        <span className="absolute top-0 left-0 z-10 px-1.5 py-0.5 text-[7.5px] font-bold tracking-wider rounded-br-lg"
+                                        <span className="absolute top-0 left-0 z-10 px-1.5 py-0.5 text-[10px] font-bold tracking-wider rounded-br-lg"
                                             style={{ background: GOLD, color: '#15121c' }}>✦ 隐藏款</span>
                                     )}
                                     {owned ? (
@@ -1038,12 +1062,12 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                                             <div className="relative aspect-square flex items-center justify-center p-1.5">
                                                 <BoxCat archetype={a} size={92} />
                                                 {owned.count > 1 && (
-                                                    <span className="absolute top-1 right-1 text-[8.5px] px-1.5 py-0.5 rounded-full font-bold tabular-nums"
+                                                    <span className="absolute top-1 right-1 text-[10px] px-1.5 py-0.5 rounded-full font-bold tabular-nums"
                                                         style={{ background: isSecret ? GOLD : t.accent, color: '#15121c' }}>×{owned.count}</span>
                                                 )}
                                             </div>
                                             <div className="text-center pb-2 px-1">
-                                                <div className="text-[10.5px] leading-tight" style={{ fontFamily: SERIF, color: isSecret ? GOLD : 'rgba(255,255,255,0.85)' }}>{t.label}</div>
+                                                <div className="text-[11px] leading-tight" style={{ fontFamily: SERIF, color: isSecret ? GOLD : 'rgba(255,255,255,0.85)' }}>{t.label}</div>
                                                 <div className="text-[7.5px] tracking-wider uppercase mt-0.5" style={{ color: isSecret ? `${GOLD}cc` : `${t.accent}cc` }}>{t.sub}</div>
                                             </div>
                                         </>
@@ -1052,7 +1076,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                                         <div className="aspect-square flex flex-col items-center justify-center gap-2"
                                             style={{ background: `radial-gradient(circle at 50% 42%, ${GOLD}1f, transparent 70%)` }}>
                                             <Sparkle size={22} weight="fill" style={{ color: GOLD }} />
-                                            <span className="text-[8px] tracking-wider" style={{ color: `${GOLD}aa` }}>某种很罕见的梦</span>
+                                            <span className="text-[10px] tracking-wider" style={{ color: `${GOLD}aa` }}>某种很罕见的梦</span>
                                         </div>
                                     ) : (
                                         <div className="aspect-square flex flex-col items-center justify-center gap-2 text-white/20"
@@ -1065,7 +1089,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                             );
                         })}
                     </div>
-                    <p className="text-[10px] text-white/25 mt-6 text-center leading-relaxed px-4">
+                    <p className="text-xs text-white/60 mt-6 text-center leading-relaxed px-4">
                         🐾 {DREAM_BOX_SERIES.title}<br />未解锁的梦境小猫，藏在还没做过的那种梦里。
                     </p>
                 </div>
@@ -1078,6 +1102,8 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
     //  LOADING
     // ========================================================
     if (phase === 'loading') {
+        const cloudJobId = dreamSim.status === 'loading' ? dreamSim.stoppableJobId : undefined;
+        const stop = generation.running ? generation.canStop && generation.stop : cloudJobId && (() => { void cancelCloudGenJob(cloudJobId); });
         return (
             <Shell bg={THEMES.starry.bg}>
                 {lost ? <Afterlight/> : <Night quiet/>}<PaperGrain/>
@@ -1087,6 +1113,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                     <h2><Snips text="TA 正在坠入梦里" seed={7}/></h2>
                     <p>把记忆、对话与情绪揉成一场梦，<br/>可能需要一点时间。</p>
                     <button onClick={onExit}>先离开 · 好了通知我 <ArrowRight size={15}/></button>
+                    {stop && <button onClick={stop}>停止</button>}
                     <p>梦会在后台继续，点顶部提示就能回来。</p>
                 </div>
             </Shell>
@@ -1110,9 +1137,9 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                             <p className="dt-mood">留在 TA 身上的情绪　<span>{script.buff.label}</span></p>}
                     </> : <>
                     <MoonStars size={isDeepSleep ? 28 : 26} weight="light" className="text-white/30 mb-5" />
-                    <div className="text-[10px] tracking-[0.3em] uppercase text-white/35 mb-3">{isDeepSleep ? '一夜无梦' : '梦醒了'}</div>
+                    <div className="text-[11px] tracking-[0.3em] uppercase text-white/60 mb-3">{isDeepSleep ? '一夜无梦' : '梦醒了'}</div>
                     <h2 className="text-[21px] font-light text-white mb-3" style={{ fontFamily: SERIF }}>{script?.title || (isDeepSleep ? '深眠' : '无题的梦')}</h2>
-                    <div className="text-[10px] mb-4 px-3 py-1 rounded-full" style={{ color: theme.accent, background: `${theme.accent}1f` }}>{theme.label}</div>
+                    <div className="text-[11px] mb-4 px-3 py-1 rounded-full" style={{ color: theme.accent, background: `${theme.accent}1f` }}>{theme.label}</div>
                     {script?.afterglow && (
                         <p className="text-[14px] text-white/65 leading-loose max-w-[280px]" style={{ fontFamily: SERIF }}>{script.afterglow}</p>
                     )}
@@ -1122,7 +1149,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                             <span className="text-base">{script.buff.emoji || '✨'}</span>
                             <div className="text-left">
                                 <div className="text-[12px] font-semibold text-white">{script.buff.label}</div>
-                                <div className="text-[9px] text-white/45">一层说不清来由的情绪，留在了 TA 身上</div>
+                                <div className="text-xs text-white/60">一层说不清来由的情绪，留在了 TA 身上</div>
                             </div>
                         </div>
                     )}
@@ -1146,8 +1173,8 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                             </div>
                             <div className="mt-1 flex items-center gap-2">
                                 {boxReveal.isNew
-                                    ? <span className="px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wider" style={{ background: theme.accent, color: '#15121c' }}>NEW ✦</span>
-                                    : <span className="px-2 py-0.5 rounded-full text-[10px] text-white/60 border border-white/15">已有 · 再抽到 ×{boxReveal.count}</span>}
+                                    ? <span className="px-2 py-0.5 rounded-full text-[11px] font-bold tracking-wider" style={{ background: theme.accent, color: '#15121c' }}>NEW ✦</span>
+                                    : <span className="px-2 py-0.5 rounded-full text-[11px] text-white/60 border border-white/15">已有 · 再抽到 ×{boxReveal.count}</span>}
                                 <span className="text-[12px] text-white/80" style={{ fontFamily: SERIF }}>{THEMES[boxReveal.archetype].label}喵</span>
                             </div>
                             </>}
@@ -1157,7 +1184,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                         </div>
                     )}
 
-                    <p className={lost ? 'dt-memory' : 'text-[10px] text-white/30 mt-6 max-w-[260px] leading-relaxed'}>
+                    <p className={lost ? 'dt-memory' : 'text-xs text-white/60 mt-6 max-w-[260px] leading-relaxed'}>
                         TA 醒来后不会记得这场梦，<br />{rewardFailed ? '梦已收下，藏品还没写入收藏册。' : boxReveal ? (lost ? '梦里的失物，已经收进了《夜之藏书票》。' : '但梦与小猫，都被你悄悄收下了。') : '重看不会重复领取藏品。'}
                     </p>
 
@@ -1189,7 +1216,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                 <div className="flex-1 flex flex-col items-center justify-center px-12 text-center select-none" onClick={finishDream}>
                     <div className="w-3 h-3 rounded-full bg-white/40 animate-dot-pulse" style={{ boxShadow: '0 0 30px rgba(255,255,255,0.3)' }} />
                     <p className="text-[12px] text-white/20 mt-12 tracking-[0.3em]" style={{ fontFamily: SERIF }}>……</p>
-                    <p className="absolute bottom-12 text-[10px] text-white/20">轻触，醒来</p>
+                    <p className="absolute bottom-12 text-xs text-white/60">轻触，醒来</p>
                 </div>
             </Shell>
         );
@@ -1212,7 +1239,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
             <Ambient kind={theme.ambient} accent={theme.accent} />
 
             {/* exit（放弃，不收束） */}
-            <button onClick={() => void handlePlayExit()} className="absolute top-0 left-0 m-3 w-9 h-9 rounded-full flex items-center justify-center text-white/40 bg-white/[0.04] border border-white/[0.06] active:scale-90 transition z-30"
+            <button onClick={() => void handlePlayExit()} className="before:absolute before:-inset-1 before:content-[''] absolute top-0 left-[var(--safe-left,0px)] m-3 w-9 h-9 rounded-full flex items-center justify-center text-white/40 bg-white/[0.04] border border-white/[0.06] active:scale-90 transition z-30"
                 style={{ marginTop: 'max(0.75rem, calc(var(--chrome-top) + 0.5rem))' }}>
                 <X size={16} />
             </button>
@@ -1220,7 +1247,7 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
             {/* 拼贴画布：轻触让下一片浮现；可上下滚动回看 */}
             <div ref={scrollRef} onClick={revealNextOrFinish}
                 className="flex-1 relative z-10 overflow-y-auto no-scrollbar select-none">
-                <div className="min-h-full flex flex-col px-7 pt-20 pb-44">
+                <div className="min-h-full flex flex-col px-7 pb-44" style={{ paddingTop: 'calc(max(0.75rem, var(--chrome-top) + 0.5rem) + 3.25rem)' }}>
                     {frags.slice(0, revealed).map((f, i) => (
                         <CollageItem key={i} frag={f} theme={theme} index={i} />
                     ))}
@@ -1241,9 +1268,9 @@ const DreamTheater: React.FC<{ char: CharacterProfile; onExit: () => void }> = (
                     <div className="h-full rounded-full transition-all duration-700" style={{ width: `${(revealed / Math.max(1, frags.length)) * 100}%`, background: `${theme.accent}88` }} />
                 </div>
                 <div className="flex items-center justify-between">
-                    <button onClick={(e) => { e.stopPropagation(); finishDream(); }} className="text-[11px] text-white/45 active:scale-95">醒来</button>
-                    <span className={`text-[10px] text-white/25 transition-opacity duration-1000 ${revealed > 2 ? 'opacity-0' : 'opacity-100'}`}>轻触，让梦一片片浮现</span>
-                    <span className="text-[10px] text-white/25 tabular-nums">{Math.min(revealed, frags.length)}/{frags.length}</span>
+                    <button onClick={(e) => { e.stopPropagation(); finishDream(); }} className="relative before:absolute before:-inset-x-4 before:-inset-y-2.5 before:content-[''] text-xs text-white/70 active:scale-95">醒来</button>
+                    <span className={`text-xs text-white/60 transition-opacity duration-1000 ${revealed > 2 ? 'opacity-0' : 'opacity-100'}`}>轻触，让梦一片片浮现</span>
+                    <span className="text-[11px] text-white/60 tabular-nums">{Math.min(revealed, frags.length)}/{frags.length}</span>
                 </div>
             </div>
             {confirmDialog}

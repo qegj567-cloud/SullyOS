@@ -34,10 +34,10 @@ const TOOL_DISPLAY_LABELS: Record<string, string> = {
   xhs_browse: '读取小红书',
   xhs_my_profile: '读取小红书',
   xhs_detail: '读取小红书',
-  schedule_active_message: '给自己排消息',
-  cancel_active_message: '取消排好的消息',
-  renew_active_message: '改排好的消息时间',
-  list_active_messages: '查自己排的消息',
+  schedule_active_message: '安排主动消息',
+  cancel_active_message: '取消已安排的消息',
+  renew_active_message: '更改已安排消息的时间',
+  list_active_messages: '查看已安排的消息',
 };
 
 /**

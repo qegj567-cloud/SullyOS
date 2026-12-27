@@ -27,17 +27,20 @@ const FORWARD_REQUEST_HEADERS = [
 ];
 
 const CORS_HEADERS = {
+    // 每个响应都带：调用方靠它认出这个代理懂 X-Proxy-Redirect 和 X-Proxy-Error 两个约定
+    'X-Proxy-Version': '2',
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'POST, GET, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Accept, Authorization, Mcp-Session-Id, MCP-Protocol-Version, Last-Event-ID, X-Proxy-Key, X-MCP-Forward-Headers',
-    'Access-Control-Expose-Headers': 'Mcp-Session-Id, WWW-Authenticate',
+    'Access-Control-Expose-Headers': 'Mcp-Session-Id, WWW-Authenticate, X-Proxy-Error, X-Proxy-Version',
     'Access-Control-Max-Age': '86400',
 };
 
 function corsJson(status, obj) {
     return new Response(JSON.stringify(obj), {
         status,
-        headers: { 'Content-Type': 'application/json', ...CORS_HEADERS },
+        // 代理自己的报错带这个头，调用方用它和目标服务器的响应区分开
+        headers: { 'Content-Type': 'application/json', 'X-Proxy-Error': '1', ...CORS_HEADERS },
     });
 }
 
@@ -94,7 +97,7 @@ export default {
         }
         const blockedForwardHeaders = new Set([
             'host', 'connection', 'content-length', 'transfer-encoding', 'upgrade',
-            'x-proxy-key', 'x-mcp-forward-headers',
+            'x-proxy-key', 'x-mcp-forward-headers', 'x-proxy-redirect',
         ]);
         const customHeaderNames = (request.headers.get('x-mcp-forward-headers') || '')
             .split(',').map(name => name.trim()).filter(Boolean);
@@ -110,6 +113,8 @@ export default {
                 method: request.method,
                 headers: fwdHeaders,
                 body: (request.method === 'GET' || request.method === 'HEAD') ? undefined : request.body,
+                // 带 X-Proxy-Redirect: manual 时不跟随跳转，把 3xx 原样交回：自定义请求头里的密钥不该跟着跳到别的主机
+                redirect: (request.headers.get('x-proxy-redirect') || '').includes('manual') ? 'manual' : 'follow',
             });
         } catch (e) {
             return corsJson(502, { error: `转发失败: ${e.message}` });

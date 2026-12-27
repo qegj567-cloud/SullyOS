@@ -59,21 +59,42 @@ const SEEN_RUN_MAX_LENGTH = 64;
  * 不满足这个形状的 id 老老实实全文 includes。seenRuns 由调用方跨多段文本共用。
  */
 export function collectReferencedIds(text: string, pending: Set<string>, found: Set<string>, seenRuns: Set<string> = new Set()): void {
-    const hit = (id: string) => { pending.delete(id); found.add(id); };
-    for (const id of [...pending]) if (!isRunMatchable(id) && text.includes(id)) hit(id);
-    for (let from = 0; pending.size > 0;) {
+    const plan = scanPlan(pending);
+    const hit = (id: string) => { pending.delete(id); plan.slow.delete(id); found.add(id); };
+    for (const id of plan.slow) if (text.includes(id)) hit(id);
+    for (let from = 0; pending.size > plan.slow.size;) {
         const underscore = text.indexOf('_', from);
         if (underscore === -1) return;
         let start = underscore, end = underscore + 1;
         while (start > 0 && isIdChar(text.charCodeAt(start - 1))) start--;
         while (end < text.length && isIdChar(text.charCodeAt(end))) end++;
         from = end; // 这一段里剩下的下划线属于同一段，不用再切一次
+        if (end - start < plan.shortest) continue;
         const run = text.slice(start, end);
         // 见过的段不用再比：当时没命中的 id 现在也不会命中，命中的已经不在 pending 里了。
         if (seenRuns.has(run)) continue;
         if (run.length <= SEEN_RUN_MAX_LENGTH) seenRuns.add(run);
-        for (const id of [...pending]) if (run.includes(id)) hit(id);
+        // 段不长时按 id 的几种长度逐个截出来查表，和 id 有多少个无关；很长的段反过来逐个 id 搜。
+        if (run.length * plan.lengths.length <= 4 * pending.size) {
+            for (const length of plan.lengths) for (let at = 0; at + length <= run.length; at++) {
+                const id = run.slice(at, at + length);
+                if (pending.has(id)) hit(id);
+            }
+        } else for (const id of [...pending]) if (run.includes(id)) hit(id);
     }
+}
+
+/** 一批 id 的分法只算一次，之后每段文本共用：不能走快路的单独放，能走的记下有哪几种长度。 */
+const scanPlans = new WeakMap<Set<string>, { slow: Set<string>; lengths: number[]; shortest: number }>();
+function scanPlan(pending: Set<string>) {
+    let plan = scanPlans.get(pending);
+    if (!plan) {
+        const slow = new Set<string>(), lengths = new Set<number>();
+        for (const id of pending) if (isRunMatchable(id)) lengths.add(id.length); else slow.add(id);
+        plan = { slow, lengths: [...lengths], shortest: Math.min(...lengths) };
+        scanPlans.set(pending, plan);
+    }
+    return plan;
 }
 
 /** isSharedAssetReferenced 的批量版：把全部来源过一遍，返回 ids 里仍被引用的那些。读不出来就上抛。 */

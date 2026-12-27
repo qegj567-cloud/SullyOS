@@ -27,9 +27,9 @@ export function CompanionMicMeter({ data, active }: { data?: ListeningDiagnostic
   const db = data.rms > 0 ? 20 * Math.log10(data.rms) : -60;
   const level = Math.round(Math.max(0, Math.min(100, (db + 60) / 60 * 100)));
   const note = !active ? '收音已停止；以上为停止前的数据。' : data.muted ? '输入设备暂时没有提供音频，请检查麦克风是否静音。'
-    : data.contextState !== 'running' ? '浏览器收音尚未运行，请回到此页面重新开启。'
-    : !data.packets ? '等待第一包音频…'
-    : data.quietSeconds >= 5 ? '最近 5 秒输入很轻或无声。若你正在说话，请检查 Edge 选中的麦克风。'
+    : data.contextState !== 'running' ? '收音尚未运行，请回到此页面重新开启。'
+    : !data.packets ? '等待音频输入…'
+    : data.quietSeconds >= 5 ? '最近 5 秒输入很轻或无声。若你正在说话，请检查当前使用的麦克风。'
     : data.responses ? '豆包已响应，确认文字后才发送给角色。' : '音频正在发送，等待豆包返回识别结果。';
   return <div className="companion-mic-meter" aria-label="麦克风收音状态">
     <div className="companion-mic-device">麦克风：{data.device}</div>

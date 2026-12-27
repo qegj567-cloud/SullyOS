@@ -4,10 +4,11 @@ import { isAmsg2EnabledForChar } from '../../utils/amsg2Tasks';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { filterCharactersByGroup, GROUP_FILTER_ALL, GROUP_FILTER_UNGROUPED, sortCharacterGroups } from '../character/CharacterGroupFilter';
 import { CaretLeft, CaretRight } from '@phosphor-icons/react';
-import { CARD_CLASS, CARD_HEADER_CLASS, CARD_META_CLASS, CARD_TITLE_CLASS, FIELD_CLASS, ROW_CLASS, ROW_SUB_CLASS, ROW_TITLE_CLASS } from '../os/fieldStyles';
+import SearchField from '../os/SearchField';
+import { normalizeSearchText, searchTerms } from '../../utils/textSearch';
+import { CARD_CLASS, CARD_HEADER_CLASS, CARD_META_CLASS, CARD_TITLE_CLASS, FIELD_CLASS, INLINE_BUTTON_CLASS, ROW_CLASS, ROW_SUB_CLASS, ROW_TITLE_CLASS } from '../os/fieldStyles';
 
 const PAGE_SIZE = 12;
-const normalize = (value: string) => value.normalize('NFKC').toLocaleLowerCase();
 
 const CharacterRow = React.memo(function CharacterRow({ id, name, scheduleEnabled, instantDisabled, descriptionId, onConfigure }: {
   id: string;
@@ -53,10 +54,10 @@ function AmsgCharacterList({ characters, groups, active, onConfigure }: {
     return counts;
   }, [characters, knownGroups]);
   // Normalize names once per character update, not for every typed letter.
-  const names = useMemo(() => new Map(characters.map(character => [character.id, normalize(character.name)])), [characters]);
+  const names = useMemo(() => new Map(characters.map(character => [character.id, normalizeSearchText(character.name)])), [characters]);
   const candidates = useMemo(() => filterCharactersByGroup(characters, groups, effectiveGroup), [characters, groups, effectiveGroup]);
   const filtered = useMemo(() => {
-    const words = normalize(deferredQuery).trim().split(/\s+/).filter(Boolean);
+    const words = searchTerms(deferredQuery);
     if (!words.length) return candidates;
     return candidates.filter(character => words.every(word => names.get(character.id)!.includes(word)));
   }, [candidates, names, deferredQuery]);
@@ -85,13 +86,14 @@ function AmsgCharacterList({ characters, groups, active, onConfigure }: {
         {sortedGroups.map(item => <option key={item.id} value={item.id}>{item.name}（{groupCounts.get(item.id) ?? 0}）</option>)}
         <option value={GROUP_FILTER_UNGROUPED}>未分组（{groupCounts.get(GROUP_FILTER_UNGROUPED) ?? 0}）</option>
       </select></div>}
-      <div className="min-w-0 flex-1"><input ref={search} type="search" aria-label="搜索角色" placeholder="搜索角色" value={query} className={FIELD_CLASS}
-        onChange={event => { setQuery(event.target.value); setPage(0); }}
-        onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.currentTarget.blur(); }} /></div>
+      <SearchField ref={search} className="flex-1" aria-label="搜索角色" placeholder="搜索角色" value={query} onChange={value => { setQuery(value); setPage(0); }} />
     </div>}
     {visible.map(character => <CharacterRow key={character.id} id={character.id} name={character.name} scheduleEnabled={isAmsg2EnabledForChar(character)}
         instantDisabled={character.activeMsg2Config?.instantChatEnabled === false} descriptionId={`${prefix}-${character.id}`} onConfigure={onConfigure} />)}
-    {!visible.length && <p className="border-t border-slate-100 py-6 text-center text-[13px] text-slate-500">{characters.length ? '没有符合条件的角色。' : '当前用户还没有角色，添加后就能在这里分别配置。'}</p>}
+    {!visible.length && <div className="border-t border-slate-100 py-6 text-center text-[13px] text-slate-500">
+      <p>{!characters.length ? '当前用户暂无角色，添加后可在此分别配置。' : deferredQuery.trim() ? '未找到匹配的角色' : '此分类暂无角色'}</p>
+      {deferredQuery.trim() && effectiveGroup !== GROUP_FILTER_ALL && <button type="button" className={`${INLINE_BUTTON_CLASS} mt-2`} onClick={() => { setGroup(GROUP_FILTER_ALL); setPage(0); }}>显示全部</button>}
+    </div>}
     {pageCount > 1 && <nav className="flex items-center justify-end gap-1 border-t border-slate-100 py-1.5" aria-label="角色分页">
       <button type="button" className={pageButtonClass} disabled={searching || currentPage === 0} onClick={() => goToPage(currentPage - 1)} aria-label="上一页角色"><CaretLeft size={16} aria-hidden="true" /></button>
       <label><span className="sr-only">角色页码</span><select aria-label="角色页码" className="min-h-[44px] max-w-[150px] bg-transparent px-1.5 text-xs text-slate-500" disabled={searching} value={currentPage} onChange={event => goToPage(Number(event.target.value))}>

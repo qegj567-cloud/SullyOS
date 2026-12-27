@@ -325,19 +325,19 @@ describe('parseRemoteTaskLastError', () => {
 describe('describeRemoteLastError', () => {
   const fmt = (iso: string) => `T(${iso})`;
 
-  it("reason 'stale' → 「到点时已过期太久，跳过了一次」，时间优先用 occurrence", () => {
+  it("reason 'stale' → 「到点时已过期过久，已跳过一次」，时间优先用 occurrence", () => {
     expect(describeRemoteLastError({
       at: '2026-07-30T15:00:10.000Z',
       occurrence: '2026-07-30T15:00:00.000Z',
       reason: 'stale',
-    }, fmt)).toBe('T(2026-07-30T15:00:00.000Z) 到点时已过期太久，跳过了一次');
+    }, fmt)).toBe('T(2026-07-30T15:00:00.000Z) 到点时已过期过久，已跳过一次');
   });
 
-  it('其余 reason → 「上次到点没发出去（连续失败）」并带上原因', () => {
+  it('其余 reason → 「上次到点发送失败（连续失败）」并带上原因', () => {
     expect(describeRemoteLastError({
       occurrence: '2026-07-30T15:00:00.000Z',
       reason: 'Web Push 返回 HTTP 403',
-    }, fmt)).toBe('T(2026-07-30T15:00:00.000Z) 上次到点没发出去（连续失败：Web Push 返回 HTTP 403）');
+    }, fmt)).toBe('T(2026-07-30T15:00:00.000Z) 上次到点发送失败（连续失败：Web Push 返回 HTTP 403）');
   });
 
   it('reason 是一长串原始报错时截断，别把整段堆栈糊上卡片', () => {
@@ -345,7 +345,7 @@ describe('describeRemoteLastError', () => {
     // 对着常量算，别写死数字：截断长度会随上游报错的形态调整，写死的话调一次常量
     // 就假挂一次，而这条测试真正要钉的是「500 字的原文不会整段糊上来」。
     expect(text.length).toBeLessThan(REMOTE_ERROR_REASON_MAX + 40);
-    expect(text).toContain('上次到点没发出去');
+    expect(text).toContain('上次到点发送失败');
   });
 
   // 上游拒了请求时 reason 是「状态行 —— 上游原话」两段，而唯一能照着改的东西
@@ -377,9 +377,9 @@ describe('describeRemoteLastError', () => {
 
   it('没有 occurrence 退回 at；两个都没有就不带时间；null → null', () => {
     expect(describeRemoteLastError({ at: '2026-07-30T15:00:10.000Z', reason: 'boom' }, fmt))
-      .toBe('T(2026-07-30T15:00:10.000Z) 上次到点没发出去（连续失败：boom）');
+      .toBe('T(2026-07-30T15:00:10.000Z) 上次到点发送失败（连续失败：boom）');
     expect(describeRemoteLastError({ reason: 'boom' }, fmt))
-      .toBe('上次到点没发出去（连续失败：boom）');
+      .toBe('上次到点发送失败（连续失败：boom）');
     expect(describeRemoteLastError(null, fmt)).toBeNull();
   });
 });
@@ -398,25 +398,25 @@ describe('describeInstantChatFailure', () => {
   });
 
   it("reason 'stale' 是排队太久没轮到，没有底层报错可引", () => {
-    expect(describeInstantChatFailure({ reason: 'stale' }, 2)).toBe('云端排队太久没轮到这一轮（重试 2 次后放弃）');
+    expect(describeInstantChatFailure({ reason: 'stale' }, 2)).toBe('云端排队时间过长，本轮未能执行（重试 2 次后放弃）');
   });
 
   // skip-push 的两种机器码（worker 在 chat_fail 里留的）：这一轮不是失败、是没产出。
   // 掉进「生成失败」句式的话，用户以为出了故障，其实是模型拒答/只做了动作。
   it("reason 'empty-generation' / 'side-effects-only' 照实说没产出，不说成失败", () => {
     expect(describeInstantChatFailure({ reason: 'empty-generation' }))
-      .toBe('模型这轮没有生成内容（空输出或拒答）');
+      .toBe('模型本轮未生成内容（空输出或拒答）');
     expect(describeInstantChatFailure({ reason: 'side-effects-only' }))
-      .toBe('角色这轮只做了动作，没有文字回复');
+      .toBe('角色本轮仅执行了动作，没有文字回复');
   });
 
   it('empty-generation 带 outputLimit：一句短的原因和去处，句末不带句号（调用方还要往后接）', () => {
     const text = describeInstantChatFailure({ reason: 'empty-generation', outputLimit: true })!;
-    expect(text).toBe('输出上限（max_tokens）太小，可以调低思考或调大「私聊最大生成 Token」');
+    expect(text).toBe('输出上限（max_tokens）太小，可调低思考或调大「私聊最大生成 Token」');
     expect(text).toContain(OUTPUT_LIMIT_MARKER);
     expect(text.length).toBeLessThan(outputLimitMessage().length / 2);
     // 落进聊天的整句，自检照样认得出是输出上限
-    expect(textErrorAdvice(`[即时对话没能完成：${text}。可以重新发一次。]`)?.title).toContain('输出上限（max_tokens）太小');
+    expect(textErrorAdvice(`[即时对话未完成：${text}。请重新发送。]`)?.title).toContain('输出上限（max_tokens）太小');
   });
 
   it('一长串原始报错照样截断；没有 lastError → null', () => {
@@ -433,7 +433,7 @@ describe('describeInstantChatFailure', () => {
     const reason = 'AI API error: 404 Not Found. Request URL: https://api.example.com/v1/chat/completions\n'
       + '  — The model `gpt-4o-typo` does not exist. (provider code: model_not_found)';
     const text = describeInstantChatFailure({ reason, errorCode: 'LLM_CALL_FAILED' })!;
-    expect(text).toContain('模型接口拒了这次请求');
+    expect(text).toContain('模型接口拒绝了本次请求');
     // 模型名是这一档最关键的信息，上游不再脱敏它，这边也不能截断截掉。
     expect(text).toContain('gpt-4o-typo');
     expect(text).not.toContain('生成失败');
@@ -445,12 +445,12 @@ describe('describeInstantChatFailure', () => {
     const reason = 'AI API error: HTTP 200 but body is not a chat completion (no choices). '
       + 'Request URL: https://relay.example.com/v1/chat/completions — 无效的令牌 (provider code: 401)';
     expect(describeInstantChatFailure({ reason, errorCode: 'LLM_CALL_FAILED' }))
-      .toBe('模型接口拒了这次请求：无效的令牌 (provider code: 401)');
+      .toBe('模型接口拒绝了本次请求：无效的令牌 (provider code: 401)');
   });
 
   it('errorCode PUSH_PAYLOAD_TOO_LARGE → 说这条太长，不套「生成失败」', () => {
     expect(describeInstantChatFailure({ reason: 'push payload 4200 bytes', errorCode: 'PUSH_PAYLOAD_TOO_LARGE' }))
-      .toBe('这条回复太长，一条推送装不下');
+      .toBe('回复过长，超出单条推送的容量');
   });
 
   it('pushStatus 410 → 引导重新登记订阅（重发多少次都是同一个结果）', () => {
@@ -483,7 +483,7 @@ describe('describeTaskFailureCause', () => {
     const reason = 'AI API error: 404 Not Found. Request URL: https://api.example.com/v1/chat/completions\n'
       + '  — The model `gpt-4o-typo` does not exist. (provider code: model_not_found)';
     const text = describeTaskFailureCause({ reason, errorCode: 'LLM_CALL_FAILED', pushStatus: null });
-    expect(text).toContain('模型接口拒了这次请求');
+    expect(text).toContain('模型接口拒绝了本次请求');
     expect(text).toContain('gpt-4o-typo');
     expect(text).not.toContain('Request URL');
   });
@@ -494,19 +494,19 @@ describe('describeTaskFailureCause', () => {
       errorCode: 'PUSH_SEND_FAILED',
       pushStatus: 403,
     });
-    expect(text).toBe('推送服务没收下这条消息（403）：invalid JWT provided');
+    expect(text).toBe('推送服务未接收此消息（403）：invalid JWT provided');
   });
 
   it('只要一句就说完的几种直接给那一句', () => {
     expect(describeTaskFailureCause({ reason: 'CREDENTIAL_MISSING: 凭据 cred-1 不存在', errorCode: 'CREDENTIAL_MISSING' }))
-      .toBe('Worker 上找不到这个角色要用的 API 凭据');
+      .toBe('Worker 上未找到该角色所需的 API 凭据');
     expect(describeTaskFailureCause({ reason: 'PUSH_SUBSCRIPTION_MISSING: …', errorCode: 'PUSH_SUBSCRIPTION_MISSING' }))
-      .toBe('Worker 上没有登记收件设备');
+      .toBe('Worker 上未登记收件设备');
     expect(describeTaskFailureCause({ reason: 'AGENTIC_LOOP_EXCEEDED: no finish/skip-push decision within 6 LLM round(s)', errorCode: 'AGENTIC_LOOP_EXCEEDED' }))
-      .toBe('工具调用轮数用完了还没写出回复');
+      .toBe('工具调用轮数已用完，仍未生成回复');
     expect(describeTaskFailureCause({ reason: 'x', errorCode: 'AGENTIC_EMPTY_TOOL_REQUEST' })).toContain('工具');
     expect(describeTaskFailureCause({ reason: 'push payload 4200 bytes', errorCode: 'PUSH_PAYLOAD_TOO_LARGE' }))
-      .toBe('这条回复太长，一条推送装不下');
+      .toBe('回复过长，超出单条推送的容量');
   });
 
   it('订阅失效（410）照旧说去重置订阅', () => {
@@ -515,7 +515,7 @@ describe('describeTaskFailureCause', () => {
   });
 
   it("'stale' 说成过期太久，不把机器词原样透出去", () => {
-    expect(describeTaskFailureCause({ reason: 'stale', errorCode: null, pushStatus: null })).toBe('到点时已经过期太久');
+    expect(describeTaskFailureCause({ reason: 'stale', errorCode: null, pushStatus: null })).toBe('到点时已过期过久');
   });
 
   it('SullyOS 自己的 Worker 抛的错没有 errorCode：原话截一段，代号留在开头', () => {
@@ -529,7 +529,7 @@ describe('describeTaskFailureCause', () => {
   });
 
   it('什么都没留下时也给一句，不返回空串', () => {
-    expect(describeTaskFailureCause({ reason: '', errorCode: null, pushStatus: null })).toBe('没留下具体原因');
+    expect(describeTaskFailureCause({ reason: '', errorCode: null, pushStatus: null })).toBe('未留下具体原因');
   });
 });
 
@@ -641,7 +641,7 @@ describe('buildFireTaskListBlock', () => {
   });
 
   // 回归守卫：这一块以前只说「别重复排、也别当它们不存在」，没说「别念出来」。
-  // 短 id 和「到点看情况」是纯系统腔，被角色照着复述出来就是当场穿帮。
+  // 短 id 和「到点由你判断」是纯系统腔，被角色照着复述出来就是当场穿帮。
   it('带防复述约束（跟平时聊天那份共用同一句）', () => {
     const block = buildFireTaskListBlock([fireTask()], { nowMs: NOW, tzId: 'UTC' });
     expect(block).toContain(AMSG2_SCHEDULE_SECRECY_NOTE);
@@ -705,7 +705,7 @@ describe('reconcileTasksWithRemote（跟远端底账对一次账）', () => {
 
   // 失败的行会在远端留 7 天（一次性任务发成功才删行），照单全收的话，清单上会多出
   // 一条永远等不到的幽灵任务。
-  it('远端那行已经失败 → 不补进清单', () => {
+  it('远端那行已失败 → 不补进清单', () => {
     expect(reconcileTasksWithRemote([], [remoteRow({ status: 'failed' })])).toEqual([]);
   });
 

@@ -8,6 +8,7 @@ import {
     isOutputLimitReason,
     MIN_FIXED_OUTPUT_TOKENS,
     outputLimitMessage,
+    isFixedOutputLimitText,
     outputLimitMessageFixed,
     outputLimitPushMessage,
     outputLimitShortMessage,
@@ -81,7 +82,7 @@ describe('错误与文案', () => {
         expect(fixed).not.toContain('私聊最大生成 Token');
         expect(fixed.length).toBeLessThan(outputLimitMessageFixed().length);
         expect(textErrorAdvice(short)?.title).toContain('输出上限（max_tokens）太小');
-        expect(textErrorAdvice(fixed)?.action).toContain('不能在设置里调');
+        expect(textErrorAdvice(fixed)?.action).toContain('无法在设置中调整');
     });
     it('提示条兜底：整段说明换成短提示（通用版、带不带数值的短版都认），前缀和其它文字原样', () => {
         expect(shortenOutputLimitText(`点评失败: ${createOutputLimitError().message}`)).toBe(`点评失败: ${outputLimitShortMessage()}`);
@@ -92,6 +93,20 @@ describe('错误与文案', () => {
         expect(shortenOutputLimitText(outputLimitMessageFixed())).toBe(outputLimitShortMessage(true));
         expect(shortenOutputLimitText('API Error 502')).toBe('API Error 502');
         expect(shortenOutputLimitText(outputLimitShortMessage())).toBe(outputLimitShortMessage());
+    });
+    // 没更新的 Worker 和已经存下的记录里是旧说法，提示条和自检两种都要认
+    it('旧版 Worker 的说法：同样换成短提示，写死的上限仍给「设置调不了」的建议', () => {
+        const thinking = '带思考的模型会先把额度用在思考上。';
+        const oldGeneral = `模型没有写出正文：${OUTPUT_LIMIT_MARKER}，${thinking}可以调低或关闭思考，或到 API 配置的「高级」里调大「私聊最大生成 Token」；调过仍然出现，请向我们反馈。`;
+        const oldFixed = (limit = '') => `模型没有写出正文：${OUTPUT_LIMIT_MARKER}${limit}，${thinking}这项功能的上限是固定的，可以调低或关闭思考；仍然出现，请向我们反馈。`;
+        expect(shortenOutputLimitText(`归档失败: ${oldGeneral}`)).toBe(`归档失败: ${outputLimitShortMessage()}`);
+        expect(shortenOutputLimitText(oldFixed())).toBe(outputLimitShortMessage(true));
+        expect(shortenOutputLimitText(`评估失败: ${oldFixed('（这次是 8000）')}`)).toBe(`评估失败: ${outputLimitShortMessage(true)}`);
+        expect(textErrorAdvice(oldFixed('（这次是 8000）'))?.action).toContain('无法在设置中调整');
+        expect(textErrorAdvice(oldGeneral)?.action).toContain('私聊最大生成 Token');
+        expect(isFixedOutputLimitText(oldFixed())).toBe(true);
+        expect(isFixedOutputLimitText(outputLimitMessageFixed())).toBe(true);
+        expect(isFixedOutputLimitText(oldGeneral)).toBe(false);
     });
     it('从请求体读 max_tokens', () => {
         expect(readRequestMaxTokens(JSON.stringify({ max_tokens: 5 }))).toBe(5);

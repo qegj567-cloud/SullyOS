@@ -7,7 +7,8 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true, packageHas: () => false }));
+// TestFlight 构建：带自定义 App，但只认过审的。App Store 构建整套不带，见 customAppsStoreBuild.test.ts
+vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true, IS_PACKAGED_APP: true, packageHas: (feature: string) => feature === 'customApps' }));
 
 import { INSTALLED_APPS, isAppInPackage } from '../constants';
 import { AppID } from '../types';
@@ -16,8 +17,6 @@ import { canOpenCustomApp, customAppOpenButton, installCustomApp } from './custo
 import { CUSTOM_APP_REVIEW_LIST_KEY, CUSTOM_APP_REVOKE_ACK_KEY, fetchCustomAppReviewList } from './customApps/reviewList';
 import { checkCustomAppBeforeLaunch } from './customApps/reviewSync';
 import { CustomAppLinkError, fetchReviewedCustomAppPackage, parseCustomAppInstallInput, takeCustomAppInstallParam } from './customApps/installLink';
-import { CUSTOM_APP_CATALOG_KEY } from './customApps/catalog';
-import CustomAppCatalog from '../components/customApps/CustomAppCatalog';
 import { customAppFingerprint, type CustomAppReviewList } from './customApps/review';
 import type { CustomAppPackage, InstalledCustomApp } from './customApps/types';
 import { COLLABORATION_MAKER_MAP, COLLABORATION_MAKERS, buildInstallablePreviewDocument, validateInstallableArtifact } from '../features/collaboration/makers';
@@ -29,7 +28,7 @@ const pkg = (id: string, version: string): CustomAppPackage => ({
     icon: 'data:image/png;base64,iVBORw0KGgo=',
 });
 
-const list = (reviewed: string[], revoked: Record<string, string> = {}, restricted: CustomAppReviewList['restricted'] = {}): CustomAppReviewList => ({ v: 1, reviewed, restricted, revoked });
+const list = (reviewed: string[], revoked: Record<string, string> = {}, restricted: CustomAppReviewList['restricted'] = {}): CustomAppReviewList => ({ v: 1, reviewed, restricted, revoked, owners: {} });
 /** 名单接口这次回什么：一份名单，或者 null 表示网络失败。 */
 const serveList = (served: CustomAppReviewList | null) =>
     vi.stubGlobal('fetch', vi.fn(async () => {
@@ -50,18 +49,18 @@ afterEach(() => {
     vi.unstubAllGlobals();
     localStorage.removeItem(CUSTOM_APP_REVIEW_LIST_KEY);
     localStorage.removeItem(CUSTOM_APP_REVOKE_ACK_KEY);
-    localStorage.removeItem(CUSTOM_APP_CATALOG_KEY);
 });
 
 describe('iOS 包：入口照常，只认过审的 App', () => {
-    it('应用管理在内置 App 清单里，应用管理和运行页都进得去', () => {
-        expect(INSTALLED_APPS.map(app => app.id)).toContain(AppID.AppManager);
+    it('应用管理和应用市场在内置 App 清单里，两个和运行页都进得去', () => {
+        expect(INSTALLED_APPS.map(app => app.id)).toEqual(expect.arrayContaining([AppID.AppManager, AppID.AppMarket]));
+        expect(isAppInPackage(AppID.AppMarket)).toBe(true);
         expect(isAppInPackage(AppID.AppManager)).toBe(true);
         expect(isAppInPackage(AppID.CustomApp)).toBe(true);
     });
 
     it('打开入口不拦，只有制作器走的那个在改状态之前先查', () => {
-        for (const name of ['openCustomApp', 'openAppManager', 'openAppManagerToInstallLink']) {
+        for (const name of ['openCustomApp', 'openAppManager']) {
             expect(bodyOf(name)).not.toContain('packageHas(');
         }
         const body = bodyOf('openAppManagerToInstall');
@@ -113,9 +112,9 @@ describe('iOS 包：安装只认这次新拉到的名单', () => {
         localStorage.setItem(CUSTOM_APP_REVIEW_LIST_KEY, JSON.stringify(list([fingerprint])));
 
         serveList(list([]));
-        await expect(installCustomApp(p)).rejects.toThrow('此版本只能安装通过审核的应用');
+        await expect(installCustomApp(p)).rejects.toThrow('此版本仅支持安装通过审核的应用');
         serveList(list([], { [fingerprint]: '有问题' }));
-        await expect(installCustomApp(p)).rejects.toThrow('此版本只能安装通过审核的应用');
+        await expect(installCustomApp(p)).rejects.toThrow('此版本仅支持安装通过审核的应用');
         serveList(null);
         await expect(installCustomApp(p)).rejects.toThrow('审核名单获取失败');
         expect(await DB.getCustomApp('test.ios-gate-new')).toBeUndefined();
@@ -178,7 +177,7 @@ describe('iOS 包：打开之前核对，只放行过审的', () => {
 });
 
 describe('iOS 包：带敏感标签的过审包全链路不收', () => {
-    const RESTRICTED = '此应用包含敏感内容，仅支持网页版与安卓版';
+    const RESTRICTED = '此应用包含敏感内容，不支持在此版本中使用';
 
     it('链接安装和通用链接：不下载，提示只在网页版与安卓版可用', async () => {
         const fingerprint = 'c'.repeat(64);
@@ -217,16 +216,7 @@ describe('iOS 包：带敏感标签的过审包全链路不收', () => {
 
     it('运行页按原因选提示', () => {
         const runner = readFileSync(path.resolve(__dirname, '../apps/CustomAppRunner.tsx'), 'utf8');
-        expect(runner).toContain("blocked === 'restricted' ? CUSTOM_APP_RESTRICTED_MESSAGE : '此版本只能运行通过审核的应用'");
-    });
-
-    it('浏览页：带标的不列，也没有展开行', () => {
-        const entry = (fingerprint: string, appId: string, name: string, extra = {}) => ({ fingerprint, appId, name, version: '1.0.0', author: '小明', description: '', zipBytes: 1, approvedAt: 1, screenshots: [], ...extra });
-        localStorage.setItem(CUSTOM_APP_CATALOG_KEY, JSON.stringify({ v: 1, apps: [entry('a'.repeat(64), 'com.example.diary', '日记')], restrictedApps: [entry('b'.repeat(64), 'com.example.night', '夜话', { contentFlags: ['adult'] })] }));
-        const html = renderToStaticMarkup(React.createElement(CustomAppCatalog, { installed: [], onSelect: () => {}, onPackage: () => {} }));
-        expect(html).toContain('日记');
-        expect(html).not.toContain('夜话');
-        expect(html).not.toContain('敏感内容');
+        expect(runner).toContain("blocked === 'restricted' ? CUSTOM_APP_RESTRICTED_MESSAGE : '此版本仅支持运行通过审核的应用'");
     });
 });
 
@@ -235,7 +225,7 @@ describe('iOS 包：没有「App 制作」', () => {
         expect(COLLABORATION_MAKERS.map(maker => maker.kind)).not.toContain('custom-app');
         expect(COLLABORATION_MAKER_MAP['custom-app']).toBeDefined();
         const artifact = { kind: 'custom-app' as const, title: '小明的记账本', payload: { manifest: pkg('test.ios-gate-collab', '1.0.0').manifest, code: 'sully.storage.get("k");' } };
-        expect(validateInstallableArtifact(artifact)).toEqual(['此版本只能安装通过审核的应用']);
+        expect(validateInstallableArtifact(artifact)).toEqual(['此版本仅支持安装通过审核的应用']);
         expect(buildInstallablePreviewDocument(artifact)).toContain('小明的记账本');
     });
 });

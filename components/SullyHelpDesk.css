@@ -51,7 +51,11 @@
 .s11-sheet h2 { font-size: 22px; font-weight: 700; margin: 0 0 10px; }
 .s11-sheet p, .s11-note { color: var(--muted); font-size: 12px; line-height: 1.6; }
 .s11-search { display: flex; align-items: center; gap: 8px; border-radius: 12px; background: #efedf3; padding: 8px 11px; }
-.s11-search input { min-width: 0; flex: 1; font-size: 16px; background: transparent; }
+.s11-search input { min-width: 0; font-size: 16px; background: transparent; }
+.s11-search .search-field > button.search-field-clear { top: -8px; bottom: -8px; }
+/* 聚焦描边画在外框上，把放大镜和清空键一起框住 */
+.s11 .s11-search input:focus-visible { outline: 0; }
+.s11-search:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .s11-tabs { display: flex; gap: 12px; border-bottom: 1px solid var(--line); margin: 8px 0; }
 .s11-tabs button { min-height: 40px; font-size: 13px; color: var(--muted); border-bottom: 2px solid transparent; }
 .s11-tabs button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); font-weight: 650; }
@@ -88,12 +92,13 @@
 .s11-media { margin: 0; min-width: 0; }
 .s11-media img { max-width: 100%; max-height: 180px; object-fit: contain; border-radius: 6px; }
 .s11-bubble .s11-media.image img { width: 170px; height: 150px; }
+.s11 .s11-media button { display: block; padding: 0; cursor: zoom-in; }
 .s11-media.sticker img { width: 68px; height: 68px; }
 .s11-media figcaption { color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
 .s11-pending { justify-content: space-between; padding: 5px 10px; border-left: 3px solid #a38abb; background: #f6f2f9; }
 .s11-pending figure { display: flex; align-items: center; gap: 8px; }
 .s11-pending figure img { max-width: 45px; max-height: 45px; }
-.s11-pending button, .s11-stickers header button { flex: none; padding: 8px; }
+.s11-pending > button, .s11-stickers header button { flex: none; padding: 13px; margin: -5px -4px; }
 .s11-stickers { max-height: min(32vh, 250px); overflow-y: auto; padding: 6px 4px; border-bottom: 1px solid var(--line); font-size: 13px; }
 .s11-stickers header { justify-content: space-between; }
 .s11-stickers input { width: 100%; padding: 5px 8px; background: #f3f1f5; border-radius: 7px; }
@@ -101,10 +106,30 @@
 .s11-sticker-list button { min-width: 0; padding: 6px; }
 .s11-sticker-list img { width: 44px; height: 44px; object-fit: contain; margin: auto; }
 .s11-sticker-list span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
-.s11-disclosure { margin: 5px 4px 0; font-size: 10px; line-height: 1.4; color: var(--muted); }
+.s11-disclosure { margin: 5px 4px 0; font-size: 12px; line-height: 1.4; color: var(--muted); }
 @media (prefers-reduced-motion: no-preference) {
     .s11 button { transition: background-color .14s ease, transform .14s ease; }
     .s11 button:active:not(:disabled) { transform: translateY(1px); }
     .s11-turn { animation: s11-arrive .16s ease-out; }
     @keyframes s11-arrive { from { opacity: .65; transform: translateY(3px); } }
 }
+/* 横过来的手机：询问配置与附件并成一行，把高度留给对话。键盘弹出时可见高度只剩一百多像素，仅保留对话和输入框 */
+html[data-sully-short] .s11-bar button { min-height: 36px; }
+html[data-sully-short] .s11-log { padding-block: 8px; }
+html[data-sully-short] .s11-compact { min-height: 0; margin-top: 3px; padding-block: 2px; }
+html[data-sully-short] .s11-compact > div { display: flex; align-items: baseline; justify-content: center; gap: 8px; }
+html[data-sully-short] .s11-compact h2 { margin: 0; font-size: 15px; }
+html[data-sully-short] .s11-compact img { width: 20px; }
+html[data-sully-short] .s11-dock { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; padding-top: 4px; padding-bottom: max(6px, var(--safe-bottom, 0px)); }
+html[data-sully-short] .s11-dock > * { flex: 0 0 100%; min-width: 0; }
+html[data-sully-short] .s11-config { flex: 1 1 0; margin-bottom: 4px; }
+html[data-sully-short] .s11-config p { display: none; }
+html[data-sully-short] .s11-config-modes { padding-block: 0; }
+html[data-sully-short] .s11-tools button { min-height: 32px; }
+html[data-sully-short] .s11-stickers { max-height: max(64px, 25vh); padding-block: 0; }
+html[data-sully-short] .s11-stickers header { float: right; }
+html[data-sully-short] .s11-stickers header strong { display: none; }
+html[data-sully-short] .s11-stickers .search-field { display: flow-root; }
+html[data-sully-short] .s11-meta { flex: none; margin: 0 3px 4px auto; }
+html[data-sully-short] .s11-disclosure { margin-top: 3px; }
+html[data-sully-short] body.ios-keyboard-open .s11 :is(.s11-bar, .s11-compact, .s11-config, .s11-meta, .s11-disclosure) { display: none; }

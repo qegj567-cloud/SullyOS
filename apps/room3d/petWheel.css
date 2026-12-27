@@ -8,7 +8,7 @@
 .home3d .h3-pet-wheel .social-petal[data-affection=true] svg{fill:none}
 .home3d .h3-pet-wheel .social-petal:hover .social-petal-icon,.home3d .h3-pet-wheel .social-petal:focus-visible .social-petal-icon{border-color:var(--animal-primary-color,#acb97b);box-shadow:0 0 0 3px #fff9,0 3px 0 #d9cfb5}
 .home3d .h3-pet-wheel .social-wheel-navigation{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;gap:2px;width:max-content;height:40px;box-sizing:border-box;padding:3px 5px;border:1px solid #e6dcc3;border-radius:22px;background:var(--island-paper,#f7f3df);color:var(--animal-text-color,#80542d);box-shadow:0 2px 0 #d9cfb5;z-index:3}
-.home3d .h3-pet-wheel .social-wheel-navigation button{display:flex;align-items:center;justify-content:center;min-width:36px;min-height:32px;height:32px;padding:4px 7px;border:0;background:transparent;color:inherit;box-shadow:none;border-radius:16px;font:inherit;font-size:12px;cursor:pointer}
+.home3d .h3-pet-wheel .social-wheel-navigation button{display:flex;align-items:center;justify-content:center;min-width:40px;min-height:40px;height:40px;margin:-4px 0;padding:4px 7px;border:0;background:transparent;color:inherit;box-shadow:none;border-radius:16px;font:inherit;font-size:12px;cursor:pointer}
 .h3-pet-wheel .social-wheel-navigation button>span{display:flex;align-items:center;gap:4px}
 .h3-pet-wheel .social-wheel-navigation svg{width:18px;height:18px}
 .h3-pet-wheel .h3-pet-next svg{transform:rotate(180deg)}

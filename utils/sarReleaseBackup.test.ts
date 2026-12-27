@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import JSZip from 'jszip';
-import { assembleV2Backup, writeV2Backup } from './backupFormat';
-import { collectSARLocalBackup, restoreSARLocalBackup } from './vrWorld/sarBackup';
+import { restoreSARLocalBackup } from './vrWorld/sarBackup';
 import { loadChatInputPreferences, saveChatInputPreferences, CHAT_INPUT_PREFERENCES_KEY, DEFAULT_CHAT_INPUT_PREFERENCES } from './chatInputPreferences';
+import { assembleV2Backup, writeV2Backup } from '../test/fixtures/legacyBackupWriter';
+import { collectSARLocalBackup } from '../test/fixtures/legacySarBackup';
 
 beforeEach(() => localStorage.clear());
 describe('SAR / 私聊偏好备份兼容', () => {

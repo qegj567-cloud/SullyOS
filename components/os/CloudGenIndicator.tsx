@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { CalendarCheck, CaretRight } from '@phosphor-icons/react';
+import { useOS } from '../../context/OSContext';
 import { CLOUD_GEN_PURPOSE_META, type CloudGenJobRecord, type CloudGenPurpose } from '../../utils/cloudGen/types';
 import { dismissCloudGenJob, listCloudGenJobs, subscribeCloudGenJobs, sweepStaleCloudGenJobs } from '../../utils/cloudGen/registry';
 import { isCloudGenHintOff, openCloudGenSheet, subscribeCloudGenSheet } from '../../utils/cloudGen/hint';
 import { loadCloudGenLander } from '../../utils/cloudGen/landers';
 import { trackCloudGenHint } from '../../utils/cloudGen/analytics';
 
-/** 人格模拟、梦境写好后的「… · 进入」用各自原来的胶囊（PersonaSimIndicator / DreamSimIndicator），这里只管日程的。 */
+/** 人格模拟、梦境写好后的「… · 进入」用各自原来的胶囊（PersonaSimIndicator / DreamSimIndicator），其余的在这里。 */
 const OWN_READY_PILL_PURPOSES: ReadonlySet<CloudGenPurpose> = new Set<CloudGenPurpose>(['persona-sim', 'dream']);
 
 /** 「云端生成」提示停留多久后自己往上收起。 */
@@ -25,13 +26,15 @@ export const pickCloudGenPill = (
     records: CloudGenJobRecord[],
     hintOff: (purpose: CloudGenPurpose) => boolean,
 ): CloudGenPill | null => {
+    // 用户在原处等的（见面）和后台整理（记忆提取）不进这颗胶囊。
+    const shown = records.filter(({ purpose }) => !CLOUD_GEN_PURPOSE_META[purpose].interactive && !CLOUD_GEN_PURPOSE_META[purpose].silent);
     // 「不再提醒」连「好了 · 进入」一起藏：日程在本机生成时本来就没有这颗胶囊，选了不再提醒还冒出来就是打扰。
-    const landed = records
-        .filter((r) => r.status === 'landed' && !OWN_READY_PILL_PURPOSES.has(r.purpose) && !hintOff(r.purpose))
+    const landed = shown
+        .filter((r) => r.status === 'landed' && !r.seen && !OWN_READY_PILL_PURPOSES.has(r.purpose) && !hintOff(r.purpose))
         .sort((a, b) => (b.settledAt ?? 0) - (a.settledAt ?? 0))[0];
-    if (landed) return { kind: 'landed', label: `${CLOUD_GEN_PURPOSE_META[landed.purpose].label}好了 · 进入`, record: landed };
+    if (landed) return { kind: 'landed', label: `${CLOUD_GEN_PURPOSE_META[landed.purpose].label}已完成 · 进入`, record: landed };
     // 上传那几秒里切走照样会断，所以没有 acceptedAt 的不提示「可以切出去」。
-    const running = records.filter((r) => r.status === 'running' && r.acceptedAt && !hintOff(r.purpose));
+    const running = shown.filter((r) => r.status === 'running' && r.acceptedAt && !hintOff(r.purpose));
     if (running.length === 0) return null;
     const purposes = [...new Set(running.map((r) => r.purpose))];
     const count = purposes.length === 1 && running.length > 1 ? ` ×${running.length}` : '';
@@ -49,8 +52,9 @@ export const pickCloudGenPill = (
 const collapsedJobIds = new Set<string>();
 
 // 全局「云端生成」提示 —— 挂在 PhoneShell，贴着安全区下方（与挂起的通话、见面条同一高度）。
-// 在飞的提示是一次性的：弹出停 3 秒、或者上滑，就往上收起；日程写好后的「日程好了 · 进入」一直留着，上滑收走。
+// 在飞的提示是一次性的：弹出停 3 秒、或者上滑，就往上收起；完成后的「… · 进入」一直留着，上滑收走。
 const CloudGenIndicator: React.FC = () => {
+    const { openApp } = useOS();
     const [records, setRecords] = useState<CloudGenJobRecord[]>(listCloudGenJobs);
     const [, setVersion] = useState(0);
     const [leaving, setLeaving] = useState(false);
@@ -100,7 +104,7 @@ const CloudGenIndicator: React.FC = () => {
         }
         try {
             const lander = await loadCloudGenLander(pill.record.purpose);
-            lander.open?.(pill.record);
+            lander.open?.(pill.record, openApp);
             trackCloudGenHint(pill.record.purpose, 'enter');
             dismissCloudGenJob(pill.record.jobId);
         } catch (error) {
@@ -124,7 +128,7 @@ const CloudGenIndicator: React.FC = () => {
                     if (start && !start.swiped && start.y - e.clientY > SWIPE_UP_PX) { start.swiped = true; collapse(); }
                 }}
                 aria-label={ready ? pill.label : `${pill.label}，上滑收起`}
-                className={`pointer-events-auto flex items-center gap-2.5 rounded-full active:scale-95 shadow-[0_8px_30px_rgba(0,0,0,0.5)] border transition-[transform,opacity] duration-300 ${ready ? 'animate-notif-pop px-5 py-3' : 'animate-fade-in px-4 py-2.5'} ${leaving ? '-translate-y-[160%] opacity-0' : ''}`}
+                data-pill="cloud" className={`pointer-events-auto flex items-center gap-2.5 rounded-full active:scale-95 shadow-[0_8px_30px_rgba(0,0,0,0.5)] border transition-[transform,opacity] duration-300 ${ready ? 'animate-notif-pop px-5 py-3' : 'animate-fade-in px-4 py-2.5'} ${leaving ? '-translate-y-[160%] opacity-0' : ''} sully-pill`}
                 style={{
                     touchAction: 'none',
                     ...(ready
@@ -132,9 +136,9 @@ const CloudGenIndicator: React.FC = () => {
                         : { background: 'rgba(20,34,32,0.94)', borderColor: 'rgba(167,226,206,0.3)' }),
                 }}>
                 {ready
-                    ? <CalendarCheck size={16} weight="fill" className="text-[#10231d]" />
-                    : <span className="w-3.5 h-3.5 border-2 border-[#a7e2ce]/40 border-t-[#a7e2ce] rounded-full animate-spin" />}
-                <span className={`text-[12px] font-semibold ${ready ? 'text-[#10231d]' : 'text-white/85'}`}>{pill.label}</span>
+                    ? <CalendarCheck size={16} weight="fill" className="text-[#10231d] sully-pill-icon" />
+                    : <span className="w-3.5 h-3.5 border-2 border-[#a7e2ce]/40 border-t-[#a7e2ce] rounded-full animate-spin sully-pill-icon" />}
+                <span className={`text-[12px] font-semibold ${ready ? 'text-[#10231d]' : 'text-white/85'} sully-pill-title`}>{pill.label}</span>
                 {ready && <CaretRight size={13} weight="bold" className="text-[#10231d]/80" />}
             </button>
         </div>

@@ -67,22 +67,13 @@ const open = async () => {
 };
 const parse = async bytes => {
   const zip = await JSZip.loadAsync(bytes);
-  if (zip.file('user-spaces.json')) {
-    const manifest = JSON.parse(await zip.file('user-spaces.json').async('string'));
-    const characters = [];
-    for (const space of manifest.spaces) for (const filename of space.stores.characters || []) characters.push(...JSON.parse(await zip.file(filename).async('string')));
-    const assets = [];
-    for (const filename of manifest.spaces.find(space => space.id === 'default').stores.assets || []) assets.push(...JSON.parse(await zip.file(filename).async('string')));
-    return { backend: manifest.backend, characters, location: manifest.userLocation?.settings, audiences: manifest.userLocation?.audiences,
-      subtitle: JSON.parse(manifest.spaces.find(space => space.id === 'default').local.chat_translate_subtitle_fixture || 'null'), font: JSON.parse(assets.find(asset => asset.id === fontId)?.data || 'null') };
-  }
-  const metadata = JSON.parse(await zip.file('metadata.json').async('string'));
+  const manifest = JSON.parse(await zip.file('user-spaces.json').async('string'));
   const characters = [];
-  for (const file of Object.values(zip.files).filter(file => /^stores\/characters\.\d+\.json$/.test(file.name))) characters.push(...JSON.parse(await file.async('string')));
-  const { characterIds, ...settings } = metadata.userLocationSettings || {};
+  for (const space of manifest.spaces) for (const filename of space.stores.characters || []) characters.push(...JSON.parse(await zip.file(filename).async('string')));
   const assets = [];
-  for (const file of Object.values(zip.files).filter(file => /^stores\/(assets|activityTextAssets)\.\d+\.json$/.test(file.name))) assets.push(...JSON.parse(await file.async('string')));
-  return { backend: metadata.amsg2GlobalConfig, characters, location: settings, audiences: { default: characterIds ?? null }, subtitle: metadata.chatSubtitleByChar?.fixture, font: JSON.parse(assets.find(asset => asset.id === fontId)?.data || 'null') };
+  for (const filename of manifest.spaces.find(space => space.id === 'default').stores.assets || []) assets.push(...JSON.parse(await zip.file(filename).async('string')));
+  return { backend: manifest.backend, characters, location: manifest.userLocation?.settings, audiences: manifest.userLocation?.audiences,
+    subtitle: JSON.parse(manifest.spaces.find(space => space.id === 'default').local.chat_translate_subtitle_fixture || 'null'), font: JSON.parse(assets.find(asset => asset.id === fontId)?.data || 'null') };
 };
 try {
   const source = await open();

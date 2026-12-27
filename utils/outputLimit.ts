@@ -51,7 +51,7 @@ export const MIN_FIXED_OUTPUT_TOKENS = 4000;
 export const OUTPUT_LIMIT_MARKER = '输出上限（max_tokens）太小';
 
 function limitPart(maxTokens?: number): string {
-    return Number.isFinite(maxTokens) && Number(maxTokens) > 0 ? `（这次是 ${Math.floor(Number(maxTokens))}）` : '';
+    return Number.isFinite(maxTokens) && Number(maxTokens) > 0 ? `（本次为 ${Math.floor(Number(maxTokens))}）` : '';
 }
 
 /**
@@ -61,8 +61,8 @@ function limitPart(maxTokens?: number): string {
  * 别处按报错文字里的状态码判断要不要重试 / 降级（如 shouldRetryMcpWithoutTools），会被误触发。
  */
 export function outputLimitMessage(): string {
-    return `模型没有写出正文：${OUTPUT_LIMIT_MARKER}，带思考的模型会先把额度用在思考上。`
-        + '可以调低或关闭思考，或到 API 配置的「高级」里调大「私聊最大生成 Token」；调过仍然出现，请向我们反馈。';
+    return `模型未写出正文：${OUTPUT_LIMIT_MARKER}，带思考的模型会优先将额度用于思考。`
+        + '可调低或关闭思考，或在 API 配置的「高级」中调大「私聊最大生成 Token」；调整后仍然出现，请向我们反馈。';
 }
 
 /**
@@ -70,11 +70,19 @@ export function outputLimitMessage(): string {
  * 详细的说法在聊天里那条系统消息上（outputLimitMessage）。
  */
 export function outputLimitPushMessage(): string {
-    return `模型没写出回复：${OUTPUT_LIMIT_MARKER}，可以调低思考或调大「私聊最大生成 Token」。`;
+    return `模型未生成回复：${OUTPUT_LIMIT_MARKER}，可调低思考或调大「私聊最大生成 Token」。`;
 }
 
-/** 识别短版文案用的片段：自检按它给「设置调不了」的建议，改文案时别动这几个字。 */
-export const OUTPUT_LIMIT_FIXED_MARKER = '这项功能的上限是固定的';
+/** 短版文案里说明「上限写死、设置调不了」的那句。只用来写文案，识别走 isFixedOutputLimitText。 */
+export const OUTPUT_LIMIT_FIXED_MARKER = '此功能的上限是固定的';
+
+/**
+ * 这段报错说的是不是「上限写死在功能里」。报错过了 Worker 或存进记录就只剩文字，只能按文字认。
+ * 「这项功能」是 2026-12-22 之前的说法，还没更新的 Worker 和旧记录里仍是它；再改文案时把旧说法留在这里。
+ */
+export function isFixedOutputLimitText(text: string): boolean {
+    return text.includes(OUTPUT_LIMIT_FIXED_MARKER) || text.includes('这项功能的上限是固定的');
+}
 
 /**
  * 一句话的短提示：提示条（toast）这类停几秒就消失的地方用。完整说明由报错日志进「查看报错」的自检。
@@ -83,19 +91,19 @@ export const OUTPUT_LIMIT_FIXED_MARKER = '这项功能的上限是固定的';
  */
 export function outputLimitShortMessage(fixed = false): string {
     return fixed
-        ? `模型没写出回复：${OUTPUT_LIMIT_MARKER}，${OUTPUT_LIMIT_FIXED_MARKER}，可以调低或关闭思考。`
+        ? `模型未生成回复：${OUTPUT_LIMIT_MARKER}，${OUTPUT_LIMIT_FIXED_MARKER}，可调低或关闭思考。`
         : outputLimitPushMessage();
 }
 
 /** 私聊里落的那条系统消息：只说原因和完整说明在哪，完整说明由同时弹出的报错自检给（不在聊天里再说一遍）。 */
 export function outputLimitChatNote(): string {
-    return `[没有生成回复：${OUTPUT_LIMIT_MARKER}。怎么调见顶部「查看报错」]`;
+    return `[未生成回复：${OUTPUT_LIMIT_MARKER}。调整方法见顶部「查看报错」]`;
 }
 
 /** 短版本：上限是代码写死、用户调不了的调用点用。写死的都是四位数，带上数值不会撞状态码。 */
 export function outputLimitMessageFixed(maxTokens?: number): string {
-    return `模型没有写出正文：${OUTPUT_LIMIT_MARKER}${limitPart(maxTokens)}，带思考的模型会先把额度用在思考上。`
-        + `${OUTPUT_LIMIT_FIXED_MARKER}，可以调低或关闭思考；仍然出现，请向我们反馈。`;
+    return `模型未写出正文：${OUTPUT_LIMIT_MARKER}${limitPart(maxTokens)}，带思考的模型会优先将额度用于思考。`
+        + `${OUTPUT_LIMIT_FIXED_MARKER}，可调低或关闭思考；如仍出现，请向我们反馈。`;
 }
 
 export interface OutputLimitError extends Error {
@@ -127,12 +135,9 @@ export function isOutputLimitError(error: unknown): error is OutputLimitError {
  */
 export function shortenOutputLimitText(text: string): string {
     if (typeof text !== 'string' || !text.includes(OUTPUT_LIMIT_MARKER)) return text;
-    const escape = (part: string) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const [head, tail] = outputLimitMessageFixed().split(OUTPUT_LIMIT_MARKER);
-    // 短版文案可能带「（这次是 N）」
-    const fixedPattern = new RegExp(`${escape(head + OUTPUT_LIMIT_MARKER)}(?:（这次是 \\d+）)?${escape(tail)}`, 'g');
-    return text.split(outputLimitMessage()).join(outputLimitShortMessage())
-        .replace(fixedPattern, outputLimitShortMessage(true));
+    // 两种版本都是「模型未写出正文：<片段>……请向我们反馈。」这一整段；「没有写出」是旧 Worker 和旧记录里的说法
+    return text.replace(new RegExp(`模型(?:未|没有)写出正文：${OUTPUT_LIMIT_MARKER}[^\\n]*?请向我们反馈。`, 'g'),
+        (message) => outputLimitShortMessage(isFixedOutputLimitText(message)));
 }
 
 /** 请求体里的 max_tokens（或 max_completion_tokens）；拿不到返回 undefined。 */
@@ -152,7 +157,7 @@ export function readRequestMaxTokens(body: unknown): number | undefined {
  * 写成函数：errorSelfCheck 会被打进 worker bundle，顶层拼出来的常量摇不掉。
  */
 export function outputLimitTestMessage(): string {
-    return `接口连通，但${OUTPUT_LIMIT_MARKER}，模型没写出正文。可以调低或关闭思考，或在「高级」里调大「私聊最大生成 Token」后再测；调过仍然出现，请向我们反馈。`;
+    return `接口连通，但${OUTPUT_LIMIT_MARKER}，模型未写出正文。可调低或关闭思考，或在「高级」中调大「私聊最大生成 Token」后重新测试；调整后仍然出现，请向我们反馈。`;
 }
 
 // ─── 有正文、但话说到一半就达到上限（回复被截断）───
@@ -182,7 +187,7 @@ export function outputLimitTruncatedNote(): string {
 
 /** 能展开、能点开的地方配的去处提示（上限来自用户能调的设置时用）。 */
 export function outputLimitTruncatedHint(): string {
-    return '可以到 API 配置的「高级」里调大「私聊最大生成 Token」，或调低、关闭思考。';
+    return '可在 API 配置的「高级」中调大「私聊最大生成 Token」，或调低、关闭思考。';
 }
 
 /**

@@ -6,6 +6,7 @@ import {createBlankBody} from '../apps/room3d/chibi/blankBody';
 import {bindBlankBody} from '../apps/room3d/chibi/blankRig';
 import {dressApprovedWardrobe} from '../apps/room3d/chibi/approvedClothing';
 import {DB} from './db';
+import { readLegacyFullData } from '../test/fixtures/legacyBackupWriter';
 afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();});
 it('creates and imports outfits on LAN HTTP without randomUUID',()=>{
  const native=globalThis.crypto;
@@ -36,7 +37,7 @@ it('atomically saves the shared wardrobe without stale profile forms erasing it'
  await Promise.all([DB.updateWardrobeOutfits(old=>[...old,a]),DB.updateWardrobeOutfits(old=>[...old,b])]);
  await DB.saveUserProfile({...profile,bio:'新的简介'});
  const saved=await DB.getUserProfile();expect(saved?.wardrobeOutfits?.map(o=>o.name)).toEqual(['A','B']);expect(saved?.bio).toBe('新的简介');
- expect((await DB.exportFullData()).userProfile?.wardrobeOutfits).toEqual(saved?.wardrobeOutfits);
+ expect((await readLegacyFullData()).userProfile?.wardrobeOutfits).toEqual(saved?.wardrobeOutfits);
 });
 it('binds every animal accessory to the live head or hips and restores the body when removed',async()=>{
  serveWardrobeFromDisk();

@@ -7,7 +7,7 @@
 .date-writing__choices { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
 .date-writing__choice { min-height: 44px; min-width: 0; padding: 11px 12px; text-align: left; border: 1px solid var(--writing-line); border-radius: 10px; color: var(--writing-ink); background: transparent; font-size: 13px; cursor: pointer; touch-action: manipulation; }
 .date-writing__choice[aria-pressed="true"] { border-color: currentColor; background: var(--writing-field); }
-.date-writing__choice small { display: block; margin-top: 5px; color: var(--writing-muted); font-size: 11px; line-height: 1.5; }
+.date-writing__choice small { display: block; margin-top: 5px; color: var(--writing-muted); font-size: 12px; line-height: 1.5; }
 .date-writing__style-trigger { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; padding: 12px 14px; background: var(--writing-field); color: var(--writing-ink); border: 1px solid var(--writing-line); border-radius: 12px; text-align: left; cursor: pointer; }
 .date-writing__style-trigger strong { display: block; font-size: 14px; font-weight: 600; }
 .date-writing__style-trigger small { display: block; margin-top: 5px; color: var(--writing-muted); font-size: 12px; line-height: 1.6; }
@@ -21,7 +21,7 @@
 .date-style-header p, .date-style-footer { margin: 5px 0 0; font-size: 12px; color: #64748b; line-height: 1.6; }
 .date-style-header button { display: grid; place-items: center; width: 44px; height: 44px; flex-shrink: 0; background: none; color: inherit; border: 0; cursor: pointer; }
 .date-style-header svg { width: 20px; height: 20px; }
-.date-style-search { flex-shrink: 0; min-width: 0; margin: 0 20px 10px; padding: 10px 12px; border: 1px solid #e2e8f0; background: #f8fafc; color: inherit; border-radius: 9px; font-size: 16px; }
+.date-style-search { padding: 10px 12px; border: 1px solid #e2e8f0; background: #f8fafc; color: inherit; border-radius: 9px; font-size: 16px; }
 .date-style-list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 12px; scrollbar-width: none; }
 .date-style-list::-webkit-scrollbar { display: none; }
 .date-style-option { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 16px 10px; border: 0; border-top: 1px solid #e2e8f0; background: none; color: inherit; text-align: left; cursor: pointer; touch-action: manipulation; }
@@ -41,3 +41,7 @@
 .date-style-panel:focus { outline: none; }
 .date-style-panel button:focus-visible, .date-writing button:focus-visible, .date-entry__style-trigger:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 @media (hover:hover) { .date-style-option:hover { background: #64748b10; } .date-style-overlay--dark .date-style-option:hover { background: #ffffff08; } }
+/* 横屏弹出键盘后把高度留给搜索框和结果 */
+:where(html[data-sully-short] body.ios-keyboard-open) .date-style-header, :where(html[data-sully-short] body.ios-keyboard-open) .date-style-footer { display: none; }
+:where(html[data-sully-short] body.ios-keyboard-open) .date-style-overlay { max-height: var(--visual-viewport-height, 100dvh); padding-block: 8px; }
+:where(html[data-sully-short] body.ios-keyboard-open) .date-style-panel { max-height: 100%; padding-top: 8px; }

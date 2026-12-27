@@ -42,10 +42,11 @@ describe('使用情况页的角色排行', () => {
 
 describe('使用情况页的埋点', () => {
     // 属性只能是源码里写死的枚举，任何数字都不上报（docs/analytics.md「加新埋点的规矩」）
-    it('页面里只有切换范围和重新统计两条，属性是写死的值', () => {
+    it('页面里只有切换范围、重新统计和年度报告入口三条，属性是写死的值', () => {
         const page = readFileSync(path.resolve(__dirname, '../components/settings/UsageStatsPage.tsx'), 'utf8');
         expect(page.match(/trackEvent\([^)]*\)/g)).toEqual([
             "trackEvent('切换使用情况时间范围', { 范围: next === 'all' ? '全部时间' : next === thisYear ? '今年' : '往年' })",
+            "trackEvent('打开年度报告', { 入口: '使用情况页' })",
             "trackEvent('重新统计使用情况')",
         ]);
     });

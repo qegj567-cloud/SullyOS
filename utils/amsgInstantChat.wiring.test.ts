@@ -224,7 +224,7 @@ describe('useChatAI 的分流接缝', () => {
 
   it('作废回执在 202 之后只记账不销账（受理 ≠ 角色读到过）', () => {
     // 202 只说明云端收下了。那一轮照样可能空输出被判 skip-push、或 fire 重试打光标 failed，
-    // 回执不会重新注入——用户只收到「[即时对话没能完成…]」并重发，而重发那一轮已经没有
+    // 回执不会重新注入——用户只收到「[即时对话未完成…]」并重发，而重发那一轮已经没有
     // 回执可注入，角色永远不知道那条任务被作废过，聊天里许下的承诺就这么消失。
     // 正确时机是回复真的落库之后（跟本地路径同一口径），所以这里只落台账。
     const branch = branchSrc();
@@ -284,9 +284,10 @@ describe('useChatAI 的分流接缝', () => {
     expect(branchSrc()).toMatch(/showError\(/);
   });
 
-  it('受理成功那一轮不再打脏重传 fire_pack', () => {
+  // 重新生成例外：上传的那份不带旧回复，停止或失败后要按本机实际内容补传。
+  it('受理成功那一轮不再打脏重传 fire_pack（重新生成除外）', () => {
     expect(branchSrc()).toContain('instantChatAccepted = true');
-    expect(chatAiSrc).toMatch(/if \(!instantChatAccepted\) \{[\s\S]{0,200}markAmsgStateDirty\(/);
+    expect(chatAiSrc).toMatch(/if \(!instantChatAccepted \|\| replaces\.length\) \{[\s\S]{0,300}markAmsgStateDirty\(/);
   });
 
   // 情绪评估跟着这一轮一起上云：用户发完就能关页面，评估在 worker 里跑完，结果随

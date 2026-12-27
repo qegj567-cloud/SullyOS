@@ -17,7 +17,7 @@ export default function QuickChatPresetPicker({ onDismiss }: { onDismiss: () => 
         commit(slotFromPreset(preset));
       } catch {
         trackQuickPreset('保存失败');
-        addToast('预设切换未成功，请重试', 'error');
+        addToast('预设切换失败，请重试', 'error');
         return;
       }
       trackApiSlotCommit({ slot: '主对话', mode: '绑定预设', result: '已生效' });

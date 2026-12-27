@@ -14,7 +14,7 @@ import { CompanionSession, type CompanionLine, type CompanionPorts, type IdleCon
 import { createCompanionRequests } from '../utils/companion/requests';
 import { outputLimitTruncatedNote } from '../utils/outputLimit';
 import { CompanionVoice } from '../utils/companion/voice';
-import { canListenContinuously, startCompanionListening, type ListeningCallbacks } from '../utils/companion/listening';
+import { BROWSER_STT_LABEL, canListenContinuously, startCompanionListening, type ListeningCallbacks } from '../utils/companion/listening';
 import { CompanionMicLevels, LiveCompanionMicMeter } from '../components/companion/CompanionMicMeter';
 import { canUseDoubaoListening, startDoubaoListening } from '../utils/companion/doubaoListening';
 import type { SpeechTone } from '../utils/companion/doubaoProtocol';
@@ -50,6 +50,7 @@ import { CompanionSetupGuide, serviceTitles, type CompanionService } from '../co
 import { companionSpeechProvider, companionDialogueReady, openCompanionSetupTarget, type CompanionSetupTarget } from '../utils/companion/setup';
 import './companion.css';
 import { useCallComposerViewport } from '../components/call/useCallComposerViewport';
+import { IS_PACKAGED_APP } from '../utils/iosPackage';
 import { markAmsgStateDirty } from '../utils/amsgStateSync';
 import { runCallMemoryPalacePostFlow } from '../utils/memoryPalace/callPostFlow';
 
@@ -284,7 +285,7 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
       await session.current?.flushHistory();
       destination();
     }
-    catch { setOutingActive(true); setError('同行对话尚未保存。请检查本机存储，再点一次结束同行重试。'); }
+    catch { setOutingActive(true); setError('同行对话尚未保存。请检查本机存储，然后再次点击「结束同行」重试。'); }
   };
 
   useEffect(() => holdCompanionPresence(charId), [charId]);
@@ -419,7 +420,7 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
     setError(''); setCameraPending(true);
     const generation = ++cameraGeneration.current;
     try {
-      if (!navigator.mediaDevices?.getUserMedia) throw new Error('当前浏览器无法使用摄像头，请通过 HTTPS 页面打开');
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error(IS_PACKAGED_APP ? '当前设备无法使用摄像头' : '当前浏览器无法使用摄像头，请通过 HTTPS 页面打开');
       const stream = await navigator.mediaDevices.getUserMedia(companionCameraConstraints(deviceId));
       if (generation !== cameraGeneration.current || !mounted.current) { stream.getTracks().forEach(track => track.stop()); return; }
       mediaRef.current = stream;
@@ -518,7 +519,7 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
     {([
       ['dialogue', SlidersHorizontal, resolveDialogueApi(api, char, api.companionDialogueApi).model || '待配置'],
       ['video', VideoCamera, COMPANION_VIDEO_PROVIDERS[videoProvider].name],
-      ['stt', Microphone, speechProvider === 'browser' ? '浏览器' : getSttProviderLabel(speechProvider)],
+      ['stt', Microphone, speechProvider === 'browser' ? BROWSER_STT_LABEL : getSttProviderLabel(speechProvider)],
       ['voice', SpeakerHigh, ttsName],
     ] as const).map(([target, Icon, detail]) => <button type="button" key={target} ref={lastService === target ? serviceTrigger : undefined}
       aria-label={serviceTitles[target]} className="companion-tool-row" onClick={() => openService(target)}>
@@ -536,8 +537,8 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
     try { rerollNoticeSeen.current ||= localStorage.getItem(key) === 'seen'; } catch { /* use session state */ }
     if (!rerollNoticeSeen.current) {
       setConfirmingReroll(true);
-      const accepted = await requestConfirm({ title: '重新生成这条回复？', confirmText: '重新生成', variant: 'info',
-        message: '角色会重新读取当前聊天记录、记忆和已经解析的镜头。刚到的画面也可能影响回答。新回复会替换上一条正式回复及其本轮语音。' });
+      const accepted = await requestConfirm({ title: '重新生成此回复？', confirmText: '重新生成', variant: 'info',
+        message: '角色会重新读取当前聊天记录、记忆和已经解析的镜头。最新画面也可能影响回答。新回复会替换上一条正式回复及其本轮语音。' });
       setConfirmingReroll(false);
       if (!accepted || !mounted.current) return;
       rerollNoticeSeen.current = true;
@@ -599,8 +600,11 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
         {error && <div className="companion-error" role="alert">
           <span>{typeof error === 'string' ? error : error.setting === 'camera' ? <>
             {error.message}{cameraSettingLink('摄像头来源')}选择设备。
-            {error.suggestVts && <>用 VTS 时，先开启虚拟输出，再选{cameraSettingLink('VTubeStudioCam')}。</>}
+            {error.suggestVts && !IS_PACKAGED_APP && <>使用 VTS 时，请先开启虚拟输出，再选择{cameraSettingLink('VTubeStudioCam')}。</>}
           </> : <>{error.message} <button type="button" className="companion-error-action" onClick={() => error.setting === 'stt' ? openSettings('stt', speechProvider) : openService('dialogue')}>{error.setting === 'stt' ? '语音识别设置' : '对话模型设置'}</button></>}</span>
+          {typeof error === 'string' && error.startsWith('回复失败') && session.current?.unanswered && <button type="button" className="companion-error-action" onClick={() => {
+            setError(''); primeVoice(); void session.current?.retryUnanswered(quickEnabled);
+          }}>重试</button>}
           <button type="button" className="companion-error-close" aria-label="关闭提示" onClick={() => setError('')}>×</button>
         </div>}
         {partial && <div className="companion-partial">{partial}</div>}
@@ -633,7 +637,7 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
         <section aria-label="回复方式" className="companion-reply-options">
           <h3>回复方式</h3>
           <div className="companion-tool-row"><Timer size={22} aria-hidden="true"/>
-            <span className="companion-tool-copy"><strong>自动续聊</strong><small>角色说完后，安静多久再接着聊</small></span>
+            <span className="companion-tool-copy"><strong>自动续聊</strong><small>角色说完后，间隔多久自动继续对话</small></span>
             <CallChoice label="自动续聊" value={String(idleSeconds)} options={[{ value: '0', label: '关闭' }, { value: '30', label: '30 秒' }, { value: '60', label: '1 分钟' }]} onChange={value => {
               const next = Number(value);
               if (next !== 0 && next !== 30 && next !== 60) return;
@@ -657,7 +661,7 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
         </section>
         <section aria-label="交谈偏好" className="companion-call-preferences">
             <label className="companion-tool-row"><Waveform size={22} aria-hidden="true"/>
-              <span className="companion-tool-copy"><strong>插话打断</strong><small id="companion-interrupt-hint">{bargeIn ? '点发送时打断当前回复' : '点发送后排到下一轮'}</small></span>
+              <span className="companion-tool-copy"><strong>插话打断</strong><small id="companion-interrupt-hint">{bargeIn ? '发送时打断当前回复' : '发送后排入下一轮'}</small></span>
               <input aria-label="插话打断" aria-describedby="companion-interrupt-hint" className="companion-switch" type="checkbox" checked={bargeIn} onChange={event => {
                 if (saveBargeIn) saveBargeIn(event.target.checked); else setLocalBargeIn(event.target.checked);
               }}/>
@@ -691,7 +695,7 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
             savePreference({ companionKeepAwake: event.target.checked }); trackEvent('开关同行保持亮屏', { 状态: event.target.checked ? '开' : '关' });
           }}/>
         </label>
-        <label className="companion-tool-row"><span className="companion-tool-copy"><strong>暂离时继续同行</strong><small id="companion-away-hint">切到桌面或其他应用时，已开启的镜头和麦克风会继续向所选服务发送。手机锁屏或冻结网页时可能暂停。</small></span>
+        <label className="companion-tool-row"><span className="companion-tool-copy"><strong>暂离时继续同行</strong><small id="companion-away-hint">切到桌面或其他应用时，已开启的镜头和麦克风会继续向所选服务发送。{IS_PACKAGED_APP ? '手机锁屏或系统暂停 App 时可能中断。' : '手机锁屏或冻结网页时可能暂停。'}</small></span>
           <input className="companion-switch" type="checkbox" aria-label="暂离时继续同行" aria-describedby="companion-away-hint" checked={continueAway} onChange={event => {
             savePreference({ companionContinueAway: event.target.checked }); trackEvent('开关同行暂离继续', { 状态: event.target.checked ? '开' : '关' });
           }}/>
@@ -731,12 +735,12 @@ function CompanionCall({ archive, char, returnToPartners, user, api: storedApi, 
       </>}
       {settings === 'services' && serviceLinks}
       {settings === 'quick' && <section className="companion-quick-help">
-        <p>想让角色快点接上你的话，可以开启即时接话。角色只带上精简人设、已有的画面描述和本次同行最近 20 条对话，先回应眼前这一句。长台词取节选，你刚说的话会完整保留。</p>
-        <p>接话跳过记忆召回。正式回复同时准备完整上下文，稍后接着聊。</p>
+        <p>开启即时接话后，角色会更快回应。接话仅使用精简人设、已有的画面描述和本次同行最近 20 条对话，先回应当前这句话。长台词取节选，你刚说的话会完整保留。</p>
+        <p>接话会跳过记忆召回。正式回复同时准备完整上下文，随后继续对话。</p>
         <dl><dt>你</dt><dd>这个好好看。</dd>
           <dt>即时接话</dt><dd>是好看！你戴上给我瞧瞧？</dd>
           <dt>正式回复</dt><dd>我想起来了，它跟你上次买的那条围巾是一个绿。配在一起，应该刚刚好。</dd></dl>
-        <p>这是测试功能。每次回应你的发言可能多用一次对话 API。提示词短一些，实际要等多久仍取决于模型。</p>
+        <p>此功能处于测试阶段。每次回应你的发言可能多调用一次对话 API。提示词较短，但实际等待时间仍取决于模型。</p>
         <div className="companion-option"><span>接话模型</span><CallChoice label="接话模型" value={config.companionQuickApi?.presetId || (config.companionQuickApi ? 'snapshot' : '')}
           options={[{ value: '', label: '跟随正式回复' }, ...(config.companionQuickApi && !quickPresets.some(p => p.id === config.companionQuickApi?.presetId)
             ? [{ value: config.companionQuickApi.presetId || 'snapshot', label: config.companionQuickApi.model }] : []),

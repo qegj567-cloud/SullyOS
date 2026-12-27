@@ -3,15 +3,16 @@ import React, { useEffect, useLayoutEffect, useRef, useState, useCallback, useMe
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import { CharacterProfile, ScheduleSlot, TheaterLine } from '../../types';
 import TokenImg from '../os/TokenImg';
+import GenerationStatus from '../os/GenerationStatus';
+import type { GenerationView } from '../../hooks/useGeneration';
 import { useBlobRefUrl } from '../../utils/blobRef';
 
 interface TheaterPlayerProps {
     character: CharacterProfile | null;
     slot: ScheduleSlot | null;
-    lines: TheaterLine[] | null;   // null / 空 = 还在生成
-    isGenerating: boolean;
-    error?: string;
-    onReplay: () => void;          // 重演（重新生成）
+    lines: TheaterLine[] | null;
+    generation: GenerationView;    // 这个时段的生成状态，key 用 theaterGenerationKey
+    onReplay: () => void;          // 重演（重新生成），也是失败后的重试
     // 把这段演出作为卡片留痕到聊天。两态都留痕、角色都知道自己干了啥；
     // exposed=true → TA 会发现你在偷看；exposed=false → TA 不知道你看了。
     onSendCard?: (exposed: boolean) => void;
@@ -37,8 +38,12 @@ function beatClock(startTime: string | undefined, index: number): string {
 }
 
 const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
-    character, slot, lines, isGenerating, error, onReplay, onSendCard, onClose,
+    character, slot, lines, generation, onReplay, onSendCard, onClose,
 }) => {
+    const isGenerating = generation.running;
+    const failed: GenerationView | null = generation.failure ? { ...generation, dismiss: lines?.length ? generation.dismiss : onClose } : null;
+    // 点了停止、又没有旧内容：给一个能重新开始的空状态，不停在转圈，也不当成失败
+    const empty = !failed && !isGenerating && !lines?.length;
     const dialog = useRef<HTMLDialogElement>(null);
     useLayoutEffect(() => {
         const element = dialog.current;
@@ -123,7 +128,7 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
         <dialog ref={dialog} aria-label="日程小剧场" className="m-0 w-full h-full max-w-none max-h-none p-0 border-0"
             onCancel={event => { event.preventDefault(); onClose(); }}>
         <div
-            className="fixed inset-0 z-[120] flex flex-col overflow-hidden text-white"
+            className="sully-side-inset fixed inset-0 z-[120] flex flex-col overflow-hidden text-white"
             style={{ background: `radial-gradient(130% 90% at 50% -5%, hsl(${HUE},42%,15%), hsl(${HUE},48%,7%) 62%, #050409)` }}
         >
             {/* 背景：角色看板图做底，重压暗 + 紫，营造「赛博后台」氛围 */}
@@ -144,9 +149,9 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
             <div className="absolute inset-0 pointer-events-none opacity-50" style={{ backgroundImage: 'radial-gradient(1px 1px at 18% 22%,rgba(200,180,255,.5),transparent),radial-gradient(1px 1px at 72% 14%,rgba(220,200,255,.4),transparent),radial-gradient(1px 1px at 44% 64%,rgba(180,200,255,.35),transparent),radial-gradient(1px 1px at 88% 78%,rgba(210,190,255,.4),transparent)' }} />
 
             {/* ===== 顶部 HUD ===== */}
-            <div className="relative flex-shrink-0 px-4 pt-4 pb-2">
+            <div className="relative flex-shrink-0 px-4 pt-4 pb-2 short:pt-2 short:pb-1">
                 {/* OBSERVATION MODE · LIVE */}
-                <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center justify-between mb-3 short:hidden">
                     <span className="text-[10px] font-bold tracking-[0.3em] uppercase" style={{ color: `hsl(${HUE},55%,72%)`, opacity: 0.65 }}>
                         ◇ Observation Mode
                     </span>
@@ -170,7 +175,7 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                     <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
                             <span className="text-[10px] font-bold tracking-[0.25em] uppercase text-white/40">Theater</span>
-                            <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded" style={{ background: `hsl(${HUE},50%,24%)`, color: accent }}>
+                            <span className="text-[11px] font-mono font-bold px-1.5 py-0.5 rounded" style={{ background: `hsl(${HUE},50%,24%)`, color: accent }}>
                                 {slot?.startTime || headTime.slice(0, 5)}
                             </span>
                         </div>
@@ -181,7 +186,7 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                     </div>
                     <button
                         onClick={onClose}
-                        className="flex-shrink-0 w-8 h-8 rounded-xl flex items-center justify-center text-white/55 hover:text-white border border-white/10 hover:bg-white/10 transition-colors"
+                        className="relative before:absolute before:-inset-1 before:content-[''] flex-shrink-0 w-8 h-8 rounded-xl flex items-center justify-center text-white/55 hover:text-white border border-white/10 hover:bg-white/10 transition-colors"
                         aria-label="关闭"
                     >
                         ✕
@@ -189,8 +194,8 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                 </div>
 
                 {/* 同步状态副标题 */}
-                <p className="text-[11px] mt-2 ml-12" style={{ color: `hsl(${HUE},45%,68%)`, opacity: 0.75 }}>
-                    {error ? '同步中断' : isGenerating || !lines
+                <p className="text-xs mt-2 short:mt-0.5 ml-12" style={{ color: `hsl(${HUE},45%,68%)`, opacity: 0.9 }}>
+                    {failed ? '同步中断' : empty ? '尚未同步' : isGenerating || !lines
                         ? '⟶ 正在同步 TA 的行为轨迹…'
                         : finished
                             ? `✦ 同步完成 · 共截获 ${total} 帧行为`
@@ -201,18 +206,18 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
             {/* ===== 主体：左侧目标卡 + 右侧行为时间轴 ===== */}
             <div className="relative flex-1 min-h-0 flex gap-2.5 px-3 pb-2">
                 {/* 左：窥视目标 */}
-                <aside className="flex-shrink-0 w-[104px] flex flex-col">
+                <aside className="flex-shrink-0 w-[104px] flex flex-col no-scrollbar short:overflow-y-auto">
                     <div
-                        className="rounded-2xl border p-3 flex flex-col items-center"
+                        className="rounded-2xl border p-3 short:p-2 short:shrink-0 flex flex-col items-center"
                         style={{ borderColor: `hsla(${HUE},50%,55%,0.25)`, background: `hsla(${HUE},45%,12%,0.55)`, backdropFilter: 'blur(8px)' }}
                     >
                         {/* 头像 + 光环 */}
-                        <div className="relative w-16 h-16">
+                        <div className="relative w-16 h-16 short:w-10 short:h-10">
                             <div className="absolute -inset-1 rounded-full opacity-70 animate-pulse" style={{ background: `conic-gradient(from 0deg, transparent, ${accent}, transparent 70%)`, filter: 'blur(2px)' }} />
                             {character?.avatar ? (
-                                <TokenImg value={character.avatar} alt="" className="relative w-16 h-16 rounded-full object-cover border-2" style={{ borderColor: accent }} />
+                                <TokenImg value={character.avatar} alt="" className="relative w-16 h-16 short:w-10 short:h-10 rounded-full object-cover border-2" style={{ borderColor: accent }} />
                             ) : (
-                                <div className="relative w-16 h-16 rounded-full flex items-center justify-center text-xl font-black border-2" style={{ background: `hsl(${HUE},45%,25%)`, borderColor: accent, color: '#fff' }}>
+                                <div className="relative w-16 h-16 short:w-10 short:h-10 rounded-full flex items-center justify-center text-xl font-black border-2" style={{ background: `hsl(${HUE},45%,25%)`, borderColor: accent, color: '#fff' }}>
                                     {charName.slice(0, 1)}
                                 </div>
                             )}
@@ -226,10 +231,10 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                     {/* 当前环境（仅展示我们真有的字段：地点 / 时刻） */}
                     {(slot?.location || slot?.startTime) && (
                         <div
-                            className="mt-2.5 rounded-2xl border p-2.5"
+                            className="mt-2.5 short:mt-1.5 short:shrink-0 rounded-2xl border p-2.5"
                             style={{ borderColor: `hsla(${HUE},50%,55%,0.2)`, background: `hsla(${HUE},45%,12%,0.5)`, backdropFilter: 'blur(8px)' }}
                         >
-                            <p className="text-[9px] font-bold tracking-[0.15em] uppercase text-white/35 mb-1">当前环境</p>
+                            <p className="text-[10px] font-bold tracking-[0.15em] uppercase text-white/60 mb-1">当前环境</p>
                             {slot?.location && (
                                 <p className="text-[11px] text-white/80 leading-snug flex items-start gap-1">
                                     <span style={{ color: accent }}>📍</span>
@@ -252,10 +257,12 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                     className="flex-1 min-w-0 overflow-y-auto no-scrollbar pr-0.5"
                     onClick={handleAdvance}
                 >
-                    {error ? <div className="h-full flex flex-col items-center justify-center gap-4 text-center px-4">
-                        <p role="alert" className="text-sm">{error}</p>
-                        <button type="button" className="rounded-xl border border-white/30 px-4 py-2" onClick={onReplay}>重试</button>
-                    </div> : (isGenerating || !lines) ? (
+                    {failed ? <div className="h-full flex flex-col items-center justify-center px-2" onClick={event => event.stopPropagation()}>
+                        <GenerationStatus generation={failed} onRetry={onReplay} tone="dark" className="w-full" />
+                    </div> : empty ? <div className="h-full flex flex-col items-center justify-center gap-4 text-center px-4">
+                        <p className="text-sm text-white/60">暂无小剧场内容</p>
+                        <button type="button" onClick={onReplay} className="min-h-[40px] px-5 rounded-full text-xs font-bold text-white/80 border border-white/20 bg-white/10 active:scale-95 transition-transform">重新播放</button>
+                    </div> : isGenerating ? (
                         <div className="h-full flex flex-col items-center justify-center gap-4 text-center px-4">
                             <div className="relative w-11 h-11">
                                 <div className="absolute inset-0 rounded-full border-2 border-white/10" />
@@ -263,8 +270,10 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                             </div>
                             <div>
                                 <p className="text-sm text-white/70 font-bold">正在窥视 {charName}…</p>
-                                <p className="text-[11px] text-white/35 mt-1">{slot?.startTime} · {slot?.activity}</p>
+                                <p className="text-[11px] text-white/60 mt-1">{slot?.startTime} · {slot?.activity}</p>
+                                {generation.notice && <p role="status" className="text-xs text-white/70 mt-2">{generation.notice}</p>}
                             </div>
+                            <button type="button" onClick={generation.stop} className="min-h-[40px] px-5 rounded-full text-xs font-bold text-white/80 border border-white/20 bg-white/10 active:scale-95 transition-transform">停止</button>
                         </div>
                     ) : (
                         <div className="space-y-2 py-1">
@@ -290,8 +299,8 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
             </div>
 
             {/* ===== 底部控制 ===== */}
-            <div className="relative flex-shrink-0 px-4 pt-2 pb-5">
-                {(!error && !isGenerating && lines) && (
+            <div className="relative flex-shrink-0 px-4 pt-2 pb-5 short:pt-1 short:pb-[max(0.5rem,var(--safe-bottom,0px))]">
+                {(!failed && !empty && !isGenerating && lines) && (
                     !finished ? (
                         <div className="flex justify-center">
                             <button
@@ -302,22 +311,22 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                             </button>
                         </div>
                     ) : (
-                        <div className="flex flex-col items-center gap-2.5">
+                        <div className="flex flex-col items-center gap-2.5 short:flex-row short:justify-center">
                             {/* 换一段重演 */}
                             {confirmingReplay ? (
                                 <div className="flex items-center gap-2">
-                                    <span className="text-[11px] text-white/60">将覆盖当前小剧场：</span>
+                                    <span className="text-xs text-white/70">将覆盖当前小剧场：</span>
                                     <button
                                         type="button"
                                         onClick={() => { setConfirmingReplay(false); onReplay(); }}
-                                        className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-500/90 text-white active:scale-95 transition-transform"
+                                        className="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-700 text-white active:scale-95 transition-transform"
                                     >
                                         确认重演
                                     </button>
                                     <button
                                         type="button"
                                         onClick={() => setConfirmingReplay(false)}
-                                        className="text-[11px] font-bold px-2.5 py-1 rounded-full border border-white/15 bg-white/8 text-white/75 active:scale-95 transition-transform"
+                                        className="text-xs font-bold px-2.5 py-1 rounded-full border border-white/15 bg-white/8 text-white/75 active:scale-95 transition-transform"
                                     >
                                         取消
                                     </button>
@@ -326,7 +335,7 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                                 <button
                                     type="button"
                                     onClick={() => setConfirmingReplay(true)}
-                                    className="text-[11px] font-bold text-white/50 hover:text-white/85 transition-colors active:scale-95"
+                                    className="relative before:absolute before:-inset-2.5 before:content-[''] text-xs font-bold text-white/70 hover:text-white/85 transition-colors active:scale-95"
                                 >
                                     ↻ 换一段重演
                                 </button>
@@ -343,7 +352,7 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                                         <span className="text-[13px] font-black text-white/90 flex items-center gap-1">
                                             <span>🙈</span>TA 不知道你看了
                                         </span>
-                                        <span className="text-[9px] font-medium text-white/45 mt-0.5">悄悄留痕 · TA 没发现被看</span>
+                                        <span className="text-xs font-medium text-white/70 mt-0.5">悄悄留痕<br />TA 没发现被看</span>
                                     </button>
                                     <button
                                         onClick={() => onSendCard(true)}
@@ -356,7 +365,7 @@ const TheaterPlayer: React.FC<TheaterPlayerProps> = ({
                                         <span className="text-[13px] font-black text-white flex items-center gap-1">
                                             <span>✦</span>让 TA 发现你在看
                                         </span>
-                                        <span className="text-[9px] font-medium text-white/75 mt-0.5">甩到 TA 面前 · TA 会察觉</span>
+                                        <span className="text-xs font-medium text-white/95 mt-0.5">甩到 TA 面前<br />TA 会察觉</span>
                                     </button>
                                 </div>
                             )}
@@ -376,7 +385,7 @@ const TheaterBeat: React.FC<{ line: TheaterLine; time: string; typing?: boolean;
     return (
         <div className="flex items-stretch gap-1.5 animate-fade-in">
             {/* 时间戳 gutter */}
-            <span className="flex-shrink-0 w-[44px] pt-2 text-right text-[8.5px] font-mono leading-tight whitespace-nowrap text-white/30 select-none">
+            <span className="flex-shrink-0 w-[52px] pt-2 text-right text-[10px] font-mono leading-tight whitespace-nowrap text-white/60 select-none">
                 {time}
             </span>
             {/* 图标方块 */}

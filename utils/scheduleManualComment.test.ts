@@ -31,6 +31,7 @@ vi.mock('../hooks/useConfirmDialog', () => ({ useConfirmDialog: () => ({ request
 vi.mock('../components/schedule/SystemAlarmDialog', () => ({ default: () => null }));
 
 import ScheduleApp from '../apps/ScheduleApp';
+import { dismissGeneration } from './generationRuns';
 let host: HTMLDivElement, root: Root, fetcher: ReturnType<typeof vi.fn>;
 const status = () => document.querySelector('[role=status]')?.textContent;
 const button = (label: string) => {
@@ -57,6 +58,7 @@ const event: Anniversary = { id: 'event', title: '纪念日测试', date: '2099-
 const task: Task = { id: 'todo', title: '读书', supervisorId: 'role', tone: 'strict', deadline: '2099-12-21', isCompleted: false, createdAt: 42 };
 beforeEach(() => {
     vi.resetAllMocks();
+    dismissGeneration('time-contract:anniversary:event');
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     fetcher = vi.fn();
     vi.stubGlobal('fetch', fetcher);
@@ -117,6 +119,21 @@ it('regeneration cancellation is free; failure retains the old comment and enabl
     expect(m.track).toHaveBeenCalledWith('生成纪念日留言失败');
 });
 
+it('stopping aborts the request, keeps the old comment and reports nothing', async () => {
+    m.events[0].aiThought = '原有留言';
+    fetcher.mockImplementationOnce(() => new Promise(() => {}));
+    await mount(); await click('纪念日'); await click('听小梨再说一句：纪念日测试');
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 1000);
+    await click('停止');
+    now.mockRestore();
+    expect(fetcher.mock.calls[0][1].signal.aborted).toBe(true);
+    expect(m.thought).not.toHaveBeenCalled();
+    expect(m.toast).not.toHaveBeenCalled();
+    expect(host.querySelector('[role=alert]')).toBeNull();
+    expect(status()).toBeUndefined();
+    expect(host.textContent).toContain('原有留言');
+});
+
 it('missing role hides the entire invitation without making a request', async () => {
     m.os.characters = [];
     await mount(); expect(host.textContent).toContain('纪念日测试');
@@ -158,9 +175,9 @@ it('completing and editing a completed task retain metadata and call no model; c
 it('edits a legacy anniversary, preserves its message, and supports month/day-only annual entries', async () => {
     m.events[0].aiThought = '以前的留言';
     await mount(); await click('纪念日'); await openRowMenu(); await click('编辑纪念日 纪念日测试');
-    await click('从这天开始数'); await fill('纪念日日期', '2020-09-12'); await click('保存纪念日');
+    await click('累计天数'); await fill('纪念日日期', '2020-09-12'); await click('保存纪念日');
     expect(m.events[0]).toMatchObject({ id: 'event', kind: 'elapsed', date: '2020-09-12', aiThought: '以前的留言' });
-    await click('新建纪念日'); await fill('纪念日名称', '生日'); await click('每年这一天');
+    await click('新建纪念日'); await fill('纪念日名称', '生日'); await click('每年重复');
     expect(host.querySelector('[aria-label=月份]')).toBeTruthy();
     await click('保存纪念日');
     expect(m.events[1]).toMatchObject({ kind: 'annual', title: '生日', date: '2000-' + getLocalDateKey().slice(5) });

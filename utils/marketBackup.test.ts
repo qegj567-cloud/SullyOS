@@ -3,14 +3,14 @@ import { Blob as NodeBlob, File as NodeFile } from 'node:buffer';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { openBackupZip } from './backupZipReader';
+import { readSpaceArchive } from '../test/helpers/spaceArchive';
 import { OSProvider, useOS } from '../context/OSContext';
-import { assembleV2Backup } from './backupFormat';
 import { DB } from './db';
 import { putImageBlob, getBlobForRef } from './blobRef';
 import { createFishingMarketState, FISHING_MARKET_STORAGE_KEY, readFishingMarketState } from './vrWorld/fishingMarket';
 import { MARKET_RECORD_ID, readMarketRaw, updateMarketRaw } from './vrWorld/marketStore';
-import { collectSARBackup, restoreSARBackup } from './vrWorld/sarBackup';
+import { restoreSARBackup } from './vrWorld/sarBackup';
+import { patchSARClubState, readSARClubState, SAR_CLUB_UPDATE_VERSION } from './vrWorld/sarClub';
 import { freshFamiliarity } from './vrWorld/sarFamiliarity/storageTypes';
 import { DEFAULT_SAR_GACHA_STATE, SAR_GACHA_STORAGE_KEY } from './vrWorld/sarGacha';
 import { createSARModuleShopState, SAR_MODULE_SHOP_STORAGE_KEY } from './vrWorld/sarModuleShop';
@@ -25,33 +25,36 @@ function settings() {
 beforeEach(async () => {
     vi.stubGlobal('Blob', NodeBlob);
     vi.stubGlobal('File', NodeFile);
+    vi.stubGlobal('FileReader', undefined); // jsdom 的读取器不认 Node 的 Blob，改走 arrayBuffer
     localStorage.clear();
     await updateMarketRaw(() => JSON.stringify({ ...createFishingMarketState(17), accounts: { user: 72 } }));
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
-it.each(['full', 'text_only', 'media_only'] as const)('round trips the single-user %s archive without duplicating SAR or overwriting progress with media', async mode => {
+it.each(['full', 'text_only', 'media_only'] as const)('round trips the %s archive without duplicating SAR or overwriting progress with media', async mode => {
     const { exportSystem, importSystem } = settings();
     await DB.saveAssetRaw('ls_mirror_v1', { data: { [FISHING_MARKET_STORAGE_KEY]: 'obsolete', theme: 'keep' } });
     const sarFamiliarity = freshFamiliarity();
     const photo = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWWQAAAAASUVORK5CYII=';
     sarFamiliarity.souvenirs.push({ id: 'photo', title: '照片', description: '', npc: 'caian', sceneId: 'C1-01', nodeId: 'finish',
         at: 1, userName: '我', flags: {}, draft: { photo } });
-    await updateMarketRaw(current => JSON.stringify({ ...JSON.parse(current!), sarFamiliarity }));
+    const fishingClimate = { kind: 'rain', day: '2026-12-27', used: 1 };
+    patchSARClubState({ npcPreference: 'show', updateSeenVersion: SAR_CLUB_UPDATE_VERSION });
+    await updateMarketRaw(current => JSON.stringify({ ...JSON.parse(current!), sarFamiliarity, fishingClimate }));
     const file = new File([await exportSystem(mode)], 'backup.zip');
-    const zip = await openBackupZip(file);
-    const manifest = JSON.parse(await zip.file('manifest.json')!.async('string'));
-    const data = await assembleV2Backup(zip, manifest).finally(() => zip.close());
-    expect(data.vrSettings ?? []).not.toContainEqual(expect.objectContaining({ id: MARKET_RECORD_ID }));
-    if (mode === 'full') {
-        const mirror = data.assets.find((row: any) => row.id === 'ls_mirror_v1');
-        expect(mirror.data.data).toEqual({ theme: 'keep' });
-    }
-    if (mode === 'media_only') expect(data.sarLocalState).toBeUndefined();
-    else expect(data.sarLocalState).toMatchObject({ fishingMarket: { seed: 17, accounts: { user: 72 } } });
+    const pack = await readSpaceArchive(file);
+    const market = pack.rows('vr_settings').filter(row => row.id === MARKET_RECORD_ID), mirror = pack.rows('assets').filter(row => row.id === 'ls_mirror_v1');
+    expect(mirror).toEqual([]);
+    expect(pack.manifest.spaces[0].local[FISHING_MARKET_STORAGE_KEY]).toBeUndefined();
+    if (mode === 'media_only') expect(market).toEqual([]);
+    else expect(JSON.parse(market[0].raw)).toMatchObject({ seed: 17, accounts: { user: 72 } });
+    expect(market.length).toBe(mode === 'media_only' ? 0 : 1);
     await updateMarketRaw(() => JSON.stringify(createFishingMarketState(21)));
+    patchSARClubState({ updateSeenVersion: 0 });
     await importSystem(file);
     expect(readFishingMarketState().seed).toBe(mode === 'media_only' ? 21 : 17);
+    expect(readFishingMarketState().fishingClimate).toEqual(mode === 'media_only' ? undefined : fishingClimate);
+    expect(readSARClubState().updateSeenVersion).toBe(mode === 'media_only' ? 0 : SAR_CLUB_UPDATE_VERSION);
     const saved = readFishingMarketState().sarFamiliarity?.souvenirs[0].draft.photo;
     if (mode === 'full') expect(saved).toBeTruthy();
     else expect(saved).toBeFalsy();
@@ -87,7 +90,7 @@ it('restores the same Christmas print from a full archive or from text followed 
 it('restores an oversized or damaged save without staging it in localStorage', async () => {
     const raw = '{"damaged":"' + 'x'.repeat(5_100_000);
     await restoreSARBackup({ version: 1, fishingMarketRaw: raw }, { replaceMissing: true });
-    expect((await collectSARBackup()).fishingMarketRaw === raw).toBe(true);
+    expect(await readMarketRaw() === raw).toBe(true);
     expect(localStorage.getItem(FISHING_MARKET_STORAGE_KEY)).toBeNull();
     await restoreSARBackup(undefined, { replaceMissing: true });
     expect(await readMarketRaw()).toBeNull();
@@ -100,7 +103,6 @@ it('keeps commerce in the migrated save while accepting partial updates from old
     await restoreSARBackup({ version: 1, fishingMarket, moduleShop, gacha }, { replaceMissing: true });
     await restoreSARBackup({ version: 1, moduleShop: { ...moduleShop, credits: 33 } }, { replaceMissing: false });
     expect(readFishingMarketState().sarCommerce).toEqual({ gacha, moduleShop: { ...moduleShop, credits: 33 } });
-    expect(await collectSARBackup()).toMatchObject({ gacha, moduleShop: { credits: 33 } });
     for (const key of [SAR_GACHA_STORAGE_KEY, SAR_MODULE_SHOP_STORAGE_KEY]) expect(localStorage.getItem(key)).toBeNull();
 });
 

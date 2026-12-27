@@ -1,3 +1,4 @@
+import { isCollaborationImageFile } from '../features/collaboration/files';
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -114,10 +115,9 @@ describe('collaboration sidecar wiring', () => {
     expect(store).toContain('transaction.objectStore(STORE_ASSETS).delete(assetId)');
   });
 
-  it('includes collaboration text, settings and binary files in system backup and restore', () => {
+  it('restores collaboration text, settings and binary files from older system backups', () => {
     const os = read('context/OSContext.tsx');
     const types = read('types.ts');
-    expect(os).toContain('CollaborationStore.exportBackup(');
     expect(os).toContain('collaboration/assets/');
     expect(os).toContain('CollaborationStore.importBackup({');
     expect(types).toContain('collaborationSessions?: any[]');
@@ -134,7 +134,7 @@ describe('collaboration sidecar wiring', () => {
       expect(appearanceSource).toContain(`id: '${id}'`);
       expect(themeSource).toContain(`collab-ui-${id}`);
     }
-    expect(windowSource).toContain('只改变这个工作窗口，不影响 ChatApp 和角色数据');
+    expect(windowSource).toContain('仅作用于此工作窗口，不影响 ChatApp 和角色数据');
     for (const brand of ['ChatGPT', 'Claude', 'Gemini', 'Kimi', 'DeepSeek']) {
       expect(windowSource).not.toContain(brand);
     }
@@ -150,7 +150,7 @@ describe('collaboration sidecar wiring', () => {
     expect(types).toContain("CollaborationAvatarStyle = 'circle' | 'rounded' | 'portrait'");
     expect(windowSource).toContain('头像显示');
     expect(windowSource).toContain('跟随风格');
-    expect(windowSource).toContain('只角色');
+    expect(windowSource).toContain('仅角色');
     expect(windowSource).toContain('半身卡面');
     expect(windowSource).toContain('collab-avatar-${avatarMode}');
     expect(windowSource).toContain('界面内不会显示第三方品牌 Logo');
@@ -250,8 +250,7 @@ describe('collaboration sidecar wiring', () => {
     expect(windowSource).toContain('重新生成上一条回复');
     expect(windowSource).toContain('const rerollLatestReply = async () =>');
     expect(windowSource).toContain('const requestMessages = messages.slice(0, lastUserIndex + 1)');
-    expect(windowSource).toContain('await CollaborationStore.deleteMessages(replacedMessages.map(message => message.id))');
-    expect(windowSource).toContain('await generateCollaborationReply(activeSession, requestMessages, latestUserMessage)');
+    expect(windowSource).toContain('await generateCollaborationReply(activeSession, requestMessages, latestUserMessage, replacedMessages)');
     expect(store).toContain('deleteMessages: async (messageIds: string[])');
     expect(store).toContain('Remove message rows without deleting their canonical assets');
   });
@@ -261,10 +260,9 @@ describe('collaboration sidecar wiring', () => {
     expect(windowSource).toContain('useCollaborationLongPress');
     expect(windowSource).toContain('onLongPress={openMessageActions}');
     expect(windowSource).toContain("secondaryLabel: canEdit && canCopy ? '复制内容'");
-    expect(windowSource).toContain("destructiveLabel: message.role === 'user' ? '删除这一轮'");
+    expect(windowSource).toContain("destructiveLabel: message.role === 'user' ? '删除本轮'");
     expect(windowSource).toContain('保存并重新生成');
-    expect(windowSource).toContain('await CollaborationStore.saveMessage(updatedMessage)');
-    expect(windowSource).toContain("message.role === 'user' ? '删除这一轮协同？'");
+    expect(windowSource).toContain("message.role === 'user' ? '删除本轮协同？'");
     expect(windowSource).toContain("tone: 'danger'");
     expect(windowSource).toContain('while (deleteEnd < messages.length');
     expect(windowSource).toContain('text-slate-700 active:bg-slate-100');
@@ -285,7 +283,7 @@ describe('collaboration sidecar wiring', () => {
   it('asks before archive memory writes and dual-writes when memory palace is enabled', () => {
     const windowSource = read('features/collaboration/CollaborationWindow.tsx');
     const chat = read('apps/Chat.tsx');
-    expect(windowSource).toContain('要不要把这次一起做的事整理进');
+    expect(windowSource).toContain('是否将本次协同内容整理至');
     expect(windowSource).toContain('summarizeCollaborationForMemory');
     expect(windowSource).toContain('memoryArchivedAt');
     expect(chat).toContain('handleCollaborationArchiveToMemory');
@@ -297,8 +295,9 @@ describe('collaboration sidecar wiring', () => {
   it('does not abort generation when OSContext callback identities refresh', () => {
     const windowSource = read('features/collaboration/CollaborationWindow.tsx');
     expect(windowSource).toContain('const notifyRef = useRef(notify)');
-    expect(windowSource).toContain("abortCollaborationRequest(abortRef.current, '协同窗口已关闭')");
-    expect(windowSource).not.toContain('return () => { cancelled = true; abortRef.current?.abort(); };');
+    // 停止只来自用户点停止或删除窗口；关闭、卸载、重渲染都不碰正在跑的请求（collaborationGeneration.test.ts）
+    expect(windowSource).not.toContain('.abort(');
+    expect(windowSource.match(/stopGeneration\(/g)).toHaveLength(2);
   });
 
   it('keeps the optional daily-chat collaboration prompt opt-in', () => {
@@ -308,7 +307,7 @@ describe('collaboration sidecar wiring', () => {
     expect(prompts).toContain('if (char.chatCollaborationEnabled)');
     expect(prompts).toContain('不要在这里假装制作');
     expect(windowSourceForDailyMode()).toContain('日常聊天感知');
-    expect(windowSourceForDailyMode()).toContain('不会向普通聊天注入制作规则，也不能在那里干活');
+    expect(windowSourceForDailyMode()).toContain('不会向普通聊天注入制作规则，普通聊天中也无法处理协同任务');
   });
 
   it('uses the same iOS safe-top contract as ChatApp for every collaboration header', () => {
@@ -317,6 +316,19 @@ describe('collaboration sidecar wiring', () => {
     expect(windowSource).toContain('collab-safe-header');
     expect(themeSource).toContain('var(--safe-top,0px)');
     expect(themeSource).toContain('height:calc(4rem + var(--safe-top,0px))');
+  });
+
+  it('图片附件先看图、不直接分享下载；临时地址会回收；SVG 等仍走原来的路', () => {
+    const windowSource = read('features/collaboration/CollaborationWindow.tsx');
+    const start = windowSource.indexOf('const openAttachment');
+    const open = windowSource.slice(start, windowSource.indexOf('const deleteLibraryFile', start));
+    const view = open.indexOf('if (isPicture(attachment)) {');
+    expect(view).toBeGreaterThan(open.indexOf("attachment.kind === 'installable'"));
+    expect(open.slice(view, open.indexOf('shareOrDownloadBlob('))).toMatch(/viewPicture\(blob[\s\S]*return;/);
+    expect(windowSource).toContain('URL.revokeObjectURL(viewingPicture.url)');
+    expect(windowSource).toContain('<PendingPicture blob={item.blob}');
+    expect(isCollaborationImageFile({ name: '', type: 'image/png' })).toBe(true);
+    expect(isCollaborationImageFile({ name: '', type: 'image/svg+xml' })).toBe(false);
   });
 
   it('uses a searchable five-per-page role picker instead of a clipped native select', () => {

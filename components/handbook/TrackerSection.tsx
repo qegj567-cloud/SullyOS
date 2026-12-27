@@ -61,7 +61,7 @@ const TrackerSection: React.FC<Props> = ({ tracker, onAddToast }) => {
         if (field.kind === 'rating' || field.kind === 'options') {
             const choice = field.choices?.find(c => String(c.value) === String(v));
             if (choice?.emoji) return <span style={{ fontSize: 16, lineHeight: 1 }}>{choice.emoji}</span>;
-            return <span style={{ ...CUTE_STACK, fontSize: 11, color: tracker.color, fontWeight: 700 }}>{String(v)}</span>;
+            return <span style={{ ...CUTE_STACK, fontSize: 11, color: PAPER_TONES.ink, fontWeight: 700 }}>{String(v)}</span>;
         }
         if (field.kind === 'boolean') {
             return v
@@ -69,7 +69,7 @@ const TrackerSection: React.FC<Props> = ({ tracker, onAddToast }) => {
                 : <span style={{ color: PAPER_TONES.inkFaint, fontSize: 14 }}>·</span>;
         }
         if (field.kind === 'number') {
-            return <span style={{ ...CUTE_STACK, fontSize: 10, color: tracker.color, fontWeight: 700 }}>{v}</span>;
+            return <span style={{ ...CUTE_STACK, fontSize: 11, color: PAPER_TONES.ink, fontWeight: 700 }}>{v}</span>;
         }
         // text / photo: 一个色点表示有记录
         return <span style={{ color: tracker.color, fontSize: 18, lineHeight: 1 }}>•</span>;
@@ -82,7 +82,13 @@ const TrackerSection: React.FC<Props> = ({ tracker, onAddToast }) => {
         const entry: TrackerEntry = existing
             ? { ...existing, values, updatedAt: now }
             : { id: `te-${tracker.id}-${openDate}-${now}`, trackerId: tracker.id, date: openDate, values, createdAt: now, updatedAt: now };
-        await DB.saveTrackerEntry(entry);
+        try {
+            await DB.saveTrackerEntry(entry);
+        } catch (error) {
+            console.warn('[handbook] 打卡记录保存失败', error);
+            onAddToast?.('打卡记录保存失败，请重试', 'error');
+            return;
+        }
         await refresh();
         setOpenDate(null);
         onAddToast?.(existing ? '更新好啦 ♡' : '记下啦 ♡', 'success');
@@ -92,7 +98,13 @@ const TrackerSection: React.FC<Props> = ({ tracker, onAddToast }) => {
         if (!openDate) return;
         const existing = entryByDate[openDate];
         if (!existing) return;
-        await DB.deleteTrackerEntry(existing.id);
+        try {
+            await DB.deleteTrackerEntry(existing.id);
+        } catch (error) {
+            console.warn('[handbook] 打卡记录删除失败', error);
+            onAddToast?.('打卡记录删除失败，请重试', 'error');
+            return;
+        }
         await refresh();
         setOpenDate(null);
         onAddToast?.('已撕掉这天 ♡', 'info');
@@ -100,7 +112,7 @@ const TrackerSection: React.FC<Props> = ({ tracker, onAddToast }) => {
 
     return (
         <div
-            className="flex-1 overflow-y-auto no-scrollbar pb-12 relative"
+            className="sully-side-inset -ml-[var(--safe-left,0px)] -mr-[var(--safe-right,0px)] flex-1 overflow-y-auto no-scrollbar pb-12 relative"
             style={{
                 background: `${PAPER_TONES.paperWarm} radial-gradient(circle at 20% 10%, ${tracker.color}25 0%, transparent 40%), radial-gradient(circle at 80% 70%, rgba(185,211,224,0.15) 0%, transparent 40%)`,
             }}

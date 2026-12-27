@@ -123,13 +123,13 @@ describe('自制模板管理面板', () => {
         };
 
         await pick(new File([JSON.stringify(TEMPLATE_B)], 'b.json', { type: 'application/json' }));
-        expect(container.querySelector('[role="alert"]')!.textContent).toContain('没能保存');
+        expect(container.querySelector('[role="alert"]')!.textContent).toContain('模板保存失败');
         expect(hoisted.track).toContainEqual(['导入桌面组件模板', { 结果: '失败', 原因: '保存失败' }]);
 
         const unreadable = new File(['x'], 'bad.json');
         Object.defineProperty(unreadable, 'text', { value: () => Promise.reject(new Error('io')) });
         await pick(unreadable);
-        expect(container.querySelector('[role="alert"]')!.textContent).toContain('读不了这个文件');
+        expect(container.querySelector('[role="alert"]')!.textContent).toContain('无法读取此文件');
         expect(hoisted.track).toContainEqual(['导入桌面组件模板', { 结果: '失败', 原因: '读不了文件' }]);
     });
 
@@ -137,10 +137,10 @@ describe('自制模板管理面板', () => {
         const broken = { ...TEMPLATE_B, html: '<script>alert(1)</script>' };
         await render(osValue({ launcherCustomWidgets: [TEMPLATE_A, broken] }), React.createElement(CustomWidgetManager));
         const items = [...container.querySelectorAll('li')];
-        expect(items[0].textContent).not.toContain('有问题');
-        expect(items[1].textContent).toContain('有问题');
-        expect(items[1].textContent).toContain('html 里不能有 <script> 标签。');
-        expect(items[1].textContent).not.toContain('请删掉这个标签');
+        expect(items[0].textContent).not.toContain('模板有误');
+        expect(items[1].textContent).toContain('模板有误');
+        expect(items[1].textContent).toContain('html 中不允许使用 <script> 标签。');
+        expect(items[1].textContent).not.toContain('请删除该标签');
     });
 });
 
@@ -155,7 +155,7 @@ describe('校验不过的模板组件', () => {
         const props = { id: 'widget:custom:tpl-a#k3x9a', size: { w: 2, h: 2 }, config: {}, staticPreview: false };
         await render(osValue(theme), React.createElement(TemplateWidget, { ...props, editing: true }));
         const placeholder = container.querySelector('.launcher-widget-placeholder');
-        expect(placeholder?.textContent).toBe('这个模板有问题，无法显示');
+        expect(placeholder?.textContent).toBe('模板有误，无法显示');
         await render(osValue(theme), React.createElement(TemplateWidget, { ...props, editing: false }));
         expect(container.innerHTML).toBe('');
         vi.doUnmock('../components/launcher/widgetData');

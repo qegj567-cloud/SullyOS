@@ -1,0 +1,23 @@
+.image-crop-area{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+.image-crop-area:active{cursor:grabbing}
+.image-crop-frame{position:relative;outline:none;width:min(86vw,420px,calc((100vh - 280px)*var(--crop-aspect)));width:min(86vw,420px,calc((100dvh - 280px)*var(--crop-aspect)))}
+.image-crop-frame>div{position:absolute;inset:0}
+.image-crop-frame img{position:absolute;max-width:none;max-height:none;pointer-events:none}
+/* 画框外的部分压暗，仍看得到图片还剩多少 */
+.image-crop-frame::after{content:'';position:absolute;inset:0;pointer-events:none;box-shadow:0 0 0 1px #ffffffd9,0 0 0 200vmax #151519b3}
+.image-crop-frame[data-round]::after{border-radius:50%}
+.image-crop-frame:focus-visible::after{box-shadow:0 0 0 3px #fff,0 0 0 200vmax #151519b3}
+.fullscreen-layer>.image-crop-actions{position:relative;display:flex;flex-direction:column;gap:14px;width:100%;max-width:460px;margin:0 auto;box-sizing:border-box}
+.image-crop-actions p{margin:0;min-height:44px;display:grid;place-items:center;font-size:14px;color:#ffffffb3}
+.image-crop-actions label{display:flex;align-items:center;gap:14px;font-size:14px;color:#ffffffcc;white-space:nowrap}
+.image-crop-actions input{flex:1;min-width:0;height:44px;margin:0;accent-color:var(--primary-fill)}
+.image-crop-actions>div{display:flex;gap:12px}
+.image-crop-actions button{flex:1;min-height:48px;border:0;border-radius:14px;background:#ffffff24;color:#fff;font-size:15px;font-weight:600}
+.image-crop-actions button.is-primary{background:var(--primary-fill);color:var(--on-primary)}
+.image-crop-actions button:disabled{opacity:.45}
+/* 横着的手机只有三四百像素高：取消按钮浮在画面上，缩放条和按钮并成一行，高度都让给画框 */
+html[data-sully-short] .fullscreen-layer>header:has(+.image-crop-area){position:absolute;z-index:1;top:0;left:0}
+html[data-sully-short] .image-crop-frame{width:min(86vw,420px,calc((100dvh - var(--safe-bottom,0px) - 96px)*var(--crop-aspect)))}
+html[data-sully-short] .fullscreen-layer>.image-crop-actions{flex-direction:row;align-items:center;gap:20px;max-width:none;padding-bottom:calc(var(--safe-bottom,0px) + 8px)}
+html[data-sully-short] .image-crop-actions>:first-child{flex:1}
+html[data-sully-short] .image-crop-actions>div button{flex:none;padding:0 28px}

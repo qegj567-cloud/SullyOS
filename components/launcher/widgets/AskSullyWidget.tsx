@@ -47,7 +47,7 @@ const AskSullyWidget: React.FC<LauncherWidgetProps> = ({ size, editing }) => {
             <WidgetAvatar char={SULLY} className="w-11 h-11 text-lg" rounded="rounded-2xl" />
             <span className="flex-1 min-w-0 flex flex-col gap-0.5">
                 <span className="sully-widget-title block text-[14px] font-bold truncate">问 Sully</span>
-                <span className="sully-widget-text block text-[11px] leading-snug opacity-75 truncate">功能怎么用、报错怎么办</span>
+                <span className="sully-widget-text block text-[11px] leading-snug opacity-75 truncate">功能使用与报错排查</span>
             </span>
         </WidgetCard>
     );

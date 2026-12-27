@@ -70,7 +70,7 @@ export function trimEditor({data,get,set,select,render,show,button,attachedColor
         hostOpen=false;set(rebindTrim(data,get(),current,id));select(current.id);
       },host.id);
     }
-    const list=document.createElement('div');list.className='trim-in-use';list.setAttribute('aria-label','这件上的辅料');
+    const list=document.createElement('div');list.className='trim-in-use';list.setAttribute('aria-label','当前部件上的辅料');
     for(const p of parts.filter(p=>p.trim?.host===host.id)){
       const choice=button(label(p),()=>select(p.id),current.id===p.id);
       choice.dataset.trimItem=p.id;list.append(choice);
@@ -104,7 +104,7 @@ export function trimEditor({data,get,set,select,render,show,button,attachedColor
     row.append(button('复制辅料',()=>commit(copyTrim(get(),part),true)),button('取下辅料',()=>{set(removeTrim(get(),part.trim.id));select(part.trim.host);}));
     if(part.trim.kind==='hem-fold-1')row.append(button('居中为单条',()=>commit(centerHemTrim(data,get(),part))));
     if(part.trim.kind!=='button')row.append(button('拆成两段',()=>commit(splitTrim(get(),part))));
-    const hint=document.createElement('p');hint.className='trim-hint';hint.textContent='拖整条移动；两个端点控制范围，弧度单独调。拆段后可分别更换安装位置。';
+    const hint=document.createElement('p');hint.className='trim-hint';hint.textContent='拖动整条可移动；两个端点控制范围，弧度可单独调整。拆段后可分别更换安装位置。';
     container.append(row,hint);
   }
   function layers(container,part){

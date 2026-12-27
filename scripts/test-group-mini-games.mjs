@@ -90,9 +90,9 @@ const openGames = async () => {
 };
 async function publish(count) {
     assert.equal((await chatMessages()).length, count - 1, 'private round must not be in chat before publish');
-    await button('发战报到群聊').click();
-    await button('战报已发到群聊').waitFor();
-    assert(await button('战报已发到群聊').isDisabled());
+    await button('发送战报至群聊').click();
+    await button('战报已发送至群聊').waitFor();
+    assert(await button('战报已发送至群聊').isDisabled());
     assert.equal((await chatMessages()).length, count);
 }
 
@@ -143,7 +143,7 @@ try {
     await radios.first().waitFor();
     assert(!(await page.getByRole('dialog').innerText()).includes(hiddenReason));
     await returnToMenu();
-    await button('接着玩').click();
+    await button('继续游戏').click();
     await radios.first().waitFor();
     await returnToMenu(); await button('退出本局').click();
     assert.equal((await chatMessages()).length, 0);
@@ -183,7 +183,7 @@ try {
     await capture('draw-hint-320');
     failVision = true;
     await field.fill('雨伞'); await button('提交猜测').click();
-    await button('发战报到群聊').waitFor();
+    await button('发送战报至群聊').waitFor();
     await capture('draw-result-320');
     await publish(3); await returnToMenu(); await button('关闭小游戏').click();
     const records = await chatMessages();

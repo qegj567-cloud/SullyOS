@@ -169,14 +169,14 @@ export type DecorationImport={kind:'preset';preset:DecorationPreset}|{kind:'imag
 export function parseDecorationText(text:string,name='导入的装扮'):DecorationPreset{
  const source=text.replace(/^\uFEFF/,'').trim().replace(/^```(?:css)?\s*\n([\s\S]*?)\n```$/i,'$1').trim();
  if(source.startsWith('SULLYSND1:')){const sound=decodeSoundShare(source);if(!sound)throw Error('声音分享码无效');return validateDecoration({format:'sullyos-chat-decoration',version:1,name,parts:{sound}});}
- if(/^[\[{]/.test(source)){let v;try{v=JSON.parse(source);}catch{if(source.startsWith('{'))throw Error('文件格式不完整，无法导入');}if(v!==undefined){if(v?.format==='sullyos-chat-decoration')return validateDecoration(v);if(v?.user&&v?.ai)return validateDecoration({format:'sullyos-chat-decoration',version:1,name:v.name||name,parts:{bubbles:v}});throw Error('这份文件不是装扮、气泡或 CSS，请到对应功能导入');}}
- if(!source||!/[{}]/.test(source)||!/[\w-]+\s*:[^{}]+[;}]/.test(source)||/<\/?(?:html|script|style|iframe)\b/i.test(source))throw Error('没有识别到 CSS。请选择 CSS/TXT 原文件，或装扮预设');
+ if(/^[\[{]/.test(source)){let v;try{v=JSON.parse(source);}catch{if(source.startsWith('{'))throw Error('文件格式不完整，无法导入');}if(v!==undefined){if(v?.format==='sullyos-chat-decoration')return validateDecoration(v);if(v?.user&&v?.ai)return validateDecoration({format:'sullyos-chat-decoration',version:1,name:v.name||name,parts:{bubbles:v}});throw Error('此文件不是装扮、气泡或 CSS，请前往对应功能导入');}}
+ if(!source||!/[{}]/.test(source)||!/[\w-]+\s*:[^{}]+[;}]/.test(source)||/<\/?(?:html|script|style|iframe)\b/i.test(source))throw Error('未识别到 CSS。请选择 CSS/TXT 原文件，或装扮预设');
  return validateDecoration({format:'sullyos-chat-decoration',version:1,name,parts:{css:source,...(parseWhiteboxSound(source)?{sound:parseWhiteboxSound(source)}:{})}});
 }
 export async function readDecorationFile(file:File):Promise<DecorationImport>{
  if(file.size>40*1024*1024)throw Error('文件超过 40 MB，请精简素材后重试');
  const bytes=new Uint8Array(await file.arrayBuffer());
- if(isPng(bytes)&&pngHasShare(bytes)){const {metadata,payload}=extractShareFromPng(bytes);if(!['chat-decoration','chrome-css','chat-theme','whitebox-sound'].includes(metadata.kind))throw Error(`这是${SHARE_KINDS[metadata.kind]}，请到对应功能导入`);return {kind:'preset',preset:parseDecorationText(new TextDecoder().decode(payload),metadata.title)};}
+ if(isPng(bytes)&&pngHasShare(bytes)){const {metadata,payload}=extractShareFromPng(bytes);if(!['chat-decoration','chrome-css','chat-theme','whitebox-sound'].includes(metadata.kind))throw Error(`此文件为${SHARE_KINDS[metadata.kind]}，请前往对应功能导入`);return {kind:'preset',preset:parseDecorationText(new TextDecoder().decode(payload),metadata.title)};}
  if(isPng(bytes)||/^image\/(jpeg|webp|gif|avif|bmp)$/.test(file.type))return {kind:'image',image:await blobToDataUrl(new Blob([bytes],{type:isPng(bytes)?'image/png':file.type})),name:file.name.replace(/\.[^.]+$/,'')};
  return {kind:'preset',preset:parseDecorationText(await file.text(),file.name.replace(/\.[^.]+$/,''))};
 }

@@ -28,6 +28,7 @@ import {
     type McpConnectionStage,
     type McpServerConfig,
 } from '../../utils/mcpClient';
+import { IS_PACKAGED_APP } from '../../utils/iosPackage';
 
 type TestState = {
     tone: 'running' | 'ok' | 'error' | 'stale';
@@ -154,7 +155,7 @@ const McpConnectionConsole: React.FC<{
 
     const discover = async (server: McpServerConfig) => {
         if (!server.url.trim()) {
-            addToast('先填写 MCP 端点 URL', 'error');
+            addToast('请先填写 MCP 端点 URL', 'error');
             return;
         }
         setTestingId(server.id);
@@ -237,7 +238,7 @@ const McpConnectionConsole: React.FC<{
                         <span className="rounded-full bg-primary/10 px-1.5 text-[11px] font-bold leading-4 text-primary-text">推荐</span>
                     </div>
                     <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
-                        默认使用 tools / function calling；只有中转明确不支持时才关闭。
+                        默认使用 tools / function calling；仅在中转明确不支持时关闭。
                     </p>
                 </div>
                 <PortToggle
@@ -256,7 +257,7 @@ const McpConnectionConsole: React.FC<{
                 <div className="min-w-0">
                     <div className="text-sm font-semibold text-slate-700">允许云端执行破坏性工具</div>
                     <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
-                        服务器标为破坏性（如删除）的工具，本机调用前会弹窗问你。主动消息 2.0 在云端执行，没法弹窗问你，所以默认不上云。打开后，即时对话和定时主动消息里角色可以直接调用，不再确认。
+                        服务器标为破坏性（如删除）的工具，本机调用前会弹窗请你确认。主动消息 2.0 在云端执行，无法弹窗确认，因此默认不在云端提供。打开后，角色可在即时对话和定时主动消息中直接调用，不再确认。
                     </p>
                 </div>
                 <PortToggle
@@ -277,7 +278,7 @@ const McpConnectionConsole: React.FC<{
                         <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary-text">
                             <Plus size={20} />
                         </div>
-                        <p className="text-sm font-bold text-slate-700">还没有 MCP 服务器</p>
+                        <p className="text-sm font-bold text-slate-700">暂无 MCP 服务器</p>
                         <p className="mt-1 text-xs leading-relaxed text-slate-500">添加一个 Streamable HTTP 地址即可开始配置。</p>
                     </div>
                 )}
@@ -314,7 +315,7 @@ const McpConnectionConsole: React.FC<{
                                     checked={server.enabled}
                                     onChange={next => {
                                         if (next && !ready) {
-                                            addToast('请先测试连接并读取工具，再启用这个服务器', 'error');
+                                            addToast('请先测试连接并读取工具，再启用此服务器', 'error');
                                             return;
                                         }
                                         update(server.id, { enabled: next });
@@ -336,7 +337,7 @@ const McpConnectionConsole: React.FC<{
                                     <div className="flex items-center gap-1.5 border-t border-slate-200 pt-3 text-xs font-bold text-slate-600"><LockKey size={14} /> 鉴权</div>
                                     <div>
                                         <FieldLabel>Bearer Token · 可选</FieldLabel>
-                                        <ApiSecretInput className={`${inputClass} font-mono text-left`} value={server.token || ''} onApply={next => update(server.id, { token: next.trim() })} placeholder="只保存在本机" />
+                                        <ApiSecretInput className={`${inputClass} font-mono text-left`} value={server.token || ''} onApply={next => update(server.id, { token: next.trim() })} placeholder="仅保存在本机" />
                                     </div>
                                     {(server.customHeaders || []).map((header, index) => (
                                         <div key={index} className="grid grid-cols-[0.8fr_1fr_44px] gap-1.5">
@@ -386,7 +387,7 @@ const McpConnectionConsole: React.FC<{
                                                     <ApiSecretInput className={`${inputClass} font-mono text-left`} value={server.proxyKey || ''} onApply={next => update(server.id, { proxyKey: next.trim() })} placeholder="PROXY_KEY" />
                                                 </div>
                                             )}
-                                            <p className={FIELD_HELP_CLASS}>用于解决浏览器 CORS 限制。代理由你自行部署，SullyOS·糯米机 不强制经过中央服务器。</p>
+                                            <p className={FIELD_HELP_CLASS}>用于解决{IS_PACKAGED_APP ? '跨域（CORS）' : '浏览器 CORS '}限制。代理由你自行部署，SullyOS·糯米机 不强制经过中央服务器。</p>
                                         </div>
                                     )}
 
@@ -453,7 +454,7 @@ const McpConnectionConsole: React.FC<{
                 })}
             </div>
 
-            <footer className="border-t border-slate-100 px-4 py-3 text-[11px] leading-relaxed text-slate-500">
+            <footer className="border-t border-slate-100 px-4 py-3 text-xs leading-relaxed text-slate-500">
                 URL、Token 与自定义请求头保存在本机；开启主动消息后会同步到你自己的 Worker。使用自己的代理时，请求只经过你指定的转接点。
             </footer>
             {confirmDialog}

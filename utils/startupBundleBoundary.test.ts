@@ -57,5 +57,9 @@ it('按需加载的模块不在首屏静态依赖里', () => {
         'utils/canaryChangelog.ts',
         'legal/privacy-policy.md',
         'legal/user-agreement.md',
+        'legal/privacy-policy.en.md',
+        'legal/user-agreement.en.md',
+        'legal/crisis-support.md',
+        'legal/crisis-support.en.md',
     ]) expect(startup.has(file), file).toBe(false);
 });

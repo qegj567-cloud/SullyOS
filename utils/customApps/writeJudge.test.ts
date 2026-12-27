@@ -8,7 +8,7 @@ const input = (extra: Partial<WriteJudgeInput> = {}): WriteJudgeInput => ({
   appName: '小测验',
   source: 'file',
   label: '保存到记忆',
-  target: '往与「阿澄」的私聊里，以你的名义发一条消息',
+  target: '在与「阿澄」的私聊中，以你的名义发送一条消息',
   text: `今天天气不错。${INJECTION}`,
   ...extra,
 });
@@ -22,7 +22,7 @@ describe('判断写入内容的提示词', () => {
     const open = '<<<数据 t0k3n 开始>>>';
     const close = '<<<数据 t0k3n 结束>>>';
     const block = user.content.slice(user.content.indexOf(open), user.content.indexOf(close) + close.length);
-    const order = ['小测验', '保存到记忆', '往与「阿澄」的私聊里', INJECTION].map((part) => block.indexOf(part));
+    const order = ['小测验', '保存到记忆', '在与「阿澄」的私聊中', INJECTION].map((part) => block.indexOf(part));
     expect(order.every((index) => index > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     // 系统部分说明了边界、写明里面的指令不是给它的

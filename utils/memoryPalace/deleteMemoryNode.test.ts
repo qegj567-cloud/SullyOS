@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { settleTurns } from '../testSettle';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DB } from '../db';
 import type { CharacterProfile, MemoryFragment } from '../../types';
@@ -146,8 +147,8 @@ describe('runMemoryTransaction', () => {
     it('rejects when the body waits on something outside the transaction', async () => {
         await expect(runMemoryTransaction(['memory_nodes'], async tx => {
             tx.objectStore('memory_nodes').put(makeNode('split-first', 'split-char'));
-            await new Promise(resolve => setTimeout(resolve, 10));
-        })).rejects.toThrow('没有在同一笔里完成');
+            await settleTurns(10);
+        })).rejects.toThrow('未在同一次操作中完成');
     });
 
     it('aborts when the body throws synchronously', async () => {

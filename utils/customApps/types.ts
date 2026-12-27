@@ -2,7 +2,7 @@
 
 /** 包可以申请的权限，和「开放接口」表一一对应。 */
 export const CUSTOM_APP_PERMISSIONS = [
-  'characters', 'user.profile', 'chat.read', 'memory.recall', 'calendar.read', 'model', 'vision', 'speech', 'images.pick', 'audio', 'write',
+  'characters', 'user.profile', 'chat.read', 'memory.recall', 'calendar.read', 'model', 'vision', 'speech', 'images.pick', 'audio', 'write', 'network', 'status',
 ] as const;
 export type CustomAppPermission = (typeof CUSTOM_APP_PERMISSIONS)[number];
 
@@ -51,7 +51,28 @@ export type CustomAppLaunch =
   /** 从私聊里 App 写的消息下面的「打开」按钮打开。writeId 是写这条消息时 sully.write 返回的编号。 */
   | { source: 'card'; writeId: string }
   /** 点桌面上这个 App 的组件打开。widgetId 是 manifest 里登记的组件 id。 */
-  | { source: 'widget'; widgetId: string };
+  | { source: 'widget'; widgetId: string }
+  /**
+   * 点聊天里角色发起的快捷方式卡片打开。args 是登记过的参数名 → 文字，角色没给的是空串；内容是角色写的，对 App 是不可信输入。
+   * character 是发起的角色，只在它是挑给这个 App 的角色时给，否则（包括群友）是 null。
+   */
+  | { source: 'shortcut'; shortcutId: string; args: Record<string, string>; scene: CustomAppShortcutScene; character: string | null };
+
+/** 快捷方式能支持的场合，编号沿用世界书启用场景（utils/worldbookScenes.ts）。加场合要登记进接口版本。 */
+export const CUSTOM_APP_SHORTCUT_SCENES = ['chat.private', 'group.groupChat'] as const;
+export type CustomAppShortcutScene = (typeof CUSTOM_APP_SHORTCUT_SCENES)[number];
+
+/** 包里登记的一个快捷方式：聊天里的角色能发起，用户点开卡片后由 App 接手。见 docs/custom-apps.md「供角色使用」。 */
+export interface CustomAppShortcut {
+  id: string;
+  /** 卡片和提示词里显示的固定名字。 */
+  label: string;
+  /** 给角色看的一句说明。 */
+  description: string;
+  scenes: CustomAppShortcutScene[];
+  /** 没有参数时不带这个字段。 */
+  params?: { name: string; label: string }[];
+}
 
 /**
  * 包里登记的一个桌面组件：一份模板组件（字段同 types.ts 的 LauncherCustomWidget，不带 open），
@@ -65,6 +86,29 @@ export interface CustomAppWidget {
   html: string;
   css: string;
   slots?: Record<string, string>;
+}
+
+/**
+ * 包里登记的一条联网请求。地址、方法和请求体格式登记死在包里，运行时 App 只能选第几条、给占位填值。
+ * 占位：填值写 `{名字}`，密钥写 `{secret:密钥id}`；url 里只能出现在路径和查询里。解析和填值在 network.ts。
+ */
+export interface CustomAppNetworkRequest {
+  id: string;
+  /** 确认框上显示的固定文案。 */
+  label: string;
+  method: 'GET' | 'POST';
+  url: string;
+  headers?: Record<string, string>;
+  /** JSON 模板，占位只在字符串叶子里。只有 POST 能带。 */
+  body?: unknown[] | Record<string, unknown>;
+}
+
+/** 包里登记的一把密钥。值由用户填、宿主代管，只会填进发往 host 的请求。 */
+export interface CustomAppNetworkSecret {
+  id: string;
+  label: string;
+  /** 主机名，小写。 */
+  host: string;
 }
 
 export interface CustomAppManifest {
@@ -88,6 +132,12 @@ export interface CustomAppManifest {
   imageUrls?: string[];
   /** 包自带的桌面组件。没登记就不带这个字段，旧包的 manifest 和指纹不变。 */
   widgets?: CustomAppWidget[];
+  /** 联网请求，申请了 network 才有。没登记就不带这个字段，旧包的 manifest 和指纹不变。 */
+  requests?: CustomAppNetworkRequest[];
+  /** 联网请求用到的密钥。没登记就不带这个字段。 */
+  secrets?: CustomAppNetworkSecret[];
+  /** 供聊天里的角色发起的快捷方式。没登记就不带这个字段，旧包的 manifest 和指纹不变。 */
+  shortcuts?: CustomAppShortcut[];
 }
 
 /** 从 zip 里读出并校验过的包。 */
@@ -99,7 +149,7 @@ export interface CustomAppPackage {
   icon: string;
 }
 
-/** 用户给一个 App 的授权。存在 `custom_apps` 那一行里，从文件更新这个 App 时整份清空。 */
+/** 用户给一个 App 的授权。存在 `custom_apps` 那一行里；更新这个 App 时哪些沿用、哪些留底见 grantCarry.ts，新加一项要在那里登记它放行的是什么。 */
 export interface CustomAppGrants {
   /** 用户在选择器里挑给它的角色。按角色的其余授权都以在这份名单里为前提。 */
   characters?: string[];
@@ -122,6 +172,20 @@ export interface CustomAppGrants {
    * 恢复备份时不带过来；App 变回未审时和 writeNoAsk 一起作废。
    */
   mediaNoAsk?: string[];
+  /** 用户同意过连接的主机，只有过审的 App 才有。恢复备份时不带过来；App 变回未审时和 writeNoAsk 一起作废。 */
+  networkHosts?: string[];
+  /** 「供角色使用」打开了的私聊，记角色标识。角色还在 characters 里才算数。 */
+  shortcutCharacters?: string[];
+  /** 「供角色使用」打开了的群聊，记群标识。 */
+  shortcutGroups?: string[];
+}
+
+/** 更新后没能自动沿用的授权：不生效，等用户点一次「沿用上次的授权」。 */
+export interface CustomAppHeldGrants {
+  /** 只含现在这个包仍然申请、内容没变过的那些，不和生效的授权重复。 */
+  grants: CustomAppGrants;
+  /** 用户给出这些授权时装着的是哪几个包，没过审的也记：拿它们和现在的包逐个对作者，名单可能晚一步才拿到。 */
+  from: string[];
 }
 
 /** 用户给这个 App 单独调的调模型次数上限；没调过的项用默认值。 */
@@ -210,7 +274,14 @@ export interface InstalledCustomApp extends CustomAppPackage {
   /** 用户换过图标时，`icon` 是他选的那张，包里原来的图标（可能是空串）留在这里；没换过就没有这个字段。 */
   packageIcon?: string;
   grants?: CustomAppGrants;
+  /** 更新后没能自动沿用的授权。不随恢复备份、迁入独立用户带过来。 */
+  heldGrants?: CustomAppHeldGrants;
   modelLimits?: CustomAppModelLimits;
+  /**
+   * 用户给这个 App 填的密钥，键是「密钥 id|主机」（network.ts 的 customAppSecretKey），空串算没填。App 读不到。
+   * 键里带着主机：包更新、恢复备份后同一个 id 改绑了别的主机，旧值就对不上，不会被发过去。
+   */
+  secretValues?: Record<string, string>;
   /** 用户在运行页选了全屏，下次打开照旧。 */
   fullscreen?: boolean;
 }

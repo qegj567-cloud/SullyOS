@@ -54,7 +54,7 @@ export async function completeGroupChatWithMcp(options: GroupMcpCompletionOption
                 purpose: options.meta?.purpose ? `${options.meta.purpose}（工具续写）` : '群聊工具续写',
             }
             : { appId: 'groupchat', appName: '群聊', ...options.meta };
-        // 和私聊同一个出口：错误格式化、调用记录、流式增量都在 safeFetchJson 里。聊天接口不自动重发。
+        // 和私聊同一个出口：错误格式化、调用记录、流式增量都在 safeFetchJson 里。服务繁忙时的自动重试也在那里。
         const data = await safeFetchJson(options.url, {
             method: 'POST',
             headers: options.headers,

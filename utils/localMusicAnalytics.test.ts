@@ -104,6 +104,8 @@ describe('本地音乐统计', () => {
 
     await click(host.querySelector('button[title="删除"]') as HTMLButtonElement);
     await click(buttonByText('删除'));
+    // 真删除要写库，负载高时一次 flush 等不完
+    await vi.waitFor(() => expect(trackEvent).toHaveBeenCalled());
     expect(trackEvent.mock.calls).toEqual([['删除一首本地音乐']]);
     expect(await listLocalTracks()).toEqual([]);
     expect(reported()).not.toContain(SECRET);

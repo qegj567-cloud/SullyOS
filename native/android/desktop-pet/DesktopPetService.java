@@ -416,7 +416,7 @@ public final class DesktopPetService extends Service {
             }
             public void unavailable() {
                 p.closeShots();
-                if (visible(p)) running.view.say("找不到截图文件夹了，请重新选择");
+                if (visible(p)) running.view.say("未找到截图文件夹，请重新选择");
             }
             public void detected(String token) {
                 if (visible(p) && p.authorized == null && running.view.photoTicket == null) running.view.invite(token);
@@ -672,7 +672,7 @@ public final class DesktopPetService extends Service {
         long remaining = SHOT_TIMEOUT_MS - (SystemClock.elapsedRealtime() - p.consent);
         if (remaining > 0) { main.postDelayed(expireReading,remaining); return; }
         p.forgetImage("timeout");
-        if (visible(p)) view.reply("识图超时，这次没收到回复","tilt");
+        if (visible(p)) view.reply("识图超时，未收到回复","tilt");
     }
 
     private void cancelRecheck() {
@@ -1697,7 +1697,7 @@ public final class DesktopPetService extends Service {
             if (pet.ticket != null && now - pet.issued < CARE_TIMEOUT_MS) {
                 if (!"settle".equals(kind)) {
                     if ("feed".equals(pet.command)) say("点心还在送，只会喂一次。");
-                    else say("正在处理上一件事，稍后再试。");
+                    else say("正在处理上一项操作，请稍后再试。");
                 }
                 return;
             }
@@ -1710,7 +1710,7 @@ public final class DesktopPetService extends Service {
             boolean feed = "feed".equals(kind);
             if (!pet.emit("care",ticket)) {
                 pet.ticket = null;
-                if (feed) careDone(now,"没连上糯米机，这份点心还没喂。","snacks");
+                if (feed) careDone(now,"无法连接糯米机，点心尚未投喂。","snacks");
                 else say("请回应用打开伙伴菜单");
                 return;
             }
@@ -1721,8 +1721,8 @@ public final class DesktopPetService extends Service {
                 if (!visible(pet)) return;
                 // Once claimed, a write could have committed without its receipt. Never replay it.
                 if (!feed) view.careDone(now,"请回应用核对进度",null);
-                else if (pet.claimed) view.careDone(now,"还没收到投喂结果，请先核对手记。","journal");
-                else view.careDone(now,"糯米机没有响应，这份点心还没喂。","snacks");
+                else if (pet.claimed) view.careDone(now,"尚未收到投喂结果，请先核对手记。","journal");
+                else view.careDone(now,"糯米机未响应，点心尚未投喂。","snacks");
             },CARE_TIMEOUT_MS);
         }
 
@@ -1798,13 +1798,13 @@ public final class DesktopPetService extends Service {
                 postDelayed(() -> {
                     if (ticket.equals(photoTicket) && getVisibility() == VISIBLE) {
                         cancelPhoto();
-                        if (view == this && visible(pet)) say("打不开系统选图，请检查悬浮窗权限");
+                        if (view == this && visible(pet)) say("无法打开系统选图，请检查悬浮窗权限");
                     }
                 }, 4000);
                 postDelayed(() -> { if (ticket.equals(photoTicket)) cancelPhoto(); }, 120000);
             } catch (RuntimeException unavailable) {
                 cancelPhoto();
-                say("打不开系统选图，请稍后重试");
+                say("无法打开系统选图，请稍后重试");
             }
         }
 
@@ -1859,7 +1859,7 @@ public final class DesktopPetService extends Service {
             previewTicket=token;
             source.read(token,data->{
                 if (view != this || !visible(pet) || source != pet.shots || !token.equals(previewTicket)) return;
-                if (data == null) { previewTicket=null; say("这张图读不到了，可以长按选图"); return; }
+                if (data == null) { previewTicket=null; say("无法读取此图片，可长按桌宠重新选图"); return; }
                 previewImage(token,data,source);
             });
         }
@@ -1883,7 +1883,7 @@ public final class DesktopPetService extends Service {
                     previewTicket=null;
                     if (touching || popup instanceof MenuCard) return;
                     if (bitmap == null) { say("无法预览，未发送"); return; }
-                    LinearLayout box=panel("只分享这一张");
+                    LinearLayout box=panel("仅分享此图片");
                     ImageView image=new ImageView(getContext());
                     image.setImageBitmap(bitmap);
                     image.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -1932,7 +1932,7 @@ public final class DesktopPetService extends Service {
                 case "pout": play("pout",800); break;
                 case "wave": default: play("wave",1800);
             }
-            say(failed ? "没看成，请回应用检查解锁状态和 API 设置" : text);
+            say(failed ? "识图失败，请回应用检查解锁状态和 API 设置" : text);
         }
 
         private void showMenu() {
@@ -2219,7 +2219,7 @@ public final class DesktopPetService extends Service {
                     if (c.ends>0 || c.fresh)
                         action(strip(drawer,0,2),"行程与明信片",1,SOFT,()->open("outing"));
                 } else if ("travel".equals(page)) {
-                    note("独自旅行 · 15 或 30 分钟\n带上"+c.bag+"，回来带明信片。这趟不调用 API 写信。");
+                    note("独自旅行 · 15 或 30 分钟\n带上"+c.bag+"，回来带明信片。本次旅行不调用 API 写信。");
                     action(strip(drawer,0,2),"出发 · "+(c.price==0?"免费":c.price+" 团子币"),1,PRIMARY,()->requestCare("travel",0,c.price));
                     LinearLayout more=strip(drawer,0,2);
                     chip(more,"返回",1,SOFT,()->select("out"));

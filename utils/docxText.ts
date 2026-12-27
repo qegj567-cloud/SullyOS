@@ -3,7 +3,7 @@ import JSZip from 'jszip';
 export const extractDocxText = async (file: File): Promise<string> => {
   const zip = await JSZip.loadAsync(new Uint8Array(await file.arrayBuffer()));
   const documentXml = await zip.file('word/document.xml')?.async('string');
-  if (!documentXml) throw new Error('没有在 Word 文件中找到正文');
+  if (!documentXml) throw new Error('未在 Word 文件中找到正文');
   const xml = new DOMParser().parseFromString(documentXml, 'application/xml');
   if (xml.querySelector('parsererror')) throw new Error('Word 文件正文无法解析');
   const paragraphs = Array.from(xml.getElementsByTagNameNS('*', 'p'));

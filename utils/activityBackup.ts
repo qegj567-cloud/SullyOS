@@ -1,16 +1,16 @@
 import type { FriendFeedState } from './friendFeed';
 import type { FriendFeedImage } from './friendFeedSource';
 import { isLocalFriendImage } from './friendFeedImages';
-import { stripBackupImages } from './backupExport';
 import { defaultFriendFeedSettings } from './friendFeedSettings';
 
 /** These records live in assets for historical reasons, but contain user history/settings. */
 export const isActivityTextAsset = (id: string): boolean =>
-    ['friend_feed_v1', 'friend_feed_api', 'desktop_pet_v1', 'desktop_pet_api', 'home_visits_v1'].includes(id)
+    ['friend_feed_v1', 'friend_feed_api', 'desktop_pet_v1', 'desktop_pet_api', 'home_visits_v1', 'year_review_history_v1'].includes(id)
     || id.startsWith('friend_feed_eval_v1_') || id.startsWith('home_secrets_v1_')
     || id==='vector_closet_groups_v1' || id.startsWith('vector_closet_v1_');
 
 export type ActivityTextAsset = { id: string; data: string };
+
 /** Closet photos reference an immutable saved item and an edited part inside it. */
 export function closetPictureOwner(id: string): string | undefined {
     const match = /^vector_closet_image_v1_([\da-f-]{36})_/.exec(id);
@@ -33,14 +33,6 @@ export function withoutPetObservation<T extends {id:string;data:unknown}>(row:T)
     }
     if(!changed)return row;
     return {...row,data:JSON.stringify(state)};
-}
-export function exportActivityTextAsset(item: { id: string; data: unknown }): ActivityTextAsset | undefined {
-    // The feed has its own typed section, including its text-only image stripping.
-    // 字体库（font_library_*）是媒体：跟整合备份和媒体包走，不进纯文字备份，见 docs/font-library.md。
-    if (!isActivityTextAsset(item.id) || item.id === 'friend_feed_v1') return undefined;
-    if (typeof item.data !== 'string') throw new Error('活动文字存档格式不正确，请保留原存档');
-    const payload=JSON.parse(withoutPetObservation({id:item.id,data:item.data}).data);
-    return { id: item.id, data: JSON.stringify(stripBackupImages(payload)) };
 }
 
 export type FriendFeedMediaBackup = { version: 1; posts: { id: string; images: FriendFeedImage[] }[]; coverImages?: Record<string,string> };

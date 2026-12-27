@@ -12,7 +12,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true }));
+vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true, IS_PACKAGED_APP: true }));
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
@@ -52,6 +52,30 @@ describe('iOS 安装包外壳', () => {
         expect(launch).toContain('removeWebKitTempLeftovers()');
         expect(appDelegate).toContain('"com.apple.WebKit.Networking"), "FileSystemWritableStream"');
         expect(appDelegate).toContain('"WKFileUploadPanel-"');
+    });
+
+    it('读取 Apple 健康的插件、能力和用途说明都在，只读不写', () => {
+        const read = (rel: string) => readFileSync(join(root, rel), 'utf8');
+        // 缺用途说明时一请求授权就闪退；缺能力时请求直接报错
+        expect(read('ios/App/App/Info.plist')).toContain('NSHealthShareUsageDescription');
+        expect(read('ios/App/App/Info.plist')).not.toContain('NSHealthUpdateUsageDescription');
+        expect(read('ios/App/App/App.entitlements')).toMatch(/com\.apple\.developer\.healthkit<\/key>\s*<true\/>/);
+        expect(read('ios/App/App/MainViewController.swift')).toContain('AppleHealthPlugin()');
+        expect(read('ios/App/App.xcodeproj/project.pbxproj')).toContain('AppleHealthPlugin.swift in Sources');
+        expect(read('ios/App/App/AppleHealthPlugin.swift')).toContain('requestAuthorization(toShare: nil');
+    });
+
+    it('通话实时活动的声明、插件和扩展都在', () => {
+        const read = (rel: string) => readFileSync(join(root, rel), 'utf8');
+        // 缺这项声明时系统直接拒绝启动实时活动，构建却照样通过
+        expect(read('ios/App/App/Info.plist')).toMatch(/NSSupportsLiveActivities<\/key>\s*<true\/>/);
+        expect(read('ios/App/App/MainViewController.swift')).toContain('CallActivityPlugin()');
+        expect(read('ios/App/App/AppDelegate.swift')).toContain('CallActivityPlugin.endBeforeTermination()');
+        const pbxproj = read('ios/App/App.xcodeproj/project.pbxproj');
+        expect(pbxproj).toContain('CallActivityPlugin.swift in Sources');
+        expect(pbxproj).toContain('Widgets.appex in Embed Foundation Extensions');
+        // 头像从共享文件夹读，扩展要和主 App 在同一个组里
+        expect(read('ios/App/Widgets/Widgets.entitlements')).toContain('group.com.friedsully.os');
     });
 
     it('不报 display-mode: standalone 也按全屏应用处理，应用自带状态栏默认隐藏', async () => {

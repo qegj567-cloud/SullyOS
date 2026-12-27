@@ -1,9 +1,8 @@
 import { normalizeModelIds } from './modelList';
+import { matchesSearch } from './textSearch';
 
 export const buildModelPickerView = (models: unknown[], filter: string) => {
-    const q = filter.trim().toLowerCase();
-    const safeModels = normalizeModelIds(models);
-    const filtered = q ? safeModels.filter(model => model.toLowerCase().includes(q)) : safeModels;
+    const filtered = normalizeModelIds(models).filter(model => matchesSearch(model, filter));
     let commonPrefix = '';
     if (filtered.length >= 2) {
         let prefix = filtered[0];

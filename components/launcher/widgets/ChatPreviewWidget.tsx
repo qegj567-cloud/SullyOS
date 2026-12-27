@@ -21,10 +21,10 @@ const ChatPreviewWidget: React.FC<LauncherWidgetProps> = ({ size, config, editin
 
     if (!char) {
         return (
-            <WidgetCard kind={KIND} size={size} label="还没有角色，去创建" editing={editing} onClick={() => openApp(AppID.Character)}
+            <WidgetCard kind={KIND} size={size} label="暂无角色，点击创建" editing={editing} onClick={() => openApp(AppID.Character)}
                 className="flex flex-col items-center justify-center gap-2 p-4 text-center">
                 <WidgetAvatar char={null} className="w-10 h-10 text-base" />
-                <WidgetPlaceholder>还没有角色</WidgetPlaceholder>
+                <WidgetPlaceholder>暂无角色</WidgetPlaceholder>
             </WidgetCard>
         );
     }
@@ -35,7 +35,7 @@ const ChatPreviewWidget: React.FC<LauncherWidgetProps> = ({ size, config, editin
         : last === null
             ? char.description?.trim()
                 ? <span className="sully-widget-text opacity-75">{char.description.trim()}</span>
-                : <WidgetPlaceholder className="!text-[12px]">还没有聊过，点一下打个招呼</WidgetPlaceholder>
+                : <WidgetPlaceholder className="!text-[12px]">暂无聊天，点击打招呼</WidgetPlaceholder>
             : null;
     const nameRow = (
         <span className="sully-widget-header flex items-center gap-1.5 min-w-0">

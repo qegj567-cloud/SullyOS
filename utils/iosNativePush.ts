@@ -47,7 +47,7 @@ const requestDeviceToken = async (): Promise<string> => {
     PushNotifications.addListener('registrationError', ({ error }) =>
       settle.reject(fail(`向苹果推送服务注册失败：${error}`, 'channel-unreachable'))),
   ]);
-  const timer = setTimeout(() => settle.reject(fail('向苹果推送服务注册超时，请检查网络后再试。', 'channel-unreachable')), REGISTRATION_TIMEOUT_MS);
+  const timer = setTimeout(() => settle.reject(fail('向苹果推送服务注册超时，请检查网络后重试。', 'channel-unreachable')), REGISTRATION_TIMEOUT_MS);
   try {
     await PushNotifications.register().catch((error) => {
       throw fail(`向苹果推送服务注册失败：${(error as Error)?.message || error}`, 'channel-unreachable');
@@ -72,11 +72,11 @@ export const ensureIosNativeSubscription = async (
   let { receive } = await PushNotifications.checkPermissions();
   if (receive !== 'granted' && receive !== 'denied') ({ receive } = await PushNotifications.requestPermissions());
   if (receive !== 'granted') {
-    throw fail('通知权限未授予。请到 iPhone 的「设置 → 通知」里允许这个 App 发送通知。', 'permission');
+    throw fail('通知权限未授予。请前往 iPhone 的「设置 → 通知」，允许此 App 发送通知。', 'permission');
   }
   const token = (!fresh && readStoredToken()) || await requestDeviceToken();
   const keys = await NativePush.getWebPushKeys();
-  if (!keys?.p256dh || !keys?.auth) throw new Error('没拿到推送加密用的公钥，请更新 App 后再试。');
+  if (!keys?.p256dh || !keys?.auth) throw new Error('未获取到推送加密所需的公钥，请更新 App 后重试。');
   return { endpoint: buildApnsRelayEndpoint(token), keys: { p256dh: keys.p256dh, auth: keys.auth } };
 };
 
@@ -152,9 +152,9 @@ const readSavedAvatars = (): Record<string, string> => {
 };
 
 const renderNotificationAvatar = async (avatar: string): Promise<string> => {
-  const [{ isBlobRef, getBlobForRef }, { toSquarePngDataUrl }] = await Promise.all([import('./blobRef'), import('./iconRaster')]);
-  const source = isBlobRef(avatar) ? await getBlobForRef(avatar) : avatar;
-  if (!source) throw new Error('头像图片已经找不到了');
+  const [{ isBlobRef, getBlobForRef }, { toSquarePngDataUrl }, { resolveBuiltinSullyAssetUrl }] = await Promise.all([import('./blobRef'), import('./iconRaster'), import('./builtinSullyAssets')]);
+  const source = isBlobRef(avatar) ? await getBlobForRef(avatar) : resolveBuiltinSullyAssetUrl(avatar) ?? avatar;
+  if (!source) throw new Error('未找到头像图片');
   return (await toSquarePngDataUrl(source, NOTIFICATION_AVATAR_SIZE)).replace(/^data:image\/png;base64,/, '');
 };
 

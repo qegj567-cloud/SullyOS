@@ -33,9 +33,9 @@ export function furnitureInteractions(room,catalog,itemId,{activities=[],seat=nu
 }
 
 // A semicircle over the furniture; constrain the whole wheel, not each button.
-export function interactionArcLayout({x,y,width,height,count,modelWidth=440}){
- const n=Math.min(4,count),w=Math.min(width-24,Math.max(176,Math.min(420,modelWidth*1.08))),h=Math.min(height<500?160:270,Math.max(140,w*.64)),side=x+w/2>width?'left':'right';
- const left=Math.max(12,Math.min(width-w-12,x-w/2));
+export function interactionArcLayout({x,y,width,height,count,modelWidth=440,insetLeft=0,insetRight=0}){
+ const n=Math.min(4,count),w=Math.min(width-insetLeft-insetRight-24,Math.max(176,Math.min(420,modelWidth*1.08))),h=Math.min(height<500?160:270,Math.max(140,w*.64)),side=x+w/2>width-insetRight?'left':'right';
+ const left=Math.max(12+insetLeft,Math.min(width-insetRight-w-12,x-w/2));
  const top=Math.max(height<500?70:135,Math.min(height-h-96,y-h*.77));
  const points=Array.from({length:n},(_,i)=>{const angle=(n===1?-90:-142+i/(n-1)*104)*Math.PI/180;return {x:w/2+Math.cos(angle)*w*.40,y:h*.77+Math.sin(angle)*h*.56};});
  return {left,top,width:w,height:h,side,points};

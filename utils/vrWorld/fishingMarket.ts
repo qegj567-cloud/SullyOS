@@ -15,6 +15,8 @@ import type { DinosaurGarden, DinoOrigin } from './dinosaurTypes';
 import { readDinosaurGarden } from './dinosaurStorage';
 import { AIVEN_FISH_SALE_REPLIES, validAivenFishSale, type AivenFishSale } from './fishingSale';
 import { marketEncounterText, realizeMarketEncounter, validMarketEncounter, validMarketEncounterResult, validMarketPersona, type MarketNPCPersona, type MarketEncounter, type MarketEncounterResult } from './marketEncounters';
+import { IS_PACKAGED_APP } from '../iosPackage';
+import { HOST, REMOVE_APP } from '../platformWording';
 
 // A leaf module: importing the backup adapter must not pull in DB/prompt execution.
 export const FISHING_MARKET_STORAGE_KEY = LEGACY_MARKET_KEY;
@@ -188,9 +190,9 @@ export function readFishingMarketView(): Readonly<FishingMarketState> {
 const parseFishingMarket = (source: string | null): FishingMarketState => {
     if (source === null) return createFishingMarketState();
     let raw: FishingMarketState;
-    try { raw = JSON.parse(source); } catch { throw new Error('水域存档无法读取，请先导出备份；没有覆盖原存档'); }
+    try { raw = JSON.parse(source); } catch { throw new Error('水域存档无法读取，请先导出备份；未覆盖原存档'); }
     if (!raw || raw.version !== 1 || !Array.isArray(raw.inventory) || !Array.isArray(raw.listings) || !Array.isArray(raw.requests)
-        || !Array.isArray(raw.ledger) || !raw.accounts || !Number.isFinite(raw.seed)) throw new Error('水域存档格式不兼容；没有覆盖原存档');
+        || !Array.isArray(raw.ledger) || !raw.accounts || !Number.isFinite(raw.seed)) throw new Error('水域存档格式不兼容；未覆盖原存档');
     if (typeof raw.accounts !== 'object' || Array.isArray(raw.accounts) || Object.values(raw.accounts).some(n => !Number.isSafeInteger(n) || n < 0)) throw new Error('钱包数据异常，请先导出备份');
     if (raw.sarCollection !== undefined && (!raw.sarCollection || raw.sarCollection.version !== 1 || !raw.sarCollection.actors || typeof raw.sarCollection.actors !== 'object' || Array.isArray(raw.sarCollection.actors)
         || Object.values(raw.sarCollection.actors).some(entry => !entry || !Array.isArray(entry.chips) || !Array.isArray(entry.modules) || [...entry.chips, ...entry.modules].some(id => typeof id !== 'string' || !id)))) throw new Error('收集图鉴存档异常，请先备份');
@@ -198,10 +200,10 @@ const parseFishingMarket = (source: string | null): FishingMarketState => {
         || Object.values(raw.buybackBudgets).some(b => !b || typeof b.day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(b.day) || !Number.isSafeInteger(b.earned) || b.earned < 0))) throw new Error('回收额度存档异常，请先备份');
     if (raw.sarCharacterModules !== undefined && (!raw.sarCharacterModules || typeof raw.sarCharacterModules !== 'object' || Array.isArray(raw.sarCharacterModules)
         || Object.values(raw.sarCharacterModules).some(bag => !bag || typeof bag !== 'object' || Array.isArray(bag) || Object.values(bag).some(n => !Number.isSafeInteger(n) || n < 0)))) throw new Error('角色仓库存档异常，请先备份');
-    if (raw.collectionEntries !== undefined && (!Array.isArray(raw.collectionEntries) || raw.collectionEntries.some(e => !e || typeof e.actorId !== 'string' || !speciesById(e.speciesId) || !Number.isFinite(e.firstObtainedAt) || !Array.isArray(e.acquisitionIds) || e.acquisitionIds.some(id => typeof id !== 'string') || (e.announcement && (typeof e.announcement.id !== 'string' || typeof e.announcement.published !== 'boolean'))))) throw new Error('个人图鉴存档无法读取；没有覆盖原存档');
-    if (raw.fishingTrips !== undefined && (!Array.isArray(raw.fishingTrips) || raw.fishingTrips.some(t => !t?.catch?.id || typeof t.catch.ownerId !== 'string' || !speciesById(t.catch.speciesId) || !Number.isFinite(t.catch.caughtAt) || !['pending', 'settled'].includes(t.status) || (t.status === 'settled' && (!t.result || !['keep', 'release', 'sell'].includes(t.result.disposition) || typeof t.result.reaction !== 'string' || (t.result.shareToUser !== null && typeof t.result.shareToUser?.text !== 'string')))))) throw new Error('钓鱼记录无法读取；没有覆盖原存档');
+    if (raw.collectionEntries !== undefined && (!Array.isArray(raw.collectionEntries) || raw.collectionEntries.some(e => !e || typeof e.actorId !== 'string' || !speciesById(e.speciesId) || !Number.isFinite(e.firstObtainedAt) || !Array.isArray(e.acquisitionIds) || e.acquisitionIds.some(id => typeof id !== 'string') || (e.announcement && (typeof e.announcement.id !== 'string' || typeof e.announcement.published !== 'boolean'))))) throw new Error('个人图鉴存档无法读取；未覆盖原存档');
+    if (raw.fishingTrips !== undefined && (!Array.isArray(raw.fishingTrips) || raw.fishingTrips.some(t => !t?.catch?.id || typeof t.catch.ownerId !== 'string' || !speciesById(t.catch.speciesId) || !Number.isFinite(t.catch.caughtAt) || !['pending', 'settled'].includes(t.status) || (t.status === 'settled' && (!t.result || !['keep', 'release', 'sell'].includes(t.result.disposition) || typeof t.result.reaction !== 'string' || (t.result.shareToUser !== null && typeof t.result.shareToUser?.text !== 'string')))))) throw new Error('钓鱼记录无法读取；未覆盖原存档');
     if (raw.fishingTrips?.some(t => (t.sale !== undefined && !validAivenFishSale(t.sale)) || (t.result?.disposition === 'sell' && !t.sale))
-        || raw.ledger.some(e => e.aivenSale !== undefined && !validAivenFishSale(e.aivenSale))) throw new Error('售鱼回执无法读取；没有覆盖原存档');
+        || raw.ledger.some(e => e.aivenSale !== undefined && !validAivenFishSale(e.aivenSale))) throw new Error('售鱼回执无法读取；未覆盖原存档');
     if (raw.sarFamiliarity !== undefined) validateFamiliarity(raw.sarFamiliarity);
     if (raw.kanataHalloween !== undefined) validateHalloween(raw.kanataHalloween);
     if (raw.kanataChristmas !== undefined) validateChristmas(raw.kanataChristmas);
@@ -210,7 +212,7 @@ const parseFishingMarket = (source: string | null): FishingMarketState => {
         (p.npcPersona !== undefined && !validMarketPersona(p.npcPersona))
         || (p.encounter !== undefined && (!validMarketEncounter(p.encounter) || !validMarketPersona(p.npcPersona)))
         || (p.encounterResult !== undefined && (!p.encounter || !validMarketEncounterResult(p.encounterResult)))))
-        throw new Error('路人事件存档异常，请先备份；没有覆盖原存档');
+        throw new Error('路人事件存档异常，请先备份；未覆盖原存档');
     return migrateFishingCollection({ ...raw, ...(raw.dinosaurGarden ? {dinosaurGarden:readDinosaurGarden(raw.dinosaurGarden)} : {}), research: raw.research || {}, discovered: raw.discovered || [],
         listings: raw.listings.map(p => ({ ...p, comments: p.comments || [] })),
         requests: raw.requests.map(p => ({ ...p, comments: p.comments || [], kind: p.kind || (p.speciesId ? 'item' : 'favor') })),
@@ -224,7 +226,7 @@ export const saveFishingMarketState = (state: FishingMarketState, storage: Pick<
         storage.setItem(FISHING_MARKET_STORAGE_KEY, value);
     } catch (error) {
         if ((error as { name?: string } | null)?.name !== 'QuotaExceededError') throw error;
-        const failure = new Error('浏览器的本地存储（localStorage）额度不足，本次彼方存档未写入。请先备份，不要清空网站数据或反复刷新。', { cause: error });
+        const failure = new Error(`${HOST}的本地存储（localStorage）额度不足，本次彼方存档未写入。请先备份，不要${IS_PACKAGED_APP ? REMOVE_APP : '清空网站数据或反复刷新'}。`, { cause: error });
         failure.name = 'QuotaExceededError';
         throw failure;
     }

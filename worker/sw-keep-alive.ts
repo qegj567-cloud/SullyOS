@@ -89,7 +89,9 @@ const staticManifest = typeof __STATIC_CACHE_MANIFEST__ === 'undefined' ? undefi
 // 1.20.0: 静态资源缓存、离线启动、用户确认更新；保留原推送注册。
 // 1.22.0: amsg-sw next.8，修复并发冲刷回执与分片收尾失败的诊断。
 // 1.23.0: 移除主动消息 1.0 的本地定时器（proactive-start / stop / sync 消息不再处理）。
-const SW_VERSION = '1.23.0';
+// 1.24.0: 点见面回复的完成通知时带上「回到见面」的去处，页面据此打开见面而不是私聊。
+// 1.25.0: 完成通知的去处由推送带来，这里不再推算，原样交给页面。
+const SW_VERSION = '1.25.0';
 
 const PING_INTERVAL = 15_000;
 const MAX_MANUAL_ALIVE_MS = 5 * 60_000;
@@ -726,6 +728,7 @@ sw.addEventListener('pushsubscriptionchange', (event: Event) => {
 sw.addEventListener('notificationclick', (event: NotificationEvent) => {
   const payload = event.notification.data?.payload || event.notification.data || {};
   const diagnostic = diagnosticRunId(payload?.metadata);
+  // 页面和冷启动参数都只带这一格：角色编号，或者云端生成写好的去处（utils/noticeTarget.ts）。原样交给页面去认。
   const charId = diagnostic ? '' : payload?.metadata?.charId || payload?.charId || '';
   event.notification.close();
 

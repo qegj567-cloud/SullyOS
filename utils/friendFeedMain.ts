@@ -1,3 +1,4 @@
+import { splitInlineThinking } from './assistantThinking';
 import {prepareFriendFeedEmotionTask, landFriendFeedEmotionAction} from './friendFeedEmotion';
 import {extractFriendFeedReplyTags} from './friendFeedReplyFormat';
 import type {Message} from '../types';
@@ -19,8 +20,7 @@ export async function prepareFriendFeedMainTask(charId: string,disclosure?:Frien
 }
 
 export async function consumeFriendFeedMainReply(charId: string, raw: string, actions: unknown[] = [], expectedId?: string) {
-    const spoken = raw.replace(/<(think|thinking|thought)>[\s\S]*?<\/\1>/gi, '')
-        .replace(/<(?:think|thinking|thought)>[\s\S]*$/gi, '');
+    const spoken = splitInlineThinking(raw).content;
     const parsed = extractFriendFeedReplyTags(spoken);
     let text = parsed.text;
     const fence = String.fromCharCode(96).repeat(3);

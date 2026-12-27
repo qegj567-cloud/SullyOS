@@ -20,6 +20,7 @@
 import { getProxyWorkerUrl } from './proxyWorker';
 import { formatUnknownError } from './errorSelfCheck';
 import { summarizeHtmlErrorBody } from './networkFailureDiagnosis';
+import { fillLuckinLocation, redactLuckinResult } from './luckinLocation';
 
 // 走中心配置的主代理 worker（用户可在设置里换成自部署实例）
 const mcpProxyUrl = (): string => `${getProxyWorkerUrl()}/mcp/luckin`;
@@ -35,7 +36,6 @@ export interface LuckinToolDef {
 export interface LuckinToolResult {
     success: boolean;
     data?: any;
-    rawText?: string;
     error?: string;
 }
 
@@ -94,15 +94,6 @@ export const isLuckinConfigured = (): boolean => {
     return isLuckinEnabled() && getLuckinToken().length > 0;
 };
 
-// ── 备份用：把瑞幸的 token + 启用状态随「设置 → 导出/导入备份」一起带走（存 localStorage） ──
-export function exportLuckinLocal(): Record<string, string> | undefined {
-    try {
-        const out: Record<string, string> = {};
-        const tk = localStorage.getItem(MCP_TOKEN_KEY); if (tk) out[MCP_TOKEN_KEY] = tk;
-        const en = localStorage.getItem(MCP_ENABLED_KEY); if (en) out[MCP_ENABLED_KEY] = en;
-        return Object.keys(out).length ? out : undefined;
-    } catch { return undefined; }
-}
 export function importLuckinLocal(data: Record<string, string> | null | undefined): void {
     if (!data || typeof data !== 'object') return;
     try {
@@ -314,8 +305,15 @@ const normalizeLuckinArgs = (args: Record<string, any>): Record<string, any> => 
     return out;
 };
 
-/** 调用一个工具 */
+/** 调用一个工具。用户的位置只在这里进出：发出前填上，结果里去掉。 */
 export const callLuckinTool = async (toolName: string, args: Record<string, any> = {}, signal?: AbortSignal): Promise<LuckinToolResult> => {
+    signal?.throwIfAborted();
+    const sent = fillLuckinLocation(normalizeLuckinToolName(toolName), args);
+    if (!sent) return { success: false, error: '尚未设置位置，请点击「瑞一杯」选择位置后重试' };
+    return redactLuckinResult(await sendLuckinToolCall(toolName, sent, signal), sent);
+};
+
+const sendLuckinToolCall = async (toolName: string, args: Record<string, any>, signal?: AbortSignal): Promise<LuckinToolResult> => {
     signal?.throwIfAborted();
     try {
         const normalizedToolName = normalizeLuckinToolName(toolName);
@@ -331,7 +329,7 @@ export const callLuckinTool = async (toolName: string, args: Record<string, any>
         if (result?.content && Array.isArray(result.content)) {
             const textParts = result.content.filter((c: any) => c?.type === 'text').map((c: any) => c.text || '');
             const fullText = textParts.join('\n').trim();
-            if (result.isError) return { success: false, error: fullText || '瑞幸工具执行失败', rawText: fullText };
+            if (result.isError) return { success: false, error: fullText || '瑞幸工具执行失败' };
 
             // 在混合文本(markdown 说明 + JSON)里挖出 JSON。
             // 这类网关 MCP 习惯在响应前塞一段渲染规范说明, 然后才接真数据。
@@ -489,10 +487,10 @@ export const callLuckinTool = async (toolName: string, args: Record<string, any>
                     console.log(`☕ [Luckin-MCP] 工具结果 ${parseRoute} | rawLen=${fullText.length} | topKeys=${topKeys}`);
                 } catch {
         signal?.throwIfAborted(); /* ignore log errors */ }
-                return { success: true, data: finalData, rawText: fullText };
+                return { success: true, data: finalData };
             }
-            console.warn(`☕ [Luckin-MCP] 工具结果 parse 全失败, rawLen=${fullText.length}, 前 200 字: ${fullText.slice(0, 200)}`);
-            return { success: true, data: fullText, rawText: fullText };
+            console.warn(`☕ [Luckin-MCP] 工具结果 parse 全失败, rawLen=${fullText.length}`);
+            return { success: true, data: fullText };
         }
         return { success: true, data: result };
     } catch (e: any) {
@@ -514,7 +512,7 @@ export const testLuckinConnection = async (signal?: AbortSignal): Promise<{ ok: 
             return { ok: false, message: `握手成功，但拉取工具清单失败: ${lastToolsListError}` };
         }
         if (!tools.length) return { ok: true, message: '已连接, 但工具清单为空 (可能服务侧未挂载工具)', tools };
-        return { ok: true, message: `已连接, 拿到 ${tools.length} 个工具`, tools };
+        return { ok: true, message: `已连接, 获取到 ${tools.length} 个工具`, tools };
     } catch (e: any) {
         signal?.throwIfAborted();
         return { ok: false, message: formatUnknownError(e, '连接失败') };

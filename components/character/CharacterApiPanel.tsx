@@ -29,7 +29,7 @@ export default function CharacterApiPanel({
         {character.dialogueApi ? '目前使用的为：' : '目前跟随设置中的 API：'}
         {describeDialogueApi(character.dialogueApi || apiConfig, apiPresets)}
       </p>
-      <p className="text-[11px] text-slate-500 leading-relaxed">
+      <p className="text-xs text-slate-500 leading-relaxed">
         用于私聊、见面、电话、群聊逐人回复、彼方角色活动和主动消息。App 独立 API 优先；TRPG 等统一生成和记忆、情绪、识图、语音合成仍用原配置。
       </p>
       <div className="flex flex-wrap gap-2">
@@ -58,7 +58,7 @@ export default function CharacterApiPanel({
           onCommit={(next) => onChange(next)}
           followButtonLabel="跟随设置中的 API"
           followSummary={describeDialogueApi(apiConfig, apiPresets)}
-          helperText="选择预设立即生效；下方直接修改会同步所有使用该预设的位置。只给当前角色换 API，可选择另一预设。"
+          helperText="选择预设立即生效；下方直接修改会同步所有使用该预设的位置。如需仅为当前角色更换 API，可选择另一预设。"
           meta={{
             appId: 'character',
             appName: '神经链接',

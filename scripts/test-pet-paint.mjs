@@ -117,6 +117,28 @@ try{
     await click(q('#replace [value="open"]'));
     await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('已打开造型'));
     assert.deepEqual((await project()).edits.fronthair_15,reopened.edits.fronthair_15);
+    // The embedded pet studio adds its own day/night sheet on top of the standalone editor.
+    await page.goto(origin+'/like520/vector-studio/index.html?embed=desktop-pet&body=01#clothes');
+    await q('header:not([inert])').waitFor({state:'attached',timeout:30000});
+    await page.addStyleTag({path:'components/desktopPet/studioTide.css'});
+    await click(q('[data-clothing-slot=coat]'));
+    await click(q('[data-garment=cloth-276]'));
+    const labels=q('#figurePanel .garment-colors label');
+    await labels.filter({hasText:'白衬领'}).first().waitFor({state:'attached'});
+    for(const tide of ['day','night']){
+      const readable=await labels.evaluateAll((nodes,tide)=>{
+        document.documentElement.dataset.tide=tide;
+        const sample=document.createElement('span');
+        sample.style.cssText='color:var(--ink);background:var(--wash)';
+        document.body.append(sample);
+        const expected=getComputedStyle(sample);
+        const matches=nodes.every(el=>getComputedStyle(el).color===expected.color &&
+          getComputedStyle(el).backgroundColor===expected.backgroundColor);
+        sample.remove();
+        return matches;
+      },tide);
+      assert.ok(readable,'garment region labels use matching '+tide+' ink and surface');
+    }
     assert.deepEqual(errors,[]);
     await page.close();
     console.log(touch?'Touch paint, pick, export and restore passed':'Mouse paint, pick, export and restore passed');

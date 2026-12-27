@@ -22,9 +22,9 @@ function readState(): InvitationState | null {
     return { status: 'suppressed' };
 }
 
-function saveState(state: InvitationState): boolean {
+function saveState(state: InvitationState, storage: Pick<Storage, 'setItem'> = localStorage): boolean {
     try {
-        localStorage.setItem(FEEDBACK_INVITATION_KEY, JSON.stringify(state));
+        storage.setItem(FEEDBACK_INVITATION_KEY, JSON.stringify(state));
         return true;
     } catch { return false; }
 }
@@ -67,8 +67,8 @@ export function claimFeedbackInvitation(now = Date.now()): boolean {
     return shouldShowFeedbackInvitation(now) && saveState({ status: 'shown' });
 }
 
-/** 恢复备份代表已有使用历史；不从备份重新激活邀请。 */
-export function suppressFeedbackInvitation(): void {
-    saveState({ status: 'suppressed' });
+/** 恢复备份代表已有使用历史；不从备份重新激活邀请。storage 传要恢复的那个用户的设置，不传就是当前用户。 */
+export function suppressFeedbackInvitation(storage?: Pick<Storage, 'setItem'>): void {
+    saveState({ status: 'suppressed' }, storage);
     if (typeof window !== 'undefined') window.dispatchEvent(new Event(FEEDBACK_INVITATION_EVENT));
 }

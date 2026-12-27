@@ -1,6 +1,6 @@
 // 群聊发给模型的请求怎么拼：生成参数、稳定段与易变尾段、成员召回、重新生成说明。
 // 导演模式与轮询模式共用；设计取舍见 docs/group-chat.md「请求管线」。
-import type { CharacterProfile, Message, UserProfile } from '../../types';
+import type { APIConfig, CharacterProfile, Message, UserProfile } from '../../types';
 import { ContextBuilder } from '../context';
 import { normalizeDialogueMaxTokens } from '../characterApi';
 import { resolveDialogueLlmParams } from '../dialogueLlmParams';
@@ -21,10 +21,11 @@ export const GROUP_DIRECTOR_DEFAULT_MAX_TOKENS = 8000;
 /**
  * 群聊请求体的模型、温度、输出上限与思考参数，取值规则与私聊同一份（resolveDialogueLlmParams）。
  * 导演模式在用户没设上限时用 GROUP_DIRECTOR_DEFAULT_MAX_TOKENS。
- * 思考参数只在轮询模式、这位成员的心象在群里生效时发（isGroupPsycheActive），本群带 MCP 工具时照私聊让步。
+ * 推理强度两种模式都跟所用的 API；强度是「自动」时，思考参数只在轮询模式、这位成员的心象在群里生效时发
+ * （isGroupPsycheActive）。本群带 MCP 工具时照私聊让步。
  */
 export function buildGroupLlmParams(
-    api: { baseUrl: string; model: string; temperature?: number; maxTokens?: number },
+    api: { baseUrl: string; model: string; temperature?: number; maxTokens?: number; reasoningEffort?: APIConfig['reasoningEffort'] },
     mode: GroupReplyMode,
     options: { thinkingActive?: boolean; toolModeActive?: boolean } = {},
 ): { model: string; temperature?: number; max_tokens: number } & Record<string, unknown> {
@@ -213,11 +214,11 @@ ${timeline || '(暂无互动记录)'}
 `;
 }
 
-/** 尾段：所有每轮都会变的内容合成一条，放在群历史之后，按成员标名字。 */
-export function buildGroupVolatileTail(groupGap: string, memberSections: string[]): string {
+/** 尾段：所有每轮都会变的内容合成一条，放在群历史之后，按成员标名字。appStatus 是自定义 App 的状态，不属于哪位成员。 */
+export function buildGroupVolatileTail(groupGap: string, memberSections: string[], appStatus = ''): string {
     return `### 【本轮实时状态】
 （每轮更新。按名字对号入座：每一节只属于标题里的那位成员。）
-${groupGap ? `- 群聊时间流逝感知: ${groupGap}\n` : ''}
+${groupGap ? `- 群聊时间流逝感知: ${groupGap}\n` : ''}${appStatus ? `\n${appStatus}\n` : ''}
 ${memberSections.join('\n')}`;
 }
 
@@ -273,7 +274,7 @@ export function buildGroupRerollPrompt(
 ): string {
     const draft = originals.map(row => {
         const type = row.type || 'text';
-        const bubble = ['text', 'emoji', 'html_card'].includes(type) ? describeRevisionBubble({ ...row, type }) : `[${type}]`;
+        const bubble = ['text', 'emoji', 'html_card', 'app_shortcut_card'].includes(type) ? describeRevisionBubble({ ...row, type }) : `[${type}]`;
         return `${opts.nameOf(row)}：${bubble}`;
     });
     return [

@@ -44,20 +44,20 @@ it.each(['manual', 'adaptive'] as const)('actual ChatApp and home network reques
   return null;
  }
  const root = createRoot(document.createElement('div'));
- vi.mocked(safeFetchJson).mockRejectedValue(new Error('test: captured request'));
+ // 家园和私聊都经 safeFetchJson 发请求：第一次是家园，之后是私聊
+ vi.mocked(safeFetchJson).mockReset().mockResolvedValueOnce({ choices: [{ message: { content: '{"text":"好听"}' } }] }).mockRejectedValue(new Error('test: captured request'));
  vi.spyOn(console, 'error').mockImplementation(() => {});
  try {
-  const fetcher = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ choices: [{ message: { content: '{"text":"好听"}' } }] })));
   const scene: any = { roomId: 'r', roomName: '客厅', present: true, busy: false, actions: [] };
   await generateHomeReply({ char, user, api, scene, records, signal: new AbortController().signal, context: { groups: [], emojis: [], categories: [], realtimeConfig, musicSnapshot: shared.music } });
-  expect(fetcher).toHaveBeenCalledOnce();
-  const homeMessages = JSON.parse(fetcher.mock.calls[0][1]!.body as string).messages;
+  expect(safeFetchJson).toHaveBeenCalledOnce();
+  const homeMessages = JSON.parse(vi.mocked(safeFetchJson).mock.calls[0][1]!.body as string).messages;
   // Home's generator returns text without persisting it. Capture ChatApp second:
   // its deliberately rejected transport writes an error row after the request.
   await act(async () => { root.render(createElement(Probe)); });
   await act(async () => { await chat.triggerAI([]); });
-  expect(safeFetchJson).toHaveBeenCalledOnce();
-  const chatMessages = JSON.parse(vi.mocked(safeFetchJson).mock.calls[0][1]!.body as string).messages;
+  expect(safeFetchJson).toHaveBeenCalledTimes(2);
+  const chatMessages = JSON.parse(vi.mocked(safeFetchJson).mock.calls[1][1]!.body as string).messages;
   expect(homeMessages.slice(1, -1)).toEqual(chatMessages.slice(1, -1));
   expect(homeMessages[0].content).toBe(chatMessages[0].content.split('### 聊天 App 行为规范')[0]);
   expect(homeMessages.at(-1).content.replace(buildHomeScenePrompt(user, scene), '')).toBe(chatMessages.at(-1).content.replace(`\n${ContextBuilder.buildMusicActionGuide(true)}\n`, ''));

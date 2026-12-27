@@ -39,6 +39,15 @@ it('opens with all presets, enables typing on request, and resets after selectio
       input.dispatchEvent(new Event('input', { bubbles: true }));
     });
     expect(names()).toEqual(['写作']);
+    // 没有焦点时冒出来的文字是浏览器自动填充，不拿来筛选
+    act(() => {
+      input.blur();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'someone@example.test');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(names()).toEqual(['写作']);
+    click('[aria-label="清空搜索"]');
+    expect(names().sort()).toEqual(['写作', '翻译']);
     act(() => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, config.baseUrl);
       input.dispatchEvent(new Event('input', { bubbles: true }));

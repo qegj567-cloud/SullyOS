@@ -223,7 +223,7 @@
     background: var(--tide-soft) !important;
     color: var(--tide-ink) !important;
 }
-.pet-home[data-section="settings"] .pet-settings .pet-inline-search { margin: 14px 0 8px; }
+.pet-home[data-section="settings"] .pet-settings .search-field:has(> .pet-inline-search) { margin: 14px 0 8px; }
 .pet-home[data-section="settings"] .pet-settings .pet-mute-grid {
     max-height: min(32vh, 254px);
     overflow-y: auto;

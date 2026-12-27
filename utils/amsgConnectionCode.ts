@@ -11,7 +11,7 @@ function validate(value: unknown): AmsgConnection {
   if (typeof data.workerUrl !== 'string' || typeof data.userId !== 'string' || !data.userId.trim() || data.userId.length > 200 || /[\r\n]/.test(data.userId)) throw new Error('连接码缺少后台地址或原用户身份。');
   let url: URL;
   try { url = new URL(data.workerUrl); } catch { throw new Error('连接码中的后台地址无效。'); }
-  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) throw new Error('后台地址需要是完整的 HTTPS 地址，不能带账号、查询参数或片段。');
+  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) throw new Error('后台地址须为完整的 HTTPS 地址，不能包含账号、查询参数或片段。');
   if (data.serverToken !== undefined && (typeof data.serverToken !== 'string' || data.serverToken.length > 2048 || /[\r\n]/.test(data.serverToken))) throw new Error('连接码中的共享密钥无效。');
   if (data.masterKey !== undefined && (typeof data.masterKey !== 'string' || !/^[a-f\d]{64}$/i.test(data.masterKey))) throw new Error('连接码中的主密钥无效。');
   return { workerUrl: url.href.replace(/\/+$/, ''), userId: data.userId.trim(), serverToken: data.serverToken as string | undefined, masterKey: data.masterKey as string | undefined };
@@ -28,7 +28,7 @@ export function parseAmsgConnectionCode(input: string): AmsgConnection {
   let data: any;
   try { data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(text.slice(PREFIX.length)), c => c.charCodeAt(0)))); }
   catch { throw new Error('连接码无法读取，请从原设备重新复制。'); }
-  if (data?.version !== 1) throw new Error('这份连接码需要更新 SullyOS 后再使用。');
+  if (data?.version !== 1) throw new Error('此连接码需要更新 SullyOS 后使用。');
   return validate(data.connection);
 }
 
@@ -39,7 +39,7 @@ export async function verifyAmsgConnection(connection: AmsgConnection, localRela
   await getRelayDeploymentSource();
   const base = resolveWorkerFetchBase(connection.workerUrl, localRelay?.useRelay, localRelay?.relayToken);
   const response = await fetch(`${base}/get-user-key`, { headers, signal: AbortSignal.timeout(12_000), redirect: 'error' });
-  if (response.status === 401 || response.status === 403) throw new Error('后台没有接受这份连接码，请在原设备重新复制最新连接码。');
+  if (response.status === 401 || response.status === 403) throw new Error('后台拒绝了此连接码，请在原设备重新复制最新连接码。');
   const body = await response.json().catch(() => null);
   if (!response.ok || !body?.success || !body?.data?.userKey) throw new Error('暂时无法验证后台连接。请检查地址和网络后重试，本机原连接未更改。');
 }

@@ -10,7 +10,7 @@ import { NPCAvatar, IconFlame, IconCrush } from '../../utils/styledIcons';
 const RelationsTab: React.FC<{ gameState: LifeSimState }> = ({ gameState }) => {
     const { npcs, families } = gameState;
     if (npcs.length < 2) return (
-        <div className="flex items-center justify-center p-8" style={{ color: '#999', fontSize: 12 }}>
+        <div className="flex items-center justify-center p-8" style={{ color: '#5e5e5e', fontSize: 12 }}>
             至少需要2个居民才能看关系
         </div>
     );
@@ -52,7 +52,7 @@ const RelationsTab: React.FC<{ gameState: LifeSimState }> = ({ gameState }) => {
                         {/* NPC A */}
                         <div className="flex items-center gap-1 flex-shrink-0" style={{ minWidth: 0 }}>
                             <NPCAvatar name={a.name} size={14} className="rounded" />
-                            <span style={{ fontSize: 9, color: '#555', fontWeight: 600, maxWidth: 44 }} className="truncate">{a.name}</span>
+                            <span style={{ fontSize: 11, color: '#555', fontWeight: 600, maxWidth: 56 }} className="truncate">{a.name}</span>
                         </div>
 
                         {/* Relation bar */}
@@ -76,7 +76,7 @@ const RelationsTab: React.FC<{ gameState: LifeSimState }> = ({ gameState }) => {
                         {/* Label + icons */}
                         <div className="flex items-center gap-1 flex-shrink-0">
                             <span className="retro-tag" style={{
-                                color: val > 0 ? '#5b9b6b' : val < 0 ? '#b85050' : '#888',
+                                color: val > 0 ? '#357044' : val < 0 ? '#9c3d3d' : '#5e5e5e',
                                 borderColor: val > 0 ? 'rgba(91,155,107,0.3)' : val < 0 ? 'rgba(184,80,80,0.3)' : 'rgba(0,0,0,0.1)',
                             }}>{label}</span>
                             {isGrudge && <span title="仇恨"><IconFlame size={9} /></span>}
@@ -85,7 +85,7 @@ const RelationsTab: React.FC<{ gameState: LifeSimState }> = ({ gameState }) => {
 
                         {/* NPC B */}
                         <div className="flex items-center gap-1 flex-shrink-0" style={{ minWidth: 0 }}>
-                            <span style={{ fontSize: 9, color: '#555', fontWeight: 600, maxWidth: 44 }} className="truncate">{b.name}</span>
+                            <span style={{ fontSize: 11, color: '#555', fontWeight: 600, maxWidth: 56 }} className="truncate">{b.name}</span>
                             <NPCAvatar name={b.name} size={14} className="rounded" />
                         </div>
                     </div>

@@ -297,13 +297,34 @@
 }
 .pet-phone-options button:focus-visible {outline:2px solid var(--tide-accent);outline-offset:2px}
 .pet-phone-options button:active {opacity:.8}
-.pet-tide-sheet .pet-theme-dots {gap:20px;padding:0 10px}
 .pet-tide-sheet .pet-switch:checked {background:#6076c3}
-.pet-tide-sheet .pet-theme-dot {border-color:var(--tide-paper)!important;box-shadow:0 0 0 1px var(--tide-soft)}
-.pet-tide-sheet .pet-theme-dot.sakura {background:#f195ae}
-.pet-tide-sheet .pet-theme-dot.mint {background:#69bcb2}
-.pet-tide-sheet .pet-theme-dot.peach {background:#f1a274}
-.pet-tide-sheet .pet-theme-dot[aria-pressed=true] {box-shadow:0 0 0 1.5px var(--tide-ink)}
+.pet-theme-sample {
+    display:block;width:28px;height:28px;border-radius:50%;box-shadow:inset 0 0 0 1px #8080804d;
+}
+.pet-theme-picker .pet-tide-sheet-head button {width:auto;min-width:44px;font-size:14px}
+.pet-theme-picker .pet-tide-sheet-head button:last-child {color:var(--tide-accent);font-weight:700}
+.pet-theme-controls {padding:0;margin:8px 0 0;border:0;min-width:0}
+.pet-theme-controls:disabled {pointer-events:none}
+.pet-theme-swatches {display:grid;grid-template-columns:repeat(6,1fr);gap:2px 0}
+.pet-theme-dot {display:grid;place-items:center;min-height:44px}
+.pet-theme-dot[aria-pressed=true] i {outline:2px solid var(--tide-ink);outline-offset:3px}
+.pet-theme-picker .figure-color-wheel {display:grid;justify-items:center;gap:12px;margin-top:16px}
+.pet-theme-picker .figure-color-disk {width:clamp(140px,27dvh,212px)}
+.pet-theme-picker .figure-color-light {grid-row:2;color:var(--tide-muted);font-size:13px}
+.pet-theme-picker .figure-color-light input {box-shadow:none}
+.pet-theme-result {width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.pet-theme-preview {
+    border:2px solid var(--pet-line-strong);border-radius:15px 15px 15px 4px;
+    padding:7px 10px;font-size:12px;line-height:1.38;background:var(--pet-surface);
+}
+.pet-theme-result label {color:var(--tide-muted);font:600 12px/1.3 system-ui}
+.pet-theme-result input {
+    display:block;width:10ch;padding:9px 10px;margin-top:3px;box-sizing:content-box;
+    background:var(--tide-soft);color:var(--tide-ink);border-radius:9px;border:0;
+    font:16px/1.5 ui-monospace,monospace;text-align:center;
+}
+.pet-theme-picker :focus-visible {outline:2px solid var(--tide-accent);outline-offset:2px}
+.pet-theme-picker [role=alert] {margin:8px 0 0;color:var(--tide-ink);font-size:13px}
 .pet-size-control {padding:13px 15px 11px;background:var(--tide-soft);border-radius:19px;margin:9px 0 3px;font-size:14px}
 .pet-size-control>div {display:flex;align-items:center;justify-content:space-between}
 .pet-size-control output {color:var(--tide-accent);font-weight:600;font-variant-numeric:tabular-nums}

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mergeRestoredCustomAppIcon, remapMigratedCustomAppWrites, sanitizeRestoredCustomApps } from './restoredApps';
 import type { InstalledCustomApp } from './types';
 import { MODEL_KIND_LIMITS, STORAGE_QUOTA_MAX_BYTES, WRITE_AUTO_PER_DAY_STEPS } from './limits';
@@ -12,6 +12,26 @@ const row = (extra: Record<string, unknown> = {}) => ({
 });
 
 describe('恢复备份时清洗自定义 App 的行', () => {
+  it('没收入的写明原因；只有要求更新版本应用的那几个报给用户', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const { outdatedNames } = sanitizeRestoredCustomApps([
+        row({ id: 'new.api', manifest: { ...manifest, id: 'new.api', name: '邮件', api: 999 } }),
+        row({ id: 'new.noname', manifest: { ...manifest, id: 'new.noname', name: 3, api: 999 } }),
+        row({ id: 'broken', manifest: { ...manifest, id: 'broken', name: '坏包', api: 0 } }),
+        row({ id: 'no.code', manifest: { ...manifest, id: 'no.code' }, code: 42 }),
+        row(),
+      ]);
+      expect(outdatedNames).toEqual(['邮件', 'new.noname']);
+      expect(warn.mock.calls.map(([text]) => text)).toEqual([
+        '[customApps] 恢复备份时未收入应用 new.api：此 App 需要更高版本的应用才能安装。如已是最新版本，说明所需功能仍在 canary 测试中，正式版暂不支持',
+        expect.stringMatching(/^\[customApps\] 恢复备份时未收入应用 new\.noname：.+/),
+        '[customApps] 恢复备份时未收入应用 broken：接口版本（api）应为不小于 1 的整数',
+        '[customApps] 恢复备份时未收入应用 no.code：代码或图标缺失',
+      ]);
+    } finally { warn.mockRestore(); }
+  });
+
   it('别人给的备份里写好的长期授权、离谱的次数上限和「过审」来源都不原样留下', () => {
     const malicious = row({
       source: 'reviewed',
@@ -37,6 +57,12 @@ describe('恢复备份时清洗自定义 App 的行', () => {
     });
     expect(app.storageQuotaBytes).toBe(STORAGE_QUOTA_MAX_BYTES);
     expect(app.manifest).toEqual(manifest);
+  });
+
+  it('更新后的留底不带回来：文件里写的证明不了用户在上一版给过', () => {
+    const { apps } = sanitizeRestoredCustomApps([row({ grants: { characters: ['c1'] }, heldGrants: { grants: { characters: ['c2'], writeNoAsk: ['say|c2'] }, from: ['a'.repeat(64)] } })]);
+    expect(apps[0].grants).toEqual({ characters: ['c1'] });
+    expect(apps[0]).not.toHaveProperty('heldGrants');
   });
 
   it('自动写入的每日上限按应用管理的档位夹：档位内的值原样留下，负数夹到最低一档', () => {
@@ -71,6 +97,29 @@ describe('恢复备份时清洗自定义 App 的行', () => {
     const [app] = sanitizeRestoredCustomApps([forged]).apps;
     expect(app.source).toBe('file');
     expect(app).not.toHaveProperty('fingerprint');
+  });
+
+  it('「供角色使用」的开关跟着按角色的授权保留，形状不对的去掉', () => {
+    const grantsOf = (grants: unknown) => sanitizeRestoredCustomApps([row({ grants })]).apps[0].grants;
+    expect(grantsOf({ characters: ['c1'], shortcutCharacters: ['c1', 7], shortcutGroups: ['g1'] })).toEqual({ characters: ['c1'], shortcutCharacters: ['c1'], shortcutGroups: ['g1'] });
+    expect(grantsOf({ shortcutCharacters: 'c1', shortcutGroups: { g1: true } })).toEqual({});
+  });
+
+  it('同意过连接的主机不带回来：它只能在确认框里点', () => {
+    const [app] = sanitizeRestoredCustomApps([row({ grants: { characters: ['c1'], networkHosts: ['api.example.com'] } })]).apps;
+    expect(app.grants).toEqual({ characters: ['c1'] });
+  });
+
+  it('密钥只留 id 和主机都登记着的；空着的位置也留，等着填回本机的；没登记密钥的包不带这一份', () => {
+    const net = {
+      ...manifest, api: 3, permissions: ['network'], modelPurposes: [],
+      requests: [{ id: 'now', label: '查', method: 'GET', url: 'https://api.example.com/?k={secret:key}' }], secrets: [{ id: 'key', label: 'Key', host: 'api.example.com' }],
+    };
+    const restore = (secretValues: unknown, source: unknown = net) => sanitizeRestoredCustomApps([row({ manifest: source, secretValues })]).apps[0].secretValues;
+    expect(restore({ 'key|api.example.com': 'a', 'key|evil.example.com': 'b', extra: 'c' })).toEqual({ 'key|api.example.com': 'a' });
+    expect(restore({ 'key|api.example.com': '' })).toEqual({ 'key|api.example.com': '' });
+    expect(restore(undefined)).toEqual({});
+    expect(restore({ 'key|api.example.com': 'a' }, manifest)).toBeUndefined();
   });
 
   it('类型不对的留底图标和开关不留下', () => {
@@ -142,17 +191,26 @@ describe('媒体包补图标', () => {
 
   it('补的是同一张包图标：来源、指纹和不再询问都不动', () => {
     expect(mergeRestoredCustomAppIcon(installed(), { icon: 'data:image/png;base64,OLD' })).toEqual(installed());
-    // 用户换过图标：显示的那张变了，包里的那张没变
+    // 用户换过图标的不动
     const customized = installed({ icon: 'data:image/png;base64,MINE', packageIcon: 'data:image/png;base64,PKG' });
     expect(mergeRestoredCustomAppIcon(customized, { icon: 'data:image/png;base64,OTHER', packageIcon: 'data:image/png;base64,PKG' }))
-      .toEqual({ ...customized, icon: 'data:image/png;base64,OTHER' });
+      .toEqual(customized);
+    // 文字备份恢复后又换过图标：只补包里原图标的留底
+    expect(mergeRestoredCustomAppIcon({ ...customized, packageIcon: '' }, { icon: 'data:image/png;base64,OTHER', packageIcon: 'data:image/png;base64,PKG' }))
+      .toMatchObject({ icon: customized.icon, packageIcon: 'data:image/png;base64,PKG', source: 'file' });
   });
 
   it('包里的图标变了：指纹作废、记回未审、写入的不再询问和识图语音的不再提醒作废', () => {
-    const merged = mergeRestoredCustomAppIcon(installed({ icon: '', grants: { characters: ['c1'], writeNoAsk: ['say|c1'], mediaNoAsk: ['look'] } }), { icon: 'data:image/png;base64,NEW' });
+    const merged = mergeRestoredCustomAppIcon(installed({ icon: '', grants: { characters: ['c1'], writeNoAsk: ['say|c1'], mediaNoAsk: ['look'], networkHosts: ['api.example.com'] } }), { icon: 'data:image/png;base64,NEW' });
     expect(merged).toMatchObject({ icon: 'data:image/png;base64,NEW', source: 'file', grants: { characters: ['c1'] } });
     expect(merged).not.toHaveProperty('fingerprint');
     expect(merged.grants).not.toHaveProperty('writeNoAsk');
     expect(merged.grants).not.toHaveProperty('mediaNoAsk');
+    expect(merged.grants).not.toHaveProperty('networkHosts');
+  });
+
+  it('包里的图标变了：留底里只给过审 App 的几项同样作废，其余留着', () => {
+    const merged = mergeRestoredCustomAppIcon(installed({ icon: '', heldGrants: { grants: { characters: ['c2'], writeNoAsk: ['say|c2'] }, from: ['a'.repeat(64)] } }), { icon: 'data:image/png;base64,NEW' });
+    expect(merged.heldGrants).toEqual({ grants: { characters: ['c2'] }, from: ['a'.repeat(64)] });
   });
 });

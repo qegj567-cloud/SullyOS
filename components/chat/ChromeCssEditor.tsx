@@ -4,14 +4,17 @@ import BeautyPresetPreview from '../share/BeautyPresetPreview';
 import {WHITEBOX_AI_PROMPT as AI_PROMPT} from '../../utils/chatWhitebox';
 import {portableCssImages} from '../../utils/cssImageAssets';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowsOutSimple, MagnifyingGlass } from '@phosphor-icons/react';
+import { ArrowsOutSimple, CursorClick, MagnifyingGlass } from '@phosphor-icons/react';
 import { DB } from '../../utils/db';
 import { applyWhiteboxPresets, migrateLegacyWhiteboxPresets, WHITEBOX_PRESETS } from '../../utils/legacyWhiteboxPresets';
 import { useOS } from '../../context/OSContext';
 import { shareOrDownloadFile } from '../../utils/shareExport';
+import { stripImageMetadataInText } from '../../utils/imageMetadata';
 import { readShareText } from '../../utils/pngShare';
+import { confirmImportedCss } from '../../utils/importedCssGate';
 import { FileOrImageImport } from '../share/FileOrImageImport';
 import { CssCodeExpandModal } from './CssCodeEditor';
+import { useElementPick } from '../../utils/elementPickSession';
 
 // 聊天「白框」自定义 CSS 编辑器（Appearance 全局默认 与 单角色定制 共用）。
 // 选择器钩子覆盖顶栏、输入栏、整屏背景与普通消息布局；完整清单见下方 AI_PROMPT。
@@ -205,7 +208,7 @@ const PRESETS: Preset[] = [
 ];
 
 // 导出码：SULLYCSS1: + base64(utf8(JSON))，方便整段复制分享/换机带走。
-const encodePresets = (list: Preset[]): string => 'SULLYCSS1:' + btoa(unescape(encodeURIComponent(JSON.stringify(list))));
+const encodePresets = async (list: Preset[]): Promise<string> => 'SULLYCSS1:' + btoa(unescape(encodeURIComponent(await stripImageMetadataInText(JSON.stringify(list)))));
 const decodePresets = (code: string): Preset[] => {
     const body = code.trim().replace(/^SULLYCSS1:/, '');
     const json = decodeURIComponent(escape(atob(body)));
@@ -238,7 +241,12 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
     // 起名和粘贴导出码用就地展开的一行输入框，不用原生 prompt（iOS 全屏 PWA 里会打断操作、也不跟主题）
     const [inlineInput, setInlineInput] = useState<null | { kind: 'save' | 'import'; text: string }>(null);
     const [previewOpen,setPreviewOpen]=useState(false);
-    const [expandState, setExpandState] = useState<{ open: boolean; focusSearch: boolean }>({ open: false, focusSearch: false });
+    const [expandState, setExpandState] = useState<{ open: boolean; focusSearch: boolean; afterPick?: boolean }>({ open: false, focusSearch: false });
+    const textareaRef = useRef<HTMLTextAreaElement>(null);
+    const pickElement = useElementPick({
+        editor: 'whitebox', field: 'chrome-css', value, onChange, textarea: textareaRef,
+        expand: inserted => setExpandState({ open: true, focusSearch: false, afterPick: inserted }),
+    });
     const expandTriggerRef = useRef<HTMLButtonElement | null>(null);
     const expandSelectionRef = useRef<[number, number] | null>(null);
     const hasEmbeddedImages = value.includes('data:image/');
@@ -316,9 +324,10 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
                 addToast('TXT 文件内容为空。', 'error');
                 return;
             }
+            await confirmImportedCss([{ category: 'whitebox', css }]);
             await (onSelectPreset ?? onChange)(css);
         } catch (error: any) {
-            addToast(error?.message || '样式导入失败，请确认文件可以正常读取。', 'error');
+            addToast(error?.message || '样式导入失败，请确认文件可以正常读取。', error?.name === 'AbortError' ? 'info' : 'error');
         } finally {
             event.target.value = '';
         }
@@ -329,7 +338,7 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
     const confirmShare=async()=>{
         if(exportMode==='batch'){
             const list=await Promise.all(custom.map(async item=>({...item,code:signedCss(await portableCssImages(item.code),item.name)})));
-            if(!await copyText(encodePresets(list)))throw Error('复制失败，请重试');
+            if(!await copyText(await encodePresets(list)))throw Error('复制失败，请重试');
             setExportNotice(`已复制 ${list.length} 套带署名的预设`);
         }else{
             const content=signedCss(await portableCssImages(value),'白框样式');const author=readCssAttribution(content)!.credit;
@@ -340,10 +349,11 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
     const importPresetCode = (code: string) => {
         let incoming: Preset[] = [];
         try { incoming = decodePresets(code); } catch { addToast('导出码无法识别，请确认完整粘贴。', 'error'); return; }
-        if (!incoming.length) { addToast('没解析到有效预设。', 'error'); return; }
-        void commitCustom(applyWhiteboxPresets(custom, incoming))
+        if (!incoming.length) { addToast('未解析到有效预设。', 'error'); return; }
+        void confirmImportedCss(incoming.map(item => ({ category: 'whitebox', css: item.code })))
+            .then(() => commitCustom(applyWhiteboxPresets(custom, incoming)))
             .then(() => addToast(`已导入 ${incoming.length} 套预设。`, 'success'))
-            .catch(error => addToast(error?.message || '白框收藏导入失败', 'error'));
+            .catch(error => addToast(error?.message || '白框收藏导入失败', error?.name === 'AbortError' ? 'info' : 'error'));
     };
 
     const cardCls = 'group relative h-14 w-[78px] shrink-0 overflow-hidden rounded-xl border border-black/5 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md active:scale-95';
@@ -375,7 +385,7 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
                         await (onSelectPreset ?? onChange)(pendingApply.code);
                     }}
                 >
-                    <p>{onSelectPreset?'将使用这套白框的样式。未设置的气泡、头像位置和时间戳会恢复默认。':'当前编辑器里的白框 CSS 将被这套预设替换。'}</p>
+                    <p>{onSelectPreset?'将使用此白框的样式。未设置的气泡、头像位置和时间戳会恢复默认。':'当前编辑器中的白框 CSS 将被此预设替换。'}</p>
                 </BeautyConfirmDialog>
             )}
             {confirmClearOpen && (
@@ -398,14 +408,14 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
                 className="flex w-full items-center gap-2.5 rounded-2xl border border-primary/20 bg-primary/5 px-3.5 py-3 text-left transition-all hover:bg-primary/10 active:scale-[0.99]">
                 <span className="text-lg leading-none">{copied ? '✓' : '🪄'}</span>
                 <span className="min-w-0">
-                    <span className="block text-[12px] font-bold text-primary">{copied ? '已复制！丢给任意 AI 即可' : '让 AI 帮你写一套'}</span>
-                    <span className="block text-[10px] leading-snug text-slate-500">复制提示词 → 发给任何 AI，说出你想要的风格，把它给的 CSS 粘回来</span>
+                    <span className="block text-[12px] font-bold text-primary">{copied ? '已复制，可发送给任意 AI' : '让 AI 编写样式'}</span>
+                    <span className="block text-xs leading-snug text-slate-500">复制提示词 → 发送给任意 AI 并说明想要的风格 → 将生成的 CSS 粘贴到下方</span>
                 </span>
             </button>
 
             {/* 内置风格：缩略色块卡片 */}
             <div>
-                <div className="mb-2 text-[11px] font-bold text-slate-500">内置风格 <span className="font-normal text-slate-400">· 点一下套用</span></div>
+                <div className="mb-2 text-xs font-bold text-slate-500">内置风格 <span className="font-normal text-slate-500">· 点击套用</span></div>
                 <div className="flex flex-wrap gap-2">
                     {PRESETS.map((p) => (
                         <button key={p.name} onClick={() => applyPreset(p.name, p.code)} title={p.name} className={cardCls}>
@@ -419,20 +429,20 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
             {/* 我的预设：全角色通用，存 IndexedDB（随备份走），可导入导出 */}
             <div>
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5">
-                    <span className="text-[11px] font-bold text-slate-500">我的预设 <span className="font-normal text-slate-400">· 全角色通用</span></span>
-                    <div className="flex items-center gap-1">
+                    <span className="text-xs font-bold text-slate-500">我的预设 <span className="font-normal text-slate-500">· 全角色通用</span></span>
+                    <div className="flex items-center">
                         <input ref={presetImageRef} type="file" accept=".png,.txt,image/png,text/plain" hidden onChange={async event => {
                             const file = event.target.files?.[0]; event.target.value = ''; if (!file) return;
                             try { importPresetCode(await readShareText(file, 'chrome-presets')); }
                             catch (error: any) { addToast(error?.message || '预设导入失败', 'error'); }
                         }} />
-                        <button onClick={() => presetImageRef.current?.click()} className="rounded-md px-2 py-1 text-[10px] font-semibold text-primary hover:bg-primary/10 disabled:text-slate-300 disabled:hover:bg-transparent">图片导入</button>
+                        <button onClick={() => presetImageRef.current?.click()} className="rounded-md px-1.5 py-1 text-xs font-semibold text-primary-text hover:bg-primary/10 disabled:text-slate-300 disabled:hover:bg-transparent">图片导入</button>
                         <button disabled={!custom.length} onClick={async () => {
-                            try { await shareOrDownloadFile({ content: encodePresets(custom), fileName: '白框预设集.txt', mimeType: 'text/plain', card: { kind: 'chrome-presets', title: '白框预设集' } }); }
+                            try { await shareOrDownloadFile({ content: await encodePresets(custom), fileName: '白框预设集.txt', mimeType: 'text/plain', card: { kind: 'chrome-presets', title: '白框预设集' } }); }
                             catch (error: any) { addToast(error?.message || '预设导出失败', 'error'); }
-                        }} className="rounded-md px-2 py-1 text-[10px] font-semibold text-primary hover:bg-primary/10 disabled:text-slate-300 disabled:hover:bg-transparent">图片分享</button>
-                        <button onClick={handleImport} className="rounded-md px-2 py-1 text-[10px] font-semibold text-primary hover:bg-primary/10 disabled:text-slate-300 disabled:hover:bg-transparent">导入</button>
-                        <button onClick={handleExport} disabled={!custom.length} className="rounded-md px-2 py-1 text-[10px] font-semibold text-primary hover:bg-primary/10 disabled:text-slate-300 disabled:hover:bg-transparent">导出</button>
+                        }} className="rounded-md px-1.5 py-1 text-xs font-semibold text-primary-text hover:bg-primary/10 disabled:text-slate-300 disabled:hover:bg-transparent">图片分享</button>
+                        <button onClick={handleImport} className="rounded-md px-1.5 py-1 text-xs font-semibold text-primary-text hover:bg-primary/10 disabled:text-slate-300 disabled:hover:bg-transparent">导入</button>
+                        <button onClick={handleExport} disabled={!custom.length} className="rounded-md px-1.5 py-1 text-xs font-semibold text-primary-text hover:bg-primary/10 disabled:text-slate-300 disabled:hover:bg-transparent">导出</button>
                     </div>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -443,13 +453,13 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
                                 <span className={cardLabelCls} style={{ background: 'linear-gradient(to top, rgba(0,0,0,.5), transparent)' }}>{p.name}</span>
                             </button>
                             <button onClick={() => handleDeletePreset(p)} title="删除"
-                                className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-black/45 text-[10px] leading-none text-white opacity-80 hover:bg-rose-500">×</button>
+                                className="before:absolute before:-right-1 before:-top-1 before:-left-5 before:-bottom-5 before:content-[''] absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-black/45 text-[10px] leading-none text-white opacity-80 hover:bg-rose-500">×</button>
                         </div>
                     ))}
                     {/* 保存当前为预设 */}
-                    <button onClick={handleSavePreset} disabled={!value.trim()} title={value.trim() ? '把当前 CSS 存为预设' : '先写点 CSS'}
-                        className={`flex h-14 w-[78px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl border border-dashed text-[10px] font-bold transition-all active:scale-95 ${value.trim() ? 'border-primary/40 text-primary hover:bg-primary/5' : 'border-slate-200 text-slate-300'}`}>
-                        <span className="text-lg leading-none">＋</span>存当前
+                    <button onClick={handleSavePreset} disabled={!value.trim()} title={value.trim() ? '把当前 CSS 存为预设' : '请先编写 CSS'}
+                        className={`flex h-14 w-[78px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl border border-dashed text-xs font-bold transition-all active:scale-95 ${value.trim() ? 'border-primary/40 text-primary-text hover:bg-primary/5' : 'border-slate-200 text-slate-300'}`}>
+                        <span className="text-lg leading-none">＋</span>保存当前
                     </button>
                 </div>
                 {inlineInput && (
@@ -471,13 +481,22 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
             {/* CSS 代码区 */}
             <div>
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold text-slate-500">CSS 代码 <span className="font-normal text-slate-400">· 可手改 / 粘贴</span></span>
+                    <span className="text-xs font-bold text-slate-500">CSS 代码 <span className="font-normal text-slate-500">· 可手动修改 / 粘贴</span></span>
                     <div className="flex flex-wrap items-center gap-1">
+                        {pickElement && <button
+                            type="button"
+                            disabled={pickElement.loading}
+                            onClick={() => pickElement.start(false)}
+                            className="inline-flex min-h-[44px] items-center gap-1 rounded-lg px-3 text-xs font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+                        >
+                            <CursorClick size={14} aria-hidden="true" />
+                            <span>选择元素</span>
+                        </button>}
                         <button
                             type="button"
                             onClick={(e) => openExpanded(true, e.currentTarget)}
                             aria-label="搜索白框 CSS"
-                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold text-slate-600 hover:bg-slate-100"
+                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100"
                         >
                             <MagnifyingGlass size={12} aria-hidden="true" />
                             <span>搜索</span>
@@ -486,17 +505,18 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
                             type="button"
                             onClick={(e) => openExpanded(false, e.currentTarget)}
                             aria-label="放大编辑白框 CSS"
-                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold text-slate-600 hover:bg-slate-100"
+                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100"
                         >
                             <ArrowsOutSimple size={12} aria-hidden="true" />
                             <span>放大</span>
                         </button>
-                        <FileOrImageImport onChange={handleTxtImport} className="rounded-lg px-2 py-1 text-[10px] font-semibold text-primary hover:bg-primary/10" />
-                        <button onClick={handleTxtExport} disabled={!value.trim()} className={`rounded-lg px-2 py-1 text-[10px] font-semibold ${value.trim() ? 'text-primary hover:bg-primary/10' : 'text-slate-300'}`}>导出分享</button>
-                        {value && <button onClick={() => setConfirmClearOpen(true)} className="rounded-lg px-2 py-1 text-[10px] font-semibold text-red-500 hover:bg-red-50">清空</button>}
+                        <FileOrImageImport onChange={handleTxtImport} className="rounded-lg px-2 py-1 text-xs font-semibold text-primary-text hover:bg-primary/10" />
+                        <button onClick={handleTxtExport} disabled={!value.trim()} className={`rounded-lg px-2 py-1 text-xs font-semibold ${value.trim() ? 'text-primary-text hover:bg-primary/10' : 'text-slate-300'}`}>导出分享</button>
+                        {value && <button onClick={() => setConfirmClearOpen(true)} className="relative before:absolute before:-inset-x-1 before:-top-1 before:-bottom-2 before:content-[''] rounded-lg px-2 py-1 text-xs font-semibold text-red-600 hover:bg-red-50">清空</button>}
                     </div>
                 </div>
                 <textarea
+                    ref={textareaRef}
                     value={value}
                     onSelect={(e) => {
                         if (!hasEmbeddedImages) expandSelectionRef.current = [e.currentTarget.selectionStart, e.currentTarget.selectionEnd];
@@ -505,16 +525,16 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
                         if (!hasEmbeddedImages) expandSelectionRef.current = [e.target.selectionStart, e.target.selectionEnd];
                         onChange(e.target.value);
                     }}
-                    placeholder={'/* 点上面任一套，或在这里直接写 / 粘贴 CSS */\n.sully-chat-header{\n  background: linear-gradient(135deg,#ffe3ef,#f1e7ff) !important;\n  border-bottom: none !important;\n}'}
+                    placeholder={'/* 点击上方任一样式，或在此编写 / 粘贴 CSS */\n.sully-chat-header{\n  background: linear-gradient(135deg,#ffe3ef,#f1e7ff) !important;\n  border-bottom: none !important;\n}'}
                     spellCheck={false}
                     rows={8}
                     className="w-full resize-y rounded-2xl border border-slate-700 bg-slate-900 p-4 font-mono text-xs leading-relaxed text-slate-200 outline-none focus:border-primary/50 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                 />
-                <div className="mt-1.5 text-[10px] leading-relaxed text-slate-400">
-                    可用选择器：<code className="rounded bg-slate-100 px-1 text-slate-500">.sully-chat-header / -avatar / -name / -buffs / -token / -trigger / -back / -status / -time-divider / -timestamp / -inputbar / -panel / -root</code>
+                <div className="mt-1.5 text-xs leading-relaxed text-slate-500">
+                    可用选择器：<code className="rounded bg-slate-100 px-1 text-slate-600">.sully-chat-header / -avatar / -name / -buffs / -token / -trigger / -back / -status / -time-divider / -timestamp / -inputbar / -panel / -root</code>
                 </div>
-                <div className="mt-1 text-[10px] leading-relaxed text-slate-400">
-                    日程修改动效：<code className="rounded bg-slate-100 px-1 text-slate-500">.sully-schedule-change / -head / -mark / -kicker / -list / -row / -time / -before / -arrow / -after / -shine</code>
+                <div className="mt-1 text-xs leading-relaxed text-slate-500">
+                    日程修改动效：<code className="rounded bg-slate-100 px-1 text-slate-600">.sully-schedule-change / -head / -mark / -kicker / -list / -row / -time / -before / -arrow / -after / -shine</code>
                 </div>
                 <CssCodeExpandModal
                     open={expandState.open}
@@ -522,10 +542,11 @@ const ChromeCssEditor: React.FC<{ value: string; onChange: (css: string) => void
                     onChange={onChange}
                     onClose={closeExpanded}
                     title="白框 CSS"
-                    placeholder={'/* 点上面任一套，或在这里直接写 / 粘贴 CSS */\n.sully-chat-header{\n  background: linear-gradient(135deg,#ffe3ef,#f1e7ff) !important;\n  border-bottom: none !important;\n}'}
+                    placeholder={'/* 点击上方任一样式，或在此编写 / 粘贴 CSS */\n.sully-chat-header{\n  background: linear-gradient(135deg,#ffe3ef,#f1e7ff) !important;\n  border-bottom: none !important;\n}'}
                     tone="dark"
                     focusSearchOnOpen={expandState.focusSearch}
-                    initialSelection={hasEmbeddedImages ? null : expandSelectionRef.current}
+                    initialSelection={expandState.afterPick ? 'last-rule' : hasEmbeddedImages ? null : expandSelectionRef.current}
+                    pickElement={pickElement}
                 />
             </div>
         </div>

@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import JSZip from 'jszip';
-import { assembleV2Backup, createV2ArrayFieldWriter, writeV2Backup } from './backupFormat';
 import {
     BUILTIN_ROOM_ASSET_PREFIX,
     normalizeBuiltInRoomTemplateAssetsInPlace,
-    normalizeCharacterRoomAssetsInPlace,
     resolveBuiltinRoomAssetUrl,
     toPortableBuiltinRoomAsset,
 } from './roomTemplateAssets';
@@ -39,69 +36,19 @@ describe('built-in room template asset portability', () => {
         expect(resolveBuiltinRoomAssetUrl(stored, {
             baseUrl: '/SullyOS/',
             pageHref: 'https://new.example/SullyOS/index.html',
-        })).toBe('https://new.example/SullyOS/room-templates/forest-cottage/assets/item-03.png');
+        })).toBe('/SullyOS/room-templates/forest-cottage/assets/item-03.png');
 
         expect(resolveBuiltinRoomAssetUrl(stored, {
             baseUrl: './',
             pageHref: 'https://pages.example/SullyOS/',
-        })).toBe('https://pages.example/SullyOS/room-templates/forest-cottage/assets/item-03.png');
+        })).toBe('/SullyOS/room-templates/forest-cottage/assets/item-03.png');
     });
 
-    it('normalizes legacy character room URLs before full-backup serialization', () => {
-        const character: any = {
-            roomConfig: {
-                wallImage: 'https://source.example/app/room-templates/blue-minimal/assets/wall.png',
-                floorImage: 'https://images.example/custom-floor.png',
-                items: [
-                    { image: 'https://source.example/app/room-templates/blue-minimal/assets/item-02.png' },
-                    { image: 'blobref:user-upload' },
-                ],
-            },
-        };
-
-        normalizeCharacterRoomAssetsInPlace(character);
-
-        expect(character.roomConfig.wallImage).toBe(`${BUILTIN_ROOM_ASSET_PREFIX}blue-minimal/assets/wall.png`);
-        expect(character.roomConfig.floorImage).toBe('https://images.example/custom-floor.png');
-        expect(character.roomConfig.items[0].image).toBe(`${BUILTIN_ROOM_ASSET_PREFIX}blue-minimal/assets/item-02.png`);
-        expect(character.roomConfig.items[1].image).toBe('blobref:user-upload');
-    });
-
-    it('survives the text-only v2 streaming-shard roundtrip and resolves on a new host', async () => {
-        const source: any = {
-            id: 'room-backup-char',
-            roomConfig: {
-                wallImage: 'https://old.example/SullyOS/room-templates/forest-cottage/assets/wall.png',
-                floorImage: 'https://old.example/SullyOS/room-templates/forest-cottage/assets/floor.png',
-                items: [{
-                    id: 'chair',
-                    image: 'https://old.example/SullyOS/room-templates/forest-cottage/assets/item-03.png',
-                }],
-            },
-        };
-        const zip = new JSZip();
-        const writer = createV2ArrayFieldWriter(zip as any, 'characters');
-
-        // Mirrors OSContext's text_only stream callback: normalize each IDB row before
-        // it is serialized directly into a prewritten shard.
-        normalizeCharacterRoomAssetsInPlace(source);
-        writer.appendSync([source]);
-        const characters = await writer.finish();
-        const manifest = await writeV2Backup(zip as any, {}, {
-            mode: 'text_only',
-            prewrittenStores: { characters },
-        });
-        const archive = await zip.generateAsync({ type: 'uint8array' });
-        const loaded = await JSZip.loadAsync(archive);
-        const restored: any = await assembleV2Backup(loaded as any, manifest);
-
-        expect(restored.characters).toHaveLength(1);
-        expect(restored.characters[0].roomConfig.items[0].image)
-            .toBe(`${BUILTIN_ROOM_ASSET_PREFIX}forest-cottage/assets/item-03.png`);
-        expect(resolveBuiltinRoomAssetUrl(restored.characters[0].roomConfig.items[0].image, {
-            baseUrl: '/NewDeploy/',
-            pageHref: 'https://new.example/NewDeploy/',
-        })).toBe('https://new.example/NewDeploy/room-templates/forest-cottage/assets/item-03.png');
+    it('存着旧网址的房间素材换到别的网址打开仍能显示', () => {
+        const options = { baseUrl: '/NewDeploy/', pageHref: 'https://new.example/NewDeploy/' };
+        expect(resolveBuiltinRoomAssetUrl('https://old.example/SullyOS/room-templates/forest-cottage/assets/item-03.png', options))
+            .toBe('/NewDeploy/room-templates/forest-cottage/assets/item-03.png');
+        expect(resolveBuiltinRoomAssetUrl('https://images.example/custom-floor.png', options)).toBe('https://images.example/custom-floor.png');
     });
 
     it('leaves external images and unknown template-like URLs untouched', () => {

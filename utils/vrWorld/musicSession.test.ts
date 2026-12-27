@@ -7,12 +7,13 @@ import { safeFetchJson } from '../safeApi';
 import { runVRSession } from './runSession';
 
 vi.mock('../db', () => ({ DB: {
+    getCharacter: async (id: string) => ({ id }),
     getVRNovels: async () => [], getEmojis: async () => [], getEmojiCategories: async () => [],
     getVRMusicRoom: vi.fn(), saveVRMusicRoom: vi.fn(), saveMessage: vi.fn(),
 } }));
 vi.mock('../chatContextRange', () => ({ loadCharacterContextMessages: async () => [] }));
 vi.mock('../chatRequestPayload', () => ({ buildChatRequestPayload: async () => ({ systemPrompt: '', cleanedApiMessages: [] }) }));
-vi.mock('../safeApi', () => ({ safeFetchJson: vi.fn() }));
+vi.mock('../safeApi', async original => ({ ...await original<typeof import('../safeApi')>(), safeFetchJson: vi.fn() }));
 vi.mock('../memoryPalace/autoArchive', () => ({ processNewMessagesWithAutoArchive: vi.fn() }));
 vi.mock('./vrApi', () => ({ getVRApi: async () => null, logVRApiCall: vi.fn() }));
 

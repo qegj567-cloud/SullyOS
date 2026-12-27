@@ -61,7 +61,7 @@ try{
         await page.screenshot({path:`output/vr-activities/02-sar-${width}.png`});
         await button('返回活动分类').click();await button('关闭活动选择').click();
     }
-    const backup=await page.evaluate(async()=>{const{DB}=await import('/utils/db.ts');return(await DB.exportFullData()).characters.find(c=>c.id==='qa-activity').vrState;});assert.deepEqual(backup.excludedAutoRooms,saved.excludedAutoRooms);
+    const backup=await page.evaluate(async()=>{const{readSpaceArchive}=await import('/test/helpers/spaceArchive.ts'),{exportUserSpaces}=await import('/utils/userSpaceBackup.ts');return(await readSpaceArchive(await exportUserSpaces('text_only','current'))).rows('characters').find(c=>c.id==='qa-activity').vrState;});assert.deepEqual(backup.excludedAutoRooms,saved.excludedAutoRooms);
     await card.getByRole('button',{name:'恢复全部可去',exact:true}).click();
     await page.waitForFunction(async()=>{const{DB}=await import('/utils/db.ts');const c=(await DB.getAllCharacters()).find(c=>c.id==='qa-activity');return !c.vrState.excludedAutoRooms.length&&!c.vrState.excludedAutoSARActivities.length;});
     // Exercise the real UI -> scheduler -> OSContext -> runSession chain with a local fake model.

@@ -1,0 +1,81 @@
+/* 手机横屏的电话界面。竖屏不受影响，所有规则都带 html[data-sully-short]。 */
+
+/* 选人页整页滚动。contents 让拨号键的吸底范围从按钮区扩大到整页。 */
+html[data-sully-short] [data-testid="call-role-actions"] { display: contents; }
+html[data-sully-short] [data-testid="call-role-actions"] > * { flex-shrink: 0; }
+html[data-sully-short] [data-testid="call-role-actions"] > :first-child { margin-top: 1rem; }
+
+html[data-sully-short] [data-call-controls] button > :first-child { width: 2.5rem; height: 2.5rem; }
+html[data-sully-short] [data-call-video-layout] [data-call-controls] button > :first-child { width: 2rem; height: 2rem; }
+
+/* 语音通话里弹出键盘后只剩一百多像素，让给字幕和输入框。没有焦点时照常显示，矮窗口里也能挂断。 */
+html[data-sully-short] body.ios-keyboard-open [data-call-voice]:has([data-call-composer] :focus) :is(.sully-call-hero, [data-call-controls]) { display: none; }
+/* 浏览器横屏时上下栏还在，可用高度不到 335px：头像行收窄，留给字幕 */
+@media (max-height: 335px) {
+  html[data-sully-short] [data-call-voice] { --call-hero: 3rem; }
+  html[data-sully-short] [data-call-voice] .sully-call-hero { padding-block: .25rem; }
+  html[data-sully-short] [data-call-voice] .sully-call-hero > button { width: 2.5rem; height: 2.5rem; }
+  html[data-sully-short] [data-call-voice] .sully-call-hero > div > :last-child { display: none; }
+}
+
+/* 「正在想」和语音播放两条状态不占布局高度，出现时控制按钮和字幕都不动。
+   语音通话放在头像右侧，视频通话放在舞台左下角镜头条的右侧。两条同时出现时上下叠放。 */
+html[data-sully-short] :is([data-call-voice], [data-call-video-layout]) :is(.call-generation-status, [data-chat-strip="voice"]) {
+  position: absolute; z-index: 20; margin: 0; right: max(1rem, var(--safe-right, 0px)); min-height: 2.5rem; padding-block: 0;
+}
+html[data-sully-short] [data-call-voice] :is(.call-generation-status, [data-chat-strip="voice"]) {
+  left: calc(var(--safe-left, 0px) + 15rem); translate: 0 -50%;
+  top: calc(max(.5rem, var(--chrome-top)) + 1.9rem + var(--call-hero, 5.1rem) / 2);
+}
+html[data-sully-short] [data-call-voice] [data-chat-strip="voice"]:has(~ .call-generation-status) { margin-top: -1.3rem; }
+html[data-sully-short] [data-call-voice] [data-chat-strip="voice"] ~ .call-generation-status { margin-top: 1.3rem; }
+html[data-sully-short] [data-call-video-layout] :is(.call-generation-status, [data-chat-strip="voice"]) {
+  left: calc(max(1rem, var(--safe-left, 0px)) + 15rem); bottom: calc(var(--call-stage-bottom) + .25rem);
+}
+/* 压在角色身上，衣服颜色深浅不定，垫一层底色才看得清 */
+html[data-sully-short] [data-call-video-layout] .call-generation-status { background: rgb(var(--call-scrim)); backdrop-filter: blur(12px); }
+html[data-sully-short] [data-call-video-layout] [data-chat-strip="voice"]:has(~ .call-generation-status) { margin-bottom: 2.6rem; }
+
+/* 视频通话：舞台铺满整块，顶栏、字幕、输入框和控制按钮叠在上面。 */
+html[data-sully-short] [data-call-video-layout] {
+  --call-controls: 4.6rem;
+  --call-transcript: 4.8rem;
+  /* 舞台底部被字幕和控制按钮盖住的高度，舞台里贴底的控件按它上移 */
+  --call-stage-bottom: calc(var(--call-controls) + var(--call-transcript));
+}
+html[data-sully-short] [data-call-video-layout]:has([data-call-transcript]) { --call-transcript: min(44cqh, 100cqh - var(--chrome-top) - 10.8rem); }
+html[data-sully-short] [data-call-video-layout="story"]:has([data-call-transcript]) { --call-transcript: 30cqh; }
+:where(html[data-sully-short] [data-call-video-layout] > .sully-side-inset) > :where(*) { z-index: 10; }
+html[data-sully-short] [data-call-video-layout] .sully-video-stage-shell {
+  position: absolute; inset: 0; z-index: 0;
+  height: auto; margin: 0; padding: 0;
+}
+html[data-sully-short] [data-call-video-layout] .sully-video-stage-shell::before {
+  content: ''; position: absolute; inset: 0 0 auto; z-index: 25; height: calc(var(--chrome-top) + 3.5rem);
+  background: linear-gradient(rgb(var(--call-scrim)) 45%, transparent); pointer-events: none;
+}
+html[data-sully-short] [data-call-video-layout] { --call-scrim: 10 6 19 / .72; --call-panel: 10 6 19 / .62; }
+html[data-sully-short] .sully-call-light[data-call-video-layout] { --call-scrim: 255 255 255 / .92; --call-panel: 255 255 255 / .8; }
+/* 顶栏横跨整个舞台，只有按钮接收点按，其余落到角色身上 */
+html[data-sully-short] [data-call-video-layout] [data-call-header] { pointer-events: none; }
+html[data-sully-short] [data-call-video-layout] [data-call-header] button { pointer-events: auto; }
+html[data-sully-short] [data-call-video-layout] [data-testid="video-call-subtitle"] { margin-top: auto; }
+html[data-sully-short] [data-call-video-layout] [data-call-transcript] {
+  position: relative; flex: 0 1 auto; min-height: 0; margin-top: auto; height: calc(var(--call-transcript) - .5rem);
+  background: rgb(var(--call-panel)) !important;
+}
+html[data-sully-short] [data-call-video-layout] [data-testid="video-call-compact-controls"] { margin: 0 0 0 50%; }
+html[data-sully-short] [data-call-video-layout] [data-call-composer] {
+  bottom: .25rem; right: auto; width: calc((100% - var(--safe-left, 0px) - var(--safe-right, 0px)) / 2);
+}
+html[data-sully-short] [data-call-video-layout] [data-testid="user-camera-preview"] { top: calc(var(--chrome-top) + .5rem); }
+/* 画面底部的大小按钮不落到字幕底下 */
+html[data-sully-short] [data-call-video-layout] [data-testid="user-camera-preview"] > div { max-height: calc(100cqh - var(--call-stage-bottom) - var(--chrome-top) - 1rem); }
+
+/* 构图面板和舞台工具展开时舞台抬到字幕之上，控制按钮再高一层，始终能挂断。 */
+html[data-sully-short] [data-call-video-layout] .sully-video-stage-shell:has(> [aria-label="角色构图"], [title="收起舞台工具"]) { z-index: 30; }
+html[data-sully-short] [data-call-video-layout] [data-testid="video-call-compact-controls"] { z-index: 40; }
+html[data-sully-short] [data-call-video-layout] .sully-video-stage-shell > [aria-label="角色构图"] {
+  left: auto; bottom: calc(var(--call-controls) + .25rem); width: min(20rem, 48%);
+  max-height: calc(100% - var(--call-controls) - var(--chrome-top) - .75rem);
+}

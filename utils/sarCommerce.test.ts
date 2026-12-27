@@ -3,7 +3,8 @@ import { buySARModuleWithPayment, consumeOwnedSARModule, drawSARModuleWithPaymen
 import { createFishingMarketState, FISHING_MARKET_STORAGE_KEY, readFishingMarketState } from './vrWorld/fishingMarket';
 import { SAR_GACHA_STORAGE_KEY, readSARGachaState } from './vrWorld/sarGacha';
 import { createSARModuleShopState, getSARModuleById, readSARModuleShopState, SAR_MODULE_CATALOG, SAR_MODULE_SHOP_STORAGE_KEY } from './vrWorld/sarModuleShop';
-import { collectSARLocalBackup, restoreSARLocalBackup } from './vrWorld/sarBackup';
+import { restoreSARLocalBackup } from './vrWorld/sarBackup';
+import { collectSARLocalBackup } from '../test/fixtures/legacySarBackup';
 import { sarCollectionEntries } from './vrWorld/sarCollection';
 import { sarWarehouseItems } from './vrWorld/sarWarehouse';
 

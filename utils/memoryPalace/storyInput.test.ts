@@ -34,6 +34,9 @@ describe('虚构剧情的单向日常记忆输入', () => {
         const other = { ...node('story-in-foreign', '北门兵符'), charId: 'story-theater:elsewhere' };
         await MemoryNodeDB.save(other);
         await MemoryLinkDB.save({ id: 'story-in-wrong-link', sourceId: a.id, targetId: other.id, type: 'temporal', strength: 1 });
+        // 首次保存时会补入库时间，比较剧情读取前后的完整存档。
+        const beforeNodes = await MemoryNodeDB.getByCharId(charId);
+        const beforeLinks = await MemoryLinkDB.getByNodeId(a.id);
         recordRecallReceipt(charId, ['last-chat']);
         const readAnticipations = vi.spyOn(AnticipationDB, 'getByCharId');
         vi.mocked(hybridSearch).mockImplementation(async () => [hit(a), hit(b)]);
@@ -43,8 +46,8 @@ describe('虚构剧情的单向日常记忆输入', () => {
         expect(fiction).not.toMatch(/周末打疫苗|北门兵符|今天|距今/);
         expect(readAnticipations).not.toHaveBeenCalled();
         expect(resolveDateReferences).not.toHaveBeenCalled();
-        expect(await MemoryNodeDB.getById(a.id)).toEqual(a);
-        expect(await MemoryLinkDB.getByNodeId(a.id)).toHaveLength(1);
+        expect(await MemoryNodeDB.getByCharId(charId)).toEqual(beforeNodes);
+        expect(await MemoryLinkDB.getByNodeId(a.id)).toEqual(beforeLinks);
         expect(getLatestRecallReceipt(charId)?.ids).toEqual(['last-chat']);
 
         const chat = await recall(false);

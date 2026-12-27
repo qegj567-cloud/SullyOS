@@ -2,7 +2,7 @@
 // 粘贴安装链接和带着 ?install-app= 打开网页走同一条路，下载到的包之后照导入文件一样进安装页。
 // 设计见 docs/custom-apps.md「安装的几条路」。
 import { PACKAGE_MAX_BYTES } from './limits';
-import { CUSTOM_APP_INSTALL_PARAM, CUSTOM_APP_RESTRICTED_MESSAGE, FINGERPRINT_PATTERN, customAppFingerprint, customAppPackageUrl, customAppReviewStatus } from './review';
+import { CUSTOM_APP_INSTALL_PARAM, CUSTOM_APP_RESTRICTED_MESSAGE, CUSTOM_APP_UNSUPPORTED_MESSAGE, FINGERPRINT_PATTERN, customAppFingerprint, customAppInstallLink, customAppPackageUrl, customAppReviewStatus } from './review';
 import { packageHas } from '../iosPackage';
 import { fetchCustomAppReviewList } from './reviewList';
 import type { CustomAppPackage } from './types';
@@ -23,6 +23,9 @@ export function parseCustomAppInstallInput(input: string): string | null {
  * 读启动参数 ?install-app=，读到就立刻从地址栏去掉（刷新不再触发，收藏、截图也带不走）。
  * 格式不对的照样去掉、返回 null。
  */
+/** 地址里还有没读走的安装链接。 */
+export const hasCustomAppInstallParam = (): boolean => new URL(window.location.href).searchParams.has(CUSTOM_APP_INSTALL_PARAM);
+
 export function takeCustomAppInstallParam(): string | null {
   const url = new URL(window.location.href);
   if (!url.searchParams.has(CUSTOM_APP_INSTALL_PARAM)) return null;
@@ -33,25 +36,39 @@ export function takeCustomAppInstallParam(): string | null {
   return FINGERPRINT_PATTERN.test(value) ? value : null;
 }
 
+/** 复制一个过审版本的安装链接，返回复制成没成。 */
+export async function copyCustomAppInstallLink(fingerprint: string): Promise<boolean> {
+  try {
+    // 非安全上下文里没有 clipboard，按失败处理
+    if (!navigator.clipboard) throw new Error('此环境没有 clipboard');
+    await navigator.clipboard.writeText(customAppInstallLink(fingerprint));
+    return true;
+  } catch (error) {
+    console.warn('[customApps] 复制安装链接失败', error);
+    return false;
+  }
+}
+
 export type CustomAppLinkFailure = 'list-unavailable' | 'revoked' | 'not-listed' | 'platform-restricted' | 'download-failed' | 'mismatch' | 'invalid-package';
 
 export class CustomAppLinkError extends Error {
-  constructor(readonly reason: CustomAppLinkFailure, message: string, readonly revokeReason?: string) {
-    super(message);
+  constructor(readonly reason: CustomAppLinkFailure, message: string, readonly revokeReason?: string, options?: { cause: unknown }) {
+    super(message, options);
   }
 }
 
 const MESSAGES: Record<CustomAppLinkFailure, string> = {
   'list-unavailable': '审核名单获取失败，请稍后再试',
-  revoked: '这个 App 的审核已撤销',
-  'not-listed': '不是过审的 App',
+  revoked: '此 App 的审核已撤销',
+  'not-listed': '此 App 未通过审核',
   'platform-restricted': CUSTOM_APP_RESTRICTED_MESSAGE,
   'download-failed': '下载失败，请稍后再试',
   mismatch: '下载的包与链接不符',
   'invalid-package': 'App 包不合规',
 };
 
-const fail = (reason: CustomAppLinkFailure, message = MESSAGES[reason], revokeReason?: string) => new CustomAppLinkError(reason, message, revokeReason);
+const fail = (reason: CustomAppLinkFailure, message = MESSAGES[reason], revokeReason?: string, cause?: unknown) =>
+  new CustomAppLinkError(reason, message, revokeReason, cause === undefined ? undefined : { cause });
 
 /** 下载托管的包。边读边数字节，超过包的上限就断开：响应里声明的长度不可信。 */
 async function downloadPackage(fingerprint: string, signal?: AbortSignal): Promise<Blob> {
@@ -66,11 +83,11 @@ async function downloadPackage(fingerprint: string, signal?: AbortSignal): Promi
     } as RequestInit);
   } catch (error) {
     if (signal?.aborted) throw error;
-    throw fail('download-failed');
+    throw fail('download-failed', undefined, undefined, error);
   }
   // 拉名单和下载之间被撤销了：托管端对撤销的包回 410
   if (response.status === 410) throw fail('revoked');
-  if (!response.ok || !response.body) throw fail('download-failed');
+  if (!response.ok || !response.body) throw fail('download-failed', undefined, undefined, `HTTP ${response.status}`);
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -87,7 +104,7 @@ async function downloadPackage(fingerprint: string, signal?: AbortSignal): Promi
     }
   } catch (error) {
     if (error instanceof CustomAppLinkError || signal?.aborted) throw error;
-    throw fail('download-failed');
+    throw fail('download-failed', undefined, undefined, error);
   }
   return new Blob(chunks as BlobPart[]);
 }
@@ -97,6 +114,7 @@ async function downloadPackage(fingerprint: string, signal?: AbortSignal): Promi
  * 不合规抛 CustomAppLinkError；signal 中止时抛出的是中止本身，调用方按取消处理。
  */
 export async function fetchReviewedCustomAppPackage(fingerprint: string, signal?: AbortSignal): Promise<CustomAppPackage> {
+  if (!packageHas('customApps')) throw fail('platform-restricted', CUSTOM_APP_UNSUPPORTED_MESSAGE);
   // 只认这次新拉到的名单：本机存的那份可能是撤销之前的，拿它放行等于让撤销的包还能装
   const list = await fetchCustomAppReviewList();
   signal?.throwIfAborted();
@@ -115,7 +133,7 @@ export async function fetchReviewedCustomAppPackage(fingerprint: string, signal?
     const { readCustomAppPackage } = await import('./package');
     pkg = await readCustomAppPackage(blob);
   } catch (error) {
-    throw fail('invalid-package', error instanceof Error && error.message ? error.message : MESSAGES['invalid-package']);
+    throw fail('invalid-package', error instanceof Error && error.message ? error.message : MESSAGES['invalid-package'], undefined, error);
   }
   // 托管端给的东西也当不可信输入：内容和指纹对不上，就不是审核人看过的那个包
   if (await customAppFingerprint(pkg) !== fingerprint) throw fail('mismatch');

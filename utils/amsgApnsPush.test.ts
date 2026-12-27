@@ -50,6 +50,12 @@ describe('推送精简内容', () => {
     expect(JSON.parse(buildApnsAlertContent('纯文本')!)).toEqual({ title: '主动消息', body: '纯文本' });
   });
 
+  it('点开后的去处单独一格，角色 ID 照旧用来取头像；两者相同或去处超长时不带', () => {
+    expect(content({ message: 'a', charId: 'c1', metadata: { charId: 'app:date:c1' } })).toEqual({ title: '主动消息', body: 'a', charId: 'c1', target: 'app:date:c1' });
+    expect(content({ message: 'a', charId: 'c1', metadata: { charId: 'c1' } })).not.toHaveProperty('target');
+    expect(content({ message: 'a', charId: 'c1', metadata: { charId: `app:friend-feed:c1:${'p'.repeat(300)}` } })).toEqual({ title: '主动消息', body: 'a', charId: 'c1' });
+  });
+
   it('静默类不发；只有 silent === true 才算静音，前台安静的那种照样响', () => {
     expect(buildApnsAlertContent(JSON.stringify({ notification: { show: 'never' } }))).toBeNull();
     expect(buildApnsAlertContent(JSON.stringify({ messageKind: 'reasoning' }))).toBeNull();

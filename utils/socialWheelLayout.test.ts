@@ -8,4 +8,10 @@ it.each([[320,568],[390,844],[844,390],[390,500]])('keeps controls apart and ins
   for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)expect(Math.abs(points[i].x-points[j].x)>=76||Math.abs(points[i].y-points[j].y)>=76).toBe(true);
  }
 });
+it('横屏左右刘海区内不放按钮，靠边的人也一样',()=>{
+ for(const x of [0,422,844]){
+  const {points,center}=socialWheelLayout(x,200,844,390,3,59,59);
+  for(const p of [...points,center]){expect(p.x).toBeGreaterThanOrEqual(59+45.9);expect(p.x).toBeLessThanOrEqual(844-59-45.9);}
+ }
+});
 

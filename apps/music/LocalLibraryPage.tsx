@@ -54,12 +54,15 @@ const LocalLibraryPage: React.FC<Props> = ({ onBack, onOpenPlayer }) => {
     if (!files.length) return;
     setImporting(true);
     try {
-      const added = await importLocalTracks(files);
-      toastRef.current(added.length ? `已导入 ${added.length} 首` : '没有可导入的音频', added.length ? 'success' : 'info');
-      trackEvent('导入本地音乐', { result: added.length ? 'success' : 'empty' });
+      const { imported: added, failed } = await importLocalTracks(files);
+      const summary = added.length ? `已导入 ${added.length} 首` : failed.length ? '' : '未找到可导入的音频';
+      const skipped = failed.length ? `${failed.slice(0, 3).map(item => `「${item.name}」`).join('')}${failed.length > 3 ? `等 ${failed.length} 个文件` : ''}未导入：${failed[0].reason}` : '';
+      toastRef.current([summary, skipped].filter(Boolean).join('；'), failed.length ? 'error' : added.length ? 'success' : 'info');
+      if (!added.length && failed.length) trackEvent('导入本地音乐', { result: 'failed', reason: 'other' });
+      else trackEvent('导入本地音乐', { result: added.length ? 'success' : 'empty' });
     } catch (err) {
       const quota = (err as { name?: string })?.name === 'QuotaExceededError';
-      toastRef.current(quota ? '存储空间不足，后面的文件没有导入' : '导入失败', 'error');
+      toastRef.current(quota ? '存储空间不足，其余文件未导入' : '导入失败', 'error');
       // 原因只报写死的两档，报错原文和文件名不进统计（docs/analytics.md 规矩第 4 条）
       trackEvent('导入本地音乐', { result: 'failed', reason: quota ? 'quota' : 'other' });
     } finally {
@@ -70,7 +73,7 @@ const LocalLibraryPage: React.FC<Props> = ({ onBack, onOpenPlayer }) => {
 
   const remove = async (song: Song) => {
     const confirmed = await requestConfirm({
-      title: '删除这首歌？',
+      title: '删除此歌曲？',
       message: `《${song.name}》的文件会从本机删除。`,
       confirmText: '删除',
       variant: 'danger',
@@ -90,7 +93,7 @@ const LocalLibraryPage: React.FC<Props> = ({ onBack, onOpenPlayer }) => {
     <button
       onClick={() => inputRef.current?.click()}
       disabled={importing}
-      className="p-1.5 rounded-full transition-all disabled:opacity-40"
+      className="relative before:absolute before:-inset-1.5 before:content-[''] p-1.5 rounded-full transition-all disabled:opacity-40"
       style={{ color: C.primary }}
       title="导入"
     >
@@ -99,7 +102,7 @@ const LocalLibraryPage: React.FC<Props> = ({ onBack, onOpenPlayer }) => {
   );
 
   return (
-    <div className="flex flex-col h-full relative"
+    <div className="sully-side-inset flex flex-col h-full relative"
       style={{ background: `linear-gradient(180deg, #ffffff 0%, ${C.bg} 50%, ${C.bgDeep} 100%)` }}>
       <BokehBg />
       <MizuHeader title="本地音乐" onBack={onBack} right={pickButton} />
@@ -110,9 +113,9 @@ const LocalLibraryPage: React.FC<Props> = ({ onBack, onOpenPlayer }) => {
           <div className="text-center mt-16 space-y-4">
             <Sparkle size={24} className="mx-auto" color={C.glow} delay={0} />
             <div className="space-y-1.5">
-              <div className="text-sm" style={{ color: C.text }}>还没有导入的音乐</div>
-              <div className="text-[11px] leading-relaxed" style={{ color: C.muted }}>
-                文件只存在这台设备上，不进备份
+              <div className="text-sm" style={{ color: C.text }}>暂无导入的音乐</div>
+              <div className="text-xs leading-relaxed" style={{ color: C.muted }}>
+                文件仅保存在此设备上，不包含在备份中
               </div>
             </div>
             <button
@@ -156,8 +159,8 @@ const LocalLibraryPage: React.FC<Props> = ({ onBack, onOpenPlayer }) => {
               </button>
               <button
                 onClick={() => void remove(s)}
-                className="text-[10px] px-1.5 py-0.5 rounded shrink-0 transition-colors"
-                style={{ color: C.faint }}
+                className="relative before:absolute before:-left-2 before:-right-3 before:-inset-y-3 before:content-[''] text-xs px-1.5 py-0.5 rounded shrink-0 transition-colors"
+                style={{ color: C.muted }}
                 title="删除"
               >
                 ✕

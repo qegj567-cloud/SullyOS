@@ -7,6 +7,7 @@ import { MagnifyingGlass, PaintBrush, PuzzlePiece } from '@phosphor-icons/react'
 import { HIDDEN_APP_NAMES, INSTALLED_APPS } from '../../constants';
 import { useOS } from '../../context/OSContext';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
+import { usePickDraft } from '../../utils/elementPickSession';
 import { useModalOpenMarker } from '../../utils/modalOpenMarker';
 import { useInstalledCustomApps } from '../../utils/customApps/installed';
 import type { LauncherOrientation, LauncherWidgetKind, WidgetSize } from '../../utils/launcherWidgetKinds';
@@ -20,6 +21,7 @@ import {
     type GalleryPage,
     type LauncherCellMetrics,
 } from '../../utils/launcherWidgetGallery';
+import SearchField from '../os/SearchField';
 import { CustomWidgetManager } from './CustomWidgetManager';
 import { LauncherWidgetCssEditor } from './WidgetCustomCss';
 import { GalleryAppIcon } from './gallery/GalleryAppIcon';
@@ -118,6 +120,8 @@ function GalleryHome({ apps, metrics, onOpenApp, onOpenExtra }: {
     onOpenExtra: (key: ExtraKey) => void;
 }) {
     const [query, setQuery] = useState('');
+    // 框里有没有字，组字期间也算；query 要等组字结束才变，只看它的话居中的占位字会盖在拼音上
+    const [typed, setTyped] = useState(false);
     const gridRef = useRef<HTMLDivElement>(null);
     const gridSize = useElementSize(gridRef);
     const recommended = useMemo(() => recommendedGalleryPages(apps), [apps]);
@@ -131,16 +135,18 @@ function GalleryHome({ apps, metrics, onOpenApp, onOpenExtra }: {
             <div className="shrink-0 pt-[13px] pb-3" style={{ paddingInline: SIDE }}>
                 {/* 空着时放大镜和占位字一起居中；输入后放大镜挪到左边 */}
                 <label className="relative h-[38px] flex items-center rounded-full bg-[color:var(--wg-fill)] text-[17px]">
-                    <input
-                        type="search"
+                    <SearchField
+                        icon={false}
                         value={query}
-                        onChange={e => setQuery(e.target.value)}
+                        onInput={e => setTyped(e.currentTarget.value !== '')}
+                        onChange={value => { setTyped(value !== ''); setQuery(value); }}
                         aria-label="搜索组件"
-                        className={`w-full h-full bg-transparent outline-none pr-4 ${searching ? 'pl-10' : 'pl-4'}`}
+                        className="flex-1"
+                        inputClassName={`h-[38px] bg-transparent outline-none ${typed ? 'pl-10' : 'pl-4'}`}
                     />
-                    <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 flex items-center gap-1.5 text-[color:var(--wg-muted)] ${searching ? 'left-3.5' : 'inset-x-0 justify-center'}`}>
+                    <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 flex items-center gap-1.5 text-[color:var(--wg-muted)] ${typed ? 'left-3.5' : 'inset-x-0 justify-center'}`}>
                         <MagnifyingGlass className="w-[18px] h-[18px] shrink-0" weight="bold" />
-                        {!searching && '搜索组件'}
+                        {!typed && '搜索组件'}
                     </span>
                 </label>
             </div>
@@ -160,7 +166,7 @@ function GalleryHome({ apps, metrics, onOpenApp, onOpenExtra }: {
                     </div>
                 )}
                 {searching && results.length === 0 && (
-                    <p className="py-10 text-center text-[15px] text-[color:var(--wg-muted)]">没有找到相关组件</p>
+                    <p className="py-10 text-center text-[15px] text-[color:var(--wg-muted)]">未找到匹配的组件</p>
                 )}
                 {results.length > 0 && (
                     <div style={{ marginInline: -SIDE }}>
@@ -204,7 +210,9 @@ function GallerySheet({ kinds, orientation, measureCell, onAdd, onClose }: {
     const apps = useMemo(() => galleryApps(kinds, orientation, appNames), [kinds, orientation, appNames]);
     // 量一次桌面的格子；换方向时重量（只在打开期间、方向变了才读一次布局）
     const metrics = useMemo(() => measureCell?.() ?? DEFAULT_CELL_METRICS[orientation], [orientation]); // eslint-disable-line react-hooks/exhaustive-deps
-    const [subPage, setSubPage] = useState<SubPage | null>(null);
+    // 「选择元素」只从「组件样式」出发，回来时直接停在那一页
+    const picked = usePickDraft('widget-gallery', (): SubPage | null => subPage);
+    const [subPage, setSubPage] = useState<SubPage | null>(picked ?? null);
     useLocalBackHandler(() => { setSubPage(null); return true; }, SUBPAGE_BACK_LAYER, subPage !== null);
 
     const openApp = (app: string, page?: GalleryPage) => {
@@ -219,7 +227,7 @@ function GallerySheet({ kinds, orientation, measureCell, onAdd, onClose }: {
 
     return (
         <div role="dialog" aria-modal="true" aria-label="添加组件"
-            className="fixed inset-0 z-[100] flex flex-col justify-end"
+            className="fixed inset-0 z-[100] flex flex-col justify-end short:!pt-9 short-kb:!pt-1"
             // 面板顶在屏幕高度 20% 处，和 iOS 一样露出桌面第一排；刘海很高的屏幕至少让开安全区
             style={{ ...PALETTE_VARS(!!theme.darkMode), paddingTop: 'max(calc(var(--safe-top, 0px) + 3rem), calc(var(--visual-viewport-height, 100dvh) * 0.2))', maxHeight: 'var(--visual-viewport-height, 100dvh)' }}>
             <style>{GALLERY_STYLE}</style>

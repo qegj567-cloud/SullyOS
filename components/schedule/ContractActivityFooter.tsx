@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { PencilLine } from '@phosphor-icons/react';
-import { getContractActivities, subscribeContractActivity } from '../../utils/contractActivity';
+import { getContractActivities, isContractActivityHidden, scheduleActivityKey, subscribeContractActivity } from '../../utils/contractActivity';
 import { listCloudGenJobs, subscribeCloudGenJobs } from '../../utils/cloudGen/registry';
 import './ContractActivityFooter.css';
 
@@ -18,7 +18,7 @@ export default function ContractActivityFooter() {
 }
 
 function activeCloudScheduleLabels(): string {
-    return JSON.stringify(listCloudGenJobs().filter(job => job.purpose === 'schedule' && job.status === 'running')
+    return JSON.stringify(listCloudGenJobs().filter(job => job.purpose === 'schedule' && job.status === 'running' && !isContractActivityHidden(scheduleActivityKey(job.charId)))
         .map(job => job.acceptedAt ? `${job.charName || '角色'}正在云端安排日程…` : `正在为${job.charName || '角色'}提交日程…`));
 }
 

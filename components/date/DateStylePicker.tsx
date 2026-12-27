@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DATE_STYLE_PRESETS } from '../../utils/dateStylePresets';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
+import { matchesSearch } from '../../utils/textSearch';
+import SearchField from '../os/SearchField';
 import './dateWriting.css';
 
 const DESCRIPTIONS: Record<string, string> = {
@@ -39,8 +41,8 @@ function StyleDialog({ selectedId, dark, onSelect, onClose, restoreFocus }: {
     const panel = useRef<HTMLDivElement>(null);
     const restore = useRef(restoreFocus);
     const [query, setQuery] = useState('');
-    const searchable = (text: string) => text.toLowerCase().replace(/日式/g, '日系').replace(/文学|文风|风格/g, '').trim();
-    const styles = DATE_STYLE_PRESETS.filter(style => searchable(`${style.title} ${style.hint}`).includes(searchable(query)));
+    const unifyTerms = (text: string) => text.replace(/日式/g, '日系').replace(/文学|文风|风格/g, '');
+    const styles = DATE_STYLE_PRESETS.filter(style => matchesSearch(unifyTerms(`${style.title} ${style.hint}`), unifyTerms(query)));
     useLocalBackHandler(() => { onClose(); return true; }, 70);
     useEffect(() => {
         panel.current?.focus({ preventScroll: true });
@@ -58,7 +60,7 @@ function StyleDialog({ selectedId, dark, onSelect, onClose, restoreFocus }: {
             else if (!event.shiftKey && (index < 0 || index === fields.length - 1)) { event.preventDefault(); fields[0]?.focus(); }
         }}>
             <header className="date-style-header"><div><h3>写作风格</h3><p>十套文风，按文学偏好选择</p></div><button type="button" aria-label="关闭文风选择" onClick={onClose}><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg></button></header>
-            <input aria-label="搜索文风" className="date-style-search" value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索日式、哥特、日常……" />
+            <SearchField aria-label="搜索文风" className="mx-5 mb-2.5 shrink-0" inputClassName="date-style-search" value={query} onChange={setQuery} placeholder="搜索日式、哥特、日常……" />
             <div role="listbox" aria-label="文风列表" className="date-style-list" onKeyDown={event => {
                 if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
                 event.preventDefault();
@@ -72,7 +74,7 @@ function StyleDialog({ selectedId, dark, onSelect, onClose, restoreFocus }: {
                     <span className="date-style-option__literature">{style.title.split(' · ').slice(1).join(' · ')}</span>
                     <span className="date-style-option__description">{DESCRIPTIONS[style.id]}</span>
                 </button>)}
-                {styles.length === 0 && <p role="status" className="date-style-empty">没有匹配的文风，试试其他关键词。</p>}
+                {styles.length === 0 && <p role="status" className="date-style-empty">未找到匹配的文风</p>}
             </div>
             <p className="date-style-footer">选择即应用，角色设定与人称保持不变。</p>
         </div>

@@ -24,10 +24,10 @@ import { trackCustomAppFullscreen, trackCustomAppStopped } from '../utils/custom
 
 const LOG_LIMIT = 200;
 const STOP_REASON_TEXT: Record<CustomAppStopReason, string> = {
-  'node-limit': '页面上的元素太多了',
-  'message-rate': '它发消息太频繁了',
-  'worker-error': '启动失败了，可以在右上角菜单的运行日志里看报错',
-  'unresponsive': '它太久没有响应',
+  'node-limit': '页面元素过多',
+  'message-rate': '发送消息过于频繁',
+  'worker-error': '启动失败，可在右上角菜单的运行日志中查看报错',
+  'unresponsive': '长时间没有响应',
 };
 
 interface LogLine extends CustomAppLogEntry { time: number }
@@ -50,7 +50,7 @@ const noticeButton = 'flex-1 py-2.5 rounded-xl text-sm font-bold active:scale-95
 const CustomAppRunner: React.FC = () => {
   const { activeCustomAppId, closeApp, addToast, openAppManager, customAppLaunch, consumeCustomAppLaunch } = useOS();
   // 这次是怎么打开的：挂载时取走一次，这次运行里不变，「重新启动」也沿用。
-  // 运行页没有按 App 标识设 key，运行页开着时换了 activeCustomAppId 不会重新取；打开 App 的入口（桌面、应用管理、私聊、组件）都在运行页外面，每次打开都是新挂载
+  // 运行页没有按 App 标识设 key，运行页开着时换了 activeCustomAppId 不会重新取；打开 App 的入口（桌面、应用管理、聊天、组件）都在运行页外面，每次打开都是新挂载
   const [launch] = useState(customAppLaunch);
   useEffect(() => { consumeCustomAppLaunch(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // undefined：还在读；null：没装这个 App
@@ -165,7 +165,7 @@ const CustomAppRunner: React.FC = () => {
   if (blocked && app && !app.disabled) {
     return (
       <div className="h-full w-full bg-slate-50 flex flex-col items-center justify-center gap-4 p-6 text-center" style={{ paddingTop: 'var(--chrome-top)' }}>
-        <p className="text-sm text-slate-600">{blocked === 'restricted' ? CUSTOM_APP_RESTRICTED_MESSAGE : '此版本只能运行通过审核的应用'}</p>
+        <p className="text-sm text-slate-600">{blocked === 'restricted' ? CUSTOM_APP_RESTRICTED_MESSAGE : '此版本仅支持运行通过审核的应用'}</p>
         <button onClick={closeApp} className="px-6 py-2.5 rounded-full bg-primary-fill text-on-primary text-sm font-bold active:scale-95 transition-transform">
           返回
         </button>
@@ -177,7 +177,7 @@ const CustomAppRunner: React.FC = () => {
     return (
       <div className="h-full w-full bg-slate-50 flex flex-col items-center justify-center gap-4 p-6 text-center" style={{ paddingTop: 'var(--chrome-top)' }}>
         <p className="text-sm text-slate-600">
-          {app === null ? '找不到这个 App，它可能已经被卸载了。' : `「${app.manifest.name}」已停用，可以在应用管理里重新启用。`}
+          {app === null ? '未找到此 App，可能已被卸载。' : `「${app.manifest.name}」已停用，可以在应用管理里重新启用。`}
         </p>
         <button onClick={closeApp} className="px-6 py-2.5 rounded-full bg-primary-fill text-on-primary text-sm font-bold active:scale-95 transition-transform">
           返回
@@ -198,6 +198,7 @@ const CustomAppRunner: React.FC = () => {
     // 存不上只影响下次打开时的样子
     setCustomAppFullscreen(app.id, next).catch(() => {});
   };
+  const menuTop = fullscreen ? 'calc(var(--chrome-top) + 3rem)' : 'calc(var(--chrome-top) + 3.25rem)';
   const menuItems: Array<[string, () => void]> = [
     [fullscreen ? '退出全屏' : '全屏', toggleFullscreen],
     ['查看源码', () => setPanel('source')],
@@ -211,16 +212,16 @@ const CustomAppRunner: React.FC = () => {
     <div className="h-full w-full bg-white flex flex-col relative">
       {/* 全屏：标题栏收起，只留状态栏那一条的高度，App 的内容不会顶到状态栏和刘海下面。 */}
       {fullscreen && <div className="shrink-0" style={{ height: 'var(--chrome-top)' }} />}
-      <div hidden={fullscreen} className="bg-white border-b border-slate-100 shrink-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
+      <div hidden={fullscreen} className="sully-side-bleed bg-white border-b border-slate-100 shrink-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
         <div className="h-14 flex items-center gap-2 px-4">
-          <button onClick={closeApp} aria-label="关闭" className="p-2 -ml-2 rounded-full hover:bg-black/5 active:scale-90 transition-transform">
+          <button onClick={closeApp} aria-label="关闭" className="relative before:absolute before:-inset-1 before:content-[''] p-2 -ml-2 rounded-full hover:bg-black/5 active:scale-90 transition-transform">
             <X size={22} weight="bold" className="text-slate-600" />
           </button>
           <div className="flex-1 min-w-0 flex items-center justify-center gap-2">
             <CustomAppIcon name={name} icon={app.icon} className="w-7 h-7 rounded-lg text-sm" />
             <span className="min-w-0 truncate text-base font-semibold text-slate-800">{name}</span>
             {unreviewed && (
-              <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">未经审核</span>
+              <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-700">未经审核</span>
             )}
           </div>
           <button onClick={() => setPanel(panel === 'menu' ? null : 'menu')} aria-label="更多" className="p-2 -mr-2 rounded-full hover:bg-black/5 active:scale-90 transition-transform">
@@ -229,7 +230,8 @@ const CustomAppRunner: React.FC = () => {
         </div>
       </div>
 
-      <div className="flex-1 min-h-0 relative bg-white">
+      {/* 横屏的左右刘海同样由宿主让开，隔离框不伸进去；确认弹窗的遮罩照旧铺满 */}
+      <div className="sully-side-inset -ml-[var(--safe-left,0px)] -mr-[var(--safe-right,0px)] flex-1 min-h-0 relative bg-white">
         <CustomAppSandbox
           key={runKey}
           app={app}
@@ -243,10 +245,10 @@ const CustomAppRunner: React.FC = () => {
         <CustomAppPromptLayer appId={app.id} unreviewed={unreviewed} />
         {stopReason && (
           <Notice
-            title={`「${name}」停止运行了`}
+            title={`「${name}」已停止运行`}
             detail={STOP_REASON_TEXT[stopReason]}
             extra={stopReason === 'worker-error' && (
-              <button onClick={() => setPanel('logs')} className="mt-3 text-sm font-bold text-slate-700 underline underline-offset-2">
+              <button onClick={() => setPanel('logs')} className="relative before:absolute before:-inset-x-2 before:-inset-y-2 before:content-[''] mt-3 text-sm font-bold text-slate-700 underline underline-offset-2">
                 查看日志
               </button>
             )}
@@ -263,7 +265,7 @@ const CustomAppRunner: React.FC = () => {
         <button
           onClick={() => setPanel(panel === 'menu' ? null : 'menu')}
           aria-label="更多"
-          className="absolute right-3 z-[26] flex h-8 w-8 items-center justify-center rounded-full bg-black/40 text-white active:scale-90 transition-transform"
+          className="before:absolute before:-inset-1 before:content-[''] absolute right-[max(0.75rem,var(--safe-right,0px))] z-[26] flex h-8 w-8 items-center justify-center rounded-full bg-black/40 text-white active:scale-90 transition-transform"
           style={{ top: 'calc(var(--chrome-top) + 0.5rem)' }}
         >
           <DotsThree size={22} weight="bold" />
@@ -273,15 +275,15 @@ const CustomAppRunner: React.FC = () => {
       {panel === 'menu' && (
         <div className="absolute inset-0 z-30" onClick={() => setPanel(null)}>
           <div
-            className="absolute right-3 w-44 overflow-hidden rounded-xl bg-white shadow-xl border border-slate-100"
-            style={{ top: fullscreen ? 'calc(var(--chrome-top) + 3rem)' : 'calc(var(--chrome-top) + 3.25rem)' }}
+            className="absolute right-[max(0.75rem,var(--safe-right,0px))] w-44 overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl bg-white shadow-xl border border-slate-100"
+            style={{ top: menuTop, maxHeight: `calc(100% - ${menuTop} - max(0.5rem, var(--safe-bottom, 0px)))` }}
             onClick={(event) => event.stopPropagation()}
           >
             {/* 全屏时标题栏不在，是哪个 App、审没审过写在菜单顶上 */}
             {fullscreen && (
               <div className="flex items-center gap-2 border-b border-slate-100 px-4 py-2.5">
                 <span className="min-w-0 flex-1 truncate text-xs font-semibold text-slate-500">{name}</span>
-                {unreviewed && <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">未经审核</span>}
+                {unreviewed && <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-700">未经审核</span>}
               </div>
             )}
             {menuItems.map(([label, action]) => (
@@ -300,8 +302,8 @@ const CustomAppRunner: React.FC = () => {
       {panel === 'source' && <CustomAppSource app={app} onClose={() => setPanel(null)} />}
 
       {panel === 'logs' && (
-        <div className="absolute inset-0 z-30 flex flex-col bg-slate-50">
-          <div className="bg-white border-b border-slate-100 shrink-0" style={{ paddingTop: 'var(--chrome-top)' }}>
+        <div className="sully-side-inset absolute inset-0 z-30 flex flex-col bg-slate-50">
+          <div className="sully-side-bleed bg-white border-b border-slate-100 shrink-0" style={{ paddingTop: 'var(--chrome-top)' }}>
             <div className="h-14 flex items-center gap-2 px-4">
               <BackButton onClick={() => setPanel(null)} className="text-slate-600" />
               <h1 className="flex-1 min-w-0 truncate text-lg font-semibold text-slate-800">运行日志</h1>
@@ -316,12 +318,12 @@ const CustomAppRunner: React.FC = () => {
           </div>
           <div className="flex-1 min-h-0 overflow-y-auto p-3 select-text">
             {logsRef.current.length === 0 ? (
-              <p className="pt-10 text-center text-sm text-slate-400">还没有日志</p>
+              <p className="pt-10 text-center text-sm text-slate-500">暂无日志</p>
             ) : (
               logsRef.current.map((line, index) => (
                 <div key={index} className="flex gap-2 border-b border-slate-100 py-1.5 font-mono text-[11px] leading-relaxed">
-                  <span className="shrink-0 text-slate-400">{clock(line.time)}</span>
-                  <span className={`shrink-0 w-10 ${line.level === 'error' ? 'text-red-500' : line.level === 'warn' ? 'text-amber-600' : 'text-slate-500'}`}>{line.level}</span>
+                  <span className="shrink-0 text-slate-500">{clock(line.time)}</span>
+                  <span className={`shrink-0 w-10 ${line.level === 'error' ? 'text-red-600' : line.level === 'warn' ? 'text-amber-700' : 'text-slate-500'}`}>{line.level}</span>
                   <span className="min-w-0 whitespace-pre-wrap break-all text-slate-700">{line.text}</span>
                 </div>
               ))

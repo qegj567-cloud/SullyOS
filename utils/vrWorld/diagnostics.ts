@@ -17,6 +17,8 @@ import { getVRApi, getVRApiLog } from './vrApi';
 import { getVRThrottleCounts } from './runSession';
 import { VRScheduler } from './scheduler';
 import { readStorageOverview, formatBytes } from '../storageStats';
+import { IS_PACKAGED_APP } from '../iosPackage';
+import { DEVICE, HOST } from '../platformWording';
 
 /** 页面这次是什么时候起来的——用来看「跑了多久攒出这些记录」。 */
 const PAGE_STARTED_AT = Date.now();
@@ -52,10 +54,10 @@ function probeLocalStorage(): string {
         localStorage.setItem(probeKey, expected);
         const back = localStorage.getItem(probeKey);
         localStorage.removeItem(probeKey);
-        if (back !== expected) return `异常：写进去 ${expected}，读回来是 ${back}`;
+        if (back !== expected) return `异常：写入 ${expected}，读取结果为 ${back}`;
         return '正常（写读删都通过）';
     } catch (e: any) {
-        return `写不进去：${e?.name || ''} ${e?.message || String(e)}`.trim();
+        return `无法写入：${e?.name || ''} ${e?.message || String(e)}`.trim();
     }
 }
 
@@ -67,11 +69,11 @@ function probeLocalStorage(): string {
  */
 async function probeStorageQuota(): Promise<string> {
     const ov = await readStorageOverview();
-    if (!ov.supported) return '这个浏览器不提供存储用量信息';
+    if (!ov.supported) return `此${DEVICE}不提供存储用量信息`;
     const pct = ov.usageBytes != null && ov.quotaBytes ? `${((ov.usageBytes / ov.quotaBytes) * 100).toFixed(1)}%` : '—';
     const persisted = ov.persisted == null
         ? '未知'
-        : ov.persisted ? '已获得（系统不会随手清）' : '**没有**（存储吃紧时可能被清掉）';
+        : ov.persisted ? '已获得（系统不会自动清除）' : '**未获得**（存储空间不足时可能被清除）';
     return `已用 ${formatBytes(ov.usageBytes)} / 上限 ${formatBytes(ov.quotaBytes)}（${pct}）· 持久化许可：${persisted}`;
 }
 
@@ -87,19 +89,19 @@ async function compareMemoryAgainstDb(memChars: CharacterProfile[]): Promise<str
     try {
         dbChars = await DB.getAllCharacters();
     } catch (e: any) {
-        return [`读不出库里的角色：${e?.message || String(e)}`];
+        return [`无法读取数据库中的角色：${e?.message || String(e)}`];
     }
     const dbById = new Map(dbChars.map(c => [c.id, c]));
     const related = memChars.filter(c => c.vrState || dbById.get(c.id)?.vrState);
-    if (related.length === 0) return ['没有任何角色配过彼方'];
+    if (related.length === 0) return ['暂无已配置彼方的角色'];
 
     for (const mem of related) {
         const db = dbById.get(mem.id);
         const memOn = !!mem.vrState?.enabled;
         const dbOn = !!db?.vrState?.enabled;
-        const flag = memOn === dbOn ? '' : '  ← **对不上**';
+        const flag = memOn === dbOn ? '' : '  ← **不一致**';
         lines.push(
-            `${tail(mem.id)} 内存=${memOn ? '已接入' : '未接入'} 库里=${db ? (dbOn ? '已接入' : '未接入') : '库里没这个角色'}`
+            `${tail(mem.id)} 内存=${memOn ? '已接入' : '未接入'} 数据库=${db ? (dbOn ? '已接入' : '未接入') : '数据库中无此角色'}`
             + ` 间隔=${mem.vrState?.intervalMinutes ?? '—'}分 上次活动=${at(mem.vrState?.lastActiveAt)}`
             + `${mem.dialogueApi?.baseUrl ? ' 角色默认API' : ''}${flag}`
         );
@@ -117,7 +119,7 @@ function describeSchedules(): string[] {
     } catch { return ['调度表解析失败（内容不是合法 JSON）']; }
 
     const ids = Object.keys(schedules);
-    if (ids.length === 0) return ['调度表是空的'];
+    if (ids.length === 0) return ['调度表为空'];
     const now = Date.now();
     return ids.map(id => {
         const s = schedules[id];
@@ -125,13 +127,13 @@ function describeSchedules(): string[] {
         const since = fired ? now - fired : 0;
         const due = fired > 0 && since >= s.intervalMs;
         return `${tail(id)} 间隔=${mins(s.intervalMs)} 上次触发=${at(fired)}`
-            + `（${fired ? `${mins(since)}前` : '没记录'}）→ 这会儿${due ? '**判定该触发**' : '不该触发'}`;
+            + `（${fired ? `${mins(since)}前` : '没记录'}）→ 当前${due ? '**应触发**' : '不应触发'}`;
     });
 }
 
 /** 最近几十轮各自是什么结局。诊断行（拦下 / 跳过 / 暂停）也在里面。 */
 function describeRecentLog(log: Awaited<ReturnType<typeof getVRApiLog>>): string[] {
-    if (log.length === 0) return ['还没有任何记录'];
+    if (log.length === 0) return ['暂无记录'];
     return log.slice(0, 40).map(l => {
         const when = at(l.ts);
         if (l.kind) return `${when} [${l.kind}] ${tail(l.charId)} ${l.note || ''}`;
@@ -153,7 +155,7 @@ function describeAmsgTasks(memChars: CharacterProfile[]): string[] {
                 + ` 来源=${t.source}${t.lastError ? ` err=${t.lastError.slice(0, 40)}` : ''}`);
         }
     }
-    return lines.length ? lines : ['没有角色排着主动消息任务'];
+    return lines.length ? lines : ['暂无已安排的主动消息任务'];
 }
 
 /** 收一份快照，返回可以直接粘出去的纯文本。 */
@@ -164,15 +166,15 @@ export async function collectVRDiagnostics(memChars: CharacterProfile[], chatApi
         probeStorageQuota(),
     ]);
     const memVsDb = await compareMemoryAgainstDb(memChars);
-    const standalone = (window.matchMedia?.('(display-mode: standalone)').matches || (navigator as any).standalone) ? '是（主屏图标打开）' : '否（浏览器标签里）';
+    const standalone = (window.matchMedia?.('(display-mode: standalone)').matches || (navigator as any).standalone) ? '是（主屏图标打开）' : IS_PACKAGED_APP ? '是（安装包）' : '否（浏览器标签里）';
     const throttles = getVRThrottleCounts();
     const throttleLines = Object.keys(throttles).length
         ? Object.entries(throttles).map(([id, n]) => `${tail(id)} 被拦下 ${n} 次`)
-        : ['没有被拦下过（正常）'];
+        : ['未被拦截（正常）'];
 
     const storageDump = SCHEDULE_KEYS.map(k => {
         const v = localStorage.getItem(k);
-        return `${k} = ${v === null ? '（没有这个键）' : v}`;
+        return `${k} = ${v === null ? '（无此键）' : v}`;
     });
 
     const failStreaks = memChars
@@ -185,13 +187,13 @@ export async function collectVRDiagnostics(memChars: CharacterProfile[], chatApi
         `时区：${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
         `独立窗口：${standalone}`,
         `本次页面已运行：${mins(Date.now() - PAGE_STARTED_AT)}`,
-        `浏览器：${navigator.userAgent.slice(0, 120)}`,
+        `${HOST}：${navigator.userAgent.slice(0, 120)}`,
         '',
         '--- 存储健康 ---',
         `localStorage 自检：${probeLocalStorage()}`,
         `存储用量：${quota}`,
         '',
-        '--- 内存 vs 库里（对不上 = 改的东西没写进去） ---',
+        '--- 内存与数据库对比（不一致 = 修改未写入） ---',
         ...memVsDb,
         '',
         '--- 调度表 ---',

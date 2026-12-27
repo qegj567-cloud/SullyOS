@@ -9,8 +9,8 @@ const CustomAppSource: React.FC<{ app: InstalledCustomApp; onClose: () => void }
   useLocalBackHandler(() => { onClose(); return true; }, 30);
 
   return (
-    <div className="absolute inset-0 z-30 flex flex-col bg-slate-50">
-      <div className="bg-white border-b border-slate-100 shrink-0" style={{ paddingTop: 'var(--chrome-top)' }}>
+    <div className="sully-side-inset absolute inset-0 z-30 flex flex-col bg-slate-50">
+      <div className="sully-side-bleed bg-white border-b border-slate-100 shrink-0" style={{ paddingTop: 'var(--chrome-top)' }}>
         <div className="h-14 flex items-center gap-2 px-4">
           <BackButton onClick={onClose} className="text-slate-600" />
           <h1 className="min-w-0 truncate text-lg font-semibold text-slate-800">源码 · {app.manifest.name}</h1>

@@ -62,6 +62,11 @@ export function safeParseJsonArray(raw: string): any[] {
     return [];
 }
 
+/** 模型明确回了空数组，即「看过了、没有可写的」；safeParseJsonArray 对无法解析的回复同样给空数组，靠这里区分 */
+export function isExplicitEmptyArray(raw: string): boolean {
+    return /\[\s*\]/.test(raw || '') && !raw.includes('{'); // 带 { 的是写了内容却坏掉的，里面可能有 "tags": []
+}
+
 /** 修复 LLM 输出的 JSON 中常见格式错误 */
 function fixBrokenJson(s: string): string {
     // 尾随逗号 ,] 或 ,}

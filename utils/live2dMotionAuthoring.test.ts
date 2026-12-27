@@ -104,8 +104,10 @@ describe('一句话编排 Live2D 动作', () => {
     expect(fetchMock.mock.calls[0][4]).toEqual(fetchMock.mock.calls[1][4]);
     fetchMock.mockClear();
     fetchMock.mockResolvedValue(send('这是一段不合法的 JSON'));
-    await expect(generateLive2DMotion({...options,previous})).rejects.toThrow('完整');
+    await expect(generateLive2DMotion({...options,previous})).rejects.toThrow('动作方案格式有误');
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    // 模型要能看出上一轮错在格式，而不是动作内容不够
+    expect(input(1).repair.reason).toContain('JSON');
     expect(JSON.stringify(previous)).toBe(snapshot);
   });
   it('正常追问保留原始意图，用户只用回答左右，不自动发起修复', async () => {

@@ -31,7 +31,7 @@ export async function replaceStoryTheaterReply(original: Message, content: strin
                 if (!current || current.content !== original.content || (id === original.id && (
                     current.metadata?.theaterArchived !== original.metadata?.theaterArchived ||
                     JSON.stringify(current.metadata?.theaterWorldManual) !== JSON.stringify(original.metadata?.theaterWorldManual)))) {
-                    failure = new Error('这条回复已被修改或删除，请刷新后重试');
+                    failure = new Error('该回复已被修改或删除，请刷新后重试');
                     transaction.abort();
                     return;
                 }

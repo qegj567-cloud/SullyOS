@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { DB } from './db';
-import { externalizeVoiceMessageBlobs, restoreVoiceMessageBlobs } from './voiceMessageBackup';
+import { restoreVoiceMessageBlobs } from './voiceMessageBackup';
 import {
     VOICE_FAVORITES_INDEX_ASSET_ID,
     getVoiceFavoriteBlob,
@@ -12,6 +12,7 @@ import {
     voiceFavoriteAudioAssetId,
     type VoiceFavorite,
 } from './voiceFavorites';
+import { externalizeVoiceMessageBlobs } from '../test/fixtures/legacyBackupWriter';
 
 const base = {
     source: 'chat' as const,

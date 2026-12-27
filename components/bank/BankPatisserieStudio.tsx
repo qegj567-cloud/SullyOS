@@ -274,7 +274,7 @@ export const BankPatisserieStudio: React.FC<BankPatisserieStudioProps> = ({
         if (
             !(await onRequestConfirm({
                 title: '解锁进阶食材包？',
-                message: '花 ' + cost + ' 甜点币解锁本品类的全部进阶食材。',
+                message: '消耗 ' + cost + ' 甜点币解锁本品类的全部进阶食材。',
                 confirmText: '解锁',
             }))
         )
@@ -733,7 +733,7 @@ export const BankPatisserieStudio: React.FC<BankPatisserieStudioProps> = ({
                         }}
                     >
                         {flavor.tags.length > 0 && (
-                            <small style={{ fontSize: 11, opacity: 0.7 }}>
+                            <small style={{ fontSize: 12, opacity: 0.85 }}>
                                 风味印记：{flavor.tags.slice(0, 6).join(' · ')}
                             </small>
                         )}
@@ -1046,7 +1046,7 @@ export const BankPatisserieStudio: React.FC<BankPatisserieStudioProps> = ({
                             </strong>
                             <button
                                 type="button"
-                                className="atelier-icon-btn"
+                                className="before:absolute before:-inset-[3px] before:content-[''] atelier-icon-btn"
                                 aria-label="关闭面板"
                                 onClick={() => setDrawer(null)}
                             >
@@ -1074,7 +1074,7 @@ export const BankPatisserieStudio: React.FC<BankPatisserieStudioProps> = ({
                                                     type="button"
                                                     onClick={() => void handleDeleteCreation(item)}
                                                     title="移除这款作品"
-                                                    className="absolute top-1.5 right-1.5 p-1 rounded-full opacity-60 hover:opacity-100"
+                                                    className="z-10 before:absolute before:-top-1.5 before:-right-1.5 before:-bottom-3.5 before:-left-3.5 before:content-[''] absolute top-1.5 right-1.5 p-1 rounded-full opacity-60 hover:opacity-100"
                                                 >
                                                     <Trash size={12} />
                                                 </button>
@@ -1093,10 +1093,10 @@ export const BankPatisserieStudio: React.FC<BankPatisserieStudioProps> = ({
                                                         item.cakeColors,
                                                         item.drinkCraft,
                                                     )}
-                                                    <span className="text-[11px] font-semibold mt-1 line-clamp-1">
+                                                    <span className="text-xs font-semibold mt-1 line-clamp-1">
                                                         {item.name}
                                                     </span>
-                                                    <span className="text-[10px] opacity-70">
+                                                    <span className="text-[11px] opacity-85">
                                                         {currencySymbol}
                                                         {item.price}
                                                     </span>

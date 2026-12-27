@@ -10,6 +10,8 @@ import {changePets} from '../../utils/desktopPet/store';
 import {setStillPet} from '../../utils/desktopPet/state';
 import {lookSaveMessage,saveVectorPet} from '../../utils/desktopPet/saveLook';
 import {loadPetRuntime,type ClosetChange,type ClosetIndex,type ClosetRow,type PetClosetSession,type Project,type QuickLookSummary} from '../../utils/desktopPet/runtime';
+import {matchesSearch} from '../../utils/textSearch';
+import SearchField from '../os/SearchField';
 import './petCloset.css';
 
 type Visit = {session:PetClosetSession; base?:Project; catalog:ClosetIndex};
@@ -140,7 +142,7 @@ export default function PetCloset({char,still,onClose,fromPhone=false}:Props){
                 petEvent(fromPhone?'悬浮打开衣柜':'打开随行衣柜');
             }
         }).catch(()=>{
-            if(!stopped){petEvent('衣柜读取失败');setLoadFailed(true);warn('暂时打不开本机衣柜');}
+            if(!stopped){petEvent('衣柜读取失败');setLoadFailed(true);warn('暂时无法打开本机衣柜');}
         });
         return ()=>{stopped=true;};
     },[char.id,raw,retry,fromPhone]);
@@ -160,12 +162,11 @@ export default function PetCloset({char,still,onClose,fromPhone=false}:Props){
     const items=useMemo<Choice[]>(()=>{
         if(!visit)return [];
         if(builtIn){
-            const text=query.trim().toLowerCase();
-            return (looks||[]).filter(row=>(!category||row.style===category)&&
-                (row.name+' '+row.style).toLowerCase().includes(text))
+            return (looks||[]).filter(row=>(!category||row.style===category)&&matchesSearch(row.name+' '+row.style,query))
                 .map(preset=>({id:'look-'+preset.name,name:preset.name,preset}));
         }
-        return visit.session.filter(visit.catalog.rows,{category,kind,query}).map(saved=>({id:saved.id,name:saved.name,saved}));
+        return visit.session.filter(visit.catalog.rows,{category,kind,query:''})
+            .filter(row=>matchesSearch([row.name,row.category,row.kind==='outfit'?'整套':'单件',row.shelfLabel||''].join(' '),query)).map(saved=>({id:saved.id,name:saved.name,saved}));
     },[builtIn,visit,looks,category,query,kind]);
     const groups=builtIn?[...new Set(looks?.map(item=>item.style))]:(visit?.catalog.categories||[]);
     function switchTab(toBuiltIn:boolean){
@@ -274,7 +275,7 @@ export default function PetCloset({char,still,onClose,fromPhone=false}:Props){
                 <div className="pc-sources">
                     <button aria-pressed={!builtIn} onClick={()=>switchTab(false)}>我的收藏</button>
                     <button aria-pressed={builtIn} onClick={()=>switchTab(true)}>内置穿搭</button>
-                    <label><MagnifyingGlass/><input type="search" value={query} onChange={e=>search(e.target.value)} placeholder="搜索" aria-label="搜索衣服或分类"/></label>
+                    <label><MagnifyingGlass/><SearchField icon={false} className="flex-1 -mr-2.5" inputClassName="" value={query} onChange={search} placeholder="搜索" aria-label="搜索衣服或分类"/></label>
                 </div>
                 <div className="pc-filters">
                     <nav ref={nav} aria-label="衣柜分类" onWheel={e=>{if(!e.deltaX)e.currentTarget.scrollLeft+=e.deltaY;}}>
@@ -285,7 +286,7 @@ export default function PetCloset({char,still,onClose,fromPhone=false}:Props){
                     {!builtIn&&<>{category&&<button onClick={()=>start('rename')} aria-label="管理当前分类">管理</button>}<button aria-label="新建分类" disabled={!visit} onClick={()=>start('add')}><Plus size={18}/></button></>}
                 </div>
                 {loading||!items.length?<p className="pc-empty">{loadFailed?<button onClick={()=>reload(n=>n+1)}>重新载入</button>:loading?'正在打开衣柜…':
-                    query?'没有找到相关衣服':category!==undefined?'这个分类还没有衣服':'还没有收藏，点「存整套」收藏当前穿搭'}</p>
+                    query.trim()?<>未找到匹配的衣服{(category!==undefined||kind)&&<button onClick={()=>{filter(undefined);setKind(undefined);}}>显示全部</button>}</>:category!==undefined?'这个分类还没有衣服':'还没有收藏，点「存整套」收藏当前穿搭'}</p>
                     :<ClothesGrid preview={preview} items={items} select={tryOn} selected={chosen?.item.id} organize={row=>start('assign',row)}/>}
                 <footer>
                     {(chosen?.image||char.chibiStudio?.vectorPet?.img)&&<img src={chosen?.image||char.chibiStudio?.vectorPet?.img} alt="穿搭预览"/>}

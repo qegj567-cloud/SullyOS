@@ -178,7 +178,7 @@ describe('老用户升级到 v81', () => {
             const fresh = await import('./db');
             const db = await fresh.openDB();
             try {
-                expect(db.version).toBe(81);
+                expect(db.version).toBe(82);
                 const read = (key: string) => new Promise<any>(resolve => {
                     const request = db.transaction('api_call_log').objectStore('api_call_log').get(key);
                     request.onsuccess = () => resolve(request.result);

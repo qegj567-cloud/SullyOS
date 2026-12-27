@@ -52,7 +52,8 @@ dialog.k-photo {
 .k-photo-grid button[aria-pressed=true], .k-photo-guests button[aria-pressed=true] { background: #f8e9ce; color: var(--pine); font-weight: bold; }
 .k-photo-panel p, .k-photo-result p { text-align: center; color: #dfded4; font-size: 12px; margin: 9px 0 0; }
 .k-photo-guest-title { justify-content: space-between; margin-bottom: 10px; font-size: 12px; }
-.k-photo-guest-title input { width: 38%; background: #fff9ed; color: #234431; padding: 6px; border-radius: 5px; border: none; }
+.k-photo-guest-title .search-field { width: 38%; color: #234431; }
+.k-photo-guest-title input { background: #fff9ed; padding: 6px; border-radius: 5px; border: none; }
 .k-photo-guests { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .k-photo-guests button { padding: 5px 9px; justify-content: flex-start; min-height: 52px; }
 .k-photo-guests img, .k-photo-guests button span { width: 34px; height: 34px; object-fit: contain; border-radius: 50%; background: #fff8ee22; display: grid; place-items: center; }
@@ -82,11 +83,11 @@ dialog.k-photo {
 @media(max-height: 620px) and (orientation:portrait) {
     .k-photo-paper { max-width: 41dvh; }
     .k-photo-grid { gap:4px; }
-    .k-photo-grid button { min-height: 34px; font-size: 11px; }
+    .k-photo-grid button { min-height: 34px; font-size: 12px; }
     .k-photo-panel:has(.k-photo-grid button:nth-child(7)) p { display:none; }
 }
 @media(max-height: 520px) and (orientation:landscape) {
-    dialog.k-photo { width: min(100%, 820px); }
+    dialog.k-photo { width: min(100% - 2 * max(var(--safe-left, 0px), var(--safe-right, 0px)), 820px); }
     .k-photo-sheet { display: grid; grid-template-columns: 46% 1fr; gap: 6px 14px; }
     .k-photo header { grid-column: 1/-1; padding: 4px; }
     .k-photo header small { display: none; }
@@ -94,3 +95,5 @@ dialog.k-photo {
     .k-photo-panel { min-height: 88px; max-height: 38dvh; }
     .k-photo-result { grid-column: 1/-1; width: min(70dvh, 100%); justify-self: center; }
 }
+/* 横屏键盘弹出时只铺到键盘上沿，整个弹窗滚动。 */
+html[data-sully-short] body.ios-keyboard-open dialog.k-photo { height: auto; max-height: var(--visual-viewport-height, 100dvh); margin-top: 0; }

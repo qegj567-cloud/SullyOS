@@ -1,7 +1,8 @@
 import type { CompanionSttConfig } from '../../types';
 import { getProxyWorkerUrl } from '../proxyWorker';
+import { IS_PACKAGED_APP } from '../iosPackage';
 import { asrPacket, asrStartPacket, AsrTranscript, parseAsrPacket } from './doubaoProtocol';
-import type { ListeningCallbacks, ListeningDiagnostics } from './listening';
+import { MICROPHONE_DENIED, type ListeningCallbacks, type ListeningDiagnostics } from './listening';
 
 export function doubaoRelayUrl(location = window.location) {
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
@@ -24,7 +25,7 @@ export function startDoubaoListening(config: CompanionSttConfig, callbacks: List
   onFinished?: (text?: string) => void;
 } = {}) {
   if (!config.apiKey.trim()) throw new Error('请先在「设置 → 其他 API」填写豆包语音 Key');
-  if (!canUseDoubaoListening()) throw new Error('此浏览器不支持豆包连续收音，请使用新版浏览器或文字输入');
+  if (!canUseDoubaoListening()) throw new Error(IS_PACKAGED_APP ? '当前设备不支持豆包连续收音，请使用文字输入' : '此浏览器不支持豆包连续收音，请使用新版浏览器或文字输入');
   let stopped = false, ready = false;
   let finishing = false;
   let stream: MediaStream | undefined, socket: WebSocket | undefined, node: AudioWorkletNode | undefined;
@@ -65,7 +66,7 @@ export function startDoubaoListening(config: CompanionSttConfig, callbacks: List
       stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
       if (stopped) { stream.getTracks().forEach(track => track.stop()); return; }
       callbacks.state?.('麦克风已允许，正在启动收音'); report();
-      timer = setTimeout(() => fail('麦克风已允许，但浏览器音频仍未启动；请回到此页面，点击重新开启连续听'), 10_000);
+      timer = setTimeout(() => fail('麦克风已允许，但音频仍未启动；请回到此页面，点击重新开启连续听'), 10_000);
       await resume;
       if (stopped) return;
       await context.audioWorklet.addModule(new URL('./doubaoPcm.worklet.js', import.meta.url));
@@ -93,7 +94,7 @@ export function startDoubaoListening(config: CompanionSttConfig, callbacks: List
             socket!.send(asrStartPacket(detectEmotion));
             source = context.createMediaStreamSource(stream!);
             node = new AudioWorkletNode(context, 'companion-pcm');
-            node.onprocessorerror = () => fail('麦克风音频处理停止，已释放收音；请刷新页面后重试');
+            node.onprocessorerror = () => fail('麦克风音频处理停止，已释放收音；请重新开启连续听');
             mute = context.createGain(); mute.gain.value = 0;
             source.connect(node); node.connect(mute); mute.connect(context.destination);
             node.port.onmessage = ({ data }) => {
@@ -121,8 +122,8 @@ export function startDoubaoListening(config: CompanionSttConfig, callbacks: List
             watchdog = setInterval(() => {
               report();
               if (performance.now() - lastPacketAt > 5000) fail(context.state === 'running'
-                ? '麦克风已连接，但连续 5 秒没有音频数据；请检查 Edge 使用的输入设备后重新开启'
-                : '浏览器暂停了收音，已停止识别；请回到此页面重新开启连续听');
+                ? '麦克风已连接，但连续 5 秒没有音频数据；请检查当前使用的输入设备后重新开启'
+                : '收音被暂停，已停止识别；请回到此页面重新开启连续听');
             }, 1000);
             report();
             callbacks.state?.('豆包正在听'); return;
@@ -153,7 +154,8 @@ export function startDoubaoListening(config: CompanionSttConfig, callbacks: List
       socket.onclose = () => fail('豆包识别连接已结束，请重新开启连续听');
       for (const track of stream.getAudioTracks()) track.onended = () => fail('麦克风已断开');
     } catch (error) {
-      fail(error instanceof Error && error.name === 'NotAllowedError' ? '麦克风权限未允许' : '豆包收音未能启动，请检查麦克风和浏览器支持');
+      fail(error instanceof Error && error.name === 'NotAllowedError' ? MICROPHONE_DENIED
+        : (IS_PACKAGED_APP ? '豆包收音未能启动，请检查麦克风后重试' : '豆包收音未能启动，请检查麦克风和浏览器支持'));
     }
   })();
   return Object.assign(stop, { finish() {

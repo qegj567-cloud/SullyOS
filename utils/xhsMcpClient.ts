@@ -584,17 +584,17 @@ const describeXhsConnectFailure = (e: any, serverUrl: string): string => {
     const kind = classifyFetchFailure({ url: serverUrl, error: e });
     switch (kind) {
         case 'timeout':
-            return `连接 ${host} 超时（10 秒一个字节都没回）。连接是挂住不返回、不是被拒——多半是该域名没走代理走了直连，或代理节点到上游是黑洞。优先换个梯子节点、或把这个域名显式加进代理规则。`;
+            return `连接 ${host} 超时（10 秒内未收到任何数据）。连接未返回，但并非被拒绝，很可能是该域名未走代理而使用了直连，或代理节点无法到达上游。建议优先更换网络代理工具的节点，或将该域名加入代理规则。`;
         case 'aborted':
-            return '连接被取消（页面切走了或手动停止）。';
+            return '连接已取消（离开页面或手动停止）。';
         case 'offline':
-            return '当前处于离线状态，请检查网络或梯子是否掉线。';
+            return '当前处于离线状态，请检查网络或网络代理工具是否已断开。';
         case 'mixed-content':
-            return `SullyOS 跑在 https 上，不能连 http 地址（${host}）。请把服务地址改成 https://，或用本地 http 打开 SullyOS。`;
+            return `SullyOS 在 https 下运行，无法连接 http 地址（${host}）。请将服务地址改为 https://，或通过本地 http 打开 SullyOS。`;
         case 'bad-url':
-            return `服务器地址不是合法 URL：${serverUrl}。检查有没有漏掉 https://、多了空格或用了中文标点。`;
+            return `服务器地址不是合法 URL：${serverUrl}。请检查是否缺少 https://、包含多余空格或中文标点。`;
         case 'blocked':
-            return `连不上 ${host}：浏览器在拿到响应前就失败了。常见原因——梯子/代理拦了这个域名、DNS 解析不到、浏览器扩展（广告拦截/隐私盾）屏蔽了，或对方正返回限流/人机验证页。可在新标签页直接打开 ${serverUrl.replace(/\/+$/, '')}/health 验证；详细旁证见「系统调试终端」。`;
+            return `无法连接 ${host}：浏览器在收到响应前已失败。常见原因：网络代理工具拦截了该域名、DNS 无法解析、浏览器扩展（广告拦截/隐私盾）屏蔽，或对方返回了限流/人机验证页。可在新标签页直接打开 ${serverUrl.replace(/\/+$/, '')}/health 验证；详细信息见「系统调试终端」。`;
         default:
             return e?.message || '连接失败';
     }

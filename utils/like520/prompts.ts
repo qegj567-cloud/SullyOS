@@ -8,7 +8,7 @@ import { selectCharacterContextMessages } from '../chatContextRange';
  */
 
 import { ContextBuilder, type CharacterContextInput } from '../context';
-import { extractJson, safeResponseJson } from '../safeApi';
+import { extractJson, safeFetchJson } from '../safeApi';
 import { injectMemoryPalace } from '../memoryPalace/pipeline';
 import type { CharacterProfile, UserProfile, Message } from '../../types';
 
@@ -973,7 +973,7 @@ function validateCallB(parsed: any): parsed is Like520CallBResult {
 }
 
 // ============================================================
-// 调用器（带重试）
+// 调用器（只发一次，失败由界面提供重试）
 // ============================================================
 
 interface CallOptions<T> {
@@ -984,93 +984,53 @@ interface CallOptions<T> {
     userPrompt: string;
     temperature: number;
     validate: (parsed: any) => parsed is T;
-    maxRetries?: number;
+    signal?: AbortSignal;
 }
 
 async function callLike520LLM<T>(opts: CallOptions<T>): Promise<T> {
-    const maxRetries = opts.maxRetries ?? 2;
-    let lastErr: any = null;
-    let lastRawResponse: string | null = null;
     const char = opts.characterContext.char;
+    const data = await safeFetchJson(`${opts.apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${opts.apiConfig.apiKey}`,
+        },
+        body: JSON.stringify({
+            model: opts.apiConfig.model,
+            messages: (await ContextBuilder.buildCharacterRequest({ ...opts.characterContext, scene: 'apps.like520' }, [
+                { role: 'user', content: opts.userPrompt },
+            ])),
+            temperature: opts.temperature,
+            // 之前没设 max_tokens —— Claude 类 provider 默认 4096/8192 token，
+            // 信件 900-1300 中文字 + JSON 包装会直接被截断（中文 1 字 ≈ 2-3 token）。
+            // 拉到 32000 把上限堆死，让信能完整写完。
+            max_tokens: 32000,
+        }),
+        signal: opts.signal,
+        __sullyFixedOutputLimit: true,
+    }, 0, 0, {
+        appId: 'special-moments',
+        appName: '520特别活动',
+        charId: char.id,
+        charName: char.name,
+        purpose: opts.purpose || '520活动剧情生成',
+    });
+    const content = data?.choices?.[0]?.message?.content;
+    if (typeof content !== 'string' || !content.trim()) throw new Error('模型返回内容为空。请重试。');
+    console.log(`[520][${opts.label}] raw length: ${content.length}`);
 
-    for (let attempt = 0; attempt <= maxRetries; attempt++) {
-        const isRetry = attempt > 0;
-        const userPrompt = isRetry
-            ? `${opts.userPrompt}\n\n（上次输出格式不正确或字段缺失，请严格按要求的 JSON 输出，不要任何额外文字）`
-            : opts.userPrompt;
-
-        console.log(`[520][${opts.label}] attempt ${attempt + 1}/${maxRetries + 1}`);
-
-        try {
-            const response = await fetch(`${opts.apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${opts.apiConfig.apiKey}`,
-                },
-                body: JSON.stringify({
-                    model: opts.apiConfig.model,
-                    messages: (await ContextBuilder.buildCharacterRequest({ ...opts.characterContext, scene: 'apps.like520' }, [
-                        { role: 'user', content: userPrompt },
-                    ])),
-                    temperature: opts.temperature,
-                    // 之前没设 max_tokens —— Claude 类 provider 默认 4096/8192 token，
-                    // 信件 900-1300 中文字 + JSON 包装会直接被截断（中文 1 字 ≈ 2-3 token）。
-                    // 拉到 32000 把上限堆死，让信能完整写完。
-                    max_tokens: 32000,
-                }),
-                __sullyMeta: {
-                    appId: 'special-moments',
-                    appName: '520特别活动',
-                    charId: char.id,
-                    charName: char.name,
-                    purpose: opts.purpose || '520活动剧情生成',
-                },
-            } as RequestInit);
-
-            if (!response.ok) {
-                throw new Error(`API ${response.status}`);
-            }
-
-            const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
-            const content = data?.choices?.[0]?.message?.content;
-            if (typeof content !== 'string' || !content.trim()) {
-                throw new Error('empty content');
-            }
-            lastRawResponse = content;
-            console.log(`[520][${opts.label}] raw length: ${content.length}`);
-
-            const parsed = extractJson(content);
-            if (!parsed) {
-                throw new Error('json parse failed');
-            }
-
-            if (!opts.validate(parsed)) {
-                console.warn(`[520][${opts.label}] validation failed`, parsed);
-                throw new Error('validation failed');
-            }
-
-            // 八股扫描（仅警告，不重试）
-            const stringFields = JSON.stringify(parsed);
-            const hits = LIKE520_BANNED_WORDS.filter(w => stringFields.includes(w));
-            if (hits.length > 0) {
-                console.warn(`[520][${opts.label}] banned-word hit:`, hits);
-            }
-
-            console.log(`[520][${opts.label}] success`, parsed);
-            return parsed;
-        } catch (err: any) {
-            lastErr = err;
-            console.warn(`[520][${opts.label}] attempt ${attempt + 1} failed:`, err?.message || err);
-            if (attempt < maxRetries) {
-                const backoffMs = Math.pow(2, attempt + 1) * 1000;
-                await new Promise(r => setTimeout(r, backoffMs));
-            }
-        }
+    const parsed = extractJson(content);
+    if (!parsed) throw new Error('模型返回的内容格式有误。请重试。', { cause: `${opts.label}: output_chars=${content.length}` });
+    if (!opts.validate(parsed)) {
+        throw new Error('模型返回的内容不完整。请重试。', { cause: `${opts.label}: 已返回字段 ${Object.keys(parsed).join(',')}` });
     }
 
-    console.error(`[520][${opts.label}] 重试全部失败 (rawLength=${String(lastRawResponse || '').length}):`, lastErr?.message || '调用失败');
-    throw lastErr || new Error(`${opts.label} 调用失败`);
+    // 八股扫描（仅警告）
+    const stringFields = JSON.stringify(parsed);
+    const hits = LIKE520_BANNED_WORDS.filter(w => stringFields.includes(w));
+    if (hits.length > 0) console.warn(`[520][${opts.label}] banned-word hit:`, hits);
+
+    return parsed;
 }
 
 // ============================================================
@@ -1081,7 +1041,8 @@ export async function runLike520CallA(
     char: CharacterProfile,
     userProfile: UserProfile,
     apiConfig: ApiConfig,
-    recentMessages: Message[]
+    recentMessages: Message[],
+    signal?: AbortSignal,
 ): Promise<Like520CallAResult> {
     // 召回 520 主题记忆
     // 关键：传空 recentMessages，强制 retrieveMemories 走"冷启动 fallback"路径——
@@ -1101,7 +1062,7 @@ export async function runLike520CallA(
         userPrompt: buildCallAPrompt(userProfile.name || '你', recentMsgs),
         temperature: 0.88,
         validate: validateCallA,
-        maxRetries: 2,
+        signal,
     });
 }
 
@@ -1112,6 +1073,7 @@ export async function runLike520CallB(
     callA: Like520CallAResult,
     chosenTucao: Like520TucaoKey,
     recentMessages: Message[],
+    signal?: AbortSignal,
 ): Promise<Like520CallBResult> {
     // Call B 已经在 char 上有 memoryPalaceInjection（Call A 已注入），不再重新召回
     const recentMsgs = selectCharacterContextMessages(recentMessages, char)
@@ -1126,6 +1088,6 @@ export async function runLike520CallB(
         userPrompt: buildCallBPrompt(userProfile.name || '你', callA, chosenTucao, recentMsgs),
         temperature: 0.9,
         validate: validateCallB,
-        maxRetries: 2,
+        signal,
     });
 }

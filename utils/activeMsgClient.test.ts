@@ -15,6 +15,7 @@ const { reiClient } = vi.hoisted(() => ({
     init: vi.fn(),
     clearClientState: vi.fn(),
     putClientState: vi.fn(),
+    syncClientState(entries: any): any { return this.putClientState(entries); },
     getClientState: vi.fn(),
     getCapabilities: vi.fn(),
     getVapidPublicKey: vi.fn(),
@@ -93,12 +94,13 @@ it('已经停止的即时请求不会开始准备或上传下一轮状态', asyn
   } finally { fetchSpy.mockRestore(); }
 });
 
-/** 只需要 putClientState 这一个方法，其余 InternalReiClient 成员用不到。 */
-const clientWith = (impl: any) => ({ putClientState: impl, getKnownServerFeatures: () => null } as any);
+/** 只需要 syncClientState 这一个方法，其余 InternalReiClient 成员用不到。 */
+const clientWith = (impl: any) => ({ syncClientState: impl, getKnownServerFeatures: () => null } as any);
 
 // 假时钟：重试退避是真的 setTimeout（400ms + 1200ms），实测跑满 4s。
 // 用 advanceTimersByTimeAsync 把等待推掉，测的还是同一段逻辑。
-beforeEach(() => { vi.useFakeTimers(); });
+// 假定时器下 fake-indexeddb 不会回调：buildFirePack 读已装自定义 App 这一步直接给空列表。
+beforeEach(() => { vi.useFakeTimers(); vi.spyOn(DB, 'getCustomApps').mockResolvedValue([]); });
 afterEach(() => { vi.useRealTimers(); });
 
 /** 起 promise + 把退避时钟推完，返回 promise 供断言。 */
@@ -150,7 +152,7 @@ describe('putClientStateOrThrow', () => {
   it('打到网页而不是 Worker（拿到 HTML）时给可读的错误', async () => {
     const put = vi.fn().mockRejectedValue(new Error(`Unexpected token '<'`));
     await expect(runWithTimers(putClientStateOrThrow(clientWith(put), ENTRIES, '上传云端状态')))
-      .rejects.toThrow(/没有打到 Worker/);
+      .rejects.toThrow(/未到达 Worker/);
   });
 
   // 现状钉在这里：SDK 的 putClientState 对 HTML 错误页只抛 JSON 解析错误，状态码丢了，
@@ -159,7 +161,7 @@ describe('putClientStateOrThrow', () => {
   it('平台回 HTML 503 时分不出是额度用尽：快速重试三次，报成「没打到 Worker」', async () => {
     const put = vi.fn().mockRejectedValue(new SyntaxError(`Unexpected token '<', "<!DOCTYPE "... is not valid JSON`));
     await expect(runWithTimers(putClientStateOrThrow(clientWith(put), ENTRIES, '即时对话补传图片')))
-      .rejects.toThrow(/没有打到 Worker/);
+      .rejects.toThrow(/未到达 Worker/);
     expect(put).toHaveBeenCalledTimes(3);
   });
 });
@@ -237,12 +239,16 @@ describe('ActiveMsgClient.getRemoteTaskStatus', () => {
       data: { iv: 'iv', authTag: 'tag', encryptedData: 'blob' },
     });
     reiClient.decryptPayload.mockResolvedValue({
-      task: { uuid: 'task-1', status: 'pending', retryCount: 2, nextSendAt: '2026-08-05T10:00:00.000Z' },
+      task: {
+        uuid: 'task-1', status: 'pending', retryCount: 2, nextSendAt: '2026-08-05T10:00:00.000Z',
+        createdAt: '2026-08-05T09:00:00.000Z', updatedAt: '2026-08-05T09:04:00.000Z',
+      },
     });
 
     await expect(ActiveMsgClient.getRemoteTaskStatus('task-1')).resolves.toEqual({
       state: 'pending',
       retryCount: 2,
+      touchedAfterMs: 4 * 60_000,
       nextSendAt: '2026-08-05T10:00:00.000Z',
     });
     // 只问状态：不把任务 metadata（几十 KB 的情绪评估提示词）一起拉下来。
@@ -288,7 +294,7 @@ describe('ActiveMsgClient.getRemoteTaskStatus', () => {
   it('网络故障要抛，不能悄悄当成 gone', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
     // 抛出来的是翻好的整句，不是浏览器那句 "Failed to fetch"（见 amsgDiagnostics）。
-    await expect(ActiveMsgClient.getRemoteTaskStatus('task-1')).rejects.toThrow(/连不上你的 Worker/);
+    await expect(ActiveMsgClient.getRemoteTaskStatus('task-1')).rejects.toThrow(/无法连接你的 Worker/);
   });
 
   // 地址填错时 worker 对未知路由也回 404，只是错误码不同。照 HTTP 状态判就会把
@@ -387,7 +393,7 @@ describe('连接的超时与取消', () => {
     await vi.advanceTimersByTimeAsync(60_000);
     const error = await pending as Error;
     expect(error).toBeInstanceOf(Error);
-    expect(error.message).toContain('等太久');
+    expect(error.message).toContain('请求超时');
     expect(spy.mock.calls.some(([url]) => String(url).includes('init-tenant'))).toBe(true);
     expect((ActiveMsgStore.saveGlobalConfig as any).mock.calls.some(([update]: any[]) => 'initializedAt' in update)).toBe(false);
   });
@@ -555,7 +561,7 @@ describe('连接前的 worker 配置自检', () => {
         body: report({
           ok: false,
           missing: ['AMSG_MASTER_KEY'],
-          message: 'Worker 配置不完整：缺 AMSG_MASTER_KEY（在 Settings → Variables and Secrets 里加，类型选 Secret）。',
+          message: 'Worker 配置不完整：缺 AMSG_MASTER_KEY（在 Settings → Variables and Secrets 中添加，类型选择 Secret）。',
         }),
       },
     });
@@ -750,7 +756,7 @@ describe('ActiveMsgClient.cancelAllTasksForChar', () => {
 // 回归守卫：排程建任务前会把整份 fire_pack PUT 上去，而用户刚发出去的那条即时对话还
 // 欠着回复时，云端那一份是 POST /instant-chat 带上去的、比常规的包多一段 chat——worker
 // 到点全靠它拿这一轮的对话。盖掉的话 onBeforeFire 当场硬失败（fire_pack 里没有 chat 段），
-// 重试梯子上每一跳都是同一个错，用户最后拿到一句「即时对话没能完成」，话还得自己重发。
+// 重试梯子上每一跳都是同一个错，用户最后拿到一句「即时对话未完成」，话还得自己重发。
 // 现实触发路径：等回复期间打开该角色的 2.0 面板新建 / 编辑一条定时任务（角色在本地轮里
 // 给自己排任务同理）。挂起口径与批量同步共用 owesInstantChatReply 这一把尺。
 describe('scheduleCharacterTask 与欠着的即时对话 chat 段', () => {
@@ -839,7 +845,7 @@ describe('scheduleCharacterTask 与欠着的即时对话 chat 段', () => {
 describe('clearNamespaceValuesOrThrow', () => {
   const clientWithState = (entries: any[], put = vi.fn().mockResolvedValue({ success: true })) => ({
     getClientState: vi.fn().mockResolvedValue({ success: true, data: { entries } }),
-    putClientState: put,
+    syncClientState: put,
     getKnownServerFeatures: () => null,
   } as any);
 
@@ -885,11 +891,11 @@ describe('clearNamespaceValuesOrThrow', () => {
   it('读不到云端状态 → 抛错（调用方按「没清掉」提示，不能当成清干净了）', async () => {
     const client = {
       getClientState: vi.fn().mockResolvedValue({ success: false, error: { message: 'D1 busy' } }),
-      putClientState: vi.fn(),
+      syncClientState: vi.fn(),
       getKnownServerFeatures: () => null,
     } as any;
     await expect(clearNamespaceValuesOrThrow(client, 'amsg:char:char-1')).rejects.toThrow(/D1 busy/);
-    expect(client.putClientState).not.toHaveBeenCalled();
+    expect(client.syncClientState).not.toHaveBeenCalled();
   });
 
   it('写空失败 → 抛错', async () => {
@@ -1087,7 +1093,13 @@ describe('buildFirePack 的时区参照系与模板（①）', () => {
     // 第 12 个位置参数是 promptOptions（见 chatPrompts.buildSystemPrompt 签名）。
     // 这个开关一次性关掉时间块 / 真实世界感知 / 日程 / 音乐 / 刚打完电话 / 群聊相对时间 /
     // 生活记录代记 / [schedule_message] 教学，清单见 ChatPrompts.PromptBuildOptions。
-    expect(systemPromptSpy.mock.calls[0][11]).toEqual({ forFirePack: true });
+    expect(systemPromptSpy.mock.calls[0][11]).toEqual({ forFirePack: true, firePackForCloud: false });
+  });
+
+  // 回归守卫：只有上云的包认「云端生成也带健康数据」开关，漏标的话关掉开关后云端照样带着健康摘要。
+  it('上云的包给 buildSystemPrompt 标明会传到 Worker', async () => {
+    await buildFirePack(baseChar(), user, [], undefined, { all: [], categories: [] }, { forCloud: true });
+    expect(systemPromptSpy.mock.calls[0][11]).toEqual({ forFirePack: true, firePackForCloud: true });
   });
 
   it('当前时间槽位保留：worker 到点现算填入（1.0 提示块的「现在是」也是槽位）', async () => {
@@ -2146,7 +2158,7 @@ describe('describeInstantChatFailure — 后端那句真话要露出来', () => 
   const internalError = (upstreamLog?: string) => ({
     error: {
       code: 'INSTANT_CHAT_STATE_FAILED',
-      message: '云端状态没传上去，这条没发出去',
+      message: '云端状态上传失败，消息未发送',
       upstream: { success: false, error: { code: 'INTERNAL_ERROR', message: '服务器内部错误' } },
       ...(upstreamLog ? { upstreamLog } : {}),
     },
@@ -2156,24 +2168,24 @@ describe('describeInstantChatFailure — 后端那句真话要露出来', () => 
     const text = describeInstantChatFailure(500, internalError('D1_ERROR: no such table: message_outbox'));
     expect(text).toContain('D1_ERROR: no such table: message_outbox');
     // 泛型报文照留：它说明这一步是哪一步，跟真实原因不冲突。
-    expect(text).toContain('云端状态没传上去');
+    expect(text).toContain('云端状态上传失败');
   });
 
   it('没有 upstreamLog 时照旧（老 worker 不会多出一截空白）', () => {
     const text = describeInstantChatFailure(500, internalError());
-    expect(text).toBe('即时对话没发出去（HTTP 500 / INSTANT_CHAT_STATE_FAILED）：云端状态没传上去，这条没发出去：服务器内部错误');
+    expect(text).toBe('即时对话发送失败（HTTP 500 / INSTANT_CHAT_STATE_FAILED）：云端状态上传失败，消息未发送：服务器内部错误');
   });
 
   it('有专属指引的错误码不受影响（401 仍然只说该去核对共享密钥）', () => {
     expect(describeInstantChatFailure(401, internalError('D1_ERROR: whatever')))
-      .toBe('即时对话没发出去：共享密钥和 Worker 上的对不上，去「主动消息 2.0」设置里核对一下。');
+      .toBe('即时对话发送失败：共享密钥与 Worker 上的不一致，请在「主动消息 2.0」设置中核对。');
   });
 
   it('上游 400 参数校验失败时把 details 里的 missingFields / invalidFields 透传出来', () => {
     const text = describeInstantChatFailure(400, {
       error: {
         code: 'INSTANT_CHAT_TASK_FAILED',
-        message: '任务没建起来，这条没发出去',
+        message: '任务创建失败，消息未发送',
         upstream: {
           success: false,
           error: {
@@ -2195,7 +2207,7 @@ describe('describeInstantChatFailure — 后端那句真话要露出来', () => 
     const text = describeInstantChatFailure(409, {
       error: {
         code: 'INSTANT_CHAT_STATE_FAILED',
-        message: '这一轮的输入未能保存，任务没有创建',
+        message: '本轮输入保存失败，任务未创建',
         upstream: {
           success: true,
           data: {
@@ -2213,11 +2225,11 @@ describe('describeInstantChatFailure — 后端那句真话要露出来', () => 
     const text = describeInstantChatFailure(503, {
       error: {
         code: 'INSTANT_CHAT_WORKER_OUTDATED',
-        message: '即时对话需要更新 Worker：打开「系统设置 → 主动消息 2.0 → 配置」，点「更新 Worker」。',
+        message: '即时对话需要更新 Worker：打开「系统设置 → 主动消息 2.0 → 配置」，点击「更新 Worker」。',
       },
     });
     expect(text).toContain('即时对话需要更新 Worker');
-    expect(text).not.toContain('环境变量没配齐');
+    expect(text).not.toContain('环境变量配置不完整');
   });
 });
 
@@ -2234,9 +2246,9 @@ describe('formatAmsgServerError — 通用后端错误细节透传', () => {
   });
 
   it.each([
-    ['D1_STORAGE_FULL', '云端数据库满了'],
-    ['D1_DAILY_READ_LIMIT', '今天的数据库读取额度用完了'],
-    ['D1_DAILY_WRITE_LIMIT', '今天的数据库写入额度用完了'],
+    ['D1_STORAGE_FULL', '云端数据库已满'],
+    ['D1_DAILY_READ_LIMIT', '今天的数据库读取额度已用完'],
+    ['D1_DAILY_WRITE_LIMIT', '今天的数据库写入额度已用完'],
   ])('%s 换成能照着做的说明，并留下代码方便排查', (code, expected) => {
     const text = formatAmsgServerError({
       error: {

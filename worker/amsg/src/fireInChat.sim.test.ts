@@ -40,6 +40,10 @@ import {
 import { AMSG_CHAT_PRESENCE_KEY } from '../../../utils/amsgChatPresence';
 import { AMSG_GLOBAL_NAMESPACE, AMSG_TOOL_CONFIG_KEY, AMSG_TOOL_PACK_KEY } from '../../../utils/amsgToolPack';
 import { AMSG_LIMITS_KEY } from '../../../utils/amsgLimits';
+import {
+  CLOUD_GEN_KIND, CLOUD_GEN_NAMESPACE, CLOUD_GEN_PURPOSE_META_KEY, buildCloudGenJobInput, cloudGenJobKey,
+} from '../../../utils/amsgCloudGenJob';
+import { AMSG_JOB_ID_KEY, AMSG_TASK_KIND_KEY } from '../../../utils/amsgTaskKinds';
 import { parseFireSkipResult } from '../../../utils/amsgFireSkipResult';
 import { buildAmsg2NoticesText } from '../../../utils/amsg2TaskContext';
 
@@ -1096,5 +1100,55 @@ describe.skipIf(!sqlite)('到点时用户正在聊天（全链路模拟）', () 
     await w.cron(task);
     expect(w.logs.some((l) => l.tag === '[amsg:defer]' && l.data?.reason === 'away-not-due')).toBe(true);
     expect(w.taskRow(task)?.status).toBe('pending');
+  }, TIMEOUT);
+
+  it('E3 见面里发完话就走开，回复 6 分钟后才在云端生成好：离开提醒等它完成，再过 5 分钟才发，并看得到那条回复', async () => {
+    const w = await createWorld('07:59:00');
+    w.chat.push({ role: 'user', text: '我们去散步？', at: at('07:59:00') });
+    await w.uploadPack('用户那句落库后传快照');
+    const task = await w.scheduleTask({
+      clock: '08:05:00', policy: 'force',
+      meta: { amsgDateLeave: true, amsgDateLeaveDelayMinutes: 5 },
+    });
+    w.watch.auto = false;
+    await w.leap('08:00:00');
+    await w.local.beat('date');
+
+    // 页面把这一轮交给云端之后就被冻结：不再续租约，也不再传快照。
+    const jobId = 'date-sim';
+    await w.settle(w.client.putClientState([{
+      namespace: CLOUD_GEN_NAMESPACE, key: cloudGenJobKey(jobId), updatedAt: Date.now(),
+      value: JSON.stringify(buildCloudGenJobInput({
+        jobId, purpose: 'date', charId: CHAR_ID, charName: CHAR_NAME,
+        messages: [{ role: 'user', content: '我们去散步？' }], notify: { title: CHAR_NAME, body: '见面回复已生成', target: `app:date:${CHAR_ID}` },
+      })),
+    }] as any));
+    const res: any = await w.settle(w.client.scheduleMessage({
+      contactName: CHAR_NAME, avatarUrl: null, messageType: 'instant', messageSubtype: 'job', recurrenceType: 'none',
+      messages: [{ role: 'user', content: '（占位）' }],
+      apiUrl: 'https://llm.test/v1/chat/completions', apiKey: 'sk-sim', primaryModel: 'sim-model',
+      metadata: { charId: CHAR_ID, [AMSG_TASK_KIND_KEY]: CLOUD_GEN_KIND, [AMSG_JOB_ID_KEY]: jobId, [CLOUD_GEN_PURPOSE_META_KEY]: 'date' },
+    } as any));
+    const reply = w.startInstantReply(res?.data?.uuid ?? res?.uuid);
+    const reasonAt = async (clock: string) => {
+      await w.goto(clock);
+      const seen = w.logs.length;
+      expect((await w.cron(task)).outcome).toBe('deferred');
+      return w.logs.slice(seen).find((l) => l.tag === '[amsg:defer]')?.data?.reason;
+    };
+
+    expect(await reasonAt('08:05:10')).toBe('date-reply-in-flight');
+    await w.goto('08:06:00');
+    await reply.finish('那我们走吧。\n⟦ACTIONS⟧\ndaily｜好\n⟦/ACTIONS⟧', { pageAlive: false });
+    expect(await reasonAt('08:07:00')).toBe('date-leave-not-due');
+
+    await w.goto('08:11:30');
+    scheduledSays(w, '你怎么走了？');
+    expect((await w.cron(task)).outcome).toBe('sent');
+    expect(w.llmCalls.at(-1)?.prompt)
+      .toContain(`【${USER_NAME}】\n我们去散步？\n\n【${CHAR_NAME}】\n[${DAY} 08:06] [约会] 那我们走吧。\n\n`);
+    // 上游原样透传：顶层是角色编号，点通知的去处单独在 metadata 里。
+    expect(w.pushes.find((p) => p.payload?.jobId === jobId)?.payload)
+      .toMatchObject({ charId: CHAR_ID, ok: true, metadata: { charId: `app:date:${CHAR_ID}` } });
   }, TIMEOUT);
 });

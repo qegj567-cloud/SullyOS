@@ -1,5 +1,5 @@
 import type { APIConfig, DialogueApiConfig } from '../types';
-import { isBlankApiSlot, resolveEffectiveSlot, resolveGlobalMainApi } from './apiSlots';
+import { isBlankApiSlot, resolveAuxiliaryApi, resolveEffectiveSlot } from './apiSlots';
 import { pickDialogueApi } from './characterApi';
 
 const STORAGE_KEY = 'check_phone_api';
@@ -37,6 +37,6 @@ export function setCheckPhoneApi(config: DialogueApiConfig | APIConfig | null | 
 }
 
 export function resolveCheckPhoneApi(independent: APIConfig | null, chatDefault: APIConfig): APIConfig {
-    return independent?.baseUrl ? independent : resolveGlobalMainApi(chatDefault);
+    return independent?.baseUrl ? independent : resolveAuxiliaryApi(null, chatDefault);
 }
 

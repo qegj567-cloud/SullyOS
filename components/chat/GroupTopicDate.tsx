@@ -19,5 +19,5 @@ export default function GroupTopicDate({ box }: { box: Partial<GroupTopicBox> })
     }, [groupId, start, end, sourceDateRange]);
     const matchesBox = legacy && legacy.groupId === groupId && legacy.start === start && legacy.end === end;
     const range = sourceDateRange || (matchesBox ? legacy.range : undefined);
-    return range ? <div className="text-[10px] text-slate-500">聊天日期 · {range}</div> : null;
+    return range ? <div className="text-[10px] text-slate-500 sully-chat-card-time">聊天日期 · {range}</div> : null;
 }

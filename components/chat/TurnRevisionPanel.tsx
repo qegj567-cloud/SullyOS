@@ -5,6 +5,8 @@ import type { Message } from '../../types';
 import React, { useEffect, useRef, useState } from 'react';
 import type { DraftBubble, RevisionMode, TurnPreview } from '../../utils/chatTurnRevision';
 import { trackEvent } from '../../utils/analytics';
+import { generationErrorText } from '../../utils/generationErrorText';
+import { logShownInPlace, markSignalShownInPlace, readFailureAdvice } from '../../utils/requestFailure';
 import { useBlobRefUrl } from '../../utils/blobRef';
 
 export interface TurnRevisionControls {
@@ -44,6 +46,7 @@ export default function TurnRevisionPanel({ mode, roundRows = [], canRevise, onP
     const generate = async () => {
         if (running.current || !canRevise) return;
         const controller = new AbortController();
+        markSignalShownInPlace(controller.signal);
         running.current = controller;
         setBusy(true);
         setNotice('');
@@ -55,7 +58,8 @@ export default function TurnRevisionPanel({ mode, roundRows = [], canRevise, onP
             } else setPreview(result);
         } catch (error) {
             if (!controller.signal.aborted) {
-                setNotice(error instanceof Error ? error.message : '生成失败，请重试。');
+                if (!readFailureAdvice(error)) logShownInPlace('[Chat] 对话校准预览失败', error);
+                setNotice(generationErrorText(error) || '生成失败，请重试。');
                 trackEvent('对话校准预览失败');
             }
         } finally {
@@ -92,7 +96,7 @@ export default function TurnRevisionPanel({ mode, roundRows = [], canRevise, onP
                     className="rounded-full border border-white/20 px-3 py-1.5 text-xs aria-pressed:border-violet-200 aria-pressed:bg-violet-200/15"
                     onClick={() => setTargetIds([])}>整轮重写</button>}
             </div>
-            {mode === 'reroll' && <p className="text-xs text-white/70">点选想重写的气泡，可多选，再点一下取消。</p>}
+            {mode === 'reroll' && <p className="text-xs text-white/70">点击选择需重写的气泡，可多选，再次点击可取消。</p>}
             <ul className="space-y-2">{roundRows.map((row, i) => {
                 if (mode !== 'reroll' || !['text', 'html_card', 'emoji'].includes(row.type)) return <Bubble key={row.id} row={row}/>;
                 const selected = targetIds.includes(row.id);
@@ -104,14 +108,14 @@ export default function TurnRevisionPanel({ mode, roundRows = [], canRevise, onP
                     </button>
                 </li>;
             })}</ul>
-            <label className="block space-y-2"><span>{mode === 'format' ? '本轮哪里显示不对？' : targetIds.length === 0 ? '希望这一轮怎么重写？' : '希望选中的气泡怎么重写？'}</span>
+            <label className="block space-y-2"><span>{mode === 'format' ? '请说明本轮显示有误的位置' : targetIds.length === 0 ? '请说明本轮的重写要求' : '请说明选中气泡的重写要求'}</span>
                 <textarea className="w-full min-h-24 rounded-xl border border-white/20 bg-black/25 px-3 py-2 text-white placeholder:text-white/45" value={guidance} disabled={busy}
                     onChange={e => setGuidance(e.target.value)} placeholder={mode === 'format' ? '例如「第二句的译文跑到了气泡外」。留空可自动检查。' : '可写方向和原因，例如「我刚在说告别，希望 TA 回应这件事」。'}/>
             </label>
-            <p className="text-xs leading-relaxed text-white/65">{mode === 'format' ? '只校对本轮回复的显示格式，保留原话和原意。' : '按本轮回复前的聊天上下文生成候选，可与原版对照。'}</p>
+            <p className="text-xs leading-relaxed text-white/65">{mode === 'format' ? '仅校对本轮回复的显示格式，保留原话和原意。' : '按本轮回复前的聊天上下文生成候选，可与原版对照。'}</p>
             <button className="memory-action-primary disabled:opacity-50" disabled={busy || !canRevise} onClick={generate}>{busy ? '正在生成候选…' : mode === 'format' ? '检查并修复本轮' : targetIds.length === 0 ? '生成候选回复' : `重写选中的 ${targetIds.length} 条`}</button>
         </>}
-        {!canRevise && <p className="text-sm text-violet-200">请等当前回复完成，并在聊天末尾为角色回复时使用。</p>}
+        {!canRevise && <p className="text-sm text-violet-200">请在当前回复完成，且聊天末尾为角色回复时使用。</p>}
         {notice && <p role="status" className="text-sm text-violet-200">{notice}</p>}
     </section>;
 }

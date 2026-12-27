@@ -1,10 +1,11 @@
 import { expect, it, vi } from 'vitest';
 import JSZip from 'jszip';
-import { openLegacyBackup, pendingBackupField, writeV2Backup } from './backupFormat';
+import { openLegacyBackup, pendingBackupField } from './backupFormat';
 import { openDB, DB } from './db';
-import { isPlainBackupMessage, openLegacyMessageRows, prepareMessageBatches } from './backupMessageRows';
+import { openLegacyMessageRows, prepareMessageBatches } from './backupMessageRows';
 import { PAGE_BYTE_BUDGET } from './backupPageReader';
 import { restoreAssetFilesInPlace } from './backupBlobs';
+import { writeV2Backup } from '../test/fixtures/legacyBackupWriter';
 
 it('rewrites only changed numeric message IDs after expanding old image references', async () => {
     const expected = [
@@ -100,16 +101,4 @@ it('gives an oversized restored photo its own write and releases processed input
     expect(counts).toEqual([1,1,1]);
     expect(input.every(x => x === undefined)).toBe(true);
     expect(hydrate).toHaveBeenCalledTimes(1);
-});
-
-it('keeps format-sensitive strings, nested media, snapshot expiry and binary fields on the existing media path', () => {
-    expect(isPlainBackupMessage({content:'ordinary', metadata:{ read:true }}, false)).toBe(true);
-    expect(isPlainBackupMessage({content:'blobref:img_1'}, false)).toBe(true);
-    expect(isPlainBackupMessage({content:'blobref:img_1'}, true)).toBe(false);
-    expect(isPlainBackupMessage({metadata:{cameraSnapshotRef:null}}, true)).toBe(false);
-    expect(isPlainBackupMessage({metadata:{nested:{a:'data:image/png;base64,A'}}}, false)).toBe(false);
-    expect(isPlainBackupMessage({content:'{"card":"value"}'}, false, true)).toBe(false);
-    expect(isPlainBackupMessage({content:'some blobref:img_1'}, false, true)).toBe(false);
-    expect(isPlainBackupMessage({assetId:'shared'}, false, true)).toBe(false);
-    expect(isPlainBackupMessage({attachment:new Uint8Array(4)}, false, true)).toBe(false);
 });

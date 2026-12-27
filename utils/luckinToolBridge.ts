@@ -17,9 +17,11 @@
  *         queryOrderDetailInfo(orderId*) / cancelOrder(orderId*)
  * 信封: { code:0, msg:'success', data:..., success:true }
  * 注意: 瑞幸没有"收货地址/配送模式"工具 —— 门店按经纬度查, 下单也带经纬度 (取餐码自提模式)。
+ * 经纬度由宿主在发出前填 (utils/luckinLocation.ts), 不出现在工具定义和提示词里。
  */
 
 import { listLuckinTools, LuckinToolDef } from './luckinMcpClient';
+import { omitCoordinates } from './luckinLocation';
 
 // ========== OpenAI tools schema ==========
 
@@ -95,7 +97,12 @@ const sanitizeParameters = (inputSchema: any): any => {
         ? sanitizeSchemaForGemini(inputSchema)
         : { type: 'object', properties: {} };
     if (base.type !== 'object') return { type: 'object', properties: {} };
-    if (!base.properties) base.properties = {};
+    base.properties = omitCoordinates(base.properties || {});
+    // 位置由宿主填，模型看不到这两个参数，也就不会来问或自己编
+    if (base.required) {
+        base.required = base.required.filter((name: string) => base.properties[name]);
+        if (!base.required.length) delete base.required;
+    }
     return base;
 };
 
@@ -137,7 +144,7 @@ export const LUCKIN_SYSTEM_PROMPT = `
 - 拿不准的细节(冷热/糖度/杯型)按 TA 一贯偏好定; 真没头绪再用一句话确认。
 
 # 工具链 (你自己调, 别让用户调)
-1. **queryShopList**{ deptName?, longitude, latitude } 查门店, 拿 deptId。经纬度系统已在下方给你, 直接用。**用户提到地点/商圈/门店名 (如"花溪公园附近""XX广场店") → 把那个词当 deptName 传** (瑞幸门店多按商圈命名, 能筛中); 用户没提门店 → 不传 deptName, 直接用当前经纬度取最近的店。
+1. **queryShopList**{ deptName? } 查门店, 拿 deptId。位置由系统自动带上, 你看不到也不用问。**用户提到地点/商圈/门店名 (如"花溪公园附近""XX广场店") → 把那个词当 deptName 传** (瑞幸门店多按商圈命名, 能筛中); 用户没提门店 → 不传 deptName, 直接取离用户选定位置最近的店。
 2. **searchProductForMcp**{ deptId, query } 搜商品, 拿 productId+skuCode+productAttrs(规格)。
 3. **switchProduct**{ deptId, productId, skuCode, attrOperationParam:{attributeId, subAttr:{attributeId, operation:3}}, amount } 切规格(冰/热、杯型、糖度) —— **按 TA 偏好把规格调对**, 切完 skuCode 会变, 用新的。
 4. **queryProductDetailInfo**{ deptId, productId } 看商品全部规格。
@@ -152,7 +159,7 @@ export const LUCKIN_SYSTEM_PROMPT = `
 `;
 
 /** 尾部小提醒 (注入在 messages 数组的最后, 主消息之前)。 */
-export const LUCKIN_TAIL_REMINDER = `[瑞幸点单助手 ON · **永远用角色语气给一段文字回复, 别空回**; 工具结果有卡片自动展示, 别复读菜单 / 别画 markdown 表格; 链路: queryShopList(带经纬度) → searchProductForMcp(deptId+query) → previewOrder → createOrder(带经纬度); productId+skuCode 必须成对来自搜索返回, 不要编; amount 整数; 经纬度没有就问用户别瞎编]`;
+export const LUCKIN_TAIL_REMINDER = `[瑞幸点单助手 ON · **永远用角色语气给一段文字回复, 别空回**; 工具结果有卡片自动展示, 别复读菜单 / 别画 markdown 表格; 链路: queryShopList → searchProductForMcp(deptId+query) → previewOrder; productId+skuCode 必须成对来自搜索返回, 不要编; amount 整数]`;
 
 // ========== 终结性工具判定 (下单成功后自动结束) ==========
 
@@ -364,8 +371,6 @@ export const buildLuckinMiniAppContextBlock = (snap?: LuckinMiniAppSnapshot, use
 interface LuckinSessionState {
     deptId?: number | string;
     storeName?: string;
-    longitude?: number;
-    latitude?: number;
     knownProducts: Array<{ skuCode: string; productId?: number | string; name?: string; price?: string | number }>;
     lastOrderId?: string;
 }
@@ -429,11 +434,7 @@ export const extractLuckinSessionState = (messages: MsgLike[]): LuckinSessionSta
             if (first && typeof first === 'object') {
                 if (state.deptId == null) state.deptId = (first as any).deptId;
                 state.storeName = state.storeName || pickStr(first, ['deptName']);
-                if ((first as any).longitude != null) state.longitude = (first as any).longitude;
-                if ((first as any).latitude != null) state.latitude = (first as any).latitude;
             }
-            if (args.longitude != null) state.longitude = args.longitude;
-            if (args.latitude != null) state.latitude = args.latitude;
         }
         // 商品搜索 / 切换 / 详情
         if (/searchProduct|switchProduct|queryProductDetail|product/i.test(tool)) {
@@ -457,9 +458,6 @@ export const buildLuckinSessionContextPrompt = (state: LuckinSessionState): stri
     if (state.deptId != null) {
         lines.push(`- 当前选中门店: deptId=${state.deptId}${state.storeName ? ` (${state.storeName})` : ''}`);
     }
-    if (state.longitude != null && state.latitude != null) {
-        lines.push(`- 当前经纬度 (createOrder/queryShopList 复用这组): longitude=${state.longitude}, latitude=${state.latitude}`);
-    }
     if (state.lastOrderId) {
         lines.push(`- 最近订单号: ${state.lastOrderId}`);
     }
@@ -477,16 +475,16 @@ export const buildLuckinSessionContextPrompt = (state: LuckinSessionState): stri
 
 // ========== 聊天模式 (点"瑞一杯"激活, 角色直接调真实 8 工具) ==========
 
+/** 坐标不在这里：这份状态会进提示词，坐标只在 utils/luckinLocation.ts 的内存里。 */
 export interface LuckinChatState {
     active: boolean;
-    longitude?: number;
-    latitude?: number;
+    /** 选的城市名，或「我的定位」这类说明 */
     cityName?: string;
 }
 
 /**
  * 角色聊天点单模式: 拼出要追加到 system prompt 的整段。
- * = 私人咖啡师提示词 + 当前定位 + 本轮已沉淀的门店/商品/订单状态。
+ * = 私人咖啡师提示词 + 选定位置的名称 + 本轮已沉淀的门店/商品/订单状态。
  */
 export const buildLuckinChatSystemBlock = (
     state: LuckinChatState | undefined,
@@ -495,12 +493,7 @@ export const buildLuckinChatSystemBlock = (
 ): string => {
     if (!state?.active) return '';
     let block = LUCKIN_SYSTEM_PROMPT.split('用户').join(userName);
-    // 定位
-    if (state.longitude != null && state.latitude != null) {
-        block += `\n[当前定位 — queryShopList / createOrder 直接用这组经纬度, 别再问用户]\n- longitude: ${state.longitude}\n- latitude: ${state.latitude}${state.cityName ? `\n- 大概位置: ${state.cityName}` : ''}\n`;
-    } else {
-        block += `\n[当前定位: ❌ 还没拿到。queryShopList 的经纬度必填 —— 先用一句话问 ${userName} 在哪个城市/商圈, 或用城市中心坐标(如北京 116.40,39.90 / 上海 121.47,31.23)调 queryShopList 再用 deptName 缩小。别编精确坐标。]\n`;
-    }
+    block += `\n[点单位置: 已选定${state.cityName ? `「${state.cityName}」` : ''}。查门店时系统自动带上, 不要填写或询问经纬度; 要换到别的城市, 请 ${userName} 点聊天顶部的「改定位」]\n`;
     // 已沉淀状态 (门店 / 商品 / 订单)
     const session = buildLuckinSessionContextPrompt(extractLuckinSessionState(messages));
     if (session) block += session;

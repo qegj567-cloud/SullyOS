@@ -5,9 +5,10 @@ import { synthesizeSpeechDetailed, assertTtsLanguageSupported, stripTtsMarkupFor
 import { fetchBlobForShare } from '../shareExport';
 import { resolveTtsProvider } from '../ttsProvider';
 import { primeVoiceAudio, stopVoiceAudio } from '../voicePlayback';
+import { IS_PACKAGED_APP } from '../iosPackage';
 
 const blocked = (error: unknown) => (error as {name?: string} | null)?.name === 'NotAllowedError';
-const blockedMessage = '浏览器未允许播放，请检查当前页面的音频播放权限后再试';
+const blockedMessage = IS_PACKAGED_APP ? '播放被阻止，请重试' : '播放被阻止，请检查当前页面的音频播放权限后重试';
 
 // As in phone calls, a suspended audio context may never finish resuming.
 // Don't start a paid stream until the output is ready.
@@ -69,7 +70,7 @@ export class CompanionVoice {
     assertTtsLanguageSupported(char, api, languageBoost);
     if (resolveTtsProvider(api) === 'elevenlabs') {
       const context = this.getContext();
-      if (!context) throw new Error('当前浏览器不支持音频播放');
+      if (!context) throw new Error('当前环境不支持音频播放');
       const player = new PcmVoicePlayer(context);
       const received: Uint8Array[] = [];
       let cues: VoiceCue[] = [];
@@ -155,7 +156,7 @@ export class CompanionVoice {
             audio.removeAttribute('src');
             if (blocked(error) && !signal.aborted) {
               keepClip();
-              reject(new Error(recorded ? '浏览器拦截了播放，可在本次同行的「历史」里重听已合成的片段' : blockedMessage));
+              reject(new Error(recorded ? '播放被阻止，可在本次同行的「历史」里重听已合成的片段' : blockedMessage));
             } else if (error) reject(error);
             else resolve();
           };

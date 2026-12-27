@@ -1,8 +1,8 @@
 
 /** The bubble's bottom edge stays above the hair, including its dotted tail. */
-export function homeBubblePosition(anchor:{x:number;y:number;width:number;headTopY?:number},kind:'thought'|'speech') {
+export function homeBubblePosition(anchor:{x:number;y:number;width:number;headTopY?:number;insetLeft?:number;insetRight?:number},kind:'thought'|'speech') {
   const thought=kind==='thought',margin=thought?48:105;
-  const x=Math.max(margin,Math.min(anchor.width-margin,anchor.x+(thought?(anchor.headTopY===undefined?38:22):0)));
+  const x=Math.max(margin+(anchor.insetLeft??0),Math.min(anchor.width-(anchor.insetRight??0)-margin,anchor.x+(thought?(anchor.headTopY===undefined?38:22):0)));
   const y=anchor.headTopY===undefined?Math.max(thought?74:120,anchor.y-(thought?6:45)):anchor.headTopY-(thought?30:16);
   return {x,y};
 }

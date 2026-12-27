@@ -24,7 +24,7 @@ public class AutoBackupPlugin: CAPPlugin, CAPBridgedPlugin {
             let values = try home.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
             call.resolve(["bytes": values.volumeAvailableCapacityForImportantUsage ?? 0])
         } catch {
-            call.reject("读不到可用空间", nil, error)
+            call.reject("无法读取可用空间", nil, error)
         }
     }
 
@@ -32,7 +32,7 @@ public class AutoBackupPlugin: CAPPlugin, CAPBridgedPlugin {
     /// 网页数据库本身已经在设备备份里，再备一遍只是白占用户的 iCloud 空间。
     @objc func prepareFolder(_ call: CAPPluginCall) {
         guard let path = call.getString("path"), !path.isEmpty, !path.contains("..") else {
-            call.reject("文件夹名不对")
+            call.reject("文件夹名称有误")
             return
         }
         do {
@@ -44,7 +44,7 @@ public class AutoBackupPlugin: CAPPlugin, CAPBridgedPlugin {
             try folder.setResourceValues(values)
             call.resolve()
         } catch {
-            call.reject("建不了备份文件夹", nil, error)
+            call.reject("无法创建备份文件夹", nil, error)
         }
     }
 

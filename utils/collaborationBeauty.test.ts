@@ -13,7 +13,7 @@ import {makeWorkshopPreset, workshopCss} from './decorationWorkshop';
 import {createWardrobeUsageReader} from './wardrobeUsage';
 import {PRESET_THEMES} from '../components/chat/ChatConstants';
 import {decorationPreviewScenes, decorationThumbnailPart} from './decorationPreviewScenes';
-import {DB} from './db';
+import { readLegacyFullData } from '../test/fixtures/legacyBackupWriter';
 
 const appearance=validateCollaborationAppearance({uiTheme:'midnight',customCss:'.collab-ui-root { --collab-accent: #cba6f7; }',avatarMode:'character',avatarStyle:'rounded'});
 const preset=()=>({...makeWorkshopPreset('collaboration'),name:'午夜协同',parts:{collaboration:{...appearance}}});
@@ -45,7 +45,7 @@ describe('collaboration beauty lifecycle',()=>{
     expect(list.some(p=>p._libraryId===second)).toBe(true);
     expect(await readDecorationOrigin(second)).toMatchObject({kind:'imported',allowRemix:false});
     expect(validateDecoration(JSON.parse(JSON.stringify(await portableDecoration(list.find(p=>p._libraryId===id)!))))).toEqual(preset());
-    const backup=await DB.exportFullData();
+    const backup=await readLegacyFullData();
     expect(JSON.stringify(backup.assets)).toContain('午夜协同');
   });
   it('preserves attribution when copying CSS and imports the right category',()=>{
@@ -63,7 +63,7 @@ describe('collaboration beauty lifecycle',()=>{
     let actual=await CollaborationStore.loadSettings();
     expect(actual).toMatchObject({...appearance,immersive:settings.immersive,recentChatContextCount:10});
     expect(await CollaborationStore.listSessions('beauty-test')).toContainEqual(session);
-    const backup=await CollaborationStore.exportBackup(false,true);
+    const backup={settings:await CollaborationStore.loadSettings()};
     await CollaborationStore.applyAppearance(validateCollaborationAppearance({}));
     await CollaborationStore.importBackup(backup);
     actual=await CollaborationStore.loadSettings();

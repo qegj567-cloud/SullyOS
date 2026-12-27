@@ -1,3 +1,4 @@
+import { splitInlineThinking } from '../assistantThinking';
 import { logMarketEvent, type FishingMarketState, type MarketActor } from './fishingMarket';
 import { appendGardenVisit, gardenComment, gardenResidents, findGardenSpace, setGardenMap, assertGardenPose } from './dinosaurGarden';
 import { activeGardenMap, DINO_ACTIONS, type DinoAction } from './dinosaurTypes';
@@ -31,7 +32,7 @@ stage 动作只需要在 words 里续写一句话，例如“守着最后一块�
 {"action":"comment/move/stage","toyId":"恐龙id，整桌便签可留空","slotId":"move可选的固定空格，如B3","anchorId":"move时的对象id，与slotId二选一","movement":"near/face","stage":"stage时的行为","words":"你的便签或行动理由，1～120字"}`};
 }
 export function parseGardenVisit(text:string):GardenVisitPlan|null {
-  try{const raw=text.replace(/<think>[\s\S]*?<\/think>/gi,'').replace(/```(?:json)?/g,'').trim();const p=JSON.parse(raw.slice(raw.indexOf('{'),raw.lastIndexOf('}')+1));
+  try{const raw=splitInlineThinking(text).content.replace(/```(?:json)?/g,'').trim();const p=JSON.parse(raw.slice(raw.indexOf('{'),raw.lastIndexOf('}')+1));
     if(!['comment','move','stage'].includes(p.action)||typeof p.words!=='string'||!p.words.trim())return null;
     if(p.action!=='comment'&&(typeof p.toyId!=='string'||!p.toyId))return null;
     if(p.action==='move'&&!(typeof p.slotId==='string'&&gridCell(p.slotId))&&(!['near','face'].includes(p.movement)||typeof p.anchorId!=='string'||!p.anchorId))return null;
@@ -48,7 +49,7 @@ export function applyGardenVisit(s:FishingMarketState,actor:MarketActor,plan:Gar
   else {
     if(g.revision!==snapshot.revision)throw new Error('箱庭刚有新变化，这次没有覆盖你的布置');const id=plan.toyId!;
     if(plan.action==='stage')next=appendGardenVisit(s,actor,id,{stage:{action:plan.stage||buildGardenActivities(activeGardenMap(s.dinosaurGarden!),gardenResidents(s))[id]?.action||'发呆',text:plan.words,byId:actor.id,byName:actor.name,at:now}},snapshot.toys[id],plan.words,now);
-    else if(plan.slotId){const cell=gridCell(plan.slotId);if(!cell)throw new Error('这个落点不存在');next=appendGardenVisit(s,actor,id,{pose:snapDinoPose({...cell,slotId:cell.id,rotation:g.toys[id].pose?.rotation||0})},snapshot.toys[id],plan.words,now);}
+    else if(plan.slotId){const cell=gridCell(plan.slotId);if(!cell)throw new Error('该落点不存在');next=appendGardenVisit(s,actor,id,{pose:snapDinoPose({...cell,slotId:cell.id,rotation:g.toys[id].pose?.rotation||0})},snapshot.toys[id],plan.words,now);}
     else {const toy=g.toys[id],anchor=gardenResidents(s).find(t=>t.catchId===plan.anchorId)?.pose||activeGardenMap(s.dinosaurGarden!).props.find(p=>p.id===plan.anchorId);
       if(!anchor||plan.anchorId===id||!toy?.pose)throw new Error('找不到可以靠近的对象');
       const pose=plan.movement==='near'?findGardenSpace(s,id,anchor):{...toy.pose};pose.rotation=Math.atan2(-(anchor.z-pose.z),anchor.x-pose.x);

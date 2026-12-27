@@ -23,6 +23,8 @@ dialog.pet-closet {
 .pet-closet header strong,.pc-entry b,.pet-closet small,.pet-closet footer b { display:block; white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
 .pet-closet header button:first-child,.pc-filters>button,.pet-closet .pc-move { display:grid; place-items:center; min-width:34px }
 .pet-closet header button:last-child,.pc-empty button,.pc-filters>button { color:var(--clay); font-weight:600; font-size:13px; padding:0 6px }
+.pet-closet header button:first-child { position:relative }
+.pet-closet header button:first-child::before { content:""; position:absolute; inset:-4px }
 .pet-closet header button:last-child { background:var(--cream); padding:0 11px; border-radius:14px }
 .pc-sources { gap:14px }
 .pc-sources button { color:var(--muted); white-space:nowrap; font-weight:600; border-radius:0; border-bottom:2px solid transparent }
@@ -31,7 +33,10 @@ dialog.pet-closet {
 .pc-sources svg { flex:none; font-size:17px }
 .pc-sources input { min-width:0; width:100%; height:34px; font-size:14px; color:var(--ink) }
 .pc-sources input:focus-visible { outline:none }
+.pc-sources .search-field { color:var(--ink) }
 .pc-filters { gap:2px; padding:7px 9px 8px 14px; font-size:13px }
+.pc-filters>button:last-child { position:relative }
+.pc-filters>button:last-child::before { content:""; position:absolute; inset:-3px -6px -3px 0 }
 .pc-filters nav { flex:1; display:flex; gap:6px; overflow:auto; scrollbar-width:none; overscroll-behavior:contain }
 .pc-filters nav::-webkit-scrollbar { display:none }
 .pc-filters nav button { flex:none; white-space:nowrap; padding:0 11px; background:var(--cream); min-height:31px; border-radius:16px; max-width:80%; overflow:hidden; text-overflow:ellipsis }
@@ -45,7 +50,7 @@ dialog.pet-closet {
 .pc-entry img,.pc-dummy { width:100%; height:82px; margin:auto; object-fit:contain; display:grid; place-items:center; color:var(--muted); pointer-events:none }
 .pc-entry b { font-size:13px }
 .pet-closet small { font-size:11px; color:var(--muted); margin-top:2px }
-.pet-closet .pc-move { position:absolute; top:0; right:0; color:#694d3b }
+.pet-closet .pc-move { position:absolute; top:0; right:0; width:40px; height:40px; padding:7px; place-items:start end; color:#694d3b }
 .pc-move svg { border-radius:10px; background:#fffbf5ed }
 .pc-empty { display:grid; place-items:center; padding:20px; color:var(--muted); margin:0; text-align:center }
 .pet-closet footer { padding:6px 14px; min-height:84px; border-top:1px solid var(--line); background:#fff7ed }
@@ -66,3 +71,8 @@ dialog.pet-closet {
     .pet-closet footer { min-height:52px; padding-block:2px }
     .pet-closet footer img { width:50px; height:50px }
 }
+
+/* 横屏弹出键盘：贴着屏幕上沿、只到键盘为止，只留搜索框和结果 */
+html[data-sully-short] body.ios-keyboard-open dialog.pet-closet { margin-top:4px; height:auto; max-height:calc(var(--visual-viewport-height,100dvh) - 8px); overflow-y:auto }
+html[data-sully-short] body.ios-keyboard-open .pet-closet :is(header,footer) { display:none }
+html[data-sully-short] body.ios-keyboard-open .pet-closet>section { height:auto }

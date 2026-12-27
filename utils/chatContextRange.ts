@@ -1,5 +1,7 @@
 import type { CharacterProfile, Message } from '../types';
 import { DB } from './db';
+import { sortMessagesChronologically } from './dateHistory';
+import { getReplacedReplyIds } from './chatReplyReplacement';
 import { getReliableMemoryPalaceHighWaterMark } from './memoryPalace/highWaterMark';
 
 export const CONTEXT_RANGE_POLICY_VERSION = 1;
@@ -169,17 +171,20 @@ export const loadCharacterContextRange = async (
     const hwm = mode === 'adaptive' && localHwm === 0
         ? await getReliableMemoryPalaceHighWaterMark(char.id)
         : localHwm;
+    // 正在重新生成的那一轮旧回复还在库里，但对模型来说已经不算数了。
+    const replaced = new Set(getReplacedReplyIds(char.id));
     const sourceMessages = mode === 'adaptive'
         ? (await DB.getMessagesFromId(char.id, hwm + 1)).messages
         : await DB.getRecentMessagesByCharId(
             char.id,
-            clampManualContextLimit(char.contextLimit),
+            clampManualContextLimit(char.contextLimit) + replaced.size,
             true,
             beforeId,
         );
     onTiming?.('读取范围内原文', Math.round(performance.now()-started));
     started = performance.now();
-    const snapshot = computeContextRangeSnapshot(beforeId === undefined ? sourceMessages : sourceMessages.filter(m => m.id < beforeId), char, hwm);
+    const snapshot = computeContextRangeSnapshot(
+        sourceMessages.filter(m => (beforeId === undefined || m.id < beforeId) && !replaced.has(m.id)), char, hwm);
     onTiming?.('计算上下文边界', Math.round(performance.now()-started));
     return snapshot;
 };
@@ -195,6 +200,13 @@ export const loadCharacterContextMessages = async (
     if (!char) return [];
     return (await loadCharacterContextRange(char)).messages;
 };
+
+/**
+ * 和这个角色最近一次往来的时间，没有返回 undefined。includeProcessed：已经归档进记忆宫殿的也算。
+ * 按时间取，不按编号：见面的云端回复晚到时编号最大，时间却在它自己那一轮；晚到的不会超过几条，多读几条再比。
+ */
+export const readLastMessageAt = async (charId: string, includeProcessed = false): Promise<number | undefined> =>
+    sortMessagesChronologically(await DB.getRecentMessagesByCharId(charId, 20, includeProcessed)).at(-1)?.timestamp;
 
 /** 浏览界面只判断可见性，不加载聊天正文；沿用同一断点失效与范围规则。 */
 export const loadCharacterContextMessageIds = async (char: CharacterProfile, candidates: Pick<Message, 'id'>[]): Promise<Set<number>> => {

@@ -28,6 +28,9 @@ export async function recoverWhiteboxBackground(sourceKey:string, candidates: It
  }
 }
 export const DECORATION_STORE='chat_decoration_presets_v1';
+/** 角色当前用着哪份装扮，和各部件分别来自哪份。 */
+export const decorationAppliedKey=(charId:string)=>'decoration_applied_'+charId;
+export const decorationSlotsKey=(charId:string)=>'decoration_slots_'+charId;
 export interface DecorationOrigin {kind:'self'|'imported'|'remix'|'legacy'|'builtin';allowRemix?:boolean;allowRedistribute?:boolean;credit?:string;share?:BeautyShare}
 export async function readDecorationOrigin(key:string):Promise<DecorationOrigin>{
  if(!key)return {kind:'builtin'};
@@ -67,7 +70,7 @@ async function readLibrary():Promise<LibraryDecoration[]>{
 }
 export const readLibraryDecorations=()=>serialized(readLibrary);
 export const deleteLibraryDecoration=(id:string)=>serialized(async()=>{
- const list=await readLibrary();if(!list.some(item=>item._libraryId===id))throw Error('这份装扮已不存在');
+ const list=await readLibrary();if(!list.some(item=>item._libraryId===id))throw Error('该装扮已不存在');
  await DB.saveAsset(DECORATION_STORE,JSON.stringify(list.filter(item=>item._libraryId!==id)));
 });
 export const saveLibraryDecorationWithList=(preset:DecorationPreset,origin:DecorationOrigin,replaceKey?:string,collection?:'outfit')=>serialized(async()=>{

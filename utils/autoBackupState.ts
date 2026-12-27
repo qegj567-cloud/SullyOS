@@ -152,7 +152,7 @@ export function formatAutoBackupTime(ms: number): string {
 
 /** 存储用量面板和存储空间组件里那一行：关着、还没成功过，或上次成功的时间。 */
 export function autoBackupStatusText(state: AutoBackupState): string {
-    if (!state.enabled) return '自动备份已关';
-    if (!state.lastSuccessAt) return '还没有自动备份';
+    if (!state.enabled) return '自动备份已关闭';
+    if (!state.lastSuccessAt) return '暂无自动备份';
     return `上次自动备份 ${formatAutoBackupTime(state.lastSuccessAt)}`;
 }

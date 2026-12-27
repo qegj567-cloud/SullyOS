@@ -14,6 +14,6 @@ export function assertChatHasDialogue(messages: readonly ChatRequestMessage[]): 
         });
     });
     if (!hasDialogue) {
-        throw new Error('暂时没有找到可以回复的聊天内容，请再发一条消息。已有聊天和记忆均保留。');
+        throw new Error('未找到可以回复的聊天内容，请再发送一条消息。已有聊天和记忆均保留。');
     }
 }

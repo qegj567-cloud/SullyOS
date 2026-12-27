@@ -115,13 +115,13 @@ const DramaEntry: React.FC<{ action: SimAction }> = ({ action }) => {
                             ? <span style={{ fontSize: 11 }}>{action.actorAvatar}</span>
                             : <Alien size={10} weight="bold" style={{ color: '#aaa' }} />}
                 </div>
-                <span style={{ fontSize: 10, fontWeight: 700, color: accent }}>{action.actor}</span>
+                <span style={{ fontSize: 11, fontWeight: 700, color: '#504a61' }}>{action.actor}</span>
                 {storyBadge && (
                     <span
                         style={{
-                            fontSize: 8,
+                            fontSize: 10,
                             fontWeight: 700,
-                            color: accent,
+                            color: '#504a61',
                             border: `1px solid ${accent}55`,
                             background: `${accent}12`,
                             borderRadius: 999,
@@ -136,22 +136,22 @@ const DramaEntry: React.FC<{ action: SimAction }> = ({ action }) => {
                 {toneColor && (
                     <span style={{ width: 5, height: 5, borderRadius: '50%', background: toneColor, flexShrink: 0 }} />
                 )}
-                <span style={{ fontSize: 8, color: '#bbb', marginLeft: 'auto', fontFamily: 'monospace', flexShrink: 0 }}>R{action.turnNumber}</span>
+                <span style={{ fontSize: 10, color: '#666170', marginLeft: 'auto', fontFamily: 'monospace', flexShrink: 0 }}>R{action.turnNumber}</span>
                 {hasDetails && (
-                    <span style={{ fontSize: 8, color: '#ccc', flexShrink: 0 }}>{expanded ? '▲' : '▼'}</span>
+                    <span style={{ fontSize: 10, color: '#666170', flexShrink: 0 }}>{expanded ? '▲' : '▼'}</span>
                 )}
             </div>
 
             {action.headline && (
-                <p style={{ fontSize: 11, fontWeight: 700, color: '#3f3846', lineHeight: 1.35, marginTop: 4, overflowWrap: 'anywhere' }}>
+                <p style={{ fontSize: 12, fontWeight: 700, color: '#3f3846', lineHeight: 1.35, marginTop: 4, overflowWrap: 'anywhere' }}>
                     {action.headline}
                 </p>
             )}
 
-            <p style={{ fontSize: 10, color: '#555', lineHeight: 1.4, marginTop: 3, overflowWrap: 'anywhere' }}>{displayDescription}</p>
+            <p style={{ fontSize: 12, color: '#555', lineHeight: 1.4, marginTop: 3, overflowWrap: 'anywhere' }}>{displayDescription}</p>
 
             {action.immediateResult && action.immediateResult !== action.description && (
-                <p style={{ fontSize: 9, color: '#888', marginTop: 2, overflowWrap: 'anywhere' }}>→ {action.immediateResult}</p>
+                <p style={{ fontSize: 12, color: '#5e5e5e', marginTop: 2, overflowWrap: 'anywhere' }}>→ {action.immediateResult}</p>
             )}
 
             <StoryAttachments attachments={action.attachments} compact />
@@ -160,23 +160,23 @@ const DramaEntry: React.FC<{ action: SimAction }> = ({ action }) => {
                 <div style={{ marginTop: 5, paddingTop: 5, borderTop: '1px dashed rgba(0,0,0,0.08)' }}>
                     {(narrative?.innerThought || action.reasoning) && (
                         <div className="retro-inset" style={{ padding: '3px 6px', marginBottom: 4 }}>
-                            <p style={{ fontSize: 9, color: '#998', fontStyle: 'italic', display: 'flex', alignItems: 'center', gap: 3, overflowWrap: 'anywhere' }}>
+                            <p style={{ fontSize: 12, color: '#655f50', fontStyle: 'italic', display: 'flex', alignItems: 'center', gap: 3, overflowWrap: 'anywhere' }}>
                                 <ChatCircleDots size={9} weight="bold" /> {narrative?.innerThought || action.reasoning}
                             </p>
                         </div>
                     )}
                     {narrative?.dialogue && (
-                        <p style={{ fontSize: 9, color: '#666', display: 'flex', alignItems: 'center', gap: 3, marginBottom: 3, overflowWrap: 'anywhere' }}>
+                        <p style={{ fontSize: 12, color: '#666', display: 'flex', alignItems: 'center', gap: 3, marginBottom: 3, overflowWrap: 'anywhere' }}>
                             <BookOpen size={9} weight="bold" style={{ flexShrink: 0 }} /> {narrative.dialogue}
                         </p>
                     )}
                     {narrative?.commentOnWorld && (
-                        <p style={{ fontSize: 8, color: '#aaa', fontStyle: 'italic', display: 'flex', alignItems: 'center', gap: 3, overflowWrap: 'anywhere' }}>
+                        <p style={{ fontSize: 12, color: '#5e5e5e', fontStyle: 'italic', display: 'flex', alignItems: 'center', gap: 3, overflowWrap: 'anywhere' }}>
                             <Globe size={8} weight="bold" style={{ flexShrink: 0 }} /> {narrative.commentOnWorld}
                         </p>
                     )}
                     {action.reactionToUser && (
-                        <p style={{ fontSize: 9, color: '#9080a0', fontStyle: 'italic', marginTop: 3, display: 'flex', alignItems: 'center', gap: 3, overflowWrap: 'anywhere' }}>
+                        <p style={{ fontSize: 12, color: '#6f5f80', fontStyle: 'italic', marginTop: 3, display: 'flex', alignItems: 'center', gap: 3, overflowWrap: 'anywhere' }}>
                             <ChatCircleDots size={9} weight="bold" style={{ flexShrink: 0 }} /> "{action.reactionToUser}"
                         </p>
                     )}
@@ -184,7 +184,7 @@ const DramaEntry: React.FC<{ action: SimAction }> = ({ action }) => {
             )}
 
             {action.chainFromId && (
-                <p style={{ fontSize: 8, color: '#b89840', marginTop: 3, display: 'flex', alignItems: 'center', gap: 3 }}>
+                <p style={{ fontSize: 10, color: '#6f5818', marginTop: 3, display: 'flex', alignItems: 'center', gap: 3 }}>
                     <Lightning size={8} weight="bold" style={{ flexShrink: 0 }} /> 连锁事件
                 </p>
             )}
@@ -226,8 +226,8 @@ const MainPlotArchive: React.FC<{ gameState: LifeSimState }> = ({ gameState }) =
             {!selectedPlot ? (
                 <div className="flex-1 flex items-center justify-center text-center" style={{ padding: 14 }}>
                     <div>
-                        <p style={{ fontSize: 11, fontWeight: 700, color: '#7f6c5d' }}>主线档案室还是空的</p>
-                        <p style={{ fontSize: 10, color: '#9a8f84', marginTop: 6, lineHeight: 1.5 }}>
+                        <p style={{ fontSize: 12, fontWeight: 700, color: '#7f6c5d' }}>主线档案室还是空的</p>
+                        <p style={{ fontSize: 12, color: '#6f665e', marginTop: 6, lineHeight: 1.5 }}>
                             多点几次“吃瓜”，世界线就会在这里留下记录。
                         </p>
                     </div>
@@ -235,7 +235,7 @@ const MainPlotArchive: React.FC<{ gameState: LifeSimState }> = ({ gameState }) =
             ) : (
                 <>
                     <div style={{ padding: 8, borderBottom: '1px solid rgba(0,0,0,0.08)' }}>
-                        <div style={{ fontSize: 9, fontWeight: 700, color: '#8b7b72', marginBottom: 6 }}>主线历史</div>
+                        <div style={{ fontSize: 11, fontWeight: 700, color: '#6e6058', marginBottom: 6 }}>主线历史</div>
                         <div className="space-y-1.5 no-scrollbar" style={{ maxHeight: 168, overflowY: 'auto', overflowX: 'hidden', paddingRight: 2 }}>
                             {mainPlots.map(action => {
                                 const active = action.id === selectedPlot.id;
@@ -255,13 +255,13 @@ const MainPlotArchive: React.FC<{ gameState: LifeSimState }> = ({ gameState }) =
                                         }}
                                     >
                                         <div className="flex items-center gap-2" style={{ minWidth: 0 }}>
-                                            <span style={{ fontSize: 9, fontWeight: 700, color: active ? EVENT_ACCENTS.mainPlot : '#7f756e', flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
+                                            <span style={{ fontSize: 12, fontWeight: 700, color: active ? '#8f4f28' : '#655c56', flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
                                                 {action.headline || action.description}
                                             </span>
-                                            <span style={{ fontSize: 8, color: '#aaa', fontFamily: 'monospace', flexShrink: 0 }}>R{action.turnNumber}</span>
+                                            <span style={{ fontSize: 10, color: '#666170', fontFamily: 'monospace', flexShrink: 0 }}>R{action.turnNumber}</span>
                                         </div>
                                         {action.attachments && action.attachments.length > 0 && (
-                                            <div style={{ fontSize: 8, color: '#9f8b7d', marginTop: 3 }}>
+                                            <div style={{ fontSize: 10, color: '#75645a', marginTop: 3 }}>
                                                 附件 {action.attachments.length}
                                             </div>
                                         )}
@@ -275,9 +275,9 @@ const MainPlotArchive: React.FC<{ gameState: LifeSimState }> = ({ gameState }) =
                         <div className="flex items-center gap-1.5 flex-wrap">
                             <span
                                 style={{
-                                    fontSize: 8,
+                                    fontSize: 10,
                                     fontWeight: 700,
-                                    color: EVENT_ACCENTS.mainPlot,
+                                    color: '#8f4f28',
                                     border: `1px solid ${EVENT_ACCENTS.mainPlot}55`,
                                     background: `${EVENT_ACCENTS.mainPlot}12`,
                                     borderRadius: 999,
@@ -287,18 +287,18 @@ const MainPlotArchive: React.FC<{ gameState: LifeSimState }> = ({ gameState }) =
                             >
                                 当前主线
                             </span>
-                            <span style={{ fontSize: 8, color: '#a1968c', fontFamily: 'monospace' }}>R{selectedPlot.turnNumber}</span>
+                            <span style={{ fontSize: 10, color: '#6f665e', fontFamily: 'monospace' }}>R{selectedPlot.turnNumber}</span>
                         </div>
                         <p style={{ fontSize: 12, fontWeight: 700, color: '#4b3c31', marginTop: 5, lineHeight: 1.45, overflowWrap: 'anywhere' }}>
                             {selectedPlot.headline || selectedPlot.description}
                         </p>
-                        <p style={{ fontSize: 10, color: '#6a615a', lineHeight: 1.55, marginTop: 5, overflowWrap: 'anywhere' }}>
+                        <p style={{ fontSize: 12, color: '#6a615a', lineHeight: 1.55, marginTop: 5, overflowWrap: 'anywhere' }}>
                             {selectedPlot.description}
                         </p>
                         {selectedPlot.immediateResult && (
                             <div className="retro-inset" style={{ padding: '6px 8px', marginTop: 7 }}>
-                                <div style={{ fontSize: 8, fontWeight: 700, color: '#9b765e', marginBottom: 3 }}>阶段结果</div>
-                                <div style={{ fontSize: 10, color: '#59504a', lineHeight: 1.5, overflowWrap: 'anywhere' }}>{selectedPlot.immediateResult}</div>
+                                <div style={{ fontSize: 11, fontWeight: 700, color: '#7a5a44', marginBottom: 3 }}>阶段结果</div>
+                                <div style={{ fontSize: 12, color: '#59504a', lineHeight: 1.5, overflowWrap: 'anywhere' }}>{selectedPlot.immediateResult}</div>
                             </div>
                         )}
                         {involvedNames.length > 0 && (
@@ -307,7 +307,7 @@ const MainPlotArchive: React.FC<{ gameState: LifeSimState }> = ({ gameState }) =
                                     <span
                                         key={name}
                                         style={{
-                                            fontSize: 8,
+                                            fontSize: 10,
                                             fontWeight: 700,
                                             color: '#7c6555',
                                             background: 'rgba(255,255,255,0.6)',
@@ -326,16 +326,16 @@ const MainPlotArchive: React.FC<{ gameState: LifeSimState }> = ({ gameState }) =
 
                     {(selectedPlot.narrative?.innerThought || selectedPlot.narrative?.commentOnWorld) && (
                         <div style={{ padding: 8 }}>
-                            <div style={{ fontSize: 9, fontWeight: 700, color: '#8b7b72', marginBottom: 6 }}>编剧室批注</div>
+                            <div style={{ fontSize: 11, fontWeight: 700, color: '#6e6058', marginBottom: 6 }}>编剧室批注</div>
                             {selectedPlot.narrative?.innerThought && (
                                 <div className="retro-inset" style={{ padding: '6px 8px', marginBottom: selectedPlot.narrative?.commentOnWorld ? 6 : 0 }}>
-                                    <p style={{ fontSize: 9, color: '#7d705e', lineHeight: 1.55, fontStyle: 'italic', overflowWrap: 'anywhere' }}>
+                                    <p style={{ fontSize: 12, color: '#655a48', lineHeight: 1.55, fontStyle: 'italic', overflowWrap: 'anywhere' }}>
                                         {selectedPlot.narrative.innerThought}
                                     </p>
                                 </div>
                             )}
                             {selectedPlot.narrative?.commentOnWorld && (
-                                <p style={{ fontSize: 9, color: '#8e847d', lineHeight: 1.55, overflowWrap: 'anywhere' }}>
+                                <p style={{ fontSize: 12, color: '#6f665e', lineHeight: 1.55, overflowWrap: 'anywhere' }}>
                                     {selectedPlot.narrative.commentOnWorld}
                                 </p>
                             )}
@@ -366,7 +366,7 @@ const DramaFeed: React.FC<{ gameState: LifeSimState }> = ({ gameState }) => {
                                 className="retro-btn"
                                 style={{
                                     padding: '3px 10px',
-                                    fontSize: 9,
+                                    fontSize: 12,
                                     ...(active ? {
                                         background: 'linear-gradient(180deg, #a594d0, #8b7bb8)',
                                         color: 'white',
@@ -389,7 +389,7 @@ const DramaFeed: React.FC<{ gameState: LifeSimState }> = ({ gameState }) => {
                     </div>
                     <div style={{ padding: 6, minWidth: 0 }} className="space-y-1 flex-1 overflow-y-auto overflow-x-hidden no-scrollbar">
                         {logs.length === 0 ? (
-                            <div className="text-center py-8" style={{ color: '#999', fontSize: 11 }}>还没有新的动态记录…</div>
+                            <div className="text-center py-8" style={{ color: '#5e5e5e', fontSize: 12 }}>还没有新的动态记录…</div>
                         ) : logs.map(action => (
                             <DramaEntry key={action.id} action={action} />
                         ))}

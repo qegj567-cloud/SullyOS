@@ -45,7 +45,6 @@ vi.mock('./backupTempFile', () => ({
 }));
 
 import { openBackupArchiveWriter } from './backupArchiveWriter';
-import { createBackupArchive } from './backupArchive';
 import { openBackupZip } from './backupZipReader';
 
 /**
@@ -119,13 +118,11 @@ describe('写入器有界', () => {
 });
 
 describe('条目顺序加入', () => {
-    it('二进制流写满磁盘时，生产者也结束，删除临时文件并保留配额错误', async () => {
+    it('二进制流写满磁盘时删除临时文件并保留配额错误', async () => {
         temp.failAfterWrites = 1;
-        const archive = createBackupArchive();
-        const block = new Uint8Array(1024 * 1024);
-        await expect(archive.writeStoredStream('vectors.bin', async sink => {
-            for (let i = 0; i < 8; i++) await sink.write(block);
-        })).rejects.toMatchObject({ name: 'QuotaExceededError' });
+        const archive = await openBackupArchiveWriter();
+        const source = new ReadableStream<Uint8Array>({ pull: controller => controller.enqueue(new Uint8Array(1024 * 1024)) });
+        await expect(archive.add('vectors.bin', source, { compression: 'STORE' })).rejects.toMatchObject({ name: 'QuotaExceededError' });
         await archive.abort();
         expect(temp.files.every(file => file.removed)).toBe(true);
     });
@@ -137,7 +134,7 @@ describe('条目顺序加入', () => {
         second.onFirstPull = () => { persistedWhenSecondStarted = temp.persisted; };
 
         const adding = writer.add('a.bin', first, { compression: 'STORE' });
-        await expect(writer.add('b.bin', second, { compression: 'STORE' })).rejects.toThrow('一项一项');
+        await expect(writer.add('b.bin', second, { compression: 'STORE' })).rejects.toThrow('逐项加入');
         await adding;
         const afterFirst = temp.persisted;
         await writer.add('b.bin', second, { compression: 'STORE' });
@@ -221,6 +218,16 @@ describe('降级判定', () => {
         await writer.add('shared/x.bin', new Blob([new Uint8Array([1, 2, 3])]), { compression: 'STORE' });
         return { writer, archive: await writer.close() };
     };
+
+    it('写内存超过 256 MiB 时整次失败，报错写明怎么做', async () => {
+        temp.supported = false;
+        const writer = await openBackupArchiveWriter({ limitMemoryFallback: true });
+        const chunk = new Uint8Array(8 * 1024 * 1024);
+        let sent = 0;
+        const source = new ReadableStream<Uint8Array>({ pull: controller => { if (sent++ > 40) controller.close(); else controller.enqueue(chunk); } });
+        await expect(writer.add('shared/model.bin', source, { compression: 'STORE' })).rejects.toThrow(/256 MiB.*纯文字备份.*导出模型/);
+        await writer.abort();
+    }, 60_000);
 
     it('OPFS 不可用时写内存，结果可读，dispose 不出错', async () => {
         temp.supported = false;

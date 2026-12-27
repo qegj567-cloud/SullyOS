@@ -530,7 +530,7 @@ export const handleInstantChat = async (args: {
         success: false,
         error: {
           code: 'INSTANT_CHAT_BLOBS_CHECK_FAILED',
-          message: '没能确认云端已有的聊天图片，这条没发出去',
+          message: '无法确认云端已有的聊天图片，消息未发送',
           step: 'client-state-presence',
           upstream: presenceBody,
           ...(presenceCause ? { upstreamLog: presenceCause } : {}),
@@ -552,7 +552,7 @@ export const handleInstantChat = async (args: {
       success: false,
       error: {
         code: 'INSTANT_CHAT_STATE_FAILED',
-        message: '云端状态没传上去，这条没发出去',
+        message: '云端状态上传失败，消息未发送',
         step: 'client-state',
         upstream: upstreamBody,
         ...(cause ? { upstreamLog: cause } : {}),
@@ -584,7 +584,7 @@ export const handleInstantChat = async (args: {
   } | null)?.data?.rejected;
   if (Array.isArray(rejectedEntries) && rejectedEntries.some(entry =>
     entry.namespace === INSTANT_INPUT_NAMESPACE && entry.key === inputKey)) {
-    return fail(409, 'INSTANT_CHAT_STATE_FAILED', '这一轮的输入未能保存，任务没有创建', { step: 'client-state', upstream: stateBody });
+    return fail(409, 'INSTANT_CHAT_STATE_FAILED', '本轮输入保存失败，任务未创建', { step: 'client-state', upstream: stateBody });
   }
   // 本轮输入必须落地。只有它自己的条件写被拒才拦下；其他共享状态仍以各自版本为准。
   const skippedEntries = (stateBody as {
@@ -595,7 +595,7 @@ export const handleInstantChat = async (args: {
       success: false,
       error: {
         code: 'INSTANT_CHAT_STATE_STALE',
-        message: '云端拒收了这轮的最新状态（云端已有更新的一份）——设备时钟可能被回拨过，检查系统时间后再发一次',
+        message: '云端拒收了本轮的最新状态（云端已有更新的版本）——设备时钟可能被回拨，请检查系统时间后重新发送',
         step: 'client-state',
       },
     });
@@ -620,7 +620,7 @@ export const handleInstantChat = async (args: {
         success: false,
         error: {
           code: 'INSTANT_CHAT_CREDENTIALS_FAILED',
-          message: '这一轮的 API 凭据没传上去，这条没发出去',
+          message: '本轮的 API 凭据上传失败，消息未发送',
           step: 'llm-credentials',
           upstream: credBody,
           ...(credCause ? { upstreamLog: credCause } : {}),
@@ -647,7 +647,7 @@ export const handleInstantChat = async (args: {
       success: false,
       error: {
         code: 'INSTANT_CHAT_TASK_FAILED',
-        message: '任务没建起来，这条没发出去',
+        message: '任务创建失败，消息未发送',
         step: 'schedule-message',
         upstream: taskBody,
         ...(taskCause ? { upstreamLog: taskCause } : {}),
@@ -656,7 +656,7 @@ export const handleInstantChat = async (args: {
   }
   const uuid = (taskBody as { data?: { uuid?: unknown } } | null)?.data?.uuid;
   if (typeof uuid !== 'string' || !uuid) {
-    return fail(502, 'INSTANT_CHAT_TASK_UUID_MISSING', '上游没有回任务 uuid，无法跟踪这一轮', {
+    return fail(502, 'INSTANT_CHAT_TASK_UUID_MISSING', '服务端未返回任务编号，无法跟踪本轮回复', {
       step: 'schedule-message',
     });
   }
@@ -672,7 +672,7 @@ export const handleInstantChat = async (args: {
       success: false,
       error: {
         code: 'INSTANT_CHAT_WORKER_OUTDATED',
-        message: '即时对话需要更新 Worker：打开「系统设置 → 主动消息 2.0 → 配置」，点「更新 Worker」。',
+        message: '即时对话需要更新 Worker：打开「系统设置 → 主动消息 2.0 → 配置」，点击「更新 Worker」。',
         step: 'instant-tick',
         uuid,
       },

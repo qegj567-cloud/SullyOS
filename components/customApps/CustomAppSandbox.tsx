@@ -12,12 +12,16 @@ import { createCustomAppHostData, type CustomAppHostState } from '../../utils/cu
 import { createCustomAppPromptUi } from '../../utils/customApps/prompts';
 import { customAppModelUsage } from '../../utils/customApps/modelUsage';
 import { createCustomAppAudio } from '../../utils/customApps/hostAudio';
-import { getInstalledCustomAppsSnapshot, setCustomAppGrants } from '../../utils/customApps/installed';
+import { heldGrantsOffer } from '../../utils/customApps/grantCarry';
+import { readStoredCustomAppReviewList } from '../../utils/customApps/reviewList';
+import { getInstalledCustomAppsSnapshot, readCustomAppSecrets, restoreHeldCustomAppGrants, setCustomAppGrants, setCustomAppSecret } from '../../utils/customApps/installed';
+import { sendCustomAppRequest } from '../../utils/customApps/networkSend';
 import { STORAGE_DEFAULT_QUOTA_BYTES } from '../../utils/customApps/limits';
 import type { CustomAppLaunch, InstalledCustomApp } from '../../utils/customApps/types';
+import { HELD_GRANTS_REFUSED_TEXT } from './CustomAppHeldGrants';
 import { useOpenCharacterChat } from '../launcher/widgetData';
 import { useOS } from '../../context/OSContext';
-import { createCustomAppUsageTracker } from '../../utils/customAppAnalytics';
+import { createCustomAppUsageTracker, trackCustomAppHeldGrants } from '../../utils/customAppAnalytics';
 
 interface Props {
   app: InstalledCustomApp;
@@ -66,7 +70,8 @@ const CustomAppSandbox: React.FC<Props> = ({ app, launch, onStopped, onLog, onRe
     const name = app.manifest.name;
     // 授权和上限以已安装列表里的为准：运行页手里的这一行是打开时读的，重新启动时上一轮新给的授权不在里面，
     // 拿它起步的话下一次保存会把那些授权冲掉。
-    const current = getInstalledCustomAppsSnapshot().apps.find((item) => item.id === app.id);
+    // 列表里要是另一个包（别的标签页更新过，这边的列表还没跟上），就只认这一行。
+    const current = getInstalledCustomAppsSnapshot().apps.find((item) => item.id === app.id && item.fingerprint === app.fingerprint);
     const tracker = createCustomAppUsageTracker();
     const data = createCustomAppHostData({ id: app.id, name, source: app.source }, () => hostState.current);
     // 写入确认上的「让 AI 判断」直接走数据层，不经 host：不占调模型次数，App 也调不到
@@ -79,13 +84,26 @@ const CustomAppSandbox: React.FC<Props> = ({ app, launch, onStopped, onLog, onRe
       source: app.source,
       grants: current?.grants ?? app.grants ?? {},
       modelLimits: current?.modelLimits ?? app.modelLimits,
-      saveGrants: (grants) => setCustomAppGrants(app.id, grants),
+      saveGrants: (grants) => setCustomAppGrants(app, grants),
+      ...(current && heldGrantsOffer(current, readStoredCustomAppReviewList()) ? {
+        restoreHeldGrants: async () => {
+          const grants = await restoreHeldCustomAppGrants(app);
+          if (grants) trackCustomAppHeldGrants('restored', 'launch');
+          else toast.current(HELD_GRANTS_REFUSED_TEXT, 'info');
+          return grants;
+        },
+      } : {}),
       storage: createCustomAppStorage(app.id, app.storageQuotaBytes ?? STORAGE_DEFAULT_QUOTA_BYTES),
       data,
       ui,
       usage: customAppModelUsage(app.id),
       // 朗读和 App 自带的声音由宿主播；App 关掉时 host.dispose 全部停掉
       audio: createCustomAppAudio(),
+      network: {
+        send: sendCustomAppRequest,
+        loadSecrets: () => readCustomAppSecrets(app.id),
+        saveSecret: (secretId, value) => setCustomAppSecret(app, secretId, value),
+      },
       track: tracker.track,
       launch,
       openChat: (characterId) => openChat.current(characterId),

@@ -45,6 +45,7 @@ vi.mock('../../components/chat/EmojiHealthDialog', () => ({ default: () => null 
 vi.mock('../../components/chat/ChatCamera', () => ({ default: () => null }));
 
 import Settings from '../../apps/Settings';
+import { BackupImportCancelledError } from '../../utils/backupImportPolicy';
 import HandbookDayView from '../../components/handbook/HandbookDayView';
 import ChatInputArea from '../../components/chat/ChatInputArea';
 import type { HandbookEntry, HandbookPage } from '../../types';
@@ -136,18 +137,28 @@ describe('secondary confirmation regression guards', () => {
         const normalInput = host.querySelector<HTMLInputElement>('input[aria-label="迁入独立用户备份"]')!
             .previousElementSibling?.previousElementSibling as HTMLInputElement;
         const file = new File(['{}'], 'backup.json', { type: 'application/json' });
+        // 确认框由 importSystem 读出包的格式后回调；取消时它抛出取消，不写库。
+        const written = vi.fn();
+        const restore = async (_file: unknown, options: any) => {
+            if (!await options.confirmRestore({ kind: 'current' })) throw new BackupImportCancelledError();
+            written();
+        };
+        settingsContext.importSystem.mockImplementation(restore);
+        settingsContext.cloudRestoreFromWebDAV.mockImplementation(restore);
         Object.defineProperty(normalInput, 'files', { value: [file], configurable: true });
 
         await act(async () => normalInput.dispatchEvent(new Event('change', { bubbles: true })));
-        expect(settingsContext.importSystem).not.toHaveBeenCalled();
+        expect(host.textContent).toContain('将导入「backup.json」并覆盖当前用户空间数据');
+        expect(written).not.toHaveBeenCalled();
 
         await act(async () => topDialogButton(host, '取消')!.click());
-        expect(settingsContext.importSystem).not.toHaveBeenCalled();
+        expect(written).not.toHaveBeenCalled();
 
         Object.defineProperty(normalInput, 'files', { value: [file], configurable: true });
         await act(async () => normalInput.dispatchEvent(new Event('change', { bubbles: true })));
         await act(async () => topDialogButton(host, '确认覆盖')!.click());
-        expect(settingsContext.importSystem).toHaveBeenCalledWith(file, expect.objectContaining({ asNewUsers: false }));
+        expect(settingsContext.importSystem).toHaveBeenLastCalledWith(file, expect.objectContaining({ asNewUsers: false }));
+        expect(written).toHaveBeenCalledTimes(1);
 
         await act(async () => findButton(backupSection, '云端')!.click());
         await act(async () => findButton(host, '从云端恢复')!.click());
@@ -155,19 +166,28 @@ describe('secondary confirmation regression guards', () => {
         const backupItem = Array.from(host.querySelectorAll('button')).find(btn => btn.textContent?.includes('backup-1.zip'))!;
         expect(backupItem).toBeTruthy();
         await act(async () => backupItem.click());
-        expect(settingsContext.cloudRestoreFromWebDAV).not.toHaveBeenCalled();
-
+        // 先确认下载，读出格式后再确认恢复；两次都能取消。
+        expect(host.textContent).toContain('将下载「backup-1.zip」');
         await act(async () => topDialogButton(host, '取消')!.click());
         expect(settingsContext.cloudRestoreFromWebDAV).not.toHaveBeenCalled();
         expect(host.textContent).toContain('backup-1.zip');
 
+        await act(async () => backupItem.click());
+        await act(async () => topDialogButton(host, '下载')!.click());
+        expect(host.textContent).toContain('将导入「backup-1.zip」并覆盖当前用户空间数据');
+        await act(async () => topDialogButton(host, '取消')!.click());
+        expect(written).toHaveBeenCalledTimes(1);
+
+        await act(async () => findButton(host, '从云端恢复')!.click());
         const backupItemAgain = Array.from(host.querySelectorAll('button')).find(btn => btn.textContent?.includes('backup-1.zip'))!;
         await act(async () => backupItemAgain.click());
-        await act(async () => topDialogButton(host, '确认恢复')!.click());
+        await act(async () => topDialogButton(host, '下载')!.click());
+        await act(async () => topDialogButton(host, '确认覆盖')!.click());
         expect(settingsContext.cloudRestoreFromWebDAV).toHaveBeenCalledWith(
             expect.objectContaining({ name: 'backup-1.zip' }),
             expect.objectContaining({ confirmBackendRestore: expect.any(Function) }),
         );
+        expect(written).toHaveBeenCalledTimes(2);
     });
 
     it('ChatInputArea delegates batch delete without firing analytics prior to confirmation', async () => {

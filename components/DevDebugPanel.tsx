@@ -23,6 +23,7 @@ import { measureFileReads, runOpfsAppendStress, runOpfsProbe, urlProbeUploader, 
 import type { DevDebugCaptureCategory, DevDebugFlags, DevDebugFloatingPosition } from '../utils/devDebug';
 import { shareOrDownloadFile } from '../utils/shareExport';
 import { readSafeAreaInsets } from '../utils/iosStandalone';
+import { resetYearReviewIntroSeen } from '../utils/yearReview/opening';
 
 const FLOATING_BUTTON_SIZE = 44;
 const FLOATING_SAFE_MARGIN = 16;
@@ -167,6 +168,7 @@ const DevDebugPanel: React.FC = () => {
     const [open, setOpen] = useState(false);
     const [available, setAvailable] = useState(() => isDevDebugAvailable());
     const [flags, setFlags] = useState<DevDebugFlags>(() => readDevDebugFlags());
+    const [yearReviewIntroReset, setYearReviewIntroReset] = useState(false);
     const [logCount, setLogCount] = useState(() => readDevDebugLog().length);
     const [copied, setCopied] = useState(false);
     // 孤儿图片 GC 是一次性动作不是行为开关，状态只在本次会话内有效——不进 DevDebugFlags，不持久化。
@@ -254,6 +256,7 @@ const DevDebugPanel: React.FC = () => {
             + (flags.skipEmotionEval ? 1 : 0)
             + (flags.forceHomeSecretRoll ? 1 : 0)
             + (flags.mergeSystemMessages ? 1 : 0)
+            + (flags.yearReviewPreview ? 1 : 0)
             // 「在录」= 总开关开 且 至少勾了一类——否则浮球红点会骗人「在录」其实 isCaptureEnabled
             // 任何类别都返 false。
             + (flags.captureEnabled && flags.captureLogs.length > 0 ? 1 : 0)
@@ -549,7 +552,7 @@ const DevDebugPanel: React.FC = () => {
                         <div className="h-px bg-white/10" />
                         <ToggleRow
                             title="暂停情绪副评估"
-                            detail="主回复仍照常发送，但不启动情绪副评估（本地和即时对话都不跑）。"
+                            detail="主回复仍照常发送，但不启动情绪副评估（本地和即时对话均不执行）。"
                             checked={flags.skipEmotionEval}
                             onChange={(checked) => updateFlag('skipEmotionEval', checked)}
                         />
@@ -563,7 +566,7 @@ const DevDebugPanel: React.FC = () => {
                         <div className="h-px bg-white/10" />
                         <ToggleRow
                             title="合并 system 为一条"
-                            detail="排查中转对多条 system 的计量/兼容问题；开着会让前缀缓存失效。"
+                            detail="排查中转对多条 system 的计量/兼容问题；开启后前缀缓存会失效。"
                             checked={flags.mergeSystemMessages}
                             onChange={(checked) => updateFlag('mergeSystemMessages', checked)}
                         />
@@ -572,10 +575,25 @@ const DevDebugPanel: React.FC = () => {
                             <ToggleRow title="SAR 剧情与表情校对" detail="临时开放名册回顾，不改变真实星级或奖励。" checked={flags.sarExpressionReview} onChange={checked => updateFlag('sarExpressionReview', checked)} />
                             <div className="h-px bg-white/10" />
                         </>}
+                        <ToggleRow
+                            title="提前看年度报告"
+                            detail="按已开放处理；没有正式的对比数据时用示例数据。"
+                            checked={flags.yearReviewPreview}
+                            onChange={(checked) => updateFlag('yearReviewPreview', checked)}
+                        />
+                        <div className="mb-3 flex">
+                            <LogActionButton
+                                onClick={() => { resetYearReviewIntroSeen(); setYearReviewIntroReset(true); }}
+                                disabled={false}
+                                icon={<ArrowsClockwise size={13} weight="bold" />}
+                                label={yearReviewIntroReset ? '开场页已重置，下次启动会出' : '重置年度报告开场页'}
+                            />
+                        </div>
+                        <div className="h-px bg-white/10" />
                         {/* 只是入口：打开后由 Amsg2DebugPanel 自己在页面上挂小窗，本面板不渲染它的内容。 */}
                         <ToggleRow
                             title="主动消息观察窗"
-                            detail="右上角常驻小窗：下一条主动消息的倒计时、通知通道状况，还能测试推送。"
+                            detail="右上角常驻小窗：显示下一条主动消息的倒计时、通知通道状况，并可测试推送。"
                             checked={flags.amsg2Panel}
                             onChange={(checked) => updateFlag('amsg2Panel', checked)}
                         />
@@ -630,7 +648,7 @@ const DevDebugPanel: React.FC = () => {
                                 <div className="h-px bg-white/10" />
                                 <ToggleRow
                                     title="记录完整内容"
-                                    detail="只对新条目生效"
+                                    detail="仅对新条目生效"
                                     checked={flags.exposeLogDetail}
                                     onChange={(checked) => updateFlag('exposeLogDetail', checked)}
                                 />
@@ -652,7 +670,7 @@ const DevDebugPanel: React.FC = () => {
                             {blobGcResult && (
                                 <div className="mt-2 text-[11px] leading-relaxed text-white/55">
                                     {blobGcResult.kind === 'error' ? (
-                                        `清理出错：${blobGcResult.message}`
+                                        `清理失败：${blobGcResult.message}`
                                     ) : (
                                         <>
                                             已清理 {blobGcResult.deleted} · 保留 {blobGcResult.kept} · 边界豁免 {blobGcResult.keptBoundary}
@@ -662,7 +680,7 @@ const DevDebugPanel: React.FC = () => {
                                             {/* keptBoundary 是唯一报警信号：deleted:0 和「真没垃圾」同形，
                                                 它接近保留数 = 某个引用面混进了杂散令牌前缀文本，GC 整轮空转。 */}
                                             {blobGcResult.keptBoundary > 0 && (
-                                                <><br />注意：边界豁免 &gt; 0，可能有引用面混进了杂散的令牌前缀文本；若它接近保留数，说明 GC 整轮空转，需要排查。</>
+                                                <><br />注意：边界豁免 &gt; 0，可能有引用面混入了杂散的令牌前缀文本；若它接近保留数，说明 GC 整轮空转，需要排查。</>
                                             )}
                                         </>
                                     )}
@@ -692,7 +710,7 @@ const DevDebugPanel: React.FC = () => {
                                         onClick={() => { void handleOpfsProbe(true); }}
                                         disabled={opfsProbeRunning}
                                         icon={<HardDrives size={13} weight="bold" />}
-                                        label="探针 + 传到已配置的 WebDAV"
+                                        label="探针 + 上传至已配置的 WebDAV"
                                     />
                                 )}
                                 <LogActionButton
@@ -714,19 +732,19 @@ const DevDebugPanel: React.FC = () => {
                                     onClick={() => fileReadInputRef.current?.click()}
                                     disabled={opfsProbeRunning}
                                     icon={<HardDrives size={13} weight="bold" />}
-                                    label="选文件测读取速度"
+                                    label="选择文件测试读取速度"
                                 />
                                 <LogActionButton
                                     onClick={() => { void handleSeedLinks(1000000); }}
                                     disabled={opfsProbeRunning}
                                     icon={<HardDrives size={13} weight="bold" />}
-                                    label="塞 100 万条测试关联"
+                                    label="写入 100 万条测试关联"
                                 />
                                 <LogActionButton
                                     onClick={() => { void handleSeedLinks('clear'); }}
                                     disabled={opfsProbeRunning}
                                     icon={<HardDrives size={13} weight="bold" />}
-                                    label="清掉测试关联"
+                                    label="清除测试关联"
                                 />
                                 <LogActionButton
                                     onClick={() => { void showLastSpaceBackup('export'); }}

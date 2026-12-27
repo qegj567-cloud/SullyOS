@@ -5,6 +5,7 @@
  */
 import type { APIConfig, DecisionApiConfig, DecisionUse } from '../types';
 import { isOnDemoModel } from './demoModel';
+import { hasProviderConsent, isProviderConsentDeclined, ProviderConsentDeclinedError, providerHostOf } from './providerConsent';
 
 export type DecisionQuestion =
     | { type: 'yesno'; prompt: string; criteria?: { whenTrue: string; whenFalse: string } }
@@ -158,7 +159,7 @@ export interface DecisionSettled {
 export async function requestDecisions<Q extends Record<string, DecisionQuestion>>(
     config: DecisionApiConfig, input: string, questions: Q, opts: DecisionRequestOptions = {},
 ): Promise<DecisionAnswers<Q>> {
-    if (!Object.keys(questions).every(key => QUESTION_KEY.test(key))) throw new DecisionApiError('题目编号只能用字母、数字、下划线和短横线，最长 64 个字符');
+    if (!Object.keys(questions).every(key => QUESTION_KEY.test(key))) throw new DecisionApiError('题目编号仅支持字母、数字、下划线和短横线，最长 64 个字符');
     const { url, headers, body } = buildDecisionRequest(config, input, questions);
     const controller = new AbortController();
     let timedOut = false;
@@ -171,6 +172,8 @@ export async function requestDecisions<Q extends Record<string, DecisionQuestion
         try {
             response = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal: controller.signal });
         } catch (error) {
+            // iOS 包：这家服务商还没同意（被拒绝，或确认卡没答复时先超时了），请求没有发出去
+            if (!hasProviderConsent(url)) throw new ProviderConsentDeclinedError(providerHostOf(url)!);
             if (timedOut) throw new DecisionApiError('请求超时', undefined, true);
             throw new DecisionApiError(`网络错误：${error instanceof Error ? error.message : String(error)}`);
         }
@@ -183,7 +186,7 @@ export async function requestDecisions<Q extends Record<string, DecisionQuestion
             throw new DecisionApiError(`HTTP ${response.status}${detail ? `：${detail}` : ''}`, response.status, false, contentBlocked);
         }
         const answers = json?.answers;
-        if (!answers || typeof answers !== 'object' || Array.isArray(answers)) throw new DecisionApiError('返回内容里没有答案表', response.status);
+        if (!answers || typeof answers !== 'object' || Array.isArray(answers)) throw new DecisionApiError('返回内容中未包含答案', response.status);
         const result: DecisionAnswers<Q> = {};
         for (const key of Object.keys(questions) as (keyof Q & string)[]) {
             const parsed = parseDecisionAnswer(questions[key], (answers as Record<string, unknown>)[key]);
@@ -218,6 +221,8 @@ export async function askDecisions<Q extends Record<string, DecisionQuestion>>(
     try {
         answers = await requestDecisions(config, input, questions, opts);
     } catch (caught) {
+        // 没发出去就不回调：不算一次失败，照没配决策模型处理
+        if (isProviderConsentDeclined(caught)) return null;
         error = caught instanceof DecisionApiError ? caught : new DecisionApiError(String(caught));
     }
     try {
@@ -231,6 +236,6 @@ export async function testDecisionApi(config: DecisionApiConfig): Promise<string
     const answers = await requestDecisions(config, '今天天空很蓝，一朵云都没有。', {
         probe: { type: 'yesno', prompt: '这段话是否在描述天气晴朗？' },
     });
-    if (!answers.probe) throw new DecisionApiError('连接成功，但返回里没有这道题的答案', 200);
+    if (!answers.probe) throw new DecisionApiError('连接成功，但返回内容中未包含该题的答案', 200);
     return `连接成功 · 判为「是」的概率 ${Math.round(answers.probe.probability * 100)}%`;
 }

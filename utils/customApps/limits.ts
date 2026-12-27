@@ -7,8 +7,12 @@ const MB = 1024 * 1024;
 /**
  * 当前宿主支持的接口版本；包的 `api` 高于它就拒装。
  * 哪些权限、字段和写入目标从哪个版本起才有，登记在 manifest.ts 的 API_VERSION_FEATURES。
+ *
+ * 注意：Discord 机器人每小时从 GitHub 上 master 分支的这个文件读取下面这一行，据此在论坛帖子里标注「仅 canary 测试版可用」。
+ * 移动本文件，或改这个常量的名字、写法时，要同步改 infra/amsg-relay/relay.py 的 STABLE_API_URL、STABLE_API_RE 并更新中转机，
+ * 否则机器人读不到，标注会停在旧版本。
  */
-export const CUSTOM_APP_API_VERSION = 2;
+export const CUSTOM_APP_API_VERSION = 4;
 
 // ---- 包 ----
 /** zip 文件上限，与美化包一致。 */
@@ -144,8 +148,38 @@ export const WIDGET_SLOTS_MAX = 16;
 /** 文字位的默认文字和 App 给的每个值的字数上限。 */
 export const WIDGET_TEXT_MAX_LENGTH = 200;
 
+// ---- 供角色使用 ----
+/** 一个包最多登记几个快捷方式。 */
+export const SHORTCUTS_MAX = 8;
+export const SHORTCUT_DESCRIPTION_MAX_LENGTH = 100;
+/** 单个快捷方式最多几个参数，以及角色给的每个参数值的字数上限（超出的截断）。 */
+export const SHORTCUT_PARAMS_MAX = 4;
+export const SHORTCUT_ARG_MAX_LENGTH = 200;
+/** 参数显示名（params 的 label）的字数上限。 */
+export const SHORTCUT_PARAM_LABEL_MAX_LENGTH = 40;
+/** 角色一轮回复最多落几张快捷方式卡片，和生活记录代记同一个数，防止模型连着写十几个。 */
+export const SHORTCUT_CARDS_PER_TURN = 4;
+/** 每一段状态的字数上限。一两句话放不下成段的诱导，见 docs/custom-apps.md「供角色使用」。 */
+export const STATUS_TEXT_MAX_LENGTH = 200;
+
 // ---- 写入 ----
 /** 自动触发的写入每日次数，用户可调。用户触发的每次都绑定一次点按，不另设次数。 */
 export const WRITE_AUTO_PER_DAY_DEFAULT = 20;
 /** 应用管理里自动写入每日上限的档位。恢复备份时超出首尾两档的值夹回这个范围。 */
 export const WRITE_AUTO_PER_DAY_STEPS = [0, 5, 20, 50, 100];
+
+// ---- 联网 ----
+// shortcut: 两个次数是没有实测依据的初值，正常的 App 经常撞上就放宽
+/** 每个 App 的联网次数，带填值的和不带填值的请求合计。到了直接拒，用户不可调。 */
+export const NETWORK_PER_MINUTE = 30;
+export const NETWORK_PER_DAY = 500;
+/** 一次请求最多等多久，读响应正文也算在内。 */
+export const NETWORK_TIMEOUT_MS = 20_000;
+export const NETWORK_RESPONSE_MAX_BYTES = 1 * MB;
+/** App 给的填值序列化后的字节数上限，以及填完的请求体的字节数上限。 */
+export const NETWORK_VALUES_MAX_BYTES = 64 * 1024;
+export const NETWORK_BODY_MAX_BYTES = 256 * 1024;
+/** 填值里对象和数组最多套几层。 */
+export const NETWORK_VALUES_MAX_DEPTH = 32;
+/** 填完的单个请求头的值的字数上限，密钥不算在内。 */
+export const NETWORK_HEADER_VALUE_MAX_LENGTH = 1_000;

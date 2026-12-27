@@ -3,6 +3,7 @@ import {
   ActiveMsg2InboxMessage,
   Amsg2ExpiredNoticeRecord,
 } from '../types';
+import { sameAddress } from './urlSecrets';
 import { AMSG_GLOBAL_CONFIG_EVENT } from './amsgGlobalGate';
 
 const DB_NAME = 'ActiveMsg';
@@ -552,20 +553,56 @@ export const ActiveMsgStore = {
 };
 
 /**
- * 后端连接那几样：连上用户自己那台 Worker 需要的全部东西。
+ * 全局配置每个字段在备份里算哪一类，新加字段要在这里选一类。credential、connection、device 三类不进不含连接的备份。
  *
- * 它们合起来就是那台 Worker 的钥匙——地址加主密钥能解开 D1 里所有密文，用户 id 决定
- * 读得到哪一份数据（数据按它分区），共享密钥是端点的门禁。少一样都连不成，所以要摘
- * 就得一起摘。
+ * - credential：连上用户自己那台 Worker 的钥匙，和消息推到哪里。地址加主密钥能解开 D1 里所有密文，用户 id 决定读得到
+ *   哪一份数据（数据按它分区），共享密钥是端点的门禁；中转令牌绑着领取人的 Discord 账号；推送方式和第三方推送配置
+ *   决定消息发到谁手里。换到另一台 Worker 时整组换；同一台时整组留本机的：导出之后换过的旧密钥写回来就连不上，
+ *   两人共用一台时，用了对方的推送配置，自己的消息就会推给对方。
+ * - connection：地址和这条连接的开关。换到另一台时整组换，同一台时按快照恢复。
+ * - record：连上那台 Worker 之后记下的事实。换到另一台时一起换，否则本机的不动。
+ * - probe：上次探到的能力和版本，随时会过时，从不还原；换到另一台时清空，握手时重新探。
+ * - device：其他功能走不走中转、读过哪版中转提醒。始终以本机为准：没在这台设备上看过提醒的人，
+ *   不能因为恢复一份备份就开始把 Cookie 发给中转。
+ * - setting：用户自己的开关，不含连接的备份也带，恢复时按快照处理。
  */
-// 中转令牌绑着领取人的 Discord 账号和流量记录，分享出去的备份不能带；中转开关与本机总开关
-// 跟着一起摘，免得导入别人的角色备份时跳过数据边界提醒或悄悄关掉接收方自己的 2.0 连接。
-const BACKEND_CONNECTION_KEYS = ['enabled', 'workerUrl', 'serverToken', 'masterKey', 'userId', 'pushMode', 'thirdPartyPush', 'useRelay', 'relayToken', 'relayFeatures', 'relayConsentVersion', 'workerFeatures'] as const;
+const FIELD_KINDS: Readonly<Record<keyof ActiveMsg2GlobalConfig, 'credential' | 'connection' | 'record' | 'probe' | 'device' | 'setting'>> = {
+  serverToken: 'credential', masterKey: 'credential', userId: 'credential', relayToken: 'credential', pushMode: 'credential', thirdPartyPush: 'credential',
+  workerUrl: 'connection', enabled: 'connection', useRelay: 'connection',
+  initializedAt: 'record', llmCredentialsSupported: 'record', clientStateDeleteSupported: 'record', sidechannelShellsSweptCharIds: 'record', updatedAt: 'record',
+  instantChatSupported: 'probe', workerBundleVersion: 'probe', workerFeatures: 'probe', anthropicMessagesSupported: 'probe', anthropicMessagesWorkerUrl: 'probe',
+  relayFeatures: 'device', relayConsentVersion: 'device',
+  instantChatEnabled: 'setting', cloudGen: 'setting',
+};
+const fieldsOf = (...kinds: Array<typeof FIELD_KINDS[keyof ActiveMsg2GlobalConfig]>) =>
+  (Object.keys(FIELD_KINDS) as Array<keyof ActiveMsg2GlobalConfig>).filter(key => kinds.includes(FIELD_KINDS[key]));
+const pick = (config: Partial<ActiveMsg2GlobalConfig>, keys: Array<keyof ActiveMsg2GlobalConfig>): Partial<ActiveMsg2GlobalConfig> =>
+  Object.fromEntries(keys.filter(key => config[key] !== undefined).map(key => [key, config[key]]));
 
 /** 这份备份里带着后端连接吗（带了的话，谁拿到这个文件谁就能连上那台 Worker）。 */
 export const backupHasBackendConnection = (
   config: ActiveMsg2GlobalConfig | null | undefined,
 ): boolean => !!config?.workerUrl?.trim();
+
+/**
+ * 备份里的 Worker 不是本机正连着的那台时返回它的地址，恢复前要先问；是同一台的不问。
+ * 本机只填了地址、还没连接成功过的，不算连着：用上备份就等于换成备份里的身份和推送目标。
+ */
+export async function foreignWorkerAddress(config: ActiveMsg2GlobalConfig | null | undefined): Promise<string | undefined> {
+  if (!backupHasBackendConnection(config)) return undefined;
+  const address = config!.workerUrl.trim(), local = await ActiveMsgStore.getGlobalConfig();
+  return local.initializedAt && local.userId && sameAddress(address, local.workerUrl ?? '') ? undefined : address;
+}
+
+/** 恢复这份备份后后端连接怎么变：none 不动本机的；same 是本机正连着的同一台；replace 是用户同意换成备份里的。每类字段怎么处理见 FIELD_KINDS。 */
+async function backendConnectionChange(config: ActiveMsg2GlobalConfig | null | undefined, allowed: boolean): Promise<'none' | 'same' | 'replace'> {
+  if (!backupHasBackendConnection(config)) return 'none';
+  return !await foreignWorkerAddress(config) ? 'same' : allowed ? 'replace' : 'none';
+}
+
+/** VAPID 密钥对（push_vapid_v1）和 Worker 配套：恢复后仍连着本机那台，密钥对就留本机的。要在写入连接之前判断。 */
+export const keepsLocalVapid = async (config: ActiveMsg2GlobalConfig | null | undefined, allowBackendConnection: boolean): Promise<boolean> =>
+  await backendConnectionChange(config, allowBackendConnection) !== 'replace' && !!(await ActiveMsgStore.getGlobalConfig()).workerUrl?.trim();
 
 /**
  * 备份用：把主动消息 2.0 的全局配置取出来（即时对话开关等）。
@@ -587,13 +624,10 @@ export async function exportAmsg2GlobalConfig(
 ): Promise<ActiveMsg2GlobalConfig | undefined> {
   try {
     const config = await ActiveMsgStore.getGlobalConfig();
-    if (!config.workerUrl?.trim()) return undefined;
-    if (options.includeBackendConnection) return config;
-    const stripped = { ...config };
-    for (const key of BACKEND_CONNECTION_KEYS) delete stripped[key];
-    // 摘完只剩几个开关。全是默认值的话备份里干脆别出现这个键，免得导入侧为一份空配置
-    // 白跑一段、还在日志里留一条「主动消息配置」的假账。
-    return Object.keys(stripped).length > 0 ? stripped : undefined;
+    if (options.includeBackendConnection && config.workerUrl?.trim()) return config;
+    // 没连 Worker 或不带连接时只剩几个开关。全是默认值就不出现这一项，恢复时据此知道导出时都是默认。
+    const settings = pick(config, fieldsOf('setting'));
+    return Object.keys(settings).length > 0 ? settings as ActiveMsg2GlobalConfig : undefined;
   } catch (e) {
     console.warn('[amsg2] 读取全局配置失败，已停止备份', e);
     throw new Error('读取主动消息 2.0 配置失败，本次备份已中止，请稍后重试。');
@@ -601,37 +635,33 @@ export async function exportAmsg2GlobalConfig(
 }
 
 /**
- * 备份用：把上面那份配置写回去。
- *
- * `instantChatSupported` / `workerBundleVersion` / `workerFeatures` 不还原——它们记的是「上次探到那台 Worker
- * 跑不跑得动即时对话、贴的是哪一版」，是探测的结果而不是用户的选择。备份里那个值可能
- * 已经过时（Worker 后来更新过 / 退回过），照抄回来要么白挡一次、要么在跑不动的 Worker 上放行。留空表示「还没探过」，
- * 握手时会补探一次，之后就有准数了。
+ * 备份用：把上面那份配置写回去，每个字段按 FIELD_KINDS 的分类处理。
  *
  * **后端连接要调用方点头才还原**（`allowBackendConnection`）。老备份里带着这几样，而
  * 导入者未必知道这份文件是谁的：默认连上去的话，ta 的 API 凭据和聊天上下文会写进别人
- * 那台 D1，自己却毫不知情。不点头就只还原那几个开关，本地其它数据照常导入。
+ * 那台 D1，自己却毫不知情。不点头就只还原那几个开关，本地其它数据照常导入。地址与本机相同的见
+ * backendConnectionChange。
+ *
+ * `replaceSettings`：这份备份写明了共用设置是全量，开关按快照恢复，备份里没有的回到默认；整个 config 都没有时
+ * 也一样，但本机的连接不动。不传时只覆盖备份里有的。换成备份里的连接时，那几类字段总是整组换。
  */
 export async function importAmsg2GlobalConfig(
   config: ActiveMsg2GlobalConfig | null | undefined,
-  options: { allowBackendConnection?: boolean } = {},
+  options: { allowBackendConnection?: boolean; replaceSettings?: boolean } = {},
 ): Promise<void> {
-  if (!config || typeof config !== 'object') return;
-  const { instantChatSupported: _dropped, workerBundleVersion: _droppedVersion,
-    anthropicMessagesSupported: _droppedAnthropic, anthropicMessagesWorkerUrl: _droppedAnthropicUrl, ...restorable } = config;
-  if (!options.allowBackendConnection) {
-    for (const key of BACKEND_CONNECTION_KEYS) delete restorable[key];
-  } else if (backupHasBackendConnection(config)) {
-    // 历史开启态备份里 enabled 常为缺省（JSON 不含该键）；本机若正处在暂停态，还原连接时需一并按备份恢复为开启。
-    restorable.enabled = restorable.enabled !== false;
-    // 恢复时那道确认只讲了主动消息的后端。其他功能走中转和「读过提醒」的记录以本机为准，
-    // 没在这台设备上看过提醒的人，不能因为恢复一份备份就开始把 Cookie 发给中转。
-    delete restorable.relayFeatures;
-    delete restorable.relayConsentVersion;
-  }
+  const source: Partial<ActiveMsg2GlobalConfig> = config && typeof config === 'object' ? config : {};
+  const blank = (keys: Array<keyof ActiveMsg2GlobalConfig>) => Object.fromEntries(keys.map(key => [key, undefined]));
+  const change = await backendConnectionChange(config, options.allowBackendConnection === true);
+  const snapshot = change === 'same' ? fieldsOf('setting', 'connection') : fieldsOf('setting');
+  const swapped = change === 'replace' ? fieldsOf('connection', 'credential', 'record') : [];
+  const restorable: Partial<ActiveMsg2GlobalConfig> = {
+    ...(options.replaceSettings && blank(snapshot)), ...pick(source, snapshot),
+    ...blank(swapped), ...pick(source, swapped), ...(change === 'replace' && blank(fieldsOf('probe'))),
+  };
+  // 历史开启态备份里 enabled 常为缺省（JSON 不含该键）；本机若正处在暂停态，还原连接时需一并按备份恢复为开启。
+  if (change !== 'none') restorable.enabled = source.enabled !== false;
   if (Object.keys(restorable).length === 0) return;
-  await ActiveMsgStore.saveGlobalConfig({ ...restorable, instantChatSupported: undefined, workerBundleVersion: undefined, workerFeatures: undefined,
-    anthropicMessagesSupported: undefined, anthropicMessagesWorkerUrl: undefined });
+  await ActiveMsgStore.saveGlobalConfig(restorable);
 }
 
 export const maskActiveMsgUserId = (userId: string) => {

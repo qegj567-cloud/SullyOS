@@ -121,7 +121,7 @@ export function extractShareFromPng(png: Uint8Array, expectedKind?: ShareKind): 
     try { metadata = JSON.parse(decoder.decode(data.subarray(12, 12 + headerLength))); }
     catch { throw new Error('分享图片信息已损坏'); }
     validateMetadata(metadata);
-    if (expectedKind && metadata.kind !== expectedKind) throw new Error(`这是一张${SHARE_KINDS[metadata.kind]}分享图，请到对应功能导入；此处需要${SHARE_KINDS[expectedKind]}`);
+    if (expectedKind && metadata.kind !== expectedKind) throw new Error(`此图片为${SHARE_KINDS[metadata.kind]}分享图，请前往对应功能导入；此处需要${SHARE_KINDS[expectedKind]}`);
     const payload = data.subarray(12 + headerLength);
     if (payload.length > MAX_SHARE_BYTES) throw new Error('分享内容超过 64 MB，请使用原格式文件导入');
     return { metadata, payload };

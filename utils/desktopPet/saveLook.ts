@@ -4,6 +4,7 @@ import {openDB} from '../db';
 import {defaultUserProfile} from '../defaultProfiles';
 import {loadPetRuntime,type Project} from './runtime';
 import {isSelfPet} from './self';
+import { IS_PACKAGED_APP } from '../iosPackage';
 
 class LookSaveError extends Error {}
 export function lookSaveMessage(error:unknown){
@@ -23,7 +24,7 @@ async function writeLook(id:string,slot:VectorPetStudioSlot){
             store.put({...owner,chibiStudio:{...owner.chibiStudio,vectorPet:slot}});
         };
         tx.oncomplete=()=>resolve();
-        tx.onabort=()=>reject(missing ? new LookSaveError('找不到这位角色，请返回阵容重新选择') : tx.error);
+        tx.onabort=()=>reject(missing ? new LookSaveError('未找到该角色，请返回阵容重新选择') : tx.error);
     });
 }
 
@@ -50,7 +51,7 @@ export async function saveVectorPet(id:string,project:Project,preview?:{project?
         const full=(error as {name?:string})?.name==='QuotaExceededError';
         trackEvent('保存桌宠造型',{结果:'失败',原因:error instanceof LookSaveError?'角色不存在':full?'空间不足':'本地写入'});
         if(error instanceof LookSaveError)throw error;
-        throw new LookSaveError(full?'本机存储空间不足，请腾出空间后再保存':'造型未能写入本机，请检查浏览器存储后重试');
+        throw new LookSaveError(full?'本机存储空间不足，请释放空间后重新保存':`造型未能写入本机，请检查${IS_PACKAGED_APP ? '设备剩余空间' : '浏览器存储'}后重试`);
     }
     window.dispatchEvent(new CustomEvent('desktop-pet-costume',{detail:{id,slot}}));
     trackEvent('保存桌宠造型',img?{结果:'成功'}:{结果:'已保存无缩略图',原因:'缩略图生成'});

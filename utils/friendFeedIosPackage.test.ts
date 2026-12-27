@@ -5,7 +5,7 @@ import {beforeEach,afterEach,expect,it,vi} from 'vitest';
 // 同一份测试里先按网页版造出已绑定的数据，再切成 iOS 包取值检查判定处。
 const flags=vi.hoisted(()=>({weibo:true}));
 vi.mock('./iosPackage',()=>({
-    get IS_IOS_PACKAGE(){return !flags.weibo;},
+    get IS_IOS_PACKAGE(){return !flags.weibo;}, get IS_PACKAGED_APP() {return !flags.weibo;},
     packageHas:(feature:string)=>feature==='weibo'?flags.weibo:true,
 }));
 

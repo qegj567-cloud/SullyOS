@@ -3,9 +3,9 @@ import {GEOAPIFY_LOCATION_ENDPOINT, isLocationFix, type LocationFix} from './use
 const failures = {
     key: 'Geoapify Key 无效或访问限制不匹配，请检查 Key 与网站 Origin 设置。',
     quota: 'Geoapify 查询额度或频率已超限，请稍后重试。',
-    empty: 'Geoapify 没有返回可用地址，请稍后重试。',
+    empty: 'Geoapify 未返回可用地址，请稍后重试。',
     network: 'Geoapify 地点查询失败，请检查网络后重试。',
-    response: 'Geoapify 没有返回有效地点，请检查 Key 或稍后重试。',
+    response: 'Geoapify 未返回有效地点，请检查 Key 或稍后重试。',
 };
 export class GeoapifyLocationError extends Error {
     constructor(public readonly kind: keyof typeof failures) { super(failures[kind]); }

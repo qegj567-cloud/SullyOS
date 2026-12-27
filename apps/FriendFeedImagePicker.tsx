@@ -2,6 +2,8 @@ import React, {useEffect, useRef, useState} from 'react';
 import {ImageSquare, X} from '@phosphor-icons/react';
 import {processImageToBlob} from '../utils/file';
 import {FRIEND_POST_IMAGE_LIMIT} from '../utils/friendFeedImages';
+import ImageViewer from '../components/os/ImageViewer';
+import { packageHas } from '../utils/iosPackage';
 
 function DraftPhoto({blob}: {blob: Blob}) {
     const [url,setUrl] = useState('');
@@ -12,6 +14,8 @@ export default function FriendFeedImagePicker({value,onChange,disabled,onBusy,on
     value:Blob[];onChange:(next:Blob[])=>void;disabled:boolean;onBusy:(busy:boolean)=>void;onError:(error:string)=>void;
 }) {
     const [processing,setProcessing]=useState(false), working=useRef(false), alive=useRef(true);
+    const [viewing,setViewing]=useState<{urls:string[];at:number}|null>(null);
+    useEffect(()=>()=>viewing?.urls.forEach(url=>URL.revokeObjectURL(url)),[viewing]);
     useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
     const select=async(event:React.ChangeEvent<HTMLInputElement>)=>{
         const files=Array.from(event.target.files||[]);event.target.value='';
@@ -30,10 +34,11 @@ export default function FriendFeedImagePicker({value,onChange,disabled,onBusy,on
         finally{working.current=false;if(alive.current){setProcessing(false);onBusy(false);}}
     };
     return <div className="ff-compose-images">
-        {!!value.length&&<div className="ff-compose-thumbnails">{value.map((blob,i)=><div key={i}><DraftPhoto blob={blob}/>
+        {!!value.length&&<div className="ff-compose-thumbnails">{value.map((blob,i)=><div key={i}><button type="button" className="ff-compose-view" aria-label="查看大图" onClick={()=>setViewing({urls:value.map(b=>URL.createObjectURL(b)),at:i})}><DraftPhoto blob={blob}/></button>
             <button type="button" aria-label={`移除配图 ${i+1}`} disabled={disabled||processing} onClick={()=>onChange(value.filter((_,n)=>n!==i))}><X size={16}/></button></div>)}</div>}
         <label className="ff-add-photos"><ImageSquare size={22}/>{processing?'正在处理图片…':`添加图片 · ${value.length}/9`}
             <input type="file" aria-label="添加动态配图" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/avif" disabled={disabled||processing||value.length>=9} onChange={select}/></label>
-        <small>图片保存在本机，不会发布到微博。可以只发图片。</small>
+        <small>图片保存在本机{packageHas('weibo') && '，不会发布到微博'}。可以只发图片。</small>
+        {viewing&&<ImageViewer images={viewing.urls.map(url=>({sources:[url],name:'动态配图'}))} initial={viewing.at} onClose={()=>setViewing(null)}/>}
     </div>;
 }

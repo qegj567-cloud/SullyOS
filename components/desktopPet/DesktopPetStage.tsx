@@ -1,3 +1,6 @@
+import {describeGenerationError} from '../../utils/generationRuns';
+import {logShownInPlace} from '../../utils/requestFailure';
+import type {ErrorAdvice} from '../../utils/errorSelfCheck';
 import {useOSStatus} from '../../context/osStatus';
 import {subscribePageForeground} from '../../utils/pageForeground';
 import {chooseIdleAct,nextIdleTurn,type IdleSlot} from '../../utils/desktopPet/idleMotion';
@@ -12,6 +15,7 @@ import {mayObserve,observationDelay,observerIds} from '../../utils/desktopPet/ob
 import {isSelfPet,selfPetCharacter} from '../../utils/desktopPet/self';
 import {outingName} from '../../utils/desktopPet/raising';
 import PetCardMenu,{type PetMenuTab} from './PetCardMenu';
+import {petThemeStyle} from './petThemeStyle';
 import PetScreenshotDialog from './PetScreenshotDialog';
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {useOS} from '../../context/OSContext';
@@ -43,6 +47,7 @@ import PetFigure from './PetFigure';
 import {PetEnsemble,type PetPerformance} from './PetEnsemble';
 import {loadPetRuntime,segmentedProject,type PetAct} from '../../utils/desktopPet/runtime';
 import {capturePetView,type PetViewMode} from '../../utils/desktopPet/view';
+import {isSoftKeyboardOpen,onSoftKeyboardChange} from '../../utils/iosStandalone';
 import './desktopPet.css';
 
 const TRICK_ACTIONS: ReadonlyArray<{id: Motion; label: string; reaction?: 'hello' | 'dance' | 'sleepy' | 'observe' | 'pout'}> = [
@@ -299,6 +304,9 @@ export default function Stage({state: saved}: {state: PetState}) {
     const request = useRef<AbortController | null>(null);
     const phoneRequest = useRef<AbortController | null>(null);
     const [reading,setReading]=useState('');
+    // 用户手动点的「吐槽当前页」：等待和失败都显示在这只桌宠的气泡里
+    const [looking,setLooking]=useState<{id:string;mode:PetViewMode;advice?:ErrorAdvice}>();
+    useEffect(()=>setLooking(now=>now?.advice?undefined:now),[os.activeApp,locked]);
     const latest = useRef({state, locked, menu, app: os.activeApp, partner:os.activeCharacterId, user:os.userProfile, dragId:drag?.id});
     latest.current = {state, locked, menu, app: os.activeApp, partner:os.activeCharacterId, user:os.userProfile, dragId:drag?.id};
 
@@ -347,13 +355,18 @@ export default function Stage({state: saved}: {state: PetState}) {
             };
             const cancelled=()=>{
                 if(controller.signal.reason?.name==='TimeoutError' && canNotify())
-                    shotContext.current.os.addToast('桌宠识图超时，这次没收到回复','error');
+                    shotContext.current.os.addToast('桌宠识图超时，未收到回复','error');
                 clearReading();
             };
             controller.signal.addEventListener('abort',cancelled,{once:true});
             void sharePetScreenshot(id,{ticket,photo:action.photo},()=>shotContext.current,controller.signal).then(reply=>{
                 if(!controller.signal.aborted && canNotify())shotContext.current.os.addToast(
-                    reply?'桌宠已回复，可到私聊查看':'桌宠没收到回复，请检查对话和识图设置',reply?'success':'error');
+                    reply?'桌宠已回复，可到私聊查看':'无法读取此图片，请重新选择',reply?'success':'error');
+            }).catch(error=>{
+                if(controller.signal.aborted)return;
+                console.error('[桌宠] 识图失败',error);
+                const advice=describeGenerationError(error);
+                if(advice && canNotify())shotContext.current.os.addToast(`桌宠未收到回复。${advice.title}。${advice.action}`,'error');
             }).finally(()=>{
                 controller.signal.removeEventListener('abort',cancelled);
                 clearReading();
@@ -392,6 +405,7 @@ export default function Stage({state: saved}: {state: PetState}) {
     const scalePx = resolvePetScalePx(state);
     const roamMode = resolveRoamMode(state);
     const theme = resolvePetTheme(state);
+    const themeStyle = React.useMemo(() => petThemeStyle(theme), [theme]);
     const inChat=os.activeApp===AppID.Chat || os.activeApp===AppID.GroupChat;
     const availableStage=!locked && !menu && !shot && !drag && !busy && !performance && os.activeApp!==AppID.DesktopPet;
     const free=availableStage && !line && action.motion==='idle';
@@ -971,17 +985,17 @@ export default function Stage({state: saved}: {state: PetState}) {
         const resize = () =>
             setKeyboard(
                 !!document.activeElement?.matches('input:not([type=button]):not([type=checkbox]):not([type=range]),textarea,[contenteditable=true]') ||
-                    (window.visualViewport?.height ?? innerHeight) < innerHeight * 0.77,
+                    isSoftKeyboardOpen(),
             );
         const blur = () => queueMicrotask(resize);
         resize();
         document.addEventListener('focusin', resize);
         document.addEventListener('focusout', blur);
-        window.visualViewport?.addEventListener('resize', resize);
+        const unsubscribe = onSoftKeyboardChange(resize);
         return () => {
             document.removeEventListener('focusin', resize);
             document.removeEventListener('focusout', blur);
-            window.visualViewport?.removeEventListener('resize', resize);
+            unsubscribe();
         };
     }, [locked]);
 
@@ -1034,6 +1048,8 @@ export default function Stage({state: saved}: {state: PetState}) {
         request.current=controller;
         if(automatic)autoController.current=controller;
         setBusy(true);setMenu('');
+        setLooking(automatic?undefined:{id:char.id,mode});
+        let failure:ErrorAdvice|null=null;
         const valid=()=>!latest.current.locked && !controller.signal.aborted && latest.current.app===app && latest.current.user===initial.user &&
             latest.current.partner===initial.partner && (!automatic || (canGlance() &&
                 mayObserve(latest.current.state,char.id,app) && JSON.stringify(latest.current.state.observation)===observationKey)) &&
@@ -1068,11 +1084,13 @@ export default function Stage({state: saved}: {state: PetState}) {
         }catch(error){
             if(!valid()){petEvent('页面已变');return;}
             petEvent('请求失败');
-            if(!automatic)os.addToast(error instanceof Error?error.message:'没收到角色短评','error');
+            if(!automatic){logShownInPlace('[桌宠] 吐槽当前页失败',error);failure=describeGenerationError(error);}
+            else console.warn('[桌宠] 自动借看失败',error);
         }finally{
             document.removeEventListener('visibilitychange',onHidden);
             if(autoController.current===controller)autoController.current=null;
             if(request.current===controller){request.current=null;setBusy(false);}
+            if(!automatic)setLooking(failure?{id:char.id,mode,advice:failure}:undefined);
         }
     };
 
@@ -1193,22 +1211,35 @@ export default function Stage({state: saved}: {state: PetState}) {
         setPerformance({act:item,ids:cast.map(c=>c.id),projects:cast.map(c=>segmentedProject(c)!)});
     };
     if (!chars.length) return null;
+    const lookBalloon=(side='')=>looking?.advice?
+        <div role="alert" className={'pet-balloon pet-looking'+side}>
+            <strong>{looking.advice.title}</strong>
+            {looking.advice.action && <span>{looking.advice.action}</span>}
+            <span className="pet-looking-actions"><button type="button" onClick={()=>{const char=cast.find(c=>c.id===looking.id);if(char)void run(char,looking.mode);}}>重试</button><button type="button" onClick={()=>setLooking(undefined)}>关闭</button></span>
+        </div>:
+        <div className={'pet-balloon pet-looking'+side}>
+            <span role="status">正在看这一页</span>
+            <span className="pet-looking-actions"><button type="button" onClick={()=>request.current?.abort()}>停止</button></span>
+        </div>;
     const readingId=!locked && state.active.includes(reading) ? reading : '';
     // On the pet's own setup screen the roaming actor is deliberately hidden.
     // Keep one compact indicator there and while the actor is in a menu/show.
-    const detachedReading=!!readingId && (os.activeApp===AppID.DesktopPet || !!menu ||
-        !!performance?.ids.includes(readingId) || (loadingLook && readingId===BUILTIN_SULLY_ID));
+    const isDetached=(id:string)=>os.activeApp===AppID.DesktopPet || !!menu ||
+        !!performance?.ids.includes(id) || (loadingLook && id===BUILTIN_SULLY_ID);
+    const detachedReading=!!readingId && isDetached(readingId);
+    const detachedLooking=!!looking && !locked && (!chars.some(c=>c.id===looking.id) || isDetached(looking.id));
 
     return (
         <div
             className={'pet-stage pet-size-' + state.size + (compactStage ? ' pet-compact' : '')}
             data-tw-static="self"
             data-pet-theme={theme}
-            style={{'--pet': scalePx + 'px'} as React.CSSProperties}
+            style={{...themeStyle, '--pet': scalePx + 'px'} as React.CSSProperties}
             data-android-menu={!!menu && !locked && !menuAnchor.current || undefined}
             data-android-reading={detachedReading || undefined}
             aria-label="随行桌宠舞台"
         >
+            {detachedLooking && lookBalloon()}
             {detachedReading && <span role="status" className="pet-balloon pet-reading">正在识图中…</span>}
             <div ref={area} className="pet-travel" data-tw-static="">
                 {chars.map((char, i) => {
@@ -1218,7 +1249,7 @@ export default function Stage({state: saved}: {state: PetState}) {
                     const x = drag?.id === char.id ? drag.x : livePos.x;
                     const y = drag?.id === char.id ? drag.y : livePos.y;
                     const readingHere=readingId===char.id && !detachedReading;
-                    const speaks = !readingHere && !locked && line?.charId === char.id;
+                    const speaks = !readingHere && looking?.id!==char.id && !locked && line?.charId === char.id;
                     const compact = p.peek || avoidKeyboard;
                     const isWalking = !compact && drag?.id !== char.id && Boolean(roamPos[char.id]?.walking);
                     const explicit = action.id === char.id && action.motion !== 'idle' && chatPose?.id!==char.id;
@@ -1388,6 +1419,7 @@ export default function Stage({state: saved}: {state: PetState}) {
                                     <span><span ref={concert.lyric} dir="auto"/></span>
                                 </div>
                             )}
+                            {looking?.id===char.id && !locked && !detachedLooking && lookBalloon((fromRight(posX)?' from-right':'')+(belowActor(posY)?' below':''))}
                             {readingHere && <span role="status" className={'pet-balloon pet-reading' +
                                 (fromRight(posX)?' from-right':'') + (belowActor(posY)?' below':'')}>正在识图中…</span>}
                             {speaks && !menu && (

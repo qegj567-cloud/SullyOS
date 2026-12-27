@@ -18,7 +18,7 @@ export async function replaceSARSimulationUserMessage(runId: string, expected: M
             const messages = (request.result as Message[]).filter(m => m.metadata?.source === 'sar_simulation' && m.metadata?.sarRunId === runId);
             const current = messages.find(m => m.id === expected.id);
             if (!current || current.role !== 'user' || current.content !== expected.content || JSON.stringify(current.metadata) !== JSON.stringify(expected.metadata)) {
-                failure = new Error('这条消息已变化，请刷新后再试'); tx.abort(); return;
+                failure = new Error('该消息已变化，请刷新后重试'); tx.abort(); return;
             }
             if (current.content === content) return;
             store.put({ ...current, content });
@@ -38,10 +38,10 @@ export async function replaceSARSimulationUserMessage(runId: string, expected: M
 
 export function resolveSARReplyRetry(messages: Message[], replyId: number) {
     const reply = messages.find(message => message.id === replyId && message.role === 'assistant');
-    if (!reply) throw new Error('这条回复已经不存在，请重新打开故事');
+    if (!reply) throw new Error('该回复已不存在，请重新打开故事');
     const turn = Number(reply.metadata?.sarTurn);
     const user = messages.find(message => message.role === 'user' && Number(message.metadata?.sarTurn) === turn && message.id < reply.id);
-    if (!user || !Number.isInteger(turn) || turn < 1 || turn > 50) throw new Error('没有找到这一幕对应的用户输入');
+    if (!user || !Number.isInteger(turn) || turn < 1 || turn > 50) throw new Error('未找到该幕对应的用户输入');
     return { reply, user, turn, history: messages.filter(message => message.id < user.id && !isSARDeletedReply(message)) };
 }
 
@@ -61,7 +61,7 @@ export async function replaceSARSimulationReply(runId: string, expected: Message
             const messages = (request.result as Message[]).filter(message => message.metadata?.source === 'sar_simulation' && message.metadata?.sarRunId === runId);
             const current = messages.find(message => message.id === expected.id);
             if (!current || current.role !== 'assistant' || current.content !== expected.content || JSON.stringify(current.metadata) !== JSON.stringify(expected.metadata)) {
-                failure = new Error('这条回复已变化，请刷新后再试'); tx.abort(); return;
+                failure = new Error('该回复已变化，请刷新后重试'); tx.abort(); return;
             }
             if (replacement.deleted) {
                 try { resolveSARReplyRetry(messages, current.id); }

@@ -51,7 +51,7 @@ const UnreadSummaryWidget: React.FC<LauncherWidgetProps> = ({ size, editing, sta
             ))}
             {wide && more > 0 && <span className="sully-widget-meta block pt-0.5 text-[10px] opacity-60">还有 {more} 位</span>}
         </span>
-    ) : <WidgetPlaceholder>没有未读消息</WidgetPlaceholder>;
+    ) : <WidgetPlaceholder>暂无未读消息</WidgetPlaceholder>;
 
     if (wide) {
         return (

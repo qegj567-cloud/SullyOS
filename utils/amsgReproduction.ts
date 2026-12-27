@@ -76,7 +76,7 @@ export function summarizeReproduction(events: Array<{ event?: unknown; status?: 
   if (has('notification-rejected')) return '设备调用系统通知接口失败，请查看通知阶段的错误类型。';
   if (has('notification-resolved')) return '系统通知接口已完成；是否实际出现横幅或声音，仍需用户确认。';
   // 页面开着时 SW 按策略不弹系统通知，没有通知阶段记录是预期结果，不是故障。
-  if (scenario === 'foreground' && (has('inbox-content-saved') || has('page-received'))) return '测试消息已经收到。页面开着时系统一般不弹通知，这一轮是正常的。';
+  if (scenario === 'foreground' && (has('inbox-content-saved') || has('page-received'))) return '已收到测试消息。页面打开时系统通常不弹出通知，本轮结果正常。';
   if (has('push-rejected')) return '至少一次推送发送失败；请结合后续重试和设备收件记录判断。';
   if (has('inbox-content-saved')) return '设备已收到并保存测试消息，尚未取得系统通知接口的完成记录。';
   if (has('push-accepted')) return '推送服务已接受请求，尚无设备通知完成的证据。';
@@ -85,7 +85,7 @@ export function summarizeReproduction(events: Array<{ event?: unknown; status?: 
     const status = safeDiagnosticError({ status: settled.httpStatus }).httpStatus;
     return `云端执行失败${status ? `（HTTP ${status}）` : ''}，请查看执行结束记录；尚无通知完成的证据。`;
   }
-  if (settled?.status === 'skipped') return '云端已跳过这次执行，尚无通知完成的证据。';
+  if (settled?.status === 'skipped') return '云端已跳过本次执行，尚无通知完成的证据。';
   if (has('llm-output')) return '已取得模型输出，请继续查看发送阶段；生成完成不等于推送送达。';
   if (has('fire-start')) return '云端已开始执行，尚无后续阶段的完整证据。';
   return '目前证据不足；可能尚未到点，也可能有记录未取得。';

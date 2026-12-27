@@ -41,7 +41,7 @@ export function storyVectorTimelineItems(archive: StoryTheaterArchive, nodes: Re
 }
 
 function assertStoryPartition(entryId: string, node: MemoryNode | undefined): MemoryNode {
-    if (!node) throw new Error('这条剧情记忆已经不存在了');
+    if (!node) throw new Error('该剧情记忆已不存在');
     if (node.charId !== storyTheaterThreadId(entryId)) {
         throw new Error('已阻止跨剧情分区操作');
     }

@@ -31,6 +31,11 @@ describe('调模型的每日计数', () => {
     expect(customAppModelUsage('a.app').get()).toEqual({ auto: 1, user: 0, recall: 2 });
   });
 
+  it('联网另记一个数', () => {
+    customAppModelUsage('a.app').add('network');
+    expect(customAppModelUsage('a.app').get()).toEqual({ auto: 0, user: 0, network: 1 });
+  });
+
   it('自动写入另记一个数，和调模型的互不相干', () => {
     const usage = customAppModelUsage('a.app');
     usage.add('autoWrite');

@@ -6,7 +6,8 @@
  * 开关和令牌在「设置 → 大陆连接优化」，设计见 docs/amsg2-relay.md「其他联网功能」。
  */
 import { ActiveMsgStore } from './activeMsgStore';
-import { isRelayActive, relayProxyUrl, type RelayProxyFeature } from './amsgRelay';
+import { isRelayActive, relayProxyUrl } from './amsgRelay';
+import type { RelayProxyFeature } from './relayFeatures';
 import { DEFAULT_PROXY_WORKER } from './proxyWorker';
 import { noteProxyRoute, type RelayFailureReason } from './proxyRelayAnalytics';
 
@@ -81,7 +82,7 @@ const REASONS: Record<string, RelayFailureReason> = {
 
 /** 有副作用的请求断在半路时抛这个。用 TypeError 是为了让报错日志照样归到「连接被掐断」。 */
 const maybeSubmittedError = (cause?: unknown) =>
-  Object.assign(new TypeError('中转线路断开，这次操作可能已经提交，请先确认结果再重试'), { cause });
+  Object.assign(new TypeError('中转线路断开，本次操作可能已提交，请先确认结果再重试'), { cause });
 
 // 按令牌 + 功能分开停：抓一个慢网页超时，不该连累点单和音乐
 const pausedUntil = new Map<string, number>();

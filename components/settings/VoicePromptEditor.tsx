@@ -25,9 +25,9 @@ export default function VoicePromptEditor({ title, hint, value, template, onChan
         <div className="mx-1 flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="text-slate-500">{value.trim() ? `已自定义 · ${value.length} 字` : '使用内置默认'}</span>
           <div className="flex gap-4">
-            <button type="button" onClick={() => onApply(template)} className="font-semibold text-primary-text">载入默认模板</button>
+            <button type="button" onClick={() => onApply(template)} className="relative before:absolute before:-inset-x-2 before:-top-2 before:-bottom-3 before:content-[''] font-semibold text-primary-text">载入默认模板</button>
             <button type="button" onClick={() => onApply('')} disabled={!value.trim()}
-              className="font-semibold text-red-600 disabled:opacity-40">清空（恢复默认）</button>
+              className="relative before:absolute before:-inset-x-2 before:-top-2 before:-bottom-3 before:content-[''] font-semibold text-red-600 disabled:opacity-40">清空（恢复默认）</button>
           </div>
         </div>
       </div>

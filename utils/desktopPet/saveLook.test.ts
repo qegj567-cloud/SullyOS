@@ -76,7 +76,7 @@ it('缺贴图、无效工程、角色已移除和存储失败不误报成功，�
         .mockRejectedValueOnce(Error('私有素材')).mockResolvedValue('新图');
     await expect(saveVectorPet(char.id,project)).rejects.toThrow('媒体备份');
     await expect(saveVectorPet(char.id,project)).rejects.toThrow('造型载入');
-    await expect(saveVectorPet('missing',project)).rejects.toThrow('找不到');
+    await expect(saveVectorPet('missing',project)).rejects.toThrow('未找到');
     vi.spyOn(db,'openDB').mockRejectedValueOnce(new DOMException('私有信息','QuotaExceededError'))
         .mockRejectedValueOnce(Error('私有信息'));
     await expect(saveVectorPet(char.id,project)).rejects.toThrow('空间不足');

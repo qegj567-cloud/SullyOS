@@ -1,9 +1,10 @@
 import {describe,expect,it} from 'vitest';
 import {AppID} from '../../types';
-import {withoutPetObservation,exportActivityTextAsset} from '../activityBackup';
+import { withoutPetObservation } from '../activityBackup';
 import {emptyPets,parsePets} from './state';
 import {mayObserve,observationDelay,observerIds,parseObservation,type Observation} from './observation';
 import {SELF_PET_ID} from './self';
+import { exportActivityTextAsset } from '../../test/fixtures/legacyBackupWriter';
 
 const legacy:Observation={mode:'random',minutes:3,charId:'a',apps:[AppID.Launcher]};
 const team={...legacy,charIds:['a','b','c']};

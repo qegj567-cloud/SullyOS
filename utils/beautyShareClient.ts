@@ -75,7 +75,7 @@ export async function beautyRequest<T>(path: string, options: { method?: string;
 
 export function normalizeBeautyPackage(value: unknown, kind: BeautyKind) {
   const pack = validateBeautyPackage(value);
-  if (pack.kind !== kind) throw Error(kind === 'appearance' ? '请到聊天装扮中领取这份美化' : '请到外观预设中领取这份美化');
+  if (pack.kind !== kind) throw Error(kind === 'appearance' ? '请前往聊天装扮领取此美化' : '请前往外观预设领取此美化');
   const data = kind === 'chat-decoration' ? validateDecoration(pack.data) : pack.data;
   if (new Blob([JSON.stringify(data)]).size > BEAUTY_MAX_BYTES) throw Error('分享包最多 20 MB，请精简素材');
   return data;
@@ -114,7 +114,7 @@ export async function readBeautyPackage(input: File, kind: BeautyKind) {
 }
 
 export async function downloadBeauty(share: BeautyShare, kind: BeautyKind) {
-  if (share.kind !== kind) throw Error(kind === 'appearance' ? '这份美化请从聊天装扮领取' : '这份美化请从外观预设领取');
+  if (share.kind !== kind) throw Error(kind === 'appearance' ? '请前往聊天装扮领取此美化' : '请前往外观预设领取此美化');
   const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 60_000);
   try {
     const response = await fetch(`${BEAUTY_SHARE_URL}/api/shares/${share.code}/file?revision=${share.revision}`, { signal: controller.signal, credentials: 'omit', cache: 'no-store' });

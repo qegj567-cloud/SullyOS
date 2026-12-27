@@ -40,7 +40,7 @@ export function useLive2DMotionTuning(
       setTimeline(next);
       trackEvent('打开 Live2D 动作微调');
     } catch (err) {
-      setError(err instanceof Error ? err.message : '这个动作暂时无法微调。');
+      setError(err instanceof Error ? err.message : '此动作暂时无法微调。');
       trackEvent('无法打开 Live2D 动作微调');
     }
   }
@@ -60,7 +60,7 @@ export function useLive2DMotionTuning(
       if (next.duration !== timeline.duration) setTime(t => t / timeline.duration * next.duration);
       return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : '这个数值无法应用。');
+      setError(err instanceof Error ? err.message : '该数值无法应用。');
       return false;
     }
   }
@@ -73,7 +73,7 @@ export function useLive2DMotionTuning(
       setError(''); setAudition({ ...action, authoredMotion: motion });
       setPreview({ id: action.id, nonce: ticket, onFinish: () => { if (playTicket.current === ticket) stop(); } });
     } catch (err) {
-      setError(err instanceof Error ? err.message : '这个动作暂时无法试播。');
+      setError(err instanceof Error ? err.message : '此动作暂时无法试播。');
     }
   }
   function apply() {

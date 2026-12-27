@@ -96,7 +96,7 @@ const CustomAppLinkInstall: React.FC<Props> = ({ entry, fingerprint, onClose, on
       />
       {error && (
         <div className="mt-3">
-          <p className="text-xs font-bold text-red-500">{error.message}</p>
+          <p className="text-xs font-bold text-red-600">{error.message}</p>
           {error.revokeReason?.trim() && (
             <div className="mt-2 rounded-xl bg-slate-50 px-3 py-2">
               <p className="text-xs font-bold text-slate-500">撤销原因</p>

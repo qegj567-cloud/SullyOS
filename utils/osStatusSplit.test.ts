@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // 提示条、错误日志这类高频状态变化时，只订阅 useOS() 的组件不能跟着重渲染。
+import { settleTurns } from './testSettle';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
@@ -24,7 +25,7 @@ it('弹提示、写错误日志不让主 context 的订阅者重渲染', async (
     await act(async () => root.render(createElement(OSProvider, { children: [createElement(Main, { key: 'm' }), createElement(Status, { key: 's' })] })));
     await vi.waitFor(() => expect(os.isDataLoaded).toBe(true), { timeout: 5000 });
     // 启动后的零星更新落定
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+    await act(async () => { await settleTurns(50); });
 
     const before = mainRenders;
     const addToast = os.addToast;

@@ -24,7 +24,7 @@ it('marks read only on an explicit choice and opens settings from the second but
     const onDone = vi.fn(), onVisit = vi.fn();
     await act(async () => root.render(React.createElement(RelayUpdatePopup, { onDone, onVisit })));
     expect(localStorage.getItem(RELAY_UPDATE_KEY)).toBeNull();
-    const visit = [...host.querySelectorAll('button')].find(b => b.textContent === '去设置看看')!;
+    const visit = [...host.querySelectorAll('button')].find(b => b.textContent === '前往设置')!;
     act(() => { visit.click(); visit.click(); });
     expect(onVisit).toHaveBeenCalledOnce();
     expect(onDone).not.toHaveBeenCalled();

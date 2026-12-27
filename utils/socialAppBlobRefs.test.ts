@@ -14,14 +14,14 @@ const SOCIAL_APP = readFileSync(path.resolve(__dirname, '../apps/SocialApp.tsx')
 describe('Spark 主页背景与头像存 blobref 令牌', () => {
     it('写端产出令牌，不再往 assets 行里塞 data URL', () => {
         expect(SOCIAL_APP).toContain("import { processImageToBlob } from '../utils/file'");
-        expect(SOCIAL_APP).toContain("import { putImageBlob } from '../utils/blobRef'");
+        expect(SOCIAL_APP).toMatch(/import \{[^}]*\bputImageBlob\b[^}]*\} from '\.\.\/utils\/blobRef'/);
 
         // 背景图：blob → 令牌 → 存 assets 行
         expect(SOCIAL_APP).toContain("const blob = await processImageToBlob(file, { skipCompression: true })");
         expect(SOCIAL_APP).toContain("await DB.saveAsset('spark_user_bg', ref)");
 
-        // 头像：blob → 令牌 → 进 socialProfile（落库在 saveUserProfileChanges）
-        expect(SOCIAL_APP).toContain("const blob = await processImageToBlob(file)");
+        // 头像：裁剪成品 → 令牌 → 进 socialProfile（落库在 saveUserProfileChanges）
+        expect(SOCIAL_APP).toMatch(/useCropPicker\('Spark 头像', async blob => \{[^}]*const ref = await putImageBlob\(blob\)/);
         expect(SOCIAL_APP).toContain('setSocialProfile(prev => ({ ...prev, avatar: ref }))');
 
         // 吐 data URL 的那个 processImage 不该再出现在这个文件里

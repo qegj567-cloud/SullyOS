@@ -1,11 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import JSZip from 'jszip';
-import {
-    createV2ArrayFieldWriter, writeV2Backup, assembleV2Backup, shardFileName,
-    openLegacyBackup, readBackupField, detectBackupFileKind, isZipFile, VECTOR_INDEX_FILE,
-    BACKUP_FORMAT_VERSION, type BackupManifest, type ShardLimits,
-} from './backupFormat';
+import { shardFileName, openLegacyBackup, readBackupField, detectBackupFileKind, isZipFile, VECTOR_INDEX_FILE, type BackupManifest } from './backupFormat';
 import { readBlobsIndex, BLOBS_INDEX_FILE } from './backupBlobs';
+import { assembleV2Backup, createV2ArrayFieldWriter, writeV2Backup, BACKUP_FORMAT_VERSION, type ShardLimits } from '../test/fixtures/legacyBackupWriter';
 
 // 这组用例锁住 v2 分片格式的「写 → 读」往返与各档校验。核心契约：
 //   导入端拼出的 data 必须与导出端喂进去的 backupData 逐字段一致（数组照旧、非数组照旧），
@@ -143,7 +140,7 @@ describe('backupFormat v2 往返', () => {
             zip,
             { messages: [{ id: 2 }] },
             { prewrittenStores: { messages: messagesMeta } },
-        )).rejects.toThrow(/同时走了增量写入和普通写入/);
+        )).rejects.toThrow(/同时使用了增量写入和普通写入/);
     });
 
     it('单条超软上限：该条独占一片（Finding 5），仍能完整往返', async () => {
@@ -305,7 +302,7 @@ describe('backupFormat v2 向量二进制旁路', () => {
         const payload = makeVectorPayload([{ memoryId: 'm1', charId: 'c1', values: [1, 2, 3, 4] }]);
         payload.index[0].dimensions = 5; // 谎称 5 维但只有 16 字节（4 维）
         const manifest = await writeV2Backup(zip, {}, { vectors: payload });
-        await expect(assembleV2Backup(zip, manifest)).rejects.toThrow(/维度对不上|中止导入/);
+        await expect(assembleV2Backup(zip, manifest)).rejects.toThrow(/维度不符|中止导入/);
     });
 
     it('向量条数与 manifest 不符 → abort', async () => {
@@ -443,7 +440,7 @@ describe('读文件失败、内存不足不改写成「备份损坏」', () => {
         const flaky = { file: (n: string) => (n === name ? { async: async (type: any) => (reads++ > 0 ? '{"not":"array"}' : zip.file(n)!.async(type)) } : zip.file(n)) };
         const data = await openLegacyBackup(flaky as any);
         const error = await readBackupField(data.messages).catch(e => e);
-        expect(error.message).toContain(`${name} 不是数组，恢复已中断，请重新导入这份备份`);
+        expect(error.message).toContain(`${name} 不是数组，恢复已中断，请重新导入此备份`);
         expect(error.message).not.toContain('数据未改动');
         // 同样的坏分片在校验阶段遇到时，库还没动。
         const early = { file: (n: string) => (n === name ? { async: async () => '{"not":"array"}' } : zip.file(n)) };

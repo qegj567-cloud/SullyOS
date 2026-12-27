@@ -284,7 +284,7 @@ describe('executeLifeDirectives 代记指令', () => {
         expect(records).toHaveLength(0);
 
         const msgs = await DB.getMessagesByCharId(char.id, true);
-        expect(msgs.some((m: Message) => m.role === 'system' && m.content.includes('没记成')
+        expect(msgs.some((m: Message) => m.role === 'system' && m.content.includes('本次未能记录')
             && m.content.includes('生活记录功能已关闭'))).toBe(true);
     });
 
@@ -298,7 +298,7 @@ describe('executeLifeDirectives 代记指令', () => {
         const msgs = await DB.getMessagesByCharId(char.id, true);
         const note = msgs.find((m: Message) => m.role === 'system');
         expect(note?.content).toContain('锻炼');
-        expect(note?.content).toContain('没记成');
+        expect(note?.content).toContain('本次未能记录');
     });
 
     it('格式非法的指令仍然静默剥掉（模型手滑，没什么可交代的）', async () => {
@@ -309,7 +309,7 @@ describe('executeLifeDirectives 代记指令', () => {
         expect(msgs).toHaveLength(0);
     });
 
-    it('传了 inheritMeta：生活卡和「没记成」提示都带上这条推送的标记', async () => {
+    it('传了 inheritMeta：生活卡和「未能记录」提示都带上这条推送的标记', async () => {
         const meta = { source: 'active_msg_2', activeMsg2: { messageId: 'push-life' } };
 
         const charOn = mkChar({ name: '有开关' });

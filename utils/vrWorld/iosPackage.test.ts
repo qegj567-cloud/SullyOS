@@ -2,7 +2,7 @@
 // iOS 安装包不带邮局与信号坠落处（docs/ios-package.md）：房间池选不到、请求出口不发请求。
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-vi.mock('../iosPackage', () => ({ IS_IOS_PACKAGE: true, packageHas: () => false }));
+vi.mock('../iosPackage', () => ({ IS_IOS_PACKAGE: true, IS_PACKAGED_APP: true, packageHas: () => false }));
 
 import type { CharacterProfile } from '../../types';
 import { ORDINARY_ACTIVITIES } from './activityChoices';

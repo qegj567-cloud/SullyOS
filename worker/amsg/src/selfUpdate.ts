@@ -126,7 +126,7 @@ export async function cf(
       body: init.body,
     });
   } catch (err) {
-    return { ok: false, detail: `连不上 Cloudflare API：${(err as Error).message}` };
+    return { ok: false, detail: `无法连接 Cloudflare API：${(err as Error).message}` };
   }
 
   const text = await res.text();
@@ -214,7 +214,7 @@ export async function locateScript(
         ok: false,
         message: rejected
           ? cfTokenRejectedMessage(rejected, true)
-          : `在 CF_ACCOUNT_ID 指定的账号里读不到这个 Worker 的配置（${settings.detail}）。`,
+          : `在 CF_ACCOUNT_ID 指定的账号中无法读取此 Worker 的配置（${settings.detail}）。`,
       };
     }
     return { ok: true, accountId: configured, settings: settings.result };
@@ -227,12 +227,12 @@ export async function locateScript(
       ok: false,
       message: rejected
         ? cfTokenRejectedMessage(rejected, false)
-        : `问不到账号列表（${listed.detail}）。给 Worker 加一条 CF_ACCOUNT_ID 变量即可跳过这一步。`,
+        : `无法获取账号列表（${listed.detail}）。为 Worker 添加 CF_ACCOUNT_ID 变量即可跳过此步骤。`,
     };
   }
   const accounts: any[] = Array.isArray(listed.result) ? listed.result : [];
   if (!accounts.length) {
-    return { ok: false, message: '这枚 token 一个账号都读不到，多半是权限没给全或者已经过期。' };
+    return { ok: false, message: '该 Token 无法读取任何账号，可能是权限不足或已过期。' };
   }
 
   for (const account of accounts) {
@@ -242,8 +242,8 @@ export async function locateScript(
   return {
     ok: false,
     message:
-      `在这枚 token 能碰到的 ${accounts.length} 个账号里都没找到名为 ${scriptName} 的 Worker。` +
-      '要么 token 的权限没覆盖到它所在的账号，要么 Worker 名字对不上（可用 CF_SCRIPT_NAME 指定）。',
+      `在该 Token 可访问的 ${accounts.length} 个账号中，未找到名为 ${scriptName} 的 Worker。` +
+      '可能是 Token 的权限未覆盖其所在账号，或 Worker 名称不匹配（可用 CF_SCRIPT_NAME 指定）。',
   };
 }
 
@@ -287,17 +287,17 @@ export async function fetchLatestBundle(
       cache: 'no-store',
     });
   } catch (err) {
-    return { ok: false, message: `取不到最新代码：${(err as Error).message}` };
+    return { ok: false, message: `无法获取最新代码：${(err as Error).message}` };
   }
-  if (!res.ok) return { ok: false, message: `取最新代码失败（HTTP ${res.status}）` };
+  if (!res.ok) return { ok: false, message: `获取最新代码失败（HTTP ${res.status}）` };
 
   const code = await res.text();
   const bytes = new TextEncoder().encode(code).length;
   if (bytes < MIN_BUNDLE_BYTES || bytes > MAX_BUNDLE_BYTES) {
-    return { ok: false, message: `取回来的文件大小不对（${bytes} 字节），没有覆盖，当前版本不动。` };
+    return { ok: false, message: `获取的文件大小有误（${bytes} 字节），未覆盖，当前版本保持不变。` };
   }
   if (!code.includes(BUNDLE_FINGERPRINT)) {
-    return { ok: false, message: '取回来的文件不像 amsg 的 worker 代码，没有覆盖，当前版本不动。' };
+    return { ok: false, message: '获取的文件不是有效的主动消息 Worker 代码，未覆盖，当前版本保持不变。' };
   }
   const hash = (await sha256Hex(code)).slice(0, 12);
   return { ok: true, bundle: { code, hash, bytes } };
@@ -396,20 +396,20 @@ export async function authorizeSelfUpdate(
   if (!serverToken) {
     return fail(
       'SERVER_TOKEN_REQUIRED',
-      '这个 Worker 没设共享密钥（AMSG_SERVER_TOKEN），出于安全考虑不开放自更新。先补上再试。',
+      '此 Worker 未设置共享密钥（AMSG_SERVER_TOKEN），出于安全考虑不开放自更新。请设置后重试。',
     );
   }
   // 常时比较：这个端点能让 worker 覆盖自己的代码，密钥校验不能从耗时上漏字。
   const clientToken = request.headers.get('X-Client-Token');
   if (!clientToken || !(await constantTimeEqual(clientToken, serverToken))) {
-    return fail('UNAUTHORIZED', '共享密钥对不上。');
+    return fail('UNAUTHORIZED', '共享密钥不匹配。');
   }
 
   const token = env.CF_API_TOKEN?.trim();
   if (!token) {
     return fail(
       'CF_TOKEN_MISSING',
-      '没配 CF_API_TOKEN，没法自己更新。去 Cloudflare 建一枚只勾 Workers Scripts → Edit 的 API Token，加进这个 Worker 的变量里。',
+      '未配置 CF_API_TOKEN，无法自更新。请前往 Cloudflare 新建仅勾选 Workers Scripts → Edit 的 API Token，并添加至此 Worker 的变量中。',
     );
   }
   return { ok: true, token };
@@ -443,8 +443,8 @@ export async function performSelfUpdate(
   if (!rebuilt.ok) {
     return fail(
       'BINDING_VALUE_MISSING',
-      `这几项密钥在运行时读不到值：${rebuilt.missing.join('、')}。` +
-        '照原样传上去会把它们抹掉，所以没有覆盖，当前版本不动。',
+      `以下密钥在运行时无法读取：${rebuilt.missing.join('、')}。` +
+        '继续上传会清除这些密钥，因此未覆盖，当前版本保持不变。',
     );
   }
 
@@ -482,13 +482,13 @@ export async function performSelfUpdate(
     { method: 'PUT', body: form },
   );
   if (!uploaded.ok) {
-    return fail('UPLOAD_FAILED', `上传失败（${uploaded.detail}）。当前版本不动。`);
+    return fail('UPLOAD_FAILED', `上传失败（${uploaded.detail}）。当前版本保持不变。`);
   }
 
   return {
     ok: true,
     code: 'UPDATED',
-    message: '已经更新到最新版本。',
+    message: '已更新到最新版本。',
     bundleHash: bundle.hash,
     bundleBytes: bundle.bytes,
     scriptName,
@@ -531,14 +531,14 @@ export async function handleSelfUpdate(
 
   const requested = await readRequestedChannel(request);
   if (requested === 'invalid') {
-    return fail('INVALID_CHANNEL', '通道只能是 stable 或 canary。');
+    return fail('INVALID_CHANNEL', '通道仅支持 stable 或 canary。');
   }
   const channel = requested ?? storedChannel;
   // 自己指定了成品包地址的 Worker 换不了线：照样会从那个地址拉包，App 却以为加入了 canary。
   if (channel !== storedChannel && customBundleUrl(env)) {
     return fail(
       'CUSTOM_BUNDLE_URL',
-      '这台 Worker 用 AMSG_BUNDLE_URL 指定了自己的成品包地址，更新只从那里拉，切换不了通道。要跟官方通道走，先删掉这条变量。',
+      '此 Worker 通过 AMSG_BUNDLE_URL 指定了更新包地址，更新仅从该地址获取，无法切换通道。如需使用官方通道，请先删除此变量。',
     );
   }
 
@@ -546,7 +546,7 @@ export async function handleSelfUpdate(
   if (!scriptName) {
     return fail(
       'SCRIPT_NAME_UNKNOWN',
-      '认不出这个 Worker 叫什么（多半是套了代理域名）。给它加一条 CF_SCRIPT_NAME 变量，值填 Worker 的名字。',
+      '无法识别此 Worker 的名称（可能使用了代理域名）。请为其添加 CF_SCRIPT_NAME 变量，值填写 Worker 的名称。',
     );
   }
 

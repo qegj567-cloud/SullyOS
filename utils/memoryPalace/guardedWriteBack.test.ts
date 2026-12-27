@@ -242,6 +242,7 @@ describe('后台整理写回：期间被删 / 被改的记忆', () => {
         const editedNow = await MemoryNodeDB.getById(edited.id);
         expect(editedNow?.content).toBe('用户改过的正文');
         expect(editedNow?.digestedAt).toBeUndefined();
-        expect((await MemoryNodeDB.getById(kept.id))?.digestedAt).toEqual(expect.any(Number));
+        // 这批没有整理成功，会按最新内容重试，没动过的也不提前打标
+        expect((await MemoryNodeDB.getById(kept.id))?.digestedAt).toBeUndefined();
     });
 });

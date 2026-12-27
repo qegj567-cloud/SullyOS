@@ -99,7 +99,7 @@ const LifeRecordApp: React.FC = () => {
         >
             {/* 顶部半透磨砂手账页眉（自理安全区 --chrome-top） */}
             <header
-                className="shrink-0 relative z-30 border-b backdrop-blur-md"
+                className="sully-side-bleed shrink-0 relative z-30 border-b backdrop-blur-md"
                 style={{
                     paddingTop: 'var(--chrome-top, var(--safe-top, 0px))',
                     background: 'var(--lf-header-bg)',
@@ -112,7 +112,7 @@ const LifeRecordApp: React.FC = () => {
                             type="button"
                             aria-label="返回桌面"
                             onClick={closeApp}
-                            className="p-1.5 -ml-1 rounded-full hover:bg-white/60 active:scale-90 transition-transform"
+                            className="relative before:absolute before:-inset-1 before:content-[''] p-1.5 -ml-1 rounded-full hover:bg-white/60 active:scale-90 transition-transform"
                             style={{ color: 'var(--lf-crimson)' }}
                         >
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5">
@@ -137,7 +137,7 @@ const LifeRecordApp: React.FC = () => {
                             <button
                                 type="button"
                                 onClick={() => openRestoreRef.current?.()}
-                                className="px-2.5 py-1 text-[10.5px] font-bold lf-btn-brass bg-white/80"
+                                className="px-2.5 py-1 text-xs font-bold lf-btn-brass bg-white/80"
                             >
                                 已收 {hiddenCount}
                             </button>
@@ -151,7 +151,7 @@ const LifeRecordApp: React.FC = () => {
                                 aria-expanded={paletteOpen}
                                 title={`手账配色：${activeSwatch.label}`}
                                 onClick={() => setPaletteOpen(v => !v)}
-                                className="px-2.5 py-1 text-[11px] font-bold flex items-center gap-1.5 rounded-full bg-white/90 active:scale-95 transition-transform"
+                                className="relative before:absolute before:-inset-y-2 before:content-[''] before:inset-x-0 px-2.5 py-1 text-[11px] font-bold flex items-center gap-1.5 rounded-full bg-white/90 active:scale-95 transition-transform"
                                 style={{
                                     color: 'var(--lf-ink)',
                                     border: '1px solid var(--lf-rule-strong)',
@@ -180,10 +180,10 @@ const LifeRecordApp: React.FC = () => {
                                     }}
                                 >
                                     <div className="flex items-center justify-between px-1">
-                                        <span className="text-[11px] font-bold" style={{ color: 'var(--lf-ink)' }}>
+                                        <span className="text-xs font-bold" style={{ color: 'var(--lf-ink)' }}>
                                             手账底色
                                         </span>
-                                        <span className="text-[10px]" style={{ color: 'var(--lf-muted)' }}>
+                                        <span className="text-[11px]" style={{ color: 'var(--lf-muted)' }}>
                                             共 {PALETTE_SWATCHES.length} 款
                                         </span>
                                     </div>
@@ -196,7 +196,7 @@ const LifeRecordApp: React.FC = () => {
                                                     type="button"
                                                     aria-pressed={active}
                                                     onClick={() => selectPalette(sw.id)}
-                                                    className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-left transition-transform active:scale-95"
+                                                    className="flex items-center gap-1.5 px-2 py-1.5 rounded-xl text-left transition-transform active:scale-95"
                                                     style={{
                                                         background: active ? sw.bg : '#f8fafc',
                                                         border: `1px solid ${active ? sw.dot : '#e8eef5'}`,
@@ -211,7 +211,7 @@ const LifeRecordApp: React.FC = () => {
                                                         }}
                                                     />
                                                     <span
-                                                        className="text-[11px] font-semibold truncate flex-1"
+                                                        className="text-xs font-semibold truncate flex-1"
                                                         style={{ color: '#2b3648' }}
                                                     >
                                                         {sw.label}
@@ -233,7 +233,7 @@ const LifeRecordApp: React.FC = () => {
                             type="button"
                             disabled={futureDay} title={futureDay ? '当天可记录' : undefined}
                             onClick={() => setBandTrigger(n => n + 1)}
-                            className="px-3 py-1 text-[11px] font-bold flex items-center gap-1 lf-btn-primary disabled:opacity-50"
+                            className="px-3 py-1 text-xs font-bold flex items-center gap-1 lf-btn-primary disabled:opacity-50"
                         >
                             {LifeIcons.watch('currentColor')}
                             <span>手环识图</span>

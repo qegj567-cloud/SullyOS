@@ -11,15 +11,19 @@ import { sarPublicContext } from './vrWorld/kanataPublicContext';
 import { kanataTitleContext } from './vrWorld/kanataTitle';
 import { selectCharacterContextMessages } from './chatContextRange';
 
-import { CharacterProfile, UserProfile, Message, Emoji, EmojiCategory, GroupProfile, RealtimeConfig, DailySchedule } from '../types';
+import { AppID, CharacterProfile, UserProfile, Message, Emoji, EmojiCategory, GroupProfile, RealtimeConfig, DailySchedule } from '../types';
+import { isAppDisabled } from './disabledApps';
 import { ContextBuilder, canCharSeeUserListening } from './context';
 import { BUILTIN_SULLY_ID, SULLY_CHAT_HANDOFF } from './sullyIdentity';
 import { DB } from './db';
 import { formatLifeSimResetCardForContext } from './lifeSimChatCard';
 import { formatQixiEventCardForContext, tryParseQixiEventChatCard } from './qixiChatCard';
 import { christmasWishTag, formatChristmasEventCardForContext, tryParseChristmasEventChatCard } from './christmasChatCard';
+import { parseYearReviewCard } from './yearReview/chatCard';
 import { normalizeMessageContent, stickerNameFromUrl, theaterWhenPhrase } from './messageFormat';
+import { customAppShortcutContextText } from './customApps/shortcuts';
 import { formatTransferRecord } from './transferFormat';
+import { isSparkUserAuthor, sparkPostShareText } from './sparkShare';
 import { computeCurrentListening, getCurrentSlot } from './charMusicSchedule';
 import { getCharLyricSnippet } from './charLyricCache';
 import { MusicCfg, loadMusicCfgStandalone, loadMusicPlaybackSnapshot, canAddSongToCharPlaylist } from '../context/MusicContext';
@@ -33,6 +37,7 @@ import { getElevenLabsModel, getTtsProvider, getVoicePromptOverride } from './tt
 import { getElevenLabsVoiceActingGuide } from './elevenLabsTts';
 import { resolveCharTimeZone, nowInTimeZone, tzAwarenessNote } from './timezone';
 import { buildLifeRecordInjection } from './lifeRecords';
+import { buildAppleHealthInjection } from './appleHealth';
 import { isWorkerReachableUrl } from './amsgToolPack';
 import { isAmsg2EnabledForChar } from './amsg2Tasks';
 import { getCharNameById } from './charNameRegistry';
@@ -157,7 +162,6 @@ function summarizeGroupMsgContent(m: Message): string {
         // [图片]/[表情] 式短占位, 混重型 tag 破坏局部一致; 对它的模仿 transferFormat 的
         // BARE_TRANSFER_RE 兜得住。
         case 'transfer': return `[转账${meta.amount ?? ''}]`;
-        case 'social_card': return `[分享帖子${meta.post?.title ? '：' + meta.post.title : ''}]`;
         case 'friend_feed_share_card': return '[分享好友圈帖子]';
         case 'chat_forward': return '[转发的聊天记录]';
         case 'xhs_card': return '[小红书笔记]';
@@ -251,6 +255,7 @@ export const detectChatModeTransition = (messages: readonly Message[]): ChatMode
  * | 「你刚刚和对方结束了一通电话 / 见面」 | 打包时刚挂电话，到点可能是第二天凌晨 | 不补 |
  * | 「用户此刻也在《彼方》里」 | 说的是用户当下挂在哪个房间，人下线几小时后角色还在说「看你小人挂在听歌房」 | 不补（worker 够不着用户此刻的彼方状态） |
  * | 群聊背景的「约 X 分钟前」 | 打包时的「刚才」到点变成昨天 | 保留绝对时间戳 |
+ * | Apple 健康摘要里的「昨晚」「今天到目前为止」 | 到点时早就不是那一天了 | 不补（摘要保留，改写绝对日期加读取时间） |
  * | 生活记录的代记工具说明 | 后台没有用户新说的话，记下来的一定是重复或臆造 | 不补（摘要数据仍保留） |
  * | `[schedule_message]` 教学 | 排的是浏览器里的本地定时消息，App 关着没人派发 | worker 追加自己的排程工具说明 |
  * | 协同功能里「系统另给已有文件标题」那句 | 文件柜清单只在私聊请求里拼，模板里没有，留着这句角色会编文件或说没有 | 不补 |
@@ -280,6 +285,8 @@ export interface PromptBuildOptions {
      */
     scene?: import('./worldbookScenes').WorldbookSceneId;
     forFirePack?: boolean;
+    /** 与 forFirePack 同用：这份模板会传到用户自己的 Worker。本机当场渲染的模板不传。 */
+    firePackForCloud?: boolean;
     /** Device-only foreground lookup; cloud templates never carry a location snapshot. */
     includeUserLocation?: boolean;
     /** 主 API 从完整数据库历史识别出的「刚从哪种模式回到 ChatApp」。 */
@@ -296,6 +303,33 @@ export interface PromptBuildOptions {
      */
     timelyByWorker?: boolean;
 }
+
+/** 角色接入了彼方，且彼方没被停用。 */
+const inKanata = (char: CharacterProfile): boolean => !!char.vrState?.enabled && !isAppDisabled(AppID.VRWorld);
+
+/**
+ * 提示词这一次会教角色用哪些查询类能力（搜索、日记、笔记、小红书）。
+ * 主动消息的【重要规则】也读这一份：规则里只提真正教了的，免得角色声称用过没开的功能。
+ */
+export const resolvePromptLookups = (char: Pick<CharacterProfile, 'xhsEnabled'>, realtimeConfig: RealtimeConfig | undefined, forFirePack: boolean) => {
+    // Per-character XHS: 必须由角色自己的开关显式打开（UI 默认关闭）。
+    // 不再回退到全局 realtimeConfig.xhsEnabled —— 否则配置了 lite/MCP 后，
+    // 即使角色开关显示为关，未显式设置过(undefined)的角色仍会收到小红书提示词。
+    const xhsServerUrl = realtimeConfig?.xhsMcpConfig?.serverUrl;
+    // 打包给主动消息时还要看 worker 够不够得着：小红书服务器多半跑在用户自己电脑上，
+    // CF 那头连不上。教了角色它就会去用，然后把一次没发生的搜索说成发生过。
+    const mcpXhsAvailable = !!(
+        realtimeConfig?.xhsMcpConfig?.enabled && xhsServerUrl
+        && (!forFirePack || isWorkerReachableUrl(xhsServerUrl))
+    );
+    return {
+        searchEnabled: !!(realtimeConfig?.newsEnabled && realtimeConfig?.newsApiKey),
+        notionEnabled: !!(realtimeConfig?.notionEnabled && realtimeConfig?.notionApiKey && realtimeConfig?.notionDatabaseId),
+        notionNotesEnabled: !!(realtimeConfig?.notionEnabled && realtimeConfig?.notionApiKey && realtimeConfig?.notionNotesDatabaseId),
+        feishuEnabled: !!(realtimeConfig?.feishuEnabled && realtimeConfig?.feishuAppId && realtimeConfig?.feishuAppSecret && realtimeConfig?.feishuBaseId && realtimeConfig?.feishuTableId),
+        xhsEnabled: !!(char.xhsEnabled && mcpXhsAvailable),
+    };
+};
 
 export const ChatPrompts = {
     // 格式化时间戳（tz 非空时按该时区折算墙上时间，用于自定义时区角色）
@@ -676,8 +710,12 @@ ${groupLogStr}\n`;
                 console.error('Failed to inject life record context:', e);
                 return '';
             });
+        // 7b. Apple 健康摘要（只有 iOS 安装包有）。交给用户 Worker 的提示词另受「云端生成也带」开关管。
+        const appleHealthPromise = buildAppleHealthInjection(char, userProfile.name, {
+            forFirePack, toCloud: timelyByWorker || (forFirePack && promptOptions?.firePackForCloud === true),
+        });
 
-        const [realtimeText, schedule, groupContextText, notionDiaryText, feishuDiaryText, notionNotesText, lifeRecordText, userLocationText] =
+        const [realtimeText, schedule, groupContextText, notionDiaryText, feishuDiaryText, notionNotesText, lifeRecordText, userLocationText, appleHealthText] =
             await Promise.all([
                 timed('realtime', realtimePromise),
                 timed('schedule', schedulePromise),
@@ -687,6 +725,7 @@ ${groupLogStr}\n`;
                 timed('notionNotes', notionNotesPromise),
                 timed('lifeRecord', lifeRecordPromise),
                 timed('userLocation', userLocationPromise),
+                timed('appleHealth', appleHealthPromise),
             ]);
 
         // ── 拼接：易变的进 volatileState，稳定的进 baseSystemPrompt ──
@@ -762,7 +801,9 @@ ${groupLogStr}\n`;
         }
 
         // 群聊背景带时间戳、随群消息实时滚动 → 易变；日记标题/生活记录变化很慢 → 稳定。
+        // Apple 健康的步数和读取时间每轮都变，同样进易变段。
         volatileState += groupContextText;
+        volatileState += appleHealthText;
         baseSystemPrompt += notionDiaryText;
         baseSystemPrompt += feishuDiaryText;
         baseSystemPrompt += notionNotesText;
@@ -771,8 +812,8 @@ ${groupLogStr}\n`;
         // 彼方常驻设定：仅对启用了「彼方」的角色注入。让角色在聊天里始终知道彼方是什么，
         // 不再依赖累积的 vr_card 动态 / 记忆总结（那些会被压缩、丢掉"彼方=VR游戏"的框定，
         // 导致角色把"彼方·留言簿"之类当成现实地名）。措辞与 vrWorld/prompts.ts 的世界观一致。
-        if (char.vrState?.enabled) {
-            if (!forFirePack) volatileState += `\n${kanataTitleContext(char.vrState.title)}\n`;
+        if (inKanata(char)) {
+            if (!forFirePack) volatileState += `\n${kanataTitleContext(char.vrState?.title)}\n`;
             baseSystemPrompt += `\n### 关于《彼方》
 《彼方》是一款真实存在、你会亲自进入去玩的 VR 社交游戏（功能上类似 VRChat）：你用自己亲手捏的 Q 版化身在里头走动、进出图书馆 / 听歌房 / 留言簿 / 娱乐室${packageHas('postOffice') ? ' / 邮局' : ''} / SAR 活动室等房间、撞见别的玩家（其他角色的化身）。这不是做梦或比喻；实际参与时，经历发生在游戏世界里，和你跟用户的现实相处是两码事、互不冲突。你以符合自身身份与世界观的方式进入并理解它——怎么进去全凭你自己的设定，但始终保持你本来的身份。聊到彼方里的经历（包括"彼方·留言簿""彼方·动态"之类的记录）时，就当成"我在《彼方》里做过的事"来讲，别说成现实里发生的。\n`;
 
@@ -804,21 +845,7 @@ ${uname} 的化身正挂在《彼方》的【${roomName}】${act ? `，状态写
         } else {
         const emojiContextStr = ChatPrompts.buildEmojiContext(emojis, categories);
         if (char.id === BUILTIN_SULLY_ID) baseSystemPrompt += SULLY_CHAT_HANDOFF + '\n\n';
-        const searchEnabled = !!(realtimeConfig?.newsEnabled && realtimeConfig?.newsApiKey);
-        const notionEnabled = !!(realtimeConfig?.notionEnabled && realtimeConfig?.notionApiKey && realtimeConfig?.notionDatabaseId);
-        const notionNotesEnabled = !!(realtimeConfig?.notionEnabled && realtimeConfig?.notionApiKey && realtimeConfig?.notionNotesDatabaseId);
-        const feishuEnabled = !!(realtimeConfig?.feishuEnabled && realtimeConfig?.feishuAppId && realtimeConfig?.feishuAppSecret && realtimeConfig?.feishuBaseId && realtimeConfig?.feishuTableId);
-        // Per-character XHS: 必须由角色自己的开关显式打开（UI 默认关闭）。
-        // 不再回退到全局 realtimeConfig.xhsEnabled —— 否则配置了 lite/MCP 后，
-        // 即使角色开关显示为关，未显式设置过(undefined)的角色仍会收到小红书提示词。
-        const xhsServerUrl = realtimeConfig?.xhsMcpConfig?.serverUrl;
-        // 打包给主动消息时还要看 worker 够不够得着：小红书服务器多半跑在用户自己电脑上，
-        // CF 那头连不上。教了角色它就会去用，然后把一次没发生的搜索说成发生过。
-        const mcpXhsAvailable = !!(
-            realtimeConfig?.xhsMcpConfig?.enabled && xhsServerUrl
-            && (!forFirePack || isWorkerReachableUrl(xhsServerUrl))
-        );
-        const xhsEnabled = !!(char.xhsEnabled && mcpXhsAvailable);
+        const { searchEnabled, notionEnabled, notionNotesEnabled, feishuEnabled, xhsEnabled } = resolvePromptLookups(char, realtimeConfig, forFirePack);
         // `[schedule_message]` 排的是本地定时消息：存在浏览器里，靠 OSContext 那个 5 秒
         // 轮询的 React 定时器派发，App 关着就不存在。主动消息 2.0 到点生成走的是另一条路
         // （worker 到点跑，不需要 App 开着），它有自己的排程工具，worker 会把说明追加在
@@ -1373,40 +1400,31 @@ ${xhsEnabled ? `${[notionEnabled, feishuEnabled, notionNotesEnabled].filter(Bool
                             myHandles = mine.map((h: any) => h?.handle).filter((s: any) => typeof s === 'string' && s.trim());
                         }
                     } catch {}
-                    const myHandleSet = new Set(myHandles);
-
                     const userName = userProfile?.name || '用户';
-                    const tagAuthor = (name: string): string => {
-                        if (!name) return '路人';
-                        if (myHandleSet.has(name)) return `${name} (你自己的马甲)`;
-                        if (name === userName) return `${name} (用户)`;
-                        return name;
-                    };
-
-                    const postAuthorTag = tagAuthor(post.authorName || '路人');
-                    const commentsSample = (post.comments || []).map((c: any) => `${tagAuthor(c.authorName)}: ${c.content}`).join(' | ');
-
                     let identityHint = '';
                     if (myHandles.length > 0) {
                         identityHint = `\n(你在 Spark 上的马甲: ${myHandles.map(h => `"${h}"`).join(', ')}。如果上面的楼主或评论作者出现这些名字，那就是你自己发的，请按此自洽回应，不要把自己的马甲当陌生人。)`;
                     }
-                    const authoredByChar = myHandleSet.has(post.authorName);
-                    const authoredByUser = (post.authorName || '') === userName;
+                    const authoredByChar = myHandles.includes(post.authorName);
+                    const authoredByUser = isSparkUserAuthor(post, userName);
                     let authorshipLine = '';
                     if (authoredByChar) authorshipLine = '\n(注意：这条 Spark 笔记的楼主是你自己的马甲，用户在向你转发你自己发的帖子。)';
                     else if (authoredByUser) authorshipLine = '\n(注意：这条 Spark 笔记是用户本人发的。)';
 
-                    content = `${timeStr} [用户分享了 Spark 笔记]\n楼主: ${postAuthorTag}\n标题: ${post.title}\n内容: ${post.content}\n热评: ${commentsSample}${identityHint}${authorshipLine}\n(请根据你的性格对这个帖子发表看法，比如吐槽、感兴趣或者不屑)`;
+                    content = `${timeStr} ${sparkPostShareText(post, userName, myHandles)}${identityHint}${authorshipLine}\n(请根据你的性格对这个帖子发表看法，比如吐槽、感兴趣或者不屑)`;
                 }
                 else if (m.type === 'contract_card' || (m.type as string) === 'xhs_card' || (m.type as string) === 'webpage_card') {
                     content = `${timeStr} ${normalizeMessageContent(m, char?.name || '你', userProfile?.name || '用户')}`;
+                }
+                else if (m.type === 'app_shortcut_card') {
+                    content = `${timeStr} ${customAppShortcutContextText(m.metadata?.appShortcut)}`;
                 }
                 else if ((m.type as string) === 'vr_card') {
                     // vr_card：你自己进入 VR 社交游戏《彼方》时留下的动态。
                     // 启用了彼方的角色已在系统提示里常驻"《彼方》是什么"的设定，这里就不再逐卡重复，
                     // 只留一句极简标记省 token；没启用彼方的角色（可能是旧卡片）才补完整框定兜底。
                     const body = normalizeMessageContent(m, char.name, userProfile?.name || '用户');
-                    content = char.vrState?.enabled
+                    content = inKanata(char)
                         ? `${timeStr}（你在《彼方》里的动态）\n${body}`
                         : `${timeStr}（系统记录：这是你之前自己进入 VR 社交游戏《彼方》(功能上类似 VRChat) 时留下的动态——你确实进入并参与了这款游戏，只是事情发生在游戏世界里。聊到时就当成"我在《彼方》里做的事"来讲，别说成现实里发生的经历。）\n${body}`;
                 }
@@ -1515,6 +1533,8 @@ ${xhsEnabled ? `${[notionEnabled, feishuEnabled, notionNotesEnabled].filter(Bool
                             content = timeStr + ' [用户寄来了一份桌宠专属动态表情' + (card.received ? '，已收下' : '') + ']';
                         } else if (card?.type === 'pet_view_card' || card?.type === 'pet_postcard') {
                             content=timeStr+' ['+(card.type==='pet_view_card'?'你借桌宠看了':'用户分享了桌宠旅行明信片')+' · '+card.title+'] '+card.text;
+                        } else if (parseYearReviewCard(card)) {
+                            content = `${timeStr} [年度报告] ${card.summary}`;
                         } else if (card?.type === 'lifesim_reset_card') {
                             content = `${timeStr} ${formatLifeSimResetCardForContext(card, char?.name)}`;
                         } else if (qixiCard) {

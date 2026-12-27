@@ -6,8 +6,8 @@
 
 打了敏感标签的过审包：
 
-- **网页版与安卓包**：与普通无标过审包一样享受过审待遇（不标「未经审核」、支持安装链接分享、支持写入「不再询问」）。「浏览 App」目录默认折叠这类应用，用户手动点开「显示敏感内容」后才列出，并在浏览页、详情页、安装确认页和已装详情页醒目标出具体标签。
-- **iOS 安装包（TestFlight）**：全链路屏蔽。浏览页看不到；安装链接与通用链接直接拒装；从网页版备份迁入的带标包留在库里保证往返无损，桌面不画图标、应用管理列表变淡不可打开；已发出的旧版 TestFlight 不认识新的名单字段和目录字段，同样看不到、装不上、跑不起来。
+- **网页版与安卓包**：与普通无标过审包一样享受过审待遇（不标「未经审核」、支持安装链接分享、支持写入「不再询问」）。应用市场默认折叠这类应用，用户手动点开「显示敏感内容」后才列出，并在应用市场、详情页、安装确认页和已装详情页醒目标出具体标签。
+- **iOS 安装包（TestFlight）**：全链路屏蔽。应用市场看不到；安装链接与通用链接直接拒装；从网页版备份迁入的带标包留在库里保证往返无损，桌面不画图标、应用管理列表变淡不可打开；已发出的旧版 TestFlight 不认识新的名单字段和目录字段，同样看不到、装不上、跑不起来。
 - **Discord 社区论坛**：与普通论坛频道分流，带标应用发布到单独配置的年龄限制论坛频道，首楼注明所带标签及平台适用范围。进年龄限制频道需要 Discord 判定或认证为成年。
 
 包本身的格式（`manifest.json`、`app.js`、图标）和指纹算法不变，标签完全由审核后端登记并随名单与目录分发。
@@ -22,7 +22,7 @@
 | `gore` | 血腥 / 猎奇 | 肢解、食人、重度血腥残害内容 |
 | `sensitive` | 其他敏感内容 | 不适合进 iOS 包或需要提前避雷的其他敏感题材 |
 
-只要带了其中任意一项，该版本即归入限制级过审（仅非 iOS 可用、浏览页默认折叠、发往年龄限制论坛）。三项全空即为普通全平台过审。
+只要带了其中任意一项，该版本即归入限制级过审（仅非 iOS 可用、应用市场默认折叠、发往年龄限制论坛）。三项全空即为普通全平台过审。
 
 ## 审核后端与公开协议
 
@@ -107,21 +107,21 @@ ALTER TABLE apps ADD COLUMN content_flags TEXT NOT NULL DEFAULT '[]';
 
 ### 网页版与安卓包界面
 
-1. **浏览页默认折叠**（`components/customApps/CustomAppCatalog.tsx`）：
-   - 组件内用本地瞬态 `showSensitive`（默认 `false`，离开浏览页即重置，不存 `localStorage`）。
+1. **应用市场默认折叠**（`apps/AppMarketApp.tsx`、`components/customApps/AppMarketHome.tsx`）：
+   - 组件内用本地瞬态 `showSensitive`（默认 `false`，离开应用市场即重置，不存 `localStorage`）。
    - 未展开时只渲染 `contentFlags.length === 0` 的条目（即来自 `apps` 的条目）；若目录中存在带标条目，列表下方显示展开行「显示敏感内容（N 个）」（当目录里全是带标条目时居中展示提示与展开按钮），点开后列出带标条目并可收起。
 2. **标签胶囊展示**：
-   - 抽一个轻量公共组件 `CustomAppFlagBadges`，在浏览页列表项、浏览页详情页、安装确认页（按当前包指纹查本机名单得出标签，覆盖浏览页、链接安装和文件导入三条路径）以及已装应用详情页头部统一展示标签胶囊。
+   - 抽一个轻量公共组件 `CustomAppFlagBadges`，在应用市场列表项、应用市场详情页、安装确认页（按当前包指纹查本机名单得出标签，覆盖应用市场、链接安装和文件导入三条路径）以及已装应用详情页头部统一展示标签胶囊。
 
 ### iOS 安装包拦截提示
 
 | 入口 | 行为 |
 |------|------|
-| 浏览 App（`CustomAppCatalog.tsx`） | 过滤掉所有 `entry.contentFlags.length > 0` 的条目，不展示折叠开关；已发出的旧包本来就只读 `apps`，同样看不到 |
+| 应用市场（`AppMarketApp.tsx`） | 过滤掉所有 `entry.contentFlags.length > 0` 的条目，不展示折叠开关；已发出的旧包本来就只读 `apps`，同样看不到 |
 | 链接安装与通用链接（`installLink.ts`） | `status === 'restricted'` 且 `!packageHas('restrictedCustomApps')` 时不下载包，直接抛 `CustomAppLinkError('platform-restricted', '此应用包含敏感内容，仅支持网页版与安卓版')` |
 | 安装写库守卫（`installed.ts`） | `installCustomApp` 在 iOS 端遇到 `status === 'restricted'` 时抛 `CustomAppInstallRefusedError('此应用包含敏感内容，仅支持网页版与安卓版')` |
 | 应用管理（`AppManagerApp.tsx`） | 带标应用 `source === 'file'`，沿用现有的未审包处理：列表里变淡、点不开；行上显示标签胶囊，看得出为什么打不开 |
-| 启动运行页守卫（`reviewSync.ts`、`CustomAppRunner.tsx`） | 兜底：名单在打开 App 的那一刻才变成带标时，应用管理还没来得及置灰。`CustomAppLaunchCheck` 在 `blocked: true` 时附带 `blockedReason?: 'unreviewed' | 'restricted'`；命中 `'restricted'` 时运行页显示「此应用包含敏感内容，仅支持网页版与安卓版」，普通未审包保持「此版本只能运行通过审核的应用」 |
+| 启动运行页守卫（`reviewSync.ts`、`CustomAppRunner.tsx`） | 兜底：名单在打开 App 的那一刻才变成带标时，应用管理还没来得及置灰。`CustomAppLaunchCheck` 在 `blocked: true` 时附带 `blockedReason?: 'unreviewed' | 'restricted'`；命中 `'restricted'` 时运行页显示「此应用包含敏感内容，仅支持网页版与安卓版」，普通未审包保持「此版本仅支持运行通过审核的应用」 |
 | 桌面图标与备份往返 | 带标应用在 iOS 端 `source === 'file'`，桌面不画图标，原格子坐标经 `mergeLayoutForSave` / `launcherOrderForSave` 原位保留；导回网页版拉到名单后恢复过审态与桌面位置，标签照常从名单现查 |
 
 ## 统计、文档与测试联动
@@ -145,7 +145,7 @@ ALTER TABLE apps ADD COLUMN content_flags TEXT NOT NULL DEFAULT '[]';
 | `utils/iosPackage.ts` | 新增 `'restrictedCustomApps'` 门禁项 |
 | `utils/customApps/types.ts`、`review.ts`、`catalog.ts` | 标签类型与文案、名单 `restricted` 解析、目录 `restrictedApps` 解析与合并 |
 | `utils/customApps/installLink.ts`、`installed.ts`、`reviewSync.ts` | 按平台定来源、iOS 拒装拒跑原因 |
-| `components/customApps/CustomAppCatalog.tsx`、`apps/AppManagerApp.tsx`、`apps/CustomAppRunner.tsx` | 浏览页默认折叠、全入口标签胶囊、iOS 敏感限制提示 |
+| `apps/AppMarketApp.tsx`、`components/customApps/AppMarketHome.tsx`、`apps/AppManagerApp.tsx`、`apps/CustomAppRunner.tsx` | 应用市场默认折叠、全入口标签胶囊、iOS 敏感限制提示 |
 | `utils/customAppAnalytics.ts`、`utils/customAppAnalytics.test.ts` | 链接安装新增 `'platform-restricted'` 固定枚举 |
 | `utils/customApps/*.test.ts`、`utils/customAppsPackageGate.test.ts` | 上述全部客户端与 iOS 门禁回归测试 |
 | `docs/custom-apps.md`、`docs/ios-package.md`、`docs/amsg2-relay.md`、`docs/analytics.md`、`docs/sully-11-handbook.md` | 文档与手册同步 |

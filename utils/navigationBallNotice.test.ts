@@ -16,7 +16,7 @@ it('does not acknowledge rendering, and routes an explicit settings choice exact
   const onDone = vi.fn(), onConfigure = vi.fn();
   await act(async () => root.render(React.createElement(StrictMode, {}, React.createElement(NavigationBallNotice, { onDone, onConfigure }))));
   expect(localStorage.getItem(NAVIGATION_BALL_NOTICE_KEY)).toBeNull();
-  const button = [...host.querySelectorAll('button')].find(item => item.textContent === '去设置')!;
+  const button = [...host.querySelectorAll('button')].find(item => item.textContent === '前往设置')!;
   await act(async () => { button.click(); button.click(); });
   expect(onConfigure).toHaveBeenCalledOnce(); expect(onDone).not.toHaveBeenCalled();
   expect(localStorage.getItem(NAVIGATION_BALL_NOTICE_KEY)).toBe('1'); expect(localStorage.getItem('sully_navigation_ball_enabled_v1')).toBeNull();

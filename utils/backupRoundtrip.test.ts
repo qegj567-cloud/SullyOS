@@ -10,16 +10,16 @@ import { saveGroupGameRecap } from './groupChat/gameRecap';
 import { importChatRecordText, readChatRecordPage } from './chatRecordManagement';
 import { formatChatTextExport } from './chatTextExport';
 import { putImageBlob, dataUrlToBlob, getBlobForRef, deleteBlobRef, restoreBlobRef } from './blobRef';
-import { collectBlobRefs, writeBlobsToZip, readBlobsIndex, restoreBlobsFromZip, BLOBS_INDEX_FILE } from './backupBlobs';
+import { collectBlobRefs, readBlobsIndex, restoreBlobsFromZip, BLOBS_INDEX_FILE } from './backupBlobs';
 import { encodeVectorsForBackup, MemoryVectorDB } from './memoryPalace/db';
-import { createBackupArchive } from './backupArchive';
-import { streamBackupVectors } from './backupStoreStreaming';
-import { writeV2Backup, assembleV2Backup, shardFileName, type ShardLimits } from './backupFormat';
+import { shardFileName } from './backupFormat';
 import { ActiveMsgStore } from './activeMsgStore';
 import {loadCreatorPartsForRender} from './creatorPartsBlob';
 import {homeFigureSeed} from './homeFigureSeed';
 import {healLocalStorageMirror} from './lsMirror';
 import {readPhotoLooks,PHOTO_LOOK_LIBRARY_KEY} from '../apps/room3d/photoLookStorage';
+import { createLegacyArchive, readLegacyFullData } from '../test/fixtures/legacyBackupWriter';
+import { assembleV2Backup, writeBlobsToZip, streamBackupVectors, writeV2Backup, type ShardLimits } from '../test/fixtures/legacyBackupWriter';
 
 // fake-indexeddb 已通过 test-setup.ts 注入。
 // 这组用例走「真实链路」：writeV2Backup → assembleV2Backup → DB.importFullData，钉死 v2 改造
@@ -94,7 +94,7 @@ describe('v2 真实链路：分片 → 组装 → importFullData', () => {
         state.shop.staff.push({...state.shop.staff[0], id:'application-' + date, inHouseCat:false, name:'梅子扣', recruitRarity:'SR', ownerCharId:'owner'});
         await DB.saveBankState(state);
         const archive = new JSZip();
-        await writeV2Backup(archive, await DB.exportFullData() as any);
+        await writeV2Backup(archive, await readLegacyFullData() as any);
         const loaded = await JSZip.loadAsync(await archive.generateAsync({type:'uint8array'}), {checkCRC32:true});
         const manifest = JSON.parse(await loaded.file('manifest.json')!.async('string'));
         await DB.saveBankState(initialBankState(date));
@@ -142,7 +142,7 @@ describe('v2 真实链路：分片 → 组装 → importFullData', () => {
             await DB.saveTask(task);
             const zip = new FakeZip();
             const refs = new Set<string>();
-            const manifest = await writeV2Backup(zip, await DB.exportFullData() as any, {onSerialized: text => collectBlobRefs(text,refs)});
+            const manifest = await writeV2Backup(zip, await readLegacyFullData() as any, {onSerialized: text => collectBlobRefs(text,refs)});
             expect(refs.has(cover)).toBe(true);
             await writeBlobsToZip(zip,refs,getBlobForRef);
             await DB.deleteAsset('time_contract_cover');
@@ -168,6 +168,28 @@ describe('v2 真实链路：分片 → 组装 → importFullData', () => {
             await seedStore('tasks', []);
         }
     });
+    it('Spark 主页卡片连同头像随聊天记录导出并恢复', async () => {
+        const avatar = await putImageBlob(new Blob([new Uint8Array([1,2,3])], {type:'image/png'}));
+        const sparkProfile = {name:'晚风', avatar, sparkId:'10240816', bio:'收集傍晚的云', followingCount:'86', followerCount:'12.5k', likeCount:'8902'};
+        const card = {charId:'spark-reader', role:'user' as const, type:'social_profile_card' as const, content:'[用户分享了自己的 Spark 主页]', metadata:{sparkProfile}};
+        try {
+            await DB.saveMessage(card);
+            await DB.saveMessage({...card, charId:'user', groupId:'spark-group'});
+            const zip = new FakeZip(), refs = new Set<string>();
+            const manifest = await writeV2Backup(zip, await readLegacyFullData() as any, {onSerialized: text => collectBlobRefs(text,refs)});
+            await writeBlobsToZip(zip,refs,getBlobForRef);
+            await deleteBlobRef(avatar);
+            await seedStore('messages', []);
+            await restoreBlobsFromZip(zip, await readBlobsIndex(zip), restoreBlobRef);
+            await DB.importFullData(await assembleV2Backup(zip, manifest) as any);
+            expect((await DB.getMessagesByCharId('spark-reader',true))[0]).toMatchObject(card);
+            expect((await DB.getGroupMessages('spark-group'))[0]).toMatchObject({type:card.type, metadata:card.metadata});
+            expect((await getBlobForRef(avatar))?.size).toBe(3);
+        } finally {
+            await deleteBlobRef(avatar);
+            await seedStore('messages', []);
+        }
+    });
     it('群游戏战报只发一次，画稿和可读结果随群消息恢复', async () => {
         const groupId = 'drawing-table';
         const recap = { text: '你画我猜：猜中的是小雨，谜底是帽子。', html: '<svg viewBox="0 0 30 20"><path d="M2 14 Q15 1 28 14" /></svg>' };
@@ -175,7 +197,7 @@ describe('v2 真实链路：分片 → 组装 → importFullData', () => {
         const [first, second] = await Promise.all([send(), send()]);
         expect(first).toBe(second);
         const zip = new FakeZip();
-        const manifest = await writeV2Backup(zip, await DB.exportFullData() as any);
+        const manifest = await writeV2Backup(zip, await readLegacyFullData() as any);
         await seedStore('messages', []);
         await DB.importFullData(await assembleV2Backup(zip, manifest) as any);
         await send();
@@ -197,7 +219,7 @@ describe('v2 真实链路：分片 → 组装 → importFullData', () => {
         await seedStore('groups', [{ id: 'g', name: '朋友群', members: ['a'], topicBoxes: [box], psycheEnabled: true, translationEnabled: true, voiceEnabled: true, npcs }]);
         await seedStore('messages', [{ id: 901, charId: 'a', type: 'group_topic_card', role: 'system', content: box.summary, metadata: { groupTopicBox: box } }]);
         const zip = new FakeZip();
-        const manifest = await writeV2Backup(zip, await DB.exportFullData() as any);
+        const manifest = await writeV2Backup(zip, await readLegacyFullData() as any);
         await seedStore('groups', []);
         await seedStore('messages', []);
         await DB.importFullData(await assembleV2Backup(zip, manifest) as any);
@@ -230,7 +252,7 @@ describe('v2 真实链路：分片 → 组装 → importFullData', () => {
         await DB.saveAssetRaw('home_secrets_v1_home-owner',secret);
         localStorage.setItem(PHOTO_LOOK_LIBRARY_KEY,JSON.stringify(looks));
         localStorage.setItem('sully-home3d-quality','eco');
-        const exported = await DB.exportFullData(), zip = new FakeZip(), tokens = new Set<string>();
+        const exported = await readLegacyFullData(), zip = new FakeZip(), tokens = new Set<string>();
         const manifest = await writeV2Backup(zip,exported as any,{onSerialized:s=>collectBlobRefs(s,tokens)});
         expect(tokens.has(token)).toBe(true);
         expect((await writeBlobsToZip(zip,tokens,getBlobForRef)).missing).toEqual([]);
@@ -259,7 +281,7 @@ describe('v2 真实链路：分片 → 组装 → importFullData', () => {
         ]);
         await seedStore('messages', [{ id: 901, charId: 'camera-on', role: 'user', type: 'image', content: token }]);
         await seedStore('gallery', [{ id: 'camera-photo', url: token }]);
-        const exported = await DB.exportFullData();
+        const exported = await readLegacyFullData();
         const zip = new FakeZip(), tokens = new Set<string>();
         const manifest = await writeV2Backup(zip, exported as any, { onSerialized: s => collectBlobRefs(s, tokens) });
         expect(tokens.has(token)).toBe(true);
@@ -326,7 +348,7 @@ describe('v2 真实链路：分片 → 组装 → importFullData', () => {
         });
 
         // 勾了「包含后端连接」才带走（默认不带，见下面那条守卫）
-        const exported = await DB.exportFullData({ includeBackendConnection: true });
+        const exported = await readLegacyFullData({ includeBackendConnection: true });
         expect(exported.amsg2GlobalConfig?.workerUrl).toBe('https://amsg.example.workers.dev');
 
         const zip = new FakeZip();
@@ -357,7 +379,7 @@ describe('v2 真实链路：分片 → 组装 → importFullData', () => {
             workerUrl: 'https://amsg.example.workers.dev',
             instantChatSupported: false, // 备份那会儿那台 Worker 还是旧版
         });
-        const exported = await DB.exportFullData({ includeBackendConnection: true });
+        const exported = await readLegacyFullData({ includeBackendConnection: true });
 
         // 这台机器上的 Worker 早就更新过了
         await ActiveMsgStore.saveGlobalConfig({ workerUrl: '', instantChatSupported: true });
@@ -379,7 +401,7 @@ describe('v2 真实链路：分片 → 组装 → importFullData', () => {
             instantChatEnabled: true,
         });
 
-        const exported = await DB.exportFullData();
+        const exported = await readLegacyFullData();
         const config: any = exported.amsg2GlobalConfig;
 
         expect(config?.workerUrl).toBeUndefined();
@@ -416,9 +438,9 @@ describe('v2 真实链路：分片 → 组装 → importFullData', () => {
         expect(after.instantChatEnabled).toBe(false);
     });
 
-    it('没配过 Worker 的用户：备份里干脆不出现这一项', async () => {
-        await ActiveMsgStore.saveGlobalConfig({ workerUrl: '', masterKey: undefined });
-        const exported = await DB.exportFullData();
+    it('没配过 Worker、开关也都是默认的用户：备份里干脆不出现这一项', async () => {
+        await ActiveMsgStore.saveGlobalConfig({ workerUrl: '', masterKey: undefined, instantChatEnabled: undefined, cloudGen: undefined });
+        const exported = await readLegacyFullData();
         expect(exported.amsg2GlobalConfig).toBeUndefined();
     });
 
@@ -715,7 +737,7 @@ describe('v2 真实链路：向量二进制旁路', () => {
         const expectedDigest = await seedLargeVectorLibrary();
         const sourceNodes = await DB.getRawStoreData('memory_nodes');
 
-        const zip = createBackupArchive();
+        const zip = createLegacyArchive();
         const prewrittenVectors = await streamBackupVectors(zip);
         expect(prewrittenVectors).toEqual({ count: LARGE_VECTOR_COUNT, byteLength: LARGE_VECTOR_COUNT * LARGE_VECTOR_DIMENSIONS * 4 });
         await writeV2Backup(zip, { memoryNodes: sourceNodes }, { prewrittenVectors, mode: 'text_only' });

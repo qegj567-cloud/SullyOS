@@ -117,7 +117,7 @@ import { tryAcquireMaintenanceLock, releaseMaintenanceLock, currentMaintenanceHo
 import { withSharedAssetLock } from './sharedAssetLock';
 import { startStepTrace } from './taskTrace';
 import { DEFAULT_SPACE_ID } from './userSpaces';
-import { IS_IOS_PACKAGE } from './iosPackage';
+import { IS_PACKAGED_APP } from './iosPackage';
 import type { AppearancePreset, ChatTheme, CharacterProfile, CustomCreatorPart, Emoji, GalleryImage, Message, SongSheet } from '../types';
 
 /** 本工具会写的表。守卫测试断言它 ⊆ blobGc 的 REF_SOURCE_STORES（转出的 Blob 必须在 GC 视野内）。 */
@@ -131,7 +131,7 @@ const CARD_IMAGE_KEYS = ['charAvatar', 'photoDataUrl'] as const;
 const PLAIN_ASSET_IDS = new Set(['wallpaper', 'lock_wallpaper', 'wallpaper_user_backup', 'spark_user_bg']);
 
 export function optimizeReadMessage(error: unknown): string {
-    if (isOptimizeReadError(error)) return '暂时读不到部分本地数据，请保留应用数据，重新打开后再试';
+    if (isOptimizeReadError(error)) return '暂时无法读取部分本地数据，请保留应用数据，重新打开后重试';
     return error instanceof Error ? error.message : String(error);
 }
 
@@ -191,7 +191,7 @@ export interface OptimizeResult {
 
 type OrphanGcOutcome = Pick<OptimizeResult, 'orphansDeleted' | 'orphanBytesFreed' | 'orphansUndecided' | 'orphanGcSkipped'>;
 
-const ORPHAN_GC_LABEL = '清理没人用的图片';
+const ORPHAN_GC_LABEL = '清理未使用的图片';
 
 /** 孤儿图片清理的结局，统计上报用。取值全是写死的；张数、字节数和没执行的原因原文都不上报。 */
 export function orphanGcOutcomeLabel(r: OrphanGcOutcome): '清理了' | '没有可清理的' | '没执行' {
@@ -235,7 +235,7 @@ async function blobPoolSnapshot(): Promise<{ ids: string[]; bytes: number }> {
 async function collectOrphanImages(onChecking: (count: number) => void): Promise<OrphanGcOutcome> {
     const outcome: OrphanGcOutcome = { orphansDeleted: 0, orphanBytesFreed: 0, orphansUndecided: 0, orphanGcSkipped: null };
     if (mergeRewriteStarted) {
-        outcome.orphanGcSkipped = IS_IOS_PACKAGE ? '刚合并过重复图片，重新打开 App 后再点一次才会清理' : '刚合并过重复图片，等页面刷新后再点一次才会清理';
+        outcome.orphanGcSkipped = IS_PACKAGED_APP ? '刚合并过重复图片，需重新打开 App 后再次点击才会清理' : '刚合并过重复图片，需在页面刷新后再次点击才会清理';
         return outcome;
     }
     try {
@@ -243,7 +243,7 @@ async function collectOrphanImages(onChecking: (count: number) => void): Promise
         if (before.ids.length === 0) return outcome;
         const gc = await runBlobGcWithLockHeld(onChecking);
         if (gc.aborted) {
-            outcome.orphanGcSkipped = '检查图片还有没有地方在用时出了错，为安全起见一张都没删';
+            outcome.orphanGcSkipped = '检查图片使用情况时发生错误，为安全起见未删除任何图片';
             return outcome;
         }
         const after = await blobPoolSnapshot();

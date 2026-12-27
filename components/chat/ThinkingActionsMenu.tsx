@@ -15,14 +15,14 @@ export default function ThinkingActionsMenu({ onCopy, onTranslate, translated, p
         element?.showModal();
         return () => { element?.close(); if (previous?.isConnected) previous.focus({ preventScroll: true }); };
     }, []);
-    return createPortal(<dialog ref={dialog} className="thinking-actions" aria-label="心象操作"
+    return createPortal(<dialog ref={dialog} className="sully-psyche-actions thinking-actions" aria-label="心象操作"
         onCancel={event => { event.preventDefault(); event.stopPropagation(); onClose(); }}
         onClick={event => event.stopPropagation()} onPointerDown={event => event.stopPropagation()}
         onKeyDown={event => event.stopPropagation()}>
-        <p>心象</p>
-        <button type="button" onClick={onCopy}>复制全文{parallel ? '（对照）' : translated ? '（译文）' : ''}</button>
-        {onTranslate && <button type="button" disabled={busy} onClick={onTranslate}>{busy ? '翻译中…' : translated ? '查看原文' : hasTranslation ? '查看译文' : '翻译成中文'}</button>}
-        {onSettings && <button type="button" onClick={onSettings}>心象设置</button>}
-        <button type="button" className="thinking-actions-cancel" onClick={onClose}>取消</button>
+        <p className="sully-psyche-actions-title">心象</p>
+        <button type="button" className="sully-psyche-actions-item" onClick={onCopy}>复制全文{parallel ? '（对照）' : translated ? '（译文）' : ''}</button>
+        {onTranslate && <button type="button" className="sully-psyche-actions-item" disabled={busy} onClick={onTranslate}>{busy ? '翻译中…' : translated ? '查看原文' : hasTranslation ? '查看译文' : '翻译成中文'}</button>}
+        {onSettings && <button type="button" className="sully-psyche-actions-item" onClick={onSettings}>心象设置</button>}
+        <button type="button" className="sully-psyche-actions-cancel thinking-actions-cancel" onClick={onClose}>取消</button>
     </dialog>, document.body);
 }

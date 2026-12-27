@@ -37,7 +37,7 @@ export function HomePresenceBubbles({editor,character,enabled,canInvite=false,on
  const dismiss=()=>{if(!pending.current)return;clock.current.offered=Date.now();clock.current.consumed=pending.current.key;pending.current=undefined;setView(undefined);};
  if(view.offer)return <div className="home-presence-bubble home-presence-invite" style={style}>
   <button className="home-presence-listen" aria-label={(character?.name||'角色')+'有话想说，点击听听'} title="想和你说点什么" onClick={()=>{const scene=editor.getHomeScene(),offer=pending.current;if(!offer||!scene.present||scene.roomId!==view.roomId)return;dismiss();onInitiative({id:createLocalId(),roomId:scene.roomId,reason:offer.reason});}}>···</button>
-  <button className="home-presence-dismiss" aria-label="关闭这次说话邀请" title="暂时不听" onClick={e=>{e.stopPropagation();dismiss();}}>×</button>
+  <button className="home-presence-dismiss" aria-label="关闭此说话邀请" title="暂时不听" onClick={e=>{e.stopPropagation();dismiss();}}>×</button>
  </div>;
  return <div className="home-presence-bubble" style={style} aria-label={view.petName?'正在想着宠物'+view.petName:view.emoji?'情绪想象':'正在想事情'} title={view.petName?'想到了'+view.petName:undefined}>{view.petName?(view.petPortrait?<img src={view.petPortrait} alt={view.petName}/>:<span className="home-presence-emoji">🐾</span>):view.code?<img src={`${import.meta.env.BASE_URL}room3d/thoughts/${view.code}.svg`} alt=""/>:<span className="home-presence-emoji">{view.emoji}</span>}</div>;
 }

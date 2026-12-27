@@ -359,7 +359,7 @@ public class DesktopPetRecoveryTest {
                     member(session,"consent").setLong(session,SystemClock.elapsedRealtime()-151_000);
                     invoke(runningService(),"timeOutPhoto");
                     DesktopPetService.finishScreenshot("test-session","expired","late");
-                    assertNotNull(menuText(popup(pet),"识图超时，这次没收到回复"));
+                    assertNotNull(menuText(popup(pet),"识图超时，未收到回复"));
                     invoke(pet,"dismissPopup");
                     confirmed(pet,"hidden");
                     DesktopPetService.setForeground(true);

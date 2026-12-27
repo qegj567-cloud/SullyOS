@@ -6,7 +6,10 @@ import {useLocalBackHandler} from '../../hooks/useLocalBackHandler';
 import {AppID, type AppConfig} from '../../types';
 import {trackHomeShortcut} from '../../utils/homeShortcutAnalytics';
 import {assignHomeShortcut, homeShortcutApps, homeShortcutById, isShortcutSkin, type ShortcutSkin} from '../../utils/homeShortcuts';
+import {useDisabledApps} from '../../utils/disabledApps';
 import {useModalOpenMarker} from '../../utils/modalOpenMarker';
+import {matchesSearch} from '../../utils/textSearch';
+import SearchField from './SearchField';
 import TokenImg from './TokenImg';
 import './homeShortcuts.css';
 
@@ -30,15 +33,18 @@ export function useHomeShortcutOpen() {
 export function useHomeShortcuts(): ShortcutFactory {
   const interactions = useContext(Shortcuts);
   const {theme, openApp, customIcons} = useOS();
+  const disabledApps = useDisabledApps();
   return (slot, fallback, onOpen) => {
     const original = homeShortcutById.get(fallback)!;
     const saved = isShortcutSkin(theme.skin) ? theme.homeShortcuts?.[theme.skin]?.[slot] : undefined;
-    const app = (saved && homeShortcutById.get(saved)) || original;
+    // 换上来的应用停用后先退回这个位置原来的应用；原来的也停用了就不显示这个位置。
+    const app = (saved && !disabledApps.has(saved) && homeShortcutById.get(saved)) || original;
     const open = () => (onOpen ?? openApp)(app.id);
     return {
       id: app.id, app, replaced: app.id !== fallback, icon: shortcutIcon(app, customIcons?.[app.id]),
       // Isolated theme previews can show the same icon without mounting a picker.
-      props: interactions?.(slot, app, original, open) ?? {type:'button', 'data-home-shortcut':slot, onClick:open},
+      props: {...(interactions?.(slot, app, original, open) ?? {type:'button', 'data-home-shortcut':slot, onClick:open}),
+        ...(disabledApps.has(app.id) ? {hidden: true} : {})},
     };
   };
 }
@@ -146,6 +152,9 @@ const aliases: Partial<Record<AppID, string>> = {
   [AppID.Chat]: '聊天 消息 私聊', [AppID.Social]: '社交 动态', [AppID.Game]: '游戏 跑团',
 };
 
+export const matchesAppSearch = (app: AppConfig, query: string) =>
+  matchesSearch(`${app.name} ${app.id} ${aliases[app.id] ?? ''}`, query);
+
 function ShortcutPicker({selection, close}: {selection: Selection; close: () => void}) {
   const {theme, updateTheme, customIcons, addToast} = useOS();
   const {skin, slot, app, fallback, button} = selection;
@@ -153,9 +162,8 @@ function ShortcutPicker({selection, close}: {selection: Selection; close: () => 
   const backdrop = useRef(false);
   const [query, setQuery] = useState('');
   const [saving, setSaving] = useState(false);
-  const search = query.trim().toLowerCase();
-  const items = homeShortcutApps.filter(item =>
-    [item.name, item.id, aliases[item.id]].some(text => text?.toLowerCase().includes(search)));
+  const disabledApps = useDisabledApps();
+  const items = homeShortcutApps.filter(item => !disabledApps.has(item.id) && matchesAppSearch(item, query));
 
   useModalOpenMarker(true);
   useLocalBackHandler(() => { if (!saving) close(); return true; }, 40);
@@ -195,10 +203,9 @@ function ShortcutPicker({selection, close}: {selection: Selection; close: () => 
     </header>
     <label>
       <MagnifyingGlass size={19}/>
-      <input type="search" placeholder="搜索应用" aria-label="搜索应用" value={query}
-        onChange={e => setQuery(e.target.value)}/>
+      <SearchField icon={false} className="flex-1 -mr-3.5" inputClassName="" placeholder="搜索应用" aria-label="搜索应用" value={query} onChange={setQuery}/>
     </label>
-    <div className="home-shortcut-options" key={search}>
+    <div className="home-shortcut-options" key={query.trim()}>
       {items.map(item => <button type="button" key={item.id} aria-pressed={app.id === item.id} disabled={saving}
         onClick={() => void choose(item.id)}>
         <span aria-hidden="true">{shortcutIcon(item, customIcons?.[item.id])}
@@ -206,7 +213,7 @@ function ShortcutPicker({selection, close}: {selection: Selection; close: () => 
         </span>
         {item.name}
       </button>)}
-      {!items.length && <p role="status">没有找到这个应用</p>}
+      {!items.length && <p role="status">未找到匹配的应用</p>}
     </div>
     <footer><button type="button" disabled={saving || app.id === fallback.id} onClick={() => void choose(fallback.id)}>
       <ArrowCounterClockwise size={17}/>恢复默认 · {fallback.name}

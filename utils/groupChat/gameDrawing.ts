@@ -40,7 +40,7 @@ export function sketchToPng(drawing: PencilDrawing): string {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = PIXELS;
     const context = canvas.getContext('2d');
-    if (!context) throw new Error('无法生成草图图片，请重新打开游戏再试。');
+    if (!context) throw new Error('无法生成草图图片，请重新打开游戏后重试。');
     context.scale(PIXELS / 100, PIXELS / 100);
     context.fillStyle = PAPER;
     context.fillRect(0, 0, 100, 100);

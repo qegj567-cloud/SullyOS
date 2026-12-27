@@ -13,7 +13,7 @@ const PAGE_SIZE = 20;
 // 超过这个长度或有换行才给「展开」：两行放得下的不用点
 const LONG_CONTENT = 60;
 
-const tag = 'rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-500';
+const tag = 'rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold text-slate-500';
 
 interface Props {
   app: CustomAppSummary;
@@ -59,10 +59,10 @@ const CustomAppWriteLog: React.FC<Props> = ({ app, requestConfirm }) => {
   const undo = async (record: CustomAppWriteRecord) => {
     const loss = WRITE_UNDO_LOSSES[record.target];
     const confirmed = await requestConfirm({
-      title: '撤销这笔写入？',
+      title: '撤销此写入？',
       message: (
         <>
-          会删掉它写进去的 {record.effects.length} 条内容。
+          将删除已写入的 {record.effects.length} 条内容。
           {loss && <span className="mt-2 block">{loss}</span>}
         </>
       ),
@@ -101,28 +101,28 @@ const CustomAppWriteLog: React.FC<Props> = ({ app, requestConfirm }) => {
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm text-slate-700">{record.purposeLabel}</p>
             <div className="mt-1 flex flex-wrap items-center gap-1.5">
-              <span className="text-xs text-slate-400">{formatWriteTime(record.createdAt)}</span>
+              <span className="text-xs text-slate-500">{formatWriteTime(record.createdAt)}</span>
               <span className={tag}>{record.trigger === 'auto' ? '自动' : '手动'}</span>
               <span className={tag}>{record.asked ? '已确认' : '未询问'}</span>
             </div>
             {where && <p className="mt-1 break-words text-xs text-slate-500">{where}</p>}
           </div>
           {record.undoneAt !== undefined ? (
-            <span className="shrink-0 pt-0.5 text-xs font-bold text-slate-400">已撤销</span>
+            <span className="shrink-0 pt-0.5 text-xs font-bold text-slate-500">已撤销</span>
           ) : record.cannotUndo ? (
             // 迁入为独立用户时编号没能对上：拿旧编号删会找不到数据、误报成功，所以不给撤销
-            <span className="shrink-0 pt-0.5 text-xs font-bold text-slate-400">迁入后不能撤销</span>
+            <span className="shrink-0 pt-0.5 text-xs font-bold text-slate-500">迁入后不能撤销</span>
           ) : (
             <button
               onClick={() => void undo(record)}
               disabled={undoing !== null}
-              className="shrink-0 rounded-full bg-red-50 px-3 py-1 text-xs font-bold text-red-600 active:scale-95 transition-transform disabled:opacity-40"
+              className="relative before:absolute before:-inset-x-1 before:-inset-y-2 before:content-[''] shrink-0 rounded-full bg-red-50 px-3 py-1 text-xs font-bold text-red-600 active:scale-95 transition-transform disabled:opacity-40"
             >
               {undoing === record.id ? '撤销中…' : leftover ? '重试' : '撤销'}
             </button>
           )}
         </div>
-        {leftover > 0 && record.undoneAt === undefined && <p className="mt-1 text-xs text-red-500">还有 {leftover} 条没删掉</p>}
+        {leftover > 0 && record.undoneAt === undefined && <p className="mt-1 text-xs text-red-600">还有 {leftover} 条未删除</p>}
         <p
           className={`mt-2 whitespace-pre-wrap break-words rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600 ${
             open ? 'max-h-72 overflow-y-auto' : 'line-clamp-2'
@@ -131,7 +131,7 @@ const CustomAppWriteLog: React.FC<Props> = ({ app, requestConfirm }) => {
           {record.content}
         </p>
         {long && (
-          <button onClick={() => toggle(record.id)} aria-expanded={open} className="mt-1 text-xs font-bold text-slate-400 active:opacity-60">
+          <button onClick={() => toggle(record.id)} aria-expanded={open} className="relative before:absolute before:-inset-x-2 before:-top-1.5 before:-bottom-3.5 before:content-[''] mt-1 text-xs font-bold text-slate-500 active:opacity-60">
             {open ? '收起' : '展开'}
           </button>
         )}
@@ -143,14 +143,14 @@ const CustomAppWriteLog: React.FC<Props> = ({ app, requestConfirm }) => {
     <section className="rounded-2xl bg-white border border-slate-100 p-4">
       <h2 className="mb-2 text-xs font-bold text-slate-500">写入记录</h2>
       {records === null ? (
-        <p className="text-sm text-slate-400">…</p>
+        <p className="text-sm text-slate-500">…</p>
       ) : records === 'failed' ? (
         <div className="flex items-center justify-between gap-3">
-          <p className="text-sm text-slate-400">没读出来</p>
+          <p className="text-sm text-slate-500">读取失败</p>
           <button onClick={() => setVersion((n) => n + 1)} className="shrink-0 rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600 active:scale-95 transition-transform">重试</button>
         </div>
       ) : records.length === 0 ? (
-        <p className="text-sm text-slate-400">还没有写入记录</p>
+        <p className="text-sm text-slate-500">暂无写入记录</p>
       ) : (
         <>
           <ul className="space-y-3">{records.slice(0, shown).map(renderRecord)}</ul>

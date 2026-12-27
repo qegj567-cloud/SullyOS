@@ -67,11 +67,13 @@ export default function TravelAlbum({state,char,onTell,onPack,initialCard,readOn
  const writer=React.useRef<AbortController|null>(null);
  const [writing,setWriting]=useState(false);
  const [notice,setNotice]=useState('');
+ const [failedPart,setFailedPart]=useState<LetterPart|null>(null);
  useEffect(()=>{
-    setNotice('');setWriting(false);
+    setNotice('');setWriting(false);setFailedPart(null);
     return ()=>{writer.current?.abort();writer.current=null;};
  },[key,view]);
- async function compose(part:LetterPart){
+ /** retry：用户已经确认过，失败后直接重试不再问一遍。 */
+ async function compose(part:LetterPart,retry=false){
     if(readOnly||!card||card.arrival||writer.current)return;
     const subject=part==='note'?'寄语':part==='story'?'见闻':'寄语和见闻';
     const rewrite=part==='note'?!!postcardNote(card):part==='story'?!!card.story:false;
@@ -81,19 +83,19 @@ export default function TravelAlbum({state,char,onTell,onPack,initialCard,readOn
     const ctl=new AbortController();
     writer.current=ctl;
     try{
-        const approved=await requestConfirm({title:action+'？',confirmText:action,variant:'info',
-            message:(isSelfPet(lead.id)?'自己的桌宠带队，对话 API 只读取行程和保留的文字，不读取私聊。':
+        const approved=retry||await requestConfirm({title:action+'？',confirmText:action,variant:'info',
+            message:(isSelfPet(lead.id)?'自己的桌宠带队，对话 API 仅读取行程和保留的文字，不读取私聊。':
                 '对话 API 会结合'+lead.name+'的角色设定、可见私聊、记忆、行程和保留的文字，用桌宠的口吻写信。')+
                 (card.c.length>1?'同游伙伴共用这张卡。':'')+
                 (rewrite?'写好后替换原文'+(part==='story'?'及手记中收录的这段见闻':'')+'，已分享的内容不变。':'')});
         if(!approved||ctl.signal.aborted)return;
-        setWriting(true);setNotice('');
+        setWriting(true);setNotice('');setFailedPart(null);
         const {writeReturnNote,letterError}=await import('../../utils/desktopPet/returnNote');
         try{
             const result=await writeReturnNote(card,os,ctl.signal,part);
             if(!ctl.signal.aborted)setNotice(result==='written'?subject+'已写好。':'明信片已变动，请重新打开。');
-        }catch(error){if(!ctl.signal.aborted)setNotice(letterError(error));}
-    }catch{if(!ctl.signal.aborted)setNotice('未能打开写信功能，请稍后重试。');}
+        }catch(error){if(!ctl.signal.aborted){setNotice(letterError(error));setFailedPart(part);}}
+    }catch(error){console.warn('[桌宠] 写信功能打开失败',error);if(!ctl.signal.aborted)setNotice('未能打开写信功能，请稍后重试。');}
     finally{if(writer.current===ctl){writer.current=null;setWriting(false);}}
  }
  React.useLayoutEffect(()=>{
@@ -146,7 +148,7 @@ export default function TravelAlbum({state,char,onTell,onPack,initialCard,readOn
             album={{readOnly,owner:char,letters:cards,page:i,total:matching.length,turn,direction,filter,select:filterBy,
                 recorded:travelLetter(state,card,char.id).recorded,
                 teller:characters.find(c=>c.id===card.c[0])||char,
-                writing,notice,compose,cancel:()=>{writer.current?.abort();writer.current=null;setWriting(false);setNotice('已停止写信。');},
+                writing,notice,compose,failedPart,cancel:()=>{writer.current?.abort();writer.current=null;setWriting(false);setNotice('已停止写信。');},
                 onTell:()=>onTell(card),onShare:isSelfPet(char.id)?undefined:share,onRemove:()=>void remove()}}
         />:<>
         <AlbumHeading owner={char.name} letters={cards} filter={filter} select={filterBy}/>

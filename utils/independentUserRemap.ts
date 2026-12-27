@@ -1,3 +1,4 @@
+import { spliceJsonText } from './backupExport';
 import { createLocalId } from './localId';
 import { collectBlobRefs } from './backupBlobs';
 import { isSharedSpaceKey } from './userSpaces';
@@ -8,8 +9,11 @@ import { PET_STATE_KEY } from './desktopPet/petRecord';
 import { isSelfPet } from './desktopPet/self';
 import type { PetState } from './desktopPet/state';
 import { MARKET_RECORD_ID } from './vrWorld/marketStore';
+import { isCloudGenStorageKey } from './cloudGen/types';
+import { SCHEDULE_STOPPED_KEY } from './scheduleFeature';
 import { isDisposableLocalKey, parseLegacyCreatorDraftKey } from './localDocumentKeys';
 import { isChatDraft } from './localDocumentBackup';
+import { isPrivateLocationKey } from './userLocationPrivacy';
 import { CHAT_UNREAD_KEY } from './chatUnread';
 
 // 「迁入为新用户」改编号规则的唯一一份。整份数据一次改完的 remapIndependentUser（independentUserImport.ts）也调用这里。
@@ -18,8 +22,8 @@ export const newImportedBlobId = () => `b_${Date.now().toString(36)}_${createLoc
 /** Connections and pending deliveries belong to the original installation, not the copied history. */
 export const canMigrateLocalKey = (key: string) => !isSharedSpaceKey(key) && !isCanaryDeviceStorageKey(key)
     && !isDisposableLocalKey(key) && !parseLegacyCreatorDraftKey(key)
-    && key !== NAV_APPEARANCE_KEY && key !== CHAT_UNREAD_KEY
-    && !/location|geolocation|latitude|longitude|privacy|user_spaces_catalog|import.*progress|^sully_(?:user_spaces|active_user_space|space_)|amsg|active.?msg|push_|notification_target|pending.*(?:job|result)/i.test(key);
+    && key !== CHAT_UNREAD_KEY && key !== NAV_APPEARANCE_KEY && key !== SCHEDULE_STOPPED_KEY && !isCloudGenStorageKey(key)
+    && !isPrivateLocationKey(key) && !/user_spaces_catalog|import.*progress|^sully_(?:user_spaces|active_user_space|space_)|amsg|active.?msg|push_|notification_target|pending.*(?:job|result)/i.test(key);
 
 const referenceField = (key: string) => /(?:Ids?|_ids?)$/.test(key)
     || ['id', 'key', 'sender', 'author', 'owner', 'speaker', 'target', 'from', 'to', 'members', 'participants', 'deliveredTo', 'romanticPairs', 'relatedTo', 'bubbleStyle', 'recordedBy'].includes(key);
@@ -86,8 +90,7 @@ export function createIndependentUserRemap(blobIds: Map<string, string>) {
                 let parsed: any;
                 try { parsed = JSON.parse(value); } catch { /* Not serialized data. */ }
                 if (parsed && typeof parsed === 'object') {
-                    const next = walk(parsed, key);
-                    return JSON.stringify(next) === JSON.stringify(parsed) ? value : JSON.stringify(next);
+                    return spliceJsonText(value, parsed, walk(parsed, key));
                 }
             }
             const refs = new Set<string>(); collectBlobRefs(value, refs);
@@ -181,6 +184,9 @@ export function createIndependentUserRemap(blobIds: Map<string, string>) {
                 if (copy.awayMessage) copy.awayMessage = { ...copy.awayMessage, enabled: false };
                 if (copy.dateLeaveReminder) copy.dateLeaveReminder = { ...copy.dateLeaveReminder, enabled: false };
             }
+            // 两份存档可能连着同一台 Worker，照搬会让同一件事响两次；迁入后由用户重新打开。
+            if (store === 'med_plans') delete copy.reminder;
+            if (store === 'life_record_settings' && copy.waterReminder) copy.waterReminder = { ...copy.waterReminder, enabled: false, sender: 'app' };
             if (store === 'assets' && row.id === 'ls_mirror_v1') {
                 // The mirror can repopulate localStorage at startup. Filter it just like live settings.
                 let mirror = typeof row.data === 'string' ? JSON.parse(row.data) : row.data;

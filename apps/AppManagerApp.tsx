@@ -1,11 +1,13 @@
-// 应用管理：安装和管理自定义 App 的唯一入口。设计见 docs/custom-apps.md「应用管理」。
+// 应用管理：管理已安装的自定义 App，安装文件和安装链接。找新的 App 在应用市场（AppMarketApp.tsx）。设计见 docs/custom-apps.md「应用管理」。
 // 包里的名字、作者、描述、图标都不可信：只当纯文本显示，图标只进 <img src>。
 // 过没过审只看包的指纹在审核名单里的状态（docs/custom-apps.md「审核」），列表页和安装页打开时各拉一次名单。
-// 包从四条路进安装页：选文件、协同工作做的、用安装链接下载的过审包、在「浏览 App」里点的（docs/custom-apps.md「安装的几条路」）。
+// 包从三条路进这里的安装页：选文件、协同工作做的、用安装链接下载的过审包（docs/custom-apps.md「安装的几条路」）。
 // iOS 包只装得了、跑得了过审的 App：没有「导入 App 包」和开发文档，从备份带来的未审 App 能看、能导出、能卸载，不能打开。
+// 内置应用的停用和启用也在这里，见 docs/builtin-app-toggle.md。
 // 敏感标签不存进已装记录，显示时拿指纹对本机存的名单现查。iOS 包里带标的记作未审，同样变淡、打不开，行上显示标签而不是「未经审核」。
 import React, { useEffect, useRef, useState } from 'react';
-import { CaretRight, CircleNotch, DownloadSimple, LinkSimple, PencilSimple, Storefront } from '@phosphor-icons/react';
+import { Capacitor } from '@capacitor/core';
+import { CaretRight, CircleNotch, DownloadSimple, GlobeHemisphereWest, LinkSimple, SquaresFour } from '@phosphor-icons/react';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { formatBytes } from '../utils/format';
@@ -14,8 +16,9 @@ import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
 import { readCustomAppPackage } from '../utils/customApps/package';
 import {
   clearCustomAppData,
-  installCustomApp,
+  discardHeldCustomAppGrants,
   resetCustomAppIcon,
+  restoreHeldCustomAppGrants,
   setCustomAppDisabled,
   setCustomAppIcon,
   setCustomAppQuota,
@@ -24,10 +27,11 @@ import {
   type CustomAppSummary,
 } from '../utils/customApps/installed';
 import type { CustomAppPackage, InstalledCustomApp } from '../utils/customApps/types';
-import { trackCustomAppGuideDownload, trackCustomAppIconChanged, trackCustomAppImport, trackCustomAppShare, trackCustomAppUninstalled, type CustomAppImportOrigin, type CustomAppLinkEntry } from '../utils/customAppAnalytics';
+import { trackCustomAppGuideDownload, trackCustomAppHeldGrants, trackCustomAppIconChanged, trackCustomAppImport, trackCustomAppShare, trackCustomAppUninstalled, type CustomAppImportOrigin, type CustomAppLinkEntry } from '../utils/customAppAnalytics';
 import { CUSTOM_APP_DEV_GUIDE_DOWNLOAD } from '../utils/customApps/devGuide';
 import { shareOrDownloadBlob } from '../utils/shareExport';
 import { processImage } from '../utils/file';
+import { useCropPicker } from '../components/os/ImageCropDialog';
 import CustomAppIcon from '../components/customApps/CustomAppIcon';
 import CustomAppPermissions from '../components/customApps/CustomAppPermissions';
 import CustomAppWidgetList from '../components/customApps/CustomAppWidgetList';
@@ -37,20 +41,25 @@ import SettingsSelect from '../components/settings/SettingsSelect';
 import Switch from '../components/os/Switch';
 import BackButton from '../components/os/BackButton';
 import CustomAppGrants from '../components/customApps/CustomAppGrants';
+import CustomAppHeldGrants, { HELD_GRANTS_REFUSED_TEXT } from '../components/customApps/CustomAppHeldGrants';
 import CustomAppWriteLog from '../components/customApps/CustomAppWriteLog';
 import CustomAppReportPanel from '../components/customApps/CustomAppReportPanel';
 import CustomAppLinkInstall from '../components/customApps/CustomAppLinkInstall';
 import Modal from '../components/os/Modal';
 import { buildCustomAppPackageExport } from '../utils/customApps/packageExport';
 import { listCustomAppWrites } from '../utils/customApps/writes';
-import { customAppContentFlags, customAppFingerprint, customAppInstallLink, type CustomAppContentFlag } from '../utils/customApps/review';
+import { copyCustomAppInstallLink } from '../utils/customApps/installLink';
+import { customAppContentFlags, type CustomAppContentFlag } from '../utils/customApps/review';
 import { readStoredCustomAppReviewList } from '../utils/customApps/reviewList';
 import { refreshCustomAppReview } from '../utils/customApps/reviewSync';
-import { CustomAppInstallRefusedError, canOpenCustomApp, reviewSourceOf } from '../utils/customApps/installed';
+import { canOpenCustomApp } from '../utils/customApps/installed';
 import { packageHas } from '../utils/iosPackage';
-import CustomAppCatalog from '../components/customApps/CustomAppCatalog';
+import BuiltinAppList from '../components/settings/BuiltinAppList';
+import CustomAppNetworkProxy from '../components/customApps/CustomAppNetworkProxy';
+import CustomAppInstallPage, { AppHeading, Description, UnreviewedBadge, card, rowButton, sectionTitle } from '../components/customApps/CustomAppInstallPage';
 import CustomAppFlagBadges from '../components/customApps/CustomAppFlagBadges';
-import type { CustomAppCatalogEntry } from '../utils/customApps/catalog';
+import { AppID } from '../types';
+import { useDisabledApps } from '../utils/disabledApps';
 
 const MB = 1024 * 1024;
 const QUOTA_STEPS_MB = [5, 10, 20, 50, 100, 200];
@@ -58,102 +67,12 @@ const QUOTA_STEPS_MB = [5, 10, 20, 50, 100, 200];
 type Page = { kind: 'list' }
   | { kind: 'install'; pkg: CustomAppPackage; origin: CustomAppImportOrigin }
   | { kind: 'detail'; id: string }
-  // 浏览 App；selected 是正在看的那一个
-  | { kind: 'catalog'; selected?: CustomAppCatalogEntry };
-
-const card = 'rounded-2xl bg-white border border-slate-100 p-4';
-const sectionTitle = 'mb-2 text-xs font-bold text-slate-500';
-const rowButton = 'w-full flex items-center justify-between rounded-2xl bg-white border border-slate-100 px-4 py-3.5 text-sm text-slate-700 active:bg-slate-50';
-
-const UnreviewedBadge = () => (
-  <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">未经审核</span>
-);
+  | { kind: 'builtin' }
+  | { kind: 'proxy' };
 
 /** 已装 App 带的敏感标签：拿指纹对本机存的名单现查；指纹还没算过的当没有。 */
 const installedFlags = (app: CustomAppSummary, list = readStoredCustomAppReviewList()): CustomAppContentFlag[] =>
   app.fingerprint ? customAppContentFlags(app.fingerprint, list) : [];
-
-/** 名字、作者、版本，安装页和详情页的头部。详情页传 onIconClick：点图标就是换图标；note 放在作者那行下面。 */
-const AppHeading: React.FC<{ name: string; icon: string; author: string; version: string; unreviewed: boolean; flags: readonly CustomAppContentFlag[]; onIconClick?: () => void; note?: React.ReactNode; children?: React.ReactNode }> = ({ name, icon, author, version, unreviewed, flags, onIconClick, note, children }) => (
-  <div className={`${card} flex items-center gap-3`}>
-    {onIconClick ? (
-      <button onClick={onIconClick} aria-label="更换图标" className="relative shrink-0 active:scale-95 transition-transform">
-        <CustomAppIcon name={name} icon={icon} className="w-14 h-14 rounded-2xl text-2xl" />
-        <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border border-slate-100 bg-white text-slate-500 shadow-sm">
-          <PencilSimple size={11} weight="bold" />
-        </span>
-      </button>
-    ) : <CustomAppIcon name={name} icon={icon} className="w-14 h-14 rounded-2xl text-2xl" />}
-    <div className="min-w-0 flex-1">
-      <div className="flex items-center gap-1.5">
-        <span className="min-w-0 truncate text-base font-semibold text-slate-800">{name}</span>
-        {unreviewed && <UnreviewedBadge />}
-      </div>
-      <p className="mt-0.5 truncate text-xs text-slate-500">{author} · v{version}</p>
-      <CustomAppFlagBadges flags={flags} />
-      {note}
-    </div>
-    {children}
-  </div>
-);
-
-const Description: React.FC<{ text: string }> = ({ text }) => text.trim()
-  ? <p className={`${card} text-sm text-slate-600 whitespace-pre-wrap break-words`}>{text}</p>
-  : null;
-
-/** 安装页：只告知，不授权。 */
-const InstallPage: React.FC<{ pkg: CustomAppPackage; existing?: CustomAppSummary; busy: boolean; onViewSource: () => void; onInstall: () => void; onCancel: () => void }> = ({ pkg, existing, busy, onViewSource, onInstall, onCancel }) => {
-  const { manifest } = pkg;
-  // 按这个包的指纹对名单；进页面时拉一次新的，没拉到就用本机存的。安装时按同一份本机名单定来源。核对出结果之前按未审显示
-  const [reviewed, setReviewed] = useState(false);
-  const [flags, setFlags] = useState<CustomAppContentFlag[]>([]);
-  useEffect(() => {
-    let alive = true;
-    const fingerprint = customAppFingerprint(pkg);
-    const check = () => fingerprint.then((value) => {
-      if (!alive) return;
-      const list = readStoredCustomAppReviewList();
-      setReviewed(reviewSourceOf(value, list) === 'reviewed');
-      setFlags(customAppContentFlags(value, list));
-    }, () => {});
-    void check();
-    void refreshCustomAppReview().catch(() => {}).then(check);
-    return () => { alive = false; };
-  }, [pkg]);
-  return (
-    <>
-      <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
-        {existing && (
-          <p className="rounded-2xl bg-amber-50 border border-amber-100 px-4 py-3 text-sm text-amber-800 break-words">
-            将替换已安装的「{existing.name}」（{existing.version} → {manifest.version}），它的数据会保留
-          </p>
-        )}
-        <AppHeading name={manifest.name} icon={pkg.icon} author={manifest.author} version={manifest.version} unreviewed={!reviewed && flags.length === 0} flags={flags} />
-        {!reviewed && <p className="px-1 text-xs text-slate-500">这个 App 没有经过审核。</p>}
-        <Description text={manifest.description} />
-        <section className={card}>
-          <h2 className={sectionTitle}>它会用到</h2>
-          <CustomAppPermissions permissions={manifest.permissions} requiredPermissions={manifest.requiredPermissions} modelPurposes={manifest.modelPurposes} writePurposes={manifest.writePurposes} imageUrls={manifest.imageUrls} />
-        </section>
-        {!!manifest.widgets?.length && (
-          <section className={card}>
-            <h2 className={sectionTitle}>桌面组件</h2>
-            <CustomAppWidgetList widgets={manifest.widgets} />
-          </section>
-        )}
-        <button onClick={onViewSource} className={rowButton}>
-          查看源码 <CaretRight size={16} className="text-slate-400" />
-        </button>
-      </div>
-      <div className="shrink-0 flex gap-3 border-t border-slate-100 bg-white p-4">
-        <button onClick={onCancel} disabled={busy} className="flex-1 py-3 rounded-2xl bg-slate-100 text-sm font-bold text-slate-600 active:scale-[0.98] transition-transform disabled:opacity-40">取消</button>
-        <button onClick={onInstall} disabled={busy} className="flex-1 py-3 rounded-2xl bg-primary-fill text-sm font-bold text-on-primary active:scale-[0.98] transition-transform disabled:opacity-40">
-          {busy ? '正在安装…' : existing ? '更新' : '安装'}
-        </button>
-      </div>
-    </>
-  );
-};
 
 /** 详情页：打开、存储、停用、权限、授权、写入记录、源码、清空数据、卸载。 */
 const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; onUninstalled: () => void }> = ({ app, onViewSource, onUninstalled }) => {
@@ -180,29 +99,22 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
     .map((mb) => ({ value: String(mb), label: `${Number.isInteger(mb) ? mb : mb.toFixed(1)} MB` }));
 
   const run = async (action: () => Promise<void>, failure: string) => {
-    try { await action(); return true; } catch { addToast(failure, 'error'); return false; }
+    try { await action(); return true; } catch (error) { console.warn(`[customApps] ${failure}，应用 ${app.id}`, error); addToast(failure, 'error'); return false; }
   };
 
-  const iconInputRef = useRef<HTMLInputElement>(null);
-  const pickIcon = async (file: File | undefined) => {
-    if (iconInputRef.current) iconInputRef.current.value = '';
-    if (!file) return;
-    try {
-      // 图标只有一格大，256 够用；动图不经压缩，过大的由 setCustomAppIcon 拒掉。
-      await setCustomAppIcon(app.id, await processImage(file, { maxWidth: 256 }));
-      trackCustomAppIconChanged(false);
-    } catch (error) {
-      addToast(error instanceof Error && error.message ? error.message : '图标没换成，请稍后再试', 'error');
-    }
-  };
+  const iconPicker = useCropPicker('自定义应用图标', async file => {
+    // 图标只有一格大，256 够用；动图不经压缩，过大的由 setCustomAppIcon 拒掉。
+    await setCustomAppIcon(app.id, await processImage(file, { maxWidth: 256 }));
+    trackCustomAppIconChanged(false);
+  }, { skipTransparent: true });
   const resetIcon = async () => {
-    if (await run(() => resetCustomAppIcon(app.id), '没改成功，请稍后再试')) trackCustomAppIconChanged(true);
+    if (await run(() => resetCustomAppIcon(app.id), '修改失败，请稍后再试')) trackCustomAppIconChanged(true);
   };
 
   const clearData = async () => {
     const confirmed = await requestConfirm({
       title: `清空「${app.name}」的数据？`,
-      message: '它存的东西会全部删掉，找不回来。App 本身留着。',
+      message: '将删除该 App 存储的全部数据，删除后无法恢复。App 本身保留。',
       confirmText: '清空',
     });
     if (!confirmed) return;
@@ -210,6 +122,17 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
       setUsageVersion((n) => n + 1);
       addToast('数据已清空', 'success');
     }
+  };
+
+  // 两个都不另弹确认：要恢复的逐项列在按钮上面，恢复之后能逐项收回；不沿用的以后用到时照常会问
+  const restoreGrants = async () => {
+    let restored = false;
+    if (!(await run(async () => { restored = !!(await restoreHeldCustomAppGrants(app)); }, '恢复失败，请稍后再试'))) return;
+    if (restored) trackCustomAppHeldGrants('restored', 'manager');
+    else addToast(HELD_GRANTS_REFUSED_TEXT, 'info');
+  };
+  const discardGrants = async () => {
+    if (await run(() => discardHeldCustomAppGrants(app), '修改失败，请稍后再试')) trackCustomAppHeldGrants('discarded', 'manager');
   };
 
   const flags = installedFlags(app);
@@ -236,13 +159,11 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
     }
   };
 
-  const copyInstallLink = (fingerprint: string) => {
+  const copyInstallLink = async (fingerprint: string) => {
     setSharing(false);
-    // 非安全上下文里没有 clipboard，按失败处理
-    (navigator.clipboard?.writeText(customAppInstallLink(fingerprint)) ?? Promise.reject()).then(
-      () => { trackCustomAppShare('link', 'done', app.source); addToast('已复制安装链接', 'success'); },
-      () => { trackCustomAppShare('link', 'failed', app.source); addToast('复制失败', 'error'); },
-    );
+    const ok = await copyCustomAppInstallLink(fingerprint);
+    trackCustomAppShare('link', ok ? 'done' : 'failed', app.source);
+    addToast(ok ? '已复制安装链接' : '复制失败', ok ? 'success' : 'error');
   };
 
   const uninstall = async () => {
@@ -251,8 +172,8 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
     const confirmed = await requestConfirm({
       title: `卸载「${app.name}」？`,
       message: pendingWrites > 0
-        ? `会连它的全部数据一起删除，找不回来。还有 ${pendingWrites} 笔写入没撤销，卸载后写入记录一并删除，写进去的内容留着。`
-        : '会连它的全部数据一起删除，找不回来。',
+        ? `App 及其全部数据将一并删除，无法恢复。还有 ${pendingWrites} 笔写入未撤销，卸载后写入记录一并删除，已写入的内容保留。`
+        : 'App 及其全部数据将一并删除，无法恢复。',
       confirmText: '卸载',
     });
     if (!confirmed) return;
@@ -267,6 +188,7 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
   };
 
   return (
+    <>
     <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
       <AppHeading
         name={app.name}
@@ -275,9 +197,9 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
         version={app.version}
         unreviewed={app.source === 'file' && flags.length === 0}
         flags={flags}
-        onIconClick={() => iconInputRef.current?.click()}
+        onIconClick={iconPicker.open}
         note={app.iconCustomized && (
-          <button onClick={() => void resetIcon()} className="mt-1 text-xs font-bold text-slate-400 active:opacity-60">恢复原图标</button>
+          <button onClick={() => void resetIcon()} className="relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] mt-1 text-xs font-bold text-slate-500 active:opacity-60">恢复原图标</button>
         )}
       >
         <button
@@ -290,7 +212,12 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
       </AppHeading>
       <Description text={app.description} />
 
-      <input ref={iconInputRef} type="file" accept="image/*" className="hidden" onChange={(event) => void pickIcon(event.target.files?.[0])} />
+      {iconPicker.element}
+
+      <CustomAppHeldGrants appId={app.id} className={card}>
+        <button onClick={() => void discardGrants()} className="flex-1 py-2.5 rounded-xl bg-slate-100 text-sm font-bold text-slate-600 active:scale-95 transition-transform">不沿用</button>
+        <button onClick={() => void restoreGrants()} className="flex-1 py-2.5 rounded-xl bg-primary-fill text-sm font-bold text-on-primary active:scale-95 transition-transform">沿用</button>
+      </CustomAppHeldGrants>
 
       <section className={card}>
         <h2 className={sectionTitle}>存储</h2>
@@ -299,7 +226,7 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
           <p className="flex justify-between text-slate-500"><span>App 本身</span><span>{formatBytes(app.codeBytes + app.icon.length)}</span></p>
         </div>
         {usage !== null && usage > app.storageQuotaBytes && (
-          <p className="mt-2 text-xs text-red-500">已超出配额，App 暂时存不进新数据</p>
+          <p className="mt-2 text-xs text-red-600">已超出配额，App 暂时无法存储新数据</p>
         )}
         <div className="mt-3 flex items-center justify-between gap-3">
           <span className="shrink-0 text-sm text-slate-700">配额</span>
@@ -308,7 +235,7 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
               label="存储配额"
               value={String(quotaMb)}
               options={quotaOptions}
-              onChange={(value) => void run(() => setCustomAppQuota(app.id, Number(value) * MB), '没改成功，请稍后再试')}
+              onChange={(value) => void run(() => setCustomAppQuota(app.id, Number(value) * MB), '修改失败，请稍后再试')}
             />
           </div>
         </div>
@@ -317,18 +244,18 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
       <section className={`${card} flex items-center justify-between gap-3`}>
         <div>
           <p className="text-sm text-slate-700">停用</p>
-          <p className="mt-0.5 text-xs text-slate-400">停用后打不开，桌面图标不显示</p>
+          <p className="mt-0.5 text-xs text-slate-500">停用后无法打开，桌面图标不显示</p>
         </div>
         <Switch
           aria-label="停用"
           checked={app.disabled}
-          onChange={(next) => void run(() => setCustomAppDisabled(app.id, next), '没改成功，请稍后再试')}
+          onChange={(next) => void run(() => setCustomAppDisabled(app.id, next), '修改失败，请稍后再试')}
         />
       </section>
 
       <section className={card}>
         <h2 className={sectionTitle}>申请的权限</h2>
-        <CustomAppPermissions permissions={app.permissions} requiredPermissions={app.requiredPermissions} modelPurposes={app.modelPurposes} writePurposes={app.writePurposes} imageUrls={app.imageUrls} />
+        <CustomAppPermissions permissions={app.permissions} requiredPermissions={app.requiredPermissions} modelPurposes={app.modelPurposes} writePurposes={app.writePurposes} imageUrls={app.imageUrls} requests={app.requests} secrets={app.secrets} shortcuts={app.shortcuts} />
       </section>
       {app.widgets.length > 0 && (
         <section className={card}>
@@ -337,7 +264,8 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
         </section>
       )}
 
-      <CustomAppGrants app={app} run={run} requestConfirm={requestConfirm} />
+      {/* 换 key：清空数据会连状态一起删，「供角色使用」里列的要重新读 */}
+      <CustomAppGrants key={usageVersion} app={app} run={run} requestConfirm={requestConfirm} />
       {/* 申请了写入或者有写入记录才显示，由它自己判断 */}
       <CustomAppWriteLog app={app} requestConfirm={requestConfirm} />
 
@@ -349,26 +277,29 @@ const DetailPage: React.FC<{ app: CustomAppSummary; onViewSource: () => void; on
       </button>
 
       <div className="flex gap-3 pt-2">
-        <button onClick={() => void clearData()} className="flex-1 py-3 rounded-2xl bg-white border border-slate-100 text-sm font-bold text-red-500 active:scale-[0.98] transition-transform">清空数据</button>
+        <button onClick={() => void clearData()} className="flex-1 py-3 rounded-2xl bg-white border border-slate-100 text-sm font-bold text-red-600 active:scale-[0.98] transition-transform">清空数据</button>
         <button onClick={() => void uninstall()} className="flex-1 py-3 rounded-2xl bg-red-50 text-sm font-bold text-red-600 active:scale-[0.98] transition-transform">卸载</button>
       </div>
-      <button onClick={() => setReporting(true)} className="block w-full py-2 text-center text-xs font-bold text-slate-400 active:opacity-60">举报</button>
-      {confirmDialog}
-      {/* 从这里举报没有被拒的写入；举报不改变 App 的任何状态 */}
-      {reporting && <CustomAppReportPanel appId={app.id} onClose={() => setReporting(false)} />}
-      <Modal isOpen={sharing && !!reviewedFingerprint} title="分享" onClose={() => setSharing(false)}>
-        <div className="space-y-2">
-          <button onClick={() => reviewedFingerprint && copyInstallLink(reviewedFingerprint)} className={rowButton}>复制安装链接</button>
-          <button onClick={() => void exportPackage()} className={rowButton}>导出文件</button>
-        </div>
-      </Modal>
+      <button onClick={() => setReporting(true)} className="block w-full py-2 text-center text-xs font-bold text-slate-500 active:opacity-60">举报</button>
     </div>
+    {/* 弹层放在上面的 space-y-3 外面：间距会加到铺满的遮罩上，顶部露出一条 */}
+    {/* 从这里举报没有被拒的写入；举报不改变 App 的任何状态 */}
+    {reporting && <CustomAppReportPanel appId={app.id} onClose={() => setReporting(false)} />}
+    <Modal isOpen={sharing && !!reviewedFingerprint} title="分享" onClose={() => setSharing(false)}>
+      <div className="space-y-2">
+        <button onClick={() => reviewedFingerprint && void copyInstallLink(reviewedFingerprint)} className={rowButton}>复制安装链接</button>
+        <button onClick={() => void exportPackage()} className={rowButton}>导出文件</button>
+      </div>
+    </Modal>
+    {confirmDialog}
+    </>
   );
 };
 
 const AppManagerApp: React.FC = () => {
-  const { closeApp, addToast, appManagerFocusId, appManagerInstallPackage, appManagerInstallLink, consumeAppManagerFocus, theme, updateTheme } = useOS();
+  const { closeApp, openApp, addToast, appManagerFocusId, appManagerInstallPackage, appManagerInstallLink, consumeAppManagerFocus } = useOS();
   const { apps, loaded } = useInstalledCustomApps();
+  const disabledApps = useDisabledApps();
   // 从协同工作带着包过来时直接进安装页；从运行页菜单跳过来时直接停在那个 App 的详情页
   const [page, setPage] = useState<Page>(() => appManagerInstallPackage ? { kind: 'install', pkg: appManagerInstallPackage, origin: 'maker' }
     : appManagerFocusId ? { kind: 'detail', id: appManagerFocusId } : { kind: 'list' });
@@ -377,7 +308,6 @@ const AppManagerApp: React.FC = () => {
   const [linkInstall, setLinkInstall] = useState<{ entry: CustomAppLinkEntry; fingerprint?: string } | null>(
     () => appManagerInstallLink ? { entry: 'launch', fingerprint: appManagerInstallLink } : null);
   const [importing, setImporting] = useState(false);
-  const [installing, setInstalling] = useState(false);
   // 名单拉到后重画一次：标签是现查的，来源没变时已装列表不会自己刷新
   const [, rerender] = useState(0);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -397,10 +327,8 @@ const AppManagerApp: React.FC = () => {
   }, [appManagerInstallLink]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toList = () => setPage({ kind: 'list' });
-  // 浏览里的详情先回浏览，其余回列表
-  const back = () => (page.kind === 'catalog' && page.selected ? setPage({ kind: 'catalog' }) : toList());
   // 源码页自己注册返回（层级 30）；安装页和详情页先回列表
-  useLocalBackHandler(() => { back(); return true; }, 20, page.kind !== 'list');
+  useLocalBackHandler(() => { toList(); return true; }, 20, page.kind !== 'list');
 
   // iOS 包只装过审的 App，也不给做 App 的开发文档（docs/ios-package.md）
   const allowUnreviewed = packageHas('unreviewedCustomApps');
@@ -421,10 +349,10 @@ const AppManagerApp: React.FC = () => {
     }
   };
 
-  const linkInstalled = (pkg: CustomAppPackage, origin: 'link' | 'catalog' = 'link') => {
+  const linkInstalled = (pkg: CustomAppPackage) => {
     setLinkInstall(null);
-    setPage({ kind: 'install', pkg, origin });
-    trackCustomAppImport('review', origin);
+    setPage({ kind: 'install', pkg, origin: 'link' });
+    trackCustomAppImport('review', 'link');
   };
 
   // 给 App 外面的模型用：存成文件交给它，它照着写出能导入的包
@@ -442,24 +370,6 @@ const AppManagerApp: React.FC = () => {
     }
   };
 
-  const install = async (pkg: CustomAppPackage, updating: boolean, origin: CustomAppImportOrigin) => {
-    setInstalling(true);
-    try {
-      await installCustomApp(pkg);
-      // 新包不再登记的组件从桌面清掉；还登记着的留在原位，模板跟着新包换
-      const widgets = removeCustomAppWidgetsPatch(theme, pkg.manifest.id, (pkg.manifest.widgets ?? []).map((widget) => widget.id));
-      if (widgets) void updateTheme(widgets).catch((error) => console.warn('[customApps] 清理桌面组件失败', error));
-      trackCustomAppImport(updating ? 'updated' : 'installed', origin);
-      addToast(updating ? `已更新「${pkg.manifest.name}」` : `已安装「${pkg.manifest.name}」`, 'success');
-      toList();
-    } catch (err) {
-      trackCustomAppImport('failed', origin);
-      addToast(err instanceof CustomAppInstallRefusedError ? err.message : '安装失败，请稍后再试', 'error');
-    } finally {
-      setInstalling(false);
-    }
-  };
-
   const viewInstalledSource = async (id: string) => {
     try {
       const app = await DB.getCustomApp(id);
@@ -472,7 +382,8 @@ const AppManagerApp: React.FC = () => {
   const detailApp = page.kind === 'detail' ? apps.find((app) => app.id === page.id) : undefined;
   const title = page.kind === 'install' ? '安装 App'
     : page.kind === 'detail' ? (detailApp?.name ?? '应用详情')
-    : page.kind === 'catalog' ? (page.selected?.name ?? '浏览 App')
+    : page.kind === 'builtin' ? '内置应用'
+    : page.kind === 'proxy' ? '联网代理'
     : '应用管理';
 
   const renderList = () => {
@@ -480,18 +391,19 @@ const AppManagerApp: React.FC = () => {
     return (
     <>
       <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-2">
-        <button onClick={() => setPage({ kind: 'catalog' })} className={rowButton}>
-          <span className="flex items-center gap-2 font-semibold"><Storefront size={18} className="text-primary" /> 浏览 App</span>
+        <button onClick={() => setPage({ kind: 'builtin' })} className={rowButton}>
+          <span className="flex items-center gap-2 font-semibold"><SquaresFour size={18} className="text-primary" /> 内置应用</span>
           <CaretRight size={16} className="text-slate-400" />
         </button>
         {!loaded ? (
           <div className="flex justify-center py-20"><CircleNotch size={28} className="text-slate-300 animate-spin" /></div>
         ) : apps.length === 0 ? (
           <div className="py-20 px-6 text-center">
-            <p className="text-sm text-slate-500">还没有装 App</p>
-            <p className="mt-2 text-xs text-slate-400 leading-relaxed">
-              {allowUnreviewed ? '别人做好的小应用是一个 .zip 文件或一条安装链接，拿到后从右上角装到桌面上。' : '别人做好的小应用是一条安装链接，拿到后从右上角装到桌面上。'}
+            <p className="text-sm text-slate-500">暂无已安装的 App</p>
+            <p className="mt-2 text-xs text-slate-500 leading-relaxed">
+              {allowUnreviewed ? '他人制作的小应用以 .zip 文件或安装链接的形式分享，可从右上角安装到桌面。' : '他人制作的小应用以安装链接的形式分享，可从右上角安装到桌面。'}
             </p>
+            {!disabledApps.has(AppID.AppMarket) && <button onClick={() => openApp(AppID.AppMarket)} className="mt-4 rounded-full bg-slate-100 px-4 py-2 text-xs font-bold text-slate-600 active:scale-95 transition-transform">前往应用市场</button>}
           </div>
         ) : apps.map((app) => {
           const flags = installedFlags(app, reviewList);
@@ -502,22 +414,29 @@ const AppManagerApp: React.FC = () => {
                 <div className="flex items-center gap-1.5">
                   <span className="min-w-0 truncate text-sm font-semibold text-slate-800">{app.name}</span>
                   {app.source === 'file' && flags.length === 0 && <UnreviewedBadge />}
-                  {app.disabled && <span className="shrink-0 rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-500">已停用</span>}
+                  {app.disabled && <span className="shrink-0 rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold text-slate-500">已停用</span>}
                 </div>
-                <p className="mt-0.5 truncate text-xs text-slate-400">{app.author} · v{app.version}</p>
+                <p className="mt-0.5 truncate text-xs text-slate-500">{app.author} · v{app.version}</p>
                 <CustomAppFlagBadges flags={flags} />
               </div>
               <CaretRight size={16} className="shrink-0 text-slate-300" />
             </button>
           );
         })}
+        {/* 安装包走原生请求，不受浏览器跨域限制，用不上代理 */}
+        {!Capacitor.isNativePlatform() && (
+          <button onClick={() => setPage({ kind: 'proxy' })} className={rowButton}>
+            <span className="flex items-center gap-2 font-semibold"><GlobeHemisphereWest size={18} className="text-primary" /> 联网代理</span>
+            <CaretRight size={16} className="text-slate-400" />
+          </button>
+        )}
       </div>
       <div className="shrink-0 px-6 py-3 text-center">
-        {allowMaker && <button onClick={() => void downloadGuide()} className="mb-2 text-xs font-bold text-primary active:opacity-60">下载开发文档</button>}
-        <p className="text-[11px] leading-relaxed text-slate-400">
+        {allowMaker && <button onClick={() => void downloadGuide()} className="relative before:absolute before:-inset-x-2 before:-inset-y-2.5 before:content-[''] mb-2 text-xs font-bold text-primary-text active:opacity-60">下载开发文档</button>}
+        <p className="text-xs leading-relaxed text-slate-500">
           {allowUnreviewed
-            ? '未经审核的 App 不能联网，读你的角色、聊天、记忆和调模型都要你同意。它的界面是它自己画的，别在里面填密码和 API Key。'
-            : '未经审核的 App 不能打开。App 读你的角色、聊天、记忆和调模型都要你同意。它的界面是它自己画的，别在里面填密码和 API Key。'}
+            ? '未经审核的 App 不能联网，读取你的角色、聊天、记忆和调用模型均需你同意。App 的界面由其自行绘制，请勿在其中填写密码和 API Key。'
+            : '未经审核的 App 不能打开。App 读取你的角色、聊天、记忆和调用模型均需你同意。App 的界面由其自行绘制，请勿在其中填写密码和 API Key。'}
         </p>
       </div>
     </>
@@ -525,35 +444,13 @@ const AppManagerApp: React.FC = () => {
   };
 
   const renderBody = () => {
-    if (page.kind === 'install') {
-      const { pkg } = page;
-      const existing = apps.find((app) => app.id === pkg.manifest.id);
-      return (
-        <InstallPage
-          pkg={pkg}
-          existing={existing}
-          busy={installing}
-          onCancel={toList}
-          onInstall={() => void install(pkg, !!existing, page.origin)}
-          // 源码页只读 manifest 和代码，其余字段随便填
-          onViewSource={() => setSource({ ...pkg, id: pkg.manifest.id, source: 'file', installedAt: 0, updatedAt: 0, disabled: false })}
-        />
-      );
-    }
-    if (page.kind === 'catalog') {
-      return (
-        <CustomAppCatalog
-          installed={apps}
-          selected={page.selected}
-          onSelect={(entry) => setPage({ kind: 'catalog', selected: entry })}
-          onPackage={(pkg) => linkInstalled(pkg, 'catalog')}
-        />
-      );
-    }
+    if (page.kind === 'install') return <CustomAppInstallPage pkg={page.pkg} origin={page.origin} onCancel={toList} onInstalled={toList} />;
+    if (page.kind === 'builtin') return <BuiltinAppList />;
+    if (page.kind === 'proxy') return <CustomAppNetworkProxy />;
     if (page.kind === 'detail') {
       if (detailApp) return <DetailPage key={detailApp.id} app={detailApp} onViewSource={() => void viewInstalledSource(detailApp.id)} onUninstalled={toList} />;
       return loaded
-        ? <p className="flex-1 pt-20 text-center text-sm text-slate-400">找不到这个 App，它可能已经被卸载了。</p>
+        ? <p className="flex-1 pt-20 text-center text-sm text-slate-500">未找到此 App，可能已被卸载。</p>
         : <div className="flex justify-center py-20"><CircleNotch size={28} className="text-slate-300 animate-spin" /></div>;
     }
     return renderList();
@@ -562,14 +459,14 @@ const AppManagerApp: React.FC = () => {
   return (
     <div className="h-full w-full bg-slate-50 flex flex-col relative">
       <input ref={fileRef} type="file" accept=".zip,application/zip" className="hidden" onChange={(event) => void importFile(event.target.files?.[0])} />
-      <div className="bg-white/80 backdrop-blur-xl border-b border-slate-100/60 shrink-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
+      <div className="sully-side-bleed bg-white/80 backdrop-blur-xl border-b border-slate-100/60 shrink-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
         <div className="h-14 flex items-center gap-2 px-4">
-          <BackButton onClick={page.kind === 'list' ? closeApp : back} className="text-slate-600" />
+          <BackButton onClick={page.kind === 'list' ? closeApp : toList} className="text-slate-600" />
           <h1 className="flex-1 min-w-0 truncate text-lg font-semibold text-slate-800 tracking-tight">{title}</h1>
           {page.kind === 'list' && (
             <button
               onClick={() => setLinkInstall({ entry: 'paste' })}
-              className="shrink-0 flex items-center gap-1 rounded-full bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary active:scale-95 transition-transform"
+              className="shrink-0 flex items-center gap-1 rounded-full bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary-text active:scale-95 transition-transform"
             >
               <LinkSimple size={14} weight="bold" /> 链接安装
             </button>
@@ -592,4 +489,20 @@ const AppManagerApp: React.FC = () => {
   );
 };
 
-export default AppManagerApp;
+/** App Store 构建不带自定义 App（docs/ios-package.md），应用管理里只有内置应用的开关。 */
+const BuiltinAppManager: React.FC = () => {
+  const { closeApp } = useOS();
+  return (
+    <div className="h-full w-full bg-slate-50 flex flex-col relative">
+      <div className="sully-side-bleed bg-white/80 backdrop-blur-xl border-b border-slate-100/60 shrink-0 z-10" style={{ paddingTop: 'var(--chrome-top)' }}>
+        <div className="h-14 flex items-center gap-2 px-4">
+          <BackButton onClick={closeApp} className="text-slate-600" />
+          <h1 className="flex-1 min-w-0 truncate text-lg font-semibold text-slate-800 tracking-tight">应用管理</h1>
+        </div>
+      </div>
+      <BuiltinAppList />
+    </div>
+  );
+};
+
+export default packageHas('customApps') ? AppManagerApp : BuiltinAppManager;

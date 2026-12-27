@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dispatchMemberActions, type DispatchContext } from './dispatch';
 import { DB } from '../db';
+import { makePacketMeta } from './redpacket';
+import { newGroupRoundLanding } from './reroll';
+import { beginGroupRound, endGroupRound } from './roundRegistry';
 
 const ctx: DispatchContext = {
     groupId: 'g-emoji', memberIds: ['c-emoji'], characters: [{id:'c-emoji',name:'角色'}] as any,
@@ -57,4 +60,17 @@ describe('群友动作', () => {
         await dispatchMemberActions([{ charId: 'npc_gone', content: '我还在吗' }, { charId: 'stranger', content: '路过' }], { ...npcCtx, instant: true });
         expect(save).not.toHaveBeenCalled();
     });
+});
+
+it('重新生成期间，成员领不到即将被换掉的旧回复里的红包', async () => {
+    const groupId = `g-${crypto.randomUUID()}`;
+    const packet = await DB.saveMessage({ charId: 'other', groupId, role: 'assistant', type: 'transfer', content: '[红包]', metadata: makePacketMeta({ packetType: 'lucky', totalAmount: 10, shares: 2, now: Date.now() }) });
+    const abort = beginGroupRound(groupId, undefined, [packet]);
+    const landing = newGroupRoundLanding();
+    await dispatchMemberActions([{ charId: 'c-emoji', content: '[[GRAB_PACKET]]\n谢谢' }], { ...ctx, groupId, instant: true, landing });
+    endGroupRound(groupId, abort);
+    const rows = await DB.getGroupMessages(groupId);
+    expect(rows.map(m => m.content)).toEqual(['[红包]', '谢谢']);
+    expect((rows[0].metadata as any).claims).toEqual([]);
+    expect(landing.groupIds).toEqual([rows[1].id]);
 });

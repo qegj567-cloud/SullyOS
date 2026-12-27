@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useOS } from '../../context/OSContext';
 import { Icons, INSTALLED_APPS } from '../../constants';
-import { AppID, CharacterProfile } from '../../types';
-import { DB } from '../../utils/db';
-import { isChatPreviewMessage } from '../../utils/chatMessageVisibility';
+import { useDisabledApps } from '../../utils/disabledApps';
+import { AppID } from '../../types';
+import { useGameHomeChat } from '../../hooks/useGameHomeChat';
 import AppIcon from './AppIcon';
 import { useHomeShortcuts, type HomeShortcut } from './HomeShortcuts';
 import TokenImg from './TokenImg';
@@ -198,9 +198,8 @@ const MobileGameHome: React.FC = () => {
     const { openApp, characters, activeCharacterId, virtualTime, unreadMessages, isDataLoaded, lastMsgTimestamp, customIcons } = useOS();
     const shortcut = useHomeShortcuts();
 
-    const [widgetChar, setWidgetChar] = useState<CharacterProfile | null>(null);
-    const [lastMessage, setLastMessage] = useState<string>('');
-    const [stat, setStat] = useState({ msgCount: 0, firstTs: 0 });
+    const widgetChar = isDataLoaded ? characters.find(c => c.id === activeCharacterId) || characters[0] : undefined;
+    const stat = useGameHomeChat('mobilegame', widgetChar?.id, lastMsgTimestamp);
     const [drawerOpen, setDrawerOpen] = useState(false);
     // 界面配色方案：localStorage 持久化；默认经典梦幻粉紫（亮）
     const [mgStyle, setMgStyle] = useState<TgStyle>(() => {
@@ -222,34 +221,6 @@ const MobileGameHome: React.FC = () => {
 
     const [devDebugVisible, setDevDebugVisible] = useState(() => isDevDebugAvailable());
     useEffect(() => subscribeDevDebugAvailability(setDevDebugVisible), []);
-
-    useEffect(() => {
-        if (!isDataLoaded) return;
-        if (!characters || characters.length === 0) {
-            setWidgetChar(null);
-            setLastMessage('');
-            setStat({ msgCount: 0, firstTs: 0 });
-            return;
-        }
-        const target = characters.find(c => c.id === activeCharacterId) || characters[0];
-        setWidgetChar(target);
-        let cancelled = false;
-        DB.getMessagesByCharId(target.id).then(msgs => {
-            if (cancelled) return;
-            const visible = msgs.filter(isChatPreviewMessage);
-            // 真实数值来源：聊天消息数（Lv/EXP/钻石）+ 最早消息时间（认识天数→星星）
-            const interactionMessages = msgs.filter(m => m.role !== 'system');
-            setStat({ msgCount: interactionMessages.length, firstTs: interactionMessages[0]?.timestamp || 0 });
-            if (visible.length > 0) {
-                const last = visible[visible.length - 1];
-                const clean = last.content.replace(/\[.*?\]/g, '').trim();
-                setLastMessage(clean || (last.type === 'image' ? '[图片]' : '[消息]'));
-            } else {
-                setLastMessage(target.description || '');
-            }
-        }).catch(() => {});
-        return () => { cancelled = true; };
-    }, [activeCharacterId, lastMsgTimestamp, isDataLoaded, characters]);
 
     const totalUnread = useMemo(
         () => Object.values(unreadMessages).reduce((a, b) => a + b, 0),
@@ -284,14 +255,15 @@ const MobileGameHome: React.FC = () => {
 
     const charName = widgetChar?.name || 'SullyOS·糯米机';
     const tagline = (widgetChar?.description || '不知名种草姬').slice(0, 36);
-    const announcement = lastMessage || widgetChar?.description || '一切如常，等待新的故事发生。';
+    const announcement = stat.lastMessage || widgetChar?.description || '一切如常，等待新的故事发生。';
     const expPct = Math.min(100, Math.round((stats.exp / stats.expMax) * 100));
     // 时钟卡角色：优先彼方 chibi 小贴纸（透明立绘），没有就头像融合
     const chibi = widgetChar ? getChibi(widgetChar) : null;
 
+    const disabledApps = useDisabledApps();
     const drawerApps = useMemo(
-        () => INSTALLED_APPS.filter(a => a.id !== AppID.CharCreatorDev || devDebugVisible),
-        [devDebugVisible]
+        () => INSTALLED_APPS.filter(a => (a.id !== AppID.CharCreatorDev || devDebugVisible) && !disabledApps.has(a.id)),
+        [devDebugVisible, disabledApps]
     );
 
     // 货币大卡
@@ -306,7 +278,7 @@ const MobileGameHome: React.FC = () => {
 
     const overlayOpen = drawerOpen || mgPaletteOpen;
     return (
-        <div className="h-full w-full relative z-10 overflow-hidden select-none" style={{ ...mgVars, color: PAL.ink, fontFamily: FONT_CN }}
+        <div className="sully-launcher-mobilegame h-full w-full relative z-10 overflow-hidden select-none" style={{ ...mgVars, color: PAL.ink, fontFamily: FONT_CN }}
             data-home-overlay-open={overlayOpen ? '' : undefined} data-home-gesture={overlayOpen ? '' : undefined}>
             {/* 方案底色层：亮色透明（透出壁纸），暗色铺深烟渐变 */}
             <div className="absolute inset-0 pointer-events-none" style={{ background: 'var(--mg-bg)' }} />
@@ -314,7 +286,7 @@ const MobileGameHome: React.FC = () => {
             {!mgStyle.dark && <div className="absolute inset-0 pointer-events-none"
                 style={{ background: 'linear-gradient(180deg, rgba(255,255,255,0.4) 0%, rgba(255,255,255,0) 22%, rgba(255,255,255,0) 86%, rgba(206,188,232,0.1) 100%)' }} />}
 
-            <div className="relative h-full overflow-y-auto no-scrollbar px-5"
+            <div className="relative h-full overflow-y-auto no-scrollbar pl-[max(1.25rem,var(--safe-left,0px))] pr-[max(1.25rem,var(--safe-right,0px))] short:!pt-[calc(var(--chrome-top)+0.25rem)]"
                 style={{ paddingTop: 'calc(var(--safe-top, 0px) + 0.75rem)', paddingBottom: '7.5rem' }}>
 
                 {/* ===== 报头 Masthead ===== */}
@@ -326,11 +298,11 @@ const MobileGameHome: React.FC = () => {
                     </div>
                     <div className="flex items-center gap-3">
                         <button onClick={() => setMgPaletteOpen(v => !v)} aria-label="界面配色"
-                            className="w-7 h-7 rounded-full flex items-center justify-center active:scale-90 transition-transform"
+                            className="relative before:absolute before:-inset-[7px] before:content-[''] w-7 h-7 rounded-full flex items-center justify-center active:scale-90 transition-transform"
                             style={{ background: 'var(--mg-chip)', border: '1px solid var(--mg-chip-line)', color: PAL.grape }}>
                             <span className="w-4 h-4">{MG_PALETTE_ICON}</span>
                         </button>
-                        <button onClick={() => openApp(AppID.Appearance)} aria-label="菜单" className="flex flex-col items-end gap-[3.5px] py-2 active:opacity-60 transition-opacity">
+                        <button onClick={() => openApp(AppID.Appearance)} aria-label="菜单" className="relative before:absolute before:-inset-y-1.5 before:-left-1.5 before:-right-3.5 before:content-[''] flex flex-col items-end gap-[3.5px] py-2 active:opacity-60 transition-opacity">
                             <span className="w-5 h-[2px] rounded-full" style={{ background: PAL.grape }} />
                             <span className="w-5 h-[2px] rounded-full" style={{ background: PAL.grape }} />
                             <span className="w-5 h-[2px] rounded-full" style={{ background: PAL.grape }} />
@@ -343,7 +315,7 @@ const MobileGameHome: React.FC = () => {
                 {mgPaletteOpen && (
                     <>
                         <div className="fixed inset-0 z-[60]" onClick={() => setMgPaletteOpen(false)} />
-                        <div className="absolute right-0 z-[61] w-[16.5rem] rounded-2xl p-3.5 animate-pop-in"
+                        <div className="absolute right-[var(--safe-right,0px)] short:!top-[calc(var(--chrome-top)+2.5rem)] short:max-h-[calc(100%-var(--chrome-top)-var(--safe-bottom,0px)-3rem)] short:overflow-y-auto z-[61] w-[16.5rem] rounded-2xl p-3.5 animate-pop-in"
                             style={{ top: 'calc(var(--safe-top, 0px) + 2.9rem)', background: 'var(--mg-drawer)', border: '1.5px solid var(--mg-card-line)', boxShadow: '0 10px 26px var(--mg-glow20)' }}>
                             <div className="flex items-center gap-1.5 mb-2.5">
                                 <span className="w-4 h-4" style={{ color: PAL.grape }}>{MG_PALETTE_ICON}</span>
@@ -363,13 +335,13 @@ const MobileGameHome: React.FC = () => {
                                                 <span className="absolute inset-x-4 bottom-1.5 h-[2px] rounded-full" style={{ background: pv.line, opacity: 0.5 }} />
                                                 {active && <span className="text-[9px]" style={{ color: pv.line }}>✦</span>}
                                             </span>
-                                            <span className="text-[8.5px] leading-none" style={{ fontFamily: FONT_CN, color: active ? PAL.grape : PAL.lilac }}>{s.name}</span>
+                                            <span className="text-[11px] leading-none" style={{ fontFamily: FONT_CN, color: active ? PAL.grape : PAL.ink }}>{s.name}</span>
                                         </button>
                                     );
                                 })}
                             </div>
-                            <p className="text-[8.5px] leading-relaxed mt-2 text-center" style={{ color: PAL.lilac, fontFamily: FONT_CN }}>
-                                暗色方案夜里超好看 ✦ 亮色会透出你的壁纸
+                            <p className="text-xs leading-relaxed mt-2 text-center" style={{ color: PAL.ink, fontFamily: FONT_CN }}>
+                                暗色方案适合夜间使用 ✦ 亮色方案会透出壁纸
                             </p>
                         </div>
                     </>
@@ -400,7 +372,7 @@ const MobileGameHome: React.FC = () => {
                                 <span className="w-2 h-2 rounded-full" style={{ background: '#7cd992', boxShadow: '0 0 5px #7cd992' }} />ONLINE
                             </span>
                         </div>
-                        <p className="text-[12px] leading-snug mt-1 truncate" style={{ color: PAL.lilac }}>{tagline}</p>
+                        <p className="text-[12px] leading-snug mt-1 truncate" style={{ color: PAL.ink }}>{tagline}</p>
                     </div>
 
                     <div className="flex flex-col items-end gap-2 shrink-0">
@@ -441,7 +413,7 @@ const MobileGameHome: React.FC = () => {
                     <Sparkles items={[[12, 22, 16, '#fff', 0.95], [22, 50, 10, '#fff', 0.8], [40, 16, 12, '#fff', 0.85], [86, 26, 14, '#fff', 0.9], [70, 60, 9, PAL.pink, 0.8], [50, 78, 8, '#fff', 0.7]]} />
 
                     {/* 日期 pill */}
-                    <div className="absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full text-[10px] font-bold whitespace-nowrap"
+                    <div className="absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full text-[11px] font-bold whitespace-nowrap"
                         style={{ background: 'var(--mg-pill)', color: PAL.grape, letterSpacing: '0.16em', border: '1px solid rgba(255,255,255,0.35)' }}>
                         {dayName} · {dateNum} {monthName}
                     </div>
@@ -497,7 +469,7 @@ const MobileGameHome: React.FC = () => {
                             <span className="text-[14px]" style={{ fontFamily: FONT_CN, color: PAL.grape }}>最新公告</span>
                             <span className="px-1.5 py-px rounded text-[8px] font-bold tracking-wider" style={{ background: `linear-gradient(135deg, ${PAL.pink}, ${PAL.hot})`, color: '#fff' }}>NEW</span>
                         </div>
-                        <p className="text-[11px] leading-relaxed line-clamp-2" style={{ color: PAL.lilac }}>{announcement}</p>
+                        <p className="text-xs leading-relaxed line-clamp-2" style={{ color: PAL.ink }}>{announcement}</p>
                     </div>
                     <div className="w-8 h-8 shrink-0 rounded-full flex items-center justify-center" style={{ background: 'var(--mg-chip)', border: '1px solid var(--mg-chip-line)' }}>
                         <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke={PAL.hot} strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" /></svg>
@@ -543,7 +515,7 @@ const MobileGameHome: React.FC = () => {
             </div>
 
             {/* ===== 底部 Dock ===== */}
-            <div className="absolute bottom-0 left-0 w-full px-3.5 z-30 pointer-events-none" style={{ paddingBottom: 'calc(var(--safe-bottom, 0px) + 0.75rem)' }}>
+            <div className="absolute bottom-0 left-0 w-full pl-[max(0.875rem,var(--safe-left,0px))] pr-[max(0.875rem,var(--safe-right,0px))] z-30 pointer-events-none" style={{ paddingBottom: 'calc(var(--safe-bottom, 0px) + 0.75rem)' }}>
                 <div data-pet-ledge="" className="relative pointer-events-auto rounded-[1.9rem] px-3 py-2.5 flex items-end justify-between"
                     style={{ background: 'var(--mg-dock)', border: '1px solid var(--mg-dock-line)', boxShadow: '0 -6px 30px var(--mg-glow20), inset 0 1px 0 var(--mg-dock-line)', backdropFilter: 'blur(18px)', WebkitBackdropFilter: 'blur(18px)' }}>
                     <DockItem item={shortcut('mobilegame-dock-chat',AppID.Chat)} cn="消息" unread={totalUnread} />
@@ -562,10 +534,10 @@ const MobileGameHome: React.FC = () => {
 
             {/* ===== 全部应用抽屉 ===== */}
             {drawerOpen && (
-                <div className="absolute inset-0 z-40 flex flex-col animate-fade-in" style={{ background: 'var(--mg-drawer)', backdropFilter: 'blur(24px)', WebkitBackdropFilter: 'blur(24px)' }} onClick={() => setDrawerOpen(false)}>
-                    <div className="flex items-center justify-between px-6" style={{ paddingTop: 'calc(var(--safe-top, 0px) + 1.25rem)', paddingBottom: '0.5rem' }}>
+                <div className="sully-side-inset absolute inset-0 z-40 flex flex-col animate-fade-in" style={{ background: 'var(--mg-drawer)', backdropFilter: 'blur(24px)', WebkitBackdropFilter: 'blur(24px)' }} onClick={() => setDrawerOpen(false)}>
+                    <div className="flex items-center justify-between px-6 short:!pt-[var(--chrome-top)]" style={{ paddingTop: 'calc(var(--safe-top, 0px) + 1.25rem)', paddingBottom: '0.5rem' }}>
                         <h2 className="text-lg tracking-wide" style={{ fontFamily: FONT_CN, color: PAL.grape }}>全部应用</h2>
-                        <button onClick={(e) => { e.stopPropagation(); setDrawerOpen(false); }} aria-label="关闭" className="w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition-transform" style={{ background: 'var(--mg-chip)', border: '1px solid var(--mg-chip-line)' }}>
+                        <button onClick={(e) => { e.stopPropagation(); setDrawerOpen(false); }} aria-label="关闭" className="relative before:absolute before:-inset-[3.5px] before:content-[''] w-9 h-9 rounded-full flex items-center justify-center active:scale-90 transition-transform" style={{ background: 'var(--mg-chip)', border: '1px solid var(--mg-chip-line)' }}>
                             <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke={PAL.ink} strokeWidth="2.5"><path strokeLinecap="round" d="M6 6l12 12M18 6L6 18" /></svg>
                         </button>
                     </div>
@@ -583,7 +555,7 @@ const MobileGameHome: React.FC = () => {
 };
 
 const UnreadBadge = ({count}:{count:number}) => count > 0 ? (
-    <span className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center text-[9px] font-bold text-white"
+    <span className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 rounded-full flex items-center justify-center text-[10px] font-bold text-white"
         style={{ background: `linear-gradient(135deg, ${PAL.pink}, ${PAL.hot})`, border: '1px solid #fff' }}>
         {count > 99 ? '99+' : count}
     </span>

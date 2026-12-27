@@ -59,7 +59,7 @@ export function ReceiptDialog({ name, memo, onClose, ...owners }: FigureOwners &
             if (!blob) throw new Error();
             if (live.current) { setImage(blob); trackEvent('制作投喂小票', { 结果: '生成成功' }); }
         } catch {
-            if (live.current) { setStatus('图片暂未生成，可以重试或截屏收藏。'); trackEvent('制作投喂小票', { 结果: '失败', 原因: '图片生成' }); }
+            if (live.current) { setStatus('图片生成失败，请重试或截屏保存。'); trackEvent('制作投喂小票', { 结果: '失败', 原因: '图片生成' }); }
         } finally {
             working.current = false;
             if (live.current) setBusy(false);
@@ -71,9 +71,9 @@ export function ReceiptDialog({ name, memo, onClose, ...owners }: FigureOwners &
         try {
             const result = await shareOrDownloadBlob({ blob: image, fileName: 'SullyOS-11月投喂纪念小票.png', shareTitle: '我的 SullyOS 投喂小票' });
             trackEvent('制作投喂小票', { 结果: result === 'shared' ? '系统分享' : result === 'downloaded' ? '浏览器下载' : '取消分享' });
-            if (live.current) setStatus(result === 'downloaded' ? '小票已交给浏览器下载。' : result === 'shared' ? '已完成系统分享。' : '');
+            if (live.current) setStatus(result === 'downloaded' ? '小票已交由浏览器下载。' : result === 'shared' ? '已完成系统分享。' : '');
         } catch {
-            if (live.current) setStatus('保存失败，可以重试。');
+            if (live.current) setStatus('保存失败，请重试。');
             trackEvent('制作投喂小票', { 结果: '失败', 原因: '保存图片' });
         } finally {
             working.current = false; if (live.current) setBusy(false);
@@ -103,9 +103,9 @@ export function ReceiptDialog({ name, memo, onClose, ...owners }: FigureOwners &
                     {busy ? '处理中…' : image ? '保存小票图片' : '生成小票图片'}</button>
             </footer>
         </> : step === 'text' ? <>
-            <div className="feeding-dialog-scroll receipt-editor"><p>把这张小票写成你喜欢的样子。这里的文字只印在你的小票上。</p>
+            <div className="feeding-dialog-scroll receipt-editor"><p>可自定义小票文字，内容仅印在你的小票上。</p>
                 <label>投喂人<input value={draftName} onChange={e => setDraftName(e.target.value)} /></label>
-                <label>打赏备注<textarea aria-label="打赏备注" rows={4} value={draftMemo} onChange={e => setDraftMemo(e.target.value)} placeholder="写给这次投喂的一句话" /></label>
+                <label>打赏备注<textarea aria-label="打赏备注" rows={4} value={draftMemo} onChange={e => setDraftMemo(e.target.value)} placeholder="写给本次投喂的一句话" /></label>
             </div><footer><button className="feeding-primary" disabled={!draftName.trim()} onClick={() => {
                 setSponsor(draftName.trim()); setNote(draftMemo); invalidateImage(); setStep('view');
             }}>印在小票上</button></footer>

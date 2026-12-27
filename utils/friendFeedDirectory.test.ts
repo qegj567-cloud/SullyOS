@@ -39,7 +39,7 @@ it('pages 125 character weights by existing group, searches across every page an
     await change('搜索角色','角色119');
     expect(list().querySelectorAll('input[type=number]')).toHaveLength(1);
     await change('角色119的抽取权重','27');
-    await change('搜索角色','不存在');expect(list().textContent).toContain('没有匹配');
+    await change('搜索角色','不存在');expect(list().textContent).toContain('未找到匹配');
     await change('搜索角色','');await change('角色权重分组','__ungrouped__');
     expect(list().querySelectorAll('input[type=number]')).toHaveLength(5);
     expect(draft.characterWeights).toMatchObject({c0:0,c10:88,c119:27});

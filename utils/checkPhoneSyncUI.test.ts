@@ -10,7 +10,7 @@ vi.mock('../context/OSContext', () => ({ useOS: () => ({
 }) }));
 vi.mock('./appShortcutLaunch', () => ({ useAppShortcut: (_app: unknown, handler: unknown) => { mocks.shortcut = handler; } }));
 vi.mock('../apps/PersonaSim', () => ({ default: () => null, generatePersonaScript: vi.fn() }));
-vi.mock('./personaSimStore', () => ({ usePersonaSim: () => ({ status: 'idle' }), usePersonaSimDeepLink: () => null, personaSimStore: {} }));
+vi.mock('./personaSimStore', () => ({ usePersonaSim: () => ({ status: 'idle' }), personaSimStore: {} }));
 vi.mock('./emotionApply', () => ({ getLastInnerState: () => '' }));
 vi.mock('./analytics', () => ({ trackEvent: vi.fn() }));
 vi.mock('./db', async importOriginal => {
@@ -43,7 +43,7 @@ it.each(['detail', 'menu'])('%s 入口有旧同步编号也允许补发，不依
     expect(sync).toBeDefined(); expect(sync.disabled).toBe(false);
     await act(async () => sync.click());
     expect(mocks.sync).toHaveBeenCalledWith('c', 'r', '淘宝');
-    expect(mocks.toast).toHaveBeenCalledWith('已把这条查手机记录同步到私聊', 'success');
+    expect(mocks.toast).toHaveBeenCalledWith('已将此记录同步到私聊', 'success');
 });
 
 it('同步期间防连点，已有卡片给出提示，失败后仍可再试', async () => {
@@ -58,5 +58,5 @@ it('同步期间防连点，已有卡片给出提示，失败后仍可再试', a
     expect(sync.disabled).toBe(false);
     mocks.sync.mockResolvedValueOnce({ inserted: false, messageId: 99 });
     await act(async () => sync.click());
-    expect(mocks.toast).toHaveBeenLastCalledWith('私聊中已有这条记录，无需重复同步', 'info');
+    expect(mocks.toast).toHaveBeenLastCalledWith('私聊中已有此记录，无需重复同步', 'info');
 });

@@ -1,37 +1,50 @@
-// 自定义 App 等用户答复的确认：挑角色、选图片、授权、调模型（对话、识图、语音合成）、写入、碰到保险上限，以及写入确认上的「让 AI 判断」。
+// 自定义 App 等用户答复的确认：挑角色、选图片、授权、调模型（对话、识图、语音合成）、写入、联网、碰到保险上限，以及写入确认上的「让 AI 判断」。
 // 拒绝一次写入后顶部出一颗「已拒绝 · 举报」的小胶囊，点了打开举报面板（utils/customApps/report.ts）。
 // 设计见 docs/custom-apps.md「开放接口」「调模型」「写入」。
 //
 // 这里只是一份模块级的待答列表。界面（调模型的胶囊画在 PhoneShell，其余几种盖在运行页上）订阅它来画，
 // 用户点了以后调 answerCustomAppPrompt。全部画在宿主这一层，App 够不着，也点不了。
 import { useSyncExternalStore } from 'react';
-import type { CustomAppCharacterPermission, CustomAppGrantRequest, CustomAppHostEvent, CustomAppHostUi, CustomAppWriteConfirm } from './hostApi';
+import type { CustomAppCharacterPermission, CustomAppGrantRequest, CustomAppHostEvent, CustomAppHostUi, CustomAppWriteConfirm, RESTORE_HELD_GRANTS } from './hostApi';
 import { PROMPT_TIMEOUT_MS } from './limits';
-import { ModelOutputTruncatedError } from './protocol';
+import type { CustomAppNetworkPreview } from './network';
+import { HostApiError, ModelOutputTruncatedError } from './protocol';
+import type { ErrorAdvice } from '../errorSelfCheck';
+import { describeGenerationError } from '../generationRuns';
+import { markSignalShownInPlace } from '../requestFailure';
 import type { RejectedCustomAppWrite } from './report';
-import type { CustomAppModelKind, CustomAppModelPurpose, CustomAppPickedImage } from './types';
+import type { CustomAppModelKind, CustomAppModelPurpose, CustomAppNetworkSecret, CustomAppPickedImage } from './types';
 
 export type CustomAppPrompt =
-  /** bundle：挑了就一起授权的按角色权限。required：启动前的必需项，不给就不启动。 */
-  | { kind: 'pick'; bundle: CustomAppCharacterPermission[]; required: boolean }
-  | { kind: 'grant'; request: CustomAppGrantRequest; required: boolean }
+  /** bundle：挑了就一起授权的按角色权限。required：启动前的必需项，不给就不启动。restorable：弹窗里另有「沿用上次的授权」。 */
+  | { kind: 'pick'; bundle: CustomAppCharacterPermission[]; required: boolean; restorable?: boolean }
+  | { kind: 'grant'; request: CustomAppGrantRequest; required: boolean; restorable?: boolean }
   /** canSkip：识图、语音合成的胶囊上有没有「不再提醒」，只有过审的 App 有。对话不带这一项。 */
   | { kind: 'model'; purpose: CustomAppModelPurpose; characterId?: string; canSkip?: boolean }
   /** sully.images.pick() 的选图弹窗：用户在这里点「选择图片」才拉起系统的文件选择器。 */
   | { kind: 'image' }
   | ({ kind: 'write' } & CustomAppWriteConfirm)
+  /** 联网缺密钥，请用户填。 */
+  | { kind: 'network-secret'; secret: CustomAppNetworkSecret }
+  /** 第一次连这个主机。 */
+  | { kind: 'network-host'; host: string }
+  /** 带填值的联网请求，preview 里的密钥已经盖住。 */
+  | { kind: 'network-request'; label: string; preview: CustomAppNetworkPreview }
   | { kind: 'over-limit'; limit: 'rate' | 'daily'; modelKind: CustomAppModelKind };
 
-/** 每种确认的答复；DISMISSED 是没人答时的结果（超时、App 被关掉），一律等于拒绝。写入单记一个值，只为统计上和用户拒绝分开。 */
+/** 每种确认的答复；DISMISSED 是没人答时的结果（超时、App 被关掉），一律等于拒绝。写入和联网单记一个值，只为统计上和用户拒绝分开。 */
 interface PromptAnswers {
-  pick: string | null;
+  pick: string | null | typeof RESTORE_HELD_GRANTS;
   image: CustomAppPickedImage | null;
-  grant: boolean;
+  grant: boolean | typeof RESTORE_HELD_GRANTS;
   model: 'once' | 'session' | 'always' | 'deny' | 'timeout';
   write: 'allow' | 'always' | 'deny' | 'dismissed';
+  'network-secret': string | null;
+  'network-host': 'allow' | 'deny' | 'dismissed';
+  'network-request': 'once' | 'session' | 'deny' | 'dismissed';
   'over-limit': boolean;
 }
-const DISMISSED: PromptAnswers = { pick: null, image: null, grant: false, model: 'deny', write: 'dismissed', 'over-limit': false };
+const DISMISSED: PromptAnswers = { pick: null, image: null, grant: false, model: 'deny', write: 'dismissed', 'network-secret': null, 'network-host': 'dismissed', 'network-request': 'dismissed', 'over-limit': false };
 
 /** 发起确认的 App。名字和图标来自不可信的包，界面上只当文本显示、图标只进 <img src>。 */
 export interface CustomAppPromptOwner {
@@ -47,7 +60,7 @@ export interface CustomAppPromptOwner {
 export type CustomAppWriteJudgeState =
   | { state: 'running'; expanded?: boolean }
   | { state: 'done'; text: string }
-  | { state: 'failed'; truncated?: boolean };
+  | { state: 'failed'; truncated?: boolean; failure?: ErrorAdvice };
 
 export interface PendingCustomAppPrompt {
   id: number;
@@ -78,6 +91,8 @@ export interface CustomAppPromptsSnapshot {
   prompts: PendingCustomAppPrompt[];
   /** 有 App 在调模型，或者刚调完没几秒。状态栏据此亮指示。 */
   modelActive: boolean;
+  /** 最近一次调模型失败的原因，顶部显示到用户关掉、这个 App 再次调模型或关掉为止。 */
+  modelFailure?: { app: CustomAppPromptOwner; run: number; modelKind: CustomAppModelKind; failure: ErrorAdvice };
   /** 刚拒绝的写入，顶部显示「已拒绝 · 举报」，几秒后自己消失。 */
   rejectedWrite?: CustomAppRejectedWrite;
   /** 用户点了胶囊上的「举报」，运行页据此打开举报面板。 */
@@ -85,7 +100,7 @@ export interface CustomAppPromptsSnapshot {
 }
 
 /** 自动触发的次数用完时提示里的说法。 */
-const AUTO_LIMIT_TEXT: Record<CustomAppModelKind, string> = { chat: '自动调模型', vision: '自动识图', speech: '自动合成语音' };
+const AUTO_LIMIT_TEXT: Record<CustomAppModelKind, string> = { chat: '自动调用模型', vision: '自动识图', speech: '自动合成语音' };
 
 /** 请求结束后指示再亮这么久，一闪而过的调用也看得见。 */
 const MODEL_INDICATOR_LINGER_MS = 3_000;
@@ -178,6 +193,15 @@ export function openCustomAppWriteReport(rejected: CustomAppRejectedWrite): void
   publish({ rejectedWrite: undefined, reportWrite: rejected });
 }
 
+export function dismissCustomAppModelFailure(): void {
+  if (snapshot.modelFailure) publish({ modelFailure: undefined });
+}
+
+/** 宿主错误里带着的原始错误换成说明。原始报错不显示：里面可能有账号信息。 */
+function describeHostFailure(error: unknown): ErrorAdvice | null {
+  return describeGenerationError((error as { cause?: unknown } | null)?.cause ?? error);
+}
+
 export function closeCustomAppWriteReport(): void {
   if (snapshot.reportWrite) publish({ reportWrite: undefined });
 }
@@ -198,6 +222,7 @@ export function startCustomAppWriteJudge(pending: PendingCustomAppPrompt): void 
   if (!judge || pending.prompt.kind !== 'write' || judgeRuns.size > 0 || !judge.available()) return;
   const { kind: _kind, ...request } = pending.prompt;
   const controller = new AbortController();
+  markSignalShownInPlace(controller.signal);
   const runState = writeRuns.get(pending.id);
   judgeRuns.set(pending.id, controller);
   setJudge(pending.id, { state: 'running' });
@@ -212,7 +237,10 @@ export function startCustomAppWriteJudge(pending: PendingCustomAppPrompt): void 
     .then(() => judge.run(request, controller.signal))
     .then(
       (text) => finish(text.trim() ? { state: 'done', text } : { state: 'failed' }),
-      (error) => finish(error instanceof ModelOutputTruncatedError ? { state: 'failed', truncated: true } : { state: 'failed' }),
+      (error) => {
+        const failure = describeHostFailure(error) ?? undefined;
+        finish(error instanceof ModelOutputTruncatedError ? { state: 'failed', truncated: true } : { state: 'failed', ...(failure ? { failure } : {}) });
+      },
     );
 }
 
@@ -225,7 +253,7 @@ export function setCustomAppWriteJudgeExpanded(pending: PendingCustomAppPrompt, 
 }
 
 /** 返回键在盖住 App 的确认框上的答复：取消 / 拒绝。 */
-const BACK_ANSWERS = { pick: null, image: null, grant: false, write: 'deny', 'over-limit': false } as const;
+const BACK_ANSWERS = { pick: null, image: null, grant: false, write: 'deny', 'network-secret': null, 'network-host': 'deny', 'network-request': 'deny', 'over-limit': false } as const;
 
 /** 确认框上按了返回键：判断中（这时确认框是展开着的）是收起、判断照常跑，其余等于取消 / 拒绝。 */
 export function backCustomAppPrompt(pending: PendingCustomAppPrompt): void {
@@ -289,16 +317,30 @@ export function createCustomAppPromptUi(
   return {
     pickCharacter: (options) => ask({ kind: 'pick', ...options }),
     pickImage: () => ask({ kind: 'image' }),
-    confirmGrant: (request, required) => ask({ kind: 'grant', request, required }),
+    confirmGrant: (request, required, restorable) => ask({ kind: 'grant', request, required, ...(restorable ? { restorable } : {}) }),
     confirmModel: (request) => ask({ kind: 'model', ...request }),
     confirmWrite: (request) => ask({ kind: 'write', ...request }),
+    askNetworkSecret: (secret) => ask({ kind: 'network-secret', secret }),
+    confirmNetworkHost: (host) => ask({ kind: 'network-host', host }),
+    confirmNetworkRequest: (request) => ask({ kind: 'network-request', ...request }),
     confirmOverLimit: (limit, modelKind) => ask({ kind: 'over-limit', limit, modelKind }),
-    notifyAutoLimit: (modelKind) => notify(`「${app.name}」今天${AUTO_LIMIT_TEXT[modelKind]}的次数用完了`),
-    setModelBusy: (next) => { if (!disposed) setBusy(next); },
+    notifyAutoLimit: (modelKind) => notify(`「${app.name}」今天${AUTO_LIMIT_TEXT[modelKind]}的次数已用完`),
+    setModelBusy: (next) => {
+      if (disposed) return;
+      if (next && snapshot.modelFailure?.run === runState.run) dismissCustomAppModelFailure();
+      setBusy(next);
+    },
+    notifyModelFailed(modelKind, error) {
+      // 只写请求没成的；没授权、没登记这类是 App 自己的用法问题
+      if (disposed || !(error instanceof HostApiError) || (error.code !== 'model_failed' && error.code !== 'output_limit')) return;
+      const failure = describeHostFailure(error);
+      if (failure) publish({ modelFailure: { app, run: runState.run, modelKind, failure } });
+    },
     dispose() {
       disposed = true;
       for (const id of [...mine]) settle(id, DISMISSED[snapshot.prompts.find((item) => item.id === id)!.prompt.kind]);
       setBusy(false);
+      if (snapshot.modelFailure?.run === runState.run) dismissCustomAppModelFailure();
       // App 关掉了，这次运行的举报胶囊和面板一起收掉
       const ours = (item?: CustomAppRejectedWrite) => item?.run === runState.run;
       if (ours(snapshot.rejectedWrite)) clearTimeout(rejectedTimer);

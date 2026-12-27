@@ -110,14 +110,14 @@ const READS: [string, RequestInit][] = [
 describe('中转走不通时', () => {
   it.each(WRITES)('%s 断在半路不重发', async (path, init) => {
     const thrown = setup(() => Promise.reject(new TypeError('Failed to fetch')));
-    await expect(thrown.send(PROXY + path, init)).rejects.toThrow('可能已经提交');
+    await expect(thrown.send(PROXY + path, init)).rejects.toThrow('可能已提交');
     expect(thrown.urls).toEqual([viaRelay(path)]);
     // 失败过一次后先直连一阵，用户自己再点一次就能走通
     expect(await (await thrown.send(PROXY + path, init)).text()).toBe('direct');
 
     token = `${token}x`; store.config = { ...store.config, relayToken: token };
     const interrupted = setup(() => relayError('upstream_interrupted'));
-    await expect(interrupted.send(PROXY + path, init)).rejects.toThrow('可能已经提交');
+    await expect(interrupted.send(PROXY + path, init)).rejects.toThrow('可能已提交');
     expect(interrupted.urls).toEqual([viaRelay(path)]);
   });
 

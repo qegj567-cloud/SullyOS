@@ -9,7 +9,7 @@ import { LAUNCHER_WIDGET_CSS_SELECTOR_GROUPS } from './launcherWidgetCss';
 import { SAMPLE_CUSTOM_WIDGET, validateCustomWidget, WIDGET_TEMPLATE_BANNED_TAGS, WIDGET_TEMPLATE_FIELDS } from './launcherWidgetTemplate';
 import { AppID } from '../types';
 import { parseStandardWorldbook, serializeSullyWorldbook, upsertMountedWorldbooks } from './worldbook';
-import { CUSTOM_APP_SAMPLE, CUSTOM_APP_WIDGET_EXAMPLE, CUSTOM_APP_WRITE_EXAMPLE } from './customApps/devGuide';
+import { CUSTOM_APP_SAMPLE, CUSTOM_APP_SHORTCUT_EXAMPLE, CUSTOM_APP_WIDGET_EXAMPLE, CUSTOM_APP_WRITE_EXAMPLE } from './customApps/devGuide';
 import { validateManifest } from './customApps/manifest';
 import { buildCollaborationModelMessages } from '../features/collaboration/context';
 import {
@@ -45,6 +45,7 @@ describe('collaboration installable makers', () => {
     expect(COLLABORATION_MAKER_MAP['whitebox-css'].prompt).toContain('其他 App 卡片仅在用户明确点名时增加样式');
     expect(COLLABORATION_MAKER_MAP['whitebox-css'].prompt).toContain('.sully-psyche-body');
     expect(COLLABORATION_MAKER_MAP['whitebox-css'].prompt).toContain('diary_card');
+    expect(COLLABORATION_MAKER_MAP['whitebox-css'].prompt).toContain('横屏展开面板或弹出键盘时应用会将该内边距清零');
     expect(COLLABORATION_MAKER_MAP['whitebox-css'].prompt).toContain('完整接口清单不等于必须逐项输出');
   });
   it('parses typed installable blocks without exposing the internal protocol', () => {
@@ -118,7 +119,7 @@ title: 夜航日记
         },
       },
     })).toEqual([]);
-    expect(validateInstallableArtifact({ kind: 'worldbook', title: '空书', payload: { category: '空书', entries: {} } })).toContain('世界书里没有条目。');
+    expect(validateInstallableArtifact({ kind: 'worldbook', title: '空书', payload: { category: '空书', entries: {} } })).toContain('世界书缺少条目。');
   });
 
   it('keeps valid entry scenes through validate, preview, install, mount and export; anything else means all scenes', () => {
@@ -253,7 +254,7 @@ describe('launcher-widget maker (桌面组件模板)', () => {
     expect(LAUNCHER_WIDGET_ALLOWED_APPS).not.toContain(AppID.CharCreatorDev);
     expect(LAUNCHER_WIDGET_ALLOWED_APPS).toContain(AppID.Chat);
     expect(prompt).not.toContain(`${AppID.CharCreatorDev}（`);
-    expect(validateInstallableArtifact({ kind: 'launcher-widget', title: '开发', payload: { ...SAMPLE_CUSTOM_WIDGET, open: AppID.CharCreatorDev } })[0]).toContain('不是能打开的 App');
+    expect(validateInstallableArtifact({ kind: 'launcher-widget', title: '开发', payload: { ...SAMPLE_CUSTOM_WIDGET, open: AppID.CharCreatorDev } })[0]).toContain('不是可打开的 App');
     const managerSource = fs.readFileSync(path.resolve(process.cwd(), 'components/launcher/CustomWidgetManager.tsx'), 'utf8');
     expect(managerSource).toContain('allowedApps: LAUNCHER_WIDGET_ALLOWED_APPS');
     const launcherSource = fs.readFileSync(path.resolve(process.cwd(), 'apps/Launcher.tsx'), 'utf8');
@@ -283,8 +284,8 @@ describe('launcher-widget maker (桌面组件模板)', () => {
       payload: { ...SAMPLE_CUSTOM_WIDGET, html: '<img src="https://evil.example/x.png">' },
     });
     expect(errors).toHaveLength(1);
-    expect(errors[0]).toContain('不能联网');
-    expect(validateInstallableArtifact({ kind: 'launcher-widget', title: '乱开', payload: { ...SAMPLE_CUSTOM_WIDGET, open: 'not_an_app' } })[0]).toContain('不是能打开的 App');
+    expect(errors[0]).toContain('不支持联网');
+    expect(validateInstallableArtifact({ kind: 'launcher-widget', title: '乱开', payload: { ...SAMPLE_CUSTOM_WIDGET, open: 'not_an_app' } })[0]).toContain('不是可打开的 App');
     expect(() => installableToLauncherWidget({ kind: 'launcher-widget', title: '空', payload: {} })).toThrow('id');
   });
 
@@ -313,13 +314,13 @@ describe('launcher-widget-css maker (桌面组件样式)', () => {
   it('the prompt states the no-network and no-nesting limits, and the installer enforces them', () => {
     const cssPrompt = COLLABORATION_MAKER_MAP['launcher-widget-css'].prompt;
     for (const text of ['不能联网', '@import', 'url(#id)', '不支持嵌套规则和 & 选择器', '@container']) expect(cssPrompt).toContain(text);
-    expect(validateInstallableArtifact({ kind: 'launcher-widget-css', title: '外链', payload: { css: '.sully-widget{background:url(https://x/a.png)}' } }).join('\n')).toContain('不能联网');
+    expect(validateInstallableArtifact({ kind: 'launcher-widget-css', title: '外链', payload: { css: '.sully-widget{background:url(https://x/a.png)}' } }).join('\n')).toContain('不支持联网');
     expect(validateInstallableArtifact({ kind: 'launcher-widget-css', title: '嵌套', payload: { css: '.sully-widget{ :has(&){display:none} }' } }).join('\n')).toContain('嵌套');
   });
 
   it('accepts scoped CSS and rejects empty or out-of-scope CSS', () => {
     expect(validateInstallableArtifact({ kind: 'launcher-widget-css', title: '玻璃', payload: { css } })).toEqual([]);
-    expect(validateInstallableArtifact({ kind: 'launcher-widget-css', title: '空', payload: { css: '  ' } })).toEqual(['作品里没有可用的 CSS。']);
+    expect(validateInstallableArtifact({ kind: 'launcher-widget-css', title: '空', payload: { css: '  ' } })).toEqual(['作品中缺少可用的 CSS。']);
     expect(validateInstallableArtifact({ kind: 'launcher-widget-css', title: '越界', payload: { css: '.launcher-cell{opacity:0}' } }).join('\n')).toContain('超出限定范围');
   });
 
@@ -401,8 +402,8 @@ describe('custom-app maker (App 制作)', () => {
     expect(buildInstallablePreviewDocument(badManifest)).toContain('<pre');
 
     const [emptyCode] = parseInstallableArtifactBlocks(block(manifestJson, '   ')).artifacts;
-    expect(validateInstallableArtifact(emptyCode)).toEqual(['app.js 是空的']);
-    expect(() => installableToCustomAppPackage(emptyCode)).toThrow('app.js 是空的');
+    expect(validateInstallableArtifact(emptyCode)).toEqual(['app.js 内容为空']);
+    expect(() => installableToCustomAppPackage(emptyCode)).toThrow('app.js 内容为空');
   });
 
   it('previews statically: no script runs, every value is escaped, permissions show their labels', () => {
@@ -418,7 +419,7 @@ describe('custom-app maker (App 制作)', () => {
     expect(doc).not.toContain('<script>');
     expect(doc).not.toContain('<b>小账本</b>');
     expect(doc).toContain('&lt;/pre&gt;&lt;script&gt;');
-    expect(doc).toContain('读取你亲手挑选的角色的名字、头像、设定和挂载的世界书');
+    expect(doc).toContain('读取你选择的角色的名字、头像、设定和挂载的世界书');
     expect(doc).toContain('必需');
     expect(doc).toContain('总结&lt;一周&gt;');
     expect(doc).toContain('自动');
@@ -446,7 +447,7 @@ describe('custom-app maker (App 制作)', () => {
   it('the widget example in the prompt goes through block → validation → preview → installable package; a bad template is refused', () => {
     // 模型看到的就是这份示例
     expect(prompt).toContain(JSON.stringify(CUSTOM_APP_WIDGET_EXAMPLE));
-    const manifest = { ...CUSTOM_APP_SAMPLE.manifest, widgets: [CUSTOM_APP_WIDGET_EXAMPLE] };
+    const manifest = { ...CUSTOM_APP_SAMPLE.manifest, api: 2, widgets: [CUSTOM_APP_WIDGET_EXAMPLE] };
     const [artifact] = parseInstallableArtifactBlocks(block(JSON.stringify(manifest, null, 2), CUSTOM_APP_SAMPLE.code.trim())).artifacts;
     expect(validateInstallableArtifact(artifact)).toEqual([]);
     const doc = buildInstallablePreviewDocument(artifact);
@@ -459,7 +460,33 @@ describe('custom-app maker (App 制作)', () => {
     const bad = { ...manifest, widgets: [{ ...CUSTOM_APP_WIDGET_EXAMPLE, html: '<p title="{{app.mood}}"></p>' }] };
     const [rejected] = parseInstallableArtifactBlocks(block(JSON.stringify(bad), 'var a = 1;')).artifacts;
     expect(validateInstallableArtifact(rejected)[0]).toContain('第 1 个桌面组件（today）');
-    expect(() => installableToCustomAppPackage(rejected)).toThrow('只能写在文字里');
+    expect(() => installableToCustomAppPackage(rejected)).toThrow('仅可写在文字中');
+  });
+
+  it('带快捷方式的 App：提示词里的示例能走完校验和安装；预览列出名称、说明、场合和参数，按文字显示', () => {
+    expect(prompt).toContain(JSON.stringify(CUSTOM_APP_SHORTCUT_EXAMPLE));
+    const [shortcut] = CUSTOM_APP_SHORTCUT_EXAMPLE.shortcuts;
+    const manifest = { ...CUSTOM_APP_SAMPLE.manifest, modelPurposes: [], ...CUSTOM_APP_SHORTCUT_EXAMPLE, shortcuts: [{ ...shortcut, label: '记录<b>心情</b>', description: '记<i>一条</i>', params: [{ name: 'mood', label: '<u>心情</u>' }] }] };
+    const [artifact] = parseInstallableArtifactBlocks(block(JSON.stringify(manifest), CUSTOM_APP_SAMPLE.code.trim())).artifacts;
+    expect(validateInstallableArtifact(artifact)).toEqual([]);
+    const doc = buildInstallablePreviewDocument(artifact);
+    for (const text of ['向角色提供快捷方式', '记录&lt;b&gt;心情&lt;/b&gt;', '私聊、群聊', '记&lt;i&gt;一条&lt;/i&gt;', '参数：&lt;u&gt;心情&lt;/u&gt;']) expect(doc).toContain(text);
+    expect(installableToCustomAppPackage(artifact).manifest.shortcuts).toEqual(manifest.shortcuts);
+  });
+
+  it('联网的 App：预览列出每条请求的方法和地址、每把密钥发往哪里，文案按文字显示', () => {
+    const manifest = {
+      ...CUSTOM_APP_SAMPLE.manifest, api: 3, permissions: [...CUSTOM_APP_SAMPLE.manifest.permissions, 'network'],
+      requests: [{ id: 'today', label: '查<b>天气</b>', method: 'GET', url: 'https://api.example.com/v1?city={city}&key={secret:api-key}' }],
+      secrets: [{ id: 'api-key', label: '天气服务的 Key', host: 'api.example.com' }],
+    };
+    const [artifact] = parseInstallableArtifactBlocks(block(JSON.stringify(manifest), CUSTOM_APP_SAMPLE.code.trim())).artifacts;
+    expect(validateInstallableArtifact(artifact)).toEqual([]);
+    const doc = buildInstallablePreviewDocument(artifact);
+    expect(doc).toContain('查&lt;b&gt;天气&lt;/b&gt;');
+    expect(doc).toContain('GET https://api.example.com/v1?city={city}&amp;key={secret:api-key}');
+    expect(doc).toContain('天气服务的 Key');
+    expect(doc).toContain('发送至 api.example.com');
   });
 
   it('a write entry the validator rejects never reaches the installer', () => {
@@ -493,7 +520,7 @@ describe('custom-app maker (App 制作)', () => {
 
   it('ChatApp installs every maker kind through its own branch; nothing falls into the worldbook installer', () => {
     const chat = fs.readFileSync(path.resolve(process.cwd(), 'apps/Chat.tsx'), 'utf8');
-    const handler = chat.slice(chat.indexOf('const handleCollaborationInstall = '), chat.indexOf('// hideBeforeMessageId 不在视觉层过滤'));
+    const handler = chat.slice(chat.indexOf('const handleCollaborationInstall = '), chat.indexOf('// 预览整组交接前'));
     for (const kind of Object.keys(COLLABORATION_MAKER_MAP).filter(kind => kind !== 'worldbook')) {
       expect(handler, kind).toContain(`if (artifact.kind === '${kind}')`);
     }

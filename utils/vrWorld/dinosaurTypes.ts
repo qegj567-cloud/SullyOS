@@ -24,6 +24,6 @@ export interface DinosaurGarden {
 export interface GardenMap { id:string; name:string; theme:GardenTheme; props:GardenProp[]; artVersion?:number }
 export const activeGardenMap = (g: DinosaurGarden): GardenMap => {
   const map = g.maps.find(m => m.id === g.activeMapId);
-  if (!map) throw new Error('找不到这张箱庭地图，请先导出备份');
+  if (!map) throw new Error('未找到该箱庭地图，请先导出备份');
   return map;
 };

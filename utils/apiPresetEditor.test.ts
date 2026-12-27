@@ -154,13 +154,13 @@ it('marks every missing required field red and clears each one once it is filled
         await act(async () => save.click());
         expect(os.addApiPreset).not.toHaveBeenCalled();
         expect(invalid()).toEqual(['预设名称', 'base-url', '模型']);
-        expect(notice()).toBe('还缺：预设名称、API 地址、模型名称');
+        expect(notice()).toBe('请填写预设名称、API 地址、模型名称');
 
         editApiText(host.querySelector<HTMLInputElement>('[aria-label="预设名称"]')!, '新预设');
         expect(invalid()).toEqual(['base-url', '模型']);
         editApiText(host.querySelector<HTMLInputElement>('[data-api-field="base-url"] input')!, 'example.test');
         await act(async () => save.click());
-        expect(notice()).toBe('还缺：模型名称；API 地址需以 http:// 或 https:// 开头');
+        expect(notice()).toBe('请填写模型名称；API 地址需以 http:// 或 https:// 开头');
     } finally {
         act(() => root.unmount());
         host.remove();

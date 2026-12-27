@@ -188,3 +188,6 @@
     .chat-profile-tabs button, .chat-profile-close { transition: color 140ms, background-color 140ms; }
     @keyframes chat-profile-appear { from { opacity: 0; } to { opacity: 1; } }
 }
+/* 横屏弹出键盘：iOS 的 fixed 和 dvh 仍按整个窗口算，这里只用键盘上方的高度 */
+:where(html[data-sully-short] body.ios-keyboard-open) .chat-profile-dialog.chat-profile-dialog { margin-block: 0 auto; height: var(--visual-viewport-height, 100dvh); }
+:where(html[data-sully-short] body.ios-keyboard-open) .chat-profile-text-dialog[open] { height: var(--visual-viewport-height, 100dvh); }

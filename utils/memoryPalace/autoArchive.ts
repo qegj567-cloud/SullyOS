@@ -126,25 +126,30 @@ const localDate = (timestamp: number): string => {
  *
  * 这样可以修复“7 月 21 日后整段断掉”这类缺口，同时不重复搬运手动导入或旧迁移内容。
  */
-export function buildConservativeRepairFragments(
-    existing: MemoryFragment[],
-    nodes: MemoryNode[],
-): AutoArchiveFragment[] {
-    const palaceDates = existing
-        .filter(memory => memory.mood === 'palace' && /^\d{4}-\d{2}-\d{2}$/.test(memory.date))
-        .map(memory => memory.date)
-        .sort();
-    const lastPalaceDate = palaceDates[palaceDates.length - 1];
-    if (!lastPalaceDate) return [];
+function repairCandidateFilter(existing: MemoryFragment[]) {
+    let lastPalaceDate = '';
+    for (const memory of existing) {
+        if (memory.mood === 'palace' && /^\d{4}-\d{2}-\d{2}$/.test(memory.date) && memory.date > lastPalaceDate) {
+            lastPalaceDate = memory.date;
+        }
+    }
+    if (!lastPalaceDate) return undefined;
 
     const occupiedDates = new Set(existing.map(memory => memory.date));
-    const candidates = nodes.filter(node => {
+    return (node: MemoryNode) => {
         if (node.origin !== 'extraction' || node.groupId || node.isBoxSummary || node.sourceId) return false;
         if (!node.content?.trim() || !Number.isFinite(node.createdAt)) return false;
         const date = localDate(node.createdAt);
         return date > lastPalaceDate && !occupiedDates.has(date);
-    });
-    return buildAutoArchiveFragments(candidates, 0)?.fragments || [];
+    };
+}
+
+export function buildConservativeRepairFragments(
+    existing: MemoryFragment[],
+    nodes: MemoryNode[],
+): AutoArchiveFragment[] {
+    const eligible = repairCandidateFilter(existing);
+    return eligible ? buildAutoArchiveFragments(nodes.filter(eligible), 0)?.fragments || [] : [];
 }
 
 /** 启动时跑一次的旧缺口修复；不调 LLM、不重做向量、不改宫殿水位线。 */
@@ -152,22 +157,24 @@ export function repairMissingAutoArchiveMemories(
     charId: string,
 ): Promise<{ fragments: number; changed: boolean }> {
     return enqueuePersist(charId, async () => {
-        const [allCharacters, nodes] = await Promise.all([
-            DB.getAllCharacters(),
-            MemoryNodeDB.getByCharId(charId),
-        ]);
-        const character = allCharacters.find(item => item.id === charId);
-        if (!character?.memoryPalaceEnabled || !character.autoArchiveEnabled) {
-            return { fragments: 0, changed: false };
-        }
+        const initial = await DB.getCharacter(charId);
+        // 没有旧双写记录就没有可回填的缺口，跳过该角色的节点读取。
+        if (!initial?.memoryPalaceEnabled || !initial.autoArchiveEnabled) return { fragments: 0, changed: false };
+        const eligible = repairCandidateFilter(initial.memories || []);
+        if (!eligible) return { fragments: 0, changed: false };
 
+        const nodes = await MemoryNodeDB.getByCharId(charId);
+        if (!nodes.some(eligible)) return { fragments: 0, changed: false };
+        // 大档案读取期间用户可能改过角色、手填了当日记忆或关闭双写。只在有候选时重查最新档案。
+        const character = await DB.getCharacter(charId);
+        if (!character?.memoryPalaceEnabled || !character.autoArchiveEnabled) return { fragments: 0, changed: false };
         const fragments = buildConservativeRepairFragments(character.memories || [], nodes);
         if (fragments.length === 0) return { fragments: 0, changed: false };
 
-        const nextMemories = mergePalaceFragmentsIntoMemories(character.memories || [], fragments);
+        const nextMemories = mergePalaceFragmentsIntoMemories(character.memories, fragments);
         await DB.saveCharacter({ ...character, memories: nextMemories });
         dispatchSync({ charId, fragments });
-        console.log(`[AutoArchiveRepair] ${character.name}: repaired ${fragments.length} missing day(s)`);
+        console.log(`[AutoArchiveRepair] ${charId}: repaired ${fragments.length} missing day(s)`);
         return { fragments: fragments.length, changed: true };
     });
 }

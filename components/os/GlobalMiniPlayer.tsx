@@ -11,12 +11,11 @@ import { Play, Pause, SkipForward, SkipBack, CaretDown, X, MusicNote } from '@ph
 import { useOS } from '../../context/OSContext';
 import { useMusic, useMusicProgress } from '../../context/MusicContext';
 import { AppID } from '../../types';
-import { isIOSStandaloneWebApp, readSafeAreaInsets } from '../../utils/iosStandalone';
+import { readOverlaySafeInsets } from '../../utils/iosStandalone';
 import {
   clampBubblePos,
   clampExpandedBottom,
   resolveInsets,
-  resolveSafeTopInset,
 } from '../../utils/floatingBallBounds';
 // 弹窗打开时压暗、关点击的规则和快捷导航悬浮球共用
 import './NavigationBall.css';
@@ -55,38 +54,21 @@ const readExpandedBottom = (): number | null => {
   } catch { return null; }
 };
 
-const parsePx = (value: string): number => {
-  const parsed = parseFloat(value);
-  return Number.isFinite(parsed) ? parsed : 0;
-};
-
-const readSafeTopInset = (): number => {
-  if (typeof window === 'undefined' || typeof document === 'undefined') return 0;
-
-  // 优先复用 iosStandalone.ts 写到 :root 的值：iOS standalone 冷启动时 raw env/probe
-  // 可能先给 0，但 --standalone-safe-area-top 已经有 44px 兜底。
-  const standaloneSafeTop = parsePx(
-    window.getComputedStyle(document.documentElement).getPropertyValue('--standalone-safe-area-top'),
-  );
-  if (standaloneSafeTop > 0) return standaloneSafeTop;
-
-  return resolveSafeTopInset({
-    standaloneSafeTop,
-    probedSafeTop: readSafeAreaInsets().top || 0,
-    isIOSStandalone: isIOSStandaloneWebApp(),
-  });
-};
-
 // 把父容器（PhoneShell 外壳）的 padding 与安全区合成球要让出的高度。
 // 只在每次拖拽手势开始（pointerdown）时调一次并缓存进 dragState：
 // safe-area 读取可能触发样式计算 / 探针读取，放进高频 pointermove 会抖。
-const computeInsets = (parent: HTMLElement): { insetTop: number; insetBottom: number } => {
+const computeInsets = (parent: HTMLElement) => {
   const cs = window.getComputedStyle(parent);
-  return resolveInsets({
-    padTop: parseFloat(cs.paddingTop) || 0,
-    padBottom: parseFloat(cs.paddingBottom) || 0,
-    safeTop: readSafeTopInset(),
-  });
+  const safe = readOverlaySafeInsets();
+  return {
+    ...resolveInsets({
+      padTop: parseFloat(cs.paddingTop) || 0,
+      padBottom: parseFloat(cs.paddingBottom) || 0,
+      safeTop: safe.top,
+    }),
+    insetLeft: safe.left,
+    insetRight: safe.right,
+  };
 };
 
 const GlobalMiniPlayer: React.FC = () => {
@@ -118,7 +100,7 @@ const GlobalMiniPlayer: React.FC = () => {
     startX: number; startY: number;
     offX: number; offY: number;
     parentW: number; parentH: number;
-    insetTop: number; insetBottom: number;
+    insets: ReturnType<typeof computeInsets>;
     moved: boolean;
     pointerId: number | null;
   } | null>(null);
@@ -217,8 +199,6 @@ const GlobalMiniPlayer: React.FC = () => {
     if (!parent) return;
     const parentRect = parent.getBoundingClientRect();
     const bubbleRect = el.getBoundingClientRect();
-    const { insetTop, insetBottom } = computeInsets(parent);
-
     dragState.current = {
       startX: e.clientX,
       startY: e.clientY,
@@ -226,8 +206,7 @@ const GlobalMiniPlayer: React.FC = () => {
       offY: e.clientY - bubbleRect.top,
       parentW: parentRect.width,
       parentH: parentRect.height,
-      insetTop,
-      insetBottom,
+      insets: computeInsets(parent),
       moved: false,
       pointerId: e.pointerId,
     };
@@ -268,8 +247,7 @@ const GlobalMiniPlayer: React.FC = () => {
       {
         parentW: ds.parentW,
         parentH: ds.parentH,
-        insetTop: ds.insetTop,
-        insetBottom: ds.insetBottom,
+        ...ds.insets,
       },
     );
     setPos(next);
@@ -302,11 +280,12 @@ const GlobalMiniPlayer: React.FC = () => {
   // 折叠态：小圆球（可拖动、长按隐藏、单击展开）
   if (!expanded) {
     const positional: React.CSSProperties = pos
-      ? { left: pos.x, top: pos.y }
-      : { right: 12, bottom: 12 };
+      ? { left: pos.x, top: pos.y, '--ball-x': `${pos.x}px`, '--ball-y': `${pos.y}px` } as React.CSSProperties
+      : { right: 'calc(var(--safe-right, 0px) + 12px)', bottom: 12 };
     return (
       <div
         ref={wrapRef}
+        data-placed={pos ? 'ball' : undefined}
         className="sully-floating-ball absolute z-[55] pointer-events-none"
         style={positional}
       >
@@ -316,7 +295,7 @@ const GlobalMiniPlayer: React.FC = () => {
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
           onContextMenu={(e) => e.preventDefault()}
-          className="pointer-events-auto relative w-10 h-10 rounded-full overflow-hidden active:scale-95 transition-transform touch-none select-none"
+          className="sully-mini-player-ball pointer-events-auto relative w-10 h-10 rounded-full overflow-hidden active:scale-95 transition-transform touch-none select-none"
           style={{
             boxShadow: '0 6px 18px rgba(0,0,0,0.35)',
             border: '1px solid rgba(255,255,255,0.25)',
@@ -329,12 +308,12 @@ const GlobalMiniPlayer: React.FC = () => {
               value={current.albumPic}
               alt=""
               draggable={false}
-              className="w-full h-full object-cover pointer-events-none"
+              className="sully-mini-player-cover w-full h-full object-cover pointer-events-none"
             />
-          ) : <CoverFallback className="w-full h-full" />}
+          ) : <CoverFallback className="sully-mini-player-cover w-full h-full" />}
           {/* 播放/暂停小指示 */}
           <div
-            className="absolute inset-0 flex items-center justify-center pointer-events-none"
+            className="sully-mini-player-state absolute inset-0 flex items-center justify-center pointer-events-none"
             style={{ background: 'rgba(0,0,0,0.25)' }}
           >
             {playing
@@ -344,7 +323,7 @@ const GlobalMiniPlayer: React.FC = () => {
           {/* 进度细条 */}
           <div className="absolute left-0 bottom-0 w-full h-[2px] bg-white/20 pointer-events-none">
             <div
-              className="h-full bg-gradient-to-r from-sky-400 to-indigo-400 transition-all duration-150"
+              className="sully-mini-player-progress h-full bg-gradient-to-r from-sky-400 to-indigo-400 transition-all duration-150"
               style={{ width: `${pct}%` }}
             />
           </div>
@@ -359,11 +338,12 @@ const GlobalMiniPlayer: React.FC = () => {
   return (
     <div
       ref={expandedRef}
-      className="sully-floating-ball absolute left-3 right-3 z-[55] pointer-events-none"
-      style={{ bottom: expandedBottom != null ? expandedBottom : 12 }}
+      className="sully-floating-ball absolute left-[max(0.75rem,var(--safe-left,0px))] right-[max(0.75rem,var(--safe-right,0px))] z-[55] pointer-events-none"
+      data-placed={expandedBottom != null ? 'bar' : undefined}
+      style={expandedBottom != null ? { bottom: expandedBottom, '--bar-bottom': `${expandedBottom}px` } as React.CSSProperties : { bottom: 12 }}
     >
       <div
-        className="pointer-events-auto flex items-center gap-2.5 rounded-2xl pl-1.5 pr-2.5 py-2 relative overflow-hidden animate-fade-in"
+        className="sully-mini-player-panel pointer-events-auto flex items-center gap-2.5 rounded-2xl pl-1.5 pr-2.5 py-2 relative overflow-hidden animate-fade-in"
         style={{
           background: 'rgba(20, 24, 35, 0.65)',
           backdropFilter: 'blur(24px) saturate(1.6)',
@@ -378,7 +358,7 @@ const GlobalMiniPlayer: React.FC = () => {
           onPointerMove={onExpandedHandleMove}
           onPointerUp={onExpandedHandleUp}
           onPointerCancel={onExpandedHandleUp}
-          className="shrink-0 flex items-center justify-center px-1 cursor-grab active:cursor-grabbing touch-none select-none"
+          className="sully-mini-player-handle shrink-0 flex items-center justify-center px-1 cursor-grab active:cursor-grabbing touch-none select-none"
           style={{ alignSelf: 'stretch' }}
           aria-label="拖动调整位置（点击收起）"
           title="上下拖动 · 点击收起"
@@ -390,60 +370,70 @@ const GlobalMiniPlayer: React.FC = () => {
           <TokenImg
             value={current.albumPic}
             alt=""
-            className="w-9 h-9 rounded-lg object-cover shrink-0"
+            className="sully-mini-player-cover w-9 h-9 rounded-lg object-cover shrink-0"
             style={{ border: '1px solid rgba(255,255,255,0.2)' }}
           />
-        ) : <CoverFallback className="w-9 h-9 rounded-lg shrink-0" />}
+        ) : <CoverFallback className="sully-mini-player-cover w-9 h-9 rounded-lg shrink-0" />}
 
         {/* 文字 */}
         <div className="flex-1 min-w-0 text-left">
-          <div className="text-[11px] font-medium truncate text-white">{current.name}</div>
-          <div className="text-[9px] truncate text-white/60">{current.artists}</div>
+          <div className="sully-mini-player-title text-[11px] font-medium truncate text-white">{current.name}</div>
+          <div className="sully-mini-player-subtitle text-[9px] truncate text-white/60">{current.artists}</div>
         </div>
 
-        {/* 控制 */}
-        <div className="flex items-center gap-0.5 shrink-0">
+        {/* 控制。按钮样式供美化选用，点按范围由图标后的透明块扩到 32×40，不占位 */}
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             onClick={(e) => { e.stopPropagation(); prevSong(); }}
-            className="p-1.5 rounded-full text-white/80 active:scale-95 transition-transform"
+            data-mini-player-action="prev"
+            className="sully-mini-player-action p-1.5 rounded-full text-white/80 active:scale-95 transition-transform"
           >
             <SkipBack size={14} weight="fill" />
+            <i aria-hidden className="block h-10 w-8 -mt-[27px] -mb-[13px] -mx-[9px]" />
           </button>
           <button
             onClick={(e) => { e.stopPropagation(); togglePlay(); }}
-            className="p-1.5 rounded-full text-white active:scale-95 transition-transform"
+            data-mini-player-action="play"
+            className="sully-mini-player-action p-1.5 rounded-full text-white active:scale-95 transition-transform"
             style={{ background: 'rgba(255,255,255,0.15)' }}
           >
             {playing ? <Pause size={14} weight="fill" /> : <Play size={14} weight="fill" />}
+            <i aria-hidden className="block h-10 w-8 -mt-[27px] -mb-[13px] -mx-[9px]" />
           </button>
           <button
             onClick={(e) => { e.stopPropagation(); nextSong(); }}
-            className="p-1.5 rounded-full text-white/80 active:scale-95 transition-transform"
+            data-mini-player-action="next"
+            className="sully-mini-player-action p-1.5 rounded-full text-white/80 active:scale-95 transition-transform"
           >
             <SkipForward size={14} weight="fill" />
+            <i aria-hidden className="block h-10 w-8 -mt-[27px] -mb-[13px] -mx-[9px]" />
           </button>
           {/* 折叠按钮 */}
           <button
             onClick={(e) => { e.stopPropagation(); setExpanded(false); }}
-            className="p-1.5 rounded-full text-white/70 active:scale-95 transition-transform ml-0.5"
+            data-mini-player-action="collapse"
+            className="sully-mini-player-action p-1.5 rounded-full text-white/70 active:scale-95 transition-transform ml-0.5"
             aria-label="收起播放器"
-            title="收起成小球"
+            title="收起为小球"
           >
             <CaretDown size={14} weight="bold" />
+            <i aria-hidden className="block h-10 w-8 -mt-[27px] -mb-[13px] -mx-[9px]" />
           </button>
           {/* 隐藏按钮 */}
           <button
             onClick={(e) => { e.stopPropagation(); hide(); }}
-            className="p-1.5 rounded-full text-white/70 active:scale-95 transition-transform"
-            aria-label="隐藏播放器（切到下一首时会再出现）"
-            title="隐藏（下一首会再出现）"
+            data-mini-player-action="hide"
+            className="sully-mini-player-action p-1.5 rounded-full text-white/70 active:scale-95 transition-transform"
+            aria-label="隐藏播放器（切换到下一首时重新显示）"
+            title="隐藏（切换到下一首时重新显示）"
           >
             <X size={14} weight="bold" />
+            <i aria-hidden className="block h-10 w-8 -mt-[27px] -mb-[13px] -mx-[9px]" />
           </button>
         </div>
 
         {/* 底部细进度条 */}
-        <div className="absolute left-0 bottom-0 h-[2px] bg-gradient-to-r from-sky-400 to-indigo-400 transition-all duration-150"
+        <div className="sully-mini-player-progress absolute left-0 bottom-0 h-[2px] bg-gradient-to-r from-sky-400 to-indigo-400 transition-all duration-150"
           style={{ width: `${pct}%` }} />
       </div>
     </div>

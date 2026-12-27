@@ -28,6 +28,9 @@ import {
   createInitialBuffs, applyChoiceBuff, computeDiveResult,
   emitDiveEmotion,
 } from './memoryDiveEngine';
+import { describeGenerationError } from '../../utils/generationRuns';
+import { logShownInPlace } from '../../utils/requestFailure';
+import type { ErrorAdvice } from '../../utils/errorSelfCheck';
 import MemoryDiveRoom from './MemoryDiveRoom';
 import MemoryDiveDialogue from './MemoryDiveDialogue';
 import MemoryDiveChoices from './MemoryDiveChoices';
@@ -89,7 +92,7 @@ const MemoryDiveMode: React.FC<Props> = ({
   const [transitionState, setTransitionState] = useState<'idle' | 'out' | 'in'>('idle');
   const [isLoadingScript, setIsLoadingScript] = useState(false);
   // API 失败时展示的错误——非空就在下屏面板渲染"重新召回"按钮
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<ErrorAdvice | null>(null);
 
   // ─── Refs（callback 从这里读最新值） ───────────────────
   const sessionRef = useRef<DiveSession | null>(null);
@@ -106,12 +109,16 @@ const MemoryDiveMode: React.FC<Props> = ({
   const prevEndingLineRef = useRef<string | undefined>(undefined);
   const prevEndingSpeakerRef = useRef<'character' | 'narrator' | undefined>(undefined);
   // 后台预载下一个房间：播到一半时偷偷 generate，切换时能秒进
-  const preloadedRef = useRef<{
+  // 存的是请求本身：还没回来就进房时等这一份，不另发同样的请求
+  const preloadRef = useRef<{
     roomId: MemoryRoom;
-    script: RoomScript;
-    memoryTexts: string[];
+    abort: AbortController;
+    visit: ReturnType<typeof planRoomVisit>;
   } | null>(null);
-  const preloadingRef = useRef(false);
+  /** 正在等的那份请求，点「停止」和离开时中断。 */
+  const visitAbortRef = useRef<AbortController | null>(null);
+  const preloadTimerRef = useRef<number | null>(null);
+  const aliveRef = useRef(true);
 
   // 加载文案：随转场上下文变化
   const [loadingText, setLoadingText] = useState<string>('薄雾正在聚拢');
@@ -161,10 +168,23 @@ const MemoryDiveMode: React.FC<Props> = ({
   useEffect(() => { sessionRef.current = session; }, [session]);
 
   // ─── 清理 ─────────────────────────────────────────────
-  useEffect(() => () => {
-    if (stepTimerRef.current) window.clearInterval(stepTimerRef.current);
-    if (moveTimerRef.current) window.clearTimeout(moveTimerRef.current);
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+      if (stepTimerRef.current) window.clearInterval(stepTimerRef.current);
+      if (moveTimerRef.current) window.clearTimeout(moveTimerRef.current);
+      if (preloadTimerRef.current) window.clearTimeout(preloadTimerRef.current);
+      abortVisits();
+    };
   }, []);
+  const abortVisits = () => {
+    visitAbortRef.current?.abort();
+    preloadRef.current?.abort.abort();
+    preloadRef.current = null;
+  };
+  /** 潜行已结束或界面已离开：迟到的剧本作废，也不再预载。 */
+  const diveEnded = () => !aliveRef.current || sessionRef.current?.phase === 'outro';
 
   // 走路脚步循环
   useEffect(() => {
@@ -253,44 +273,21 @@ const MemoryDiveMode: React.FC<Props> = ({
   // 在当前剧本加载完成后，延迟触发对下一个房间的预载
   const schedulePreloadRef = useRef<() => void>(() => {});
 
-  // 装入当前房间的剧本：优先用预载结果；否则调 LLM。
+  // 装入当前房间的剧本：有预载就用那一份（没回来就等它）；否则调 LLM。
   // 失败时不用兜底占位，直接 setLoadError，让下屏渲染"重新召回"按钮。
   const loadScriptForCurrentRoom = useCallback(async () => {
     const s = sessionRef.current;
     if (!s) return;
 
-    // 1) 预载命中？直接秒进，省掉 loading
-    if (preloadedRef.current?.roomId === s.currentRoom) {
-      const { script, memoryTexts } = preloadedRef.current;
-      preloadedRef.current = null;
-      scriptRef.current = script;
-      beatIdxRef.current = 0;
-      setRoomMemoryTexts(memoryTexts);
-      setIsLoadingScript(false);
-      setLoadError(null);
-      if (script.introNarrator) {
-        const now = Date.now();
-        enqueueDialogues([{
-          id: `intro_room_${now}`,
-          speaker: 'narrator',
-          text: script.introNarrator,
-          timestamp: now,
-        }]);
-        drainHandlerRef.current = () => playBeatRef.current(0);
-      } else {
-        playBeatRef.current(0);
-      }
-      // 还没走完的房间，继续预载下一个
-      schedulePreloadRef.current();
-      return;
-    }
-
-    // 2) 正常调用
+    const preload = preloadRef.current?.roomId === s.currentRoom ? preloadRef.current : null;
+    if (preload) preloadRef.current = null;
+    const abort = preload?.abort ?? new AbortController();
+    visitAbortRef.current = abort;
     setIsLoadingScript(true);
     setLoadError(null);
     try {
 
-      const res = await planRoomVisit(
+      const res = await (preload?.visit ?? planRoomVisit(
         {
           charId, charName, userName, room: s.currentRoom,
           beatCount: BEATS_PER_ROOM,
@@ -302,7 +299,8 @@ const MemoryDiveMode: React.FC<Props> = ({
           previousEndingLine: prevEndingLineRef.current,
           previousEndingSpeaker: prevEndingSpeakerRef.current,
         },
-        apiConfig, fullCharContext, remoteVectorConfig, );
+        apiConfig, fullCharContext, remoteVectorConfig, abort.signal));
+      if (diveEnded() || abort.signal.aborted) return;
       scriptRef.current = res.script;
       beatIdxRef.current = 0;
       setRoomMemoryTexts(res.memoryTexts);
@@ -321,9 +319,10 @@ const MemoryDiveMode: React.FC<Props> = ({
       }
       schedulePreloadRef.current();
     } catch (err: any) {
-      console.error('[MemoryDive] planRoomVisit failed:', err);
+      if (diveEnded() || abort.signal.aborted) return;
+      logShownInPlace('[MemoryDive] 房间剧本生成失败', err);
       setIsLoadingScript(false);
-      setLoadError(err?.message || '生成失败');
+      setLoadError(describeGenerationError(err) ?? { title: '召回已中断', action: '请重新召回。' });
     }
   }, [charId, charName, apiConfig, fullCharContext, remoteVectorConfig, enqueueDialogues]);
 
@@ -333,22 +332,22 @@ const MemoryDiveMode: React.FC<Props> = ({
   const preloadNextRoom = useCallback(async () => {
     const s = sessionRef.current;
     const curScript = scriptRef.current;
-    if (!s || !curScript) return;
-    if (preloadingRef.current) return;
+    if (!s || !curScript || diveEnded()) return;
 
     const next = pickNextRoom(s.currentRoom, s.visitedRooms, curScript.nextRoom);
     if (!next || next === s.currentRoom) return;
-    if (preloadedRef.current?.roomId === next) return;
+    if (preloadRef.current?.roomId === next) return;
 
     // 用当前房间的 closingNarrator / finalMoodHint 作为"上个场景余温"的近似值。
     // 用户真正选择造成的最后一句差异是捕捉不到的（还没选呢），但 90% 的衔接已覆盖。
     const prevMoodGuess = curScript.finalMoodHint || curScript.closingNarrator;
     const prevEndingGuess = curScript.closingNarrator || curScript.finalMoodHint;
 
-    preloadingRef.current = true;
-    try {
-
-      const res = await planRoomVisit(
+    const abort = new AbortController();
+    const preload = {
+      roomId: next,
+      abort,
+      visit: planRoomVisit(
         {
           charId, charName, userName, room: next,
           beatCount: BEATS_PER_ROOM,
@@ -360,24 +359,34 @@ const MemoryDiveMode: React.FC<Props> = ({
           previousEndingLine: prevEndingGuess,
           previousEndingSpeaker: 'narrator',
         },
-        apiConfig, fullCharContext, remoteVectorConfig, );
-      // 真正切过去时 currentRoom 才是 next，本地已改过的话要放弃
-      if (sessionRef.current?.currentRoom !== s.currentRoom) return;
-      preloadedRef.current = { roomId: next, script: res.script, memoryTexts: res.memoryTexts };
+        apiConfig, fullCharContext, remoteVectorConfig, abort.signal),
+    };
+    preloadRef.current = preload;
+    try {
+      await preload.visit;
       console.log('[MemoryDive] preloaded', next);
     } catch (e) {
-      console.warn('[MemoryDive] preload 失败（静默）:', e);
-    } finally {
-      preloadingRef.current = false;
+      if (!abort.signal.aborted) console.warn('[MemoryDive] preload 失败:', e);
+      // 还没进房就失败：清掉，进房时重新请求。已经进房在等的由那边显示重试
+      if (preloadRef.current === preload) preloadRef.current = null;
     }
   }, [charId, charName, apiConfig, fullCharContext, remoteVectorConfig]);
 
   // 在当前房间播到一会之后触发预载（不要刚 load 完就调，让 beat 0 先展开）
   useEffect(() => {
     schedulePreloadRef.current = () => {
-      window.setTimeout(() => preloadNextRoom(), 1800);
+      if (diveEnded()) return;
+      if (preloadTimerRef.current) window.clearTimeout(preloadTimerRef.current);
+      preloadTimerRef.current = window.setTimeout(() => preloadNextRoom(), 1800);
     };
   }, [preloadNextRoom]);
+
+  // 停在当前房间，可以重新召回或结束潜行
+  const handleStopLoad = useCallback(() => {
+    visitAbortRef.current?.abort();
+    setIsLoadingScript(false);
+    setLoadError({ title: '已停止召回', action: '' });
+  }, []);
 
   // 手动重试：用户按"重新召回"按钮
   const handleRetryLoad = useCallback(() => {
@@ -594,6 +603,9 @@ const MemoryDiveMode: React.FC<Props> = ({
   const handleExit = useCallback(() => {
     const s = sessionRef.current;
     if (!s) { onExit(null); return; }
+    if (s.phase === 'outro') return; // 收尾动画期间再点一次不重复结算
+    abortVisits();
+    setIsLoadingScript(false);
     // 置为 outro，阻止 advance effect 继续触发
     setSession(prev => prev ? { ...prev, phase: 'outro' } : prev);
     const outro = generateOutroDialogues(charName, s.buffValues);
@@ -673,8 +685,8 @@ const MemoryDiveMode: React.FC<Props> = ({
 
   if (showResult) {
     return (
-      <div className="h-full w-full flex flex-col items-center justify-center bg-slate-950 p-6" data-statusbar-tone="light">
-        <div className="max-w-sm w-full space-y-6 text-center">
+      <div className="h-full w-full flex flex-col items-center justify-center bg-slate-950 p-6 short:justify-start short:overflow-y-auto short:pt-[calc(var(--chrome-top)_+_0.5rem)] short:pb-[calc(var(--safe-bottom,0px)_+_1rem)]" data-statusbar-tone="light">
+        <div className="max-w-sm w-full space-y-6 text-center short:space-y-3">
           <div className="text-3xl">✨</div>
           <h2 className="text-lg font-bold text-slate-100">记忆潜行结束</h2>
           <div className="text-xs text-slate-400">
@@ -682,20 +694,20 @@ const MemoryDiveMode: React.FC<Props> = ({
           </div>
           {showResult.buffs.length > 0 && (
             <div className="space-y-2">
-              <div className="text-[10px] text-slate-500 uppercase tracking-widest">获得的印记</div>
+              <div className="text-[11px] text-slate-400 uppercase tracking-widest">获得的印记</div>
               {showResult.buffs.map(buff => (
                 <div key={buff.type}
                   className="flex items-center gap-3 px-4 py-2.5 rounded-xl bg-slate-800/60 border border-slate-700/50">
                   <span className="text-xl">{buff.icon}</span>
                   <div className="text-left flex-1">
                     <div className="text-sm font-bold text-slate-200">{buff.label} +{buff.value}</div>
-                    <div className="text-[10px] text-slate-400">{buff.description}</div>
+                    <div className="text-xs text-slate-400">{buff.description}</div>
                   </div>
                 </div>
               ))}
             </div>
           )}
-          <p className="text-[10px] text-slate-500 italic">
+          <p className="text-xs text-slate-400 italic">
             {charName}眨了眨眼，看起来什么都不记得了。<br/>
             但你知道，你们之间多了一些微妙的东西。
           </p>
@@ -711,7 +723,7 @@ const MemoryDiveMode: React.FC<Props> = ({
   if (!session) {
     return (
       <div className="h-full w-full flex items-center justify-center bg-slate-950" data-statusbar-tone="light">
-        <span className="text-xs text-slate-500">正在下沉……</span>
+        <span className="text-xs text-slate-400">正在下沉……</span>
       </div>
     );
   }
@@ -738,26 +750,25 @@ const MemoryDiveMode: React.FC<Props> = ({
       {/* 顶栏（薄） */}
       <div
         data-statusbar-tone="light"
-        className="shrink-0 flex items-center justify-between px-3 pb-1.5 bg-black/70 backdrop-blur-sm border-b border-slate-800 z-20"
-        style={{ paddingTop: 'max(2.75rem, var(--chrome-top))' }}
+        className="shrink-0 flex items-center justify-between pl-[max(0.75rem,var(--safe-left,0px))] pr-[max(0.75rem,var(--safe-right,0px))] pt-[max(2.75rem,var(--chrome-top))] pb-1.5 bg-black/70 backdrop-blur-sm border-b border-slate-800 z-20 short:pt-[max(0.25rem,var(--chrome-top))] short:pb-0.5"
       >
         <div className="flex items-center gap-1">
           <button onClick={handleUserExit}
-            className="p-1.5 -ml-1 rounded-sm hover:bg-slate-700/60 active:scale-90 transition-all"
+            className="relative before:absolute before:-inset-1.5 before:content-[''] p-1.5 -ml-1 rounded-sm hover:bg-slate-700/60 active:scale-90 transition-all"
             aria-label="结束潜行"
           >
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4 text-slate-300">
               <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" />
             </svg>
           </button>
-          <span className="text-[10px] font-bold text-violet-300 ml-0.5">
+          <span className="text-[11px] font-bold text-violet-300 ml-0.5">
             🌀 {meta.emoji} {roomDisplayName(session.currentRoom, userName)}
           </span>
         </div>
         <div className="flex items-center gap-1.5">
           {(Object.entries(session.buffValues) as [keyof DiveBuffValues, number][]).map(([key, val]) =>
             val > 0 ? (
-              <span key={key} className="text-[9px] text-slate-400" title={BUFF_META[key].label}>
+              <span key={key} className="text-[10px] text-slate-400" title={BUFF_META[key].label}>
                 {BUFF_META[key].icon}{Math.round(val * 10) / 10}
               </span>
             ) : null
@@ -785,7 +796,7 @@ const MemoryDiveMode: React.FC<Props> = ({
 
         {/* 对话框：悬浮在房间下沿 */}
         {dialogueVisible && (
-          <div className="absolute left-2 right-2 bottom-2 z-20 pointer-events-auto">
+          <div className="absolute left-[max(0.5rem,var(--safe-left,0px))] right-[max(0.5rem,var(--safe-right,0px))] bottom-2 z-20 pointer-events-auto">
             <MemoryDiveDialogue
               current={currentDialogue}
               queueRemaining={dialogueQueue.length}
@@ -815,6 +826,7 @@ const MemoryDiveMode: React.FC<Props> = ({
         loadingText={loadingText}
         loadError={loadError}
         onRetry={handleRetryLoad}
+        onStop={isLoadingScript ? handleStopLoad : undefined}
       />
     </div>
   );

@@ -78,14 +78,14 @@ async function prepare(
       ok: false,
       failure: fail(
         'SERVER_TOKEN_REQUIRED',
-        '这个 Worker 没设共享密钥（AMSG_SERVER_TOKEN），出于安全考虑不开放暂停后台任务。先补上再试。',
+        '此 Worker 未设置共享密钥（AMSG_SERVER_TOKEN），出于安全考虑不开放暂停后台任务。请设置后重试。',
       ),
     };
   }
   // 常时比较：这个端点能把别人的主动消息整个关掉，密钥校验不能从耗时上漏字。
   const clientToken = request.headers.get('X-Client-Token');
   if (!clientToken || !(await constantTimeEqual(clientToken, serverToken))) {
-    return { ok: false, failure: fail('UNAUTHORIZED', '共享密钥对不上。') };
+    return { ok: false, failure: fail('UNAUTHORIZED', '共享密钥不匹配。') };
   }
 
   const token = env.CF_API_TOKEN?.trim();
@@ -94,7 +94,7 @@ async function prepare(
       ok: false,
       failure: fail(
         'CF_TOKEN_MISSING',
-        '没配 CF_API_TOKEN，没法改定时触发。去 Cloudflare 建一枚只勾 Workers Scripts → Edit 的 API Token，加进这个 Worker 的变量里。',
+        '未配置 CF_API_TOKEN，无法修改定时触发。请前往 Cloudflare 新建仅勾选 Workers Scripts → Edit 的 API Token，并添加至此 Worker 的变量中。',
       ),
     };
   }
@@ -105,7 +105,7 @@ async function prepare(
       ok: false,
       failure: fail(
         'SCRIPT_NAME_UNKNOWN',
-        '认不出这个 Worker 叫什么（多半是套了代理域名）。给它加一条 CF_SCRIPT_NAME 变量，值填 Worker 的名字。',
+        '无法识别此 Worker 的名称（可能使用了代理域名）。请为其添加 CF_SCRIPT_NAME 变量，值填写 Worker 的名称。',
       ),
     };
   }
@@ -136,7 +136,7 @@ export async function handleCronTriggerRead(
 
   const current = await cf(prepared.token, prepared.schedulesPath);
   if (!current.ok) {
-    return { supported: false, ...fail('CF_ERROR', `读不到定时触发的状态（${current.detail}）。`) };
+    return { supported: false, ...fail('CF_ERROR', `无法读取定时触发的状态（${current.detail}）。`) };
   }
   return { supported: true, enabled: readSchedules(current.result).length > 0 };
 }
@@ -161,7 +161,7 @@ export async function handleCronTriggerWrite(
       ok: false,
       ...fail(
         'CF_ERROR',
-        `${enabled ? '恢复' : '暂停'}没成功（${written.detail}）。定时触发保持原样。`,
+        `${enabled ? '恢复' : '暂停'}失败（${written.detail}）。定时触发保持不变。`,
       ),
     };
   }

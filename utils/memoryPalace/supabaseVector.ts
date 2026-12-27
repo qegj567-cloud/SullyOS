@@ -11,6 +11,7 @@ import type { RemoteVectorConfig, MemoryNode, MemoryVector } from './types';
 
 import { MEMORY_NODES_CHANGED } from './nodeChanges';
 import INIT_SQL from '../../docs/supabase-memory-vectors.sql?raw';
+import { HOST } from '../platformWording';
 export { INIT_SQL };
 
 // ─── Supabase REST helpers ───────────────────────────
@@ -120,7 +121,7 @@ async function failureMessage(res: Response): Promise<string> {
 
 function networkFailure(error: unknown): string {
     return error instanceof Error && /Timeout|Abort/.test(error.name)
-        ? '请求超时，未收到云端确认' : '连接失败或响应被浏览器拦截，请检查网络后重试';
+        ? '请求超时，未收到云端确认' : `连接失败或响应被${HOST}拦截，请检查网络后重试`;
 }
 
 export async function testConnection(config: RemoteVectorConfig) {

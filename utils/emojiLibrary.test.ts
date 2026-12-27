@@ -224,6 +224,7 @@ it('restores text then matching media and preserves newer role assignment; full 
         expect(manifest.blobs.map((b: { id: string }) => 'blobref:' + b.id)).toEqual([original.url]);
     }
     await DB.deleteScannedEmojis([original]);
+    await commitSpaceRows(await openDB(), { messages: [] }, true); // 恢复到没有这些内容的设备，本机有的图会留下
     await importUserSpaces(text);
     expect((await DB.getMessagesByCharId('reader'))[0]).toMatchObject({ content: '', metadata: sent.metadata });
     expect((await DB.getEmojis()).find(e => e.name === '开心')?.url).toBe('');
@@ -240,7 +241,8 @@ it('restores text then matching media and preserves newer role assignment; full 
     await DB.importFullData({ collaborationBackupMode: 'media_only', characters: [], messages: [{ ...sent }] } as any);
     expect(await DB.getCharacter('reader')).toMatchObject({ id: 'reader' });
     expect((await DB.getMessagesByCharId('another'))[0].content).toBe('同 ID 的另一条消息');
-    expect(await DB.getEmojis()).toHaveLength(0);
+    // 删掉的表情由媒体备份补回，名字和分类齐全
+    expect((await DB.getEmojis()).map(e => [e.name, e.categoryId, e.url]).sort()).toEqual([['开心', group.id, original.url], ['远程', group.id, link]].sort());
     await importUserSpaces(full);
     expect((await DB.getCharacter('reader'))?.stickerVision).toBe(true);
     expect((await DB.getEmojiCategories())[0].personalOnly).toBe(true);
@@ -316,6 +318,9 @@ it('shares a workshop look across poses, restores it with media, and keeps it ou
     const archive=async(mode:'full'|'media_only'|'text_only')=>JSZip.loadAsync(await (await exportUserSpaces(mode,'current')).arrayBuffer());
     const text=await archive('text_only'),media=await archive('media_only'),full=await archive('full');
     expect(JSON.parse(await full.file('user-spaces.json')!.async('string')).blobs).toHaveLength(3);
+    await importUserSpaces(text);
+    expect((await DB.getEmojis())[0].chibiSource?.projectRef).toBe(ref);
+    await commitSpaceRows(await openDB(), { emojis: [] }, true); // 恢复到没有这些内容的设备，本机有的图会留下
     await importUserSpaces(text);
     expect((await DB.getEmojis())[0].chibiSource?.projectRef).toBe('');
     await importUserSpaces(media);

@@ -15,7 +15,7 @@ try{
             await page.getByRole('heading',{name:headings[step],exact:true}).waitFor();
             await page.waitForFunction(()=>[...document.images].every(i=>i.complete&&i.naturalWidth));
             const box=await page.getByRole('dialog').boundingBox();assert(box.x>=0&&box.y>=0&&box.x+box.width<=width&&box.y+box.height<=height);
-            const action=page.getByRole('button',{name:step===2?'知道啦':'下一页',exact:true});const a=await action.boundingBox();assert(a.y>=0&&a.y+a.height<=height);
+            const action=page.getByRole('button',{name:step===2?'知道了':'下一页',exact:true});const a=await action.boundingBox();assert(a.y>=0&&a.y+a.height<=height);
             assert.equal(await page.getByRole('dialog').evaluate(d=>d.scrollWidth>d.clientWidth),false);
             assert.equal(await page.locator('.october-release-scroll').evaluate(d=>d.scrollWidth>d.clientWidth),false);
             assert.equal(await page.getByRole('dialog').getByRole('link').count(),0);

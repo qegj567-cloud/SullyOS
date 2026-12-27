@@ -261,7 +261,7 @@ async function receive({petId,ticket,kind}:Incoming) {
         // Never put a database exception or a profile field on another app's screen.
         const message=err instanceof Error?err.message:'';
         const error=['伙伴已休息','操作已失效','点心已变，请重新选择','行囊已变，请重新确认','团子币不够，口袋饼干可以免费领','团子币不够，可以改带免费饼干',
-            '先修习对应课程再来吧','伙伴正在忙，等回来再出发吧','相册已满，请先整理一张明信片','这段插曲已结束'].includes(message)?message:'没能保存，请回应用查看';
+            '先修习对应课程再来吧','伙伴正在忙，等回来再出发吧','相册已满，请先整理一张明信片','这段插曲已结束'].includes(message)?message:'保存失败，请返回应用查看';
         await plugin.finishCare({...handle,error}).catch(()=>{});
         petEvent('桌面养成失败');
         return;

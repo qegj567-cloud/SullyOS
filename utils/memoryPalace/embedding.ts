@@ -9,6 +9,8 @@ import { waitForPalaceRequest, readMaintenanceSettings } from './maintenanceMode
 import { formatApiErrorPayload } from '../safeApi';
 import { summarizeHtmlErrorBody } from '../networkFailureDiagnosis';
 import type { EmbeddingConfig } from './types';
+import { throwIfAborted } from '../abortSignal';
+import { isShownInPlace, logShownInPlace } from '../requestFailure';
 
 /**
  * 获取全局记忆宫殿 embedding 配置。
@@ -70,7 +72,7 @@ export async function getEmbeddings(texts: string[], config: EmbeddingConfig): P
     const truncatedNotes: string[] = [];
     const safeTexts = texts.map((t, i) => {
         if (t.length <= MAX_ITEM_CHARS) return t;
-        truncatedNotes.push(`第${i + 1}条(${t.length}字, 开头"${t.slice(0, 30).replace(/\n/g, ' ')}")`);
+        truncatedNotes.push(`第${i + 1}条(${t.length}字)`);
         return t.slice(0, MAX_ITEM_CHARS);
     });
     // 正常聊天 query（≤2000 字）和记忆内容（LLM 总结, 几百字）都够不着这条线，
@@ -102,15 +104,19 @@ export async function getEmbeddings(texts: string[], config: EmbeddingConfig): P
     const results: Float32Array[] = [];
     // 每次并行跑 MAX_CONCURRENCY 个块；块间顺序、块内顺序都严格保持
     for (let i = 0; i < chunks.length; i += MAX_CONCURRENCY) {
+        throwIfAborted(config.signal);
         const window = chunks.slice(i, i + MAX_CONCURRENCY);
         const windowResults = await Promise.all(
             window.map(chunk => callEmbeddingAPI(chunk, config)),
         ).catch(error => {
+            throwIfAborted(config.signal); // 用户停止不是失败，不进「查看报错」
             let host = '';
             try { host = new URL(config.baseUrl).hostname; } catch { /* nonstandard endpoint */ }
             const isSilicon = /^(?:ai|api)\.siliconflow\.(?:cn|com)$/.test(host);
             const tag = isSilicon ? '[记忆宫殿·硅基流动]' : `[Embedding] (${host || config.baseUrl} · model=${config.model})`;
-            console.error(tag, error);
+            // 带停止信号的是用户点的，原因写在原处；后台的才点亮「查看报错」
+            if (config.signal) logShownInPlace(tag, error);
+            else console.error(tag, error);
             throw error;
         });
         // Promise.all 保序：windowResults[j] 对应 window[j]，按序展开
@@ -207,13 +213,17 @@ async function callEmbeddingAPI(
 ): Promise<number[][]> {
     const { url, body, headers } = embeddingRequest(input, config);
 
-    await waitForPalaceRequest();
+    await waitForPalaceRequest(config.signal);
+    throwIfAborted(config.signal);
     const controller = new AbortController();
+    const forwardStop = () => controller.abort(config.signal?.reason);
+    config.signal?.addEventListener('abort', forwardStop, { once: true });
     const timeout = setTimeout(() => controller.abort(), 180_000);
     try {
         const response = await fetch(url, {
             method: 'POST',
             signal: controller.signal,
+            __sullyShownInPlace: isShownInPlace({ signal: config.signal }),
             headers,
             // 首轮可自动重试（网络/5xx/429）或批量 400 自动降级为单条的失败暂不弹系统红条；401/402/404 等终态错误及最终轮次放开全局网络/HTTP 诊断
             body: JSON.stringify(body),
@@ -275,6 +285,7 @@ async function callEmbeddingAPI(
         return vectors;
 
     } catch (err: any) {
+        throwIfAborted(config.signal);
         if (controller.signal.aborted) throw new Error('Embedding 请求超时，请检查连接后重试');
         const status: number | undefined = err?.status;
         // 参数类 4xx 重试同样的请求不会变好；网络错误 / 5xx / 429 才值得重试一次
@@ -308,6 +319,7 @@ async function callEmbeddingAPI(
         }
         throw err;
     } finally {
+        config.signal?.removeEventListener('abort', forwardStop);
         clearTimeout(timeout);
     }
 }

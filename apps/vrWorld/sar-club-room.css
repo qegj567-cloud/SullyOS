@@ -26,9 +26,9 @@
 .sar-room-person__visitor{display:block;width:100%;height:100%;object-fit:contain;object-position:bottom;transform-origin:50% 90.466%;pointer-events:none;filter:drop-shadow(0 2px 2px #473b2833)}
 .sar-room-person__visitor.is-fallback{width:75%;aspect-ratio:1;object-fit:cover;border-radius:50%;margin:auto}
 .sar-room-person__fallback{display:grid;place-items:center;width:70%;aspect-ratio:1;margin:auto;border-radius:50%;background:#a5bba9;color:white;font-size:14px}
-.sar-room-roster{position:absolute;right:12px;top:13px;z-index:110;max-width:180px}.sar-room-roster>button{border:1px solid #cdbfa47a;border-radius:14px;background:#fffdf4e8;color:#84755e;font-size:10px;padding:6px 10px;min-height:32px}
+.sar-room-roster{position:absolute;right:12px;top:13px;z-index:110;max-width:180px}.sar-room-roster>button{border:1px solid #cdbfa47a;border-radius:14px;background:#fffdf4e8;color:#7f705a;font-size:12px;padding:6px 10px;min-height:32px}
 .sar-room-roster__list{position:absolute;right:0;top:calc(100% + 5px);width:160px;max-height:240px;overflow:auto;background:#fffdf4f5;border:1px solid #d8cdb7;border-radius:12px;padding:5px;box-shadow:0 5px 16px #67553c22}
-.sar-room-roster__list button{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;gap:5px;border:0;border-bottom:1px solid #ded7c94d;background:none;color:#685846;padding:6px;font-size:11px}.sar-room-roster__list small{font-size:9px;color:#9c8d77}
+.sar-room-roster__list button{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;gap:5px;border:0;border-bottom:1px solid #ded7c94d;background:none;color:#685846;padding:6px;font-size:12px}.sar-room-roster__list small{font-size:11px;color:#7b6f5e}
 .sar-world-page{background:#fff}.sar-world-page .sar-club-room{--sar-footer-space:49px}
 .sar-world-page .sar-world-heading{pointer-events:none;color:#544735;top:12px}.sar-world-page .sar-world-heading h2{color:#534838;font-size:17px;margin-top:4px}.sar-world-page .sar-world-heading p{display:none}
 .sar-world-page .sar-world-heading .sar-world-eyebrow{color:#9a8c77;font-size:7px;letter-spacing:.18em}.sar-world-page .sar-world-heading .sar-world-npc-status{display:none}
@@ -40,10 +40,15 @@
 .sar-room-hotspot span{display:flex;align-items:center;gap:4px;background:#fffaf0f5;border:1px solid #d5c2a9;border-radius:5px;padding:4px 7px;color:#69513b;font-size:10px;font-weight:500;box-shadow:0 2px 0 #8d6d4a2e}
 .sar-room-hotspot span svg{flex-shrink:0;opacity:.85}
 .sar-room-hotspot:hover span,.sar-room-hotspot:focus-visible span{background:#f2e5d0;border-color:#b99c78}
-.sar-room-person__name{top:calc(100% + 2px);border-radius:2px;padding:1px 4px;background:#fffdf4a6;color:#413f37;font-size:9px;font-weight:500;text-shadow:0 1px 2px #fff;line-height:1.45}
-.sar-room-person__title{position:absolute;bottom:calc(100% + 3px);left:50%;transform:translateX(-50%);max-width:106px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:1px 8px;color:#8b6229;font:500 9px/15px 'Noto Serif SC',serif;letter-spacing:.02em;text-shadow:0 1px 2px #fff,0 -1px 2px #fff;background:linear-gradient(90deg,#fffaf000,#fffaf0e8 18%,#fffaf0e8 82%,#fffaf000);border-bottom:1px solid #bb91594d;pointer-events:none}
+.sar-room-person__name{top:calc(100% + 2px);border-radius:2px;padding:1px 4px;background:#fffdf4a6;color:#413f37;font-size:10px;font-weight:500;text-shadow:0 1px 2px #fff;line-height:1.45}
+.sar-room-person__title{position:absolute;bottom:calc(100% + 3px);left:50%;transform:translateX(-50%);max-width:106px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:1px 8px;color:#8b6229;font:500 10px/15px 'Noto Serif SC',serif;letter-spacing:.02em;text-shadow:0 1px 2px #fff,0 -1px 2px #fff;background:linear-gradient(90deg,#fffaf000,#fffaf0e8 18%,#fffaf0e8 82%,#fffaf000);border-bottom:1px solid #bb91594d;pointer-events:none}
 
 .sar-room-ui-hidden .sar-room-person__name,.sar-room-ui-hidden .sar-room-person__title,.sar-room-ui-hidden .sar-room-person__quest,.sar-room-ui-hidden .sar-room-hotspots,.sar-room-ui-hidden .sar-room-roster{display:none}
 .sar-room-ui-hidden .sar-room-person__fallback{font-size:0}
 .sar-room-view-names-hidden .sar-room-person__name,.sar-room-view-names-hidden .sar-room-person__title{display:none}
 .sar-room-view-characters-hidden .sar-room-person,.sar-room-view-characters-hidden .sar-room-roster{display:none}
+
+/* 横过来的手机：房间保持竖屏时的大小，纵向滚动；按屏高缩小会让设施和人物的点按区叠在一起。 */
+html[data-sully-short] .vr-sar-light .sar-club-room{overflow-y:auto;overscroll-behavior:contain}
+html[data-sully-short] .vr-sar-light .sar-room-viewport{position:relative;inset:auto;height:570px;margin:calc(var(--chrome-top,0px) + 10px) 3px calc(10px + var(--safe-bottom,0px))}
+html[data-sully-short] .vr-sar-light .sar-room-roster{position:sticky;bottom:calc(12px + var(--safe-bottom,0px));right:auto;width:max-content;height:32px;margin:-32px 15px 0 auto}

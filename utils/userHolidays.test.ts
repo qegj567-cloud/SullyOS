@@ -6,7 +6,7 @@ import { buildUserHolidayBlock } from '../worker/amsg/src/realtimeWorld';
 import { ContextBuilder } from './context';
 import { DatePrompts } from './datePrompts';
 import JSZip from 'jszip';
-import { writeV2Backup, assembleV2Backup } from './backupFormat';
+import { assembleV2Backup, writeV2Backup } from '../test/fixtures/legacyBackupWriter';
 
 const china: UserHolidayConfig = { enabled: true, countryCode: 'CN', timeZone: 'Asia/Shanghai' };
 afterEach(() => { localStorage.removeItem('os_realtime_config'); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });

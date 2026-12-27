@@ -61,7 +61,7 @@ describe('vectorization and linked archive safety', () => {
     });
     it('rejects incomplete vector responses without saving any extracted memory', async () => {
         embeddings([[1, 0]]);
-        await expect(vectorizeAndStore([node('short-a', 'short'), node('short-b', 'short')], config)).rejects.toThrow('不完整');
+        await expect(vectorizeAndStore([node('short-a', 'short'), node('short-b', 'short')], config)).rejects.toThrow('条数与本批输入不符');
         expect(await MemoryNodeDB.getByCharId('short')).toEqual([]);
     });
     it('rolls back a batch if a later record cannot be persisted, then succeeds on retry', async () => {

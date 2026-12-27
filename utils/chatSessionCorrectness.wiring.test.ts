@@ -35,7 +35,7 @@ describe('私聊 / 群聊会话归属与连点', () => {
         expect(acquire).toBeGreaterThanOrEqual(0);
         expect(trigger.indexOf('await ')).toBeGreaterThan(acquire);
         expect(trigger).toContain('stopGroupRound(group.id)');
-        expect(trigger).toContain('const abort = beginGroupRound(group.id)');
+        expect(trigger).toContain('const abort = beginGroupRound(group.id,');
         expect(group).toContain('const groupReplyKey = (groupId: string) => `group:${groupId}`');
         expect(group).not.toContain('abortRef');
         expect(group).not.toContain('const [isTyping, setIsTyping]');
@@ -53,7 +53,7 @@ describe('私聊 / 群聊会话归属与连点', () => {
         const rounds = between(group, 'const triggerDirector = async', '// --- Renderers ---');
         expect(rounds).not.toContain('refresh: () => refreshMessages(');
         expect(rounds.match(/refresh: \(\) => notifyGroupMessagesSaved\(/g)?.length).toBe(2);
-        expect(group).toContain('useEffect(() => subscribeGroupMessages(groupId => refreshMessagesRef.current(groupId)), []);');
+        expect(group).toContain('useEffect(() => subscribeGroupMessages(groupId => refreshMessagesRef.current(groupId, true)), []);');
         // 从群列表点回同一个群也要重读库
         expect(group).toContain('if (activeGroup && view === \'chat\') {');
         expect(group).toContain('}, [activeGroup, view]);');
@@ -135,9 +135,10 @@ describe('私聊 / 群聊会话归属与连点', () => {
 
     it('私聊「开始归档」在第一个 await 之前同步占位', () => {
         const archive = between(chat, 'const handleFullArchive = async', 'const runFullArchive = async');
-        const lock = archive.indexOf('fullArchiveLockRef.current = true');
+        // 占位由 utils/generationRuns.ts 按角色同步管，读记录在 task 里面
+        const lock = archive.indexOf('await archiveRun.run(');
         expect(lock).toBeGreaterThanOrEqual(0);
-        expect(archive.indexOf('if (fullArchiveLockRef.current) return;')).toBeGreaterThanOrEqual(0);
-        expect(archive.indexOf('await ')).toBeGreaterThan(lock);
+        expect(archive.indexOf('await ')).toBe(lock);
+        expect(chat).toContain("useGeneration('chat:archive:' + activeCharacterId)");
     });
 });

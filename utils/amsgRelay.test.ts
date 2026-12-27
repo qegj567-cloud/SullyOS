@@ -16,6 +16,8 @@ vi.mock('./deploymentSource', async (importOriginal) => ({
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { AMSG_RELAY_BASE, canRelayWorkerUrl, checkRelayDeployment, isRelayActive, relayCfApiUrl, relayDeployAssetUrl, relayUsageUrl, resolveWorkerFetchBase } from './amsgRelay';
+import { SUBMIT_ORIGINS } from '../worker/app-review/src/submit';
+import { CUSTOM_APP_API_VERSION } from './customApps/limits';
 import { OFFICIAL_HOSTS } from './deploymentSource';
 
 beforeAll(async () => { await checkRelayDeployment(); });
@@ -191,5 +193,18 @@ describe('只有官方渠道能用官方中转', () => {
     const origins = read('infra/amsg-relay/relay.py').match(/^ALLOWED_ORIGINS = \{([^}]+)\}/m)?.[1] ?? '';
     const listed = [...origins.matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort();
     expect(listed).toEqual([...[...OFFICIAL_HOSTS].map((host) => `https://${host}`), 'https://localhost', 'capacitor://localhost'].sort());
+  });
+
+  it('机器人能从 limits.ts 读到正式版的接口版本：文件位置和常量写法与 relay.py 里写的一致', () => {
+    const relay = read('infra/amsg-relay/relay.py');
+    const path = relay.match(/^STABLE_API_URL = "https:\/\/raw\.githubusercontent\.com\/qegj567-cloud\/SullyOS\/master\/(.+)"$/m)?.[1];
+    const pattern = relay.match(/^STABLE_API_RE = re\.compile\(r"(.+)", re\.M\)$/m)?.[1];
+    expect(path && pattern).toBeTruthy();
+    expect(Number(read(path!).match(new RegExp(pattern!, 'm'))?.[1])).toBe(CUSTOM_APP_API_VERSION);
+  });
+
+  it('应用内送审两边放行的来源一致，都不含 iOS 包', () => {
+    expect([...SUBMIT_ORIGINS].sort()).toEqual([...[...OFFICIAL_HOSTS].map((host) => `https://${host}`), 'https://localhost'].sort());
+    expect(read('infra/amsg-relay/relay.py')).toMatch(/^APPS_BLOCKED_ORIGINS = \{"capacitor:\/\/localhost"\}$/m);
   });
 });

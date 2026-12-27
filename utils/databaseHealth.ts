@@ -1,4 +1,6 @@
 import { recordDatabaseRead } from './databaseOpenDiagnostics';
+import { discardCloudCheck } from './amsgCloudCheckMark';
+import { HOST } from './platformWording';
 
 // No database imports: db.ts can report failures without introducing a cycle.
 export type DatabaseFailure = { name: string; message: string };
@@ -15,7 +17,7 @@ export function databaseFailure(error: unknown): DatabaseFailure {
         return { name, message: rec.message.trim() };
       }
       if (typeof Event !== 'undefined' && error instanceof Event) {
-        return { name: error.type || name, message: `浏览器存储事件异常 (${error.type || 'error'})` };
+        return { name: error.type || name, message: `${HOST}存储事件异常 (${error.type || 'error'})` };
       }
       if (typeof rec.code === 'string' || typeof rec.code === 'number') {
         return { name, message: `code=${String(rec.code)}` };
@@ -68,7 +70,11 @@ export function noteDatabaseCreated(name: string, browserReportedLoss: boolean):
     source = browserReportedLoss ? 'reported' : knownDatabases().includes(name) ? 'inferred' : null;
     if (source) localStorage.setItem(LOSS_KEY, source);
   } catch { /* 同上 */ }
-  if (source) for (const listener of lossListeners) listener();
+  if (source) {
+    // 重建出来的库是空的，不能再拿它的角色名单去清云端；用户确认继续之后也一样
+    discardCloudCheck();
+    for (const listener of lossListeners) listener();
+  }
   return source;
 }
 
@@ -100,8 +106,10 @@ export async function checkDatabaseReadable(open: () => Promise<IDBDatabase>): P
   const db = await open();
   try {
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(['characters', 'messages', 'assets'], 'readonly');
-      for (const name of ['characters', 'messages', 'assets']) tx.objectStore(name).count();
+      const stores = ['characters', 'messages', 'assets'];
+      const tx = db.transaction(stores, 'readonly');
+      // 只确认每张表能实际读键，空表也合法。启动无需统计全表，更不应加载消息正文和媒体。
+      for (const name of stores) tx.objectStore(name).getAllKeys(undefined, 1);
       tx.oncomplete = () => resolve();
       tx.onabort = tx.onerror = () => reject(tx.error || new Error('本地数据读取失败'));
     });

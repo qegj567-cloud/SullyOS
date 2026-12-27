@@ -1,18 +1,22 @@
 import { ApiSecretInput } from '../components/settings/ApiInput';
+import { twemojiUrl } from '../utils/twemoji';
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useOS } from '../context/OSContext';
 import { processImage } from '../utils/file';
-import { safeResponseJson } from '../utils/safeApi';
+import { readAssistantMessage } from '../utils/assistantThinking';
+import { safeFetchJson, safeResponseJson } from '../utils/safeApi';
+import { describeGenerationError } from '../utils/generationRuns';
+import { logShownInPlace, readFailureAdvice } from '../utils/requestFailure';
+import type { GenerationView } from '../hooks/useGeneration';
+import GenerationStatus from '../components/os/GenerationStatus';
 import { parseSnippetHtml } from '../utils/searchSnippet';
 import { packageHas } from '../utils/iosPackage';
 import Modal, { MODAL_PRIMARY_BUTTON_CLASS } from '../components/os/Modal';
 import BackButton from '../components/os/BackButton';
 import Switch from '../components/os/Switch';
-import { Camera, ImageSquare, GlobeSimple, MagnifyingGlass, Lightning } from '@phosphor-icons/react';
+import { Camera, ImageSquare, GlobeSimple, MagnifyingGlass, Lightning, X } from '@phosphor-icons/react';
 
-const TWEMOJI_BASE = 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72';
-const twemojiUrl = (codepoint: string) => `${TWEMOJI_BASE}/${codepoint}.png`;
 
 // --- Simple Markdown Renderer for Web Content ---
 const WebRenderer: React.FC<{ content: string }> = ({ content }) => {
@@ -44,7 +48,7 @@ const WebRenderer: React.FC<{ content: string }> = ({ content }) => {
                                         <span className="text-[10px] text-slate-500 truncate w-12">{noteMatch[2]}</span>
                                     </div>
                                     <div className="flex items-center gap-0.5 text-slate-400">
-                                        <span className="text-[10px] flex items-center gap-0.5"><img src={twemojiUrl('2764')} alt="heart" className="w-3 h-3 inline" /> {noteMatch[3]}</span>
+                                        <span className="text-[10px] text-slate-500 flex items-center gap-0.5"><img src={twemojiUrl('2764')} alt="heart" className="w-3 h-3 inline" /> {noteMatch[3]}</span>
                                     </div>
                                 </div>
                             </div>
@@ -64,7 +68,7 @@ const WebRenderer: React.FC<{ content: string }> = ({ content }) => {
                             </div>
                             <div className="flex-1 flex flex-col justify-between py-1">
                                 <div className="text-sm text-slate-800 line-clamp-2 leading-tight">{videoMatch[1]}</div>
-                                <div className="text-[10px] text-slate-400 flex flex-col gap-0.5">
+                                <div className="text-[11px] text-slate-500 flex flex-col gap-0.5">
                                     <span className="flex items-center gap-1">UP <span className="text-slate-500">{videoMatch[2]}</span></span>
                                     <span>▶ {videoMatch[3]}</span>
                                 </div>
@@ -81,7 +85,7 @@ const WebRenderer: React.FC<{ content: string }> = ({ content }) => {
                         return (
                             <div key={i} className="py-3 px-3 bg-white rounded-lg border border-slate-100 shadow-sm mb-2 hover:shadow-md transition-shadow">
                                 <div className="text-blue-600 font-medium cursor-pointer hover:underline text-sm mb-1">{match[1]}</div>
-                                <div className="text-green-700 text-[10px] truncate opacity-60 mb-1">{match[2]}</div>
+                                <div className="text-green-700 text-[11px] truncate mb-1">{match[2]}</div>
                                 <div className="text-slate-500 text-xs line-clamp-2 leading-normal">{trimmed.replace(match[0], '').replace(/^[-*]\s*/, '')}</div>
                             </div>
                         );
@@ -126,6 +130,7 @@ const BrowserApp: React.FC = () => {
     const [content, setContent] = useState('');
     const [searchResults, setSearchResults] = useState<any[] | null>(null); // New: Store raw search results
     const [isLoading, setIsLoading] = useState(false);
+    const [failure, setFailure] = useState<GenerationView['failure']>(null);
     const [history, setHistory] = useState<string[]>(['home://start']);
     const [historyIndex, setHistoryIndex] = useState(0);
     const [isRealNet, setIsRealNet] = useState(false); // Status indicator
@@ -136,6 +141,10 @@ const BrowserApp: React.FC = () => {
     const [useRealSearch, setUseRealSearch] = useState(localStorage.getItem('browser_use_real_search') === 'true');
 
     // Refs
+    // 正在载入的那次。打开别的页面就中断它，晚到的结果不会显示到新网址下
+    const loadRef = useRef<AbortController | null>(null);
+    useEffect(() => () => loadRef.current?.abort(), []);
+    const cancelLoad = () => { loadRef.current?.abort(); loadRef.current = null; setIsLoading(false); setFailure(null); };
     const scrollRef = useRef<HTMLDivElement>(null);
 
     // Initial Load
@@ -186,6 +195,7 @@ const BrowserApp: React.FC = () => {
         }
 
         if (targetUrl === 'home://start') {
+            cancelLoad();
             setPageTitle("新标签页");
             setContent("");
             setSearchResults(null);
@@ -203,6 +213,7 @@ const BrowserApp: React.FC = () => {
             setCurrentUrl(prevUrl);
             setUrlInput(prevUrl);
             if (prevUrl === 'home://start') {
+                cancelLoad();
                 setPageTitle("新标签页");
                 setContent("");
                 setSearchResults(null);
@@ -224,24 +235,26 @@ const BrowserApp: React.FC = () => {
     };
 
     const handleRefresh = () => {
-        loadPageContent(currentUrl);
+        loadPageContent(currentUrl, true);
     };
 
     // --- Content Loader ---
 
-    const loadPageContent = async (url: string) => {
-        if (!apiConfig.apiKey) {
-            addToast('请先在设置中配置 API Key', 'error');
-            return;
-        }
-
+    /** keepCurrent：刷新当前页。新内容到手才换掉旧的，失败时旧页面留着。 */
+    const loadPageContent = async (url: string, keepCurrent = false) => {
+        loadRef.current?.abort();
+        const controller = new AbortController();
+        loadRef.current = controller;
         setIsLoading(true);
-        setIsRealNet(false); 
-        setSearchResults(null); // Clear previous results
-        setContent(''); // Clear previous content
-        
-        // Scroll to top
-        if (scrollRef.current) scrollRef.current.scrollTop = 0;
+        setFailure(null);
+        const hasPage = keepCurrent && !!(content || searchResults);
+        if (!hasPage) {
+            setIsRealNet(false);
+            setSearchResults(null); // Clear previous results
+            setContent(''); // Clear previous content
+            // Scroll to top
+            if (scrollRef.current) scrollRef.current.scrollTop = 0;
+        }
 
         try {
             const isSearch = url.includes('search?q=');
@@ -252,6 +265,7 @@ const BrowserApp: React.FC = () => {
                 try {
                     // Attempt to fetch from Brave Search
                     const res = await fetch(`https://api.search.brave.com/res/v1/web/search?q=${query}&count=10`, {
+                        signal: controller.signal,
                         headers: {
                             'Accept': 'application/json',
                             'X-Subscription-Token': braveKey
@@ -261,18 +275,21 @@ const BrowserApp: React.FC = () => {
                     if (res.ok) {
                         const data = await safeResponseJson(res);
                         const results = data.web?.results || [];
+                        if (controller.signal.aborted) return;
                         
+                        setContent('');
                         setSearchResults(results); // RAW RESULTS
                         setIsRealNet(true);
                         setPageTitle(`${query} - 搜索`);
-                        setIsLoading(false);
                         return; // STOP HERE! NO AI.
                     }
                 } catch (e) {
+                    if (controller.signal.aborted) return;
                     console.warn("Real search failed, falling back to AI simulation", e);
                 }
             }
 
+            if (!apiConfig.apiKey) throw new Error('尚未配置 API。请在设置中填写后重试。');
             // Fallback / AI Simulation for Pages
             // Determine Context for AI
             const isXiaohongshu = url.includes('xiaohongshu') || url.includes('小红书');
@@ -310,7 +327,7 @@ Generate realistic results linking to hypothetical URLs.`;
                 userPrompt = `Simulate the full webpage content for: "${url}". Make it detailed and realistic.`;
             }
 
-            const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+            const data = await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
                 body: JSON.stringify({
@@ -322,13 +339,13 @@ Generate realistic results linking to hypothetical URLs.`;
                     temperature: 0.6,
                     max_tokens: 4000
                 }),
-                __sullyMeta: { appId: 'browser', appName: '浏览器', purpose: '生成虚拟网页' },
-            } as RequestInit);
-
-            if (!response.ok) throw new Error('网络请求失败');
-            
-            const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
-            const raw = data.choices[0].message.content;
+                signal: controller.signal,
+                __sullyShownInPlace: true,
+                __sullyFixedOutputLimit: true,
+            }, 0, 0, { appId: 'browser', appName: '浏览器', purpose: '生成虚拟网页' });
+            const raw = readAssistantMessage(data.choices?.[0]?.message).content.trim();
+            if (!raw) throw new Error('模型未返回网页内容。请重试。');
+            if (controller.signal.aborted) return;
             
             // Parse Title and Content
             const parts = raw.split('\n');
@@ -340,14 +357,18 @@ Generate realistic results linking to hypothetical URLs.`;
                 title = parts[0].replace('# ', '').trim();
             }
 
+            setIsRealNet(false);
+            setSearchResults(null);
             setPageTitle(title);
             setContent(body);
 
         } catch (e: any) {
-            setContent(`# 无法访问此网站\n\n**错误信息**: ${e.message}\n\n请检查网络连接或 API 设置。`);
-            setPageTitle("Error");
+            if (controller.signal.aborted) return;
+            if (!readFailureAdvice(e)) logShownInPlace('[Browser] 网页生成失败', e);
+            setFailure(describeGenerationError(e));
+            if (!hasPage) setPageTitle('无法访问此网站');
         } finally {
-            setIsLoading(false);
+            if (loadRef.current === controller) { loadRef.current = null; setIsLoading(false); }
         }
     };
 
@@ -365,7 +386,7 @@ Generate realistic results linking to hypothetical URLs.`;
                             onClick={() => navigate(item.url)} 
                             className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 cursor-pointer active:scale-[0.98] transition-all hover:shadow-md"
                         >
-                            <div className="flex items-center gap-2 text-[10px] text-slate-500 mb-1.5">
+                            <div className="flex items-center gap-2 text-[11px] text-slate-500 mb-1.5">
                                 {item.profile?.img ? (
                                     <img src={item.profile.img} className="w-4 h-4 rounded-full object-cover"/>
                                 ) : (
@@ -375,14 +396,14 @@ Generate realistic results linking to hypothetical URLs.`;
                                 )}
                                 <span className="font-medium text-slate-700">{item.profile?.name || hostname}</span>
                                 <span className="text-slate-300">•</span>
-                                <span className="truncate max-w-[150px] opacity-70">{item.url}</span>
+                                <span className="truncate max-w-[150px]">{item.url}</span>
                             </div>
                             
                             <div className="flex gap-4">
                                 <div className="flex-1 min-w-0">
                                     <h3 className="text-sm font-bold text-blue-600 mb-1.5 leading-snug line-clamp-2 hover:underline">{item.title}</h3>
                                     <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
-                                        {item.age && <span className="text-slate-400 mr-1">{item.age} —</span>}
+                                        {item.age && <span className="text-slate-500 mr-1">{item.age} —</span>}
                                         {/* 摘要是第三方接口给的 HTML，只取文字和加粗，不直接注入 */}
                                         <span>{parseSnippetHtml(item.description).map((seg, i) => seg.bold ? <strong key={i}>{seg.text}</strong> : seg.text)}</span>
                                     </p>
@@ -394,7 +415,7 @@ Generate realistic results linking to hypothetical URLs.`;
                         </div>
                     );
                 })}
-                <div className="text-center text-[10px] text-slate-300 pt-4 pb-8">
+                <div className="text-center text-[11px] text-slate-500 pt-4 pb-8">
                     Results provided by Brave Search
                 </div>
             </div>
@@ -402,9 +423,9 @@ Generate realistic results linking to hypothetical URLs.`;
     };
 
     const renderStartPage = () => (
-        <div className="flex flex-col items-center justify-center h-full pb-20 p-4 animate-fade-in">
-            <div className="text-5xl font-bold text-slate-300 mb-8 flex flex-col items-center gap-2">
-                <GlobeSimple size={48} className="text-slate-300" />
+        <div className="flex flex-col items-center justify-center h-full pb-20 p-4 short:h-auto short:min-h-full short:py-3 short-kb:p-1.5 animate-fade-in">
+            <div className="text-5xl font-bold text-slate-300 mb-8 short:mb-3 flex flex-col short:flex-row short-kb:hidden items-center gap-2">
+                <GlobeSimple size={48} className="text-slate-300 short:w-8 short:h-8" />
                 <span className="text-2xl tracking-widest uppercase">Sully Browser</span>
             </div>
             
@@ -417,7 +438,7 @@ Generate realistic results linking to hypothetical URLs.`;
                         value={urlInput}
                         onChange={(e) => setUrlInput(e.target.value)}
                         placeholder="搜索或输入网址"
-                        className="w-full bg-slate-100 border border-slate-200 rounded-full py-4 pl-12 pr-4 shadow-sm focus:shadow-md focus:bg-white focus:border-blue-300 outline-none transition-all text-slate-700"
+                        className="w-full bg-slate-100 border border-slate-200 rounded-full py-4 short:py-2.5 pl-12 pr-4 shadow-sm focus:shadow-md focus:bg-white focus:border-blue-300 outline-none transition-all text-slate-700"
                         autoFocus
                     />
                     <div className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">
@@ -426,7 +447,7 @@ Generate realistic results linking to hypothetical URLs.`;
                 </form>
             </div>
 
-            <div className="grid grid-cols-4 gap-6 mt-12 w-full max-w-sm px-4">
+            <div className="grid grid-cols-4 gap-6 mt-12 short:mt-4 w-full max-w-sm px-4">
                 {[
                     { name: 'Google', icon: twemojiUrl('1f50d'), url: 'google.com' },
                     { name: 'Bilibili', icon: twemojiUrl('1f4fa'), url: 'bilibili.com' },
@@ -441,15 +462,15 @@ Generate realistic results linking to hypothetical URLs.`;
                         <div className="w-12 h-12 bg-slate-50 rounded-2xl flex items-center justify-center shadow-sm border border-slate-100 group-hover:scale-110 transition-transform group-active:scale-95">
                             <img src={site.icon} alt={site.name} className="w-6 h-6" />
                         </div>
-                        <span className="text-[10px] text-slate-500 font-medium">{site.name}</span>
+                        <span className="text-[11px] text-slate-500 font-medium">{site.name}</span>
                     </button>
                 ))}
             </div>
             
-            <div className="mt-12 text-center">
+            <div className="mt-12 short:mt-4 text-center">
                 <button 
                     onClick={() => setShowSettings(true)}
-                    className="text-xs text-slate-400 flex items-center gap-1 hover:text-blue-500 transition-colors"
+                    className="text-xs text-slate-500 flex items-center gap-1 hover:text-blue-500 transition-colors"
                 >
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-3 h-3"><path fillRule="evenodd" d="M7.84 1.804A1 1 0 0 1 8.82 1h2.36a1 1 0 0 1 .98.804l.331 1.652a6.993 6.993 0 0 1 1.929 1.115l1.598-.54a1 1 0 0 1 1.186.447l1.18 2.044a1 1 0 0 1-.205 1.251l-1.267 1.113a7.047 7.047 0 0 1 0 2.228l1.267 1.113a1 1 0 0 1 .206 1.25l-1.18 2.045a1 1 0 0 1-1.187.447l-1.598-.54a6.993 6.993 0 0 1-1.929 1.115l-.33 1.652a1 1 0 0 1-.98.804H8.82a1 1 0 0 1-.98-.804l-.331-1.652a6.993 6.993 0 0 1-1.929-1.115l-1.598.54a1 1 0 0 1-1.186-.447l-1.18-2.044a1 1 0 0 1 .205-1.251l1.267-1.114a7.05 7.05 0 0 1 0-2.227L1.821 7.773a1 1 0 0 1-.206-1.25l1.18-2.045a1 1 0 0 1 1.187-.447l1.598.54A6.992 6.992 0 0 1 7.51 3.456l.33-1.652ZM10 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" clipRule="evenodd" /></svg>
                     配置真实搜索引擎
@@ -461,10 +482,10 @@ Generate realistic results linking to hypothetical URLs.`;
     return (
         <div className="h-full w-full bg-white flex flex-col font-sans relative">
             {/* Top Bar (Address) */}
-            <div className="bg-slate-50 border-b border-slate-200 shrink-0 z-20 sticky top-0 shadow-sm" style={{ paddingTop: 'var(--chrome-top)' }}>
-              <div className="flex flex-col px-4 pt-2 pb-3">
+            <div className="sully-side-bleed bg-slate-50 border-b border-slate-200 shrink-0 z-20 sticky top-0 shadow-sm" style={{ paddingTop: 'var(--chrome-top)' }}>
+              <div className="flex flex-col px-4 pt-2 pb-3 short-kb:pt-0 short-kb:pb-1.5">
                 {/* Controls Row */}
-                <div className="flex justify-between items-center mb-2">
+                <div className="flex short-kb:hidden justify-between items-center mb-2">
                     <BackButton onClick={closeApp} className="text-slate-600" />
                     
                     <div className="flex items-center gap-1.5 overflow-hidden">
@@ -474,11 +495,11 @@ Generate realistic results linking to hypothetical URLs.`;
                     </div>
                     
                     <div className="flex items-center gap-2">
-                        <button onClick={() => setShowSettings(true)} className="text-slate-400 hover:text-slate-600 p-1 rounded-full bg-slate-200/50">
+                        <button onClick={() => setShowSettings(true)} className="relative before:absolute before:-inset-y-2 before:-left-2 before:-right-1 before:content-[''] text-slate-400 hover:text-slate-600 p-1 rounded-full bg-slate-200/50">
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M10.34 15.84c-.688-.06-1.386-.09-2.09-.09H7.5a4.5 4.5 0 1 1 0-9h.75c.704 0 1.402-.03 2.09-.09m0 9.18c.253.962.584 1.892.985 2.783.247.55.06 1.21-.463 1.511l-.657.38c-.551.318-1.26.117-1.527-.461a20.845 20.845 0 0 1-1.44-4.282m3.102.069a18.03 18.03 0 0 1-.59-4.59c0-1.586.205-3.124.59-4.59m0 9.18a23.848 23.848 0 0 1 8.835 2.535M10.34 6.66a23.847 23.847 0 0 0 8.835-2.535m0 0A23.74 23.74 0 0 0 18.795 3m.38 1.125a23.91 23.91 0 0 1 1.014 5.795 23.92 23.92 0 0 1-1.012 5.795m0-11.589a23.849 23.849 0 0 1-4.92 8.192m4.92-8.192a23.856 23.856 0 0 1 4.92 8.192m0 0a23.856 23.856 0 0 1-4.92 8.192m4.92-8.192a23.91 23.91 0 0 1-1.014 5.795m0-11.589A23.849 23.849 0 0 1 18.795 21M6.75 12h.75" /></svg>
                         </button>
-                        <button onClick={handleRefresh} className={`text-slate-400 hover:text-slate-600 p-1 rounded-full ${isLoading ? 'animate-spin text-blue-500' : ''}`}>
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>
+                        <button onClick={isLoading ? cancelLoad : handleRefresh} aria-label={isLoading ? '停止载入' : '刷新'} className="relative before:absolute before:-inset-y-2 before:-left-1 before:-right-2 before:content-[''] text-slate-400 hover:text-slate-600 p-1 rounded-full">
+                            {isLoading ? <X size={16} weight="bold" aria-hidden="true" /> : <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" /></svg>}
                         </button>
                     </div>
                 </div>
@@ -515,17 +536,20 @@ Generate realistic results linking to hypothetical URLs.`;
                 
                 {currentUrl === 'home://start' ? renderStartPage() : (
                     <div className="p-4 pb-24 min-h-full">
-                        {isRealNet && !searchResults && <div className="text-[10px] text-green-600 font-bold bg-green-50 p-2 rounded mb-4 flex items-center gap-2 border border-green-100"><Lightning size={12} weight="fill" /> 已连接 Brave Search 实时网络</div>}
+                        {isRealNet && !searchResults && <div className="text-xs text-green-700 font-bold bg-green-50 p-2 rounded mb-4 flex items-center gap-2 border border-green-100"><Lightning size={12} weight="fill" /> 已连接 Brave Search 实时网络</div>}
                         
-                        {searchResults ? renderSearchResults() : (
-                            <WebRenderer content={content} />
-                        )}
+                        <GenerationStatus className="mb-4" onRetry={handleRefresh}
+                            layout={content || searchResults ? 'inline' : 'block'}
+                            generation={{ running: isLoading, label: '正在打开页面', failure, stop: cancelLoad, dismiss: () => setFailure(null) }} />
+                        {searchResults ? renderSearchResults() : content ? <WebRenderer content={content} />
+                            // 停止载入后页面是空的
+                            : !isLoading && !failure && <button onClick={handleRefresh} className="mx-auto mt-16 block min-h-[40px] px-5 rounded-full bg-slate-100 text-sm text-slate-600">重新打开此页面</button>}
                     </div>
                 )}
             </div>
 
             {/* Bottom Toolbar */}
-            <div className="h-12 bg-slate-50 border-t border-slate-200 flex justify-between items-center px-6 pb-safe shrink-0 z-20">
+            <div className="sully-side-bleed short-kb:hidden h-12 bg-slate-50 border-t border-slate-200 flex justify-between items-center px-6 pb-safe shrink-0 z-20">
                 <button onClick={handleBack} disabled={historyIndex <= 0} className="p-2 text-slate-500 disabled:opacity-30 active:scale-90 transition-transform"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg></button>
                 <button onClick={handleForward} disabled={historyIndex >= history.length - 1} className="p-2 text-slate-500 disabled:opacity-30 active:scale-90 transition-transform rotate-180"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg></button>
                 <button className="p-2 text-slate-500 active:scale-90 transition-transform"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" /></svg></button>
@@ -542,7 +566,7 @@ Generate realistic results linking to hypothetical URLs.`;
             >
                 <div className="space-y-4">
                     <div>
-                        <label className="text-xs font-bold text-slate-400 uppercase mb-2 block">Brave Search 密钥</label>
+                        <label className="text-xs font-bold text-slate-500 uppercase mb-2 block">Brave Search 密钥</label>
                         <ApiSecretInput
                             name="brave-search-api-key"
                             value={braveKey} 
@@ -550,15 +574,15 @@ Generate realistic results linking to hypothetical URLs.`;
                             placeholder="BSA-..." 
                             className="w-full bg-slate-100 rounded-xl px-4 py-3 text-sm focus:outline-blue-500 font-mono" 
                         />
-                        <p className="text-[10px] text-slate-400 mt-2 leading-relaxed bg-slate-50 p-2 rounded">
+                        <p className="text-xs text-slate-500 mt-2 leading-relaxed bg-slate-50 p-2 rounded">
                             <span className="font-bold">注意：</span> 配置 Key 后可搜索现实世界的内容（如B站{packageHas('xiaohongshu') ? '、小红书' : ''}）。<br/>
-                            但页面由 AI 重新排版呈现，可能和原网站不一样。
+                            但页面由 AI 重新排版呈现，可能与原网站不同。
                         </p>
                     </div>
                     <div className="flex items-center gap-3 bg-slate-50 p-3 rounded-xl border border-slate-100">
                         <div className="flex-1">
                             <span className="text-sm font-bold text-slate-700 block">启用真实搜索</span>
-                            <span className="text-[10px] text-slate-400 block">搜真实网络内容；搜不到时改由 AI 模拟生成。</span>
+                            <span className="text-xs text-slate-500 block">搜索真实网络内容；无结果时改由 AI 模拟生成。</span>
                         </div>
                         <Switch checked={useRealSearch} onChange={setUseRealSearch} aria-label="启用真实搜索" />
                     </div>

@@ -57,7 +57,7 @@ export async function guardAmsgRedeployment(input: {
   // A lost response after activation must not pause the new backend again.
   if (matches(marker) && marker?.phase === 'active') {
     if (marker.credentialId !== plan.credentialId) throw new Error('后台已在其他设备完成重配，不能用旧恢复计划覆盖新密钥。');
-    if (!input.settings.bindings?.some(binding => binding.type === 'd1' && binding.id === plan.databaseId)) throw new Error('数据库绑定已被其他操作修改，不能沿用这次重配。');
+    if (!input.settings.bindings?.some(binding => binding.type === 'd1' && binding.id === plan.databaseId)) throw new Error('数据库绑定已被其他操作修改，无法沿用本次重配。');
     return { ready: true };
   }
   const alreadyStopped = matches(marker) && marker?.phase === 'draining';

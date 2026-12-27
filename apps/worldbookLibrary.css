@@ -10,9 +10,13 @@
 }
 .wb-width { width: min(100%, 48rem); margin-inline: auto; padding-inline: clamp(1rem, 5vw, 2rem); }
 .wb-nav { flex: none; border-bottom: 1px solid var(--wb-line); background: var(--wb-paper); }
+/* 横过来的手机弹出键盘后只剩一百多像素，顶栏让给搜索框和列表 */
+html[data-sully-short] body.ios-keyboard-open .wb-nav { display: none; }
 .wb-nav-inner { display: flex; align-items: center; gap: .5rem; min-height: 3.5rem; }
 .wb-nav-inner h1 { font-size: 1.125rem; font-weight: 700; }
 .wb-nav .wb-back { display: grid; place-items: center; min-width: 44px; min-height: 44px; }
+.wb-search { flex: none; padding-block: .75rem .25rem; }
+.wb-list-heading .wb-result-count { margin: 0; font-size: .875rem; }
 .wb-content { padding-bottom: max(2.5rem, var(--safe-bottom)); }
 .wb-title { margin: 0; font-size: clamp(1.65rem, 5vw, 2.15rem); line-height: 1.25; font-weight: 700; }
 .wb-empty { padding-block: clamp(2rem, 8vh, 5rem) 2.25rem; }

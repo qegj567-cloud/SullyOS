@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { settleTurns } from './testSettle';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -23,23 +24,23 @@ async function button(text:string) {
 }
 async function replay() {
     await act(async()=>root.render(createElement(GuidebookApp)));
-    await act(async()=>{await new Promise(resolve=>setTimeout(resolve,30));});
+    await act(async()=>{await settleTurns(30);});
     const label=[...host.querySelectorAll('span')].find(item=>item.textContent==='「旧存档结局」');
     expect(label).toBeDefined();await act(async()=>(label!.closest('.cursor-pointer') as HTMLElement).click());
 }
 it('重开旧存档可以查看结算再补发，只写入原角色聊天且不重新生成',async()=>{
     const save=vi.spyOn(DB,'saveMessage');
-    await replay();await button('查看结算 · 发送到聊天');await button('发送到聊天');
+    await replay();await button('查看结算 · 发送至聊天');await button('发送至聊天');
     expect(save).toHaveBeenCalledOnce();
     await act(async()=>{await save.mock.results[0].value;});
     expect(save.mock.calls[0][0]).toMatchObject({charId:'guide-char',role:'system',type:'score_card',metadata:{scoreCard:{type:'guidebook_card',title:'旧存档结局',initialAffinity:20,finalAffinity:35}}});
     expect(fetch).not.toHaveBeenCalled();
-    expect(state.addToast).toHaveBeenCalledWith('已发送到聊天','success');
+    expect(state.addToast).toHaveBeenCalledWith('已发送至聊天','success');
 });
 it('角色已删除的存档仍可回顾，补发不会误发给其他角色',async()=>{
     state.characters=[];
     const save=vi.spyOn(DB,'saveMessage');
-    await replay();await button('查看结算 · 发送到聊天');
+    await replay();await button('查看结算 · 发送至聊天');
     expect(save).not.toHaveBeenCalled();
     expect(state.addToast).toHaveBeenCalledWith(expect.stringContaining('角色已不存在'),'error');
 });

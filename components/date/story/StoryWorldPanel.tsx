@@ -3,6 +3,7 @@ import { ArrowLeft, Plus, Trash } from '@phosphor-icons/react';
 import type { Message, StoryTheaterEntry, StoryWorldFact } from '../../../types';
 import { useLocalBackHandler } from '../../../hooks/useLocalBackHandler';
 import { useConfirmDialog } from '../../../hooks/useConfirmDialog';
+import SearchField from '../../os/SearchField';
 import { trackEvent } from '../../../utils/analytics';
 import { storyMemorySettings } from '../../../utils/storyMemorySettings';
 import { factId, inspectStoryWorld, singleWorldKey, worldEdits, WORLD_KEY_HINTS, WORLD_TOPICS } from '../../../utils/storyWorld';
@@ -138,8 +139,8 @@ export default function StoryWorldPanel({ entry, history, onClose, onSaved }: Pr
                         <span>查找世界状态</span>
                         <span>{search ? '匹配 ' + visible.length + ' / ' : '共 '}{draft.length} 条</span>
                     </span>
-                    <input type="search" aria-label="查找世界状态" disabled={busy} value={query} onChange={e => { setEditing(undefined); setQuery(e.target.value); }}
-                        className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-base" placeholder="搜人物、物品、现状或分类" />
+                    <SearchField aria-label="查找世界状态" disabled={busy} value={query} onChange={next => { setEditing(undefined); setQuery(next); }}
+                        inputClassName="min-h-11 rounded-xl border border-slate-200 bg-white px-3 py-2 text-base" placeholder="搜人物、物品、现状或分类" />
                 </label>}
                 {search && !visible.length && <div className="py-5 text-center text-sm">
                     <p role="status" className="text-slate-600">没有匹配的现状</p>

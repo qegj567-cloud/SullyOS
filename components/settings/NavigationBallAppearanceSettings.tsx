@@ -8,6 +8,7 @@ import {
   useNavigationBallAppearance, type NavigationBallAppearance,
 } from '../../utils/navigationBallAppearance';
 import { trackBallAppearance } from '../../utils/navigationSettingsAnalytics';
+import ImageCropDialog from '../os/ImageCropDialog';
 import NavigationBallFace from '../os/NavigationBallFace';
 
 const DEFAULT_COLOR = '#23262b';
@@ -22,6 +23,8 @@ export default function NavigationBallAppearanceSettings() {
   const [busy, setBusy] = useState(false);
   const colorInput = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const [picked, setPicked] = useState<File>();
+  const cropped = useRef<Blob>();
   const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
 
   function save(action: Parameters<typeof trackBallAppearance>[0], next: NavigationBallAppearance) {
@@ -64,7 +67,7 @@ export default function NavigationBallAppearanceSettings() {
     };
   }, []);
 
-  async function changeImage(action: '传图' | '移除图片' | '恢复默认', file?: File) {
+  async function changeImage(action: '传图' | '移除图片' | '恢复默认', file?: Blob) {
     if (action !== '传图') trackBallAppearance(action, '开始');
     setBusy(true);
     setError('');
@@ -92,8 +95,9 @@ export default function NavigationBallAppearanceSettings() {
         return;
       }
       save(action, action === '恢复默认' ? {} : { color: current.color, image: thumbnail });
-    } catch {
-      setError('无法读取这张图片，请换一张 JPG、PNG 或 WebP 图片。');
+    } catch (reason) {
+      console.warn('[navigation-ball] 图片处理失败', reason);
+      setError('无法读取此图片，请更换为 JPG、PNG 或 WebP 图片。');
       trackBallAppearance(action, '处理失败');
     } finally { setBusy(false); }
   }
@@ -109,7 +113,7 @@ export default function NavigationBallAppearanceSettings() {
       <div className="flex flex-1 flex-wrap items-center gap-2">
         <label className={control + ' relative cursor-pointer focus-within:ring-2 focus-within:ring-slate-400'}>
           <span className="h-4 w-4 rounded-full border border-black/10" style={{ backgroundColor: preview ?? color ?? DEFAULT_COLOR }} />
-          改底色
+          更改底色
           <input type="color" aria-label="悬浮球底色" ref={colorInput} disabled={busy}
             className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
             value={preview ?? color ?? DEFAULT_COLOR} onChange={event => {
@@ -128,11 +132,21 @@ export default function NavigationBallAppearanceSettings() {
       onChange={event => {
         const file = event.target.files?.[0];
         event.target.value = '';
-        if (file) void changeImage('传图', file);
+        if (file) setPicked(file);
         else trackBallAppearance('传图', '取消');
       }} />
-    <p className="mt-2 text-xs leading-relaxed text-slate-500">图片会居中裁成方形。样式仅保存在这台设备的当前用户下。</p>
+    <p className="mt-2 text-xs leading-relaxed text-slate-500">样式仅保存在此设备的当前用户下。</p>
     {error && <p role="alert" className="mt-1 text-xs text-red-600">{error}</p>}
+    {picked && <ImageCropDialog place="悬浮球" file={picked} round allowOriginal={false} maxSize={288}
+      onDone={blob => { cropped.current = blob; }}
+      // 裁剪层在浏览器顶层，会盖住换图确认框，所以等它关掉再走后面的步骤
+      onClose={() => {
+        const blob = cropped.current;
+        cropped.current = undefined;
+        setPicked(undefined);
+        if (blob) void changeImage('传图', blob);
+        else trackBallAppearance('传图', '取消');
+      }} />}
     {confirmDialog}
   </div>;
 }

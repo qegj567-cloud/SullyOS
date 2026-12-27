@@ -119,6 +119,9 @@ describe('native durable queue runtime', () => {
     await start();
     callbacks.notificationTapped({ payload: { charId: 'c' } });
     expect(m.open).toHaveBeenCalledWith('c');
+    // 完成通知：顶层是角色编号，去处在 metadata 里
+    callbacks.notificationTapped({ payload: { charId: 'c', metadata: { charId: 'app:friend-feed:c:p1' } } });
+    expect(m.open).toHaveBeenLastCalledWith('app:friend-feed:c:p1');
     m.open.mockClear();
     callbacks.notificationTapped({ payload: { metadata: { charId: 'amsg-diagnostic', amsgDiagnosticRunId: '00000000-0000-4000-8000-000000000001' } } });
     expect(m.open).not.toHaveBeenCalled();

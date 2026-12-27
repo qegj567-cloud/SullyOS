@@ -8,7 +8,7 @@ import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 import './chatVoiceInput.css';
 
 function RecordingIcon() {
-    return <svg xmlns="http://www.w3.org/2000/svg" width={32} height={32} fill="currentColor" viewBox="0 0 256 256" aria-hidden>
+    return <svg className="sully-chat-dialog-icon" xmlns="http://www.w3.org/2000/svg" width={32} height={32} fill="currentColor" viewBox="0 0 256 256" aria-hidden>
         <path d="M128 24a48 48 0 0 0-48 48v40a48 48 0 0 0 96 0V72a48 48 0 0 0-48-48Z
             M128 40a32 32 0 0 1 32 32v40a32 32 0 0 1-64 0V72a32 32 0 0 1 32-32Z
             M44 108a8 8 0 0 1 16 0v4a68 68 0 0 0 136 0v-4a8 8 0 0 1 16 0v4a84 84 0 0 1-76 83.62V216h28a8 8 0 0 1 0 16H92a8 8 0 0 1 0-16h28v-20.38A84 84 0 0 1 44 112Z" />
@@ -108,7 +108,7 @@ export function ChatVoiceDialog({ listen, onSend, onClose }: VoiceDialogProps) {
                     else setLabel('录音已结束，松开发送');
                 },
                 onError: fail,
-                onEnd() { if (take.current === current && !current.transcript && !current.sending) fail('没有识别到说话声，请重试。', '无文本'); },
+                onEnd() { if (take.current === current && !current.transcript && !current.sending) fail('未识别到语音，请重试。', '无文本'); },
             });
             current.session = session;
             if (take.current !== current) session.cancel?.();
@@ -128,16 +128,16 @@ export function ChatVoiceDialog({ listen, onSend, onClose }: VoiceDialogProps) {
     const discard = (pointer: number | 'keyboard') => {
         if (down.current === pointer) { cancel(); setLabel('按住说话'); }
     };
-    return createPortal(<dialog ref={dialogRef} className="chat-voice-dialog" aria-modal="true" aria-labelledby="chat-voice-title"
+    return createPortal(<dialog ref={dialogRef} data-chat-dialog="voice-input" className="chat-voice-dialog sully-chat-dialog" aria-modal="true" aria-labelledby="chat-voice-title"
         onCancel={e => { e.preventDefault(); onClose(); }}
         onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
         <section className="chat-voice-card">
-        <header className="chat-voice-header">
-            <h2 id="chat-voice-title">发送语音条</h2>
-            <button type="button" aria-label="关闭语音输入" className="chat-voice-dismiss" onClick={onClose}><X size={19}/></button>
+        <header className="chat-voice-header sully-chat-dialog-header">
+            <h2 id="chat-voice-title" className="sully-chat-dialog-title">发送语音条</h2>
+            <button type="button" aria-label="关闭语音输入" className="chat-voice-dismiss sully-chat-dialog-close" onClick={onClose}><X size={19}/></button>
         </header>
         {listen ? <div className="chat-voice-recorder"><button type="button" aria-label="按住说话，松开发送"
-            className="chat-voice-hold" data-live={label === '松开发送'}
+            className="chat-voice-hold sully-chat-dialog-primary" data-live={label === '松开发送'}
             onPointerDown={e => {
                 if (e.button !== 0 || down.current !== null || take.current) return;
                 e.preventDefault(); e.currentTarget.setPointerCapture?.(e.pointerId); void begin(e.pointerId);
@@ -148,8 +148,8 @@ export function ChatVoiceDialog({ listen, onSend, onClose }: VoiceDialogProps) {
             onKeyUp={e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); release('keyboard'); } }}
             onBlur={() => discard('keyboard')}>
             <RecordingIcon />
-        </button><span role="status">{label}</span></div> : <>
-            <p className="chat-voice-note">尚未配置语音识别，可以用文字发语音条。</p>
+        </button><span role="status" className="sully-chat-dialog-note">{label}</span></div> : <>
+            <p className="chat-voice-note sully-chat-dialog-desc">尚未配置语音识别，可以用文字发语音条。</p>
             <form className="chat-voice-form" onSubmit={event => {
                 event.preventDefault();
                 if (!draft.trim() || take.current) return;
@@ -157,13 +157,13 @@ export function ChatVoiceDialog({ listen, onSend, onClose }: VoiceDialogProps) {
                 const current: Take = {};
                 take.current = current; setError(''); void send(current, draft.trim());
             }}>
-                <textarea aria-label="语音条文字" placeholder="想说点什么？" rows={3} value={draft} onChange={e => setDraft(e.target.value)} />
-                <div className="chat-voice-footer"><button type="submit" disabled={!draft.trim() || label === '正在发送…'}>
+                <textarea className="sully-chat-dialog-input" aria-label="语音条文字" placeholder="想说点什么？" rows={3} value={draft} onChange={e => setDraft(e.target.value)} />
+                <div className="chat-voice-footer sully-chat-dialog-footer"><button type="submit" className="sully-chat-dialog-primary" disabled={!draft.trim() || label === '正在发送…'}>
                     <span>{label === '正在发送…' ? '发送中' : '发送'}</span><PaperPlaneTilt size={16} aria-hidden />
                 </button></div>
             </form>
         </>}
-        {error && <p role="alert" className="chat-voice-error">{error}</p>}
+        {error && <p role="alert" className="chat-voice-error sully-chat-dialog-note">{error}</p>}
         </section>
     </dialog>, document.body);
 }

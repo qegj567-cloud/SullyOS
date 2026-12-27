@@ -1,8 +1,10 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { useOS } from '../../context/OSContext';
-import { processImage } from '../../utils/file';
-import { migrateDataUrlToRef } from '../../utils/blobRef';
+import { putImageBlobDeduped } from '../../utils/blobRef';
+import { useCropPicker } from '../os/ImageCropDialog';
+import SearchField from '../os/SearchField';
 import TokenImg from '../os/TokenImg';
+import { matchesSearch } from '../../utils/textSearch';
 import CharacterUserPersonaEditor from '../character/CharacterUserPersonaEditor';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
 
@@ -38,13 +40,10 @@ const PerCharAvatarPicker: React.FC = () => {
 
     const [editingId, setEditingId] = useState<string | null>(null);
     const [urlDraft, setUrlDraft] = useState('');
-    const uploadRef = useRef<HTMLInputElement>(null);
+    const uploadTargetRef = useRef<string | null>(null);
     useLocalBackHandler(() => { setEditingId(null); return true; }, 30, editingId !== null);
 
-    const filtered = useMemo(() => {
-        const q = query.trim().toLowerCase();
-        return q ? characters.filter(c => c.name.toLowerCase().includes(q)) : characters;
-    }, [characters, query]);
+    const filtered = useMemo(() => characters.filter(c => matchesSearch(c.name, query)), [characters, query]);
 
     const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
     const safePage = Math.min(page, pageCount - 1);
@@ -58,9 +57,11 @@ const PerCharAvatarPicker: React.FC = () => {
     };
 
     const setOverride = (charId: string, avatar: string | undefined) => {
-        const next = { ...overrides };
-        if (avatar) next[charId] = avatar; else delete next[charId];
-        updateUserProfile({ perCharAvatars: next });
+        return updateUserProfile(prev => {
+            const next = { ...prev.perCharAvatars };
+            if (avatar) next[charId] = avatar; else delete next[charId];
+            return { perCharAvatars: next };
+        });
     };
 
     const editingChar = editingId ? characters.find(c => c.id === editingId) : null;
@@ -85,20 +86,14 @@ const PerCharAvatarPicker: React.FC = () => {
         addToast('已设置该角色的聊天头像', 'success');
     };
 
-    const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        e.target.value = '';
-        if (!file || !editingId) return;
-        try {
-            const base64 = await processImage(file);
-            // 本地上传的图存令牌（图床外链那条路不经过这里，原样存字符串即可）
-            setOverride(editingId, await migrateDataUrlToRef(base64));
-            setUrlDraft('');
-            addToast('已设置该角色的聊天头像', 'success');
-        } catch (err: any) {
-            addToast(err.message, 'error');
-        }
-    };
+    // 图床外链不经过这里，原样存字符串即可
+    const uploadPicker = useCropPicker('专属头像', async blob => {
+        const targetId = uploadTargetRef.current;
+        if (!targetId) return;
+        await setOverride(targetId, (await putImageBlobDeduped(blob)).token);
+        setUrlDraft('');
+        addToast('已设置该角色的聊天头像', 'success');
+    }, { round: true });
 
     if (characters.length === 0) return null;
 
@@ -120,21 +115,23 @@ const PerCharAvatarPicker: React.FC = () => {
                 </span>
                 <h2 className="text-sm font-bold text-slate-700">在 TA 面前的我</h2>
             </div>
-            <p className="text-[11px] text-slate-400 mb-3 leading-relaxed">
+            <p className="text-xs text-slate-500 mb-3 leading-relaxed">
                 选择角色，设置在 TA 面前使用的头像、称呼、外貌与补充设定。留空沿用个人档案，经历与记忆继续保留。
             </p>
 
             {characters.length > PAGE_SIZE && (
-                <input
+                <SearchField
                     value={query}
-                    onChange={(e) => { setQuery(e.target.value); setPage(0); }}
-                    placeholder="搜索角色…"
-                    className="w-full mb-3 bg-slate-50 focus:bg-white border border-slate-100 focus:border-primary/30 rounded-2xl px-4 py-2 text-xs text-slate-700 outline-none transition-all placeholder:text-slate-300"
+                    onChange={(value) => { setQuery(value); setPage(0); }}
+                    aria-label="搜索角色"
+                    placeholder="搜索角色"
+                    className="mb-3 text-slate-700"
+                    inputClassName="bg-slate-50 focus:bg-white border border-slate-100 focus:border-primary/30 rounded-2xl px-4 py-2 text-xs text-slate-700 outline-none transition-all placeholder:text-slate-400"
                 />
             )}
 
             {filtered.length === 0 ? (
-                <div className="py-8 text-center text-[11px] text-slate-300">没有叫这个名字的角色</div>
+                <div className="py-8 text-center text-xs text-slate-500">未找到匹配的角色</div>
             ) : (
                 <div
                     onTouchStart={(e) => { swipeStartX.current = e.touches[0]?.clientX ?? null; }}
@@ -177,15 +174,15 @@ const PerCharAvatarPicker: React.FC = () => {
                     {pageCount > 1 && (
                         <div className="mt-3 flex items-center justify-center gap-3">
                             <button onClick={() => goPage(safePage - 1)} disabled={safePage === 0}
-                                className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 text-sm text-slate-500 transition-all active:scale-90 disabled:opacity-30" aria-label="上一页">‹</button>
+                                className="relative before:absolute before:-inset-1.5 before:content-[''] flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 text-sm text-slate-500 transition-all active:scale-90 disabled:opacity-30" aria-label="上一页">‹</button>
                             <div className="flex items-center gap-1.5">
                                 {Array.from({ length: pageCount }, (_, i) => (
                                     <button key={i} onClick={() => goPage(i)} aria-label={`第 ${i + 1} 页`}
-                                        className={`rounded-full transition-all ${i === safePage ? 'w-4 h-1.5 bg-primary' : 'w-1.5 h-1.5 bg-slate-200 hover:bg-slate-300'}`} />
+                                        className={`relative before:absolute before:-inset-x-[3px] before:-inset-y-[15px] before:content-[''] rounded-full transition-all ${i === safePage ? 'w-4 h-1.5 bg-primary' : 'w-1.5 h-1.5 bg-slate-200 hover:bg-slate-300'}`} />
                                 ))}
                             </div>
                             <button onClick={() => goPage(safePage + 1)} disabled={safePage === pageCount - 1}
-                                className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 text-sm text-slate-500 transition-all active:scale-90 disabled:opacity-30" aria-label="下一页">›</button>
+                                className="relative before:absolute before:-inset-1.5 before:content-[''] flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 text-sm text-slate-500 transition-all active:scale-90 disabled:opacity-30" aria-label="下一页">›</button>
                         </div>
                     )}
                 </div>
@@ -200,20 +197,20 @@ const PerCharAvatarPicker: React.FC = () => {
                         <div className="flex items-start justify-between mb-3">
                             <div>
                                 <div className="text-sm font-bold text-slate-800">在 {editingChar.name} 面前的我</div>
-                                <div className="mt-0.5 text-[10px] text-slate-400">专属头像用于私聊；群聊头像沿用整体设置。</div>
+                                <div className="mt-0.5 text-xs text-slate-500">专属头像用于私聊；群聊头像沿用整体设置。</div>
                             </div>
-                            <button aria-label="关闭在 TA 面前的我" onClick={() => setEditingId(null)} className="px-2 text-xl leading-none text-slate-400 hover:text-slate-600">×</button>
+                            <button aria-label="关闭在 TA 面前的我" onClick={() => setEditingId(null)} className="relative before:absolute before:-inset-x-1.5 before:-inset-y-2.5 before:content-[''] px-2 text-xl leading-none text-slate-500 hover:text-slate-600">×</button>
                         </div>
 
                         <div className="flex items-center justify-center gap-5 mb-4">
                             <div className="flex flex-col items-center gap-1">
                                 <TokenImg value={editingChar.avatar} className="w-16 h-16 rounded-full object-cover bg-slate-100" alt="" />
-                                <span className="text-[10px] text-slate-400">{editingChar.name}</span>
+                                <span className="text-[11px] text-slate-500">{editingChar.name}</span>
                             </div>
                             <span className="text-slate-300 text-lg">×</span>
                             <div className="flex flex-col items-center gap-1">
                                 <TokenImg value={editingOverride || userProfile.avatar} className={`w-16 h-16 rounded-full object-cover bg-slate-100 ${editingOverride ? 'ring-2 ring-primary' : 'ring-2 ring-slate-200'}`} alt="" />
-                                <span className="text-[10px] text-slate-400">{editingOverride ? '已单独设置' : '整体头像（默认）'}</span>
+                                <span className="text-[11px] text-slate-500">{editingOverride ? '已单独设置' : '整体头像（默认）'}</span>
                             </div>
                         </div>
 
@@ -226,31 +223,31 @@ const PerCharAvatarPicker: React.FC = () => {
                                     placeholder="https://… 图片直链"
                                     className="flex-1 min-w-0 bg-white border border-slate-200 focus:border-primary/40 rounded-xl px-3 py-2 text-xs text-slate-700 outline-none transition-all placeholder:text-slate-300"
                                 />
-                                <button onClick={applyUrl} className="shrink-0 rounded-xl bg-primary-fill px-3 py-2 text-[11px] font-bold text-on-primary active:scale-95 transition-transform">使用</button>
+                                <button onClick={applyUrl} className="shrink-0 rounded-xl bg-primary-fill px-3 py-2 text-xs font-bold text-on-primary active:scale-95 transition-transform">使用</button>
                             </div>
-                            <p className="mt-1.5 text-[10px] leading-relaxed text-slate-400">
-                                推荐链接：不占本地空间，备份更小更快；「纯文字备份」也只有链接能把图带走（本地上传的图会被剥掉）。
+                            <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
+                                推荐使用链接：不占用本地空间，备份更小更快；「纯文字备份」仅保留以链接设置的图片，不包含本地上传的图片。
                             </p>
                         </div>
 
                         <div className="flex gap-2">
-                            <button onClick={() => uploadRef.current?.click()}
-                                className="flex-1 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-[11px] font-bold text-slate-600 active:scale-[0.98] transition-transform">
-                                本地上传（存进本机）
+                            <button onClick={() => { uploadTargetRef.current = editingChar.id; uploadPicker.open(); }}
+                                className="flex-1 rounded-2xl border border-slate-200 bg-white px-2 py-2.5 text-xs font-bold text-slate-600 active:scale-[0.98] transition-transform">
+                                本地上传（保存至本机）
                             </button>
                             {editingOverride && (
                                 <button
                                     onClick={() => { setOverride(editingChar.id, undefined); setUrlDraft(''); addToast('已恢复整体头像', 'success'); }}
-                                    className="flex-1 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-[11px] font-bold text-rose-500 active:scale-[0.98] transition-transform">
+                                    className="flex-1 rounded-2xl border border-rose-200 bg-rose-50 px-2 py-2.5 text-xs font-bold text-rose-700 active:scale-[0.98] transition-transform">
                                     恢复整体头像
                                 </button>
                             )}
                         </div>
-                        <input type="file" ref={uploadRef} className="hidden" accept="image/*" onChange={handleUpload} />
                         <CharacterUserPersonaEditor key={editingChar.id} value={editingChar.userPersona} onChange={value => updateCharacter(editingChar.id, { userPersona: value })} />
                     </div>
                 </div>
             )}
+            {uploadPicker.element}
         </div>
     );
 };

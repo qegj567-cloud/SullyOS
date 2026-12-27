@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { assignHalloweenCostume, finishHalloweenDialogue, giveHalloweenCandy, HALLOWEEN_COSTUMES } from './kanataHalloween';
 import { isKanataHalloween } from './halloweenCalendar';
 import { addCatchToState, buyListing, createFishingMarketState, createListing, ensureActorAccounts, marketCatchSnapshot, mutateFishingMarket, readFishingMarketState, rollFishingCatch, saveFishingMarketState } from './fishingMarket';
-import { collectSARLocalBackup, restoreSARLocalBackup } from './sarBackup';
+import { restoreSARLocalBackup } from './sarBackup';
 import { sarCollectionEntries } from './sarCollection';
 import { ensureDinosaurGarden } from './dinosaurGarden';
 import { halloweenScenes } from './kanataHolidayScenes';
+import { collectSARLocalBackup } from '../../test/fixtures/legacySarBackup';
 
 const at = new Date(2026, 9, 29, 12).getTime();
 const init = () => createFishingMarketState(42);

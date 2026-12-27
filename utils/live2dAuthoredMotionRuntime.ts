@@ -86,7 +86,7 @@ export function createAuthoredMotionRuntime(internal: Internal) {
       if (!doc) return action.group && action.index !== undefined ? { group: action.group, index: action.index } : undefined;
       let entry = entries.get(action.id);
       if (!entry) {
-        if (!validateTimeline(doc)) throw new Error('这个自定义动作的时间轴数据无效。');
+        if (!validateTimeline(doc)) throw new Error('该自定义动作的时间轴数据无效。');
         entry = { action };
         entries.set(action.id, entry);
       }
@@ -102,7 +102,7 @@ export function createAuthoredMotionRuntime(internal: Internal) {
         do { group = '__sully_authored_' + serial++; } while (group in manager.definitions);
         const definition = { File: group + '.motion3.json' };
         const native = manager.createMotion(new TextEncoder().encode(JSON.stringify(doc)).buffer, group, definition);
-        if (!native) throw new Error('当前引擎无法读取这个自定义动作。');
+        if (!native) throw new Error('当前引擎无法读取该自定义动作。');
         manager.definitions[group] = [definition];
         manager.motionGroups[group] = [native];
         variant = { group, native, filter };

@@ -543,7 +543,7 @@ export const NotionManager = {
             // fetch 在请求根本没到达服务器时抛 TypeError（Safari 报 "Load failed"、
             // Chrome 报 "Failed to fetch"），说明是代理 Worker 不可达，不是 Notion 拒绝了 Key
             if (/load failed|failed to fetch|networkerror/i.test(msg)) {
-                return { success: false, message: `无法连接到代理服务器 ${NotionManager.WORKER_URL}：请先在浏览器里试试能否直接打开该地址。打不开说明当前网络访问不了它（换网络/开代理后重试），或在「设置 → 网络代理 (Worker)」填入自部署的 Worker 地址` };
+                return { success: false, message: `无法连接到代理服务器 ${NotionManager.WORKER_URL}：请先确认浏览器能否直接打开该地址。如无法打开，说明当前网络无法访问该地址，请更换网络或开启代理后重试，或在「设置 → 网络代理 (Worker)」填写自部署的 Worker 地址` };
             }
             return { success: false, message: `网络错误: ${msg}` };
         }
@@ -1400,7 +1400,7 @@ export const FeishuManager = {
             const tables = data.data?.items || [];
             const targetTable = tables.find((t: any) => t.table_id === tableId);
             if (targetTable) {
-                return { success: true, message: `读取连接成功！数据表: ${targetTable.name}。注意：这里不创建测试记录，新增记录权限会在角色首次写日记时验证。` };
+                return { success: true, message: `读取连接成功！数据表: ${targetTable.name}。注意：此处不创建测试记录，新增记录权限将在角色首次写日记时验证。` };
             } else {
                 const tableNames = tables.map((t: any) => `${t.name}(${t.table_id})`).join(', ');
                 return { success: false, message: `多维表格中未找到表 ${tableId}。可用表: ${tableNames || '无'}` };

@@ -235,7 +235,6 @@ Object.defineProperty(Element.prototype, 'innerHTML', {
     // 解析器只看容器的命名空间，HTML 用 div 当容器，免得创建出 App 自定义的元素。
     const scratch = this.namespaceURI === SVG_NS ? document.createElementNS(SVG_NS, this.localName) : document.createElement('div');
     coreInnerHTML.set!.call(scratch, html);
-    // 替身的选择器不支持逗号分隔的列表，只能全量扫。
     for (const element of Array.from(scratch.querySelectorAll('*'))) {
       const closes = IMPLIED_END.get(element.localName);
       if (!closes) continue;
@@ -253,6 +252,56 @@ Object.defineProperty(Element.prototype, 'innerHTML', {
     this.replaceChildren(fragment);
   },
 });
+
+// ---- 逗号分隔的选择器列表：替身的选择器不认逗号，按最外层的逗号拆开逐个查 ----
+
+/** 按最外层的逗号拆分选择器；引号、圆括号、方括号里的逗号不算。 */
+export function splitSelectorList(selector: string): string[] {
+  const parts: string[] = [];
+  let start = 0;
+  let depth = 0;
+  let quote = '';
+  for (let i = 0; i < selector.length; i++) {
+    const char = selector[i];
+    if (quote) {
+      if (char === '\\') i++;
+      else if (char === quote) quote = '';
+    } else if (char === '"' || char === "'") quote = char;
+    else if (char === '(' || char === '[') depth++;
+    else if (char === ')' || char === ']') depth = Math.max(0, depth - 1);
+    else if (depth === 0 && char === ',') {
+      parts.push(selector.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(selector.slice(start));
+  return parts;
+}
+
+// Element、Document、DocumentFragment 的 querySelector(All) 都继承自同一个原型；closest 内部调 matches，跟着生效。
+const parentNodePrototype = Object.getPrototypeOf(Element.prototype) as ParentNode;
+const coreQueryAll = parentNodePrototype.querySelectorAll;
+const coreQuery = parentNodePrototype.querySelector;
+const coreMatches = Element.prototype.matches;
+Object.assign(parentNodePrototype, {
+  querySelectorAll(this: ParentNode, selector: string) {
+    const parts = splitSelectorList(String(selector));
+    if (parts.length === 1) return coreQueryAll.call(this, selector);
+    // 每段都先查一遍：哪段写错都照浏览器那样抛错；结果按文档顺序给、不重复。
+    const hits = new Set(parts.flatMap((part) => Array.from(coreQueryAll.call(this, part))));
+    // 替身的 NodeList 是 Array 的子类，filter 出来仍是 NodeList，item() 照常可用。
+    return (coreQueryAll.call(this, '*') as unknown as Element[]).filter((element) => hits.has(element));
+  },
+  querySelector(this: ParentNode, selector: string) {
+    if (splitSelectorList(String(selector)).length === 1) return coreQuery.call(this, selector);
+    return this.querySelectorAll(selector)[0] ?? null;
+  },
+});
+Element.prototype.matches = function matches(this: Element, selector: string) {
+  const parts = splitSelectorList(String(selector));
+  if (parts.length === 1) return coreMatches.call(this, selector);
+  return parts.map((part) => coreMatches.call(this, part)).includes(true);
+};
 
 // ---- el.style：改动落到 style 属性上 ----
 
@@ -497,6 +546,13 @@ const sully = Object.freeze({
   widget: Object.freeze({
     set: (widgetId: string, values: unknown) => callHost('widget.set', [widgetId, values]),
     get: (widgetId: string) => callHost('widget.get', [widgetId]),
+  }),
+  network: Object.freeze({
+    request: (requestId: string, values?: unknown) => callHost('network.request', values === undefined ? [requestId] : [requestId, values]),
+  }),
+  // 原样带上给了几个参数：写了第二个参数却是 undefined 的，宿主按参数有误拒掉，不会当成写给所有人的那段
+  status: Object.freeze({
+    set: (...args: unknown[]) => callHost('status.set', args),
   }),
 });
 Object.defineProperty(globalThis, 'sully', { value: sully, enumerable: true });

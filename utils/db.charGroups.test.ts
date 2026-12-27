@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { DB } from './db';
 import type { CharacterProfile, CharacterGroup } from '../types';
+import { readLegacyFullData } from '../test/fixtures/legacyBackupWriter';
 
 // 角色分组的导出/导入 round-trip：
 // 分组定义存独立 store（character_groups），角色只带 groupId 指针——
@@ -22,7 +23,7 @@ describe('角色分组 (character_groups + groupId) 导出/导入 round-trip', (
     await DB.saveCharacter(char);
 
     // 1) 导出 + 模拟写文件/读文件
-    const exported = await DB.exportFullData();
+    const exported = await readLegacyFullData();
     const onDisk = JSON.parse(JSON.stringify(exported));
 
     // 导出物里必须同时带着分组定义和角色的 groupId

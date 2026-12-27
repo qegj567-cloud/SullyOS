@@ -6,7 +6,7 @@ import type { WorldProfile, WorldEpisode, WorldCharBeat } from '../../types';
 
 vi.mock('../chatContextRange', () => ({ loadCharacterContextMessages: vi.fn(async () => []) }));
 vi.mock('../chatRequestPayload', () => ({ buildChatRequestPayload: vi.fn(async () => ({ systemPrompt: '', cleanedApiMessages: [] })) }));
-vi.mock('../safeApi', () => ({ safeFetchJson: vi.fn() }));
+vi.mock('../safeApi', async original => ({ ...await original<typeof import('../safeApi')>(), safeFetchJson: vi.fn() }));
 import { safeFetchJson } from '../safeApi';
 
 const members = [{ id: 'a', name: '甲' }, { id: 'b', name: '乙' }];

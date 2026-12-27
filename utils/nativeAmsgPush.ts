@@ -7,6 +7,8 @@ import {
 import type { ActiveMsg2InboxMessage } from '../types';
 import { ActiveMsgClient, NATIVE_PUSH_TOKEN_STORAGE_KEY } from './activeMsgClient';
 import { ActiveMsgStore } from './activeMsgStore';
+import { parseLifeReminderTarget } from './lifeReminderCore';
+import { parseNoticeTarget } from './noticeTarget';
 import { isAmsg2WorkerActive } from './amsgGlobalGate';
 import { flushInboxToChat } from './activeMsgRuntime';
 
@@ -41,6 +43,10 @@ const ingestNotification = async (notification: PushNotificationSchema): Promise
   const payload = decodeNativeAmsgPayload(notification);
   const charId = payload?.metadata?.charId;
   if (!payload || typeof charId !== 'string' || !charId) return;
+  // 应用自己发的提醒不进聊天收件箱：当成角色消息会被判成孤儿，连远端任务一起取消。
+  if (parseLifeReminderTarget(charId)) return;
+  // 云端生成的完成通知同理：它的 charId 是点开后的去处，结果本身由补收落地。
+  if (parseNoticeTarget(charId)) return;
   const messageId = String(payload.messageId || `${charId}-${Date.now()}`);
   if (readReceivedIds().includes(messageId)) return;
 

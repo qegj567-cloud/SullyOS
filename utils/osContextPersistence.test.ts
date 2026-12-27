@@ -5,6 +5,9 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { OSProvider, useOS } from '../context/OSContext';
 import { useOSStatus } from '../context/osStatus';
+import { ActiveMsgClient, putClientStateOrThrow } from './activeMsgClient';
+import { ActiveMsgStore } from './activeMsgStore';
+import { readCloudGenPending, writeCloudGenPending } from './cloudGen/pending';
 import { DB } from './db';
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -59,7 +62,7 @@ it('启动没读到用户资料时拒绝整份写回', async () => {
     await act(async () => { await expect(blocked).rejects.toThrow(); });
     expect(save).not.toHaveBeenCalled();
     expect((await DB.getUserProfile())?.bio).toBe('人设');
-    expect(ref.toasts).toContain('用户资料读取失败，重新打开应用后再修改');
+    expect(ref.toasts).toContain('用户资料读取失败，请重新打开应用后再修改');
 });
 
 it('分组连续改名时最后一次也落库，删分组失败时分组保留', async () => {
@@ -118,4 +121,87 @@ it('改桌面装饰只读装饰键，图片没变不重写', async () => {
     await act(async () => { await ref.os.updateTheme({ desktopDecorations: [{ ...deco, x: 60 }] }); });
     expect(readAll).not.toHaveBeenCalled();
     expect(save.mock.calls.filter(([key]) => String(key).startsWith('deco_'))).toEqual([]);
+});
+
+it('updateSong 按最新值合并，删掉的歌不写回，写库失败交还调用方', async () => {
+    const ref = await mountOS();
+    const song = { id: 'song-1', title: '原名', lines: [], comments: [{ id: 'c1' }] } as any;
+    await act(async () => { await ref.os.addSong(song); });
+    const staleUpdate = ref.os.updateSong; // 等模型期间一直拿着的旧闭包
+    await act(async () => { await ref.os.updateSong('song-1', { title: '新名' }); });
+    await act(async () => { await staleUpdate('song-1', prev => ({ comments: [...prev.comments, { id: 'c2' } as any] })); });
+    expect((await DB.getAllSongs()).find(s => s.id === 'song-1')).toMatchObject({ title: '新名', comments: [{ id: 'c1' }, { id: 'c2' }] });
+    expect(ref.os.songs.find(s => s.id === 'song-1')).toMatchObject({ title: '新名', comments: [{ id: 'c1' }, { id: 'c2' }] });
+
+    vi.spyOn(DB, 'updateSong').mockRejectedValueOnce(new Error('磁盘已满'));
+    await act(async () => { await expect(ref.os.updateSong('song-1', { title: '没写进去' })).rejects.toThrow('磁盘已满'); });
+    expect(ref.os.songs.find(s => s.id === 'song-1')?.title).toBe('新名');
+
+    await act(async () => { await ref.os.deleteSong('song-1'); });
+    await act(async () => { await staleUpdate('song-1', { title: '复活' }); });
+    expect(await DB.getAllSongs()).toEqual([]);
+    expect(ref.os.songs).toEqual([]);
+});
+
+it('updateGroup 等待期间群改了名、换了成员不被盖回，解散的群不写回来', async () => {
+    const ref = await mountOS();
+    await act(async () => { await ref.os.createGroup('原名', ['a', 'b']); });
+    const id = ref.os.groups[0].id;
+    const staleUpdate = ref.os.updateGroup; // 归档话题盒那一轮等模型时一直拿着的旧闭包
+    await act(async () => { await ref.os.updateGroup(id, { name: '新名', members: ['a'] }); });
+    let updated: unknown;
+    await act(async () => { updated = await staleUpdate(id, latest => ({ topicBoxes: [...(latest.topicBoxes ?? []), { id: 't1' } as any] })); });
+    expect(updated).toMatchObject({ name: '新名', members: ['a'], topicBoxes: [{ id: 't1' }] });
+    expect(ref.os.groups).toEqual([updated]);
+    expect(await DB.getGroups()).toEqual([updated]);
+
+    vi.spyOn(DB, 'updateGroup').mockRejectedValueOnce(new Error('磁盘已满'));
+    await act(async () => { await expect(ref.os.updateGroup(id, { name: '没写进去' })).rejects.toThrow('磁盘已满'); });
+    expect(ref.os.groups[0].name).toBe('新名');
+
+    await act(async () => { await ref.os.deleteGroup(id); });
+    await act(async () => { updated = await staleUpdate(id, { name: '复活' }); });
+    expect(updated).toBeUndefined();
+    expect(ref.os.groups).toEqual([]);
+    expect(await DB.getGroups()).toEqual([]);
+});
+
+it('没配主动消息 2.0 时删角色也清掉还没看的梦，只清这个角色的，不发请求', async () => {
+    const ref = await mountOS();
+    let id = '';
+    await act(async () => { id = (await ref.os.addCharacter()).id; });
+    writeCloudGenPending('dream', id, { t: 1 });
+    writeCloudGenPending('dream', 'other', { t: 2 });
+    const cancel = vi.spyOn(ActiveMsgClient, 'cancelTask');
+    const clear = vi.spyOn(ActiveMsgClient, 'clearClientStateValue');
+    await act(async () => { await ref.os.deleteCharacter(id); });
+    await vi.waitFor(() => expect(readCloudGenPending('dream', id)).toBeNull());
+    expect(readCloudGenPending('dream', 'other')).toEqual({ t: 2 });
+    expect(cancel).not.toHaveBeenCalled();
+    expect(clear).not.toHaveBeenCalled();
+});
+
+it('重置全部数据：清完云端到删完本机之间不再同步，重置没成时恢复', async () => {
+    const ref = await mountOS();
+    await ActiveMsgStore.saveGlobalConfig({ workerUrl: 'https://amsg.test', enabled: true });
+    vi.spyOn(ActiveMsgClient, 'listAllTasks').mockResolvedValue([]);
+    vi.spyOn(ActiveMsgClient, 'clearClientState').mockResolvedValue({ deleted: 1, toolConfigRestored: false });
+    vi.spyOn(ActiveMsgClient, 'deleteLlmCredentials').mockResolvedValue(0);
+    vi.spyOn(ActiveMsgClient, 'deleteRemotePushSubscription').mockResolvedValue(undefined as any);
+    const send = vi.fn(async () => ({ success: true }));
+    const sync = () => putClientStateOrThrow({ syncClientState: send, getKnownServerFeatures: () => null } as any,
+        [{ namespace: 'amsg:char:c1', key: 'fire_pack', value: '{}', updatedAt: 1 }], '同步');
+    let during: unknown;
+    vi.spyOn(ActiveMsgStore, 'deleteDB').mockImplementation(async () => {
+        during = await sync().catch((error) => error);
+        throw new Error('本机数据库被占用');
+    });
+
+    let result: unknown;
+    await act(async () => { result = await ref.os.resetSystem(); });
+    expect(result).toEqual({ status: 'failed' });
+    expect(during).toBeInstanceOf(Error);
+    expect(send).not.toHaveBeenCalled();
+    await sync();
+    expect(send).toHaveBeenCalledTimes(1);
 });

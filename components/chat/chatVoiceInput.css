@@ -65,3 +65,10 @@
     .chat-voice-hold { transition: color 160ms ease, background-color 160ms ease, box-shadow 160ms ease; }
     @keyframes chat-voice-enter { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 }
+/* 横屏弹出键盘：只留标题、输入框和发送键，一屏放得下 */
+:where(html[data-sully-short] body.ios-keyboard-open) .chat-voice-dialog { margin-block: 4px auto; max-height: calc(var(--visual-viewport-height, 100dvh) - 8px); }
+:where(html[data-sully-short] body.ios-keyboard-open) .chat-voice-card { padding: 6px 16px 8px; }
+:where(html[data-sully-short] body.ios-keyboard-open) .chat-voice-note { display: none; }
+:where(html[data-sully-short] body.ios-keyboard-open) .chat-voice-form { display: flex; align-items: flex-end; gap: 10px; }
+:where(html[data-sully-short] body.ios-keyboard-open) .chat-voice-form textarea { min-height: 0; height: 50px; }
+:where(html[data-sully-short] body.ios-keyboard-open) .chat-voice-form .chat-voice-footer { margin: 0; flex-shrink: 0; }

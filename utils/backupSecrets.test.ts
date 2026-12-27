@@ -1,17 +1,17 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import JSZip from 'jszip';
 import { DB, openSpaceDB } from './db';
 import { saveUserSpaces, createSpaceStorage, rawSpaceStorage } from './userSpaces';
-import { commitSpaceRows, readSpaceStore } from './userSpaceData';
+import { commitSpaceRows, readSpaceRow, readSpaceStore } from './userSpaceData';
 import { exportUserSpaces, importUserSpaces, privateLocalExcluded } from './userSpaceBackup';
 import { openCollaborationSpace } from '../features/collaboration/store';
 import { USER_LOCATION_STORAGE_KEY } from './userLocationPrivacy';
 import { scanPlaintextSecrets } from './exportGuard';
 import {
-    captureLocalSecrets, localSecretRule, restoreLocalSecrets, STORE_SECRETS,
-    stripLocalValue, stripSingleBackupSettings, stripStoreRow,
+    captureLocalSecrets, localSecretRule, STORE_SECRETS,
+    stripLocalValue, stripStoreRow,
 } from './backupSecrets';
 
 /** 每个密钥都带这个记号：导出的整份文本里出现它就是漏了。 */
@@ -36,6 +36,7 @@ const localSettings = (): Record<string, string> => ({
         id: 'm1', name: '工具', url: 'https://mcp.example', enabled: true, token: secret('mcp'),
         customHeaders: [{ name: 'X-Key', value: secret('header') }], proxyKey: secret('proxy'),
     }]),
+    sullyos_custom_app_proxy_v1: JSON.stringify({ url: 'https://sullyos-proxy.example.workers.dev', key: secret('app-proxy') }),
     os_cloud_backup_config: JSON.stringify({ provider: 'github', username: 'me', password: secret('dav'), githubToken: secret('github') }),
     push_vapid_v1: JSON.stringify({ vapidPublicKey: 'public-part', vapidPrivateKey: secret('vapid') }),
     browser_brave_key: secret('brave'),
@@ -60,6 +61,16 @@ const dbRows = () => ({
     vr_settings: [{ id: 'api', config: { baseUrl: 'https://vrset.example', model: 'vs', apiKey: secret('vrset') } }],
     worlds: [{ id: 'w1', name: '世界', api: { baseUrl: 'https://world.example', model: 'wm', apiKey: secret('world') } }],
     life_sim: [{ id: 'main', independentApiConfig: { baseUrl: 'https://sim.example', model: 'sm', apiKey: secret('sim') } }],
+    // 自定义 App 的密钥：键是「密钥 id|主机」
+    custom_apps: [{
+        id: 'demo.weather', source: 'file', installedAt: 1, updatedAt: 1, disabled: false, code: 'sully.launch();', icon: '',
+        manifest: {
+            id: 'demo.weather', name: '天气', version: '1', author: '小明', description: '', api: 3, permissions: ['network'], requiredPermissions: [], modelPurposes: [],
+            requests: [{ id: 'now', label: '查天气', method: 'GET', url: 'https://api.example.com/?k={secret:key}' }],
+            secrets: [{ id: 'key', label: '天气服务的 Key', host: 'api.example.com' }],
+        },
+        secretValues: { 'key|api.example.com': secret('app-secret') },
+    }],
 });
 const collabSettings = () => ({
     id: 'main', updatedAt: 1,
@@ -93,6 +104,16 @@ async function zipText(blob: Blob): Promise<{ texts: string[]; manifest: any }> 
     return { texts, manifest: JSON.parse(await zip.file('user-spaces.json')!.async('string')) };
 }
 
+/** 写到这一条时失败。 */
+function failPut(store: string, id: IDBValidKey) {
+    const put = IDBObjectStore.prototype.put;
+    return vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, value: any, key?: IDBValidKey) {
+        if (this.name === store && value?.id === id) throw new DOMException('满了', 'QuotaExceededError');
+        return key === undefined ? put.call(this, value) : put.call(this, value, key);
+    });
+}
+
+afterEach(() => { vi.restoreAllMocks(); });
 beforeEach(async () => {
     localStorage.clear();
     saveUserSpaces([{ id: 'default', name: '甲' }, { id: 'u_other', name: '乙' }]);
@@ -195,44 +216,7 @@ describe('多用户格式', () => {
     });
 });
 
-describe('单用户格式', () => {
-    it('设置字段和各表的行去掉密钥后找不到任何登记过的密钥，其余内容不变', () => {
-        const local = localSettings();
-        const backupData: Record<string, any> = {
-            apiConfig: JSON.parse(local.os_api_config),
-            apiPresets: JSON.parse(local.os_api_presets),
-            realtimeConfig: JSON.parse(local.os_realtime_config),
-            cloudBackupConfig: JSON.parse(local.os_cloud_backup_config),
-            pushVapid: JSON.parse(local.push_vapid_v1),
-            checkPhoneApi: { baseUrl: 'https://phone.example', model: 'p', apiKey: secret('phone') },
-            memoryPalaceConfig: { embedding: { baseUrl: 'e', apiKey: secret('embed'), model: 'e', dimensions: 1 }, rerank: { enabled: true, baseUrl: 'r', apiKey: secret('rerank'), model: 'r', topN: 3 }, lightLLM: { baseUrl: 'l', apiKey: secret('light'), model: 'l' } },
-            studyApiConfig: { baseUrl: 's', apiKey: secret('study'), model: 's' },
-            remoteVectorConfig: { enabled: true, supabaseUrl: 'https://x.supabase.co', supabaseAnonKey: secret('supabase') },
-            browserConfig: { braveKey: secret('brave'), useRealSearch: true },
-            beautyAuthorLocal: { version: 1, service: 'x', authorCode: 'A-0123456789ABCDEF', password: secret('beauty') },
-            userLocationSettings: JSON.parse(local[USER_LOCATION_STORAGE_KEY]),
-            collaborationSettings: collabSettings(),
-            mcpLocal: { 'aetheros.mcp.servers': local['aetheros.mcp.servers'], 'aetheros.mcp.useNativeTools': '1' },
-            luckinLocal: { 'aetheros.luckin.mcpToken': secret('luckin'), 'aetheros.luckin.mcpEnabled': '1' },
-            mcdLocal: { 'aetheros.mcd.mcpToken': secret('mcd') },
-            worldHomeLocal: { world_home_api: JSON.stringify({ baseUrl: 'w', apiKey: secret('home'), model: 'w' }), world_custom_styles: '[]' },
-            theme: { fontSize: 15 },
-        };
-        stripSingleBackupSettings(backupData);
-        const rows = Object.entries(dbRows()).flatMap(([store, list]) => list.map(row => stripStoreRow(store, row)));
-        const mirror = stripStoreRow('assets', { id: 'ls_mirror_v1', data: { savedAt: 1, data: { os_api_config: local.os_api_config, browser_brave_key: secret('brave'), os_theme: '{}' } } });
-        const all = JSON.stringify([backupData, rows, mirror]);
-        expect(all).not.toContain(MARK);
-        expect(scanPlaintextSecrets(JSON.parse(all))).toEqual([]);
-        expect(backupData.beautyAuthorLocal).toBeUndefined();
-        expect(backupData.browserConfig).toEqual({ braveKey: '', useRealSearch: true });
-        expect(backupData.luckinLocal).toEqual({ 'aetheros.luckin.mcpEnabled': '1' });
-        expect(backupData.apiConfig).toMatchObject({ baseUrl: 'https://main.example/v1', model: 'main-model', temperature: 0.7 });
-        expect(backupData.theme).toEqual({ fontSize: 15 });
-        expect(mirror.data.data.os_theme).toBe('{}');
-        expect(mirror.data.data).not.toHaveProperty('browser_brave_key');
-    });
-
+describe('按表去掉和填回', () => {
     it('不改传进来的行：导出副本去掉密钥，库里那份不动', () => {
         const row = dbRows().characters[0];
         const stripped = stripStoreRow('characters', row);
@@ -242,27 +226,68 @@ describe('单用户格式', () => {
         expect(stripStoreRow('assets', { id: 'wallpaper', data: secret('x') })).toEqual({ id: 'wallpaper', data: secret('x') });
     });
 
-    it('恢复前抄下、写完填回：整表覆盖和设置覆盖后本机的密钥都回来了；本机没有的保持空', async () => {
+    /** 旧单用户备份里这些表对应的字段。 */
+    const singleData = (extra: any[] = []) => ({
+        characters: [...dbRows().characters, ...extra].map(row => stripStoreRow('characters', row)),
+        worlds: dbRows().worlds.map(row => stripStoreRow('worlds', row)),
+        vrSettings: dbRows().vr_settings.map(row => stripStoreRow('vr_settings', row)),
+        assets: dbRows().assets.map(row => stripStoreRow('assets', row)),
+        customApps: dbRows().custom_apps.map(row => stripStoreRow('custom_apps', row)),
+        lifeSimState: stripStoreRow('life_sim', dbRows().life_sim[0]),
+    }) as any;
+    const target = async () => ({ storage: localStorage, db: await openSpaceDB('default'), collab: await openCollaborationSpace('default') });
+
+    it('旧单用户备份：每张表写入时就带着本机的密钥，不等全部写完', async () => {
         await seedDevice();
         const before = await deviceState();
-        const target = { storage: localStorage, db: await openSpaceDB('default'), collab: await openCollaborationSpace('default') };
-        const kept = await captureLocalSecrets(target);
-        // 模拟单用户恢复：表整表换成备份里去掉密钥的行，设置写成备份里的值
-        await DB.importFullData({
-            characters: dbRows().characters.map(row => stripStoreRow('characters', row)),
-            worlds: dbRows().worlds.map(row => stripStoreRow('worlds', row)),
-            vrSettings: dbRows().vr_settings.map(row => stripStoreRow('vr_settings', row)),
-            assets: dbRows().assets.map(row => stripStoreRow('assets', row)),
-        } as any);
-        await commitSpaceRows(target.collab, { settings: [stripStoreRow('collab_settings', collabSettings())] });
-        await commitSpaceRows(target.db, { life_sim: dbRows().life_sim.map(row => stripStoreRow('life_sim', row)) });
-        for (const [key, value] of Object.entries(localSettings())) {
-            const stripped = stripLocalValue(key, value);
-            if (stripped === undefined) localStorage.removeItem(key); else localStorage.setItem(key, stripped);
+        await DB.importFullData(singleData(), { keptSecrets: await captureLocalSecrets(await target()) });
+        expect((await deviceState()).stores).toEqual(before.stores);
+        // 对照：没有抄下的密钥时都是空的
+        await DB.importFullData(singleData());
+        expect(JSON.stringify((await deviceState()).stores)).not.toContain(MARK);
+    });
+
+    it('旧单用户备份：角色分批写到一半失败，还没写到的角色密钥仍在，用同一份备份重试即可恢复', async () => {
+        const many = Array.from({ length: 60 }, (_, index) => ({ ...dbRows().characters[0], id: `m${index}` })), gone = { ...many[0], id: 'gone' };
+        await seedDevice();
+        const db = await openSpaceDB('default');
+        await commitSpaceRows(db, { characters: [...many, gone] });
+        const fail = failPut('characters', 'm55');
+        await expect(DB.importFullData(singleData(many), { keptSecrets: await captureLocalSecrets(await target()) })).rejects.toThrow('满了');
+        fail.mockRestore();
+        expect(await readSpaceRow(db, 'characters', 'm55')).toEqual(many[55]);
+        await DB.importFullData(singleData(many), { keptSecrets: await captureLocalSecrets(await target()) });
+        const rows = await readSpaceStore(db, 'characters');
+        expect(rows.filter(row => row.id.startsWith('m')).every(row => row.dialogueApi.apiKey === secret('char'))).toBe(true);
+        expect(rows.some(row => row.id === 'gone')).toBe(false);
+    });
+
+    it('多用户备份：写到任何一张表时失败，本机的密钥都还在，用同一份备份重试即可恢复', async () => {
+        await seedDevice();
+        const db = await openSpaceDB('default'), second = { ...dbRows().characters[0], id: 'c2' }, gone = { ...second, id: 'gone' };
+        await commitSpaceRows(db, { characters: [second] });
+        const zip = await JSZip.loadAsync(await (await exportUserSpaces('full', 'all', undefined, STRIP)).arrayBuffer());
+        // 两个角色分在两页：第一页写完表已清空，第二页的角色还没写
+        const manifest = JSON.parse(await zip.file('user-spaces.json')!.async('string')), space = manifest.spaces.find((item: any) => item.id === 'default');
+        const [first] = space.stores.characters, rows = JSON.parse(await zip.file(first)!.async('string')), later = first.replace('.0.json', '.1.json');
+        expect(rows.map((row: any) => row.id)).toEqual(['c1', 'c2']);
+        zip.file(first, JSON.stringify([rows[0]])); zip.file(later, JSON.stringify([rows[1]]));
+        space.stores.characters.push(later);
+        zip.file('user-spaces.json', JSON.stringify(manifest));
+
+        const before = await deviceState();
+        const secrets = (state: any) => [...new Set(JSON.stringify([state.stores, state.collab]).match(/sk-SECRETMARK\w+/g))].sort();
+        for (const [store, id] of [['characters', 'c2'], ['custom_apps', 'demo.weather'], ['worlds', 'w1'], ['life_sim', 'main'], ['vr_settings', 'api'], ['assets', 'friend_feed_api'], ['settings', 'main']] as const) {
+            const fail = failPut(store, id);
+            await expect(importUserSpaces(zip), store).rejects.toThrow('满了');
+            fail.mockRestore();
+            const broken = await deviceState();
+            expect(secrets(broken), store).toEqual(secrets(before));
+            expect(broken.stores.characters.map((row: any) => [row.id, row.dialogueApi.apiKey]), store).toEqual([['c1', secret('char')], ['c2', secret('char')]]);
         }
-        expect(JSON.stringify(await deviceState())).not.toContain(MARK);
-        await restoreLocalSecrets(target, kept);
-        expect(await deviceState()).toEqual(before);
+        await commitSpaceRows(db, { characters: [gone] });
+        await importUserSpaces(zip);
+        expect(await deviceState()).toEqual(before); // 备份里没有的角色照常清掉
     });
 });
 
@@ -270,7 +295,7 @@ describe('登记表', () => {
     it('已知存密钥的本地设置键都登记了', () => {
         const known = [
             'os_api_config', 'os_api_presets', 'check_phone_api', 'study_api_config', 'world_home_api', 'vr_world_api', 'os_memory_palace_config',
-            'os_realtime_config', 'os_remote_vector_config', 'os_cloud_backup_config', 'push_vapid_v1', 'aetheros.mcp.servers',
+            'os_realtime_config', 'os_remote_vector_config', 'os_cloud_backup_config', 'push_vapid_v1', 'aetheros.mcp.servers', 'sullyos_custom_app_proxy_v1',
             'sully_music_cfg_v1', USER_LOCATION_STORAGE_KEY, 'browser_brave_key', 'sully_firecrawl_api_key', 'sully_firecrawl_api_key_v1',
             'sully:tikhub:key:v1', 'sully_video_parse_key_v1', 'vr_po_admin_token', 'aetheros.luckin.mcpToken', 'aetheros.mcd.mcpToken',
             'sully-beauty-author-identity-v1', 'sully-beauty-author-session-v1', 'amsg2_pending_llm_creds', 'amsg2_llm_cred_fingerprints',
@@ -282,7 +307,7 @@ describe('登记表', () => {
     });
 
     it('已知存密钥的表都登记了', () => {
-        expect(Object.keys(STORE_SECRETS).sort()).toEqual(['assets', 'characters', 'collab_settings', 'life_sim', 'vr_settings', 'worlds']);
+        expect(Object.keys(STORE_SECRETS).sort()).toEqual(['assets', 'characters', 'collab_settings', 'custom_apps', 'life_sim', 'vr_settings', 'worlds']);
     });
 
     it('代码里名字像密钥的本地设置键，要么登记了，要么是不进备份的设备状态', () => {
@@ -302,7 +327,8 @@ describe('登记表', () => {
                 const text = readFileSync(full, 'utf8');
                 for (const pattern of patterns) for (const match of text.matchAll(pattern)) {
                     const key = match[1];
-                    if (/(?:key|token|secret|password|cookie|cred)/i.test(key) && /[_.:-]/.test(key) && !/^https?:/.test(key)) found.add(key);
+                    // keyboard 里的 key 不是密钥的意思
+                    if (/(?:key(?!board)|token|secret|password|cookie|cred)/i.test(key) && /[_.:-]/.test(key) && !/^https?:/.test(key)) found.add(key);
                 }
             }
         };
@@ -317,14 +343,10 @@ describe('登记表', () => {
     });
 });
 
-describe('单用户导出、恢复和自动备份的接线', () => {
+describe('恢复和云备份的接线', () => {
     const source = readFileSync(path.resolve(__dirname, '../context/OSContext.tsx'), 'utf8');
-    it('单用户导出去掉设置和表里的密钥，恢复前抄下、恢复后填回', () => {
-        expect(source).toContain('stripSingleBackupSettings(backupData');
-        expect(source).toContain('stripStoreRow(storeName, item)');
-        expect(source).toContain('stripStoreRow(storeName, row)');
+    it('恢复旧单用户备份前抄下本机密钥', () => {
         expect(source).toMatch(/data\.apiKeysStripped === true[\s\S]{0,400}captureLocalSecrets\(/);
-        expect(source).toContain('restoreLocalSecrets(secretTarget, keptSecrets)');
     });
     it('个人云备份两样都带', () => {
         expect(source).toContain("exportSystem(mode, { userScope: 'all', includeBackendConnection: true, includeApiKeys: true })");

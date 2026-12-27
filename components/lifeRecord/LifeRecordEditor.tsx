@@ -53,7 +53,7 @@ function MealFields({ second, initial, metrics, split }: {
         </div>
         <input type="hidden" name={prefix + 'slot'} value={slot} />
         <textarea required rows={2} name={prefix + 'text'} aria-label={second ? '第二餐内容' : '餐食内容'}
-            placeholder={second ? '第二餐吃了什么？' : '这餐吃了什么？'} defaultValue={second ? '' : initial.text} />
+            placeholder={second ? '请填写第二餐内容' : '请填写餐食内容'} defaultValue={second ? '' : initial.text} />
         {!!visible.length && <div className="lf-edit-metrics">
             {visible.map(m => <label key={m.key}>
                 <span>{m.shortLabel}</span>
@@ -219,7 +219,7 @@ export default function LifeRecordEditor({ item, settings, onClose, onSave }: Pr
                                 拆成两餐
                                 <input type="checkbox" checked={split} onChange={e => setSplit(e.target.checked)} />
                             </label>
-                            {split && <p>把第二餐移到下方。原图和营养数据留在第一餐。</p>}
+                            {split && <p>请将第二餐内容移至下方。原图和营养数据保留在第一餐。</p>}
                         </div>
                         <MealFields second initial={data} metrics={metrics} split={split} />
                     </>}
@@ -236,7 +236,7 @@ export default function LifeRecordEditor({ item, settings, onClose, onSave }: Pr
                         {field('药名', 'name', { required: true })}
                         {field('时间', 'time', { type: 'time' })}
                         {field('剂量', 'dosage')}
-                        <p>只改这次记录。更改药名后会重新匹配计划。</p>
+                        <p>仅修改本次记录。更改药名后会重新匹配计划。</p>
                     </>}
                     {module === 'water' && <>
                         {field('饮品', 'drinkType')}

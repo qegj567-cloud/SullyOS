@@ -35,11 +35,11 @@ export default function FriendFeedRelations({feed,characters,groups=[],user,onPr
             <button type="button" aria-pressed={!preview} onClick={()=>setPreview(false)}>管理关系</button>
             <button type="button" aria-pressed={preview} onClick={()=>setPreview(true)}>以 {ownerName(owner)} 视角查看</button>
         </div>}
-        <p className="ff-relation-caption">{preview?'只显示 TA 能知道的身份。未认出的账号不会按主人归组。':'修改立即保存。用户小号互关不会暴露身份；其他账号沿用互关认知，不会顺带认出其他小号。'}</p>
+        <p className="ff-relation-caption">{preview?'仅显示 TA 已知的身份。未认出的账号不会按所属人归组。':'修改立即保存。用户小号互关不会暴露身份；其他账号沿用互关认知，不会顺带认出其他小号。'}</p>
         {error&&<p role="alert" className="friend-feed-error">{error}</p>}
-        {owner==='user'&&source&&<section className="ff-preferences-section" aria-label="谁知道这个账号是我">
-            <h3>谁知道「{name(source)}」是我</h3>
-            <p className="ff-relation-caption">只影响这个账号。取消勾选不会删除已经发生的聊天与记忆；新的明确身份说明仍可让角色认出。</p>
+        {owner==='user'&&source&&<section className="ff-preferences-section" aria-label="此账号的知情角色">
+            <h3>「{name(source)}」的知情角色</h3>
+            <p className="ff-relation-caption">仅影响此账号。取消勾选不会删除已经发生的聊天与记忆；新的明确身份说明仍可让角色认出。</p>
             <FriendFeedGroupedList items={characters.map(c=>({...c,searchText:c.name}))} groups={groups} label="知情角色" searchLabel="搜索知情角色" disabled={busy} renderItem={char=><label className="ff-toggle-row" key={char.id}>
                 <span>{char.name}</span><input type="checkbox" aria-label={`${char.name}知道${name(source)}是我`} disabled={busy} checked={knowsFriendAccount(feed,char.id,source)} onChange={e=>void change({kind:'known',viewerId:char.id,targetId:source.id,value:e.target.checked})}/>
             </label>}/>
@@ -55,15 +55,15 @@ export default function FriendFeedRelations({feed,characters,groups=[],user,onPr
                         {onProfile&&!preview&&<button type="button" className="ff-setting-link" onClick={()=>onProfile(a.id)}>主页 ↗</button>}
                     </div>
                     <div className="ff-relation-edges">
-                        {preview?<><span>{following?'已关注':'未关注'}{following&&back?' · 互关':''}</span><span>{known?'认得身份':'只认网名'}</span></>:<>
-                            <label><input type="checkbox" role="switch" aria-label={`关注 ${name(a)}`} checked={following} disabled={busy} onChange={e=>void change({kind:'follow',sourceId:source.id,targetId:a.id,value:e.target.checked})}/>{following&&back?'互相关注':'关注这个号'}</label>
+                        {preview?<><span>{following?'已关注':'未关注'}{following&&back?' · 互关':''}</span><span>{known?'已知身份':'仅知网名'}</span></>:<>
+                            <label><input type="checkbox" role="switch" aria-label={`关注 ${name(a)}`} checked={following} disabled={busy} onChange={e=>void change({kind:'follow',sourceId:source.id,targetId:a.id,value:e.target.checked})}/>{following&&back?'互相关注':'关注此账号'}</label>
                             {owner!=='user'&&<label><input type="checkbox" role="switch" aria-label={`知道 ${name(a)} 是谁`} checked={known} disabled={busy} onChange={e=>void change({kind:'known',viewerId:owner,targetId:a.id,value:e.target.checked})}/>知道是 {ownerName(a.ownerId)}</label>}
                         </>}
                     </div>
                 </article>;
             }}/>}
         </div>
-        {!targets.length&&<p className="ff-relation-caption">没有匹配的账号。</p>}
-        {owner!=='user'&&<p className="ff-relation-caption">身份认知由这个角色的所有账号共用。取关不会忘记身份；取消“知道是谁”不会删除已有私聊、世界书或记忆中的信息。之后看到新的明确掉马说明，或你重新告诉 TA，仍可再次认出。</p>}
+        {!targets.length&&<p className="ff-relation-caption">未找到匹配的账号。</p>}
+        {owner!=='user'&&<p className="ff-relation-caption">身份认知由该角色的所有账号共用。取关不会忘记身份；取消“知道是谁”不会删除已有私聊、世界书或记忆中的信息。之后看到新的明确身份说明，或你重新告知 TA 后，仍可再次认出。</p>}
     </div>;
 }

@@ -107,8 +107,8 @@ describe('文件名与保留份数', () => {
 describe('状态文字与统计取值', () => {
     it('状态文字', () => {
         const base = normalizeAutoBackupState({});
-        expect(autoBackupStatusText({ ...base, enabled: false })).toBe('自动备份已关');
-        expect(autoBackupStatusText(base)).toBe('还没有自动备份');
+        expect(autoBackupStatusText({ ...base, enabled: false })).toBe('自动备份已关闭');
+        expect(autoBackupStatusText(base)).toBe('暂无自动备份');
         expect(autoBackupStatusText({ ...base, lastSuccessAt: NOW })).toBe('上次自动备份 12月5日 09:30');
     });
 

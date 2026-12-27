@@ -30,6 +30,20 @@ describe('preset-specific previews',()=>{
   expect(scenes({css:'.sully-chat-card[data-card-kind="music_card"]{color:red}'})).toEqual(['music_card']);
   expect(scenes({css:'.sully-chat-card[data-card-kind="score_card"][data-card-variant="diary_card"]{color:red}'})).toEqual(['diary']);
  });
+ it.each([
+  ['.sully-chat-call-card .sully-chat-card-title',['call']],
+  ['.sully-chat-call-card[data-card-kind="call_card"]',['call']],
+  ['[data-card-kind=call_card] .sully-chat-card-quote',['call']],
+  ['.sully-chat-contract-card',['contract_card']],
+  ['.tc-chat-ticket-title',['contract_card']],
+  ['.qixi-chat-card__title',['qixi']],
+  ['.sully-chat-system-notice',['system']],
+  ['.sully-chat-poke',['interaction']],
+  ['.sully-html-source-bar',['html_card']],
+  ['.sully-html-wrap',['music_card','html_card']],
+ ])('previews %s where it actually appears',(selector,ids)=>{
+  expect(scenes({css:`${selector}{color:red}`})).toEqual(ids);
+ });
  it('ignores card names in comments and declaration strings',()=>{
   expect(scenes({css:'/* [data-card-kind="music_card"] */ .sully-psyche-card{content:\'[data-card-kind="world_card"]\'}'})).toEqual(['psyche','psyche-open']);
  });

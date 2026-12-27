@@ -1,6 +1,8 @@
 import React, { useId, useMemo, useRef, useState } from 'react';
 import { CaretDown, Check, MagnifyingGlass } from '@phosphor-icons/react';
 import { useLocalBackHandler } from '../../hooks/useLocalBackHandler';
+import { matchesSearch } from '../../utils/textSearch';
+import SearchField from '../os/SearchField';
 
 type Option = { id: string; name: string; detail?: string; groupId?: string };
 type Props = {
@@ -24,11 +26,10 @@ export default function StickerPicker({ label, searchLabel, options, groups, val
     const choosingGroup = view === 'groups';
     const search = choosingGroup ? groupQuery : query;
     const matches = useMemo(() => {
-        const term = search.trim().toLocaleLowerCase();
         const candidates = choosingGroup ? (groups || []) : options;
         return candidates.filter(item =>
             (choosingGroup || !filter || item.groupId === filter) &&
-            (item.name.toLocaleLowerCase().includes(term) || !!item.detail?.toLocaleLowerCase().includes(term))
+            matchesSearch(`${item.name} ${item.detail || ''}`, search)
         );
     }, [options, groups, search, filter, choosingGroup]);
     const pages = Math.max(1, Math.ceil(matches.length / pageSize));
@@ -60,9 +61,9 @@ export default function StickerPicker({ label, searchLabel, options, groups, val
         {view !== 'closed' && <div className="st-picker-panel" id={listId}>
             <label className="st-search">
                 <MagnifyingGlass aria-hidden="true" />
-                <input key={view} autoFocus type="search" aria-label={choosingGroup ? '搜索角色分组' : searchLabel}
+                <SearchField key={view} autoFocus className="flex-1" inputClassName="" icon={false} aria-label={choosingGroup ? '搜索角色分组' : searchLabel}
                     placeholder={choosingGroup ? '搜索角色分组' : searchLabel} value={search}
-                    onChange={event => { (choosingGroup ? setGroupQuery : setQuery)(event.target.value); setPage(0); }} />
+                    onChange={next => { (choosingGroup ? setGroupQuery : setQuery)(next); setPage(0); }} />
             </label>
             {groups && <button className="st-picker-filter" type="button" onClick={() => {
                 setGroupQuery(''); setPage(0); setView(choosingGroup ? 'items' : 'groups');
@@ -77,7 +78,7 @@ export default function StickerPicker({ label, searchLabel, options, groups, val
                         <span>{item.name}</span>{item.detail && <small>{item.detail}</small>}{active && <Check aria-hidden="true" />}
                     </button>;
                 })}
-                {!matches.length && <p role="status">没有找到匹配项</p>}
+                {!matches.length && <p role="status">未找到匹配的{choosingGroup ? '角色分组' : label.replace('选择', '')}</p>}
             </div>
             {pages > 1 && <div className="st-foot">
                 <button type="button" disabled={!current} onClick={() => setPage(current - 1)}>上一页</button>

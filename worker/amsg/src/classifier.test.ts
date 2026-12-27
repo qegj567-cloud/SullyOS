@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { classifyLLMOutput, dropCrossRoundRepeats } from './classifier';
 
 describe('classifyLLMOutput', () => {
@@ -475,5 +475,54 @@ describe('classifyLLMOutput — 应用内锁走 directive 通道', () => {
       { type: 'app_lock', kind: 'chat', target: '自己', minutes: 30, note: '我要冷静一下' },
     ]);
     expect(r.cleanedText).toBe('');
+  });
+});
+
+// Worker 不知道装了哪些 App，标签原样转成指令交给手机核对（docs/custom-apps.md「供角色使用」）。
+describe('classifyLLMOutput — 自定义 App 的快捷方式走 directive 通道', () => {
+  const finish = (text: string) => {
+    const r = classifyLLMOutput(text);
+    expect(r.kind).toBe('finish');
+    if (r.kind !== 'finish') throw new Error('unreachable');
+    return r;
+  };
+
+  it('标签 → app_shortcut，正文和横幅里不留痕', () => {
+    const r = finish('记下了。\n[[APP:com.example.mood:log-mood|mood=开心|note=散步]]\n晚点看。');
+    expect(r.directives).toEqual([
+      { type: 'app_shortcut', appId: 'com.example.mood', shortcutId: 'log-mood', args: { mood: '开心', note: '散步' } },
+    ]);
+    expect(r.cleanedText).toBe('记下了。\n晚点看。');
+    expect(r.sanitizedBody).toBe('记下了。\n晚点看。');
+  });
+
+  it('没收口的只去掉它自己那一截：后面几行留在正文里，夹着的和后面的别的标签照常处理', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const r = finish('好呀\n[[APP:com.example.mood:log-mood|note=散步\n今天很开心\n[[ACTION:TRANSFER:520]]\n晚安');
+    expect(r.directives).toEqual([expect.objectContaining({ type: 'transfer', amount: 520 })]);
+    expect(r.cleanedText.split(/\n+/)).toEqual(['好呀', '今天很开心', '晚安']);
+    const inline = classifyLLMOutput('[[APP:com.example.mood:log-mood|note=[[SEARCH: 天气]]');
+    expect(inline.kind === 'tool-request' && inline.toolCalls.map((call) => call.function.name)).toEqual(['web_search']);
+    expect(warn.mock.calls.flat().join()).toContain('1 个写坏的快捷方式标签');
+    warn.mockRestore();
+  });
+
+  it('写坏的摘掉、不出指令，日志不带内容', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const r = finish('好。\n[[APP:com.example.mood|note=PRIVATE]]\n[[APP:com.example.mood:log-mood|note=PRIVATE');
+    expect(r.directives).toEqual([]);
+    expect(r.cleanedText).toBe('好。');
+    expect(JSON.stringify(warn.mock.calls)).toContain('2 个写坏的快捷方式标签');
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('PRIVATE');
+    warn.mockRestore();
+  });
+
+  it('同一轮还要回连时标签留在旁白里，等收尾一起转成指令', () => {
+    const r = classifyLLMOutput('我查查。\n[[APP:com.example.mood:log-mood]]\n[[RECALL: 2026-06]]');
+    expect(r.kind).toBe('tool-request');
+    if (r.kind !== 'tool-request') return;
+    expect(r.toolCalls.map((call) => call.function.name)).toEqual(['recall']);
+    expect(r.prefix).toContain('[[APP:com.example.mood:log-mood]]');
+    expect(r.sanitizedPrefix).toBe('我查查。');
   });
 });

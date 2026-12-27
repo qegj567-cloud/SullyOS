@@ -102,7 +102,7 @@
             <option value="" selected disabled>换发型</option>
             <option value="all">随机整套</option><option value="short">短发</option>
             <option value="long">中长发</option><option value="tied">扎发</option>
-            <option value="part">只换这里</option>
+            <option value="part">仅更换此处</option>
           </select>
           <nav class="wear-mode" id="styleMode" aria-label="发型穿戴方式">
             <button data-mode="replace" aria-pressed="true">单件</button>
@@ -143,7 +143,7 @@
       </section>
       <section id="hairLibrary" hidden><h2>发片库</h2><nav class="wear-mode" id="libraryMode" aria-label="发片操作"><button data-mode="replace" aria-pressed="true">单件</button><button data-mode="add" aria-pressed="false">叠加</button></nav><div id="hairList" data-mode="replace" aria-label="可选发片"></div></section>
       </div>
-      <section id="inspector"><div class="switch" id="eyeSides" role="group" aria-label="编辑哪只眼" hidden></div><h2 id="inspectorTitle">调整分片</h2><div id="pieces" class="switch"></div>
+      <section id="inspector"><div class="switch" id="eyeSides" role="group" aria-label="选择要编辑的眼睛" hidden></div><h2 id="inspectorTitle">调整分片</h2><div id="pieces" class="switch"></div>
         <div id="placement" hidden><p id="dragHint"></p><div id="eyeCommands"></div></div>
         <label class="source-row">分片来源<select id="source"></select></label>
         <div id="colorTools" hidden></div><div class="source-row" id="pieceOptions"></div>
@@ -172,7 +172,7 @@
         <div id="paintGradients" hidden></div>
         <div class="paint-target"><select aria-label="配色部位"></select><button id="mobileHairSplit" type="button" aria-pressed="false" hidden>发片分色</button><label>自选色<input type="color" aria-label="调配自选色"></label></div>
         <div class="paint-swatches" role="group" aria-label="色样"></div>
-        <div class="paint-recent" hidden><span>刚用过</span><div class="paint-swatches" role="group" aria-label="最近使用的颜色"></div></div>
+        <div class="paint-recent" hidden><span>最近使用</span><div class="paint-swatches" role="group" aria-label="最近使用的颜色"></div></div>
       </section>
     </aside>
   </main>

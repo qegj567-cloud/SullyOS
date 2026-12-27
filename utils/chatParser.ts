@@ -6,7 +6,7 @@ import { SULLY_HELP_COMMAND, SULLY_HELP_PREVIEW } from './sullyHelpCommand';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { IS_IOS_PACKAGE } from './iosPackage';
 import { CharacterProfile, CharPlaylistSong, type Task } from '../types';
-import { sanitizeForBubble } from './sanitize';
+import { hasVisibleBubbleText, sanitizeForBubble } from './sanitize';
 import { extractTransferCommands } from './transferFormat';
 import { executeLifeDirectives } from './lifeRecords';
 import { contractTimestamp, deviceContractMinute, deviceContractTimeZone } from './contractAppointments';
@@ -255,7 +255,7 @@ export const ChatParser = {
                     for (const requestedTitle of fileDirectives.requestedTitles) {
                         const file = resolveCollaborationFileByTitle(files, requestedTitle);
                         if (!file) {
-                            addToast(`文件柜里找不到《${requestedTitle}》，已跳过发送`, 'error');
+                            addToast(`文件柜中未找到《${requestedTitle}》，已跳过发送`, 'error');
                             continue;
                         }
                         await replyStep(async () => persist({
@@ -447,7 +447,7 @@ export const ChatParser = {
                         'info'
                     );
                 }
-                if (refusedLocalFile) addToast(`${charName} 想收进歌单，但本地导入的歌不能加入角色歌单`, 'info');
+                if (refusedLocalFile) addToast(`${charName} 想将歌曲加入歌单，但本地导入的歌曲无法加入角色歌单`, 'info');
             } else {
                 // 两头都空：推送里没冻歌（比如那一刻角色的日程不在听歌的时段，或者是本地
                 // 聊天路径），用户此刻也没在放歌。剩下的选择只有跳过 —— 但静默跳过的结果是
@@ -537,7 +537,7 @@ export const ChatParser = {
                 const stamp = contractTimestamp(date, when[2], charTz || timeZone);
                 const local = deviceContractMinute(stamp);
                 if (!local || stamp <= Date.now()) {
-                    addToast('这项约定的时间无效或已过，未加入日历', 'info');
+                    addToast('该约定的时间无效或已过，未加入日历', 'info');
                     continue;
                 }
                 // 设备时区回拨时同一分钟出现两次。固定约定取第一次，第二次不能悄悄提前一小时。
@@ -637,24 +637,9 @@ export const ChatParser = {
      * Check if text has meaningful display content after stripping all markers/junk.
      * Used to decide whether a chunk is worth saving as a message.
      */
-    hasDisplayContent: (text: string): boolean => {
-        const stripped = text
-            .replace(/%%BILINGUAL%%/gi, '')
-            .replace(/%%TRANS%%[\s\S]*/gi, '')
-            // 容错版 (对齐 MessageItem stripJunk): 截断/全角/简繁的破翻译标签也不算显示内容
-            .replace(/[<＜]\s*[/／]?\s*(?:翻[译譯]|原文|[译譯]文)\s*[>＞]?/g, '')
-            .replace(/^\s*---\s*$/gm, '')
-            .replace(/``+/g, '')
-            .replace(/(^|\s)`(\s|$)/gm, '$1$2')
-            .replace(/\[\[[\s\S]*?\]\]/g, '')
-            .replace(/\[(?:QU[OA]TE|引用)[：:][^\]]*\]/g, '')
-            .replace(/\[[^\[\]\n「」]{0,24}引用了[^\[\]\n「」]{0,24}「[^」\n]*?」[^\[\]\n]{0,24}\]\s*/g, '')
-            .replace(/\[回复\s*[""\u201C][^""\u201D]*?[""\u201D](?:\.{0,3})\]\s*[：:]?\s*/g, '')
-            .replace(/^#{1,6}\s+/gm, '')
-            .replace(/^\s*[-*+]\s*$/gm, '')
-            .trim();
-        return stripped.length > 0;
-    },
+    hasDisplayContent: (text: string): boolean => hasVisibleBubbleText(
+        text.replace(/\[\[[\s\S]*?\]\]/g, '').replace(/^\s*[-+]\s*$/gm, ''),
+    ),
 
     // Split text into bubbles (text and emojis)
     splitResponse: (content: string): { type: 'text' | 'emoji', content: string }[] => {

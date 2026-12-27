@@ -13,6 +13,8 @@ const lander = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock('./cloudGen/landers', () => ({ loadCloudGenLander: vi.fn(async () => ({ land: vi.fn(), open: lander.open })) }));
 const push = vi.hoisted(() => ({ getPushStatus: vi.fn() }));
 vi.mock('./activeMsgClient', () => ({ ActiveMsgClient: push }));
+const openApp = vi.hoisted(() => vi.fn());
+vi.mock('../context/OSContext', () => ({ useOS: () => ({ openApp }) }));
 const track = vi.hoisted(() => vi.fn());
 vi.mock('./analytics', async (importOriginal) => ({ ...(await importOriginal<typeof import('./analytics')>()), trackEvent: track }));
 
@@ -45,6 +47,23 @@ describe('pickCloudGenPill', () => {
     ], noneOff)).toBeNull();
   });
 
+  it('见面（在原处等）和记忆提取（后台）不弹在飞提示，也没有「已完成 · 进入」', () => {
+    for (const purpose of ['date', 'memory-extract'] as const) {
+      expect(pickCloudGenPill([job({ jobId: 'r', purpose, acceptedAt: 1 })], noneOff)).toBeNull();
+      expect(pickCloudGenPill([job({ jobId: 'l', purpose, status: 'landed', settledAt: 2 })], noneOff)).toBeNull();
+    }
+    expect(pickCloudGenPill([
+      job({ jobId: 's', acceptedAt: 1 }), job({ jobId: 'd', purpose: 'date', acceptedAt: 1 }),
+    ], noneOff)).toMatchObject({ label: '云端生成 · 日程', jobIds: ['s'] });
+  });
+
+  it('哔哔、查手机既弹在飞提示，也有「已完成 · 进入」', () => {
+    for (const [purpose, label] of [['friend-feed', '哔哔'], ['friend-reply', '哔哔接话'], ['check-phone', '查手机']] as const) {
+      expect(pickCloudGenPill([job({ jobId: 'r', purpose, acceptedAt: 1 })], noneOff)?.label).toBe(`云端生成 · ${label}`);
+      expect(pickCloudGenPill([job({ jobId: 'l', purpose, status: 'landed', settledAt: 2 })], noneOff)?.label).toBe(`${label}已完成 · 进入`);
+    }
+  });
+
   it('在飞的提示三个功能共用一颗，几个功能同时在跑就并列写出来', () => {
     expect(pickCloudGenPill([job({ jobId: 'p', purpose: 'persona-sim', acceptedAt: 1 })], noneOff)?.label).toBe('云端生成 · 人格模拟');
     expect(pickCloudGenPill([
@@ -61,11 +80,11 @@ describe('pickCloudGenPill', () => {
     expect(pill).toMatchObject({ kind: 'running', label: '云端生成 · 日程 ×2', notify: false });
   });
 
-  it('落地的优先显示「日程好了 · 进入」，失败的什么都不显示', () => {
+  it('落地的优先显示「日程已完成 · 进入」，失败的什么都不显示', () => {
     expect(pickCloudGenPill([
       job({ jobId: 'a', acceptedAt: 1 }),
       job({ jobId: 'b', status: 'landed', settledAt: 5 }),
-    ], noneOff)).toMatchObject({ kind: 'landed', label: '日程好了 · 进入' });
+    ], noneOff)).toMatchObject({ kind: 'landed', label: '日程已完成 · 进入' });
     expect(pickCloudGenPill([job({ jobId: 'c', status: 'failed', settledAt: 5 })], noneOff)).toBeNull();
   });
 });
@@ -104,7 +123,7 @@ describe('CloudGenIndicator', () => {
     await act(async () => { buttonByText('本功能不再提醒')!.click(); });
     expect(isCloudGenHintOff('schedule')).toBe(true);
     expect(host.textContent).not.toContain('云端生成 · 日程');
-    expect(host.textContent).not.toContain('这次请求交给了你的主动消息 2.0 后台');
+    expect(host.textContent).not.toContain('本次请求已交由你的主动消息 2.0 后台');
   });
 
   it('落地后点「进入」交给落地函数打开并收走记录；失败的记录不显示、也不收走（日程的失败退避靠它撑过刷新）', async () => {
@@ -114,9 +133,9 @@ describe('CloudGenIndicator', () => {
     ]);
     await render(React.createElement(CloudGenIndicator));
     expect(listCloudGenJobs().map((r) => r.jobId).sort()).toEqual(['bad', 'done']);
-    await act(async () => { buttonByText('日程好了 · 进入')!.click(); });
+    await act(async () => { buttonByText('日程已完成 · 进入')!.click(); });
     await flush();
-    expect(lander.open).toHaveBeenCalledWith(expect.objectContaining({ jobId: 'done' }));
+    expect(lander.open).toHaveBeenCalledWith(expect.objectContaining({ jobId: 'done' }), openApp);
     expect(listCloudGenJobs().map((r) => r.jobId)).toEqual(['bad']);
     expect(host.textContent).toBe('');
   });
@@ -154,26 +173,26 @@ describe('CloudGenIndicator · 一次性提示', () => {
     });
     await act(async () => { vi.advanceTimersByTime(400); });
     expect(host.textContent).not.toContain('云端生成 · 日程');
-    expect(host.textContent).not.toContain('这次请求交给了你的主动消息 2.0 后台');
+    expect(host.textContent).not.toContain('本次请求已交由你的主动消息 2.0 后台');
   });
 });
 
 describe('CloudGenSheet', () => {
   it('文案：会通知才说弹通知', () => {
-    expect(cloudGenSheetCopy(true)).toBe('这次请求交给了你的主动消息 2.0 后台，在云端生成。现在可以暂时退出应用，生成不会中断。生成完毕会弹出消息通知。');
-    expect(cloudGenSheetCopy(false)).toBe('这次请求交给了你的主动消息 2.0 后台，在云端生成。现在可以暂时退出应用，生成不会中断。生成完毕后，回到应用就能看到。');
+    expect(cloudGenSheetCopy(true)).toBe('本次请求已交由你的主动消息 2.0 后台在云端生成。现在可以暂时退出应用，生成不会中断。生成完毕会弹出消息通知。');
+    expect(cloudGenSheetCopy(false)).toBe('本次请求已交由你的主动消息 2.0 后台在云端生成。现在可以暂时退出应用，生成不会中断。生成完毕后，返回应用即可查看。');
   });
 
   it.each([
     ['这次不发通知', false, { hasSubscription: true, permission: 'granted' }],
-    ['这台设备没有推送订阅', true, { hasSubscription: false, permission: 'granted' }],
+    ['此设备没有推送订阅', true, { hasSubscription: false, permission: 'granted' }],
     ['通知权限没给', true, { hasSubscription: true, permission: 'denied' }],
-  ])('%s：最后一句改成回到应用就能看到', async (_, notify, status) => {
+  ])('%s：最后一句改成返回应用即可查看', async (_, notify, status) => {
     push.getPushStatus.mockResolvedValue(status);
     await render(React.createElement(CloudGenSheet));
     await act(async () => { openCloudGenSheet({ purpose: 'dream', notify }); });
     await flush();
-    expect(host.textContent).toContain('生成完毕后，回到应用就能看到。');
+    expect(host.textContent).toContain('生成完毕后，返回应用即可查看。');
     expect(host.textContent).not.toContain('会弹出消息通知');
   });
 
@@ -183,7 +202,7 @@ describe('CloudGenSheet', () => {
     await act(async () => { openCloudGenSheet({ purpose: 'persona-sim', notify: true }); });
     await flush();
     expect(host.textContent).toContain('云端生成 · 人格模拟');
-    expect(host.textContent).toContain('回到应用就能看到');
+    expect(host.textContent).toContain('返回应用即可查看');
   });
 
   it('「本功能不再提醒」只关这一项', async () => {
@@ -209,10 +228,10 @@ describe('埋点', () => {
     expect(hintEvents()).toEqual([{ 功能: '日程', 动作: '点开说明' }, { 功能: '日程', 动作: '不再提醒' }]);
   });
 
-  it('日程「好了 · 进入」报一次进入', async () => {
+  it('日程「已完成 · 进入」报一次进入', async () => {
     seed([job({ jobId: 'done', status: 'landed', settledAt: Date.now() })]);
     await render(React.createElement(CloudGenIndicator));
-    await act(async () => { buttonByText('日程好了 · 进入')!.click(); });
+    await act(async () => { buttonByText('日程已完成 · 进入')!.click(); });
     await flush();
     expect(hintEvents()).toEqual([{ 功能: '日程', 动作: '进入' }]);
   });

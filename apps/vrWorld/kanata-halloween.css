@@ -1,7 +1,7 @@
 .kanata-holiday-chibi{position:relative;display:inline-block;aspect-ratio:1;flex-shrink:0;vertical-align:bottom}
 .kanata-holiday-chibi>img{display:block;width:100%;height:100%;object-fit:contain}
 .kanata-holiday-chibi>img.kanata-halloween-costume{position:absolute;inset:0;pointer-events:none}
-.kanata-halloween-save-error{position:absolute;bottom:0;left:0;font-size:9px;color:#fff;background:#843d32}
+.kanata-halloween-save-error{position:absolute;bottom:0;left:0;font-size:12px; white-space: nowrap;color:#fff;background:#843d32}
 .kanata-pumpkins{position:absolute;inset:0;pointer-events:none;z-index:15;overflow:hidden}
 .kanata-pumpkins svg{position:absolute;width:clamp(22px,6%,48px);bottom:12%;left:7%;filter:drop-shadow(0 3px 3px #0005);transform:rotate(-8deg)}
 .kanata-pumpkins svg:nth-child(2){left:auto;right:8%;bottom:30%;width:5%;transform:rotate(8deg)}

@@ -1,4 +1,6 @@
 import { isLocalDocumentKey, isObsoleteMusicCacheKey, localDocumentLabel, parseLegacyCreatorDraftKey } from './localDocumentKeys';
+import { IS_PACKAGED_APP } from './iosPackage';
+import { RELOAD } from './platformWording';
 
 /** One record per physical space key. Keep the original string, even if its JSON is damaged. */
 export const LOCAL_DOCUMENT_DB = 'SullyOS_LocalDocuments';
@@ -54,7 +56,7 @@ export class LocalDocuments {
             const timer = setTimeout(() => {
                 expired = true;
                 forget();
-                reject(new Error('本机设置库连接超时，请关闭其他糯米机页面后重试；无需清理数据'));
+                reject(new Error(`本机设置库连接超时，请${IS_PACKAGED_APP ? RELOAD : '关闭其他糯米机页面'}后重试；无需清理数据`));
             }, OPEN_TIMEOUT_MS);
             req.onupgradeneeded = () => req.result.createObjectStore(TABLE, { keyPath: ['scope', 'key'] });
             req.onerror = () => { clearTimeout(timer); forget(); reject(req.error); };

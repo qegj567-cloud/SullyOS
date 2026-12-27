@@ -103,7 +103,7 @@ export function createGardenRenderer(host:HTMLElement,hooks:Hooks) {
       const particles=new T.InstancedMesh(new T.SphereGeometry(.035,6,4),new T.MeshBasicMaterial({color:'#addcda'}),6);particles.instanceMatrix.setUsage(T.DynamicDrawUsage);particles.frustumCulled=false;fx.add(particles);scene.add(fx);
       const height=new T.Box3().setFromObject(root).max.y*.49;
       models.set(toy.catchId,{root,meshes,species:toy.speciesId,paintKey:'',effect,ripple,fx,cookie,particles,nose:toyNose(toy.speciesId),particleKind:'',height});scene.add(root,effect,ripple);
-    }));if(disposed||gen!==loadGeneration)return;loading=false;renderer.shadowMap.needsUpdate=true;invalidate();hooks.ready();}catch{if(gen===loadGeneration){loading=false;invalidate();}if(!disposed)hooks.error('有一只模型没能加载，请重新打开箱庭。');}
+    }));if(disposed||gen!==loadGeneration)return;loading=false;renderer.shadowMap.needsUpdate=true;invalidate();hooks.ready();}catch{if(gen===loadGeneration){loading=false;invalidate();}if(!disposed)hooks.error('有恐龙模型加载失败，请重新打开箱庭。');}
   }
   function draw(dt:number){elapsed+=dt;if(!data)return;const g=data.dinosaurGarden!;
     hints.visible=placing&&view==='garden';

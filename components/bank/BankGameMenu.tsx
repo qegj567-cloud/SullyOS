@@ -302,7 +302,7 @@ export default function BankGameMenu({
                             )}
                         </section>
                     )}
-                    {roomTab === 'create' && (!Number.isFinite(hirePrice(state)) ? <p>岗位已满，可先到在职团子页调整排班。</p> : (
+                    {roomTab === 'create' && (!Number.isFinite(hirePrice(state)) ? <p>岗位已满，请先前往「在职团子」页调整排班。</p> : (
                         <div>
                             <strong>签入排班表 · {hirePrice(state)} 币</strong>
                             <div className="cafe-flow">

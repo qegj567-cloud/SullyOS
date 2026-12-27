@@ -2,6 +2,8 @@ import React, {createContext, useContext, useMemo, useRef, useState} from 'react
 import {CaretDown} from '@phosphor-icons/react';
 import type {CharacterGroup, CharacterProfile} from '../types';
 import {useLocalBackHandler} from '../hooks/useLocalBackHandler';
+import SearchField from '../components/os/SearchField';
+import {matchesSearch} from '../utils/textSearch';
 import './friendFeedDirectory.css';
 
 const PAGE_SIZE = 10;
@@ -30,22 +32,21 @@ export function FriendFeedGroupedList<T extends DirectoryItem>({items, groups = 
     const activeGroup=group===UNGROUPED||groupMap.has(group)?group:ALL;
     const counts=new Map<string,number>();
     for(const item of items){const key=groupKey(item);counts.set(key,(counts.get(key)??0)+1);}
-    const needle=query.trim().toLocaleLowerCase();
-    const filtered=items.filter(item=>(!showGroups||activeGroup===ALL||groupKey(item)===activeGroup)&&item.searchText.toLocaleLowerCase().includes(needle))
+    const filtered=items.filter(item=>(!showGroups||activeGroup===ALL||groupKey(item)===activeGroup)&&matchesSearch(item.searchText,query))
         .sort((a,b)=>showGroups?(groupMap.get(a.groupId??'')?.index??orderedGroups.length)-(groupMap.get(b.groupId??'')?.index??orderedGroups.length):0);
     const pages=Math.max(1,Math.ceil(filtered.length/PAGE_SIZE)), current=Math.min(page,pages-1);
     const visible=filtered.slice(current*PAGE_SIZE,(current+1)*PAGE_SIZE);
     const changePage=(next:number)=>{update({page:next});top.current?.scrollIntoView?.({block:'start'});};
     return <div className="ff-grouped-directory" aria-label={label} ref={top}>
         <div className="ff-directory-filters">
-            <input type="search" aria-label={searchLabel} placeholder={searchLabel} value={query} disabled={disabled} onChange={e=>update({query:e.target.value,page:0})}/>
+            <SearchField inputClassName="" aria-label={searchLabel} placeholder={searchLabel} value={query} disabled={disabled} onChange={value=>update({query:value,page:0})}/>
             {showGroups&&<select aria-label={`${label}分组`} value={activeGroup} disabled={disabled} onChange={e=>update({group:e.target.value,page:0})}>
                 <option value={ALL}>全部分组 · {items.length}</option>
                 {orderedGroups.map(g=><option key={g.id} value={g.id}>{g.name} · {counts.get(g.id)??0}</option>)}
                 <option value={UNGROUPED}>未分组 · {counts.get(UNGROUPED)??0}</option>
             </select>}
         </div>
-        {!filtered.length&&<p className="ff-directory-empty">没有匹配的结果</p>}
+        {!filtered.length&&<p className="ff-directory-empty">{query.trim()?'未找到匹配的结果':'暂无内容'}</p>}
         <div className="ff-directory-rows">{visible.map((item,i)=><React.Fragment key={item.id}>
             {showGroups&&(i===0||groupKey(visible[i-1])!==groupKey(item))&&<h4 className="ff-directory-group">{groupMap.get(item.groupId??'')?.name??'未分组'}</h4>}
             {renderItem(item)}

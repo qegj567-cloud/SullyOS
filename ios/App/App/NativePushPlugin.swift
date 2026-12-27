@@ -34,7 +34,7 @@ public class NativePushPlugin: CAPPlugin, CAPBridgedPlugin {
               let base64 = call.getString("png"),
               let data = Data(base64Encoded: base64),
               !data.isEmpty, data.count <= NotificationAvatarStore.maxBytes else {
-            return call.reject("通知头像数据不对")
+            return call.reject("通知头像数据有误")
         }
         do {
             try NotificationAvatarStore.save(data, charId: charId)

@@ -208,8 +208,8 @@ export async function synthesizeSongMinimax(
   if (input.model !== 'music-2.6') throw new Error('此 MiniMax 音乐模型已不可用，请重新选择录制服务。');
   const { signal, onStatus } = options;
   const apiKey = resolveMusicKey(apiConfig);
-  if (!apiKey) throw new Error('请先在「设置」里填 MiniMax API Key');
-  if (!input.prompt && !input.lyrics) throw new Error('风格描述和歌词至少需要一个');
+  if (!apiKey) throw new Error('请先在「设置」中填写 MiniMax API Key');
+  if (!input.prompt && !input.lyrics) throw new Error('请至少填写风格描述或歌词');
 
   const cacheKey = hashMinimaxMusicInputs(input);
   if (!options.forceRegenerate) {
@@ -273,7 +273,7 @@ export async function synthesizeSongMinimax(
 
   const audio = data?.data?.audio;
   if (!audio) {
-    throw new Error('MiniMax 没返回音频数据');
+    throw new Error('MiniMax 未返回音频数据');
   }
 
   onStatus?.('downloading');
@@ -285,7 +285,7 @@ export async function synthesizeSongMinimax(
   } else if (typeof audio === 'string') {
     blob = convertHexAudioToBlob(audio);
   } else {
-    throw new Error('MiniMax 返回的 audio 字段格式异常');
+    throw new Error('MiniMax 返回的音频数据格式异常');
   }
 
   checkAbort(signal);

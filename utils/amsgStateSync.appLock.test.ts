@@ -39,4 +39,20 @@ describe('应用内锁变化 → 云端快照打脏', () => {
     expect(localStorage.getItem(AMSG2_PENDING_SYNC_LS_KEY)).not.toContain('char-plain');
     vi.unstubAllGlobals();
   });
+
+  it('用户从没保存过资料（库里没有这一行）时照样打脏', async () => {
+    // 监听挂在加载那一刻的 window 上，换了 window 要重新加载模块
+    vi.resetModules();
+    vi.stubGlobal('window', new EventTarget());
+    const { DB } = await import('./db');
+    vi.spyOn(DB, 'getAllCharacters').mockResolvedValue([withAiTask('char-no-profile', { appLockEnabled: true })] as any);
+    vi.spyOn(DB, 'getUserProfile').mockResolvedValue(null as any);
+    vi.spyOn(DB, 'getGroups').mockResolvedValue([]);
+    const { AMSG2_PENDING_SYNC_LS_KEY } = await import('./amsgStateSync');
+    const { APP_LOCKS_CHANGED_EVENT } = await import('./appLock');
+
+    window.dispatchEvent(new Event(APP_LOCKS_CHANGED_EVENT));
+    await vi.waitFor(() => expect(localStorage.getItem(AMSG2_PENDING_SYNC_LS_KEY)).toContain('char-no-profile'));
+    vi.unstubAllGlobals();
+  });
 });

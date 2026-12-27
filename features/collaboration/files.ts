@@ -1,6 +1,7 @@
+import { readPickedFile } from '../../utils/blobBytes';
 import { extractDocxText } from '../../utils/docxText';
 import JSZip from 'jszip';
-import { extractPdfText, isPdfFile } from '../../utils/pdfText';
+import { extractPdfText, isPdfFile, PDF_UNREADABLE_MESSAGE } from '../../utils/pdfText';
 import type {
   CollaborationArtifactFormat,
   CollaborationAttachment,
@@ -40,6 +41,22 @@ const clampExtractedText = (text: string): string => {
   return `${trimmed.slice(0, MAX_EXTRACTED_CHARS)}\n\n[文件内容过长，协同工作仅读取了前 ${MAX_EXTRACTED_CHARS.toLocaleString()} 个字符]`;
 };
 
+const SOURCE_FILE_LIMIT = 30 * 1024 * 1024;
+
+/**
+ * 把选来的文件读成自己的一份，之后存库、提取正文、处理图片都用它，不再各自去读原始文件。
+ * 选来时的大小可能是 0，读完按真实大小再判一次上限；图片没有类型时按扩展名补上。
+ */
+export const readCollaborationSource = async (file: File): Promise<File> => {
+  const checkSize = (size: number) => { if (size > SOURCE_FILE_LIMIT) throw new Error('文件超过 30 MB，无法读取'); };
+  checkSize(file.size);
+  const blob = await readPickedFile(file);
+  checkSize(blob.size);
+  const extension = /\.(png|webp|gif|jpe?g)$/i.exec(file.name)?.[1].toLowerCase();
+  const type = file.type || (extension ? `image/${extension.startsWith('jp') ? 'jpeg' : extension}` : '');
+  return new File([blob], file.name, { type, lastModified: file.lastModified });
+};
+
 export const extractSourceFile = async (
   file: File,
   onProgress?: (label: string) => void,
@@ -48,9 +65,7 @@ export const extractSourceFile = async (
     const result = await extractPdfText(await file.arrayBuffer(), {
       onProgress: ({ page, totalPages }) => onProgress?.(`正在读取 ${file.name} · ${page}/${totalPages} 页`),
     });
-    if (!result.text.trim()) {
-      throw new Error('这个 PDF 没有可提取的文字；扫描版 PDF 暂时需要先做 OCR');
-    }
+    if (result.unreadable) throw new Error(PDF_UNREADABLE_MESSAGE);
     const clamped = clampExtractedText(result.text);
     const complete = !clamped.includes('[文件内容过长，协同工作仅读取了前');
     const coverage = complete
@@ -61,7 +76,7 @@ export const extractSourceFile = async (
   if (/\.docx$/i.test(file.name)) {
     onProgress?.(`正在读取 ${file.name}`);
     const text = await extractDocxText(file);
-    if (!text.trim()) throw new Error('这个 Word 文件没有可提取的正文');
+    if (!text.trim()) throw new Error('此 Word 文件不含可提取的正文');
     return { text: clampExtractedText(text) };
   }
   if (/\.doc$/i.test(file.name)) {

@@ -4,10 +4,10 @@
 .ff-image-card>summary{display:block;padding:var(--fic-pad);cursor:pointer;list-style:none;-webkit-tap-highlight-color:transparent}
 .ff-image-card>summary::-webkit-details-marker{display:none}
 .ff-image-card>summary:focus-visible{outline:2px solid var(--fic-accent);outline-offset:-4px}
-.ff-image-card-top,.ff-image-card-bottom{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--fic-muted);font-size:10px;letter-spacing:.03em;line-height:1.5}
+.ff-image-card-top,.ff-image-card-bottom{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--fic-muted);font-size:11px;letter-spacing:.03em;line-height:1.5}
 .ff-image-card-top>span:first-child,.ff-image-card-more{display:flex;align-items:center;gap:6px}
 .ff-image-card-index{font-variant-numeric:tabular-nums;letter-spacing:.08em;white-space:nowrap}
-.ff-image-card-index small{display:inline!important;font-size:9px;opacity:.65}
+.ff-image-card-index small{display:inline!important;font-size:10px;opacity:.65}
 .ff-image-card-frame{position:relative;display:flex;flex-direction:column;justify-content:center;padding:20px var(--fic-inset);margin:16px 0;min-height:var(--fic-frame)}
 .ff-image-card-frame strong{display:block;font-size:var(--fic-title);line-height:1.45;font-weight:600;letter-spacing:.01em;margin-bottom:12px;overflow-wrap:anywhere}
 .ff-image-card-excerpt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--fic-lines);overflow:hidden;font-size:13px;line-height:1.85;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -63,7 +63,7 @@
 .friend-feed[data-theme=weibo] .ff-image-card[open] .ff-image-card-full{padding-top:16px!important}
 /* 推特: restrained media attachment, outline and compact metadata. */
 .friend-feed[data-theme=twitter] .ff-image-card{--fic-pad:18px;--fic-inset:0px;--fic-title:23px;--fic-frame:145px;--fic-muted:#536471;--fic-accent:#126f9f;background:#f7f9f9;border:1px solid #cfd9de;border-radius:16px}
-.friend-feed[data-theme=twitter] .ff-image-card-top>span:first-child{font-size:10px;letter-spacing:.06em}
+.friend-feed[data-theme=twitter] .ff-image-card-top>span:first-child{font-size:11px;letter-spacing:.06em}
 .friend-feed[data-theme=twitter] .ff-image-card-index{padding:2px 7px;background:#e5eaed;border-radius:5px;color:#344550}
 .friend-feed[data-theme=twitter] .ff-image-card-frame{margin:12px 0;padding-block:14px;justify-content:flex-start}
 .friend-feed[data-theme=twitter] .ff-image-card-frame strong{font-weight:750;letter-spacing:-.03em}
@@ -71,3 +71,6 @@
 /* Small home phones and narrow share bubbles never bleed sideways. */
 @container(max-width:270px){.ff-image-card .ff-image-card-frame strong,.friend-feed[data-theme] .ff-image-card-frame strong{font-size:20px}.ff-image-card .ff-image-card-frame{min-height:115px}.ff-image-card-top,.ff-image-card-bottom{letter-spacing:0}.ff-image-card-bottom>span:first-child{max-width:8em}.ff-image-card-full{padding-inline:16px!important}}
 @media(prefers-reduced-motion:no-preference){.ff-image-card>summary{transition:background-color .16s ease}.ff-image-card-more svg{transition:transform .16s ease}.ff-image-card[open] .ff-image-card-full{animation:ff-image-card-in .18s ease-out}@media(hover:hover){.ff-image-card>summary:hover{background-color:#8080800a}.ff-image-card:not([open]) summary:hover .ff-image-card-more svg{transform:translate(2px,2px)}}@keyframes ff-image-card-in{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}}
+/* 横过来的手机：照片墙的文字卡不撑满一屏 */
+html[data-sully-short] .friend-feed[data-theme=insta] .ff-image-card:not([open])>summary{min-height:min(340px,60dvh)}
+html[data-sully-short] .friend-feed[data-theme=insta] .ff-image-card:not([open]) .ff-image-card-frame{min-height:0}

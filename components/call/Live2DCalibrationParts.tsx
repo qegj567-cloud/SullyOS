@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { CaretDown, CaretRight, Robot } from '@phosphor-icons/react';
 import type { Live2DTouchElement } from '../../types';
 import { avatarTouchPartLabel, partForTouchZone, type AvatarTouchPart } from '../../utils/avatarTouch';
+import { matchesSearch } from '../../utils/textSearch';
+import SearchField from '../os/SearchField';
 import type { useLive2DTouchCalibration } from './Live2DTouchCalibration';
 
 type Calibration = ReturnType<typeof useLive2DTouchCalibration>;
@@ -19,10 +21,10 @@ function Pager({ page, count, change, label }: { page: number; count: number; ch
 
 function useElementSearch(elements: readonly Live2DTouchElement[]) {
   const [query, setQuery] = useState(''), [requestedPage, setPage] = useState(0);
-  const matched = useMemo(() => {
-    const text = query.trim().toLowerCase();
-    return text ? elements.filter(e => [e.name, e.parentName, e.id].some(value => value?.toLowerCase().includes(text))) : elements;
-  }, [elements, query]);
+  const matched = useMemo(
+    () => elements.filter(e => matchesSearch(`${e.name || ''} ${e.parentName || ''} ${e.id}`, query)),
+    [elements, query],
+  );
   const page = Math.min(requestedPage, Math.max(0, Math.ceil(matched.length / PAGE_SIZE) - 1));
   return {
     query, search: (value: string) => { setQuery(value); setPage(0); },
@@ -31,8 +33,7 @@ function useElementSearch(elements: readonly Live2DTouchElement[]) {
 }
 
 function ElementSearch({ label, value, change }: { label: string; value: string; change: (text: string) => void }) {
-  return <input className="live2d-calibration__search" type="search" aria-label={label} placeholder={label}
-    value={value} onChange={e => change(e.target.value)} />;
+  return <SearchField inputClassName="live2d-calibration__search" aria-label={label} placeholder={label} value={value} onChange={change} />;
 }
 
 function SinglePart({ c, options }: { c: Calibration; options: React.ReactNode }) {
@@ -44,13 +45,13 @@ function SinglePart({ c, options }: { c: Calibration; options: React.ReactNode }
     <ElementSearch label="搜索模型部件" value={list.query} change={list.search} />
     <label className="live2d-calibration__field">模型部件
       <select aria-label="模型部件" value={selected?.id || ''} onChange={e => c.selectElement(e.target.value)}>
-        <option value="">{list.count ? '选择部件' : '没有匹配的部件'}</option>
+        <option value="">{list.count ? '选择部件' : '未找到匹配的部件'}</option>
         {visible.map(item => <option key={item.id} value={item.id}>{item.name || item.id}{item.parentName && item.parentName !== item.name ? ' · ' + item.parentName : ''}</option>)}
       </select>
     </label>
     <Pager label="模型部件分页" page={list.page} count={list.count} change={list.setPage} />
-    {selected && <label className="live2d-calibration__field">这个部件算作
-      <select aria-label="这个部件算作" value={binding ? binding.part || partForTouchZone(binding.zone) : ''} onChange={e => c.setPart(e.target.value as AvatarTouchPart | '')}>
+    {selected && <label className="live2d-calibration__field">此部件归类为
+      <select aria-label="此部件归类为" value={binding ? binding.part || partForTouchZone(binding.zone) : ''} onChange={e => c.setPart(e.target.value as AvatarTouchPart | '')}>
         <option value="">跟随模型默认识别</option>{options}
       </select>
     </label>}
@@ -75,7 +76,7 @@ function GroupMembers({ members, checked, toggle }: {
       <input type="checkbox" aria-label={'选择成员 ' + item.id} aria-description={item.name} checked={checked.has(item.id)} onChange={e => toggle([item.id], e.target.checked)} />
       <span>{item.name || item.id}<small>{[item.parentName, item.id].filter(Boolean).join(' · ')}</small></span>
     </label>)}
-    {!list.count && <p className="live2d-calibration__hint">没有匹配的成员</p>}
+    {!list.count && <p className="live2d-calibration__hint">未找到匹配的成员</p>}
     <Pager label="组内成员分页" page={list.page} count={list.count} change={list.setPage} />
   </div>;
 }
@@ -126,6 +127,7 @@ export function Live2DCalibrationParts({ c, options, probeLabel }: { c: Calibrat
       <button type="button" onClick={classify} disabled={c.busy || !c.groupCandidates.length}>
         <Robot size={15} aria-hidden />{c.busy ? '正在归纳…' : confirmRegroup ? '确认重新归纳' : c.classified ? '重新归纳分组' : 'AI 归纳分组'}
       </button>
+      {c.busy && <button type="button" onClick={c.cancelClassify}>停止</button>}
       {confirmRegroup && <button type="button" aria-label="取消重新归纳" onClick={() => setConfirmRegroup(false)}>取消</button>}
       <button type="button" className="live2d-calibration__disclose" aria-expanded={singleOpen} onClick={() => setSingleOpen(!singleOpen)}>
         单件修正<CaretDown size={12} aria-hidden />
@@ -133,7 +135,7 @@ export function Live2DCalibrationParts({ c, options, probeLabel }: { c: Calibrat
       {(confirmRegroup || !c.classified) && <p className="live2d-calibration__hint">{confirmRegroup ? '重新发送部件及上级名称，替换分组并保留手动分配。' : '仅发送部件及上级名称'}</p>}
       {(applied || c.report) && <p role="status">{applied || c.report}</p>}
     </div>
-    {c.probe !== undefined && <p role="status">{c.probe === null ? '这里没有点到模型。' : `试点结果 · ${probeLabel}${c.probe.source === 'live2d-custom-region' ? '（手画区域优先）' : ''}`}</p>}
+    {c.probe !== undefined && <p role="status">{c.probe === null ? '点击位置不在模型上。' : `试点结果 · ${probeLabel}${c.probe.source === 'live2d-custom-region' ? '（手画区域优先）' : ''}`}</p>}
     {singleOpen && <SinglePart c={c} options={options} />}
     {groups.length > 0 && <div className="live2d-calibration__groups" aria-label="部件分组" role="group">
       {selected.length > 0 && <div className="live2d-calibration__batch">

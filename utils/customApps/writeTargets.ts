@@ -7,13 +7,8 @@ import type { CustomAppWritePurpose, CustomAppWriteTarget } from './types';
 import { parseLedgerAmount } from '../bankLedger';
 import { FRIEND_POST_TEXT_LIMIT } from '../friendFeedLimits';
 import { getLocalDateKey, isRecordableLifeDate, parseLocalDateKey } from '../localDate';
+import { stripInvisibleChars } from './shortcutText';
 import { sanitizeAppHtml } from './writeHtml';
-
-// 零宽空格类、改变文字方向的字符、除换行和制表符以外的控制字符。不剥掉的话确认框里看到的和写进去的对不上。
-// 零宽连接符和零宽非连接符（U+200D、U+200C）留着：组合表情和波斯语等文字靠它们拼字。
-const INVISIBLE_CHARS = /[\u180e\u200b\u2060-\u2064\ufeff\p{Bidi_Control}]|(?![\n\t])\p{Cc}/gu;
-
-export const stripInvisibleChars = (text: string): string => text.replace(INVISIBLE_CHARS, '');
 
 /** 读一个必填的文字字段：剥掉看不见的字符之后不能是空的。 */
 const readText = (value: unknown): string => {
@@ -102,7 +97,7 @@ function readWorldbookEntry(data: Record<string, unknown>) {
 }
 
 const describeChat = (what: string) => (purpose: CustomAppWritePurpose, name: string) =>
-  `往与「${name}」的私聊里，以${purpose.as === 'character' ? `「${name}」` : '你'}的名义发${what}`;
+  `在与「${name}」的私聊中，以${purpose.as === 'character' ? `「${name}」` : '你'}的名义发送${what}`;
 
 export const WRITE_TARGET_RULES: Record<CustomAppWriteTarget, CustomAppWriteTargetRule> = {
   'chat.text': {
@@ -128,13 +123,13 @@ export const WRITE_TARGET_RULES: Record<CustomAppWriteTarget, CustomAppWriteTarg
     perCharacter: false,
     // 新条目不挂给任何角色
     read: readWorldbookEntry,
-    describe: () => '往世界书里新增一条',
+    describe: () => '在世界书中新增一个条目',
   },
   'worldbook.character': {
     // 同 worldbook.entry，另在同一个事务里挂给这个角色
     perCharacter: true,
     read: readWorldbookEntry,
-    describe: (_purpose, name) => `往世界书里新增一条并挂给「${name}」，之后的对话和记忆整理都会带上`,
+    describe: (_purpose, name) => `在世界书中新增一个条目并挂载至「${name}」，之后的对话和记忆整理均会包含该条目`,
   },
   'memory.daily': {
     perCharacter: true,
@@ -143,7 +138,7 @@ export const WRITE_TARGET_RULES: Record<CustomAppWriteTarget, CustomAppWriteTarg
       const content = readText(data.content);
       return { text: lines(`日期：${date}`, `正文：\n${content}`), fields: { date, content } };
     },
-    describe: (_purpose, name) => `往「${name}」的日度记忆里追加一条`,
+    describe: (_purpose, name) => `在「${name}」的日度记忆中追加一条`,
   },
   'memory.palace': {
     perCharacter: true,
@@ -152,7 +147,7 @@ export const WRITE_TARGET_RULES: Record<CustomAppWriteTarget, CustomAppWriteTarg
       const content = readText(data.content);
       return { text: content, fields: { content } };
     },
-    describe: (_purpose, name) => `往「${name}」的记忆宫殿里存一条记忆`,
+    describe: (_purpose, name) => `在「${name}」的记忆宫殿中存入一条记忆`,
   },
   'bank.transaction': {
     perCharacter: false,
@@ -168,7 +163,7 @@ export const WRITE_TARGET_RULES: Record<CustomAppWriteTarget, CustomAppWriteTarg
         fields: { type: data.type, amount: String(amount), note, date },
       };
     },
-    describe: () => '往银行记一笔收支',
+    describe: () => '在银行中记录一笔收支',
   },
   'life.record': {
     perCharacter: false,
@@ -179,7 +174,7 @@ export const WRITE_TARGET_RULES: Record<CustomAppWriteTarget, CustomAppWriteTarg
       const date = readDate(data.date, true);
       return { text: lines(`类别：${WRITE_LIFE_CATEGORIES[category].label}`, `内容：${content}`, `日期：${date}`), fields: { category, content, date } };
     },
-    describe: () => '往生活记录里加一条',
+    describe: () => '在生活记录中添加一条',
   },
   'calendar.anniversary': {
     // 纪念日按角色存（charId 必填，时光契约里新建也要选角色），所以和私聊一样只认挑给 App 的角色。
@@ -191,7 +186,7 @@ export const WRITE_TARGET_RULES: Record<CustomAppWriteTarget, CustomAppWriteTarg
       const date = readDate(data.date, false);
       return { text: lines(`标题：${title}`, `日期：${date}`), fields: { title, date } };
     },
-    describe: (_purpose, name) => `给「${name}」新增一个纪念日`,
+    describe: (_purpose, name) => `为「${name}」新增一个纪念日`,
   },
   'feed.post': {
     perCharacter: false,
@@ -201,6 +196,6 @@ export const WRITE_TARGET_RULES: Record<CustomAppWriteTarget, CustomAppWriteTarg
       if (text.length > FRIEND_POST_TEXT_LIMIT) throw new HostApiError('invalid_argument');
       return { text, fields: { text } };
     },
-    describe: () => '以你的身份在哔哔发一条动态',
+    describe: () => '以你的身份在哔哔发布一条动态',
   },
 };

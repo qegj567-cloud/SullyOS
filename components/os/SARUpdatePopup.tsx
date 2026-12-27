@@ -70,7 +70,7 @@ export function SARUpdatePopup({ onDone, onVisit, onGuide }: {
                         <div className="sar-release-options">
                             <p><span>○</span><strong>发送按钮代替生成按钮</strong><small>默认关闭 · 输入时发文字，点聊天空白处后变成闪电</small></p>
                             <p><span>✓</span><strong>回车发送文字</strong><small>默认开启 · 键盘上的回车键直接发文字；关闭后用来换行</small></p>
-                            <p><span>○</span><strong>发完后自动生成回复</strong><small>默认关闭 · 发完后点聊天空白处，草稿为空、加号面板收起，再等 2 秒让 TA 回复</small></p>
+                            <p><span>○</span><strong>发送后自动生成回复</strong><small>默认关闭 · 发完后点聊天空白处，草稿为空、加号面板收起，再等 2 秒让 TA 回复</small></p>
                         </div>
                     </> : <>
                         <div className="sar-release-copy sar-release-copy-top">

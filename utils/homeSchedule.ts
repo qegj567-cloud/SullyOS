@@ -1,5 +1,6 @@
 import type {CharacterProfile, DailySchedule, ScheduleSlot} from '../types';
 import {UNPLANNED_MIDNIGHT_SLOT} from './scheduleFeature';
+import {stripContractSlots} from './contractAppointments';
 
 export function homePositionLabel(slot: ScheduleSlot, char?: Pick<CharacterProfile, 'home3D'> | null): string {
     const position = slot.homePosition;
@@ -19,7 +20,9 @@ export function parseHomePosition(value: unknown, char: Pick<CharacterProfile, '
 }
 
 export function hasHomeSchedulePositions(schedule: DailySchedule | null, char: Pick<CharacterProfile, 'home3D'>): boolean {
-    return !!schedule?.slots.length && schedule.slots.every(slot =>
+    // 时光契约的约定是读取时叠加的，不带房间：只看它们下面的原作息
+    const slots = schedule ? stripContractSlots(schedule).slots : [];
+    return !!slots.length && slots.every(slot =>
         !!parseHomePosition(slot.homePosition, char)
         || (slot.unplanned === true && slot.activity === UNPLANNED_MIDNIGHT_SLOT.activity && !slot.homePosition));
 }

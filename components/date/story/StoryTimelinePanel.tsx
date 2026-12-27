@@ -146,7 +146,7 @@ export default function StoryTimelinePanel({ entry, entries, initialFloorId, onB
     }, [messages, entry, vectorNodes]);
     const [visibleCount, setVisibleCount] = useState(24);
     return <div className="h-full min-h-0 flex flex-col bg-stone-100 text-slate-800">
-        <header className="story-safe-header shrink-0 border-b border-slate-200">
+        <header className="sully-side-bleed story-safe-header shrink-0 border-b border-slate-200">
             <div className="h-16 flex items-center gap-3 px-3">
                 <button disabled={working} type="button" aria-label="返回剧情" onClick={onBack} className="h-11 w-11 grid place-items-center"><ArrowLeft size={20} /></button>
                 <div className="min-w-0"><h2 className="text-base font-semibold">分支时间轴</h2><p className="text-xs truncate text-slate-500">{entry.title}</p></div>
@@ -156,6 +156,7 @@ export default function StoryTimelinePanel({ entry, entries, initialFloorId, onB
           <fieldset disabled={working} className="min-w-0 mx-auto max-w-xl">
             <section className="py-5 border-b border-slate-200">
                 <h3 className="mb-2 font-semibold">故事分支</h3>
+                {family.some(item => item.entry.branch) && <p className="mb-2 text-xs leading-5 text-slate-500">要删除分支，请返回剧情列表，点对应分支的垃圾桶。其他线会保留。</p>}
                 {family.map(({ entry: item, depth, parent }) => <button key={item.id} type="button" disabled={working || item.id === entry.id} aria-current={item.id === entry.id ? 'true' : undefined}
                     onClick={() => void switchBranch(item)} style={{ paddingLeft: Math.min(depth, 4) * 12 }}
                     className="flex min-h-12 w-full items-center gap-2 text-left">
@@ -176,7 +177,7 @@ export default function StoryTimelinePanel({ entry, entries, initialFloorId, onB
                         <button type="button" onClick={() => chooseFloor(String(messages.length))} className="min-h-10 text-xs text-violet-700">最新层</button>
                     </div>
                     {selected && <>
-                        <details className="mt-2 text-xs"><summary className="cursor-pointer text-slate-600">查看第 {selectedIndex} 层原文</summary><p className="mt-2 whitespace-pre-wrap break-words leading-6">{selected.content}</p></details>
+                        <details className="mt-2 text-xs"><summary className="py-2.5 cursor-pointer text-slate-600">查看第 {selectedIndex} 层原文</summary><p className="mt-2 whitespace-pre-wrap break-words leading-6">{selected.content}</p></details>
                         <div className="mt-3 flex items-end gap-2">
                             <label className="min-w-0 flex-1 text-xs text-slate-600">这一层的剧情日期
                                 <input value={floorDate} onChange={e => setFloorDate(e.target.value)} placeholder="例如：重回冬至夜" className="mt-1 w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-sm" /></label>
@@ -188,7 +189,7 @@ export default function StoryTimelinePanel({ entry, entries, initialFloorId, onB
                         <label className="block text-xs">新分支名称<input ref={nameInput} value={branchName} onChange={e => setBranchName(e.target.value)} placeholder="例如：梦境线" className="block mt-1 w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-sm" /></label>
                         <label className="block text-xs">分支起始日期（选填）<input value={branchDate} onChange={e => setBranchDate(e.target.value)} placeholder="例如：梦境第一天" className="block mt-1 w-full px-3 py-2 rounded-lg bg-white border border-slate-300 text-sm" /></label>
                         <p className="text-xs text-slate-500">{floorValid && selectedIndex > 0 ? '承接至第 ' + selectedIndex + ' 层，之后各自续写。' : '从开场前另写一条线。'}</p>
-                        <div className="flex items-center gap-4"><button type="button" disabled={working || !floorValid || !branchName.trim()} onClick={() => void create()} className="min-h-11 px-4 rounded-lg bg-violet-700 text-sm font-semibold text-white disabled:opacity-40">创建并进入</button><button type="button" onClick={() => setForkOpen(false)} className="text-sm">收起</button></div>
+                        <div className="flex items-center gap-4"><button type="button" disabled={working || !floorValid || !branchName.trim()} onClick={() => void create()} className="min-h-11 px-4 rounded-lg bg-violet-700 text-sm font-semibold text-white disabled:opacity-40">创建并进入</button><button type="button" onClick={() => setForkOpen(false)} className="min-h-11 px-2 text-sm">收起</button></div>
                     </div>}
                 </>}
                 {error && <p role="alert" className="mt-3 text-xs text-rose-700">{error}</p>}

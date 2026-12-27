@@ -33,7 +33,7 @@ it('Spark 清空推荐流：等库里清空才清列表、提示成功；失败�
 });
 
 it('聊天大图保存：分享失败交给预览页提示，不再进「查看报错」', () => {
-    const src = read('../components/chat/ChatImage.tsx');
+    const src = read('../components/os/ImageViewer.tsx');
     expect(src).toMatch(/shareOrDownloadBlob\(\{[^}]*handlesFailure: true[^}]*\}\)/);
 });
 

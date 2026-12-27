@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 // 彼方会话引擎、家园引擎按需加载：模块没加载到（断网、旧版文件已下线）时，后台调度只记警告、下次到点再试，
 // 用户手动触发的提示一句，都不进「查看报错」。规则见 docs/dev-debug.md「哪些失败进查看报错」。
+import { getGenerationState } from './generationRuns';
+import { vrVisitKey } from './vrWorld/visitRuns';
+import { worldRunKey } from './worldHome/worldRuns';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -48,7 +51,7 @@ async function mountOS() {
 const lazyLoadLogs = (spy: ReturnType<typeof vi.spyOn>) =>
     spy.mock.calls.filter(([label]) => typeof label === 'string' && /模块加载失败|引擎加载失败|runVR error|runWorld error|reroll error/.test(label));
 
-it('彼方会话模块没加载到：自动登入只记警告，手动的提示一句', async () => {
+it('彼方会话模块没加载到：自动登入只记警告，手动的在原处写明原因', async () => {
     const { ref, triggers } = await mountOS();
     let charId = '';
     await act(async () => { charId = (await ref.os.addCharacter()).id; });
@@ -60,14 +63,15 @@ it('彼方会话模块没加载到：自动登入只记警告，手动的提示�
 
     await act(async () => { await triggers.vr!(charId); });
     expect(lazyLoadLogs(warn)).toHaveLength(1);
-    expect(ref.toasts).not.toContain('彼方没能加载，请检查网络后重试');
 
     await act(async () => { await triggers.vr!(charId, undefined, undefined, true); });
-    expect(ref.toasts).toContain('彼方没能加载，请检查网络后重试');
+    // 手动的由发起处写明原因，不弹提示条
+    expect(getGenerationState(vrVisitKey({ charId }))).toMatchObject({ status: 'failed', failure: { title: '彼方加载失败' } });
+    expect(ref.toasts).toEqual([]);
     expect(lazyLoadLogs(error)).toHaveLength(0);
 }, 20000);
 
-it('家园引擎没加载到：离线 tick 只记警告，观测和重演提示一句', async () => {
+it('家园引擎没加载到：离线 tick 只记警告，观测和重演在原处写明原因', async () => {
     const { ref, triggers } = await mountOS();
     vi.spyOn(DB, 'getWorld').mockResolvedValue({ id: 'w1' } as any);
     const error = vi.spyOn(console, 'error');
@@ -75,10 +79,10 @@ it('家园引擎没加载到：离线 tick 只记警告，观测和重演提示�
 
     await act(async () => { await triggers.world!('w1', 'tick'); });
     expect(lazyLoadLogs(warn)).toHaveLength(1);
-    expect(ref.toasts).not.toContain('家园没能加载，请检查网络后重试');
+    expect(getGenerationState(worldRunKey('w1')).status).toBe('idle');
 
     await act(async () => { await triggers.world!('w1', 'observe'); });
-    expect(ref.toasts).toContain('家园没能加载，请检查网络后重试');
+    expect(getGenerationState(worldRunKey('w1'))).toMatchObject({ status: 'failed', failure: { title: '家园加载失败' } });
 
     await act(async () => {
         window.dispatchEvent(new CustomEvent('world-reroll-request', { detail: { worldId: 'w1', charId: 'c1' } }));

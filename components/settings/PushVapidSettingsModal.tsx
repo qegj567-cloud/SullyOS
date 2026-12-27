@@ -8,9 +8,11 @@ import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { generateVapidKeyPair } from '../../utils/vapidGen';
 import { loadPushVapid, savePushVapid, clearPushVapid } from '../../utils/pushVapid';
 import { trackEvent } from '../../utils/analytics';
+import { IS_PACKAGED_APP } from '../../utils/iosPackage';
+import { DEVICE } from '../../utils/platformWording';
 
 // 标签行右侧的「复制 / 显示」文字按钮；和标签对齐，所以抵掉标签的下边距。
-const KEY_ACTION_CLASS = 'mb-1.5 text-xs font-semibold hover:opacity-80';
+const KEY_ACTION_CLASS = 'relative before:absolute before:-inset-x-1.5 before:-top-3.5 before:-bottom-1.5 mb-1.5 text-xs font-semibold hover:opacity-80';
 
 interface PushVapidSettingsModalProps {
   open: boolean;
@@ -83,7 +85,7 @@ export const PushVapidSettingsModal: React.FC<PushVapidSettingsModalProps> = ({ 
   const handleClear = async () => {
     const ok = await requestConfirm({
       title: '清空 VAPID 密钥对？',
-      message: '之后重新部署的 Worker 会换成新的一对密钥，旧设备的推送订阅需要重建。',
+      message: '重新部署后的 Worker 将使用新的密钥对，旧设备的推送订阅需要重建。',
       confirmText: '确认清空',
       variant: 'danger',
     });
@@ -164,14 +166,14 @@ export const PushVapidSettingsModal: React.FC<PushVapidSettingsModalProps> = ({ 
         {/* 说明放在白色卡片里：浅灰提示块在页面灰底上几乎看不出边界 */}
         <div className={`${CARD_CLASS} py-4 text-[13px] leading-5 text-slate-600`}>
           <p className="mb-2 font-semibold text-slate-700">部署与维护后端时使用</p>
-          <p className="mb-2">一键部署会自动准备这对密钥。这里没有本机副本，不代表 App 的通知通道不可用。</p>
+          <p className="mb-2">一键部署会自动准备这对密钥。此处没有本机副本，不代表 App 的通知通道不可用。</p>
           <p>
-            浏览器订阅 push 用<b>公钥</b>; Worker 签名 push 用<b>私钥</b>.
-            主动消息 2.0 部署 Worker 时<b>用的就是这一对</b> ——
-            Worker 上的公钥和浏览器订阅绑的不一致时, 推送会被 403 拒掉.
+            {IS_PACKAGED_APP ? '' : '浏览器'}订阅 push 用<b>公钥</b>; Worker 签名 push 用<b>私钥</b>.
+            主动消息 2.0 部署 Worker 时<b>使用此密钥对</b> ——
+            Worker 上的公钥与{IS_PACKAGED_APP ? '' : '浏览器'}订阅绑定的公钥不一致时, 推送会被拒绝 (403).
           </p>
           <p className="mt-1">
-            生成 / 改了之后, 你的 CF Worker env (<code>VAPID_PUBLIC_KEY</code> + <code>VAPID_PRIVATE_KEY</code>) 也要同步更新, 否则签名校验会失败.
+            生成或更改后, 你的 Cloudflare Worker 环境变量 (<code>VAPID_PUBLIC_KEY</code> + <code>VAPID_PRIVATE_KEY</code>) 也需同步更新, 否则签名校验会失败.
           </p>
         </div>
 
@@ -190,7 +192,7 @@ export const PushVapidSettingsModal: React.FC<PushVapidSettingsModalProps> = ({ 
               type="text"
               value={publicKey}
               onChange={(e) => setPublicKey(e.target.value)}
-              placeholder="BA…（点下方「生成新密钥对」自动生成）"
+              placeholder="BA…（点击下方「生成新密钥对」自动生成）"
               className={`${FIELD_CLASS} font-mono`}
             />
           </div>
@@ -214,7 +216,7 @@ export const PushVapidSettingsModal: React.FC<PushVapidSettingsModalProps> = ({ 
                 value={privateKey}
                 onChange={(e) => setPrivateKey(e.target.value)}
                 rows={3}
-                placeholder="点下方「生成新密钥对」自动生成"
+                placeholder="点击下方「生成新密钥对」自动生成"
                 className={`${FIELD_CLASS} font-mono resize-none leading-relaxed`}
               />
             ) : (
@@ -223,7 +225,7 @@ export const PushVapidSettingsModal: React.FC<PushVapidSettingsModalProps> = ({ 
               </div>
             )}
             <p className={FIELD_HELP_CLASS}>
-              私钥保存在当前浏览器中，方便部署或更新 Worker 时随时复制。
+              私钥保存在当前{DEVICE}{IS_PACKAGED_APP ? '上' : '中'}，方便部署或更新 Worker 时随时复制。
             </p>
           </div>
           {/* 次要按钮的 slate-100 底和页面底色几乎一样，放在卡片白底上才看得出是按钮 */}
@@ -239,7 +241,7 @@ export const PushVapidSettingsModal: React.FC<PushVapidSettingsModalProps> = ({ 
 
         {(publicKey || privateKey) && (
           <button type="button" onClick={() => void handleClear()} className={MODAL_DANGER_SOFT_BUTTON_CLASS}>
-            清空 VAPID（重新部署后推送订阅要重建）
+            清空 VAPID（重新部署后需重建推送订阅）
           </button>
         )}
       </div>

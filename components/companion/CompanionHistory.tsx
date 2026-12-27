@@ -69,7 +69,7 @@ export function CompanionHistory({ lines, charId, charName, userName, liveSpeaki
         onPlaying: () => trackEvent('重播一条通话语音'), onStopped: stopReplay,
         onError: error => setMessage(voicePlaybackErrorMessage(error, '重听')),
       });
-    } catch { if (ticket === generation.current) { stopReplay(); setMessage('读取音频失败，请再试一次。'); } }
+    } catch { if (ticket === generation.current) { stopReplay(); setMessage('读取音频失败，请重试。'); } }
   };
   const keyFor = (line: CompanionLine) => charId + ':' + line.at + ':' + line.id;
   const save = async (line: CompanionLine, download: boolean) => {
@@ -101,7 +101,7 @@ export function CompanionHistory({ lines, charId, charName, userName, liveSpeaki
     finally { pending.current = false; if (mounted.current) setBusy(undefined); }
   };
   return <CompanionDialog title="本次同行记录" close={close} floating>
-    {!lines.length && <p>说过的话会留在这里。</p>}
+    {!lines.length && <p>对话内容将显示在此处。</p>}
     {lines.map(line => <article key={line.id} className="companion-log-line" data-role={line.role}>
       <small>{line.role === 'user' ? userName : charName}{line.status === 'interrupted' ? ' · 已打断' : ''}</small>
       <p>{line.text}</p>{line.translation && <p className="companion-log-translation" lang={line.language}>{line.translation}</p>}

@@ -8,6 +8,7 @@ import {
   deleteCharacterSafetySnapshots,
   recoverCharacterFromSafetySnapshot,
   resetAllCharacterSafetySnapshots,
+  seedMissingCharacterSafetySnapshots,
   writeCharacterSafetySnapshotNow,
 } from './characterSafetySnapshots';
 import { exportDamagedDatabaseRescue } from './databaseRescueExport';
@@ -100,6 +101,13 @@ function simulateMissingExternalFiles(
   };
 }
 
+it('格式化系统连会话存储一起清：没完成的送审登录编号不留到刷新之后', async () => {
+  const items = new Map([['sullyos_custom_app_submit_login_v1', '{"id":"1"}']]);
+  vi.stubGlobal('window', { sessionStorage: { clear: () => items.clear() } });
+  try { await resetAllUserSpaces(); } finally { vi.unstubAllGlobals(); }
+  expect(items.size).toBe(0);
+});
+
 describe('角色档案三槽错峰安全快照与启动自愈', () => {
   beforeEach(async () => {
     localStorage.clear();
@@ -109,6 +117,40 @@ describe('角色档案三槽错峰安全快照与启动自愈', () => {
   afterEach(async () => {
     vi.restoreAllMocks();
     await resetAllCharacterSafetySnapshots();
+  });
+
+  it('空闲补基线只读缺失角色的最新档案，同名编号的其他空间不受影响', async () => {
+    const db = await openSpaceDB('default');
+    await commitSpaceRows(db, { characters: [makeChar('a', '已有快照'), makeChar('b', '旧档案')] });
+    let idle: (() => Promise<void>) | undefined;
+    vi.stubGlobal('window', { requestIdleCallback: (run: () => Promise<void>) => { idle = run; return 1; } });
+    try {
+      await DB.getAllCharacters();
+      expect(idle).toBeDefined();
+      await commitSpaceRows(db, { characters: [makeChar('b', '新档案')] });
+      await resetAllCharacterSafetySnapshots();
+      await writeCharacterSafetySnapshotNow('default', makeChar('a', '原有基线'));
+      await writeCharacterSafetySnapshotNow('other', makeChar('b', '另一空间'));
+
+      const all = vi.spyOn(IDBObjectStore.prototype, 'getAll');
+      const single = vi.spyOn(IDBObjectStore.prototype, 'get');
+      const isCharacters = (store: unknown) => store instanceof IDBObjectStore && store.name === 'characters';
+      await idle!();
+      expect(all.mock.contexts.some(isCharacters)).toBe(false);
+      expect(single.mock.calls.filter((_, i) => isCharacters(single.mock.contexts[i]))).toEqual([['b']]);
+      expect((await recoverCharacterFromSafetySnapshot('default', 'a'))?.name).toBe('原有基线');
+      expect((await recoverCharacterFromSafetySnapshot('default', 'b'))?.name).toBe('新档案');
+      expect((await recoverCharacterFromSafetySnapshot('other', 'b'))?.name).toBe('另一空间');
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('查缺后才写入的正常快照不被慢到的基线覆盖', async () => {
+    const seeded = await seedMissingCharacterSafetySnapshots('default', ['race'], async () => {
+      await writeCharacterSafetySnapshotNow('default', makeChar('race', '刚刚保存'));
+      return makeChar('race', '旧档案');
+    });
+    expect(seeded).toBe(0);
+    expect((await recoverCharacterFromSafetySnapshot('default', 'race'))?.name).toBe('刚刚保存');
   });
 
   it('按分钟轮换 0/1/2 三槽：即使主库记录与最新活动槽同时因断电损坏，仍能从静置的上一槽自动自愈', async () => {
@@ -390,7 +432,7 @@ describe('抢救移植的只读与错误边界', () => {
     await resetAllCharacterSafetySnapshots();
     const stop = simulateMissingExternalFiles([{ storeName: 'characters', brokenKey: 'c' }], largeValueError);
     try {
-      await expect(exportDamagedDatabaseRescue(undefined, { scope: 'current', includeApiKeys: true })).rejects.toThrow('没有读到可抢救的原始记录');
+      await expect(exportDamagedDatabaseRescue(undefined, { scope: 'current', includeApiKeys: true })).rejects.toThrow('未读取到可抢救的原始记录');
     } finally { stop(); }
   });
 
@@ -461,14 +503,13 @@ it.each([
 it('空闲补基线在删除角色之后执行，不复活已删除角色的安全副本', async () => {
   await resetAllUserSpaces();
   await DB.saveCharacter(makeChar('idle-delete', '待删除'));
-  let idle: (() => void) | undefined;
-  vi.stubGlobal('window', {requestIdleCallback: (callback: () => void) => { idle = callback; return 1; }});
+  let idle: (() => Promise<void>) | undefined;
+  vi.stubGlobal('window', {requestIdleCallback: (callback: () => Promise<void>) => { idle = callback; return 1; }});
   try {
     await DB.getAllCharacters();
     expect(idle).toBeDefined();
     await DB.deleteCharacter('idle-delete');
-    idle!();
-    await new Promise(resolve => setTimeout(resolve, 30));
+    await idle!();
     expect(await recoverCharacterFromSafetySnapshot('default', 'idle-delete')).toBeNull();
   } finally { vi.unstubAllGlobals(); await resetAllCharacterSafetySnapshots(); }
 });

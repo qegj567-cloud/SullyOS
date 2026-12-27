@@ -114,8 +114,8 @@
 
 /* 输入框、下拉和 components/os/fieldStyles.ts 的 FIELD_CLASS 同一个样子：白底、细描边带一层浅阴影、圆角 16px、聚焦时主题色描边。
    换机表单和别的分区里有没带 className 的输入框，靠这条对齐 */
-.amsg-modern-content input:not([type="checkbox"]):not([type="radio"]), .amsg-modern-content textarea, .amsg-discovery-actions select { width: 100%; min-width: 0; min-height: 44px; padding: 10px 16px; border: 0; border-radius: 16px; background: #fff; color: #1e293b; font-size: 14px; outline: none; box-shadow: 0 0 0 1px #e2e8f0, 0 1px 2px rgba(15, 23, 42, .06); transition: box-shadow 140ms; }
-.amsg-modern-content input:not([type="checkbox"]):not([type="radio"]):focus, .amsg-modern-content textarea:focus, .amsg-discovery-actions select:focus { outline: none; box-shadow: 0 0 0 1.5px var(--primary-text), 0 1px 2px rgba(15, 23, 42, .06); }
+.amsg-modern-content input:not([type="checkbox"]):not([type="radio"]):not([type="search"]), .amsg-modern-content textarea, .amsg-discovery-actions select { width: 100%; min-width: 0; min-height: 44px; padding: 10px 16px; border: 0; border-radius: 16px; background: #fff; color: #1e293b; font-size: 14px; outline: none; box-shadow: 0 0 0 1px #e2e8f0, 0 1px 2px rgba(15, 23, 42, .06); transition: box-shadow 140ms; }
+.amsg-modern-content input:not([type="checkbox"]):not([type="radio"]):not([type="search"]):focus, .amsg-modern-content textarea:focus, .amsg-discovery-actions select:focus { outline: none; box-shadow: 0 0 0 1.5px var(--primary-text), 0 1px 2px rgba(15, 23, 42, .06); }
 .amsg-modern-content input::placeholder, .amsg-modern-content textarea::placeholder { color: #94a3b8; }
 .amsg-modern-content input:disabled, .amsg-modern-content textarea:disabled { opacity: .5; }
 .amsg-modern-content textarea { resize: vertical; line-height: 1.6; }
@@ -185,3 +185,13 @@
 
 /* 云端生成：按功能的开关列表。私聊一个开关；日程、人格模拟、梦境各带一行缩进的「完成时通知」。 */
 
+
+/* 横过来的手机：顶栏、分区栏、底部按钮栏收紧，高度留给正文 */
+html[data-sully-short] .amsg-sidebar .amsg-config-tabs button { min-height: 36px; padding: 0 0 4px; }
+html[data-sully-short] .amsg-sidebar .amsg-tab-label { padding-block: 3px; }
+html[data-sully-short] :is(.amsg-detail-content, .amsg-embedded-page .amsg-detail-content) { padding-top: 12px; }
+html[data-sully-short] :is(.amsg-detail-footer, .amsg-embedded-page .amsg-detail-footer) { padding-top: 6px; padding-bottom: calc(6px + var(--safe-bottom, 0px)); }
+html[data-sully-short] .amsg-config-tabs button { min-height: 36px; padding: 4px 0 6px; }
+/* 横屏键盘弹出时收起顶栏和页签，把高度让给输入框和底部按钮。 */
+html[data-sully-short] body.ios-keyboard-open :is(.amsg-detail-header, .amsg-sidebar, .amsg-embedded-header) { display: none; }
+html[data-sully-short] body.ios-keyboard-open .amsg-detail-page .amsg-detail-footer { padding-block: 4px; }

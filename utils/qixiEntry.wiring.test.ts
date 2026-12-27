@@ -35,7 +35,7 @@ describe('Qixi entry confirmation and color selection wiring', () => {
         expect(colorConfirmationButton).not.toContain('startFresh');
         expect(componentSource).toMatch(/const confirmApiAndStart[\s\S]*?setApiConfirmationOpen\(false\);[\s\S]*?void startFresh\(\)/);
         expect(componentSource).toContain('data-qixi-action="cancel-api-confirmation"');
-        expect(componentSource).toContain('取消不会发起任何一次生成调用');
+        expect(componentSource).toContain('取消则不会发起生成调用');
     });
 
     it('keeps the color page hierarchy and selected-color identity explicit', () => {

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import JSZip from 'jszip';
-import { createBackupArchive } from './backupArchive';
-import { assembleV2Backup, writeV2Backup } from './backupFormat';
 import {
   normalizeApiBaseUrl,
   normalizeApiConfig,
   normalizeApiCredential,
 } from './apiConfigNormalize';
+import { createLegacyArchive } from '../test/fixtures/legacyBackupWriter';
+import { assembleV2Backup, writeV2Backup } from '../test/fixtures/legacyBackupWriter';
 
 describe('API config normalization', () => {
   it('restores the camera preference, original video config and separate speech key after a ZIP export', async () => {
@@ -15,7 +15,7 @@ describe('API config normalization', () => {
       companionVideoApi: { provider: 'doubao' as const, baseUrl: 'https://ark.cn-beijing.volces.com/api/plan/v3',
         model: 'doubao-seed-2.1-pro', apiKey: 'fixture-plan', preferSharedMiniMax: true as const },
       companionStt: { provider: 'doubao' as const, apiKey: 'fixture-speech', resourceId: 'volc.seedasr.sauc.duration' as const } };
-    const archive = createBackupArchive();
+    const archive = createLegacyArchive();
     await writeV2Backup(archive, { apiConfig: original });
     const zip = await JSZip.loadAsync(await (await archive.generateBlob()).arrayBuffer());
     const restored = await assembleV2Backup(zip, JSON.parse(await zip.file('manifest.json')!.async('string')));

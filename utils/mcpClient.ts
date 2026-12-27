@@ -28,6 +28,7 @@ import {
     type McpTransportTarget,
 } from './mcpFireCore';
 import { isWorkerReachableUrl } from './amsgToolPack';
+import { IS_PACKAGED_APP } from './iosPackage';
 
 export { MCP_REQUEST_TIMEOUT_MS, normalizeMcpToolArguments };
 export type { McpToolResult };
@@ -201,19 +202,6 @@ export const collectMcpFireServers = (): McpFireServer[] => {
         .filter((s) => s.tools.length > 0);
 };
 
-// ── 备份用：随「设置 → 导出/导入备份」一起带走（存 localStorage） ──
-export function exportMcpLocal(): Record<string, string> | undefined {
-    try {
-        const out: Record<string, string> = {};
-        const servers = localStorage.getItem(MCP_SERVERS_KEY);
-        const useNativeTools = localStorage.getItem(MCP_USE_NATIVE_TOOLS_KEY);
-        const allowCloudDestructive = localStorage.getItem(MCP_ALLOW_CLOUD_DESTRUCTIVE_KEY);
-        if (servers) out[MCP_SERVERS_KEY] = servers;
-        if (useNativeTools) out[MCP_USE_NATIVE_TOOLS_KEY] = useNativeTools;
-        if (allowCloudDestructive) out[MCP_ALLOW_CLOUD_DESTRUCTIVE_KEY] = allowCloudDestructive;
-        return Object.keys(out).length ? out : undefined;
-    } catch { return undefined; }
-}
 export function importMcpLocal(data: Record<string, string> | null | undefined): void {
     if (!data || typeof data !== 'object') return;
     try {
@@ -289,7 +277,7 @@ const targetFor = (server: McpServerConfig): McpTransportTarget => ({
     // 直连时 fetch 抛 TypeError 十有八九是 CORS，把排查方向直接告诉用户
     fetchErrorHint: server.proxyUrl
         ? '请检查代理 URL 是否可访问、代理密钥是否正确。'
-        : '很可能是浏览器 CORS 限制。请在这个服务器的「代理 URL」里配置代理（本地 node scripts/mcp-proxy.mjs 或自部署 worker/mcp-proxy）。',
+        : `可能是${IS_PACKAGED_APP ? '跨域（CORS）' : '浏览器 CORS '}限制。请在该服务器的「代理 URL」中配置代理（本地 node scripts/mcp-proxy.mjs 或自部署 worker/mcp-proxy）。`,
 });
 
 // ========== 公开 API ==========
@@ -324,8 +312,8 @@ export const callMcpTool = async (
         // 按需加载确认框，免得这份浏览器侧工具模块静态带上 React 组件
         const { confirmOutsideReact } = await import('../components/os/confirmOutsideReact');
         const approved = await confirmOutsideReact({
-            title: '允许这次工具调用？',
-            message: `通过「${server.name || '未命名服务器'}」调用 ${tool?.title || toolName}。\n\n${argsPreview || '这次调用没有参数。'}`,
+            title: '允许本次工具调用？',
+            message: `通过「${server.name || '未命名服务器'}」调用 ${tool?.title || toolName}。\n\n${argsPreview || '本次调用没有参数。'}`,
             confirmText: '允许',
             variant: 'warning',
         });

@@ -1,7 +1,7 @@
 // iOS 安装包里内置剧情预设的默认档位，见 docs/ios-package.md「内置剧情预设」。
 import { expect, it, vi } from 'vitest';
 
-vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true, packageHas: () => false }));
+vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true, IS_PACKAGED_APP: true, packageHas: () => false }));
 
 import { BUILTIN_NIGHT_SCREENING_PRESET, compileStoryPreset, duplicateStoryPreset } from './storyTheater';
 
@@ -24,7 +24,7 @@ it('镜头轴默认停在含蓄档，发给模型的是切镜那一档', () => {
 
 it('条目一条不少，三档都能切换；其余条目与网页版逐字相同', async () => {
     vi.resetModules();
-    vi.doMock('./iosPackage', () => ({ IS_IOS_PACKAGE: false, packageHas: () => true }));
+    vi.doMock('./iosPackage', () => ({ IS_IOS_PACKAGE: false, IS_PACKAGED_APP: false, packageHas: () => true }));
     const web = (await import('./storyTheater')).BUILTIN_NIGHT_SCREENING_PRESET.document.prompts;
     expect(web.find(prompt => prompt.id === 'nmj-v69-intimacy-camera-m1')?.enabled).toBe(true);
     expect(prompts.map(prompt => prompt.id)).toEqual(web.map(prompt => prompt.id));

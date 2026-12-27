@@ -36,6 +36,7 @@
 
 }
 .tc-app {
+    --tc-accent-text: var(--tc-accent);
     background-color: var(--tc-bg);
     background-image: repeating-linear-gradient(
         90deg,
@@ -110,6 +111,12 @@
     --tc-stage-bg: #e5e8ec;
     background-image: radial-gradient(rgba(53, 49, 46, 0.07) 1px, transparent 1px);
     background-size: 16px 16px;
+}
+
+/* 浅色三款的 --tc-muted 和 --tc-accent 直接写字对比度只有 3～4，应用里换深一档；聊天票根共用原变量，不改原值 */
+.tc-app:not([data-dark="true"]) {
+    --tc-muted: var(--tc-ink-soft);
+    --tc-accent-text: color-mix(in srgb, var(--tc-accent) 60%, var(--tc-ink));
 }
 
 /* System Dark — Starlight Radio Night Stationery */
@@ -251,7 +258,7 @@
 .tc-masthead small {
     font: 500 11px/1.25 var(--tc-sans);
     letter-spacing: 0.08em;
-    color: var(--tc-muted);
+    color: var(--tc-ink-soft);
     font-variant-numeric: tabular-nums;
 }
 
@@ -401,7 +408,7 @@
 .tc-cover-date {
     font: 500 11.5px/1.3 var(--tc-sans);
     letter-spacing: 0.05em;
-    color: var(--tc-muted);
+    color: var(--tc-ink-soft);
     font-variant-numeric: tabular-nums;
 }
 .tc-cover-stage[data-photo="true"] .tc-cover-date {
@@ -461,9 +468,9 @@
     min-height: 28px;
     padding: 0 10px;
     border-radius: 999px;
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 500;
-    color: var(--tc-accent);
+    color: var(--tc-ink-soft);
     background: var(--tc-card);
     border: 1px solid var(--tc-accent-border);
     position: relative;
@@ -603,7 +610,7 @@
 .tc-read-note, .tc-fold-note {
     display: inline-block;
     margin-top: 4px;
-    color: var(--tc-accent);
+    color: var(--tc-accent-text);
     font: 500 12.5px/1.5 var(--tc-sans);
     text-decoration: underline;
     text-underline-offset: 3px;
@@ -657,7 +664,7 @@
     margin: 0 0 14px;
 }
 
-.tc-filters button {
+.tc-filters > button {
     min-height: 31px;
     padding: 0 12px;
     border-radius: 999px;
@@ -668,9 +675,9 @@
     border: 1px solid var(--tc-line);
     position: relative;
 }
-.tc-filters button::after { content: ""; position: absolute; inset: -4px 0; }
-.tc-filters button:hover { color: var(--tc-ink); border-color: var(--tc-accent-border); }
-.tc-filters button[aria-pressed="true"] {
+.tc-filters > button::after { content: ""; position: absolute; inset: -4px 0; }
+.tc-filters > button:hover { color: var(--tc-ink); border-color: var(--tc-accent-border); }
+.tc-filters > button[aria-pressed="true"] {
     background: var(--tc-accent);
     border-color: var(--tc-accent);
     color: var(--tc-button-ink);
@@ -697,7 +704,7 @@
     border-radius: 999px;
     background: var(--tc-card);
     border: 1px solid var(--tc-line);
-    color: var(--tc-muted);
+    color: var(--tc-ink-soft);
     font: 600 11px/1 var(--tc-sans);
     font-variant-numeric: tabular-nums;
 }
@@ -721,9 +728,9 @@
     line-height: 1.5;
     overflow-wrap: anywhere;
 }
-.tc-error button {
+:is(.tc-error, .tc-empty) button {
     margin-left: 8px;
-    color: var(--tc-accent);
+    color: var(--tc-accent-text);
     text-decoration: underline;
     text-underline-offset: 2px;
 }
@@ -776,9 +783,9 @@
     color: var(--tc-muted);
 }
 .tc-margin-date span {
-    font: 500 10.5px/1.2 var(--tc-sans);
+    font: 500 11px/1.2 var(--tc-sans); color: var(--tc-ink-soft);
     letter-spacing: 0.04em;
-    opacity: 0.85;
+    opacity: 1;
 }
 .tc-margin-date b {
     margin-top: 4px;
@@ -885,7 +892,7 @@
     border-radius: 6px;
     border: 1px solid var(--tc-accent-border);
     background: var(--tc-accent-soft);
-    color: var(--tc-accent);
+    color: var(--tc-ink-soft);
     font-size: 11.5px;
     font-weight: 600;
     line-height: 1.3;
@@ -994,7 +1001,7 @@
 }
 
 .tc-appointment-zone { display: inline-block; font-variant-numeric: tabular-nums; }
-.tc-appointment-local { font-size: 11.5px; color: var(--tc-muted); }
+.tc-appointment-local { font-size: 12px; color: var(--tc-ink-soft); }
 
 .tc-actions {
     display: flex;
@@ -1116,12 +1123,13 @@
     align-items: center;
     min-height: 28px;
     padding: 0 2px;
-    color: var(--tc-accent);
+    position: relative;
+    color: var(--tc-accent-text);
     font-size: 12px;
     font-weight: 500;
-    opacity: 0.88;
 }
-.tc-speech .tc-reinvite:hover { opacity: 1; text-decoration: underline; text-underline-offset: 3px; }
+.tc-speech .tc-reinvite::after { content: ""; position: absolute; inset: -6px -7px; }
+.tc-speech .tc-reinvite:hover { text-decoration: underline; text-underline-offset: 3px; }
 .tc-speech .tc-reinvite.is-danger { color: var(--tc-muted); }
 .tc-speech .tc-reinvite.is-danger:hover { color: var(--tc-overdue); }
 
@@ -1221,7 +1229,7 @@
     border-radius: 999px;
     background: var(--tc-accent-soft);
     border: 1px solid var(--tc-accent-border);
-    color: var(--tc-accent);
+    color: var(--tc-accent-text);
     font-size: 12px;
     font-weight: 600;
 }
@@ -1256,7 +1264,7 @@
 .tc-picker-list > button:hover { background: var(--tc-card); color: var(--tc-ink); }
 .tc-picker-list > button[aria-pressed="true"] {
     background: var(--tc-card);
-    color: var(--tc-accent);
+    color: var(--tc-accent-text);
     font-weight: 600;
     box-shadow: var(--tc-shadow-sm);
 }
@@ -1364,6 +1372,12 @@
     transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
+/* iOS 的原生日期、时间控件会把内边距和边框加在 width:100% 之外，右侧超出弹窗被裁掉 */
+.tc-fields :is(input[type="date"], input[type="time"]) {
+    -webkit-appearance: none;
+    appearance: none;
+}
+
 .tc-fields :is(input:not([type="checkbox"]), select):focus {
     border-color: var(--tc-accent);
     box-shadow: 0 0 0 3px var(--tc-accent-soft);
@@ -1408,7 +1422,7 @@
 .tc-kind button[aria-pressed="true"] {
     border-color: var(--tc-accent);
     background: var(--tc-accent-soft);
-    color: var(--tc-accent);
+    color: var(--tc-accent-text);
     font-weight: 600;
 }
 
@@ -1498,7 +1512,7 @@
     .tc-keepsakes .tc-row { grid-template-columns: 48px minmax(0, 1fr); }
     .tc-entry { padding: 12px 11px 12px 12px; }
     .tc-margin-date b { font-size: 21px; }
-    .tc-kind button { font-size: 11.5px; }
+    .tc-kind button { font-size: 12px; }
 }
 
 @media (max-width: 350px) {
@@ -1819,7 +1833,7 @@
     gap: 8px;
     font-size: 12.5px;
     line-height: 1.6;
-    color: var(--tc-accent);
+    color: var(--tc-accent-text);
 }
 .tc-capsule-sealed p {
     margin: 0;
@@ -1840,10 +1854,11 @@
     color: var(--tc-ink);
     background: var(--tc-card);
 }
-.tc-chronicle-card .tc-search {
+.tc-chronicle-card .tc-search-field {
     width: 100%;
-    max-width: none;
     margin: 10px 0 4px;
+}
+.tc-chronicle-card .tc-search {
     background: var(--tc-field);
 }
 
@@ -1865,7 +1880,7 @@
 .tc-chronicle-toggle span {
     padding: 4px 10px;
     border-radius: 999px;
-    color: var(--tc-accent);
+    color: var(--tc-ink-soft);
     background: var(--tc-accent-soft);
     border: 1px solid var(--tc-accent-border);
     font-size: 11.5px;
@@ -1893,7 +1908,7 @@
     align-items: center;
     padding: 2px 7px;
     border-radius: 5px;
-    color: var(--tc-accent);
+    color: var(--tc-ink-soft);
     background: var(--tc-accent-soft);
     border: 1px solid var(--tc-accent-border);
     font-size: 11px;
@@ -1930,9 +1945,9 @@
 
 .tc-keepsakes .tc-row { content-visibility: auto; contain-intrinsic-size: auto 124px; }
 
+.tc-search-field { width: min(100%, 190px); }
 .tc-search {
     min-width: 0;
-    width: min(100%, 190px);
     min-height: 32px;
     padding: 4px 11px;
     border-radius: 999px;
@@ -1979,9 +1994,9 @@
     min-width: 0;
 }
 .tc-card-row-label small {
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 400;
-    color: var(--tc-muted);
+    color: var(--tc-ink-soft);
 }
 
 .tc-card-seg {
@@ -2019,6 +2034,7 @@
     display: inline-flex;
     align-items: center;
 }
+.tc-switch::before { content: ""; position: absolute; inset: -8px -4px; }
 .tc-switch[aria-checked="true"] {
     background: var(--tc-accent);
     border-color: var(--tc-accent);
@@ -2047,17 +2063,19 @@
     border-radius: 999px;
     border: 1px solid var(--tc-accent-border);
     background: var(--tc-accent-soft);
-    color: var(--tc-accent);
+    color: var(--tc-accent-text);
     font-size: 12px;
     font-weight: 600;
 }
 .tc-card-remove {
+    position: relative;
     min-height: 28px;
     padding: 0 6px;
     font-size: 12px;
     font-weight: 500;
     color: var(--tc-muted);
 }
+.tc-card-remove::before { content: ""; position: absolute; inset: -6px 0 -6px -8px; }
 .tc-card-remove:hover { color: var(--tc-overdue); }
 
 /* Editor Cover Image Controls & Textarea */
@@ -2071,15 +2089,17 @@
     border: 1px solid var(--tc-line-strong);
 }
 .tc-fields .tc-actions button {
+    position: relative;
     min-height: 36px;
     padding: 0 13px;
     border-radius: 10px;
     border: 1px solid var(--tc-accent-border);
     background: var(--tc-accent-soft);
-    color: var(--tc-accent);
+    color: var(--tc-accent-text);
     font-size: 13px;
     font-weight: 600;
 }
+.tc-fields .tc-actions button::after { content: ""; position: absolute; inset: -2px 0; }
 .tc-fields .tc-actions button:nth-of-type(2) {
     border-color: var(--tc-line-strong);
     background: var(--tc-card-alt);
@@ -2256,8 +2276,8 @@
     border-radius: 999px;
     background: var(--tc-accent-soft);
     border: 1px solid var(--tc-accent-border);
-    color: var(--tc-accent);
-    font-size: 10.5px;
+    color: var(--tc-ink-soft);
+    font-size: 11px;
     font-weight: 600;
     line-height: 1.4;
 }

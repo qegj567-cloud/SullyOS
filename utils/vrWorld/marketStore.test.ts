@@ -23,13 +23,13 @@ beforeEach(async () => {
 });
 afterEach(() => { vi.restoreAllMocks(); db.close(); });
 
-it('人造气候只按最新存档扣次，写入失败保留原原因，整合和文字备份都还原解锁与额度', async () => {
+it('人造气候只按最新存档扣次，写入失败保留原原因，旧备份能还原解锁与额度', async () => {
     localStorage.setItem(legacy, raw);
     const store = await import('./marketStore');
     await store.initializeMarketStore();
     const M = await import('./fishingMarket');
     const { changeFishingClimate, unlockFishingClimate } = await import('./fishingClimate');
-    const { collectSARBackup, restoreSARBackup, sarTextBackup } = await import('./sarBackup');
+    const { restoreSARBackup } = await import('./sarBackup');
     const unlocked = await M.mutateFishingMarket(unlockFishingClimate);
     const expected = { day: unlocked.fishingClimate!.day, remaining: 2 };
     const change = (kind: 'fog' | 'rain' | 'storm') => M.mutateFishingMarket(s => changeFishingClimate(s, kind, expected));
@@ -39,10 +39,10 @@ it('人造气候只按最新存档扣次，写入失败保留原原因，整合�
     expect(M.readFishingMarketState().fishingClimate?.used).toBe(0);
     const twoTabs = await Promise.allSettled([change('rain'), change('storm')]);
     expect(twoTabs.map(r => r.status)).toEqual(['fulfilled', 'rejected']);
-    const saved = await collectSARBackup();
-    for (const backup of [saved, sarTextBackup(saved)]) {
+    const saved = (await store.readMarketRaw())!;
+    for (const backup of [{ fishingMarketRaw: saved }, { fishingMarket: JSON.parse(saved) }]) {
         await store.updateMarketRaw(() => null);
-        await restoreSARBackup(JSON.parse(JSON.stringify(backup)), { replaceMissing: true });
+        await restoreSARBackup({ version: 1, ...backup }, { replaceMissing: true });
         expect(M.readFishingMarketState().fishingClimate).toEqual({ kind: 'rain', day: expected.day, used: 1 });
     }
 });
@@ -246,7 +246,7 @@ it('损坏原串可抢救，不允许当作新档覆盖；明确清空后旧镜�
     const { mutateFishingMarket } = await import('./fishingMarket');
     localStorage.setItem(legacy, '{broken');
     await store.initializeMarketStore();
-    await expect(mutateFishingMarket(s => s)).rejects.toThrow('没有覆盖');
+    await expect(mutateFishingMarket(s => s)).rejects.toThrow('未覆盖');
     expect(await store.readMarketRaw()).toBe('{broken');
     await store.updateMarketRaw(() => null);
     seedMirror(raw);

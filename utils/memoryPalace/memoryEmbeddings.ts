@@ -29,13 +29,13 @@ export async function getMemoryEmbeddings(
     });
     const vectors = await getEmbeddings(inputs, config);
     if (vectors.length !== inputs.length || vectors.some(v => !v?.length || !v.every(Number.isFinite))) {
-        throw new Error('Embedding 返回的向量不完整或无效，本次没有写入记忆');
+        throw new Error('Embedding 返回的向量不完整或无效，本次未写入记忆');
     }
     if (vectors.some(v => v.length !== vectors[0].length)) {
-        throw new Error('Embedding 返回的向量维度不一致，本次没有写入记忆');
+        throw new Error('Embedding 返回的向量维度不一致，本次未写入记忆');
     }
     if (vectors.some(v => v.every(value => value === 0))) {
-        throw new Error('Embedding 返回了全零向量，无法用于召回，本次没有写入记忆');
+        throw new Error('Embedding 返回了全零向量，无法用于召回，本次未写入记忆');
     }
     return spans.map(({ start, end }) => {
         if (end - start === 1) return vectors[start];
@@ -48,7 +48,7 @@ export async function getMemoryEmbeddings(
             for (let d = 0; d < dimensions; d++) pooled[d] += vector[d] * weight;
         }
         const norm = Math.hypot(...pooled);
-        if (!norm) throw new Error('摘要合并向量无效，本次没有写入记忆');
+        if (!norm) throw new Error('摘要合并向量无效，本次未写入记忆');
         return Float32Array.from(pooled, value => value / norm);
     });
 }

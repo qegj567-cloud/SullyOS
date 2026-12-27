@@ -12,7 +12,7 @@ describe('collaboration appearance', () => {
   it.each(['charcoal', 'warm-night', 'midnight'] as const)('restores %s and custom CSS through backup', async uiTheme => {
     const customCss = '.collab-ui-root { --collab-accent: #b8d8c0; }';
     await CollaborationStore.saveSettings({ ...DEFAULT_COLLABORATION_SETTINGS, uiTheme, customCss });
-    const backup = await CollaborationStore.exportBackup(false, true);
+    const backup = { settings: await CollaborationStore.loadSettings() };
     await CollaborationStore.saveSettings({ ...DEFAULT_COLLABORATION_SETTINGS });
     await CollaborationStore.importBackup(backup);
     expect(resolveCollaborationAppearance(await CollaborationStore.loadSettings())).toMatchObject({ uiTheme, dark: true, customCss });

@@ -23,7 +23,7 @@ it('requires a Key when enabled and preserves old configurations',()=>{
  expect(validateUserLocationConfig({enabled:false,regions:[]})).toEqual({enabled:false,regions:[]});
  expect(()=>validateUserLocationConfig({enabled:true,regions:[],provider:'geoapify'})).toThrow('填写 Geoapify Key');
  expect(validateUserLocationConfig({enabled:true,regions:[],provider:'geoapify',geoapifyKey:'  '+key+'  '})).toEqual({enabled:true,regions:[],provider:'geoapify',geoapifyKey:key});
- expect(()=>validateUserLocationConfig({enabled:false,regions:[],provider:'geoapify',geoapifyKey:'https://example.com?key=x'})).toThrow('只粘贴 Key');
+ expect(()=>validateUserLocationConfig({enabled:false,regions:[],provider:'geoapify',geoapifyKey:'https://example.com?key=x'})).toThrow('仅粘贴 Key');
 });
 it('uses a cancellable request without cookies, caching or a proxy',async()=>{
  const fetch=vi.fn().mockResolvedValue(new Response(JSON.stringify({results:[{city:'London'}]})));vi.stubGlobal('fetch',fetch);

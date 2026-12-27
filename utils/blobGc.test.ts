@@ -351,7 +351,7 @@ describe('只有这一个页面开着才回收', () => {
     it('还有别的标签页拿着会话锁：整轮不做，说清原因', async () => {
         await DB.putBlobAsset('img_orphan_dead', tinyBlob());
         pretendPages('this-page', 'another-tab');
-        await expect(runBlobGc({ minAgeMs: 0 })).rejects.toThrow(/别的标签页/);
+        await expect(runBlobGc({ minAgeMs: 0 })).rejects.toThrow(/其他标签页/);
         expect(await DB.getBlobAsset('img_orphan_dead')).not.toBeNull();
     });
 
@@ -361,18 +361,18 @@ describe('只有这一个页面开着才回收', () => {
             held: [{ name: 'sully-user-space-session:default', mode: 'shared', clientId: 'this-page' }],
             pending: [{ name: 'sully-user-space-session:u_other', mode: 'shared', clientId: 'another-tab' }],
         });
-        await expect(runBlobGc({ minAgeMs: 0 })).rejects.toThrow(/别的标签页/);
+        await expect(runBlobGc({ minAgeMs: 0 })).rejects.toThrow(/其他标签页/);
         expect(await DB.getBlobAsset('img_orphan_dead')).not.toBeNull();
     });
 
     it('确认不了（浏览器不给查，或者连自己都没数到）：同样不做', async () => {
         await DB.putBlobAsset('img_orphan_dead', tinyBlob());
         pretendPages();
-        await expect(runBlobGc({ minAgeMs: 0 })).rejects.toThrow(/没法确认/);
+        await expect(runBlobGc({ minAgeMs: 0 })).rejects.toThrow(/无法确认/);
         vi.spyOn(navigator.locks, 'query').mockRestore();
         Object.defineProperty(navigator.locks, 'query', { value: undefined, configurable: true });
         try {
-            await expect(runBlobGc({ minAgeMs: 0 })).rejects.toThrow(/没法确认/);
+            await expect(runBlobGc({ minAgeMs: 0 })).rejects.toThrow(/无法确认/);
         } finally {
             delete (navigator.locks as any).query;
         }
@@ -404,4 +404,15 @@ describe('安全阀', () => {
             spy.mockRestore();
         }
     });
+});
+
+it('短记录的耗时不随图片数量增长：没有特殊编号时不逐个搜索', () => {
+    const pending = new Set(Array.from({ length: 1000 }, (_, i) => `b_many_${i}_x`)), found = new Set<string>(), seen = new Set<string>();
+    const includes = vi.spyOn(String.prototype, 'includes');
+    for (let i = 0; i < 300; i++) collectReferencedIds(`{"id":"msg_${i}","content":"你好"}`, pending, found, seen);
+    collectReferencedIds('{"url":"blobref:b_many_7_x"}', pending, found, seen);
+    const searches = includes.mock.calls.length;
+    includes.mockRestore();
+    expect([...found]).toEqual(['b_many_7_x']);
+    expect(searches).toBeLessThan(2000); // 只有开头给编号分类那一遍
 });

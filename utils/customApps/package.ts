@@ -98,10 +98,10 @@ function checkCustomAppSyntax(code: string): string | null {
       return `app.js 第 ${line} 行有语法错误：不支持 import / export 模块语法，请写成普通脚本`;
     }
     if (message.includes("'return' outside of function")) {
-      return `app.js 第 ${line} 行有语法错误：函数外面不能写 return`;
+      return `app.js 第 ${line} 行有语法错误：return 不能写在函数外`;
     }
     if (typeof pos === 'number' && /\bawait[ \t]+$/.test(code.slice(0, pos))) {
-      return `app.js 第 ${line} 行有语法错误：await 只能写在 async 函数里`;
+      return `app.js 第 ${line} 行有语法错误：await 仅可用于 async 函数内`;
     }
     if (typeof pos === 'number' && pos >= code.trimEnd().length) {
       return `app.js 在第 ${line} 行末尾意外结束，代码可能没有写完`;
@@ -112,7 +112,7 @@ function checkCustomAppSyntax(code: string): string | null {
 
 /** app.js 原文的检查，zip 导入和协同工作做的 App 共用；合格时返回 null，否则返回给用户看的报错。 */
 export function validateCustomAppCode(code: string): string | null {
-  if (!code.trim()) return 'app.js 是空的';
+  if (!code.trim()) return 'app.js 内容为空';
   if (new TextEncoder().encode(code).byteLength > PACKAGE_CODE_MAX_BYTES) return `app.js 最多 ${PACKAGE_CODE_MAX_BYTES / 1024 / 1024} MB`;
   return checkCustomAppSyntax(code);
 }
@@ -121,16 +121,16 @@ export function validateCustomAppCode(code: string): string | null {
 export async function readCustomAppPackage(file: Blob): Promise<CustomAppPackage> {
   if (file.size > PACKAGE_MAX_BYTES) throw new Error('App 包最多 20 MB');
   const signature = new Uint8Array(await file.slice(0, 2).arrayBuffer());
-  if (signature[0] !== 0x50 || signature[1] !== 0x4b) throw new Error('这不是 App 包，App 包应该是一个 zip 文件');
+  if (signature[0] !== 0x50 || signature[1] !== 0x4b) throw new Error('该文件不是 App 包，App 包应为 zip 文件');
 
   const { default: JSZip } = await import('jszip');
   let zip: InstanceType<typeof JSZip>;
   try {
     zip = await JSZip.loadAsync(await file.arrayBuffer());
   } catch {
-    throw new Error('App 包打不开，文件可能已经损坏');
+    throw new Error('无法打开 App 包，文件可能已损坏');
   }
-  if (Object.keys(zip.files).length > MAX_ENTRIES) throw new Error(`App 包里的文件太多了，最多 ${MAX_ENTRIES} 个`);
+  if (Object.keys(zip.files).length > MAX_ENTRIES) throw new Error(`App 包内的文件过多，最多 ${MAX_ENTRIES} 个`);
 
   // zip.file() 只返回文件、不返回目录，且这里只按根目录下的确切名字查。
   const manifestEntry = zip.file('manifest.json');

@@ -1,3 +1,5 @@
+import GenerationStatus from '../../os/GenerationStatus';
+import { useGeneration } from '../../../hooks/useGeneration';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, DownloadSimple, LockSimple, UploadSimple, UserCircle } from '@phosphor-icons/react';
 import { DB } from '../../../utils/db';
@@ -17,7 +19,9 @@ interface Props {
     modeLocked?: boolean;
     presets: StoryTheaterPreset[];
     onCancel: () => void;
-    onManualArchive: (entry: StoryTheaterEntry) => Promise<StoryTheaterEntry>;
+    onManualArchive: (entry: StoryTheaterEntry, signal: AbortSignal) => Promise<void>;
+    /** 总结落库后用最新的剧情刷新；发起它的可能是离开前的那份页面。 */
+    onArchived: (entry: StoryTheaterEntry) => void;
     onSave: (entry: StoryTheaterEntry) => Promise<void> | void;
     onImportPreset: (file: File) => Promise<StoryTheaterPreset | null>;
     onEditPreset: (preset: StoryTheaterPreset, draft: StoryTheaterEntry) => void;
@@ -29,11 +33,16 @@ const Toggle: React.FC<{ value: boolean; onChange: (value: boolean) => void; lab
         <span aria-hidden="true" className="story-switch-track"><span /></span>
     </button>;
 
-const StoryTheaterEditor: React.FC<Props> = ({ initial, characters, user, masks, maskLocked, modeLocked, presets, onCancel, onSave, onManualArchive, onImportPreset, onEditPreset, onOpenMaskBox }) => {
+const StoryTheaterEditor: React.FC<Props> = ({ initial, characters, user, masks, maskLocked, modeLocked, presets, onCancel, onSave, onManualArchive, onArchived, onImportPreset, onEditPreset, onOpenMaskBox }) => {
     const [draft, setDraft] = useState<StoryTheaterEntry>({ ...initial });
     const [saving, setSaving] = useState(false);
-    const [summarizing, setSummarizing] = useState(false);
-    const summaryLock = useRef(false);
+    const summary = useGeneration(`story-archive:manual:${initial.id}`, { onSettled: outcome => {
+        if (outcome === 'done') void DB.getStoryTheaters().then(rows => {
+            const latest = rows.find(row => row.id === initial.id);
+            if (latest) { setDraft(latest); onArchived(latest); }
+        }).catch(error => console.warn('[StoryTheater] 总结后刷新失败', error));
+    } });
+    const summarizing = summary.running;
     const [summaryError, setSummaryError] = useState('');
     const [pendingLayers, setPendingLayers] = useState<number | null>(null);
     const [hasCompleteReply, setHasCompleteReply] = useState(false);
@@ -47,12 +56,8 @@ const StoryTheaterEditor: React.FC<Props> = ({ initial, characters, user, masks,
         }).catch(() => { if (!cancelled) setSummaryError('剧情读取失败，请重新打开'); });
         return () => { cancelled = true; };
     }, [initial.id, initial.updatedAt]);
-    const summarize = async () => {
-        if (summaryLock.current || saving) return;
-        summaryLock.current = true; setSummarizing(true); setSummaryError('');
-        try { setDraft(await onManualArchive(draft)); setPendingLayers(0); }
-        catch (error) { setSummaryError(error instanceof Error ? error.message : '总结失败，原文已保留'); }
-        finally { summaryLock.current = false; setSummarizing(false); }
+    const summarize = () => {
+        if (!saving) void summary.run('正在总结', gen => onManualArchive(draft, gen.signal));
     };
     const fileInput = useRef<HTMLInputElement>(null);
     const titleInput = useRef<HTMLInputElement>(null);
@@ -95,7 +100,7 @@ const StoryTheaterEditor: React.FC<Props> = ({ initial, characters, user, masks,
         return { actor: estimateStoryTokens(actorText), book: estimateStoryTokens(bookText), preset: estimateStoryTokens(presetText), archive: estimateStoryTokens(archiveText) };
     }, [actors, books, draft, effectivePreset, memoryParticipants, resolvedMask]);
     const save = async () => {
-        if (summaryLock.current || saving || !draft.title.trim() || !canStart) return;
+        if (summarizing || saving || !draft.title.trim() || !canStart) return;
         setSaving(true);
         const archiveAfter = Math.max(2, Math.min(200, Number(draft.archiveAfter) || 40));
         const archiveKeepRecent = Math.max(1, Math.min(archiveAfter - 1, Number(draft.archiveKeepRecent) || 5));
@@ -104,15 +109,16 @@ const StoryTheaterEditor: React.FC<Props> = ({ initial, characters, user, masks,
     };
 
     return <div className="story-setup flex h-full w-full flex-col bg-stone-100 text-slate-800">
-        <header className="story-safe-header shrink-0 border-b border-slate-200">
-            <div className="mx-auto flex min-h-[64px] max-w-2xl items-center gap-[6px] whitespace-nowrap px-[8px]">
-                <button type="button" aria-label="返回" disabled={summarizing || saving} onClick={onCancel} className="grid h-[44px] w-[44px] shrink-0 place-items-center rounded-full"><ArrowLeft size={20} /></button>
+        <header className="sully-side-bleed story-safe-header shrink-0 border-b border-slate-200">
+            <div className="mx-auto flex min-h-[64px] short:min-h-11 max-w-2xl items-center gap-[6px] whitespace-nowrap px-[8px]">
+                <button type="button" aria-label="返回" disabled={saving} onClick={onCancel} className="grid h-[44px] w-[44px] shrink-0 place-items-center rounded-full"><ArrowLeft size={20} /></button>
                 <h1 className="min-w-0 flex-1 truncate text-[clamp(16px,1rem,22px)] font-semibold">{initial.title ? '剧情设置' : '新增剧情'}</h1>
                 <button type="button" className="min-h-[44px] shrink-0 px-[4px] text-[13px] font-semibold text-violet-700"
                     onClick={() => { memorySection.current?.focus({ preventScroll: true }); memorySection.current?.scrollIntoView({ block: 'start' }); }}>记忆设置</button>
                 <button onClick={save} disabled={saving || summarizing || !draft.title.trim() || !canStart} className="min-h-[44px] shrink-0 rounded-full bg-slate-900 px-[10px] text-[13px] font-bold text-white disabled:opacity-50">{saving ? '保存中' : '保存并进入'}</button>
             </div>
         </header>
+        {summary.running && <GenerationStatus generation={summary} layout='inline' className='mx-5 mt-3 shrink-0' />}
         <main className='story-page-scroll min-w-0 flex-1 overflow-y-auto px-[16px] py-6 pb-28 [overflow-wrap:anywhere] sm:px-5'><fieldset disabled={summarizing || saving} className='min-w-0 max-w-2xl mx-auto space-y-8'>
             <section>
                 <div className='text-xs tracking-[.22em] uppercase font-bold text-violet-500'>01 / Story</div>
@@ -220,6 +226,7 @@ const StoryTheaterEditor: React.FC<Props> = ({ initial, characters, user, masks,
                         <p className="text-xs text-slate-600">{pendingLayers === null ? '正在读取剧情…' : pendingLayers + ' 层未归档'}（一条输入或回复算一层）</p>
                         <button type="button" onClick={() => void summarize()} disabled={summarizing || saving || !pendingLayers || !hasCompleteReply || !draft.title.trim()} className="story-primary w-full rounded-xl py-3 text-sm font-bold disabled:opacity-50">{summarizing ? '正在总结…' : '手动总结'}</button>
                         {!!pendingLayers && !hasCompleteReply && <p className="text-xs text-slate-500">请先完成本轮回复，再总结。</p>}
+                        {summary.failure && <GenerationStatus generation={summary} onRetry={summarize} />}
                         {summaryError && <p role="alert" className="text-xs text-rose-700">{summaryError}</p>}
                     </div> : <div>
                         <div className="grid grid-cols-2 items-end gap-3">
@@ -256,7 +263,7 @@ const StoryTheaterEditor: React.FC<Props> = ({ initial, characters, user, masks,
                         <div><div className='text-sm font-semibold'>不发送高级采样参数</div><p className='mt-1 text-xs leading-5 text-slate-500'>默认关闭。仅当接口不接受这些字段时开启；开启后不发送 top_p、frequency_penalty 和 presence_penalty。</p></div>
                         <Toggle label='不发送高级采样参数' value={draft.omitSamplingParams === true} onChange={value => update('omitSamplingParams', value)} />
                     </div>
-                    {draft.omitSamplingParams && <p className='mt-3 border-l-2 border-amber-400 pl-3 text-xs leading-5 text-amber-700'>这会忽略当前预设中的三项参数，包括非默认值。正常支持酒馆参数的接口请保持关闭。</p>}
+                    {draft.omitSamplingParams && <p className='mt-3 border-l-2 border-amber-400 pl-3 text-xs leading-5 text-amber-700'>开启后会忽略当前预设中的三项参数，包括非默认值。正常支持酒馆参数的接口请保持关闭。</p>}
                 </div>
                 <div className='mt-5 pt-4 border-t border-slate-200'>
                     <div className='flex items-start justify-between gap-5'>
@@ -285,7 +292,7 @@ const StoryTheaterEditor: React.FC<Props> = ({ initial, characters, user, masks,
                 {!draft.title.trim() && <button type='button' onClick={() => {
                     titleInput.current?.focus({ preventScroll: true });
                     titleInput.current?.scrollIntoView({ block: 'center' });
-                }} className='block w-full py-2 text-center text-xs font-semibold text-violet-600 underline underline-offset-4'>还没有起名字哦，点这里给剧情起个名字</button>}
+                }} className='block w-full py-2 text-center text-xs font-semibold text-violet-600 underline underline-offset-4'>剧情尚未命名，点击填写名称</button>}
                 <button onClick={save} disabled={saving || !draft.title.trim() || !canStart} className='w-full py-4 rounded-2xl bg-slate-900 text-white text-sm font-bold disabled:opacity-30'>{saving ? '正在保存……' : '保存并进入剧情'}</button>
             </div>
         </fieldset></main>

@@ -14,9 +14,17 @@ import { loadCharacterContextMessages } from '../utils/chatContextRange';
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useOS } from '../context/OSContext';
+import { useImagePicker } from '../hooks/useImagePicker';
+import { processImage } from '../utils/file';
 import { DB } from '../utils/db';
 import { ContextBuilder } from '../utils/context';
-import { safeResponseJson } from '../utils/safeApi';
+import { safeFetchJson, extractContent } from '../utils/safeApi';
+import { useGeneration } from '../hooks/useGeneration';
+import { getGenerationState } from '../utils/generationRuns';
+import { throwIfAborted } from '../utils/abortSignal';
+import type { RequestFailure } from '../utils/requestFailure';
+import { createLocalId } from '../utils/localId';
+import GenerationStatus from './os/GenerationStatus';
 import { CharacterProfile } from '../types';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
 import { shareOrDownloadBlob } from '../utils/shareExport';
@@ -25,14 +33,24 @@ import ApiSlotEditor from './settings/ApiSlotEditor';
 import { pickDialogueApi } from '../utils/characterApi';
 import { dataUrlToBlob, isImageValue, putImageBlob, resolveRefToDataUrl } from '../utils/blobRef';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
+import chocolateBottom from '../assets/whiteday/chocolate-bottom.webp';
+import chocolateTop from '../assets/whiteday/chocolate-top.webp';
+import fallbackBottom from '../assets/whiteday/fallback-bottom.webp';
+import fallbackTop from '../assets/whiteday/fallback-top.webp';
 
 // ============================================================
-// 美术资产配置（用户填入实际 PNG URL 后生效）
-// 留空则使用纯色占位背景
+// 手作巧克力的两层底图，尺寸相同、叠放对齐。随应用发布，见 docs/static-resource-cache.md「内置角色的图片」
 // ============================================================
 export const WHITEDAY_ASSETS = {
-    chocolateBottom: 'https://cdn.jsdelivr.net/gh/qegj567-cloud/SullyOS-assets@main/bgm/SULLY/001.png', // 底层：完整巧克力心形
-    chocolateTop: 'https://cdn.jsdelivr.net/gh/qegj567-cloud/SullyOS-assets@main/bgm/SULLY/002.png',    // 顶层：外框（中心透明），覆盖用户照片外缘
+    chocolateBottom, // 底层：完整巧克力心形，同时是照片的遮罩
+    chocolateTop,    // 顶层：外框（中心透明），覆盖用户照片外缘
+};
+
+// 底图加载失败时的简化心形，两层一起换。遮罩图失效会让用户的照片整个消失、导出也会中断，所以不能只隐藏。
+// 用不到 4 KB 的位图，构建时会内联进代码；不用 SVG，它在 WebKit 里没有固定的原始尺寸，html2canvas 截图会错位。
+export const WHITEDAY_FALLBACK_ASSETS: typeof WHITEDAY_ASSETS = {
+    chocolateBottom: fallbackBottom,
+    chocolateTop: fallbackTop,
 };
 
 // ============================================================
@@ -154,7 +172,7 @@ const getSpriteForEmotion = (char: CharacterProfile, emotion: string): string =>
     return '';
 };
 
-const extractJSON = (text: string): any => {
+export const extractJSON = (text: string): any => {
     try {
         const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/);
         if (fenced) return JSON.parse(fenced[1]);
@@ -188,21 +206,21 @@ const WhiteDayPopup: React.FC<WhiteDayPopupProps> = ({ onView, onDismiss, onChec
     return (
         <div className="fixed inset-0 z-[9998] flex items-center justify-center p-5 animate-fade-in">
             <div className="absolute inset-0 bg-black/50 backdrop-blur-md" />
-            <div className="relative w-full max-w-sm bg-white/95 backdrop-blur-xl rounded-[2.5rem] shadow-2xl border border-amber-200/50 overflow-hidden animate-slide-up">
+            <div className="relative w-full max-w-sm bg-white/95 backdrop-blur-xl rounded-[2.5rem] shadow-2xl border border-amber-200/50 overflow-hidden animate-slide-up short:max-h-full short:overflow-y-auto">
                 {/* 装饰性背景 */}
                 <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-bl from-amber-100/60 to-transparent rounded-bl-full pointer-events-none" />
                 <div className="absolute bottom-0 left-0 w-24 h-24 bg-gradient-to-tr from-orange-50/40 to-transparent rounded-tr-full pointer-events-none" />
 
                 {/* Header */}
-                <div className="pt-8 pb-4 px-6 text-center relative">
-                    <div className="text-4xl mb-3 animate-bounce">🍫</div>
+                <div className="pt-8 pb-4 short:pt-5 px-6 text-center relative">
+                    <div className="text-4xl mb-3 short:hidden animate-bounce">🍫</div>
                     <h2 className="text-lg font-extrabold text-slate-800">{sullyName || 'Sully'}好像有事找你？</h2>
                     <p className="text-[11px] text-amber-400 mt-1.5 font-medium">2026 White Day Special</p>
                     <p className="text-[10px] text-slate-400 mt-2 leading-relaxed">想听其他角色的心声？可以在桌面「特别时光」中找到</p>
                 </div>
 
                 {/* Buttons */}
-                <div className="px-6 pb-8 pt-2 space-y-3 relative">
+                <div className="px-6 pb-8 pt-2 short:pb-4 space-y-3 relative">
                     <button
                         onClick={onView}
                         className="w-full py-3.5 bg-gradient-to-r from-amber-500 to-orange-500 text-white font-bold rounded-2xl shadow-lg shadow-amber-200 active:scale-95 transition-transform text-sm flex items-center justify-center gap-2"
@@ -319,14 +337,10 @@ const SpriteDialogBox: React.FC<SpriteDialogBoxProps> = ({
                     />
                 </div>
             )}
-            {indicator && (
-                <div className="absolute top-5 left-4 z-30">{indicator}</div>
-            )}
-
             {/* 立绘调整按钮（没立绘时隐藏，避免调整一个看不见的东西） */}
             {onSpriteConfigChange && hasSprite && (
                 <button
-                    className="absolute top-5 right-4 z-30 w-8 h-8 flex items-center justify-center rounded-full bg-white/10 border border-white/20 control-zone"
+                    className="before:absolute before:-inset-[5px] before:content-[''] absolute top-5 right-4 z-30 w-8 h-8 flex items-center justify-center rounded-full bg-white/10 border border-white/20 control-zone"
                     onClick={(e) => { e.stopPropagation(); setShowSettings(s => !s); }}
                 >
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 text-white/60">
@@ -342,7 +356,7 @@ const SpriteDialogBox: React.FC<SpriteDialogBoxProps> = ({
                     <div className="bg-black/70 backdrop-blur-xl rounded-2xl border border-white/15 p-4 w-52 shadow-2xl">
                         <div className="flex items-center justify-between mb-3">
                             <span className="text-[11px] font-bold text-white/80">立绘调整</span>
-                            <button onClick={(e) => { e.stopPropagation(); onSaveSpriteConfig?.(); setShowSettings(false); }} className="text-[10px] text-amber-400 font-bold">完成</button>
+                            <button onClick={(e) => { e.stopPropagation(); onSaveSpriteConfig?.(); setShowSettings(false); }} className="relative before:absolute before:-inset-x-3 before:-inset-y-2.5 before:content-[''] text-xs text-amber-400 font-bold">完成</button>
                         </div>
                         <div className="space-y-3">
                             <div>
@@ -366,7 +380,7 @@ const SpriteDialogBox: React.FC<SpriteDialogBoxProps> = ({
                                 </div>
                                 <input type="range" min="-50" max="50" step="1" value={spriteY} onChange={(e) => onSpriteConfigChange(spriteScale, spriteX, parseInt(e.target.value))} className="w-full h-1 bg-white/20 rounded-full appearance-none cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-amber-400" />
                             </div>
-                            <button onClick={(e) => { e.stopPropagation(); onSpriteConfigChange(1, 0, 0); }} className="w-full text-[10px] text-white/40 py-1.5">重置默认</button>
+                            <button onClick={(e) => { e.stopPropagation(); onSpriteConfigChange(1, 0, 0); }} className="w-full text-xs text-white/60 py-1.5">重置默认</button>
                         </div>
                     </div>
                 </div>
@@ -383,6 +397,7 @@ const SpriteDialogBox: React.FC<SpriteDialogBoxProps> = ({
                     ) : (
                         <TokenImg
                             value={sprite}
+                            hideOnError
                             className="h-full w-auto max-w-none drop-shadow-lg transition-all duration-300"
                             style={{ transform: `scale(${spriteScale}) translate(${spriteX}%, ${spriteY}%)` }}
                             alt=""
@@ -391,28 +406,31 @@ const SpriteDialogBox: React.FC<SpriteDialogBoxProps> = ({
                 </div>
             )}
 
-            {/* Dialogue */}
-            <div className="absolute bottom-0 left-0 right-0 p-4 pb-8 z-20">
-                <div className="bg-white/10 backdrop-blur-md rounded-2xl p-4 border border-white/20">
+            {/* Dialogue。iOS 全屏时外壳比屏幕多画一段底部安全区（--standalone-safe-area-bottom），这里要连同安全区一起让开 */}
+            <div className="absolute bottom-0 left-0 right-0 px-4 pt-4 z-20"
+                style={{ paddingBottom: 'max(2rem, calc(var(--safe-bottom) + var(--standalone-safe-area-bottom, 0px) + 0.75rem))' }}>
+                {/* 页面底色是浅粉渐变，卡片用近白底配深色字，有没有立绘都看得清 */}
+                <div className="bg-white/90 backdrop-blur-md rounded-2xl p-4 border border-white/60 shadow-lg">
                     {questionText && (
-                        <div className="mb-3 pb-2.5 border-b border-white/10">
-                            <p className="text-[10px] text-white/40 mb-1 font-medium">这道题问的是——</p>
-                            <p className="text-xs text-white/75 leading-relaxed">{questionText}</p>
+                        <div className="mb-3 pb-2.5 border-b border-rose-900/10">
+                            <p className="text-[10px] text-rose-900/75 mb-1 font-medium">这道题问的是——</p>
+                            <p className="text-xs text-slate-700 leading-relaxed">{questionText}</p>
                         </div>
                     )}
                     <div className="flex items-center gap-2 mb-2">
                         {hasSprite && (
-                            <TokenImg value={char.avatar} className="w-6 h-6 rounded-full object-cover border border-white/30 shrink-0" alt="" />
+                            <TokenImg value={char.avatar} className="w-6 h-6 rounded-full object-cover border border-rose-900/10 shrink-0" alt="" />
                         )}
-                        <span className="text-white/80 text-xs font-bold">{char.name}</span>
-                        {subInfo && <span className="ml-auto text-white/40 text-xs">{subInfo}</span>}
+                        <span className="text-rose-900 text-xs font-bold">{char.name}</span>
+                        {subInfo && <span className="ml-auto text-rose-900/75 text-xs">{subInfo}</span>}
+                        {indicator}
                     </div>
-                    <p className="text-white text-sm leading-relaxed min-h-[52px]">
+                    <p className="text-slate-800 text-sm leading-relaxed min-h-[52px]">
                         {text}
-                        {isAnimating && <span className="inline-block w-0.5 h-4 bg-white/60 ml-0.5 animate-pulse align-middle" />}
+                        {isAnimating && <span className="inline-block w-0.5 h-4 bg-rose-900/60 ml-0.5 animate-pulse align-middle" />}
                     </p>
+                    {hintText && <p className="text-center text-rose-900/75 text-xs mt-2">{hintText}</p>}
                 </div>
-                {hintText && <p className="text-center text-white/30 text-xs mt-3">{hintText}</p>}
             </div>
         </div>
     );
@@ -435,6 +453,7 @@ export const WhiteDaySession: React.FC<WhiteDaySessionProps> = ({ charId, onClos
     // 如果已有完成记录，直接进入查看结果界面
     const getInitialPhase = (): Phase => {
         if (!charId) return 'select';
+        if (getGenerationState(`whiteday:${charId}:review`).status === 'running') return 'loading_review';
         const char = characters.find(c => c.id === charId);
         if (char?.specialMomentRecords?.[WHITEDAY_RECORD_KEY]) return 'view_result';
         return 'loading_quiz';
@@ -465,10 +484,33 @@ export const WhiteDaySession: React.FC<WhiteDaySessionProps> = ({ charId, onClos
 
     // Export
     const [isExporting, setIsExporting] = useState(false);
+    const [chocolateFailed, setChocolateFailed] = useState(false);
+    const chocolate = chocolateFailed ? WHITEDAY_FALLBACK_ASSETS : WHITEDAY_ASSETS;
+    const handleChocolateError = () => {
+        console.warn('[白色情人节] 巧克力底图加载失败，换用简化图形');
+        setChocolateFailed(true);
+    };
     const [exportedBase64, setExportedBase64] = useState<string>('');
     const [isSendingToRoom, setIsSendingToRoom] = useState(false);
 
-    const [errorMsg, setErrorMsg] = useState('');
+    // 题目和巧克力点评只在这一页里，离开就停；评阅会存进记录，离开后照常完成，回来能看到
+    const [visitId] = useState(createLocalId);
+    const recordOrSelect = (): Phase => char?.specialMomentRecords?.[WHITEDAY_RECORD_KEY] ? 'view_result' : 'select';
+    const quizRun = useGeneration(`whiteday:${visitId}:quiz`, {
+        onSettled: outcome => { if (outcome === 'stopped') setPhase(recordOrSelect()); },
+    });
+    const commentRun = useGeneration(`whiteday:${visitId}:comment`, {
+        onSettled: outcome => { if (outcome !== 'done') setPhase('decorate'); },
+    });
+    const reviewRun = useGeneration(`whiteday:${selectedCharId}:review`, {
+        onSettled: outcome => {
+            if (outcome !== 'done') setPhase(quizData ? 'quiz' : recordOrSelect());
+            else if (!quizData) setPhase('view_result');
+        },
+    });
+    const leaveRef = useRef(() => {});
+    leaveRef.current = () => { quizRun.stop(); commentRun.stop(); };
+    useEffect(() => () => leaveRef.current(), []);
 
     // 立绘配置（同步自 char.spriteConfig，可在对话界面调整）
     const [localSpriteScale, setLocalSpriteScale] = useState(1.0);
@@ -499,7 +541,7 @@ export const WhiteDaySession: React.FC<WhiteDaySessionProps> = ({ charId, onClos
     const confirmRestartQuiz = async () => {
         const ok = await requestConfirm({
             title: '重新答题并换一套题目？',
-            message: '将清除当前的答题、评价与已保存的白色情人节明信片记录，并重新出题。',
+            message: '将重新出题。新一次答题评阅完成后，会替换已保存的答题、评价与明信片记录。',
             confirmText: '确认重答',
             variant: 'danger',
         });
@@ -511,15 +553,7 @@ export const WhiteDaySession: React.FC<WhiteDaySessionProps> = ({ charId, onClos
         setCustomImage(null);
         setCommentLines([]);
         setExportedBase64('');
-        setErrorMsg('');
-        // 清除角色已有记录（重新开始）
-        if (char) {
-            const prev = char.specialMomentRecords || {};
-            const updated = { ...prev };
-            delete updated[WHITEDAY_RECORD_KEY];
-            updateCharacter(char.id, { specialMomentRecords: updated });
-        }
-        try { localStorage.removeItem(WHITEDAY_COMPLETED_KEY); } catch { /* */ }
+        // 旧记录留到新一次评阅完成时才替换，出题失败或中途离开都还能查看
         setPhase('loading_quiz');
     };
 
@@ -614,14 +648,11 @@ export const WhiteDaySession: React.FC<WhiteDaySessionProps> = ({ charId, onClos
     // API 调用 1：生成题目
     // ============================================================
     const generateQuiz = async (cId: string) => {
-
-        const c = characters.find(ch => ch.id === cId);
-        if (!c || !apiConfig) {
-            setErrorMsg('找不到角色或 API 未配置');
-            setPhase('select');
-            return;
-        }
-        try {
+        reviewRun.dismiss(); // 上一套题的评阅失败不带到新题目里
+        const quiz = await quizRun.run('生成题目中…', async gen => {
+            const c = characters.find(ch => ch.id === cId);
+            if (!c) throw new Error('未找到该角色。请重新选择。');
+            if (!apiConfig?.baseUrl) throw new Error('尚未配置 API。请在「设置」中填写后重试。');
             const msgs = await loadCharacterContextMessages(c);
             const recentMsgs = msgs
                 .map(m => `${m.role}: ${m.type === 'image' ? '[图片]' : m.content}`)
@@ -690,7 +721,7 @@ export const WhiteDaySession: React.FC<WhiteDaySessionProps> = ({ charId, onClos
   ]
 }`;
 
-            const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+            const data = await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
                 body: JSON.stringify({
@@ -700,30 +731,19 @@ export const WhiteDaySession: React.FC<WhiteDaySessionProps> = ({ charId, onClos
                     ])),
                     temperature: 0.85,
                 }),
-                __sullyMeta: {
-                    appId: 'special-moments',
-                    appName: '白色情人节',
-                    charId: c.id,
-                    charName: c.name,
-                    purpose: '默契问答出题',
-                },
-            } as RequestInit);
-
-            if (!response.ok) throw new Error(`API 错误: ${response.status}`);
-            const data = await safeResponseJson(response);
-            const content = data.choices?.[0]?.message?.content;
-            if (!content) throw new Error('AI 返回为空');
+                signal: gen.signal,
+            }, 0, 0, { appId: 'special-moments', appName: '白色情人节', charId: c.id, charName: c.name, purpose: '默契问答出题' });
+            const content = extractContent(data);
+            if (!content) throw new Error('模型返回内容为空。请重试。');
 
             const parsed = extractJSON(content) as WhiteDayQuizData;
-            if (!parsed?.questions || parsed.questions.length === 0) throw new Error('题目解析失败，请重试');
-
-            setQuizData(parsed);
-            setUserAnswers(new Array(parsed.questions.length).fill(-1));
-            setPhase('quiz');
-        } catch (e: any) {
-            console.error('Quiz generation failed:', e);
-            setErrorMsg(e.message || '生成题目失败');
-        }
+            if (!parsed?.questions || parsed.questions.length === 0) throw new Error('题目的格式有误。请重试。');
+            return parsed;
+        });
+        if (!quiz) return;
+        setQuizData(quiz);
+        setUserAnswers(new Array(quiz.questions.length).fill(-1));
+        setPhase('quiz');
     };
 
     // ============================================================
@@ -772,7 +792,7 @@ export const WhiteDaySession: React.FC<WhiteDaySessionProps> = ({ charId, onClos
 
         if (!char || !quizData || !apiConfig) return;
         setPhase('loading_review');
-        try {
+        const review = await reviewRun.run('评阅中…', async gen => {
             await injectMemoryPalace(char, undefined, '白色情人节 回顾我们的关系');
             const characterContextInput = { char, user: userProfile, includeDetailedMemories: true };
 
@@ -826,7 +846,7 @@ ${answerSummary}
   "chocolateDialogue": "（仅当 finalScore >= ${QUIZ_PASS_SCORE} 时填写）告诉 ${userProfile.name} 巧克力做好了，可以去装饰啦！"
 }`;
 
-            const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+            const data = await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
                 body: JSON.stringify({
@@ -836,54 +856,40 @@ ${answerSummary}
                     ])),
                     temperature: 0.82,
                 }),
-                __sullyMeta: {
-                    appId: 'special-moments',
-                    appName: '白色情人节',
-                    charId: char.id,
-                    charName: char.name,
-                    purpose: '默契答卷批改',
-                },
-            } as RequestInit);
-
-            if (!response.ok) throw new Error(`API 错误: ${response.status}`);
-            const data = await safeResponseJson(response);
-            const content = data.choices?.[0]?.message?.content;
-            if (!content) throw new Error('AI 返回为空');
+                signal: gen.signal,
+            }, 0, 0, { appId: 'special-moments', appName: '白色情人节', charId: char.id, charName: char.name, purpose: '默契答卷批改' });
+            const content = extractContent(data);
+            if (!content) throw new Error('模型返回内容为空。请重试。');
 
             const parsed = extractJSON(content) as WhiteDayReviewData;
-            if (!parsed?.reviews) throw new Error('评阅结果解析失败');
-
-            setReviewData(parsed);
-            setReviewLineIndex(0);
-            setPhase('reviewing');
+            if (!parsed?.reviews) throw new Error('评阅结果的格式有误。请重试。');
+            gen.commit();
             // 异步发送测验结果卡片到聊天，不阻塞流程
             sendQuizCardToChat(parsed, quizData.questions, userAnswers);
             // 保存测验数据到角色记录（不含明信片图片，export 时再更新）
-            if (char) {
-                const prev = char.specialMomentRecords || {};
-                updateCharacter(char.id, {
-                    specialMomentRecords: {
-                        ...prev,
-                        [WHITEDAY_RECORD_KEY]: {
-                            content: JSON.stringify({
-                                score: parsed.finalScore,
-                                quizData: quizData,
-                                userAnswers: userAnswers,
-                                reviewData: parsed,
-                            }),
-                            timestamp: Date.now(),
-                            source: 'generated',
-                        },
+            updateCharacter(char.id, prev => ({
+                specialMomentRecords: {
+                    ...(prev.specialMomentRecords || {}),
+                    [WHITEDAY_RECORD_KEY]: {
+                        content: JSON.stringify({
+                            score: parsed.finalScore,
+                            quizData: quizData,
+                            userAnswers: userAnswers,
+                            reviewData: parsed,
+                        }),
+                        timestamp: Date.now(),
+                        source: 'generated',
                     },
-                });
-            }
+                },
+            }));
             // 标记为已完成，避免重新打开 App 时再次弹出活动弹窗
             try { localStorage.setItem(WHITEDAY_COMPLETED_KEY, Date.now().toString()); } catch { /* */ }
-        } catch (e: any) {
-            console.error('Review generation failed:', e);
-            setErrorMsg(e.message || '评阅失败，请重试');
-            setPhase('quiz');
-        }
+            return parsed;
+        });
+        if (!review) return;
+        setReviewData(review);
+        setReviewLineIndex(0);
+        setPhase('reviewing');
     };
 
     // ============================================================
@@ -892,16 +898,18 @@ ${answerSummary}
     const generateComment = async () => {
 
         if (!char || !apiConfig || !canvasRef.current) return;
-        try {
+        const canvasElement = canvasRef.current;
+        const lines = await commentRun.run('截图发给 TA 看…', async gen => {
             // 截图必须在 setPhase 之前完成，否则元素会被卸载导致 html2canvas 报错
             const mod = await import('html2canvas');
             const html2canvas = mod.default;
-            const canvas = await html2canvas(canvasRef.current, {
+            const canvas = await html2canvas(canvasElement, {
                 backgroundColor: null,
                 scale: 2,
                 useCORS: true,
                 logging: false,
             });
+            throwIfAborted(gen.signal);
             const imageBase64 = canvas.toDataURL('image/png');
             setPhase('loading_comment');
 
@@ -918,55 +926,28 @@ ${answerSummary}
 [emotion] "你说的话"
 [emotion] 动作或表情描述`;
 
-            const endpoint = `${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`;
-            const headers = { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` };
-            const commentMeta = {
-                appId: 'special-moments',
-                appName: '白色情人节',
-                charId: char.id,
-                charName: char.name,
-                purpose: '手作巧克力点评',
-            };
-            let response = await fetch(endpoint, {
+            const ask = async (content: unknown) => safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST',
-                headers,
+                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
                 body: JSON.stringify({
                     model: apiConfig.model,
-                    messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.whiteDay' }, [
-                        {
-                            role: 'user',
-                            content: [
-                                { type: 'text', text: prompt },
-                                { type: 'image_url', image_url: { url: imageBase64 } },
-                            ],
-                        },
-                    ])),
+                    messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.whiteDay' }, [{ role: 'user', content }])),
                     temperature: 0.88,
                 }),
-                __sullyMeta: commentMeta,
-            } as RequestInit);
+                signal: gen.signal,
+            }, 0, 0, { appId: 'special-moments', appName: '白色情人节', charId: char.id, charName: char.name, purpose: '手作巧克力点评' });
 
-            // 模型不支持视觉时降级为纯文字评价
-            if (!response.ok && (response.status === 400 || response.status === 422)) {
-                const fallbackPrompt = `你和 ${userProfile.name} 一起做了一块白色情人节巧克力（主要是你做的，${userProfile.name} 帮忙装饰了照片）。请用你的性格评价一下你们的作品——可以说说一起做的感受，也可以调皮地调侃。\n\n**仅限使用以下情绪标签**: ${availableEmotions.join(', ')}\n\n输出格式（每行一个节拍，2-4行）：\n[emotion] "你说的话"\n[emotion] 动作或表情描述`;
-                response = await fetch(endpoint, {
-                    method: 'POST',
-                    headers,
-                    body: JSON.stringify({
-                        model: apiConfig.model,
-                        messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.whiteDay' }, [
-                            { role: 'user', content: fallbackPrompt },
-                        ])),
-                        temperature: 0.88,
-                    }),
-                    __sullyMeta: commentMeta,
-                } as RequestInit);
-            }
-
-            if (!response.ok) throw new Error(`API 错误: ${response.status}`);
-            const data = await safeResponseJson(response);
-            const content = data.choices?.[0]?.message?.content;
-            if (!content) throw new Error('AI 返回为空');
+            const data = await ask([
+                { type: 'text', text: prompt },
+                { type: 'image_url', image_url: { url: imageBase64 } },
+            ]).catch(error => {
+                // 模型不支持视觉时降级为纯文字评价
+                if (![400, 422].includes((error as RequestFailure).httpStatus ?? 0)) throw error;
+                console.warn('[白色情人节] 模型不收图片，改为纯文字点评', error);
+                return ask(`你和 ${userProfile.name} 一起做了一块白色情人节巧克力（主要是你做的，${userProfile.name} 帮忙装饰了照片）。请用你的性格评价一下你们的作品——可以说说一起做的感受，也可以调皮地调侃。\n\n**仅限使用以下情绪标签**: ${availableEmotions.join(', ')}\n\n输出格式（每行一个节拍，2-4行）：\n[emotion] "你说的话"\n[emotion] 动作或表情描述`);
+            });
+            const content = extractContent(data);
+            if (!content) throw new Error('模型返回内容为空。请重试。');
 
             // 解析情绪行
             const parsed: { text: string; emotion: string }[] = [];
@@ -982,14 +963,12 @@ ${answerSummary}
             }
             if (parsed.length === 0) parsed.push({ emotion: 'happy', text: content });
 
-            setCommentLines(parsed);
-            setCommentLineIndex(0);
-            setPhase('commenting');
-        } catch (e: any) {
-            console.error('Comment generation failed:', e);
-            addToast('评价生成失败（需要支持视觉功能的模型）', 'error');
-            setPhase('decorate');
-        }
+            return parsed;
+        });
+        if (!lines) return;
+        setCommentLines(lines);
+        setCommentLineIndex(0);
+        setPhase('commenting');
     };
 
     // ============================================================
@@ -1052,14 +1031,7 @@ ${answerSummary}
         setCustomImage(createDefaultCustomImage(src));
     };
 
-    const handleFileUpload = (file: File) => {
-        const reader = new FileReader();
-        reader.onload = (e) => {
-            const base64 = e.target?.result as string;
-            if (base64) addCustomImage(base64);
-        };
-        reader.readAsDataURL(file);
-    };
+    const photoPicker = useImagePicker('白色情人节明信片', async file => addCustomImage(await processImage(file)));
 
     // ============================================================
     // 下载/分享辅助：原生强制系统分享，移动 Web 优先文件分享，桌面 Web 才下载。
@@ -1124,10 +1096,11 @@ ${answerSummary}
         };
 
         // 加载巧克力图层
-        const [bottomImg, topImg] = await Promise.all([
-            loadImg(WHITEDAY_ASSETS.chocolateBottom),
-            loadImg(WHITEDAY_ASSETS.chocolateTop),
-        ]);
+        const loadChocolate = (art: typeof WHITEDAY_ASSETS) => Promise.all([loadImg(art.chocolateBottom), loadImg(art.chocolateTop)]);
+        const [bottomImg, topImg] = await loadChocolate(chocolate).catch(() => {
+            handleChocolateError();
+            return loadChocolate(WHITEDAY_FALLBACK_ASSETS);
+        });
 
         const cx = SIDE_PAD; // 巧克力区左上角 x
         const cy = SIDE_PAD; // 巧克力区左上角 y
@@ -1307,8 +1280,7 @@ ${answerSummary}
 
             if (apiConfig) {
                 try {
-                    const endpoint = `${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`;
-                    const resp = await fetch(endpoint, {
+                    const text = extractContent(await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
                         body: JSON.stringify({
@@ -1322,26 +1294,15 @@ ${answerSummary}
                             }],
                             temperature: 0.7,
                         }),
-                        __sullyMeta: {
-                            appId: 'special-moments',
-                            appName: '白色情人节',
-                            charId: char.id,
-                            charName: char.name,
-                            purpose: '巧克力摆件生成',
-                        },
-                    } as RequestInit);
-                    if (resp.ok) {
-                        const data = await resp.json();
-                        const text = data.choices?.[0]?.message?.content?.trim() || '';
-                        const jsonMatch = text.match(/\{[\s\S]*?\}/);
-                        if (jsonMatch) {
-                            const parsed = JSON.parse(jsonMatch[0]);
-                            if (parsed.name) itemName = parsed.name;
-                            if (parsed.desc) itemDesc = parsed.desc;
-                        }
+                    }, 0, 0, { appId: 'special-moments', appName: '白色情人节', charId: char.id, charName: char.name, purpose: '巧克力摆件生成' }));
+                    const jsonMatch = text.match(/\{[\s\S]*?\}/);
+                    if (jsonMatch) {
+                        const parsed = JSON.parse(jsonMatch[0]);
+                        if (parsed.name) itemName = parsed.name;
+                        if (parsed.desc) itemDesc = parsed.desc;
                     }
-                } catch {
-                    // AI 失败时使用默认值
+                } catch (e) {
+                    console.warn('[白色情人节] 摆件名称生成失败，使用默认名称', e);
                 }
             }
 
@@ -1366,10 +1327,12 @@ ${answerSummary}
                 const existing: any[] = raw ? JSON.parse(raw) : [];
                 existing.push(newAsset);
                 await DB.saveAsset('room_custom_assets_list', JSON.stringify(existing));
-            } catch { /* 写入失败不阻塞 */ }
+            } catch (e) {
+                // 不阻塞摆放：小屋里那一件不依赖家具库
+                console.error('[白色情人节] 摆件存入家具库失败', e);
+            }
 
             // 2. 同时摆放到当前房间
-            const currentItems = char.roomConfig?.items || [];
             const newItem = {
                 id: `whiteday_choco_${Date.now()}`,
                 name: itemName,
@@ -1382,13 +1345,14 @@ ${answerSummary}
                 isInteractive: true,
                 descriptionPrompt: itemDesc,
             };
-            updateCharacter(char.id, {
+            // 起名要等一次请求，期间用户可能去小屋挪过家具
+            updateCharacter(char.id, prev => ({
                 roomConfig: {
-                    ...(char.roomConfig || { items: [] }),
-                    items: [...currentItems, newItem],
+                    ...(prev.roomConfig || { items: [] }),
+                    items: [...(prev.roomConfig?.items || []), newItem],
                 },
-            });
-            addToast(`已发送到 ${char.name} 的小屋！`, 'success');
+            }));
+            addToast(`已发送至 ${char.name} 的小屋！`, 'success');
         } catch {
             addToast('发送失败', 'error');
         } finally {
@@ -1441,21 +1405,20 @@ ${answerSummary}
 
     // 加载中
     if (phase === 'loading_quiz' || phase === 'loading_review' || phase === 'loading_comment') {
-        const loadingText =
-            phase === 'loading_quiz' ? '生成题目中…' :
-            phase === 'loading_review' ? '评阅中…' : '截图发给 TA 看…';
+        const leaveQuiz = () => { quizRun.dismiss(); setPhase(recordOrSelect()); };
+        const run = phase === 'loading_quiz' ? quizRun : phase === 'loading_review' ? reviewRun : commentRun;
         return (
-            <div className="fixed inset-0 z-[9997] bg-gradient-to-b from-amber-50 to-white flex flex-col items-center justify-center gap-4">
-                <div className="w-12 h-12 rounded-full border-4 border-amber-300 border-t-amber-600 animate-spin" />
-                <p className="text-sm text-amber-700">{loadingText}</p>
-                {errorMsg && (
-                    <div className="mt-4 px-6 text-center">
-                        <p className="text-red-500 text-sm mb-3">{errorMsg}</p>
-                        <button onClick={() => { setErrorMsg(''); setPhase('select'); }} className="px-6 py-2 rounded-full bg-amber-500 text-white text-sm">
-                            返回
-                        </button>
-                    </div>
+            <div className="fixed inset-0 z-[9997] bg-gradient-to-b from-amber-50 to-white flex flex-col items-center justify-center gap-4 px-6">
+                {quizRun.failure && phase === 'loading_quiz' ? (
+                    <GenerationStatus generation={{ ...quizRun, dismiss: leaveQuiz }} onRetry={() => void generateQuiz(selectedCharId)} className="w-full max-w-sm" />
+                ) : (
+                    <>
+                        <div className="w-12 h-12 rounded-full border-4 border-amber-300 border-t-amber-600 animate-spin" />
+                        <p role="status" className="text-sm text-amber-700">{run.label}</p>
+                        <button onClick={run.stop} disabled={run.canStop === false} className="disabled:invisible min-h-[40px] px-6 rounded-full bg-amber-500 text-white text-sm font-bold active:scale-95 transition-transform">停止</button>
+                    </>
                 )}
+                <button onClick={quizRun.failure ? leaveQuiz : onClose} className="min-h-[40px] px-6 text-sm text-amber-700">返回</button>
             </div>
         );
     }
@@ -1476,7 +1439,7 @@ ${answerSummary}
                     <div className="w-10" />
                 </div>
 
-                <div className="flex-1 overflow-y-auto p-4 pb-24">
+                <div className={`flex-1 overflow-y-auto p-4 ${reviewRun.failure ? 'pb-64' : 'pb-24'}`}>
                     {/* 角色开场白 */}
                     {quizData?.intro && (
                         <div className="mb-5 flex items-start gap-3 bg-amber-50 rounded-2xl p-4 border border-amber-100">
@@ -1521,6 +1484,7 @@ ${answerSummary}
                 </div>
 
                 <div className="absolute bottom-0 left-0 right-0 px-4 pb-8 pt-3 bg-white/90 backdrop-blur-sm border-t border-amber-50">
+                    <GenerationStatus generation={reviewRun} onRetry={() => void generateReview()} className="mb-3" />
                     <button
                         onClick={generateReview}
                         disabled={!allAnswered}
@@ -1564,7 +1528,7 @@ ${answerSummary}
                 onSaveSpriteConfig={handleSaveSpriteConfig}
                 indicator={
                     !isResultLine && line
-                        ? <span className={`text-2xl font-bold ${line.isCorrect ? 'text-green-300' : 'text-red-300'}`}>
+                        ? <span className={`text-lg leading-none font-bold ${line.isCorrect ? 'text-emerald-700' : 'text-red-600'}`}>
                             {line.isCorrect ? '✓' : '✗'}
                           </span>
                         : undefined
@@ -1578,7 +1542,7 @@ ${answerSummary}
         const score = reviewData?.finalScore ?? 0;
         return (
             <div className="fixed inset-0 z-[9997] bg-gradient-to-b from-amber-50 to-white flex flex-col items-center justify-center p-6 animate-fade-in">
-                <div className="text-5xl mb-4">😮‍💨</div>
+                <div className="text-5xl mb-4 short:hidden">😮‍💨</div>
                 <h2 className="text-xl font-bold text-amber-800 mb-2">答对了 {score} 题</h2>
                 <p className="text-sm text-amber-600 text-center mb-8">
                     还差一点！再好好想想，答对 {QUIZ_PASS_SCORE} 题就能装饰巧克力了～
@@ -1606,7 +1570,7 @@ ${answerSummary}
     // 装饰界面
     if (phase === 'decorate') {
         return (
-            <div className="fixed inset-0 z-[9997] bg-gradient-to-b from-rose-50 via-white to-pink-50 flex flex-col animate-fade-in">
+            <div className="fixed inset-0 z-[9997] bg-gradient-to-b from-rose-50 via-white to-pink-50 flex flex-col animate-fade-in short:overflow-y-auto">
                 {/* Header */}
                 <div className="h-14 flex items-center justify-between px-4 border-b border-rose-100 bg-white/80 backdrop-blur-sm shrink-0"
                     style={{ paddingTop: 'var(--chrome-top)', boxSizing: 'content-box' }}>
@@ -1630,10 +1594,10 @@ ${answerSummary}
                 </div>
 
                 {/* 画布区域 */}
-                <div className="flex-1 overflow-hidden flex items-center justify-center p-4">
+                <div className="flex-1 overflow-hidden flex items-center justify-center p-4 short:h-56 short:flex-none">
                     <div
                         ref={canvasRef}
-                        className="relative overflow-hidden bg-white"
+                        className="relative overflow-hidden bg-white short:!w-auto short:h-full short:max-h-[340px]"
                         style={{
                             width: '100%',
                             maxWidth: '340px',
@@ -1642,7 +1606,8 @@ ${answerSummary}
                     >
                         {/* 底层：完整巧克力心形 */}
                         <img
-                            src={WHITEDAY_ASSETS.chocolateBottom}
+                            src={chocolate.chocolateBottom}
+                            onError={handleChocolateError}
                             crossOrigin="anonymous"
                             className="absolute inset-0 w-full h-full object-contain pointer-events-none select-none"
                             alt=""
@@ -1652,8 +1617,8 @@ ${answerSummary}
                         <div
                             className="absolute inset-0"
                             style={{
-                                WebkitMaskImage: `url(${WHITEDAY_ASSETS.chocolateBottom})`,
-                                maskImage: `url(${WHITEDAY_ASSETS.chocolateBottom})`,
+                                WebkitMaskImage: `url(${chocolate.chocolateBottom})`,
+                                maskImage: `url(${chocolate.chocolateBottom})`,
                                 WebkitMaskSize: 'contain',
                                 maskSize: 'contain',
                                 WebkitMaskRepeat: 'no-repeat',
@@ -1700,7 +1665,8 @@ ${answerSummary}
 
                         {/* 顶层：外框覆盖层（中心透明），遮住照片超出心形的部分 */}
                         <img
-                            src={WHITEDAY_ASSETS.chocolateTop}
+                            src={chocolate.chocolateTop}
+                            onError={handleChocolateError}
                             crossOrigin="anonymous"
                             className="absolute inset-0 w-full h-full object-contain pointer-events-none select-none"
                             style={{ zIndex: 10 }}
@@ -1741,7 +1707,7 @@ ${answerSummary}
                             </div>
                             <button
                                 onClick={() => setCustomImage(null)}
-                                className="mt-2 text-xs text-red-400/80 underline"
+                                className="relative before:absolute before:-inset-x-3 before:-top-2 before:-bottom-4 before:content-[''] mt-2 text-xs text-red-600 underline"
                             >
                                 移除图片
                             </button>
@@ -1750,15 +1716,15 @@ ${answerSummary}
 
                     {/* 上传 / URL 输入 */}
                     <div className="flex gap-2">
-                        <label className="flex-1 py-3 text-center text-xs rounded-2xl border border-rose-200 text-rose-600 bg-white cursor-pointer active:bg-rose-50">
+                        {photoPicker.input}
+                        <button
+                            type="button"
+                            disabled={photoPicker.reading}
+                            onClick={photoPicker.open}
+                            className="flex-1 py-3 text-center text-xs rounded-2xl border border-rose-200 text-rose-600 bg-white active:bg-rose-50"
+                        >
                             {customImage ? '更换照片' : '上传照片'}
-                            <input
-                                type="file"
-                                accept="image/*"
-                                className="hidden"
-                                onChange={e => { if (e.target.files?.[0]) handleFileUpload(e.target.files[0]); }}
-                            />
-                        </label>
+                        </button>
                         <button
                             onClick={() => setShowUrlInput(v => !v)}
                             className="flex-1 py-3 text-center text-xs rounded-2xl border border-rose-200 text-rose-600 bg-white active:bg-rose-50"
@@ -1786,9 +1752,11 @@ ${answerSummary}
                     )}
 
                     {/* 听听角色评价 */}
+                    {commentRun.failure && <GenerationStatus generation={commentRun} onRetry={() => void generateComment()} />}
                     <button
                         onClick={generateComment}
-                        className="w-full py-2.5 rounded-2xl border border-rose-200 text-rose-500 text-xs bg-white active:bg-rose-50"
+                        disabled={commentRun.running}
+                        className="w-full py-2.5 rounded-2xl border border-rose-200 text-rose-600 text-xs bg-white active:bg-rose-50 disabled:opacity-60"
                     >
                         听听 {char?.name} 怎么评价这块巧克力 👀
                     </button>
@@ -1861,12 +1829,12 @@ ${answerSummary}
                             className="relative mx-4 mt-4 overflow-hidden bg-white"
                             style={{ aspectRatio: '1 / 1' }}
                         >
-                            <img src={WHITEDAY_ASSETS.chocolateBottom} crossOrigin="anonymous" className="absolute inset-0 w-full h-full object-contain pointer-events-none select-none" alt="" />
+                            <img src={chocolate.chocolateBottom} onError={handleChocolateError} crossOrigin="anonymous" className="absolute inset-0 w-full h-full object-contain pointer-events-none select-none" alt="" />
                             <div
                                 className="absolute inset-0"
                                 style={{
-                                    WebkitMaskImage: `url(${WHITEDAY_ASSETS.chocolateBottom})`,
-                                    maskImage: `url(${WHITEDAY_ASSETS.chocolateBottom})`,
+                                    WebkitMaskImage: `url(${chocolate.chocolateBottom})`,
+                                    maskImage: `url(${chocolate.chocolateBottom})`,
                                     WebkitMaskSize: 'contain',
                                     maskSize: 'contain',
                                     WebkitMaskRepeat: 'no-repeat',
@@ -1884,7 +1852,7 @@ ${answerSummary}
                                     </div>
                                 )}
                             </div>
-                            <img src={WHITEDAY_ASSETS.chocolateTop} crossOrigin="anonymous" className="absolute inset-0 w-full h-full object-contain pointer-events-none select-none" style={{ zIndex: 10 }} alt="" />
+                            <img src={chocolate.chocolateTop} onError={handleChocolateError} crossOrigin="anonymous" className="absolute inset-0 w-full h-full object-contain pointer-events-none select-none" style={{ zIndex: 10 }} alt="" />
                         </div>
                         <div className="px-4 py-3 flex items-center justify-between">
                             <div className="flex items-center gap-2">
@@ -1923,18 +1891,18 @@ ${answerSummary}
                             {isSendingToRoom
                                 ? '正在装修中…'
                                 : exportedBase64
-                                    ? `发送到 ${char?.name || ''} 的小屋`
+                                    ? `发送至 ${char?.name || ''} 的小屋`
                                     : '请先下载以生成文件'}
                         </button>
                         <button
                             onClick={() => void confirmRestartQuiz()}
-                            className="w-full py-2.5 rounded-2xl text-amber-500 text-xs border border-amber-200 bg-white active:bg-amber-50"
+                            className="w-full py-2.5 rounded-2xl text-amber-700 text-xs border border-amber-200 bg-white active:bg-amber-50"
                         >
                             重新答题（换一套题目）
                         </button>
                         <button
                             onClick={onClose}
-                            className="text-xs text-amber-400 text-center py-2"
+                            className="relative before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] text-xs text-amber-700 text-center py-2"
                         >
                             我会永远在意你
                         </button>
@@ -2066,7 +2034,6 @@ ${answerSummary}
                                 setCustomImage(null);
                                 setCommentLines([]);
                                 setExportedBase64('');
-                                setErrorMsg('');
                                 // 清除旧明信片记录，但保留 quiz 内容，等重新导出时再写回
                                 if (char) {
                                     const prev = char.specialMomentRecords || {};
@@ -2088,7 +2055,7 @@ ${answerSummary}
                         </button>
                         <button
                             onClick={() => void confirmRestartQuiz()}
-                            className="w-full py-2.5 rounded-2xl text-amber-500 text-xs border border-amber-200 bg-white active:bg-amber-50"
+                            className="w-full py-2.5 rounded-2xl text-amber-700 text-xs border border-amber-200 bg-white active:bg-amber-50"
                         >
                             重新答题（换一套题目）
                         </button>

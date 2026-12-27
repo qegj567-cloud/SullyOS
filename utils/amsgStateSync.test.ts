@@ -12,6 +12,7 @@ vi.mock('./activeMsgClient', () => ({
     syncToolConfig: vi.fn().mockResolvedValue(undefined),
     listAllTasks: vi.fn().mockResolvedValue([]),
     cancelTask: vi.fn().mockResolvedValue({ uuid: '', alreadyGone: false }),
+    clearCharClientState: vi.fn().mockResolvedValue([]),
     clearClientState: vi.fn().mockResolvedValue({ deleted: 0, toolConfigRestored: true }),
     registerPushSubscription: vi.fn().mockResolvedValue(undefined),
     deleteRemotePushSubscription: vi.fn().mockResolvedValue(undefined),
@@ -45,6 +46,7 @@ import {
   flushAmsgState,
   isWorkerUrlCleared,
   markAmsgStateDirty,
+  markAmsgStateDirtyForAll,
   resumePendingAmsgStateSync,
   startAmsgChatPresence,
   stopAmsgChatPresence,
@@ -255,6 +257,18 @@ describe('markAmsgStateDirty 同步门', () => {
 // tick，各自触发完整冲刷太贵（重读近史 + 重建提示词 + 加密 + PUT ~40KB）。第一次打脏起
 // FLUSH_DEBOUNCE_MS 内的合并成一次上传；固定窗口不顺延，持续打脏也保证窗口到点必冲。
 // 数据丢失窗口没有回退：底账在打脏那一刻就写、切后台立即冲刷、启动有补传。
+describe('整批作废（关掉「云端生成也带健康数据」时用）', () => {
+  it('有待触发任务的角色重传一份新快照，没有的把云端旧快照清掉', async () => {
+    const withTask = charWithAiTask(nextCharId());
+    const idle = { id: nextCharId(), name: '空闲' } as unknown as CharacterProfile;
+    vi.mocked(ActiveMsgClient.clearCharClientState).mockClear();
+    markAmsgStateDirtyForAll({ characters: [withTask, idle], userProfile: {} as any, groups: [], realtimeConfig: {} as any }, 'invalidate');
+    await vi.advanceTimersByTimeAsync(FLUSH_DEBOUNCE_MS);
+    expect(vi.mocked(ActiveMsgClient.syncCharFirePacks).mock.calls.flatMap(([items]) => items.map(i => i.char.id))).toEqual([withTask.id]);
+    expect(vi.mocked(ActiveMsgClient.clearCharClientState).mock.calls).toEqual([[idle.id]]);
+  });
+});
+
 describe('打脏合并窗口', () => {
   it('窗口内不发请求，窗口到点冲刷一次', async () => {
     markAmsgStateDirty(snapshotOf(charWithAiTask(nextCharId())));
@@ -639,6 +653,21 @@ describe('清空云端数据', () => {
     expect(result.llmCredentialsDeleted).toBe(5);
     expect(ActiveMsgClient.registerPushSubscription).toHaveBeenCalledTimes(1);
     expect(result.push).toBe('reregistered');
+  });
+
+  it('在飞的云端生成当场给出结论；任务没取消干净时不动，它可能还在跑', async () => {
+    const { getCloudGenJobById, putCloudGenJob } = await import('./cloudGen/registry');
+    putCloudGenJob({
+      jobId: 'gen-1', purpose: 'check-phone', charId: 'c1', charName: '小明', uuid: 'u-gen', submittedAt: Date.now(), snapshotAt: Date.now(),
+      status: 'running', notify: false, context: { type: 'call' },
+    });
+    (ActiveMsgClient.listAllTasks as any).mockRejectedValue(new Error('offline'));
+    (ActiveMsgClient.clearClientState as any).mockResolvedValue({ deleted: 0, toolConfigRestored: true });
+    await wipeAmsgCloudData(undefined, { pushRegistered: true });
+    expect(getCloudGenJobById('gen-1')?.status).toBe('running');
+    (ActiveMsgClient.listAllTasks as any).mockResolvedValue([{ uuid: 'u-gen' }]);
+    await wipeAmsgCloudData(undefined, { pushRegistered: true });
+    expect(getCloudGenJobById('gen-1')).toMatchObject({ status: 'failed', error: { code: 'cloud-cleared', message: expect.stringContaining('云端数据已清空') } });
   });
 
   it('凭据行删不掉时，前后几样照样各清各的', async () => {

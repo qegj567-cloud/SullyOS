@@ -126,7 +126,7 @@ export default function StickerImportPanel({
                 return;
             }
             source.current = opened;
-            if (!opened.items.length) throw new Error('没有找到可导入的图片');
+            if (!opened.items.length) throw new Error('未找到可导入的图片');
             const drafts: Draft[] = [];
             for (const [i, item] of opened.items.entries()) {
                 if (stopped.current) break;
@@ -429,7 +429,7 @@ export default function StickerImportPanel({
                                             )
                                         }
                                     />
-                                    <small>
+                                    <small style={!item.done && item.error ? { fontSize: 12 } : undefined}>
                                         {item.done
                                             ? '已处理'
                                             : item.error ||

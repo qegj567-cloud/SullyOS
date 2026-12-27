@@ -3,7 +3,6 @@ import JSZip from 'jszip';
 import type { StoryTheaterArchive, StoryTheaterEntry } from '../types';
 import { DB, openDB } from './db';
 import { encodeVectorsForBackup, EventBoxDB, MemoryNodeDB, MemoryVectorDB } from './memoryPalace/db';
-import { assembleV2Backup, writeV2Backup } from './backupFormat';
 import type { MemoryNode } from './memoryPalace/types';
 import { createStoryTheaterDraft, storyTheaterThreadId } from './storyTheater';
 import { saveStoryTheaterPreservingArchives } from './storyTheaterArchive';
@@ -11,6 +10,8 @@ import { forkStoryBranch, getStoryBranchFamily } from './storyTheaterBranches';
 import { deleteStoryTheaterData } from './storyTheaterDeletion';
 import { remapIndependentUser } from './independentUserImport';
 import { currentStoryAnchor } from './storyChronology';
+import { readLegacyFullData } from '../test/fixtures/legacyBackupWriter';
+import { assembleV2Backup, writeV2Backup } from '../test/fixtures/legacyBackupWriter';
 import { storyWorldFacts } from './storyWorld';
 
 async function seed(legacy = false) {
@@ -72,6 +73,24 @@ describe('fictional story branches', () => {
         await deleteStoryTheaterData(entry);
         expect((await floors(fork)).length).toBe(5);
         expect((await MemoryNodeDB.getById(nodes[0].id))?.content).toBe('shared');
+    });
+
+    it('deletes only the selected branch and keeps its parent, same-name sibling and child', async () => {
+        const { entry, ids } = await seed();
+        const target = await forkStoryBranch({ entryId: entry.id, afterMessageId: ids[4], name: '梦境' });
+        const sibling = await forkStoryBranch({ entryId: entry.id, afterMessageId: ids[1], name: '梦境' });
+        const child = await forkStoryBranch({ entryId: target.id, afterMessageId: (await floors(target))[3].id, name: '梦醒' });
+        const survivors = [entry, sibling, child];
+        const previous = await Promise.all(survivors.map(floors));
+
+        await deleteStoryTheaterData(target);
+
+        expect(await floors(target)).toEqual([]);
+        expect(await MemoryNodeDB.getByCharId(storyTheaterThreadId(target.id))).toEqual([]);
+        expect(getStoryBranchFamily(child, await DB.getStoryTheaters()).map(item => item.id).sort())
+            .toEqual(survivors.map(item => item.id).sort());
+        expect(await Promise.all(survivors.map(floors))).toEqual(previous);
+        expect(await MemoryNodeDB.getByCharId(storyTheaterThreadId(child.id))).toHaveLength(1);
     });
 
     it('keeps legacy vector boxes at the tip; restores original floors at an earlier fork with uncertain provenance', async () => {
@@ -192,7 +211,7 @@ describe('fictional story branches', () => {
         await DB.saveStoryTheater(fork);
         const zip = new JSZip();
         const exported = {
-            ...await DB.exportFullData(), memoryNodes: await DB.getRawStoreData('memory_nodes'),
+            ...await readLegacyFullData(), memoryNodes: await DB.getRawStoreData('memory_nodes'),
             eventBoxes: await DB.getRawStoreData('event_boxes'),
         };
         const vectors = encodeVectorsForBackup(await DB.getRawStoreData('memory_vectors'));

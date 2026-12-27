@@ -649,15 +649,15 @@ describe('last_skip 新原因', () => {
   it('empty-generation 带 outputLimit 时说明是输出上限，不带时一字不变', () => {
     const withLimit = parseLastSkip(JSON.stringify({ ...base, reason: 'empty-generation', outputLimit: true }));
     expect(withLimit).toMatchObject({ reason: 'empty-generation', outputLimit: true });
-    expect(describeLastSkip(withLimit!, fmt)).toBe(`T${base.occurrenceMs} 那次主动消息没发出来——${outputLimitMessage()}`);
+    expect(describeLastSkip(withLimit!, fmt)).toBe(`T${base.occurrenceMs} 的主动消息未发送：${outputLimitMessage()}`);
     expect(describeLastSkip({ ...base, reason: 'empty-generation' }, fmt))
-      .toBe(`T${base.occurrenceMs} 那次主动消息没发出来——ta 到点想了想，这次没写出要说的话。`);
+      .toBe(`T${base.occurrenceMs} 的主动消息未发送：TA 本次未生成可发送的内容。`);
   });
 
   it('describeLastSkip 对每个原因都有人话（面板一行说明）', () => {
-    expect(describeLastSkip({ ...base, reason: 'empty-generation' }, fmt)).toContain('没写出要说的话');
+    expect(describeLastSkip({ ...base, reason: 'empty-generation' }, fmt)).toContain('未生成可发送的内容');
     expect(describeLastSkip({ ...base, reason: 'stale' }, fmt)).toContain('过去太久');
-    expect(describeLastSkip({ ...base, reason: 'declined' }, fmt)).toContain('不用再说');
+    expect(describeLastSkip({ ...base, reason: 'declined' }, fmt)).toContain('无需再发');
     expect(describeLastSkip({ ...base, reason: 'unanswered-limit' }, fmt)).toContain('连发上限');
   });
 
@@ -868,7 +868,7 @@ describe('fire_pack 版本对不上时说清该做什么', () => {
 
   it('旧包（worker 新、前端旧）→ 让用户打开一次网页重传', () => {
     expect(parseFirePack(pack(FIRE_PACK_VERSION - 1))).toBeNull();
-    expect(describeFirePackVersion(pack(FIRE_PACK_VERSION - 1))).toContain('前端比 worker 旧');
+    expect(describeFirePackVersion(pack(FIRE_PACK_VERSION - 1))).toContain('应用版本低于 Worker');
   });
 
   it('新包（前端新、worker 旧）→ 让用户去更新 Worker', () => {
@@ -908,7 +908,7 @@ describe('fire_pack v7 的 chat 段', () => {
   it('v6 的包直接拒（不做旧格式兼容）', () => {
     expect(parseFirePack(JSON.stringify({ ...base, v: 6 }))).toBeNull();
     expect(describeFirePackVersion(JSON.stringify({ ...base, v: 6 })))
-      .toContain('前端比 worker 旧');
+      .toContain('应用版本低于 Worker');
   });
 
   it('不带 chat 段照样合法（没开即时对话的角色就是这样）', () => {

@@ -16,7 +16,9 @@ import { MomentLobby, type MomentView } from './events/MomentLobby';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { ContextBuilder } from '../utils/context';
-import { safeResponseJson } from '../utils/safeApi';
+import { safeFetchJson, extractContent } from '../utils/safeApi';
+import { useGeneration } from '../hooks/useGeneration';
+import { getGenerationState } from '../utils/generationRuns';
 import { AppID, CharacterProfile, SpecialMomentRecord } from '../types';
 import { shareOrDownloadBlob } from '../utils/shareExport';
 import TokenImg from './os/TokenImg';
@@ -52,13 +54,17 @@ import {
     collectChristmasJourney, completedChristmasRecord, hasChristmasReplayRecord, readChristmasReplay, saveChristmasChatPair,
 } from '../utils/christmas2026/records';
 import { resolveCharacterUser } from '../utils/userPersona';
-import { useAppShortcut } from '../utils/appShortcutLaunch';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
 import { markAmsgStateDirty } from '../utils/amsgStateSync';
 import { createQixiChatMessagePair } from '../utils/qixiChatCard';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { swallowLiftClick } from './novel/useSegmentMenuGesture';
+import { trackEvent } from '../utils/analytics';
+import { useAppShortcut } from '../utils/appShortcutLaunch';
+import { isYearReviewOpen, YEAR_REVIEW_YEAR } from '../utils/yearReview/opening';
+
+const YearReviewSession = React.lazy(() => import('./yearReview/YearReviewSession'));
 
 // ============================================================
 // 情人节立绘 Sprite 映射 (占位 emoji，等图片整理好后替换为图床URL)
@@ -117,7 +123,7 @@ interface ValentineDialogueLine {
     emotion: string;
 }
 
-const parseValentineDialogue = (raw: string): ValentineDialogueLine[] => {
+export const parseValentineDialogue = (raw: string): ValentineDialogueLine[] => {
     if (!raw) return [];
     const lines = raw.split('\n').map(l => l.trim()).filter(l => l.length > 0);
     const results: ValentineDialogueLine[] = [];
@@ -220,21 +226,21 @@ export const ValentinePopup: React.FC<ValentinePopupProps> = ({ onView, onDismis
     return (
         <div className="fixed inset-0 z-[9998] flex items-center justify-center p-5 animate-fade-in">
             <div className="absolute inset-0 bg-black/50 backdrop-blur-md" />
-            <div className="relative w-full max-w-sm bg-white/95 backdrop-blur-xl rounded-[2.5rem] shadow-2xl border border-pink-200/50 overflow-hidden animate-slide-up">
+            <div className="relative w-full max-w-sm bg-white/95 backdrop-blur-xl rounded-[2.5rem] shadow-2xl border border-pink-200/50 overflow-hidden animate-slide-up short:max-h-full short:overflow-y-auto">
                 {/* 装饰性心形背景 */}
                 <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-bl from-pink-100/60 to-transparent rounded-bl-full pointer-events-none" />
                 <div className="absolute bottom-0 left-0 w-24 h-24 bg-gradient-to-tr from-red-50/40 to-transparent rounded-tr-full pointer-events-none" />
 
                 {/* Header */}
-                <div className="pt-8 pb-4 px-6 text-center relative">
-                    <div className="text-4xl mb-3 animate-bounce">💌</div>
+                <div className="pt-8 pb-4 short:pt-5 px-6 text-center relative">
+                    <div className="text-4xl mb-3 short:hidden animate-bounce">💌</div>
                     <h2 className="text-lg font-extrabold text-slate-800">Sully好像有话对你说？</h2>
                     <p className="text-[11px] text-pink-400 mt-1.5 font-medium">2026 Valentine's Day Special</p>
                     <p className="text-[10px] text-slate-400 mt-2 leading-relaxed">想听其他角色的心声？可以在桌面「特别时光」中找到</p>
                 </div>
 
                 {/* Buttons */}
-                <div className="px-6 pb-8 pt-2 space-y-3 relative">
+                <div className="px-6 pb-8 pt-2 short:pb-4 space-y-3 relative">
                     <button
                         onClick={onView}
                         className="w-full py-3.5 bg-gradient-to-r from-pink-500 to-rose-500 text-white font-bold rounded-2xl shadow-lg shadow-pink-200 active:scale-95 transition-transform text-sm flex items-center justify-center gap-2"
@@ -321,7 +327,16 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
 
     // 角色选择
     const [selectedCharId, setSelectedCharId] = useState<string>(charId || activeCharacterId || '');
-    const [phase, setPhase] = useState<'select' | 'loading' | 'session' | 'error'>(charId ? 'loading' : 'select');
+    const [phase, setPhase] = useState<'select' | 'loading' | 'session'>(charId ? 'loading' : 'select');
+    // 从角色卡片进来时先找已有记录；点「重新生成」进等待页时不找，否则会立刻跳回旧内容
+    const loadExistingRef = useRef(true);
+    const generation = useGeneration(`valentine:${selectedCharId}`, {
+        onSettled: outcome => {
+            if (phase !== 'loading') return;
+            if (outcome === 'done') void showSavedMessage(selectedCharId);
+            else if (outcome === 'stopped') setPhase(dialogueLines.length > 0 ? 'session' : 'select');
+        },
+    });
 
     // 对话状态
     const [dialogueLines, setDialogueLines] = useState<ValentineDialogueLine[]>([]);
@@ -330,7 +345,6 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
     const [isAnimating, setIsAnimating] = useState(false);
     const [currentEmotion, setCurrentEmotion] = useState('normal');
     const [fullContent, setFullContent] = useState('');
-    const [errorMsg, setErrorMsg] = useState('');
 
     const scrollRef = useRef<HTMLDivElement>(null);
     const recordRef = useRef<HTMLDivElement>(null);
@@ -422,19 +436,29 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
         return true;
     };
 
+    const showSavedMessage = async (cId: string) => {
+        try {
+            const saved = (await DB.getMessagesByCharId(cId)).filter(m => m.role === 'assistant' && m.metadata?.valentineEvent).pop();
+            if (saved) hydrateSessionFromContent(saved.content);
+            else setPhase('select');
+        } catch (error) {
+            console.error('Valentine record load failed:', error);
+            setPhase('select');
+        }
+    };
+
     // 自动开始（如果已选角色）
     useEffect(() => {
-        if (phase === 'loading' && selectedCharId) {
-            loadExistingValentineRecord(selectedCharId)
-                .then(found => {
-                    if (!found) {
-                        generateValentineMessage(selectedCharId);
-                    }
-                })
-                .catch(() => {
-                    generateValentineMessage(selectedCharId);
-                });
-        }
+        if (phase !== 'loading' || !selectedCharId) return;
+        const loadExisting = loadExistingRef.current;
+        loadExistingRef.current = true;
+        if (!loadExisting) return;
+        loadExistingValentineRecord(selectedCharId)
+            .catch(error => { console.error('Valentine record load failed:', error); return false; })
+            .then(found => {
+                // 上一轮还在生成、或失败后还没处理：等待页和失败页照常显示，不另发一份
+                if (!found && getGenerationState(`valentine:${selectedCharId}`).status === 'idle') void generateValentineMessage(selectedCharId);
+            });
     }, [phase, selectedCharId]);
 
     // 打字机效果
@@ -465,35 +489,26 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
     }, [displayedText]);
 
     /** 生成情人节特别消息 */
-    const generateValentineMessage = async (cId: string) => {
-
+    const generateValentineMessage = (cId: string) => generation.run('正在准备要对你说的话', async gen => {
         const c = characters.find(ch => ch.id === cId);
-        if (!c) { setErrorMsg('找不到角色'); setPhase('error'); return; }
+        if (!c) throw new Error('未找到该角色。请重新选择。');
+        if (!apiConfig.baseUrl || !apiConfig.apiKey) throw new Error('尚未配置 API。请在「设置」中填写后重试。');
 
-        if (!apiConfig.baseUrl || !apiConfig.apiKey) {
-            setErrorMsg('API 未配置');
-            setPhase('error');
-            return;
-        }
+        // 获取聊天历史摘要
+        const msgs = await loadCharacterContextMessages(c);
+        const recentMsgs = msgs.map(m => {
+            const content = m.type === 'image' ? '[图片]' : m.content;
+            return `${m.role}: ${content}`;
+        }).join('\n');
 
-        setPhase('loading');
-
-        try {
-            // 获取聊天历史摘要
-            const msgs = await loadCharacterContextMessages(c);
-            const recentMsgs = msgs.map(m => {
-                const content = m.type === 'image' ? '[图片]' : m.content;
-                return `${m.role}: ${content}`;
-            }).join('\n');
-
-            await injectMemoryPalace(c, undefined, '情人节 我们在一起的回忆');
-            const characterContextInput = { char: c, user: userProfile, includeDetailedMemories: true };
+        await injectMemoryPalace(c, undefined, '情人节 我们在一起的回忆');
+        const characterContextInput = { char: c, user: userProfile, includeDetailedMemories: true };
 
 
-            // 根据角色获取可用表情列表
-            const availableEmotions = getAvailableEmotions(c);
+        // 根据角色获取可用表情列表
+        const availableEmotions = getAvailableEmotions(c);
 
-            const valentinePrompt = `### 特别场景：情人节特别推送 (Valentine's Day Special)
+        const valentinePrompt = `### 特别场景：情人节特别推送 (Valentine's Day Special)
 
 当前日期: 2026年2月14日 情人节
 当前时间: ${virtualTime.day} ${virtualTime.hours.toString().padStart(2, '0')}:${virtualTime.minutes.toString().padStart(2, '0')}
@@ -525,72 +540,56 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
 
 禁止使用不在列表中的情绪标签。台词用双引号，动作直接写。`;
 
-            const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
-                body: JSON.stringify({
-                    model: apiConfig.model,
-                    messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.valentine' }, [
-                        { role: 'user', content: `[最近记录 (Previous Context)]:\n${recentMsgs}\n\n---\n\n${valentinePrompt}` }
-                    ])),
-                    temperature: 0.88
-                }),
-                __sullyMeta: {
-                    appId: 'special-moments',
-                    appName: '情人节企划',
-                    charId: c.id,
-                    charName: c.name,
-                    purpose: '情人节剧情生成',
-                },
-            } as RequestInit);
+        const data = await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
+            body: JSON.stringify({
+                model: apiConfig.model,
+                messages: (await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.valentine' }, [
+                    { role: 'user', content: `[最近记录 (Previous Context)]:\n${recentMsgs}\n\n---\n\n${valentinePrompt}` }
+                ])),
+                temperature: 0.88
+            }),
+            signal: gen.signal,
+        }, 0, 0, { appId: 'special-moments', appName: '情人节企划', charId: c.id, charName: c.name, purpose: '情人节剧情生成' });
+        const content = extractContent(data);
+        if (!content) throw new Error('模型返回内容为空。请重试。');
+        gen.commit();
 
-            if (!response.ok) throw new Error(`API 错误: ${response.status}`);
-            const data = await safeResponseJson(response);
-            const content = data.choices?.[0]?.message?.content;
-            if (!content) throw new Error('AI 返回为空');
+        // 保存到数据库（作为 date 来源，可被 chat 和 dateapp 读到上下文）
+        await DB.saveMessage({
+            charId: cId,
+            role: 'user',
+            type: 'text',
+            content: '[系统] 情人节特别推送已触发。',
+            metadata: { source: 'date', isOpening: true, valentineEvent: true }
+        });
+        await DB.saveMessage({
+            charId: cId,
+            role: 'assistant',
+            type: 'text',
+            content: content,
+            metadata: { source: 'date', valentineEvent: true }
+        });
+        // 节日推送落进的是通用聊天历史，也是主动消息 2.0 云端快照的素材：
+        // 落库点自己负责打脏，别指望下面那次 updateCharacter 顺带带上。
+        markAmsgStateDirty({ char: c, userProfile, groups, realtimeConfig });
 
-            hydrateSessionFromContent(content);
-
-            // 保存到数据库（作为 date 来源，可被 chat 和 dateapp 读到上下文）
-            await DB.saveMessage({
-                charId: cId,
-                role: 'user',
-                type: 'text',
-                content: '[系统] 情人节特别推送已触发。',
-                metadata: { source: 'date', isOpening: true, valentineEvent: true }
-            });
-            await DB.saveMessage({
-                charId: cId,
-                role: 'assistant',
-                type: 'text',
-                content: content,
-                metadata: { source: 'date', valentineEvent: true }
-            });
-            // 节日推送落进的是通用聊天历史，也是主动消息 2.0 云端快照的素材：
-            // 落库点自己负责打脏，别指望下面那次 updateCharacter 顺带带上。
-            markAmsgStateDirty({ char: c, userProfile, groups, realtimeConfig });
-
-            const previousRecords = c.specialMomentRecords || {};
-            updateCharacter(cId, {
-                specialMomentRecords: {
-                    ...previousRecords,
-                    [VALENTINE_RECORD_KEY]: {
-                        content,
-                        timestamp: Date.now(),
-                        source: 'generated'
-                    }
+        updateCharacter(cId, prev => ({
+            specialMomentRecords: {
+                ...(prev.specialMomentRecords || {}),
+                [VALENTINE_RECORD_KEY]: {
+                    content,
+                    timestamp: Date.now(),
+                    source: 'generated'
                 }
-            });
+            }
+        }));
 
-            // 标记已完成
-            try { localStorage.setItem(VALENTINE_COMPLETED_KEY, Date.now().toString()); } catch { /* */ }
+        // 标记已完成
+        try { localStorage.setItem(VALENTINE_COMPLETED_KEY, Date.now().toString()); } catch { /* */ }
 
-        } catch (e: any) {
-            console.error('Valentine event error:', e);
-            setErrorMsg(e.message || '生成失败');
-            setPhase('error');
-        }
-    };
+    });
 
     /** 点击屏幕推进对话 */
     const handleScreenClick = (e: React.MouseEvent) => {
@@ -615,7 +614,7 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
     /** 重新生成 */
     const handleRegenerate = async () => {
         if (!selectedCharId) return;
-        if (phase !== 'error' && (char?.specialMomentRecords?.[VALENTINE_RECORD_KEY] || dialogueLines.length > 0)) {
+        if (phase !== 'loading' && (char?.specialMomentRecords?.[VALENTINE_RECORD_KEY] || dialogueLines.length > 0)) {
             const ok = await requestConfirm({
                 title: '重新生成情人节特别心声？',
                 message: '将重新调用 AI 生成一段新的情人节对话，并覆盖已保存的情人节记录。',
@@ -625,10 +624,8 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
             if (!ok) return;
         }
         setShowRecord(false);
-        setDialogueLines([]);
-        setCurrentLineIndex(0);
-        setDisplayedText('');
-        generateValentineMessage(selectedCharId);
+        if (phase !== 'loading') { loadExistingRef.current = false; setPhase('loading'); }
+        void generateValentineMessage(selectedCharId);
     };
 
     /** 保存立绘配置 */
@@ -689,6 +686,39 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
         </div>;
     }
 
+    // ----- 错误界面 -----
+    if (phase === 'loading' && generation.failure) {
+        return (
+            <div className="fixed inset-0 z-[9997] bg-black flex flex-col items-center justify-center animate-fade-in p-8" data-statusbar-tone="light">
+                <div role="alert" className="text-center max-w-sm">
+                    <div className="text-4xl mb-4">😢</div>
+                    <h2 className="text-white text-lg font-bold mb-2">{generation.failure.title}</h2>
+                    <p className="text-slate-400 text-sm mb-6">{generation.failure.action}</p>
+                    <div className="flex flex-col gap-3">
+                        <button
+                            onClick={() => void handleRegenerate()}
+                            className="w-full py-3 bg-pink-500 text-white font-bold rounded-2xl active:scale-95 transition-transform"
+                        >
+                            重试
+                        </button>
+                        <button
+                            onClick={() => { generation.dismiss(); setPhase(dialogueLines.length > 0 ? 'session' : 'select'); }}
+                            className="w-full py-3 bg-slate-800 text-slate-300 font-bold rounded-2xl active:scale-95 transition-transform"
+                        >
+                            {dialogueLines.length > 0 ? '查看原来的内容' : '重新选择角色'}
+                        </button>
+                        <button
+                            onClick={onClose}
+                            className="w-full py-2 text-slate-500 text-sm active:scale-95 transition-transform"
+                        >
+                            返回
+                        </button>
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
     // ----- 加载界面 -----
     if (phase === 'loading') {
         return (
@@ -705,6 +735,10 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
                             {char?.name} 正在准备要对你说的话...
                         </p>
                         <p className="text-pink-500/30 text-[10px] mt-2 tracking-wider">VALENTINE'S DAY 2026</p>
+                    </div>
+                    <div className="flex gap-3">
+                        <button onClick={generation.stop} disabled={generation.canStop === false} className="disabled:invisible min-h-[40px] px-6 rounded-full bg-white/10 text-white/80 text-sm font-bold active:scale-95 transition-transform">停止</button>
+                        <button onClick={onClose} className="min-h-[40px] px-6 rounded-full text-white/60 text-sm active:scale-95 transition-transform">返回</button>
                     </div>
                 </div>
 
@@ -725,39 +759,6 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
                             ♥
                         </div>
                     ))}
-                </div>
-            </div>
-        );
-    }
-
-    // ----- 错误界面 -----
-    if (phase === 'error') {
-        return (
-            <div className="fixed inset-0 z-[9997] bg-black flex flex-col items-center justify-center animate-fade-in p-8" data-statusbar-tone="light">
-                <div className="text-center max-w-sm">
-                    <div className="text-4xl mb-4">😢</div>
-                    <h2 className="text-white text-lg font-bold mb-2">暂时无法连接</h2>
-                    <p className="text-slate-400 text-sm mb-6">{errorMsg}</p>
-                    <div className="flex flex-col gap-3">
-                        <button
-                            onClick={() => void handleRegenerate()}
-                            className="w-full py-3 bg-pink-500 text-white font-bold rounded-2xl active:scale-95 transition-transform"
-                        >
-                            重试
-                        </button>
-                        <button
-                            onClick={() => { setPhase('select'); setErrorMsg(''); }}
-                            className="w-full py-3 bg-slate-800 text-slate-300 font-bold rounded-2xl active:scale-95 transition-transform"
-                        >
-                            重新选择角色
-                        </button>
-                        <button
-                            onClick={onClose}
-                            className="w-full py-2 text-slate-500 text-sm active:scale-95 transition-transform"
-                        >
-                            返回
-                        </button>
-                    </div>
                 </div>
             </div>
         );
@@ -804,7 +805,7 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
                 {/* 返回按钮 */}
                 <button
                     onClick={(e) => { e.stopPropagation(); onClose(); }}
-                    className="absolute top-14 left-4 w-9 h-9 flex items-center justify-center rounded-full bg-white/10 backdrop-blur-md border border-white/20 active:scale-90 transition-transform control-zone"
+                    className="before:absolute before:-inset-[3px] before:content-[''] absolute top-14 left-4 w-9 h-9 flex items-center justify-center rounded-full bg-white/10 backdrop-blur-md border border-white/20 active:scale-90 transition-transform control-zone"
                     title="返回"
                 >
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 text-white/70">
@@ -814,7 +815,7 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
                 {/* 立绘调整按钮 */}
                 <button
                     onClick={(e) => { e.stopPropagation(); setShowSpriteSettings(s => !s); }}
-                    className="absolute top-14 right-4 w-9 h-9 flex items-center justify-center rounded-full bg-white/10 backdrop-blur-md border border-white/20 active:scale-90 transition-transform control-zone"
+                    className="before:absolute before:-inset-[3px] before:content-[''] absolute top-14 right-4 w-9 h-9 flex items-center justify-center rounded-full bg-white/10 backdrop-blur-md border border-white/20 active:scale-90 transition-transform control-zone"
                     title="调整立绘"
                 >
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 text-white/70">
@@ -830,7 +831,7 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
                     <div className="bg-black/70 backdrop-blur-xl rounded-2xl border border-white/15 p-4 w-56 shadow-2xl">
                         <div className="flex items-center justify-between mb-3">
                             <span className="text-[11px] font-bold text-white/80 tracking-wide">立绘调整</span>
-                            <button onClick={(e) => { e.stopPropagation(); handleSaveSpriteConfig(); }} className="text-[10px] text-pink-400 font-bold">完成</button>
+                            <button onClick={(e) => { e.stopPropagation(); handleSaveSpriteConfig(); }} className="relative before:absolute before:-inset-x-3 before:-inset-y-2.5 before:content-[''] text-xs text-pink-400 font-bold">完成</button>
                         </div>
                         <div className="space-y-3">
                             <div>
@@ -854,7 +855,7 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
                                 </div>
                                 <input type="range" min="-50" max="50" step="1" value={localSpriteY} onChange={(e) => setLocalSpriteY(parseInt(e.target.value))} className="w-full h-1 bg-white/20 rounded-full appearance-none cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3.5 [&::-webkit-slider-thumb]:h-3.5 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-pink-400" />
                             </div>
-                            <button onClick={(e) => { e.stopPropagation(); setLocalSpriteScale(1); setLocalSpriteX(0); setLocalSpriteY(0); }} className="w-full text-[10px] text-white/40 hover:text-white/60 py-1.5 transition-colors">
+                            <button onClick={(e) => { e.stopPropagation(); setLocalSpriteScale(1); setLocalSpriteX(0); setLocalSpriteY(0); }} className="w-full text-xs text-white/60 hover:text-white/60 py-1.5 transition-colors">
                                 重置默认
                             </button>
                         </div>
@@ -867,6 +868,7 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
                 {spriteInfo.type === 'image' ? (
                     <TokenImg
                         value={spriteInfo.value}
+                        hideOnError
                         className="h-full w-auto max-w-none drop-shadow-[0_10px_30px_rgba(236,72,153,0.3)] transition-all duration-500"
                         style={{
                             transform: `scale(${localSpriteScale}) translate(${localSpriteX}%, ${localSpriteY}%)`,
@@ -884,8 +886,9 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
                 )}
             </div>
 
-            {/* 对话框 */}
-            <div className="absolute inset-x-0 bottom-8 z-30 flex justify-center pointer-events-none">
+            {/* 对话框。iOS 全屏时外壳比屏幕多画一段底部安全区（--standalone-safe-area-bottom），这里要连同安全区一起让开 */}
+            <div className="absolute inset-x-0 z-30 flex justify-center pointer-events-none"
+                style={{ bottom: 'max(2rem, calc(var(--safe-bottom) + var(--standalone-safe-area-bottom, 0px) + 0.75rem))' }}>
                 <div className="w-[90%] max-w-lg pointer-events-auto">
                     {/* 主对话框 */}
                     <div className="bg-black/60 backdrop-blur-xl rounded-2xl border border-pink-500/20 p-6 min-h-[140px] shadow-[0_0_40px_rgba(236,72,153,0.1)] relative">
@@ -946,20 +949,20 @@ export const ValentineSession: React.FC<ValentineSessionProps> = ({ charId, onCl
                 <div className="absolute inset-0 z-[60] flex flex-col bg-black/90 backdrop-blur-sm animate-fade-in" onClick={(e) => e.stopPropagation()}>
                     {/* 顶部工具栏 */}
                     <div className="shrink-0 flex items-center justify-between px-4 pt-12 pb-3">
-                        <button onClick={() => setShowRecord(false)} className="p-2 rounded-full bg-white/10 active:scale-90 transition-transform">
+                        <button onClick={() => setShowRecord(false)} className="relative before:absolute before:-inset-0.5 before:content-[''] p-2 rounded-full bg-white/10 active:scale-90 transition-transform">
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5 text-white/80"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>
                         </button>
                         <div className="flex items-center gap-2">
                             <button
                                 onClick={() => void handleRegenerate()}
-                                className="px-3 py-1.5 rounded-full bg-white/10 text-white/60 text-[11px] font-bold active:scale-95 transition-transform"
+                                className="px-3 py-1.5 rounded-full bg-white/10 text-white/60 text-xs font-bold active:scale-95 transition-transform"
                             >
                                 重新生成
                             </button>
                             <button
                                 onClick={handleExportImage}
                                 disabled={isExporting}
-                                className="px-3 py-1.5 rounded-full bg-pink-500/80 text-white text-[11px] font-bold active:scale-95 transition-transform flex items-center gap-1 disabled:opacity-50"
+                                className="px-3 py-1.5 rounded-full bg-pink-500/80 text-white text-xs font-bold active:scale-95 transition-transform flex items-center gap-1 disabled:opacity-50"
                             >
                                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-3.5 h-3.5"><path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" /></svg>
                                 {isExporting ? '导出中...' : '导出长图'}
@@ -1075,7 +1078,8 @@ export const ValentineController: React.FC<ValentineControllerProps> = ({ onClos
 // 特别时光 App（桌面第三页降级入口）
 // ============================================================
 export const SpecialMomentsApp: React.FC = () => {
-    const { foreground } = React.useContext(FifthPresence);
+    const presence = React.useContext(FifthPresence);
+    const { foreground } = presence;
     const { closeApp, openApp, characters, characterGroups, activeCharacterId, setActiveCharacterId, addToast, updateCharacter, apiConfig, userProfile, groups, realtimeConfig } = useOS();
     const momentView=useRef<MomentView>({});
     const [lobbyKey, setLobbyKey] = useState(0);
@@ -1108,6 +1112,14 @@ export const SpecialMomentsApp: React.FC = () => {
     const [christmasReplaySnapshot, setChristmasReplaySnapshot] = useState<ChristmasReplaySnapshot | null>(null);
     const [xmasDeleteTargetId, setXmasDeleteTargetId] = useState<string | null>(null);
 
+    // 年度报告：卡片点开，或者开场页「去看看」带着 entryId 'yearReview' 直接进（见下面的 useAppShortcut）
+    const [showYearReview, setShowYearReview] = useState(false);
+    const yearReview = showYearReview && (
+        <React.Suspense fallback={<div className="h-full w-full bg-[#f5f6f4]" />}>
+            <YearReviewSession onClose={() => setShowYearReview(false)} />
+        </React.Suspense>
+    );
+
     const { requestConfirm, confirmDialog } = useConfirmDialog();
     // 长按后先高亮被选中的角色，再弹统一确认框；取消时撤掉高亮。
     // 安卓长按会同时触发计时器和 contextmenu，连弹两次时前一次会被当成取消，
@@ -1131,6 +1143,8 @@ export const SpecialMomentsApp: React.FC = () => {
             like520: { show: isLike520EventAvailable() || isLike520Past() },
             whiteday: { show: isWhiteDayEventAvailable() || later || (n.getFullYear()===2026 && n.getMonth()>2) },
             valentine: { show: isValentineEventAvailable() || isValentinePast() },
+            // 开放后一直留着，过了开场期也能回看和继续生成
+            yearReview: isYearReviewOpen(),
         };
     }, []);
 
@@ -1139,6 +1153,7 @@ export const SpecialMomentsApp: React.FC = () => {
             momentView.current = { kind: 'christmas' };
             setLobbyKey(k => k + 1);
         }
+        if (intent.entryId === 'yearReview') setShowYearReview(true);
     });
 
     const handleL520DeleteRecord = async (cId: string) => {
@@ -1331,7 +1346,7 @@ export const SpecialMomentsApp: React.FC = () => {
             openApp(AppID.Chat);
         } catch (error) {
             console.error('[Qixi] return to chat failed:', error);
-            addToast('七夕消息保存失败，请再试一次', 'error');
+            addToast('七夕消息保存失败，请重试', 'error');
             throw error;
         }
     };
@@ -1366,25 +1381,33 @@ export const SpecialMomentsApp: React.FC = () => {
             const old = record?.customData;
             const earlier = old?.windowV1?.[laneOf(christmasChar,user)] ? 'window' :
                 old?.snowFilm || old?.dateBook ? 'film' : undefined;
-            return <FifthSession key={SESSION_SPACE_ID+christmasCharId+lane}
-                lane={lane} record={record} char={christmasChar} user={user} globalApi={apiConfig}
-                onSave={book=>updateCharacter(christmasCharId,prev=>({
-                    specialMomentRecords:{...prev.specialMomentRecords,
-                        [CHRISTMAS_RECORD_KEY]:saveAlbum(prev.specialMomentRecords?.[CHRISTMAS_RECORD_KEY],lane,book)},
-                }))}
-                confirm={async(id,slot,retryCount)=>{
-                    for (const delay of [40,140,400,1200]){
-                        await new Promise<void>(resolve=>window.setTimeout(resolve,delay));
-                        const stored=await DB.getCharacter(christmasCharId);
-                        const game=stored?.specialMomentRecords?.[CHRISTMAS_RECORD_KEY]?.customData?.fifth?.[lane]?.active;
-                        if(game?.id===id && game.online && !game.stopped && game.attempted?.includes(slot) && (game.retryCount||0)>=retryCount)return true;
-                    }
-                    return false;
-                }}
-                onReturn={handleChristmasReturnToChat}
-                onPrior={earlier?()=>setPrior(earlier):undefined}
-                onClose={closeChristmas}
-            />;
+            // 暂离后内容还在后台生成，这时打开年度报告只能盖在上面：卸掉它会中断已经计费的生成
+            return <>
+                <FifthPresence.Provider value={yearReview ? { ...presence, foreground: false } : presence}>
+                    <div className="h-full w-full" style={yearReview ? { display: 'none' } : undefined}>
+                        <FifthSession key={SESSION_SPACE_ID+christmasCharId+lane}
+                            lane={lane} record={record} char={christmasChar} user={user} globalApi={apiConfig}
+                            onSave={book=>updateCharacter(christmasCharId,prev=>({
+                                specialMomentRecords:{...prev.specialMomentRecords,
+                                    [CHRISTMAS_RECORD_KEY]:saveAlbum(prev.specialMomentRecords?.[CHRISTMAS_RECORD_KEY],lane,book)},
+                            }))}
+                            confirm={async(id,slot,retryCount)=>{
+                                for (const delay of [40,140,400,1200]){
+                                    await new Promise<void>(resolve=>window.setTimeout(resolve,delay));
+                                    const stored=await DB.getCharacter(christmasCharId);
+                                    const game=stored?.specialMomentRecords?.[CHRISTMAS_RECORD_KEY]?.customData?.fifth?.[lane]?.active;
+                                    if(game?.id===id && game.online && !game.stopped && game.attempted?.includes(slot) && (game.retryCount||0)>=retryCount)return true;
+                                }
+                                return false;
+                            }}
+                            onReturn={handleChristmasReturnToChat}
+                            onPrior={earlier?()=>setPrior(earlier):undefined}
+                            onClose={closeChristmas}
+                        />
+                    </div>
+                </FifthPresence.Provider>
+                {yearReview}
+            </>;
         }
         if(prior==='window'){
             const user = resolveCharacterUser(userProfile, christmasChar);
@@ -1485,6 +1508,8 @@ export const SpecialMomentsApp: React.FC = () => {
         );
     }
 
+    if (yearReview) return yearReview;
+
     if (showSession && selectedCharId) {
         return (
             <ValentineSession
@@ -1516,6 +1541,17 @@ export const SpecialMomentsApp: React.FC = () => {
         <div className="h-full w-full">
             <MomentLobby key={lobbyKey} memory={momentView} characters={characters} groups={characterGroups} current={activeCharacterId}
                 close={closeApp} onHold={swallowLiftClick} blocked={!!(christmasChoiceCharId||qixiChoiceCharId||xmasDeleteTargetId||wdDeleteTargetId||l520DeleteTargetId||deleteTargetId)}
+                lead={visibility.yearReview && (
+                    <button
+                        type="button"
+                        onClick={() => { trackEvent('打开年度报告', { 入口: '特别时光' }); setShowYearReview(true); }}
+                        className="sm-annual"
+                    >
+                        <span>{YEAR_REVIEW_YEAR}</span>
+                        <strong>年度报告</strong>
+                        <span>你和糯米机的这一年</span>
+                    </button>
+                )}
                 events={[
                     ...(visibility.christmas.show?[{
                         kind:'christmas' as const,
@@ -1576,7 +1612,7 @@ export const ChristmasReplayChoiceModal: React.FC<{
 }> = ({ charName, onReplay, onFresh, onCancel }) => (
     <div className="fixed inset-0 z-[9999] flex items-center justify-center p-5 animate-fade-in">
         <button type="button" aria-label="关闭" className="absolute inset-0 bg-black/65 backdrop-blur-sm" onClick={onCancel} />
-        <div className="relative w-full max-w-xs rounded-2xl p-6 shadow-2xl border border-slate-700/80 text-left" style={{ background: 'linear-gradient(175deg, #0d1525 0%, #152136 100%)', color: '#f3ece0' }}>
+        <div className="relative w-full max-w-xs rounded-2xl p-6 shadow-2xl border border-slate-700/80 text-left short:max-h-full short:overflow-y-auto" style={{ background: 'linear-gradient(175deg, #0d1525 0%, #152136 100%)', color: '#f3ece0' }}>
             <h3 className="text-lg font-semibold leading-snug" style={{ fontFamily: '"Noto Serif SC", "Songti SC", serif' }}>
                 今晚想去哪里？
             </h3>
@@ -1593,7 +1629,7 @@ export const ChristmasReplayChoiceModal: React.FC<{
                 >
                     <span>
                         <b className="block text-sm font-semibold">去圣诞约会 · 第五分钟</b>
-                        <small className="block text-[11px] opacity-80">开始或继续约会，保留旧守夜和邮戳</small>
+                        <small className="block text-xs opacity-80">开始或继续约会，保留旧守夜和邮戳</small>
                     </span>
                     <span aria-hidden="true">↗</span>
                 </button>
@@ -1607,7 +1643,7 @@ export const ChristmasReplayChoiceModal: React.FC<{
                 >
                     <span>
                         <b className="block text-sm font-semibold">重温旧版守夜</b>
-                        <small className="block text-[11px] opacity-80">{onReplay ? '不调用模型，可直达守夜窗或从头重看' : '旧记录不完整，无法重看'}</small>
+                        <small className="block text-xs opacity-80">{onReplay ? '不调用模型，可直达守夜窗或从头重看' : '旧记录不完整，无法重看'}</small>
                     </span>
                     <span aria-hidden="true">→</span>
                 </button>
@@ -1615,7 +1651,7 @@ export const ChristmasReplayChoiceModal: React.FC<{
             <button
                 type="button"
                 onClick={onCancel}
-                className="w-full mt-3 py-2 text-xs text-center"
+                className="relative before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] w-full mt-3 py-2 text-xs text-center"
                 style={{ color: '#92a5bf' }}
             >
                 先不推门

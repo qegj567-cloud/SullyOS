@@ -39,7 +39,7 @@ export default function BeautyRepoInbox({ token }: { token: string }) {
       {page && <span className="beauty-list-count">共 {page.total} 份 Repo</span>}
     </div>
     {error && <p role="alert" className="beauty-share-error">{error}</p>}
-    {page?.total === 0 && <p className="beauty-empty">还没有收到 Repo。读者给你作品的小纸条会在管理员审核通过后出现在这里。</p>}
+    {page?.total === 0 && <p className="beauty-empty">暂无 Repo。读者写给你作品的小纸条将在管理员审核通过后显示在此处。</p>}
     {page?.repos.map(repo => <article className="beauty-inbox-letter" key={repo.id}>
       <strong>{repo.workName}</strong>
       <p className="beauty-share-message">{repo.message}</p>

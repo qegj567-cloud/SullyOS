@@ -2,14 +2,44 @@
  * 见面（DateApp）会话历史的窗口计算。
  * 纯函数，不碰 DB / React —— 调用方负责真正取数与设状态。
  */
+import type { Message } from '../types';
+import { sortMessagesChronologically } from './dateHistory';
+
+/** 一轮见面回复是哪一轮：哪一场、回的哪句话、重掷时换掉哪条。 */
+export interface DateTurnRef {
+  encounterId: string;
+  userMessageId: number;
+  replacesMessageId?: number;
+}
+
+/**
+ * 云端回复到了，它自己那一轮里还有没有它的位置。没有返回 null。
+ *
+ * 晚到时用户可能已经接着说了好几句，或另开了一场：回复放回原来那一轮，不因此丢掉。没有位置的只有：触发它的那句话
+ * 或要换掉的旧回复不在了；这一轮已经有别的回复；重掷时用户已经接着旧回复往下说（换掉旧的，后面的话就对不上了）。
+ *
+ * `messages` 从触发它的用户消息读起，含别的来源。`before` 是交出这一轮之后出现的第一条消息的时间，回复要排在它前面。
+ */
+export const findDateReplySlot = (
+  messages: Message[], turn: DateTurnRef, submittedAt: number,
+): { userMessage: Message; before: number } | null => {
+  const rows = sortMessagesChronologically(messages);
+  const userMessage = rows.find((m) => m.id === turn.userMessageId);
+  const at = rows.findIndex((m) => m.id === (turn.replacesMessageId ?? turn.userMessageId));
+  if (!userMessage || at < 0) return null;
+  const later = rows.slice(at + 1);
+  const next = later.find((m) => m.metadata?.source === 'date' && m.metadata?.dateEncounterId === turn.encounterId);
+  if (next && (turn.replacesMessageId !== undefined || next.role === 'assistant')) return null;
+  return { userMessage, before: later.find((m) => m.timestamp >= submittedAt)?.timestamp ?? Infinity };
+};
 
 /**
  * 把历史裁到目标消息为止（含它）。
  *
- * 重掷用的历史是「全来源」的最近窗口（见面 + 聊天混在一起），而被重掷的那一轮 user 消息
- * 是从见面子集里挑的。两者之间要是夹了更新的普通聊天消息，尾巴就不是目标那条了——而
- * 提示词构建固定砍掉最后一条（本意是砍掉待重发的 user），会连锅端错。裁到目标为止即可
- * 让两边对齐。目标不在列表里时原样返回，不把历史裁没。
+ * 发送和重掷用的历史都是「全来源」的最近窗口（见面 + 聊天混在一起），目标是这一轮的 user 消息。
+ * 它后面可能还有更新的聊天消息（重掷前聊过，或发送时等上一份回复的几分钟里来了主动消息），
+ * 尾巴就不是目标那条了；而提示词构建固定砍掉最后一条（本意是砍掉待发的 user），会连锅端错。
+ * 裁到目标为止即可让两边对齐。目标不在列表里时原样返回，不把历史裁没。
  */
 export const trimHistoryThrough = <T extends { id: number }>(msgs: T[], targetId: number): T[] => {
   const index = msgs.findIndex((m) => m.id === targetId);

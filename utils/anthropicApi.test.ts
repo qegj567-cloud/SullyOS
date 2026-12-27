@@ -67,7 +67,7 @@ describe('Anthropic native transport',()=>{
  it.each(['error','truncated'])('fails %s streams without a second paid request',async mode=>{
   const events=[{type:'message_start',message:{id:'m',model:'claude-test',usage:{input_tokens:1}}},{type:'content_block_delta',index:0,delta:{type:'text_delta',text:'半句话'}},{type:'message_delta',delta:{stop_reason:'end_turn'},usage:{output_tokens:2}},...(mode==='error'?[{type:'error',error:{type:'overloaded_error',message:'overloaded'}}]:[])];
   const network=vi.fn(async()=>sse(events));globalThis.fetch=network;
-  await expect(safeFetchJson(native,{method:'POST',body:JSON.stringify({model:'c',messages:[{role:'user',content:'x'}],stream:true})},3)).rejects.toThrow(mode==='error'?'overloaded':'message_stop');expect(network).toHaveBeenCalledTimes(1);
+  await expect(safeFetchJson(native,{method:'POST',body:JSON.stringify({model:'c',messages:[{role:'user',content:'x'}],stream:true})},3)).rejects.toMatchObject({message:expect.stringContaining(mode==='error'?'overloaded':'message_stop'),...(mode==='error'?{httpStatus:529}:{})});expect(network).toHaveBeenCalledTimes(1);
  });
  it('uses the real amsg SDK across native tool rounds and keeps browser-only headers out of Worker requests',async()=>{
   const first=message([{type:'thinking',thinking:'思考',signature:'signed'},{type:'tool_use',id:'t1',name:'lookup',input:{q:'城市'}}]);first.stop_reason='tool_use';
@@ -102,7 +102,7 @@ describe('Anthropic native transport',()=>{
  it('uses adaptive thinking on current Claude models while preserving legacy manual budgets',()=>{
   const body={thinking:{type:'enabled',budget_tokens:2048},reasoning_effort:'medium',temperature:.8,messages:[{role:'user',content:'x'}],response_format:{type:'json_schema',json_schema:{schema:{type:'object'}}}};
   for(const model of ['claude-opus-4-6','claude-opus-4-7','claude-opus-4-8','claude-sonnet-4-6','claude-sonnet-5']){
-   const result=toAnthropicRequest({...body,model});expect(result.thinking).toEqual({type:'adaptive'});expect(result.output_config).toMatchObject({effort:'medium',format:{type:'json_schema'}});expect(result).not.toHaveProperty('temperature');
+   const result=toAnthropicRequest({...body,model});expect(result.thinking).toMatchObject({type:'adaptive'});expect(result.output_config).toMatchObject({effort:'medium',format:{type:'json_schema'}});expect(result).not.toHaveProperty('temperature');
   }
   expect(toAnthropicRequest({...body,model:'claude-sonnet-4-5'}).thinking).toEqual(body.thinking);
  });

@@ -305,7 +305,7 @@ export function showCloset({data,get,activeId,saveOutfit,list,filter,organize,lo
           line.replaceWith(form);form.querySelector('input').select();
         });
         const remove=button('删除','',()=>{
-          const warning=node('p','cp-group-label','删除「'+label+'」？收藏会保留在未分类里。');
+          const warning=node('p','cp-group-label','删除「'+label+'」？收藏将保留在未分类中。');
           const cancel=button('取消','',()=>manage());
           line.replaceChildren(warning,cancel,button('确认删除','cp-danger',()=>commit({action:'delete',name:label})));
           cancel.focus();
@@ -347,7 +347,7 @@ export function showCloset({data,get,activeId,saveOutfit,list,filter,organize,lo
   }
   function switchTab(value){
     tab=value;search.value='';manageButton.hidden=tab!==space;updateFilters();
-    note.textContent=get().specialBody?'下装、鞋袜和腿部材质请切回普通双腿后查看。':tab===space?'轻点穿上，点文件夹分类，长按删除。':'点书签收藏，长按从本作品删除。';
+    note.textContent=get().specialBody?'下装、鞋袜和腿部材质请切回普通双腿后查看。':tab===space?'轻点穿上，点击文件夹分类，长按删除。':'点击书签收藏，长按从本作品删除。';
     for(const [key,btn] of Object.entries(tabButtons))btn.setAttribute('aria-pressed',String(key===tab));
     grid.setAttribute('aria-label',tab===space?'已收藏的衣服':'本作品自制衣服');
     render();
@@ -439,7 +439,7 @@ export function showCloset({data,get,activeId,saveOutfit,list,filter,organize,lo
       const added=uploads.find(e=>!previous.has(e.id));
       if(added){
         activeId=added.id;
-        status.textContent='已穿上「'+added.record.name+'」。点书签可收藏到衣柜。';
+        status.textContent='已穿上「'+added.record.name+'」。点击书签可收藏到衣柜。';
       }
     },{once:true});
   });

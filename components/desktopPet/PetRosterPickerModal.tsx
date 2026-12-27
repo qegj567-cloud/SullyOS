@@ -1,5 +1,5 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
-import {MagnifyingGlass, Sparkle, X} from '@phosphor-icons/react';
+import {Sparkle, X} from '@phosphor-icons/react';
 import type {CharacterGroup, CharacterProfile} from '../../types';
 import {CharacterGroupFilterBar, GROUP_FILTER_ALL} from '../character/CharacterGroupFilter';
 import {useLocalBackHandler} from '../../hooks/useLocalBackHandler';
@@ -12,6 +12,7 @@ import {
 import type {PetState} from '../../utils/desktopPet/state';
 import {isSelfPet} from '../../utils/desktopPet/self';
 import PetFigure from './PetFigure';
+import SearchField from '../os/SearchField';
 
 const ROW_HEIGHT = 72;
 // Counting members scans the whole roster for each group. Scrolling the
@@ -117,25 +118,15 @@ export const PetRosterPickerModal: React.FC<{
                     </button>
                 </header>
 
-                <div className="pet-search-bar">
-                    <MagnifyingGlass size={16} aria-hidden="true"/>
-                    <input
-                        ref={searchRef}
-                        type="search"
-                        value={query}
-                        onChange={e => setQuery(e.target.value)}
-                        onKeyDown={e => {
-                            if (e.key === 'Enter' && !e.nativeEvent.isComposing) searchRef.current?.blur();
-                        }}
-                        placeholder="搜索自己、角色名或备注…"
-                        aria-label="搜索角色"
-                    />
-                    {query && (
-                        <button type="button" className="pet-search-clear" onClick={() => setQuery('')} aria-label="清空搜索词">
-                            清空
-                        </button>
-                    )}
-                </div>
+                <SearchField
+                    ref={searchRef}
+                    className="pet-search-bar"
+                    inputClassName=""
+                    value={query}
+                    onChange={setQuery}
+                    placeholder="搜索自己、角色名或备注…"
+                    aria-label="搜索角色"
+                />
 
                 <div className="pet-chip-rail" role="tablist" aria-label="伙伴状态筛选">
                     {filterTabs.map(item => (
@@ -171,7 +162,10 @@ export const PetRosterPickerModal: React.FC<{
                 >
                     {filtered.length === 0 ? (
                         <div className="pet-empty-box">
-                            <p>{query ? '没有找到匹配的角色，换个关键词试试吧。' : '当前筛选下还没有伙伴喔。'}</p>
+                            <p>{query.trim() ? '未找到匹配的角色' : '当前筛选下还没有伙伴喔。'}</p>
+                            {query.trim() && (tab !== 'all' || groupId !== GROUP_FILTER_ALL) && (
+                                <button type="button" className="pet-primary" onClick={() => {setTab('all');setGroupId(GROUP_FILTER_ALL);}}>显示全部</button>
+                            )}
                         </div>
                     ) : (
                         <div className="pet-virtual-spacer" style={{height: virtual.totalHeight}}>

@@ -49,7 +49,7 @@ export default function DeploymentNotice({ source, onAccept }: {
       <p className="deployment-notice-source">{source === 'unknown'
         ? '无法确认当前使用的糯米机是否为官方版本。'
         : '当前使用的糯米机版本是非官方／二改版本。'}</p>
-      <p>请确保您已确认该来源可信、代码可靠。</p>
+      <p>请确认该来源可信、代码可靠。</p>
       <p className="deployment-notice-risk">非官方版本可能存在<strong className="text-red-700">全部聊天记录、API 密钥</strong>等敏感数据泄漏，以及<strong className="text-red-700">欺诈、恶意代码或病毒</strong>等严重风险。</p>
       <p>糯米机官方不为使用{source === 'unknown' ? '非官方版本' : '此版本'}产生的任何问题负责。</p>
     </div>

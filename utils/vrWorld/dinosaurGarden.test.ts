@@ -4,7 +4,8 @@ import {ensureDinosaurGarden,editDino,findGardenSpace,gardenResidents,gardenSlot
 import {applyGardenVisit,prepareGardenVisit,parseGardenVisit} from './dinosaurCharacter';
 import {activeGardenMap} from './dinosaurTypes';
 import {DINO_GRID,snapDinoPose} from './dinosaurGrid';
-import {collectSARLocalBackup,restoreSARLocalBackup} from './sarBackup';
+import { restoreSARLocalBackup } from './sarBackup';
+import { collectSARLocalBackup } from '../../test/fixtures/legacySarBackup';
 const user:MarketActor={id:'user',name:'我',kind:'user'},char:MarketActor={id:'noir',name:'Noir',kind:'character'};
 const now=1790000000000;
 const caught=(id:string,owner=user,species='tyrannosaurus'):FishingCatch=>({id,speciesId:species,ownerId:owner.id,ownerName:owner.name,caughtAt:now,weather:'clear',weatherLabel:'晴',weatherSource:'simulated',sizeCm:12,quality:1,origin:{kind:'fished',actorId:owner.id,actorName:owner.name,at:now}});
@@ -93,7 +94,7 @@ it('map props are independent and malformed storage is not overwritten',async()=
   let s=create(),before=activeGardenMap(s.dinosaurGarden!).props;s=setGardenMap(s,'coast');s=editGardenProp(s,user,{id:activeGardenMap(s.dinosaurGarden!).props[0].id,remove:true});
   expect(s.dinosaurGarden!.maps.find(m=>m.id==='grassland')!.props).toEqual(before);saveFishingMarketState(s);
   const raw=JSON.stringify({...s,dinosaurGarden:{...s.dinosaurGarden,toys:{bad:{pose:'broken'}}}});localStorage.setItem('vr_fishing_market_v1',raw);
-  await expect(mutateFishingMarket(s=>ensureDinosaurGarden(s,user))).rejects.toThrow('没有覆盖');expect(localStorage.getItem('vr_fishing_market_v1')).toBe(raw);
+  await expect(mutateFishingMarket(s=>ensureDinosaurGarden(s,user))).rejects.toThrow('未覆盖');expect(localStorage.getItem('vr_fishing_market_v1')).toBe(raw);
   saveFishingMarketState(s);await expect(mutateFishingMarket(s=>setGardenMap(s,'volcano'))).resolves.toMatchObject({dinosaurGarden:{activeMapId:'volcano'}});
 });
 it('backs up maps, individual paints, immutable notes and event history in the existing market backup',()=>{

@@ -1,6 +1,7 @@
 /* 黑猫织雪 · 冬季针织 */
-/* 发起转账的表单在聊天舞台之外，同样需要独立的色板。 */
-.sully-chat-root, .sully-chat-transfer-compose {
+/* 弹窗、浮动提示与状态胶囊可能挂在聊天舞台之外，只共享色板。 */
+.sully-chat-root, .sully-chat-transfer-compose, .sully-psyche-actions, .sully-chat-dialog,
+.sully-toast, .sully-pill, .sully-chat-strip {
     --knit-ink: #6d6472;
     --knit-title: #5e5664;
     --knit-rose: #935874;
@@ -11,6 +12,8 @@
     --knit-slate: #796d7a;
     --knit-glow: 0 0 7px 1px #ebafc66b;
     --knit-shadow: 0 3px 12px #ba7f9c20;
+}
+.sully-chat-root, .sully-chat-transfer-compose {
     --knit-bow: url("./ribbon.svg");
     --knit-trim: url("./trim.svg");
     --knit-charms: url("./charms.svg");
@@ -117,6 +120,28 @@
 .sully-chat-back svg, .sully-chat-trigger svg { opacity: 0; }
 .sully-chat-back:active, .sully-chat-trigger:active { transform: scale(.91); }
 .sully-chat-selection-bar { color: var(--knit-title); min-height: 70px; padding-inline: 10px; }
+.sully-chat-task-badge, .sully-chat-selection-cancel {
+    color: var(--knit-plum) !important;
+    background: var(--knit-milk) !important;
+    border-color: var(--knit-petal) !important;
+    border-radius: 12px;
+}
+.sully-chat-selection-count { font-variant-numeric: tabular-nums; color: var(--knit-title) !important; }
+.sully-chat-selection-check[data-selected="true"] {
+    border-color: var(--knit-rose) !important;
+    background-color: var(--knit-rose) !important;
+    color: white !important;
+}
+.sully-chat-selection-actions { background: var(--knit-milk) !important; }
+.sully-chat-selection-action { border-radius: 15px; }
+.sully-chat-selection-action[data-selection-action="favorite"]:enabled {
+    background: var(--knit-blush);
+    color: var(--knit-plum);
+}
+.sully-chat-selection-action[data-selection-action="forward"]:enabled {
+    background: var(--knit-rose);
+    color: white;
+}
 
 .sully-chat-header-row:not(:has(.sully-chat-trigger, .sully-chat-extra-action)) { padding-right: 10px; }
 .sully-chat-identity {
@@ -380,6 +405,13 @@
     backdrop-filter: none !important;
 }
 .sully-chat-app-open, .sully-chat-history-load { background: var(--knit-blush) !important; }
+.sully-chat-send-progress[data-working="true"], .sully-chat-output-limit-hint { color: var(--knit-plum) !important; }
+.sully-chat-output-limit-hint { line-height: 1.65; white-space: normal; overflow-wrap: anywhere; }
+.sully-chat-history-older, .sully-chat-history-newer { color: var(--knit-plum) !important; }
+.sully-chat-history-end { color: var(--knit-ink); text-shadow: 0 1px 2px white; }
+.sully-chat-history-return, .sully-chat-history-latest { box-shadow: var(--knit-shadow); }
+.sully-chat-history-return { background: white; color: var(--knit-plum); }
+.sully-chat-history-latest { background: var(--knit-rose); color: white; }
 
 /* 雪团的四角随短句收窄。内缘保留纯色底，在素材加载前保持文字可读。 */
 .sully-bubble-ai, .sully-bubble-user {
@@ -462,7 +494,7 @@
     letter-spacing: .05em !important;
 }
 .sully-psyche-status { opacity: 1 !important; font-size: 11px !important; }
-.sully-psyche-card button[aria-label="心象操作"] { letter-spacing: .12em !important; font-weight: 700; }
+.sully-psyche-card button[aria-label="心象操作"], .sully-psyche-actions-button { letter-spacing: .12em !important; font-weight: 700; }
 .sully-psyche-title::before {
     content: "";
     display: inline-block;
@@ -488,7 +520,21 @@
     -webkit-mask-image: none !important;
     text-wrap: pretty;
 }
+.sully-psyche-parallel { overflow-wrap: anywhere; }
+.sully-psyche-parallel-pair + .sully-psyche-parallel-pair { border-top: 1px dashed var(--knit-petal); }
+.sully-psyche-parallel-original { color: var(--knit-ink); opacity: 1; }
 .sully-psyche-parallel-translation, .sully-psyche-preview > span { color: var(--knit-rose) !important; }
+.sully-psyche-translation-error {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    color: #8c3347 !important;
+    background: #fff1f4;
+    border-color: #edb5c4;
+}
+.sully-psyche-actions { background: var(--knit-milk); box-shadow: var(--knit-shadow); }
+.sully-psyche-actions .sully-psyche-actions-title { color: var(--knit-ink); letter-spacing: .12em; }
+.sully-psyche-actions .sully-psyche-actions-item { background: white; color: var(--knit-plum); border-color: var(--knit-blush); }
+.sully-psyche-actions .sully-psyche-actions-cancel { background: var(--knit-blush); color: var(--knit-title); }
 .sully-psyche-view-switch { background: white; border: none; border-radius: 12px; }
 .sully-psyche-view-switch button[aria-pressed="true"] { background: var(--knit-blush); border-radius: 10px; }
 
@@ -740,13 +786,13 @@
     grid-template-rows: repeat(2, 89px) !important;
     gap: 15px 2px !important;
 }
-.sully-chat-action-page button {
+.sully-chat-action-page button, .sully-chat-action-page .sully-chat-action {
     color: #5b6378 !important;
     gap: 4px !important;
     justify-content: flex-start;
 }
-.sully-chat-action-page button > span:last-child { font-size: 12px; font-weight: 500; }
-.sully-chat-action-page button > [data-action-icon] {
+.sully-chat-action-page button > span:last-child, .sully-chat-action-label { font-size: 12px; font-weight: 500; }
+.sully-chat-action-page button > [data-action-icon], .sully-chat-action-page .sully-chat-action-icon {
     width: 57px;
     height: 57px;
     border: 0 !important;
@@ -803,6 +849,9 @@
 .sully-chat-panel .sully-chat-switch-item[data-active="true"] { background: var(--knit-blush) !important; box-shadow: none !important; }
 .sully-chat-switch-title, .sully-chat-switch-description { color: #787781 !important; }
 .sully-chat-switch-name { color: var(--knit-title) !important; }
+.sully-emoji-thumb { object-fit: contain; }
+.sully-chat-switch-avatar { box-shadow: 0 0 0 2px var(--knit-blush); }
+.sully-chat-switch-badge { background: var(--knit-plum) !important; color: white !important; font-variant-numeric: tabular-nums; }
 
 /* 卡面和封面分别处理，活动作品、票根和沙盒保留原稿 */
 .sully-chat-card[data-card-kind="friend_feed_share_card"], .sully-chat-card[data-card-kind="friend_feed_card"],
@@ -824,7 +873,19 @@
     --knit-card: #fffcfe;
 }
 .sully-chat-card-surface, .sully-chat-card-content, .sully-chat-contract-card[data-card-kind="contract_card"],
-.sully-chat-card[data-card-kind="html_card"] { max-inline-size: 100%; }
+.sully-chat-card[data-card-kind="html_card"], .sully-html-wrap, .sully-chat-call-card { max-inline-size: 100%; }
+/* 分享卡仅调整排版；卡面上的商品图、活动配色及图标保留。 */
+.sully-chat-card-header, .sully-chat-card-body, .sully-chat-card-footer,
+.sully-chat-card-item, .sully-chat-card-action { min-inline-size: 0; }
+.sully-chat-card-title, .sully-chat-card-subtitle, .sully-chat-card-desc, .sully-chat-card-quote,
+.sully-chat-card-note, .sully-chat-card-source { overflow-wrap: anywhere; }
+.sully-chat-card-label, .sully-chat-card-badge { text-wrap: balance; }
+.sully-chat-card-time, .sully-chat-card-value, .sully-chat-card-price { font-variant-numeric: tabular-nums; }
+.sully-chat-card-avatar, .sully-chat-card-icon { flex-shrink: 0; }
+.sully-chat-card-cover { max-inline-size: 100%; }
+.sully-chat-call-card .sully-chat-card-quote { line-height: 1.7; }
+.sully-html-source-bar { background-color: var(--knit-milk); border-color: var(--knit-petal); }
+.sully-html-source-toggle[aria-expanded="true"], .sully-html-copy-button:enabled { color: var(--knit-plum); }
 /* 不改封面、原作节日卡及具有独立含义的色板、码面和进度。 */
 .sully-chat-card:not(:where([data-card-kind="html_card"], [data-card-variant="qixi_event_card"],
     [data-card-variant="like520_card"], [data-card-variant="christmas_event_card"])) .sully-chat-card-face {
@@ -963,6 +1024,23 @@
     --tc-accent-soft: var(--knit-blush);
     --tc-accent-border: var(--knit-petal);
 }
+.tc-chat-ticket-head, .tc-chat-ticket-foot { flex-wrap: wrap; row-gap: 4px; }
+.tc-chat-ticket-brand, .tc-chat-ticket-badge { white-space: nowrap; }
+.tc-chat-ticket-title, .tc-chat-ticket-note { overflow-wrap: anywhere; }
+.tc-chat-ticket-meta, .tc-chat-ticket-seal { font-variant-numeric: tabular-nums; }
+
+/* 七夕卡窄屏时让出月亮的位置，保留夜空和双方原有的标记色。 */
+.qixi-chat-card { max-inline-size: 100%; }
+.qixi-chat-card__body { overflow-wrap: anywhere; }
+.qixi-chat-card__orbit, .qixi-chat-card__moon { pointer-events: none; }
+.qixi-chat-card__title, .qixi-chat-card__eyebrow, .qixi-chat-card__en { padding-inline-end: 3.5rem; }
+.qixi-chat-card__title { line-height: 1.25; }
+.qixi-chat-card__summary, .qixi-chat-card__nodes > span { overflow-wrap: anywhere; }
+.qixi-chat-card__pair b { min-inline-size: 0; }
+.qixi-chat-card__stats, .qixi-chat-card__footer { flex-wrap: wrap; gap: 4px; font-variant-numeric: tabular-nums; }
+.qixi-chat-card__en, .qixi-chat-card__stats, .qixi-chat-card__nodes > span,
+.qixi-chat-card__footer time { color: #dedbf0; }
+
 .sully-collaboration-file { background: #fffcfe !important; }
 .sully-collaboration-file-icon, .sully-collaboration-file-action {
     background: var(--knit-blush) !important;
@@ -1048,6 +1126,79 @@
     outline-offset: 2px;
     border-radius: 20px;
 }
+
+/* 弹窗 · 深色底板和错误提示保留原配色，只给浅色底板换边线、标题和操作色。 */
+.sully-chat-dialog-backdrop, .sully-chat-dialog::backdrop, .sully-psyche-actions::backdrop {
+    background-color: #37233666;
+}
+.sully-chat-dialog { box-shadow: 0 10px 32px #45273b33, inset 0 0 0 1px #f6cadc66; }
+.sully-chat-dialog-header, .sully-chat-dialog-footer, .sully-chat-dialog-section-header {
+    border-color: #e8b8ce66;
+}
+.sully-chat-dialog-title, .sully-chat-dialog-section-title { letter-spacing: .04em; overflow-wrap: anywhere; }
+.sully-chat-dialog.bg-white .sully-chat-dialog-title { color: var(--knit-plum); }
+.sully-chat-dialog-subtitle, .sully-chat-dialog-section-desc, .sully-chat-dialog-desc,
+.sully-chat-dialog-note, .sully-chat-dialog-callout, .sully-chat-dialog-item-desc {
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+.sully-chat-dialog-body { scrollbar-color: #c98ca7 transparent; }
+.sully-chat-dialog-section, .sully-chat-dialog-item, .sully-chat-dialog-item-title { min-inline-size: 0; }
+.sully-chat-dialog-label, .sully-chat-dialog-item-title { overflow-wrap: anywhere; }
+.sully-chat-dialog-item[data-selected="true"], .sully-chat-dialog-choice[data-selected="true"] {
+    box-shadow: inset 0 0 0 1px #c98ca7;
+}
+.sully-chat-dialog-avatar, .sully-chat-dialog-image { box-shadow: 0 0 0 1px #e8b8ce80; }
+.sully-chat-dialog-icon, .sully-chat-dialog-badge { flex-shrink: 0; }
+.sully-chat-dialog-value, .sully-chat-dialog-time { font-variant-numeric: tabular-nums; }
+.sully-chat-dialog-input:focus-visible, .sully-chat-dialog-input-wrap:focus-within {
+    border-color: #c98ca7;
+    box-shadow: 0 0 0 2px #c98ca74d;
+}
+.sully-chat-dialog-slider { accent-color: var(--knit-rose); }
+.sully-chat-dialog-choice-group { box-shadow: inset 0 0 0 1px #e8b8ce66; }
+.sully-chat-dialog-switch[aria-checked="true"], .sully-chat-dialog-check[data-selected="true"],
+.sully-chat-dialog-primary:enabled {
+    color: white !important;
+    background: var(--knit-rose) !important;
+    border-color: var(--knit-rose) !important;
+}
+.sully-chat-dialog.bg-white .sully-chat-dialog-secondary:enabled,
+.sully-chat-dialog.bg-white .sully-chat-dialog-close {
+    color: var(--knit-plum);
+    background: var(--knit-blush);
+}
+.sully-chat-dialog-action:focus-visible, .sully-chat-dialog-close:focus-visible,
+.sully-chat-dialog-danger:focus-visible, .sully-chat-dialog-secondary:focus-visible,
+.sully-chat-dialog-primary:focus-visible { outline: 2px solid #c98ca7; outline-offset: 2px; }
+
+/* 转发记录继续区分两方，不影响正常对话里另选的气泡。 */
+.sully-chat-forward-message { min-inline-size: 0; }
+.sully-chat-forward-sender { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.sully-chat-forward-bubble { background: white; color: var(--knit-ink); box-shadow: var(--knit-shadow); }
+.sully-chat-forward-message[data-role="user"] .sully-chat-forward-bubble {
+    background: var(--knit-blush);
+    color: var(--knit-plum);
+}
+
+/* 提示与进度 · 保留告警、成功和播放状态的图标及语义色。 */
+.sully-toast { background: #fffafc; box-shadow: 0 0 0 1px var(--knit-petal), var(--knit-shadow); }
+.sully-toast[data-toast="info"] .sully-toast-icon { background: var(--knit-blush); color: var(--knit-plum); }
+.sully-toast-text { color: var(--knit-title); }
+.sully-pill { box-shadow: 0 0 0 1px #f6cadc80, var(--knit-shadow); }
+.sully-pill-icon, .sully-pill-dots { flex-shrink: 0; }
+.sully-pill-title { min-inline-size: 0; text-overflow: ellipsis; overflow: hidden; }
+.sully-pill-note { font-variant-numeric: tabular-nums; }
+.sully-chat-strip { border-color: #e8b8ce80; }
+.sully-chat-strip-title, .sully-chat-strip-desc { overflow-wrap: anywhere; }
+.sully-chat-strip-action, .sully-chat-strip-close { flex-shrink: 0; }
+.sully-chat-strip[data-chat-strip="voice"] .sully-chat-strip-action { background: var(--knit-blush); color: var(--knit-plum); }
+.sully-chat-typing { min-inline-size: 0; }
+.sully-chat-typing-avatar { box-shadow: 0 0 0 2px var(--knit-blush); }
+.sully-chat-typing-bubble { background: #fffcfe; box-shadow: var(--knit-shadow); }
+.sully-chat-typing-note { color: var(--knit-ink); overflow-wrap: anywhere; }
+.sully-chat-typing-dot { background: var(--knit-rose); }
+.sully-chat-generation { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 
 /* 日程小票 */
 .sully-schedule-change {

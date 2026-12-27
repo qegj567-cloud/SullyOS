@@ -1,6 +1,7 @@
 import {AppID,type APIConfig,type ApiPreset,type CharacterProfile,type RealtimeConfig,type UserProfile} from '../../types';
 import {extractJson,safeFetchJson} from '../safeApi';
 import {dialogueMaxTokens} from '../characterApi';
+import {withReasoningEffort} from '../reasoningEffort';
 import {resolveCharacterUser} from '../userPersona';
 import {readAssistantMessage,splitInlineThinking} from '../assistantThinking';
 import {effectivePetApi,petDialogueContext,readSlot} from './commentary';
@@ -14,7 +15,7 @@ type ScanInput={
 };
 
 function checkField(field?:string){
-    if(field!==undefined&&!Object.hasOwn(corpusFields,field))throw Error('未找到这个台词场景。');
+    if(field!==undefined&&!Object.hasOwn(corpusFields,field))throw Error('未找到此台词场景。');
 }
 
 export function parsePack(raw:string,field?:string):Corpus{
@@ -76,8 +77,8 @@ ${name}随时可以伸手摸摸你的脑袋，把你拎起来，给你投喂好�
     if(signal.aborted)throw Error('已停止扫描');
     onPhase('writing');
     const data=await safeFetchJson(config.baseUrl.replace(/\/+$/,'')+'/chat/completions',{
-        method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+config.apiKey},signal,
-        body:JSON.stringify({model:config.model,messages,stream:!!config.stream,max_tokens:dialogueMaxTokens(config)}),
+        method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+config.apiKey},signal,__sullyShownInPlace:true,
+        body:JSON.stringify(withReasoningEffort({model:config.model,messages,stream:!!config.stream,max_tokens:dialogueMaxTokens(config)},config)),
     },0,150000,{appId:AppID.DesktopPet,appName:'随行桌宠',...(!self&&{charId:char.id,charName:char.name}),purpose:field?'改写桌宠语料':'生成桌宠语料包'});
     if(signal.aborted)throw Error('已停止扫描');
     onPhase('checking');

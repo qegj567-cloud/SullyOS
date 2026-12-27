@@ -257,7 +257,7 @@ export const SARGachaOverlay: React.FC<{
             const draw = await drawSARModuleWithPayment(pool,{requestId:newSARPurchaseId(),maxCost:isSARFreeDrawAvailable(pool,state)?0:SAR_EXTRA_DRAW_PRICE});
             applySnapshot(draw);setResult(draw.module);setFirstCopy(draw.firstCopy);
             setPhase('drawing');schedule(() => setPhase('capsule'), 1550);
-        } catch(cause) { setError(cause instanceof Error?cause.message:'抽取未完成，没有扣款'); }
+        } catch(cause) { setError(cause instanceof Error?cause.message:'抽取未完成，未扣款'); }
         finally { payingRef.current=false;setPaying(false); }
     };
 
@@ -289,7 +289,7 @@ export const SARGachaOverlay: React.FC<{
     const busy = paying || phase === 'drawing' || phase === 'capsule' || phase === 'opening';
 
     return (
-        <div className={`sarg-root sarg-root--${pool} sarg-root--${phase}`} role="dialog" aria-modal="true" aria-label="SAR 异世界异格扭蛋机" data-motion-paused={!pageVisible || helpOpen}>
+        <div className={`sully-side-inset sarg-root sarg-root--${pool} sarg-root--${phase}`} role="dialog" aria-modal="true" aria-label="SAR 异世界异格扭蛋机" data-motion-paused={!pageVisible || helpOpen}>
             <div className="sarg-sky" aria-hidden="true"/>
             <header className="sarg-header" data-statusbar-tone="light">
                 <button type="button" onClick={view === 'collection' ? () => setView('machine') : onClose} aria-label={view === 'collection' ? '返回扭蛋机' : '离开扭蛋机'}>

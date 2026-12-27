@@ -1,8 +1,9 @@
 import { ApiInput } from './ApiInput';
 import React, { useMemo, useState } from 'react';
-import { MagnifyingGlass } from '@phosphor-icons/react';
 import { buildModelPickerView } from '../../utils/modelPickerView';
+import { disableCredentialAutofill } from '../../utils/credentialAutofill';
 import { FIELD_CLASS } from '../os/fieldStyles';
+import SearchField from '../os/SearchField';
 
 export default function ModelPicker({ availableModels, localModel, setLocalModel, confirmModelPicker }: {
  availableModels: string[]; localModel: string; setLocalModel: (model: string) => void; confirmModelPicker: (model: string) => void;
@@ -31,30 +32,17 @@ export default function ModelPicker({ availableModels, localModel, setLocalModel
                         </button>
                     </div>
                     {availableModels.length > 0 && (
-                        <div className="relative">
-                            <MagnifyingGlass size={16} aria-hidden="true"
-                                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                            <ApiInput
-                                type="text"
-                                aria-label="搜索模型"
-                                value={modelFilter}
-                                onChange={(e) => setModelFilter(e.target.value)}
-                                placeholder={`搜索 ${availableModels.length} 个模型…`}
-                                className={`${FIELD_CLASS} pl-9 pr-9`}
-                            />
-                            {modelFilter && (
-                                <button
-                                    aria-label="清空搜索"
-                                    onClick={() => setModelFilter('')}
-                                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 text-sm px-2"
-                                >
-                                    ×
-                                </button>
-                            )}
-                        </div>
+                        <SearchField
+                            rejectAutofill
+                            {...disableCredentialAutofill} autoCorrect="off" autoCapitalize="none" spellCheck={false}
+                            aria-label="搜索模型"
+                            value={modelFilter}
+                            onChange={setModelFilter}
+                            placeholder={`搜索 ${availableModels.length} 个模型`}
+                        />
                     )}
                     {commonPrefix && (
-                        <div className="text-[11px] text-slate-500 px-1 flex items-center gap-1 flex-wrap">
+                        <div className="text-xs text-slate-500 px-1 flex items-center gap-1 flex-wrap">
                             <span>共同前缀:</span>
                             <code className="font-mono bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded break-all">{commonPrefix}</code>
                             <span className="text-slate-500">(下方已弱化显示)</span>
@@ -81,10 +69,10 @@ export default function ModelPicker({ availableModels, localModel, setLocalModel
                                 </button>
                             );
                         }) : (
-                            <div className="text-center text-slate-500 py-8 text-xs [overflow-wrap:anywhere]">
+                            <div className="text-center text-slate-500 py-8 text-xs">
                                 {availableModels.length === 0
                                     ? '列表为空，可手动输入或点击"刷新模型列表"拉取'
-                                    : `没有匹配 "${modelFilter}" 的模型`}
+                                    : '未找到匹配的模型'}
                             </div>
                         )}
                     </div>

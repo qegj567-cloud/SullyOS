@@ -1,7 +1,7 @@
 import {describe,expect,it} from 'vitest';
-import {exportActivityTextAsset} from '../activityBackup';
 import {depart} from './raising';
 import {emptyPets,feed,parsePets,replacePetSlot,setPetReleased,settle,snacks,togglePet,type PetState} from './state';
+import { exportActivityTextAsset } from '../../test/fixtures/legacyBackupWriter';
 
 const minute=60_000, a={id:'a',name:'阿梨'}, b={id:'b',name:'小和'};
 const reload=(s:PetState)=>parsePets(JSON.stringify(s));

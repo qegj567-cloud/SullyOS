@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ImageSquare } from '@phosphor-icons/react';
 import {
   isAvatarTouchGesture,
@@ -30,6 +30,8 @@ const StaticCompanionPortrait: React.FC<StaticCompanionPortraitProps> = ({
   testId = 'companion-static-portrait-stage',
 }) => {
   const imageUrl = useBlobRefUrl(value);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [imageUrl]);
   const callTouchLock = React.useContext(RolePlacementTouchLock);
   const pointerRef = useRef<{
     id: number;
@@ -43,9 +45,9 @@ const StaticCompanionPortrait: React.FC<StaticCompanionPortraitProps> = ({
   const offsetX = spriteConfig?.x || 0;
   const offsetY = spriteConfig?.y || 0;
 
-  if (!imageUrl) return (
+  if (!imageUrl || failed) return (
     <div className="absolute inset-0 flex items-center justify-center px-8 text-center text-xs text-white/55">
-      <div><ImageSquare size={30} className="mx-auto mb-2" />请导入 PNG / GIF，或选择已有的见面立绘</div>
+      <div><ImageSquare size={30} className="mx-auto mb-2" />{failed ? '图片无法加载' : '请导入 PNG / GIF，或选择已有的见面立绘'}</div>
     </div>
   );
 
@@ -55,6 +57,10 @@ const StaticCompanionPortrait: React.FC<StaticCompanionPortraitProps> = ({
         src={imageUrl}
         alt={`${characterName}的${surfaceLabel}`}
         draggable={false}
+        onError={() => {
+          console.warn('[陪伴形象] 图片加载失败');
+          setFailed(true);
+        }}
         className={`pointer-events-auto max-h-[96%] max-w-full select-none object-contain drop-shadow-[0_18px_35px_rgba(0,0,0,.38)] ${touchEnabled ? 'cursor-pointer' : 'cursor-default'}`}
         style={{
           transform: `translate(${offsetX}%, ${offsetY}%) scale(${scale})`,

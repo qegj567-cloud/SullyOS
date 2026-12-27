@@ -30,6 +30,7 @@ vi.mock('./safeApi', async (importOriginal) => ({
 import * as activeMsgClient from './activeMsgClient';
 import { runLocalAwayMessages, runLocalProactiveTurn } from './awayMessage';
 import { ChatPrompts } from './chatPrompts';
+import * as customAppShortcuts from './customApps/shortcuts';
 import { DB } from './db';
 import { safeFetchJson } from './safeApi';
 import { buildAwayTaskInstruction, buildDateLeaveInstruction } from './amsgFireSchedule';
@@ -112,9 +113,10 @@ describe('本地版与云端模板逐字一致', () => {
     expect(body.messages[0].content).toBe(cloud);
   });
 
-  it('见面离开提醒', async () => {
+  it('见面离开提醒，带着自定义 App 的快捷方式清单和状态', async () => {
     const now = ANCHOR + 10 * MIN;
     vi.spyOn(Date, 'now').mockReturnValue(now);
+    vi.spyOn(customAppShortcuts, 'loadCustomAppChatPrompt').mockResolvedValue({ shortcuts: '### 应用快捷方式\nSHORTCUT_BLOCK', status: '【应用状态】STATUS_BLOCK' });
     const packSpy = vi.spyOn(activeMsgClient, 'buildFirePack');
     await runLocalProactiveTurn(char, {
       apiConfig: api, userProfile: user, groups: [], realtimeConfig: {} as any,
@@ -125,6 +127,8 @@ describe('本地版与云端模板逐字一致', () => {
     const pack = await packSpy.mock.results[0].value;
     const cloud = await cloudPrompt(pack, now, { amsgDateLeave: true, amsgDateLeaveDelayMinutes: 5, amsgTaskInstruction: buildDateLeaveInstruction() });
     expect(cloud).toContain(`【本次任务】\n${buildDateLeaveInstruction()}`);
+    expect(cloud).toContain('SHORTCUT_BLOCK');
+    expect(cloud).toContain('STATUS_BLOCK');
     expect(localRequest().messages[0].content).toBe(cloud);
   });
 

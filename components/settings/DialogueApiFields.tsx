@@ -8,6 +8,12 @@ import { FIELD_CLASS, FIELD_HELP_CLASS, FIELD_LABEL_CLASS } from '../os/fieldSty
 import './dialogueApiFields.css';
 import type { DialogueApiConfig } from '../../types';
 import { llmApiType } from '../../utils/llmEndpoint';
+import { REASONING_EFFORTS, REASONING_EFFORT_LABELS, normalizeReasoningEffort } from '../../utils/reasoningEffort';
+
+const REASONING_OPTIONS = [
+  { value: 'auto', label: '自动', description: '不额外指定' },
+  ...REASONING_EFFORTS.map(value => ({ value, label: REASONING_EFFORT_LABELS[value] })),
+];
 
 export default function DialogueApiFields({
   value,
@@ -131,7 +137,7 @@ export default function DialogueApiFields({
               if (await fetchModels() && version === pickerVersion.current) openPicker();
             }}
             disabled={isLoadingModels}
-            className="mt-1.5 mr-1 block ml-auto text-xs text-primary-text font-bold disabled:opacity-50"
+            className="relative before:absolute before:-inset-x-2 before:-top-1.5 before:-bottom-3.5 before:content-[''] mt-1.5 mr-1 block ml-auto text-xs text-primary-text font-bold disabled:opacity-50"
           >
             {isLoadingModels ? '正在拉取…' : '刷新模型列表'}
           </button>
@@ -200,6 +206,14 @@ export default function DialogueApiFields({
                 限制一次回复的输出量，不是历史消息条数。较小值可减少预留额度，过小可能截断回复；历史输入超限仍需调整上下文或归档。
               </span>
             </label>
+            <div>
+              <span className={FIELD_LABEL_CLASS}>推理强度（Reasoning Effort）</span>
+              <SettingsSelect label="推理强度" value={value.reasoningEffort ?? 'auto'} options={REASONING_OPTIONS}
+                onChange={next => onChange({ reasoningEffort: normalizeReasoningEffort(next) })} />
+              <span className={`block ${FIELD_HELP_CLASS}`}>
+                强度越高，回复越慢，用量也越多。实际档位以模型支持为准，部分模型和中转不支持调整；使用工具的回复不指定强度。
+              </span>
+            </div>
             <div className="flex items-center justify-between gap-3">
               <div>
                 <span className="text-sm font-semibold text-slate-700">流式输出 (Stream)</span>

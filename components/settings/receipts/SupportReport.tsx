@@ -23,9 +23,9 @@ type Match = { index: number; memo: string; version: string };
 type Failure = '未匹配' | '多笔匹配' | '限流' | '服务不可用' | '版本不一致';
 const messages: Record<Failure, string> = {
     未匹配: '没有找到这笔投喂。如果是截止前投的，可以换一组线索再找找，或点「没有我的？」让猫儿帮你补上。' + cutoffNote,
-    多笔匹配: '这些线索对应多笔投喂。请换另一种查询方式，或点「没有我的？」找管理员核对。',
-    限流: '查询有点频繁，请一分钟后再试。',
-    服务不可用: '暂时连不上查询服务。输入已保留，可以稍后重试。',
+    多笔匹配: '所填线索对应多笔投喂。请更换查询方式，或点击「没有我的？」联系管理员核对。',
+    限流: '查询过于频繁，请一分钟后再试。',
+    服务不可用: '暂时无法连接查询服务。输入内容已保留，请稍后重试。',
     版本不一致: '感谢目录已更新，请刷新后再查询。',
 };
 
@@ -42,8 +42,8 @@ function ReceiptActions({ children, onMemoSearch, busy }: { children: React.Reac
         <aside id={helpId} hidden={!help} className="feeding-help">
             {onMemoSearch && <>
                 <strong>记得那天给猫儿留过什么话吗？</strong>
-                <p>哪怕付款时间对不上，也可以用原始留言的前两个字，再配上实付金额或完整留言署名，找回你的小票。</p>
-                <button type="button" disabled={busy} onClick={() => { setHelp(false); onMemoSearch(); }}>用留言再查一次 →</button>
+                <p>付款时间不符时，也可以使用原始留言的前两个字，配合实付金额或完整留言署名查找小票。</p>
+                <button type="button" disabled={busy} onClick={() => { setHelp(false); onMemoSearch(); }}>使用留言重新查询 →</button>
             </>}
             <p>{cutoffNote}</p>
             <p>截止前投了小鱼干，却还是找不到自己的名字？猫儿很抱歉，让你翻了这么久。请把这笔打赏的截图私信给 DC（Discord）管理员。核实后，我们会为你补上记录、补发小票，把这声谢谢好好送到你手里。</p>
@@ -204,7 +204,7 @@ export default function SupportReport({ onClose, ...owners }: FigureOwners & { o
                         <span>查找我的小票</span><SupportIcon name="arrow" /></button></ReceiptActions>
                     <div className="feeding-list-title"><strong>饲养员感谢名单</strong><span>{directory && directory.total + ' 份心意 · '}按时间排列</span></div>
                     {listBusy && <p role="status">正在翻开感谢名单…</p>}
-                    {failedPage !== null && <p role="alert">名单暂时没有载入。<button onClick={() => void loadPage(failedPage)}>重新加载</button></p>}
+                    {failedPage !== null && <p role="alert">名单加载失败。<button onClick={() => void loadPage(failedPage)}>重新加载</button></p>}
                     <ol className="feeding-list" ref={list} start={page * PAGE_SIZE + 1}>{directory?.names.map((name, offset) => {
                         const index = page * PAGE_SIZE + offset;
                         const mine = match?.index === index;

@@ -12,7 +12,7 @@ export type {
     DigestReport, DigestReportSection,
 } from './types';
 
-export { ROOM_CONFIGS, ROOM_LABELS, getRoomLabel, PERSONALITY_WEIGHTS, EVENT_BOX_COMPRESSION_THRESHOLD, PLATE_ROOMS, PLATE_TITLES, PLATE_ENTRY_CAPS } from './types';
+export { ROOM_CONFIGS, ROOM_LABELS, ROOM_COLORS, ROOM_TEXT_COLORS, getRoomLabel, PERSONALITY_WEIGHTS, EVENT_BOX_COMPRESSION_THRESHOLD, PLATE_ROOMS, PLATE_TITLES, PLATE_ENTRY_CAPS } from './types';
 
 // 数据库
 export { MemoryNodeDB, MemoryVectorDB, MemoryLinkDB, MemoryBatchDB, TopicBoxDB, AnticipationDB, EventBoxDB, RoomPlateDB, DigestReportDB } from './db';
@@ -173,7 +173,7 @@ export {
 } from './anticipation';
 
 // 认知消化
-export { AUTO_DIGEST_ROUNDS, runCognitiveDigestion, incrementDigestRound, getDigestRoundCount, getLastDigestTs, detectPersonalityStyle } from './digestion';
+export { AUTO_DIGEST_ROUNDS, runCognitiveDigestion, countDigestChanges, MEMORY_DIGEST_FINISHED_EVENT, incrementDigestRound, getDigestRoundCount, getLastDigestTs, detectPersonalityStyle, savePersonalityMemory } from './digestion';
 export type { DigestResult } from './digestion';
 
 // 迁移

@@ -9,6 +9,7 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
+import type { ErrorAdvice } from '../../utils/errorSelfCheck';
 
 interface Props {
   /** 当前房间名（已本地化） */
@@ -19,9 +20,11 @@ interface Props {
   /** 加载文案（"走向卧室" / "薄雾正在聚拢" 等） */
   loadingText?: string;
   /** API 失败时的错误信息；非空会显示"重新召回"按钮 */
-  loadError?: string | null;
+  loadError?: ErrorAdvice | null;
   /** 点击重新召回 */
   onRetry?: () => void;
+  /** 停止正在进行的召回；不传则不显示按钮 */
+  onStop?: () => void;
 }
 
 const FRAGMENT_CYCLE_MS = 5200;
@@ -34,7 +37,7 @@ function trim(s: string, n: number): string {
 }
 
 const MemoryDiveAmbient: React.FC<Props> = ({
-  roomName, memoryFragments, isLoading, loadingText, loadError, onRetry,
+  roomName, memoryFragments, isLoading, loadingText, loadError, onRetry, onStop,
 }) => {
   const [fragIdx, setFragIdx] = useState(0);
 
@@ -51,8 +54,9 @@ const MemoryDiveAmbient: React.FC<Props> = ({
   const currentFrag = memoryFragments[fragIdx] || '';
 
   return (
+    // 横屏时平常只留一条，把高度让给房间；出错和加载要放下说明和按钮，才加高
     <div
-      className="shrink-0 w-full relative overflow-hidden"
+      className={`shrink-0 w-full relative overflow-hidden short:!min-h-0 ${loadError || isLoading ? 'short:!h-[165px]' : 'short:!h-[84px]'}`}
       style={{ height: '38vh', minHeight: 200 }}
     >
       {/* 背景：深色渐变 + 像素星点 */}
@@ -61,10 +65,16 @@ const MemoryDiveAmbient: React.FC<Props> = ({
       </div>
 
       {/* 错误态（最高优先级）：显示重新召回按钮 */}
-      {loadError && <ErrorRetry message={loadError} onRetry={onRetry} />}
+      {loadError && <ErrorRetry advice={loadError} onRetry={onRetry} />}
 
       {/* 加载态 —— 覆盖正常态 */}
       {!loadError && isLoading && <ImmersiveLoading text={loadingText || '记忆正在浮现'} />}
+      {!loadError && isLoading && onStop && (
+        <button type="button" onClick={onStop}
+          className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 min-h-[40px] px-6 rounded-sm bg-slate-900/90 border border-violet-400/50 text-[12px] text-violet-100 tracking-[0.2em] active:scale-95 transition-transform">
+          停止
+        </button>
+      )}
 
       {/* 非加载 / 非错误态：房间名 + 记忆碎片 */}
       {!loadError && !isLoading && (
@@ -81,13 +91,13 @@ const MemoryDiveAmbient: React.FC<Props> = ({
           </div>
 
           {/* 分隔细线 */}
-          <div className="mt-3 w-20 h-px bg-gradient-to-r from-transparent via-violet-400/30 to-transparent" />
+          <div className="mt-3 short:mt-1 w-20 h-px bg-gradient-to-r from-transparent via-violet-400/30 to-transparent" />
 
           {/* 记忆碎片（循环淡入淡出） */}
           {currentFrag ? (
             <div
               key={fragIdx}
-              className="mt-3 text-center italic text-[11px] leading-[1.7] text-violet-100/40 max-w-md"
+              className="mt-3 short:mt-1 text-center italic text-[11px] leading-[1.7] text-violet-100/40 max-w-md"
               style={{
                 textShadow: '0 0 10px rgba(167,139,250,0.18)',
                 animation: 'diveFragIn 1.6s ease-out both',
@@ -115,8 +125,8 @@ const MemoryDiveAmbient: React.FC<Props> = ({
 
 // ─── 错误态浮层 ────────────────────────────────────────
 
-const ErrorRetry: React.FC<{ message: string; onRetry?: () => void }> = ({ message, onRetry }) => (
-  <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 z-10">
+const ErrorRetry: React.FC<{ advice: ErrorAdvice; onRetry?: () => void }> = ({ advice, onRetry }) => (
+  <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 z-10 short:gap-1.5">
     {/* 柔光环（琥珀色，表示"卡住了" vs 紫色的"正常加载"） */}
     <div className="absolute w-36 h-36 rounded-full"
       style={{
@@ -125,16 +135,18 @@ const ErrorRetry: React.FC<{ message: string; onRetry?: () => void }> = ({ messa
       }}
     />
 
-    <div className="relative text-[12px] italic text-amber-200/80 text-center tracking-[0.15em]"
+    <div role="alert" className="relative max-w-xs text-[12px] leading-5 text-amber-200/90 text-center"
       style={{ textShadow: '0 0 10px rgba(251,191,36,0.35)' }}
     >
-      记忆像卡在薄雾里了
+      {advice.action && <p className="italic tracking-[0.15em]">记忆像卡在薄雾里了。</p>}
+      <p className="font-bold">{advice.title}</p>
+      {advice.action && <p className="text-slate-300">{advice.action}</p>}
     </div>
 
     <button
       type="button"
       onClick={onRetry}
-      className="relative group px-5 py-2 rounded-sm bg-slate-900/90 hover:bg-amber-900/50 border-2 border-amber-500/60 hover:border-amber-300/90 text-[12px] text-amber-100 hover:text-white tracking-[0.2em] transition-colors active:scale-[0.97]"
+      className="relative group min-h-[40px] px-5 py-2 rounded-sm bg-slate-900/90 hover:bg-amber-900/50 border-2 border-amber-500/60 hover:border-amber-300/90 text-[12px] text-amber-100 hover:text-white tracking-[0.2em] transition-colors active:scale-[0.97]"
       style={{
         boxShadow: '0 2px 0 #0f172a, inset 0 0 0 1px rgba(251,191,36,0.08)',
       }}
@@ -144,13 +156,6 @@ const ErrorRetry: React.FC<{ message: string; onRetry?: () => void }> = ({ messa
       <span className="absolute inset-0 rounded-sm opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"
         style={{ boxShadow: '0 0 16px rgba(251,191,36,0.25)' }} />
     </button>
-
-    {message && (
-      <div className="relative max-w-xs text-[9px] text-slate-500 italic text-center truncate"
-        title={message}>
-        {message.slice(0, 60)}{message.length > 60 ? '…' : ''}
-      </div>
-    )}
 
     <style>{`
       @keyframes diveErrorBreath {

@@ -1,9 +1,9 @@
 .sar-module-monitor-layer{position:absolute;inset:0;pointer-events:none;z-index:56;overflow:hidden}
-.sar-module-monitor{position:absolute;top:max(142px,calc(var(--standalone-safe-area-top,0px) + 108px));left:12px;width:min(296px,calc(100% - 24px));max-height:calc(100% - 160px);display:flex;flex-direction:column;pointer-events:auto;color:#d9e9e5;background:#172c2c;border:1px solid #55746d;box-shadow:0 8px 22px #0003;border-radius:5px;overflow:hidden;font-family:system-ui,sans-serif}
+.sar-module-monitor{position:absolute;top:max(142px,calc(var(--standalone-safe-area-top,0px) + 108px));left:max(12px,var(--safe-left,0px));width:min(296px,calc(100% - 24px));max-height:calc(100% - 160px);display:flex;flex-direction:column;pointer-events:auto;color:#d9e9e5;background:#172c2c;border:1px solid #55746d;box-shadow:0 8px 22px #0003;border-radius:5px;overflow:hidden;font-family:system-ui,sans-serif}
 .sar-module-monitor[data-expanded=false]{width:auto;max-width:calc(100% - 24px)}
 .sar-module-monitor-owners{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;font-size:11px}
 .sar-module-monitor-handle>svg,.sar-module-monitor-handle>strong,.sar-module-monitor-count{flex-shrink:0}
-.sar-module-monitor-source{font-size:10px;line-height:1.5;margin-top:5px;color:#657469;overflow-wrap:anywhere}
+.sar-module-monitor-source{font-size:11px;line-height:1.5;margin-top:5px;color:#5c6a60;overflow-wrap:anywhere}
 .sar-module-monitor button{color:inherit;font:inherit;cursor:pointer}
 .sar-module-monitor button:focus-visible{outline:2px solid #dcce9e;outline-offset:-3px}
 .sar-module-monitor-handle{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 12px;min-height:44px;background:transparent;border:0;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
@@ -13,7 +13,7 @@
 .sar-module-monitor-body ul{list-style:none;margin:0;padding:0 14px;max-height:36vh;overflow:auto;overscroll-behavior:contain}
 .sar-module-monitor-body li{padding:12px 0 5px;border-bottom:1px solid #d4d9ce}.sar-module-monitor-body li:last-child{border-bottom:0}
 .sar-module-monitor-person,.sar-module-monitor-detail{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.sar-module-monitor-person strong{font-size:12px;overflow-wrap:anywhere}.sar-module-monitor-person>span{font-size:10px;white-space:nowrap;color:#546956;font-variant-numeric:tabular-nums}
-.sar-module-monitor-detail{font-size:11px;min-height:44px}.sar-module-monitor-detail>span{overflow-wrap:anywhere}.sar-module-monitor-detail button{flex-shrink:0;min-height:44px;padding:0 0 0 8px;border:0;background:none;text-decoration:underline;text-underline-offset:3px;font-size:10px}
-.sar-module-monitor-detail small{font-size:9px;flex-shrink:0;color:#647366}
-.sar-module-monitor-body p{margin:0;padding:9px 14px 12px;font-size:10px;line-height:1.7;color:#657469;border-top:1px solid #d4d9ce}
+.sar-module-monitor-person strong{font-size:12px;overflow-wrap:anywhere}.sar-module-monitor-person>span{font-size:11px;white-space:nowrap;color:#546956;font-variant-numeric:tabular-nums}
+.sar-module-monitor-detail{font-size:12px;min-height:44px}.sar-module-monitor-detail>span{overflow-wrap:anywhere}.sar-module-monitor-detail button{flex-shrink:0;min-height:44px;padding:0 0 0 8px;border:0;background:none;text-decoration:underline;text-underline-offset:3px;font-size:12px}
+.sar-module-monitor-detail small{font-size:11px;flex-shrink:0;color:#647366}
+.sar-module-monitor-body p{margin:0;padding:9px 14px 12px;font-size:12px;line-height:1.7;color:#5c6a60;border-top:1px solid #d4d9ce}

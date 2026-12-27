@@ -57,7 +57,7 @@ it('查看三条日期参考、重选、关闭和确认；统计只有固定结�
         await click('这句已经总结');
         await click('已核对范围，继续');
         const finalButton = () => Array.from(document.body.querySelectorAll('button')).find(el => el.textContent?.includes('整段已整理，推进水位'))!;
-        expect(document.body.textContent).toContain('需要你手动补记');
+        expect(document.body.textContent).toContain('需手动补记');
         expect(finalButton().disabled).toBe(true);
         await act(async () => finalButton().click());
         expect(await getReliableMemoryPalaceHighWaterMark(charId)).toBe(0);

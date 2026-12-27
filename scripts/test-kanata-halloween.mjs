@@ -40,7 +40,7 @@ try{
     await button('与凯恩交谈').click();await next();await next();await button('好耶！').click();await next();await button('收好').click();
     await button('打开仓库').click();await button('打开收集图鉴').click();await page.getByRole('button',{name:/万圣节图鉴/}).click();await shot('05-collection');
     assert.equal((await state()).kanataHalloween.completed.length,2);
-    await page.getByRole('textbox',{name:'搜索图鉴'}).fill('凯恩');await button('凯恩 · 万圣夜快乐 · 已收录').click();
+    await page.getByRole('searchbox',{name:'搜索图鉴'}).fill('凯恩');await button('凯恩 · 万圣夜快乐 · 已收录').click();
     const beforeReplay=(await state()).kanataHalloween;
     await button('重看万圣节对话').click();await next();await next();await button('我不喜欢').click();
     assert.equal(await button('嗯').count(),0);

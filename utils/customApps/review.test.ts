@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { validateManifest } from './manifest';
-import { canonicalJson, customAppContentFlags, customAppFingerprint, customAppReviewStatus, parseCustomAppReviewList } from './review';
+import { canonicalJson, customAppContentFlags, customAppFingerprint, customAppReviewStatus, parseCustomAppReviewList, customAppAuthorRelation } from './review';
 
 // 一份只写了必填字段的旧包。它的指纹是定死的：validateManifest 以后加字段时如果往旧包的结果里补了默认值，这里会挂。
 const oldManifest = { id: 'com.example.diary', name: '小明的日记', version: '1.0.0', author: '小明', api: 1, permissions: [] };
@@ -42,6 +42,14 @@ describe('customAppFingerprint', () => {
     expect(await customAppFingerprint({ manifest: noisy, code, icon: '' })).toBe(await customAppFingerprint({ manifest: clean, code, icon: '' }));
   });
 
+  it('旧包里带着版本 4 才有的同名 shortcuts、但值不合法：指纹和不带时一样', async () => {
+    for (const shortcuts of ['x', {}, [{ id: 'log' }], []]) {
+      const result = validateManifest({ ...oldManifest, shortcuts });
+      if (!result.ok) throw new Error(result.error);
+      expect(await customAppFingerprint({ manifest: result.manifest, code, icon: '' })).toBe(GOLDEN);
+    }
+  });
+
   it('manifest、代码、图标任何一样变了指纹都变', async () => {
     const base = { manifest: validated(), code, icon: '' };
     const variants = [
@@ -69,7 +77,7 @@ describe('parseCustomAppReviewList', () => {
 
   it('丢掉不合规的条目，两边都有的按撤销算', () => {
     const list = parseCustomAppReviewList({ v: 1, reviewed: [a, b, 'nope', 3], revoked: { [b]: '偷偷联网', bad: 'x', [a.toUpperCase()]: 'x' } });
-    expect(list).toEqual({ v: 1, reviewed: [a], restricted: {}, revoked: { [b]: '偷偷联网' } });
+    expect(list).toEqual({ v: 1, reviewed: [a], restricted: {}, revoked: { [b]: '偷偷联网' }, owners: {} });
     expect(customAppReviewStatus(a, list!)).toBe('reviewed');
     expect(customAppReviewStatus(b, list!)).toBe('revoked');
     expect(customAppReviewStatus('c'.repeat(64), list!)).toBe('none');
@@ -82,7 +90,7 @@ describe('名单里带敏感标签的过审包', () => {
 
   it('没有 restricted 的旧名单照样读，当它是空的；restricted 格式不对也只当空的', () => {
     for (const restricted of [undefined, null, [], 'x', 3]) {
-      expect(parseCustomAppReviewList({ v: 1, reviewed: [a], restricted, revoked: {} })).toEqual({ v: 1, reviewed: [a], restricted: {}, revoked: {} });
+      expect(parseCustomAppReviewList({ v: 1, reviewed: [a], restricted, revoked: {} })).toEqual({ v: 1, reviewed: [a], restricted: {}, revoked: {}, owners: {} });
     }
   });
 
@@ -109,5 +117,29 @@ describe('名单里带敏感标签的过审包', () => {
     const list = parseCustomAppReviewList({ v: 1, reviewed: [], restricted: { [b]: ['adult'] }, revoked: { [b]: '有问题' } })!;
     expect(list.restricted).toEqual({});
     expect(customAppReviewStatus(b, list)).toBe('revoked');
+  });
+});
+
+describe('名单里的归属编号', () => {
+  const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((letter) => letter.repeat(64));
+  const parse = (owners: unknown) => parseCustomAppReviewList({ v: 1, reviewed: [a, b, c, d], restricted: {}, revoked: {}, owners })!;
+
+  it('编号相同是同一位作者，不同是另一位；缺一个就是不知道', () => {
+    const list = parse({ [a]: a, [b]: a, [c]: c });
+    expect(customAppAuthorRelation(a, b, list)).toBe('same');
+    expect(customAppAuthorRelation(a, c, list)).toBe('different');
+    expect(customAppAuthorRelation(a, d, list)).toBe('unknown');
+    expect(customAppAuthorRelation(a, b, null)).toBe('unknown');
+    // 就是同一个包，不用名单也知道
+    expect(customAppAuthorRelation(a, a, null)).toBe('same');
+  });
+
+  it('旧名单没有这一项、或格式不对：名单照样能用，作者一律不知道', () => {
+    for (const owners of [undefined, null, [], 'x', { [a]: 3, bad: a, [b]: 'bad' }]) {
+      const list = parse(owners);
+      expect(list.owners).toEqual({});
+      expect(customAppReviewStatus(a, list)).toBe('reviewed');
+      expect(customAppAuthorRelation(a, b, list)).toBe('unknown');
+    }
   });
 });

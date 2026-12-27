@@ -30,6 +30,6 @@ export default function DecorationPresetThumb({getUsage,entry,category,disabled,
  useEffect(()=>{let alive=true;setUsage('');if(preset&&getUsage)void getUsage(preset).then(value=>{if(alive)setUsage(value);});return()=>{alive=false;};},[preset,getUsage]);
  return <button className="decoration-preset-tile" aria-label={`选择 ${entry.name}`} disabled={disabled} onClick={onChoose}>
   <span className="decoration-preset-tile-image" data-category={category}>{preset?<DecorationMiniPreview preset={preset} category={category}/>:<span className="decoration-thumbnail-loading">{error?'预览暂不可用':'载入预览…'}</span>}</span>
-  <strong>{entry.name}</strong>{usage&&<span className="wardrobe-usage">{usage}</span>}<small>选择这款 <span aria-hidden="true">↗</span></small>
+  <strong>{entry.name}</strong>{usage&&<span className="wardrobe-usage">{usage}</span>}<small>选择此款 <span aria-hidden="true">↗</span></small>
  </button>;
 }

@@ -4,6 +4,7 @@ import {characterRemark} from '../../utils/characterRemark';
 import {isImageValue} from '../../utils/blobRef';
 import {useLocalBackHandler} from '../../hooks/useLocalBackHandler';
 import {filterCharactersByGroup,sortCharacterGroups,GROUP_FILTER_ALL,GROUP_FILTER_UNGROUPED} from '../character/CharacterGroupFilter';
+import SearchField from '../os/SearchField';
 import TokenImg from '../os/TokenImg';
 import {MomentArt,type Festival} from './MomentArt';
 import {FifthPresence} from './christmas/fifth/FifthPresence';
@@ -53,10 +54,12 @@ export type MomentView={
 type LobbyProps={
     events:Invitation[]; characters:CharacterProfile[]; groups:CharacterGroup[]; current?:string;
     memory:React.MutableRefObject<MomentView>; close:()=>void; blocked:boolean; direct?:boolean; onHold?:(id:number)=>void;
+    /** 活动列表最上面的整行内容，例如年度报告的入口。 */
+    lead?:React.ReactNode;
 };
 
-function Icon({name}:{name:'back'|'next'|'find'|'close'|'filter'|'arrow'|'down'}){
-    const paths={back:'M15 5l-7 7 7 7',next:'M9 5l7 7-7 7',find:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',close:'M6 6l12 12M6 18 18 6',filter:'M3 7h6m4 0h8M3 17h11m4 0h3M9 4v6m8 4v6',arrow:'M3 12h17m-6-6 6 6-6 6',down:'m5 9 7 7 7-7'};
+function Icon({name}:{name:'back'|'next'|'find'|'filter'|'arrow'|'down'}){
+    const paths={back:'M15 5l-7 7 7 7',next:'M9 5l7 7-7 7',find:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',filter:'M3 7h6m4 0h8M3 17h11m4 0h3M9 4v6m8 4v6',arrow:'M3 12h17m-6-6 6 6-6 6',down:'m5 9 7 7 7-7'};
     return <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]}/></svg>;
 }
 
@@ -69,7 +72,7 @@ function Avatar({char}:{char:CharacterProfile}){
 const clean=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/\s+/g,'');
 const hasRecord=(c:CharacterProfile,key:string)=>!!c.specialMomentRecords?.[key];
 
-export function MomentLobby({events,characters,groups,current,memory,close,blocked,onHold,direct}:LobbyProps) {
+export function MomentLobby({events,characters,groups,current,memory,close,blocked,onHold,direct,lead}:LobbyProps) {
     const {foreground}=React.useContext(FifthPresence);
     const today=useLocalDay();
     const [view,update]=useState(memory.current);
@@ -116,21 +119,14 @@ export function MomentLobby({events,characters,groups,current,memory,close,block
     const saved=useMemo(()=>key?matches.filter(c=>hasRecord(c,key)):[],[matches,key]);
     const rows=view.recorded?saved:matches;
     const grouped=folders.length>0;
-    // 点别处或滑动列表时收键盘。按下时不收：键盘一收标题重新出现、列表下移，抬手会选中上一位。
-    // 等 click（目标已定）或 pointercancel（浏览器开始滚动）再收；从搜索框里拖选文字到外面不算。
-    const fromSearch=useRef(false);
-    useEffect(()=>{if(blocked)input.current?.blur();},[blocked]); // 长按弹出确认框时没有 click
-    const inSearch=(target:EventTarget)=>!!input.current?.parentElement?.contains(target as Node);
-    const dismissKeyboard=(e:React.SyntheticEvent)=>{
-        if(!fromSearch.current&&!inSearch(e.target))input.current?.blur();
-    };
-    return <section className="sm-lobby" data-kind={event?.kind} aria-label="特别时光"
-        onPointerDownCapture={e=>{fromSearch.current=inSearch(e.target);}} onClickCapture={dismissKeyboard} onPointerCancelCapture={dismissKeyboard}>
+    useEffect(()=>{if(blocked)input.current?.blur();},[blocked]); // 长按弹出确认框时没有 click，键盘不会自己收
+    return <section className="sm-lobby" data-kind={event?.kind} aria-label="特别时光">
         <header className="sm-header">
             <button type="button" onClick={()=>event?back():close()} aria-label={direct?'返回':event?'返回活动列表':'回到桌面'}><Icon name="back"/></button>
             <h1 ref={heading} tabIndex={-1}>{event?invitationLabel(event.kind,today).title:'特别时光'}</h1>
         </header>
         {!event?<div className="sm-deck" ref={deck}>
+            {lead&&<div className="sm-lead">{lead}</div>}
             <div className="sm-cards">{events.map(e=>({e,...invitationLabel(e.kind,today)}))
                 .sort((a,b)=>Number(b.status==='进行中')-Number(a.status==='进行中')).map(({e,date,status,title,occasion})=>{
                 const count=characters.reduce((n,c)=>n+Number(hasRecord(c,e.recordKey)),0);
@@ -150,10 +146,8 @@ export function MomentLobby({events,characters,groups,current,memory,close,block
             <div className="sm-tools">
                 <div className="sm-search">
                     <Icon name="find"/>
-                    <input ref={input} enterKeyHint="search" placeholder="搜索名字或备注" aria-label="搜索名字或备注"
-                        autoComplete="off" spellCheck={false} value={query} onChange={e=>filter({query:e.target.value})}
-                        onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing)e.currentTarget.blur();}}/>
-                    {!!query&&<button type="button" aria-label="清空搜索" onClick={()=>{filter({query:''});input.current?.focus();}}><Icon name="close"/></button>}
+                    <SearchField ref={input} dismissOutside icon={false} inputClassName="" enterKeyHint="search" placeholder="搜索名字或备注" aria-label="搜索名字或备注"
+                        spellCheck={false} value={query} onChange={value=>filter({query:value})}/>
                 </div>
                 {grouped&&<label className="sm-groups" data-filtered={group!==GROUP_FILTER_ALL}>
                     <Icon name="filter"/><span>{group===GROUP_FILTER_ALL?'分组':groupNames.get(group)||'未分组'}</span><Icon name="down"/>
@@ -181,7 +175,6 @@ export function MomentLobby({events,characters,groups,current,memory,close,block
 }
 
 // 只加载可见头像及前后几行。行高以 rem 标尺实测，字体和横竖屏变动时重新计算。
-// 键盘弹着时只放行带 overflow-y-auto 类名的滚动区（见 utils/iosStandalone.ts），不带就滑不动、也收不了键盘。
 function MomentRows({event,rows,top,last,groupNames,current,blocked,choose,onHold}:{
     event:Invitation; rows:CharacterProfile[]; top:number; last?:string; current?:string; blocked:boolean;
     groupNames:Map<string,string>; choose:(id:string,top:number)=>void; onHold?:LobbyProps['onHold'];

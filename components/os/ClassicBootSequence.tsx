@@ -136,7 +136,7 @@ const ClassicBootSequence: React.FC<Props> = ({ dataReady, wallpaper, onDone }) 
         @keyframes bootLogoIn { 0% { opacity:0; transform: translateY(10px) scale(1.14); filter: blur(10px) } 60% { opacity:1 } 100% { opacity:1; transform: translateY(0) scale(1); filter: blur(0) } }
         @keyframes bootSoftIn { from { opacity:0; transform: translateY(8px) } to { opacity:.8; transform: translateY(0) } }
         @keyframes bootLineIn { from { opacity:0; transform: scaleX(0) } to { opacity:.6; transform: scaleX(1) } }
-        @keyframes bootHintIn { from { opacity:0 } to { opacity:.45 } }
+        @keyframes bootHintIn { from { opacity:0 } to { opacity:1 } }
       `}</style>
 
       {/* 退场推进层：退场时整体放大并随根层淡出，营造「相机穿过场景」 */}
@@ -240,9 +240,9 @@ const ClassicBootSequence: React.FC<Props> = ({ dataReady, wallpaper, onDone }) 
         </div>
       </div>
 
-      {/* 轻触跳过提示（仅完整版、过 1.8s 后；极淡，不打扰） */}
+      {/* 轻触跳过提示（仅完整版、过 1.8s 后；深浅由文字颜色决定） */}
       {cinematic && !exiting && (
-        <div className="absolute bottom-10 left-0 right-0 text-center text-[10px] tracking-[0.3em] text-white/40"
+        <div className="absolute bottom-10 left-0 right-0 text-center text-xs tracking-[0.3em] text-white/60"
              style={{ animation: 'bootHintIn 800ms ease-out 1800ms both' }}>
           轻触进入
         </div>

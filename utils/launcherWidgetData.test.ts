@@ -205,6 +205,11 @@ describe('桌面信息组件的图片', () => {
         const path = await import('node:path');
         const dir = path.resolve(__dirname, '../components/launcher');
         const files = ['WidgetCard.tsx', ...readdirSync(path.join(dir, 'widgets')).map(name => `widgets/${name}`)];
-        for (const file of files) expect(readFileSync(path.join(dir, file), 'utf8'), file).not.toMatch(/<img\b/);
+        const read = (file: string) => readFileSync(path.join(dir, file), 'utf8');
+        // 照片组件的令牌先经 useLauncherImage 换成地址再交给 <img>，进出 App 时沿用已取到的图
+        const photo = 'widgets/PhotoWidget.tsx';
+        for (const file of files.filter(name => name !== photo)) expect(read(file), file).not.toMatch(/<img\b/);
+        expect(read(photo)).toContain('const { src } = useLauncherImage(image);');
+        expect(read(photo).match(/<img\b[^>]*/g)).toEqual([expect.stringContaining('<img src={src} ')]);
     });
 });

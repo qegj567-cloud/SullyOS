@@ -9,3 +9,5 @@ button[data-api-secret] { text-align: start; overflow-wrap: anywhere; min-width:
 .api-secret-dialog > div { display: flex; justify-content: flex-end; gap: 8px; }
 .api-secret-dialog > div button { min-height: 40px; padding: 6px 14px; border-radius: 12px; font-weight: 700; color: #475569; background: #f1f5f9; }
 .api-secret-dialog > div button:last-child { color: var(--on-primary, #fff); background: var(--primary-fill, #334155); }
+/* 横屏键盘弹出时，弹窗贴着屏幕上沿、只到键盘为止，整张滚动。 */
+html[data-sully-short] body.ios-keyboard-open .api-secret-dialog { margin-top: 4px; max-height: calc(var(--visual-viewport-height,100dvh) - 8px); padding-block: 8px; }

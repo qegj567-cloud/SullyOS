@@ -7,10 +7,14 @@
 import { useSyncExternalStore } from 'react';
 import { DB } from '../db';
 import { packageHas } from '../iosPackage';
+import { runExclusive } from '../webLock';
 import { PACKAGE_ICON_MAX_BYTES, STORAGE_DEFAULT_QUOTA_BYTES, clampCustomAppQuota } from './limits';
-import { CUSTOM_APP_RESTRICTED_MESSAGE, customAppFingerprint, customAppReviewStatus, type CustomAppReviewList, type CustomAppReviewStatus } from './review';
-import { fetchCustomAppReviewList, readStoredCustomAppReviewList } from './reviewList';
-import type { CustomAppGrants, CustomAppManifest, CustomAppModelLimits, CustomAppPackage, InstalledCustomApp } from './types';
+import { CUSTOM_APP_RESTRICTED_MESSAGE, CUSTOM_APP_UNSUPPORTED_MESSAGE, customAppFingerprint, customAppReviewStatus, type CustomAppReviewList, type CustomAppReviewStatus } from './review';
+import { fetchCustomAppReviewList, loadCustomAppReviewListForLaunch, readStoredCustomAppReviewList } from './reviewList';
+import { asUnreviewedCustomApp, carryCustomAppGrants, restoreHeldGrants, withEditedGrants, withHeldGrants, type CustomAppGrantsOutcome } from './grantCarry';
+import { editCustomAppSecret } from './grantEdits';
+import { customAppSecretKey, keepCustomAppSecrets } from './network';
+import type { CustomAppGrants, CustomAppHeldGrants, CustomAppManifest, CustomAppModelLimits, CustomAppNetworkSecret, CustomAppPackage, InstalledCustomApp } from './types';
 
 export interface CustomAppSummary {
   id: string;
@@ -39,10 +43,18 @@ export interface CustomAppSummary {
   imageUrls: NonNullable<CustomAppManifest['imageUrls']>;
   /** 包自带的桌面组件（连同模板）；没登记就是空数组。模板每个不超过十几 KB，留在摘要里给桌面和组件库用。 */
   widgets: NonNullable<CustomAppManifest['widgets']>;
+  /** 登记的联网请求；没登记就是空数组。 */
+  requests: NonNullable<CustomAppManifest['requests']>;
+  /** 登记的密钥，filled 是用户填过没有。值不进摘要。 */
+  secrets: (CustomAppNetworkSecret & { filled: boolean })[];
+  /** 供聊天里的角色发起的快捷方式；没登记就是空数组。 */
+  shortcuts: NonNullable<CustomAppManifest['shortcuts']>;
   /** app.js 的 UTF-8 字节数。 */
   codeBytes: number;
   /** 已经给出的授权；一项都没给过时是空对象。 */
   grants: CustomAppGrants;
+  /** 更新后没能自动沿用、等用户决定的授权。能不能提供给用户用 grantCarry.ts 的 heldGrantsOffer 判断。 */
+  heldGrants?: CustomAppHeldGrants;
   /** 用户调过的调模型上限；没调过的项不在里面。 */
   modelLimits: CustomAppModelLimits;
 }
@@ -88,8 +100,12 @@ const toSummary = (app: InstalledCustomApp): CustomAppSummary => ({
   writePurposes: app.manifest.writePurposes ?? [],
   imageUrls: app.manifest.imageUrls ?? [],
   widgets: app.manifest.widgets ?? [],
+  requests: app.manifest.requests ?? [],
+  secrets: (app.manifest.secrets ?? []).map((secret) => ({ ...secret, filled: !!app.secretValues?.[customAppSecretKey(secret)] })),
+  shortcuts: app.manifest.shortcuts ?? [],
   codeBytes: utf8Length(app.code),
   grants: app.grants ?? {},
+  ...(app.heldGrants ? { heldGrants: app.heldGrants } : {}),
   modelLimits: app.modelLimits ?? {},
 });
 
@@ -100,9 +116,28 @@ let snapshot: InstalledCustomAppsSnapshot = { apps: [], loaded: false };
 let loading: Promise<void> | null = null;
 const listeners = new Set<() => void>();
 
+/**
+ * 私聊提示词里的快捷方式清单或状态可能变了时发，detail 是开着开关的角色标识。
+ * 主动消息的云端快照里烤着这两段，utils/amsgStateSync.ts 听到后重传（docs/custom-apps.md「供角色使用」）。
+ */
+export const CUSTOM_APP_PROMPT_CHANGED_EVENT = 'custom-app-prompt-changed';
+
+function announcePromptChanged(apps: CustomAppSummary[]) {
+  const characterIds = [...new Set(apps.flatMap((app) => app.grants.shortcutCharacters ?? []))];
+  if (characterIds.length && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent<string[]>(CUSTOM_APP_PROMPT_CHANGED_EVENT, { detail: characterIds }));
+  }
+}
+
+/** 这个 App 写着的状态变了。 */
+export const announceCustomAppStatusChanged = (id: string) => announcePromptChanged(snapshot.apps.filter((app) => app.id === id));
+
 function publish(apps: CustomAppSummary[]) {
+  const before = snapshot;
   snapshot = { apps: [...apps].sort(byInstalledAt), loaded: true };
   for (const listener of listeners) listener();
+  // 改动前后的两份都算：关掉开关、卸载时只有改动前的那份还写着是哪些角色。第一次读库不算变化。
+  if (before.loaded) announcePromptChanged([...before.apps, ...snapshot.apps].filter((app) => !(before.apps.includes(app) && snapshot.apps.includes(app))));
 }
 
 /** 读库一次；失败时清掉，下一个订阅者或动作再试。 */
@@ -135,11 +170,11 @@ export function useInstalledCustomApps(enabled = true): InstalledCustomAppsSnaps
 }
 
 /**
- * 这个 App 现在打不打得开：没停用，并且 iOS 包只运行过审的（docs/ios-package.md）。
- * 桌面图标、应用管理的「打开」、私聊里的「打开」按钮共用这一道闸；撤销提示、带标版本这类再细的判断在运行页启动前做。
+ * 这个 App 现在打不打得开：没停用，iOS 包只运行过审的，App Store 构建一个都不运行（docs/ios-package.md）。
+ * 桌面图标、桌面组件、应用管理的「打开」、私聊里的「打开」按钮、供角色使用共用这一道闸；撤销提示、带标版本这类再细的判断在运行页启动前做。
  */
 export const canOpenCustomApp = (app: Pick<CustomAppSummary, 'disabled' | 'source'>): boolean =>
-  !app.disabled && (app.source === 'reviewed' || packageHas('unreviewedCustomApps'));
+  packageHas('customApps') && !app.disabled && (app.source === 'reviewed' || packageHas('unreviewedCustomApps'));
 
 /**
  * 桌面上一个 App 组件怎么画：App 装着、还登记着这个组件、能打开就画内容；停用了、这台设备上打不开（iOS 包里没过审、
@@ -193,73 +228,100 @@ export function reviewSourceOf(fingerprint: string, list: CustomAppReviewList | 
   return status === 'reviewed' || (status === 'restricted' && packageHas('restrictedCustomApps')) ? 'reviewed' : 'file';
 }
 
-/** 写入的「不再询问」和识图、语音合成的「不再提醒」只有过审的 App 才认；App 不是过审的就不留这两项，以后重新过审也不恢复。 */
-const withoutWriteNoAsk = (grants: CustomAppGrants): CustomAppGrants => {
-  const { writeNoAsk: _dropped, mediaNoAsk: _droppedMedia, ...rest } = grants;
-  return rest;
-};
+// 改一行都是先读整行、改完再整行写回，几处同时改同一个 App 会互相盖掉（安装时刚好拉到新名单、整表核对就是这种），所以全部排队一个接一个做，别的标签页也算。
+const inRowQueue = <T>(run: () => Promise<T>): Promise<T> => runExclusive('sully-custom-app-rows', run);
 
-/**
- * 安装。同标识已装着就是更新：保留安装时间、停用状态、配额（存储和调模型次数）、用户换的图标和全部数据，换掉包的内容。
- * 只挑这几项往下带，授权记录（grants）不带：文件证明不了新包和旧包出自同一个作者，给过的授权要重新问。
- * 过没过审按这个包的指纹对本机存的名单定，不由调用方说了算（docs/custom-apps.md「审核」）。
- * iOS 包只装过审的包，装不了时抛出的报错可以直接给用户看。
- */
 /** iOS 包拒装时抛出，message 可以直接给用户看。 */
 export class CustomAppInstallRefusedError extends Error {}
 
-export async function installCustomApp(pkg: CustomAppPackage): Promise<InstalledCustomApp> {
+/** 安装时用哪份名单。iOS 包只认这次新拉到的；更新带着授权的 App 和打开 App 一样，限时内拉到的用新的，否则用本机存的；其余用本机存的。 */
+async function reviewListForInstall(id: string): Promise<CustomAppReviewList | null> {
+  if (!packageHas('unreviewedCustomApps')) return fetchCustomAppReviewList();
+  const existing = await DB.getCustomApp(id);
+  return existing?.grants || existing?.heldGrants ? (await loadCustomAppReviewListForLaunch()).list : readStoredCustomAppReviewList();
+}
+
+/**
+ * 安装。同标识已装着就是更新：保留安装时间、停用状态、配额（存储和调模型次数）、用户换的图标和全部数据，换掉包的内容。
+ * 填过的密钥留下 id 和主机都没变的。给过的授权按 grantCarry.ts 沿用或留底，grantsOutcome 是结果。
+ * 过没过审按这个包的指纹对名单定，不由调用方说了算（docs/custom-apps.md「审核」）。
+ * iOS 包只装过审的包，装不了时抛出的报错可以直接给用户看。
+ */
+export async function installCustomApp(pkg: CustomAppPackage): Promise<InstalledCustomApp & { grantsOutcome: CustomAppGrantsOutcome }> {
+  if (!packageHas('customApps')) throw new CustomAppInstallRefusedError(CUSTOM_APP_UNSUPPORTED_MESSAGE);
   const fingerprint = await customAppFingerprint(pkg);
-  let list = readStoredCustomAppReviewList();
+  const id = pkg.manifest.id;
+  const list = await reviewListForInstall(id);
   if (!packageHas('unreviewedCustomApps')) {
     // iOS 包只装过审的包（docs/ios-package.md，审核指南 4.7）。只认这次新拉到的名单：
     // 本机存的那份可能是撤销之前的，拿它放行等于让撤销的包还能装
-    list = await fetchCustomAppReviewList();
     if (!list) throw new CustomAppInstallRefusedError('审核名单获取失败，请稍后再试');
     if (customAppReviewStatus(fingerprint, list) === 'restricted' && !packageHas('restrictedCustomApps')) throw new CustomAppInstallRefusedError(CUSTOM_APP_RESTRICTED_MESSAGE);
-    if (reviewSourceOf(fingerprint, list) !== 'reviewed') throw new CustomAppInstallRefusedError('此版本只能安装通过审核的应用');
+    if (reviewSourceOf(fingerprint, list) !== 'reviewed') throw new CustomAppInstallRefusedError('此版本仅支持安装通过审核的应用');
   }
-  await ensureLoaded();
-  const id = pkg.manifest.id;
-  const existing = await DB.getCustomApp(id);
-  const now = Date.now();
-  const app: InstalledCustomApp = {
-    id,
-    manifest: pkg.manifest,
-    code: pkg.code,
-    icon: pkg.icon,
-    source: reviewSourceOf(fingerprint, list),
-    fingerprint,
-    installedAt: existing?.installedAt ?? now,
-    updatedAt: now,
-    disabled: existing?.disabled ?? false,
-    ...(existing?.storageQuotaBytes !== undefined ? { storageQuotaBytes: existing.storageQuotaBytes } : {}),
-    ...(existing?.modelLimits !== undefined ? { modelLimits: existing.modelLimits } : {}),
-    ...(existing?.fullscreen ? { fullscreen: true } : {}),
-    // 用户换过图标的继续显示他选的那张，新包的图标只换掉留底。
-    ...(existing?.packageIcon !== undefined ? { icon: existing.icon, packageIcon: pkg.icon } : {}),
-  };
-  await DB.saveCustomApp(app);
-  replaceInList(app);
-  return app;
+  return inRowQueue(async () => {
+    await ensureLoaded();
+    const existing = await DB.getCustomApp(id);
+    const now = Date.now();
+    const secretValues = keepCustomAppSecrets(existing?.secretValues, pkg.manifest.secrets);
+    const next = {
+      id,
+      manifest: pkg.manifest,
+      code: pkg.code,
+      icon: pkg.icon,
+      source: reviewSourceOf(fingerprint, list),
+      fingerprint,
+      installedAt: existing?.installedAt ?? now,
+      updatedAt: now,
+      disabled: existing?.disabled ?? false,
+      ...(existing?.storageQuotaBytes !== undefined ? { storageQuotaBytes: existing.storageQuotaBytes } : {}),
+      ...(existing?.modelLimits !== undefined ? { modelLimits: existing.modelLimits } : {}),
+      ...(existing?.fullscreen ? { fullscreen: true } : {}),
+      ...(secretValues ? { secretValues } : {}),
+      // 用户换过图标的继续显示他选的那张，新包的图标只换掉留底。
+      ...(existing?.packageIcon !== undefined ? { icon: existing.icon, packageIcon: pkg.icon } : {}),
+    };
+    const { app, outcome } = existing
+      ? carryCustomAppGrants({ ...existing, fingerprint: existing.fingerprint ?? await installedCustomAppFingerprint(existing) }, next, list)
+      : { app: next, outcome: 'none' as const };
+    await DB.saveCustomApp(app);
+    replaceInList(app);
+    return { ...app, grantsOutcome: outcome };
+  });
 }
 
 /** 卸载：包和它的全部数据一起删。 */
-export async function uninstallCustomApp(id: string): Promise<void> {
+export const uninstallCustomApp = (id: string): Promise<void> => inRowQueue(async () => {
   await ensureLoaded();
   await DB.deleteCustomApp(id);
   publish(snapshot.apps.filter((item) => item.id !== id));
-}
+});
 
 /** 改已安装那一行的几个字段；这个 App 已经不在了就什么都不做。 */
-async function updateInstalled(id: string, change: (app: InstalledCustomApp) => InstalledCustomApp): Promise<void> {
+const updateInstalled = (id: string, change: (app: InstalledCustomApp) => InstalledCustomApp): Promise<void> => inRowQueue(async () => {
   await ensureLoaded();
   const app = await DB.getCustomApp(id);
   if (!app) return;
   const next = change(app);
   await DB.saveCustomApp(next);
   replaceInList(next);
-}
+});
+
+/** 界面和运行中的 App 手里拿着的是哪一版。 */
+type CustomAppVersion = Pick<CustomAppSummary, 'id' | 'fingerprint'>;
+
+/**
+ * 改只对某一版包成立的东西：授权、留底、按登记主机填的密钥。别的标签页可能已经把它更新成另一个包，
+ * 拿着旧版那一份写回去，等于把给旧包的授权交给新包。对不上就不写，把列表换成库里的，报错给发起的那一处。
+ */
+const updateSameVersion = (version: CustomAppVersion, change: (app: InstalledCustomApp) => InstalledCustomApp): Promise<void> => updateInstalled(version.id, (app) => {
+  if (app.fingerprint === version.fingerprint) return change(app);
+  replaceInList(app);
+  // 运行中的 App 只收到短码，原因在这里留一份
+  const error = new Error(`应用 ${version.id} 已在别处更新，未写入`);
+  console.warn('[customApps]', error);
+  throw error;
+});
 
 export const setCustomAppDisabled = (id: string, disabled: boolean): Promise<void> => updateInstalled(id, (app) => ({ ...app, disabled }));
 
@@ -269,7 +331,7 @@ const USER_ICON_MAX_LENGTH = Math.ceil(PACKAGE_ICON_MAX_BYTES / 3) * 4 + 64;
 /** 用户给 App 换图标。只收内嵌图片，和包里的图标一样只会进 <img src>。包里原来的图标在第一次换时留底。 */
 export async function setCustomAppIcon(id: string, icon: string): Promise<void> {
   if (!icon.startsWith('data:image/')) throw new Error('请选择图片文件');
-  if (icon.length > USER_ICON_MAX_LENGTH) throw new Error('图片太大，换一张小一点的');
+  if (icon.length > USER_ICON_MAX_LENGTH) throw new Error('图片过大，请选择较小的图片');
   await updateInstalled(id, (app) => ({ ...app, icon, packageIcon: app.packageIcon ?? app.icon }));
 }
 
@@ -285,10 +347,37 @@ export const setCustomAppQuota = (id: string, bytes: number): Promise<void> =>
 
 /**
  * 整份换掉授权记录。运行中的 App 新拿到授权、用户在权限页收回授权都走这里。
- * 库里这一行已经不是过审的（运行中被撤销了），运行页手里那份授权里的「不再询问」「不再提醒」不写回去。
+ * 库里这一行已经不是过审的（运行中被撤销了），运行页手里那份授权里的「不再询问」「不再提醒」和同意过连接的主机不写回去。留底跟着变，见 grantCarry.ts。
  */
-export const setCustomAppGrants = (id: string, grants: CustomAppGrants): Promise<void> =>
-  updateInstalled(id, (app) => ({ ...app, grants: app.source === 'reviewed' ? grants : withoutWriteNoAsk(grants) }));
+export const setCustomAppGrants = (version: CustomAppVersion, grants: CustomAppGrants): Promise<void> =>
+  updateSameVersion(version, (app) => withEditedGrants(app, grants));
+
+/**
+ * 用户点了「沿用上次的授权」。返回恢复之后的整份授权；没有恢复返回 null：
+ * 名单刚确认这个包是另一位作者的（列表随之刷新，那一块不再显示），或者这个 App 已经不在了。
+ */
+export async function restoreHeldCustomAppGrants(version: CustomAppVersion): Promise<CustomAppGrants | null> {
+  let grants: CustomAppGrants | null = null;
+  await updateSameVersion(version, (app) => {
+    const next = restoreHeldGrants(app, readStoredCustomAppReviewList());
+    if (next) grants = next.grants ?? {};
+    return next ?? app;
+  });
+  return grants;
+}
+
+/** 用户不沿用上次的授权，留底删掉；以后用到时照常问。 */
+export const discardHeldCustomAppGrants = (version: CustomAppVersion): Promise<void> => updateSameVersion(version, (app) => withHeldGrants(app, undefined));
+
+/** 用户给这个 App 填的密钥，只给宿主发请求用，不能交给界面以外的任何地方。 */
+export const readCustomAppSecrets = async (id: string): Promise<Record<string, string>> => (await DB.getCustomApp(id))?.secretValues ?? {};
+
+/** 改一把密钥，给空的就是删掉。包里没登记这把就什么都不做。用户看着旧版登记的主机填的，不能存到新版改绑的主机名下。 */
+export const setCustomAppSecret = (version: CustomAppVersion, secretId: string, value: string): Promise<void> =>
+  updateSameVersion(version, (app) => {
+    const secret = app.manifest.secrets?.find((item) => item.id === secretId);
+    return secret ? { ...app, secretValues: editCustomAppSecret(app.secretValues, secret, value) } : app;
+  });
 
 export const setCustomAppModelLimits = (id: string, modelLimits: CustomAppModelLimits): Promise<void> =>
   updateInstalled(id, (app) => ({ ...app, modelLimits }));
@@ -296,7 +385,10 @@ export const setCustomAppModelLimits = (id: string, modelLimits: CustomAppModelL
 export const setCustomAppFullscreen = (id: string, fullscreen: boolean): Promise<void> => updateInstalled(id, (app) => ({ ...app, fullscreen }));
 
 /** 清空这个 App 自己存的数据，包和设置不动。摘要里不含用量，列表不变，显示用量的地方自己重读。 */
-export const clearCustomAppData = (id: string): Promise<void> => DB.clearCustomAppData(id);
+export async function clearCustomAppData(id: string): Promise<void> {
+  await DB.clearCustomAppData(id);
+  announceCustomAppStatusChanged(id);
+}
 
 export interface CustomAppReviewResult {
   app: InstalledCustomApp;
@@ -306,33 +398,26 @@ export interface CustomAppReviewResult {
   changed?: 'up' | 'down';
 }
 
-// 核对一个接一个做：打开 App 时的核对和拉到新名单后的整表核对可能同时碰同一行，排队才不会重复改、重复计数。
-let reviewQueue: Promise<unknown> = Promise.resolve();
-
 /**
  * 拿包的指纹对名单，把结果记进 source（docs/custom-apps.md「审核」）。没算过指纹的顺手算好存下。
- * 降回未审时写入的「不再询问」和识图、语音合成的「不再提醒」整份作废。这个 App 已经不在了返回 null。
+ * 降回未审时写入的「不再询问」、识图和语音合成的「不再提醒」、同意过连接的主机整份作废。这个 App 已经不在了返回 null。
  */
-export function applyCustomAppReview(id: string, list: CustomAppReviewList | null): Promise<CustomAppReviewResult | null> {
-  const run = async (): Promise<CustomAppReviewResult | null> => {
+export const applyCustomAppReview = (id: string, list: CustomAppReviewList | null): Promise<CustomAppReviewResult | null> =>
+  inRowQueue(async () => {
     await ensureLoaded();
     const app = await DB.getCustomApp(id);
     if (!app) return null;
     const fingerprint = app.fingerprint ?? await installedCustomAppFingerprint(app);
     const status: CustomAppReviewStatus = list ? customAppReviewStatus(fingerprint, list) : 'none';
     const source = reviewSourceOf(fingerprint, list);
-    if (source === app.source && fingerprint === app.fingerprint) return { app, fingerprint, status };
-    const next: InstalledCustomApp = {
-      ...app,
-      fingerprint,
-      source,
-      ...(source === 'file' && app.grants ? { grants: withoutWriteNoAsk(app.grants) } : {}),
-    };
+    if (source === app.source && fingerprint === app.fingerprint) {
+      // 别的标签页更新过它：这里的列表还是旧版，跟上
+      if (snapshot.apps.find((item) => item.id === id)?.fingerprint !== fingerprint) replaceInList(app);
+      return { app, fingerprint, status };
+    }
+    const checked: InstalledCustomApp = { ...app, fingerprint, source };
+    const next = source === 'file' ? asUnreviewedCustomApp(checked) : checked;
     await DB.saveCustomApp(next);
     replaceInList(next);
     return { app: next, fingerprint, status, ...(source !== app.source ? { changed: source === 'reviewed' ? 'up' as const : 'down' as const } : {}) };
-  };
-  const result = reviewQueue.then(run, run);
-  reviewQueue = result.catch(() => {});
-  return result;
-}
+  });

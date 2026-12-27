@@ -1,4 +1,6 @@
-.sars-session { --sars-paper:#f7f6ef;--sars-input:#fffef9;--sars-soft:#eeeee5;--sars-ink:#303d36;--sars-muted:#727b72;--sars-line:#dfe3d8;--sars-accent:#446650;--sars-error:#8b4a32;position:relative;z-index:2;height:100%;display:flex;flex-direction:column;overflow:hidden;color:var(--sars-ink);background:var(--sars-paper);font-family:system-ui,-apple-system,'Segoe UI','Microsoft YaHei',sans-serif;color-scheme:light;transition:background .2s,color .2s; }
+.sars-session { --sars-paper:#f7f6ef;--sars-input:#fffef9;--sars-soft:#eeeee5;--sars-ink:#303d36;--sars-muted:#5f675f;--sars-line:#dfe3d8;--sars-accent:#446650;--sars-error:#8b4a32;position:relative;z-index:2;height:100%;display:flex;flex-direction:column;overflow:hidden;color:var(--sars-ink);background:var(--sars-paper);font-family:system-ui,-apple-system,'Segoe UI','Microsoft YaHei',sans-serif;color-scheme:light;transition:background .2s,color .2s; }
+/* 阅读底色铺到屏幕边，正文仍在刘海以内 */
+.sars-session { margin-inline:calc(-1*var(--safe-left,0px)) calc(-1*var(--safe-right,0px));padding-inline:var(--safe-left,0px) var(--safe-right,0px); }
 .sars-session.is-dark { --sars-paper:#19211d;--sars-input:#222d26;--sars-soft:#26332b;--sars-ink:#e0e7dd;--sars-muted:#a0afa1;--sars-line:#35453a;--sars-accent:#acc7aa;--sars-error:#e3b19b;color-scheme:dark; }
 .sars-reader-header { display:flex;align-items:center;gap:12px;padding:calc(var(--sarc-top,0px) + 14px) 18px 16px;flex-shrink:0;width:100%;max-width:724px;margin-inline:auto; }
 .sars-reader-header button { display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;background:transparent;color:var(--sars-ink);flex-shrink:0;transition:background .15s; }
@@ -15,7 +17,7 @@
 .sars-narration p { margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:400 14px/2 'Noto Serif SC',serif; }
 .sars-message { margin:0 0 30px;animation:sars-text-in .2s ease-out both; }
 .sars-message header { display:flex;align-items:center;gap:12px;margin:0 0 10px;color:var(--sars-accent);font-size:11px; }
-.sars-message header span { margin-left:auto;color:var(--sars-muted);font-size:10px; }
+.sars-message header span { margin-left:auto;color:var(--sars-muted);font-size:11px; }
 .sars-message p { margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:400 16px/1.95 'Noto Serif SC',serif; }
 .sars-message.is-user { margin-left:22px;padding:15px 18px;background:var(--sars-soft);border-radius:5px; }
 .sars-message.is-user p { font-family:inherit;font-size:14px;line-height:1.8; }
@@ -77,21 +79,21 @@
 .sarc-root .sarc-reader-card { position:relative;height:calc(100% - var(--sarc-top) - 55px);padding:0;overflow-y:auto;scrollbar-width:thin;background:#f7f6ef;color:#303d36; }
 .sarc-card-reading { width:100%;max-width:608px;padding:18px 26px 28px;margin:auto; }
 .sarc-card-byline { display:flex;align-items:center;gap:12px;font-size:13px; }
-.sarc-card-byline small { display:block;margin-top:4px;font-size:11px;color:#727b72; }
+.sarc-card-byline small { display:block;margin-top:4px;font-size:11px;color:#687068; }
 .sarc-root.is-reading-surface .sarc-card-byline .sarc-portrait { margin:0;flex:0 0 46px;width:46px;height:46px;border:1px solid #dfe3d8;background:#eeeee5;color:#446650;box-shadow:none;animation:none; }
 .sarc-card-byline .sarc-portrait:before,.sarc-card-byline .sarc-portrait i { display:none; }
 .sarc-card-reading>h2 { margin:26px 0 14px;font:500 29px/1.5 'Noto Serif SC',serif;overflow-wrap:anywhere; }
-.sarc-card-logline { color:#727b72;font-size:13px;line-height:1.9;margin:0 0 34px; }
+.sarc-card-logline { color:#687068;font-size:13px;line-height:1.9;margin:0 0 34px; }
 .sarc-card-opening { border-top:1px solid #dfe3d8;padding-top:25px; }
-.sarc-card-opening h3 { font-size:11px;color:#727b72;margin:0 0 18px;font-weight:400;letter-spacing:.12em; }
+.sarc-card-opening h3 { font-size:11px;color:#687068;margin:0 0 18px;font-weight:400;letter-spacing:.12em; }
 .sarc-card-opening p { font:14px/2 'Noto Serif SC',serif;white-space:pre-wrap;overflow-wrap:anywhere; }
 .sarc-card-opening blockquote { margin:22px 0 28px;padding:0;font:16px/1.95 'Noto Serif SC',serif;white-space:pre-wrap;overflow-wrap:anywhere; }
 .sarc-card-opening blockquote span { display:block;color:#446650;font:11px/1.5 system-ui,sans-serif;margin-bottom:10px; }
 .sarc-card-fold { padding:8px 0;border-block-start:1px solid #dfe3d8; }
 .sarc-card-fold summary { padding:14px 0;cursor:pointer;font-size:13px; }
 .sarc-card-fold h3 { font-size:12px;font-weight:500;margin:16px 0 8px; }
-.sarc-card-fold p { color:#727b72;font-size:12px;line-height:1.9;white-space:pre-wrap;overflow-wrap:anywhere; }
-.sarc-card-limit { margin-top:26px;color:#727b72;font-size:12px;line-height:1.8; }
+.sarc-card-fold p { color:#687068;font-size:12px;line-height:1.9;white-space:pre-wrap;overflow-wrap:anywhere; }
+.sarc-card-limit { margin-top:26px;color:#687068;font-size:12px;line-height:1.8; }
 .sarc-card-another { min-height:44px;color:#446650;font-size:12px; }
 .sarc-card-start { position:sticky;bottom:0;background:#f7f6ef;padding:12px 24px calc(var(--sarc-bottom,0px) + 12px);border-top:1px solid #dfe3d8; }
 .sarc-card-start button { display:flex;align-items:center;justify-content:center;gap:10px;width:100%;max-width:560px;min-height:46px;margin:auto;background:#446650;color:#fffef9;border-radius:7px;font-size:14px; }
@@ -102,7 +104,7 @@
 .sars-deleted-reply button{min-height:44px;padding:0 12px;border:1px solid currentColor;border-radius:8px;color:inherit;background:transparent}
 .sars-action-status{display:block;font-size:12px;line-height:1.6;text-align:center;padding:4px 12px;opacity:.75}
 .sars-reply-actions{display:grid!important;grid-template-columns:1fr 1fr;gap:10px}
-.sars-message .sars-reply-menu span{margin:0;font-size:11px}
+.sars-message .sars-reply-menu span{margin:0;font-size:12px}
 .sarc-card-reading>.sarc-card-another{display:block;min-height:44px;border:0;background:transparent;color:inherit;padding:8px 0;font:inherit;font-size:12px;text-align:left;cursor:pointer}
 .sarc-delete-backdrop{position:fixed;inset:0;z-index:50;background:#202a2566;display:grid;place-items:center;padding:24px}
 .sarc-delete-dialog{width:100%;max-width:360px;max-height:80dvh;overflow-y:auto;padding:24px;border-radius:16px;background:#f7f6ef;color:#2e4036;box-shadow:0 12px 40px #0002}
@@ -114,3 +116,8 @@
 .sars-edit-label{display:block;font-size:12px;margin:16px 0}
 .sars-edit-label textarea{display:block;width:100%;min-height:100px;max-height:35dvh;resize:vertical;margin-top:8px;padding:12px;border:1px solid currentColor;border-radius:8px;background:transparent;color:inherit;font:inherit;line-height:1.8}
 .sars-reply-submit{display:block;min-height:44px;width:100%;padding:10px 16px;border:1px solid currentColor;border-radius:8px;background:transparent;color:inherit;font-size:14px;margin-top:12px}
+/* 横屏键盘弹出时，浮层只铺到键盘上沿，内容整体滚动。 */
+html[data-sully-short] body.ios-keyboard-open .sars-reader-header{display:none}
+html[data-sully-short] body.ios-keyboard-open .sars-composer{padding-bottom:8px}
+html[data-sully-short] body.ios-keyboard-open .sars-confirm{display:block;overflow-y:auto;padding:8px}
+html[data-sully-short] body.ios-keyboard-open .sars-confirm>section{max-height:none;margin:auto}

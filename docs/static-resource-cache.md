@@ -20,7 +20,7 @@
 
 日常更新只检查改动了 `class` 的元素和新增子树（含根节点、嵌套 SVG）。队列只存尚未编译的类名。替换普通文字、删除普通元素和切换已知类不会触发全页扫描或重新编译。安卓包、iOS 包和网页共用这份运行时，动态主题和装扮仍可引入新类。
 
-完全由独立 CSS 定义的桌宠移动区域使用 `data-tw-static=""`，舞台外壳使用 `data-tw-static="self"`。前者忽略整棵子树的类名，后者只忽略自身，菜单和弹窗仍可引入工具类。移动区域内的控件若要增加 Tailwind 工具类，应先移出标记范围或改用手写样式。新增普通类名生成的 CSS 未变时，保留原有样式节点内容，避免全页重新计算样式。
+完全由独立 CSS 定义的桌宠移动区域使用 `data-tw-static=""`，舞台外壳使用 `data-tw-static="self"`。前者忽略整棵子树的类名，后者只忽略自身，菜单和弹窗仍可引入工具类。移动区域内的控件若要增加 Tailwind 工具类，应先移出标记范围或改用手写样式。同一元素上两个同类的类优先级相同（如 `w-2 w-5`），原版按「哪个类先被编译到」排先后，结果随用户先打开过哪些页面变化；本地版本生成时先按类名排序，与命令行工具一致。新增普通类名生成的 CSS 未变时，保留原有样式节点内容，避免全页重新计算样式。
 
 原版运行时会并发写同一个虚拟输入 `/template.html`。在 iPhone Safari 上，页面插入元素后，新手引导紧接着添加高亮类，就能让后一轮覆盖前一轮尚未读取的类名；前一轮又已经把这些类名记为处理过，结果 `w-3`、`h-3` 等规则永久漏掉，SVG 会撑到数百像素。这种竞争也可能发生在其他连续 DOM 更新中。
 
@@ -28,11 +28,46 @@
 
 ### 聊天美化的首次渲染
 
-聊天和群聊模块携带预编译的基础 utility 样式（`components/chat/chatRuntime.generated.css`），不用在 DOM 出现后等浏览器 Tailwind 编译才能得到输入栏、滚动区和按钮布局。它内嵌在聊天代码中，首次渲染时插入，不增加独立 CSS 下载请求，也不属于桌面预缓存和首屏静态依赖；不带全局 preflight，仍保留运行时生成其他动态类名。`pnpm build:chat-preview` 同时生成预览和聊天运行样式，发布构建也执行此步骤。
+聊天和群聊模块携带预编译的基础 utility 样式（`components/chat/chatRuntime.generated.css`），不用在 DOM 出现后等浏览器 Tailwind 编译才能得到输入栏、滚动区和按钮布局。它内嵌在聊天代码中，首次渲染时插到 `<head>` 最前面（和其他样式的先后见 [`chat-decoration.md`](./chat-decoration.md#样式的先后)），不增加独立 CSS 下载请求，也不属于桌面预缓存和首屏静态依赖；不带全局 preflight，仍保留运行时生成其他动态类名。`pnpm build:chat-preview` 同时生成预览和聊天运行样式，发布构建也执行此步骤。
 
 美化中的本地图片最多 4 路读取。`BlobRefStyle` 只通过 CSSOM 替换图片属性中的 blobref URL，保留字体声明、布局规则和 !important；不再因图片读取完成而重写整个 style 文本。隔离 Edge 对照验证：旧实现会将已加载字体对象重建为 unloaded，新实现保持同一个 loaded 对象；该实验两种实现均只发起一次字体请求，不能据此声称每次都会重复下载字体。返回、换 CSS 和延迟读取结束后的 URL 仍按消费方释放，不改保存或导出内容。
 
 这些处理减少已经确认的现场编译等待和字体声明重建，不会等待全部字体或美化资源才进入桌面。作者 CSS 中的外链字体、@import 和图片仍可能受外部网络、响应头或字体大小影响；没有受影响作品和设备的资源记录，尚未定位该用户全部掉字体与卡顿的原因。字体规则被添加或移除会相应改变 CSS-connected FontFace，参见 [CSS Font Loading](https://www.w3.org/TR/css-font-loading/#font-face-css-connection)。
+
+### 内置角色的图片
+
+内置角色 Sully 的出厂图片随应用发布：见面立绘 11 张、Q 版形象、小屋墙纸和家具、专属表情在 `public/sully/character/`（WebP，26 张共 3.5 MiB），头像是 `public/sully/head.png`。原图放在公共图床上，单张立绘 4 MB 多，网络不稳时加载失败，角色在见面里就没有形象，所以放进应用。
+
+- 角色记录、表情记录和备份里存的仍是素材仓库的外部地址，取图时由 `utils/builtinSullyAssets.ts` 换成包内文件。老用户、旧备份和分享出去的内容不用迁移：站内路径会随部署子路径和安装包变化，写进数据后换个环境恢复就会失效。用户自己填的图片地址不受影响。
+- 换出来的是 `/` 开头的站内路径，不是完整地址，内置样板房的素材（`utils/roomTemplateAssets.ts`）也一样。iOS 包的页面来源是 `capacitor://localhost`，完整地址通不过「http 或 / 开头才是图片」这类判断，小屋的墙和地板会被当成渐变串而不显示。`utils/builtinAssetsIosOrigin.test.ts` 钉住这一条。
+- 图片经 `TokenImg` / `useBlobRefUrl`、聊天图片和表情原图读取时自动换。直接拿字段值去画图的新代码要自己过一遍 `resolveBuiltinSullyAssetUrl`。
+- 用到时才加载，不进首屏和离线启动清单；网页版加载过的由 SW 按需缓存。文件名固定、不带 hash，走 `/sully/*` 的一小时缓存，不设 immutable。
+- 给内置角色加新图：转成 WebP 放进上述目录，并登记到 `BUNDLED`。立绘按见面页最大显示尺寸乘 3 倍像素密度定高 2460 像素。`utils/builtinSullyAssets.test.ts` 检查出厂数据里的地址都有对应的包内文件。
+
+白色情人节手作巧克力的两张底图（`assets/whiteday/`，WebP 1024×1007，合计 123 KiB）同样随应用发布。它们是代码里的常量，不会写进用户数据，所以直接 `import`，由构建加内容 hash、走 `assets/build/` 的长期缓存，也不进首屏和离线启动清单。底层图同时是照片的遮罩，取不到时照片会整个消失、明信片也导不出来，因此加载失败时两层一起换成内联的简化心形，可以继续装饰和导出。测试见 `utils/whiteDayChocolate.test.ts`。
+
+立绘加载失败（用户填的外部图床同样会遇到）由 `TokenImg` 的 `hideOnError` 隐藏，见面页没有背景图时回落到圆形头像；换表情或重新进入页面时重新加载。
+
+### 其他随应用发布的图片
+
+下面几类图片都是代码里写死的，随应用发布，不从外部图床取。都在用到时才加载，不进首屏和离线启动清单；网页版加载过的由 SW 按需缓存。
+
+| 图片 | 位置 | 数量与大小 |
+|---|---|---|
+| 彼方的房间底图、「信号坠落处」入口图 | `assets/vr-rooms/`，清单在 `apps/vrWorld/roomArt.ts` | WebP 7 张，815 KiB，最宽 1280 像素 |
+| 梦境盒子的小猫 | `assets/dream-box/`，文件名是梦境原型的标识 | WebP 512×512，13 张，282 KiB |
+| 520 合影底图 | `assets/like520/photo-frame.webp` | 1 张，81 KiB。合影画布的尺寸取自这张图，换图要保持 1200×770 |
+| 纹理小图 | `assets/textures/` | PNG 3 张，81 KiB |
+| 表情符号图（Twemoji 14.0.2） | `public/twemoji/`，文件名是码点 | PNG 72×72，77 张，58 KiB |
+
+- `assets/` 下的直接 `import`，由构建加内容 hash、走 `assets/build/` 的长期缓存。
+- 表情符号图放在 `public/`，因为每张不到 4 KB，`import` 会全部内联进脚本。界面里显示用 `utils/twemoji.ts` 的 `twemojiUrl(码点)`。用到新表情时，把对应的 72×72 图片放进目录，`utils/bundledImages.test.ts` 会检查有没有漏放和多放。
+- 交换日记的默认贴纸会把地址写进日记和备份，所以存的是外部地址，显示时由 `utils/diaryStickers.ts` 的 `stickerImageUrl` 换成包内图片，理由同内置角色的图片。用户自己导入的贴纸不受影响。
+- 日记纸张的纹理经 CSS 变量交给类名，不写成内联背景，用户的日记美化不加 `!important` 也能换掉它。
+- 取不到时：彼方房间露出深色底；彼方合影改用手绘底图，照常拍照；梦境小猫隐藏，留下光晕；520 合影显示「合成失败」，可以继续下一步。
+- Twemoji 与纹理的署名在 `public/licenses/twemoji-and-textures.txt`，随应用发布。
+
+素材仓库的镜像轮换（`utils/assetUrl.ts`）用于背景音乐，以及 SAR 立绘的本地文件取不到时的后备。
 
 ### 下载与校验
 
@@ -98,6 +133,8 @@ Pages 上传与部署共用带 `github.run_id`、`github.run_attempt` 的产物�
 Cloudflare 部署使用 assets-first，正常文件直接由静态资源服务返回，只有缺失路径进入 `worker/static-site-not-found.ts`，返回 `404 + Cache-Control: no-store`。不能开启全局 SPA HTML 回退：曾实测缺失 JS 返回首页 HTML、200 和一年 immutable；仅关闭回退仍会被目录规则加上一年缓存，所以缺失文件需要独立兜底。OS 导航保留同一页面地址，通知使用首页查询参数；首页、恢复页和独立衣橱均是实际存在的文件。CI 限制不能添加 `run_worker_first` 或静态资源 binding，避免正常启动请求绕到脚本。新配置上线后仍需实测生产响应；它不会主动移除用户 HTTP 缓存中已有的错误响应。本地 Wrangler 实测正常入口及脚本返回 200，缺失脚本返回 404 / no-store；隔离 Edge 在屏蔽外部 CDN 时可启动，缓存准备后可断网重开。85 项相关测试通过，拆分后的 3D、PDF、PSD、UI、聊天和设置模块均可执行。这些验证不覆盖真实 iOS WebKit 故障。
 
 ### 构建
+
+首页的 UTF-8 声明在 Vite 最后前插构建信息时移到 `<head>` 第一项，完整声明落在前 1024 字节内。只看源码位置不够，启动脚本内联后会把原声明推到数万字节之后，缺少响应编码提示时可能出现中文乱码。`scripts/build-metadata.test.ts` 用实际首页和启动脚本检查正式版、相对路径及金丝雀构建的声明唯一性、字节位置和脚本顺序。缓存清单继续使用构建完成后的文件。
 
 GitHub Pages 的 Build 步骤显式设置 `NODE_OPTIONS=--max-old-space-size=4096`。2026-11-15 的 `aed79c61` 发布在 Vite 输出资源列表后触发 Node 20 的约 2 GiB 堆上限，退出码 134，未进入上传与部署，Pages 仍返回上一份成功发布的 `a550ecb`（14:41:08）；同次 Cloudflare 发布成功。遇到不同用户看到不同构建，先对照各站实际返回的 HTML / SW 构建标识与发布任务结果，不应仅凭有无存档就认定缓存或数据库故障。提高的是 CI 构建进程的内存预算，不影响用户浏览器存储。
 

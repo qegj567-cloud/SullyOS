@@ -27,6 +27,7 @@
  * 自己是全集。
  */
 
+import { parseLifeReminderTarget } from './lifeReminderCore';
 import type { CharacterProfile } from '../types';
 import { ActiveMsgClient } from './activeMsgClient';
 import { AMSG_STATE_NAMESPACE_PREFIX } from './amsgFirePack';
@@ -115,7 +116,8 @@ export const collectCloudInventory = async (
     const tasks = await ActiveMsgClient.listAllTasks();
     for (const task of tasks) {
       const charId = typeof task?.charId === 'string' ? task.charId : '';
-      if (!charId) continue;
+      // 应用自己发的提醒不属于任何角色，别列成孤儿。
+      if (!charId || parseLifeReminderTarget(charId)) continue;
       const entry = entryFor(charId);
       if (classifyTaskRow(task) === 'instant-chat') entry.instantCount += 1;
       else entry.taskCount += 1;

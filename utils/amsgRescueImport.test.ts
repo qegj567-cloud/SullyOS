@@ -72,6 +72,9 @@ const rescueFile = async () => ({
                     { decoded: { payload: decoded({ messageKind: 'content', messageId: 'm2', message: '醒了吗', timestamp: new Date(BUILT_AT + 3_600_000).toISOString(), avatarUrl: 'https://img.example.com/c1.png', metadata: { charId: 'c1' } }) } },
                     { decoded: { payload: decoded({ messageKind: 'reasoning', messageId: 'r1', message: '内心独白', timestamp: new Date(BUILT_AT + 3_600_000).toISOString(), metadata: { charId: 'c1' } }) } },
                     { decoded: { payload: decoded({ messageKind: 'content', messageId: 'm3', message: '在忙吗', timestamp: new Date(BUILT_AT).toISOString(), metadata: { charId: 'c2' } }) } },
+                    // 云端生成的结果：这一格是通知去处，不能被当成一个新角色。
+                    { decoded: { payload: decoded({ resultKind: 'cloud-gen', purpose: 'friend-feed', charId: 'c1', metadata: { charId: 'app:friend-feed:c1' } }) } },
+                    { decoded: { payload: decoded({ resultKind: 'cloud-gen', purpose: 'date', charId: 'c1', metadata: { charId: 'app:date:c1' } }) } },
                 ],
             },
         },

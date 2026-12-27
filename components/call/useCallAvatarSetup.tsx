@@ -75,7 +75,7 @@ export function useCallAvatarSetup(selectedChar: CharacterProfile | null, onSele
 
   const chooseStaticAvatarImage = () => {
     if (!selectedChar) {
-      addToast('先选择一个角色', 'info');
+      addToast('请先选择一个角色', 'info');
       return;
     }
     const character = selectedChar;
@@ -137,7 +137,7 @@ export function useCallAvatarSetup(selectedChar: CharacterProfile | null, onSele
       return;
     }
     if (source === 'date' && !hasDatePortraits(selectedChar)) {
-      addToast('还没有见面立绘，先去见面模式补一套表情', 'info');
+      addToast('暂无见面立绘，请先在见面模式中添加一套表情', 'info');
       openApp(AppID.Date);
       return;
     }
@@ -154,7 +154,7 @@ export function useCallAvatarSetup(selectedChar: CharacterProfile | null, onSele
 
   const chooseAvatarModel = () => {
     if (!selectedChar) {
-      addToast('先选择一个角色', 'info');
+      addToast('请先选择一个角色', 'info');
       return;
     }
     const character = selectedChar;
@@ -243,7 +243,7 @@ export function useCallAvatarSetup(selectedChar: CharacterProfile | null, onSele
 
   const chooseLive2DDirectory = () => {
     if (!selectedChar) {
-      addToast('先选择一个角色', 'info');
+      addToast('请先选择一个角色', 'info');
       return;
     }
     void preloadLive2DRuntime().catch(() => { /* loading UI will surface a retryable error */ });
@@ -264,7 +264,7 @@ export function useCallAvatarSetup(selectedChar: CharacterProfile | null, onSele
         const totalSize = files.reduce((sum, file) => sum + file.size, 0);
         if (totalSize > 250 * 1024 * 1024) {
           trackEvent('导入通话形象', { 来源: 'Live2D 文件夹', 结果: '体积超限' });
-          addToast('Live2D 文件夹超过 250 MB，请先压缩纹理尺寸或删掉无关文件', 'error');
+          addToast('Live2D 文件夹超过 250 MB，请先压缩纹理尺寸或删除无关文件', 'error');
           return;
         }
         setAvatarImportStatus(`已选择 ${files.length} 个文件，正在扫描模型…`);
@@ -285,7 +285,7 @@ export function useCallAvatarSetup(selectedChar: CharacterProfile | null, onSele
       <div className="max-w-[20rem]">
         <span className="mx-auto mb-4 block h-9 w-9 animate-spin rounded-full border-2 border-white/15 border-t-violet-300" />
         <div className="text-sm leading-relaxed text-white/85">{avatarImportStatus}</div>
-        <div className="mt-3 text-[10px] leading-relaxed text-white/40">包含 8K 贴图的模型首次导入可能需要 10–30 秒。请保持当前页面打开，不要重复点击按钮；完成后会自动进入动作权限页面。</div>
+        <div className="mt-3 text-xs leading-relaxed text-white/60">包含 8K 贴图的模型首次导入可能需要 10–30 秒。请保持当前页面打开，请勿重复点击按钮；完成后会自动进入动作权限页面。</div>
       </div>
     </div>
   ) : null;

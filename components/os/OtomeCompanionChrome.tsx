@@ -2,6 +2,7 @@ import React from 'react';
 import { HandTap, TShirt } from '@phosphor-icons/react';
 import { Icons } from '../../constants';
 import { AppID, type CharacterProfile, type ScheduleSlot } from '../../types';
+import { isAppDisabled } from '../../utils/disabledApps';
 import './OtomeCompanionChrome.css';
 import type { FrameShortcut } from './CompanionHome';
 
@@ -64,14 +65,14 @@ const OtomeCompanionChrome: React.FC<OtomeCompanionChromeProps> = ({
         </button>
       </header>
 
-      <button type="button" className="otome-season-letter pointer-events-auto" onClick={() => openApp(AppID.VRWorld)}>
+      {!isAppDisabled(AppID.VRWorld) && <button type="button" className="otome-season-letter pointer-events-auto" onClick={() => openApp(AppID.VRWorld)}>
         <span className="otome-letter-seal" aria-hidden><Icons.SpecialMoments /></span>
         <span className="otome-letter-copy">
           <small>SEASON LETTER</small>
           <strong>晴庭来信</strong>
           <em>一段新的回忆已寄达</em>
         </span>
-      </button>
+      </button>}
 
       <div className="otome-stage-toolbar pointer-events-auto" aria-label="桌面工具">
         <button {...appearance.props}>{appearance.icon}<span className="truncate">{appearance.label}</span></button>

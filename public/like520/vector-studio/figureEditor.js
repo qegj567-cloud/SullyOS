@@ -567,7 +567,7 @@ export function figureEditor({makePickButton,data,closetHost,requestClosetDeleti
       gallery.append(presetCard(o,o.figure || {clothes:o.clothes,edits:{},trims:[]},o===current,body,()=>wearLook(o),gallery.childElementCount>=1));
     }
     const hint=document.createElement('p');hint.className='looks-hint';
-    hint.textContent=get().specialBody?'特殊身体只试穿上装、外套和配饰。切回普通双腿可恢复原来的下装和鞋袜。':current?.setId && current.figure?'旧版穿搭保留原来的款式和配色。也可在对应部位单独试穿。':current?.setId?'导入的图片保留原色。到对应部位可以单独试穿和微调。':'选好穿搭后，点「配色」一起换色。点选单件可以单独配色和微调。';
+    hint.textContent=get().specialBody?'特殊身体仅可试穿上装、外套和配饰。切回普通双腿可恢复原来的下装和鞋袜。':current?.setId && current.figure?'旧版穿搭保留原有的款式和配色，也可在对应部位单独试穿。':current?.setId?'导入的图片保留原色，可在对应部位单独试穿和微调。':'选择穿搭后，点击「配色」可统一换色；点选单件可单独配色和微调。';
     gallery.prepend(actions,addCard('clothes-set','整套穿搭'));
     library.append(filters,gallery,hint);
     return library;
@@ -902,7 +902,7 @@ export function figureEditor({makePickButton,data,closetHost,requestClosetDeleti
       choice.prepend(preview);ears.append(choice);
     }
     const hint=document.createElement('p');
-    hint.textContent=options?'选择耳型会改用新版脸型，点「旧版脸型」可还原。':'圆耳、尖耳和羽翼耳跟随肤色，长翼耳保留原色。';
+    hint.textContent=options?'选择耳型将改用新版脸型，点击「旧版脸型」可还原。':'圆耳、尖耳和羽翼耳跟随肤色，长翼耳保留原色。';
     panel.append(ears,hint);
   }
   function colorPicker(input){
@@ -1016,7 +1016,7 @@ export function figureEditor({makePickButton,data,closetHost,requestClosetDeleti
       clearEdge();pointIndex=0;set({...state,edits});render();show();
       report('已还原'+targets.map(p=>p.name || figureNames[p.key]).join('、')+(skin?'和全身肤色':''));
     });
-    resetPart.title=skin?'还原这个部位的形状、位置和全身肤色，保留贴图与穿搭':'还原当前部位的尺寸、位置、翻转和轮廓，保留配色和贴图';
+    resetPart.title=skin?'还原当前部位的形状、位置和全身肤色，保留贴图与穿搭':'还原当前部位的尺寸、位置、翻转和轮廓，保留配色和贴图';
     resetPart.dataset.resetPart='';
     if(skin){
       tools.classList.add('body-part-tools');tools.prepend(tabs);tools.append(resetPart);
@@ -1157,7 +1157,7 @@ export function figureEditor({makePickButton,data,closetHost,requestClosetDeleti
       const id=part().id;foldSettings.open=openFoldPanels.has(id);
       foldSettings.ontoggle=()=>{if(foldSettings.isConnected){if(foldSettings.open)openFoldPanels.add(id);else openFoldPanels.delete(id);}};
       const summary=document.createElement('summary'),hint=document.createElement('p');
-      summary.textContent='褶皱阴影';hint.textContent='已配好默认褶皱。深浅调到 0 可隐藏；也可以加载自己的图片。';
+      summary.textContent='褶皱阴影';hint.textContent='已应用默认褶皱。深浅调至 0 可隐藏，也可加载自定义图片。';
       foldSettings.append(summary,hint);
       fields.push(['foldWidth','褶皱宽窄',0,200,100],['foldDepth','阴影深浅',0,60,18]);
     }

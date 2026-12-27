@@ -9,7 +9,8 @@ import { Buildings, ArrowCounterClockwise } from '@phosphor-icons/react';
 const GameOverOverlay: React.FC<{ reason?: string; onRestart: () => void }> = ({ reason, onRestart }) => (
     <div className="absolute inset-0 flex items-center justify-center z-[45] px-4"
         style={{ background: 'rgba(0,0,0,0.4)' }}>
-        <div className="retro-window w-full" style={{
+        {/* overflow 带 ! 才压得过 LifeSimApp 里 .retro-window 的 overflow:hidden */}
+        <div className="retro-window w-full short:max-h-full short:!overflow-y-auto" style={{
             maxWidth: 280,
             borderColor: '#b85050',
             boxShadow: '4px 4px 0px rgba(0,0,0,0.25), inset 0 0 0 1px rgba(255,255,255,0.5)',
@@ -34,7 +35,7 @@ const GameOverOverlay: React.FC<{ reason?: string; onRestart: () => void }> = ({
                 </p>
 
                 <div className="retro-inset" style={{ padding: '8px 12px', marginBottom: 12, textAlign: 'left' }}>
-                    <p style={{ fontSize: 10, color: '#666', lineHeight: 1.5 }}>
+                    <p style={{ fontSize: 12, color: '#666', lineHeight: 1.5 }}>
                         {reason || '所有人都搬走了……这座城市空无一人。'}
                     </p>
                 </div>

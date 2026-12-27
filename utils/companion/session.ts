@@ -1,9 +1,10 @@
+import { generationErrorText } from '../generationErrorText';
 import { extractVoiceTag } from '../callVoiceTranslation';
 import { extractAvatarPerformance, type AvatarPerformanceDirection } from '../avatarPerformance';
 import type { CompanionDebugStore, CompanionDebugTurn } from './debug';
 import type { SpeechTone } from './doubaoProtocol';
 
-interface CompanionInput { text: string; tones?: SpeechTone[]; at: number; cameraTimes: number[] }
+interface CompanionInput { text: string; tones?: SpeechTone[]; at: number; cameraTimes: number[]; /** 重试：这句已在记录里，不再写一遍 */ recorded?: boolean }
 
 export type IdleConversationSeconds = 0 | 30 | 60;
 
@@ -215,6 +216,22 @@ export class CompanionSession<P> {
     return this.runTurn(undefined, false, last);
   }
 
+  /** 最后一句用户的话还没得到正式回复（接话说完、正式回复失败的也算）。 */
+  get unanswered(): CompanionLine | undefined {
+    if (this.waitingForTurn || this.pending.length) return;
+    const last = this.lines.at(-1);
+    const line = last?.phase === 'quick' ? this.lines.at(-2) : last;
+    return line?.role === 'user' ? line : undefined;
+  }
+
+  /** 失败或打断后重试同一句，不重复写入用户的话；接话已经说过的只补正式回复。 */
+  retryUnanswered(quickEnabled = true) {
+    const line = this.unanswered;
+    if (!line) return;
+    return this.runTurn({ text: line.text, at: line.at, cameraTimes: line.cameraTimes ?? [line.at], recorded: true },
+      quickEnabled && this.lines.at(-1) === line);
+  }
+
   private async runTurn(input: CompanionInput | undefined, quickEnabled: boolean, retry?: CompanionLine): Promise<void> {
     const text = input?.text;
     clearTimeout(this.idleTimer);
@@ -222,14 +239,14 @@ export class CompanionSession<P> {
     const controller = new AbortController();
     this.controller = controller;
     const proactive = retry ? retry.proactive === true : !input;
-    const followsQuick = quickEnabled || (!!retry && this.lines.at(-2)?.phase === 'quick');
+    const followsQuick = quickEnabled || (!!retry && this.lines.at(-2)?.phase === 'quick') || (!!input?.recorded && this.lines.at(-1)?.phase === 'quick');
     const cameraTimes = retry?.cameraTimes ?? input?.cameraTimes;
     this.activeProactive = proactive ? controller : undefined;
     const { signal } = controller;
     const language = this.ports.language?.();
     const trace = this.ports.debug?.start(signal, text ?? (retry ? '重新生成正式回复' : '角色主动开口'), quickEnabled,
       text === undefined ? undefined : this.ports.observeUserReply?.(quickEnabled));
-    if (input) {
+    if (input && !input.recorded) {
       const line: CompanionLine = { id: ++this.serial, role: 'user', text: input.text, heard: input.text, at: input.at, cameraTimes, status: 'done' };
       this.lines.push(line); this.archive(line);
     }
@@ -242,7 +259,7 @@ export class CompanionSession<P> {
       const quick = quickEnabled ? this.ports.quick(history, signal, language, input?.tones).catch(error => {
         signal.throwIfAborted();
         hadFailure = true;
-        this.ports.error(new Error(`接话生成失败：${error instanceof Error ? error.message : '请求失败'}，会继续准备完整回复。`));
+        this.ports.error(new Error(`接话生成失败，会继续准备完整回复。${generationErrorText(error) || '请求已中断，请重试'}`, { cause: error }));
         // No invented assistant message; recall still completes for this input.
         return '';
       }) : Promise.resolve('');
@@ -292,7 +309,7 @@ export class CompanionSession<P> {
       if (!signal.aborted) {
         trace?.finish('error');
         this.abortReply('本轮续答失败');
-        this.ports.error(new Error(`回复失败：${error instanceof Error ? error.message : '请求失败'}`));
+        this.ports.error(new Error(`回复失败：${generationErrorText(error) || '请求已中断，请重试'}`, { cause: error }));
       }
     } finally {
       if (this.controller === controller) {

@@ -172,11 +172,11 @@ const CompanionWardrobeDrawer: React.FC<CompanionWardrobeDrawerProps> = ({
         {discoveryHint && (
           <div className="companion-wardrobe-discovery" data-testid="companion-wardrobe-discovery-tip">
             <Sparkle weight="fill" />
-            <p><strong>以后想换场景或衣服，就从这里进。</strong><span>点「场景与构图」可以更换桌面风格、背景和角色位置。</span></p>
+            <p><strong>可在此更换场景或衣服。</strong><span>点击「场景与构图」可更换桌面风格、背景和角色位置。</span></p>
           </div>
         )}
 
-        <p className="companion-wardrobe-note">{staticSource === 'date' ? '衣服来自见面模式立绘。桌面拥有独立选择，AI 只负责按台词情绪切换同一套衣服里的表情。' : staticSource === 'upload' ? '可以继续导入 PNG / GIF；衣橱只接收相同类型，选中的图片会在首页与视频通话中共用。' : '可收纳同模型的换装按键，也可导入更多同类型整模。当前选择由你锁定，AI 和点击反馈都不能替换。'}</p>
+        <p className="companion-wardrobe-note">{staticSource === 'date' ? '衣服来自见面模式立绘。桌面拥有独立选择，AI 仅负责按台词情绪切换同一套衣服中的表情。' : staticSource === 'upload' ? '可以继续导入 PNG / GIF；衣橱仅接收相同类型，选中的图片会在首页与视频通话中共用。' : '可收纳同模型的换装按键，也可导入更多同类型整模。当前选择由你锁定，AI 和点击反馈均不会替换。'}</p>
 
         <div className="companion-wardrobe-list">
           {staticMode && staticOutfits.map(outfit => {
@@ -208,7 +208,7 @@ const CompanionWardrobeDrawer: React.FC<CompanionWardrobeDrawerProps> = ({
                 onClick={() => onSelectModel?.(model.assetId)}
                 onLongPress={!model.builtIn && onDeleteModel ? () => setPendingDelete({
                   kind: 'model', id: model.assetId, name: model.fileName,
-                  detail: active ? '这是当前模型；删除后会切到下一套可用模型。' : '模型包与运行缓存都会从本地删除。',
+                  detail: active ? '此模型正在使用；删除后会切换至下一套可用模型。' : '模型包与运行缓存都会从本地删除。',
                 }) : undefined}
                 data-model-outfit={model.assetId}
               >
@@ -228,7 +228,7 @@ const CompanionWardrobeDrawer: React.FC<CompanionWardrobeDrawerProps> = ({
                 onClick={() => onSelect(action)}
                 onLongPress={onDeleteWardrobeAction ? () => setPendingDelete({
                   kind: 'action', id: action.id, name: action.name,
-                  detail: '只从衣橱移除；原动作仍保留在动作库，并保持“仅手动”。',
+                  detail: '仅从衣橱移除；原动作仍保留在动作库，并保持“仅手动”。',
                 }) : undefined}
                 data-wardrobe-action={action.id}
               >
@@ -241,8 +241,8 @@ const CompanionWardrobeDrawer: React.FC<CompanionWardrobeDrawerProps> = ({
           {((staticMode && staticOutfits.length === 0) || (!staticMode && modelOutfits.length === 0 && wardrobeActions.length === 0)) && (
             <div className="companion-wardrobe-empty">
               <TShirt weight="duotone" />
-              <strong>{staticSource === 'date' ? '还没有见面衣服' : staticMode ? '单张图片没有额外衣服' : '还没有标记服装动作'}</strong>
-              <span>{staticSource === 'date' ? '去见面模式添加默认立绘或新皮肤，每套衣服可以准备五种基础表情。' : staticMode ? '你可以继续使用当前图片，或进入场景与构图调整桌面。' : '去动作库预览模型按键，把会换装的动作加入衣橱。'}</span>
+              <strong>{staticSource === 'date' ? '暂无见面衣服' : staticMode ? '单张图片没有额外衣服' : '暂无已标记的服装动作'}</strong>
+              <span>{staticSource === 'date' ? '请前往见面模式添加默认立绘或新皮肤，每套衣服可以准备五种基础表情。' : staticMode ? '你可以继续使用当前图片，或进入场景与构图调整桌面。' : '请前往动作库预览模型按键，将换装动作加入衣橱。'}</span>
             </div>
           )}
         </div>
@@ -252,7 +252,7 @@ const CompanionWardrobeDrawer: React.FC<CompanionWardrobeDrawerProps> = ({
             <button type="button" onClick={onImportOutfit} disabled={importBusy}><UploadSimple weight="bold" /> {importBusy ? '正在导入…' : `导入更多${staticSource === 'upload' ? '图片' : modelOutfits[0]?.format === 'vrm' ? ' VRM' : ' Live2D'}`}</button>
           )}
           <button type="button" onClick={onManageActions}><Gear weight="bold" /> {staticSource === 'date' ? '管理见面立绘' : staticMode ? '更换静态图片' : '管理服装动作'}</button>
-          <small>{staticSource === 'date' ? 'DATE SPRITES · 5 EXPRESSIONS' : staticMode ? 'STATIC IMAGE · PNG / GIF · 长按删除' : 'WARDROBE ACTIONS · USER ONLY · 长按删除'}</small>
+          {staticSource !== 'date' && <small>长按可删除</small>}
         </footer>
       </section>
 
@@ -262,10 +262,10 @@ const CompanionWardrobeDrawer: React.FC<CompanionWardrobeDrawerProps> = ({
           <div className="relative w-full max-w-[22rem] border p-4 shadow-2xl">
             <div className="flex items-center gap-2 text-[12px] font-semibold"><Trash size={16} weight="bold" /> 从衣橱删除？</div>
             <div className="mt-2 break-all text-[13px] font-medium">{pendingDelete.name}</div>
-            <div className="mt-1 text-[9px] leading-relaxed opacity-60">{pendingDelete.detail}</div>
+            <div className="mt-1 text-xs leading-relaxed opacity-85">{pendingDelete.detail}</div>
             <div className="mt-4 grid grid-cols-2 gap-2">
-              <button type="button" disabled={deleteBusy} onClick={() => setPendingDelete(null)} className="border px-3 py-2 text-[10px]">取消</button>
-              <button type="button" disabled={deleteBusy} onClick={() => { void confirmDelete(); }} className="border border-rose-300/45 bg-rose-500/18 px-3 py-2 text-[10px] text-rose-100">{deleteBusy ? '正在删除…' : '确认删除'}</button>
+              <button type="button" disabled={deleteBusy} onClick={() => setPendingDelete(null)} className="border px-3 py-2 text-xs">取消</button>
+              <button type="button" disabled={deleteBusy} onClick={() => { void confirmDelete(); }} className="border border-rose-300/45 bg-rose-500/18 px-3 py-2 text-xs text-rose-100">{deleteBusy ? '正在删除…' : '确认删除'}</button>
             </div>
           </div>
         </div>

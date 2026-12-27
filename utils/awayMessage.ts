@@ -5,7 +5,7 @@
  *   - 本地：其余角色。每次打开页面时，给超过等待时长没说话的角色一次性补上
  *     「你不在时 TA 发的消息」，时间戳铺在离开那段时间里。
  */
-import type { APIConfig, ActiveMsg2TaskRecord, CharacterProfile, GroupProfile, RealtimeConfig, UserProfile } from '../types';
+import type { APIConfig, ActiveMsg2TaskRecord, CharacterProfile, GroupProfile, Message, RealtimeConfig, UserProfile } from '../types';
 import { DB } from './db';
 import { warnOnSaveFailure } from './saveFailureNotice';
 import { ActiveMsgClient, buildFirePack } from './activeMsgClient';
@@ -24,7 +24,7 @@ import {
   resolveAwayDelayMinutes,
   splitAwaySegments,
 } from './awayMessageCore';
-import { loadCharacterContextRange } from './chatContextRange';
+import { sortMessagesChronologically } from './dateHistory';
 import { ChatPrompts } from './chatPrompts';
 import { applyAssistantPostProcessing, hasSecondPassTag } from './applyAssistantPostProcessing';
 import { resolveDialogueApi } from './characterApi';
@@ -39,6 +39,7 @@ import { browserHolidayCache, deviceTimeZone, getUserHolidayReminder, insertUser
 import { renderWorldbookRolls } from './worldbook';
 import { createReplyRun, isReplyAbort } from './chatReplyCancellation';
 import { ActiveMsgStore } from './activeMsgStore';
+import { hasProviderConsent } from './providerConsent';
 import { checkSpecialDates, pickRandomNews, renderRealtimeWorldBlock, REALTIME_NEWS_PICK_COUNT } from './realtimeWorldCore';
 import { defaultRealtimeConfig, RealtimeContextManager } from './realtimeContext';
 import { weatherForCharacter } from './characterWeather';
@@ -91,6 +92,11 @@ export const syncCloudAwayTask = async (deps: {
   if (!char.awayMessage?.enabled || cloudInFlight.has(char.id)) return;
   if ((cloudCooldownUntil.get(char.id) ?? 0) > Date.now()) return;
   if (!await isAwayCloudRoute(char) || !char.activeMsg2Config) return;
+  // 自动同步，用户没在发东西：未同意这家服务商就不建也不续（只改时间也会让云端一直向它发送），不弹卡。
+  if (!hasProviderConsent(resolveDialogueApi(deps.apiConfig, char).baseUrl)) {
+    console.warn('[AwayMessage] 未同意该角色的对话服务商，不安排离开后消息', char.id);
+    return;
+  }
 
   cloudInFlight.add(char.id);
   try {
@@ -156,6 +162,9 @@ export const syncCloudAwayTask = async (deps: {
   }
 };
 
+/** 最近的消息（含已归档），按时间升序：见面的云端回复晚到时编号最大，按编号读会把它当成最后一次互动。 */
+const readRecentByTime = async (charId: string) => sortMessagesChronologically(await DB.getRecentMessagesByCharId(charId, 50, true));
+
 /**
  * 见面与通话轮次落库后维护云端离开后消息：从最近消息（含已归档）取最后一次在场互动时刻，
  * 按它新建或改期云端任务。距离已有排期不到 AWAY_RENEW_SLACK_MS（10 分钟）时不发请求。
@@ -167,7 +176,7 @@ export const syncCloudAwayTaskFromRecent = async (
   if (!char.awayMessage?.enabled || cloudInFlight.has(char.id)) return;
   if ((cloudCooldownUntil.get(char.id) ?? 0) > Date.now()) return;
   if (!await isAwayCloudRoute(char) || !char.activeMsg2Config) return;
-  const recent = await DB.getRecentMessagesByCharId(char.id, 50, true);
+  const recent = await readRecentByTime(char.id);
   const lastAnchorAt = getLastAwayAnchorAt(recent);
   if (lastAnchorAt == null) return;
   await syncCloudAwayTask({ ...deps, lastUserAt: lastAnchorAt });
@@ -244,7 +253,7 @@ export const runLocalAwayMessages = async (deps: LocalAwayDeps): Promise<void> =
 const generateLocalAwayMessages = async (char: CharacterProfile, deps: LocalAwayDeps, signal: AbortSignal): Promise<void> => {
   const delayMs = resolveAwayDelayMinutes(char) * 60_000;
   const now = Date.now();
-  const recent = await DB.getRecentMessagesByCharId(char.id, 50, true);
+  const recent = await readRecentByTime(char.id);
   signal.throwIfAborted();
   const lastUserAt = findAwayGapStart(recent, delayMs, now);
   if (lastUserAt == null) return;
@@ -284,7 +293,7 @@ const generateLocalAwayMessages = async (char: CharacterProfile, deps: LocalAway
     place: text => splitAwaySegments(text, slots.length).map((segment, i) => ({ text: segment, at: slots[i] })),
     // 生成期间对方回来说了话：这段离开已经结束，补的消息作废。
     stillWanted: async () => {
-      const recent = await DB.getRecentMessagesByCharId(char.id, 50, true);
+      const recent = await readRecentByTime(char.id);
       return !signal.aborted && !deps.isBusyWith(char.id) && !isCompanionPresent(char.id)
         && findAwayGapStart(recent, delayMs, Date.now()) === lastUserAt;
     },
@@ -414,14 +423,18 @@ export const runLocalProactiveTurn = async (char: CharacterProfile, turn: LocalP
   const dateLeave = turn.meta.dateLeaveReminder === true;
   const renderAt = turn.renderAt ?? Date.now();
 
-  const [range, allEmojis, allCategories] = await Promise.all([
-    loadCharacterContextRange(char), DB.getEmojis(), DB.getEmojiCategories(),
-  ]);
+  const [allEmojis, allCategories] = await Promise.all([DB.getEmojis(), DB.getEmojiCategories()]);
+  turn.signal?.throwIfAborted();
   const { emojis, categories } = ChatPrompts.filterVisibleEmojis(allEmojis, allCategories, char.id);
   // 本地这一刻就知道是哪一类：世界书生效场景在打包时直接按这一类挑（与 worker 到点按类型
   // 去掉标记块的结果逐字一致，见 worldbook 的 renderWorldbookRolls）。
   const proactiveKind = dateLeave ? 'dateLeave' : 'away';
-  const built = await buildFirePack(char, userProfile, groups, realtimeConfig, { all: allEmojis, categories: allCategories }, { proactiveKind });
+  // 后处理复用打包时读取的同一份原文。自动归档水位落后时，提前再读一份可能把整段私聊装两次。
+  // 仅限这一轮，落库和回连前的 stillWanted 仍然查最新消息。
+  let contextMsgs: Message[] = [];
+  const built = await buildFirePack(char, userProfile, groups, realtimeConfig, { all: allEmojis, categories: allCategories }, {
+    proactiveKind, onLocalContext: messages => { contextMsgs = messages; },
+  });
   // 万一模板里带着推迟标记（概率条目等到点再抽），本地这一刻就是「到点」，
   // 用 Worker 同一个函数当场判一次。整轮（含二轮请求）共用这一次的结果。
   const pack = Array.isArray(built.worldbookRolls)
@@ -492,17 +505,17 @@ export const runLocalProactiveTurn = async (char: CharacterProfile, turn: LocalP
       await applyAssistantPostProcessing(text, {
         char, userProfile, emojis, categories, realtimeConfig, groups,
         spokenAt: at,
-        contextMsgs: range.messages,
+        contextMsgs,
         fullMessages: secondPassMessages,
         // 思考链只挂在第一段：整轮只有一份推理。
         initialData: i === 0 ? data : null,
-        historyMsgCount: range.messages.length,
+        historyMsgCount: contextMsgs.length,
         mcdInheritMeta: turn.meta,
         xhsCaches: {
           xsecTokenCache: new Map(), noteTitleCache: new Map(), commentUserIdCache: new Map(),
           commentAuthorNameCache: new Map(), commentParentIdCache: new Map(),
         },
-        api: { baseUrl, headers, effectiveApi: { baseUrl, apiKey: api.apiKey, model: api.model, maxTokens: api.maxTokens } },
+        api: { baseUrl, headers, effectiveApi: { baseUrl, apiKey: api.apiKey, model: api.model, maxTokens: api.maxTokens, reasoningEffort: api.reasoningEffort } },
         hooks: { setMessages: notifyProgress, addToast: () => {} },
         instantRender: true,
         messageTimestamp: at,

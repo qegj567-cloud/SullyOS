@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { settleTurns } from '../testSettle';
 import {act,createElement} from 'react';
 import {createRoot} from 'react-dom/client';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
@@ -68,13 +69,13 @@ it('本地预览需逐次确认，取消不发请求，确认后只存短评',as
         const click=(text:string)=>act(async()=>Array.from(dialog()!.querySelectorAll('button')).find(el=>el.textContent===text)!.click());
         expect(dialog()?.querySelector('img')?.src).toBe(image);
         expect(dialog()?.hasAttribute('data-pet-private')).toBe(true);
-        await click('仅发送这张');
+        await click('仅发送此图片');
         await click('取消');
         expect(dialog()).toBeNull();
         expect(comment).not.toHaveBeenCalled();
         await ui.emit({screenshot:'recent'});
         act(()=>{dialog()!.querySelector('img')!.dispatchEvent(new Event('load'));});
-        await click('仅发送这张');
+        await click('仅发送此图片');
         expect(comment).toHaveBeenCalledOnce();
         expect(vi.mocked(comment).mock.calls[0][4]).toMatchObject({image,screenshot:true});
         expect(mocks.capture).not.toHaveBeenCalled();
@@ -280,8 +281,57 @@ it('最近的截图不可用时留在本机手选，不传空图或当前页',as
         await ui.emit({screenshot:'recent'});
         const dialog=document.querySelector('.pet-screenshot');
         expect(dialog?.textContent).toContain('从手机选择');
-        expect(dialog?.textContent).not.toContain('仅发送这张');
+        expect(dialog?.textContent).not.toContain('仅发送此图片');
         expect(mocks.capture).not.toHaveBeenCalled();
         expect(comment).not.toHaveBeenCalled();
+    }finally{ui.close();}
+});
+
+it('分享截图失败后图片留在预览里，写明原因，可重新发送',async()=>{
+    const ui=await mount();
+    const press=(text:string)=>act(async()=>{[...document.querySelectorAll<HTMLButtonElement>('.pet-screenshot button')].find(b=>b.textContent===text)!.click();});
+    try{
+        vi.mocked(comment).mockRejectedValueOnce(Error('API Error 401: secret detail'));
+        await ui.emit({screenshot:'recent'});
+        await act(async()=>document.querySelector('.pet-screenshot img')!.dispatchEvent(new Event('load')));
+        await press('仅发送此图片');
+        expect(document.querySelector('.pet-screenshot [role=alert]')?.textContent).toContain('API 请求失败');
+        expect(document.querySelector('.pet-screenshot')?.textContent).not.toContain('secret detail');
+        const preview=document.querySelector('.pet-screenshot img')!;
+        expect(preview.getAttribute('src')).toBe(image);
+        await act(async()=>preview.dispatchEvent(new Event('load')));
+        await press('重新发送');
+        expect(comment).toHaveBeenCalledTimes(2);
+        expect(document.querySelector('.pet-screenshot-reply')?.textContent).toBe('是落日呀');
+        expect(mocks.saved).toHaveBeenCalledOnce();
+    }finally{ui.close();}
+});
+
+it('吐槽当前页时气泡里能停止；失败写明原因，点重试再发一次',async()=>{
+    mocks.os.activeApp=AppID.Chat;
+    mocks.capture.mockResolvedValue({text:'这一页'});
+    const ui=await mount();
+    ui.state.muted=[];
+    const press=(text:string)=>act(async()=>{[...ui.host.querySelectorAll('button')].find(b=>b.textContent===text)!.click();await settleTurns(60);});
+    try{
+        await ui.emit({open:true});
+        await press('吐槽当前页');
+        vi.mocked(comment).mockImplementationOnce((...args)=>new Promise((_done,fail)=>args[6].addEventListener('abort',()=>fail(args[6].reason))));
+        await press('只看文字');
+        expect(ui.host.querySelector('.pet-looking')?.textContent).toContain('正在看这一页');
+        await press('停止');
+        expect(vi.mocked(comment).mock.calls[0][6].aborted).toBe(true);
+        expect(ui.host.querySelector('.pet-looking')).toBeNull();
+
+        await ui.emit({open:true});
+        await press('吐槽当前页');
+        vi.mocked(comment).mockRejectedValueOnce(Error('API Error 429: raw'));
+        await press('只看文字');
+        expect(ui.host.querySelector('.pet-looking[role=alert]')?.textContent).toContain('API 请求失败');
+        expect(mocks.os.addToast).not.toHaveBeenCalled();
+        await press('重试');
+        expect(comment).toHaveBeenCalledTimes(3);
+        expect(mocks.saved).toHaveBeenCalledOnce();
+        expect(ui.host.querySelector('.pet-looking')).toBeNull();
     }finally{ui.close();}
 });

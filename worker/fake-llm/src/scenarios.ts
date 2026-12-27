@@ -3,6 +3,10 @@
 // 改了解析器语法，worker/fake-llm/src/scenarios.parse.test.ts 会跟着挂。
 
 import { detectAuxKind, AUX_KINDS, type AuxKind } from './auxRequests';
+import { demoReplyFor } from './demo';
+import { futureWallClock, messageText, userWords, type Message } from './text';
+
+export { messageText, userWords };
 
 export interface ToolCall {
     id: string;
@@ -21,8 +25,12 @@ export interface ReplyPlan {
     delayMs: number;
     /** >0 时逐字吐，每个字之间等这么久。 */
     charIntervalMs: number;
+    /** 逐字吐时一次吐几个字，不写就是 1。只有演示示例会用。 */
+    charsPerPiece?: number;
     promptTokens: number;
     completionTokens: number;
+    /** 同一份请求前几次先回 503，次数记在 index.ts。 */
+    busyFirst?: number;
 }
 
 export type Plan =
@@ -42,6 +50,16 @@ export interface PlanResult {
 }
 
 export const MODEL_PREFIX = 'fake/';
+/** 应用内演示模式用的模型名（utils/demoModel.ts 的 DEMO_MODEL_ID）。 */
+const DEMO_MODEL = 'fake/demo';
+
+/** 应用内演示模式随请求带进来的归属信息，见 utils/demoModel.ts。 */
+export interface DemoCall {
+    /** 调用点的 ApiCallMeta.purpose；没写时是空串。 */
+    purpose: string;
+    /** 同一用途第几次请求，从 0 起。 */
+    turn: number;
+}
 const DEFAULT_SCENARIO = 'basic';
 /** 写在聊天里的一次性场景指令，例如用户发「#fake:side-effects 测一下」。 */
 const INLINE_DIRECTIVE = /(?:^|[^\w])#fake:([\w./@-]+)/;
@@ -57,16 +75,6 @@ const TOOL_ROUND_PLACEHOLDER = '(调用工具中)';
 const MAX_DURATION_MS = 60 * 60_000;
 
 // ─── 读请求 ───
-
-type Message = { role?: string; content?: unknown; tool_calls?: unknown };
-
-export function messageText(content: unknown): string {
-    if (typeof content === 'string') return content;
-    if (Array.isArray(content)) {
-        return content.map(part => (part && typeof part === 'object' && typeof (part as any).text === 'string') ? (part as any).text : '').join('');
-    }
-    return '';
-}
 
 function messagesOf(body: Record<string, unknown>): Message[] {
     return Array.isArray(body.messages) ? body.messages.filter(m => m && typeof m === 'object') as Message[] : [];
@@ -102,25 +110,6 @@ function parseDuration(raw: string | undefined, fallbackMs: number): number {
     if (!m) return fallbackMs;
     const n = Number(m[1]) * (m[2] === 'ms' ? 1 : m[2] === 's' ? 1000 : 60_000);
     return Math.min(n, MAX_DURATION_MS);
-}
-
-// ─── 时间：排程标签必须写未来的时刻，否则解析器直接丢掉 ───
-
-const pad = (n: number) => String(n).padStart(2, '0');
-/** 两天后的同一天 09:00，任何时区下都还是未来。 */
-function futureWallClock(now: number, withSeconds: boolean): string {
-    const d = new Date(now + 2 * 86_400_000);
-    const date = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
-    return withSeconds ? `${date} 09:00:00` : `${date} 09:00`;
-}
-
-/**
- * 用户这轮说的话，像真模型引用时那样只取原话：App 发给模型的 user 消息前面带着
- * 「[2026-11-27 02:23] [聊天] 」这类前缀，原样抄进 [[QUOTE: …]] 的话，里面的 ] 会把标签提前闭合。
- */
-export function userWords(lastUser: string): string {
-    const line = lastUser.split('\n').map(l => l.trim()).filter(Boolean).pop() ?? '';
-    return line.replace(/^(?:\[[^\]]*\]\s*)+/, '').replace(/#fake:\S+\s*/g, '').replace(/[[\]]/g, '').trim().slice(0, 30);
 }
 
 // ─── 副作用标签 ───
@@ -175,6 +164,11 @@ export const SIDE_EFFECT_TAGS: Record<string, { describe: string; line: (ctx: Ct
     quote: { describe: '引用用户的话', line: ctx => `[[QUOTE: ${userWords(ctx.lastUser) || '你好'}]]\n我在回你这句。` },
     // utils/friendFeedReplyFormat.ts extractFriendFeedReplyTags
     'friend-feed': { describe: '哔哔（好友圈）评论', line: friendFeedTag },
+    // utils/customApps/shortcuts.ts buildCustomAppShortcutBlock：照抄清单里列出的第一个标签，参数的「值」原样留着；没有清单时用占位，App 核对不过、只记一条警告
+    'app-shortcut': {
+        describe: '发起自定义 App 的快捷方式', taughtBy: '### 应用快捷方式',
+        line: ctx => `我帮你点开这个。\n${ctx.requestText.match(/标签：(\[\[APP:[^\]]+\]\])/)?.[1] ?? '[[APP:com.example.fake:open]]'}`,
+    },
 };
 
 /** 回连标签：会让 App 再请求一轮模型，下一轮由 isFollowUpRound 认出来给收尾正文。 */
@@ -315,6 +309,9 @@ function minimalArgs(ctx: Ctx, schema: any): Record<string, unknown> {
     return args;
 }
 
+/** 演示模式里看得到，不带调试用语，也不把工具返回的原文摆出来。 */
+const DEMO_FOLLOW_UP = '好了，我看过结果了。\n演示模式里就先到这一步，接入自己的模型服务后，我会照着结果接着往下说。';
+
 const followUpText = (ctx: Ctx) => {
     const last = ctx.messages[ctx.messages.length - 1];
     const result = messageText(last?.content).replace(/\s+/g, ' ').slice(0, 60);
@@ -344,7 +341,7 @@ export const SCENARIOS: Record<string, ScenarioDef> = {
     }])),
     'multi-part': { describe: '多句、多段、空行、--- 分隔、长短混合，切出多条气泡和推送', build: ctx => reply(ctx, MULTI_PART) },
     delay: {
-        describe: '先等一段时间再回多句回复；等待期间吐保活字节。例：delay-30s、delay-6m（超过云端 5 分钟上限）',
+        describe: '先等一段时间再回多句回复；等待期间吐保活字节。例：delay-30s、delay-6m（超过定时主动消息的 4 分钟总时长）、delay-11m（超过即时对话和云端生成的 10 分钟上限）',
         param: /^delay-(\d+(?:ms|s|m))$/, examples: ['delay-10s', 'delay-6m'],
         build: (ctx, p) => reply(ctx, MULTI_PART, { delayMs: parseDuration(p, 10_000) }),
     },
@@ -370,6 +367,7 @@ export const SCENARIOS: Record<string, ScenarioDef> = {
             return openAiError(status, `Upstream returned ${status} (fake-llm).`, 'server_error', `fake_${status}`);
         },
     },
+    'busy-twice': { describe: '同一份请求前两次回 503，第三次正常回复（测自动重试）', build: ctx => reply(ctx, BASIC_LINES(ctx).join('\n'), { busyFirst: 2 }) },
     hang: {
         describe: '连响应头都不回，默认 30 分钟后才断。例：hang-90s',
         param: /^hang-(\d+(?:ms|s|m))$/, examples: ['hang'],
@@ -414,7 +412,7 @@ export function listModelIds(): string[] {
         if (def.param) ids.push(...(def.examples ?? []));
         else ids.push(name);
     }
-    ids.push('error-500@emotion', 'bad-json@emotion', 'delay-6m@emotion');
+    ids.push('error-500@emotion', 'bad-json@emotion', 'delay-6m@emotion', 'busy-twice@emotion');
     return ids.map(id => MODEL_PREFIX + id);
 }
 
@@ -429,7 +427,27 @@ function resolveScenario(name: string): { def: ScenarioDef; param?: string } | n
     return null;
 }
 
-export function planResponse(body: Record<string, unknown>, now = Date.now()): PlanResult {
+/** 浏览器的定时器最短约 4 毫秒，靠缩短间隔快不起来，所以间隔固定，长文一次多吐几个字：最多这么多次，约两三秒。 */
+const TYPING_INTERVAL_MS = 20;
+const TYPING_MAX_PIECES = 100;
+
+/** 示例回复 → 应答计划。台词类的像打字一样吐，短的一次一个字。 */
+function demoPlan(ctx: Ctx, call: DemoCall, wantsStream: boolean): ReplyPlan | null {
+    const found = demoReplyFor({ ...ctx, ...call });
+    if (found === null) return null;
+    const { content, reasoning, typing } = typeof found === 'string' ? { content: found, reasoning: undefined, typing: false } : found;
+    return reply(ctx, content, {
+        ...(reasoning ? { reasoning } : {}),
+        ...(typing ? { delayMs: wantsStream ? 300 : 900 } : {}),
+        ...(typing && wantsStream ? {
+            charIntervalMs: TYPING_INTERVAL_MS,
+            charsPerPiece: Math.ceil(Array.from(content + (reasoning ?? '')).length / TYPING_MAX_PIECES),
+        } : {}),
+    });
+}
+
+/** demo 只由应用内演示模式传入；带着它时按用途给示例，聊天里的 #fake: 指令不生效。 */
+export function planResponse(body: Record<string, unknown>, now = Date.now(), demo?: DemoCall): PlanResult {
     const messages = messagesOf(body);
     const ctx: Ctx = {
         messages,
@@ -439,8 +457,12 @@ export function planResponse(body: Record<string, unknown>, now = Date.now()): P
         now,
     };
     const model = typeof body.model === 'string' ? body.model : '';
+    const inApp = model === DEMO_MODEL ? demo : undefined;
+    const example = inApp && demoPlan(ctx, inApp, body.stream === true);
+    if (example) return { plan: { ...example, model }, scenario: `demo:${inApp.purpose}`, requestKind: 'main' };
+
     const fromModel = model.startsWith(MODEL_PREFIX) ? model.slice(MODEL_PREFIX.length) : DEFAULT_SCENARIO;
-    const requested = inlineDirective(messages) ?? fromModel;
+    const requested = (inApp ? null : inlineDirective(messages)) ?? fromModel;
     const [scenarioName, target] = requested.split('@');
 
     const auxKind = detectAuxKind(ctx.requestText, messages);
@@ -454,7 +476,7 @@ export function planResponse(body: Record<string, unknown>, now = Date.now()): P
         // 工具结果回来的那一轮：不管场景是什么都给收尾正文。场景常常是写在第一轮用户消息里的
         // #fake: 指令，这一轮的最后一条 user 已经换成了工具结果，读不到它了。
         scenario = 'follow-up';
-        plan = reply(ctx, followUpText(ctx));
+        plan = reply(ctx, model === DEMO_MODEL ? DEMO_FOLLOW_UP : followUpText(ctx));
     } else if (applies) {
         const found = resolveScenario(scenarioName);
         scenario = found ? scenarioName : `unknown:${scenarioName}`;
@@ -463,7 +485,7 @@ export function planResponse(body: Record<string, unknown>, now = Date.now()): P
             : reply(ctx, `假模型不认识场景「${scenarioName}」。可用场景见 GET /v1/models。`);
     } else if (auxKind) {
         scenario = `default@${auxKind}`;
-        plan = reply(ctx, AUX_KINDS[auxKind].reply(ctx.requestText, ctx.lastUser, model === MODEL_PREFIX + 'demo'));
+        plan = reply(ctx, AUX_KINDS[auxKind].reply(ctx.requestText, ctx.lastUser, model === DEMO_MODEL));
     } else {
         scenario = DEFAULT_SCENARIO;
         plan = SCENARIOS.basic.build(ctx);

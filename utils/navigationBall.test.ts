@@ -20,7 +20,14 @@ const state = vi.hoisted(() => ({
 const sync = vi.hoisted(() => vi.fn());
 vi.mock('./amsgStateSync', () => ({ syncAmsgLlmCredentials: sync }));
 vi.mock('../context/OSContext', () => ({ useOS: () => state }));
-vi.mock('./iosStandalone', () => ({ isIOSStandaloneWebApp: () => false, readSafeAreaInsets: () => ({ top: 20, bottom: 24 }) }));
+// 裁剪本身另测，这里点一下就交出成品
+vi.mock('../components/os/ImageCropDialog', async original => ({
+  ...await original<typeof import('../components/os/ImageCropDialog')>(),
+  default: ({ onDone, onClose }: { onDone: (blob: Blob) => void; onClose: () => void }) => React.createElement('button', {
+    onClick: () => { onDone(new Blob(['cropped'], { type: 'image/jpeg' })); onClose(); },
+  }, '裁剪完成'),
+}));
+vi.mock('./iosStandalone', () => ({ readOverlaySafeInsets: () => ({ top: 20, bottom: 24 }) }));
 let root: Root, host: HTMLDivElement;
 let resize: () => void;
 beforeAll(async () => { await import('../apps/Settings'); await import('../components/settings/NavigationSlotPicker'); }, 30000);
@@ -106,14 +113,18 @@ it('改色失焦后、传图完成后同步预览和悬浮球，换图取消、�
   const upload = async () => {
     Object.defineProperty(input, 'files', { value: [file], configurable: true });
     await act(async () => { Simulate.change(input); });
+    // 裁剪层盖在最上面，换图确认要等它关掉
+    expect(byText('更换')).toBeUndefined();
+    await click(byText('裁剪完成'));
+    expect(byText('裁剪完成')).toBeUndefined();
   };
   await upload();
   await vi.waitFor(() => expect(host.querySelectorAll('.navigation-ball-face img')).toHaveLength(2));
-  expect(encode).toHaveBeenCalledWith(file, expect.objectContaining({ maxWidth: 144, flattenGif: true }));
+  expect(encode).toHaveBeenCalledWith(expect.objectContaining({ type: 'image/jpeg' }), expect.objectContaining({ maxWidth: 144, flattenGif: true }));
   expect(face().querySelector('img')?.draggable).toBe(false);
   const saved = { color: '#ffffff', image: 'data:image/webp;base64,QUJD' };
   expect(readNavigationBallAppearance()).toEqual(saved);
-  await click(byText('悬浮球复位抢救'));
+  await click(byText('恢复悬浮球默认位置'));
   await click(host.querySelector('[role=switch]')!);
   await click(host.querySelector('[role=switch]')!);
   expect(face().querySelector('img')?.getAttribute('src')).toBe(saved.image);
@@ -122,8 +133,11 @@ it('改色失焦后、传图完成后同步预览和悬浮球，换图取消、�
   await vi.waitFor(() => expect(byText('取消')).toBeTruthy());
   await click(byText('取消'));
   expect(readNavigationBallAppearance()).toEqual(saved);
-  encode.mockRejectedValueOnce(new Error('private.png'));
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const failure = new Error('decode');
+  encode.mockRejectedValueOnce(failure);
   await upload();
+  expect(warn).toHaveBeenCalledWith(expect.any(String), failure);
   expect(host.querySelector('[role=alert]')?.textContent).toContain('无法读取');
   expect(readNavigationBallAppearance()).toEqual(saved);
   await click(byText('移除图片'));
@@ -241,7 +255,7 @@ it('rescues a displaced ball immediately, closes its menu and preserves enabled 
   const slotsBefore = localStorage.getItem('sully_navigation_ball_slots_v1');
   await click(host.querySelector('.navigation-ball-toggle')!); expect(host.querySelector('.navigation-ball-panel')).not.toBeNull();
   await click([...host.querySelectorAll('button')].find(button => button.textContent === '悬浮球设置')!);
-  await click([...host.querySelectorAll('button')].find(button => button.textContent === '悬浮球复位抢救')!);
+  await click([...host.querySelectorAll('button')].find(button => button.textContent === '恢复悬浮球默认位置')!);
   expect(wrapper.style.left).toBe('264px'); expect(wrapper.style.top).toBe('460px');
   expect(host.querySelector('.navigation-ball-panel')).toBeNull(); expect(localStorage.getItem('sully_navigation_ball_position_v1')).toBeNull();
   expect(localStorage.getItem('sully_navigation_ball_enabled_v1')).toBe('1'); expect(localStorage.getItem('sully_navigation_ball_slots_v1')).toBe(slotsBefore);
@@ -249,6 +263,26 @@ it('rescues a displaced ball immediately, closes its menu and preserves enabled 
   await act(async () => resetNavigationBallPosition()); expect(wrapper.style.left).toBe('264px');
   remove.mockRestore();
   await act(async () => setNavigationBallEnabled(false));
-  await click([...host.querySelectorAll('button')].find(button => button.textContent === '悬浮球复位抢救')!);
+  await click([...host.querySelectorAll('button')].find(button => button.textContent === '恢复悬浮球默认位置')!);
   expect(host.querySelector('.navigation-ball')).toBeNull(); expect(localStorage.getItem('sully_navigation_ball_enabled_v1')).toBe('0');
+});
+
+it('设置里的「还原系统样式」先确认，只清系统样式并留下可载回的文本；没有系统样式或不是文本时不可点', async () => {
+  const { default: Settings } = await import('../apps/Settings');
+  const updateTheme = vi.fn(async (patch: object) => { state.theme = { ...state.theme, ...patch }; });
+  Object.assign(state, { updateTheme, theme: { hue: 200, systemCustomCss: '.sully-dock{color:red}' } });
+  try {
+    await render(React.createElement(Settings));
+    const find = (label: string) => [...host.querySelectorAll('button')].filter(item => item.textContent === label).pop()!;
+    await click(find('外观恢复')); await click(find('还原系统样式'));
+    expect(updateTheme).not.toHaveBeenCalled();
+    await click(host.querySelector('.sully-confirm-action')!);
+    await vi.waitFor(() => expect(updateTheme).toHaveBeenCalledWith({ systemCustomCss: undefined }));
+    expect(JSON.parse(localStorage.getItem('sullyos_system_style_state_v1')!).reverted).toBe('.sully-dock{color:red}');
+    for (const systemCustomCss of [undefined, 42]) {
+      state.theme = { systemCustomCss } as object;
+      await render(React.createElement(Settings));
+      expect(find('暂无系统样式').disabled).toBe(true);
+    }
+  } finally { state.theme = {}; }
 });

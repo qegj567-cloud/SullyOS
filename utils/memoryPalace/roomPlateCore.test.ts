@@ -1,12 +1,11 @@
 // utils/memoryPalace/roomPlateCore.test.ts
-// 门牌整理上云带来的那个时间差：提示词是拿**提交那一刻**的快照拼的，LLM 说的 `U0`
-// 指的是快照里的第 0 条；结果几分钟后才回来，这中间门牌可能已经被别的路径动过
-// （手动回填就在本地跑）。不重新对准标签就直接合并，`U0` 会指到另一条认知上，
-// 两条认知的来历（firstLearnedAt / sourceCount）被悄悄接错——而且界面上完全看不出来。
+// 门牌合并：提示词是拿快照拼的，LLM 说的 `U0` 指的是快照里的第 0 条；结果回来时门牌可能已经被别的路径动过。
+// 不按快照对准就合并，`U0` 会指到另一条认知上，两条认知的来历（firstLearnedAt / sourceCount）被悄悄接错，
+// 快照之后新增、改过的也会被盖掉，界面上完全看不出来。
 import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 
-import { mergeCloudPlateEntries, mergePlateEntries, remapBasedOnLabels } from './roomPlateCore';
+import { mergePlateItems, type PlateLLMItem } from './roomPlateCore';
 import { PLATE_ENTRY_CAPS } from './types';
 import type { PlateEntry } from './types';
 
@@ -19,66 +18,51 @@ const entry = (id: string, text: string, extra: Partial<PlateEntry> = {}): Plate
   ...extra,
 });
 
-describe('remapBasedOnLabels — 把 basedOn 从「提交时的标签」改写成「现在的标签」', () => {
-  it('门牌没动过时是恒等变换', () => {
-    const current = [entry('pe_a', 'A'), entry('pe_b', 'B')];
-    const items = [{ room: 'user_room', text: 'A+', basedOn: 'U1' }];
-    expect(remapBasedOnLabels('user_room', items, ['pe_a', 'pe_b'], current))
-      .toEqual([{ room: 'user_room', text: 'A+', basedOn: 'U1' }]);
+const NOW = 20_000;
+const merge = (current: PlateEntry[], items: Pick<PlateLLMItem, 'text' | 'basedOn' | 'tag'>[], entryIds: string[], at = 0) =>
+  mergePlateItems('user_room', current, items, { entryIds, at }, NOW);
+const idsOf = (merged: PlateEntry[] | null) => merged?.map(e => e.id);
+
+describe('basedOn 按快照里的编号对准', () => {
+  it('门牌没动过：指的就是那一条', () => {
+    const merged = merge([entry('pe_a', 'A'), entry('pe_b', 'B')], [{ text: 'A+', basedOn: 'U1' }], ['pe_a', 'pe_b']);
+    expect(merged).toMatchObject([{ id: 'pe_b', text: 'A+', sourceCount: 2 }]);
   });
 
-  it('提交后前面插了一条 → 标签跟着后移，指的还是同一条认知', () => {
-    // 提交时：[pe_a, pe_b]，LLM 说 U1 = pe_b
-    // 回来时：[pe_new, pe_a, pe_b]，pe_b 现在排第 2
-    const current = [entry('pe_new', 'N'), entry('pe_a', 'A'), entry('pe_b', 'B')];
-    const items = [{ room: 'user_room', text: 'B+', basedOn: 'U1' }];
-    expect(remapBasedOnLabels('user_room', items, ['pe_a', 'pe_b'], current)[0].basedOn).toBe('U2');
+  it('快照之后前面插了一条：来历仍接在原来那条上', () => {
+    const current = [
+      entry('pe_new', '小明养了只猫', { firstLearnedAt: 9_000 }),
+      entry('pe_home', '小明住家里', { firstLearnedAt: 100, sourceCount: 5 }),
+      entry('pe_job', '小明在读研', { firstLearnedAt: 200, sourceCount: 3 }),
+    ];
+    const merged = merge(current, [{ text: '小明搬去和同学合租', basedOn: 'U0' }], ['pe_home', 'pe_job'], 10_000);
+    expect(merged).toMatchObject([
+      { id: 'pe_home', text: '小明搬去和同学合租', firstLearnedAt: 100, sourceCount: 6 },
+      { id: 'pe_new', text: '小明养了只猫' },
+    ]);
   });
 
-  // 回归守卫：这份结果拿的是旧快照，它「保留」的是一条已经不在了的认知。当新条目收
-  // 进去就是原地复活，而门牌面板恰恰是用户手删的地方——删完还眼看着它自己长回来。
-  it('快照里有、现在没了（提交之后被删掉）→ 整条丢掉，不许当新条目复活', () => {
+  // 门牌面板是用户手删的地方：删完还眼看着它带着新编号长回来，等于没删
+  it('快照之后被删掉的：引用它的那一项整条丢掉，不当新条目复活', () => {
     const current = [entry('pe_c', 'C')];
-    const items = [
-      { room: 'user_room', text: 'B+', basedOn: 'U1' },
-      { room: 'user_room', text: 'C', basedOn: null },
-    ];
-
-    expect(
-      remapBasedOnLabels('user_room', items, ['pe_a', 'pe_b'], current),
-      '抹成 null 当新条目收的话，用户刚删掉的那条会带着新 id 长回来',
-    ).toEqual([{ room: 'user_room', text: 'C', basedOn: null }]);
+    expect(merge(current, [{ text: 'B+', basedOn: 'U1' }, { text: 'C' }], ['pe_a', 'pe_b'])).toMatchObject([{ id: 'pe_c', text: 'C' }]);
   });
 
-  it('标签越界 / 前缀不对 / 不是数字 → 一律抹成 null', () => {
-    const current = [entry('pe_a', 'A')];
-    const ids = ['pe_a'];
-    const bad = [
-      { room: 'user_room', text: 'x', basedOn: 'U9' },
-      { room: 'user_room', text: 'x', basedOn: 'B0' },
-      { room: 'user_room', text: 'x', basedOn: 'Uabc' },
-    ];
-    for (const item of bad) {
-      expect(remapBasedOnLabels('user_room', [item], ids, current)[0].basedOn).toBeNull();
+  it('保留的全是已经被删掉的条目：返回 null，门牌不动', () => {
+    expect(merge([entry('pe_c', 'C')], [{ text: 'B+', basedOn: 'U1' }], ['pe_a', 'pe_b'])).toBeNull();
+  });
+
+  // 光秃秃的前缀最坑：Number('') 是 0，不挡住就会指到快照第 0 条
+  it('标签越界、前缀不对、不是数字、把数字掉了：当新条目收，不继承别人的来历', () => {
+    for (const basedOn of ['U9', 'B0', 'Uabc', 'U']) {
+      const [first] = merge([entry('pe_a', 'A', { firstLearnedAt: 100 })], [{ text: '毫不相干的新认知', basedOn }], ['pe_a'])!;
+      expect(first.id).not.toBe('pe_a');
+      expect(first.firstLearnedAt).toBe(NOW);
     }
-  });
-
-  // 回归守卫：光秃秃的前缀是「不是数字」里最坑的一种，因为 Number('') 是 0。
-  it('模型把数字掉了（basedOn: "U"）→ 抹成 null，不许当成第 0 条', () => {
-    const current = [entry('pe_first', '第一条', { firstLearnedAt: 100, sourceCount: 5 })];
-    const items = [{ room: 'user_room', text: '一条毫不相干的新认知', basedOn: 'U' }];
-
-    const aligned = remapBasedOnLabels('user_room', items, ['pe_first'], current);
-    expect(aligned[0].basedOn, 'Number("") === 0，不显式挡住就会指到快照第 0 条').toBeNull();
-
-    // 落到合并上：当新条目收，不继承第一条的来历
-    const merged = mergePlateEntries('user_room', current, aligned, 20_000);
-    expect(merged[0].id).not.toBe('pe_first');
-    expect(merged[0].firstLearnedAt).toBe(20_000);
   });
 });
 
-describe('mergeCloudPlateEntries — 护住提交之后才出现的条目', () => {
+describe('快照之后的变化护得住', () => {
   it('回归守卫：等结果的这一两分钟里新沉淀的条目不被整理结果淘汰', () => {
     // 提交时快照里只有 pe_old；结果还没回来，封盒又往门牌里写了 pe_fresh。
     // LLM 压根没见过 pe_fresh，它没被重新输出不等于「决定淘汰」。
@@ -86,12 +70,7 @@ describe('mergeCloudPlateEntries — 护住提交之后才出现的条目', () =
     const current = [entry('pe_old', '小明住家里'), entry('pe_fresh', '小明最近在学做饭')];
     const items = [{ text: '小明搬去和同学合租', basedOn: 'U0' }];
 
-    expect(
-      mergePlateEntries('user_room', current, items, 20_000).map(e => e.id),
-      '照原样合并的话 pe_fresh 被静默抹掉——用户看到刚沉淀的认知凭空消失',
-    ).toEqual(['pe_old']);
-
-    expect(mergeCloudPlateEntries('user_room', current, items, snapshotIds, 20_000, 0).map(e => e.id))
+    expect(idsOf(merge(current, items, snapshotIds)))
       .toEqual(['pe_old', 'pe_fresh']);
   });
 
@@ -99,7 +78,7 @@ describe('mergeCloudPlateEntries — 护住提交之后才出现的条目', () =
     const current = [entry('pe_a', 'A'), entry('pe_b', 'B')];
     const items = [{ text: 'A', basedOn: 'U0' }];
 
-    expect(mergeCloudPlateEntries('user_room', current, items, ['pe_a', 'pe_b'], 20_000, 0).map(e => e.id))
+    expect(idsOf(merge(current, items, ['pe_a', 'pe_b'])))
       .toEqual(['pe_a']);
   });
 
@@ -108,7 +87,7 @@ describe('mergeCloudPlateEntries — 护住提交之后才出现的条目', () =
     const current = [entry('pe_fresh', '小明最近在学做饭')];
     const items = [{ text: '小明最近在学做饭' }];
 
-    expect(mergeCloudPlateEntries('user_room', current, items, [], 20_000, 0).map(e => e.id))
+    expect(idsOf(merge(current, items, [])))
       .toEqual(['pe_fresh']);
   });
 
@@ -120,7 +99,7 @@ describe('mergeCloudPlateEntries — 护住提交之后才出现的条目', () =
     const current = [entry('pe_fresh', '刚沉淀的')];
     const items = Array.from({ length: cap }, (_, i) => ({ text: `整理出来的第 ${i} 条` }));
 
-    const merged = mergeCloudPlateEntries('user_room', current, items, [], 20_000, 0);
+    const merged = merge(current, items, [])!;
     expect(merged, '门牌不能被撑爆').toHaveLength(cap);
     expect(merged.some(e => e.id === 'pe_fresh'), '来源已消化，挤掉就是永久丢').toBe(true);
   });
@@ -130,7 +109,7 @@ describe('mergeCloudPlateEntries — 护住提交之后才出现的条目', () =
     const current = Array.from({ length: cap }, (_, i) => entry(`pe_fresh_${i}`, `刚沉淀的第 ${i} 条`));
     const items = Array.from({ length: cap }, (_, i) => ({ text: `整理出来的第 ${i} 条` }));
 
-    const merged = mergeCloudPlateEntries('user_room', current, items, [], 20_000, 0);
+    const merged = merge(current, items, [])!;
     expect(merged).toHaveLength(cap);
     expect(merged.filter(e => e.id.startsWith('pe_fresh')), '粗糙候选不该反客为主')
       .toHaveLength(Math.floor(cap / 2));
@@ -145,7 +124,7 @@ describe('mergeCloudPlateEntries — 护住提交之后才出现的条目', () =
     const current = [entry('pe_home', '小明搬去和同学合租了', { firstLearnedAt: 100, updatedAt: 15_000, sourceCount: 5 })];
     const items = [{ text: '小明住家里', basedOn: 'U0' }];
 
-    const merged = mergeCloudPlateEntries('user_room', current, items, ['pe_home'], 20_000, snapshotAt);
+    const merged = merge(current, items, ['pe_home'], snapshotAt)!;
     expect(merged[0].text, '用户刚改对的事实被一份陈旧结果盖回去了').toBe('小明搬去和同学合租了');
     // 条目本身照常参与这一轮：来历留着，没被当成新条目重开
     expect(merged[0].id).toBe('pe_home');
@@ -163,10 +142,10 @@ describe('mergeCloudPlateEntries — 护住提交之后才出现的条目', () =
     const items = [{ text: '小明住家里', basedOn: 'U0' }];
 
     expect(
-      mergeCloudPlateEntries('user_room', current, items, ['pe_home'], 20_000, submittedAt)[0].text,
+      merge(current, items, ['pe_home'], submittedAt)![0].text,
       '按提交时刻算就会漏掉这一段的编辑',
     ).toBe('小明住家里');
-    expect(mergeCloudPlateEntries('user_room', current, items, ['pe_home'], 20_000, readAt)[0].text)
+    expect(merge(current, items, ['pe_home'], readAt)![0].text)
       .toBe('小明搬去和同学合租了');
   });
 
@@ -177,7 +156,7 @@ describe('mergeCloudPlateEntries — 护住提交之后才出现的条目', () =
     const rescued = entry('pe_raw', '父母离异', { firstLearnedAt: 12_000, updatedAt: 12_000 });
     const items = [{ text: '小明的父母在他初中时离异，他跟着母亲', basedOn: 'U0' }];
 
-    const merged = mergeCloudPlateEntries('user_room', [rescued], items, ['pe_raw'], 20_000, 10_000);
+    const merged = merge([rescued], items, ['pe_raw'], 10_000)!;
     expect(merged[0].text, '粗糙候选没被改写，整理白跑一轮').toBe('小明的父母在他初中时离异，他跟着母亲');
     expect(merged[0].id).toBe('pe_raw');
   });
@@ -192,7 +171,7 @@ describe('mergeCloudPlateEntries — 护住提交之后才出现的条目', () =
       { text: '结果里的说法 B', basedOn: 'U1' },
     ];
 
-    const merged = mergeCloudPlateEntries('user_room', [edited, untouched], items, ['pe_edited', 'pe_plain'], 20_000, 0);
+    const merged = merge([edited, untouched], items, ['pe_edited', 'pe_plain'])!;
     expect(merged[0].text).toBe('用户手改过的说法');
     expect(merged[1].text).toBe('结果里的说法 B');
   });
@@ -201,40 +180,9 @@ describe('mergeCloudPlateEntries — 护住提交之后才出现的条目', () =
     const current = [entry('pe_home', '小明住家里', { firstLearnedAt: 100, updatedAt: 5_000 })];
     const items = [{ text: '小明搬去和同学合租了', basedOn: 'U0' }];
 
-    const merged = mergeCloudPlateEntries('user_room', current, items, ['pe_home'], 20_000, 10_000);
+    const merged = merge(current, items, ['pe_home'], 10_000)!;
     expect(merged[0].text).toBe('小明搬去和同学合租了');
     expect(merged[0].id).toBe('pe_home');
-  });
-
-  it('没带 basedOn 的原样穿过去', () => {
-    const items = [{ room: 'user_room', text: 'x' }, { room: 'user_room', text: 'y', basedOn: null }];
-    expect(remapBasedOnLabels('user_room', items, ['pe_a'], [entry('pe_a', 'A')])).toEqual(items);
-  });
-
-  // 这条是整件事的意义所在：不重映射会怎样。
-  it('回归守卫：不重映射就会把来历接到另一条认知上', () => {
-    // 提交时快照：[pe_home（住家里）, pe_job（在读研）]，LLM 要更新 U0「住家里」
-    const snapshotIds = ['pe_home', 'pe_job'];
-    const items = [{ room: 'user_room', text: '小明搬去和同学合租', basedOn: 'U0' }];
-    // 结果回来时 pe_home 已经排到第 1（前面插进来一条别的）
-    const current = [
-      entry('pe_new', '小明养了只猫', { firstLearnedAt: 9_000, sourceCount: 1 }),
-      entry('pe_home', '小明住家里', { firstLearnedAt: 100, sourceCount: 5 }),
-      entry('pe_job', '小明在读研', { firstLearnedAt: 200, sourceCount: 3 }),
-    ];
-
-    // 不重映射：U0 落到 pe_new 上 —— 「养猫」那条的来历被「搬家」这条继承走了
-    const wrong = mergePlateEntries('user_room', current, items, 20_000);
-    expect(wrong[0].id).toBe('pe_new');
-    expect(wrong[0].firstLearnedAt).toBe(9_000);
-
-    // 重映射之后：落在 pe_home 上，继承的是「住家里」那条的来历
-    const right = mergePlateEntries(
-      'user_room', current, remapBasedOnLabels('user_room', items, snapshotIds, current), 20_000,
-    );
-    expect(right[0].id).toBe('pe_home');
-    expect(right[0].firstLearnedAt).toBe(100);
-    expect(right[0].sourceCount).toBe(6);
   });
 });
 
@@ -262,4 +210,11 @@ describe('叶子纪律', () => {
         // 动态引入同理，运行期才炸更难查
         expect(src.match(/\bimport\s*\(/g) ?? []).toEqual([]);
     });
+});
+
+it('模型给的条目全被拦下（卧室规则、空文本）：门牌不动，不清空', () => {
+    const current = ['a', 'b'].map(id => ({ id, text: `旧${id}`, firstLearnedAt: 1, updatedAt: 1, sourceCount: 1 }));
+    for (const items of [[{ text: '我们是恋人', basedOn: 'B0' }], [{ text: '  ' }]]) {
+        expect(mergePlateItems('bedroom', current as never, items as never, { entryIds: ['a', 'b'], at: 5 }, 10)).toBeNull();
+    }
 });

@@ -55,7 +55,7 @@ try {
   await page.setViewportSize({ width: 667, height: 375 });
   await checkLayout(false);
   assert.ok(await canvas.evaluate(el => el === window.originalActionCanvas));
-  await editor.getByRole('button', { name: '保存这个动作' }).click();
+  await editor.getByRole('button', { name: '保存此动作' }).click();
   await editor.getByRole('button', { name: '关闭模型调节' }).click();
   await page.getByRole('button', { name: '重新打开编辑器' }).click();
   await editor.getByRole('button', { name: '编辑 嘴形检查' }).click();

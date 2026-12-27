@@ -81,7 +81,7 @@
 .otome-daybook-title { display:flex; min-width:0; flex-direction:column; align-items:flex-start; justify-content:center; text-align:left; }
 .otome-daybook-title > span { color:var(--otome-berry); font:700 clamp(7px,1.35vw,10px)/1.1 Arial,sans-serif; letter-spacing:.18em; }
 .otome-daybook-title strong { margin-top:1.2%; color:#425552; font-size:clamp(21px,4.9vw,38px); font-weight:500; line-height:1; letter-spacing:.1em; }
-.otome-daybook-title small { margin-top:2%; color:#70827d; font:600 clamp(8px,1.48vw,11px)/1 sans-serif; letter-spacing:.07em; }
+.otome-daybook-title small { margin-top:2%; color:#566863; font:600 clamp(10px,1.48vw,11px)/1 sans-serif; letter-spacing:.07em; }
 .otome-day-progress { display:grid; width:min(48vw,210px); grid-template-columns:auto 1fr auto; align-items:center; gap:clamp(5px,1.1vw,9px); }
 .otome-day-progress > span { white-space:nowrap; }
 .otome-day-progress > i { position:relative; height:clamp(3px,.58vw,5px); overflow:hidden; border-radius:999px; background:rgba(82,118,110,.16); }
@@ -92,7 +92,7 @@
   min-width:30%; padding:2.2% 8% 2.2% 4%; text-align:right; color:#665d4c;
   border-left:1px solid rgba(185,154,95,.42);
 }
-.otome-keepsake-balance span { font:700 clamp(8px,1.5vw,11px)/1 sans-serif; letter-spacing:.13em; }
+.otome-keepsake-balance span { font:700 clamp(10px,1.5vw,11px)/1 sans-serif; letter-spacing:.13em; }
 .otome-keepsake-balance strong { font:500 clamp(14px,2.8vw,21px)/1 Georgia,serif; }
 .otome-keepsake-balance i { position:absolute; right:0; top:50%; width:13%; aspect-ratio:1; translate:0 -50%; rotate:45deg; background:linear-gradient(135deg,#f7e5ad,#bd8f57); border:1px solid white; box-shadow:0 0 0 1px #b99a5f; }
 
@@ -118,7 +118,7 @@
 }
 .otome-stage-toolbar button { position:relative; display:flex; align-items:center; gap:.8vw; padding:1.15vh 1.7vw; }
 .otome-stage-toolbar :is(svg,img.home-shortcut-icon) { width:clamp(12px,2.5vw,18px); height:clamp(12px,2.5vw,18px); }
-.otome-stage-toolbar span { font:700 clamp(8px,1.42vw,11px)/1 sans-serif; letter-spacing:.07em; }
+.otome-stage-toolbar span { font:700 clamp(10px,1.42vw,11px)/1 sans-serif; letter-spacing:.07em; }
 .otome-stage-toolbar > i { width:1px; align-self:stretch; background:rgba(118,159,145,.3); }
 
 .otome-bookmark-rail {
@@ -151,8 +151,8 @@
 }
 .otome-episode-ribbon::before { content:""; position:absolute; left:0; top:0; bottom:0; width:5px; background:var(--otome-berry); }
 .otome-episode-ribbon > span { grid-row:1/3; color:var(--otome-berry); font:700 clamp(6px,1.1vw,8px)/1.3 Arial,sans-serif; letter-spacing:.12em; writing-mode:vertical-rl; }
-.otome-episode-ribbon strong { align-self:end; overflow:hidden; font-size:clamp(10px,2vw,15px); font-weight:600; white-space:nowrap; text-overflow:ellipsis; letter-spacing:.05em; }
-.otome-episode-ribbon small { align-self:start; margin-top:2%; color:#85918c; font:600 clamp(7px,1.3vw,10px)/1 sans-serif; letter-spacing:.07em; }
+.otome-episode-ribbon strong { align-self:end; overflow:hidden; font-size:clamp(12px,2vw,15px); font-weight:600; white-space:nowrap; text-overflow:ellipsis; letter-spacing:.05em; }
+.otome-episode-ribbon small { align-self:start; margin-top:2%; color:#5f6d68; font:600 clamp(10px,1.3vw,10px)/1 sans-serif; letter-spacing:.07em; }
 .otome-episode-ribbon svg { grid-column:3; grid-row:1/3; width:clamp(15px,3.3vw,23px); height:auto; color:var(--otome-sage); }
 
 .otome-book-dock {
@@ -165,7 +165,7 @@
 .otome-book-dock-items { width:82%; display:grid; grid-template-columns:repeat(4,1fr); }
 .otome-book-dock-items button { position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.7vh; border-right:1px solid rgba(185,154,95,.19); }
 .otome-book-dock-items :is(svg,img.home-shortcut-icon) { width:clamp(17px,3.8vw,28px); height:clamp(17px,3.8vw,28px); }
-.otome-book-dock-items span,.otome-menu-pearl span { font:700 clamp(8px,1.5vw,12px)/1 sans-serif; letter-spacing:.08em; }
+.otome-book-dock-items span,.otome-menu-pearl span { font:700 clamp(10px,1.5vw,12px)/1 sans-serif; letter-spacing:.08em; }
 .otome-book-dock-items button::after { content:""; position:absolute; left:34%; right:34%; bottom:15%; height:2px; scale:0 1; background:var(--otome-berry); transition:scale 180ms ease; }
 .otome-book-dock-items .is-active { color:var(--otome-berry); }
 .otome-book-dock-items .is-active::after { scale:1 1; animation:otome-active-line 340ms ease-out both; }
@@ -181,6 +181,8 @@
 }
 [data-companion-frame='otome'] [data-testid='companion-dialogue-surface'] { color:#4e5b5a !important; padding:1.45rem 1.4rem .95rem !important; }
 [data-companion-frame='otome'] [data-testid='companion-dialogue-surface'] div { color:#4e5b5a; }
+/* 行内的强调色按深底配色，浅底对话框里换成同色系的深色。 */
+[data-companion-frame='otome'] [data-testid='companion-next-cached-reaction'] { color:#9c4560 !important; }
 [data-companion-frame='otome'] [data-testid='companion-dialogue-surface'] .min-h-\[2\.5rem\] { font-size:clamp(15px,3vw,20px) !important; line-height:1.68 !important; }
 [data-companion-frame='otome'] .companion-dialogue-label {
   left:1.2rem !important; top:-.7rem !important; min-width:26%; justify-content:flex-start;
@@ -205,3 +207,25 @@
     animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important;
   }
 }
+
+/* 横着的手机：左右避开刘海（底栏的底色仍铺满），底栏给最低高度，上面几块按顶部和底栏重新定位，互不重叠。 */
+html[data-sully-short] .companion-otome-chrome{left:var(--safe-left,0px);right:var(--safe-right,0px)}
+html[data-sully-short] .otome-book-dock{left:calc(-1*var(--safe-left,0px));right:calc(-1*var(--safe-right,0px));height:calc(56px + var(--safe-bottom,0px));padding-left:max(0px,var(--safe-left,0px));padding-right:max(0px,var(--safe-right,0px))}
+html[data-sully-short] .otome-daybook-header{top:calc(var(--chrome-top,0px) + 4px);height:58px}
+html[data-sully-short] .otome-daybook-title strong{font-size:24px}
+html[data-sully-short] .otome-daybook-title :is(strong,small){margin-top:3px}
+html[data-sully-short] .otome-keepsake-balance{padding:4px 48px 4px 16px;min-width:0}
+html[data-sully-short] .otome-keepsake-balance i{width:20px}
+html[data-sully-short] .otome-keepsake-balance span{white-space:nowrap}
+html[data-sully-short] .otome-season-letter{top:calc(var(--chrome-top,0px) + 70px);width:min(42%,260px);height:50px;gap:16px;padding:3px 16px}
+html[data-sully-short] .otome-letter-seal{width:30px}
+html[data-sully-short] .otome-letter-copy strong{margin-top:3px;font-size:14px;line-height:1.2}
+html[data-sully-short] .otome-letter-copy em{margin-top:3px}
+html[data-sully-short] .otome-stage-toolbar{top:calc(var(--chrome-top,0px) + 128px)}
+html[data-sully-short] .otome-stage-toolbar button{gap:6px;padding:9px 14px}
+html[data-sully-short] .otome-bookmark-rail{top:calc(var(--chrome-top,0px) + 70px);width:150px;gap:3px}
+html[data-sully-short] .otome-bookmark-rail button{min-height:0;height:38px;padding:4px 8px 4px 6px}
+html[data-sully-short] .otome-bookmark-rail :is(svg,img.home-shortcut-icon){width:18px}
+html[data-sully-short] .otome-bookmark-copy strong{margin-top:3px}
+html[data-sully-short] .otome-episode-ribbon{bottom:calc(66px + var(--safe-bottom,0px));height:44px;padding:4px 16px}
+html[data-sully-short] .otome-episode-ribbon>span{font-size:6px;letter-spacing:0}

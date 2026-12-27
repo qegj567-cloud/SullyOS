@@ -225,7 +225,7 @@ export function buildAmsg2TaskContextText(
       // 是个好几天前的时刻，它会当成已经过去的排程，然后在对话里说漏嘴或重复排一条。
       const occurrenceMs = currentOccurrenceMs(t, nowMs);
       parts.push(`- [${shortTaskId(t.taskUuid)}] ${formatTaskTime(occurrenceMs ?? t.firstSendTime, charTz)} ${describeRecurrence(t.recurrenceType)}`
-        + ` · ${describeTaskMode(t)} · ${describeExpirePolicy(t.expirePolicy)}`
+        + ` · ${describeTaskMode(t)} · ${describeExpirePolicy(t.expirePolicy, 'character')}`
         + (isNewThisTurn(t.taskUuid) ? ' · 本轮刚排的' : ''));
     }
     parts.push((finalRound
@@ -242,7 +242,7 @@ export function buildAmsg2TaskContextText(
   parts.push(...buildNoticeSections(expired, charTz, target, finalRound));
 
   // 约束放在块尾，管住上面每一种形态。挂在某一段里的话，只有进行中任务的那次就是裸奔的：
-  // 短 id、「到点看情况」这些系统腔会被角色当成可以复述的内容念出来。
+  // 短 id、「到点由你判断」这些系统腔会被角色当成可以复述的内容念出来。
   parts.push(AMSG2_SCHEDULE_SECRECY_NOTE.replace('用户', target));
 
   return parts.join('\n');

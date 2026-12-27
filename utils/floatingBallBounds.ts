@@ -6,6 +6,7 @@
  *
  * 坐标系：父容器（PhoneShell 的外壳 div）的 padding box，原点在左上。
  *  - insetTop    顶部要让出的高度（刘海 / 状态栏），= max(父容器 paddingTop, env safe-top)
+ *  - insetLeft / insetRight 左右要让出的宽度（手机横过来时的刘海），竖屏是 0
  *  - insetBottom 底部要让出的高度（home 手势条），= 父容器 paddingBottom
  *    （未迁移 App 外壳用 paddingBottom 让位安全区；已迁移 App 外壳已把底边收回安全区内，paddingBottom 为 0）
  */
@@ -22,17 +23,19 @@ export interface BubbleBoundsInput {
   parentH: number;
   insetTop: number;
   insetBottom: number;
+  insetLeft?: number;
+  insetRight?: number;
   bubble?: number;
   pad?: number;
 }
 
-/** 折叠小球（left/top 定位）：横向只留 EDGE_PAD，纵向额外让出 safe area。 */
+/** 折叠小球（left/top 定位）：四边留 EDGE_PAD，并让出 safe area。 */
 export const clampBubblePos = (
   x: number,
   y: number,
-  { parentW, parentH, insetTop, insetBottom, bubble = DEFAULT_BUBBLE_SIZE, pad = DEFAULT_EDGE_PAD }: BubbleBoundsInput,
+  { parentW, parentH, insetTop, insetBottom, insetLeft = 0, insetRight = 0, bubble = DEFAULT_BUBBLE_SIZE, pad = DEFAULT_EDGE_PAD }: BubbleBoundsInput,
 ): { x: number; y: number } => ({
-  x: clampRange(x, pad, parentW - bubble - pad),
+  x: clampRange(x, pad + insetLeft, parentW - bubble - pad - insetRight),
   y: clampRange(y, pad + insetTop, parentH - bubble - pad - insetBottom),
 });
 
@@ -58,7 +61,8 @@ export interface RawInsets {
 }
 
 export interface SafeTopInsetInput {
-  standaloneSafeTop: number;
+  /** null = 还没写过。写过的 0 是真值：横屏和 contain 模式的顶部安全区就是 0 */
+  standaloneSafeTop: number | null;
   probedSafeTop: number;
   isIOSStandalone: boolean;
   fallback?: number;
@@ -76,9 +80,9 @@ export const resolveSafeTopInset = ({
   isIOSStandalone,
   fallback = IOS_STANDALONE_TOP_FALLBACK,
 }: SafeTopInsetInput): number => {
-  if (standaloneSafeTop > 0) return standaloneSafeTop;
+  if (standaloneSafeTop) return standaloneSafeTop;
   if (probedSafeTop > 0) return probedSafeTop;
-  return isIOSStandalone ? fallback : 0;
+  return isIOSStandalone && standaloneSafeTop === null ? fallback : 0;
 };
 
 /**

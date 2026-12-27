@@ -203,21 +203,21 @@ function checkHtml(html: string): string | null {
         if (index >= 0) {
             const hit = BANNED_TAGS[index];
             const display = WIDGET_TEMPLATE_BANNED_TAGS[index];
-            if (hit === 'style') return 'html 里不能有 <style> 标签。样式请写在 css 字段里。';
+            if (hit === 'style') return 'html 中不允许使用 <style> 标签。样式请写在 css 字段中。';
             if (SVG_ANIMATION_TAGS.has(hit)) {
-                return `html 里不能有 <${display}> 标签。SVG 动画元素能在运行时改写链接地址，模板组件里不能用，请删掉它；要做动画请在 css 里写。`;
+                return `html 中不允许使用 <${display}> 标签。SVG 动画元素可在运行时改写链接地址，模板组件不支持，请删除；动画请在 css 中编写。`;
             }
-            return `html 里不能有 <${display}> 标签。模板组件不能运行脚本、嵌入其他页面或加载外部资源，请删掉这个标签。`;
+            return `html 中不允许使用 <${display}> 标签。模板组件无法运行脚本、嵌入其他页面或加载外部资源，请删除该标签。`;
         }
     }
     if (/(?:^|[\s"'/])on[a-z]+\s*=/i.test(html)) {
-        return 'html 里不能有 onclick、onerror 这类 on 开头的事件属性。模板组件不运行脚本，点击后打开哪个 App 请用 open 字段设置。';
+        return 'html 中不允许使用 onclick、onerror 等以 on 开头的事件属性。模板组件不运行脚本，点击后打开的 App 请通过 open 字段设置。';
     }
-    if (/(?:^|[\s"'/])srcdoc\s*=/i.test(html)) return 'html 里不能有 srcdoc 属性。';
+    if (/(?:^|[\s"'/])srcdoc\s*=/i.test(html)) return 'html 中不允许使用 srcdoc 属性。';
     // 先解码实体再去掉空白，挡住 `&#106;avascript:`、`java\nscript:` 这类写法
     const scheme = squash(decodeEntities(html));
     if (scheme.includes('javascript:') || scheme.includes('vbscript:')) {
-        return 'html 里不能出现 javascript: 或 vbscript: 地址。模板组件不运行脚本，请删掉它。';
+        return 'html 中不允许出现 javascript: 或 vbscript: 地址。模板组件不运行脚本，请删除该地址。';
     }
     for (const match of html.matchAll(URL_ATTR)) {
         const attr = match[1].toLowerCase();
@@ -226,28 +226,28 @@ function checkHtml(html: string): string | null {
         // href 的 #片段是 SVG 里 <use>、渐变引用自己文档里的元素，不联网
         const allowFragment = attr === 'href' || attr === 'xlink:href';
         if (urls.some(url => !isAllowedUrl(url, { allowPlaceholder: true, allowFragment }))) {
-            return `html 里 ${attr} 属性的地址「${value.trim().slice(0, 60)}」不能用。模板组件不能联网，地址只能是 data: 开头的内嵌图片，或者 {{char.avatar}} 这样的图片占位符。`;
+            return `html 中 ${attr} 属性的地址「${value.trim().slice(0, 60)}」无法使用。模板组件不支持联网，地址仅支持 data: 开头的内嵌图片，或 {{char.avatar}} 等图片占位符。`;
         }
     }
     for (const url of cssUrlValues(decodeCssEscapes(decodeEntities(html)))) {
         if (!isAllowedUrl(url, { allowPlaceholder: true, allowFragment: true })) {
-            return `html 里的 url(${url.slice(0, 60)}) 不能用。模板组件不能联网，url() 里只能是 data: 开头的内嵌图片、{{char.avatar}} 这样的图片占位符，或者 #id 这样的片段引用。`;
+            return `html 中的 url(${url.slice(0, 60)}) 无法使用。模板组件不支持联网，url() 仅支持 data: 开头的内嵌图片、{{char.avatar}} 等图片占位符，或 #id 形式的片段引用。`;
         }
     }
     // 占位符的值会在引号里转义；不带引号的属性值能被值里的空格拆出新属性
     if (/=\s*\{\{/.test(html)) {
-        return 'html 里把占位符放进属性时要加双引号，例如 src="{{char.avatar}}"。';
+        return 'html 属性中的占位符需加双引号，例如 src="{{char.avatar}}"。';
     }
     // 值进了 style 属性就成了 CSS，转义管不住分号；只放行 url() 里的图片占位符
     for (const match of html.matchAll(STYLE_ATTR)) {
         const rest = decodeEntities(match[1] ?? match[2] ?? match[3] ?? '').replace(STYLE_URL_PLACEHOLDER, '');
         if (rest.includes('{{')) {
-            return 'html 的 style 属性里只能用 url({{char.avatar}}) 这一种占位符写法。要按数据换样式，请把占位符放进 class 或 data- 属性，再在 css 里写对应的选择器。';
+            return 'html 的 style 属性仅支持 url({{char.avatar}}) 这一种占位符写法。如需按数据切换样式，请将占位符写入 class 或 data- 属性，再在 css 中编写对应的选择器。';
         }
     }
     const unknown = placeholdersIn(html).filter(key => !FIELD_KEYS.has(key));
     if (unknown.length) {
-        return `html 里有不认识的占位符：${quoteList(unknown)}。只能用这些：${WIDGET_TEMPLATE_FIELDS.map(field => field.key).join('、')}。`;
+        return `html 中有无法识别的占位符：${quoteList(unknown)}。可用的占位符：${WIDGET_TEMPLATE_FIELDS.map(field => field.key).join('、')}。`;
     }
     return null;
 }
@@ -282,19 +282,19 @@ export function findUnsafeCss(css: string): UnsafeCssIssue | null {
 }
 
 function checkCss(css: string): string | null {
-    if (/<\/style/i.test(css)) return 'css 里不能出现 </style。';
+    if (/<\/style/i.test(css)) return 'css 中不允许出现 </style。';
     const placeholders = placeholdersIn(css);
     if (placeholders.length) {
-        return `css 里不能用占位符（发现了 ${quoteList(placeholders)}）。占位符只在 html 里替换；要按数据换样式，请把占位符放进 html 的 class 或 data- 属性，再在 css 里写对应的选择器。`;
+        return `css 中不支持占位符（发现 ${quoteList(placeholders)}）。占位符仅在 html 中替换；如需按数据切换样式，请将占位符写入 html 的 class 或 data- 属性，再在 css 中编写对应的选择器。`;
     }
     const issue = findUnsafeCss(css);
     if (!issue) return null;
     switch (issue.kind) {
-        case 'import': return 'css 里不能用 @import。模板组件不能加载外部样式，请把需要的样式直接写进来。';
-        case 'expression': return 'css 里不能用 expression()。';
-        case 'javascript': return 'css 里不能出现 javascript: 地址。';
-        case 'image-set': return 'css 里不能用 image-set()，请直接写 url(data:...)。';
-        default: return `css 里 url(${issue.url.slice(0, 60)}) 不能用。模板组件不能联网，url() 里只能放 data: 开头的内嵌图片或字体，或者 #id 这样的片段引用。`;
+        case 'import': return 'css 中不支持 @import。模板组件无法加载外部样式，请直接写入所需样式。';
+        case 'expression': return 'css 中不支持 expression()。';
+        case 'javascript': return 'css 中不允许出现 javascript: 地址。';
+        case 'image-set': return 'css 中不支持 image-set()，请直接使用 url(data:...)。';
+        default: return `css 中的 url(${issue.url.slice(0, 60)}) 无法使用。模板组件不支持联网，url() 仅支持 data: 开头的内嵌图片或字体，或 #id 形式的片段引用。`;
     }
 }
 
@@ -303,34 +303,35 @@ export type CustomWidgetValidation = { ok: true; widget: LauncherCustomWidget } 
 /**
  * 安装模板前的校验。通过时返回只含认识字段的干净对象（未知字段丢掉，名字去空白，尺寸规范化去重）。
  * 不通过时返回一句给用户和 AI 看的中文报错。任何输入都不抛错。
+ * omittedApps 是别的构建有、这份没有的 App，open 填了照常通过，报错里不列出。
  */
-export function validateCustomWidget(raw: unknown, options: { allowedApps?: readonly string[] } = {}): CustomWidgetValidation {
+export function validateCustomWidget(raw: unknown, options: { allowedApps?: readonly string[]; omittedApps?: readonly string[] } = {}): CustomWidgetValidation {
     const fail = (error: string): CustomWidgetValidation => ({ ok: false, error });
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return fail('模板组件应该是一个对象，包含 id、name、sizes、html、css 这几项。');
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return fail('模板组件应为一个对象，包含 id、name、sizes、html、css 字段。');
     const { id, name, sizes, html, css, open } = raw as Record<string, unknown>;
 
     if (typeof id !== 'string' || !ID_PATTERN.test(id)) {
-        return fail('id 只能由小写字母、数字、- 和 _ 组成，长度 1 到 32 个字符，例如 "my-schedule-card"。');
+        return fail('id 仅可由小写字母、数字、- 和 _ 组成，长度 1 到 32 个字符，例如 "my-schedule-card"。');
     }
     const trimmedName = typeof name === 'string' ? name.trim() : '';
     const nameLength = Array.from(trimmedName).length;
-    if (nameLength < 1 || nameLength > MAX_NAME_LENGTH) return fail(`name 是组件库里显示的名字，要写 1 到 ${MAX_NAME_LENGTH} 个字。`);
+    if (nameLength < 1 || nameLength > MAX_NAME_LENGTH) return fail(`name 是组件库中显示的名称，应为 1 到 ${MAX_NAME_LENGTH} 个字。`);
 
     if (!Array.isArray(sizes) || sizes.length < 1 || sizes.length > MAX_SIZES) {
-        return fail(`sizes 要写成 1 到 ${MAX_SIZES} 个尺寸的列表，例如 ["2x2", "4x2"]，第一个是默认尺寸。`);
+        return fail(`sizes 应为包含 1 到 ${MAX_SIZES} 个尺寸的列表，例如 ["2x2", "4x2"]，第一个是默认尺寸。`);
     }
     const normalizedSizes: string[] = [];
     for (const text of sizes) {
         const size = parseWidgetSize(text);
-        if (!size) return fail(`sizes 里的「${String(text).slice(0, 20)}」不是合法尺寸。尺寸写成「宽x高」，宽 1 到 4、高 1 到 6 格，例如 "2x2"。`);
+        if (!size) return fail(`sizes 中的「${String(text).slice(0, 20)}」不是有效尺寸。尺寸格式为「宽x高」，宽 1 到 4、高 1 到 6 格，例如 "2x2"。`);
         const formatted = formatWidgetSize(size);
         if (!normalizedSizes.includes(formatted)) normalizedSizes.push(formatted);
     }
 
-    if (typeof html !== 'string' || !html.trim()) return fail('html 不能为空，要写成一段 HTML 文本。');
-    if (html.length > MAX_HTML_LENGTH) return fail(`html 太长了（${html.length} 个字符），最多 ${MAX_HTML_LENGTH} 个字符，请精简一下。`);
-    if (typeof css !== 'string') return fail('css 要写成一段文本，不需要样式时写空字符串 ""。');
-    if (css.length > MAX_CSS_LENGTH) return fail(`css 太长了（${css.length} 个字符），最多 ${MAX_CSS_LENGTH} 个字符，请精简一下。`);
+    if (typeof html !== 'string' || !html.trim()) return fail('html 不能为空，应为 HTML 文本。');
+    if (html.length > MAX_HTML_LENGTH) return fail(`html 过长（${html.length} 个字符），最多 ${MAX_HTML_LENGTH} 个字符，请精简。`);
+    if (typeof css !== 'string') return fail('css 应为文本，不需要样式时填写空字符串 ""。');
+    if (css.length > MAX_CSS_LENGTH) return fail(`css 过长（${css.length} 个字符），最多 ${MAX_CSS_LENGTH} 个字符，请精简。`);
 
     const htmlError = checkHtml(html);
     if (htmlError) return fail(htmlError);
@@ -340,11 +341,11 @@ export function validateCustomWidget(raw: unknown, options: { allowedApps?: read
     let openApp: string | undefined;
     if (open !== undefined && open !== null) {
         if (typeof open !== 'string' || !open.trim() || open.trim().length > MAX_OPEN_LENGTH) {
-            return fail('open 是点击组件后打开的 App 的 id，要写成一段短文本；不需要点击打开时去掉这一项。');
+            return fail('open 是点击组件后打开的 App 的 id，应为简短文本；不需要点击打开时请删除该项。');
         }
         openApp = open.trim();
-        if (options.allowedApps && !options.allowedApps.includes(openApp)) {
-            return fail(`open 里的「${openApp.slice(0, 30)}」不是能打开的 App。可以用的有：${options.allowedApps.join('、')}。`);
+        if (options.allowedApps && !options.allowedApps.includes(openApp) && !options.omittedApps?.includes(openApp)) {
+            return fail(`open 中的「${openApp.slice(0, 30)}」不是可打开的 App。可用的 App：${options.allowedApps.join('、')}。`);
         }
     }
 

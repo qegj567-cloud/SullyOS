@@ -1,3 +1,5 @@
+import { LLM_RETRY_LIMIT } from './llmRetry';
+import type { RequestFailure } from './requestFailure';
 import { mergeSystemMessages } from './systemMessageMerge';
 
 type ChatRequestBody = Record<string, any> & {
@@ -12,21 +14,23 @@ const isClaudeModel = (model: unknown): boolean =>
 const hasThinkingDialect = (body: ChatRequestBody): boolean =>
   !!(body.thinking || body.reasoning_effort || body.extra_body?.thinking);
 
+/** 带着这种组合的请求遇到 502 时，值得先换兼容请求体。 */
+export const isClaudeProxyCompatibilityCandidate = (body: ChatRequestBody): boolean =>
+  isClaudeModel(body.model) && Array.isArray(body.tools) && body.tools.length > 0 && hasThinkingDialect(body);
+
 /**
  * Some OpenAI-compatible Claude relays turn upstream request-shape rejection
  * into an opaque 502 `bad_response_status_code`. Only retry this very narrow
- * combination: Claude + tools + thinking dialects + a confirmed HTTP 502.
+ * combination: Claude + tools + thinking dialects + a 502 that came back fast and
+ * before any output (a slow or mid-stream 502 may already be billed).
+ *
+ * 返回兼容请求还能自动重试几次（传给 __sullyAutoRetries），不该换兼容请求体时返回 null。
+ * 换请求体的这一发也算一次重试，首发总共不超过 1 + LLM_RETRY_LIMIT 次。
  */
-export const shouldRetryClaudeProxyCompatibility = (
-  error: unknown,
-  body: ChatRequestBody,
-): boolean => {
-  const message = error instanceof Error ? error.message : String(error || '');
-  return /API Error 502\b/i.test(message)
-    && isClaudeModel(body.model)
-    && Array.isArray(body.tools)
-    && body.tools.length > 0
-    && hasThinkingDialect(body);
+export const claudeProxyCompatibilityRetries = (error: unknown, body: ChatRequestBody): number | null => {
+  const { httpStatus, notStarted, sends = 1 } = (error ?? {}) as RequestFailure;
+  if (httpStatus !== 502 || !notStarted || !isClaudeProxyCompatibilityCandidate(body)) return null;
+  return sends > LLM_RETRY_LIMIT ? null : LLM_RETRY_LIMIT - sends;
 };
 
 /**

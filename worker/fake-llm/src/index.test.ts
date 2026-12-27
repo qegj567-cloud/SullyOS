@@ -56,6 +56,14 @@ describe('HTTP 外壳', () => {
         expect((await res.json()).error.code).toBe('rate_limit_exceeded');
     });
 
+    it('busy-twice：同一份请求前两次 503、第三次成功；别的请求各算各的，成功后从头算', async () => {
+        const statuses = [];
+        for (const body of [turn('fake/busy-twice'), turn('fake/busy-twice', { stream: true }), turn('fake/busy-twice'), turn('fake/busy-twice'), turn('fake/busy-twice')]) {
+            statuses.push((await chat(body)).status);
+        }
+        expect(statuses).toEqual([503, 503, 503, 200, 503]);
+    });
+
     it('延迟场景：先吐保活空格，JSON 照样能解析', async () => {
         const res = await chat(turn('fake/delay-30ms'));
         const text = await res.text();

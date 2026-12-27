@@ -59,8 +59,14 @@ export const pickSidechannelShellKeys = (
   return keys;
 };
 
-/** 上游一次 PUT /client-state 最多收的条目数（amsg-server 的 MAX_STATE_ENTRIES_PER_BATCH），超了要自己切片。 */
-export const CLIENT_STATE_PUT_BATCH_MAX = 200;
+/**
+ * 一次 PUT /client-state 最多带的条目数，超了要自己切片。
+ *
+ * 上游按条数收到 200 条，先撞到的是 Cloudflare 免费套餐每次请求 50 次 D1 查询的上限：带归属的
+ * 条目删除一条要 4 次、写入一条要 2 次，另有整批共用的 1 次和核对哈希的每角色 1～2 次。
+ * 12 条全是删除时是 49 次（transferReduction.e2e.test.ts 按真上游数着）。
+ */
+export const CLIENT_STATE_PUT_BATCH_MAX = 12;
 
 /** 按单批上限把条目切成若干批（空数组切出来就是零批）。 */
 export const chunkClientStateEntries = <T>(items: readonly T[], size = CLIENT_STATE_PUT_BATCH_MAX): T[][] => {

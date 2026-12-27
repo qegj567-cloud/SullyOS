@@ -62,8 +62,64 @@ try {
             await page.locator('ol').getByText('三年后').waitFor();
             await page.locator('ol').getByText('后来他们到了渡口。').waitFor();
             await checkWidth();
+            await page.getByText(/要删除分支，请返回剧情列表/).waitFor();
+            await button('返回剧情').click();
+            await page.locator('header.meeting-story-header button').first().click();
+            const removeMain = button('删除「冬至渡口」的主线');
+            const removeBranch = button('删除「冬至渡口」的分支「梦境」');
+            const dialog = page.getByRole('dialog');
+            await removeMain.click();
+            await dialog.getByText(/所有分支都会保留/).waitFor();
+            await dialog.getByRole('button', { name: '取消' }).click();
+            await removeBranch.click();
+            await dialog.getByText(/冬至渡口.*分支「梦境」/).waitFor();
+            await dialog.getByText(/子分支都会保留/).waitFor();
+            await checkWidth();
+            if (width === 320) {
+                await dialog.getByRole('button', { name: '删除分支' }).click();
+                await button('删除剧情 冬至渡口').waitFor();
+                assert.equal(await removeBranch.count(), 0);
+            } else {
+                await dialog.getByRole('button', { name: '取消' }).click();
+                await removeMain.click();
+                await dialog.getByRole('button', { name: '删除主线' }).click();
+                await dialog.waitFor({ state: 'hidden' });
+                await removeBranch.waitFor();
+                assert.equal(await removeMain.count(), 0);
+            }
+            assert.equal(await heading('冬至渡口').count(), 1);
+            await checkWidth();
+            const preset = await page.evaluate(async () => {
+                const { BUILTIN_NIGHT_SCREENING_PRESET, duplicateStoryPreset } = await import('/utils/storyTheater.ts');
+                const { document } = duplicateStoryPreset(BUILTIN_NIGHT_SCREENING_PRESET);
+                document.name = '旧版副本';
+                document.prompts.push({ id: 'extra', name: '新增规则', role: 'system', enabled: true, content: '渡口的钟声' });
+                document.prompts.push({ ...document.prompts.at(-1), id: 'same-text' });
+                return document;
+            });
+            await page.locator('input[type=file]').setInputFiles({
+                name: 'old.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(preset)),
+            });
+            await button('合并去重').click();
+            await dialog.getByText(/新增 1 条/).waitFor();
+            await dialog.getByRole('button', { name: '取消' }).click();
+            await button('合并去重').click();
+            await dialog.getByLabel('新副本名称').fill('新版合并');
+            assert(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+            await button('合并并另存副本').click();
+            await page.getByText('新版合并', { exact: true }).waitFor();
+            assert.equal(await button('合并去重').count(), 2);
+            await page.getByRole('button').filter({ has: heading('冬至渡口') }).click();
+            await button('剧情设置').click();
+            const picker = page.locator('select').filter({ has: page.locator('option', { hasText: '新版合并' }) });
+            assert.notEqual(await picker.locator('option:checked').textContent(), '新版合并');
+            await picker.selectOption({ label: '新版合并' });
+            await button('保存并进入').click();
+            await button('剧情设置').click();
+            assert.equal(await picker.locator('option:checked').textContent(), '新版合并');
+            await checkWidth();
             assert.deepEqual(errors, []);
-            console.log('PASS: ' + width + 'px timeline, floor date, historical fork, switch, split, save draft, confirm');
+            console.log('PASS: ' + width + 'px timeline, fork, archive review, delete one line, cancel, merge and equip preset');
         } catch (error) {
             console.error(errors, await page.locator('body').innerText());
             throw error;
@@ -127,7 +183,7 @@ try {
         });
         await faultPage.getByRole('button', { name: '本剧情向量记忆' }).click();
         await faultPage.getByRole('alert').getByText('读取剧情向量记忆失败').waitFor();
-        assert.equal(await faultPage.getByText('还没有向量归档').count(), 0);
+        assert.equal(await faultPage.getByText(/^(还没有|暂无)向量归档$/).count(), 0);
         await faultPage.getByRole('button', { name: '重新读取' }).click();
         await faultPage.getByText(/渡船在天亮前靠岸/).waitFor();
         console.log('PASS: failed automatic vector archive keeps all floors, shows the cause and retries without a new turn');

@@ -7,7 +7,7 @@ vi.mock('../components/DatabaseGuard', () => ({ default: () => null }));
 vi.mock('react-dom/client', () => ({ default: { createRoot: () => ({ render: mocks.render }) } }));
 vi.mock('./db', () => ({ openDB: vi.fn() }));
 vi.mock('./userSpaceData', () => ({ restoreSpaceCatalog: mocks.restore }));
-vi.mock('./databaseHealth', () => ({ checkDatabaseReadable: mocks.check }));
+vi.mock('./databaseHealth', () => ({ checkDatabaseReadable: mocks.check, pendingDatabaseLoss: () => null }));
 vi.mock('./databaseOpenDiagnostics', () => ({ startDatabaseOpenDiagnostics: vi.fn(), recordDatabaseOpen: vi.fn(), releaseDatabaseDiagnosticPersistence: mocks.release }));
 vi.mock('./keepAlive', () => ({ KeepAlive: { init: mocks.register } }));
 vi.mock('./vrWorld/scheduler', () => ({ VRScheduler: { resume: mocks.scheduler } }));

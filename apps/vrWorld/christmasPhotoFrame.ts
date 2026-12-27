@@ -1,6 +1,7 @@
-import { assetMirrors } from '../../utils/assetUrl';
 import { getBlobForRef, isBlobRef } from '../../utils/blobRef';
-import { VR_ROOM_ART, getRoom, vrRoomInPackage } from '../../utils/vrWorld/constants';
+import { resolveBuiltinSullyAssetUrl } from '../../utils/builtinSullyAssets';
+import { getRoom, vrRoomInPackage } from '../../utils/vrWorld/constants';
+import { VR_ROOM_ART } from './roomArt';
 import { CHRISTMAS_COSTUMES } from '../../utils/vrWorld/kanataChristmas';
 import snow from '../../assets/kanata-photo-snow.svg';
 import train from '../../assets/kanata-photo-train.svg';
@@ -34,8 +35,8 @@ export function sources(people: Person[]) {
 
 export async function loadPhotoArt(value: string, signal: AbortSignal): Promise<HTMLImageElement> {
     const blob = isBlobRef(value) ? await getBlobForRef(value) : null;
-    if (isBlobRef(value) && !blob) throw new Error('形象图片还没有恢复。');
-    const url = blob ? URL.createObjectURL(blob) : value;
+    if (isBlobRef(value) && !blob) throw new Error('形象图片尚未恢复。');
+    const url = blob ? URL.createObjectURL(blob) : resolveBuiltinSullyAssetUrl(value) ?? value;
     try {
         signal.throwIfAborted();
         const image = new Image();
@@ -51,19 +52,19 @@ export async function loadPhotoArt(value: string, signal: AbortSignal): Promise<
     } finally { if (blob) URL.revokeObjectURL(url); }
 }
 
-// A failed room mirror must not prevent taking a photo offline. Freeze whichever
+// Room art that fails to load must not prevent taking a photo offline. Freeze whichever
 // backdrop wins before enabling the shutter, and cancel it on a location change.
 export async function backgroundArt(location: Backdrop, signal: AbortSignal) {
     if (location.src) return loadPhotoArt(location.src, signal);
-    for (const url of assetMirrors(location.room!)) {
-        const controller = new AbortController();
-        const cancel = () => controller.abort();
-        signal.addEventListener('abort', cancel, { once: true });
-        const timer = window.setTimeout(cancel, 1400);
-        try { return await loadPhotoArt(url, controller.signal); }
-        catch { signal.throwIfAborted(); if (controller.signal.aborted) break; }
-        finally { clearTimeout(timer); signal.removeEventListener('abort', cancel); }
-    }
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    signal.addEventListener('abort', cancel, { once: true });
+    const timer = window.setTimeout(cancel, 1400);
+    try { return await loadPhotoArt(location.room!, controller.signal); }
+    catch (error) {
+        signal.throwIfAborted();
+        console.warn('[彼方合影] 房间底图加载失败，改用手绘底图', location.id, error);
+    } finally { clearTimeout(timer); signal.removeEventListener('abort', cancel); }
     const canvas = document.createElement('canvas');
     canvas.width = frame.width; canvas.height = frame.height;
     drawKanataRoom(canvas.getContext('2d')!, location.id);

@@ -2,6 +2,10 @@
 .friend-feed { --ff-control-accent: var(--ff-accent); --ff-control-ink: #fff; --ff-control-radius: 10px; }
 .friend-feed[data-theme=island] { --ff-control-accent: #287c68; --ff-control-radius: 15px; }
 .friend-feed[data-theme=journal] { --ff-control-radius: 4px; }
+/* 这三套主题的强调色偏亮，当小字和控件底色用时换成同色系的深一档 */
+.friend-feed[data-theme=moments] { --ff-control-accent: #147546; }
+.friend-feed[data-theme=weibo] { --ff-control-accent: #b54f00; }
+.friend-feed[data-theme=twitter] { --ff-control-accent: #126f9f; }
 .friend-feed .friend-feed-form.ff-settings-page {
     margin: 0; padding: 20px 20px 0; border: 0; border-radius: 0; box-shadow: none;
     min-height: 100%; background: var(--ff-paper); gap: 20px;
@@ -16,7 +20,7 @@
 .friend-feed .ff-settings-menu > button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 50px; padding: 12px 0; border-radius: 0; text-align: left; font-size: 14px; line-height: 1.5; }
 .friend-feed .ff-settings-menu > button + button { border-top: 1px solid color-mix(in srgb,var(--ff-line) 55%,transparent); }
 .friend-feed .ff-settings-menu > button > span { flex: 1; }
-.friend-feed .ff-settings-menu > button > small { color: var(--ff-muted); font-size: 10px; font-weight: 400; }
+.friend-feed .ff-settings-menu > button > small { color: var(--ff-muted); font-size: 11px; font-weight: 400; }
 .friend-feed .ff-settings-menu svg { flex: none; color: var(--ff-muted); }
 .friend-feed .ff-settings-page > .ff-preferences { flex: 1; }
 .friend-feed .ff-preferences > .ff-preferences-section { gap: 22px; }
@@ -34,13 +38,13 @@
 .ff-connection-route > div { flex: 1; min-width: 0; }
 .ff-connection-route > div > span { font-size: 12px; font-weight: 650; }
 .friend-feed .friend-feed-proxy { margin: 6px 0; font-size: 11px; line-height: 1.6; color: var(--ff-muted); overflow-wrap: anywhere; }
-.ff-connection-route small { font-size: 10px; color: var(--ff-muted); }
-.ff-connection-state { flex: none; font-size: 10px; color: var(--ff-muted); padding-top: 3px; }
+.ff-connection-route small { font-size: 12px; color: var(--ff-muted); }
+.ff-connection-state { flex: none; font-size: 12px; color: var(--ff-muted); padding-top: 3px; }
 .ff-connection-state[data-connected=true] { color: var(--ff-control-accent); }
 .friend-feed .ff-disclosure > summary { display: flex; align-items: center; gap: 10px; list-style: none; min-height: 48px; cursor: pointer; font-size: 13px; font-weight: 600; }
 .ff-disclosure > summary::-webkit-details-marker { display: none; }
 .ff-disclosure > summary > span { flex: 1; min-width: 0; }
-.ff-disclosure > summary > small { font-size: 10px; font-weight: 400; color: var(--ff-muted); }
+.ff-disclosure > summary > small { font-size: 12px; font-weight: 400; color: var(--ff-muted); }
 .ff-disclosure > summary > svg { flex: none; color: var(--ff-muted); transition: transform .2s ease; }
 .ff-disclosure[open] > summary > svg { transform: rotate(180deg); }
 .ff-disclosure[open] > .ff-disclosure-body { animation: friend-feed-appear .18s ease-out; }
@@ -50,33 +54,33 @@
 .ff-scan-stage { min-height: 190px; padding: 24px 0 18px; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 12px; text-align: center; }
 .ff-scan-stage > svg { color: var(--ff-control-accent); }
 .ff-scan-stage strong { font-size: 14px; font-weight: 650; }
-.friend-feed .ff-scan-stage p { font-size: 11px; margin: -6px 0 0; }
+.friend-feed .ff-scan-stage p { font-size: 12px; margin: -6px 0 0; }
 .friend-feed .ff-scan-stage .friend-feed-qr { width: 176px; height: 176px; object-fit: contain; margin: 0 0 6px; background: #fff; padding: 6px; border-radius: 8px; }
 .friend-feed .ff-setting-button { min-height: 43px; padding: 11px 16px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: var(--ff-control-radius); text-decoration: none; font: inherit; font-size: 12px; font-weight: 650; line-height: 1.5; transition: background .16s ease, transform .16s ease; }
 .friend-feed .ff-setting-primary { background: var(--ff-control-accent); color: var(--ff-control-ink); }
 .friend-feed .ff-setting-secondary { background: color-mix(in srgb, var(--ff-ink) 5%, var(--ff-paper)); color: var(--ff-ink); }
 .ff-full-width { width: 100%; }
-.friend-feed .ff-setting-link { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 6px 0; border: 0; text-decoration: none; font-size: 11px; font-weight: 500; color: var(--ff-control-accent); }
-.friend-feed .ff-setting-status { font-size: 11px; line-height: 1.7; color: var(--ff-muted); margin: 12px 0 0; }
+.friend-feed .ff-setting-link { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 6px 0; border: 0; text-decoration: none; font-size: 12px; font-weight: 500; color: var(--ff-control-accent); }
+.friend-feed .ff-setting-status { font-size: 12px; line-height: 1.7; color: var(--ff-muted); margin: 12px 0 0; }
 .friend-feed-weibo-connection > .ff-setting-status { text-align: center; }
-.friend-feed .ff-consent { gap: 9px; margin: 7px 0 17px; font-size: 11px; line-height: 1.8; color: var(--ff-muted); }
+.friend-feed .ff-consent { gap: 9px; margin: 7px 0 17px; font-size: 12px; line-height: 1.8; color: var(--ff-muted); }
 .ff-consent input { accent-color: var(--ff-control-accent); width: 15px; height: 15px; }
 .friend-feed .friend-feed-profile-controls { margin: 12px 22px 16px; padding: 0; border-block: 1px solid var(--ff-line); font-size: 12px; }
 .ff-disclosure-body { padding: 4px 0 18px; }
 .friend-feed .ff-npc-prompt { border-top: 1px solid var(--ff-line); }
-.friend-feed .ff-disclosure-body > p, .friend-feed .ff-settings-section > p { font-size: 11px; line-height: 1.8; margin: 0 0 12px; }
+.friend-feed .ff-disclosure-body > p, .friend-feed .ff-settings-section > p { font-size: 12px; line-height: 1.8; margin: 0 0 12px; }
 .friend-feed .ff-setting-field { display: flex; flex-direction: column; align-items: stretch; gap: 10px; margin: 12px 0; font-size: 12px; font-weight: 650; }
 .friend-feed .ff-setting-field :is(input,textarea) { box-sizing: border-box; width: 100%; border: 1px solid var(--ff-line); border-radius: var(--ff-control-radius); background: color-mix(in srgb, var(--ff-ink) 3%, var(--ff-paper)); color: var(--ff-ink); padding: 12px; font: inherit; font-weight: 400; line-height: 1.7; transition: border-color .16s ease; }
-.friend-feed .ff-setting-field :is(input,textarea)::placeholder { font-size: 11px; color: var(--ff-muted); font-weight: 400; }
+.friend-feed .ff-setting-field :is(input,textarea)::placeholder { font-size: 12px; color: var(--ff-muted); font-weight: 400; }
 .ff-setting-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 16px; }
 .ff-setting-actions > .ff-setting-primary { flex: 1; }
 .friend-feed .ff-settings-navigation { display: flex; align-items: center; gap: 11px; text-align: left; width: 100%; min-height: 66px; margin: 18px 0; padding: 12px 0; border: 0; border-block: 1px solid var(--ff-line); border-radius: 0; font-size: 12px; }
 .ff-settings-navigation > span { flex: 1; min-width: 0; font-weight: 600; }
-.ff-settings-navigation small { display: block; font-size: 10px; font-weight: 400; margin-top: 5px; color: var(--ff-muted); }
+.ff-settings-navigation small { display: block; font-size: 12px; font-weight: 400; margin-top: 5px; color: var(--ff-muted); }
 .ff-settings-navigation > svg { flex: none; color: var(--ff-muted); }
 .friend-feed .ff-toggle-row { display: flex; flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 16px; margin: 0; min-height: 64px; padding: 14px 0; font-size: 12px; cursor: pointer; }
 .ff-toggle-row > span { min-width: 0; flex: 1; font-weight: 600; }
-.ff-toggle-row small { display: block; font-size: 10px; font-weight: 400; color: var(--ff-muted); margin-top: 5px; line-height: 1.7; }
+.ff-toggle-row small { display: block; font-size: 12px; font-weight: 400; color: var(--ff-muted); margin-top: 5px; line-height: 1.7; }
 /* 关系页的「关注 / 知道是谁」和设置里的开关同一个样子，同页不混用勾选框 */
 .friend-feed :is(.ff-toggle-row, .ff-relation-edges) input { appearance: none; -webkit-appearance: none; flex: none; width: 34px; height: 20px; margin: 0; border: 0; border-radius: 20px; background: color-mix(in srgb, var(--ff-ink) 20%, var(--ff-paper)); cursor: pointer; transition: background .18s ease; }
 :is(.ff-toggle-row, .ff-relation-edges) input::before { content: ''; display: block; width: 14px; height: 14px; border-radius: 50%; background: #fff; margin: 3px; box-shadow: 0 1px 3px #0002; transition: transform .18s ease; }
@@ -85,14 +89,14 @@
 :is(.ff-toggle-row, .ff-relation-edges) input:disabled { opacity: .45; cursor: default; }
 .friend-feed .ff-follow-options { margin: 22px 0 0; padding: 0; border: 0; min-width: 0; }
 .ff-follow-options legend, .ff-sync-limit legend { font-size: 12px; font-weight: 650; }
-.friend-feed .ff-follow-options p { font-size: 11px; }
+.friend-feed .ff-follow-options p { font-size: 12px; }
 .ff-follow-options .ff-toggle-row + .ff-toggle-row { border-top: 1px solid var(--ff-line); }
 .friend-feed .ff-sync-limit { border: 0; padding: 0; margin: 22px 0 8px; min-width: 0; }
 .ff-sync-limit > div { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 4px; padding: 4px; margin-top: 12px; border-radius: var(--ff-control-radius); background: color-mix(in srgb,var(--ff-ink) 5%,var(--ff-paper)); }
 .friend-feed .ff-sync-limit label { display: block; position: relative; margin: 0; min-width: 0; }
 .ff-sync-limit input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .ff-sync-limit label > span { display: block; padding: 9px 2px; text-align: center; font-size: 13px; border-radius: calc(var(--ff-control-radius) - 3px); cursor: pointer; transition: background .16s ease,color .16s ease; }
-.ff-sync-limit label small { font-size: 10px; }
+.ff-sync-limit label small { font-size: 11px; }
 .ff-sync-limit input:checked + span { background: var(--ff-paper); color: var(--ff-control-accent); box-shadow: 0 1px 4px #0001; font-weight: 700; }
 .ff-sync-limit label:has(:focus-visible) { outline: 2px solid var(--ff-control-accent); outline-offset: 2px; border-radius: var(--ff-control-radius); }
 .ff-preferences { display: flex; flex-direction: column; gap: 26px; }
@@ -106,16 +110,16 @@
 .ff-preferences .friend-feed-theme-options label:has(:checked) { border-color: var(--ff-control-accent); outline: 1px solid var(--ff-control-accent); }
 .ff-preferences .friend-feed-theme-options label:has(:checked)::after { content: '✓'; position: absolute; top: 11px; right: 11px; width: 18px; height: 18px; border-radius: 50%; background: var(--ff-control-accent); color: #fff; font: 12px/18px sans-serif; text-align: center; }
 .ff-preferences .friend-feed-theme-sample { height: 78px; border-radius: calc(var(--ff-control-radius) - 4px); }
-.ff-preferences .friend-feed-theme-options strong { font-size: 11px; }
-.ff-preferences .friend-feed-theme-options small { font-size: 9px; }
+.ff-preferences .friend-feed-theme-options strong { font-size: 12px; }
+.ff-preferences .friend-feed-theme-options small { font-size: 12px; }
 .friend-feed .ff-preferences .friend-feed-layout-options label { border-width: 1px; border-radius: var(--ff-control-radius); background: color-mix(in srgb,var(--ff-ink) 4%,var(--ff-paper)); }
 .friend-feed .ff-preferences .friend-feed-layout-options label:has(:checked) { border-color: var(--ff-control-accent); background: var(--ff-paper); }
 .friend-feed .ff-preferences .friend-feed-font-options > div { gap: 4px; padding: 4px; border-radius: var(--ff-control-radius); background: color-mix(in srgb,var(--ff-ink) 5%,var(--ff-paper)); }
-.friend-feed .ff-preferences .friend-feed-font-options label { position: relative; padding: 10px 4px; font-size: 11px; border: 0; border-radius: calc(var(--ff-control-radius) - 3px); background: transparent; }
+.friend-feed .ff-preferences .friend-feed-font-options label { position: relative; padding: 10px 4px; font-size: 12px; border: 0; border-radius: calc(var(--ff-control-radius) - 3px); background: transparent; }
 .ff-preferences .friend-feed-font-options input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .friend-feed .ff-preferences .friend-feed-font-options label:has(:checked) { background: var(--ff-paper); color: var(--ff-control-accent); box-shadow: 0 1px 4px #0001; font-weight: 650; }
 .ff-preferences .friend-feed-font-options label:has(:focus-visible) { outline: 2px solid var(--ff-control-accent); outline-offset: 2px; }
-.friend-feed .ff-preferences .friend-feed-settings-hint { margin: -12px 0 0; font-size: 11px; line-height: 1.8; }
+.friend-feed .ff-preferences .friend-feed-settings-hint { margin: -12px 0 0; font-size: 12px; line-height: 1.8; }
 .ff-preferences .ff-setting-field { margin: 0; }
 /* 设置页只让按钮栏吸底（页面长），按钮本身和发动态、写评论页同一套样式 */
 .friend-feed .ff-settings-page > .friend-feed-form-actions { position: sticky; bottom: 0; padding: 14px 0; background: var(--ff-paper); border-top: 1px solid var(--ff-line); z-index: 2; }
@@ -134,3 +138,7 @@
     .ff-settings-navigation:hover > svg:last-child, .ff-setting-link:hover > svg { transform: translateX(2px); }
     .ff-settings-navigation > svg, .ff-setting-link > svg { transition: transform .16s ease; }
 }
+
+/* 横屏键盘弹出时收起顶栏，保存按钮跟着正文滚动，把高度让给输入框。 */
+html[data-sully-short] body.ios-keyboard-open .friend-feed[data-theme] > :is(.ff-classic-header,.ff-social-header,.friend-feed-header) { display: none; }
+html[data-sully-short] body.ios-keyboard-open .friend-feed .ff-settings-page > .friend-feed-form-actions { position: static; }

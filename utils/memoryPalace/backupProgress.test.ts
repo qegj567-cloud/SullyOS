@@ -1,5 +1,5 @@
 import { beforeEach, expect, it } from 'vitest';
-import { collectMemoryPalaceProgress, restoreMemoryPalaceProgress } from './backupProgress';
+import { restoreMemoryPalaceProgress } from './backupProgress';
 import { getLatestRecallReceipt } from './recallReceipts';
 
 beforeEach(() => localStorage.clear());
@@ -9,7 +9,7 @@ it('restores the bounded receipt history including an empty reroll and both dige
     localStorage.setItem('mp_digestRounds_a', '0');
     localStorage.setItem('mp_lastDigest_a', '123');
     localStorage.setItem('os_mp_recall_receipts_a', JSON.stringify(history));
-    const saved = collectMemoryPalaceProgress();
+    const saved = Object.fromEntries(['mp_digestRounds_a', 'mp_lastDigest_a', 'os_mp_recall_receipts_a'].map(key => [key, localStorage.getItem(key)]));
     localStorage.clear();
     localStorage.setItem('mp_digestRounds_stale', '12');
     restoreMemoryPalaceProgress({ ...saved, os_theme: 'unrelated' });

@@ -40,7 +40,7 @@ const TaskListWidget: React.FC<LauncherWidgetProps> = ({ size, editing, staticPr
     };
     const list = tasks && (tasks.length
         ? <span className="flex-1 min-w-0 min-h-0 flex flex-col justify-center">{shown.map(task => <TaskRow key={task.id} task={task} todayKey={todayKey} accent={accent} />)}</span>
-        : <WidgetPlaceholder>没有待办，轻松一下</WidgetPlaceholder>);
+        : <WidgetPlaceholder>暂无待办</WidgetPlaceholder>);
 
     if (wide) {
         return (
@@ -49,7 +49,7 @@ const TaskListWidget: React.FC<LauncherWidgetProps> = ({ size, editing, staticPr
                     <WidgetAppHeader app={AppID.LifeRecord} title="待办" />
                     <span className="flex-1" />
                     <span className="sully-widget-value block text-[34px] font-bold leading-none tabular-nums" style={{ opacity: tasks ? undefined : 0.35 }}>{tasks?.length ?? 0}</span>
-                    <span className="sully-widget-label block mt-1 text-[10.5px] font-semibold opacity-65">项没完成</span>
+                    <span className="sully-widget-label block mt-1 text-[10.5px] font-semibold opacity-65">项未完成</span>
                     {overdue > 0 && <span className="sully-widget-meta block text-[10.5px] font-bold" style={{ color: accent }}>{overdue} 项过期</span>}
                 </span>
                 {list}

@@ -50,7 +50,8 @@ export function ChatTrialControls({onReturn, onUse, onScroll}: {
   }, []);
   useLayoutEffect(() => {
     const el = dialog.current;
-    el?.showModal();
+    // 严格模式会重跑副作用：上一个容器已移出文档，对里面的弹窗调用 showModal 会抛错；换成新容器后本副作用会再跑一次
+    if (el?.isConnected) el.showModal();
     return () => el?.close();
   }, [root]);
   const use = async () => {

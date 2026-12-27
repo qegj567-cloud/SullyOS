@@ -1,0 +1,9 @@
+.search-field { position: relative; display: block; min-width: 0; }
+.search-field > input { width: 100%; }
+/* 两层类名：盖过主题给输入框写的 padding，给放大镜和清空键留出位置 */
+.search-field > .search-field-input { padding-right: 2.5rem; }
+.search-field.has-icon > .search-field-input { padding-left: 2.5rem; }
+.search-field > .search-field-input::-webkit-search-cancel-button { display: none; }
+.search-field-icon { position: absolute; left: .875rem; top: 50%; transform: translateY(-50%); opacity: .55; pointer-events: none; }
+/* 各应用常有「某容器 button」的通用样式，选择器写重一些并清掉底色、阴影和最小尺寸；白框作品常给面板按钮的底色加 !important，这里跟着加 */
+.search-field > button.search-field-clear { position: absolute; right: 0; top: 0; bottom: 0; display: grid; place-items: center; width: 2.5rem; min-width: 0; height: auto; min-height: 0; margin: 0; padding: 0; border: 0 !important; border-radius: 0; background: none !important; box-shadow: none !important; color: inherit; opacity: .6; }

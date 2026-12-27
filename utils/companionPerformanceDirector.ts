@@ -12,6 +12,7 @@ import {
 import type { AvatarPerformanceCue } from './avatarPerformance';
 import { readStoredMainApi, resolveAuxiliaryApi } from './apiSlots';
 import { extractContent, safeFetchJson } from './safeApi';
+import { withReasoningEffort } from './reasoningEffort';
 
 export type CompanionPerformanceSentence = AvatarPerformanceSentence;
 
@@ -29,6 +30,7 @@ export interface CompanionPerformanceDirectorInput {
   line: string;
   translation?: string;
   modelActions?: AvatarTouchModelAction[];
+  signal?: AbortSignal;
 }
 
 const buildLocalPersona = (character: CharacterProfile): string => {
@@ -50,6 +52,7 @@ export const requestCompanionPerformanceCues = async ({
   line,
   translation = '',
   modelActions = [],
+  signal,
 }: CompanionPerformanceDirectorInput): Promise<AvatarPerformanceCue[]> => {
   const emotionSlot = apiConfig.emotionApi ?? readStoredMainApi()?.emotionApi;
   const directorApi = resolveAuxiliaryApi(emotionSlot, apiConfig);
@@ -97,13 +100,14 @@ ${sentencePlan}`;
       'Content-Type': 'application/json',
       Authorization: `Bearer ${directorApi.apiKey || 'sk-none'}`,
     },
-    body: JSON.stringify({
+    body: JSON.stringify(withReasoningEffort({
       model: directorApi.model,
       messages: [{ role: 'user', content: prompt }],
       temperature: 0.45,
       max_tokens: AVATAR_PERFORMANCE_REHEARSAL_MAX_TOKENS,
       stream: false,
-    }),
+    }, directorApi)),
+    signal,
     __sullyFixedOutputLimit: true,
   }, 0, 30_000, {
     appName: '触感陪伴',
@@ -116,9 +120,9 @@ ${sentencePlan}`;
     modelActions.map(action => action.id),
     sentences.length,
   );
-  if (!cues?.length) throw new Error('动作导演这次没有返回可用动作；未保存，也不会重试');
+  if (!cues?.length) throw new Error('动作导演未返回可用动作。请重试。');
   if (!isCompleteAvatarPerformanceCuePack(cues, sentences.length)) {
-    throw new Error('动作导演必须为每句话返回起始动作、中段保持时长和收尾动作；这次结果未保存，也不会重试');
+    throw new Error('动作导演未给每句话配齐动作。本次结果未保存，请重试。');
   }
   return alignCompanionPerformanceCuesToSentences(cues, spokenText);
 };

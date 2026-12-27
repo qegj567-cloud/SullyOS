@@ -30,7 +30,7 @@ const ROOM_HINT: Record<PlateRoom, string> = {
     user_room: '关于TA的稳定事实：家庭、居住、重要他人、雷区',
     self_room: '角色对自己的稳定认知',
     bedroom:   '关系的质地——只有现象，没有定义',
-    study:     '会什么、在学什么',
+    study:     '已掌握和正在学习的内容',
 };
 
 /** tag → 条目小图标（按包含匹配，兜底 Sparkle） */
@@ -153,7 +153,7 @@ const RoomPlatePanel: React.FC<RoomPlatePanelProps> = ({ charId, userName }) => 
                 if (saved) setPlates(prev => new Map(prev).set(saved.room, saved));
             } catch (e) {
                 console.warn('[RoomPlatePanel] 门牌改动没存上', e);
-                setNotice('这次改动没能存进去，再试一次吧。');
+                setNotice('本次改动保存失败，请重试。');
             }
         };
         // 面板自己这条队还留着，但管的是**界面**而不是落库：收起编辑框那一刻要等这次
@@ -169,7 +169,7 @@ const RoomPlatePanel: React.FC<RoomPlatePanelProps> = ({ charId, userName }) => 
             title: '删除门牌记录？',
             message: (
                 <div className="space-y-2">
-                    <p>删除后这条常驻认知不会再出现在每轮对话中：</p>
+                    <p>删除后，此常驻认知将不再出现在每轮对话中：</p>
                     <p className="text-xs text-slate-600 bg-slate-50 border border-slate-100 rounded-xl p-2.5 leading-relaxed">{entry.text}</p>
                 </div>
             ),
@@ -209,7 +209,7 @@ const RoomPlatePanel: React.FC<RoomPlatePanelProps> = ({ charId, userName }) => 
                 updatedAt: Date.now(),
             };
         }).then(() => {
-            if (vanished) setNotice('刚改的那条在编辑期间已经被整理掉了，这次改写没有落到门牌上。');
+            if (vanished) setNotice('该条目在编辑期间已被自动整理移除，本次改写未保存至门牌。');
         });
     };
 
@@ -232,24 +232,24 @@ const RoomPlatePanel: React.FC<RoomPlatePanelProps> = ({ charId, userName }) => 
                 <Feather size={72} weight="duotone" className="absolute -right-3 -bottom-4 text-primary/15 rotate-12 pointer-events-none" />
                 <div className="text-[11px] text-primary-text uppercase tracking-[0.25em] font-bold">Resident Knowledge</div>
                 <p className="text-xs text-slate-500 mt-2 leading-relaxed relative z-10">
-                    门牌是角色从相处中自己蒸馏出的常驻认知——事件盒封存、认知消化时自动整理，每轮对话都在场。
+                    门牌是角色从相处中自行蒸馏出的常驻认知，在事件盒封存、认知消化时自动整理，并参与每轮对话。
                 </p>
-                <p className="text-xs text-primary-text mt-1.5 relative z-10">蒸馏的条目可以在这里改写或删除。</p>
+                <p className="text-xs text-primary-text mt-1.5 relative z-10">蒸馏的条目可在此改写或删除。</p>
             </div>
 
             {notice && (
                 <div className="flex items-start gap-2 bg-amber-50 border border-amber-100 rounded-2xl px-4 py-3">
                     <p className="flex-1 text-xs text-amber-700 leading-relaxed">{notice}</p>
-                    <button onClick={() => setNotice(null)} className="shrink-0 text-[11px] font-bold text-amber-700 px-2 py-0.5">知道了</button>
+                    <button onClick={() => setNotice(null)} className="relative before:absolute before:-inset-y-2.5 before:-inset-x-1 before:content-[''] shrink-0 text-xs font-bold text-amber-700 px-2 py-0.5">知道了</button>
                 </div>
             )}
 
             {totalEntries === 0 && (
                 <div className="text-center py-12 bg-gradient-to-b from-white to-primary/5 rounded-3xl border border-dashed border-primary/30">
                     <Sparkle size={28} weight="duotone" className="mx-auto text-primary/50 mb-3" />
-                    <p className="text-sm text-slate-500">门牌还是空的</p>
+                    <p className="text-sm text-slate-500">门牌暂无内容</p>
                     <p className="text-xs text-slate-500 mt-2 max-w-xs mx-auto leading-relaxed">
-                        继续相处：事件盒被压缩/封存、或触发一次认知消化后，角色会自己把沉淀下来的认知写上门牌。
+                        继续相处，待事件盒被压缩/封存或触发一次认知消化后，角色会自动将沉淀的认知写入门牌。
                     </p>
                 </div>
             )}
@@ -328,7 +328,7 @@ const RoomPlatePanel: React.FC<RoomPlatePanelProps> = ({ charId, userName }) => 
                                                         )}
                                                         <button
                                                             onClick={() => setMenuEntryId(menuEntryId === e.id ? null : e.id)}
-                                                            className="text-primary-text p-0.5"
+                                                            className="relative before:absolute before:-inset-[9px] before:content-[''] text-primary-text p-0.5"
                                                             title="更多操作"
                                                         >
                                                             <DotsThree size={18} weight="bold" />
@@ -341,13 +341,13 @@ const RoomPlatePanel: React.FC<RoomPlatePanelProps> = ({ charId, userName }) => 
                                                 <div className="flex justify-end gap-2 pb-3 -mt-1 animate-fade-in">
                                                     <button
                                                         onClick={() => { setMenuEntryId(null); setEditing({ room, entryId: e.id, draft: e.text }); }}
-                                                        className="flex items-center gap-1 text-[11px] font-bold text-primary-text bg-primary/5 border border-primary/20 rounded-xl px-3 py-1.5"
+                                                        className="relative before:absolute before:top-0 before:-bottom-3 before:-inset-x-1 before:content-[''] flex items-center gap-1 text-xs font-bold text-primary-text bg-primary/5 border border-primary/20 rounded-xl px-3 py-1.5"
                                                     >
                                                         <PencilSimple size={12} weight="bold" /> 改写
                                                     </button>
                                                     <button
                                                         onClick={() => void removeEntry(room, e)}
-                                                        className="flex items-center gap-1 text-[11px] font-bold text-red-700 bg-red-50 border border-red-100 rounded-xl px-3 py-1.5"
+                                                        className="relative before:absolute before:top-0 before:-bottom-3 before:-inset-x-1 before:content-[''] flex items-center gap-1 text-xs font-bold text-red-700 bg-red-50 border border-red-100 rounded-xl px-3 py-1.5"
                                                     >
                                                         <Trash size={12} weight="bold" /> 删除
                                                     </button>

@@ -1,8 +1,10 @@
 import type { Entry as StreamingZipEntry, FileEntry as StreamingZipFileEntry, ZipReader as StreamingZipReader } from '@zip.js/zip.js';
 import type { CharacterProfile } from '../types';
 import { DB } from './db';
+import { sniffImageMime } from './file';
 import { live2DRuntimeCacheAssetId, type Live2DTextureQuality } from './avatarModelStore';
 import { isBuiltinSullyLive2D } from './builtinSullyLive2D';
+import { DEVICE, HOST } from './platformWording';
 
 export type Live2DAvatarConfig = Extract<NonNullable<CharacterProfile['videoAvatar']>, { format: 'live2d' }>;
 export type Live2DAction = Live2DAvatarConfig['actions'][number];
@@ -180,6 +182,9 @@ type ParsedPackage = {
 };
 
 export type Live2DImportProgress = (stage: string) => void;
+
+/** 播放时发现本机没有模型包，或包里缺 model3.json、.moc3、贴图：重新加载没用，要重新导入。通话舞台据此显示导入入口。 */
+export class Live2DStoredModelIncompleteError extends Error {}
 
 const normalizePath = (value: string): string => {
   // ZIP tools on macOS/iOS may store decomposed Unicode while model3.json uses
@@ -432,7 +437,7 @@ const encodeResizedTexture = async (
     const canvas = new OffscreenCanvas(target.width, target.height);
     try {
       const context = canvas.getContext('2d');
-      if (!context) throw new Error('浏览器无法创建图片缩放画布');
+      if (!context) throw new Error(`${HOST}无法创建图片缩放画布`);
       context.drawImage(source, 0, 0, target.width, target.height);
       return await canvas.convertToBlob({ type: mimeType, quality });
     } finally {
@@ -447,11 +452,11 @@ const encodeResizedTexture = async (
   canvas.height = target.height;
   try {
     const context = canvas.getContext('2d');
-    if (!context) throw new Error('浏览器无法创建图片缩放画布');
+    if (!context) throw new Error(`${HOST}无法创建图片缩放画布`);
     context.drawImage(source, 0, 0, target.width, target.height);
     return await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob(
-        result => result ? resolve(result) : reject(new Error('浏览器无法编码降档后的贴图')),
+        result => result ? resolve(result) : reject(new Error(`${HOST}无法编码降档后的贴图`)),
         mimeType,
         quality,
       );
@@ -509,14 +514,14 @@ const resizeLive2DTextureBlob = async (
 
     if (!source) {
       if (typeof document === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
-        throw new Error('当前浏览器不支持图片降档');
+        throw new Error(`当前${DEVICE}不支持图片降档`);
       }
       objectUrl = URL.createObjectURL(typedBlob);
       const image = document.createElement('img');
       image.decoding = 'async';
       await new Promise<void>((resolve, reject) => {
         image.onload = () => resolve();
-        image.onerror = () => reject(new Error('浏览器无法解码这张贴图'));
+        image.onerror = () => reject(new Error(`${HOST}无法解码该贴图`));
         image.src = objectUrl;
       });
       source = image;
@@ -601,7 +606,7 @@ export const extractStreamingLive2DRuntimeArchive = async (
   try {
     const normalizedModelPath = normalizePath(modelPath);
     const modelEntry = opened.entries.find(entry => normalizePath(entry.filename) === normalizedModelPath);
-    if (!modelEntry) throw new Error('模型包内找不到 model3.json，请重新导入。');
+    if (!modelEntry) throw new Live2DStoredModelIncompleteError('模型包内未找到 model3.json，请重新导入。');
     const modelBlob = await extractStreamingZipEntry(modelEntry);
     let settings: Model3Json;
     try {
@@ -766,8 +771,8 @@ export const pruneUnavailableLive2DReferences = (
 const parsePackage = async (entries: PackageEntry[]): Promise<ParsedPackage> => {
   const byPath = new Map(entries.map(entry => [normalizePath(entry.path), entry.blob]));
   const modelPaths = [...byPath.keys()].filter(path => path.toLowerCase().endsWith('.model3.json'));
-  if (!modelPaths.length) throw new Error('没有找到 *.model3.json；请选择完整的 Live2D Cubism 3/4/5 模型文件夹或 ZIP。');
-  if (modelPaths.length > 1) throw new Error(`包里发现 ${modelPaths.length} 个 model3.json，请一次只导入一个 Live2D 模型。`);
+  if (!modelPaths.length) throw new Error('未找到 *.model3.json；请选择完整的 Live2D Cubism 3/4/5 模型文件夹或 ZIP。');
+  if (modelPaths.length > 1) throw new Error(`模型包中包含 ${modelPaths.length} 个 model3.json，每次仅可导入一个 Live2D 模型。`);
 
   const modelPath = modelPaths[0];
   let model: Model3Json;
@@ -1076,7 +1081,7 @@ export const saveLive2DModelFromFiles = async (
   onProgress?: Live2DImportProgress,
 ): Promise<Live2DAvatarConfig> => {
   const sourceFiles = files.filter(file => file.size > 0 && !/(^|\/)\.DS_Store$/i.test(fileRelativePath(file)));
-  if (!sourceFiles.length) throw new Error('选择的文件夹是空的。');
+  if (!sourceFiles.length) throw new Error('选择的文件夹为空。');
   const entries = sourceFiles.map(file => ({ path: normalizePath(fileRelativePath(file)), blob: file }));
   onProgress?.(`正在扫描 ${entries.length} 个文件和 VTube Studio 热键…`);
   const parsed = await parsePackage(entries);
@@ -1111,10 +1116,10 @@ export const saveLive2DModelFromZip = async (
 ): Promise<Live2DAvatarConfig> => {
   let opened: OpenStreamingZip;
   try {
-    onProgress?.(`正在流式读取 ${file.name}，不会把整个压缩包复制进内存…`);
+    onProgress?.(`正在流式读取 ${file.name}，不会将整个压缩包载入内存…`);
     opened = await openStreamingLive2DZip(file);
   } catch {
-    throw new Error('ZIP 无法读取；请确认它没有加密且内容没有损坏。');
+    throw new Error('ZIP 无法读取；请确认文件未加密且内容未损坏。');
   }
   try {
     onProgress?.('正在读取 model3、动作配置与 VTube Studio 热键…');
@@ -1156,7 +1161,7 @@ export const saveLive2DModelFromZip = async (
 /** Restores the stored package into browser Files with the original relative paths. */
 export const loadLive2DModelFiles = async (config: Live2DAvatarConfig): Promise<File[]> => {
   const packageBlob = await DB.getBlobAsset(config.assetId);
-  if (!packageBlob) throw new Error('Live2D 模型文件已丢失，请重新导入。');
+  if (!packageBlob) throw new Live2DStoredModelIncompleteError('Live2D 模型文件已丢失，请重新导入。');
   const opened = await openStreamingLive2DZip(packageBlob);
   try {
     const files: File[] = [];
@@ -1181,20 +1186,6 @@ const blobToDataUrl = (blob: Blob, mimeType: string): Promise<string> => new Pro
   const needsRetype = !blob.type || blob.type === 'application/octet-stream';
   reader.readAsDataURL(needsRetype ? blob.slice(0, blob.size, mimeType) : blob);
 });
-
-/** 按文件头魔数嗅探真实图片类型；扩展名千奇百怪的模型包全靠它兜底。 */
-export const sniffImageMime = async (blob: Blob): Promise<string | null> => {
-  try {
-    const bytes = new Uint8Array(await blob.slice(0, 16).arrayBuffer());
-    if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return 'image/png';
-    if (bytes[0] === 0xff && bytes[1] === 0xd8) return 'image/jpeg';
-    if (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46
-      && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) return 'image/webp';
-    return null;
-  } catch {
-    return null;
-  }
-};
 
 interface Live2DRuntimePackage {
   entries: Map<string, Blob>;
@@ -1384,7 +1375,7 @@ const getLive2DRuntimePackage = async (
         source = config.runtimePackageEncoding === 'zip-v1' ? 'source-zip' : 'legacy-zip';
       }
     }
-    if (!packageBlob) throw new Error('Live2D 模型文件已丢失，请重新导入。');
+    if (!packageBlob) throw new Live2DStoredModelIncompleteError('Live2D 模型文件已丢失，请重新导入。');
     const unpackStartedAt = nowMs();
     const optimized = await extractStreamingLive2DRuntimeArchive(
       packageBlob,
@@ -1510,7 +1501,7 @@ export const prewarmLive2DModelSource = async (
   const { runtimePackage } = packageResult;
   const manifestStartedAt = nowMs();
   const settingsBlob = runtimePackage.entries.get(config.modelPath);
-  if (!settingsBlob) throw new Error('模型包内找不到 model3.json，请重新导入。');
+  if (!settingsBlob) throw new Live2DStoredModelIncompleteError('模型包内未找到 model3.json，请重新导入。');
   const settings = JSON.parse(await settingsBlob.text()) as Model3Json & Record<string, any>;
   const textureRefs = settings.FileReferences?.Textures || [];
   const manifestMs = nowMs() - manifestStartedAt;
@@ -1518,7 +1509,7 @@ export const prewarmLive2DModelSource = async (
   await Promise.all(textureRefs.map((reference: string) => {
     const path = resolveModelReference(config.modelPath, reference);
     const blob = runtimePackage.entries.get(path);
-    if (!blob) throw new Error(`模型包缺少 ${reference}`);
+    if (!blob) throw new Live2DStoredModelIncompleteError(`模型包缺少 ${reference}，请重新导入完整的模型。`);
     return getRuntimeTextureUrl(runtimePackage, path, blob);
   }));
   const textureMs = nowMs() - textureStartedAt;
@@ -1584,7 +1575,7 @@ export const loadLive2DModelSource = async (
   const entries = runtimePackage.entries;
   const manifestStartedAt = nowMs();
   const settingsBlob = entries.get(config.modelPath);
-  if (!settingsBlob) throw new Error('模型包内找不到 model3.json，请重新导入。');
+  if (!settingsBlob) throw new Live2DStoredModelIncompleteError('模型包内未找到 model3.json，请重新导入。');
   const settings = JSON.parse(await settingsBlob.text()) as Model3Json & Record<string, any>;
   const refs = settings.FileReferences;
   if (!refs) throw new Error('model3.json 缺少 FileReferences。');
@@ -1642,7 +1633,7 @@ export const loadLive2DModelSource = async (
   const resolveBlob = (reference: string): { path: string; blob: Blob } => {
     const path = resolveModelReference(config.modelPath, reference);
     const blob = entries.get(path);
-    if (!blob) throw new Error(`模型包缺少 ${reference}`);
+    if (!blob) throw new Live2DStoredModelIncompleteError(`模型包缺少 ${reference}，请重新导入完整的模型。`);
     return { path, blob };
   };
   const toObjectUrl = (reference?: string): string | undefined => {

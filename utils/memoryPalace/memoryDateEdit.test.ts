@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { settleTurns } from '../testSettle';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -199,7 +200,7 @@ describe('MemoryPalaceApp single and multi-select partial date UI', () => {
         await fillInput('批量记忆年份', '2025');
         await act(async () => {
             findClickable('应用日期 (2)').click();
-            await new Promise(resolve => setTimeout(resolve, 30));
+            await settleTurns();
         });
 
         expect(addToast).toHaveBeenCalledWith('已修改 2 条记忆的日期', 'success');
@@ -217,7 +218,7 @@ describe('MemoryPalaceApp single and multi-select partial date UI', () => {
         await fillInput('单条记忆日期', '15');
         await act(async () => {
             findClickable('保存修改').click();
-            await new Promise(resolve => setTimeout(resolve, 30));
+            await settleTurns();
         });
         await act(async () => {
             host.querySelector<HTMLElement>('button[aria-label="返回全部记忆"]')!.click();
@@ -225,13 +226,12 @@ describe('MemoryPalaceApp single and multi-select partial date UI', () => {
 
         expect(host.textContent).toContain('2025/7/15');
         expect(host.textContent).toContain('2025/7/1');
-        expect(updateCharacter).toHaveBeenCalledWith(
-            mockChar.id,
-            expect.objectContaining({
-                memories: expect.arrayContaining([
-                    expect.objectContaining({ id: 'frag_linked', date: '2025-07-15' }),
-                ]),
-            }),
-        );
+        // 关联档案的日期按最新的记忆改，保存期间别处新写入的条目留着
+        const [charId, update] = updateCharacter.mock.lastCall!;
+        expect(charId).toBe(mockChar.id);
+        const added = { id: 'frag_meanwhile', date: '2026-01-01', summary: '期间写入的', mood: 'auto' };
+        expect(update({ ...mockChar, memories: [...mockChar.memories, added] }).memories).toEqual(expect.arrayContaining([
+            expect.objectContaining({ id: 'frag_linked', date: '2025-07-15' }), added,
+        ]));
     });
 });

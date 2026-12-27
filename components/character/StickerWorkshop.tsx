@@ -178,7 +178,7 @@ export default function StickerWorkshop({
   }, [project, open, char.id]);
   const previewError = useCallback(() => {
     play('');
-    setStatus('这个动作暂时无法播放，请重新点开试试');
+    setStatus('该动作暂时无法播放，请重新打开');
     petEvent('表情失败');
   }, []);
   const groupScenes = stickerGroups[pack].scenes;

@@ -37,8 +37,15 @@ describe('用途白名单', () => {
     it('认得出的用途换成固定标签，毒药串和原型链上的键都只能报「其他」', async () => {
         const { localGenPurposeLabel } = await boot();
         expect(localGenPurposeLabel('聊天回复')).toBe('私聊');
-        expect(localGenPurposeLabel('生成自定义应用·小红书')).toBe('查手机');
+        expect(localGenPurposeLabel('生成虚构应用·小红书')).toBe('查手机');
         expect(localGenPurposeLabel('事件压缩-二次压缩')).toBe('记忆压缩');
+        for (const [purpose, label] of [
+            ['情绪评估', '情绪评估'], ['心象翻译', '私聊附带'], ['调阅记忆、联网搜索', '私聊附带'], ['群聊导演回复（工具续写）', '群聊'],
+            ['群聊小游戏猜图', '群聊'], ['语音通话', '通话'], ['视频通话', '通话'], ['视频通话·用户快照', '通话'], ['轻量接话', '同行'], ['自由活动', '彼方'],
+            ['自由活动生成', '创作游戏'], ['剧院导演整合', '彼方'], ['SAR 正式推演 3/8', '彼方'], ['演绎 · 小明的世界', '家园'], ['结卷总结 · 小明 第2卷', '家园'],
+            ['刷新推荐流（桌面组件）', 'Spark'], ['人格审视', '记忆其他'], ['跑团开局', '创作游戏'], ['协同角色发言', '协同'],
+            ['自定义 App · sk-POISON', '自定义App'], ['账单消费点评', '其他'],
+        ]) expect(localGenPurposeLabel(purpose), purpose).toBe(label);
         for (const poison of ['sk-POISON https://x', 'constructor', '__proto__', '', undefined, 42]) {
             expect(localGenPurposeLabel(poison)).toBe('其他');
         }
@@ -57,6 +64,7 @@ describe('用途白名单', () => {
     it('连接测试和非 POST 请求不登记', async () => {
         const mod = await boot();
         expect(mod.beginLocalGen({ url: REQ_URL, method: 'POST', purpose: '测试连接' })).toBeUndefined();
+        expect(mod.beginLocalGen({ url: REQ_URL, method: 'POST', purpose: '测试预设连接' })).toBeUndefined();
         expect(mod.beginLocalGen({ url: REQ_URL, method: 'GET', purpose: '聊天回复' })).toBeUndefined();
     });
 });

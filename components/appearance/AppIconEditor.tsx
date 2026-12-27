@@ -2,13 +2,14 @@
 //
 // 见 docs/superpowers/specs/2026-08-09-pwa-custom-icon-design.md
 
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import NativeAppIconEditor from './NativeAppIconEditor';
 import { isAndroidAppIcon } from '../../utils/nativeAppIcon';
 import { packageHas } from '../../utils/iosPackage';
 import { useOS } from '../../context/OSContext';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
 import { FIELD_CLASS } from '../os/fieldStyles';
+import { useCropPicker } from '../os/ImageCropDialog';
 import SegmentedControl from '../os/SegmentedControl';
 import { processImageToBlob } from '../../utils/file';
 import { putImageBlob, useBlobRefUrl } from '../../utils/blobRef';
@@ -26,8 +27,6 @@ const PwaAppIconEditor: React.FC = () => {
   const [mode, setMode] = useState<Mode>('upload');
   const [urlInput, setUrlInput] = useState('');
   const [processing, setProcessing] = useState(false);
-
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const isStandalone = isStandaloneDisplayMode();
   const customPreviewUrl = useBlobRefUrl(currentValue === PWA_CLASSIC_ICON_VALUE ? undefined : currentValue);
@@ -47,22 +46,15 @@ const PwaAppIconEditor: React.FC = () => {
 
   // ── 上传 ───────────────────────────────────────────────────
 
-  const handleFileChange = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const picker = useCropPicker('主屏幕图标', async file => {
     setProcessing(true);
     try {
       const blob = await processImageToBlob(file, { maxWidth: 512, quality: 0.92 });
-      const ref = await putImageBlob(blob);
-      await saveIcon(ref);
-    } catch (err: any) {
-      addToast(err.message || '图片处理失败', 'error');
+      await saveIcon(await putImageBlob(blob));
     } finally {
       setProcessing(false);
-      // 清掉 input 以便再次选同一文件时仍触发 onChange
-      if (fileInputRef.current) fileInputRef.current.value = '';
     }
-  }, [saveIcon, addToast]);
+  }, { skipTransparent: true });
 
   // ── URL 输入 ───────────────────────────────────────────────
 
@@ -76,7 +68,7 @@ const PwaAppIconEditor: React.FC = () => {
       return;
     }
     if (trimmed.length > 2048) {
-      addToast('链接太长，最多 2048 个字符', 'error');
+      addToast('链接过长，最多 2048 个字符', 'error');
       return;
     }
 
@@ -189,7 +181,7 @@ const PwaAppIconEditor: React.FC = () => {
           {currentValue && (
             <button
               onClick={() => void handleReset()}
-              className="text-xs text-red-600 hover:text-red-700 mt-1"
+              className="relative before:absolute before:-inset-x-2 before:-inset-y-3 before:content-[''] text-xs text-red-600 hover:text-red-700 mt-1"
               disabled={processing}
             >
               重置为默认
@@ -205,15 +197,8 @@ const PwaAppIconEditor: React.FC = () => {
       {/* 上传模式 */}
       {mode === 'upload' && (
         <div>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={handleFileChange}
-          />
           <button
-            onClick={() => fileInputRef.current?.click()}
+            onClick={picker.open}
             disabled={processing}
             className="w-full py-3 px-4 border-2 border-dashed border-slate-200 rounded-xl text-sm text-slate-500 hover:border-primary hover:text-primary-text transition-colors disabled:opacity-50"
           >
@@ -263,10 +248,10 @@ const PwaAppIconEditor: React.FC = () => {
               <strong>功能更新不需要重装。</strong>安卓 Chrome 安装的 PWA 默认图标通常会自动更新，但可能延迟；iPhone / iPad 主屏图标通常需重新添加。自定义上传或切换图标不保证同步到已安装的 App。
             </p>
             <p className="text-slate-600 font-medium">
-              卸载或重新添加可能影响本地数据，尤其是 iOS 的独立存储。不要为换图标直接删 App。
+              卸载或重新添加可能影响本地数据，尤其是 iOS 的独立存储。请勿为更换图标直接删除 App。
             </p>
             <p className="text-red-600 font-bold">
-              如需重新添加，请先到设置导出完整备份，确认文件已保存，再操作并导入。
+              如需重新添加，请先前往「设置」导出完整备份，确认文件已保存后再操作并导入。
             </p>
           </div>
         </div>
@@ -277,6 +262,7 @@ const PwaAppIconEditor: React.FC = () => {
           </div>
         </div>
       )}
+      {picker.element}
       {confirmDialog}
     </section>
   );

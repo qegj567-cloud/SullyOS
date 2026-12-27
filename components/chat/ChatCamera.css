@@ -3,7 +3,7 @@
 .chat-camera{width:100%;max-width:480px;height:min(860px,calc(100dvh - 24px));background:#fff;color:#36363d;display:flex;flex-direction:column;overflow:hidden;border-radius:8px;font:14px/1.4 system-ui,sans-serif;letter-spacing:0;outline:none;box-shadow:0 20px 80px #24242c26}
 .chat-camera *{box-sizing:border-box}
 .chat-camera .chat-camera-frames{justify-content:flex-start}.chat-camera .chat-camera-frames button{flex-direction:column;height:82px;gap:4px;width:68px}.chat-camera-frames small{font-size:10px;white-space:nowrap}
-.chat-camera-decoration-tabs{display:flex;gap:6px;align-items:center;margin-top:6px}.chat-camera-decoration-tabs button{font-size:12px;min-height:36px;padding:0 12px}.chat-camera-decoration-tabs a{margin-left:auto;font-size:11px;color:#73737e;text-underline-offset:3px}.chat-camera-stickers img{width:36px;height:36px;object-fit:contain}.chat-camera-stickers .chat-camera-glow-thumb{background:#484851;border-radius:4px}
+.chat-camera-decoration-tabs{display:flex;gap:6px;align-items:center;margin-top:6px}.chat-camera-decoration-tabs button{font-size:12px;min-height:36px;padding:0 12px}.chat-camera-decoration-tabs a{margin-left:auto;font-size:11px;padding:10px 0 10px 12px;color:#73737e;text-underline-offset:3px}.chat-camera-stickers img{width:36px;height:36px;object-fit:contain}.chat-camera-stickers .chat-camera-glow-thumb{background:#484851;border-radius:4px}
 .chat-camera input[type=range]{appearance:none;background:transparent;height:24px;cursor:pointer}.chat-camera input[type=range]::-webkit-slider-runnable-track{height:3px;background:var(--camera-line);border-radius:3px}.chat-camera input[type=range]::-webkit-slider-thumb{appearance:none;width:13px;height:13px;border-radius:50%;background:var(--camera-accent);margin-top:-5px;border:2px solid white;box-shadow:0 0 0 1px var(--camera-accent)}.chat-camera input[type=range]::-moz-range-track{height:3px;background:var(--camera-line);border-radius:3px}.chat-camera input[type=range]::-moz-range-thumb{width:10px;height:10px;border-radius:50%;background:var(--camera-accent);border:2px solid white;box-shadow:0 0 0 1px var(--camera-accent)}
 /* 公共开关自带样式，不套相机的通用按钮外观 */
 .chat-camera button:where(:not([role=switch])){font:inherit;color:inherit;background:transparent;border:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:44px;min-height:44px;border-radius:6px;flex-shrink:0;transition:background .15s,transform .15s}
@@ -30,7 +30,7 @@
 @media(max-height:650px){.chat-camera-tools button{min-height:40px}.chat-camera-tools{margin-bottom:5px}.chat-camera-stickers{padding:2px 0}.chat-camera-stickers button{min-height:40px}.chat-camera-layers{padding-top:3px}.chat-camera-layers button{min-height:36px}.chat-camera-adjust{padding-top:2px}.chat-camera-adjust input{height:18px}}
 
 .chat-camera fieldset.chat-camera-editor{border:0;border-top:1px solid var(--camera-line);margin:0;min-width:0}
-.chat-camera-gesture-hint{margin:6px 0;color:#73737e;font-size:11px;text-align:center}
+.chat-camera-gesture-hint{margin:6px 0;color:#73737e;font-size:12px;text-align:center}
 .chat-camera-sensor{position:relative;overflow:hidden;flex-shrink:0;background:#24242c}
 .chat-camera-lenses{display:flex;flex-direction:column;gap:6px;padding:8px 16px;border-top:1px solid var(--camera-line);font-size:12px}
 .chat-camera-lenses label{display:flex;gap:10px;align-items:center;min-height:30px}
@@ -38,3 +38,10 @@
 .chat-camera-lenses input{flex:1;min-width:0}.chat-camera-lenses output{min-width:38px;text-align:right}
 /* 相机有自己的强调色，公共开关打开时跟它走，别在相机里混进第二种主题色 */
 .chat-camera [role=switch][aria-checked=true]{background:var(--camera-accent)}
+/* 横过来的手机：上下几条压窄，拍完后取景区、装饰区和底部按钮一屏放得下，装饰区自己滚动 */
+:where(html[data-sully-short]) .chat-camera header{padding-block:0}
+:where(html[data-sully-short]) .chat-camera-view{min-height:80px}
+:where(html[data-sully-short]) .chat-camera fieldset.chat-camera-editor{flex-shrink:1;min-height:0;max-height:50%}
+:where(html[data-sully-short]) .chat-camera-lenses{padding-block:2px;gap:0}
+:where(html[data-sully-short]) .chat-camera footer{padding-block:4px max(4px,calc(var(--safe-bottom,0px) - 12px))}
+:where(html[data-sully-short]) .chat-camera footer .chat-camera-shutter{width:52px;height:52px;padding:4px}

@@ -1,7 +1,8 @@
 import { CharacterProfile, DailySchedule, ScheduleSlot } from '../types';
-import { contractSlotsForDay, overlayContractSlots } from './contractAppointments';
+import { contractSlotsForDay, overlayContractSlots, stripContractSlots } from './contractAppointments';
 import { DB } from './db';
 import { getLocalDateKey } from './localDate';
+import { fnv1a32Hex } from './memoryPalace/trace';
 import { nowInTimeZone, resolveCharTimeZone } from './timezone';
 
 /**
@@ -71,6 +72,26 @@ export function getDailyScheduleForChar(
     at: Date = new Date(),
 ): Promise<DailySchedule | null> {
     return getLocalDailySchedule(char.id, at, resolveCharTimeZone(char));
+}
+
+/**
+ * 这份日程此刻的版本：哪一次生成的、各时段写了什么。用来认出等生成结果期间日程有没有动过：用户手改、删时段、
+ * 角色自己改、另外生成过一份都会变。小剧场、看板图和时光契约的固定约定不算。还没生成过的是空串。
+ */
+export const scheduleRevision = (schedule: DailySchedule | null): string => schedule?.generatedAt
+    ? `${schedule.generatedAt}:${fnv1a32Hex(JSON.stringify(stripContractSlots(schedule).slots.map(({ theater: _theater, ...slot }) => slot)))}` : '';
+
+/**
+ * 用户在日程面板上的修改：在库里最新的那份上改，不把界面手里的整份写回。等确认、选图期间小剧场可能刚写好，角色也可能改过日程。
+ * change 拿到的和返回的都带固定约定，与界面看到的一致；返回 null 表示要改的已经不在，不写入。
+ */
+export async function updateShownSchedule(shown: DailySchedule, change: (latest: DailySchedule) => DailySchedule | null): Promise<DailySchedule | null> {
+    const fixed = shown.slots.filter(slot => slot.contractSourceId).map(({ contractReplacedSlots: _, ...slot }) => slot);
+    const saved = await DB.updateDailySchedule(shown.charId, shown.date, current => {
+        const changed = change(overlayContractSlots(current, fixed));
+        return changed && stripContractSlots(changed);
+    });
+    return saved && overlayContractSlots(saved, fixed);
 }
 
 export function editDailyScheduleSlot(schedule: DailySchedule, index: number, edits: ScheduleSlot): DailySchedule {

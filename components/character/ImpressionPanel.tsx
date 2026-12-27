@@ -1,7 +1,10 @@
 import React from 'react';
+import { twemojiUrl } from '../../utils/twemoji';
 import { UserImpression } from '../../types';
 import { normalizeUserImpression } from '../../utils/impression';
 import { useConfirmDialog } from '../../hooks/useConfirmDialog';
+import type { GenerationView } from '../../hooks/useGeneration';
+import GenerationStatus from '../os/GenerationStatus';
 
 const TagGroup: React.FC<{ title: string; tags: string[]; color: string; onRemove?: (t: string) => void }> = ({ title, tags, color, onRemove }) => (
     <div className="mb-4">
@@ -10,9 +13,9 @@ const TagGroup: React.FC<{ title: string; tags: string[]; color: string; onRemov
         </h4>
         <div className="flex flex-wrap gap-2">
             {tags.length > 0 ? tags.map((tag, index) => (
-                <span key={`${tag}-${index}`} className="inline-flex items-center px-2.5 py-1 rounded-lg bg-white border border-slate-100 text-xs text-slate-600 shadow-sm">
+                <span key={`${tag}-${index}`} className="inline-flex items-center px-2.5 py-1.5 rounded-lg bg-white border border-slate-100 text-xs text-slate-600 shadow-sm">
                     {tag}
-                    {onRemove && <button onClick={() => onRemove(tag)} className="ml-1.5 text-slate-400 hover:text-red-600">x</button>}
+                    {onRemove && <button onClick={() => onRemove(tag)} className="relative before:absolute before:-inset-y-2.5 before:-left-2 before:-right-4 before:content-[''] ml-1.5 text-slate-500 hover:text-red-600">x</button>}
                 </span>
             )) : <span className="text-xs text-slate-500 italic">暂无数据</span>}
         </div>
@@ -45,14 +48,16 @@ const MBTIBar: React.FC<{ labelLeft: string; labelRight: string; value: number; 
 
 interface ImpressionPanelProps {
     impression: UserImpression | undefined;
-    isGenerating: boolean;
+    generation: GenerationView;
+    onRetry: () => void;
     onGenerate: (type: 'initial' | 'update') => void;
     onUpdateImpression: (newImp: UserImpression) => void;
     onDelete?: () => void;
 }
 
-const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, isGenerating, onGenerate, onUpdateImpression, onDelete }) => {
+const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, generation, onRetry, onGenerate, onUpdateImpression, onDelete }) => {
     const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
+    const isGenerating = generation.running;
     const safeImpression = React.useMemo(() => normalizeUserImpression(impression), [impression]);
 
     const removeTag = (path: string[], tag: string) => {
@@ -87,6 +92,7 @@ const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, isGenerat
                 >
                     开始深度分析
                 </button>
+                <GenerationStatus generation={generation} onRetry={onRetry} className="w-full text-left" />
             </div>
         );
     }
@@ -100,6 +106,7 @@ const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, isGenerat
                 </div>
                 <p className="text-sm text-slate-500 font-medium animate-pulse">正在整理你们的长期互动印象...</p>
                 <p className="text-xs text-slate-500">构建思维侧写 / 梳理情绪轨迹</p>
+                <button onClick={generation.stop} disabled={generation.canStop === false} className="min-h-[40px] px-5 rounded-xl bg-white text-[13px] font-bold text-slate-700 ring-1 ring-slate-200 active:scale-95 transition-transform disabled:invisible">停止</button>
             </div>
         );
     }
@@ -108,6 +115,7 @@ const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, isGenerat
 
     return (
         <div className="space-y-6 animate-fade-in pb-10">
+            <GenerationStatus generation={generation} onRetry={onRetry} />
             <div className="flex justify-between items-center bg-white p-4 rounded-2xl border border-slate-100 shadow-sm">
                 <div>
                     <div className="text-[11px] text-slate-500 uppercase tracking-widest font-bold">版本 {safeImpression.version.toFixed(1)}</div>
@@ -118,11 +126,11 @@ const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, isGenerat
                         // 删整份印象档案走统一确认框；单个印象标签的删除仍是单击直达（见 docs/destructive-confirmations.md 第三节）。
                         const ok = await requestConfirm({
                             title: '删除印象档案？',
-                            message: '这份深度分析报告将被彻底删除，删除后可以重新生成。',
+                            message: '此深度分析报告将被彻底删除，删除后可以重新生成。',
                             confirmText: '删除',
                         });
                         if (ok) onDelete?.();
-                    }} className="px-3 py-1.5 text-xs font-bold text-red-700 bg-red-50 rounded-lg hover:bg-red-100">删除</button>}
+                    }} className="relative before:absolute before:-inset-y-1.5 before:-inset-x-1 before:content-[''] px-3 py-1.5 text-xs font-bold text-red-700 bg-red-50 rounded-lg hover:bg-red-100">删除</button>}
                     <button onClick={async () => {
                         const ok = await requestConfirm({
                             title: '重置印象档案？',
@@ -131,7 +139,7 @@ const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, isGenerat
                             variant: 'danger',
                         });
                         if (ok) onGenerate('initial');
-                    }} className="px-3 py-1.5 text-xs font-bold text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200">重置</button>
+                    }} className="relative before:absolute before:-inset-y-1.5 before:-inset-x-1 before:content-[''] px-3 py-1.5 text-xs font-bold text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200">重置</button>
                     <button onClick={() => onGenerate('update')} className="px-4 py-1.5 text-xs font-bold text-on-primary bg-primary-fill rounded-lg hover:bg-primary-fill-focus active:scale-95 transition-all">追加/更新</button>
                 </div>
             </div>
@@ -158,9 +166,9 @@ const ImpressionPanel: React.FC<ImpressionPanelProps> = ({ impression, isGenerat
                     <div className="absolute -right-6 -top-6 w-24 h-24 bg-primary/10 rounded-full blur-xl pointer-events-none"></div>
                     <div className="flex justify-between items-start mb-4 relative z-10">
                         <h3 className="text-sm font-bold text-slate-700 flex items-center gap-2">
-                            <img src="https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/1f9e9.png" alt="" className="w-5 h-5" /> MBTI 侧写
+                            <img src={twemojiUrl('1f9e9')} alt="" className="w-5 h-5" /> MBTI 侧写
                         </h3>
-                        <span className="text-2xl font-black text-slate-800 tracking-tighter bg-primary/10 px-2 rounded-lg text-primary-text">
+                        <span className="text-2xl font-black text-slate-800 tracking-tighter bg-primary/10 px-2 rounded-lg">
                             {safeImpression.mbti_analysis.type}
                         </span>
                     </div>

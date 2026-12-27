@@ -257,7 +257,7 @@ const uploadAndVerify = async (
     await webdavRequest(config, remotePath, 'DELETE').catch(() => undefined);
     return {
         ok: false,
-        message: `上传后云端文件大小不符（本地 ${blob.size} 字节，云端 ${remoteSize} 字节），已删除这份不完整的备份，请重试`,
+        message: `上传后云端文件大小不符（本地 ${blob.size} 字节，云端 ${remoteSize} 字节），已删除该不完整备份，请重试`,
     };
 };
 

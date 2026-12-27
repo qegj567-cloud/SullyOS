@@ -7,7 +7,7 @@ import { cachedEmojiOriginal, isRemoteEmoji, probeEmojiBlob, stickerLink } from 
 import { createLocalId } from './localId';
 import { safeFetchJson, extractContent, extractJson } from './safeApi';
 import { emojiExtension, packManifest } from './emojiExport';
-import { processImageToBlob } from './file';
+import { isAnimatedPng, processImageToBlob } from './file';
 import { normalizeLlmBaseUrl } from './llmEndpoint';
 
 export type ImportSticker = { name: string; group: string } & (
@@ -104,18 +104,6 @@ export async function openStickerFiles(files: File[]): Promise<StickerFiles> {
     }
 }
 
-/** APNG declares acTL before its first IDAT; skip animations and unfamiliar containers. */
-async function isStaticPng(blob: Blob) {
-    const header = new DataView(await blob.slice(0, 256 * 1024).arrayBuffer());
-    for (let offset = 8; offset + 8 <= header.byteLength;) {
-        const type = header.getUint32(offset + 4);
-        if (type === 0x6163544c) return false; // acTL
-        if (type === 0x49444154) return true;  // IDAT
-        offset += 12 + header.getUint32(offset);
-    }
-    return false;
-}
-
 export async function prepareStickerImport(item: ImportSticker) {
     if (item.url !== undefined) return { hash: item.url, size: 0, compact: undefined };
     const blob = await item.read();
@@ -123,7 +111,7 @@ export async function prepareStickerImport(item: ImportSticker) {
     const original = { hash, size: blob.size, compact: undefined };
     if (item.fromPack || blob.size <= 96 * 1024) return original;
     const ext = await emojiExtension(blob);
-    if (ext !== 'jpg' && ext !== 'bmp' && !(ext === 'png' && await isStaticPng(blob))) return original;
+    if (ext !== 'jpg' && ext !== 'bmp' && !(ext === 'png' && await isAnimatedPng(blob) === false)) return original;
     const compact = await processImageToBlob(blob, { maxWidth: 768, quality: 0.82, outputType: 'image/webp' }).catch(() => null);
     if (!compact || compact.type !== 'image/webp' || !compact.size || compact.size >= blob.size) return original;
     return { hash, size: blob.size, compact: { blob: compact, hash: await hashBlob(compact) } };
@@ -342,7 +330,7 @@ export async function suggestStickerNames(
                 { type: 'image_url', image_url: { url: image } }
             );
         } catch {
-            errors.set(row.name, '无法读取这张原图，可以手动填写名称。');
+            errors.set(row.name, '无法读取此原图，可手动填写名称。');
         }
     }
     if (signal.aborted) throw new DOMException('已停止', 'AbortError');
@@ -362,7 +350,7 @@ export async function suggestStickerNames(
     );
     const payload = extractJson(extractContent(response), { silent: true });
     const entries: unknown = Array.isArray(payload) ? payload : payload?.items;
-    if (!Array.isArray(entries)) throw new Error('主 API 没有返回带编号的名称，请重试或手动填写。');
+    if (!Array.isArray(entries)) throw new Error('主 API 未返回带编号的名称，请重试或手动填写。');
     const seen = new Set<number>();
     for (const entry of entries) {
         const id = typeof entry?.id === 'string' && /^\d+$/.test(entry.id) ? Number(entry.id) : entry?.id;
@@ -377,7 +365,7 @@ export async function suggestStickerNames(
         if (name && !/[\r\n]/.test(name) && Array.from(name).length <= 12) names.set(original, name);
     }
     for (const original of sent.values()) {
-        if (!names.has(original)) errors.set(original, '没有收到可对应的短名，可以重试或手动填写。');
+        if (!names.has(original)) errors.set(original, '未收到对应的短名，可重试或手动填写。');
     }
     return { names, errors };
 }

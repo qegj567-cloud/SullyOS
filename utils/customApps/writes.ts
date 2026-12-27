@@ -5,7 +5,8 @@
 // EFFECT_DELETERS 加删除函数。写出去的数据都带来源标记 initiatedBy（哪个 App、哪个入口、哪一笔），
 // 后续流程拿它再生成别的东西时用 recordWriteEffect 挂到同一笔账上，撤销时一起删。
 // 哔哔动态是样板：角色和路人的评论、角色私聊里的记忆卡由哔哔的落库函数（utils/friendFeedEmotion.ts）挂上来。
-import type { Anniversary, BankTransaction, CharacterProfile, LifeRecord, MemoryFragment, Worldbook } from '../../types';
+import { AppID, type Anniversary, type BankTransaction, type CharacterProfile, type LifeRecord, type MemoryFragment, type Worldbook } from '../../types';
+import { isAppDisabled } from '../disabledApps';
 import { DB, openDB } from '../db';
 import { deleteMemoryNode } from '../memoryPalace/deleteMemoryNode';
 import { MemoryNodeDB } from '../memoryPalace/db';
@@ -140,7 +141,7 @@ const WRITE_PRECHECKS: Record<CustomAppWriteTarget, (characterId: string | undef
   'calendar.anniversary': requireCharacter,
   // 公共广场是第一次打开哔哔时建的，旧生活圈的真实内容阅读授权也在那一步定下；没打开过就不替用户走这一步
   'feed.post': async () => {
-    if (!(await readFriendFeed()).publicFeed) throw new HostApiError('unavailable');
+    if (isAppDisabled(AppID.FriendFeed) || !(await readFriendFeed()).publicFeed) throw new HostApiError('unavailable');
   },
 };
 
@@ -301,7 +302,7 @@ export const WRITE_EXECUTORS: Record<CustomAppWriteTarget, (context: CustomAppWr
     return [{ kind: 'life_record', id: record.id }];
   },
   'calendar.anniversary': async (context) => {
-    // 同时光契约新建纪念日，日期类型默认「只记这一次」，不带约定
+    // 同时光契约新建纪念日，日期类型默认「单次」，不带约定
     const record: Anniversary = {
       id: crypto.randomUUID(),
       title: context.request.fields.title,
@@ -434,14 +435,14 @@ export type CustomAppUndoResult =
 /** 撤销一笔写入：按 effects 倒着逐条删。全部删掉才记上撤销时间；删不掉的留在记录里，下次撤销只重试它们。 */
 export async function undoCustomAppWrite(writeId: string): Promise<CustomAppUndoResult> {
   const record = await DB.getCustomAppWrite(writeId);
-  if (!record) throw new Error('这笔写入记录已经不在了');
+  if (!record) throw new Error('该写入记录已不存在');
   if (record.undoneAt !== undefined) return { ok: true };
-  if (record.cannotUndo) throw new Error('这笔写入迁入后不能撤销');
+  if (record.cannotUndo) throw new Error('此写入迁入后不能撤销');
   const removed: CustomAppWriteEffect[] = [];
   for (const effect of [...record.effects].reverse()) {
     try {
       const remove = EFFECT_DELETERS[effect.kind];
-      if (!remove) throw new Error(`不认识的数据种类：${effect.kind}`);
+      if (!remove) throw new Error(`无法识别的数据种类：${effect.kind}`);
       await remove(effect.id);
       removed.push(effect);
     } catch (error) {

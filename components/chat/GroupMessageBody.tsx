@@ -18,8 +18,8 @@ export const GroupPacketCard = ({ msg, nameOf, onOpen }: {
         const claimed = meta.packetReceipt === 'claimed';
         return (
             <div className={`sully-chat-card-face px-3 py-2 rounded-xl border text-[11px] flex items-center gap-2 ${claimed ? 'bg-emerald-50 border-emerald-100 text-emerald-600' : 'bg-slate-50 border-slate-200 text-slate-500'}`}>
-                <span>🧧</span>
-                <span>{meta.claimantName} {claimed ? '领取了' : '退回了'} {meta.senderName} 的红包{claimed && meta.amount != null ? ` ¥${meta.amount}` : ''}</span>
+                <span className="sully-chat-card-icon">🧧</span>
+                <span className="sully-chat-card-desc">{meta.claimantName} {claimed ? '领取了' : '退回了'} {meta.senderName} 的红包{claimed && meta.amount != null ? ` ¥${meta.amount}` : ''}</span>
             </div>
         );
     }
@@ -28,10 +28,10 @@ export const GroupPacketCard = ({ msg, nameOf, onOpen }: {
     if (!meta?.packet) {
         return (
             <div className="sully-chat-packet sully-chat-card-face w-60 bg-[#fb923c] text-white p-3 rounded-xl flex items-center gap-3 shadow-md relative overflow-hidden">
-                <div className="text-2xl">🧧</div>
+                <div className="text-2xl sully-chat-card-icon">🧧</div>
                 <div className="z-10">
-                    <div className="font-bold text-sm tracking-wide">红包 / 转账</div>
-                    <div className="text-[10px] opacity-90">Sully Pay</div>
+                    <div className="font-bold text-sm tracking-wide sully-chat-card-title">红包 / 转账</div>
+                    <div className="text-[10px] opacity-90 sully-chat-card-subtitle">Sully Pay</div>
                 </div>
             </div>
         );
@@ -49,12 +49,12 @@ export const GroupPacketCard = ({ msg, nameOf, onOpen }: {
             onClick={() => onOpen?.(msg)}
             className={`sully-chat-packet sully-chat-card-face w-60 p-3 rounded-xl flex items-center gap-3 shadow-md relative overflow-hidden active:scale-95 transition-transform cursor-pointer text-white ${opened ? 'bg-[#f0b48c]' : 'bg-gradient-to-br from-[#fb923c] to-[#f43f5e]'}`}
         >
-            <div className="text-3xl drop-shadow-sm">🧧</div>
+            <div className="text-3xl drop-shadow-sm sully-chat-card-icon">🧧</div>
             <div className="z-10 min-w-0 flex-1 pb-3">
-                <div className="font-bold text-sm tracking-wide truncate">{m.note}</div>
-                <div className="text-[10px] opacity-90">{m.packetType === 'lucky' ? `拼手气红包 · ${m.shares} 份` : `专属红包 · 给 ${nameOf(m.targetId || '')}`}</div>
+                <div className="font-bold text-sm tracking-wide truncate sully-chat-card-title">{m.note}</div>
+                <div className="text-[10px] opacity-90 sully-chat-card-subtitle">{m.packetType === 'lucky' ? `拼手气红包 · ${m.shares} 份` : `专属红包 · 给 ${nameOf(m.targetId || '')}`}</div>
             </div>
-            <div className="absolute right-2 bottom-1.5 text-[9px] bg-black/20 px-1.5 py-0.5 rounded-full whitespace-nowrap">{statusText}</div>
+            <div className="absolute right-2 bottom-1.5 text-[9px] bg-black/20 px-1.5 py-0.5 rounded-full whitespace-nowrap sully-chat-card-badge">{statusText}</div>
         </div>
     );
 };
@@ -76,7 +76,7 @@ export function renderGroupMessageBody(msg: Message, { selectionMode, nameOf, on
         return (
             <div className="max-w-full min-w-0 space-y-2">
                 <HtmlCard html={html} />
-                <p className="whitespace-pre-wrap break-words rounded-xl bg-white px-3 py-2 text-xs leading-relaxed text-slate-700">{msg.content}</p>
+                <p className="whitespace-pre-wrap break-words rounded-xl bg-white px-3 py-2 text-xs leading-relaxed text-slate-700 sully-chat-card-desc">{msg.content}</p>
             </div>
         );
     }

@@ -41,7 +41,7 @@ const VRGuestbookWidget: React.FC<LauncherWidgetProps> = ({ size, editing, stati
                         </span>
                     ))}
                 </span>
-            ) : entries ? <WidgetPlaceholder className="!text-[12px]">留言簿还空着</WidgetPlaceholder> : null}
+            ) : entries ? <WidgetPlaceholder className="!text-[12px]">留言簿暂无留言</WidgetPlaceholder> : null}
         </WidgetCard>
     );
 };

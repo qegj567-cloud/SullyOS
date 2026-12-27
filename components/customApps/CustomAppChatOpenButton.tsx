@@ -4,6 +4,7 @@
 import React from 'react';
 import { useOS } from '../../context/OSContext';
 import { customAppOpenButton, useInstalledCustomApps } from '../../utils/customApps/installed';
+import { tapArea } from '../chat/tapArea';
 
 const CustomAppChatOpenButton: React.FC<{ origin: unknown }> = ({ origin }) => {
   const { openCustomApp } = useOS();
@@ -20,6 +21,8 @@ const CustomAppChatOpenButton: React.FC<{ origin: unknown }> = ({ origin }) => {
         openCustomApp(button.appId, { source: 'card', writeId: button.writeId });
       }}
     >
+      {/* 点按范围只往下扩，上面是气泡 */}
+      {tapArea('-mr-[100%] w-full min-w-full', 'h-8 -mt-[9px] -mb-[23px]')}
       <span className="min-w-0 truncate">打开{button.name}</span>
     </button>
   );

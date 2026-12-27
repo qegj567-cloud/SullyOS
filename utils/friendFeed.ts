@@ -64,6 +64,8 @@ export interface FriendReplyJob {
     createdAt?: number;
     delivery?: 'immediate';
     replySelf: boolean; npcCount: number; done?: boolean;
+    /** 结束时没有接上话。用户点重试时重新打开，不必再发一条评论。 */
+    failed?: boolean;
     lease?: {id: string; until: number};
 }
 export const FRIEND_REPLY_JOB_TTL = 24 * 60 * 60 * 1000;
@@ -182,7 +184,7 @@ export async function saveFriendFeedSettings(settings: FriendFeedSettings) {
             ...(next.userAccounts||[]).map(a=>a.name),
             ...state.posts.flatMap(p=>[p,...p.comments]).filter(c=>c.authorId==='user').map(c=>c.authorName)].map(normalizeFriendIdentityName).filter(Boolean));
         if(Object.values(next.identities).some(i=>[i.nickname,...i.accounts.map(a=>a.name)].some(n=>!!n&&reserved.has(normalizeFriendIdentityName(n)))))
-            throw Error('角色账号不能使用你的姓名或网名，请换一个名字');
+            throw Error('角色账号不能使用你的姓名或网名，请更换名字');
         state.settings = next;
     });
 }
@@ -190,7 +192,7 @@ export async function saveFriendFeedSettings(settings: FriendFeedSettings) {
 export async function updateFriendRelation(change:{kind:'follow';sourceId:string;targetId:string;value:boolean}|{kind:'known';viewerId:string;targetId:string;value:boolean}) {
     await mutate((feed,characters)=>{
         const accounts=activeFriendAccounts(feed,characters),target=accounts.find(a=>a.id===change.targetId);
-        if(!target)throw Error('这个账号已停用，请重新打开关系列表');
+        if(!target)throw Error('该账号已停用，请重新打开关系列表');
         if(change.kind==='follow') {
             if(!accounts.some(a=>a.id===change.sourceId))throw Error('当前账号已停用');
             setFriendAccountFollow(feed,change.sourceId,change.targetId,change.value);
@@ -201,11 +203,22 @@ export async function updateFriendRelation(change:{kind:'follow';sourceId:string
     });
 }
 
-export const readFriendFeed = async () => {
-    const state = parseFriendFeed(await DB.getAsset(FRIEND_FEED_KEY));
-    normalizePublicFriendFeed(state, await DB.getAllCharacters());
+/** 解锁、回前台和互动通知都会读。只用角色编号重建广场成员和账号关系。 */
+export async function readFriendFeedSnapshot(raw: string | null) {
+    const state = parseFriendFeed(raw);
+    if (!state.publicFeed && !state.circles.length) return state;
+    const db = await openDB();
+    const keys = await new Promise<IDBValidKey[]>((resolve, reject) => {
+        const tx = db.transaction('characters', 'readonly');
+        const request = tx.objectStore('characters').getAllKeys();
+        tx.oncomplete = () => resolve(request.result);
+        tx.onerror = tx.onabort = () => reject(tx.error || new Error('读取广场成员失败'));
+    });
+    normalizePublicFriendFeed(state, keys.map(id => ({ id: id as string })));
     return state;
-};
+}
+
+export const readFriendFeed = async () => readFriendFeedSnapshot(await DB.getAsset(FRIEND_FEED_KEY));
 
 export function announceFriendFeedChanged() {
     if (typeof window === 'undefined') return;
@@ -272,7 +285,7 @@ export async function saveFriendCircle(input: Pick<FriendCircle, 'name' | 'descr
         if (state.circles.some(c => c.id !== id && c.memberIds.some(m => memberIds.includes(m))))
             throw new Error('角色已在其他生活圈，请先从原圈移出');
         const old = state.circles.find(c => c.id === id);
-        if (input.id && !old) throw new Error('这个生活圈已不存在');
+        if (input.id && !old) throw new Error('该生活圈已不存在');
         if (input.description.length > 1000) throw new Error('共同背景最多 1000 字');
         if (input.interactionPrompt !== undefined && (typeof input.interactionPrompt !== 'string' || input.interactionPrompt.length > 1500))
             throw new Error('本圈互动提示词最多 1500 字');
@@ -305,7 +318,7 @@ export async function importFriendSource(circleId: string, source: FriendFeedSou
 }
 export async function publishFriendPost(circleId: string, authorName: string, body: string, id = createLocalId(), images: FriendFeedImage[] = [], accountId='main', initiatedBy?: CustomAppWriteOrigin) {
     if (images.length > FRIEND_POST_IMAGE_LIMIT || !images.every(i => i && isLocalFriendImage(i.url) && i.thumbnail === i.url)) throw new Error('动态最多添加 9 张本地图片');
-    if (!body.trim() && !images.length) throw new Error('请写点什么或添加图片');
+    if (!body.trim() && !images.length) throw new Error('请填写内容或添加图片');
     await mutate((state, characters) => {
         if (state.posts.some(p => p.id === id)) return;
         circleId = state.publicFeed ? PUBLIC_FRIEND_FEED : circleId;
@@ -313,9 +326,9 @@ export async function publishFriendPost(circleId: string, authorName: string, bo
         if (!circle) throw new Error('生活圈已不存在，请重新选择');
         const live = new Set(characters.map(c => c.id));
         const audienceIds = circle.memberIds.filter(id => live.has(id));
-        if (!state.publicFeed && !audienceIds.length) throw new Error('圈内已没有角色，请先调整成员');
+        if (!state.publicFeed && !audienceIds.length) throw new Error('圈内已无角色，请先调整成员');
         const account=friendAccounts(resolveFriendFeedSettings(state.settings),{id:'user',name:authorName}).find(a=>a.id===accountId);
-        if(!account)throw new Error('这个发言账号已停用，请重新选择');
+        if(!account)throw new Error('该发言账号已停用，请重新选择');
         state.posts.push({id, circleId: circle.id, authorId: 'user', accountId:account.id, accountTags:account.tags, authorName: cleanText(account.name, 100, '名字'),
             text: body.trim() ? cleanText(body, FRIEND_POST_TEXT_LIMIT, '动态') : '', createdAt: Date.now(), audienceIds, comments: [],
             ...(images.length ? {images: images.map(i => ({...i}))} : {}), ...(initiatedBy ? {initiatedBy} : {})});
@@ -327,16 +340,16 @@ export async function commentOnFriendPost(postId: string, authorName: string, bo
     const changed: string[] = [];
     await mutate((state, characters, tx) => {
         const post = state.posts.find(p => p.id === postId);
-        if (!post) throw new Error('这条动态已被删除');
+        if (!post) throw new Error('该动态已被删除');
         if (post.comments.some(c => c.id === id)) return;
-        if(!syncedPostEnabled(state,post))throw new Error('这条动态的来源已停用');
+        if(!syncedPostEnabled(state,post))throw new Error('该动态的来源已停用');
         const local=replyTarget?.kind==='local'?post.comments.find(c=>c.id===replyTarget.id):undefined;
         const original=replyTarget?.kind==='source'?post.weiboComments?.rows.find(c=>c.id===replyTarget.id):undefined;
         if(replyTarget&&!local&&!original)throw new Error('要回复的评论已不存在，请返回评论区重新选择');
         const replyTo=local?{localReply:{id:local.id,authorId:local.authorId,authorName:local.authorName,text:friendFeedExcerpt(local.text)}}
             :original?{sourceReply:{id:original.id,authorName:original.authorName,text:original.text.slice(0,1200)}}:{};
         const account=friendAccounts(resolveFriendFeedSettings(state.settings),{id:'user',name:authorName}).find(a=>a.id===accountId);
-        if(!account)throw new Error('这个发言账号已停用，请重新选择');
+        if(!account)throw new Error('该发言账号已停用，请重新选择');
         authorName=account.name;
         post.comments.push({id, authorId: 'user', accountId:account.id, accountTags:account.tags, authorName: cleanText(authorName, 100, '名字'),
             text: cleanText(body, FRIEND_COMMENT_TEXT_LIMIT, '评论'), createdAt: Date.now(),...replyTo});
@@ -363,7 +376,9 @@ export async function commentOnFriendPost(postId: string, authorName: string, bo
         const replySelf=random()<.8||!npcCount;
         const jobs=executor?[{id:`${id}:${executor.id}`,postId,triggerId:id,charId:executor.id,replySelf,npcCount,createdAt:post.comments.at(-1)!.createdAt,delivery:'immediate' as const}]:[];
         // Completed jobs aren't needed for replay: the user comment ID is the idempotency key.
-        state.replyJobs = [...(state.replyJobs || []).filter(j => !j.done), ...jobs];
+        // Failed ones stay for their lifetime: they can be retried, and a late cloud result still needs its job.
+        const now = post.comments.at(-1)!.createdAt;
+        state.replyJobs = [...(state.replyJobs || []).filter(j => !j.done || j.failed && now - (j.createdAt ?? 0) < FRIEND_REPLY_JOB_TTL), ...jobs];
     });
     announceFriendFeedHistory(changed);
     return id;
@@ -380,7 +395,7 @@ export async function editFriendComment(postId: string, commentId: string, body:
     await mutate(state => {
         const post = state.posts.find(p => p.id === postId);
         const comment = post?.comments.find(c => c.id === commentId);
-        if (!post || !comment) throw new Error('这条评论已被删除');
+        if (!post || !comment) throw new Error('该评论已被删除');
         if (comment.text !== expectedText) throw new Error('评论已在其他窗口修改，请返回后重新编辑');
         if (comment.text === text) return;
         rememberReplacedComment(post, comment);

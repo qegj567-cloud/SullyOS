@@ -57,7 +57,7 @@ describe('GitHub 备份代理安全默认', () => {
         const message = describeGithubUploadTransportFailure(base);
         expect(message).toContain('uploads.github.com');
         expect(message).toContain('api.github.com');
-        expect(message).toContain('开着梯子');
+        expect(message).toContain('是否开启网络代理工具无关');
         expect(message).toContain('应用内 Cloudflare 中转');
         // 网页端直连上传必然失败，提示要说明是 GitHub 不允许网页访问
         expect(message).toContain('不允许网页访问');
@@ -72,7 +72,7 @@ describe('GitHub 备份代理安全默认', () => {
         expect(message).toContain('应用内 Cloudflare 中转');
         expect(message).toContain('proxy.friedsully.com');
         expect(message).toContain('自定义网络代理 (Worker)');
-        expect(message).toContain('请先开梯子再试');
+        expect(message).toContain('如未开启网络代理工具，请开启后重试');
     });
 });
 
@@ -128,13 +128,13 @@ describe('GitHub 备份下载错误', () => {
             '手动开启应用内 Cloudflare 中转后重试；应用不会自动开启',
         );
         // 提示要说清这不是用户网络的问题
-        await expect(downloadBackup(config, file)).rejects.toThrow('开着梯子也一样');
+        await expect(downloadBackup(config, file)).rejects.toThrow('与是否开启网络代理工具无关');
     });
 
     it('开着中转仍然连不上时，说明还要看本机网络', async () => {
         vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Load failed')));
         const viaRelay = { ...config, githubUseProxy: true, githubProxyConsentVersion: 1 };
-        await expect(downloadBackup(viaRelay, file)).rejects.toThrow('请先开梯子再试');
+        await expect(downloadBackup(viaRelay, file)).rejects.toThrow('如未开启网络代理工具，请开启后重试');
     });
 
     it('GitHub 返回权限错误时保留 HTTP 状态和处理建议', async () => {
@@ -506,7 +506,7 @@ describe('GitHub 事务式上传', () => {
         void uploadBackup(config, new Blob(['zip']), 'Sully_Backup_full_3.zip');
         await vi.waitFor(() => expect(traceNow(UPLOAD_TRACE.key)?.step).toBe('创建备份草稿'));
         const report = consumeTaskTrace(UPLOAD_TRACE)!;
-        expect(report.title).toBe('上次云端备份上传没有完成');
+        expect(report.title).toBe('上次云端备份上传未完成');
         expect(report.detail).toContain('停在：创建备份草稿\n云端：GitHub\n备份大小：3 B');
     });
 });

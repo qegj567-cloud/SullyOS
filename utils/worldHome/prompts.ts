@@ -9,6 +9,7 @@
  *     （buildChatRequestPayload 那条链路不变）。
  */
 
+import { splitInlineThinking } from '../assistantThinking';
 import type { CharacterProfile, WorldProfile, WorldHouse, WorldCharBeat, WorldHomeMode, WorldNarrativeStyle } from '../../types';
 import { dmThreadsOf, groupThreadOf, formatThreadForPrompt } from './threads';
 import { nowInTimeZone, tzLabel } from '../timezone';
@@ -517,7 +518,7 @@ export function parseRolledNpcs(raw: string, existingNames: string[] = []): { na
     let arr: any[] = Array.isArray(j?.npcs) ? j.npcs : Array.isArray(j) ? j : [];
     if (arr.length === 0) {
         // 兜底：模型直接吐了个裸数组 [ ... ]（extractJson 只认对象）
-        const m = (raw || '').replace(/<think>[\s\S]*?<\/think>/gi, '').match(/\[[\s\S]*\]/);
+        const m = splitInlineThinking(raw || '').content.match(/\[[\s\S]*\]/);
         if (m) { try { const a = JSON.parse(m[0]); if (Array.isArray(a)) arr = a; } catch { /* ignore */ } }
     }
     const seen = new Set(existingNames.map(n => n.trim()));
@@ -590,7 +591,7 @@ ${chapterAtmosphere ? `\n## 这段日子的氛围基调\n${chapterAtmosphere}` :
 
 /** 从 LLM 输出里捞出第一个 JSON 对象（支持 ```json 围栏 / 裸 JSON / 夹杂正文）。 */
 export function extractJson(raw: string): any | null {
-    const text = (raw || '').replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+    const text = splitInlineThinking(raw || '').content.trim();
     // 1) 围栏代码块优先
     const fence = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
     const candidates: string[] = [];
@@ -616,7 +617,7 @@ const clampNum = (v: any, lo: number, hi: number, fallback: number): number => {
 /** 解析单角色演绎输出 → WorldCharBeat（解析失败时整段原文兜底进 narrative，绝不丢内容）。 */
 export function parseCharBeat(raw: string, char: CharacterProfile, memberNames: string[], npcNames: string[] = []): WorldCharBeat {
     const j = extractJson(raw);
-    const fallbackNarrative = (raw || '').replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/```(?:json)?|```/g, '').trim().slice(0, 1400);
+    const fallbackNarrative = splitInlineThinking(raw || '').content.replace(/```(?:json)?|```/g, '').trim().slice(0, 1400);
     if (!j || typeof j !== 'object') {
         return { charId: char.id, charName: char.name, location: '住处', narrative: fallbackNarrative || '安静地度过了这半天。', mood: '平静' };
     }
@@ -735,6 +736,6 @@ export function parseNpcScene(raw: string): { scene: string; hooks: string[]; gr
                 : [],
         };
     }
-    const fallback = (raw || '').replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/```(?:json)?|```/g, '').trim().slice(0, 500);
+    const fallback = splitInlineThinking(raw || '').content.replace(/```(?:json)?|```/g, '').trim().slice(0, 500);
     return { scene: fallback, hooks: [], groupLines: [], dms: [], feedReactions: [] };
 }

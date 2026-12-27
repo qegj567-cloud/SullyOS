@@ -7,7 +7,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ getBlobForRef: vi.fn() }));
-vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true, packageHas: () => false }));
+vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true, IS_PACKAGED_APP: true, packageHas: () => false }));
 vi.mock('./blobRef', () => ({ isBlobRef: (v: unknown) => typeof v === 'string' && v.startsWith('blobref:'), getBlobForRef: mocks.getBlobForRef, blobToDataUrl: vi.fn() }));
 vi.mock('./db', () => ({ DB: { getAsset: async () => null, saveAsset: async () => {} } }));
 vi.mock('./exportGuard', () => ({ confirmExportSafety: async () => true }));

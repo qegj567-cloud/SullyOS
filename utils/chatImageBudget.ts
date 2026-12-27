@@ -27,8 +27,8 @@ export const CHAT_IMAGE_BUDGET_BYTES = 12 * 1024 * 1024;
 export const LARGE_IMAGE_ROUND_NOTICE_KEY = 'chat_large_image_round_notice_shown';
 
 export const LARGE_IMAGE_ROUND_NOTICE: ConfirmRequestOptions = {
-    title: '这一轮的图片有点大',
-    message: '这一轮发出的图片已超过 8 MB。太大的原图可能会被 API 拦截、受网络影响无法上传，或极大占用模型上下文。若回复出现问题，请尝试减少原图数量。',
+    title: '本轮图片较大',
+    message: '本轮发送的图片已超过 8 MB。过大的原图可能会被 API 拦截、受网络影响无法上传，或大量占用模型上下文。若回复出现问题，请尝试减少原图数量。',
     confirmText: '知道了',
     cancelText: '',
     variant: 'info',

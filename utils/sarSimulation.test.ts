@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SAR_CLUB_STORAGE_KEY } from './vrWorld/sarClub';
 import { SAR_GACHA_STORAGE_KEY } from './vrWorld/sarGacha';
 import { SAR_MODULE_CATALOG, SAR_MODULE_SHOP_STORAGE_KEY } from './vrWorld/sarModuleShop';
-import { collectSARLocalBackup, restoreSARLocalBackup } from './vrWorld/sarBackup';
+import { restoreSARLocalBackup } from './vrWorld/sarBackup';
 import {
     SAR_SIMULATION_STORAGE_KEY,
     archiveSARSimulationRun,
@@ -26,6 +26,7 @@ import {
     saveSARIdentityCard,
     writeSARSimulationState,
 } from './vrWorld/sarSimulation';
+import { collectSARLocalBackup } from '../test/fixtures/legacySarBackup';
 
 const memoryStorage = () => {
     const values = new Map<string, string>();
@@ -336,6 +337,16 @@ describe('SAR 推演与备份状态', () => {
         expect(resolveSARSimulationApi(char, null, api('chat')).baseUrl).toBe('role');
         delete char.dialogueApi;
         expect(resolveSARSimulationApi(char, null, api('chat')).baseUrl).toBe('chat');
+    });
+
+    it('推理强度只认彼方自己的配置，回退到角色或全局时不带', () => {
+        const api = (reasoningEffort?: 'low' | 'high') => ({ baseUrl: 'https://x.invalid/v1', apiKey: '', model: 'test', reasoningEffort });
+        const char = { id: 'c', name: 'C', avatar: '', dialogueApi: api('high') } as any;
+        expect(resolveSARSimulationApi(char, api('low'), api('high')).reasoningEffort).toBe('low');
+        expect(resolveSARSimulationApi(char, api(), api('high')).reasoningEffort).toBeUndefined();
+        expect(resolveSARSimulationApi(char, null, api('high')).reasoningEffort).toBeUndefined();
+        delete char.dialogueApi;
+        expect(resolveSARSimulationApi(char, null, api('high')).reasoningEffort).toBeUndefined();
     });
 
     it('新备份会携带 SAR 四类本地状态', () => {

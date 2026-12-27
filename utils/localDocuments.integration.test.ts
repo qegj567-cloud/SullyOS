@@ -92,3 +92,55 @@ it('写入失败时把原因和键名记进报错日志，不带内容', async (
     const { describeConsoleErrorArgs } = await import('./networkFailureDiagnosis');
     expect(describeConsoleErrorArgs(logged.mock.calls[0]).message).toMatch(/chat_draft_….*空间不足/);
 });
+
+it('恢复写到一半整个浏览器被结束：重开后「导入中」标记还在，上一次的云端清理已作废', async () => {
+    const marks = async () => {
+        const { IMPORT_IN_PROGRESS_KEY } = await import('./backupImportPolicy');
+        const { readCloudCheck } = await import('./amsgCloudCheckMark');
+        return { importing: localStorage.getItem(IMPORT_IN_PROGRESS_KEY), cloud: readCloudCheck() };
+    };
+    const { docs, spaces } = await start();
+    const { exportUserSpaces, importUserSpaces } = await import('./userSpaceBackup');
+    const { createImportProgressMarker } = await import('./backupImportPolicy');
+    const { commitSpaceRows } = await import('./userSpaceData');
+    const { openSpaceDB } = await import('./db');
+    const { AMSG_OWNER_CHECK_AFTER_IMPORT_LS_KEY } = await import('./amsgCloudCheckMark');
+    await commitSpaceRows(await openSpaceDB('default'), { characters: [{ id: 'a', name: '小明' }] });
+    const zip = await JSZip.loadAsync(await (await exportUserSpaces('full', 'all')).arrayBuffer());
+    localStorage.setItem(AMSG_OWNER_CHECK_AFTER_IMPORT_LS_KEY, 'https://w.test');
+    await docs.flushLocalDocuments();
+    const marker = createImportProgressMarker('backup.zip');
+    const transaction = IDBDatabase.prototype.transaction;
+    const spy = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, stores, mode, options) {
+        if (mode === 'readwrite' && this.name === 'AetherOS_Data' && [stores].flat().includes('characters')) throw new Error('进程结束');
+        return transaction.call(this, stores, mode, options);
+    });
+    await expect(importUserSpaces(zip, false, { onBeforeWrite: () => marker.beginWrite() })).rejects.toThrow('进程结束');
+    spy.mockRestore();
+    // 浏览器攒着没写的 localStorage 全部丢掉，只剩已提交的 IndexedDB
+    native.clear();
+    await start();
+    const reopened = await marks();
+    expect(reopened.importing).toContain('"phase":"database"');
+    expect(reopened.cloud).toBeNull();
+    expect(spaces.isSharedSpaceKey(AMSG_OWNER_CHECK_AFTER_IMPORT_LS_KEY)).toBe(true);
+
+    // 用同一份包重试成功，清除也已落盘，再重开不再提示
+    const again = await import('./userSpaceBackup'), retry = (await import('./backupImportPolicy')).createImportProgressMarker('backup.zip');
+    await again.importUserSpaces(zip, false, { onBeforeWrite: () => retry.beginWrite() });
+    expect((await marks()).importing).not.toBeNull(); // 恢复清理设置时不会把它一并清掉
+    await retry.clear();
+    native.clear();
+    await start();
+    expect((await marks()).importing).toBeNull();
+});
+
+it('旧版留在 localStorage 里的「导入中」标记迁进来，不进备份', async () => {
+    native.setItem('sullyos_import_in_progress_v1', '{"phase":"database"}');
+    await start();
+    expect(localStorage.getItem('sullyos_import_in_progress_v1')).toBe('{"phase":"database"}');
+    expect(native.getItem('sullyos_import_in_progress_v1')).toBeNull();
+    const { exportUserSpaces } = await import('./userSpaceBackup');
+    const zip = await JSZip.loadAsync(await (await exportUserSpaces('full', 'all')).arrayBuffer());
+    expect(await zip.file('user-spaces.json')!.async('string')).not.toContain('import_in_progress');
+});

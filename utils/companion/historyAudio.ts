@@ -2,7 +2,7 @@ import { pcmToWav } from '../voiceStream';
 
 /** Keep single files byte-for-byte. Join independently encoded TTS chunks into one seekable file. */
 export async function companionHistoryAudio(parts: readonly Blob[]): Promise<Blob> {
-  if (!parts.length) throw new Error('这句话还没有语音');
+  if (!parts.length) throw new Error('此语句暂无语音');
   if (parts.length === 1) return parts[0];
   const sampleRate = 44100;
   const decoder = new OfflineAudioContext(1, 1, sampleRate);

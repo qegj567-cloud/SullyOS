@@ -42,7 +42,7 @@ const loadScript = (src: string): Promise<void> => new Promise((resolve, reject)
   script.src = src;
   script.async = true;
   script.dataset.live2dCore = src;
-  script.onload = () => hasCore() ? resolve() : reject(new Error('Cubism Core 脚本已加载，但没有注册运行时。'));
+  script.onload = () => hasCore() ? resolve() : reject(new Error('Cubism Core 脚本已加载，但未注册运行时。'));
   script.onerror = () => {
     script.remove();
     reject(new Error(`无法加载 ${src}`));
@@ -63,7 +63,7 @@ const findLocalCore = async (): Promise<string | null> => {
 
 /** Load the proprietary Cubism Core without bundling or redistributing it. */
 export const ensureLive2DCubismCore = (): Promise<void> => {
-  if (typeof window === 'undefined') return Promise.reject(new Error('Live2D 只能在浏览器中运行。'));
+  if (typeof window === 'undefined') return Promise.reject(new Error('Live2D 仅支持在页面中运行。'));
   if (hasCore()) return Promise.resolve();
   if (corePromise) return corePromise;
   corePromise = (async () => {
@@ -77,11 +77,11 @@ export const ensureLive2DCubismCore = (): Promise<void> => {
       }
     }
     // iOS 安装包不执行包外脚本，Core 由 build:ios 下载进包（docs/ios-package.md）
-    if (IS_IOS_PACKAGE) throw new Error('Cubism Core 加载失败：安装包里缺少 live2dcubismcore.min.js。');
+    if (IS_IOS_PACKAGE) throw new Error('Cubism Core 加载失败：安装包中缺少 live2dcubismcore.min.js。');
     try {
       await loadScript(OFFICIAL_CUBISM_CORE);
-    } catch {
-      throw new Error('Cubism Core 加载失败。请联网重试，或将官方 live2dcubismcore.min.js 放进 public/vendor/。');
+    } catch (error) {
+      throw new Error('Cubism Core 加载失败，请检查网络后重试。', { cause: error });
     }
   })().catch(error => {
     corePromise = null;

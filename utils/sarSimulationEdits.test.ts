@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DB } from './db';
 import { safeFetchJson } from './safeApi';
-import { buildSARArchiveMarkdown, deleteSARIdentityCard, loadSARSimulationMessages, parseSARSimulationReply, readSARSimulationState, runSARSimulationTurn, startSARSimulationRun, SAR_SIMULATION_STORAGE_KEY } from './vrWorld/sarSimulation';
+import { archiveSARSimulationRun, buildSARArchiveMarkdown, deleteSARIdentityCard, loadSARSimulationMessages, parseSARSimulationReply, readSARSimulationState, runSARSimulationTurn, startSARSimulationRun, SAR_SIMULATION_STORAGE_KEY } from './vrWorld/sarSimulation';
 import { findSARPendingReply, replaceSARSimulationReply, replaceSARSimulationUserMessage, resolveSARReplyRetry } from './vrWorld/sarSimulationEdits';
-vi.mock('./safeApi', () => ({ safeFetchJson: vi.fn() }));
+vi.mock('./safeApi', async original => ({ ...await original<typeof import('./safeApi')>(), safeFetchJson: vi.fn() }));
 vi.mock('./vrWorld/vrApi', () => ({ getVRApi: async () => null, logVRApiCall: vi.fn() }));
 let serial=0;
 async function seed(completed=false) {
@@ -46,6 +46,17 @@ describe('SAR 档案删除与格式容错', () => {
         expect(result.reply).toBe('他抬头："记得。"');
         expect(result.run.interactionsUsed).toBe(3);
         expect(result.messages).toHaveLength(before.length+2);
+    });
+    it('等待回复期间在别处封存时，不写入这一轮，也不消耗次数', async () => {
+        const input = await seed();
+        const before = await loadSARSimulationMessages(input.run.id);
+        vi.mocked(safeFetchJson).mockImplementationOnce(async () => {
+            archiveSARSimulationRun(input.run.id);
+            return { choices: [{ message: { content: '<SAR_SCENE><character>他抬头。</character></SAR_SCENE>' } }] };
+        });
+        await expect(runSARSimulationTurn({ ...input, userText: '继续' })).rejects.toThrow('未保存');
+        expect(await loadSARSimulationMessages(input.run.id)).toEqual(before);
+        expect(readSARSimulationState().runs[0]).toMatchObject({ status: 'archived', interactionsUsed: 2 });
     });
     it('删除身份卡及全部实例正文，不动另一张卡和原角色私聊', async () => {
         const input = await seed();

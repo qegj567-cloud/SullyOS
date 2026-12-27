@@ -91,10 +91,10 @@ const useRescueAlertSnapshot = () =>
   useSyncExternalStore(subscribeRescueAlert, getRescueAlertSnapshot, getRescueAlertSnapshot);
 
 const statusText = (record: StoredRescueRecord): string => {
-  if (record.report.active) return '现在仍开着';
+  if (record.report.active) return '目前仍处于开启状态';
   const endedAt = record.report.episode?.endedAt ?? null;
   if (endedAt) return `已于 ${formatLocalTime(endedAt)} 关闭`;
-  if (!record.report.episode && record.lastActiveSeenAt) return `最近一次确认开着是 ${formatLocalTime(record.lastActiveSeenAt)}`;
+  if (!record.report.episode && record.lastActiveSeenAt) return `最近一次确认开启的时间：${formatLocalTime(record.lastActiveSeenAt)}`;
   return '已关闭（关闭时间未知）';
 };
 
@@ -104,17 +104,17 @@ const TraceList: React.FC<{ record: StoredRescueRecord }> = ({ record }) => {
   if (episode) rows.push(['首次发现', formatLocalTime(episode.firstSeenAt)]);
   rows.push(['当前状态', statusText(record)]);
   if (episode) {
-    rows.push(['导出', episode.exportCount > 0 ? `${episode.exportCount} 次，最近一次 ${formatLocalTime(episode.lastExportAt)}` : '没有记录']);
-    rows.push(['读取数据', episode.itemReads > 0 ? `${episode.itemReads} 条，最近一次 ${formatLocalTime(episode.lastReadAt)}` : '没有记录']);
+    rows.push(['导出', episode.exportCount > 0 ? `${episode.exportCount} 次，最近一次 ${formatLocalTime(episode.lastExportAt)}` : '无']);
+    rows.push(['读取数据', episode.itemReads > 0 ? `${episode.itemReads} 条，最近一次 ${formatLocalTime(episode.lastReadAt)}` : '无']);
     rows.push(['口令错误', `${episode.failedAttempts} 次`]);
     rows.push(['开启通知', episode.pushedAt
       ? `推送给 ${episode.pushTargets} 台设备，成功 ${episode.pushDelivered} 台`
-      : '没有推送记录']);
+      : '无']);
   }
   return (
     <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 space-y-1.5">
       <p className="text-xs font-bold text-slate-500">Worker 留下的记录</p>
-      {!episode && <p className="text-[13px] leading-relaxed text-slate-700">没有拿到具体记录，可能已被删除，也可能 Worker 暂时读不到。</p>}
+      {!episode && <p className="text-[13px] leading-relaxed text-slate-700">未取得具体记录，可能已被删除，也可能 Worker 暂时无法读取。</p>}
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[13px] leading-relaxed">
         {rows.map(([label, value]) => (
           <React.Fragment key={label}>
@@ -125,7 +125,7 @@ const TraceList: React.FC<{ record: StoredRescueRecord }> = ({ record }) => {
       </dl>
       {record.cloudRecordMismatch && (
         <p className="text-[13px] leading-relaxed text-amber-700">
-          Worker 这次报回的记录比这台设备之前保存的少，可能被人删改过，也可能只是暂时读不到。上面显示的是这台设备保存过的最完整的一份。
+          Worker 本次返回的记录少于此设备之前保存的记录，可能已被人删改，也可能只是暂时无法读取。以上显示的是此设备保存过的最完整的一份。
         </p>
       )}
     </div>
@@ -222,25 +222,25 @@ export default function AmsgRescueAlert() {
           <p className="text-[15px] font-bold leading-relaxed text-red-600">{RESCUE_ALERT_HEADLINE}</p>
           {record.report.active && (
             <p className="text-[14px] leading-relaxed text-slate-800">
-              救援模式现在仍开着。如果是你本人在救数据，救完记得在 Cloudflare 面板删掉 <code className="rounded bg-slate-100 px-1 text-[13px]">AMSG_RESCUE_TOKEN</code>。
+              救援模式目前仍处于开启状态。如果是你本人正在恢复数据，完成后请在 Cloudflare 面板删除 <code className="rounded bg-slate-100 px-1 text-[13px]">AMSG_RESCUE_TOKEN</code>。
             </p>
           )}
           <TraceList record={record} />
           <div className="space-y-2">
-            <p className="text-sm font-bold text-slate-800">要做什么</p>
+            <p className="text-sm font-bold text-slate-800">处理步骤</p>
             <ol className="list-decimal space-y-1.5 pl-5 text-[13px] leading-relaxed text-slate-700">
-              <li>到各 AI 服务商后台，把 API Key 全部作废并重新生成。</li>
-              <li>工具凭据（Notion、飞书、小红书 Cookie 等）同样去对应服务作废重建。</li>
+              <li>前往各 AI 服务商后台，将 API Key 全部作废并重新生成。</li>
+              <li>工具凭据（Notion、飞书、小红书 Cookie 等）同样前往对应服务作废并重建。</li>
               <li>修改 Cloudflare 密码，并开启两步验证。</li>
-              <li>作废所有不认识的 Cloudflare API Token。</li>
-              <li>到 Cloudflare 的审计日志（Audit Logs）查是谁、什么时候改了 Worker。审计日志不能被删除，是唯一可信的记录。</li>
-              <li>如果救援模式还开着、而且不是你开的，到 Worker 设置里删掉 <code className="rounded bg-slate-100 px-1 text-[12px]">AMSG_RESCUE_TOKEN</code>。</li>
+              <li>作废所有来源不明的 Cloudflare API Token。</li>
+              <li>在 Cloudflare 的审计日志（Audit Logs）中查看 Worker 的修改者和修改时间。审计日志不能被删除，是唯一可信的记录。</li>
+              <li>如果救援模式仍处于开启状态且并非由你开启，请前往 Worker 设置删除 <code className="rounded bg-slate-100 px-1 text-[12px]">AMSG_RESCUE_TOKEN</code>。</li>
             </ol>
             <a
               href={AUDIT_LOG_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-block text-[13px] font-bold text-red-700 underline underline-offset-2"
+              className="relative before:absolute before:-inset-x-2 before:-inset-y-2 before:content-[''] inline-block text-[13px] font-bold text-red-700 underline underline-offset-2"
             >
               打开 Cloudflare 审计日志
             </a>
@@ -272,7 +272,7 @@ export const AmsgRescueSettingsBanner: React.FC = () => {
   return (
     <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 space-y-2 [color-scheme:light]">
       <p className="text-[13px] font-bold leading-relaxed text-red-700">
-        这台 Worker 已开启、或近 7 天内开启过救援模式。若非本人操作，数据可能已泄露，请立刻修改重要凭据。
+        此 Worker 已开启、或近 7 天内开启过救援模式。若非本人操作，数据可能已泄露，请立刻修改重要凭据。
       </p>
       <button
         type="button"

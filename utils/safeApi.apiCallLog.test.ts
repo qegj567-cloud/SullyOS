@@ -60,17 +60,17 @@ describe('safeFetchJson API log fallback', () => {
         expect(fetchMock).toHaveBeenCalledOnce();
     });
 
-    it('never retries a billable chat completion after a retryable HTTP status', async () => {
+    it('never resends a billable chat completion after a gateway timeout', async () => {
         const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(
             JSON.stringify({ error: { message: 'upstream unavailable' } }),
-            { status: 503, headers: { 'content-type': 'application/json' } },
+            { status: 504, headers: { 'content-type': 'application/json' } },
         ));
 
         await expect(safeFetchJson(
             'https://api.test/v1/chat/completions',
             { method: 'POST', body: JSON.stringify({ model: 'paid-model', messages: [] }) },
             2,
-        )).rejects.toThrow('API Error 503');
+        )).rejects.toThrow('API Error 504');
 
         expect(fetchMock).toHaveBeenCalledOnce();
     });

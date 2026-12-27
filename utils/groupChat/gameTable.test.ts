@@ -62,10 +62,10 @@ describe('群聊小游戏面板', () => {
         expect(table().textContent).toContain('秘密选项的理由');
         expect(onPublish).not.toHaveBeenCalled();
         onPublish.mockRejectedValueOnce(new Error('full')).mockResolvedValueOnce();
-        await click('发战报到群聊');
+        await click('发送战报至群聊');
         expect(table().textContent).toContain('战报未能写入群聊');
         await click('重试');
-        expect(button('战报已发到群聊').disabled).toBe(true);
+        expect(button('战报已发送至群聊').disabled).toBe(true);
         expect(onPublish.mock.calls[0]).toEqual(onPublish.mock.calls[1]);
     });
 
@@ -108,7 +108,7 @@ describe('群聊小游戏面板', () => {
         await click('结束猜测并揭晓'); await click('揭晓谜底');
         expect(table().textContent).toContain('雨伞');
         expect(table().querySelector('.gg-ledger')!.textContent).not.toContain('北');
-        await click('发战报到群聊');
+        await click('发送战报至群聊');
         expect(onPublish.mock.calls[0][0].html?.match(/<svg /g)).toHaveLength(2);
         expect(onPublish.mock.calls[0][0].text).toContain('苹果');
         expect(guessDrawing).not.toHaveBeenCalled();
@@ -121,7 +121,7 @@ describe('群聊小游戏面板', () => {
         await click('开始本局');
         const signal = ask.mock.calls[0][2] as AbortSignal;
         await act(async () => { expect(handleLocalBack()).toBe(true); });
-        await click('接着玩');
+        await click('继续游戏');
         expect(signal.aborted).toBe(false);
         await act(async () => { handleLocalBack(); });
         await click('退出本局');
@@ -134,12 +134,33 @@ describe('群聊小游戏面板', () => {
         expect(onClose).toHaveBeenCalledOnce();
     });
 
+    it('开局等待时能停，回到选人页；有人失败时写明原因，重试不再问已经作答的人', async () => {
+        let hold = true;
+        ask.mockImplementation((id: string) => hold ? new Promise(() => {})
+            : id === 'b' && ask.mock.calls.filter(([who]) => who === 'b').length < 3 ? Promise.reject(new TypeError('Failed to fetch'))
+                : Promise.resolve(JSON.stringify({ choice: '面包店', reason: '理由' })));
+        await click('默契避雷'); await click('开始本局');
+        await click('停止');
+        expect((ask.mock.calls[0][2] as AbortSignal).aborted).toBe(true);
+        expect(button('开始本局').disabled).toBe(false);
+        hold = false;
+        await click('开始本局');
+        const alert = table().querySelector('[role=alert]')!.textContent!;
+        expect(alert).toContain('API 请求失败');
+        expect(alert).not.toContain('Failed to fetch');
+        ask.mockClear();
+        ask.mockResolvedValue(JSON.stringify({ choice: '面包店', reason: '理由' }));
+        await click('重试');
+        expect(ask.mock.calls.map(([id]) => id)).toEqual(['b']);
+        expect(button('锁定选择')).toBeDefined();
+    });
+
     it('identifies failed visual guesses without inventing a score or blocking a human win', async () => {
         vision.enabled = true;
         vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
         ask.mockResolvedValueOnce('{}').mockResolvedValueOnce('{"strokes":[[[10,10],[30,30]]]}');
         await click('你画我猜'); await click('开始本局');
-        expect(table().textContent).toContain('没能生成可显示的草图');
+        expect(table().textContent).toContain('未能生成可显示的草图');
         await click('重试'); await enter('雨伞'); await click('提交猜测');
         expect(table().textContent).toContain('小何 猜中了');
         expect(table().textContent).toContain('已跳过北的猜测');

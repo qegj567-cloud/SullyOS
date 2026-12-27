@@ -42,11 +42,11 @@ try {
     const state = await page.evaluate(() => JSON.parse(localStorage.getItem('vr_sar_simulations_v1')));
     assert.equal(state.runs[0].interactionsUsed, 3);
     assert.equal(state.runs[0].maxInteractions, 50);
-    await button('返回身份卡').click(); await button('删除这张档案').click();
+    await button('返回身份卡').click(); await button('删除此档案').click();
     assert(await page.getByRole('alertdialog').evaluate(el => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }), 'confirmation stays inside the viewport after scrolling');
     await page.screenshot({ path: `${out}/delete-320.png` });
     await button('取消').click(); assert(await button('继续故事').isEnabled());
-    await button('删除这张档案').click(); await button('确认删除档案').click();
+    await button('删除此档案').click(); await button('确认删除档案').click();
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('vr_sar_simulations_v1')).cards.length === 0);
     const remaining = await page.evaluate(async () => {
         const { loadSARSimulationMessages } = await import('/utils/vrWorld/sarSimulation.ts');

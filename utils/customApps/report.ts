@@ -4,11 +4,12 @@
 // 只发 App 的身份、被拒的那次写入是哪个入口、用户填的原因和应用版本；不带用户名、角色名和设备信息。
 // 被拒的内容原文和安装包是附件，用户勾了才带；安装包是代码和 manifest 两个文件。
 import { APP_VERSION, BUILD_LABEL } from '../buildInfo';
+import { packageHas } from '../iosPackage';
 import { LEGAL_CONTACT_EMAIL } from '../legalConsent';
 import { PACKAGE_MANIFEST_MAX_BYTES } from './limits';
 import type { CustomAppWritePurpose, CustomAppWriteTarget, InstalledCustomApp } from './types';
 
-export const CUSTOM_APP_REPORT_URL = `${(import.meta.env.VITE_APP_REPORT_URL || 'https://report.yukine.cc').replace(/\/$/, '')}/report`;
+export const CUSTOM_APP_REPORT_URL = `${(import.meta.env.VITE_APP_REPORT_URL || 'https://report.atsully.to0v0.com').replace(/\/$/, '')}/report`;
 export const CUSTOM_APP_REPORT_EMAIL = LEGAL_CONTACT_EMAIL;
 /** 每个附件的上限，和 worker/app-report 的 ATTACHMENT_MAX_BYTES 是同一个数。 */
 export const REPORT_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;
@@ -23,7 +24,7 @@ export const REPORT_TARGET_TEXT: Record<CustomAppWriteTarget, string> = {
   'chat.text': '私聊消息',
   'chat.html': '私聊卡片',
   'worldbook.entry': '世界书条目',
-  'worldbook.character': '挂给角色的世界书条目',
+  'worldbook.character': '挂载至角色的世界书条目',
   'memory.daily': '日度记忆',
   'memory.palace': '记忆宫殿',
   'bank.transaction': '银行收支',
@@ -119,6 +120,8 @@ export async function sendCustomAppReport(
   choices: CustomAppReportChoices,
   fetchImpl: typeof fetch = (input, init) => fetch(input, init),
 ): Promise<CustomAppReportResult> {
+  // App Store 构建不带自定义 App，不发请求（docs/ios-package.md）
+  if (!packageHas('customApps')) return 'failed';
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), SEND_TIMEOUT_MS);
   try {
@@ -154,14 +157,14 @@ export function customAppReportText(prepared: PreparedCustomAppReport, choices: 
   ];
   if (write) {
     const as = write.as ? ` · 以${write.as === 'user' ? '用户' : '角色'}名义` : '';
-    lines.push(`被拒的写入：${write.label}（${write.purposeId}）· ${REPORT_TARGET_TEXT[write.target]}${as} · ${write.trigger === 'user' ? '用户点按' : '自动'}`);
+    lines.push(`被拒绝的写入：${write.label}（${write.purposeId}）· ${REPORT_TARGET_TEXT[write.target]}${as} · ${write.trigger === 'user' ? '用户点按' : '自动'}`);
   }
   lines.push(`原因：${normalized || '未填'}`, `应用版本：${client.version} · ${client.build}`);
-  if (choices.attachPackage) lines.push('安装包：文字里附不上，只有上面的代码指纹');
+  if (choices.attachPackage) lines.push('安装包：无法以文字附上，仅提供以上代码指纹');
   if (choices.attachContent && reportAttachmentFits(prepared.content)) {
     const chars = [...new TextDecoder().decode(prepared.content)];
     const cut = chars.length > contentMaxChars;
-    lines.push('被拒的内容：', cut ? `${chars.slice(0, contentMaxChars).join('')}……\n（内容较长，请用复制的文字）` : chars.join(''));
+    lines.push('被拒绝的内容：', cut ? `${chars.slice(0, contentMaxChars).join('')}……\n（内容较长，完整内容请使用复制的文字）` : chars.join(''));
   }
   return lines.join('\n');
 }

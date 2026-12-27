@@ -115,7 +115,7 @@ export function SARModuleMonitor() {
                             ? <button type="button" onClick={() => end(entry)} aria-label={`提前结束${entry.name}的模块`}>提前结束</button>
                             : <small>解除提醒剩 {entry.runtime.afterglowTurns} 轮</small>}</div>
                 </li>)}</ul>
-                <p>成功回复一次算一轮。提前结束后，下次回复就会收到解除提示；正在生成的这一条可能仍受影响。</p>
+                <p>每次成功回复计为一轮。提前结束后，下次回复会收到解除提示；正在生成的回复可能仍受影响。</p>
             </div>}
         </section>
     </div>;

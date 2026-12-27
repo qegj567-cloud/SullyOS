@@ -11,6 +11,15 @@ describe('CallApp runtime references', () => {
     expect(source).toContain("selectedChar?.videoCallPerformanceQuality === 'high'");
   });
 
+  it('视频通话的表演人格和动作编排失败就用本机动作，不自动重试；通话回复照常重试', () => {
+    const source = readFileSync(path.resolve(__dirname, '../apps/CallApp.tsx'), 'utf8');
+    for (const purpose of ['生成视频表演人格', '视频动作排练']) {
+      const end = source.indexOf(`purpose: '${purpose}'`);
+      expect(source.slice(source.lastIndexOf('safeFetchJson(', end), end)).toContain('__sullyAutoRetries: 0');
+    }
+    expect(source.match(/__sullyAutoRetries/g)).toHaveLength(2);
+  });
+
   it('keeps the master call-runtime bridges present beside the custom video stage', () => {
     const source = readFileSync(path.resolve(__dirname, '../apps/CallApp.tsx'), 'utf8');
 
@@ -59,7 +68,7 @@ describe('CallApp runtime references', () => {
     const dictation = source.slice(source.indexOf('onFinal: (t) => {'), source.indexOf('onTranscribing: (busy)'));
     expect(dictation).toContain('setDraftInput(draftPrefix + t)');
     expect(dictation).not.toContain('requestAssistantReply');
-    expect(source).toContain("await requestAssistantReply(input, userDbId, pendingTouchesForTurn, true, userCameraSnapshotForTurn)");
+    expect(source).toContain("await requestAssistantReply(input, [userDbId], pendingTouchesForTurn, true, userCameraSnapshotForTurn)");
     expect(source).toContain("{sendingBusy ? '…' : '发送'}");
     expect(source).toMatch(/const beginSelectedCall[\s\S]*?setViewMode\('in-call'\);\s+setCallStartedAt\(Date\.now\(\)\);\s+setCallState\('listening'\);/);
     expect(source).toContain('fireIdleNudge');
@@ -90,12 +99,11 @@ describe('CallApp runtime references', () => {
     expect(source).toContain('shouldKeepNativeCallAudio');
     expect(source).not.toContain('<audio');
     expect(preferenceSheetSource).toContain('不改变聊天页的语音设置');
-    expect(preferenceSheetSource).toContain('语音和视频通话都只在你点“播放语音”时才生成');
+    expect(preferenceSheetSource).toContain('语音和视频通话仅在点击“播放语音”时生成');
   });
 
-  it('opens call preferences directly from the existing entry without an update notice', () => {
+  it('opens call preferences directly from the existing entry', () => {
     const source = readFileSync(path.resolve(__dirname, '../apps/CallApp.tsx'), 'utf8');
-    expect(source).not.toContain('<CallUpdateAnnouncement');
     expect(source).toContain('onClick={openCallPreferencesPanel} title="通话偏好"');
     expect(source).toContain('setShowCallPreferences(true)');
   });
@@ -134,7 +142,8 @@ describe('CallApp runtime references', () => {
   it('pins voice and video setup actions to the same viewport bottom edge', () => {
     const source = readFileSync(path.resolve(__dirname, '../apps/CallApp.tsx'), 'utf8');
 
-    expect(source).toContain('relative z-10 flex h-full min-h-0 flex-col overflow-hidden px-5');
+    // 展开「模型画质」后内容超过一屏，要能滚到按钮；没超过时角色列表撑满，按钮照样贴底
+    expect(source).toContain('relative z-10 flex h-full min-h-0 flex-col overflow-x-hidden overflow-y-auto overscroll-contain px-5');
     expect(source).toContain("paddingBottom: 'max(1.25rem, var(--safe-bottom, 0px))'");
     expect(source).toContain('className="shrink-0 pt-4 space-y-2.5" data-testid="call-role-actions"');
   });
@@ -186,13 +195,14 @@ describe('CallApp runtime references', () => {
     expect(source).toContain('prepareUserCameraSnapshot(messages, userCameraSnapshot)');
     expect(source).toContain('userCameraSnapshot ? 0 : 2');
     expect(source).toContain('isVisionInputUnsupportedError(error)');
-    expect(source).toContain('await requestAssistantReply(input, userDbId, pendingTouchesForTurn, true, userCameraSnapshotForTurn)');
+    expect(source).toContain('await requestAssistantReply(input, [userDbId], pendingTouchesForTurn, true, userCameraSnapshotForTurn)');
     expect(source).toContain('await pruneCallSnapshots(selectedChar.id, currentSessionId)');
     expect(source).toContain('cameraSnapshotExpired: true');
     expect(source).toContain('<CallSnapshotImage imageRef={item.cameraSnapshotRef} expired={item.cameraSnapshotExpired} />');
     expect(source).toContain('for (const snapshotRef of snapshotRefs) await deleteBlobRef(snapshotRef)');
     expect(source).toContain('data-testid="user-camera-emotion-readout"');
-    expect(source).toContain('className="absolute right-4 top-4 z-30"');
+    // 右上角是舞台工具键，层级更高；小窗要再往左让 3.25rem，切换摄像头才不会被整个盖住
+    expect(source).toContain('className="absolute right-[calc(max(0.75rem,var(--safe-right,0px))+3.25rem)]');
     expect(source).toContain('data-testid="user-camera-preview-size-picker"');
     expect(source).toContain('data-testid={`user-camera-preview-size-${option.id}`}');
     expect(source).toContain("return saved === 'small' || saved === 'medium' || saved === 'large' ? saved : 'medium'");
@@ -200,21 +210,8 @@ describe('CallApp runtime references', () => {
       expect(source).toContain(`id: '${size}'`);
     }
     expect(source).toContain("const [userCameraMode, setUserCameraMode] = useState<UserCameraMode>('off')");
-    expect(source).toContain('这张图只用于画面，不会发送给角色');
+    expect(source).toContain('此图片仅用于画面，不会发送给角色');
     expect(source).toContain("userCameraStreamRef.current?.getTracks().forEach(track => track.stop())");
-  });
-
-  it('backs retained call snapshots up as media while text-only exports keep [图片]', () => {
-    const exportSource = readFileSync(path.resolve(__dirname, '../context/OSContext.tsx'), 'utf8');
-
-    // v3 起快照令牌不再逐 store 解析：onSerialized 从落包文本统一收集、二进制走 blobs/* 旁路。
-    // 这里锚收集管线本体——它一旦被移走，cameraSnapshotRef 的二进制就不再随备份。
-    expect(exportSource).toContain('onSerialized: collectSerialized');
-    expect(exportSource).toContain('collectBlobRefs(s, referencedBlobTokens)');
-    expect(exportSource).toContain('await writeBlobsToZip(');
-    expect(exportSource).toContain("metadata.cameraSnapshotExpired = true");
-    expect(exportSource).toMatch(/\|\|\s*(?:!!)?\w+\.metadata\?\.cameraSnapshotRef\b/);
-    expect(exportSource).toContain("companionAvatar: c.companionAvatar");
   });
 
   it('guides dynamic/static avatar selection, wardrobe and camera privacy before the first video call', () => {
@@ -233,9 +230,9 @@ describe('CallApp runtime references', () => {
     expect(guideSource).toContain("['upload', '静态图片']");
     expect(guideSource).toContain("['date', '见面立绘']");
     expect(guideSource).toContain('校准构图、动作与真·衣橱');
-    expect(guideSource).toContain('下次打开仍从关闭开始');
-    expect(guideSource).toContain('本地情绪只注入');
-    expect(guideSource).toContain('静态机位永远不随消息发送');
+    expect(guideSource).toContain('下次打开时恢复为关闭');
+    expect(guideSource).toContain('本地情绪仅注入');
+    expect(guideSource).toContain('静态画面的图片不会随消息发送');
     expect(stageSource).toContain('testId="video-call-static-portrait-stage"');
     expect(stageSource).toContain('staticAvatarActive ? `static-${staticAvatarSource}`');
   });
@@ -264,7 +261,7 @@ describe('CallApp runtime references', () => {
 
     expect(source).toContain('setPendingVRoidImport({ file, characterId: character.id, projectFile: false })');
     expect(source).toContain('const confirmVRoidImport = async () =>');
-    expect(warningSource).toContain('并不是本次版本的开发重点');
+    expect(warningSource).toContain('并非本次版本的开发重点');
     expect(warningSource).toContain('可能存在各种 Bug');
   });
 });

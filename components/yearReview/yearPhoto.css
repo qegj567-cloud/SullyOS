@@ -1,0 +1,333 @@
+.yr-scene {
+    position: relative;
+    width: 100%;
+    flex: none;
+    aspect-ratio: 2;
+    border-radius: 20px;
+    overflow: hidden;
+    isolation: isolate;
+}
+.yr-cast, .yr-pair > span {
+    position: absolute;
+    inset: 0 0 13%;
+    display: flex;
+    justify-content: center;
+    align-items: flex-end;
+}
+.yr-figure, .yr-pair > span > span {
+    position: relative;
+    height: 80%;
+    width: 34%;
+    margin: 0 -1%;
+    display: flex;
+    justify-content: center;
+    align-items: flex-end;
+    transform-origin: bottom center;
+}
+.yr-scene[data-pair] .yr-figure { margin: 0 -4%; }
+.yr-scene[data-pair] .yr-figure:not([data-body]) img { max-width: 78%; }
+.yr-scene[data-pair] .yr-figure[data-body], .yr-pair > span > span { margin: 0 -8%; }
+.yr-pair { position: absolute; inset: 0; visibility: hidden; }
+.yr-pair[data-ready] { visibility: visible; }
+.yr-pair[data-ready] + .yr-cast { visibility: hidden; }
+.yr-pair > span > span > svg { width: 100%; height: 100%; overflow: visible; }
+
+.yr-figure::before, .yr-pair > span > span::before {
+    content: '';
+    position: absolute;
+    bottom: 1%;
+    left: 20%;
+    width: 60%;
+    height: 8%;
+    background: #b3c8bf73;
+    border-radius: 50%;
+    z-index: -1;
+}
+.yr-figure img { position: relative; bottom: -3%; }
+/* 02 素体在同尺寸的桌宠缩略图中比 01 多留约 13% 的脚下空白。 */
+.yr-figure[data-body="02"] img { bottom: -15%; }
+.yr-figure[data-body="02"] .yr-live { top: 14%; bottom: -14%; }
+.yr-snow {
+    position: absolute;
+    inset: -20px 0 0;
+    background: radial-gradient(circle at 8px 7px, white 1.5px, transparent 2px) 0 0 / 64px 60px;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .yr-snow { animation: yr-fall 7s linear infinite; }
+    .yr-figure { animation: yr-arrive 420ms backwards; }
+    .yr-figure:nth-child(2) { animation-delay: 90ms; }
+    .yr-scene[data-pair] .yr-figure {
+        --tilt: 4deg;
+        animation: yr-arrive 420ms backwards, yr-lean 6.4s ease-in-out infinite;
+    }
+    .yr-scene[data-pair] .yr-figure:nth-child(2) {
+        --tilt: -4deg;
+        animation-delay: 90ms, 430ms;
+    }
+    .yr-heart { animation: yr-heartbeat 6.4s ease-in-out infinite; }
+    .yr-option { transition: background-color 160ms, border-color 160ms; }
+    .yr-option:active { transform: scale(.97); }
+}
+@keyframes yr-lean {
+    0%, 9%, 59%, 100% { transform: rotate(0); }
+    23%, 44% { transform: rotate(var(--tilt)); }
+}
+@keyframes yr-heartbeat {
+    0%, 25%, 62%, 100% { transform: scale(.76); }
+    32% { transform: translateY(-2px) scale(1.16); }
+    37%, 50% { transform: translateY(-1px) scale(1); }
+    42% { transform: translateY(-2px) scale(1.1); }
+}
+@keyframes yr-arrive {
+    0% { opacity: 0; transform: translateY(12px) scale(.9); }
+    65% { transform: translateY(-4px); }
+    100% { opacity: 1; transform: none; }
+}
+@keyframes yr-fall { to { background-position: 0 60px; } }
+
+.yr-live, .yr-live > span {
+    position: absolute;
+    display: block;
+    inset: 0;
+    pointer-events: none;
+}
+.yr-live { visibility: hidden; }
+.yr-live[data-ready] { visibility: visible; }
+.yr-live[data-ready] + img { visibility: hidden; }
+.yr-live svg { overflow: visible; }
+
+.yr-studio .pet-studio {height:100%; padding-top:var(--chrome-top,0px); padding-bottom:var(--safe-bottom,0px)}
+.yr-studio iframe {width:100%; height:100%; border:0}
+.yr-editor { container-type:size; background: linear-gradient(#e6eee6 0%, #f5f6f2 45%, #faf9f4); }
+.yr-year {
+    display:flex; align-items:center; justify-content:center; gap:14px;
+    color:#52684e; font:italic 600 32px/1.08 Georgia, serif;
+    letter-spacing:.035em;
+}
+.yr-year span { color:#b89052; font:normal 14px/1 serif; }
+.yr-option {
+    display:flex; align-items:center; justify-content:center; flex-direction:column;
+    gap:4px; min-width:0; padding:7px 2px; border-radius:16px;
+    color:#526054; background:#ffffffdb; border:2px solid transparent;
+    font-size:12px; font-weight:600;
+}
+.yr-option[aria-pressed=true] {color:#394e36; background:#eaf0e5; border-color:#6b815e}
+.yr-swatch {display:flex; width:100%; height:49px; align-items:center; justify-content:center}
+@media (prefers-reduced-motion:no-preference) {
+    .yr-editor .yr-year, .yr-editor h1 { animation:yr-arrive .6s backwards; }
+    .yr-editor .yr-scene {animation:yr-arrive .6s .1s backwards; transform-origin:50% 100%;}
+}
+
+/* 宽屏上不跟着放大，免得把正文挤出第一屏 */
+.yr-scene[data-open] { overflow: visible; border-radius: 0; max-width: 420px; margin-inline: auto; }
+.yr-scene[data-compact] { aspect-ratio: 10 / 3; }
+.yr-scene[data-compact] .yr-cast, .yr-scene[data-compact] .yr-pair > span { bottom: 8%; }
+.yr-scene[data-compact] .yr-figure, .yr-scene[data-compact] .yr-pair > span > span {
+    width: 25%; height: 91%;
+}
+.yr-scene[data-compact][data-pair] .yr-figure { margin:0 -2%; }
+.yr-scene[data-compact][data-pair] .yr-figure[data-body],
+.yr-scene[data-compact] .yr-pair > span > span { margin:0 -5.6%; }
+
+@container (max-height: 685px) {
+    .yr-editor .yr-year { font-size:27px; }
+    .yr-editor h1 { margin:0 0 10px; font-size:24px; }
+    .yr-editor .yr-swatch { height:40px; }
+    .yr-editor .yr-option { padding:5px 2px; }
+    .yr-editor header { height:42px; }
+    .yr-editor .yr-tabs { margin:2px 0 8px; }
+    .yr-editor .yr-tabs button { height:42px; }
+}
+
+.yr-poster-frame {
+    display: flex;
+    min-height: 100%;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 20px;
+}
+.yr-poster {
+    position: relative;
+    width: 100%;
+    max-width: max(270px, calc(66.6667cqh - 16px));
+    aspect-ratio: 2 / 3;
+    overflow: hidden;
+    background: #fffaf0;
+    border-radius: 14px;
+    box-shadow: 0 6px 18px #2841371c;
+}
+.yr-poster > .yr-scene {
+    position: absolute;
+    left: 0;
+    top: 15%;
+    border-radius: 0;
+    overflow: visible;
+}
+
+/* 和数字待在一起的小人，位置由 YearPerch 算好。外框不拦点击，只给小人身体开一小块防误翻和轻互动热区。 */
+.yr-perch { position: absolute; z-index: 1; pointer-events: none; }
+.yr-perch img { width: 100%; height: 100%; }
+.yr-perch > :is(img, .yr-live) { transform-origin: 50% var(--yr-ledge, 65%); }
+.yr-perch-hit {
+    position: absolute;
+    z-index: 2;
+    pointer-events: auto;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* 顶部小人展示与趴栏小人的防误翻与点击反馈：仅用 transform，不重绘 SVG 也不额外开动画循环。 */
+.yr-scene[data-no-turn] { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.yr-figure > img { transform-origin: 50% 95%; }
+
+/* 整页雪景。天空贴顶、雪地贴底，中间随屏幕高度伸缩。文字与卡片色保持原始浅底深字。 */
+/* 小屏同时显示合影、配乐和分享时，给年份和页码留足空间。 */
+@container (max-width: 316px) {
+    .yr-header-title { display: none; }
+}
+.yr-snowy { --yr-bar: #a0abbf; --yr-track: #ffffffb8; transition: background-color .6s; }
+.yr-snowy > :is(header, main, footer) .text-slate-500 { color: #475569; }
+.yr-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+    container-type: size;
+}
+.yr-backdrop > div { position: absolute; inset: 0; }
+.yr-sky > svg { display: block; width: 100%; height: min(76.92cqw, 345px); }
+/* 手机上正好铺满宽度；屏幕矮或很宽时不让景物长得太高，免得垫到正文底下 */
+.yr-backdrop > .yr-ground { top: auto; height: min(72.82cqw, 38cqh, 380px); }
+.yr-ground > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.yr-sky *, .yr-ground, .yr-ground * { transition: fill .6s, opacity .6s, transform .6s; }
+.yr-parked { opacity: 0; }
+.yr-backdrop > .yr-flakes { top: -422px; }
+@media (prefers-reduced-motion: no-preference) {
+    .yr-flakes { animation: yr-drift linear infinite; }
+    .yr-perch { animation: yr-arrive 420ms backwards; }
+    /* 静态手办/图片没有矢量动作可重播时，轻弹一下作为点击反馈；矢量桌宠直接从头重播当前动作，不再额外弹跳 */
+    .yr-scene[data-poke-left="a"] .yr-figure:first-child > img {
+        --poke-tilt: 3deg;
+        animation: yr-poke-a 420ms cubic-bezier(.22, 1, .36, 1);
+    }
+    .yr-scene[data-poke-left="b"] .yr-figure:first-child > img {
+        --poke-tilt: 3deg;
+        animation: yr-poke-b 420ms cubic-bezier(.22, 1, .36, 1);
+    }
+    .yr-scene[data-poke-right="a"] .yr-figure:nth-child(2) > img {
+        --poke-tilt: -3deg;
+        animation: yr-poke-a 420ms cubic-bezier(.22, 1, .36, 1);
+    }
+    .yr-scene[data-poke-right="b"] .yr-figure:nth-child(2) > img {
+        --poke-tilt: -3deg;
+        animation: yr-poke-b 420ms cubic-bezier(.22, 1, .36, 1);
+    }
+    .yr-perch[data-poke="a"] > img {
+        --poke-tilt: var(--yr-dir-tilt, 3deg);
+        animation: yr-poke-a 420ms cubic-bezier(.22, 1, .36, 1);
+    }
+    .yr-perch[data-poke="b"] > img {
+        --poke-tilt: var(--yr-dir-tilt, 3deg);
+        animation: yr-poke-b 420ms cubic-bezier(.22, 1, .36, 1);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .yr-flight { display: none; }
+    .yr-parked { opacity: 1; }
+}
+@keyframes yr-poke-a {
+    0% { transform: none; }
+    16% { transform: translate3d(0, 2px, 0) scale(1.07, .91); }
+    46% { transform: translate3d(0, -11px, 0) scale(.95, 1.06) rotate(var(--poke-tilt, 3deg)); }
+    72% { transform: translate3d(0, 1px, 0) scale(1.03, .97) rotate(calc(var(--poke-tilt, 3deg) * -.35)); }
+    100% { transform: none; }
+}
+@keyframes yr-poke-b {
+    0% { transform: none; }
+    16% { transform: translate3d(0, 2px, 0) scale(1.07, .91); }
+    46% { transform: translate3d(0, -11px, 0) scale(.95, 1.06) rotate(var(--poke-tilt, 3deg)); }
+    72% { transform: translate3d(0, 1px, 0) scale(1.03, .97) rotate(calc(var(--poke-tilt, 3deg) * -.35)); }
+    100% { transform: none; }
+}
+@keyframes yr-drift {
+    50% { transform: translate3d(9px, 211px, 0); }
+    to { transform: translate3d(0, 422px, 0); }
+}
+
+/* 神经链接页的网。字号和位置按 342 宽画，跟着容器等比缩放。 */
+.yr-net-frame { width: 100%; max-width: 420px; margin-inline: auto; container-type: inline-size; }
+.yr-net { position: relative; width: 100%; aspect-ratio: 342 / 236; }
+.yr-net svg { display: block; overflow: visible; }
+.yr-neuron {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    border: 1.5px solid #56698c;
+    border-radius: 999px;
+    color: #33415c;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+}
+@media (prefers-reduced-motion: no-preference) {
+    .yr-axon { animation: yr-grow .7s ease-out backwards; }
+    .yr-neuron { animation: yr-pop .45s ease-out backwards; }
+}
+@media (prefers-reduced-motion: reduce) { .yr-signal { display: none; } }
+@keyframes yr-grow { from { stroke-dasharray: 1; stroke-dashoffset: 1; } to { stroke-dasharray: 1; stroke-dashoffset: 0; } }
+@keyframes yr-pop { from { opacity: 0; transform: scale(.4); } 70% { transform: scale(1.08); } }
+.yr-neuron::after { content: ''; position: absolute; inset: -7px; }
+.yr-neuron, .yr-axon, .yr-dot { transition: opacity .25s; }
+.yr-net[data-focus] :is(.yr-neuron, .yr-axon, .yr-dot):not([data-near]) { opacity: .22; }
+.yr-net[data-focus] .yr-signal { display: none; }
+.yr-net .yr-axon[data-near] { stroke: #c08a2e; stroke-opacity: 1; stroke-width: 2.2; }
+.yr-neuron[aria-pressed=true] { border-color: #c08a2e; background: #ffe9a8 !important; }
+
+/* 海报上的徽章，换一枚时弹一下 */
+.yr-badge { transform-box: fill-box; transform-origin: 50% 50%; }
+/* 按板块保存：页面在面板底下一页页换，直接停在最后的样子 */
+.yr-exporting, .yr-exporting *, .yr-exporting *::before { animation: none !important; transition: none !important; }
+
+/* 入场动画。静止的样子就是最后的样子，动画只写「从哪里来」，所以减弱动态和存图时去掉动画就行。 */
+.yr-digit { position: relative; display: inline-block; }
+.yr-roll { position: absolute; inset: 0 -.12em; overflow: hidden; visibility: hidden; text-align: center; }
+.yr-roll::before { content: attr(data-strip); display: block; white-space: pre; line-height: 1.05; }
+.yr-night { border-radius: 24px; background: #2f3d60; box-shadow: 0 10px 28px #2f3d6033; }
+.yr-envelope svg { filter: drop-shadow(0 8px 14px #8b687826); }
+.yr-flap, .yr-flap-back { transform-box: fill-box; }
+.yr-flap { transform-origin: 50% 0; }
+.yr-flap-back { transform-origin: 50% 100%; transform: scaleY(0); }
+@media (prefers-reduced-motion: no-preference) {
+    .yr-settled { animation: yr-hide linear; }
+    .yr-roll { animation: yr-show var(--roll) var(--start) linear; }
+    .yr-roll::before { animation: yr-strip var(--roll) var(--start) cubic-bezier(.25,.55,.3,1) both; }
+    .yr-rise { transform-origin: 50% 100%; animation: yr-rise .75s cubic-bezier(.3,1.25,.5,1) backwards; }
+    .yr-stretch { transform-origin: 0 50%; animation: yr-stretch .9s ease-out backwards; }
+    .yr-line { transform-origin: 0 50%; animation: yr-stretch 1.8s linear .3s backwards; }
+    .yr-bead { animation: yr-pop .4s ease-out backwards; }
+    .yr-step { animation: yr-step .5s ease-out backwards; }
+    .yr-lamp { animation: yr-lit .5s ease-out backwards; }
+    .yr-envelope:not(.yr-opening) .yr-seal { transform-box: fill-box; transform-origin: 50% 50%; animation: yr-beat 2.4s ease-in-out infinite; }
+    .yr-opening .yr-seal { animation: yr-vanish .25s forwards; }
+    .yr-opening .yr-flap { animation: yr-fold .3s .2s ease-in forwards; }
+    .yr-opening .yr-flap-back { animation: yr-unfold .3s .5s ease-out forwards; }
+    .yr-opening .yr-paper { animation: yr-lift .6s .75s ease-out forwards; }
+    .yr-letter { transform-origin: 50% 0; animation: yr-letter .55s ease-out backwards; }
+}
+@keyframes yr-hide { from, to { opacity: 0; } }
+@keyframes yr-show { from, to { visibility: visible; } }
+@keyframes yr-strip { from { transform: none; } to { transform: translateY(calc(var(--steps) * -1.05em)); } }
+@keyframes yr-rise { from { transform: scaleY(0); } }
+@keyframes yr-stretch { from { transform: scaleX(0); } }
+@keyframes yr-step { from { opacity: 0; transform: translateY(10px); } }
+@keyframes yr-lit { from { opacity: 0; } 55% { opacity: 1; } 75% { opacity: .55; } }
+@keyframes yr-beat { 0%, 60%, 100% { transform: none; } 70% { transform: scale(1.1); } 80% { transform: none; } 88% { transform: scale(1.06); } }
+@keyframes yr-vanish { to { opacity: 0; } }
+@keyframes yr-fold { to { transform: scaleY(0); } }
+@keyframes yr-unfold { to { transform: none; } }
+@keyframes yr-lift { to { transform: translateY(-96px); } }
+/* 接着信封里升起来的那张纸展开 */
+@keyframes yr-letter { from { transform: translateY(-40px) scale(.88, .5); } }

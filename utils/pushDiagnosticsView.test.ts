@@ -36,7 +36,7 @@ describe('「浏览器支持」这一行', () => {
       lastSubscribeFailure: { kind: 'channel-unreachable', text: '连不上推送服务器……', at: Date.now() },
     });
 
-    expect(describeSupport(state)).toBe('接口齐全，但连不上推送服务器');
+    expect(describeSupport(state)).toBe('接口齐全，但无法连接推送服务器');
     expect(isSupportBad(state)).toBe(true);
   });
 
@@ -47,7 +47,7 @@ describe('「浏览器支持」这一行', () => {
       lastSubscribeFailure: { kind: 'no-subscription', text: '浏览器没给出推送订阅……', at: Date.now() },
     });
 
-    expect(describeSupport(state)).toBe('接口齐全，但没拿到订阅');
+    expect(describeSupport(state)).toBe('接口齐全，但未获取到订阅');
     expect(isSupportBad(state)).toBe(true);
   });
 
@@ -56,7 +56,7 @@ describe('「浏览器支持」这一行', () => {
       lastSubscribeFailure: { kind: 'unsupported', text: '当前浏览器不支持网页推送……', at: Date.now() },
     });
 
-    expect(describeSupport(state)).toBe('否（浏览器自称支持，实际建不出订阅）');
+    expect(describeSupport(state)).toBe('否（浏览器声明支持，实际无法创建订阅）');
     expect(isSupportBad(state)).toBe(true);
   });
 
@@ -71,7 +71,7 @@ describe('「浏览器支持」这一行', () => {
 
   it('接口本身就缺、或跑在 App 里的老判定不变', () => {
     expect(describeSupport(baseState({ supported: false }))).toBe('否（浏览器缺少推送相关接口）');
-    expect(describeSupport(baseState({ capacitorNative: true }))).toBe('否（现在跑在 App 里）');
+    expect(describeSupport(baseState({ capacitorNative: true }))).toBe('否（当前在 App 内运行）');
     expect(isSupportBad(baseState({ supported: false }))).toBe(true);
     expect(isSupportBad(baseState({ capacitorNative: true }))).toBe(true);
   });

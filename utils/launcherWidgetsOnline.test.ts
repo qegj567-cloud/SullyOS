@@ -209,7 +209,7 @@ describe('天气组件的联网条件', () => {
         os.value = { ...baseOS(), realtimeConfig: { weatherEnabled: false, weatherCity: '北京', weatherApiKey: '' } };
         const { container, unmount } = await mount(1);
         expect(fetchSpy).not.toHaveBeenCalled();
-        expect(container.textContent).toContain('在实时感知里打开天气');
+        expect(container.textContent).toContain('请在实时感知中开启天气');
         await unmount();
     });
 
@@ -234,7 +234,7 @@ describe('天气组件的联网条件', () => {
         fetchSpy.mockRejectedValue(new Error('boom'));
         view = await mount(1);
         expect(fetchSpy).toHaveBeenCalledTimes(1);
-        expect(view.container.textContent).toContain('暂时取不到天气');
+        expect(view.container.textContent).toContain('暂时无法获取天气');
         await act(async () => { window.dispatchEvent(new Event('focus')); });
         expect(fetchSpy).toHaveBeenCalledTimes(1);
         await view.unmount();

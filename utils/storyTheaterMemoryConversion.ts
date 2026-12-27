@@ -1,3 +1,4 @@
+import { throwIfAborted } from './abortSignal';
 import type { CharacterProfile, StoryTheaterArchive, StoryTheaterEntry } from '../types';
 import { openDB } from './db';
 import { getLocalDateKey } from './localDate';
@@ -5,7 +6,7 @@ import { storySummaryBoxes, type StorySummaryBox } from './storySummaryBoxes';
 import { makeStoryTheaterId, storyTheaterThreadId } from './storyTheater';
 import { storyVectorTimelineItems } from './storyTheaterVectorMemory';
 import { vectorizeAndStore } from './memoryPalace/vectorStore';
-import { runMemoryTransaction, txRequest, vecForStorage } from './memoryPalace/db';
+import { runMemoryTransaction, txRequest, vecForStorage, withAddedAt } from './memoryPalace/db';
 import { bm25Index } from './memoryPalace/bm25Index';
 import { notifyMemoryNodesChanged } from './memoryPalace/nodeChanges';
 import type { EmbeddingConfig, MemoryNode, RemoteVectorConfig } from './memoryPalace/types';
@@ -66,12 +67,14 @@ async function verifySources(tx: IDBTransaction, entry: StoryTheaterEntry, recip
 /** Only the explicitly reviewed text goes to Embedding. No role-play extraction,
  * message mirrors, neural links, time parsing, or changes to the chat watermark. */
 export async function saveStoryCreationNotes(entry: StoryTheaterEntry, recipient: CharacterProfile,
-    notes: CreationNote[], embedding: EmbeddingConfig, remote?: RemoteVectorConfig): Promise<StoryTheaterEntry> {
+    notes: CreationNote[], embedding: EmbeddingConfig, remote?: RemoteVectorConfig, signal?: AbortSignal): Promise<StoryTheaterEntry> {
+    throwIfAborted(signal);
     if (!notes.length || new Set(notes.map(n => n.source.id)).size !== notes.length ||
         notes.some(n => !n.note.trim() || n.note.length > 400)) throw new Error('请为选中的每份档案填写 1–400 字摘记，来源不可重复');
     if (!embedding?.baseUrl?.trim() || !embedding.model?.trim() || !embedding.apiKey?.trim()) throw new Error('请先配置 Embedding API');
     const db = await openDB();
     await verifySources(db.transaction(stores, 'readonly'), entry, recipient, notes);
+    throwIfAborted(signal);
     const now = Date.now();
     const nodes = notes.map((draft): MemoryNode => ({
         id: makeStoryTheaterId(), charId: recipient.id, content: creationNoteText(entry, draft),
@@ -83,15 +86,16 @@ export async function saveStoryCreationNotes(entry: StoryTheaterEntry, recipient
     let updated!: StoryTheaterEntry;
     // Receipts enforce source-level uniqueness, including between tabs. Two different
     // chapters may use nearly identical titles, so cosine similarity cannot decide this.
-    await vectorizeAndStore(nodes, embedding, remote, { skipDedup: true, commit: async entries => {
+    await vectorizeAndStore(nodes, signal ? { ...embedding, signal } : embedding, remote, { skipDedup: true, commit: async entries => {
         await runMemoryTransaction([...stores, 'memory_vectors'], async tx => {
             const fresh = await verifySources(tx, entry, recipient, notes);
+            throwIfAborted(signal);
             const archives = fresh.archives.slice();
             for (const [index, { node, vector }] of entries.entries()) {
                 const { source } = notes[index];
                 const batchIndex = archives.findIndex(b => b.id === source.batchId);
                 const batch = archives[batchIndex];
-                tx.objectStore('memory_nodes').add(node);
+                tx.objectStore('memory_nodes').add(withAddedAt(node));
                 tx.objectStore('memory_vectors').add({ ...vector, vector: vecForStorage(vector.vector) });
                 const receipt: Receipt = { date: getLocalDateKey(new Date(now)), convertedAt: now, destination: 'palace',
                     memoryIds: [node.id], skipped: 0, creationNote: true };

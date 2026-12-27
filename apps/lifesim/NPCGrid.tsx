@@ -70,9 +70,9 @@ const NPCCard: React.FC<{
             onMouseUp={clearPress}
             onMouseLeave={clearPress}
         >
-            <div className="retro-titlebar" style={{ padding: '2px 6px', fontSize: 9 }}>
+            <div className="retro-titlebar" style={{ padding: '2px 6px', fontSize: 11 }}>
                 <span className="truncate">{npc.name}{genderSymbol ? ` ${genderSymbol}` : ''}</span>
-                <span style={{ fontSize: 8, opacity: 0.7 }}>{expanded ? '▲' : '▼'}</span>
+                <span style={{ fontSize: 10, opacity: 0.95 }}>{expanded ? '▲' : '▼'}</span>
             </div>
 
             <div style={{ padding: '6px 8px' }}>
@@ -93,9 +93,9 @@ const NPCCard: React.FC<{
                         <div className="flex items-center gap-1">
                             <span
                                 style={{
-                                    fontSize: 9,
+                                    fontSize: 10,
                                     fontWeight: 600,
-                                    color: profInfo.color,
+                                    color: '#504a61',
                                     background: `${profInfo.color}15`,
                                     padding: '0 4px',
                                     borderRadius: 2,
@@ -105,7 +105,7 @@ const NPCCard: React.FC<{
                                 {profInfo.zh}
                             </span>
                             {family && (
-                                <span style={{ fontSize: 8, color: '#888', fontWeight: 500 }}>
+                                <span style={{ fontSize: 10, color: '#5e5e5e', fontWeight: 500 }}>
                                     {family.name}
                                 </span>
                             )}
@@ -126,7 +126,7 @@ const NPCCard: React.FC<{
                                     }}
                                 />
                             </div>
-                            <span style={{ fontSize: 8, color: MOOD_COLORS(moodNorm), fontWeight: 600 }}>{moodLabel}</span>
+                            <span style={{ fontSize: 10, color: '#504a61', fontWeight: 600 }}>{moodLabel}</span>
                         </div>
                     </div>
                 </div>
@@ -145,10 +145,10 @@ const NPCCard: React.FC<{
                                 <span
                                     key={`g-${gid}`}
                                     style={{
-                                        fontSize: 8,
+                                        fontSize: 10,
                                         fontWeight: 600,
                                         background: 'rgba(200,60,60,0.1)',
-                                        color: '#b85050',
+                                        color: '#9c3d3d',
                                         border: '1px solid rgba(200,60,60,0.2)',
                                         borderRadius: 3,
                                         padding: '0 4px',
@@ -167,10 +167,10 @@ const NPCCard: React.FC<{
                                 <span
                                     key={`c-${cid}`}
                                     style={{
-                                        fontSize: 8,
+                                        fontSize: 10,
                                         fontWeight: 600,
                                         background: 'rgba(200,100,150,0.1)',
-                                        color: '#c06090',
+                                        color: '#9c3f6d',
                                         border: '1px solid rgba(200,100,150,0.2)',
                                         borderRadius: 3,
                                         padding: '0 4px',
@@ -195,12 +195,12 @@ const NPCCard: React.FC<{
                         }}
                     >
                         {npc.bio && (
-                            <p style={{ fontSize: 9, color: '#666', lineHeight: 1.5, marginBottom: 4 }}>{npc.bio}</p>
+                            <p style={{ fontSize: 12, color: '#666', lineHeight: 1.5, marginBottom: 4 }}>{npc.bio}</p>
                         )}
                         {npc.backstory && (
                             <div className="retro-inset" style={{ padding: '4px 6px', marginTop: 4 }}>
-                                <p style={{ fontSize: 8, color: '#888', fontWeight: 600, marginBottom: 2 }}>背景故事</p>
-                                <p style={{ fontSize: 9, color: '#555', lineHeight: 1.5 }}>{npc.backstory}</p>
+                                <p style={{ fontSize: 11, color: '#5e5e5e', fontWeight: 600, marginBottom: 2 }}>背景故事</p>
+                                <p style={{ fontSize: 12, color: '#555', lineHeight: 1.5 }}>{npc.backstory}</p>
                             </div>
                         )}
                     </div>
@@ -218,7 +218,7 @@ const NPCGrid: React.FC<{
 
     if (allNpcs.length === 0) {
         return (
-            <div className="flex items-center justify-center p-8" style={{ color: '#999', fontSize: 12 }}>
+            <div className="flex items-center justify-center p-8" style={{ color: '#5e5e5e', fontSize: 12 }}>
                 还没有居民入住
             </div>
         );
@@ -227,7 +227,7 @@ const NPCGrid: React.FC<{
     return (
         <div style={{ padding: 6 }}>
             <div className="retro-inset" style={{ padding: '4px 6px', marginBottom: 6 }}>
-                <p style={{ fontSize: 9, color: '#7a7488' }}>提示：点一下展开居民故事，长按可以改这局的角色设定。</p>
+                <p style={{ fontSize: 12, color: '#666170' }}>提示：点一下展开居民故事，长按可以改这局的角色设定。</p>
             </div>
             <div className="grid grid-cols-2 gap-1.5">
                 {allNpcs.map(npc => (

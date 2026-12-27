@@ -6,9 +6,9 @@ import React from 'react';
 import { parseSparkRefresh, SPARK_INTERVAL_HOURS, type SparkRefreshMode } from '../../../utils/launcherWidgetData/online';
 
 const MODES: { mode: SparkRefreshMode; label: string; detail: string }[] = [
-    { mode: 'cache', label: '只显示缓存', detail: '只显示 Spark 里已有的帖子，从不发请求' },
-    { mode: 'manual', label: '手动刷新', detail: '卡片右上角放一个刷新按钮，点了才生成' },
-    { mode: 'auto', label: '自动刷新', detail: '组件在桌面上显示时，隔一段时间自动生成一次' },
+    { mode: 'cache', label: '只显示缓存', detail: '只显示 Spark 中已有的帖子，不发送请求' },
+    { mode: 'manual', label: '手动刷新', detail: '卡片右上角显示刷新按钮，点击后生成' },
+    { mode: 'auto', label: '自动刷新', detail: '组件在桌面上显示时，按设定的间隔自动生成' },
 ];
 
 export const SparkRefreshFieldEditor = ({ config, onChange }: {
@@ -34,7 +34,7 @@ export const SparkRefreshFieldEditor = ({ config, onChange }: {
                         className={`w-full min-h-[44px] flex flex-col justify-center px-3 py-2 rounded-2xl text-left transition-colors ${active ? 'bg-[#4b4136] text-white' : 'bg-[#f6f2ec] text-[#4b4136]'}`}
                     >
                         <span className="text-sm font-semibold">{option.label}</span>
-                        <span className={`text-[11px] ${active ? 'text-white/75' : 'text-[#8a7a66]'}`}>{option.detail}</span>
+                        <span className={`text-xs ${active ? 'text-white/75' : 'text-[#6b5d4d]'}`}>{option.detail}</span>
                     </button>
                 );
             })}
@@ -54,8 +54,8 @@ export const SparkRefreshFieldEditor = ({ config, onChange }: {
                 </div>
             )}
             {mode !== 'cache' && (
-                <p className="px-1 pt-1 text-[11.5px] leading-relaxed text-[#a0522d]">
-                    刷新会调用你在 Spark 里用的模型 API（设置 → API 配置里的对话 API），每次都会消耗额度。
+                <p className="px-1 pt-1 text-xs leading-relaxed text-[#a0522d]">
+                    刷新将调用 Spark 使用的模型 API（设置 → API 配置中的对话 API），每次均消耗额度。
                 </p>
             )}
         </div>

@@ -2,6 +2,7 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it } from 'vitest';
+import { announceLlmRetry } from '../llmRetryNotice';
 import { CompanionDebugStore } from './debug';
 import { CompanionReplyProgress } from '../../components/companion/CompanionReplyProgress';
 
@@ -25,7 +26,7 @@ it('shows concurrent recall, actual full generation, queued playback and cancell
   await act(async () => trace.firstDelta('full'));
   expect(full()).toContain('已收到正文，正在生成');
   await act(async () => trace.end('full_request'));
-  expect(full()).toContain('已生成，等待 a 播完');
+  expect(full()).toContain('已生成，等待 a 播放完毕');
   await act(async () => controller.abort());
   expect(quick()).toContain('已打断'); expect(full()).toContain('已打断'); expect(host.textContent).not.toContain('正在生成');
   await act(async () => {
@@ -44,5 +45,26 @@ it('shows failed a audio separately while a′ is still generating', async () =>
   await act(async () => root.render(React.createElement(CompanionReplyProgress, { store })));
   expect(host.querySelector('[data-phase=quick]')!.textContent).toContain('语音失败，正文已展示');
   expect(host.querySelector('[data-phase=full]')!.textContent).toContain('等待 API 响应');
+  await act(async () => root.unmount());
+});
+
+it('只有真的在等自动重试才显示重试，密钥有误这类直接失败的不显示', async () => {
+  const host = document.createElement('div'), root = createRoot(host), store = new CompanionDebugStore();
+  const { signal } = new AbortController();
+  const trace = store.start(signal, '在吗');
+  await act(async () => root.render(React.createElement(CompanionReplyProgress, { store })));
+  const text = (phase: string) => host.querySelector(`[data-phase=${phase}]`)!.textContent;
+  await act(async () => {
+    for (const phase of ['quick', 'full'] as const) { trace.begin(`${phase}_request`); trace.request(phase, '{}'); }
+    trace.responseHeaders('quick', { status: 401, streaming: false });
+  });
+  expect(text('quick')).not.toContain('重试');
+  await act(async () => trace.end('quick_request', 'error'));
+  let done!: () => void;
+  await act(async () => { trace.responseHeaders('full', { status: 503, streaming: false }); done = announceLlmRetry(signal, 1); });
+  expect(text('full')).toContain('服务繁忙，正在重试（1/2）');
+  expect(text('quick')).toContain('生成失败');
+  await act(async () => done());
+  expect(text('full')).toContain('等待 API 响应');
   await act(async () => root.unmount());
 });

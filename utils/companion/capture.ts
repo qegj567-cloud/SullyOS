@@ -1,4 +1,6 @@
 import { canConvertCompanionWebm, convertCompanionWebm } from './androidVideo';
+import { IS_IOS_PACKAGE } from '../iosPackage';
+import { HOST } from '../platformWording';
 
 export interface CompanionClip { blob: Blob; from: number; to: number }
 export type CompanionVideoClip = CompanionClip | { mp4Url: `data:video/mp4;base64,${string}`; from: number; to: number };
@@ -20,7 +22,7 @@ function recordingMimes(): string[] {
 /** Only negotiate formats supported by the video API. Never disguise stills as video. */
 export function companionRecordingMime(): string {
   const mime = recordingMimes()[0];
-  if (!mime) throw new Error('当前运行环境未报告可用的 MP4 录制格式，视频片段尚未发送到服务商。安卓 App 使用 MiniMax 时，请确认已安装带本机视频转换功能的版本。');
+  if (!mime) throw new Error(`当前运行环境未报告可用的 MP4 录制格式，视频片段尚未发送到服务商。${IS_IOS_PACKAGE ? '' : '安卓 App 使用 MiniMax 时，请确认已安装带本机视频转换功能的版本。'}`);
   return mime;
 }
 
@@ -53,7 +55,7 @@ export function recordCompanionClip(stream: MediaStream, mime: string, signal: A
   return new Promise((resolve, reject) => {
     let recorder: MediaRecorder;
     try { recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 700_000 }); }
-    catch { reject(new CompanionRecordingError('encoder', '浏览器未能启动视频编码器')); return; }
+    catch { reject(new CompanionRecordingError('encoder', `${HOST}未能启动视频编码器`)); return; }
     const parts: Blob[] = [];
     const from = Date.now();
     let timer: ReturnType<typeof setTimeout>, finishTimer: ReturnType<typeof setTimeout>, settled = false, bytes = 0, to: number | undefined;
@@ -73,13 +75,13 @@ export function recordCompanionClip(stream: MediaStream, mime: string, signal: A
       if (bytes > MAX_CLIP_BYTES) { fail(new CompanionRecordingError('size', `录制片段超过 8 MB（已收到 ${(bytes / 1024 / 1024).toFixed(1)} MB），本段未发送`)); return; }
       parts.push(event.data);
     };
-    recorder.onerror = () => fail(new CompanionRecordingError('encoder', '浏览器视频编码失败，本段未发送'));
+    recorder.onerror = () => fail(new CompanionRecordingError('encoder', `${HOST}视频编码失败，本段未发送`));
     recorder.onstop = () => {
       if (settled) return;
       settled = true; cleanup();
       const blob = new Blob(parts, { type: mime.split(';')[0] });
       parts.length = 0;
-      if (!blob.size) { reject(new CompanionRecordingError('empty', '浏览器录制结果为 0 字节，本段未发送；可重试视频理解或换摄像头后重开')); return; }
+      if (!blob.size) { reject(new CompanionRecordingError('empty', `${HOST}录制结果为 0 字节，本段未发送；可重试视频理解，或更换摄像头后重新开启`)); return; }
       resolve({ blob, from, to: to ?? Date.now() });
     };
     try {
@@ -87,11 +89,11 @@ export function recordCompanionClip(stream: MediaStream, mime: string, signal: A
       recorder.start(1000);
       timer = setTimeout(() => {
         to = Date.now();
-        finishTimer = setTimeout(() => fail(new CompanionRecordingError('encoder', '浏览器未能完成视频封装，本段未发送')), 5000);
+        finishTimer = setTimeout(() => fail(new CompanionRecordingError('encoder', `${HOST}未能完成视频封装，本段未发送`)), 5000);
         try { if (recorder.state !== 'inactive') recorder.stop(); }
-        catch { fail(new CompanionRecordingError('encoder', '浏览器未能结束视频录制，本段未发送')); }
+        catch { fail(new CompanionRecordingError('encoder', `${HOST}未能结束视频录制，本段未发送`)); }
       }, durationMs);
-    } catch { fail(new CompanionRecordingError('encoder', '浏览器未能开始视频录制，本段未发送')); }
+    } catch { fail(new CompanionRecordingError('encoder', `${HOST}未能开始视频录制，本段未发送`)); }
   });
 }
 

@@ -12,14 +12,14 @@ export const newSARPurchaseId = () => marketId('sar_purchase');
 
 // Old keys remain untouched as a migration source. Scratch writes never reach the user's store.
 const scratchStorage = (market: FishingMarketState, storage: SARStorage): SARStorage => {
-    if (market.sarCommerce && (!market.sarCommerce.gacha || !market.sarCommerce.moduleShop)) throw new Error('模块存档不完整，请先备份；本次没有扣款');
+    if (market.sarCommerce && (!market.sarCommerce.gacha || !market.sarCommerce.moduleShop)) throw new Error('模块存档不完整，请先备份；本次未扣款');
     const values = new Map<string, string>();
     for (const [key, field] of [[SAR_GACHA_STORAGE_KEY, 'gacha'], [SAR_MODULE_SHOP_STORAGE_KEY, 'moduleShop']] as const) {
         const embedded = market.sarCommerce?.[field];
         const raw = embedded ? JSON.stringify(embedded) : storage.getItem(key);
         if (raw) {
             try { const parsed=JSON.parse(raw);if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error(); }
-            catch { throw new Error('模块存档无法读取，请先备份；本次没有扣款'); }
+            catch { throw new Error('模块存档无法读取，请先备份；本次未扣款'); }
             values.set(key, raw);
         }
     }
@@ -68,8 +68,8 @@ export const readSARWarehouseView = (actors: MarketActor[]) =>
 export const readSARCommerceView = () => snapshot(readSARWarehouseView([user]));
 
 const validateQuote = (cost: number, maxCost: number, balance: number) => {
-    if (!Number.isSafeInteger(maxCost) || maxCost < 0 || cost > maxCost) throw new Error('价格或免费次数已变化，请确认页面上的金额后再试');
-    if (balance < cost) throw new Error(`鳞币不足，还差 ${cost - balance} 鳞币`);
+    if (!Number.isSafeInteger(maxCost) || maxCost < 0 || cost > maxCost) throw new Error('价格或免费次数已变化，请确认页面上的金额后重试');
+    if (balance < cost) throw new Error(`鳞币不足，尚缺 ${cost - balance} 鳞币`);
 };
 type PaymentOptions = { requestId: string; maxCost: number; storage?: SARStorage; now?: Date; random?: () => number };
 const previousReceipt = (market: FishingMarketState, requestId: string) => {
@@ -93,7 +93,7 @@ export const drawSARModuleWithPayment = async (pool: SARModulePool, options: Pay
         validateQuote(cost, options.maxCost, next.accounts.user);
         const scratch = scratchStorage(next, storage);
         const drawn = drawSARModule(pool, scratch, now, options.random || Math.random, cost > 0);
-        if (!drawn.ok) throw new Error('免费次数已变化，请刷新后再试');
+        if (!drawn.ok) throw new Error('免费次数已变化，请刷新后重试');
         return { ...next, accounts: { ...next.accounts, user: next.accounts.user - cost },
             sarCommerce: { ...next.sarCommerce, gacha: drawn.state },
             ledger: [...next.ledger, { id: options.requestId, at: now.getTime(), text: `我${cost ? `支付 ${cost} 鳞币` : '使用今日免费机会'}抽到「${drawn.module.title}」。`, participants: ['user'], deliveredTo: [],

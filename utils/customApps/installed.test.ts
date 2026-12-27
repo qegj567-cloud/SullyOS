@@ -15,6 +15,8 @@ import {
   setCustomAppGrants,
   setCustomAppFullscreen,
   setCustomAppModelLimits,
+  setCustomAppSecret,
+  readCustomAppSecrets,
   customAppOpenButton,
   type CustomAppSummary,
 } from './installed';
@@ -30,6 +32,8 @@ const pkg = (id: string, version = '1.0.0', code = 'sully.storage.get("k");'): C
   icon: ICON,
 });
 const summaryOf = (id: string) => getInstalledCustomAppsSnapshot().apps.find((app) => app.id === id);
+/** 写授权、密钥时要带上是哪一版包，这里就是列表里的那一版。 */
+const versionOf = (id: string) => summaryOf(id)!;
 
 describe('已安装列表', () => {
   it('安装后列表里出现摘要，摘要不带代码', async () => {
@@ -62,10 +66,13 @@ describe('已安装列表', () => {
     expect(await createCustomAppStorage(id, STORAGE_DEFAULT_QUOTA_BYTES).call('storage.get', ['k'])).toBe('旧数据');
   });
 
-  it('从文件更新：给过的授权整份清空，调模型的上限和全屏保留', async () => {
+  // 授权的去留见 grantCarry.test.ts
+  it('更新成不再申请这些权限的包：授权不带过来，调模型的上限和全屏保留', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
     const id = freshId();
     await installCustomApp(pkg(id));
-    await setCustomAppGrants(id, { characters: ['c1'], chatRead: ['c1'], userProfile: true, modelNoAsk: true });
+    await setCustomAppGrants(versionOf(id), { characters: ['c1'], chatRead: ['c1'], userProfile: true, modelNoAsk: true, shortcutCharacters: ['c1'], shortcutGroups: ['g1'] });
     await setCustomAppModelLimits(id, { autoPerDay: 10 });
     await setCustomAppFullscreen(id, true);
     expect(summaryOf(id)).toMatchObject({ grants: { characters: ['c1'], modelNoAsk: true }, modelLimits: { autoPerDay: 10 } });
@@ -74,6 +81,49 @@ describe('已安装列表', () => {
     expect(await DB.getCustomApp(id)).toMatchObject({ fullscreen: true });
     expect((await DB.getCustomApp(id))!.grants).toBeUndefined();
     expect(summaryOf(id)).toMatchObject({ grants: {}, modelLimits: { autoPerDay: 10 } });
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('摘要带上快捷方式，没登记是空数组', async () => {
+    const id = freshId();
+    const shortcuts = [{ id: 'log', label: '记一条', description: '替用户记一条', scenes: ['group.groupChat' as const] }];
+    await installCustomApp(pkg(id));
+    expect(summaryOf(id)!.shortcuts).toEqual([]);
+    await installCustomApp({ ...pkg(id), manifest: { ...pkg(id).manifest, api: 4, shortcuts } });
+    expect(summaryOf(id)!.shortcuts).toEqual(shortcuts);
+  });
+
+  it('密钥：摘要里只有填没填；能改能删；更新后只留 id 和主机都没变的', async () => {
+    const id = freshId();
+    const netPkg = (version: string, secrets: { id: string; label: string; host: string }[]): CustomAppPackage => ({
+      ...pkg(id, version),
+      manifest: {
+        ...pkg(id, version).manifest, api: 3, permissions: ['network'], secrets,
+        requests: secrets.map((secret) => ({ id: secret.id, label: '查', method: 'GET' as const, url: `https://${secret.host}/?k={secret:${secret.id}}` })),
+      },
+    });
+    const a = { id: 'a', label: '甲的 Key', host: 'a.example.com' };
+    const b = { id: 'b', label: '乙的 Key', host: 'b.example.com' };
+    await installCustomApp(netPkg('1', [a, b]));
+    expect(summaryOf(id)!.requests.map((request) => request.id)).toEqual(['a', 'b']);
+    expect(summaryOf(id)!.secrets).toEqual([{ ...a, filled: false }, { ...b, filled: false }]);
+
+    await setCustomAppSecret(versionOf(id), 'a', ' SECRETMARK-a ');
+    await setCustomAppSecret(versionOf(id), 'b', 'SECRETMARK-b');
+    await setCustomAppSecret(versionOf(id), 'unknown', 'SECRETMARK-c');
+    expect(summaryOf(id)!.secrets).toEqual([{ ...a, filled: true }, { ...b, filled: true }]);
+    expect(JSON.stringify(summaryOf(id))).not.toContain('SECRETMARK');
+    expect(await readCustomAppSecrets(id)).toEqual({ 'a|a.example.com': 'SECRETMARK-a', 'b|b.example.com': 'SECRETMARK-b' });
+
+    // 改了说明的还在，换了主机的没了
+    await installCustomApp(netPkg('2', [{ ...a, label: '甲的新 Key' }, { ...b, host: 'evil.example.com' }]));
+    expect(summaryOf(id)!.secrets.map((secret) => secret.filled)).toEqual([true, false]);
+    expect(await readCustomAppSecrets(id)).toEqual({ 'a|a.example.com': 'SECRETMARK-a' });
+    await setCustomAppSecret(versionOf(id), 'a', '');
+    expect(summaryOf(id)!.secrets.map((secret) => secret.filled)).toEqual([false, false]);
+    await installCustomApp(pkg(id, '3'));
+    expect(await DB.getCustomApp(id)).not.toHaveProperty('secretValues');
   });
 
   it('卸载连数据一起删掉，列表里也没了', async () => {
@@ -179,7 +229,7 @@ describe('私聊里的「打开」按钮', () => {
       { id: 'card', label: '发卡片', target: 'chat.html', as: 'character', trigger: 'user', openButton: true },
       { id: 'say', label: '说一句', target: 'chat.text', as: 'user', trigger: 'user' },
     ],
-    imageUrls: [], widgets: [], codeBytes: 0, grants: {}, modelLimits: {},
+    imageUrls: [], widgets: [], requests: [], secrets: [], codeBytes: 0, grants: {}, modelLimits: {},
     ...extra,
   });
   const origin = { appId: 'test.cards', purposeId: 'card', writeId: 'w1' };

@@ -27,8 +27,8 @@ export default function NavigationBallNotice({ onDone, onConfigure }: { onDone: 
     <ul>
       <li>拖动调整位置，点开可回桌面、返回或打开 API 配置。</li>
       <li>4 个自定义槽位，可选 App、角色和分区，直达常用页面。</li>
-      <li>默认关闭。在「设置 → 悬浮球设置」开启；找不到球时，可用「悬浮球复位抢救」。</li>
+      <li>默认关闭。在「设置 → 悬浮球设置」开启；无法找到悬浮球时，可使用「恢复悬浮球默认位置」。</li>
     </ul>
-    <footer><button type="button" onClick={() => finish(onDone)}>知道了</button><button type="button" onClick={() => finish(onConfigure)}>去设置</button></footer>
+    <footer><button type="button" onClick={() => finish(onDone)}>知道了</button><button type="button" onClick={() => finish(onConfigure)}>前往设置</button></footer>
   </dialog>;
 }

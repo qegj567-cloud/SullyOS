@@ -29,7 +29,7 @@ const StorageWidget: React.FC<LauncherWidgetProps> = ({ size, editing, staticPre
         return (
             <WidgetCard kind={KIND} size={size} editing={editing} onClick={open} className={`flex flex-col gap-1.5 ${compact ? 'justify-center px-3.5' : 'p-3.5'}`}>
                 {header}
-                <WidgetPlaceholder>这台设备读不到</WidgetPlaceholder>
+                <WidgetPlaceholder>此设备无法读取</WidgetPlaceholder>
             </WidgetCard>
         );
     }
@@ -44,7 +44,7 @@ const StorageWidget: React.FC<LauncherWidgetProps> = ({ size, editing, staticPre
     );
     // iOS 包里网页内核拿不到持久化许可，这一行换成自动备份的状态（docs/auto-backup.md）
     const persistedText = isAutoBackupSupported() ? (view ? autoBackupStatusText(readAutoBackupState()) : '')
-        : view?.persisted === true ? '已获得持久化许可' : view?.persisted === false ? '没有持久化许可' : '';
+        : view?.persisted === true ? '已获得持久化许可' : view?.persisted === false ? '未获得持久化许可' : '';
 
     if (compact) {
         return (

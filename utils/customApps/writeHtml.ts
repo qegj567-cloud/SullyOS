@@ -7,7 +7,7 @@
 // 用 DOMParser 解析：出来的文档没有浏览上下文，不执行脚本、不加载任何资源。消毒在解析出来的树上做，最后整体序列化；
 // 确认框里给用户看的、写入记录里存的、写进私聊的都是这份序列化结果。
 import { GLOBAL_ATTRS, HTML_TAGS, INPUT_TYPES, SAFE_IMAGE_SRC, TAG_ATTRS } from './renderer';
-import { stripInvisibleChars } from './writeTargets';
+import { stripInvisibleChars } from './shortcutText';
 
 const words = (list: string): ReadonlySet<string> => new Set(list.split(' '));
 

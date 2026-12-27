@@ -56,6 +56,15 @@ export function decorationPreviewScenes(value: unknown, scope: 'preset'|'all' = 
   if (/\.sully-chat-transfer-/.test(selectors)) add('transfer','transfer-accepted','transfer-returned');
   if (/\.sully-collaboration-file/.test(selectors)) add('collaboration_file');
   if (/\.sully-schedule-change/.test(selectors)) add('schedule');
+  // The call memo is a system message, so its card kind matches no message type below.
+  if (/\.sully-chat-call-card(?![\w-])|\[data-card-kind\s*=\s*["']?call_card\b/.test(selectors)) add('call');
+  if (/\.sully-chat-contract-card(?![\w-])|\.tc-chat-ticket(?![a-z\d])/.test(selectors)) add('contract_card');
+  if (/\.qixi-chat-card(?![a-z\d])/.test(selectors)) add('qixi');
+  if (/\.sully-chat-system(?:-notice)?(?![\w-])/.test(selectors)) add('system');
+  if (/\.sully-chat-(?:poke|interaction)(?![\w-])/.test(selectors)) add('interaction');
+  if (/\.sully-html-/.test(selectors)) add('html_card');
+  // Shared by HTML and music cards.
+  if (/\.sully-html-wrap(?![\w-])|\.sully-chat-message-module(?![\w-])/.test(selectors)) add('html_card','music_card');
   for (const selector of selectors.split(/[,\n]/)) {
    for (const match of selector.matchAll(/\[data-card-kind\s*=\s*["']?([\w-]+)["']?\s*\]/g)) {
     const kind = match[1];

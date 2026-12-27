@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildClaudeProxyCompatibilityBody,
-  shouldRetryClaudeProxyCompatibility,
+  claudeProxyCompatibilityRetries,
 } from './claudeProxyCompat';
 
 const body = {
@@ -19,9 +19,11 @@ const body = {
 
 describe('Claude relay compatibility retry', () => {
   it('recognizes the opaque Claude + tools + thinking 502', () => {
-    expect(shouldRetryClaudeProxyCompatibility(new Error('API Error 502: 项目1'), body)).toBe(true);
-    expect(shouldRetryClaudeProxyCompatibility(new Error('API Error 401: bad key'), body)).toBe(false);
-    expect(shouldRetryClaudeProxyCompatibility(new Error('API Error 502: upstream'), { ...body, tools: [] })).toBe(false);
+    const failed = (httpStatus: number, extra = { notStarted: true, sends: 1 }) => Object.assign(new Error('项目1'), { httpStatus, ...extra });
+    expect(claudeProxyCompatibilityRetries(failed(502), body)).toBe(1);
+    expect(claudeProxyCompatibilityRetries(failed(401), body)).toBeNull();
+    expect(claudeProxyCompatibilityRetries(failed(502, { notStarted: false, sends: 1 }), body)).toBeNull();
+    expect(claudeProxyCompatibilityRetries(failed(502), { ...body, tools: [] })).toBeNull();
   });
 
   it('merges system messages and strips thinking dialects without dropping tools', () => {

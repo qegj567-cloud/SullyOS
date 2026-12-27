@@ -10,7 +10,7 @@ export function describeRevisionBubble(row: DraftBubble): string {
 
 export function buildChatRerollPrompt(originals: Message[], guidance = '', targetIds?: number[]): string {
     const positions = originals.flatMap((row, index) => targetIds?.includes(row.id) ? [index + 1] : []);
-    const draft = originals.map(row => ['text', 'emoji', 'html_card'].includes(row.type)
+    const draft = originals.map(row => ['text', 'emoji', 'html_card', 'app_shortcut_card'].includes(row.type)
         ? describeRevisionBubble(row) : '[' + row.type + ']');
     return [
         '【本轮重新生成 · 临时说明】用户点击了重新生成。请回到原回复发出前的对话现场，沿用当前角色、聊天历史、关系和输出格式，回应当时的话题。',

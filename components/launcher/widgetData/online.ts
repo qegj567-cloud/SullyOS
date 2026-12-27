@@ -14,7 +14,8 @@ import { useOS } from '../../../context/OSContext';
 import { DB } from '../../../utils/db';
 import type { SocialPost } from '../../../types';
 import { fetchWeatherForecast, normalizeFreeWeatherSource, type WeatherForecast } from '../../../utils/realtimeWorldCore';
-import { isSparkRefreshing, loadSparkIdentity, refreshSparkFeed, SPARK_POSTS_ADDED_EVENT, useSparkRefreshing } from '../../../utils/sparkRefresh';
+import { abortSparkRefresh, isSparkRefreshing, loadSparkIdentity, refreshSparkFeed, SPARK_POSTS_ADDED_EVENT, SPARK_REFRESH_KEY, useSparkRefreshing } from '../../../utils/sparkRefresh';
+import { useGeneration } from '../../../hooks/useGeneration';
 import {
     PREVIEW_SPARK_POSTS,
     WEATHER_WIDGET_CACHE_KEY,
@@ -164,10 +165,12 @@ export function useSparkRefresher({ mode, intervalHours, latest, editing, static
     latest: number | null | undefined;
     editing: boolean;
     staticPreview: boolean;
-}): { running: boolean; failed: boolean; refresh: () => void } {
+}): { running: boolean; failed: boolean; refresh: () => void; stop: () => void } {
     const { apiConfig, characters, userProfile } = useOS();
     const running = useSparkRefreshing();
     const [failed, setFailed] = useState(false);
+    // 手动刷新的状态与 Spark 里共用一份：卡片放不下原因，点开 Spark 能看到并重试
+    const generation = useGeneration(SPARK_REFRESH_KEY);
     // 每次刷新结束加一，让自动刷新重新排下一次检查
     const [runs, setRuns] = useState(0);
     const mounted = useRef(true);
@@ -176,7 +179,8 @@ export function useSparkRefresher({ mode, intervalHours, latest, editing, static
     const latestInputs = useRef({ apiConfig, characters, userProfile });
     latestInputs.current = { apiConfig, characters, userProfile };
 
-    const run = useCallback(async (auto: boolean) => {
+    // 自动刷新：用户没在等，失败只在卡片上写一句
+    const run = useCallback(async () => {
         if (isSparkRefreshing()) return;
         setFailed(false);
         try {
@@ -185,11 +189,11 @@ export function useSparkRefresher({ mode, intervalHours, latest, editing, static
             // 生成结果经 SPARK_POSTS_ADDED_EVENT 进 useSparkHot；null = 别处正在刷新或被取消，
             // 自动刷新这时也按失败退避一个间隔，保证不会连着再发
             const posts = await refreshSparkFeed({ apiConfig, characters, userProfile, identity, source: 'widget' });
-            if (!posts && auto) lastAutoFailureAt = Date.now();
+            if (!posts) lastAutoFailureAt = Date.now();
         } catch (error) {
             // 报错原文只进控制台，卡片上是固定文案
             console.warn('Spark widget refresh failed', error);
-            if (auto) lastAutoFailureAt = Date.now();
+            lastAutoFailureAt = Date.now();
             if (mounted.current) setFailed(true);
         } finally {
             if (mounted.current) setRuns(n => n + 1);
@@ -203,7 +207,7 @@ export function useSparkRefresher({ mode, intervalHours, latest, editing, static
             clearTimeout(timer);
             if (document.visibilityState !== 'visible') return;
             const now = Date.now();
-            if (isSparkAutoDue(latest, lastAutoFailureAt, intervalHours, now)) { void run(true); return; }
+            if (isSparkAutoDue(latest, lastAutoFailureAt, intervalHours, now)) { void run(); return; }
             const since = Math.max(latest ?? 0, lastAutoFailureAt ?? 0);
             // setTimeout 上限约 24.8 天，间隔最长 24 小时用不到
             timer = setTimeout(check, since + intervalHours * 3_600_000 - now + 1000);
@@ -217,6 +221,15 @@ export function useSparkRefresher({ mode, intervalHours, latest, editing, static
         };
     }, [mode, intervalHours, latest, editing, staticPreview, run, runs]);
 
-    const refresh = useCallback(() => { if (!editing && !staticPreview) void run(false); }, [editing, staticPreview, run]);
-    return { running: !staticPreview && running, failed: !staticPreview && failed, refresh };
+    const { run: runManual, stop: stopManual, running: manualRunning } = generation;
+    const refresh = useCallback(() => {
+        if (editing || staticPreview || isSparkRefreshing()) return;
+        void runManual('正在获取新动态', async gen => {
+            const { apiConfig, characters, userProfile } = latestInputs.current;
+            const identity = await loadSparkIdentity(userProfile);
+            return refreshSparkFeed({ apiConfig, characters, userProfile, identity, source: 'widget', signal: gen.signal, onCommit: () => { gen.commit(); } });
+        });
+    }, [editing, staticPreview, runManual]);
+    const stop = manualRunning ? stopManual : abortSparkRefresh;
+    return { running: !staticPreview && running, failed: !staticPreview && (failed || !!generation.failure), refresh, stop };
 }

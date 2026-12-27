@@ -40,6 +40,7 @@ describe('虚构剧场与日常记忆单向隔离', () => {
         const [node] = await palace();
         expect(node.createdAt).toBeGreaterThanOrEqual(before);
         expect(node.createdAt).toBeLessThanOrEqual(Date.now());
+        expect(node.addedAt).toBeGreaterThanOrEqual(node.createdAt);
         expect(node.storyOrigin).toEqual({ theaterId: entry.id, title: entry.title, branch: '错过末班车', archiveId: 'box', kind: 'summary' });
         expect(node.content).toBe(creationNoteText(entry, drafts()[0]));
         expect(node.content).toMatch(/剧情模式.*创作纪念.*虚构作品.*错过末班车/);
@@ -51,6 +52,18 @@ describe('虚构剧场与日常记忆单向隔离', () => {
         expect(updated.archives[0].memoryConversions![char.id]).toMatchObject({ creationNote: true, date: getLocalDateKey(new Date(node.createdAt)), memoryIds: [node.id] });
         await expect(save()).rejects.toThrow('已保存');
         expect(getEmbeddings).toHaveBeenCalledTimes(1);
+    });
+    it('向量化期间停止，角色记忆和创作纪念回执均不写入', async () => {
+        const controller = new AbortController();
+        vi.mocked(getEmbeddings).mockImplementationOnce(async () => {
+            controller.abort();
+            return [Float32Array.of(1, 0)];
+        });
+        await expect(saveStoryCreationNotes(entry, char, drafts(), embedding, undefined, controller.signal))
+            .rejects.toMatchObject({name:'AbortError'});
+        expect(vi.mocked(getEmbeddings).mock.calls.at(-1)![1].signal).toBe(controller.signal);
+        expect(await palace()).toEqual([]);
+        expect((await read()).archives[0].memoryConversions).toBeUndefined();
     });
     it('逐项登记校对拆分的事件，同一批相似摘记也分别保留', async () => {
         entry.archives[0].reviewItems = [{ id: 'a', content: '交还信物。', storyDate: '登基前夕' }, { id: 'b', content: '前往海岛。', storyDate: '四年后' }];

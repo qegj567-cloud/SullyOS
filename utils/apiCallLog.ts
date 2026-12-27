@@ -50,15 +50,13 @@ export interface ApiCallMeta {
  *   - `cloud-instant-chat`：即时对话（用户此刻正等着的那一轮）
  *   - `cloud-emotion-eval`：云端并发情绪评估（随即时对话在 Worker 内并行发给副 API）
  *   - `cloud-proactive`：云端定时触发的主动消息 / 离开后消息 / 见面离开提醒（含模型判定不发的轮次）
- *   - `cloud-plate-consolidate`：门牌整理（记忆宫殿的后台活儿，用的是副 API）
  *   - `cloud-diagnostic`：主动消息 2.0 面板的云端诊断复现测试
- *   - `cloud-generation`：云端生成（本机拼好请求、Worker 代跑），日程 / 人格模拟 / 梦境
+ *   - `cloud-generation`：云端生成（本机拼好请求、Worker 代跑），日程 / 人格模拟 / 梦境 / 见面 / 记忆提取 / 事件压缩 / 认知消化 / 门牌整理 / 哔哔 / 查手机
  */
 export type ApiCallRoute =
     | 'cloud-instant-chat'
     | 'cloud-emotion-eval'
     | 'cloud-proactive'
-    | 'cloud-plate-consolidate'
     | 'cloud-diagnostic'
     | 'cloud-generation';
 
@@ -1003,7 +1001,7 @@ export function formatApiRequestCaptureTxt(capture: ApiRequestCapture): string {
         duplicateSummary.groups === 0
             ? '未发现完全相同的长文本被客户端重复发送。'
             : `发现 ${duplicateSummary.groups} 组完全相同的长文本；重复部分额外 ${fmt(duplicateSummary.extraChars)} 字符。`,
-        '说明：这里只能证明客户端实际发出了什么，无法检查中转站收到请求后的二次拼接。',
+        '说明：此处仅能证明客户端实际发出的内容，无法检查中转站收到请求后的二次拼接。',
         '',
         '===== 来源体积排行（按正文字符统计，不是 Token） =====',
         ...sourceRows,

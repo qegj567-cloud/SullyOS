@@ -1,0 +1,10 @@
+/* 高度写死在 <dialog> 自己身上：iOS 会把随内容撑开的 <dialog> 里的百分比高度算成 0（docs/ui-conventions.md 第四节） */
+dialog.fullscreen-layer{position:fixed;inset:0;z-index:11000;width:100%;max-width:none;height:100vh;height:100dvh;max-height:none;margin:0;padding:0;border:0;background:#151519;color:#fff;flex-direction:column;overflow:hidden;overscroll-behavior:contain}
+dialog.fullscreen-layer[open]{display:flex}
+.fullscreen-layer>header{display:flex;align-items:center;justify-content:space-between;flex:none;padding:var(--safe-top,0px) max(12px,var(--safe-right,0px)) 4px max(12px,var(--safe-left,0px));min-height:48px}
+.fullscreen-layer>header>div{display:flex}
+.fullscreen-layer>footer{flex:none;padding:8px max(20px,var(--safe-right,0px)) calc(var(--safe-bottom,0px) + 16px) max(20px,var(--safe-left,0px))}
+.fullscreen-layer .icon-button{width:48px;height:48px;display:inline-flex;align-items:center;justify-content:center;background:none;border:0;color:inherit}
+.fullscreen-layer .icon-button:disabled{opacity:.45}
+.fullscreen-layer button:focus-visible,.fullscreen-layer a:focus-visible{outline:2px solid #fff;outline-offset:-3px}
+.fullscreen-layer [role=alert]{margin:0;padding:4px 20px;text-align:center;font-size:13px;color:#fca5a5}

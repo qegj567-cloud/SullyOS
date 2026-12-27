@@ -1,3 +1,4 @@
+import { splitInlineThinking } from './assistantThinking';
 import type {HomeScene} from '../apps/room3d/types';
 
 export interface HomeReply {text:string;silent?:boolean;actionId?:string;actionIds?:string[]}
@@ -16,7 +17,7 @@ function decode(source:string):unknown {
 }
 
 export function parseHomeReply(raw:string,scene:HomeScene,onAction?:(info:{requested:string|number|null;selected:string|null})=>void):HomeReply {
- const text=raw.replace(/<think\b[^>]*>[\s\S]*?(?:<\/think\s*>|$)/gi,'').trim();
+ const text=splitInlineThinking(raw).content.trim();
  if(!text)throw Error('回复为空，请重试');
  const body=text.replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'').trim();
  let value:any;
@@ -31,7 +32,7 @@ export function parseHomeReply(raw:string,scene:HomeScene,onAction?:(info:{reque
   }
   if(objects.length===1&&start<0){try{value=decode(objects[0]);}catch{/* Reject malformed structured output below. */}}
   if(value===undefined){
-   if(objects.length||start>=0||/^[\[{]|```|["'](?:text|actionId)["']\s*:/.test(body))throw Error('回复没有完整生成，请重试');
+   if(objects.length||start>=0||/^[\[{]|```|["'](?:text|actionId)["']\s*:/.test(body))throw Error('回复未完整生成，请重试');
    onAction?.({requested:null,selected:null});
    return {text:body.slice(0,8000)};
   }

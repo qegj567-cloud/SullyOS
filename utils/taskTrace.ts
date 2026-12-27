@@ -10,12 +10,12 @@
  * 只记位置、计数和体积，不记任何字段内容。
  */
 import { rawSpaceStorage } from './userSpaces';
-import { IS_IOS_PACKAGE } from './iosPackage';
+import { PAGE } from './platformWording';
 
 export type TraceStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 /** 同一步里两次留痕至少隔这么久，几千页、几千次进度回调不会每次都写一遍 localStorage。 */
-const TRACE_INTERVAL_MS = 500;
+export const TRACE_INTERVAL_MS = 500;
 
 /** 不留痕的存储：给不需要中断留痕的后台任务用（iOS 自动备份自己记「中断」）。 */
 export const DISCARD_TRACE_STORAGE: TraceStorage = { getItem: () => null, setItem: () => undefined, removeItem: () => undefined };
@@ -71,7 +71,7 @@ export function consumeTaskTrace(kind: TaskTraceKind, storage: TraceStorage | un
     try { text = storage?.getItem(kind.key) ?? null; } catch { return null; }
     if (!text) return null;
     try { storage?.removeItem(kind.key); } catch { /* ignore */ }
-    let detail = '诊断信息读不出来了。';
+    let detail = '诊断信息无法读取。';
     try {
         const trace = JSON.parse(text);
         if (trace && typeof trace === 'object' && trace.version === 1) detail = kind.describe(trace);
@@ -100,7 +100,7 @@ export function traceFooter(trace: TaskTraceBase): string[] {
     return lines;
 }
 
-// ---- 按步骤报进度的留痕：单用户导出、云端上传下载、一键优化共用 ----
+// ---- 按步骤报进度的留痕：云端上传下载、一键优化等共用 ----
 
 /** B 表示字节，显示时换算成 KB / MB。 */
 export type StepUnit = '条' | '页' | '片' | '张' | '项' | '%' | 'B';
@@ -113,12 +113,11 @@ export interface StepTrace {
 }
 const STEP_KINDS = {
     storyFork: { key: 'sullyos_notice_story_fork_progress_v1', title: '上次剧情分支创建中断', source: '虚构剧场', advice: '回到虚构剧场的时间轴查看分支。未保存的分支可以从原楼层重新创建。' },
-    pictureScan: { key: 'sullyos_notice_picture_scan_progress_v1', title: '上次图片扫描中断', source: '空间管家', advice: '扫描只查看本机图片。可以重新打开空间管家扫描。' },
+    pictureScan: { key: 'sullyos_notice_picture_scan_progress_v1', title: '上次图片扫描中断', source: '空间管家', advice: '扫描仅查看本机图片。可重新打开空间管家扫描。' },
     pictureClean: { key: 'sullyos_notice_picture_clean_progress_v1', title: '上次图片清理中断', source: '空间管家', advice: '重新扫描，核对已处理的位置。已确认并完成的清理不会自动撤销。' },
-    singleExport: { key: 'sullyos_notice_single_export_progress_v1', title: '上次备份导出没有完成', source: '备份导出', advice: IS_IOS_PACKAGE ? '可能是导出途中 App 被系统关掉了。请把下方技术详情里的这条日志复制发给开发者，再导出一次前建议先重新打开 App。' : '可能是导出途中页面被系统关掉了。请把下方技术详情里的这条日志复制发给开发者，再导出一次前建议先刷新页面。' },
-    cloudUpload: { key: 'sullyos_notice_cloud_upload_progress_v1', title: '上次云端备份上传没有完成', source: '云端备份', advice: '可能是上传途中页面被系统关掉了，云端那份不完整的备份不会出现在恢复列表里。请把下方技术详情里的这条日志复制发给开发者，再上传一次。' },
-    cloudDownload: { key: 'sullyos_notice_cloud_download_progress_v1', title: '上次云端备份下载没有完成', source: '云端备份', advice: '可能是下载途中页面被系统关掉了，这时还没开始恢复，本机数据没动过。请把下方技术详情里的这条日志复制发给开发者，再下载一次。' },
-    optimize: { key: 'sullyos_notice_optimize_progress_v1', title: '上次一键优化没有完成', source: '存储优化', advice: '可能是优化途中页面被系统关掉了。已经改写的记录都是完整的，可以再点一次一键优化接着做。请把下方技术详情里的这条日志复制发给开发者。' },
+    cloudUpload: { key: 'sullyos_notice_cloud_upload_progress_v1', title: '上次云端备份上传未完成', source: '云端备份', advice: `上传过程中${PAGE}可能被系统关闭，云端不完整的备份不会出现在恢复列表中。请复制下方技术详情中的日志并发送给开发者，然后重新上传。` },
+    cloudDownload: { key: 'sullyos_notice_cloud_download_progress_v1', title: '上次云端备份下载未完成', source: '云端备份', advice: `下载过程中${PAGE}可能被系统关闭，此时尚未开始恢复，本机数据未改动。请复制下方技术详情中的日志并发送给开发者，然后重新下载。` },
+    optimize: { key: 'sullyos_notice_optimize_progress_v1', title: '上次一键优化未完成', source: '存储优化', advice: `优化过程中${PAGE}可能被系统关闭。已改写的记录均完整，可再次点击一键优化继续。请复制下方技术详情中的日志并发送给开发者。` },
 } as const;
 export type StepTraceKindName = keyof typeof STEP_KINDS;
 

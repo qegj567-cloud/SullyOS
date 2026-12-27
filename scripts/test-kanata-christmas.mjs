@@ -230,9 +230,9 @@ try {
     await button('返回分类图鉴').click();
     await button('返回图鉴总览').click();
     await button('鱼类图鉴 · 已收录 6 / 24 种').click();
-    await page.getByRole('textbox', { name: '搜索图鉴' }).fill('圣诞帽');
+    await page.getByRole('searchbox', { name: '搜索图鉴' }).fill('圣诞帽');
     assert.equal(await page.locator('.sar-collection-item .fish-santa-hat').count(), 6);
-    await page.getByRole('textbox', { name: '搜索图鉴' }).fill('冬季');
+    await page.getByRole('searchbox', { name: '搜索图鉴' }).fill('冬季');
     assert.equal(await page.locator('.sar-collection-item').count(), 9);
     await shot('07-winter');
     await button('极光帆鱼 · 已收录').click();

@@ -148,7 +148,7 @@ export function SARHubPanels({ panel, onClose, npcEnabled, onChangeNpc, caianMet
                         <span className={`sar-hub-item-art is-${item.kind}`}>{item.speciesId ? <FishArt speciesId={item.speciesId} halloweenHat={item.halloweenHat} christmasHat={item.christmasHat} size={84}/> : item.kind === 'candy' ? <HalloweenCandyArt id={item.id}/> : item.kind === 'chip' ? <Stack size={35} weight="duotone"/> : item.kind === 'souvenir' ? <IdentificationCard size={35} weight="duotone"/> : item.kind === 'coupon' ? <Ticket size={35} weight="duotone"/> : <Cpu size={35} weight="duotone"/>}<b>×{item.count}</b></span><strong>{item.title}</strong><small>{item.status}</small>
                     </button>)}</div> : <div className="sar-hub-empty"><Package size={38} weight="light"/><h3>{filter === 'all' ? '仓库还是空的' : '还没有这类物品'}</h3><p>{owner.id === 'user' ? '钓到的收藏、抽到的芯片和买下的模块，会放在这里。' : `${owner.name}获得的物品，会留在自己的仓库里。`}</p></div>}
                     {selected && !keepsake && <aside className="sar-hub-item-detail" aria-live="polite"><button type="button" aria-label="收起物品详情" onClick={() => setSelectedId(null)}><X size={17}/></button><h3>{selected.title}</h3><p>{selected.detail}</p><small>{selected.count} 件 · {selected.status}</small></aside>}
-                    {runtime && <p className="sar-hub-equipped"><Cpu size={16}/><span>正在装载「{runtime.moduleTitle}」<small>{runtime.phase === 'active' ? `还剩 ${runtime.remainingTurns} 次成功互动` : '效果已结束，余韵中'}</small></span></p>}
+                    {runtime && <p className="sar-hub-equipped"><Cpu size={16}/><span>正在装载「{runtime.moduleTitle}」<small>{runtime.phase === 'active' ? `剩余 ${runtime.remainingTurns} 次成功互动` : '效果已结束，余韵中'}</small></span></p>}
                 </>}
             </main>}
             </>}

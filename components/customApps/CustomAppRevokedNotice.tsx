@@ -84,14 +84,14 @@ const CustomAppRevokedNotice: React.FC<Props> = ({ app, fingerprint, reason, onC
           </button>
         </>}
       >
-        <p>{canContinue ? '请谨慎使用，或停止使用并导出数据。' : '此版本只能运行通过审核的应用，可以导出数据并停用。'}</p>
+        <p>{canContinue ? '请谨慎使用，或停止使用并导出数据。' : '此版本仅支持运行通过审核的应用，可以导出数据并停用。'}</p>
         {reason.trim() && (
           <div className="mt-3 rounded-xl bg-slate-50 px-3 py-2">
             <p className="text-xs font-bold text-slate-500">撤销原因</p>
             <p className="mt-1 whitespace-pre-wrap break-words text-slate-700">{reason}</p>
           </div>
         )}
-        {note && <p className="mt-3 text-xs font-bold text-red-500">{note}</p>}
+        {note && <p className="mt-3 text-xs font-bold text-red-600">{note}</p>}
       </ConfirmDialogCard>
     </div>
   );

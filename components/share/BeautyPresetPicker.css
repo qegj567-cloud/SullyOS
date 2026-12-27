@@ -6,22 +6,23 @@
 .beauty-preset-dialog::backdrop{background:#0006}
 .beauty-preset-dialog header{display:flex;align-items:center;justify-content:space-between;padding:20px 20px 12px;flex-shrink:0}
 .beauty-preset-dialog h2{margin:0;font-size:21px;font-weight:650}
-.beauty-preset-dialog header p{margin:4px 0 0;font-size:12px;color:#777}
+.beauty-preset-dialog header p{margin:4px 0 0;font-size:12px;color:#6b6b6b}
 .beauty-preset-dialog button{font:inherit;cursor:pointer;border:0}
 .beauty-preset-dialog header button{width:40px;height:40px;border-radius:50%;background:#eee;font-size:24px;color:#444}
-.beauty-preset-dialog .beauty-preset-search{margin:0 20px 12px;width:calc(100% - 40px);box-sizing:border-box;padding:12px 14px;border:1px solid #e8e8e8;border-radius:10px;background:white;color:#222;font-size:14px;flex-shrink:0}
+.beauty-preset-dialog .search-field{margin:0 20px 12px;flex-shrink:0}
+.beauty-preset-dialog .beauty-preset-search{box-sizing:border-box;padding:12px 2.5rem;border:1px solid #e8e8e8;border-radius:10px;background:white;color:#222;font-size:14px}
 .beauty-preset-dialog .beauty-preset-categories{display:flex;gap:20px;overflow-x:auto;padding:0 20px;border-bottom:1px solid #e9e9e9}
-.beauty-preset-dialog .beauty-preset-categories button{flex-shrink:0;padding:12px 0;background:transparent;border-radius:0;color:#777;font-size:14px;border-bottom:3px solid transparent}
+.beauty-preset-dialog .beauty-preset-categories button{flex-shrink:0;padding:12px 0;background:transparent;border-radius:0;color:#6b6b6b;font-size:14px;border-bottom:3px solid transparent}
 .beauty-preset-dialog .beauty-preset-categories button[aria-pressed=true]{color:#171717;border-bottom-color:#171717;font-weight:600}
 .beauty-preset-results{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 20px}
-.beauty-preset-count{font-size:11px;color:#888;margin:14px 0 6px}
+.beauty-preset-count{font-size:11px;color:#6b6b6b;margin:14px 0 6px}
 .beauty-preset-dialog .beauty-preset-row{display:flex;align-items:center;gap:12px;width:100%;padding:15px 0;text-align:left;background:transparent;color:#222;border-bottom:1px solid #ebebeb;border-radius:0}
 .beauty-preset-symbol{display:grid;place-items:center;width:40px;height:44px;background:#eeeef2;border-radius:9px;color:#767080;flex-shrink:0;font-size:24px}
 .beauty-preset-row>span:nth-child(2){min-width:0;flex:1}
 .beauty-preset-row strong{display:block;font-size:14px;font-weight:550;overflow-wrap:anywhere}
-.beauty-preset-row small{display:block;color:#888;font-size:11px;margin-top:4px}
+.beauty-preset-row small{display:block;color:#6b6b6b;font-size:11px;margin-top:4px}
 .beauty-preset-select{font-size:12px;color:#666;flex-shrink:0}
-.beauty-preset-empty{padding:48px 0;text-align:center;font-size:13px;color:#888}
+.beauty-preset-empty{padding:48px 0;text-align:center;font-size:13px;color:#6b6b6b}
 .beauty-preset-dialog footer{display:flex;align-items:center;justify-content:space-between;padding:12px 20px;gap:16px;border-top:1px solid #e8e8e8;flex-shrink:0;font-size:12px}
 .beauty-preset-dialog footer button{padding:10px 14px;background:#eee;border-radius:8px;color:#333}
 .beauty-preset-dialog button:disabled{opacity:.35;cursor:default}
@@ -29,11 +30,22 @@
 /* Keep the surrounding submission form's segmented-control styles out of this dialog. */
 .beauty-share-panel .beauty-preset-dialog,.beauty-preset-dialog *{box-sizing:border-box}
 .beauty-share-panel .beauty-preset-dialog .beauty-preset-categories{display:flex;flex-wrap:nowrap;gap:20px;margin:0;padding:0 20px;border-radius:0;background:transparent;box-shadow:none;min-width:0}
-.beauty-share-panel .beauty-preset-dialog .beauty-preset-categories button{margin:0;padding:12px 0;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:#777;box-shadow:none;min-width:max-content;font-size:14px;transform:none}
+.beauty-share-panel .beauty-preset-dialog .beauty-preset-categories button{margin:0;padding:12px 0;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:#6b6b6b;box-shadow:none;min-width:max-content;font-size:14px;transform:none}
 .beauty-share-panel .beauty-preset-dialog .beauty-preset-categories button[aria-pressed=true]{background:transparent;color:#171717;box-shadow:none;border-bottom-color:#171717;font-weight:600}
-.beauty-share-panel .beauty-preset-dialog input.beauty-preset-search{width:calc(100% - 40px);margin:0 20px 12px;min-width:0}
+.beauty-share-panel .beauty-preset-dialog input.beauty-preset-search{margin:0;min-width:0}
 .beauty-share-panel .beauty-preset-dialog .beauty-preset-row{margin:0;max-width:100%;box-shadow:none}
 .beauty-preset-dialog .beauty-preset-results{overflow-x:hidden}
 .beauty-share-panel .beauty-preset-dialog footer button{margin:0}
 .beauty-preset-dialog header .beauty-preset-close,.beauty-share-panel .beauty-preset-dialog header .beauty-preset-close{display:grid;place-items:center;flex:0 0 40px;width:40px;height:40px;min-height:40px;min-width:40px;padding:0;margin:0;border:0;border-radius:50%;line-height:1;background:#eee;box-shadow:none}
 .beauty-preset-close svg{display:block;width:18px;height:18px;flex:none}
+/* 横过来的手机：头尾收紧，高度留给列表；弹出键盘时只留搜索框和结果 */
+html[data-sully-short] .beauty-preset-dialog{height:calc(var(--visual-viewport-height,100dvh) - 24px);max-height:none}
+html[data-sully-short] .beauty-preset-dialog header{padding:8px 20px 6px}
+html[data-sully-short] .beauty-preset-dialog header p{display:none}
+html[data-sully-short] .beauty-preset-dialog .search-field{margin-bottom:4px}
+html[data-sully-short] .beauty-preset-dialog .beauty-preset-search{padding-block:8px}
+html[data-sully-short] :is(.beauty-share-panel,body) .beauty-preset-dialog .beauty-preset-categories button{padding:6px 0}
+html[data-sully-short] .beauty-preset-dialog .beauty-preset-count{margin:8px 0 2px}
+html[data-sully-short] .beauty-preset-dialog footer{padding-block:6px}
+html[data-sully-short] body.ios-keyboard-open .beauty-preset-dialog{height:calc(var(--visual-viewport-height,100dvh) - 8px);margin:4px auto auto;padding-top:6px}
+html[data-sully-short] body.ios-keyboard-open .beauty-preset-dialog :is(header,.beauty-preset-categories,footer){display:none}

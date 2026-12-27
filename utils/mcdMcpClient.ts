@@ -91,15 +91,6 @@ export const isMcdConfigured = (): boolean => {
     return isMcdEnabled() && getMcdToken().length > 0;
 };
 
-// ── 备份用：把麦当劳的 token + 启用状态随「设置 → 导出/导入备份」一起带走（存 localStorage） ──
-export function exportMcdLocal(): Record<string, string> | undefined {
-    try {
-        const out: Record<string, string> = {};
-        const tk = localStorage.getItem(MCP_TOKEN_KEY); if (tk) out[MCP_TOKEN_KEY] = tk;
-        const en = localStorage.getItem(MCP_ENABLED_KEY); if (en) out[MCP_ENABLED_KEY] = en;
-        return Object.keys(out).length ? out : undefined;
-    } catch { return undefined; }
-}
 export function importMcdLocal(data: Record<string, string> | null | undefined): void {
     if (!data || typeof data !== 'object') return;
     try {
@@ -609,7 +600,7 @@ export const testMcdConnection = async (): Promise<{ ok: boolean; message: strin
             return { ok: false, message: `握手成功，但拉取工具清单失败: ${lastToolsListError}` };
         }
         if (!tools.length) return { ok: true, message: '已连接, 但工具清单为空 (可能服务侧未挂载工具)', tools };
-        return { ok: true, message: `已连接, 拿到 ${tools.length} 个工具`, tools };
+        return { ok: true, message: `已连接, 获取到 ${tools.length} 个工具`, tools };
     } catch (e: any) {
         return { ok: false, message: formatUnknownError(e, '连接失败') };
     }

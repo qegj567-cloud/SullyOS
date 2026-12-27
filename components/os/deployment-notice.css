@@ -25,3 +25,5 @@
 .deployment-notice button { width: 100%; min-height: 48px; border: 0; border-radius: 16px; background: #b91c1c; color: #fff; font-size: 14px; font-weight: 700; cursor: pointer; }
 .deployment-notice button:disabled { background: #e2e8f0; color: #64748b; cursor: not-allowed; }
 .deployment-notice button:focus-visible { outline: 3px solid #f87171; outline-offset: 3px; }
+/* 横着的手机：说明放不下一屏，按钮固定在卡片底部 */
+html[data-sully-short] .deployment-notice footer { position: sticky; bottom: 0; padding: 10px 24px 16px; background: #fff; }

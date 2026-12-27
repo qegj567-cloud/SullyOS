@@ -5,11 +5,13 @@ import {resolveHomelyResident} from '../../utils/homelyResident';
 import {useOS} from '../../context/OSContext';
 import {AppID} from '../../types';
 import {INSTALLED_APPS} from '../../constants';
+import {useDisabledApps} from '../../utils/disabledApps';
 import Home3DSetupEntry from '../../apps/room3d/Home3DSetupEntry';
 import TokenImg from './TokenImg';
 import {roomLaunch} from '../../utils/roomLaunch';
 import AppIcon from './AppIcon';
-import {useHomeShortcutOpen,useHomeShortcuts} from './HomeShortcuts';
+import {matchesAppSearch,useHomeShortcutOpen,useHomeShortcuts} from './HomeShortcuts';
+import SearchField from './SearchField';
 import './homelyHome.css';
 import type {HomeEditor} from '../../apps/room3d/editor';
 
@@ -22,11 +24,11 @@ export default function HomelyHome({onEditor, covered=false}:{onEditor?:(editor:
   const [drawer, setDrawer] = useState<'apps' | 'residents' | 'palette' | null>(null);
   const [appSearch, setAppSearch] = useState('');
   useEffect(() => {if(drawer!=='apps')setAppSearch('');}, [drawer]);
+  const disabledApps=useDisabledApps();
   const apps=React.useMemo(()=>{
     if(drawer!=='apps')return [];
-    const query=appSearch.trim().toLocaleLowerCase();
-    return INSTALLED_APPS.filter(app=>app.id!==AppID.Launcher && app.name.toLocaleLowerCase().includes(query));
-  },[drawer,appSearch]);
+    return INSTALLED_APPS.filter(app=>app.id!==AppID.Launcher && !disabledApps.has(app.id) && matchesAppSearch(app,appSearch));
+  },[drawer,appSearch,disabledApps]);
   const launchForResident = (app:AppID) => {
     if (app===AppID.Call || app===AppID.CheckPhone || app===AppID.Date || app===AppID.Chat) {
       if (!character) return;
@@ -74,9 +76,9 @@ export default function HomelyHome({onEditor, covered=false}:{onEditor?:(editor:
         <header><h2>{drawer==='apps'?'全部应用':drawer==='palette'?'居家配色':'和谁一起待着？'}</h2><button autoFocus onClick={() => setDrawer(null)} aria-label="关闭"><X size={22}/></button></header>
         {drawer==='palette' ? <div className="homely-palette-options" role="group" aria-label="居家配色">{HOMELY_PALETTES.map(p=><button key={p.id} aria-pressed={homelyPalette(theme.homelyPalette).id===p.id} onClick={()=>void updateTheme({homelyPalette:p.id})}><span style={{background:`linear-gradient(135deg,${p.paper} 50%,${p.accent} 50%)`,color:p.ink}}>{homelyPalette(theme.homelyPalette).id===p.id&&<Check size={18} weight="bold"/>}</span><small>{p.name}</small></button>)}</div> : <>
         {drawer==='residents'&&character&&<button className="homely-resident-lock" aria-pressed={pinned} onClick={()=>void updateTheme({homelyLockedCharacterId:pinned?undefined:character.id})}>{pinned?<LockSimple size={22}/>:<LockSimpleOpen size={22}/>}<span><strong>{pinned?`已锁定 ${character.name}`:`锁定 ${character.name}`}</strong><small>{pinned?'去和别人聊天，回家仍然是 TA。':'锁定后，居家不随聊天对象切换。'}</small></span></button>}
-        {drawer==='apps'&&<input className="homely-app-search" type="search" aria-label="搜索应用" placeholder="搜索应用" value={appSearch} onChange={e=>setAppSearch(e.target.value)}/>}
+        {drawer==='apps'&&<SearchField className="mb-5" inputClassName="homely-app-search" aria-label="搜索应用" placeholder="搜索应用" value={appSearch} onChange={setAppSearch}/>}
         <div className="homely-app-grid">{drawer==='apps' ? apps.map(app => <AppIcon key={app.id} app={app} contentColorOverride={homelyPalette(theme.homelyPalette).ink} onClick={() => {setDrawer(null);openApp(app.id);}} size="sm"/>) : characters.map(c => <button key={c.id} aria-pressed={c.id===character?.id} onClick={() => {if(pinned)void updateTheme({homelyLockedCharacterId:c.id});else setActiveCharacterId(c.id);setDrawer(null);}}><span className="homely-person-icon"><TokenImg value={c.avatar}/></span><span>{c.name}</span></button>)}</div>
-        {drawer==='apps'&&!apps.length&&<p className="homely-search-empty">没有找到这个应用</p>}
+        {drawer==='apps'&&!apps.length&&<p className="homely-search-empty">未找到匹配的应用</p>}
         </>}
         {drawer==='residents'&&!characters.length&&<button onClick={() => openApp(AppID.Character)}>添加角色</button>}
       </section>

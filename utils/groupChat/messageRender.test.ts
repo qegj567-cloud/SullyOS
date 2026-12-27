@@ -101,7 +101,7 @@ describe('群聊入口接上私聊的组件', () => {
 
     it('求助卡片只在 iOS 包里匹配，挂在聊天装扮根节点之外', () => {
         const source = groupSource();
-        expect(source).toMatch(/IS_IOS_PACKAGE && !isSelfHarmNoticeDismissed\(\) && matchesSelfHarmIntent\(input\)/);
+        expect(source).toMatch(/if \(IS_IOS_PACKAGE\) void selfHarmNotice\.check\(input\)/);
         const rootClose = source.indexOf('{/* .sully-chat-root 仅包裹群聊舞台');
         expect(rootClose).toBeGreaterThan(0);
         expect(source.indexOf('<SelfHarmNoticeCard')).toBeGreaterThan(rootClose);

@@ -39,7 +39,7 @@ const renderPhoneField = (input: unknown, seen: Set<object>): string => {
 };
 
 /**
- * LLM 自定义 App 偶尔会把本应为字符串的字段返回成对象。
+ * LLM 生成虚构应用内容时偶尔会把本应为字符串的字段返回成对象。
  * React 不能直接渲染对象；这里在生成边界和历史数据展示边界统一降级成可读文本。
  */
 export function phoneFieldToText(input: unknown, fallback: string = ''): string {

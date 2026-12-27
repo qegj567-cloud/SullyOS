@@ -12,6 +12,10 @@
 
 确认之前应用本身不挂载（`appEntry.tsx` 里 `LegalConsentGate` 包在 `App` 外面），所以来源提醒、免责弹窗、统计告知弹窗、启动时的通知权限申请都排在确认之后，不会叠在确认页上。之后的 API 与记忆新手引导见 [`first-use-memory-guide.md`](./first-use-memory-guide.md)，新用户用满一周后的分享邀请见 [`feedback-invitation.md`](./feedback-invitation.md)。
 
+iOS 包在确认之前不向系统读取账户的 App Store 商店地区（`utils/storeRegion.ts`）：隐私政策写明了这项读取，要等用户同意。输入框的 AI 标识、求助卡片也用这个地区，它们随应用挂载，同样在确认之后。
+
+iOS 包在部分地区（目前只有澳大利亚）过了这一页之后，还要向系统确认成年才挂载应用，见 [`age-signal.md`](./age-signal.md)。
+
 ## 谁会看到
 
 所有平台（网页、安卓包、iOS 包）上的新安装。已经在用的设备不重新确认：更新后第一次启动时，本机有使用痕迹就静默记为已确认。
@@ -44,16 +48,20 @@
 
 ## 协议正文
 
-正文是仓库里的 `legal/privacy-policy.md` 和 `legal/user-agreement.md`，以 `?raw` 打包进应用，各自单独成包、打开阅读页时才加载（老设备启动不弹确认页，用不到它们），两个分包在离线预缓存里，断网也能打开；加载完之前阅读页只显示标题栏。由 `utils/legalMarkdown.ts` 解析，只支持 `#`～`###` 标题、段落、`- ` 无序列表（不嵌套）和 `**加粗**`，其余写法原样显示为文字。救援模式指引（`docs/amsg2-rescue-guide.md`）也用这套解析和阅读页，改解析时两边一起看。
+正文是仓库里的 `legal/privacy-policy.md` 和 `legal/user-agreement.md`，以 `?raw` 打包进应用，各自单独成包、打开阅读页时才加载（老设备启动不弹确认页，用不到它们），两个分包在离线预缓存里，断网也能打开；加载完之前阅读页只显示标题栏。由 `utils/legalMarkdown.ts` 解析，只支持 `#`～`###` 标题、段落、`- ` 无序列表和 `**加粗**`，其余写法原样显示为文字。列表可以嵌套：子项紧跟在父项下面、中间不空行，每深一层多缩进 2 个空格（`  - 子项`），层数不限；多出 1 个空格忽略不计，一次多缩进几层也只算深一层。救援模式指引（`docs/amsg2-rescue-guide.md`）也用这套解析和阅读页，改解析时两边一起看。
 
 阅读页（`components/legal/LegalDocumentPage.tsx`）全屏、自带滚动，固定浅色，和设置页一个色调，不受聊天装扮影响。从设置「关于」打开时挂到 `document.body`，盖在 SullyOS 状态栏上面；顶部按 `--safe-top` 让位，首次启动确认页在外壳之前显示，同一份页面在那里也适用。
+
+隐私政策和用户协议各有一份英文译本（`legal/privacy-policy.en.md`、`legal/user-agreement.en.md`），在阅读页右上角切换。译本开头写明与中文不一致时以中文版为准，确认页同意的是中文原文；改中文正文时同步译本。
+
+同一个阅读页还用来显示「求助提示说明」（`legal/crisis-support.md`，英文 `crisis-support.en.md`，右上角切换语言）。它是功能说明，不需要用户同意，从 iOS 安装包的求助卡片和「设置 → 心理援助」打开，也能用下面的网址直达，内容见 [`in-use-notices.md`](./in-use-notices.md#求助卡片)。
 
 ## 打开协议的入口
 
 - 确认页上的两个链接。
 - 设置页底部「关于」：《隐私政策》《用户协议》和「反馈与联系」（邮箱、复制、写邮件）。
-- 网页版网址直达：在应用地址后加 `?legal=privacy` 或 `?legal=terms`，只显示对应正文，不需要先过确认页，也不启动应用的后台服务和弹窗。应用商店后台要填的隐私政策网址用这个。
+- 网页版网址直达：在应用地址后加 `?legal=privacy`、`?legal=terms`、`?legal=crisis`（求助提示说明），英文在名字后加 `-en`（`?legal=privacy-en`、`?legal=terms-en`、`?legal=crisis-en`），只显示对应正文，不需要先过确认页，也不启动应用的后台服务和弹窗。应用商店后台要填的隐私政策网址用这个。
 
 ## 测试
 
-`utils/legalConsent.test.ts`（判定、存取、不进备份、网址参数）和 `utils/legalMarkdown.test.ts`（正文解析）。
+`utils/appEntryGates.test.ts`（iOS 包确认之前不读地区、不启动收件）、`utils/legalConsent.test.ts`（判定、存取、不进备份、网址参数）和 `utils/legalMarkdown.test.ts`（正文解析）。

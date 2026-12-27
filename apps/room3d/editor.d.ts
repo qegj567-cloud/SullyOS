@@ -27,7 +27,7 @@ export interface HomeEditor {setPrimaryResidentId(id:string,label?:string):void;
 export interface HomeEditor {dispose():void;setSuspended?(value:boolean):void;setVisitor?(visitor:ChibiVisitor|null,options?:{preservePose?:boolean}):void;inspect?():unknown;advanceTime?(ms:number):void}
 export function mountHomeEditor(host:HTMLElement,options:{assetBase:string;firstPerson?:boolean;initialState?:Home3DState;onChange?:(state:Home3DState)=>void;onBack?:()=>void;onMenu?:(name:string,targetId?:string)=>void;storageKey?:string;signal?:AbortSignal;timeZone?:string;thumbnailExport?:(images:Record<string,string>)=>void|Promise<void>}):Promise<HomeEditor>;
 
-export interface HomeEditor {getResidentAnchor?(id?:string):{x:number;y:number;width:number;height:number;headTopY?:number}|null}
+export interface HomeEditor {getResidentAnchor?(id?:string):{x:number;y:number;width:number;height:number;headTopY?:number;insetLeft?:number;insetRight?:number}|null}
 
 export interface HomeEditor {greetOwner?():void;summonOwner?():boolean;getOwnerName?():string;getResidentPosture?(id:string):string;standResident?(id:string):boolean;setResidentBedMode?(id:string,mode:string):boolean;controlResident?(id:string):boolean}
 

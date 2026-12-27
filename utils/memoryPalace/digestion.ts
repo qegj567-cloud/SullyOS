@@ -24,16 +24,23 @@
  */
 
 import { readMaintenanceSettings } from './maintenanceMode';
-import type { MemoryNode, Anticipation, PersonalityStyle, EmbeddingConfig, RemoteVectorConfig, PlateRoom, DigestReport, DigestReportSection } from './types';
+import type { MemoryNode, MemoryLlmRequest, Anticipation, PersonalityStyle, EmbeddingConfig, RemoteVectorConfig, PlateRoom, DigestReport, DigestReportSection } from './types';
 import { PLATE_TITLES } from './types';
 import type { LightLLMConfig } from './pipeline';
+import type { ApiCallMeta } from '../apiCallLog';
 import { MemoryNodeDB, AnticipationDB, DigestReportDB, type GuardedMemoryEdit, type GuardedDerivedNode } from './db';
 import { PLATE_ROOMS } from './types';
+import { isMemoryAddedAfter } from './memoryDate';
 import { fulfillAnticipation, disappointAnticipation, createAnticipation } from './anticipation';
 import { vectorizeAndStore } from './vectorStore';
 import { safeFetchJson } from '../safeApi';
+import { withReasoningEffort } from '../reasoningEffort';
+import { throwIfAborted } from '../abortSignal';
 import { describeOutputLimit } from '../outputLimit';
-import { safeParseJsonArray } from './jsonUtils';
+import { isExplicitEmptyArray, safeParseJsonArray } from './jsonUtils';
+import { getCloudGenJob } from '../cloudGen/registry';
+import { CLOUD_WAIT_LABEL, hasPendingResult, MemoryWorkBusyError } from './cloudWork';
+import type { CloudDigestion } from './digestionCloud';
 
 /** 从 localStorage 读取远程向量配置（与 pipeline.ts 同一份来源） */
 function getRemoteVectorConfig(): RemoteVectorConfig | undefined {
@@ -47,7 +54,7 @@ function getRemoteVectorConfig(): RemoteVectorConfig | undefined {
 
 // ─── 消化结果类型 ─────────────────────────────────────
 
-interface DigestAction {
+export interface DigestAction {
     /** 记忆/期盼 ID */
     id: string;
     /** 动作类型 */
@@ -88,6 +95,21 @@ const FRESH_CANDIDATE_CAP = 20;
 /** 阁楼每次审视的条数上限：按重要性优先。未入选的困惑仍在阁楼里，等下轮 */
 const ATTIC_CANDIDATE_CAP = 12;
 
+const DIGEST_CHANGES = [
+    'resolved', 'deepened', 'faded', 'fulfilled', 'disappointed', 'internalized', 'synthesizedUser',
+    'selfInsights', 'selfConfused', 'worries', 'aspirations', 'distilled',
+] as const;
+
+/** 这次消化产生了几条变化。0 = 没有可以昭告的 */
+export const countDigestChanges = (r: DigestResult): number => DIGEST_CHANGES.reduce((n, key) => n + r[key].length, 0);
+
+/** 手动消化分两段做完时（云端那份 + 本机审剩下的），合成一份给用户看。 */
+const mergeDigestResults = (a: DigestResult, b: DigestResult): DigestResult => ({
+    ...Object.fromEntries(DIGEST_CHANGES.map(key => [key, [...a[key], ...b[key]]])) as unknown as DigestResult,
+    plateUpdated: [...new Set([...a.plateUpdated ?? [], ...b.plateUpdated ?? []])],
+    plateCloudPending: a.plateCloudPending || b.plateCloudPending,
+});
+
 /** 单条消化条目（带内容快照，用于 UI 展示） */
 export interface DigestEntry {
     id: string;
@@ -119,6 +141,8 @@ export interface DigestResult {
      * 的话，他看到的是整理阶段一闪而过、门牌纹丝不动，跟没跑过一模一样。
      */
     plateCloudPending?: boolean;
+    /** 手动消化先用了云端那份，接着在本机审剩下的时没成，这是原始错误。上面的变化都来自云端那份，已经写回。 */
+    restError?: unknown;
 }
 
 // ─── 轮数计数 & 自动触发 ─────────────────────────────
@@ -128,11 +152,20 @@ export const AUTO_DIGEST_ROUNDS = 50;
 
 /** 消化并发锁：同一角色同时只跑一个消化（链路含多次 LLM 调用，重叠=双倍烧钱+写竞态） */
 const digestionLocks = new Set<string>();
+/** 占住这个角色的消化；已经有一份在进行时返回 null。云端代跑的结果写回时也占它。 */
+export function lockDigestion(charId: string): (() => void) | null {
+    if (digestionLocks.has(charId)) return null;
+    digestionLocks.add(charId);
+    return () => { digestionLocks.delete(charId); };
+}
 const ROUND_KEY = (charId: string) => `mp_digestRounds_${charId}`;
 const LAST_DIGEST_KEY = (charId: string) => `mp_lastDigest_${charId}`;
 // 老用户的门牌历史回填**只走手动**：记忆宫殿 App「整理历史记忆到门牌」按钮，
 // 每按一次清一小段（断点续传）。此前消化尾声会自动跑最多 10 批——上千条记忆的
 // 用户会在毫无预期时看到一长串"回填第 N 批"，吓人且失控，已撤掉。
+
+/** 云端代跑的消化写回完成（detail：charId / result）。只有聊天页触发的那次才发，聊天页据此弹结果窗。 */
+export const MEMORY_DIGEST_FINISHED_EVENT = 'memory-palace-digest-finished';
 
 /** 获取当前已累积的轮数 */
 export function getDigestRoundCount(charId: string): number {
@@ -154,8 +187,9 @@ function resetDigestRounds(charId: string): void {
     try { localStorage.setItem(ROUND_KEY(charId), '0'); } catch {}
 }
 
-function markDigested(charId: string): void {
-    try { localStorage.setItem(LAST_DIGEST_KEY(charId), String(Date.now())); } catch {}
+/** at 一律给读材料的时刻：之后才进库的这次没有审到，要留给下一次。 */
+function markDigested(charId: string, at: number): void {
+    try { localStorage.setItem(LAST_DIGEST_KEY(charId), String(at)); } catch {}
 }
 
 /** 上次消化时间戳（回看窗口的左边界；0 = 从未消化过） */
@@ -168,17 +202,32 @@ export function getLastDigestTs(charId: string): number {
 
 // ─── 收集待消化材料 ──────────────────────────────────
 
-async function gatherDigestMaterial(charId: string): Promise<{
+/** 一次消化送审的材料。每组的下标就是提示词里的编号：A 阁楼、W 窗台、S 书房、U 用户房、R 自我房、E 回看。 */
+export interface DigestMaterial {
     atticNodes: MemoryNode[];
     anticipations: Anticipation[];
     studyNodes: MemoryNode[];
     userRoomNodes: MemoryNode[];
     selfRoomNodes: MemoryNode[];
-    recentContext: MemoryNode[];
     /** 回看窗口：上次消化以来的客厅+卧室经历——消化的对象，不只是背景板 */
     recentEpisodes: MemoryNode[];
-}> {
+}
+
+/** 提示词编号 → 真实编号：每组送审条目的 id，按顺序 */
+export type DigestIndex = Record<'A' | 'W' | 'S' | 'U' | 'R' | 'E', string[]>;
+
+export function indexDigestMaterial(material: DigestMaterial): DigestIndex {
+    const ids = (items: { id: string }[]) => items.map(item => item.id);
+    return {
+        A: ids(material.atticNodes), W: ids(material.anticipations), S: ids(material.studyNodes),
+        U: ids(material.userRoomNodes), R: ids(material.selfRoomNodes), E: ids(material.recentEpisodes),
+    };
+}
+
+/** @param reviewed 云端那次消化刚审过的，不再送审 */
+async function gatherDigestMaterial(charId: string, reviewed: ReadonlySet<string> = new Set()): Promise<DigestMaterial & { recentContext: MemoryNode[] }> {
     const allNodes = await MemoryNodeDB.getByCharId(charId);
+    const unreviewed = allNodes.filter(n => !reviewed.has(n.id));
 
     // 已经被消化过一次的源节点不再进入候选池，否则同一源会被反复
     // synthesize/insight 出近似条目。两代标记并用：
@@ -199,30 +248,30 @@ async function gatherDigestMaterial(charId: string): Promise<{
 
     // 阁楼：未化解的困惑反复参与，直到 resolve/fade。按重要性优先取 cap 条，
     // 防长期用户的困惑积压撑爆 prompt（落选的还在阁楼，等下轮）
-    const atticNodes = allNodes
+    const atticNodes = unreviewed
         .filter(n => n.room === 'attic')
         .sort((a, b) => b.importance - a.importance || b.createdAt - a.createdAt)
         .slice(0, ATTIC_CANDIDATE_CAP);
 
     // 窗台期盼：active 和 anchor 的
     const allAnts = await AnticipationDB.getByCharId(charId);
-    const anticipations = allAnts.filter(a => a.status === 'active' || a.status === 'anchor');
+    const anticipations = allAnts.filter(a => (a.status === 'active' || a.status === 'anchor') && !reviewed.has(a.id));
 
     // 书房：高访问次数的知识（accessCount >= 3 说明被反复提及），且未被内化过
     const studyNodes = capByRecency(
-        allNodes.filter(n => n.room === 'study' && n.accessCount >= 3 && isFreshCandidate(n)),
+        unreviewed.filter(n => n.room === 'study' && n.accessCount >= 3 && isFreshCandidate(n)),
         FRESH_CANDIDATE_CAP,
     );
 
     // 用户房间：未消化过的用户信息，按时近取 cap 条——长期用户的整库积压不进 prompt
     const userRoomNodes = capByRecency(
-        allNodes.filter(n => n.room === 'user_room' && isFreshCandidate(n)),
+        unreviewed.filter(n => n.room === 'user_room' && isFreshCandidate(n)),
         FRESH_CANDIDATE_CAP,
     );
 
     // 自我房间：未反刍过的自我认知，同上
     const selfRoomNodes = capByRecency(
-        allNodes.filter(n => n.room === 'self_room' && isFreshCandidate(n)),
+        unreviewed.filter(n => n.room === 'self_room' && isFreshCandidate(n)),
         FRESH_CANDIDATE_CAP,
     );
 
@@ -237,8 +286,8 @@ async function gatherDigestMaterial(charId: string): Promise<{
     // 窗口左边界 = 上次消化时间（mp_lastDigest_），50 轮消化一次时自然对应
     // "这段时间我们经历了什么"。cap 防爆（首次消化 sinceTs=0 会圈住全部历史）。
     const sinceTs = getLastDigestTs(charId);
-    const recentEpisodes = allNodes
-        .filter(n => (n.room === 'living_room' || n.room === 'bedroom') && !n.archived && n.createdAt > sinceTs)
+    const recentEpisodes = unreviewed
+        .filter(n => (n.room === 'living_room' || n.room === 'bedroom') && !n.archived && isMemoryAddedAfter(n, sinceTs))
         .sort((a, b) => b.createdAt - a.createdAt)
         .slice(0, REFLECT_EPISODE_CAP)
         .reverse(); // 时间正序呈现，让 LLM 按经历发生的顺序读
@@ -248,33 +297,17 @@ async function gatherDigestMaterial(charId: string): Promise<{
 
 // ─── LLM 统一消化调用 ────────────────────────────────
 
-async function callDigestLLM(
-    charId: string,
+/** 调用记录标签，本机请求和云端代跑用同一份 */
+export const digestApiMeta = (charId: string, charName: string): ApiCallMeta =>
+    ({ appId: 'memorypalace', appName: '记忆宫殿', charId, charName, purpose: '记忆消化' });
+
+/** 拼这次审视要发的请求。本机直接发出；交给云端代跑时原样交出去。 */
+export function buildDigestRequest(
     charName: string,
     charPersona: string,
-    material: {
-        atticNodes: MemoryNode[];
-        anticipations: Anticipation[];
-        studyNodes: MemoryNode[];
-        userRoomNodes: MemoryNode[];
-        selfRoomNodes: MemoryNode[];
-        recentContext: MemoryNode[];
-        recentEpisodes: MemoryNode[];
-    },
-    llmConfig: LightLLMConfig,
+    material: DigestMaterial & { recentContext: MemoryNode[] },
     userName?: string,
-): Promise<DigestAction[]> {
-
-    // 如果没有任何待消化的内容，跳过
-    if (material.atticNodes.length === 0 &&
-        material.anticipations.length === 0 &&
-        material.studyNodes.length === 0 &&
-        material.userRoomNodes.length === 0 &&
-        material.selfRoomNodes.length === 0 &&
-        material.recentEpisodes.length === 0) {
-        return [];
-    }
-
+): MemoryLlmRequest {
     const userLabel = userName || '用户';
     const fmtDate = (ts: number) => {
         const d = new Date(ts);
@@ -361,79 +394,81 @@ ${material.recentEpisodes.length > 0 ? `
 
 没有变化的可以不写。只写有变化的。`;
 
+    return {
+        messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: '请开始审视。' },
+        ],
+        params: { temperature: 0.6, max_tokens: 8000 },
+    };
+}
+
+/** 模型回复 → 动作列表，编号换回真实 id。回复不是有效的审视结果时抛错。 */
+export function parseDigestResponse(data: any, index: DigestIndex): DigestAction[] {
+    const reply = data.choices?.[0]?.message?.content || '';
+    const parsed = safeParseJsonArray(reply);
+    // 回复解析不出来不等于「没有变化」：当成没变化的话，送审的记忆会全部标成已整理、不再送审
+    if (parsed.length === 0 && !isExplicitEmptyArray(reply)) {
+        throw new Error(`模型未返回有效的审视结果${describeOutputLimit(data)}。请重试，或更换模型。`);
+    }
+
+    const validActions = ['resolve', 'deepen', 'fade', 'fulfill', 'disappoint', 'internalize', 'synthesize_user', 'self_insight', 'self_confuse', 'worry', 'aspire', 'distill', 'keep'];
+
+    // 将 A0/W0/S0/U0/R0/E0 映射回真实 ID
+    const mapped = parsed
+        .filter(item => validActions.includes(item.action) && item.action !== 'keep')
+        .map(item => {
+            const position = parseInt(item.id?.slice(1) || '-1', 10);
+            const realId = index[item.id?.[0] as keyof DigestIndex]?.[position] ?? '';
+
+            return {
+                id: realId,
+                action: item.action as DigestAction['action'],
+                reflection: item.reflection,
+                category: item.category,
+                insight: item.insight,
+                plate_room: item.plate_room,
+            };
+        })
+        .filter(item => item.id); // 过滤无效映射
+
+    // LLM 偶尔会对同一索引发两条动作（例如 [A0]→fade 出现两次），
+    // 直接放进 result.faded 会让弹窗里同一条目重复出现 —— 按真实节点 ID 取首条。
+    const seenIds = new Set<string>();
+    return mapped.filter(item => {
+        if (seenIds.has(item.id)) return false;
+        seenIds.add(item.id);
+        return true;
+    });
+}
+
+async function callDigestLLM(
+    charId: string,
+    charName: string,
+    charPersona: string,
+    material: DigestMaterial & { recentContext: MemoryNode[] },
+    llmConfig: LightLLMConfig,
+    userName?: string,
+): Promise<DigestAction[]> {
+    const { messages, params } = buildDigestRequest(charName, charPersona, material, userName);
     try {
         const data = await safeFetchJson(
             `${llmConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`,
             {
                 method: 'POST',
+                signal: llmConfig.signal,
                 headers: {
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${llmConfig.apiKey || 'sk-none'}`,
                 },
-                body: JSON.stringify({
-                    model: llmConfig.model,
-                    messages: [
-                        { role: 'system', content: systemPrompt },
-                        { role: 'user', content: '请开始审视。' },
-                    ],
-                    temperature: 0.6,
-                    max_tokens: 8000,
-                    stream: false,
-                }),
+                body: JSON.stringify(withReasoningEffort({ model: llmConfig.model, messages, ...params, stream: false }, llmConfig)),
                 __sullyFixedOutputLimit: true,
             },
-            2, 120_000, { appId: 'memorypalace', appName: '记忆宫殿', charId, charName, purpose: '记忆消化' }
+            2, 120_000, digestApiMeta(charId, charName)
         );
-
-        const reply = data.choices?.[0]?.message?.content || '';
-        const parsed = safeParseJsonArray(reply);
-
-        const validActions = ['resolve', 'deepen', 'fade', 'fulfill', 'disappoint', 'internalize', 'synthesize_user', 'self_insight', 'self_confuse', 'worry', 'aspire', 'distill', 'keep'];
-
-        // 将 A0/W0/S0/U0/R0/E0 映射回真实 ID
-        const mapped = parsed
-            .filter(item => validActions.includes(item.action) && item.action !== 'keep')
-            .map(item => {
-                let realId = '';
-                const prefix = item.id?.[0];
-                const idx = parseInt(item.id?.slice(1) || '-1', 10);
-
-                if (prefix === 'A' && idx >= 0 && idx < material.atticNodes.length) {
-                    realId = material.atticNodes[idx].id;
-                } else if (prefix === 'W' && idx >= 0 && idx < material.anticipations.length) {
-                    realId = material.anticipations[idx].id;
-                } else if (prefix === 'S' && idx >= 0 && idx < material.studyNodes.length) {
-                    realId = material.studyNodes[idx].id;
-                } else if (prefix === 'U' && idx >= 0 && idx < material.userRoomNodes.length) {
-                    realId = material.userRoomNodes[idx].id;
-                } else if (prefix === 'R' && idx >= 0 && idx < material.selfRoomNodes.length) {
-                    realId = material.selfRoomNodes[idx].id;
-                } else if (prefix === 'E' && idx >= 0 && idx < material.recentEpisodes.length) {
-                    realId = material.recentEpisodes[idx].id;
-                }
-
-                return {
-                    id: realId,
-                    action: item.action as DigestAction['action'],
-                    reflection: item.reflection,
-                    category: item.category,
-                    insight: item.insight,
-                    plate_room: item.plate_room,
-                };
-            })
-            .filter(item => item.id); // 过滤无效映射
-
-        // LLM 偶尔会对同一索引发两条动作（例如 [A0]→fade 出现两次），
-        // 直接放进 result.faded 会让弹窗里同一条目重复出现 —— 按真实节点 ID 取首条。
-        const seenIds = new Set<string>();
-        return mapped.filter(item => {
-            if (seenIds.has(item.id)) return false;
-            seenIds.add(item.id);
-            return true;
-        });
-
+        return parseDigestResponse(data, indexDigestMaterial(material));
     } catch (err: any) {
-        console.warn('⚡ [Digest] LLM call failed:', err?.message || err);
+        console.warn('⚡ [Digest] LLM call failed:', err);
         throw err;
     }
 }
@@ -492,24 +527,28 @@ function findNearDuplicateInRoom(
     return null;
 }
 
-async function executeActions(
+/** 审视结果写回之后的产物 */
+export interface ExecutedDigestion {
+    /** 给用户看的变化清单 */
+    result: DigestResult;
+    /** 这次新长出来的困惑、期盼和卧室记忆的编号 */
+    producedIds: string[];
+    /** 要提交给门牌的候选 */
+    plateSubmissions: Partial<Record<PlateRoom, string[]>>;
+}
+
+export async function executeActions(
     actions: DigestAction[],
     charId: string,
-    material: {
-        atticNodes: MemoryNode[];
-        anticipations: Anticipation[];
-        studyNodes: MemoryNode[];
-        userRoomNodes: MemoryNode[];
-        selfRoomNodes: MemoryNode[];
-        recentEpisodes: MemoryNode[];
-    },
-): Promise<{ result: DigestResult; plateSubmissions: Partial<Record<PlateRoom, string[]>> }> {
+    material: DigestMaterial,
+): Promise<ExecutedDigestion> {
     const result: DigestResult = {
         resolved: [], deepened: [], faded: [],
         fulfilled: [], disappointed: [], internalized: [],
         synthesizedUser: [], selfInsights: [], selfConfused: [],
         worries: [], aspirations: [], distilled: [],
     };
+    const producedIds: string[] = [];
     // 概括类产出的归宿：不落节点，作为蒸馏候选提交给门牌
     const plateSubmissions: Partial<Record<PlateRoom, string[]>> = {};
     const submitToPlate = (room: PlateRoom, line: string) => {
@@ -547,7 +586,7 @@ async function executeActions(
                         touch(node, { room: 'bedroom', mood: 'peaceful', content });
                         after(node.id, () => {
                             result.resolved.push({ id: node.id, content });
-                            console.log(`🕊️ [Digest] Resolved → bedroom: "${content.slice(0, 30)}..."`);
+                            console.log(`🕊️ [Digest] Resolved → bedroom: ${node.id}`);
                         });
                     }
                     break;
@@ -562,7 +601,7 @@ async function executeActions(
                         touch(node, { importance, content });
                         after(node.id, () => {
                             result.deepened.push({ id: node.id, content });
-                            console.log(`💢 [Digest] Deepened (imp→${importance}): "${content.slice(0, 30)}..."`);
+                            console.log(`💢 [Digest] Deepened (imp→${importance}): ${node.id}`);
                         });
                     }
                     break;
@@ -576,7 +615,7 @@ async function executeActions(
                         touch(node, { importance });
                         after(node.id, () => {
                             result.faded.push({ id: node.id, content: node.content });
-                            console.log(`🌫️ [Digest] Fading (imp→${importance}): "${node.content.slice(0, 30)}..."`);
+                            console.log(`🌫️ [Digest] Fading (imp→${importance}): ${node.id}`);
                         });
                     }
                     break;
@@ -585,7 +624,8 @@ async function executeActions(
                 case 'fulfill': {
                     // 期盼实现（调用已有的 fulfillAnticipation）
                     const ant = material.anticipations.find(a => a.id === action.id);
-                    await fulfillAnticipation(action.id);
+                    const warm = await fulfillAnticipation(action.id);
+                    if (warm) producedIds.push(warm);
                     result.fulfilled.push({ id: action.id, content: ant?.content || '' });
                     break;
                 }
@@ -593,7 +633,8 @@ async function executeActions(
                 case 'disappoint': {
                     // 期盼落空
                     const ant = material.anticipations.find(a => a.id === action.id);
-                    await disappointAnticipation(action.id);
+                    const heartknot = await disappointAnticipation(action.id);
+                    if (heartknot) producedIds.push(heartknot);
                     result.disappointed.push({ id: action.id, content: ant?.content || '' });
                     break;
                 }
@@ -608,7 +649,7 @@ async function executeActions(
                         after(node.id, () => {
                             result.internalized.push({ id: node.id, content: reflection });
                             submitToPlate('self_room', reflection);
-                            console.log(`🪞 [Digest] Internalize → 门牌候选(self_room): "${reflection.slice(0, 30)}..."`);
+                            console.log(`🪞 [Digest] Internalize → 门牌候选(self_room): ${node.id}`);
                         });
                     }
                     break;
@@ -625,7 +666,7 @@ async function executeActions(
                         after(node.id, () => {
                             result.synthesizedUser.push({ id: node.id, content: reflection, category });
                             submitToPlate('user_room', `[${category}] ${reflection}`);
-                            console.log(`👤 [Digest] Synthesize user → 门牌候选(user_room) [${category}]: "${reflection.slice(0, 30)}..."`);
+                            console.log(`👤 [Digest] Synthesize user → 门牌候选(user_room): ${node.id}`);
                         });
                     }
                     break;
@@ -642,7 +683,7 @@ async function executeActions(
                         after(node.id, () => {
                             result.selfInsights.push(insight);
                             submitToPlate('self_room', insight);
-                            console.log(`💡 [Digest] Self insight → 门牌候选(self_room): "${insight.slice(0, 40)}..."`);
+                            console.log(`💡 [Digest] Self insight → 门牌候选(self_room): ${node.id}`);
                         });
                     }
                     break;
@@ -657,7 +698,7 @@ async function executeActions(
                         touch(node, { digestedAt: Date.now() });
                         const dup = findNearDuplicateInRoom(existingNodes, 'attic', action.reflection);
                         if (dup) {
-                            console.log(`🌀 [Digest] Skip self_confuse (dup of ${dup.id}): "${action.reflection.slice(0, 30)}..."`);
+                            console.log(`🌀 [Digest] Skip self_confuse from ${node.id} (dup of ${dup.id})`);
                             break;
                         }
                         const confuseMemory: MemoryNode = {
@@ -681,7 +722,7 @@ async function executeActions(
                         existingNodes.push(confuseMemory);
                         after(node.id, () => {
                             result.selfConfused.push({ id: confuseMemory.id, content: confuseMemory.content });
-                            console.log(`🌀 [Digest] Self confused → attic: "${confuseMemory.content.slice(0, 30)}..."`);
+                            console.log(`🌀 [Digest] Self confused → attic: ${confuseMemory.id}`);
                         });
                     }
                     break;
@@ -693,7 +734,7 @@ async function executeActions(
                     if (episode && action.reflection && worryCount < REFLECT_MAX_WORRIES) {
                         const dup = findNearDuplicateInRoom(existingNodes, 'attic', action.reflection);
                         if (dup) {
-                            console.log(`😟 [Digest] Skip worry (dup of ${dup.id}): "${action.reflection.slice(0, 30)}..."`);
+                            console.log(`😟 [Digest] Skip worry from ${episode.id} (dup of ${dup.id})`);
                             break;
                         }
                         worryCount++;
@@ -719,7 +760,7 @@ async function executeActions(
                         existingNodes.push(worryMemory);
                         after(episode.id, () => {
                             result.worries.push({ id: worryMemory.id, content: worryMemory.content });
-                            console.log(`😟 [Digest] Worry → attic: "${worryMemory.content.slice(0, 30)}..."`);
+                            console.log(`😟 [Digest] Worry → attic: ${worryMemory.id}`);
                         });
                     }
                     break;
@@ -734,8 +775,9 @@ async function executeActions(
                         touch(episode, undefined, 'content');
                         after(episode.id, async () => {
                             const ant = await createAnticipation(charId, reflection);
+                            producedIds.push(ant.id);
                             result.aspirations.push({ id: ant.id, content: ant.content });
-                            console.log(`🌟 [Digest] Aspire → windowsill: "${reflection.slice(0, 30)}..."`);
+                            console.log(`🌟 [Digest] Aspire → windowsill: ${ant.id}`);
                         });
                     }
                     break;
@@ -748,7 +790,7 @@ async function executeActions(
                     const reflection = action.reflection;
                     if (episode && reflection && distillCount < REFLECT_MAX_DISTILLS) {
                         if (!(PLATE_ROOMS as string[]).includes(room)) {
-                            console.warn(`🚪 [Digest] Skip distill（plate_room 无效: "${room}"）: "${reflection.slice(0, 30)}..."`);
+                            console.warn(`🚪 [Digest] Skip distill from ${episode.id}（plate_room 无效）`);
                             break;
                         }
                         distillCount++;
@@ -756,7 +798,7 @@ async function executeActions(
                         after(episode.id, () => {
                             submitToPlate(room as PlateRoom, reflection);
                             result.distilled.push({ id: episode.id, content: reflection, category: room });
-                            console.log(`🚪 [Digest] Distill → 门牌候选(${room}): "${reflection.slice(0, 30)}..."`);
+                            console.log(`🚪 [Digest] Distill → 门牌候选(${room}): ${episode.id}`);
                         });
                     }
                     break;
@@ -779,12 +821,15 @@ async function executeActions(
 
     let intactIds = new Set<string>();
     try {
-        ({ intactIds } = await MemoryNodeDB.commitGuarded([...edits.values()], derived));
+        const committed = await MemoryNodeDB.commitGuarded([...edits.values()], derived);
+        ({ intactIds } = committed);
+        producedIds.push(...committed.derived.map(node => node.id));
         const voided = edits.size - intactIds.size;
         if (voided > 0) console.log(`🧠 [Digest] ${voided} 条记忆在消化期间被删除或修改，本轮结果作废、留待下轮`);
     } catch (e: any) {
-        // 整笔回滚：这轮一条都没写，送审候选下轮会重新送审，无害
-        console.warn(`🧠 [Digest] 消化结果写回失败（下轮会重新送审）: ${e?.message || e}`);
+        // 整笔回滚：这轮一条都没写，送审候选下轮会重新送审。往上抛，免得当成「没有变化」并推进消化时间
+        console.warn(`🧠 [Digest] 消化结果写回失败（下轮会重新送审）`, e);
+        throw e;
     }
     for (const { sourceId, run } of followUps) {
         if (!intactIds.has(sourceId)) continue;
@@ -793,7 +838,7 @@ async function executeActions(
         }
     }
 
-    return { result, plateSubmissions };
+    return { result, producedIds, plateSubmissions };
 }
 
 // ─── 主入口 ──────────────────────────────────────────
@@ -831,11 +876,13 @@ async function saveDigestReport(
     charId: string,
     trigger: 'auto' | 'manual',
     userName: string | undefined,
-    material: Awaited<ReturnType<typeof gatherDigestMaterial>> | null,
+    material: DigestMaterial | null,
     result: DigestResult,
     plateSubmissions: Partial<Record<PlateRoom, string[]>>,
     plateUpdated: PlateRoom[],
     plateCloudPending = false,
+    /** 云端代跑的日志编号由任务编号定，同一份结果处理两次只留一条 */
+    id = `dr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
 ): Promise<void> {
     const preview = (s: string) => s.replace(/\s+/g, ' ').trim().slice(0, 100);
     const userLabel = userName || '用户';
@@ -877,7 +924,7 @@ async function saveDigestReport(
         }
 
         const report: DigestReport = {
-            id: `dr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+            id,
             charId,
             createdAt: Date.now(),
             trigger,
@@ -891,6 +938,70 @@ async function saveDigestReport(
     } catch (e: any) {
         console.warn(`📋 [Digest] 消化日志保存失败: ${e?.message || e}`);
     }
+}
+
+/** 审视结果写回之后的后半程：向量化 → 门牌整理 → 消化日志 → 推进消化时间。本机和云端代跑共用。调用方持消化锁。 */
+export async function finishDigestion({ charId, charName, userName, trigger, material, executed, llmConfig, embeddingConfig, onProgress, digestedAt, reportId }: {
+    charId: string;
+    charName: string;
+    userName?: string;
+    trigger: 'auto' | 'manual';
+    material: DigestMaterial;
+    executed: ExecutedDigestion;
+    llmConfig: LightLLMConfig;
+    embeddingConfig?: EmbeddingConfig;
+    onProgress?: (stage: string) => void;
+    /** 读材料的时刻，下次回看窗口从它算起 */
+    digestedAt: number;
+    reportId?: string;
+}): Promise<DigestResult> {
+    const { result, plateSubmissions } = executed;
+
+    // 向量化本次新建的节点 + 任何历史遗留的孤儿节点
+    if (embeddingConfig) await vectorizeOrphanedNodes(charId, embeddingConfig);
+
+    // 门牌全量整理：消化是"独处反思"，正是把情景沉淀为语义的时机。
+    // 本次消化提炼的概括（plateSubmissions）作为高优先级原料一并送入。
+    // （历史回填不在这里跑——只走记忆宫殿的手动按钮，每按一次清一小段）
+    let plateUpdated: PlateRoom[] = [];
+    // 整理交给云端跑了、结果还在路上。要跟「一块都没动」分开记：不分的话消化日志会写
+    // 「本次提交的候选未合并进门牌」，而它其实正在用户自己的 Worker 上跑，几分钟后就落地。
+    let platesCloudPending = false;
+    try {
+        onProgress?.('正在整理门牌');
+        const { consolidateAllPlates, keepPlateSubmissions } = await import('./roomPlates');
+        // 等云端那次审视时切到了手动分步维护：门牌由用户自己推进，这里不调模型，只把候选先并进去（它们的源记忆已经打过标）
+        const paused = trigger === 'auto' && readMaintenanceSettings().enabled;
+        // sinceTs = 上次消化时间：门牌原料以"这段时间的新增"优先，老节点只留少量高分锚点
+        const consolidated = paused ? await keepPlateSubmissions(charId, plateSubmissions)
+            : await consolidateAllPlates(charId, charName, userName, llmConfig, plateSubmissions, getLastDigestTs(charId));
+        platesCloudPending = consolidated.cloudPending === true;
+        for (const r of consolidated.updated) if (!plateUpdated.includes(r)) plateUpdated.push(r);
+        if (plateUpdated.length > 0) {
+            console.log(`🚪 [Digest] 门牌整理完成：${plateUpdated.join(', ')}`);
+        }
+        if (platesCloudPending) {
+            console.log('🚪 [Digest] 门牌整理已交云端，结果稍后落地');
+        }
+    } catch (e: any) {
+        console.warn(`🚪 [Digest] 门牌整理失败（不影响消化结果）: ${e?.message || e}`);
+    }
+    result.plateUpdated = plateUpdated;
+    // 手动消化的调用方要拿它跟用户交代一句（见 MemoryPalaceApp 的结果摘要）：
+    // 整理是交给云端跑的，这会儿门牌还没动，不说清楚就跟没跑过一个样。
+    result.plateCloudPending = platesCloudPending;
+
+    // 消化日志：这次到底消化了什么，可在记忆宫殿 App 回看
+    await saveDigestReport(charId, trigger, userName, material, result, plateSubmissions, plateUpdated, platesCloudPending, reportId);
+
+    // 标记时间（计数器已在进场时归零）
+    markDigested(charId, digestedAt);
+
+    if (countDigestChanges(result) > 0) {
+        console.log(`✅ [Digest] Complete: ${result.resolved.length} resolved, ${result.deepened.length} deepened, ${result.faded.length} faded, ${result.fulfilled.length} fulfilled, ${result.disappointed.length} disappointed, ${result.internalized.length} internalized, ${result.synthesizedUser.length} synthesized_user, ${result.selfInsights.length} self_insights, ${result.selfConfused.length} self_confused, ${result.worries.length} worries, ${result.aspirations.length} aspirations, ${result.distilled.length} distilled`);
+    }
+
+    return result;
 }
 
 export async function runCognitiveDigestion(
@@ -909,11 +1020,28 @@ export async function runCognitiveDigestion(
 
     // 并发锁：同一角色同时只跑一个消化。链路长（审视→回填→整理），没有锁时
     // 触发重叠会双倍烧钱 + digestedAt/门牌写入互相竞态。
-    if (digestionLocks.has(charId)) {
+    const alreadyRunning = () => {
         console.log(`🧠 [Digest] 跳过：该角色已有消化在进行`);
         return null;
+    };
+    if (digestionLocks.has(charId)) return alreadyRunning();
+    // 云端那一份先了结：写回结果要占同一把锁，所以排在上锁前面。
+    let fromCloud: CloudDigestion | undefined;
+    if (hasPendingResult('memory-digest', charId) || getCloudGenJob(charId, 'memory-digest')) {
+        const { clearCloudDigestion, takeCloudDigestion } = await import('./digestionCloud');
+        if (!manualTrigger) {
+            if (!await clearCloudDigestion(charId)) return alreadyRunning();
+        } else {
+            try {
+                fromCloud = await takeCloudDigestion(charId, { signal: llmConfig.signal, onWait: () => onProgress?.(CLOUD_WAIT_LABEL) });
+            } catch (error) {
+                if (error instanceof MemoryWorkBusyError) return alreadyRunning();
+                throw error;
+            }
+        }
     }
-    digestionLocks.add(charId);
+    const unlock = lockDigestion(charId);
+    if (!unlock) return fromCloud ? { ...fromCloud.result, restError: new MemoryWorkBusyError() } : alreadyRunning();
 
     // ⚠️ 进场即归零，而不是结束时归零。两个理由：
     //  1. 消化链路可达分钟级，期间新聊天轮 increment 到 51/52…≥50 会再触发——
@@ -925,8 +1053,34 @@ export async function runCognitiveDigestion(
     resetDigestRounds(charId);
 
     try {
+        const result = await digestUnderLock({ charId, charName, charPersona, llmConfig, trigger, userName, embeddingConfig, onProgress, reviewed: fromCloud?.reviewed });
+        return fromCloud ? (result ? mergeDigestResults(fromCloud.result, result) : fromCloud.result) : result;
+    } catch (error) {
+        if (!fromCloud) throw error;
+        // 云端那份已经写回，不能只报没成；停止的就到此为止
+        return llmConfig.signal?.aborted ? fromCloud.result : { ...fromCloud.result, restError: error };
+    } finally {
+        unlock();
+    }
+}
+
+/** 占住锁之后：收集材料 → 审视 → 写回。没有做（交了云端、自动触发时失败、云端审过之后没有剩下的）返回 null。 */
+async function digestUnderLock({ charId, charName, charPersona, llmConfig, trigger, userName, embeddingConfig, onProgress, reviewed }: {
+    charId: string;
+    charName: string;
+    charPersona: string;
+    llmConfig: LightLLMConfig;
+    trigger: 'auto' | 'manual';
+    userName?: string;
+    embeddingConfig?: EmbeddingConfig;
+    onProgress?: (stage: string) => void;
+    /** 云端那次刚审过的 */
+    reviewed?: ReadonlySet<string>;
+}): Promise<DigestResult | null> {
+    throwIfAborted(llmConfig.signal);
     // 收集材料
-    const material = await gatherDigestMaterial(charId);
+    const snapshotAt = Date.now();
+    const material = await gatherDigestMaterial(charId, reviewed);
 
     // 如果没有任何待消化的东西（含回看窗口），仍然做一次孤儿节点向量化（历史遗留的 embedded:false 补齐）
     if (material.atticNodes.length === 0 &&
@@ -935,91 +1089,77 @@ export async function runCognitiveDigestion(
         material.userRoomNodes.length === 0 &&
         material.selfRoomNodes.length === 0 &&
         material.recentEpisodes.length === 0) {
+        if (reviewed) return null;
         if (embeddingConfig) await vectorizeOrphanedNodes(charId, embeddingConfig);
         const emptyResult: DigestResult = { resolved: [], deepened: [], faded: [], fulfilled: [], disappointed: [], internalized: [], synthesizedUser: [], selfInsights: [], selfConfused: [], worries: [], aspirations: [], distilled: [] };
         // 早退分支不跑门牌整理：回看窗口（客厅+卧室）都空 = 上次消化以来门牌房间
         // 没有任何新节点，整理只会让 LLM 对着旧材料重排——纯烧钱。
         emptyResult.plateUpdated = [];
         await saveDigestReport(charId, trigger, userName, null, emptyResult, {}, []);
-        // 计数器已在进场时归零（见函数开头），这里只推进 lastDigestTs
-        markDigested(charId);
+        // 计数器已在进场时归零，这里只推进 lastDigestTs
+        markDigested(charId, snapshotAt);
         return emptyResult;
     }
 
-    console.log(`🧠 [Digest] Starting cognitive digestion for ${charName}: ${material.atticNodes.length} attic, ${material.anticipations.length} anticipations, ${material.studyNodes.length} study, ${material.userRoomNodes.length} user, ${material.selfRoomNodes.length} self, ${material.recentEpisodes.length} episodes(回看)`);
+    console.log(`🧠 [Digest] Starting cognitive digestion for ${charId}: ${material.atticNodes.length} attic, ${material.anticipations.length} anticipations, ${material.studyNodes.length} study, ${material.userRoomNodes.length} user, ${material.selfRoomNodes.length} self, ${material.recentEpisodes.length} episodes(回看)`);
 
     // LLM 统一消化：失败时不能把送审候选误标成 digestedAt（当作“看过了”永久退场），
     // 手动触发直接向上抛错展示失败原因，后台自动触发则静默结束等待下一个 50 轮周期。
-    onProgress?.('正在审视记忆…');
-    let actions: Awaited<ReturnType<typeof callDigestLLM>>;
+    onProgress?.('正在审视记忆');
+    // 自动触发的先试云端代跑，切走也不会断；手动触发的用户在等结果，留在本机。
+    if (trigger === 'auto') {
+        const cloud = await import('./digestionCloud').catch(error => console.warn('🧠 [Digest] 云端消化加载失败，在本机审视', error));
+        // 只有聊天页给进度回调，它也负责弹结果窗：云端那份回来后照样只弹给聊天页
+        if (await cloud?.submitDigestionToCloud({ charId, charName, charPersona, userName, material, llmConfig, snapshotAt, announce: !!onProgress })) return null;
+    }
+    let executed: ExecutedDigestion;
     try {
-        actions = await callDigestLLM(charId, charName, charPersona, material, llmConfig, userName);
+        const actions = await callDigestLLM(charId, charName, charPersona, material, llmConfig, userName);
+        throwIfAborted(llmConfig.signal); // 停止后不写回；开始写回以后就把这一轮做完
+        // 执行动作：状态机改现有节点；概括类产出汇集为门牌蒸馏候选
+        executed = await executeActions(actions, charId, material);
     } catch (err) {
-        if (manualTrigger) throw err;
+        if (trigger === 'manual') throw err;
         return null;
     }
-
-    // 执行动作：状态机改现有节点；概括类产出汇集为门牌蒸馏候选
-    const { result, plateSubmissions } = await executeActions(actions, charId, material);
-
-    // 向量化本次新建的节点 + 任何历史遗留的孤儿节点
-    if (embeddingConfig) await vectorizeOrphanedNodes(charId, embeddingConfig);
-
-    // 门牌全量整理：消化是"独处反思"，正是把情景沉淀为语义的时机。
-    // 本次消化提炼的概括（plateSubmissions）作为高优先级原料一并送入。
-    // （历史回填不在这里跑——只走记忆宫殿的手动按钮，每按一次清一小段）
-    let plateUpdated: PlateRoom[] = [];
-    // 整理交给云端跑了、结果还在路上。要跟「一块都没动」分开记：不分的话消化日志会写
-    // 「本次提交的候选未合并进门牌」，而它其实正在用户自己的 Worker 上跑，几分钟后就落地。
-    let platesCloudPending = false;
-    try {
-        onProgress?.('正在整理门牌…');
-        const { consolidateAllPlates } = await import('./roomPlates');
-        // sinceTs = 上次消化时间：门牌原料以"这段时间的新增"优先，老节点只留少量高分锚点
-        const consolidated = await consolidateAllPlates(charId, charName, userName, llmConfig, plateSubmissions, getLastDigestTs(charId));
-        platesCloudPending = consolidated.cloudPending === true;
-        for (const r of consolidated.updated) if (!plateUpdated.includes(r)) plateUpdated.push(r);
-        if (plateUpdated.length > 0) {
-            console.log(`🚪 [Digest] 门牌整理完成：${plateUpdated.join(', ')}`);
-        }
-        if (platesCloudPending) {
-            console.log('🚪 [Digest] 门牌整理已交云端，结果稍后落地');
-        }
-    } catch (e: any) {
-        console.warn(`🚪 [Digest] 门牌整理失败（不影响消化结果）: ${e?.message || e}`);
-    }
-    result.plateUpdated = plateUpdated;
-    // 手动消化的调用方要拿它跟用户交代一句（见 MemoryPalaceApp 的结果摘要）：
-    // 整理是交给云端跑的，这会儿门牌还没动，不说清楚就跟没跑过一个样。
-    result.plateCloudPending = platesCloudPending;
-
-    // 消化日志：这次到底消化了什么，可在记忆宫殿 App 回看
-    await saveDigestReport(charId, trigger, userName, material, result, plateSubmissions, plateUpdated, platesCloudPending);
-
-    // 标记时间（计数器已在进场时归零）
-    markDigested(charId);
-
-    const total = result.resolved.length + result.deepened.length + result.faded.length +
-        result.fulfilled.length + result.disappointed.length + result.internalized.length +
-        result.synthesizedUser.length + result.selfInsights.length + result.selfConfused.length +
-        result.worries.length + result.aspirations.length + result.distilled.length;
-    if (total > 0) {
-        console.log(`✅ [Digest] Complete: ${result.resolved.length} resolved, ${result.deepened.length} deepened, ${result.faded.length} faded, ${result.fulfilled.length} fulfilled, ${result.disappointed.length} disappointed, ${result.internalized.length} internalized, ${result.synthesizedUser.length} synthesized_user, ${result.selfInsights.length} self_insights, ${result.selfConfused.length} self_confused, ${result.worries.length} worries, ${result.aspirations.length} aspirations, ${result.distilled.length} distilled`);
-    }
-
-    return result;
-    } finally {
-        digestionLocks.delete(charId);
-    }
+    return finishDigestion({ charId, charName, userName, trigger, material, executed, llmConfig, embeddingConfig, onProgress, digestedAt: snapshotAt });
 }
 
 // ─── 人格风格自动推断 ────────────────────────────────
 
 const VALID_STYLES: PersonalityStyle[] = ['emotional', 'narrative', 'imagery', 'analytical'];
+const PERSONALITY_LABELS: Record<PersonalityStyle, string> = {
+    emotional: '情感型', narrative: '叙事型', imagery: '意象型', analytical: '分析型',
+};
+
+/** 用户确认评估结果后，把它作为角色的自我认知写进 self_room。 */
+export async function savePersonalityMemory(
+    charId: string,
+    { style, ruminationTendency, reasoning }: { style: PersonalityStyle; ruminationTendency: number; reasoning: string },
+): Promise<void> {
+    const now = Date.now();
+    await MemoryNodeDB.save({
+        id: `mn_${now}_pstyle`,
+        charId,
+        content: `我审视了自己，认识到自己是${PERSONALITY_LABELS[style]}的思维方式，反刍倾向为 ${ruminationTendency}。${reasoning}`,
+        room: 'self_room',
+        tags: ['人格风格', '自我认知'],
+        importance: 7,
+        mood: 'peaceful',
+        embedded: false,
+        boxId: 'system_personality_detect',
+        boxTopic: '人格风格自我认知',
+        createdAt: now,
+        lastAccessedAt: now,
+        accessCount: 0,
+        origin: 'system',
+    });
+}
 
 /**
  * 根据角色人设 + 已有记忆，让 LLM 判断角色的人格风格。
- * 首次启用记忆宫殿时自动调用一次，结果写入 self_room 并返回。
+ * 首次启用记忆宫殿时自动调用一次。结果要等用户确认才生效，这里不写库，
+ * 确认后由 savePersonalityMemory 记进 self_room。
  *
  * @returns 推断出的 PersonalityStyle，失败时返回 'emotional' 作为默认值
  */
@@ -1065,17 +1205,18 @@ ${memoryContext}
 严格 JSON 格式回复：
 {"style": "emotional", "ruminationTendency": 0.3, "reasoning": "理由"}`;
 
-    console.log(`🎭 [PersonalityDetect] ${charName} → 调用 LLM（model=${llmConfig.model}, max_tokens=8000）`);
+    console.log(`🎭 [PersonalityDetect] ${charId} → 调用 LLM（model=${llmConfig.model}, max_tokens=8000）`);
     try {
         const data = await safeFetchJson(
             `${llmConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`,
             {
                 method: 'POST',
+                signal: llmConfig.signal,
                 headers: {
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${llmConfig.apiKey || 'sk-none'}`,
                 },
-                body: JSON.stringify({
+                body: JSON.stringify(withReasoningEffort({
                     model: llmConfig.model,
                     messages: [
                         { role: 'system', content: systemPrompt },
@@ -1085,7 +1226,7 @@ ${memoryContext}
                     // 8000：给 think 型模型留足思考空间，300 会被 reasoning 吃光
                     max_tokens: 8000,
                     stream: false,
-                }),
+                }, llmConfig)),
                 __sullyFixedOutputLimit: true,
             },
             2, 120_000, { appId: 'memorypalace', appName: '记忆宫殿', charId, charName, purpose: '人格审视' }
@@ -1094,7 +1235,7 @@ ${memoryContext}
         const reply = data.choices?.[0]?.message?.content || '';
         const finishReason = data.choices?.[0]?.finish_reason;
         const usage = data.usage;
-        console.log(`🎭 [PersonalityDetect] ${charName} LLM 原始返回 (finish=${finishReason}, usage=${JSON.stringify(usage || {})}):\n${reply}`);
+        console.log(`🎭 [PersonalityDetect] ${charId} LLM 返回 ${reply.length} 字 (finish=${finishReason}, usage=${JSON.stringify(usage || {})})`);
 
         // 带引号意识的大括号栈扫描：从 reply 里提取所有顶层 {...} 候选
         // 老版本用 /\{[\s\S]*?\}/ 非贪婪匹配，遇到思考型模型 reasoning 里的
@@ -1133,63 +1274,39 @@ ${memoryContext}
 
         // 在候选里挑第一个真正带 style 或 ruminationTendency 字段的
         let parsed: any = null;
-        let pickedCandidate: string | null = null;
-        const parseErrors: string[] = [];
+        let unparsable = 0;
         for (const cand of jsonCandidates) {
             try {
                 const p = JSON.parse(cand);
                 if (p && typeof p === 'object' && ('style' in p || 'ruminationTendency' in p)) {
                     parsed = p;
-                    pickedCandidate = cand;
                     break;
                 }
-            } catch (e: any) {
-                parseErrors.push(e?.message || String(e));
-            }
+            } catch { unparsable++; /* 换下一个候选 */ }
         }
 
         if (parsed) {
-            console.log(`🎭 [PersonalityDetect] ${charName} 从 ${jsonCandidates.length} 个 JSON 候选中命中目标：${pickedCandidate}`);
+            console.log(`🎭 [PersonalityDetect] ${charId} 从 ${jsonCandidates.length} 个 JSON 候选中命中目标`);
         } else {
-            console.warn(`🎭 [PersonalityDetect] ${charName} 在 ${jsonCandidates.length} 个 JSON 候选里找不到含 style/ruminationTendency 的块。候选：${JSON.stringify(jsonCandidates)}，解析错误：${JSON.stringify(parseErrors)}`);
-            throw new Error(`性格检测: 回复里找不到含 style/ruminationTendency 的 JSON${describeOutputLimit(data)}`);
+            console.warn(`🎭 [PersonalityDetect] ${charId} 在 ${jsonCandidates.length} 个 JSON 候选里找不到含 style/ruminationTendency 的块，其中 ${unparsable} 个解析不了`);
+            throw new Error(`模型回复中没有认知风格与反刍倾向${describeOutputLimit(data)}。请重试，或更换模型。`);
         }
 
         {
-            const style = VALID_STYLES.includes(parsed.style) ? parsed.style : 'emotional';
+            const style: PersonalityStyle = VALID_STYLES.includes(parsed.style) ? parsed.style : 'emotional';
             const rawRum = parseFloat(parsed.ruminationTendency);
             const ruminationTendency = isNaN(rawRum) ? 0.3 : Math.max(0, Math.min(1, Math.round(rawRum * 10) / 10));
             const reasoning = parsed.reasoning || '';
 
-            const styleLabel = style === 'emotional' ? '情感型' : style === 'narrative' ? '叙事型' : style === 'imagery' ? '意象型' : '分析型';
-            console.log(`🎭 [PersonalityDetect] ${charName} → ${styleLabel}，反刍倾向 ${ruminationTendency}（${reasoning}）`);
-
-            // 写入 self_room 作为角色自我认知的一部分
-            const selfMemory: MemoryNode = {
-                id: `mn_${Date.now()}_pstyle`,
-                charId,
-                content: `我审视了自己，认识到自己是${styleLabel}的思维方式，反刍倾向为 ${ruminationTendency}。${reasoning}`,
-                room: 'self_room',
-                tags: ['人格风格', '自我认知'],
-                importance: 7,
-                mood: 'peaceful',
-                embedded: false,
-                boxId: 'system_personality_detect',
-                boxTopic: '人格风格自我认知',
-                createdAt: Date.now(),
-                lastAccessedAt: Date.now(),
-                accessCount: 0,
-                origin: 'system',
-            };
-            await MemoryNodeDB.save(selfMemory);
+            console.log(`🎭 [PersonalityDetect] ${charId} → ${PERSONALITY_LABELS[style]}，反刍倾向 ${ruminationTendency}`);
 
             return { style, ruminationTendency, reasoning };
         }
     } catch (err: any) {
-        console.warn(`🎭 [PersonalityDetect] ${charName} LLM 调用失败:`, err?.message || err, err?.stack || '');
-        throw new Error(`性格检测失败: ${err?.message || err}`);
+        console.warn(`🎭 [PersonalityDetect] ${charId} LLM 调用失败:`, err?.message || err, err?.stack || '');
+        throw err;
     }
 
-    console.warn(`🎭 [PersonalityDetect] ${charName} LLM 未返回有效 JSON（回复中找不到 {...} 片段）`);
-    throw new Error('性格检测: LLM 未返回有效 JSON');
+    console.warn(`🎭 [PersonalityDetect] ${charId} LLM 未返回有效 JSON（回复中找不到 {...} 片段）`);
+    throw new Error('模型回复中没有认知风格与反刍倾向。请重试，或更换模型。');
 }

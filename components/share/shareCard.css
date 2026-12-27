@@ -15,7 +15,7 @@
 .sully-share-preview{width:100%;max-width:330px;box-shadow:0 12px 30px #33263e22;transition:max-width .2s}
 .sully-share-preview-business{max-width:390px}
 .sully-share-preview canvas{display:block;width:100%;height:auto}
-.sully-share-preview-pane p{font-size:11px;color:#77717d;margin:0}
+.sully-share-preview-pane p{font-size:11px;color:#67616d;margin:0}
 .sully-share-preview-bar{display:flex;align-items:center;justify-content:center;gap:10px}
 .sully-share-dialog .sully-share-settings-toggle,.sully-share-settings-tabs{display:none}
 .sully-share-settings{min-width:0}
@@ -24,14 +24,14 @@
 .sully-share-section>label{font-size:12px;font-weight:600;margin-top:3px}
 .sully-share-fields input:not([type=file]),.sully-share-fields textarea{width:100%;background:#fff;border:1px solid #ded8e4;border-radius:9px;color:#292b32;font:inherit;padding:10px 12px;resize:vertical;min-width:0}
 .sully-share-layouts{display:flex;gap:6px;margin-bottom:2px}
-.sully-share-layouts button{flex:1;font-size:11px;padding:9px 3px;white-space:nowrap}
+.sully-share-layouts button{flex:1;font-size:12px;padding:9px 3px;white-space:nowrap}
 .sully-share-layouts span{display:block;font-size:22px;color:#877096;margin-bottom:3px}
 .sully-share-layouts button[aria-pressed=true]{background:#ece4f5;border-color:#977aaf;color:#5c4075}
 .sully-share-image-actions{display:flex;gap:8px;margin:3px 0 7px}
 .sully-share-image-actions button{font-size:12px}
 .sully-share-presets{display:flex;gap:5px;flex-wrap:wrap}
-.sully-share-presets button{font-size:10px;padding:5px 8px;color:#776981;border:0;background:#f1edf4}
-.sully-share-note{font-size:11px;line-height:1.8;color:#77717d;margin:6px 0 0}
+.sully-share-presets button{font-size:12px;padding:5px 8px;color:#67596f;border:0;background:#f1edf4}
+.sully-share-note{font-size:12px;line-height:1.8;color:#77717d;margin:6px 0 0}
 .sully-share-error{color:#a43d43;font-size:12px;margin:3px 0}
 .sully-share-status{padding:8px 20px;margin:0;flex-shrink:0;max-height:80px;overflow:auto}
 .sully-share-footer{position:sticky;bottom:0;display:flex;justify-content:flex-end;gap:10px;padding:16px 28px;background:#fcfbf9;border-top:1px solid #ebe7ed}
@@ -49,7 +49,7 @@
     .sully-share-preview,.sully-share-preview-business{display:flex;align-items:center;justify-content:center;width:100%;height:100%;max-width:none;min-height:0;box-shadow:none}
     .sully-share-preview canvas{width:auto;height:auto;max-width:100%;max-height:100%;box-shadow:0 8px 24px #33263e22}
     .sully-share-preview-bar{width:100%;justify-content:space-between;min-width:0}
-    .sully-share-preview-bar p{font-size:10px;min-width:0}
+    .sully-share-preview-bar p{font-size:11px;min-width:0}
     .sully-share-dialog .sully-share-settings-toggle{display:flex;align-items:center;justify-content:center;gap:6px;flex-shrink:0;min-height:42px;padding:9px 13px;border-radius:24px;border-color:#ffffff;background:#fcfbff;color:#61477b;font-size:12px;font-weight:600;box-shadow:0 4px 16px #47325822}
     .sully-share-dialog .sully-share-settings-toggle[aria-expanded=true]{background:#ece4f5;border-color:#ece4f5}
     .sully-share-settings{height:min(46%,320px);flex-shrink:0;min-height:0;display:flex;flex-direction:column;border-radius:18px 18px 0 0;background:#fcfbf9;box-shadow:0 -4px 16px #33263e0d;animation:sully-share-enter .16s ease-out}
@@ -73,7 +73,7 @@
     .sully-share-dialog[data-compact-viewport=true] .sully-share-eyebrow{display:none}
     .sully-share-dialog[data-compact-viewport=true] .sully-share-header h2{font-size:16px;margin:0}
     .sully-share-dialog[data-compact-viewport=true] .sully-share-preview-pane{padding:8px 12px;gap:6px}
-    .sully-share-dialog[data-compact-viewport=true] .sully-share-preview-bar p{font-size:9px}
+    .sully-share-dialog[data-compact-viewport=true] .sully-share-preview-bar p{font-size:10px}
     .sully-share-dialog[data-compact-viewport=true] .sully-share-settings-toggle{min-height:34px;padding:6px 11px}
     .sully-share-dialog[data-compact-viewport=true] .sully-share-settings-tabs{padding:6px 12px 4px}
     .sully-share-dialog[data-compact-viewport=true] .sully-share-settings-tabs button{padding:5px 8px}
@@ -85,7 +85,7 @@
     .sully-share-eyebrow{display:none}
     .sully-share-header h2{font-size:16px;margin:0}
     .sully-share-preview-pane{padding:8px 12px;gap:6px}
-    .sully-share-preview-bar p{font-size:9px}
+    .sully-share-preview-bar p{font-size:10px}
     .sully-share-dialog .sully-share-settings-toggle{min-height:34px;padding:6px 11px}
     .sully-share-settings-tabs{padding:6px 12px 4px}
     .sully-share-settings-tabs button{padding:5px 8px}
@@ -93,3 +93,12 @@
     .sully-share-footer button{padding:9px 10px}
 }
 @media(prefers-reduced-motion:reduce){.sully-share-dialog,.sully-share-dialog *{animation:none!important;transition:none!important}}
+/* 横过来的手机：让开左右刘海，头尾收紧 */
+html[data-sully-short] .sully-share-dialog{max-width:calc(100vw - 32px - var(--safe-left,0px) - var(--safe-right,0px))}
+html[data-sully-short] .sully-share-header{padding-block:7px}
+html[data-sully-short] .sully-share-eyebrow{display:none}
+html[data-sully-short] .sully-share-header h2{font-size:16px;margin:0}
+html[data-sully-short] .sully-share-footer{padding-block:7px}
+/* 横屏键盘弹出时，弹窗贴着屏幕上沿、只到键盘为止，整张滚动。 */
+html[data-sully-short] body.ios-keyboard-open .sully-share-dialog{margin-top:4px;max-height:calc(var(--visual-viewport-height,100dvh) - 8px)}
+html[data-sully-short] body.ios-keyboard-open .sully-share-footer{position:static}

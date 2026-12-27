@@ -14,6 +14,7 @@ import type {HomeEditor} from './editor';
 import './homePhone.css';
 import AppLockScreen from '../../components/os/AppLockScreen';
 import {findAppLock,useAppLocks} from '../../utils/appLock';
+import {useDisabledApps} from '../../utils/disabledApps';
 import {AppID} from '../../types';
 const Chat=lazy(()=>import('../Chat'));
 const FriendFeed=lazy(()=>import('../FriendFeedApp'));
@@ -27,6 +28,7 @@ export default function HomePhone({editor,characterId,onOpenChange,onBusyChange,
  useEffect(()=>()=>onPhotoChange?.(false),[onPhotoChange]);
  // 内嵌聊天和哔哔不经过 PhoneShell 的拦截，在这里按同一套锁换成遮罩页；被锁的聊天不算「正在看」，未读照常亮。
  const appLocks=useAppLocks(),chatLock=findAppLock(appLocks,'chat',characterId,Date.now()),feedLock=findAppLock(appLocks,'app',AppID.FriendFeed,Date.now());
+ const feedDisabled=useDisabledApps().has(AppID.FriendFeed);
  const viewingChat=page==='chat'&&!chatLock;
  useEffect(()=>{if(viewingChat)return registerEmbeddedChatView(characterId);},[viewingChat,characterId]);
  const viewingChatRef=useRef(viewingChat);viewingChatRef.current=viewingChat;
@@ -63,7 +65,7 @@ export default function HomePhone({editor,characterId,onOpenChange,onBusyChange,
   {page!=='closed'&&<section className={`home-phone${unread&&visible?' is-buzzing':''}`} role="dialog" aria-label="家园小手机">
    <div className="home-phone-top"><button aria-label="返回手机首页" onClick={()=>change('home')} disabled={page==='home'}><ArrowLeft size={17}/></button><span className="home-phone-speaker"/><button aria-label="收起小手机" onClick={()=>change('closed')}><X size={18}/></button></div>
    <div className="home-phone-screen">
-    {page==='home'&&<div className="home-phone-home"><div className="home-phone-greeting"><PhoneArt/><small>HOME, SWEET HOME</small><h2>今天，也想靠近你</h2><p>就在身边，也有想发给你的话。</p></div><div className="home-phone-apps"><button onClick={()=>change('chat')}><span><ChatCircleDots size={35} weight="duotone"/></span>信息</button><button disabled={busy} onClick={()=>change('camera')}><span><Camera size={35} weight="duotone"/></span>{busy?'拍摄中…':'拍照'}</button><button onClick={()=>change('feed')}><span><BibiIcon variant="island" size={40}/></span>哔哔</button></div>{error&&<p role="alert">{error}</p>}<span className="home-phone-flower" aria-hidden="true">✿</span></div>}
+    {page==='home'&&<div className="home-phone-home"><div className="home-phone-greeting"><PhoneArt/><small>HOME, SWEET HOME</small><h2>今天，也想靠近你</h2><p>就在身边，也有想发给你的话。</p></div><div className="home-phone-apps"><button onClick={()=>change('chat')}><span><ChatCircleDots size={35} weight="duotone"/></span>信息</button><button disabled={busy} onClick={()=>change('camera')}><span><Camera size={35} weight="duotone"/></span>{busy?'拍摄中…':'拍照'}</button>{!feedDisabled&&<button onClick={()=>change('feed')}><span><BibiIcon variant="island" size={40}/></span>哔哔</button>}</div>{error&&<p role="alert">{error}</p>}<span className="home-phone-flower" aria-hidden="true">✿</span></div>}
     {page==='feed'&&feedLock&&<AppLockScreen compact lock={feedLock} onBack={()=>change('home')}/>}
     {page==='feed'&&!feedLock&&<Suspense fallback={<p className="home-phone-loading" role="status">正在打开哔哔…</p>}><FriendFeed embedded initialCharacterId={characterId} onBack={()=>change('home')}/></Suspense>}
     {page==='chat'&&chatLock&&<AppLockScreen compact lock={chatLock} onBack={()=>change('home')}/>}

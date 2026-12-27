@@ -1,9 +1,9 @@
 // 导出时按字节封页读一张表：每页一个独立的只读事务，游标逐条读，到预算就结束事务，下一页从上一页最后一个主键接着读。
 // 只读事务跨不过异步写盘（一回到事件循环就自动提交），所以没有整表快照；代价见 docs/backup-pipeline.md「取舍」第 1 条。
 
-import { IS_IOS_PACKAGE } from './iosPackage';
 import type { BackupStoreScan } from './backupReadSnapshot';
 import { isLargeValueReadError, scanStoreByKey } from './indexedDbRead';
+import { RELOAD } from './platformWording';
 
 /** 一页的字节预算。单条超过预算时独占一页。 */
 export const PAGE_BYTE_BUDGET = 4 * 1024 * 1024;
@@ -107,10 +107,10 @@ export async function forEachSnapshotPage(scan: BackupStoreScan, table: string,
     await visit(page.rows, index, page);
 }
 
-const RETRY_HINT = IS_IOS_PACKAGE ? '请重新打开 App 后重试；如果还是这样，请把这条信息发给开发者。' : '请刷新页面后重试；如果还是这样，请把这条信息发给开发者。';
+const RETRY_HINT = `请${RELOAD}后重试；如仍出现此问题，请将此信息发送给开发者。`;
 
 /**
- * 逐页读整张表，上一页处理完（含异步写盘）才开下一页的事务。
+ * 逐页读整张表，visit 处理完一页才开下一页的事务。visit 返回时那一页可能还在后台写进归档，积压由归档写入器限制。
  * 两道闸只拦「翻页走不到头」：下一页必须从上一页之后开始；给了 guard 时，读到的条数不能远超开读前的总数。
  * 导出期间表会被并发写入，条数略有出入是正常的，所以阈值放宽到两倍再加 1000。
  */
@@ -120,15 +120,15 @@ export async function forEachStorePage(db: IDBDatabase, table: string, visit: (r
     for (let index = 0; ; index++) {
         const page = await readStorePage(db, table, after, undefined, acceptKey);
         // 正好封满一页时，要再开一次游标才能知道已到表尾。
-        // 探测结果不写进 ZIP；空表本身仍保留第一页，供覆盖恢复清空旧行。
+        // 探测出的空页不交给 visit。空表仍交一次空的第一页：调用方不写文件，只在清单里留下空列表，供覆盖恢复清空旧行。
         if (index > 0 && page.done && !page.rows.length) return;
         read += page.rows.length;
         const label = guard?.label ?? table;
         if (after !== undefined && page.firstKey !== undefined && indexedDB.cmp(page.firstKey, after) <= 0) {
-            throw new Error(`导出备份时读取「${label}」的顺序出错：第 ${index + 1} 页没有接在上一页之后（已读 ${read} 条）。${RETRY_HINT}`);
+            throw new Error(`导出备份时读取「${label}」的顺序出错：第 ${index + 1} 页未接续上一页（已读 ${read} 条）。${RETRY_HINT}`);
         }
         if (guard && read > guard.total * 2 + 1000) {
-            throw new Error(`导出备份时读取「${label}」没能结束：已读 ${read} 条，表里只有 ${guard.total} 条。${RETRY_HINT}`);
+            throw new Error(`导出备份时读取「${label}」未能结束：已读 ${read} 条，表中仅有 ${guard.total} 条。${RETRY_HINT}`);
         }
         await visit(page.rows, index, page);
         if (page.done) return;

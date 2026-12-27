@@ -28,11 +28,13 @@ const pkg = (code = 'sully.storage.get("k");'): CustomAppPackage => {
     icon: 'data:image/png;base64,iVBORw0KGgo=',
   };
 };
-const listOf = (reviewed: string[], revoked: Record<string, string> = {}, restricted: CustomAppReviewList['restricted'] = {}): CustomAppReviewList => ({ v: 1, reviewed, restricted, revoked });
+const listOf = (reviewed: string[], revoked: Record<string, string> = {}, restricted: CustomAppReviewList['restricted'] = {}): CustomAppReviewList => ({ v: 1, reviewed, restricted, revoked, owners: {} });
 const okFetch = (list: unknown) => vi.fn(async () => new Response(JSON.stringify(list), { status: 200 }));
 const failFetch = () => vi.fn(async () => { throw new TypeError('Failed to fetch'); });
 const store = (list: CustomAppReviewList) => localStorage.setItem(CUSTOM_APP_REVIEW_LIST_KEY, JSON.stringify(list));
 const summaryOf = (id: string) => getInstalledCustomAppsSnapshot().apps.find((app) => app.id === id);
+/** 写授权、密钥时要带上是哪一版包，这里就是列表里的那一版。 */
+const versionOf = (id: string) => summaryOf(id)!;
 const events = (name: string) => trackEvent.mock.calls.filter(([event]) => event === name).map(([, data]) => data);
 /** 等后台那次整表核对跑完：它排在同一条队里，往队尾再排一个就等到了。 */
 const settle = async () => { await new Promise((resolve) => setTimeout(resolve, 0)); await applyCustomAppReview('test.none', null); };
@@ -165,7 +167,7 @@ describe('网页版：带敏感标签的按过审算', () => {
     const fp = await customAppFingerprint(app);
     store(listOf([], {}, { [fp]: ['adult'] }));
     expect((await installCustomApp(app)).source).toBe('reviewed');
-    await setCustomAppGrants(app.manifest.id, { characters: ['c1'], writeNoAsk: ['say|c1'] });
+    await setCustomAppGrants(versionOf(app.manifest.id), { characters: ['c1'], writeNoAsk: ['say|c1'] });
     vi.stubGlobal('fetch', okFetch(listOf([], {}, { [fp]: ['adult', 'gore'] })));
     const checked = await checkCustomAppBeforeLaunch((await DB.getCustomApp(app.manifest.id))!);
     expect(checked.blocked).toBeUndefined();
@@ -178,7 +180,7 @@ describe('网页版：带敏感标签的按过审算', () => {
     const fp = await customAppFingerprint(app);
     store(listOf([fp]));
     await installCustomApp(app);
-    await setCustomAppGrants(app.manifest.id, { writeNoAsk: ['say|c1'] });
+    await setCustomAppGrants(versionOf(app.manifest.id), { writeNoAsk: ['say|c1'] });
     vi.stubGlobal('fetch', okFetch(listOf([], {}, { [fp]: ['sensitive'] })));
     await refreshCustomAppReview();
     const row = (await DB.getCustomApp(app.manifest.id))!;
@@ -198,12 +200,13 @@ describe('网页版：带敏感标签的按过审算', () => {
 });
 
 describe('拉到新名单时核对全部已装 App', () => {
-  it('降回未审：写入的「不再询问」和识图、语音合成的「不再提醒」整份作废，之后重新过审也不恢复；未审的 App 写不进这两项', async () => {
+  it('降回未审：写入的「不再询问」、识图和语音合成的「不再提醒」、同意过连接的主机整份作废，之后重新过审也不恢复；未审的 App 写不进这几项', async () => {
     const app = pkg();
     const fp = await customAppFingerprint(app);
     store(listOf([fp]));
     await installCustomApp(app);
-    await setCustomAppGrants(app.manifest.id, { characters: ['c1'], writeNoAsk: ['say|c1'], mediaNoAsk: ['read|c1'] });
+    await setCustomAppGrants(versionOf(app.manifest.id), { characters: ['c1'], writeNoAsk: ['say|c1'], mediaNoAsk: ['read|c1'], networkHosts: ['api.example.com'] });
+    expect(summaryOf(app.manifest.id)!.grants.networkHosts).toEqual(['api.example.com']);
     expect(summaryOf(app.manifest.id)!.grants.writeNoAsk).toEqual(['say|c1']);
     expect(summaryOf(app.manifest.id)!.grants.mediaNoAsk).toEqual(['read|c1']);
 
@@ -215,7 +218,7 @@ describe('拉到新名单时核对全部已装 App', () => {
     expect(summaryOf(app.manifest.id)!.grants).toEqual({ characters: ['c1'] });
 
     // 运行中的那一次手里还拿着旧授权，写回来时「不再询问」「不再提醒」不进库
-    await setCustomAppGrants(app.manifest.id, { characters: ['c1'], writeNoAsk: ['say|c1'], mediaNoAsk: ['read|c1'] });
+    await setCustomAppGrants(versionOf(app.manifest.id), { characters: ['c1'], writeNoAsk: ['say|c1'], mediaNoAsk: ['read|c1'], networkHosts: ['api.example.com'] });
     expect((await DB.getCustomApp(app.manifest.id))!.grants).toEqual({ characters: ['c1'] });
 
     vi.stubGlobal('fetch', okFetch(listOf([fp])));

@@ -5,7 +5,7 @@ import {activityTheme} from './activityThemes.js';
 
 // A detached ground-floor annex keeps the main home's cells and walls intact.
 export function addActivityRoom(home,key,catalog){
- if(!activityTheme(key))throw Error('找不到这间活动小屋');
+ if(!activityTheme(key))throw Error('未找到该活动小屋');
  const existing=home.rooms.find(r=>r.activityRoom===key);
  if(existing){home.activeRoomId=existing.id;return existing;}
  if(home.rooms.length>=24)throw Error('这座小屋最多可以有 24 个房间');

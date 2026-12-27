@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { DB } from './db';
 import { stripBackupImages } from './backupExport';
 import type { CustomAppDataRecord, CustomAppWriteRecord, InstalledCustomApp } from './customApps/types';
+import { readLegacyFullData } from '../test/fixtures/legacyBackupWriter';
 
 const ICON = 'data:image/png;base64,iVBORw0KGgo=';
 
@@ -28,7 +29,7 @@ describe('自定义 App 的单用户备份', () => {
         await DB.saveCustomApp(app);
         for (const row of rows) await DB.putCustomAppData(row);
         await DB.saveCustomAppWrite(writeRecord);
-        const exported = JSON.parse(JSON.stringify(await DB.exportFullData()));
+        const exported = JSON.parse(JSON.stringify(await readLegacyFullData()));
         expect(exported.customApps).toEqual([app]);
         expect(exported.customAppData).toEqual(rows);
         expect(exported.customAppWrites).toEqual([writeRecord]);
@@ -50,9 +51,12 @@ describe('自定义 App 的单用户备份', () => {
         await DB.saveCustomApp(app);
         for (const row of rows) await DB.putCustomAppData(row);
         // 文字包恢复：图标被清空。
-        const text = JSON.parse(JSON.stringify(await DB.exportFullData()));
+        const text = JSON.parse(JSON.stringify(await readLegacyFullData()));
         text.collaborationBackupMode = 'text_only';
         text.customApps = stripBackupImages(text.customApps);
+        await DB.importFullData(structuredClone(text));
+        expect((await DB.getCustomApp(app.id))!.icon, '本机的图标留着').toBe(ICON);
+        await DB.deleteCustomApp(app.id);
         await DB.importFullData(text);
         expect((await DB.getCustomApp(app.id))!.icon).toBe('');
 
@@ -85,9 +89,12 @@ describe('自定义 App 的单用户备份', () => {
     it('用户换过图标的 App：文字包清空两张图，媒体包把用户选的和包里原来的一起补回来', async () => {
         const customized = { ...app, id: 'demo.customized', manifest: { ...app.manifest, id: 'demo.customized' }, icon: 'data:image/png;base64,MINE', packageIcon: ICON };
         await DB.saveCustomApp(customized);
-        const text = JSON.parse(JSON.stringify(await DB.exportFullData()));
+        const text = JSON.parse(JSON.stringify(await readLegacyFullData()));
         text.collaborationBackupMode = 'text_only';
         text.customApps = stripBackupImages(text.customApps);
+        await DB.importFullData(structuredClone(text));
+        expect(await DB.getCustomApp(customized.id)).toMatchObject({ icon: customized.icon, packageIcon: ICON });
+        await DB.deleteCustomApp(customized.id);
         await DB.importFullData(text);
         expect(await DB.getCustomApp(customized.id)).toMatchObject({ icon: '', packageIcon: '' });
 
@@ -98,16 +105,18 @@ describe('自定义 App 的单用户备份', () => {
         expect(await DB.getCustomApp(customized.id)).toEqual(customized);
     });
 
-    it('恢复时清洗包里的行：逐次询问和写入不再询问都不带回来、上限夹回档位、来源记成文件，manifest 不合法的连同数据和写入记录不入库', async () => {
+    it('恢复时清洗包里的行：逐次询问、写入不再询问和更新后的留底都不带回来、上限夹回档位、来源记成文件，manifest 不合法的连同数据和写入记录不入库', async () => {
         const broken = { ...app, id: 'demo.broken', manifest: { ...app.manifest, id: 'demo.broken', api: 999 } };
+        const onOutdatedCustomApps = vi.fn();
         await DB.importFullData({
             customApps: [
-                { ...app, source: 'reviewed', grants: { characters: ['c1'], modelNoAsk: true, writeNoAsk: ['say|c1'] }, modelLimits: { autoPerDay: 1e9, autoWritePerDay: 1e9 } },
+                { ...app, source: 'reviewed', grants: { characters: ['c1'], modelNoAsk: true, writeNoAsk: ['say|c1'] }, heldGrants: { grants: { characters: ['c2'] } }, modelLimits: { autoPerDay: 1e9, autoWritePerDay: 1e9 } },
                 broken,
             ],
             customAppData: [rows[0], { ...rows[1], appId: broken.id }],
             customAppWrites: [writeRecord, { ...writeRecord, id: 'write-broken', appId: broken.id }],
-        } as any);
+        } as any, { onOutdatedCustomApps });
+        expect(onOutdatedCustomApps.mock.calls).toEqual([[['记账本']]]); // 要求更新版本应用的报给恢复流程去提示
         expect(await DB.getCustomApps()).toEqual([{ ...app, grants: { characters: ['c1'] }, modelLimits: { autoPerDay: 200, autoWritePerDay: 100 } }]);
         expect(await DB.listCustomAppDataKeys(app.id)).toEqual(['cover']);
         expect(await DB.listCustomAppDataKeys(broken.id)).toEqual([]);
@@ -189,7 +198,7 @@ describe('主库从几种旧库升到 v80', () => {
             const { DB: freshDB, openDB } = await import('./db');
             const db = await openDB();
             try {
-                expect(db.version).toBe(81);
+                expect(db.version).toBe(82);
                 expect(Array.from(db.objectStoreNames)).toEqual(expect.arrayContaining(['custom_apps', 'custom_app_data', 'custom_app_writes', 'workout_routines']));
                 expect(Array.from(db.transaction('custom_app_writes').objectStore('custom_app_writes').indexNames)).toContain('appId');
                 for (const [store, index] of widgetIndexes) expect(Array.from(db.transaction(store).objectStore(store).indexNames)).toContain(index);

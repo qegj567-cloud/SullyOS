@@ -1,10 +1,12 @@
-# 主动消息 2.0 · 即时对话的聊天图片
+# 主动消息 2.0 · 即时对话和云端生成带的图片
 
 目标与红线见 [主动消息 2.0 总纲](./amsg2-overview.md)。
 
 即时对话每一轮都要把这一轮发给模型的整串消息交给 Worker，其中大部分体积是历史图片的 base64。图片按内容哈希在云端只存一份，每轮只上传云端还没有的那几张；对话里原来放图片的位置换成一个令牌，到点由 Worker 把图填回去再发给模型。大图（比如手机原图）切成几段分别存，图片本身一个字节都不改。
 
-实现：[`utils/amsgChatBlobs.ts`](../utils/amsgChatBlobs.ts)（前端和 Worker 共用的外置 / 填回）、[`utils/activeMsgClient.ts`](../utils/activeMsgClient.ts) 的 `packInstantChatMessages` 和 `sendInstantChat`（打包、补传）、[`worker/amsg/src/instantChat.ts`](../worker/amsg/src/instantChat.ts)（受理时查缺）、[`worker/amsg/src/index.ts`](../worker/amsg/src/index.ts) 的 `onBeforeFire`（到点填回）。回归测试：[`utils/amsgChatBlobs.test.ts`](../utils/amsgChatBlobs.test.ts)、[`utils/amsgInstantChat.test.ts`](../utils/amsgInstantChat.test.ts)「即时对话的图片按哈希外置」、[`worker/amsg/src/instantChat.test.ts`](../worker/amsg/src/instantChat.test.ts)「聊天图片查缺」、[`worker/amsg/src/index.test.ts`](../worker/amsg/src/index.test.ts)「即时对话到点填回聊天图片」、[`worker/amsg/src/chatBlobs.e2e.test.ts`](../worker/amsg/src/chatBlobs.e2e.test.ts)（真上游、真加密的整条链路，含一张 8 MB 原图）。
+云端生成（代跑）里见面的请求也会带图片，用的是同一个图片池和同一套外置、填回。下文先按即时对话讲，代跑不同的地方集中在「[云端生成怎么用](#云端生成怎么用)」。
+
+实现：[`utils/amsgChatBlobs.ts`](../utils/amsgChatBlobs.ts)（前端和 Worker 共用的外置 / 填回）、[`utils/activeMsgClient.ts`](../utils/activeMsgClient.ts) 的 `packInstantChatMessages` 和 `sendInstantChat`（打包、补传）、[`worker/amsg/src/instantChat.ts`](../worker/amsg/src/instantChat.ts)（受理时查缺）、[`worker/amsg/src/chatBlobFill.ts`](../worker/amsg/src/chatBlobFill.ts)（到点填回，由 [`index.ts`](../worker/amsg/src/index.ts) 的 `onBeforeFire` 和代跑的 [`cloudGenFire.ts`](../worker/amsg/src/cloudGenFire.ts) 调用）；云端生成的打包和查缺在 `utils/activeMsgClient.ts` 的 `packCloudGenMessages`、`ensureChatBlobs`，由 [`utils/cloudGen/submit.ts`](../utils/cloudGen/submit.ts) 调用。回归测试：[`utils/amsgChatBlobs.test.ts`](../utils/amsgChatBlobs.test.ts)、[`utils/amsgInstantChat.test.ts`](../utils/amsgInstantChat.test.ts)「即时对话的图片按哈希外置」、[`worker/amsg/src/instantChat.test.ts`](../worker/amsg/src/instantChat.test.ts)「聊天图片查缺」、[`worker/amsg/src/index.test.ts`](../worker/amsg/src/index.test.ts)「即时对话到点填回聊天图片」、[`worker/amsg/src/chatBlobs.e2e.test.ts`](../worker/amsg/src/chatBlobs.e2e.test.ts)（真上游、真加密的整条链路，含一张 8 MB 原图）；云端生成的在 [`utils/cloudGen/submitImages.test.ts`](../utils/cloudGen/submitImages.test.ts) 和 [`worker/amsg/src/cloudGenImages.e2e.test.ts`](../worker/amsg/src/cloudGenImages.e2e.test.ts)。
 
 ## 流程
 
@@ -17,12 +19,24 @@
 
 填回的消息只用于这一次模型调用。回写的共享 fire_pack、角色自排任务另存的输入、挂在这一轮上下文里的 fire_pack 都保持令牌形态，图片不会被写回云端状态。
 
+## 云端生成怎么用
+
+见面的对话和重掷回复会带图片，哔哔里对用户自己带图的动态接话或刷新评论时也会带（没开独立识图时）；日程、人格模拟、梦境、记忆提取、事件压缩、认知消化、查手机的请求是纯文本，不碰图片池。消息里只收文本段和图片段，有其他内容形态的以 `unsupported-content` 在本机生成。
+
+- **查缺由前端做。** 代跑没有自己的受理端点，前端在交任务之前直接向云端查缺（`POST /client-state/presence`，经 `ActiveMsgClient.ensureChatBlobs`），还在的由云端顺手续期，只补传缺的，传完接着交任务。
+- **排在登记之前。** 补传可能要几十秒，先登记的话，这一轮会被点名兜底当成任务丢了。
+- **备不齐就在本机生成。** 查缺或补传失败记 `submit-failed`，体积超限记 `content-too-large`。交任务时页面开着，本机能带着全部图片生成，与原请求一致。
+- **可以中断。** 见面按停止时，剩下的几段不传，不登记，也不交任务。
+- **任务输入里只有令牌。** Worker 到点按上面第 4 步填回，填好的消息只用于这一次模型调用。缺任何一段、或读取出错，这一轮按失败收尾，错误码 `input-missing`，原因写在见面输入框上方，不去掉图片继续生成。
+
 ## 两道体积上限
 
 | 上限 | 数值 | 管什么 | 超了怎么办 |
 |---|---|---|---|
 | 拼装后总量 `CHAT_ASSEMBLED_BUDGET_BYTES` | 16 MiB | 带着全部图片的 chat 段 | 从最老的消息开始把图片拍平成文字；最新那条用户消息的图不动，仍超就报错 |
 | 条目本体 `CHAT_CONTENT_BUDGET_BYTES` | 2 MiB | 换成令牌之后、跟着 fire_pack 进那一条 client_state 的 chat 段 | 只剩文字还超，报「上下文太大」 |
+
+表里的处理是即时对话的。云端生成的带图请求用同样两个数值，任何一道超了都在本机生成，不把图片降成文字；纯文本的代跑请求不过这两道闸。
 
 单张图不另设上限，只受拼装后总量约束：大图切成 2 MiB 一段（`CHAT_BLOB_PART_BYTES`）分别存。
 
@@ -42,10 +56,11 @@
 - 某一段拿到 503 时，等 10 秒 / 30 秒 / 60 秒再传这一段，最多重试 3 次；等待期间中止信号一到立刻停。已经传上去的不重传，它们已经在云端了，这也是逐段传的好处。
 - 三次都不行就报错：云端这会儿处理不过来（免费套餐的计算额度暂时用完了），过一会儿再发一次。
 - 只有 503 这样等。其余失败照常规上传的做法：网络错误和普通失败快速重试两次，被点名拒掉的直接报原因。两种重试各算各的次数，一段最多发 6 次请求。
+- 云端生成补传遇到 503 不等待，直接在本机生成。即时对话没有别的路，才需要等额度回来。其余失败的快速重试两边相同。
 
 ## 已知的体验代价
 
-第一次用图片外置，或者隔了 7 天以上再聊时，历史窗口里的图云端都没有，这一轮要把它们全部补传。网络好的时候补传约每 MiB 1 秒出头，16 MiB 的图要将近 20 秒，期间这一轮还没交给云端。之后每轮只传新发的图。一张 8 MB 的原图（base64 约 10.7 MiB）单独发也要十几秒，切成 6 段逐段传。
+第一次用图片外置，或者隔了 7 天以上再聊（或见面）时，历史窗口里的图云端都没有，这一轮要把它们全部补传。网络好的时候补传约每 MiB 1 秒出头，16 MiB 的图要将近 20 秒，期间这一轮还没交给云端。之后每轮只传新发的图。一张 8 MB 的原图（base64 约 10.7 MiB）单独发也要十几秒，切成 6 段逐段传。
 
 到点读图分批查询，一轮图片多时比一次读完多几次 D1 查询（最多 16 次），也多几次往返。
 
@@ -64,17 +79,17 @@
 ## 保留期与续期
 
 - 图片按**最后一次被引用**保留 7 天（`clientStateTtl` 里的 `amsg:chat-blob`）。
-- 每轮受理查缺时，上游顺手给超过一天没动过的图续期（`touchOlderThanMs` 24 小时）。每轮都续的话，窗口里的每张图每轮都要被白写一遍；一天一续，离保留期还有六天余量，到点前不会被清掉。
+- 每次查缺时（即时对话在受理时，云端生成在交任务之前），上游顺手给超过一天没动过的图续期（`touchOlderThanMs` 24 小时）。每轮都续的话，窗口里的每张图每轮都要被白写一遍；一天一续，离保留期还有六天余量，到点前不会被清掉。
 - 一张图滑出历史窗口、不再被引用后，7 天内被清理；池子满了会更早（见下一节）。
 
 ## 云端库的容量
 
-全部角色的聊天图片共用一个池子，谁在聊谁的图就留着。两条规则同时生效：
+全部角色的聊天图片共用一个池子，即时对话和云端生成也共用，谁在聊谁的图就留着。两条规则同时生效：
 
 - **按时间**：7 天没被引用的清掉（上一节）。
 - **按空间**：池子在库里最多占 250 MB（`CHAT_BLOB_POOL_STORED_BYTES`，上游的 `clientStateQuota`）。每次写入图片后如果超了，从最久没被引用的开始整条清，直到回到上限以内；这次请求自己写的那几段不会被清。
 
-被清掉的图没有损失：它是按内容去重的缓存，本机一直有原图。下一轮对话受理查缺时云端说缺哪段，前端照常补传。一轮已经受理、还没到点的图如果被清，到点按缺图失败，提示重发一次；要发生这种事，得在它之后又传进上百 MiB 更新的图。
+被清掉的图没有损失：它是按内容去重的缓存，本机一直有原图。下一次查缺时云端说缺哪段，前端照常补传。一轮已经受理、还没到点的图如果被清，到点按缺图失败，提示重试；要发生这种事，得在它之后又传进上百 MiB 更新的图。
 
 250 MB 的来历：Cloudflare 免费版每个 D1 库上限 500 MB，写满之后**所有** client_state 写入都失败（`D1_STORAGE_FULL`），即时对话的状态也写不进去，不只是图片。图片池用一半，另一半留给角色状态、任务和消息。图片在库里存的是十六进制密文，约为原图的两倍，所以 250 MB 约装 120 MiB 的图，是每轮带图上限 16 MiB 的七倍多：同时聊着的几个角色各自一整窗的图都留得住。只聊一个角色的人用不到上限，库里是当前窗口加上最近 7 天滑出去的图。
 
@@ -82,7 +97,7 @@
 
 用量每次写入图片时算一次：只读每条的长度，不读图片内容，多出的 D1 查询最多两次（算用量一次、清理一次），和池子里有多少图无关。在免费套餐上把池子灌满实测：算用量那一条读 900～1700 行、用 1～2 ms，写入的 CPU 看不出差别，要清理时多 30～40 ms 往返；清掉的严格是最久没被引用的，没有留下半条记录。库文件大小和落库字节几乎相等（1.006 倍），删掉的空间立刻还回来。
 
-库还是可能被别的数据写满。那时前端显示「云端数据库满了」的说明（`utils/amsgD1Limits.ts`），到「云端数据」里清理即可恢复。
+库还是可能被别的数据写满。那时前端显示「云端数据库已满」的说明（`utils/amsgD1Limits.ts`），到「云端数据管理」里清理即可恢复。
 
 ## 删除
 
@@ -93,3 +108,5 @@
 ## 版本门槛
 
 前端用 `CHAT_BLOBS_MIN_BUNDLE`（`utils/activeMsgClient.ts`）判断用户的 Worker 认不认这套协议，读的是 `/config-check` 记下的 bundle 版本。不够或没探到时整条走老路：图片内联，chat 段总量仍按 2 MiB 算，不带 `chatBlobKeys`。这是整个功能唯一一处版本歪斜处理，别处不加兼容分支或能力预检。
+
+云端生成不看这个版本，只看 `/config-check` 的 `cloudGenPurposes`：认识见面这个用途的 Worker 就认图片令牌。

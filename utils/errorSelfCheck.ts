@@ -1,7 +1,7 @@
 import type { ApiPreset, CharacterProfile, DialogueApiConfig, SystemLog } from '../types';
 import type { ApiCallMeta } from './apiCallLog';
 import { redactRelayTokensInText } from './networkRequestSource';
-import { OUTPUT_LIMIT_FIXED_MARKER, OUTPUT_LIMIT_MARKER } from './outputLimit';
+import { isFixedOutputLimitText, OUTPUT_LIMIT_MARKER } from './outputLimit';
 
 export interface ErrorAdvice { title: string; action: string }
 type Endpoint = Pick<DialogueApiConfig, 'baseUrl' | 'model'> & { apiKey?: string };
@@ -52,7 +52,7 @@ export function matchErrorRoute(destinations: string[], candidates: Candidate[],
     return tentative;
 }
 function advice(title: string, action: string): ErrorAdvice { return {title, action}; }
-const builtIn = (feature: string) => advice('这次没取到' + feature, '可以先在实时感知里关闭' + feature + '。超过 12 小时仍有问题，请反馈给糯米机作者。');
+const builtIn = (feature: string) => advice('未能获取' + feature, '可先在实时感知中关闭' + feature + '。超过 12 小时仍有问题，请反馈给糯米机作者。');
 
 const MEDIA_ERROR_LABELS: Record<number, string> = {
     1: '音频加载被中止 (MEDIA_ERR_ABORTED)',
@@ -272,40 +272,42 @@ export function errorDetails(error: unknown): string {
     return redactRelayTokensInText(result);
 }
 
-export function textErrorAdvice(message: string, detail = '', isIosPackage = false): ErrorAdvice | undefined {
+export function textErrorAdvice(message: string, detail = '', isPackagedApp = false): ErrorAdvice | undefined {
     const text = message + '\n' + detail;
-    if (/损坏的备份包/.test(text)) return advice('这份备份文件损坏了', '请换一份备份，或者重新导出、重新下载后再导入。');
+    if (/损坏的备份包/.test(text)) return advice('此备份文件已损坏', '请更换备份文件，或重新导出、重新下载后再导入。');
     // iOS 把页面挂起后会中止进行中的写库事务，中止时不带原因（真机实测：恢复途中切走约一分钟）
     if (/^(导入失败|云端恢复失败)$/.test(message) && /IndexedDB transaction aborted/.test(detail)) {
-        return advice('恢复被系统打断了', '通常是恢复途中离开这个页面太久，系统中断了写入，数据只恢复了一部分。请重新恢复一次，过程中保持亮屏、不要切走。');
+        return advice('恢复被系统中断', '通常是恢复过程中离开此页面过久，系统中断了写入，数据仅恢复了一部分。请重新恢复，过程中保持屏幕亮起并停留在此页面。');
     }
     if (/backing store|indexeddb\.open/i.test(text)) {
-        return isIosPackage
-            ? advice('系统暂时打不开本地数据', '请先不要删除 App，重启设备后再打开糯米机。')
-            : advice('浏览器暂时打不开本地数据', '请先保留浏览器数据，重启设备后再打开糯米机。');
+        return isPackagedApp
+            ? advice('系统暂时无法打开本地数据', '请勿删除 App 或清除其数据，重启设备后再打开糯米机。')
+            : advice('浏览器暂时无法打开本地数据', '请先保留浏览器数据，重启设备后再打开糯米机。');
     }
     if (/Failed to fetch weather:/i.test(message)) {
-        if (/OpenWeatherMap[^\n]*?HTTP 401/.test(text)) return advice('这次没取到天气', '请检查天气设置里的 OpenWeatherMap Key。');
-        if (/找不到城市|请先填写城市/.test(text)) return advice('这次没找到天气城市', '请检查天气设置里的城市名称。');
+        if (/OpenWeatherMap[^\n]*?HTTP 401/.test(text)) return advice('未能获取天气', '请检查天气设置里的 OpenWeatherMap Key。');
+        if (/(?:未找到|找不到)城市|请先填写城市/.test(text)) return advice('未找到天气城市', '请检查天气设置里的城市名称。');
         return builtIn('天气');
     }
     if (message.includes('[hot_news] 所有新闻源均未返回内容')) return builtIn('新闻');
-    if (/API返回了HTML而非JSON|API返回了无效JSON|API流式响应未返回有效数据/.test(text)) return advice('API 没有返回可用的回复', '请重试一次，持续出现请联系这套 API 的服务商。');
+    if (/API返回了HTML而非JSON|API返回了无效JSON|API流式响应未返回有效数据/.test(text)) return advice('API 未返回可用的回复', '请重试；如持续出现，请联系该 API 的服务商。');
     if (/\[记忆宫殿·硅基流动\]/.test(message)) return siliconAdvice(Number(text.match(/Embedding API error (\d+)/)?.[1]), text);
-    const feature = /记忆提取/.test(text) ? '记忆提取' : /性格检测/.test(text) ? '性格检测' : '这次生成';
+    const feature = /记忆提取/.test(text) ? '记忆提取' : /性格检测/.test(text) ? '性格检测' : '本次生成';
     // 两条都对着输出上限：额度不够时原样重试大概率还是一样，要先调上限或思考量
     // 剧情见面等功能有自己的「最大输出」，所以不只点名一处设置
-    const raiseLimit = '请调大这项功能用的最大输出（多数在 API 配置「高级」的「私聊最大生成 Token」），或调低、关闭思考后再试。';
+    const raiseLimit = '请调大此功能使用的最大输出（多数在 API 配置「高级」的「私聊最大生成 Token」），或调低、关闭思考后重试。';
     if (text.includes(OUTPUT_LIMIT_MARKER) || /用完输出额度/.test(text)) {
         // 短版文案（上限写死在功能里、设置调不了）带固定片段；通用文案对两种上限都说得通，所以也带上反馈
-        const fixed = text.includes(OUTPUT_LIMIT_FIXED_MARKER);
-        return advice(feature + '没完成，输出上限（max_tokens）太小', '带思考的模型会先把额度用在思考上，正文一个字都没写出来。'
+        const fixed = isFixedOutputLimitText(text);
+        return advice(feature + '未完成，输出上限（max_tokens）太小', '带思考的模型会先将额度用于思考，本次未输出任何正文。'
             + (fixed
-                ? '这项功能的上限不能在设置里调，可以先调低或关闭思考；仍然出现，请向我们反馈。'
-                : '可以调低或关闭思考，或调大这项功能用的最大输出（多数在 API 配置「高级」的「私聊最大生成 Token」）；调过仍然出现，请向我们反馈。'));
+                ? '此功能的上限无法在设置中调整，可先调低或关闭思考；如仍出现，请向我们反馈。'
+                : '可调低或关闭思考，或调大此功能使用的最大输出（多数在 API 配置「高级」的「私聊最大生成 Token」）；调整后如仍出现，请向我们反馈。'));
     }
-    if (/finish_reason\s*[=:"'\s]+length\b|输出被截断|API 截断了本轮回复|回复被截断/.test(text)) return advice(feature + '没完成，模型回复被截断了', '多半是输出上限（max_tokens）不够，直接重试未必有用。' + raiseLimit);
-    if (/(模型|LLM|记忆提取|性格检测|模型回复|模型输出)[^\n]{0,40}(未返回有效\s*JSON|格式不正确|没有按.*格式|找不到.*JSON|格式错误)/i.test(text)) return advice(feature + '没完成，模型回复的格式不对', '请重新生成一次，反复出现可以换个模型。');
+    if (/finish_reason\s*[=:"'\s]+length\b|输出被截断|API 截断了本轮回复|回复被截断/.test(text)) return advice(feature + '未完成，模型回复被截断', '很可能是输出上限（max_tokens）不足，直接重试未必有效。' + raiseLimit);
+    // 「没有…」「找不到」「格式不对」是旧版的说法，旧记录和还没更新的 Worker 里仍会出现；
+    // 「未找到」后面不跨过句点，免得把「模型包内未找到 model3.json」当成模型的回复
+    if (/(?:模型|LLM|记忆提取|性格检测)[^\n]{0,40}(?:(?:未|没有|没)返回(?:有效|完整)的?\s*JSON|格式(?:不正确|不对|不完整|错误|有误|无效|无法解析|无法识别)|(?:没有|没|未)按.*格式|(?:找不到|未找到|没有找到)[^\n.]*JSON|内容无法解析)/i.test(text)) return advice(feature + '未完成，模型回复的格式有误', '请重新生成；如反复出现，可更换模型。');
 }
 
 function readHeaderSafe(headers: HeadersInit | undefined, name: string): string | undefined {
@@ -328,6 +330,34 @@ function readHeaderSafe(headers: HeadersInit | undefined, name: string): string 
         } catch { /* ignore */ }
         return undefined;
     }
+}
+
+// 说的是「不收图片」，不是图片格式、大小或链接有问题（那些换模型没用）
+const NO_IMAGE_INPUT = /(?:not|n't|un-?)\s*support\w*.{0,60}(?:image|vision|multi-?modal)(?!\/|\w*\s*(?:format|type|mime|size|media))|(?:image|vision|multi-?modal)(?!\/|\w*\s*(?:format|type|mime|size|media)).{0,60}(?:not|n't|un-?)\s*(?:be )?(?:support|accept|allow|enabl)|unknown variant .{0,3}image_url|no endpoints found that support image|不支持.{0,12}(?:图|视觉|多模态)|(?:图片|图像|视觉|多模态)(?!格式|大小).{0,12}不支持/i;
+
+/**
+ * 状态码和服务商的错误正文 → 下一步做什么。0 是没连上，408 也用于本机等到超时。
+ * 400、403、404、413 原样重试多半还是一样，所以都说清要改哪里。
+ */
+export function httpStatusAction(status: number, body = ''): string {
+    if (status === 401) return '请检查该 API 的 Key。';
+    if (status === 402 || /insufficient_quota|insufficient.balance|余额不足/i.test(body)) return '请检查该 API 的余额或额度。';
+    if (status === 429) return '请求过于频繁或额度受限，请稍后重试。';
+    if (status === 0) return '请检查网络后重试；如仍无法连接，请联系该 API 的服务商。';
+    if (/context.{0,3}(?:length|window)|maximum context|(?:prompt|input|request)\b.{0,20}(?:is )?too long|too many (?:input )?tokens|input token count.{0,40}exceed|上下文.{0,12}(?:超|过长)/i.test(body)) {
+        return '发送的内容超出该模型的上下文长度。请调低上下文条数或归档较早的记录，也可更换上下文更长的模型。';
+    }
+    if ([400, 404, 415, 422].includes(status) && NO_IMAGE_INPUT.test(body)) return '当前模型不支持图片识别，请更换支持识图的模型。';
+    if (/model_not_found|(?:invalid|unknown) model\b|\bmodels?\b.{0,80}(?:not found|not exist|not available|not supported)|no available channels?|无可用渠道|模型.{0,40}(?:不存在|未找到|不支持|不可用)/i.test(body)) {
+        return '该模型不存在或当前不可用。请检查模型名称，或更换模型。';
+    }
+    if (status === 503 || status === 529) return '服务商繁忙，请稍后重试。';
+    if (status === 413) return '发送的内容过大。请减少图片或上下文条数后重试。';
+    if (status === 404) return '接口地址或模型名称有误，请检查该 API 的地址和模型名称。';
+    if (status === 403) return '该 Key 无权使用此模型，或服务商拒绝了本次访问。请在服务商后台检查 Key 的权限和可用模型，或更换模型。';
+    if (status === 400 || status === 422) return '服务商不接受本次请求，可能是该模型不支持部分参数。请检查模型名称和 API 配置「高级」中的参数，或更换模型。';
+    if (status === 408 || status === 504 || status === 524) return '模型长时间没有返回结果。请稍后重试；如持续出现，可更换响应更快的模型，或联系该 API 的服务商。';
+    return '请重试；如持续出现，请联系该 API 的服务商。';
 }
 
 export function requestErrorAdvice(routes: ErrorRoutes, request: string, returned: string, status: number, body = '', model?: string, meta?: ApiCallMeta, headers?: HeadersInit): ErrorAdvice | undefined {
@@ -357,19 +387,18 @@ export function requestErrorAdvice(routes: ErrorRoutes, request: string, returne
     // A gateway can wrap a file host's 403 in its own 500. Never echo the URL or request body.
     if (status >= 500 && status < 600 && /failed to download file,?\s*status code:\s*403\b/i.test(body)) {
         const hint = meta?.purpose === '聊天回复'
-            ? '请检查本轮和历史消息里的外链图片。若开启了表情看图，可先到「表情管理 → 角色分配」关闭「让 TA 看懂我发的表情图片」再试。'
+            ? '请检查本轮和历史消息中的外链图片。若开启了表情看图，可先前往「表情管理 → 角色分配」关闭「让 TA 看懂我发的表情图片」后重试。'
             : '请检查文件链接是否有效，或联系 API 服务商排查下载权限。';
-        return advice((meta?.purpose ? meta.purpose+'：' : '')+label+' 下载外链文件被拒绝（403）',hint);
+        return advice((meta?.purpose ? meta.purpose+'：' : '')+label+'下载外链文件被拒绝（403）',hint);
     }
-    const action = status===401 ? '请检查这套 API 的 Key。' : status===402 || /insufficient_quota|insufficient.balance|余额不足/i.test(body) ? '请检查这套 API 的余额或额度。' : status===429 ? '请求太频繁或额度受限，请稍后重试。' : status===0 ? '请检查网络后重试，仍连不上请联系这套 API 的服务商。' : '请重试一次，持续出现请联系这套 API 的服务商。';
-    return advice((meta?.purpose ? meta.purpose+'：' : '')+label+' 请求失败',action);
+    return advice((meta?.purpose ? meta.purpose+'：' : '')+label+(status === 408 ? '响应超时' : '请求失败'), httpStatusAction(status, body));
 }
 export function siliconAdvice(status: number, body: string) {
     const action = status===402 || /余额不足|insufficient.balance/i.test(body) ? '请检查硅基流动账号的余额。'
-        : status===401 ? '请检查记忆宫殿里填写的硅基流动 Key。'
-        : '请确认硅基流动账号已实名认证且余额充足，再试一次。超过 12 小时仍有问题，请反馈给糯米机作者。';
-    return advice('记忆宫殿没能调用硅基流动', action);
+        : status===401 ? '请检查记忆宫殿中填写的硅基流动 Key。'
+        : '请确认硅基流动账号已实名认证且余额充足，然后重试。超过 12 小时仍有问题，请反馈给糯米机作者。';
+    return advice('记忆宫殿调用硅基流动失败', action);
 }
-export function selfCheck(log: SystemLog, isIosPackage = false) {
-    return log.advice ?? textErrorAdvice(log.message, log.detail, isIosPackage) ?? advice(log.type === 'network' ? '这次请求没成功' : '这次操作遇到了问题', '请再试一次。反复出现时，请复制技术详情反馈给糯米机作者。');
+export function selfCheck(log: SystemLog, isPackagedApp = false) {
+    return log.advice ?? textErrorAdvice(log.message, log.detail, isPackagedApp) ?? advice(log.type === 'network' ? '请求失败' : '操作时发生错误', '请重试。反复出现时，请复制技术详情反馈给糯米机作者。');
 }

@@ -33,6 +33,9 @@
  *      识别是异步的，结果出来之前的事件只在内存里排队，不是官方就整队丢掉。
  *      网页版不按来源限制，见 isLocalHostname 的说明。
  *
+ * 第 4、5 条有且只有一个例外：sendSelfHarmCardCount，美国区正式版里求助卡片出现的次数。
+ * 它不看开关和告知弹窗，事件名写死、不收任何参数，其他事件不能走那里。理由见 docs/analytics.md「求助卡片」。
+ *
  * 另外刻意关掉了 umami 自动发的页面访问（data-auto-pageview="false"），改成由本模块
  * 显式发一次。tracker 自己会往外发的就只剩性能指标那一条，其余全部经过 trackEvent，
  * 审计时看这一个函数加它的调用点就够。
@@ -45,7 +48,6 @@ import { Capacitor } from '@capacitor/core';
 import { APP_VERSION_TAG } from './buildInfo';
 import { getDeploymentSource } from './deploymentSource';
 import { RELEASE_CHANNEL, type ReleaseChannel } from './releaseChannel';
-import type { YearReviewCounts } from './usageStats';
 
 /** 统计标签：版本号那半截，canary 构建加后缀。取值只有这两种，同一版同一通道的人完全一样。 */
 export const analyticsTag = (channel: ReleaseChannel = RELEASE_CHANNEL): string =>
@@ -306,6 +308,35 @@ function sendDirect(name?: string, data?: Record<string, string | number | boole
   }
 }
 
+// ===== 求助卡片的次数：唯一不受开关控制的一项 =====
+
+/**
+ * 求助卡片出现一次，报一次。美国部分州的法律要求运营方统计并公布这个次数，所以不受使用统计开关和
+ * 告知弹窗控制；地区和正式包由调用方（utils/selfHarmNoticeCount.ts）判断。
+ *
+ * 不走 trackEvent / sendDirect：那两条受开关控制，而且带着能和同一设备其他事件关联的东西。
+ * 这里不带会话令牌、屏幕、语言、标题和版本号。id 是所有设备都一样的常量：带了它，服务端就用它算访客标识，
+ * 不再用 IP 和 UA 算（umami v3.2.0 src/app/api/send/route.ts），所以对不上这台设备的其他事件。
+ * 不排队、不重试、不在本机存东西，失败时抛出。
+ */
+export async function sendSelfHarmCardCount(): Promise<void> {
+  const hostname = nativeHostname();
+  if (!SCRIPT_URL || !WEBSITE_ID || hostname !== NATIVE_HOSTNAMES.ios) return;
+  const source = await getDeploymentSource();
+  if (source !== 'official') throw new Error(`安装包来源识别为 ${source}`);
+  const response = await fetch(SEND_URL, {
+    keepalive: true,
+    method: 'POST',
+    credentials: 'omit',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      type: 'event',
+      payload: { website: WEBSITE_ID, hostname, url: '/', name: '显示求助卡片', id: 'crisis-card-count' },
+    }),
+  });
+  if (!response.ok) throw new Error(`统计服务器返回 ${response.status}`);
+}
+
 // ===== 加载 =====
 
 let loadAttempted = false;
@@ -535,55 +566,6 @@ export function bucketMessageCount(count: number): string {
 }
 
 /**
- * 年终报告排名用的细档边界，都按 1-2-5 的步子切，只是范围不同：
- * 消息类从 100 到 50 万，记忆类从 20 到 5000，其余小计数从 1 到 5000。
- * 报告在本机拿这几张边界表对照全体分布做插值，所以导出。
- * 这组细档只为攒 2026 年 12 月的分布，取完数后连同「数据规模」里的细档属性一起删；
- * 取数的 countYearReviewRows 和 YearReviewCounts 在 utils/usageStats.ts，报告还要用，留下。
- */
-export const YEAR_REVIEW_MESSAGE_EDGES = [100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000] as const;
-export const YEAR_REVIEW_MEMORY_EDGES = [20, 50, 100, 200, 500, 1000, 2000, 5000] as const;
-export const YEAR_REVIEW_SMALL_EDGES = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000] as const;
-
-/**
- * 按给定的上边界切档：「下界-上界」（上下界相同时只写一个数），超过最后一个边界归进「N+」。
- * 边界表写死，取值仍是有限的固定枚举。
- */
-export function bucketFineCount(count: number, edges: readonly number[]): string {
-  if (count <= 0) return '0';
-  let lower = 1;
-  for (const edge of edges) {
-    if (count <= edge) return lower === edge ? `${edge}` : `${lower}-${edge}`;
-    lower = edge + 1;
-  }
-  return `${edges[edges.length - 1]}+`;
-}
-
-/** 把行数换成细档属性。数不出来的不填 0：假的 0 会把分布的低位垫高。 */
-function yearReviewProps(params: { characterCount: number; memoryCount: number; yearReview: YearReviewCounts }): Record<string, string> {
-  const y = params.yearReview;
-  const rows: [string, number | null, readonly number[]][] = [
-    ['总消息条数', y.totalMessages, YEAR_REVIEW_MESSAGE_EDGES],
-    ['群聊消息条数', y.groupMessages, YEAR_REVIEW_MESSAGE_EDGES],
-    ['见面消息条数', y.dateMessages, YEAR_REVIEW_MESSAGE_EDGES],
-    ['记忆条数细档', params.memoryCount, YEAR_REVIEW_MEMORY_EDGES],
-    ['记忆宫殿条数', y.palaceMemories, YEAR_REVIEW_MEMORY_EDGES],
-    ['角色数细档', params.characterCount, YEAR_REVIEW_SMALL_EDGES],
-    ['通话次数', y.calls, YEAR_REVIEW_SMALL_EDGES],
-    ['日记篇数', y.diaries, YEAR_REVIEW_SMALL_EDGES],
-    ['相册张数', y.galleryImages, YEAR_REVIEW_SMALL_EDGES],
-    ['表情包数', y.emojis, YEAR_REVIEW_SMALL_EDGES],
-    ['记账笔数', y.bankTransactions, YEAR_REVIEW_SMALL_EDGES],
-    ['写歌数', y.songs, YEAR_REVIEW_SMALL_EDGES],
-  ];
-  const props: Record<string, string> = {};
-  for (const [label, count, edges] of rows) {
-    if (count !== null) props[label] = bucketFineCount(count, edges);
-  }
-  return props;
-}
-
-/**
  * 重试次数档位。裸计数器是开放整数，不满足「属性只能是固定枚举」这条硬约束，
  * 上报前先分桶。档位按「第 3 次」切，是因为界面上多数重试到第 3 次就会换一套补救手段。
  */
@@ -647,7 +629,6 @@ export function trackDataScaleOnce(params: {
   memoryCount: number;
   maxMemoryCount: number;
   maxMessageCount: number;
-  yearReview: YearReviewCounts;
   storageBytes: number | null;
   storageQuotaBytes: number | null;
   persistedStorage: boolean | null;
@@ -661,8 +642,6 @@ export function trackDataScaleOnce(params: {
     记忆条数: bucketMemoryCount(params.memoryCount),
     单角色最大记忆条数: bucketMemoryCount(params.maxMemoryCount),
     单角色最大聊天条数: bucketMessageCount(params.maxMessageCount),
-    // 年终报告排名用的细档，取完 2026 年 12 月的分布后删。
-    ...yearReviewProps(params),
     // 浏览器不给配额信息时（Safari 部分版本、隐私模式）这一项直接缺席，不猜、不填 0。
     ...(params.storageBytes === null ? {} : { 本地存储占用: bucketStorageBytes(params.storageBytes) }),
     // 占了配额的百分之多少。配额读不到、或者浏览器回了个 0（隐私模式下有这种），

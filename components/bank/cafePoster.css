@@ -67,6 +67,10 @@
     color: var(--ink);
     box-shadow: 0 2px 8px rgba(89, 63, 70, 0.08);
 }
+/* 横过来的手机弹出键盘后只剩一百多像素，顶栏和底栏让给输入框。 */
+html[data-sully-short] body.ios-keyboard-open .bank-cafe :is(.cafe-head, .cafe-nav) {
+    display: none;
+}
 .bank-cafe .cafe-nav {
     justify-content: space-around;
     padding-bottom: calc(var(--safe-bottom, 0px) + 6px);
@@ -80,7 +84,7 @@
     font-size: 11.5px;
     font-weight: 600;
     padding: 6px 8px;
-    opacity: 0.72;
+    opacity: 0.88;
     transition: opacity 0.16s ease, background-color 0.16s ease, color 0.16s ease, transform 0.14s ease;
 }
 .cafe-nav button:active {
@@ -353,6 +357,12 @@
     font-size: 13px;
     overflow-wrap: anywhere;
 }
+/* 小票外形是 clip-path 裁出来的，伪元素会被裁掉，热区改用负外边距 */
+.cafe-receipt .cafe-row button {
+    min-width: 40px;
+    min-height: 40px;
+    margin: -8px -16px -8px 0;
+}
 .bank-cafe[data-layout='collage'] .cafe-tag:nth-child(odd),
 .bank-cafe[data-layout='collage'] .cafe-tray {
     transform: rotate(-1deg);
@@ -477,7 +487,7 @@
     border-radius: 999px;
     font: 700 11px/1.5 system-ui, sans-serif;
     letter-spacing: 0.03em;
-    color: var(--accent);
+    color: var(--ink);
     background: color-mix(in srgb, var(--accent) 12%, var(--paper));
 }
 .cafe-shift-choices {
@@ -536,12 +546,18 @@
     font-size: 12px;
 }
 .cafe-guestbook-delete {
+    position: relative;
     padding: 2px 7px !important;
-    font-size: 11px !important;
-    opacity: 0.72;
+    font-size: 12px !important;
+    opacity: 0.88;
 }
 .cafe-guestbook-delete:hover {
     opacity: 1;
+}
+.cafe-guestbook-delete::before {
+    content: '';
+    position: absolute;
+    inset: -9px -4px;
 }
 
 /* Seamless full-screen chrome: top head and bottom nav match adjacent surface per tab */
@@ -583,7 +599,13 @@
     border-radius: 999px;
     padding: 5px 11px;
     font-size: 12px;
+    position: relative;
     box-shadow: 0 2px 8px rgba(89, 63, 70, 0.08);
+}
+.bank-cafe .cafe-head .cafe-btn::before {
+    content: '';
+    position: absolute;
+    inset: -6px -5px;
 }
 @media (max-width: 350px) {
     .bank-cafe .cafe-head {
@@ -639,8 +661,8 @@
     box-shadow: 0 3px 10px color-mix(in srgb, var(--ink) 8%, transparent), inset 0 -2.5px var(--accent);
 }
 .cafe-seat-tabs :is(span, small) {
-    font-size: 10px;
-    opacity: 0.78;
+    font-size: 11px;
+    opacity: 0.9;
 }
 .cafe-seat-tabs strong {
     font-size: 12.5px;
@@ -857,8 +879,8 @@
     font-weight: 800;
 }
 .cafe-envelope small {
-    font-size: 11.5px;
-    opacity: 0.78;
+    font-size: 12px;
+    opacity: 0.9;
 }
 .cafe-application {
     display: grid;
@@ -900,7 +922,7 @@
     top: 10px;
     right: 10px;
     padding: 4px 9px !important;
-    font-size: 11px !important;
+    font-size: 12px !important;
     border-radius: 999px !important;
     background: rgba(255, 255, 255, 0.78) !important;
 }
@@ -975,7 +997,7 @@
     top: 8px;
     right: 8px;
     padding: 4px 10px !important;
-    font-size: 11px !important;
+    font-size: 12px !important;
 }
 .cafe-pet-model {
     height: 112px;
@@ -985,15 +1007,21 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 7px;
+    gap: 8px;
     margin-block: 9px;
 }
 .cafe-swatches button {
+    position: relative;
     width: 28px;
     height: 28px;
     padding: 0 !important;
     border: 1.5px solid rgba(120, 96, 104, 0.35);
     border-radius: 50%;
+}
+.cafe-swatches button::before {
+    content: '';
+    position: absolute;
+    inset: -5.5px;
 }
 .cafe-swatches button[aria-pressed='true'] {
     outline: 2.5px solid var(--accent, #ee6387);
@@ -1293,7 +1321,7 @@
     padding: 2px 7px !important;
     border-radius: 999px;
     background: color-mix(in srgb, var(--paper) 88%, var(--inset));
-    font: 700 9.5px/1.3 'Nunito', 'PingFang SC', sans-serif !important;
+    font: 700 10px/1.3 'Nunito', 'PingFang SC', sans-serif !important;
     color: var(--ink);
     opacity: 0.88;
     white-space: nowrap;
@@ -1328,7 +1356,7 @@
 .cafe-whisper-line {
     text-align: left;
     margin: 0 !important;
-    font-size: 11.5px !important;
+    font-size: 12px !important;
     line-height: 1.45 !important;
     color: var(--ink);
 }
@@ -1399,7 +1427,7 @@
 
 .cafe-journal-star {
     padding: 4px 11px !important;
-    font-size: 11.5px !important;
+    font-size: 12px !important;
     font-weight: 800 !important;
     border-radius: 999px !important;
 }
@@ -1599,8 +1627,8 @@
 }
 
 .cafe-shift-choices-head small {
-    font-size: 11px;
-    opacity: 0.78;
+    font-size: 12px;
+    opacity: 0.9;
 }
 
 .cafe-shift-choice {
@@ -1614,8 +1642,8 @@
     padding: 2px 7px;
     border-radius: 999px;
     background: color-mix(in srgb, var(--accent) 14%, var(--paper));
-    color: var(--accent);
-    font-size: 10.5px;
+    color: var(--ink);
+    font-size: 11px;
     font-weight: 800;
 }
 
@@ -1862,11 +1890,11 @@
     align-items: center;
     justify-content: center;
     line-height: 1.05;
-    color: var(--title);
+    color: var(--ink);
 }
 
 .cafe-journal-datebox span {
-    font-size: 9.5px;
+    font-size: 10px;
     font-weight: 700;
     opacity: 0.78;
 }
@@ -1894,7 +1922,7 @@
 .cafe-journal-meta strong {
     font-size: 16.5px;
     font-weight: 800;
-    color: var(--title);
+    color: var(--ink);
 }
 
 /* Compact Co-Starring Mochi Byline */
@@ -1966,7 +1994,7 @@
     margin: 0 !important;
     font: 800 19px/1.4 'Songti SC', 'Noto Serif SC', Georgia, serif !important;
     letter-spacing: 0.03em;
-    color: var(--title);
+    color: var(--ink);
 }
 
 .cafe-book-title i {
@@ -2017,7 +2045,7 @@
     text-align: center;
     font-size: 11px;
     font-weight: 800;
-    color: var(--title);
+    color: var(--ink);
 }
 
 .cafe-script-row p {
@@ -2043,19 +2071,19 @@
     border-radius: 6px;
     background: var(--accent);
     color: #ffffff;
-    font-size: 10.5px;
+    font-size: 11px;
     font-weight: 800;
 }
 
 .cafe-verdict-banner strong {
     font-size: 13px;
     font-weight: 800;
-    color: var(--title);
+    color: var(--ink);
 }
 
 .cafe-verdict-banner small {
-    font-size: 11.5px;
-    opacity: 0.78;
+    font-size: 12px;
+    opacity: 0.9;
 }
 
 .cafe-book-postscript {
@@ -2094,7 +2122,7 @@
 .cafe-slip-title {
     font-size: 13px;
     font-weight: 800;
-    color: var(--title);
+    color: var(--ink);
 }
 
 .cafe-slip-reward {
@@ -2104,7 +2132,7 @@
     font-size: 11px;
     font-weight: 800;
     background: color-mix(in srgb, var(--accent) 12%, var(--paper));
-    color: var(--accent);
+    color: var(--ink);
     white-space: nowrap;
 }
 
@@ -2115,9 +2143,9 @@
 
 .cafe-slip-arrow {
     flex: none;
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 700;
-    opacity: 0.68;
+    opacity: 0.85;
 }
 
 .cafe-slip-sheet {
@@ -2179,9 +2207,9 @@
 
 .cafe-slip-note {
     margin: 0 !important;
-    font-size: 11.5px !important;
+    font-size: 12px !important;
     line-height: 1.6 !important;
-    color: color-mix(in srgb, var(--ink) 68%, transparent);
+    color: color-mix(in srgb, var(--ink) 82%, transparent);
 }
 
 /* Guestbook Pagination Flipper */

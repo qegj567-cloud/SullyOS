@@ -19,7 +19,7 @@ it('写库失败时整次失败，只交给调用方提示，不进「查看报�
     const error = vi.spyOn(console, 'error');
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const updateCharacter = vi.fn(() => Promise.reject(new Error('磁盘已满')));
-    await expect(generateWriterPersonaDeep(char, user, api, updateCharacter, true)).rejects.toThrow('风格分析好了，但没能保存，请重试');
+    await expect(generateWriterPersonaDeep(char, user, api, updateCharacter, true)).rejects.toThrow('风格分析已完成，但保存失败。请重试。');
     expect(error).not.toHaveBeenCalled();
 });
 

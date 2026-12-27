@@ -33,7 +33,9 @@ export async function completeCollaborationWithMcp({body,toolbox,request,signal,
    const textCalls=nativeCalls.length?[]:extractTextFakedMcpCalls(text,toolbox.resolve).slice(0,1);
    if(!nativeCalls.length&&!textCalls.length)return data;
    const conversation=[...current.messages];
-   if(nativeCalls.length)conversation.push({...message,role:'assistant',content:message.content||'',tool_calls:nativeCalls});
+   // inline_thinking 是本地字段，不发给接口。
+   const {inline_thinking:_inline,...wireMessage}=message??{};
+   if(nativeCalls.length)conversation.push({...wireMessage,role:'assistant',content:message.content||'',tool_calls:nativeCalls});
    else conversation.push({role:'assistant',content:text});
    const signatures=new Set<string>();let progressed=false;
    const execute=async(name:string,raw:unknown)=>{
@@ -63,7 +65,7 @@ export async function completeCollaborationWithMcp({body,toolbox,request,signal,
    onStatus?.('正在整理 MCP 结果…');data=await send();
    if(done){
     const remaining=normalizeToolCallsForCompat(data.choices?.[0]?.message?.tool_calls);
-    if(remaining.length||extractTextFakedMcpCalls(parseCollaborationReply(data).content,toolbox.resolve).length)throw Error('工具调用已达到本轮上限，请缩小任务后继续；本轮尚未完成的结果不会冒充成功。');
+    if(remaining.length||extractTextFakedMcpCalls(parseCollaborationReply(data).content,toolbox.resolve).length)throw Error('工具调用已达到本轮上限，请缩小任务后继续；本轮未完成的结果不会标记为成功。');
     return data;
    }
   }

@@ -3,13 +3,14 @@ import { ContextBuilder } from '../context';
 import { openDB } from '../db';
 import { injectMemoryPalace } from '../memoryPalace/pipeline';
 import { extractContent, safeFetchJson } from '../safeApi';
-import { resolveDialogueApi } from '../characterApi';
+import { resolveAppDialogueApi } from '../characterApi';
+import { withReasoningEffort } from '../reasoningEffort';
 import { normalizeLlmBaseUrl } from '../llmEndpoint';
 import { getVRApi } from './vrApi';
 
 export async function rewriteCabinetNote(actor: CharacterProfile, user: UserProfile, globalApi: APIConfig, note: SARCharacterCabinetNoteMeta, signal: AbortSignal) {
     const vr = await getVRApi();
-    const api = resolveDialogueApi(globalApi, actor, vr?.baseUrl ? vr : undefined);
+    const api = resolveAppDialogueApi(globalApi, actor, vr?.baseUrl ? vr : undefined);
     if (!api.baseUrl || !api.model) throw new Error('请先配置彼方或角色的对话 API。');
     const char = { ...actor };
     await injectMemoryPalace(char, [], note.story, user.name);
@@ -18,10 +19,10 @@ export async function rewriteCabinetNote(actor: CharacterProfile, user: UserProf
     const data = await safeFetchJson(normalizeLlmBaseUrl(api.baseUrl, api.apiType) + '/chat/completions', {
         method: 'POST', signal,
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (api.apiKey || 'sk-none') },
-        body: JSON.stringify({ model: api.model, messages, temperature: api.temperature ?? 0.9, stream: false }),
+        body: JSON.stringify(withReasoningEffort({ model: api.model, messages, temperature: api.temperature ?? 0.9, stream: false }, api)),
     }, 0, 0, { appId: 'vrworld', appName: '彼方', charId: actor.id, charName: actor.name, purpose: '重写芯片随笔' });
     const text = extractContent(data);
-    if (!text) throw new Error('模型没有返回随笔正文，请重试。');
+    if (!text) throw new Error('模型未返回随笔正文，请重试。');
     return text;
 }
 

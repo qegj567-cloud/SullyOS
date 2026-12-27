@@ -409,7 +409,7 @@ export const requestAvatarTouchReply = async (options: {
   });
   const reply = parseAvatarTouchReply(data?.choices?.[0]?.message, modelActions)
     || parseAvatarTouchReply({ content: extractContent(data) }, modelActions);
-  if (!reply) throw new Error('主模型没有返回可显示的触碰回应');
+  if (!reply) throw new Error('主模型未返回可显示的触碰回应');
   return reply;
 };
 
@@ -732,6 +732,7 @@ export const requestAvatarTouchReactionPack = async (options: {
   reactionsPerZone?: number;
   voiceLanguage?: string;
   outputMode?: AvatarTouchPackOutputMode;
+  signal?: AbortSignal;
 }): Promise<AvatarTouchReactionPack> => {
 
   const {
@@ -801,6 +802,7 @@ export const requestAvatarTouchReactionPack = async (options: {
       max_tokens: 4800,
       stream: false,
     }),
+    signal: options.signal,
     __sullyFixedOutputLimit: true,
   // A complete pack can contain dozens of lines plus translations and
   // performance data.  The previous 60s wall-clock timeout also kept ticking
@@ -821,7 +823,7 @@ export const requestAvatarTouchReactionPack = async (options: {
     const details = incompleteZones
       .map(zone => `${avatarTouchZoneLabel(zone)} ${(pack[zone]?.length || 0)}/${boundedReactionCount}`)
       .join('、');
-    throw new Error(`模型回复不完整：${details}。本次未保存，只请求了这一次`);
+    throw new Error(`模型回复不完整：${details}。本次未保存，请重试`);
   }
   selectedZones.forEach(zone => { pack[zone] = pack[zone]!.slice(0, boundedReactionCount); });
   return pack;

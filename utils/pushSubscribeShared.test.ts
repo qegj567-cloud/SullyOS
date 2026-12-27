@@ -128,8 +128,8 @@ describe('subscribe() 兑现成空值', () => {
     expect(text).not.toContain('GMS');
     expect(text).not.toContain('Mozilla');
     // 但得留下能动手的下一步，否则用户对着「没拿到订阅」还是干瞪眼。
-    expect(text).toContain('换个网络');
-    expect(text).toContain('换个浏览器');
+    expect(text).toContain('更换网络');
+    expect(text).toContain('网络或浏览器');
   });
 
   it('跟「连不上推送服务商」分开归类', async () => {

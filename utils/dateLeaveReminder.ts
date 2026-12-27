@@ -15,9 +15,12 @@ import { buildDateLeaveInstruction } from './amsgFireSchedule';
 import { ActiveMsgStore } from './activeMsgStore';
 import { isAmsg2GloballyEnabled, isAmsgGlobalDisabledError } from './amsgGlobalGate';
 import { isAwayCloudRoute, runLocalProactiveTurn } from './awayMessage';
+import { resolveDialogueApi } from './characterApi';
+import { hasProviderConsent } from './providerConsent';
 
 export const DATE_LEAVE_DEFAULT_MINUTES = 5;
-export const DATE_LEAVE_MIN_MINUTES = 1;
+// 本地计时不等还没回来的见面回复，等待太短时提醒会抢在回复前面。
+export const DATE_LEAVE_MIN_MINUTES = 3;
 export const DATE_LEAVE_MAX_MINUTES = 60;
 
 export const resolveDateLeaveDelayMinutes = (char: Pick<CharacterProfile, 'dateLeaveReminder'>): number => {
@@ -86,6 +89,11 @@ export const armDateLeaveReminder = (deps: DateLeaveDeps): Promise<void> => {
   if (!char.dateLeaveReminder?.enabled) return Promise.resolve();
   return enqueue(char.id, async () => {
     if (!deps.userProfile || !char.activeMsg2Config || !await isAwayCloudRoute(char)) return;
+    // 自动备提醒，用户没在发东西：未同意这家服务商就不建也不续（只改时间也会让云端一直向它发送），不弹卡。
+    if (!hasProviderConsent(resolveDialogueApi(deps.apiConfig, char).baseUrl)) {
+      console.warn('[DateLeave] 未同意该角色的对话服务商，不安排见面离开提醒', char.id);
+      return;
+    }
     const sendAt = new Date(Date.now() + resolveDateLeaveDelayMinutes(char) * 60_000).toISOString();
     const existing = cloudTaskOf(char);
     if (existing) {

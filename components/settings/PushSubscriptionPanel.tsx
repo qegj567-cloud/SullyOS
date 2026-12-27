@@ -87,11 +87,11 @@ const PLAIN_ROW_TEXT_CLASS = 'border-t border-slate-100 py-3 text-xs leading-[18
 
 
 const REGISTRATION_TEXT: Record<AmsgPushRegistrationState, { value: string; bad: boolean }> = {
-  'worker-unset': { value: '还没填 Worker 地址', bad: true },
-  unreachable: { value: '问不到（Worker 连不上，或版本太旧没这个接口）', bad: true },
-  missing: { value: '没有登记', bad: true },
-  'other-endpoint': { value: '登记的是别的设备', bad: true },
-  matched: { value: '已登记（就是这台设备）', bad: false },
+  'worker-unset': { value: '未填写 Worker 地址', bad: true },
+  unreachable: { value: '无法查询（Worker 无法连接，或版本过旧不支持查询）', bad: true },
+  missing: { value: '未登记', bad: true },
+  'other-endpoint': { value: '登记的是其他设备', bad: true },
+  matched: { value: '已登记（此设备）', bad: false },
 };
 
 const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast, onOpenSettings, active = true, workspace = false, testResult, children }) => {
@@ -134,7 +134,7 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
       if (id !== requestId.current) return;
       setBrowser(!native && local.status === 'fulfilled' ? local.value as BrowserPushState | null : null);
       setNativeStatus(native && local.status === 'fulfilled' ? local.value as ActiveMsg2PushStatus | null : null);
-      if (local.status === 'rejected') setReadError('暂时无法读取这台设备的通知状态，请刷新重试。');
+      if (local.status === 'rejected') setReadError('暂时无法读取此设备的通知状态，请刷新重试。');
       setPushMode(thirdParty ? 'third-party' : 'web-push');
       setThirdPartyConfig(config?.thirdPartyPush ?? null);
       setWorkerConfigured(configured);
@@ -180,7 +180,7 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
         await ActiveMsgClient.resetPushSubscription();
       }
       setZombieStreak(0);
-      addToast('订阅已重建，并登记到了 Worker 上。', 'success');
+      addToast('订阅已重建，并已登记至 Worker。', 'success');
       // 只报「成不成 / 是哪一档 / 之前失败了几次」，全是源码里写死的枚举。
       trackEvent(deepMode ? '深度重置推送订阅' : '重置推送订阅', {
         result: 'success',
@@ -218,17 +218,17 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
         // 补回来了，但同一趟里还有超窗的——两件事都得说，不然用户以为全找回来了。
         addToast(
           stale > 0
-            ? `补回 ${written} 条消息，去聊天里看看。另有 ${stale} 条超过两天，拿不回来了。`
-            : `补回 ${written} 条消息，去聊天里看看。`,
+            ? `已补收 ${written} 条消息，请在聊天中查看。另有 ${stale} 条超过两天，无法恢复。`
+            : `已补收 ${written} 条消息，请在聊天中查看。`,
           'success',
         );
       } else if (stale > 0) {
         // 有本该收到的消息、但全都过了两天：说清楚是「丢了」不是「没有」——这是用户
         // 唯一一次知道这件事的机会，含糊过去他会以为链路是好的。
-        addToast(`有 ${stale} 条消息超过两天没能收到，已经拿不回来了。`, 'error');
+        addToast(`有 ${stale} 条消息超过两天未能收到，已无法恢复。`, 'error');
       } else if (scanned > 0) {
         // 账本上有行，但没一条是该上屏的聊天内容（思维链、工具请求这些不进聊天流）。
-        addToast('云端暂存里没有未收到的聊天消息。', 'info');
+        addToast('云端暂存中没有未收到的聊天消息。', 'info');
       } else {
         addToast('云端暂时没有可补收的消息。', 'info');
       }
@@ -256,11 +256,11 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
     ? { value: '尚未配置后台', bad: false }
     : !delivery ? { value: '暂时无法读取投递记录', bad: false }
     : !delivery.probed
-      ? { value: delivery.reason === 'unsupported' ? '这台 Worker 还不查' : '没查成', bad: false }
+      ? { value: delivery.reason === 'unsupported' ? '该 Worker 暂不支持查询' : '查询失败', bad: false }
       : delivery.gone && deliveryVerdict
         ? { value: `被推送服务退回（${delivery.gone.status}）`, bad: true }
         // 有旧账但已经不算数了：说清楚「那是上一条订阅的事」，别让人以为从来没坏过。
-        : { value: delivery.gone ? '这条订阅登记之后没被退回过' : '没有被退回的记录', bad: false };
+        : { value: delivery.gone ? '此订阅登记后未被退回' : '暂无退回记录', bad: false };
 
   const resetLabel = resetting
     ? (deepMode ? '深度重置中…' : '重置中…')
@@ -315,18 +315,18 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
             <Row label="上次投递" value={deliveryText.value} bad={deliveryText.bad} />
             {registration === 'other-endpoint' && (
               <div className={DANGER_NOTE_CLASS}>
-                Worker 上登记的推送地址与当前本地配置不一致——点下面的「重新登记到 Worker」即可覆盖更新。
+                Worker 上登记的推送地址与当前本地配置不一致，请点击下方的「重新登记到 Worker」覆盖更新。
               </div>
             )}
             {registration === 'missing' && tpValidation?.ok && (
               <div className={DANGER_NOTE_CLASS}>
-                Worker 上还没有登记这条推送通道，点下面的「重新登记到 Worker」登记即可。
+                Worker 上尚未登记此推送通道，请点击下方的「重新登记到 Worker」。
               </div>
             )}
           </>
         ) : native ? (
           <>
-            {nativeStatus && <Row label="系统通知权限" value={nativeStatus.permission === 'granted' ? '已授权' : nativeStatus.permission === 'denied' ? '未允许 · 请到系统设置开启' : nativeStatus.permission === 'unsupported' ? '暂时无法确认' : '尚未授权'} warning={nativeStatus.permission !== 'granted'} />}
+            {nativeStatus && <Row label="系统通知权限" value={nativeStatus.permission === 'granted' ? '已授权' : nativeStatus.permission === 'denied' ? '未允许 · 请前往系统设置开启' : nativeStatus.permission === 'unsupported' ? '暂时无法确认' : '尚未授权'} warning={nativeStatus.permission !== 'granted'} />}
             <Row label="运行环境" value={IS_IOS_PACKAGE ? 'iOS App' : 'Android App'} />
             <Row label="通知通道" value={nativeStatus?.transport === 'unified-push' ? '第三方接收 · UnifiedPush / ntfy' : nativeStatus?.transport === 'apns' ? '系统推送（苹果 APNs）' : '第三方接收（App）'} />
             {nativeStatus ? <>
@@ -335,8 +335,8 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
               {testResult && <Row label="本次通知测试" value={{ idle: '尚未测试', sending: '正在发送…', sent: '已发出 · 请查看通知栏', failed: '发送失败，请重试' }[testResult]} warning={testResult === 'failed'} />}
               <Row label="上次投递" value={deliveryText.value} bad={deliveryText.bad} />
               {nativeStatus.detail && <p className={`${PLAIN_ROW_TEXT_CLASS} text-slate-500`}>{nativeStatus.detail}</p>}
-              {registration === 'other-endpoint' && <p className={`${PLAIN_ROW_TEXT_CLASS} text-orange-700`}>云端登记的是其他通知通道。若要由这台 App 接收，请在配置里重新开启通知。</p>}
-              {nativeStatus.permission === 'denied' && <p className={`${PLAIN_ROW_TEXT_CLASS} text-orange-700`}>系统没有允许 App 显示通知，可以在手机的应用设置中开启。</p>}
+              {registration === 'other-endpoint' && <p className={`${PLAIN_ROW_TEXT_CLASS} text-orange-700`}>云端登记的是其他通知通道。如需由此 App 接收，请在配置中重新开启通知。</p>}
+              {nativeStatus.permission === 'denied' && <p className={`${PLAIN_ROW_TEXT_CLASS} text-orange-700`}>系统未允许 App 显示通知，可在手机的应用设置中开启。</p>}
             </> : <p role="status" className={`${PLAIN_ROW_TEXT_CLASS} text-slate-500`}>{refreshing ? '正在读取 App 通知状态…' : '状态尚未确认，请刷新或打开通知配置检查。'}</p>}
           </>
         ) : browser ? (
@@ -376,12 +376,12 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
               const elapsed = describeElapsed(failure.at);
               return (
                 <div className={DANGER_NOTE_CLASS}>
-                  <p className="font-semibold mb-1">上次建订阅失败{elapsed && `（${elapsed}）`}</p>
+                  <p className="font-semibold mb-1">上次创建订阅失败{elapsed && `（${elapsed}）`}</p>
                   <p>{failure.text}。</p>
                   {(failure.kind === 'channel-unreachable' || failure.kind === 'no-subscription') && (
                     <p className="mt-1.5 pt-1.5 border-t border-red-200">
-                      这一类<b>重试多少次都是一样的结果</b>，
-                      换个浏览器、换个网络或换台设备才有用，或者在「主动消息 2.0」设置里改用「第三方推送 App（WxPusher / Bark / MeoW）」。
+                      此类错误<b>重试无法解决</b>，
+                      请更换浏览器、网络或设备，或在「主动消息 2.0」设置中改用「第三方推送 App（WxPusher / Bark / MeoW）」。
                     </p>
                   )}
                 </div>
@@ -389,40 +389,40 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
             })()}
             {browser.endpointDead && (
               <div className={DANGER_NOTE_CLASS}>
-                订阅地址变成了 <code className="font-mono">permanently-removed.invalid</code>，
-                意思是浏览器把这条订阅吊销了。点下面的「重置订阅」重建一条就行。
+                订阅地址已变为 <code className="font-mono">permanently-removed.invalid</code>，
+                表示浏览器已吊销此订阅。请点击下方的「重置订阅」重新创建。
               </div>
             )}
             {deliveryVerdict?.level === 'bad' && (
               <div className={DANGER_NOTE_CLASS}>
-                <p className="font-semibold mb-1">推送被退回了</p>
+                <p className="font-semibold mb-1">推送被退回</p>
                 <p>{deliveryVerdict.what}。</p>
                 {/* 这段解释只在坐实了的时候说：warn 那档是 Worker 问不到，上面几行本来
                     就红着，再说一句「上面都没问题」只会自相矛盾。 */}
                 {deliveryVerdict.level === 'bad' && (
                   <p className="mt-1.5 pt-1.5 border-t border-red-200">
-                    上面每一行<b>都没问题</b>，坏的是那条订阅本身——它在推送服务那侧已经作废了。点下面的「重置订阅」换一条新的。
+                    以上各项<b>均正常</b>，但此订阅已在推送服务侧失效。请点击下方的「重置订阅」重新创建。
                   </p>
                 )}
               </div>
             )}
             {registration === 'other-endpoint' && (
               <div className={DANGER_NOTE_CLASS}>
-                Worker 上登记的订阅不是这台设备——主动消息到点会推到<b>别处</b>，这台收不到。
-                点「重置订阅」把它改成这台。
+                Worker 上登记的订阅不是此设备，主动消息会推送至<b>其他设备</b>，此设备无法收到。
+                请点击「重置订阅」，改为登记此设备。
               </div>
             )}
             {/* 通道不通 / 内核不支持的时候不提「点重置订阅」：那一步必挂在建订阅上，
                 登记根本轮不到，上面那个失败框才是这台设备真正的结论。 */}
             {registration === 'missing' && !isSupportBad(browser) && (
               <div className={DANGER_NOTE_CLASS}>
-                Worker 上一份订阅都没有，到点没地方推。点「重置订阅」登记一下这台设备。
+                Worker 上没有任何订阅，主动消息无法推送。请点击「重置订阅」登记此设备。
               </div>
             )}
             {browser.iosNeedsPwa && (
               <div className={WARNING_NOTE_CLASS}>
-                检测到 iOS Safari，但现在不是从主屏图标启动的。
-                iOS 的网页推送必须先「添加到主屏幕」、再从主屏图标打开才能用；或者去「主动消息 2.0」设置里改用「第三方推送 App」。
+                检测到 iOS Safari，但当前不是从主屏幕图标启动。
+                iOS 的网页推送需先「添加到主屏幕」，再从主屏幕图标打开才能使用；也可在「主动消息 2.0」设置中改用「第三方推送 App」。
               </div>
             )}
           </>
@@ -445,8 +445,8 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
           {resetLabel}
         </button>
         {(!isThirdParty || deepMode) && <p className="mx-1 text-xs leading-[18px] text-slate-500">
-          {!isThirdParty && '换了浏览器、换了 Worker、或者订阅被吊销之后点它。'}
-          {deepMode && <>{!isThirdParty && <br/>}连着几次都没成，已经切到「深度重置」。</>}
+          {!isThirdParty && '更换浏览器、更换 Worker 或订阅被吊销后使用。'}
+          {deepMode && <>{!isThirdParty && <br/>}多次重置失败，已切换至「深度重置」。</>}
         </p>}
         </>}
 
@@ -461,7 +461,7 @@ const PushSubscriptionPanel: React.FC<PushSubscriptionPanelProps> = ({ addToast,
             onClick={() => void handleCatchUp()}
             className={MODAL_SECONDARY_BUTTON_CLASS}
           >
-            {catchingUp ? '正在找…' : '找回没收到的消息'}
+            {catchingUp ? '正在查找…' : '找回未收到的消息'}
           </button>
         )}
       </div>

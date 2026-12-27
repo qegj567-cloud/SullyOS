@@ -4,7 +4,7 @@
 import type { CharacterProfile, DreamArchetype, DreamFragment, DreamScript } from '../types';
 import { isDreamType } from './dreamWeave';
 import type { ApiCallMeta } from './apiCallLog';
-import { extractContent, safeResponseJson } from './safeApi';
+import { extractContent, safeFetchJson } from './safeApi';
 import { isOutputLimitReason, readFinishReason } from './outputLimit';
 
 export interface DreamApiConfig { apiKey: string; baseUrl: string; model: string; }
@@ -95,15 +95,15 @@ export async function fetchDreamScript(
     apiConfig: DreamApiConfig,
     char: Pick<CharacterProfile, 'id' | 'name'>,
     messages: Array<{ role: string; content: unknown }>,
+    signal?: AbortSignal,
     selected?: DreamArchetype,
 ): Promise<DreamScript> {
-    const res = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+    return validateDreamResponse(await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
         body: JSON.stringify({ model: apiConfig.model, messages, ...DREAM_REQUEST_PARAMS }),
-        __sullyMeta: dreamApiMeta(char),
-    } as RequestInit);
-    if (!res.ok) throw new Error('API');
-    // validateDreamResponse 自己认「达到输出上限」，本机和云端两边报的错一致
-    return validateDreamResponse(await safeResponseJson(res, undefined, { allowEmptyAtOutputLimit: true }), selected);
+        signal,
+        // validateDreamResponse 自己认「达到输出上限」，本机和云端两边报的错一致
+        __sullyAllowEmptyOutput: true,
+    }, 0, 0, dreamApiMeta(char)), selected);
 }

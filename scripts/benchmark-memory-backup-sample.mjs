@@ -1,4 +1,4 @@
-// A disposable offline browser restores a local single-space ZIP. Only timing and counts leave the page.
+// A disposable offline browser restores a local backup ZIP and measures exporting it again. Only timing and counts leave the page.
 import assert from 'node:assert/strict';
 import { stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -7,7 +7,7 @@ import { build } from 'vite';
 import react from '@vitejs/plugin-react';
 
 const file = process.env.BACKUP_BENCH_SAMPLE;
-assert(file && (await stat(file)).isFile(), 'Set BACKUP_BENCH_SAMPLE to a single-space backup.');
+assert(file && (await stat(file)).isFile(), 'Set BACKUP_BENCH_SAMPLE to a backup file.');
 const scale = Number(process.env.BACKUP_BENCH_SCALE || 14);
 assert(Number.isSafeInteger(scale) && scale >= 1);
 const scaleLinks = process.env.BACKUP_BENCH_SCALE_LINKS !== '0';
@@ -82,47 +82,41 @@ try {
                     }
                 }
             }
-            const scanMs = {};
-            const scan = DB.streamRawStoreData;
-            DB.streamRawStoreData = async (table, visit) => {
-                const since = performance.now();
-                try { return await scan(table, visit); }
-                finally { scanMs[table] = Math.round((scanMs[table] || 0) + performance.now() - since); }
-            };
-            let blob, buildMs, savedMs;
-            try {
-                const since = performance.now();
-                blob = await os.exportSystem('full');
-                buildMs = Math.round(performance.now() - since);
-                const url = URL.createObjectURL(blob);
-                try { await window.saveBenchZip(url, blob.size); }
-                finally { URL.revokeObjectURL(url); }
-                savedMs = Math.round(performance.now() - since);
-            } finally { DB.streamRawStoreData = scan; }
+            const since = performance.now();
+            const blob = await os.exportSystem('full');
+            const buildMs = Math.round(performance.now() - since);
+            const url = URL.createObjectURL(blob);
+            try { await window.saveBenchZip(url, blob.size); }
+            finally { URL.revokeObjectURL(url); }
+            const savedMs = Math.round(performance.now() - since);
             const zip = await openBackupZip(blob);
             try {
-                const manifest = JSON.parse(await zip.file('manifest.json').async('string'));
-                const index = JSON.parse(await zip.file('stores/memory_vectors.index.json').async('string'));
-                const binary = await zip.file('stores/memory_vectors.bin').async('uint8array');
+                const { stores } = JSON.parse(await zip.file('user-spaces.json').async('string')).spaces[0];
+                const read = async file => JSON.parse(await zip.file(file).async('string'));
+                const count = async table => { let rows = 0; for (const file of stores[table]) rows += (await read(file)).length; return rows; };
                 const seen = new Set();
-                let offset = 0;
-                for (const v of index) {
-                    const original = expectedVectors.get(v.memoryId.replace(/^bench\d+_/, ''));
-                    const bytes = original?.vector;
-                    if (!(bytes instanceof Uint8Array) || v.byteOffset !== offset || v.byteLength !== bytes.length ||
-                        v.dimensions * 4 !== bytes.length || v.charId !== original.charId || v.model !== original.model ||
-                        seen.has(v.memoryId)) throw Error('Vector index mismatch');
-                    seen.add(v.memoryId);
-                    for (let i = 0; i < bytes.length; i++) if (binary[offset + i] !== bytes[i]) throw Error('Vector byte mismatch');
-                    offset += bytes.length;
+                let vectorBytes = 0;
+                for (const file of stores.memory_vectors) {
+                    const page = await read(file);
+                    if (page.vectorPage !== 1) throw Error('Vector page expected');
+                    const binary = await zip.file(file + '.bin').async('uint8array');
+                    let offset = 0;
+                    for (const { metadata, byteLength } of page.rows) {
+                        const original = expectedVectors.get(metadata.memoryId.replace(/^bench\d+_/, ''));
+                        const bytes = original?.vector;
+                        if (!(bytes instanceof Uint8Array) || byteLength !== bytes.length || metadata.charId !== original.charId ||
+                            metadata.model !== original.model || seen.has(metadata.memoryId)) throw Error('Vector page mismatch');
+                        seen.add(metadata.memoryId);
+                        for (let i = 0; i < bytes.length; i++) if (binary[offset + i] !== bytes[i]) throw Error('Vector byte mismatch');
+                        offset += bytes.length;
+                    }
+                    if (offset !== binary.length) throw Error('Vector page length mismatch');
+                    vectorBytes += offset;
                 }
-                if (seen.size !== expectedVectors.size * copies || manifest.vectors.count !== seen.size ||
-                    offset !== binary.length || manifest.vectors.byteLength !== offset ||
-                    manifest.stores.memoryLinks.count !== source.get('memory_links').length * (scaleLinks ? copies : 1) ||
-                    manifest.stores.memoryNodes.count !== source.get('memory_nodes').length * copies) throw Error('Export count mismatch');
-                reports.push({ copies, buildMs, savedMs, zipBytes: blob.size, nodes: manifest.stores.memoryNodes.count,
-                    links: manifest.stores.memoryLinks.count, vectors: seen.size, vectorBytes: offset,
-                    linkScanMs: scanMs.memory_links, vectorScanMs: scanMs.memory_vectors, messageScanMs: scanMs.messages });
+                const nodes = await count('memory_nodes'), links = await count('memory_links');
+                if (seen.size !== expectedVectors.size * copies || links !== source.get('memory_links').length * (scaleLinks ? copies : 1)
+                    || nodes !== source.get('memory_nodes').length * copies) throw Error('Export count mismatch');
+                reports.push({ copies, buildMs, savedMs, zipBytes: blob.size, nodes, links, vectors: seen.size, vectorBytes });
             } finally { await zip.close(); }
         }
         return reports;

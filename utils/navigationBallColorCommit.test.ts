@@ -11,6 +11,7 @@ vi.mock('./navigationBallAppearance', async importOriginal => ({
   useNavigationBallAppearance: () => ({}),
 }));
 vi.mock('./navigationSettingsAnalytics', () => ({ trackBallAppearance: mocks.track }));
+vi.mock('../components/os/ImageCropDialog', () => ({ default: ({ onClose }: { onClose: () => void }) => React.createElement('button', { id: 'cancel-crop', onClick: onClose }) }));
 
 import NavigationBallAppearanceSettings, { COLOR_COMMIT_DELAY_MS } from '../components/settings/NavigationBallAppearanceSettings';
 
@@ -55,4 +56,14 @@ it('还没停手就离开页面，也会把选中的颜色存下来', async () =
   expect(mocks.save).toHaveBeenCalledTimes(1);
   expect(mocks.save).toHaveBeenCalledWith({ color: '#123456' });
   root = createRoot(host);
+});
+
+it('选了图又在裁剪页退出，记一次取消，不改样式', async () => {
+  const input = host.querySelector<HTMLInputElement>('input[type=file]')!;
+  Object.defineProperty(input, 'files', { value: [new File(['x'], 'a.png', { type: 'image/png' })], configurable: true });
+  await act(async () => { input.dispatchEvent(new Event('change', { bubbles: true })); });
+  await act(async () => host.querySelector<HTMLElement>('#cancel-crop')!.click());
+  expect(host.querySelector('#cancel-crop')).toBeNull();
+  expect(mocks.track.mock.calls).toEqual([['传图', '取消']]);
+  expect(mocks.save).not.toHaveBeenCalled();
 });

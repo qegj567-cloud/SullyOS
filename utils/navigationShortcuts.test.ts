@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { AppID } from '../types';
-import { normalizeNavigationShortcut, matchesShortcutSearch, SETTINGS_SHORTCUTS } from './navigationShortcuts';
+import { normalizeNavigationShortcut, SETTINGS_SHORTCUTS } from './navigationShortcuts';
 import { trackSettingsPanel } from './navigationSettingsAnalytics';
 import * as analytics from './analytics';
 import { launchNavigationShortcut } from './navigationShortcutLaunch';
@@ -22,13 +22,11 @@ it('opens each saved Settings destination in-place and only reports registered p
   expect(event.mock.calls).toEqual([['悬浮球打开设置面板', { 面板: 'API 配置', 动作: '已显示' }]]);
   event.mockRestore();
 });
-it('accepts legacy app IDs, allows Settings, constrains targets to their app and searches case/width/words', () => {
+it('accepts legacy app IDs, allows Settings, constrains targets to their app', () => {
   expect(normalizeNavigationShortcut(AppID.Settings)).toEqual({ appId: AppID.Settings });
   expect(normalizeNavigationShortcut({ appId: AppID.Room, roomTab: 'worldHome', worldId: 'w', characterId: 'c' })).toEqual({ appId: AppID.Room, roomTab: 'worldHome', worldId: 'w' });
   expect(normalizeNavigationShortcut({ appId: AppID.Settings, characterId: 'c' })).toEqual({ appId: AppID.Settings });
   expect(normalizeNavigationShortcut(AppID.CharCreatorDev)).toBeNull();
-  expect(matchesShortcutSearch('Message CHAT 聊天', '  ＣＨＡＴ  聊天 ')).toBe(true);
-  expect(matchesShortcutSearch('小小窝', '家园')).toBe(false);
 });
 it('routes room modes/character/world IDs without mixing 2D/3D or changing active character for worlds', () => {
   const actions = { characters: [{ id: 'c', name: '角色' }], openApp: vi.fn(), setActiveCharacterId: vi.fn(), onMissingTarget: vi.fn(), openSettingsPanel: vi.fn() };

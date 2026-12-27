@@ -11,7 +11,8 @@ import {corpusFields,cardField,localReaction,recentExperiences,memoryField} from
 import {depart,postcardNote} from './raising';
 import {LANDMARKS} from './islands';
 import {mayObserve,parseObservation,observationDelay} from './observation';
-import {withoutPetObservation,exportActivityTextAsset} from '../activityBackup';
+import { withoutPetObservation } from '../activityBackup';
+import { exportActivityTextAsset } from '../../test/fixtures/legacyBackupWriter';
 
 vi.mock('./petSubscription',async original=>({...await original<object>(),notifyPetChange:vi.fn()}));
 

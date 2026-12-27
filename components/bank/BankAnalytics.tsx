@@ -2,12 +2,22 @@ import { ForkKnife, Bus, ShoppingBag, GameController, Receipt, Pill, Books, Pack
 
 import React, { useMemo, useState, useEffect } from 'react';
 import { BankTransaction, SavingsGoal, APIConfig } from '../../types';
-import { safeResponseJson } from '../../utils/safeApi';
+import { safeFetchJson, extractContent, extractJson } from '../../utils/safeApi';
+import { useGeneration } from '../../hooks/useGeneration';
+import GenerationStatus from '../os/GenerationStatus';
 import { getLocalDateKey } from '../../utils/localDate';
 import { shareOrDownloadFile } from '../../utils/shareExport';
 import { formatMoney, roundMoney, sumMoney } from '../../utils/format';
 import { DB } from '../../utils/db';
 import { formatLedgerCsv, isExpense, ledgerTotals } from '../../utils/bankLedger';
+import { matchesSearch } from '../../utils/textSearch';
+import SearchField from '../os/SearchField';
+import SearchHighlight from '../os/SearchHighlight';
+
+const LIST_PAGE = 50;
+
+/** 分析结果只在本次打开期间有效，放在模块里：离开账本再回来仍能看到。 */
+let analysis: { summaries: Record<string, string>; categories: Record<string, string> } = { summaries: {}, categories: {} };
 
 interface Props {
     transactions: BankTransaction[];
@@ -35,9 +45,14 @@ const BankAnalytics: React.FC<Props> = ({ transactions, goals, currency, onDelet
     const [selectedMonth, setSelectedMonth] = useState(() => getLocalDateKey().slice(0, 7));
     const [exportBusy, setExportBusy] = useState(false);
     const [exportError, setExportError] = useState('');
-    const [isAnalyzing, setIsAnalyzing] = useState(false);
-    const [categorizedTx, setCategorizedTx] = useState<Record<string, string>>({});
-    const [aiSummary, setAiSummary] = useState<string>('');
+    // 点评按时间段分开存，切换时间段后不会显示成另一段的点评
+    const periodKey = viewMode === 'month' ? selectedMonth : viewMode === 'all' ? 'all' : viewMode + ':' + getLocalDateKey();
+    const generation = useGeneration('bank:analysis:' + periodKey);
+    const categorizedTx = analysis.categories;
+    const aiSummary = analysis.summaries[periodKey] || '';
+    const [search, setSearch] = useState('');
+    const [listLimit, setListLimit] = useState(LIST_PAGE);
+    useEffect(() => setListLimit(LIST_PAGE), [viewMode, selectedMonth, search]);
 
     // Get date ranges
     const today = getLocalDateKey();
@@ -73,7 +88,7 @@ const BankAnalytics: React.FC<Props> = ({ transactions, goals, currency, onDelet
         setExportBusy(true); setExportError('');
         try {
         const rows = scope === 'all' ? await DB.getAllTransactions() : filteredTx;
-        if (!rows.length) { setExportError('这个范围暂无记录'); return; }
+        if (!rows.length) { setExportError('该范围暂无记录'); return; }
         await shareOrDownloadFile({
             content: formatLedgerCsv(rows, tx => CATEGORIES[categorizedTx[tx.id] || guessCategory(tx.note)]?.label || '其他'),
             fileName: `记账记录_${scope === 'all' ? '全部' : viewMode === 'month' ? selectedMonth : viewMode}_${today}.csv`,
@@ -114,12 +129,17 @@ const BankAnalytics: React.FC<Props> = ({ transactions, goals, currency, onDelet
         return 'other';
     }
 
+    // 搜索只筛下面的明细，上方的合计、分类、导出仍按所选范围的全部记录
+    const listedTx = useMemo(() => search.trim() ? filteredTx.filter(tx => {
+        const cat = CATEGORIES[categorizedTx[tx.id] || guessCategory(tx.note)] || CATEGORIES.other;
+        return matchesSearch(`${tx.note} ${isExpense(tx) ? cat.label : '收入'} ${formatMoney(tx.amount)}`, search);
+    }) : filteredTx, [filteredTx, categorizedTx, search]);
+
     // AI categorization and summary
     const analyzeWithAI = async () => {
         if (!apiConfig?.apiKey || expenseTx.length === 0) return;
 
-        setIsAnalyzing(true);
-        try {
+        await generation.run('正在分析账单', async gen => {
             const txList = expenseTx.map(tx => `- ${tx.note}: ${currency}${formatMoney(tx.amount)}`).join('\n');
             const periodLabel = viewMode === 'today' ? '今天' : viewMode === 'week' ? '本周' : viewMode === 'month' ? selectedMonth : '全部记录';
 
@@ -137,33 +157,24 @@ ${txList}
   "summary": "总结文字"
 }`;
 
-            const res = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+            const data = await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
                 body: JSON.stringify({ model: apiConfig.model, messages: [{ role: 'user', content: prompt }] }),
-                __sullyMeta: { appId: 'bank', appName: '银行', purpose: '账单消费点评' },
-            } as RequestInit);
-
-            if (res.ok) {
-                const data = await safeResponseJson(res);
-                let jsonStr = data.choices[0].message.content.replace(/```json/g, '').replace(/```/g, '').trim();
-                const result = JSON.parse(jsonStr);
-
-                // Map categories to transaction IDs
-                const newCategories: Record<string, string> = { ...categorizedTx };
-                expenseTx.forEach(tx => {
-                    if (result.categories[tx.note]) {
-                        newCategories[tx.id] = result.categories[tx.note];
-                    }
-                });
-                setCategorizedTx(newCategories);
-                setAiSummary(result.summary || '');
-            }
-        } catch (e) {
-            console.error('AI analysis failed:', e);
-        } finally {
-            setIsAnalyzing(false);
-        }
+                signal: gen.signal,
+            }, 0, 0, { appId: 'bank', appName: '银行', purpose: '账单消费点评' });
+            const result = extractJson(extractContent(data));
+            if (!result || typeof result !== 'object') throw new Error('模型返回的内容格式有误。请重新生成。');
+            gen.commit();
+            const categories: Record<string, string> = {};
+            expenseTx.forEach(tx => {
+                if (result.categories?.[tx.note]) categories[tx.id] = result.categories[tx.note];
+            });
+            analysis = {
+                categories: { ...analysis.categories, ...categories },
+                summaries: { ...analysis.summaries, [periodKey]: String(result.summary || '') },
+            };
+        });
     };
 
     // Total savings progress
@@ -241,7 +252,7 @@ ${txList}
                                     style={{ width: `${Math.min(100, (totalSpent / dailyBudget) * 100)}%` }}
                                 ></div>
                             </div>
-                            <div className="text-[10px] text-[var(--ink)] mt-1 text-right">
+                            <div className="text-[11px] text-[var(--ink)] mt-1 text-right">
                                 预算 {currency}{dailyBudget}
                             </div>
                         </div>
@@ -263,22 +274,14 @@ ${txList}
                             </div>
                             <button
                                 onClick={analyzeWithAI}
-                                disabled={isAnalyzing || !apiConfig?.apiKey}
-                                className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
-                                    isAnalyzing
-                                        ? 'bg-[var(--inset)] text-[var(--ink)]'
-                                        : 'bg-[var(--ink)] text-[var(--paper)] active:scale-95'
-                                }`}
+                                disabled={generation.running || !apiConfig?.apiKey}
+                                className="px-4 py-2 rounded-xl text-xs font-bold transition-all bg-[var(--ink)] text-[var(--paper)] active:scale-95 disabled:opacity-50"
                             >
-                                {isAnalyzing ? (
-                                    <span className="flex items-center gap-1.5">
-                                        <span className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
-                                        分析中
-                                    </span>
-                                ) : '生成总结'}
+                                生成总结
                             </button>
                         </div>
 
+                        <GenerationStatus generation={generation} layout="inline" onRetry={() => void analyzeWithAI()} className="mb-3" />
                         {aiSummary ? (
                             <div className="bg-[var(--inset)] p-4 rounded-2xl text-sm text-[var(--ink)] leading-relaxed relative z-10">
                                 <Lightbulb className="w-5 h-5 inline mr-2" weight="duotone" />
@@ -309,7 +312,7 @@ ${txList}
                                             <div className="flex items-center gap-2">
                                                 <cat.icon className="w-5 h-5" weight="duotone" />
                                                 <span className="text-sm font-bold text-[var(--ink)]">{cat.label}</span>
-                                                <span className="text-[10px] text-[var(--ink)] bg-[var(--inset)] px-2 py-0.5 rounded-full">{count}笔</span>
+                                                <span className="text-[11px] text-[var(--ink)] bg-[var(--inset)] px-2 py-0.5 rounded-full">{count}笔</span>
                                             </div>
                                             <span className="font-mono font-bold text-[var(--ink)]">{currency}{formatMoney(total)}</span>
                                         </div>
@@ -321,7 +324,7 @@ ${txList}
 
                                             </div>
                                         </div>
-                                        <div className="text-right text-[10px] text-[var(--ink)] mt-0.5">{percentage.toFixed(1)}%</div>
+                                        <div className="text-right text-[11px] text-[var(--ink)] mt-0.5">{percentage.toFixed(1)}%</div>
                                     </div>
                                 );
                             })}
@@ -337,7 +340,7 @@ ${txList}
                             <span className="text-sm font-bold text-[var(--ink)]">收支明细</span>
                         </div>
                         {transactions.length > 0 && (
-                            <button disabled={exportBusy} onClick={() => void handleExportCSV('all')} className="flex items-center gap-1 px-3 py-1.5 bg-[var(--inset)] hover:bg-[var(--inset)] border border-[var(--inset)] rounded-xl text-[10px] font-bold text-[var(--ink)] active:scale-95 transition-all">
+                            <button disabled={exportBusy} onClick={() => void handleExportCSV('all')} className="flex items-center gap-1 px-3 py-1.5 bg-[var(--inset)] hover:bg-[var(--inset)] border border-[var(--inset)] rounded-xl text-xs font-bold text-[var(--ink)] active:scale-95 transition-all">
                                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-3.5 h-3.5"><path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" /></svg>
                                 {exportBusy ? '导出中…' : '导出全部 CSV'}
                             </button>
@@ -346,17 +349,27 @@ ${txList}
 
                     <button disabled={exportBusy || !filteredTx.length} className="text-xs text-[var(--ink)] mb-3 disabled:opacity-40" onClick={() => void handleExportCSV('current')}>导出当前范围 CSV</button>
                     {exportError && <p role="alert" className="text-xs text-red-600">{exportError}</p>}
-                    {filteredTx.length === 0 ? (
+                    {(transactions.length > 10 || search) && (
+                        <SearchField value={search} onChange={setSearch} aria-label="搜索收支明细" placeholder="搜索备注、分类或金额"
+                            className="mb-3 text-[var(--ink)]" inputClassName="min-h-[44px] rounded-xl bg-[var(--inset)] text-sm text-[var(--ink)] outline-none placeholder:text-[var(--ink)] placeholder:opacity-60" />
+                    )}
+                    {search.trim() && listedTx.length === 0 ? (
+                        <div className="py-10 text-center text-sm text-[var(--ink)]">
+                            未找到匹配的记录
+                            {viewMode !== 'all' && <button type="button" className="mx-auto mt-2 block min-h-[44px] px-4 text-xs font-bold underline" onClick={() => setViewMode('all')}>显示全部</button>}
+                        </div>
+                    ) : filteredTx.length === 0 ? (
                         <div className="text-center py-12">
                             <div className="mb-3 opacity-40"><Tray className="w-16 h-16 mx-auto" weight="duotone" /></div>
                             <div className="text-sm text-[var(--ink)]">
-                                这个范围暂无收支记录
+                                该范围暂无收支记录
                             </div>
-                            <div className="text-xs text-[var(--ink)] mt-1">点击右上角开始记账吧！</div>
+                            <div className="text-xs text-[var(--ink)] mt-1">点击右上角开始记账</div>
                         </div>
                     ) : (
-                        <div className="space-y-3 max-h-[400px] overflow-y-auto no-scrollbar">
-                            {filteredTx.map(tx => {
+                        // key 带上筛选条件：换了条件就从头看起
+                        <div key={`${viewMode}|${selectedMonth}|${search}`} className="space-y-3 max-h-[400px] overflow-y-auto no-scrollbar">
+                            {listedTx.slice(0, listLimit).map(tx => {
                                 const cat = CATEGORIES[categorizedTx[tx.id] || guessCategory(tx.note)] || CATEGORIES.other;
                                 return (
                                     <div key={tx.id} className="flex items-center justify-between p-3 rounded-2xl bg-[var(--inset)] hover:bg-[var(--inset)] transition-colors group relative">
@@ -365,10 +378,10 @@ ${txList}
                                                 <cat.icon className="w-6 h-6" weight="duotone" />
                                             </div>
                                             <div>
-                                                <div className="font-bold text-[var(--ink)] text-sm">{tx.note}</div>
-                                                <div className="text-[10px] text-[var(--ink)] flex items-center gap-2">
+                                                <div className="font-bold text-[var(--ink)] text-sm"><SearchHighlight text={tx.note} query={search} /></div>
+                                                <div className="text-[11px] text-[var(--ink)] flex items-center gap-2">
                                                     <span>{tx.dateStr} {new Date(tx.timestamp).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</span>
-                                                    <span className="px-1.5 py-0.5 bg-[var(--paper)] rounded text-[9px]" style={{ color: cat.color }}>{isExpense(tx) ? cat.label : '收入'}</span>
+                                                    <span className="px-1.5 py-0.5 bg-[var(--paper)] rounded text-[11px]" style={{ color: 'var(--ink)' }}>{isExpense(tx) ? cat.label : '收入'}</span>
                                                 </div>
                                             </div>
                                         </div>
@@ -376,14 +389,17 @@ ${txList}
 
                                         <button
                                             onClick={() => onDeleteTx(tx.id)}
-                                            aria-label="删除这笔记录"
-                                            className="absolute right-1 top-1 w-5 h-5 rounded-full bg-red-50 text-red-400 hover:bg-red-100 flex items-center justify-center opacity-70 hover:opacity-100 transition-all text-xs"
+                                            aria-label="删除此记录"
+                                            className="before:absolute before:-top-1 before:-right-1 before:-bottom-4 before:-left-4 before:content-[''] absolute right-1 top-1 w-5 h-5 rounded-full bg-red-50 text-red-600 hover:bg-red-100 flex items-center justify-center opacity-70 hover:opacity-100 transition-all text-xs"
                                         >
                                             ×
                                         </button>
                                     </div>
                                 );
                             })}
+                            {listedTx.length > listLimit && (
+                                <button type="button" onClick={() => setListLimit(limit => limit + LIST_PAGE)} className="w-full min-h-[44px] rounded-2xl bg-[var(--inset)] text-xs font-bold text-[var(--ink)]">加载更多</button>
+                            )}
                         </div>
                     )}
                 </div>

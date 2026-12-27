@@ -31,7 +31,7 @@
 .november-receipt-art img { width:40%; max-width:148px; }
 .november-notice-layout { display: flex; flex-direction: column; max-height: calc(100dvh - 34px); }
 .november-notice-heading { position: relative; flex-shrink: 0; padding: 26px 52px 19px 24px; border-bottom: 1px solid #e4e3de; }
-.november-notice-eyebrow { margin: 0 0 8px; color: #697d89; font-size: 10px; font-weight: 700; letter-spacing: .13em; }
+.november-notice-eyebrow { margin: 0 0 8px; color: #5b6e7a; font-size: 11px; font-weight: 700; letter-spacing: .13em; }
 .november-notice h2 { margin: 0; font-size: 22px; line-height: 1.4; font-weight: 800; letter-spacing: -.025em; }
 .november-notice-close { position: absolute; top: 18px; right: 12px; display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: transparent; color: #747873; cursor: pointer; }
 .november-notice-body { padding: 22px 24px 24px; overflow-y: auto; overscroll-behavior: contain; min-height: 0; scrollbar-width: thin; font-size: 13px; line-height: 1.85; }
@@ -52,7 +52,7 @@
     margin-bottom: 16px;
     border-radius: 12px;
 }
-.november-notice .november-notice-hint { color: #74726e; font-size: 11px; line-height: 1.8; }
+.november-notice .november-notice-hint { color: #74726e; font-size: 12px; line-height: 1.8; }
 .november-notice-date-bar { display: flex; align-items: center; gap: 6px; padding: 10px 13px; margin: 12px 0 7px; border-radius: 12px; background: #f8e6ed; color: #9d4a6e; font-size: 12px; font-weight: 650; }
 .november-notice-date-bar svg { margin-left: auto; }
 .november-notice-worker { border-left: 3px solid #b6cfdf; padding: 4px 0 4px 13px; font-size: 12px; }

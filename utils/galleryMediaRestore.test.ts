@@ -1,11 +1,11 @@
 import JSZip from 'jszip';
 import { expect, it } from 'vitest';
 import type { FullBackupData, GalleryImage } from '../types';
-import { assembleV2Backup, writeV2Backup } from './backupFormat';
 import { DB, openSpaceDB } from './db';
 import { exportUserSpaces, importUserSpaces } from './userSpaceBackup';
 import { commitSpaceRows, readSpaceStore } from './userSpaceData';
 import { saveUserSpaces } from './userSpaces';
+import { assembleV2Backup, writeV2Backup } from '../test/fixtures/legacyBackupWriter';
 
 const image: GalleryImage = {
     id: 'photo', charId: 'role', sourceMessageId: 7, timestamp: 12,
@@ -51,6 +51,9 @@ it('全部用户的文字包保留相册空位，旧媒体包不会在已清理�
     }
     const media = await JSZip.loadAsync(await (await exportUserSpaces('media_only', 'all')).arrayBuffer());
     const text = await JSZip.loadAsync(await (await exportUserSpaces('text_only', 'all')).arrayBuffer());
+    await importUserSpaces(text);
+    expect(await readSpaceStore(left, 'gallery')).toEqual([image]);
+    for (const db of [left, right]) await commitSpaceRows(db, { messages: [], gallery: [] }, true); // 恢复到没有这些内容的设备，本机有的图会留下
     await importUserSpaces(text);
     expect(await readSpaceStore(left, 'gallery')).toEqual([{ ...image, url: '' }]);
     expect(await readSpaceStore(right, 'gallery')).toEqual([{ ...other, url: '' }]);

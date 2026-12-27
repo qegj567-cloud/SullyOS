@@ -1,8 +1,9 @@
 import { expect, it, vi } from 'vitest';
 import { openDB } from './db';
 import { restoreBackupTablePages } from './backupTableRestore';
-import { openLegacyBackup, pendingBackupField, writeV2Backup } from './backupFormat';
+import { openLegacyBackup, pendingBackupField } from './backupFormat';
 import JSZip from 'jszip';
+import { writeV2Backup } from '../test/fixtures/legacyBackupWriter';
 
 async function* pages(rows: unknown[]) {
     for (let i = 0; i < rows.length; i += 300) yield rows.slice(i, i + 300);

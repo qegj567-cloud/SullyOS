@@ -23,10 +23,10 @@ const GroupLatestWidget: React.FC<LauncherWidgetProps> = ({ size, config, editin
 
     if (!group) {
         return (
-            <WidgetCard kind={KIND} size={size} label="还没有群聊，去创建" editing={editing} onClick={() => openApp(AppID.GroupChat)}
+            <WidgetCard kind={KIND} size={size} label="暂无群聊，点击创建" editing={editing} onClick={() => openApp(AppID.GroupChat)}
                 className={`flex flex-col justify-center gap-1.5 ${size.h < 2 ? 'px-3.5' : 'p-3.5'}`}>
                 <WidgetAppHeader app={AppID.GroupChat} />
-                <WidgetPlaceholder>还没有群聊</WidgetPlaceholder>
+                <WidgetPlaceholder>暂无群聊</WidgetPlaceholder>
             </WidgetCard>
         );
     }
@@ -36,7 +36,7 @@ const GroupLatestWidget: React.FC<LauncherWidgetProps> = ({ size, config, editin
     const timeNode = time ? <span className="sully-widget-time shrink-0 text-[10px] font-medium opacity-60 tabular-nums">{time}</span> : undefined;
     const avatar = { name: group.name, avatar: group.avatar || '' };
     const message = (clamp: string) => last === null
-        ? <WidgetPlaceholder>群里还没有消息</WidgetPlaceholder>
+        ? <WidgetPlaceholder>群聊暂无消息</WidgetPlaceholder>
         : last ? (
             <span className={`sully-widget-text block text-[12px] leading-relaxed break-words ${clamp}`}>
                 {last.sender && <span className="font-bold">{last.sender}：</span>}{last.text}

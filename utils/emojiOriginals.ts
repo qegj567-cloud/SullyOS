@@ -1,4 +1,5 @@
 import { spaceDatabaseName } from './userSpaces';
+import { resolveBuiltinSullyAssetUrl } from './builtinSullyAssets';
 
 // Per-space, disposable copies. Keep original URLs in the library and in old messages.
 export const emojiCacheName = (spaceId?: string) => spaceDatabaseName('sully-emoji-originals-v1', spaceId);
@@ -73,7 +74,7 @@ async function resolveOriginal(url: string, retry: boolean): Promise<Original> {
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
         // A cross-origin byte read can fail while the same URL still displays in an img.
-        const response = await fetch(url, { signal: controller.signal, cache: retry ? 'reload' : 'default', __sullyHandlesFailure: true } as RequestInit);
+        const response = await fetch(resolveBuiltinSullyAssetUrl(url) ?? url, { signal: controller.signal, cache: retry ? 'reload' : 'default', __sullyHandlesFailure: true } as RequestInit);
         if (!response.ok) {
             if (!cacheReadable || response.status === 408 || response.status === 429 || response.status >= 500) return { failure: 'retry' };
             if (response.status === 404 || response.status === 410) return { failure: 'missing' };

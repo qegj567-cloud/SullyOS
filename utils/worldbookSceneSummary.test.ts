@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WORLDBOOK_SCENE_NONE_TEXT, setAllWorldbookScenes, setWorldbookScene, setWorldbookSceneCategory, summarizeWorldbookScenes } from './worldbookScenes';
+import { WORLDBOOK_SCENE_NONE_TEXT, setAllWorldbookScenes, setWorldbookScene, setWorldbookSceneCategory, summarizeWorldbookScenes } from './worldbookSceneEditing';
 
 describe('世界书生效场景 · 界面摘要', () => {
     it('undefined / null 是全部场景，[] 是警示态', () => {

@@ -11,7 +11,8 @@ import {
     sarRoomView, nextSARRoomView,
     type SARClubState,
 } from './vrWorld/sarClub';
-import { collectSARLocalBackup, restoreSARLocalBackup } from './vrWorld/sarBackup';
+import { restoreSARLocalBackup } from './vrWorld/sarBackup';
+import { collectSARLocalBackup } from '../test/fixtures/legacySarBackup';
 
 const memoryStorage = () => {
     const values = new Map<string, string>();

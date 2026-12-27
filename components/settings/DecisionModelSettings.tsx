@@ -78,7 +78,7 @@ export default function DecisionModelSettings() {
                 {USE_ROWS.map(({ use, label, sends }) => (
                     <div key={use} className="flex items-center gap-3 px-1 py-2.5">
                         <div className="min-w-0 flex-1">
-                            <div className={`text-sm font-semibold ${saved.apiKey.trim() ? 'text-slate-700' : 'text-slate-400'}`}>{label}</div>
+                            <div className={`text-sm font-semibold ${saved.apiKey.trim() ? 'text-slate-700' : 'text-slate-500'}`}>{label}</div>
                             <p className="text-xs text-slate-500 mt-0.5">{sends}</p>
                         </div>
                         <Switch size="sm" aria-label={label} disabled={!saved.apiKey.trim()}

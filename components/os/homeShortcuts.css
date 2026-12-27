@@ -1,3 +1,8 @@
+/* 各套桌面的按钮自带 display，盖过浏览器给 hidden 的默认样式 */
+[data-home-shortcut][hidden] { display: none !important; }
+/* 手游桌面底栏中间是罗盘，两侧要对称：只看不见、位置留着 */
+[data-home-shortcut^="mobilegame-dock-"][hidden] { display: flex !important; visibility: hidden; }
+
 [data-home-shortcut] {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
@@ -130,3 +135,6 @@
   .home-shortcut-sheet header p {display: none}
   .home-shortcut-sheet footer {padding-block: 2px}
 }
+/* 横屏弹出键盘：贴着屏幕上沿、只到键盘为止，只留搜索框和结果 */
+html[data-sully-short] body.ios-keyboard-open .home-shortcut-sheet {margin-top: 4px; height: calc(var(--visual-viewport-height, 100dvh) - 8px)}
+html[data-sully-short] body.ios-keyboard-open .home-shortcut-sheet :is(header, footer) {display: none}

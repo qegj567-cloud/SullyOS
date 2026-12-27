@@ -7,6 +7,7 @@
  * 旧数据不删不改。
  */
 
+import { isStillBusy } from '../requestFailure';
 import type { MemoryFragment } from '../../types';
 import type { MemoryNode, MemoryRoom, EmbeddingConfig } from './types';
 import type { LightLLMConfig } from './pipeline';
@@ -16,7 +17,7 @@ import { buildLinks } from './links';
 import { runConsolidation } from './consolidation';
 import { safeFetchJson } from '../safeApi';
 import { describeOutputLimit } from '../outputLimit';
-import { safeParseJsonArray } from './jsonUtils';
+import { isExplicitEmptyArray, safeParseJsonArray } from './jsonUtils';
 import {
     buildRelatedMemoriesBlock, buildRelatedToRule, buildRelatedToFormatHint,
     parseRelatedToAndHints,
@@ -25,6 +26,7 @@ import type { RelatedMemoryRef, EventBoxHint } from './extraction';
 import { fetchRelatedMemoriesForExtraction, splitLogsToBullets, sampleSnippetsFromMessages } from './relatedMemories';
 import { bindMemoriesIntoEventBox } from './eventBox';
 import { maybeCompressEventBoxes } from './eventBoxCompression';
+import { withReasoningEffort } from '../reasoningEffort';
 
 function generateId(): string {
     return `mn_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -142,11 +144,12 @@ date 字段填记忆对应的大概日期。`;
             `${llmConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`,
             {
                 method: 'POST',
+                signal: llmConfig.signal,
                 headers: {
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${llmConfig.apiKey || 'sk-none'}`,
                 },
-                body: JSON.stringify({
+                body: JSON.stringify(withReasoningEffort({
                     model: llmConfig.model,
                     messages: [
                         { role: 'system', content: systemPrompt },
@@ -157,7 +160,7 @@ date 字段填记忆对应的大概日期。`;
                     // 配合外层 sub-batch 切分（≤6 天/call），输出 token 一般在 3k-6k，12k 充分够
                     max_tokens: 12000,
                     stream: false,
-                }),
+                }, llmConfig)),
                 __sullyFixedOutputLimit: true,
             },
             1,         // 失败只再试 1 次（整体 3 次 × 5min = 15min 太久）
@@ -170,12 +173,8 @@ date 字段填记忆对应的大概日期。`;
         const parsed = safeParseJsonArray(reply);
 
         if (!Array.isArray(parsed) || parsed.length === 0) {
-            if (reply.trim().length > 0) {
-                console.warn(`🏰 [Migration] ${monthKey}: LLM 返回了内容但解析为空${describeOutputLimit(data)}，原始回复前200字: ${reply.slice(0, 200)}`);
-            } else {
-                console.warn(`🏰 [Migration] ${monthKey}: LLM 返回空内容`);
-            }
-            return { items: [], rawRelated: [] };
+            if (isExplicitEmptyArray(reply)) return { items: [], rawRelated: [] };
+            throw new Error(reply.trim() ? `模型回复的格式不正确${describeOutputLimit(data)}` : '模型返回空内容');
         }
 
         const validRooms: MemoryRoom[] = [
@@ -240,8 +239,8 @@ date 字段填记忆对应的大概日期。`;
         return { items, rawRelated };
 
     } catch (err: any) {
-        console.error(`❌ [Migration] ${monthKey} LLM 提取失败:`, err.message);
-        return { items: [], rawRelated: [] };
+        if (!llmConfig.signal?.aborted) console.warn(`❌ [Migration] ${monthKey} LLM 提取失败:`, err);
+        throw err;
     }
 }
 
@@ -334,9 +333,19 @@ export async function migrateOldMemories(
     userName?: string,
     /** 可选：传入则迁移尾部的 consolidation room 变更会同步到 Supabase */
     remoteConfig?: import('./types').RemoteVectorConfig,
-    ): Promise<{ migrated: number; skipped: number; months: number }> {
+    ): Promise<{
+        migrated: number;
+        skipped: number;
+        months: number;
+        /** 送去提取的批数，含失败的 */
+        batches: number;
+        /** 提取失败的批次：这些时段的旧记忆没有迁移，重新迁移即可补上 */
+        failures: { label: string; reason: string; cause: unknown }[];
+        /** 停止时还没迁移的批次，可作为 selectedMonths 传回来接着跑 */
+        remaining: string[];
+    }> {
 
-    if (memories.length === 0) return { migrated: 0, skipped: 0, months: 0 };
+    if (memories.length === 0) return { migrated: 0, skipped: 0, months: 0, batches: 0, failures: [], remaining: [] };
 
     // 1. 按月分组
     onProgress?.({ phase: 'grouping', current: 0, total: memories.length });
@@ -357,7 +366,7 @@ export async function migrateOldMemories(
     let filteredChunks = chunks;
     if (selectedMonths && selectedMonths.length > 0) {
         const selected = new Set(selectedMonths);
-        filteredChunks = chunks.filter(c => selected.has(c.key));
+        filteredChunks = chunks.filter(c => selected.has(c.key) || selectedMonths.some(label => label.startsWith(`${c.key} (`)));
         console.log(`🏰 [Migration] 已选分块: [${selectedMonths.join(', ')}]，共 ${filteredChunks.length} 个分块`);
     } else {
         console.log(`🏰 [Migration] 全量迁移：${memories.length} 条日度总结 → ${months.length} 个月 → ${filteredChunks.length} 个分块`);
@@ -370,6 +379,12 @@ export async function migrateOldMemories(
     const allTouchedBoxIds = new Set<string>();
     let migrated = 0;
     let skipped = 0;
+    let batches = 0;
+    const failures: { label: string; reason: string; cause: unknown }[] = [];
+    const remaining: string[] = [];
+    const { signal } = llmConfig;
+    // 向量存不进去时后面的批次也存不进去，不再白花提取的请求，直接记成失败等重试
+    let haltError: unknown;
 
     for (let i = 0; i < filteredChunks.length; i++) {
         const { key: chunkKey, logs: allChunkLogs } = filteredChunks[i];
@@ -386,9 +401,20 @@ export async function migrateOldMemories(
                 : chunkKey;
             subBatches.push({ logs: part, label });
         }
+        // 标签带着序号和总数，档案增减一条就对不上。有一批找不到就跑整个时段，已迁移的由去重跳过
+        const picked = selectedMonths?.filter(label => label === chunkKey || label.startsWith(`${chunkKey} (`)) ?? [];
+        const wholeChunk = picked.some(label => label === chunkKey || !subBatches.some(batch => batch.label === label));
 
         for (let sbIdx = 0; sbIdx < subBatches.length; sbIdx++) {
             const { logs: dailyLogs, label: currentLabel } = subBatches[sbIdx];
+            // 选的可以是整个时段，也可以是其中一批（重试失败批次）
+            if (selectedMonths?.length && !wholeChunk && !picked.includes(currentLabel)) continue;
+            if (signal?.aborted) { remaining.push(currentLabel); continue; }
+            if (haltError) {
+                batches++;
+                failures.push({ label: currentLabel, reason: String((haltError as Error)?.message ?? haltError), cause: haltError });
+                continue;
+            }
             onProgress?.({ phase: 'extracting', current: i + 1, total, currentMonth: currentLabel });
 
         // 1) 取相关旧记忆（含本次迁移已落地的较早 chunk，所以"3 月上旬→3 月中旬"能跨 chunk 关联）
@@ -417,8 +443,19 @@ export async function migrateOldMemories(
         // 2) LLM 提取（带 relatedTo 提示）
         console.log(`🏰 [Migration] [${i + 1}/${total}] 开始 LLM 提取 → ${currentLabel}（${dailyLogs.length} 条日度总结），模型: ${llmConfig.model}`);
         const llmStart = Date.now();
-        const { items, rawRelated } = await extractMonthMemories(
-            currentLabel, dailyLogs, charId, charName, charContext || '', llmConfig, userName, relatedRefs, );
+        batches++;
+        let extraction: ChunkExtractionResult;
+        try {
+            extraction = await extractMonthMemories(
+                currentLabel, dailyLogs, charId, charName, charContext || '', llmConfig, userName, relatedRefs, );
+        } catch (err: any) {
+            // 一批失败不影响其余时段，原因留给界面；服务商一直忙时其余的不再试
+            if (signal?.aborted) { remaining.push(currentLabel); continue; }
+            if (isStillBusy(err)) haltError = err;
+            failures.push({ label: currentLabel, reason: err?.message || String(err), cause: err });
+            continue;
+        }
+        const { items, rawRelated } = extraction;
         const llmElapsed = ((Date.now() - llmStart) / 1000).toFixed(1);
         console.log(`🏰 [Migration] [${i + 1}/${total}] LLM 提取完成 ← ${currentLabel}: ${items.length} 条记忆，耗时 ${llmElapsed}s`);
 
@@ -457,7 +494,16 @@ export async function migrateOldMemories(
         // 远程同步：以前这里传 undefined 导致迁移写入的新节点只落本地 IDB，
         // 跨设备或本地清空后就彻底丢失。现在跟着 pipeline.ts processNewMessages 一样
         // 透传 remoteConfig，让每条新节点的向量也 fire-and-forget upsert 到 Supabase。
-        const vecResult = await vectorizeAndStore(chunkNodes, embeddingConfig, remoteConfig);
+        let vecResult: Awaited<ReturnType<typeof vectorizeAndStore>>;
+        try {
+            vecResult = await vectorizeAndStore(chunkNodes, embeddingConfig, remoteConfig, { imported: true });
+        } catch (err: any) {
+            if (signal?.aborted) { remaining.push(currentLabel); continue; }
+            console.warn(`🏰 [Migration] ${currentLabel} 向量化失败:`, err);
+            haltError = err;
+            failures.push({ label: currentLabel, reason: err?.message || String(err), cause: err });
+            continue;
+        }
         const vecElapsed = ((Date.now() - vecStart) / 1000).toFixed(1);
         migrated += vecResult.stored;
         skipped += vecResult.skipped;
@@ -519,18 +565,19 @@ export async function migrateOldMemories(
 
         // 每个 chunk 跑完：更长的 idle，给浏览器充足时间做一次 minor/major GC
         // 观察到"第一 chunk OK 第二 chunk 卡爆"是典型的堆碎片化症状，GC 只要有时间就能回收
-        if (i < filteredChunks.length - 1) {
+        if (i < filteredChunks.length - 1 && !signal?.aborted) {
             await new Promise(r => setTimeout(r, 600));
         }
     }
 
     if (migrated === 0 && skipped === 0) {
         onProgress?.({ phase: 'done', current: 0, total: 0 });
-        return { migrated: 0, skipped: 0, months: filteredChunks.length };
+        return { migrated: 0, skipped: 0, months: filteredChunks.length, batches, failures, remaining };
     }
 
+    // 停止后仍走完下面的本地收尾（关联、巩固），已迁移的记忆才是完整的；只有事件盒压缩要请求模型，会自己跳过
     // 5) EventBox 压缩：所有 chunk 处理完后统一扫一遍触达的 box
-    if (allTouchedBoxIds.size > 0) {
+    if (allTouchedBoxIds.size > 0 && !isStillBusy(haltError)) {
         console.log(`🗜️ [Migration] 开始压缩 ${allTouchedBoxIds.size} 个被触达的事件盒...`);
         try {
             await maybeCompressEventBoxes(allTouchedBoxIds, llmConfig, embeddingConfig, charName, userName);
@@ -580,7 +627,7 @@ export async function migrateOldMemories(
     onProgress?.({ phase: 'done', current: migrated, total: migrated + skipped });
 
     console.log(`✅ [Migration] 迁移完成：${migrated} 条存储, ${skipped} 条去重跳过, 来自 ${filteredChunks.length} 个分块（${months.length} 个月），触发 ${allTouchedBoxIds.size} 个 EventBox 压缩扫描`);
-    return { migrated, skipped, months: filteredChunks.length };
+    return { migrated, skipped, months: filteredChunks.length, batches, failures, remaining };
 }
 
 /**

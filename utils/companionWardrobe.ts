@@ -26,7 +26,7 @@ export const addCompanionModelOutfit = (
 ): Pick<CharacterProfile, 'videoAvatar' | 'videoAvatarWardrobe'> => {
   const active = character.videoAvatar;
   if (active && active.format !== model.format) {
-    throw new Error(`衣橱只能加入同类型模型：当前是 ${active.format.toUpperCase()}。`);
+    throw new Error(`衣橱仅支持加入同类型模型：当前是 ${active.format.toUpperCase()}。`);
   }
   const pool = uniqueModels([active, ...(character.videoAvatarWardrobe || []), model]);
   return {
@@ -47,7 +47,7 @@ export const storeCompanionModelOutfit = (
   const active = character.videoAvatar;
   if (!active) return { videoAvatar: model, videoAvatarWardrobe: [] };
   if (active.format !== model.format) {
-    throw new Error(`衣橱只能加入同类型模型：当前是 ${active.format.toUpperCase()}。`);
+    throw new Error(`衣橱仅支持加入同类型模型：当前是 ${active.format.toUpperCase()}。`);
   }
   return {
     videoAvatar: active,

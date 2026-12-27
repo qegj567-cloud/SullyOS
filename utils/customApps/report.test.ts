@@ -95,7 +95,7 @@ describe('举报内容', () => {
 describe('发送结果', () => {
   const respond = (status: number) => vi.fn(async () => new Response(null, { status }));
 
-  it('2xx 算发出去了，429 算被限速，别的都算没发出去', async () => {
+  it('2xx 算发出去了，429 算被限速，别的都算发送失败', async () => {
     const prepared = await prepareCustomAppReport(app, write);
     const ok = respond(204);
     expect(await sendCustomAppReport(prepared, choices(), ok as never)).toBe('sent');
@@ -110,7 +110,7 @@ describe('发送结果', () => {
   });
 
   it('地址是举报转发点的 /report', () => {
-    expect(CUSTOM_APP_REPORT_URL).toBe('https://report.yukine.cc/report');
+    expect(CUSTOM_APP_REPORT_URL).toBe('https://report.atsully.to0v0.com/report');
   });
 });
 
@@ -130,8 +130,8 @@ describe('后路', () => {
   it('勾了被拒的内容就带上原文全文；勾了安装包写明文字里只有指纹', async () => {
     const prepared = await prepareCustomAppReport(app, write);
     const text = customAppReportText(prepared, choices({ attachContent: true, attachPackage: true }));
-    expect(text).toContain(`被拒的内容：\n${write.text}`);
-    expect(text).toContain('安装包：文字里附不上，只有上面的代码指纹');
+    expect(text).toContain(`被拒绝的内容：\n${write.text}`);
+    expect(text).toContain('安装包：无法以文字附上，仅提供以上代码指纹');
     expect(text).not.toContain('sully.ui.render');
   });
 
@@ -142,7 +142,7 @@ describe('后路', () => {
     expect(customAppReportText(prepared, picked)).toContain(long);
     const body = new URLSearchParams(new URL(customAppReportMailto(prepared, picked)).search).get('body')!;
     expect(body).not.toContain(long);
-    expect(body).toContain(`${'长'.repeat(REPORT_MAILTO_CONTENT_MAX_CHARS)}……\n（内容较长，请用复制的文字）`);
+    expect(body).toContain(`${'长'.repeat(REPORT_MAILTO_CONTENT_MAX_CHARS)}……\n（内容较长，完整内容请使用复制的文字）`);
     // 没超长的照原样
     const short = await prepareCustomAppReport(app, write);
     expect(new URLSearchParams(new URL(customAppReportMailto(short, picked)).search).get('body')).toBe(customAppReportText(short, picked));
@@ -151,7 +151,7 @@ describe('后路', () => {
   it('没写原因、没有写入时照样能拼', async () => {
     const text = customAppReportText(await prepareCustomAppReport(app), choices({ reason: '  ', attachContent: true }));
     expect(text).toContain('原因：未填');
-    expect(text).not.toContain('被拒的写入');
+    expect(text).not.toContain('被拒绝的写入');
   });
 
   it('邮件链接发给联系邮箱，主题带 App 标识，正文就是那段文字', async () => {

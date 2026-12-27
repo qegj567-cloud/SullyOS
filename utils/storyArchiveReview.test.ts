@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import JSZip from 'jszip';
-import { assembleV2Backup, writeV2Backup } from './backupFormat';
 import type { Message, StoryTheaterEntry } from '../types';
 import { DB } from './db';
 import { MemoryNodeDB, MemoryVectorDB } from './memoryPalace/db';
@@ -9,6 +8,7 @@ import { createStoryTheaterDraft, storyTheaterThreadId } from './storyTheater';
 import { archiveStoryManually, runStoryAutoArchive, saveStoryTheaterPreservingArchives } from './storyTheaterArchive';
 import { confirmStoryArchiveReview, discardStoryArchiveReview, prepareStoryArchiveReview, saveStoryArchiveReview } from './storyArchiveReview';
 import { updateStoryVectorMemory, deleteStoryVectorMemory, listStoryVectorMemories, storyVectorTimelineItems } from './storyTheaterVectorMemory';
+import { assembleV2Backup, writeV2Backup } from '../test/fixtures/legacyBackupWriter';
 
 vi.mock('./memoryPalace/embedding', async original => ({
     ...await original<typeof import('./memoryPalace/embedding')>(), getEmbeddings: vi.fn(),
@@ -99,6 +99,7 @@ describe('虚构分支归档前确认', () => {
         const saved = await confirmStoryArchiveReview(entry.id, draft.id, 0, edited, embedding);
         const [node] = await MemoryNodeDB.getByCharId(thread);
         expect(node.content).toBe('剧情时间：第三次循环\n退还的是一枚戒指。');
+        expect(node.addedAt).toEqual(expect.any(Number));
         expect(saved.archives[0]).toMatchObject({ reviewedVector: true, memoryNodeIds: [node.id], strategy: 'vector' });
         expect(saved.archives[0].reviewItems).toBeUndefined();
         expect(saved.archives[0].summary).toBeUndefined();

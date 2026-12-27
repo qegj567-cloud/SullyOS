@@ -41,8 +41,8 @@ export default function SystemAlarmDialog({ target, onClose, onOpened }: { targe
             <label className="block text-xs">响铃时间（手机本地时间）<input aria-label="响铃时间" type="time" value={time} onChange={e => setTime(e.target.value)} className="mt-2 block w-full min-w-0 rounded-xl border border-slate-200 bg-white p-3 text-base text-slate-800 [color-scheme:light]" /></label>
             <div className="rounded-xl bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
                 {target?.date && <p className="font-semibold mb-1">条目日期：{target.date.slice(0, 10)}</p>}
-                <p>系统接口只接收时刻，不接收年月日。这里创建的是下一次该时刻的闹钟，不会自动绑定条目日期，也不会设置每年重复。</p>
-                <p className="mt-2">系统时钟可能直接创建闹钟，请核对响铃时间与重复规则。之后完成、删除条目或恢复备份，都不会修改系统时钟里的闹钟。</p>
+                <p>系统接口仅接收时刻，不接收年月日。此处创建的是下一次该时刻的闹钟，不会自动绑定条目日期，也不会设置每年重复。</p>
+                <p className="mt-2">系统时钟可能直接创建闹钟，请核对响铃时间与重复规则。之后完成、删除条目或恢复备份，均不会修改系统时钟中的闹钟。</p>
             </div>
             {!ready && !error && <p role="status" className="text-xs">正在检查系统时钟…</p>}
             {error && <p role="alert" className="text-xs text-red-700">{error}</p>}

@@ -89,7 +89,7 @@ it('omits empty emotional fields and ignores a schedule left over from another c
     expect(host.querySelector('.chat-profile-thought,.chat-profile-emotions')).toBeNull();
     act(() => tab('日程').click());
     expect(host.textContent).not.toContain('整理书架');
-    expect(host.textContent).toContain('今天还没有日程');
+    expect(host.textContent).toContain('今日暂无日程');
 });
 
 it('ends the current page at emotion and mounts settings and the full schedule only on their own tabs', async () => {

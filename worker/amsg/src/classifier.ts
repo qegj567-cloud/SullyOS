@@ -7,7 +7,7 @@
  *     executeToolCalls 就地执行后进下一轮.
  *   - 副作用标签 (ACTION:POKE / TRANSFER / ADD_EVENT / MUSIC_ACTION / XHS_LIKE /
  *     XHS_FAV / XHS_COMMENT / XHS_REPLY / XHS_POST / XHS_SHARE / schedule_message /
- *     DIARY / FS_DIARY / LIFE / NEWS_CARD) →
+ *     DIARY / FS_DIARY / LIFE / NEWS_CARD / APP 快捷方式) →
  *     finish + directive metadata. worker 识别但不执行, 客户端 applyAssistantPostProcessing
  *     看到 directives 非空时只重放、不再扫原文.
  *   - 其他 (结构型 + 纯文本) → finish, 原文给客户端 13 步管线消化.
@@ -27,6 +27,7 @@ import { extractTransferCommands, parseTransferAmount } from '../../../utils/tra
 import { extractScheduleChangeDirectives } from '../../../utils/scheduleChangeParse';
 import { extractAppLockDirectives, type AppLockKind } from '../../../utils/appLockParse';
 import {extractFriendFeedReplyTags} from '../../../utils/friendFeedReplyFormat';
+import { parseCustomAppShortcutTags } from '../../../utils/customApps/shortcutText';
 
 export type ToolCall = {
   id: string;
@@ -68,6 +69,9 @@ export type Directive =
   // 共用 utils/appLockParse。字段形状与客户端 PostProcessDirective 的同名两种一致，客户端拼回标签执行。
   | { type: 'app_lock'; kind: AppLockKind; target: string; minutes: number; note?: string }
   | { type: 'app_unlock'; kind?: AppLockKind; target?: string }
+  // 自定义 App 的快捷方式 [[APP:<App 标识>:<快捷方式 id>|参数名=值]]。Worker 不知道装了哪些 App、开关开没开，
+  // 原样交给手机，由客户端核对、去重、落卡片（docs/custom-apps.md「供角色使用」）。
+  | { type: 'app_shortcut'; appId: string; shortcutId: string; args: Record<string, string> }
   | { type: 'schedule_message'; time: string; text: string }
   // song 是可选的后补字段（见 MusicActionSong），只有主动消息 2.0 的定时路径会填。
   | { type: 'music_action'; verb: string; args: string[]; song?: MusicActionSong }
@@ -347,11 +351,13 @@ export function classifyLLMOutput(text: string): ClassificationResult {
   const social = extractFriendFeedReplyTags(contracts.text);
   const visits = extractFriendFeedReplyTags(social.text,'HOME_VISIT_REPLY');
   text = visits.text; // JSON action bodies are data, never tool instructions.
+  // 快捷方式先摘出来（同本地管线的先后）。标签写在一行里、值里不能有 [[，写坏的只去掉它自己那一截，别的标签留给下面照常处理。
+  const shortcuts = parseCustomAppShortcutTags(text);
   // 1. 先扫数据标签. 任意一个命中就走 tool-request, 同一轮多个 SEARCH/RECALL 也一次性收集.
   const toolCalls: ToolCall[] = [];
   for (const spec of DATA_TAGS) {
     // matchAll 拿迭代器, 转 array 才能多次遍历
-    const matches = Array.from(text.matchAll(spec.re));
+    const matches = Array.from(shortcuts.text.matchAll(spec.re));
     for (const m of matches) {
       const args = spec.toArgs(m);
       if (!args) continue;
@@ -382,6 +388,8 @@ export function classifyLLMOutput(text: string): ClassificationResult {
   const directives: Directive[] = social.actions.map(action => ({type: 'friend_feed_reply', action}));
   directives.push(...contracts.actions.map(action=>({type:'contract' as const, fields:action.fields})));
   directives.push(...visits.actions.map(action=>({type:'home_visit_reply' as const,action})));
+  directives.push(...shortcuts.calls.map(call => ({ type: 'app_shortcut' as const, ...call })));
+  if (shortcuts.malformed > 0) console.warn(`[classifier] 去掉了 ${shortcuts.malformed} 个写坏的快捷方式标签`);
 
   // 2.0 转账先走 utils/transferFormat —— 跟客户端 chatParser 共用同一份解析, 规范标签
   // (`[[ACTION:TRANSFER:520元]]` 这类金额写法一并容错) 和模仿历史日志的口语形态
@@ -391,7 +399,7 @@ export function classifyLLMOutput(text: string): ClassificationResult {
   // "banner 文本为空" 的整块丢掉 (index.ts 拿 segments 发 push), 独占一行的转账日志
   // 到不了客户端。directives 挂在最后一条 push 上, 没有 segment 时还会单发一条
   // directive-only push, 是这类纯副作用唯一可靠的通道。
-  const { text: textAfterTransfers, events: transferEvents } = extractTransferCommands(visits.text);
+  const { text: textAfterTransfers, events: transferEvents } = extractTransferCommands(shortcuts.text);
   for (const ev of transferEvents) {
     if (ev.kind === 'send') {
       const amount = parseTransferAmount(ev.amount);

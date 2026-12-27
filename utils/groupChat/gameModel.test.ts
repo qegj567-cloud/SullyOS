@@ -112,6 +112,6 @@ describe('群聊小游戏请求', () => {
         fetchJson.mockRejectedValueOnce(new Error('模型连接失败'));
         await expect(games.guessDrawing('b', VISION_API_TEST_IMAGE_DATA_URL, signal)).rejects.toThrow('模型连接失败');
         fetchJson.mockResolvedValueOnce({ choices: [{ message: { reasoning_content: '猜是雨伞' } }] });
-        await expect(games.guessDrawing('b', VISION_API_TEST_IMAGE_DATA_URL, signal)).rejects.toThrow('没有返回');
+        await expect(games.guessDrawing('b', VISION_API_TEST_IMAGE_DATA_URL, signal)).rejects.toThrow('未返回');
     });
 });

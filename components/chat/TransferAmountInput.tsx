@@ -12,9 +12,9 @@ export default function TransferAmountInput({ value, onChange, label = '金额',
 }) {
     return (
         <label className="block">
-            <span className="mb-1.5 block text-xs font-bold text-slate-500">{label}</span>
-            <span className="flex items-center gap-2 rounded-2xl bg-slate-100 px-5 py-3.5">
-                <span className="text-lg font-bold text-slate-400">¥</span>
+            <span className="mb-1.5 block text-xs font-bold text-slate-500 sully-chat-dialog-label">{label}</span>
+            <span className="flex items-center gap-2 rounded-2xl bg-slate-100 px-5 py-3.5 sully-chat-dialog-input-wrap">
+                <span className="text-lg font-bold text-slate-400 sully-chat-dialog-icon">¥</span>
                 <input
                     type="text"
                     inputMode="decimal"
@@ -22,7 +22,7 @@ export default function TransferAmountInput({ value, onChange, label = '金额',
                     onChange={e => onChange(e.target.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1'))}
                     placeholder="0.00"
                     autoFocus={autoFocus}
-                    className="min-w-0 flex-1 bg-transparent text-2xl font-bold text-slate-800 placeholder:text-slate-300 outline-none"
+                    className="min-w-0 flex-1 bg-transparent text-2xl font-bold text-slate-800 placeholder:text-slate-300 outline-none sully-chat-dialog-input"
                 />
             </span>
         </label>

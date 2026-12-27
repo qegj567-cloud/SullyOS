@@ -42,7 +42,7 @@ const VRoidBetaWarning: React.FC<VRoidBetaWarningProps> = ({
         aria-modal="true"
         aria-labelledby="vroid-beta-title"
         tabIndex={-1}
-        className="sully-stage-dark relative w-full max-w-sm overflow-hidden rounded-[28px] border border-violet-200/20 bg-[#100c1b] text-white shadow-[0_28px_90px_rgba(0,0,0,.58)] outline-none"
+        className="sully-stage-dark relative w-full max-w-sm overflow-hidden short:max-h-full short:overflow-y-auto rounded-[28px] border border-violet-200/20 bg-[#100c1b] text-white shadow-[0_28px_90px_rgba(0,0,0,.58)] outline-none"
       >
         <div className="h-1 bg-gradient-to-r from-violet-400 via-fuchsia-300 to-amber-200" />
         <div className="px-5 pb-5 pt-5">
@@ -55,24 +55,24 @@ const VRoidBetaWarning: React.FC<VRoidBetaWarningProps> = ({
               <h2 id="vroid-beta-title" className="mt-1.5 text-[19px] font-semibold leading-tight text-white">
                 {projectFile ? '这是 VRoid 工程文件' : '导入功能仍在测试中'}
               </h2>
-              <p className="mt-2 break-all text-[11px] leading-relaxed text-white/42">{fileName}</p>
+              <p className="mt-2 break-all text-[11px] leading-relaxed text-white/60">{fileName}</p>
             </div>
           </div>
 
           <div className="mt-5 border-y border-white/10 py-4 text-[13px] leading-6 text-white/70">
             {projectFile ? (
               <>
-                SullyOS·糯米机 目前不能直接读取 <strong className="font-semibold text-white">.vroid 工程</strong>。请先在 VRoid Studio 中导出 VRM，再回来选择导出的文件。
+                SullyOS·糯米机 目前不支持直接读取 <strong className="font-semibold text-white">.vroid 工程</strong>。请先在 VRoid Studio 中导出 VRM，再选择导出的文件。
               </>
             ) : (
               <>
-                VRoid / VRM 并不是本次版本的开发重点，当前只作为测试功能开放，<strong className="font-semibold text-amber-100">可能存在各种 Bug</strong>。
+                VRoid / VRM 并非本次版本的开发重点，当前仅作为测试功能开放，<strong className="font-semibold text-amber-100">可能存在各种 Bug</strong>。
               </>
             )}
           </div>
 
           {!projectFile && (
-            <p className="mt-3 text-[11px] leading-5 text-white/42">
+            <p className="mt-3 text-xs leading-5 text-white/60">
               不同模型的骨骼、表情、材质和移动端显存占用差异很大；导入失败不会覆盖角色当前已绑定的模型。
             </p>
           )}

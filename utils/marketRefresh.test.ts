@@ -59,6 +59,11 @@ describe('路人一次模型调用',()=>{
   vi.mocked(safeFetchJson).mockImplementation(async(_url,options)=>replyFor(options));saveFishingMarketState(initial());const result=await runMarketNPCSession(api);
   expect(safeFetchJson).toHaveBeenCalledTimes(1);expect(vi.mocked(safeFetchJson).mock.calls[0][0]).toBe('https://kanata.invalid/v1/chat/completions');expect(result.visitors.length).toBeGreaterThanOrEqual(2);expect(result.applied).toBeGreaterThanOrEqual(3);
  });
+ it('路人来访：彼方自己配了推理强度才带，跟随聊天 API 时不带',async()=>{
+  const sent=async()=>{vi.mocked(safeFetchJson).mockReset().mockRejectedValueOnce(Error('offline'));await runMarketNPCSession({...api,reasoningEffort:'high'}).catch(()=>{});return JSON.parse(vi.mocked(safeFetchJson).mock.calls[0][1]!.body as string);};
+  saveFishingMarketState(initial());expect(Object.keys(await sent())).toEqual(['model','temperature','stream','messages']);
+  vi.mocked(getVRApi).mockResolvedValue({...api,reasoningEffort:'low'});expect((await sent()).reasoning_effort).toBe('low');
+ });
  it('missing API, API failure and malformed outputs never fall back to fixed posts',async()=>{
   saveFishingMarketState(initial());const before=localStorage.getItem('vr_fishing_market_v1');await expect(runMarketNPCSession()).rejects.toThrow('配置');expect(safeFetchJson).not.toHaveBeenCalled();
   vi.mocked(safeFetchJson).mockRejectedValueOnce(Error('offline'));await expect(runMarketNPCSession(api)).rejects.toThrow('offline');expect(localStorage.getItem('vr_fishing_market_v1')).toBe(before);
@@ -66,7 +71,7 @@ describe('路人一次模型调用',()=>{
  });
  it('leaving or switching off NPCs during generation prevents writeback',async()=>{
   saveFishingMarketState(initial());const before=localStorage.getItem('vr_fishing_market_v1'),controller=new AbortController();
-  vi.mocked(safeFetchJson).mockImplementation(async(_url,options)=>{controller.abort();return replyFor(options);});await expect(runMarketNPCSession(api,controller.signal)).rejects.toThrow('离开');expect(localStorage.getItem('vr_fishing_market_v1')).toBe(before);
+  vi.mocked(safeFetchJson).mockImplementation(async(_url,options)=>{controller.abort();return replyFor(options);});await expect(runMarketNPCSession(api,controller.signal)).rejects.toThrow('已停止');expect(localStorage.getItem('vr_fishing_market_v1')).toBe(before);
   vi.mocked(safeFetchJson).mockImplementation(async(_url,options)=>{localStorage.setItem('vr_sar_club_state_v1','{"npcPreference":"hide"}');return replyFor(options);});await expect(runMarketNPCSession(api)).rejects.toThrow('关闭');expect(localStorage.getItem('vr_fishing_market_v1')).toBe(before);
  });
  it('blocks duplicate clicks while permitting unrelated updates during generation',async()=>{

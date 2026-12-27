@@ -1,15 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import { SILENT_AUDIO, shouldAutoGenerateVoice, shouldAutoPlayGeneratedVoice } from './voicePlayback';
 
-// 关着「收到就自动播放」时不该偷偷合成：合出来也不响，白花一次 TTS 调用。
+// 关着「收到后自动播放」时不该偷偷合成：合出来也不响，白花一次 TTS 调用。
 describe('shouldAutoGenerateVoice', () => {
-  it('没开「收到就自动播放」→ 不自动合成，留空语音条等用户点', () => {
+  it('没开「收到后自动播放」→ 不自动合成，留空语音条等用户点', () => {
     expect(shouldAutoGenerateVoice({})).toBe(false);
     expect(shouldAutoGenerateVoice({ autoPlayEnabled: false })).toBe(false);
     expect(shouldAutoGenerateVoice({ autoPlayEnabled: undefined })).toBe(false);
   });
 
-  it('开了「收到就自动播放」→ 收到消息就合成', () => {
+  it('开了「收到后自动播放」→ 收到消息就合成', () => {
     expect(shouldAutoGenerateVoice({ autoPlayEnabled: true })).toBe(true);
   });
 });
@@ -24,7 +24,7 @@ describe('shouldAutoPlayGeneratedVoice', () => {
     expect(shouldAutoPlayGeneratedVoice({ autoTriggered: true, autoPlayEnabled: undefined })).toBe(false);
   });
 
-  it('AI 自动发来的语音：开了「收到就自动播放」→ 播', () => {
+  it('AI 自动发来的语音：开了「收到后自动播放」→ 播', () => {
     expect(shouldAutoPlayGeneratedVoice({ autoTriggered: true, autoPlayEnabled: true })).toBe(true);
   });
 

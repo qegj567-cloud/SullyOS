@@ -1,7 +1,8 @@
 import {AppID,type ApiPreset,type APIConfig,type CharacterProfile,type UserProfile,type RealtimeConfig} from '../../types';
 import {INSTALLED_APPS} from '../../constants';
 import {DB} from '../db';
-import {pickDialogueApi,resolveDialogueApi} from '../characterApi';
+import {pickDialogueApi,resolveAppDialogueApi} from '../characterApi';
+import {withReasoningEffort} from '../reasoningEffort';
 import {canCharSeeUserListening} from '../context';
 import {loadMusicPlaybackSnapshot} from '../../context/MusicContext';
 import {safeFetchJson,extractJson} from '../safeApi';
@@ -48,7 +49,7 @@ import {readSlot} from './preset';
 export {readSlot,saveSlot} from './preset';
 export function effectivePetApi(slot:Slot|null,presets:ApiPreset[],global:APIConfig,char:CharacterProfile){
     const preset=slot?.presetId && presets.find(p=>p.id===slot.presetId);
-    return resolveDialogueApi(global,isSelfPet(char.id)?undefined:char,preset?pickDialogueApi(preset.config):slot?.config,presets);
+    return resolveAppDialogueApi(global,isSelfPet(char.id)?undefined:char,preset?pickDialogueApi(preset.config):slot?.config,presets);
 }
 export function parseLines(raw:string,chars:Pick<CharacterProfile,'id'|'name'>[]):Line[]{
     const body=splitInlineThinking(raw).content.trim().replace(/^\x60\x60\x60(?:json)?\s*|\s*\x60\x60\x60$/gi,'');
@@ -126,9 +127,11 @@ export async function comment(lead:CharacterProfile,user:UserProfile,api:APIConf
         method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+config.apiKey},signal,
         // 上限写死、用户调不了；不低于 MIN_FIXED_OUTPUT_TOKENS，给带思考的模型留余地，短评长短靠提示词约束
         __sullyFixedOutputLimit:true,
-        body:JSON.stringify({model:config.model,messages,stream:!!config.stream,max_tokens:MIN_FIXED_OUTPUT_TOKENS}),
+        // 用户手动发起的，气泡或弹窗里会写明原因
+        __sullyShownInPlace:!automatic,
+        body:JSON.stringify(withReasoningEffort({model:config.model,messages,stream:!!config.stream,max_tokens:MIN_FIXED_OUTPUT_TOKENS},config)),
     },0,60000,meta);
     const lines=parseLines(readAssistantMessage(data?.choices?.[0]?.message).content,[lead]).slice(0,1);
-    if(!lines.length)throw Error('没有收到角色的短评');
+    if(!lines.length)throw Error('未收到角色的短评');
     return lines;
 }

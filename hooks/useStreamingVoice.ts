@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { APIConfig, CharacterProfile } from '../types';
 import { VoiceTextQueue, streamElevenLabsSequence, streamElevenLabsDialogue, streamElevenLabsSpeech, type DialogueLine, type StreamedVoice, type VoiceStreamOptions } from '../utils/elevenLabsStream';
 import { PcmVoicePlayer, type VoiceCue } from '../utils/voiceStream';
+import { DEVICE } from '../utils/platformWording';
 
 export interface StreamingVoiceState {
   id: string;
@@ -21,7 +22,7 @@ export function useStreamingVoice(owner: string | undefined) {
   const getContext = useCallback(() => {
     if (contextRef.current && contextRef.current.state !== 'closed') return contextRef.current;
     const Ctor = window.AudioContext || (window as any).webkitAudioContext;
-    if (!Ctor) throw new Error('当前浏览器不支持流式音频播放');
+    if (!Ctor) throw new Error(`当前${DEVICE}不支持流式音频播放`);
     return contextRef.current = new Ctor() as AudioContext;
   }, []);
   // Prime the same context from the original gesture, before translation/LLM awaits.
@@ -70,7 +71,7 @@ export function useStreamingVoice(owner: string | undefined) {
     try {
       // Called immediately by click handlers, before the first network await, for mobile audio unlock.
       await new Promise<void>((resolve, reject) => {
-        const timeout = setTimeout(() => settle(new DOMException('请点播放以允许音频输出', 'NotAllowedError')), 3000);
+        const timeout = setTimeout(() => settle(new DOMException('请点击播放以允许音频输出', 'NotAllowedError')), 3000);
         const onAbort = () => settle(new DOMException('语音已停止', 'AbortError'));
         const settle = (error?: unknown) => { clearTimeout(timeout); abort.signal.removeEventListener('abort', onAbort); error ? reject(error) : resolve(); };
         abort.signal.addEventListener('abort', onAbort, { once: true });

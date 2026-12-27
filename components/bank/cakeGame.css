@@ -7,7 +7,7 @@
     --lp-tile: #fff8fa;
     --lp-tile-border: #f6e2e9;
     --lp-ink: #593f46;
-    --lp-muted: #8f727b;
+    --lp-muted: #84686f;
     --lp-pink: #f4688c;
     --lp-pink-deep: #df4d73;
     --lp-pink-soft: #ffe6ee;
@@ -269,12 +269,12 @@
 }
 
 .atelier-stir-bar button {
-    padding: 4px 10px;
+    padding: 4px 8px;
     border-radius: 999px;
     border: 0;
     background: transparent;
     color: var(--lp-ink);
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 700;
     white-space: nowrap;
 }
@@ -481,7 +481,7 @@
     background: var(--lp-tile);
     border: 1px solid var(--lp-tile-border);
     color: var(--lp-ink);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
 }
 
@@ -524,7 +524,7 @@
     border: 1.5px solid var(--lp-tile-border);
     background: var(--lp-tile);
     color: var(--lp-ink);
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 700;
     transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
 }
@@ -679,7 +679,7 @@
     border: 1px solid var(--lp-tile-border);
     background: var(--lp-tile);
     color: var(--lp-ink);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
     white-space: nowrap;
 }
@@ -802,8 +802,8 @@
     border-radius: 999px;
     background: var(--lp-pink-soft);
     border: 1px solid var(--lp-tile-border);
-    color: var(--lp-pink-deep);
-    font-size: 11.5px;
+    color: var(--lp-ink);
+    font-size: 12px;
     font-weight: 800;
     z-index: 3;
 }
@@ -825,7 +825,7 @@
     border: 1px solid var(--lp-tile-border);
     background: var(--lp-tile);
     color: var(--lp-muted);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
 }
 .atelier-subslots button[aria-pressed='true'] {
@@ -841,10 +841,10 @@
     padding: 2px 4px 4px;
 }
 .atelier-completed-kicker {
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 800;
     letter-spacing: 0.06em;
-    color: var(--lp-pink-deep);
+    color: var(--lp-ink);
 }
 .atelier-completed h2 {
     margin: 0;
@@ -861,8 +861,8 @@
     padding: 4px 12px;
     border-radius: 999px;
     background: var(--lp-pink-soft);
-    color: var(--lp-pink-deep);
-    font-size: 11.5px;
+    color: var(--lp-ink);
+    font-size: 12px;
     font-weight: 800;
 }
 .atelier-completed-actions {
@@ -885,7 +885,7 @@
     gap: 8px;
 }
 .atelier-preset-sub {
-    font-size: 9.5px;
+    font-size: 11px;
     font-weight: 600;
     color: var(--lp-muted);
     line-height: 1.1;
@@ -934,17 +934,18 @@
         display: none;
     }
     .atelier-menu-btn {
-        font-size: 11px;
+        font-size: 12px;
         padding-inline: 7px;
     }
 }
 
-.atelier-palette { display:flex; align-items:center; gap:8px; margin:4px 0 10px; overflow-x:auto; color:var(--lp-ink); }
+.atelier-palette { display:flex; align-items:center; gap:8px; margin:-2px 0 4px; padding:6px 0; overflow-x:auto; color:var(--lp-ink); }
 .atelier-palette button,.atelier-palette label { flex:none; cursor:pointer; }
-.atelier-palette button { min-width:24px; height:24px; border-radius:50%; border:2px solid var(--lp-sheet); }
-.atelier-palette button:first-child,.atelier-palette label { padding:2px 8px; border-radius:12px; font-size:11px; font-weight:700; background:var(--lp-pink-soft); }
+.atelier-palette button { position:relative; min-width:24px; height:24px; border-radius:50%; border:2px solid var(--lp-sheet); }
+.atelier-palette button::before { content:''; position:absolute; inset:-8px -6px; }
+.atelier-palette button:first-child,.atelier-palette label { padding:2px 8px; border-radius:12px; font-size:12px; font-weight:700; background:var(--lp-pink-soft); }
 .atelier-palette button[aria-pressed='true'] { outline:1.5px solid var(--lp-pink-deep); outline-offset:-1px; }
 .atelier-palette label { display:flex; align-items:center; gap:5px; }
 .atelier-palette input { width:22px; height:23px; padding:0; border:0; background:none; }
-.atelier-pack-price { font-size:9px; color:var(--lp-ink); white-space:nowrap; }
+.atelier-pack-price { font-size:10px; line-height: 1.1; color:var(--lp-ink); white-space:nowrap; }
 .atelier-mochi-peek .cafe-portrait { width:100%; height:100%; object-fit:contain; }

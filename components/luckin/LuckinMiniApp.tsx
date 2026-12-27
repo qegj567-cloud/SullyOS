@@ -14,12 +14,14 @@
  *   cancelOrder(orderId*)
  *
  * 流程: 定位 → 选门店 → 搜商品(可切规格) → 加购 → 算价确认 → 下单 → 取餐码
- * 瑞幸没有"收货地址/配送模式": 门店按经纬度查, 下单也带经纬度 (取餐码自提模式)。
+ * 瑞幸没有"收货地址/配送模式": 门店按经纬度查, 下单也带经纬度 (取餐码自提模式)。经纬度由 callLuckinTool 填, 这里不经手。
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { callLuckinTool, isLuckinConfigured, listLuckinTools } from '../../utils/luckinMcpClient';
 import { autoFixProposalCodesByName } from '../../utils/luckinToolBridge';
+import { setLuckinSessionLocation } from '../../utils/luckinLocation';
+import { getPositionOutsideHiddenPlaces } from '../../utils/userLocation';
 import { luckinItemEmoji } from '../../utils/luckinEmoji';
 import PayQr from './PayQr';
 import TokenImg from '../os/TokenImg';
@@ -48,8 +50,6 @@ interface CartLine {
 interface OrderContext {
     deptId: number | string;
     storeName?: string;
-    longitude: number;
-    latitude: number;
 }
 
 type Step = 'location' | 'store' | 'menu' | 'review' | 'success';
@@ -107,7 +107,7 @@ const Spinner: React.FC<{ label?: string }> = ({ label }) => (
 
 const ErrorBox: React.FC<{ msg: string; onRetry?: () => void }> = ({ msg, onRetry }) => (
     <div className="m-3 p-3 rounded-xl bg-red-50 border border-red-200 text-[12px] text-red-700 leading-relaxed">
-        <div className="font-bold mb-1">😣 出错了</div>
+        <div className="font-bold mb-1">😣 发生错误</div>
         <div className="mb-2 whitespace-pre-wrap break-all">{msg}</div>
         {onRetry && (
             <button onClick={onRetry} className="px-3 py-1 bg-red-500 text-white rounded-lg text-[11px] font-bold active:scale-95">重试</button>
@@ -123,33 +123,35 @@ const LocationStep: React.FC<{ onPick: (lng: number, lat: number) => void }> = (
     const [lng, setLng] = useState('');
     const [lat, setLat] = useState('');
 
-    const useGeo = () => {
-        if (!navigator.geolocation) { setErr('当前环境不支持定位, 请手动选城市或输入经纬度'); return; }
+    const useGeo = async () => {
         setLocating(true); setErr(null);
-        navigator.geolocation.getCurrentPosition(
-            (pos) => { setLocating(false); onPick(pos.coords.longitude, pos.coords.latitude); },
-            (e) => { setLocating(false); setErr(`定位失败: ${e.message}。可手动选城市或输入经纬度`); },
-            { enableHighAccuracy: true, timeout: 8000 }
-        );
+        try {
+            const fix = await getPositionOutsideHiddenPlaces();
+            onPick(fix.longitude, fix.latitude);
+        } catch (e: any) {
+            setErr(e?.message || '定位失败, 请手动选择城市或输入经纬度');
+        } finally {
+            setLocating(false);
+        }
     };
 
     const submitManual = () => {
         const a = parseFloat(lng), b = parseFloat(lat);
-        if (!isFinite(a) || !isFinite(b)) { setErr('经纬度格式不对'); return; }
+        if (!isFinite(a) || !isFinite(b)) { setErr('经纬度格式有误'); return; }
         onPick(a, b);
     };
 
     return (
         <div className="px-4 py-6 space-y-4">
             <div className="text-[20px] font-bold text-[#0B1F3A] text-center">📍 你在哪儿？</div>
-            <div className="text-[12px] text-[#0B1F3A]/60 text-center -mt-2">瑞幸按位置查附近门店</div>
+            <div className="text-[12px] text-[#0B1F3A]/60 text-center -mt-2">瑞幸按位置查询附近门店</div>
             <button onClick={useGeo} disabled={locating}
                 className="w-full p-4 rounded-2xl bg-gradient-to-br from-[#0B1F3A] to-[#1E4D8C] text-white font-bold active:scale-[0.98] transition disabled:opacity-60">
                 {locating ? '定位中…' : '📡 使用我的定位'}
             </button>
             {err && <div className="text-[11px] text-red-600 leading-relaxed bg-red-50 rounded-lg p-2">{err}</div>}
             <div>
-                <div className="text-[11px] font-bold text-[#0B1F3A]/60 mb-1.5">或选个城市</div>
+                <div className="text-[11px] font-bold text-[#0B1F3A]/60 mb-1.5">或选择城市</div>
                 <div className="grid grid-cols-3 gap-2">
                     {CITY_PRESETS.map((c) => (
                         <button key={c.name} onClick={() => onPick(c.lng, c.lat)}
@@ -173,7 +175,7 @@ const LocationStep: React.FC<{ onPick: (lng: number, lat: number) => void }> = (
 
 // ========== Step 2: 选门店 ==========
 
-const StoreStep: React.FC<{ loc: { lng: number; lat: number }; onPick: (ctx: OrderContext) => void; onBack: () => void }> = ({ loc, onPick, onBack }) => {
+const StoreStep: React.FC<{ onPick: (ctx: OrderContext) => void; onBack: () => void }> = ({ onPick, onBack }) => {
     const [loading, setLoading] = useState(true);
     const [err, setErr] = useState<string | null>(null);
     const [stores, setStores] = useState<any[]>([]);
@@ -182,10 +184,10 @@ const StoreStep: React.FC<{ loc: { lng: number; lat: number }; onPick: (ctx: Ord
     const reload = async (deptName?: string) => {
         setLoading(true); setErr(null);
         try {
-            const args: any = { longitude: loc.lng, latitude: loc.lat };
+            const args: any = {};
             if (deptName) args.deptName = deptName;
             const r = await callLuckinTool('queryShopList', args);
-            if (!r.success) throw new Error(r.error || '查门店失败');
+            if (!r.success) throw new Error(r.error || '查询门店失败');
             setStores(asList(r.data));
         } catch (e: any) {
             setErr(e?.message || String(e));
@@ -194,36 +196,36 @@ const StoreStep: React.FC<{ loc: { lng: number; lat: number }; onPick: (ctx: Ord
         }
     };
 
-    useEffect(() => { reload(); /* eslint-disable-next-line */ }, [loc.lng, loc.lat]);
+    useEffect(() => { reload(); /* eslint-disable-next-line */ }, []);
 
     return (
         <div className="flex flex-col h-full">
             <div className="flex items-center justify-between px-3 py-2 border-b border-[#ECE6D8]/70 bg-[#FAF7F0]/70">
                 <button onClick={onBack} className="text-[12px] text-[#16386F] active:scale-95">‹ 换位置</button>
-                <div className="text-[13px] font-bold text-[#0B1F3A]">选门店</div>
+                <div className="text-[13px] font-bold text-[#0B1F3A]">选择门店</div>
                 <div className="w-12" />
             </div>
             <div className="p-2 flex gap-2 border-b border-[#EFE9DC]">
                 <input value={kw} onChange={e => setKw(e.target.value)}
-                    onKeyDown={e => { if (e.key === 'Enter') reload(kw.trim() || undefined); }}
+                    onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) reload(kw.trim() || undefined); }}
                     placeholder="按门店名筛选 (可选)" className="flex-1 bg-white border border-[#E6DFCF] rounded-lg px-2.5 py-1.5 text-[12px] text-slate-800 placeholder:text-slate-400" />
                 <button onClick={() => reload(kw.trim() || undefined)} className="px-3 bg-[#0B1F3A] text-white rounded-lg text-[12px] font-bold active:scale-95">查</button>
             </div>
             <div className="flex-1 overflow-y-auto luckin-scroll p-2 space-y-2">
-                {loading ? <Spinner label="正在查附近门店..." />
+                {loading ? <Spinner label="正在查询附近门店..." />
                 : err ? <ErrorBox msg={err} onRetry={() => reload(kw.trim() || undefined)} />
                 : stores.length === 0 ? (
-                    <div className="text-center py-8 text-[12px] text-slate-500">附近没查到门店, 换个位置或门店名试试。</div>
+                    <div className="text-center py-8 text-[12px] text-slate-500">未找到附近门店, 请更换位置或门店名后重试。</div>
                 ) : stores.map((s: any, i: number) => (
                     <button key={s.deptId || i}
-                        onClick={() => onPick({ deptId: s.deptId, storeName: s.deptName, longitude: loc.lng, latitude: loc.lat })}
+                        onClick={() => onPick({ deptId: s.deptId, storeName: s.deptName })}
                         className="w-full p-3 rounded-xl bg-white border border-[#E6DFCF] active:scale-[0.99] active:bg-[#FAF7F0] transition text-left">
                         <div className="flex items-start gap-2">
                             <span className="text-xl shrink-0 mt-0.5">🏪</span>
                             <div className="flex-1 min-w-0">
                                 <div className="flex items-center justify-between gap-2">
                                     <div className="font-bold text-[13px] text-slate-800 truncate flex-1">{s.deptName || '瑞幸门店'}</div>
-                                    {s.distance != null && <div className="text-[10px] text-[#16386F] shrink-0">{typeof s.distance === 'number' ? `${s.distance.toFixed(1)}km` : s.distance}</div>}
+                                    {s.distance != null && <div className="text-[10px] text-[#16386F] shrink-0">约 {s.distance}km</div>}
                                 </div>
                                 {s.address && <div className="text-[11px] text-slate-600 line-clamp-2 leading-snug mt-0.5">{s.address}</div>}
                                 {(s.workTimeStart || s.workTimeEnd) && <div className="text-[10px] text-slate-400 mt-0.5">🕒 {s.workTimeStart}–{s.workTimeEnd}</div>}
@@ -295,7 +297,7 @@ const ProductSheet: React.FC<{
                 </div>
                 <div className="flex-1 overflow-y-auto luckin-scroll p-3 space-y-3 min-h-0">
                     {err && <div className="text-[11px] text-red-600 bg-red-50 rounded-lg p-2">{err}</div>}
-                    {attrs.length === 0 && <div className="text-[12px] text-slate-500 text-center py-4">这个商品没有可选规格</div>}
+                    {attrs.length === 0 && <div className="text-[12px] text-slate-500 text-center py-4">该商品暂无可选规格</div>}
                     {attrs.map((g: any, gi: number) => (
                         <div key={g.attributeId || gi}>
                             <div className="text-[11px] font-bold text-slate-500 mb-1.5">{g.attributeName}</div>
@@ -392,7 +394,7 @@ const MenuStep: React.FC<{
                 merged = mergeUnique(lists);
             }
             if (!merged.length) {
-                throw new Error('没拉到商品, 换个门店或直接搜关键词试试');
+                throw new Error('未获取到商品, 请更换门店或搜索关键词');
             }
             setItems(merged);
             onProductsSeen?.(merged);
@@ -409,7 +411,7 @@ const MenuStep: React.FC<{
         setLoading(true); setErr(null); setMode('search');
         try {
             const r = await callLuckinTool('searchProductForMcp', { deptId: ctx.deptId, query: kw });
-            if (!r.success) throw new Error(r.error || '搜商品失败');
+            if (!r.success) throw new Error(r.error || '搜索商品失败');
             const list = asList(r.data);
             setItems(list);
             onProductsSeen?.(list);
@@ -441,8 +443,8 @@ const MenuStep: React.FC<{
             <div className="p-2 border-b border-[#EFE9DC] space-y-2">
                 <div className="flex gap-2">
                     <input value={query} onChange={e => setQuery(e.target.value)}
-                        onKeyDown={e => { if (e.key === 'Enter') search(query); }}
-                        placeholder="搜咖啡 / 饮品 (如 拿铁)" className="flex-1 bg-white border border-[#E6DFCF] rounded-lg px-2.5 py-1.5 text-[12px] text-slate-800 placeholder:text-slate-400" />
+                        onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) search(query); }}
+                        placeholder="搜索咖啡 / 饮品 (如 拿铁)" className="flex-1 bg-white border border-[#E6DFCF] rounded-lg px-2.5 py-1.5 text-[12px] text-slate-800 placeholder:text-slate-400" />
                     <button onClick={() => search(query)} className="px-3 bg-[#0B1F3A] text-white rounded-lg text-[12px] font-bold active:scale-95">搜</button>
                 </div>
                 <div className="flex gap-1.5 flex-wrap">
@@ -457,14 +459,14 @@ const MenuStep: React.FC<{
                     <div className="flex items-center justify-between px-1 pb-0.5">
                         <span className="text-[11px] font-bold text-[#0B1F3A]/70">{mode === 'browse' ? '☕ 热门精选' : `搜索 "${query.trim()}"`} · {items.length} 款</span>
                         {mode === 'search' && (
-                            <button onClick={() => { setQuery(''); browseLoad(); }} className="text-[11px] text-[#16386F] active:scale-95">← 看看热门</button>
+                            <button onClick={() => { setQuery(''); browseLoad(); }} className="text-[11px] text-[#16386F] active:scale-95">← 查看热门</button>
                         )}
                     </div>
                 )}
-                {loading ? <Spinner label={mode === 'browse' ? '正在为你拉热门…' : '搜索中…'} />
+                {loading ? <Spinner label={mode === 'browse' ? '正在获取热门商品…' : '搜索中…'} />
                 : err ? <ErrorBox msg={err} onRetry={() => (mode === 'browse' ? browseLoad() : search(query))} />
                 : items.length === 0 ? (
-                    <div className="text-center py-8 text-[11px] text-slate-400">这家店暂时没拉到商品 ☕<br />换个门店, 或直接搜个关键词试试</div>
+                    <div className="text-center py-8 text-[11px] text-slate-400">该门店暂未获取到商品 ☕<br />请更换门店, 或搜索关键词</div>
                 ) : items.map((it: any, idx: number) => {
                     const sku = String(it.skuCode || `idx-${idx}`);
                     const inCart = cart.get(sku);
@@ -578,8 +580,6 @@ const ReviewStep: React.FC<{
             const args: any = {
                 deptId: ctx.deptId,
                 productList: productList(),
-                longitude: ctx.longitude,
-                latitude: ctx.latitude,
             };
             const coupons = preview?.couponCodeList;
             if (Array.isArray(coupons) && coupons.length) args.couponCodeList = coupons;
@@ -640,9 +640,9 @@ const ReviewStep: React.FC<{
                         <>
                             {original != null && <div className="flex justify-between text-[10px] text-slate-400"><span>商品总价（面价）</span><span>{fmtMoney(original)}</span></div>}
                             {privilege != null && Number(privilege) > 0 && <div className="flex justify-between text-emerald-600"><span>已优惠</span><span>-{fmtMoney(privilege)}</span></div>}
-                            {Array.isArray(preview.couponCodeList) && preview.couponCodeList.length > 0 && <div className="flex justify-between text-[11px] text-[#16386F]"><span>已自动用券</span><span>{preview.couponCodeList.length} 张</span></div>}
+                            {Array.isArray(preview.couponCodeList) && preview.couponCodeList.length > 0 && <div className="flex justify-between text-[11px] text-[#16386F]"><span>已自动使用优惠券</span><span>{preview.couponCodeList.length} 张</span></div>}
                             {(!privilege || Number(privilege) <= 0) && !(Array.isArray(preview.couponCodeList) && preview.couponCodeList.length > 0) && (
-                                <div className="text-[10px] text-slate-400 leading-snug">本单暂时没有可用券。</div>
+                                <div className="text-[10px] text-slate-400 leading-snug">本单暂无可用优惠券。</div>
                             )}
                             <div className="flex justify-between border-t border-[#EFE9DC] pt-1.5"><span className="text-slate-500">实付</span><span className="font-bold text-[#16386F]">{fmtMoney(finalPrice)}</span></div>
                         </>
@@ -823,7 +823,7 @@ const InAppChat: React.FC<{
                 <div className="flex-1 min-w-0 text-left">
                     {!expanded && lastChar
                         ? <div className="text-[11px] text-slate-700 truncate"><span className="text-[#16386F] font-bold">{charName}: </span>{lastChar.content}</div>
-                        : <div className="text-[11px] font-bold text-[#0B1F3A]">跟 {charName} 一起选 · {expanded ? '点这里收起' : '点这里展开聊'}</div>}
+                        : <div className="text-[11px] font-bold text-[#0B1F3A]">与 {charName} 一起选 · {expanded ? '点击收起' : '点击展开聊天'}</div>}
                 </div>
                 <span className="text-[#16386F] text-xs shrink-0">{expanded ? '▼' : '▲'}</span>
             </button>
@@ -916,7 +916,6 @@ const InAppChat: React.FC<{
 
 const LuckinMiniApp: React.FC<LuckinMiniAppProps> = ({ open, onClose, char, messages, isTyping, onSendMessage, onStateChange, onConfirmOrder }) => {
     const [step, setStep] = useState<Step>('location');
-    const [loc, setLoc] = useState<{ lng: number; lat: number } | null>(null);
     const [ctx, setCtx] = useState<OrderContext | null>(null);
     const [cart, setCart] = useState<Map<string, CartLine>>(new Map());
     const [menuDict, setMenuDict] = useState<Record<string, { name?: string; price?: string | number; productId?: number | string }>>({});
@@ -925,7 +924,6 @@ const LuckinMiniApp: React.FC<LuckinMiniAppProps> = ({ open, onClose, char, mess
     useEffect(() => {
         if (open) {
             setStep('location');
-            setLoc(null);
             setCtx(null);
             setCart(new Map());
             setMenuDict({});
@@ -1032,8 +1030,8 @@ const LuckinMiniApp: React.FC<LuckinMiniAppProps> = ({ open, onClose, char, mess
             <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" data-statusbar-tone="light" onClick={onClose}>
                 <div className="bg-white text-slate-800 rounded-2xl p-6 max-w-sm w-full text-center" onClick={(e: any) => e.stopPropagation()}>
                     <div className="text-3xl mb-2">☕</div>
-                    <div className="font-bold text-slate-800 mb-2">瑞幸还没开启</div>
-                    <div className="text-[12px] text-slate-500 mb-4 leading-relaxed">请到设置 → 瑞幸填入 MCP token 并开启功能</div>
+                    <div className="font-bold text-slate-800 mb-2">瑞幸尚未开启</div>
+                    <div className="text-[12px] text-slate-500 mb-4 leading-relaxed">请前往设置 → 瑞幸填写 MCP Token 并开启功能</div>
                     <button onClick={onClose} className="px-4 py-2 bg-[#0B1F3A] text-white rounded-lg text-[12px] font-bold">知道了</button>
                 </div>
             </div>
@@ -1067,10 +1065,10 @@ const LuckinMiniApp: React.FC<LuckinMiniAppProps> = ({ open, onClose, char, mess
 
                 <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
                     {step === 'location' && (
-                        <LocationStep onPick={(lng, lat) => { setLoc({ lng, lat }); setStep('store'); }} />
+                        <LocationStep onPick={(longitude, latitude) => { setLuckinSessionLocation({ longitude, latitude }); setStep('store'); }} />
                     )}
-                    {step === 'store' && loc && (
-                        <StoreStep loc={loc} onBack={() => setStep('location')} onPick={(c: OrderContext) => { setCtx(c); setStep('menu'); }} />
+                    {step === 'store' && (
+                        <StoreStep onBack={() => setStep('location')} onPick={(c: OrderContext) => { setCtx(c); setStep('menu'); }} />
                     )}
                     {step === 'menu' && ctx && (
                         <MenuStep ctx={ctx} cart={cart} onCart={updateCart} onProductsSeen={handleProductsSeen} onBack={() => setStep('store')} onReview={() => setStep('review')} />

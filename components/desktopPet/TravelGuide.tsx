@@ -10,6 +10,8 @@ import {petEvent} from '../../utils/desktopPet/actions';
 import {linelessGlyph} from './mapArt';
 import {buildPostcardArtworkSVG,POSTCARDS} from './postcardArt';
 import {GuideHarbor,PrintLock} from './JourneyArt';
+import {matchesSearch} from '../../utils/textSearch';
+import SearchField from '../os/SearchField';
 import './travelGuide.css';
 
 const editions=['风景版','档案特印'] as const;
@@ -79,10 +81,9 @@ export default function TravelGuide({state,id,name,letters,read,page}:GuideProps
     const version=selected===null?0:selected%2;
     const owned=selected!==null&&marks.has(selected);
     const original=letters.find(c=>printId(c.s,c.v)===selected);
-    const term=query.trim().toLowerCase();
     const done=(s:number)=>marks.has(printId(s,0))&&marks.has(printId(s,1));
     const results=stops.filter(l=>(sheet===-1||l.line===sheet)&&(!missing||!done(l.s))&&
-        [l.name,l.souvenir,l.regionInfo.name,l.sub].some(t=>t.toLowerCase().includes(term)));
+        matchesSearch([l.name,l.souvenir,l.regionInfo.name,l.sub].join(' '),query));
     const shown=selected!==null;
     useEffect(()=>{
         if(!shown)return;
@@ -100,8 +101,8 @@ export default function TravelGuide({state,id,name,letters,read,page}:GuideProps
         <div className="tg-tools">
             <div className="tg-lines" role="group" aria-label="图鉴线路">{['全部',...sheetNames].map((label,i)=>
                 <button key={i} aria-current={sheet===i-1?'true':undefined} onClick={()=>{firstPage();setSheet(i-1);}}>{label}</button>)}</div>
-            <div className="tg-search"><label><MagnifyingGlass weight="bold"/><input type="search" aria-label="搜地标或纪念品" placeholder="搜地标或纪念品" value={query} onChange={e=>{firstPage();search(e.target.value);}}/></label>
-                <label><input type="checkbox" checked={missing} onChange={e=>{firstPage();onlyMissing(e.target.checked);}}/>只看未集齐</label>
+            <div className="tg-search"><label><MagnifyingGlass weight="bold"/><SearchField icon={false} className="flex-1 -mr-2.5" inputClassName="" aria-label="搜索地标或纪念品" placeholder="搜索地标或纪念品" value={query} onChange={value=>{firstPage();search(value);}}/></label>
+                <label><input type="checkbox" checked={missing} onChange={e=>{firstPage();onlyMissing(e.target.checked);}}/>仅看未集齐</label>
             </div>
         </div>
         {results.map(l=><article key={l.id} className="tg-stop" data-station={l.s} data-blank={!marks.has(printId(l.s,0))&&!marks.has(printId(l.s,1))}>
@@ -121,7 +122,7 @@ export default function TravelGuide({state,id,name,letters,read,page}:GuideProps
             })}</div>
             {visited.has(l.s)&&<p>纪念品　{l.souvenir}</p>}
         </article>)}
-        {!results.length&&<div className="tg-none"><p>{!term&&missing?'这条线路的两版都集齐了。':'没找到符合条件的地标。'}</p>
+        {!results.length&&<div className="tg-none"><p>{!query.trim()&&missing?'这条线路的两版都集齐了。':'未找到匹配的地标'}</p>
             <button onClick={()=>{search('');onlyMissing(false);setSheet(-1);}}>显示全部地标</button></div>}
         {spot&&<dialog ref={dialog} aria-label="图鉴详情" onCancel={e=>{e.preventDefault();pick(null);}}>
             <header><h3>{spot.name}</h3><button aria-label="关闭图鉴详情" onClick={()=>pick(null)}><X weight="bold"/></button></header>

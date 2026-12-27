@@ -31,18 +31,18 @@ describe('记录上「写到哪、以谁的名义」', () => {
 
   it('用记录里存的身份，不看当前包；包更新后入口没了也照样显示', () => {
     const record = { ...base, as: 'character' as const };
-    expect(describeWriteRecord(record, current, '角色甲')).toBe('往与「角色甲」的私聊里，以「角色甲」的名义发一条消息');
-    expect(describeWriteRecord(record, [], '角色甲')).toBe('往与「角色甲」的私聊里，以「角色甲」的名义发一条消息');
+    expect(describeWriteRecord(record, current, '角色甲')).toBe('在与「角色甲」的私聊中，以「角色甲」的名义发送一条消息');
+    expect(describeWriteRecord(record, [], '角色甲')).toBe('在与「角色甲」的私聊中，以「角色甲」的名义发送一条消息');
   });
 
   it('早先没存身份的私聊记录退回当前包里的同名入口，入口没了就不显示', () => {
-    expect(describeWriteRecord(base, current, '角色甲')).toBe('往与「角色甲」的私聊里，以你的名义发一条消息');
+    expect(describeWriteRecord(base, current, '角色甲')).toBe('在与「角色甲」的私聊中，以你的名义发送一条消息');
     expect(describeWriteRecord(base, [], '角色甲')).toBe('');
   });
 
   it('私聊之外的目标不分身份，不依赖当前包', () => {
-    expect(describeWriteRecord({ ...base, target: 'memory.daily' }, [], '角色甲')).toBe('往「角色甲」的日度记忆里追加一条');
-    expect(describeWriteRecord({ ...base, target: 'bank.transaction', characterId: undefined }, [], '')).toBe('往银行记一笔收支');
+    expect(describeWriteRecord({ ...base, target: 'memory.daily' }, [], '角色甲')).toBe('在「角色甲」的日度记忆中追加一条');
+    expect(describeWriteRecord({ ...base, target: 'bank.transaction', characterId: undefined }, [], '')).toBe('在银行中记录一笔收支');
   });
 });
 

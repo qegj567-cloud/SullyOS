@@ -99,22 +99,22 @@ function markupRanges(html: string): Array<[number, number]> {
 function checkSlots(html: string, slots: ReadonlySet<string>): string | null {
   const ranges = markupRanges(html);
   for (const [start] of ranges) {
-    if (html.startsWith('<![CDATA[', start)) return 'html 里不能有 <![CDATA[。';
+    if (html.startsWith('<![CDATA[', start)) return 'html 中不能包含 <![CDATA[。';
     const name = /^<([A-Za-z][^\s/>]*)/.exec(html.slice(start, start + 32))?.[1]?.toLowerCase();
-    if (name && RAW_TEXT_TAGS.has(name)) return `html 里不能有 <${name}> 标签。`;
+    if (name && RAW_TEXT_TAGS.has(name)) return `html 中不能包含 <${name}> 标签。`;
   }
   for (const match of html.matchAll(ANY_PLACEHOLDER)) {
     const slot = /^\s*app\.([a-z][a-z0-9_]*)\s*$/.exec(match[1])?.[1];
-    if (!slot) return `html 里的 ${match[0].slice(0, 40)} 不能用。App 的组件只能用 {{app.名字}} 这种文字位，名字登记在 slots 里。`;
-    if (!slots.has(slot)) return `html 里的 {{app.${slot}}} 没有在 slots 里登记。`;
+    if (!slot) return `html 中的 ${match[0].slice(0, 40)} 不可用。App 的组件仅支持 {{app.名字}} 形式的文字位，名字需在 slots 中登记。`;
+    if (!slots.has(slot)) return `html 中的 {{app.${slot}}} 未在 slots 中登记。`;
     const from = match.index!;
     const to = from + match[0].length;
     if (ranges.some(([start, end]) => start < to && from < end)) {
-      return `html 里的 {{app.${slot}}} 只能写在文字里，不能放进标签、属性或注释。`;
+      return `html 中的 {{app.${slot}}} 仅可写在文字中，不能放入标签、属性或注释。`;
     }
     // 文字位可以是空的：前面紧挨着的 < 或 &（中间隔着的文字位不算数）会和后面的模板文字连成标签或字符引用，扫描时看到的是文字，填完就不是了
     if (/(?:<[/!?]?|&[#A-Za-z0-9]*)$/.test(html.slice(0, from).replace(SLOT_PLACEHOLDER, ''))) {
-      return `html 里的 {{app.${slot}}} 前面不能紧挨着 < 或 &，中间加个空格或换个写法。`;
+      return `html 中的 {{app.${slot}}} 前面不能紧接 < 或 &，请在中间加入空格或更换写法。`;
     }
   }
   return null;
@@ -122,23 +122,23 @@ function checkSlots(html: string, slots: ReadonlySet<string>): string | null {
 
 function readSlots(value: unknown): Record<string, string> | string {
   if (value === undefined) return {};
-  if (!isRecord(value)) return 'slots 要写成 { "名字": "默认文字" } 的对象。';
+  if (!isRecord(value)) return 'slots 应为 { "名字": "默认文字" } 形式的对象。';
   const entries = Object.entries(value);
   if (entries.length > WIDGET_SLOTS_MAX) return `slots 最多 ${WIDGET_SLOTS_MAX} 个。`;
   for (const [name, text] of entries) {
-    if (!SLOT_NAME_PATTERN.test(name)) return `slots 的名字「${name.slice(0, 20)}」只能用小写字母开头，后面跟小写字母、数字和 _，最多 32 个字符。`;
-    if (typeof text !== 'string' || charCount(text) > WIDGET_TEXT_MAX_LENGTH) return `slots 里「${name}」的默认文字要写成最多 ${WIDGET_TEXT_MAX_LENGTH} 字的文字。`;
+    if (!SLOT_NAME_PATTERN.test(name)) return `slots 的名字「${name.slice(0, 20)}」须以小写字母开头，其后仅可使用小写字母、数字和 _，最多 32 个字符。`;
+    if (typeof text !== 'string' || charCount(text) > WIDGET_TEXT_MAX_LENGTH) return `slots 中「${name}」的默认文字应为不超过 ${WIDGET_TEXT_MAX_LENGTH} 字的文字。`;
   }
   return Object.fromEntries(entries) as Record<string, string>;
 }
 
 function checkWidget(raw: unknown): CustomAppWidget | string {
-  if (!isRecord(raw)) return '要写成 { id, name, sizes, html, css, slots } 的形式。';
+  if (!isRecord(raw)) return '应写成 { id, name, sizes, html, css, slots } 的形式。';
   const { id, name, sizes, html, css } = raw;
   const slots = readSlots(raw.slots);
   if (typeof slots === 'string') return slots;
   if (typeof html === 'string' && typeof css === 'string' && utf8Bytes(html) + utf8Bytes(css) > WIDGET_TEMPLATE_MAX_BYTES) {
-    return `html 和 css 加起来最多 ${WIDGET_TEMPLATE_MAX_BYTES / 1024} KB。`;
+    return `html 和 css 合计最多 ${WIDGET_TEMPLATE_MAX_BYTES / 1024} KB。`;
   }
   let checkedHtml = html;
   if (typeof html === 'string') {
@@ -171,7 +171,7 @@ export type CustomAppWidgetsCheck = { ok: true; widgets: CustomAppWidget[] } | {
 /** manifest 的 widgets 字段。没写是空列表；有一个不合格就整份不合格，报错写明是第几个、哪个 id。 */
 export function checkCustomAppWidgets(value: unknown): CustomAppWidgetsCheck {
   if (value === undefined) return { ok: true, widgets: [] };
-  if (!Array.isArray(value)) return { ok: false, error: '桌面组件（widgets）要写成列表' };
+  if (!Array.isArray(value)) return { ok: false, error: '桌面组件（widgets）应为列表' };
   if (value.length > WIDGETS_MAX) return { ok: false, error: `桌面组件（widgets）最多登记 ${WIDGETS_MAX} 个` };
   const widgets: CustomAppWidget[] = [];
   for (const [index, raw] of value.entries()) {
@@ -179,7 +179,7 @@ export function checkCustomAppWidgets(value: unknown): CustomAppWidgetsCheck {
     const at = `第 ${index + 1} 个桌面组件${id ? `（${id}）` : ''}`;
     const result = checkWidget(raw);
     if (typeof result === 'string') return { ok: false, error: `${at}：${result}` };
-    if (widgets.some((widget) => widget.id === result.id)) return { ok: false, error: `桌面组件 id「${result.id}」重复了` };
+    if (widgets.some((widget) => widget.id === result.id)) return { ok: false, error: `桌面组件 id「${result.id}」重复` };
     widgets.push(result);
   }
   return { ok: true, widgets };

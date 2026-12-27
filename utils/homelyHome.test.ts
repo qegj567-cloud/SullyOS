@@ -21,7 +21,8 @@ beforeEach(()=>{vi.clearAllMocks();vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true
 afterEach(()=>{act(()=>root.unmount());host.remove();vi.unstubAllGlobals();});
 it('filters app names, handles empty results and opens the selected real app',async()=>{
  await click('打开全部应用');
- await input('不存在');expect(host.textContent).toContain('没有找到这个应用');
+ await input('不存在');expect(host.textContent).toContain('未找到匹配的应用');
+ await input('消息');expect(host.textContent).toContain('聊聊');
  await input('  音乐  ');expect(host.textContent).toContain('音乐');expect(host.textContent).not.toContain('聊聊');
  const music=[...host.querySelectorAll('button')].find(el=>el.textContent==='音乐')!;
  await act(async()=>music.click());expect(m.open).toHaveBeenCalledWith(AppID.Music);expect(host.querySelector('[role="dialog"]')).toBeNull();
@@ -30,7 +31,7 @@ it('resets a dismissed search and includes the search field in the keyboard focu
  await click('打开全部应用');await input('不存在');
  const close=host.querySelector<HTMLButtonElement>('[aria-label="关闭"]')!;close.focus();
  await act(async()=>close.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',shiftKey:true,bubbles:true,cancelable:true})));
- expect(document.activeElement).toBe(host.querySelector('[aria-label="搜索应用"]'));
+ expect(document.activeElement).toBe(host.querySelector('[aria-label="清空搜索"]'));
  await click('关闭');await click('打开全部应用');
  expect(host.querySelector<HTMLInputElement>('[aria-label="搜索应用"]')?.value).toBe('');
  expect(host.textContent).toContain('聊聊');

@@ -58,7 +58,7 @@
   grid-template-columns: 28px 1fr 22px;
   align-items: center;
   gap: 5px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   color: #675243;
   font-variant-numeric: tabular-nums;
@@ -96,7 +96,7 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -112,7 +112,7 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -135,7 +135,7 @@
   align-items: center;
   justify-content: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
   transition: background 120ms ease, color 120ms ease;
@@ -149,10 +149,10 @@
 .pet-away-note {position:absolute;bottom:0;left:50%;transform:translateX(-50%);white-space:nowrap;max-width:145px;overflow:hidden;text-overflow:ellipsis;font-size:10px;color:#634c39;background:#fff5df;border-radius:8px;padding:2px 6px;pointer-events:none}
 .pet-menu.pet-c2 {transform:none; padding:0; gap:0; background:#fffaf2; border:1px solid #dccbbb; color:#4d392f; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; box-shadow:0 5px 0 #79644e16,0 8px 22px #56453226}
 .pet-c2 .c2-title-row {flex-wrap:wrap}.pet-c2 .c2-title-row strong {max-width:125px;overflow:hidden;text-overflow:ellipsis}
-.pet-c2 small,.pet-raise small {font-size:11px;line-height:1.45}
-.pet-c2-close {border:0;background:transparent;align-self:start;color:#705748;padding:0 3px}
+.pet-c2 small,.pet-raise small {font-size:12px;line-height:1.45}
+.pet-c2-close {border:0;background:transparent;align-self:start;color:#705748;width:40px;height:40px;padding:0 0 4px 12px;margin:-8px -7px -8px -19px}
 .pet-c2 .c2-dossier,.pet-c2 .c2-actions,.pet-c2 .c2-tabs {flex:none}
-.c2-status {width:fit-content;background:#f0e5d5;padding:2px 6px;border-radius:7px;font-size:10px}
+.c2-status {width:fit-content;background:#f0e5d5;padding:2px 6px;border-radius:7px;font-size:11px}
 .c2-actions .pm-btn-hero {background:#83624f;color:#fffcf5;font-size:12px;font-weight:700}
 .c2-tab i {width:6px;height:6px;border-radius:50%;background:#df8970}
 .pet-c2-drawer {border-top:1px solid #e8dcd0;padding:8px 10px;overflow:auto;min-height:36px;overscroll-behavior:contain}

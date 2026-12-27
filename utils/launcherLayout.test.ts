@@ -11,6 +11,7 @@ import {
     carryCustomAppEntries,
     compactLayoutPages,
     deriveLegacyPortraitLayout,
+    dragPreview,
     emptyLauncherEditTally,
     finalizeLayoutForSave,
     flowLayout,
@@ -1192,5 +1193,36 @@ describe('底栏和网格之间拖进拖出', () => {
         expect(moveAppFromDock(layout, DEFAULT_DOCK, 'chat', { page: 2, col: 0, row: 0 }, 'portrait')).toBeNull();
         // 末尾新开的一页可以
         expect(moveAppFromDock(layout, DEFAULT_DOCK, 'chat', { page: 1, col: 0, row: 0 }, 'portrait')).not.toBeNull();
+    });
+});
+
+describe('拖动途中的让位预演', () => {
+    const base: LauncherLayout = { items: [
+        { id: 'music', page: 0, col: 0, row: 0 },
+        { id: 'date', page: 0, col: 1, row: 0 },
+        { id: 'bank', page: 1, col: 0, row: 0 },
+    ] };
+    const cells = (layout: LauncherLayout) => layout.items.map(item => `${item.id}@${item.page},${item.col},${item.row}`);
+
+    it('互换时对方先让到新位置，手里那一项留在原处，先后不变', () => {
+        const next = moveLayoutItem(base, 'date', { page: 1, col: 0, row: 0 }, 'portrait')!;
+        const preview = dragPreview(base, ['chat'], 'date', { layout: next, dock: ['chat'] });
+        expect(cells(preview.layout)).toEqual(['music@0,0,0', 'date@0,1,0', 'bank@0,1,0']);
+        expect(preview).toMatchObject({ dock: [{ id: 'chat', slot: 0 }], gap: -1 });
+    });
+
+    it('拖进底栏时留出空位，手里那一项不离开网格', () => {
+        const preview = dragPreview(base, ['chat', 'social'], 'date', moveAppToDock(base, ['chat', 'social'], 'date', { index: 1 })!);
+        expect(cells(preview.layout)).toEqual(cells(base));
+        expect(preview.dock).toEqual([{ id: 'chat', slot: 0 }, { id: 'social', slot: 2 }]);
+        expect(preview.gap).toBe(1);
+    });
+
+    it('底栏和网格互换时，手里那一项仍排在底栏原来的先后里', () => {
+        const dock = ['chat', 'social', 'settings'];
+        const preview = dragPreview(base, dock, 'social', moveAppFromDock(base, dock, 'social', { page: 0, col: 0, row: 0 }, 'portrait')!);
+        expect(cells(preview.layout)).toEqual(['date@0,1,0', 'bank@1,0,0']);
+        expect(preview.dock).toEqual([{ id: 'chat', slot: 0 }, { id: 'social', slot: -1 }, { id: 'settings', slot: 2 }, { id: 'music', slot: 1 }]);
+        expect(preview.gap).toBe(-1);
     });
 });

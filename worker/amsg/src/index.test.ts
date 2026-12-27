@@ -281,7 +281,7 @@ describe('即时对话到点填回聊天图片', () => {
   it('大图少了一段 → 整张按缺图失败', async () => {
     const huge = { role: 'user', content: [{ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${'P'.repeat(CHAT_BLOB_PART_BYTES)}${'R'.repeat(CHAT_BLOB_PART_BYTES)}` } }] };
     const { ctx } = await setup('missing-one', [huge]);
-    await expect(amsgHooks.onBeforeFire(ctx)).rejects.toThrow(/图片在云端已经不存在/);
+    await expect(amsgHooks.onBeforeFire(ctx)).rejects.toThrow(/图片在云端已不存在/);
   });
 
   it('填回的图不进任何会落库的地方：回写的共享 fire_pack、挂进 stash 的 pack 都还是令牌', async () => {
@@ -300,7 +300,7 @@ describe('即时对话到点填回聊天图片', () => {
 
   it('有一张读不到 → 走确定性失败（写 chat_fail），不把令牌发给模型', async () => {
     const { ctx, writeState } = await setup('missing-one');
-    await expect(amsgHooks.onBeforeFire(ctx)).rejects.toThrow(/图片在云端已经不存在/);
+    await expect(amsgHooks.onBeforeFire(ctx)).rejects.toThrow(/图片在云端已不存在/);
     await new Promise((resolve) => setTimeout(resolve, 0));
     const call = writeState.mock.calls.find(([, entries]) => entries.some((e) => e.key === AMSG_CHAT_FAIL_KEY));
     expect(call, '应该写过 chat_fail').toBeTruthy();
@@ -5815,7 +5815,7 @@ describe('即时对话终态失败的直发 error push', () => {
 
     expect(sent).toHaveLength(1);
     expect(sent[0].body.metadata.reason).toBe('empty-generation');
-    expect(sent[0].body.notification.body).toContain('没有生成内容');
+    expect(sent[0].body.notification.body).toContain('未生成内容');
   });
 
   it('stale 跳过（一锤定音）→ 直发', async () => {
@@ -5867,7 +5867,7 @@ describe('即时对话终态失败的直发 error push', () => {
       await runFire(store, { metadata: INSTANT_META, llmOutput: '', llmResponse: STOP_RESPONSE });
       expect(chatFailOf(store)).not.toHaveProperty('outputLimit');
       expect(sent[0].body.metadata).not.toHaveProperty('outputLimit');
-      expect(sent[0].body.notification.body).toBe('模型这一轮没有生成内容，可以重新发一次。');
+      expect(sent[0].body.notification.body).toBe('模型本轮未生成内容，可重新发送。');
     });
   });
 

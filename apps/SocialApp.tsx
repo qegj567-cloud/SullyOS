@@ -1,33 +1,36 @@
 
 import React, { useState, useEffect, useRef } from 'react';
+import { twemojiUrl } from '../utils/twemoji';
 import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { CharacterProfile, SocialPost, SocialComment, SubAccount, SocialAppProfile } from '../types';
 import { buildSparkCommentHistory, resolveSparkAuthor, selectSparkParticipants } from '../utils/socialGeneration';
 import { processImageToBlob } from '../utils/file';
-import { putImageBlob } from '../utils/blobRef';
+import { migrateDataUrlToRef, putImageBlob } from '../utils/blobRef';
+import { useImagePicker } from '../hooks/useImagePicker';
+import { useCropPicker } from '../components/os/ImageCropDialog';
 import Modal, { MODAL_DANGER_SOFT_BUTTON_CLASS } from '../components/os/Modal';
 import BackButton from '../components/os/BackButton';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
-import { extractContent, safeResponseJson } from '../utils/safeApi';
-import { abortSparkRefresh, apiErrorMessage, buildSparkContext, buildSparkMessages, codepointToEmoji, getRandomStyle, refreshSparkFeed, safeParseJSON, SPARK_POSTS_ADDED_EVENT, useSparkRefreshing } from '../utils/sparkRefresh';
+import { extractContent, safeFetchJson } from '../utils/safeApi';
+import { dismissGeneration, runGeneration, stopGeneration } from '../utils/generationRuns';
+import { useGeneration } from '../hooks/useGeneration';
+import GenerationStatus from '../components/os/GenerationStatus';
+import { abortSparkRefresh, addSparkComments, buildSparkContext, buildSparkMessages, codepointToEmoji, getRandomStyle, refreshSparkFeed, safeParseJSON, SPARK_COMMENTS_ADDED_EVENT, SPARK_POSTS_ADDED_EVENT, SPARK_REFRESH_KEY, useSparkRefreshing, type SparkCommentsAdded } from '../utils/sparkRefresh';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
 import { House, User, Package, Warning } from '@phosphor-icons/react';
 import { mergeSocialComments, prependUniqueSocialPosts, updateSocialPost, visibleSocialPostTags } from '../utils/socialFeedMerge';
 import { trackEvent } from '../utils/analytics';
 import TokenImg from '../components/os/TokenImg';
 import { loadSparkRetention, pruneSparkPosts, saveSparkRetention, selectSparkPostsToPrune, sparkKeepDaysLabel, sparkMaxPostsLabel, sparkPruneCountBucket, SPARK_KEEP_DAYS_OPTIONS, SPARK_MAX_POSTS_OPTIONS, SPARK_POSTS_REMOVED_EVENT, type SparkRetention } from '../utils/sparkRetention';
+import { SPARK_PROFILE_STATS, sparkPostShareText, sparkProfileShare, sparkProfileShareText } from '../utils/sparkShare';
+import { markAmsgStateDirty } from '../utils/amsgStateSync';
+import GroupAvatar from '../components/character/GroupAvatar';
 
-const TWEMOJI_BASE = 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72';
-// twemoji 的文件名不带 FE0F（带 ZWJ 的组合除外），如 1f3d6-fe0f 要取 1f3d6.png；贴纸 code 本身保留 FE0F，存进帖子的 emoji 才按彩色显示
-const twemojiUrl = (codepoint: string) => `${TWEMOJI_BASE}/${codepoint.includes('200d') ? codepoint : codepoint.replace(/-fe0f/g, '')}.png`;
 
-// 「我的」页三个数字：用户可在编辑资料里改，没填时显示这里的默认数
-const SPARK_PROFILE_STATS = [
-    ['followingCount', '关注', '142'],
-    ['followerCount', '粉丝', '12.5k'],
-    ['likeCount', '获赞与收藏', '8902'],
-] as const;
+const commentsKey = (postId?: string) => `spark:comments:${postId}`;
+const replyKey = (postId?: string) => `spark:reply:${postId}`;
+const NO_API = '尚未配置 API。请在设置中填写后重试。';
 
 const STICKER_OPTIONS = [
     { code: '2728', label: 'sparkles' },
@@ -84,7 +87,7 @@ const Icons = {
 // --- Main App ---
 
 const SocialApp: React.FC = () => {
-    const { closeApp, characters, updateCharacter, apiConfig, addToast, userProfile, groups, characterGroups } = useOS();
+    const { closeApp, characters, updateCharacter, apiConfig, addToast, userProfile, groups, characterGroups, realtimeConfig } = useOS();
     const { requestConfirm, confirmDialog } = useConfirmDialog();
     const [feed, setFeed] = useState<SocialPost[]>([]);
     // Modes: 'home' (Feed) | 'me' (Profile) | 'create' (Modal Overlay)
@@ -95,7 +98,10 @@ const SocialApp: React.FC = () => {
     const [selectedPost, setSelectedPost] = useState<SocialPost | null>(null);
     // 刷新和桌面「Spark 热帖」组件共用一把锁，组件在后台刷新时这里也显示转圈
     const isRefreshing = useSparkRefreshing();
-    const [loadingComments, setLoadingComments] = useState(false);
+    const refreshGen = useGeneration(SPARK_REFRESH_KEY);
+    // 当前打开的帖子各自的评论、回复生成状态
+    const commentsGen = useGeneration(commentsKey(selectedPost?.id));
+    const replyGen = useGeneration(replyKey(selectedPost?.id));
     
     // Post Creation State
     const [newPostTitle, setNewPostTitle] = useState('');
@@ -104,7 +110,6 @@ const SocialApp: React.FC = () => {
 
     // Comment Input State
     const [commentInput, setCommentInput] = useState('');
-    const [isReplyingToUser, setIsReplyingToUser] = useState(false);
 
     // Settings / Handle Management
     const [showSettings, setShowSettings] = useState(false);
@@ -113,8 +118,8 @@ const SocialApp: React.FC = () => {
     const [retention, setRetention] = useState<SparkRetention | null>(null); // 帖子保留设置，读出来之前不显示
 
     // Sharing State
-    const [showShareModal, setShowShareModal] = useState(false);
-    const [shareGroupId, setShareGroupId] = useState(GROUP_FILTER_ALL); // 分享帖子弹窗的角色分组筛选
+    const [sharing, setSharing] = useState<'post' | 'profile' | null>(null); // 选人面板正在分享什么
+    const [shareGroupId, setShareGroupId] = useState(GROUP_FILTER_ALL); // 选人面板的角色分组筛选
 
     // Profile Sub-tab
     const [profileTab, setProfileTab] = useState<'notes' | 'collects'>('notes');
@@ -129,8 +134,6 @@ const SocialApp: React.FC = () => {
     const [userBgImage, setUserBgImage] = useState('');
     const [isEditingId, setIsEditingId] = useState(false);
     
-    const userBgInputRef = useRef<HTMLInputElement>(null);
-    const socialAvatarInputRef = useRef<HTMLInputElement>(null);
 
     // Refs
     const commentsEndRef = useRef<HTMLDivElement>(null);
@@ -138,21 +141,11 @@ const SocialApp: React.FC = () => {
     const prevCommentCountRef = useRef(0); // Track comment count to prevent initial jump
     const feedRef = useRef<SocialPost[]>([]);
     const mountedRef = useRef(true);
-    const refreshRequestRef = useRef<AbortController | null>(null);
-    const commentRequestRef = useRef<{ postId: string; controller: AbortController } | null>(null);
-    const replyRequestRef = useRef<{ postId: string; controller: AbortController } | null>(null);
 
+    // 离开 Spark 不中断生成：结果照常落库，回来能看到
     useEffect(() => {
         mountedRef.current = true;
-        return () => {
-            mountedRef.current = false;
-            refreshRequestRef.current?.abort();
-            commentRequestRef.current?.controller.abort();
-            replyRequestRef.current?.controller.abort();
-            refreshRequestRef.current = null;
-            commentRequestRef.current = null;
-            replyRequestRef.current = null;
-        };
+        return () => { mountedRef.current = false; };
     }, []);
 
     useEffect(() => {
@@ -261,8 +254,17 @@ const SocialApp: React.FC = () => {
             feedRef.current = next;
             setFeed(next);
         };
+        // 发起生成的可能是已经关掉的那份 Spark，评论以事件为准并进来
+        const onComments = (event: Event) => {
+            const { postId, comments } = (event as CustomEvent<SparkCommentsAdded>).detail;
+            updatePostInFeed(postId, current => ({ ...current, comments: mergeSocialComments(current.comments || [], comments) }));
+        };
         window.addEventListener(SPARK_POSTS_ADDED_EVENT, onAdded);
-        return () => window.removeEventListener(SPARK_POSTS_ADDED_EVENT, onAdded);
+        window.addEventListener(SPARK_COMMENTS_ADDED_EVENT, onComments);
+        return () => {
+            window.removeEventListener(SPARK_POSTS_ADDED_EVENT, onAdded);
+            window.removeEventListener(SPARK_COMMENTS_ADDED_EVENT, onComments);
+        };
     }, []);
 
     // Save Handles to LocalStorage whenever updated
@@ -339,13 +341,13 @@ const SocialApp: React.FC = () => {
             // 按库算，不按列表算：列表可能还没读完，少算了就会在下次刷新时不经确认删掉
             count = selectSparkPostsToPrune(await DB.getSocialPosts(), next, Date.now(), socialProfile.name).length;
         } catch {
-            addToast('读取帖子失败，设置没有改', 'error');
+            addToast('读取帖子失败，设置未更改', 'error');
             return;
         }
         if (count > 0) {
             const ok = await requestConfirm({
                 title: `删除 ${count} 条帖子？`,
-                message: `改成「最多留 ${sparkMaxPostsLabel(next.maxPosts)} · 保存 ${next.keepDays ? sparkKeepDaysLabel(next.keepDays) : '不限时'}」后，会马上删掉 ${count} 条较早的帖子和它们下面的评论，删了找不回来。收藏的和你自己发的不删。`,
+                message: `改为「最多保留 ${sparkMaxPostsLabel(next.maxPosts)} · 保存 ${next.keepDays ? sparkKeepDaysLabel(next.keepDays) : '不限时'}」后，将立即删除 ${count} 条较早的帖子及其评论，删除后无法恢复。收藏的帖子和你发布的帖子不会删除。`,
                 confirmText: '删除',
                 variant: 'danger',
             });
@@ -370,45 +372,29 @@ const SocialApp: React.FC = () => {
             <span className="text-xs text-slate-500 w-14 shrink-0">{label}</span>
             <div className="flex-1 grid grid-cols-4 gap-1">
                 {options.map(option => (
-                    <button key={option} onClick={() => pick(option)} className={`py-1.5 rounded-lg text-[11px] font-bold transition-colors ${option === value ? 'bg-[#ff2442] text-white' : 'bg-slate-50 text-slate-500 active:bg-slate-100'}`}>{labelOf(option)}</button>
+                    <button key={option} onClick={() => pick(option)} className={`py-1.5 rounded-lg text-xs font-bold transition-colors ${option === value ? 'bg-[#ff2442] text-white' : 'bg-slate-50 text-slate-500 active:bg-slate-100'}`}>{labelOf(option)}</button>
                 ))}
             </div>
         </div>
     );
 
-    const handleUserBgUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (file) {
-            try {
-                // 背景图存二进制：assets 行里只留 blobref 令牌，渲染走 TokenImg。
-                // 旧令牌不主动删（同一张图可能被别处引用），交给孤儿 GC。
-                const blob = await processImageToBlob(file, { skipCompression: true });
-                const ref = await putImageBlob(blob);
-                setUserBgImage(ref);
-                // Save to DB Assets
-                await DB.saveAsset('spark_user_bg', ref);
-                addToast('背景图已更新', 'success');
-            } catch (err) {
-                addToast('图片处理失败', 'error');
-            }
-        }
-    };
+    const userBgPicker = useImagePicker('Spark 主页背景', async file => {
+        // 背景图存二进制：assets 行里只留 blobref 令牌，渲染走 TokenImg。
+        // 旧令牌不主动删（同一张图可能被别处引用），交给孤儿 GC。
+        const blob = await processImageToBlob(file, { skipCompression: true });
+        const ref = await putImageBlob(blob);
+        await DB.saveAsset('spark_user_bg', ref);
+        setUserBgImage(ref);
+        addToast('背景图已更新', 'success');
+    });
 
-    const handleSocialAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (file) {
-            try {
-                // 头像同样只存令牌；这里改的是 socialProfile 内存态，
-                // 落库在 saveUserProfileChanges（点「保存资料」时整个 JSON 写回）。
-                const blob = await processImageToBlob(file);
-                const ref = await putImageBlob(blob);
-                setSocialProfile(prev => ({ ...prev, avatar: ref }));
-                trackEvent('更换 Spark 头像');
-            } catch (err: any) {
-                addToast(err.message, 'error');
-            }
-        }
-    };
+    const socialAvatarPicker = useCropPicker('Spark 头像', async blob => {
+        // 头像同样只存令牌；这里改的是 socialProfile 内存态，
+        // 落库在 saveUserProfileChanges（点「保存资料」时整个 JSON 写回）。
+        const ref = await putImageBlob(blob);
+        setSocialProfile(prev => ({ ...prev, avatar: ref }));
+        trackEvent('更换 Spark 头像');
+    }, { round: true });
 
     const saveUserProfileChanges = async () => {
         localStorage.setItem('spark_user_id', userSparkId);
@@ -452,40 +438,29 @@ const SocialApp: React.FC = () => {
         buildSparkMessages(members, userProfile, context, prompt);
 
     const handleRefresh = async () => {
-
-        if (!apiConfig.apiKey) { addToast('请配置 API Key', 'error'); return; }
-        if (refreshRequestRef.current) return;
-        const controller = new AbortController();
-        refreshRequestRef.current = controller;
-        try {
-            // 新帖子由 SPARK_POSTS_ADDED_EVENT 并进列表；null = 另一边正在刷新或已取消
-            const newPosts = await refreshSparkFeed({
-                apiConfig, characters, userProfile, identity: { socialProfile, characterHandles }, source: 'app', signal: controller.signal,
-            });
-            if (newPosts) addToast('首页已刷新: 冲浪模式开启', 'success');
-        } catch (e: any) {
-            addToast('刷新失败: ' + e.message, 'error');
-        } finally {
-            if (refreshRequestRef.current === controller) refreshRequestRef.current = null;
-        }
+        // 新帖子由 SPARK_POSTS_ADDED_EVENT 并进列表；null = 另一边正在刷新或已取消
+        const newPosts = await refreshGen.run('正在获取新动态', gen => refreshSparkFeed({
+            apiConfig, characters, userProfile, identity: { socialProfile, characterHandles }, source: 'app',
+            signal: gen.signal, onCommit: () => { gen.commit(); },
+        }));
+        if (newPosts) addToast('首页已刷新', 'success');
     };
 
     const generateComments = async (post: SocialPost) => {
 
-        if (!post || !apiConfig.apiKey) return;
+        if (!post) return;
         const livePost = feedRef.current.find(item => item.id === post.id) || post;
-        if (livePost.comments.length > 0) return;
-        if (commentRequestRef.current?.postId === post.id) return;
-        commentRequestRef.current?.controller.abort();
-        const controller = new AbortController();
-        commentRequestRef.current = { postId: post.id, controller };
+        if (livePost.comments.length > 0) {
+            // 已经有评论（如失败后用户自己发了一条），不再自动生成，上次的失败提示一并撤掉
+            dismissGeneration(commentsKey(post.id));
+            return;
+        }
         post = livePost;
-        setLoadingComments(true);
-        try {
+        await runGeneration(commentsKey(post.id), '正在生成评论', async gen => {
+            if (!apiConfig.apiKey) throw new Error(NO_API);
             const shuffledChars = [...characters].sort(() => 0.5 - Math.random());
             const selectedChars = selectSparkParticipants(post, shuffledChars, characterHandles);
             const context = await buildGenerationContext(selectedChars);
-            if (controller.signal.aborted) return;
             
             let authorType = "Stranger";
             if (post.authorType === 'user') authorType = "User";
@@ -524,65 +499,48 @@ ${post.content || '(楼主没写正文)'}
 [
   { "author": "网名 (Handle) 或 路人昵称", "charId": "角色ID或null", "content": "评论内容..." }
 ]`;
-            const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+            const data = await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
                 body: JSON.stringify({ model: apiConfig.model, messages: buildGenerationMessages(selectedChars, context, prompt), temperature: 0.8 }),
-                signal: controller.signal,
-                __sullyMeta: { appId: 'social', appName: 'Spark', purpose: '生成帖子评论' },
-            } as RequestInit);
-            if (!response.ok) throw new Error(await apiErrorMessage(response));
-            const data = await safeResponseJson(response);
-            if (controller.signal.aborted) return;
+                signal: gen.signal,
+            }, 0, 0, { appId: 'social', appName: 'Spark', purpose: '生成帖子评论' });
             const json = safeParseJSON(extractContent(data));
-            if (Array.isArray(json)) {
-                const comments: SocialComment[] = json
-                    .flatMap((c: any) => {
-                        const author = resolveSparkAuthor(c, selectedChars, characters, characterHandles, [socialProfile.name, userProfile.name]);
-                        if (!author || typeof c.content !== 'string' || !c.content.trim()) return [];
-                        const authorName = author.name;
-                        let avatar = `https://api.dicebear.com/7.x/notionists/svg?seed=${authorName}`;
-                        const char = author.character;
-                        if (char) avatar = char.avatar;
-                        return [{
-                            id: `cmt-${Math.random()}`,
-                            authorName: authorName,
-                            authorAvatar: avatar,
-                            content: c.content || '...',
-                            likes: Math.floor(Math.random() * 100),
-                            isCharacter: !!char,
-                            authorType: char ? 'character' : 'stranger',
-                            authorCharId: char?.id,
-                        } as SocialComment];
-                    });
-                if (!comments.length) throw new Error('模型返回的评论身份不匹配，未添加评论');
-                updatePostInFeed(post.id, current => ({
-                    ...current,
-                    comments: mergeSocialComments(current.comments || [], comments),
-                }));
-            }
-        } catch (e: any) {
-            if (e?.name !== 'AbortError') addToast(`评论加载失败: ${e?.message || e}`, 'error');
-        } finally {
-            if (commentRequestRef.current?.controller === controller) {
-                commentRequestRef.current = null;
-                if (mountedRef.current) setLoadingComments(false);
-            }
-        }
+            if (!json.length) throw new Error('模型返回的内容格式有误。请重试。');
+            const comments: SocialComment[] = json
+                .flatMap((c: any) => {
+                    const author = resolveSparkAuthor(c, selectedChars, characters, characterHandles, [socialProfile.name, userProfile.name]);
+                    if (!author || typeof c.content !== 'string' || !c.content.trim()) return [];
+                    const authorName = author.name;
+                    let avatar = `https://api.dicebear.com/7.x/notionists/svg?seed=${authorName}`;
+                    const char = author.character;
+                    if (char) avatar = char.avatar;
+                    return [{
+                        id: `cmt-${Math.random()}`,
+                        authorName: authorName,
+                        authorAvatar: avatar,
+                        content: c.content || '...',
+                        likes: Math.floor(Math.random() * 100),
+                        isCharacter: !!char,
+                        authorType: char ? 'character' : 'stranger',
+                        authorCharId: char?.id,
+                    } as SocialComment];
+                });
+            if (!comments.length) throw new Error('模型返回的评论身份不匹配，未添加评论。请重试。');
+            gen.commit();
+            await addSparkComments(post.id, comments);
+        });
     };
 
-    const generateRepliesToUser = async (post: SocialPost, userContent: string) => {
-
-        if (!apiConfig.apiKey) return;
-        if (replyRequestRef.current) return;
-        const controller = new AbortController();
-        replyRequestRef.current = { postId: post.id, controller };
-        post = feedRef.current.find(item => item.id === post.id) || post;
-        setIsReplyingToUser(true);
-        try {
+    // 回应帖子里用户的最后一条评论。评论在发起前已经存下，重试直接再调一次，不重复写入
+    const generateRepliesToUser = async (target: SocialPost) => {
+        const post = feedRef.current.find(item => item.id === target.id) || target;
+        const userContent = post.comments.filter(c => c.authorType === 'user').at(-1)?.content;
+        if (!userContent) return;
+        const count = await runGeneration(replyKey(post.id), '正在生成回复', async gen => {
+            if (!apiConfig.apiKey) throw new Error(NO_API);
             const selectedChars = selectSparkParticipants(post, [...characters].sort(() => 0.5 - Math.random()), characterHandles);
             const context = await buildGenerationContext(selectedChars);
-            if (controller.signal.aborted) return;
 
             // Tell the model who actually wrote the post — if it's the user themselves, replies
             // need to make sense as people responding to the user's own note (not strangers).
@@ -616,64 +574,65 @@ ${buildSparkCommentHistory(post)}
 [
   { "author": "网名 (Handle)", "charId": "角色ID或null", "content": "回复内容..." }
 ]`;
-            const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+            const data = await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
                 body: JSON.stringify({ model: apiConfig.model, messages: buildGenerationMessages(selectedChars, context, prompt), temperature: 0.8 }),
-                signal: controller.signal,
-                __sullyMeta: { appId: 'social', appName: 'Spark', purpose: '回复用户评论' },
-            } as RequestInit);
-            if (!response.ok) throw new Error(await apiErrorMessage(response));
-            const data = await safeResponseJson(response);
-            if (controller.signal.aborted) return;
+                signal: gen.signal,
+            }, 0, 0, { appId: 'social', appName: 'Spark', purpose: '回复用户评论' });
             const json = safeParseJSON(extractContent(data));
-            if (Array.isArray(json)) {
-                const newReplies: SocialComment[] = json
-                    .flatMap((c: any) => {
-                        const author = resolveSparkAuthor(c, selectedChars, characters, characterHandles, [socialProfile.name, userProfile.name]);
-                        if (!author || typeof c.content !== 'string' || !c.content.trim()) return [];
-                        const authorName = author.name;
-                        let avatar = `https://api.dicebear.com/7.x/notionists/svg?seed=${authorName}`;
-                        const char = author.character;
-                        if (char) avatar = char.avatar;
-                        return [{
-                            id: `cmt-reply-${Date.now()}-${Math.random()}`,
-                            authorName: authorName,
-                            authorAvatar: avatar,
-                            content: `回复 @${socialProfile.name}: ${c.content}`,
-                            likes: Math.floor(Math.random() * 10),
-                            isCharacter: !!char,
-                            authorType: char ? 'character' : 'stranger',
-                            authorCharId: char?.id,
-                        } as SocialComment];
-                    });
-                if (!newReplies.length) throw new Error('模型返回的回复身份不匹配，未添加回复');
-                if (newReplies.length > 0) {
-                    updatePostInFeed(post.id, current => ({
-                        ...current,
-                        comments: mergeSocialComments(current.comments || [], newReplies),
-                    }));
-                    addToast(`收到 ${newReplies.length} 条新回复`, 'info');
-                }
-            }
-        } catch (e: any) {
-            if (e?.name !== 'AbortError') addToast(`回复生成失败: ${e?.message || e}`, 'error');
-        } finally {
-            if (replyRequestRef.current?.controller === controller) {
-                replyRequestRef.current = null;
-                if (mountedRef.current) setIsReplyingToUser(false);
-            }
-        }
+            if (!json.length) throw new Error('模型返回的内容格式有误。请重试。');
+            const newReplies: SocialComment[] = json
+                .flatMap((c: any) => {
+                    const author = resolveSparkAuthor(c, selectedChars, characters, characterHandles, [socialProfile.name, userProfile.name]);
+                    if (!author || typeof c.content !== 'string' || !c.content.trim()) return [];
+                    const authorName = author.name;
+                    let avatar = `https://api.dicebear.com/7.x/notionists/svg?seed=${authorName}`;
+                    const char = author.character;
+                    if (char) avatar = char.avatar;
+                    return [{
+                        id: `cmt-reply-${Date.now()}-${Math.random()}`,
+                        authorName: authorName,
+                        authorAvatar: avatar,
+                        content: `回复 @${socialProfile.name}: ${c.content}`,
+                        likes: Math.floor(Math.random() * 10),
+                        isCharacter: !!char,
+                        authorType: char ? 'character' : 'stranger',
+                        authorCharId: char?.id,
+                    } as SocialComment];
+                });
+            if (!newReplies.length) throw new Error('模型返回的回复身份不匹配，未添加回复。请重试。');
+            gen.commit();
+            // 帖子在等待期间被删除时没有可写回的地方
+            return await addSparkComments(post.id, newReplies) ? newReplies.length : 0;
+        });
+        if (count) addToast(`收到 ${count} 条新回复`, 'info');
     };
 
-    const handleShare = async (targetId: string, isGroup: boolean) => {
-        if (!selectedPost) return;
+    // members 是能看到这张卡片的角色。选中即关闭面板，免得连点发出两张
+    const handleShare = async (address: { charId: string; groupId?: string }, members: string[]) => {
+        const kind = sharing;
+        const target = address.groupId ? '群聊' : '私聊';
+        setSharing(null);
         try {
-            await DB.saveMessage({ charId: isGroup ? 'user' : targetId, groupId: isGroup ? targetId : undefined, role: 'user', type: 'social_card', content: '[分享帖子]', metadata: { post: selectedPost } });
-            setShowShareModal(false);
+            if (kind === 'post' && selectedPost) {
+                const content = sparkPostShareText(selectedPost, socialProfile.name);
+                await DB.saveMessage({ ...address, role: 'user', type: 'social_card', content, metadata: { post: selectedPost } });
+                trackEvent('分享帖子到聊天', { 对象: target });
+            } else if (kind === 'profile') {
+                const share = sparkProfileShare(socialProfile, userSparkId);
+                // 早期资料里的头像可能还是整张 base64，消息里只存图片引用
+                if (share.avatar?.startsWith('data:')) share.avatar = await migrateDataUrlToRef(share.avatar);
+                await DB.saveMessage({ ...address, role: 'user', type: 'social_profile_card', content: sparkProfileShareText(share), metadata: { sparkProfile: share } });
+                trackEvent('分享 Spark 主页到聊天', { 对象: target });
+            } else return;
+            // 主动消息 2.0 的云端快照带着私聊历史和群聊背景，内容变了要重新上传
+            for (const char of characters) if (members.includes(char.id)) markAmsgStateDirty({ char, userProfile, groups, realtimeConfig });
             addToast('分享成功', 'success');
-            trackEvent('分享帖子到聊天');
-        } catch (e) { addToast('分享失败', 'error'); }
+        } catch (error) {
+            console.error('[Spark] 分享到聊天失败', { kind, target }, error);
+            addToast('分享失败', 'error');
+        }
     };
 
     const handleCreatePost = () => {
@@ -705,7 +664,7 @@ ${buildSparkCommentHistory(post)}
 
     const handleDeletePost = async (postId: string) => {
         const ok = await requestConfirm({
-            title: '删除这条帖子？',
+            title: '删除此帖子？',
             message: '帖子及所有评论删除后不可恢复。',
             confirmText: '删除',
             variant: 'danger',
@@ -735,7 +694,7 @@ ${buildSparkCommentHistory(post)}
     
     const handleSendComment = async () => { 
         if (!selectedPost || !commentInput.trim()) return; 
-        if (commentRequestRef.current?.postId === selectedPost.id || replyRequestRef.current) return;
+        if (commentsGen.running || replyGen.running) return;
 
         const userComment: SocialComment = {
                 id: `cmt-user-${Date.now()}`,
@@ -751,21 +710,21 @@ ${buildSparkCommentHistory(post)}
             comments: mergeSocialComments(current.comments || [], [userComment]),
         }));
         if (!updatedPost) return;
-        const contentToSend = commentInput; 
         setCommentInput(''); 
-        await generateRepliesToUser(updatedPost, contentToSend); 
+        commentsGen.dismiss();
+        await generateRepliesToUser(updatedPost); 
     };
 
     const handleOpenPost = (post: SocialPost) => {
         const livePost = feedRef.current.find(item => item.id === post.id) || post;
+        if (selectedPost && selectedPost.id !== post.id) stopGeneration(commentsKey(selectedPost.id));
         setSelectedPost(livePost);
         generateComments(livePost);
     };
 
     const handleClosePost = () => {
-        commentRequestRef.current?.controller.abort();
-        commentRequestRef.current = null;
-        setLoadingComments(false);
+        // 评论区是打开帖子时自动生成的，关掉帖子就是不看了；用户自己发的评论仍等回复
+        commentsGen.stop();
         setSelectedPost(null);
     };
 
@@ -777,16 +736,8 @@ ${buildSparkCommentHistory(post)}
             variant: 'danger',
         });
         if (!ok) return;
-        refreshRequestRef.current?.abort();
-        // 桌面组件发起的刷新也一起停掉，免得清空后又冒出一批
+        // 桌面组件发起的刷新也一起停掉，免得清空后又冒出一批。评论和回复找不到帖子就不写，不用逐个停
         abortSparkRefresh();
-        commentRequestRef.current?.controller.abort();
-        replyRequestRef.current?.controller.abort();
-        refreshRequestRef.current = null;
-        commentRequestRef.current = null;
-        replyRequestRef.current = null;
-        setLoadingComments(false);
-        setIsReplyingToUser(false);
         // 库里清空了才清列表、提示成功；失败只提示这一句，不再进「查看报错」
         try {
             await DB.clearSocialPosts();
@@ -808,7 +759,7 @@ ${buildSparkCommentHistory(post)}
     // 1. Feed Item (Glassmorphism)
     const renderFeedItem = (post: SocialPost) => (
         <div key={post.id} onClick={() => handleOpenPost(post)} className="min-w-0 bg-white/70 backdrop-blur-md rounded-2xl overflow-hidden shadow-sm hover:shadow-lg transition-all cursor-pointer active:scale-[0.98] border border-white/50 relative group">
-            <div className="aspect-[4/5] w-full flex items-center justify-center relative overflow-hidden" style={{ background: post.bgStyle }}>
+            <div className="aspect-[4/5] short:max-h-[55dvh] w-full flex items-center justify-center relative overflow-hidden" style={{ background: post.bgStyle }}>
                 {/* Decorative Overlay for "Premium" look */}
                 <div className="absolute inset-0 bg-white/5 backdrop-blur-[1px]"></div>
                 <div className="relative z-10 text-6xl drop-shadow-xl filter saturate-150 transform transition-transform group-hover:scale-110 duration-500">{codepointToEmoji(post.images[0])}</div>
@@ -824,13 +775,14 @@ ${buildSparkCommentHistory(post)}
                         <TokenImg value={post.authorAvatar} className="w-5 h-5 rounded-full object-cover shrink-0 ring-1 ring-white/50" />
                         <span className="text-[11px] text-slate-700 truncate font-medium">{post.authorName}</span>
                     </div>
-                    <div className="flex shrink-0 items-center gap-1 text-slate-400 group-hover:text-slate-600 transition-colors">
-                        <Icons.Heart filled={post.isLiked} className="w-4 h-4" onClick={(e) => handleLike(e, post)} />
-                        <span className="text-[10px] font-medium">{post.likes}</span>
-                    </div>
+                    <button type="button" aria-label={post.isLiked ? '取消点赞' : '点赞'} onClick={(e) => handleLike(e, post)} className="relative flex shrink-0 items-center gap-1 text-slate-400 group-hover:text-slate-600 transition-colors before:absolute before:-inset-y-3 before:-left-2 before:-right-3 before:content-['']">
+                        <Icons.Heart filled={post.isLiked} className="w-4 h-4" />
+                        <span className="text-[11px] text-slate-500 font-medium">{post.likes}</span>
+                    </button>
                 </div>
             </div>
-            <button onClick={(e) => { e.stopPropagation(); void handleDeletePost(post.id); }} className="absolute top-2 right-2 z-20 w-6 h-6 bg-black/20 text-white rounded-full flex items-center justify-center text-xs backdrop-blur-md opacity-0 group-hover:opacity-100 transition-opacity hover:bg-red-500/80">×</button>
+            {/* 触屏常显，只在有鼠标时才悬停浮现：悬停才出现的按钮会让 iOS 把第一次点按当成悬停，帖子要点两次才打开 */}
+            <button onClick={(e) => { e.stopPropagation(); void handleDeletePost(post.id); }} className="before:absolute before:content-[''] before:-inset-2 absolute top-2 right-2 z-20 w-6 h-6 bg-black/20 text-white rounded-full flex items-center justify-center text-xs backdrop-blur-md [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 transition-opacity hover:bg-red-500/80">×</button>
         </div>
     );
 
@@ -849,21 +801,21 @@ ${buildSparkCommentHistory(post)}
                    We want the whole overlay content to slide up. 
                    We ensure this doesn't re-render on state changes like comments.
                 */}
-                <div className="flex-1 w-full h-full flex flex-col animate-slide-up relative overflow-hidden">
+                <div className="sully-side-inset flex-1 w-full h-full flex flex-col animate-slide-up relative overflow-hidden">
                     {/* Header —— 自理安全区：--chrome-top 让开刘海和 SullyOS 状态栏（非刘海设备保底 12px） */}
-                    <div className="flex items-center justify-between px-4 bg-white/60 backdrop-blur-xl border-b border-white/20 shrink-0 relative z-20" style={{ paddingTop: 'max(12px, var(--chrome-top))', paddingBottom: '12px' }}>
+                    <div className="sully-side-bleed short-kb:hidden flex items-center justify-between px-4 bg-white/60 backdrop-blur-xl border-b border-white/20 shrink-0 relative z-20" style={{ paddingTop: 'max(12px, var(--chrome-top))', paddingBottom: '12px' }}>
                         <BackButton onClick={handleClosePost} className="text-slate-800" />
                         <div className="flex items-center gap-2">
                             <TokenImg value={selectedPost.authorAvatar} className="w-8 h-8 rounded-full object-cover border border-white/50" />
                             <span className="text-sm font-bold text-slate-800">{selectedPost.authorName}</span>
                         </div>
-                        <button onClick={() => { setShowShareModal(true); trackEvent('打开分享帖子面板'); }} className="p-2 -m-2 active:opacity-60"><Icons.Share onClick={() => setShowShareModal(true)} className="w-6 h-6 text-slate-800 cursor-pointer hover:text-[#ff2442]" /></button>
+                        <button onClick={() => { setSharing('post'); trackEvent('打开分享帖子面板'); }} className="p-2 -m-2 active:opacity-60"><Icons.Share className="w-6 h-6 text-slate-800 cursor-pointer hover:text-[#ff2442]" /></button>
                     </div>
 
                     {/* Scrollable Area */}
                     <div ref={detailScrollRef} className="flex-1 overflow-y-auto no-scrollbar pb-24">
                         {/* Main Visual */}
-                        <div className="w-full aspect-square flex items-center justify-center text-[8rem] relative overflow-hidden" style={{ background: selectedPost.bgStyle }}>
+                        <div className="w-full aspect-square short:max-h-[60dvh] flex items-center justify-center text-[8rem] relative overflow-hidden" style={{ background: selectedPost.bgStyle }}>
                             <div className="absolute inset-0 bg-gradient-to-b from-transparent to-black/10"></div>
                             {/* Removed animate-bounce-slow to prevent reflow jitter */}
                             <div className="relative z-10 drop-shadow-2xl filter saturate-125">{codepointToEmoji(selectedPost.images[0])}</div>
@@ -876,18 +828,17 @@ ${buildSparkCommentHistory(post)}
                             <div className="flex gap-2 flex-wrap pt-2">
                                 {visibleSocialPostTags(selectedPost).map(t => <span key={t} className="text-xs font-bold text-blue-600 bg-blue-50/50 backdrop-blur-sm border border-blue-100 px-2.5 py-1 rounded-full">#{t}</span>)}
                             </div>
-                            <div className="text-xs text-slate-400 font-medium border-b border-slate-100/50 pb-6">{new Date(selectedPost.timestamp).toLocaleDateString()}</div>
+                            <div className="text-xs text-slate-500 font-medium border-b border-slate-100/50 pb-6">{new Date(selectedPost.timestamp).toLocaleDateString()}</div>
                         </div>
 
                         {/* Comments Section */}
                         <div className="px-6 pb-6">
                             <div className="text-sm font-bold text-slate-800 mb-6 flex items-center gap-2">
                                 <span>共 {selectedPost.comments.length} 条评论</span>
-                                {(loadingComments || isReplyingToUser) && <div className="w-3 h-3 border-2 border-slate-300 border-t-[#ff2442] rounded-full animate-spin"></div>}
                             </div>
                             
                             <div className="space-y-6">
-                                {selectedPost.comments.length === 0 && !loadingComments && <div className="text-center text-slate-300 text-xs py-10">快来抢沙发...</div>}
+                                {selectedPost.comments.length === 0 && !commentsGen.running && !commentsGen.failure && <div className="text-center text-slate-500 text-xs py-10">快来抢沙发...</div>}
                                 {selectedPost.comments.map(c => (
                                     <div key={c.id} className="flex gap-3 animate-fade-in group">
                                         <TokenImg value={c.authorAvatar} className="w-9 h-9 rounded-full object-cover shrink-0 border border-slate-100" />
@@ -896,41 +847,42 @@ ${buildSparkCommentHistory(post)}
                                                 <span className={`text-xs font-bold ${c.isCharacter ? 'text-slate-800' : 'text-slate-500'}`}>{c.authorName}</span>
                                                 <div className="flex items-center gap-1 text-slate-400 cursor-pointer hover:text-[#ff2442]">
                                                     <Icons.Heart filled={false} className="w-3.5 h-3.5" />
-                                                    <span className="text-[10px]">{c.likes}</span>
+                                                    <span className="text-[11px] text-slate-500">{c.likes}</span>
                                                 </div>
                                             </div>
                                             <p className="text-[13px] text-slate-700 mt-0.5 leading-normal font-light">{c.content}</p>
                                         </div>
                                     </div>
                                 ))}
+                                <GenerationStatus generation={commentsGen} onRetry={() => void generateComments(selectedPost)} />
+                                <GenerationStatus generation={replyGen} onRetry={() => void generateRepliesToUser(selectedPost)} layout="inline" />
                                 <div ref={commentsEndRef} />
                             </div>
                         </div>
                     </div>
 
                     {/* Bottom Input Bar - Absolute to sit on top of scroll area at bottom */}
-                    <div className="absolute bottom-0 w-full pb-[var(--safe-bottom,0px)] z-30 pointer-events-none">
-                         <div className="pointer-events-auto h-16 bg-white/80 backdrop-blur-xl border-t border-white/40 px-4 flex items-center justify-between gap-4 shadow-[0_-4px_20px_rgba(0,0,0,0.03)]">
+                    <div className="absolute bottom-0 left-0 w-full pb-[var(--safe-bottom,0px)] z-30 pointer-events-none">
+                         <div className="pointer-events-auto h-16 bg-white/80 backdrop-blur-xl border-t border-white/40 pl-[max(1rem,var(--safe-left,0px))] pr-[max(1rem,var(--safe-right,0px))] flex items-center justify-between gap-4 shadow-[0_-4px_20px_rgba(0,0,0,0.03)]">
                             <div className="flex-1 bg-slate-100/50 rounded-full px-5 py-2.5 flex items-center gap-2 focus-within:bg-white focus-within:ring-1 focus-within:ring-slate-200 transition-all border border-transparent focus-within:border-slate-200">
                                 <input 
                                     value={commentInput}
                                     onChange={(e) => setCommentInput(e.target.value)}
                                     onKeyDown={(e) => e.key === 'Enter' && handleSendComment()}
-                                    disabled={loadingComments || isReplyingToUser}
                                     placeholder="说点什么..."
                                     className="bg-transparent text-sm w-full outline-none text-slate-800 placeholder:text-slate-400 disabled:opacity-50"
                                 />
-                                {commentInput.trim() && <button disabled={loadingComments || isReplyingToUser} onClick={handleSendComment} className="text-[#ff2442] font-bold text-sm animate-fade-in disabled:opacity-40">发送</button>}
+                                {commentInput.trim() && <button disabled={commentsGen.running || replyGen.running} onClick={handleSendComment} className="relative before:absolute before:content-[''] before:-inset-y-2.5 before:-inset-x-2 shrink-0 text-[#ff2442] font-bold text-sm animate-fade-in disabled:opacity-40">发送</button>}
                             </div>
                             <div className="flex gap-5 text-slate-600 shrink-0 items-center">
-                                <div className="flex flex-col items-center gap-0.5">
-                                    <Icons.Heart filled={selectedPost.isLiked} onClick={(e) => handleLike(e, selectedPost)} className="w-6 h-6" />
+                                <button type="button" aria-label={selectedPost.isLiked ? '取消点赞' : '点赞'} onClick={(e) => handleLike(e, selectedPost)} className="relative flex flex-col items-center gap-0.5 before:absolute before:-inset-x-2 before:inset-y-0 before:content-['']">
+                                    <Icons.Heart filled={selectedPost.isLiked} className="w-6 h-6" />
                                     <span className="text-[10px] font-medium">{selectedPost.likes}</span>
-                                </div>
-                                <div className="flex flex-col items-center gap-0.5">
-                                    <Icons.Star filled={selectedPost.isCollected} onClick={() => { updatePostInFeed(selectedPost.id, current => ({ ...current, isCollected: !current.isCollected })); trackEvent('收藏一条帖子', { action: selectedPost.isCollected ? 'uncollect' : 'collect' }); }} className="w-6 h-6" />
+                                </button>
+                                <button type="button" aria-label={selectedPost.isCollected ? '取消收藏' : '收藏'} onClick={() => { updatePostInFeed(selectedPost.id, current => ({ ...current, isCollected: !current.isCollected })); trackEvent('收藏一条帖子', { action: selectedPost.isCollected ? 'uncollect' : 'collect' }); }} className="relative flex flex-col items-center gap-0.5 before:absolute before:-inset-x-2 before:inset-y-0 before:content-['']">
+                                    <Icons.Star filled={selectedPost.isCollected} className="w-6 h-6" />
                                     <span className="text-[10px] font-medium">{selectedPost.isCollected ? '已收藏' : '收藏'}</span>
-                                </div>
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -948,7 +900,7 @@ ${buildSparkCommentHistory(post)}
             <Modal isOpen={showSettings} title="管理" onClose={() => setShowSettings(false)} footer={<button onClick={() => void handleClearFeed()} className={MODAL_DANGER_SOFT_BUTTON_CLASS}>清空推荐流</button>}>
                 <div className="space-y-6">
                     <div className="space-y-6 px-1">
-                        <p className="text-xs text-slate-400 bg-slate-50 p-2 rounded-lg">
+                        <p className="text-xs text-slate-500 bg-slate-50 p-2 rounded-lg">
                             为角色添加“马甲”。AI 发帖时会根据内容选择合适的身份。
                         </p>
                         {/* 分组筛选（没建分组时不渲染） */}
@@ -958,7 +910,7 @@ ${buildSparkCommentHistory(post)}
                                 <div className="flex items-center gap-2">
                                     <TokenImg value={c.avatar} className="w-6 h-6 rounded-full object-cover" />
                                     <span className="text-sm font-bold text-slate-700">{c.name}</span>
-                                    <button onClick={() => addSubAccount(c.id)} className="ml-auto text-[10px] bg-[#ff2442] text-white px-2 py-1 rounded-full shadow-sm active:scale-95 transition-transform">+ 添加马甲</button>
+                                    <button onClick={() => addSubAccount(c.id)} className="relative before:absolute before:content-[''] before:-inset-y-1.5 before:inset-x-0 ml-auto text-xs bg-[#ff2442] text-white px-2 py-1 rounded-full shadow-sm active:scale-95 transition-transform">+ 添加马甲</button>
                                 </div>
                                 
                                 <div className="space-y-2 pl-4 border-l-2 border-slate-100">
@@ -966,7 +918,7 @@ ${buildSparkCommentHistory(post)}
                                         <div key={acct.id} className="bg-white p-3 rounded-xl border border-slate-100 shadow-sm space-y-2 relative group">
                                             <div className="flex gap-2">
                                                 <div className="flex-1">
-                                                    <label className="text-[9px] text-slate-400 uppercase font-bold">网名</label>
+                                                    <label className="text-xs text-slate-500 uppercase font-bold">网名</label>
                                                     <input 
                                                         value={acct.handle} 
                                                         onChange={(e) => updateSubAccount(c.id, acct.id, 'handle', e.target.value)} 
@@ -975,14 +927,14 @@ ${buildSparkCommentHistory(post)}
                                                 </div>
                                                 <button 
                                                     onClick={() => void deleteSubAccount(c.id, acct.id)}
-                                                    className="text-slate-300 hover:text-red-400 p-1"
+                                                    className="relative before:absolute before:content-[''] before:inset-y-0 before:-left-2 before:-right-4 text-slate-500 hover:text-red-400 p-1"
                                                     title="删除"
                                                 >
                                                     ×
                                                 </button>
                                             </div>
                                             <div>
-                                                <label className="text-[9px] text-slate-400 uppercase font-bold">备注</label>
+                                                <label className="text-xs text-slate-500 uppercase font-bold">备注</label>
                                                 <input 
                                                     value={acct.note} 
                                                     onChange={(e) => updateSubAccount(c.id, acct.id, 'note', e.target.value)} 
@@ -993,7 +945,7 @@ ${buildSparkCommentHistory(post)}
                                         </div>
                                     ))}
                                     {(characterHandles[c.id]?.length || 0) === 0 && (
-                                        <div className="text-[10px] text-red-400 italic flex items-center gap-1"><Warning size={12} weight="bold" /> 请至少保留一个身份</div>
+                                        <div className="text-xs text-red-600 italic flex items-center gap-1"><Warning size={12} weight="bold" /> 请至少保留一个身份</div>
                                     )}
                                 </div>
                             </div>
@@ -1002,39 +954,50 @@ ${buildSparkCommentHistory(post)}
                     {retention && (
                         <div className="space-y-2 pt-3 border-t border-slate-100">
                             <div className="text-sm font-bold text-slate-700">帖子保留</div>
-                            {renderRetentionRow('最多留', SPARK_MAX_POSTS_OPTIONS, retention.maxPosts, sparkMaxPostsLabel, maxPosts => void changeRetention({ ...retention, maxPosts }))}
-                            {renderRetentionRow('保存多久', SPARK_KEEP_DAYS_OPTIONS, retention.keepDays, sparkKeepDaysLabel, keepDays => void changeRetention({ ...retention, keepDays }))}
-                            <p className="text-[10px] text-slate-400">每次刷新后清理较早的帖子，两条哪条先到按哪条。收藏的和你自己发的不删，也不占条数。</p>
+                            {renderRetentionRow('最多保留', SPARK_MAX_POSTS_OPTIONS, retention.maxPosts, sparkMaxPostsLabel, maxPosts => void changeRetention({ ...retention, maxPosts }))}
+                            {renderRetentionRow('保存时长', SPARK_KEEP_DAYS_OPTIONS, retention.keepDays, sparkKeepDaysLabel, keepDays => void changeRetention({ ...retention, keepDays }))}
+                            <p className="text-xs leading-relaxed text-slate-500">每次刷新后清理较早的帖子，满足任一条件即清理。收藏的帖子和你发布的帖子不会清理，也不计入条数。</p>
                         </div>
                     )}
                 </div>
             </Modal>
 
-            <Modal isOpen={showShareModal} title="分享帖子" onClose={() => setShowShareModal(false)}>
+            <Modal isOpen={!!sharing} title={sharing === 'profile' ? '分享主页' : '分享帖子'} onClose={() => setSharing(null)}>
                 {/* 分组筛选（没建分组时不渲染） */}
                 <CharacterGroupFilterBar characters={characters} groups={characterGroups} value={shareGroupId} onChange={setShareGroupId} className="mb-1 px-2" />
                 <div className="grid grid-cols-4 gap-4 p-2">
                     {filterCharactersByGroup(characters, characterGroups, shareGroupId).map(c => (
-                        <button key={c.id} onClick={() => handleShare(c.id, false)} className="flex flex-col items-center gap-2 group">
+                        <button key={c.id} onClick={() => handleShare({ charId: c.id }, [c.id])} className="flex flex-col items-center gap-2 group">
                             <TokenImg value={c.avatar} className="w-12 h-12 rounded-full object-cover border border-slate-100 group-active:scale-90 transition-transform" />
                             <span className="text-[10px] text-slate-600 truncate w-full text-center">{c.name}</span>
                         </button>
                     ))}
                 </div>
+                {groups.length > 0 && (<>
+                    <h4 className="mt-3 px-2 text-xs font-bold text-slate-500">群聊</h4>
+                    <div className="grid grid-cols-4 gap-4 p-2">
+                        {groups.map(g => (
+                            <button key={g.id} onClick={() => handleShare({ charId: 'user', groupId: g.id }, g.members)} className="flex flex-col items-center gap-2 group">
+                                <span className="block w-12 h-12 rounded-2xl overflow-hidden border border-slate-100 group-active:scale-90 transition-transform"><GroupAvatar group={g} characters={characters} /></span>
+                                <span className="text-[10px] text-slate-600 truncate w-full text-center">{g.name}</span>
+                            </button>
+                        ))}
+                    </div>
+                </>)}
             </Modal>
 
             {/* --- Create Post Modal (Full Screen Overlay) --- */}
             {isCreateOpen && (
-                <div className="absolute inset-0 z-50 bg-white flex flex-col animate-slide-up">
+                <div className="sully-side-inset absolute inset-0 z-50 bg-white flex flex-col short-kb:block short-kb:overflow-y-auto animate-slide-up">
                     {/* Create Header —— 自理安全区：外层扛 chrome-top + 背景，内层保持 h-14 内容栏（同主栏，避开 border-box 吃 padding） */}
-                    <div className="sticky top-0 z-20 bg-white border-b border-slate-50" style={{ paddingTop: 'var(--chrome-top)' }}>
+                    <div className="sully-side-bleed sticky short-kb:static top-0 z-20 bg-white border-b border-slate-50" style={{ paddingTop: 'var(--chrome-top)' }}>
                         <div className="h-14 flex items-center justify-between px-4">
-                            <button onClick={() => setIsCreateOpen(false)} className="text-slate-600 text-sm font-bold px-2 py-1">取消</button>
+                            <button onClick={() => setIsCreateOpen(false)} className="relative before:absolute before:content-[''] before:-inset-1.5 text-slate-600 text-sm font-bold px-2 py-1">取消</button>
                             <span className="text-sm font-bold text-slate-800">发布笔记</span>
                             <button
                                 onClick={handleCreatePost}
                                 disabled={!newPostContent.trim()}
-                                className={`px-4 py-1.5 rounded-full text-xs font-bold text-white transition-all ${newPostContent.trim() ? 'bg-[#ff2442] shadow-md shadow-red-200' : 'bg-slate-200 text-slate-400'}`}
+                                className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all ${newPostContent.trim() ? 'text-white bg-[#ff2442] shadow-md shadow-red-200' : 'bg-slate-200 text-slate-400'}`}
                             >
                                 发布
                             </button>
@@ -1058,7 +1021,7 @@ ${buildSparkCommentHistory(post)}
                         
                         {/* Sticker Selector - Flowing after text */}
                         <div className="mt-4 pt-4 border-t border-slate-50">
-                            <p className="text-[10px] font-bold text-slate-400 uppercase mb-2">添加心情贴纸</p>
+                            <p className="text-xs font-bold text-slate-500 uppercase mb-2">添加心情贴纸</p>
                             <div className="flex gap-4 overflow-x-auto pb-2 no-scrollbar">
                                 {STICKER_OPTIONS.map(sticker => (
                                     <button
@@ -1081,14 +1044,14 @@ ${buildSparkCommentHistory(post)}
                 {/* Top Nav - Glass —— 自理安全区：外层扛 chrome-top + 背景（无固定高度，padding 正常撑开到刘海/灵动岛下），
                     内层保持 h-11 内容栏、文字居中。不能把 paddingTop 直接加到 h-11 上：border-box 会把 padding 吃进
                     固定高度，content-box 塌成 0，文字被挤到白条下沿、跨在白/渐变交界上被劈开。sticky 必须留在外层。 */}
-                <div className="sticky top-0 z-30 bg-white/60 backdrop-blur-xl border-b border-white/20" style={{ paddingTop: 'var(--chrome-top)' }}>
+                <div className="sully-side-bleed short-kb:hidden sticky top-0 z-30 bg-white/60 backdrop-blur-xl border-b border-white/20" style={{ paddingTop: 'var(--chrome-top)' }}>
                     <div className="h-11 flex items-center justify-between px-4">
                         <BackButton onClick={closeApp} className="text-slate-800" />
                         <div className="flex gap-6 text-base font-bold text-slate-300">
                             <button className={`${activeTab === 'home' ? 'text-slate-800 scale-110 border-b-2 border-[#ff2442] pb-1' : 'hover:text-slate-500'} transition-all`} onClick={() => { setActiveTab('home'); trackEvent('切换 Spark 主标签', { tab: 'home' }); }}>发现</button>
                             <button className={`${activeTab === 'me' ? 'text-slate-800 scale-110 border-b-2 border-[#ff2442] pb-1' : 'hover:text-slate-500'} transition-all`} onClick={() => { setActiveTab('me'); trackEvent('切换 Spark 主标签', { tab: 'me' }); }}>我的</button>
                         </div>
-                        <button onClick={() => { setShowSettings(true); trackEvent('打开身份管理面板'); }} className="text-slate-800 font-bold text-sm">管理</button>
+                        <button onClick={() => { setShowSettings(true); trackEvent('打开身份管理面板'); }} className="relative before:absolute before:content-[''] before:-inset-2.5 text-slate-800 font-bold text-sm">管理</button>
                     </div>
                 </div>
 
@@ -1099,10 +1062,10 @@ ${buildSparkCommentHistory(post)}
                         <div className="p-2 min-h-full">
                             {/* Refresh Button - Above Posts */}
                             <div className="flex items-center justify-center py-3">
-                                {isRefreshing ? (
-                                    <div className="text-center text-xs text-[#ff2442] font-bold animate-pulse flex items-center gap-2">
-                                        <div className="w-4 h-4 border-2 border-[#ff2442] border-t-transparent rounded-full animate-spin"></div> 正在获取新鲜事...
-                                    </div>
+                                {isRefreshing || refreshGen.failure ? (
+                                    // 桌面组件自动刷新时没有 refreshGen，也能在这里停
+                                    <GenerationStatus layout="inline" className="w-full max-w-sm" onRetry={handleRefresh}
+                                        generation={{ ...refreshGen, running: isRefreshing, label: '正在获取新动态', canStop: refreshGen.running ? refreshGen.canStop : true, stop: refreshGen.running ? refreshGen.stop : abortSparkRefresh }} />
                                 ) : (
                                     <button onClick={handleRefresh} className="px-6 py-2 bg-white/80 backdrop-blur-md rounded-full text-xs font-bold text-slate-500 shadow-sm border border-white hover:text-[#ff2442] active:scale-95 transition-all">
                                         点击刷新推荐流
@@ -1120,7 +1083,7 @@ ${buildSparkCommentHistory(post)}
                         <div className="min-h-full bg-white/80 backdrop-blur-xl animate-fade-in">
                             {/* Profile Header (Enhanced) */}
                             <div className="relative group">
-                                <div className="h-40 w-full overflow-hidden bg-slate-200 relative cursor-pointer" onClick={() => userBgInputRef.current?.click()}>
+                                <div className="h-40 w-full overflow-hidden bg-slate-200 relative cursor-pointer" onClick={userBgPicker.open}>
                                     {userBgImage ? (
                                         <TokenImg value={userBgImage} className="w-full h-full object-cover" />
                                     ) : (
@@ -1129,24 +1092,23 @@ ${buildSparkCommentHistory(post)}
                                     <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
                                         <span className="text-white text-xs font-bold bg-black/30 px-3 py-1 rounded-full backdrop-blur-md">更换背景</span>
                                     </div>
-                                    <input type="file" ref={userBgInputRef} className="hidden" accept="image/*" onChange={handleUserBgUpload} />
                                 </div>
                                 
                                 <div className="px-6 relative -mt-12 flex justify-between items-end">
                                     {/* Social Avatar - Clickable to change */}
-                                    <div className="w-24 h-24 rounded-full p-1 bg-white/90 backdrop-blur-md shadow-lg relative group cursor-pointer" onClick={() => socialAvatarInputRef.current?.click()}>
+                                    <div className="w-24 h-24 rounded-full p-1 bg-white/90 backdrop-blur-md shadow-lg relative group cursor-pointer" onClick={socialAvatarPicker.open}>
                                         <TokenImg value={socialProfile.avatar} className="w-full h-full rounded-full object-cover" />
                                         <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/20 rounded-full">
                                             <span className="text-white text-[10px] font-bold">更换</span>
                                         </div>
-                                        <input type="file" ref={socialAvatarInputRef} className="hidden" accept="image/*" onChange={handleSocialAvatarUpload} />
                                     </div>
 
                                     <div className="flex gap-2 mb-2">
                                         <button onClick={() => { setIsEditingId(!isEditingId); if(isEditingId) saveUserProfileChanges(); }} className="px-4 py-1.5 rounded-full border border-slate-200/60 bg-white/50 backdrop-blur-sm text-xs font-bold text-slate-600 hover:bg-white transition-colors">
                                             {isEditingId ? '保存资料' : '编辑资料'}
                                         </button>
-                                        <button className="p-1.5 rounded-full border border-slate-200/60 bg-white/50 backdrop-blur-sm text-slate-600 hover:bg-white transition-colors"><Icons.Share className="w-4 h-4" /></button>
+                                        {/* 编辑中的内容还没保存，先不提供分享 */}
+                                        {!isEditingId && <button aria-label="分享主页" onClick={() => { setSharing('profile'); trackEvent('打开分享 Spark 主页面板'); }} className="relative before:absolute before:-inset-1.5 before:content-[''] p-1.5 rounded-full border border-slate-200/60 bg-white/50 backdrop-blur-sm text-slate-600 hover:bg-white transition-colors"><Icons.Share className="w-4 h-4" /></button>}
                                     </div>
                                 </div>
                             </div>
@@ -1163,7 +1125,7 @@ ${buildSparkCommentHistory(post)}
                                 )}
 
                                 <div className="flex items-center gap-2 mt-1">
-                                    <span className="text-xs text-slate-400">Spark 号：</span>
+                                    <span className="text-xs text-slate-500">Spark 号：</span>
                                     {isEditingId ? (
                                         <input 
                                             value={userSparkId} 
@@ -1171,7 +1133,7 @@ ${buildSparkCommentHistory(post)}
                                             className="text-xs font-mono text-slate-600 bg-slate-100 px-1 rounded outline-none border-b border-primary w-24"
                                         />
                                     ) : (
-                                        <span className="text-xs text-slate-400 font-mono">{userSparkId}</span>
+                                        <span className="text-xs text-slate-500 font-mono">{userSparkId}</span>
                                     )}
                                 </div>
                                 
@@ -1186,7 +1148,7 @@ ${buildSparkCommentHistory(post)}
                                 ) : (
                                     socialProfile.bio?.trim()
                                         ? <p className="text-sm text-slate-600 mt-3 leading-relaxed font-light">{socialProfile.bio}</p>
-                                        : <p className="text-sm text-slate-400 mt-3">还没有简介</p>
+                                        : <p className="text-sm text-slate-400 mt-3">暂无简介</p>
                                 )}
 
                                 <div className="flex gap-6 mt-5 bg-white/40 p-4 rounded-2xl border border-white/50 shadow-sm">
@@ -1204,7 +1166,7 @@ ${buildSparkCommentHistory(post)}
                                             ) : (
                                                 <span className="block font-bold text-slate-800">{socialProfile[key]?.trim() || fallback}</span>
                                             )}
-                                            <span className="text-[10px] text-slate-400">{label}</span>
+                                            <span className="text-[11px] text-slate-500">{label}</span>
                                         </div>
                                     ))}
                                 </div>
@@ -1220,12 +1182,12 @@ ${buildSparkCommentHistory(post)}
                                 <div className="columns-2 gap-2 space-y-2">
                                     {feed.filter(p => profileTab === 'notes' ? (p.authorType === 'user' || (!p.authorType && p.authorName === socialProfile.name)) : p.isCollected).map(post => (
                                         <div key={post.id} onClick={() => handleOpenPost(post)} className="break-inside-avoid bg-white rounded-xl overflow-hidden shadow-sm border border-slate-100 cursor-pointer">
-                                            <div className="aspect-[4/5] flex items-center justify-center text-4xl" style={{ background: post.bgStyle }}>{codepointToEmoji(post.images[0])}</div>
+                                            <div className="aspect-[4/5] short:max-h-[55dvh] w-full flex items-center justify-center text-4xl" style={{ background: post.bgStyle }}>{codepointToEmoji(post.images[0])}</div>
                                             <div className="p-3">
                                                 <h4 className="text-xs font-bold text-slate-800 line-clamp-2 leading-tight">{post.title}</h4>
                                                 <div className="flex justify-between items-center mt-2">
-                                                    <div className="flex items-center gap-1"><TokenImg value={post.authorAvatar} className="w-3 h-3 rounded-full" /><span className="text-[9px] text-slate-400 truncate w-12">{post.authorName}</span></div>
-                                                    <div className="flex items-center gap-0.5 text-slate-400"><Icons.Heart filled={post.isLiked} className="w-3 h-3" /><span className="text-[9px]">{post.likes}</span></div>
+                                                    <div className="flex items-center gap-1"><TokenImg value={post.authorAvatar} className="w-3 h-3 rounded-full" /><span className="text-[10px] text-slate-500 truncate w-14">{post.authorName}</span></div>
+                                                    <div className="flex items-center gap-0.5 text-slate-400"><Icons.Heart filled={post.isLiked} className="w-3 h-3" /><span className="text-[10px] text-slate-500">{post.likes}</span></div>
                                                 </div>
                                             </div>
                                         </div>
@@ -1243,7 +1205,7 @@ ${buildSparkCommentHistory(post)}
                 </div>
 
                 {/* Bottom Navigation - Floating Glass Island (Only shown when not creating) */}
-                <div className="absolute bottom-6 left-1/2 -translate-x-1/2 w-[90%] h-16 bg-white/80 backdrop-blur-2xl rounded-full shadow-[0_8px_32px_rgba(0,0,0,0.12)] border border-white/50 flex items-center justify-around z-40">
+                <div className="absolute bottom-6 short-kb:hidden left-1/2 -translate-x-1/2 w-[90%] h-16 bg-white/80 backdrop-blur-2xl rounded-full shadow-[0_8px_32px_rgba(0,0,0,0.12)] border border-white/50 flex items-center justify-around z-40">
                     <button onClick={() => { setActiveTab('home'); trackEvent('切换 Spark 主标签', { tab: 'home' }); }} className={`text-sm font-medium flex flex-col items-center justify-center gap-0.5 transition-all w-12 h-12 rounded-full ${activeTab === 'home' ? 'text-slate-900 bg-white shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}>
                         <House size={24} weight={activeTab === 'home' ? 'fill' : 'regular'} />
                     </button>
@@ -1255,6 +1217,8 @@ ${buildSparkCommentHistory(post)}
             </div>
 
             {selectedPost && renderDetail()}
+            {userBgPicker.input}
+            {socialAvatarPicker.element}
             {confirmDialog}
         </div>
     );

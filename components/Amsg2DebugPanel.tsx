@@ -78,7 +78,7 @@ const NextUp: React.FC<{ view: Amsg2DebugTaskView; nowMs: number }> = ({ view, n
         <div className="px-1 pt-1 pb-3">
             <div className="text-xs font-bold text-slate-500">{view.charName}的下一条</div>
             {occurrenceMs == null ? (
-                <div className="mt-2 text-sm text-rose-500">时间读不出来：{task.firstSendTime}</div>
+                <div className="mt-2 text-sm text-rose-500">时间无法读取：{task.firstSendTime}</div>
             ) : state === 'firing' ? (
                 <div className="mt-1.5 flex items-center gap-2 text-primary">
                     <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
@@ -91,8 +91,8 @@ const NextUp: React.FC<{ view: Amsg2DebugTaskView; nowMs: number }> = ({ view, n
             {occurrenceMs != null && (
                 <p className="mt-1.5 text-xs text-slate-500">
                     {state === 'firing'
-                        ? `原定 ${hhmm(occurrenceMs)}，写好就推送`
-                        : `${whenLabel(cronTickMs ?? occurrenceMs, nowMs)} 开始写，写好就推送`}
+                        ? `原定 ${hhmm(occurrenceMs)}，生成后推送`
+                        : `${whenLabel(cronTickMs ?? occurrenceMs, nowMs)} 开始生成，完成后推送`}
                 </p>
             )}
             <div className="mt-2.5 flex flex-wrap gap-1.5 text-[11px]">
@@ -100,7 +100,7 @@ const NextUp: React.FC<{ view: Amsg2DebugTaskView; nowMs: number }> = ({ view, n
                 <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">{describeExpirePolicy(task.expirePolicy)}</span>
                 <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 max-w-full truncate">{describeTaskMode(task)}</span>
             </div>
-            {!view.charEnabled && <p className="mt-2 text-xs text-amber-600">这个角色的主动消息关着，到点也不会发。</p>}
+            {!view.charEnabled && <p className="mt-2 text-xs text-amber-600">该角色的主动消息已关闭，到点不会发送。</p>}
             {task.lastError && <p className="mt-2 text-xs text-rose-500 break-all">上次出错：{task.lastError}</p>}
         </div>
     );
@@ -113,8 +113,8 @@ const TaskRow: React.FC<{ view: Amsg2DebugTaskView; nowMs: number }> = ({ view, 
         <li className="py-2 flex items-baseline justify-between gap-3 text-[13px]">
             <span className={`min-w-0 truncate ${dead ? 'text-slate-400' : 'text-slate-700'}`}>
                 {view.charName}
-                {!view.charEnabled && <span className="ml-1.5 text-[11px] text-amber-600">已关</span>}
-                {task.lastError && <span className="ml-1.5 text-[11px] text-rose-500">出过错</span>}
+                {!view.charEnabled && <span className="ml-1.5 text-[11px] text-amber-600">已关闭</span>}
+                {task.lastError && <span className="ml-1.5 text-[11px] text-rose-500">曾出错</span>}
             </span>
             {/* 过点的只说「原定几点」，不说「没发」：这里纯本地推算、不查远端，发没发它并不知道。
                 要分辨发没发，看设置面板里那条任务的进度（它会拿远端底账对账）。 */}
@@ -150,8 +150,8 @@ const HealthLine: React.FC<{ health: SwChannelHealth | null }> = ({ health }) =>
     const [dot, text] = health?.status === 'ok'
         ? ['bg-emerald-500', '通知通道正常']
         : health?.status === 'fallback-only'
-            ? ['bg-amber-500', '实时提醒没接上，消息会晚几秒到，不会丢']
-            : ['bg-slate-300', '还没收到过消息，暂时看不出通道状况'];
+            ? ['bg-amber-500', '实时提醒未连接，消息会延迟几秒送达，不会丢失']
+            : ['bg-slate-300', '尚未收到过消息，暂时无法判断通道状况'];
     return (
         <div className="flex items-start gap-2 px-1 text-xs text-slate-500">
             <span className={`mt-[5px] w-1.5 h-1.5 rounded-full shrink-0 ${dot}`} />
@@ -393,8 +393,8 @@ const Amsg2DebugPanel: React.FC = () => {
             <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain no-scrollbar">
                 {next ? <NextUp view={next} nowMs={nowMs} /> : (
                     <div className="px-1 pt-2 pb-4">
-                        <p className="text-sm text-slate-600">现在没有排好的主动消息</p>
-                        <p className="mt-1 text-xs text-slate-400">角色排了消息后，倒计时会出现在这里。</p>
+                        <p className="text-sm text-slate-600">暂无已安排的主动消息</p>
+                        <p className="mt-1 text-xs text-slate-400">角色安排消息后，此处会显示倒计时。</p>
                     </div>
                 )}
 

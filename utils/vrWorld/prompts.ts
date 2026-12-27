@@ -1,3 +1,4 @@
+import { splitInlineThinking } from '../assistantThinking';
 import { socialReadingClock } from '../timezone';
 /**
  * 「彼方」prompt 构造与输出解析。
@@ -680,8 +681,7 @@ export function parseSignalOutput(raw: string, mode: 'append' | 'start', cap: nu
 
     if (lines.length === 0) {
         // 兜底：剥掉所有已知标签与 <think>，取前 1~2 非空行
-        const cleaned = raw
-            .replace(/<think>[\s\S]*?<\/think>/gi, '')
+        const cleaned = splitInlineThinking(raw).content
             .replace(/<动态>[\s\S]*?<\/动态>/g, '')
             .replace(/<标题>[\s\S]*?<\/标题>/g, '')
             .replace(/<主题>[\s\S]*?<\/主题>/g, '')
@@ -874,6 +874,9 @@ export function parseScriptOutput(raw: string): ParsedScript {
     return { title, logline, roles, body };
 }
 
+/** 有正文也有角色才排得了戏；拒答、空回复和跑题的回复都缺角色表。 */
+export const isStageableScript = (script: ParsedScript): boolean => Boolean(script.body && script.roles.length);
+
 const ATTITUDE_GUIDE = [
     `**你是自愿来玩这场戏的，基调就是"我跟大家约好来凑这个热闹"**。下面的态度只针对"roll 到的这个角色合不合你胃口"，跟"要不要参与""跟谁作不作对"无关——`,
     `· 欣然：这角色正合你意，演得来劲；`,
@@ -937,6 +940,8 @@ export interface ParsedActorReview { note: string; lines?: string; taboo?: strin
 const UNCOOP_ATTITUDES = ['抵触', '拒演', '拒绝'];
 const isEmptyField = (s: string) => !s || /^(无|没有|不改|照原本)$/.test(s);
 
+export const hasActorReview = (raw: string): boolean => /<(意见|台词|修改)>\s*\S[\s\S]*?<\/\1>/.test(raw);
+
 export function parseActorReview(raw: string): ParsedActorReview {
     const pick = (tag: string) => { const m = raw.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`)); return m ? m[1].trim() : ''; };
     const attitude = (stripLeakedAttrs(pick('态度')) || '配合').replace(/[。.,，\s].*$/, '').trim() || '配合';
@@ -958,7 +963,7 @@ export function parseActorsBatch(raw: string): Record<string, ParsedActorReview>
     const re = /<演员\s+名="([^"]+)">([\s\S]*?)<\/演员>/g;
     let m: RegExpExecArray | null;
     while ((m = re.exec(raw)) !== null) {
-        out[m[1].trim()] = parseActorReview(m[2]);
+        if (hasActorReview(m[2])) out[m[1].trim()] = parseActorReview(m[2]);
     }
     return out;
 }

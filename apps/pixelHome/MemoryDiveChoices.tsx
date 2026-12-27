@@ -19,7 +19,7 @@ const MemoryDiveChoices: React.FC<Props> = ({ choices, visible, disabled, onPick
   if (!visible || !choices || choices.length === 0) return null;
 
   return (
-    <div className="absolute inset-x-0 bottom-0 z-30 pointer-events-none">
+    <div className="absolute inset-x-0 bottom-0 z-30 pointer-events-none short:max-h-full short:overflow-y-auto">
       {/* 底部渐变压暗，让选项跳出来 */}
       <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/30 to-transparent" />
 
@@ -42,7 +42,7 @@ const MemoryDiveChoices: React.FC<Props> = ({ choices, visible, disabled, onPick
               <span className="text-amber-400 mr-2">▸</span>
               {choice.text}
               {choice.action && (
-                <span className="ml-2 text-[9px] text-slate-500">
+                <span className="ml-2 text-[11px] text-slate-400">
                   ({labelForAction(choice.action)})
                 </span>
               )}

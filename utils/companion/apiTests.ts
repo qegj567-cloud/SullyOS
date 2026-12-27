@@ -1,5 +1,6 @@
 import type { APIConfig, CharacterProfile, CompanionSttConfig, CompanionVideoApiConfig, VisionApiConfig } from '../../types';
-import { dialogueMaxTokens, resolveDialogueApi } from '../characterApi';
+import { dialogueMaxTokens, resolveAppDialogueApi } from '../characterApi';
+import { withReasoningEffort } from '../reasoningEffort';
 import { safeFetchJson, extractContent } from '../safeApi';
 import { MIN_FIXED_OUTPUT_TOKENS } from '../outputLimit';
 import { blobDataUrl } from './capture';
@@ -10,6 +11,8 @@ import { CompanionVoice } from './voice';
 import { startCompanionListening, type ListeningCallbacks, type ListeningDiagnostics } from './listening';
 import { startDoubaoListening } from './doubaoListening';
 import { speechEmotionNames } from './doubaoProtocol';
+import { IS_PACKAGED_APP } from '../iosPackage';
+import { HOST } from '../platformWording';
 
 export interface CompanionTestResult { summary: string; detail?: string }
 export type CompanionTestProgress = (message: string, diagnostics?: ListeningDiagnostics) => void;
@@ -21,7 +24,7 @@ async function probe(api: Endpoint, body: object, signal: AbortSignal, char?: Ch
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('请填写有效的 HTTP(S) API 地址');
   if (!api.model.trim()) throw new Error('请填写模型 ID');
   const response = await safeFetchJson(endpoint ?? `${api.baseUrl.trim().replace(/\/+$/, '')}/chat/completions`, {
-    method: 'POST', signal, __sullyFixedOutputLimit: fixedOutputLimit, ...(endpoint ? { redirect: 'error' as const, credentials: 'omit' as const } : {}),
+    method: 'POST', signal, __sullyAutoRetries: 0, __sullyFixedOutputLimit: fixedOutputLimit, ...(endpoint ? { redirect: 'error' as const, credentials: 'omit' as const } : {}),
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${api.apiKey}` },
     body: JSON.stringify({ model: api.model, ...body }),
   }, 0, 60_000, { appId: 'companion', appName: '同行', charId: char?.id, charName: char?.name, purpose: '测试连接' });
@@ -33,9 +36,9 @@ async function probe(api: Endpoint, body: object, signal: AbortSignal, char?: Ch
 
 // Fixed diagnostic prompts intentionally do not load character context, memories or chat history.
 export async function testCompanionDialogue(api: APIConfig, char: CharacterProfile | undefined, signal: AbortSignal) {
-  const selected = resolveDialogueApi(api, char, api.companionDialogueApi);
-  const detail = await probe(selected, { stream: selected.stream ?? true, max_tokens: dialogueMaxTokens(selected),
-    messages: [{ role: 'user', content: '这是接口连通测试，请只回复一句简短的中文问候。' }] }, signal, char);
+  const selected = resolveAppDialogueApi(api, char, api.companionDialogueApi);
+  const detail = await probe(selected, withReasoningEffort({ model: selected.model, stream: selected.stream ?? true, max_tokens: dialogueMaxTokens(selected),
+    messages: [{ role: 'user', content: '这是接口连通测试，请只回复一句简短的中文问候。' }] }, selected), signal, char);
   return { summary: '已收到对话模型回复', detail };
 }
 
@@ -77,7 +80,7 @@ async function sendVideoTest(api: CompanionVideoApiConfig, signal: AbortSignal, 
   const receipt = () => {
     if (!checkMiniMax) return '';
     const observed = performance.getEntriesByName?.(endpoint, 'resource').some(entry => entry.startTime >= started);
-    return `样片 ${bytes} 字节 · ${observed ? '浏览器网络记录' : '请求目标（浏览器未提供网络记录）'} api.minimax.cn · 禁止重定向`;
+    return `样片 ${bytes} 字节 · ${observed ? `${HOST}网络记录` : `请求目标（${HOST}未提供网络记录）`} api.minimax.cn · 禁止重定向`;
   };
   let detail: string;
   try { detail = await probe(api, { stream: false, ...videoRequestParameters(api), messages: [{ role: 'user', content: [
@@ -103,7 +106,7 @@ export async function testCompanionVoice(api: APIConfig, char: CharacterProfile,
       audible = true; progress('正在播放当前角色的音色');
     }, { skipCache: true });
     signal.throwIfAborted();
-    if (!audible) throw new Error('接口已结束，但未检测到音频播放，请检查音色、额度和浏览器音频权限');
+    if (!audible) throw new Error(`接口已结束，但未检测到音频播放，请检查音色、额度和${IS_PACKAGED_APP ? '设备音量' : '浏览器音频权限'}`);
     return { summary: '已合成并完成播放', detail: '若仍听不到声音，请检查设备音量和输出设备。' };
   } finally { signal.removeEventListener('abort', close); close(); }
 }
@@ -120,7 +123,7 @@ export function testCompanionStt(config: CompanionSttConfig, signal: AbortSignal
       if (error) reject(error); else resolve({ summary: '已收到最终识别文字', detail: text });
     };
     const cancel = () => finish(signal.reason ?? new DOMException('已取消', 'AbortError'));
-    const timer = setTimeout(() => finish(new Error('30 秒内未得到确认文字；请检查麦克风输入、权限或识别服务，再试一次')), 30_000);
+    const timer = setTimeout(() => finish(new Error('30 秒内未得到确认文字；请检查麦克风输入、权限或识别服务后重试')), 30_000);
     signal.addEventListener('abort', cancel, { once: true });
     publish();
     const callbacks: ListeningCallbacks = {

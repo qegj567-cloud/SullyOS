@@ -200,7 +200,7 @@ export async function processGroupNewMessages(
         const lightLLM = globalCfg.lightLLM;
         const globalEmb = globalCfg.embedding;
         if (!lightLLM) {
-            console.warn(`🏰 [GroupPalace] 群 ${group.name} 没有可用的 lightLLM 配置，跳过`);
+            console.warn(`🏰 [GroupPalace] 群 ${group.id} 没有可用的 lightLLM 配置，跳过`);
             return { stored: 0, perMemberStored: {}, reason: 'no_config' };
         }
 
@@ -212,7 +212,7 @@ export async function processGroupNewMessages(
 
         const totalCount = textMsgs.length;
         if (totalCount <= HOT_ZONE_SIZE_GROUP) {
-            console.log(`🏰 [GroupPalace] 群 ${group.name}：消息总数 ${totalCount} <= 热区 ${HOT_ZONE_SIZE_GROUP}，无需处理`);
+            console.log(`🏰 [GroupPalace] 群 ${group.id}：消息总数 ${totalCount} <= 热区 ${HOT_ZONE_SIZE_GROUP}，无需处理`);
             return { stored: 0, perMemberStored: {}, reason: 'hot_zone' };
         }
 
@@ -223,12 +223,12 @@ export async function processGroupNewMessages(
         const buffer = textMsgs.filter(m => m.id > lastProcessedId && m.id < hotZoneStartId);
 
         if (buffer.length < BUFFER_THRESHOLD_GROUP) {
-            console.log(`🏰 [GroupPalace] 群 ${group.name}：缓冲区 ${buffer.length} < ${BUFFER_THRESHOLD_GROUP}，跳过（hwm=${lastProcessedId}, 热区起点 id=${hotZoneStartId}）`);
+            console.log(`🏰 [GroupPalace] 群 ${group.id}：缓冲区 ${buffer.length} < ${BUFFER_THRESHOLD_GROUP}，跳过（hwm=${lastProcessedId}, 热区起点 id=${hotZoneStartId}）`);
             return { stored: 0, perMemberStored: {}, reason: 'threshold' };
         }
 
         const toProcess = buffer;
-        console.log(`🏰 [GroupPalace] 群 ${group.name}：开始处理 ${toProcess.length} 条群消息`);
+        console.log(`🏰 [GroupPalace] 群 ${group.id}：开始处理 ${toProcess.length} 条群消息`);
         onProgress?.(`正在整理 ${toProcess.length} 条群消息...`);
 
         // 5. LLM 提取（第三人称草稿）
@@ -245,11 +245,11 @@ export async function processGroupNewMessages(
         );
 
         if (drafts.length === 0) {
-            console.warn(`🏰 [GroupPalace] 群 ${group.name}：提取 0 条群记忆，不更新水位线，下次重试`);
+            console.warn(`🏰 [GroupPalace] 群 ${group.id}：提取 0 条群记忆，不更新水位线，下次重试`);
             return { stored: 0, perMemberStored: {}, extracted: 0, processedMessageCount: toProcess.length };
         }
 
-        console.log(`🏰 [GroupPalace] 群 ${group.name}：提取 ${drafts.length} 条群记忆，开始为 ${enabledMembers.length} 个成员各持久化一份`);
+        console.log(`🏰 [GroupPalace] 群 ${group.id}：提取 ${drafts.length} 条群记忆，开始为 ${enabledMembers.length} 个成员各持久化一份`);
         onProgress?.(`提取到 ${drafts.length} 条群记忆，正在向量化并存入 ${enabledMembers.length} 个成员的记忆宫殿...`);
 
         // 6. 为每个开启记忆宫殿的成员各存一份
@@ -261,7 +261,7 @@ export async function processGroupNewMessages(
         for (const member of enabledMembers) {
             const memberEmb = getEmbeddingConfigForMember(member, globalEmb);
             if (!memberEmb) {
-                console.warn(`🏰 [GroupPalace] 成员 ${member.name} 没有 embedding 配置，跳过 ta 这一份`);
+                console.warn(`🏰 [GroupPalace] 成员 ${member.id} 没有 embedding 配置，跳过 ta 这一份`);
                 perMemberStored[member.id] = 0;
                 continue;
             }
@@ -285,7 +285,7 @@ export async function processGroupNewMessages(
                     // cosineSimilarity 把 Uint8Array 的原始字节当成分量读。
                     const isDup = existingVectors.some(ev => cosineSimilarity(vector, ensureFloat32(ev.vector)) > DEDUP_THRESHOLD);
                     if (isDup) {
-                        console.log(`♻️ [GroupPalace] ${member.name}：重复群记忆跳过 "${draft.content.slice(0, 30)}..."`);
+                        console.log(`♻️ [GroupPalace] ${member.id}：重复群记忆跳过（${draft.content.length} 字）`);
                         continue;
                     }
 
@@ -333,9 +333,9 @@ export async function processGroupNewMessages(
 
                 perMemberStored[member.id] = storedForMember;
                 totalStored += storedForMember;
-                console.log(`🏰 [GroupPalace] ${member.name}：存入 ${storedForMember} 条群记忆`);
+                console.log(`🏰 [GroupPalace] ${member.id}：存入 ${storedForMember} 条群记忆`);
             } catch (e: any) {
-                console.warn(`🏰 [GroupPalace] ${member.name} 持久化群记忆失败: ${e.message}（其他成员继续）`);
+                console.warn(`🏰 [GroupPalace] ${member.id} 持久化群记忆失败: ${e.message}（其他成员继续）`);
                 perMemberStored[member.id] = 0;
             }
         }
@@ -344,9 +344,9 @@ export async function processGroupNewMessages(
         if (totalStored > 0) {
             const newHighWaterMark = toProcess[toProcess.length - 1].id;
             setLastProcessedGroupId(group.id, newHighWaterMark);
-            console.log(`✅ [GroupPalace] 群 ${group.name}：处理完成 ${totalStored} 条总入库, hwm ${lastProcessedId} → ${newHighWaterMark}`);
+            console.log(`✅ [GroupPalace] 群 ${group.id}：处理完成 ${totalStored} 条总入库, hwm ${lastProcessedId} → ${newHighWaterMark}`);
         } else {
-            console.warn(`🏰 [GroupPalace] 群 ${group.name}：所有成员都没存进 0 条，不更新水位线`);
+            console.warn(`🏰 [GroupPalace] 群 ${group.id}：所有成员都没存进 0 条，不更新水位线`);
         }
 
         return {
@@ -356,7 +356,7 @@ export async function processGroupNewMessages(
             processedMessageCount: toProcess.length,
         };
     } catch (e: any) {
-        console.warn(`❌ [GroupPalace] 群 ${group.name} 处理失败: ${e.message}`);
+        console.warn(`❌ [GroupPalace] 群 ${group.id} 处理失败: ${e.message}`);
         return null;
     } finally {
         processingLocks.delete(lockKey);

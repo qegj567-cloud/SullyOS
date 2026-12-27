@@ -42,7 +42,7 @@ vi.mock('./chatContextRange', async importOriginal => ({
     loadCharacterContextMessages: vi.fn(async () => []),
 }));
 vi.mock('./visionApi', () => ({ materializeVisionDescriptions: vi.fn(async messages => messages) }));
-vi.mock('./safeApi', () => ({ safeResponseJson: vi.fn(async () => ({})), extractContent: vi.fn(() => '测试开场正文') }));
+vi.mock('./safeApi', () => ({ safeFetchJson: vi.fn(async (url: string, init: any) => { await mocks.fetch(url, init); return {}; }), extractContent: vi.fn(() => '测试开场正文') }));
 vi.mock('./db', () => ({ DB: {
     getAsset: vi.fn(async () => undefined),
     getRecentMessagesByCharIdAndSource: vi.fn(async () => mocks.rows),
@@ -159,6 +159,7 @@ it('明确离开时停止未返回的生成，保留已发消息，下一场不�
     await clickText('确认进入');
     let pending!: Promise<unknown>;
     await act(async () => { pending = mocks.session.onSendMessage('先别回答。'); });
+    await vi.waitFor(() => expect(mocks.fetch).toHaveBeenCalled());
     const init = mocks.fetch.mock.calls[0][1];
     await clickText('退出见面');
     expect(init.signal.aborted).toBe(true);
@@ -179,20 +180,20 @@ it('明确离开时停止未返回的生成，保留已发消息，下一场不�
 it('首次到达三个选项才展示说明，确认后重新打开也不再提示', async () => {
     localStorage.removeItem('sully-date-entry-guide-v1');
     await act(async () => root.render(React.createElement(DateApp)));
-    expect(container.textContent).not.toContain('选择这次见面的开场方式');
+    expect(container.textContent).not.toContain('选择本次见面的开场方式');
     await clickText('测试角色');
-    expect(container.textContent).toContain('选择这次见面的开场方式');
+    expect(container.textContent).toContain('选择本次见面的开场方式');
     expect(container.textContent).toContain('你主动走过去');
     expect(container.textContent).toContain('TA 主动来见你');
     expect(container.textContent).toContain('直接见面 · 不生成开场白');
     await act(async () => { Array.from(container.querySelectorAll<HTMLButtonElement>('[role="dialog"] button[aria-label="关闭"]')).pop()!.click(); });
     expect(localStorage.getItem('sully-date-entry-guide-v1')).toBe('seen');
-    expect(container.textContent).not.toContain('选择这次见面的开场方式');
+    expect(container.textContent).not.toContain('选择本次见面的开场方式');
     await act(async () => root.unmount());
     root = createRoot(container);
     await act(async () => root.render(React.createElement(DateApp)));
     await clickText('测试角色');
-    expect(container.textContent).not.toContain('选择这次见面的开场方式');
+    expect(container.textContent).not.toContain('选择本次见面的开场方式');
     expect(mocks.fetch).not.toHaveBeenCalled();
 });
 
@@ -315,4 +316,30 @@ it('开场展示隐藏协议与译文，保存时仍保留完整原始回复', a
     expect(container.textContent).not.toContain('The character');
     await clickText('走过去');
     expect(mocks.rows[0].content).toBe(raw);
+});
+
+it('重新感知停止或失败时保留原来的开场，成功后才替换', async () => {
+    const { extractContent } = await import('./safeApi');
+    const again = async () => { await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="重新感知"]')!.click()); };
+    vi.mocked(extractContent).mockReturnValueOnce('第一版开场');
+    await act(async () => root.render(React.createElement(DateApp)));
+    await clickText('测试角色'); await clickText('靠近 TA'); await clickText('确认进入');
+    expect(container.textContent).toContain('第一版开场');
+
+    mocks.fetch.mockImplementationOnce(() => new Promise(() => {}));
+    await again();
+    await clickText('停止生成');
+    expect(container.textContent).toContain('第一版开场');
+
+    mocks.fetch.mockRejectedValueOnce(new Error('断网'));
+    await again();
+    expect(container.querySelector('[role=alert]')!.textContent).toContain('断网');
+    expect(mocks.toast).not.toHaveBeenCalled();
+    expect(container.textContent).toContain('第一版开场');
+
+    vi.mocked(extractContent).mockReturnValueOnce('第二版开场');
+    await again();
+    expect(container.textContent).toContain('第二版开场');
+    await clickText('走过去');
+    expect(mocks.rows.map(row => row.content)).toEqual(['第二版开场']);
 });

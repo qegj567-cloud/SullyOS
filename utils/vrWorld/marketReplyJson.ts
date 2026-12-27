@@ -1,6 +1,8 @@
+import { splitInlineThinking } from '../assistantThinking';
+
 /** Presentation-only recovery. Never completes a truncated object or invents actions/amounts. */
 export function parseMarketReplyJson(raw: string): unknown {
-    const text = raw.replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi, '').trim();
+    const text = splitInlineThinking(raw).content.trim();
     const start = text.indexOf('{'), end = text.lastIndexOf('}');
     if (start < 0 || end < start) throw new Error('缺少完整 JSON 对象');
     const source = text.slice(start, end + 1);

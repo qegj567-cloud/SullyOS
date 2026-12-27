@@ -22,24 +22,24 @@ function scheduleStorage(p: Picture) {
     if (p.missing) return;
     if (p.inlineScheduleDays) {
         const shared = (p.scheduleDays ?? 1) - p.inlineScheduleDays;
-        const days = p.scheduleDays ? `有 ${p.inlineScheduleDays} 天` : '这天';
+        const days = p.scheduleDays ? `有 ${p.inlineScheduleDays} 天` : '当天';
         return `${days}的日程单独保存了完整图片。${shared ? `其余 ${shared} 天使用共享文件。` : ''}可在「设置 → 使用情况 → 存储用量」点「一键优化」转为共享文件。`;
     }
-    if (p.scheduleDays) return `这 ${p.scheduleDays} 天共用一份图片文件，每天的日程只保存图片编号。`;
+    if (p.scheduleDays) return `${p.scheduleDays} 天的日程共用一份图片文件，每天仅保存图片编号。`;
 }
 const where = (p:Picture)=>p.pair?'相册和私聊':titleOf(p);
 const actionText = (p:Picture)=>{
-    if(p.protected)return '已收藏，不能在这里清理。请先在收藏里取消收藏。';
+    if(p.protected)return '已收藏，无法在此清理。请先在收藏中取消收藏。';
     if(p.scheduleDays)return '展开使用位置后，可以按日期选择要移除的封面。日程内容会保留。';
     if(p.source.store==='daily_schedule' && p.source.action==='cover')return '保留日程内容和其他日期的封面。移除最新一天的封面后，新日程会恢复默认图。';
-    if(p.source.store==='anniversaries' && p.source.action==='cover')return '只移除封面，保留纪念日。';
-    if(p.source.hasNotes || p.pair?.hasNotes)return '这条消息关联了小秘密，请在聊天中查看和处理。';
+    if(p.source.store==='anniversaries' && p.source.action==='cover')return '仅移除封面，保留纪念日。';
+    if(p.source.hasNotes || p.pair?.hasNotes)return '此消息关联了小秘密，请在聊天中查看和处理。';
     if(!selectable(p))return '仅供查看，请在原应用中更换或删除。';
-    if(p.pair)return '同时删除相册照片和这一次发送的私聊图片消息。';
-    if(p.source.action==='gallery')return '仅删除相册记录。找不到确定的来源消息，不改聊天。';
-    if(p.source.action==='chat')return '仅删除这条私聊图片消息，不影响其他发送记录。';
-    if(p.source.action==='photo')return '只移除配图，保留生活记录。';
-    return '只移除此处封面，保留原记录、歌词和音频。';
+    if(p.pair)return '同时删除相册照片和该次发送的私聊图片消息。';
+    if(p.source.action==='gallery')return '仅删除相册记录。无法确定来源消息，聊天内容不变。';
+    if(p.source.action==='chat')return '仅删除此私聊图片消息，不影响其他发送记录。';
+    if(p.source.action==='photo')return '仅移除配图，保留生活记录。';
+    return '仅移除此处封面，保留原记录、歌词和音频。';
 };
 function Thumb({item}:{item:Picture}) {
     const [value,setValue]=useState<string>();
@@ -150,20 +150,20 @@ export default function SpaceManager(){
     };
     const changePage=(by:number)=>{setPage(currentPage+by);top();};
     return <div className={'sp-root '+(!data || busy?'sp-welcome':'sp-results')}>
-        <header><BackButton onClick={back} className="text-slate-600"/>
+        <header className="sully-side-bleed"><BackButton onClick={back} className="text-slate-600"/>
             <b>空间管家</b>
             <button aria-label="重新扫描" disabled={!data || !!busy} onClick={()=>void refresh()}>{data&&!busy&&<ArrowClockwise size={21}/>}</button>
         </header>
         {(!data || busy)?<div className="sp-intro">
             <AlbumArt/>
             <h1>{busy==='clean'?'正在清理选中的图片':busy?'正在整理图片…':'整理本机图片'}</h1>
-            <p>{busy==='clean'?'正在核对收藏与共享文件，请稍候。':busy?'在本机检查图片来源、收藏和聊天范围。':'看看照片存在哪儿，挑出想清理的那几张。'}</p>
+            <p>{busy==='clean'?'正在核对收藏与共享文件，请稍候。':busy?'在本机检查图片来源、收藏和聊天范围。':'查看图片的存储位置，选择需要清理的图片。'}</p>
             {busy==='scan' && <progress value={progress} max={1}/>}
             {!busy&&<>
                 <div className="sp-guide">
                     <div><Images weight="duotone"/><span><b>按应用和角色找图</b>聊天照片、专辑封面和其他配图</span></div>
-                    <div><ClockCounterClockwise weight="duotone"/><span><b>看看哪些可以清理</b>检查失效引用和已退出上下文的旧图</span></div>
-                    <div><Star weight="duotone"/><span><b>收藏自动保护</b>已收藏的图片不能在这里删除</span></div>
+                    <div><ClockCounterClockwise weight="duotone"/><span><b>查看可清理的图片</b>检查失效引用和已退出上下文的旧图</span></div>
+                    <div><Star weight="duotone"/><span><b>收藏自动保护</b>已收藏的图片无法在此删除</span></div>
                 </div>
                 <button className="sp-primary" onClick={()=>void refresh()}><MagnifyingGlass size={19}/>扫描本机图片</button>
                 <small><ShieldCheck size={16}/>仅在本机扫描当前用户，图片不会上传</small></>}
@@ -188,7 +188,7 @@ export default function SpaceManager(){
                 {notice&&<button className="sp-note" onClick={()=>setNotice('')}><span role="status">{notice}</span><X/></button>}
                 <p className="sp-hint">{tab==='suggest'?'失效位置，以及超过 90 天且已退出当前上下文的单处私聊图。请逐张确认。':
                     tab==='favorite'?'收藏保护中的图片不能勾选，包括同一文件在其他地方的副本。':
-                    tab==='missing'?'清理会删除对应的照片、图片消息或封面。想从旧备份补图，请先保留。':'点图片查看详情，点右上角勾选。共享图片只清理选中的位置。'}</p>
+                    tab==='missing'?'清理会删除对应的照片、图片消息或封面。如需从旧备份补图，请先保留。':'点击图片查看详情，点击右上角勾选。共享图片仅清理选中的位置。'}</p>
                 {!!shown.length?<div className="sp-grid">{shown.map(item=><article key={item.id} data-selected={selected.has(item.id)}>
                     <button className="sp-tile" onClick={()=>setPreview(item.id)}>
                         <span className="sp-thumb"><Thumb item={item}/>{!item.missing&&<small>{size(item)}</small>}</span>
@@ -198,10 +198,10 @@ export default function SpaceManager(){
                     </button>
                     {selectable(item)?<button className="sp-check" aria-label={'选择'+item.title} aria-pressed={selected.has(item.id)} onClick={()=>toggle(item)}><span>{selected.has(item.id)&&<Check weight="bold" size={15}/>}</span></button>
                     :!item.scheduleDays&&<span className="sp-guard">{item.protected?<ShieldCheck weight="fill" size={18}/>:'只读'}</span>}
-                </article>)}</div>:<div className="sp-empty"><ShieldCheck size={36}/>{photos.length?'这个范围没有符合条件的图片':'当前用户没有可显示的本机图片'}</div>}
+                </article>)}</div>:<div className="sp-empty"><ShieldCheck size={36}/>{photos.length?'此范围暂无符合条件的图片':'当前用户暂无可显示的本机图片'}</div>}
                 {rows.length>36&&<div className="sp-pages"><button disabled={!currentPage} onClick={()=>changePage(-1)}>上一页</button>{currentPage+1} / {Math.ceil(rows.length/36)}<button disabled={(currentPage+1)*36>=rows.length} onClick={()=>changePage(1)}>下一页</button></div>}
             </div></div>
-            <footer>
+            <footer className="sully-side-bleed">
                 <button className="sp-link" disabled={!eligible.length} onClick={()=>{const next=new Set(selected);eligible.forEach(p=>full?next.delete(p.id):next.add(p.id));setSelected(next);}}>{eligible.length>0&&full?'取消本页':'全选本页'}</button>
                 <span aria-live="polite">已选 {chosen.length} 项</span>
                 <button className="sp-primary" disabled={!chosen.length} onClick={()=>void remove()}><Trash size={17}/>清理</button>
@@ -214,13 +214,13 @@ export default function SpaceManager(){
             <small>{[ownerLabel(ownerKey(detail)),date(detail),detail.inlineScheduleDays && detail.scheduleDays?'单张 '+size(detail):size(detail),detail.uses>1?detail.uses+' 处使用':''].filter(Boolean).join(' · ')}</small>
             {storageNote && <p>{storageNote}</p>}
             {detail.context&&<p>{detail.context==='active'?'仍在当前聊天上下文中':detail.context==='outside'?'已退出当前聊天上下文':'无法确定当前聊天范围'}</p>}
-            {detail.source.reviewKey && selectable(detail) && <p>这张照片有点评，清理时会一起删除。</p>}
-            {detail.missing&&<p>找不到原文件。想从旧备份补图，请先保留。</p>}
+            {detail.source.reviewKey && selectable(detail) && <p>此照片有点评，清理时将一并删除。</p>}
+            {detail.missing&&<p>未找到原文件。如需从旧备份补图，请先保留。</p>}
             <p>{actionText(detail)}</p>
             {detail.uses>1&&!file&&<button className={detail.scheduleDays?'sp-primary':'sp-note'} onClick={()=>{
                 setFile(detail.identity);setApp('');setOwner('');setTab('all');reset();recordPictureFilter('same');
-            }}>查看这张图的 {detail.uses} 个使用位置 <MagnifyingGlass size={17}/></button>}
-            {!detail.scheduleDays&&<button className="sp-primary" onClick={()=>{if(selectable(detail))toggle(detail);setPreview(null);}}>{selectable(detail)?selected.has(detail.id)?'取消选择':'选中这张':'知道了'}</button>}
+            }}>查看此图片的 {detail.uses} 个使用位置 <MagnifyingGlass size={17}/></button>}
+            {!detail.scheduleDays&&<button className="sp-primary" onClick={()=>{if(selectable(detail))toggle(detail);setPreview(null);}}>{selectable(detail)?selected.has(detail.id)?'取消选择':'选择此图片':'知道了'}</button>}
             </section>
         </div>}
         {confirmDialog}

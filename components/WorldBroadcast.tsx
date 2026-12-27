@@ -47,9 +47,9 @@ const WorldBroadcast: React.FC = () => {
     if (!gen) return null;
     const pct = Math.round((gen.done / Math.max(1, gen.total)) * 100);
     const label = gen.chapter
-        ? `结第 ${gen.chapter} 卷总结中…`
+        ? `正在生成第 ${gen.chapter} 卷总结…`
         : gen.charName
-            ? `正在演绎 ${gen.charName} · ${gen.done}/${gen.total}`
+            ? `正在演绎 ${gen.charName} · ${gen.done + 1}/${gen.total}`
             : '世界引擎运转中…';
 
     return (
@@ -57,7 +57,7 @@ const WorldBroadcast: React.FC = () => {
             <style>{`@keyframes whbcin{from{opacity:0;transform:translateY(-14px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
                      @keyframes whbcshimmer{0%{background-position:-120% 0}100%{background-position:220% 0}}
                      @keyframes whbctwinkle{0%,100%{opacity:.35;transform:scale(.85)}50%{opacity:1;transform:scale(1.1)}}`}</style>
-            <div className="relative flex items-center gap-2.5 pl-3 pr-3.5 py-1.5 rounded-full overflow-hidden backdrop-blur-xl"
+            <div data-pill="world" className="relative flex items-center gap-2.5 pl-3 pr-3.5 py-1.5 rounded-full overflow-hidden backdrop-blur-xl sully-pill"
                 style={{
                     animation: 'whbcin .45s cubic-bezier(.2,.9,.3,1.2)',
                     background: 'linear-gradient(100deg, rgba(58,53,102,.85), rgba(36,29,68,.85))',
@@ -69,8 +69,8 @@ const WorldBroadcast: React.FC = () => {
                     backgroundSize: '220% 100%',
                     animation: 'whbcshimmer 3s linear infinite',
                 }} />
-                <span className="relative text-[12px] text-violet-100" style={{ filter: 'drop-shadow(0 0 5px rgba(200,170,255,.6))' }}>⌂</span>
-                <span className="relative text-[11px] tracking-[0.03em] text-white/90 whitespace-nowrap font-light">
+                <span className="relative text-[12px] text-violet-100 sully-pill-icon" style={{ filter: 'drop-shadow(0 0 5px rgba(200,170,255,.6))' }}>⌂</span>
+                <span className="relative text-[11px] tracking-[0.03em] text-white/90 whitespace-nowrap font-light sully-pill-title">
                     <span className="text-amber-200/90">「{gen.worldName}」</span>{label}
                 </span>
                 {!gen.chapter && (
@@ -78,7 +78,7 @@ const WorldBroadcast: React.FC = () => {
                         <span className="block h-full rounded-full transition-all duration-500" style={{ width: `${pct}%`, background: 'linear-gradient(90deg,#a78bfa,#f0abfc)' }} />
                     </span>
                 )}
-                <span className="relative flex gap-1">
+                <span className="relative flex gap-1 sully-pill-dots">
                     {[0, 1, 2].map(i => (
                         <span key={i} className="w-1 h-1 rounded-full bg-violet-100/80" style={{ animation: 'whbctwinkle 1.4s infinite', animationDelay: `${i * 0.25}s` }} />
                     ))}

@@ -52,3 +52,10 @@ export function nativeRequestUrl(value: string): string {
 
 export const llmApiType = (api: {apiType?: LlmApiType; baseUrl: string}): LlmApiType =>
     api.apiType ?? (isAnthropicEndpoint(api.baseUrl) ? 'anthropic' : 'openai');
+
+/** 有的中转把报错装在 200 里：正文写明了状态码时按那个状态码算。调用前先排除有 choices 的正常回复。本机和 Worker 共用。 */
+export function statusInOkBody(data: any): number | undefined {
+    const error = data.error && typeof data.error === 'object' ? data.error : {};
+    return [error.status, error.http_status, error.code, data.status, data.code]
+        .map(Number).find(status => Number.isInteger(status) && status >= 400 && status <= 599);
+}

@@ -1,4 +1,6 @@
 import { SESSION_SPACE_ID } from '../userSpaces';
+import { IS_PACKAGED_APP } from '../iosPackage';
+import { HOST, REMOVE_APP } from '../platformWording';
 
 export const LEGACY_MARKET_KEY = 'vr_fishing_market_v1';
 export const MARKET_RECORD_ID = 'sar_market_v1';
@@ -65,12 +67,12 @@ function listenForChanges() {
 
 function checkedRaw(raw: unknown): Raw {
     if (raw === null || typeof raw === 'string') return raw;
-    throw new Error('彼方存档格式异常，请先备份；没有覆盖原存档。');
+    throw new Error('彼方存档格式异常，请先备份；未覆盖原存档。');
 }
 
 function storageError(error: unknown) {
     if ((error as { name?: string })?.name !== 'QuotaExceededError') return error;
-    const failure = new Error('浏览器的 IndexedDB 存储空间不足，彼方存档未写入，原档已保留。请先备份，不要清空网站数据。', { cause: error });
+    const failure = new Error(`${HOST}的 IndexedDB 存储空间不足，彼方存档未写入，原档已保留。请先备份，不要${IS_PACKAGED_APP ? REMOVE_APP : '清空网站数据'}。`, { cause: error });
     failure.name = 'QuotaExceededError';
     return failure;
 }

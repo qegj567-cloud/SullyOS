@@ -1,6 +1,6 @@
 import type {APIConfig, CharacterProfile, DialogueApiConfig} from '../types';
 import {DB} from './db';
-import {pickDialogueApi, resolveDialogueApi} from './characterApi';
+import {pickDialogueApi, resolveAppDialogueApi} from './characterApi';
 
 // Keep credentials separate from feed settings/material sent to characters.
 export const FRIEND_FEED_API_KEY = 'friend_feed_api';
@@ -17,5 +17,5 @@ export async function saveFriendFeedApi(value: DialogueApiConfig | null) {
     await DB.saveAsset(FRIEND_FEED_API_KEY, JSON.stringify(value ? pickDialogueApi(value) : null));
 }
 export async function resolveFriendFeedApi(globalApi: APIConfig, char: CharacterProfile) {
-    return resolveDialogueApi(globalApi, char, await readFriendFeedApi());
+    return resolveAppDialogueApi(globalApi, char, await readFriendFeedApi());
 }

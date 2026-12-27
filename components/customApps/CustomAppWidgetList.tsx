@@ -29,7 +29,7 @@ const CustomAppWidgetList: React.FC<{ widgets: readonly CustomAppWidget[] }> = (
             </div>
           </div>
           <p className="mt-1.5 truncate text-xs text-slate-700">{widget.name}</p>
-          <p className="text-[11px] text-slate-400">{widget.sizes.join('、')}</p>
+          <p className="text-[11px] text-slate-500">{widget.sizes.join('、')}</p>
         </li>
       );
     })}

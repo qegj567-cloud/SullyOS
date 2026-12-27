@@ -350,7 +350,7 @@ describe('downloadBackup 网页端', () => {
         void downloadBackup(config, file(4));
         await vi.waitFor(() => expect(traceNow(DOWNLOAD_TRACE.key)?.done).toBe(2));
         const report = consumeTaskTrace(DOWNLOAD_TRACE)!;
-        expect(report.title).toBe('上次云端备份下载没有完成');
+        expect(report.title).toBe('上次云端备份下载未完成');
         expect(report.detail).toContain('停在：整包下载\n进度：2 B / 4 B\n云端：WebDAV\n备份大小：4 B\n写到：内存');
     });
 

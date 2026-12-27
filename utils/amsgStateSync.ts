@@ -34,22 +34,33 @@ import { ActiveMsgStore } from './activeMsgStore';
 import { isAmsg2GloballyEnabled, isAmsg2WorkerActive, isAmsgGlobalDisabledError } from './amsgGlobalGate';
 import { stampStateUpdatedAt } from './amsgStateClock';
 import { hasActiveAiTask } from './amsg2Tasks';
+import { expireLifeReminderMarks, hasLifeReminderForChar } from './lifeReminderMarks';
 import { AmsgChatPresence, CHAT_PRESENCE_HEARTBEAT_MS } from './amsgChatPresence';
 import {
   buildCharChatCredRow,
   buildCharEmotionCredRow,
-  buildCharMemoryCredRow,
   knownCredIds,
   parseCharCredId,
   pickChangedCredRows,
+  supportsLlmCredentials,
   type LlmCredentialRow,
 } from './amsgLlmCredentials';
-import { readStoredMainApi, readStoredMemoryLightLlm, resolveGlobalMainApi } from './apiSlots';
+import { endClearedCloudGenJobs } from './cloudGen/registry';
+import { readStoredMainApi, readStoredMemoryLightLlm, resolveAuxiliaryApi, resolveGlobalMainApi } from './apiSlots';
 import { trackEvent } from './analytics';
+import { resolveDialogueApi } from './characterApi';
+import { getCheckPhoneApi } from './checkPhoneApi';
+import {
+  hasProviderConsent, isProviderConsentDeclined, providerHostOf, registerProviderConsentGrantHandler,
+  registerProviderConsentWithdrawHandler, type ProviderConsentWithdrawReason,
+} from './providerConsent';
 import { AMSG_OWNER_CONFLICT_EVENT } from './amsgOwnerReconcile';
 import { DB } from './db';
+import { defaultUserProfile } from './defaultProfiles';
 import { APP_LOCKS_CHANGED_EVENT } from './appLock';
+import { CUSTOM_APP_PROMPT_CHANGED_EVENT } from './customApps/installed';
 import { allSpaceCharacters } from './userSpaceCloudSettings';
+import { createSpaceStorage, rawSpaceStorage } from './userSpaces';
 
 /** 失败重试的退避起点，逐次翻倍（30s → 60s → 120s）。 */
 const RETRY_BASE_MS = 30_000;
@@ -126,11 +137,11 @@ const readPendingCharIds = (): string[] => {
   }
 };
 
-const writePendingCharIds = (ids: string[]) => {
+const writePendingCharIds = (ids: string[], storage: Pick<Storage, 'setItem' | 'removeItem'> = localStorage) => {
   // 存储满 / 隐私模式写不进去就算了：底账只是兜底，失败不能影响内存队列正常同步。
   try {
-    if (ids.length === 0) localStorage.removeItem(AMSG2_PENDING_SYNC_LS_KEY);
-    else localStorage.setItem(AMSG2_PENDING_SYNC_LS_KEY, JSON.stringify(ids));
+    if (ids.length === 0) storage.removeItem(AMSG2_PENDING_SYNC_LS_KEY);
+    else storage.setItem(AMSG2_PENDING_SYNC_LS_KEY, JSON.stringify(ids));
   } catch { /* 见上 */ }
 };
 
@@ -144,7 +155,8 @@ const persistDirtyMark = (charId: string) => {
  * 只清「内存里已经不脏」的：上传期间同角色又被打脏的话，新标记不能被这批的收尾抹掉。
  */
 const prunePersistedMarks = (batch: AmsgSyncSnapshot[]) => {
-  const settled = new Set(batch.map((s) => s.char.id).filter((id) => !dirty.has(id)));
+  // 自定义 App 冷却里又变过的同样不清：那次改动还没进快照，底账是它唯一的记录。
+  const settled = new Set(batch.map((s) => s.char.id).filter((id) => !dirty.has(id) && !customAppPromptCooling.get(id)));
   if (settled.size === 0) return;
   writePendingCharIds(readPendingCharIds().filter((id) => !settled.has(id)));
 };
@@ -154,9 +166,10 @@ const bindLifecycleListener = () => {
   lifecycleBound = true;
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
-      if (dirty.size > 0) {
-        void flushAmsgState('hidden');
-      }
+      // 冷却里又变过的先打脏（读一次库），再和已经脏的并成一次请求；没有的话当场冲刷
+      const settling = settleCustomAppPromptChanges();
+      if (settling) void settling.then(() => { if (dirty.size > 0) void flushAmsgState('hidden'); });
+      else if (dirty.size > 0) void flushAmsgState('hidden');
       if (credScheduleTimer != null) {
         clearTimeout(credScheduleTimer);
         credScheduleTimer = null;
@@ -191,7 +204,7 @@ export const markAmsgStateDirty = (
   reason: AmsgDirtyReason = 'refresh',
 ) => {
   const config = snapshot.char.activeMsg2Config;
-  if (!config?.enabled || !hasActiveAiTask(config)) {
+  if (!config?.enabled || !(hasActiveAiTask(config) || hasLifeReminderForChar(snapshot.char.id))) {
     if (reason === 'invalidate') void invalidateCharCloudState(snapshot.char.id);
     return;
   }
@@ -236,38 +249,82 @@ export const markAmsgStateDirtyForAll = (scope: {
   userProfile: UserProfile;
   groups: GroupProfile[];
   realtimeConfig: RealtimeConfig;
-}) => {
+}, reason: AmsgDirtyReason = 'refresh') => {
   for (const char of scope.characters) {
     markAmsgStateDirty({
       char,
       userProfile: scope.userProfile,
       groups: scope.groups,
       realtimeConfig: scope.realtimeConfig,
-    });
+    }, reason);
   }
 };
 
-/**
- * 应用内锁或可锁名单变了。它们存在 localStorage、不经 updateCharacter，得自己打脏：fire_pack 里
- * 烤着跟名单走的教学和锁的原始数据，不刷的话角色到点看到的还是旧锁（docs/app-lock.md）。
- * 只动开了 appLockEnabled 的角色，没开的包里本来就没有这两样。角色开关本身走 updateCharacter，那里已经打脏。
- */
-const onAppLocksChanged = async () => {
+/** 存在角色之外、不经 updateCharacter 的内容变了，给烤着它的那些角色打脏。 */
+const markStoredCharactersDirty = async (what: string, isAffected: (char: CharacterProfile) => boolean) => {
   try {
-    const [characters, userProfile, groups] = await Promise.all([DB.getAllCharacters(), DB.getUserProfile(), DB.getGroups()]);
-    if (!userProfile) return;
-    const targets = characters.filter((char) => char.appLockEnabled === true);
+    // 从没保存过资料的用户库里没有这一行，和应用里别处一样用默认资料；直接退出的话这类用户的快照永远不重传
+    const [characters, userProfile = defaultUserProfile, groups] = await Promise.all([DB.getAllCharacters(), DB.getUserProfile().then((profile) => profile ?? undefined), DB.getGroups()]);
+    const targets = characters.filter(isAffected);
     if (targets.length === 0) return;
     // 不在 React 里，同推送路径从本机设置读实时配置：缺了它重打的模板会少掉工具说明。
     const { loadRealtimeConfigFromLocalStorage } = await import('./activeMsgRuntime');
     const realtimeConfig = loadRealtimeConfigFromLocalStorage();
     for (const char of targets) markAmsgStateDirty({ char, userProfile, groups, realtimeConfig });
   } catch (error) {
-    console.warn(`${HEADER} 应用内锁变化后没能给云端快照打脏`, error);
+    console.warn(`${HEADER} ${what}变化后没能给云端快照打脏`, error);
   }
 };
-// 只听本页的写入，不听 storage 事件：写锁的那个标签页自己会打脏（同其他打脏点，不跨标签页转发）。
-if (typeof window !== 'undefined') window.addEventListener(APP_LOCKS_CHANGED_EVENT, () => { void onAppLocksChanged(); });
+
+/**
+ * 应用内锁或可锁名单变了。它们存在 localStorage：fire_pack 里烤着跟名单走的教学和锁的原始数据，
+ * 不刷的话角色到点看到的还是旧锁（docs/app-lock.md）。
+ * 只动开了 appLockEnabled 的角色，没开的包里本来就没有这两样。角色开关本身走 updateCharacter，那里已经打脏。
+ */
+const onAppLocksChanged = () => markStoredCharactersDirty('应用内锁', (char) => char.appLockEnabled === true);
+
+/** 自定义 App 的状态变化引起的重传，同一个角色至少隔这么久。 */
+export const CUSTOM_APP_PROMPT_COOLDOWN_MS = 30_000;
+/** 冷却中的角色 → 冷却期间又变过没有。 */
+const customAppPromptCooling = new Map<string, boolean>();
+
+/**
+ * 自定义 App 供角色使用的清单或状态变了（docs/custom-apps.md「供角色使用」），fire_pack 里烤着这两段。
+ * 第一次变化马上打脏，之后隔一段再传最后的样子：计时类 App 可能每秒改一次状态，
+ * 而每次重传都要重打整份快照、重跑一次记忆召回。
+ */
+const onCustomAppPromptChanged = (characterIds: string[]) => {
+  bindLifecycleListener();
+  const due = new Set<string>();
+  for (const id of characterIds) {
+    if (customAppPromptCooling.has(id)) {
+      customAppPromptCooling.set(id, true);
+      // 冷却里的改动只在内存里等着；先记进底账，这期间整个应用被关掉的话，下次启动照底账补传
+      persistDirtyMark(id);
+      continue;
+    }
+    customAppPromptCooling.set(id, false);
+    due.add(id);
+    setTimeout(() => {
+      const changedAgain = customAppPromptCooling.get(id);
+      customAppPromptCooling.delete(id);
+      if (changedAgain) onCustomAppPromptChanged([id]);
+    }, CUSTOM_APP_PROMPT_COOLDOWN_MS);
+  }
+  if (due.size > 0) void markCustomAppPromptDirty(due);
+};
+const markCustomAppPromptDirty = (ids: ReadonlySet<string>) => markStoredCharactersDirty('自定义 App 的快捷方式或状态', (char) => ids.has(char.id));
+/** 切到后台时不等冷却：后台页面的定时器会被冻结，角色到点会带着旧状态说话。没有要补的返回 null；打脏失败不会抛。 */
+const settleCustomAppPromptChanges = (): Promise<void> | null => {
+  const ids = new Set([...customAppPromptCooling].filter(([, changedAgain]) => changedAgain).map(([id]) => id));
+  ids.forEach((id) => customAppPromptCooling.set(id, false));
+  return ids.size > 0 ? markCustomAppPromptDirty(ids) : null;
+};
+// 只听本页的写入，不听 storage 事件：改动的那个标签页自己会打脏（同其他打脏点，不跨标签页转发）。
+if (typeof window !== 'undefined') {
+  window.addEventListener(APP_LOCKS_CHANGED_EVENT, () => { void onAppLocksChanged(); });
+  window.addEventListener(CUSTOM_APP_PROMPT_CHANGED_EVENT, (event) => onCustomAppPromptChanged((event as CustomEvent<string[]>).detail));
+}
 
 /**
  * 把没传上去的快照放回待传队列。
@@ -426,6 +483,19 @@ export const resumePendingAmsgStateSync = (scope: {
   }
   // 当场冲刷，不等 markDirty 排的那个微任务——这份欠账已经拖了一次进程生死了。
   if (dirty.size > 0) void flushAmsgState('resume');
+};
+
+/**
+ * 恢复备份换掉了这个用户的内容：把 TA 的角色记进 TA 自己的待传底账，工具凭据也欠上一次。
+ * 底账按用户空间存放，下次打开到这个用户时由 resumePendingAmsgStateSync 用恢复后的数据补传；
+ * 没有待触发 AI 任务的角色在那时筛掉。工具凭据只有全局一份，合并各空间的设置，打开哪个用户都能补。
+ */
+export const markRestoredSpacePending = (spaceId: string, charIds: string[]): void => {
+  if (!rawSpaceStorage) return;
+  writePendingCharIds(charIds, createSpaceStorage(rawSpaceStorage, spaceId));
+  localStorage.setItem(AMSG2_PENDING_TOOL_CONFIG_LS_KEY, '1');
+  // 恢复等于重新保存了一次设置，按新版本上传，不沿用恢复前的版本和冲突状态
+  localStorage.removeItem(TOOL_CONFIG_SYNC_VERSION_KEY);
 };
 
 // ─── 同角色活跃会话租约（Heartbeat）───
@@ -633,17 +703,17 @@ const writeCredSyncMark = (pending: boolean) => {
  * 按底账里记着的 credId，用当前配置重算出这几行现在该是什么值。
  * 角色已删 / 凭据配不齐的那些直接跳过——没得算，也不该拿一份残缺的去覆盖云端。
  * 包含 chat、emotion 与 memory（当记忆宫殿副 API 留空回退主 API 时，换主 Key 也必须重刷 memory 行）。
+ * 用户没同意的服务商那几行也跳过，其余照传。
  */
 export const buildCredentialRowsToResync = async (
   apiConfig: APIConfig,
   characters?: CharacterProfile[],
 ): Promise<LlmCredentialRow[]> => {
   const resolvedMain = resolveGlobalMainApi(apiConfig);
-  const lightLLM = readStoredMemoryLightLlm();
   const wanted = knownCredIds()
     .map(parseCharCredId)
-    .filter((parsed): parsed is { charId: string; purpose: 'chat' | 'emotion' | 'memory' } =>
-      !!parsed && (parsed.purpose === 'chat' || parsed.purpose === 'emotion' || parsed.purpose === 'memory'));
+    .filter((parsed): parsed is { charId: string; purpose: 'chat' | 'emotion' } =>
+      !!parsed && (parsed.purpose === 'chat' || parsed.purpose === 'emotion'));
   const all = characters ?? await allSpaceCharacters();
   // 备份恢复 / 换设备时可能没有本地凭据底账，仍需覆盖云端旧副 API。
   for (const char of all) {
@@ -658,10 +728,15 @@ export const buildCredentialRowsToResync = async (
     if (!char) continue;
     const row = purpose === 'chat'
       ? buildCharChatCredRow(char, char.activeMsg2Config, resolvedMain)
-      : purpose === 'emotion'
-      ? buildCharEmotionCredRow(charId, resolvedMain.emotionApi, resolvedMain)
-      : buildCharMemoryCredRow(charId, lightLLM, resolvedMain);
-    if (row) rows.push(row);
+      : buildCharEmotionCredRow(charId, resolvedMain.emotionApi, resolvedMain);
+    if (!row) continue;
+    // 后台补传只跳过、不弹卡：用户没在发东西，等他发起请求时再问，同意后会触发一次补传。
+    // 逐行看而不是整批看：一家没同意，不能让其余服务商的新凭据也传不上去。
+    if (!hasProviderConsent(row.value.apiUrl)) {
+      console.warn(`${HEADER} 未同意该服务商，跳过一行凭据（${purpose}）`, charId);
+      continue;
+    }
+    rows.push(row);
   }
   return rows;
 };
@@ -748,6 +823,11 @@ const runLlmCredentialSync = async (reason: string): Promise<void> => {
     }
     credRetryCount = 0;
   } catch (error) {
+    // 筛完行之后用户才撤回同意：不是故障，不重试。撤回时登记的清理会另起一次补传。
+    if (isProviderConsentDeclined(error)) {
+      console.warn(`${HEADER} llm_credentials(${reason}) ${error.message}，这次不上传`);
+      return;
+    }
     if (credRetryCount < MAX_RETRIES) {
       const delay = RETRY_BASE_MS * 2 ** credRetryCount;
       credRetryCount += 1;
@@ -818,6 +898,49 @@ export const scheduleAmsgLlmCredentialSync = (
     if (latest) syncAmsgLlmCredentials({ ...latest });
   }, delayMs);
 };
+
+// ─── 不再同意某家服务商时的收尾 ───
+
+/** 按本机当前配置，凭据会存到云端的那些服务商：主对话、各角色独立 API、情绪、记忆，以及代跑用的查手机 API。 */
+const cloudProviderHosts = async (apiConfig: APIConfig): Promise<Set<string | null>> => new Set([
+  resolveGlobalMainApi(apiConfig),
+  resolveAuxiliaryApi(apiConfig.emotionApi, apiConfig),
+  resolveAuxiliaryApi(readStoredMemoryLightLlm(), apiConfig),
+  getCheckPhoneApi(),
+  ...(await allSpaceCharacters()).map((char) => resolveDialogueApi(apiConfig, char)),
+].map((api) => providerHostOf(api?.baseUrl)));
+
+/**
+ * 清掉云端存的模型凭据，再把仍然同意的服务商补传回去。
+ *
+ * 云端的凭据加密存放、清单只回编号，挑不出哪几行属于这家，所以整套删除。补传会逐行核对同意，
+ * 被撤回的那家不会再传。总开关暂停时照删：凭据还存在云端，重新开启后任务会接着用；
+ * 那时补传只留下欠账，等重新开启再对齐。删除失败原样抛出，由调用方提示用户和记日志。
+ */
+export const clearCloudCredentialsAfterWithdraw = async (host: string, reason: ProviderConsentWithdrawReason): Promise<void> => {
+  const config = await ActiveMsgStore.getGlobalConfig();
+  if (!config.workerUrl?.trim()) return;
+  const apiConfig = readStoredMainApi();
+  // 确认卡上拒绝的可能是从不上云的那几家（向量化、重排、决策模型），云端没有它的凭据；整套删除会
+  // 打断正在云端生成的回复，所以只在它可能上过云时才清。设置里撤回是明确要求收回，照旧整套清。
+  if (reason === 'declined' && apiConfig && !(await cloudProviderHosts(apiConfig)).has(host)) return;
+  // 确知这台 Worker 没有凭据表时没有行可删，发请求只会得到一次必然的失败。
+  const known = config.workerFeatures?.url === config.workerUrl ? config.workerFeatures?.features : undefined;
+  if (!known || supportsLlmCredentials(known)) {
+    await ActiveMsgClient.deleteLlmCredentials({ all: true }, { allowWhenDisabled: true });
+  }
+  if (apiConfig) syncAmsgLlmCredentials(apiConfig);
+};
+// 放在模块顶层：OSContext 启动时就加载本文件，确认卡第一次弹出之前已经登记好。
+registerProviderConsentWithdrawHandler(clearCloudCredentialsAfterWithdraw);
+
+// 同意之后把这家的凭据补传上去：拒绝时整套清过，不补的话已排的任务到点取不到凭据。
+// 补传途中点了同意也会走到这里：正在跑的那趟由 credSyncing 挡住重入，结束后只再补一趟；
+// 补传本身不询问，不会产生「同意」，所以不会循环。没配置后端时补传自己会直接收工。
+registerProviderConsentGrantHandler(() => {
+  const apiConfig = readStoredMainApi();
+  if (apiConfig) syncAmsgLlmCredentials(apiConfig);
+});
 
 // ─── 清空 Worker 地址前的收尾 ───
 
@@ -906,6 +1029,9 @@ export const wipeAmsgCloudData = async (
 ): Promise<AmsgCloudWipeResult> => {
   // 先收任务：清空过程中就不会再有任务到点触发，跑到一半的状态不至于被现场读走。
   const tasks = await cancelAllRemoteAmsgTasks();
+  // 云端生成的任务也在里面：等在原处的当场给出结论，不用等到巡查去问。任务没清成的不动，它们可能还在跑
+  if (tasks.listed && tasks.failed === 0) await endClearedCloudGenJobs();
+  expireLifeReminderMarks();
 
   let stateDeleted: number | null = null;
   let toolConfigRestored = false;
@@ -977,9 +1103,9 @@ export const wipeAmsgCloudDataForReset = async (): Promise<AmsgResetCloudWipe> =
   });
 
   const reasons: string[] = [];
-  if (!result.tasks.listed) reasons.push('读不到云端任务清单');
-  else if (result.tasks.failed > 0) reasons.push(`${result.tasks.failed} 个定时任务没取消掉`);
-  if (result.stateDeleted === null) reasons.push('角色上下文没清掉');
+  if (!result.tasks.listed) reasons.push('无法读取云端任务清单');
+  else if (result.tasks.failed > 0) reasons.push(`${result.tasks.failed} 个定时任务取消失败`);
+  if (result.stateDeleted === null) reasons.push('角色上下文清除失败');
   if (reasons.length === 0) return { status: 'cleared' };
   return { status: 'failed', workerUrl, detail: reasons.join('、') };
 };

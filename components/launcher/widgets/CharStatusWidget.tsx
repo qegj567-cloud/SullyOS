@@ -14,11 +14,11 @@ const KIND = 'charStatus';
 /** 没有可显示的当前项时的那句话；有当前项返回 null。 */
 function scheduleNotice(state: WidgetScheduleState): string | null {
     switch (state.status) {
-        case 'off': return '没有开启日程';
-        case 'empty': return '今天还没有日程';
+        case 'off': return '未开启日程';
+        case 'empty': return '今天暂无日程';
         case 'loading': return '';
-        case 'noChar': return '还没有角色';
-        default: return state.current ? null : '今天的安排还没开始';
+        case 'noChar': return '暂无角色';
+        default: return state.current ? null : '今天的安排尚未开始';
     }
 }
 
@@ -36,7 +36,7 @@ const CharStatusWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing
     const notice = scheduleNotice(schedule);
     const onClick = () => { if (char) openChat(char.id); else openApp(AppID.Character); };
     // 有角色时卡片上的文字就是读屏名字；日程和心情不进属性（见 WidgetCard 的 label）
-    const label = char ? undefined : '还没有角色，去创建';
+    const label = char ? undefined : '暂无角色，点击创建';
 
     const moodChip = mood && (
         <span className="sully-widget-row inline-flex w-fit items-center gap-1 max-w-full px-2 py-0.5 rounded-full text-[10.5px] font-semibold"

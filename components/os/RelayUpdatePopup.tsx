@@ -32,13 +32,13 @@ export default function RelayUpdatePopup({ onDone, onVisit }: { onDone: () => vo
         <div className="navigation-ball-notice-symbol" aria-hidden="true"><PlugsConnected size={30} color="white" /></div>
         <p className="navigation-ball-notice-eyebrow">糯米机 · 本次更新</p>
         <h2 id={titleId}>大陆连接优化</h2>
-        <p>大陆网络连不上自己的 Worker、主动消息收发不了？<br />现在可以经官方中转连过去。</p>
+        <p>大陆网络无法连接自己的 Worker、无法收发主动消息？<br />现在可通过官方中转连接。</p>
         <ul>
-            <li><strong>在群里领令牌。</strong>在 SullyOS 的 Discord 群里领取中转令牌（需要「已验证」身份组）。令牌只显示一次，再领一次就是重置。</li>
-            <li><strong>填进设置就能用。</strong>在「设置 → 主动消息 2.0 → 后端 Worker」打开「大陆连接优化」，粘贴令牌。连的还是你自己的 Worker，关掉就恢复直连。</li>
-            <li><strong>打开前请读完说明。</strong>中转要解开连接才能转发，技术上能看到经过的内容，但不保存；只按账号记每天用了多少流量，设置里可以查。</li>
-            <li><strong>只给官方版本用。</strong>中转由维护者自费搭建，会尽力维护，但不保证一直可用。</li>
+            <li><strong>领取令牌。</strong>在 SullyOS 的 Discord 群里领取中转令牌（需要「已验证」身份组）。令牌仅显示一次，再次领取将重置令牌。</li>
+            <li><strong>填写令牌。</strong>在「设置 → 主动消息 2.0 → 后端 Worker」打开「大陆连接优化」并粘贴令牌。连接的仍是你自己的 Worker，关闭后恢复直连。</li>
+            <li><strong>打开前请阅读说明。</strong>中转需要解密连接才能转发，技术上可以看到经过的内容，但不会保存；仅按账号记录每日流量，可在设置中查看。</li>
+            <li><strong>仅限官方版本使用。</strong>中转由维护者自费搭建，会尽力维护，但不保证一直可用。</li>
         </ul>
-        <footer><button type="button" onClick={() => finish(onDone)}>知道了</button><button type="button" onClick={() => finish(onVisit)}>去设置看看</button></footer>
+        <footer><button type="button" onClick={() => finish(onDone)}>知道了</button><button type="button" onClick={() => finish(onVisit)}>前往设置</button></footer>
     </dialog>;
 }

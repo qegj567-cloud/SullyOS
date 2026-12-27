@@ -11,6 +11,7 @@ import { COMPANION_VIDEO_PROVIDERS, DEFAULT_COMPANION_VIDEO, domesticMiniMaxVide
 import { CompanionApiTest, type BeginCompanionTest } from './CompanionApiTest';
 import { companionVideoRouteLabel, testCompanionVideoDirect } from '../../utils/companion/videoConnection';
 import { testCompanionVideo, testMiniMaxReferenceVideo } from '../../utils/companion/apiTests';
+import { IS_PACKAGED_APP } from '../../utils/iosPackage';
 import '../settings/dialogueApiFields.css';
 
 const providers = Object.entries(COMPANION_VIDEO_PROVIDERS).map(([value, guide]) => ({ value, label: guide.name }));
@@ -42,12 +43,12 @@ function VideoApiFields({ config, domesticMiniMaxKey, overseasKey, save, begin }
       if (blocked) throw new Error('请先填写自己的跨域地址');
       if (!draft.model) throw new Error('请填写支持视频输入的模型 ID');
       save(draft);
-      setKey(''); setClearKey(false); setMessage({ text: '已保存。回到同行，在「视频理解」选择这个服务即可使用。', ok: true });
+      setKey(''); setClearKey(false); setMessage({ text: '已保存。回到同行，在「视频理解」选择此服务即可使用。', ok: true });
     } catch (error) { setMessage({ text: error instanceof Error ? error.message : '保存失败', ok: false }); }
   }}>
-    {blocked && <p className={FIELD_HELP_CLASS} role="note">这个官方入口需要自行配置跨域地址。开镜头时仅在本机预览。</p>}
+    {blocked && <p className={FIELD_HELP_CLASS} role="note">此官方入口需要自行配置跨域地址。开启镜头时仅在本机预览。</p>}
     {!blocked && provider === 'doubao' && <p className={FIELD_HELP_CLASS}>使用普通方舟 Key，费用单独计算。</p>}
-    {provider === 'custom' && <p className={FIELD_HELP_CLASS}>视频和专用 Key 会发送到你填写的地址。</p>}
+    {provider === 'custom' && <p className={FIELD_HELP_CLASS}>视频和专用 Key 会发送至你填写的地址。</p>}
     <div className="api-field-row">
       <span>Key</span>
       <div className="min-w-0">
@@ -65,10 +66,10 @@ function VideoApiFields({ config, domesticMiniMaxKey, overseasKey, save, begin }
         <p className={`${FIELD_HELP_CLASS} break-words`}>{companionVideoRouteLabel(draft)}</p>
       </div>
     </details>
-    <p className={FIELD_HELP_CLASS}>开镜头后，每段约 8 秒的视频会直发所选地址。</p>
+    <p className={FIELD_HELP_CLASS}>开启镜头后，每段约 8 秒的视频会直接发送至所选地址。</p>
     <button type="submit" disabled={blocked} className={MODAL_PRIMARY_BUTTON_CLASS}>保存视频 API</button>
     {message && <p className="api-connection-status" data-api-test-tone={message.ok ? 'success' : 'error'} role="status">{message.text}</p>}
-    <CompanionApiTest look="system" label="测试视频 API" successLabel="已收到回复" description="发送红圆变蓝方的样片，核对模型能否说对画面。可能消耗少量额度。" config={testConfig ?? draft}
+    <CompanionApiTest look="system" label="测试视频 API" successLabel="已收到回复" description="发送红圆变蓝方的样片，核对模型能否正确描述画面。可能消耗少量额度。" config={testConfig ?? draft}
       disabled={blocked || !testConfig || !draft.baseUrl || !draft.model} begin={begin} run={(signal, progress) => officialMiniMax
         ? testMiniMaxReferenceVideo(testConfig ?? draft, signal, progress) : testCompanionVideo(testConfig ?? draft, signal, progress)}/>
     <details className="group border-t border-slate-100">
@@ -79,7 +80,7 @@ function VideoApiFields({ config, domesticMiniMaxKey, overseasKey, save, begin }
         catch { setCopyStatus(CORS_HELP); }
       }}>复制给 AI 的配置说明</button>
       {copyStatus && <p className="api-connection-status bg-slate-50 mb-2.5 select-text" role="status">{copyStatus}</p>}
-      <CompanionApiTest look="system" label="检查浏览器直连" successLabel="检查完成" description="发送空请求检查跨域，不发送视频。" config={testConfig ?? draft}
+      <CompanionApiTest look="system" label={IS_PACKAGED_APP ? '检查直连' : '检查浏览器直连'} successLabel="检查完成" description="发送空请求检查跨域，不发送视频。" config={testConfig ?? draft}
         disabled={!draft.baseUrl} begin={begin} run={signal => testCompanionVideoDirect(testConfig ?? draft, signal)}/>
     </details>
   </form>;
@@ -88,7 +89,7 @@ function VideoApiFields({ config, domesticMiniMaxKey, overseasKey, save, begin }
 const CORS_HELP = '我想给 SullyOS 同行配置自己的视频转发地址。请先问我网页来源和视频服务商，再指导我在自己的 Cloudflare Worker 上部署。只转发到指定的官方 Chat Completions 端点，要求访问鉴权，限制来源、请求大小和频率。支持 OPTIONS 和 POST，允许 Authorization 和 Content-Type，拒绝重定向。保留请求中的 Base64 MP4 和模型参数，不存储或记录视频及 Key。不要让我把真实 Key 发到聊天里。最后告诉我在「视频理解 → 自配接口」填写哪个 Base URL 和模型 ID，并用内置样片验证。';
 
 function ExternalLink({ href, children }: { href: string; children: React.ReactNode }) {
-  return <a className="mt-1.5 mr-1 flex w-fit ml-auto items-center gap-1 text-xs text-primary-text font-bold" href={href} target="_blank" rel="noopener noreferrer">{children}<ArrowUpRight size={13} aria-hidden="true"/></a>;
+  return <a className="relative before:absolute before:-inset-x-2 before:-top-2 before:-bottom-2.5 before:content-[''] mt-1.5 mr-1 flex w-fit ml-auto items-center gap-1 text-xs text-primary-text font-bold" href={href} target="_blank" rel="noopener noreferrer">{children}<ArrowUpRight size={13} aria-hidden="true"/></a>;
 }
 
 export function CompanionVideoSettings({ api, initialProvider, saveVideoApi, onBeginTest }: {
@@ -102,7 +103,7 @@ export function CompanionVideoSettings({ api, initialProvider, saveVideoApi, onB
       <span>服务商</span>
       <SettingsSelect label="视频服务商" value={provider} onChange={next => setProvider(next as CompanionVideoProvider)} options={providers}/>
     </div>
-    {provider === 'doubao' && <p className={FIELD_HELP_CLASS}><strong>已买 Agent Plan？请选择「自配接口」。套餐官方地址无法从测试站直接上传视频。</strong></p>}
+    {provider === 'doubao' && <p className={FIELD_HELP_CLASS}><strong>已购买 Agent Plan？请选择「自配接口」。套餐官方地址无法从测试站直接上传视频。</strong></p>}
     <VideoApiFields key={provider} config={videoProfile(api, provider)} domesticMiniMaxKey={domesticMiniMaxVideoKey(api)}
       overseasKey={api.minimaxRegion === 'overseas' ? api.minimaxApiKey || '' : ''} begin={begin} save={saveVideoApi}/>
   </div>;

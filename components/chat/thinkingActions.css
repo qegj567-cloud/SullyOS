@@ -7,7 +7,10 @@
 .thinking-actions :focus-visible { outline: 2px solid #b6a4c8; outline-offset: -3px; }
 .sully-psyche-translation-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 5px 0 0 12px; font-size: 10px; }
 .sully-psyche-translation-tools button { border: 0; background: none; padding: 5px 0; color: inherit; font: inherit; cursor: pointer; }
-.sully-psyche-translation-error { flex-basis: 100%; font-size: 10px; line-height: 1.6; }
+.sully-psyche-translation-tools button > span { padding: 4px 12px; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); border-radius: 999px; background: color-mix(in srgb, currentColor 10%, transparent); font-size: 11px; font-weight: 600; }
+/* 底色用淡红，文字由组件设成心象正文的颜色：各风格对比度都在 4.5 以上，重试键不再叠一层底色也是为此 */
+.sully-psyche-translation-error { flex-basis: 100%; padding: 6px 10px; border: 1px solid color-mix(in srgb, #e5484d 40%, transparent); border-radius: 8px; background: color-mix(in srgb, #e5484d 14%, transparent); font-size: 11px; line-height: 1.6; }
+.sully-psyche-translation-error button > span { background: none; }
 .sully-psyche-view-switch { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid color-mix(in srgb, currentColor 22%, transparent); border-radius: 7px; }
 .sully-psyche-view-switch button { padding: 5px 9px; border-radius: 4px; font-size: 10px; opacity: .7; }
 .sully-psyche-view-switch button[aria-pressed=true] { background: color-mix(in srgb, currentColor 12%, transparent); opacity: 1; }

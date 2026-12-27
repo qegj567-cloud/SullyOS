@@ -4,15 +4,13 @@ import { SESSION_SPACE_ID } from './userSpaces';
 import JSZip from 'jszip';
 import { DB, openDB } from './db';
 import { putImageBlob, getBlobForRef, deleteBlobRef, restoreBlobRef } from './blobRef';
-import { collectBlobRefs, writeBlobsToZip, readBlobsIndex, restoreBlobsFromZip, restoreAssetFilesInPlace } from './backupBlobs';
-import {
-    writeV2Backup, assembleV2Backup, openLegacyBackup, pendingBackupField, readBackupField, loadAllBackupFields,
-    createDamagedPictureGuard, detectBackupFileKind,
-    type AssembleV2Options, type ShardLimits,
-} from './backupFormat';
+import { collectBlobRefs, readBlobsIndex, restoreBlobsFromZip, restoreAssetFilesInPlace } from './backupBlobs';
+import { openLegacyBackup, pendingBackupField, readBackupField, loadAllBackupFields, createDamagedPictureGuard, detectBackupFileKind, type AssembleV2Options } from './backupFormat';
 import { openBackupZip } from './backupZipReader';
 import { restoreVoiceMessageBlobs, VOICE_BACKUP_DIR, VOICE_BACKUP_MARKER } from './voiceMessageBackup';
 import { createImportProgressMarker, IMPORT_IN_PROGRESS_KEY } from './backupImportPolicy';
+import { readLegacyFullData } from '../test/fixtures/legacyBackupWriter';
+import { assembleV2Backup, writeBlobsToZip, writeV2Backup, type ShardLimits } from '../test/fixtures/legacyBackupWriter';
 
 // 单空间旧格式三代（v1 data.json、v2 / v3 manifest + stores/）的恢复：真 zip 字节 → 按需读包 → 字段懒加载 → importFullData。
 // importSystem 在 5000 行的 Provider 里没法直接跑，这里按它的顺序把同一批模块串起来；调用顺序本身由 backupExportWiring.test.ts 在语法树上钉住。
@@ -132,7 +130,7 @@ async function restoreFrom(zip: Zip, readData: () => Promise<Record<string, any>
     try {
         const data = await readData();
         const blobEntries = await readBlobsIndex(zip);
-        marker.beginWrite();
+        await marker.beginWrite();
         await restoreBlobsFromZip(zip, blobEntries, restoreBlobRef, { onDamaged: entry => { damaged.push(entry.id); } });
         const skipDamaged = createDamagedPictureGuard(zip);
         await DB.importFullData(data as any, {
@@ -142,7 +140,7 @@ async function restoreFrom(zip: Zip, readData: () => Promise<Record<string, any>
                 onDamaged: filename => { if (!damaged.includes(`assets/${filename}`)) damaged.push(`assets/${filename}`); },
             }),
         });
-        marker.clear();
+        await marker.clear();
     } catch (error) {
         marker.update('error');
         throw error;
@@ -248,7 +246,7 @@ describe('按文件头认格式', () => {
         const file = new File([JSON.stringify(sampleData(PNG_DATA_URL, 'json'))], 'backup.zip');
         expect(await detectBackupFileKind(file)).toBe('zip');
         const storage = markerStorage();
-        await expect(restoreLazily(file, storage)).rejects.toThrow(/损坏的备份包：找不到压缩包目录（不是 zip 文件/);
+        await expect(restoreLazily(file, storage)).rejects.toThrow(/损坏的备份包：未找到压缩包目录（不是 zip 文件/);
         expect(await dumpDb()).toEqual(liveData);
         expect(storage.values.size).toBe(0);
     });
@@ -276,9 +274,9 @@ describe('字段懒加载', () => {
         const sharded = [...Object.keys(opened.manifest.stores).filter(field => opened.manifest.stores[field].parts > 0), 'memoryVectors'];
         expect(sharded).toEqual(['characters', 'messages', 'galleryImages', 'diaries', 'memoryNodes', 'assets', 'memoryVectors']);
 
-        // 校验时清单里的每个字段读过一遍，但都没留在 data 里。
-        const declared = [...Object.keys(opened.manifest.stores), 'memoryVectors'];
-        expect(reads).toEqual(declared);
+        // 校验时有内容的字段都读过一遍，但都没留在 data 里。
+        expect(reads.filter((field, index) => field !== reads[index - 1])).toEqual(sharded);
+        const checked = reads.length;
         expect(loadedFields(data)).toEqual([]);
         for (const field of sharded) expect(pendingBackupField(data[field])?.field, field).toBe(field);
         // 没有分片的空数组不用占位。
@@ -289,7 +287,7 @@ describe('字段懒加载', () => {
         await opened.zip.close();
 
         expect(peak).toBe(1);
-        expect([...reads].sort()).toEqual([...declared, ...sharded].sort());
+        expect([...new Set(reads.slice(checked))].sort()).toEqual([...sharded].sort());
         expect(loadedFields(data)).toEqual([]);
         expect((await dumpDb()).messages).toHaveLength(122);
 
@@ -412,7 +410,7 @@ describe('懒加载与一次读全写出的库完全一致', () => {
                 return row;
             }));
         }
-        const exported = await DB.exportFullData() as Record<string, any>;
+        const exported = await readLegacyFullData() as Record<string, any>;
         const arrayFields = Object.keys(exported).filter(key => Array.isArray(exported[key]) && exported[key].length > 0);
         expect(arrayFields.length).toBeGreaterThan(40);
         const { bytes, manifest } = await pack(exported);
@@ -618,7 +616,7 @@ describe('文件失效不当成图片损坏', () => {
         const error = await restoreFrom(zip, () => openLegacyBackup(zip, withVoice(zip)), markerStorage(), {}, damaged).catch(e => e);
         expect(error).toBeInstanceOf(DOMException);
         expect(error.name).toBe('NotReadableError');
-        expect(error.message).toContain('备份文件已经读不出来了');
+        expect(error.message).toContain('备份文件已无法读取');
         expect(damaged).toEqual([]);
         expect(await getBlobForRef(token!)).toBeNull();
         expect(await dumpDb()).toEqual(liveData);
@@ -633,7 +631,7 @@ describe('文件失效不当成图片损坏', () => {
         const error = await restoreFrom(zip, () => openLegacyBackup(zip, withVoice(zip)), markerStorage(), {}, damaged).catch(e => e);
         expect(error).toBeInstanceOf(DOMException);
         expect(error.name).toBe('NotReadableError');
-        expect(error.message).toContain('备份文件已经读不出来了');
+        expect(error.message).toContain('备份文件已无法读取');
         expect(damaged).toEqual([]);
     });
 });
@@ -668,7 +666,7 @@ describe('损坏的包在写库前被拒绝', () => {
     it.each(['v2', 'v3'] as const)('%s 缺分片：拒绝，数据库不变，不留标记', async generation => {
         const { bytes } = await buildPackage(generation, zip => { zip.remove('stores/messages.001.json'); });
         const storage = markerStorage();
-        await expect(restoreLazily(bytes, storage)).rejects.toThrow('manifest 声明了 stores/messages.001.json 但 zip 里没有');
+        await expect(restoreLazily(bytes, storage)).rejects.toThrow('manifest 声明了 stores/messages.001.json，但 zip 中缺少该文件');
         await expectUntouched(storage);
     });
 

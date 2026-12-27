@@ -2,14 +2,15 @@
 //   1. 总开关关掉时所有行都是红叉，不能有绿勾残留（用户会以为还在发）。
 //   2. 没开的能力是灰色「没开」，不能因为 Worker 连不上就变红（会误以为自己开过）。
 //   3. 开着的能力在 Worker 连不上 / 通知没登记 / 定时暂停时变红，并写出原因。
-//   4. 日程 / 人格模拟 / 梦境的云端生成：不靠定时触发；只有开了「完成时通知」才看推送；
+//   4. 日程 / 人格模拟 / 梦境 / 见面 / 哔哔 / 查手机 / 记忆整理的云端生成：不靠定时触发；只有开了「完成时通知」才看推送；
 //      Worker 不认识代跑时标红（交不上去），这条比通知没开优先。
 import { describe, expect, it } from 'vitest';
+import { CLOUD_GEN_SWITCHES } from './cloudGen/types';
 import { buildAmsgCapabilityRows, type AmsgCapabilityInput } from './amsgCapabilities';
 
 const healthy: AmsgCapabilityInput = {
   enabled: true, worker: 'ok', push: 'ok', cronPaused: false, instantOn: true, instantBlocked: '',
-  cloudGenOn: ['schedule', 'persona-sim', 'dream'], cloudGenNotify: true, cloudGenSupport: 'supported',
+  cloudGenOn: CLOUD_GEN_SWITCHES.map(({ key }) => key), cloudGenNotify: true, cloudGenSupport: 'supported',
   scheduleChars: 2, awayChars: 1, dateChars: 1, mcpServers: 1,
 };
 const states = (input: AmsgCapabilityInput) => Object.fromEntries(buildAmsgCapabilityRows(input).map(row => [row.id, row.state]));
@@ -18,7 +19,7 @@ describe('buildAmsgCapabilityRows', () => {
   it('全部就绪时全是绿勾，角色级能力写出几位角色', () => {
     const rows = buildAmsgCapabilityRows(healthy);
     expect(rows.every(row => row.state === 'ok')).toBe(true);
-    expect(rows.find(row => row.id === 'schedule')?.note).toBe('2 位角色已开');
+    expect(rows.find(row => row.id === 'schedule')?.note).toBe('2 位角色已开启');
   });
 
   it('总开关关掉时每一行都是红叉，即时对话说明聊天回到本机', () => {
@@ -65,16 +66,17 @@ describe('buildAmsgCapabilityRows', () => {
     const rows = buildAmsgCapabilityRows(healthy);
     expect(rows.find(row => row.id === 'instant')?.label).toBe('私聊云端生成');
     expect(rows.map(row => row.id).slice(3, 5)).toEqual(['instant', 'cloudGen']);
-    expect(rows.find(row => row.id === 'cloudGen')?.label).toBe('云端生成（日程 / 人格模拟 / 梦境）');
+    expect(rows.find(row => row.id === 'cloudGen')?.label).toBe('云端生成（日程 / 人格模拟 / 梦境 / 见面 / 哔哔 / 查手机 / 记忆整理）');
   });
 
-  describe('云端生成（日程 / 人格模拟 / 梦境）', () => {
+  describe('云端生成（日程 / 人格模拟 / 梦境 / 见面 / 哔哔 / 查手机 / 记忆整理）', () => {
     const cloudGen = (input: Partial<AmsgCapabilityInput>) => buildAmsgCapabilityRows({ ...healthy, ...input }).find(row => row.id === 'cloudGen')!;
 
-    it('三项都关是灰色；部分开写出开了哪几项，全开不写', () => {
-      expect(cloudGen({ cloudGenOn: [] })).toMatchObject({ state: 'off', note: '都在本机生成' });
-      expect(cloudGen({ cloudGenOn: ['dream', 'schedule'] })).toMatchObject({ state: 'ok', note: '已开：日程 / 梦境' });
+    it('都关是灰色；部分开写出开了哪几项，全开不写', () => {
+      expect(cloudGen({ cloudGenOn: [] })).toMatchObject({ state: 'off', note: '均在本机生成' });
+      expect(cloudGen({ cloudGenOn: ['dream', 'schedule'] })).toMatchObject({ state: 'ok', note: '已开启：日程 / 梦境' });
       expect(cloudGen({}).note).toBe('');
+      expect(cloudGen({ cloudGenOn: ['memory'], cloudGenNotify: false })).toMatchObject({ state: 'ok', note: '已开启：记忆整理' });
     });
 
     it('不靠定时触发：暂停后台任务照常是绿勾', () => {
@@ -84,11 +86,11 @@ describe('buildAmsgCapabilityRows', () => {
     it('只有开了完成时通知才看推送；通知没开时写的是弹不出通知，不是送不到', () => {
       expect(cloudGen({ push: 'none', cloudGenNotify: false }).state).toBe('ok');
       expect(cloudGen({ push: 'checking', cloudGenNotify: false }).state).toBe('ok');
-      expect(cloudGen({ push: 'none' })).toMatchObject({ state: 'bad', cause: 'push', note: '通知没开，完成时不会弹通知' });
+      expect(cloudGen({ push: 'none' })).toMatchObject({ state: 'bad', cause: 'push', note: '通知未开启，完成时不会发送通知' });
     });
 
     it('Worker 不认识代跑时标红去后台维护，比通知没开优先', () => {
-      expect(cloudGen({ cloudGenSupport: 'unsupported' })).toMatchObject({ state: 'bad', cause: 'worker', note: '后台版本还不支持，需要更新' });
+      expect(cloudGen({ cloudGenSupport: 'unsupported' })).toMatchObject({ state: 'bad', cause: 'worker', note: '后台版本暂不支持，需要更新' });
       expect(cloudGen({ cloudGenSupport: 'unsupported', push: 'none' })).toMatchObject({ cause: 'worker' });
       expect(cloudGen({ cloudGenSupport: 'unknown' })).toMatchObject({ state: 'bad', cause: 'worker' });
       expect(cloudGen({ cloudGenSupport: 'checking' }).state).toBe('checking');

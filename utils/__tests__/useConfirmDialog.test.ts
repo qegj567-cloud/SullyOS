@@ -2,7 +2,7 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useConfirmDialog } from '../../hooks/useConfirmDialog';
+import { useConfirmDialog, type ConfirmChoice } from '../../hooks/useConfirmDialog';
 
 let host: HTMLDivElement;
 let root: Root;
@@ -165,5 +165,25 @@ describe('useConfirmDialog', () => {
         } finally {
             outerDialog.remove();
         }
+    });
+
+    it('requestChoice 区分第二种做法和取消', async () => {
+        const results: ConfirmChoice[] = [];
+        const Choice: React.FC = () => {
+            const { requestChoice, confirmDialog } = useConfirmDialog();
+            const run = async () => { results.push(await requestChoice({ title: '选一种', message: '', confirmText: '甲', alternativeText: '乙' })); };
+            return React.createElement('div', null, React.createElement('button', { type: 'button', onClick: () => void run() }, '触发'), confirmDialog);
+        };
+        await act(async () => root.render(React.createElement(Choice)));
+        const answer = async (act_: () => void) => {
+            await act(async () => findButton(host, '触发')!.click());
+            await act(async () => act_());
+        };
+        await answer(() => findButton(host, '甲')!.click());
+        await answer(() => findButton(host, '乙')!.click());
+        await answer(() => findButton(host, '取消')!.click());
+        await answer(() => (host.querySelector('[role="dialog"] > div') as HTMLElement).click()); // 遮罩
+        await answer(() => root.render(null));
+        expect(results).toEqual(['confirm', 'alternative', 'cancel', 'cancel', 'cancel']);
     });
 });

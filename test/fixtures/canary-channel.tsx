@@ -27,7 +27,7 @@ createRoot(document.getElementById('root')!).render(
       <aside className="sully-web-update" data-channel="canary" role="region" aria-label="网页更新">
         <CanaryBird size={34} mode="idle" className="sully-web-update-bird" />
         <strong>新版本已准备好</strong>
-        <p>可以现在更新，也可以忙完后到设置里点「检查网页更新」。</p>
+        <p>可立即更新，也可稍后前往「设置」点击「检查网页更新」。</p>
         <div><button type="button">立即更新</button><button type="button">稍后</button></div>
       </aside>
     )}

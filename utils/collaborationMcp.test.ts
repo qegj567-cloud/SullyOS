@@ -25,6 +25,11 @@ it('executes real mapped tools, returns linked results, and only exposes the fin
  const history=body(1).messages,result=history.find((m:any)=>m.role==='tool');expect(result.name).toBe(name());expect(result.tool_call_id).toBeTruthy();expect(result.content).toContain('README 内容来自工具');
  expect(delta.mock.calls).toEqual([['读到了 README。']]);expect(request.mock.calls[0][5]).toBeUndefined();expect(status).toHaveBeenCalledWith(expect.stringContaining('github'));
 });
+it('never sends the local inline_thinking field back to the API',async()=>{
+ const first:any=native(name());first.choices[0].message.inline_thinking='先查资料';
+ request.mockResolvedValueOnce(first).mockResolvedValueOnce(answer('读完了。'));
+ await turn();expect(JSON.stringify(body(1))).not.toMatch(/inline_thinking|先查资料/);
+});
 it('supports text compatibility mode without probing native tools first',async()=>{
  mcp.setMcpUseNativeTools(false);request.mockResolvedValueOnce(answer(`${name()}({"path":"README.md"})`)).mockResolvedValueOnce(answer('读取成功。'));
  await turn();expect(body(0).tools).toBeUndefined();expect(JSON.stringify(body(0))).toContain('MCP 兼容模式');expect(tool).toHaveBeenCalledOnce();expect(JSON.stringify(body(1))).toContain('README 内容来自工具');
@@ -56,6 +61,18 @@ it('preserves ordinary streaming and thinking when no tools are available for th
 it('caps progressing calls and refuses to deliver another call as a completed answer',async()=>{
  let index=0;request.mockImplementation(async()=>native(name(),JSON.stringify({path:`file-${index++}`})));
  await expect(turn()).rejects.toThrow('工具调用已达到');expect(tool).toHaveBeenCalledTimes(12);expect(request).toHaveBeenCalledTimes(13);
+});
+it('配了推理强度时按那一档发，不再发固定的三件套；没配、或带着 MCP 工具时照旧',async()=>{
+ const claude={...profile,model:'claude-sonnet-4-6'},high={...claude,reasoningEffort:'high'};
+ const three={thinking:{type:'enabled',budget_tokens:4000},reasoning_effort:'medium',extra_body:{thinking:{type:'enabled',budget_tokens:4000}}};
+ request.mockResolvedValue(answer('好。'));
+ await turn({profile:high,thinkingEnabled:true});expect(body(0)).not.toHaveProperty('reasoning_effort');
+ mcp.saveMcpServers([]);
+ await turn({profile:claude,thinkingEnabled:true});expect(body(1)).toMatchObject({model:'claude-sonnet-4-6-thinking',...three});
+ await turn({profile:high,thinkingEnabled:true});expect(body(2)).toMatchObject({model:'claude-sonnet-4-6-thinking',reasoning_effort:'high'});
+ for(const key of ['thinking','extra_body','temperature'])expect(body(2)).not.toHaveProperty(key);
+ await turn({profile:high});expect(body(3)).toMatchObject({model:'claude-sonnet-4-6',reasoning_effort:'high'});
+ await turn({profile:claude});expect(Object.keys(body(4))).toEqual(['model','messages','temperature','stream']);
 });
 it('does not execute tool-like private reasoning',async()=>{
  request.mockResolvedValueOnce({choices:[{message:{content:'这个任务不需要查工具。',reasoning_content:`${name()}({"path":"README.md"})`}}]});

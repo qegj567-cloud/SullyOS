@@ -92,8 +92,9 @@ const JournalCanvas: React.FC<Props> = ({
     })();
 
     return (
+        // 片段按页高的百分比摆放，横屏保留竖屏的页高、由外层滚动，否则文字会叠在一起
         <div
-            className="relative mx-auto"
+            className="relative mx-auto short:!h-[45rem]"
             style={{
                 width: '100%',
                 height: '100%',

@@ -132,11 +132,13 @@ it('surfaces a picture ID conflict before any table or picture is written', asyn
     expect(await (await DB.getBlobAsset('img_conflict'))!.text()).toBe('device-bytes');
 });
 
-it('keeps the device-only asset rows through an interrupted restore and a completed one', async () => {
+it('keeps the device-only asset rows through an interrupted restore, and drops the stale settings mirror once completed', async () => {
     const db = await openSpaceDB('default');
     await commitSpaceRows(db, { characters: [{ id: 'c', name: '小明', memories: [] }], assets: [{ id: 'note', data: 'backup' }] });
     const zip = await exportCurrent();
-    const mirror = { id: 'ls_mirror_v1', data: { savedAt: 1, data: { os_theme: 'device' } } };
+    const mirror = { id: 'ls_mirror_v1', data: { savedAt: 1, data: { os_theme: 'device', os_api_config: 'shared', sullyos_reduced_blur_v1: '1' } } };
+    // 恢复完成以后，镜像里只留恢复没有动过的键，包里没有的主题和共用设置不能再从镜像补回来。
+    const settled = { id: 'ls_mirror_v1', data: { savedAt: 1, data: { sullyos_reduced_blur_v1: '1' } } };
     const catalog = { id: 'user_spaces_catalog_v1', data: JSON.stringify(listUserSpaces()) };
     const deviceRows = async () => (await readSpaceStore(db, 'assets')).filter(row => row.id !== 'note');
     const reset = () => commitSpaceRows(db, { assets: [mirror, catalog, { id: 'note', data: 'live' }] }, true);
@@ -148,16 +150,16 @@ it('keeps the device-only asset rows through an interrupted restore and a comple
     expect(await readSpaceStore(db, 'assets')).toEqual([mirror, { id: 'note', data: 'live' }, catalog]);
     failPage.mockRestore();
 
-    // 所有表写完之后失败。
+    // 所有表写完之后失败：镜像要等全部设置写完才整理。
     await reset();
     vi.spyOn(spaceData, 'persistSpaceCatalog').mockRejectedValueOnce(new Error('中断'));
     await expect(importUserSpaces(zip)).rejects.toThrow('中断');
     expect(await deviceRows()).toEqual([mirror, catalog]);
 
-    // 正常完成。
+    // 正常完成。镜像里是恢复前的设置，留着会在下次启动时把清掉的键补回来。
     await reset();
     await importUserSpaces(zip);
-    expect(await readSpaceStore(db, 'assets')).toEqual([mirror, { id: 'note', data: 'backup' }, catalog]);
+    expect(await readSpaceStore(db, 'assets')).toEqual([settled, { id: 'note', data: 'backup' }, catalog]);
 });
 
 async function migrationArchive() {
@@ -281,7 +283,7 @@ it('reports checks, pictures and writes in order, with monotone page, row and ov
     expect(writes.every((p, i) => p.done! >= (writes[i - 1]?.done ?? 0) && p.rowsDone! >= (writes[i - 1]?.rowsDone ?? 0))).toBe(true);
     const ratios = seen.map(p => p.ratio);
     expect(ratios.every((ratio, i) => ratio >= (ratios[i - 1] ?? 0) && ratio <= 1)).toBe(true);
-    expect(ratios.at(-1)).toBeGreaterThan(0.9);
+    expect(ratios.at(-1)).toBeGreaterThan(0.85); // 只剩收尾那一格，这份小包总共才九格
 });
 
 it('leaves a timing summary in sessionStorage after a restore, and marks a failed one with its error', async () => {
@@ -297,7 +299,7 @@ it('leaves a timing summary in sessionStorage after a restore, and marks a faile
     expect(summary).toMatchObject({ ok: true, retries: 0 });
     expect(summary.error).toBeUndefined();
     expect(summary.totalMs).toBeGreaterThan(summary.checkMs);
-    expect(summary.tables.find(t => t.store === 'messages')).toMatchObject({ space: '甲', pages: 3, rows: 4500 });
+    expect(summary.tables.find(t => t.store === 'messages')).toMatchObject({ space: 'default', pages: 3, rows: 4500 });
     expect(summary.tables.find(t => t.store === 'characters')).toBeUndefined();
 
     // 已有库跳过相同的消息。三页各改一条，第二页模拟配额不足，第三页应保持原样。

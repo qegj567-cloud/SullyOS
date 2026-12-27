@@ -1,4 +1,5 @@
 import type { CharacterProfile, PhoneSimLog, SimScript } from '../types';
+import { DB } from './db';
 import { parsePersonaScriptApiResponse } from './personaSimParser';
 import { isOutputLimitReason } from './outputLimit';
 
@@ -14,7 +15,7 @@ export function validatePersonaScriptResponse(data: any): SimScript {
         throw new Error('演出生成被模型安全策略中止');
     }
     const { content, script: parsed } = parsePersonaScriptApiResponse(data);
-    if (!content) throw new Error('模型没有返回演出正文');
+    if (!content) throw new Error('模型未返回演出正文');
     if (!parsed) {
         console.warn('[persona] script parse failed', { finishReason, contentLength: content.length });
         throw new Error(`演出格式无法解析（模型返回 ${content.length} 字）`);
@@ -23,7 +24,7 @@ export function validatePersonaScriptResponse(data: any): SimScript {
     return parsed;
 }
 
-/** 云端代跑的剧本在 React 外落库后发这个事件，OSContext 只把这几条 simLogs 搬回内存。 */
+/** 新剧本写进库之后发这个事件，OSContext 只把这条 simLog 并回内存，指示条提示已就绪。 */
 export const PERSONA_SIM_LOG_LANDED = 'persona-sim-log-landed';
 export interface PersonaSimLogLandedDetail { charId: string; log: PhoneSimLog }
 /** 云端代跑失败（含结果校验不过），全局指示条据此弹出与本机失败相同的提示。 */
@@ -42,6 +43,16 @@ export function mergePersonaSimLogs(
     const added = logs.filter(log => !ids.has(log.id));
     if (added.length === 0) return phoneState;
     return { ...phoneState, records: phoneState?.records || [], simLogs: [...added, ...existing] };
+}
+
+/**
+ * 把一份新剧本归档进生活记录，本机生成和云端落地共用。在一个读写事务里读最新的角色、只并入这一条：
+ * 两个标签页同时归档、或别处刚写过这个角色时，互不覆盖。角色已删除返回 false，写不进库抛错。
+ */
+export async function archivePersonaSimLog(charId: string, log: PhoneSimLog): Promise<boolean> {
+    if (!await DB.updatePhoneStates([{ charId, change: phoneState => mergePersonaSimLogs(phoneState, [log]) ?? null }])) return false;
+    window.dispatchEvent(new CustomEvent<PersonaSimLogLandedDetail>(PERSONA_SIM_LOG_LANDED, { detail: { charId, log } }));
+    return true;
 }
 
 /** 生成成功即归档；此时只存剧本，不给角色施加情绪效果。 */

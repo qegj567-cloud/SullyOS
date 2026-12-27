@@ -35,10 +35,10 @@ const CustomAppCrashNotice: React.FC<{ blocked: boolean }> = ({ blocked }) => {
     setCrashed(null);
     trackCustomAppCrashNoticeShown();
     void requestConfirm({
-      title: `上次「${name}」没有正常退出`,
-      message: '它可能占用了太多资源，连同页面一起崩溃了。',
+      title: `「${name}」上次未正常退出`,
+      message: '该 App 可能占用了过多资源，导致页面一同崩溃。',
       variant: installed ? 'warning' : 'info',
-      confirmText: installed ? '停用这个 App' : '知道了',
+      confirmText: installed ? '停用此 App' : '知道了',
       cancelText: installed ? '知道了' : '',
     }).then(async (confirmed) => {
       if (!confirmed || !installed) return;

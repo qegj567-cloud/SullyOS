@@ -49,6 +49,6 @@ export function stageArtworkSet(state,entries){
   });
   const figure={...state,edits};
   const outfit=artworkOutfits(figure).find(look=>look.setId===setId);
-  if(!outfit)throw Error('请先切回适用的素体再导入这套衣服');
+  if(!outfit)throw Error('请先切换至适用的素体，再导入此套衣服');
   return {figure,outfit};
 }

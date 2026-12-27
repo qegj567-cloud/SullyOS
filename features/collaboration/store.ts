@@ -10,6 +10,9 @@ import type {
 } from './types';
 import { DEFAULT_COLLABORATION_SETTINGS } from './types';
 import { validateCollaborationAppearance, type CollaborationAppearance } from './appearance';
+import { IS_PACKAGED_APP } from '../../utils/iosPackage';
+import { addOrFill } from '../../utils/backupImagePatch';
+import { ownBlobBytes } from '../../utils/blobBytes';
 
 const DB_VERSION = 1;
 const STORE_SESSIONS = 'sessions';
@@ -63,7 +66,7 @@ export const openCollaborationSpace = (spaceId = SESSION_SPACE_ID): Promise<IDBD
     };
     request.onblocked = () => {
       if (collaborationConnections.get(spaceId) === pending) collaborationConnections.delete(spaceId);
-      reject(new Error('协同工作数据库被其它标签页占用，请关闭其它页面后重试'));
+      reject(new Error(IS_PACKAGED_APP ? '协同工作数据库正被占用，请重新打开 App 后重试' : '协同工作数据库被其它标签页占用，请关闭其它页面后重试'));
     };
   });
   databasePromise = pending;
@@ -79,7 +82,7 @@ export async function deleteCollaborationSpace(spaceId: string): Promise<void> {
   await new Promise<void>((resolve, reject) => {
     const request = indexedDB.deleteDatabase(spaceDatabaseName('SullyOS_Collaboration', spaceId));
     request.onsuccess = () => resolve(); request.onerror = () => reject(request.error);
-    request.onblocked = () => reject(new Error('请关闭其他 SullyOS 标签页后重试重置'));
+    request.onblocked = () => reject(new Error(IS_PACKAGED_APP ? '本机数据库正被占用，请重新打开 App 后重试重置' : '请关闭其他 SullyOS 标签页后重试重置'));
   });
 }
 
@@ -114,6 +117,9 @@ const put = async <T>(storeName: string, value: T): Promise<void> => {
   await commitTransaction(transaction);
 };
 
+/** 附件写库前的唯一一道处理，三个写入口（单存、一轮生成、恢复备份）都经过它。读不出内容时抛错，不写库。 */
+const withOwnBytes = async (asset: CollaborationAssetRecord): Promise<CollaborationAssetRecord> => ({ ...asset, blob: await ownBlobBytes(asset.blob) });
+
 export const CollaborationStore = {
   /** Privacy-safe usage snapshot for the once-per-session Umami stock event. */
   getUsageCounts: async (): Promise<{ sessions: number; messages: number; assets: number }> => {
@@ -133,6 +139,43 @@ export const CollaborationStore = {
   },
 
   saveSession: (session: CollaborationSession): Promise<void> => put(STORE_SESSIONS, session),
+
+  /** 在同一事务里读最新的窗口再合并；窗口已删除时不写，返回 undefined。 */
+  updateSession: async (
+    sessionId: string,
+    patch: Partial<CollaborationSession> | ((latest: CollaborationSession) => Partial<CollaborationSession>),
+  ): Promise<CollaborationSession | undefined> => CollaborationStore.commitTurn({ sessionId, patch }),
+
+  /**
+   * 一轮生成的落库：文件、新消息、被它替换的旧消息和窗口资料在同一个事务里，要么都生效要么都不变。
+   * 窗口资料按库里最新的合并，等待期间的归档、改分类不会被撤掉；窗口已删除时什么都不写，返回 undefined。
+   */
+  commitTurn: async ({ sessionId, patch, message, assets = [], replacedIds = [] }: {
+    sessionId: string;
+    patch: Partial<CollaborationSession> | ((latest: CollaborationSession) => Partial<CollaborationSession>);
+    message?: CollaborationMessage;
+    assets?: CollaborationAssetRecord[];
+    replacedIds?: string[];
+  }): Promise<CollaborationSession | undefined> => {
+    const files = await Promise.all(assets.map(withOwnBytes)); // 事务里不能等读文件
+    const db = await openCollaborationDatabase();
+    const transaction = db.transaction([STORE_SESSIONS, STORE_MESSAGES, STORE_ASSETS], 'readwrite');
+    const sessionStore = transaction.objectStore(STORE_SESSIONS);
+    const request = sessionStore.get(sessionId);
+    let updated: CollaborationSession | undefined;
+    request.onsuccess = () => {
+      const latest = request.result as CollaborationSession | undefined;
+      if (!latest) return;
+      updated = { ...latest, ...(typeof patch === 'function' ? patch(latest) : patch), id: sessionId };
+      sessionStore.put(updated);
+      files.forEach(asset => transaction.objectStore(STORE_ASSETS).put(asset));
+      const messageStore = transaction.objectStore(STORE_MESSAGES);
+      if (message) messageStore.put(message);
+      replacedIds.forEach(id => messageStore.delete(id));
+    };
+    await commitTransaction(transaction);
+    return updated;
+  },
 
   deleteSession: async (sessionId: string): Promise<void> => {
     const db = await openCollaborationDatabase();
@@ -290,7 +333,7 @@ export const CollaborationStore = {
     await committed;
   },
 
-  saveAsset: (asset: CollaborationAssetRecord): Promise<void> => put(STORE_ASSETS, asset),
+  saveAsset: async (asset: CollaborationAssetRecord): Promise<void> => put(STORE_ASSETS, await withOwnBytes(asset)),
 
   getAsset: async (assetId: string): Promise<Blob | null> => {
     const db = await openCollaborationDatabase();
@@ -299,30 +342,23 @@ export const CollaborationStore = {
     return row?.blob || null;
   },
 
-  /** Export the sidecar database for Settings → Export. */
-  exportBackup: async (includeAssets: boolean, includeText = true): Promise<CollaborationBackupSnapshot> => {
-    const [sessions, messages, categories, settings, assets] = await Promise.all([
-      includeText ? getAll<CollaborationSession>(STORE_SESSIONS) : Promise.resolve([]),
-      includeText ? getAll<CollaborationMessage>(STORE_MESSAGES) : Promise.resolve([]),
-      includeText ? getAll<CollaborationCategory>(STORE_CATEGORIES) : Promise.resolve([]),
-      includeText ? CollaborationStore.loadSettings() : Promise.resolve(undefined),
-      includeAssets ? getAll<CollaborationAssetRecord>(STORE_ASSETS) : Promise.resolve([]),
-    ]);
-    return {
-      sessions: includeText ? sessions : undefined,
-      messages: includeText ? messages : undefined,
-      categories: includeText ? categories : undefined,
-      settings: includeText ? settings : undefined,
-      assets: includeAssets ? assets : undefined,
-    };
-  },
-
   /** Restore only the sections present in a backup; media-only restores upsert files. */
   importBackup: async (
     snapshot: CollaborationBackupSnapshot,
-    options: { replaceAssets?: boolean } = {},
+    options: { replaceAssets?: boolean; /** 本机已有内容的附件不覆盖，只补缺的和文字备份留下的空位。 */ keepExistingAssets?: boolean; /** 整表替换时留下的本机附件：包里的那份已损坏。 */ keepAssetIds?: readonly string[]; /** 文字备份：窗口和消息里本机现有的图不动。 */ keepLocalMedia?: boolean } = {},
   ): Promise<void> => {
     const db = await openCollaborationDatabase();
+    if (options.keepLocalMedia) {
+      const { finishTextTables, TextTableRestore } = await import('../../utils/backupTextRestore');
+      for (const [table, rows] of [[STORE_SESSIONS, snapshot.sessions], [STORE_MESSAGES, snapshot.messages], [STORE_CATEGORIES, snapshot.categories],
+        [STORE_SETTINGS, snapshot.settings && [snapshot.settings]]] as const) {
+        if (!rows) continue;
+        const restore = new TextTableRestore(db, `collab_${table}`, table);
+        await restore.write(rows);
+        await finishTextTables([restore], db);
+      }
+      return;
+    }
     const names: string[] = [];
     if (snapshot.sessions !== undefined) names.push(STORE_SESSIONS);
     if (snapshot.messages !== undefined) names.push(STORE_MESSAGES);
@@ -330,6 +366,7 @@ export const CollaborationStore = {
     if (snapshot.settings !== undefined) names.push(STORE_SETTINGS);
     if (snapshot.assets !== undefined) names.push(STORE_ASSETS);
     if (names.length === 0) return;
+    const assets = snapshot.assets && await Promise.all(snapshot.assets.map(withOwnBytes));
     const transaction = db.transaction(names, 'readwrite');
     const replaceRows = <T,>(storeName: string, rows: T[]) => {
       const store = transaction.objectStore(storeName);
@@ -340,10 +377,17 @@ export const CollaborationStore = {
     if (snapshot.messages !== undefined) replaceRows(STORE_MESSAGES, snapshot.messages);
     if (snapshot.categories !== undefined) replaceRows(STORE_CATEGORIES, snapshot.categories);
     if (snapshot.settings !== undefined) replaceRows(STORE_SETTINGS, [snapshot.settings]);
-    if (snapshot.assets !== undefined) {
+    if (assets) {
       const store = transaction.objectStore(STORE_ASSETS);
-      if (options.replaceAssets) store.clear();
-      snapshot.assets.forEach(asset => store.put(asset));
+      if (options.replaceAssets) {
+        const kept = (options.keepAssetIds ?? []).map(id => store.get(id));
+        store.clear().onsuccess = () => kept.forEach(({ result }) => { if (result) store.put(result); });
+      }
+      assets.forEach(asset => {
+        if (!options.keepExistingAssets) { store.put(asset); return; }
+        const existing = store.get(asset.id);
+        existing.onsuccess = () => { const next = addOrFill(existing.result, asset); if (next) store.put(next); };
+      });
     }
     await commitTransaction(transaction);
   },

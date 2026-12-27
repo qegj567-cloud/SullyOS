@@ -111,6 +111,37 @@ describe('WorldbookApp 分组与全开全关交互', () => {
         await act(async () => { button!.click(); });
     };
 
+    it('搜索时全选只选命中的词条，删除前说明有多少条不在结果里', async () => {
+        state.worldbooks = Array.from({ length: 12 }, (_, i) => makeEntry(`n${i}`, i < 6 ? '森林志' : '海洋志', { content: i === 7 ? '灯塔的由来' : '其他' }));
+        await renderApp();
+        const search = () => host.querySelector<HTMLInputElement>('input[aria-label="搜索世界书"]')!;
+        await setInputValue(search(), '灯塔');
+        expect(host.textContent).toContain('共 1 条词条');
+        expect(host.textContent).toContain('海洋志');
+
+        await clickButton('管理');
+        await clickButton('全选');
+        await setInputValue(search(), '森林');
+        await clickButton('全选');
+        expect(host.textContent).toContain('已选 7 / 12');
+        await clickButton(' 删除');
+        const dialog = Array.from(document.querySelectorAll('button')).find(item => item.textContent === '删除' && !host.contains(item))!;
+        expect(document.body.textContent).toContain('其中 1 条不在当前搜索结果中');
+        await act(async () => { dialog.click(); });
+        expect(osMock.deleteWorldbooks.mock.calls[0][0].sort()).toEqual(['n0', 'n1', 'n2', 'n3', 'n4', 'n5', 'n7']);
+    });
+
+    it('点开搜索结果进编辑页，返回后关键词还在', async () => {
+        state.worldbooks = Array.from({ length: 12 }, (_, i) => makeEntry(`n${i}`, '森林志', { content: i === 7 ? '灯塔的由来' : '其他' }));
+        await renderApp();
+        await setInputValue(host.querySelector<HTMLInputElement>('input[aria-label="搜索世界书"]')!, '灯塔');
+        await act(async () => { Array.from(host.querySelectorAll('button')).find(item => item.textContent?.includes('词条-n7'))!.click(); });
+        expect(host.querySelector('textarea')?.value).toBe('灯塔的由来');
+        await clickButton('取消');
+        expect(host.querySelector<HTMLInputElement>('input[aria-label="搜索世界书"]')!.value).toBe('灯塔');
+        expect(host.textContent).toContain('共 1 条词条');
+    });
+
     it.each(['TXT', 'DOCX'])('%s 只填正文，取消不写库，自行命名后保存并可导出恢复', async format => {
         await renderApp();
         const content = '私有第一段\n私有第二段';

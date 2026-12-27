@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { addGameStroke, createGameRound, revealGameRound, submitGameChoice, type GameModel } from './gameRounds';
+import { addGameStroke, createGameRound, newGameDraft, revealGameRound, submitGameChoice, type GameModel } from './gameRounds';
 import { readPencilStrokes, sketchToSvg } from './gameDrawing';
 
 const members = [{ id: 'a', name: '阿青' }, { id: 'b', name: '小北' }, { id: 'c', name: '阿茶' }];
@@ -28,21 +28,29 @@ describe('避雷', () => {
         expect(ask).toHaveBeenCalledTimes(3);
     });
 
-    it('limits group-wide concurrency, cancels siblings on a hard failure and keeps the original error', async () => {
+    it('一位成员失败后不再问新的人，已发出的收完；重试题目不变，只问还没答上来的', async () => {
         const group = Array.from({ length: 12 }, (_, i) => ({ id: String(i), name: '成员' + i }));
         const error = new Error('第一个真实错误');
-        const cancelled: string[] = [];
+        const answer = (prompt: string) => JSON.stringify({ choice: JSON.parse(prompt.match(/可选项：(\[.*?\])/)![1])[0], reason: '理由' });
         let fail!: (e: Error) => void;
-        const ask = vi.fn((id: string, _prompt: string, memberSignal: AbortSignal) => new Promise<string>((_resolve, reject) => {
-            if (id === '1') fail = reject;
-            memberSignal.addEventListener('abort', () => { cancelled.push(id); reject(new Error('sibling cancelled')); });
+        const finish: (() => void)[] = [];
+        const ask = vi.fn((id: string, prompt: string) => new Promise<string>((resolve, reject) => {
+            if (id === '1') fail = reject; else finish.push(() => resolve(answer(prompt)));
         }));
-        const starting = createGameRound({ ...defaults, members: group, kind: 'avoid', model: gameModel(ask) });
+        const draft = newGameDraft();
+        const starting = createGameRound({ ...defaults, members: group, kind: 'avoid', model: gameModel(ask), draft });
+        const failed = expect(starting).rejects.toBe(error);
         expect(ask).toHaveBeenCalledTimes(3);
         fail(error);
-        await expect(starting).rejects.toBe(error);
+        finish.forEach(run => run());
+        await failed;
         expect(ask).toHaveBeenCalledTimes(3);
-        expect(cancelled).toEqual(['0', '1', '2']);
+
+        const retry = vi.fn(async (_id: string, prompt: string) => answer(prompt));
+        const round = await createGameRound({ ...defaults, members: group, kind: 'avoid', model: gameModel(retry), draft });
+        expect(retry.mock.calls.map(([id]) => id)).toEqual(group.map(m => m.id).filter(id => id !== '0' && id !== '2'));
+        expect(retry.mock.calls[0][1]).toBe(ask.mock.calls[0][1]);
+        expect(ask.mock.calls[0][1]).toContain(round.topic);
     });
 
     it('stops dispatching from a larger group on cancellation', async () => {

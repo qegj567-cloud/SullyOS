@@ -69,7 +69,7 @@ try {
     await sidebar.getByRole('tab', { name: '后台管理', exact: true }).click();
     await subnav.getByRole('tab', { name: '后台连接', exact: true }).click();
   };
-  const startGuide = config.getByRole('button', { name: /第一次用/ });
+  const startGuide = config.getByRole('button', { name: /^首次使用/ });
   // 首次部署先答网络环境和账号两问，再过建 Token 教程，才到粘贴 Token 那一屏。
   const walkToTokenStep = async () => {
     await config.getByRole('radio', { name: '否', exact: true }).click();
@@ -145,9 +145,9 @@ try {
   assert.equal(await instant.isChecked(), false);
   await instant.click();
   assert.equal(await instant.isChecked(), true);
-  await page.getByRole('dialog', { name: '等「发送中」消失后再离开' }).waitFor();
+  await page.getByRole('dialog', { name: '请在「发送中」消失后离开' }).waitFor();
   await page.keyboard.press('Escape');
-  assert.equal(await page.getByRole('dialog', { name: '等「发送中」消失后再离开' }).count(), 0);
+  assert.equal(await page.getByRole('dialog', { name: '请在「发送中」消失后离开' }).count(), 0);
   assert.equal(await detail.isVisible(), true);
   assert.match(await yueRow.innerText(), /即时对话：单独关闭/);
   await openConnection();
@@ -199,7 +199,7 @@ try {
   assert.equal(await config.getByRole('radio', { name: '第三方推送 App', exact: true }).isChecked(), true);
   assert.equal(await config.getByRole('radio', { checked: true }).count(), 1);
   assert.equal(await config.getByRole('combobox', { name: '第三方接收方案', exact: true }).inputValue(), 'ntfy');
-  await config.getByText('已登记（就是这台设备）', { exact: true }).waitFor();
+  await config.getByText('已登记（此设备）', { exact: true }).waitFor();
   await config.getByRole('button', { name: '发送测试通知', exact: true }).click();
   await config.getByText('已发出 · 请查看通知栏', { exact: true }).waitFor();
   assert.equal(await config.getByRole('button', { name: '重置订阅', exact: true }).count(), 0);
@@ -214,7 +214,7 @@ try {
   await openConnection();
   assert.equal(await input.inputValue(), 'https://custom.example.invalid');
   await subnav.getByRole('tab', { name: '换机与迁移', exact: true }).click();
-  await config.getByRole('button', { name: /给新设备一份连接码/ }).click();
+  await config.getByRole('button', { name: /为新设备生成连接码/ }).click();
   await config.getByRole('button', { name: '生成连接码', exact: true }).click();
   const connectionCode = await config.getByRole('textbox', { name: '本机连接码', exact: true }).inputValue();
   assert.match(connectionCode, /^SULLY-AMSG2:/);
@@ -234,9 +234,9 @@ try {
   assert.equal(await detail.getByRole('button', { name: '验证后继续', exact: true }).isEnabled(), false);
   await config.getByRole('button', { name: '重新连接并验证', exact: true }).click();
   await detail.getByRole('button', { name: '下一步', exact: true }).click();
-  await config.getByText('让消息能送到手机上', { exact: true }).waitFor();
+  await config.getByText('让消息送达手机', { exact: true }).waitFor();
   await detail.getByRole('button', { name: '返回上一级', exact: true }).click();
-  await config.getByText('先确认后台连接', { exact: true }).waitFor();
+  await config.getByText('确认后台连接', { exact: true }).waitFor();
   await detail.getByRole('button', { name: '返回上一级', exact: true }).click();
   await config.getByRole('button', { name: '后台也重新部署', exact: true }).click();
   await config.getByRole('button', { name: '粘贴 Cloudflare API Token', exact: true }).waitFor();
@@ -252,9 +252,9 @@ try {
   assert.equal(await subnav.getByRole('tab').nth(1).getAttribute('aria-label'), '换机与迁移');
   await subnav.getByRole('tab', { name: '高级设置', exact: true }).click();
   await config.getByRole('button', { name: '推送凭据（VAPID）', exact: true }).click();
-  const vapid = page.getByRole('dialog').filter({ has: page.getByPlaceholder('BA…（点下方「生成新密钥对」自动生成）') });
+  const vapid = page.getByRole('dialog').filter({ has: page.getByPlaceholder('BA…（点击下方「生成新密钥对」自动生成）') });
   await vapid.waitFor();
-  await vapid.getByPlaceholder('BA…（点下方「生成新密钥对」自动生成）').fill('preview-public-key');
+  await vapid.getByPlaceholder('BA…（点击下方「生成新密钥对」自动生成）').fill('preview-public-key');
   await vapid.getByRole('button', { name: '返回上一级', exact: true }).click();
   assert.equal(await subnav.getByRole('tab', { name: '高级设置', exact: true }).getAttribute('aria-selected'), 'true');
   await subnav.getByRole('tab', { name: '数据管理', exact: true }).click();
@@ -296,14 +296,14 @@ try {
   assert.equal(await config.locator('.amsg-connection-gated[inert]').filter({ visible: true }).count(), 1);
   assert.equal(await config.getByRole('button', { name: '发送测试通知', exact: true }).count(), 0);
   await page.screenshot({ path: `${out}/disconnected-push-390.png`, animations: 'disabled' });
-  await config.getByRole('button', { name: '去连接后台', exact: false }).click();
+  await config.getByRole('button', { name: '前往连接后台', exact: false }).click();
   await startGuide.waitFor();
   await page.screenshot({ path: `${out}/welcome-390.png`, animations: 'disabled' });
   await config.getByRole('button', { name: /^曾使用过或正在使用/ }).click();
-  await config.getByRole('button', { name: /^原设备还在/ }).click();
+  await config.getByRole('button', { name: /^原设备仍可使用/ }).click();
   await config.getByRole('textbox', { name: '粘贴连接码', exact: true }).fill(connectionCode);
   await config.getByRole('button', { name: '读取连接码', exact: true }).click();
-  await config.getByRole('button', { name: '验证并连接这台设备', exact: true }).waitFor();
+  await config.getByRole('button', { name: '验证并连接此设备', exact: true }).waitFor();
   assert.equal(await config.locator('.amsg-connection-preview').getByText(/连接码不包含角色和聊天记录/).filter({ visible: true }).count(), 1);
   // Preview reads locally; this test does not connect to a real Worker.
   await page.screenshot({ path: `${out}/transfer-390.png`, animations: 'disabled' });
@@ -347,7 +347,7 @@ try {
   await category.selectOption('friends');
   assert.equal(await pageNumber.inputValue(), '0');
   await search.fill('角色 ３００');
-  await config.getByText('没有符合条件的角色。', { exact: true }).waitFor();
+  await config.getByText('未找到匹配的角色', { exact: true }).waitFor();
   await category.selectOption('__ungrouped__');
   assert.equal(await config.locator('[data-amsg-character-row]').count(), 1);
   await config.getByRole('button', { name: '配置 角色 300 的主动消息', exact: true }).waitFor();
@@ -425,7 +425,7 @@ try {
   await entry.click();
   await startGuide.waitFor();
   await sidebar.getByRole('tab', { name: '通知与设备', exact: true }).click();
-  await config.getByRole('button', { name: '去连接后台', exact: false }).waitFor();
+  await config.getByRole('button', { name: '前往连接后台', exact: false }).waitFor();
   assert.equal(await entryElement.evaluate(element => Boolean(element.closest('[inert]'))), true);
   await page.evaluate(() => window.amsgSettingsBack());
   await detail.waitFor({ state: 'detached' });
@@ -487,7 +487,7 @@ try {
   assert.equal(await discovery.getByRole('button', { name: '粘贴 Cloudflare API Token', exact: true }).count(), 0);
   // 只凭 Token 拿不回原来的密钥，查到后只剩重新部署。
   assert.equal(await discovery.getByRole('button', { name: '重新部署，不接续旧数据', exact: true }).isEnabled(), true);
-  for (const label of ['用连接码接回', '从备份恢复']) assert.equal(await discovery.getByRole('button', { name: label, exact: true }).count(), 0);
+  for (const label of ['用连接码恢复连接', '从备份恢复']) assert.equal(await discovery.getByRole('button', { name: label, exact: true }).count(), 0);
   await discovery.getByText('https://custom.example.test', { exact: true }).waitFor();
   assert.ok(cfCalls.every(call => call.method === 'GET'));
   assert.equal(cfCalls.filter(call => call.path.endsWith('/settings')).length, 1);
@@ -559,9 +559,9 @@ try {
     await progress.waitFor(); // Preparation alone cannot acknowledge a send.
     await page.screenshot({ path: `${out}/send-inline-${width}.png`, animations: 'disabled' });
     await progress.click();
-    const help = page.getByRole('dialog', { name: '等「发送中」消失后再离开' });
+    const help = page.getByRole('dialog', { name: '请在「发送中」消失后离开' });
     await help.waitFor();
-    assert.match(await help.innerText(), /不开启即时聊天也一样/);
+    assert.match(await help.innerText(), /未开启即时聊天时同样如此/);
     assert.equal(await help.evaluate(element => element.scrollWidth <= element.clientWidth), true);
     await page.screenshot({ path: `${out}/send-help-${width}.png`, animations: 'disabled' });
     await help.getByRole('button', { name: '知道了' }).click();

@@ -36,7 +36,7 @@ export default function RemoteVectorUpgradeNotice() {
                         show = true;
                         localStorage.setItem(seenKey, '1');
                     }
-                    if (show && !signal.aborted) setNotice({ message: `正在用已有连接核对远程记忆（${checked}/${total}）。无需登录 Supabase，可以继续聊天；下次打开会接着处理。` });
+                    if (show && !signal.aborted) setNotice({ message: `正在使用已有连接核对远程记忆（${checked}/${total}）。无需登录 Supabase，可以继续聊天；下次打开时将继续处理。` });
                 });
                 if (signal.aborted) return;
                 trackEvent('远程记忆自动适配结果', { 结果: '完成' });

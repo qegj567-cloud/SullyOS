@@ -51,7 +51,7 @@ const asCorrupted = (error: unknown, what: string): unknown => (
 const describeOpenError = (error: unknown): string => {
     const { message, reason } = (error ?? {}) as { message?: string; reason?: string };
     if (reason === 'appended data') return '文件末尾有超过 1MB 的多余数据';
-    if (message === ERR_EOCDR_NOT_FOUND) return '找不到压缩包目录（不是 zip 文件，或文件末尾有超过 1MB 的多余数据）';
+    if (message === ERR_EOCDR_NOT_FOUND) return '未找到压缩包目录（不是 zip 文件，或文件末尾有超过 1MB 的多余数据）';
     return '无法读取压缩包目录';
 };
 
@@ -192,40 +192,42 @@ const readEntry = async (entry: Entry, type: 'string' | 'base64' | 'uint8array' 
     throw new Error(`不支持的读取类型 ${type}`);
 };
 
-// Small uncompressed media already fits in the read window. Avoid creating
-// codec streams for every photo. Only take the common STORE layout with
+// Uncompressed media and vector pages fit in the read window. Avoid creating
+// codec streams for each of them. Only take the common STORE layout with
 // matching local header, name, byte lengths and CRC. zip.js handles the rest.
-function storedPicture(entry: Entry, window: Uint8Array): Uint8Array | undefined {
+function storedBytes(entry: Entry, window: Uint8Array): Uint8Array | undefined {
     if (entry.compressionMethod !== 0 || entry.encrypted || entry.signature === undefined
-        || entry.compressedSize !== entry.uncompressedSize || entry.rawBitFlag === undefined || (entry.rawBitFlag & ~0x0808)
-        || !/^(assets|blobs)\//.test(entry.filename) || window.length < 30) return;
+        || entry.compressedSize !== entry.uncompressedSize || window.length < 30) return;
     const header = new DataView(window.buffer, window.byteOffset, window.byteLength);
+    const flags = header.getUint16(6, true);
     const nameSize = header.getUint16(26, true);
     const offset = 30 + nameSize + header.getUint16(28, true);
-    if (header.getUint32(0, true) !== 0x04034b50 || header.getUint16(6, true) !== entry.rawBitFlag
+    if (header.getUint32(0, true) !== 0x04034b50 || (flags & ~0x0808)
         || header.getUint16(8, true) !== 0 || offset + entry.uncompressedSize !== window.length
         || nameSize !== entry.rawFilename.length || !entry.rawFilename.every((b,i)=>window[30+i]===b)) return;
     // Bit 3 indicates a data descriptor; the local fields may then be unset.
-    const unset = (entry.rawBitFlag & 8) && header.getUint32(14, true) === 0
+    const unset = (flags & 8) && header.getUint32(14, true) === 0
         && header.getUint32(18, true) === 0 && header.getUint32(22, true) === 0;
     if (!unset && (header.getUint32(14, true) !== entry.signature
         || header.getUint32(18, true) !== entry.compressedSize || header.getUint32(22, true) !== entry.uncompressedSize)) return;
     const bytes = window.subarray(offset);
-    if (crc32(bytes) !== entry.signature) throw new BackupCorruptError(`损坏的备份包：${entry.filename} 读取失败或校验不符`);
+    if (crc32(bytes) !== entry.signature) throw asCorrupted(new Error('CRC-32 不符'), `${entry.filename} 读取失败或校验不符`);
     return bytes;
 }
 
 // 减少 WebView 经文件选择器跨进程读小块的次数。小条目把固定头、扩展字段和
-// 压缩内容合为一次读取。只在本次读取内
-// 保留字节，预检后重读不会命中旧数据。目录与本地扩展字段长度不一致时照常按需读。
+// 压缩内容合为一次读取。只在本次读取内保留字节，预检后重读不会命中旧数据。不压缩的条目整块读出、核对 CRC 后直接交回，上限放宽到装得下一页向量。目录与本地扩展字段长度不一致时照常按需读。
+const STORED_WINDOW_BYTES = 4 * 1024 * 1024;
 class BackupBlobReader extends BlobReader {
-    // 每次调用独占一个窗口，同时最多 4 × 256 KiB。并发读取同一条目也独立释放。
+    // 每次调用独占一个窗口，同时最多 4 个。并发读取同一条目也独立释放。
     private readonly ranges = new Set<{ start: number; bytes?: Uint8Array }>();
 
     async read(entry: Entry, type: Parameters<typeof readEntry>[1]) {
         const start = entry.offset;
         const length = 30 + entry.rawFilename.length + entry.rawExtraField.length + entry.compressedSize;
-        if (entry.directory || entry.encrypted || length > 256 * 1024 || start < 0 || start + length > this.size
+        if (entry.directory || entry.encrypted || start < 0
+            || (entry.compressionMethod === 0 ? entry.uncompressedSize > STORED_WINDOW_BYTES : length > 256 * 1024)
+            || start + length > this.size
             || this.ranges.size >= 4) return readEntry(entry, type);
         const range: { start: number; bytes?: Uint8Array } = { start };
         this.ranges.add(range);
@@ -234,8 +236,8 @@ class BackupBlobReader extends BlobReader {
                 throw asCorrupted(error, `${entry.filename} 读取失败或校验不符`);
             });
             if (type === 'base64' || type === 'uint8array') {
-                const picture = storedPicture(entry, range.bytes);
-                if (picture) return type === 'uint8array' ? picture.slice() : await encodeImage(picture);
+                const stored = storedBytes(entry, range.bytes);
+                if (stored) return type === 'uint8array' ? stored : await encodeImage(stored);
             }
             return await readEntry(entry, type);
         } finally {
@@ -251,7 +253,8 @@ class BackupBlobReader extends BlobReader {
     }
 
     override readUint8Array(offset: number, length: number) {
-        const bytes = this.range(offset, length);
+        // zip.js 把解析过的本地文件头一直挂在条目上。交出视图的话，每读一个条目，它的整个窗口都会留到读包结束。
+        const bytes = this.range(offset, length)?.slice();
         return bytes ? Promise.resolve(bytes) : super.readUint8Array(offset, length);
     }
 

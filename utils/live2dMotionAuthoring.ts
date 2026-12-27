@@ -1,6 +1,7 @@
 import type { APIConfig, CharacterProfile } from '../types';
 import { isRunnableLlmApi, resolveAuxiliaryApi } from './apiSlots';
 import { extractContent, extractJson, safeFetchJson } from './safeApi';
+import { withReasoningEffort } from './reasoningEffort';
 import { describeLive2DParameter } from './live2dParameterSemantics';
 import { compactPreviousAction, compileMotionPlan, type AuthoredAction, type AuthoringParameter } from './live2dMotionPlan';
 import authoringGuide from '../skills/live2d-motion-authoring/SKILL.md?raw';
@@ -166,7 +167,7 @@ export async function generateLive2DMotion(options: GenerateMotionOptions): Prom
     throw new Error('请用简短文字描述动作，可附参数 ID 和试滑结果');
   }
   const { selected, eligible } = selectParameters(options);
-  if (!selected.size) throw new Live2DMotionClarification('没有找到能确认用途和范围的可用参数。能补充参数 ID 和试滑时的变化方向吗？');
+  if (!selected.size) throw new Live2DMotionClarification('未找到能确认用途和范围的可用参数。请补充参数 ID 和试滑时的变化方向。');
   const prior = previous ? compactPreviousAction(previous, selected) : undefined;
   const api = resolveAuxiliaryApi(apiConfig.emotionApi, apiConfig);
   if (!isRunnableLlmApi(api)) throw new Error('请先在设置中配置可用的副 API 或主对话 API');
@@ -183,26 +184,27 @@ export async function generateLive2DMotion(options: GenerateMotionOptions): Prom
     const response = await safeFetchJson(`${api.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
       method: 'POST', signal,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${api.apiKey || 'sk-none'}` },
-      body: JSON.stringify({
+      body: JSON.stringify(withReasoningEffort({
         model: api.model, temperature: 0.35, max_tokens: 5500, stream: false,
         messages: [{ role: 'system', content: system }, { role: 'user', content: JSON.stringify({ ...task, ...(repair && { repair }) }) }],
-      }),
+      }, api)),
     }, 0, 60_000, { appId: 'call', appName: '电话', charId: character.id, charName: character.name, purpose: '制作 Live2D 动作' });
     if (signal?.aborted) throw new DOMException('已取消制作', 'AbortError');
     const content = extractContent(response);
     const choice = response?.choices?.[0];
     if (!content.trim() || choice?.message?.refusal || ['length', 'content_filter', 'max_tokens'].includes(choice?.finish_reason)) {
-      throw new Error('模型没有给出完整动作，请缩短描述或稍后重试');
+      throw new Error('模型未返回完整动作，请缩短描述或稍后重试');
     }
     const result = extractJson(content, { allowTruncated: false, silent: true });
     const question = typeof result?.question === 'string' ? result.question.trim().replace(/\s+/g, ' ') : undefined;
     if (plain(question, 300)) throw new Live2DMotionClarification(question);
     try {
-      if (!result) throw new Error('模型没有返回完整的 JSON 动作方案');
+      if (!result) throw new Error('模型返回的动作方案格式有误，请重试', { cause: '回复中没有完整的 JSON 动作方案' });
       return compileMotionPlan(result, selected);
     } catch (error) {
       if (repair || !(error instanceof Error)) throw error;
-      repair = { reason: error.message, candidate: revisionCandidate(result, selected) };
+      // 界面文字不提 JSON，发给模型修正的这一份要说清是格式问题
+      repair = { reason: typeof error.cause === 'string' ? error.cause : error.message, candidate: revisionCandidate(result, selected) };
     }
   }
 }

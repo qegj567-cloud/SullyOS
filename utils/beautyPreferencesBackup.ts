@@ -22,10 +22,6 @@ function clean(key:string,value:any):unknown{
  }
  throw Error('未知美化偏好');
 }
-export function exportBeautyPreferences():BeautyPreferencesBackup{
- const values:Record<string,unknown>={};for(const key of [USAGE,REPO,DEFAULTS,...FLAGS])try{const raw=localStorage.getItem(key);if(raw!==null)values[key]=clean(key,FLAGS.includes(key)?raw:JSON.parse(raw));}catch{/* A broken optional setting must not block a personal backup. */}
- return {version:1,values};
-}
 export function importBeautyPreferences(value:unknown){
  if(value===undefined)return;if(!record(value)||value.version!==1||!record(value.values))throw Error('美化偏好备份版本无效');
  const entries=[USAGE,REPO,DEFAULTS,...FLAGS].filter(key=>Object.prototype.hasOwnProperty.call(value.values,key)).map(key=>[key,clean(key,value.values[key])] as const);

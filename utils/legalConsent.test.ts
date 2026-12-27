@@ -70,9 +70,13 @@ describe('首次启动确认页的判定', () => {
 });
 
 describe('协议网址直达', () => {
-    it('只认 privacy 和 terms', () => {
+    it('只认登记过的几份', () => {
         expect(legalDocFromSearch('?legal=privacy')).toBe('privacy');
         expect(legalDocFromSearch('?x=1&legal=terms')).toBe('terms');
+        expect(legalDocFromSearch('?legal=privacy-en')).toBe('privacy-en');
+        expect(legalDocFromSearch('?legal=terms-en')).toBe('terms-en');
+        expect(legalDocFromSearch('?legal=crisis')).toBe('crisis');
+        expect(legalDocFromSearch('?legal=crisis-en')).toBe('crisis-en');
         expect(legalDocFromSearch('?legal=other')).toBeNull();
         expect(legalDocFromSearch('')).toBeNull();
     });

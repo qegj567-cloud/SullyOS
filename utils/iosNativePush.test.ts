@@ -34,7 +34,7 @@ vi.mock('@capacitor/core', () => ({
   registerPlugin: () => h.nativePush,
 }));
 vi.mock('@capacitor/push-notifications', () => ({ PushNotifications: h.push }));
-vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true }));
+vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true, IS_PACKAGED_APP: true, packageHas: () => false }));
 vi.mock('./activeMsgStore', () => ({ ActiveMsgStore: { getGlobalConfig: async () => h.config.value } }));
 vi.mock('./amsgGlobalGate', () => ({ isAmsg2WorkerActive: (config: any) => Boolean(config?.workerUrl) }));
 vi.mock('./activeMsgClient', () => ({ ActiveMsgClient: { registerPushSubscription: h.registerPushSubscription } }));
@@ -166,8 +166,14 @@ describe('initIosNativePush', () => {
     const dispose = subscribeNativeNotificationOpen(open);
     h.emit('pushNotificationActionPerformed', { actionId: 'tap', notification: { data: { charId: 'char-1' } } });
     await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
+    // 完成通知：扩展把去处放进同一格，原样交给界面
+    const targets = ['app:friend-feed:char-1:p1', 'app:dream:char-1', 'app:schedule:char-1'];
+    for (const [i, charId] of targets.entries()) {
+      h.emit('pushNotificationActionPerformed', { actionId: 'tap', notification: { data: { charId } } });
+      await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(i + 2));
+    }
     dispose();
-    expect(order).toEqual(['catch-up', 'open:char-1']);
+    expect(order).toEqual(['char-1', ...targets].flatMap(target => ['catch-up', `open:${target}`]));
   });
 
   it('点通知冷启动时界面还没挂上，这次点按留到界面订阅时再交出去', async () => {
@@ -198,6 +204,12 @@ describe('syncIosNotificationAvatars', () => {
 
     await (await load()).syncIosNotificationAvatars([{ id: 'char-1', avatar: 'data:image/png;base64,BBBB' }, characters[1]]);
     expect(saved()).toEqual([{ charId: 'char-1', png: 'AAAA' }, { charId: 'char-2', png: 'blob' }, { charId: 'char-1', png: 'BBBB' }]);
+  });
+
+  it('内置角色的默认头像从安装包里取，不请求图床', async () => {
+    const avatar = 'https://cdn.jsdelivr.net/gh/qegj567-cloud/SullyOS-assets@main/bgm/SULLY/head.png';
+    await (await load()).syncIosNotificationAvatars([{ id: 'char-1', avatar }]);
+    expect(h.renderAvatar).toHaveBeenCalledWith('/sully/head.png', 256);
   });
 
   it('存不上的头像这次启动不反复重试，也不记成已存，下次启动再试', async () => {

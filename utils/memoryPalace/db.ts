@@ -106,7 +106,7 @@ export async function runMemoryTransaction(
         tx.oncomplete = () => {
             if (failure) reject(failure);
             // body 还没跑完事务就提交了：它中途等了事务之外的东西（网络、定时器、另一个事务），之后的写入进不了这一笔
-            else if (!settled) reject(new Error('记忆写入没有在同一笔里完成'));
+            else if (!settled) reject(new Error('记忆写入未在同一次操作中完成'));
             else resolve();
         };
         // 没等结果的写入失败时，还在等的读请求先收到中止错误；事务自己记的才是起因
@@ -204,6 +204,24 @@ export interface GuardedCommitResult {
     derived: MemoryNode[];
 }
 
+/** 新记忆记下进库的时刻。自己开事务、确定写的是新记忆的（剧情归档、剧情转记忆）直接用它，其余走 putMemoryNode。 */
+export const withAddedAt = (node: MemoryNode): MemoryNode => ({ ...node, addedAt: node.addedAt ?? Date.now() });
+
+/**
+ * 写一条记忆：库里还没有的记下进库时刻（addedAt），已有的是更新，沿用原来那份的，原来没有就一直没有。
+ * 提取落后于聊天，日记、剧情、第三方应用写入的也可以带着过去的日期，消化和门牌挑「这段时间新增的」要按进库算
+ * （memoryDate.ts 的 isMemoryAddedAfter）。整库恢复备份不经过这里，原样写回。
+ * imported：成批搬进来的旧记忆（外部导入、旧记忆迁移、记忆文件导入）不记，否则下一次消化会把它们全当成新近的经历。
+ * 记忆文件里带着的是源角色那边的进库时刻，与这个角色上次消化到哪无关，同样不要。
+ */
+export async function putMemoryNode(nodes: IDBObjectStore, node: MemoryNode, { imported = false } = {}): Promise<MemoryNode> {
+    const existing = await txRequest<MemoryNode | undefined>(nodes.get(node.id));
+    const next = existing || imported ? { ...node, addedAt: existing?.addedAt } : withAddedAt(node);
+    if (next.addedAt === undefined) delete next.addedAt;
+    nodes.put(next);
+    return next;
+}
+
 export const MemoryNodeDB = {
     /**
      * 后台整理（消化、向量化、摘便利贴、门牌回填打标…）的写回入口。
@@ -237,9 +255,9 @@ export const MemoryNodeDB = {
             });
             for (const item of derived) {
                 if (!item.sourceIds.every(id => result.intactIds.has(id))) continue;
-                nodes.put(item.node);
+                const node = await putMemoryNode(nodes, item.node);
                 if (item.vector) vectors.put({ ...item.vector, vector: vecForStorage(item.vector.vector) });
-                result.derived.push(item.node);
+                result.derived.push(node);
             }
         });
         const saved = [...result.written, ...result.derived];
@@ -253,26 +271,17 @@ export const MemoryNodeDB = {
     },
 
     /** A vectorized batch is all-or-nothing: never expose new text with missing/old vectors. */
-    saveVectorizedMany: async (entries: { node: MemoryNode; vector: MemoryVector }[]): Promise<void> => {
+    saveVectorizedMany: async (entries: { node: MemoryNode; vector: MemoryVector }[], options?: { imported?: boolean }): Promise<void> => {
         if (!entries.length) return;
-        const db = await openDB();
-        await new Promise<void>((resolve, reject) => {
-            const tx = db.transaction([STORE_MEMORY_NODES, STORE_MEMORY_VECTORS], 'readwrite');
-            tx.oncomplete = () => resolve();
-            tx.onerror = () => reject(tx.error);
-            tx.onabort = () => reject(tx.error || new Error('记忆和向量保存已回滚'));
-            try {
-                for (const { node, vector } of entries) {
-                    tx.objectStore(STORE_MEMORY_NODES).put(node);
-                    tx.objectStore(STORE_MEMORY_VECTORS).put({ ...vector, vector: vecForStorage(vector.vector) });
-                }
-            } catch (error) { tx.abort(); reject(error); }
+        await runMemoryTransaction([STORE_MEMORY_NODES, STORE_MEMORY_VECTORS], async tx => {
+            await Promise.all(entries.map(({ node }) => putMemoryNode(tx.objectStore(STORE_MEMORY_NODES), node, options)));
+            for (const { vector } of entries) tx.objectStore(STORE_MEMORY_VECTORS).put({ ...vector, vector: vecForStorage(vector.vector) });
         });
         bm25Index.onNodesSaved(entries.map(entry => entry.node));
         for (const charId of new Set(entries.map(entry => entry.node.charId))) notifyMemoryNodesChanged(charId);
     },
     save: async (node: MemoryNode) => {
-        await put<MemoryNode>(STORE_MEMORY_NODES, node);
+        await runMemoryTransaction([STORE_MEMORY_NODES], async tx => { await putMemoryNode(tx.objectStore(STORE_MEMORY_NODES), node); });
         // 写入验证：确认数据真的持久化了
         const verify = await getByKey<MemoryNode>(STORE_MEMORY_NODES, node.id);
         if (!verify) {
@@ -297,6 +306,17 @@ export const MemoryNodeDB = {
     getByCharId: (charId: string) =>
         getAllByIndex<MemoryNode>(STORE_MEMORY_NODES, 'charId', charId),
 
+    /** 全部角色合计某个房间有多少条记忆，只走 room 索引 count()，不读行。年度报告用。 */
+    countByRoom: async (room: MemoryRoom): Promise<number> => {
+        const db = await openDB();
+        return new Promise((resolve, reject) => {
+            const req = db.transaction(STORE_MEMORY_NODES, 'readonly').objectStore(STORE_MEMORY_NODES)
+                .index('room').count(IDBKeyRange.only(room));
+            req.onsuccess = () => resolve(req.result || 0);
+            req.onerror = () => reject(req.error);
+        });
+    },
+
     getByRoom: (charId: string, room: MemoryRoom): Promise<MemoryNode[]> =>
         getAllByIndex<MemoryNode>(STORE_MEMORY_NODES, 'charId', charId)
             .then(nodes => nodes.filter(n => n.room === room)),
@@ -314,16 +334,10 @@ export const MemoryNodeDB = {
         getAllByIndex<MemoryNode>(STORE_MEMORY_NODES, 'eventBoxId', eventBoxId),
 
     /** 批量保存 */
-    saveMany: async (nodes: MemoryNode[]): Promise<void> => {
-        const db = await openDB();
-        await new Promise<void>((resolve, reject) => {
-            const tx = db.transaction(STORE_MEMORY_NODES, 'readwrite');
-            const store = tx.objectStore(STORE_MEMORY_NODES);
-            for (const node of nodes) {
-                store.put(node);
-            }
-            tx.oncomplete = () => resolve();
-            tx.onerror = () => reject(tx.error);
+    saveMany: async (nodes: MemoryNode[], options?: { imported?: boolean }): Promise<void> => {
+        if (!nodes.length) return;
+        await runMemoryTransaction([STORE_MEMORY_NODES], async tx => {
+            await Promise.all(nodes.map(node => putMemoryNode(tx.objectStore(STORE_MEMORY_NODES), node, options)));
         });
         bm25Index.onNodesSaved(nodes);
         for (const charId of new Set(nodes.map(node => node.charId))) notifyMemoryNodesChanged(charId);
@@ -793,6 +807,23 @@ export const MemoryLinkDB = {
     getByTargetId: (targetId: string) =>
         getAllByIndex<MemoryLink>(STORE_MEMORY_LINKS, 'targetId', targetId),
 
+    /** 从这些节点连出去的线一共多少条，只走 sourceId 索引 count()，不读行。年度报告用。 */
+    countBySourceIds: async (ids: string[]): Promise<number> => {
+        const db = await openDB();
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(STORE_MEMORY_LINKS, 'readonly');
+            const index = tx.objectStore(STORE_MEMORY_LINKS).index('sourceId');
+            let total = 0;
+            for (const id of ids) {
+                const req = index.count(IDBKeyRange.only(id));
+                req.onsuccess = () => { total += req.result; };
+            }
+            tx.oncomplete = () => resolve(total);
+            tx.onerror = () => reject(tx.error);
+            tx.onabort = () => reject(tx.error ?? new Error('记忆关联没有数完'));
+        });
+    },
+
     /** 获取与某节点相关的所有链接（source 或 target） */
     getByNodeId: async (nodeId: string): Promise<MemoryLink[]> => {
         const [asSource, asTarget] = await Promise.all([
@@ -974,7 +1005,7 @@ export const EventBoxDB = {
                         updatedAt: now, lastCompressedAt: now,
                     };
                     for (const node of archived) nodes.put(node);
-                    nodes.put(entry.node);
+                    putMemoryNode(nodes, entry.node).catch(error => { failure ??= error; try { tx.abort(); } catch { /* 事务已经中止 */ } });
                     tx.objectStore(STORE_MEMORY_VECTORS).put({ ...entry.vector, vector: vecForStorage(entry.vector.vector) });
                     boxes.put(box);
                     result = { box, archived };

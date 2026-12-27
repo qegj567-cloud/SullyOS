@@ -3,6 +3,7 @@ import { resolveRefToDataUrl } from './blobRef';
 import { describeImageWithVisionApi, isVisionApiReady } from './visionApi';
 import { AppID, type APIConfig } from '../types';
 import { SULLY_HELP_DESK_ID } from './sullyIdentity';
+import { describeGenerationError } from './generationRuns';
 import type { HelpDeskMessage } from './sullyHelpDesk';
 
 export type HelpAttachment =
@@ -14,7 +15,7 @@ const textLimit = 3000;
 
 export async function readHelpFile(file: File): Promise<HelpAttachment> {
     const name = file.name;
-    if (file.size > 10 * 1024 * 1024) throw new Error('附件超过 10 MB，可以截取相关页面或报错片段再发。');
+    if (file.size > 10 * 1024 * 1024) throw new Error('附件超过 10 MB，请截取相关页面或报错片段后重新发送。');
     if (/^image\/(png|jpeg|webp|gif)$/.test(file.type)) {
         return { kind: 'image', name, url: await processImage(file, { maxWidth: 1600, quality: 0.9 }) };
     }
@@ -23,7 +24,7 @@ export async function readHelpFile(file: File): Promise<HelpAttachment> {
     if (/\.pdf$/i.test(name) || file.type === 'application/pdf') {
         const { extractPdfText } = await import('./pdfText');
         const pdf = await extractPdfText(await file.arrayBuffer(), { maxPages: 8 });
-        if (!pdf.text.trim()) throw new Error('这份 PDF 前 8 页没有可读文字。可以把出问题的那一页截图，作为图片发送。');
+        if (pdf.unreadable) throw new Error('无法读取此 PDF 前 8 页的文字，可能是扫描件，或所用字体不受支持。请将相关页面截图后作为图片发送。');
         text = pdf.text;
         clipped = pdf.pageCount > 8;
     } else if (/\.(txt|md|log|json|csv)$/i.test(name) || file.type === 'text/plain') {
@@ -31,11 +32,11 @@ export async function readHelpFile(file: File): Promise<HelpAttachment> {
         const prefix = file.slice(0, textLimit * 4 + 4);
         text = await prefix.text();
         clipped = prefix.size < file.size;
-        if (text.includes('\u0000')) throw new Error('文件里有无法读取的二进制内容，请另存为 UTF-8 文本或发送截图。');
+        if (text.includes('\u0000')) throw new Error('文件中有无法读取的二进制内容，请另存为 UTF-8 文本或发送截图。');
     } else {
         throw new Error('支持 PNG、JPG、WebP、GIF、文字 PDF 和 TXT、MD、LOG、JSON、CSV 文件。');
     }
-    if (!text.trim()) throw new Error('文件里没有可读文字，可以换一份或直接输入问题。');
+    if (!text.trim()) throw new Error('文件中没有可读文字，请更换文件或直接输入问题。');
     return { kind: 'file', name, text: text.slice(0, textLimit), clipped: clipped || text.length > textLimit };
 }
 
@@ -64,15 +65,17 @@ export async function prepareHelpImages(turns: HelpDeskMessage[], api: APIConfig
         if (image?.kind === 'image' && !textOnly) {
             if (signal.aborted) throw new DOMException('已取消', 'AbortError');
             const url = await resolveRefToDataUrl(image.url).catch(() => '');
-            if (!url?.startsWith('data:image/')) throw new HelpImageError('这张图片的本机数据已不可读。请重新上传，或只用文字说明。');
+            if (!url?.startsWith('data:image/')) throw new HelpImageError('此图片的本机数据无法读取。请重新上传，或仅用文字说明。');
             if (api.visionApi?.enabled) {
-                if (!isVisionApiReady(api.visionApi)) throw new HelpImageError(`独立识图 API 配置不完整。请到${helpVisionSettings}，填好 URL、Key 和模型后保存。`);
+                if (!isVisionApiReady(api.visionApi)) throw new HelpImageError(`独立识图 API 配置不完整。请前往${helpVisionSettings}，填写 URL、Key 和模型后保存。`);
                 try {
                     const description = await describeImageWithVisionApi(url, api.visionApi,
-                        { appId: AppID.FAQ, appName: '使用帮助', charId: SULLY_HELP_DESK_ID, charName: 'Sully-11', purpose: '答疑附件识图' });
+                        { appId: AppID.FAQ, appName: '使用帮助', charId: SULLY_HELP_DESK_ID, charName: 'Sully-11', purpose: '答疑附件识图' }, { signal });
                     content += '\n[截图可见内容] ' + description;
                 } catch (error) {
-                    throw new HelpImageError(`独立识图 API 没能读到图片。请到${helpVisionSettings}。\n${error instanceof Error ? error.message : '请检查连接后重试。'}`);
+                    const advice = describeGenerationError(error);
+                    if (!advice || signal.aborted) throw error;
+                    throw new HelpImageError(`独立识图 API 无法读取图片。${advice.title}。${advice.action}\n可前往${helpVisionSettings}核对配置。`);
                 }
             } else {
                 directImages = true;

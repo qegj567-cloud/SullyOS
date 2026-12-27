@@ -26,7 +26,7 @@ it('highlights actual controls, waits for clicks, and hides below native dialogs
  try{
   await act(async()=>root.render(React.createElement(DecorationGuide,{step:1,onNext:next,onSkip:skip})));
   expect(document.querySelector('.dress-guide-focus')).not.toBeNull();expect(document.querySelector('.dress-guide-next')).toBeNull();
-  expect(document.querySelector('.dress-guide-note')?.textContent).toContain('点右上角「我的」');
+  expect(document.querySelector('.dress-guide-note')?.textContent).toContain('点击右上角「我的」');
   await act(async()=>modal.showModal());expect(document.querySelector('.dress-guide-layer')).toBeNull();
   await act(async()=>modal.close());expect(document.querySelector('.dress-guide-layer')).not.toBeNull();
   await act(async()=>root.render(React.createElement(DecorationGuide,{step:2,onNext:next,onSkip:skip})));

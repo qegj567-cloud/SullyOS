@@ -8,6 +8,8 @@ import { SongSheet, SongArrangement, ChordInfo, SongLine, MelodyNote } from '../
 import { generateArrangement, getChordAlternatives, getAllRoots, getScaleTones } from '../../utils/chordEngine';
 import { getPlayer, PlaybackState } from '../../utils/audioEngine';
 import { SECTION_LABELS } from '../../utils/songPrompts';
+import { useConfirmDialog } from '../../hooks/useConfirmDialog';
+import BackButton from '../os/BackButton';
 
 interface ArrangementPanelProps {
     song: SongSheet;
@@ -36,37 +38,42 @@ function sectionRange(section: string): [number, number] {
 }
 
 // --- Section accent colors for dark theme ---
-const SECTION_ACCENTS: Record<string, { border: string; bg: string; text: string; glow: string }> = {
-    'intro':      { border: 'border-l-purple-400', bg: 'bg-purple-400/10', text: 'text-purple-300', glow: 'shadow-purple-500/20' },
-    'verse':      { border: 'border-l-blue-400',   bg: 'bg-blue-400/10',   text: 'text-blue-300',   glow: 'shadow-blue-500/20' },
-    'pre-chorus': { border: 'border-l-cyan-400',   bg: 'bg-cyan-400/10',   text: 'text-cyan-300',   glow: 'shadow-cyan-500/20' },
-    'chorus':     { border: 'border-l-rose-400',   bg: 'bg-rose-400/10',   text: 'text-rose-300',   glow: 'shadow-rose-500/20' },
-    'bridge':     { border: 'border-l-amber-400',  bg: 'bg-amber-400/10',  text: 'text-amber-300',  glow: 'shadow-amber-500/20' },
-    'outro':      { border: 'border-l-slate-400',  bg: 'bg-slate-400/10',  text: 'text-slate-300',  glow: 'shadow-slate-500/20' },
-    'free':       { border: 'border-l-emerald-400', bg: 'bg-emerald-400/10', text: 'text-emerald-300', glow: 'shadow-emerald-500/20' },
+interface SectionAccent { border: string; text: string; glow: string; solid: string; hex: string }
+const SECTION_ACCENTS: Record<string, SectionAccent> = {
+    'intro':      { border: 'border-l-purple-400',  text: 'text-purple-300',  glow: 'shadow-purple-500/20',  solid: 'bg-purple-400',  hex: '#c084fc' },
+    'verse':      { border: 'border-l-blue-400',    text: 'text-blue-300',    glow: 'shadow-blue-500/20',    solid: 'bg-blue-400',    hex: '#93c5fd' },
+    'pre-chorus': { border: 'border-l-cyan-400',    text: 'text-cyan-300',    glow: 'shadow-cyan-500/20',    solid: 'bg-cyan-400',    hex: '#67e8f9' },
+    'chorus':     { border: 'border-l-rose-400',    text: 'text-rose-300',    glow: 'shadow-rose-500/20',    solid: 'bg-rose-400',    hex: '#fda4af' },
+    'bridge':     { border: 'border-l-amber-400',   text: 'text-amber-300',   glow: 'shadow-amber-500/20',   solid: 'bg-amber-400',   hex: '#fcd34d' },
+    'outro':      { border: 'border-l-slate-400',   text: 'text-slate-300',   glow: 'shadow-slate-500/20',   solid: 'bg-slate-400',   hex: '#cbd5e1' },
+    'free':       { border: 'border-l-emerald-400', text: 'text-emerald-300', glow: 'shadow-emerald-500/20', solid: 'bg-emerald-400', hex: '#6ee7b7' },
 };
 
-const DEFAULT_ACCENT = { border: 'border-l-slate-500', bg: 'bg-slate-500/10', text: 'text-slate-400', glow: 'shadow-slate-500/20' };
+const INSTRUMENTS: { key: keyof SongArrangement['instruments']; label: string; color: string; activeColor: string }[] = [
+    { key: 'melody', label: '旋律', color: 'bg-emerald-400', activeColor: 'text-emerald-400' },
+    { key: 'piano',  label: '钢琴', color: 'bg-cyan-400',    activeColor: 'text-cyan-400' },
+    { key: 'bass',   label: '贝斯', color: 'bg-amber-400',   activeColor: 'text-amber-400' },
+    { key: 'drums',  label: '鼓',   color: 'bg-rose-400',    activeColor: 'text-rose-400' },
+];
+
+const DRUM_PATTERNS: { key: SongArrangement['drumPattern']; label: string }[] = [
+    { key: 'basic', label: '基础' },
+    { key: 'upbeat', label: '轻快' },
+    { key: 'halftime', label: '半速' },
+    { key: 'shuffle', label: '摇摆' },
+];
+
+function formatBeats(beats: number, bpm: number): string {
+    const totalSeconds = Math.round((beats / bpm) * 60);
+    return `${Math.floor(totalSeconds / 60)}:${(totalSeconds % 60).toString().padStart(2, '0')}`;
+}
 
 // --- Mini Piano Roll (read-only thumbnail) ---
-const MiniPianoRoll: React.FC<{ notes: MelodyNote[]; accentColor: string; isActive: boolean }> = ({ notes, accentColor, isActive }) => {
-    if (!notes || notes.length === 0) return null;
-
+const MiniPianoRoll: React.FC<{ notes: MelodyNote[]; color: string }> = ({ notes, color }) => {
     const minMidi = Math.min(...notes.map(n => n.midi));
     const maxMidi = Math.max(...notes.map(n => n.midi));
     const range = Math.max(maxMidi - minMidi, 1);
     const totalBeats = notes.reduce((sum, n) => sum + n.duration, 0);
-
-    const fillMap: Record<string, string> = {
-        'text-purple-300': isActive ? '#c084fc' : '#a78bfa80',
-        'text-blue-300':   isActive ? '#93c5fd' : '#93c5fd80',
-        'text-cyan-300':   isActive ? '#67e8f9' : '#67e8f980',
-        'text-rose-300':   isActive ? '#fda4af' : '#fda4af80',
-        'text-amber-300':  isActive ? '#fcd34d' : '#fcd34d80',
-        'text-slate-300':  isActive ? '#cbd5e1' : '#cbd5e180',
-        'text-emerald-300': isActive ? '#6ee7b7' : '#6ee7b780',
-    };
-    const fill = fillMap[accentColor] || (isActive ? '#67e8f9' : '#67e8f980');
 
     let beatOffset = 0;
     return (
@@ -79,7 +86,7 @@ const MiniPianoRoll: React.FC<{ notes: MelodyNote[]; accentColor: string; isActi
                 const y = (maxMidi - note.midi) * 4 + 2;
                 const w = Math.max(note.duration * 20 - 1.5, 2);
                 beatOffset += note.duration;
-                return <rect key={i} x={x + 0.75} y={y} width={w} height={3.5} rx={1} fill={fill} />;
+                return <rect key={i} x={x + 0.75} y={y} width={w} height={3.5} rx={1} fill={color} />;
             })}
         </svg>
     );
@@ -95,13 +102,13 @@ interface PianoRollEditorProps {
     sectionName: string;
     rootNote: string;
     scale: 'major' | 'minor';
-    accentColor: string;
+    cellColor: string;
     onChange: (newMelody: MelodyNote[]) => void;
     onClose: () => void;
 }
 
 // Convert MelodyNote[] to a grid: grid[step] = midi | null
-function melodyToGrid(notes: MelodyNote[], pitches: number[]): (number | null)[] {
+function melodyToGrid(notes: MelodyNote[]): (number | null)[] {
     const grid: (number | null)[] = new Array(STEPS).fill(null);
     let beatPos = 0;
     for (const note of notes) {
@@ -139,14 +146,14 @@ function gridToMelody(grid: (number | null)[]): MelodyNote[] {
     return notes;
 }
 
-const PianoRollEditor: React.FC<PianoRollEditorProps> = ({ melody, sectionName, rootNote, scale, accentColor, onChange, onClose }) => {
+const PianoRollEditor: React.FC<PianoRollEditorProps> = ({ melody, sectionName, rootNote, scale, cellColor, onChange, onClose }) => {
     const [lowMidi, highMidi] = sectionRange(sectionName);
     const pitches = useMemo(() => {
         const tones = getScaleTones(rootNote, scale, lowMidi, highMidi);
         return [...tones].reverse(); // high to low for display
     }, [rootNote, scale, lowMidi, highMidi]);
 
-    const [grid, setGrid] = useState<(number | null)[]>(() => melodyToGrid(melody, pitches));
+    const [grid, setGrid] = useState<(number | null)[]>(() => melodyToGrid(melody));
 
     const handleCellTap = useCallback((step: number, midi: number) => {
         setGrid(prev => {
@@ -172,49 +179,32 @@ const PianoRollEditor: React.FC<PianoRollEditorProps> = ({ melody, sectionName, 
         setGrid(new Array(STEPS).fill(null));
     }, []);
 
-    // Color for filled cells based on accent
-    const cellColorMap: Record<string, string> = {
-        'text-purple-300': 'bg-purple-400',
-        'text-blue-300':   'bg-blue-400',
-        'text-cyan-300':   'bg-cyan-400',
-        'text-rose-300':   'bg-rose-400',
-        'text-amber-300':  'bg-amber-400',
-        'text-slate-300':  'bg-slate-400',
-        'text-emerald-300': 'bg-emerald-400',
-    };
-    const cellColor = cellColorMap[accentColor] || 'bg-cyan-400';
+    // 32px 高，加上标题栏上下各 6px 的留白，点按范围 44px，不伸到下面的音符格
+    const headerButton = "relative before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] h-8 px-3.5 rounded text-xs font-bold active:scale-95 transition-all";
 
     return (
         <div className="bg-slate-900 border border-slate-700 rounded-lg mx-2 mb-2 overflow-hidden">
             {/* Editor header */}
             <div className="flex items-center justify-between px-3 py-1.5 bg-slate-800 border-b border-slate-700">
-                <span className="text-[9px] font-bold text-slate-300 tracking-wider">MELODY EDITOR</span>
-                <div className="flex gap-1.5">
-                    <button onClick={handleClear} className="text-[8px] font-bold px-2 py-0.5 rounded bg-slate-700 text-slate-400 hover:text-white active:scale-95 transition-all">
-                        CLEAR
-                    </button>
-                    <button onClick={handleSave} className="text-[8px] font-bold px-2 py-0.5 rounded bg-cyan-600 text-white active:scale-95 transition-all">
-                        SAVE
-                    </button>
-                    <button onClick={onClose} className="text-[8px] font-bold px-2 py-0.5 rounded bg-slate-700 text-slate-400 hover:text-white active:scale-95 transition-all">
-                        X
-                    </button>
+                <span className="text-xs font-bold text-slate-300">旋律编辑</span>
+                <div className="flex gap-3">
+                    <button onClick={handleClear} className={`${headerButton} bg-slate-700 text-slate-200`}>清空</button>
+                    <button onClick={onClose} className={`${headerButton} bg-slate-700 text-slate-200`}>取消</button>
+                    <button onClick={handleSave} className={`${headerButton} bg-cyan-700 text-white`}>保存</button>
                 </div>
             </div>
 
             {/* Beat markers */}
             <div className="flex pl-10">
                 {Array.from({ length: STEPS }, (_, s) => (
-                    <div key={s} className={`flex-1 text-center text-[7px] py-0.5 border-r border-slate-800 ${
-                        s % 2 === 0 ? 'text-slate-400 font-bold' : 'text-slate-600'
-                    }`}>
-                        {s % 2 === 0 ? Math.floor(s / 2) + 1 : '.'}
+                    <div key={s} className={`flex-1 text-center text-[11px] leading-5 border-r border-slate-800 text-slate-400 ${s % 2 === 0 ? 'font-bold' : ''}`}>
+                        {s % 2 === 0 ? s / 2 + 1 : '.'}
                     </div>
                 ))}
             </div>
 
             {/* Grid */}
-            <div className="max-h-48 overflow-y-auto no-scrollbar">
+            <div className="max-h-60 short:max-h-40 overflow-y-auto no-scrollbar">
                 {pitches.map((midi) => {
                     const name = midiToName(midi);
                     const isC = midi % 12 === 0;
@@ -222,28 +212,23 @@ const PianoRollEditor: React.FC<PianoRollEditorProps> = ({ melody, sectionName, 
                     return (
                         <div key={midi} className={`flex items-stretch ${isC ? 'border-t border-slate-600' : ''}`}>
                             {/* Pitch label */}
-                            <div className={`w-10 shrink-0 flex items-center justify-end pr-1.5 text-[8px] tabular-nums ${
-                                isRoot ? 'text-cyan-400 font-bold' : isC ? 'text-slate-300' : 'text-slate-600'
+                            <div className={`w-10 shrink-0 flex items-center justify-end pr-1.5 text-[11px] tabular-nums ${
+                                isRoot ? 'text-cyan-400 font-bold' : isC ? 'text-slate-300' : 'text-slate-400'
                             }`}>
                                 {name}
                             </div>
                             {/* Step cells */}
                             {Array.from({ length: STEPS }, (_, s) => {
                                 const filled = grid[s] === midi;
-                                const hasNote = grid[s] !== null;
                                 return (
                                     <button
                                         key={s}
                                         onClick={() => handleCellTap(s, midi)}
-                                        className={`flex-1 h-5 border-r border-b transition-all ${
+                                        aria-label={`${name} 第 ${s + 1} 格`}
+                                        aria-pressed={filled}
+                                        className={`flex-1 h-9 border-r border-b transition-all ${
                                             s % 2 === 0 ? 'border-r-slate-700/50 border-b-slate-800/50' : 'border-r-slate-800/30 border-b-slate-800/30'
-                                        } ${
-                                            filled
-                                                ? `${cellColor} opacity-90`
-                                                : s % 4 < 2
-                                                    ? 'bg-slate-850 hover:bg-slate-800'
-                                                    : 'bg-slate-900 hover:bg-slate-800'
-                                        }`}
+                                        } ${filled ? `${cellColor} opacity-90` : ''}`}
                                     />
                                 );
                             })}
@@ -255,16 +240,12 @@ const PianoRollEditor: React.FC<PianoRollEditorProps> = ({ melody, sectionName, 
     );
 };
 
-// --- LED indicator ---
-const LedIndicator: React.FC<{ active: boolean; color?: string }> = ({ active, color = 'bg-emerald-400' }) => (
-    <div className={`w-1.5 h-1.5 rounded-full transition-all ${active ? `${color} shadow-sm shadow-emerald-400/50` : 'bg-slate-600'}`} />
-);
-
 const ArrangementPanel: React.FC<ArrangementPanelProps> = ({ song, onUpdateArrangement, onRequestAIArrange, isAILoading, onClose }) => {
     const [arrangement, setArrangement] = useState<SongArrangement | null>(song.arrangement || null);
     const [playbackState, setPlaybackState] = useState<PlaybackState>({ isPlaying: false, currentSection: 0, currentLine: 0, progress: 0 });
     const [editingChord, setEditingChord] = useState<{ sectionIdx: number; chordIdx: number } | null>(null);
     const [editingMelody, setEditingMelody] = useState<{ sectionIdx: number; lineIdx: number } | null>(null);
+    const { requestConfirm, confirmDialog } = useConfirmDialog({ portal: true });
     const player = useRef(getPlayer());
     const activeLineRef = useRef<HTMLDivElement | null>(null);
 
@@ -282,16 +263,33 @@ const ArrangementPanel: React.FC<ArrangementPanelProps> = ({ song, onUpdateArran
         if (song.arrangement) setArrangement(song.arrangement);
     }, [song.arrangement]);
 
+    const applyArrangement = useCallback((next: SongArrangement) => {
+        setArrangement(next);
+        onUpdateArrangement(next);
+    }, [onUpdateArrangement]);
+
     const handleGenerate = useCallback(() => {
         if (song.lines.length === 0) return;
-        const arr = generateArrangement(song.lines, song.genre, song.mood, song.key, song.bpm);
-        setArrangement(arr);
-        onUpdateArrangement(arr);
-    }, [song, onUpdateArrangement]);
+        applyArrangement(generateArrangement(song.lines, song.genre, song.mood, song.key, song.bpm));
+    }, [song, applyArrangement]);
 
     useEffect(() => {
         if (!arrangement && song.lines.length > 0) handleGenerate();
     }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+    // 编曲数据里没有记录是否手改过，整份替换前一律先问
+    const confirmReplace = async (replace: () => void) => {
+        const confirmed = await requestConfirm({
+            title: '重新生成编曲？',
+            message: '当前编曲将被替换，手动修改的内容会被覆盖。',
+            confirmText: '重新生成',
+            variant: 'warning',
+        });
+        if (!confirmed) return;
+        setEditingChord(null);
+        setEditingMelody(null);
+        replace();
+    };
 
     const handlePlayStop = useCallback(() => {
         if (!arrangement) return;
@@ -303,57 +301,41 @@ const ArrangementPanel: React.FC<ArrangementPanelProps> = ({ song, onUpdateArran
         }
     }, [arrangement]);
 
-    const toggleInstrument = useCallback((key: 'piano' | 'bass' | 'drums' | 'melody') => {
+    const toggleInstrument = (key: keyof SongArrangement['instruments'], on: boolean) => {
         if (!arrangement) return;
-        const updated = { ...arrangement, instruments: { ...arrangement.instruments, [key]: !arrangement.instruments[key] } };
-        setArrangement(updated);
-        onUpdateArrangement(updated);
-    }, [arrangement, onUpdateArrangement]);
+        applyArrangement({ ...arrangement, instruments: { ...arrangement.instruments, [key]: on } });
+    };
 
-    const changeBpm = useCallback((delta: number) => {
+    const changeBpm = (delta: number) => {
         if (!arrangement) return;
-        const newBpm = Math.max(40, Math.min(200, arrangement.bpm + delta));
-        const updated = { ...arrangement, bpm: newBpm };
-        setArrangement(updated);
-        onUpdateArrangement(updated);
-    }, [arrangement, onUpdateArrangement]);
+        applyArrangement({ ...arrangement, bpm: Math.max(40, Math.min(200, arrangement.bpm + delta)) });
+    };
 
-    const cycleDrumPattern = useCallback(() => {
+    const cycleDrumPattern = () => {
         if (!arrangement) return;
-        const patterns: SongArrangement['drumPattern'][] = ['basic', 'upbeat', 'halftime', 'shuffle'];
-        const idx = patterns.indexOf(arrangement.drumPattern);
-        const next = patterns[(idx + 1) % patterns.length];
-        const updated = { ...arrangement, drumPattern: next };
-        setArrangement(updated);
-        onUpdateArrangement(updated);
-    }, [arrangement, onUpdateArrangement]);
+        const idx = DRUM_PATTERNS.findIndex(p => p.key === arrangement.drumPattern);
+        applyArrangement({ ...arrangement, drumPattern: DRUM_PATTERNS[(idx + 1) % DRUM_PATTERNS.length].key });
+    };
 
-    const replaceChord = useCallback((sectionIdx: number, chordIdx: number, newChord: ChordInfo) => {
+    const replaceChord = (sectionIdx: number, chordIdx: number, newChord: ChordInfo) => {
         if (!arrangement) return;
-        const newSections = arrangement.sections.map((sec, si) => {
-            if (si !== sectionIdx) return sec;
-            const newChords = sec.chords.map((c, ci) => ci === chordIdx ? newChord : c);
-            return { ...sec, chords: newChords };
-        });
-        const updated = { ...arrangement, sections: newSections };
-        setArrangement(updated);
-        onUpdateArrangement(updated);
+        const sections = arrangement.sections.map((sec, si) =>
+            si === sectionIdx ? { ...sec, chords: sec.chords.map((c, ci) => ci === chordIdx ? newChord : c) } : sec);
+        applyArrangement({ ...arrangement, sections });
         setEditingChord(null);
-    }, [arrangement, onUpdateArrangement]);
+    };
 
     // Update melody for a specific line
-    const updateMelody = useCallback((sectionIdx: number, lineIdx: number, newMelody: MelodyNote[]) => {
+    const updateMelody = (sectionIdx: number, lineIdx: number, newMelody: MelodyNote[]) => {
         if (!arrangement) return;
-        const newSections = arrangement.sections.map((sec, si) => {
+        const sections = arrangement.sections.map((sec, si) => {
             if (si !== sectionIdx) return sec;
-            const newMelodies = [...(sec.melodies || [])];
-            newMelodies[lineIdx] = newMelody;
-            return { ...sec, melodies: newMelodies };
+            const melodies = [...(sec.melodies || [])];
+            melodies[lineIdx] = newMelody;
+            return { ...sec, melodies };
         });
-        const updated = { ...arrangement, sections: newSections };
-        setArrangement(updated);
-        onUpdateArrangement(updated);
-    }, [arrangement, onUpdateArrangement]);
+        applyArrangement({ ...arrangement, sections });
+    };
 
     // Build flat line list
     const flatLines = useMemo(() => {
@@ -387,357 +369,260 @@ const ArrangementPanel: React.FC<ArrangementPanelProps> = ({ song, onUpdateArran
         return result;
     }, [arrangement, song.lines]);
 
-    const estimatedDuration = useMemo(() => {
-        if (!arrangement) return '--:--';
-        const totalBeats = flatLines.length * 4;
-        const totalSeconds = Math.round((totalBeats / arrangement.bpm) * 60);
-        const mins = Math.floor(totalSeconds / 60);
-        const secs = totalSeconds % 60;
-        return `${mins}:${secs.toString().padStart(2, '0')}`;
-    }, [arrangement, flatLines.length]);
-
-    const currentTime = useMemo(() => {
-        if (!arrangement || !playbackState.isPlaying) return '0:00';
-        const totalSeconds = Math.round(playbackState.progress * flatLines.length * 4 / arrangement.bpm * 60);
-        const mins = Math.floor(totalSeconds / 60);
-        const secs = totalSeconds % 60;
-        return `${mins}:${secs.toString().padStart(2, '0')}`;
-    }, [arrangement, playbackState.progress, playbackState.isPlaying, flatLines.length]);
-
-    const drumPatternLabels: Record<string, { label: string; short: string }> = {
-        basic:    { label: 'Basic',   short: 'BSC' },
-        upbeat:   { label: 'Upbeat',  short: 'UPB' },
-        halftime: { label: 'Half',    short: 'HLF' },
-        shuffle:  { label: 'Shuffle', short: 'SHF' },
-    };
-
-    const instrumentConfig: { key: 'piano' | 'bass' | 'drums' | 'melody'; label: string; color: string; activeColor: string }[] = [
-        { key: 'melody', label: 'LEAD',  color: 'bg-emerald-400', activeColor: 'text-emerald-400' },
-        { key: 'piano',  label: 'KEYS',  color: 'bg-cyan-400',    activeColor: 'text-cyan-400' },
-        { key: 'bass',   label: 'BASS',  color: 'bg-amber-400',   activeColor: 'text-amber-400' },
-        { key: 'drums',  label: 'DRUMS', color: 'bg-rose-400',    activeColor: 'text-rose-400' },
-    ];
+    const totalBeats = flatLines.length * 4;
+    const { isPlaying, progress } = playbackState;
 
     return (
         <div className="h-full w-full bg-slate-950 flex flex-col font-mono selection:bg-cyan-500/30">
-            {/* ═══ Header Bar ═══ */}
-            <div className="bg-slate-900 border-b border-slate-700/50 shrink-0">
-                <div className="h-11 flex items-center justify-between px-3">
-                    <button onClick={onClose} className="p-1.5 -ml-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-700/50 active:scale-95 transition-all">
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
-                    </button>
-
-                    <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-bold text-slate-300 tracking-widest uppercase">Arrange</span>
-                        <span className="text-slate-600">|</span>
-                        <span className="text-[10px] text-slate-500 max-w-[120px] truncate">{song.title}</span>
-                    </div>
-
-                    <div className="flex items-center gap-1.5">
-                        {arrangement && (
-                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-cyan-400 border border-slate-700">
-                                {arrangement.rootNote}{arrangement.scale === 'minor' ? 'm' : ''}
-                            </span>
-                        )}
-                        <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">
+            {/* 横过来的手机上顶栏和走带栏并成一行，把高度让给编曲 */}
+            <div className="sully-side-bleed shrink-0 bg-slate-900 border-b border-slate-800 short:flex" data-statusbar-tone="light" style={{ paddingTop: 'var(--chrome-top)' }}>
+                {/* ═══ Header Bar ═══ */}
+                <div className="h-11 min-w-0 flex items-center gap-2 px-3 text-slate-300 short:flex-1">
+                    <BackButton onClick={onClose} />
+                    <span className="shrink-0 text-xs font-bold">编曲</span>
+                    <span className="flex-1 min-w-0 truncate text-[11px] text-slate-400">{song.title}</span>
+                    {arrangement && (<>
+                        <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-cyan-400 border border-slate-700">
+                            {arrangement.rootNote}{arrangement.scale === 'minor' ? 'm' : ''}
+                        </span>
+                        <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
                             4/4
                         </span>
-                        <button onClick={handleGenerate} className="p-1.5 rounded-md text-slate-400 hover:text-cyan-400 hover:bg-slate-700/50 active:scale-95 transition-all" title="Regenerate">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182" /></svg>
-                        </button>
-                    </div>
+                    </>)}
                 </div>
-            </div>
 
-            {/* ═══ Transport Bar ═══ */}
-            <div className="bg-slate-900/80 border-b border-slate-800 shrink-0 px-3 py-2">
-                <div className="flex items-center gap-2.5">
-                    <div className="flex items-center gap-1">
-                        <button
-                            onClick={() => { player.current.stop(); setPlaybackState({ isPlaying: false, currentSection: 0, currentLine: 0, progress: 0 }); }}
-                            className="w-7 h-7 rounded bg-slate-800 border border-slate-700 text-slate-400 hover:text-white hover:border-slate-600 flex items-center justify-center active:scale-95 transition-all"
-                        >
-                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" className="w-3 h-3"><rect x="3" y="3" width="10" height="10" rx="1" /></svg>
-                        </button>
-                        <button
-                            onClick={handlePlayStop}
-                            disabled={!arrangement || song.lines.length === 0}
-                            className={`w-8 h-7 rounded border flex items-center justify-center active:scale-95 transition-all disabled:opacity-30 ${
-                                playbackState.isPlaying
-                                    ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-400'
-                                    : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white hover:border-slate-600'
-                            }`}
-                        >
-                            {playbackState.isPlaying ? (
-                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-3.5 h-3.5"><path fillRule="evenodd" d="M6.75 5.25a.75.75 0 0 1 .75-.75H9a.75.75 0 0 1 .75.75v13.5a.75.75 0 0 1-.75.75H7.5a.75.75 0 0 1-.75-.75V5.25Zm7.5 0A.75.75 0 0 1 15 4.5h1.5a.75.75 0 0 1 .75.75v13.5a.75.75 0 0 1-.75.75H15a.75.75 0 0 1-.75-.75V5.25Z" clipRule="evenodd" /></svg>
-                            ) : (
-                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-3.5 h-3.5"><path fillRule="evenodd" d="M4.5 5.653c0-1.427 1.529-2.33 2.779-1.643l11.54 6.347c1.295.712 1.295 2.573 0 3.286L7.28 19.99c-1.25.687-2.779-.217-2.779-1.643V5.653Z" clipRule="evenodd" /></svg>
-                            )}
-                        </button>
-                    </div>
+                {/* ═══ Transport Bar ═══ */}
+                {arrangement && song.lines.length > 0 && (
+                    <div className="flex items-center gap-3 px-3 pb-2 short:flex-1 short:pb-0">
+                        <div className="flex items-baseline gap-1 tabular-nums">
+                            <span className={`text-sm font-bold ${isPlaying ? 'text-cyan-400' : 'text-slate-300'}`}>
+                                {formatBeats(isPlaying ? progress * totalBeats : 0, arrangement.bpm)}
+                            </span>
+                            <span className="text-[11px] text-slate-400">/ {formatBeats(totalBeats, arrangement.bpm)}</span>
+                        </div>
 
-                    <div className="flex items-center gap-1 min-w-[72px]">
-                        <span className={`text-sm font-bold tabular-nums ${playbackState.isPlaying ? 'text-cyan-400' : 'text-slate-300'}`}>
-                            {currentTime}
-                        </span>
-                        <span className="text-[9px] text-slate-600">/</span>
-                        <span className="text-[10px] text-slate-500 tabular-nums">{estimatedDuration}</span>
-                    </div>
-
-                    <div className="flex-1 group cursor-pointer">
-                        <div className="h-1.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700/50">
+                        <div className="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700/50">
                             <div
-                                className={`h-full rounded-full transition-all duration-100 ${playbackState.isPlaying ? 'bg-gradient-to-r from-cyan-500 to-cyan-400' : 'bg-slate-600'}`}
-                                style={{ width: `${playbackState.progress * 100}%` }}
+                                className="h-full rounded-full transition-all duration-100 bg-gradient-to-r from-cyan-500 to-cyan-400"
+                                style={{ width: isPlaying ? `${progress * 100}%` : 0 }}
                             />
                         </div>
-                    </div>
 
-                    <div className="flex items-center gap-0">
-                        <button onClick={() => changeBpm(-5)} className="w-5 h-6 rounded-l bg-slate-800 border border-slate-700 text-slate-400 hover:text-white text-[10px] font-bold flex items-center justify-center active:scale-95">-</button>
-                        <div className="h-6 px-2 bg-slate-850 border-y border-slate-700 flex items-center">
-                            <span className="text-[10px] font-bold text-amber-400 tabular-nums">{arrangement?.bpm || '--'}</span>
-                            <span className="text-[8px] text-slate-500 ml-0.5">BPM</span>
+                        <div className="h-8 flex items-stretch rounded border border-slate-700 bg-slate-800 text-xs font-bold">
+                            <button onClick={() => changeBpm(-5)} aria-label="降低速度" className="relative before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] w-9 text-slate-300 active:scale-95">-</button>
+                            <span className="px-2 flex items-center gap-1 border-x border-slate-700 text-amber-400 tabular-nums">
+                                {arrangement.bpm}
+                                <span className="text-[10px] font-normal text-slate-400">BPM</span>
+                            </span>
+                            <button onClick={() => changeBpm(5)} aria-label="提高速度" className="relative before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] w-9 text-slate-300 active:scale-95">+</button>
                         </div>
-                        <button onClick={() => changeBpm(5)} className="w-5 h-6 rounded-r bg-slate-800 border border-slate-700 text-slate-400 hover:text-white text-[10px] font-bold flex items-center justify-center active:scale-95">+</button>
                     </div>
-                </div>
+                )}
             </div>
 
-            {/* ═══ Mixer Strip ═══ */}
-            {arrangement && (
-                <div className="bg-slate-900/60 border-b border-slate-800 px-3 py-2 shrink-0">
-                    <div className="flex items-center gap-2">
-                        {instrumentConfig.map(inst => {
-                            const melodyDefault = inst.key === 'melody' && arrangement.instruments.melody === undefined;
-                            const active = melodyDefault ? true : arrangement.instruments[inst.key];
-                            return (
-                                <button
-                                    key={inst.key}
-                                    onClick={() => toggleInstrument(inst.key)}
-                                    className={`flex items-center gap-1.5 px-2 py-1 rounded border transition-all active:scale-95 ${
-                                        active
-                                            ? `bg-slate-800/80 border-slate-600 ${inst.activeColor}`
-                                            : 'bg-slate-900 border-slate-800 text-slate-600'
-                                    }`}
-                                >
-                                    <LedIndicator active={active} color={inst.color} />
-                                    <span className="text-[9px] font-bold tracking-wider">{inst.label}</span>
-                                </button>
-                            );
-                        })}
-
-                        <div className="w-px h-5 bg-slate-800" />
-
-                        <button
-                            onClick={cycleDrumPattern}
-                            className="flex items-center gap-1.5 px-2 py-1 rounded border border-slate-700 bg-slate-800/50 text-slate-300 hover:border-slate-600 active:scale-95 transition-all"
-                        >
-                            <span className="text-[8px] text-slate-500 tracking-wider">PTN</span>
-                            <span className="text-[9px] font-bold text-amber-400 tracking-wider">{drumPatternLabels[arrangement.drumPattern]?.short || 'BSC'}</span>
-                        </button>
-
-                        <div className="flex-1" />
-
-                        <div className="flex items-center gap-2 text-[9px] text-slate-500">
-                            <span>{arrangement.sections.length} SEC</span>
-                            <span className="text-slate-700">|</span>
-                            <span>{flatLines.length} BAR</span>
-                        </div>
-                    </div>
+            {song.lines.length === 0 && (
+                <div className="flex-1 flex flex-col items-center justify-center px-6 pb-16 text-center text-slate-400">
+                    <p className="text-sm font-bold">暂无编曲</p>
+                    <p className="text-xs mt-2">请先写歌词，编曲会自动生成。</p>
                 </div>
             )}
 
-            {/* ═══ Main Arrangement View ═══ */}
-            <div className="flex-1 overflow-y-auto no-scrollbar pb-24">
-                {!arrangement && song.lines.length === 0 && (
-                    <div className="text-center py-20 text-slate-500">
-                        <div className="text-4xl mb-4 opacity-30">///</div>
-                        <p className="text-xs font-bold tracking-wider uppercase">No Tracks</p>
-                        <p className="text-[10px] mt-2 text-slate-600">Write some lyrics first, then arrangement will be auto-generated</p>
+            {arrangement && song.lines.length > 0 && (<>
+                {/* ═══ Mixer Strip ═══ */}
+                <div className="sully-side-bleed shrink-0 bg-slate-900/60 border-b border-slate-800 px-3 py-2 flex flex-col gap-2 short:flex-row short:gap-3 short:py-1.5">
+                    <div className="grid grid-cols-4 gap-2 short:flex-1">
+                        {INSTRUMENTS.map(inst => {
+                            // 旧编曲没有旋律开关这一项，按打开算
+                            const active = arrangement.instruments[inst.key] ?? inst.key === 'melody';
+                            return (
+                                <button
+                                    key={inst.key}
+                                    onClick={() => toggleInstrument(inst.key, !active)}
+                                    aria-pressed={active}
+                                    className={`h-9 flex items-center justify-center gap-1.5 rounded border text-xs font-bold transition-all active:scale-95 ${
+                                        active
+                                            ? `bg-slate-800/80 border-slate-600 ${inst.activeColor}`
+                                            : 'bg-slate-900 border-slate-800 text-slate-400'
+                                    }`}
+                                >
+                                    <span className={`w-1.5 h-1.5 rounded-full ${active ? inst.color : 'bg-slate-600'}`} />
+                                    {inst.label}
+                                </button>
+                            );
+                        })}
                     </div>
-                )}
+                    <div className="flex items-center justify-between gap-3">
+                        <button
+                            onClick={cycleDrumPattern}
+                            className="h-9 px-3 flex items-center gap-2 rounded border border-slate-700 bg-slate-800/50 text-xs text-slate-400 active:scale-95 transition-all"
+                        >
+                            鼓型
+                            <span className="font-bold text-amber-400">{DRUM_PATTERNS.find(p => p.key === arrangement.drumPattern)?.label}</span>
+                        </button>
+                        <span className="text-[11px] text-slate-400">{arrangement.sections.length} 段 / {flatLines.length} 小节</span>
+                    </div>
+                </div>
 
-                {flatLines.map((item, idx) => {
-                    const isActive = playbackState.isPlaying && playbackState.currentSection === item.sectionIdx && playbackState.currentLine === item.lineIdx;
-                    const secInfo = SECTION_LABELS[item.sectionName];
-                    const accent = SECTION_ACCENTS[item.sectionName] || DEFAULT_ACCENT;
-                    const isEditingThisMelody = editingMelody?.sectionIdx === item.sectionIdx && editingMelody?.lineIdx === item.lineIdx;
+                {/* ═══ Main Arrangement View ═══ */}
+                <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar pb-4">
+                    {flatLines.map(item => {
+                        const isActive = isPlaying && playbackState.currentSection === item.sectionIdx && playbackState.currentLine === item.lineIdx;
+                        const accent = SECTION_ACCENTS[item.sectionName] || SECTION_ACCENTS.free;
+                        const isEditingThisChord = editingChord?.sectionIdx === item.sectionIdx && editingChord?.chordIdx === item.lineIdx;
+                        const isEditingThisMelody = editingMelody?.sectionIdx === item.sectionIdx && editingMelody?.lineIdx === item.lineIdx;
 
-                    return (
-                        <div key={item.line.id}>
-                            {/* Section header */}
-                            {item.isFirstInSection && (
-                                <div className="flex items-center gap-2 px-3 pt-4 pb-1.5">
-                                    <div className={`w-1 h-3 rounded-full ${accent.border.replace('border-l-', 'bg-')}`} />
-                                    <span className={`text-[9px] font-bold tracking-widest uppercase ${accent.text}`}>
-                                        {secInfo?.label || item.sectionName}
-                                    </span>
-                                    <div className="flex-1 border-t border-slate-800/80" />
-                                    {item.chord && (
-                                        <span className="text-[8px] text-slate-600 tracking-wider">
-                                            {arrangement?.sections[item.sectionIdx]?.chords.length || 0} chords
+                        return (
+                            <div key={item.line.id}>
+                                {/* Section header */}
+                                {item.isFirstInSection && (
+                                    <div className="flex items-center gap-2 px-3 pt-4 pb-1.5 short:pt-2.5">
+                                        <div className={`w-1 h-3 rounded-full ${accent.solid}`} />
+                                        <span className={`text-[11px] font-bold ${accent.text}`}>
+                                            {SECTION_LABELS[item.sectionName]?.label || item.sectionName}
                                         </span>
-                                    )}
-                                </div>
-                            )}
-
-                            {/* Track line */}
-                            <div
-                                ref={isActive ? activeLineRef : null}
-                                className={`mx-2 mb-0.5 rounded-md border-l-2 transition-all ${accent.border} ${
-                                    isActive
-                                        ? `bg-slate-800/80 shadow-lg ${accent.glow}`
-                                        : 'bg-slate-900/40 hover:bg-slate-800/40'
-                                }`}
-                            >
-                                <div className="flex items-stretch">
-                                    {/* Measure number */}
-                                    <div className={`w-8 shrink-0 flex items-center justify-center text-[9px] tabular-nums ${isActive ? 'text-slate-300' : 'text-slate-600'}`}>
-                                        {item.measureNumber}
+                                        <div className="flex-1 border-t border-slate-800/80" />
+                                        <span className="text-[11px] text-slate-400">
+                                            {arrangement.sections[item.sectionIdx].chords.length} 个和弦
+                                        </span>
                                     </div>
+                                )}
 
-                                    {/* Chord badge */}
-                                    <div className="w-14 shrink-0 flex items-center justify-center py-1.5">
-                                        {item.chord && (
-                                            <button
-                                                onClick={() => {
-                                                    setEditingMelody(null);
-                                                    setEditingChord(
-                                                        editingChord?.sectionIdx === item.sectionIdx && editingChord?.chordIdx === item.lineIdx
-                                                            ? null
-                                                            : { sectionIdx: item.sectionIdx, chordIdx: item.lineIdx }
-                                                    );
-                                                }}
-                                                className={`text-[10px] font-bold px-1.5 py-0.5 rounded transition-all ${
-                                                    isActive
-                                                        ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30'
-                                                        : 'text-cyan-500/70 hover:text-cyan-400 hover:bg-slate-800'
-                                                }`}
-                                            >
-                                                {item.chord.display}
-                                            </button>
-                                        )}
-                                    </div>
+                                {/* Track line */}
+                                <div
+                                    ref={isActive ? activeLineRef : null}
+                                    className={`mx-2 mb-0.5 rounded-md border-l-2 transition-all ${accent.border} ${
+                                        isActive ? `bg-slate-800/80 shadow-lg ${accent.glow}` : 'bg-slate-900/40'
+                                    }`}
+                                >
+                                    <div className="flex items-stretch min-h-[40px]">
+                                        {/* Measure number */}
+                                        <div className={`w-8 shrink-0 flex items-center justify-center text-[11px] tabular-nums ${isActive ? 'text-slate-200' : 'text-slate-400'}`}>
+                                            {item.measureNumber}
+                                        </div>
 
-                                    {/* Mini piano roll (tap to open editor) */}
-                                    <button
-                                        className="w-20 shrink-0 py-1 px-0.5 flex items-center"
-                                        onClick={() => {
-                                            setEditingChord(null);
-                                            setEditingMelody(isEditingThisMelody ? null : { sectionIdx: item.sectionIdx, lineIdx: item.lineIdx });
-                                        }}
-                                    >
-                                        {item.melody && item.melody.length > 0 ? (
-                                            <div className={`w-full h-5 rounded-sm bg-slate-800/60 overflow-hidden border transition-all ${
-                                                isEditingThisMelody ? 'border-emerald-500/60 shadow-sm shadow-emerald-500/20' : 'border-slate-700/30 hover:border-slate-600/50'
+                                        {/* Chord (tap to open picker)：按钮占满整格，点按范围就是格子 */}
+                                        <div className="w-14 shrink-0 flex">
+                                            {item.chord && (
+                                                <button
+                                                    className="flex-1 flex items-center justify-center"
+                                                    aria-label={`更换和弦 ${item.chord.display}`}
+                                                    aria-expanded={isEditingThisChord}
+                                                    onClick={() => {
+                                                        setEditingMelody(null);
+                                                        setEditingChord(isEditingThisChord ? null : { sectionIdx: item.sectionIdx, chordIdx: item.lineIdx });
+                                                    }}
+                                                >
+                                                    <span className={`text-xs font-bold px-1 py-0.5 rounded border transition-all ${
+                                                        isActive || isEditingThisChord
+                                                            ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/30'
+                                                            : 'text-cyan-400 border-transparent'
+                                                    }`}>
+                                                        {item.chord.display}
+                                                    </span>
+                                                </button>
+                                            )}
+                                        </div>
+
+                                        {/* Mini piano roll (tap to open editor) */}
+                                        <button
+                                            className="w-20 shrink-0 px-0.5 flex items-center"
+                                            aria-label="编辑旋律"
+                                            aria-expanded={isEditingThisMelody}
+                                            onClick={() => {
+                                                setEditingChord(null);
+                                                setEditingMelody(isEditingThisMelody ? null : { sectionIdx: item.sectionIdx, lineIdx: item.lineIdx });
+                                            }}
+                                        >
+                                            <div className={`w-full h-6 rounded-sm bg-slate-800/60 overflow-hidden border flex items-center justify-center transition-all ${
+                                                isEditingThisMelody ? 'border-emerald-500/60' : 'border-slate-700/50'
                                             }`}>
-                                                <MiniPianoRoll notes={item.melody} accentColor={accent.text} isActive={isActive} />
+                                                {item.melody && item.melody.length > 0
+                                                    ? <MiniPianoRoll notes={item.melody} color={isActive ? accent.hex : `${accent.hex}80`} />
+                                                    : <span className="text-xs text-slate-400">编辑</span>}
                                             </div>
-                                        ) : (
-                                            <div className={`w-full h-5 rounded-sm border flex items-center justify-center transition-all ${
-                                                isEditingThisMelody ? 'bg-slate-800/60 border-emerald-500/60' : 'bg-slate-800/30 border-slate-800/50 hover:border-slate-700/50'
+                                        </button>
+
+                                        {/* Lyric */}
+                                        <div className="flex-1 flex items-center px-2 min-w-0">
+                                            <p className={`text-xs leading-relaxed font-sans truncate ${
+                                                isActive ? 'text-white font-medium' : 'text-slate-300'
                                             }`}>
-                                                <span className="text-[7px] text-slate-600">+ EDIT</span>
-                                            </div>
-                                        )}
-                                    </button>
-
-                                    {/* Lyric */}
-                                    <div className="flex-1 flex items-center py-2 px-2 min-w-0">
-                                        <p className={`text-xs leading-relaxed font-sans truncate ${
-                                            isActive ? 'text-white font-medium' : 'text-slate-400'
-                                        }`}>
-                                            {item.line.content}
-                                        </p>
+                                                {item.line.content}
+                                            </p>
+                                        </div>
                                     </div>
-                                </div>
 
-                                {/* Chord picker dropdown */}
-                                {editingChord?.sectionIdx === item.sectionIdx && editingChord?.chordIdx === item.lineIdx && item.chord && (
-                                    <div className="mx-2 mb-2 p-2 bg-slate-800 rounded-md border border-slate-700 max-h-48 overflow-y-auto no-scrollbar">
-                                        <div className="flex flex-wrap gap-0.5">
-                                            {getAllRoots().map(root => {
-                                                const alts = getChordAlternatives(root);
-                                                const shortAlts = alts.filter(a => ['maj', 'min', '7', 'maj7', 'min7', 'dim', 'sus4'].includes(a.quality));
-                                                return shortAlts.map(alt => (
+                                    {/* Chord picker：一行一个根音，横屏一行两个 */}
+                                    {isEditingThisChord && item.chord && (
+                                        <div className="mx-2 pb-2">
+                                            <div className="p-2 bg-slate-800 rounded-md border border-slate-700 max-h-60 short:max-h-40 overflow-y-auto no-scrollbar grid grid-cols-6 short:grid-cols-12 gap-1.5">
+                                                {getAllRoots().flatMap(root => getChordAlternatives(root).filter(alt => alt.quality !== 'sus2')).map(alt => (
                                                     <button
                                                         key={alt.display}
                                                         onClick={() => replaceChord(item.sectionIdx, item.lineIdx, alt)}
-                                                        className={`px-1.5 py-0.5 rounded text-[8px] font-bold transition-all ${
+                                                        className={`h-9 rounded text-xs font-bold transition-all ${
                                                             alt.display === item.chord?.display
                                                                 ? 'bg-cyan-500 text-slate-950'
-                                                                : 'bg-slate-700/50 text-slate-400 hover:bg-slate-700 hover:text-cyan-400 border border-slate-700/50'
+                                                                : 'bg-slate-700/50 text-slate-200'
                                                         }`}
                                                     >
                                                         {alt.display}
                                                     </button>
-                                                ));
-                                            })}
+                                                ))}
+                                            </div>
                                         </div>
-                                    </div>
+                                    )}
+                                </div>
+
+                                {/* Piano Roll Editor (expanded below the track line) */}
+                                {isEditingThisMelody && (
+                                    <PianoRollEditor
+                                        melody={item.melody || []}
+                                        sectionName={item.sectionName}
+                                        rootNote={arrangement.rootNote}
+                                        scale={arrangement.scale}
+                                        cellColor={accent.solid}
+                                        onChange={(newMelody) => updateMelody(item.sectionIdx, item.lineIdx, newMelody)}
+                                        onClose={() => setEditingMelody(null)}
+                                    />
                                 )}
                             </div>
+                        );
+                    })}
+                </div>
 
-                            {/* Piano Roll Editor (expanded below the track line) */}
-                            {isEditingThisMelody && arrangement && (
-                                <PianoRollEditor
-                                    melody={item.melody || []}
-                                    sectionName={item.sectionName}
-                                    rootNote={arrangement.rootNote}
-                                    scale={arrangement.scale}
-                                    accentColor={accent.text}
-                                    onChange={(newMelody) => updateMelody(item.sectionIdx, item.lineIdx, newMelody)}
-                                    onClose={() => setEditingMelody(null)}
-                                />
-                            )}
-                        </div>
-                    );
-                })}
-            </div>
-
-            {/* ═══ Bottom Action Bar ═══ */}
-            {arrangement && (
-                <div className="bg-slate-900/95 backdrop-blur-md border-t border-slate-800 px-3 py-2.5 shrink-0 pb-safe">
-                    <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2 text-[9px] text-slate-500 tabular-nums">
-                            <span className="text-slate-400 font-bold">{arrangement.rootNote}{arrangement.scale === 'minor' ? 'm' : ''}</span>
-                            <span className="text-slate-700">|</span>
-                            <span>{arrangement.bpm} BPM</span>
-                            <span className="text-slate-700">|</span>
-                            <span>{estimatedDuration}</span>
-                        </div>
-                        <div className="flex gap-1.5">
-                            {onRequestAIArrange && (
-                                <button
-                                    onClick={onRequestAIArrange}
-                                    disabled={isAILoading || song.lines.length === 0}
-                                    className="px-3 py-1.5 rounded text-[9px] font-bold tracking-wider bg-gradient-to-r from-violet-600 to-blue-600 text-white/90 active:scale-95 transition-transform disabled:opacity-30 border border-violet-500/30"
-                                >
-                                    {isAILoading ? 'AI...' : 'AI ARRANGE'}
-                                </button>
-                            )}
+                {/* ═══ Bottom Action Bar ═══ */}
+                <div className="sully-side-bleed shrink-0 bg-slate-900 border-t border-slate-800 pb-safe">
+                    <div className="flex gap-2 px-3 py-2 short:py-1.5 [&>button]:flex-1 [&>button]:h-10 [&>button]:rounded [&>button]:border [&>button]:text-xs [&>button]:font-bold">
+                        {onRequestAIArrange && (
                             <button
-                                onClick={handleGenerate}
-                                className="px-3 py-1.5 rounded text-[9px] font-bold tracking-wider bg-slate-800 text-slate-300 border border-slate-700 hover:border-slate-600 active:scale-95 transition-all"
+                                onClick={() => void confirmReplace(onRequestAIArrange)}
+                                disabled={isAILoading}
+                                className="bg-gradient-to-r from-violet-600 to-blue-600 text-white border-violet-500/30 active:scale-95 transition-transform disabled:opacity-50"
                             >
-                                RANDOM
+                                {isAILoading ? '正在编曲…' : 'AI 编曲'}
                             </button>
-                            <button
-                                onClick={handlePlayStop}
-                                disabled={song.lines.length === 0}
-                                className={`px-4 py-1.5 rounded text-[9px] font-bold tracking-wider active:scale-95 transition-all disabled:opacity-30 ${
-                                    playbackState.isPlaying
-                                        ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/40'
-                                        : 'bg-cyan-600 text-white border border-cyan-500/50'
-                                }`}
-                            >
-                                {playbackState.isPlaying ? 'STOP' : 'PLAY'}
-                            </button>
-                        </div>
+                        )}
+                        <button
+                            onClick={() => void confirmReplace(handleGenerate)}
+                            className="bg-slate-800 text-slate-200 border-slate-700 active:scale-95 transition-all"
+                        >
+                            重新生成
+                        </button>
+                        <button
+                            onClick={handlePlayStop}
+                            className={`active:scale-95 transition-all ${
+                                isPlaying
+                                    ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40'
+                                    : 'bg-cyan-700 text-white border-cyan-500/50'
+                            }`}
+                        >
+                            {isPlaying ? '停止' : '播放'}
+                        </button>
                     </div>
                 </div>
-            )}
+            </>)}
+            {confirmDialog}
         </div>
     );
 };

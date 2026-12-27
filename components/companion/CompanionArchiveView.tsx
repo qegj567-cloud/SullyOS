@@ -83,7 +83,7 @@ export function CompanionArchiveView({ characters, store, close, onHistoryChange
         })}</ul>
       </> : list.length ? <ul>{list.map(item => <li key={item.first.id}><button className="companion-archive-row" onClick={() => setOuting(item)}>
         <div><strong>{item.name}</strong><small>{when(item.first.timestamp)} · {item.count} 条</small><span>{item.first.content}</span></div><CaretRight size={18}/>
-      </button></li>)}</ul> : !error && <p>还没有同行记录</p>}
+      </button></li>)}</ul> : !error && <p>暂无同行记录</p>}
     </main>{confirmDialog}
   </section>;
 }

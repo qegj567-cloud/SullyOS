@@ -80,13 +80,13 @@ export function GalleryDetailPage({ app, pages, initialIndex, metrics, onAdd, on
     if (!current) return null;
 
     return (
-        <div className="h-full flex flex-col">
+        <div className="h-full flex flex-col short:overflow-y-auto">
             <GalleryHeader title={app.name} icon={<GalleryAppIcon app={app.app} size={28} />} onBack={onBack} onClose={onClose} />
-            <div className="shrink-0 px-6 pt-3 pb-4 text-center">
-                <h3 className="text-[26px] leading-tight font-bold truncate">{current.def.name}</h3>
-                <p className="mt-1.5 text-[15px] leading-snug text-[color:var(--wg-muted)] line-clamp-2 min-h-[2.6em]">{current.def.description}</p>
+            <div className="shrink-0 px-6 pt-3 pb-4 short:pt-0 short:pb-2 text-center">
+                <h3 className="text-[26px] short:text-[20px] leading-tight font-bold truncate">{current.def.name}</h3>
+                <p className="mt-1.5 short:mt-0.5 text-[15px] leading-snug text-[color:var(--wg-muted)] line-clamp-2 min-h-[2.6em] short:min-h-0">{current.def.description}</p>
             </div>
-            <WallpaperLayer className="flex-1 min-h-0 mx-5 rounded-[28px]">
+            <WallpaperLayer className="flex-1 min-h-0 short:min-h-[140px] mx-5 rounded-[28px]">
                 <div
                     ref={pagerRef}
                     onScroll={onScroll}
@@ -120,13 +120,13 @@ export function GalleryDetailPage({ app, pages, initialIndex, metrics, onAdd, on
                     </button>
                 )}
             </WallpaperLayer>
-            <div aria-hidden="true" className="shrink-0 flex flex-wrap justify-center gap-[7px] px-6 pt-4">
+            <div aria-hidden="true" className="shrink-0 flex flex-wrap justify-center gap-[7px] px-6 pt-4 short:pt-2">
                 {pages.map((page, i) => (
                     <span key={`${page.def.kind} ${page.size.w}x${page.size.h}`} className="w-[7px] h-[7px] rounded-full transition-opacity"
                         style={{ background: 'var(--wg-fg)', opacity: i === index ? 0.85 : 0.22 }} />
                 ))}
             </div>
-            <div className="shrink-0 px-6 pt-4" style={{ paddingBottom: 'calc(var(--safe-bottom, 0px) + 1rem)' }}>
+            <div className="shrink-0 px-6 pt-4 short:pt-2" style={{ paddingBottom: 'calc(var(--safe-bottom, 0px) + 1rem)' }}>
                 <button
                     type="button"
                     onClick={() => { onAdd(current.def.kind, current.size); onClose(); }}

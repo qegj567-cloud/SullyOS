@@ -22,7 +22,7 @@ export function askLinkedArchiveDeletion(): Promise<LinkedArchiveDeletionChoice 
         dialog.setAttribute('aria-label', '同步删除日度记忆');
         dialog.style.cssText = 'max-width:360px;width:calc(100% - 40px);padding:24px;border:1px solid #e2e8f0;border-radius:20px;background:white;color:#334155;box-shadow:0 20px 80px #0005;';
         const message = document.createElement('p');
-        message.textContent = '神经链接的日度记忆中，有该记忆的备份，您需要同步删除吗？';
+        message.textContent = '神经链接的日度记忆中有该记忆的备份，是否同步删除？';
         message.style.cssText = 'font-size:15px;line-height:1.7;margin:0 0 16px;';
         dialog.append(message);
         let settled = false;

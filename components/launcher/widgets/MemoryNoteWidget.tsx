@@ -22,10 +22,10 @@ const MemoryNoteWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing
 
     if (!char) {
         return (
-            <WidgetCard kind={KIND} size={size} label="还没有角色，去创建" editing={editing} onClick={() => openApp(AppID.Character)}
+            <WidgetCard kind={KIND} size={size} label="暂无角色，点击创建" editing={editing} onClick={() => openApp(AppID.Character)}
                 className="flex flex-col items-center justify-center gap-2 p-4 text-center">
                 <WidgetAvatar char={null} className="w-10 h-10 text-base" />
-                <WidgetPlaceholder>还没有角色</WidgetPlaceholder>
+                <WidgetPlaceholder>暂无角色</WidgetPlaceholder>
             </WidgetCard>
         );
     }
@@ -39,7 +39,7 @@ const MemoryNoteWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing
     );
 
     if (!note) {
-        const hint = state.status === 'off' ? '没有开启记忆宫殿' : state.status === 'empty' ? '还没有记忆' : '';
+        const hint = state.status === 'off' ? '未开启记忆宫殿' : state.status === 'empty' ? '暂无记忆' : '';
         return (
             <WidgetCard kind={KIND} size={size} label={`${char.name}的记忆便利贴`} editing={editing} onClick={open}
                 className="flex flex-col gap-2 p-3.5">
@@ -51,7 +51,7 @@ const MemoryNoteWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing
 
     const created = new Date(note.createdAt);
     const meta = note.pinned
-        ? `还会置顶 ${note.pinnedDaysLeft} 天`
+        ? `置顶剩余 ${note.pinnedDaysLeft} 天`
         : Number.isFinite(note.createdAt) && note.createdAt > 0 ? `${created.getFullYear()}年${created.getMonth() + 1}月${created.getDate()}日` : '';
 
     return (

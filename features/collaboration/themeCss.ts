@@ -1,6 +1,8 @@
 export const COLLABORATION_UI_THEME_CSS = `
 .collab-ui-root{--collab-bg:#f4f6fa;--collab-panel:rgba(255,255,255,.84);--collab-panel-solid:#fff;--collab-ink:#1e293b;--collab-muted:#94a3b8;--collab-line:rgba(148,163,184,.28);--collab-accent:#6366f1;--collab-user:#6366f1;--collab-user-ink:#fff;background-color:var(--collab-bg)!important;color:var(--collab-ink)}
 .collab-safe-header{height:calc(4rem + var(--safe-top,0px))!important;padding-top:var(--safe-top,0px)}
+/* 横着的手机：没有系统安全区，顶栏要让开 SullyOS 自己的状态栏；栏高收到 48px 补回来。:where 不抬高优先级，用户美化照常能盖 */
+:where(html[data-sully-short]) .collab-safe-header{height:calc(3rem + var(--chrome-top,0px))!important;padding-top:var(--chrome-top,0px)}
 .collab-brand-mark,.collab-brand-label,.collab-assistant-mark,.collab-empty-brand,.collab-empty-companion{display:none}
 .collab-mode-brand,.collab-mode-brand-title{display:none}
 .collab-ui-gpt{--collab-bg:#fff;--collab-panel:#fff;--collab-panel-solid:#fff;--collab-ink:#0d0d0d;--collab-muted:#676767;--collab-line:#dedede;--collab-accent:#000;--collab-user:#f4f4f4;--collab-user-ink:#0d0d0d}
@@ -9,11 +11,14 @@ export const COLLABORATION_UI_THEME_CSS = `
 .collab-ui-kimi{--collab-bg:#f6f8fc;--collab-panel:rgba(255,255,255,.96);--collab-panel-solid:#fff;--collab-ink:#202331;--collab-muted:#7b8193;--collab-line:#e7eaf1;--collab-accent:#2864ff;--collab-user:#e9efff;--collab-user-ink:#172453}
 .collab-ui-deepseek{--collab-bg:#f5f7fb;--collab-panel:rgba(255,255,255,.96);--collab-panel-solid:#fff;--collab-ink:#202739;--collab-muted:#778099;--collab-line:#e3e8f2;--collab-accent:#4d6bfe;--collab-user:#e8edff;--collab-user-ink:#20367d}
 .collab-ui-root:where(:not(.collab-ui-sully)) .collab-ui-header,.collab-ui-root:where(:not(.collab-ui-sully)) .collab-ui-composer,.collab-ui-root:where(:not(.collab-ui-sully)) .collab-settings-panel{background:var(--collab-panel)!important;border-color:var(--collab-line)!important;color:var(--collab-ink)!important}
+/* 横屏时通栏的顶栏、底栏用左右透明边框铺到刘海下面（index.html 的 .sully-side-bleed），别让各主题的边框色染上去。深色主题按工具类改边框色（appearance.css），类名写三遍才压得过 */
+:where(html[data-sully-side-notch]) .collab-ui-root:not(:where([data-sully-own-chrome])) .sully-side-bleed.sully-side-bleed.sully-side-bleed{border-inline-color:transparent!important}
 .collab-ui-root:where(:not(.collab-ui-sully)) .collab-entry-chooser{background:var(--collab-bg);color:var(--collab-ink)}
 .collab-ui-root:where(:not(.collab-ui-sully)) .collab-entry-chooser h2,.collab-ui-root:where(:not(.collab-ui-sully)) .collab-entry-chooser button span{color:var(--collab-ink)}
 .collab-ui-root:where(:not(.collab-ui-sully)) .collab-entry-chooser p,.collab-ui-root:where(:not(.collab-ui-sully)) .collab-entry-chooser button span+span{color:var(--collab-muted)}
 .collab-ui-root:where(:not(.collab-ui-sully)) .collab-thinking{background:color-mix(in srgb,var(--collab-accent) 5%,var(--collab-panel-solid));border-color:var(--collab-line);color:var(--collab-ink)}
 .collab-ui-root:where(:not(.collab-ui-sully)) .collab-ui-header{height:calc(56px + var(--safe-top,0px))!important;box-shadow:none!important;padding-inline:8px;padding-top:var(--safe-top,0px)}
+:where(html[data-sully-short]) .collab-ui-root:where(:not(.collab-ui-sully)) .collab-ui-header{height:calc(3rem + var(--chrome-top,0px))!important;padding-top:var(--chrome-top,0px)}
 .collab-ui-root:where(:not(.collab-ui-sully)) .collab-ui-header button{color:var(--collab-ink)!important}
 .collab-ui-root:where(:not(.collab-ui-sully)) .collab-header-identity{justify-content:flex-start!important;gap:9px!important}
 .collab-ui-root:where(:not(.collab-ui-sully)) .collab-header-avatar{display:none}
@@ -22,7 +27,7 @@ export const COLLABORATION_UI_THEME_CSS = `
 .collab-ui-root:where(:not(.collab-ui-sully)) .collab-session-title{font-size:14px;font-weight:650;color:var(--collab-ink)}
 .collab-ui-root:where(:not(.collab-ui-sully)) .collab-session-title:before{content:none}
 .collab-ui-root:where(:not(.collab-ui-sully)) .collab-session-dot{display:none}
-.collab-ui-root:where(:not(.collab-ui-sully)) .collab-header-meta{font-size:9px;color:var(--collab-muted)!important}
+.collab-ui-root:where(:not(.collab-ui-sully)) .collab-header-meta{font-size:10px;color:var(--collab-muted)!important}
 .collab-ui-root:where(:not(.collab-ui-sully)) .collab-ui-thread{padding-top:22px;background:var(--collab-bg)}
 .collab-ui-root:where(:not(.collab-ui-sully)) .collab-mode-picker{background:var(--collab-bg);color:var(--collab-ink);padding-top:44px}
 .collab-ui-root:where(:not(.collab-ui-sully)) .collab-mode-hero{gap:13px}

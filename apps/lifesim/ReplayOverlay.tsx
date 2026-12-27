@@ -68,10 +68,10 @@ const NarrativeReplayOverlay: React.FC<{
                     <span>replay.exe - {currentIndex + 1}/{actions.length}</span>
                     <div className="flex items-center gap-1.5">
                         {storyLabel && (
-                            <span style={{ fontSize: 8, opacity: 0.9 }}>[ {storyLabel} ]</span>
+                            <span style={{ fontSize: 10, opacity: 0.9 }}>[ {storyLabel} ]</span>
                         )}
                         {toneStyle && (
-                            <span style={{ fontSize: 8, opacity: 0.8 }}>[ {toneStyle.label} ]</span>
+                            <span style={{ fontSize: 10, opacity: 0.8 }}>[ {toneStyle.label} ]</span>
                         )}
                     </div>
                 </div>
@@ -103,12 +103,12 @@ const NarrativeReplayOverlay: React.FC<{
                         </div>
                         <div>
                             <div className="flex items-center gap-1.5 flex-wrap">
-                                <p style={{ fontSize: 12, fontWeight: 700, color: accent }}>{action.actor}</p>
+                                <p style={{ fontSize: 12, fontWeight: 700, color: '#504a61' }}>{action.actor}</p>
                                 {storyLabel && (
                                     <span style={{
-                                        fontSize: 8,
+                                        fontSize: 10,
                                         fontWeight: 700,
-                                        color: accent,
+                                        color: '#504a61',
                                         border: `1px solid ${accent}55`,
                                         borderRadius: 999,
                                         padding: '1px 5px',
@@ -118,13 +118,13 @@ const NarrativeReplayOverlay: React.FC<{
                                     </span>
                                 )}
                             </div>
-                            <p style={{ fontSize: 9, color: '#aaa', fontFamily: 'monospace' }}>第 {action.turnNumber} 回合</p>
+                            <p style={{ fontSize: 11, color: '#5e5e5e', fontFamily: 'monospace' }}>第 {action.turnNumber} 回合</p>
                         </div>
                     </div>
 
                     {action.headline && (
                         <div className="retro-inset" style={{ padding: '6px 8px', marginBottom: 8 }}>
-                            <p style={{ fontSize: 9, fontWeight: 600, color: accent, marginBottom: 3 }}>
+                            <p style={{ fontSize: 11, fontWeight: 600, color: '#504a61', marginBottom: 3 }}>
                                 剧情标题
                             </p>
                             <p style={{ fontSize: 12, color: '#403847', lineHeight: 1.45, fontWeight: 700 }}>
@@ -136,10 +136,10 @@ const NarrativeReplayOverlay: React.FC<{
                     {/* Inner thought */}
                     {(narrative?.innerThought || action.reasoning) && (
                         <div className="retro-inset" style={{ padding: '6px 8px', marginBottom: 8 }}>
-                            <p style={{ fontSize: 9, fontWeight: 600, color: '#b89840', marginBottom: 3, display: 'flex', alignItems: 'center', gap: 3 }}>
+                            <p style={{ fontSize: 11, fontWeight: 600, color: '#6f5818', marginBottom: 3, display: 'flex', alignItems: 'center', gap: 3 }}>
                                 <ChatCircleDots size={10} weight="bold" /> 内心独白
                             </p>
-                            <p style={{ fontSize: 10, color: '#887750', lineHeight: 1.5, fontStyle: 'italic' }}>
+                            <p style={{ fontSize: 12, color: '#655833', lineHeight: 1.5, fontStyle: 'italic' }}>
                                 "{narrative?.innerThought || action.reasoning}"
                             </p>
                         </div>
@@ -148,38 +148,38 @@ const NarrativeReplayOverlay: React.FC<{
                     {/* Dialogue */}
                     {narrative?.dialogue && (
                         <div className="retro-inset" style={{ padding: '6px 8px', marginBottom: 8 }}>
-                            <p style={{ fontSize: 9, fontWeight: 600, color: '#888', marginBottom: 3, display: 'flex', alignItems: 'center', gap: 3 }}>
+                            <p style={{ fontSize: 11, fontWeight: 600, color: '#5e5e5e', marginBottom: 3, display: 'flex', alignItems: 'center', gap: 3 }}>
                                 <BookOpen size={10} weight="bold" /> 场景
                             </p>
-                            <p style={{ fontSize: 10, color: '#555', lineHeight: 1.5 }}>{narrative.dialogue}</p>
+                            <p style={{ fontSize: 12, color: '#555', lineHeight: 1.5 }}>{narrative.dialogue}</p>
                         </div>
                     )}
 
                     {/* Action description */}
-                    <p style={{ fontSize: 11, color: '#333', lineHeight: 1.5, marginBottom: 8, fontWeight: 500 }}>
+                    <p style={{ fontSize: 12, color: '#333', lineHeight: 1.5, marginBottom: 8, fontWeight: 500 }}>
                         {displayDescription}
                     </p>
 
                     {/* Result */}
                     <div className="retro-inset" style={{ padding: '6px 8px' }}>
-                        <p style={{ fontSize: 9, fontWeight: 600, color: '#888', marginBottom: 3, display: 'flex', alignItems: 'center', gap: 3 }}>
+                        <p style={{ fontSize: 11, fontWeight: 600, color: '#5e5e5e', marginBottom: 3, display: 'flex', alignItems: 'center', gap: 3 }}>
                             <Lightning size={10} weight="bold" /> 结果
                         </p>
-                        <p style={{ fontSize: 11, color: '#444', lineHeight: 1.4 }}>{action.immediateResult}</p>
+                        <p style={{ fontSize: 12, color: '#444', lineHeight: 1.4 }}>{action.immediateResult}</p>
                     </div>
 
                     <StoryAttachments attachments={action.attachments} />
 
                     {/* Comment on world */}
                     {narrative?.commentOnWorld && (
-                        <p style={{ fontSize: 9, color: '#aaa', fontStyle: 'italic', marginTop: 8, textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 3 }}>
+                        <p style={{ fontSize: 12, color: '#5e5e5e', fontStyle: 'italic', marginTop: 8, textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 3 }}>
                             <Globe size={9} weight="bold" /> "{narrative.commentOnWorld}"
                         </p>
                     )}
 
                     {/* Reaction to user */}
                     {action.reactionToUser && (
-                        <p style={{ fontSize: 9, color: '#9080a0', fontStyle: 'italic', marginTop: 4, textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 3 }}>
+                        <p style={{ fontSize: 12, color: '#6f5f80', fontStyle: 'italic', marginTop: 4, textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 3 }}>
                             <ChatCircleDots size={9} weight="bold" /> "{action.reactionToUser}"
                         </p>
                     )}

@@ -11,7 +11,7 @@ import { tzShortLabel } from '../../utils/timezone';
 
 export type ContractEntry = { type: 'task'; record?: Task; initialPact?: keyof typeof pactLabels } | { type: 'anniversary'; record?: Anniversary };
 export type SavedEntry = { type: 'task'; record: Task } | { type: 'anniversary'; record: Anniversary };
-export const anniversaryKinds = { once: '只记这一次', annual: '每年这一天', elapsed: '从这天开始数' } as const;
+export const anniversaryKinds = { once: '单次', annual: '每年重复', elapsed: '累计天数' } as const;
 type AnniversaryKind = keyof typeof anniversaryKinds;
 
 interface Props {
@@ -83,7 +83,7 @@ export default function ContractEditor({ entry, characters, groups, activeCharac
         if (withAppointment && (!partnerProfile || !time || !appointment?.activity)) {
             setError('请补全约定角色、时间和活动'); return;
         }
-        if (withAppointment && !preview) { setError('这个当地时间无效，请调整约定时间'); return; }
+        if (withAppointment && !preview) { setError('该当地时间无效，请调整约定时间'); return; }
         setError('');
         setBusy(true);
         try {
@@ -144,7 +144,7 @@ export default function ContractEditor({ entry, characters, groups, activeCharac
                 }}>{Array.from({ length: 12 }, (_, i) => <option key={i} value={i + 1}>{i + 1} 月</option>)}</select>
                 <select aria-label="日" value={day} onChange={e => setDate(annualDate(month, Number(e.target.value)))}>
                     {Array.from({ length: new Date(2000, month || 1, 0).getDate() }, (_, i) => <option key={i} value={i + 1}>{i + 1} 日</option>)}</select>
-                <label className="tc-year">起始年份（选填）<input inputMode="numeric" maxLength={4} value={annualYear} onChange={e => setAnnualYear(e.target.value.replace(/\D/g, ''))} placeholder="只记月日可留空" /></label>
+                <label className="tc-year">起始年份（选填）<input inputMode="numeric" maxLength={4} value={annualYear} onChange={e => setAnnualYear(e.target.value.replace(/\D/g, ''))} placeholder="仅记录月日可留空" /></label>
                 {month === 2 && day === 29 && <small>平年在 2 月 28 日纪念。</small>}
             </fieldset> : <label>{isTask ? pact === 'capsule' ? '解锁日期' : withAppointment ? '相约日期' : '截止日期（可选）' : kind === 'elapsed' ? '起始日期' : '日期'}
                 <input aria-label={noun + '日期'} type="date" disabled={!!sealed} value={date} onChange={e => setDate(e.target.value)} /></label>}

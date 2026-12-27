@@ -29,7 +29,7 @@ export function validateHalloween(value: KanataHalloweenState) {
         || Object.values(value.costumes).some(id => id !== null && !HALLOWEEN_COSTUMES.some(c => c.id === id))
         || Object.entries(value.candies).some(([id, n]) => !HALLOWEEN_CANDIES.some(c => c.id === id) || !Number.isSafeInteger(n) || (n as number) < 0)
         || !Array.isArray(value.collectedCostumes) || value.collectedCostumes.some(id => !HALLOWEEN_COSTUMES.some(c => c.id === id))
-        || !Array.isArray(value.completed) || value.completed.some(id => id !== 'caian' && id !== 'aiven')) throw new Error('万圣节收藏无法读取，请先备份；没有覆盖原存档');
+        || !Array.isArray(value.completed) || value.completed.some(id => id !== 'caian' && id !== 'aiven')) throw new Error('万圣节收藏无法读取，请先备份；未覆盖原存档');
 }
 export function halloweenActive(state: FishingMarketState, at = Date.now()) {
     return isKanataHalloween(getLocalDateKey(new Date(at))) && !state.kanataHalloween?.disabled;

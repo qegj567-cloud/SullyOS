@@ -1,6 +1,8 @@
 import type { APIConfig, WorkoutMove, WorkoutRoutine } from '../types';
 import { migrateDataUrlToRef } from './blobRef';
+import { throwIfAborted } from './abortSignal';
 import { callLifeAiCompletion, extractLooseJson } from './lifeAiParser';
+import { HOST } from './platformWording';
 
 const makeRoutineId = () => `routine-${Date.now()}-${Math.floor(Math.random() * 1e4)}`;
 const makeMoveId = (idx: number) => `move-${Date.now()}-${idx}-${Math.floor(Math.random() * 1e3)}`;
@@ -84,7 +86,7 @@ export function normalizeRoutinePayload(
     });
 
     if (moves.length === 0) {
-        throw new Error('未能从内容中整理出有效的跟练动作，请换一段更清晰的视频或补充文字说明');
+        throw new Error('未能从内容中整理出有效的跟练动作，请更换更清晰的视频或补充文字说明');
     }
 
     const totalDurationSec = moves.reduce((sum, m) => sum + m.durationSec, 0);
@@ -115,7 +117,7 @@ function seekVideoFrame(video: HTMLVideoElement, timeSec: number): Promise<void>
             resolve();
         }, 2500);
         const onSeeked = () => { cleanup(); resolve(); };
-        const onError = () => { cleanup(); reject(new Error('视频抽帧解码失败，请确认浏览器支持该视频格式（推荐 MP4）')); };
+        const onError = () => { cleanup(); reject(new Error(`视频抽帧解码失败，请确认${HOST}支持该视频格式（推荐 MP4）`)); };
         const cleanup = () => {
             window.clearTimeout(timer);
             video.removeEventListener('seeked', onSeeked);
@@ -147,7 +149,7 @@ function loadOffscreenVideo(objectUrl: string): Promise<HTMLVideoElement> {
         };
         const onError = () => {
             cleanup();
-            reject(new Error('浏览器无法解码此视频文件（如 HEVC 编码），可改用标准 MP4 或直接粘贴动作文字'));
+            reject(new Error(`${HOST}无法解码此视频文件（如 HEVC 编码），可改用标准 MP4 或直接粘贴动作文字`));
         };
         const cleanup = () => {
             window.clearTimeout(timer);
@@ -194,6 +196,7 @@ export async function extractWorkoutRoutineFromVideo(opts: {
     saveThumbnails?: boolean;
     apiConfig: APIConfig;
     onStage?: (stage: string) => void;
+    signal?: AbortSignal;
 }): Promise<WorkoutRoutine> {
     const fallbackTitle = (opts.titleHint || opts.file.name.replace(/\.[^.]+$/, '') || '跟练动作单').trim();
     const objectUrl = URL.createObjectURL(opts.file);
@@ -218,11 +221,12 @@ export async function extractWorkoutRoutineFromVideo(opts: {
             canvas.width = cols * tileW;
             canvas.height = rows * tileH;
             const ctx = canvas.getContext('2d');
-            if (!ctx) throw new Error('浏览器画布初始化失败');
+            if (!ctx) throw new Error(`${HOST}画布初始化失败`);
             ctx.fillStyle = '#1e1b18';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 
             for (let i = 0; i < batch.length; i++) {
+                throwIfAborted(opts.signal);
                 const t = batch[i];
                 await seekVideoFrame(video, t);
                 const c = i % cols;
@@ -241,7 +245,7 @@ export async function extractWorkoutRoutineFromVideo(opts: {
             sheets.push(canvas.toDataURL('image/jpeg', 0.76));
         }
 
-        opts.onStage?.('正在请 AI 拆解每个动作、时长与发力要领…');
+        opts.onStage?.('正在由 AI 拆解每个动作、时长与发力要领…');
         const prompt = `这是一段总时长 ${Math.round(duration)} 秒（${formatSecondsClock(duration)}）的运动跟练视频关键帧时间轴拼图（每格左下角为 mm:ss 时间戳）。
 ${opts.titleHint ? `用户备注标题：${opts.titleHint}\n` : `视频文件名参考：${fallbackTitle}\n`}
 请将视频拆解为一份「无需再打开原视频，只看动作名与一句话要领就能原地跟做」的跟练动作清单：
@@ -265,6 +269,7 @@ ${opts.titleHint ? `用户备注标题：${opts.titleHint}\n` : `视频文件名
 }`;
 
         const raw = await callLifeAiCompletion({
+            signal: opts.signal,
             apiConfig: opts.apiConfig,
             needsVision: true,
             purpose: '跟练视频拆解',
@@ -273,7 +278,7 @@ ${opts.titleHint ? `用户备注标题：${opts.titleHint}\n` : `视频文件名
             timeoutMs: 90_000,
         });
         const parsed = extractLooseJson(raw);
-        if (!parsed) throw new Error('AI 返回的动作单格式无法解析，请重试一次');
+        if (!parsed) throw new Error('AI 返回的动作单格式无法解析，请重试');
         const { routine, moveTimestamps } = normalizeRoutinePayload(
             parsed,
             fallbackTitle,
@@ -283,6 +288,7 @@ ${opts.titleHint ? `用户备注标题：${opts.titleHint}\n` : `视频文件名
         if (opts.saveThumbnails !== false) {
             opts.onStage?.('正在保存精简动作参考小图…');
             for (let i = 0; i < routine.moves.length; i++) {
+                throwIfAborted(opts.signal);
                 const move = routine.moves[i];
                 if (move.isRest) continue;
                 const atSec = moveTimestamps[i];
@@ -312,6 +318,7 @@ export async function extractWorkoutRoutineFromText(opts: {
     rawText: string;
     titleHint?: string;
     apiConfig: APIConfig;
+    signal?: AbortSignal;
 }): Promise<WorkoutRoutine> {
     const text = opts.rawText.trim();
     if (!text) throw new Error('请先输入或粘贴跟练动作说明（例如「开合跳45秒、深蹲40秒、休息15秒…」）');
@@ -330,6 +337,7 @@ ${text}
 }`;
 
     const raw = await callLifeAiCompletion({
+        signal: opts.signal,
         apiConfig: opts.apiConfig,
         needsVision: false,
         purpose: '跟练文本整理',

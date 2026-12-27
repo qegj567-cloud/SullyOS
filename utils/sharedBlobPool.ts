@@ -1,9 +1,15 @@
 import { hashBlob } from '@rei-standard/blob-store';
+import { indexSizeMatches, ownBlobBytes } from './blobBytes';
 import { openSpaceDB } from './db';
 
 export const sharedBlobId = (hash: string) => `pool_${hash.replace(/[^a-zA-Z0-9_]/g, '')}`;
 
-type SharedPicture = { id: string; blob: Blob };
+/** hash 是内容的 SHA-256，已经算过就带上，省得把文件再读回来算一遍。 */
+type SharedPicture = { id: string; blob: Blob; hash?: string };
+
+export async function hashBytes(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
+    return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), byte => byte.toString(16).padStart(2, '0')).join('');
+}
 
 export const storeSharedBlob = (id: string, blob: Blob) => storePictures([{ id, blob }]);
 
@@ -19,10 +25,11 @@ export async function restoreSharedPictures(rows: readonly SharedPicture[]): Pro
 }
 
 async function storePictures(rows: readonly SharedPicture[]): Promise<void> {
-    const prepared = await Promise.all(rows.map(async ({ id, blob }) => {
-        const [hash, old] = await Promise.all([hashBlob(blob), readSharedBlob(id)]);
+    const prepared = await Promise.all(rows.map(async ({ id, blob: source, hash: known }) => {
+        const blob = await ownBlobBytes(source);
+        const [hash, old] = await Promise.all([known ?? hashBlob(blob), readSharedBlob(id)]);
         // Never materialize a large existing file just to reject a smaller one.
-        if (old && (old.size !== blob.size || await hashBlob(old) !== hash)) {
+        if (old && (!indexSizeMatches(old.size, blob.size) || await hashBlob(old) !== hash)) {
             throw new Error('素材编号已对应另一份文件，请保存为新素材，不能覆盖共享文件');
         }
         return { id, blob, canonical: sharedBlobId(hash) };
@@ -69,8 +76,12 @@ export async function removeSharedBlob(id: string): Promise<void> {
         tx.oncomplete = () => resolve(); tx.onerror = tx.onabort = () => reject(tx.error);
     });
 }
-export async function readSharedBlob(id: string): Promise<Blob | null> {
+export const readSharedBlob = async (id: string): Promise<Blob | null> => (await readSharedPicture(id))?.blob ?? null;
+
+/** hash 是内容的 SHA-256，取自图片池的编号，不用把文件读一遍；直接存着文件的旧记录没有。 */
+export async function readSharedPicture(id: string): Promise<{ blob: Blob; hash?: string } | null> {
     const db = await openSpaceDB('default');
+    const picture = (blob: Blob | undefined, canonical: string) => blob ? { blob, hash: /^pool_([0-9a-f]{64})$/.exec(canonical)?.[1] } : null;
     return new Promise((resolve, reject) => {
         const tx = db.transaction('blob_assets'), table = tx.objectStore('blob_assets');
         const req = table.get(id);
@@ -79,9 +90,9 @@ export async function readSharedBlob(id: string): Promise<Blob | null> {
                 const shared = table.get(req.result.sharedBlobId);
                 shared.onsuccess = () => {
                     const blob = shared.result?.blob as Blob | undefined;
-                    resolve(blob && typeof req.result.type === 'string' && blob.type !== req.result.type ? blob.slice(0, blob.size, req.result.type) : blob || null);
+                    resolve(picture(blob && typeof req.result.type === 'string' && blob.type !== req.result.type ? blob.slice(0, blob.size, req.result.type) : blob, req.result.sharedBlobId));
                 }; shared.onerror = () => reject(shared.error);
-            } else resolve(req.result?.blob || null);
+            } else resolve(picture(req.result?.blob, id));
         };
         req.onerror = () => reject(req.error);
     });

@@ -12,7 +12,7 @@ vi.mock('./contentFavorites', () => ({
     CONTENT_FAVORITES_CHANGED_EVENT: 'content-changed',
     listContentFavorites: mocks.content,
     resolveContentFavorite: async (favorite: ContentFavorite) => {
-        if (favorite.kind === 'image') return { favorite, imageUrl: null };
+        if (favorite.kind === 'image') return { favorite, imageUrl: favorite.id.startsWith('http') ? favorite.id : null, reference: null };
         return { favorite, message: favorite.snapshot || { type: 'text', content: '旧版原话' }, sourceAvailable: true };
     },
 }));
@@ -132,4 +132,29 @@ it('旧收藏无快照时补读原消息，群聊与同一发言人的私聊分�
     expect(rows()).toHaveLength(0);
     await choose('group:g');
     expect(rows()[0]).toContain('旧版原话');
+});
+
+it('图片收藏和收藏对话里的图片都能点开翻看', async () => {
+    const url = (name: string) => `https://img.test/${name}.png`;
+    const shown = () => document.querySelector<HTMLImageElement>('dialog [data-current] img')?.src;
+    const inViewer = (label: string) => act(async () => { document.querySelector<HTMLButtonElement>(`dialog [aria-label="${label}"]`)!.click(); });
+    const line = { role: 'user' as const, timestamp: 100, senderName: '我' };
+    mocks.content.mockResolvedValue([
+        ...['a', 'gone', 'b'].map(name => ({ ...base, id: name === 'gone' ? name : url(name), kind: 'image', references: [] })),
+        { ...chat, conversation: [
+            { ...line, messageId: 1, type: 'image', content: url('c') }, { ...line, messageId: 2, type: 'text', content: '看这张' },
+            { ...line, messageId: 3, type: 'image', content: url('d') },
+        ] },
+    ]);
+    await render();
+    await act(async () => { host.querySelectorAll<HTMLButtonElement>('[aria-label="查看大图"]')[1].click(); });
+    expect(shown()).toBe(url('d'));
+    await inViewer('上一张'); expect(shown()).toBe(url('c'));
+    await inViewer('关闭图片预览');
+    await click('[role=tab]:last-child');
+    await click('[aria-label="查看大图"]');
+    expect(shown()).toBe(url('a'));
+    // 原图已丢失的那条不占位置
+    await inViewer('下一张'); expect(shown()).toBe(url('b'));
+    await inViewer('关闭图片预览'); expect(document.querySelector('dialog')).toBeNull();
 });

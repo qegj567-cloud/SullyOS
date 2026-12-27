@@ -6,6 +6,8 @@ import './sarReading.css';
 import { SARIdentityDetails } from './SARIdentityDetails';
 import { findSARPendingReply, isSARDeletedReply, replaceSARSimulationReply, replaceSARSimulationUserMessage } from '../../utils/vrWorld/sarSimulationEdits';
 import { shareOrDownloadBlob } from '../../utils/shareExport';
+import { useGeneration } from '../../hooks/useGeneration';
+import GenerationStatus from '../../components/os/GenerationStatus';
 import {
     archiveSARSimulationRun,
     buildSARArchiveMarkdown,
@@ -28,6 +30,10 @@ export const readSARSessionTheme = (): SARSessionTheme => {
     catch { return 'light'; }
 };
 
+/** 每段推演还没保存的那句话，以及上一次是不是在重写某一幕：离开、失败、停止后回来接着用。 */
+const drafts = new Map<string, string>();
+const lastRetry = new Map<string, number | undefined>();
+
 const messageScene = (message: Message) => `第 ${Number(message.metadata?.sarTurn) || 0} 幕`;
 
 export const SARSimulationSession: React.FC<{
@@ -42,16 +48,23 @@ export const SARSimulationSession: React.FC<{
 }> = ({ card, run, char, apiConfig, userProfile, onRunChange, onThemeChange, onBack }) => {
     useEffect(() => { trackSARFeature('simulation'); }, []);
     const [messages, setMessages] = useState<Message[]>([]);
-    const [draft, setDraft] = useState('');
+    const turn = useGeneration(`sar:run:${run.id}`, {
+        onSettled: () => {
+            setDraftText(drafts.get(run.id) ?? '');
+            loadSARSimulationMessages(run.id).then(setMessages).catch(cause => setError(cause?.message || '推演记录读取失败'));
+        },
+    });
+    const [draft, setDraftText] = useState(() => turn.running ? '' : drafts.get(run.id) ?? '');
+    const setDraft = (text: string) => { drafts.set(run.id, text); setDraftText(text); };
     const [replyAction, setReplyAction] = useState<{ message: Message; mode: 'menu' | 'edit' | 'delete' | 'regenerate' } | null>(null);
     const [editText, setEditText] = useState('');
     const [editNarration, setEditNarration] = useState('');
     const busyRef = useRef(false);
     const pendingReply = findSARPendingReply(messages);
     const [loading, setLoading] = useState(true);
-    const [sending, setSending] = useState(false);
-    const [pendingText, setPendingText] = useState('');
-    const [streamText, setStreamText] = useState('');
+    const [saving, setSaving] = useState(false);
+    const sending = turn.running || saving;
+    const pendingText = turn.running && lastRetry.get(run.id) === undefined ? drafts.get(run.id) || '' : '';
     const [page, setPage] = useState<'story' | 'details'>('story');
     const [hasNewText, setHasNewText] = useState(false);
     const followEndRef = useRef(true);
@@ -144,7 +157,7 @@ export const SARSimulationSession: React.FC<{
         if (!node) return;
         if (followEndRef.current) { node.scrollTop = node.scrollHeight; setHasNewText(false); }
         else setHasNewText(true);
-    }, [messages, pendingText, streamText, sending]);
+    }, [messages, pendingText, sending]);
 
     useEffect(() => {
         if (active || loading) return;
@@ -155,42 +168,26 @@ export const SARSimulationSession: React.FC<{
     const send = async (retryReplyId?: number) => {
         const retryId = retryReplyId ?? pendingReply?.id;
         const text = retryId !== undefined ? '' : draft.trim();
-        if ((!text && retryId === undefined) || !char || (!active && retryId === undefined) || busyRef.current) return;
-        busyRef.current = true;
+        if ((!text && retryId === undefined) || !char || (!active && retryId === undefined) || busyRef.current || sending) return;
+        lastRetry.set(run.id, retryId);
         setReplyAction(null);
         followEndRef.current = true;
-        setSending(true);
         setError('');
-        setPendingText(text);
-        setStreamText('');
-        if (retryId === undefined) setDraft('');
-        try {
-            const result = await runSARSimulationTurn({
-                card,
-                run,
-                char,
-                apiConfig,
-                userProfile,
-                userText: text,
-                retryReplyId: retryId,
-                onDelta: setStreamText,
+        // 只清输入框，这句话留在 drafts 里，成对存进库之后才删
+        if (retryId === undefined) { drafts.set(run.id, text); setDraftText(''); }
+        await turn.run('正在接续这一刻', async gen => {
+            await runSARSimulationTurn({
+                card, run, char, apiConfig, userProfile, userText: text, retryReplyId: retryId, gen,
+                onDelta: () => undefined,
             });
-            setMessages(result.messages);
-            onRunChange(result.run);
-        } catch (cause: any) {
-            setError(cause?.message || '本轮推演中断，没有消耗互动次数');
-            if (retryId === undefined) setDraft(text);
-        } finally {
-            setPendingText('');
-            setStreamText('');
-            setSending(false);
-            busyRef.current = false;
-        }
+            // 在任务里删：写完时这一页可能已经关掉。重写某一幕时输入框里的是另一句没发出的话，留着
+            if (retryId === undefined) drafts.delete(run.id);
+        });
     };
 
     const saveReply = async (deleted = false) => {
-        if (!replyAction || busyRef.current || (!deleted && !editText.trim())) return;
-        busyRef.current = true; setSending(true); setError('');
+        if (!replyAction || busyRef.current || sending || (!deleted && !editText.trim())) return;
+        busyRef.current = true; setSaving(true); setError('');
         try {
             if (replyAction.message.role === 'user') {
                 await replaceSARSimulationUserMessage(run.id, replyAction.message, editText);
@@ -201,12 +198,12 @@ export const SARSimulationSession: React.FC<{
             setReplyAction(null);
             setArchiveAction(deleted ? '回复已删除，可从这一幕重新生成' : '修改已保存');
         } catch (cause: any) { setError(cause?.message || '保存失败，原文未改动'); }
-        finally { busyRef.current = false; setSending(false); }
+        finally { busyRef.current = false; setSaving(false); }
     };
     const copyReply = async (message: Message) => {
         try {
             await navigator.clipboard.writeText([getSARWorldNarration(message), message.content].filter(Boolean).join('\n\n'));
-            setArchiveAction('已复制这条回复'); setReplyAction(null);
+            setArchiveAction('已复制该回复'); setReplyAction(null);
         } catch { setError('复制失败，请检查剪贴板权限'); }
     };
 
@@ -261,7 +258,7 @@ export const SARSimulationSession: React.FC<{
     return (
         <main className={`sars-session is-${theme}`}>
             <header className="sars-reader-header" data-statusbar-tone={theme === 'dark' ? 'light' : undefined}>
-                <button type="button" disabled={page==='story'&&sending} aria-label={page==='details'?'返回故事':'返回身份卡'} onClick={page==='details'?()=>setPage('story'):onBack}><ArrowLeft size={21}/></button>
+                <button type="button" aria-label={page==='details'?'返回故事':'返回身份卡'} onClick={page==='details'?()=>setPage('story'):onBack}><ArrowLeft size={21}/></button>
                 <div><h1>{page==='details'?'演绎资料':card.profile.title}</h1><p>{worldline.worldName} · {card.charName}</p></div>
                 {page==='story'&&<button type="button" aria-label="演绎资料与设置" onClick={()=>setPage('details')}><DotsThree size={25} weight="bold"/></button>}
             </header>
@@ -278,7 +275,7 @@ export const SARSimulationSession: React.FC<{
                             <article className={`sars-message is-${message.role}`} data-sar-message-id={message.id}><header>{message.role==='user'?userProfile.name:card.charName}<span>{messageScene(message)}</span>{(message.role==='assistant'||message.role==='user')&&<button type="button" className="sars-reply-menu" aria-label={messageScene(message)+(message.role==='user'?'我的消息操作':'回复操作')} disabled={sending} onClick={()=>setReplyAction({message,mode:'menu'})}>{message.role==='user'?<span>修改</span>:<DotsThree size={19}/>}</button>}</header><p>{message.content}</p></article>
                         </React.Fragment>)}
                         {pendingText&&<article className="sars-message is-user is-pending"><header>{userProfile.name}</header><p>{pendingText}</p></article>}
-                        {sending&&<div className="sars-loading" role="status"><CircleNotch size={16} className="animate-spin"/>{streamText||'正在接续这一刻……'}</div>}
+                        {sending&&<div className="sars-loading" role="status"><CircleNotch size={16} className="animate-spin"/>{turn.notice||'正在接续这一刻……'}{turn.running&&<button type="button" onClick={turn.stop} disabled={!turn.canStop} className={`min-h-[40px] px-3 underline underline-offset-4 ${turn.canStop?'':'invisible'}`}>停止</button>}</div>}
                         {!active&&!pendingReply&&<section className="sars-sealed">
                             <SealCheck size={28} weight="light"/><h2>{run.archiveReason==='completed'?'这一段故事，已收好':'故事暂存于此'}</h2>
                             <p>{run.archiveReason==='completed'?'这段共同经历已经结束，原文留在这里，随时可以回来。':`保留到第 ${run.interactionsUsed} 次互动。封存后可以阅读和导出，当前无法直接续写。`}</p>
@@ -290,6 +287,7 @@ export const SARSimulationSession: React.FC<{
                 <footer className="sars-composer">
                     {hasNewText&&<button type="button" className="sars-new-text" onClick={latest}><ArrowDown size={14}/>回到最新内容</button>}
                     {error&&<p role="alert" className="sars-error">{error}</p>}
+                    {turn.failure&&<GenerationStatus generation={turn} onRetry={()=>void send(lastRetry.get(run.id))} layout="inline" tone={theme} className="mb-2"/>}
                     {archiveAction&&<output className="sars-action-status" role="status">{archiveAction}</output>}
                     {pendingReply&&<p className="sars-action-status">{messageScene(pendingReply)}等待重新生成，沿用当时的输入。</p>}
                     {active||pendingReply?<div className="sars-compose-row">
@@ -323,7 +321,7 @@ export const SARSimulationSession: React.FC<{
                 </>:replyAction.mode==='regenerate'?<>
                     <p>重新生成这一幕的回复与旁白，会覆盖当前的回复内容。后续已有剧情保留。</p>
                     <div><button type="button" disabled={sending} onClick={()=>setReplyAction(null)}>取消</button><button type="button" disabled={sending||!char} onClick={()=>void send(replyAction.message.id)}>确认重新生成</button></div>
-                </>:<><p>删除这一幕的回复与旁白，保留你的输入。之后点生成会重试这一幕，后续已有剧情保留。</p><button type="button" className="sars-reply-submit" disabled={sending} onClick={()=>void saveReply(true)}>确认删除回复</button></>}
+                </>:<><p>删除这一幕的回复与旁白，保留你的输入。之后点击「生成这一幕」可重新生成，后续已有剧情保留。</p><button type="button" className="sars-reply-submit" disabled={sending} onClick={()=>void saveReply(true)}>确认删除回复</button></>}
                 {error&&<p role="alert" className="sars-error">{error}</p>}
             </section></div>}
             {archiveConfirm&&<div className="sars-confirm" role="alertdialog" aria-modal="true" aria-label="确认提前封存"><section><button type="button" className="sars-confirm-close" aria-label="取消封存" onClick={()=>setArchiveConfirm(false)}><X size={18}/></button><h2>把故事收在这里？</h2><p>已完成 {run.interactionsUsed} 次互动。原文会完整保留，封存后当前无法直接续写。</p><div><button type="button" onClick={()=>setArchiveConfirm(false)}>继续演绎</button><button type="button" onClick={()=>{archive();setPage('story');}}>确认封存</button></div></section></div>}

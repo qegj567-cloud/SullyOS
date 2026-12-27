@@ -11,7 +11,7 @@ export const VOICE_HOOKS = [
 ] as const;
 
 export const BUBBLE_CSS_HINT = '气泡、语音条或由 :has() 精确限定的气泡外层';
-export const BUBBLE_CSS_GUIDE = '气泡和语音条可加 .sully-chat-root 前缀，可用 :is() 或 :where() 合并同类选择器，如 .sully-chat-root :is(.sully-bubble-user, .sully-bubble-ai)。需要装饰气泡外层时可用 .sully-chat-message-content div:has(> div > .sully-bubble-ai) 或其直接子 div。变量写在气泡或语音条上，整页样式请用白框。';
+export const BUBBLE_CSS_GUIDE = '气泡和语音条可加 .sully-chat-root 前缀，可用 :is() 或 :where() 合并同类选择器，如 .sully-chat-root :is(.sully-bubble-user, .sully-bubble-ai)。需要装饰气泡外层时可用 .sully-chat-message-content div:has(> div > .sully-bubble-ai) 或其直接子 div。仅修改一侧的语音条时，在前面加上 .sully-chat-message-user（用户）或 .sully-chat-message-ai（角色），如 .sully-chat-message-ai .sully-voice-bar；这两个前缀后面必须直接跟气泡或语音条的选择器。变量写在气泡或语音条上，整页样式请用白框。';
 
 const chatRoot = /^(?:\.sully-chat-root|:where\(\s*\.sully-chat-root\s*\))\s+/;
 const messageContent = /^\.sully-chat-message-content\s+/;
@@ -26,22 +26,34 @@ const wrapper = new RegExp(
     'div:has\\(\\s*>\\s*div\\s*>\\s*' + oneOrMore(String.raw`\.sully-bubble-(?:user|ai)`) +
     '\\s*\\)(?:\\s*>\\s*div)?(?:::?(?:before|after))?$',
 );
+// A voice-only message has no bubble class around the bar, so its side is only
+// known from the message row. The row itself still belongs to the whitebox.
+const side = /^\.sully-chat-message-(?:user|ai)(?=$|[:\[\s>+~])/;
+const combinators = ' \t\r\n\f>+~';
+/** What follows a user/AI message row, or undefined when the row is not used as an ancestor. */
+function afterSide(selector: string): string | undefined {
+    if (!side.test(selector)) return;
+    const [row] = splitCssSelectors(selector, combinators);
+    return selector.slice(row.length).match(/^\s+([^\s>+~][\s\S]*)$/)?.[1];
+}
 export const isBubbleWrapper = (selector: string) => wrapper.test(selector.replace(chatRoot, ''));
 
 export const BUBBLE_CSS_SCOPE = {
     test(selector: string) {
-        const target = selector.replace(chatRoot, '').replace(messageContent, '');
+        const rooted = selector.replace(chatRoot, '');
+        const target = (afterSide(rooted) ?? rooted).replace(messageContent, '');
         if (!bubble.test(target)) return isBubbleWrapper(selector);
         // Descendants may address each other, but a sibling of the bubble
         // itself can be a timestamp, a status indicator, etc.
-        const [first] = splitCssSelectors(target, ' \t\r\n\f>+~');
+        const [first] = splitCssSelectors(target, combinators);
         return !/^\s*[+~]/.test(target.slice(first.length));
     },
 };
 
 /** Render a copy for a group member or an editor panel, never editing stored CSS.
  * In group chats the member class is on the message, below .sully-chat-root.
- * The editor uses its own panel instead of mounting another real chat root. */
+ * The editor uses its own panel instead of mounting another real chat root.
+ * Both sit on the message row itself, so a rule naming the row's side gets the scope on that same element. */
 export function scopeBubbleThemeCss(css: string | undefined, scopeSelector: string, mode: 'message' | 'preview' = 'message'): string {
     if (!css?.trim() || !scopeSelector.trim()) return '';
     const chunks: string[] = [];
@@ -57,9 +69,11 @@ export function scopeBubbleThemeCss(css: string | undefined, scopeSelector: stri
                 return leading + scopeSelector;
             }
             const root = selector.match(chatRoot)?.[0] || '';
-            const prefix = mode === 'message' ? root + scopeSelector
-                : root.startsWith('.') ? scopeSelector : `:where(${scopeSelector})`;
-            return leading + prefix + ' ' + raw.slice(leading.length + root.length);
+            const scope = mode === 'message' || root.startsWith('.') ? scopeSelector : `:where(${scopeSelector})`;
+            const prefix = mode === 'message' ? root : '';
+            const rest = raw.slice(leading.length + root.length);
+            const row = BUBBLE_CSS_SCOPE.test(selector.trimEnd()) && rest.match(side)?.[0];
+            return leading + prefix + (row ? row + scope + rest.slice(row.length) : scope + ' ' + rest);
         });
         chunks.push(css.slice(offset, start), scoped.join(','));
         offset = end;

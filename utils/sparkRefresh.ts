@@ -7,13 +7,16 @@
  * 存完新帖再按帖子保留设置清一次旧帖（utils/sparkRetention.ts）。
  */
 import { useSyncExternalStore } from 'react';
-import type { APIConfig, CharacterProfile, SocialAppProfile, SocialPost, SubAccount, UserProfile } from '../types';
+import type { APIConfig, CharacterProfile, SocialAppProfile, SocialComment, SocialPost, SubAccount, UserProfile } from '../types';
 import { ContextBuilder } from './context';
 import { loadCharacterContextMessages } from './chatContextRange';
 import { buildSparkGenerationContext, resolveSparkAuthor } from './socialGeneration';
-import { extractContent, safeResponseJson } from './safeApi';
+import { extractContent, safeFetchJson } from './safeApi';
+import { mergeSocialComments } from './socialFeedMerge';
 import { trackEvent } from './analytics';
 import { DB } from './db';
+import { relayLlmRetryNotice } from './llmRetryNotice';
+import { isShownInPlace } from './requestFailure';
 import { loadSparkRetention, pruneSparkPosts } from './sparkRetention';
 
 export type SparkHandles = Record<string, SubAccount[]>;
@@ -22,21 +25,19 @@ export type SparkRefreshSource = 'app' | 'widget';
 
 /** 新帖子已经落库。detail 是这批帖子。 */
 export const SPARK_POSTS_ADDED_EVENT = 'sully-spark-posts-added';
+/** 生成的评论已经落库。 */
+export const SPARK_COMMENTS_ADDED_EVENT = 'sully-spark-comments-added';
+export interface SparkCommentsAdded { postId: string; comments: SocialComment[] }
 
-export const apiErrorMessage = async (response: Response): Promise<string> => {
-    let detail = '';
-    try {
-        const text = await response.text();
-        try {
-            const json = JSON.parse(text);
-            detail = json?.error?.message || json?.message || json?.error || '';
-        } catch {
-            detail = text;
-        }
-    } catch { /* ignore unreadable error bodies */ }
-    const compact = String(detail || '').replace(/\s+/g, ' ').trim().slice(0, 180);
-    return `HTTP ${response.status}${compact ? `: ${compact}` : ''}`;
-};
+/** Spark 里和桌面组件手动刷新推荐流共用的生成状态 key（utils/generationRuns.ts）。 */
+export const SPARK_REFRESH_KEY = 'spark:refresh';
+
+/** 把生成的评论并进库里最新的那份帖子，再通知开着的 Spark。帖子已删返回 false。发起的页面可能已经关掉，不能用它手里的旧列表写回。 */
+export async function addSparkComments(postId: string, comments: SocialComment[]): Promise<boolean> {
+    if (!await DB.updateSocialPost(postId, post => ({ ...post, comments: mergeSocialComments(post.comments || [], comments) }))) return false;
+    window.dispatchEvent(new CustomEvent<SparkCommentsAdded>(SPARK_COMMENTS_ADDED_EVENT, { detail: { postId, comments } }));
+    return true;
+}
 
 // Convert a twemoji codepoint string (eg "1f388", "1f3d6-fe0f") to the actual emoji character.
 // Falls back to the input if conversion fails, or to ✨ if input itself looks broken.
@@ -168,20 +169,23 @@ export interface SparkRefreshInput {
     userProfile: UserProfile;
     identity: SparkIdentity;
     source: SparkRefreshSource;
-    /** 调用方自己的取消信号（Spark 关掉时取消它自己发起的那次） */
+    /** 用户点停止时中断请求 */
     signal?: AbortSignal;
+    /** 结果到手、开始存帖前调用，之后不能再停 */
+    onCommit?: () => void;
 }
 
 /**
  * 生成一批新帖子并落库。返回新帖子；已经有一次在跑或中途被取消时返回 null。失败抛错，报错原文给 Spark 的提示用。
  */
-export async function refreshSparkFeed({ apiConfig, characters, userProfile, identity, source, signal }: SparkRefreshInput): Promise<SocialPost[] | null> {
-    if (!apiConfig.apiKey) throw new Error('请配置 API Key');
+export async function refreshSparkFeed({ apiConfig, characters, userProfile, identity, source, signal, onCommit }: SparkRefreshInput): Promise<SocialPost[] | null> {
+    if (!apiConfig.apiKey) throw new Error('尚未配置 API。请在设置中填写后重试。');
     if (running) return null;
     const controller = new AbortController();
     if (signal?.aborted) return null;
     const forwardAbort = () => controller.abort();
     signal?.addEventListener('abort', forwardAbort);
+    if (signal) relayLlmRetryNotice(controller.signal, signal);
     setRunning(controller);
     trackEvent('刷新 Spark 推荐流', { 来源: source === 'widget' ? '桌面组件' : 'Spark' });
     const { socialProfile, characterHandles } = identity;
@@ -225,18 +229,18 @@ export async function refreshSparkFeed({ apiConfig, characters, userProfile, ide
   },
   ...
 ]`;
-        const response = await fetch(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+        const data = await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
             body: JSON.stringify({ model: apiConfig.model, messages: buildSparkMessages(selectedChars, userProfile, context, prompt), temperature: 0.8, max_tokens: 8000 }),
             signal: controller.signal,
-            __sullyMeta: { appId: 'social', appName: 'Spark', purpose: source === 'widget' ? '刷新推荐流（桌面组件）' : '刷新推荐流' },
-        } as RequestInit);
-        if (!response.ok) throw new Error(await apiErrorMessage(response));
-        const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
+            // 从 Spark 或手动刷新发起的，原因写在推荐流顶部
+            __sullyShownInPlace: isShownInPlace({ signal }),
+            __sullyFixedOutputLimit: true,
+        }, 0, 0, { appId: 'social', appName: 'Spark', purpose: source === 'widget' ? '刷新推荐流（桌面组件）' : '刷新推荐流' });
         if (controller.signal.aborted) return null;
         const json = safeParseJSON(extractContent(data));
-        if (!Array.isArray(json)) throw new Error('Parsed data is not an array');
+        if (!json.length) throw new Error('模型返回的内容格式有误。请重试。');
 
         const newPosts: SocialPost[] = json
             .flatMap((item: any) => {
@@ -272,12 +276,19 @@ export async function refreshSparkFeed({ apiConfig, characters, userProfile, ide
                 authorCharId: matchedChar?.id,
             }];
         });
-        if (!newPosts.length) throw new Error('模型返回的作者身份不匹配，未添加帖子');
+        if (!newPosts.length) throw new Error('模型返回的作者身份不匹配，未添加帖子。请重试。');
         // Only persist the new batch. Re-saving a stale feed snapshot could erase comments or user posts that arrived while it was running.
         // 桌面组件的刷新多是后台自动跑的，存帖失败只记警告；Spark 里手动刷新的失败要让用户看到
-        Promise.all(newPosts.map(p => DB.saveSocialPost(p)))
-            .then(() => pruneSparkPosts(socialProfile.name))
-            .catch(error => (source === 'widget' ? console.warn : console.error)('[Spark] 新帖存库失败', error));
+        onCommit?.();
+        try {
+            await Promise.all(newPosts.map(p => DB.saveSocialPost(p)));
+        } catch (error) {
+            (source === 'widget' ? console.warn : console.error)('[Spark] 新帖存库失败', error);
+            throw error;
+        }
+        void pruneSparkPosts(socialProfile.name).catch(error => console.warn('[Spark] 清理旧帖失败', error));
+        // 存帖期间清空了推荐流
+        if (controller.signal.aborted) return null;
         window.dispatchEvent(new CustomEvent<SocialPost[]>(SPARK_POSTS_ADDED_EVENT, { detail: newPosts }));
         return newPosts;
     } catch (error: any) {

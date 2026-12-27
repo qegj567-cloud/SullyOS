@@ -50,16 +50,16 @@ export function DoubaoSpeechSettings({ form, save, beforeTest }: {
       <SegmentedControl aria-label="豆包识别服务规格" value={resourceId} onChange={setSpec}
         options={[{ value: 'volc.seedasr.sauc.duration', label: '小时版' }, { value: 'volc.seedasr.sauc.concurrent', label: '并发版' }]}/>
     </div>
-    <p className="mx-1 text-xs leading-relaxed text-slate-500">开始识别后，麦克风音频和语音 Key 经应用语音代理发给豆包。Key 保存在本机并随系统配置备份。</p>
+    <p className="mx-1 text-xs leading-relaxed text-slate-500">开始识别后，麦克风音频和语音 Key 经应用语音代理发送至豆包。Key 保存在本机并随系统配置备份。</p>
     <CompanionApiTest look="system" label="测试豆包语音识别" description="说一句话并停顿，显示识别文字后自动停止。测试使用当前填写的 Key。" config={draft}
       disabled={!apiKey} begin={() => beforeTest?.()} run={(signal, progress) => testCompanionStt(draft, signal, progress)}/>
     <button type="button" className={clear && !apiKey ? MODAL_DANGER_BUTTON_CLASS : MODAL_PRIMARY_BUTTON_CLASS} disabled={!apiKey && !clear}
-      onClick={() => { save({ ...draft, provider: apiKey ? 'doubao' : 'browser' }); form.reset(); setMessage(apiKey ? '已保存，同行和电话共用这份语音设置。' : '已移除语音 Key'); }}>
+      onClick={() => { save({ ...draft, provider: apiKey ? 'doubao' : 'browser' }); form.reset(); setMessage(apiKey ? '已保存，同行和电话共用此语音设置。' : '已移除语音 Key'); }}>
       {clear && !apiKey ? '确认移除豆包 Key' : '保存并使用豆包'}</button>
     {message && <p role="status" className="mx-1 text-xs text-emerald-700">{message}</p>}
   </div>;
 }
 
 function ExternalLink({ href, children }: { href: string; children: React.ReactNode }) {
-  return <a href={href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-xs font-semibold text-primary-text">{children}<ArrowUpRight size={12} aria-hidden="true"/></a>;
+  return <a href={href} target="_blank" rel="noreferrer" className="relative before:absolute before:-inset-x-2 before:-top-1.5 before:-bottom-3.5 before:content-[''] inline-flex items-center gap-0.5 text-xs font-semibold text-primary-text">{children}<ArrowUpRight size={12} aria-hidden="true"/></a>;
 }

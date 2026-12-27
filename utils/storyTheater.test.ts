@@ -27,7 +27,6 @@ import {
     hasStoryTheaterParticipant,
     dedupeTheaterWorldbooks,
     describeEmptyStoryCompletion,
-    describeStoryApiError,
     getStoryPresetPromptGroups,
     getActiveStoryMiniTheaterPrompt,
     getPendingStoryRetryInput,
@@ -51,26 +50,19 @@ import {
 } from './storyTheater';
 
 describe('剧情接口报错诊断', () => {
-    it('保留上游 400 的具体原因', () => {
-        expect(describeStoryApiError(400, { error: { message: 'context_length_exceeded: maximum 32768' } }))
-            .toBe('API Error 400：context_length_exceeded: maximum 32768');
-        expect(describeStoryApiError(400, { error: '最后一条消息必须是 user' }))
-            .toBe('API Error 400：最后一条消息必须是 user');
-    });
-
     it('只在上游明确拒绝末条角色时建议 400 兼容模式', () => {
         expect(isStoryUserLastCompatibilityError('API Error 400: final message role must be user')).toBe(true);
         expect(isStoryUserLastCompatibilityError('API Error 400：最后一条消息必须是 user')).toBe(true);
         expect(isStoryUserLastCompatibilityError('API Error 400: context_length_exceeded')).toBe(false);
     });
 
-    it('空正文会暴露 finish_reason，而不是统一叫用户盲目重试', () => {
+    it('空正文按原因分别说明，不把 finish_reason 字段给用户看', () => {
         expect(describeEmptyStoryCompletion({ choices: [{ finish_reason: 'length', message: { content: '' } }] }))
             .toContain('已用完输出额度');
         expect(describeEmptyStoryCompletion({ choices: [{ finish_reason: 'content_filter', message: { content: '' } }] }))
             .toContain('内容过滤');
         expect(describeEmptyStoryCompletion({ choices: [{ finish_reason: 'stop', message: { content: '' } }] }))
-            .toContain('finish_reason=stop');
+            .toBe('未生成正文：接口返回了空内容，请重试');
     });
 });
 
@@ -208,8 +200,8 @@ describe('糯米机原生剧情预设边界', () => {
     });
 
     it('拒绝其它应用的 prompt/completion JSON', () => {
-        expect(() => parseStoryTheaterPreset(JSON.stringify({ prompts: [], prompt_order: [] }), 'foreign.json')).toThrow('只接受糯米机剧情预设');
-        expect(() => parseStoryTheaterPreset(JSON.stringify({ model: 'x', messages: [] }), 'completion.json')).toThrow('只接受糯米机剧情预设');
+        expect(() => parseStoryTheaterPreset(JSON.stringify({ prompts: [], prompt_order: [] }), 'foreign.json')).toThrow('仅支持糯米机剧情预设');
+        expect(() => parseStoryTheaterPreset(JSON.stringify({ model: 'x', messages: [] }), 'completion.json')).toThrow('仅支持糯米机剧情预设');
     });
 
     it('内置小剧场对外只使用“你”和“角色”的称呼', () => {

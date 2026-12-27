@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CharacterProfile, Message } from '../types';
 import {
+    readLastMessageAt,
     computeContextRangeSnapshot,
     loadCharacterContextMessageIds,
     loadCharacterContextRange,
@@ -285,4 +286,15 @@ describe('旧角色上下文迁移', () => {
         const idSet = await loadCharacterContextMessageIds(char, allMsgs);
         expect(idSet.size).toBe(10);
     });
+});
+
+it('最近一次往来按时间取：晚到的见面回复编号最大、时间在它自己那一轮，不算最近', async () => {
+    const charId = 'range-last-at', T = Date.now() - 60_000;
+    const say = (content: string, timestamp: number) => DB.saveMessage({ charId, role: 'assistant', type: 'text', content, timestamp } as any);
+    expect(await readLastMessageAt(charId, true)).toBeUndefined();
+    await say('见面里的一句', T);
+    await say('后来的私聊', T + 30_000);
+    await say('晚到的见面回复', T + 1_000);
+    expect(await readLastMessageAt(charId, true)).toBe(T + 30_000);
+    expect(await readLastMessageAt(charId)).toBe(T + 30_000);
 });

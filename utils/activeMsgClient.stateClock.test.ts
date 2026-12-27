@@ -16,6 +16,7 @@ const { reiClient } = vi.hoisted(() => ({
   reiClient: {
     init: vi.fn(),
     putClientState: vi.fn(),
+    syncClientState(entries: any): any { return this.putClientState(entries); },
     getClientState: vi.fn(),
     getCapabilities: vi.fn(),
     putLlmCredentials: vi.fn(),
@@ -189,7 +190,7 @@ describe('即时对话撞上「云端拒收这轮状态」', () => {
       data: { entries: [{ namespace: NAMESPACE, key: 'fire_pack', value: 'gz1:...', updatedAt: 1 }] },
     });
 
-    await expect(send()).rejects.toThrow('即时对话没发出去');
+    await expect(send()).rejects.toThrow('即时对话发送失败');
     expect(instantChatPosts()).toHaveLength(1);
   });
 
@@ -197,7 +198,7 @@ describe('即时对话撞上「云端拒收这轮状态」', () => {
     postResponses = [STATE_STALE, ACCEPTED];
     reiClient.getClientState.mockRejectedValue(new Error('网络断了'));
 
-    await expect(send()).rejects.toThrow('即时对话没发出去');
+    await expect(send()).rejects.toThrow('即时对话发送失败');
     expect(instantChatPosts()).toHaveLength(1);
   });
 

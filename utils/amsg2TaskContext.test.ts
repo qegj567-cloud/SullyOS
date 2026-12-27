@@ -92,7 +92,7 @@ describe('buildAmsg2TaskContextText', () => {
   });
 
   // 回归守卫：防复述约束只挂在回执那一段里的话，「仅进行中」形态整块裸奔——
-  // 短 id、「到点看情况」这些系统腔会被角色照着念出来。
+  // 短 id、「到点由你判断」这些系统腔会被角色照着念出来。
   it('只有进行中任务时也带防复述约束', () => {
     const text = buildAmsg2TaskContextText([pendingTask], [], Date.now(), undefined)!;
     expect(text).toContain('不要向对方复述');

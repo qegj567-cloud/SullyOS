@@ -15,6 +15,8 @@ import { useOS } from '../../context/OSContext';
 import { useMusic, musicApi, toHttps, Song } from '../../context/MusicContext';
 import { CharacterProfile, CharPlaylist, CharPlaylistSong } from '../../types';
 import { CharMusicPersona } from '../../utils/charMusicPersona';
+import { useGeneration } from '../../hooks/useGeneration';
+import GenerationStatus from '../../components/os/GenerationStatus';
 import { computeCurrentListening } from '../../utils/charMusicSchedule';
 import { removeSongsFromPlaylist } from '../../utils/charPlaylistEdit';
 import { DB } from '../../utils/db';
@@ -61,9 +63,9 @@ const toPlaylistSong = (s: Song): CharPlaylistSong => ({
 
 function MusicBio({ bio }: { bio?: string }) {
   const [expanded, setExpanded] = useState(false);
-  if (!bio) return <p className="text-[10px] mt-0.5" style={{ color: C.muted }}>还没写音乐简介</p>;
+  if (!bio) return <p className="text-xs mt-0.5" style={{ color: C.muted }}>暂无音乐简介</p>;
   return <button type="button" aria-label={expanded ? '收起音乐简介' : '展开音乐简介'} aria-expanded={expanded}
-    className="flex items-start gap-1 w-full py-1 text-left text-[11px]" style={{ color: C.muted }}
+    className="flex items-start gap-1 w-full py-1 text-left text-xs leading-relaxed" style={{ color: C.muted }}
     onClick={() => { if (!expanded) trackEvent('展开角色音乐简介'); setExpanded(!expanded); }}>
     <span className={expanded ? 'min-w-0 whitespace-pre-wrap break-words' : 'min-w-0 truncate'}>{bio}</span>
     <span aria-hidden="true" className="shrink-0">{expanded ? '▴' : '▾'}</span>
@@ -80,7 +82,6 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
   const char = useMemo(() => characters.find(c => c.id === charId), [characters, charId]);
   const charDateKey = useLocalDateKey(resolveCharTimeZone(char));
 
-  const [initializing, setInitializing] = useState(false);
   const [expandedPl, setExpandedPl] = useState<string | null>(null);
   const [fillingPl, setFillingPl] = useState<string | null>(null);
 
@@ -169,43 +170,34 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
     return () => { cancelled = true; };
   }, [char?.id, char?.customTimezoneEnabled, char?.customTimezone, initialized, charDateKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const doInitialize = useCallback(async () => {
-    if (!char || initializing) return;
-    setInitializing(true);
-    try {
-      const newProfile = await CharMusicPersona.initialize(char, userProfile, apiConfig);
-      updateCharacter(char.id, { musicProfile: newProfile });
-      addToast(`${char.name} 的音乐角落已开启`, 'success');
-      trackEvent('生成角色的音乐人格');
-    } catch (e: any) {
-      addToast(`初始化失败：${e.message || '未知错误'}`, 'error');
-    } finally {
-      setInitializing(false);
-    }
-  }, [char, initializing, userProfile, apiConfig, updateCharacter, addToast]);
+  // 成功才替换旧档案；离开页面照常写完
+  const personaGen = useGeneration(`music:persona:${charId}`);
+  const initializing = personaGen.running;
+  const generatePersona = async () => {
+    if (!char) return;
+    const regenerating = initialized;
+    const done = await personaGen.run(regenerating ? '重新敲门中' : '敲门中', async gen => {
+      const newProfile = await CharMusicPersona.initialize(char, userProfile, apiConfig, gen.signal);
+      gen.commit();
+      await updateCharacter(char.id, { musicProfile: newProfile });
+      return true;
+    });
+    if (!done) return;
+    addToast(regenerating ? `${char.name} 的音乐人格已重新生成` : `${char.name} 的音乐角落已开启`, 'success');
+    trackEvent(regenerating ? '重新生成角色的音乐人格' : '生成角色的音乐人格');
+  };
 
   /** 清掉旧档案重新走一次 LLM —— 给旧版保底生成的"告五人"账号用。 */
-  const doRegenerate = useCallback(async () => {
+  const doRegenerate = async () => {
     if (!char || initializing) return;
     const ok = await requestConfirm({
       title: '重新生成音乐人格？',
-      message: `清空 ${char.name} 现有的音乐人格，重新让 LLM 生成？（歌单里已填的歌也会丢失）`,
+      message: `生成成功后，将替换 ${char.name} 现有的音乐人格，歌单中已填入的歌曲也会一并清除。`,
       confirmText: '重新生成',
       variant: 'warning',
     });
-    if (!ok) return;
-    setInitializing(true);
-    try {
-      const newProfile = await CharMusicPersona.initialize(char, userProfile, apiConfig);
-      updateCharacter(char.id, { musicProfile: newProfile });
-      addToast(`${char.name} 的音乐人格已重新生成`, 'success');
-      trackEvent('重新生成角色的音乐人格');
-    } catch (e: any) {
-      addToast(`重新生成失败：${e.message || '未知错误'}`, 'error');
-    } finally {
-      setInitializing(false);
-    }
-  }, [char, initializing, requestConfirm, userProfile, apiConfig, updateCharacter, addToast]);
+    if (ok) await generatePersona();
+  };
 
   const togglePlaylist = (plId: string) => {
     setExpandedPl(prev => (prev === plId ? null : plId));
@@ -275,7 +267,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
       // 去重 + 去空
       const uniqKeywords = Array.from(new Set(keywords.map(k => k.trim()).filter(Boolean)));
       if (uniqKeywords.length === 0) {
-        addToast('还没有足够的品味数据，先初始化一下吧', 'info');
+        addToast('品味数据不足，请先初始化', 'info');
         return;
       }
 
@@ -303,7 +295,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
       }
 
       if (picked.length === 0) {
-        addToast('没搜到合适的歌', 'error');
+        addToast('未搜索到合适的歌曲', 'error');
         return;
       }
       const updatedPl: CharPlaylist = {
@@ -338,10 +330,10 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
 
   if (!char) {
     return (
-      <div className="flex flex-col h-full relative" style={{ background: C.bg }}>
+      <div className="sully-side-inset flex flex-col h-full relative" style={{ background: C.bg }}>
         <MizuHeader title="拜访" onBack={onBack} />
         <div className="flex-1 flex items-center justify-center text-sm" style={{ color: C.muted }}>
-          找不到这个角色。
+          未找到该角色。
         </div>
         {confirmDialog}
       </div>
@@ -349,7 +341,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
   }
 
   return (
-    <div className="flex flex-col h-full relative"
+    <div className="sully-side-inset flex flex-col h-full relative"
       style={{ background: `linear-gradient(180deg, #ffffff 0%, ${C.bg} 50%, ${C.bgDeep} 100%)` }}>
       <BokehBg />
       <MizuHeader
@@ -357,12 +349,12 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
         onBack={onBack}
       />
 
-      <div className="flex-1 overflow-y-auto relative z-10 shizuku-scrollbar pb-20">
+      <div className="sully-side-inset -ml-[var(--safe-left,0px)] -mr-[var(--safe-right,0px)] flex-1 overflow-y-auto relative z-10 shizuku-scrollbar pb-20">
         {/* Banner + 拜访徽标 */}
-        <div className="relative h-32 overflow-hidden">
+        <div className="-ml-[var(--safe-left,0px)] -mr-[var(--safe-right,0px)] relative h-32 overflow-hidden">
           <div className="absolute inset-0"
             style={{ background: `linear-gradient(135deg, ${C.lavender}50, ${C.sakura}40, ${C.accent}40)` }} />
-          <div className="absolute top-3 left-4 text-[10px] tracking-[0.35em] uppercase font-semibold"
+          <div className="absolute top-3 left-[max(1rem,var(--safe-left,0px))] text-[10px] tracking-[0.35em] uppercase font-semibold"
             style={{ color: 'rgba(255,255,255,0.9)', textShadow: '0 1px 4px rgba(0,0,0,0.2)' }}>
             Visiting Another Soul
           </div>
@@ -396,7 +388,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
               <MusicBio key={char.id} bio={profile?.bio} />
               <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
                 {(profile?.genreTags || []).slice(0, 4).map(tag => (
-                  <span key={tag} className="text-[9px] px-2 py-0.5 rounded-full"
+                  <span key={tag} className="text-[11px] px-2 py-0.5 rounded-full"
                     style={{ background: `${C.accent}22`, color: C.primary, border: `1px solid ${C.accent}30` }}>
                     #{tag}
                   </span>
@@ -419,17 +411,18 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
             <div className="text-xs mb-2" style={{ color: C.muted, fontFamily: `'Noto Serif', serif` }}>
               {char.name} 的音乐角落还是一片空白
             </div>
-            <div className="text-[10px] mb-3 italic" style={{ color: C.faint }}>
+            <div className="text-xs leading-relaxed mb-3 italic" style={{ color: C.muted }}>
               点开后会生成 ta 的曲风偏好、偏爱艺人和 3 个概念歌单（仅一次 LLM 调用）
             </div>
             <button
-              onClick={doInitialize}
+              onClick={() => { void generatePersona(); }}
               disabled={initializing}
               className="w-full py-2.5 rounded-xl text-xs text-white tracking-wider transition-all disabled:opacity-60"
               style={{ background: `linear-gradient(135deg, ${C.primary}, ${C.accent})`, boxShadow: `0 3px 18px ${C.glow}30` }}
             >
-              {initializing ? '敲门中…' : '敲敲门 · 生成音乐人格'}
+              敲敲门 · 生成音乐人格
             </button>
+            <GenerationStatus generation={personaGen} onRetry={() => { void generatePersona(); }} layout="inline" className="mt-2 text-left" />
           </div>
         )}
 
@@ -439,7 +432,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
             style={{ boxShadow: `0 4px 20px ${C.glow}15` }}>
             <div className="flex items-center gap-2 mb-2">
               <Sparkle size={8} color={C.sakura} delay={0} />
-              <span className="text-[10px] tracking-[0.25em] uppercase" style={{ color: C.muted }}>此刻在听</span>
+              <span className="text-[11px] tracking-[0.25em] uppercase" style={{ color: C.muted }}>此刻在听</span>
             </div>
             <div className="flex items-center gap-3">
               {profile.currentListening.albumPic ? (
@@ -454,13 +447,13 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
                 <div className="text-sm font-medium truncate" style={{ color: C.text }}>
                   {profile.currentListening.songName}
                 </div>
-                <div className="text-[10px] truncate" style={{ color: C.muted }}>
+                <div className="text-[11px] truncate" style={{ color: C.muted }}>
                   {profile.currentListening.artists}
                 </div>
               </div>
             </div>
             {profile.currentListening.vibe && (
-              <div className="text-[10px] mt-2 italic" style={{ color: C.faint }}>
+              <div className="text-xs leading-relaxed mt-2 italic" style={{ color: C.muted }}>
                 {profile.currentListening.vibe}
               </div>
             )}
@@ -511,10 +504,10 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className={`text-sm font-medium ${isExpanded ? 'whitespace-normal break-words' : 'truncate'}`} style={{ color: C.text }}>{pl.title}</div>
-                        <div className={`text-[10px] mt-0.5 ${isExpanded ? 'whitespace-pre-wrap break-words leading-relaxed' : 'truncate'}`} style={{ color: C.muted }}>
+                        <div className={`text-xs mt-0.5 ${isExpanded ? 'whitespace-pre-wrap break-words leading-relaxed' : 'truncate'}`} style={{ color: C.muted }}>
                           {pl.description || '—'}
                         </div>
-                        <div className="text-[9px] mt-0.5" style={{ color: C.faint }}>
+                        <div className="text-[11px] mt-0.5" style={{ color: C.muted }}>
                           {pl.songs.length > 0 ? `${pl.songs.length} 首` : '（空歌单）'}
                           {pl.mood && ` · ${pl.mood}`}
                         </div>
@@ -525,13 +518,13 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
                       <div className="px-3 pb-3 border-t" style={{ borderColor: `${C.faint}30` }}>
                         {pl.songs.length === 0 ? (
                           <div className="text-center py-3">
-                            <div className="text-[10px] italic mb-2" style={{ color: C.faint }}>
+                            <div className="text-xs italic mb-2" style={{ color: C.muted }}>
                               还空着。让 {char.name} 根据品味挑几首？
                             </div>
                             <button
                               onClick={() => fillPlaylistFromTaste(pl)}
                               disabled={isFilling}
-                              className="text-[10px] px-3 py-1.5 rounded-full shizuku-glass disabled:opacity-60"
+                              className="text-xs px-3 py-1.5 rounded-full shizuku-glass disabled:opacity-60"
                               style={{ color: C.primary, border: `1px solid ${C.primary}30` }}
                             >
                               <MagnifyingGlass size={10} weight="bold" className="inline mr-1" />
@@ -546,19 +539,19 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
                                 <>
                                   <button
                                     onClick={exitSelectMode}
-                                    className="text-[11px] px-1 py-0.5"
+                                    className="relative before:absolute before:-inset-x-2 before:-top-3.5 before:-bottom-1.5 before:content-[''] text-xs px-1 py-0.5"
                                     style={{ color: C.muted }}
                                   >
                                     取消
                                   </button>
-                                  <span className="text-[10px]" style={{ color: C.faint }}>
+                                  <span className="text-[11px]" style={{ color: C.muted }}>
                                     已选 {selectedSongIds.size} 首
                                   </span>
                                   <button
                                     onClick={() => deleteSelected(pl)}
                                     disabled={selectedSongIds.size === 0}
-                                    className="text-[11px] px-1 py-0.5 flex items-center gap-1 disabled:opacity-40"
-                                    style={{ color: C.vip }}
+                                    className="relative before:absolute before:-inset-x-2 before:-top-3.5 before:-bottom-1.5 before:content-[''] text-xs px-1 py-0.5 flex items-center gap-1 disabled:opacity-40"
+                                    style={{ color: C.danger }}
                                   >
                                     <Trash size={12} weight="bold" />
                                     删除
@@ -566,10 +559,10 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
                                 </>
                               ) : (
                                 <>
-                                  <span className="text-[10px]" style={{ color: C.faint }}>{pl.songs.length} 首</span>
+                                  <span className="text-[11px]" style={{ color: C.muted }}>{pl.songs.length} 首</span>
                                   <button
                                     onClick={() => enterSelectMode(pl.id)}
-                                    className="text-[11px] px-1 py-0.5"
+                                    className="relative before:absolute before:-inset-x-2 before:-top-3.5 before:-bottom-1.5 before:content-[''] text-xs px-1 py-0.5"
                                     style={{ color: C.primary }}
                                   >
                                     选择
@@ -604,14 +597,14 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
                                         {checked && <Check size={10} weight="bold" color="white" />}
                                       </span>
                                     ) : (
-                                      <span className="text-[10px] w-4 shrink-0" style={{ color: C.faint }}>{i + 1}</span>
+                                      <span className="text-[10px] w-4 shrink-0" style={{ color: C.muted }}>{i + 1}</span>
                                     )}
                                     <div className="flex-1 min-w-0">
                                       <div className="text-xs truncate" style={{ color: C.text }}>{s.name}</div>
-                                      <div className="text-[9px] truncate" style={{ color: C.muted }}>{s.artists}</div>
+                                      <div className="text-[11px] truncate" style={{ color: C.muted }}>{s.artists}</div>
                                     </div>
                                     {s.fee === 1 && !selecting && (
-                                      <span className="text-[8px] px-1 rounded" style={{ color: C.vip, border: `1px solid ${C.vip}50` }}>VIP</span>
+                                      <span className="text-[10px] px-1 rounded" style={{ color: '#8f5f2a', border: `1px solid ${C.vip}50` }}>VIP</span>
                                     )}
                                   </button>
                                 );
@@ -645,12 +638,12 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
                   )}
                   <div className="flex-1 min-w-0">
                     <div className="text-xs truncate" style={{ color: C.text }}>{r.song.name}</div>
-                    <div className="text-[9px] truncate" style={{ color: C.muted }}>
+                    <div className="text-[11px] truncate" style={{ color: C.muted }}>
                       {r.song.artists} · {new Date(r.at).toLocaleString([], { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}
                     </div>
                   </div>
                   {r.context && (
-                    <div className="text-[9px] italic max-w-[40%] truncate" style={{ color: C.faint }}>
+                    <div className="text-[11px] italic max-w-[40%] truncate" style={{ color: C.muted }}>
                       "{r.context}"
                     </div>
                   )}
@@ -667,13 +660,13 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
             <div className="space-y-2">
               {profile!.reviews!.slice(0, 10).map(rv => (
                 <div key={rv.id} className="rounded-xl shizuku-glass p-3">
-                  <div className="text-[10px] mb-1" style={{ color: C.muted }}>
+                  <div className="text-[11px] mb-1" style={{ color: C.muted }}>
                     对 <span className="font-medium" style={{ color: C.primary }}>{rv.targetTitle}</span>
                   </div>
                   <div className="text-xs leading-relaxed" style={{ color: C.text, fontFamily: `'Noto Serif', serif` }}>
                     {rv.content}
                   </div>
-                  <div className="text-[9px] mt-1" style={{ color: C.faint }}>
+                  <div className="text-[11px] mt-1" style={{ color: C.muted }}>
                     {new Date(rv.createdAt).toLocaleDateString()}
                   </div>
                 </div>
@@ -684,8 +677,8 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
 
         {/* 隐私开关 + 重新生成 */}
         {initialized && (
-          <div className="mx-4 mt-6 mb-2 text-[10px] text-center space-y-2" style={{ color: C.faint }}>
-            <label className="inline-flex items-center gap-2 cursor-pointer">
+          <div className="mx-4 mt-6 mb-2 text-xs text-center space-y-2" style={{ color: C.muted }}>
+            <label className="inline-flex min-h-[40px] items-center gap-2 cursor-pointer">
               <input
                 type="checkbox"
                 checked={profile?.canReadUserMusic ?? true}
@@ -695,7 +688,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
                     musicProfile: { ...profile, canReadUserMusic: e.target.checked, updatedAt: Date.now() },
                   });
                 }}
-                className="w-3 h-3"
+                className="w-4 h-4"
               />
               聊天时让 {char.name} 知道你正在听的歌
             </label>
@@ -711,8 +704,9 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
                 }}
                 title="清空后重新生成。"
               >
-                {initializing ? '重新敲门中…' : '重新生成音乐人格'}
+                重新生成音乐人格
               </button>
+              <GenerationStatus generation={personaGen} onRetry={() => { void generatePersona(); }} layout="inline" className="mt-2" />
             </div>
           </div>
         )}
@@ -738,7 +732,7 @@ const CharVisitPage: React.FC<Props> = ({ charId, onBack, onOpenPlayer }) => {
 const StatCell: React.FC<{ label: string; value: number | string }> = ({ label, value }) => (
   <div className="flex flex-col items-center py-1">
     <div className="text-sm font-semibold" style={{ color: C.primary, fontFamily: `'Noto Serif', serif` }}>{value}</div>
-    <div className="text-[9px] mt-0.5" style={{ color: C.muted }}>{label}</div>
+    <div className="text-[11px] mt-0.5" style={{ color: C.muted }}>{label}</div>
   </div>
 );
 

@@ -5,7 +5,7 @@
  */
 import { beforeEach, expect, it, vi } from 'vitest';
 
-vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true, packageHas: () => false }));
+vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true, IS_PACKAGED_APP: true, packageHas: (feature: string) => feature === 'customApps' }));
 
 import { DOCK_APPS, INSTALLED_APPS } from '../constants';
 import { AppID } from '../types';

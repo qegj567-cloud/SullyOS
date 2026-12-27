@@ -16,7 +16,7 @@ import wechatOriginal from '../../assets/sully-support/wechat-original.png';
 const data = {
     label: '微信赞赏', image: wechatCode, card: wechatCard, original: wechatOriginal, size: 550,
     alt: '微信赞赏码，中央为 Sully 头像', caption: '微信赞赏 · 单次上限 ¥200', filename: 'Sully-微信投喂小票.png',
-    help: '微信扫一扫 → 从相册选择 → 填写金额与署名', fallback: '识别不顺利？打开原始赞赏码',
+    help: '微信扫一扫 → 从相册选择 → 填写金额与署名', fallback: '无法识别？打开原始赞赏码',
 } as const;
 const menu = [
     ['🐟', '2.33', '一口小鱼干', '猫猫探头：这口归我了！'],

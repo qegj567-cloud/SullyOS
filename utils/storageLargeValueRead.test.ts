@@ -83,7 +83,7 @@ it('优化失败明确提示先保留本机数据，其他错误仍原样展示'
         await act(async () => root.render(React.createElement(StorageUsagePanel)));
         const optimize = Array.from(host.querySelectorAll('button')).find(b => b.textContent === '一键优化')!;
         await act(async () => optimize.click());
-        expect(host.textContent).toMatch(/关闭其他糯米机页面后重试.*备份与恢复.*不要清理本机数据/);
+        expect(host.textContent).toMatch(/关闭其他糯米机页面后重试.*备份与恢复.*请勿清理本机数据/);
         expect(host.textContent).not.toContain('Failed to read large IndexedDB value');
         await act(async () => optimize.click());
         expect(host.textContent).toContain('另一项存储维护正在进行');

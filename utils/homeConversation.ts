@@ -14,7 +14,8 @@ import {homeSegmentMessage} from './homeContextSegments';
 import {homeRecords} from './homeRecords';
 import {hasUnansweredUserTurn,withChatContinuation} from './chatContinuation';
 import type {Message} from '../types';
-import {extractContent,safeResponseJson} from './safeApi';
+import {extractContent,safeFetchJson} from './safeApi';
+import { withReasoningEffort } from './reasoningEffort';
 import {parseHomeReply} from './homeReplyParser';
 import {homeSocialRelationPrompt} from './homeSocialRelations';
 import {consumeHomeVisitReply} from './homeVisitReply';
@@ -51,7 +52,7 @@ async function buildHomeConversationRequest({char,user,api,scene,records,signal,
   try{return await awaitHomeStage(signal,work);}finally{timingLog.info(name+'：结束',{ms:Math.round(performance.now()-start),aborted:signal.aborted});}
  };
  const input=records.at(-1);
- if(!input)throw Error('没有可回复的家园记录');
+ if(!input)throw Error('暂无可回复的家园记录');
  await stage('接收已到消息',async()=>{
   const {prepareInboxBeforeChat}=await import('./activeMsgRuntime');
   await prepareInboxBeforeChat(char.id);
@@ -62,9 +63,9 @@ async function buildHomeConversationRequest({char,user,api,scene,records,signal,
  // Only a genuinely new, not-yet-persisted input may be overlaid. A retry cannot
  // give an archived/excluded record a fabricated new ID to evade shared bounds.
  if(!existing){
-  if(regenerating)throw Error('这条家园记录已不在当前上下文范围内，请发送一条新消息');
+  if(regenerating)throw Error('该家园记录已不在当前上下文范围内，请发送一条新消息');
   const stored=await stage('核对家园记录范围',()=>DB.getCharacter(char.id));
-  if(homeRecords(stored?.home3D).some(record=>record.id===input.id)||(liveSceneEvents?.length&&(await DB.getMessagesByCharId(char.id,true)).some(m=>m.metadata?.homeRecordIds?.includes(input.id))))throw Error('这条家园记录已不在当前上下文范围内，请发送一条新消息');
+  if(homeRecords(stored?.home3D).some(record=>record.id===input.id)||(liveSceneEvents?.length&&(await DB.getMessagesByCharId(char.id,true)).some(m=>m.metadata?.homeRecordIds?.includes(input.id))))throw Error('该家园记录已不在当前上下文范围内，请发送一条新消息');
  }
  const current=homeRecords(char.home3D);
  const inputAt=current.findIndex(record=>record.id===input.id);
@@ -133,7 +134,7 @@ export async function generateHomeReply(args:HomeReplyRequest):Promise<HomeReply
  args={...args,scene:{...args.scene,actions:args.scene.actions.map(action=>({...action}))}};
  const {char,scene,signal}=args;
  const api=resolveDialogueApi(args.api,char);
- if(!api.baseUrl||!api.model)throw Error('先在系统设置中配置聊天 API');
+ if(!api.baseUrl||!api.model)throw Error('请先在系统设置中配置聊天 API');
  const started=performance.now();
  const payload=await buildHomeConversationRequest(args);
  const messages=[...payload.fullMessages];
@@ -148,15 +149,13 @@ export async function generateHomeReply(args:HomeReplyRequest):Promise<HomeReply
  timingLog.info('上下文准备完成，启动主回复与情绪评估',{ms:Math.round(performance.now()-started)});
  if(signal.aborted)throw new DOMException('已取消','AbortError');
  args.onStage?.('等待角色回复');
- const request=fetch(`${api.baseUrl.replace(/\/+$/,'')}/chat/completions`,{
+ const request=safeFetchJson(`${api.baseUrl.replace(/\/+$/,'')}/chat/completions`,{
   method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${api.apiKey||'sk-none'}`},signal,
-  body:JSON.stringify({model:api.model,messages,temperature:api.temperature??.8,max_tokens:MIN_FIXED_OUTPUT_TOKENS,stream:false}),
-  __sullyMeta:{appName:'3D家园',charId:char.id,charName:char.name,purpose:'家园交流'},
- } as RequestInit);
+  body:JSON.stringify(withReasoningEffort({model:api.model,messages,temperature:api.temperature??.8,max_tokens:MIN_FIXED_OUTPUT_TOKENS,stream:false}, api)),
+  __sullyFixedOutputLimit:true,__sullyShownInPlace:true,
+ },0,0,{appName:'3D家园',charId:char.id,charName:char.name,purpose:'家园交流'});
  void evaluateHomeReplyEmotion(args,payload.fullMessages);
- const response=await awaitHomeStage(signal,()=>request);
- if(!response.ok)throw Error(`暂时没有收到回复（${response.status}），可以重试`);
- const raw=extractContent(await safeResponseJson(response, undefined, { fixedOutputLimit: true }));
+ const raw=extractContent(await awaitHomeStage(signal,()=>request));
  signal.throwIfAborted();
  const cleaned=await consumeHomeVisitReply(char.id,await consumeFriendFeedMainReply(char.id,raw,[],friendTask?.id));
  const result=parseHomeReply(cleaned,scene,selection=>timingLog.info('模型动作字段',selection));

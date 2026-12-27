@@ -6,7 +6,7 @@
  * 整张卡片是按钮，按钮里不能再嵌按钮，所以刷新按钮是叠在卡片上面的兄弟元素，只在手动模式、非整理模式时出现。
  */
 import React from 'react';
-import { ArrowClockwise, CircleNotch, Heart } from '@phosphor-icons/react';
+import { ArrowClockwise, CircleNotch, Heart, X } from '@phosphor-icons/react';
 import { AppID } from '../../../types';
 import { useOS } from '../../../context/OSContext';
 import type { LauncherWidgetProps } from '../widgetTypes';
@@ -14,6 +14,7 @@ import { WidgetAppHeader, WidgetCard, WidgetPlaceholder, useWidgetAccent } from 
 import { useSparkHot, useSparkRefresher } from '../widgetData/online';
 import { formatSparkLikes, parseSparkRefresh, type SparkHotPost } from '../../../utils/launcherWidgetData/online';
 import { codepointToEmoji } from '../../../utils/sparkRefresh';
+import { tapArea } from '../../chat/tapArea';
 
 const KIND = 'sparkHot';
 const TILE = 'color-mix(in srgb, currentColor 10%, transparent)';
@@ -33,7 +34,7 @@ const SparkHotWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing, 
     const wide = size.w >= 4;
     const { mode, intervalHours } = parseSparkRefresh(config);
     const hot = useSparkHot(staticPreview, wide ? 3 : 1);
-    const { running, failed, refresh } = useSparkRefresher({ mode, intervalHours, latest: hot?.latest, editing, staticPreview });
+    const { running, failed, refresh, stop } = useSparkRefresher({ mode, intervalHours, latest: hot?.latest, editing, staticPreview });
     const showButton = mode === 'manual' && !editing && !staticPreview;
 
     const status = running
@@ -75,14 +76,14 @@ const SparkHotWidget: React.FC<LauncherWidgetProps> = ({ size, config, editing, 
             {card}
             <button
                 type="button"
-                aria-label="刷新 Spark 热帖"
-                disabled={running}
-                onClick={event => { event.stopPropagation(); refresh(); }}
+                aria-label={running ? '停止刷新' : '刷新 Spark 热帖'}
+                onClick={event => { event.stopPropagation(); if (running) stop(); else refresh(); }}
                 onPointerDown={event => event.stopPropagation()}
-                className="absolute top-2.5 right-2.5 w-7 h-7 rounded-full flex items-center justify-center active:scale-90 transition-transform disabled:opacity-40"
+                className="absolute top-2.5 right-2.5 w-7 h-7 rounded-full flex items-center justify-center active:scale-90 transition-transform"
                 style={{ color: accent, WebkitTapHighlightColor: 'transparent' }}
             >
-                <ArrowClockwise weight="bold" className="w-4 h-4" aria-hidden="true" />
+                {running ? <X weight="bold" className="w-4 h-4" aria-hidden="true" /> : <ArrowClockwise weight="bold" className="w-4 h-4" aria-hidden="true" />}
+                {tapArea('-ml-7 -mr-3 w-10 min-w-10')}
             </button>
         </div>
     );

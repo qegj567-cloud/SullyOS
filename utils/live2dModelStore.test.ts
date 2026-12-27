@@ -16,13 +16,16 @@ import {
   inferLive2DActionTags,
   inspectLive2DPackage,
   Live2DMissingFilesError,
+  Live2DStoredModelIncompleteError,
+  loadLive2DModelSource,
   pruneUnavailableLive2DReferences,
   readLive2DTextureDimensions,
   removeLive2DWardrobeAction,
-  sniffImageMime,
   upgradeLive2DAutoPermissions,
   type Live2DAvatarConfig,
 } from './live2dModelStore';
+import { sniffImageMime } from './file';
+import { DB } from './db';
 
 const blob = (value = '') => new Blob([value], { type: 'application/octet-stream' });
 
@@ -180,6 +183,26 @@ describe('Live2D 模型导入解析', () => {
       expect(consoleError).toHaveBeenCalledWith(expect.stringContaining('Skylar/textures/texture_00.png'));
     } finally {
       consoleError.mockRestore();
+    }
+  });
+
+  // 通话舞台按错误类型决定要不要给重新导入的入口；认成可以重新加载的错误时，用户会一直重试一份残缺的包
+  it('播放时本机没有模型包，或包里缺 model3.json、.moc3、贴图：抛出只能重新导入的错误', async () => {
+    const getBlob = vi.spyOn(DB, 'getBlobAsset');
+    const load = (assetId: string) => loadLive2DModelSource({
+      format: 'live2d', assetId, modelPath: 'Skylar/Skylar.model3.json',
+      runtimePackageEncoding: 'store-v1', actions: [], expressions: [],
+    } as unknown as Live2DAvatarConfig);
+    try {
+      getBlob.mockResolvedValue(null);
+      await expect(load('gone')).rejects.toBeInstanceOf(Live2DStoredModelIncompleteError);
+      for (const missing of ['model3.json', 'model.moc3', 'texture_00.png']) {
+        const stored = await buildStoredLive2DPackage(packageEntries.filter(entry => !entry.path.endsWith(missing)));
+        getBlob.mockResolvedValue(stored);
+        await expect(load(missing), missing).rejects.toBeInstanceOf(Live2DStoredModelIncompleteError);
+      }
+    } finally {
+      getBlob.mockRestore();
     }
   });
 

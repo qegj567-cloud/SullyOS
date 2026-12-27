@@ -6,7 +6,7 @@
 //
 // ─── 实际喂给 SDK 的引用面有两层 ───
 // 图片二进制放在默认库的 blob_assets 里，所有用户空间共用同一份，所以只扫当前空间不够：
-//   1. 下面这份清单：当前用户空间主库的 21 张表 + 当前空间看得到的 localStorage；
+//   1. 下面这份清单：当前用户空间主库的 22 张表 + 当前空间看得到的 localStorage；
 //   2. utils/spaceAssets.ts 的 allSpaceReferenceSources：每个用户空间的主库和协同工作库的
 //      全部表（不按清单挑）+ 未经空间过滤的 localStorage 全量。
 // SDK 筛出来的只是候选：真正删之前，DB.deleteUnreferencedBlobAssets 在共享池独占锁里拿第二层
@@ -31,14 +31,14 @@
 // | 面 | 内容字段 | 吐法 |
 // |---|---|---|
 // | characters 表 | avatar / sprites / dateSkinSets / roomConfig（wallImage/floorImage/items[].image）
-// |               | / chatBackground / dateBackground / vrState.chibi / phoneState.contacts[].avatar
+// |               | / chatBackground / dateBackground / dateEntryBackground / vrState.chibi / phoneState.contacts[].avatar
 // |               | / specialMomentRecords.*（.image 与 customData 里的头像、手办图）
 // |               | / companionAvatar（含 imageWardrobe，令牌兼任条目 id 与
 // |               |   imageRef 两个值位）/ videoCallBackground / companionBackground / studio.like520 | 分页逐行 JSON.stringify(row) |
 // | messages 表 | content（type 为 image / emoji 的聊天图与表情消息；卡片行的 content 是 JSON，
 // |             |   里面还有 charAvatar / photoDataUrl）/ metadata.cameraSnapshotRef /
 // |             |   metadata.scoreCard 的同名两字段 / metadata.characterAvatar /
-// |             |   metadata.post（authorAvatar 与 comments[].authorAvatar） | 分页逐行（表大，不 getAll 全量占内存） |
+// |             |   metadata.post（authorAvatar 与 comments[].authorAvatar）/ metadata.sparkProfile.avatar | 分页逐行（表大，不 getAll 全量占内存） |
 // | emojis 表 | url（表情库；http 外链不是令牌，一并逐字吐过去也无妨） | 分页逐行 |
 // | cc_custom_parts 表 | src / shadowSrc | 分页逐行 |
 // | songs 表 | coverImage | 分页逐行 |
@@ -49,6 +49,7 @@
 // |           | ls_mirror_v1（localStorage 镜像，最容易漏）/ spark_* 等 | 分页逐行 |
 // | anniversaries 表 | 纪念日封面 coverImage，与桌面小卡共用 | 分页逐行 |
 // | life_records 表 | 饮食等记录的配图 photoRef | 分页逐行 |
+// | tracker_entries 表 | 手账打卡照片 values.<照片字段>（字段名由用户自定） | 分页逐行 |
 // | workout_routines 表 | 跟练动作缩略图 moves[].thumbRef / thumbRefs | 分页逐行 |
 // | themes 表 | 聊天气泡主题：user / ai 两侧各自的 backgroundImage / decoration / avatarDecoration | 分页逐行 |
 // | user_profile 表 | avatar（我方头像）/ perCharAvatars（分角色头像） | 分页逐行 |
@@ -80,13 +81,14 @@ import { blobStore } from './blobStore';
 import { tryAcquireMaintenanceLock, releaseMaintenanceLock, currentMaintenanceHolder } from './maintenanceLock';
 import { userSpaceSessionLock } from './userSpaces';
 import { storageKeys } from './storageKeyList';
+import { IS_PACKAGED_APP } from './iosPackage';
 
 // 引用面的数据表。名字与 db.ts 的 STORE_* 常量值一一对应
 // （STORE_CHARACTERS / STORE_MESSAGES / STORE_CC_PARTS / STORE_SONGS / STORE_GALLERY /
 //   STORE_ASSETS / STORE_THEMES / STORE_EMOJIS / STORE_USER / STORE_SOCIAL_POSTS /
 //   STORE_GROUPS / STORE_CHAR_GROUPS / STORE_STORY_THEATER_MASKS / STORE_BANK_DATA /
 //   STORE_GUIDEBOOK / STORE_LIFE_SIM / STORE_ANNIVERSARIES / STORE_LIFE_RECORDS /
-//   STORE_WORKOUT_ROUTINES / pixel_home_assets）。
+//   STORE_WORKOUT_ROUTINES / STORE_TRACKER_ENTRIES / pixel_home_assets）。
 // 全部是 inline keyPath（都用 'id'），所以 blobDedupe 的 putStoreRows 能原样写回。
 // 导出仅供测试核对拼写：名字写错时 getStoreRowsPage 的 contains 兜底会静默返回空页，
 // 等于那个面没扫、无任何报错——blobGc.test.ts 有一条守卫断言每个名字真实存在。
@@ -94,6 +96,7 @@ export const REF_SOURCE_STORES = [
     'daily_schedule',
     'anniversaries',
     'life_records',
+    'tracker_entries',
     'workout_routines',
     'characters',
     'messages',
@@ -179,13 +182,13 @@ const SESSION_LOCK_PREFIX = userSpaceSessionLock('');
  */
 async function otherPagesOpen(): Promise<string | null> {
     const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
-    if (typeof locks?.query !== 'function') return '这个浏览器没法确认有没有别的标签页开着，为了不误删图片，这一步不做';
+    if (typeof locks?.query !== 'function') return IS_PACKAGED_APP ? '无法确认图片是否仍在使用，为避免误删，已跳过此步骤' : '此浏览器无法确认是否有其他标签页打开，为避免误删图片，已跳过此步骤';
     const { held = [], pending = [] } = await locks.query();
     const sessions = [...held, ...pending].filter(lock => lock.name?.startsWith(SESSION_LOCK_PREFIX));
     const pages = new Set(sessions.map(lock => lock.clientId));
-    if (pages.size > 1) return '还开着别的标签页或窗口，关掉它们后再点一次才会清理';
+    if (pages.size > 1) return IS_PACKAGED_APP ? '有其他页面仍处于打开状态，请重新打开 App 后再次清理' : '有其他标签页或窗口仍处于打开状态，请关闭后重新清理';
     // 拿不到页面标识就没法把两个页面分开数，同样算确认不了
-    if (pages.size === 0 || sessions.some(lock => !lock.clientId)) return '没法确认有没有别的标签页开着，为了不误删图片，这一步不做';
+    if (pages.size === 0 || sessions.some(lock => !lock.clientId)) return IS_PACKAGED_APP ? '无法确认图片是否仍在使用，为避免误删，已跳过此步骤' : '无法确认是否有其他标签页打开，为避免误删图片，已跳过此步骤';
     return null;
 }
 

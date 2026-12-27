@@ -6,6 +6,8 @@ import {AppID} from '../../types';
 import PetApiSlotEditor from './PetApiSlotEditor';
 import {readSlot, saveSlot, type Slot} from '../../utils/desktopPet/commentary';
 import type {PetState} from '../../utils/desktopPet/state';
+import SearchField from '../os/SearchField';
+import {matchesSearch} from '../../utils/textSearch';
 import './tideSettings.css';
 
 export function PetSettings({state, change}: {state: PetState; change: (update: (s: PetState) => void) => void}) {
@@ -38,10 +40,7 @@ export function PetSettings({state, change}: {state: PetState; change: (update: 
         [],
     );
 
-    const visibleApps = useMemo(() => {
-        const q = appQuery.trim().toLowerCase();
-        return q ? allApps.filter(a => a.name.toLowerCase().includes(q)) : allApps;
-    }, [allApps, appQuery]);
+    const visibleApps = useMemo(() => allApps.filter(a => matchesSearch(a.name, appQuery)), [allApps, appQuery]);
 
     return (
         <section className="pet-settings">
@@ -84,16 +83,15 @@ export function PetSettings({state, change}: {state: PetState; change: (update: 
                     <span>{state.muted.length} 个</span>
                 </summary>
                 <p className="pet-hint">在勾选的应用里，桌宠会暂停碎碎念、手动观察和自动观察。密码框、锁屏和密钥区始终屏蔽。</p>
-                <input
-                    type="search"
+                <SearchField
                     value={appQuery}
-                    onChange={e => setAppQuery(e.target.value)}
-                    placeholder="筛选应用名称…"
-                    aria-label="筛选回避的应用"
-                    className="pet-inline-search"
+                    onChange={setAppQuery}
+                    placeholder="搜索应用"
+                    aria-label="搜索应用"
+                    inputClassName="pet-inline-search"
                 />
                 <div className="pet-mute-grid">
-                    {!visibleApps.length && <p className="pet-hint" role="status">没找到匹配的应用</p>}
+                    {!visibleApps.length && <p className="pet-hint" role="status">未找到匹配的应用</p>}
                     {visibleApps.map(a => (
                         <label className={'pet-mute-item' + (state.muted.includes(a.id) ? ' is-muted' : '')} key={a.id}>
                             <span>{a.name}</span>

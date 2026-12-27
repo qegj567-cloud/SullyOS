@@ -162,7 +162,7 @@ async function checkTouchPhone(browser) {
       assert.ok(await page.getByLabel('模型部件', { exact: true }).inputValue());
       await button('手动画圈').tap();
       assert.equal(await regions.count(), index, 'existing unsaved regions survive a physical screen rotation');
-      await page.getByLabel('要圈的部位').selectOption(item.part);
+      await page.getByLabel('圈选部位').selectOption(item.part);
       await page.getByTestId('live2d-touch-region-editor').waitFor();
       await dragWithFinger(cdp, { x: center.x - 14, y: center.y - 12 }, { x: center.x + 14, y: center.y + 12 });
       await regions.nth(index).waitFor({ state: 'attached' });
@@ -236,7 +236,7 @@ try {
   await page.goto(fixtureUrl, { waitUntil: 'domcontentloaded' });
   const button = name => page.getByRole('button', { name, exact: true });
   const parts = page.getByRole('combobox', { name: /^模型部件/ });
-  const assigned = page.getByLabel('这个部件算作');
+  const assigned = page.getByLabel('此部件归类为');
   await button('触摸校准').click();
   await page.getByRole('checkbox', { name: '选择分组 待分组' }).waitFor();
   const catalogSize = await page.getByRole('group', { name: '部件分组' }).innerText();
@@ -290,7 +290,7 @@ try {
   await page.getByText(/^已将 .*头顶/).waitFor();
   assert.equal(requests.length, 1);
   await button('手动画圈').click();
-  await page.getByLabel('要圈的部位').selectOption('waist');
+  await page.getByLabel('圈选部位').selectOption('waist');
   const pad = await page.getByTestId('live2d-touch-region-editor').boundingBox();
   assert.ok(pad);
   await page.mouse.move(pad.x + pad.width * .44, pad.y + pad.height * .38);

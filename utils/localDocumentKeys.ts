@@ -54,14 +54,14 @@ const documents = new Set([
     'space_selection:os_realtime_config', 'space_selection:os_user_location_privacy_v1',
     'check_phone_api', 'study_api_config', 'world_home_api', 'push_vapid_v1',
     'aetheros.luckin.mcpToken', 'aetheros.mcd.mcpToken',
-    'sully_proxy_worker_url', 'sully_proxy_worker_url_v1', 'browser_brave_key',
+    'sully_proxy_worker_url', 'sully_proxy_worker_url_v1', 'sullyos_custom_app_proxy_v1', 'browser_brave_key',
     'sully_firecrawl_api_key', 'sully_firecrawl_api_key_v1', 'sully_video_parse_key_v1',
     'sully:tikhub:key:v1', 'qqBridge:wsUrl', 'qqBridge:token', 'qqBridge:whitelist',
     'os_xhs_spider_v3_session', 'sullyos_dev_fake_llm_v1',
 
     // 用户作品、配置和外观。旧白框收藏还要交给编辑器做内容迁移。
     'sully_music_cfg_v1', 'sully_music_local_album_v1', 'sully_music_state_v1',
-    'os_theme', 'sully_chrome_css_presets_v1', 'acnh_wallpaper_backup',
+    'os_theme', 'sullyos_system_style_state_v1', 'sully_chrome_css_presets_v1', 'acnh_wallpaper_backup',
     'sully_navigation_ball_appearance_v1', 'sully_navigation_ball_slots_v1',
     'tama_style_v2', 'mg_style_v1', 'tama_board_img', 'tama_board_fg',
     'sully.home.photo-look-library.v1', 'sully.home.photo-lettering.v1',
@@ -74,12 +74,16 @@ const documents = new Set([
     // 内容、模板和活动进度。vr_fishing_market_v1 由 marketStore 单独核对迁入。
     'chat_archive_prompts', 'character_refine_prompts', 'study_tutor_presets',
     'os_pending_diary_writes', 'os_dream_collection', 'world_custom_styles',
-    'os_char_groups_expanded', 'os_app_lock_settings_v1', 'os_app_locks_v1', 'spark_char_handles',
+    'os_char_groups_expanded', 'os_app_lock_settings_v1', 'os_app_locks_v1', 'os_disabled_apps_v1', 'spark_char_handles',
     'vr_sar_club_state_v1', 'vr_sar_simulations_v1', 'vr_sar_gacha_state_v1',
     'vr_sar_module_shop_v1', 'vr_sar_club_v1', 'vr_sar_gacha_v1',
     'vr_po_base', 'vr_po_admin_token', 'signal_my_authorship', 'signal_my_lines', 'signal_whisper',
     'vr_schedules', 'vr_last_fire', 'vr_fail_streak', 'world_tick_slots', 'world_tick_fired',
     'vr_last_fire_map', 'world_home_schedules', 'world_home_last_fire_map',
+
+    // 「导入中」标记和恢复后的云端清理标记。恢复动第一张表之前要确定它们已经落盘：浏览器攒一阵才把
+    // localStorage 写进磁盘，整个进程被结束时会丢，而那时主库可能已经换了一半。
+    'sullyos_import_in_progress_v1', 'amsg2_owner_check_after_import',
 
     // 旧应用数据先腾出浏览器空间，交给相应的旧版导入器核对并迁入正式表。
     'room_custom_assets', 'bank_custom_furniture_assets_v1', 'spark_user_bg', 'spark_social_profile',
@@ -99,7 +103,7 @@ const documentPrefixes = [
 
 /**
  * 页面首次读取前由文档库装入。启动选择、协议、数据库升级用到的记忆水位、
- * 跨页锁和中断留痕等需要同步读写的标记留在原处。未登记的键不擅自搬动。
+ * 跨页锁和只作诊断的中断留痕留在原处。未登记的键不擅自搬动。
  */
 export function isLocalDocumentKey(key: string): boolean {
     return documents.has(key) || isCachedDocument(key) || documentPrefixes.some(prefix => key.startsWith(prefix));
@@ -111,3 +115,6 @@ export function localDocumentLabel(key: string): string {
     const prefix = [...documentPrefixes, ...cachedPrefixes].find(item => key.startsWith(item));
     return prefix ? prefix + '…' : '未登记的键';
 }
+
+/** 输入框里还没发出的文字。各种备份都原样进出，不解析、不置空。 */
+export const isChatDraft = (key: string) => /^(?:group)?chat_draft_.+/.test(key);

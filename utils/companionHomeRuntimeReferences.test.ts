@@ -97,8 +97,8 @@ describe('CompanionHome touch request boundaries', () => {
     expect(source).toContain('data-testid="companion-hud-thought"');
     expect(source).toContain('data-testid="companion-hud-chat"');
     expect(source).toContain('data-testid="companion-hud-schedule"');
-    expect(source).toContain('DB.getRecentMessagesWithCount(character.id, 1');
-    expect(source).toContain('isChatPreviewMessage(message)');
+    expect(source).toContain('readLatestAssistantText(character.id)');
+    expect(source).not.toContain('DB.getRecentMessagesWithCount');
     expect(source).toContain('getLastInnerState(character.id)');
     expect(source).toContain('getDailyScheduleForChar(character)');
     expect(source).toContain('data-ui-scale="medium"');
@@ -400,7 +400,7 @@ describe('CompanionHome touch request boundaries', () => {
     expect(source).toContain('data-testid="companion-startup-precision"');
     expect(source).toContain('data-testid="companion-startup-cue-editor"');
     expect(source).toContain('startupEditorPerformance');
-    expect(source).toContain('精调只修改当前这一句，不会清空动作编排');
+    expect(source).toContain('精调仅修改当前句，不会清空动作编排');
     expect(source).toContain('data-testid="companion-generate-startup-performance"');
     expect(source).toContain('data-testid="companion-save-startup"');
     expect(source).not.toContain('requestCompanionStartupDraft');

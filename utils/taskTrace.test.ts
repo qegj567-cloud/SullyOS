@@ -42,7 +42,7 @@ describe('startStepTrace', () => {
         // 闪退：没有调用 clear()。
         const kind = STEP_TRACE_KINDS.find(k => k.key === keyOf('cloud_upload'))!;
         const report = consumeTaskTrace(kind)!;
-        expect(report.title).toBe('上次云端备份上传没有完成');
+        expect(report.title).toBe('上次云端备份上传未完成');
         expect(report.detail.split('\n')).toEqual(expect.arrayContaining([
             '停在：上传第 2 / 3 片', '进度：8.0 MB / 12.0 MB', '云端：GitHub', '备份大小：12.0 MB', '构建：build-test',
         ]));
@@ -53,30 +53,28 @@ describe('startStepTrace', () => {
 
     it('keeps working when localStorage refuses the write', () => {
         const storage = { getItem: () => null, setItem: () => { throw new DOMException('full', 'QuotaExceededError'); }, removeItem: () => {} };
-        expect(() => startStepTrace('singleExport', {}, storage).step('压缩', 10, 100, '%')).not.toThrow();
+        expect(() => startStepTrace('optimize', {}, storage).step('压缩', 10, 100, '%')).not.toThrow();
     });
 });
 
 describe('collectStartupTraceReports', () => {
-    it('reports every leftover trace separately, clears the traces and leaves the import marker for the reimport prompt', () => {
+    it('reports every leftover trace separately, clears the traces and leaves the import marker for the reimport prompt', async () => {
         createExportTrace({ mode: 'full', scope: 'all', onDisk: true }).table('小明', 'messages', 10);
-        startStepTrace('singleExport').step('打包第 3 / 40 张表 · messages', 500, undefined, '条');
         startStepTrace('cloudDownload', { 云端: 'WebDAV' }).step('分段下载', 0, 100, 'B');
         startStepTrace('optimize').step('压缩记忆向量', 3, 9, '项');
         const marker = createImportProgressMarker('backup.zip');
-        marker.beginWrite();
+        await marker.beginWrite();
         marker.update('database', { stage: '正在写入', current: '小明 · memory_links', itemDone: 37, itemTotal: 1000 });
 
         const reports = collectStartupTraceReports();
         expect(reports.map(r => r.title)).toEqual([
-            '上次备份导出没有完成', '上次备份导出没有完成', '上次云端备份下载没有完成', '上次一键优化没有完成', '上次备份恢复没有完成',
+            '上次备份导出未完成', '上次云端备份下载未完成', '上次一键优化未完成', '上次备份恢复未完成',
         ]);
         expect(reports[0].detail).toContain('停在：小明 · messages（正在读取第 1 页）');
-        expect(reports[1].detail).toContain('停在：打包第 3 / 40 张表 · messages\n进度：500 条');
-        expect(reports[2].detail).toContain('云端：WebDAV');
-        expect(reports[3].detail).toContain('进度：3 项 / 9 项');
-        expect(reports[4].detail).toContain('停在：写入数据库 · 正在写入\n当前部分：小明 · memory_links\n进度：37 / 1000');
-        expect(reports[4].detail).not.toContain('backup.zip');
+        expect(reports[1].detail).toContain('云端：WebDAV');
+        expect(reports[2].detail).toContain('进度：3 项 / 9 项');
+        expect(reports[3].detail).toContain('停在：写入数据库 · 正在写入\n当前部分：小明 · memory_links\n进度：37 / 1000');
+        expect(reports[3].detail).not.toContain('backup.zip');
         for (const kind of TASK_TRACE_KINDS) expect(localStorage.getItem(kind.key), kind.key).toBeNull();
         expect(localStorage.getItem(IMPORT_IN_PROGRESS_KEY)).not.toBeNull();
         // 没有重新导入成功之前，下次启动还会再报一次恢复中断，其余的不再重复。
@@ -87,7 +85,7 @@ describe('collectStartupTraceReports', () => {
         localStorage.setItem('chat_bg', 'blue');
         expect(collectStartupTraceReports()).toEqual([]);
         localStorage.setItem(keyOf('cloud_download'), '{broken');
-        expect(collectStartupTraceReports()).toEqual([expect.objectContaining({ title: '上次云端备份下载没有完成', detail: '诊断信息读不出来了。' })]);
+        expect(collectStartupTraceReports()).toEqual([expect.objectContaining({ title: '上次云端备份下载未完成', detail: '诊断信息无法读取。' })]);
         expect(localStorage.getItem('chat_bg')).toBe('blue');
     });
 });

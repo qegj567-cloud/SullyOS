@@ -280,7 +280,7 @@ function buildRescueReportText(
     for (const c of healedCharacters) lines.push(`- 用户「${c.spaceName}」→ ${c.name} (${c.charId})`);
   }
   if (placeholderCharacters.length) {
-    lines.push('', '【已生成同编号占位壳的角色（恢复后聊天记录与记忆仍归在其名下，请手动补回人设）】');
+    lines.push('', '【已生成同编号占位档案的角色（恢复后聊天记录与记忆仍归在其名下，请手动补回人设）】');
     for (const c of placeholderCharacters) lines.push(`- 用户「${c.spaceName}」→ ${c.name} (${c.charId})`);
   }
   if (skippedRecords.length) {
@@ -307,7 +307,7 @@ function buildSummaryBanner(
   const parts: string[] = ['已打包所选范围内可读取的存档。'];
   if (healedCount > 0) parts.push(`其中 ${healedCount} 个无法读取的角色档案已用本机安全快照替代。`);
   if (placeholderCount > 0) {
-    parts.push(`有 ${placeholderCount} 个角色档案因本次无法读取已自动生成同编号占位档案，导回后聊天记录与记忆仍归在该角色名下，补回人设即可继续对话。`);
+    parts.push(`有 ${placeholderCount} 个角色档案因本次无法读取已自动生成同编号占位档案，导入后聊天记录与记忆仍归在该角色名下，补回人设即可继续对话。`);
   }
   const otherSkipped = Math.max(0, skippedCount - placeholderCount) + unreadableBlobCount;
   if (otherSkipped > 0) {
@@ -539,7 +539,7 @@ export async function exportDamagedDatabaseRescue(
     },
     extraFiles: writtenRows => {
       if (writtenRows <= placeholderCharacters.length) {
-        throw new Error('本次没有读到可抢救的原始记录，已停止生成备份。请保留现有数据和旧备份，重新打开后重试。');
+        throw new Error('本次未读取到可抢救的原始记录，已停止生成备份。请保留现有数据和旧备份，重新打开后重试。');
       }
       const blobs = [...unreadableBlobIds];
       const reportText = buildRescueReportText(healedCharacters, placeholderCharacters, skippedRecords, blobs, failedSections);

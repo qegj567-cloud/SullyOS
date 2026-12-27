@@ -12,8 +12,9 @@
  * 成本：一卷 = 1 次额外 LLM 调用（不是 N 次），用最便宜的方式拿到全员视角。
  */
 
+import { splitInlineThinking } from '../assistantThinking';
 import type { APIConfig, CharacterProfile, WorldProfile, WorldEpisode, WorldChapter, WorldCharBeat } from '../../types';
-import { safeFetchJson } from '../safeApi';
+import { safeFetchJson, extractContent } from '../safeApi';
 import { extractJson, SEGMENTS_PER_DAY } from './prompts';
 
 /** 一天四段（早/中/晚/凌晨，见 prompts.SEGMENTS_PER_DAY），20 天结一卷。 */
@@ -24,13 +25,19 @@ export const SIM_CHAPTER_CLOCKS = SIM_CHAPTER_DAYS * SEGMENTS_PER_DAY; // 80
 const genId = (p: string) => `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 
 /**
- * sim 模式下，本轮推进后是否正好结满一卷。
- * round（= 推进后的 storyClock）落在 SIM_CHAPTER_CLOCKS（80）的整数倍上即结卷。
+ * sim 模式下该结的那一卷的终点（SIM_CHAPTER_CLOCKS 的整数倍）；还没攒满返回 null。
+ * 从已归档的位置往后数：上次没结成的卷，下一次观测接着补，一次补一卷。
  */
-export function shouldCloseChapter(world: WorldProfile, newClock: number): boolean {
-    if (world.timeMode !== 'sim') return false;
-    if (newClock <= (world.simSummarizedClock || 0)) return false;
-    return newClock % SIM_CHAPTER_CLOCKS === 0;
+export function dueChapterClock(world: WorldProfile): number | null {
+    if (world.timeMode !== 'sim') return null;
+    const toClock = (Math.floor((world.simSummarizedClock || 0) / SIM_CHAPTER_CLOCKS) + 1) * SIM_CHAPTER_CLOCKS;
+    return world.storyClock >= toClock ? toClock : null;
+}
+
+/** 这一卷已经过了几天、还有几天结卷（界面显示用）。 */
+export function chapterDays(world: WorldProfile): { passed: number; left: number } {
+    const passed = Math.min(SIM_CHAPTER_DAYS, Math.floor((world.storyClock - (world.simSummarizedClock || 0)) / SEGMENTS_PER_DAY));
+    return { passed, left: SIM_CHAPTER_DAYS - passed };
 }
 
 /** 一个角色一轮的浓缩文摘（喂给总结器，控制体量）。只用本人产出，公私都给（总结器是全知的）。 */
@@ -101,7 +108,7 @@ export function parseChapterSummary(raw: string, members: CharacterProfile[]): {
     perspectives: { charId: string; charName: string; text: string }[];
 } {
     const j = extractJson(raw);
-    const fallback = (raw || '').replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/```(?:json)?|```/g, '').trim();
+    const fallback = splitInlineThinking(raw || '').content.replace(/```(?:json)?|```/g, '').trim();
     const byName = new Map(members.map(m => [m.name, m]));
     const perspectives: { charId: string; charName: string; text: string }[] = [];
     if (j && Array.isArray(j.perspectives)) {
@@ -123,7 +130,7 @@ export function parseChapterSummary(raw: string, members: CharacterProfile[]): {
 
 /**
  * 结一卷：调用总结器，产出 WorldChapter。
- * 失败返回 null（结卷失败不应该拖垮主演绎流程，下一卷照常累积）。
+ * 失败时抛出原因；调用方保留原文，下一次观测再补。
  */
 export async function summarizeChapter(args: {
     world: WorldProfile;
@@ -136,42 +143,39 @@ export async function summarizeChapter(args: {
     toLabel: string;
     index: number;
     prevSynopsis?: string;
-}): Promise<WorldChapter | null> {
-    const { world, members, episodes, api, fromClock, toClock, fromLabel, toLabel, index, prevSynopsis } = args;
-    if (episodes.length === 0) return null;
+    signal?: AbortSignal;
+}): Promise<WorldChapter> {
+    const { world, members, episodes, api, fromClock, toClock, fromLabel, toLabel, index, prevSynopsis, signal } = args;
+    if (episodes.length === 0) throw new Error('这一卷没有可总结的原文。');
     const baseUrl = api.baseUrl.replace(/\/+$/, '');
     const digest = buildChapterDigest(episodes);
-    try {
-        const data = await safeFetchJson(`${baseUrl}/chat/completions`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${api.apiKey || 'sk-none'}` },
-            body: JSON.stringify({
-                model: api.model,
-                messages: [{ role: 'user', content: buildChapterSummaryPrompt({ world, members, fromLabel, toLabel, digest, prevSynopsis }) }],
-                temperature: 0.8, stream: false,
-            }),
-        }, 2, 0, { appName: '家园', purpose: `结卷总结 · ${world.name} 第${index}卷` });
-        const parsed = parseChapterSummary(data.choices?.[0]?.message?.content || '', members);
-        // 每个角色这一卷「最后一天」的 beat：取窗口内 round 最大的那条 episode 里各自的 beat
-        const lastEp = episodes.slice().sort((a, b) => b.round - a.round)[0];
-        const lastDayBeats = lastEp?.beats || [];
-        return {
-            id: genId('wc'),
-            worldId: world.id,
-            index,
-            fromClock,
-            toClock,
-            fromLabel,
-            toLabel,
-            synopsis: parsed.synopsis,
-            relationshipEval: parsed.relationshipEval,
-            atmosphere: parsed.atmosphere,
-            perspectives: parsed.perspectives,
-            lastDayBeats,
-            createdAt: Date.now(),
-        };
-    } catch (e) {
-        console.warn('[WorldHome] chapter summary failed:', e);
-        return null;
-    }
+    const data = await safeFetchJson(`${baseUrl}/chat/completions`, {
+        method: 'POST', signal,
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${api.apiKey || 'sk-none'}` },
+        body: JSON.stringify({
+            model: api.model,
+            messages: [{ role: 'user', content: buildChapterSummaryPrompt({ world, members, fromLabel, toLabel, digest, prevSynopsis }) }],
+            temperature: 0.8, stream: false,
+        }),
+    }, 2, 0, { appName: '家园', purpose: `结卷总结 · ${world.name} 第${index}卷` });
+    const parsed = parseChapterSummary(extractContent(data), members);
+    if (!parsed.synopsis) throw new Error('模型没有返回正文。请重试。');
+    // 每个角色这一卷「最后一天」的 beat：取窗口内 round 最大的那条 episode 里各自的 beat
+    const lastEp = episodes.slice().sort((a, b) => b.round - a.round)[0];
+    const lastDayBeats = lastEp?.beats || [];
+    return {
+        id: genId('wc'),
+        worldId: world.id,
+        index,
+        fromClock,
+        toClock,
+        fromLabel,
+        toLabel,
+        synopsis: parsed.synopsis,
+        relationshipEval: parsed.relationshipEval,
+        atmosphere: parsed.atmosphere,
+        perspectives: parsed.perspectives,
+        lastDayBeats,
+        createdAt: Date.now(),
+    };
 }

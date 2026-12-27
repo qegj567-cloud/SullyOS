@@ -70,16 +70,9 @@ export function ackSignalNotice(): void {
 }
 
 // ── 备份用：把「你·角色」句子归属与反复用记录随「设置 → 导出/导入备份」带走 ──
-// deviceId/后端地址由邮局的 exportPostOfficeLocal 携带（信和诗共用身份），这里只补诗自己的本机记录。
+// deviceId/后端地址由邮局的 importPostOfficeLocal 恢复（信和诗共用身份），这里只补诗自己的本机记录。
 // 耳语（signal_whisper）是取即焚的瞬态，故意不进备份。
 const BACKUP_KEYS = [AUTHOR_KEY, MY_LINES_KEY, NOTICE_ACK_KEY] as const;
-export function exportSignalLocal(): Record<string, string> | undefined {
-    try {
-        const out: Record<string, string> = {};
-        for (const k of BACKUP_KEYS) { const v = localStorage.getItem(k); if (v) out[k] = v; }
-        return Object.keys(out).length ? out : undefined;
-    } catch { return undefined; }
-}
 export function importSignalLocal(data: Record<string, string> | null | undefined): void {
     if (!data || typeof data !== 'object') return;
     try {
@@ -109,7 +102,7 @@ export function takeSignalWhisper(charId: string): string {
 
 async function call<T>(path: string, opts: RequestInit & { query?: Record<string, string> } = {}): Promise<T> {
     // iOS 安装包不带信号坠落处（docs/ios-package.md）：所有 /poem/* 请求在这里拦下，本机的句子归属记录原样保留。
-    if (!packageHas('signalPoetry')) throw new Error('这个版本不提供信号坠落处');
+    if (!packageHas('signalPoetry')) throw new Error('此版本不提供信号坠落处');
     const base = getPostOfficeBase();
     const qs = opts.query ? '?' + new URLSearchParams(opts.query).toString() : '';
     const res = await fetch(`${base}${path}${qs}`, {

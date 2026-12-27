@@ -71,7 +71,7 @@ export function describePushCapabilityGap(): string | null {
     !pushSupported ? 'Push API' : '',
     !notifSupported ? '系统通知接口 (Notification)' : '',
   ].filter(Boolean).join('、');
-  return `当前浏览器缺少 ${missing}，内核没有网页推送能力（X浏览器 / Via 等 WebView 壳浏览器的通病）—— 请换 Chrome / Edge / Firefox 等完整内核浏览器`;
+  return `当前浏览器缺少 ${missing}，内核不支持网页推送（X浏览器 / Via 等 WebView 壳浏览器均存在此问题）—— 请更换为 Chrome / Edge / Firefox 等完整内核浏览器`;
 }
 
 /**
@@ -286,19 +286,19 @@ export function explainSubscribeError(e: unknown): Omit<SubscribeFailure, 'at'> 
   if (name === 'NotSupportedError') {
     return {
       kind: 'unsupported',
-      text: '当前浏览器不支持网页推送——常见于手机自带的精简浏览器，或没装谷歌服务的国行安卓机上的 Chrome / Edge。同一台手机上可以换 Firefox 试试（它的推送不经过谷歌），或者用电脑',
+      text: '当前浏览器不支持网页推送——常见于手机自带的精简浏览器，或未安装谷歌服务的国行安卓机上的 Chrome / Edge。可在同一台手机上改用 Firefox（其推送不经过谷歌），或使用电脑',
     };
   }
   if (name === 'AbortError' || /push service|FCM|network/i.test(msg)) {
     return {
       kind: 'channel-unreachable',
-      text: '连不上推送服务器——浏览器接口都在，但底下那条通往推送服务商的路走不通。Chrome / Edge 的网页推送要转交系统里的谷歌服务（GMS）去注册，国行安卓机（华为 / 小米 / OPPO / vivo）出厂就不带 GMS，装了也还得连得上谷歌的服务器。同一台手机上换 Firefox 最有希望（它走 Mozilla 自己的推送服务器，完全不碰谷歌），或者换电脑',
+      text: '无法连接推送服务器——浏览器接口齐全，但与推送服务商之间的线路不通。Chrome / Edge 的网页推送由系统中的谷歌服务（GMS）注册，国行安卓机（华为 / 小米 / OPPO / vivo）出厂不带 GMS，安装后仍需能连接谷歌的服务器。建议在同一台手机上改用 Firefox（使用 Mozilla 的推送服务器，不经过谷歌），或使用电脑',
     };
   }
   if (name === 'InvalidStateError') {
     return {
       kind: 'state',
-      text: '订阅状态冲突（InvalidStateError）——可能旧订阅没清干净，刷新页面或再点一次「重置订阅」',
+      text: '订阅状态冲突（InvalidStateError）——可能旧订阅未完全清除，请刷新页面或再次点击「重置订阅」',
     };
   }
   return { kind: 'unknown', text: `订阅创建失败（${name || 'Error'}：${msg}）` };
@@ -341,7 +341,7 @@ export async function subscribeWithRetry(
       console.warn(`${logPrefix} pushManager.subscribe resolved without a subscription`);
       return fail({
         kind: 'no-subscription',
-        text: '浏览器没给出推送订阅——没报错，也没拿到订阅。换个网络、或者换个浏览器再试试',
+        text: '浏览器未返回推送订阅，也未报错。请更换网络或浏览器后重试',
       });
     }
     if (!isDeadPushEndpoint(sub.endpoint)) {

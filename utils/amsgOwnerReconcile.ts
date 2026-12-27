@@ -27,8 +27,6 @@ export type CloudOwnerConflict = {
 
 /** 上传时撞上停用角色，通知提示弹窗重新对账。 */
 export const AMSG_OWNER_CONFLICT_EVENT = 'amsg2-owner-conflict';
-/** 导入备份后页面会重启，留个标记让重启后的检查用「来自备份」的口径提示。 */
-export const AMSG_OWNER_CHECK_AFTER_IMPORT_LS_KEY = 'amsg2_owner_check_after_import';
 
 type Character = { id: string; name: string };
 

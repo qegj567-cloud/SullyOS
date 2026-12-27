@@ -54,7 +54,7 @@
 
 ### 界面
 
-条目编辑页「启用条目」下方是「启用场景」，收起时显示摘要（全部场景、具体分类名、已选几个场景或「仅应用内勾选时生效」）。展开后分六类：线上私聊、角色主动找你、多人、线下在场、其他 App 玩法、记忆与整理。每类可以整类开关，也可以展开逐个 App / 功能开关；顶部和每类都有「全选开」「全选关」。列表里限定过场景的条目带「限定场景」标记，一个开关都没开的带「未启用场景」，这时只有见面·剧情这类在应用里手动勾选了才会用到。
+条目编辑页「启用条目」下方是「启用场景」，收起时显示摘要（全部场景、具体分类名、已选几个场景或「仅应用内勾选时生效」）。展开后分六类：线上私聊、角色主动联系、多人、线下在场、其他 App 玩法、记忆与整理。每类可以整类开关，也可以展开逐个 App / 功能开关；顶部和每类都有「全选开」「全选关」。列表里限定过场景的条目带「限定场景」标记，一个开关都没开的带「未启用场景」，这时只有见面·剧情这类在应用里手动勾选了才会用到。
 
 「编辑整组」的「整组启用场景」可以保持各条原设置，或把整组统一设成同一套场景。
 
@@ -100,7 +100,7 @@
 
 新加 App 时：
 
-1. 在 `utils/worldbookScenes.ts` 的 `WORLDBOOK_SCENE_CATEGORIES` 里给对应分类加一个子场景（id 用 `分类.名字`，`label` 是界面显示名）。界面上不想单列的加 `hidden`；App 自己挑书的加 `appManaged`。
+1. 在 `utils/worldbookScenes.ts` 的 `WORLDBOOK_SCENE_CATEGORIES` 里给对应分类加一个子场景（id 用 `分类.名字`，`label` 是界面显示名）。界面上不想单列的加 `hidden`；App 自己挑书的加 `appManaged`。这个 App 只有部分构建带时，在 `utils/worldbookSceneEditing.ts` 的 `SCENE_APPS` 登记，见 [`ios-package.md`](./ios-package.md#新增一项按构建区分的内容时改哪里)。编辑面板用的函数都在这个文件里；`worldbookScenes.ts` 会打进主动消息的 Worker，只放登记表和生成时的判定。
 2. 生成请求经 `ContextBuilder.buildCharacterRequest` 等入口时传这个场景。
 3. 跑 `utils/contextPipeline.test.ts` 和 `utils/worldbookScenes.test.ts`。
 
@@ -108,7 +108,7 @@
 
 ### 主动消息
 
-定时主动消息、角色自己约的下一条、离开后消息、见面离开提醒共用同一份 fire_pack 模板。只在其中几种里生效的条目沿用概率条目已有的标记随包携带，另附允许的种类列表，Worker 到点时按这次的种类去掉不允许的条目。本机生成离开后消息和见面离开提醒时已经知道种类，打包时直接按种类筛掉，输出和 Worker 逐字一致（`utils/awayMessage.parity.test.ts`）。种类和场景的对应只写在 `utils/worldbook.ts` 的 `AMSG_PROACTIVE_KIND_SCENES` 一处，Worker 也从这里取。
+定时主动消息、角色自行安排的消息、离开后消息、见面离开提醒共用同一份 fire_pack 模板。只在其中几种里生效的条目沿用概率条目已有的标记随包携带，另附允许的种类列表，Worker 到点时按这次的种类去掉不允许的条目。本机生成离开后消息和见面离开提醒时已经知道种类，打包时直接按种类筛掉，输出和 Worker 逐字一致（`utils/awayMessage.parity.test.ts`）。种类和场景的对应只写在 `utils/worldbook.ts` 的 `AMSG_PROACTIVE_KIND_SCENES` 一处，Worker 也从这里取。
 
 旧 Worker 不认识这份种类列表，会在四种里都带上这些条目。这是接受的退路：主动消息里多一条设定的代价，比该有的设定缺席小；更新 Worker 后就按种类筛。
 

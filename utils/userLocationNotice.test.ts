@@ -17,7 +17,7 @@ it('waits for an explicit choice and acknowledges only once without writing loca
   const onDone = vi.fn(), onConfigure = vi.fn();
   await act(async () => root.render(React.createElement(StrictMode, {}, React.createElement(UserLocationNotice, { onDone, onConfigure }))));
   expect(localStorage.length).toBe(0);
-  const button = [...host.querySelectorAll('button')].find(item => item.textContent === '去设置')!;
+  const button = [...host.querySelectorAll('button')].find(item => item.textContent === '前往设置')!;
   await act(async () => { button.click(); button.click(); });
   expect(onConfigure).toHaveBeenCalledOnce(); expect(onDone).not.toHaveBeenCalled();
   expect(localStorage.getItem(USER_LOCATION_NOTICE_KEY)).toBe('1'); expect(localStorage.length).toBe(1);

@@ -1,0 +1,11 @@
+/* 年度报告开场页的画面：灯从一月到十二月依次亮起，之后只剩落雪、窗光和飞机轻轻起伏。减弱动态效果时停在全亮的样子。 */
+@media (prefers-reduced-motion: no-preference) {
+    .yr-intro-light { animation: yr-intro-light .7s ease-out both; }
+    .yr-intro-plane { animation: yr-intro-float 4.8s ease-in-out infinite alternate; }
+    .yr-intro-window { animation: yr-intro-glow 3.6s ease-in-out infinite alternate; }
+    .yr-intro-snow { animation: yr-intro-fall 22s linear infinite; }
+}
+@keyframes yr-intro-light { from { opacity: 0; } 60% { opacity: 1; } 78% { opacity: .55; } }
+@keyframes yr-intro-float { from { transform: translate(-2px, 3px); } to { transform: translate(2px, -3px); } }
+@keyframes yr-intro-glow { from { opacity: .6; } to { opacity: 1; } }
+@keyframes yr-intro-fall { to { transform: translateY(280px); } }

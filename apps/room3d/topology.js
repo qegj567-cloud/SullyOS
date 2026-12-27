@@ -43,7 +43,7 @@ export function connectedRooms(home,startId,catalog,throughDoors=false){
 export function roomGroups(home,catalog){const seen=new Set(),groups=[];for(const r of home.rooms)if(!seen.has(r.id)){const rooms=connectedRooms(home,r.id,catalog);rooms.forEach(r=>seen.add(r.id));groups.push(rooms);}return groups;}
 export function wallVisible(view,edge,internal=false){return view!=='hidden'&&(view==='auto'||view!=='flat'&&internal||edge==='back'||edge==='left'||view==='dollhouse'&&edge==='right');}
 export function setBoundary(home,roomId,edge,value,catalog){
- const room=home.rooms.find(r=>r.id===roomId),e=ROOM_EDGES[edge];if(!room||!e)throw Error('找不到这面墙');
+ const room=home.rooms.find(r=>r.id===roomId),e=ROOM_EDGES[edge];if(!room||!e)throw Error('未找到该墙面');
  if(!['wall_high','wall_low','wall_fence','open'].includes(value.kind))throw Error('墙体类型不正确');
  if(value.door){const d=value.door;if(!DOOR_KINDS[d.kind]||!Number.isFinite(d.width)||d.width<MIN_DOOR_WIDTH||d.width>e.half*2-.4||!Number.isFinite(d.at)||Math.abs(d.at)+d.width/2>e.half-.2)throw Error('门洞需要至少 1.8 格宽，并完整留在墙内');if(value.kind==='open')throw Error('先立墙，再安装门');}
  const other=neighbor(home,room,edge);

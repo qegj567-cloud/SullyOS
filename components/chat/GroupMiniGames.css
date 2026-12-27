@@ -94,7 +94,7 @@
 .gg-table .gg-secondary { border: 1px solid var(--gg-line); }
 .gg-extra, .gg-actions { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .65rem; }
 .gg-extra { justify-content: flex-end; }
-.gg-extra button, .gg-error button { padding: .45rem .4rem; font-size: .88rem; text-decoration: underline; text-underline-offset: 3px; }
+.gg-extra button, .gg-error button, .gg-status button { flex-shrink: 0; min-height: 40px; padding: .45rem .4rem; font-size: .88rem; text-decoration: underline; text-underline-offset: 3px; }
 .gg-actions > button { flex: 1 1 auto; }
 .gg-note { margin: .55rem 0; }
 .gg-canvas { background: #fffaf0; border: 1px solid var(--gg-line); border-radius: 3px; margin: 0 auto .9rem; max-width: min(100%, 16rem); overflow: hidden; }
@@ -115,9 +115,11 @@
 .gg-ledger li > div > span { text-align: end; flex-shrink: 0; }
 .gg-ledger li > div > .gg-point { color: var(--gg-accent); font-weight: 700; }
 .gg-ledger p { font-size: .91rem; line-height: 1.55; margin: .18rem 0 0; white-space: pre-wrap; }
-.gg-status { padding: 1rem 0; font-size: .93rem; color: var(--gg-muted); }
+.gg-status { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .6rem 0; font-size: .93rem; color: var(--gg-muted); }
 .gg-error { display: flex; align-items: center; gap: .6rem; margin-top: .65rem; padding: .25rem .6rem; background: var(--gg-tint); border-radius: 6px; }
-.gg-error p { margin: 0; flex: 1; font-size: .9rem; }
+.gg-status p { margin: 0; }
+.gg-error > div { flex: 1; min-width: 0; }
+.gg-error p { margin: 0; font-size: .9rem; overflow-wrap: anywhere; }
 @media (hover: hover) {
     .gg-menu button:enabled:hover, .gg-icon:enabled:hover, .gg-secondary:enabled:hover { background: var(--gg-tint); }
     .gg-primary:enabled:hover { background: #753522; }
@@ -134,3 +136,5 @@
     .gg-header { padding-top: .15rem; padding-bottom: .15rem; }
     .gg-canvas { max-width: 10rem; }
 }
+/* 横屏弹出键盘：iOS 的 fixed 和 dvh 仍按整个窗口算，这里只用键盘上方的高度 */
+:where(html[data-sully-short] body.ios-keyboard-open) .gg-table { top: 0; margin-block: 4px auto; max-height: calc(var(--visual-viewport-height, 100dvh) - 8px); }

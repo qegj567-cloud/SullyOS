@@ -155,7 +155,7 @@ export function useGroupVoice(input: {
         if (isTyping || !wasTyping) return;
         const { group: g, characters: chars, apiConfig: config } = latest.current;
         const autoIds = new Set(chars.filter(member => isGroupVoiceActive(g, member)
-            // 关着「收到就自动播放」就不提前合成（理由见 shouldAutoGenerateVoice），点了再合成
+            // 关着「收到后自动播放」就不提前合成（理由见 shouldAutoGenerateVoice），点了再合成
             && shouldAutoGenerateVoice({ autoPlayEnabled: member.chatVoiceAutoPlay })
             && canSynthesizeSpeech(member, config)).map(member => member.id));
         if (!autoIds.size) return;

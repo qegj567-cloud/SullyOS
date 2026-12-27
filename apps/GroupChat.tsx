@@ -1,10 +1,13 @@
 import ChatRecordManager from '../components/chat/ChatRecordManager';
+import { tapArea } from '../components/chat/tapArea';
+import { twemojiUrl } from '../utils/twemoji';
 import { plainChatText } from '../utils/chatPlainText';
 import { putImageBlobDeduped, useBlobRefUrl } from '../utils/blobRef';
+import { imageFailure } from '../hooks/useImagePicker';
 import { useChatNotificationSound } from '../hooks/useChatNotificationSound';
 import ChatRuntimeStyle from '../components/chat/ChatRuntimeStyle';
 import { resolveDialogueApi } from '../utils/characterApi';
-import { loadCharacterContextMessages } from '../utils/chatContextRange';
+import { loadCharacterContextMessages, readLastMessageAt } from '../utils/chatContextRange';
 
 import BlobRefStyle from '../components/chat/BlobRefStyle';
 import React, { useState, useEffect, useRef, useLayoutEffect, useMemo, useCallback, useSyncExternalStore } from 'react';
@@ -15,12 +18,18 @@ import { useOS } from '../context/OSContext';
 import { DB } from '../utils/db';
 import { Message, GroupProfile, GroupNpc, ScheduleSlot, CharacterProfile, MessageType, ChatTheme, EmojiCategory, Emoji, DailySchedule } from '../types';
 import MessageItem, { ThinkingChainBlock } from '../components/chat/MessageItem';
+import { ChatImageGroup } from '../components/chat/ChatImage';
+import { useCropPicker } from '../components/os/ImageCropDialog';
 import { renderGroupMessageBody } from '../components/chat/GroupMessageBody';
 import GroupTopicDate from '../components/chat/GroupTopicDate';
 import GroupMiniGames from '../components/chat/GroupMiniGames';
 import { saveGroupGameRecap } from '../utils/groupChat/gameRecap';
-import { safeResponseJson } from '../utils/safeApi';
-import { createOutputLimitError, describeOutputLimit, isOutputLimitError, isTruncatedCompletionAtOutputLimit, MIN_FIXED_OUTPUT_TOKENS, outputLimitShortMessage, outputLimitIncompleteMessage } from '../utils/outputLimit';
+import GenerationStatus from '../components/os/GenerationStatus';
+import { generationText, useGeneration } from '../hooks/useGeneration';
+import { describeGenerationError, dismissGeneration, getGenerationState, runGeneration, stopGeneration } from '../utils/generationRuns';
+import { useLlmRetryNotice } from '../hooks/useLlmRetryNotice';
+import { logShownInPlace, readFailureAdvice } from '../utils/requestFailure';
+import { createOutputLimitError, describeOutputLimit, isTruncatedCompletionAtOutputLimit, MIN_FIXED_OUTPUT_TOKENS, outputLimitIncompleteMessage } from '../utils/outputLimit';
 import Modal, { MODAL_PRIMARY_BUTTON_CLASS } from '../components/os/Modal';
 import DialogueVoicePanel from '../components/voice/DialogueVoicePanel';
 import type { DialogueLine } from '../utils/elevenLabsStream';
@@ -49,8 +58,9 @@ import ChatHistoryCleanupModal from '../components/chat/ChatHistoryCleanupModal'
 import type { ChatCleanupPlan } from '../utils/chatHistoryCleanup';
 import ChatLayoutSettings from '../components/chat/ChatLayoutSettings';
 import ForwardTargetModal from '../components/chat/ForwardTargetModal';
+import GroupAvatar from '../components/character/GroupAvatar';
 import SelfHarmNoticeCard from '../components/chat/SelfHarmNoticeCard';
-import { dismissSelfHarmNotice, isSelfHarmNoticeDismissed, matchesSelfHarmIntent } from '../utils/selfHarmNotice';
+import { useSelfHarmNotice } from '../hooks/useSelfHarmNotice';
 import { IS_IOS_PACKAGE } from '../utils/iosPackage';
 import { getDailyScheduleForChar } from '../utils/dailySchedule';
 import { isScheduleFeatureOn } from '../utils/scheduleFeature';
@@ -63,6 +73,8 @@ import {
     saveMessageContentFavorite,
 } from '../utils/contentFavorites';
 import { DEFAULT_MEMBER_TIMELINE_CAP } from '../utils/groupChat/timeline';
+import { buildGroupShortcutPrompt } from '../utils/groupChat/appShortcuts';
+import { loadCustomAppChatPrompt } from '../utils/customApps/shortcuts';
 import { buildEmojiContextStr, buildGroupHistoryBlock, buildDirectorInstruction, buildDirectorOutputFormatPrompt, buildDirectorPsychePrompt, buildRoundRobinInstruction } from '../utils/groupChat/prompts';
 import { noteGroupTranslationTurn, noteGroupVoiceTurn, trackGroupTranslationToggle, trackGroupVoiceToggle } from '../utils/groupChat/outputAnalytics';
 import { hasBilingualMarkup, hasVoiceMarkup } from '../utils/groupChat/voice';
@@ -136,8 +148,10 @@ import {
 } from '../utils/groupChat/npc';
 import GroupNpcEditor from '../components/chat/GroupNpcEditor';
 import { safeFetchJson } from '../utils/safeApi';
+import { withReasoningEffort } from '../utils/reasoningEffort';
 import { completeGroupChatWithMcp } from '../utils/groupChat/mcp';
-import { beginGroupRound, endGroupRound, notifyGroupMessagesSaved, stopGroupRound, subscribeGroupMessages } from '../utils/groupChat/roundRegistry';
+import { abortGroupRound, beginGroupRound, endGroupRound, getGroupRoundFailure, notifyGroupMessagesSaved, setGroupRoundFailure, stopGroupRound, subscribeGroupMessages, subscribeGroupRoundFailures } from '../utils/groupChat/roundRegistry';
+import { newGroupRoundLanding, readGroupWindow, settleGroupReroll, type GroupRoundLanding } from '../utils/groupChat/reroll';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
 // 群聊输入区/表情面板使用共享 ChatInputArea。
 import { UsersThree, Money, GearSix, Image as ImageIcon, ArrowsClockwise, PaintBrush, Code, Question, DiceFive, BookOpenText } from '@phosphor-icons/react';
@@ -150,6 +164,10 @@ import { claimLargeImageRoundNotice, LARGE_IMAGE_ROUND_NOTICE } from '../utils/c
 import { loadChatInputPreferences, saveGroupChatInputPreferences } from '../utils/chatInputPreferences';
 import ChatInputSettings from '../components/chat/ChatInputSettings';
 import ChatSettingsSection from '../components/chat/ChatSettingsSection';
+import ChatHistorySearch from '../components/chat/ChatHistorySearch';
+import { ChatHistoryEdge, ChatHistoryReturnBar } from '../components/chat/ChatHistoryWindowBar';
+import { mergeRecentMessages } from '../utils/chatHistoryWindow';
+import { useChatHistoryWindow, type JumpSourcePage } from '../hooks/useChatHistoryWindow';
 import TransferAmountInput from '../components/chat/TransferAmountInput';
 import Switch from '../components/os/Switch';
 import SegmentedControl from '../components/os/SegmentedControl';
@@ -159,11 +177,14 @@ import { useChatDraft } from '../hooks/useChatDraft';
 import TokenImg from '../components/os/TokenImg';
 import { migrateDataUrlToRef } from '../utils/blobRef';
 import { buildReplySnapshotContent } from '../utils/applyAssistantPostProcessing';
+import { readableChatMessageText } from '../utils/chatMessageSearch';
 import ChromeCssEditor from '../components/chat/ChromeCssEditor';
+import { ElementPickOrigin, usePickReopen } from '../utils/elementPickSession';
 import WhiteboxSoundEditor from '../components/chat/WhiteboxSoundEditor';
 import { WhiteboxSound, parseWhiteboxSound, upsertWhiteboxSound, stripWhiteboxSoundDirective, unlockWhiteboxAudio } from '../utils/whiteboxSound';
 import { buildHtmlPrompt } from '../utils/htmlPrompt';
 import { materializeVisionDescriptions } from '../utils/visionApi';
+import { systemCssText, useSystemStyleState } from '../utils/systemStyleState';
 import {
     buildGroupTopicContext,
     buildGroupTopicPrompt,
@@ -175,8 +196,6 @@ import {
     planGroupTopicBatch,
 } from '../utils/groupChat/topicBoxes';
 
-const TWEMOJI_BASE = 'https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72';
-const twemojiUrl = (codepoint: string) => `${TWEMOJI_BASE}/${codepoint}.png`;
 
 // 复用 Chat.tsx 的高颜值样式逻辑，但针对群聊微调
 const PRESET_THEME_GROUP: ChatTheme = {
@@ -206,6 +225,8 @@ const samePreviewContent = (a: GroupStreamPreview | null, b: Pick<GroupStreamPre
 const groupReplyKey = (groupId: string) => `group:${groupId}`;
 // 用户此刻正看着的群（群聊页卸载或在群列表时为空）。一轮的结局提示弹在别处时要带上群名。
 let viewingGroupId: string | undefined;
+// 手动和自动整理公共话题盒共用一个 key：离开群聊页再回来，后台那次还在跑，不能再整理一遍同一段。
+const topicArchiveKey = (groupId: string) => `groupchat:topic:${groupId}`;
 
 // --- Main Component ---
 
@@ -214,12 +235,24 @@ const GroupChat: React.FC = () => {
     const { closeApp, groups, createGroup, updateGroup, deleteGroup, characters, updateCharacter, apiConfig, memoryPalaceConfig, addToast, userProfile, characterGroups, theme: osTheme, updateTheme, customThemes, realtimeConfig } = useOS();
     const reducedBlur = useReducedBlur();
     const [view, setView] = useState<'list' | 'chat'>('list');
+    // 系统样式管着整个系统，只有生效的、写到群聊列表顶栏的才算作者接管，不让横屏铺底叠上去
+    const systemCss = systemCssText(osTheme.systemCustomCss), systemCssRejected = useSystemStyleState(systemCss).rejected;
+    const ownListHeader = !systemCssRejected && systemCss.includes('.sully-group-list-header');
     const [activeGroup, setActiveGroup] = useState<GroupProfile | null>(null);
     const currentGroupId = useRef<string | undefined>(undefined);
-    currentGroupId.current = view === 'chat' ? activeGroup?.id : undefined;
+    const openGroupId = view === 'chat' ? activeGroup?.id : undefined;
+    currentGroupId.current = openGroupId;
     // 收藏跳回原消息：进群后按这条消息取窗口并闪一下。
     const pendingFocusRef = useRef<number | null>(null);
-    const [flashMsgId, setFlashMsgId] = useState<number | null>(null);
+    const scrollRef = useRef<HTMLDivElement>(null);
+    const historyWindow = useChatHistoryWindow(scrollRef);
+    const browsingHistory = historyWindow.range !== null;
+    // 查找页跳到原消息后留在原处隐藏着，「返回搜索结果」时关键词、结果和滚动位置都还在。
+    const [searchPage, setSearchPage] = useState<JumpSourcePage>('closed');
+    const closeHistoryWindow = useCallback(() => {
+        historyWindow.close();
+        setSearchPage('closed');
+    }, [historyWindow.close]);
     useAppShortcut(ShortcutAppID.GroupChat, intent => {
         const target = groups.find(group => group.id === intent.resourceId);
         pendingFocusRef.current = target && typeof intent.messageId === 'number' ? intent.messageId : null;
@@ -227,11 +260,15 @@ const GroupChat: React.FC = () => {
         setActiveGroup(target ? (pendingFocusRef.current !== null ? { ...target } : target) : null); setView(target ? 'chat' : 'list');
         setModalType('none'); setShowPanel('none'); setReplyTarget(null);
         if (activeGroup?.id !== target?.id) setMessages([]);
-        if (intent.resourceId && !target) addToast('这个群聊已不存在，请重新设置槽位', 'error');
+        if (intent.resourceId && !target) addToast('该群聊已不存在，请重新设置槽位', 'error');
     });
     const [messages, setMessages] = useState<Message[]>([]);
     const [totalMsgCount, setTotalMsgCount] = useState(0);
+    /** 等待之后更新界面上的群资料：用户可能已经切到别的群，只在还看着这个群时合并。 */
+    const patchActiveGroup = (groupId: string, patch: Partial<GroupProfile>) =>
+        setActiveGroup(prev => prev?.id === groupId ? { ...prev, ...patch } : prev);
     const MESSAGE_PAGE_SIZE = 50;
+    const HISTORY_FULL_COUNT = 999999;
     const [visibleCount, setVisibleCount] = useState(MESSAGE_PAGE_SIZE);
     const draft = useChatDraft(activeGroup?.id);
     const setInput = draft.set;
@@ -242,8 +279,10 @@ const GroupChat: React.FC = () => {
     const [mcpStatuses, setMcpStatuses] = useState<SessionKeyedState<string>>({});
     const mcpStatus = (activeGroup && mcpStatuses[activeGroup.id]) || '';
     const setGroupMcpStatus = (groupId: string, text: string) => setMcpStatuses(all => setSessionEntry(all, groupId, text || null));
-    /** 群公共话题盒整理状态——非空时显示顶部胶囊状态条 */
-    const [groupPalaceStatus, setGroupPalaceStatus] = useState<string>('');
+    const roundFailure = useSyncExternalStore(subscribeGroupRoundFailures, () => activeGroup ? getGroupRoundFailure(activeGroup.id) : null, () => null);
+    /** 正在看的这个群的公共话题盒整理；进行中时显示顶部胶囊状态条。 */
+    const topicArchive = useGeneration(topicArchiveKey(activeGroup?.id ?? ''));
+    const isSummarizing = topicArchive.running;
 
     // 公共成盒异步完成时使用最新角色名与成员资料，避免长回复期间闭包数据过期。
     const charactersRef = useRef(characters);
@@ -253,6 +292,7 @@ const GroupChat: React.FC = () => {
     // 闭包里的 messages 是触发那一刻的旧值，长度会越算越小
     const messagesRef = useRef<Message[]>([]);
     messagesRef.current = messages;
+    const retryNotice = useLlmRetryNotice(`group:${activeGroup?.id}`);
     const isTypingRef = useRef(isTyping);
     isTypingRef.current = isTyping;
 
@@ -283,8 +323,6 @@ const GroupChat: React.FC = () => {
     const [replyTarget, setReplyTarget] = useState<Message | null>(null);
     const [editContent, setEditContent] = useState('');
     const [preserveContext, setPreserveContext] = useState(true);
-    const [isSummarizing, setIsSummarizing] = useState(false);
-    const [summaryProgress, setSummaryProgress] = useState('');
     const [topicPendingCount, setTopicPendingCount] = useState(0);
     const [editingTopicBoxId, setEditingTopicBoxId] = useState<string | null>(null);
     const [topicTitleDraft, setTopicTitleDraft] = useState('');
@@ -310,8 +348,13 @@ const GroupChat: React.FC = () => {
     const [profileMemberId, setProfileMemberId] = useState<string | null>(null);
     const [profileSchedule, setProfileSchedule] = useState<DailySchedule | null>(null);
     const [decorationCollapsed, setDecorationCollapsed] = useState(false);
+    // 「选择元素」从群聊白框出发，选完回到同一个群的白框页
+    const pickRound = usePickReopen(ShortcutAppID.GroupChat, origin => groups.some(group => group.id === origin.groupId), origin => {
+        if (activeGroup?.id !== origin.groupId) { setActiveGroup(groups.find(group => group.id === origin.groupId)!); setMessages([]); }
+        setView('chat'); setShowPanel('none'); setDecorationCollapsed(false); setModalType('chrome-css');
+    });
     const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
-    const [showSelfHarmNotice, setShowSelfHarmNotice] = useState(false);
+    const selfHarmNotice = useSelfHarmNotice();
     useEffect(() => { setVoiceDialogueLines(null); }, [activeGroup?.id, view]);
 
     // Data State
@@ -345,33 +388,31 @@ const GroupChat: React.FC = () => {
     const [selectedPacketId, setSelectedPacketId] = useState<number | null>(null);
     
     // Refs
-    const scrollRef = useRef<HTMLDivElement>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
-    const groupAvatarInputRef = useRef<HTMLInputElement>(null);
     // 流式预览按群各存一份；交接截止 id 也跟着所属的群走，不会把别的群的新消息藏掉。
     const [streamPreviews, setStreamPreviews] = useState<SessionKeyedState<GroupStreamPreview>>({});
     const streamPreview = (activeGroup && streamPreviews[activeGroup.id]) || null;
     const setGroupStreamPreview = (groupId: string, update: GroupStreamPreview | null | ((prev: GroupStreamPreview | null) => GroupStreamPreview | null)) =>
         setStreamPreviews(all => setSessionEntry(all, groupId, typeof update === 'function' ? update(all[groupId] ?? null) : update));
-    const topicArchiveLockRef = useRef(false);
     // 白框提示音回合计时（对齐私聊 Chat.tsx 的 soundSyncRef 方案）
     const SOUND_ROUND_GAP_MS = 3000;
     const soundSyncRef = useRef<{ groupId: string | null; maxId: number | null; lastAt: number | null }>({ groupId: null, maxId: null, lastAt: null });
+
+    // 换群、回群列表都离开旧消息窗口，查找页一起关掉；要排在下面读库之前
+    useEffect(() => { closeHistoryWindow(); }, [openGroupId, closeHistoryWindow]);
 
     // 进群就读库：从群列表点回同一个群拿到的是同一个对象，只盯 activeGroup 的话不会重读，
     // 期间后台那一轮落的消息就看不到。
     useEffect(() => {
         if (activeGroup && view === 'chat') {
+            const groupId = activeGroup.id;
             const focusId = pendingFocusRef.current;
             pendingFocusRef.current = null;
-            setVisibleCount(MESSAGE_PAGE_SIZE);
-            if (focusId === null) {
-                DB.getRecentGroupMessagesWithCount(activeGroup.id, MESSAGE_PAGE_SIZE).then(({ messages: msgs, totalCount }) => {
-                    setMessages(msgs);
-                    setTotalMsgCount(totalCount);
-                });
-            } else {
-                void focusGroupMessage(activeGroup.id, focusId);
+            if (focusId !== null) {
+                void focusGroupMessage(groupId, focusId).then(focused => { if (!focused) void loadRecentMessages(groupId); });
+            } else if (!historyWindow.isOpen()) {
+                // 改群设置、后台成盒也会换新的群对象：正在翻旧消息就留在原处，不重读
+                void loadRecentMessages(groupId);
             }
             // Fetch emojis AND categories
             Promise.all([DB.getEmojis(), DB.getEmojiCategories()]).then(([es, cats]) => {
@@ -381,23 +422,42 @@ const GroupChat: React.FC = () => {
         }
     }, [activeGroup, view]);
 
-    // 窗口一直取到目标消息为止（与「加载历史消息」同一种取法），贴底之后再滚到它。
-    const focusGroupMessage = async (groupId: string, messageId: number) => {
-        const all = await DB.getGroupMessages(groupId);
-        const index = all.findIndex(m => m.id === messageId);
-        const count = index >= 0 ? Math.max(MESSAGE_PAGE_SIZE, all.length - index) : MESSAGE_PAGE_SIZE;
-        const { messages: msgs, totalCount } = await DB.getRecentGroupMessagesWithCount(groupId, count);
+    // 翻旧消息时列表是整段记录：只读到末尾一截的结果接在前面那段后面。
+    const applyRecentMessages = (groupId: string, msgs: Message[], totalCount: number) => {
         if (currentGroupId.current !== groupId) return;
-        setVisibleCount(count);
-        setMessages(msgs);
+        setMessages(prev => historyWindow.isOpen() ? mergeRecentMessages(prev, msgs) : msgs);
         setTotalMsgCount(totalCount);
-        if (index < 0) { addToast('这条记录已不在群聊里', 'info'); return; }
-        setFlashMsgId(messageId);
-        requestAnimationFrame(() => requestAnimationFrame(() => {
-            pendingMediaAutoScrollIdRef.current = null;
-            scrollRef.current?.querySelector('.group-chat-focus-target')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }));
-        window.setTimeout(() => setFlashMsgId(current => current === messageId ? null : current), 2200);
+    };
+    const loadRecentMessages = async (groupId: string) => {
+        setVisibleCount(MESSAGE_PAGE_SIZE);
+        const { messages: msgs, totalCount } = await readGroupWindow(groupId, MESSAGE_PAGE_SIZE);
+        applyRecentMessages(groupId, msgs, totalCount);
+    };
+
+    // 跳到旧消息：只挂目标前后一小段，滑到边缘再续载（同私聊）。返回有没有跳成。
+    const focusGroupMessage = async (groupId: string, messageId: number): Promise<boolean> => {
+        let all: Message[];
+        try {
+            all = (await readGroupWindow(groupId, HISTORY_FULL_COUNT)).messages;
+        } catch (error) {
+            console.warn('[GroupChat] 跳转到旧消息时读取聊天记录失败', error);
+            addToast('读取聊天记录失败，请重试', 'error');
+            return false;
+        }
+        if (currentGroupId.current !== groupId) return false;
+        const index = all.findIndex(m => m.id === messageId);
+        if (index < 0) { addToast('该记录已不在群聊中', 'info'); return false; }
+        setMessages(all);
+        setTotalMsgCount(all.length);
+        setShowPanel('none');
+        historyWindow.open(messageId, index, all.length, () => scrollRef.current?.querySelector('.group-chat-focus-target'));
+        return true;
+    };
+    const handleBackToCurrent = async () => {
+        if (!activeGroup) return;
+        closeHistoryWindow();
+        await loadRecentMessages(activeGroup.id);
+        requestAnimationFrame(() => { scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' }); });
     };
 
     // 名片里的日程按该成员自己的时区读当天那份，只读本机，不生成
@@ -459,7 +519,8 @@ const GroupChat: React.FC = () => {
     const handleChatScroll = useCallback(() => {
         const scroller = scrollRef.current;
         if (scroller && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > 96) pendingMediaAutoScrollIdRef.current = null;
-    }, []);
+        historyWindow.handleScroll();
+    }, [historyWindow.handleScroll]);
 
     // 白框提示音：成员新发的消息成为群里最后一条时响一次（用户自己/翻旧消息不响）。
     // 逻辑对齐私聊 Chat.tsx——切群只记基线不播、回合内多气泡只响首条、基线只增不减。
@@ -485,7 +546,12 @@ const GroupChat: React.FC = () => {
         sync.maxId = sync.maxId == null ? lastId : Math.max(sync.maxId, lastId);
     }, [messages, activeGroup?.id, activeGroup?.chromeCustomCss, activeGroup?.chatSound, osTheme.chatChromeCustomCss, osTheme.chatSound]);
 
-    const displayMessages = useMemo(() => messages.slice(-visibleCount), [messages, visibleCount]);
+    useEffect(() => { historyWindow.syncTotal(messages.length); }, [messages.length, historyWindow.syncTotal]);
+    const displayMessages = useMemo(() => historyWindow.range
+        ? messages.slice(historyWindow.range.start, historyWindow.range.end)
+        : messages.slice(-visibleCount), [messages, visibleCount, historyWindow.range]);
+    // 窗口下方还有没挂上的新消息时，正在生成的预览不接在旧消息后面
+    const hasNewerHistoryWindow = !!historyWindow.range && historyWindow.range.end < messages.length;
     // 落库交接期间，本轮刚落库的成员消息先不画，预览清掉时一起出现（同私聊 streamingHandoverIds）。
     const handoverAfterId = streamPreview?.handoverAfterId;
     const renderedMessages = useMemo(() => handoverAfterId == null
@@ -504,18 +570,17 @@ const GroupChat: React.FC = () => {
     // 发消息/派发气泡后刷新消息窗口：只取"当前窗口 + 新增"这么多条并同步总数。
     // 之前每条气泡都 getGroupMessages 全表读，且 totalMsgCount 不更新，
     // 导致发送后"加载历史消息"按钮的计数失真（甚至消失）
-    const refreshMessages = async (groupId: string) => {
-        const { messages: msgs, totalCount } = await DB.getRecentGroupMessagesWithCount(groupId, visibleCount);
-        if (currentGroupId.current === groupId) {
-            setMessages(msgs);
-            setTotalMsgCount(totalCount);
-        }
+    // 翻旧消息时按整段重读（领红包会改旧消息）；回复途中逐条落库的通知只读末尾一截，不每条气泡读一遍全部历史。
+    const refreshMessages = async (groupId: string, tailOnly = false) => {
+        const count = !historyWindow.isOpen() ? visibleCount : tailOnly ? MESSAGE_PAGE_SIZE : HISTORY_FULL_COUNT;
+        const { messages: msgs, totalCount } = await readGroupWindow(groupId, count);
+        applyRecentMessages(groupId, msgs, totalCount);
         return msgs;
     };
     // 一轮回复落的消息经模块里的通知送到当前挂着的这一页（发起那一轮的页面可能早已卸载）。
     const refreshMessagesRef = useRef(refreshMessages);
     refreshMessagesRef.current = refreshMessages;
-    useEffect(() => subscribeGroupMessages(groupId => refreshMessagesRef.current(groupId)), []);
+    useEffect(() => subscribeGroupMessages(groupId => refreshMessagesRef.current(groupId, true)), []);
     useEffect(() => {
         viewingGroupId = view === 'chat' ? activeGroup?.id : undefined;
         return () => { viewingGroupId = undefined; };
@@ -554,7 +619,7 @@ const GroupChat: React.FC = () => {
         if (!selectedMessage) return;
         const targetId = selectedMessage.id;
         if (!(await requestConfirm({
-            title: '删除这条群消息？',
+            title: '删除此群消息？',
             message: '删除后不可恢复。',
             confirmText: '删除',
         }))) return;
@@ -625,8 +690,7 @@ const GroupChat: React.FC = () => {
         const selectedMsgs = messages.filter(m => selectedMsgIds.has(m.id)).sort((a, b) => a.id - b.id);
         if (selectedMsgs.length === 0) return;
         const previewLines = selectedMsgs.slice(0, 4).map(m => {
-            const text = m.type === 'text' ? plainChatText(m.content).slice(0, 30)
-                : `[${m.type === 'image' ? '图片' : m.type === 'emoji' ? '表情' : m.type === 'transfer' ? '红包' : '卡片'}]`;
+            const text = m.type === 'transfer' ? '[红包]' : readableChatMessageText(m, { char: senderNameOf(m), user: userProfile.name }).slice(0, 30);
             return `${senderNameOf(m)}: ${text}`;
         });
         if (selectedMsgs.length > 4) previewLines.push(`... 共 ${selectedMsgs.length} 条消息`);
@@ -706,11 +770,8 @@ const GroupChat: React.FC = () => {
         if (!plan.groupId || currentGroupId.current !== plan.groupId) return;
         setSelectedMessage(null);
         exitSelection();
-        setVisibleCount(MESSAGE_PAGE_SIZE);
-        const { messages: msgs, totalCount } = await DB.getRecentGroupMessagesWithCount(plan.groupId, MESSAGE_PAGE_SIZE);
-        if (currentGroupId.current !== plan.groupId) return;
-        setMessages(msgs);
-        setTotalMsgCount(totalCount);
+        closeHistoryWindow();
+        await loadRecentMessages(plan.groupId);
     };
 
     // 表情库改动后重读；表情名单在每位角色的云端快照里，和私聊一样全体打脏
@@ -722,44 +783,32 @@ const GroupChat: React.FC = () => {
         markAmsgStateDirtyForAll({ characters, userProfile, groups, realtimeConfig });
     };
 
+    /** 重新生成最后一轮：消息列表末尾连续的成员与群友消息。 */
+    const rerollLastRound = () => {
+        let start = messages.length;
+        while (start > 0 && messages[start - 1].role === 'assistant') start--;
+        autoReply.cancel();
+        trackEvent('重新生成群聊回复');
+        // 把被换掉的那轮当旧稿交给模型，让它知道这是重写、别复读（对应私聊的 rerollPrompt）。
+        // 旧回复这时只从界面和提示词里拿掉，新的一轮全部落库后才删（settleReroll）。
+        // 群聊不注入情绪 buff，私聊重 roll 的 skipEmotionInjection 在这里没有对应的东西要清。
+        void triggerGroupAI(undefined, { rerollOriginals: messages.slice(start) });
+    };
+
     const handleReroll = async () => {
         if (!canReroll) return;
-        
-        const lastMsg = messages[messages.length - 1];
-        if (lastMsg.role !== 'assistant') return;
-
-        // Find all contiguous assistant messages at the end
-        const toDeleteIds: number[] = [];
-        let index = messages.length - 1;
-        while (index >= 0 && messages[index].role === 'assistant') {
-            toDeleteIds.push(messages[index].id);
-            index--;
-        }
-
-        if (toDeleteIds.length === 0) return;
-
         if (!(await requestConfirm({
             title: '重新生成上一轮群聊回复？',
-            message: '当前最后一轮成员回复将被删除并重新生成。',
+            message: '新回复生成后，将替换当前最后一轮成员回复。中途停止或生成失败时保留原回复。',
             confirmText: '重新生成',
             variant: 'warning',
         }))) return;
         if (!canReroll || isTyping || isTypingRef.current) return;
-
-        autoReply.cancel();
-        await DB.deleteMessages(toDeleteIds);
-        groupVoice.discardVoice(toDeleteIds);
-        // 生成可能失败或被取消，删掉的那轮回复也得让成员快照知道
-        markGroupMembersDirty(activeGroup?.members || []);
-        const newHistory = messages.slice(0, index + 1);
-        setMessages(newHistory);
-        addToast('回溯对话中...', 'info');
-        trackEvent('重新生成群聊回复');
-
-        // 把删掉的那轮当旧稿交给模型，让它知道这是重写、别复读（对应私聊的 rerollPrompt）。
-        // 群聊不注入情绪 buff，私聊重 roll 的 skipEmotionInjection 在这里没有对应的东西要清。
-        triggerGroupAI(newHistory, { rerollOriginals: messages.slice(index + 1) });
+        rerollLastRound();
     };
+
+    /** 失败处的重试：用户的话已经在库里，直接再跑一轮，不重复写入。 */
+    const retryRound = () => { if (roundFailure?.reroll) rerollLastRound(); else void triggerGroupAI(); };
 
     // --- Logic: Group Management ---
 
@@ -800,27 +849,23 @@ const GroupChat: React.FC = () => {
         // 走 context 的 updateGroup：同步内存 groups + DB，避免退出后读回旧值
         await updateGroup(activeGroup.id, updates);
         setInputPreferences(saveGroupChatInputPreferences(settingsInputPreferences));
-        setActiveGroup({ ...activeGroup, ...updates });
+        patchActiveGroup(activeGroup.id, updates);
         setModalType('none');
         addToast(finalizedNpcs.renamed ? `群信息已更新，${finalizedNpcs.renamed} 位重名的群友已自动改名` : '群信息已更新', 'success');
     };
 
-    const handleGroupAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (!file || !activeGroup) return;
-        try {
-            const base64 = await processImage(file);
-            // 群头像存令牌，二进制单独躺在 blob_assets 里；转不动时原样还回 data URL，图不会丢
-            const avatar = await migrateDataUrlToRef(base64);
-            // 走 context 的 updateGroup：同步内存 groups + DB，
-            // 否则只改了本地 activeGroup，退出回列表/再次进群会读回旧头像（恢复默认）
-            await updateGroup(activeGroup.id, { avatar });
-            setActiveGroup({ ...activeGroup, avatar });
-            addToast('群头像已修改', 'success');
-        } catch (err: any) {
-            addToast('图片处理失败', 'error');
-        }
-    };
+    // 裁剪期间可能从通知切到别的群，存给打开选图时的那个
+    const groupAvatarTargetRef = useRef<string | null>(null);
+    const groupAvatarPicker = useCropPicker('群头像', async blob => {
+        const targetId = groupAvatarTargetRef.current;
+        if (!targetId) return;
+        const { token: avatar } = await putImageBlobDeduped(blob);
+        // 走 context 的 updateGroup：同步内存 groups + DB，
+        // 否则只改了本地 activeGroup，退出回列表/再次进群会读回旧头像（恢复默认）
+        await updateGroup(targetId, { avatar });
+        setActiveGroup(prev => prev?.id === targetId ? { ...prev, avatar } : prev);
+        addToast('群头像已修改', 'success');
+    });
 
     const toggleMemberSelection = (id: string) => {
         const next = new Set(selectedMembers);
@@ -833,9 +878,11 @@ const GroupChat: React.FC = () => {
         const targetGroup = groups.find(g => g.id === id);
         if (!(await requestConfirm({
             title: `解散群聊「${targetGroup?.name || ''}」？`,
-            message: '群消息、群记忆以及成员私聊里关联的话题盒卡片都会被永久清除。',
+            message: '群消息、群记忆以及成员私聊中关联的话题盒卡片都会被永久清除。',
             confirmText: '解散群聊',
         }))) return;
+        abortGroupRound(id);
+        stopGeneration(topicArchiveKey(id));
         // 清理旧版本可能留下的群记忆副本，以及公共话题盒投递到成员私聊的卡片。
         try {
             const result = await deleteGroupMemoriesByGroupId(id);
@@ -886,6 +933,7 @@ const GroupChat: React.FC = () => {
 
         // Refresh local state
         const remaining = preserveContext ? allGroupMsgs.slice(-10) : [];
+        closeHistoryWindow();
         setMessages(remaining);
         setTotalMsgCount(remaining.length);
 
@@ -913,6 +961,8 @@ const GroupChat: React.FC = () => {
             if (textSendingRef.current) return;
             textSendingRef.current = true;
         }
+        // 发消息隐含「回到当前聊天」（同私聊）
+        if (historyWindow.isOpen()) closeHistoryWindow();
         const finishSend = autoReply.beginSend(activeGroup.id);
         let sent = false;
         // 和私聊一样进函数就清空输入框：写库要等一会儿，清晚了连点两下会存成两条。
@@ -961,6 +1011,7 @@ const GroupChat: React.FC = () => {
                 return;
             }
             sent = true;
+            setGroupRoundFailure(activeGroup.id, null);
             await refreshMessages(activeGroup.id);
             markGroupMembersDirty(activeGroup.members);
 
@@ -985,7 +1036,7 @@ const GroupChat: React.FC = () => {
             // 不 await 弹窗：等用户点掉期间不该一直挂着发送暂停。
             if (await claimLargeImageRoundNotice([...messages, { role: 'user', type: 'image', content }])) void requestConfirm(LARGE_IMAGE_ROUND_NOTICE);
         } catch (err) {
-            addToast('图片发送失败', 'error');
+            addToast(imageFailure('群聊图片', err, file), 'error');
         } finally {
             // 实际发送由 handleSendMessage 标记；这里仅覆盖图片处理期间的等待。
             finishImage(false);
@@ -1008,10 +1059,10 @@ const GroupChat: React.FC = () => {
         if (packetTab === 'lucky') {
             const shares = parseInt(packetShares, 10);
             if (!Number.isFinite(shares) || shares < 1) { addToast('份数至少 1 份', 'error'); return; }
-            if (total / shares < 0.01) { addToast('每份至少 0.01，份数太多啦', 'error'); return; }
+            if (total / shares < 0.01) { addToast('每份至少 0.01，份数过多', 'error'); return; }
             meta = makePacketMeta({ packetType: 'lucky', totalAmount: total, shares, note: packetNote, now: Date.now() });
         } else {
-            if (!packetTargetId) { addToast('选一位成员作为专属红包对象', 'error'); return; }
+            if (!packetTargetId) { addToast('请选择一位成员作为专属红包对象', 'error'); return; }
             meta = makePacketMeta({ packetType: 'direct', totalAmount: total, targetId: packetTargetId, note: packetNote, now: Date.now() });
         }
         handleSendMessage('[红包]', 'transfer', meta);
@@ -1046,10 +1097,10 @@ const GroupChat: React.FC = () => {
         if (!outcome.ok) {
             const reasonText: Record<string, string> = {
                 expired: '红包已过期',
-                already_claimed: '你已经抢过这个红包了',
-                sold_out: '手慢了，红包已被领完',
-                not_target: '这个红包不是发给你的',
-                not_pending: '红包已经被处理过了',
+                already_claimed: '你已领取过该红包',
+                sold_out: '红包已被领完',
+                not_target: '该红包并非发给你',
+                not_pending: '红包已被处理',
             };
             addToast(reasonText[outcome.reason] || '操作失败', 'info');
         } else {
@@ -1168,20 +1219,24 @@ const GroupChat: React.FC = () => {
         if (selectionMode) return;
         const currentLastId = messages.length > 0 ? messages[messages.length - 1].id : null;
         if (currentLastId !== lastMsgIdRef.current) {
-            pendingMediaAutoScrollIdRef.current = currentLastId;
-            scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+            // 翻旧消息时不被新消息拉走
+            pendingMediaAutoScrollIdRef.current = browsingHistory ? null : currentLastId;
+            if (!browsingHistory) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
             lastMsgIdRef.current = currentLastId;
         }
-    }, [messages, activeGroup?.id, selectionMode, view]);
+    }, [messages, activeGroup?.id, selectionMode, view, browsingHistory]);
     // 「成员正在输入」提示出现时露出它
     useLayoutEffect(() => {
-        if (isTyping && scrollRef.current && !selectionMode) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+        if (isTyping && scrollRef.current && !selectionMode && !browsingHistory) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }, [isTyping]);
+    useLayoutEffect(() => {
+        if (roundFailure && scrollRef.current && !selectionMode) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }, [roundFailure]);
     // 预览变化时贴底，和私聊流式预览一样跟着长。
     useLayoutEffect(() => {
-        if (streamPreview && scrollRef.current && !selectionMode) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+        if (streamPreview && scrollRef.current && !selectionMode && !browsingHistory) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }, [streamPreview, selectionMode]);
-    useChatViewportAnchor(scrollRef, activeGroup?.id, view === 'chat' && !selectionMode);
+    useChatViewportAnchor(scrollRef, activeGroup?.id, view === 'chat' && !selectionMode && !browsingHistory);
 
     // 表情面板按分类过滤（对齐私聊 ChatInputArea 的行为）
     const filteredEmojis = useMemo(() => emojis.filter(e => {
@@ -1290,14 +1345,14 @@ const GroupChat: React.FC = () => {
 
         // includeProcessed=true：私聊被记忆宫殿归档（高水位以下）后仍然算"聊过"，
         // 否则全量归档过的角色会被误报成"从未私聊过"
-        const [lastPrivate] = await DB.getRecentMessagesByCharId(member.id, 1, true);
+        const lastPrivateAt = await readLastMessageAt(member.id, true);
         // 私聊+群聊合并时间线：私聊侧遵守角色的原文范围，再与本群独立窗口合并。
         const privateMsgs = await loadCharacterContextMessages(member);
         const volatile = await buildGroupMemberVolatileSection({
             member: recalled,
             userName: userProfile.name,
             trace,
-            privateGap: describePrivateGap(lastPrivate?.timestamp, Date.now()),
+            privateGap: describePrivateGap(lastPrivateAt, Date.now()),
             privateMsgs,
             liveGroupMsgs,
             timelineCap,
@@ -1317,7 +1372,8 @@ const GroupChat: React.FC = () => {
         const msgs = messagesRef.current;
         for (let i = msgs.length - 1; i >= 0; i--) {
             const m = msgs[i];
-            if (m.type && m.type !== 'text') continue;
+            // 用户可能已经切到别的群，这时 messagesRef 里是别的群的消息
+            if (m.groupId !== activeGroup?.id || (m.type && m.type !== 'text')) continue;
             const c = typeof m.content === 'string' ? m.content : '';
             if (c && (c.includes(snippet) || snippet.includes(c))) {
                 return {
@@ -1334,44 +1390,47 @@ const GroupChat: React.FC = () => {
     const createNextGroupTopicBox = async (force: boolean = false): Promise<boolean> => {
         // 话题盒总结是辅助任务：走记忆副 API，没配时回退全局主 API（与私聊的记忆整理同一个解析函数）
         const summaryApi = resolveAuxiliaryApi(memoryPalaceConfig?.lightLLM, apiConfig);
-        if (!activeGroup || topicArchiveLockRef.current || !isRunnableLlmApi(summaryApi)) return false;
-        const groupForArchive = activeGroup;
-        topicArchiveLockRef.current = true;
-        if (force) setIsSummarizing(true);
-        try {
-            const allMsgs = await DB.getGroupMessages(groupForArchive.id);
-            const batchPlan = planGroupTopicBatch(allMsgs, groupForArchive.archivedThroughMessageId || 0, force);
-            setTopicPendingCount(groupTopicPendingCount(allMsgs, groupForArchive.archivedThroughMessageId || 0));
-            if (!batchPlan) {
-                if (force) addToast(`最近 ${GROUP_TOPIC_HOT_ZONE} 条会保留原文；热区以前暂无可整理记录`, 'info');
-                return false;
-            }
-            setGroupPalaceStatus(`正在把 ${batchPlan.messages.length} 条旧群聊整理成公共话题盒…`);
-            setSummaryProgress(`正在整理 ${batchPlan.messages.length} 条旧群聊…`);
+        if (!activeGroup) return false;
+        const groupId = activeGroup.id;
+        const key = topicArchiveKey(groupId);
+        if (getGenerationState(key).status === 'running') return false;
+        const toast = roundToastFor(activeGroup);
+        const viewing = () => viewingGroupId === groupId;
+        const runnable = isRunnableLlmApi(summaryApi);
+        if (!runnable && !force) return false;
+        // 一轮回复可能跑了几分钟，归档进度以库里最新的群资料为准
+        const groupForArchive = (await DB.getGroups()).find(g => g.id === groupId);
+        if (!groupForArchive) return false;
+        const allMsgs = await DB.getGroupMessages(groupId);
+        const batchPlan = planGroupTopicBatch(allMsgs, groupForArchive.archivedThroughMessageId || 0, force);
+        if (viewing()) setTopicPendingCount(groupTopicPendingCount(allMsgs, groupForArchive.archivedThroughMessageId || 0));
+        if (!batchPlan) {
+            if (force) toast(`最近 ${GROUP_TOPIC_HOT_ZONE} 条会保留原文；热区以前暂无可整理记录`, 'info');
+            return false;
+        }
+        const box = await runGeneration(key, `正在将 ${batchPlan.messages.length} 条旧群聊整理为公共话题盒`, async gen => {
+            if (!runnable) throw new Error('尚未配置 API。请在「设置」中填写 API 地址和模型。');
             const prompt = buildGroupTopicPrompt(groupForArchive, batchPlan.messages, charactersRef.current, userProfile.name);
-            const response = await fetch(`${summaryApi.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+            const data = await safeFetchJson(`${summaryApi.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${summaryApi.apiKey || 'sk-none'}` },
-                body: JSON.stringify({ model: summaryApi.model, messages: [{ role: 'user', content: prompt }], temperature: 0.3, max_tokens: MIN_FIXED_OUTPUT_TOKENS }),
-                __sullyMeta: { appId: 'groupchat', appName: '群聊', purpose: '群话题归档总结' },
-            } as RequestInit);
-            if (!response.ok) throw new Error(`API 返回 ${response.status}`);
-            const data = await safeResponseJson(response, undefined, { fixedOutputLimit: true });
-            const parsed = parseGroupTopicBox(data.choices?.[0]?.message?.content || '');
+                body: JSON.stringify(withReasoningEffort({ model: summaryApi.model, messages: [{ role: 'user', content: prompt }], temperature: 0.3, max_tokens: MIN_FIXED_OUTPUT_TOKENS }, summaryApi)),
+                signal: gen.signal,
+                __sullyFixedOutputLimit: true,
+            }, 0, 0, { appId: 'groupchat', appName: '群聊', purpose: '群话题归档总结' });
+            const parsed = parseGroupTopicBox(readAssistantMessage(data.choices?.[0]?.message).content);
             // 被截断导致的解析失败直接说原因，重试没用
-            if (!parsed) throw new Error(isTruncatedCompletionAtOutputLimit(data) ? outputLimitIncompleteMessage(true) : '总结格式无法解析');
+            if (!parsed) throw new Error(isTruncatedCompletionAtOutputLimit(data) ? outputLimitIncompleteMessage(true) : '模型返回的内容格式有误。请重新整理。');
+            gen.commit();
 
             const box = makeGroupTopicBox(groupForArchive, batchPlan.messages, parsed.title, parsed.summary);
-            const updatedGroup: GroupProfile = {
-                ...groupForArchive,
-                topicBoxes: [...(groupForArchive.topicBoxes || []), box],
-                archivedThroughMessageId: box.sourceEndMessageId,
-            };
-            await updateGroup(groupForArchive.id, {
-                topicBoxes: updatedGroup.topicBoxes,
-                archivedThroughMessageId: updatedGroup.archivedThroughMessageId,
-            });
-            setActiveGroup(updatedGroup);
+            // 整理要等很久，期间改过的盒子和群设置照留，只加上这一个；群已解散就不写、也不发卡片
+            const updated = await updateGroup(groupId, latest => ({
+                topicBoxes: [...(latest.topicBoxes || []), box],
+                archivedThroughMessageId: Math.max(latest.archivedThroughMessageId || 0, box.sourceEndMessageId),
+            }));
+            if (!updated) return undefined;
+            patchActiveGroup(groupId, { topicBoxes: updated.topicBoxes, archivedThroughMessageId: updated.archivedThroughMessageId });
 
             // 成盒时给所有当前成员一张私聊卡。正文可被私聊上下文/归档正常解析；
             // metadata 保留引用，后续编辑/删除公共盒时同步这些卡片。
@@ -1384,20 +1443,14 @@ const GroupChat: React.FC = () => {
             })));
             // 话题盒卡片是直接写进成员私聊历史的，也就是 fire_pack 转写的直接来源
             markGroupMembersDirty(groupForArchive.members);
-            const remaining = groupTopicPendingCount(allMsgs, box.sourceEndMessageId);
-            setTopicPendingCount(remaining);
-            addToast(`「${box.title}」已成盒，并送达 ${groupForArchive.members.length} 位成员私聊`, 'success');
-            return true;
-        } catch (err: any) {
-            console.warn('[GroupChat] 公共话题盒整理失败:', err);
-            if (force) addToast(isOutputLimitError(err) ? `话题盒整理失败。${outputLimitShortMessage(err.fixedLimit)}` : `话题盒整理失败：${err.message || err}`, 'error');
-            return false;
-        } finally {
-            topicArchiveLockRef.current = false;
-            setGroupPalaceStatus('');
-            setSummaryProgress('');
-            if (force) setIsSummarizing(false);
-        }
+            return box;
+        });
+        // 自动整理失败不打扰，只留日志；手动的在群设置原处显示
+        if (!force) dismissGeneration(key);
+        if (!box) return false;
+        if (viewing()) setTopicPendingCount(groupTopicPendingCount(allMsgs, box.sourceEndMessageId));
+        toast(`「${box.title}」已成盒，并送达 ${groupForArchive.members.length} 位成员私聊`, 'success');
+        return true;
     };
 
     const runGroupTopicArchive = () => {
@@ -1408,14 +1461,19 @@ const GroupChat: React.FC = () => {
     const saveTopicBoxEdit = async (boxId: string) => {
         if (!activeGroup || !topicTitleDraft.trim() || !topicSummaryDraft.trim()) return;
         const now = Date.now();
-        const nextBoxes = (activeGroup.topicBoxes || []).map(box => box.id === boxId
-            ? { ...box, title: topicTitleDraft.trim(), summary: topicSummaryDraft.trim(), updatedAt: now }
-            : box);
-        const updated = { ...activeGroup, topicBoxes: nextBoxes };
-        await updateGroup(activeGroup.id, { topicBoxes: nextBoxes });
-        setActiveGroup(updated);
-        const edited = nextBoxes.find(box => box.id === boxId)!;
-        const deliveredIds = (activeGroup.topicBoxes || []).find(box => box.id === boxId)?.deliveredMemberIds || activeGroup.members;
+        const draft = { title: topicTitleDraft.trim(), summary: topicSummaryDraft.trim(), updatedAt: now };
+        // 以库里最新的盒子为准，后台刚成的盒不会被这一页的旧列表盖掉
+        const updated = await updateGroup(activeGroup.id, latest => ({
+            topicBoxes: (latest.topicBoxes || []).map(box => box.id === boxId ? { ...box, ...draft } : box),
+        }));
+        if (updated) patchActiveGroup(updated.id, { topicBoxes: updated.topicBoxes });
+        const edited = updated?.topicBoxes?.find(box => box.id === boxId);
+        if (!edited) {
+            setEditingTopicBoxId(null);
+            addToast('该话题盒已不存在', 'error');
+            return;
+        }
+        const deliveredIds = edited.deliveredMemberIds || activeGroup.members;
         await Promise.all(deliveredIds.map(async memberId => {
             const msgs = await DB.getMessagesByCharId(memberId, true);
             const cards = msgs.filter(m => m.type === 'group_topic_card' && m.metadata?.groupTopicBox?.id === boxId);
@@ -1431,13 +1489,12 @@ const GroupChat: React.FC = () => {
     const deleteTopicBox = async (boxId: string) => {
         if (!activeGroup) return;
         if (!(await requestConfirm({
-            title: '删除这个公共话题盒？',
-            message: '成员私聊里同步的话题盒卡片也会一并移除。',
+            title: '删除此公共话题盒？',
+            message: '成员私聊中同步的话题盒卡片也会一并移除。',
             confirmText: '删除',
         }))) return;
-        const nextBoxes = (activeGroup.topicBoxes || []).filter(box => box.id !== boxId);
-        await updateGroup(activeGroup.id, { topicBoxes: nextBoxes });
-        setActiveGroup({ ...activeGroup, topicBoxes: nextBoxes });
+        const updated = await updateGroup(activeGroup.id, latest => ({ topicBoxes: (latest.topicBoxes || []).filter(box => box.id !== boxId) }));
+        if (updated) patchActiveGroup(updated.id, { topicBoxes: updated.topicBoxes });
         const deliveredIds = (activeGroup.topicBoxes || []).find(box => box.id === boxId)?.deliveredMemberIds || activeGroup.members;
         await Promise.all(deliveredIds.map(async memberId => {
             const msgs = await DB.getMessagesByCharId(memberId, true);
@@ -1485,6 +1542,26 @@ const GroupChat: React.FC = () => {
     const roundToastFor = (group: GroupProfile) => (text: string, type?: Parameters<typeof addToast>[1]) =>
         addToast(viewingGroupId === group.id ? text : `「${group.name}」${text}`, type);
 
+    /** 一轮没成：原因写在这个群的消息流末尾，不弹提示条。停止、未同意发送内容不算失败。 */
+    const failRound = (group: GroupProfile, error: unknown, reroll: boolean) => {
+        if (!readFailureAdvice(error)) logShownInPlace('[GroupChat] 这一轮没有完成', error);
+        const failure = describeGenerationError(error);
+        if (failure) setGroupRoundFailure(group.id, { failure, reroll });
+    };
+
+    /** 重新生成的收尾：整轮发完才删旧回复；停止、失败时撤掉这一轮已落下的半截。普通的一轮什么都不做，已发出的照留。 */
+    const settleReroll = async (group: GroupProfile, landing: GroupRoundLanding, rerollOriginals?: Message[]) => {
+        if (!rerollOriginals?.length) return;
+        const oldIds = rerollOriginals.map(m => m.id);
+        try {
+            groupVoice.discardVoice(await settleGroupReroll(oldIds, landing) ? oldIds : landing.complete ? [] : landing.groupIds);
+        } catch (error) {
+            console.error('[GroupChat] 重新生成收尾失败，新旧回复可能都还在', { groupId: group.id, error });
+            roundToastFor(group)('旧回复未能清理，新旧内容可能同时保留', 'error');
+        }
+        await notifyGroupMessagesSaved(group.id);
+    };
+
     const triggerDirector = async (currentMsgs: Message[], abort: AbortController, rerollOriginals?: Message[]) => {
 
         if (!activeGroup) return;
@@ -1494,10 +1571,11 @@ const GroupChat: React.FC = () => {
         const mainApi = resolveGlobalMainApi(apiConfig);
         // 本地免密模型的密钥可以留空，所以只看地址和模型填没填（与轮流模式一致）
         if (!isRunnableLlmApi(mainApi)) {
-            roundToast('请先在设置里填好 API', 'error');
+            failRound(activeGroup, new Error('尚未配置 API。请在「设置」中填写 API 地址和模型。'), !!rerollOriginals?.length);
             return;
         }
 
+        const landing = newGroupRoundLanding();
         try {
             // 1. Prepare Group Context
             const groupMembers = characters.filter(c => activeGroup.members.includes(c.id));
@@ -1524,7 +1602,7 @@ const GroupChat: React.FC = () => {
                 appId: 'groupchat',
                 appName: '群聊',
                 purpose: '识图',
-            });
+            }, false, abort.signal);
             const history = buildGroupHistoryBlock(
                 preparedHistory,
                 characters,
@@ -1558,7 +1636,9 @@ const GroupChat: React.FC = () => {
                     ...(voice ? { voiceLang: member.chatVoiceLang || '' } : {}),
                 }] : [];
             }), voiceMembers.length ? voiceActingGuide() : '');
-            const prompt = `${context}\n\n${buildDirectorInstruction({ ...history, text: '（见下方独立消息历史）' }, emojiContextStr)}${htmlPromptExt}${psychePrompt ? `\n\n${psychePrompt}` : ''}${outputFormatPrompt ? `\n\n${outputFormatPrompt}` : ''}\n`;
+            // 自定义 App 供角色使用：清单进稳定段，状态进尾段（docs/group-chat.md「应用快捷方式」）
+            const appPrompt = await loadCustomAppChatPrompt({ scene: 'group.groupChat', groupId: activeGroup.id });
+            const prompt = `${context}\n\n${buildDirectorInstruction({ ...history, text: '（见下方独立消息历史）' }, emojiContextStr)}${htmlPromptExt}${psychePrompt ? `\n\n${psychePrompt}` : ''}${outputFormatPrompt ? `\n\n${outputFormatPrompt}` : ''}${buildGroupShortcutPrompt(appPrompt.shortcuts, 'director')}\n`;
 
             // 流式跟主 API 的流式开关走，和私聊同一判断。显式写 stream:true，透明流式升级层就不再改写、把整包拼回去。
             const directorStream = !!(mainApi.stream ?? apiConfig.stream ?? false);
@@ -1571,14 +1651,14 @@ const GroupChat: React.FC = () => {
                     url: `${mainApi.baseUrl.replace(/\/+$/, '')}/chat/completions`,
                     headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${mainApi.apiKey || 'sk-none'}` },
                     body: {
-                        ...buildGroupLlmParams(mainApi, 'director'),
+                        ...buildGroupLlmParams(mainApi, 'director', { toolModeActive: buildMcpOpenAITools(activeGroup.id).tools.length > 0 }),
                         ...(directorStream ? { stream: true, stream_options: { include_usage: true } } : {}),
                         messages: assembleGroupRequestMessages({
                             members: groupMembers,
                             user: userProfile,
                             systemPrompt: prompt,
                             history,
-                            volatileTail: buildGroupVolatileTail(groupGap, memberSections),
+                            volatileTail: buildGroupVolatileTail(groupGap, memberSections, appPrompt.status),
                             rerollPrompt: rerollOriginals?.length
                                 ? buildGroupRerollPrompt(rerollOriginals, { mode: 'director', nameOf: speakerNameOf })
                                 : undefined,
@@ -1631,10 +1711,11 @@ const GroupChat: React.FC = () => {
                 const own = actions.filter(action => action.charId === member.id);
                 if (own.length) noteGroupVoiceTurn('director', own.some(action => hasVoiceMarkup(action.content)));
             }
-            if (actions.length === 0 && String(rawContent).trim()) {
-                console.warn('[GroupChat] Director 输出格式无法解析', { length: String(rawContent).length });
-                // 被截断导致的解析失败直接说原因，「请重试」没用
-                roundToast(isTruncatedCompletionAtOutputLimit(data) ? outputLimitIncompleteMessage() : 'AI 输出格式无法解析，请重试', 'error');
+            if (actions.length === 0) {
+                console.warn('[GroupChat] Director 输出格式无法解析', { length: rawContent.length });
+                const empty = !rawContent.trim() && !data.choices?.[0]?.message?.inline_thinking;
+                // 被截断导致的解析失败直接说原因，「请重新生成」没用
+                throw new Error(empty ? '模型未返回内容。请重试。' : isTruncatedCompletionAtOutputLimit(data) ? outputLimitIncompleteMessage() : '模型返回的内容格式有误。请重新生成。');
             }
 
             // 预览上过屏：交接期间先不画新落库的成员消息，一次落完再连同预览换掉。
@@ -1657,18 +1738,17 @@ const GroupChat: React.FC = () => {
                 instant: previewShown,
                 // 一次请求生成多位的发言：被截断时标在整轮最后一条正文上
                 outputLimitTruncated: isTruncatedCompletionAtOutputLimit(data),
+                landing,
             });
+            landing.complete = !abort.signal.aborted;
 
         } catch (e: any) {
             // 点了停止：「已停止生成」由 triggerGroupAI 统一提示
-            if (!abort.signal.aborted && e?.name !== 'AbortError') {
-                // 完整说明随 console.error 进「查看报错」，提示条只放一句
-                console.error(e);
-                roundToast(isOutputLimitError(e) ? outputLimitShortMessage(e.fixedLimit) : `群聊生成失败: ${e.message || e}`, 'error');
-            }
+            if (!abort.signal.aborted && e?.name !== 'AbortError') failRound(activeGroup, e, !!rerollOriginals?.length);
         } finally {
             setGroupStreamPreview(activeGroup.id, null);
             setMcpStatus('');
+            await settleReroll(activeGroup, landing, rerollOriginals);
             // 中途报错 / 用户点停也照打：已经落库的那几条同样进了成员的私聊背景
             markGroupMembersDirty(activeGroup.members);
             runGroupTopicArchive();
@@ -1685,10 +1765,11 @@ const GroupChat: React.FC = () => {
         const roundToast = roundToastFor(group);
         // 编排和群友都用全局主 API：没填好就不开始，和导演模式一样拦在发请求之前
         if (!isRunnableLlmApi(resolveGlobalMainApi(apiConfig))) {
-            roundToast('请先在设置里填好 API', 'error');
+            failRound(activeGroup, new Error('尚未配置 API。请在「设置」中填写 API 地址和模型。'), !!rerollOriginals?.length);
             return;
         }
 
+        const landing = newGroupRoundLanding();
         const softNames: string[] = [];
         let softOrchestration = false;
         const explicitNotices: string[] = [];
@@ -1704,8 +1785,9 @@ const GroupChat: React.FC = () => {
         };
         // 偶发的网络问题说得轻一点（像信号不好没接上），要用户动手的照实说原因；完整报错进「查看报错」
         const noteFailure = (who: string, error: any, label: string) => {
-            console.error(`[GroupChat] 轮询模式 ${label} 失败:`, error);
+            if (!readFailureAdvice(error)) logShownInPlace(`[GroupChat] 轮询模式${label}失败`, error);
             lastError = error;
+            if (!describeGenerationError(error)) return; // 用户没有同意向服务商发送内容，不算失败
             if (roundFailureTone(error) === 'explicit') {
                 explicitNotices.push(`${who}：${describeRoundError(error)}`);
             } else if (!softNames.includes(who)) {
@@ -1728,7 +1810,9 @@ const GroupChat: React.FC = () => {
                 appId: 'groupchat',
                 appName: '群聊',
                 purpose: '识图',
-            });
+            }, false, abort.signal);
+            // 自定义 App 供角色使用：一轮只读一次，草稿、点名和编排（有群友时）用同一份（docs/group-chat.md「应用快捷方式」）
+            const appPrompt = await loadCustomAppChatPrompt({ scene: 'group.groupChat', groupId: group.id });
             if (abort.signal.aborted) return;
 
             type MemberContext = {
@@ -1761,8 +1845,8 @@ const GroupChat: React.FC = () => {
                     ? buildChatOutputStylePrompt({ charName: member.name, userName: userProfile.name, translationConfig }).prompt
                     : '';
                 const voicePrompt = isGroupVoiceActive(group, member) ? buildChatVoicePrompt(member) : '';
-                const systemPrompt = `${header}${memberBlock.stable}\n\n${buildRoundRobinInstruction(member.name, { ...history, text: '（见下方独立消息历史）' }, emojiContextStr)}${htmlPromptExt}${psychePrompt ? `\n\n${psychePrompt}` : ''}${outputStylePrompt}${voicePrompt}\n`;
-                return { member, dialogueApi, psycheActive, translationActive: !!translationConfig, systemPrompt, volatileTail: buildGroupVolatileTail(groupGap, [memberBlock.volatile]), history };
+                const systemPrompt = `${header}${memberBlock.stable}\n\n${buildRoundRobinInstruction(member.name, { ...history, text: '（见下方独立消息历史）' }, emojiContextStr)}${htmlPromptExt}${psychePrompt ? `\n\n${psychePrompt}` : ''}${outputStylePrompt}${voicePrompt}${buildGroupShortcutPrompt(appPrompt.shortcuts, 'member')}\n`;
+                return { member, dialogueApi, psycheActive, translationActive: !!translationConfig, systemPrompt, volatileTail: buildGroupVolatileTail(groupGap, [memberBlock.volatile], appPrompt.status), history };
             };
             // 草稿和点名共用同一份系统提示与尾段：点名不再召回、不再调决策模型，稳定段逐字相同还能命中前缀缓存
             const requestMember = (ctx: MemberContext, extra: { rerollPrompt?: string; followUp?: string; purpose: string }) => {
@@ -1826,7 +1910,7 @@ const GroupChat: React.FC = () => {
                     if (isAbort(e)) throw e;
                     stats.draftFailures += 1;
                     if (psycheActive) noteGroupPsycheTurn('roundRobin', 'failed', e);
-                    noteFailure(member.name, e, `${member.name} 草稿`);
+                    noteFailure(member.name, e, '草稿');
                     return { charId: member.id, name: member.name, letter, kind: 'skip', lines: [] };
                 }
             }));
@@ -1867,7 +1951,8 @@ const GroupChat: React.FC = () => {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${mainApi.apiKey || 'sk-none'}` },
                         body: JSON.stringify({
-                            ...buildGroupLlmParams(mainApi, 'director'),
+                            // 编排只排先后，不是角色说话，不跟推理强度
+                            ...buildGroupLlmParams({ ...mainApi, reasoningEffort: undefined }, 'director'),
                             ...(stream ? { stream: true, stream_options: { include_usage: true } } : {}),
                             messages: assembleOrchestratorMessages({
                                 systemPrompt: buildOrchestratorSystemPrompt({
@@ -1883,12 +1968,14 @@ const GroupChat: React.FC = () => {
                                     // 群友只能用没限定角色的表情分类
                                     emojiContextStr: buildEmojiContextStr(emojis, categories, []),
                                     mixedClock: !!historyClock.note,
+                                    shortcutPrompt: npcs.length ? buildGroupShortcutPrompt(appPrompt.shortcuts, 'orchestrator') : '',
                                 }),
                                 history: history.messages || [],
                                 tail: buildOrchestratorTail({
                                     groupGap: historyClock.hideTimestamps ? '' : describeGroupChatGap(lastMsg?.timestamp, Date.now()),
                                     memberStates,
                                     drafts,
+                                    appStatus: npcs.length ? appPrompt.status : '',
                                 }),
                                 rerollPrompt: rerollOriginals?.length ? buildOrchestratorRerollPrompt(rerollOriginals, speakerNameOf) : undefined,
                             }),
@@ -1915,7 +2002,7 @@ const GroupChat: React.FC = () => {
                     console.warn('[GroupChat] 群聊编排失败:', e);
                     lastError = e;
                     explicitNotices.push(roundFailureTone(e) === 'explicit'
-                        ? joinRoundNotices([`群聊编排失败：${describeRoundError(e)}`, '这一轮按各自想说的直接发出'])
+                        ? joinRoundNotices([`群聊编排失败：${describeRoundError(e)}`, '本轮已按各自内容直接发出'])
                         : '');
                     if (roundFailureTone(e) !== 'explicit') softOrchestration = true;
                 }
@@ -1948,7 +2035,7 @@ const GroupChat: React.FC = () => {
                     if (isTruncatedCompletionAtOutputLimit(data)) truncatedIds.add(ctx.member.id);
                 } catch (e: any) {
                     if (isAbort(e)) throw e;
-                    noteFailure(ctx.member.name, e, `${ctx.member.name} 点名`);
+                    noteFailure(ctx.member.name, e, '点名');
                 }
             }
             if (abort.signal.aborted) return;
@@ -1956,6 +2043,7 @@ const GroupChat: React.FC = () => {
             // 4) 按序播放：整轮排好才开始落库，照常带打字延迟
             stats.npcSpoke = timeline.some(line => line.speaker === 'npc');
             stats.posted = timeline.length > 0;
+            const seenShortcuts = new Set<string>();
             for (const action of timelineToActions(timeline, drafts, truncatedIds)) {
                 if (abort.signal.aborted) break;
                 await dispatchMemberActions([{ charId: action.charId, content: action.content, ...(action.psyche ? { psyche: action.psyche } : {}) }], {
@@ -1973,27 +2061,36 @@ const GroupChat: React.FC = () => {
                     htmlMode: !!group.htmlModeEnabled,
                     instant: false,
                     outputLimitTruncated: !!action.truncated,
+                    seenShortcuts,
+                    landing,
                 });
             }
+            landing.complete = !abort.signal.aborted;
         } catch (e: any) {
-            if (!isAbort(e)) {
-                console.error('[GroupChat] 轮询模式整轮失败:', e);
-                roundToast(`群聊生成失败: ${e?.message || e}`, 'error');
-            }
+            if (!isAbort(e)) failRound(group, e, !!rerollOriginals?.length);
         } finally {
             // 点了停止：「已停止生成」由 triggerGroupAI 统一提示
-            if (!abort.signal.aborted) {
+            if (!abort.signal.aborted && !getGroupRoundFailure(group.id)) {
                 const explicit = explicitNotices.filter(Boolean);
+                const silent = !landing.groupIds.length;
                 const notices = joinRoundNotices([
                     softNames.length ? `${softNames.join('、')}这会儿信号不太好，没接上话` : '',
                     softOrchestration ? '这一轮没排好先后，按各自想说的直接发出' : '',
+                    rerollOriginals?.length && landing.complete && silent && !stats.draftFailures ? '本轮成员均未发言，已保留原回复' : '',
                     ...explicit,
                 ]);
-                if (notices) roundToast(notices, explicit.length ? 'error' : 'info');
+                // 没人说上话，或有要用户处理的原因：写在消息流末尾。只是个别人偶发没接上话，轻提示一句就够
+                const failure = explicit.length ? { title: '本轮未能生成回复', action: `${notices}。` } : describeGenerationError(lastError);
+                if (stats.draftFailures && silent) {
+                    if (failure) setGroupRoundFailure(group.id, { failure, reroll: !!rerollOriginals?.length });
+                } else if (explicit.length) {
+                    setGroupRoundFailure(group.id, { failure: { title: '本轮部分内容未能生成', action: `${notices}。` }, partial: true });
+                } else if (notices) roundToast(notices, 'info');
             }
             noteRoundRobinRound({ ...stats, stopped: abort.signal.aborted, lastError });
             setGroupStreamPreview(group.id, null);
             setMcpStatus('');
+            await settleReroll(group, landing, rerollOriginals);
             // 播放到一半被停止时已经落库的那几条同样进了成员的私聊背景
             markGroupMembersDirty(group.members);
             runGroupTopicArchive();
@@ -2015,12 +2112,14 @@ const GroupChat: React.FC = () => {
         // 进函数就同步占位：isTyping 要等下一次渲染才变，挡不住连点；离开群聊页再回来也读得到这个占位。
         const release = acquireChatReply(replyKey);
         if (!release) return;
-        const abort = beginGroupRound(group.id);
+        const replacedIds = opts?.rerollOriginals?.map(m => m.id) ?? [];
+        const abort = beginGroupRound(group.id, undefined, replacedIds);
         try {
+            if (replacedIds.length) await refreshMessages(group.id); // 旧回复先从界面上拿掉
             // UI 固定只渲染 50 条，但模型仍应拿到完整近期热区；生成前独立读取，
             // 避免“用户没点加载历史 → AI 也只能看见 50 条”的耦合。
             const promptCap = Math.max(contextLimit, group.memberTimelineCap ?? DEFAULT_MEMBER_TIMELINE_CAP, GROUP_TOPIC_HOT_ZONE);
-            const { messages: freshMsgs } = await DB.getRecentGroupMessagesWithCount(group.id, promptCap);
+            const { messages: freshMsgs } = await readGroupWindow(group.id, promptCap);
             if (abort.signal.aborted) return;
             if (group.replyMode === 'roundRobin') {
                 await triggerRoundRobin(freshMsgs, abort, opts?.rerollOriginals);
@@ -2030,6 +2129,8 @@ const GroupChat: React.FC = () => {
         } finally {
             endGroupRound(group.id, abort);
             release();
+            // 没换成的旧回复重新显示。放在 release 之后：自动语音只扫这一轮新落的消息
+            if (replacedIds.length) void notifyGroupMessagesSaved(group.id);
             // 停在哪一步（读历史、草稿、编排、播放）都只在这里提示一次
             if (abort.signal.aborted) roundToastFor(group)('已停止生成', 'info');
         }
@@ -2043,7 +2144,7 @@ const GroupChat: React.FC = () => {
         active: view === 'chat' && !!activeGroup,
         draft,
         blocked: showPanel !== 'none' || modalType !== 'none'
-            || selectionMode || isSummarizing || showForwardModal || showHistoryCleanup || !!stickerManager || !!profileMemberId,
+            || selectionMode || showForwardModal || showHistoryCleanup || searchPage === 'open' || !!stickerManager || !!profileMemberId,
         generating: isTyping,
         onGenerate: () => { void triggerGroupAI(); },
     });
@@ -2060,6 +2161,8 @@ const GroupChat: React.FC = () => {
     // 系统返回：会话页回群列表（同顶栏返回）；弹窗、群装扮或多选开着时先收起它们。群列表不拦，返回即关 App。
     // 层级沿用 docs/navigation.md：页面级 20，弹窗 40；小游戏（60）和聊天记录管理（70）自己注册。
     useLocalBackHandler(() => { setView('list'); return true; }, 20, view === 'chat');
+    // 刚从查找页跳来时先回到结果
+    useLocalBackHandler(() => { setSearchPage('open'); return true; }, 30, browsingHistory && searchPage === 'away');
     useLocalBackHandler(() => {
         if (showForwardModal) setShowForwardModal(false);
         else if (modalType !== 'none') { setModalType('none'); setSelectedMessage(null); setSelectedPacketId(null); }
@@ -2069,16 +2172,16 @@ const GroupChat: React.FC = () => {
 
     if (view === 'list') {
         return (
-            <div className="h-full w-full bg-slate-50 flex flex-col font-light">
+            <div data-sully-own-chrome={ownListHeader ? '' : undefined} className="sully-group-list h-full w-full bg-slate-50 flex flex-col font-light">
                 <ChatRuntimeStyle />
                 {/* 顶部让位用 chrome-top（安全区 + SullyOS 状态栏），透明 + backdrop-blur，下方列表透出+模糊，避免 header 白 bg 在刘海下铺一条突兀白带 */}
-                <div className="shrink-0 z-10 sticky top-0">
-                    <div className={reducedBlur ? 'bg-white/95' : 'bg-transparent backdrop-blur-xl'} style={{ height: 'var(--chrome-top)' }} />
-                    <div className={`${reducedBlur ? 'bg-white/95' : 'bg-white/70 backdrop-blur-md'} flex items-end pb-3 px-4 border-b border-white/40 h-20`}>
-                        <BackButton onClick={closeApp} className="text-slate-600" />
-                    <span className="font-medium text-slate-700 text-lg tracking-wide pl-2">群聊列表</span>
+                <div className="sully-group-list-header sully-side-bleed shrink-0 z-10 sticky top-0">
+                    <div className={reducedBlur ? 'sully-side-bleed sully-group-list-header-top bg-white/95' : 'sully-side-bleed sully-group-list-header-top bg-transparent backdrop-blur-xl'} style={{ height: 'var(--chrome-top)' }} />
+                    <div className={`sully-side-bleed sully-group-list-header-row ${reducedBlur ? 'bg-white/95' : 'bg-white/70 backdrop-blur-md'} flex items-end pb-3 px-4 border-b border-white/40 h-20`}>
+                        <BackButton onClick={closeApp} className="sully-group-list-back text-slate-600" />
+                    <span className="sully-group-list-title font-medium text-slate-700 text-lg tracking-wide pl-2">群聊列表</span>
                     <div className="flex-1"></div>
-                    <button onClick={() => { setModalType('create'); setSelectedMembers(new Set()); setTempGroupName(''); setTempNpcs([]); setMemberGroupId(GROUP_FILTER_ALL); trackEvent('打开创建群聊弹窗'); }} className="p-2 -mr-2 text-primary bg-primary/10 hover:bg-primary/15 rounded-full transition-colors">
+                    <button onClick={() => { setModalType('create'); setSelectedMembers(new Set()); setTempGroupName(''); setTempNpcs([]); setMemberGroupId(GROUP_FILTER_ALL); trackEvent('打开创建群聊弹窗'); }} className="sully-group-list-create p-2 -mr-2 text-primary bg-primary/10 hover:bg-primary/15 rounded-full transition-colors">
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
                     </button>
                     </div>
@@ -2086,23 +2189,14 @@ const GroupChat: React.FC = () => {
 
                 <div className="p-4 space-y-3 overflow-y-auto">
                     {groups.map(g => (
-                        <div key={g.id} onClick={() => { setActiveGroup(g); setView('chat'); }} className="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex items-center gap-4 active:scale-[0.98] transition-all cursor-pointer group hover:bg-primary/5">
+                        <div key={g.id} onClick={() => { setActiveGroup(g); setView('chat'); }} className="sully-group-list-item bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex items-center gap-4 active:scale-[0.98] transition-all cursor-pointer group hover:bg-primary/5">
                             {/* Group Avatar Logic */}
-                            <div className="w-14 h-14 rounded-2xl bg-slate-100 overflow-hidden border border-slate-200 relative shadow-sm">
-                                {g.avatar ? (
-                                    <TokenImg value={g.avatar} className="w-full h-full object-cover" />
-                                ) : (
-                                    <div className="grid grid-cols-2 gap-0.5 p-0.5 w-full h-full bg-slate-200">
-                                        {g.members.slice(0, 4).map(mid => {
-                                            const c = characters.find(char => char.id === mid);
-                                            return <TokenImg key={mid} value={c?.avatar} className="w-full h-full object-cover rounded-sm bg-white" />;
-                                        })}
-                                    </div>
-                                )}
+                            <div className="sully-group-list-avatar w-14 h-14 rounded-2xl bg-slate-100 overflow-hidden border border-slate-200 relative shadow-sm">
+                                <GroupAvatar group={g} characters={characters} />
                             </div>
                             <div className="flex-1 min-w-0">
-                                <div className="font-bold text-slate-700 truncate text-base">{g.name}</div>
-                                <div className="text-xs text-slate-400 mt-1 flex items-center gap-1">
+                                <div className="sully-group-list-name font-bold text-slate-700 truncate text-base">{g.name}</div>
+                                <div className="sully-group-list-note text-xs text-slate-400 mt-1 flex items-center gap-1">
                                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-3 h-3"><path d="M7 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM14.5 9a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM1.615 16.428a1.224 1.224 0 0 1-.569-1.175 6.002 6.002 0 0 1 11.908 0c.058.467-.172.92-.57 1.174A9.953 9.953 0 0 1 7 18a9.953 9.953 0 0 1-5.385-1.572ZM14.5 16h-.106c.07-.297.088-.611.048-.933a7.47 7.47 0 0 0-1.588-3.755 4.502 4.502 0 0 1 5.874 2.636.818.818 0 0 1-.36.98A7.465 7.465 0 0 1 14.5 16Z" /></svg>
                                     {g.members.length} 成员
                                 </div>
@@ -2111,7 +2205,7 @@ const GroupChat: React.FC = () => {
                         </div>
                     ))}
                     {groups.length === 0 && (
-                        <div className="text-center text-slate-400 text-xs py-10 flex flex-col items-center gap-2">
+                        <div className="sully-group-list-empty text-center text-slate-400 text-xs py-10 flex flex-col items-center gap-2">
                             <UsersThree size={36} className="opacity-50" />
                             暂无群聊，点击右上角创建
                         </div>
@@ -2122,20 +2216,20 @@ const GroupChat: React.FC = () => {
                     <div className="space-y-4">
                         <input value={tempGroupName} onChange={e => setTempGroupName(e.target.value)} placeholder="群聊名称" className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-primary/20 transition-all" />
                         <div>
-                            <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 block">选择成员</label>
+                            <label className="text-xs font-bold text-slate-500 mb-2 block">选择成员</label>
                             {/* 分组筛选（没建分组时不渲染）：只影响可选项的显示，不影响已勾选成员 */}
                             <CharacterGroupFilterBar characters={characters} groups={characterGroups} value={memberGroupId} onChange={setMemberGroupId} className="mb-2" />
                             <div className="grid grid-cols-4 gap-2 max-h-48 overflow-y-auto pr-1">
                                 {filterCharactersByGroup(characters, characterGroups, memberGroupId).map(c => (
                                     <div key={c.id} onClick={() => toggleMemberSelection(c.id)} className={`flex flex-col items-center gap-1 p-2 rounded-xl border transition-all cursor-pointer ${selectedMembers.has(c.id) ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-slate-100 bg-white hover:border-slate-300'}`}>
                                         <TokenImg value={c.avatar} className="w-10 h-10 rounded-full object-cover" />
-                                        <span className="text-[9px] text-slate-600 truncate w-full text-center font-medium">{c.name}</span>
+                                        <span className="text-[10px] text-slate-600 truncate w-full text-center font-medium">{c.name}</span>
                                     </div>
                                 ))}
                             </div>
                         </div>
                         <div>
-                            <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 block">群友</label>
+                            <label className="text-xs font-bold text-slate-500 mb-2 block">群友</label>
                             <GroupNpcEditor npcs={tempNpcs} onChange={setTempNpcs} groupName={tempGroupName}
                                 members={characters.filter(c => selectedMembers.has(c.id))} />
                         </div>
@@ -2191,9 +2285,9 @@ const GroupChat: React.FC = () => {
         ? { backgroundColor: '#F6F0D8', backgroundImage: 'none' }
         : groupChatRootStyle;
     return (
-        <div className="h-full w-full relative overflow-hidden text-slate-900">
+        <div className="h-full w-full relative overflow-hidden text-slate-900 px-0">
             <ChatRuntimeStyle />
-            <div className={`sully-chat-root ${finalGroupRootClass}`} style={finalGroupRootStyle}>
+            <div data-sully-own-chrome={osTheme.chatChromeCustomCss || activeGroup?.chromeCustomCss ? '' : undefined} className={`sully-chat-root sully-side-inset ${finalGroupRootClass}`} style={finalGroupRootStyle}>
             {/* 外观 App 的全局聊天细节与私聊共用同一份生成 CSS。 */}
             {groupFineTuneCss && <style>{groupFineTuneCss}</style>}
             {/* 白框自定义 CSS：全局默认在前、群专属在后（后者叠加覆盖）。作用于 .sully-chat-* 各零件。 */}
@@ -2214,7 +2308,7 @@ const GroupChat: React.FC = () => {
                 `}</style>
             )}
             {/* 公共话题盒整理状态 — 不阻塞交互 */}
-            {groupPalaceStatus && (
+            {topicArchive.running && (
                 <div
                     className="absolute top-[100px] left-1/2 z-[150] animate-fade-in"
                     style={{
@@ -2224,7 +2318,7 @@ const GroupChat: React.FC = () => {
                     }}
                 >
                     <div
-                        className="flex items-center gap-2.5 pl-2.5 pr-3.5 py-2 max-w-[20rem]"
+                        className="flex items-center gap-2.5 pl-2.5 pr-3.5 py-2 max-w-[20rem] sully-pill" data-pill="topic"
                         style={{
                             background: 'rgba(255,255,255,0.88)',
                             borderRadius: 999,
@@ -2233,13 +2327,13 @@ const GroupChat: React.FC = () => {
                         }}
                     >
                         <span
-                            className="shrink-0 inline-block w-3.5 h-3.5 rounded-full border-2 border-slate-200 animate-spin"
+                            className="shrink-0 inline-block w-3.5 h-3.5 rounded-full border-2 border-slate-200 animate-spin sully-pill-icon"
                             style={{ borderTopColor: '#8b5cf6', animationDuration: '0.9s' }}
                         />
-                        <span className="text-[11px] font-semibold text-slate-700 whitespace-nowrap">
+                        <span className="text-[11px] font-semibold text-slate-700 whitespace-nowrap sully-pill-title">
                             公共话题成盒中
                         </span>
-                        <span className="text-[10px] text-slate-400 truncate">{groupPalaceStatus}</span>
+                        <span className={topicArchive.notice ? 'text-xs text-slate-500 sully-pill-note' : 'text-[10px] text-slate-400 truncate sully-pill-note'}>{generationText(topicArchive)}</span>
                     </div>
                 </div>
             )}
@@ -2257,8 +2351,8 @@ const GroupChat: React.FC = () => {
                 }}
                 isTyping={isTyping}
                 isSummarizing={isSummarizing}
-                isMemoryPalaceProcessing={!!groupPalaceStatus}
-                memoryPalaceStatusText={groupPalaceStatus}
+                isMemoryPalaceProcessing={topicArchive.running}
+                memoryPalaceStatusText={topicArchive.label}
                 lastTokenUsage={lastTokenUsage}
                 tokenBreakdown={tokenBreakdown}
                 statusText={`${activeGroup?.members.length ?? 0} 成员`}
@@ -2284,8 +2378,8 @@ const GroupChat: React.FC = () => {
             />
 
             {/* Messages Area */}
-            {apiConfig.ttsProvider === 'elevenlabs' && <div className="flex shrink-0 justify-end px-4 py-1">
-                <button className="rounded-full bg-white/80 px-3 py-1.5 text-xs text-emerald-700" onClick={() => {
+            {apiConfig.ttsProvider === 'elevenlabs' && <div className="flex shrink-0 justify-end px-4 py-1 sully-chat-strip" data-chat-strip="dubbing">
+                <button className="rounded-full bg-white/80 px-3 py-1.5 text-xs text-emerald-700 sully-chat-strip-action" onClick={() => {
                     if (!selectionMode) { setSelectionMode(true); setSelectedMsgIds(new Set()); return; }
                     const lines = messages.filter(message => selectedMsgIds.has(message.id) && message.role === 'assistant' && message.type === 'text')
                         .map(message => ({ text: message.content, character: characters.find(character => character.id === message.charId) }))
@@ -2294,14 +2388,17 @@ const GroupChat: React.FC = () => {
                     setVoiceDialogueLines(lines);
                 }}>{selectionMode ? `为所选角色消息配音` : '选择消息配音'}</button>
             </div>}
-            <div className="sully-chat-messages flex-1 overflow-y-auto overflow-x-hidden pt-6 pb-6 no-scrollbar" ref={scrollRef} onScroll={handleChatScroll} onClick={() => { if (inputPreferences.autoReply) setShowPanel('none'); }}>
+            <div className="sully-chat-messages flex-1 overflow-y-auto overflow-x-hidden pt-6 pb-6 no-scrollbar" data-panel-open={showPanel !== 'none' || undefined} ref={scrollRef} onScroll={handleChatScroll} onClick={() => { if (inputPreferences.autoReply) setShowPanel('none'); }}>
                 <ChatSubtitleLayer enabled={Object.keys(subtitleScopes).length > 0} scopedSettings={subtitleScopes}>
-                {collapsedCount > 0 && activeGroup && (
+                {browsingHistory && <ChatHistoryReturnBar onBackToCurrent={() => { void handleBackToCurrent(); }}
+                    returnLabel={searchPage === 'away' ? '返回搜索结果' : undefined} onReturn={() => setSearchPage('open')} />}
+                {historyWindow.range && <ChatHistoryEdge direction="older" hasMore={historyWindow.range.start > 0} onExtend={historyWindow.extend} />}
+                {collapsedCount > 0 && activeGroup && !browsingHistory && (
                     <div className="flex justify-center mb-6">
                         <button onClick={async () => {
                             const nextVisibleCount = visibleCount + MESSAGE_PAGE_SIZE;
                             setVisibleCount(nextVisibleCount);
-                            const { messages: moreMsgs, totalCount } = await DB.getRecentGroupMessagesWithCount(activeGroup.id, nextVisibleCount);
+                            const { messages: moreMsgs, totalCount } = await readGroupWindow(activeGroup.id, nextVisibleCount);
                             setMessages(moreMsgs);
                             setTotalMsgCount(totalCount);
                         }} className="sully-chat-history-load px-4 py-2 bg-white/60 rounded-full text-xs text-slate-500 shadow-sm border border-white hover:bg-white transition-colors">
@@ -2309,7 +2406,7 @@ const GroupChat: React.FC = () => {
                         </button>
                     </div>
                 )}
-                {renderedMessages.map((m, i) => {
+                <ChatImageGroup messages={renderedMessages}>{renderedMessages.map((m, i) => {
                     const isUser = m.role === 'user';
                     const char = characters.find(c => c.id === m.charId);
                     const prevMessage = i > 0 ? renderedMessages[i - 1] : null;
@@ -2340,8 +2437,8 @@ const GroupChat: React.FC = () => {
                             onReply={handleGroupReply}
                             renderCustomBody={renderGroupBody}
                             onOpenCharacterProfile={isUser ? undefined : memberProfileOpeners.get(m.charId)}
-                            // 收藏跳回时临时加高亮和定位用的类，2 秒后去掉
-                            themeScopeClass={`${isUser ? 'sully-group-user-theme' : (memberThemeScopeClasses.get(m.charId) || 'sully-group-default-theme')}${flashMsgId === m.id ? ' group-chat-focus-target ring-2 ring-yellow-300 bg-yellow-50/40 rounded-2xl' : ''}`}
+                            // 从收藏或查找页跳来时临时加高亮和定位用的类，2 秒后去掉
+                            themeScopeClass={`${isUser ? 'sully-group-user-theme' : (memberThemeScopeClasses.get(m.charId) || 'sully-group-default-theme')}${historyWindow.flashMsgId === m.id ? ' group-chat-focus-target ring-2 ring-yellow-300 bg-yellow-50/40 rounded-2xl' : ''}`}
                             isFirstInGroup={isFirstInGroup}
                             isLastInGroup={isLastInGroup}
                             avatarShape={osTheme.chatAvatarShape}
@@ -2368,9 +2465,10 @@ const GroupChat: React.FC = () => {
                             onPlayVoice={!isUser && (voiceData || voiceReadyMembers.has(m.charId)) ? groupVoice.onPlayVoice : undefined}
                         />
                     );
-                })}
+                })}</ChatImageGroup>
+                {historyWindow.range && <ChatHistoryEdge direction="newer" hasMore={hasNewerHistoryWindow} onExtend={historyWindow.extend} />}
                 {/* 流式预览：心象卡与临时气泡，落库后整轮换成正式消息。 */}
-                {streamPreview && !selectionMode && streamPreview.thinking && (() => {
+                {streamPreview && !selectionMode && !hasNewerHistoryWindow && streamPreview.thinking && (() => {
                     const psycheOptions = memberPsycheOptions.get(streamPreview.thinking.charId);
                     return (
                         <div className="group flex items-end justify-start relative px-3 mb-1.5 animate-fade-in">
@@ -2380,7 +2478,7 @@ const GroupChat: React.FC = () => {
                         </div>
                     );
                 })()}
-                {streamPreview && !selectionMode && streamPreview.bubbles.map((bubble, i, bubbles) => {
+                {streamPreview && !selectionMode && !hasNewerHistoryWindow && streamPreview.bubbles.map((bubble, i, bubbles) => {
                     const member = characters.find(c => c.id === bubble.charId);
                     const memberName = member ? chatCharacterDisplayName(member) : groupSenderName(activeGroup, [], bubble.charId, '未知成员');
                     const lastRendered = renderedMessages[renderedMessages.length - 1];
@@ -2416,14 +2514,18 @@ const GroupChat: React.FC = () => {
                         </div>
                     );
                 })}
-                {isTyping && (
-                    <div className="flex items-center gap-2 pl-4 py-2 animate-pulse opacity-70">
+                {isTyping && !hasNewerHistoryWindow && (
+                    <div className={`flex items-center gap-2 pl-4 py-2 ${retryNotice ? '' : 'animate-pulse opacity-70'} sully-chat-typing`}>
                         <div className="flex -space-x-1">
-                            <div className="w-6 h-6 rounded-full bg-slate-300 border-2 border-white"></div>
-                            <div className="w-6 h-6 rounded-full bg-slate-200 border-2 border-white"></div>
+                            <div className="w-6 h-6 rounded-full bg-slate-300 border-2 border-white sully-chat-typing-avatar"></div>
+                            <div className="w-6 h-6 rounded-full bg-slate-200 border-2 border-white sully-chat-typing-avatar"></div>
                         </div>
-                        <span className="text-xs text-slate-400 font-medium">{mcpStatus || '成员正在输入...'}</span>
+                        <span className={`text-xs font-medium ${retryNotice ? 'text-slate-500' : 'text-slate-400'} sully-chat-typing-note`}>{retryNotice || mcpStatus || '成员正在输入...'}</span>
                     </div>
+                )}
+                {roundFailure && !isTyping && activeGroup && (
+                    <GenerationStatus className="mx-3 my-2 sully-chat-generation" onRetry={roundFailure.partial ? undefined : retryRound}
+                        generation={{ running: false, label: '', failure: roundFailure.failure, stop: () => {}, dismiss: () => setGroupRoundFailure(activeGroup.id, null) }} />
                 )}
                 </ChatSubtitleLayer>
             </div>
@@ -2431,10 +2533,10 @@ const GroupChat: React.FC = () => {
             {/* Redesigned Input Area (WeChat/iOS Style) */}
             {/* 回复预览条（对齐私聊 Chat.tsx 的样式与位置） */}
             {replyTarget && !selectionMode && (
-                <div className="flex items-center justify-between px-4 py-2 bg-slate-50 border-t border-slate-200 text-xs text-slate-500 shrink-0 z-40">
+                <div className="flex items-center justify-between px-4 py-2 bg-slate-50 border-t border-slate-200 text-xs text-slate-500 shrink-0 z-40 sully-chat-strip" data-chat-strip="quote">
                     {/* 引用的是图片 / 表情时这里显示占位符，跟落库的快照同一口径 */}
-                    <div className="flex items-center gap-2 truncate"><span className="font-bold text-slate-700">正在回复:</span><span className="truncate max-w-[200px]">{buildReplySnapshotContent(replyTarget)}</span></div>
-                    <button onClick={() => setReplyTarget(null)} className="p-1 text-slate-400 hover:text-slate-600">×</button>
+                    <div className="flex items-center gap-2 truncate"><span className="font-bold text-slate-700 sully-chat-strip-title">正在回复:</span><span className="truncate max-w-[200px] sully-chat-strip-desc">{buildReplySnapshotContent(replyTarget)}</span></div>
+                    <button aria-label="取消引用" onClick={() => setReplyTarget(null)} className="p-1 text-slate-400 hover:text-slate-600 sully-chat-strip-close">{tapArea('-ml-3 -mr-[26px] w-[38px] min-w-[38px]')}×</button>
                 </div>
             )}
 
@@ -2449,9 +2551,9 @@ const GroupChat: React.FC = () => {
                 showPanel={showPanel}
                 setShowPanel={setShowPanel}
                 onSend={() => {
-                    // 只在 iOS 安装包里生效，规则同私聊：只看输入框里亲手打的字，本机判断，不进记录、不发给模型、不埋点。
+                    // 只在 iOS 安装包里生效，规则同私聊：只看输入框里亲手打的字，本机判断，不进记录、不发给模型。
                     const input = draft.read();
-                    if (IS_IOS_PACKAGE && !isSelfHarmNoticeDismissed() && matchesSelfHarmIntent(input)) setShowSelfHarmNotice(true);
+                    if (IS_IOS_PACKAGE) void selfHarmNotice.check(input);
                     void handleSendMessage(input);
                 }}
                 onGenerate={() => { void triggerGroupAI(); }}
@@ -2489,61 +2591,61 @@ const GroupChat: React.FC = () => {
                 chromeStyle={osTheme.chatChromeStyle}
                 acnh={acnh}
                 actionsContent={
-                    <div role="group" aria-label="群聊功能面板" className="p-4 grid grid-cols-4 gap-x-2 gap-y-5">
-                        <button onClick={() => fileInputRef.current?.click()} className="flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
-                            <div className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-pink-50 text-pink-400 border-pink-100">
+                    <div role="group" aria-label="群聊功能面板" className="p-4 short:py-3 grid grid-cols-4 gap-x-2 gap-y-5 short:gap-y-2">
+                        <button data-chat-action="image" onClick={() => fileInputRef.current?.click()} className="sully-chat-action flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
+                            <div className="sully-chat-action-icon w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-pink-50 text-pink-400 border-pink-100">
                                 <ImageIcon className="w-6 h-6" weight="bold" />
                             </div>
-                            <span className="text-xs font-bold">相册</span>
+                            <span className="sully-chat-action-label text-xs font-bold">相册</span>
                         </button>
 
-                        <button onClick={() => { setModalType('transfer'); setShowPanel('none'); trackEvent('打开发红包面板'); }} className="flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
-                            <div className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-orange-50 text-orange-400 border-orange-100">
+                        <button data-chat-action="red-packet" onClick={() => { setModalType('transfer'); setShowPanel('none'); trackEvent('打开发红包面板'); }} className="sully-chat-action flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
+                            <div className="sully-chat-action-icon w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-orange-50 text-orange-400 border-orange-100">
                                 <Money className="w-6 h-6" weight="bold" />
                             </div>
-                            <span className="text-xs font-bold">红包</span>
+                            <span className="sully-chat-action-label text-xs font-bold">红包</span>
                         </button>
 
-                        <button onClick={() => { setModalType('games'); setShowPanel('none'); trackEvent('打开群小游戏'); }} className="flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
-                            <span className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-amber-50 text-amber-700 border-amber-100"><DiceFive className="w-6 h-6" weight="bold" /></span>
-                            <span className="text-xs font-bold">小游戏</span>
+                        <button data-chat-action="games" onClick={() => { setModalType('games'); setShowPanel('none'); trackEvent('打开群小游戏'); }} className="sully-chat-action flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
+                            <span className="sully-chat-action-icon w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-amber-50 text-amber-700 border-amber-100"><DiceFive className="w-6 h-6" weight="bold" /></span>
+                            <span className="sully-chat-action-label text-xs font-bold">小游戏</span>
                         </button>
 
-                        <button onClick={openGroupSettings} className="flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
-                            <div className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-violet-50 text-violet-500 border-violet-100">
+                        <button data-chat-action="settings" onClick={openGroupSettings} className="sully-chat-action flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
+                            <div className="sully-chat-action-icon w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-violet-50 text-violet-500 border-violet-100">
                                 <GearSix className="w-6 h-6" weight="bold" />
                             </div>
-                            <span className="text-xs font-bold">群设置</span>
+                            <span className="sully-chat-action-label text-xs font-bold">群设置</span>
                         </button>
 
-                        <button
+                        <button data-chat-action="reroll"
                             onClick={() => { if (canReroll) { setShowPanel('none'); handleReroll(); } }}
                             disabled={!canReroll}
-                            className={`flex flex-col items-center gap-2 active:scale-95 transition-transform ${canReroll ? 'text-slate-600' : 'text-slate-300 opacity-50'}`}
+                            className={`sully-chat-action flex flex-col items-center gap-2 active:scale-95 transition-transform ${canReroll ? 'text-slate-600' : 'text-slate-300 opacity-50'}`}
                         >
-                            <div className={`w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border ${canReroll ? 'bg-emerald-50 text-emerald-400 border-emerald-100' : 'bg-slate-50 text-slate-300 border-slate-100'}`}>
+                            <div className={`sully-chat-action-icon w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border ${canReroll ? 'bg-emerald-50 text-emerald-400 border-emerald-100' : 'bg-slate-50 text-slate-300 border-slate-100'}`}>
                                 <ArrowsClockwise className="w-6 h-6" weight="bold" />
                             </div>
-                            <span className="text-xs font-bold">重新生成</span>
+                            <span className="sully-chat-action-label text-xs font-bold">重新生成</span>
                         </button>
 
                         {/* 和私聊一样只留一个「聊天装扮」入口，白框和提示音是面板里的两个分类 */}
-                        <button onClick={() => { setModalType('chrome-css'); setDecorationCollapsed(false); setShowPanel('none'); trackEvent('打开群聊装扮'); }} className="flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
-                            <div className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-sky-50 text-sky-500 border-sky-100">
+                        <button data-chat-action="decoration" onClick={() => { setModalType('chrome-css'); setDecorationCollapsed(false); setShowPanel('none'); trackEvent('打开群聊装扮'); }} className="sully-chat-action flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
+                            <div className="sully-chat-action-icon w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-sky-50 text-sky-500 border-sky-100">
                                 <PaintBrush className="w-6 h-6" weight="bold" />
                             </div>
-                            <span className="text-xs font-bold">聊天装扮</span>
+                            <span className="sully-chat-action-label text-xs font-bold">聊天装扮</span>
                         </button>
 
-                        <button onClick={() => handlePanelAction('export-chat')} className="flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
-                            <div className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-slate-50 border-slate-200">
+                        <button data-chat-action="records" onClick={() => handlePanelAction('export-chat')} className="sully-chat-action flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600">
+                            <div className="sully-chat-action-icon w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border bg-slate-50 border-slate-200">
                                 <BookOpenText className="w-6 h-6" weight="bold" />
                             </div>
-                            <span className="text-xs font-bold">聊天记录管理</span>
+                            <span className="sully-chat-action-label text-xs font-bold">聊天记录管理</span>
                         </button>
 
                         {/* HTML 模式：tap 切换开关；右键/长按打开自定义提示词（交互对齐私聊） */}
-                        <button
+                        <button data-chat-action="html"
                             onClick={() => {
                                 if (!activeGroup) return;
                                 const next = !activeGroup.htmlModeEnabled;
@@ -2553,13 +2655,13 @@ const GroupChat: React.FC = () => {
                                 trackEvent('开启群聊 HTML 模式', { state: next ? 'on' : 'off' });
                             }}
                             onContextMenu={(e) => { e.preventDefault(); setTempHtmlPrompt(activeGroup?.htmlModeCustomPrompt || ''); setModalType('html-prompt'); setShowPanel('none'); }}
-                            className="flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600 relative"
+                            className="sully-chat-action flex flex-col items-center gap-2 active:scale-95 transition-transform text-slate-600 relative"
                         >
-                            <div className={`w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border relative ${activeGroup?.htmlModeEnabled ? 'bg-fuchsia-100 text-fuchsia-600 border-fuchsia-200' : 'bg-fuchsia-50 text-fuchsia-500 border-fuchsia-100'}`}>
+                            <div className={`sully-chat-action-icon w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm border relative ${activeGroup?.htmlModeEnabled ? 'bg-fuchsia-100 text-fuchsia-600 border-fuchsia-200' : 'bg-fuchsia-50 text-fuchsia-500 border-fuchsia-100'}`}>
                                 <Code className="w-6 h-6" weight="bold" />
                                 {activeGroup?.htmlModeEnabled && <span className="sully-chat-badge-dot absolute -top-1 -right-1 w-3 h-3 rounded-full bg-fuchsia-500 border-2 border-white" />}
                             </div>
-                            <span className="text-xs font-bold">{activeGroup?.htmlModeEnabled ? 'HTML已开' : 'HTML模式'}</span>
+                            <span className="sully-chat-action-label text-xs font-bold">{activeGroup?.htmlModeEnabled ? 'HTML已开' : 'HTML模式'}</span>
                         </button>
                     </div>
 
@@ -2580,19 +2682,18 @@ const GroupChat: React.FC = () => {
                 }} />}
 
             {/* Group Settings Modal */}
-            <Modal isOpen={modalType === 'settings'} title="群组设置" onClose={() => setModalType('none')} footer={<button onClick={handleUpdateGroupInfo} className={MODAL_PRIMARY_BUTTON_CLASS}>保存设置</button>}>
+            <Modal isOpen={modalType === 'settings'} title="群组设置" chatDialog="group-settings" onClose={() => setModalType('none')} footer={<button onClick={handleUpdateGroupInfo} className={`${MODAL_PRIMARY_BUTTON_CLASS} sully-chat-dialog-primary`}>保存设置</button>}>
                 <div className="space-y-6">
                     {/* Header Info */}
                     <div className="flex justify-center">
-                        <div onClick={() => groupAvatarInputRef.current?.click()} className="w-24 h-24 rounded-3xl bg-slate-100 border-2 border-dashed border-slate-300 flex items-center justify-center cursor-pointer overflow-hidden relative group hover:border-primary/50">
-                            {activeGroup?.avatar ? <TokenImg value={activeGroup.avatar} className="w-full h-full object-cover opacity-90 group-hover:opacity-100" /> : <span className="text-xs text-slate-400 font-bold">更换头像</span>}
+                        <div onClick={() => { groupAvatarTargetRef.current = activeGroup?.id ?? null; groupAvatarPicker.open(); }} className="w-24 h-24 rounded-3xl bg-slate-100 border-2 border-dashed border-slate-300 flex items-center justify-center cursor-pointer overflow-hidden relative group hover:border-primary/50 sully-chat-dialog-avatar">
+                            {activeGroup?.avatar ? <TokenImg value={activeGroup.avatar} className="w-full h-full object-cover opacity-90 group-hover:opacity-100" /> : <span className="text-xs text-slate-400 font-bold sully-chat-dialog-note">更换头像</span>}
                             <div className="absolute inset-0 bg-black/20 hidden group-hover:flex items-center justify-center text-white"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-6 h-6"><path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 0 0-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.774 48.774 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316Z" /><path strokeLinecap="round" strokeLinejoin="round" d="M16.5 12.75a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0ZM18.75 10.5h.008v.008h-.008V10.5Z" /></svg></div>
                         </div>
-                        <input type="file" ref={groupAvatarInputRef} className="hidden" accept="image/*" onChange={handleGroupAvatarUpload} />
                     </div>
                     <div>
-                        <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 block">群名称</label>
-                        <input value={tempGroupName} onChange={e => setTempGroupName(e.target.value)} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 placeholder:text-slate-400 outline-none focus:bg-white focus:border-primary/40 transition-all" />
+                        <label className="text-xs font-bold text-slate-500 mb-2 block sully-chat-dialog-label">群名称</label>
+                        <input value={tempGroupName} onChange={e => setTempGroupName(e.target.value)} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 placeholder:text-slate-400 outline-none focus:bg-white focus:border-primary/40 transition-all sully-chat-dialog-input" />
                     </div>
 
                     {/* 和私聊设置同一种折叠分组 */}
@@ -2605,56 +2706,56 @@ const GroupChat: React.FC = () => {
                             <div className="flex flex-col gap-2">
                                 <div
                                     onClick={() => { setTempReplyMode('director'); trackEvent('切换群聊回复生成模式', { mode: 'director' }); }}
-                                    className={`p-3 rounded-xl border cursor-pointer transition-all ${tempReplyMode === 'director' ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-slate-200 bg-white hover:border-slate-300'}`}
+                                    data-selected={tempReplyMode === 'director' || undefined} className={`p-3 rounded-xl border cursor-pointer transition-all ${tempReplyMode === 'director' ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-slate-200 bg-white hover:border-slate-300'} sully-chat-dialog-choice`}
                                 >
-                                    <div className="text-xs font-bold text-slate-700">导演模式（默认）</div>
-                                    <p className="text-[9px] text-slate-400 mt-1 leading-tight">一次 API 调用生成整轮群聊。快、省 token，但角色偶尔可能串号。</p>
+                                    <div className="text-xs font-bold text-slate-700 sully-chat-dialog-item-title">导演模式（默认）</div>
+                                    <p className="text-xs text-slate-500 mt-1 leading-normal sully-chat-dialog-item-desc">一次 API 调用生成整轮群聊。速度快、节省 token，但角色偶尔可能串号。</p>
                                 </div>
                                 <div
                                     onClick={() => { setTempReplyMode('roundRobin'); trackEvent('切换群聊回复生成模式', { mode: 'roundRobin' }); }}
-                                    className={`p-3 rounded-xl border cursor-pointer transition-all ${tempReplyMode === 'roundRobin' ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-slate-200 bg-white hover:border-slate-300'}`}
+                                    data-selected={tempReplyMode === 'roundRobin' || undefined} className={`p-3 rounded-xl border cursor-pointer transition-all ${tempReplyMode === 'roundRobin' ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-slate-200 bg-white hover:border-slate-300'} sully-chat-dialog-choice`}
                                 >
-                                    <div className="text-xs font-bold text-slate-700">轮询模式</div>
-                                    <p className="text-[9px] text-slate-400 mt-1 leading-tight">每位成员各自决定说不说、说什么，再排成真实的群聊先后。更真实、彻底防串号，但更慢；每轮约「成员数 + 1 + 被点名人数」次请求。</p>
+                                    <div className="text-xs font-bold text-slate-700 sully-chat-dialog-item-title">轮询模式</div>
+                                    <p className="text-xs text-slate-500 mt-1 leading-normal sully-chat-dialog-item-desc">每位成员各自决定是否发言及发言内容，再编排为自然的群聊顺序。更真实，且可避免串号，但速度较慢；每轮约「成员数 + 1 + 被点名人数」次请求。</p>
                                 </div>
                             </div>
-                            <div className="flex items-center justify-between mt-3">
+                            <div className="flex items-center justify-between mt-3 sully-chat-dialog-item">
                                 <div className="flex-1 pr-3">
-                                    <div className="text-xs font-bold text-slate-700">心象</div>
-                                    <p className="text-[9px] text-slate-400 mt-0.5 leading-tight">跟随成员私聊里的心象开关</p>
+                                    <div className="text-xs font-bold text-slate-700 sully-chat-dialog-item-title">心象</div>
+                                    <p className="text-xs text-slate-500 mt-0.5 leading-tight sully-chat-dialog-item-desc">跟随成员私聊中的心象开关</p>
                                 </div>
-                                <Switch size="sm" checked={tempPsycheEnabled} onChange={next => { setTempPsycheEnabled(next); trackGroupPsycheToggle(next); }} aria-label="心象" />
+                                <Switch className="sully-chat-dialog-switch" size="sm" checked={tempPsycheEnabled} onChange={next => { setTempPsycheEnabled(next); trackGroupPsycheToggle(next); }} aria-label="心象" />
                             </div>
-                            <div className="flex items-center justify-between mt-3">
+                            <div className="flex items-center justify-between mt-3 sully-chat-dialog-item">
                                 <div className="flex-1 pr-3">
-                                    <div className="text-xs font-bold text-slate-700">译文</div>
-                                    <p className="text-[9px] text-slate-400 mt-0.5 leading-tight">跟随成员私聊里的消息翻译</p>
+                                    <div className="text-xs font-bold text-slate-700 sully-chat-dialog-item-title">译文</div>
+                                    <p className="text-xs text-slate-500 mt-0.5 leading-tight sully-chat-dialog-item-desc">跟随成员私聊中的消息翻译</p>
                                 </div>
-                                <Switch size="sm" checked={tempTranslationEnabled} onChange={next => { setTempTranslationEnabled(next); trackGroupTranslationToggle(next); }} aria-label="译文" />
+                                <Switch className="sully-chat-dialog-switch" size="sm" checked={tempTranslationEnabled} onChange={next => { setTempTranslationEnabled(next); trackGroupTranslationToggle(next); }} aria-label="译文" />
                             </div>
-                            <div className="flex items-center justify-between mt-3">
+                            <div className="flex items-center justify-between mt-3 sully-chat-dialog-item">
                                 <div className="flex-1 pr-3">
-                                    <div className="text-xs font-bold text-slate-700">语音</div>
-                                    <p className="text-[9px] text-slate-400 mt-0.5 leading-tight">跟随成员的语音消息开关</p>
+                                    <div className="text-xs font-bold text-slate-700 sully-chat-dialog-item-title">语音</div>
+                                    <p className="text-xs text-slate-500 mt-0.5 leading-tight sully-chat-dialog-item-desc">跟随成员的语音消息开关</p>
                                 </div>
-                                <Switch size="sm" checked={tempVoiceEnabled} onChange={next => { setTempVoiceEnabled(next); trackGroupVoiceToggle(next); }} aria-label="语音" />
+                                <Switch className="sully-chat-dialog-switch" size="sm" checked={tempVoiceEnabled} onChange={next => { setTempVoiceEnabled(next); trackGroupVoiceToggle(next); }} aria-label="语音" />
                             </div>
                         </ChatSettingsSection>
 
-                        <ChatSettingsSection title="群友" summary={(() => { const count = tempNpcs.filter(npc => !npc.removedAt && npc.name.trim()).length; return count ? `${count} 位` : '没有群友'; })()}>
+                        <ChatSettingsSection title="群友" summary={(() => { const count = tempNpcs.filter(npc => !npc.removedAt && npc.name.trim()).length; return count ? `${count} 位` : '暂无群友'; })()}>
                             <GroupNpcEditor npcs={tempNpcs} onChange={setTempNpcs} groupName={tempGroupName || activeGroup?.name || ''}
                                 members={characters.filter(c => activeGroup?.members.includes(c.id))} />
                         </ChatSettingsSection>
 
                         <ChatSettingsSection title="气泡外观" summary="成员独立气泡与我的气泡">
-                            <div className="flex items-center justify-between mb-3">
+                            <div className="flex items-center justify-between mb-3 sully-chat-dialog-item">
                                 <div className="flex-1 pr-3">
-                                    <div className="text-xs font-bold text-slate-700">成员独立气泡</div>
-                                    <p className="text-[9px] text-slate-400 mt-0.5 leading-tight">开启后每位成员完整沿用其私聊气泡主题（AI 侧，包含自定义 CSS 与装饰）；关闭则全员统一。</p>
+                                    <div className="text-xs font-bold text-slate-700 sully-chat-dialog-item-title">成员独立气泡</div>
+                                    <p className="text-xs text-slate-500 mt-0.5 leading-normal sully-chat-dialog-item-desc">开启后每位成员完整沿用其私聊气泡主题（AI 侧，包含自定义 CSS 与装饰）；关闭则全员统一。</p>
                                 </div>
-                                <Switch size="sm" checked={tempMemberBubbleIndependent} onChange={next => setTempMemberBubbleIndependent(next)} aria-label="成员独立气泡" />
+                                <Switch className="sully-chat-dialog-switch" size="sm" checked={tempMemberBubbleIndependent} onChange={next => setTempMemberBubbleIndependent(next)} aria-label="成员独立气泡" />
                             </div>
-                            <div className="text-xs font-bold text-slate-700 mb-2">我的气泡</div>
+                            <div className="text-xs font-bold text-slate-700 mb-2 sully-chat-dialog-label">我的气泡</div>
                             <OverflowRow className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
                                 {[{ id: '', name: '默认·紫', color: PRESET_THEME_GROUP.user.backgroundColor },
                                   ...Object.values(PRESET_THEMES).map(t => ({ id: t.id, name: t.name, color: t.user.backgroundColor })),
@@ -2662,7 +2763,7 @@ const GroupChat: React.FC = () => {
                                     <button
                                         key={opt.id || '_default'}
                                         onClick={() => setTempUserBubbleThemeId(opt.id)}
-                                        className={`shrink-0 px-3 py-2 rounded-xl border text-[11px] font-bold flex items-center gap-1.5 transition-all ${tempUserBubbleThemeId === opt.id ? 'border-primary bg-primary/10 ring-1 ring-primary text-primary-text' : 'border-slate-200 bg-white text-slate-500'}`}
+                                        data-selected={tempUserBubbleThemeId === opt.id || undefined} className={`shrink-0 px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all ${tempUserBubbleThemeId === opt.id ? 'border-primary bg-primary/10 ring-1 ring-primary text-primary-text' : 'border-slate-200 bg-white text-slate-500'} sully-chat-dialog-choice`}
                                     >
                                         <span className="w-3.5 h-3.5 rounded-full border border-black/10" style={{ backgroundColor: opt.color }} />
                                         {opt.name}
@@ -2673,24 +2774,24 @@ const GroupChat: React.FC = () => {
 
                         <ChatSettingsSection title="上下文" summary="上下文条数、近期群活动与成员时间线">
                             <div>
-                                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 block">AI 上下文条数 ({contextLimit})</label>
-                                <input type="range" min="20" max="5000" step="10" value={contextLimit} onChange={e => { const v = parseInt(e.target.value); setContextLimit(v); localStorage.setItem('groupchat_context_limit', String(v)); }} className="w-full h-2 bg-slate-200 rounded-full appearance-none accent-primary" />
-                                <div className="flex justify-between text-[10px] text-slate-400 mt-1"><span>20 (省流)</span><span>5000 (超长记忆)</span></div>
-                                <p className="text-[9px] text-slate-400 mt-1 leading-tight">角色每次发言时参考多少条群聊历史。越多越连贯，但越慢、越费 token。</p>
+                                <label className="text-xs font-bold text-slate-500 mb-2 block sully-chat-dialog-label">AI 上下文条数 ({contextLimit})</label>
+                                <input type="range" min="20" max="5000" step="10" value={contextLimit} onChange={e => { const v = parseInt(e.target.value); setContextLimit(v); localStorage.setItem('groupchat_context_limit', String(v)); }} className="w-full h-2 bg-slate-200 rounded-full appearance-none accent-primary sully-chat-dialog-slider" />
+                                <div className="flex justify-between text-[11px] text-slate-500 mt-1 sully-chat-dialog-note"><span>20 (省流)</span><span>5000 (超长记忆)</span></div>
+                                <p className="text-xs text-slate-500 mt-1 leading-normal sully-chat-dialog-desc">角色每次发言时参考多少条群聊历史。条数越多越连贯，但速度越慢、消耗的 token 越多。</p>
                             </div>
 
                             <div>
-                                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 block">私聊里"近期群活动"取条数 ({tempPrivateContextCap})</label>
-                                <input type="range" min="20" max="500" step="10" value={tempPrivateContextCap} onChange={e => setTempPrivateContextCap(parseInt(e.target.value))} className="w-full h-2 bg-slate-200 rounded-full appearance-none accent-primary" />
-                                <div className="flex justify-between text-[10px] text-slate-400 mt-1"><span>20 (省流)</span><span>500 (完整)</span></div>
-                                <p className="text-[9px] text-slate-400 mt-1 leading-tight">本群成员在自己的私聊里，最多看到本群最近多少条消息作为"近期群活动"上下文。</p>
+                                <label className="text-xs font-bold text-slate-500 mb-2 block sully-chat-dialog-label">私聊里"近期群活动"取条数 ({tempPrivateContextCap})</label>
+                                <input type="range" min="20" max="500" step="10" value={tempPrivateContextCap} onChange={e => setTempPrivateContextCap(parseInt(e.target.value))} className="w-full h-2 bg-slate-200 rounded-full appearance-none accent-primary sully-chat-dialog-slider" />
+                                <div className="flex justify-between text-[11px] text-slate-500 mt-1 sully-chat-dialog-note"><span>20 (省流)</span><span>500 (完整)</span></div>
+                                <p className="text-xs text-slate-500 mt-1 leading-normal sully-chat-dialog-desc">本群成员在自己的私聊里，最多看到本群最近多少条消息作为"近期群活动"上下文。</p>
                             </div>
 
                             <div>
-                                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2 block">成员互动时间线条数 ({tempMemberTimelineCap})</label>
-                                <input type="range" min="20" max="200" step="10" value={tempMemberTimelineCap} onChange={e => setTempMemberTimelineCap(parseInt(e.target.value))} className="w-full h-2 bg-slate-200 rounded-full appearance-none accent-primary" />
-                                <div className="flex justify-between text-[10px] text-slate-400 mt-1"><span>20 (省流)</span><span>200 (完整)</span></div>
-                                <p className="text-[9px] text-slate-400 mt-1 leading-tight">群里发言时，每位成员参考的"私聊+群聊合并时间线"条数。这条时间线让角色在群里的感情与私聊衔接。</p>
+                                <label className="text-xs font-bold text-slate-500 mb-2 block sully-chat-dialog-label">成员互动时间线条数 ({tempMemberTimelineCap})</label>
+                                <input type="range" min="20" max="200" step="10" value={tempMemberTimelineCap} onChange={e => setTempMemberTimelineCap(parseInt(e.target.value))} className="w-full h-2 bg-slate-200 rounded-full appearance-none accent-primary sully-chat-dialog-slider" />
+                                <div className="flex justify-between text-[11px] text-slate-500 mt-1 sully-chat-dialog-note"><span>20 (省流)</span><span>200 (完整)</span></div>
+                                <p className="text-xs text-slate-500 mt-1 leading-normal sully-chat-dialog-desc">群里发言时，每位成员参考的"私聊+群聊合并时间线"条数。这条时间线让角色在群里的感情与私聊衔接。</p>
                             </div>
 
                         </ChatSettingsSection>
@@ -2700,74 +2801,75 @@ const GroupChat: React.FC = () => {
                             <div className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-100 p-1.5">
                                 {([
                                     { id: 'auto' as const, title: '自动整理', desc: '满100条自动成盒' },
-                                    { id: 'manual' as const, title: '手动整理', desc: '只在点击时成盒' },
+                                    { id: 'manual' as const, title: '手动整理', desc: '仅在点击时成盒' },
                                 ]).map(option => {
                                     const active = (activeGroup?.topicArchiveMode || 'auto') === option.id;
                                     return (
                                         <button key={option.id} onClick={async () => {
                                             if (!activeGroup) return;
                                             await updateGroup(activeGroup.id, { topicArchiveMode: option.id });
-                                            setActiveGroup({ ...activeGroup, topicArchiveMode: option.id });
+                                            patchActiveGroup(activeGroup.id, { topicArchiveMode: option.id });
                                             trackEvent('切换群聊总结整理方式', { mode: option.id });
-                                        }} className={`rounded-xl px-3 py-2.5 text-left transition-all ${active ? 'bg-white shadow-sm ring-1 ring-primary/20' : 'text-slate-400'}`}>
-                                            <div className={`text-[11px] font-bold ${active ? 'text-primary' : 'text-slate-500'}`}>{option.title}</div>
-                                            <div className="text-[9px] mt-0.5">{option.desc}</div>
+                                        }} data-selected={active || undefined} className={`rounded-xl px-3 py-2.5 text-left transition-all ${active ? 'bg-white shadow-sm ring-1 ring-primary/20' : 'text-slate-400'} sully-chat-dialog-choice`}>
+                                            <div className={`text-xs font-bold ${active ? 'text-primary-text' : 'text-slate-500'} sully-chat-dialog-item-title`}>{option.title}</div>
+                                            <div className="text-xs text-slate-500 mt-0.5 sully-chat-dialog-item-desc">{option.desc}</div>
                                         </button>
                                     );
                                 })}
                             </div>
-                            <div className="rounded-2xl border border-primary/20 bg-primary/5 p-3.5 space-y-2">
-                                <p className="text-[11px] font-bold text-primary">一份总结，全群共同记住</p>
-                                <p className="text-[10px] leading-5 text-slate-500">
+                            <div className="rounded-2xl border border-primary/20 bg-primary/5 p-3.5 space-y-2 sully-chat-dialog-callout">
+                                <p className="text-xs font-bold text-primary-text sully-chat-dialog-section-title">一份总结，全群共同记住</p>
+                                <p className="text-xs leading-5 text-slate-500 sully-chat-dialog-desc">
                                     最近 {GROUP_TOPIC_HOT_ZONE} 条始终保留原文；更早的记录累计 {GROUP_TOPIC_BUFFER_THRESHOLD} 条后{(activeGroup?.topicArchiveMode || 'auto') === 'auto' ? '自动整理' : '等待你手动整理'}成公共话题盒。
-                                    盒子只属于本群，同时会作为卡片送到每位成员私聊，之后可被各自的私聊上下文与归档正常理解。
+                                    话题盒仅属于本群，同时会作为卡片发送至每位成员的私聊，之后可被各自的私聊上下文与归档正常理解。
                                 </p>
-                                <div className="flex items-center justify-between rounded-xl bg-white/70 px-3 py-2 text-[10px]">
-                                    <span className="text-slate-500">热区以前待整理</span>
-                                    <span className={`font-bold ${topicPendingCount >= GROUP_TOPIC_BUFFER_THRESHOLD ? 'text-amber-500' : 'text-slate-500'}`}>{topicPendingCount} / {GROUP_TOPIC_BUFFER_THRESHOLD} 条</span>
+                                <div className="flex items-center justify-between rounded-xl bg-white/70 px-3 py-2 text-[11px] sully-chat-dialog-item">
+                                    <span className="text-slate-500 sully-chat-dialog-label">热区以前待整理</span>
+                                    <span className={`font-bold ${topicPendingCount >= GROUP_TOPIC_BUFFER_THRESHOLD ? 'text-amber-700' : 'text-slate-500'} sully-chat-dialog-value`}>{topicPendingCount} / {GROUP_TOPIC_BUFFER_THRESHOLD} 条</span>
                                 </div>
                             </div>
 
-                            <div className="bg-white border border-slate-100 rounded-2xl p-3 flex items-center gap-3">
-                                <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center">✦</div>
+                            <div className="bg-white border border-slate-100 rounded-2xl p-3 flex items-center gap-3 sully-chat-dialog-callout">
+                                <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center sully-chat-dialog-icon">✦</div>
                                 <div>
-                                    <div className="text-[10px] font-bold text-slate-600">内置 · 群聊共同记忆总结</div>
-                                    <p className="text-[9px] text-slate-400 mt-0.5 leading-4">总结机会读取全体成员的简介、核心设定、世界观、写作人格与核心记忆，不再复用私聊归档风格。</p>
+                                    <div className="text-xs font-bold text-slate-600 sully-chat-dialog-section-title">内置 · 群聊共同记忆总结</div>
+                                    <p className="text-xs text-slate-500 mt-0.5 leading-5 sully-chat-dialog-desc">总结机会读取全体成员的简介、核心设定、世界观、写作人格与核心记忆，不再复用私聊归档风格。</p>
                                 </div>
                             </div>
 
-                            <button onClick={() => { void createNextGroupTopicBox(true); trackEvent('手动整理群话题盒'); }} disabled={isSummarizing || topicPendingCount === 0} className={`w-full py-3 rounded-2xl border font-bold text-xs flex items-center justify-center gap-2 ${topicPendingCount === 0 ? 'bg-slate-50 border-slate-100 text-slate-300' : 'bg-primary-fill border-primary-fill text-on-primary'}`}>
-                                {isSummarizing ? <><span className="w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin opacity-70" />{summaryProgress || '正在成盒…'}</> : '立即整理当前可归档内容'}
+                            <button onClick={() => { void createNextGroupTopicBox(true); trackEvent('手动整理群话题盒'); }} disabled={isSummarizing || topicPendingCount === 0} className={`w-full py-3 rounded-2xl border font-bold text-xs flex items-center justify-center gap-2 ${isSummarizing || topicPendingCount === 0 ? 'bg-slate-50 border-slate-100 text-slate-300' : 'bg-primary-fill border-primary-fill text-on-primary'} sully-chat-dialog-primary`}>
+                                立即整理当前可归档内容
                             </button>
+                            <GenerationStatus className="sully-chat-generation" generation={topicArchive} layout="inline" onRetry={() => void createNextGroupTopicBox(true)} />
 
                             <div className="space-y-2">
                                 {(activeGroup?.topicBoxes || []).slice().reverse().map(box => {
                                     const editing = editingTopicBoxId === box.id;
                                     return (
-                                        <div key={box.id} className="rounded-2xl border border-slate-100 bg-white p-3 shadow-sm">
+                                        <div key={box.id} className="rounded-2xl border border-slate-100 bg-white p-3 shadow-sm sully-chat-dialog-item">
                                             {editing ? (
                                                 <div className="space-y-2">
-                                                    <input value={topicTitleDraft} onChange={e => setTopicTitleDraft(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800 placeholder:text-slate-400" placeholder="话题盒标题" />
-                                                    <textarea value={topicSummaryDraft} onChange={e => setTopicSummaryDraft(e.target.value)} className="w-full min-h-28 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 leading-5 resize-y" placeholder="共同回忆总结" />
+                                                    <input value={topicTitleDraft} onChange={e => setTopicTitleDraft(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800 placeholder:text-slate-400 sully-chat-dialog-input" placeholder="话题盒标题" />
+                                                    <textarea value={topicSummaryDraft} onChange={e => setTopicSummaryDraft(e.target.value)} className="w-full min-h-28 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 leading-5 resize-y sully-chat-dialog-input" placeholder="共同回忆总结" />
                                                     <div className="flex gap-2">
-                                                        <button onClick={() => setEditingTopicBoxId(null)} className="flex-1 py-2 rounded-xl bg-slate-100 text-slate-500 text-[11px] font-bold">取消</button>
-                                                        <button onClick={() => void saveTopicBoxEdit(box.id)} className="flex-1 py-2 rounded-xl bg-primary-fill text-on-primary text-[11px] font-bold">保存并同步卡片</button>
+                                                        <button onClick={() => setEditingTopicBoxId(null)} className="flex-1 py-2 rounded-xl bg-slate-100 text-slate-500 text-xs font-bold sully-chat-dialog-secondary">取消</button>
+                                                        <button onClick={() => void saveTopicBoxEdit(box.id)} className="flex-1 py-2 rounded-xl bg-primary-fill text-on-primary text-xs font-bold sully-chat-dialog-primary">保存并同步卡片</button>
                                                     </div>
                                                 </div>
                                             ) : (
                                                 <>
                                                     <div className="flex items-start gap-2">
-                                                        <div className="w-8 h-8 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">💬</div>
+                                                        <div className="w-8 h-8 rounded-xl bg-primary/10 flex items-center justify-center shrink-0 sully-chat-dialog-icon">💬</div>
                                                         <div className="flex-1 min-w-0">
-                                                            <div className="text-xs font-bold text-slate-700">{box.title}</div>
+                                                            <div className="text-xs font-bold text-slate-700 sully-chat-dialog-item-title">{box.title}</div>
                                                             <GroupTopicDate box={box} />
-                                                            <div className="text-[9px] text-slate-400 mt-0.5">{box.messageCount} 条原文 · 归档于 {new Date(box.createdAt).toLocaleDateString('zh-CN')}</div>
+                                                            <div className="text-[11px] text-slate-500 mt-0.5 sully-chat-dialog-note">{box.messageCount} 条原文 · 归档于 {new Date(box.createdAt).toLocaleDateString('zh-CN')}</div>
                                                         </div>
                                                     </div>
-                                                    <p className="mt-2.5 text-[11px] leading-5 text-slate-600 whitespace-pre-wrap">{box.summary}</p>
+                                                    <p className="mt-2.5 text-xs leading-5 text-slate-600 whitespace-pre-wrap sully-chat-dialog-desc">{box.summary}</p>
                                                     <div className="mt-3 flex gap-2 justify-end">
-                                                        <button onClick={() => { setEditingTopicBoxId(box.id); setTopicTitleDraft(box.title); setTopicSummaryDraft(box.summary); }} className="px-3 py-1.5 rounded-lg bg-primary/10 text-primary text-[10px] font-bold">修改</button>
-                                                        <button onClick={() => void deleteTopicBox(box.id)} className="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-500 text-[10px] font-bold">删除</button>
+                                                        <button onClick={() => { setEditingTopicBoxId(box.id); setTopicTitleDraft(box.title); setTopicSummaryDraft(box.summary); }} className="relative before:absolute before:content-[''] before:-inset-y-1.5 before:inset-x-0 px-3 py-1.5 rounded-lg bg-primary/10 text-primary-text text-xs font-bold sully-chat-dialog-action">修改</button>
+                                                        <button onClick={() => void deleteTopicBox(box.id)} className="relative before:absolute before:content-[''] before:-inset-y-1.5 before:inset-x-0 px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 text-xs font-bold sully-chat-dialog-danger">删除</button>
                                                     </div>
                                                 </>
                                             )}
@@ -2775,35 +2877,39 @@ const GroupChat: React.FC = () => {
                                     );
                                 })}
                                 {(activeGroup?.topicBoxes?.length || 0) === 0 && (
-                                    <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-5 text-center text-[10px] text-slate-400">聊天还在近期热区里。内容足够多后，会自动出现第一只公共话题盒。</div>
+                                    <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-5 text-center text-xs text-slate-500 sully-chat-dialog-note">当前聊天仍在近期热区内。内容达到一定数量后，将自动生成首个公共话题盒。</div>
                                 )}
                             </div>
                         </ChatSettingsSection>
 
+                        <ChatSettingsSection title="聊天记录" summary="查找聊天记录">
+                            <button type="button" onClick={() => { setModalType('none'); setSearchPage('open'); }} className="w-full rounded-2xl border border-slate-200 bg-slate-50 py-3 text-xs font-bold text-slate-600 sully-chat-dialog-secondary">查找聊天记录</button>
+                        </ChatSettingsSection>
+
                         <ChatSettingsSection title="危险区域" summary="清空、按范围清理与解散群聊">
-                            <div className="flex items-center justify-between gap-3 mb-3">
-                                <span className="text-xs text-slate-600">清空时保留最后 10 条记录（维持语境）</span>
-                                <Switch size="sm" checked={preserveContext} onChange={next => setPreserveContext(next)} aria-label="清空时保留最后 10 条记录" />
+                            <div className="flex items-center justify-between gap-3 mb-3 sully-chat-dialog-item">
+                                <span className="text-xs text-slate-600 sully-chat-dialog-item-title">清空时保留最后 10 条记录（维持语境）</span>
+                                <Switch className="sully-chat-dialog-switch" size="sm" checked={preserveContext} onChange={next => setPreserveContext(next)} aria-label="清空时保留最后 10 条记录" />
                             </div>
 
                             <div className="flex gap-2">
-                                <button onClick={handleClearHistory} className="flex-1 py-3 bg-red-50 text-red-500 font-bold rounded-2xl border border-red-100 active:scale-95 transition-transform flex items-center justify-center gap-2 text-xs">
-                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" /></svg>
+                                <button onClick={handleClearHistory} className="flex-1 py-3 bg-red-50 text-red-500 font-bold rounded-2xl border border-red-100 active:scale-95 transition-transform flex items-center justify-center gap-2 text-xs sully-chat-dialog-danger">
+                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4 sully-chat-dialog-icon"><path strokeLinecap="round" strokeLinejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" /></svg>
                                     清空聊天
                                 </button>
-                                <button onClick={() => { if(activeGroup) handleDeleteGroup(activeGroup.id); }} className="flex-1 py-3 text-white bg-red-500 hover:bg-red-600 rounded-2xl text-xs font-bold transition-colors shadow-lg shadow-red-200">解散群聊</button>
+                                <button onClick={() => { if(activeGroup) handleDeleteGroup(activeGroup.id); }} className="flex-1 py-3 text-white bg-red-500 hover:bg-red-600 rounded-2xl text-xs font-bold transition-colors shadow-lg shadow-red-200 sully-chat-dialog-danger">解散群聊</button>
                             </div>
-                            <button type="button" onClick={() => { setModalType('none'); setShowHistoryCleanup(true); }} className="mt-2 w-full rounded-2xl border border-red-100 bg-red-50 py-3 text-xs font-bold text-red-600">清理指定范围 / 保留最近 N 条</button>
+                            <button type="button" onClick={() => { setModalType('none'); setShowHistoryCleanup(true); }} className="mt-2 w-full rounded-2xl border border-red-100 bg-red-50 py-3 text-xs font-bold text-red-600 sully-chat-dialog-danger">清理指定范围 / 保留最近 N 条</button>
                         </ChatSettingsSection>
                     </div>
                 </div>
             </Modal>
 
             {/* Message Options Modal */}
-            <Modal isOpen={modalType === 'message-options'} title="消息操作" onClose={() => { setModalType('none'); setSelectedMessage(null); }}>
+            <Modal isOpen={modalType === 'message-options'} title="消息操作" chatDialog="message-options" onClose={() => { setModalType('none'); setSelectedMessage(null); }}>
                 <div className="space-y-3">
                     {/* 项目、顺序和叫法跟私聊的长按菜单一致（私聊独有的对话校准、转换语音不在群聊里）。 */}
-                    <button onClick={handleEnterSelectionMode} className="w-full py-3 bg-slate-50 text-slate-700 font-medium rounded-2xl active:bg-slate-100 transition-colors flex items-center justify-center gap-2">
+                    <button onClick={handleEnterSelectionMode} className="w-full py-3 bg-slate-50 text-slate-700 font-medium rounded-2xl active:bg-slate-100 transition-colors flex items-center justify-center gap-2 sully-chat-dialog-item" data-chat-dialog-item="select">
                         多选
                     </button>
                     <button
@@ -2812,32 +2918,32 @@ const GroupChat: React.FC = () => {
                             setModalType('none');
                             setSelectedMessage(null);
                         }}
-                        className="w-full py-3 bg-slate-50 text-slate-700 font-medium rounded-2xl active:bg-slate-100 transition-colors flex items-center justify-center gap-2"
+                        className="w-full py-3 bg-slate-50 text-slate-700 font-medium rounded-2xl active:bg-slate-100 transition-colors flex items-center justify-center gap-2 sully-chat-dialog-item" data-chat-dialog-item="reply"
                     >
                         引用 / 回复
                     </button>
                     {selectedMessage?.type === 'text' && (
-                        <button onClick={handleStartEditMessage} className="w-full py-3 bg-slate-50 text-slate-700 font-medium rounded-2xl active:bg-slate-100 transition-colors flex items-center justify-center gap-2">
+                        <button onClick={handleStartEditMessage} className="w-full py-3 bg-slate-50 text-slate-700 font-medium rounded-2xl active:bg-slate-100 transition-colors flex items-center justify-center gap-2 sully-chat-dialog-item" data-chat-dialog-item="edit">
                             编辑内容
                         </button>
                     )}
                     {selectedMessage?.type === 'text' && (
-                        <button onClick={handleCopyMessage} className="w-full py-3 bg-slate-50 text-slate-700 font-medium rounded-2xl active:bg-slate-100 transition-colors flex items-center justify-center gap-2">
+                        <button onClick={handleCopyMessage} className="w-full py-3 bg-slate-50 text-slate-700 font-medium rounded-2xl active:bg-slate-100 transition-colors flex items-center justify-center gap-2 sully-chat-dialog-item" data-chat-dialog-item="copy">
                             复制文字
                         </button>
                     )}
                     {selectedMessage && (() => {
                         const favorited = favoriteIds.has(contentFavoriteIdForMessage(selectedMessage));
                         return (
-                            <button onClick={() => { void handleToggleFavorite(); }} className={`w-full py-3 font-medium rounded-2xl transition-colors flex items-center justify-center gap-2 ${favorited ? 'bg-slate-50 text-primary active:bg-slate-100' : 'bg-slate-50 text-slate-700 active:bg-slate-100'}`}>
-                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill={favorited ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={1.5} className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="m11.48 3.499-2.13 4.316-4.763.692c-.963.14-1.348 1.323-.651 2.002l3.447 3.36-.814 4.744c-.165.96.842 1.691 1.703 1.238L12.532 17.6l4.26 2.24c.862.453 1.869-.278 1.704-1.238l-.814-4.744 3.447-3.36c.697-.679.312-1.862-.651-2.002l-4.763-.692-2.13-4.316c-.43-.873-1.675-.873-2.105.011Z" /></svg>
+                            <button onClick={() => { void handleToggleFavorite(); }} className={`w-full py-3 font-medium rounded-2xl transition-colors flex items-center justify-center gap-2 ${favorited ? 'bg-slate-50 text-primary active:bg-slate-100' : 'bg-slate-50 text-slate-700 active:bg-slate-100'} sully-chat-dialog-item`} data-chat-dialog-item="favorite">
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill={favorited ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={1.5} className="w-4 h-4 sully-chat-dialog-icon"><path strokeLinecap="round" strokeLinejoin="round" d="m11.48 3.499-2.13 4.316-4.763.692c-.963.14-1.348 1.323-.651 2.002l3.447 3.36-.814 4.744c-.165.96.842 1.691 1.703 1.238L12.532 17.6l4.26 2.24c.862.453 1.869-.278 1.704-1.238l-.814-4.744 3.447-3.36c.697-.679.312-1.862-.651-2.002l-4.763-.692-2.13-4.316c-.43-.873-1.675-.873-2.105.011Z" /></svg>
                                 {favorited
                                     ? (selectedMessage.type === 'image' ? '取消收藏图片' : '取消收藏聊天消息')
                                     : (selectedMessage.type === 'image' ? '收藏图片' : '收藏聊天消息')}
                             </button>
                         );
                     })()}
-                    <button onClick={handleDeleteSingleMessage} className="w-full py-3 bg-red-50 text-red-500 font-medium rounded-2xl active:bg-red-100 transition-colors flex items-center justify-center gap-2">
+                    <button onClick={handleDeleteSingleMessage} className="w-full py-3 bg-red-50 text-red-500 font-medium rounded-2xl active:bg-red-100 transition-colors flex items-center justify-center gap-2 sully-chat-dialog-item" data-chat-dialog-item="delete">
                         删除消息
                     </button>
                 </div>
@@ -2845,47 +2951,47 @@ const GroupChat: React.FC = () => {
 
             {/* Edit Message Modal */}
             <Modal
-                isOpen={modalType === 'edit-message'} title="编辑内容" onClose={() => { setModalType('none'); setSelectedMessage(null); }}
-                footer={<button onClick={confirmEditMessage} className={MODAL_PRIMARY_BUTTON_CLASS}>保存</button>}
+                isOpen={modalType === 'edit-message'} title="编辑内容" chatDialog="edit-message" onClose={() => { setModalType('none'); setSelectedMessage(null); }}
+                footer={<button onClick={confirmEditMessage} className={`${MODAL_PRIMARY_BUTTON_CLASS} sully-chat-dialog-primary`}>保存</button>}
             >
                 <textarea
                     value={editContent}
                     onChange={e => setEditContent(e.target.value)}
-                    className="w-full h-32 bg-slate-100 rounded-2xl p-4 resize-none focus:ring-1 focus:ring-primary/20 transition-all text-sm text-slate-800 leading-relaxed"
+                    className="w-full h-32 bg-slate-100 rounded-2xl p-4 resize-none focus:ring-1 focus:ring-primary/20 transition-all text-sm text-slate-800 leading-relaxed sully-chat-dialog-input"
                 />
             </Modal>
 
             {/* Transfer Modal — 红包 2.0：拼手气 / 专属 */}
-            <Modal isOpen={modalType === 'transfer'} title="发送红包" onClose={() => setModalType('none')} footer={<button onClick={handleSendPacket} className={MODAL_PRIMARY_BUTTON_CLASS}>塞进红包</button>}>
+            <Modal isOpen={modalType === 'transfer'} title="发送红包" chatDialog="red-packet" onClose={() => setModalType('none')} footer={<button onClick={handleSendPacket} className={`${MODAL_PRIMARY_BUTTON_CLASS} sully-chat-dialog-primary`}>塞进红包</button>}>
                 <div className="space-y-4">
                     {/* Tab 切换 */}
                     <SegmentedControl
                         options={[{ value: 'lucky', label: '拼手气' }, { value: 'direct', label: '专属' }]}
                         value={packetTab}
                         onChange={setPacketTab}
-                        aria-label="红包类型"
+                        aria-label="红包类型" className="sully-chat-dialog-choice-group" optionClassName="sully-chat-dialog-choice"
                     />
 
-                    <div className="text-center py-2 animate-bounce"><img src={twemojiUrl('1f9e7')} alt="red envelope" className="w-12 h-12 mx-auto" /></div>
+                    <div className="text-center py-2 animate-bounce"><img src={twemojiUrl('1f9e7')} alt="red envelope" className="w-12 h-12 mx-auto sully-chat-dialog-icon" /></div>
 
                     <TransferAmountInput value={transferAmount} onChange={setTransferAmount} label={packetTab === 'lucky' ? '总金额' : '金额'} autoFocus />
 
                     {packetTab === 'lucky' ? (
                         <div>
-                            <label className="text-xs font-bold text-slate-500 mb-1.5 block">份数（大家抢，随机金额）</label>
-                            <input type="text" inputMode="numeric" value={packetShares} onChange={e => setPacketShares(e.target.value.replace(/\D/g, ''))} className="w-full px-5 py-3 bg-slate-100 rounded-2xl text-lg font-bold outline-none text-slate-800" />
+                            <label className="text-xs font-bold text-slate-500 mb-1.5 block sully-chat-dialog-label">份数（随机金额）</label>
+                            <input type="text" inputMode="numeric" value={packetShares} onChange={e => setPacketShares(e.target.value.replace(/\D/g, ''))} className="w-full px-5 py-3 bg-slate-100 rounded-2xl text-lg font-bold outline-none text-slate-800 sully-chat-dialog-input" />
                         </div>
                     ) : (
                         <div>
-                            <label className="text-xs font-bold text-slate-500 mb-1.5 block">发给谁（只有 TA 能收）</label>
+                            <label className="text-xs font-bold text-slate-500 mb-1.5 block sully-chat-dialog-label">接收人（仅 TA 可领取）</label>
                             <div className="grid grid-cols-4 gap-2 max-h-36 overflow-y-auto pr-1">
                                 {(activeGroup?.members || []).map(mid => {
                                     const c = characters.find(ch => ch.id === mid);
                                     if (!c) return null;
                                     return (
-                                        <div key={mid} onClick={() => setPacketTargetId(mid)} className={`flex flex-col items-center gap-1 p-2 rounded-xl border transition-all cursor-pointer ${packetTargetId === mid ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-slate-100 bg-white hover:border-slate-300'}`}>
-                                            <TokenImg value={c.avatar} className="w-10 h-10 rounded-full object-cover" />
-                                            <span className="text-[9px] text-slate-600 truncate w-full text-center font-medium">{c.name}</span>
+                                        <div key={mid} onClick={() => setPacketTargetId(mid)} data-selected={packetTargetId === mid || undefined} className={`flex flex-col items-center gap-1 p-2 rounded-xl border transition-all cursor-pointer ${packetTargetId === mid ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-slate-100 bg-white hover:border-slate-300'} sully-chat-dialog-choice`}>
+                                            <TokenImg value={c.avatar} className="w-10 h-10 rounded-full object-cover sully-chat-dialog-avatar" />
+                                            <span className="text-[10px] text-slate-600 truncate w-full text-center font-medium sully-chat-dialog-item-title">{c.name}</span>
                                         </div>
                                     );
                                 })}
@@ -2893,16 +2999,16 @@ const GroupChat: React.FC = () => {
                         </div>
                     )}
 
-                    <input value={packetNote} onChange={e => setPacketNote(e.target.value)} placeholder="恭喜发财（祝福语，可不填）" className="w-full px-4 py-3 bg-slate-100 rounded-2xl text-sm outline-none text-slate-700 placeholder:text-slate-300" />
+                    <input value={packetNote} onChange={e => setPacketNote(e.target.value)} placeholder="恭喜发财（祝福语，选填）" className="w-full px-4 py-3 bg-slate-100 rounded-2xl text-sm outline-none text-slate-700 placeholder:text-slate-300 sully-chat-dialog-input" />
                 </div>
             </Modal>
 
             {/* Packet Detail Modal — 领取明细 + 用户抢/收/退 */}
-            <Modal isOpen={modalType === 'packet-detail'} title="红包详情" onClose={() => { setModalType('none'); setSelectedPacketId(null); }}>
+            <Modal isOpen={modalType === 'packet-detail'} title="红包详情" chatDialog="red-packet-detail" onClose={() => { setModalType('none'); setSelectedPacketId(null); }}>
                 {(() => {
                     const pMsg = messages.find(m => m.id === selectedPacketId);
                     const meta = pMsg?.metadata as GroupPacketMeta | undefined;
-                    if (!pMsg || !meta?.packet) return <div className="text-center text-xs text-slate-400 py-6">这个红包的数据不见了</div>;
+                    if (!pMsg || !meta?.packet) return <div className="text-center text-xs text-slate-400 py-6 sully-chat-dialog-note">该红包的数据已丢失</div>;
                     const status = effectivePacketStatus(meta, Date.now());
                     const senderName = pMsg.role === 'user' ? userProfile.name : nameOf(pMsg.charId);
                     const userClaimed = meta.claims.some(c => c.claimantId === 'user');
@@ -2911,15 +3017,15 @@ const GroupChat: React.FC = () => {
                     return (
                         <div className="space-y-4">
                             <div className="text-center">
-                                <div className="text-4xl mb-1">🧧</div>
-                                <div className="font-bold text-slate-800">{senderName} 的{meta.packetType === 'lucky' ? '拼手气' : '专属'}红包</div>
-                                <div className="text-xs text-slate-400 mt-1">「{meta.note}」</div>
-                                <div className="text-2xl font-black text-orange-500 mt-2">¥{meta.totalAmount}</div>
+                                <div className="text-4xl mb-1 sully-chat-dialog-icon">🧧</div>
+                                <div className="font-bold text-slate-800 sully-chat-dialog-section-title">{senderName} 的{meta.packetType === 'lucky' ? '拼手气' : '专属'}红包</div>
+                                <div className="text-xs text-slate-500 mt-1 sully-chat-dialog-desc">「{meta.note}」</div>
+                                <div className="text-2xl font-black text-orange-500 mt-2 sully-chat-dialog-value">¥{meta.totalAmount}</div>
                                 {meta.packetType === 'lucky' && (
-                                    <div className="text-[10px] text-slate-400 mt-1">共 {meta.shares} 份 · 已领 {meta.claims.length} 份{status === 'expired' ? ' · 已过期' : ''}</div>
+                                    <div className="text-[11px] text-slate-500 mt-1 sully-chat-dialog-note">共 {meta.shares} 份 · 已领 {meta.claims.length} 份{status === 'expired' ? ' · 已过期' : ''}</div>
                                 )}
                                 {meta.packetType === 'direct' && (
-                                    <div className="text-[10px] text-slate-400 mt-1">发给 {nameOf(meta.targetId || '')} · {status === 'pending' ? '待领取' : status === 'done' ? '已收下' : status === 'returned' ? '已退回' : '已过期'}</div>
+                                    <div className="text-[11px] text-slate-500 mt-1 sully-chat-dialog-note">发给 {nameOf(meta.targetId || '')} · {status === 'pending' ? '待领取' : status === 'done' ? '已收下' : status === 'returned' ? '已退回' : '已过期'}</div>
                                 )}
                             </div>
 
@@ -2928,13 +3034,13 @@ const GroupChat: React.FC = () => {
                                     {meta.claims.map((c, i) => {
                                         const avatar = c.claimantId === 'user' ? userProfile.avatar : characters.find(ch => ch.id === c.claimantId)?.avatar;
                                         return (
-                                            <div key={i} className="flex items-center gap-3 bg-slate-50 rounded-xl px-3 py-2">
-                                                <TokenImg value={avatar} className="w-8 h-8 rounded-full object-cover" />
+                                            <div key={i} className="flex items-center gap-3 bg-slate-50 rounded-xl px-3 py-2 sully-chat-dialog-item">
+                                                <TokenImg value={avatar} className="w-8 h-8 rounded-full object-cover sully-chat-dialog-avatar" />
                                                 <div className="flex-1 min-w-0">
-                                                    <div className="text-xs font-bold text-slate-700 truncate">{nameOf(c.claimantId)}</div>
-                                                    <div className="text-[9px] text-slate-400">{new Date(c.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+                                                    <div className="text-xs font-bold text-slate-700 truncate sully-chat-dialog-item-title">{nameOf(c.claimantId)}</div>
+                                                    <div className="text-[11px] text-slate-500 sully-chat-dialog-time">{new Date(c.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
                                                 </div>
-                                                <div className="text-sm font-black text-orange-500">¥{c.amount}</div>
+                                                <div className="text-sm font-black text-orange-500 sully-chat-dialog-value">¥{c.amount}</div>
                                             </div>
                                         );
                                     })}
@@ -2942,14 +3048,14 @@ const GroupChat: React.FC = () => {
                             )}
 
                             {canGrabLucky && (
-                                <button onClick={() => handleUserPacketAction(pMsg, 'claim')} className="w-full py-3 bg-gradient-to-r from-orange-500 to-rose-500 text-white font-bold rounded-2xl shadow-lg shadow-orange-200 active:scale-95 transition-transform">
+                                <button onClick={() => handleUserPacketAction(pMsg, 'claim')} className="w-full py-3 bg-gradient-to-r from-orange-500 to-rose-500 text-white font-bold rounded-2xl shadow-lg shadow-orange-200 active:scale-95 transition-transform sully-chat-dialog-primary">
                                     抢红包
                                 </button>
                             )}
                             {canResolveDirect && (
                                 <div className="flex gap-2">
-                                    <button onClick={() => handleUserPacketAction(pMsg, 'claim')} className="flex-1 py-3 bg-orange-500 text-white font-bold rounded-2xl shadow-lg shadow-orange-200 active:scale-95 transition-transform">收下</button>
-                                    <button onClick={() => handleUserPacketAction(pMsg, 'return')} className="flex-1 py-3 bg-slate-100 text-slate-600 font-bold rounded-2xl active:scale-95 transition-transform">退回</button>
+                                    <button onClick={() => handleUserPacketAction(pMsg, 'claim')} className="flex-1 py-3 bg-orange-500 text-white font-bold rounded-2xl shadow-lg shadow-orange-200 active:scale-95 transition-transform sully-chat-dialog-primary">收下</button>
+                                    <button onClick={() => handleUserPacketAction(pMsg, 'return')} className="flex-1 py-3 bg-slate-100 text-slate-600 font-bold rounded-2xl active:scale-95 transition-transform sully-chat-dialog-secondary">退回</button>
                                 </div>
                             )}
                         </div>
@@ -2987,7 +3093,7 @@ const GroupChat: React.FC = () => {
                                 </div>
                             </header>
                             {!decorationCollapsed && <>
-                            <p className="chat-decoration-summary">{tab === 'chrome-layout' ? '布局跟随全局默认，未单独调整布局的私聊也会一起变。' : '只对本群生效，叠加在全局设置之上。'}</p>
+                            <p className="chat-decoration-summary">{tab === 'chrome-layout' ? '布局跟随全局默认，未单独调整布局的私聊也会随之改变。' : '仅对本群生效，叠加在全局设置之上。'}</p>
                             <nav className="chat-decoration-tabs" aria-label="装扮分类">
                                 <button type="button" aria-pressed={tab === 'chrome-layout'} onClick={() => setModalType('chrome-layout')}>布局</button>
                                 <button type="button" aria-pressed={tab === 'chrome-sound'} onClick={() => setModalType('chrome-sound')}>声音</button>
@@ -2998,7 +3104,9 @@ const GroupChat: React.FC = () => {
                                     <h3>界面与头像</h3>
                                     <ChatLayoutSettings theme={osTheme} updateTheme={patch => { void updateTheme(patch); }} />
                                 </>) : tab === 'chrome-css' ? (
-                                    <ChromeCssEditor value={activeGroup.chromeCustomCss || ''} onChange={(css) => applyGroup({ chromeCustomCss: css })} />
+                                    <ElementPickOrigin.Provider key={`pick:${pickRound}`} value={{ appId: ShortcutAppID.GroupChat, groupId: activeGroup.id, close: () => setModalType('none'), onError: message => addToast(message, 'error') }}>
+                                        <ChromeCssEditor value={activeGroup.chromeCustomCss || ''} onChange={(css) => applyGroup({ chromeCustomCss: css })} />
+                                    </ElementPickOrigin.Provider>
                                 ) : (
                                     <WhiteboxSoundEditor
                                         sound={curSound}
@@ -3022,7 +3130,7 @@ const GroupChat: React.FC = () => {
                                     applyGroup({ chromeCustomCss: '' });
                                     addToast('已还原本群白框', 'success');
                                 }}
-                                style={{ padding: '7px 12px', borderRadius: 20, background: '#272537', color: '#fff', border: '1px solid #fff6', fontSize: 11 }}
+                                style={{ padding: '7px 12px', borderRadius: 20, background: '#272537', color: '#fff', border: '1px solid #fff6', fontSize: 12 }}
                             >还原本群白框</button>
                         </>}
                     </>,
@@ -3031,24 +3139,24 @@ const GroupChat: React.FC = () => {
             })()}
 
             {/* 群聊记忆规则 */}
-            <Modal isOpen={modalType === 'help'} title="群聊记忆规则" onClose={() => setModalType('none')}>
+            <Modal isOpen={modalType === 'help'} title="群聊记忆规则" chatDialog="group-help" onClose={() => setModalType('none')}>
                 <div className="space-y-4 text-sm text-slate-600 leading-relaxed">
-                    <div className="rounded-2xl bg-primary/10 border border-primary/20 p-4 text-slate-700">
+                    <div className="rounded-2xl bg-primary/10 border border-primary/20 p-4 text-slate-700 sully-chat-dialog-callout">
                         角色隔天在私聊提起群里的事，可能是这轮对话用到了近期群聊或公共话题盒。保留着旧版个人群聊记忆的角色，也可能想起那些旧事。
                     </div>
                     <div>
-                        <div className="font-bold text-slate-800 mb-1">最近群聊</div>
-                        <p>角色生成私聊回复时，会看到自己参与群聊中的最近一段消息。记录同时带具体日期和“约 N 天前”，避免把旧消息误认成刚刚发生。</p>
+                        <div className="font-bold text-slate-800 mb-1 sully-chat-dialog-section-title">最近群聊</div>
+                        <p className="sully-chat-dialog-desc">角色生成私聊回复时，会看到自己参与群聊中的最近一段消息。记录同时带具体日期和“约 N 天前”，避免把旧消息误认成刚刚发生。</p>
                     </div>
                     <div>
-                        <div className="font-bold text-slate-800 mb-1">公共话题盒</div>
-                        <p>群聊积累到一定数量后，较旧内容会被压缩成群成员共享的话题盒，并进入各成员的私聊背景。因此旧话题可能在之后再次被提起。</p>
+                        <div className="font-bold text-slate-800 mb-1 sully-chat-dialog-section-title">公共话题盒</div>
+                        <p className="sully-chat-dialog-desc">群聊积累到一定数量后，较旧内容会被压缩成群成员共享的话题盒，并进入各成员的私聊背景。因此旧话题可能在之后再次被提起。</p>
                     </div>
                     <div>
-                        <div className="font-bold text-slate-800 mb-1">在哪里整理？</div>
-                        <p>打开「群设置 → 群聊总结 · 公共话题盒」选择整理方式。已有可归档内容时，点「立即整理当前可归档内容」就会为本群整理一次，摘要卡送到各成员的私聊。</p>
+                        <div className="font-bold text-slate-800 mb-1 sully-chat-dialog-section-title">如何整理？</div>
+                        <p className="sully-chat-dialog-desc">打开「群设置 → 群聊总结 · 公共话题盒」选择整理方式。已有可归档内容时，点击「立即整理当前可归档内容」即可为本群整理一次，摘要卡将发送至各成员的私聊。</p>
                     </div>
-                    <div className="rounded-2xl bg-slate-50 border border-slate-100 p-4 text-xs text-slate-500">
+                    <div className="rounded-2xl bg-slate-50 border border-slate-100 p-4 text-xs text-slate-500 sully-chat-dialog-callout">
                         模型看到一段记录，不代表必须马上回应；是否主动提起仍会受当前话题和角色性格影响。
                     </div>
                 </div>
@@ -3056,24 +3164,32 @@ const GroupChat: React.FC = () => {
 
             {/* HTML 模式自定义提示词 Modal（瓦片右键/长按进入） */}
             <Modal
-                isOpen={modalType === 'html-prompt'} title="HTML 模式 · 自定义提示词" onClose={() => setModalType('none')}
-                footer={<button onClick={() => { if (activeGroup) { updateGroup(activeGroup.id, { htmlModeCustomPrompt: tempHtmlPrompt }); setActiveGroup({ ...activeGroup, htmlModeCustomPrompt: tempHtmlPrompt }); } setModalType('none'); addToast('已保存', 'success'); }} className="w-full py-3 bg-fuchsia-500 text-white font-bold rounded-2xl shadow-lg shadow-fuchsia-200">保存</button>}
+                isOpen={modalType === 'html-prompt'} title="HTML 模式 · 自定义提示词" chatDialog="html-prompt" onClose={() => setModalType('none')}
+                footer={<button onClick={() => { if (activeGroup) { updateGroup(activeGroup.id, { htmlModeCustomPrompt: tempHtmlPrompt }); setActiveGroup({ ...activeGroup, htmlModeCustomPrompt: tempHtmlPrompt }); } setModalType('none'); addToast('已保存', 'success'); }} className="w-full py-3 bg-fuchsia-500 text-white font-bold rounded-2xl shadow-lg shadow-fuchsia-200 sully-chat-dialog-primary">保存</button>}
             >
                 <div className="space-y-3">
-                    <p className="text-[10px] text-slate-400 leading-relaxed">追加在内置 HTML 提示词之后（不覆盖）。可以写卡片风格偏好、常用配色、想要的卡片类型等。</p>
+                    <p className="text-xs text-slate-500 leading-relaxed sully-chat-dialog-desc">追加在内置 HTML 提示词之后（不覆盖）。可以写卡片风格偏好、常用配色、想要的卡片类型等。</p>
                     <textarea
                         value={tempHtmlPrompt}
                         onChange={e => setTempHtmlPrompt(e.target.value)}
                         placeholder="例如：卡片统一用暖色系、圆角 16px；多用进度条和标签组……"
-                        className="w-full h-36 bg-slate-100 rounded-2xl p-4 resize-none focus:ring-1 focus:ring-fuchsia-300 transition-all text-sm text-slate-800 placeholder:text-slate-400 leading-relaxed"
+                        className="w-full h-36 bg-slate-100 rounded-2xl p-4 resize-none focus:ring-1 focus:ring-fuchsia-300 transition-all text-sm text-slate-800 placeholder:text-slate-400 leading-relaxed sully-chat-dialog-input"
                     />
                 </div>
             </Modal>
 
-            {recordManagerOpen && activeGroup && <ChatRecordManager owner={{ id: activeGroup.id, group: true }} name={activeGroup.name} senderNameOf={m => nameOf(m.charId)} onClose={() => setRecordManagerOpen(false)} onImported={() => { void refreshMessages(activeGroup.id); }} />}
+            {recordManagerOpen && activeGroup && <ChatRecordManager owner={{ id: activeGroup.id, group: true }} name={activeGroup.name} senderNameOf={m => nameOf(m.charId)} onClose={() => setRecordManagerOpen(false)} onImported={() => { closeHistoryWindow(); void refreshMessages(activeGroup.id); }} />}
             <ForwardTargetModal isOpen={showForwardModal} onClose={() => setShowForwardModal(false)}
                 candidates={characters} characterGroups={characterGroups}
                 selectedCount={selectedMsgIds.size} onPick={id => { void handleForwardToCharacter(id); }} />
+            {searchPage !== 'closed' && activeGroup && <ChatHistorySearch key={`history-search:${activeGroup.id}`} scene="群聊" charId="" groupId={activeGroup.id}
+                userName={userProfile.name} nameOf={m => nameOf(m.charId)} accept={m => m.type !== 'secret_note'}
+                hidden={searchPage === 'away'} onClose={() => setSearchPage('closed')}
+                onJump={async messageId => {
+                    const focused = await focusGroupMessage(activeGroup.id, messageId);
+                    if (focused) setSearchPage('away');
+                    return focused;
+                }} />}
             {showHistoryCleanup && activeGroup && <ChatHistoryCleanupModal key={`history-cleanup:${activeGroup.id}`}
                 character={{ id: activeGroup.id, name: activeGroup.name }} group={{ nameOf }}
                 onClose={() => setShowHistoryCleanup(false)} onDeleted={handleHistoryCleanupDone} />}
@@ -3089,8 +3205,9 @@ const GroupChat: React.FC = () => {
                 customCss={(profileMember.chatProfileAppearance ?? osTheme.chatProfileAppearance)?.customCss}
                 schedule={profileSchedule?.charId === profileMember.id ? profileSchedule : null}
                 onClose={() => setProfileMemberId(null)} />}
+            {groupAvatarPicker.element}
             {confirmDialog}
-            {showSelfHarmNotice && <SelfHarmNoticeCard onClose={() => { dismissSelfHarmNotice(); setShowSelfHarmNotice(false); }} />}
+            {IS_IOS_PACKAGE && <SelfHarmNoticeCard view={selfHarmNotice.view} listRef={scrollRef} onExpand={selfHarmNotice.expand} onClose={selfHarmNotice.close} />}
         </div>
     );
 };

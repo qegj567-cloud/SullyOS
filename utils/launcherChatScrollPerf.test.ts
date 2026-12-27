@@ -51,6 +51,15 @@ describe('Launcher 桌面分页滚动样式（竖屏不产生纵向滚动手势�
         expect(portraitGrid).toContain('margin-block: auto');
     });
 
+    it('窗口很矮（上下分屏）时竖屏网格的行有最小高度，页面改为纵向滚动', () => {
+        const short = styleContent.slice(styleContent.indexOf('@media ${SHORT_WINDOW_QUERY}'), styleContent.indexOf(`${landscapeScope} .launcher-page`));
+        expect(short).toMatch(/\[data-launcher-orientation="portrait"\] \.launcher-page \{\s*overflow-y:\s*auto/);
+        expect(short).toMatch(/\[data-launcher-orientation="portrait"\] \.launcher-grid \{\s*grid-template-rows:\s*repeat\([^,]+,\s*minmax\(6rem,\s*1fr\)\)/);
+        // 能纵向滚了，整理时竖划就不能再直接拿起条目
+        expect(styleContent).toContain('@media ${SHORT_WINDOW_QUERY} { .launcher-edit-item { touch-action: pan-x pan-y; } }');
+        expect(launcherSource).toContain("orientation === 'portrait' && !window.matchMedia?.(SHORT_WINDOW_QUERY).matches");
+    });
+
     it('横屏下 .launcher-page 开启纵向滚动，网格行有最小高度', () => {
         const pageRule = ruleBody(`${landscapeScope} .launcher-page`);
         expect(pageRule).toMatch(/overflow-y:\s*auto/);

@@ -24,6 +24,11 @@
 .sm-deck,.sm-rows,.sm-none{min-height:0;flex:1 1 0;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;-ms-overflow-style:none}
 .sm-deck::-webkit-scrollbar,.sm-rows::-webkit-scrollbar,.sm-none::-webkit-scrollbar{display:none;width:0;height:0}
 .sm-deck{padding:10px clamp(14px,4vw,28px) max(22px,env(safe-area-inset-bottom))}
+.sm-lead{max-width:930px;margin:0 auto 15px}
+.sm-lobby .sm-annual{display:block;width:100%;padding:18px clamp(16px,4.6vw,26px);border-radius:22px;text-align:left;background:#66735a;color:#fffef7}
+.sm-annual span{display:block;font-size:.835rem;line-height:1.68}
+.sm-annual span:first-child{font:600 min(.78rem,3.4vw)/1.45 Georgia,serif;letter-spacing:.04em;margin-bottom:3px}
+.sm-annual strong{display:block;font:700 clamp(1rem,4.9vw,1.35rem)/1.45 "Songti SC",STSong,Georgia,serif}
 .sm-cards{max-width:930px;margin:auto;display:grid;gap:15px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}
 .sm-lobby .sm-invite{
     position:relative;isolation:isolate;background:var(--tint);color:var(--ink);text-align:left;border-radius:22px;
@@ -52,9 +57,13 @@
 .sm-search,.sm-groups{gap:8px;border:1px solid var(--line);background:var(--field);border-radius:14px;color:var(--muted);min-height:48px}
 .sm-search{padding-left:13px;flex:1;min-width:0}
 .sm-search svg,.sm-groups svg,.sm-row svg{flex:none}
-.sm-search input{flex:1;color:var(--text);min-height:46px;outline:none;width:100%}
+.sm-search .search-field{flex:1}
+.sm-search input{color:var(--text);min-height:46px;outline:none;width:100%}
 .sm-search input::placeholder{opacity:1;color:var(--muted);font-size:.9375rem}
-.sm-search button{display:grid;place-items:center;min-height:46px;min-width:44px}
+.sm-search .search-field>input:placeholder-shown{padding-right:0}
+.sm-search .search-field>button.search-field-clear{width:44px}
+.sm-search .search-field>button.search-field-clear:not(:active){opacity:1}
+.sm-search .search-field-clear svg{width:18px;height:18px}
 .sm-groups{position:relative;max-width:37%;color:var(--text);font-size:.875rem;gap:5px;padding:0 10px}
 .sm-groups span,.sm-identity>*{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .sm-groups svg:last-of-type{width:15px}

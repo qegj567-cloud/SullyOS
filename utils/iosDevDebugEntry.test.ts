@@ -11,7 +11,7 @@ import { isDevDebugAvailable } from './devDebug';
 import VersionInfo from '../components/settings/VersionInfo';
 import DevDebugAboutRow from '../components/settings/DevDebugAboutRow';
 
-vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true, packageHas: () => false }));
+vi.mock('./iosPackage', () => ({ IS_IOS_PACKAGE: true, IS_PACKAGED_APP: true, packageHas: () => false }));
 // 版本信息下面那几块诊断要 OSProvider，跟这里无关
 vi.mock('../components/SystemErrorDiagnosticDetails', () => ({ default: () => null }));
 vi.mock('../components/DatabaseDiagnosticDetails', () => ({ default: () => null }));

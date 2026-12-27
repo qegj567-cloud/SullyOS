@@ -25,7 +25,7 @@ export const SARIdentityDetails: React.FC<{ card: SARIdentityCard }> = ({ card }
             <h3>故事里的时间</h3><p>{world.countdown}</p>
             <h3>故事的开头</h3><p>{card.profile.openingScene}</p><p>{card.profile.openingLine}</p>
             <h3>你可以从这里开始</h3><p>{card.profile.playerPrompt}</p>
-            <small>这里是身份卡中的开场资料，后续变化以正文为准。</small>
+            <small>此处为身份卡中的开场资料，后续变化以正文为准。</small>
         </details>
     </>;
 };

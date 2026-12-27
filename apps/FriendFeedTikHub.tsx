@@ -2,6 +2,7 @@ import React, {useState} from 'react';
 import {CaretDown} from '@phosphor-icons/react';
 import {readTikHubKey, saveTikHubKey} from '../utils/tikhub';
 import {sourceLabel, type FriendFeedSource} from '../utils/friendFeedSource';
+import { IS_PACKAGED_APP } from '../utils/iosPackage';
 
 export function FriendFeedTikHubSettings() {
     const [hasKey, setHasKey] = useState(() => !!readTikHubKey()), [status, setStatus] = useState('');
@@ -15,7 +16,7 @@ export function FriendFeedTikHubSettings() {
                 <button type="button" className="ff-setting-button ff-setting-secondary" onClick={() => {
                     setConfirmingClear(false);
                     try {saveTikHubKey(''); setHasKey(false); setStatus('已移除本机旧 Key');}
-                    catch {setStatus('移除失败，请检查浏览器存储权限');}
+                    catch {setStatus(IS_PACKAGED_APP ? '移除失败，请检查设备剩余空间' : '移除失败，请检查浏览器存储权限');}
                 }}>确认移除旧 Key</button>
                 <button type="button" className="ff-setting-link" onClick={() => setConfirmingClear(false)}>取消</button>
             </div>

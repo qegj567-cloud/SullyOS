@@ -2322,7 +2322,7 @@ function createStaticCache(deps) {
 
 // worker/sw-keep-alive.ts
 var staticManifest = typeof __STATIC_CACHE_MANIFEST__ === "undefined" ? void 0 : __STATIC_CACHE_MANIFEST__;
-var SW_VERSION = "1.23.0";
+var SW_VERSION = "1.25.0";
 var PING_INTERVAL = 15e3;
 var MAX_MANUAL_ALIVE_MS = 5 * 6e4;
 var ACTIVE_MSG_DB_NAME = "ActiveMsg";

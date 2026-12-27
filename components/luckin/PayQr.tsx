@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
+import { tapArea } from '../chat/tapArea';
 
 /**
  * 瑞幸支付二维码
@@ -48,7 +49,7 @@ const PayQr: React.FC<{ payUrl?: string; qrImageUrl?: string; size?: number }> =
             </div>
             <div className="text-[11px] text-[#0B1F3A]/70 font-bold">微信扫码支付</div>
             {payUrl && (
-                <a href={payUrl} target="_blank" rel="noreferrer" className="text-[10px] text-[#16386F] underline">手机上点这里直接用微信打开</a>
+                <a href={payUrl} target="_blank" rel="noreferrer" className="text-[10px] text-[#16386F] underline">{tapArea('-mr-[100%] w-full min-w-full')}在手机上可点击此处用微信打开</a>
             )}
         </div>
     );
