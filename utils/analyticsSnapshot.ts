@@ -42,7 +42,6 @@ import type { ActiveMsg2GlobalConfig, APIConfig, CloudBackupConfig, CharacterPro
 import { isDecisionUseEnabled } from './decisionApi';
 import { PRESET_THEMES } from '../components/chat/ChatConstants';
 import { anyCharToggle, bucketFewCount, presetOrCustom, tweakedOrDefault } from './analytics';
-import { countYearReviewRows, type YearReviewCounts } from './usageStats';
 import { readStorageOverview } from './storageStats';
 import { BUILTIN_SOUNDS } from './whiteboxSound';
 import { DB } from './db';
@@ -90,7 +89,6 @@ export async function collectDataScale(characters: CharacterProfile[]): Promise<
     memoryCount: number;
     maxMemoryCount: number;
     maxMessageCount: number;
-    yearReview: YearReviewCounts;
     storageBytes: number | null;
     storageQuotaBytes: number | null;
     persistedStorage: boolean | null;
@@ -99,8 +97,6 @@ export async function collectDataScale(characters: CharacterProfile[]): Promise<
     const messageCounts = await Promise.all(
         characters.map(c => DB.countMessagesByCharId(c.id).catch(() => 0)),
     );
-    // 年终报告排名要的行数，和报告本机对照用的是同一个函数。
-    const yearReview = await countYearReviewRows(characters);
     const memoryCounts = characters.map(c => c.memories?.length ?? 0);
     // 用量和持久化许可一次取回：两者都出自同一个 StorageManager，分两次问纯属浪费。
     const storage = await readStorageOverview();
@@ -109,7 +105,6 @@ export async function collectDataScale(characters: CharacterProfile[]): Promise<
         memoryCount: memoryCounts.reduce((a, b) => a + b, 0),
         maxMemoryCount: Math.max(0, ...memoryCounts),
         maxMessageCount: Math.max(0, ...messageCounts),
-        yearReview,
         storageBytes: storage.usageBytes,
         storageQuotaBytes: storage.quotaBytes,
         persistedStorage: storage.persisted,

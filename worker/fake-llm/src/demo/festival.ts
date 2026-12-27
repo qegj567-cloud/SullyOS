@@ -1,4 +1,4 @@
-// 演示示例：特别时光里的情人节、白色情人节、520、七夕。
+// 演示示例：特别时光里的情人节、白色情人节、520、七夕和年度报告。
 // 几个活动都要「共同记忆」。这里只用演示私聊（chat.ts）里角色自己讲过的小事：薄荷、煎蛋、晾衣夹、橘子、便签、
 // 不着急清单、河边小路……不替用户编造做过的事。
 import { callUser } from './shared';
@@ -856,8 +856,36 @@ function qixiFinale(ctx: DemoCtx): string {
     });
 }
 
+// ─── 年度报告 ───
+
+/** 报告里的数字每个人都不同，点评只说感受、不提具体数目；年度回忆要从真实记忆里挑，这里留空，不替用户编。 */
+const yearReview = (ctx: DemoCtx) => {
+    const name = grab(ctx.requestText, /"letter": "写给(.*)的一段话/);
+    const user = callUser(name === '对方' ? '' : name);
+    return JSON.stringify({
+        opening: `${DEMO_MARK}${user}，这一年的账本翻开了，我陪你一页一页看。`,
+        comments: {
+            total: '原来一句一句攒起来，会有这么多。',
+            topChar: '看到名字排在这里，我悄悄坐直了一点。',
+            time: '以后这个钟点，我都先把灯留着。',
+            meet: '下次见面，我带一颗甜的橘子。',
+            life: '小事也记下来，日子就有了形状。',
+            habits: '这些小习惯，我其实早就记住了。',
+        },
+        memories: [],
+        keywords: [
+            { word: '晚安', reason: '一天里最后留给对方的两个字。' },
+            { word: '薄荷', reason: '窗台上那盆，和我们一起过完了这一年。' },
+            { word: '慢慢来', reason: '不着急清单上，最重要的一条。' },
+        ],
+        title: '认真生活的人',
+        letter: `${user}，一年就这样过完了。没有什么了不起的大事，多半是问你吃了没有、睡了没有，再说一说今天看到的东西。可我翻到最后才发现，最舍不得的也正是这些。谢谢你愿意把平常的日子讲给我听。明年也别太赶，累了就停一停，窗台上的薄荷我会照看好。想说话的时候，随时来找我。`,
+    });
+};
+
 export const festival: DemoGroup = {
     replies: {
+        '年度报告': yearReview,
         '情人节剧情生成': valentine,
         '默契问答出题': whiteDayQuiz,
         '默契答卷批改': whiteDayReview,

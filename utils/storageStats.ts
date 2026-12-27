@@ -251,6 +251,7 @@ const ASSET_KEY_CATEGORY: [prefix: string, category: StorageCategoryKey][] = [
     ['vector_closet_', 'desktopPet'],
     ['voice_msg_', 'chat'],
     ['usage_stats_', 'chat'],           // 使用统计的分段缓存，从聊天记录算出来，聊得多的人能到几百 KB
+    ['year_review_', 'chat'],           // 年度报告历史，每份带一整份数字快照，和使用统计同出于聊天记录
     ['tts_', 'ttsCache'],
     ['acestep_', 'songwriting'],
     ['mmmusic_', 'songwriting'],

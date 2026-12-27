@@ -3,7 +3,7 @@
 // 「恢复完成」提示关掉后才轮到公告，否则会被公告盖住。
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const FINGERPRINT = 'a'.repeat(64);
 const INSTALL_LINK = `/?install-app=${FINGERPRINT}`;
@@ -40,6 +40,8 @@ vi.mock('@capacitor/app', () => ({ App: { addListener: async (name: string, list
 } } }));
 const { acceptDeploymentNotice } = await import('./deploymentNotice');
 const { RESTORE_DAMAGED_ASSETS_KEY, saveRestoreDamagedAssets } = await import('./backupImportPolicy');
+const { writeDisabledApps } = await import('./disabledApps');
+const { AppID } = await import('../types');
 const { default: PhoneShell } = await import('../components/PhoneShell');
 
 let root: Root;
@@ -103,4 +105,44 @@ it('另一个标签页先弹出并清掉恢复提示时，本页照样能关掉�
     await act(async () => { await vi.waitFor(() => expect(confirm() ?? closeButton()).toBeTruthy()); });
     await act(async () => confirm()?.click());
     await act(async () => { await vi.waitFor(() => expect(closeButton()).not.toBeNull()); });
+});
+
+// 年度报告开场页（docs/year-review.md「入口和开放时间」）：上面的公告队列一直不为空，正好钉住「只等本次那条」。
+describe('年度报告开场页', () => {
+    const intro = () => document.getElementById('year-review-intro-title');
+    // 开场页是懒加载的，每一轮 act 结束才会提交加载好的内容，所以分多轮等
+    const introShown = async (rounds = 100) => {
+        for (let i = 0; i < rounds && !intro(); i++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+        return !!intro();
+    };
+    const rerender = async () => act(async () => root.render(createElement(PhoneShell, { at: Date.now() + Math.random() } as any)));
+    beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 28, 10) }); });
+    afterEach(() => { vi.useRealTimers(); os.activeApp = 'launcher'; writeDisabledApps([]); });
+
+    it('关掉本次的公告就出，不等剩下的未读公告', async () => {
+        await start();
+        expect(intro()).toBeNull();
+        await act(async () => closeButton()!.click());
+        expect(await introShown()).toBe(true);
+    });
+
+    it('带着安装链接打开时先处理链接，回到桌面再出', async () => {
+        window.history.replaceState(null, '', INSTALL_LINK);
+        os.openAppManagerToInstallLink.mockImplementationOnce(() => { os.activeApp = 'app_manager'; });
+        await start();
+        await act(async () => closeButton()!.click());
+        expect(os.openAppManagerToInstallLink.mock.calls).toEqual([[FINGERPRINT]]);
+        await rerender();
+        expect(intro()).toBeNull();
+        os.activeApp = 'launcher';
+        await rerender();
+        expect(await introShown()).toBe(true);
+    });
+
+    it('停用了特别时光时不出', async () => {
+        writeDisabledApps([AppID.SpecialMoments]);
+        await start();
+        await act(async () => closeButton()!.click());
+        expect(await introShown(5)).toBe(false);
+    });
 });

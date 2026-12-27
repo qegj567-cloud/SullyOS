@@ -54,6 +54,7 @@ const CARD_MUST_HAVE:Record<string,string>={
  novel_card:'header icon label title body item desc footer note source',
  world_card:'header icon label title time body subtitle desc badge quote footer note source',
  sim_card:'header icon label title time body badge desc subtitle footer note source',
+ year_review_card:'cover body title subtitle note',
  phone_card:'header icon label title time body desc footer note source',
  webpage_card:'body source title note',
  theater_card:'header icon label title time body item desc footer note badge',

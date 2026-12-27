@@ -23,6 +23,9 @@ export function parseCustomAppInstallInput(input: string): string | null {
  * 读启动参数 ?install-app=，读到就立刻从地址栏去掉（刷新不再触发，收藏、截图也带不走）。
  * 格式不对的照样去掉、返回 null。
  */
+/** 地址里还有没读走的安装链接。 */
+export const hasCustomAppInstallParam = (): boolean => new URL(window.location.href).searchParams.has(CUSTOM_APP_INSTALL_PARAM);
+
 export function takeCustomAppInstallParam(): string | null {
   const url = new URL(window.location.href);
   if (!url.searchParams.has(CUSTOM_APP_INSTALL_PARAM)) return null;

@@ -22,6 +22,8 @@ import GroupTopicDate from './GroupTopicDate';
 import type { ChatSendPhase } from '../../utils/chatSendProgress';
 import { createPortal } from 'react-dom';
 import PetChatCard from '../desktopPet/PetChatCard';
+import { parseYearReviewCard } from '../../utils/yearReview/chatCard';
+import YearReviewChatCardView from './YearReviewChatCard';
 import StickerDeliveryCard from '../desktopPet/StickerDeliveryCard';
 import { stickerCard } from '../../utils/desktopPet/stickerCard';
 const AivenFishSaleReceipt = React.lazy(() => import('../../apps/vrWorld/AivenFishSaleReceipt').then(module => ({ default: module.AivenFishSaleReceipt })));
@@ -3077,6 +3079,9 @@ const MessageItem = React.memo(({
         if (scoreData?.type === 'lifesim_reset_card') {
             return commonLayout(<LifeSimResetCardView card={scoreData} />);
         }
+
+        const yearReview = parseYearReviewCard(scoreData);
+        if (yearReview) return commonLayout(<YearReviewChatCardView card={yearReview} interactionProps={interactionProps} selectionMode={selectionMode} renderOverlay={renderChatOverlayPortal} />);
 
         if (scoreData?.type === 'qixi_event_card') {
             return commonLayout(<QixiEventCardView card={scoreData} timestamp={m.timestamp} interactionProps={interactionProps} />);

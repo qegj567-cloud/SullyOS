@@ -209,5 +209,9 @@ describe('October release: Settings backup categories', () => {
         // 字体库是媒体：媒体包要带，纯文字包不带（见 docs/font-library.md）
         expect(isActivityTextAsset('font_library_sample')).toBe(false);
         expect(isActivityTextAsset('friend_feed_api')).toBe(true);
+        // 年度报告历史是文字：进纯文字备份，导入媒体包时不覆盖本机这份
+        expect(isActivityTextAsset('year_review_history_v1')).toBe(true);
+        const history = JSON.stringify([{ id: 'yr_1', year: 2026, charId: 'c1', charName: '小明', createdAt: 1, numbers: {}, ai: { letter: '写给你' } }]);
+        expect(exportActivityTextAsset({ id: 'year_review_history_v1', data: history })).toEqual({ id: 'year_review_history_v1', data: history });
     });
 });

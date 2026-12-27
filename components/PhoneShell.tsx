@@ -17,7 +17,7 @@ import { importPhaseLabel, type ImportProgressMarker } from '../utils/backupImpo
 import { RestoreDamagedAssetsStartupNotice } from './BackupMissingAssetsNotice';
 import { readRestoreDamagedAssets } from '../utils/backupImportPolicy';
 import CustomAppCrashNotice from './customApps/CustomAppCrashNotice';
-import { parseCustomAppInstallInput, takeCustomAppInstallParam } from '../utils/customApps/installLink';
+import { parseCustomAppInstallInput, hasCustomAppInstallParam, takeCustomAppInstallParam } from '../utils/customApps/installLink';
 import CustomAppModelPill from './customApps/CustomAppModelPill';
 import StatusBar from './os/StatusBar';
 import FriendFeedNotification from './os/FriendFeedNotification';
@@ -60,6 +60,7 @@ const CheckPhone = lazyApp(() => import('../apps/CheckPhone'));
 const DesktopPetApp = lazyApp(() => import('../apps/DesktopPetApp'));
 const DesktopPetOverlay = React.lazy(() => import('./desktopPet/DesktopPetOverlay'));
 const FriendFeedApp = lazyApp(() => import('../apps/FriendFeedApp'));
+const YearReviewIntro = React.lazy(() => import('./yearReview/YearReviewIntro'));
 const SocialApp = lazyApp(() => import('../apps/SocialApp'));
 const StudyApp = lazyApp(() => import('../apps/StudyApp'));
 const FAQApp = lazyApp(() => import('../apps/FAQApp'));
@@ -155,6 +156,8 @@ import AutoBackupSetupDialog from './AutoBackupSetupDialog';
 import { useAutoBackup } from '../hooks/useAutoBackup';
 import { isAutoBackupSupported, updateAutoBackupSettings } from '../utils/autoBackup';
 import { autoBackupIntervalEventLabel, autoBackupKeepEventLabel, readAutoBackupState, shouldShowAutoBackupSetup, type AutoBackupSettings } from '../utils/autoBackupState';
+import { markYearReviewIntroSeen, shouldShowYearReviewIntro } from '../utils/yearReview/opening';
+import { appShortcutLaunch } from '../utils/appShortcutLaunch';
 import { formatBytes } from '../utils/format';
 import { trackEvent, shouldShowAnalyticsNotice, answerAnalyticsNotice, whenAnalyticsNoticeResolved } from '../utils/analytics';
 import AnalyticsNoticePopup from './os/AnalyticsNoticePopup';
@@ -618,7 +621,7 @@ const PhoneShell: React.FC = () => {
   };
 
   // 启动弹窗链按下面的顺序一次只出一个：首启确认 → 来源提醒 → 使用与授权说明 → 统计告知 → 导入恢复
-  // → 新手引导 → 版本公告 → 该备份啦（iOS 包先弹一次自动备份设置）→ canary 更新日志 → 反馈/美化库邀请。
+  // → 新手引导 → 版本公告 → 年度报告开场页 → 该备份啦（iOS 包先弹一次自动备份设置）→ canary 更新日志 → 反馈/美化库邀请。
   // 每一级只看「前面还有没有没处理完的」，新加弹窗插进对应位置即可，不要再往每个条件里堆一串 show*。
   const firstUseGuideActive = useFirstUseGuideStep() !== null;
   const beforeUpdateBlocked = startupNoticesBlocked || showImportRecoveryPrompt || !!restoreNotice || firstUseGuideActive;
@@ -638,8 +641,35 @@ const PhoneShell: React.FC = () => {
       setShowUpdateNotification(true);
     }
   }, [pendingUpdate]);
+  // 年度报告开场页：开放期内每个用户空间只出一次（docs/year-review.md「入口和开放时间」）。
+  // 只等这次启动该弹的那条公告：公告一次启动只弹一条，等整个队列看完，积压几条的人要开好几次才轮得到开场页。
+  const beforeYearReviewBlocked = beforeUpdateBlocked || showUpdateNotification || (!updateNoticeAsked.current && pendingUpdate);
+  const [showYearReviewIntro, setShowYearReviewIntro] = useState(false);
+  // iOS 包从安装链接打开时先记在这里，监听与处理见下面的 installLinkReady
+  const [nativeInstallLink, setNativeInstallLink] = useState<string | null>(null);
+  // 停用了特别时光的人打不开报告，不出；重新启用后照常出
+  const yearReviewAvailable = !disabledApps.has(AppID.SpecialMoments);
+  // 和 pendingUpdate 一样只在启动状态变化时算，跨过开放日零点时才不会光挡住后面的提醒、自己却不弹
+  const pendingYearReviewIntro = useMemo(() => yearReviewAvailable && !showYearReviewIntro && shouldShowYearReviewIntro(),
+    [yearReviewAvailable, showYearReviewIntro, beforeYearReviewBlocked, isDataLoaded, isLocked, activeApp]);
+  useEffect(() => {
+    if (beforeYearReviewBlocked || !pendingYearReviewIntro) return;
+    // 从公告、通知或安装链接直接进了某个 App 时先不盖住它，回到桌面再出
+    if (!isDataLoaded || isLocked || activeApp !== AppID.Launcher || nativeInstallLink || hasCustomAppInstallParam()) return;
+    setShowYearReviewIntro(true);
+  }, [beforeYearReviewBlocked, pendingYearReviewIntro, isDataLoaded, isLocked, activeApp, nativeInstallLink]);
+  const closeYearReviewIntro = (go: boolean) => {
+    markYearReviewIntroSeen();
+    setShowYearReviewIntro(false);
+    trackEvent('年度报告开场页', { 操作: go ? '去看看' : '以后再说' });
+    if (!go) return;
+    trackEvent('打开年度报告', { 入口: '开场页' });
+    appShortcutLaunch.request({ appId: AppID.SpecialMoments, entryId: 'yearReview' });
+    openApp(AppID.SpecialMoments);
+  };
   // 还有没看的公告就整轮让位：既防同一轮 effects 里抢先弹出，也防用户点「立刻体验」跳进 App 后被后面的提醒盖住。
-  const beforeBackupBlocked = beforeUpdateBlocked || showUpdateNotification || pendingUpdate;
+  // 开场页还没出、但这一轮该出时同样让位
+  const beforeBackupBlocked = beforeUpdateBlocked || showUpdateNotification || pendingUpdate || showYearReviewIntro || pendingYearReviewIntro;
   // 解锁首帧就让公告先显示，避免在遮罩后同时挂载桌面组件、解码图标和读取自定义 App。
   // 用户关闭或跳转后，即使队列还有下一条，也要允许回到桌面。
   const deferLauncher = !beforeUpdateBlocked && (showUpdateNotification || (!updateNoticeAsked.current && pendingUpdate));
@@ -770,7 +800,6 @@ const PhoneShell: React.FC = () => {
   // 只听 appUrlOpen：插件会把冷启动那条留到有人监听时再发，用过就清掉。getLaunchUrl 记的是原生进程里最近一条链接，
   // 页面重载（恢复备份、切换用户空间）后再读会把旧链接又弹一遍，所以不用它。
   // 关联域名只认 ?install-app= 的链接（public/.well-known/apple-app-site-association），别的地址认不出指纹，不理。
-  const [nativeInstallLink, setNativeInstallLink] = useState<string | null>(null);
   // 同一个监听也收「点了灵动岛上的通话中」：通话挂起着就回到通话，正在通话页时 App 本来就停在那儿。
   const returnToCallRef = useRef(() => {});
   returnToCallRef.current = () => {
@@ -1366,6 +1395,11 @@ const PhoneShell: React.FC = () => {
          ready={isDataLoaded && !isLocked && (bootDone || !bootAnimationEnabled)}
          blocked={activeApp !== AppID.Launcher || !!suspendedCall || isDateLostOnReload(suspendedDate) || !!errorDialog || !sysIdle || invitationBlocked}
        />
+       {!beforeYearReviewBlocked && showYearReviewIntro && (
+         <Suspense fallback={null}>
+           <YearReviewIntro onGo={() => closeYearReviewIntro(true)} onLater={() => closeYearReviewIntro(false)} />
+         </Suspense>
+       )}
        {!beforeBackupBlocked && showAutoBackupSetup && (
          <AutoBackupSetupDialog onConfirm={confirmAutoBackupSetup} />
        )}

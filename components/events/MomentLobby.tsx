@@ -54,6 +54,8 @@ export type MomentView={
 type LobbyProps={
     events:Invitation[]; characters:CharacterProfile[]; groups:CharacterGroup[]; current?:string;
     memory:React.MutableRefObject<MomentView>; close:()=>void; blocked:boolean; direct?:boolean; onHold?:(id:number)=>void;
+    /** 活动列表最上面的整行内容，例如年度报告的入口。 */
+    lead?:React.ReactNode;
 };
 
 function Icon({name}:{name:'back'|'next'|'find'|'filter'|'arrow'|'down'}){
@@ -70,7 +72,7 @@ function Avatar({char}:{char:CharacterProfile}){
 const clean=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/\s+/g,'');
 const hasRecord=(c:CharacterProfile,key:string)=>!!c.specialMomentRecords?.[key];
 
-export function MomentLobby({events,characters,groups,current,memory,close,blocked,onHold,direct}:LobbyProps) {
+export function MomentLobby({events,characters,groups,current,memory,close,blocked,onHold,direct,lead}:LobbyProps) {
     const {foreground}=React.useContext(FifthPresence);
     const today=useLocalDay();
     const [view,update]=useState(memory.current);
@@ -124,6 +126,7 @@ export function MomentLobby({events,characters,groups,current,memory,close,block
             <h1 ref={heading} tabIndex={-1}>{event?invitationLabel(event.kind,today).title:'特别时光'}</h1>
         </header>
         {!event?<div className="sm-deck" ref={deck}>
+            {lead&&<div className="sm-lead">{lead}</div>}
             <div className="sm-cards">{events.map(e=>({e,...invitationLabel(e.kind,today)}))
                 .sort((a,b)=>Number(b.status==='进行中')-Number(a.status==='进行中')).map(({e,date,status,title,occasion})=>{
                 const count=characters.reduce((n,c)=>n+Number(hasRecord(c,e.recordKey)),0);
