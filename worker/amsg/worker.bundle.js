@@ -18791,6 +18791,7 @@ var WORLDBOOK_SCENE_CATEGORIES = [
       { id: "apps.valentine", label: "\u7279\u522B\u65F6\u5149\xB7\u60C5\u4EBA\u8282" },
       { id: "apps.whiteDay", label: "\u7279\u522B\u65F6\u5149\xB7\u767D\u8272\u60C5\u4EBA\u8282" },
       { id: "apps.customApps", label: "\u81EA\u5B9A\u4E49 App" },
+      { id: "apps.yearReview", label: "\u7279\u522B\u65F6\u5149\xB7\u5E74\u5EA6\u62A5\u544A" },
       { id: "apps.bank", label: "\u5B58\u94B1\u7F50", hidden: true },
       { id: "apps.handbook", label: "\u624B\u8D26", hidden: true }
     ]
@@ -20040,7 +20041,7 @@ var feishuGetDiaryByDate = async (appId, appSecret, baseId, tableId, characterNa
 };
 
 // utils/appVersion.ts
-var APP_VERSION = "v3.24 (App Store)";
+var APP_VERSION = "v3.25 (Year in Review)";
 var APP_VERSION_TAG = APP_VERSION.split(" ")[0];
 
 // utils/errorSelfCheck.ts

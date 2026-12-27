@@ -1,6 +1,6 @@
 import {beforeEach, expect, it, vi} from 'vitest';
 import {DB} from './db';
-import {commentOnFriendPost, deleteFriendPost, mutateFriendFeed, parseFriendFeed, publishFriendPost, readFriendFeed, saveFriendCircle} from './friendFeed';
+import {commentOnFriendPost, deleteFriendPost, mutateFriendFeed, normalizePublicFriendFeed, parseFriendFeed, publishFriendPost, readFriendFeed, readFriendFeedSnapshot, saveFriendCircle} from './friendFeed';
 import {prepareFriendFeedEmotionTask,landFriendFeedEmotionAction} from './friendFeedEmotion';
 import {prepareFriendFeedMainTask,consumeFriendFeedMainReply} from './friendFeedMain';
 import {claimFriendInboxAnnouncements,friendUserInbox,markFriendInboxRead} from './friendFeedInbox';
@@ -13,6 +13,22 @@ beforeEach(async()=>{await DB.deleteDB();localStorage.clear();await DB.saveChara
     postId=await publishFriendPost(circle,'小雨','今天做了咖啡');
 });
 const npcs=(count=6)=>Array.from({length:count},(_,i)=>({kind:'comment',name:`围观网友${i}`,postId,text:`接梗${i}`}));
+
+it('解锁时空广场不读角色，已有广场只取成员主键，通知和受众不变',async()=>{
+    await mutateFriendFeed(feed=>{feed.publicFeed=true;});
+    const expected=await readFriendFeed();
+    normalizePublicFriendFeed(expected,await DB.getAllCharacters());
+    const all=vi.spyOn(DB,'getAllCharacters'),keys=vi.spyOn(IDBObjectStore.prototype,'getAllKeys');
+    try {
+        expect(await readFriendFeedSnapshot(null)).toEqual({version:1,circles:[],posts:[]});
+        expect(keys).not.toHaveBeenCalled();
+        const feed=await readFriendFeed();
+        expect(feed).toEqual(expected);
+        expect(feed.posts[0].audienceIds).toEqual([char.id]);
+        expect(keys).toHaveBeenCalledOnce();
+        expect(all).not.toHaveBeenCalled();
+    } finally {all.mockRestore();keys.mockRestore();}
+});
 
 it('lands six NPC comments with six durable notices, no host action card and no duplicates on replay',async()=>{
     const task=(await prepareFriendFeedEmotionTask(char.id,()=>0))!;

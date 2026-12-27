@@ -859,18 +859,19 @@ const seededSafetySpaces = new Set<string>();
 function queueIdleSafetySeed(db: IDBDatabase, spaceId: string, characters: readonly CharacterProfile[]) {
     if (!characters.length || seededSafetySpaces.has(spaceId)) return;
     seededSafetySpaces.add(spaceId);
-    // 空闲回调可能晚于删除或覆盖导入，重新读取当前行；旧连接关闭后不重开已删除的库。
-    const run = () => {
-        void (async () => {
-            try {
-                const current = await new Promise<CharacterProfile[]>((resolve, reject) => {
-                    const req = db.transaction(STORE_CHARACTERS, 'readonly').objectStore(STORE_CHARACTERS).getAll();
-                    req.onsuccess = () => resolve(req.result || []);
-                    req.onerror = () => reject(req.error);
-                });
-                await seedMissingCharacterSafetySnapshots(spaceId, current);
-            } catch { /* 故障或已关闭的库不补基线 */ }
-        })();
+    // 空闲回调可能晚于删除或覆盖导入。只核对当前主键，缺基线时逐个读最新档案，旧连接关闭后不重开库。
+    const run = async () => {
+        try {
+            const keys = await new Promise<IDBValidKey[]>((resolve, reject) => {
+                const req = db.transaction(STORE_CHARACTERS, 'readonly').objectStore(STORE_CHARACTERS).getAllKeys();
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error);
+            });
+            await seedMissingCharacterSafetySnapshots(spaceId, keys, async key => {
+                const row = await readSingleCharacterIsolated(db, key);
+                return row.ok ? row.value : undefined;
+            });
+        } catch { /* 故障或已关闭的库不补基线 */ }
     };
     if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
         window.requestIdleCallback(run, { timeout: 5000 });
@@ -1318,6 +1319,29 @@ export const DB = {
       const request = transaction.objectStore(STORE_MESSAGES).getAll(IDBKeyRange.bound(afterId, beforeId, true, true), limit);
       request.onsuccess = () => resolve(request.result || []);
       request.onerror = () => reject(request.error);
+    });
+  },
+
+  /** 某个角色全部消息的编号，升序，不读行。要把整段历史过一遍时先拿编号，再用 getMessagesByIds 分批读。 */
+  getMessageIdsByCharId: async (charId: string): Promise<number[]> => {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const request = db.transaction(STORE_MESSAGES, 'readonly').objectStore(STORE_MESSAGES).index('charId').getAllKeys(IDBKeyRange.only(charId));
+      request.onsuccess = () => resolve((request.result || []).filter((id): id is number => typeof id === 'number'));
+      request.onerror = () => reject(request.error);
+    });
+  },
+
+  /** 按编号读一批消息，已经删掉的跳过。 */
+  getMessagesByIds: async (ids: number[]): Promise<Message[]> => {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(STORE_MESSAGES, 'readonly');
+      const store = transaction.objectStore(STORE_MESSAGES);
+      const requests = ids.map(id => store.get(id));
+      transaction.oncomplete = () => resolve(requests.flatMap(request => (request.result ? [request.result as Message] : [])));
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error || new Error('getMessagesByIds aborted'));
     });
   },
 

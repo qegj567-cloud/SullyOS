@@ -71,8 +71,7 @@ import {
   generateAvatarTouchVoicePack,
 } from '../../utils/avatarTouchVoice';
 import { DB } from '../../utils/db';
-import { isChatPreviewMessage } from '../../utils/chatMessageVisibility';
-import { chatPreviewText } from '../../utils/chatPreviewText';
+import { readLatestAssistantText } from '../../utils/launcherWidgetReads/social';
 import { getLastInnerState } from '../../utils/emotionApply';
 import { getFlowNarrativeKey } from '../../utils/scheduleFeature';
 import { getDailyScheduleForChar } from '../../utils/dailySchedule';
@@ -536,18 +535,11 @@ const CompanionHome: React.FC<{covered?: boolean}> = ({covered=false}) => {
       return () => { cancelled = true; };
     }
     void Promise.all([
-      DB.getRecentMessagesWithCount(character.id, 1, message =>
-        isChatPreviewMessage(message)
-        && message.role === 'assistant'
-        && (!message.type || message.type === 'text')
-        && typeof message.content === 'string'
-        && !!message.content.trim(),
-      ),
+      readLatestAssistantText(character.id),
       getDailyScheduleForChar(character),
-    ]).then(([recent, schedule]) => {
+    ]).then(([latestAssistantText, schedule]) => {
       if (cancelled) return;
-      const latestAssistant = recent.messages[0];
-      const recentChat = latestAssistant ? chatPreviewText(latestAssistant).replace(/\s+/g, ' ') : '';
+      const recentChat = latestAssistantText?.replace(/\s+/g, ' ') || '';
       const scheduleThought = schedule?.flowNarrative?.[
         getFlowNarrativeKey(getScheduleWallClock(character).getHours())
       ];

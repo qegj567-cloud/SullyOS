@@ -28,7 +28,7 @@ import {
     CHANGELOG_2026_08_10,
     CHANGELOG_2026_08_30,
 } from '../components/UpdateNotificationEvent';
-import { RELEASE_V324, RELEASE_V324_HIGHLIGHTS } from '../utils/releaseV324';
+import { RELEASE_V325, RELEASE_V325_HIGHLIGHTS } from '../utils/releaseV325';
 import { trackEvent } from '../utils/analytics';
 import { IS_PACKAGED_APP, packageHas, type PackageFeature } from '../utils/iosPackage';
 
@@ -161,11 +161,11 @@ interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     {
-        id: RELEASE_V324.id,
-        title: `${RELEASE_V324.dateText} · ${RELEASE_V324.version}`,
-        subtitle: RELEASE_V324_HIGHLIGHTS.map(item => item.title).join(' · '),
-        date: RELEASE_V324.date,
-        highlights: RELEASE_V324_HIGHLIGHTS,
+        id: RELEASE_V325.id,
+        title: `${RELEASE_V325.dateText} · ${RELEASE_V325.version}`,
+        subtitle: RELEASE_V325_HIGHLIGHTS.map(item => item.title).join(' · '),
+        date: RELEASE_V325.date,
+        highlights: RELEASE_V325_HIGHLIGHTS,
         accent: 'from-sky-100 to-indigo-100 border-sky-200',
     },
     {

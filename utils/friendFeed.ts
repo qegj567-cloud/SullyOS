@@ -203,11 +203,22 @@ export async function updateFriendRelation(change:{kind:'follow';sourceId:string
     });
 }
 
-export const readFriendFeed = async () => {
-    const state = parseFriendFeed(await DB.getAsset(FRIEND_FEED_KEY));
-    normalizePublicFriendFeed(state, await DB.getAllCharacters());
+/** 解锁、回前台和互动通知都会读。只用角色编号重建广场成员和账号关系。 */
+export async function readFriendFeedSnapshot(raw: string | null) {
+    const state = parseFriendFeed(raw);
+    if (!state.publicFeed && !state.circles.length) return state;
+    const db = await openDB();
+    const keys = await new Promise<IDBValidKey[]>((resolve, reject) => {
+        const tx = db.transaction('characters', 'readonly');
+        const request = tx.objectStore('characters').getAllKeys();
+        tx.oncomplete = () => resolve(request.result);
+        tx.onerror = tx.onabort = () => reject(tx.error || new Error('读取广场成员失败'));
+    });
+    normalizePublicFriendFeed(state, keys.map(id => ({ id: id as string })));
     return state;
-};
+}
+
+export const readFriendFeed = async () => readFriendFeedSnapshot(await DB.getAsset(FRIEND_FEED_KEY));
 
 export function announceFriendFeedChanged() {
     if (typeof window === 'undefined') return;

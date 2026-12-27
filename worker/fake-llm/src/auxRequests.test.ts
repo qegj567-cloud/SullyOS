@@ -9,6 +9,7 @@ import { validatePersonaScriptResponse } from '../../../utils/personaSimLog';
 import { validateDreamResponse } from '../../../utils/dreamScript';
 import { readDedicatedFriendFeedResponse } from '../../../utils/friendFeedOutput';
 import { extractJson } from '../../../utils/safeApi';
+import { parseYearReviewAi } from '../../../utils/yearReview/ai';
 
 const repo = (path: string) => readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8');
 
@@ -39,6 +40,7 @@ const MARKERS: Array<[AuxKind, string, string]> = [
     ['format-fix', 'utils/chatTurnGeneration.ts', '你是私聊气泡的格式校对员'],
     ['thinking-translate', 'utils/thinkingTranslation.ts', '你是翻译器。用户提供 segments 数组'],
     ['translate', 'apps/Chat.tsx', '把以下内容翻译成中文。只输出翻译结果，不要任何解释。'],
+    ['year-review', 'utils/yearReview/ai.ts', '### [年度报告点评任务]'],
 ];
 
 it.each(MARKERS)('%s 的标记还在 %s 里', (_kind, file, marker) => {
@@ -95,7 +97,7 @@ describe('认请求类型', () => {
 });
 
 describe('默认回复过得了 App 的真实解析器', () => {
-    const reply = (kind: AuxKind, lastUser = '') => AUX_KINDS[kind].reply('', lastUser);
+    const reply = (kind: AuxKind, lastUser = '') => AUX_KINDS[kind].reply('', lastUser, false);
     const completion = (content: string) => ({ choices: [{ message: { role: 'assistant', content }, finish_reason: 'stop' }] });
 
     it('情绪评估：解析成功且不改情绪', () => {
@@ -116,10 +118,14 @@ describe('默认回复过得了 App 的真实解析器', () => {
     it('人格模拟、梦境：通过各自的校验', () => {
         expect(validatePersonaScriptResponse(completion(reply('persona-sim'))).beats.at(-1)).toEqual({ kind: 'end' });
         expect(validateDreamResponse(completion(reply('dream'))).fragments.length).toBeGreaterThan(0);
-        expect(JSON.parse(AUX_KINDS.dream.reply('archetype 字段必须为 "ocean"')).archetype).toBe('ocean');
+        expect(JSON.parse(AUX_KINDS.dream.reply('archetype 字段必须为 "ocean"', '', false)).archetype).toBe('ocean');
     });
     it('哔哔刷新：解析成「这轮不动作」', () => {
         expect(readDedicatedFriendFeedResponse(completion(reply('friend-feed')))).toBeNull();
+    });
+    it('年度报告点评：解析成功，带寄语', () => {
+        expect(parseYearReviewAi(reply('year-review'))?.letter).toBeTruthy();
+        expect(parseYearReviewAi(AUX_KINDS['year-review'].reply('', '', true))?.letter).toContain('演示');
     });
     it('心象翻译：每个 segment id 各回一条', () => {
         const out = JSON.parse(reply('thinking-translate', JSON.stringify({ segments: [{ id: 0, source: 'a' }, { id: 1, source: 'b' }] })));

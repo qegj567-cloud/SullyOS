@@ -3589,7 +3589,7 @@ try {
     renderHairLibrary();revealWornPiece();
   });
   if(embedded){
-    let draftKey='',timer;
+    let draftKey='',temporary=false,timer;
     const post=message=>parent.postMessage(message,location.origin);
     const load=raw=>{
       project=raw?readStudioProject(raw,studioAssets,revisions):newStudioProject(figures);
@@ -3605,11 +3605,13 @@ try {
       clearTimeout(timer);timer=setTimeout(saveDraft,300);
     });
     window.addEventListener('message',event=>{
-      if(event.origin!==location.origin || event.source!==parent || event.data?.type!=='vector_pet_init' || draftKey)return;
+      if(event.origin!==location.origin || event.source!==parent || event.data?.type!=='vector_pet_init' || draftKey || temporary)return;
       const {charId,spaceId,charName,project:raw}=event.data;
       if(typeof charId!=='string' || typeof spaceId!=='string')return;
       pinClosetSpace(spaceId);
-      draftKey='vector_pet_draft_'+JSON.stringify([spaceId,charId]);
+      // 年报临时捏人不读写随行桌宠的草稿。
+      temporary=event.data.temporary===true;
+      if(!temporary)draftKey='vector_pet_draft_'+JSON.stringify([spaceId,charId]);
       clearTimeout(waiting);
       if(event.data.builtinSully){
         for(const categoryKey of ['fronthair','earhair','back1','back2','eyes']){
@@ -3618,20 +3620,20 @@ try {
         }
       }
       try{load(raw);}catch(error){
-        draftKey='';
+        draftKey='';temporary=false;
         studioLoadError(error?.code==='missing-artwork'?'缺少自制贴图，请先恢复对应的媒体备份。':'无法读取该造型。');
         return;
       }
       $('status').style.removeProperty('pointer-events');
-      activateStudio();document.querySelector('h1').textContent=charName+' · 造型室';
-      if(usesPreviousHair(raw))message('已保留旧版造型，可在对应分类的「导入」中重新穿戴。');
-      try{$('petRestore').hidden=!sessionStorage.getItem(draftKey);}catch{}
+      activateStudio();document.querySelector('h1').textContent=charName+(temporary?' · 年度形象':' · 造型室');
+      if(!temporary && usesPreviousHair(raw))message('已保留旧版造型，可在对应分类的「导入」中重新穿戴。');
+      try{$('petRestore').hidden=temporary || !sessionStorage.getItem(draftKey);}catch{}
     });
     $('petRestore').onclick=()=>run(async()=>{load(JSON.parse(sessionStorage.getItem(draftKey)));dirty=true;$('petRestore').hidden=true;});
     $('petSave').hidden=$('petBack').hidden=false;
-    $('petSave').onclick=()=>{if(draftKey)post({type:'vector_pet_save',project});};
+    $('petSave').onclick=()=>{if(draftKey || temporary)post({type:'vector_pet_save',project});};
     window.addEventListener('message',event=>{
-      if(event.origin===location.origin && event.source===parent && event.data?.type==='vector_pet_saved'){
+      if(event.origin===location.origin && event.source===parent && event.data?.type==='vector_pet_saved' && !temporary){
         dirty=false;try{sessionStorage.removeItem(draftKey);}catch{}post({type:'vector_pet_close'});
       }
     });

@@ -488,7 +488,7 @@ iOS 包：保留。
 | 来源 | 用途 | 位置 |
 |---|---|---|
 | `fonts.googleapis.com`、`fonts.gstatic.com` | 启动时加载字体 | `index.html:31` |
-| jsDelivr、`cdn.statically.io`、`raw.githubusercontent.com` 上的素材仓库 | 背景音乐；SAR 立绘的本地文件取不到时的后备。镜像轮换（界面图片随应用发布，不从这里取，见 [`static-resource-cache.md`](./static-resource-cache.md)） | `utils/assetUrl.ts` |
+| jsDelivr、`cdn.statically.io`、`raw.githubusercontent.com` 上的素材仓库 | 背景音乐；SAR 立绘的本地文件取不到时的后备。镜像轮换（界面图片随应用发布，不从这里取，见 [`static-resource-cache.md`](./static-resource-cache.md)）。年度报告仅在未静音时请求选中的配乐文件，不附带报告数据 | `utils/assetUrl.ts`、`components/yearReview/YearReviewMusic.tsx` |
 | `sharkpan.xyz`、`api.dicebear.com`、`p1.music.126.net` | 各 App 的图片；dicebear 的参数是 AI 生成的 NPC 名 | `apps/BankApp.tsx:37`，`apps/SocialApp.tsx:522`，`apps/music/NeteaseProfilePage.tsx:457` |
 | `cubism.live2d.com` | 网页版本地没有 Live2D 核心库时加载远程脚本；iOS 包只用包内文件 | `utils/live2dCore.ts:54-58`、`:80-82` |
 | 统计脚本 | 网页版加载，见「使用统计」 | `utils/analytics.ts:342` |

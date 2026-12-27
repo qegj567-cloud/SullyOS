@@ -94,7 +94,7 @@ it('只挂载一个静态页，翻页不计阅读或触发下载，确认后结�
     act(() => root.render(null));
     localStorage.setItem(WINTER_LETTER_KEY, '1');
     await mount();
-    expect(host.textContent).toContain('v3.24');
+    expect(host.textContent).toContain('v3.25');
 });
 
 it('点击后先离开公告，再通过快捷入口进入彼方 SAR，重复点击只跳一次', async () => {

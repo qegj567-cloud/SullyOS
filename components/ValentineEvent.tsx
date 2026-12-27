@@ -54,13 +54,17 @@ import {
     collectChristmasJourney, completedChristmasRecord, hasChristmasReplayRecord, readChristmasReplay, saveChristmasChatPair,
 } from '../utils/christmas2026/records';
 import { resolveCharacterUser } from '../utils/userPersona';
-import { useAppShortcut } from '../utils/appShortcutLaunch';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
 import { markAmsgStateDirty } from '../utils/amsgStateSync';
 import { createQixiChatMessagePair } from '../utils/qixiChatCard';
 import { useConfirmDialog } from '../hooks/useConfirmDialog';
 import { swallowLiftClick } from './novel/useSegmentMenuGesture';
+import { trackEvent } from '../utils/analytics';
+import { useAppShortcut } from '../utils/appShortcutLaunch';
+import { isYearReviewOpen, YEAR_REVIEW_YEAR } from '../utils/yearReview/opening';
+
+const YearReviewSession = React.lazy(() => import('./yearReview/YearReviewSession'));
 
 // ============================================================
 // 情人节立绘 Sprite 映射 (占位 emoji，等图片整理好后替换为图床URL)
@@ -1074,7 +1078,8 @@ export const ValentineController: React.FC<ValentineControllerProps> = ({ onClos
 // 特别时光 App（桌面第三页降级入口）
 // ============================================================
 export const SpecialMomentsApp: React.FC = () => {
-    const { foreground } = React.useContext(FifthPresence);
+    const presence = React.useContext(FifthPresence);
+    const { foreground } = presence;
     const { closeApp, openApp, characters, characterGroups, activeCharacterId, setActiveCharacterId, addToast, updateCharacter, apiConfig, userProfile, groups, realtimeConfig } = useOS();
     const momentView=useRef<MomentView>({});
     const [lobbyKey, setLobbyKey] = useState(0);
@@ -1107,6 +1112,14 @@ export const SpecialMomentsApp: React.FC = () => {
     const [christmasReplaySnapshot, setChristmasReplaySnapshot] = useState<ChristmasReplaySnapshot | null>(null);
     const [xmasDeleteTargetId, setXmasDeleteTargetId] = useState<string | null>(null);
 
+    // 年度报告：卡片点开，或者开场页「去看看」带着 entryId 'yearReview' 直接进（见下面的 useAppShortcut）
+    const [showYearReview, setShowYearReview] = useState(false);
+    const yearReview = showYearReview && (
+        <React.Suspense fallback={<div className="h-full w-full bg-[#f5f6f4]" />}>
+            <YearReviewSession onClose={() => setShowYearReview(false)} />
+        </React.Suspense>
+    );
+
     const { requestConfirm, confirmDialog } = useConfirmDialog();
     // 长按后先高亮被选中的角色，再弹统一确认框；取消时撤掉高亮。
     // 安卓长按会同时触发计时器和 contextmenu，连弹两次时前一次会被当成取消，
@@ -1130,6 +1143,8 @@ export const SpecialMomentsApp: React.FC = () => {
             like520: { show: isLike520EventAvailable() || isLike520Past() },
             whiteday: { show: isWhiteDayEventAvailable() || later || (n.getFullYear()===2026 && n.getMonth()>2) },
             valentine: { show: isValentineEventAvailable() || isValentinePast() },
+            // 开放后一直留着，过了开场期也能回看和继续生成
+            yearReview: isYearReviewOpen(),
         };
     }, []);
 
@@ -1138,6 +1153,7 @@ export const SpecialMomentsApp: React.FC = () => {
             momentView.current = { kind: 'christmas' };
             setLobbyKey(k => k + 1);
         }
+        if (intent.entryId === 'yearReview') setShowYearReview(true);
     });
 
     const handleL520DeleteRecord = async (cId: string) => {
@@ -1365,25 +1381,33 @@ export const SpecialMomentsApp: React.FC = () => {
             const old = record?.customData;
             const earlier = old?.windowV1?.[laneOf(christmasChar,user)] ? 'window' :
                 old?.snowFilm || old?.dateBook ? 'film' : undefined;
-            return <FifthSession key={SESSION_SPACE_ID+christmasCharId+lane}
-                lane={lane} record={record} char={christmasChar} user={user} globalApi={apiConfig}
-                onSave={book=>updateCharacter(christmasCharId,prev=>({
-                    specialMomentRecords:{...prev.specialMomentRecords,
-                        [CHRISTMAS_RECORD_KEY]:saveAlbum(prev.specialMomentRecords?.[CHRISTMAS_RECORD_KEY],lane,book)},
-                }))}
-                confirm={async(id,slot,retryCount)=>{
-                    for (const delay of [40,140,400,1200]){
-                        await new Promise<void>(resolve=>window.setTimeout(resolve,delay));
-                        const stored=await DB.getCharacter(christmasCharId);
-                        const game=stored?.specialMomentRecords?.[CHRISTMAS_RECORD_KEY]?.customData?.fifth?.[lane]?.active;
-                        if(game?.id===id && game.online && !game.stopped && game.attempted?.includes(slot) && (game.retryCount||0)>=retryCount)return true;
-                    }
-                    return false;
-                }}
-                onReturn={handleChristmasReturnToChat}
-                onPrior={earlier?()=>setPrior(earlier):undefined}
-                onClose={closeChristmas}
-            />;
+            // 暂离后内容还在后台生成，这时打开年度报告只能盖在上面：卸掉它会中断已经计费的生成
+            return <>
+                <FifthPresence.Provider value={yearReview ? { ...presence, foreground: false } : presence}>
+                    <div className="h-full w-full" style={yearReview ? { display: 'none' } : undefined}>
+                        <FifthSession key={SESSION_SPACE_ID+christmasCharId+lane}
+                            lane={lane} record={record} char={christmasChar} user={user} globalApi={apiConfig}
+                            onSave={book=>updateCharacter(christmasCharId,prev=>({
+                                specialMomentRecords:{...prev.specialMomentRecords,
+                                    [CHRISTMAS_RECORD_KEY]:saveAlbum(prev.specialMomentRecords?.[CHRISTMAS_RECORD_KEY],lane,book)},
+                            }))}
+                            confirm={async(id,slot,retryCount)=>{
+                                for (const delay of [40,140,400,1200]){
+                                    await new Promise<void>(resolve=>window.setTimeout(resolve,delay));
+                                    const stored=await DB.getCharacter(christmasCharId);
+                                    const game=stored?.specialMomentRecords?.[CHRISTMAS_RECORD_KEY]?.customData?.fifth?.[lane]?.active;
+                                    if(game?.id===id && game.online && !game.stopped && game.attempted?.includes(slot) && (game.retryCount||0)>=retryCount)return true;
+                                }
+                                return false;
+                            }}
+                            onReturn={handleChristmasReturnToChat}
+                            onPrior={earlier?()=>setPrior(earlier):undefined}
+                            onClose={closeChristmas}
+                        />
+                    </div>
+                </FifthPresence.Provider>
+                {yearReview}
+            </>;
         }
         if(prior==='window'){
             const user = resolveCharacterUser(userProfile, christmasChar);
@@ -1484,6 +1508,8 @@ export const SpecialMomentsApp: React.FC = () => {
         );
     }
 
+    if (yearReview) return yearReview;
+
     if (showSession && selectedCharId) {
         return (
             <ValentineSession
@@ -1515,6 +1541,17 @@ export const SpecialMomentsApp: React.FC = () => {
         <div className="h-full w-full">
             <MomentLobby key={lobbyKey} memory={momentView} characters={characters} groups={characterGroups} current={activeCharacterId}
                 close={closeApp} onHold={swallowLiftClick} blocked={!!(christmasChoiceCharId||qixiChoiceCharId||xmasDeleteTargetId||wdDeleteTargetId||l520DeleteTargetId||deleteTargetId)}
+                lead={visibility.yearReview && (
+                    <button
+                        type="button"
+                        onClick={() => { trackEvent('打开年度报告', { 入口: '特别时光' }); setShowYearReview(true); }}
+                        className="sm-annual"
+                    >
+                        <span>{YEAR_REVIEW_YEAR}</span>
+                        <strong>年度报告</strong>
+                        <span>你和糯米机的这一年</span>
+                    </button>
+                )}
                 events={[
                     ...(visibility.christmas.show?[{
                         kind:'christmas' as const,

@@ -1,9 +1,9 @@
 import { packageHas } from './iosPackage';
 
-/** v3.24 的更新说明：启动公告（components/os/ReleaseV324Popup.tsx）和使用帮助里的那一页用同一份文字，按构建取舍。 */
-export const RELEASE_V324 = { id: 'changelog-2026-12-24', version: 'v3.24', date: '2026-12-24', dateText: '2026 年 12 月 24 日' } as const;
+/** v3.25 的更新说明：启动公告（components/os/ReleaseV325Popup.tsx）和使用帮助里的那一页用同一份文字，按构建取舍。 */
+export const RELEASE_V325 = { id: 'changelog-2026-12-27', version: 'v3.25', date: '2026-12-27', dateText: '2026 年 12 月 27 日' } as const;
 
-export const RELEASE_V324_HIGHLIGHTS: readonly { title: string; text: string }[] = [
+export const RELEASE_V325_HIGHLIGHTS: readonly { title: string; text: string }[] = [
   ...(packageHas('customApps') ? [{
     title: '应用市场',
     // iOS 包没有应用内送审

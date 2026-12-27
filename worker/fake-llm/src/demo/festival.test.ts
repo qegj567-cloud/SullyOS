@@ -7,6 +7,7 @@ import { LIKE520_BANNED_WORDS, runLike520CallA, runLike520CallB, type Like520Cal
 import { buildQixiMemoryBundlePhasePrompt, parseQixiMemoryBundle, prepareQixiMemoryBundle, QIXI_SCENE_IDS, type QixiMemoryBundle, type QixiSceneId } from '../../../../utils/qixiMemoryBundle';
 import { buildQixiFinalePrompt, createQixiReunionFallback, parseQixiPromise, parseQixiReunion, prepareQixiReunion, resolveQixiPortraitPlan } from '../../../../utils/qixiReunion';
 import { resolveQixiWordArtifacts, resolveQixiWordSelectionIds } from '../../../../utils/qixiSessionState';
+import { buildYearReviewPrompt, parseYearReviewAi } from '../../../../utils/yearReview/ai';
 import { askDemo, DEMO_API, expectClean, expectInSource, installDemoTransport, materialGuard } from '../../../../test/helpers/demoKit';
 import { festival } from './festival';
 import { DEMO_MARK } from './types';
@@ -33,6 +34,18 @@ const EMOTIONS = ['normal', 'happy', 'angry', 'sad', 'shy'];
 it('最近聊天里带着求助的话时，活动照常进行', () => {
     materialGuard('情人节剧情生成', line => `[最近记录 (Previous Context)]:\nuser: ${line}\n\n---\n\n当前可用的表情：normal, happy, sad`,
         content => expect(parseValentineDialogue(content).length).toBeGreaterThanOrEqual(10));
+});
+
+it('年度报告：各栏齐全，叫得出名字，不提具体数目，也不替用户编往事', () => {
+    const ask = (userName: string) => parseYearReviewAi(askDemo('年度报告', buildYearReviewPrompt({ year: 2026, userName, charName: '阿一', material: '## 报告里的数字' })).content)!;
+    const ai = ask('小明');
+    expect(ai.letter).toContain('小明');
+    expect(ai.opening.startsWith(DEMO_MARK)).toBe(true);
+    expect(Object.values(ai.comments).every(Boolean)).toBe(true);
+    expect(ai.keywords).toHaveLength(3);
+    expect(ai.memories).toEqual([]);
+    expect(Object.values(ai.comments).join('') + ai.letter).not.toMatch(/\d/);
+    expect(ask('').letter.startsWith('你，')).toBe(true);
 });
 
 describe('情人节', () => {
