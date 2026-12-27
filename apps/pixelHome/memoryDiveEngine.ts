@@ -17,6 +17,7 @@ import { DB } from '../../utils/db';
 import { fetchRemoteByRoom } from '../../utils/memoryPalace/supabaseVector';
 import { ROOM_SLOTS, ROOM_META, roomDisplayName } from './roomTemplates';
 import { safeFetchJson, extractContent, extractJson } from '../../utils/safeApi';
+import { withReasoningEffort } from '../../utils/reasoningEffort';
 import type {
   DiveMode, DiveLLMRequest, DiveLLMResponse, DiveChoice,
   DiveDialogue, DiveBuffValues, DiveBuff, DiveResult, BuffType,
@@ -1028,12 +1029,12 @@ export async function emitDiveEmotion(params: EmitDiveEmotionParams): Promise<vo
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${params.api.apiKey || 'sk-none'}`,
         },
-        body: JSON.stringify({
+        body: JSON.stringify(withReasoningEffort({
           model: params.api.model,
           messages: [{ role: 'user', content: prompt }],
           temperature: 0.85,
           stream: false,
-        }),
+        }, params.api)),
       },
       2, 0, { appName: '记忆潜行', charId: params.charProfile.id, charName: params.charProfile.name, purpose: '情绪结算' },
     );

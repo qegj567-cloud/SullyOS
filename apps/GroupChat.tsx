@@ -148,6 +148,7 @@ import {
 } from '../utils/groupChat/npc';
 import GroupNpcEditor from '../components/chat/GroupNpcEditor';
 import { safeFetchJson } from '../utils/safeApi';
+import { withReasoningEffort } from '../utils/reasoningEffort';
 import { completeGroupChatWithMcp } from '../utils/groupChat/mcp';
 import { abortGroupRound, beginGroupRound, endGroupRound, getGroupRoundFailure, notifyGroupMessagesSaved, setGroupRoundFailure, stopGroupRound, subscribeGroupMessages, subscribeGroupRoundFailures } from '../utils/groupChat/roundRegistry';
 import { newGroupRoundLanding, readGroupWindow, settleGroupReroll, type GroupRoundLanding } from '../utils/groupChat/reroll';
@@ -1413,7 +1414,7 @@ const GroupChat: React.FC = () => {
             const data = await safeFetchJson(`${summaryApi.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${summaryApi.apiKey || 'sk-none'}` },
-                body: JSON.stringify({ model: summaryApi.model, messages: [{ role: 'user', content: prompt }], temperature: 0.3, max_tokens: MIN_FIXED_OUTPUT_TOKENS }),
+                body: JSON.stringify(withReasoningEffort({ model: summaryApi.model, messages: [{ role: 'user', content: prompt }], temperature: 0.3, max_tokens: MIN_FIXED_OUTPUT_TOKENS }, summaryApi)),
                 signal: gen.signal,
                 __sullyFixedOutputLimit: true,
             }, 0, 0, { appId: 'groupchat', appName: '群聊', purpose: '群话题归档总结' });
@@ -1650,7 +1651,7 @@ const GroupChat: React.FC = () => {
                     url: `${mainApi.baseUrl.replace(/\/+$/, '')}/chat/completions`,
                     headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${mainApi.apiKey || 'sk-none'}` },
                     body: {
-                        ...buildGroupLlmParams(mainApi, 'director'),
+                        ...buildGroupLlmParams(mainApi, 'director', { toolModeActive: buildMcpOpenAITools(activeGroup.id).tools.length > 0 }),
                         ...(directorStream ? { stream: true, stream_options: { include_usage: true } } : {}),
                         messages: assembleGroupRequestMessages({
                             members: groupMembers,
@@ -1950,7 +1951,8 @@ const GroupChat: React.FC = () => {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${mainApi.apiKey || 'sk-none'}` },
                         body: JSON.stringify({
-                            ...buildGroupLlmParams(mainApi, 'director'),
+                            // 编排只排先后，不是角色说话，不跟推理强度
+                            ...buildGroupLlmParams({ ...mainApi, reasoningEffort: undefined }, 'director'),
                             ...(stream ? { stream: true, stream_options: { include_usage: true } } : {}),
                             messages: assembleOrchestratorMessages({
                                 systemPrompt: buildOrchestratorSystemPrompt({

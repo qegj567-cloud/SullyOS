@@ -34,6 +34,7 @@ import { isMemoryAddedAfter } from './memoryDate';
 import { fulfillAnticipation, disappointAnticipation, createAnticipation } from './anticipation';
 import { vectorizeAndStore } from './vectorStore';
 import { safeFetchJson } from '../safeApi';
+import { withReasoningEffort } from '../reasoningEffort';
 import { throwIfAborted } from '../abortSignal';
 import { describeOutputLimit } from '../outputLimit';
 import { isExplicitEmptyArray, safeParseJsonArray } from './jsonUtils';
@@ -460,7 +461,7 @@ async function callDigestLLM(
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${llmConfig.apiKey || 'sk-none'}`,
                 },
-                body: JSON.stringify({ model: llmConfig.model, messages, ...params, stream: false }),
+                body: JSON.stringify(withReasoningEffort({ model: llmConfig.model, messages, ...params, stream: false }, llmConfig)),
                 __sullyFixedOutputLimit: true,
             },
             2, 120_000, digestApiMeta(charId, charName)
@@ -1215,7 +1216,7 @@ ${memoryContext}
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${llmConfig.apiKey || 'sk-none'}`,
                 },
-                body: JSON.stringify({
+                body: JSON.stringify(withReasoningEffort({
                     model: llmConfig.model,
                     messages: [
                         { role: 'system', content: systemPrompt },
@@ -1225,7 +1226,7 @@ ${memoryContext}
                     // 8000：给 think 型模型留足思考空间，300 会被 reasoning 吃光
                     max_tokens: 8000,
                     stream: false,
-                }),
+                }, llmConfig)),
                 __sullyFixedOutputLimit: true,
             },
             2, 120_000, { appId: 'memorypalace', appName: '记忆宫殿', charId, charName, purpose: '人格审视' }

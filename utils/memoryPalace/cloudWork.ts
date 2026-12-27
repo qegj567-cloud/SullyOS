@@ -15,7 +15,9 @@ import {
 } from '../cloudGen/registry';
 import type { CloudGenJobRecord, CloudGenPurpose, CloudGenSubmitInput } from '../cloudGen/types';
 import { flushLocalDocuments } from '../localDocuments';
+import { withReasoningEffort } from '../reasoningEffort';
 import { runExclusive } from '../webLock';
+import type { LightLLMConfig } from './pipeline';
 
 const HEADER = '🏰 [记忆:云端]';
 const MEMORY_PURPOSES: readonly CloudGenPurpose[] = ['memory-extract', 'memory-compress', 'memory-digest', 'memory-plate'];
@@ -25,11 +27,13 @@ const MEMORY_PURPOSES: readonly CloudGenPurpose[] = ['memory-extract', 'memory-c
 /**
  * 'cloud' 已交出；'local' 没交上，照常在本机跑；'busy' 这一次先不做：这个角色这一环已有一份在跑（同一件事或别的），
  * 或者上一份刚刚落地、结果还没处理。
+ * 四个环节都从这里交，推理强度在这里统一加进 params，与本机请求用同一个函数。
  */
-export async function submitMemoryRequest(input: CloudGenSubmitInput): Promise<'cloud' | 'busy' | 'local'> {
+export async function submitMemoryRequest(input: CloudGenSubmitInput & { api: LightLLMConfig }): Promise<'cloud' | 'busy' | 'local'> {
     try {
         const { trySubmitCloudGeneration } = await import('../cloudGen/submit');
-        const outcome = await trySubmitCloudGeneration(input);
+        const { model: _model, ...params } = withReasoningEffort({ ...input.params, model: input.api.model }, input.api);
+        const outcome = await trySubmitCloudGeneration({ ...input, params });
         return outcome.route === 'landed' || (outcome.route === 'local' && outcome.reason === 'occupied') ? 'busy' : outcome.route;
     } catch (error) {
         console.warn(`${HEADER} ${input.purpose} 交云端出错`, error);

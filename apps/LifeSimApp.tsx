@@ -29,6 +29,7 @@ import { getLifeSimToneEmoji } from '../utils/lifeSimTone';
 // Offline simulation removed — random events didn't match the theme
 import { extractJson, extractContent } from '../utils/safeApi';
 import { requestCompletion } from '../utils/chatCompletion';
+import { withReasoningEffort } from '../utils/reasoningEffort';
 import { throwIfAborted } from '../utils/abortSignal';
 import { dismissGeneration, getGenerationState, stopGeneration, type GenerationTurn } from '../utils/generationRuns';
 import { generationText, useGeneration } from '../hooks/useGeneration';
@@ -79,18 +80,19 @@ const genId = () => Math.random().toString(36).slice(2, 10);
 // ── API调用 ──────────────────────────────────────────────────────
 
 async function callCharAI(
-    apiConfig: { baseUrl: string; apiKey: string; model: string },
+    apiConfig: APIConfig,
     systemPrompt: string,
     signal: AbortSignal,
     characterContext?: Omit<CharacterContextInput, 'scene'>,
 ): Promise<string> {
-    return extractContent(await requestCompletion(apiConfig, {
+    return extractContent(await requestCompletion(apiConfig, withReasoningEffort({
+        model: apiConfig.model,
         messages: characterContext
             ? (await ContextBuilder.buildCharacterRequest({ ...characterContext, scene: 'apps.lifeSim' }, [{ role: 'user', content: systemPrompt }]))
             : [{ role: 'user', content: systemPrompt }],
         temperature: 0.85, max_tokens: 8192, stream: false,
         response_format: { type: 'json_object' },
-    }, { appName: '都市人生', purpose: '剧情生成' }, signal));
+    }, apiConfig), { appName: '都市人生', purpose: '剧情生成' }, signal));
 }
 
 // 回合在离开页面后照常走完，写回最新的城市；只有重置或停止才作废
@@ -235,7 +237,7 @@ const LifeSimApp: React.FC = () => {
         const resolvedApiConfig = resolveLifeSimApiConfig(state);
         if (!resolvedApiConfig?.baseUrl || !resolvedApiConfig?.model) return fallback;
 
-        const raw = await callCharAI({ baseUrl: resolvedApiConfig.baseUrl, apiKey: resolvedApiConfig.apiKey, model: resolvedApiConfig.model },
+        const raw = await callCharAI(resolvedApiConfig,
             buildWorldDramaPlannerPrompt(userProfile, state, state.actionLog), signal
         );
         let rawJson = extractJson(raw);
@@ -412,7 +414,7 @@ const LifeSimApp: React.FC = () => {
                     await injectMemoryPalace(char, undefined, chatHistory || undefined);
                     const systemPrompt = buildCharTurnSystemPrompt(char, userProfile, chatHistory, s, s.actionLog);
                     const raw = await callCharAI(
-                        { baseUrl: resolvedApiConfig.baseUrl, apiKey: resolvedApiConfig.apiKey, model: resolvedApiConfig.model },
+                        resolvedApiConfig,
                         systemPrompt, gen.signal, { char, user: userProfile }
                     );
 
@@ -713,7 +715,7 @@ const LifeSimApp: React.FC = () => {
             const canUseApi = !!(userProfile && resolvedApiConfig?.baseUrl && resolvedApiConfig?.model);
 
             if (!previous && canUseApi && userProfile) {
-                const raw = await callCharAI({ baseUrl: resolvedApiConfig.baseUrl, apiKey: resolvedApiConfig.apiKey, model: resolvedApiConfig.model },
+                const raw = await callCharAI(resolvedApiConfig,
                     buildLifeSimSessionSummaryPrompt(userProfile, participantNames, gameState.actionLog), gen.signal
                 );
                 let rawJson = extractJson(raw);

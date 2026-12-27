@@ -9,12 +9,13 @@
  */
 
 import { isEmptyCompletionAtOutputLimit, outputLimitMessageFixed, readFinishReason } from './outputLimit';
+import { withReasoningEffort, type ReasoningEffort } from './reasoningEffort';
 
 /** 评估请求写死的输出上限：部分中转不传 max_tokens 时默认很小，评估输出很长，会被截成半截 JSON。 */
 const EVAL_MAX_TOKENS = 8000;
 
 /** 副 API 凭据（没单独配就是主 API 那一份）。 */
-export interface EmotionEvalApi { baseUrl: string; apiKey: string; model: string }
+export interface EmotionEvalApi { baseUrl: string; apiKey: string; model: string; reasoningEffort?: ReasoningEffort }
 
 export const EMOTION_EVAL_SYSTEM_SLOT = '__EMOTION_EVAL_SYSTEM_PROMPT__';
 export const EMOTION_EVAL_HISTORY_SLOT = '__EMOTION_EVAL_HISTORY__';
@@ -130,13 +131,13 @@ export const requestEmotionEval = async (
         'Content-Type': 'application/json',
         Authorization: `Bearer ${api.apiKey || 'sk-none'}`,
       },
-      body: JSON.stringify({
+      body: JSON.stringify(withReasoningEffort({
         model: api.model,
         messages: [{ role: 'user', content: promptContent }],
         temperature: 0.85,
         max_tokens: EVAL_MAX_TOKENS,
         stream: false,
-      }),
+      }, api)),
       signal: controller.signal,
     });
     if (!res.ok) {

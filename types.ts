@@ -426,6 +426,7 @@ export interface VisionApiConfig {
   stream?: boolean;
   temperature?: number;
   maxTokens?: number;
+  reasoningEffort?: import('./utils/reasoningEffort').ReasoningEffort;
   /** 绑定的预设 ID；保留内联字段作为最新快照，兼容正式版与离线恢复。 */
   presetId?: string;
   /** 绑定或刷新快照时的连接指纹；内联字段被外部直接修改后自动脱离预设。 */
@@ -446,7 +447,7 @@ export interface DecisionApiConfig {
 }
 
 /** A complete dialogue endpoint, separate from TTS/vision configuration. */
-export type DialogueApiConfig = Pick<APIConfig, 'baseUrl' | 'apiKey' | 'model' | 'stream' | 'temperature' | 'maxTokens' | 'apiType'> & {
+export type DialogueApiConfig = Pick<APIConfig, 'baseUrl' | 'apiKey' | 'model' | 'stream' | 'temperature' | 'maxTokens' | 'reasoningEffort' | 'apiType'> & {
   /** 绑定的预设 ID；存在且指纹匹配时实时解析该预设的最新配置。 */
   presetId?: string;
   /** 绑定或刷新快照时的连接指纹；外部直接改内联值后自动视为单独填写。 */
@@ -460,6 +461,8 @@ export interface APIConfig {
   presetFp?: string;
   /** 私聊单次生成上限；未设置沿用 8000，不改变历史范围。 */
   maxTokens?: number;
+  /** 推理强度；没设就是「自动」。换成各家字段见 utils/reasoningEffort.ts。 */
+  reasoningEffort?: import('./utils/reasoningEffort').ReasoningEffort;
   baseUrl: string;
   apiKey: string;
   // 可选识图中转：给不支持 image_url 的主模型补视觉能力。

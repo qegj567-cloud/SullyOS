@@ -5,6 +5,7 @@ import { buildChatRequestPayload, type BuildChatPayloadInput } from './chatReque
 import { loadCharacterContextRange } from './chatContextRange';
 import { dialogueMaxTokens, resolveDialogueApi } from './characterApi';
 import { extractContent, extractJson, safeFetchJson } from './safeApi';
+import { withReasoningEffort } from './reasoningEffort';
 import { isOutputLimitReason, readFinishReason } from './outputLimit';
 import { bilingualBubbleContent } from './sanitize';
 import { ChatParser } from './chatParser';
@@ -103,8 +104,9 @@ ${prompt}
         // 下面自己认「达到输出上限」并给了专门的提示
         __sullyAllowEmptyOutput: true,
         method: 'POST', signal, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${api.apiKey || 'sk-none'}` },
-        body: JSON.stringify({ model: api.model, messages, stream: api.stream ?? false, max_tokens: dialogueMaxTokens(api),
-            temperature: mode === 'format' ? 0.1 : api.temperature }),
+        // 格式校对不是角色说话，不跟推理强度
+        body: JSON.stringify(withReasoningEffort({ model: api.model, messages, stream: api.stream ?? false, max_tokens: dialogueMaxTokens(api),
+            temperature: mode === 'format' ? 0.1 : api.temperature }, mode === 'format' ? { baseUrl: api.baseUrl } : api)),
     }, 0, 0, { appId: 'chat', charId: char.id, charName: char.name, purpose: mode === 'format' ? '本轮格式修复' : '本轮重新生成' });
     signal.throwIfAborted();
     if (isOutputLimitReason(readFinishReason(response))) throw new Error('候选回复被截断，请提高输出上限后重试。');

@@ -33,6 +33,7 @@ import type { CharacterProfile, Message, StoryTheaterArchive, StoryTheaterEntry,
 import { DB } from '../../../utils/db';
 import { ContextBuilder } from '../../../utils/context';
 import { safeFetchJson, extractContent, type SafeFetchInit } from '../../../utils/safeApi';
+import { withReasoningEffort } from '../../../utils/reasoningEffort';
 import {
     appendStoryAffinityInputs,
     appendStoryUserTurn,
@@ -657,7 +658,7 @@ const StoryTheaterSession: React.FC<Props> = ({ entry, preset, masks, onBack, on
             __sullyHandlesFailure: () => generation.signal.aborted,
             __sullyShownInPlace: true,
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
-            body: JSON.stringify({ model: apiConfig.model, messages: payload, stream: false, ...generationSettings }),
+            body: JSON.stringify(withReasoningEffort({ model: apiConfig.model, messages: payload, stream: false, ...generationSettings }, apiConfig)),
             // describeEmptyStoryCompletion 自己认「达到输出上限」，并指向剧情自己的「最大输出」
             __sullyAllowEmptyOutput: true,
         } as SafeFetchInit, 0, 0, { appId: 'date', appName: '见面', ...theaterCharMeta, purpose }));

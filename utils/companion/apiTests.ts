@@ -1,5 +1,6 @@
 import type { APIConfig, CharacterProfile, CompanionSttConfig, CompanionVideoApiConfig, VisionApiConfig } from '../../types';
-import { dialogueMaxTokens, resolveDialogueApi } from '../characterApi';
+import { dialogueMaxTokens, resolveAppDialogueApi } from '../characterApi';
+import { withReasoningEffort } from '../reasoningEffort';
 import { safeFetchJson, extractContent } from '../safeApi';
 import { MIN_FIXED_OUTPUT_TOKENS } from '../outputLimit';
 import { blobDataUrl } from './capture';
@@ -35,9 +36,9 @@ async function probe(api: Endpoint, body: object, signal: AbortSignal, char?: Ch
 
 // Fixed diagnostic prompts intentionally do not load character context, memories or chat history.
 export async function testCompanionDialogue(api: APIConfig, char: CharacterProfile | undefined, signal: AbortSignal) {
-  const selected = resolveDialogueApi(api, char, api.companionDialogueApi);
-  const detail = await probe(selected, { stream: selected.stream ?? true, max_tokens: dialogueMaxTokens(selected),
-    messages: [{ role: 'user', content: '这是接口连通测试，请只回复一句简短的中文问候。' }] }, signal, char);
+  const selected = resolveAppDialogueApi(api, char, api.companionDialogueApi);
+  const detail = await probe(selected, withReasoningEffort({ model: selected.model, stream: selected.stream ?? true, max_tokens: dialogueMaxTokens(selected),
+    messages: [{ role: 'user', content: '这是接口连通测试，请只回复一句简短的中文问候。' }] }, selected), signal, char);
   return { summary: '已收到对话模型回复', detail };
 }
 

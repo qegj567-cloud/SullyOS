@@ -19,6 +19,10 @@ describe('查手机独立 API', () => {
         expect(resolveCheckPhoneApi(null, chatDefault)).toBe(chatDefault);
     });
 
+    it('跟随聊天默认时不沿用它的推理强度', () => {
+        expect(resolveCheckPhoneApi(null, { ...chatDefault, reasoningEffort: 'high' })).toEqual(chatDefault);
+    });
+
     it('保存独立配置后优先使用，并清理复制进来的边缘空白', () => {
         const values = new Map<string, string>();
         vi.stubGlobal('localStorage', {

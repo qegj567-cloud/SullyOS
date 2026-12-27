@@ -27,6 +27,7 @@ import {
   type EmotionEvalOutcome,
   tagHomeSecretEval,
 } from '../../../utils/emotionEvalCore';
+import type { ReasoningEffort } from '../../../utils/reasoningEffort';
 
 /** 副 API 凭据的两种长相：任务里内联的 { baseUrl, apiKey, model }，或凭据表里的三件套。 */
 export interface AmsgEmotionEvalApi {
@@ -42,6 +43,8 @@ export interface AmsgEmotionEvalSpec {
   /** 模板和这一轮 fire_pack.emotionEval.prompt 逐字相同，任务里不再带一份，到点从包里取。 */
   promptInFirePack?: true;
   homeSecretRequestId?: string;
+  /** 副 API 自己配的推理强度，没配不带。凭据表那三个字段放不下它，跟着任务走。 */
+  reasoningEffort?: ReasoningEffort;
   /**
    * 副 API 凭据（没单独配就是主 API 那一份）。
    *
@@ -215,6 +218,6 @@ export const runAmsgEmotionEval = async (
   // out of the emotion prompt while retaining the shared history and live context.
   const emotionMessages = chatMessages.filter(message => !(message.role === 'system'
     && typeof message.content === 'string' && message.content.startsWith(FRIEND_FEED_MAIN_PROMPT_PREFIX)));
-  const result = await requestEmotionEval(api, coreRestoreEvalPrompt(spec.prompt, emotionMessages, charName), timeoutMs, signal);
+  const result = await requestEmotionEval({ ...api, reasoningEffort: spec.reasoningEffort }, coreRestoreEvalPrompt(spec.prompt, emotionMessages, charName), timeoutMs, signal);
   return result.raw ? {...result, raw: tagHomeSecretEval(result.raw, spec.homeSecretRequestId)} : result;
 };

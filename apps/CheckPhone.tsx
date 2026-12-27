@@ -35,6 +35,7 @@ import { trackEvent } from '../utils/analytics';
 import { normalizePhoneEvidence, PHONE_EVIDENCE_UNTITLED, phoneFieldToText } from '../utils/phoneEvidence';
 import { normalizePhoneAiSession } from '../utils/phoneTranscript';
 import { CharacterGroupFilterBar, filterCharactersByGroup, GROUP_FILTER_ALL } from '../components/character/CharacterGroupFilter';
+import { withReasoningEffort } from '../utils/reasoningEffort';
 import { getCheckPhoneApi, getRawCheckPhoneApiSlot, resolveCheckPhoneApi, setCheckPhoneApi } from '../utils/checkPhoneApi';
 import ApiSlotEditor from '../components/settings/ApiSlotEditor';
 import { useLocalBackHandler } from '../hooks/useLocalBackHandler';
@@ -910,7 +911,8 @@ ${realCharRule}
                 } as Record<string, string>)[type] || '生成手机应用数据';
 
             const messages = await ContextBuilder.buildCharacterRequest({ ...characterContextInput, scene: 'apps.checkPhone' }, [{ role: "user", content: fullPrompt }]);
-            const params = { temperature: 0.8 };
+            // 本机请求和云端任务共用这一份
+            const params = withReasoningEffort({ model: effectiveApiConfig.model, messages, temperature: 0.8 }, effectiveApiConfig);
             const meta = { appId: 'checkphone', appName: '查手机', charId: targetChar.id, charName: targetChar.name, purpose: purposeLabel };
             // 交上了就等落地函数写完（cloudGen/landers/checkPhone.ts），页面关掉也不断；没交上照旧在本机生成
             const cloud = await runCloudGeneration<CheckPhoneCloudContext>({
@@ -924,7 +926,7 @@ ${realCharRule}
             const data = await safeFetchJson(`${effectiveApiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${effectiveApiConfig.apiKey}` },
-                body: JSON.stringify({ model: effectiveApiConfig.model, messages, ...params }),
+                body: JSON.stringify(params),
                 signal: gen.signal,
             }, 0, 0, meta);
             return landPhoneAppGeneration(data, targetChar, characters, userProfile?.name, { type, logPrefix, baseContacts: targetChar.phoneState?.contacts || [] }, () => gen.commit());
@@ -950,7 +952,7 @@ ${realCharRule}
         const data = await safeFetchJson(`${effectiveApiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${effectiveApiConfig.apiKey}` },
-            body: JSON.stringify({ model: effectiveApiConfig.model, messages, temperature }),
+            body: JSON.stringify(withReasoningEffort({ model: effectiveApiConfig.model, messages, temperature }, effectiveApiConfig)),
             signal,
         }, 0, 0, {
             appId: 'checkphone',

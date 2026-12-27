@@ -15,6 +15,7 @@ import {homeRecords} from './homeRecords';
 import {hasUnansweredUserTurn,withChatContinuation} from './chatContinuation';
 import type {Message} from '../types';
 import {extractContent,safeFetchJson} from './safeApi';
+import { withReasoningEffort } from './reasoningEffort';
 import {parseHomeReply} from './homeReplyParser';
 import {homeSocialRelationPrompt} from './homeSocialRelations';
 import {consumeHomeVisitReply} from './homeVisitReply';
@@ -150,7 +151,7 @@ export async function generateHomeReply(args:HomeReplyRequest):Promise<HomeReply
  args.onStage?.('等待角色回复');
  const request=safeFetchJson(`${api.baseUrl.replace(/\/+$/,'')}/chat/completions`,{
   method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${api.apiKey||'sk-none'}`},signal,
-  body:JSON.stringify({model:api.model,messages,temperature:api.temperature??.8,max_tokens:MIN_FIXED_OUTPUT_TOKENS,stream:false}),
+  body:JSON.stringify(withReasoningEffort({model:api.model,messages,temperature:api.temperature??.8,max_tokens:MIN_FIXED_OUTPUT_TOKENS,stream:false}, api)),
   __sullyFixedOutputLimit:true,__sullyShownInPlace:true,
  },0,0,{appName:'3D家园',charId:char.id,charName:char.name,purpose:'家园交流'});
  void evaluateHomeReplyEmotion(args,payload.fullMessages);

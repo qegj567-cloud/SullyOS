@@ -24,7 +24,7 @@ export const FAKE_LLM_API_KEY = 'fake-llm';
 export const FAKE_LLM_MODEL_PREFIX = 'fake/';
 
 /** 主对话的整套连接字段，跟 DialogueApiConfig 一致；语音、识图、情绪副 API 这些不归它管，不动。 */
-const CONNECTION_FIELDS = ['baseUrl', 'apiKey', 'model', 'apiType', 'stream', 'temperature', 'maxTokens', 'presetId', 'presetFp'] as const;
+const CONNECTION_FIELDS = ['baseUrl', 'apiKey', 'model', 'apiType', 'stream', 'temperature', 'maxTokens', 'reasoningEffort', 'presetId', 'presetFp'] as const;
 type ConnectionFields = Pick<APIConfig, typeof CONNECTION_FIELDS[number]>;
 
 export interface FakeLlmState {

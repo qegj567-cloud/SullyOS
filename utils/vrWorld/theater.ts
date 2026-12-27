@@ -13,6 +13,8 @@ import type {
 } from '../../types';
 import { DB } from '../db';
 import { getVRApi } from './vrApi';
+import { resolveAuxiliaryApi } from '../apiSlots';
+import { withReasoningEffort } from '../reasoningEffort';
 import { buildChatRequestPayload } from '../chatRequestPayload';
 import { extractContent, safeFetchJson } from '../safeApi';
 import { throwIfAborted } from '../abortSignal';
@@ -25,14 +27,13 @@ import {
     buildDirectorTurn, parseDirectorOutput, isStageableScript, type ParsedDirector,
 } from './prompts';
 
-export interface TheaterApi { baseUrl: string; apiKey: string; model: string; }
+export interface TheaterApi { baseUrl: string; apiKey: string; model: string; reasoningEffort?: APIConfig['reasoningEffort']; }
 
 /** 解析剧院要用的 API（彼方独立 API → 聊天默认）。 */
 export async function resolveTheaterApi(apiConfig: APIConfig): Promise<TheaterApi | null> {
-    const vr = await getVRApi();
-    const api = vr?.baseUrl ? vr : apiConfig;
+    const api = resolveAuxiliaryApi(await getVRApi(), apiConfig);
     if (!api?.baseUrl) return null;
-    return { baseUrl: api.baseUrl.replace(/\/+$/, ''), apiKey: api.apiKey || 'sk-none', model: api.model };
+    return { baseUrl: api.baseUrl.replace(/\/+$/, ''), apiKey: api.apiKey || 'sk-none', model: api.model, reasoningEffort: api.reasoningEffort };
 }
 
 async function chat(
@@ -45,7 +46,7 @@ async function chat(
     const data: any = await safeFetchJson(`${api.baseUrl}/chat/completions`, {
         method: 'POST', signal,
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${api.apiKey}` },
-        body: JSON.stringify({ model: api.model, messages, temperature, stream: false }),
+        body: JSON.stringify(withReasoningEffort({ model: api.model, messages, temperature, stream: false }, api)),
     }, 2, 0, { appId: 'vrworld', appName: '彼方', purpose: '夜间剧场', ...meta });
     return extractContent(data);
 }

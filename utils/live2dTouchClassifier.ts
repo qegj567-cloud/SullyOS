@@ -2,6 +2,7 @@ import type { APIConfig, CharacterProfile, Live2DTouchElement, Live2DTouchGroup 
 import { isRunnableLlmApi, resolveAuxiliaryApi } from './apiSlots';
 import { AVATAR_TOUCH_PARTS, resolveAvatarTouchTarget, zoneForTouchPart } from './avatarTouchParts';
 import { extractContent, extractJson, safeFetchJson } from './safeApi';
+import { withReasoningEffort } from './reasoningEffort';
 
 const MAX_ROWS = 180;
 const MAX_INPUT_CHARS = 16_000;
@@ -116,10 +117,10 @@ export async function groupLive2DTouchElements(
   const response = await safeFetchJson(`${api.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
     method: 'POST', signal,
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${api.apiKey || 'sk-none'}` },
-    body: JSON.stringify({
+    body: JSON.stringify(withReasoningEffort({
       model: api.model, temperature: 0, stream: false, max_tokens: Math.min(6500, 400 + rows.length * 45),
       messages: [{ role: 'system', content: groupingPrompt }, { role: 'user', content: JSON.stringify(requestRows) }],
-    }),
+    }, api)),
   }, 0, 60_000, { appId: 'call', appName: '电话', charId: character.id, charName: character.name, purpose: '识别 Live2D 触摸部位' });
   if (signal?.aborted) throw new DOMException('已取消归组', 'AbortError');
   const result = extractJson(extractContent(response), { allowTruncated: false, silent: true });

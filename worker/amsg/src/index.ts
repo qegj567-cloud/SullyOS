@@ -2973,7 +2973,7 @@ export const amsgHooks = {
     // 发给模型的整份 prompt（还原进模板的 system 占位，历史占位留空）。挂了不影响正文。
     const fireEvalPrompt = pack.emotionEval?.prompt;
     if (typeof fireEvalPrompt === 'string' && fireEvalPrompt) {
-      const spec = { prompt: fireEvalPrompt };
+      const spec = { prompt: fireEvalPrompt, reasoningEffort: pack.emotionEval?.reasoningEffort };
       stash.emotionEvalPromise = (async () => {
         const evalApi = await resolveEmotionEvalApi(spec, ctx.task.credRefs, ctx.resolveLlmCredential);
         // 取不到凭据就安静跳过：不挂评估标记，客户端不弹失败（定时消息没有人在等这一盏灯）。

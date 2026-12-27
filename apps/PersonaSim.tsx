@@ -8,6 +8,7 @@ import { ContextBuilder } from '../utils/context';
 import { injectMemoryPalace } from '../utils/memoryPalace/pipeline';
 import { isScheduleFeatureOn } from '../utils/scheduleGenerator';
 import { safeFetchJson } from '../utils/safeApi';
+import { withReasoningEffort, type ReasoningEffort } from '../utils/reasoningEffort';
 import { useGeneration } from '../hooks/useGeneration';
 import GenerationStatus from '../components/os/GenerationStatus';
 import { buildMemoryText, canResumePersonaSim, getPersonaSimBeatIndex, hasCompletedPersonaSim, validatePersonaScriptResponse } from '../utils/personaSimLog';
@@ -29,7 +30,7 @@ import {
 //  TYPES (runtime script model) — Beat / SimScript 已移到 types.ts 共享，
 //  以便「生活记录」存完整脚本快照用于重播。
 // ============================================================
-export interface SimApiConfig { apiKey: string; baseUrl: string; model: string; apiType?: 'openai' | 'anthropic'; }
+export interface SimApiConfig { apiKey: string; baseUrl: string; model: string; apiType?: 'openai' | 'anthropic'; reasoningEffort?: ReasoningEffort; }
 export type SimState =
     | { status: 'idle' }
     | { status: 'loading'; mode: 'daily' | 'event'; theme: string }
@@ -112,7 +113,8 @@ export async function generatePersonaScript(opts: {
     const snapshotAt = Date.now();
     const messages = await buildPersonaScriptMessages(opts);
     throwIfAborted(gen.signal);
-    const params = { temperature: 0.98, max_tokens: 24000 };
+    // 本机请求和云端任务共用这一份
+    const params = withReasoningEffort({ model: apiConfig.model, messages, temperature: 0.98, max_tokens: 24000 }, apiConfig);
     const meta = { appId: 'personasim', appName: '人格模拟', charId: char.id, charName: char.name, purpose: '生成人格模拟剧本' };
 
     const jobId = await submitCloudGeneration({
@@ -133,7 +135,7 @@ export async function generatePersonaScript(opts: {
     return validatePersonaScriptResponse(await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiConfig.apiKey}` },
-        body: JSON.stringify({ model: apiConfig.model, messages, ...params }),
+        body: JSON.stringify(params),
         signal: gen.signal,
         // validatePersonaScriptResponse 自己认「达到输出上限」，本机和云端两边报的错一致
         __sullyAllowEmptyOutput: true,

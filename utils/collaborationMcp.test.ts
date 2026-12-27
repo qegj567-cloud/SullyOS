@@ -62,6 +62,18 @@ it('caps progressing calls and refuses to deliver another call as a completed an
  let index=0;request.mockImplementation(async()=>native(name(),JSON.stringify({path:`file-${index++}`})));
  await expect(turn()).rejects.toThrow('工具调用已达到');expect(tool).toHaveBeenCalledTimes(12);expect(request).toHaveBeenCalledTimes(13);
 });
+it('配了推理强度时按那一档发，不再发固定的三件套；没配、或带着 MCP 工具时照旧',async()=>{
+ const claude={...profile,model:'claude-sonnet-4-6'},high={...claude,reasoningEffort:'high'};
+ const three={thinking:{type:'enabled',budget_tokens:4000},reasoning_effort:'medium',extra_body:{thinking:{type:'enabled',budget_tokens:4000}}};
+ request.mockResolvedValue(answer('好。'));
+ await turn({profile:high,thinkingEnabled:true});expect(body(0)).not.toHaveProperty('reasoning_effort');
+ mcp.saveMcpServers([]);
+ await turn({profile:claude,thinkingEnabled:true});expect(body(1)).toMatchObject({model:'claude-sonnet-4-6-thinking',...three});
+ await turn({profile:high,thinkingEnabled:true});expect(body(2)).toMatchObject({model:'claude-sonnet-4-6-thinking',reasoning_effort:'high'});
+ for(const key of ['thinking','extra_body','temperature'])expect(body(2)).not.toHaveProperty(key);
+ await turn({profile:high});expect(body(3)).toMatchObject({model:'claude-sonnet-4-6',reasoning_effort:'high'});
+ await turn({profile:claude});expect(Object.keys(body(4))).toEqual(['model','messages','temperature','stream']);
+});
 it('does not execute tool-like private reasoning',async()=>{
  request.mockResolvedValueOnce({choices:[{message:{content:'这个任务不需要查工具。',reasoning_content:`${name()}({"path":"README.md"})`}}]});
  await turn();expect(tool).not.toHaveBeenCalled();

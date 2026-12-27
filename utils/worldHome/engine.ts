@@ -21,6 +21,7 @@ import type {
     WorldProfile, WorldEpisode, WorldCharBeat, WorldCardMeta, WorldRelationship, WorldSeed,
 } from '../../types';
 import { resolveAuxiliaryApi, resolveEffectiveSlot } from '../apiSlots';
+import { resolveDialogueApi } from '../characterApi';
 import { throwIfAborted } from '../abortSignal';
 import type { GenerationTurn } from '../generationRuns';
 import { isStillBusy, logShownInPlace } from '../requestFailure';
@@ -28,6 +29,7 @@ import { DB } from '../db';
 import { recoverWorldProgress } from './episodeOrder';
 import { buildChatRequestPayload } from '../chatRequestPayload';
 import { safeFetchJson, extractContent } from '../safeApi';
+import { withReasoningEffort } from '../reasoningEffort';
 import { processNewMessagesWithAutoArchive } from '../memoryPalace/autoArchive';
 import { getDailyScheduleForChar } from '../dailySchedule';
 import {
@@ -86,9 +88,10 @@ export function isWorldRunning(worldId: string): boolean {
 export const getWorldProgress = (worldId: string): WorldRunProgress | undefined => running.get(worldId);
 
 /** API 优先级：世界私有覆盖（旧数据）> 家园全局设置（localStorage）> 全局聊天默认 */
-function resolveWorldApi(world: WorldProfile, apiConfig: APIConfig): { baseUrl: string; apiKey: string; model: string } | null {
-    const api = resolveAuxiliaryApi(world.api?.baseUrl ? world.api : readWorldHomeApiOverride(), apiConfig);
-    return api.baseUrl ? { baseUrl: api.baseUrl.replace(/\/+$/, ''), apiKey: api.apiKey || '', model: api.model } : null;
+function resolveWorldApi(world: WorldProfile, apiConfig: APIConfig): { baseUrl: string; apiKey: string; model: string; reasoningEffort?: APIConfig['reasoningEffort'] } | null {
+    // 角色演绎是角色回复，没单独配置时连推理强度一起跟随主 API，所以不走 resolveAuxiliaryApi
+    const api = resolveDialogueApi(apiConfig, null, world.api?.baseUrl ? world.api : readWorldHomeApiOverride());
+    return api.baseUrl ? { baseUrl: api.baseUrl.replace(/\/+$/, ''), apiKey: api.apiKey || '', model: api.model, reasoningEffort: api.reasoningEffort } : null;
 }
 
 const dispatch = (name: string, detail: any) => {
@@ -483,11 +486,11 @@ export async function runWorldEpisode(deps: WorldEpisodeDeps): Promise<WorldEpis
                 const data = await safeFetchJson(`${baseUrl}/chat/completions`, {
                     method: 'POST', signal: gen?.signal,
                     headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${api.apiKey || 'sk-none'}` },
-                    body: JSON.stringify({
+                    body: JSON.stringify(withReasoningEffort({
                         model: api.model,
                         messages: [{ role: 'system', content: systemPrompt }, ...payload.cleanedApiMessages, { role: 'user', content: turn }],
                         temperature: 0.9, stream: false,
-                    }),
+                    }, api)),
                 }, 2, 0, { appName: '家园', charId: char.id, charName: char.name, purpose: `演绎 · ${world.name}` });
                 const beat = parseCharBeat(requireReply(data), char, memberNames, world.npcs.map(n => n.name));
                 // 落库前剔除和最近动态重复的 post（上一轮 + 本轮已演绎角色）
@@ -798,11 +801,11 @@ export async function rerollWorldCharBeat(
         const data = await safeFetchJson(`${baseUrl}/chat/completions`, {
             method: 'POST', signal: gen?.signal,
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${api.apiKey || 'sk-none'}` },
-            body: JSON.stringify({
+            body: JSON.stringify(withReasoningEffort({
                 model: api.model,
                 messages: [{ role: 'system', content: systemPrompt }, ...payload.cleanedApiMessages, { role: 'user', content: turn }],
                 temperature: 0.95, stream: false,
-            }),
+            }, api)),
         }, 2, 0, { appName: '家园', charId: char.id, charName: char.name, purpose: `重演 · ${world.name}` });
         const beat = parseCharBeat(requireReply(data), char, memberNames, world.npcs.map(n => n.name));
         // 重演这一拍同样剔除和最近动态重复的 post

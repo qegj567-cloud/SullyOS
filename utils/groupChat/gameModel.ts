@@ -4,6 +4,7 @@ import { ContextBuilder, type ContextMessage } from '../context';
 import { llmApiType, normalizeLlmBaseUrl } from '../llmEndpoint';
 import { injectMemoryPalace } from '../memoryPalace/pipeline';
 import { extractContent, safeFetchJson } from '../safeApi';
+import { withReasoningEffort } from '../reasoningEffort';
 import { resolveCharacterUser } from '../userPersona';
 import { resolveVisionApiEndpoint } from '../visionApi';
 import { buildGroupTopicContext } from './topicBoxes';
@@ -32,10 +33,10 @@ async function complete(
     const data = await safeFetchJson(`${base}/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${api.apiKey || 'sk-none'}` },
-        body: JSON.stringify({
+        body: JSON.stringify(withReasoningEffort({
             model: api.model, messages, temperature: api.temperature ?? 0.85,
             max_tokens: maxTokens, stream: api.stream ?? false,
-        }),
+        }, api)),
         signal,
         __sullyShownInPlace: true, // 失败写在牌桌上
     }, 0, 90_000, meta);

@@ -512,7 +512,7 @@ export const runLocalProactiveTurn = async (char: CharacterProfile, turn: LocalP
           xsecTokenCache: new Map(), noteTitleCache: new Map(), commentUserIdCache: new Map(),
           commentAuthorNameCache: new Map(), commentParentIdCache: new Map(),
         },
-        api: { baseUrl, headers, effectiveApi: { baseUrl, apiKey: api.apiKey, model: api.model, maxTokens: api.maxTokens } },
+        api: { baseUrl, headers, effectiveApi: { baseUrl, apiKey: api.apiKey, model: api.model, maxTokens: api.maxTokens, reasoningEffort: api.reasoningEffort } },
         hooks: { setMessages: notifyProgress, addToast: () => {} },
         instantRender: true,
         messageTimestamp: at,

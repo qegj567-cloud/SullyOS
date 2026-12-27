@@ -20,6 +20,8 @@ export const collaborationProfileFromApi = (
     apiKey: config.apiKey || '',
     model: config.model || '',
     ...(typeof config.maxTokens === 'number' ? { maxTokens: config.maxTokens } : {}),
+    // 跟随聊天时不沿用聊天 API 的强度，只认预设或协同自己的
+    ...(source !== 'chat' && config.reasoningEffort ? { reasoningEffort: config.reasoningEffort } : {}),
     stream: config.stream ?? true,
     temperature: config.temperature ?? 0.7,
     source,
@@ -47,6 +49,7 @@ const refreshLinkedProfile = (
     apiKey: config.apiKey || '',
     model: config.model || '',
     maxTokens: config.maxTokens,
+    reasoningEffort: source === 'chat' ? undefined : config.reasoningEffort,
     source,
     sourceId: presetId,
     sourceName,
@@ -55,6 +58,7 @@ const refreshLinkedProfile = (
   };
   if (!next.apiType) delete next.apiType;
   if (next.maxTokens === undefined) delete next.maxTokens;
+  if (!next.reasoningEffort) delete next.reasoningEffort;
   if (source === 'preset' && presetId) {
     next.presetId = presetId;
     next.presetFp = computeSlotPresetFp(next);
@@ -84,6 +88,7 @@ export const collaborationProfileToSlot = (
     apiKey: profile.apiKey || '',
     model: profile.model || '',
     ...(typeof profile.maxTokens === 'number' ? { maxTokens: profile.maxTokens } : {}),
+    ...(profile.reasoningEffort ? { reasoningEffort: profile.reasoningEffort } : {}),
     stream: profile.stream,
     temperature: profile.temperature,
   };
@@ -129,6 +134,7 @@ export const collaborationProfileFromSlot = (
     apiKey: slot.apiKey || '',
     model: slot.model || '',
     maxTokens: slot.maxTokens,
+    reasoningEffort: slot.reasoningEffort,
     stream: typeof slot.stream === 'boolean' ? slot.stream : prevProfile.stream,
     temperature: prevProfile.temperature,
     source: 'custom',
@@ -139,6 +145,7 @@ export const collaborationProfileFromSlot = (
   };
   if (!custom.apiType) delete custom.apiType;
   if (custom.maxTokens === undefined) delete custom.maxTokens;
+  if (!custom.reasoningEffort) delete custom.reasoningEffort;
   delete custom.sourceId;
   delete custom.presetId;
   delete custom.presetFp;

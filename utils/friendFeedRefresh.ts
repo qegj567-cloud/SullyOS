@@ -11,6 +11,7 @@ import {syncWeibo,syncWeiboHome,readWeiboConnection,weiboSyncMessage,type WeiboS
 import {prepareFriendFeedEmotionTask, landFriendFeedEmotionAction, releaseFriendFeedEmotionTask} from './friendFeedEmotion';
 import {awaitsLateFriendResult, buildFriendFeedReplyPayload, friendPayloadStaysLocal} from './friendFeedReplies';
 import {resolveFriendFeedApi} from './friendFeedApi';
+import {withReasoningEffort} from './reasoningEffort';
 import {safeFetchJson} from './safeApi';
 import {packageHas} from './iosPackage';
 import {throwIfAborted} from './abortSignal';
@@ -143,12 +144,13 @@ export async function refreshFriendFeed(user: UserProfile, globalApi: APIConfig,
             const maxTokens = commentPostId ? FRIEND_REPLY_OUTPUT_TOKENS : FRIEND_FEED_OUTPUT_TOKENS;
             const prompt = withFriendFeedOutputBudget(task.prompt, maxTokens);
             const messages = (await buildFriendFeedReplyPayload(char, user, globalApi, prompt, realtimeConfig, task, gen.signal)).fullMessages;
-            const temperature = api.temperature ?? .85;
+            // 本机请求和云端任务共用这一份
+            const params = withReasoningEffort({model: api.model, messages, temperature: api.temperature ?? .85, max_tokens: maxTokens}, api);
             const meta = {appName: '哔哔', charId, charName: char.name, purpose: commentPostId?'刷新评论':'刷新动态', ...(task.callSource ? {initiatedBy: task.callSource} : {})};
             if (!friendPayloadStaysLocal(task)) {
                 // 交上了就等落地函数写完（cloudGen/landers/friendFeed.ts），页面关掉也不断；没交上照旧在本机生成
                 const cloud = await runCloudGeneration<FriendFeedCloudContext>({
-                    purpose: 'friend-feed', char, subject, messages, api, params: {temperature, max_tokens: maxTokens}, apiMeta: meta,
+                    purpose: 'friend-feed', char, subject, messages, api, params, apiMeta: meta,
                     context: {kind: source, taskId: task.id, leaseId: lease, postId: commentPostId} satisfies FriendFeedCloudContext,
                     notifyCopy: {title: '哔哔', body: commentPostId ? '评论区刷新已完成' : '动态刷新已完成', target: noticeTarget({kind: 'friend-feed', charId, postId: commentPostId})},
                 }, gen);
@@ -159,7 +161,7 @@ export async function refreshFriendFeed(user: UserProfile, globalApi: APIConfig,
                 __sullyAllowEmptyOutput: true,
                 signal: gen.signal,
                 method: 'POST', headers: {'Content-Type': 'application/json', Authorization: `Bearer ${api.apiKey || 'sk-none'}`},
-                body: JSON.stringify({model: api.model, messages, temperature, max_tokens: maxTokens, stream: api.stream ?? false,
+                body: JSON.stringify({...params, stream: api.stream ?? false,
                     ...(api.stream ? {stream_options: {include_usage: true}} : {})}),
             }, 0, 0, meta);
             return {warnings, message: await landFriendRefresh(data, charId, task.id, source, () => gen.commit())};

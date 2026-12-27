@@ -13,6 +13,7 @@ import type { MemoryNode, MemoryRoom } from './types';
 import type { LightLLMConfig } from './pipeline';
 import { safeFetchJson } from '../safeApi';
 import { isOutputLimitReason, readFinishReason } from '../outputLimit';
+import { withReasoningEffort } from '../reasoningEffort';
 
 export const EXTERNAL_MEMORY_MAX_CHARS = 50_000;
 export const EXTERNAL_MEMORY_CHUNK_CHARS = 3_000;
@@ -337,7 +338,7 @@ export async function extractExternalMemoryText(
                             'Content-Type': 'application/json',
                             'Authorization': `Bearer ${llmConfig.apiKey || 'sk-none'}`,
                         },
-                        body: JSON.stringify({
+                        body: JSON.stringify(withReasoningEffort({
                             model: llmConfig.model,
                             messages: [
                                 { role: 'system', content: systemPrompt },
@@ -351,7 +352,7 @@ export async function extractExternalMemoryText(
                             temperature: 0.05,
                             max_tokens: 16_000,
                             stream: false,
-                        }),
+                        }, llmConfig)),
                     },
                     2,
                     EXTERNAL_MEMORY_TIMEOUT_MS,

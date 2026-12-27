@@ -14,6 +14,7 @@ import { hasRunnableMemoryPalaceLlm, resolveMemoryPalaceLlm, type PipelineResult
 import { incrementDigestRound, runCognitiveDigestion } from '../utils/memoryPalace';
 import { getRoomLabel, ROOM_COLORS, ROOM_TEXT_COLORS, type MemoryRoom } from '../utils/memoryPalace/types';
 import { safeFetchJson, extractContent, type SafeFetchInit } from '../utils/safeApi';
+import { withReasoningEffort } from '../utils/reasoningEffort';
 import { isTruncatedCompletionAtOutputLimit, outputLimitTruncatedNote } from '../utils/outputLimit';
 import type { ErrorAdvice } from '../utils/errorSelfCheck';
 import { describeGenerationError } from '../utils/generationRuns';
@@ -461,7 +462,7 @@ const DateApp: React.FC = () => {
             __sullyHandlesFailure: () => signal.aborted,
             __sullyShownInPlace: true,
             headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${dialogueApi.apiKey}` },
-            body: JSON.stringify({
+            body: JSON.stringify(withReasoningEffort({
                 model: dialogueApi.model,
                 messages,
                 temperature,
@@ -470,7 +471,7 @@ const DateApp: React.FC = () => {
                 // 与私聊 (useChatAI.ts) 对齐，统一带 8000。
                 max_tokens: 8000,
                 stream: dialogueApi.stream ?? false,
-            }),
+            }, dialogueApi)),
             // 上限写死在这里，用户调不了：没写出正文时报短版文案
             __sullyFixedOutputLimit: true,
         } as SafeFetchInit, 0, 0, { appId: 'date', appName: '见面', charId: speaker?.id, charName: speaker?.name, purpose }));

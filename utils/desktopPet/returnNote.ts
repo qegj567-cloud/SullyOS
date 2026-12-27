@@ -1,6 +1,7 @@
 import {AppID,type APIConfig,type ApiPreset,type CharacterProfile,type RealtimeConfig,type UserProfile} from '../../types';
 import {extractJson,safeFetchJson} from '../safeApi';
 import {dialogueMaxTokens} from '../characterApi';
+import {withReasoningEffort} from '../reasoningEffort';
 import {readAssistantMessage,splitInlineThinking} from '../assistantThinking';
 import {effectivePetApi,petDialogueContext,readSlot} from './commentary';
 import {isSelfPet,selfPetCharacter} from './self';
@@ -93,7 +94,7 @@ ${part==='note'?'用一句话捎回两只桌宠之间一件可爱的小事，已
         if(signal.aborted)return 'skipped';
         const data=await safeFetchJson(config.baseUrl.replace(/\/+$/,'')+'/chat/completions',{
             method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+config.apiKey},signal,__sullyShownInPlace:true,
-            body:JSON.stringify({model:config.model,messages,stream:!!config.stream,max_tokens:dialogueMaxTokens(config)}),
+            body:JSON.stringify(withReasoningEffort({model:config.model,messages,stream:!!config.stream,max_tokens:dialogueMaxTokens(config)},config)),
         },0,90000,{appId:AppID.DesktopPet,appName:'随行桌宠',...(!self&&{charId:lead.id,charName:lead.name}),purpose:'旅行来信'});
         if(signal.aborted)return 'skipped';
         const choice=data?.choices?.[0];

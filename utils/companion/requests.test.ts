@@ -38,6 +38,22 @@ it('uses the optional preset only for quick replies and follows the full route a
   ]);
 });
 
+it('推理强度只认同行自己的配置：对话槽位的强度不带给没单独配模型的接话', async () => {
+  const call = vi.spyOn(api, 'safeFetchJson').mockResolvedValue({ choices: [{ message: { content: '接住了' } }] });
+  const slot = (model: string, reasoningEffort: string) => ({ baseUrl: 'https://own.example/v1', apiKey: 'k', model, reasoningEffort });
+  const base = context({ ...char('effort'), dialogueApi: slot('role', 'high') });
+  const efforts = async (own: object) => {
+    call.mockClear();
+    const requests = createCompanionRequests({ ...base, api: { ...base.api, ...own } }), signal = new AbortController().signal;
+    await requests.quick([line('好看')], signal);
+    await requests.full({ fullMessages: [] } as any, signal);
+    return call.mock.calls.map(([, init]) => JSON.parse(String(init.body)).reasoning_effort);
+  };
+  expect(await efforts({})).toEqual([undefined, undefined]);
+  expect(await efforts({ companionDialogueApi: slot('talk', 'high') })).toEqual([undefined, 'high']);
+  expect(await efforts({ companionDialogueApi: slot('talk', 'high'), companionQuickApi: slot('quick', 'low') })).toEqual(['low', 'high']);
+});
+
 it('passes confirmed speech tones to both requests for the queued turn only, keeping chat history verbatim', async () => {
   const character = char('queued-speech-tone');
   vi.spyOn(palace, 'injectMemoryPalace').mockResolvedValue({} as any);

@@ -22,6 +22,7 @@ import { readFloatingSettingsUsage } from './floatingSettings';
 import { readBallAppearanceUsage } from './navigationSettingsAnalytics';
 import { clampManualContextLimit, resolveContextRangeMode } from './chatContextRange';
 import { dialogueMaxTokens, resolveDialogueApi } from './characterApi';
+import { describeReasoningEffort } from './reasoningEffort';
 import { isBlankApiSlot, readStoredPresets, inspectSlotPresetBinding, resolveAuxiliaryApi, resolveGlobalMainApi } from './apiSlots';
 import { llmApiType } from './llmEndpoint';
 import { resolveMemoryPalaceWaterline } from './memoryPalace/waterline';
@@ -168,7 +169,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
         虚构剧场: storyUsage ? { 当前空间剧情线数: storyUsage.lines, 其中分支数: storyUsage.branches, 开启归档前确认的线数: storyUsage.reviewEnabled } : '未能读取',
         悬浮球样式: readBallAppearanceUsage(),
         API预设: { 数量: readStoredPresets().length, 主对话使用预设: inspectSlotPresetBinding(apiConfig).status === 'bound', 首次配置入口: '设置 → API → 新建预设 → 创建并选用' },
-        主对话: { ...endpointFields(effectiveMain), 接口: llmApiType(effectiveMain), 流式: !!effectiveMain.stream, 输出上限: dialogueMaxTokens(effectiveMain) },
+        主对话: { ...endpointFields(effectiveMain), 接口: llmApiType(effectiveMain), 流式: !!effectiveMain.stream, 输出上限: dialogueMaxTokens(effectiveMain), 推理强度: describeReasoningEffort(effectiveMain.reasoningEffort) },
         // 设置 → API 配置 → 决策模型。只投影配没配和各用途开关，Key、地址和模型都不进答疑。
         决策模型: isDecisionApiReady(apiConfig.decisionApi)
             ? {
@@ -259,7 +260,7 @@ export async function readHelpDeskSettings(os: SettingsSource, char?: CharacterP
             },
             日程与情绪: isScheduleFeatureOn(char) ? { 风格: char.scheduleStyle === 'mindful' ? '意识系' : '生活系', 生成方式: isScheduleManual(char) ? '手动' : '自动', 今天停止过生成: isScheduleStoppedToday(char) } : '关闭',
             对话来源: char.dialogueApi ? '角色独立 API' : '跟随全局',
-            对话配置: { ...endpointFields(chatApi), 接口: llmApiType(chatApi), 流式: !!chatApi.stream, 输出上限: dialogueMaxTokens(chatApi) },
+            对话配置: { ...endpointFields(chatApi), 接口: llmApiType(chatApi), 流式: !!chatApi.stream, 输出上限: dialogueMaxTokens(chatApi), 推理强度: describeReasoningEffort(chatApi.reasoningEffort) },
             记忆宫殿: !!char.memoryPalaceEnabled, 全自动记忆开关: !!char.autoArchiveEnabled,
             因无法连接后台而暂停自动整理: !memoryPalaceConfig.manualMaintenance && isBackgroundCloudGenStalled(char.id),
             原文范围: mode === 'adaptive' ? '自适应' : '手动', 手动条数: mode === 'manual' ? clampManualContextLimit(char.contextLimit) : undefined,

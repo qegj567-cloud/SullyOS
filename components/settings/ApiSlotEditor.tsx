@@ -72,6 +72,7 @@ function serializeComparableSlot(slot: DialogueApiConfig | null | undefined): st
     stream: picked.stream ?? false,
     temperature: picked.temperature ?? 0.85,
     maxTokens: picked.maxTokens ?? null,
+    reasoningEffort: picked.reasoningEffort ?? null,
     presetId: picked.presetId ?? null,
   });
 }
@@ -550,7 +551,7 @@ export default function ApiSlotEditor({
           <DialogueApiFields
             value={customDraft}
             onChange={(patch) => {
-              const immediate = patch.apiType !== undefined || patch.stream !== undefined || patch.apiKey !== undefined;
+              const immediate = patch.apiType !== undefined || patch.stream !== undefined || patch.apiKey !== undefined || 'reasoningEffort' in patch;
               updateCustomFields(patch, immediate);
             }}
             onUrlBlur={handleUrlBlur}
