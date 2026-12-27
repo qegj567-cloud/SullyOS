@@ -1,0 +1,27 @@
+.sarg-machine .sarg-capsule {
+    position: absolute; width: min(94cqw, 88cqh, 398px); aspect-ratio: 1; border-radius: 50%;
+    animation: sarg-arrive .52s ease-out both;
+}
+.sarg-capsule::before, .sarg-capsule::after {
+    content: ''; position: absolute; inset: -10%; pointer-events: none; z-index: -1;
+    background: radial-gradient(closest-side, var(--sky) 14%, var(--glow) 48%, transparent 82%);
+    opacity: .21;
+}
+.sarg-machine--capsule .sarg-orbit, .sarg-machine--opening .sarg-orbit { background: none }
+.sarg-capsule::after { background: radial-gradient(closest-side, #fbe9d5aa 3%, #e7c39955 34%, transparent 84%); opacity: 0 }
+.sarg-toy { display: block; width: 100%; height: auto; overflow: visible; pointer-events: none }
+.sarg-machine--capsule .sarg-toy { animation: sarg-bob 4s ease-in-out infinite }
+.sarg-machine--opening .sarg-lid { animation: sarg-lid .76s ease-in both }
+.sarg-machine--opening .sarg-base { animation: sarg-base .76s ease-in both }
+.sarg-machine--opening .sarg-toy--aqua .sarg-lid { animation-name: sarg-slide }
+.sarg-machine--opening .sarg-toy--pearl .sarg-lid { animation-name: sarg-twist }
+.sarg-machine--opening .sarg-capsule::after { animation: sarg-flash .91s ease-in-out both }
+.sarg-machine--opening .sarg-capsule::before { animation: sarg-fade .88s ease-in both }
+@keyframes sarg-arrive { from { transform: translateY(-9%) rotate(26deg) scale(.22); opacity: 0 } 70% { transform: rotate(-5deg) scale(1.06) } }
+@keyframes sarg-bob { 50% { transform: translateY(-1.6%) rotate(2deg) } }
+@keyframes sarg-lid { 15% { transform: translateY(1%) } to { transform: translate(6%,-45%) rotate(6deg); opacity: 0 } }
+@keyframes sarg-base { 15% { transform: translateY(-1%) } to { transform: translate(6%,42%) rotate(8deg); opacity: 0 } }
+@keyframes sarg-slide { 16% { transform: translateY(1%) } to { transform: translate(18%,-44%); opacity: 0 } }
+@keyframes sarg-twist { 15% { transform: translateY(1%) } to { transform: translate(-16%,-36%) rotate(-14deg); opacity: 0 } }
+@keyframes sarg-fade { to { opacity: 0 } }
+@keyframes sarg-flash { from { transform: scale(.2) } 70% { opacity: 1 } to { opacity: 0; transform: scale(1.5) } }

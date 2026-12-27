@@ -1,7 +1,8 @@
 // 梦境剧本的请求参数、本机直连与校验。本机生成和云端代跑（utils/cloudGen/landers/dream.ts）
 // 共用同一份参数和同一个 validateDreamResponse：云端拼回的响应形状与本机 safeResponseJson
 // 拿到的一致，两条路校验结果只能一样。导演 prompt 由 DreamTheater 拼好再交进来。
-import type { CharacterProfile, DreamScript } from '../types';
+import type { CharacterProfile, DreamArchetype, DreamFragment, DreamScript } from '../types';
+import { isDreamType } from './dreamWeave';
 import type { ApiCallMeta } from './apiCallLog';
 import { extractContent, safeFetchJson } from './safeApi';
 import { isOutputLimitReason, readFinishReason } from './outputLimit';
@@ -38,7 +39,7 @@ export function parseDream(raw: string): DreamScript | null {
         }
         return out;
     };
-    try { return JSON.parse(s); } catch { }
+    try { return JSON.parse(s); } catch { /* 允许字符串内有未转义的换行，下面再试一次 */ }
     try { return JSON.parse(repair(s)); } catch (e) { console.warn('dream parse failed', e); return null; }
 }
 
@@ -46,14 +47,47 @@ export function parseDream(raw: string): DreamScript | null {
  * 模型响应 → 可播放的梦。不合格就抛错，错误文案直接是给人看的原因。
  * 正文用 extractContent 取：数组形态的 content、开头的 <think> 块都不会把解析带歪。
  */
-export function validateDreamResponse(data: any): DreamScript {
+export function validateDreamResponse(data: any, selected?: DreamArchetype): DreamScript {
     if (isOutputLimitReason(readFinishReason(data))) throw new Error('梦境生成被截断');
     const parsed = parseDream(extractContent(data));
-    if (!parsed || !parsed.archetype) throw new Error('梦境解析失败');
-    // 深眠（隐藏）允许无碎片——沉默即演出；其它梦必须有碎片
-    if (parsed.archetype !== 'deepsleep' && !(parsed.fragments?.length)) throw new Error('梦境为空');
-    if (!parsed.fragments) parsed.fragments = [];
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('梦境解析失败');
+    // 抽签发生在请求之前。模型写错 key 不得串到另一套收藏册，也不能自行开出隐藏款。
+    if (selected) parsed.archetype = selected;
+    if (!isDreamType(parsed.archetype)) throw new Error('梦境解析失败');
+    if (typeof parsed.title !== 'string') delete parsed.title;
+    if (typeof parsed.afterglow !== 'string') delete parsed.afterglow;
+    if (parsed.buff) {
+        if (typeof parsed.buff.label !== 'string') delete parsed.buff;
+        else for (const k of ['name', 'emoji', 'description', 'color'] as const) {
+            if (typeof parsed.buff[k] !== 'string') delete parsed.buff[k];
+        }
+    }
+    parsed.fragments = parsed.archetype !== 'deepsleep' && Array.isArray(parsed.fragments)
+        ? parsed.fragments.flatMap(readableFragment) : [];
+    if (parsed.archetype !== 'deepsleep' && !parsed.fragments.length) throw new Error('梦境为空');
     return parsed;
+}
+
+const plainKinds = new Set(['line', 'word', 'repeat', 'stage', 'diary', 'message', 'image']);
+const listKinds = new Set(['dialogue', 'list', 'screenplay']);
+const words = (value: unknown) => typeof value === 'string' ? value.trim() : '';
+
+/** 画面不完整时尽量保留可读的文字，不能给 React 传对象或把整场梦丢掉。 */
+function readableFragment(f: DreamFragment): DreamFragment[] {
+    if (!f || typeof f !== 'object') return [];
+    if (f.kind === 'silence') return [f];
+    const lines = (Array.isArray(f.lines) ? f.lines : [f.lines]).map(words).filter(Boolean);
+    const text = words(f.text) || words(f.caption);
+    if (!text && !lines.length) return [];
+    if (listKinds.has(f.kind) && lines.length) return [{ ...f, lines }];
+    if (plainKinds.has(f.kind) && text) {
+        if (typeof f.date !== 'string') delete f.date;
+        if (typeof f.tint !== 'string') delete f.tint;
+        if (typeof f.caption !== 'string') delete f.caption;
+        if (typeof f.count !== 'number') delete f.count;
+        return [{ ...f, text: words(f.text) || text }];
+    }
+    return [{ kind: 'line', text: [text, ...lines].filter(Boolean).join('\n') }];
 }
 
 /** 本机直连生成：messages 与交云端的是同一份。 */
@@ -62,6 +96,7 @@ export async function fetchDreamScript(
     char: Pick<CharacterProfile, 'id' | 'name'>,
     messages: Array<{ role: string; content: unknown }>,
     signal?: AbortSignal,
+    selected?: DreamArchetype,
 ): Promise<DreamScript> {
     return validateDreamResponse(await safeFetchJson(`${apiConfig.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
         method: 'POST',
@@ -70,5 +105,5 @@ export async function fetchDreamScript(
         signal,
         // validateDreamResponse 自己认「达到输出上限」，本机和云端两边报的错一致
         __sullyAllowEmptyOutput: true,
-    }, 0, 0, dreamApiMeta(char)));
+    }, 0, 0, dreamApiMeta(char)), selected);
 }

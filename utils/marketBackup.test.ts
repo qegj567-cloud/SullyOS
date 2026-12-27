@@ -10,6 +10,7 @@ import { putImageBlob, getBlobForRef } from './blobRef';
 import { createFishingMarketState, FISHING_MARKET_STORAGE_KEY, readFishingMarketState } from './vrWorld/fishingMarket';
 import { MARKET_RECORD_ID, readMarketRaw, updateMarketRaw } from './vrWorld/marketStore';
 import { restoreSARBackup } from './vrWorld/sarBackup';
+import { patchSARClubState, readSARClubState, SAR_CLUB_UPDATE_VERSION } from './vrWorld/sarClub';
 import { freshFamiliarity } from './vrWorld/sarFamiliarity/storageTypes';
 import { DEFAULT_SAR_GACHA_STATE, SAR_GACHA_STORAGE_KEY } from './vrWorld/sarGacha';
 import { createSARModuleShopState, SAR_MODULE_SHOP_STORAGE_KEY } from './vrWorld/sarModuleShop';
@@ -37,7 +38,9 @@ it.each(['full', 'text_only', 'media_only'] as const)('round trips the %s archiv
     const photo = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWWQAAAAASUVORK5CYII=';
     sarFamiliarity.souvenirs.push({ id: 'photo', title: '照片', description: '', npc: 'caian', sceneId: 'C1-01', nodeId: 'finish',
         at: 1, userName: '我', flags: {}, draft: { photo } });
-    await updateMarketRaw(current => JSON.stringify({ ...JSON.parse(current!), sarFamiliarity }));
+    const fishingClimate = { kind: 'rain', day: '2026-12-27', used: 1 };
+    patchSARClubState({ npcPreference: 'show', updateSeenVersion: SAR_CLUB_UPDATE_VERSION });
+    await updateMarketRaw(current => JSON.stringify({ ...JSON.parse(current!), sarFamiliarity, fishingClimate }));
     const file = new File([await exportSystem(mode)], 'backup.zip');
     const pack = await readSpaceArchive(file);
     const market = pack.rows('vr_settings').filter(row => row.id === MARKET_RECORD_ID), mirror = pack.rows('assets').filter(row => row.id === 'ls_mirror_v1');
@@ -47,8 +50,11 @@ it.each(['full', 'text_only', 'media_only'] as const)('round trips the %s archiv
     else expect(JSON.parse(market[0].raw)).toMatchObject({ seed: 17, accounts: { user: 72 } });
     expect(market.length).toBe(mode === 'media_only' ? 0 : 1);
     await updateMarketRaw(() => JSON.stringify(createFishingMarketState(21)));
+    patchSARClubState({ updateSeenVersion: 0 });
     await importSystem(file);
     expect(readFishingMarketState().seed).toBe(mode === 'media_only' ? 21 : 17);
+    expect(readFishingMarketState().fishingClimate).toEqual(mode === 'media_only' ? undefined : fishingClimate);
+    expect(readSARClubState().updateSeenVersion).toBe(mode === 'media_only' ? 0 : SAR_CLUB_UPDATE_VERSION);
     const saved = readFishingMarketState().sarFamiliarity?.souvenirs[0].draft.photo;
     if (mode === 'full') expect(saved).toBeTruthy();
     else expect(saved).toBeFalsy();

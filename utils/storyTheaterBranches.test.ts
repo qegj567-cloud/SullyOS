@@ -12,6 +12,7 @@ import { remapIndependentUser } from './independentUserImport';
 import { currentStoryAnchor } from './storyChronology';
 import { readLegacyFullData } from '../test/fixtures/legacyBackupWriter';
 import { assembleV2Backup, writeV2Backup } from '../test/fixtures/legacyBackupWriter';
+import { storyWorldFacts } from './storyWorld';
 
 async function seed(legacy = false) {
     const entry = createStoryTheaterDraft();
@@ -21,7 +22,8 @@ async function seed(legacy = false) {
         ids.push(await DB.saveMessage({ role: i % 2 ? 'assistant' : 'user', type: 'text',
             charId: threadId, content: String(i + 1), metadata: { source: 'story_theater', theaterId: entry.id,
                 ...(i < 6 ? { theaterArchived: true, theaterArchiveStrategy: i < 2 ? 'summary' : 'vector' } : {}),
-                ...(i === 1 ? { theaterStoryDate: '上元节' } : {}),
+                ...(i === 1 ? { theaterStoryDate: '上元节', theaterWorld: [{ topic: 'items', key: '玉佩', value: '由阿云保管' }] } : {}),
+                ...(i === 5 ? { theaterWorld: [{ topic: 'items', key: '玉佩', value: '未来已丢失' }] } : {}),
             },
         }));
     }
@@ -164,10 +166,23 @@ describe('fictional story branches', () => {
         const { entry, ids } = await seed();
         const child = await forkStoryBranch({ entryId: entry.id, afterMessageId: ids[3], name: 'if 线' });
         const nodes = await MemoryNodeDB.getByCharId(storyTheaterThreadId(child.id));
-        const tables = { story_theaters: [entry, child], messages: await floors(child), memory_nodes: nodes };
+        child.characterIds = ['actor'];
+        child.carryCharacterMemory = true;
+        child.characterContextLimits = { actor: 0 };
+        child.initialWorld = [{ topic: 'items', key: nodes[0].id, value: '同名道具', fixed: true }];
+        const note = { ...nodes[0], id: 'note', charId: 'actor', storyOrigin: { theaterId: child.id, archiveId: child.archives[0].id,
+            title: '作品', branch: 'if 线', kind: 'summary' as const } };
+        const tables = { characters: [{ id: 'actor' }], story_theaters: [entry, child], messages: await floors(child), memory_nodes: [...nodes, note] };
         const migrated = remapIndependentUser(tables, {}, {}, new Map()).tables;
         const copy = migrated.story_theaters[1];
+        const newActor = migrated.characters[0].id;
+        expect(newActor).not.toBe('actor');
+        expect(copy).toMatchObject({ carryCharacterMemory: true, writesToCharacterMemory: false,
+            characterIds: [newActor], characterContextLimits: { [newActor]: 0 } });
+        expect(copy.characterContextLimits).not.toHaveProperty('actor');
         expect(copy.id).not.toBe(child.id);
+        expect(copy.initialWorld).toEqual(child.initialWorld);
+        expect(migrated.memory_nodes.at(-1).storyOrigin).toEqual({ ...note.storyOrigin, theaterId: copy.id });
         expect(migrated.story_theaters[0].id).not.toBe(entry.id);
         expect(copy.branch).toEqual({ ...child.branch, rootId: migrated.story_theaters[0].id, parentId: migrated.story_theaters[0].id });
         expect(migrated.memory_nodes[0].charId).toBe(storyTheaterThreadId(copy.id));
@@ -180,10 +195,16 @@ describe('fictional story branches', () => {
 
     it('restores a saved family, private vector, inherited floor dates and unconfirmed edits from a real ZIP', async () => {
         const { entry, ids } = await seed();
+        await saveStoryTheaterPreservingArchives({ ...entry, carryCharacterMemory: true, characterContextLimits: { actor: 0 } });
         const fork = await forkStoryBranch({ entryId: entry.id, afterMessageId: ids[4], name: '梦回', storyDate: '除夕' });
+        expect(fork).toMatchObject({ carryCharacterMemory: true, writesToCharacterMemory: false, characterContextLimits: { actor: 0 } });
+        await saveStoryTheaterPreservingArchives({ ...entry, carryCharacterMemory: false });
         const rows = await floors(fork);
         const last = rows.at(-1)!;
+        await DB.updateMessageMetadata(last.id, previous => ({ ...previous, theaterWorldManual: [{ topic: 'relations', key: '甲→乙', value: '结盟' }] }));
         fork.archiveReviewEnabled = true;
+        fork.storyMemory = { record: ['plot', 'items'], recall: ['items'], depth: 'rich', directory: false };
+        fork.initialWorld = [{ topic: 'status', key: '阿云', value: '驿使', fixed: true }];
         fork.pendingArchiveReview = { id: '待确认', revision: 3, strategy: 'summary', items: [
             { id: '草稿', content: '她认出了那枚玉佩', storyDate: '初雪' },
         ], fromMessageId: last.id, toMessageId: last.id, messageCount: 1, sourceDigest: 'persisted-digest' };
@@ -203,7 +224,14 @@ describe('fictional story branches', () => {
         await DB.importFullData(restored as any);
         const family = getStoryBranchFamily(fork, await DB.getStoryTheaters());
         expect(family.map(item => item.id)).toEqual([entry.id, fork.id]);
+        expect(family[0].carryCharacterMemory).toBe(false);
+        expect(family[1]).toMatchObject({ carryCharacterMemory: true, writesToCharacterMemory: false, characterContextLimits: { actor: 0 } });
         expect(family[1].pendingArchiveReview).toEqual(fork.pendingArchiveReview);
+        expect(family[1].storyMemory).toEqual(fork.storyMemory);
+        expect(storyWorldFacts(family[1], await floors(fork))).toEqual([
+            { topic: 'status', key: '阿云', value: '驿使', fixed: true },
+            { topic: 'items', key: '玉佩', value: '由阿云保管' }, { topic: 'relations', key: '甲→乙', value: '结盟' },
+        ]);
         expect((await floors(fork))[1].metadata.theaterStoryDate).toBe('上元节');
         expect(family[1].branch?.storyDate).toBe('除夕');
         const restoredId = family[1].archives[1].memoryNodeIds![0];

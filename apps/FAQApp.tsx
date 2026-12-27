@@ -2,6 +2,7 @@ import { MEMORY_GUIDE_SECTIONS } from '../utils/memoryGuide';
 import { twemojiUrl } from '../utils/twemoji';
 import { SAR_CHANGELOG } from '../utils/sarUpdate';
 import { HOME_CHANGELOG } from '../utils/homeUpdate';
+import { WINTER_CHANGELOG } from '../utils/novemberNotices';
 
 import React, { useEffect, useState } from 'react';
 import { useOS } from '../context/OSContext';
@@ -166,6 +167,14 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
         date: RELEASE_V325.date,
         highlights: RELEASE_V325_HIGHLIGHTS,
         accent: 'from-sky-100 to-indigo-100 border-sky-200',
+    },
+    {
+        id: WINTER_CHANGELOG,
+        title: '雪落，故事未完',
+        subtitle: '虚构剧场的长篇记忆 · 黑猫织雪白框 · 彼方新景与十枚模块 · 梦的失物招领',
+        date: '2026-12-27',
+        src: 'changelogs/2026-12-27-winter.html',
+        accent: 'from-teal-50 to-amber-50 border-teal-200',
     },
     {
         id: 'changelog-2026-11-24',

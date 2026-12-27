@@ -10,6 +10,8 @@ import {
     BUILTIN_NIGHT_SCREENING_PRESET,
     buildStoryMiniTheaterReminder,
     buildStoryActorMemoryEnvelope,
+    frameStoryBackground,
+    storyActorContextLimit,
     buildStoryArchiveMemoryEnvelope,
     buildStoryAffinityAwarenessReminder,
     buildStoryBackstageAftermathReminder,
@@ -86,6 +88,13 @@ describe('剧情原文导出', () => {
 });
 
 describe('多人剧情记忆的人称与归属', () => {
+    it('按角色限定外部原文，并标明剧情时间和知情范围优先', () => {
+        expect([undefined, 0, -1, 2.8, 501].map(storyActorContextLimit)).toEqual([100, 0, 0, 2, 500]);
+        const prompt = frameStoryBackground('阿云', '昨天的暗号是青梅伞');
+        expect(prompt).toContain('阿云 · 日常背景开始');
+        expect(prompt).toContain('本分支各人物的知情范围');
+        expect(prompt).toContain('昨天的暗号是青梅伞\n【阿云 · 日常背景结束');
+    });
     it('把每位角色的召回包进具名专属信封，并阻止把“你”重绑定到面具', () => {
         const result = buildStoryActorMemoryEnvelope('林星', '我记得你那天留下了伞。', '条条', 'Noir');
 

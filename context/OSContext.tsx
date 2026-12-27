@@ -19,7 +19,7 @@ import { noteCloudCheckAfterRestore } from '../utils/amsgAfterRestore';
 import { discardCloudCheck } from '../utils/amsgCloudCheckMark';
 import { AMSG_GLOBAL_CONFIG_EVENT, isAmsg2WorkerActive } from '../utils/amsgGlobalGate';
 import {isBuiltinAppearance, readBuiltinAppearance} from '../utils/builtinAppearance';
-import { sameSullyIconSnapshot, SULLY_BIBI_UPGRADE_KEY, upgradeBuiltinSullyBibiIcon } from '../utils/builtinAppearanceUpgrade';
+import { mergeSullyIcons, sullyIconUpgradeKey, upgradeBuiltinSullyIcons } from '../utils/builtinAppearanceUpgrade';
 import { browserHolidayCache, deviceTimeZone, getUserHolidayReminder } from '../utils/userHolidays';
 
 import { initializeFirstUseGuide } from '../utils/firstUseGuide';
@@ -148,9 +148,10 @@ import {
 import { isScheduleFeatureOn } from '../utils/scheduleGenerator';
 import { evaluateEmotionBackground } from '../hooks/useChatAI';
 import {HOME_SECRETS_UPDATED} from '../utils/homeSecrets';
-import { CHAT_GEN_EVENTS, setChatViewSnapshot, isEmbeddedChatVisible } from '../utils/chatGenEvents';
-import { findAppLock, readAppLocks, subscribeAppLocks, writeAppLockSettings } from '../utils/appLock';
+import { CHAT_GEN_EVENTS, setChatViewSnapshot } from '../utils/chatGenEvents';
 import { isViewingChatWith } from '../utils/appLockChatVisibility';
+import { CHAT_UNREAD_KEY, addChatUnread, clearChatUnread, getChatUnread, isReadingChat, subscribeChatUnread } from '../utils/chatUnread';
+import { findAppLock, readAppLocks, subscribeAppLocks, writeAppLockSettings } from '../utils/appLock';
 import { runLocalAwayMessages } from '../utils/awayMessage';
 import { LIFE_REMINDER_INPUTS_CHANGED, LifeReminderSyncError, syncLifeReminders } from '../utils/lifeReminders';
 import { parseLifeReminderTarget } from '../utils/lifeReminderCore';
@@ -1100,7 +1101,20 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const { setToasts, setErrorDialog, setSystemLogs, setSysOperation } = statusStore;
   
   const [lastMsgTimestamp, setLastMsgTimestamp] = useState<number>(0);
-  const [unreadMessages, setUnreadMessages] = useState<Record<string, number>>({});
+  const counts = React.useSyncExternalStore(subscribeChatUnread, getChatUnread, getChatUnread);
+  const unreadMessages = useMemo(() => {
+      if (!isDataLoaded) return {};
+      const ids = new Set(characters.map(c => c.id));
+      return Object.fromEntries(Object.entries(counts).filter(([id]) => ids.has(id)));
+  }, [counts, characters, isDataLoaded]);
+  const clearUnread = clearChatUnread;
+  useEffect(() => {
+      const syncPreview = (event: StorageEvent) => {
+          if (event.key === CHAT_UNREAD_KEY) setLastMsgTimestamp(Date.now());
+      };
+      window.addEventListener('storage', syncPreview);
+      return () => window.removeEventListener('storage', syncPreview);
+  }, []);
   
   // LOGS
   const errorRoutes = useRef({ apiConfig, apiPresets, memoryPalaceConfig, characters });
@@ -2177,8 +2191,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                 }
                 setCustomIcons(loadedIcons);
                 initPwaIcon(loadedIcons); // 启动时恢复自定义 PWA 图标（见 utils/appIcon.ts）
-                void upgradeBuiltinSullyBibiIcon(loadedIcons).then(icon => {
-                    if (icon) setCustomIcons(current => sameSullyIconSnapshot(current, loadedIcons) ? { ...current, friend_feed: icon } : current);
+                void upgradeBuiltinSullyIcons(loadedIcons).then(added => {
+                    if (Object.keys(added).length) setCustomIcons(current => mergeSullyIcons(current, loadedIcons, added));
                 }).catch(() => { /* Optional artwork upgrade: retry next startup after offline/storage failures. */ });
                 // Strip deprecated slots that may have been imported via beautification packs.
                 if (loadedTheme.launcherWidgets) {
@@ -2567,15 +2581,17 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           clearTimeout(expiryTimer);
           const charId = activeCharacterId ?? null;
           const now = Date.now();
-          const lock = activeApp === AppID.Chat && charId ? findAppLock(readAppLocks(), 'chat', charId, now) : null;
-          setChatViewSnapshot(activeApp === AppID.Chat && !lock, charId);
+          const locks = !isLocked && activeApp === AppID.Chat && charId ? readAppLocks() : [];
+          const open = !isLocked && !!charId && isViewingChatWith({ activeApp, activeCharId: charId }, charId, locks, now);
+          setChatViewSnapshot(open, charId);
+          const lock = !open && charId && findAppLock(locks, 'chat', charId, now);
           if (lock) expiryTimer = setTimeout(sync, lock.until - now + 1);
       };
       sync();
       // 另一个标签页上的锁只会以 storage 事件传过来，订阅两种都听。
       const unsubscribe = subscribeAppLocks(sync);
-      return () => { clearTimeout(expiryTimer); unsubscribe(); };
-  }, [activeApp, activeCharacterId]);
+      return () => { clearTimeout(expiryTimer); unsubscribe(); setChatViewSnapshot(false, null); };
+  }, [activeApp, activeCharacterId, isLocked]);
   // 通话状态（含挂起到后台的通话）——主动消息流程读它来判断"是否正在通话"
   const suspendedCallRef = useRef(suspendedCall);
   suspendedCallRef.current = suspendedCall;
@@ -2594,7 +2610,6 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           try { dueCharIds = await DB.getCharIdsWithDueScheduledMessages(); } catch { return; }
           if (cancelled || dueCharIds.size === 0) return;
           let hasNewMessage = false;
-          const unreadUpdates: Record<string, number> = {};
 
           for (const char of charactersRef.current) {
               try {
@@ -2621,12 +2636,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
                       if (cancelled) return;
                       hasNewMessage = true;
                       // Use refs for latest state (avoids stale closure & unnecessary deps)
-                      const isChattingWithThisChar = isViewingChatWith({ activeApp: activeAppRef.current, activeCharId: activeCharIdScheduleRef.current }, char.id, readAppLocks(), Date.now());
+                      const isChattingWithThisChar = isReadingChat(char.id);
 
                       // If not chatting specifically with this char right now, mark as unread
                       if (!isChattingWithThisChar) {
                           addToast(`${char.name} 发来了一条消息`, 'success');
-                          unreadUpdates[char.id] = dueMessages.length;
+                          addChatUnread(char.id, dueMessages.length);
 
                           // Web Notification
                           if (!Capacitor.isNativePlatform() && window.Notification && Notification.permission === 'granted') {
@@ -2653,29 +2668,12 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           }
           if (hasNewMessage && !cancelled) {
               setLastMsgTimestamp(Date.now());
-              // Use functional updater to avoid depending on unreadMessages in the effect deps
-              setUnreadMessages(prev => {
-                  const next = { ...prev };
-                  for (const [charId, count] of Object.entries(unreadUpdates)) {
-                      next[charId] = (next[charId] || 0) + count;
-                  }
-                  return next;
-              });
           }
       };
       schedulerRef.current = setInterval(checkAllSchedules, 5000);
       checkAllSchedules();
       return () => { cancelled = true; if (schedulerRef.current) clearInterval(schedulerRef.current); };
   }, [isDataLoaded, hasCharacters]);
-
-  const clearUnread = useCallback((charId: string) => {
-      setUnreadMessages(prev => {
-          if (!prev[charId]) return prev; // no change needed — avoid unnecessary re-render
-          const next = { ...prev };
-          delete next[charId];
-          return next;
-      });
-  }, []);
 
   // ─── Global Proactive Message Handler ───
   // Registered at OS level so it works even when Chat is not open.
@@ -2686,7 +2684,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           const { charId, charName, body, nativeNotificationHandled } = (e as CustomEvent).detail as { charId: string; charName: string; body?: string; nativeNotificationHandled?: boolean };
           setLastMsgTimestamp(Date.now());
 
-          const isChattingWithThisChar = isViewingChatWith({ activeApp: activeAppRef.current, activeCharId: activeCharIdScheduleRef.current }, charId, readAppLocks(), Date.now()) || isEmbeddedChatVisible(charId);
+          const isChattingWithThisChar = isReadingChat(charId);
           if (!isChattingWithThisChar) {
               const isVisible = document.visibilityState === 'visible';
               if (isVisible) {
@@ -2694,7 +2692,6 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               } else {
                   awayActiveMsgCount += 1;
               }
-              setUnreadMessages(prev => ({ ...prev, [charId]: (prev[charId] || 0) + 1 }));
               const preview = (body || `${charName} sent an active message`).replace(/\s+/g, ' ').trim() || `${charName} sent an active message`;
               if (!nativeNotificationHandled) void sendProactiveNativeNotification(charId, charName, preview);
               // SW push handler 已经 fire 过系统通知（不在前台时露出真实内容、在前台时
@@ -2800,9 +2797,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           const { charId, charName } = ((e as CustomEvent).detail || {}) as { charId?: string; charName?: string };
           if (!charId) return;
           setLastMsgTimestamp(Date.now());
-          const isChattingWithThisChar = isViewingChatWith({ activeApp: activeAppRef.current, activeCharId: activeCharIdScheduleRef.current }, charId, readAppLocks(), Date.now()) || isEmbeddedChatVisible(charId);
+          const isChattingWithThisChar = isReadingChat(charId);
           if (!isChattingWithThisChar) {
-              setUnreadMessages(prev => ({ ...prev, [charId]: (prev[charId] || 0) + 1 }));
               if (document.visibilityState === 'visible') {
                   addToast(`${charName || '角色'} 回复了消息`, 'success');
               }
@@ -4097,6 +4093,7 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     // 没配主动消息 2.0 时上面不会清理，而本机生成、还没看的梦也存在那里。没有在飞的代跑就不发请求；上面清过的再调一次是空跑。
     void import('../utils/cloudGen/registry').then(m => m.purgeCloudGenJobsForChar(id))
         .catch(err => console.warn('[deleteCharacter] 还没看的生成结果清理失败（不影响角色删除）', err));
+    clearUnread(id);
     // 表情分类不随角色级联删除会留下「幽灵专属包」：单聊面板被可见性过滤掉（删不掉），
     // 群聊面板/提示词却还能看到。删完角色顺手按剩余角色清一次残留（详见 DB.cleanupEmojiResidue）。
     try {
@@ -4334,7 +4331,8 @@ export const OSProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   const setCustomIcon = async (appId: string, iconUrl: string | undefined) => {
       stopBeautyUsage('appearance');
       // Explicit edits (including removing the icon) opt out of this one-time backfill.
-      if (appId === AppID.FriendFeed) await DB.saveAsset(SULLY_BIBI_UPGRADE_KEY, '1');
+      const marker = sullyIconUpgradeKey(appId);
+      if (marker) await DB.saveAsset(marker, '1');
       const stored = iconUrl?.startsWith('data:') ? await migrateDataUrlToRef(iconUrl) : iconUrl;
       setCustomIcons(prev => {
           const next = { ...prev };

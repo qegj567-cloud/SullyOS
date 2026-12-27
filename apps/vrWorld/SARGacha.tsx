@@ -3,7 +3,9 @@ import { SARPageNav } from './SARCharacterPicker';
 import { useLocalDateKey } from '../../hooks/useLocalDateKey';
 import { SARFacilityGuide } from './SARFacilityGuide';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CaretLeft, Check, Sparkle, X } from '@phosphor-icons/react';
+import { Cards, CaretLeft, Check, Coins, Compass, StarFour, X } from '@phosphor-icons/react';
+import { SARChipArt } from './SARChipArt';
+import { SARCapsule } from './SARCapsule';
 import {
     getSARModules,
     isSARFreeDrawAvailable,
@@ -30,50 +32,32 @@ const ACCENT_COLORS: Record<SARModuleAccent, string> = {
 type GachaPhase = 'idle' | 'drawing' | 'capsule' | 'opening' | 'revealed';
 type GachaView = 'machine' | 'collection';
 
+// A receipt and a reloaded save can list their fields in different orders.
+// Only these three fields affect the visible pools and archive.
+const displayKey = ({ freeDrawDate, collection, duplicateStreak }: SARGachaState) =>
+    JSON.stringify([freeDrawDate, collection, duplicateStreak]);
+
 const poolCopy = (pool: SARModulePool) => pool === 'variant'
-    ? { cn: '异界异格', en: 'ISEKAI VARIANT', prompt: '这一次，TA 会成为谁？', hint: '抽取一枚可以装载给任意角色的异世界身份', count: 25 }
-    : { cn: '异界坐标', en: 'WORLD COORDINATE', prompt: '从最危险的那一刻醒来', hint: '抽取一条从剧情中后段直接开场的高压世界线', count: 24 };
+    ? { cn: '异界异格', en: 'ALTER EGO', prompt: '这一次，TA 会成为谁？', hint: '抽取一枚身份芯片，遇见另一种可能的 TA。' }
+    : { cn: '异界坐标', en: 'OTHERWORLD', prompt: '你们会在哪个世界醒来？', hint: '抽取一枚坐标芯片，从故事最紧张的那一刻开始。' };
 
 const cssVars = (module: SARModuleDefinition): React.CSSProperties => ({
     '--sar-card-accent': ACCENT_COLORS[module.accent],
 } as React.CSSProperties);
 
-const SARRitualSigil: React.FC<{ module: SARModuleDefinition }> = ({ module }) => (
-    <div className="sarg-sigil" data-sigil={module.sigil} aria-hidden="true">
-        <i className="sarg-sigil__orbit sarg-sigil__orbit--outer" />
-        <i className="sarg-sigil__orbit sarg-sigil__orbit--inner" />
-        <i className="sarg-sigil__axis" />
-        <i className="sarg-sigil__axis sarg-sigil__axis--cross" />
-        <i className="sarg-sigil__core" />
-    </div>
-);
-
-const SARModuleCard = React.memo(function SARModuleCard({ module, quantity = 1, compact = false, onSelect }: {
+export const SARModuleCard = React.memo(function SARModuleCard({ module, quantity = 1, compact = false, onSelect }: {
     module: SARModuleDefinition;
     quantity?: number;
     compact?: boolean;
     onSelect?: (module: SARModuleDefinition) => void;
 }) {
     const Wrapper = onSelect ? 'button' : 'div';
-    const copy = poolCopy(module.pool);
     return (
         <Wrapper type={onSelect ? 'button' : undefined} onClick={onSelect ? () => onSelect(module) : undefined}
             className={`sarg-card ${compact ? 'sarg-card--compact' : ''}`} style={cssVars(module)}>
-            <span className="sarg-card__corner sarg-card__corner--tl" /><span className="sarg-card__corner sarg-card__corner--tr" />
-            <span className="sarg-card__corner sarg-card__corner--bl" /><span className="sarg-card__corner sarg-card__corner--br" />
-            <div className="sarg-card__head">
-                <span>{copy.cn}</span><small>{copy.en}</small><b>No.{module.id.slice(-2)}</b>
-            </div>
-            <div className="sarg-card__group">{module.group}</div>
-            <SARRitualSigil module={module} />
-            <div className="sarg-card__body">
-                <h3>{module.title}</h3>
-                {!compact && <p>{module.summary}</p>}
-            </div>
-            <div className="sarg-card__foot">
-                <span>{module.pool === 'variant' ? '异格收录状态' : '世界线收录状态'}</span>
-                <i /><b>可装载</b>
-            </div>
+            <SARChipArt pool={module.pool} chip={module}/>
+            <div className="sarg-card__head"><span>{poolCopy(module.pool).cn}</span><b>№ {module.id.slice(-2)}</b></div>
+            <div className="sarg-card__body"><small>{module.group}</small><h3>{module.title}</h3></div>
             {quantity > 1 && <span className="sarg-card__quantity">×{quantity}</span>}
         </Wrapper>
     );
@@ -91,6 +75,7 @@ const PoolSwitch: React.FC<{
             return (
                 <button key={item} type="button" role="tab" aria-selected={pool === item} disabled={disabled}
                     className={pool === item ? 'is-active' : ''} onClick={() => onChange(item)}>
+                    {item === 'variant' ? <Cards size={23} weight="duotone" aria-hidden/> : <Compass size={23} weight="duotone" aria-hidden/>}
                     <span>{poolCopy(item).cn}</span>
                     <small>{available ? '今日免费' : `${SAR_EXTRA_DRAW_PRICE} 鳞币 / 次`}</small>
                 </button>
@@ -104,36 +89,27 @@ const SARGachaMachine = React.memo(function SARGachaMachine({ pool, phase, resul
     phase: GachaPhase;
     result: SARModuleDefinition | null;
     onOpenCapsule: () => void;
-}) { return (
-    <div className={`sarg-machine sarg-machine--${phase}`} aria-live="polite">
-        <div className="sarg-machine__stars"><i /><i /><i /><i /><i /><i /></div>
-        <div className="sarg-machine__halo" />
-        <div className="sarg-machine__portal">
-            <div className="sarg-machine__ticks" />
-            <div className="sarg-machine__rings"><i /><i /><i /></div>
-            <div className="sarg-machine__meridian"><i /><i /></div>
-            <div className="sarg-machine__core">
-                <i />
-                <b>{pool === 'variant' ? '异格' : '世界'}</b>
-                <small>{pool === 'variant' ? 'I · 25' : 'W · 24'}</small>
+}) {
+    return <div className={`sarg-machine sarg-machine--${phase}`}>
+        <div className="sarg-orbit" aria-hidden="true"><i/><i/><i/><i/></div>
+        {(phase === 'idle' || phase === 'drawing') && (
+            <div key={pool} className="sarg-fan" aria-hidden="true">
+                <span className="sarg-back sarg-back--left"><SARChipArt pool={pool} back/></span>
+                <span className="sarg-back sarg-back--right"><SARChipArt pool={pool} back/></span>
+                <span className="sarg-cover">
+                    <SARChipArt pool={pool}/>
+                    <span>{poolCopy(pool).cn}<small>{poolCopy(pool).en}</small></span>
+                </span>
             </div>
-        </div>
-        <div className="sarg-machine__horizon"><i /></div>
-        <div className="sarg-machine__caption">
-            <span>{phase === 'idle' ? '等待启动' : phase === 'drawing' ? '坐标对齐中' : phase === 'capsule' ? '封装完成' : '正在破封'}</span>
-            <small>{pool === 'variant' ? 'PERSONA DIVERSION CHAMBER' : 'WORLDLINE INTERCEPTION CHAMBER'}</small>
-        </div>
+        )}
         {(phase === 'capsule' || phase === 'opening') && result && (
             <button type="button" className="sarg-capsule" onClick={onOpenCapsule} disabled={phase === 'opening'}
-                aria-label={phase === 'capsule' ? '打开扭蛋' : '正在打开扭蛋'} style={cssVars(result)}>
-                <span className="sarg-capsule__glow" />
-                <span className="sarg-capsule__half sarg-capsule__half--top"><i /></span>
-                <span className="sarg-capsule__half sarg-capsule__half--bottom"><i /></span>
-                {phase === 'capsule' && <b>点击开启</b>}
+                aria-label={phase === 'capsule' ? '打开扭蛋' : '正在打开扭蛋'}>
+                <SARCapsule pool={pool}/>
             </button>
         )}
-    </div>
-); });
+    </div>;
+});
 
 const SARCollection: React.FC<{
     state: SARGachaState;
@@ -152,8 +128,8 @@ const SARCollection: React.FC<{
     return (
         <div className="sarg-collection" ref={scrollRef}>
             <div className="sarg-collection__intro">
-                <div><small>ISEKAI ARCHIVE</small><h2>异世界模块陈列</h2></div>
-                <div className="sarg-collection__count"><b>{owned}</b><span> / {poolCopy(pool).count}<br />共 {totalCopies} 枚</span></div>
+                <h2>芯片藏品</h2>
+                <div className="sarg-collection__count"><b>{owned}</b><span> / {getSARModules(pool).length} 种　共 {totalCopies} 枚</span></div>
             </div>
             <PoolSwitch pool={pool} state={state} onChange={next => { changePage(0); onPoolChange(next); }} />
             <SARPageNav page={shownPage} pages={pages} onChange={changePage} label="模块"/>
@@ -163,35 +139,40 @@ const SARCollection: React.FC<{
                 </div>
             ) : (
                 <div className="sarg-empty">
-                    <div className="sarg-empty__mark"><i /><i /></div>
-                    <h3>陈列槽位为空</h3>
-                    <p>从{poolCopy(pool).cn}池完成一次抽取，新的异世界模块会被送到这里。</p>
+                    <Cards size={44} weight="duotone" aria-hidden/>
+                    <h3>还没有{poolCopy(pool).cn}芯片</h3>
+                    <p>回到扭蛋机抽取，芯片就会出现在这里。</p>
                 </div>
             )}
         </div>
     );
 };
 
-const SARModuleDetail: React.FC<{
+function SARModuleDetail({ module, quantity, onClose }: {
     module: SARModuleDefinition;
     quantity: number;
     onClose: () => void;
-}> = ({ module, quantity, onClose }) => (
-    <div className="sarg-detail-backdrop" role="dialog" aria-modal="true" aria-label={`${module.title}模块详情`} onClick={onClose}>
-        <div className="sarg-detail" onClick={event => event.stopPropagation()}>
-            <button type="button" className="sarg-detail__close" onClick={onClose} aria-label="关闭模块详情"><X size={16} /></button>
-            <div className="sarg-detail__card"><SARModuleCard module={module} quantity={quantity} /></div>
+}) {
+    const dialog = useRef<HTMLDialogElement>(null);
+    React.useLayoutEffect(() => {
+        const el = dialog.current!;
+        el.showModal();
+        return () => el.close();
+    }, []);
+    return <dialog ref={dialog} className="sarg-detail" aria-label={`${module.title}模块详情`}
+        onCancel={onClose} onClick={event => { if (event.target === dialog.current) onClose(); }}>
+        <section>
+            <button type="button" className="sarg-detail__close" onClick={onClose} aria-label="关闭模块详情"><X size={20}/></button>
+            <SARModuleCard module={module} quantity={quantity}/>
             <div className="sarg-detail__copy">
-                <small>{poolCopy(module.pool).en} · {module.group}</small>
-                <h2>{module.title}</h2>
                 <p>{module.summary}</p>
-                <div className="sarg-detail__memory"><b>关系约束</b><span>{module.memory}</span></div>
                 {module.routeTags && <div className="sarg-detail__tags">{module.routeTags.map(tag => <span key={tag}>{tag}</span>)}</div>}
-                <button type="button" disabled className="sarg-detail__simulate">用于异世界铸造 <span>前往陈列柜装载</span></button>
+                <h3>关系约束</h3><p>{module.memory}</p>
+                <small>在 SAR 的「组装柜」中装入异格和坐标，即可铸造。芯片可重复使用。</small>
             </div>
-        </div>
-    </div>
-);
+        </section>
+    </dialog>;
+}
 
 export const SARGachaOverlay: React.FC<{
     onClose: () => void;
@@ -209,9 +190,9 @@ export const SARGachaOverlay: React.FC<{
     const [paying, setPaying] = useState(false);
     const [error, setError] = useState('');
     const payingRef = useRef(false);
-    const lastSnapshot = useRef({ gacha: JSON.stringify(state), balance: 0 });
+    const lastSnapshot = useRef({ gacha: displayKey(state), balance: 0 });
     const applySnapshot = useCallback((value: { gacha: SARGachaState; balance: number }) => {
-        const key = JSON.stringify(value.gacha);
+        const key = displayKey(value.gacha);
         // Market ticks often change other facilities only. Keep the existing render snapshot.
         if (lastSnapshot.current.gacha !== key) { lastSnapshot.current.gacha = key; setState(value.gacha); }
         if (lastSnapshot.current.balance !== value.balance) { lastSnapshot.current.balance = value.balance; setBalance(value.balance); }
@@ -293,77 +274,89 @@ export const SARGachaOverlay: React.FC<{
     };
 
     const changePool = (next: SARModulePool) => {
-        if (phase !== 'idle') return;
+        if (phase !== 'idle' || payingRef.current) return;
+        setError('');
         setPool(next);
         setResult(null);
     };
 
     const free = isSARFreeDrawAvailable(pool, state);
     const available = ready && (free || balance >= SAR_EXTRA_DRAW_PRICE);
-    const collectedUnique = Object.keys(state.collection).filter(id => state.collection[id] > 0).length;
+    const modules = getSARModules(pool);
+    const owned = modules.filter(module => state.collection[module.id] > 0).length;
+    const guaranteed = owned < modules.length && (state.duplicateStreak?.[pool] || 0) >= 2;
+    const showCollection = () => { resetMachine(); setView('collection'); };
     const busy = paying || phase === 'drawing' || phase === 'capsule' || phase === 'opening';
 
     return (
         <div className={`sully-side-inset sarg-root sarg-root--${pool} sarg-root--${phase}`} role="dialog" aria-modal="true" aria-label="SAR 异世界异格扭蛋机" data-motion-paused={!pageVisible || helpOpen}>
-            <div className="sarg-noise" />
-            <header className="sully-side-bleed sarg-header sar-facility-header" data-statusbar-tone="light">
+            <div className="sarg-sky" aria-hidden="true"/>
+            <header className="sarg-header" data-statusbar-tone="light">
                 <button type="button" onClick={view === 'collection' ? () => setView('machine') : onClose} aria-label={view === 'collection' ? '返回扭蛋机' : '离开扭蛋机'}>
-                    {view === 'collection' ? <CaretLeft size={19} /> : <X size={18} />}
+                    {view === 'collection' ? <CaretLeft size={22} /> : <X size={20} />}
                 </button>
-                <div><small>SAR ACTIVITY SPACE · 01</small><h1>异世界异格扭蛋</h1></div>
-                <button type="button" className="sarg-header__archive" onClick={() => setView(view === 'collection' ? 'machine' : 'collection')} disabled={busy} aria-label="打开异世界模块陈列">
-                    <span>{collectedUnique}</span><i>藏品</i>
-                </button>
+                <h1>异世界异格扭蛋</h1>
+                {view === 'machine' && <button type="button" className="sarg-header__archive" onClick={showCollection}
+                    disabled={busy} aria-label="打开异世界模块陈列"><Cards size={19} weight="duotone" aria-hidden/>藏品</button>}
                 <SARFacilityGuide facility="gacha" onOpenChange={setHelpOpen}/>
             </header>
-
             {view === 'collection' ? (
                 <SARCollection state={state} pool={pool} onPoolChange={setPool} onSelect={setDetail} />
             ) : (
                 <main className="sarg-main">
-                    <PoolSwitch pool={pool} state={state} disabled={busy || phase === 'revealed'} onChange={changePool} />
                     {phase === 'revealed' && result ? (
                         <div className="sarg-reveal" style={cssVars(result)}>
-                            <div className="sarg-reveal__aura"><i /><i /><i /></div>
-                            <div className="sarg-reveal__eyebrow"><Sparkle size={12} weight="fill" /> {firstCopy ? '首次显现' : '世界线共振'}</div>
-                            <div className="sarg-reveal__card"><SARModuleCard module={result} quantity={state.collection[result.id]} /></div>
-                            <div className="sarg-reveal__name"><small>{result.group}</small><b>{result.title}</b></div>
+                            <div className="sarg-reveal__eyebrow" role="status">
+                                <StarFour size={15} weight="fill" aria-hidden/>
+                                {firstCopy ? '首次收录' : `已收录 · 现有 ${state.collection[result.id]} 枚`}
+                                <StarFour size={15} weight="fill" aria-hidden/>
+                            </div>
+                            <div className="sarg-reveal__card">
+                                <SARModuleCard module={result}/>
+                            </div>
+                            <p>{result.summary}</p>
                             <div className="sarg-reveal__actions">
-                                <button type="button" className="sarg-primary" onClick={() => { setView('collection'); resetMachine(); }}><Check size={15} weight="bold" /> 收入陈列</button>
+                                <button type="button" className="sarg-primary" onClick={showCollection}><Check size={16} weight="bold" aria-hidden/>收入陈列</button>
                                 <button type="button" className="sarg-secondary" onClick={resetMachine}>再看看机器</button>
                             </div>
                         </div>
                     ) : (
                         <>
+                            <PoolSwitch pool={pool} state={state} disabled={busy} onChange={changePool} />
                             <div className="sarg-pool-copy">
-                                <small>{poolCopy(pool).en} · {poolCopy(pool).count}</small>
                                 <h2>{poolCopy(pool).prompt}</h2>
                                 <p>{poolCopy(pool).hint}</p>
                             </div>
-                            <SARGachaMachine pool={pool} phase={phase} result={result} onOpenCapsule={openCapsule} />
+                            <SARGachaMachine pool={pool} phase={phase} result={result} onOpenCapsule={openCapsule}/>
                             <div className="sarg-draw-panel">
-                                {phase === 'capsule' ? (
-                                    <p className="sarg-machine-status">异世界坐标已封入 · 点击扭蛋开启</p>
-                                ) : phase === 'opening' ? (
-                                    <p className="sarg-machine-status">正在解除封装……</p>
-                                ) : phase === 'drawing' ? (
-                                    <p className="sarg-machine-status">正在对齐分歧坐标……</p>
-                                ) : (
+                                {phase === 'idle' ? (
                                     <>
-                                        <div className="sarg-draw-panel__meta"><span>我的鳞币</span><b>{balance}</b></div>
+                                        <div className="sarg-draw-panel__meta">
+                                            <span><Cards size={17} aria-hidden/>已收录 <b>{owned} / {modules.length}</b></span>
+                                            <span><Coins size={17} aria-hidden/><b>{balance}</b> 鳞币</span>
+                                        </div>
                                         <button type="button" className="sarg-draw-button" disabled={!available||paying} onClick={()=>void startDraw()}>
-                                            <span>{paying?'正在保存…':!ready?'正在读取…':available?(free?'今日免费抽取':`支付 ${SAR_EXTRA_DRAW_PRICE} 鳞币抽取`):'鳞币不足'}</span><small>{poolCopy(pool).cn}</small>
+                                            <StarFour weight="fill" size={14} aria-hidden/>
+                                            {paying?'正在保存…':!ready?'正在读取…':available?(free?'今日免费抽取':`支付 ${SAR_EXTRA_DRAW_PRICE} 鳞币抽取`):'鳞币不足'}
+                                            <StarFour weight="fill" size={14} aria-hidden/>
                                         </button>
-                                        <p>{available?`两池每天各免费一次，其后每次 ${SAR_EXTRA_DRAW_PRICE} 鳞币。`:'可以去钓鱼、逛布告板赚取鳞币，也可以明天再免费抽取。'}</p>
-                                        {error&&<p role="alert" style={{color:'#bd795e'}}>{error}</p>}
+                                        {error ? <p role="alert">{error}</p> : <p>
+                                            {!ready ? '正在读取藏品…' : !available ? '去钓鱼赚取鳞币，或等明天的免费机会。'
+                                                : guaranteed ? '本次必得一枚未收录的芯片。'
+                                                : `每池每天免费一次，之后每次 ${SAR_EXTRA_DRAW_PRICE} 鳞币。`}
+                                        </p>}
                                     </>
+                                ) : (
+                                    <div className="sarg-machine-status" role="status">
+                                        <strong>{phase === 'drawing' ? '命运正在洗牌' : phase === 'opening' ? '封印解开了…' : '轻触扭蛋，揭开卡面'}</strong>
+                                        <p>芯片已保存到藏品</p>
+                                    </div>
                                 )}
                             </div>
                         </>
                     )}
                 </main>
             )}
-
             {detail && <SARModuleDetail module={detail} quantity={state.collection[detail.id] || 1} onClose={() => setDetail(null)} />}
         </div>
     );

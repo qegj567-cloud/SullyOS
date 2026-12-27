@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { safeFetchJson } from './safeApi';
+import { safeFetchJson, safeResponseJson } from './safeApi';
 
 // 锁住流式读取路径 (readBodyWithStreaming) 与整包路径的行为一致性：
 //  - SSE 增量正文触发 onDelta，最终拼出与非流式相同结构的 completion 对象
@@ -33,6 +33,35 @@ const lingeringSseResponse = (events: string[], onCancel: () => void) => new Res
 );
 
 afterEach(() => vi.restoreAllMocks());
+
+describe('safeResponseJson stream progress', () => {
+    it('reports text and thinking only, and completes while the usage reader is still open', async () => {
+        const response = lingeringSseResponse([
+            ': keep-alive\n\ndata: {"choices":[{"delta":{"role":"assistant"}}]}\n\n',
+            'data: {"choices":[{"delta":{"reasoning_content":"想想"}}]}\n\n',
+            'data: {"choices":[{"delta":{"content":"正', '文"}}]}\n\n',
+            'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n',
+        ], vi.fn());
+        const usage = response.clone();
+        const onStreamProgress = vi.fn(), info = {};
+        try {
+            const data = await safeResponseJson(response, info, {onStreamProgress});
+            expect(data.choices[0].message).toMatchObject({content:'正文', reasoning_content:'想想'});
+            expect(onStreamProgress.mock.calls).toEqual([[], []]);
+            expect(info).toEqual({status:200,bodyRead:true});
+        } finally {
+            await usage.body!.cancel();
+        }
+    }, 3000);
+
+    it('does not count a buffered JSON response as streamed progress', async () => {
+        const onStreamProgress = vi.fn();
+        const json = JSON.stringify({choices:[{message:{content:'完整回复'}}]});
+        const data = await safeResponseJson(sseResponse([json]), undefined, {onStreamProgress});
+        expect(data.choices[0].message.content).toBe('完整回复');
+        expect(onStreamProgress).not.toHaveBeenCalled();
+    });
+});
 
 describe('compatible thinking response formats', () => {
     it.each(['reasoning', 'thinking', 'reasoning_details', 'content'])(

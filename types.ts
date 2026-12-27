@@ -1324,7 +1324,7 @@ export interface PhoneSimLog {
 //  与「人格模拟」演出不同：梦不写实、不连贯、允许中度幻觉与矛盾，
 //  以拼贴诗 / 电影字幕 / 碎片记忆的方式呈现，留白与沉默本身就是演出。
 // ============================================================
-export type DreamArchetype =
+export type DreamCatArchetype =
     | 'sweet'      // 甜梦
     | 'nightmare'  // 噩梦
     | 'flower'     // 花之梦
@@ -1338,6 +1338,10 @@ export type DreamArchetype =
     | 'prophetic'  // 预言之梦
     | 'lucid'      // 清醒梦
     | 'deepsleep'; // 隐藏 · 深眠（无梦，沉默即是奖励）
+
+// 两套原型不重名。剧本本身决定系列，旧剧本和收藏键无需迁移。
+export type LostDream = 'loop' | 'reflection' | 'rewind' | 'nested' | 'crosstalk' | 'vanish' | 'eclipse';
+export type DreamArchetype = DreamCatArchetype | LostDream;
 
 // 一个梦境碎片 —— 不同 kind 决定它在屏幕上的排版与呈现方式
 export type DreamFragmentKind =
@@ -1720,7 +1724,7 @@ export interface VRCardMeta {
         sizeCm: number;
         quality: 1 | 2 | 3;
         weatherLabel: string;
-        weatherSource: 'real' | 'simulated';
+        weatherSource: import('./utils/vrWorld/fishingClimate').FishingWeather['source'];
         decision: 'keep' | 'guestbook' | 'dm' | 'market' | 'release' | 'sell';
         sale?: { amount: number; at: number; replyIndex: number; reply: string; expression: string; sellerWords?: string };
         exactWords?: string;
@@ -2534,6 +2538,23 @@ export interface SuspendedDate {
 /** 独立剧场达到水位后，旧正文的归档去向。切换策略只影响之后的新归档。 */
 export type StoryTheaterArchiveStrategy = 'summary' | 'vector';
 
+export type StoryMemoryTopic = 'plot' | 'relations' | 'scene' | 'threads' | 'items' | 'knowledge' | 'status' | 'mood';
+export interface StoryWorldFact {
+    topic: Exclude<StoryMemoryTopic, 'plot'>;
+    key: string;
+    /** Only a manual edit can lock an entry against later model updates. */
+    fixed?: true;
+    /** Manual removal is a tombstone on this floor, so earlier branches still see the fact. */
+    value: string | null;
+}
+export interface StoryMemorySettings {
+    record: StoryMemoryTopic[];
+    recall: StoryMemoryTopic[];
+    depth: 'brief' | 'balanced' | 'rich' | 'allSummaries';
+    world?: boolean;
+    directory?: boolean;
+}
+
 export interface StoryArchiveReviewItem {
     id: string;
     content: string;
@@ -2568,6 +2589,7 @@ export interface StoryTheaterArchive {
     createdAt: number;
     /** 用户主动转为角色记忆的回执；与聊天高水位无关，随整机备份保留。 */
     memoryConversions?: Record<string, {
+        creationNote?: true;
         date: string;
         convertedAt: number;
         destination: 'palace' | 'neural';
@@ -2621,7 +2643,7 @@ export interface StoryTheaterEntry {
     writesToCharacterMemory: boolean;
     /** 每位演员各自的剧情时间锚点（datetime-local 字符串），允许跨时区/跨世界线。 */
     characterMemoryDates: Record<string, string>;
-    /** 虚构剧场的记忆输入开关；真实陪伴固定为 true。 */
+    /** 虚构剧场可单向读取角色的日常记忆，不授权写回。真实时间陪伴始终开启。 */
     carryCharacterMemory: boolean;
     /** 携带记忆时，每位演员附带的最近原文条数，默认 100。 */
     characterContextLimits: Record<string, number>;
@@ -2631,6 +2653,10 @@ export interface StoryTheaterEntry {
     archiveKeepRecent?: number;
     archiveMode?: 'auto' | 'manual';
     archiveReviewEnabled?: boolean;
+    /** 虚构剧场本分支的整理重点和续写范围。缺省兼容无标记的旧摘要。 */
+    storyMemory?: StoryMemorySettings;
+    /** Before the first floor only. Later changes live on the originating floor. */
+    initialWorld?: StoryWorldFact[];
     pendingArchiveReview?: StoryArchiveReviewDraft;
     archiveStrategy: StoryTheaterArchiveStrategy;
     archives: StoryTheaterArchive[];

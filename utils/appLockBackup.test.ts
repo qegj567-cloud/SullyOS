@@ -14,6 +14,7 @@ import { openBackupZip } from './backupZipReader';
 import { importLegacyAsIndependentUser } from './legacyIndependentUserImport';
 import { stripSensitiveCardFields } from './characterCard';
 import { APP_LOCKS_KEY, APP_LOCK_SETTINGS_KEY } from './appLock';
+import { CHAT_UNREAD_KEY } from './chatUnread';
 
 const SETTINGS = JSON.stringify({ apps: ['vrworld'], chat: true, chatAlsoCall: false, chatAlsoDate: true });
 const LOCKS = JSON.stringify([{ kind: 'app', targetId: 'vrworld', byCharId: 'c1', until: Date.now() + 3_600_000, at: Date.now() }]);
@@ -37,19 +38,24 @@ describe('应用内锁的备份归属', () => {
     it('多用户备份带可锁名单、不带当前的锁；恢复时名单写回，本机正在生效的锁不被改写', async () => {
         localStorage.setItem(APP_LOCK_SETTINGS_KEY, SETTINGS);
         localStorage.setItem(APP_LOCKS_KEY, LOCKS);
+        localStorage.setItem(CHAT_UNREAD_KEY, '{"c1":4}');
         const blob = await exportUserSpaces('text_only', 'all');
         const manifest = JSON.parse(await (await JSZip.loadAsync(await blob.arrayBuffer())).file('user-spaces.json')!.async('string'));
         expect(manifest.spaces[0].local[APP_LOCK_SETTINGS_KEY]).toBe(SETTINGS);
         expect(manifest.spaces[0].local[APP_LOCKS_KEY]).toBeUndefined();
         expect(manifest.settings[APP_LOCKS_KEY]).toBeUndefined();
+        expect(manifest.spaces[0].local[CHAT_UNREAD_KEY]).toBeUndefined();
+        expect(manifest.settings[CHAT_UNREAD_KEY]).toBeUndefined();
 
         localStorage.removeItem(APP_LOCK_SETTINGS_KEY);
         const deviceLocks = JSON.stringify([]);
         localStorage.setItem(APP_LOCKS_KEY, deviceLocks);
+        localStorage.setItem(CHAT_UNREAD_KEY, '{"c1":2}');
         const zip = await openBackupZip(blob);
         try { await importUserSpaces(zip, false); } finally { await zip.close(); }
         expect(localStorage.getItem(APP_LOCK_SETTINGS_KEY)).toBe(SETTINGS);
         expect(localStorage.getItem(APP_LOCKS_KEY)).toBe(deviceLocks);
+        expect(localStorage.getItem(CHAT_UNREAD_KEY)).toBe('{"c1":2}');
     });
 
     it('旧版单用户备份迁入独立用户：有名单就带过去，没有这一项的旧文件不凭空生成', async () => {

@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" fill="#1f191e">
+<rect width="500" height="500" rx="32" fill="#d5a86c"/>
+<rect x="2" y="2" width="496" height="496" rx="30" fill="#182335"/>
+<rect x="11" y="11" width="478" height="478" rx="22" fill="none" stroke="#303749" stroke-width="2"/>
+<g fill="#f5e2c4"><defs><path id="s" d="M0-20 2-5 11-11 5-2 18 0 5 2 11 10 2 5 0 20-2 5-10 10-5 2-18 0-5-2-10-11-2-5Z"/></defs>
+<use href="#s" transform="translate(50 50)scale(1.2)"/><use href="#s" transform="translate(95 44)scale(.33)"/><use href="#s" transform="translate(43 105)scale(.27)"/><use href="#s" transform="translate(404 36)scale(.28)"/><use href="#s" transform="translate(449 56)"/><use href="#s" transform="translate(466 208)scale(.64)"/><use href="#s" transform="translate(36 236)scale(.28)"/><use href="#s" transform="translate(384 465)scale(.36)"/></g>
+<defs>
+<radialGradient id="g"><stop stop-color="#fff6e6" stop-opacity=".9"/><stop offset=".29" stop-color="#ffeaca" stop-opacity=".74"/><stop offset="1" stop-color="#f8e6d9" stop-opacity="0"/></radialGradient>
+<radialGradient id="h"><stop offset=".55" stop-color="#e4cba9"/><stop offset=".75" stop-color="#e4cba9" stop-opacity=".35"/><stop offset=".88" stop-color="#e4cba9" stop-opacity=".085"/><stop offset="1" stop-color="#e4cba9" stop-opacity="0"/></radialGradient>
+<g id="b">
+<path stroke="#d5a86c" fill="none" stroke-width="1" d="M48 248Q20 428 211 456M31 400Q45 366 75 395M103 425Q115 409 152 427"/>
+<path fill="#a5936c" d="M41 317Q17 289 25 260Q39 273 43 290Q48 276 63 267Q65 300 41 317M49 354Q40 335 56 310Q66 334 55 354Q62 361 64 374Q37 367 29 338Q41 341 49 347M87 402Q71 388 81 359Q97 381 87 402M117 419Q86 394 99 368Q121 388 117 419M124 430Q88 444 61 409Q109 401 124 430M107 457Q92 462 67 453Q98 427 134 439Q118 444 107 457M193 450Q160 450 137 420Q176 420 193 450"/>
+<path fill="#e4cba9" d="M13 415C21 411 15 395 29 397C40 397 34 413 41 419Q39 425 33 421Q25 427 20 419Q12 422 13 415M78 462C87 456 80 438 96 439C112 439 103 456 111 466Q108 472 102 466Q92 472 88 464Q81 466 78 462"/>
+</g>
+</defs>
+<circle cx="250" cy="213" r="202" fill="url(#h)"/>
+<circle cx="250" cy="213" r="158" fill="#70645d" stroke="#d5a86c" stroke-width="4"/>
+<circle cx="250" cy="213" r="152" fill="#e4cba9"/>
+<use href="#b"/><use href="#b" transform="translate(500)scale(-1 1)"/>
+<path d="M118 234Q116 225 118 215Q115 205 116 196C98 174 80 139 139 140Q155 122 170 118Q178 89 191 86Q202 84 226 116C252 124 280 141 274 161Q296 172 271 193C188 209 148 296 208 369L142 403C70 343 81 277 118 234"/>
+<path d="M144 182C160 201 182 200 178 177Q176 168 170 165M194 152Q204 172 216 165C226 159 220 144 211 139" stroke-width="11.4" stroke="#aaa4a9" fill="none" stroke-linecap="round"/>
+<g transform="rotate(10 294 289)">
+<path fill="#a77341" d="M279 150H309V184H279Z"/>
+<ellipse cx="297" cy="118" rx="42" ry="26" fill="none" stroke="#deaf68" stroke-width="16"/>
+<rect x="272" y="123" width="46" height="35" fill="#deaf68" rx="8"/>
+<ellipse cx="294" cy="289" rx="117" ry="122" fill="#c89556"/>
+<ellipse cx="294" cy="286" rx="95" ry="98" fill="#242332"/>
+</g>
+<path fill="#deaf68" d="M271 210C318 190 372 215 378 270C386 339 325 382 268 364C348 356 370 217 271 210"/>
+<g fill="#f5e2c4"><use href="#s" transform="translate(292 236)scale(.28)"/><use href="#s" transform="translate(241 298)scale(.2)"/><use href="#s" transform="translate(267 325)scale(.16)"/><use href="#s" transform="translate(302 309)scale(.15)"/></g>
+<circle cx="274" cy="288" r="58" fill="url(#g)" opacity=".32"/>
+<circle cx="274" cy="288" r="36" fill="url(#g)"/>
+<path fill="#fff0dc" d="M273 245Q274 241 275 246L280 264Q287 276 299 282L316 286Q319 288 315 289L298 292Q284 301 280 311L276 332Q274 336 273 331L268 311Q262 299 249 293L229 289Q226 287 230 286L251 281Q266 273 270 261Z"/>
+<path d="M232 176C254 145 289 159 289 183C291 210 215 228 231 180ZM141 224C189 200 232 216 220 253Q204 289 176 287Q176 339 207 374C221 375 213 399 268 404C321 409 323 370 362 378C389 384 392 417 371 436C303 493 171 449 136 394Z"/>
+<path fill="#f5e2c4" d="M251 446Q269 435 305 435Q311 434 310 443L309 454Q309 462 300 460L260 458Q288 469 283 476L312 477Q320 477 314 483L299 489L315 492Q321 498 310 498Q264 493 251 469Q224 501 189 498Q180 495 199 491L205 489L188 483Q183 477 191 477L219 476Q214 471 242 458L198 460Q192 461 192 453V439Q192 433 199 435Q231 436 251 446"/>
+</svg>

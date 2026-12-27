@@ -1,0 +1,89 @@
+.winter-letter {
+    --ink: #214a4a;
+    --paper: #fbf9f2;
+    --seal: #9d4f38;
+    width: min(424px, calc(100vw - 28px));
+    max-width: none;
+    max-height: none;
+    padding: 0;
+    border: 0;
+    border-radius: 22px;
+    margin: auto;
+    overflow: hidden;
+    background: var(--paper);
+    color: var(--ink);
+    box-shadow: 0 20px 80px #061c2570;
+    text-align: left;
+    font-family: system-ui, sans-serif;
+    color-scheme: light;
+}
+.winter-letter::backdrop { background: #0e2328a6; }
+.winter-letter-sheet {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 36px);
+    max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+.winter-letter-scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.winter-letter header {
+    position: relative;
+    isolation: isolate;
+    padding: 27px 0 0 6%;
+    height: clamp(128px, 36vw, 158px);
+    background: #214a4a;
+    color: var(--paper);
+}
+.winter-letter header svg { position: absolute; z-index: -1; width: 100%; height: 100%; inset: 0; }
+.winter-letter header img { position: absolute; width: 36%; height: auto; bottom: 2%; right: 4%; }
+.winter-letter header p { margin: 0; font: 600 12px/1.2 system-ui, sans-serif; color: #f8dda9; letter-spacing: .15em; }
+.winter-letter h2 { margin: 9px 0 0; font: bold clamp(19px, 6vw, 26px)/1.35 "Songti SC", "SimSun", serif; letter-spacing: .04em; }
+.winter-letter ol { counter-reset: chapter; list-style: none; margin: 3px 6% 0; padding: 0; }
+.winter-letter li { position: relative; padding: 12px 0 12px 33px; counter-increment: chapter; }
+.winter-letter li + li { border-top: 1px dashed #d9d9ca; }
+.winter-letter li::before {
+    position: absolute;
+    left: 0;
+    top: 13px;
+    content: counter(chapter, decimal-leading-zero);
+    font: italic 18px/1.15 Georgia, serif;
+    color: var(--seal);
+}
+.winter-letter h3 { margin: 0; font-size: 16px; font-weight: 650; line-height: 1.45; text-wrap: balance; }
+.winter-letter li p { margin: 4px 0 0; font-size: 14px; line-height: 1.65; color: #455955; overflow-wrap: anywhere; }
+.winter-letter-signature { margin: 8px 6% 20px; text-align: right; font: 600 14px/1.6 "Songti SC", "SimSun", serif; color: var(--seal); }
+.winter-letter button { font-family: inherit; cursor: pointer; min-height: 44px; }
+.winter-letter button:focus-visible, .winter-letter-scroll:focus-visible { outline: 3px solid #bc8244; outline-offset: -4px; }
+.winter-letter-close {
+    position: absolute;
+    z-index: 1;
+    top: 5px;
+    right: 5px;
+    width: 44px;
+    border-radius: 50%;
+    color: var(--paper);
+    background: radial-gradient(circle, var(--ink) 52%, transparent 54%);
+    font-size: 24px;
+    line-height: 1;
+}
+.winter-letter footer { flex: none; display: flex; gap: 12px; padding: 13px 6% 16px; border-top: 1px solid #deded1; }
+.winter-letter footer button {
+    flex: 1;
+    border: 1px solid #a1b3a8;
+    color: var(--ink);
+    border-radius: 12px;
+    font-size: 14px;
+    font-weight: 600;
+}
+.winter-letter footer button:last-child { color: var(--paper); background: var(--ink); border-color: var(--ink); }
+.winter-letter footer button:active { opacity: .8; }
+@media (max-width: 360px) {
+    .winter-letter header { padding-top: 21px; }
+    .winter-letter li { padding-left: 28px; }
+    .winter-letter h3 { font-size: 15px; }
+}
+@media (max-height: 460px) {
+    .winter-letter footer { padding-block: 8px; }
+    .winter-letter header { height: 116px; padding-top: 16px; }
+    .winter-letter header img { max-width: 118px; }
+}

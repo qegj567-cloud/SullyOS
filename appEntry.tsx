@@ -12,6 +12,7 @@ import { discardCloudCheck } from './utils/amsgCloudCheckMark';
 import { startDatabaseOpenDiagnostics, releaseDatabaseDiagnosticPersistence, recordDatabaseOpen } from './utils/databaseOpenDiagnostics';
 import { installTranslateCrashGuard } from './utils/translateCrashGuard';
 import { ActiveMsgRuntime } from './utils/activeMsgRuntime';
+import { installChatUnread } from './utils/chatUnread';
 import { KeepAlive } from './utils/keepAlive';
 import { VRScheduler } from './utils/vrWorld/scheduler';
 import { installIOSStandaloneWorkaround } from './utils/iosStandalone';
@@ -38,6 +39,7 @@ const legalConsentNeeded = !legalDocFromUrl && needsLegalConsent();
 if (IS_IOS_PACKAGE && !legalDocFromUrl && !legalConsentNeeded) void startupStoreRegions();
 
 const startApp = () => {
+  const disposeUnread = installChatUnread();
   // Prepare storage and the SW in parallel. Only background writers wait for both;
   // DatabaseGuard shares this read check and never waits for the SW/offline downloads.
   startDatabaseOpenDiagnostics();
@@ -85,6 +87,7 @@ const startApp = () => {
   const disposeReducedBlurPolicy = installReducedBlurPolicy();
   installIOSStandaloneWorkaround();
   if (import.meta.hot) {
+    import.meta.hot.dispose(disposeUnread);
     import.meta.hot.dispose(disposeIOSStatusBarEdge);
     import.meta.hot.dispose(disposeReducedBlurPolicy);
   }

@@ -1,0 +1,90 @@
+.sar-climate {
+    position: fixed;
+    inset: var(--chrome-top, 0px) 0 var(--safe-bottom, 0px);
+    margin: auto;
+    width: min(364px, calc(100% - 28px));
+    max-height: calc(100% - var(--chrome-top, 0px) - var(--safe-bottom, 0px) - 22px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    border: 1px solid #fff9;
+    padding: 0;
+    background: #faf7ef;
+    color: #334749;
+    border-radius: 24px;
+    box-shadow: 0 18px 72px #15293340;
+    font-family: inherit;
+    color-scheme: light;
+}
+.sar-climate::backdrop { background: #14293299 }
+.sar-climate button { display: flex; align-items: center; justify-content: center; font: inherit; color: inherit; border: 0; cursor: pointer; min-height: 44px; touch-action: manipulation }
+.sar-climate button:focus-visible { outline: 2px solid #b18241; outline-offset: -3px }
+.sar-climate button:disabled { cursor: default }
+.sar-climate .sar-climate-close { position: absolute; z-index: 3; top: 8px; right: 8px; background: transparent; width: 44px }
+.sar-climate-content { padding: 24px 22px 6px; font-size: 14px }
+.sar-climate-content h2 { font-size: 21px; font-weight: 600; letter-spacing: .06em; margin: 0 0 6px }
+.sar-climate-content p { font-size: 12px; line-height: 1.8; margin: 0; color: #556769 }
+.sar-climate-content p span { color: #27655d; font-weight: 600 }
+.sar-climate-content p[role=alert] { color: #ad4734 }
+.sar-climate-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 16px 0 12px }
+.sar-climate-options button { background: #f3efe4; border: 1px solid #e2dbcb; flex-direction: column; gap: 4px; border-radius: 14px; padding: 10px 2px }
+.sar-climate-options button[aria-pressed=true] { background: #daeae5; color: #215f57; border-color: #54867e; box-shadow: inset 0 0 0 1px #54867e }
+.sar-climate-preview { display: flex; align-items: center; gap: 10px; padding: 12px; margin-bottom: 12px; min-height: 103px; background: #e6efee; border-radius: 15px; font-size: 13px }
+.sar-climate-preview > :first-child { flex: none }
+.sar-climate-preview p { margin-top: 3px; line-height: 1.65 }
+.sar-climate .sar-climate-action { width: 100%; border-radius: 14px; background: #326862; color: white; margin-top: 16px; font-weight: 600 }
+.sar-climate .sar-climate-action:disabled { background: #e6e4dc; color: #606761 }
+.sar-climate .sar-climate-later { width: 100%; background: transparent; font-size: 13px }
+.sar-climate-scene { display: grid; place-items: center; position: relative; overflow: hidden; height: 122px; background: linear-gradient(#c6e0e8,#e1eeed 72%,#faf7ef) }
+.sar-climate-content.is-unlocked { text-align: center; padding-top: 4px }
+.sar-climate-content.is-unlocked p { font-size: 13px }
+.sar-climate-route { margin: 15px 0; padding: 12px 6px; background: #e1eeea; border-radius: 12px; font-size: 13px; color: #275e58; font-weight: 600; text-wrap: balance }
+.sar-snow-spray {
+    position: absolute; z-index: 3; left: 58%; bottom: 7%; width: clamp(42px, 14%, 75px);
+    transform: rotate(-16deg); filter: drop-shadow(2px 6px 6px #1a25385c); pointer-events: none;
+}
+.sar-snow-can {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    aspect-ratio: 1/2.12; color: #fff8da; border: 2px solid #f7faf4;
+    border-radius: 28% 28% 12% 12% / 12% 12% 5% 5%;
+    background: linear-gradient(90deg,#0d28344a,transparent 18%,#fff3 30%,transparent 54%,#20221c55 95%,#fff3),
+        linear-gradient(#e3eae7 10%,transparent 10% 17%,#287771 17% 83%,transparent 83% 90%,#e3eae7 90%),
+        repeating-linear-gradient(125deg,#ba413d 0 5px,#fff2d4 5px 10px);
+}
+.sar-snow-can span { font: bold clamp(8px, 2.5vw, 12px) Georgia, serif }
+.sar-snow-nozzle { position: relative; margin: auto; width: 48%; aspect-ratio: 1.4; border-radius: 24% 24% 0 0; background: linear-gradient(90deg,#a93731,#f76a5f,#b73231); border: 2px solid #fff }
+.sar-snow-nozzle::before { content: ''; position: absolute; inset: 28% 65% 28% -6%; background: #372e32; border-radius: 50% }
+.sar-snow-nozzle i { position: absolute; right: 100%; width: 40vw; max-width: 260px; height: 5em; top: 50%; transform-origin: right center; filter: blur(3px); background: linear-gradient(90deg,transparent,#fff); clip-path: polygon(0 0,100% 48%,100% 52%,0 100%); animation: sar-spray .6s ease-out both }
+@keyframes sar-spray { from { transform: translateY(-50%) rotate(38deg) scaleX(.1) } to { transform: translateY(-50%) rotate(38deg); opacity: .65 } }
+.sar-climate-snow { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 2 }
+.srf-dialog > .sar-climate-snow { bottom: calc(var(--srf-panel-height) + var(--safe-bottom, 0px)); background: linear-gradient(#c4e8ff44, transparent 45%) }
+/* Two tiled layers move by exactly one tile. No per-flake nodes or per-frame paint. */
+.sar-climate-snow::before, .sar-climate-snow::after {
+    content: ''; position: absolute; inset: -256px -12px 0;
+    background-image:
+        radial-gradient(circle at 10% 30%, #fff 1px, transparent 2px),
+        radial-gradient(circle at 58% 76%, #fffd 1px, transparent 3px),
+        radial-gradient(circle at 41% 6%, #fff 2px, transparent 4px),
+        radial-gradient(circle at 90% 52%, #fffc 1px, transparent 2px),
+        radial-gradient(circle at 27% 90%, #fff 1px, transparent 2px);
+    background-size: 260px 256px;
+    animation: sar-climate-fall 7s linear infinite;
+}
+.sar-climate-snow::after { background-position: 123px 56px; opacity: .72; animation-duration: 10s; animation-delay: -3s }
+@keyframes sar-climate-fall {
+    0% { transform: translate3d(0,0,0) }
+    50% { transform: translate3d(10px,128px,0) }
+    100% { transform: translate3d(0,256px,0) }
+}
+@media (prefers-reduced-motion: reduce) {
+    .sar-climate-snow::before, .sar-climate-snow::after { animation: none }
+    .sar-snow-nozzle i { animation: none; transform: translateY(-50%) rotate(38deg) }
+}
+@media (max-height: 500px) and (min-width: 600px) { .srf-dialog > .sar-climate-snow { bottom: 0; right: 45% } }
+@media (max-width: 360px) { .sar-climate-content { padding-inline: 14px } .sar-climate-route { font-size: 12px } }
+@media (max-height: 620px) {
+    .sar-climate-content { padding-top: 14px }
+    .sar-climate-options { margin: 10px 0; gap: 6px }
+    .sar-climate-options button { padding: 6px 2px }
+    .sar-climate-preview { padding: 8px; margin-bottom: 8px; min-height: 80px }
+    .sar-climate .sar-climate-action { margin-top: 10px }
+}

@@ -15,6 +15,19 @@ const reply = (content: string, finish_reason = 'stop') => ({ choices: [{ messag
 beforeEach(() => { fetchJson.mockReset(); localStorage.clear(); });
 
 describe('long scene extraction', () => {
+    it('向量归档只请求所选分类，不把不合设置的条目写入本分支', async () => {
+        const charId = storyTheaterThreadId('novel');
+        const floor = { ...message('渡口交还玉佩'), charId, metadata: { source: 'story_theater' } };
+        const extract = () => extractMemoriesFromBuffer([floor], charId, '渡口', config, undefined, undefined, [], [],
+            new Map(), { record: ['plot', 'items'], recall: [], depth: 'balanced' });
+        fetchJson.mockResolvedValueOnce(reply('[{"content":"【物品去向】玉佩交还。","room":"living_room"}]'));
+        expect((await extract()).memories[0].content).toBe('【物品去向】玉佩交还。');
+        const guide = JSON.parse(String(fetchJson.mock.calls[0][1]?.body)).messages[0].content;
+        expect(guide).toContain('【物品去向】');
+        expect(guide).not.toContain('【场景变化】');
+        fetchJson.mockResolvedValueOnce(reply('[{"content":"【场景变化】离开渡口。","room":"living_room"}]'));
+        await expect(extract()).rejects.toThrow('未选的分类');
+    });
     it('独立向量原文只用剧情标记；分叉/倒叙不改落库时间，也不改变真实陪伴的提取', async () => {
         const entry = { ...createStoryTheaterDraft(), branch: { rootId: 'root', parentId: 'parent', name: '梦', forkFloor: 2, storyDate: '登基前一夜' } };
         const charId = storyTheaterThreadId(entry.id);
@@ -25,8 +38,9 @@ describe('long scene extraction', () => {
         const batch = floors.slice(1);
         const dates = storyArchiveFloorTimes(entry, floors, batch);
         expect([...dates.values()]).toEqual(['元年', '登基前一夜', '三年前']);
-        fetchJson.mockResolvedValue(reply('[{"content":"登基前一夜入梦","room":"living_room","date":"2026-10-23"}]'));
+        fetchJson.mockResolvedValue(reply('[{"content":"登基前一夜入梦","room":"living_room","date":"2026-10-23","pinDays":7}]'));
         const { memories } = await extractMemoriesFromBuffer(batch, charId, '剧场', config, undefined, undefined, [], [], dates);
+        expect(memories[0].pinnedUntil).toBeNull();
         const payload = JSON.parse(String(fetchJson.mock.calls[0][1]?.body));
         expect(payload.messages[1].content).toContain('【剧情时间标记：登基前一夜】');
         expect(payload.messages[1].content).toContain('[剧情正文]: 入梦');

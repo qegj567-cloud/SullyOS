@@ -1,4 +1,5 @@
 import { sarNpcContentEnabled } from './sarNpcPreference';
+import { fishingWeatherFact } from './fishingClimate';
 import { parseMarketReplyJson } from './marketReplyJson';
 import type { CharacterProfile } from '../../types';
 import { DB } from '../db';
@@ -32,7 +33,7 @@ export const buildFishingTurn = (actor: MarketActor, caught: FishingCatch, state
     const canSell = species.category === 'fish' && price <= remaining && (state.accounts[actor.id] || 0) + price <= SAR_WALLET_LIMIT;
     return `你现在在彼方的水域钓鱼。这是游戏内实际结算，不是临时芯片事故。
 程序判定的唯一鱼获（已经暂存，不可改写物种、大小或星级）：
-${JSON.stringify({ species: species.name, material: species.category === 'fish' ? '鱼' : '橡皮泥模型', sizeCm: caught.sizeCm, quality: caught.quality, description: species.blurb, weather: caught.weatherLabel, weatherSource: caught.weatherSource === 'real' ? '同步用户真实天气' : '彼方模拟天气，不代表现实' })}
+${JSON.stringify({ species: species.name, material: species.category === 'fish' ? '鱼' : '橡皮泥模型', sizeCm: caught.sizeCm, quality: caught.quality, description: species.blurb, weather: caught.weatherLabel, weatherSource: fishingWeatherFact(caught.weatherSource) })}
 你自己的相关收藏：${JSON.stringify({ previouslyOwned: previousOwned, obtainedIncludingThisCatch: entry?.acquisitionIds.length || 1, firstDiscovery: !entry?.historicalIncomplete && entry?.acquisitionIds.length === 1, historicalCountIncomplete: !!entry?.historicalIncomplete })}。这不是其他角色的库存。
 按 ${actor.name} 的性格完成这一竿：反应、保留、放生或卖给${receiver}，以及是否私聊分享给 ${userName}。不需要每次都分享；首次发现、特别喜欢或与最近聊天有关时，可以自然地想起对方。是否分享与鱼获去向独立。
 ${species.category === 'fish' ? `disposition 可选 keep（保留）、release（放生）${canSell ? '、sell（钓完后把这条鱼卖给${receiver}）' : '；当前不可售卖，不能选 sell'}，只处理这一件鱼获。` : '这是橡皮泥模型，不是活物；disposition 只能 keep（收藏），不能放生，也不能出售。'}

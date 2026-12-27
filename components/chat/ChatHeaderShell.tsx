@@ -101,18 +101,21 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
     toneProbeKey,
 }) => {
     const buffs: CharacterBuff[] = hideBuffs ? [] : (activeCharacter.activeBuffs || []);
+    const displayName = chatCharacterDisplayName(activeCharacter);
     const [openBuff, setOpenBuff] = useState<CharacterBuff | null>(null);
-    const [isBuffListExpanded, setIsBuffListExpanded] = useState(false);
+    const [buffListSource, setBuffListSource] = useState<'overflow' | 'signature' | null>(null);
     const [confirmDeleteBuff, setConfirmDeleteBuff] = useState<CharacterBuff | null>(null);
     const [collapsedVisibleCount, setCollapsedVisibleCount] = useState(() => Math.min(COLLAPSED_BUFF_MAX, buffs.length));
     const cardRef = useRef<HTMLDivElement>(null);
     const buffPanelRef = useRef<HTMLDivElement>(null);
+    const signatureRef = useRef<HTMLButtonElement>(null);
     const buffPreviewRef = useRef<HTMLDivElement>(null);
     const measureChipRefs = useRef<Array<HTMLSpanElement | null>>([]);
     const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     const visibleBuffs = buffs.slice(0, collapsedVisibleCount);
     const hiddenBuffCount = Math.max(0, buffs.length - collapsedVisibleCount);
+    const isBuffListExpanded = buffListSource === 'signature' ? buffs.length > 0 : buffListSource === 'overflow' && hiddenBuffCount > 0;
 
     const toggleBuff = (buff: CharacterBuff) => {
         setOpenBuff((prev) => (prev?.id === buff.id ? null : buff));
@@ -146,9 +149,9 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
             const target = e.target as Node;
             const clickedInsideCard = !!cardRef.current?.contains(target);
             const clickedInsideBuffPanel = !!buffPanelRef.current?.contains(target);
-            if (!clickedInsideCard && !clickedInsideBuffPanel) {
+            if (!clickedInsideCard && !clickedInsideBuffPanel && !signatureRef.current?.contains(target)) {
                 setOpenBuff(null);
-                setIsBuffListExpanded(false);
+                setBuffListSource(null);
             }
         };
         document.addEventListener('mousedown', handler);
@@ -156,7 +159,7 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
     }, [openBuff, isBuffListExpanded]);
 
     useEffect(() => {
-        setIsBuffListExpanded(false);
+        setBuffListSource(null);
         setOpenBuff(null);
         setCollapsedVisibleCount(Math.min(COLLAPSED_BUFF_MAX, buffs.length));
     }, [activeCharacter.id, buffs.length]);
@@ -309,11 +312,12 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
 
     const renderBuffRow = (centered: boolean) => {
         if (buffs.length === 0) return null;
+        const labels = buffs.map(buff => buff.label).join(' | ');
         return (
             <div className={`sully-chat-buffs relative w-full min-w-0 max-w-full ${centered ? 'flex justify-center' : ''}`}>
                 <div
                     ref={buffPreviewRef}
-                    className={`flex w-full min-w-0 max-w-full items-center gap-0.5 overflow-x-auto whitespace-nowrap pr-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${centered ? 'justify-center' : ''}`}
+                    className={`sully-chat-buff-chips flex w-full min-w-0 max-w-full items-center gap-0.5 overflow-x-auto whitespace-nowrap pr-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${centered ? 'justify-center' : ''}`}
                 >
                     {visibleBuffs.map((buff) => (
                         <button
@@ -335,7 +339,7 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
                     ))}
                     {hiddenBuffCount > 0 && (
                         <button
-                            onClick={(e) => { e.stopPropagation(); setIsBuffListExpanded((prev) => !prev); }}
+                            onClick={(e) => { e.stopPropagation(); setBuffListSource(prev => prev === 'overflow' ? null : 'overflow'); }}
                             className={`shrink-0 min-w-[22px] text-[8px] leading-none px-1 py-[3px] rounded-[10px] font-bold border transition-colors ${acnh ? 'border-[#e6dab4] text-[#6b5a3e] bg-[#fbf4de]' : 'border-slate-300 text-slate-500 bg-slate-100/90 hover:bg-slate-200/80'}`}
                             title="查看全部状态"
                         >
@@ -344,6 +348,23 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
                     )}
                 </div>
 
+                {/* Opt-in via whitebox CSS. The same list remains reachable even with only one or two emotions. */}
+                <button
+                    type="button"
+                    ref={signatureRef}
+                    className="sully-chat-buff-signature"
+                    style={{ display: 'none' }}
+                    data-labels={labels}
+                    aria-label={`${labels}，查看全部情绪`}
+                    aria-expanded={buffListSource === 'signature'}
+                    onClick={e => {
+                        e.stopPropagation();
+                        setOpenBuff(null);
+                        setBuffListSource(prev => prev === 'signature' ? null : 'signature');
+                    }}
+                >
+                    <span>{buffs[0].label}</span>
+                </button>
                 <div className="pointer-events-none absolute -z-10 h-0 overflow-hidden opacity-0" aria-hidden>
                     <div className="flex items-center gap-0.5 whitespace-nowrap">
                         {buffs.slice(0, Math.min(COLLAPSED_BUFF_MAX, buffs.length)).map((buff, index) => (
@@ -386,7 +407,7 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
     const renderCenteredInfo = () => (
         <div className="flex w-full min-w-0 max-w-full flex-col items-center text-center">
             <TokenImg value={activeCharacter.avatar} className={`sully-chat-avatar w-10 h-10 object-cover shadow-sm ${avatarRadiusClass}`} alt="avatar" />
-            <div className={`sully-chat-name mt-1 font-bold ${primaryTextClass}`}>{chatCharacterDisplayName(activeCharacter)}</div>
+            <div className={`sully-chat-name mt-1 font-bold ${primaryTextClass}`}>{displayName}</div>
             <div className="sully-chat-status flex items-center justify-center gap-2 flex-wrap">
                 {onlineStatusNode}
             </div>
@@ -402,12 +423,15 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
         <>
             <TokenImg value={activeCharacter.avatar} className={`sully-chat-avatar w-10 h-10 object-cover shadow-sm ${avatarRadiusClass}`} alt="avatar" />
             <div className="sully-chat-info flex-1 min-w-0 flex flex-col items-start text-left">
-                <div className={`sully-chat-name font-bold ${primaryTextClass}`}>{chatCharacterDisplayName(activeCharacter)}</div>
+                {displayName !== activeCharacter.name && (
+                    <div className="sully-chat-original-name" style={{ display: 'none' }}>{activeCharacter.name}</div>
+                )}
+                <div className={`sully-chat-name font-bold ${primaryTextClass}`}>{displayName}</div>
                 <div className="sully-chat-status flex items-center gap-2 flex-wrap">
                     {onlineStatusNode}
-                    {lastTokenUsage && (
+                    {lastTokenUsage != null && (
                         <div className={`sully-chat-token text-[9px] px-1.5 py-0.5 rounded-md font-mono border ${isDarkHeader ? 'bg-slate-800 text-slate-300 border-white/10' : isPixelHeader ? 'bg-[#fff7ed] text-[#8f674a] border-[#8f674a]/20' : 'bg-slate-100 text-slate-400 border-slate-200'}`} title={tokenBreakdown ? `prompt: ${tokenBreakdown.prompt} | completion: ${tokenBreakdown.completion} | msgs: ${tokenBreakdown.msgCount} | pass: ${tokenBreakdown.pass}` : ''}>
-                            {lastTokenUsage} tok
+                            {lastTokenUsage}<span className="sully-chat-token-unit"> tok</span>
                         </div>
                     )}
                     {isEmotionEvaluating && (
@@ -473,7 +497,7 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
                 </div>
             ) : (
                 <div className="sully-chat-header-row flex items-center gap-3 w-full">
-                    <button onClick={onClose} className={`sully-chat-back p-2 -ml-2 ${iconButtonClass}`}>
+                    <button onClick={onClose} aria-label="返回" className={`sully-chat-back p-2 -ml-2 ${iconButtonClass}`}>
                         <CaretLeft className="w-5 h-5" weight="bold" />
                     </button>
 
@@ -492,8 +516,8 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
                 </div>
             )}
 
-            {isBuffListExpanded && hiddenBuffCount > 0 && (
-                <div ref={buffPanelRef} data-chat-dialog="buff-list" className="absolute top-full left-4 right-4 mt-1 bg-white text-slate-800 rounded-xl shadow-lg border border-slate-200 p-3 z-40 sully-chat-dialog">
+            {isBuffListExpanded && (
+                <div ref={buffPanelRef} data-chat-dialog="buff-list" className="sully-chat-buff-panel absolute top-full left-4 right-4 mt-1 bg-white text-slate-800 rounded-xl shadow-lg border border-slate-200 p-3 z-40 sully-chat-dialog">
                     <div className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2 sully-chat-dialog-title">全部状态</div>
                     <div className="max-h-36 overflow-y-auto pr-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sully-chat-dialog-body">
                         <div className="flex flex-wrap gap-1.5">
@@ -520,7 +544,7 @@ const ChatHeaderShell: React.FC<ChatHeaderShellProps> = ({
             )}
 
             {openBuff && (
-                <div ref={cardRef} data-chat-dialog="buff-detail" className="absolute top-full left-4 right-4 mt-1 bg-white text-slate-800 rounded-xl shadow-lg border border-slate-200 p-3 z-50 sully-chat-dialog">
+                <div ref={cardRef} data-chat-dialog="buff-detail" className="sully-chat-buff-detail absolute top-full left-4 right-4 mt-1 bg-white text-slate-800 rounded-xl shadow-lg border border-slate-200 p-3 z-50 sully-chat-dialog">
                     <div className="flex items-center justify-between mb-1 sully-chat-dialog-header">
                         <div className="flex items-center gap-2">
                             <span className="text-sm font-bold sully-chat-dialog-title" style={{ color: openBuff.color || '#db2777' }}>

@@ -8,3 +8,5 @@ export const PET_UPDATE_KEY = 'sullyos_update_20261216_desktop_pet_seen';
 export const CHRISTMAS_UPDATE_KEY = 'sullyos_update_20261221_christmas_seen';
 export const RELEASE_V325_UPDATE_KEY = 'sullyos_update_20261227_v325_seen';
 export const CHRISTMAS_MOMENT_LAUNCH_KEY = 'sullyos_update_20261224_christmas_moment_seen';
+export const WINTER_LETTER_KEY = 'sullyos_update_20261227_winter_seen';
+export const WINTER_CHANGELOG = 'changelog-2026-12-27-winter';

@@ -5,6 +5,7 @@ import { useOS } from '../../../context/OSContext';
 import { useLocalBackHandler } from '../../../hooks/useLocalBackHandler';
 import { useConfirmDialog } from '../../../hooks/useConfirmDialog';
 import { makeStoryTheaterId } from '../../../utils/storyTheater';
+import { STORY_TOPICS, storyEventParts } from '../../../utils/storyMemorySettings';
 import { confirmStoryArchiveReview, discardStoryArchiveReview, saveStoryArchiveReview } from '../../../utils/storyArchiveReview';
 import { trackEvent } from '../../../utils/analytics';
 import { DB } from '../../../utils/db';
@@ -24,7 +25,7 @@ export default function StoryReviewPanel({ entry, draft, onClose }: Props) {
     const [saveFailed, setSaveFailed] = useState(false);
     const lock = useRef(false);
     const inputs = useRef(new Map<string, HTMLTextAreaElement>());
-    const blankIndex = items.findIndex(item => !item.content.trim());
+    const blankIndex = items.findIndex(item => !storyEventParts(item.content).body.trim());
     const incompleteReason = items.length === 0 ? '请先添加一条记忆，再确认归档。'
         : blankIndex >= 0 ? `第 ${blankIndex + 1} 条记忆缺少正文，请填写或移除后再确认归档。` : '';
 
@@ -35,8 +36,9 @@ export default function StoryReviewPanel({ entry, draft, onClose }: Props) {
     function split(item: StoryArchiveReviewItem) {
         const textarea = inputs.current.get(item.id);
         const cut = textarea?.selectionStart ?? 0;
-        const before = item.content.slice(0, cut).trim();
-        const after = item.content.slice(cut).trim();
+        const { prefix, body } = storyEventParts(item.content);
+        const before = body.slice(0, cut).trim();
+        const after = body.slice(cut).trim();
         if (!before || !after) {
             textarea?.focus();
             setError('请先在正文中点选两段经历之间的位置，再点「从光标拆开」。');
@@ -44,7 +46,7 @@ export default function StoryReviewPanel({ entry, draft, onClose }: Props) {
         }
         setError('');
         setItems(previous => previous.flatMap(row => row.id === item.id
-            ? [{ ...row, content: before }, { ...row, id: makeStoryTheaterId(), content: after }]
+            ? [{ ...row, content: prefix + before }, { ...row, id: makeStoryTheaterId(), content: storyEventParts(after).prefix ? after : prefix + after }]
             : [row]));
     }
 
@@ -111,8 +113,17 @@ export default function StoryReviewPanel({ entry, draft, onClose }: Props) {
             <div className="mx-auto max-w-xl pb-6">
                 <p className="py-4 text-xs leading-6 text-slate-600">{draft.strategy === 'vector' ? '确认后，每条记忆都会写入本分支的独立向量分区。' : '确认后，这些记忆会写入本分支的事件盒。'}返回可保留草稿。</p>
                 <fieldset disabled={busy} className="min-w-0 border-t border-slate-200">
-                    {items.map((item, index) => <section key={item.id} className="border-b border-slate-200 py-4">
+                    {items.map((item, index) => {
+                        const { prefix, topic, body } = storyEventParts(item.content);
+                        return <section key={item.id} className="border-b border-slate-200 py-4">
                         <div className="flex items-center justify-between"><h3 className="text-sm font-semibold">记忆 {index + 1}</h3>
+                            <select aria-label={'第 ' + (index + 1) + ' 条记忆分类'} className="ml-auto mr-2 h-10 rounded-lg bg-white border border-slate-300 px-2 text-xs"
+                                value={topic} onChange={event => {
+                                    const next = STORY_TOPICS.find(option => option.id === event.target.value)!;
+                                    edit(item.id, { content: '【' + next.label + '】' + body });
+                                }}>
+                                {STORY_TOPICS.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+                            </select>
                             <button type="button" aria-label={'移除第 ' + (index + 1) + ' 条记忆'} className="h-10 w-10 grid place-items-center text-slate-500" onClick={() => void remove(item)}><Trash size={16} /></button>
                         </div>
                         <label className="block text-xs text-slate-600">剧情日期（选填）
@@ -120,11 +131,12 @@ export default function StoryReviewPanel({ entry, draft, onClose }: Props) {
                         </label>
                         <label className="mt-3 block text-xs text-slate-600">记忆正文
                             <textarea ref={element => { if (element) inputs.current.set(item.id, element); else inputs.current.delete(item.id); }}
-                                value={item.content} onChange={event => edit(item.id, { content: event.target.value })}
+                                value={body} onChange={event => edit(item.id, { content: prefix + event.target.value })}
                                 className="mt-2 block w-full min-h-28 rounded-xl bg-white border border-slate-300 p-3 text-sm leading-6" />
                         </label>
                         <button type="button" className="min-h-10 px-1 text-xs font-semibold text-violet-700" onClick={() => split(item)}>从光标拆开</button>
-                    </section>)}
+                    </section>;
+                    })}
                     <button type="button" className="min-h-12 inline-flex items-center gap-2 text-sm font-semibold text-violet-700" onClick={() => setItems(previous => [...previous, { id: makeStoryTheaterId(), content: '', storyDate: '' }])}><Plus size={16} />添加一条记忆</button>
                 </fieldset>
             </div>

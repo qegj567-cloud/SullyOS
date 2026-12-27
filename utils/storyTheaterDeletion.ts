@@ -2,6 +2,7 @@ import type { StoryTheaterEntry } from '../types';
 import type { RemoteVectorConfig } from './memoryPalace/types';
 import { DB } from './db';
 import { storyTheaterMemoryRecipientIds, storyTheaterThreadId } from './storyTheater';
+import { collectStoryRelatedMessageIds, usesStoryMirrors } from './storyTheaterMirrors';
 import { deleteStoryVectorMemory, listStoryVectorMemories } from './storyTheaterVectorMemory';
 
 export interface DeleteStoryTheaterResult {
@@ -15,22 +16,14 @@ export async function deleteStoryTheaterData(
     remoteVectorConfig?: RemoteVectorConfig,
 ): Promise<DeleteStoryTheaterResult> {
     const threadId = storyTheaterThreadId(entry.id);
-    const recipientIds = storyTheaterMemoryRecipientIds(entry);
+    const recipientIds = usesStoryMirrors(entry) ? storyTheaterMemoryRecipientIds(entry) : [];
     const [centralMessages, recipientMessages, vectorNodes] = await Promise.all([
         DB.getMessagesByCharId(threadId, true),
         Promise.all(recipientIds.map(id => DB.getMessagesByCharId(id, true))),
         listStoryVectorMemories(entry.id),
     ]);
 
-    const messageIds = new Set<number>();
-    for (const message of centralMessages) {
-        messageIds.add(message.id);
-        const mirrorIds = Object.values((message.metadata?.theaterMirrorIds || {}) as Record<string, number>);
-        for (const id of mirrorIds) {
-            const numericId = Number(id);
-            if (Number.isFinite(numericId) && numericId > 0) messageIds.add(numericId);
-        }
-    }
+    const messageIds = new Set(collectStoryRelatedMessageIds(centralMessages, entry));
     for (const message of recipientMessages.flat()) {
         if (message.metadata?.source === 'story_theater_memory' && message.metadata?.theaterId === entry.id) {
             messageIds.add(message.id);

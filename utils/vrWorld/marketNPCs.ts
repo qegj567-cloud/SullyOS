@@ -2,7 +2,7 @@ import { parseMarketReplyJson } from './marketReplyJson';
 import {
  addCatchToState, availableCatches, buyListing, catchValue, commentOnPost, createListing, createRequest,
  ensureActorAccounts, ensureMarketDay, FISH_CATALOG, fulfillRequest, marketCatchSnapshot, removeMarketPost,
- rollFishingCatch, simulatedFishingWeather, speciesById,
+ rollFishingCatch, fishingWeatherAtCast, speciesById,
  type FishingCatch, type FishingMarketState, type MarketActor,
 } from './fishingMarket';
 import { validMarketEncounter, validMarketPersona, type MarketNPCPersona, type MarketEncounter } from './marketEncounters';
@@ -26,7 +26,7 @@ export function prepareMarketNPCs(input:FishingMarketState,random=Math.random,no
  }), state=ensureActorAccounts(current,visitors);
  // A program-rolled fish is offered only when this visitor has no unlisted stock. It enters storage only if listed.
  const stock=visitors.filter(v=>!availableCatches(state,v.id,now).length)
-  .map(v=>rollFishingCatch(v,simulatedFishingWeather(state.seed,now),random,now));
+  .map(v=>rollFishingCatch(v,fishingWeatherAtCast(state,undefined,now),random,now));
  const all=[...state.listings,...state.requests].sort((a,b)=>b.createdAt-a.createdAt);
  const open=all.filter(p=>p.status==='open').slice(0,24);
  const publicPost=(p:typeof all[number])=>({

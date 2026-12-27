@@ -66,7 +66,7 @@ export async function spreadActivation(
     const expandedResults: ScoredMemory[] = [];
     for (const [nodeId, score] of sortedActivations) {
         const node = await MemoryNodeDB.getById(nodeId);
-        if (node && !node.archived) {
+        if (node?.charId === charId && !node.archived) {
             expandedResults.push({
                 node,
                 finalScore: score,

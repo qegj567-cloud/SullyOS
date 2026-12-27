@@ -1,7 +1,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { describe, expect, it } from 'vitest';
-import { MEETING_APPEARANCES, MEETING_READING_CSS, STORY_READING_CSS_EXAMPLE, STORY_TEXT_SIZE_CSS, meetingAppearance, validateMeetingAppearance } from './meetingAppearance';
+import { MEETING_APPEARANCES, MEETING_READING_CSS, STORY_READING_CSS_EXAMPLE, STORY_GAME_CSS_EXAMPLE, storyComposerAppearance, STORY_TEXT_SIZE_CSS, meetingAppearance, validateMeetingAppearance } from './meetingAppearance';
 import { decorationPatches, portableDecoration, validateDecoration } from './chatDecoration';
 import { BEAUTY_CATEGORIES, belongsInBeautyLibrary, decorationCategories } from './beautyCategories';
 import { decorationPreviewScenes, decorationThumbnailPart } from './decorationPreviewScenes';
@@ -9,6 +9,22 @@ import { validateBeautyPackage } from './beautyShareContract';
 import { makeWorkshopPreset, projectWorkshopPreset } from './decorationWorkshop';
 
 describe('meeting appearance presets', () => {
+    it('only explicit v2 selectors change the composer of a reading package', () => {
+        const game = (customCss: string) => storyComposerAppearance({preset: 'paper', customCss}).game;
+        expect(storyComposerAppearance().game).toBe(true);
+        expect(storyComposerAppearance({preset: 'none', customCss: '.bad{}'})).toEqual({game:true,customCss:''});
+        for (const css of [
+            '', STORY_READING_CSS_EXAMPLE, '/* .meeting-reading .meeting-story-v2 {} */',
+            '.meeting-reading .meeting-story-v20 {}', '.meeting-reading .meeting-story-v2-alt {}',
+            '.meeting-reading:not(.meeting-story-v2) {}',
+            '.meeting-reading [data-name=".meeting-reading .meeting-story-v2"] {}',
+            '.meeting-reading .story-send-button::before { content: ".meeting-reading .meeting-story-v2"; }',
+            '.meeting-reading .meeting-story-v2 {} body { color:black }',
+        ]) expect(game(css), css).toBe(false);
+        expect(game(STORY_GAME_CSS_EXAMPLE)).toBe(true);
+        expect(game('.meeting-reading .meeting-story-footer, .meeting-reading /* new */ .meeting-story-v2 {}')).toBe(true);
+        expect(game('@media (max-width:400px) { .meeting-reading .meeting-story-v2 .story-speaker { color: red } }')).toBe(true);
+    });
     it.each(['date', 'story'] as const)('%s custom CSS survives sharing and application, while out-of-scope CSS is rejected', async part => {
         const css = part === 'story' ? STORY_READING_CSS_EXAMPLE : '.meeting-reading { --meeting-paper: #fff0ed; --meeting-font-size: 19px; }';
         const pack = validateDecoration({format:'sullyos-chat-decoration',version:1,name:'自制书页',parts:{[part]:{preset:'novel',customCss:css}}});

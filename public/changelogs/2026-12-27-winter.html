@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>雪落，故事未完 · 2026 冬日更新</title>
+  <style>
+    :root {
+      --paper: #fbf9f2;
+      --pine: #214a4a;
+      --brick: #9d4f38;
+      --line: #cbd4cb;
+      --book: "Songti SC", "STSong", "Noto Serif CJK SC", SimSun, serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: #314645;
+      font: 1rem/1.86 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      overflow-wrap: anywhere;
+    }
+    main { max-width: 43rem; margin: auto; padding: 1.6rem clamp(1.1rem, 5vw, 2.6rem) 3rem; }
+    h1, h2, h3, strong { color: var(--pine); }
+    h1, h2, .letter { font-family: var(--book); }
+    h1, h2, h3 { line-height: 1.4; text-wrap: balance; }
+    h1 { font-size: clamp(1.7rem, 7.3vw, 2.6rem); margin: .35rem 0 0; letter-spacing: .02em; }
+    h2 { font-size: 1.45rem; margin: .35rem 0 .5rem; }
+    h3 { font-size: 1.06rem; margin: 1.35rem 0 .3rem; }
+    p { margin: .5rem 0 .85rem; }
+    a { color: var(--pine); text-underline-offset: .24em; }
+    a:focus-visible { outline: 2px solid var(--brick); outline-offset: 2px; }
+    .heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+    .date, .chapter { color: var(--brick); font-size: .83rem; font-weight: 600; letter-spacing: .06em; }
+    .stamp {
+      flex: none; position: relative; width: 4.1rem; height: 4.9rem; transform: rotate(7deg);
+      border: 3px dashed var(--paper); box-shadow: inset 0 0 0 3px #e8eadf;
+      background: radial-gradient(circle at 68% 23%, #fff2ce 0 8%, transparent 9%),
+                  radial-gradient(ellipse 86% 46% at 26% 96%, #f5f6ee 66%, transparent 68%),
+                  radial-gradient(ellipse 76% 65% at 92% 106%, #ceded8 71%, transparent 73%), var(--pine);
+    }
+    .stamp::before, .stamp::after {
+      content: ""; position: absolute; inset: 30% 47% 18% 14%; background: #689391;
+      clip-path: polygon(50% 0, 86% 39%, 70% 39%, 96% 69%, 77% 69%, 100% 100%, 0 100%, 23% 69%, 4% 69%, 30% 39%, 14% 39%);
+    }
+    .stamp::after { inset: 47% 25% 17% 46%; background: #426e67; }
+    .stamp i {
+      position: absolute; display: block; width: 2px; height: 2px; top: 20%; left: 22%;
+      border-radius: 50%; background: white;
+      box-shadow: .64rem .32rem white, 1.28rem 1rem white, 2.3rem .81rem white, 2.16rem 1.6rem white, -.2rem 1.1rem white;
+    }
+    .letter { font-size: 1.08rem; color: var(--pine); margin: 1.35rem 0; }
+    nav {
+      border-block: 1px solid var(--line); padding: .45rem 0;
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.6rem), 1fr));
+    }
+    nav a { display: flex; gap: .5rem; align-items: center; min-height: 44px; text-decoration: none; }
+    nav span { color: var(--brick); font: italic 1rem Georgia, serif; }
+    section { padding: 2rem 0 1.25rem; }
+    section + section { border-top: 1px dashed var(--line); }
+    .path { color: #476966; font-size: .93rem; margin: .25rem 0 1.1rem; line-height: 1.65; }
+    blockquote {
+      padding: .7rem 1rem; margin: 1rem 0; border-left: 3px solid var(--brick);
+      background: #f5eee2; font-family: var(--book); color: #663a2d;
+    }
+    details { border-block: 1px solid var(--line); margin: 1.2rem 0; }
+    summary { padding: .65rem 0; color: var(--pine); font-weight: 600; cursor: pointer; }
+    footer { text-align: center; color: var(--pine); padding-top: .8rem; }
+    footer a { display: inline-block; padding: .65rem; font-size: .9rem; }
+    footer .letter { margin: .5rem 0; }
+    @media (max-width: 355px) {
+      .stamp { display: none; }
+      nav { grid-template-columns: 1fr 1fr; font-size: .93rem; }
+    }
+    @media print { nav, footer a { display: none; } h2, h3 { break-after: avoid; } }
+  </style>
+</head>
+<body>
+  <main id="top">
+    <header>
+      <div class="heading">
+        <div>
+          <div class="date"><time datetime="2026-12-27">12 月 27 日</time> · 2026 冬日更新</div>
+          <h1>雪落，故事未完</h1>
+        </div>
+        <div class="stamp" aria-hidden="true"><i></i></div>
+      </div>
+      <p class="letter">写给还在等下一章的你，</p>
+      <p>年末了。你和 TA 写到哪儿了？也许第一章里藏起来的那封信，写到今天，才终于有人要拆开。</p>
+      <p>这次，我们给长故事添了目录。写累了，去彼方等一场雪，或者去 TA 的梦里，领回一件失物。</p>
+    </header>
+
+    <nav aria-label="这封信的目录">
+      <a href="#story"><span>01</span>剧情记忆</a>
+      <a href="#cat"><span>02</span>黑猫织雪</a>
+      <a href="#snow"><span>03</span>彼方 SAR</a>
+      <a href="#dream"><span>04</span>梦的失物招领</a>
+    </nav>
+
+    <section id="story">
+      <div class="chapter">01　虚构剧场</div>
+      <h2>写到很远，还记得那封信</h2>
+      <p class="path">见面 → 剧情 → 虚构剧场 → 剧情设置 → 记忆设置</p>
+      <p>直接开写就好。输入栏留空，点「继续」让故事往前走。写下动作或对白，原来的按钮就变成「发送」。已有的阅读美化仍沿用原布局。</p>
+      <blockquote>初雪那晚，阿遥把辞行信藏进车站的旧钟里。站长看见她爬上梯子，却没看清她手里拿着什么。</blockquote>
+
+      <h3>谁见过那封信？</h3>
+      <p>打开「世界状态」，看看信的去向和站长的知情范围。模型会在续写时一并更新发生变化的条目。若它误写了「站长读过信」，可以直接改成「只看见梯子」，勾选「固定这条设定」再保存。等站长真正拆信时，记得取消固定。</p>
+      <p>点「查看变化与原文」能找到事情发生的楼层。遇到「待核对」可以手动补齐，正文会保留。</p>
+      <p>在「剧情记忆 → 按类别调整」里，<strong>记录</strong>管今后整理什么，<strong>召回</strong>管续写时带上什么。主线始终归档。人物关系、人物地位、场景变化、氛围变化、伏笔约定、物品去向和知情范围都能分开选。关闭召回不会删除旧档，原文里已经写出的秘密仍可能被模型读到。</p>
+
+      <h3>很多章后，再写一句「钟停了」</h3>
+      <p>续写时会参考当前世界状态，带上前情目录，再根据这一句和最近几层正文找回相关往事。即使只点「继续」，默认也会带上已有目录。推进后点「本轮前情」，就能看这次实际带入了哪些剧情文字。</p>
+      <p>配好 Embedding（向量模型）后，新故事默认用<strong>独立向量</strong>，按意思查找本分支里的旧事。没有配置时默认用<strong>事件盒</strong>，把一段剧情收成可回看的摘要。已有故事保留原来的归档方式。</p>
+      <details>
+        <summary>目录怎么整理？能先改再存吗？</summary>
+        <p>默认攒到 40 层未归档内容时开始整理。一次推进和一次回复各算一层。为了写得连贯，会留下最近至少 5 层，尽量保留完整的一轮。比如前 40 层严格一来一回，会先整理前 34 层。</p>
+        <p>每批先写一段主线提要。长段建议 200–400 字，交代时间、地点、人物、行动和后果，也写清关系、地位和氛围怎么变了。目录超过 20 批时，较早的章节会合卷，最近 10 批仍分开列，目录总长约 3600 字以内。原档依然可以逐批查找。</p>
+        <p>想自己把关，打开「归档前确认」。点「校对归档」能改文字、补剧情日期，也能把光标放在两件事之间，点「从光标拆开」。确认后才归档。想自己定断章位置，可以选「手动总结」。</p>
+      </details>
+
+      <h3>如果那天，阿遥把信递了出去呢？</h3>
+      <p>长按藏信之前的楼层，选「从这一层开分支」。在「分支时间轴」里可以标上「初雪夜」，也能随时回到原来的故事。两条线从这里分开，各自续写，之后的世界状态和往事也各自保存。</p>
+
+      <h3>故事和日常，分别记住</h3>
+      <p>新虚构剧情默认关闭「记忆输入」，旧剧情保留原选择。打开后，可以让角色带着日常记忆和近期聊天进入故事。每位角色可选最近 0–500 条原文，填 0 只带记忆。</p>
+      <p><strong>虚构剧情不会自动写回普通聊天或记忆宫殿。</strong>普通聊天也不会去搜剧情档案。想让 TA 记住一起写故事的这一天，可以在右上角「剧情档案」按人物、日期或线索找到事件盒和向量批次，勾选一份或多份，点「写创作纪念」。</p>
+      <blockquote>今天我们给《旧钟》写了两个结局。你喜欢那封送出去的信，我喜欢站长一直替她保留那架梯子。</blockquote>
+      <p>选一位已开启记忆宫殿的参演角色，逐份写下 1–400 字摘记，预览后确认。只有你写下的纪念会带着剧情模式、作品、分支与出处，按<strong>实际保存时间</strong>进入 TA 的记忆宫殿。故事里的初雪夜留在故事里。以后删改剧情，已存的纪念仍会保留。</p>
+      <p>创作纪念本身不会作为角色记忆带回剧场。若你们在日常聊天里讨论过结局，想避免提前揭晓，可以把该角色的「最近原文」设为 0。</p>
+    </section>
+
+    <section id="cat">
+      <div class="chapter">02　内置白框</div>
+      <h2>黑猫织雪，给聊天换条围巾</h2>
+      <p class="path">聊天装扮 → 白框 → 内置白框 → 黑猫织雪</p>
+      <p>先试用，再挑想一起看雪的角色。点心形头像或名字切换会话，点情绪那一行看完整内容。右上角的星星用来生成回复，生成中点方形就能停下。习惯把生成键放在底部的朋友，照旧用底部按键。</p>
+      <p>雪人气泡里是最近一次的 Token 用量。换成自己的聊天背景后，围巾猫会让出壁纸的位置，顶栏和功能图标仍然保留。原来的提示音也会留下。</p>
+      <h3>桌面也多了五张手绘图标</h3>
+      <p>内置「SULLY」桌面补上了同行、空间管家、应用管理、生活记录和随行桌宠。识别到原主题后，打开应用就会自动填好空位。自己换过的图、壁纸和小组件都会保留。</p>
+    </section>
+
+    <section id="snow">
+      <div class="chapter">03　彼方 · SAR</div>
+      <h2>请艾文下一场雪</h2>
+      <p class="path">彼方 → SAR 活动室 → 开启常驻 NPC</p>
+      <p>还没解锁人造气候的话，进入彼方先读凯恩和艾文的雪喷雾故事。读到最后点「解锁人造气候」，水域当天免费下雪。点「去水域钓鱼」，试试能不能遇见雪灯鱼。凯恩的更新通知留到下次打开彼方再读。</p>
+      <p>之后找艾文，聊完选「修改气候」。晴朗、多云、有雨、雷暴、起雾、降雪都能预览当季活跃的鱼。湖景也随天气变化。确认后才扣次数，你和角色都能在新天气里钓鱼。</p>
+      <p>每个用户空间<strong>每周可改 2 次</strong>，按设备时间在周一零点补满。次日零点恢复原来的真实或模拟天气。正在钓的那一竿照旧，休渔期也照旧。</p>
+      <h3>逛逛新货架，扭一枚新芯片</h3>
+      <p>模块商店换了卡面，扭蛋机也重新布置了。顶部切换「异界异格」和「异界坐标」，轻触扭蛋揭开卡面，点「藏品」翻看已经收集的芯片。</p>
+      <p>商店新添 <strong>10 种模块</strong>。买好后进「模块袋」，选模块和已接入彼方的角色，点「确认装载」。试试「QQ人出没」，听 TA 用拟声词演小动作。换成「纯颜文字模式」后，猜不出表情的意思，还能切回「原台词」。</p>
+      <details>
+        <summary>还有哪八种新模块？</summary>
+        <p>术力口过载、绝交信草稿、上班对接中、突然年下、突然年上、霸总发言权、鹦鹉学舌、抖音烂梗上头。年下和年上只改变说话的口吻，年龄和关系保持原样。</p>
+        <p>每天随机上架 5 枚，可以免费换货架 3 次。给角色装载后可用 10 次成功互动，在「模块」悬浮窗能看剩余次数，也能提前结束。</p>
+      </details>
+    </section>
+
+    <section id="dream">
+      <div class="chapter">04　小小窝 · 梦境剧场</div>
+      <h2>《梦的失物招领》开门了</h2>
+      <p class="path">小小窝 → 进入角色的房间 → 左侧月亮「梦境」</p>
+      <p>入梦前点系列名，在「喵梦盲盒」和「梦的失物招领」之间自由切换，再点「走进 TA 的梦」。轻触逐片读，上下滑动回看。点「醒来」收下藏品，结束页还能点「换个系列」。两个系列共用每位角色每天最多 3 场的次数。</p>
+      <p>新系列有 6 款常规梦和 1 款隐藏梦。打开「盲盒收藏册 → 梦的失物招领」，就能翻看《夜之藏书票》。<strong>还没拾获的名字和图案都保密。</strong>点小图放大，收下两款后可左右滑动翻看。</p>
+      <p>想再梦一次，点「再看一遍」或翻开「梦的残页」。同一场失物梦会重新排版，字句保留，画面会变。重看不再请求模型，也不会重复领取藏品。</p>
+    </section>
+
+    <section id="fixes">
+      <div class="chapter">附记</div>
+      <h2>三处小修补</h2>
+      <p><strong>锁屏和桌面。</strong>锁屏、桌面组件和聊天图标共用未读数。后台来信后刷新或重开，红点会留到你在前台读到对应消息。旧版已经丢失的红点无法补回。</p>
+      <p><strong>桌宠。</strong>晃晕、炸毛或叹气时，发饰和衣片会沿着你摆好的位置动，修复了动作切换时装扮跳回原位的问题。</p>
+      <p><strong>特别时光《第五分钟》。</strong>只要接口持续传来新的正文或思考内容，超过五分钟也能继续生成。长请求连续五分钟没有新内容才超时，窗边闲话等短请求等两分钟。</p>
+    </section>
+    <footer>
+      <div aria-hidden="true">❄</div>
+      <p class="letter">愿你和 TA，还有很多个下一章。</p>
+      <a href="#top">回到信首 ↑</a>
+    </footer>
+  </main>
+</body>
+</html>

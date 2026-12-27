@@ -1,5 +1,6 @@
 import MeetingAppearanceControl from '../MeetingAppearanceControl';
-import {meetingAppearance, MEETING_READING_CSS, meetingCustomCss, STORY_TEXT_SIZE_CSS} from '../../../utils/meetingAppearance';
+import composerCss from './storyComposer.css?raw';
+import {meetingAppearance, MEETING_READING_CSS, storyComposerAppearance, STORY_TEXT_SIZE_CSS} from '../../../utils/meetingAppearance';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Moon, Palette, Sparkle, SquaresFour, Sun, X } from '@phosphor-icons/react';
@@ -16,6 +17,7 @@ interface StoryAppearance {
 
 interface StoryThemeContextValue {
     appearance: StoryAppearance;
+    gameComposer: boolean;
     setColor: (value: StoryColorMode) => void;
     setDecor: (value: StoryDecorMode) => void;
 }
@@ -24,6 +26,7 @@ const STORAGE_KEY = STORY_THEATER_APPEARANCE_STORAGE_KEY;
 const STORY_APPEARANCE_HISTORY_KEY = '__sullyStoryAppearance';
 const DEFAULT_APPEARANCE: StoryAppearance = { color: 'light', decor: 'plain' };
 const StoryThemeContext = createContext<StoryThemeContextValue | null>(null);
+export const useGameComposer = () => useContext(StoryThemeContext)?.gameComposer ?? true;
 
 function readAppearance(): StoryAppearance {
     try {
@@ -45,13 +48,14 @@ const STORY_THEME_CSS = `
   --story-surface: #fffdfa;
   --story-raised: #ffffff;
   --story-ink: #243047;
-  --story-muted: #5b687c;
+  --story-muted: #57657a;
   --story-faint: #aeb7c6;
   --story-line: #dce1e8;
   --story-soft: #e9edf2;
   --story-accent: #7c3aed;
   --story-accent-soft: #ede9fe;
   --story-accent-ink: #6d28d9;
+  --story-on-accent: #fff;
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -71,6 +75,7 @@ const STORY_THEME_CSS = `
   --story-accent: #ad8bff;
   --story-accent-soft: #2e2548;
   --story-accent-ink: #c8b4ff;
+  --story-on-accent: #211533;
   color-scheme: dark;
 }
 .story-theme.story-decor-cinema {
@@ -138,7 +143,121 @@ const STORY_THEME_CSS = `
 .story-theme .story-safe-header { padding-top: max(1.25rem, var(--chrome-top)); }
 .story-theme .story-safe-footer { padding-bottom: calc(var(--safe-bottom) + 12px); }
 .story-theme .story-safe-sheet { padding-bottom: calc(var(--safe-bottom) + 18px); }
+.story-theme .story-writing {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+  max-height: 65%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--story-bg);
+}
+.story-theme .story-writing > div {
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.story-theme .story-writing .story-composer { flex-shrink: 0; }
+.story-theme .story-affinity {
+  margin-bottom: 8px;
+  min-height: 0;
+  padding: 2px 14px 14px;
+  overflow-y: auto;
+  background: var(--story-raised);
+  border: 1px solid var(--story-line);
+  border-radius: 20px;
+  accent-color: var(--story-accent-ink);
+}
+.story-theme :is(.story-affinity, .story-affinity-fields) button { min-height: 44px; }
+.story-theme .story-affinity input[type=range] { cursor: pointer; }
+.story-theme .story-actor-choice[aria-pressed=true] { color: var(--story-accent-ink); background: var(--story-accent-soft); font-weight: 600; }
+.story-theme :is(button, summary, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--story-accent-ink);
+  outline-offset: 2px;
+}
+.story-theme :is(button, summary, label:has(input[type="checkbox"])) {
+  touch-action: manipulation;
+}
+.story-theme :is(.story-toolbar, .story-setup, .story-world) :is(button:not(:disabled), summary) {
+  cursor: pointer;
+  transition: background-color .14s, opacity .12s;
+}
+.story-theme :is(.story-toolbar, .story-setup, .story-world) :is(button:not(:disabled), summary):active {
+  opacity: .7;
+}
+.story-theme .story-toolbar :is(button,summary) { min-height: 44px; }
+.story-theme .story-toolbar button { min-width: 44px; }
+.story-theme .story-toolbar :is(.meeting-story-label,.meeting-story-meta) { line-height: 1.45; }
+.story-theme .story-setup :is(input:not([type="checkbox"]), textarea, select) { font-size: max(1rem, 16px); }
+.story-theme .story-setup input.story-title { font-size: 1.75rem; }
+.story-theme .story-setup :is(button,select,input:not([type="checkbox"])) { min-height: 44px; }
+.story-theme .story-setup input[type="checkbox"] { accent-color: var(--story-accent-ink); }
+.story-theme .story-setup .story-primary { background: var(--story-accent-ink); color: var(--story-on-accent); }
+.story-theme .story-setup .story-choice {
+  min-width: 0; padding: .5rem .125rem; border-radius: .65rem; font-size: .8125rem; line-height: 1.4;
+  color: var(--story-ink); overflow-wrap: anywhere;
+}
+.story-theme .story-setup .story-choice[aria-pressed="true"] {
+  background: var(--story-raised); color: var(--story-accent-ink); font-weight: 700;
+  box-shadow: inset 0 0 0 1.5px var(--story-accent-ink);
+}
+.story-theme .story-setup .story-choice:disabled:not([aria-pressed="true"]) { color: var(--story-muted); }
+.story-theme .story-setup .story-switch-track {
+  display: flex; width: 42px; padding: 3px; background: var(--story-muted); border-radius: 9999px;
+}
+.story-theme .story-setup .story-switch-track > span {
+  width: 18px; height: 18px; background: var(--story-on-accent); border-radius: 50%; transition: transform .15s;
+}
+.story-theme .story-setup [aria-pressed="true"] .story-switch-track { background: var(--story-accent-ink); }
+.story-theme .story-setup [aria-pressed="true"] .story-switch-track > span { transform: translateX(18px); }
+.story-theme .story-setup button:disabled .story-switch-track { opacity: .6; }
+.story-theme .story-setup summary::-webkit-details-marker { display: none; }
+.story-theme .story-setup details[open] > summary .story-disclosure { transform: rotate(180deg); }
+.story-theme .story-toolbar .story-header-tools { display: flex; align-items: center; gap: 8px; }
+.story-theme .story-toolbar .story-header-tools button { display: grid; place-items: center; border-radius: 50%; }
+.story-theme .story-toolbar .story-header-tools button:not(:disabled):active { background: var(--story-accent-soft); }
+.story-theme .story-toolbar {
+  container: story-bar / inline-size;
+  flex-shrink: 1;
+  min-height: 0;
+  max-height: min(54dvh, 54%);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding: 8px;
+}
+.story-theme .story-toolbar :is(button,dt,dd) { overflow-wrap: anywhere; }
+.story-theme .story-toolbar .story-header-tools button { flex-shrink: 0; }
+.story-theme .story-toolbar .story-header-info[aria-expanded="true"] { background: var(--story-accent-soft); }
+.story-theme .story-toolbar .story-header-info { min-height: 48px; }
+.story-theme .story-toolbar .story-cast > * { border-color: var(--story-bg); width: 28px; height: 28px; font-size: 12px; }
+@container story-bar (max-width: 20rem) {
+  .story-theme .story-toolbar .story-header-tools { gap: 2px; }
+  .story-theme .story-header-info .story-cast > :nth-child(n+2) { display: none; }
+}
+@container story-bar (max-width: 16rem) {
+  .story-theme .story-header-info .story-cast { display: none; }
+}
+@media (max-height: 480px) {
+  .story-theme .story-toolbar { max-height: 40%; }
+  .story-theme .story-writing { max-height: 57%; }
+  .story-theme .story-writing.story-safe-footer { padding-bottom: calc(var(--safe-bottom) + 6px); }
+}
+@media (max-height: 480px) and (min-width: 620px) {
+  .story-theme .story-toolbar { max-height: 47%; min-height: min(47%, calc(var(--chrome-top) + 56px + 1px)); }
+  .story-theme .story-toolbar > div > :nth-child(2) { margin-bottom: 0; }
+  .story-theme .story-toolbar > div {
+    max-width: none;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    align-items: center;
+  }
+  .story-theme .story-toolbar > div > * { min-width: 0; }
+  .story-theme .story-toolbar > div > :nth-child(n+3) { grid-column: 1 / -1; }
+  .story-theme .story-toolbar nav { justify-content: center; gap: 1.5rem; }
+}
 .story-theme .story-page-scroll {
+  scroll-padding-block: 12px;
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
@@ -188,8 +307,8 @@ export const StoryTheaterThemeProvider: React.FC<React.PropsWithChildren> = ({ c
     const [appearance, setAppearance] = useState<StoryAppearance>(readAppearance);
     const {theme} = useOS();
     const reading = meetingAppearance(theme.storyAppearance);
+    const { game, customCss } = useMemo(() => storyComposerAppearance(theme.storyAppearance), [theme.storyAppearance]);
     const color = reading.id === 'none' ? appearance.color : reading.id === 'night' ? 'dark' : 'light';
-    const customCss = meetingCustomCss(theme.storyAppearance);
 
     useEffect(() => {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(appearance));
@@ -197,13 +316,14 @@ export const StoryTheaterThemeProvider: React.FC<React.PropsWithChildren> = ({ c
 
     const value = useMemo<StoryThemeContextValue>(() => ({
         appearance,
+        gameComposer: game,
         setColor: color => setAppearance(current => ({ ...current, color })),
         setDecor: decor => setAppearance(current => ({ ...current, decor })),
-    }), [appearance]);
+    }), [appearance, game]);
 
     return <StoryThemeContext.Provider value={value}>
         <div data-sully-own-chrome={customCss ? '' : undefined} className={`story-theme story-theme-${color} story-decor-${appearance.decor} h-full w-full min-h-0 ${reading.id!=='none'?'meeting-reading':''}`} data-reading-preset={reading.id} data-statusbar-tone={color === 'dark' ? 'light' : undefined}>
-            <style>{STORY_THEME_CSS + STORY_TEXT_SIZE_CSS + MEETING_READING_CSS + '\n' + customCss}</style>
+            <style>{STORY_THEME_CSS + STORY_TEXT_SIZE_CSS + (game ? composerCss : '') + MEETING_READING_CSS + '\n' + customCss}</style>
             {children}
         </div>
     </StoryThemeContext.Provider>;

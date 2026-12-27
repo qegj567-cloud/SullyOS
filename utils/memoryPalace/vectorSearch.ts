@@ -106,7 +106,8 @@ export async function vectorSearch(
     // 注意：远程 RPC 已内置 archived=false 过滤
     if (remoteConfig && await canSearchRemote(remoteConfig, charId)) {
         try {
-            return await remoteSearch(remoteConfig, queryVector, charId, threshold, topK);
+            const hits = await remoteSearch(remoteConfig, queryVector, charId, threshold, topK);
+            return hits.filter(hit => hit.node.charId === charId);
         } catch (error) {
             rpcCooldown.set(configKey(remoteConfig), Date.now() + 60000);
             console.warn('[vectorSearch] 远程检索暂不可用，本次使用本地向量', error);
@@ -143,7 +144,7 @@ export async function vectorSearch(
     const results: VectorSearchResult[] = [];
     for (let i = 0; i < scored.length; i++) {
         const node = nodes[i];
-        if (node && !node.archived) {
+        if (node?.charId === charId && !node.archived) {
             results.push({ node, similarity: scored[i].similarity });
         }
     }
