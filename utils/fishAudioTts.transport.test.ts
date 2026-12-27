@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { synthesizeSpeechFishDetailed } from './fishAudioTts';
+import * as fishCatalog from './fishAudioModels';
 import { getCachedTts, saveCachedTts } from './ttsCache';
 vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => false }, CapacitorHttp: {} }));
 vi.mock('./ttsCache', () => ({ hashTtsParams: () => 'fish-test', getCachedTts: vi.fn(), saveCachedTts: vi.fn(async () => {}) }));
@@ -8,6 +9,27 @@ const char = { id: 'c', voiceProfile: { fishReferenceId: 'test-reference', fishM
 const api = { fishAudioApiKey: 'test-only', fishAudioModel: 's2.1-pro', ttsProvider: 'fishaudio' } as any;
 beforeEach(() => { vi.clearAllMocks(); vi.mocked(getCachedTts).mockResolvedValue(null); });
 afterEach(() => vi.unstubAllGlobals());
+
+it('新型号按原值转发，已从最新清单消失的角色型号不发请求，已缓存的声音不受影响', async () => {
+  vi.stubGlobal('window', { location: { protocol: 'https:', hostname: 'friedsully.com' } });
+  const transport = vi.fn(async (_url: string) => new Response(new Blob(['audio'], { type: 'audio/mpeg' })));
+  vi.stubGlobal('fetch', transport);
+  const selected = { ...api, fishAudioModel: 's4-pro' };
+  const following = { ...char, voiceProfile: { ...char.voiceProfile, fishModel: '  ' } };
+  const request = (actor: typeof char) => synthesizeSpeechFishDetailed('模拟短句', actor, selected);
+  const catalog = vi.spyOn(fishCatalog, 'getRefreshedFishAudioModels').mockReturnValue(undefined);
+  try {
+    URL.revokeObjectURL((await request(following)).url);
+    expect(transport.mock.calls[0][0]).toMatch(/model=s4-pro$/);
+    catalog.mockReturnValue(['s4-pro']);
+    await expect(request(char)).rejects.toThrow('计费');
+    vi.mocked(getCachedTts).mockResolvedValueOnce(new Blob(['cached']));
+    URL.revokeObjectURL((await request(char)).url);
+    expect(transport).toHaveBeenCalledOnce();
+  } finally {
+    catalog.mockRestore();
+  }
+});
 
 it.each(['friedsully.com', 'test.friedsully.com', 'sully-os-test.example.workers.dev'])('uses the existing Worker Fish route on %s', async hostname => {
   vi.stubGlobal('window', { location: { protocol: 'https:', hostname } });

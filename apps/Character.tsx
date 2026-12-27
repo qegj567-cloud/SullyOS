@@ -41,6 +41,7 @@ import { fetchMiniMaxVoices, MiniMaxVoiceItem } from '../utils/minimaxVoice';
 import { resolveMiniMaxApiKey } from '../utils/minimaxApiKey';
 import { normalizeElevenLabsVoiceId, synthesizeSpeechElevenLabsDetailed } from '../utils/elevenLabsTts';
 import { isElevenLabsV4Model } from '../utils/elevenLabsModels';
+import SpeechModelField from '../components/settings/SpeechModelField';
 import { resolveFishModel, supportsFishSpeed } from '../utils/fishAudioTts';
 import { normalizeUserImpression } from '../utils/impression';
 import { parseGeneratedImpression } from '../utils/impressionGeneration';
@@ -1714,7 +1715,7 @@ ${isInitialGeneration ? `
                                    </p>
                                </div>
 
-                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                               <div className="space-y-1">
                                    <input
                                        value={formData.voiceProfile?.voiceId || ''}
                                        onChange={(e) => handleChange('voiceProfile', {
@@ -1729,19 +1730,17 @@ ${isInitialGeneration ? `
                                        className={FIELD_CLASS}
                                        placeholder="voice_id（可直接贴）"
                                    />
-                                   <input
+                                   <SpeechModelField provider="minimax" region={apiConfig.minimaxRegion}
                                        value={formData.voiceProfile?.model || 'speech-2.8-hd'}
-                                       onChange={(e) => handleChange('voiceProfile', {
+                                       onChange={model => handleChange('voiceProfile', {
                                            ...(formData.voiceProfile || {}),
                                            provider: 'minimax',
                                            voiceId: formData.voiceProfile?.voiceId || '',
                                            voiceName: formData.voiceProfile?.voiceName || '',
                                            source: formData.voiceProfile?.source || 'custom',
-                                           model: e.target.value,
+                                           model,
                                            notes: formData.voiceProfile?.notes || '',
                                        })}
-                                       className={FIELD_CLASS}
-                                       placeholder="TTS 模型（默认 speech-2.8-hd）"
                                    />
                                </div>
 
@@ -1758,6 +1757,11 @@ ${isInitialGeneration ? `
                                        placeholder="粘贴 reference_id 或整条 fish.audio 链接"
                                    />
                                    <p className={FIELD_HELP_CLASS}>从 fish.audio 选好音色后，把那一页的链接（含 ?modelId=…）或 32 位 id 直接贴进来都行，会自动识别。设置里语音选「鱼声 Fish」后该角色就用它合成；与上面的 MiniMax voice_id 各存各的。</p>
+                                   <SpeechModelField provider="fishaudio" follow={resolveFishModel(null, apiConfig)}
+                                       value={formData.voiceProfile?.fishModel?.trim() ? resolveFishModel(formData, apiConfig) : ''}
+                                       onChange={id => handleChange('voiceProfile', {
+                                           ...(formData.voiceProfile || {}), fishModel: id || undefined,
+                                       })} />
                                </div>
 
                                {/* ElevenLabs 音色：角色独立保存，设置页只负责 Key / 模型。 */}

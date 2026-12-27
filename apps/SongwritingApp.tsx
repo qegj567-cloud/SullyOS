@@ -3,7 +3,7 @@ import { loadCharacterContextMessages } from '../utils/chatContextRange';
 
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useOS } from '../context/OSContext';
-import { SongSheet, SongLine, SongComment, SongMood, SongGenre, SongAudio, MusicProvider, SongTemplateSection, LyricCoWritingStyle, AppID } from '../types';
+import { SongSheet, SongLine, SongComment, SongMood, SongGenre, SongAudio, RecordingProvider, SongTemplateSection, LyricCoWritingStyle, AppID } from '../types';
 import {
     SONG_GENRES,
     SONG_MOODS,
@@ -33,12 +33,13 @@ import {
     VOICE_PRESETS,
     type AceStepInput,
 } from '../utils/aceStepApi';
+import { recordingAvailability, selectedRecordingProvider } from '../utils/songRecording';
+import { shareOrDownloadBlob } from '../utils/shareExport';
 import {
     synthesizeSongMinimax,
-    buildMinimaxMusicPrompt,
+    MiniMaxMusicAccessError,
     buildMinimaxMusicLyrics,
     hashMinimaxMusicInputs,
-    loadMinimaxMusicBlob,
     type MinimaxMusicInput,
 } from '../utils/minimaxMusic';
 import { C as MusicC, Sparkle, CrossStar, GlassProgress, MetaChip } from './music/MusicUI';
@@ -48,7 +49,7 @@ import BackButton from '../components/os/BackButton';
 import {
     Check, PencilSimple,
     Sparkle as SparkleP, Butterfly, Feather, Lightning, MicrophoneStage,
-    MusicNotes, Wind, Cookie, UsersThree, Heart, Diamond, MusicNoteSimple,
+    MusicNotes, Wind, Cookie, UsersThree, Diamond, MusicNoteSimple,
     HeartStraight, UploadSimple, ChatCircleDots, BookOpenText, ArrowsClockwise,
     Plus, Trash,
 } from '@phosphor-icons/react';
@@ -76,8 +77,7 @@ const VOICE_ICONS: Record<string, React.ComponentType<any>> = {
 };
 
 // Phosphor icon map for music providers (used in modal segmented picker)
-const PROVIDER_ICONS: Record<string, React.ComponentType<any>> = {
-    'minimax-free': Heart,
+const PROVIDER_ICONS: Record<RecordingProvider, React.ComponentType<any>> = {
     'minimax-paid': Diamond,
     'ace-step':     MusicNoteSimple,
 };
@@ -247,6 +247,7 @@ const SongwritingApp: React.FC = () => {
     const [isGeneratingAudio, setIsGeneratingAudio] = useState(false);
     const [audioGenStatus, setAudioGenStatus] = useState<string>('');
     const [audioError, setAudioError] = useState<string | null>(null);
+    const [unsavedTake, setUnsavedTake] = useState<Blob | null>(null);
     const audioAbortRef = useRef<AbortController | null>(null);
     // Track which song the current blob: URL belongs to so we can revoke it on switch
     const currentAudioOwnerRef = useRef<string | null>(null);
@@ -257,9 +258,8 @@ const SongwritingApp: React.FC = () => {
     const [promptGuidance, setPromptGuidance] = useState('');
     const [promptDraft, setPromptDraft] = useState('');
     const [isAiWritingPrompt, setIsAiWritingPrompt] = useState(false);
-    // Active music provider for the modal — defaults to whichever key the user has,
-    // preferring free MiniMax over paid ACE-Step. Saved per song via SongSheet.musicProvider.
-    const [provider, setProvider] = useState<MusicProvider>('minimax-free');
+    const [provider, setProvider] = useState<RecordingProvider | null>(null);
+    const confirmingRecording = useRef<symbol | null>(null);
     // Custom shizuku-styled audio player state (replaces <audio controls>)
     const audioElRef = useRef<HTMLAudioElement | null>(null);
     const [isPlaying, setIsPlaying] = useState(false);
@@ -1087,21 +1087,10 @@ const SongwritingApp: React.FC = () => {
 
     // --- ACE-Step audio synth (preview view) ---
 
-    // Provider availability — detected from configured keys
-    const hasMiniMaxKey = !!(apiConfig.minimaxApiKey || apiConfig.apiKey);
-    const hasReplicateKey = !!apiConfig.aceStepApiKey?.trim();
-
-    /** Pick the best default provider given keys + previous song setting. */
-    const pickDefaultProvider = useCallback((song?: SongSheet | null): MusicProvider => {
-        if (song?.musicProvider) {
-            // Honor previous choice if its key is still configured
-            if (song.musicProvider === 'ace-step' && hasReplicateKey) return 'ace-step';
-            if (song.musicProvider !== 'ace-step' && hasMiniMaxKey) return song.musicProvider;
-        }
-        if (hasMiniMaxKey) return 'minimax-free';
-        if (hasReplicateKey) return 'ace-step';
-        return 'minimax-free'; // best fallback — modal will warn
-    }, [hasMiniMaxKey, hasReplicateKey]);
+    const available = useMemo(() => recordingAvailability(apiConfig), [apiConfig]);
+    const readyProvider = selectedRecordingProvider(provider, available);
+    const canRecord = !!readyProvider && cooldownSecsLeft === 0 && !!promptDraft.trim() && !isGeneratingAudio;
+    const hasRecordingKey = available['minimax-paid'] || available['ace-step'];
 
     // Per-song voice preset persistence + reset provider on song switch
     const voicePresetStorageKey = (songId: string) => `ace-step:voice:${songId}`;
@@ -1113,8 +1102,9 @@ const SongwritingApp: React.FC = () => {
         } catch {
             setVoicePresetIdState('auto');
         }
-        setProvider(pickDefaultProvider(activeSong));
-    }, [activeSong?.id, pickDefaultProvider]);
+        setAudioError(null);
+        setUnsavedTake(null);
+    }, [activeSong?.id]);
     const setVoicePresetId = useCallback((id: string) => {
         setVoicePresetIdState(id);
         if (activeSong?.id) {
@@ -1170,8 +1160,13 @@ const SongwritingApp: React.FC = () => {
 
     // Cancel any in-flight generation when the component unmounts or song changes.
     useEffect(() => {
+        setIsGeneratingAudio(false);
         return () => {
-            audioAbortRef.current?.abort();
+            confirmingRecording.current = null;
+            if (audioAbortRef.current) {
+                audioAbortRef.current.abort();
+                markRegenerating(null);
+            }
             audioAbortRef.current = null;
         };
     }, [activeSong?.id]);
@@ -1180,21 +1175,8 @@ const SongwritingApp: React.FC = () => {
      * Run a synth with the given provider + style prompt string. Single source
      * of truth for both modal confirm and "重录" button.
      */
-    const runSynth = async (providerArg: MusicProvider, promptArg: string) => {
-        if (!activeSong) return;
-
-        // Provider-specific key check
-        if (providerArg === 'ace-step') {
-            if (!apiConfig.aceStepApiKey?.trim()) {
-                addToast('请先在「设置」里填 Replicate API Token', 'error');
-                return;
-            }
-        } else {
-            if (!apiConfig.minimaxApiKey && !apiConfig.apiKey) {
-                addToast('请先在「设置」里填 MiniMax API Key', 'error');
-                return;
-            }
-        }
+    const runSynth = async (providerArg: RecordingProvider, promptArg: string) => {
+        if (!activeSong || !selectedRecordingProvider(providerArg, available)) return;
 
         // Cooldown gate — protects sfworker / MiniMax RPM
         if (cooldownSecsLeft > 0) {
@@ -1234,15 +1216,19 @@ const SongwritingApp: React.FC = () => {
             cached: '用上次生成的版本',
         };
 
+        let outcome: '成功' | '已取消' | '音乐权限受限' | '保存失败' | '失败' = '失败';
+        trackEvent('确认出歌并开始生成', { provider: providerArg });
         try {
             let assetKey: string;
             let resultUrl: string;
             let resultMime: string;
+            let resultBlob: Blob;
             let cached: boolean;
             let promptHash: string;
 
             // Wrap status callback so it updates BOTH local dock and global music app indicator
             const pushStatus = (s: string) => {
+                if (audioAbortRef.current !== ctrl || ctrl.signal.aborted) return;
                 const friendly = statusMap[s] || s;
                 setAudioGenStatus(friendly);
                 markRegenerating(localId, friendly);
@@ -1254,37 +1240,31 @@ const SongwritingApp: React.FC = () => {
                 const result = await synthesizeSong(input, apiConfig, {
                     signal: ctrl.signal,
                     onStatus: pushStatus,
-                    // Modal flow always means user wants a fresh take; cooldown +
-                    // explicit "开始录制" click already establishes intent.
                     forceRegenerate: true,
+                    deferSave: true,
                 });
                 assetKey = result.assetKey;
+                resultBlob = result.blob;
                 resultUrl = result.url;
                 resultMime = result.mimeType;
                 cached = result.cached;
                 promptHash = hashSongInputs(input);
             } else {
                 const lyrics = buildMinimaxMusicLyrics(activeSong.lines);
-                const model = providerArg === 'minimax-paid' ? 'music-2.6' : 'music-2.6-free';
-                const input: MinimaxMusicInput = { model, prompt: styleStr, lyrics };
+                const input: MinimaxMusicInput = { model: 'music-2.6', prompt: styleStr, lyrics };
                 const result = await synthesizeSongMinimax(input, apiConfig, {
                     signal: ctrl.signal,
                     onStatus: pushStatus,
                     forceRegenerate: true,
+                    deferSave: true,
                 });
                 assetKey = result.assetKey;
+                resultBlob = result.blob;
                 resultUrl = result.url;
                 resultMime = result.mimeType;
                 cached = result.cached;
                 promptHash = hashMinimaxMusicInputs(input);
             }
-
-            // Replace any previous blob URL on this song
-            if (audioUrl && currentAudioOwnerRef.current === activeSong.id) {
-                URL.revokeObjectURL(audioUrl);
-            }
-            setAudioUrl(resultUrl);
-            currentAudioOwnerRef.current = activeSong.id;
 
             const audioMeta: SongAudio = {
                 assetKey,
@@ -1295,9 +1275,28 @@ const SongwritingApp: React.FC = () => {
                 tagsUsed: styleStr,
                 lyricsLineCount: finalLines.length,
             };
-            const updated = { ...activeSong, audio: audioMeta, musicProvider: providerArg };
-            setActiveSong(updated);
-            await updateSong(activeSong.id, { audio: audioMeta, musicProvider: providerArg });
+            const changes = { audio: audioMeta, musicProvider: providerArg, aceStepCustomTags: styleStr };
+            try {
+                await updateSong(activeSong.id, changes, resultBlob);
+            } catch {
+                URL.revokeObjectURL(resultUrl);
+                outcome = '保存失败';
+                if (audioAbortRef.current === ctrl) {
+                    setUnsavedTake(resultBlob);
+                    setAudioError('录音已生成，但本机保存失败。请在离开本页前下载，避免重复付费。');
+                }
+                return;
+            }
+            outcome = '成功';
+            if (audioAbortRef.current !== ctrl) {
+                URL.revokeObjectURL(resultUrl);
+                return;
+            }
+            if (audioUrl && currentAudioOwnerRef.current === activeSong.id) URL.revokeObjectURL(audioUrl);
+            setUnsavedTake(null);
+            setAudioUrl(resultUrl);
+            currentAudioOwnerRef.current = activeSong.id;
+            setActiveSong({ ...activeSong, ...changes });
             addToast(cached ? '已命中之前生成的版本' : '出歌完成！', 'success');
 
             // ── 默认 like 点亮 ── 一生成出来就自动加入「一起写的歌」相册，
@@ -1334,24 +1333,47 @@ const SongwritingApp: React.FC = () => {
                 addToast('音乐 App 已切到新版本', 'info');
             }
         } catch (err: any) {
-            if (err?.name === 'AbortError') {
+            if (audioAbortRef.current !== ctrl) {
+                if (outcome !== '成功') outcome = '已取消';
+            } else if (outcome === '成功') {
+                addToast('音频已保存在写歌本，专辑同步失败，请稍后重试。', 'error');
+            } else if (err?.name === 'AbortError') {
+                outcome = '已取消';
                 setAudioGenStatus('已取消');
             } else {
-                console.error('[Music] generate failed', err);
-                const msg = err?.message || String(err);
+                if (err instanceof MiniMaxMusicAccessError) outcome = '音乐权限受限';
+                const msg = err?.message || '录制失败，请检查服务配置。';
                 setAudioError(msg);
-                addToast(`出歌失败: ${msg.slice(0, 60)}`, 'error');
+                addToast(`出歌失败 · ${msg.slice(0, 60)}`, 'error');
             }
         } finally {
-            setIsGeneratingAudio(false);
-            audioAbortRef.current = null;
-            // Always clear regen state, even on error/abort
-            markRegenerating(null);
+            trackEvent('出歌生成结果', { provider: providerArg, 结果: outcome });
+            if (audioAbortRef.current === ctrl) {
+                setIsGeneratingAudio(false);
+                audioAbortRef.current = null;
+                markRegenerating(null);
+            }
         }
     };
 
     const handleCancelGenerate = () => {
         audioAbortRef.current?.abort();
+    };
+
+    const downloadUnsavedTake = async () => {
+        if (!unsavedTake) return;
+        const ext = /wav/i.test(unsavedTake.type) ? 'wav' : /flac/i.test(unsavedTake.type) ? 'flac' : 'mp3';
+        try {
+            const result = await shareOrDownloadBlob({
+                blob: unsavedTake, fileName: '本次录音.' + ext, nativeChunked: true,
+                preferDownloadOnWeb: true, handlesFailure: true,
+            });
+            trackEvent('导出未保存录音', { 结果: result === 'cancelled' ? '取消' : '成功' });
+            if (result !== 'cancelled') addToast(result === 'shared' ? '已分享录音' : '已开始下载录音', 'success');
+        } catch {
+            trackEvent('导出未保存录音', { 结果: '失败' });
+            addToast('导出失败，录音仍在本页，可以重试。', 'error');
+        }
     };
 
     // ── Shizuku-styled audio player wiring ──
@@ -1392,6 +1414,7 @@ const SongwritingApp: React.FC = () => {
     /** Open the unified "AI 出歌引导" modal — also the entry point for generation. */
     const openCustomPromptModal = () => {
         if (!activeSong) return;
+        setProvider(selectedRecordingProvider(activeSong.musicProvider ?? activeSong.audio?.provider, available));
         // Pre-fill the editable tags with whatever would be sent right now
         const current = activeSong.aceStepCustomTags || buildAceStepTags(activeSong, voicePresetId);
         setPromptDraft(current);
@@ -1405,7 +1428,7 @@ const SongwritingApp: React.FC = () => {
      * passed directly (so we don't have to wait for state to flush).
      */
     const handleConfirmAndGenerate = async () => {
-        if (!activeSong) return;
+        if (!activeSong || !readyProvider || isGeneratingAudio || confirmingRecording.current) return;
         if (cooldownSecsLeft > 0) {
             addToast(`冷却中，再等 ${cooldownSecsLeft}s`, 'info');
             return;
@@ -1415,12 +1438,19 @@ const SongwritingApp: React.FC = () => {
             addToast('风格描述不能为空。', 'error');
             return;
         }
-        const updatedSong = { ...activeSong, aceStepCustomTags: tags };
-        setActiveSong(updatedSong);
-        await updateSong(activeSong.id, { aceStepCustomTags: tags });
-        setShowCustomPrompt(false);
-        runSynth(provider, tags);
-        trackEvent('确认出歌并开始生成');
+        const confirmation = Symbol();
+        confirmingRecording.current = confirmation;
+        try {
+            await updateSong(activeSong.id, { aceStepCustomTags: tags });
+            if (confirmingRecording.current !== confirmation) return;
+            setActiveSong({ ...activeSong, aceStepCustomTags: tags });
+            setShowCustomPrompt(false);
+            await runSynth(readyProvider, tags);
+        } catch {
+            addToast('未能保存风格描述，请检查本机存储空间。', 'error');
+        } finally {
+            if (confirmingRecording.current === confirmation) confirmingRecording.current = null;
+        }
     };
 
     const handleAiWritePrompt = async () => {
@@ -2554,7 +2584,7 @@ const SongwritingApp: React.FC = () => {
                             <Sparkle size={5} className="absolute bottom-3 right-1/3" color={MusicC.lavender} delay={0.6} />
                         </div>
 
-                        {audioUrl ? (
+                        {audioUrl && !isGeneratingAudio ? (
                             // ── State A: audio ready — shizuku mini player ──
                             <div className="relative flex items-center gap-3">
                                 <div
@@ -2585,7 +2615,7 @@ const SongwritingApp: React.FC = () => {
                                                 ? 'ACE-Step'
                                                 : activeSong.audio?.provider === 'minimax-paid'
                                                     ? 'MiniMax'
-                                                    : 'MiniMax · 免费'}
+                                                    : 'MiniMax · 旧版'}
                                         </MetaChip>
                                         {activeSong.audio?.generatedAt && (
                                             <span className="text-[9px]" style={{ color: MusicC.faint, fontFamily: 'monospace' }}>
@@ -2760,15 +2790,19 @@ const SongwritingApp: React.FC = () => {
                                     </span>
                                 </button>
 
-                                {audioError ? (
-                                    <div className="text-[10.5px] leading-relaxed text-center px-2 max-w-full" style={{ color: MusicC.danger }}>
-                                        <span className="font-semibold">出错：</span>{audioError}
-                                    </div>
-                                ) : (
-                                    <div className="text-[9.5px] tracking-[0.18em] text-center" style={{ color: MusicC.muted, fontFamily: 'monospace' }}>
-                                        点击配置声线/风格 · 30-60s 出一首
-                                    </div>
-                                )}
+                                {!audioError && <div className="text-[11px] text-center" style={{ color: MusicC.muted }}>
+                                    先选服务和风格，确认后付费录制
+                                </div>}
+                            </div>
+                        )}
+                        {unsavedTake && !isGeneratingAudio && (
+                            <button type="button" onClick={downloadUnsavedTake} className="w-full min-h-[44px] text-sm font-bold" style={{ color: MusicC.primary }}>
+                                下载本次录音
+                            </button>
+                        )}
+                        {audioError && (
+                            <div role="alert" className="mt-2 max-h-24 overflow-auto break-words text-[12px] leading-relaxed text-center px-2" style={{ color: MusicC.danger }}>
+                                {audioError}
                             </div>
                         )}
                     </div>
@@ -2973,21 +3007,21 @@ const SongwritingApp: React.FC = () => {
                         <>
                             <button
                                 onClick={handleConfirmAndGenerate}
-                                disabled={cooldownSecsLeft > 0 || !promptDraft.trim()}
-                                className="w-full py-3.5 rounded-xl text-[12px] font-bold tracking-[0.25em] transition-all active:scale-[0.98] disabled:opacity-50 relative overflow-hidden"
+                                disabled={!canRecord}
+                                className="w-full py-3.5 rounded-xl text-[12px] font-bold tracking-wider transition-all active:scale-[0.98] disabled:opacity-50 relative overflow-hidden"
                                 style={{
-                                    background: cooldownSecsLeft > 0
+                                    background: !canRecord
                                         ? `linear-gradient(135deg, ${MusicC.faint}, ${MusicC.muted})`
                                         : `linear-gradient(135deg, ${MusicC.primary} 0%, ${MusicC.accent} 60%, ${MusicC.lavender} 100%)`,
                                     color: 'white',
-                                    boxShadow: cooldownSecsLeft > 0
+                                    boxShadow: !canRecord
                                         ? 'none'
                                         : `0 6px 22px ${MusicC.glow}70, 0 0 60px ${MusicC.lavender}30, inset 0 1px 0 rgba(255,255,255,0.35)`,
                                     fontFamily: 'Georgia, "Noto Serif SC", serif',
                                 }}
                             >
                                 {/* Moving sheen */}
-                                {cooldownSecsLeft === 0 && (
+                                {canRecord && (
                                     <span className="absolute inset-0 pointer-events-none"
                                         style={{
                                             background: `linear-gradient(105deg, transparent 30%, rgba(255,255,255,0.28) 50%, transparent 70%)`,
@@ -2998,12 +3032,10 @@ const SongwritingApp: React.FC = () => {
                                 <span className="relative inline-flex items-center justify-center gap-2">
                                     {cooldownSecsLeft > 0 ? (
                                         `冷却中 ${cooldownSecsLeft}s`
-                                    ) : (
-                                        <>
-                                            <CrossStar size={11} color="white" delay={0} solid />
-                                            开始录制
-                                            <CrossStar size={11} color="white" delay={0.5} solid />
-                                        </>
+                                    ) : !readyProvider ? (
+                                        hasRecordingKey ? '请选择录制服务' : '请先在设置中配置密钥'
+                                    ) : !promptDraft.trim() ? '请填写风格描述' : (
+                                        <>确认付费录制 · {readyProvider === 'ace-step' ? 'ACE-Step' : 'MiniMax'}</>
                                     )}
                                 </span>
                             </button>
@@ -3015,23 +3047,23 @@ const SongwritingApp: React.FC = () => {
                         <div className="space-y-2">
                             <div className="flex items-center gap-2 pl-1">
                                 <Sparkle size={8} color={MusicC.accent} delay={0.2} />
-                                <label className="text-[10px] font-bold uppercase tracking-[0.2em]" style={{ color: MusicC.primary }}>选生成器</label>
+                                <label className="text-[10px] font-bold uppercase tracking-[0.2em]" style={{ color: MusicC.primary }}>选择录制服务</label>
                             </div>
                             {(() => {
-                                const opts: { id: MusicProvider; title: string; sub: string; available: boolean; needs: string }[] = [
-                                    { id: 'minimax-free', title: 'MiniMax 免费', sub: '不花钱 · 完整长歌', available: hasMiniMaxKey, needs: 'MiniMax Key' },
-                                    { id: 'minimax-paid', title: 'MiniMax 付费', sub: 'Token Plan · 完整长歌', available: hasMiniMaxKey, needs: 'MiniMax Key' },
-                                    { id: 'ace-step',     title: 'ACE-Step',       sub: '~$0.015 · 完整长歌', available: hasReplicateKey, needs: 'Replicate Token' },
+                                const opts: { id: RecordingProvider; title: string; sub: string; available: boolean; needs: string }[] = [
+                                    { id: 'minimax-paid', title: 'MiniMax', sub: '仅限已有音乐权限的付费用户', available: available['minimax-paid'], needs: 'MiniMax Key' },
+                                    { id: 'ace-step', title: 'ACE-Step', sub: '由 Replicate 计费', available: available['ace-step'], needs: 'Replicate Token' },
                                 ];
                                 return (
-                                    <div className="grid grid-cols-3 gap-1.5">
+                                    <div className="grid grid-cols-2 gap-2">
                                         {opts.map(opt => {
-                                            const isActive = opt.id === provider;
-                                            const Ico = PROVIDER_ICONS[opt.id] || Heart;
+                                            const isActive = opt.id === readyProvider;
+                                            const Ico = PROVIDER_ICONS[opt.id];
                                             return (
                                                 <button
                                                     key={opt.id}
                                                     onClick={() => { setProvider(opt.id); trackEvent('切换出歌生成器', { provider: opt.id }); }}
+                                                    aria-pressed={isActive}
                                                     disabled={!opt.available}
                                                     className="relative text-left p-2 rounded-xl border transition-all active:scale-95 disabled:cursor-not-allowed"
                                                     style={isActive ? {
@@ -3045,18 +3077,18 @@ const SongwritingApp: React.FC = () => {
                                                         borderColor: `${MusicC.faint}50`,
                                                     } : {
                                                         background: 'rgba(0,0,0,0.03)',
-                                                        color: MusicC.faint,
+                                                        color: MusicC.muted,
                                                         borderColor: `${MusicC.faint}30`,
-                                                        opacity: 0.55,
+                                                        opacity: 0.9,
                                                     }}
                                                 >
                                                     <div className="flex items-center gap-1.5 mb-0.5">
                                                         <Ico size={14} weight={isActive ? 'fill' : 'duotone'} />
-                                                        <span className="text-[10.5px] font-bold leading-none">{opt.title}</span>
+                                                        <span className="text-[12px] font-bold leading-none">{opt.title}</span>
                                                     </div>
-                                                    <div className="text-[9px] opacity-80 leading-tight">{opt.sub}</div>
+                                                    <div className="text-[11px] opacity-80 leading-tight">{opt.sub}</div>
                                                     {!opt.available && (
-                                                        <div className="text-[8.5px] mt-0.5 leading-tight" style={{ color: MusicC.danger }}>需填 {opt.needs}</div>
+                                                        <div className="text-[11px] mt-0.5 leading-tight" style={{ color: MusicC.danger }}>需填 {opt.needs}</div>
                                                     )}
                                                 </button>
                                             );
@@ -3064,12 +3096,10 @@ const SongwritingApp: React.FC = () => {
                                     </div>
                                 );
                             })()}
-                            <p className="text-[10px] leading-relaxed pl-1" style={{ color: MusicC.muted }}>
-                                {provider === 'ace-step'
-                                    ? '完整长歌（最长 4 分钟）— 自费走 Replicate，约 ¥0.1-0.3/首'
-                                    : provider === 'minimax-paid'
-                                        ? '完整长歌（最长 4-6 分钟）— 出歌更快、不易排队'
-                                        : '完整长歌（最长 4-6 分钟）— 完全免费 · 用你已填的 MiniMax Key'}
+                            <p className="text-[11.5px] leading-relaxed pl-1" style={{ color: MusicC.muted }}>
+                                MiniMax 已停用免费出歌，旧录音仍可播放。语音权限不代表有音乐权限。
+                                {!available['minimax-paid'] && ' MiniMax Key 在「设置 → 语音与写歌 → 语音」填写。'}
+                                {!available['ace-step'] && ' Replicate Token 在「设置 → 语音与写歌 → 写歌」填写。'}
                             </p>
                         </div>
 
@@ -3155,7 +3185,7 @@ const SongwritingApp: React.FC = () => {
                                 )}
                             </button>
                             <p className="text-[10px] leading-relaxed pl-1" style={{ color: MusicC.muted }}>
-                                AI 会读{collaborator ? `「${collaborator.name}」` : '这首歌'}的人设，**自己拿主意**——你不用懂音乐。
+                                AI 会结合{collaborator ? `「${collaborator.name}」的人设和` : ''}歌词起草风格描述，写好后可以再改。
                             </p>
                         </div>
 
@@ -3190,13 +3220,12 @@ const SongwritingApp: React.FC = () => {
                                 }}
                             />
                             <p className="text-[10px] leading-relaxed pl-1" style={{ color: MusicC.muted }}>
-                                {provider === 'ace-step'
+                                {!readyProvider ? '选好服务后可按提示调整风格。' : readyProvider === 'ace-step'
                                     ? '逗号分隔的英文 tag。常用 vocal 类：female/male vocal、breathy/husky/sweet；风格：pop/rock/jazz/lo-fi；情绪：dreamy/upbeat/melancholy。'
                                     : '逗号分隔的中文描述（MiniMax 中文模型，自然中文最好用）。例：女声 / 气声 / 慵懒哼唱 / 爵士 / 钢琴 / 黑胶噪点 / 60bpm / e 小调。'}
                             </p>
                         </div>
 
-                        {/* Hint strip — content depends on provider */}
                         <div
                             className="rounded-xl px-3 py-2 flex items-center gap-2 text-[10.5px] leading-relaxed"
                             style={{
@@ -3207,9 +3236,7 @@ const SongwritingApp: React.FC = () => {
                         >
                             <Sparkle size={9} color={MusicC.accent} delay={0} />
                             <span>
-                                {provider === 'ace-step'
-                                    ? '约 30-60s 出歌 · ~¥0.1-0.3/首'
-                                    : '约 30-60s 出歌 · 免费完整长歌'}
+                                录制费用以所选平台为准。{activeSong.audio && '重录成功后会替换当前录音。'}
                             </span>
                         </div>
 
